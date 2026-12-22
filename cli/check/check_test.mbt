@@ -592,3 +592,90 @@ test "check reports seam peak window intersecting both adjacent sections" {
   assert_eq(detail.heaviest[0].source, @mini.BudgetSource::Section(name="a"))
   assert_eq(detail.heaviest[1].source, @mini.BudgetSource::Section(name="b"))
 }
+
+///|
+test "check attributes use-site .ply() and .slow() transforms to their layer" {
+  let ply_verdict = live(
+    (
+      #|let kick = s("bd");
+      #|let hats = s("hh*512");
+      #|kick.ply(16).ply(8) + hats
+    ),
+  )
+  guard ply_verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected events-per-block refusal for ply-heavy layer")
+  }
+  assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="kick"),
+  )
+  assert_true(detail.heaviest[0].usage is Measured(n) && n > 256.0)
+  let slow_verdict = live(
+    (
+      #|let kick = s("bd");
+      #|let hats = s("hh*512");
+      #|kick.slow(1000000000) + hats
+    ),
+  )
+  guard slow_verdict is Refused(Unready(OverLimit(PlaybackBudget(slow_detail)))) else {
+    fail("expected time-precision refusal for slow-heavy layer")
+  }
+  assert_eq(slow_detail.budget, @mini.PlaybackBudget::TimePrecision)
+  assert_eq(
+    slow_detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="kick"),
+  )
+  assert_true(slow_detail.heaviest[0].usage is Measured(n) && n >= 1000000000.0)
+}
+
+///|
+test "check reports global arrangement peak rather than stopping at first exceeding section" {
+  let verdict = live(
+    (
+      #|let kick = s("bd");
+      #|song(
+      #|  section("hot", 4, kick.ply(16).ply(8)),
+      #|  part("a", "hot", 0),
+      #|  part("b", "hot", 8),
+      #|  part("c", "hot", 8)
+      #|)
+    ),
+  )
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected events-per-block refusal for stacked hot parts")
+  }
+  assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(detail.window, Some(@mini.CycleWindow::cycles(8, 12)))
+  assert_true(detail.usage is Measured(n) && n > 512.0)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=Some("hot"), name="kick"),
+  )
+  assert_true(detail.heaviest[0].usage is Measured(n) && n > 512.0)
+}
+
+///|
+test "check reports draft composite work as QueryWork rather than compiled QueryCalls" {
+  let source = "s(\"bd\").ply(64)" + Array::make(14, ".degradeBy(0.1)").join("")
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected query-work refusal for chained degradeBy draft")
+  }
+  assert_eq(detail.budget, @mini.PlaybackBudget::QueryWork)
+  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
+  assert_true(
+    report.to_json(path="work.mini")
+    is {
+      "accepted": False,
+      "stage": "draft",
+      "problem": {
+        "kind": "over-limit",
+        "limit": "budget-exceeded",
+        "budget": "query-work",
+        ..
+      },
+      ..
+    },
+  )
+}

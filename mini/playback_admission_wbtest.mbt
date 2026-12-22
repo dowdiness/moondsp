@@ -432,9 +432,8 @@ test "multi-section song expansion refusal names the heaviest section and bound"
   assert_eq(solo_detail.heaviest[0].source, Section(name="solo"))
   assert_eq(solo_detail.budget, EventsPerBlock)
   assert_true(
-    solo_problem
-    .message()
-    .contains("section \"solo\" exceeds events per block ("),
+    solo_problem.message().contains("exceeds events per block (") &&
+    solo_problem.message().contains("section \"solo\""),
   )
   let fill_song = "song(section(\"a\", 4, s(\"bd\")), section(\"fill.heavy\", 2, s(\"bd*10000\")), part(\"p1\", \"a\", 0), part(\"p2\", \"a\", 8), fill(\"gap\", \"fill.heavy\"))"
   guard parse_play_source(fill_song, query_window=window)
@@ -531,7 +530,7 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
     }
   }
   fn cost(events : Double, calls : Double) -> SectionCost {
-    { events, calls, width: 1.0, layers: [], }
+    { events, work: calls, width: 1.0, layers: [], }
   }
   let separated = [part(0, "a"), part(2, "b")]
   let peak = exact_arrangement_peak(
@@ -542,7 +541,7 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
     w,
   )
   assert_eq(peak.events.value, 150.0)
-  assert_eq(peak.calls.value, 1000.0)
+  assert_eq(peak.work.value, 1000.0)
 
   // 128 sequential repeating occurrences touch at most two adjacent parts.
   let many = Array::makei(128, i => part(i, "s"))
@@ -554,7 +553,7 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
     @time.Rational(1L, 90L),
   )
   assert_eq(many_peak.events.value, 20.0)
-  assert_eq(many_peak.calls.value, 100.0)
+  assert_eq(many_peak.work.value, 100.0)
 
   // The useful count is exact even when the estimated cost is fractional.
   let per_use = 2.0 + 256.0 / 90.0

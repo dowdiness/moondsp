@@ -65,7 +65,7 @@ function measureCase([name, text, accepted]) {
     }
     const reason = problem?.message ?? "";
     if (['wide', 'outer114', 'outer115', 'aboveBudget'].includes(name)) assert.match(reason, /score construction/);
-    if (name === 'double8') assert.match(reason, /exceeds (?:events per block|query calls|emitted rows|block reads|query passes|query depth|time precision)/);
+    if (name === 'double8') assert.match(reason, /exceeds (?:events per block|query work|query calls|emitted rows|block reads|query passes|query depth|time precision)/);
     console.log(JSON.stringify({ name, trial, chars: text.length, accepted, reason,
       stages, compile: pushed - before, restart: done - pushed, render }));
   }

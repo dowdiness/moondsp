@@ -296,6 +296,7 @@ pub struct PatternSlice {
 #derive(Eq, @debug.Debug)
 pub(all) enum PlaybackBudget {
   EventsPerBlock
+  QueryWork
   QueryCalls
   EmittedRows
   BlockReads

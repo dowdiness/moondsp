@@ -134,7 +134,7 @@ test "an expensive query is refused before its events are put on the grid" {
     )
   catch {
     @mini.InvalidScore(OverLimit(PlaybackBudget(detail))) =>
-      assert_eq(detail.budget, QueryCalls)
+      assert_eq(detail.budget, QueryWork)
     other => fail("expected query work refusal, got \{Repr(other)}")
   } noraise {
     _ => fail("accepted an oversized query")

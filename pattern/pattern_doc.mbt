@@ -1695,6 +1695,42 @@ fn merge_cost_shares(
 }
 
 ///|
+/// Lift child shares to `target` (this node's own `NodeCost` value from
+/// `pattern_node_cost`), preserving exact attribution across enclosing
+/// transforms (`Ply`, `Fast`, `Slow`, `Rev`, `Iter`, `Euclid`, `Jux`, etc.).
+fn scale_cost_shares(
+  shares : ReadOnlyArray[(CostCulprit, Double)],
+  target : Double,
+  metric : QueryCostMetric,
+) -> ReadOnlyArray[(CostCulprit, Double)] {
+  if shares.is_empty() || !(target > 0.0) {
+    return []
+  }
+  match metric {
+    Events | Work => {
+      if shares.length() == 1 {
+        return [(shares[0].0, target)]
+      }
+      let total = for entry in shares; sum = 0.0 {
+        continue sum + entry.1
+      } nobreak {
+        sum
+      }
+      if !(total > 0.0) {
+        return []
+      }
+      let factor = target / total
+      ReadOnlyArray::from_array(
+        [
+          for (culprit, value) in shares => (culprit, value * factor)
+        ],
+      )
+    }
+    Depth | Magnitude => [(shares[0].0, target)]
+  }
+}
+
+///|
 fn[A] walk_cost_shares(
   nodes : Map[String, PatternDocEntry[A]],
   id : @identity.PatternNodeId,
@@ -1709,6 +1745,10 @@ fn[A] walk_cost_shares(
     return cached
   }
   guard nodes.get(id.value()) is Some(entry) else { return [] }
+  let node_value = match memo.get(id.value()) {
+    Some(cost) => cost.metric_value(metric, width, from_cycle_start)
+    None => 0.0
+  }
   let result : ReadOnlyArray[(CostCulprit, Double)] = match entry.node {
     Reference(definition, _) => {
       let mut resolved : ReadOnlyArray[(CostCulprit, Double)] = []
@@ -1717,16 +1757,11 @@ fn[A] walk_cost_shares(
           share_memo, metric, width, from_cycle_start,
         )
         if !inner.is_empty() {
-          resolved = inner
+          resolved = scale_cost_shares(inner, node_value, metric)
         }
       }
-      if resolved.is_empty() {
-        if memo.get(id.value()) is Some(cost) {
-          let value = cost.metric_value(metric, width, from_cycle_start)
-          if value > 0.0 {
-            resolved = [(Reference(id), value)]
-          }
-        }
+      if resolved.is_empty() && node_value > 0.0 {
+        resolved = [(Reference(id), node_value)]
       }
       resolved
     }
@@ -1766,18 +1801,9 @@ fn[A] walk_cost_shares(
                 delegate,
               )
               if !child_shares.is_empty() {
-                child_shares
-              } else if children.length() > 1 {
-                if memo.get(child_id.value()) is Some(cost) {
-                  let value = cost.metric_value(metric, width, from_cycle_start)
-                  if value > 0.0 {
-                    [(StackBranch(id, best_idx + 1), value)]
-                  } else {
-                    []
-                  }
-                } else {
-                  []
-                }
+                scale_cost_shares(child_shares, node_value, metric)
+              } else if children.length() > 1 && node_value > 0.0 {
+                [(StackBranch(id, best_idx + 1), node_value)]
               } else {
                 []
               }
@@ -1789,15 +1815,19 @@ fn[A] walk_cost_shares(
       match
         heaviest_child_index(children, memo, metric, width, from_cycle_start) {
         Some(best_idx) =>
-          walk_cost_shares(
-            nodes,
-            children[best_idx],
-            memo,
-            share_memo,
+          scale_cost_shares(
+            walk_cost_shares(
+              nodes,
+              children[best_idx],
+              memo,
+              share_memo,
+              metric,
+              width,
+              from_cycle_start,
+              delegate,
+            ),
+            node_value,
             metric,
-            width,
-            from_cycle_start,
-            delegate,
           )
         None => []
       }
@@ -1805,26 +1835,34 @@ fn[A] walk_cost_shares(
     // attribute the scaled cost to the transformed reference itself so DAGs like
     // `let a_i = stack(a_{i-1}, a_{i-1}.fast(2))` stay linear in node count.
     Fast(c, scale) =>
-      walk_cost_shares(
-        nodes,
-        c,
-        memo,
-        share_memo,
+      scale_cost_shares(
+        walk_cost_shares(
+          nodes,
+          c,
+          memo,
+          share_memo,
+          metric,
+          width * scale.factor().to_double(),
+          from_cycle_start,
+          false,
+        ),
+        node_value,
         metric,
-        width * scale.factor().to_double(),
-        from_cycle_start,
-        false,
       )
     Slow(c, scale) =>
-      walk_cost_shares(
-        nodes,
-        c,
-        memo,
-        share_memo,
+      scale_cost_shares(
+        walk_cost_shares(
+          nodes,
+          c,
+          memo,
+          share_memo,
+          metric,
+          width / scale.factor().to_double(),
+          from_cycle_start,
+          false,
+        ),
+        node_value,
         metric,
-        width / scale.factor().to_double(),
-        from_cycle_start,
-        false,
       )
     Rev(c)
     | Iter(c, _)
@@ -1835,10 +1873,14 @@ fn[A] walk_cost_shares(
     | MergeControl(c, _)
     | RetriggerControl(c, _, _)
     | MergeValues(c, _) =>
-      walk_cost_shares(
-        nodes, c, memo, share_memo, metric, width, from_cycle_start, delegate,
+      scale_cost_shares(
+        walk_cost_shares(
+          nodes, c, memo, share_memo, metric, width, from_cycle_start, delegate,
+        ),
+        node_value,
+        metric,
       )
-    Every(plain, _, transformed) | Jux(plain, transformed, _) => {
+    Every(plain, _, transformed) => {
       let plain_val = memo[plain.value()].metric_value(
         metric, width, from_cycle_start,
       )
@@ -1846,10 +1888,46 @@ fn[A] walk_cost_shares(
         metric, width, from_cycle_start,
       )
       let pick = if trans_val > plain_val { transformed } else { plain }
-      walk_cost_shares(
-        nodes, pick, memo, share_memo, metric, width, from_cycle_start, delegate,
+      scale_cost_shares(
+        walk_cost_shares(
+          nodes, pick, memo, share_memo, metric, width, from_cycle_start, delegate,
+        ),
+        node_value,
+        metric,
       )
     }
+    Jux(plain, transformed, _) =>
+      match metric {
+        Events | Work => {
+          let combined : Array[(CostCulprit, Double)] = []
+          for branch in [plain, transformed] {
+            for
+              share in walk_cost_shares(
+                nodes, branch, memo, share_memo, metric, width, from_cycle_start,
+                delegate,
+              ) {
+              combined.push(share)
+            }
+          }
+          scale_cost_shares(merge_cost_shares(combined), node_value, metric)
+        }
+        Depth | Magnitude => {
+          let plain_val = memo[plain.value()].metric_value(
+            metric, width, from_cycle_start,
+          )
+          let trans_val = memo[transformed.value()].metric_value(
+            metric, width, from_cycle_start,
+          )
+          let pick = if trans_val > plain_val { transformed } else { plain }
+          scale_cost_shares(
+            walk_cost_shares(
+              nodes, pick, memo, share_memo, metric, width, from_cycle_start, delegate,
+            ),
+            node_value,
+            metric,
+          )
+        }
+      }
     Silence | Pure(_) | Atom(_, _, _) | Continuous(_, _, _, _) => []
   }
   if delegate {

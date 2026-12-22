@@ -474,7 +474,7 @@ fn cost_for_budget(cost : ScoreCost, budget : PlaybackBudget) -> Int32 {
     BlockReads => cost.reads
     QueryPasses => cost.passes
     QueryDepth => cost.depth
-    TimePrecision => 0
+    QueryWork | TimePrecision => 0
   }
 }
 

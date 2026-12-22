@@ -17,7 +17,9 @@ pub(all) suberror SourceProblem {
 pub(all) enum PlaybackBudget {
   /// Events emitted in a single audio-block query.
   EventsPerBlock
-  /// Recursive query evaluations in a single audio-block query.
+  /// Composite query work estimate (calls, returned events, and merge steps).
+  QueryWork
+  /// Recursive query evaluations in a single compiled audio-block query.
   QueryCalls
   /// Intermediate rows emitted in a single audio-block query.
   EmittedRows
@@ -234,6 +236,7 @@ pub(all) enum SourceLimit {
 pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
   match self {
     EventsPerBlock => "events per block"
+    QueryWork => "query work"
     QueryCalls => "query calls"
     EmittedRows => "emitted rows"
     BlockReads => "block reads"
@@ -248,6 +251,7 @@ pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
 pub fn PlaybackBudget::slug(self : PlaybackBudget) -> String {
   match self {
     EventsPerBlock => "events-per-block"
+    QueryWork => "query-work"
     QueryCalls => "query-calls"
     EmittedRows => "emitted-rows"
     BlockReads => "block-reads"
