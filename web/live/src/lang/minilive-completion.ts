@@ -168,10 +168,9 @@ export function scoreCompletion(language: ScoreLanguage | null) {
     if (string) {
       const kind = string.parent?.name === "Args" ? argumentAt(string.parent, string.from)?.kind : null;
       if (kind !== "sounds") return null;
-      // Sound names hold digits and underscores, as in `piano_c4`.
-      const word = context.matchBefore(/[a-z][a-z0-9_]*$/);
+      const word = context.matchBefore(/[A-Za-z_][A-Za-z0-9_]*$/);
       if (!word && !context.explicit) return null;
-      return result(word ? word.from : pos, options.sounds, /^[a-z][a-z0-9_]*$|^$/);
+      return result(word ? word.from : pos, options.sounds);
     }
     if (ancestorOfType(tree.resolveInner(pos, -1), "String")) return null;
 

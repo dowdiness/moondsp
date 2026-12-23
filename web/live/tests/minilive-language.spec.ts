@@ -266,15 +266,15 @@ test("completion offers each position's names from the vocabulary", () => {
   }
 });
 
-test("completion inside a sound string continues across underscores and digits", () => {
+test("completion inside a sound string continues across the whole name", () => {
   const draft = new Draft("");
   const language = { vocabulary: draft.vocabulary(), methodsAfter: draft.methodsAfter.bind(draft) };
-  for (const source of ['s("piano_c|', 's("bd mbira_fs|', 'note("C4").s("kalimba_cs5|']) {
+  for (const source of ['s("piano_c|', 's("bd mbira_fs|', 'note("C4").s("kalimba_cs5|', 's("MyKi|']) {
     const pos = source.indexOf("|");
     const state = EditorState.create({ doc: source.replace("|", ""), extensions: [miniliveLanguage] });
     ensureSyntaxTree(state, state.doc.length, 5000);
     const result = scoreCompletion(language)(new CompletionContext(state, pos, false)) as CompletionResult | null;
-    const word = source.slice(0, pos).match(/[a-z][a-z0-9_]*$/)![0];
+    const word = source.slice(0, pos).match(/\w+$/)![0];
     expect(result?.from, source).toBe(pos - word.length);
     expect(result?.validFor instanceof RegExp && result.validFor.test(`${word}x`), source).toBe(true);
   }
