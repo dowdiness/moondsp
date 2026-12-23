@@ -75,15 +75,21 @@ fn sound_words(text : String) -> Array[String] {
 }
 
 ///|
-/// The sounds an unknown `name` could mean, as `did you mean ...?`. A word of
+/// The sounds an unknown `name` could mean, as `did you mean ...?`. The same
+/// name in another case settles it. A word of
 /// a name or description counts first, and a single typo only when no word
 /// does. `None` when nothing is close.
 fn sound_hint(name : String, candidates : Array[SoundCandidate]) -> String? {
   let query = name.to_lower()
+  let same = candidates
+    .iter()
+    .filter(candidate => candidate.name.to_lower() == query)
+    .map(candidate => "'\{candidate.name}'")
+    .collect()
+  guard same.is_empty() else { return Some("did you mean \{or_list(same)}?") }
   let named = []
   for candidate in candidates {
-    if sound_words(candidate.name).contains(query) ||
-      candidate.name.to_lower() == query {
+    if sound_words(candidate.name).contains(query) {
       named.push("'\{candidate.name}'")
     } else if candidate.description is Some(description) &&
       sound_words(description).contains(query) {

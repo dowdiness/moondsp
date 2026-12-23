@@ -74,3 +74,13 @@ test "samples added by the host are named by their names alone" {
     )
   }
 }
+
+///|
+test "the same name in another case is the one suggestion" {
+  guard @mini.sample_root("A4") is Some(root) else { fail("A4 is a root") }
+  let catalog = @sound.Catalog::standard().add_sample("PIANO", root~)
+  assert_eq(
+    sound_problem("s(\"piano\")", catalog~),
+    "unknown drum or sample name 'piano'; did you mean 'PIANO'?",
+  )
+}

@@ -12,6 +12,12 @@ test "a cycle window reads without fractions and always covers its exact ends" {
       (at(15L, 4L), at(4L, 1L), "in cycle 3"),
       (at(1L, 4L), at(5L, 4L), "in cycles 0..2"),
       (at(7L, 2L), at(17L, 2L), "in cycles 3..9"),
+      // The distance between the ends is past the range of Int64.
+      (
+        at(-1L, 2L),
+        at(9223372036854775807L, 1L),
+        "in cycles -1..9223372036854775807",
+      ),
     ] {
     let (start, end, text) = case
     assert_eq("\{@mini.CycleWindow(start~, end~)}", text)
