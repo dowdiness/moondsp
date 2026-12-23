@@ -1,5 +1,7 @@
 ///|
 priv struct Output {
+  /// As the user wrote it.
+  name : String
   path : String
   replace : Bool
 }
@@ -21,7 +23,7 @@ async fn output(
         let path = @path.Path(name)
         let dir = @path.Path(@fs.realpath(path.dirname().to_string()))
         let path = dir.join(@path.Path(path.basename().to_owned())).to_string()
-        return Some({ path, replace: false, })
+        return Some({ name, path, replace: false, })
       }
       error => raise error
     } noraise {
@@ -36,7 +38,7 @@ async fn output(
     if inputs.contains(destination) {
       raise UsageError("--\{option} must differ from the input file: '\{name}'")
     }
-    Some({ path: destination, replace: true, })
+    Some({ name, path: destination, replace: true, })
   })
 }
 
@@ -52,7 +54,7 @@ async fn[T] Output::stage(
   self : Output,
   write : async (@fs.File) -> T,
 ) -> (T, StagedOutput) {
-  let action = "cannot write '\{self.path}'"
+  let action = "cannot write '\{self.name}'"
   let dir = @path.Path(self.path).dirname()
   let temp = dir.join(@path.Path(".moondsp-\{@random.uint64()}")).to_string()
   let file = during(action, () => {
@@ -69,8 +71,32 @@ async fn[T] Output::stage(
 }
 
 ///|
-async fn StagedOutput::publish(self : StagedOutput) -> Unit raise UsageError {
-  during("cannot write '\{self.output.path}'", () => {
-    @fs.rename(self.temp, self.output.path, replace=self.output.replace)
-  })
+/// Give every staged file its name, in order, and return the names. Two
+/// renames cannot be one step, so a failure says which names are taken.
+async fn publish(
+  staged : Array[StagedOutput],
+) -> Array[String] raise UsageError {
+  let written = []
+  for { output, temp, } in staged {
+    @fs.rename(temp, output.path, replace=output.replace) catch {
+      error =>
+        raise UsageError(
+          describe("cannot write '\{output.name}'", error) +
+          already_written(written),
+        )
+    }
+    written.push(output.name)
+  }
+  written
+}
+
+///|
+/// Remove what a failed run staged. A published file has left its temporary
+/// name, so it stays.
+async fn discard(staged : Array[StagedOutput]) -> Unit noraise {
+  for { temp, .. } in staged {
+    @fs.remove(temp) catch {
+      _ => ()
+    }
+  }
 }

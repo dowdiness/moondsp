@@ -326,7 +326,7 @@ test "prop: over-limit reports name each limit differently" {
 test "prop: the text report is one line naming the path, and the position of a mistake" {
   @qc.quick_check(
     @qc.forall(gen_report(), report => {
-      let text = report.to_text(path="p")
+      let text = report.to_lines(path="p").join("\n")
       match report.verdict {
         Accepted(accepted) => {
           let cue = accepted.cue

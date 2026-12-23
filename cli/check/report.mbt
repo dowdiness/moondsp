@@ -117,7 +117,7 @@ fn Refusal::to_json(self : Refusal) -> Json {
 /// `path:line:column: warning: message`, the line editors can jump from.
 pub fn Warning::to_text(self : Warning, path~ : String) -> String {
   let { position: { line, column, .. }, message, } = self
-  one_line("\{path}:\{line}:\{column}: warning: \{message}")
+  "\{path}:\{line}:\{column}: warning: \{message}"
 }
 
 ///|
@@ -158,8 +158,10 @@ pub fn Report::to_json(self : Report, path~ : String) -> Json {
 }
 
 ///|
-pub fn Report::to_text(self : Report, path~ : String) -> String {
-  let lines = match self.verdict {
+/// The report's lines. Paths, names and quoted source are raw in them: only
+/// what prints a line knows how to show a line break or a control character.
+pub fn Report::to_lines(self : Report, path~ : String) -> Array[String] {
+  match self.verdict {
     Accepted(accepted) => {
       let score = accepted.cue.score()
       [
@@ -176,5 +178,4 @@ pub fn Report::to_text(self : Report, path~ : String) -> String {
     }
     Refused(refusal) => ["\{path}: \{refusal.message()}"]
   }
-  lines.map(line => one_line(line)).join("\n")
 }

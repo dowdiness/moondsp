@@ -283,11 +283,12 @@ fn Section::part_label(self : Section) -> String {
 }
 
 ///|
-pub fn Rendering::to_text(
+/// The report's lines, raw as in `@check.Report::to_lines`.
+pub fn Rendering::to_lines(
   self : Rendering,
   path~ : String,
   wav~ : WavExportReport?,
-) -> String {
+) -> Array[String] {
   let destination_suffix = match wav {
     Some(wav_report) => " -> \{wav_report.destination}"
     None => ""
@@ -379,5 +380,5 @@ pub fn Rendering::to_text(
       lines.push(message)
     }
   })
-  lines.map(line => @check.one_line(line)).join("\n")
+  lines
 }

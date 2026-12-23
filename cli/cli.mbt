@@ -131,16 +131,30 @@ fn root_command() -> @argparse.Command {
 }
 
 ///|
+priv enum Body {
+  Text(Array[String])
+  Json(Json)
+}
+
+///|
+fn Body::to_string(self : Body) -> String {
+  match self {
+    Text(lines) => lines.map(line => one_line(line)).join("\n")
+    Json(json) => json.stringify()
+  }
+}
+
+///|
 priv enum Exit {
   /// `written` names the output files that already hold this run's result.
-  Printed(String, written~ : Array[String])
-  Refused(String)
-  Failed(String)
+  Printed(Body, written~ : Array[String])
+  Refused(Body)
+  Failed(Array[String])
 }
 
 ///|
 fn failure(message : String) -> Exit {
-  Failed(@check.one_line("error: \{message}"))
+  Failed(["error: \{message}"])
 }
 
 ///|
@@ -151,36 +165,27 @@ priv enum Format {
 
 ///|
 fn reported(report : @check.Report, path : String, format : Format) -> Exit {
-  let text = match format {
-    Text => report.to_text(path~)
-    Json => report.to_json(path~).stringify()
+  let body = match format {
+    Text => Body::Text(report.to_lines(path~))
+    Json => Body::Json(report.to_json(path~))
   }
   match report.verdict {
-    Accepted(_) => Printed(text, written=[])
-    Refused(_) => Refused(text)
+    Accepted(_) => Printed(body, written=[])
+    Refused(_) => Refused(body)
   }
 }
 
 ///|
-/// `EPIPE`: the reader of the report has gone, as in `moondsp ... | head`.
-const BROKEN_PIPE : Int32 = 32
-
-///|
 /// Returns the exit status, so a lost report cannot pass for a printed one.
 async fn print_report(
-  text : String,
+  body : Body,
   written~ : Array[String],
   status~ : Int32,
 ) -> Int32 noraise {
-  try @stdio.stdout.text.write("\{text}\n") catch {
-    @io.WriterError::TransportError(@os_error.OsError(_, raw_code~, ..), ..) if raw_code ==
-      BROKEN_PIPE &&
-      written.is_empty() => FAILED
+  try @stdio.stdout.text.write("\{body.to_string()}\n") catch {
     error => {
       let message = describe("cannot write the report", error)
-      print_failure(
-        @check.one_line("error: \{message}\{already_written(written)}"),
-      )
+      print_failure(["error: \{message}\{already_written(written)}"])
     }
   } noraise {
     _ => status
@@ -188,9 +193,9 @@ async fn print_report(
 }
 
 ///|
-async fn print_failure(text : String) -> Int32 noraise {
+async fn print_failure(lines : Array[String]) -> Int32 noraise {
   // With standard error gone too, only the status is left to tell.
-  @stdio.stderr.text.write("\{text}\n") catch {
+  @stdio.stderr.text.write("\{Body::Text(lines).to_string()}\n") catch {
     _ => ()
   }
   FAILED
@@ -203,9 +208,9 @@ pub async fn run_cli() -> Unit noraise {
     error => failure("\{error}")
   }
   let status = match exit {
-    Printed(text, written~) => print_report(text, written~, status=0)
-    Refused(text) => print_report(text, written=[], status=REFUSED)
-    Failed(text) => print_failure(text)
+    Printed(body, written~) => print_report(body, written~, status=0)
+    Refused(body) => print_report(body, written=[], status=REFUSED)
+    Failed(lines) => print_failure(lines)
   }
   if status != 0 {
     @env.exit(status)
@@ -213,25 +218,19 @@ pub async fn run_cli() -> Unit noraise {
 }
 
 ///|
-/// The parser quotes arguments among line breaks of its own, so they are made
-/// harmless before it writes its message, not after.
-fn usage_failure(argv : Array[String], env : Map[String, String]) -> String {
-  let argv = argv.map(arg => @check.one_line(arg))
-  guard root_command().parse_outcome(argv~, env~) is Failed(error) else {
-    abort("escaping a control character makes no argument valid")
-  }
-  "\{error}".trim_end().to_owned()
+/// Text from the argument parser, which breaks its own lines.
+fn parser_lines(text : String) -> Array[String] {
+  text.trim_end().split("\n").map(StringView::to_owned).collect()
 }
 
 ///|
 async fn dispatch() -> Exit {
-  let argv = @env.args()[1:].to_owned()
-  let env = @env.get_env_vars()
-  let matches = match root_command().parse_outcome(argv~, env~) {
+  let matches = match
+    root_command().parse_outcome(argv=@env.args()[1:], env=@env.get_env_vars()) {
     Parsed(matches) => matches
     Help(text) | Version(text) =>
-      return Printed(text.trim_end().to_owned(), written=[])
-    Failed(_) => return Failed(usage_failure(argv, env))
+      return Printed(Text(parser_lines(text)), written=[])
+    Failed(error) => return Failed(parser_lines("\{error}"))
   }
   match matches.subcommand {
     Some(("check", matches)) => run_check(matches)
@@ -387,18 +386,21 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       on_onset_json?,
     )
   }
-  let (rendering, pending) = try {
+  let staged = []
+  errdefer @async.protect_from_cancel(() => discard(staged))
+  let rendering = try {
     match events {
-      None => (mix(None), None)
+      None => mix(None)
       Some(log) => {
-        let (rendering, staged) = log.stage(file => {
+        let (rendering, file) = log.stage(file => {
           let buffer = @io.BufferedWriter(file)
           let writer = @io.Utf8Writer(buffer)
           let rendering = mix(Some(line => writer.write("\{line}\n")))
           buffer.flush()
           rendering
         })
-        (rendering, Some(staged))
+        staged.push(file)
+        rendering
       }
     }
   } catch {
@@ -414,29 +416,19 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       )
     error => raise error
   }
-  errdefer (if pending is Some(log) { @fs.remove(log.temp) catch { _ => () } })
-  let written = []
   let wav = if wav is Some(audio) {
     let encoded = rendering.encode_wav(target_peak?)
-    let (_, staged) = audio.stage(file => file.write(encoded.bytes))
-    errdefer (@fs.remove(staged.temp) catch { _ => () })
-    staged.publish()
-    written.push(value(matches, "out"))
-    Some(encoded.report_for(value(matches, "out")))
+    let (_, file) = audio.stage(file => file.write(encoded.bytes))
+    staged.push(file)
+    Some(encoded.report_for(audio.name))
   } else {
     None
   }
-  if pending is Some(log) {
-    log.publish() catch {
-      UsageError(message) =>
-        raise UsageError("\{message}\{already_written(written)}")
-    }
-    written.push(value(matches, "events"))
-  }
+  let written = publish(staged)
   Printed(
     match format {
-      Text => rendering.to_text(path=score_path, wav~)
-      Json => rendering.to_json(path=score_path, wav~).stringify()
+      Text => Text(rendering.to_lines(path=score_path, wav~))
+      Json => Json(rendering.to_json(path=score_path, wav~))
     },
     written~,
   )

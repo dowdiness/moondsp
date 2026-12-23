@@ -13,8 +13,6 @@ import {
 // Values
 pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
 
-pub fn one_line(StringView) -> String
-
 pub fn player(sample_rate~ : Int32, block_size~ : Int32, catalog? : @sound.Catalog) -> @player.Player raise PlayerSetupError
 
 // Errors
@@ -67,7 +65,7 @@ pub(all) struct Report {
   verdict : Verdict
 }
 pub fn Report::to_json(Self, path~ : String) -> @json.Json
-pub fn Report::to_text(Self, path~ : String) -> String
+pub fn Report::to_lines(Self, path~ : String) -> Array[String]
 
 pub(all) enum Verdict {
   Accepted(AcceptedScore)

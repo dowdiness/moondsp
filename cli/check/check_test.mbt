@@ -157,7 +157,7 @@ test "check reports unclosed parenthesis at its opening line and column" {
   }
   assert_eq(problem, Mistake({ at: 37, line: 1, column: 38, }, "unclosed '('"))
   let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
-  assert_eq(report.to_text(path="-"), "-:1:38: unclosed '('")
+  assert_eq(report.to_lines(path="-").join("\n"), "-:1:38: unclosed '('")
 
   // Multiline nested unclosed parenthesis points at the unclosed `(` line.
   let multiline = "bpm(120);\nsong(\n  section(\"a\", 4, note(\"c4\")),\n  part(\"p\", \"a\")\n"
@@ -174,7 +174,7 @@ test "check reports unclosed parenthesis at its opening line and column" {
     block_size: 128,
     verdict: nested_verdict,
   }
-  assert_eq(nested_report.to_text(path="-"), "-:2:5: unclosed '('")
+  assert_eq(nested_report.to_lines(path="-").join("\n"), "-:2:5: unclosed '('")
 }
 
 ///|
@@ -196,7 +196,7 @@ test "check accepts out-of-range control values and reports positioned warnings"
   ])
   let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
   assert_eq(
-    report.to_text(path="mix.mini"),
+    report.to_lines(path="mix.mini").join("\n"),
     "mix.mini: ok (pattern, 120 bpm)\nmix.mini:2:16: warning: gain 1.5 is above unity (1) and may clip\nmix.mini:3:35: warning: pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
   )
   let json = report.to_json(path="mix.mini")
@@ -241,7 +241,7 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
     block_size: 128,
     verdict: pat_verdict,
   }
-  let pat_text = pat_report.to_text(path="dense.mini")
+  let pat_text = pat_report.to_lines(path="dense.mini").join("\n")
   assert_true(
     pat_text.contains("dense.mini: playback source exceeds events per block ("),
   )
@@ -282,7 +282,7 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
     block_size: 128,
     verdict: song_verdict,
   }
-  let song_text = song_report.to_text(path="song.mini")
+  let song_text = song_report.to_lines(path="song.mini").join("\n")
   assert_true(
     song_text.contains("song.mini: section \"a\" exceeds events per block (") &&
     song_text.contains(" in cycles 0..4"),
@@ -330,7 +330,7 @@ test "check reports offending let layer in text and json for time-precision refu
     @mini.BudgetSource::Layer(section=Some("glitch_bloom"), name="melody"),
   )
   let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
-  let text = report.to_text(path="bloom.mini")
+  let text = report.to_lines(path="bloom.mini").join("\n")
   assert_true(
     text.contains(
       "bloom.mini: section \"glitch_bloom\" (layer \"melody\") exceeds time precision (",
@@ -492,7 +492,7 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
     @mini.BudgetSource::Layer(section=Some("orbit_seed"), name="kal_motif"),
   )
   let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
-  let text = report.to_text(path="song.mini")
+  let text = report.to_lines(path="song.mini").join("\n")
   assert_true(
     text.contains("in cycles 0..16") &&
     text.contains("heaviest contributors:") &&
@@ -863,7 +863,7 @@ test "check blames the heavier of two sections far over the read budget" {
     ] {
     let (first, second, heavier, used, ratio) = row
     let (report, detail) = block_read_refusal(two_pad_sections(first, second))
-    let text = report.to_text(path="two.mini")
+    let text = report.to_lines(path="two.mini").join("\n")
     let label = "\{first}/\{second}: \{text}"
     let window = if heavier == "first" {
       control_first.window
@@ -924,7 +924,7 @@ test "check counts every lap of a very short repeating song" {
       block_size: 128,
       verdict,
     }
-    let text = report.to_text(path="short.mini")
+    let text = report.to_lines(path="short.mini").join("\n")
     assert_true(text.contains("(\{used} / 256, "), msg=text)
     assert_eq(detail.budget, EventsPerBlock)
     assert_eq(detail.heaviest[0].usage, detail.usage)

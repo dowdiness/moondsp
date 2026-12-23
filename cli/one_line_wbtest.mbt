@@ -10,18 +10,18 @@ test "one line keeps readable text and escapes breaks and controls" {
       ("\u{7f}\u{9b}\u{202e}\u{2028}", "\\u{7f}\\u{9b}\\u{202e}\\u{2028}"),
     ] {
     let (text, line) = case
-    assert_eq(@check.one_line(text), line)
+    assert_eq(one_line(text), line)
   }
 }
 
 ///|
 fn report_text(source : String, path : String) -> String raise {
-  let report : @check.Report = {
-    sample_rate: 48000,
-    block_size: 128,
-    verdict: live(source),
-  }
-  report.to_text(path~)
+  let sample_rate = 48000
+  let block_size = 128
+  let player = @check.player(sample_rate~, block_size~)
+  let verdict = @check.check(source, player)
+  let report : @check.Report = { sample_rate, block_size, verdict, }
+  Body::Text(report.to_lines(path~)).to_string()
 }
 
 ///|

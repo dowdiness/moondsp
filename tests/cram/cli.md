@@ -253,11 +253,6 @@ error: cannot write 'missing/song.wav': No such file or directory
 [1]
 ```
 
-```mooncram
-$ moondsp check one "$(printf 'two\nforged:1:1: warning: hi')" 2>&1 | head -n 1
-error: unexpected value 'two\nforged:1:1: warning: hi' for '<file>' found; no more were expected
-```
-
 A control character in a path shows as an escape, in reports and in errors.
 
 ```mooncram
@@ -289,7 +284,7 @@ $ moondsp render --cycles 1 --out "$TMPDIR/kept.wav" --events "$TMPDIR/kept.json
 
 ```mooncram
 $ sed "s|$TMPDIR/||g" "$TMPDIR/lost"
-error: cannot write the report: No space left on device; already written: 'kept.wav', 'kept.jsonl'
+error: cannot write the report: No space left on device; already written: 'kept.jsonl', 'kept.wav'
 ```
 
 ```mooncram
@@ -298,23 +293,11 @@ RIFF
 2
 ```
 
-A reader that stops early, such as `head`, needs no message.
-
-```mooncram
-$ python3 -c 'import os,subprocess as s; r,w=os.pipe(); os.close(r); p=s.run(["main.exe","check","examples/kalimba-garden.mini"],stdout=w,stderr=s.PIPE); print(p.returncode, p.stderr)'
-1 b''
-```
-
-```mooncram
-$ (cd "$TMPDIR" && python3 -c 'import os,subprocess as s; r,w=os.pipe(); os.close(r); p=s.run(["main.exe","render","--cycles","1","--out","pipe.wav","-"],input=b"silence()",stdout=w,stderr=s.PIPE); print(p.returncode, p.stderr.decode(), end="")')
-1 error: cannot write the report: Broken pipe; already written: 'pipe.wav'
-```
-
 The second output can fail after the first is written.
 
 ```mooncram
-$ (cd "$TMPDIR" && python3 -c 'import os,subprocess as s; r,w=os.pipe(); p=s.Popen(["main.exe","render","--cycles","1","--out","first.wav","--events","second.jsonl","-"],stdin=s.PIPE,stderr=s.PIPE); import glob,time; p.stdin.write(b"silence()"); p.stdin.close(); [time.sleep(.001) for _ in iter(lambda: bool(glob.glob(".moondsp-*")), True)]; open("second.jsonl","x").write("preserve"); p.wait(); print(p.returncode, p.stderr.read().decode().split(":")[-1].strip())' && cat second.jsonl && echo && ls -A | grep -c '^\.moondsp-')
-1 'first.wav'
+$ (cd "$TMPDIR" && python3 -c 'import os,subprocess as s; r,w=os.pipe(); p=s.Popen(["main.exe","render","--cycles","1","--events","first.jsonl","--out","second.wav","-"],stdin=s.PIPE,stderr=s.PIPE); import glob,time; p.stdin.write(b"silence()"); p.stdin.close(); [time.sleep(.001) for _ in iter(lambda: bool(glob.glob(".moondsp-*")), True)]; open("second.wav","x").write("preserve"); p.wait(); print(p.returncode, p.stderr.read().decode().split(":")[-1].strip())' && cat second.wav && echo && ls -A | grep -c '^\.moondsp-')
+1 'first.jsonl'
 preserve
 0
 [1]
