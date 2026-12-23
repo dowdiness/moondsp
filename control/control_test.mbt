@@ -168,4 +168,7 @@ test "interpolation goes on past both ends, and a flat line stays flat" {
   assert_eq(@control.interpolate(0.85, 0.9, 3.0), 1.0)
   assert_eq(@control.interpolate(0.0, 2.0, -1.0), -2.0)
   assert_eq(@control.interpolate(1.0, 1.0, 1.0e16), 1.0)
+  let nan = 0.0 / 0.0
+  assert_true(@control.interpolate(1.0, 2.0, nan).is_nan())
+  assert_true(@control.interpolate(nan, 0.25, 0.5).is_nan())
 }
