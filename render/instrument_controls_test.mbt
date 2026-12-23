@@ -770,7 +770,7 @@ test "naming a stack keeps the events that drop after a param" {
 ///|
 test "a replaced instrument keeps its controls to itself" {
   let sounds = two_tones()
-  guard sounds.find_instrument("second") is Some(second) else {
+  guard sounds.catalog().find("second") is Some(second) else {
     fail("second is registered")
   }
   let replaced = sounds.replace_instrument(
@@ -831,7 +831,7 @@ test "a param reaches the default instrument where .s leaves it" {
 ///|
 test "a drum whose patch declares a control takes a value of its own" {
   let tones = two_tones()
-  let patch = tones.instrument(tones.find_instrument("first").unwrap())
+  let patch = tones.instrument(tones.catalog().find("first").unwrap())
   let sounds = @player.Sounds(sampler=() => patch, instrument=_ => patch).add_instrument(
     "first", patch,
   )

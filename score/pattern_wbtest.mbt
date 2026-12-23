@@ -63,7 +63,7 @@ test "SourceAnchors propagates atom, frame, signal, and binding without altering
     ModulateControl(
       ref_expr,
       Leaf(Signal(Sine, low=-1.0, high=1.0, rate=@pattern.TimeScale::unit())),
-      Pan,
+      Common(Pan),
     ),
   )
 
@@ -115,8 +115,8 @@ test "ReferenceBinding rejects IDs from different source epochs" {
 ///|
 test "ScoreDocCompiler shares DAG evaluation and disambiguates duplicate SetControl nodes" {
   let base = PatternExpr(Play(@sound.Note(@sound.kick)))
-  let left = PatternExpr(SetControl(base, @pattern.ControlSetting(Gain, 0.5)))
-  let right = PatternExpr(SetControl(base, @pattern.ControlSetting(Gain, 0.5)))
+  let left = PatternExpr(SetControl(base, Common(Gain), 0.5))
+  let right = PatternExpr(SetControl(base, Common(Gain), 0.5))
   let stacked = PatternExpr(
     Combine(Stack(ReadOnlyArray::from_array([left, right]))),
   )
@@ -140,7 +140,7 @@ test "SourceAnchors preserves Degrade p>=1 frames and semantic entry keys" {
   let steps : PatternTree[ControlInput] = Combine(
     Sequence(ReadOnlyArray::from_array([Leaf(Value(0.5)), Leaf(Value(0.5))])),
   )
-  let modulated = PatternExpr(ModulateControl(hit, steps, Gain))
+  let modulated = PatternExpr(ModulateControl(hit, steps, Common(Gain)))
 
   let anchors = SourceAnchors()
   anchors.attach_frame(degraded, frame)

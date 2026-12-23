@@ -114,8 +114,7 @@ pub fn player(
     _ => raise UnsupportedFormat(sample_rate~, block_size~)
   }
   @player.Player(context, @sounds.standard(), catalog~) catch {
-    @player.SetupError::IncompatibleCatalog
-    | @player.SetupError::ConflictingVoiceName(_) => raise IncompatibleCatalog
+    @player.SetupError::IncompatibleCatalog => raise IncompatibleCatalog
     _ => raise UnsupportedFormat(sample_rate~, block_size~)
   }
 }

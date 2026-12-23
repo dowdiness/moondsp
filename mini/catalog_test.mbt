@@ -418,19 +418,13 @@ fn catalog_with(
     return standard.add_instrument(name, controls=table.finish())
   }
   let controls = table.finish()
-  standard.with_instruments(
-    ReadOnlyArray::from_array(
-      [
-        for each in standard.instruments() => {
-          if each == sound {
-            each.played_with(controls)
-          } else {
-            each
-          }
-        }
-      ],
-    ),
-  )
+  standard.with_controls(slot => {
+    if standard.instruments()[slot].sound == sound {
+      controls
+    } else {
+      []
+    }
+  })
 }
 
 ///|
@@ -459,19 +453,55 @@ test "a control is never read as another one of the same number" {
       catalog_with("plate", [("shimmer", 1.0)]),
       catalog_with("plate", []),
     ] {
-    assert_eq(accepts(other), "sound 'plate' is from another catalog")
+    assert_eq(accepts(other), "control 'hardness' is from another catalog")
   }
 }
 
 ///|
-test "notes and chords play the default sound as the catalog has it" {
+test "a sound means the same in every bank, whatever its patch declares" {
+  let standard = @sound.Catalog::standard()
+  let bank = catalog_with("bass", [("cutoff", 1.0)])
+  assert_eq(bank.find("bass"), Some(@sound.bass))
+  assert_true(bank.contains(@sound.bass) && standard.contains(@sound.bass))
+  // The layouts differ all the same: a score read with one may set `cutoff`.
+  assert_false(standard.extends_layout(bank))
+  assert_false(bank.extends_layout(standard))
+  assert_true(
+    @mini.Draft("s(\"bass\")", catalog=standard).extend_catalog(bank) is Err(_),
+  )
+  // Taking the sound from elsewhere does not let its control through.
+  let cutoff = bank.instrument(@sound.bass).unwrap().control("cutoff").unwrap()
+  let score = @score.Pattern::from_expr(
+    @score.PatternExpr(
+      SetControl(@score.play(@sound.bass).expr(), Declared(cutoff), 0.9),
+    ),
+  )
+  let refusal = catalog => {
+    try @mini.PreparedScore::from_pattern(score, catalog~) catch {
+      Mistake(_, message) => message
+      error => raise error
+    } noraise {
+      _ => "accepted"
+    }
+  }
+  assert_eq(refusal(bank), "accepted")
+  for
+    other in [
+      standard,
+      catalog_with("bass", [("drive", 1.0)]),
+      catalog_with("bass", [("cutoff", 0.5)]),
+    ] {
+    assert_eq(refusal(other), "control 'cutoff' is from another catalog")
+  }
+}
+
+///|
+test "notes and chords take the controls of the default sound" {
   let catalog = catalog_with("triangle", [("hardness", 1.0)])
-  let triangle = catalog.find("triangle").unwrap()
-  assert_true(triangle.control("hardness") is Some(_))
   for source in ["note(\"60\")", "chord(\"C\")", "s(\"triangle\")"] {
     let score = @mini.parse("\{source}.param(\"hardness\", 0.9)", catalog~)
     for event in score.events() {
-      assert_eq(event.value.note.sound, triangle)
+      assert_eq(event.value.note.sound, @sound.triangle)
     }
     ignore(@mini.PreparedScore::from_pattern(score, catalog~))
   }

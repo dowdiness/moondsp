@@ -665,7 +665,8 @@ priv trait ScoreValue: @pattern.WithControls {
   fn eval_set_control(
     EvalContext[Self],
     Evaluated[Self],
-    @pattern.ControlSetting,
+    @control.Control,
+    Double,
   ) -> Evaluated[Self] raise @pattern.PatternDocError
   fn eval_modulate_control(
     EvalContext[Self],
@@ -703,9 +704,12 @@ impl ScoreValue for ScoreEvent with fn eval_instruments(ctx, left, voices) {
 }
 
 ///|
-impl ScoreValue for ScoreEvent with fn eval_set_control(ctx, left, setting) {
-  let control = setting.key()
-  let value = setting.value()
+impl ScoreValue for ScoreEvent with fn eval_set_control(
+  ctx,
+  left,
+  control,
+  value,
+) {
   let params = "\{control}:\{value}"
   let right = @pattern.PatternDoc::control_atom(
     id=ctx.fresh_id(),
@@ -769,13 +773,18 @@ impl ScoreValue for CandidateEvent with fn eval_instruments(ctx, left, voices) {
 }
 
 ///|
-impl ScoreValue for CandidateEvent with fn eval_set_control(ctx, left, setting) {
-  match setting.key() {
+impl ScoreValue for CandidateEvent with fn eval_set_control(
+  ctx,
+  left,
+  key,
+  value,
+) {
+  match key {
     GateRatio | Hold => {
       let right = @pattern.PatternDoc::control_atom(
         id=ctx.fresh_id(),
-        key=setting.key(),
-        value=setting.value(),
+        key~,
+        value~,
       )
       Evaluated::Evaluated(
         @pattern.PatternDoc::merge_control(
@@ -852,7 +861,7 @@ fn[A : ScoreValue] EvalContext::push_unevaluated_children(
     }
     Instruments(base, _)
     | Slice(base, _, _)
-    | SetControl(base, _)
+    | SetControl(base, _, _)
     | ModulateControl(base, _, _) => push_if_missing(base)
     Play(_) | Chord(_, _) => ()
   }
@@ -981,15 +990,15 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
         key~,
       )
     }
-    SetControl(child, setting) =>
-      A::eval_set_control(self, self.score_memo[child], setting)
-    ModulateControl(base, values, key) => {
+    SetControl(child, control, value) =>
+      A::eval_set_control(self, self.score_memo[child], control.key(), value)
+    ModulateControl(base, values, control) => {
       let signal_source = anchors.bind(a => a.signal_for(expr))
       A::eval_modulate_control(
         self,
         self.score_memo[base],
         values,
-        key,
+        control.key(),
         signal_source,
       )
     }
@@ -1296,9 +1305,8 @@ pub fn PatternExpr::each_heard_sample(
         Reference(_, child, ..) | Slice(child, _, _) | Instruments(child, _) =>
           may_set_hold(child)
         Jux(base, changed) => may_set_hold(base) || may_set_hold(changed)
-        SetControl(child, setting) =>
-          setting.key() is Hold || may_set_hold(child)
-        ModulateControl(child, _, key) => key is Hold || may_set_hold(child)
+        SetControl(child, control, _) | ModulateControl(child, _, control) =>
+          control is Common(Hold) || may_set_hold(child)
       }
     })
   }
@@ -1312,16 +1320,16 @@ pub fn PatternExpr::each_heard_sample(
         structure.each_child(child => collect_reachable(child, outer_held))
       Reference(_, child, ..) | Slice(child, _, _) =>
         collect_reachable(child, outer_held)
-      SetControl(child, setting) =>
-        match setting.key() {
-          Hold => collect_reachable(child, true)
-          GateRatio if setting.value() == 0.0 &&
+      SetControl(child, control, value) =>
+        match control {
+          Common(Hold) => collect_reachable(child, true)
+          Common(GateRatio) if value == 0.0 &&
             !outer_held &&
             !may_set_hold(child) => ()
           _ => collect_reachable(child, outer_held)
         }
-      ModulateControl(child, _, key) =>
-        collect_reachable(child, outer_held || key is Hold)
+      ModulateControl(child, _, control) =>
+        collect_reachable(child, outer_held || control is Common(Hold))
       Jux(base, changed) => {
         collect_reachable(base, outer_held)
         collect_reachable(changed, outer_held)
@@ -1399,16 +1407,16 @@ pub fn PatternExpr::each_heard_sample(
             collect_heard(base, outer)
             collect_heard(changed, outer)
           }
-          SetControl(child, setting) => {
-            let next_outer = match setting.key() {
-              Hold => outer.push(Held)
-              GateRatio if setting.value() == 0.0 => outer.push(ClosedGate)
+          SetControl(child, control, value) => {
+            let next_outer = match control {
+              Common(Hold) => outer.push(Held)
+              Common(GateRatio) if value == 0.0 => outer.push(ClosedGate)
               _ => outer
             }
             collect_heard(child, next_outer)
           }
-          ModulateControl(child, _, key) if !(key is (GateRatio | Hold)) =>
-            collect_heard(child, outer)
+          ModulateControl(child, _, control) if !(control
+            is Common(GateRatio | Hold)) => collect_heard(child, outer)
           _ => collect_reachable(expr, outer.gate is Held)
         }
     }

@@ -189,14 +189,14 @@ pub fn project_notation_nodes(
     "note" =>
       project_notation(content, pitches(), (pitch, _) => {
         @score.PatternExpr(
-          Play({ sound: catalog.default_sound(), pitch: pitch.midi, }),
+          Play({ sound: @sound.default_sound, pitch: pitch.midi, }),
         )
       })
     "chord" =>
       project_notation(content, chord_names(), (chord, span) => {
         @score.PatternExpr(
           Chord(
-            catalog.default_sound(),
+            @sound.default_sound,
             ReadOnlyArray::from_array(chord.default_voiced(span).notes),
           ),
         )

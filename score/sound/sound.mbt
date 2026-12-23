@@ -6,8 +6,9 @@ pub const INSTRUMENT_ENTRIES : Int32 = 61
 
 ///|
 /// Everything a score can play by name: a drum, a synth, a host's own
-/// instrument or a sample. Only a catalog issues one. Its slot belongs to that
-/// catalog.
+/// instrument or a sample. Only a catalog issues one, and its slot belongs to
+/// that catalog. What the player needs besides, the controls of an instrument
+/// or the waveform of a sample, is in the entry of the catalog.
 #derive(Eq, Debug)
 pub struct Sound {
   /// Character codes, so that a recording staged on the audio thread takes a
@@ -23,8 +24,8 @@ pub struct Sound {
 /// What makes the sound.
 #derive(Eq, Debug)
 pub enum Source {
-  /// A voice pool of its own, with the controls its patch declares.
-  Instrument(slot~ : Int32, controls~ : ReadOnlyArray[ControlSpec])
+  /// A voice pool of its own.
+  Instrument(slot~ : Int32)
   /// A waveform the shared sampler plays.
   Sample(slot~ : Int32, waveform~ : SampleSource)
 }
@@ -66,7 +67,7 @@ fn built_in_instrument(
     codes: name_codes(name),
     root,
     description: Some(description),
-    source: Instrument(slot~, controls=[]),
+    source: Instrument(slot~),
   }
 }
 
@@ -178,50 +179,13 @@ pub fn Sound::description(self : Sound) -> String? {
 }
 
 ///|
-/// The control `name` its patch declares. A sample has none.
-pub fn Sound::control(self : Sound, name : StringView) -> ControlSpec? {
-  match self.source {
-    Instrument(controls~, ..) =>
-      controls.iter().find_first(spec => spec.name[:] == name)
-    Sample(_) => None
-  }
-}
-
-///|
 /// One number for any sound of a catalog: an instrument's slot, or `-1 - slot`
 /// for a sample. `Catalog::sound_at` reads it back.
 #internal(score_compilation)
 pub fn Sound::code(self : Sound) -> Int32 {
   match self.source {
-    Instrument(slot~, ..) => slot
+    Instrument(slot~) => slot
     Sample(slot~, ..) => -1 - slot
-  }
-}
-
-///|
-/// Whether both name the same entry of a catalog. The controls are left out:
-/// they come with the patch, which a host can replace.
-#internal(sound_bank)
-pub fn Sound::is_same_entry(self : Sound, other : Sound) -> Bool {
-  self.code() == other.code() &&
-  self.codes == other.codes &&
-  self.root == other.root
-}
-
-///|
-/// This instrument at the same slot, played by a patch with `controls`.
-#internal(sound_bank)
-pub fn Sound::played_with(
-  self : Sound,
-  controls : ReadOnlyArray[ControlSpec],
-) -> Sound {
-  match self.source {
-    Instrument(slot~, ..) =>
-      {
-        ..self,
-        source: Instrument(slot~, controls=controls_of(slot, controls)),
-      }
-    Sample(_) => self
   }
 }
 

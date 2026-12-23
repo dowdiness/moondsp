@@ -74,7 +74,6 @@ pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
   InvalidInstrument(@sound.Sound, @voice.VoicePoolError)
   InvalidSampler(@voice.VoicePoolError)
-  ConflictingVoiceName(String)
   IncompatibleCatalog
 }
 pub impl Show for SetupError
@@ -278,11 +277,8 @@ pub struct Sounds {
 }
 pub fn Sounds::Sounds(instrument~ : (@sound.Sound) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
 pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String, root? : @pitch.RootPitch) -> Self raise SoundsError
-pub fn Sounds::catalog(Self, base? : @sound.Catalog) -> @sound.Catalog raise SetupError
-pub fn Sounds::catalog_buffer(Self) -> @sound.CatalogBuffer
-pub fn Sounds::find_instrument(Self, StringView) -> @sound.Sound?
+pub fn Sounds::catalog(Self) -> @sound.Catalog
 pub fn Sounds::instrument(Self, @sound.Sound) -> VoicePatch raise SoundsError
-pub fn Sounds::instruments(Self) -> ReadOnlyArray[@sound.Sound]
 pub fn Sounds::replace_instrument(Self, @sound.Sound, VoicePatch) -> Self raise SoundsError
 pub fn Sounds::sampler(Self) -> VoicePatch
 

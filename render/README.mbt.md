@@ -112,7 +112,7 @@ test "a score with two instruments of its own" {
   )
   assert_true(audio.samples().any(sample => sample != 0.0))
   // In MoonBit, eight hits in every cycle.
-  let tick = sounds.find_instrument("tick").unwrap()
+  let tick = sounds.catalog().find("tick").unwrap()
   let hats = @score.play(tick).fast(8)
   assert_eq(hats.events().length(), 8)
 }

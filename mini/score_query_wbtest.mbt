@@ -144,7 +144,7 @@ fn check_window(
       }
       assert_eq(row_note(e, w), event.value.note)
       let pool = match event.value.note.sound.source {
-        Instrument(slot~, ..) => INSTRUMENT_BASE + slot
+        Instrument(slot~) => INSTRUMENT_BASE + slot
         Sample(_) => 0
       }
       @read.bind_follower(binding, q, i, score_controls)

@@ -85,10 +85,28 @@ fn name_codes(name : StringView) -> Array[Int32] {
 }
 
 ///|
+/// An instrument of a catalog: the sound a score names, and the controls that
+/// the patch behind it declares.
+#derive(Eq, Debug)
+pub struct Instrument {
+  sound : Sound
+  controls : ReadOnlyArray[ControlSpec]
+}
+
+///|
+/// The control `name` its patch declares.
+pub fn Instrument::control(
+  self : Instrument,
+  name : StringView,
+) -> ControlSpec? {
+  self.controls.iter().find_first(spec => spec.name[:] == name)
+}
+
+///|
 /// A snapshot sees only the immutable prefix published to it.
 struct Catalog {
   samples : ArrayView[Sound]
-  instruments : ReadOnlyArray[Sound]
+  instruments : ReadOnlyArray[Instrument]
 }
 
 ///|
@@ -104,13 +122,20 @@ pub impl CatalogReader for Catalog with fn snapshot(self) {
 
 ///|
 pub fn Catalog::empty() -> Catalog {
-  { samples: [][:], instruments: standard_instruments, }
+  { samples: [][:], instruments: undeclared, }
 }
+
+///|
+/// The built-in instruments before a bank gives them patches.
+let undeclared : ReadOnlyArray[Instrument] = standard_instruments.map(sound => {
+  sound,
+  controls: [],
+})
 
 ///|
 let standard_catalog : Catalog = {
   samples: standard_samples[:],
-  instruments: standard_instruments,
+  instruments: undeclared,
 }
 
 ///|
@@ -126,14 +151,17 @@ pub fn Catalog::samples(self : Catalog) -> ArrayView[Sound] {
 
 ///|
 /// The instruments in slot order.
-pub fn Catalog::instruments(self : Catalog) -> ReadOnlyArray[Sound] {
+pub fn Catalog::instruments(self : Catalog) -> ReadOnlyArray[Instrument] {
   self.instruments
 }
 
 ///|
 /// Every sound, the instruments first.
 pub fn Catalog::sounds(self : Catalog) -> Iter[Sound] {
-  self.instruments.iter().concat(self.samples.iter())
+  self.instruments
+  .iter()
+  .map(instrument => instrument.sound)
+  .concat(self.samples.iter())
 }
 
 ///|
@@ -146,34 +174,29 @@ pub fn Catalog::find(self : Catalog, name : StringView) -> Sound? {
 #internal(score_compilation)
 pub fn Catalog::sound_at(self : Catalog, code : Int32) -> Sound {
   if code >= 0 {
-    self.instruments[code]
+    self.instruments[code].sound
   } else {
     self.samples[-1 - code]
   }
 }
 
 ///|
-/// What a note plays where the score chooses no sound, with the controls that
-/// its patch declares here.
-#internal(score_compilation)
-pub fn Catalog::default_sound(self : Catalog) -> Sound {
-  self.sound_at(default_sound.code())
+/// The entry of `sound`, when it is an instrument of this catalog.
+pub fn Catalog::instrument(self : Catalog, sound : Sound) -> Instrument? {
+  guard sound.source is Instrument(slot~) &&
+    self.instruments.get(slot) is Some(instrument) &&
+    instrument.sound == sound else {
+    return None
+  }
+  Some(instrument)
 }
 
 ///|
-/// Whether a score that holds `sound` can play it here. The entry may declare
-/// controls that `sound` does not: `@sound.bass` declares none, and means the
-/// bass of any bank. It cannot lack one, because the score may set it.
+/// Whether a score that names `sound` can play it here.
 pub fn Catalog::contains(self : Catalog, sound : Sound) -> Bool {
-  let entry = match sound.source {
-    Instrument(slot~, ..) => self.instruments.get(slot)
-    Sample(slot~, ..) => self.samples.get(slot)
-  }
-  guard entry is Some(entry) && entry.is_same_entry(sound) else { return false }
-  match (sound.source, entry.source) {
-    (Instrument(controls=held, ..), Instrument(controls~, ..)) =>
-      held.iter().all(spec => controls.contains(spec))
-    _ => true
+  match sound.source {
+    Instrument(_) => self.instrument(sound) is Some(_)
+    Sample(slot~, ..) => self.samples.get(slot) == Some(sound)
   }
 }
 
@@ -200,7 +223,7 @@ fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
     }
   }
   for i in standard_instruments.length()..<self.instruments.length() {
-    if self.instruments[i].codes == codes {
+    if self.instruments[i].sound.codes == codes {
       return Duplicate
     }
   }
@@ -214,11 +237,6 @@ fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
 ///|
 fn is_reserved_name(name : StringView) -> Bool {
   standard_catalog.find(name) is Some(_)
-}
-
-///|
-fn has_name(sounds : Iter[Sound], name : StringView) -> Bool {
-  sounds.any(sound => matches(sound.codes, name))
 }
 
 ///|
@@ -253,46 +271,14 @@ pub fn Catalog::add_sample(
 }
 
 ///|
-/// Validate and allocate the next host instrument slot on top of `existing`.
-/// Internal helper shared by `Catalog::add_instrument` and `player::Sounds`.
-#internal(sound_bank)
-pub fn append_instrument(
-  existing : ReadOnlyArray[Sound],
-  name : StringView,
-  description? : String,
-  controls~ : ReadOnlyArray[ControlSpec] = [],
-  root~ : @pitch.RootPitch = default_root,
-) -> Sound raise SoundNameError {
-  validate_identifier_and_reserved(name)
-  if has_name(existing.iter(), name) {
-    raise DuplicateName(name.to_owned())
-  }
-  guard existing.length() < INSTRUMENT_ENTRIES else {
-    raise BankFull(INSTRUMENT_ENTRIES)
-  }
-  let slot = existing.length()
-  {
-    codes: name_codes(name),
-    root,
-    description,
-    source: Instrument(slot~, controls=controls_of(slot, controls)),
-  }
-}
-
-///|
-/// The declaration behind `key`, when one of this catalog's instruments has it.
-pub fn Catalog::declared_control(
-  self : Catalog,
-  key : @control.Control,
-) -> ControlSpec? {
-  guard key
-    is (OnsetParam(_, instrument=Some(number))
-    | FollowParam(_, instrument=Some(number))) &&
-    self.instruments.get(number)
-    is Some({ source: Instrument(controls~, ..), .. }) else {
-    return None
-  }
-  controls.iter().find_first(spec => spec.key == key)
+/// Whether one of these instruments declares `spec`. A control is known by its
+/// whole declaration: another bank can give its number to another control.
+pub fn Catalog::declares(self : Catalog, spec : ControlSpec) -> Bool {
+  spec.key
+  is (OnsetParam(_, instrument=Some(slot))
+  | FollowParam(_, instrument=Some(slot))) &&
+  self.instruments.get(slot) is Some(instrument) &&
+  instrument.controls.contains(spec)
 }
 
 ///|
@@ -306,56 +292,48 @@ pub fn Catalog::add_instrument(
   root~ : @pitch.RootPitch = default_root,
 ) -> Catalog raise SoundNameError {
   validate_identifier_and_reserved(name)
-  if has_name(self.samples.iter(), name) {
+  if self.find(name) is Some(_) {
     raise DuplicateName(name.to_owned())
   }
-  let created = append_instrument(
-    self.instruments,
-    name,
-    description?,
-    controls~,
-    root~,
-  )
-  let instruments = [..self.instruments, created]
-  { ..self, instruments: ReadOnlyArray::from_array(instruments), }
+  guard self.instruments.length() < INSTRUMENT_ENTRIES else {
+    raise BankFull(INSTRUMENT_ENTRIES)
+  }
+  let slot = self.instruments.length()
+  let created : Instrument = {
+    sound: {
+      codes: name_codes(name),
+      root,
+      description,
+      source: Instrument(slot~),
+    },
+    controls: controls_of(slot, controls),
+  }
+  {
+    ..self,
+    instruments: ReadOnlyArray::from_array([..self.instruments, created]),
+  }
 }
 
 ///|
-/// Attach a validated instrument table to a sample catalog, rejecting any
-/// collision with local samples in `self`.
+/// The same sounds, each instrument with the controls that `declared` gives
+/// for its slot.
 #internal(sound_bank)
-pub fn Catalog::with_instruments(
+pub fn Catalog::with_controls(
   self : Catalog,
-  instruments : ReadOnlyArray[Sound],
-) -> Catalog raise SoundNameError {
-  guard instruments.length() >= standard_instruments.length() else {
-    raise InvalidIdentifier("missing standard instruments")
-  }
-  for i, inst in instruments {
-    guard inst.code() == i else { raise InvalidIdentifier(inst.name()) }
-    if i < standard_instruments.length() {
-      guard inst.codes == standard_instruments[i].codes else {
-        raise InvalidIdentifier("standard instrument prefix mismatch")
-      }
-      continue
-    }
-    let name = inst.name()
-    if is_reserved_name(name[:]) {
-      raise ReservedName(name)
-    }
-    if has_name(self.samples.iter(), name[:]) {
-      raise DuplicateName(name)
-    }
-  }
+  declared : (Int32) -> ReadOnlyArray[ControlSpec],
+) -> Catalog {
+  let instruments = ReadOnlyArray::makei(self.instruments.length(), slot => Instrument::{
+    ..self.instruments[slot],
+    controls: controls_of(slot, declared(slot)),
+  })
   { ..self, instruments, }
 }
 
 ///|
-/// Compare the complete slot layout at admission, never during rendering.
+/// Compare the complete slot layout, declared controls included, at admission,
+/// never during rendering.
 pub fn Catalog::extends_layout(self : Catalog, base : Catalog) -> Bool {
-  guard self.samples.length() >= base.samples.length() else { return false }
-  guard self.instruments.length() >= standard_instruments.length() &&
-    base.instruments.length() >= standard_instruments.length() &&
+  guard self.samples.length() >= base.samples.length() &&
     self.instruments.length() >= base.instruments.length() else {
     return false
   }

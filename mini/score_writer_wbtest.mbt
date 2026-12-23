@@ -163,7 +163,6 @@ test "each expression has the document's musical seed and only backward edges" {
     let (exprs, anchors) = lower_to_pattern_expr(
       score.expressions,
       score.live,
-      catalog=@sound.Catalog::standard(),
       origins=tracked.origins,
     )
     let words = FixedArray::make(1024, -1)
@@ -247,7 +246,7 @@ test "weighted ends, signed values and drop thresholds survive packing" {
       let frame = words[pan + 4]
       let seq = words[frame + 4]
       guard tracked.score.expressions[root.0 - 1].node
-        is Apply(_, Control(Pan, Number(value))) else {
+        is Apply(_, Control(Common(Pan), Number(value))) else {
         return false
       }
       words[seq] == 14 &&

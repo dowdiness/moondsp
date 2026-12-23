@@ -141,7 +141,7 @@ fn record_pattern_node_kinds(
       record_pattern_node_kinds(left, seen)
       record_pattern_tree_kinds(right, seen, _ => seen.insert(KSliceIndex))
     }
-    SetControl(child, _) => {
+    SetControl(child, _, _) => {
       seen.insert(KScalar)
       record_pattern_node_kinds(child, seen)
     }

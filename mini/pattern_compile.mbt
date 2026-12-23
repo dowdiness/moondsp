@@ -145,7 +145,6 @@ fn[W] lower_notation_with_positions(
 fn build_pattern_expr_graph(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
-  default_sound : @sound.Sound,
 ) -> LoweredGraph raise SourceProblem {
   let binding_counters : Map[String, Int32] = Map([])
   let ref_ids : Map[ExprId, @identity.PatternNodeId] = Map([])
@@ -199,7 +198,7 @@ fn build_pattern_expr_graph(
         ) => {
           let pitch = pitch.midi + delta.to_double()
           record_leaf(
-            @score.PatternExpr(Play({ sound: default_sound, pitch, })),
+            @score.PatternExpr(Play({ sound: @sound.default_sound, pitch, })),
             span,
           )
         })
@@ -219,7 +218,10 @@ fn build_pattern_expr_graph(
               chord.notes[j] + shift
             })
           }
-          record_leaf(@score.PatternExpr(Chord(default_sound, notes)), span)
+          record_leaf(
+            @score.PatternExpr(Chord(@sound.default_sound, notes)),
+            span,
+          )
         })
         record_frame(literal, syntax.content)
         literal
@@ -286,21 +288,17 @@ fn build_pattern_expr_graph(
               index)
             @score.PatternExpr(Slice(lower(child, delta), indices, count))
           }
-          Control(key, Number(value)) => {
-            let setting = @pattern.ControlSetting(key, value) catch {
-              error => raise Mistake(0, Show::to_string(error))
-            }
-            @score.PatternExpr(SetControl(lower(child, delta), setting))
-          }
-          Control(key, Steps(syntax)) => {
+          Control(control, Number(value)) =>
+            @score.PatternExpr(SetControl(lower(child, delta), control, value))
+          Control(control, Steps(syntax)) => {
             let values = lower_notation_to_pattern_tree(syntax, (n, _) => {
               @score.ControlInput::Value(n.value)
             })
             @score.PatternExpr(
-              ModulateControl(lower(child, delta), values, key),
+              ModulateControl(lower(child, delta), values, control),
             )
           }
-          Control(key, Signal(signal)) => {
+          Control(control, Signal(signal)) => {
             let provider : @score.PatternTree[@score.ControlInput] = Leaf(
               Signal(
                 signal.shape,
@@ -310,7 +308,7 @@ fn build_pattern_expr_graph(
               ),
             )
             let node = @score.PatternExpr(
-              ModulateControl(lower(child, delta), provider, key),
+              ModulateControl(lower(child, delta), provider, control),
             )
             let sig_pos = signal.span.map(s => s.start).unwrap_or(at)
             signal_spans[node] = (signal.span, sig_pos)
@@ -340,14 +338,9 @@ fn build_pattern_expr_graph(
 fn lower_to_pattern_expr(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
-  catalog~ : @sound.Catalog,
   origins? : ScoreOrigins,
 ) -> (Map[Int32, @score.PatternExpr], @score.SourceAnchors?) raise SourceProblem {
-  let graph = build_pattern_expr_graph(
-    expressions,
-    live,
-    catalog.default_sound(),
-  )
+  let graph = build_pattern_expr_graph(expressions, live)
   let anchors : @score.SourceAnchors? = match origins {
     None => None
     Some(o) => {
@@ -414,22 +407,35 @@ fn[L] validate_pattern_tree(
 }
 
 ///|
-/// An instrument's own control must be one `catalog` declares, taking `values`.
-fn require_declared(
+/// `catalog` must have `control`, and it must take every one of `values`.
+fn require_control(
   catalog : @sound.Catalog,
-  key : @control.Control,
+  control : @score.ScoreControl,
   values : Array[Double],
 ) -> Unit raise SourceProblem {
-  guard key.is_instrument_param() else { return }
-  guard catalog.declared_control(key) is Some(spec) else {
-    raise Mistake(0, "no instrument declares the control '\{key}'")
-  }
-  for value in values {
-    guard spec.admits(value) else {
-      raise Mistake(
-        0,
-        "control '\{spec.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
-      )
+  match control {
+    Common(key) => {
+      guard !key.is_instrument_param() else {
+        raise Mistake(0, "no instrument declares the control '\{key}'")
+      }
+      for value in values {
+        guard key.admits(value) else {
+          raise Mistake(0, "\{@pattern.InvalidControl(key, value)}")
+        }
+      }
+    }
+    Declared(spec) => {
+      guard catalog.declares(spec) else {
+        raise Mistake(0, "control '\{spec.name()}' is from another catalog")
+      }
+      for value in values {
+        guard spec.admits(value) else {
+          raise Mistake(
+            0,
+            "control '\{spec.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
+          )
+        }
+      }
     }
   }
 }
@@ -470,9 +476,9 @@ fn validate_pattern_expr(
     }
     Combine(structure) => structure.each_child(visit_child)
     Reference(_, child, ..) => visit_child(child)
-    SetControl(child, setting) => {
+    SetControl(child, control, value) => {
       visit_child(child)
-      require_declared(catalog, setting.key(), [setting.value()])
+      require_control(catalog, control, [value])
     }
     Jux(left, right) => {
       visit_child(left)
@@ -491,9 +497,9 @@ fn validate_pattern_expr(
       visit_child(base)
       validate_pattern_tree(indices, _ => (), visits, depth + 1)
     }
-    ModulateControl(base, values, key) => {
+    ModulateControl(base, values, control) => {
       visit_child(base)
-      require_declared(catalog, key, [])
+      require_control(catalog, control, [])
       validate_pattern_tree(
         values,
         input => {
@@ -501,7 +507,7 @@ fn validate_pattern_expr(
             Value(value) => [value]
             Signal(_, low~, high~, ..) => [low, high]
           }
-          require_declared(catalog, key, reached)
+          require_control(catalog, control, reached)
         },
         visits,
         depth + 1,
@@ -744,9 +750,10 @@ fn ScoreWriter::write_pattern_expr(
       })
       self.emit(Slice(base_node, indices_node, count), at)
     }
-    SetControl(child, setting) =>
-      self.emit(Scalar(write_child(child), setting.key(), setting.value()), at)
-    ModulateControl(base, values, key) => {
+    SetControl(child, control, value) =>
+      self.emit(Scalar(write_child(child), control.key(), value), at)
+    ModulateControl(base, values, control) => {
+      let key = control.key()
       let base_node = write_child(base)
       let (sig_span, sig_at) = match text {
         Some(ctx) => ctx.graph.signal_spans.get(expr).unwrap_or((None, at))
@@ -810,11 +817,7 @@ fn ScoreWriter::write_expressions(
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let { score, origins, } = tracked
   self.pair(origins.epoch.serial(), 0)
-  let graph = build_pattern_expr_graph(
-    score.expressions,
-    score.live,
-    score.catalog.default_sound(),
-  )
+  let graph = build_pattern_expr_graph(score.expressions, score.live)
   let ctx : TextWriteContext = { origins, graph, }
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let nodes : Map[Int32, WrittenNode] = Map([])

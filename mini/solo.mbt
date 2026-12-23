@@ -213,9 +213,9 @@ fn ScoreLayers::samples_for_roots(
           pending.push({ ..path, expr: def.body, selection, })
         }
         Apply(_, Degrade(chance)) if chance.value() == 1.0 => ()
-        Apply(child, Control(Hold, _)) =>
+        Apply(child, Control(Common(Hold), _)) =>
           pending.push({ ..path, expr: child, gate: Held, })
-        Apply(child, Control(GateRatio, Number(0.0))) => {
+        Apply(child, Control(Common(GateRatio), Number(0.0))) => {
           let gate = if path.gate is Held { Held } else { Closed }
           pending.push({ ..path, expr: child, gate, })
         }

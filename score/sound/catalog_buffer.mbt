@@ -31,11 +31,12 @@ struct CatalogBuffer {
 }
 
 ///|
+/// Local samples are staged after the ones that `catalog` already has.
 pub fn CatalogBuffer::CatalogBuffer(
   catalog~ : Catalog = standard_catalog,
 ) -> CatalogBuffer {
   let instruments = catalog.instruments
-  let entries = standard_samples.copy()
+  let entries = catalog.samples.to_owned()
   let base = entries.length()
   for slot in base..<SAMPLE_ENTRIES {
     entries.push(

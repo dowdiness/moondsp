@@ -1,7 +1,7 @@
 ///|
 fn slot_of(sound : @sound.Sound) -> Int32 {
   match sound.source {
-    Instrument(slot~, ..) | Sample(slot~, ..) => slot
+    Instrument(slot~) | Sample(slot~, ..) => slot
   }
 }
 

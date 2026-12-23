@@ -31,7 +31,7 @@ fn CompiledPlayback::collect(
   onset.pitch = @read.pitch(q, i)
   row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
   match onset.sound.source {
-    Instrument(slot~, ..) => row.pool = 1 + slot
+    Instrument(slot~) => row.pool = 1 + slot
     Sample(slot~, ..) => {
       row.pool = 0
       row.values[control_index(SampleNumber)] = @control.ControlValue(

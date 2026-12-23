@@ -46,7 +46,7 @@ priv enum ResolvedTransform {
   Timing(Timing)
   Transpose(Int32)
   Degrade(@pattern.Probability)
-  Control(@control.Control, ControlValue)
+  Control(@score.ScoreControl, ControlValue)
   Slice(Int32, NotationSyntax[Int32])
   Every(@time.CycleCount, ExprId)
   Jux(ExprId)
@@ -341,7 +341,7 @@ fn Parser::playable_sounds(
     seen[id.0] = true
     let node = self.expressions[id.0].node
     match node {
-      Notes(_) | Chords(_) => plays(self.catalog.default_sound())
+      Notes(_) | Chords(_) => plays(@sound.default_sound)
       Sounds(words) => ignore(words.coverage((sound, _) => plays(sound)))
       Instruments(base, words) =>
         if !(words.coverage((sound, _) => plays(sound)) is Continuous) {
@@ -369,8 +369,11 @@ fn Parser::resolve_named_control(
   let sounds = self.playable_sounds(child)
   let steps : Array[ResolvedTransform] = []
   for sound in sounds {
-    if sound.control(param_name[:]) is Some(spec) {
-      steps.push(Control(spec.key(), argument.read_spec(spec, sound.name())))
+    if self.catalog.instrument(sound) is Some(instrument) &&
+      instrument.control(param_name) is Some(spec) {
+      steps.push(
+        Control(Declared(spec), argument.read_spec(spec, sound.name())),
+      )
     }
   }
   guard !steps.is_empty() else {
@@ -470,7 +473,8 @@ fn Parser::resolve_transform(
       Transpose(semitones)
     }
     Degrade(p) => Degrade(p)
-    Control(key, argument) => Control(key, argument.read(key, self.warnings))
+    Control(key, argument) =>
+      Control(Common(key), argument.read(key, self.warnings))
     NamedControl(param_name, name_at, argument) => {
       let steps = self.resolve_named_control(
         child, param_name, name_at, argument,
@@ -503,7 +507,10 @@ fn Parser::resolve_transform(
       )
       return self.append_expression(
         span,
-        Apply(slowed, Control(LoopCycles, Number(cycles.factor().to_double()))),
+        Apply(
+          slowed,
+          Control(Common(LoopCycles), Number(cycles.factor().to_double())),
+        ),
       )
     }
     Every(n, chain) =>

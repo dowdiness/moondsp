@@ -71,8 +71,8 @@ pub(all) enum PatternExprKind {
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[@sound.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
-  SetControl(PatternExpr, @pattern.ControlSetting)
-  ModulateControl(PatternExpr, PatternTree[ControlInput], @control.Control)
+  SetControl(PatternExpr, ScoreControl, Double)
+  ModulateControl(PatternExpr, PatternTree[ControlInput], ScoreControl)
 }
 
 pub(all) enum PatternStructure[Node] {
@@ -105,6 +105,12 @@ pub struct ReferenceBinding {
   // private fields
 }
 pub fn ReferenceBinding::ReferenceBinding(definition_id~ : @identity.DefinitionId, reference~ : @identity.ReferenceId, binding~ : @identity.ReferenceBindingId) -> Self raise @identity.StableIdError
+
+pub(all) enum ScoreControl {
+  Common(@control.Control)
+  Declared(@sound.ControlSpec)
+}
+pub fn ScoreControl::key(Self) -> @control.Control
 
 pub struct ScoreDocCompiler {
   // private fields

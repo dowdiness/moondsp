@@ -110,7 +110,7 @@ test "#648 check 2: host voice coexists with built-in pluck, pad, and samples vi
   assert_true(audio_peak(rendered) > 0.01)
 
   // Typed score path: retrieve the host instrument handle directly from Sounds
-  let stone = sounds.find_instrument("stone").unwrap()
+  let stone = sounds.catalog().find("stone").unwrap()
   let direct = @render.audio(
     @score.play(stone, pitch=69.0),
     length=Cycles(1),
@@ -244,7 +244,7 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
     "glass",
     @sounds.standard().instrument(@sound.pad),
   )
-  let stone = bank_a.find_instrument("stone").unwrap()
+  let stone = bank_a.catalog().find("stone").unwrap()
 
   // Sounds::instrument rejects foreign instrument at the same slot
   let mut rejected_lookup = false
@@ -313,19 +313,14 @@ test "#648 check 2: add_instrument never silently overwrites; collisions and mis
   let sounds = base.add_instrument("stone", patch)
   expect_name_err(sounds, "stone", e => e is DuplicateName("stone"))
 
-  // Local sample collision when deriving catalog raises ConflictingVoiceName
-  let local_catalog = @sound.Catalog::standard().add_sample(
-    "stone",
-    root=@mini.sample_root("C4").unwrap(),
-  )
+  // A local sample cannot take the name of a host instrument.
   let mut conflicted = false
   try {
-    let _ = sounds.catalog(base=local_catalog)
+    let _ = sounds
+      .catalog()
+      .add_sample("stone", root=@mini.sample_root("C4").unwrap())
   } catch {
-    @player.SetupError::ConflictingVoiceName(name) => {
-      assert_eq(name, "stone")
-      conflicted = true
-    }
+    @sound.DuplicateName("stone") => conflicted = true
     _ => ()
   }
   assert_true(conflicted)
@@ -344,8 +339,21 @@ test "#648 check 2: add_instrument never silently overwrites; collisions and mis
   }
   assert_true(incompatible)
 
-  // Live CatalogBuffer derived from Sounds enforces the shared namespace at stage()
-  let buffer = sounds.catalog_buffer()
+  // So does one that differs only in a declared control.
+  let declared = base.add_instrument("tick", tick_patch())
+  let undeclared = @sound.Catalog::standard().add_instrument("tick")
+  assert_eq(declared.catalog().find("tick"), undeclared.find("tick"))
+  incompatible = false
+  try {
+    let _ = @player.Player(ctx, declared, catalog=undeclared)
+  } catch {
+    @player.SetupError::IncompatibleCatalog => incompatible = true
+    _ => ()
+  }
+  assert_true(incompatible)
+
+  // A live CatalogBuffer of this bank enforces the shared namespace at stage()
+  let buffer = @sound.CatalogBuffer(catalog=sounds.catalog())
   let stone_codes = Array::makei(5, i => "stone"[i].to_int())
   assert_true(
     buffer.stage(index=0, name_codes=stone_codes, root_midi=60.0)
@@ -475,7 +483,7 @@ test "a score read before a patch was replaced still plays" {
     b.noise().shaped_by(b.adsr(gate=b.gate(Gate)), level=0.5)
   })
   let replaced = sounds.replace_instrument(@sound.bass, noisy)
-  assert_eq(replaced.find_instrument("bass"), Some(@sound.bass))
+  assert_eq(replaced.catalog().find("bass"), Some(@sound.bass))
   for
     score in [@mini.parse("note(\"c2\").s(\"bass\")"), @score.play(@sound.bass)] {
     let play = sounds => @render.audio(score, length=Cycles(1), sounds~)
@@ -508,15 +516,20 @@ test "a catalog built by hand plays when it matches, and the refusal says what t
   }
   let standard = @sound.Catalog::standard()
   assert_eq(play(sounds.catalog()), "plays")
-  guard sounds.find_instrument("tick")
-    is Some({ source: Instrument(controls~, ..), .. }) else {
-    fail("tick is an instrument")
-  }
+  let tick = sounds.catalog().find("tick").unwrap()
+  let controls = sounds.catalog().instrument(tick).unwrap().controls
   assert_eq(play(standard.add_instrument("tick", controls~)), "plays")
-  inspect(
-    play(standard.add_instrument("reed").add_instrument("tick")),
-    content="the score was read with a catalog that does not match this player's sounds; read it with player.catalog()",
-  )
+  for
+    other in [
+      standard.add_instrument("reed").add_instrument("tick"),
+      // The same sounds, but `tick` declares nothing.
+      standard.add_instrument("tick"),
+    ] {
+    inspect(
+      play(other),
+      content="the score was read with a catalog that does not match this player's sounds; read it with player.catalog()",
+    )
+  }
 }
 
 ///|
@@ -562,7 +575,7 @@ test "an onset reports the pitch the score wrote, also where the sound ignores i
 ///|
 test "sound plays what s plays, at the pitch it is given" {
   let sounds = @sounds.standard().add_instrument("tick", tick_patch())
-  let tick = sounds.find_instrument("tick").unwrap()
+  let tick = sounds.catalog().find("tick").unwrap()
   let same = (written : @score.Pattern, text : String) => {
     let written = @render.audio(written, length=Cycles(1), sounds~)
     let read = @render.audio(text, length=Cycles(1), sounds~)

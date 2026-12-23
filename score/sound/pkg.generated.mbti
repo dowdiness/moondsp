@@ -12,8 +12,6 @@ pub const INSTRUMENT_ENTRIES : Int32 = 61
 
 pub const SAMPLE_ENTRIES : Int32 = 64
 
-pub fn append_instrument(ReadOnlyArray[Sound], StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch) -> Sound raise SoundNameError
-
 pub let bass : Sound
 
 pub let clap : Sound
@@ -68,17 +66,17 @@ type Catalog
 pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::contains(Self, Sound) -> Bool
-pub fn Catalog::declared_control(Self, @control.Control) -> ControlSpec?
-pub fn Catalog::default_sound(Self) -> Sound
+pub fn Catalog::declares(Self, ControlSpec) -> Bool
 pub fn Catalog::empty() -> Self
 pub fn Catalog::extends_layout(Self, Self) -> Bool
 pub fn Catalog::find(Self, StringView) -> Sound?
-pub fn Catalog::instruments(Self) -> ReadOnlyArray[Sound]
+pub fn Catalog::instrument(Self, Sound) -> Instrument?
+pub fn Catalog::instruments(Self) -> ReadOnlyArray[Instrument]
 pub fn Catalog::samples(Self) -> ArrayView[Sound]
 pub fn Catalog::sound_at(Self, Int32) -> Sound
 pub fn Catalog::sounds(Self) -> Iter[Sound]
 pub fn Catalog::standard() -> Self
-pub fn Catalog::with_instruments(Self, ReadOnlyArray[Sound]) -> Self raise SoundNameError
+pub fn Catalog::with_controls(Self, (Int32) -> ReadOnlyArray[ControlSpec]) -> Self
 pub impl CatalogReader for Catalog
 
 type CatalogBuffer
@@ -119,6 +117,13 @@ pub enum Generator {
   Burst
 }
 
+#derive(Eq, @debug.Debug)
+pub struct Instrument {
+  sound : Sound
+  controls : ReadOnlyArray[ControlSpec]
+}
+pub fn Instrument::control(Self, StringView) -> ControlSpec?
+
 pub enum LayoutStatus {
   Accepted
   UnexpectedIndex
@@ -153,15 +158,12 @@ pub struct Sound {
   // private fields
 }
 pub fn Sound::code(Self) -> Int32
-pub fn Sound::control(Self, StringView) -> ControlSpec?
 pub fn Sound::description(Self) -> String?
-pub fn Sound::is_same_entry(Self, Self) -> Bool
 pub fn Sound::name(Self) -> String
-pub fn Sound::played_with(Self, ReadOnlyArray[ControlSpec]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub enum Source {
-  Instrument(slot~ : Int32, controls~ : ReadOnlyArray[ControlSpec])
+  Instrument(slot~ : Int32)
   Sample(slot~ : Int32, waveform~ : SampleSource)
 }
 

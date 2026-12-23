@@ -300,8 +300,7 @@ fn player_with(
     )
     @player.Player(context, @sounds.standard(), catalog~)
   } catch {
-    @player.SetupError::IncompatibleCatalog
-    | @player.SetupError::ConflictingVoiceName(_) => raise IncompatibleCatalog
+    @player.SetupError::IncompatibleCatalog => raise IncompatibleCatalog
     error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
   }
   guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }

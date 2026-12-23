@@ -220,11 +220,30 @@ pub fn[L, R] PatternTree::fold(
 
 ///|
 /// Leaf payload for a control modulation sub-pattern (`ModulateControl`).
-/// The target `@control.Control` key lives once on `ModulateControl`.
+/// The target control lives once on `ModulateControl`.
 #internal(score_compilation)
 pub(all) enum ControlInput {
   Value(Double)
   Signal(SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
+}
+
+///|
+/// A control that a score sets.
+#internal(score_compilation)
+pub(all) enum ScoreControl {
+  /// One that every sound has.
+  Common(@control.Control)
+  /// One that an instrument declares.
+  Declared(@sound.ControlSpec)
+}
+
+///|
+#internal(score_compilation)
+pub fn ScoreControl::key(self : ScoreControl) -> @control.Control {
+  match self {
+    Common(key) => key
+    Declared(spec) => spec.key()
+  }
 }
 
 ///|
@@ -239,8 +258,8 @@ pub(all) enum PatternExprKind {
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[@sound.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
-  SetControl(PatternExpr, @pattern.ControlSetting)
-  ModulateControl(PatternExpr, PatternTree[ControlInput], @control.Control)
+  SetControl(PatternExpr, ScoreControl, Double)
+  ModulateControl(PatternExpr, PatternTree[ControlInput], ScoreControl)
 }
 
 ///|
@@ -583,7 +602,8 @@ fn Pattern::with_control_expr(
   key : @control.Control,
   value : Double,
 ) -> Pattern raise @pattern.InvalidControl {
-  Pattern::from_kind(SetControl(self.expr, @pattern.ControlSetting(key, value)))
+  guard key.admits(value) else { raise InvalidControl(key, value) }
+  Pattern::from_kind(SetControl(self.expr, Common(key), value))
 }
 
 ///|

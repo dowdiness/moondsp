@@ -65,9 +65,12 @@ test "PatternExpr::each_heard_sample respects closed gate" {
   let catalog = @sound.Catalog::standard()
   let ping = catalog.find("ping").unwrap()
   let burst = catalog.find("burst").unwrap()
-  let zero_gate = @pattern.ControlSetting(GateRatio, 0.0)
   let muted = @score.PatternExpr(
-    SetControl(@score.PatternExpr(Play(@sound.Note(burst))), zero_gate),
+    SetControl(
+      @score.PatternExpr(Play(@sound.Note(burst))),
+      Common(GateRatio),
+      0.0,
+    ),
   )
   let expr = @score.PatternExpr(
     Combine(
@@ -289,7 +292,7 @@ test "PatternExpr::each_heard_sample prunes redundant samples across score, voic
     ModulateControl(
       @score.PatternExpr(Play(@sound.Note(ping))),
       Leaf(Signal(Ramp, low=1.0, high=0.0, rate=@pattern.TimeScale::unit())),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let descending_samples : Array[String] = []
@@ -300,7 +303,7 @@ test "PatternExpr::each_heard_sample prunes redundant samples across score, voic
     ModulateControl(
       @score.PatternExpr(Play(@sound.Note(ping))),
       Leaf(Signal(Ramp, low=0.0, high=0.0, rate=@pattern.TimeScale::unit())),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let closed_samples : Array[String] = []
@@ -319,7 +322,7 @@ test "PatternExpr::each_heard_sample prunes redundant samples across score, voic
     ModulateControl(
       @score.PatternExpr(Play(@sound.Note(ping))),
       Combine(Degrade(Leaf(Value(0.0)), half, None)),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let degraded_gate_samples : Array[String] = []
@@ -383,7 +386,7 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
           ]),
         ),
       ),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let open_samples : Array[String] = []
@@ -395,7 +398,8 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
       @score.PatternExpr(
         SetControl(
           @score.PatternExpr(Play(@sound.Note(ping))),
-          @pattern.ControlSetting(GateRatio, 0.0),
+          Common(GateRatio),
+          0.0,
         ),
       ),
       Combine(
@@ -406,7 +410,7 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
           ]),
         ),
       ),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let closed_reopened_samples : Array[String] = []
@@ -426,7 +430,7 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
           ]),
         ),
       ),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let muted_samples : Array[String] = []
@@ -594,21 +598,20 @@ test "a pattern sets only controls its catalog declares, within their range" {
     controls=table.finish(),
   )
   guard catalog.find("plate") is Some(plate) &&
-    plate.control("level") is Some(level) else {
+    catalog.instrument(plate) is Some(entry) &&
+    entry.control("level") is Some(level) else {
     fail("plate declares level")
   }
-  let refusal = (key : @control.Control, value : Double) => {
+  let refusal = (control : @score.ScoreControl, value : Double) => {
     let note = @score.PatternExpr(
       Instruments(
         @score.PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=60))),
         Leaf(plate),
       ),
     )
-    let set = @score.PatternExpr(
-      SetControl(note, @pattern.ControlSetting(key, value)),
-    )
+    let set = @score.PatternExpr(SetControl(note, control, value))
     let moved = @score.PatternExpr(
-      ModulateControl(note, Leaf(Value(value)), key),
+      ModulateControl(note, Leaf(Value(value)), control),
     )
     [set, moved].map(expr => {
       try {
@@ -621,23 +624,26 @@ test "a pattern sets only controls its catalog declares, within their range" {
       }
     })
   }
-  assert_eq(refusal(level.key(), 0.4), ["accepted", "accepted"])
+  assert_eq(refusal(Declared(level), 0.4), ["accepted", "accepted"])
   let range = "control 'level' expects a value between 0 and 0.5, got 0.9"
-  assert_true(refusal(level.key(), 0.9).all(text => text.contains(range)))
-  // The bare number names no instrument, and instrument 0 declares nothing.
+  assert_true(refusal(Declared(level), 0.9).all(text => text.contains(range)))
+  // A number alone does not say which control it was.
   for
     key in [
       @control.Control::OnsetParam(0, instrument=None),
       OnsetParam(0, instrument=Some(0)),
+      level.key(),
     ] {
     assert_true(
-      refusal(key, 0.4).all(text => text.contains("no instrument declares")),
+      refusal(Common(key), 0.4).all(text => {
+        text.contains("no instrument declares")
+      }),
     )
     let silent = @score.PatternExpr(
       ModulateControl(
         @score.PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=60))),
         Combine(Silence),
-        key,
+        Common(key),
       ),
     )
     let result : Result[PreparedScore, Error] = Ok(

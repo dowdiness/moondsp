@@ -148,7 +148,7 @@ pub fn[S : @player.Source] audio(
     Some(value) => Some(recording_tempo(value))
     None => None
   }
-  let catalog = sounds.catalog() catch { error => raise Setup(error) }
+  let catalog = sounds.catalog()
   let prepared = S::prepare(source, catalog) catch {
     error => raise map_compile_error(error)
   }
