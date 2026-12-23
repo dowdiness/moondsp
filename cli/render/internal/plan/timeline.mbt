@@ -34,11 +34,6 @@ fn FrameWindow::intersect(
 }
 
 ///|
-pub fn FrameWindow::contains(self : FrameWindow, sample : Int64) -> Bool {
-  sample >= self.start.to_int64() && sample < self.end.to_int64()
-}
-
-///|
 #derive(Eq, @debug.Debug)
 pub struct PartRun {
   part_index : Int32

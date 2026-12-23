@@ -306,8 +306,6 @@ pub fn VoicePatch::patch(Self) -> @graph.Patch[@control.Control]
 pub fn VoicePatch::voices(Self) -> Int32
 
 // Type aliases
-pub using @scheduler {type DefinitionSerial}
-
 pub using @scheduler {type FitError}
 
 pub using @scheduler {type Onset}

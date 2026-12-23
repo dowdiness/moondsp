@@ -231,11 +231,6 @@ pub fn reader_count(input : ExecutableScore) -> Int32 {
 pub const MAX_BINDING_DEPTH : Int32 = @read.DEPTH_LIMIT
 
 ///|
-/// Opaque serial identifying a `let` definition in the score's source table.
-/// Single-field tuple struct, guaranteed unboxed with zero allocation cost on the audio thread.
-pub struct DefinitionSerial(Int64)
-
-///|
 /// Dispatch-time sample slice bounds (`[0, 1]`) and resolved signed playback
 /// rate (waveform frames per output frame).
 #valtype
@@ -372,11 +367,8 @@ pub fn Onset::definition_count(self : Onset) -> Int32 {
 
 ///|
 /// Serial of the `index`-th enclosing `let` definition (outer-to-inner).
-pub fn Onset::definition_serial(
-  self : Onset,
-  index : Int32,
-) -> DefinitionSerial {
-  DefinitionSerial(self.bindings[index * 3 + 2])
+pub fn Onset::definition_serial(self : Onset, index : Int32) -> Int64 {
+  self.bindings[index * 3 + 2]
 }
 
 ///|

@@ -89,8 +89,6 @@ pub(all) suberror StepCompileError {
 pub fn StepCompileError::message(Self) -> String
 
 // Types and methods
-pub struct DefinitionSerial(Int64)
-
 pub struct EndPosition {
   // private fields
 }
@@ -111,7 +109,7 @@ pub struct Onset {
 }
 pub fn Onset::atom(Self) -> Int64
 pub fn Onset::definition_count(Self) -> Int32
-pub fn Onset::definition_serial(Self, Int32) -> DefinitionSerial
+pub fn Onset::definition_serial(Self, Int32) -> Int64
 pub fn Onset::epoch(Self) -> Int64
 pub fn Onset::frame(Self) -> Int64
 pub fn Onset::part_index(Self) -> Int32

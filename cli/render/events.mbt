@@ -85,7 +85,7 @@ fn OnsetBlock::record(
     self.layer_counts[i] = depth
     let base = i * @player.MAX_BINDING_DEPTH
     for j in 0..<depth {
-      self.layer_serials[base + j] = event.definition_serial(j).0
+      self.layer_serials[base + j] = event.definition_serial(j)
     }
   }
 }
