@@ -304,9 +304,49 @@ fn ControlArgument::read_spec(
 }
 
 ///|
-/// The control `param_name` of every sound `child` may play that declares it.
-/// The others have nothing to set. It is a mistake if they all lack it. A
-/// closed gate counts as playing, because a later `.hold` can open it.
+/// The sounds written in `pattern`, where notes and chords write the default
+/// one. A sound that a later `.s` always replaces is left out. Nothing else is
+/// foreseen: what a sound plays may still change after this call, so rests in
+/// the notes, `.every` and the like leave every written sound in. Layers are
+/// judged one by one, so two that fill each other's rests still count as
+/// resting.
+fn Parser::written_sounds(
+  self : Parser,
+  pattern : ExprId,
+) -> Array[@sound.Sound] {
+  let sounds : Array[@sound.Sound] = []
+  let seen = FixedArray::make(pattern.0 + 1, false)
+  fn add(sound : @sound.Sound) -> Unit {
+    if !sounds.contains(sound) {
+      sounds.push(sound)
+    }
+  }
+
+  fn visit(id : ExprId) -> Unit {
+    if seen[id.0] {
+      return
+    }
+    seen[id.0] = true
+    let node = self.expressions[id.0].node
+    match node {
+      Notes(_) | Chords(_) => add(@sound.default_sound)
+      Sounds(words) => ignore(words.coverage((sound, _) => add(sound)))
+      Instruments(base, words) =>
+        if !(words.coverage((sound, _) => add(sound)) is Continuous) {
+          visit(base)
+        }
+      Silence | Stack(_) | Reference(_, _) | Apply(_, _) =>
+        node.each_child(visit)
+    }
+  }
+
+  visit(pattern)
+  sounds
+}
+
+///|
+/// The control `param_name` of every sound written in `child` that declares it.
+/// The others have nothing to set. It is a mistake if none declares it.
 fn Parser::resolve_named_control(
   self : Parser,
   child : ExprId,
@@ -314,11 +354,7 @@ fn Parser::resolve_named_control(
   name_at : Int32,
   argument : ControlArgument,
 ) -> Array[ResolvedTransform] raise SourceProblem {
-  let sounds = sounds_played(
-    id => self.expressions[id.0].node,
-    [{ expr: child, selection: All, gate: Held, }],
-    _ => true,
-  )
+  let sounds = self.written_sounds(child)
   let steps : Array[ResolvedTransform] = []
   for sound in sounds {
     if self.catalog.instrument(sound) is Some(instrument) &&
@@ -328,9 +364,16 @@ fn Parser::resolve_named_control(
       )
     }
   }
-  if steps.is_empty() && !sounds.is_empty() {
+  guard !steps.is_empty() else {
     let names = or_list(sounds.map(sound => "'\{sound.name()}'"))
-    raise Mistake(name_at, "no control named '\{param_name}' on \{names}")
+    raise Mistake(
+      name_at,
+      if sounds.is_empty() {
+        "param(\"\{param_name}\", ...) follows a pattern that names no sound"
+      } else {
+        "no control named '\{param_name}' on \{names}"
+      },
+    )
   }
   steps
 }

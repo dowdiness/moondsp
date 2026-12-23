@@ -542,87 +542,121 @@ fn level_up_to(max : Double) -> ReadOnlyArray[@sound.ControlSpec] raise {
 }
 
 ///|
-test "param asks exactly the sounds that play" {
+/// Every value that the onsets of the first cycles have on `level`, next to the
+/// sound that plays.
+fn levels(
+  text : String,
+  catalog : @sound.Catalog,
+) -> Array[(String, Double?)] raise {
+  let slice = @mini.capture_pattern(
+    text,
+    @pattern.QueryWindow::for_cycles(@time.CycleCount(12)),
+    catalog~,
+  )
+  slice.onsets
+  .iter()
+  .map(onset => {
+    let sound = onset.1.sound
+    let level = catalog
+      .instrument(sound)
+      .bind(instrument => instrument.control("level"))
+      .bind(spec => onset.2.values().get(spec.key()))
+    (sound.name(), level)
+  })
+  .collect()
+}
+
+///|
+test "param reaches every sound that plays, whatever happens to it later" {
   let catalog = @sound.Catalog::standard()
-  // Nothing declares the control, so the mistake names every sound asked, and
-  // there is none where all is silent.
-  let mut both = 0
-  for notes in ["60", "60 62", "~ 60", "60(3,8)", "[60 62]*2", "[60 ~ 62]/3"] {
-    for later in ["pad", "pad ~", "~ pad", "[pad ~]/2", "pad(1,4)", "[pad ~]*2"] {
-      for
-        change in [
-          "", ".rev()", ".iter(2)", ".ply(2)", ".fast(2)", ".slow(2)", ".loopCycle(1)",
-          ".every(2, rev())", ".every(3, fast(2))", ".s(\"hh ~\")", ".gain(0.5)",
-        ] {
-        let text = "note(\"\{notes}\").s(\"bass\").s(\"\{later}\")\{change}"
-        let slice = @mini.capture_pattern(
-          text,
-          @pattern.QueryWindow::for_cycles(@time.CycleCount(12)),
-        )
-        let played = slice.onsets.map(onset => onset.1.sound.name())
-        let heard = ["bass", "pad", "hh"].filter(name => played.contains(name))
-        let asked = match problem_in("\{text}.param(\"level\", 0)", catalog) {
-          Some(problem) =>
-            ["bass", "pad", "hh"].filter(name => problem.contains("'\{name}'"))
-          None => []
-        }
-        assert_eq(asked, heard, msg=text)
-        if heard.length() > 1 {
-          both += 1
+    .add_instrument("bell", controls=level_up_to(1.0))
+    .add_instrument("gong", controls=level_up_to(1.0))
+  let earlier = [
+    "note(\"60\")", "note(\"60?\")", "note(\"60 62\")", "note(\"[60 ~ 62]/3\")",
+    "note(\"60\").slice(2, \"0 1\")", "s(\"gong\")", "s(\"gong(3,8)\")",
+  ]
+  let chosen = [
+    "bell", "bell gong", "bell ~", "bell?", "[bell gong]/2", "bell/3",
+  ]
+  let changes = [
+    "", ".rev()", ".iter(2)", ".ply(2)", ".fast(3)", ".slow(2)", ".loopCycle(1)",
+    ".loopCycle(3)", ".every(2, rev())", ".slow(2).loopCycle(1)",
+  ]
+  let heard : Map[String, Int32] = Map([])
+  for source in earlier {
+    for sounds in chosen {
+      for before in changes {
+        for after in [".rev()", ".slow(2)", ".ply(2)", ".loopCycle(1)"] {
+          let text = "\{source}.s(\"gong\").s(\"\{sounds}\")\{before}.param(\"level\", 0.9)\{after}"
+          for each in levels(text, catalog) {
+            assert_eq(each.1, Some(0.9), msg="\{text}: \{each.0}")
+            heard[each.0] = heard.get_or_default(each.0, 0) + 1
+          }
         }
       }
     }
   }
-  assert_true(both > 50)
+  assert_true(heard["bell"] > 1000 && heard["gong"] > 1000)
 }
 
 ///|
-test "param does not ask a sound that a rest never lets through" {
+test "param goes by the sounds that are written" {
   let catalog = @sound.Catalog::standard()
     .add_instrument("soft", controls=level_up_to(0.5))
     .add_instrument("loud", controls=level_up_to(1.0))
   let problem = text => problem_in(text, catalog)
-  let refused = "control 'level' on instrument 'soft' expects a value between 0 and 0.5, got 0.9"
+  // A later `.s` without rests always replaces the sound.
   assert_eq(
-    problem("note(\"60\").s(\"soft\").s(\"loud ~\").param(\"level\", 0.9)"),
+    problem("note(\"60\").s(\"soft\").s(\"loud\").param(\"level\", 0.9)"),
     None,
   )
-  assert_eq(
-    problem("note(\"60\").s(\"soft\").s(\"bd ~\").param(\"level\", 0.4)"),
-    Some("position 38: no control named 'level' on 'bd'"),
-  )
-  // Here the earlier sound does play, for some notes or on some passes.
+  // With rests it may not, and when each note falls is not considered.
   for
     text in [
-      "note(\"60 62\").s(\"soft\").s(\"loud ~\")", "note(\"60\").s(\"soft\").s(\"loud?\")",
-      "note(\"60\").s(\"soft\").s(\"[loud ~]/2\")",
+      "note(\"60 62\").s(\"soft\").s(\"loud ~\")", "note(\"60\").s(\"soft\").s(\"loud ~\")",
+      "note(\"60\").s(\"soft\").s(\"loud?\")", "s(\"soft\").gate(0)",
     ] {
     assert_true(
-      problem("\{text}.param(\"level\", 0.9)").unwrap().contains(refused),
+      problem("\{text}.param(\"level\", 0.9)")
+      .unwrap()
+      .contains(
+        "control 'level' on instrument 'soft' expects a value between 0 and 0.5, got 0.9",
+      ),
     )
   }
-  // A later hold can open a closed gate.
-  assert_true(
-    problem("s(\"soft\").gate(0).param(\"level\", 0.9).hold(1)")
-    .unwrap()
-    .contains(refused),
+  // Silencing the notes keeps the rest of the line valid, and checked.
+  assert_eq(problem("note(\"~\").s(\"loud\").param(\"level\", 0.9)"), None)
+  for
+    wrong in [
+      "param(\"levle\", 0.9)", "param(\"level\", 2)", "param(\"level\", \"[0.5\")",
+    ] {
+    assert_true(problem("note(\"~\").s(\"loud\").\{wrong}") is Some(_))
+  }
+  // A rhythm without a pulse erases its word.
+  assert_eq(
+    problem("stack(s(\"soft(0,4)\"), s(\"loud\")).param(\"level\", 0.9)"),
+    None,
   )
+  // Without a sound there is no control to find.
+  for text in ["silence()", "s(\"~\")", "s(\"loud(0,4)\")"] {
+    assert_true(
+      problem("\{text}.param(\"level\", 0.5)")
+      .unwrap()
+      .contains("param(\"level\", ...) follows a pattern that names no sound"),
+    )
+  }
 }
 
 ///|
-test "param has nothing to set where nothing plays, as gain does" {
-  let catalog = @sound.Catalog::standard().add_instrument(
-    "bell",
-    controls=level_up_to(1.0),
+test "param reads a shared phrase once" {
+  let catalog = catalog_with("bell", [("level", 1.0)])
+  // Each `.every` writes the phrase before it twice. Followed one by one, the
+  // copies would never end.
+  let doubled = ".every(2, rev())".repeat(30)
+  assert_eq(
+    problem_in("s(\"bell\")\{doubled}.param(\"level\", 0.9)", catalog),
+    None,
   )
-  for
-    text in [
-      "silence()", "s(\"~\")", "note(\"~\").s(\"bell\")", "s(\"bell\").degradeBy(1)",
-      "s(\"bd(0,4)\")",
-    ] {
-    assert_eq(problem_in("\{text}.gain(0.5)", catalog), None)
-    assert_eq(problem_in("\{text}.param(\"level\", 0.5)", catalog), None)
-  }
 }
 
 ///|
@@ -653,36 +687,5 @@ test "a declared control belongs to one sound" {
   assert_eq(
     refusal(plate),
     "this catalog does not declare the same control 'level'",
-  )
-}
-
-///|
-test "param does not ask a sound that its notation leaves silent" {
-  let catalog = catalog_with("triangle", [("hardness", 0.2)]).add_instrument(
-    "bell",
-    controls={
-      let table = @sound.ControlTableBuilder()
-      ignore(table.add("hardness", ownership=VoiceOnset, max=1.0, default=0.0))
-      table.finish()
-    },
-  )
-  let problem = (text : String) => {
-    @mini.Draft(text, catalog~)
-    .state()
-    .diagnostic()
-    .map(found => found.problem().to_string())
-  }
-  for
-    silent in [
-      "s(\"triangle(0,4)\")", "note(\"60(0,4)\")", "chord(\"C(0,4)\")", "note(\"~\")",
-      "chord(\"~\")", "note(\"~\").s(\"triangle\")", "chord(\"C(0,4)\").every(2, rev()).s(\"triangle\")",
-    ] {
-    assert_eq(
-      problem("stack(\{silent}, s(\"bell\")).param(\"hardness\", 0.9)"),
-      None,
-    )
-  }
-  assert_true(
-    problem("s(\"triangle(0,4) bd\").param(\"hardness\", 0.1)") is Some(_),
   )
 }

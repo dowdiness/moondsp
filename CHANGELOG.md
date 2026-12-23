@@ -49,15 +49,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `add_instrument`.
 - `.s("…")` takes the same names and works after `s("…")` too. It keeps the
   pitch of each event and replaces the sound. `.transpose` shifts every event.
-- `.param` sets the control on each sound that plays and declares it, and leaves
-  the others. If no sound that plays declares it, it is a mistake. It used to
-  refuse a pattern in which one note played another instrument.
+- `.param` sets the control on each sound written before it that declares it, and
+  leaves the others. If none does, it is a mistake. It used to refuse a pattern
+  in which one note played another instrument.
 - The live editor completes the same names in both, offers drums to notes under
   Sounds, and gives every sound in a step pattern a row.
 - **Breaking changes.** Scores that played before sound the same, with two
   exceptions. `s("bd?")` and `.degradeBy` after `s("…")` drop other events. And
-  `.param` refuses a value that is out of range for an instrument that still
-  plays under a later `.s` with rests or `?`, instead of leaving it out there.
+  `.param` refuses a value that is out of range for an instrument written before
+  a later `.s` with rests or `?`, even if the rests never let it play:
+  `note("60").s("soft").s("loud ~")`. It used to leave the value out there.
   - `@sound.Sound` replaces `Drum`, `Instrument`, `Sample` and the old `Sound`.
     The built-in sounds are values: `@sound.kick`, `@sound.bass`,
     `@sound.default_sound`, and `@sound.standard_instruments`. The root pitch is
