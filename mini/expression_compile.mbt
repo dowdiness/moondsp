@@ -420,13 +420,9 @@ fn Parser::validate_transpose(
   offset : Int64,
   method_at : Int32,
 ) -> Unit raise SourceProblem {
-  let visited : Map[(Int32, Int64), Unit] = Map([])
+  let visited : @set.Set[(ExprId, Int64)] = @set.Set([])
   fn check(id : ExprId, delta : Int64) -> Unit raise SourceProblem {
-    let key = (id.0, delta)
-    if visited.contains(key) {
-      return
-    }
-    visited[key] = ()
+    guard visited.insert_and_check((id, delta)) else { return }
     match self.expressions[id.0].node {
       Silence => ()
       Sounds(syntax) =>
@@ -439,7 +435,7 @@ fn Parser::validate_transpose(
               )
             Sample(sample) => {
               let shifted = sample.root_pitch().midi() + delta.to_double()
-              if !@pitch.RootPitch::is_valid(shifted) {
+              guard @pitch.RootPitch::is_valid(shifted) else {
                 raise Mistake(
                   method_at,
                   "transposing by \{delta} semitones shifts sample \"\{sample.name()}\" out of MIDI range 0-127",
@@ -451,7 +447,7 @@ fn Parser::validate_transpose(
       Notes(syntax) =>
         syntax.each_word((pitch, _) => {
           let shifted = pitch.midi + delta.to_double()
-          if !@pitch.RootPitch::is_valid(shifted) {
+          guard @pitch.RootPitch::is_valid(shifted) else {
             raise Mistake(
               method_at,
               "transposing by \{delta} semitones shifts note \"\{pitch.text}\" out of MIDI range 0-127",
@@ -461,8 +457,7 @@ fn Parser::validate_transpose(
       Chords(syntax) =>
         syntax.each_word((chord, _) => {
           for midi in chord.notes {
-            let shifted = midi.to_int64() + delta
-            if shifted < 0L || shifted > 127L {
+            guard (midi.to_int64() + delta) is (0L..<=127L) else {
               raise Mistake(
                 method_at,
                 "transposing by \{delta} semitones shifts chord pitch \{midi} out of MIDI range 0-127",
@@ -504,7 +499,7 @@ fn Parser::resolve_transform(
     Rev => Timing(Rev)
     Iter(cycles) => Timing(Iter(cycles))
     Ply(count) => Timing(Ply(count))
-    Transpose(semitones, method_at) => {
+    Transpose(semitones, at=method_at) => {
       self.validate_transpose(child, semitones.to_int64(), method_at)
       Transpose(semitones)
     }

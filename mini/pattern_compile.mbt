@@ -147,8 +147,8 @@ fn build_pattern_expr_graph(
   live : FixedArray[Bool],
 ) -> LoweredGraph raise SourceProblem {
   let binding_counters : Map[String, Int32] = Map([])
-  let ref_ids : Map[Int32, @identity.PatternNodeId] = Map([])
-  let memo : Map[(Int32, Int64), @score.PatternExpr] = Map([])
+  let ref_ids : Map[ExprId, @identity.PatternNodeId] = Map([])
+  let memo : Map[(ExprId, Int64), @score.PatternExpr] = Map([])
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
   let expr_pos : Map[@score.PatternExpr, Int32] = Map([])
   let leaf_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
@@ -172,7 +172,7 @@ fn build_pattern_expr_graph(
     id : ExprId,
     delta : Int64,
   ) -> @score.PatternExpr raise SourceProblem {
-    let key = (id.0, delta)
+    let key = (id, delta)
     if memo.get(key) is Some(cached) {
       return cached
     }
@@ -247,14 +247,9 @@ fn build_pattern_expr_graph(
           ),
         )
       Reference(name, definition) => {
-        let site = match ref_ids.get(id.0) {
-          Some(existing) => existing
-          None => {
-            let created = binding_node_id(binding_counters, name)
-            ref_ids[id.0] = created
-            created
-          }
-        }
+        let site = ref_ids.get_or_init(id, () => {
+          binding_node_id(binding_counters, name)
+        })
         let node = @score.PatternExpr(
           Reference(site, lower(definition.body, delta), label=Some(name)),
         )

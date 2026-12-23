@@ -160,20 +160,119 @@ test "transpose rejects unpitched drums, out-of-range MIDI, and non-integers wit
   ]
   for case in bad_cases {
     let (src, expected_msg) = case
-    let result : Result[@score.Pattern, @mini.SourceProblem] = Ok(
-      @mini.parse(src),
-    ) catch {
-      e => Err(e)
-    }
-    match result {
-      Err(Mistake(pos, msg)) => {
+    try @mini.parse(src) catch {
+      Mistake(pos, msg) => {
         assert_true(pos >= 0, msg="expected non-negative pos for \{src}")
         assert_true(
           msg.contains(expected_msg),
           msg="expected '\{expected_msg}' in '\{msg}' for \{src}",
         )
       }
+      other => fail("expected positioned Mistake for \{src}, got \{other}")
+    } noraise {
       _ => fail("expected positioned Mistake for \{src}")
     }
   }
+}
+
+///|
+#derive(Debug, Shrink)
+enum TransposeFixture {
+  Melody
+  VoicedChords
+  BraceChord
+  PitchedSample
+  SlowEvery
+  JuxHook
+}
+
+///|
+fn TransposeFixture::source(self : TransposeFixture) -> String {
+  match self {
+    Melody => "note(\"C4 E4@2 ~ G4\").s(\"pad\").gain(0.7)"
+    VoicedChords =>
+      "chord(\"Gmaj7 Aadd9\").range(\"F#3 B4\").voiceLead().slow(2)"
+    BraceChord => "chord(\"{C4,E4,G4}\")"
+    PitchedSample => "s(\"piano_c4\")"
+    SlowEvery => "note(\"D4 F4\").slow(2).every(2, rev())"
+    JuxHook => "let h = note(\"C4 G4\"); h.jux(fast(2))"
+  }
+}
+
+///|
+#derive(Debug, Shrink)
+struct TransposeLawCase {
+  fixture : TransposeFixture
+  a : Int32
+  b : Int32
+}
+
+///|
+impl @cqc.Arbitrary for TransposeLawCase with fn arbitrary(size, rs) {
+  let fixtures : Array[TransposeFixture] = [
+    Melody,
+    VoicedChords,
+    BraceChord,
+    PitchedSample,
+    SlowEvery,
+    JuxHook,
+  ]
+  let idx : Int32 = @cqc.Arbitrary::arbitrary(size, rs)
+  let raw_a : Int32 = @cqc.Arbitrary::arbitrary(size, rs)
+  let raw_b : Int32 = @cqc.Arbitrary::arbitrary(size, rs)
+  let fixture = fixtures[(idx & 0x7fffffff) % fixtures.length()]
+  let a = (raw_a & 0x7fffffff) % 25 - 12
+  let b = (raw_b & 0x7fffffff) % 25 - 12
+  { fixture, a, b, }
+}
+
+///|
+test "transpose satisfies identity, composition, invertibility, and pitch-shift laws" {
+  @qc.quick_check_fn_error(
+    fn(case : TransposeLawCase) raise {
+      let base_src = case.fixture.source()
+      let base = transpose_query(base_src, cycles=2)
+      let zero = transpose_query("\{base_src}.transpose(0)", cycles=2)
+      let chained = transpose_query(
+        "\{base_src}.transpose(\{case.a}).transpose(\{case.b})",
+        cycles=2,
+      )
+      let combined = transpose_query(
+        "\{base_src}.transpose(\{case.a + case.b})",
+        cycles=2,
+      )
+      let inverted = transpose_query(
+        "\{base_src}.transpose(\{case.a}).transpose(\{-case.a})",
+        cycles=2,
+      )
+      assert_events_equal(zero, base)
+      assert_events_equal(chained, combined)
+      assert_events_equal(inverted, base)
+      let shifted = transpose_query(
+        "\{base_src}.transpose(\{case.a})",
+        cycles=2,
+      )
+      assert_eq(shifted.length(), base.length())
+      for i, ev in base {
+        let orig = ev.event()
+        let moved = shifted[i].event()
+        assert_eq(moved.whole, orig.whole)
+        assert_eq(moved.part, orig.part)
+        assert_eq(moved.value.controls, orig.value.controls)
+        match (orig.value.sound, moved.value.sound) {
+          (Note(i1, pitch=p1), Note(i2, pitch=p2)) => {
+            assert_eq(i1, i2)
+            assert_eq(p2, p1 + case.a.to_double())
+          }
+          (Play(s1, pitch=p1), Play(s2, pitch=p2)) => {
+            assert_eq(s1, s2)
+            assert_eq(p2, p1 + case.a.to_double())
+          }
+          _ => fail("expected matching pitched sound")
+        }
+      }
+      true
+    },
+    max_success=100,
+  )
 }

@@ -106,7 +106,7 @@ priv enum MiniTransform {
   Rev
   Iter(@time.CycleCount)
   Ply(@pattern.PlyCount)
-  Transpose(Int32, Int32)
+  Transpose(Int32, at~ : Int32)
   Degrade(@pattern.Probability)
   Control(@control.Control, ControlArgument)
   NamedControl(String, Int32, ControlArgument)
@@ -464,7 +464,7 @@ fn Parser::parse_transform_body(
       self.skip_whitespace()
       self.expect_close_paren(open_at)
       let n = require_integer(n_dbl, method_start, "transpose()")
-      Transpose(n, method_start)
+      Transpose(n, at=method_start)
     }
     DegradeBy => {
       let open_at = self.expect_open_paren()
