@@ -56,6 +56,14 @@ pub suberror DspValueError {
   InvalidMakeupGainDb(Double)
   /// Not finite, not positive, or exceeds the supported dynamics time range.
   InvalidDynamicsTime(Double)
+  /// Not finite or not positive.
+  InvalidSaturationDrive(Double)
+  /// Outside -0.5 to 0.5.
+  InvalidAsymmetry(Double)
+  /// Not finite or outside (0, 1].
+  InvalidDecimationRatio(Double)
+  /// Outside 1 to 24.
+  InvalidBitDepth(Int32)
 }
 
 ///|
@@ -122,6 +130,13 @@ pub impl Show for DspValueError with fn output(self, logger) {
     InvalidDynamicsTime(seconds) =>
       logger <+
         "dynamics time \{seconds} s is not finite, not positive, or exceeds range"
+    InvalidSaturationDrive(drive) =>
+      logger <+ "saturation drive \{drive} is not finite or not positive"
+    InvalidAsymmetry(asymmetry) =>
+      logger <+ "asymmetry \{asymmetry} is outside -0.5 to 0.5"
+    InvalidDecimationRatio(ratio) =>
+      logger <+ "decimation ratio \{ratio} is not finite or outside (0, 1]"
+    InvalidBitDepth(bits) => logger <+ "bit depth \{bits} is outside 1 to 24"
   }
 }
 

@@ -29,6 +29,8 @@ pub fn[T : ArithSym] remap(T, from_min~ : Double, from_max~ : Double, to_min~ : 
 
 pub fn sanitize_buffer(MutArrayView[Float]) -> Int32
 
+pub fn saturate_sample(Float) -> Float
+
 // Errors
 #derive(@debug.Debug)
 pub suberror DspValueError {
@@ -59,6 +61,10 @@ pub suberror DspValueError {
   InvalidCompressorRatio(Double)
   InvalidMakeupGainDb(Double)
   InvalidDynamicsTime(Double)
+  InvalidSaturationDrive(Double)
+  InvalidAsymmetry(Double)
+  InvalidDecimationRatio(Double)
+  InvalidBitDepth(Int32)
 }
 pub impl Show for DspValueError
 
@@ -172,6 +178,17 @@ pub fn DcBlocker::process_in_place(Self, MutArrayView[Float]) -> Unit
 pub fn DcBlocker::reset(Self) -> Unit
 pub fn DcBlocker::set_cutoff(Self, CutoffFrequency) -> Unit
 pub fn DcBlocker::tick(Self, Float) -> Float
+
+pub struct Decimator {
+  // private fields
+}
+pub fn Decimator::Decimator(rate_ratio? : Double, bit_depth? : Int32) -> Self raise DspValueError
+pub fn Decimator::copy_state_from(Self, Self) -> Unit
+pub fn Decimator::process_in_place(Self, MutArrayView[Float]) -> Unit
+pub fn Decimator::reset(Self) -> Unit
+pub fn Decimator::set_bit_depth(Self, Int32?) -> Unit raise DspValueError
+pub fn Decimator::set_rate_ratio(Self, Double) -> Unit raise DspValueError
+pub fn Decimator::tick(Self, Float) -> Float
 
 pub struct DelayLine {
   // private fields
@@ -483,6 +500,15 @@ pub fn SmoothingTime::assume_valid_seconds(Double, SampleRate) -> Self
 pub fn SmoothingTime::seconds(Double, SampleRate) -> Self raise DspValueError
 pub fn SmoothingTime::share(Self) -> Float
 pub impl OnePoleRate for SmoothingTime
+
+#derive(Eq, @debug.Debug)
+pub struct SoftSaturator {
+  // private fields
+}
+pub fn SoftSaturator::SoftSaturator(drive? : Double, asymmetry? : Double) -> Self raise DspValueError
+pub fn SoftSaturator::process_in_place(Self, MutArrayView[Float]) -> Unit
+pub fn SoftSaturator::tick(Self, Float) -> Float
+pub fn SoftSaturator::updated(Self, drive? : Double, asymmetry? : Double) -> Self raise DspValueError
 
 pub struct StageTime {
   // private fields
