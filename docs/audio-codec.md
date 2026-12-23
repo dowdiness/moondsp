@@ -179,11 +179,10 @@ rate (48 kHz, also reported in the JSON render report's `format.sample_rate`);
 `seconds` is `sample / 48000`. Rows follow dispatch order with
 nondecreasing `sample`. Use the zero-based `seq` to distinguish simultaneous
 notes, even unisons or tones from one chord. `sound` is the name of the
-instrument (`hit` or `note`) or sample (`play`). A `hit` is an instrument
-without a pitch played by `s`, such as a drum, and its `pitch` is `null`.
-Otherwise `pitch` is the dispatched MIDI pitch, including fractions. `note` is
-the corresponding pitch name (such as `"C4"` or `"A4"`) for integer MIDI
-pitches, or `null` for a `hit` and microtonal pitches.
+instrument (`note`) or sample (`play`). `pitch` is the dispatched MIDI pitch,
+including fractions, also for a drum that sounds the same at any pitch. `note`
+is the corresponding pitch name (such as `"C4"` or `"A4"`) for integer MIDI
+pitches, or `null` for microtonal pitches.
 
 Each row also records its score origin (resolved outside the audio callback):
 
@@ -204,7 +203,7 @@ allocating inside the render callback:
   `[-1, 1]`), including continuous signals sampled at onset and voice-pool
   defaults (`1` for gain, `0` for pan) when omitted. Inapplicable or unbound
   controls are `null`, distinct from `0`.
-- `playback.slice`: for `kind: "play"` only (`null` for `hit` and `note`), the
+- `playback.slice`: for `kind: "play"` only (`null` for `note`), the
   normalized `[0, 1]` source bounds (`start`, `end`) and resolved signed
   playback `rate` in waveform frames per output frame (combining `loopAt` tempo
   fitting, root-pitch transposition, and signed `speed`; `null` if the slot has

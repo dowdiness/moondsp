@@ -44,24 +44,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `s("…")` plays any sound by its name, at its root pitch
   ([ADR-0050](docs/decisions/0050-every-sound-has-a-root-pitch.md)). A host
   instrument no longer needs a note that does nothing: `s("bd tick*2")` instead
-  of `note("c4*2").s("tick")`, which still works. `s("bass")` plays C2 and other
-  instruments C4, or the `root` given to `add_instrument`. `.s("…")` takes drums
-  too. The live editor completes the same names in both, offers drums to notes
-  under Sounds, and gives every sound in a step pattern a row.
-- **Breaking changes.** Scores that played before sound the same.
-  - The five drums are instruments. `Drum`, `Sound::Hit` and `Sounds::drum` are
-    gone. Match `Note(instrument, pitch~)`, and see `Instrument::is_pitched`.
-  - `@score.sound("bd")` replaces `@score.hit(Kick)` and `@score.sample`, and
-    `UnknownSound` replaces `UnknownSample`.
-  - `Sounds(instrument~, sampler~)` builds the drums with `instrument~`.
-    `InvalidInstrumentVoice` and `InvalidInstrument` replace `InvalidDrumVoice`
-    and `InvalidDrum`. A drum patch that binds `Note` now receives C4.
-  - Drums take the numbers 0 to 4, so `Instrument::number` moves by five for the
-    others. Build a page and its worklet from the same version.
-  - In the vocabulary, the argument kind `"sounds"` replaces `"drums"` and
-    `"instruments"`.
-- `.param` works after `s("…")`. It skips sounds that do not declare the control.
-  If none does, it is a mistake.
+  of `note("c4*2").s("tick")`, which still works. `s("bass")` plays C2, a sample
+  its recorded pitch, and other instruments C4 or the `root` given to
+  `add_instrument`.
+- `.s("…")` takes the same names and works after `s("…")` too. It keeps the
+  pitch of each event and replaces the sound. `.transpose` shifts every event.
+- `.param` sets the control on each sound that declares it and leaves the
+  others. If none does, it is a mistake. It used to refuse a pattern in which one
+  note played another instrument.
+- The live editor completes the same names in both, offers drums to notes under
+  Sounds, and gives every sound in a step pattern a row.
+- **Breaking changes.** Scores that played before sound the same, except that
+  `s("bd?")` and `.degradeBy` after `s("…")` drop other events.
+  - `@sound.Sound` replaces `Drum`, `Instrument`, `Sample` and the old `Sound`.
+    The built-in sounds are values: `@sound.kick`, `@sound.bass`,
+    `@sound.default_sound`, and `@sound.standard_instruments`. What makes a
+    sound is `sound.source`, and its root pitch is `sound.root`.
+  - An event holds a `@sound.Note`, a sound and its pitch, in `ScoreEvent.note`.
+  - `@score.sound("bd")` replaces `@score.hit(Kick)`, `@score.sample` and
+    `UnknownSample`. `@score.play(sound, pitch=60)` plays a sound you hold, and
+    replaces `@score.note(60, instrument~)`.
+  - `Catalog::find`, `samples`, `instruments` and `sounds` read a catalog.
+  - `Sounds(instrument~, sampler~)` builds the drums with `instrument~`, and
+    `Sounds::drum` is gone. `InvalidInstrumentVoice` and `InvalidInstrument`
+    replace `InvalidDrumVoice` and `InvalidDrum`. A drum patch that binds `Note`
+    now receives C4. Registering a recording for an instrument raises
+    `NotASample`.
+  - An onset has one `sound()` and always a `pitch()`. In the event log of
+    `moondsp render`, a drum is a `"note"` at pitch 60, and `"hit"` is gone.
+  - `@mini.vocabulary()` lists every sound in `sounds`, each with its `source`,
+    and names the default in `default_sound`. The argument kind `"sounds"`
+    replaces `"drums"` and `"instruments"`. `project_notation` takes `"sound"`
+    instead of `"drum"`.
+  - A `StepScore` holds sounds, samples included, and `step_score/mini` has
+    `lower_steps` and `emit_steps` in place of `lower_drums` and `emit_drums`.
+    `lower_steps` takes a `catalog`.
+  - Build a page and its worklet from the same version.
 - Fixed `.param` on a `stack`, which made a later `.degradeBy` drop other events
   than for the same stack named with `let`.
 - [Adding an instrument](render/README.mbt.md#add-your-own-instrument) is
@@ -100,7 +118,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directly as `RejectedNotes(count)`.
 - `@score.note` and `@score.sound` now return playable patterns. Compose
   them with `rest`, `sequence`, `stack` and `+`. For a single
-  event use `ScoreEvent(sound)`. `@mini.parse` returns the same pattern
+  event use `ScoreEvent(@sound.Note(sound))`. `@mini.parse` returns the same pattern
   type and replaces `parse_snapshot`. Use `phrase.events()` for
   plain events and `phrase.snapshot()` for layers and control signals.
 - Choose a recording by name with `@score.sound("piano_c4", pitch=60)`.

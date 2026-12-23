@@ -1,8 +1,8 @@
 # ADR-0049: A declared control belongs to one instrument
 
-- **Status:** Accepted, except that drums have no declared controls.
-  [ADR-0050](0050-every-sound-has-a-root-pitch.md) supersedes that: a drum is an
-  instrument, and can declare them.
+- **Status:** Accepted, except the rule for drums and which instruments must
+  accept a `.param`, which
+  [ADR-0050](0050-every-sound-has-a-root-pitch.md) supersedes
 - **Date:** 2026-12-22
 
 ## Context

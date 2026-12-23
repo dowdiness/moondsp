@@ -2,10 +2,11 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
-- **Supersedes:** the `Drum` type and the `Hit` case of
-  [ADR-0022](0022-score-events-carry-their-sound.md) Decision 1, what `s` and
-  `.s` accept in [ADR-0026](0026-sample-playback.md) Decision 3, and the rule
-  for drums in [ADR-0049](0049-declared-controls-belong-to-an-instrument.md)
+- **Supersedes:** the closed `Drum`, `Instrument` and `Sample` types and the
+  `Hit` case of [ADR-0022](0022-score-events-carry-their-sound.md) Decision 1,
+  what `s` and `.s` accept in [ADR-0026](0026-sample-playback.md) Decision 3,
+  and in [ADR-0049](0049-declared-controls-belong-to-an-instrument.md) the rule
+  for drums and which instruments must accept a `.param`
 
 ## Context
 
@@ -16,52 +17,57 @@ two unrelated facts, "has no pitch" and "is built in". A host's own hi-hat is
 one and not the other, so a score had to write a note it never used:
 `note("c4*8").s("tick")`.
 
-Drums are played by the same patches, voice pools and controls as instruments.
-Samples already have a root pitch, where `s("ping")` plays them.
+Drums, instruments and samples are all named in a catalog, chosen by a score and
+played at a pitch. Only the player needs to know what makes them sound.
 
 ## Decision
 
 > `s("name")` plays a sound at its root pitch. `note("…")` chooses the pitch.
+> `.s("name")` replaces the sound and keeps the pitch.
 
-- The five drums are instruments. `Drum` and `Sound::Hit` are removed. A sound
-  is an instrument or a sample, at a pitch.
-- Every instrument has a root pitch, as every sample does: C2 for `bass`, and C4
-  for the others unless the host chooses one with `root`.
-- `s` and `.s` accept the same names. In MoonBit, `@score.sound` is `s`, and
-  takes a name or a sound of the host's catalog, with an optional pitch.
-- `.s` still applies to notes only. `s` has already chosen the sound.
-- Whether an instrument follows the pitch is read from its patch, which binds
-  `Note` or does not. It decides two things only, both for a sound written with
-  `s`: an onset of one that does not follow it reports no pitch, and
-  `.transpose` refuses it. Two catalogs that differ only here match, so a
-  catalog written by hand, which cannot know, plays but does not refuse.
-- `.param` after `s` sets the control on each sound that declares it and skips
-  the others, so a drum beside a host's instrument is no mistake. If none
-  declares it, that is one.
+- A catalog holds one kind of entry, `Sound`: a name, a root pitch, and a
+  `Source`. The source is an instrument, with a voice pool and declared
+  controls, or a sample, with a waveform. The built-in ones are values such as
+  `@sound.kick`.
+- An event is a `Note`: a sound at a pitch. There is no event without a pitch.
+  An onset reports the pitch also when the voice ignores it.
+- The root pitch is C2 for `bass`, the recorded pitch for a sample, and C4 for
+  the others unless the host chooses one with `root`.
+- No rule depends on which sound it is. `s` and `.s` accept every name, on any
+  pattern. `.transpose` shifts every event.
+- `.param` sets the control on each sound that declares it and leaves the
+  others. If none of the sounds declares it, that is a mistake.
+- `@score.sound("bd")` finds a sound by its name and can fail. `@score.play`
+  takes the sound itself, which is how a score plays a host's own. A bank plays
+  it if the entry has the same name, slot and root, and still declares every
+  control that the sound declares.
+- Which sounds are drums is a choice of the editor, for its step matrix, colours
+  and tabs. The score language does not know.
 
 ## Alternatives considered
 
-- **Keep hits and notes apart, and let both take any instrument.** Nothing that
-  plays a sound needs the difference. It would only let `s("bass")` be refused,
-  to catch a forgotten `note(…)`. `s("piano_c2")` is not refused.
+- **Refuse an operation that cannot be heard**, such as `s("bd").transpose(3)`,
+  by reading from the patch whether it follows the pitch. A score would then be
+  valid or not depending on the inside of a patch, and a catalog written by hand
+  could not tell.
 - **Make the pitch of an event optional.** Every reader would have to resolve
-  it. The pattern keeps "no pitch was written" already, so a later rule can
-  still use it.
-- **Accept in `s` only instruments that ignore the pitch.** One name would then
-  work or not depending on the inside of a patch.
-- **Keep `Drum` as a list of names for hosts.** `hit(Kick)` stays short, but a
-  host's own drum again needs another function.
+  it, to the same root pitch.
+- **Refuse `.s` after `s`**, to catch a sound chosen twice. The outer `.s` wins
+  over an inner one already, so this would be the one exception.
+- **Keep instruments and samples as two types.** Every score would match on
+  them, though only the player treats them differently.
 
-SFZ describes a drum the same way, as a region whose `pitch_keytrack` is 0, and
-Strudel gives each synthesizer its own default note.
+SFZ describes a drum as a region whose `pitch_keytrack` is 0, and Strudel gives
+each synthesizer its own default note.
 
 ## Consequences
 
-- Scores that played before sound the same, and random choices do not move.
+- Scores that played before still play, and sound the same, except that
+  `s("bd?")` and `.degradeBy` after `s("…")` drop other events: the drops are
+  drawn from what an event plays, and that is now written the same for every
+  sound.
 - `s("bass")` was a mistake and now plays C2.
-- MoonBit code changes. `@score.hit(Kick)` and `@score.sample("ping")` become
-  `@score.sound("bd")` and `@score.sound("ping")`. `Sounds` is built from one
-  function for all ten built-in instruments.
 - A host's drum patch that binds `Note` now receives the root pitch. It used to
   keep the default written in the patch.
-- Drums take the first instrument numbers, so the numbers of the others move.
+- Replacing the patch of a sample, or loading a recording for an instrument, is
+  an error when it runs. The types used to exclude both.

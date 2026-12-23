@@ -37,11 +37,11 @@ the template's bindings.
 
 ## Canonical control bridge
 
-Each Mini event is a `ScoreEvent` (package `score`). Its `sound` selects the
-template: `Note(instrument, pitch~)`, or `Play(sample, pitch~)`. `note("C4")`
-plays the default instrument, and `s("bd")` plays the kick at its root pitch
-(ADR-0050). Selection is a match on `Sound`, done on the control side; a missing template is a control-side diagnostic, and nothing is parsed,
-lowered, or compiled on the audio callback. A note's `pitch` is a MIDI note
+Each Mini event is a `ScoreEvent` (package `score`). Its `note` is a sound at a
+pitch, and the sound selects the template. `note("C4")` plays the default
+instrument, and `s("bd")` plays the kick at its root pitch (ADR-0050).
+Selection is done on the control side; a missing template is a control-side
+diagnostic, and nothing is parsed, lowered, or compiled on the audio callback. A note's `pitch` is a MIDI note
 number; the browser host binds it as the `note` key with `unit=MidiToHz` to
 the template's oscillator frequency.
 
@@ -71,14 +71,14 @@ them and surface those diagnostics in the authoring UI.
 A bridge maintains a prepared registry entry per playable graph template:
 
 - template name or route key used by the editor;
-- the `Instrument` it plays;
+- the `Sound` it plays;
 - validated `Patch[K]` (nodes + bindings + internal analyzed IR);
 - compiled `AudioPatch[K]`, `LivePatch[K]`, or `VoicePool` prepared from that
   `Patch`.
 
 For `s("bd")`, Mini emits a note on the kick, and the bridge matches it to the
 registry entry for the `bd` graph template; `note("C4")` emits a note on the
-default instrument. A host that registers every `Instrument` (as
+default instrument. A host that registers every instrument (as
 the browser host does) selects with one total match and has no failure case.
 A partial registry reports a missing-template diagnostic and skips the event
 or keeps the last-good runtime alive; do not fall back to graph recompilation inside the scheduler or
