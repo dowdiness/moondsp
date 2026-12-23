@@ -113,7 +113,7 @@ pub fn Instrument::all() -> Array[Self]
 pub fn Instrument::bass() -> Self
 pub fn Instrument::controls(Self) -> ReadOnlyArray[ControlSpec]
 pub fn Instrument::default() -> Self
-pub fn Instrument::description(Self) -> String
+pub fn Instrument::description(Self) -> String?
 pub fn Instrument::name(Self) -> String
 pub fn Instrument::number(Self) -> Int32
 pub fn Instrument::pad() -> Self
@@ -138,7 +138,7 @@ pub enum LayoutStatus {
 
 #derive(Eq, @debug.Debug)
 type Sample
-pub fn Sample::description(Self) -> String
+pub fn Sample::description(Self) -> String?
 pub fn Sample::name(Self) -> String
 pub fn Sample::number(Self) -> Int32
 pub fn Sample::root_pitch(Self) -> @pitch.RootPitch

@@ -6,7 +6,6 @@ const HINT_NAMES : Int32 = 4
 /// A sound that could stand where the unknown name is written.
 priv struct SoundCandidate {
   name : String
-  /// `None` for a sound the host added, whose stock text says nothing.
   description : String?
 }
 
@@ -25,14 +24,11 @@ fn drum_and_sample_candidates(
 fn instrument_and_sample_candidates(
   catalog : @sound.Catalog,
 ) -> Array[SoundCandidate] {
-  let built_in = @sound.Catalog::standard()
   let instruments = [
     for instrument in catalog.instruments() => {
       SoundCandidate::{
         name: instrument.name(),
-        description: built_in
-        .instrument(instrument.name())
-        .map(instrument => instrument.description()),
+        description: instrument.description(),
       }
     }
   ]
@@ -41,14 +37,11 @@ fn instrument_and_sample_candidates(
 
 ///|
 fn sample_candidates(catalog : @sound.Catalog) -> Array[SoundCandidate] {
-  let built_in = @sound.Catalog::standard()
   [
     for sample in catalog.samples() => {
       SoundCandidate::{
         name: sample.name(),
-        description: built_in
-        .sample(sample.name())
-        .map(sample => sample.description()),
+        description: sample.description(),
       }
     }
   ]
