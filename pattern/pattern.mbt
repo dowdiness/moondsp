@@ -328,7 +328,7 @@ pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {
     self.metadata.scope,
     transformed_signature(
       self.entry_signature(),
-      "loopCycle:\{span.start()}:\{span.cycles().count()}",
+      "loopCycle:\{span.start}:\{span.cycles.count()}",
     ),
     repeat_period~,
   )

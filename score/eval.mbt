@@ -406,7 +406,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       )
     }
     LoopCycle(item, span) => {
-      let params = "\{span.start()}:\{span.cycles().count()}"
+      let params = "\{span.start}:\{span.cycles.count()}"
       let seed = if A::is_exact() {
         compose_seed("loopCycle", [item], params~)
       } else {

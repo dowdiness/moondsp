@@ -442,14 +442,8 @@ fn Parser::parse_transform_body(
       self.skip_whitespace()
       let start_dbl = self.read_number()
       let start = require_integer(start_dbl, method_start, "loopCycle()")
-      guard start >= 0 else {
-        raise Mistake(
-          method_start,
-          "loopCycle() requires a non-negative start cycle, got \{start}",
-        )
-      }
       self.skip_whitespace()
-      let cycles = if !self.at_end() && self.input[self.pos] == ',' {
+      let cycles = if self.input[self.pos:] is [',', ..] {
         self.pos += 1
         self.skip_whitespace()
         let cycles_dbl = self.read_number()

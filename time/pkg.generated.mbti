@@ -24,11 +24,10 @@ pub fn CycleCount::span(Self) -> Rational
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct CycleLoop {
-  // private fields
+  start : Int32
+  cycles : CycleCount
 }
 pub fn CycleLoop::CycleLoop(Int32, cycles? : CycleCount) -> Self raise NegativeCycleStart
-pub fn CycleLoop::cycles(Self) -> CycleCount
-pub fn CycleLoop::start(Self) -> Int32
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct Rational {

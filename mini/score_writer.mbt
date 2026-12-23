@@ -315,10 +315,10 @@ fn ScoreWriter::emit(
       let seed = branch(
         "loopCycle",
         [c],
-        "\{span.start()}:\{span.cycles().count()}",
+        "\{span.start}:\{span.cycles.count()}",
       )
-      word(span.start())
-      word(span.cycles().count())
+      word(span.start)
+      word(span.cycles.count())
       (@build.TAG_LOOP_CYCLE, seed)
     }
     Ply(c, n) => {

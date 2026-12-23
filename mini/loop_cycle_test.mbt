@@ -14,10 +14,18 @@ fn loop_cycle_query(
 
 ///|
 fn is_onset(ev : @pattern.Event[@score.ScoreEvent]) -> Bool {
-  match ev.whole {
-    Some(w) => w.begin == ev.part.begin
-    None => false
-  }
+  ev.whole is Some(w) && w.begin == ev.part.begin
+}
+
+///|
+fn event_pitches(
+  events : Array[
+    @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
+  ],
+) -> Array[Double] {
+  [
+    for e in events if e.event().value.sound is Note(_, pitch~) => pitch
+  ]
 }
 
 ///|
@@ -57,9 +65,22 @@ test "loopCycle(5, 2) queried from cycle 37 plays source cycles 6, 5, 6" {
   let c5 = loop_cycle_query(src, start=5, end=6)
   let c6 = loop_cycle_query(src, start=6, end=7)
   assert_eq(looped.length(), 3)
-  assert_eq(looped[0].event().value.sound, c6[0].event().value.sound)
-  assert_eq(looped[1].event().value.sound, c5[0].event().value.sound)
-  assert_eq(looped[2].event().value.sound, c6[0].event().value.sound)
+  let expected : Array[
+    (
+      Int32,
+      Int32,
+      @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
+    ),
+  ] = [(37, 6, c6[0]), (38, 5, c5[0]), (39, 6, c6[0])]
+  for i, entry in expected {
+    let (out_c, src_c, ref_ev) = entry
+    let a = looped[i].event()
+    let b = ref_ev.event()
+    let shift = @time.Rational::from_int(out_c - src_c)
+    assert_eq(a.value.sound, b.value.sound)
+    assert_eq(a.whole, b.whole.map(w => w.shift(shift)))
+    assert_eq(a.part, b.part.shift(shift))
+  }
 }
 
 ///|
@@ -102,14 +123,13 @@ test "two-cycle note with loopCycle(0) attacks every cycle and loopCycle(1) has 
 ///|
 test "querying a span in pieces matches querying it whole" {
   let snap = draft_snapshot(
-    @mini.Draft("note(\"C4 D4 E4 F4 G4 A4\").slow(3).loopCycle(1, 2)"),
+    @mini.Draft(
+      "note(\"C4 D4 E4 F4 G4 A4\").slow(3).gain(\"[0.2 0.8]/2\").loopCycle(1, 2)",
+    ),
   )
   let whole = snap.query(
     @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(4)),
   )
-  let pieces : Array[
-    @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
-  ] = []
   let cuts = [
     @time.Rational(0L, 1L),
     @time.Rational(1L, 3L),
@@ -117,22 +137,35 @@ test "querying a span in pieces matches querying it whole" {
     @time.Rational(5L, 2L),
     @time.Rational(4L, 1L),
   ]
+  let pieces : Array[@pattern.Event[@score.ScoreEvent]] = []
   for i in 0..<(cuts.length() - 1) {
     let sub = snap.query(@pattern.TimeSpan(cuts[i], cuts[i + 1]))
     for ev in sub {
-      if is_onset(ev.event()) {
-        pieces.push(ev)
-      }
+      pieces.push(ev.event())
     }
   }
-  let whole_onsets = whole.filter(ev => is_onset(ev.event()))
-  assert_eq(pieces.length(), whole_onsets.length())
+  // Every piece onset matches whole onsets, and total sound/control coverage matches.
+  let piece_onsets = pieces.filter(ev => is_onset(ev))
+  let whole_onsets = [ for ev in whole if is_onset(ev.event()) => ev.event() ]
+  assert_eq(piece_onsets.length(), whole_onsets.length())
   for i in 0..<whole_onsets.length() {
-    assert_eq(pieces[i].event().whole, whole_onsets[i].event().whole)
-    assert_eq(
-      pieces[i].event().value.sound,
-      whole_onsets[i].event().value.sound,
-    )
+    assert_eq(piece_onsets[i].whole, whole_onsets[i].whole)
+    assert_eq(piece_onsets[i].value.sound, whole_onsets[i].value.sound)
+    assert_eq(piece_onsets[i].value.controls, whole_onsets[i].value.controls)
+  }
+  // Non-onset continuation pieces stay inside the queried cuts with matching sound & controls.
+  for piece in pieces {
+    let matched = whole
+      .iter()
+      .any(w => {
+        let ev = w.event()
+        ev.whole == piece.whole &&
+        ev.value.sound == piece.value.sound &&
+        ev.value.controls == piece.value.controls &&
+        ev.part.begin <= piece.part.begin &&
+        piece.part.end_ <= ev.part.end_
+      })
+    assert_true(matched)
   }
 }
 
@@ -143,14 +176,8 @@ test "loopCycle works inside every, jux, and counts from section start in song" 
     start=0,
     end=4,
   )
-  let pitches = every_evs.map(e => {
-    match e.event().value.sound {
-      Note(_, pitch~) => pitch
-      _ => -1.0
-    }
-  })
   // Cycles 0 and 2 take loopCycle(3) -> F4 (65); cycles 1 and 3 take D4 (62) and F4 (65).
-  assert_eq(pitches, [65.0, 62.0, 65.0, 65.0])
+  assert_eq(event_pitches(every_evs), [65.0, 62.0, 65.0, 65.0])
 
   let jux_evs = loop_cycle_query(
     "note(\"C4 D4\").slow(2).jux(loopCycle(1))",
@@ -180,12 +207,9 @@ test "loopCycle works inside every, jux, and counts from section start in song" 
         @time.Rational::from_int(3),
       ),
     )
-  let b_pitches = part_b_events.map(e => {
-    match e.value.sound {
-      Note(_, pitch~) => pitch
-      _ => -1.0
-    }
-  })
+  let b_pitches = [
+    for e in part_b_events if e.value.sound is Note(_, pitch~) => pitch
+  ]
   assert_eq(b_pitches, [69.0, 71.0, 69.0])
 }
 
@@ -265,36 +289,47 @@ priv struct LoopLawInput {
 impl @cqc.Arbitrary for LoopLawInput with fn arbitrary(size, rs) {
   let start = @cqc.int_range(0, 7, inclusive=true).run(size, rs)
   let cycles = @cqc.int_range(1, 4, inclusive=true).run(size, rs)
-  let query_cycle = @cqc.int_range(0, 20, inclusive=true).run(size, rs)
+  let query_cycle = @cqc.int_range(0, 40, inclusive=true).run(size, rs)
   { start, cycles, query_cycle, }
 }
 
 ///|
 test "QuickCheck: loopCycle(start, cycles) at cycle c matches source cycle start + c % cycles" {
-  @qc.quick_check_fn_error(
-    fn(input : LoopLawInput) -> Bool raise {
+  @qc.quick_check_fn(
+    fn(input : LoopLawInput) {
       let base = "note(\"C4 D4 E4 F4 G4 A4 B4 C5\").slow(8)"
-      let looped = loop_cycle_query(
-        "\{base}.loopCycle(\{input.start}, \{input.cycles})",
-        start=input.query_cycle,
-        end=input.query_cycle + 1,
-      )
-      let src_cycle = input.start + input.query_cycle % input.cycles
-      let expected = loop_cycle_query(base, start=src_cycle, end=src_cycle + 1)
-      let shift = @time.Rational::from_int(input.query_cycle - src_cycle)
-      if looped.length() != expected.length() {
-        return false
-      }
-      for i in 0..<expected.length() {
-        let a = looped[i].event()
-        let b = expected[i].event()
-        if a.whole != b.whole.map(w => w.shift(shift)) ||
-          a.part != b.part.shift(shift) ||
-          a.value.sound != b.value.sound {
-          return false
+      let prop = try {
+        let looped = loop_cycle_query(
+          "\{base}.loopCycle(\{input.start}, \{input.cycles})",
+          start=input.query_cycle,
+          end=input.query_cycle + 1,
+        )
+        let src_cycle = input.start + input.query_cycle % input.cycles
+        let expected = loop_cycle_query(
+          base,
+          start=src_cycle,
+          end=src_cycle + 1,
+        )
+        let shift = @time.Rational::from_int(input.query_cycle - src_cycle)
+        let mut ok = looped.length() == expected.length()
+        if ok {
+          for i in 0..<expected.length() {
+            let a = looped[i].event()
+            let b = expected[i].event()
+            if a.whole != b.whole.map(w => w.shift(shift)) ||
+              a.part != b.part.shift(shift) ||
+              a.value.sound != b.value.sound {
+              ok = false
+            }
+          }
         }
+        ok
+      } catch {
+        _ => false
       }
-      true
+      prop
+      |> @qc.classify(input.cycles == 1, "single-cycle")
+      |> @qc.classify(input.cycles > 1, "multi-cycle")
     },
     max_success=60,
   )

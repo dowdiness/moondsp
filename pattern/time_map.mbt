@@ -141,8 +141,8 @@ fn TimeMap::segment_at(
         rate_den=1L,
         offset=@clock_grid.loop_offset(
           anchor,
-          span.start().to_int64(),
-          span.cycles().count().to_int64(),
+          span.start.to_int64(),
+          span.cycles.count().to_int64(),
         ),
         anchor~,
       )
@@ -213,7 +213,7 @@ fn TimeSegment::convert_span(
 /// they also need a whole number of cycles.
 fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
   match (self, children) {
-    (LoopCycles(span), _) => Some(Period::whole(span.cycles()))
+    (LoopCycles(span), _) => Some(Period::whole(span.cycles))
     (_, None) => None
     (Affine(at), Some(children)) =>
       children.cycles

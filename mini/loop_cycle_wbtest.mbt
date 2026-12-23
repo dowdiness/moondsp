@@ -1,9 +1,11 @@
 ///|
 fn wb_is_onset(ev : @pattern.Event[@score.ScoreEvent]) -> Bool {
-  match ev.whole {
-    Some(w) => w.begin == ev.part.begin
-    None => false
-  }
+  ev.whole is Some(w) && w.begin == ev.part.begin
+}
+
+///|
+fn rational_of_pos(pos : @clock_grid.Position) -> @time.Rational {
+  @time.Rational(pos.numerator(), pos.den)
 }
 
 ///|
@@ -27,35 +29,40 @@ test "outside a song, loopCycle(0, 1024) is accepted and loopCycle(0, 1025) is r
 }
 
 ///|
-test "loopCycle(2147483647) either plays cleanly or is refused at compile time" {
+test "loopCycle(2147483647) is refused at compile time while large safe starts play cleanly" {
   let q = @build.query_buffer()
-  let cases = [
+  let safe_cases = [
+    "note(\"C4\").loopCycle(1000000)", "note(\"C4\").slow(2).loopCycle(1000000)",
+    "note(\"C4\").gain(saw).loopCycle(1000000)",
+  ]
+  for text in safe_cases {
+    let score = finish_score(PlaybackInput::text(text))
+    query_window(
+      q,
+      score,
+      0,
+      0,
+      @time.Rational::from_int(0),
+      @time.Rational::from_int(2),
+    )
+    assert_eq(@build.row_count(q), 2, msg=text)
+  }
+
+  let rejected_cases = [
     "note(\"C4\").loopCycle(2147483647)", "note(\"C4\").slow(2).loopCycle(2147483647)",
     "note(\"C4\").fast(2).loopCycle(2147483647)", "note(\"C4\").gain(saw).loopCycle(2147483647)",
     "note(\"C4\").fast(1000000).loopCycle(2147483647)",
   ]
-  for text in cases {
-    let input = PlaybackInput::text(text)
-    let compiled = Ok(finish_score(input)) catch { e => Err(e) }
-    match compiled {
-      Ok(score) =>
-        // Must never abort when queried during playback.
-        query_window(
-          q,
-          score,
-          0,
-          0,
-          @time.Rational::from_int(0),
-          @time.Rational::from_int(2),
-        )
-      Err(OverLimit(PlaybackBudget(_))) => ()
-      Err(other) => fail("\{text}: unexpected compile error \{other.message()}")
+  for text in rejected_cases {
+    let compiled = Ok(finish_score(PlaybackInput::text(text))) catch {
+      e => Err(e)
     }
+    assert_true(compiled is Err(OverLimit(PlaybackBudget(_))), msg=text)
   }
 }
 
 ///|
-test "compiled score and pattern evaluation agree on notes and control signals with loopCycle" {
+test "compiled score and pattern evaluation agree on timing, onsets, and control signals with loopCycle" {
   let q = @build.query_buffer()
   let bus = @build.bus_reader()
   let cases = [
@@ -81,6 +88,28 @@ test "compiled score and pattern evaluation agree on notes and control signals w
           wb_is_onset(expected[i]),
           msg="\{text} @ \{c} onset",
         )
+        assert_eq(
+          rational_of_pos(@build.row_lo(row)),
+          expected[i].part.begin,
+          msg="\{text} @ \{c} part.begin",
+        )
+        assert_eq(
+          rational_of_pos(@build.row_hi(row)),
+          expected[i].part.end_,
+          msg="\{text} @ \{c} part.end_",
+        )
+        if expected[i].whole is Some(w) {
+          assert_eq(
+            rational_of_pos(@build.row_start(row)),
+            w.begin,
+            msg="\{text} @ \{c} whole.begin",
+          )
+          assert_eq(
+            rational_of_pos(@build.row_finish(row)),
+            w.end_,
+            msg="\{text} @ \{c} whole.end_",
+          )
+        }
         let exp_gain = expected[i].value.controls.get(Gain)
         let act_gain = @build.control(q, i, bus, Gain).get()
         match (exp_gain, act_gain) {

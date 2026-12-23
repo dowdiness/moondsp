@@ -695,7 +695,7 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
           match children[0].signal_span() {
             Constant => Constant
             _ =>
-              match bounded_period(Period::whole(span.cycles())) {
+              match bounded_period(Period::whole(span.cycles)) {
                 Some(p) => Periodic(p)
                 None => Unbounded
               }

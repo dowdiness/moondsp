@@ -7,8 +7,8 @@ pub suberror NegativeCycleStart
 #valtype
 #derive(Eq, Hash, Debug)
 pub struct CycleLoop {
-  priv start : Int32
-  priv cycles : CycleCount
+  start : Int32
+  cycles : CycleCount
 }
 
 ///|
@@ -18,14 +18,4 @@ pub fn CycleLoop::CycleLoop(
 ) -> CycleLoop raise NegativeCycleStart {
   guard start >= 0 else { raise NegativeCycleStart }
   { start, cycles, }
-}
-
-///|
-pub fn CycleLoop::start(self : CycleLoop) -> Int32 {
-  self.start
-}
-
-///|
-pub fn CycleLoop::cycles(self : CycleLoop) -> CycleCount {
-  self.cycles
 }
