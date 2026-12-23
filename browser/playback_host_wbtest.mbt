@@ -1,14 +1,14 @@
 ///|
 /// Each drum's test patch routed through the shared voice channel strip.
 fn test_drum(
-  drum : @sound.Drum,
+  drum : @sound.Instrument,
 ) -> @player.VoicePatch raise @player.VoicePatchError {
-  let freq = match drum {
-    Kick => 60.0
-    Snare => 180.0
-    ClosedHat => 8000.0
-    Clap => 1200.0
-    OpenHat => 6000.0
+  let freq = match drum.name() {
+    "bd" => 60.0
+    "sd" => 180.0
+    "hh" => 8000.0
+    "cp" => 1200.0
+    _ => 6000.0
   }
   @player.VoicePatch::build(voices=8, b => {
     @player.shape_voice(
@@ -18,6 +18,14 @@ fn test_drum(
       lowpass=@player.Filter(cutoff_hz=8000.0),
     )
   })
+}
+
+///|
+/// The test drums, and `voice` for every other instrument.
+fn drums_and(
+  voice : (@sound.Instrument) -> @player.VoicePatch raise @player.VoicePatchError,
+) -> (@sound.Instrument) -> @player.VoicePatch raise @player.VoicePatchError {
+  i => if i.is_pitched() { voice(i) } else { test_drum(i) }
 }
 
 ///|
@@ -41,8 +49,7 @@ let test_sampler : @player.SamplerVoice = {
 
 ///|
 let test_sounds : @player.Sounds = try! Sounds(
-  drum=test_drum,
-  instrument=i => test_voice(i).to_patch(),
+  instrument=drums_and(i => test_voice(i).to_patch()),
   sampler=() => test_sampler.to_patch(),
 )
 
@@ -234,11 +241,10 @@ test ".s plays each note on its instrument's pool" {
     assert_true(
       player_init_for_test(
         sounds=Sounds(
-          drum=test_drum,
-          instrument=i => {
+          instrument=drums_and(i => {
             let index = @sound.Instrument::all().search(i).unwrap()
             { ..test_voice(i), level: (1 << index).to_double() / 16.0, }.to_patch()
-          },
+          }),
           sampler=() => test_sampler.to_patch(),
         ),
       ),

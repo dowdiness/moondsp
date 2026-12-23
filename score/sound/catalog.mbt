@@ -54,8 +54,7 @@ fn matches_view(codes : Array[Int32], text : StringView) -> Bool {
 }
 
 ///|
-let reserved_names : Array[String] = Drum::all().map(d => d.name()) +
-  Instrument::all().map(i => i.name())
+let reserved_names : Array[String] = Instrument::all().map(i => i.name())
 
 ///|
 priv enum NameStatus {
@@ -367,6 +366,8 @@ pub fn append_instrument(
   name : StringView,
   description? : String,
   controls~ : ReadOnlyArray[ControlSpec] = [],
+  root~ : @pitch.RootPitch = default_root,
+  pitched~ : Bool = true,
 ) -> Instrument raise SoundNameError {
   validate_identifier_and_reserved(name)
   if has_instrument(existing, standard_instruments.length(), name) {
@@ -381,6 +382,8 @@ pub fn append_instrument(
     slot,
     description,
     controls: controls_of(slot, controls),
+    root,
+    pitched,
   }
 }
 
@@ -401,11 +404,13 @@ pub fn Catalog::declared_control(
 
 ///|
 /// Register a host-defined instrument in this catalog's single sound namespace.
+/// `s("name")` plays it at `root`.
 pub fn Catalog::add_instrument(
   self : Catalog,
   name : StringView,
   description? : String,
   controls~ : ReadOnlyArray[ControlSpec] = [],
+  root~ : @pitch.RootPitch = default_root,
 ) -> Catalog raise SoundNameError {
   validate_identifier_and_reserved(name)
   if has_sample(self.entries, name) {
@@ -416,6 +421,7 @@ pub fn Catalog::add_instrument(
     name,
     description?,
     controls~,
+    root~,
   )
   let next_slot = self.instruments.length()
   let instruments = ReadOnlyArray::makei(next_slot + 1, i => {

@@ -183,12 +183,7 @@ pub fn project_notation_nodes(
   guard content.length() <= 8192 else { raise OverLimit(Length) }
   match kind {
     "drum" =>
-      project_notation(content, sound_names(catalog), (sound, _) => {
-        match sound {
-          Drum(drum) => @score.PatternExpr(Hit(drum))
-          Sample(sample) => @score.PatternExpr(Sample(sample))
-        }
-      })
+      project_notation(content, sound_names(catalog), (sound, _) => sound.expr())
     "note" =>
       project_notation(content, pitches(), (pitch, _) => {
         @score.PatternExpr(Note(pitch.midi))

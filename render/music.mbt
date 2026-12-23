@@ -129,8 +129,8 @@ fn map_compile_error(error : @player.CompileError) -> RenderError {
     Input(IdentityExhausted) => InvalidSource(OverLimit(Length))
     Source(problem) => InvalidSource(problem)
     Refused(Unfit(error)) => InvalidMusic(error)
-    Refused(IncompatibleCatalog) =>
-      InvalidSource(Mistake(0, "incompatible catalog"))
+    Refused(IncompatibleCatalog as error) =>
+      InvalidSource(Mistake(0, "\{error}"))
   }
 }
 

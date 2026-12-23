@@ -65,23 +65,33 @@ fn to_db(linear : Double) -> Double {
 test "drum templates are calibrated in both peak and RMS without clipping" {
   let sounds = @sounds.standard()
   let bd = measure_template_levels(
-    sounds.drum(@sound.Drum::parse("bd").unwrap()).patch(),
+    sounds
+    .instrument(@sound.Catalog::standard().instrument("bd").unwrap())
+    .patch(),
     None,
   )
   let sd = measure_template_levels(
-    sounds.drum(@sound.Drum::parse("sd").unwrap()).patch(),
+    sounds
+    .instrument(@sound.Catalog::standard().instrument("sd").unwrap())
+    .patch(),
     None,
   )
   let hh = measure_template_levels(
-    sounds.drum(@sound.Drum::parse("hh").unwrap()).patch(),
+    sounds
+    .instrument(@sound.Catalog::standard().instrument("hh").unwrap())
+    .patch(),
     None,
   )
   let oh = measure_template_levels(
-    sounds.drum(@sound.Drum::parse("oh").unwrap()).patch(),
+    sounds
+    .instrument(@sound.Catalog::standard().instrument("oh").unwrap())
+    .patch(),
     None,
   )
   let cp = measure_template_levels(
-    sounds.drum(@sound.Drum::parse("cp").unwrap()).patch(),
+    sounds
+    .instrument(@sound.Catalog::standard().instrument("cp").unwrap())
+    .patch(),
     None,
   )
   for s in [bd, sd, hh, oh, cp] {
@@ -211,7 +221,9 @@ fn measure_template_with_controls(
 test "drum patches respond to shared filter and envelope controls" {
   let sounds = @sounds.standard()
   // Low-pass heavily attenuates bright hi-hat (>7 kHz noise)
-  let hh_patch = sounds.drum(@sound.Drum::parse("hh").unwrap()).patch()
+  let hh_patch = sounds
+    .instrument(@sound.Catalog::standard().instrument("hh").unwrap())
+    .patch()
   let hh_dry = measure_template_with_controls(hh_patch, [])
   let hh_lpf = measure_template_with_controls(hh_patch, [
     (@moondsp.Control::LowpassCutoff, 400.0),
@@ -219,7 +231,9 @@ test "drum patches respond to shared filter and envelope controls" {
   assert_true(to_db(hh_lpf.rms) < to_db(hh_dry.rms) - 18.0)
 
   // High-pass heavily attenuates low kick body (60-240 Hz)
-  let bd_patch = sounds.drum(@sound.Drum::parse("bd").unwrap()).patch()
+  let bd_patch = sounds
+    .instrument(@sound.Catalog::standard().instrument("bd").unwrap())
+    .patch()
   let bd_dry = measure_template_with_controls(bd_patch, [])
   let bd_hpf = measure_template_with_controls(bd_patch, [
     (@moondsp.Control::HighpassCutoff, 2000.0),
@@ -227,7 +241,9 @@ test "drum patches respond to shared filter and envelope controls" {
   assert_true(to_db(bd_hpf.rms) < to_db(bd_dry.rms) - 18.0)
 
   // Longer decay increases snare energy
-  let sd_patch = sounds.drum(@sound.Drum::parse("sd").unwrap()).patch()
+  let sd_patch = sounds
+    .instrument(@sound.Catalog::standard().instrument("sd").unwrap())
+    .patch()
   let sd_dry = measure_template_with_controls(sd_patch, [])
   let sd_long = measure_template_with_controls(sd_patch, [
     (@moondsp.Control::Decay, 0.35),

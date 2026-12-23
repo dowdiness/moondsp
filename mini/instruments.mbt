@@ -73,14 +73,6 @@ priv struct SampleUse {
 fn SoundName::sample(self : SoundName) -> @sound.Sample? {
   match self {
     Sample(sample) => Some(sample)
-    Drum(_) => None
-  }
-}
-
-///|
-fn VoiceName::sample(self : VoiceName) -> @sound.Sample? {
-  match self {
-    Sample(sample) => Some(sample)
     Instrument(_) => None
   }
 }
@@ -99,7 +91,7 @@ fn Timing::splits_cycles(self : Timing) -> Bool {
 /// Operations between a note and the point where its instrument is
 /// heard. Each arm of an every expression has its own set of cycles.
 priv enum NoteStep {
-  Choose(NotationSyntax[VoiceName])
+  Choose(NotationSyntax[SoundName])
   Retime(Timing)
   Ordinary(@time.CycleCount)
   Variation(@time.CycleCount)
@@ -140,7 +132,7 @@ fn[W] voices_at_onsets(
       Choose(voices) => {
         let choices = lower_onset_notation(
           voices,
-          VoiceName::sample,
+          SoundName::sample,
           next_id=fresh_id,
         )
         @pattern.PatternDoc::merge_values(

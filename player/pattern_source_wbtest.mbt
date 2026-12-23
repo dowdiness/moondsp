@@ -27,7 +27,7 @@ test "Player::compile accepts @song.Song, multi-layer sections, and @song.Repeat
   )
   let layer_b = @song.SectionLayer(
     id=@identity.SectionLayerId::from_string("drums"),
-    content=@score.sequence([@score.hit(Kick), @score.hit(Snare)]),
+    content=@score.sequence([@score.sound("bd"), @score.sound("sd")]),
   )
   let multi = @song.Section::Section(
     id=@identity.SectionId::from_name("groove"),
@@ -104,8 +104,8 @@ test "Player::compile collects and loads samples for @score.sample" {
   let base = @sound.Catalog::standard()
   let sample = base.samples()[0]
   let phrase = @score.stack([
-    @score.sample(sample),
-    @score.sample(sample, pitch=sample.root_pitch().midi() + 7.0),
+    @score.sound(sample),
+    @score.sound(sample, pitch=sample.root_pitch().midi() + 7.0),
   ])
   // Without a loader, start fails with Missing(sample)
   let no_loader = test_player(catalog=base)
@@ -131,7 +131,7 @@ test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-
   let player = test_player(catalog=base)
 
   // Foreign sample not in player's catalog
-  try player.compile(@score.sample(foreign_sample)) catch {
+  try player.compile(@score.sound(foreign_sample)) catch {
     CompileError::Source(Mistake(_, _)) => ()
     other => raise other
   } noraise {
@@ -166,7 +166,7 @@ test "same-named distinct sections retain their own samples in Cue::samples()" {
   let song = @song.arrange(
     [
       @song.section("A", @score.rest()),
-      @song.section("A", @score.sample(sample)),
+      @song.section("A", @score.sound(sample)),
     ],
     bpm=144.0,
   )
@@ -211,11 +211,9 @@ test "parsed Mini patterns and songs request only actually heard samples" {
     block_size=128,
     samples=store,
   )
-  let sounds = Sounds(
-    drum=test_drum,
-    instrument=i => test_voice(i).to_patch(),
-    sampler=() => default_test_sampler.to_patch(),
-  )
+  let sounds = Sounds(instrument=drums_and(i => test_voice(i).to_patch()), sampler=() => {
+    default_test_sampler.to_patch()
+  })
   let player = Player(ctx, sounds, load_sample=sample => {
     guard sample == burst else {
       fail("unexpected sample load: " + sample.name())

@@ -1259,7 +1259,7 @@ returns a JSON string for the quoted notation, independently of playback:
 - `roots` and `nodes` describe the parser's source tree, with UTF-16 offsets
   relative to `content`. Authored atoms are distinct from repeated occurrences.
 - `events` contains compiled `{node, start, end, pitch}` occurrences. Times are
-  local notation cycles; note/chord pitches are MIDI values and drum pitch is
+  local notation cycles; note/chord pitches are MIDI values and a drum's pitch is
   `null`. Outer score transformations and voice gate/release are not included.
 - `rests` has the same occurrence shape, with `pitch: null`, for explicit `~`
   atoms in `kind="note"` only. Drum and chord projections return `rests: []`.

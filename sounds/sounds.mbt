@@ -79,20 +79,6 @@ fn clap_patch() -> @player.VoicePatch raise @player.VoicePatchError {
 }
 
 ///|
-/// Each drum's voice patch, routed through the same channel strip as synths and samples.
-fn drum_patch(
-  drum : @sound.Drum,
-) -> @player.VoicePatch raise @player.VoicePatchError {
-  match drum {
-    Kick => kick_patch()
-    Snare => snare_patch()
-    Clap => clap_patch()
-    ClosedHat => closed_hihat_patch()
-    OpenHat => open_hihat_patch()
-  }
-}
-
-///|
 const SAMPLER_CUTOFF_HZ : Int32 = 18000
 
 ///|
@@ -118,7 +104,7 @@ fn sampler_voice() -> @player.SamplerVoice {
 }
 
 ///|
-/// The sound of each instrument. The oscillators are not band-limited, so
+/// The sound of each synth instrument. The oscillators are not band-limited, so
 /// the brighter waveforms sit behind a low-pass default. Triangle, the
 /// default, has 24 voices for a 5-note chord × 4 layers of jux/stereo, so
 /// fewer steals click; the others have 12, a 5-note chord under `.jux`.
@@ -181,15 +167,24 @@ let standard_note_voices : ReadOnlyArray[@player.NoteVoice] = [
 ]
 
 ///|
-fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
-  standard_note_voices[instrument.number()]
+/// The patch of a built-in instrument. The drums come first, in slot order, and
+/// go through the same channel strip as synths and samples.
+fn instrument_patch(
+  instrument : @sound.Instrument,
+) -> @player.VoicePatch raise @player.VoicePatchError {
+  match instrument.number() {
+    0 => kick_patch()
+    1 => snare_patch()
+    2 => clap_patch()
+    3 => closed_hihat_patch()
+    4 => open_hihat_patch()
+    slot => standard_note_voices[slot - 5].to_patch()
+  }
 }
 
 ///|
 pub fn standard() -> @player.Sounds {
-  try! Sounds(
-    drum=drum_patch,
-    instrument=instrument => instrument_voice(instrument).to_patch(),
-    sampler=() => sampler_voice().to_patch(),
-  )
+  try! Sounds(instrument=instrument_patch, sampler=() => {
+    sampler_voice().to_patch()
+  })
 }

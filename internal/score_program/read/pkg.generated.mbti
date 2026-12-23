@@ -32,8 +32,6 @@ pub fn copy_bindings(@core.ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn current(@core.Performance) -> @core.Program?
 
-pub fn drum(@core.ScoreQuery, Int32) -> Int32
-
 pub fn end_cycle(@core.Program) -> Double
 
 pub fn executable_words(@core.Program) -> Int32
@@ -95,6 +93,8 @@ pub fn reserved_work(@core.Reservation) -> Int64
 pub fn retains(@core.Follower, @core.Program) -> Bool
 
 pub fn retire(@core.Follower) -> Unit
+
+pub fn root_instrument(@core.ScoreQuery, Int32) -> Int32
 
 pub fn root_sample(@core.ScoreQuery, Int32) -> Int32
 

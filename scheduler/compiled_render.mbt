@@ -28,33 +28,31 @@ fn CompiledPlayback::collect(
   for j, key in controls {
     row.values[j] = @read.control(q, i, self.bus, key)
   }
-  let d = @read.drum(q, i)
-  if d >= 0 {
-    row.pool = d + 1
-    onset.drum = drums[d]
-    onset.pitch = @double.not_a_number
+  let samples = self.catalog.samples()
+  let instruments = self.catalog.instruments()
+  let sample = @read.root_sample(q, i)
+  let named = @read.root_instrument(q, i)
+  onset.pitch = if sample >= 0 {
+    samples[sample].root_pitch().midi()
+  } else if named >= 0 {
+    instruments[named].root_pitch().midi()
   } else {
-    let root = @read.root_sample(q, i)
-    let samples = self.catalog.samples()
-    onset.pitch = if root >= 0 {
-      samples[root].root_pitch().midi()
-    } else {
-      @read.pitch(q, i)
-    }
-    row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
-    let v = @read.instrument(q, i, default_instrument)
-    if v < 0 {
-      let sample = samples[@read.sample_number(q, i)]
-      row.pool = 0
-      onset.sample = Some(sample)
-      row.values[control_index(SampleNumber)] = @control.ControlValue(
-        sample.number().to_double(),
-      )
-    } else {
-      row.pool = drums.length() + 1 + v
-      onset.instrument = self.catalog.instruments()[v]
-    }
+    @read.pitch(q, i)
   }
+  row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
+  let v = @read.instrument(q, i, default_instrument)
+  if v < 0 {
+    let sample = samples[@read.sample_number(q, i)]
+    row.pool = 0
+    onset.sample = Some(sample)
+    row.values[control_index(SampleNumber)] = @control.ControlValue(
+      sample.number().to_double(),
+    )
+  } else {
+    row.pool = 1 + v
+    onset.instrument = instruments[v]
+  }
+  onset.unpitched = named >= 0 && v >= 0 && !self.pool_pitched[row.pool]
   let params = self.pool_params[row.pool]
   row.param_count = params.length()
   for p_idx in 0..<params.length() {

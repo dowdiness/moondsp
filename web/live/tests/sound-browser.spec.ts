@@ -81,7 +81,7 @@ test("findSoundTarget returns null on drum phrases or blank lines", () => {
   expect(findSoundTarget(blankState, parser.parse(blankState.doc.toString()))).toBeNull();
 });
 
-test("parseSoundCatalog resolves audition plans and applicability from vocabulary", () => {
+test("parseSoundCatalog resolves audition plans from vocabulary", () => {
   const catalog = parseSoundCatalog({
     ...TEST_VOCAB,
     samples: [...TEST_VOCAB.samples, { name: "breath", source: "recorded", description: "local" }],
@@ -91,31 +91,24 @@ test("parseSoundCatalog resolves audition plans and applicability from vocabular
   const byName = new Map(catalog.sounds.map(s => [s.name, s]));
   expect(byName.get("breath")?.audition).toEqual({ kind: "local", name: "breath" });
   expect(byName.get("triangle")).toMatchObject({
-    kind: "applicable",
     audition: { kind: "synthesized", score: 'bpm(120); note("C4").s("triangle").gate(0.45)' },
   });
   expect(byName.get("bass")).toMatchObject({
-    kind: "applicable",
     audition: { kind: "synthesized", score: 'bpm(120); note("C2").s("bass").gate(0.45)' },
   });
   expect(byName.get("pad")).toMatchObject({
-    kind: "applicable",
     audition: { kind: "synthesized", score: 'bpm(120); note("C4").s("pad").gate(0.55)' },
   });
   expect(byName.get("piano_c4")).toMatchObject({
-    kind: "applicable",
     audition: { kind: "recorded", name: "piano_c4" },
   });
   expect(byName.get("ping")).toMatchObject({
-    kind: "applicable",
     audition: { kind: "synthesized", score: 'bpm(120); s("ping")' },
   });
   expect(byName.get("burst")).toMatchObject({
-    kind: "applicable",
     audition: { kind: "synthesized", score: 'bpm(120); s("burst")' },
   });
   expect(byName.get("bd")).toMatchObject({
-    kind: "preview-only",
     audition: { kind: "synthesized", score: 'bpm(120); s("bd")' },
   });
 });
@@ -197,6 +190,12 @@ test("sound browser lists voices, samples, and drums, applies .s(), and Undo res
   // Picking a sample updates the existing .s() in place.
   await drawer.getByRole("button", { name: "Use piano_c4" }).click();
   await expect.poll(() => readCode(page)).toBe('bpm(120);\nnote("C4 E4 G4").gain(0.7).s("piano_c4")');
+
+  // Notes can play a drum too.
+  await drawer.getByRole("button", { name: "Use bd" }).click();
+  await expect.poll(() => readCode(page)).toBe('bpm(120);\nnote("C4 E4 G4").gain(0.7).s("bd")');
+  await expect(drawer.getByRole("button", { name: "Use bd" })).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#undo").click();
 
   // Undo restores the previous sound, and a second Undo restores the original phrase.
   await page.locator("#undo").click();

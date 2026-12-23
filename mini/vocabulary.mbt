@@ -466,8 +466,7 @@ pub impl ToJson for Position with fn to_json(self) {
 /// What completion offers in an argument. `Number` and `Text` offer nothing:
 /// a number or length, and a quoted name or notation.
 pub enum ArgumentKind {
-  Drums
-  Instruments
+  Sounds
   Callback
   Control
   Pattern
@@ -479,8 +478,7 @@ pub enum ArgumentKind {
 ///|
 pub impl ToJson for ArgumentKind with fn to_json(self) {
   let name = match self {
-    Drums => "drums"
-    Instruments => "instruments"
+    Sounds => "sounds"
     Callback => "callback"
     Control => "control"
     Pattern => "pattern"
@@ -571,22 +569,25 @@ pub impl ToJson for InstrumentTerm with fn to_json(self) {
 }
 
 ///|
-let standard_instrument_previews : ReadOnlyArray[InstrumentPreview] = [
-  { pitch: "C4", gate: 0.45, }, // triangle
-  { pitch: "C2", gate: 0.45, }, // bass
-  { pitch: "C4", gate: 0.55, }, // pad
-  { pitch: "C4", gate: 0.45, }, // pluck
-  { pitch: "C4", gate: 0.45, }, // sawtooth
-]
-
-///|
-let host_instrument_preview : InstrumentPreview = { pitch: "C4", gate: 0.45, }
+/// The root pitch as `note("…")` writes it, to a thousandth of a semitone.
+fn pitch_text(root : @pitch.RootPitch) -> String {
+  let midi = root.midi()
+  let number = midi.to_int()
+  let thousandths = ((midi - number.to_double()) * 1000.0).round().to_int()
+  if thousandths == 1000 {
+    return (number + 1).to_string()
+  }
+  if thousandths != 0 {
+    return "\{number}.\{thousandths.to_string().pad_start(3, '0')}"
+  }
+  let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+  "\{names[number % 12]}\{number / 12 - 1}"
+}
 
 ///|
 fn instrument_preview(instrument : @sound.Instrument) -> InstrumentPreview {
-  standard_instrument_previews
-  .get(instrument.number())
-  .unwrap_or(host_instrument_preview)
+  let gate = if instrument.name() == "pad" { 0.55 } else { 0.45 }
+  { pitch: pitch_text(instrument.root_pitch()), gate, }
 }
 
 ///|
@@ -624,9 +625,11 @@ pub impl ToJson for SampleTerm with fn to_json(self) {
 ///|
 /// Every name a score writes outside the notation in strings (ADR-0023).
 pub struct Vocabulary {
+  /// The instruments that do not follow the pitch, except the default one.
   drums : Array[Term]
+  /// The other instruments. `s("…")` and `.s("…")` accept every sound here.
   instruments : Instruments
-  /// Built-in and project samples accepted by both `s("…")` and `.s("…")`.
+  /// Built-in and project samples.
   samples : Array[SampleTerm]
   signals : Array[Term]
   calls : Array[Call]
@@ -647,23 +650,29 @@ pub impl ToJson for Vocabulary with fn to_json(self) {
 pub fn vocabulary(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> Vocabulary {
-  let default = @sound.Instrument::default()
+  let slot = @sound.Instrument::default().number()
+  let default = catalog.instrument_at(slot).unwrap()
   let instrument = (instrument : @sound.Instrument) => {
     name: instrument.name(),
     description: instrument.description().unwrap_or("host instrument"),
     preview: instrument_preview(instrument),
   }
   {
-    drums: @sound.Drum::all().map(drum => {
+    drums: catalog
+    .instruments()
+    .iter()
+    .filter(other => !other.is_pitched() && other != default)
+    .map(drum => Term::{
       name: drum.name(),
-      description: drum.description(),
-    }),
+      description: drum.description().unwrap_or("host instrument"),
+    })
+    .collect(),
     instruments: {
       default: instrument(default),
       others: catalog
       .instruments()
       .iter()
-      .filter(other => other != default)
+      .filter(other => other.is_pitched() && other != default)
       .map(instrument)
       .collect(),
     },
@@ -822,7 +831,9 @@ fn Arrangement::signature(self : Arrangement) -> Signature {
 fn PatternCall::signature(self : PatternCall) -> Signature {
   match self {
     Literal(Sound) =>
-      signature("drum or sample sounds", required=[argument("drums", Drums)])
+      signature("sounds, each at its own pitch", required=[
+        argument("sounds", Sounds),
+      ])
     Literal(Note) =>
       signature("MIDI numbers or note names", required=[argument("notes", Text)])
     Literal(Chord) =>
@@ -1012,7 +1023,7 @@ fn Method::signature(self : Method) -> Signature {
     Chord(chord) => chord.signature()
     Instrument =>
       signature("play notes on an instrument or sample", required=[
-        argument("instruments", Instruments),
+        argument("sounds", Sounds),
       ])
   }
 }

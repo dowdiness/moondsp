@@ -4,7 +4,7 @@ test "PatternExpr hash_seed collision does not alias distinct values" {
   next_pattern_expr_hash_seed.val = 42
   let first = rest()
   next_pattern_expr_hash_seed.val = 42
-  let second = sample("ping")
+  let second = sound("ping")
   next_pattern_expr_hash_seed.val = 42
   let third = rest()
   next_pattern_expr_hash_seed.val = saved
@@ -36,7 +36,7 @@ priv suberror StopVisit {
 
 ///|
 test "PatternExpr::each_heard_sample propagates errors raised by visit" {
-  let phrase = sequence([sample("ping"), sample("ping")])
+  let phrase = sequence([sound("ping"), sound("ping")])
   let mut caught = ""
   phrase.expr().each_heard_sample(s => raise StopVisit(s.name())) catch {
     StopVisit(name) => caught = name
@@ -112,7 +112,7 @@ test "ReferenceBinding rejects IDs from different source epochs" {
 
 ///|
 test "ScoreDocCompiler shares DAG evaluation and disambiguates duplicate SetControl nodes" {
-  let base = PatternExpr(Hit(Kick))
+  let base = PatternExpr(Hit(@sound.Instrument::kick()))
   let left = PatternExpr(SetControl(base, @pattern.ControlSetting(Gain, 0.5)))
   let right = PatternExpr(SetControl(base, @pattern.ControlSetting(Gain, 0.5)))
   let stacked = PatternExpr(
@@ -131,7 +131,7 @@ test "ScoreDocCompiler shares DAG evaluation and disambiguates duplicate SetCont
 test "SourceAnchors preserves Degrade p>=1 frames and semantic entry keys" {
   let epoch = @identity.SourceEpoch::SourceEpoch(3L)
   let frame = @identity.SourceFrameId::SourceFrameId(epoch, 100L)
-  let hit = PatternExpr(Hit(Kick))
+  let hit = PatternExpr(Hit(@sound.Instrument::kick()))
   let degraded = PatternExpr(
     Combine(Degrade(hit, @pattern.Probability::Probability(1.0), None)),
   )

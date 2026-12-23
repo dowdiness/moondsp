@@ -241,7 +241,7 @@ pub(all) enum ControlInput {
 #internal(score_compilation)
 pub(all) enum PatternExprKind {
   Combine(PatternStructure[PatternExpr])
-  Hit(@sound.Drum)
+  Hit(@sound.Instrument)
   Sample(@sound.Sample)
   Note(Double)
   Chord(ReadOnlyArray[Int32])
@@ -414,7 +414,6 @@ pub fn SourceAnchors::signal_for(
 ///|
 fn sound_expr(sound : @sound.Sound) -> PatternExpr {
   match sound {
-    Hit(drum) => PatternExpr(Hit(drum))
     Play(sample, pitch~) =>
       if pitch == sample.root_pitch().midi() {
         PatternExpr(Sample(sample))
@@ -507,48 +506,56 @@ pub fn note(
 }
 
 ///|
-/// One drum hit per cycle.
-pub fn hit(drum : @sound.Drum) -> Pattern {
-  play(Hit(drum))
+pub(all) suberror UnknownSound {
+  UnknownSound(String)
 }
 
 ///|
-pub(all) suberror UnknownSample {
-  UnknownSample(String)
+pub impl Show for UnknownSound with fn output(self, logger) {
+  let UnknownSound(name) = self
+  logger.write_string("no sound named '\{name}' in the standard sound bank")
 }
 
 ///|
-pub impl Show for UnknownSample with fn output(self, logger) {
-  let UnknownSample(name) = self
-  logger.write_string("no sample named '\{name}' in the standard sound bank")
+/// A name in the standard sound bank, or a sound of any catalog.
+trait SoundRef {
+  fn resolve(Self) -> VoiceLeaf raise UnknownSound
 }
 
 ///|
-/// A standard sound by name or a sample from the musician's own catalog.
-trait SampleRef {
-  fn resolve_sample(Self) -> @sound.Sample raise UnknownSample
+pub impl SoundRef for String with fn resolve(self) {
+  let standard = @sound.Catalog::standard()
+  match (standard.instrument(self[:]), standard.sample(self[:])) {
+    (Some(instrument), _) => Instrument(instrument)
+    (None, Some(sample)) => Sample(sample)
+    (None, None) => raise UnknownSound(self)
+  }
 }
 
 ///|
-pub impl SampleRef for String with fn resolve_sample(self) {
-  @sound.Catalog::standard()
-  .sample(self[:])
-  .unwrap_or_else(() => raise UnknownSample(self))
+pub impl SoundRef for @sound.Instrument with fn resolve(self) {
+  Instrument(self)
 }
 
 ///|
-pub impl SampleRef for @sound.Sample with fn resolve_sample(self) {
-  self
+pub impl SoundRef for @sound.Sample with fn resolve(self) {
+  Sample(self)
 }
 
 ///|
-/// Trigger a sample once per cycle, at its original pitch unless specified.
-pub fn[S : SampleRef] sample(
+/// Play a drum, an instrument or a sample once per cycle, as `s("name")` in Mini.
+/// Without `pitch`, it plays at its root pitch.
+pub fn[S : SoundRef] sound(
   sound : S,
   pitch? : Double,
-) -> Pattern raise UnknownSample {
-  let sample = S::resolve_sample(sound)
-  play(Play(sample, pitch=pitch.unwrap_or(sample.root_pitch().midi())))
+) -> Pattern raise UnknownSound {
+  match (S::resolve(sound), pitch) {
+    (Instrument(instrument), None) =>
+      Pattern::from_expr(PatternExpr(Hit(instrument)))
+    (Instrument(instrument), Some(pitch)) => note(pitch, instrument~)
+    (Sample(sample), _) =>
+      play(Play(sample, pitch=pitch.unwrap_or(sample.root_pitch().midi())))
+  }
 }
 
 ///|

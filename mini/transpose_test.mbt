@@ -145,12 +145,12 @@ test "transpose preserves source highlighting origins on original notes" {
 }
 
 ///|
-test "transpose rejects unpitched drums, out-of-range MIDI, and non-integers with positioned diagnostics" {
+test "transpose rejects unpitched sounds, out-of-range MIDI, and non-integers with positioned diagnostics" {
   let bad_cases : Array[(String, String)] = [
-    ("s(\"bd\").transpose(3)", "unpitched drum"),
-    ("s(\"bd\").transpose(0)", "unpitched drum"),
-    ("stack(note(\"C4\"), s(\"bd\")).transpose(3)", "unpitched drum"),
-    ("let d = s(\"bd\"); d.transpose(3)", "unpitched drum"),
+    ("s(\"bd\").transpose(3)", "unpitched sound \"bd\""),
+    ("s(\"bd\").transpose(0)", "unpitched sound \"bd\""),
+    ("stack(note(\"C4\"), s(\"bd\")).transpose(3)", "unpitched sound \"bd\""),
+    ("let d = s(\"bd\"); d.transpose(3)", "unpitched sound \"bd\""),
     ("note(\"G9\").transpose(1)", "MIDI range 0-127"),
     ("note(\"C-1\").transpose(-1)", "MIDI range 0-127"),
     ("chord(\"{120,124,127}\").transpose(1)", "MIDI range 0-127"),

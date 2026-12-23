@@ -2105,9 +2105,9 @@ fn sound_names(events : Array[@pattern.Event[@score.ScoreEvent]]) -> String {
   events
   .map(event => {
     match event.value.sound {
+      Note(drum, ..) if !drum.is_pitched() => drum.name()
       Note(instrument, pitch~) => "\{instrument.name()}:\{pitch}"
       Play(sample, pitch~) => "\{sample.name()}:\{pitch}"
-      Hit(drum) => drum.name()
     }
   })
   .join(" ")
@@ -2159,27 +2159,27 @@ test "s plays drums and samples at the sample's root; .s plays notes on samples"
 }
 
 ///|
-test ".s names instruments of notes only" {
+test ".s applies to notes only" {
   for
     case in [
       (
-        "s(\"bass\")", "position 3: unknown drum or sample name 'bass'; 'bass' is an instrument, so write note(\"...\").s(\"bass\")",
+        "s(\"bas\")", "position 3: unknown sound name 'bas'; did you mean 'bass'?",
       ),
       (
-        "note(\"60\").s(\"bd\")", "position 14: unknown instrument or sample name 'bd'; 'bd' is a drum, so write s(\"bd\")",
+        "note(\"60\").s(\"bas\")", "position 14: unknown sound name 'bas'; did you mean 'bass'?",
       ),
       (
-        "s(\"ping\").s(\"bass\")", "position 13: .s(\"...\") chooses the instrument of notes, and drums have none",
+        "s(\"ping\").s(\"bass\")", "position 13: .s(\"...\") chooses what notes play; s(\"...\") has already chosen",
       ),
       // The sample number is set from the sound; no method names it.
       (
         "note(\"60\").sample_number(1)", "position 11: unknown method 'sample_number'",
       ),
       (
-        "s(\"bd\").s(\"bass\")", "position 11: .s(\"...\") chooses the instrument of notes, and drums have none",
+        "s(\"bd\").s(\"bass\")", "position 11: .s(\"...\") chooses what notes play; s(\"...\") has already chosen",
       ),
       (
-        "let beat = stack(s(\"bd\"), note(\"60\")); beat.s(\"bass\")", "position 47: .s(\"...\") chooses the instrument of notes, and drums have none",
+        "let beat = stack(s(\"bd\"), note(\"60\")); beat.s(\"bass\")", "position 47: .s(\"...\") chooses what notes play; s(\"...\") has already chosen",
       ),
     ] {
     match try_parse(case.0) {
@@ -2268,8 +2268,7 @@ fn written_in_position(call : @mini.Call, arguments : Array[String]) -> String {
 /// A value for `argument` that its call accepts.
 fn sample(argument : @mini.Argument) -> String raise {
   match argument.kind {
-    Drums => "\"bd\""
-    Instruments => "\"bass\""
+    Sounds => "\"bd bass\""
     Callback => "rev()"
     Control => "sine.range(0.2, 0.8)"
     Pattern => "s(\"bd\")"

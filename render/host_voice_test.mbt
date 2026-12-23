@@ -358,3 +358,295 @@ test "#648 check 2: add_instrument never silently overwrites; collisions and mis
   let player = @player.Player(ctx, sounds, catalog=buffer)
   assert_true(player.catalog().instrument("stone") is Some(_))
 }
+
+///|
+/// Noise with a decay, loud by `level` and deaf to the pitch of its notes.
+fn tick_patch() -> @player.VoicePatch raise @player.VoicePatchError {
+  @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
+    let level = inst.onset("level", default=0.3)
+    let env = b.adsr(
+      gate=b.gate(Gate),
+      attack=0.001,
+      decay=0.03,
+      sustain=0.0,
+      release=0.01,
+    )
+    (b.noise() * level.signal()).shaped_by(env, level=1.0)
+  })
+}
+
+///|
+test "a score plays an instrument of the host by its name alone" {
+  let sounds = @sounds.standard()
+    .add_instrument("tick", tick_patch())
+    .add_instrument("stone", struck_stone_patch())
+  assert_false(sounds.find_instrument("tick").unwrap().is_pitched())
+  assert_true(sounds.find_instrument("stone").unwrap().is_pitched())
+  let play = (score : String) => @render.audio(score, length=Cycles(1), sounds~)
+  let plain = play("s(\"tick*8\")")
+  assert_true(audio_peak(plain) > 0.01)
+  assert_eq(audio_max_diff(plain, play("note(\"c4*8\").s(\"tick\")")), 0.0)
+  assert_eq(audio_max_diff(plain, play("note(\"c6*8\").s(\"tick\")")), 0.0)
+  assert_eq(
+    audio_max_diff(
+      play("s(\"stone bass\")"),
+      play("note(\"c4 c2\").s(\"stone bass\")"),
+    ),
+    0.0,
+  )
+  // Its controls take values as on notes, and drums beside it ignore them.
+  let loud = play("s(\"bd tick*2\").param(\"level\", 0.9)")
+  assert_eq(
+    audio_max_diff(
+      loud,
+      play(
+        "stack(s(\"bd ~\"), note(\"~ c4*2\").s(\"tick\").param(\"level\", 0.9))",
+      ),
+    ),
+    0.0,
+  )
+  assert_true(audio_max_diff(loud, play("s(\"bd tick*2\")")) > 0.01)
+}
+
+///|
+test "param after s is for the sounds that declare the control" {
+  let sounds = @sounds.standard()
+    .add_instrument("tick", tick_patch())
+    .add_instrument("stone", struck_stone_patch())
+  let play = (score : String) => @render.audio(score, length=Cycles(1), sounds~)
+  let mixed = play("s(\"ping tick stone bd\").param(\"level\", 0.9)")
+  let apart = play(
+    "stack(s(\"ping ~ stone bd\"), s(\"~ tick ~ ~\").param(\"level\", 0.9))",
+  )
+  assert_eq(audio_max_diff(mixed, apart), 0.0)
+  // A layer without the control stays as it is, named or not.
+  for
+    layers in [
+      "stack(s(\"bd\"), s(\"tick\"), silence())", "let a = stack(s(\"bd\"), s(\"tick\"), silence()); a",
+      "stack(stack(s(\"bd\")), s(\"tick\"))",
+    ] {
+    assert_eq(
+      audio_max_diff(
+        play("\{layers}.param(\"level\", 0.9)"),
+        play("stack(s(\"bd\"), s(\"tick\").param(\"level\", 0.9))"),
+      ),
+      0.0,
+    )
+  }
+  let refusal = (score : String) => {
+    guard @mini.Draft(score, catalog=sounds.catalog()).state().diagnostic()
+      is Some(found) else {
+      fail("expected \{score} to be refused")
+    }
+    found.problem().to_string()
+  }
+  inspect(
+    refusal("s(\"bd tick\").param(\"lvel\", 0.9)"),
+    content="position 20: instrument 'bd' has no control named 'lvel'",
+  )
+  inspect(
+    refusal("stack(s(\"bd\"), s(\"hh\")).param(\"level\", 0.9)"),
+    content="position 31: instrument 'bd' has no control named 'level'",
+  )
+  // Notes are strict: each must play an instrument that has it.
+  inspect(
+    refusal("stack(note(\"c4\"), s(\"tick\")).param(\"level\", 0.9)"),
+    content="position 36: instrument 'triangle' has no control named 'level'",
+  )
+  inspect(
+    refusal("s(\"ping\").param(\"level\", 0.9)"),
+    content="position 17: param(\"level\", ...) requires an instrument; samples and silence have no instrument controls",
+  )
+}
+
+///|
+test "a replaced instrument is pitched as its new patch is" {
+  let sounds = @sounds.standard().add_instrument("tick", tick_patch())
+  let tick = sounds.find_instrument("tick").unwrap()
+  let struck = sounds.replace_instrument(tick, struck_stone_patch())
+  assert_true(struck.find_instrument("tick").unwrap().is_pitched())
+  // A score read without this bank still plays the same bass.
+  let bass = @sound.Instrument::bass()
+  let noisy = @player.VoicePatch::build(voices=1, b => {
+    b.noise().shaped_by(b.adsr(gate=b.gate(Gate)), level=0.5)
+  })
+  let replaced = sounds.replace_instrument(bass, noisy)
+  assert_eq(replaced.find_instrument("bass"), Some(bass))
+  assert_false(replaced.find_instrument("bass").unwrap().is_pitched())
+  let audio = @render.audio(
+    @mini.parse("note(\"c2\").s(\"bass\")"),
+    length=Cycles(1),
+    sounds=replaced,
+  )
+  assert_true(audio_peak(audio) > 0.01)
+}
+
+///|
+test "a catalog built by hand plays when it matches, and the refusal says what to do" {
+  let sounds = @sounds.standard().add_instrument("tick", tick_patch())
+  let play = (catalog : @sound.Catalog) => {
+    let score = @mini.PlaybackInput::text("note(\"c4\").s(\"tick\")", catalog~)
+    let cue = @render.player(sounds~).compile(score) catch {
+      error => return "\{error}"
+    }
+    cue.start()
+    "plays"
+  }
+  let standard = @sound.Catalog::standard()
+  assert_eq(play(sounds.catalog()), "plays")
+  // It need not know that tick has no pitch.
+  let controls = sounds.find_instrument("tick").unwrap().controls()
+  assert_eq(play(standard.add_instrument("tick", controls~)), "plays")
+  inspect(
+    play(standard.add_instrument("reed").add_instrument("tick")),
+    content="the score was read with a catalog that does not match this player's sounds; read it with player.catalog()",
+  )
+}
+
+///|
+test "a patch that reads the pitch only in its body follows it" {
+  let ringing = @player.VoicePatch::instrument(
+    voices=1,
+    voice=(b, inst) => {
+      ignore(inst)
+      b.noise().shaped_by(b.adsr(gate=b.gate(Gate)), level=0.2)
+    },
+    body=(b, body) => {
+      let pitch = b.param(Note, default=440.0, unit=MidiToHz)
+      ignore(body)
+      b.stereo_input().shaped_by(pitch, level=0.001)
+    },
+  )
+  let sounds = @sounds.standard().add_instrument("ring", ringing)
+  assert_true(sounds.find_instrument("ring").unwrap().is_pitched())
+}
+
+///|
+/// The pitches the first four onsets report.
+fn[S : @player.Source] onset_pitches(
+  sounds : @player.Sounds,
+  score : S,
+) -> String raise {
+  let seen : Array[Double] = []
+  let player = @render.player(sounds~)
+  player.observe_onsets(Some((_, onset) => seen.push(onset.pitch())))
+  player.compile(score).start()
+  for _ in 0..<800 {
+    assert_true(player.process() is None)
+    if seen.length() >= 4 {
+      break
+    }
+  }
+  seen.map(pitch => if pitch.is_nan() { "none" } else { "\{pitch}" }).join(" ")
+}
+
+///|
+test "an onset reports the pitch the score wrote, also where the sound ignores it" {
+  let sounds = @sounds.standard()
+    .add_instrument("tick", tick_patch())
+    .add_instrument("reed", struck_stone_patch(), root=@moondsp.RootPitch(48.0))
+  let text = (score : String) => {
+    @mini.PlaybackInput::text(score, catalog=sounds.catalog())
+  }
+  inspect(
+    onset_pitches(sounds, text("s(\"bd tick bass reed\")")),
+    content="none none 36 48",
+  )
+  inspect(
+    onset_pitches(
+      sounds,
+      text("note(\"c4 c5 c3 c4\").s(\"bd tick bass reed\")"),
+    ),
+    content="60 72 48 60",
+  )
+  // A catalog written by hand does not know which patches follow the pitch.
+  let by_hand = @sound.Catalog::standard()
+    .add_instrument(
+      "tick",
+      controls=sounds.find_instrument("tick").unwrap().controls(),
+    )
+    .add_instrument("reed", root=@moondsp.RootPitch(48.0))
+  inspect(
+    onset_pitches(
+      sounds,
+      @mini.PlaybackInput::text("s(\"tick*4\")", catalog=by_hand),
+    ),
+    content="none none none none",
+  )
+}
+
+///|
+test "sound plays what s plays, at the pitch it is given" {
+  let sounds = @sounds.standard().add_instrument("tick", tick_patch())
+  let tick = sounds.find_instrument("tick").unwrap()
+  let same = (written : @score.Pattern, text : String) => {
+    let written = @render.audio(written, length=Cycles(1), sounds~)
+    let read = @render.audio(text, length=Cycles(1), sounds~)
+    assert_true(audio_peak(read) > 0.01)
+    assert_eq(audio_max_diff(written, read), 0.0)
+  }
+  same(
+    @score.sound("bd") + @score.sound(tick).fast(8),
+    "s(\"bd\") + s(\"tick\").fast(8)",
+  )
+  same(@score.sound("bass"), "s(\"bass\")")
+  same(@score.sound("bass", pitch=43), "note(\"g2\").s(\"bass\")")
+  same(@score.sound("ping"), "s(\"ping\")")
+  // Another voice takes the pitch it was written at.
+  let revoiced = @score.PatternExpr(
+    Instruments(
+      @score.PatternExpr(Hit(@sound.Instrument::kick())),
+      Leaf(Instrument(@sound.Instrument::bass())),
+    ),
+  )
+  same(@score.Pattern::from_expr(revoiced), "note(\"c4\").s(\"bass\")")
+  let refusal = try @score.sound("tick") catch {
+    error => "\{error}"
+  } noraise {
+    _ => "plays"
+  }
+  inspect(refusal, content="no sound named 'tick' in the standard sound bank")
+}
+
+///|
+test "a draft and its vocabulary follow a replaced patch" {
+  let standard = @sounds.standard()
+  let kick = standard.instrument(@sound.Instrument::kick())
+  let bass = standard.replace_instrument(@sound.Instrument::bass(), kick)
+  let draft = @mini.Draft("s(\"bass\").transpose(2)")
+  assert_true(draft.state().diagnostic() is None)
+  guard draft.extend_catalog(bass.catalog()) is Ok(state) &&
+    state.diagnostic() is Some(found) else {
+    fail("bass has no pitch to shift")
+  }
+  inspect(
+    found.problem(),
+    content="position 10: transpose() cannot shift unpitched sound \"bass\"",
+  )
+  // The default instrument is listed once, whatever it plays.
+  let replaced = standard
+    .replace_instrument(@sound.Instrument::default(), kick)
+    .add_instrument("low", kick, root=@moondsp.RootPitch(48.0))
+    .add_instrument(
+      "deep",
+      struck_stone_patch(),
+      root=@moondsp.RootPitch(0.0000001),
+    )
+    .add_instrument("odd", struck_stone_patch(), root=@moondsp.RootPitch(60.25))
+  let words = @mini.vocabulary(catalog=replaced.catalog())
+  inspect(
+    words.drums.map(drum => drum.name).join(" "),
+    content="bd sd cp hh oh low",
+  )
+  assert_eq(words.instruments.default.name, "triangle")
+  let others = words.instruments.others.map(other => {
+    "\{other.name}:\{other.preview.pitch}"
+  })
+  inspect(
+    others.join(" "),
+    content="bass:C2 pad:C4 pluck:C4 sawtooth:C4 deep:C-1 odd:60.250",
+  )
+  for other in words.instruments.others {
+    ignore(@mini.parse("note(\"\{other.preview.pitch}\")"))
+  }
+}

@@ -82,13 +82,13 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
 }
 
 ///|
-fn test_drum(drum : @sound.Drum) -> VoicePatch raise VoicePatchError {
-  let freq = match drum {
-    Kick => 60.0
-    Snare => 180.0
-    ClosedHat => 8000.0
-    Clap => 1200.0
-    OpenHat => 6000.0
+fn test_drum(drum : @sound.Instrument) -> VoicePatch raise VoicePatchError {
+  let freq = match drum.name() {
+    "bd" => 60.0
+    "sd" => 180.0
+    "hh" => 8000.0
+    "cp" => 1200.0
+    _ => 6000.0
   }
   VoicePatch::build(voices=8, b => {
     shape_voice(
@@ -97,6 +97,14 @@ fn test_drum(drum : @sound.Drum) -> VoicePatch raise VoicePatchError {
       envelope=Envelope(attack=0.0005, decay=0.06, release=0.04),
     )
   })
+}
+
+///|
+/// The test drums, and `voice` for every other instrument.
+fn drums_and(
+  voice : (@sound.Instrument) -> VoicePatch raise VoicePatchError,
+) -> (@sound.Instrument) -> VoicePatch raise VoicePatchError {
+  i => if i.is_pitched() { voice(i) } else { test_drum(i) }
 }
 
 ///|
@@ -130,11 +138,9 @@ fn test_player(
     block_size~,
     samples?,
   )
-  let sounds = Sounds(
-    drum=test_drum,
-    instrument=i => test_voice(i).to_patch(),
-    sampler=() => default_test_sampler.to_patch(),
-  )
+  let sounds = Sounds(instrument=drums_and(i => test_voice(i).to_patch()), sampler=() => {
+    default_test_sampler.to_patch()
+  })
   Player(ctx, sounds, catalog~)
 }
 
@@ -318,7 +324,7 @@ fn overflowing_player() -> Player raise {
   )
   Player(
     ctx,
-    Sounds(drum=test_drum, instrument=_ => instrument(), sampler=() => {
+    Sounds(instrument=drums_and(_ => instrument()), sampler=() => {
       default_test_sampler.to_patch()
     }),
   )
@@ -483,7 +489,7 @@ fn rendered_with(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let sounds = Sounds(drum=test_drum, instrument=_ => instrument(), sampler=() => {
+  let sounds = Sounds(instrument=drums_and(_ => instrument()), sampler=() => {
     default_test_sampler.to_patch()
   })
   let player = Player(ctx, sounds)
@@ -599,7 +605,7 @@ fn sounds_error(
   sampler~ : SamplerVoice = default_test_sampler,
 ) -> SoundsError? {
   ignore(
-    Sounds(drum=test_drum, instrument~, sampler=() => sampler.to_patch()) catch {
+    Sounds(instrument=drums_and(instrument), sampler=() => sampler.to_patch()) catch {
       error => return Some(error)
     },
   )
@@ -608,10 +614,9 @@ fn sounds_error(
 
 ///|
 test "a player names the instrument whose template makes no pool, apart from the format" {
-  let bass = @sound.Instrument::all()[1]
+  let bass = @sound.Instrument::bass()
   let valid_sounds = Sounds(
-    drum=test_drum,
-    instrument=i => test_voice(i).to_patch(),
+    instrument=drums_and(i => test_voice(i).to_patch()),
     sampler=() => default_test_sampler.to_patch(),
   )
   assert_true(setup_error(valid_sounds) is None)
@@ -621,15 +626,14 @@ test "a player names the instrument whose template makes no pool, apart from the
     b.sine(b.constant(440.0)).shaped_by(env)
   })
   let ungated_sounds = Sounds(
-    drum=test_drum,
-    instrument=i => {
+    instrument=drums_and(i => {
       let template = test_voice(i).to_patch()
       if i == bass {
         VoicePatch(ungated, voices=template.voices())
       } else {
         template
       }
-    },
+    }),
     sampler=() => default_test_sampler.to_patch(),
   )
   guard setup_error(ungated_sounds)
@@ -646,7 +650,7 @@ test "a player names the instrument whose template makes no pool, apart from the
 
 ///|
 test "Sounds parses voice parameters and rejects invalid fields or non-positive polyphony up front" {
-  let bass = @sound.Instrument::all()[1]
+  let bass = @sound.Instrument::bass()
   let only_bass = (change : (NoteVoice) -> NoteVoice) => {
     (i : @sound.Instrument) => {
       let voice = test_voice(i)
@@ -709,15 +713,14 @@ fn sustained_note_rms(
   to_ms~ : Double,
 ) -> Double raise {
   let sounds = Sounds(
-    drum=test_drum,
-    instrument=i => {
+    instrument=drums_and(i => {
       let voice = test_voice(i)
       let shaped = {
         ..voice,
         envelope: { ..voice.envelope, decay: envelope.0, sustain: envelope.1, },
       }
       shaped.to_patch()
-    },
+    }),
     sampler=() => default_test_sampler.to_patch(),
   )
   let player = Player(

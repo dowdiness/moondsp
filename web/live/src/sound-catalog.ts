@@ -13,21 +13,12 @@ export type AuditionPlan =
   | Readonly<{ kind: "recorded"; cacheKey: string; name: string }>
   | Readonly<{ kind: "synthesized"; cacheKey: string; score: string }>;
 
-export type CatalogSound =
-  | Readonly<{
-      kind: "applicable";
-      category: "instrument" | "sample";
-      name: string;
-      description: string;
-      audition: AuditionPlan;
-    }>
-  | Readonly<{
-      kind: "preview-only";
-      category: "drum";
-      name: string;
-      description: string;
-      audition: AuditionPlan;
-    }>;
+export type CatalogSound = Readonly<{
+  category: SoundCategory;
+  name: string;
+  description: string;
+  audition: AuditionPlan;
+}>;
 
 export type SoundCatalog = Readonly<{
   defaultInstrument: string;
@@ -36,7 +27,6 @@ export type SoundCatalog = Readonly<{
 
 function parseInstrument(term: InstrumentTerm): CatalogSound {
   return {
-    kind: "applicable",
     category: "instrument",
     name: term.name,
     description: term.description,
@@ -55,7 +45,6 @@ function parseSample(term: SampleTerm): CatalogSound {
       ? { kind: "recorded", cacheKey: `recorded:${term.name}`, name: term.name }
       : { kind: "local", name: term.name };
   return {
-    kind: "applicable",
     category: "sample",
     name: term.name,
     description: term.description,
@@ -65,7 +54,6 @@ function parseSample(term: SampleTerm): CatalogSound {
 
 function parseDrum(term: Term): CatalogSound {
   return {
-    kind: "preview-only",
     category: "drum",
     name: term.name,
     description: term.description,

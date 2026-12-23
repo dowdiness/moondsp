@@ -8,11 +8,11 @@ import {
 }
 
 // Values
-pub const INSTRUMENT_ENTRIES : Int32 = 56
+pub const INSTRUMENT_ENTRIES : Int32 = 61
 
 pub const SAMPLE_ENTRIES : Int32 = 64
 
-pub fn append_instrument(ReadOnlyArray[Instrument], StringView, description? : String, controls? : ReadOnlyArray[ControlSpec]) -> Instrument raise SoundNameError
+pub fn append_instrument(ReadOnlyArray[Instrument], StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch, pitched? : Bool) -> Instrument raise SoundNameError
 
 pub fn validate_controls(ReadOnlyArray[ControlSpec]) -> Unit raise ControlSpecError
 
@@ -41,7 +41,7 @@ pub impl Show for SoundNameError
 
 // Types and methods
 type Catalog
-pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec]) -> Self raise SoundNameError
+pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::declared_control(Self, @control.Control) -> ControlSpec?
 pub fn Catalog::empty() -> Self
@@ -89,39 +89,35 @@ pub fn ControlTableBuilder::add(Self, String, ownership~ : ControlOwnership, min
 pub fn ControlTableBuilder::finish(Self) -> ReadOnlyArray[ControlSpec]
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Drum {
-  Kick
-  Snare
-  Clap
-  ClosedHat
-  OpenHat
-}
-pub fn Drum::all() -> Array[Self]
-pub fn Drum::description(Self) -> String
-pub fn Drum::name(Self) -> String
-pub fn Drum::parse(String) -> Self?
-
-#derive(Eq, @debug.Debug)
 pub enum Generator {
   Ping
   Burst
 }
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 type Instrument
 pub fn Instrument::all() -> Array[Self]
 pub fn Instrument::bass() -> Self
+pub fn Instrument::clap() -> Self
+pub fn Instrument::closed_hat() -> Self
 pub fn Instrument::controls(Self) -> ReadOnlyArray[ControlSpec]
 pub fn Instrument::default() -> Self
 pub fn Instrument::description(Self) -> String?
+pub fn Instrument::hit_content(Self) -> String
+pub fn Instrument::is_pitched(Self) -> Bool
+pub fn Instrument::kick() -> Self
 pub fn Instrument::name(Self) -> String
 pub fn Instrument::number(Self) -> Int32
+pub fn Instrument::open_hat() -> Self
 pub fn Instrument::pad() -> Self
+pub fn Instrument::played_by(Self, controls~ : ReadOnlyArray[ControlSpec], pitched~ : Bool) -> Self
 pub fn Instrument::pluck() -> Self
 pub fn Instrument::resolve_control(Self, StringView) -> ControlSpec?
+pub fn Instrument::root_pitch(Self) -> @pitch.RootPitch
 pub fn Instrument::sawtooth() -> Self
+pub fn Instrument::snare() -> Self
 pub fn Instrument::triangle() -> Self
-pub fn Instrument::with_controls(Self, ReadOnlyArray[ControlSpec]) -> Self
+pub impl Eq for Instrument
 
 pub enum LayoutStatus {
   Accepted
@@ -153,7 +149,6 @@ pub fn SampleSource::name(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Sound {
-  Hit(Drum)
   Note(Instrument, pitch~ : Double)
   Play(Sample, pitch~ : Double)
 }

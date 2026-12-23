@@ -86,8 +86,7 @@ pub struct Argument {
 pub impl @json.ToJson for Argument
 
 pub enum ArgumentKind {
-  Drums
-  Instruments
+  Sounds
   Callback
   Control
   Pattern

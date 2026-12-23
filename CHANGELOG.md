@@ -41,6 +41,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `s("…")` plays any sound by its name, at its root pitch
+  ([ADR-0050](docs/decisions/0050-every-sound-has-a-root-pitch.md)). A host
+  instrument no longer needs a note that does nothing: `s("bd tick*2")` instead
+  of `note("c4*2").s("tick")`, which still works. `s("bass")` plays C2 and other
+  instruments C4, or the `root` given to `add_instrument`. `.s("…")` takes drums
+  too. The live editor completes the same names in both, offers drums to notes
+  under Sounds, and gives every sound in a step pattern a row.
+- **Breaking changes.** Scores that played before sound the same.
+  - The five drums are instruments. `Drum`, `Sound::Hit` and `Sounds::drum` are
+    gone. Match `Note(instrument, pitch~)`, and see `Instrument::is_pitched`.
+  - `@score.sound("bd")` replaces `@score.hit(Kick)` and `@score.sample`, and
+    `UnknownSound` replaces `UnknownSample`.
+  - `Sounds(instrument~, sampler~)` builds the drums with `instrument~`.
+    `InvalidInstrumentVoice` and `InvalidInstrument` replace `InvalidDrumVoice`
+    and `InvalidDrum`. A drum patch that binds `Note` now receives C4.
+  - Drums take the numbers 0 to 4, so `Instrument::number` moves by five for the
+    others. Build a page and its worklet from the same version.
+  - In the vocabulary, the argument kind `"sounds"` replaces `"drums"` and
+    `"instruments"`.
+- `.param` works after `s("…")`. It skips sounds that do not declare the control.
+  If none does, it is a mistake.
+- [Adding an instrument](render/README.mbt.md#add-your-own-instrument) is
+  documented, from its voice to the score.
 - Fixed `Draft::extend_catalog`, which ignored a catalog that added only
   instruments.
 - Add dependency-free leaf packages `euclid` (`EuclidMask`, `EuclidError`,
@@ -73,12 +96,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The `cli/render` package replaces `tail` with `ending`. Its section
   and layer lists are read-only views. A rejected note now surfaces
   directly as `RejectedNotes(count)`.
-- `@score.note` and `@score.hit` now return playable patterns. Compose
-  them with `sample`, `rest`, `sequence`, `stack` and `+`. For a single
+- `@score.note` and `@score.sound` now return playable patterns. Compose
+  them with `rest`, `sequence`, `stack` and `+`. For a single
   event use `ScoreEvent(sound)`. `@mini.parse` returns the same pattern
   type and replaces `parse_snapshot`. Use `phrase.events()` for
   plain events and `phrase.snapshot()` for layers and control signals.
-- Choose a recording by name with `@score.sample("piano_c4", pitch=60)`.
+- Choose a recording by name with `@score.sound("piano_c4", pitch=60)`.
   Apply `gain`, `pan`, `room`, `delay`, `duck`, `fast`, `slow` and `rev` to
   a playable pattern, including one parsed from Mini.
 - `@mini.parse_song` returns a playable `Song` with its tempo. Remove
@@ -675,7 +698,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so arbitrary decimal gates (e.g., `.gate(0.88)`) no longer inflate rational
   `TimeSpan` denominators or `QueryCost.magnitude`. `ExpansionDetail` gains
   `layer : String?` and `ExpansionMetric` aliases `@pattern.QueryCostMetric`.
-- Import `Drum`, `Instrument`, `Sample`, `SampleSource`, and `Sound` from
+- Import `Instrument`, `Sample`, `SampleSource`, and `Sound` from
   `dowdiness/moondsp/score/sound`; `score` no longer re-exports them.
 - Use `@transport.Steps::over(table[:], cycles=1)` to fit a table into
   one cycle (#510). For independent spacing, pass a `StepRate` to

@@ -16,8 +16,9 @@ pub(all) suberror LoweringError {
 /// Capture drum onsets over the validated grid's cycle span and repeat that
 /// prefix. The capture length is independent of the source pattern's period.
 /// Onsets must land exactly on the grid and may not share a slot. Note
-/// lengths are not retained. Event controls and nondefault shared delay
-/// cannot be represented and are refused.
+/// lengths are not retained. A slot plays an instrument at its root pitch, as
+/// `s("name")` does. Other pitches, samples, event controls and nondefault
+/// shared delay cannot be represented and are refused.
 pub fn lower_drums(
   source : String,
   shape~ : @step_score.GridShape,
@@ -38,7 +39,9 @@ pub fn lower_drums(
   let subdivisions = shape.steps_per_cycle.to_int64()
   let control_keys = @control.Control::all()
   for (onset, sound, controls) in pattern.onsets {
-    guard sound is Hit(drum) else { raise UnsupportedSound(sound, onset) }
+    guard sound is Note(drum, pitch~) && pitch == drum.root_pitch().midi() else {
+      raise UnsupportedSound(sound, onset)
+    }
     let values = controls.values()
     for key in control_keys {
       if values.get(key) is Some(_) || controls.trace(key) is Some(_) {

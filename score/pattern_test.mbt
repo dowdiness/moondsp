@@ -30,7 +30,7 @@ test "a first cycle is a fresh list of notes with silence left in place" {
 
 ///|
 test "pitched sample and explicit instrument lower through PatternExpr" {
-  let pitched = @score.sample("ping", pitch=72.0).events()
+  let pitched = @score.sound("ping", pitch=72.0).events()
   assert_eq(pitched.length(), 1)
   match pitched[0].value.sound {
     Play(sample, pitch~) => {
@@ -39,7 +39,7 @@ test "pitched sample and explicit instrument lower through PatternExpr" {
     }
     _ => abort("expected Play sound for pitched sample")
   }
-  let root = @score.sample("ping").events()
+  let root = @score.sound("ping").events()
   assert_eq(root.length(), 1)
   match root[0].value.sound {
     Play(sample, pitch~) => {

@@ -10,20 +10,7 @@ priv struct SoundCandidate {
 }
 
 ///|
-fn drum_and_sample_candidates(
-  catalog : @sound.Catalog,
-) -> Array[SoundCandidate] {
-  let drums = @sound.Drum::all().map(drum => SoundCandidate::{
-    name: drum.name(),
-    description: Some(drum.description()),
-  })
-  drums + sample_candidates(catalog)
-}
-
-///|
-fn instrument_and_sample_candidates(
-  catalog : @sound.Catalog,
-) -> Array[SoundCandidate] {
+fn sound_candidates(catalog : @sound.Catalog) -> Array[SoundCandidate] {
   let instruments = [
     for instrument in catalog.instruments() => {
       SoundCandidate::{
@@ -32,12 +19,7 @@ fn instrument_and_sample_candidates(
       }
     }
   ]
-  instruments + sample_candidates(catalog)
-}
-
-///|
-fn sample_candidates(catalog : @sound.Catalog) -> Array[SoundCandidate] {
-  [
+  let samples = [
     for sample in catalog.samples() => {
       SoundCandidate::{
         name: sample.name(),
@@ -45,6 +27,7 @@ fn sample_candidates(catalog : @sound.Catalog) -> Array[SoundCandidate] {
       }
     }
   ]
+  instruments + samples
 }
 
 ///|
@@ -115,23 +98,8 @@ fn is_sound_typo(query : String, name : String) -> Bool {
 
 ///|
 fn unknown_sound(name : String, catalog : @sound.Catalog) -> String {
-  let message = "unknown drum or sample name '\{name}'"
-  if catalog.instrument(name) is Some(_) {
-    return "\{message}; '\{name}' is an instrument, so write note(\"...\").s(\"\{name}\")"
-  }
-  match sound_hint(name, drum_and_sample_candidates(catalog)) {
-    Some(hint) => "\{message}; \{hint}"
-    None => message
-  }
-}
-
-///|
-fn unknown_voice(name : String, catalog : @sound.Catalog) -> String {
-  let message = "unknown instrument or sample name '\{name}'"
-  if @sound.Drum::parse(name) is Some(_) {
-    return "\{message}; '\{name}' is a drum, so write s(\"\{name}\")"
-  }
-  match sound_hint(name, instrument_and_sample_candidates(catalog)) {
+  let message = "unknown sound name '\{name}'"
+  match sound_hint(name, sound_candidates(catalog)) {
     Some(hint) => "\{message}; \{hint}"
     None => message
   }

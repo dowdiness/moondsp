@@ -77,11 +77,10 @@ fn query_window(
 ///|
 fn row_sound(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Sound {
   let p = @build.row_atom(e)
-  if w[p] == 1 {
-    return Hit(score_drums[w[p + 4]])
-  }
   let samples = @sound.Catalog::standard().samples()
+  let instruments = @sound.Catalog::standard().instruments()
   let pitch = match w[p] {
+    1 => instruments[w[p + 4]].root_pitch().midi()
     2 => samples[w[p + 4]].root_pitch().midi()
     3 => score_i64(w, p + 4).reinterpret_as_double()
     4 => w[p + 4 + @build.row_tone(e)].to_double()
@@ -94,6 +93,8 @@ fn row_sound(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Sound {
     } else {
       Play(samples[v], pitch~)
     }
+  } else if w[p] == 1 {
+    Note(instruments[w[p + 4]], pitch~)
   } else if w[p] == 2 {
     Play(samples[w[p + 4]], pitch~)
   } else {
@@ -159,11 +160,7 @@ fn check_window(
       }
       assert_eq(row_sound(e, w), event.value.sound)
       let pool = match event.value.sound {
-        Hit(d) => 1 + @sound.Drum::all().search(d).unwrap()
-        Note(v, ..) =>
-          1 +
-          @sound.Drum::all().length() +
-          @sound.Instrument::all().search(v).unwrap()
+        Note(v, ..) => INSTRUMENT_BASE + v.number()
         Play(_, ..) => 0
       }
       @read.bind_follower(binding, q, i, score_controls)

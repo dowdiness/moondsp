@@ -54,6 +54,18 @@ test "a two-cycle Mini drum grid survives emission and plays across both cycles"
 }
 
 ///|
+test "every built-in instrument survives a round trip" {
+  let sounds = @sound.Instrument::all()
+  let grid = @step_score.StepScore(
+    @transport.Tempo(120.0),
+    sounds.map(sound => Some(sound))[:],
+    cycles=1,
+  )
+  let round_trip = @mini.lower_drums(@mini.emit_drums(grid), shape=grid.shape())
+  assert_eq(drum_names(round_trip), sounds.map(sound => Some(sound.name())))
+}
+
+///|
 test "capture repeats the requested prefix, excluding the event at its right edge" {
   let score = @mini.lower_drums(
     "bpm(120); s(\"bd ~ sd\").slow(3)",
@@ -240,7 +252,7 @@ test "capturing rests succeeds while capturing a Song is refused explicitly" {
 
 ///|
 test "a hardware drum table cannot be split into unequal cycles" {
-  let table : Array[@sound.Drum?] = [None, None, None]
+  let table : Array[@sound.Instrument?] = [None, None, None]
   let tempo = @transport.Tempo(120.0)
   try @step_score.StepScore(tempo, table[:], cycles=2) catch {
     @step_score.UnevenSlotCount(slots, cycles) =>
@@ -253,7 +265,7 @@ test "a hardware drum table cannot be split into unequal cycles" {
 
 ///|
 test "an editable two-cycle table does not alter the original captured grid" {
-  let bd = @sound.Drum::parse("bd").unwrap()
+  let bd = @sound.Catalog::standard().instrument("bd").unwrap()
   let table = [Some(bd), None, Some(bd), None]
   let grid = @step_score.StepScore(@transport.Tempo(120.0), table[:], cycles=2)
   table[0] = None
@@ -297,8 +309,8 @@ test "all-rest percussion keeps grid length and effective decimal tempo" {
 
 ///|
 test "the densest supported grid can be emitted and lowered again" {
-  let bd = @sound.Drum::parse("bd").unwrap()
-  let sd = @sound.Drum::parse("sd").unwrap()
+  let bd = @sound.Catalog::standard().instrument("bd").unwrap()
+  let sd = @sound.Catalog::standard().instrument("sd").unwrap()
   let drums = [
     for i in 0..<@step_score.MAX_STEPS => Some(if i % 2 == 0 { bd } else { sd })
   ]
@@ -371,9 +383,9 @@ test "unsupported score material is refused" {
     ("song(section(\"a\", 1, s(\"bd\")), part(\"a\", \"a\"))", UnsupportedSong),
     ("delay(0.5); s(\"bd\")", UnsupportedDelay),
     (
-      "note(\"C4\")",
+      "note(\"D4\")",
       UnsupportedSound(
-        Note(@sound.Instrument::default(), pitch=60.0),
+        Note(@sound.Instrument::default(), pitch=62.0),
         @time.Rational(0L, 1L),
       ),
     ),

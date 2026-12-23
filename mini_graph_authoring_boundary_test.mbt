@@ -64,7 +64,6 @@ fn resolve_mini_graph_controls(
   registry : Array[MiniGraphPreparedTemplate],
 ) -> Result[Array[(@moondsp.Control, Double)], MiniGraphBridgeError] {
   let template_name = match event.sound {
-    Hit(drum) => drum.name()
     Note(instrument, ..) => instrument.name()
     Play(sample, ..) => sample.name()
   }

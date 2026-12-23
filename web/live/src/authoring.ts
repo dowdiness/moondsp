@@ -72,7 +72,7 @@ export type SampleTerm = Readonly<{ name: string; description: string; source: S
 /** Where a call is written. */
 export type Position = "declaration" | "arrangement" | "pattern" | "song-item" | "after-song" | "after-pattern" | "callback" | "after-signal";
 /** What completion offers in an argument; `number` and `text` offer nothing. */
-export type ArgumentKind = "drums" | "instruments" | "callback" | "control" | "pattern" | "song-item" | "number" | "text";
+export type ArgumentKind = "sounds" | "callback" | "control" | "pattern" | "song-item" | "number" | "text";
 export type Argument = Readonly<{ name: string; kind: ArgumentKind }>;
 /** A name written with arguments: required, then optional, then any number of `repeated`. */
 export type Call = Readonly<{
@@ -85,16 +85,16 @@ export type Call = Readonly<{
 }>;
 /** Every name a score writes (ADR-0023). `instruments.default` is what a note plays without `.s`. */
 export type Vocabulary = Readonly<{
+  /** Instruments that sound the same at any pitch. */
   drums: readonly Term[];
   instruments: Readonly<{ default: InstrumentTerm; others: readonly InstrumentTerm[] }>;
-  /** Built-in samples, accepted by both `s("…")` and `.s("…")` (ADR-0026). */
   samples: readonly SampleTerm[];
   signals: readonly Term[];
   calls: readonly Call[];
 }>;
 
 const POSITIONS: readonly Position[] = ["declaration", "arrangement", "pattern", "song-item", "after-song", "after-pattern", "callback", "after-signal"];
-const ARGUMENT_KINDS: readonly ArgumentKind[] = ["drums", "instruments", "callback", "control", "pattern", "song-item", "number", "text"];
+const ARGUMENT_KINDS: readonly ArgumentKind[] = ["sounds", "callback", "control", "pattern", "song-item", "number", "text"];
 const SAMPLE_SOURCES: readonly SampleSource[] = ["generated", "recorded"];
 
 const invalidVocabulary = (): never => { throw new Error("invalid vocabulary"); };

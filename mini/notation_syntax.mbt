@@ -56,30 +56,15 @@ priv struct NotationVocabulary[W] {
 }
 
 ///|
-/// A name `s("…")` accepts: a drum or a sample (ADR-0026 Decision 3).
-priv enum SoundName {
-  Drum(@sound.Drum)
-  Sample(@sound.Sample)
-}
-
-///|
-fn SoundName::parse(name : String, catalog : @sound.Catalog) -> SoundName? {
-  match @sound.Drum::parse(name) {
-    Some(drum) => Some(Drum(drum))
-    None => catalog.sample(name[:]).map(sample => Sample(sample))
-  }
-}
-
-///|
-/// A name `.s("…")` accepts: an instrument or a sample.
+/// A name `s("…")` and `.s("…")` accept: an instrument or a sample (ADR-0050).
 #derive(Eq)
-priv enum VoiceName {
+priv enum SoundName {
   Instrument(@sound.Instrument)
   Sample(@sound.Sample)
 }
 
 ///|
-fn VoiceName::name(self : VoiceName) -> String {
+fn SoundName::name(self : SoundName) -> String {
   match self {
     Instrument(instrument) => instrument.name()
     Sample(sample) => sample.name()
@@ -87,17 +72,34 @@ fn VoiceName::name(self : VoiceName) -> String {
 }
 
 ///|
-fn sound_names(catalog : @sound.Catalog) -> NotationVocabulary[SoundName] {
-  {
-    read_word: cursor => cursor.read_sound_name(catalog),
-    random_drop: Allowed,
+fn SoundName::root_pitch(self : SoundName) -> @pitch.RootPitch {
+  match self {
+    Instrument(instrument) => instrument.root_pitch()
+    Sample(sample) => sample.root_pitch()
   }
 }
 
 ///|
-fn voice_names(catalog : @sound.Catalog) -> NotationVocabulary[VoiceName] {
+/// This sound by name alone, with no pitch written.
+fn SoundName::expr(self : SoundName) -> @score.PatternExpr {
+  match self {
+    Instrument(instrument) => @score.PatternExpr(Hit(instrument))
+    Sample(sample) => @score.PatternExpr(Sample(sample))
+  }
+}
+
+///|
+fn SoundName::leaf(self : SoundName) -> @score.VoiceLeaf {
+  match self {
+    Instrument(instrument) => Instrument(instrument)
+    Sample(sample) => Sample(sample)
+  }
+}
+
+///|
+fn sound_names(catalog : @sound.Catalog) -> NotationVocabulary[SoundName] {
   {
-    read_word: cursor => cursor.read_voice_name(catalog),
+    read_word: cursor => cursor.read_sound_name(catalog),
     random_drop: Allowed,
   }
 }
@@ -682,28 +684,12 @@ fn NotationCursor::read_sound_name(
   guard !name.is_empty() else {
     raise self.mistake(start, "expected sound name")
   }
-  match SoundName::parse(name, catalog) {
-    Some(sound) => sound
-    None => raise self.mistake(start, unknown_sound(name, catalog))
-  }
-}
-
-///|
-fn NotationCursor::read_voice_name(
-  self : NotationCursor,
-  catalog : @sound.Catalog,
-) -> VoiceName raise SourceProblem {
-  let start = self.pos
-  let name = self.read_ident()
-  guard !name.is_empty() else {
-    raise self.mistake(start, "expected instrument name")
-  }
   match catalog.instrument(name[:]) {
     Some(instrument) => Instrument(instrument)
     None =>
       match catalog.sample(name[:]) {
         Some(sample) => Sample(sample)
-        None => raise self.mistake(start, unknown_voice(name, catalog))
+        None => raise self.mistake(start, unknown_sound(name, catalog))
       }
   }
 }

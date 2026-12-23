@@ -21,22 +21,22 @@ export type ScoreLanguage = Readonly<{
 type Names = Readonly<{
   calls: readonly Call[];
   signals: readonly Term[];
-  drums: readonly Term[];
-  instruments: readonly Completion[];
-  samples: readonly Term[];
+  sounds: readonly Completion[];
   methodsAfter(receiver: string): readonly Call[];
 }>;
 
-const NO_NAMES: Names = { calls: [], signals: [], drums: [], instruments: [], samples: [], methodsAfter: () => [] };
+const NO_NAMES: Names = { calls: [], signals: [], sounds: [], methodsAfter: () => [] };
 
 function namesOf({ vocabulary, methodsAfter }: ScoreLanguage): Names {
   const { default: preferred, others } = vocabulary.instruments;
   return {
     calls: vocabulary.calls,
     signals: vocabulary.signals,
-    drums: vocabulary.drums,
-    instruments: [termCompletion(preferred, `${preferred.description} (default)`), ...others.map(term => termCompletion(term))],
-    samples: vocabulary.samples,
+    sounds: [
+      ...vocabulary.drums.map(term => termCompletion(term)),
+      termCompletion(preferred, `${preferred.description} (default)`),
+      ...[...others, ...vocabulary.samples].map(term => termCompletion(term)),
+    ],
     methodsAfter,
   };
 }
@@ -86,7 +86,7 @@ function notationAt(state: EditorState, pos: number): SyntaxNode | null {
   return inside ? string : null;
 }
 
-const QUOTED: ReadonlySet<ArgumentKind> = new Set(["drums", "instruments", "text"]);
+const QUOTED: ReadonlySet<ArgumentKind> = new Set(["sounds", "text"]);
 const METHOD_POSITIONS: ReadonlySet<Position> = new Set(["after-song", "after-pattern", "after-signal"]);
 
 // A call as a snippet that fills in its required arguments, quoting those
@@ -112,9 +112,8 @@ export function scoreCompletion(language: ScoreLanguage | null) {
     callback: callsAt("callback"),
     signalMethods: callsAt("after-signal"),
     signals: names.signals.map(term => termCompletion(term)),
-    // `s("…")` takes drums and samples, `.s("…")` instruments and samples (ADR-0026).
-    drums: [...names.drums, ...names.samples].map(term => termCompletion(term)),
-    instruments: [...names.instruments, ...names.samples.map(term => termCompletion(term))],
+    // `s("…")` and `.s("…")` take the same names (ADR-0050).
+    sounds: names.sounds,
   };
   const signals = new Set(names.signals.map(term => term.name));
 
@@ -172,11 +171,11 @@ export function scoreCompletion(language: ScoreLanguage | null) {
     const string = notationAt(state, pos);
     if (string) {
       const kind = string.parent?.name === "Args" ? argumentAt(string.parent, string.from)?.kind : null;
-      if (kind !== "drums" && kind !== "instruments") return null;
+      if (kind !== "sounds") return null;
       // Sound names hold digits and underscores, as in `piano_c4`.
       const word = context.matchBefore(/[a-z][a-z0-9_]*$/);
       if (!word && !context.explicit) return null;
-      return result(word ? word.from : pos, kind === "drums" ? options.drums : options.instruments, /^[a-z][a-z0-9_]*$|^$/);
+      return result(word ? word.from : pos, options.sounds, /^[a-z][a-z0-9_]*$|^$/);
     }
     if (ancestorOfType(tree.resolveInner(pos, -1), "String")) return null;
 

@@ -179,7 +179,7 @@ test("MiniLive completes signals inside control arguments and their methods", as
   await expect(labels.filter({ hasText: /^range$/ })).toHaveCount(0);
 });
 
-test("MiniLive completes instrument names in .s and offers .s only on receivers without drums", async ({ page }) => {
+test("MiniLive completes the same sounds in s and .s, and offers .s only on notes", async ({ page }) => {
   await page.goto("/");
   // The score language decides, so its completion arrives with the score tools.
   await expect(page.locator("body")).toHaveAttribute("data-authoring", "ready");
@@ -216,20 +216,21 @@ test("MiniLive completes instrument names in .s and offers .s only on receivers 
   await expect(labels.filter({ hasText: /^s$/ })).toHaveCount(1);
   await expect(labels.filter({ hasText: /^repeat$/ })).toHaveCount(0);
   await editor.press("Escape");
+  const sounds = ["bass", "bd", "burst", "cp", "hh", "kalimba_cs5", "kalimba_g5", "mbira_b4", "mbira_e3", "mbira_fs5", "oh", "pad", "piano_c2", "piano_c4", "piano_c6", "ping", "pluck", "sawtooth", "sd", "triangle", "upright_a4"];
   await replaceCode(page, 'note("C4").s("');
   await editor.press("Control+Space");
-  await expect(labels).toHaveText(["bass", "burst", "kalimba_cs5", "kalimba_g5", "mbira_b4", "mbira_e3", "mbira_fs5", "pad", "piano_c2", "piano_c4", "piano_c6", "ping", "pluck", "sawtooth", "triangle", "upright_a4"]);
+  await expect(labels).toHaveText(sounds);
   await expect(page.locator(".cm-completionDetail").filter({ hasText: "(default)" })).toHaveText(["soft triangle tone (default)"]);
   await labels.filter({ hasText: /^pad$/ }).click();
   await expect.poll(() => readCode(page)).toBe('note("C4").s("pad');
   await replaceCode(page, 's("');
   await editor.press("Control+Space");
-  await expect(labels).toHaveText(["bd", "burst", "cp", "hh", "kalimba_cs5", "kalimba_g5", "mbira_b4", "mbira_e3", "mbira_fs5", "oh", "piano_c2", "piano_c4", "piano_c6", "ping", "sd", "upright_a4"]);
+  await expect(labels).toHaveText(sounds);
   await expect(page.locator(".cm-completionDetail").filter({ hasText: "kick drum" })).toHaveCount(1);
 });
 
 const miniliveLanguage = LRLanguage.define({ parser });
-const SAMPLES = ["piano_c2", "piano_c4", "piano_c6", "upright_a4", "mbira_e3", "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5"];
+const SOUNDS = ["bd", "sd", "cp", "hh", "oh", "triangle", "bass", "pad", "pluck", "sawtooth", "ping", "burst", "piano_c2", "piano_c4", "piano_c6", "upright_a4", "mbira_e3", "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5"];
 
 // The labels completion offers at `|` in `source`, as if requested explicitly.
 function offered(source: string, language: ScoreLanguage | null): string[] | null {
@@ -259,8 +260,8 @@ test("completion offers each position's names from the vocabulary", () => {
     ['note("C4").lpf(200, |', ["ramp", "sine", "cosine", "saw", "isaw", "tri", "square"]],
     ['note("C4").lpf(sine.range(0, |', null],
     ['note("C4").fast(|', null],
-    ['s("|', ["bd", "sd", "cp", "hh", "oh", "ping", "burst", ...SAMPLES]],
-    ['note("C4").s("|', ["triangle", "bass", "pad", "pluck", "sawtooth", "ping", "burst", ...SAMPLES]],
+    ['s("|', SOUNDS],
+    ['note("C4").s("|', SOUNDS],
     ['note("|', null],
     ['note("C4").|', [...transforms, "s"]],
   ] as const) {

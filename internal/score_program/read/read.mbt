@@ -28,7 +28,7 @@ pub using @core {
   solo,
   selected_onset,
   selected_start,
-  drum,
+  root_instrument,
   instrument,
   sample_number,
   root_sample,

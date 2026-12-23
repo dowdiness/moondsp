@@ -819,14 +819,19 @@ test "a param reaches the default instrument where .s leaves it" {
 }
 
 ///|
-test "a drum built from an instrument's patch takes none of its values" {
+test "a drum whose patch declares a control takes a value of its own" {
   let tones = two_tones()
   let patch = tones.instrument(tones.find_instrument("first").unwrap())
-  let sounds = @player.Sounds(drum=_ => patch, sampler=() => patch, instrument=_ =>
-    patch).add_instrument("first", patch)
+  let sounds = @player.Sounds(sampler=() => patch, instrument=_ => patch).add_instrument(
+    "first", patch,
+  )
   assert_same_audio(
     sounds, "let both = stack(note(\"C4\").s(\"first\"), s(\"bd\")); both.param(\"level\", 0.9)",
-    "stack(note(\"C4\").s(\"first\").param(\"level\", 0.9), s(\"bd\"))",
+    "stack(note(\"C4\").s(\"first\").param(\"level\", 0.9), s(\"bd\").param(\"level\", 0.9))",
+  )
+  assert_same_audio(
+    sounds, "stack(note(\"C4\").s(\"first\").param(\"level\", 0.9), s(\"bd\")).gain(1)",
+    "note(\"C4\").s(\"first\").param(\"level\", 0.9) + s(\"bd\")",
   )
 }
 

@@ -185,21 +185,17 @@ fn build_pattern_expr_graph(
           sound,
           span,
         ) => {
-          match sound {
-            Drum(drum) => record_leaf(@score.PatternExpr(Hit(drum)), span)
-            Sample(sample) =>
-              if delta == 0L {
-                record_leaf(@score.PatternExpr(Sample(sample)), span)
-              } else {
-                let note = record_leaf(
-                  @score.PatternExpr(
-                    Note(sample.root_pitch().midi() + delta.to_double()),
-                  ),
-                  span,
-                )
-                expr_pos[note] = span.start
-                @score.PatternExpr(Instruments(note, Leaf(Sample(sample))))
-              }
+          if delta == 0L {
+            record_leaf(sound.expr(), span)
+          } else {
+            let note = record_leaf(
+              @score.PatternExpr(
+                Note(sound.root_pitch().midi() + delta.to_double()),
+              ),
+              span,
+            )
+            expr_pos[note] = span.start
+            @score.PatternExpr(Instruments(note, Leaf(sound.leaf())))
           }
         })
         record_frame(literal, syntax.content)
@@ -258,10 +254,7 @@ fn build_pattern_expr_graph(
       }
       Instruments(NoteExpr(base), syntax) => {
         let voices = lower_notation_to_pattern_tree(syntax, (voice, _) => {
-          match voice {
-            Instrument(inst) => @score.VoiceLeaf::Instrument(inst)
-            Sample(sample) => Sample(sample)
-          }
+          voice.leaf()
         })
         @score.PatternExpr(Instruments(lower(base, delta), voices))
       }
@@ -463,7 +456,12 @@ fn validate_pattern_expr(
     validate_pattern_expr(child, catalog, visits, depth + 1)
   }
   match expr.kind {
-    Hit(_) | Chord(_) => ()
+    Chord(_) => ()
+    Hit(instrument) => {
+      guard catalog.instrument_at(instrument.number()) == Some(instrument) else {
+        raise Mistake(0, "unknown instrument '\{instrument.name()}'")
+      }
+    }
     Note(pitch) => {
       guard !pitch.is_nan() && !pitch.is_inf() else {
         raise Mistake(0, "pitch must be finite")
@@ -725,8 +723,11 @@ fn ScoreWriter::write_pattern_expr(
         }
         None => write_child(target)
       }
-    Hit(drum) =>
-      self.emit(Hit(drum, atom, semantic_atom_name("sound", drum.name())), at)
+    Hit(instrument) =>
+      self.emit(
+        Hit(instrument, atom, semantic_atom_name("sound", instrument.name())),
+        at,
+      )
     Sample(sample) =>
       self.emit(
         Sample(sample, atom, semantic_atom_name("sound", sample.name())),

@@ -47,32 +47,13 @@ test "staged sample layouts publish only complete immutable prefixes" {
 }
 
 ///|
-test "drums can be constructed directly and all lists every drum once" {
-  let expected : Array[@sound.Drum] = [
-    @sound.Kick,
-    @sound.Snare,
-    @sound.Clap,
-    @sound.ClosedHat,
-    @sound.OpenHat,
-  ]
-  assert_eq(@sound.Drum::all(), expected)
-  for i, drum in expected {
-    // No wildcard: a new variant must also be included in this test's list.
-    let index = match drum {
-      Kick => 0
-      Snare => 1
-      Clap => 2
-      ClosedHat => 3
-      OpenHat => 4
-    }
-    assert_eq(index, i)
-    assert_eq(@sound.Drum::parse(drum.name()), Some(drum))
-  }
-}
-
-///|
 test "standard instruments have stable slots and resolve through Catalog" {
   let expected : Array[@sound.Instrument] = [
+    @sound.Instrument::kick(),
+    @sound.Instrument::snare(),
+    @sound.Instrument::clap(),
+    @sound.Instrument::closed_hat(),
+    @sound.Instrument::open_hat(),
     @sound.Instrument::triangle(),
     @sound.Instrument::bass(),
     @sound.Instrument::pad(),
@@ -85,7 +66,24 @@ test "standard instruments have stable slots and resolve through Catalog" {
   for i, instrument in expected {
     assert_eq(instrument.number(), i)
     assert_eq(standard.instrument(instrument.name()[:]), Some(instrument))
+    assert_eq(
+      instrument.root_pitch().midi(),
+      if instrument.name() == "bass" {
+        36.0
+      } else {
+        60.0
+      },
+    )
   }
+  inspect(
+    expected
+    .iter()
+    .filter(i => !i.is_pitched())
+    .map(i => i.name())
+    .collect()
+    .join(" "),
+    content="bd sd cp hh oh",
+  )
 }
 
 ///|
@@ -113,7 +111,7 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   let with_stone = standard.add_instrument("stone", description="struck plate")
   let stone = with_stone.instrument("stone").unwrap()
   assert_eq(stone.name(), "stone")
-  assert_eq(stone.number(), 5)
+  assert_eq(stone.number(), 10)
   assert_eq(stone.description(), Some("struck plate"))
   assert_true(with_stone.extends_layout(standard))
   assert_false(standard.extends_layout(with_stone))
@@ -286,4 +284,17 @@ test "a control numbered beyond what a score can hold is refused" {
     error => Err(error)
   }
   assert_true(result is Err(IncompatibleControlKey("level", _, _)))
+}
+
+///|
+test "catalogs match by the root pitch of an instrument" {
+  let add = (root : Double) => {
+    @sound.Catalog::standard().add_instrument(
+      "reed",
+      root=@pitch.RootPitch(root),
+    )
+  }
+  assert_eq(add(48.0).instrument("reed").unwrap().root_pitch().midi(), 48.0)
+  assert_true(add(48.0).extends_layout(add(48.0)))
+  assert_false(add(48.0).extends_layout(add(60.0)))
 }

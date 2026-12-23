@@ -9,7 +9,7 @@ test("catalog changes preserve accepted highlights through an error and repair i
   await expect(hit).toBeVisible();
   await page.locator(".cm-content").press(`${(await platformKeys(page)).mod}+End`);
   await insertText(page, ' + s("breath*4")');
-  const problem = "unknown drum or sample name 'breath'";
+  const problem = "unknown sound name 'breath'";
   await expect(page.locator("body")).toContainText(problem);
   await expect(hit).toBeVisible();
   await page.locator("#sounds-toggle").click();

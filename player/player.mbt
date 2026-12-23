@@ -181,8 +181,6 @@ pub enum PlayState {
 #derive(Eq, Debug)
 pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
-  /// A drum's patch makes no voice pool for this context.
-  InvalidDrum(@sound.Drum, @moondsp.VoicePoolError)
   /// An instrument's patch makes no voice pool for this context.
   InvalidInstrument(@sound.Instrument, @moondsp.VoicePoolError)
   /// The sampler's patch makes no voice pool for this context.
@@ -197,10 +195,6 @@ pub suberror SetupError {
 pub impl Show for SetupError with fn output(self, logger) {
   match self {
     Scheduler(error) => Show::output(error, logger)
-    InvalidDrum(drum, error) =>
-      logger.write_string(
-        "the \{drum.name()} drum makes no voice pool: \{error}",
-      )
     InvalidInstrument(instrument, error) =>
       logger.write_string(
         "the \{instrument.name()} instrument makes no voice pool: \{error}",
@@ -241,7 +235,7 @@ pub impl Show for AdmissionError with fn output(self, logger) {
     Unfit(error) => Show::output(error, logger)
     IncompatibleCatalog =>
       logger.write_string(
-        "score was compiled for a different sample catalog; compile it for this player",
+        "the score was read with a catalog that does not match this player's sounds; read it with player.catalog()",
       )
   }
 }

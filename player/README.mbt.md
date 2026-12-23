@@ -7,8 +7,9 @@ use [`@render.audio(text)`](../render/README.mbt.md).
 
 A `Player` owns the clock, voice pools and stereo output for one performance.
 Create it once for the host's sample rate and block size. Pass
-[`@sounds.standard()`](../sounds/) for the browser's instruments or provide
-your own `Sounds`.
+[`@sounds.standard()`](../sounds/) for the browser's instruments,
+[add your own](../render/README.mbt.md#add-your-own-instrument) to them, or
+provide a whole `Sounds`.
 
 ```mbt check
 ///|

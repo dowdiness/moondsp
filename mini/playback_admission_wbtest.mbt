@@ -10,7 +10,7 @@ fn calibrated_window() -> @pattern.QueryWindow {
 fn admission_event_text(event : @pattern.Event[@score.ScoreEvent]) -> String {
   let controls = [
     match event.value.sound {
-      Hit(drum) => "hit=\{drum.name()}"
+      Note(drum, ..) if !drum.is_pitched() => "hit=\{drum.name()}"
       Note(instrument, pitch~) => "\{instrument.name()}=\{pitch}"
       Play(sample, pitch~) => "\{sample.name()}=\{pitch}"
     },

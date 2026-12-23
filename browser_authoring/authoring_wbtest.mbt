@@ -338,8 +338,8 @@ test "negative pitch is distinct from an unpitched drum onset" {
       fail("expected source frame")
     }
     let wire_pitch = match event.event().value.sound {
+      Note(instrument, ..) if !instrument.is_pitched() => Json::null()
       Note(_, pitch~) | Play(_, pitch~) => Json(pitch)
-      Hit(_) => Json::null()
     }
     assert_true(wire_pitch == pitch)
     let row : Json = [
@@ -388,8 +388,8 @@ test "control nesting names every control's rule" {
 /// The pitch an exact event's atom wrote, or NaN for a drum hit.
 fn authored_pitch(event : @score.ScoreEvent) -> Double {
   match event.sound {
+    Note(instrument, ..) if !instrument.is_pitched() => @double.not_a_number
     Note(_, pitch~) | Play(_, pitch~) => pitch
-    Hit(_) => @double.not_a_number
   }
 }
 
@@ -468,9 +468,7 @@ test "draft signals distinguish an unrepresentable preview from no curves" {
 
 ///|
 test "browser score ABI forwards per-pool voice counts and rejects BlockReads with PoolFollowers" {
-  let pools = 1 +
-    @sound.Drum::all().length() +
-    @sound.Instrument::all().length()
+  let pools = 1 + @sound.Instrument::all().length()
   let all_controls_mask = (1U << @control.Control::all().length()) - 1U
   let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
   let a = @build.view_words(memory)

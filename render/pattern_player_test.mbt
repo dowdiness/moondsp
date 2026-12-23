@@ -19,10 +19,10 @@ test "Player::compile(@score.Pattern) matches @render.music bit-for-bit across c
     .slow(2)
     .duck(0.25)
   let drums = @score.sequence([
-    @score.hit(Kick),
-    @score.hit(ClosedHat),
-    @score.sample(sample),
-    @score.sample(sample, pitch=sample.root_pitch().midi() + 5.0),
+    @score.sound("bd"),
+    @score.sound("hh"),
+    @score.sound(sample),
+    @score.sound(sample, pitch=sample.root_pitch().midi() + 5.0),
   ]).fast(2)
   let phrase = melody + low + drums
 
@@ -43,12 +43,12 @@ test "Player::compile(@song.Song) and RepeatingSong match @render.music across s
   let groove = @song.section(
     "groove",
     @score.sequence([@score.note(60.0), @score.note(67.0)]) +
-    @score.sequence([@score.hit(Kick), @score.hit(Snare)]),
+    @score.sequence([@score.sound("bd"), @score.sound("sd")]),
     cycles=1,
   )
   let fill = @song.section(
     "fill",
-    @score.sequence([@score.hit(Snare), @score.hit(Clap)]),
+    @score.sequence([@score.sound("sd"), @score.sound("cp")]),
     cycles=1,
   )
   let song = @song.arrange([groove, fill], bpm=144.0)

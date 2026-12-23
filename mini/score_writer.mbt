@@ -72,11 +72,11 @@ fn ScoreWriter::rational(
 ///|
 priv enum Instruction {
   Silence(String)
-  Hit(@sound.Drum, @identity.SourceAtomId?, String)
+  Hit(@sound.Instrument, @identity.SourceAtomId?, String)
   Sample(@sound.Sample, @identity.SourceAtomId?, String)
   Note(Double, @identity.SourceAtomId?, String)
   Chord(Array[Int32], @identity.SourceAtomId?, String)
-  Voice(VoiceName, String)
+  Voice(SoundName, String)
   Number(@control.Control, Double, String)
   SliceIndex(Int32, Int32, String)
   Signal(@control.Control, MiniSignal, @identity.SourceAtomId?, String)
@@ -103,9 +103,6 @@ priv enum Instruction {
 
 ///|
 let score_controls : FixedArray[@control.Control] = @control.Control::all()
-
-///|
-let score_drums : Array[@sound.Drum] = @sound.Drum::all()
 
 ///|
 /// Header: operation, arity, value words, metadata words. Ordered backward
@@ -164,14 +161,11 @@ fn ScoreWriter::emit(
         @build.TAG_SILENCE,
         (@identity.ContentSeed::from_text("silence"), Atom(name)),
       )
-    Hit(drum, _, name) => {
-      word(score_drums.search(drum).unwrap())
+    Hit(instrument, _, name) => {
+      word(instrument.number())
       (
         @build.TAG_HIT,
-        (
-          @identity.ContentSeed::from_text(@sound.Sound::Hit(drum).content()),
-          Atom(name),
-        ),
+        (@identity.ContentSeed::from_text(instrument.hit_content()), Atom(name)),
       )
     }
     Sample(sample, _, name) => {

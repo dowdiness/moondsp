@@ -178,11 +178,12 @@ writes an onset row with a dispatch-time `playback` snapshot:
 rate (48 kHz, also reported in the JSON render report's `format.sample_rate`);
 `seconds` is `sample / 48000`. Rows follow dispatch order with
 nondecreasing `sample`. Use the zero-based `seq` to distinguish simultaneous
-notes, even unisons or tones from one chord. `sound` is the canonical drum
-(`hit`), instrument (`note`) or sample (`play`) name. `pitch` is `null` for
-drums and the dispatched MIDI pitch (including fractions) otherwise; `note` is
+notes, even unisons or tones from one chord. `sound` is the name of the
+instrument (`hit` or `note`) or sample (`play`). A `hit` is an instrument
+without a pitch played by `s`, such as a drum, and its `pitch` is `null`.
+Otherwise `pitch` is the dispatched MIDI pitch, including fractions. `note` is
 the corresponding pitch name (such as `"C4"` or `"A4"`) for integer MIDI
-pitches, or `null` for drums and microtonal pitches.
+pitches, or `null` for a `hit` and microtonal pitches.
 
 Each row also records its score origin (resolved outside the audio callback):
 

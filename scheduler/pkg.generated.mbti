@@ -110,7 +110,6 @@ pub struct Onset {
 pub fn Onset::atom(Self) -> Int64
 pub fn Onset::definition_count(Self) -> Int32
 pub fn Onset::definition_serial(Self, Int32) -> Int64
-pub fn Onset::drum(Self) -> @sound.Drum
 pub fn Onset::epoch(Self) -> Int64
 pub fn Onset::frame(Self) -> Int64
 pub fn Onset::instrument(Self) -> @sound.Instrument

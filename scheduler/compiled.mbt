@@ -2,9 +2,6 @@
 let controls : FixedArray[@control.Control] = @control.Control::all()
 
 ///|
-let drums : Array[@sound.Drum] = @sound.Drum::all()
-
-///|
 let default_instrument : Int32 = @sound.Instrument::default().number()
 
 ///|
@@ -32,6 +29,8 @@ fn pool_default(
 priv struct CompiledPlayback {
   keys : FixedArray[FixedArray[@control.Control]]
   pool_params : FixedArray[FixedArray[@control.Control]]
+  /// Whether the pitch of a note reaches the patch of each pool.
+  pool_pitched : FixedArray[Bool]
   pool_defaults : FixedArray[PoolDefaults]
   session : @session.Session
   bus : @read.BusReader
@@ -98,11 +97,15 @@ fn CompiledPlayback::CompiledPlayback(
       speed: pool_default(pool, Speed),
     }
   })
+  let pool_pitched = FixedArray::makei(pools.length(), i => {
+    pools[i].bound_keys().contains(Note) || pools[i].body_keys().contains(Note)
+  })
   let session = @session.create(clock, frames, pool_profiles)
   {
     keys,
     session,
     pool_params,
+    pool_pitched,
     pool_defaults,
     bus,
     rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_params)),
@@ -267,7 +270,7 @@ pub fn OnsetPlayback::empty() -> OnsetPlayback {
 
 ///|
 /// Sample slice bounds and resolved signed playback rate for sample onsets,
-/// or `None` for non-sample sounds (`Hit`, `Note`).
+/// or `None` for the sounds of instruments.
 pub fn OnsetPlayback::slice(self : OnsetPlayback) -> SampleSlice? {
   if self.has_slice {
     Some(self.slice_data)
@@ -285,10 +288,10 @@ pub struct Onset {
   priv mut position : Double
   priv mut part_index : Int32
   priv mut repetition : Int64
-  priv mut drum : @sound.Drum
   priv mut instrument : @sound.Instrument
   priv mut sample : @sound.Sample?
   priv mut pitch : Double
+  priv mut unpitched : Bool
   priv mut duration_samples : Int64
   priv mut gain : @control.ControlValue
   priv mut pan : @control.ControlValue
@@ -310,10 +313,10 @@ fn Onset::Onset() -> Onset {
     position: 0.0,
     part_index: -1,
     repetition: 0L,
-    drum: Kick,
     instrument: @sound.Instrument::default(),
     sample: None,
     pitch: @double.not_a_number,
+    unpitched: false,
     duration_samples: 0L,
     gain: absent,
     pan: absent,
@@ -372,33 +375,31 @@ pub fn Onset::definition_serial(self : Onset, index : Int32) -> Int64 {
 }
 
 ///|
+/// The pitch it plays, or NaN where the score wrote none and the sound follows
+/// none, as for `s("bd")`.
 pub fn Onset::pitch(self : Onset) -> Double {
-  self.pitch
+  if self.unpitched {
+    @double.not_a_number
+  } else {
+    self.pitch
+  }
 }
 
 ///|
-/// Borrowed drum for `Hit` onsets without allocating a `Sound` wrapper.
-pub fn Onset::drum(self : Onset) -> @sound.Drum {
-  self.drum
-}
-
-///|
-/// Borrowed instrument for `Note` onsets without allocating a `Sound` wrapper.
+/// Borrowed instrument, if `sample` is `None`, without allocating a `Sound` wrapper.
 pub fn Onset::instrument(self : Onset) -> @sound.Instrument {
   self.instrument
 }
 
 ///|
-/// Borrowed sample for `Play` onsets without allocating a `Sound` wrapper.
+/// Borrowed sample, if one plays, without allocating a `Sound` wrapper.
 pub fn Onset::sample(self : Onset) -> @sound.Sample? {
   self.sample
 }
 
 ///|
 pub fn Onset::sound(self : Onset) -> @sound.Sound {
-  if self.pitch.is_nan() {
-    Hit(self.drum)
-  } else if self.sample is Some(s) {
+  if self.sample is Some(s) {
     Play(s, pitch=self.pitch)
   } else {
     Note(self.instrument, pitch=self.pitch)

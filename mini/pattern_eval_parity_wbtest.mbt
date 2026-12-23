@@ -123,12 +123,12 @@ test "PatternExpr::to_snapshot keeps distinct entry keys for repeated shared mot
 
 ///|
 test "PatternExpr::to_snapshot preserves singleton sequence entry count, period, and cycle split" {
-  let stacked = @score.sequence([@score.hit(Kick) + @score.hit(Snare)])
+  let stacked = @score.sequence([@score.sound("bd") + @score.sound("sd")])
   assert_eq(
     stacked.expr().to_snapshot().entries().length(),
     stacked.snapshot().entries().length(),
   )
-  let fast = @score.sequence([@score.hit(Kick).fast(2)])
+  let fast = @score.sequence([@score.sound("bd").fast(2)])
   assert_eq(
     fast.expr().to_snapshot().pat().entry_period().map(p => p.cycles()),
     fast.snapshot().pat().entry_period().map(p => p.cycles()),
@@ -635,5 +635,18 @@ test "a pattern sets only controls its catalog declares, within their range" {
       error => Err(error)
     }
     assert_true(result is Err(_))
+  }
+}
+
+///|
+test "PatternExpr::to_snapshot matches mini::parse for instruments played by s" {
+  let catalog = @sound.Catalog::standard().add_instrument("tick")
+  for
+    source in [
+      "s(\"tick*8\")", "s(\"bass(3,8)\").transpose(3)", "s(\"bd tick?*4\")", "s(\"tick(3,8,1), hh*2\")",
+      "s(\"tick ping\").degradeBy(0.5)", "s(\"tick bd\").slice(2, \"1 0\").jux(rev())",
+      "let a = s(\"tick\"); stack(a, a.fast(2)).gain(0.4)",
+    ] {
+    assert_snapshot_events_match(source, catalog~)
   }
 }

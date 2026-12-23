@@ -50,12 +50,12 @@ below, skipping inline fragments in explanatory text.
 <dl>
   <dt>note("E4 G4")</dt><dd>note names or MIDI numbers</dd>
   <dt>chord("Am G")</dt><dd>chords</dd>
-  <dt>s("bd hh sd hh")</dt><dd>drums: bd kick, sd snare, hh closed hat, oh open hat, cp clap</dd>
-  <dt>.s("bass pad")</dt><dd>the instrument of notes and chords, per step: triangle (the default), bass, pad, pluck, sawtooth</dd>
+  <dt>s("bd hh sd hh")</dt><dd>sounds by name, each at its own pitch. Drums: bd kick, sd snare, hh closed hat, oh open hat, cp clap</dd>
+  <dt>.s("bass pad")</dt><dd>what notes and chords play, per step: triangle (the default), bass, pad, pluck, sawtooth, or any other sound</dd>
   <dt>.transpose(n)</dt><dd>shift notes, finished chord voicings, and pitched samples by n integer semitones (also inside <code>.every()</code> and <code>.jux()</code>)</dd>
 </dl>
 <p><code>let hook = note("B4 D5 A5@4 F#5 G5"); let harmony = chord("Gmaj7 Aadd9").range("F#3 B4").voiceLead().slow(2); hook.transpose(3).s("piano_c6") + harmony.transpose(3).s("pad")</code></p>
-<p class="cheat-note">Each note takes the instrument at its onset and keeps it while it sounds. Drums have no instrument, so <code>s("bd").s("bass")</code> is a mistake; put <code>.s</code> on the notes inside a <code>stack</code>.</p>
+<p class="cheat-note">Each note takes the instrument at its onset and keeps it while it sounds. <code>s("…")</code> has already chosen what plays, so <code>s("bd").s("bass")</code> is a mistake; put <code>.s</code> on the notes inside a <code>stack</code>. <code>s("bass")</code> plays C2, a sample plays the pitch it was recorded at, and every other instrument plays C4. The pitch does not change a drum.</p>
 <p class="cheat-note">Notes: <code>C4</code> = MIDI 60 (<code>C-1</code> = 0 through <code>G9</code> = 127). Use <code>#</code> or <code>b</code> for accidentals; octave defaults to 4.</p>
 <p class="cheat-note">Chords: <code>C</code> major, <code>Cm</code> minor; also <code>7</code>, <code>maj7</code>, <code>m7</code>, <code>dim</code>, <code>aug</code>, <code>sus2</code>, <code>sus4</code>, <code>6</code>, <code>m6</code>, <code>add9</code>, <code>9</code>, <code>maj9</code>, <code>m9</code>, <code>mMaj9</code>, <code>11</code>, <code>m11</code>, <code>13</code>, <code>maj13</code>, <code>m13</code>. Append compact modifiers (<code>b5</code>, <code>#5</code>, <code>b9</code>, <code>#9</code>, <code>#11</code>, <code>b13</code>, <code>add9</code>, <code>add11</code>, <code>add13</code>, <code>no3</code>, <code>no5</code>) and slash bass (<code>Fmaj7/C</code>, <code>Cm9/G/2</code>) without parentheses or colons. Write exact voicings as note names with octaves (<code>{C3,Eb3,G3,Bb3,D4}</code>) or MIDI integers (<code>{48,51,55,58,62}</code>), strictly ascending with no spaces, and mix all three freely in one pattern. In <code>chord("C+7")</code>, the quoted <code>+</code> is part of the chord name, not an overlay.</p>
 
@@ -82,7 +82,7 @@ below, skipping inline fragments in explanatory text.
   <dt>kalimba_cs5 kalimba_g5</dt><dd>kalimba</dd>
   <dt>ping burst</dt><dd>a decaying sine ping (A4) and a short noise burst</dd>
 </dl>
-<p class="cheat-note">Each factory recording's name ends in its root note; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. Both <code>s("…")</code> and <code>.s("…")</code> take sample names. The factory recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
+<p class="cheat-note">Each factory recording's name ends in its root note; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. The factory recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
 <dl>
   <dt>.begin(n)</dt><dd>lower boundary of the playback slice, as a fraction of the sample from 0 to 1 (default 0)</dd>
   <dt>.end(n)</dt><dd>upper boundary of the playback slice, as a fraction of the sample from 0 to 1 (default 1)</dd>

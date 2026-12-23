@@ -450,11 +450,9 @@ fn ScoreAudit::peak(
 fn pool_label(pool : Int32) -> String {
   if pool == 0 {
     "sampler"
-  } else if pool < instrument_base {
-    score_drums[pool - 1].name()
   } else {
     let instruments = @sound.Instrument::all()
-    let index = pool - instrument_base
+    let index = pool - INSTRUMENT_BASE
     if index < instruments.length() {
       instruments[index].name()
     } else {

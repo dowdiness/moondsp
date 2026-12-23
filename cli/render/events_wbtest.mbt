@@ -11,11 +11,6 @@ fn push_test_onset(
   if i < block.frames.length() {
     block.frames[i] = frame
     match sound {
-      Hit(drum) => {
-        block.drums[i] = drum
-        block.samples[i] = None
-        block.pitches[i] = 0.0 / 0.0
-      }
       Note(instrument, pitch~) => {
         block.instruments[i] = instrument
         block.samples[i] = None
@@ -38,7 +33,6 @@ fn empty_onset_block() -> OnsetBlock {
     used: 0,
     previous: 0,
     frames: FixedArray::make(capacity, 0),
-    drums: FixedArray::make(capacity, Kick),
     instruments: FixedArray::make(capacity, @sound.Instrument::default()),
     samples: FixedArray::make(capacity, None),
     pitches: FixedArray::make(capacity, 0.0 / 0.0),
@@ -282,7 +276,7 @@ test "onset_line serializes lean row with null fields for empty playback" {
   let line = onset_line(
     0,
     0,
-    Hit(Kick),
+    Note(@sound.Instrument::kick(), pitch=0.0 / 0.0),
     Pattern,
     [],
     @player.OnsetPlayback::empty(),
@@ -325,8 +319,8 @@ test "midi_note_name formats integer MIDI pitches and returns null otherwise" {
 }
 
 ///|
-test "event export rejects non-finite pitches" {
-  for pitch in [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0] {
+test "event export rejects infinite pitches" {
+  for pitch in [1.0 / 0.0, -1.0 / 0.0] {
     try
       onset_line(
         1,
@@ -352,11 +346,15 @@ async test "a full block keeps ties, checks order across drains and never emits 
   let n = buffer.frames.length()
   let rows = []
   for _ in 0..<n {
-    push_test_onset(buffer, 10, Hit(Kick))
+    push_test_onset(
+      buffer,
+      10,
+      Note(@sound.Instrument::kick(), pitch=0.0 / 0.0),
+    )
   }
   buffer.drain(n, line => rows.push(line))
   assert_eq(rows.length(), n)
-  push_test_onset(buffer, 9, Hit(Kick))
+  push_test_onset(buffer, 9, Note(@sound.Instrument::kick(), pitch=0.0 / 0.0))
   try buffer.drain(n + 1, line => rows.push(line)) catch {
     InvalidOnset(index) => assert_eq(index, n)
     error => raise error
@@ -365,7 +363,11 @@ async test "a full block keeps ties, checks order across drains and never emits 
   }
   let overflow = empty_onset_block()
   for _ in 0..<(n + 1) {
-    push_test_onset(overflow, 11, Hit(Kick))
+    push_test_onset(
+      overflow,
+      11,
+      Note(@sound.Instrument::kick(), pitch=0.0 / 0.0),
+    )
   }
   try overflow.drain(n + 1, line => rows.push(line)) catch {
     TooManyOnsets(limit) => assert_eq(limit, n)
@@ -574,7 +576,7 @@ async test "onset events distinguishes gate duration, gain, pan, simultaneous no
 async test "onset block serializes absent playback fields as null" {
   let block = empty_onset_block()
   let rows = []
-  push_test_onset(block, 0, Hit(Kick))
+  push_test_onset(block, 0, Note(@sound.Instrument::kick(), pitch=0.0 / 0.0))
   block.drain(1, line => rows.push(line))
   guard @json.parse(rows[0])
     is {

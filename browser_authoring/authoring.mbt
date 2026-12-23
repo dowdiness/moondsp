@@ -332,8 +332,9 @@ fn notation_projection_events(
           }
           if !rests_only || notation_projection_is_rest(nodes, node) {
             let pitch : Json = match event.value.sound {
+              Note(instrument, ..) if !instrument.is_pitched() => Json::null()
               Note(_, pitch~) | Play(_, pitch~) if !rests_only => Json(pitch)
-              Note(_, ..) | Play(_, ..) | Hit(_) => Json::null()
+              Note(_, ..) | Play(_, ..) => Json::null()
             }
             projected.push({
               "node": Json(node),

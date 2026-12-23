@@ -1,112 +1,151 @@
 ///|
-/// A built-in drum, played with `s("name")` or constructed directly by hosts.
-#derive(Eq, Debug)
-pub(all) enum Drum {
-  Kick
-  Snare
-  Clap
-  ClosedHat
-  OpenHat
-}
-
-///|
-/// Every drum, so a host can give each one a voice pool. Blackbox tests check
-/// this list against directly constructed variants with an exhaustive match.
-pub fn Drum::all() -> Array[Drum] {
-  [Kick, Snare, Clap, ClosedHat, OpenHat]
-}
-
-///|
-pub fn Drum::name(self : Drum) -> String {
-  match self {
-    Kick => "bd"
-    Snare => "sd"
-    Clap => "cp"
-    ClosedHat => "hh"
-    OpenHat => "oh"
-  }
-}
-
-///|
-/// What the drum is, for people choosing one.
-pub fn Drum::description(self : Drum) -> String {
-  match self {
-    Kick => "kick drum"
-    Snare => "snare drum"
-    Clap => "hand clap"
-    ClosedHat => "closed hi-hat"
-    OpenHat => "open hi-hat"
-  }
-}
-
-///|
-pub fn Drum::parse(name : String) -> Drum? {
-  Drum::all().iter().find_first(drum => drum.name() == name)
-}
-
-///|
 /// Maximum total instruments (built-in + host-defined) in one catalog.
-/// Together with 1 sampler pool and 5 drum pools, fits cleanly in a 64-bit
-/// follower mask (62 <= 63).
-pub const INSTRUMENT_ENTRIES : Int32 = 56
+/// Together with 1 sampler pool, fits cleanly in a 64-bit follower mask
+/// (62 <= 63).
+pub const INSTRUMENT_ENTRIES : Int32 = 61
 
 ///|
-/// A pitched instrument issued by a catalog (built-in or host-defined),
-/// chosen with `.s("name")` or constructed via its standard accessors.
-/// Reference-typed readonly struct so audio-thread onset recording copies a
-/// single pointer with zero WasmGC allocations.
-#derive(Eq, Debug)
+/// An instrument issued by a catalog (built-in or host-defined): a drum, a synth,
+/// or a host's own. Reference-typed readonly struct so audio-thread onset
+/// recording copies a single pointer with zero WasmGC allocations.
+#derive(Debug)
 struct Instrument {
   name : String
   slot : Int32
   description : String?
   controls : ReadOnlyArray[ControlSpec]
+  root : @pitch.RootPitch
+  pitched : Bool
 }
 
 ///|
-let triangle_instrument : Instrument = {
-  name: "triangle",
-  slot: 0,
-  controls: [],
-  description: Some("soft triangle tone"),
+/// Whether both are the same entry of a catalog. `pitched` is left out: it is
+/// found in a patch, and a catalog made without patches cannot know it.
+pub impl Eq for Instrument with fn equal(self, other) {
+  let { name, slot, description, controls, root, pitched: _, } = self
+  name == other.name &&
+  slot == other.slot &&
+  description == other.description &&
+  controls == other.controls &&
+  root == other.root
 }
 
 ///|
-let bass_instrument : Instrument = {
-  name: "bass",
-  slot: 1,
-  controls: [],
-  description: Some("bass line"),
+/// Where an instrument plays when neither the score nor its host says.
+let default_root : @pitch.RootPitch = @pitch.RootPitch::assume_valid(60.0)
+
+///|
+fn built_in(
+  slot : Int32,
+  name : String,
+  description : String,
+  root~ : @pitch.RootPitch = default_root,
+  pitched~ : Bool,
+) -> Instrument {
+  { name, slot, description: Some(description), controls: [], root, pitched, }
 }
 
 ///|
-let pad_instrument : Instrument = {
-  name: "pad",
-  slot: 2,
-  controls: [],
-  description: Some("slow-swelling pad"),
-}
+let kick_instrument : Instrument = built_in(0, "bd", "kick drum", pitched=false)
 
 ///|
-let pluck_instrument : Instrument = {
-  name: "pluck",
-  slot: 3,
-  controls: [],
-  description: Some("short plucked note"),
-}
+let snare_instrument : Instrument = built_in(
+  1,
+  "sd",
+  "snare drum",
+  pitched=false,
+)
 
 ///|
-let sawtooth_instrument : Instrument = {
-  name: "sawtooth",
-  slot: 4,
-  controls: [],
-  description: Some("bright sawtooth lead"),
-}
+let clap_instrument : Instrument = built_in(2, "cp", "hand clap", pitched=false)
+
+///|
+let closed_hat_instrument : Instrument = built_in(
+  3,
+  "hh",
+  "closed hi-hat",
+  pitched=false,
+)
+
+///|
+let open_hat_instrument : Instrument = built_in(
+  4,
+  "oh",
+  "open hi-hat",
+  pitched=false,
+)
+
+///|
+let triangle_instrument : Instrument = built_in(
+  5,
+  "triangle",
+  "soft triangle tone",
+  pitched=true,
+)
+
+///|
+let bass_instrument : Instrument = built_in(
+  6,
+  "bass",
+  "bass line",
+  root=@pitch.RootPitch::assume_valid(36.0),
+  pitched=true,
+)
+
+///|
+let pad_instrument : Instrument = built_in(
+  7,
+  "pad",
+  "slow-swelling pad",
+  pitched=true,
+)
+
+///|
+let pluck_instrument : Instrument = built_in(
+  8,
+  "pluck",
+  "short plucked note",
+  pitched=true,
+)
+
+///|
+let sawtooth_instrument : Instrument = built_in(
+  9,
+  "sawtooth",
+  "bright sawtooth lead",
+  pitched=true,
+)
 
 ///|
 let standard_instruments : ReadOnlyArray[Instrument] = [
+  kick_instrument, snare_instrument, clap_instrument, closed_hat_instrument, open_hat_instrument,
   triangle_instrument, bass_instrument, pad_instrument, pluck_instrument, sawtooth_instrument,
 ]
+
+///|
+pub fn Instrument::kick() -> Instrument {
+  kick_instrument
+}
+
+///|
+pub fn Instrument::snare() -> Instrument {
+  snare_instrument
+}
+
+///|
+pub fn Instrument::clap() -> Instrument {
+  clap_instrument
+}
+
+///|
+pub fn Instrument::closed_hat() -> Instrument {
+  closed_hat_instrument
+}
+
+///|
+pub fn Instrument::open_hat() -> Instrument {
+  open_hat_instrument
+}
 
 ///|
 pub fn Instrument::triangle() -> Instrument {
@@ -134,11 +173,9 @@ pub fn Instrument::sawtooth() -> Instrument {
 }
 
 ///|
-/// Every standard instrument, the default first, in slot order.
+/// Every built-in instrument in slot order, so a host can give each one a voice.
 pub fn Instrument::all() -> Array[Instrument] {
-  [
-    triangle_instrument, bass_instrument, pad_instrument, pluck_instrument, sawtooth_instrument,
-  ]
+  standard_instruments.iter().collect()
 }
 
 ///|
@@ -189,12 +226,11 @@ pub fn SampleSource::name(self : SampleSource) -> String {
 }
 
 ///|
-/// What a score event plays: a drum hit, an instrument note at a pitch (a
-/// MIDI note number), or a recorded sample at a pitch; a sample plays as
-/// recorded at its `root_pitch` (ADR-0026 Decision 3).
+/// What a score event plays: an instrument or a recorded sample, at a pitch (a
+/// MIDI note number). Written with `s("name")`, it plays at its root pitch
+/// (ADR-0050).
 #derive(Eq, Debug)
 pub(all) enum Sound {
-  Hit(Drum)
   Note(Instrument, pitch~ : Double)
   Play(Sample, pitch~ : Double)
 }
@@ -203,7 +239,6 @@ pub(all) enum Sound {
 /// Describes the sound for pattern content: equal content, equal sound.
 pub fn Sound::content(self : Sound) -> String {
   match self {
-    Hit(drum) => "hit:\{drum.name()}"
     Note(instrument, pitch~) => "note:\{instrument.name()}:\{pitch}"
     Play(sample, pitch~) => "play:\{sample.name()}:\{pitch}"
   }
@@ -213,6 +248,25 @@ pub fn Sound::content(self : Sound) -> String {
 /// Declared named controls on this instrument (empty for built-in instruments).
 pub fn Instrument::controls(self : Instrument) -> ReadOnlyArray[ControlSpec] {
   self.controls
+}
+
+///|
+/// The pitch it plays at where the score writes none.
+pub fn Instrument::root_pitch(self : Instrument) -> @pitch.RootPitch {
+  self.root
+}
+
+///|
+/// Whether its sound follows the pitch of a note. A drum plays the same at any.
+pub fn Instrument::is_pitched(self : Instrument) -> Bool {
+  self.pitched
+}
+
+///|
+/// What identifies `s("name")` in a pattern. Random choices follow it.
+#internal(score_compilation)
+pub fn Instrument::hit_content(self : Instrument) -> String {
+  "hit:\{self.name}"
 }
 
 ///|
@@ -230,11 +284,12 @@ pub fn Instrument::resolve_control(
 }
 
 ///|
-/// Return a copy of this instrument at the same slot with replaced `controls`.
+/// This instrument at the same slot, played by another patch.
 #internal(sound_bank)
-pub fn Instrument::with_controls(
+pub fn Instrument::played_by(
   self : Instrument,
-  controls : ReadOnlyArray[ControlSpec],
+  controls~ : ReadOnlyArray[ControlSpec],
+  pitched~ : Bool,
 ) -> Instrument {
-  { ..self, controls: controls_of(self.slot, controls), }
+  { ..self, controls: controls_of(self.slot, controls), pitched, }
 }

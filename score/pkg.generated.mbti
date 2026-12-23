@@ -12,23 +12,21 @@ import {
 }
 
 // Values
-pub fn hit(@sound.Drum) -> Pattern
-
 pub fn note(Double, instrument? : @sound.Instrument) -> Pattern
 
 pub fn rest() -> Pattern
 
-pub fn[S : SampleRef] sample(S, pitch? : Double) -> Pattern raise UnknownSample
-
 pub fn sequence(Array[Pattern]) -> Pattern
+
+pub fn[S : SoundRef] sound(S, pitch? : Double) -> Pattern raise UnknownSound
 
 pub fn stack(Array[Pattern]) -> Pattern
 
 // Errors
-pub(all) suberror UnknownSample {
-  UnknownSample(String)
+pub(all) suberror UnknownSound {
+  UnknownSound(String)
 }
-pub impl Show for UnknownSample
+pub impl Show for UnknownSound
 
 // Types and methods
 pub(all) enum ControlInput {
@@ -65,7 +63,7 @@ pub impl Hash for PatternExpr
 
 pub(all) enum PatternExprKind {
   Combine(PatternStructure[PatternExpr])
-  Hit(@sound.Drum)
+  Hit(@sound.Instrument)
   Sample(@sound.Sample)
   Note(Double)
   Chord(ReadOnlyArray[Int32])
@@ -158,9 +156,10 @@ pub(all) enum VoiceLeaf {
 // Type aliases
 
 // Traits
-trait SampleRef
-pub impl SampleRef for String
-pub impl SampleRef for @sound.Sample
+trait SoundRef
+pub impl SoundRef for String
+pub impl SoundRef for @sound.Instrument
+pub impl SoundRef for @sound.Sample
 
 trait TimeFactor
 pub impl TimeFactor for Int32

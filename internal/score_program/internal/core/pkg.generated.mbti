@@ -190,8 +190,6 @@ pub fn deepest(ScoreQuery) -> Int32
 
 pub fn detach(Performance) -> Unit
 
-pub fn drum(ScoreQuery, Int32) -> Int32
-
 pub fn emitted(ScoreQuery) -> Int32
 
 pub fn encode_tempo(Double) -> Int32 raise @transport.TempoOutOfRange
@@ -303,6 +301,8 @@ pub fn restart(Performance, Program) -> Unit
 pub fn retains(Follower, Program) -> Bool
 
 pub fn retire(Follower) -> Unit
+
+pub fn root_instrument(ScoreQuery, Int32) -> Int32
 
 pub fn root_sample(ScoreQuery, Int32) -> Int32
 

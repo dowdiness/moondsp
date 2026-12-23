@@ -31,7 +31,6 @@ priv struct OnsetBlock {
   mut used : Int32
   mut previous : Int32
   frames : FixedArray[Int32]
-  drums : FixedArray[@sound.Drum]
   instruments : FixedArray[@sound.Instrument]
   samples : FixedArray[@sound.Sample?]
   pitches : FixedArray[Double]
@@ -58,7 +57,6 @@ fn OnsetBlock::OnsetBlock(info : @mini.ScoreInfo) -> OnsetBlock {
     used: 0,
     previous: 0,
     frames: FixedArray::make(capacity, 0),
-    drums: FixedArray::make(capacity, Kick),
     instruments: FixedArray::make(capacity, @sound.Instrument::default()),
     samples: FixedArray::make(capacity, None),
     pitches: FixedArray::make(capacity, 0.0 / 0.0),
@@ -83,7 +81,6 @@ fn OnsetBlock::record(
   self.used += 1
   if i < self.frames.length() {
     self.frames[i] = frame
-    self.drums[i] = event.drum()
     self.instruments[i] = event.instrument()
     self.samples[i] = event.sample()
     self.pitches[i] = event.pitch()
@@ -126,7 +123,6 @@ async fn OnsetBlock::drain(
     let serials = self.layer_serials[base:base + self.layer_counts[i]]
     let layers = resolve_layers(seq, self.definitions, serials)
     let sound = resolve_sound(
-      self.drums[i],
       self.instruments[i],
       self.samples[i],
       self.pitches[i],
@@ -139,14 +135,11 @@ async fn OnsetBlock::drain(
 
 ///|
 fn resolve_sound(
-  drum : @sound.Drum,
   instrument : @sound.Instrument,
   sample : @sound.Sample?,
   pitch : Double,
 ) -> @sound.Sound {
-  if pitch.is_nan() {
-    Hit(drum)
-  } else if sample is Some(s) {
+  if sample is Some(s) {
     Play(s, pitch~)
   } else {
     Note(instrument, pitch~)
@@ -195,7 +188,9 @@ fn onset_line(
   playback : @player.OnsetPlayback,
 ) -> String raise RenderFailure {
   let (kind, sound, pitch, note) = match dispatched {
-    Hit(drum) => ("hit", drum.name(), Json::null(), Json::null())
+    // The score wrote no pitch, and the sound follows none.
+    Note(instrument, pitch~) if pitch.is_nan() =>
+      ("hit", instrument.name(), Json::null(), Json::null())
     Note(instrument, pitch~) =>
       (
         "note",

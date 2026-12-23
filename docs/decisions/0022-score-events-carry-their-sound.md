@@ -1,6 +1,7 @@
 # ADR-0022: Score events carry the sound they play
 
-- **Status:** Proposed 2026-11-23.
+- **Status:** Proposed 2026-11-23. `Drum` and `Hit` in Decision 1 are
+  superseded by [ADR-0050](0050-every-sound-has-a-root-pitch.md).
 - **Date:** 2026-11-23
 - **Source:** [Amp thread T-01a1f1e8](https://ampcode.com/threads/T-01a1f1e8-a809-7228-bb5b-ef3c2fd0b344)
 - **Amends:** [ADR-0020](0020-controls-as-signals.md) Decision 1: `Sound` is

@@ -1,9 +1,9 @@
 ///|
-/// Same order as the Player's pool construction: sampler, drums, instruments.
-let instrument_base : Int32 = 1 + score_drums.length()
+/// Same order as the Player's pool construction: sampler, then instruments.
+const INSTRUMENT_BASE : Int32 = 1
 
 ///|
-let pool_count : Int32 = instrument_base + @sound.Instrument::all().length()
+let pool_count : Int32 = INSTRUMENT_BASE + @sound.Instrument::all().length()
 
 ///|
 /// Bit zero of a selector means the underlying sound can pass through.
@@ -26,7 +26,7 @@ fn Costing::follower_maxima(
     }
     let mask : UInt64 = match w[p] {
       0 => 1UL
-      5 => 2UL << (instrument_base + w[p + 4])
+      5 => 2UL << (INSTRUMENT_BASE + w[p + 4])
       6 => 2UL
       _ => {
         let mut union : UInt64 = if w[p] == 18 || w[p] == 19 {
@@ -44,7 +44,7 @@ fn Costing::follower_maxima(
     mask
   }
   let seen : Map[(Int32, Int32, UInt64), Unit] = Map([])
-  let fallback = instrument_base + @sound.Instrument::default().number()
+  let fallback = INSTRUMENT_BASE + @sound.Instrument::default().number()
   fn visit(
     p : Int32,
     route : Int32,
@@ -63,13 +63,11 @@ fn Costing::follower_maxima(
       0 => ()
       1 | 2 | 3 | 4 => {
         let base = match w[p] {
-          1 => 1 + w[p + 4]
+          1 => INSTRUMENT_BASE + w[p + 4]
           2 => 0
           _ => fallback
         }
-        let mask : UInt64 = if w[p] == 1 {
-          1UL << base
-        } else if (voices & 1UL) == 0UL {
+        let mask : UInt64 = if (voices & 1UL) == 0UL {
           voices >> 1
         } else {
           (voices >> 1) | (1UL << base)

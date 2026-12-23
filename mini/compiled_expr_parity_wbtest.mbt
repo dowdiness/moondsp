@@ -891,7 +891,7 @@ test "composed parsed Mini patterns keep only heard required samples" {
   let cases : Array[(String, @score.Pattern)] = [
     ("raw", phrase),
     ("gain", phrase.gain(0.5)),
-    ("stack_hit", phrase + @score.hit(@sound.Kick)),
+    ("stack_hit", phrase + @score.sound("bd")),
     ("fast", phrase.fast(2)),
     ("slow", phrase.slow(2)),
     ("rev", phrase.reverse()),

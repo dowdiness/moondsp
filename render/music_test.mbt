@@ -103,9 +103,9 @@ test "a song defaults to a full pass with rests, even when it repeats" {
 
 ///|
 test "MoonBit and Mini use the same drum and instrument routing" {
-  for drum in @sound.Drum::all() {
-    let direct = @render.audio("s(\"\{drum.name()}\")", length=Frames(513L))
-    let typed = @render.audio(@score.hit(drum), length=Frames(513L))
+  for sound in @sound.Instrument::all() {
+    let direct = @render.audio("s(\"\{sound.name()}\")", length=Frames(513L))
+    let typed = @render.audio(@score.sound(sound), length=Frames(513L))
     assert_true(typed.samples().any(s => s != 0.0))
     assert_true(typed.samples() == direct.samples())
   }
@@ -129,7 +129,7 @@ test "the same built-in samples sound in Mini and typed compositions" {
   for name in ["ping", "burst", "piano_c4", "kalimba_g5"] {
     let sample = catalog.sample(name[:]).unwrap()
     let direct = @render.audio("s(\"\{name}\")", length=Frames(4096L))
-    let typed = @render.audio(@score.sample(sample), length=Frames(4096L))
+    let typed = @render.audio(@score.sound(sample), length=Frames(4096L))
     assert_true(energy(typed.samples(), 0, 4096) > 0.01)
     assert_true(typed.samples() == direct.samples())
   }
@@ -139,14 +139,14 @@ test "the same built-in samples sound in Mini and typed compositions" {
     length=Frames(4096L),
   )
   let typed = @render.audio(
-    @score.sample("mbira_e3", pitch=60),
+    @score.sound("mbira_e3", pitch=60),
     sample_rate=44100,
     length=Frames(4096L),
   )
   assert_true(energy(shifted.samples(), 0, 4096) > 0.01)
   assert_true(typed.samples() == shifted.samples())
-  try @score.sample("imaginary") catch {
-    UnknownSample("imaginary") => ()
+  try @score.sound("imaginary") catch {
+    UnknownSound("imaginary") => ()
     e => raise e
   } noraise {
     _ => fail("a name outside the standard catalog")
@@ -158,7 +158,7 @@ test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
   let lead = "note(\"C4 E4\").s(\"piano_c4\").delay(0.7).room(0.4).pan(saw)"
   let bass = "note(\"C2 G2\").s(\"bass\").duck(0.95)"
   let direct = @render.audio("bpm(151); s(\"bd sd\") + " + lead + " + " + bass)
-  let beat = @score.sequence([@score.hit(Kick), @score.hit(Snare)])
+  let beat = @score.sequence([@score.sound("bd"), @score.sound("sd")])
   let music = beat + @mini.parse(lead) + @mini.parse(bass)
   let composed = @render.audio(music, bpm=151)
   assert_true(energy(composed.samples(), 40000, 60000) > 1.0)
@@ -172,7 +172,7 @@ test "a foreign catalog cannot alias a sample already in the same slot" {
     .add_sample("outside", root=@moondsp.RootPitch(69.0))
     .sample_at(0)
     .unwrap()
-  let music = @score.sample(standard) + @score.sample(other)
+  let music = @score.sound(standard) + @score.sound(other)
   try @render.audio(music, length=Frames(128L)) catch {
     @render.RenderError::InvalidSource(_) => ()
     error => raise error
@@ -185,7 +185,7 @@ test "a foreign catalog cannot alias a sample already in the same slot" {
 test "a non-finite pitch cannot trigger a default note or sample" {
   let sample = @sound.Catalog::standard().sample("ping").unwrap()
   for pitch in [@double.not_a_number, @double.neg_infinity, @double.infinity] {
-    for music in [@score.note(pitch), @score.sample(sample, pitch~)] {
+    for music in [@score.note(pitch), @score.sound(sample, pitch~)] {
       try @render.audio(music, length=Frames(128L)) catch {
         @render.RenderError::InvalidSource(_) => ()
         error => raise error
@@ -306,7 +306,7 @@ test "one-shot render validates sizes and music before rendering" {
     @render.audio("note(\"60\")", sample_rate=36001, length=Frames(1L)).sample_rate(),
     36001,
   )
-  try @render.audio(@score.hit(Kick), bpm=0) catch {
+  try @render.audio(@score.sound("bd"), bpm=0) catch {
     @render.RenderError::InvalidTempo(_) => ()
     error => raise error
   } noraise {
@@ -351,7 +351,7 @@ test "typing the phrase or writing Mini produces the same sound" {
   let text = "note(\"C4\").gain(0.5).fast(2).room(0.3)"
   assert_true(audio.samples() == @render.audio(text).samples())
   let lead = @mini.parse("note(\"C4 E4\").gain(saw).pan(-1)")
-  let backing = @score.hit(Kick)
+  let backing = @score.sound("bd")
   let band = (lead + backing).pan(0.4).gain(0.5).duck(0.7).delay(0.25).slow(2)
   let layer = "stack(note(\"C4 E4\").gain(saw).pan(-1),s(\"bd\"))"
   let mix = layer + ".pan(0.4).gain(0.5).duck(0.7).delay(0.25).slow(2)"
@@ -366,7 +366,7 @@ test "typing the phrase or writing Mini produces the same sound" {
 
 ///|
 test "exact fractional speeds and invalid adjustments" {
-  let hit = @score.hit(Snare)
+  let hit = @score.sound("sd")
   let twice = hit.fast(2)
   let ratio = @time.Rational(3L, 2L)
   let equivalent = hit.fast(3).slow(ratio)
@@ -406,7 +406,7 @@ test "recorded and generated samples follow a standard player across cues" {
     assert_true(
       audio.samples() ==
       @render.audio(
-        @score.sample(name, pitch=60),
+        @score.sound(name, pitch=60),
         sample_rate=44100,
         length=Frames(4096),
       ).samples(),
@@ -501,9 +501,11 @@ test "a loader that skips the requested waveform fails before playback" {
 
 ///|
 test "a preview stops before the next onset, even inside a block" {
-  let music = @score.sequence([@score.hit(Kick), @score.hit(Snare)]).fast(100)
+  let music = @score.sequence([@score.sound("bd"), @score.sound("sd")]).fast(
+    100,
+  )
   let preview = @render.audio(music, length=Frames(480))
-  let kick_only = @render.audio(@score.hit(Kick), length=Frames(480))
+  let kick_only = @render.audio(@score.sound("bd"), length=Frames(480))
   assert_eq(preview.samples(), kick_only.samples())
   let ringing = @render.audio(
     music,
@@ -511,7 +513,7 @@ test "a preview stops before the next onset, even inside a block" {
     ending=LetRing(Frames(128)),
   )
   assert_eq(ringing.samples()[:960], preview.samples())
-  let kick_rest = @score.sequence([@score.hit(Kick), @score.rest()]).fast(100)
+  let kick_rest = @score.sequence([@score.sound("bd"), @score.rest()]).fast(100)
   assert_eq(
     ringing.samples(),
     @render.audio(kick_rest, length=Frames(480), ending=LetRing(Frames(128))).samples(),

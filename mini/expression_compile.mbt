@@ -29,7 +29,7 @@ priv enum ResolvedMiniExprNode {
   Stack(Array[ExprId])
   Reference(String, MiniDefinition[ExprId])
   Apply(ExprId, ResolvedTransform)
-  Instruments(NoteExpr, NotationSyntax[VoiceName])
+  Instruments(NoteExpr, NotationSyntax[SoundName])
 }
 
 ///|
@@ -320,16 +320,18 @@ fn ControlArgument::read_spec(
 /// What the notes of one pattern may play.
 priv struct NoteVoices {
   /// Chosen by the last `.s`, or the default where there is none.
-  chosen : Array[VoiceName]
+  chosen : Array[SoundName]
   /// Kept from earlier where the last `.s` may rest or a `?` drops it. Layers
   /// are judged one by one, so two that fill each other's rests still count as
   /// resting. The value is only ever set on a control of the written name.
   kept : Array[@sound.Instrument]
+  /// Written with `s`. A value is for those of them that have the control.
+  named : Array[@sound.Instrument]
 }
 
 ///|
 fn Parser::note_voices(self : Parser, pattern : ExprId) -> NoteVoices {
-  let voices = NoteVoices::{ chosen: [], kept: [], }
+  let voices = NoteVoices::{ chosen: [], kept: [], named: [], }
   let seen_chosen = FixedArray::make(pattern.0 + 1, false)
   let seen_kept = FixedArray::make(pattern.0 + 1, false)
   fn visit(id : ExprId, is_kept : Bool) -> Unit {
@@ -338,7 +340,7 @@ fn Parser::note_voices(self : Parser, pattern : ExprId) -> NoteVoices {
       return
     }
     seen[id.0] = true
-    fn plays(voice : VoiceName) -> Unit {
+    fn plays(voice : SoundName) -> Unit {
       if !is_kept {
         if !voices.chosen.contains(voice) {
           voices.chosen.push(voice)
@@ -351,20 +353,43 @@ fn Parser::note_voices(self : Parser, pattern : ExprId) -> NoteVoices {
 
     let node = self.expressions[id.0].node
     match node {
-      Notes(_) | Chords(_) => plays(Instrument(self.catalog.instruments()[0]))
+      Notes(_) | Chords(_) => {
+        let default = @sound.Instrument::default()
+        plays(Instrument(self.catalog.instrument_at(default.number()).unwrap()))
+      }
       Instruments(NoteExpr(base), notation) =>
         match notation.coverage((voice, _) => plays(voice)) {
           Continuous => ()
           Partial => visit(base, true)
           Silent => visit(base, is_kept)
         }
-      Sounds(_) | Silence | Stack(_) | Reference(_, _) | Apply(_, _) =>
+      Sounds(words) =>
+        words.each_word((sound, _) => {
+          if sound is Instrument(instrument) &&
+            !voices.named.contains(instrument) {
+            voices.named.push(instrument)
+          }
+        })
+      Silence | Stack(_) | Reference(_, _) | Apply(_, _) =>
         node.each_child(child => visit(child, is_kept))
     }
   }
 
   visit(pattern, false)
   voices
+}
+
+///|
+/// Whether `child` has a sound for the control `param_name`: any note, or a
+/// sound written with `s` that declares it.
+fn Parser::takes_named_control(
+  self : Parser,
+  child : ExprId,
+  param_name : String,
+) -> Bool {
+  let { chosen, named, .. } = self.note_voices(child)
+  !chosen.is_empty() ||
+  named.iter().any(inst => inst.resolve_control(param_name[:]) is Some(_))
 }
 
 ///|
@@ -378,14 +403,25 @@ fn Parser::resolve_named_control(
   name_at : Int32,
   argument : ControlArgument,
 ) -> Array[ResolvedTransform] raise SourceProblem {
-  let { chosen, kept, } = self.note_voices(child)
-  guard !chosen.is_empty() else {
+  let { chosen, kept, named, } = self.note_voices(child)
+  let steps : Array[ResolvedTransform] = []
+  for inst in named {
+    if !chosen.contains(Instrument(inst)) &&
+      inst.resolve_control(param_name[:]) is Some(spec) {
+      steps.push(Control(spec.key(), argument.read_spec(spec, inst.name())))
+    }
+  }
+  if chosen.is_empty() && steps.is_empty() {
     raise Mistake(
       name_at,
-      "param(\"\{param_name}\", ...) requires a note pattern with an instrument; drums and silence have no instrument controls",
+      match named {
+        [inst, ..] =>
+          "instrument '\{inst.name()}' has no control named '\{param_name}'"
+        [] =>
+          "param(\"\{param_name}\", ...) requires an instrument; samples and silence have no instrument controls"
+      },
     )
   }
-  let steps : Array[ResolvedTransform] = []
   for voice in chosen {
     match voice {
       Sample(sample) =>
@@ -429,17 +465,17 @@ fn Parser::validate_transpose(
       Sounds(syntax) =>
         syntax.each_word((sound, _) => {
           match sound {
-            Drum(drum) =>
+            Instrument(instrument) if !instrument.is_pitched() =>
               raise Mistake(
                 method_at,
-                "transpose() cannot shift unpitched drum \"\{drum.name()}\"",
+                "transpose() cannot shift unpitched sound \"\{sound.name()}\"",
               )
-            Sample(sample) => {
-              let shifted = sample.root_pitch().midi() + delta.to_double()
+            Instrument(_) | Sample(_) => {
+              let shifted = sound.root_pitch().midi() + delta.to_double()
               guard @pitch.RootPitch::is_valid(shifted) else {
                 raise Mistake(
                   method_at,
-                  "transposing by \{delta} semitones shifts sample \"\{sample.name()}\" out of MIDI range 0-127",
+                  "transposing by \{delta} semitones shifts sound \"\{sound.name()}\" out of MIDI range 0-127",
                 )
               }
             }
@@ -508,8 +544,10 @@ fn Parser::resolve_transform(
     Degrade(p) => Degrade(p)
     Control(key, argument) => Control(key, argument.read(key, self.warnings))
     NamedControl(param_name, name_at, argument) => {
-      if self.expressions[child.0].node is Stack(children) {
+      if self.expressions[child.0].node is Stack(children) &&
+        self.takes_named_control(child, param_name) {
         let mapped = children.map(branch => {
+          guard self.takes_named_control(branch, param_name) else { branch }
           self.resolve_transform(
             span,
             branch,
@@ -648,11 +686,11 @@ fn Parser::resolve_value(
       )
     Instruments(child, quoted) => {
       let child = self.resolve(child)
-      let voices = quoted.parse(voice_names(self.catalog))
+      let voices = quoted.parse(sound_names(self.catalog))
       guard !self.expressions[child.0].has_hits else {
         raise Mistake(
           quoted.at,
-          ".s(\"...\") chooses the instrument of notes, and drums have none",
+          ".s(\"...\") chooses what notes play; s(\"...\") has already chosen",
         )
       }
       Instruments(NoteExpr(child), voices)

@@ -12,7 +12,6 @@ fn apply_voice_to_sound(
   voice : VoiceLeaf,
 ) -> @sound.Sound {
   match (sound, voice) {
-    (Hit(_), _) => sound
     (Note(_, pitch~) | Play(_, pitch~), Instrument(instrument)) =>
       Note(instrument, pitch~)
     (Note(_, pitch~) | Play(_, pitch~), Sample(sample)) => Play(sample, pitch~)
@@ -244,9 +243,9 @@ fn[A : ScoreValue] EvalContext::sound_doc(
   self : EvalContext[A],
   sound : @sound.Sound,
   key~ : String,
+  content~ : String = sound.content(),
   source_atom? : @identity.SourceAtomId,
 ) -> Evaluated[A] {
-  let content = sound.content()
   Evaluated::Evaluated(
     @pattern.PatternDoc::atom(
       id=self.fresh_id(),
@@ -933,10 +932,11 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
       }
       Evaluated::Evaluated(doc, inner.seed, key~)
     }
-    Hit(drum) =>
+    Hit(instrument) =>
       self.sound_doc(
-        Hit(drum),
-        key=semantic_atom_key("sound", drum.name()),
+        Note(instrument, pitch=instrument.root_pitch().midi()),
+        key=semantic_atom_key("sound", instrument.name()),
+        content=instrument.hit_content(),
         source_atom?,
       )
     Sample(sample) =>
