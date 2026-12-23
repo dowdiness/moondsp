@@ -171,10 +171,9 @@ pub fn Report::to_lines(self : Report, path~ : String) -> Array[String] {
     }
     Refused(Unready(Mistake({ line, column, .. }, message))) =>
       ["\{path}:\{line}:\{column}: \{message}"]
-    Refused(Unready(OverLimit(_) as problem)) => {
-      let lines = problem.message().split("\n").map(StringView::to_owned)
-      let first = lines.next().unwrap_or("")
-      ["\{path}: \{first}", ..lines]
+    Refused(Unready(OverLimit(PlaybackBudget(detail)))) => {
+      let lines = detail.to_lines()
+      ["\{path}: \{lines[0]}", ..lines[1:]]
     }
     Refused(refusal) => ["\{path}: \{refusal.message()}"]
   }
