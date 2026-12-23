@@ -1,0 +1,50 @@
+///|
+test "prewarp_cutoff_gain matches math::tan across audible cutoffs" {
+  let sample_rate = 48000.0
+  let cutoffs_hz : Array[Double] = [
+    20.0, 50.0, 100.0, 250.0, 440.0, 1000.0, 2500.0, 5000.0, 8000.0, 10000.0, 12000.0,
+    15000.0, 18000.0, 20000.0, 22000.0, 23500.0,
+  ]
+  for hz in cutoffs_hz {
+    let turns = hz / sample_rate
+    let approx = prewarp_cutoff_gain(Float::from_double(turns)).to_double()
+    let exact = @math.tan(@math.PI * turns)
+    let rel_err = (approx - exact).abs() / exact
+    assert_true(rel_err < 1.0e-5)
+  }
+}
+
+///|
+fn svf_coefficients_are_finite(bits : Array[UInt64]) -> Bool {
+  let at = (index : Int32) => {
+    if index < bits.length() {
+      bits[index]
+    } else {
+      (index + 1).to_uint64() * 0x9E3779B97F4A7C15UL
+    }
+  }
+  let pick = at(3)
+  let hz = biquad_case_value(at(0), pick, [48000.0, 1.0, 1.0e308])
+  let rate = SampleRate(hz) catch { _ => return true }
+  let cutoff_hz = biquad_case_value(at(1), pick >> 4, [
+    hz * 0.4999999999999999,
+    5.0e-324,
+    hz * 0.25,
+  ])
+  let cutoff = CutoffFrequency::hz(cutoff_hz, rate) catch { _ => return true }
+  let q_value = biquad_case_value(at(2), pick >> 8, [
+    5.0e-324, 1.0e-308, 1.0e-10, 0.707, 10.0, 1.7976931348623157e308,
+  ])
+  let q = QFactor(q_value) catch { _ => return true }
+  let svf = Svf(cutoff~, q~)
+  svf.warp.is_finite() &&
+  svf.damping.is_finite() &&
+  svf.a1.is_finite() &&
+  svf.a2.is_finite() &&
+  svf.a3.is_finite()
+}
+
+///|
+test "prop: every accepted sample rate, cutoff, and Q gives finite Svf coefficients" {
+  @qc.quick_check_fn(svf_coefficients_are_finite, max_success=5000)
+}

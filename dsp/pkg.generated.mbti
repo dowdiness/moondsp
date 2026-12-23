@@ -160,6 +160,18 @@ pub struct CutoffFrequency {
 pub fn CutoffFrequency::assume_valid_hz(Double, SampleRate) -> Self
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::is_valid(Double, SampleRate) -> Bool
+pub impl OnePoleRate for CutoffFrequency
+
+pub struct DcBlocker {
+  // private fields
+}
+pub fn DcBlocker::DcBlocker(CutoffFrequency) -> Self
+pub fn DcBlocker::copy_state_from(Self, Self) -> Unit
+pub fn DcBlocker::default(SampleRate) -> Self
+pub fn DcBlocker::process_in_place(Self, MutArrayView[Float]) -> Unit
+pub fn DcBlocker::reset(Self) -> Unit
+pub fn DcBlocker::set_cutoff(Self, CutoffFrequency) -> Unit
+pub fn DcBlocker::tick(Self, Float) -> Float
 
 pub struct DelayLine {
   // private fields
@@ -299,6 +311,26 @@ pub fn Noise::fill(Self, MutArrayView[Float]) -> Unit
 pub fn Noise::reset(Self, UInt32) -> Unit
 pub fn Noise::seed(Self) -> UInt32
 pub fn Noise::tick(Self) -> Float
+
+pub struct OnePoleHighPass {
+  // private fields
+}
+pub fn[R : OnePoleRate] OnePoleHighPass::OnePoleHighPass(R) -> Self
+pub fn OnePoleHighPass::copy_state_from(Self, Self) -> Unit
+pub fn OnePoleHighPass::process_in_place(Self, MutArrayView[Float]) -> Unit
+pub fn OnePoleHighPass::reset(Self) -> Unit
+pub fn[R : OnePoleRate] OnePoleHighPass::set_rate(Self, R) -> Unit
+pub fn OnePoleHighPass::tick(Self, Float) -> Float
+
+pub struct OnePoleLowPass {
+  // private fields
+}
+pub fn[R : OnePoleRate] OnePoleLowPass::OnePoleLowPass(R) -> Self
+pub fn OnePoleLowPass::copy_state_from(Self, Self) -> Unit
+pub fn OnePoleLowPass::process_in_place(Self, MutArrayView[Float]) -> Unit
+pub fn OnePoleLowPass::reset(Self) -> Unit
+pub fn[R : OnePoleRate] OnePoleLowPass::set_rate(Self, R) -> Unit
+pub fn OnePoleLowPass::tick(Self, Float) -> Float
 
 pub struct Oscillator {
   // private fields
@@ -449,6 +481,7 @@ pub struct SmoothingTime {
 pub fn SmoothingTime::assume_valid_seconds(Double, SampleRate) -> Self
 pub fn SmoothingTime::seconds(Double, SampleRate) -> Self raise DspValueError
 pub fn SmoothingTime::share(Self) -> Float
+pub impl OnePoleRate for SmoothingTime
 
 pub struct StageTime {
   // private fields
@@ -540,6 +573,27 @@ pub fn SustainLevel::SustainLevel(Double) -> Self raise DspValueError
 pub fn SustainLevel::assume_valid(Double) -> Self
 pub fn SustainLevel::is_valid(Double) -> Bool
 
+pub struct Svf {
+  // private fields
+}
+pub fn Svf::Svf(cutoff~ : CutoffFrequency, q~ : QFactor) -> Self
+pub fn Svf::configure(Self, cutoff~ : CutoffFrequency, q~ : QFactor) -> Unit
+pub fn Svf::copy_state_from(Self, Self) -> Unit
+pub fn Svf::process_band_pass(Self, MutArrayView[Float]) -> Unit
+pub fn Svf::process_high_pass(Self, MutArrayView[Float]) -> Unit
+pub fn Svf::process_low_pass(Self, MutArrayView[Float]) -> Unit
+pub fn Svf::reset(Self) -> Unit
+pub fn Svf::set_cutoff(Self, CutoffFrequency) -> Unit
+pub fn Svf::set_q(Self, QFactor) -> Unit
+pub fn Svf::tick(Self, Float) -> SvfOutputs
+
+#derive(Eq, @debug.Debug)
+pub struct SvfOutputs {
+  low : Float
+  band : Float
+  high : Float
+}
+
 #derive(Eq)
 pub(all) enum Waveform {
   Sine
@@ -572,6 +626,10 @@ pub(open) trait DspSym : ArithSym {
 
 pub(open) trait FilterSym : DspSym {
   fn biquad(Self, BiquadMode, Double, Double) -> Self
+}
+
+pub trait OnePoleRate {
+  fn one_pole_share(Self) -> Float
 }
 
 pub(open) trait StereoSym : DspSym {
