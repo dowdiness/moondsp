@@ -77,6 +77,8 @@ pub(all) struct Warning {
   position : Position
   message : String
 }
+pub fn Warning::to_json(Self) -> @json.Json
+pub fn Warning::to_text(Self, path~ : String) -> String
 
 // Type aliases
 

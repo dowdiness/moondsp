@@ -114,7 +114,14 @@ fn Refusal::to_json(self : Refusal) -> Json {
 }
 
 ///|
-fn Warning::to_json(self : Warning) -> Json {
+/// `path:line:column: warning: message`, the line editors can jump from.
+pub fn Warning::to_text(self : Warning, path~ : String) -> String {
+  let { position: { line, column, .. }, message } = self
+  "\{path}:\{line}:\{column}: warning: \{message}"
+}
+
+///|
+pub fn Warning::to_json(self : Warning) -> Json {
   {
     "at": Json::number(self.position.at.to_double()),
     "line": Json::number(self.position.line.to_double()),
@@ -159,9 +166,7 @@ pub fn Report::to_text(self : Report, path~ : String) -> String {
         "\{path}: ok (\{kind_name(score.kind())}, \{score.bpm()} bpm)",
       ]
       for warning in accepted.warnings {
-        lines.push(
-          "\{path}:\{warning.position.line}:\{warning.position.column}: warning: \{warning.message}",
-        )
+        lines.push(warning.to_text(path~))
       }
       lines.join("\n")
     }

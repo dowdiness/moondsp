@@ -307,6 +307,22 @@ $ moondsp chek examples/kalimba-garden.mini 2>/dev/null
 
 ## Render
 
+A render repeats the warnings that `check` gives for the score.
+
+```mooncram
+$ echo 's("bd").gain(1.5)' > "$TMPDIR/loud.mini" && moondsp check "$TMPDIR/loud.mini" | grep warning: > "$TMPDIR/checked"
+```
+
+```mooncram
+$ moondsp render --cycles 1 --tail 0 "$TMPDIR/loud.mini" | grep warning: | diff - "$TMPDIR/checked" && sed "s|$TMPDIR/||" "$TMPDIR/checked"
+loud.mini:1:9: warning: gain 1.5 is above unity (1) and may clip
+```
+
+```mooncram
+$ moondsp render --cycles 1 --tail 0 --format json "$TMPDIR/loud.mini" | grep -o '"warnings":.*'
+"warnings":[{"at":8,"line":1,"column":9,"message":"gain 1.5 is above unity (1) and may clip"}]}
+```
+
 Stop at the requested length by default. Choose one ending to record
 extra time, even when the extra time is zero.
 
@@ -373,8 +389,9 @@ references and all-rest layers count as used. For a standalone pattern, the
 warning measures the solo up to the last frame where a note can start.
 
 A successful JSON render report always includes `warnings`, empty when there
-are none. Each warning has `kind: "silent-layer"` and `layer`. Song warnings
-also have `part`, canonical `part_id`, `section`, one-based `repetition`, and
+are none. The score's own warnings come first, as `check` reports them.
+A silence warning has `kind: "silent-layer"` and `layer`; in a song it
+also has `part`, canonical `part_id`, `section`, one-based `repetition`, and
 `from`/`to` in seconds.
 
 ```mooncram
