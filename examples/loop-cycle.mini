@@ -1,0 +1,13 @@
+// Pin and repeat chosen cycles of a pattern with .loopCycle(start, cycles?).
+// A degraded hat groove is locked onto cycle 3, a four-bar bass line holds a
+// two-bar hook from cycle 2, and the synth lead locks onto its second bar on
+// cycles 0, 4, 8... via .every(4, loopCycle(1)). Try changing .loopCycle(3) to .loopCycle(0) or .loopCycle(2, 2).
+bpm(104);
+delay(0.75, 0.45, 0.3, 0.4);
+master(0.25, 0.35);
+
+$: s("bd ~ ~ bd sd ~ bd ~").gain(0.78)
+$: s("hh*8").degradeBy(0.45).loopCycle(3).gain(0.42)
+$: note("C2 Eb2 G2 Bb2 F2 Ab2 G2 D2").slow(4).loopCycle(2, 2).s("bass").gain(0.32).lpf(1000)
+$: note("C4 Eb4 G4 Bb4 D5 Bb4 G4 F4").slow(2).every(4, loopCycle(1)).s("pluck").gain(0.24).lpf(2600).delay(0.3)
+$: chord("Cm9 Abmaj7 Fm9 G7b13").range("C3 D5").voiceLead().slow(4).loopCycle(0, 2).s("pad").gain(0.16).lpf(1400).room(0.4)

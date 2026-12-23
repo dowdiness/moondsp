@@ -112,6 +112,8 @@ pub const TAG_ITER : Int32 = 26
 
 pub const TAG_JUX : Int32 = 21
 
+pub const TAG_LOOP_CYCLE : Int32 = 28
+
 pub const TAG_NOTE : Int32 = 3
 
 pub const TAG_NUMBER : Int32 = 7

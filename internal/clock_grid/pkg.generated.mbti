@@ -12,6 +12,8 @@ pub fn gcd(Int64, Int64) -> Int64
 
 pub fn last_tick(Int64) -> Int64
 
+pub fn loop_offset(Int64, Int64, Int64) -> Int64
+
 pub fn rotation(Int64, Int64) -> Int64
 
 pub fn wide_high(Int64, Int64) -> UInt64

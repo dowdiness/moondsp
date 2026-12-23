@@ -307,7 +307,8 @@ fn ScoreQuery::visit(
     | TAG_REV
     | TAG_EUCLID
     | TAG_EVERY
-    | TAG_ITER => {
+    | TAG_ITER
+    | TAG_LOOP_CYCLE => {
       let scratch = self.time
       scratch.mixed(from_cycle, from_num, from_den)
       let initial = scratch.cycle(before)
@@ -430,6 +431,27 @@ fn ScoreQuery::visit(
             rate_num=steps,
             rate_den=steps,
             offset=rotation(cycle, steps),
+            anchor=cycle,
+            route,
+            choice,
+            depth + 1,
+          )
+        } else if tag == TAG_LOOP_CYCLE {
+          let start = image[node + 5].to_int64()
+          let cycles = image[node + 6].to_int64()
+          self.query_scaled(
+            image,
+            child,
+            span_lo_cycle,
+            span_lo_num,
+            span_lo_den,
+            span_hi_cycle,
+            span_hi_num,
+            span_hi_den,
+            before,
+            rate_num=1L,
+            rate_den=1L,
+            offset=loop_offset(cycle, start, cycles),
             anchor=cycle,
             route,
             choice,

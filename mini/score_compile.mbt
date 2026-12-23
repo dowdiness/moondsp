@@ -311,7 +311,7 @@ fn ScoreAudit::part_query_setup(
   guard eff_span.checked_mul(rate) is Some(width) else {
     raise magnitude_limit_error()
   }
-  let clock_path : ClockPath = { grid, growth: 1L, }
+  let clock_path : ClockPath = { grid, growth: 1L, offset: 0L, }
   let growth = clock_path.scaled(rate.num, rate.den)
   Some((material, width, growth))
 }

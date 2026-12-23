@@ -107,3 +107,6 @@ pub const TAG_ITER : Int32 = 26
 
 ///|
 pub const TAG_PLY : Int32 = 27
+
+///|
+pub const TAG_LOOP_CYCLE : Int32 = 28

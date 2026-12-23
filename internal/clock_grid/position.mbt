@@ -249,6 +249,12 @@ pub fn rotation(cycle : Int64, n : Int64) -> Int64 {
 }
 
 ///|
+/// Cycle offset mapping output `cycle` to `start + (cycle mod cycles)`.
+pub fn loop_offset(cycle : Int64, start : Int64, cycles : Int64) -> Int64 {
+  start + rotation(cycle, cycles) - cycle
+}
+
+///|
 /// Compare phase / den with bound / total without forming a signed product.
 pub fn compare_slot(
   phase : Int64,

@@ -50,6 +50,7 @@ let unit_summary : MemberSummary = {
 priv enum ClockMap {
   Scale(@pattern.TimeScale)
   WholeCycles(Int32)
+  FixedCycles(Int32)
 }
 
 ///|
@@ -57,12 +58,12 @@ fn ClockMap::apply(
   self : ClockMap,
   period : @time.Rational?,
 ) -> @time.Rational? {
-  period.bind(p => {
-    match self {
-      Scale(rate) => p.checked_div(rate.factor())
-      WholeCycles(n) => p.lcm(@time.Rational::from_int(n))
-    }
-  })
+  match (self, period) {
+    (FixedCycles(n), _) => Some(@time.Rational::from_int(n))
+    (_, None) => None
+    (Scale(rate), Some(p)) => p.checked_div(rate.factor())
+    (WholeCycles(n), Some(p)) => p.lcm(@time.Rational::from_int(n))
+  }
 }
 
 ///|
@@ -144,6 +145,8 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
       wrap(c, ClockMap::Scale(rate.inverse()).apply(c.summary.whole))
     Iter(c, n) =>
       wrap(c, ClockMap::WholeCycles(n.count()).apply(c.summary.whole))
+    LoopCycle(c, span) =>
+      wrap(c, ClockMap::FixedCycles(span.cycles.count()).apply(c.summary.whole))
     Rev(c) =>
       if c.summary.shape is Empty {
         c.summary
@@ -353,6 +356,8 @@ fn ScoreWriter::write_material(
       Slow(child, rate) => through(child, Some(Scale(rate.inverse())))
       Rev(child) => through(child, Some(WholeCycles(1)))
       Iter(child, n) => through(child, Some(WholeCycles(n.count())))
+      LoopCycle(child, span) =>
+        through(child, Some(FixedCycles(span.cycles.count())))
       Reference(c, edge, _) => {
         let ref_origin = match origin {
           Definition(_) => origin

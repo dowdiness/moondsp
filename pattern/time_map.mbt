@@ -9,6 +9,8 @@ priv enum TimeMap {
   MirrorCycles
   /// One segment per cycle c: child time = `t + (c mod n) / n` (`iter(n)`).
   RotateCycles(@time.CycleCount)
+  /// One segment per cycle c: child time = `t - c + start + (c mod cycles)` (`loopCycle`).
+  LoopCycles(@time.CycleLoop)
   /// One segment per slot k of each cycle c, for child k. `bounds` holds the
   /// n + 1 cumulative slot weights; slot k of cycle c shows its child's
   /// cycle c, `[c, c + 1)`.
@@ -133,6 +135,17 @@ fn TimeMap::segment_at(
         anchor~,
       )
     }
+    LoopCycles(span) =>
+      Scaled(
+        rate_num=1L,
+        rate_den=1L,
+        offset=@clock_grid.loop_offset(
+          anchor,
+          span.start.to_int64(),
+          span.cycles.count().to_int64(),
+        ),
+        anchor~,
+      )
     Slots(bounds) =>
       Scaled(
         rate_num=bounds[bounds.length() - 1],
@@ -199,16 +212,17 @@ fn TimeSegment::convert_span(
 /// period of its children (`Rational::lcm`). Cycle maps repeat every cycle, so
 /// they also need a whole number of cycles.
 fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
-  children.bind(children => {
-    match self {
-      Affine(at) =>
-        children.cycles
-        .checked_div(at.rate.factor)
-        .map(cycles => Period::{ cycles, })
-      MirrorCycles | Slots(_) => children.lcm(Period::one())
-      RotateCycles(cycles) => children.lcm(Period::whole(cycles))
-    }
-  })
+  match (self, children) {
+    (LoopCycles(span), _) => Some(Period::whole(span.cycles))
+    (_, None) => None
+    (Affine(at), Some(children)) =>
+      children.cycles
+      .checked_div(at.rate.factor)
+      .map(cycles => Period::{ cycles, })
+    (MirrorCycles | Slots(_), Some(children)) => children.lcm(Period::one())
+    (RotateCycles(cycles), Some(children)) =>
+      children.lcm(Period::whole(cycles))
+  }
 }
 
 ///|
@@ -344,6 +358,7 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
       }
     }
     MirrorCycles => pieces([(children[0], 1.0)], true, true, 1.0)
+    LoopCycles(_) => pieces([(children[0], 1.0)], true, false, 1.0)
     RotateCycles(cycles) => {
       let n = cycles.count()
       let unit = @time.Rational::from_int(1)
@@ -409,7 +424,7 @@ fn TimeMap::signal_magnitude_growth(self : TimeMap) -> Double {
   match self {
     Affine(at) =>
       at.rate.factor.num.max(at.rate.factor.den).max(at.origin.den).to_double()
-    MirrorCycles => 1.0
+    MirrorCycles | LoopCycles(_) => 1.0
     RotateCycles(cycles) => cycles.count().to_double()
     Slots(bounds) => bounds[bounds.length() - 1].to_double()
   }

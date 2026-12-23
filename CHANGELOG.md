@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Repeat chosen cycles with `.loopCycle(start, cycles?)`
+
+- Added `.loopCycle(start, cycles?)` in Mini notation (#724) to repeat a
+  contiguous window of cycles `[start, start + cycles)` (0-based `start`,
+  default 1 cycle) across both notes and control signals, including inside
+  `.every()`, `.jux()`, and `song(...)` sections.
+
 ### Play independent loops on one clock
 
 - [Polymeter](https://github.com/dowdiness/moondsp/issues/666) lets a

@@ -280,6 +280,8 @@ fn build_pattern_expr_graph(
                 } else {
                   @score.PatternExpr(Combine(Iter(base, n)))
                 }
+              LoopCycle(span) =>
+                @score.PatternExpr(Combine(LoopCycle(base, span)))
               Ply(n) =>
                 if n.value() == 1 {
                   base
@@ -654,6 +656,7 @@ fn ScoreWriter::write_pattern_structure(
     Fast(child, scale) => self.emit(Fast(child, scale), at)
     Slow(child, scale) => self.emit(Slow(child, scale), at)
     Iter(child, cycles) => self.emit(Iter(child, cycles), at)
+    LoopCycle(child, span) => self.emit(LoopCycle(child, span), at)
     Ply(child, count) => self.emit(Ply(child, count), at)
     Euclid(child, rhythm) => self.emit(Euclid(child, rhythm), at)
     Degrade(child, p, draw) => self.emit(Degrade(child, p, draw), at)

@@ -93,6 +93,7 @@ pub using @core {
   TAG_CONTROL,
   TAG_ITER,
   TAG_PLY,
+  TAG_LOOP_CYCLE,
   BASE,
   REQUEST,
   RESTART,

@@ -301,3 +301,35 @@ pub fn[A] Pat::iter(self : Pat[A], cycles : @time.CycleCount) -> Pat[A] {
     repeat_period=map.period(self.metadata.repeat_period),
   )
 }
+
+///|
+/// Repeat the contiguous cycle window `[start, start + cycles)` of `self`.
+/// On output cycle `c`, queries child cycle `start + (c mod cycles)`.
+pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {
+  let map = TimeMap::LoopCycles(span)
+  let period = map.period(self.metadata.period)
+  let repeat_period = map.period(self.metadata.repeat_period)
+  if self.body is Silence {
+    return make_pat(
+      self.append,
+      period,
+      Silence,
+      self.metadata.scope,
+      self.metadata.content,
+      repeat_period~,
+    )
+  }
+  let inner = [self]
+  let children = self.transform_children(p => p.loop_cycle(span))
+  make_pat(
+    (arc, out) => map.query_into(inner, arc, out),
+    period,
+    Opaque(children),
+    self.metadata.scope,
+    transformed_signature(
+      self.entry_signature(),
+      "loopCycle:\{span.start}:\{span.cycles.count()}",
+    ),
+    repeat_period~,
+  )
+}

@@ -167,6 +167,7 @@ priv enum TransformMethod {
   Gate
   Rev
   Iter
+  LoopCycle
   Ply
   Transpose
   DegradeBy
@@ -201,6 +202,7 @@ fn TransformMethod::all() -> Array[TransformMethod] {
     Gate,
     Rev,
     Iter,
+    LoopCycle,
     Ply,
     Transpose,
     DegradeBy,
@@ -235,6 +237,7 @@ fn TransformMethod::name(self : TransformMethod) -> String {
     Gate => "gate"
     Rev => "rev"
     Iter => "iter"
+    LoopCycle => "loopCycle"
     Ply => "ply"
     Transpose => "transpose"
     DegradeBy => "degradeBy"
@@ -916,6 +919,12 @@ fn TransformMethod::signature(self : TransformMethod) -> Signature {
       signature("rotate pattern left by 1/n cycle each cycle", required=[
         argument("n", Number),
       ])
+    LoopCycle =>
+      signature(
+        "loop one cycle, or several in a row, starting at cycle start; the first cycle is 0",
+        required=[argument("start", Number)],
+        optional=[argument("cycles", Number)],
+      )
     Ply =>
       signature("repeat each event n times inside its original span", required=[
         argument("n", Number),

@@ -122,6 +122,7 @@ fn[A] signal_source(
     | Slow(child, _)
     | Rev(child)
     | Iter(child, _)
+    | LoopCycle(child, _)
     | Ply(child, _) => signal_source(nodes, child)
     _ => None
   }
@@ -690,6 +691,15 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
               }
           }
         }
+        LoopCycles(span) =>
+          match children[0].signal_span() {
+            Constant => Constant
+            _ =>
+              match bounded_period(Period::whole(span.cycles)) {
+                Some(p) => Periodic(p)
+                None => Unbounded
+              }
+          }
         MirrorCycles | RotateCycles(_) => {
           let base_period = match map {
             RotateCycles(cycles) => Period::whole(cycles)
@@ -854,6 +864,7 @@ fn[A : WithControls] control_keys(
     | Slow(child, _)
     | Rev(child)
     | Iter(child, _)
+    | LoopCycle(child, _)
     | Ply(child, _)
     | Euclid(child, _)
     | DegradeBy(child, _, _)
@@ -919,6 +930,7 @@ fn[A : WithControls] compile_signal(
         Some(map) => sub(child).through(map)
         None => sub(child)
       }
+    LoopCycle(child, span) => sub(child).through(LoopCycles(span))
     Ply(child, _) => sub(child)
     Euclid(child, rhythm) => euclid_slots(rhythm, sub(child))
     Every(plain, n, transformed) => Every(n, sub(plain), sub(transformed))
