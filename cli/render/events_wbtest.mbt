@@ -60,7 +60,7 @@ async test "render reads every recording once, skipping generators even for an u
       cycles=Cycles(1),
     )
   catch {
-    MissingSample(sample) => assert_eq(sample.name(), "breath")
+    MissingSample(sample) => assert_eq(sample.sound.name(), "breath")
     error => raise error
   } noraise {
     _ => fail("missing project recording was ignored")
@@ -68,9 +68,7 @@ async test "render reads every recording once, skipping generators even for an u
   assert_eq(
     reads,
     [
-      for s in catalog.samples() if s.source is Sample(waveform=Recorded, ..) => {
-        s.name()
-      }
+      for s in catalog.samples() if s.waveform is Recorded => s.sound.name()
     ],
   )
 }

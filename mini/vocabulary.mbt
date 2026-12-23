@@ -544,15 +544,16 @@ pub impl ToJson for Term with fn to_json(self) {
 pub struct SoundTerm {
   name : String
   description : String
-  source : @sound.Source
+  /// Where its waveform comes from. An instrument has none.
+  waveform : @sound.SampleSource?
 }
 
 ///|
 pub impl ToJson for SoundTerm with fn to_json(self) {
-  let source = match self.source {
-    Instrument(_) => "instrument"
-    Sample(waveform=Generated(_), ..) => "generated"
-    Sample(waveform=Recorded, ..) => "recorded"
+  let source = match self.waveform {
+    None => "instrument"
+    Some(Generated(_)) => "generated"
+    Some(Recorded) => "recorded"
   }
   {
     "name": Json(self.name),
@@ -587,20 +588,22 @@ pub fn vocabulary(
 ) -> Vocabulary {
   {
     sounds: [
-      for sound in catalog.sounds() => {
-        {
-          name: sound.name(),
-          description: sound
-          .description()
-          .unwrap_or(
-            match sound.source {
-              Instrument(_) => "host instrument"
-              Sample(_) => "local recording, MIDI \{sound.root.midi()}"
-            },
-          ),
-          source: sound.source,
-        }
-      }
+      ..catalog
+      .instruments()
+      .map(instrument => SoundTerm::{
+        name: instrument.sound.name(),
+        description: instrument.sound.description().unwrap_or("host instrument"),
+        waveform: None,
+      }),
+      ..catalog
+      .samples()
+      .map(sample => SoundTerm::{
+        name: sample.sound.name(),
+        description: sample.sound
+        .description()
+        .unwrap_or("local recording, MIDI \{sample.sound.root.midi()}"),
+        waveform: Some(sample.waveform),
+      }),
     ],
     default_sound: @sound.default_sound.name(),
     signals: @score.SignalShape::all().map(shape => {

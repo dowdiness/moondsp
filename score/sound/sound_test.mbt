@@ -1,7 +1,7 @@
 ///|
 fn slot_of(sound : @sound.Sound) -> Int32 {
   match sound.source {
-    Instrument(slot~) | Sample(slot~, ..) => slot
+    Instrument(slot~) | Sample(slot~) => slot
   }
 }
 
@@ -287,4 +287,25 @@ test "catalogs match by the root pitch of an instrument" {
   assert_eq(add(48.0).find("reed").unwrap().root.midi(), 48.0)
   assert_true(add(48.0).extends_layout(add(48.0)))
   assert_false(add(48.0).extends_layout(add(60.0)))
+}
+
+///|
+test "a catalog has an entry for each of its own sounds, of the right kind" {
+  let catalog = @sound.Catalog::standard()
+    .add_instrument("tick")
+    .add_sample("rain", root=@pitch.RootPitch(53.0))
+  for i, entry in catalog.samples() {
+    assert_eq(entry.slot, i)
+    assert_eq(catalog.sample(entry.sound), Some(entry))
+    assert_eq(catalog.instrument(entry.sound), None)
+  }
+  for entry in catalog.instruments() {
+    assert_eq(catalog.instrument(entry.sound), Some(entry))
+    assert_eq(catalog.sample(entry.sound), None)
+  }
+  for name in ["tick", "rain"] {
+    let sound = catalog.find(name).unwrap()
+    assert_true(catalog.contains(sound))
+    assert_false(@sound.Catalog::standard().contains(sound))
+  }
 }

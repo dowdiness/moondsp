@@ -2,6 +2,7 @@
 /// The resolved score already shares definitions across their uses. Keep
 /// only its nodes and the roots a solo can select, with no parser state.
 priv struct ScoreLayers {
+  catalog : @sound.Catalog
   definitions : ArrayView[LiveDefinition]
   roots : Map[String?, ExprId]
   nodes : ReadOnlyArray[ResolvedMiniExprNode]
@@ -9,6 +10,7 @@ priv struct ScoreLayers {
 
 ///|
 fn ScoreLayers::ScoreLayers(
+  catalog : @sound.Catalog,
   definitions : Array[LiveDefinition],
   expressions : Array[ResolvedMiniExpr],
   body : PlayBody[ExprId],
@@ -24,6 +26,7 @@ fn ScoreLayers::ScoreLayers(
       }
   }
   {
+    catalog,
     definitions: definitions[:],
     roots,
     nodes: [
@@ -157,7 +160,7 @@ fn ScoreLayers::samples(
   self : ScoreLayers,
   selection : Selection,
   section? : String,
-) -> ArrayView[@sound.Sound] {
+) -> ArrayView[@sound.Sample] {
   let roots : Array[LayerUse] = []
   for scope, expr in self.roots {
     if section is None || section == scope {
@@ -171,7 +174,7 @@ fn ScoreLayers::samples(
 fn ScoreLayers::samples_for_roots(
   self : ScoreLayers,
   roots : Array[LayerUse],
-) -> ArrayView[@sound.Sound] {
+) -> ArrayView[@sound.Sample] {
   let first : Map[Int32, SampleUse] = Map([])
   fn add(word : SampleUse) -> Unit {
     let key = word.sample.code()
@@ -239,13 +242,16 @@ fn ScoreLayers::samples_for_roots(
   walk(roots, @list.List([]))
   let ordered = first.values().collect()
   ordered.sort_by((a, b) => a.at.compare(b.at))
-  ordered.map(word => word.sample)[:]
+  ordered.filter_map(word => self.catalog.sample(word.sample))[:]
 }
 
 ///|
 /// Waveforms the selected phrase can use, optionally in one section.
 #internal(offline_rendering)
-pub fn Solo::samples(self : Solo, section? : String) -> ArrayView[@sound.Sound] {
+pub fn Solo::samples(
+  self : Solo,
+  section? : String,
+) -> ArrayView[@sound.Sample] {
   let selection = match self.definition {
     None => Inline
     Some(binding) => Named(binding.name)

@@ -32,7 +32,7 @@ fn CompiledPlayback::collect(
   row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
   match onset.sound.source {
     Instrument(slot~) => row.pool = 1 + slot
-    Sample(slot~, ..) => {
+    Sample(slot~) => {
       row.pool = 0
       row.values[control_index(SampleNumber)] = @control.ControlValue(
         slot.to_double(),
@@ -143,7 +143,7 @@ fn PatternScheduler::dispatch(
     onset.gain = resolve_onset_control(row, Gain, defaults.gain)
     onset.pan = resolve_onset_control(row, Pan, defaults.pan)
     match onset.sound.source {
-      Sample(slot~, ..) => {
+      Sample(slot~) => {
         onset.slice_start = resolve_onset_control(row, Begin, defaults.begin)
         onset.slice_end = resolve_onset_control(row, End, defaults.end)
         let speed = resolve_onset_control(row, Speed, defaults.speed)

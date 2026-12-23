@@ -103,9 +103,19 @@ pub fn Instrument::control(
 }
 
 ///|
+/// A sample of a catalog: the sound a score names, and what loads it. `slot`
+/// is its number in a `SampleStore`.
+#derive(Eq, Debug)
+pub struct Sample {
+  sound : Sound
+  slot : Int32
+  waveform : SampleSource
+}
+
+///|
 /// A snapshot sees only the immutable prefix published to it.
 struct Catalog {
-  samples : ArrayView[Sound]
+  samples : ArrayView[Sample]
   instruments : ReadOnlyArray[Instrument]
 }
 
@@ -145,7 +155,7 @@ pub fn Catalog::standard() -> Catalog {
 
 ///|
 /// The samples in slot order.
-pub fn Catalog::samples(self : Catalog) -> ArrayView[Sound] {
+pub fn Catalog::samples(self : Catalog) -> ArrayView[Sample] {
   self.samples
 }
 
@@ -161,7 +171,7 @@ pub fn Catalog::sounds(self : Catalog) -> Iter[Sound] {
   self.instruments
   .iter()
   .map(instrument => instrument.sound)
-  .concat(self.samples.iter())
+  .concat(self.samples.iter().map(sample => sample.sound))
 }
 
 ///|
@@ -176,7 +186,7 @@ pub fn Catalog::sound_at(self : Catalog, code : Int32) -> Sound {
   if code >= 0 {
     self.instruments[code].sound
   } else {
-    self.samples[-1 - code]
+    self.samples[-1 - code].sound
   }
 }
 
@@ -192,12 +202,20 @@ pub fn Catalog::instrument(self : Catalog, sound : Sound) -> Instrument? {
 }
 
 ///|
+/// The entry of `sound`, when it is a sample of this catalog.
+pub fn Catalog::sample(self : Catalog, sound : Sound) -> Sample? {
+  guard sound.source is Sample(slot~) &&
+    self.samples.get(slot) is Some(sample) &&
+    sample.sound == sound else {
+    return None
+  }
+  Some(sample)
+}
+
+///|
 /// Whether a score that names `sound` can play it here.
 pub fn Catalog::contains(self : Catalog, sound : Sound) -> Bool {
-  match sound.source {
-    Instrument(_) => self.instrument(sound) is Some(_)
-    Sample(slot~, ..) => self.samples.get(slot) == Some(sound)
-  }
+  self.instrument(sound) is Some(_) || self.sample(sound) is Some(_)
 }
 
 ///|
@@ -213,12 +231,12 @@ priv enum AppendStatus {
 /// by `check_name`) so `CatalogBuffer::stage` stays strictly zero-allocation.
 fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
   for sample in self.samples {
-    if sample.codes == codes {
+    if sample.sound.codes == codes {
       return Duplicate
     }
   }
   for sample in standard_samples {
-    if sample.codes == codes {
+    if sample.sound.codes == codes {
       return Duplicate
     }
   }

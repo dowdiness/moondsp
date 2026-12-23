@@ -104,8 +104,8 @@ test "Player::compile collects and loads samples for @score.sample" {
   let base = @sound.Catalog::standard()
   let sample = base.samples()[0]
   let phrase = @score.stack([
-    @score.play(sample),
-    @score.play(sample, pitch=sample.root.midi() + 7.0),
+    @score.play(sample.sound),
+    @score.play(sample.sound, pitch=sample.sound.root.midi() + 7.0),
   ])
   // Without a loader, start fails with Missing(sample)
   let no_loader = test_player(catalog=base)
@@ -164,7 +164,10 @@ test "same-named distinct sections retain their own samples in Cue::samples()" {
   let base = @sound.Catalog::standard()
   let sample = base.samples()[0]
   let song = @song.arrange(
-    [@song.section("A", @score.rest()), @song.section("A", @score.play(sample))],
+    [
+      @song.section("A", @score.rest()),
+      @song.section("A", @score.play(sample.sound)),
+    ],
     bpm=144.0,
   )
   let player = test_player(catalog=base)
@@ -197,7 +200,7 @@ test "parsed Mini patterns and songs request only actually heard samples" {
   let song_text =
     #|song(section("a", 1, note("C4").s("burst piano_c4")), part("p", "a"))
   let catalog = @sound.Catalog::standard()
-  let burst = catalog.find("burst").unwrap()
+  let burst = catalog.sample(catalog.find("burst").unwrap()).unwrap()
   let store = @moondsp.SampleStore(
     max_entries=@sound.SAMPLE_ENTRIES,
     max_frames=FrameCount(64),
@@ -212,17 +215,17 @@ test "parsed Mini patterns and songs request only actually heard samples" {
     default_test_sampler.to_patch()
   })
   let player = Player(ctx, sounds, load_sample=sample => {
-    guard sample == burst && sample.source is Sample(slot~, ..) else {
-      fail("unexpected sample load: " + sample.name())
+    guard sample == burst else {
+      fail("unexpected sample load: " + sample.sound.name())
     }
     assert_true(
       ctx
       .samples()
       .register(
-        id=slot,
+        id=sample.slot,
         FixedArray::make(64, (0.25 : Float)),
         layout=Mono,
-        root_pitch=sample.root,
+        root_pitch=sample.sound.root,
       )
       is None,
     )

@@ -35,11 +35,9 @@ fn burst_at(i : Int32, state : UInt32, rate : Double) -> Float {
 #derive(Debug)
 pub(all) suberror SampleRefused {
   OtherRate(Double)
-  Limit(@sound.Sound, @moondsp.SampleLimit)
-  /// An instrument has no waveform to load.
-  NotASample(@sound.Sound)
+  Limit(@sound.Sample, @moondsp.SampleLimit)
   /// A sample of the waveform is NaN or infinite.
-  NotFinite(@sound.Sound)
+  NotFinite(@sound.Sample)
 }
 
 ///|
@@ -53,10 +51,10 @@ pub impl Show for SampleRefused with fn output(self, logger) {
         Length => "waveform length"
         Memory => "memory"
       }
-      logger <+ "\{sample.name()} exceeds the store's \{what}"
+      logger <+ "\{sample.sound.name()} exceeds the store's \{what}"
     }
-    NotASample(sound) => logger <+ "\{sound.name()} is not a sample"
-    NotFinite(sample) => logger <+ "\{sample.name()} has a non-finite sample"
+    NotFinite(sample) =>
+      logger <+ "\{sample.sound.name()} has a non-finite sample"
   }
 }
 
@@ -108,30 +106,24 @@ pub fn Recording::samples(self : Recording) -> ArrayView[Float] {
 }
 
 ///|
-pub fn recorded() -> Array[@sound.Sound] {
+pub fn recorded() -> Array[@sound.Sample] {
   [
-    for sample in @sound.Catalog::standard().samples() if sample.source
-    is Sample(waveform=Recorded, ..) => sample
+    for sample in @sound.Catalog::standard().samples() if sample.waveform
+    is Recorded => sample
   ]
-}
-
-///|
-fn slot_of(sample : @sound.Sound) -> Int32 raise SampleRefused {
-  guard sample.source is Sample(slot~, ..) else { raise NotASample(sample) }
-  slot
 }
 
 ///|
 fn begin(
   store : @moondsp.SampleStore,
-  sample : @sound.Sound,
+  sample : @sound.Sample,
   length : Int32,
 ) -> Unit raise SampleRefused {
   if store.begin(
-      id=slot_of(sample),
+      id=sample.slot,
       layout=Mono,
       frames=@moondsp.FrameCount(length),
-      root_pitch=sample.root,
+      root_pitch=sample.sound.root,
     )
     is Some(limit) {
     raise Limit(sample, limit)
@@ -141,7 +133,7 @@ fn begin(
 ///|
 fn append(
   store : @moondsp.SampleStore,
-  sample : @sound.Sound,
+  sample : @sound.Sample,
   value : Float,
 ) -> Unit raise SampleRefused {
   match store.append(value) {
@@ -155,7 +147,7 @@ fn append(
 ///|
 fn load_ping(
   store : @moondsp.SampleStore,
-  ping : @sound.Sound,
+  ping : @sound.Sample,
   hz : Double,
 ) -> Unit raise SampleRefused {
   let length = ping_length(hz)
@@ -169,7 +161,7 @@ fn load_ping(
 ///|
 fn load_burst(
   store : @moondsp.SampleStore,
-  burst : @sound.Sound,
+  burst : @sound.Sample,
   hz : Double,
 ) -> Unit raise SampleRefused {
   let length = burst_length(hz)
@@ -188,15 +180,13 @@ fn load_burst(
 pub fn load_generated(
   store : @moondsp.SampleStore,
   rate : @moondsp.SampleRate,
-  samples~ : ArrayView[@sound.Sound] = @sound.Catalog::standard().samples(),
+  samples~ : ArrayView[@sound.Sample] = @sound.Catalog::standard().samples(),
 ) -> Unit raise SampleRefused {
   for sample in samples {
-    match sample.source {
-      Sample(waveform=Generated(Ping), ..) =>
-        load_ping(store, sample, rate.hz())
-      Sample(waveform=Generated(Burst), ..) =>
-        load_burst(store, sample, rate.hz())
-      Sample(waveform=Recorded, ..) | Instrument(_) => ()
+    match sample.waveform {
+      Generated(Ping) => load_ping(store, sample, rate.hz())
+      Generated(Burst) => load_burst(store, sample, rate.hz())
+      Recorded => ()
     }
   }
 }
@@ -205,7 +195,7 @@ pub fn load_generated(
 pub fn Recording::register(
   self : Recording,
   store : @moondsp.SampleStore,
-  sample : @sound.Sound,
+  sample : @sound.Sample,
   rate : @moondsp.SampleRate,
 ) -> Unit raise SampleRefused {
   guard self.rate == rate.hz() else { raise OtherRate(self.rate) }
@@ -217,13 +207,12 @@ pub fn Recording::register(
 /// a copy; use Recording instead when retaining PCM for later registration.
 pub fn register_pcm(
   store : @moondsp.SampleStore,
-  sample : @sound.Sound,
+  sample : @sound.Sample,
   pcm : FixedArray[Float],
   layout~ : @moondsp.PcmLayout,
 ) -> Unit raise SampleRefused {
-  let id = slot_of(sample)
-  let root_pitch = sample.root
-  match store.register(id~, pcm, layout~, root_pitch~) {
+  match
+    store.register(id=sample.slot, pcm, layout~, root_pitch=sample.sound.root) {
     None => ()
     Some(Limit(limit)) => raise Limit(sample, limit)
     Some(NotFinite) => raise NotFinite(sample)

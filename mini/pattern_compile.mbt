@@ -519,11 +519,13 @@ fn validate_pattern_expr(
 ///|
 fn collect_heard_samples(
   expr : @score.PatternExpr,
+  catalog : @sound.Catalog,
   seen : Set[Int32],
-  samples : Array[@sound.Sound],
+  samples : Array[@sound.Sample],
 ) -> Unit {
-  expr.each_heard_sample(sample => {
-    if seen.insert_and_check(sample.code()) {
+  expr.each_heard_sample(sound => {
+    if catalog.sample(sound) is Some(sample) &&
+      seen.insert_and_check(sample.slot) {
       samples.push(sample)
     }
   })
@@ -536,10 +538,10 @@ fn prepare_pattern(
 ) -> ComposedScore raise SourceProblem {
   let expr = pattern.expr()
   let seen : Set[Int32] = Set([])
-  let samples : Array[@sound.Sound] = []
+  let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
   validate_pattern_expr(expr, catalog, visits, 0)
-  collect_heard_samples(expr, seen, samples)
+  collect_heard_samples(expr, catalog, seen, samples)
   {
     body: Pattern(expr),
     info: {
@@ -562,7 +564,7 @@ fn prepare_song(
 ) -> ComposedScore raise SourceProblem {
   let expr_song = song.map(@score.Pattern::expr)
   let seen : Set[Int32] = Set([])
-  let samples : Array[@sound.Sound] = []
+  let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
   let visited_sections : Array[@song.Section[@score.PatternExpr]] = []
   let outline : Array[PartOutline] = []
@@ -573,7 +575,7 @@ fn prepare_song(
       for layer in section.layers() {
         let expr = layer.content()
         validate_pattern_expr(expr, catalog, visits, 0)
-        collect_heard_samples(expr, seen, samples)
+        collect_heard_samples(expr, catalog, seen, samples)
       }
     }
     outline.push({

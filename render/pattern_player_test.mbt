@@ -2,7 +2,7 @@
 test "Player::compile(@score.Pattern) matches @render.music bit-for-bit across combinators" {
   let bass = @sound.Catalog::standard().find("bass").unwrap()
   let pluck = @sound.Catalog::standard().find("pluck").unwrap()
-  let sample = @sound.Catalog::standard().samples()[0]
+  let sample = @sound.Catalog::standard().samples()[0].sound
   let melody = @score.sequence([
       @score.play(pluck, pitch=60.0),
       @score.rest(),

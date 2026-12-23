@@ -36,7 +36,7 @@ fn sample_store_init_with(
 ///|
 /// The built-in bank by sample number, built once so loading on the audio
 /// thread reads it without allocating.
-let bank : ArrayView[@sound.Sound] = @sound.Catalog::standard().samples()
+let bank : ArrayView[@sound.Sample] = @sound.Catalog::standard().samples()
 
 ///|
 #export_name("sample_layout_stage")
@@ -71,7 +71,7 @@ pub fn sample_bank_count() -> Int32 {
 /// The name of bank sample `entry`, or "" outside the bank.
 fn sample_bank_name(entry : Int32) -> String {
   if entry >= 0 && entry < bank.length() {
-    bank[entry].name()
+    bank[entry].sound.name()
   } else {
     ""
   }
@@ -100,9 +100,7 @@ fn pcm_layout(channels : Int32) -> @moondsp.PcmLayout? {
 #export_name("sample_reserve")
 pub fn sample_reserve(entry : Int32, frames : Int32, channels : Int32) -> Int32 {
   guard pcm_layout(channels) is Some(layout) else { return 2 }
-  guard entry >= 0 &&
-    entry < bank.length() &&
-    bank[entry].source is Sample(waveform=Recorded, ..) else {
+  guard entry >= 0 && entry < bank.length() && bank[entry].waveform is Recorded else {
     return 1
   }
   guard playback_host.state.store() is Some(samples) else { return 4 }
@@ -146,7 +144,7 @@ pub fn sample_load_begin(
       id=entry,
       layout~,
       frames=FrameCount(frames),
-      root_pitch=sample.root,
+      root_pitch=sample.sound.root,
     ),
   )
 }

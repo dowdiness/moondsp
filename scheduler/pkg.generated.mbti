@@ -59,13 +59,12 @@ pub suberror ReplaceError {
 
 #derive(@debug.Debug)
 pub(all) suberror SampleError {
-  ForeignCatalog(@sound.Sound)
-  Missing(@sound.Sound)
-  NotInstalled(@sound.Sound)
-  LoadFailed(@sound.Sound, Error)
+  Missing(@sound.Sample)
+  NotInstalled(@sound.Sample)
+  LoadFailed(@sound.Sample, Error)
 }
 pub fn SampleError::message(Self) -> String
-pub fn SampleError::sample(Self) -> @sound.Sound
+pub fn SampleError::sample(Self) -> @sound.Sample
 pub impl Show for SampleError
 
 #derive(Eq, @debug.Debug)

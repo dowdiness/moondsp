@@ -8,7 +8,7 @@ pub enum ScoreLayout {
 ///|
 priv enum ScoreSources {
   Mini(ScoreLayers)
-  Composed(Array[@sound.Sound])
+  Composed(Array[@sound.Sample])
 }
 
 ///|
@@ -67,7 +67,7 @@ pub fn ScoreInfo::warnings(self : ScoreInfo) -> ArrayView[SourceWarning] {
 /// Distinct waveforms in source order. Repeating phrases use the
 /// instruments heard at note onsets. A varying or overly expensive
 /// repetition keeps every possible choice available to the player.
-pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@sound.Sound] {
+pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@sound.Sample] {
   match self.sources {
     Mini(layers) => layers.samples(All)
     Composed(samples) => samples[:]

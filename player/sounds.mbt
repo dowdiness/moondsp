@@ -697,10 +697,10 @@ fn scheduler_with_sounds(
 /// writing the wrong slot, or after forgetting to commit the waveform.
 fn ensure_waveform(
   store : @moondsp.SampleStore,
-  sample : @sound.Sound,
-  load : ((@sound.Sound) -> Unit raise)?,
+  sample : @sound.Sample,
+  load : ((@sound.Sample) -> Unit raise)?,
 ) -> Unit raise SampleError {
-  guard sample.source is Sample(slot=id, ..) else { raise Missing(sample) }
+  let id = sample.slot
   if store.has(id~) {
     return
   }

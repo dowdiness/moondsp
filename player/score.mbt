@@ -224,7 +224,7 @@ pub fn Cue::solo(
 
 ///|
 /// Waveforms needed by this cue, restricted to its selection.
-pub fn Cue::samples(self : Cue) -> ArrayView[@sound.Sound] {
+pub fn Cue::samples(self : Cue) -> ArrayView[@sound.Sample] {
   self.selection.samples
 }
 

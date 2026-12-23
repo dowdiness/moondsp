@@ -63,10 +63,10 @@ pub(all) suberror RenderFailure {
   Endless
   PastTransport(@time.Rational)
   InvalidEnding(@offline.Ending)
-  MissingSample(@sound.Sound)
-  UndecodableSample(@sound.Sound, @flac.FlacError)
-  UnusableSample(@sound.Sound, @sounds.SampleRefused)
-  InvalidRecording(@sound.Sound, String)
+  MissingSample(@sound.Sample)
+  UndecodableSample(@sound.Sample, @flac.FlacError)
+  UnusableSample(@sound.Sample, @sounds.SampleRefused)
+  InvalidRecording(@sound.Sample, String)
   UnloadableBank(@sounds.SampleRefused)
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
@@ -89,13 +89,13 @@ pub impl Show for RenderFailure with fn to_string(self) {
     Endless => "the score does not end: pass --cycles"
     PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
     InvalidEnding(ending) => "\{@offline.RenderError::InvalidEnding(ending)}"
-    MissingSample(sample) => "missing sample '\{sample.name()}'"
+    MissingSample(sample) => "missing sample '\{sample.sound.name()}'"
     UndecodableSample(sample, error) =>
-      "cannot decode sample '\{sample.name()}': \{@debug.to_string(error)}"
+      "cannot decode sample '\{sample.sound.name()}': \{@debug.to_string(error)}"
     InvalidRecording(sample, reason) =>
-      "cannot use sample '\{sample.name()}': \{reason}"
+      "cannot use sample '\{sample.sound.name()}': \{reason}"
     UnusableSample(sample, error) =>
-      "cannot use sample '\{sample.name()}': \{error}"
+      "cannot use sample '\{sample.sound.name()}': \{error}"
     UnloadableBank(error) => "cannot load the samples: \{error}"
     Start(error) => "\{error}"
     Unplayable(error) => "\{error}"
@@ -150,8 +150,8 @@ pub async fn render(
 ) -> Rendering {
   let store = generated_store(catalog)
   for sample in catalog.samples() {
-    guard sample.source is Sample(waveform=Recorded, ..) else { continue }
-    load(store, sample, read_sample(sample.name()))
+    guard sample.waveform is Recorded else { continue }
+    load(store, sample, read_sample(sample.sound.name()))
   }
   let job = prepare(text, store, catalog~, cycles?, ending~, layers~)
   let (samples, counts) = match on_onset_json {
@@ -266,7 +266,7 @@ fn offline_rate() -> @moondsp.SampleRate {
 ///|
 fn load(
   store : @moondsp.SampleStore,
-  sample : @sound.Sound,
+  sample : @sound.Sample,
   source : (Bytes, @sample_assets.ChannelPolicy)?,
 ) -> Unit raise RenderFailure {
   guard source is Some((bytes, channels)) else { raise MissingSample(sample) }

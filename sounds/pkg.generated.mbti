@@ -11,11 +11,11 @@ import {
 // Values
 pub const MIN_SAMPLE_RATE : Int32 = 36001
 
-pub fn load_generated(@dsp.SampleStore, @dsp.SampleRate, samples? : ArrayView[@sound.Sound]) -> Unit raise SampleRefused
+pub fn load_generated(@dsp.SampleStore, @dsp.SampleRate, samples? : ArrayView[@sound.Sample]) -> Unit raise SampleRefused
 
-pub fn recorded() -> Array[@sound.Sound]
+pub fn recorded() -> Array[@sound.Sample]
 
-pub fn register_pcm(@dsp.SampleStore, @sound.Sound, FixedArray[Float], layout~ : @dsp.PcmLayout) -> Unit raise SampleRefused
+pub fn register_pcm(@dsp.SampleStore, @sound.Sample, FixedArray[Float], layout~ : @dsp.PcmLayout) -> Unit raise SampleRefused
 
 pub fn standard() -> @player.Sounds
 
@@ -23,9 +23,8 @@ pub fn standard() -> @player.Sounds
 #derive(@debug.Debug)
 pub(all) suberror SampleRefused {
   OtherRate(Double)
-  Limit(@sound.Sound, @dsp.SampleLimit)
-  NotASample(@sound.Sound)
-  NotFinite(@sound.Sound)
+  Limit(@sound.Sample, @dsp.SampleLimit)
+  NotFinite(@sound.Sample)
 }
 pub impl Show for SampleRefused
 
@@ -37,7 +36,7 @@ pub fn Recording::frames(Self) -> @dsp.FrameCount
 pub fn Recording::from_mono(FixedArray[Float], @dsp.SampleRate) -> Self
 pub fn Recording::from_stereo(FixedArray[Float], @dsp.SampleRate) -> Self?
 pub fn Recording::layout(Self) -> @dsp.PcmLayout
-pub fn Recording::register(Self, @dsp.SampleStore, @sound.Sound, @dsp.SampleRate) -> Unit raise SampleRefused
+pub fn Recording::register(Self, @dsp.SampleStore, @sound.Sample, @dsp.SampleRate) -> Unit raise SampleRefused
 pub fn Recording::samples(Self) -> ArrayView[Float]
 pub fn Recording::scalar_count(Self) -> @dsp.ScalarCount
 

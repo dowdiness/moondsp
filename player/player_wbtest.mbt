@@ -55,8 +55,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_true(buffer.commit(count=2) is Accepted)
   assert_true(owner.catalog().find("wind") is Some(_))
   assert_true(first.find("wind") is None)
-  let air = first.find("air").unwrap()
-  guard air.source is Sample(slot~, ..) else { fail("air is a sample") }
+  let air = first.sample(first.find("air").unwrap()).unwrap()
   try cue.start() catch {
     Sample(Missing(sample)) => assert_eq(sample, air)
     e => raise e
@@ -66,10 +65,10 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_eq(owner.state(), Empty)
   assert_true(
     store.register(
-      id=slot,
+      id=air.slot,
       [0.0, 1.0, 0.0, -1.0],
       layout=Mono,
-      root_pitch=air.root,
+      root_pitch=air.sound.root,
     )
     is None,
   )
@@ -77,7 +76,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_eq(owner.state(), Playing)
   ignore(owner.compile(input))
   owner.pause()
-  store.clear(id=slot)
+  store.clear(id=air.slot)
   assert_true(raised(() => owner.play()) is Some(PlayError::MissingSample(_)))
   assert_eq(owner.state(), Paused)
 }

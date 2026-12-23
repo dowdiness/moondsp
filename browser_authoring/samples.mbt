@@ -66,7 +66,7 @@ pub fn add_recording(
   match @sample_assets.declare_sample(catalog, name, pitch) {
     Ok(next) => {
       let sample = next.samples()[catalog.samples().length()]
-      added(next, sample.root.midi(), next.samples().length() - 1)
+      added(next, sample.sound.root.midi(), next.samples().length() - 1)
     }
     Err(reason) => refused(reason)
   }

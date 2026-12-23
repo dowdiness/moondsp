@@ -27,7 +27,7 @@ pub enum Source {
   /// A voice pool of its own.
   Instrument(slot~ : Int32)
   /// A waveform the shared sampler plays.
-  Sample(slot~ : Int32, waveform~ : SampleSource)
+  Sample(slot~ : Int32)
 }
 
 ///|
@@ -127,17 +127,21 @@ fn built_in_sample(
   midi : Double,
   description : String,
   waveform : SampleSource,
-) -> Sound {
+) -> Sample {
   {
-    codes: name_codes(name),
-    root: root_of(midi),
-    description: Some(description),
-    source: Sample(slot~, waveform~),
+    sound: {
+      codes: name_codes(name),
+      root: root_of(midi),
+      description: Some(description),
+      source: Sample(slot~),
+    },
+    slot,
+    waveform,
   }
 }
 
 ///|
-let standard_samples : Array[Sound] = [
+let standard_samples : Array[Sample] = [
   built_in_sample(0, "ping", 69, "decaying sine ping", Generated(Ping)),
   built_in_sample(1, "burst", 60, "short noise burst", Generated(Burst)),
   built_in_sample(2, "piano_c2", 36, "grand piano, C2", Recorded),
@@ -156,8 +160,12 @@ fn recording(
   slot : Int32,
   codes : Array[Int32],
   root : @pitch.RootPitch,
-) -> Sound {
-  { codes, root, description: None, source: Sample(slot~, waveform=Recorded), }
+) -> Sample {
+  {
+    sound: { codes, root, description: None, source: Sample(slot~), },
+    slot,
+    waveform: Recorded,
+  }
 }
 
 ///|
@@ -185,7 +193,7 @@ pub fn Sound::description(self : Sound) -> String? {
 pub fn Sound::code(self : Sound) -> Int32 {
   match self.source {
     Instrument(slot~) => slot
-    Sample(slot~, ..) => -1 - slot
+    Sample(slot~) => -1 - slot
   }
 }
 

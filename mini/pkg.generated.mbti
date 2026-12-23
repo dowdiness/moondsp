@@ -305,7 +305,7 @@ pub fn ScoreInfo::end(Self) -> @time.Rational?
 pub fn ScoreInfo::layout(Self) -> ScoreLayout
 pub fn ScoreInfo::master(Self) -> MasterConfig
 pub fn ScoreInfo::outline(Self) -> ArrayView[PartOutline]
-pub fn ScoreInfo::samples(Self) -> ArrayView[@sound.Sound]
+pub fn ScoreInfo::samples(Self) -> ArrayView[@sound.Sample]
 pub fn ScoreInfo::solos(Self) -> Array[Solo]
 pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
 
@@ -337,13 +337,13 @@ pub struct Solo {
 pub fn Solo::belongs_to(Self, ScoreInfo) -> Bool
 pub fn Solo::definition(Self) -> @identity.DefinitionId?
 pub fn Solo::name(Self) -> String?
-pub fn Solo::samples(Self, section? : String) -> ArrayView[@sound.Sound]
+pub fn Solo::samples(Self, section? : String) -> ArrayView[@sound.Sample]
 pub fn Solo::used_in(Self, section? : String) -> Bool
 
 pub struct SoundTerm {
   name : String
   description : String
-  source : @sound.Source
+  waveform : @sound.SampleSource?
 }
 pub impl @json.ToJson for SoundTerm
 

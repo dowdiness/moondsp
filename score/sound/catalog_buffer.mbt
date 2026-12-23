@@ -86,7 +86,8 @@ pub fn CatalogBuffer::stage(
   let slot = prefix.samples.length()
   if index < self.published {
     let sample = self.prefixes[self.published].samples[slot]
-    guard sample.root.midi() == root_midi && sample.codes == name_codes else {
+    guard sample.sound.root.midi() == root_midi &&
+      sample.sound.codes == name_codes else {
       return PrefixMismatch
     }
   } else {
@@ -101,12 +102,12 @@ pub fn CatalogBuffer::stage(
       Full => return BankFull
       Available => ()
     }
-    let sample = self.prefixes[index + 1].samples[slot]
-    sample.codes.clear()
+    let { sound, .. } = self.prefixes[index + 1].samples[slot]
+    sound.codes.clear()
     for i in 0..<name_codes.length() {
-      sample.codes.push(name_codes[i])
+      sound.codes.push(name_codes[i])
     }
-    sample.root = @pitch.RootPitch::assume_valid(root_midi)
+    sound.root = @pitch.RootPitch::assume_valid(root_midi)
   }
   self.batch = self.progress[index]
   Accepted

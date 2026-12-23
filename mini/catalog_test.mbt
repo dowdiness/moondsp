@@ -14,7 +14,7 @@ test "sample requirements follow only the played definitions and reuse shared sa
   guard draft.check_playback_within(window) is Ok(info) else {
     fail("the score should be playable")
   }
-  assert_eq(info.samples().map(sample => sample.name()), [
+  assert_eq(info.samples().map(sample => sample.sound.name()), [
     "ping", "rain_1", "mbira_e3",
   ])
 }
@@ -25,7 +25,7 @@ test "an explicit empty catalog never searches the factory bank" {
   assert_true(
     @mini.vocabulary(catalog~).sounds
     .iter()
-    .all(sound => sound.source is Instrument(_)),
+    .all(sound => sound.waveform is None),
   )
   for text in ["s(\"ping\")", "note(\"A4\").s(\"piano_c4\")"] {
     assert_true(@mini.Draft(text, catalog~).state().diagnostic() is Some(_))
@@ -188,7 +188,7 @@ test "waveform requirements agree with attacks over two complete cycles" {
         let samples = info.samples()
         assert_eq(samples.length(), expected.length(), msg=source)
         for sample in samples {
-          assert_true(expected.contains(sample.name()), msg=source)
+          assert_true(expected.contains(sample.sound.name()), msg=source)
         }
       }
     }

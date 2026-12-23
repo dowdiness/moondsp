@@ -53,7 +53,7 @@ pub impl Show for ControlLookupError
 #derive(Eq, @debug.Debug)
 pub suberror PlayError {
   NoSong
-  MissingSample(@sound.Sound)
+  MissingSample(@sound.Sample)
   Faulted(FaultReason)
 }
 pub impl Show for PlayError
@@ -118,7 +118,7 @@ pub struct Cue {
   // private fields
 }
 pub fn Cue::replace(Self) -> Unit raise ReplaceError
-pub fn Cue::samples(Self) -> ArrayView[@sound.Sound]
+pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
 pub fn Cue::score(Self) -> Score
 pub fn Cue::solo(Self, @mini.Solo, part? : (@identity.OccurrenceId, Int64)) -> Self?
 pub fn Cue::start(Self) -> Unit raise StartError
@@ -203,7 +203,7 @@ pub enum PlayState {
 pub struct Player {
   // private fields
 }
-pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader, load_sample? : (@sound.Sound) -> Unit raise) -> Self raise SetupError
+pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader, load_sample? : (@sound.Sample) -> Unit raise) -> Self raise SetupError
 pub fn Player::apply_controls(Self, InstrumentControlBatch) -> @graph.ControlStatus
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double

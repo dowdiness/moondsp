@@ -100,7 +100,7 @@ fn assert_heard_samples_match(source : String) -> Unit raise {
   let expected = PreparedScore::from_pattern(pattern)
     .info()
     .samples()
-    .map(s => s.name())
+    .map(s => s.sound.name())
   let actual = heard_sample_names(pattern)
   expected.sort()
   actual.sort()
@@ -452,7 +452,7 @@ test "PatternExpr::each_heard_sample decomposes independent layers on onset budg
   let slow_1024 = parse("s(\"piano_c4\").gate(0) + s(\"burst\").slow(1024)")
   let prepared = PreparedScore::from_pattern(slow_1024)
   ignore(compile_prepared_to_score(prepared))
-  assert_eq(prepared.info().samples().map(s => s.name()), ["burst"])
+  assert_eq(prepared.info().samples().map(s => s.sound.name()), ["burst"])
   assert_eq(heard_sample_names(slow_1024), ["burst"])
 
   // Even beyond ONSET_WORK_LIMIT on the slow branch itself, muted siblings stay pruned.

@@ -12,8 +12,8 @@ fn burst_player(
   )
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store)
   @player.Player(ctx, @sounds.standard(), load_sample=sample => {
-    requests.push(sample.name())
-    if sample.source is Sample(waveform=Recorded, ..) {
+    requests.push(sample.sound.name())
+    if sample.waveform is Recorded {
       raise HostOffline
     }
     @sounds.load_generated(store, rate, samples=[sample])
@@ -36,7 +36,7 @@ test "only instruments selected at note onsets need a waveform" {
     let full = p.compile(source)
     let keys = full.solo(full.score().info.solos()[0]).unwrap()
     for cue in [full, keys] {
-      assert_eq(cue.samples().map(s => s.name()), ["burst"], msg=source)
+      assert_eq(cue.samples().map(s => s.sound.name()), ["burst"], msg=source)
       cue.start()
       let take = @render.capture(p, Cycles(1))
       assert_eq(take.samples(), @render.audio(source).samples(), msg=source)
@@ -123,7 +123,7 @@ test "instrument choices follow the notes through time and layered assignments" 
     ] {
     let source = "bpm(960); " + phrase
     let cue = p.compile(source)
-    assert_eq(cue.samples().map(s => s.name()), expected, msg=phrase)
+    assert_eq(cue.samples().map(s => s.sound.name()), expected, msg=phrase)
     cue.start()
     let actual = @render.capture(p, Cycles(2))
     assert_eq(
@@ -153,7 +153,7 @@ test "the occurrence of a shared phrase selects its own instrument pattern" {
       (cue.solo(left).unwrap(), ["burst"]),
       (cue.solo(right).unwrap(), ["ping", "burst"]),
     ] {
-    assert_eq(play.samples().map(s => s.name()), samples)
+    assert_eq(play.samples().map(s => s.sound.name()), samples)
   }
 }
 
@@ -280,7 +280,7 @@ test "each layer chooses its own instrument from the same pattern" {
       (all.solo(second).unwrap(), ["ping"], right),
       (all.solo(both).unwrap(), ["burst", "ping"], source),
     ] {
-    assert_eq(cue.samples().map(s => s.name()), expected)
+    assert_eq(cue.samples().map(s => s.sound.name()), expected)
     cue.start()
     assert_eq(
       @render.capture(p, Cycles(1)).samples(),

@@ -10,7 +10,7 @@ pub struct Player {
   priv instrument_pools : ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]]
   priv scheduler : @scheduler.PatternScheduler
   priv mark_samples : () -> Unit
-  priv load_sample : ((@sound.Sound) -> Unit raise)?
+  priv load_sample : ((@sound.Sample) -> Unit raise)?
   priv context : @moondsp.DspContext
   priv bus : @master.Bus
   priv mut gain : Float
@@ -31,7 +31,7 @@ pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
   catalog? : &@sound.CatalogReader,
-  load_sample? : (@sound.Sound) -> Unit raise,
+  load_sample? : (@sound.Sample) -> Unit raise,
 ) -> Player raise SetupError {
   let catalog : &@sound.CatalogReader = match catalog {
     None => (sounds.catalog() : &@sound.CatalogReader)
@@ -265,7 +265,7 @@ pub impl Show for ReplaceError with fn output(self, logger) {
 #derive(Eq, Debug)
 pub suberror PlayError {
   NoSong
-  MissingSample(@sound.Sound)
+  MissingSample(@sound.Sample)
   Faulted(FaultReason)
 }
 
@@ -305,7 +305,7 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 priv struct Selection {
   score : Score
   playback : @scheduler.ExecutableScore
-  samples : ArrayView[@sound.Sound]
+  samples : ArrayView[@sound.Sample]
 }
 
 ///|
@@ -344,10 +344,10 @@ pub impl Show for StartError with fn output(self, logger) {
 fn Player::missing_sample(
   self : Player,
   selection : Selection,
-) -> @sound.Sound? {
+) -> @sound.Sample? {
   let store = self.context.samples()
   for sample in selection.samples {
-    if sample.source is Sample(slot~, ..) && !store.has(id=slot) {
+    if !store.has(id=sample.slot) {
       return Some(sample)
     }
   }

@@ -69,7 +69,7 @@ pub fn play_keys(player : @player.Player) -> Unit raise {
   )
   let keys = song.score().info.solos()[0]
   let cue = song.solo(keys).unwrap()
-  assert_eq(cue.samples().map(sample => sample.name()), ["ping"])
+  assert_eq(cue.samples().map(sample => sample.sound.name()), ["ping"])
   cue.start()
 }
 ```
