@@ -293,44 +293,10 @@ test "a player counts the non-finite samples its last block replaced" {
 }
 
 ///|
-test "a player counts the non-finite samples its voices' graphs replaced" {
-  // Every sample of the graph overflows: 1e308 times the note's frequency
-  // is infinite, and that times the envelope is NaN or infinite. The graph
-  // replaces each, so the player's own output is silent. At 1000 BPM a
-  // note every 180 samples splits the second and third blocks at an onset.
-  let instrument = () => {
-    try! VoicePatch::build(voices=1, b => {
-      let loud = b
-        .constant(1.0e308)
-        .gain(b.bind(Note, default=1.0, unit=MidiToHz))
-      let env = b.adsr(
-        attack=0.01,
-        decay=0.1,
-        sustain=0.7,
-        release=0.3,
-        gate=b.gate(Gate),
-      )
-      loud * env
-    })
-  }
-  let ctx = @moondsp.DspContext(
-    sample_rate=@moondsp.SampleRate(48000.0),
-    block_size=128,
-  )
-  let sounds = Sounds(drum=test_drum, instrument=_ => instrument(), sampler=() => {
-    default_test_sampler.to_patch()
-  })
-  let player = Player(ctx, sounds)
-  tracked(player, "bpm(1000); note(\"60*64\")").start()
-  for _ in 0..<3 {
-    render_blocks(player, 1)
-    assert_eq(output_energy(), 0.0)
-    assert_eq(player.last_sanitized_count(), 128)
-  }
-}
-
-///|
-test "a player stops counting a voice's replaced samples once the voice stops" {
+/// A player whose notes overflow on every sample while they sound: 1e308
+/// times the note's frequency is infinite, and that times the envelope is NaN
+/// or infinite. The graph replaces each, so the player's output is silent.
+fn overflowing_player() -> Player raise {
   let instrument = () => {
     try! VoicePatch::build(voices=1, b => {
       let loud = b
@@ -350,10 +316,30 @@ test "a player stops counting a voice's replaced samples once the voice stops" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let sounds = Sounds(drum=test_drum, instrument=_ => instrument(), sampler=() => {
-    default_test_sampler.to_patch()
-  })
-  let player = Player(ctx, sounds)
+  Player(
+    ctx,
+    Sounds(drum=test_drum, instrument=_ => instrument(), sampler=() => {
+      default_test_sampler.to_patch()
+    }),
+  )
+}
+
+///|
+test "a player counts the non-finite samples its voices' graphs replaced" {
+  // At 1000 BPM a note every 180 samples splits the second and third blocks
+  // at an onset.
+  let player = overflowing_player()
+  tracked(player, "bpm(1000); note(\"60*64\")").start()
+  for _ in 0..<3 {
+    render_blocks(player, 1)
+    assert_eq(output_energy(), 0.0)
+    assert_eq(player.last_sanitized_count(), 128)
+  }
+}
+
+///|
+test "a player stops counting a voice's replaced samples once the voice stops" {
+  let player = overflowing_player()
   tracked(player, "bpm(120); note(\"60 ~ ~ ~\").gate(0.05)").start()
   render_blocks(player, 1)
   assert_eq(player.last_sanitized_count(), 128)
