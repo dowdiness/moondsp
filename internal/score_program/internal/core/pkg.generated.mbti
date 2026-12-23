@@ -252,11 +252,15 @@ pub fn next_entry(Performance) -> Bool
 
 pub fn next_grant(Arena) -> Int32
 
+pub fn occurrence(ScoreQuery) -> Int32
+
 pub fn occurrence_count(Program) -> Int32
 
 pub fn onset_numerator(@clock_grid.Position) -> Int64
 
 pub fn onset_work(Program) -> Int32
+
+pub fn part_repetition(ScoreQuery) -> Int64
 
 pub fn passes(ScoreQuery) -> Int32
 

@@ -325,6 +325,7 @@ pub struct ScoreInfo {
   // private fields
 }
 pub fn ScoreInfo::bpm(Self) -> Double
+pub fn ScoreInfo::definitions(Self) -> Array[(Int64, String)]
 pub fn ScoreInfo::delay(Self) -> DelayConfig
 pub fn ScoreInfo::end(Self) -> @time.Rational?
 pub fn ScoreInfo::layout(Self) -> ScoreLayout

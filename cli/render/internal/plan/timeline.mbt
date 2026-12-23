@@ -34,13 +34,9 @@ fn FrameWindow::intersect(
 }
 
 ///|
-pub fn FrameWindow::contains(self : FrameWindow, sample : Int64) -> Bool {
-  sample >= self.start.to_int64() && sample < self.end.to_int64()
-}
-
-///|
 #derive(Eq, @debug.Debug)
 pub struct PartRun {
+  part_index : Int32
   part : @mini.PartOutline
   repetition : Int64
   window : FrameWindow
@@ -97,17 +93,13 @@ pub fn RenderSpec::RenderSpec(
   let solos = if layers { info.solos() } else { [] }
   let parts = info.outline()
   let repeats = info.layout() is Song(_, repeat=true)
-  let first_pass = parts
-    .iter()
-    .filter_map(part => {
-      FrameWindow::intersect(part.span.begin, part.span.end_, sample_at, limit).map(window => {
-          part,
-          repetition: 1L,
-          window,
-        },
-      )
-    })
-    .collect()
+  let first_pass : Array[PartRun] = []
+  for part_index, part in parts {
+    if FrameWindow::intersect(part.span.begin, part.span.end_, sample_at, limit)
+      is Some(window) {
+      first_pass.push({ part_index, part, repetition: 1L, window, })
+    }
+  }
   {
     layout: info.layout(),
     tempo,
@@ -131,7 +123,9 @@ pub fn RenderSpec::silence_checks_for(
     return [||]
   }
   let parts = [
-    for part in self.parts if solo.used_in(section=part.section) => part
+    for part_index, part in self.parts if solo.used_in(section=part.section) => {
+      (part_index, part)
+    }
   ]
   guard !parts.is_empty() else { return [||] }
   let sample_at = self.sample_at
@@ -152,7 +146,7 @@ pub fn RenderSpec::silence_checks_for(
         repetition += 1L
         index = 0
       }
-      let part = parts[index]
+      let (part_index, part) = parts[index]
       index += 1
       guard part.span.begin.checked_add(offset) is Some(begin) &&
         part.span.end_.checked_add(offset) is Some(end_) &&
@@ -160,7 +154,7 @@ pub fn RenderSpec::silence_checks_for(
         window.coverage is Complete else {
         continue
       }
-      break Some({ part, repetition, window, })
+      break Some({ part_index, part, repetition, window, })
     }
   })
 }

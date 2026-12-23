@@ -83,15 +83,18 @@ def check_root_and_reopen(cli, folder):
     assert (wav.read_bytes(), events.read_bytes()) == original
     [event] = map(json.loads, events.read_text().splitlines())
     assert event == {
-        "type": "onset",
         "seq": 0,
         "sample": 0,
-        "sample_rate": RATE,
+        "seconds": 0,
         "kind": "play",
         "sound": "breath",
         "pitch": 69,
+        "note": "A4",
+        "part": None,
+        "layers": [],
         "playback": {
             "duration_samples": 96000,
+            "duration_seconds": 2,
             "gain": 1,
             "pan": 0,
             "slice": {"start": 0, "end": 1, "rate": 1},

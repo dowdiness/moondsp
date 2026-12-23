@@ -10,8 +10,45 @@ fn push_test_onset(
   block.used += 1
   if i < block.frames.length() {
     block.frames[i] = frame
-    block.sounds[i] = sound
+    match sound {
+      Hit(drum) => {
+        block.drums[i] = drum
+        block.samples[i] = None
+        block.pitches[i] = 0.0 / 0.0
+      }
+      Note(instrument, pitch~) => {
+        block.instruments[i] = instrument
+        block.samples[i] = None
+        block.pitches[i] = pitch
+      }
+      Play(sample, pitch~) => {
+        block.samples[i] = Some(sample)
+        block.pitches[i] = pitch
+      }
+    }
     block.playbacks[i] = playback
+  }
+}
+
+///|
+#cfg(target="native")
+fn empty_onset_block() -> OnsetBlock {
+  let capacity = 2 * @mini.MAX_EVENTS_PER_QUERY
+  {
+    used: 0,
+    previous: 0,
+    frames: FixedArray::make(capacity, 0),
+    drums: FixedArray::make(capacity, Kick),
+    instruments: FixedArray::make(capacity, @sound.Instrument::default()),
+    samples: FixedArray::make(capacity, None),
+    pitches: FixedArray::make(capacity, 0.0 / 0.0),
+    playbacks: FixedArray::make(capacity, @player.OnsetPlayback::empty()),
+    part_indices: FixedArray::make(capacity, -1),
+    repetitions: FixedArray::make(capacity, 0L),
+    layer_counts: FixedArray::make(capacity, 0),
+    layer_serials: FixedArray::make(capacity * @player.MAX_BINDING_DEPTH, 0L),
+    outline: [],
+    definitions: Map([]),
   }
 }
 
@@ -241,14 +278,29 @@ async test "carried and fresh onsets share the next block without gaps" {
 }
 
 ///|
-test "onset_line serializes empty playback snapshot with null fields" {
-  let line = onset_line(0, 0, Hit(Kick), @player.OnsetPlayback::empty())
+test "onset_line serializes lean row with null fields for empty playback" {
+  let line = onset_line(
+    0,
+    0,
+    Hit(Kick),
+    Pattern,
+    [],
+    @player.OnsetPlayback::empty(),
+  )
   guard @json.parse(line)
     is {
-      "type": String("onset"),
+      "seq": Number(0.0, ..),
+      "sample": Number(0.0, ..),
+      "seconds": Number(0.0, ..),
       "kind": String("hit"),
+      "sound": String("bd"),
+      "pitch": Null,
+      "note": Null,
+      "part": Null,
+      "layers": Array([]),
       "playback": {
         "duration_samples": Number(0.0, ..),
+        "duration_seconds": Number(0.0, ..),
         "gain": Null,
         "pan": Null,
         "slice": Null,
@@ -258,6 +310,18 @@ test "onset_line serializes empty playback snapshot with null fields" {
     } else {
     fail("unexpected onset line: \{line}")
   }
+  assert_false(line.contains("\"type\""))
+  assert_false(line.contains("\"sample_rate\""))
+}
+
+///|
+test "midi_note_name formats integer MIDI pitches and returns null otherwise" {
+  assert_eq(midi_note_name(60.0), Json::string("C4"))
+  assert_eq(midi_note_name(69.0), Json::string("A4"))
+  assert_eq(midi_note_name(61.0), Json::string("C#4"))
+  assert_eq(midi_note_name(0.0), Json::string("C-1"))
+  assert_eq(midi_note_name(60.5), Json::null())
+  assert_eq(midi_note_name(0.0 / 0.0), Json::null())
 }
 
 ///|
@@ -268,6 +332,8 @@ test "event export rejects non-finite pitches" {
         1,
         10,
         Note(@sound.Instrument::pluck(), pitch~),
+        Pattern,
+        [],
         @player.OnsetPlayback::empty(),
       )
     catch {
@@ -282,7 +348,7 @@ test "event export rejects non-finite pitches" {
 ///|
 #cfg(target="native")
 async test "a full block keeps ties, checks order across drains and never emits a partial overflow" {
-  let buffer = OnsetBlock()
+  let buffer = empty_onset_block()
   let n = buffer.frames.length()
   let rows = []
   for _ in 0..<n {
@@ -297,7 +363,7 @@ async test "a full block keeps ties, checks order across drains and never emits 
   } noraise {
     _ => fail("expected invalid order")
   }
-  let overflow = OnsetBlock()
+  let overflow = empty_onset_block()
   for _ in 0..<(n + 1) {
     push_test_onset(overflow, 11, Hit(Kick))
   }
@@ -506,7 +572,7 @@ async test "onset events distinguishes gate duration, gain, pan, simultaneous no
 ///|
 #cfg(target="native")
 async test "onset block serializes absent playback fields as null" {
-  let block = OnsetBlock()
+  let block = empty_onset_block()
   let rows = []
   push_test_onset(block, 0, Hit(Kick))
   block.drain(1, line => rows.push(line))
@@ -575,4 +641,304 @@ async test "onset events reflects loopAt tempo fitting and hold duration" {
     fail("unexpected hold row: \{hold_rows[0]}")
   }
   assert_eq(hold_dur, 4896.0)
+}
+
+///|
+#cfg(target="native")
+async test "onset events separates two layers sharing the same sound and pitch without changing WAV" {
+  let source =
+    #|bpm(120);
+    #|let a = note("c4").s("triangle");
+    #|let b = note("c4").s("triangle");
+    #|stack(a, b)
+  let bank = factory_sources()
+  let plain = render(source, name => bank.get(name), cycles=Cycles(1))
+  let rows = []
+  let traced = render(source, name => bank.get(name), cycles=Cycles(1), on_onset_json=line => {
+    rows.push(line)
+  })
+  assert_eq(traced.samples, plain.samples)
+  assert_eq(traced.stats.onsets, plain.stats.onsets)
+  assert_eq(rows.length(), 2)
+  guard @json.parse(rows[0])
+    is {
+      "sample": Number(0.0, ..),
+      "seconds": Number(0.0, ..),
+      "sound": String("triangle"),
+      "pitch": Number(60.0, ..),
+      "note": String("C4"),
+      "part": Null,
+      "layers": Array([String("a")]),
+      ..
+    } else {
+    fail("unexpected layer a row: \{rows[0]}")
+  }
+  guard @json.parse(rows[1])
+    is {
+      "sample": Number(0.0, ..),
+      "sound": String("triangle"),
+      "pitch": Number(60.0, ..),
+      "note": String("C4"),
+      "part": Null,
+      "layers": Array([String("b")]),
+      ..
+    } else {
+    fail("unexpected layer b row: \{rows[1]}")
+  }
+}
+
+///|
+#cfg(target="native")
+async test "onset events traces nested lets outer-to-inner and unnamed inline events as empty array" {
+  let source =
+    #|bpm(120);
+    #|let motif = note("e4").s("triangle");
+    #|let lead = motif.fast(2);
+    #|stack(lead, s("bd"))
+  let bank = factory_sources()
+  let rows = []
+  ignore(
+    render(source, name => bank.get(name), cycles=Cycles(1), on_onset_json=line => {
+      rows.push(line)
+    }),
+  )
+  assert_eq(rows.length(), 3)
+  let mut lead_count = 0
+  let mut unnamed_count = 0
+  for line in rows {
+    match @json.parse(line) {
+      {
+        "kind": String("note"),
+        "note": String("E4"),
+        "layers": Array([String("lead"), String("motif")]),
+        "part": Null,
+        ..
+      } => lead_count += 1
+      {
+        "kind": String("hit"),
+        "sound": String("bd"),
+        "pitch": Null,
+        "note": Null,
+        "layers": Array([]),
+        "part": Null,
+        ..
+      } => unnamed_count += 1
+      _ => fail("unexpected nested/unnamed row: \{line}")
+    }
+  }
+  assert_eq(lead_count, 2)
+  assert_eq(unnamed_count, 1)
+}
+
+///|
+#cfg(target="native")
+async test "onset events reports part metadata, 1-based repetition, and local section_cycle for repeated parts" {
+  let source =
+    #|let bass = note("c3").s("triangle");
+    #|song(bpm(120), section("verse", 1, bass), part("v", "verse")).repeat()
+  let bank = factory_sources()
+  let rows = []
+  let mix = render(source, name => bank.get(name), cycles=Cycles(2), on_onset_json=line => {
+    rows.push(line)
+  })
+  assert_eq(mix.stats.onsets, 2)
+  assert_eq(rows.length(), 2)
+  guard @json.parse(rows[0])
+    is {
+      "sample": Number(0.0, ..),
+      "seconds": Number(0.0, ..),
+      "note": String("C3"),
+      "part": {
+        "id": String(id0),
+        "name": String("v"),
+        "section": String("verse"),
+        "repetition": Number(1.0, ..),
+        ..
+      },
+      "layers": Array([String("bass")]),
+      ..
+    } else {
+    fail("unexpected rep 1 row: \{rows[0]}")
+  }
+  guard @json.parse(rows[1])
+    is {
+      "sample": Number(96000.0, ..),
+      "seconds": Number(2.0, ..),
+      "note": String("C3"),
+      "part": {
+        "id": String(id1),
+        "name": String("v"),
+        "section": String("verse"),
+        "repetition": Number(2.0, ..),
+        ..
+      },
+      "layers": Array([String("bass")]),
+      ..
+    } else {
+    fail("unexpected rep 2 row: \{rows[1]}")
+  }
+  assert_eq(id0, id1)
+}
+
+///|
+#cfg(target="native")
+async test "onset events and section stats distinguish overlapping song parts" {
+  let source =
+    #|let a = note("c4").s("triangle");
+    #|let b = note("g4").s("triangle");
+    #|song(
+    #|  bpm(120),
+    #|  section("s1", 2, a),
+    #|  section("s2", 1, b),
+    #|  part("intro", "s1", 0),
+    #|  part("bridge", "s2", 1/2)
+    #|)
+  let bank = factory_sources()
+  let rows = []
+  let mix = render(source, name => bank.get(name), on_onset_json=line => {
+    rows.push(line)
+  })
+  assert_eq(rows.length(), 3)
+  assert_eq(mix.sections.length(), 2)
+  assert_eq(mix.sections[0].part, "intro")
+  assert_eq(mix.sections[0].name, "s1")
+  assert_eq(mix.sections[0].stats.onsets, 2)
+  assert_eq(mix.sections[1].part, "bridge")
+  assert_eq(mix.sections[1].name, "s2")
+  assert_eq(mix.sections[1].stats.onsets, 1)
+  guard @json.parse(rows[0])
+    is {
+      "sample": Number(0.0, ..),
+      "part": {
+        "name": String("intro"),
+        "section": String("s1"),
+        "repetition": Number(1.0, ..),
+        ..
+      },
+      "layers": Array([String("a")]),
+      ..
+    } else {
+    fail("unexpected overlap row 0: \{rows[0]}")
+  }
+  guard @json.parse(rows[1])
+    is {
+      "sample": Number(48000.0, ..),
+      "seconds": Number(1.0, ..),
+      "part": {
+        "name": String("bridge"),
+        "section": String("s2"),
+        "repetition": Number(1.0, ..),
+        ..
+      },
+      "layers": Array([String("b")]),
+      ..
+    } else {
+    fail("unexpected overlap row 1: \{rows[1]}")
+  }
+  guard @json.parse(rows[2])
+    is {
+      "sample": Number(96000.0, ..),
+      "seconds": Number(2.0, ..),
+      "part": {
+        "name": String("intro"),
+        "section": String("s1"),
+        "repetition": Number(1.0, ..),
+        ..
+      },
+      "layers": Array([String("a")]),
+      ..
+    } else {
+    fail("unexpected overlap row 2: \{rows[2]}")
+  }
+}
+
+///|
+#cfg(target="native")
+async test "onset events emits null note for microtonal pitches" {
+  let bank = factory_sources()
+  let rows = []
+  ignore(
+    render(
+      "bpm(120); note(\"60.5\").s(\"triangle\")",
+      name => bank.get(name),
+      cycles=Cycles(1),
+      on_onset_json=line => rows.push(line),
+    ),
+  )
+  assert_eq(rows.length(), 1)
+  guard @json.parse(rows[0]) is { "pitch": Number(60.5, ..), "note": Null, .. } else {
+    fail("unexpected microtonal row: \{rows[0]}")
+  }
+}
+
+///|
+test "resolve_part and resolve_layers reject out-of-range metadata instead of falling back" {
+  try resolve_part(3, [], 0, 1L) catch {
+    InvalidOnset(3) => ()
+    error => raise error
+  } noraise {
+    _ => fail("expected InvalidOnset for out-of-range part_index")
+  }
+  try resolve_part(4, [], -1, 1L) catch {
+    InvalidOnset(4) => ()
+    error => raise error
+  } noraise {
+    _ => fail("expected InvalidOnset for pattern with non-zero repetition")
+  }
+  try resolve_layers(5, Map([]), [99L][:]) catch {
+    InvalidOnset(5) => ()
+    error => raise error
+  } noraise {
+    _ => fail("expected InvalidOnset for unknown definition serial")
+  }
+}
+
+///|
+#cfg(target="native")
+async test "onset events distinguishes part_id entries that share the same display name and section" {
+  let source =
+    #|let hit = note("c4").s("triangle");
+    #|song(
+    #|  bpm(120),
+    #|  section("a", 1, hit),
+    #|  part_id("left", "shared", "a", 0),
+    #|  part_id("right", "shared", "a", 0)
+    #|)
+  let bank = factory_sources()
+  let rows = []
+  let mix = render(source, name => bank.get(name), on_onset_json=line => {
+    rows.push(line)
+  })
+  assert_eq(rows.length(), 2)
+  assert_eq(mix.sections.length(), 2)
+  assert_eq(mix.sections[0].stats.onsets, 1)
+  assert_eq(mix.sections[1].stats.onsets, 1)
+  guard @json.parse(rows[0])
+    is {
+      "part": {
+        "id": String("left"),
+        "name": String("shared"),
+        "section": String("a"),
+        "repetition": Number(1.0, ..),
+        ..
+      },
+      "layers": Array([String("hit")]),
+      ..
+    } else {
+    fail("unexpected left part_id row: \{rows[0]}")
+  }
+  guard @json.parse(rows[1])
+    is {
+      "part": {
+        "id": String("right"),
+        "name": String("shared"),
+        "section": String("a"),
+        "repetition": Number(1.0, ..),
+        ..
+      },
+      "layers": Array([String("hit")]),
+      ..
+    } else {
+    fail("unexpected right part_id row: \{rows[1]}")
+  }
 }

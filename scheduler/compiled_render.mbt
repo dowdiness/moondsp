@@ -21,6 +21,8 @@ fn CompiledPlayback::collect(
   onset.atom = @read.source_atom(q, i)
   onset.frame = @read.source_frame(q, i)
   onset.position = @read.source_start(q, i)
+  onset.part_index = @read.occurrence(q)
+  onset.repetition = @read.part_repetition(q)
   onset.count = @read.copy_bindings(q, i, onset.bindings)
   onset.sample = None
   for j, key in controls {

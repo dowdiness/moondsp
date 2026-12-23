@@ -161,7 +161,7 @@ test "a part with no first-pass frames can have complete later runs" {
     .silence_checks_for(spec.solos[0])
     .take(2)
     .map(complete => {
-      let { part, repetition, window, } = complete
+      let { part, repetition, window, .. } = complete
       (part.id.value(), repetition, window.start, window.end)
     })
     .collect()

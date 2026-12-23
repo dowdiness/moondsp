@@ -209,6 +209,7 @@ pub fn next_entry(run : Performance) -> Bool {
       }
       if c.index < m.count {
         query_entry(q, m, c.index, c.lo, c.hi, entry_tick(run, c.index))
+        q.occurrence = if m.placement == 0 { -1 } else { c.occurrence }
         q.lap = c.lap
         let origin = q.negative_origin
         origin.mixed(0L, 0L, 1L)

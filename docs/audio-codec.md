@@ -171,23 +171,33 @@ For example, `echo 's("piano_c4").slice(16, "0")' | moondsp render - --cycles 1 
 writes an onset row with a dispatch-time `playback` snapshot:
 
 ```json
-{"type":"onset","seq":0,"sample":0,"sample_rate":48000,"kind":"play","sound":"piano_c4","pitch":60,"playback":{"duration_samples":12000,"gain":1,"pan":0,"slice":{"start":0,"end":0.0625,"rate":1}}}
+{"seq":0,"sample":0,"seconds":0,"kind":"play","sound":"piano_c4","pitch":60,"note":"C4","part":null,"layers":[],"playback":{"duration_samples":96000,"duration_seconds":2,"gain":1,"pan":0,"slice":{"start":0,"end":0.0625,"rate":1}}}
 ```
 
-`sample` counts stereo frames from zero at the start of the WAV. Divide by
-`sample_rate` for seconds. Rows follow dispatch order with nondecreasing
-`sample`. Use the zero-based `seq` to distinguish simultaneous notes, even
-unisons or tones from one chord. `sound` is the canonical drum (`hit`),
-instrument (`note`) or sample (`play`) name. `pitch` is null for drums and
-the dispatched MIDI pitch, including fractions, otherwise.
+`sample` counts stereo frames from zero at the start of the WAV at the render
+rate (48 kHz, also reported in the JSON render report's `format.sample_rate`);
+`seconds` is `sample / 48000`. Rows follow dispatch order with
+nondecreasing `sample`. Use the zero-based `seq` to distinguish simultaneous
+notes, even unisons or tones from one chord. `sound` is the canonical drum
+(`hit`), instrument (`note`) or sample (`play`) name. `pitch` is `null` for
+drums and the dispatched MIDI pitch (including fractions) otherwise; `note` is
+the corresponding pitch name (such as `"C4"` or `"A4"`) for integer MIDI
+pitches, or `null` for drums and microtonal pitches.
+
+Each row also records its score origin (resolved outside the audio callback):
+
+- `part`: for song parts, `{"id", "name", "section", "repetition"}` with a
+  1-based `repetition` count; `null` for standalone patterns.
+- `layers`: outer-to-inner array of enclosing `let` definition names, or `[]`
+  for unnamed inline events.
 
 The `playback` snapshot captures dispatch-time voice parameters without
 allocating inside the render callback:
 
-- `playback.duration_samples`: non-negative scheduled gate duration in stereo
-  frames at `sample_rate` (divide by `sample_rate` for seconds). Reflects
-  `.gate(...)` and `.hold(...)` (`attack + hold`), is not clipped at the render
-  cutoff, and is distinct from audible ADSR release or decay.
+- `playback.duration_samples` and `playback.duration_seconds`: non-negative
+  scheduled gate duration in stereo frames and seconds. Reflects `.gate(...)`
+  and `.hold(...)` (`attack + hold`), is not clipped at the render cutoff, and
+  is distinct from audible ADSR release or decay.
 - `playback.gain` and `playback.pan`: onset control snapshot at dispatch
   (linear voice gain multiplier before envelope/master, and stereo pan in
   `[-1, 1]`), including continuous signals sampled at onset and voice-pool
