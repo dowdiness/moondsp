@@ -84,3 +84,16 @@ test "the same name in another case is the one suggestion" {
     "unknown drum or sample name 'piano'; did you mean 'PIANO'?",
   )
 }
+
+///|
+test "names that differ only by case are capped like any other" {
+  guard @mini.sample_root("A4") is Some(root) else { fail("A4 is a root") }
+  let mut catalog = @sound.Catalog::standard()
+  for name in ["RAIN", "Rain", "rAin", "raIn", "raiN"] {
+    catalog = catalog.add_sample(name, root~)
+  }
+  assert_eq(
+    sound_problem("s(\"rain\")", catalog~),
+    "unknown drum or sample name 'rain'; did you mean 'RAIN', 'Rain', 'rAin', 'raIn', or 1 more?",
+  )
+}
