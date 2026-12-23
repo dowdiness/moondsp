@@ -1740,6 +1740,8 @@ fn sample_duck_gain(
 ///|
 /// Mono graphs alias both inputs. Keep duck → pan → send multiplication
 /// order identical on the dry bus (send_gain = 1) and both effects buses.
+/// A voice with a send gain of 0 is not connected to the bus: even a sample
+/// that overflows on the dry bus leaves this one alone.
 fn mix_voice_into_bus(
   input : @dsp.StereoView,
   sample_count : Int32,
@@ -1750,6 +1752,7 @@ fn mix_voice_into_bus(
   duck_envelope : ArrayView[Float],
   duck_depth : Float,
 ) -> Unit {
+  guard send_gain != 0.0 else { return }
   let left = input.left()
   let right = input.right()
   let out_l = bus.left()
