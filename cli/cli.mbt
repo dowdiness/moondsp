@@ -203,15 +203,6 @@ fn format(matches : @argparse.Matches) -> Format raise UsageError {
 }
 
 ///|
-async fn read_score(path : String) -> String {
-  if path == "-" {
-    @stdio.stdin.text.read_all()
-  } else {
-    @fs.read_text(path)
-  }
-}
-
-///|
 async fn run_check(matches : @argparse.Matches) -> Exit {
   let format = format(matches)
   let sample_rate = integer(matches, "sample-rate")
@@ -301,14 +292,17 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     let resolved = @fs.realpath(file) catch {
       @os_error.OsError(NotFound, ..) =>
         return failure("missing sample '\{name}'")
-      error => return failure("cannot read sample '\{name}': \{error}")
+      error => return failure(describe("cannot read sample '\{name}'", error))
     }
     inputs.insert(resolved)
   }
   let score_path = value(matches, "file")
   let source = read_score(score_path)
   if score_path != "-" {
-    inputs.insert(@fs.realpath(score_path))
+    let resolved = during("cannot read '\{score_path}'", () => {
+      @fs.realpath(score_path)
+    })
+    inputs.insert(resolved)
   }
   let wav = output(matches, "out", inputs)
   let events = output(matches, "events", inputs)

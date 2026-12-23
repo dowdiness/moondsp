@@ -9,11 +9,14 @@ priv struct Manifest {
 async fn read_manifests(
   matches : @argparse.Matches,
   inputs : Set[String],
-) -> Manifest {
+) -> Manifest raise UsageError {
   let mut catalog = @sound.Catalog::standard()
   let files = Map([])
   for path in matches.values.get("sample-bank").unwrap_or([]) {
-    inputs.insert(@fs.realpath(path))
+    let resolved = during("cannot read sample manifest '\{path}'", () => {
+      @fs.realpath(path)
+    })
+    inputs.insert(resolved)
     let dir = @path.Path(path).dirname()
     let bytes = read_bank_file(
       path,
@@ -46,8 +49,8 @@ async fn read_bank_file(
   path : String,
   label : String,
   limit_mib~ : Int32,
-) -> Bytes {
-  try {
+) -> Bytes raise UsageError {
+  during("cannot read \{label} (\{path})", () => {
     guard @fs.kind(path) is Regular else {
       raise UsageError("\{label} needs a regular file")
     }
@@ -58,8 +61,5 @@ async fn read_bank_file(
       raise UsageError("\{label} exceeds the \{limit_mib} MiB file limit")
     }
     file.read_exactly(size.to_int())
-  } catch {
-    UsageError(message) => raise UsageError(message)
-    error => raise UsageError("cannot read \{label} (\{path}): \{error}")
-  }
+  })
 }

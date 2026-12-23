@@ -208,9 +208,41 @@ $ cp examples/kalimba-garden.mini "$TMPDIR/-x.mini" && (cd "$TMPDIR" && main.exe
 -x.mini: ok (song, 84 bpm)
 ```
 
+A file error names the path and the reason.
+
 ```mooncram
 $ moondsp check missing.mini 2>&1 >/dev/null
-error: @fs.open(): "missing.mini": No such file or directory
+error: cannot read 'missing.mini': No such file or directory
+[1]
+```
+
+```mooncram
+$ moondsp check tests 2>&1
+error: cannot read 'tests': Is a directory
+[1]
+```
+
+```mooncram
+$ moondsp check web/live/public/samples/vcsl/piano_c4.flac 2>&1
+error: cannot read 'web/live/public/samples/vcsl/piano_c4.flac': not UTF-8 text
+[1]
+```
+
+```mooncram
+$ printf '\377' | moondsp check - 2>&1
+error: cannot read standard input: not UTF-8 text
+[1]
+```
+
+```mooncram
+$ moondsp check --sample-bank missing.json examples/kalimba-garden.mini 2>&1
+error: cannot read sample manifest 'missing.json': No such file or directory
+[1]
+```
+
+```mooncram
+$ moondsp render --out missing/song.wav examples/kalimba-garden.mini 2>&1
+error: cannot write 'missing/song.wav': No such file or directory
 [1]
 ```
 
@@ -676,4 +708,9 @@ $ echo preserve > "$events" && echo 's("bd*256")' | (trap '' XFSZ; ulimit -f 1; 
 ```mooncram
 $ test ! -s "$TMPDIR/failed" && test -s "$TMPDIR/io-error" && cat "$events" && test -z "$(find "$TMPDIR" -name '.moondsp-*')"
 preserve
+```
+
+```mooncram
+$ sed "s|$TMPDIR/||" "$TMPDIR/io-error"
+error: cannot write 'events.jsonl': File too large
 ```
