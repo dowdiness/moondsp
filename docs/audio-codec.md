@@ -247,7 +247,7 @@ errors exit 1.
 |---|---|---|---|---|
 | WAV decode/encode | ✅ | ✅ | ✅ | Pure MoonBit, no FFI |
 | FLAC decode | ✅ | ✅ | ✅ | Pure MoonBit, no FFI |
-| Offline render | ✅ | ✅ | ✅ | Pure MoonBit; the example CLI writes files on native only |
+| Offline render | ✅ | ✅ | ✅ | Pure MoonBit; the `moondsp` command line writes files on native and wasm |
 
 ## Tests
 
