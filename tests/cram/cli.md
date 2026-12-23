@@ -188,6 +188,26 @@ $ moondsp check --format json tests/cram/fixtures/over-limit.mini
 
 ## Errors
 
+An unknown option is named, not read as the score file. `-` still reads
+standard input, and `--` lets a file name start with a hyphen.
+
+```mooncram
+$ moondsp render --frmat json song.mini 2>&1 | head -n 3
+error: unexpected argument '--frmat' found
+
+  tip: a similar argument exists: '--format'
+```
+
+```mooncram
+$ moondsp check --bogus 2>&1 | head -n 1
+error: unexpected argument '--bogus' found
+```
+
+```mooncram
+$ cp examples/kalimba-garden.mini "$TMPDIR/-x.mini" && (cd "$TMPDIR" && main.exe check -- -x.mini)
+-x.mini: ok (song, 84 bpm)
+```
+
 ```mooncram
 $ moondsp check missing.mini 2>&1 >/dev/null
 error: @fs.open(): "missing.mini": No such file or directory

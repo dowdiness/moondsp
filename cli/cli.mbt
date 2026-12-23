@@ -37,7 +37,6 @@ fn file_argument() -> @argparse.PositionArg {
   @argparse.PositionArg(
     "file",
     num_args=@argparse.ValueRange::single(),
-    allow_hyphen_values=true,
     about="Score file, or - for standard input.",
   )
 }
