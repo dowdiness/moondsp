@@ -63,7 +63,7 @@ $: note("E5 ~ C5 D5 ~ B4 G4 A4").slow(2).gain(0.16).lpf(3200)` },
 ];
 
 export const EXAMPLES: readonly Example[] = [
-  { label: "Locked bars: loopCycle", note: ".loopCycle(start, cycles?) pins a degraded hat groove to cycle 3, loops two bars of bass, and drops a fourth-bar lead fill with .every(4, loopCycle(1)).",
+  { label: "Locked bars: loopCycle", note: ".loopCycle(start, cycles?) pins a degraded hat groove to cycle 3, loops two bars of bass, and locks the lead onto its second bar every 4 cycles (cycles 0, 4, 8...) with .every(4, loopCycle(1)).",
     source: loopCycle },
   { label: "Rotating ratchets: iter, ply & @n weights", note: ".iter(4) rotates the pluck each bar, .every(4, ply(2)) ratchets the percussion fill inside its step spans, and @n weights shape the bass.",
     source: iterAndPly },

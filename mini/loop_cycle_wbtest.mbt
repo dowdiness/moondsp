@@ -110,6 +110,11 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
             msg="\{text} @ \{c} whole.end_",
           )
         }
+        assert_eq(
+          row_sound(row, score.words),
+          expected[i].value.sound,
+          msg="\{text} @ \{c} sound",
+        )
         let exp_gain = expected[i].value.controls.get(Gain)
         let act_gain = @build.control(q, i, bus, Gain).get()
         match (exp_gain, act_gain) {
@@ -121,4 +126,33 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
       }
     }
   }
+}
+
+///|
+test "compiled song counts loopCycle from section start rather than song cycle 0" {
+  let song_src =
+    #|song(
+    #|  section("a", 3, note("C4 D4 E4").slow(3)),
+    #|  section("b", 3, note("G4 A4 B4 C5").slow(4).loopCycle(1, 2)),
+    #|  part("p1", "a"),
+    #|  part("p2", "b")
+    #|)
+  let score = finish_score(PlaybackInput::text(song_src))
+  let q = @build.query_buffer()
+  // Verify compiled score's song placement for part 1 (section b starts at song cycle 3).
+  // Querying section b's local cycles 0..3 yields A4 (69), B4 (71), A4 (69).
+  query_window(
+    q,
+    score,
+    1,
+    0,
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(3),
+  )
+  assert_eq(@build.row_count(q), 3)
+  let sounds = [
+    for i in 0..<@build.row_count(q) => row_sound(@build.row(q, i), score.words)
+  ]
+  let pitches = [ for s in sounds if s is Note(_, pitch~) => pitch ]
+  assert_eq(pitches, [69.0, 71.0, 69.0])
 }

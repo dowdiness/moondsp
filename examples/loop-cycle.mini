@@ -1,7 +1,7 @@
 // Pin and repeat chosen cycles of a pattern with .loopCycle(start, cycles?).
 // A degraded hat groove is locked onto cycle 3, a four-bar bass line holds a
-// two-bar hook from cycle 2, and the synth lead swaps to its second bar every
-// fourth cycle. Try changing .loopCycle(3) to .loopCycle(0) or .loopCycle(2, 2).
+// two-bar hook from cycle 2, and the synth lead locks onto its second bar on
+// cycles 0, 4, 8... via .every(4, loopCycle(1)). Try changing .loopCycle(3) to .loopCycle(0) or .loopCycle(2, 2).
 bpm(104);
 delay(0.75, 0.45, 0.3, 0.4);
 master(0.25, 0.35);
