@@ -727,28 +727,21 @@ fn NotationCursor::read_pitch(
   self : NotationCursor,
 ) -> Pitch raise SourceProblem {
   let start = self.pos
-  let pitch : Pitch = try self.read_number() catch {
-    _ => {
-      let name = self.read_note_name_text()
-      guard !name.is_empty() else {
-        self.reject_pitch_signal(start)
-        raise self.mistake(start, "expected note name or number")
-      }
-      match @pattern.note_name_to_midi(name) {
-        Some(midi) => { text: name, midi, }
-        None => {
-          self.reject_pitch_signal(start)
-          raise self.mistake(start, "unknown note name '\{name}'")
-        }
-      }
+  let number = decimal_at(self.input, start, offset=self.offset)
+  let pitch : Pitch = if number is Some((midi, end)) {
+    self.pos = end
+    { text: self.input[start:end].to_owned(), midi, }
+  } else {
+    let name = self.read_note_name_text()
+    guard !name.is_empty() else {
+      self.reject_pitch_signal(start)
+      raise self.mistake(start, "expected note name or number")
     }
-  } noraise {
-    midi => {
-      guard !midi.is_inf() else {
-        raise self.mistake(start, "note number is too large")
-      }
-      { text: self.input[start:self.pos].to_owned(), midi, }
+    guard @pattern.note_name_to_midi(name) is Some(midi) else {
+      self.reject_pitch_signal(start)
+      raise self.mistake(start, "unknown note name '\{name}'")
     }
+    { text: name, midi, }
   }
   if !self.ends_word() {
     self.reject_pitch_signal(start)
@@ -1037,7 +1030,8 @@ fn NotationCursor::read_ident(self : NotationCursor) -> String {
 fn NotationCursor::read_number(
   self : NotationCursor,
 ) -> Double raise SourceProblem {
-  guard decimal_at(self.input, self.pos) is Some((value, end)) else {
+  guard decimal_at(self.input, self.pos, offset=self.offset)
+    is Some((value, end)) else {
     raise self.mistake(self.pos, "expected number")
   }
   self.pos = end

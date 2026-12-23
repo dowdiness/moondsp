@@ -188,13 +188,13 @@ fn Parser::parse_delay_args(
     }
   }
   self.expect_close_paren(open_at)
-  guard left_beats > 0.0 && !left_beats.is_inf() else {
+  guard left_beats > 0.0 else {
     raise Mistake(
       start,
       "delay() requires a finite positive left_beats, got \{left_beats}",
     )
   }
-  guard right_beats > 0.0 && !right_beats.is_inf() else {
+  guard right_beats > 0.0 else {
     raise Mistake(
       start,
       "delay() requires a finite positive right_beats, got \{right_beats}",

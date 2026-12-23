@@ -180,7 +180,7 @@ fn Parser::read_ident(self : Parser) -> String {
 ///|
 /// Read a number (integer or float, possibly negative).
 fn Parser::read_number(self : Parser) -> Double raise SourceProblem {
-  guard decimal_at(self.input, self.pos) is Some((value, end)) else {
+  guard decimal_at(self.input, self.pos, offset=0) is Some((value, end)) else {
     raise Mistake(self.pos, "expected number")
   }
   self.pos = end
@@ -304,9 +304,13 @@ fn Parser::read_control_value(
 
 ///|
 /// The decimal number written at `start`, such as `60`, `-1` or `.5`, and the
-/// offset after it. A number past the range of a Double reads as an infinity,
-/// for the caller's own range check to refuse.
-fn decimal_at(input : String, start : Int32) -> (Double, Int32)? {
+/// offset after it; `None` when none is written there. `offset` is where
+/// `input` starts in the whole source.
+fn decimal_at(
+  input : String,
+  start : Int32,
+  offset~ : Int32,
+) -> (Double, Int32)? raise SourceProblem {
   let digits_end = at => {
     for i = at; i < input.length() && input[i] >= '0' && input[i] <= '9'; {
       continue i + 1
@@ -314,8 +318,11 @@ fn decimal_at(input : String, start : Int32) -> (Double, Int32)? {
       i
     }
   }
-  let negative = start < input.length() && input[start] == '-'
-  let whole = if negative { start + 1 } else { start }
+  let whole = if start < input.length() && input[start] == '-' {
+    start + 1
+  } else {
+    start
+  }
   let whole_end = digits_end(whole)
   let (end, digits) = if whole_end < input.length() && input[whole_end] == '.' {
     let end = digits_end(whole_end + 1)
@@ -325,7 +332,7 @@ fn decimal_at(input : String, start : Int32) -> (Double, Int32)? {
   }
   guard digits > 0 else { return None }
   let value = @string.parse_double(input[start:end]) catch {
-    _ => if negative { @double.neg_infinity } else { @double.infinity }
+    _ => raise Mistake(offset + start, "number is too large")
   }
   Some((value, end))
 }
@@ -490,7 +497,7 @@ fn Parser::read_positive_factor(
   let value_end = self.pos
   self.skip_whitespace()
   self.expect_close_paren(open_at)
-  guard !value.is_nan() && !value.is_inf() && value > 0.0 else {
+  guard value > 0.0 else {
     raise Mistake(
       method_start,
       "\{name}() requires a finite positive number, got \{value}",
