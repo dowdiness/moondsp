@@ -176,26 +176,15 @@ pub fn CycleWindow::cycles(start : Int32, end : Int32) -> CycleWindow {
 }
 
 ///|
-/// Where the window falls, for a person: `in cycles 0..4`, or `around cycle
-/// 80` for a block that crosses its start. Fractional ends widen to whole
-/// cycles; `to_json` keeps the exact ones.
+/// Where the window falls, widened to whole cycles; `to_json` keeps the
+/// exact ends.
 pub impl Show for CycleWindow with fn output(self, logger) {
-  let first = self.start.floor()
   let last = if self.end.den == 1L {
     self.end.num
   } else {
     self.end.floor() + 1L
   }
-  let is_short = self.end.checked_sub(self.start) is Some(length) &&
-    length < @time.Rational::from_int(1)
-  let is_whole = self.start.den == 1L && self.end.den == 1L
-  if !is_whole && first + 1L >= last {
-    logger <+ "in cycle \{first}"
-  } else if is_short && first + 2L == last {
-    logger <+ "around cycle \{first + 1L}"
-  } else {
-    logger <+ "in cycles \{first}..\{last}"
-  }
+  logger <+ "in cycles \{self.start.floor()}..\{last}"
 }
 
 ///|
