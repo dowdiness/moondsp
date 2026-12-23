@@ -260,7 +260,7 @@ test "Decimator performs deterministic fractional downsampling, bit quantization
   // (including through setters).
   for
     bad_ratio in [
-      0.0, -0.25, 1.5, 1.0e-8, 1.0e-9, @double.not_a_number, @double.infinity,
+      0.0, -0.25, 1.5, 1.0e-10, @double.not_a_number, @double.infinity,
     ] {
     let res : Result[@dsp.Decimator, @dsp.DspValueError] = Ok(
       @dsp.Decimator(rate_ratio=bad_ratio),
@@ -351,4 +351,56 @@ test "prop: Decimator bit quantization is odd, finite, and bounded in [-1, 1]" {
     yn <= 1.0 &&
     (yp + yn).abs() < 1.0e-6
   })
+}
+
+///|
+test "saturate_sample and SoftSaturator stay strictly <= 1.0 at 2.983661" {
+  let x : Float = 2.983661
+  let y = @dsp.saturate_sample(x)
+  let sat = @dsp.SoftSaturator()
+  assert_true(y <= 1.0 && sat.tick(x) <= 1.0)
+  assert_true(@dsp.saturate_sample(-x) >= -1.0 && sat.tick(-x) >= -1.0)
+}
+
+///|
+test "Decimator latches unit reciprocals 1/3, 1/5, 1/7, and 1/48000 on exact sample boundaries" {
+  let cases : Array[(Double, Array[Int32], Int32)] = [
+    (1.0 / 3.0, [0, 3, 6, 9], 12),
+    (0.2, [0, 5, 10, 15], 16),
+    (1.0 / 7.0, [0, 7, 14, 21], 22),
+  ]
+  for entry in cases {
+    let (ratio, expected, total) = entry
+    let d = @dsp.Decimator(rate_ratio=ratio)
+    let latches : Array[Int32] = []
+    for i in 0..<total {
+      let x = Float::from_int(i)
+      if d.tick(x) == x {
+        latches.push(i)
+      }
+    }
+    @debug.assert_eq(latches, expected)
+  }
+
+  let slow = @dsp.Decimator(rate_ratio=1.0 / 48000.0)
+  ignore(slow.tick(0.0))
+  let mut next = -1
+  for i in 1..<=48000 {
+    if slow.tick(1.0) == 1.0 {
+      next = i
+      break
+    }
+  }
+  @debug.assert_eq(next, 48000)
+}
+
+///|
+test "Decimator mid-tread quantizer rounds 0.49999997 toward zero at bit_depth=1" {
+  let d = @dsp.Decimator(bit_depth=1)
+  let x : Float = 0.49999997
+  assert_true(x < 0.5)
+  @debug.assert_eq(d.tick(x), (0.0 : Float))
+  @debug.assert_eq(d.tick(-x), (0.0 : Float))
+  @debug.assert_eq(d.tick(0.5), (1.0 : Float))
+  @debug.assert_eq(d.tick(-0.5), (-1.0 : Float))
 }

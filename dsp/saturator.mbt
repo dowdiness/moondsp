@@ -9,6 +9,8 @@ const MAX_SATURATION_ASYMMETRY : Double = 0.5
 
 ///|
 /// Branchless Padé [3/2] core for non-`NaN` inputs (`±Inf` clamps to `±1.0`).
+/// Final `clip_sample` guards against binary32 rounding overshoot such as
+/// `2.983661f -> 1.0000001f`.
 fn saturate_core(sample : Float) -> Float {
   if sample >= SATURATE_KNEE_LIMIT {
     1.0
@@ -16,7 +18,7 @@ fn saturate_core(sample : Float) -> Float {
     -1.0
   } else {
     let sq = sample * sample
-    sample * (27.0 + sq) / (27.0 + 9.0 * sq)
+    clip_sample(sample * (27.0 + sq) / (27.0 + 9.0 * sq), 1.0)
   }
 }
 

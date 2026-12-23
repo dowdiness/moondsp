@@ -7,18 +7,33 @@ const MIN_BIT_DEPTH : Int32 = 1
 const MAX_BIT_DEPTH : Int32 = 24
 
 ///|
+/// Q0.32 phase accumulator scale (`2^32`).
+const PHASE_SCALE : Double = 4294967296.0
+
+///|
+/// Parse `rate_ratio` in `(0, 1]` into a Q0.32 `UInt32` phase increment.
+///
+/// Returns `0U` as the sentinel for transparent `rate_ratio == 1.0` (latch
+/// every sample). For `rate_ratio < 1.0`, rounds up with `ceil` so unit
+/// reciprocals such as `1/3`, `1/5`, `1/7`, and `1/48000` latch on their exact
+/// sample boundaries instead of falling one sample short from truncation.
+/// Ratios below `2^-32` (~`2.33e-10`) are rejected.
 #inline(never)
-fn parse_decimation_ratio(rate_ratio : Double) -> Float raise DspValueError {
+fn parse_decimation_ratio(rate_ratio : Double) -> UInt32 raise DspValueError {
   guard is_finite(rate_ratio) && rate_ratio > 0.0 && rate_ratio <= 1.0 else {
     raise InvalidDecimationRatio(rate_ratio)
   }
-  let step = Float::from_double(rate_ratio)
-  // Reject ratios so small that `1.0f - step` rounds back to `1.0f` in binary32
-  // (<= 2^-25), which would stall the phase accumulator permanently.
-  guard step > 0.0 && step <= 1.0 && (1.0 : Float) - step < 1.0 else {
-    raise InvalidDecimationRatio(rate_ratio)
+  if rate_ratio == 1.0 {
+    return 0U
   }
-  step
+  let scaled = rate_ratio * PHASE_SCALE
+  guard scaled >= 1.0 else { raise InvalidDecimationRatio(rate_ratio) }
+  let ceiled = @math.ceil(scaled)
+  if ceiled >= PHASE_SCALE {
+    0U
+  } else {
+    ceiled.to_uint()
+  }
 }
 
 ///|
@@ -37,9 +52,10 @@ fn parse_bit_depth(bit_depth : Int32?) -> (Float, Float) raise DspValueError {
 }
 
 ///|
-/// Symmetric mid-tread quantizer on `[-1.0, 1.0]` using `to_int()` rounding
-/// (maps cleanly to hardware FPU convert instructions on Cortex-M33 without
-/// software `Float::round` bit-twiddling; preserves exact `0.0` at silence).
+/// Symmetric mid-tread quantizer on `[-1.0, 1.0]` using `to_int()` truncation
+/// plus exact fractional comparison against `0.5` (avoids both software
+/// `Float::round` bit-twiddling and `scaled + 0.5` rounding just below half,
+/// such as `0.49999997f` at `bit_depth = 1`).
 fn quantize_mid_tread(
   sample : Float,
   levels : Float,
@@ -47,50 +63,65 @@ fn quantize_mid_tread(
 ) -> Float {
   let clamped = clip_sample(sample, 1.0)
   let scaled = clamped * levels
+  let whole = scaled.to_int()
   let rounded = if scaled >= 0.0 {
-    (scaled + 0.5).to_int()
+    if scaled - Float::from_int(whole) >= 0.5 {
+      whole + 1
+    } else {
+      whole
+    }
+  } else if Float::from_int(whole) - scaled >= 0.5 {
+    whole - 1
   } else {
-    (scaled - 0.5).to_int()
+    whole
   }
   Float::from_int(rounded) * inv_levels
 }
 
 ///|
-/// Allocation-free `Float`-native sample-rate and bit-depth reducer.
+/// Allocation-free sample-rate and bit-depth reducer.
 ///
-/// Uses a fractional sample-and-hold phase accumulator (`rate_ratio` in `(0, 1]`
-/// and large enough that `1.0f - phase_step < 1.0f`, where `1.0` holds every
-/// sample transparently) with optional symmetric mid-tread bit-depth
-/// quantization (`bit_depth` in `1..=24`, or omitted for no quantization).
+/// Uses a Q0.32 `UInt32` fixed-point sample-and-hold phase accumulator
+/// (`rate_ratio` in `[2^-32, 1.0]`, where `1.0` holds every sample
+/// transparently) with optional symmetric mid-tread bit-depth quantization
+/// (`bit_depth` in `1..=24`, or omitted for no quantization).
 ///
 /// Mid-tread quantization preserves exact `0.0` with `2^(bits - 1)` steps per
 /// side (`2 * 2^(bits - 1) + 1` distinct output values; e.g. `bit_depth = 1`
 /// outputs `{-1.0, 0.0, +1.0}`).
 pub struct Decimator {
-  priv mut phase_step : Float
+  priv mut phase_step : UInt32
+  priv mut phase : UInt32
   priv mut quant_levels : Float
   priv mut inv_quant_levels : Float
-  priv mut phase : Float
   priv mut held : Float
+  priv mut armed : Bool
 }
 
 ///|
-/// Create a `Decimator` with `rate_ratio` in `(0, 1]` (default `1.0` = no
-/// downsampling; must satisfy `1.0f - rate_ratio < 1.0f`) and optional
-/// `bit_depth` in `1..=24` (default omitted = no quantization; symmetric
-/// mid-tread with `0.0` preserved, so `bit_depth = 1` produces three levels).
+/// Create a `Decimator` with `rate_ratio` in `[2^-32, 1.0]` (default `1.0` = no
+/// downsampling) and optional `bit_depth` in `1..=24` (default omitted = no
+/// quantization; symmetric mid-tread with `0.0` preserved, so `bit_depth = 1`
+/// produces three levels).
 pub fn Decimator::Decimator(
   rate_ratio~ : Double = 1.0,
   bit_depth? : Int32,
 ) -> Decimator raise DspValueError {
   let phase_step = parse_decimation_ratio(rate_ratio)
   let (quant_levels, inv_quant_levels) = parse_bit_depth(bit_depth)
-  { phase_step, quant_levels, inv_quant_levels, phase: 0.0, held: 0.0, }
+  {
+    phase_step,
+    phase: 0U,
+    quant_levels,
+    inv_quant_levels,
+    held: 0.0,
+    armed: true,
+  }
 }
 
 ///|
-/// Update the fractional sample-rate ratio (`(0, 1]`, with
-/// `1.0f - rate_ratio < 1.0f`), preserving phase and held sample state.
+/// Update the fractional sample-rate ratio (`[2^-32, 1.0]`), preserving phase
+/// and held sample state.
 pub fn Decimator::set_rate_ratio(
   self : Decimator,
   rate_ratio : Double,
@@ -113,8 +144,9 @@ pub fn Decimator::set_bit_depth(
 ///|
 /// Clear the phase accumulator and held sample without changing parameters.
 pub fn Decimator::reset(self : Decimator) -> Unit {
-  self.phase = 0.0
+  self.phase = 0U
   self.held = 0.0
+  self.armed = true
 }
 
 ///|
@@ -122,6 +154,7 @@ pub fn Decimator::reset(self : Decimator) -> Unit {
 pub fn Decimator::copy_state_from(self : Decimator, source : Decimator) -> Unit {
   self.phase = source.phase
   self.held = source.held
+  self.armed = source.armed
 }
 
 ///|
@@ -132,15 +165,20 @@ pub fn Decimator::tick(self : Decimator, sample : Float) -> Float {
     self.reset()
     return 0.0
   }
-  if self.phase <= 0.0 {
+  if self.armed {
     self.held = if self.quant_levels > 0.0 {
       quantize_mid_tread(sample, self.quant_levels, self.inv_quant_levels)
     } else {
       sample
     }
-    self.phase = self.phase + 1.0
   }
-  self.phase = self.phase - self.phase_step
+  if self.phase_step == 0U {
+    self.armed = true
+  } else {
+    let next = self.phase + self.phase_step
+    self.armed = next < self.phase
+    self.phase = next
+  }
   self.held
 }
 
