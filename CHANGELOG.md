@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Render without computing silence
+
+- Voice pools that cannot sound are skipped, and a voice sending 0 to the
+  reverb or delay is left out of that bus (#739). Browser audio callbacks take
+  about a quarter less time, and scores sound the same. A voice loud enough to
+  overflow no longer erases other voices' effects through a send of 0.
+
 ### Repeat chosen cycles with `.loopCycle(start, cycles?)`
 
 - Added `.loopCycle(start, cycles?)` in Mini notation (#724) to repeat a

@@ -225,10 +225,12 @@ happen to match. Passing optional `reverb_send~` and/or
 `delay_send~` to `process` also accumulates post-pan stereo effect sends in the
 same pass.
 
-`process` clears and fills the destination buffers. Each voice's graph
-replaces its own non-finite samples, and after mixing the pool replaces the
-mix's; `last_sanitized_count` reports how many both replaced during the most
-recent call.
+`process` adds the voices to the destination buffers, which the caller first
+fills with 0; a pool with a shared body then replaces `output` with the body's
+output. A voice with a send of 0 is not connected to that bus. Each voice's
+graph replaces its own non-finite samples, the pool replaces the mix's, and a
+shared body replaces its own; `last_sanitized_count` reports how many all of
+them replaced during the most recent call.
 
 ## Gate timing
 
