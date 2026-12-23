@@ -20,7 +20,7 @@ async fn read_manifests(
     let dir = @path.Path(path).dirname()
     let bytes = read_bank_file(
       path,
-      "sample manifest \{path}",
+      "sample manifest '\{path}'",
       limit_mib=@sample_assets.MAX_MANIFEST_MIB,
     )
     let entries = match @sample_assets.parse_manifest(bytes) {
@@ -50,7 +50,7 @@ async fn read_bank_file(
   label : String,
   limit_mib~ : Int32,
 ) -> Bytes raise UsageError {
-  during("cannot read \{label} (\{path})", () => {
+  during("cannot read \{label}", () => {
     guard @fs.kind(path) is Regular else {
       raise UsageError("\{label} needs a regular file")
     }

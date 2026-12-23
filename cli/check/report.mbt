@@ -117,7 +117,7 @@ fn Refusal::to_json(self : Refusal) -> Json {
 /// `path:line:column: warning: message`, the line editors can jump from.
 pub fn Warning::to_text(self : Warning, path~ : String) -> String {
   let { position: { line, column, .. }, message, } = self
-  "\{path}:\{line}:\{column}: warning: \{message}"
+  one_line("\{path}:\{line}:\{column}: warning: \{message}")
 }
 
 ///|

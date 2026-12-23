@@ -8,7 +8,18 @@ fn describe(action : String, error : Error) -> String {
     @io.ReaderError::TransportError(cause, ..)
     | @io.WriterError::TransportError(cause, ..) => describe(action, cause)
     @io.ReaderError::MalformedText => "\{action}: not UTF-8 text"
+    @io.ReaderError::UnexpectedEof => "\{action}: the file ended early"
     error => "\{action}: \{error}"
+  }
+}
+
+///|
+/// What a failed run left behind, to end its error message.
+fn already_written(paths : Array[String]) -> String {
+  if paths.is_empty() {
+    ""
+  } else {
+    "; already written: " + paths.map(path => "'\{path}'").join(", ")
   }
 }
 

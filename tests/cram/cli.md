@@ -8,6 +8,13 @@ $ moondsp() { main.exe "$@"; }
 $ cd "$TESTDIR/../.."
 ```
 
+Errors name files in the test's own directory, which moves. This runs a
+command, keeps its status, and shows that directory as `TMP`.
+
+```mooncram
+$ shown() { "$@" >"$TMPDIR/shown" 2>&1; code=$?; sed "s|$TMPDIR|TMP|g" "$TMPDIR/shown"; return $code; }
+```
+
 ## Help and version
 
 ```mooncram
@@ -246,6 +253,11 @@ error: cannot write 'missing/song.wav': No such file or directory
 [1]
 ```
 
+```mooncram
+$ moondsp check one "$(printf 'two\nforged:1:1: warning: hi')" 2>&1 | head -n 1
+error: unexpected value 'two\nforged:1:1: warning: hi' for '<file>' found; no more were expected
+```
+
 A control character in a path shows as an escape, in reports and in errors.
 
 ```mooncram
@@ -271,7 +283,12 @@ error: cannot write the report: No space left on device
 ```
 
 ```mooncram
-$ moondsp render --cycles 1 --out "$TMPDIR/kept.wav" --events "$TMPDIR/kept.jsonl" tests/cram/fixtures/two-layers.mini 2>&1 >/dev/full | sed "s|$TMPDIR/||g"
+$ moondsp render --cycles 1 --out "$TMPDIR/kept.wav" --events "$TMPDIR/kept.jsonl" tests/cram/fixtures/two-layers.mini 2>"$TMPDIR/lost" >/dev/full
+[1]
+```
+
+```mooncram
+$ sed "s|$TMPDIR/||g" "$TMPDIR/lost"
 error: cannot write the report: No space left on device; already written: 'kept.wav', 'kept.jsonl'
 ```
 
@@ -286,6 +303,21 @@ A reader that stops early, such as `head`, needs no message.
 ```mooncram
 $ python3 -c 'import os,subprocess as s; r,w=os.pipe(); os.close(r); p=s.run(["main.exe","check","examples/kalimba-garden.mini"],stdout=w,stderr=s.PIPE); print(p.returncode, p.stderr)'
 1 b''
+```
+
+```mooncram
+$ (cd "$TMPDIR" && python3 -c 'import os,subprocess as s; r,w=os.pipe(); os.close(r); p=s.run(["main.exe","render","--cycles","1","--out","pipe.wav","-"],input=b"silence()",stdout=w,stderr=s.PIPE); print(p.returncode, p.stderr.decode(), end="")')
+1 error: cannot write the report: Broken pipe; already written: 'pipe.wav'
+```
+
+The second output can fail after the first is written.
+
+```mooncram
+$ (cd "$TMPDIR" && python3 -c 'import os,subprocess as s; r,w=os.pipe(); p=s.Popen(["main.exe","render","--cycles","1","--out","first.wav","--events","second.jsonl","-"],stdin=s.PIPE,stderr=s.PIPE); import glob,time; p.stdin.write(b"silence()"); p.stdin.close(); [time.sleep(.001) for _ in iter(lambda: bool(glob.glob(".moondsp-*")), True)]; open("second.jsonl","x").write("preserve"); p.wait(); print(p.returncode, p.stderr.read().decode().split(":")[-1].strip())' && cat second.jsonl && echo && ls -A | grep -c '^\.moondsp-')
+1 'first.wav'
+preserve
+0
+[1]
 ```
 
 ```mooncram
@@ -492,8 +524,8 @@ error: invalid value '-1' for '--tail': expected seconds from 0 to 3600
 ```
 
 ```mooncram
-$ moondsp render --samples "$TMPDIR" tests/cram/fixtures/two-layers.mini 2>&1
-error: missing sample 'piano_c2'
+$ shown moondsp render --samples "$TMPDIR" tests/cram/fixtures/two-layers.mini
+error: missing sample 'piano_c2': no file 'TMP/piano_c2.flac'
 [1]
 ```
 
@@ -558,17 +590,17 @@ $ python3 -c 'import sys; open(sys.argv[1], "w").write("{\"samples\":[]}".ljust(
 
 ```mooncram
 $ moondsp check --sample-bank "$extra" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$extra|extra.json|"
-error: sample manifest extra.json exceeds the 1 MiB file limit
+error: sample manifest 'extra.json' exceeds the 1 MiB file limit
 ```
 
 ```mooncram
 $ moondsp render --sample-bank "$TMPDIR/bank" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$TMPDIR/bank|bank|g"
-error: sample manifest bank needs a regular file
+error: sample manifest 'bank' needs a regular file
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
-error: missing sample 'breath'
+$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 -
+error: missing sample 'breath': no file 'TMP/voice.flac'
 [1]
 ```
 
@@ -587,8 +619,8 @@ $ python3 -c 'import sys; open(sys.argv[1], "wb").truncate(32*1024*1024+1)' "$TM
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
-error: sample 'breath' exceeds the 32 MiB file limit
+$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 -
+error: sample 'breath' ('TMP/voice.flac') exceeds the 32 MiB file limit
 [1]
 ```
 
@@ -606,20 +638,20 @@ $ cat "$TMPDIR/local.jsonl"
 ```
 
 ```mooncram
-$ echo 's("breath")' | MOONDSP_SAMPLES="$TMPDIR" moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
-error: missing sample 'piano_c2'
+$ echo 's("breath")' | MOONDSP_SAMPLES="$TMPDIR" shown moondsp render --sample-bank "$localbank" --cycles 1 -
+error: missing sample 'piano_c2': no file 'TMP/piano_c2.flac'
 [1]
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --out "$TMPDIR/voice.flac" - 2>&1
-error: --out must differ from the input file
+$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 --out "$TMPDIR/voice.flac" -
+error: --out must differ from the input file: 'TMP/voice.flac'
 [1]
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --events "$localbank" - 2>&1
-error: --events must differ from the input file
+$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 --events "$localbank" -
+error: --events must differ from the input file: 'TMP/local.json'
 [1]
 ```
 
@@ -635,14 +667,14 @@ $ score=tests/cram/fixtures/onsets.mini; events="$TMPDIR/events.jsonl"; wav="$TM
 Both outputs must protect every recording loaded from the external bank.
 
 ```mooncram
-$ ln -s "$TMPDIR/bank/piano_c4.flac" "$TMPDIR/alias.wav" && moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --out "$TMPDIR/alias.wav" 2>&1
-error: --out cannot be a symbolic link
+$ ln -s "$TMPDIR/bank/piano_c4.flac" "$TMPDIR/alias.wav" && shown moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --out "$TMPDIR/alias.wav"
+error: --out cannot be a symbolic link: 'TMP/alias.wav'
 [1]
 ```
 
 ```mooncram
-$ moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --events "$TMPDIR/bank/piano_c2.flac" 2>&1
-error: --events must differ from the input file
+$ shown moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --events "$TMPDIR/bank/piano_c2.flac"
+error: --events must differ from the input file: 'TMP/bank/piano_c2.flac'
 [1]
 ```
 
@@ -722,14 +754,14 @@ $ cp "$score" "$TMPDIR/input" && ln -s "$TMPDIR/input" "$TMPDIR/link"
 ```
 
 ```mooncram
-$ moondsp render "$TMPDIR/input" --cycles 1 --events "$TMPDIR/link" 2>&1
-error: --events cannot be a symbolic link
+$ shown moondsp render "$TMPDIR/input" --cycles 1 --events "$TMPDIR/link"
+error: --events cannot be a symbolic link: 'TMP/link'
 [1]
 ```
 
 ```mooncram
-$ moondsp render "$TMPDIR/input" --cycles 1 --out "$TMPDIR/input" --events "$events" 2>&1
-error: --out must differ from the input file
+$ shown moondsp render "$TMPDIR/input" --cycles 1 --out "$TMPDIR/input" --events "$events"
+error: --out must differ from the input file: 'TMP/input'
 [1]
 ```
 

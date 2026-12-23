@@ -26,14 +26,15 @@ async fn output(
       error => raise error
     } noraise {
       Regular if @fs.can_write(name) => @fs.realpath(name)
-      SymLink => raise UsageError("--\{option} cannot be a symbolic link")
+      SymLink =>
+        raise UsageError("--\{option} cannot be a symbolic link: '\{name}'")
       _ =>
         raise UsageError(
-          "--\{option} requires a writable regular file: \{name}",
+          "--\{option} requires a writable regular file: '\{name}'",
         )
     }
     if inputs.contains(destination) {
-      raise UsageError("--\{option} must differ from the input file")
+      raise UsageError("--\{option} must differ from the input file: '\{name}'")
     }
     Some({ path: destination, replace: true, })
   })

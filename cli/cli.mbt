@@ -178,12 +178,9 @@ async fn print_report(
       written.is_empty() => FAILED
     error => {
       let message = describe("cannot write the report", error)
-      let kept = if written.is_empty() {
-        ""
-      } else {
-        "; already written: " + written.map(path => "'\{path}'").join(", ")
-      }
-      print_failure(@check.one_line("error: \{message}\{kept}"))
+      print_failure(
+        @check.one_line("error: \{message}\{already_written(written)}"),
+      )
     }
   } noraise {
     _ => status
@@ -216,16 +213,25 @@ pub async fn run_cli() -> Unit noraise {
 }
 
 ///|
+/// The parser quotes arguments among line breaks of its own, so they are made
+/// harmless before it writes its message, not after.
+fn usage_failure(argv : Array[String], env : Map[String, String]) -> String {
+  let argv = argv.map(arg => @check.one_line(arg))
+  guard root_command().parse_outcome(argv~, env~) is Failed(error) else {
+    abort("escaping a control character makes no argument valid")
+  }
+  "\{error}".trim_end().to_owned()
+}
+
+///|
 async fn dispatch() -> Exit {
-  let matches = match
-    root_command().parse_outcome(argv=@env.args()[1:], env=@env.get_env_vars()) {
+  let argv = @env.args()[1:].to_owned()
+  let env = @env.get_env_vars()
+  let matches = match root_command().parse_outcome(argv~, env~) {
     Parsed(matches) => matches
     Help(text) | Version(text) =>
       return Printed(text.trim_end().to_owned(), written=[])
-    Failed(error) => {
-      let lines = "\{error}".trim_end().split("\n")
-      return Failed(lines.map(line => @check.one_line(line)).join("\n"))
-    }
+    Failed(_) => return Failed(usage_failure(argv, env))
   }
   match matches.subcommand {
     Some(("check", matches)) => run_check(matches)
@@ -334,8 +340,11 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     let (file, _) = source
     let resolved = @fs.realpath(file) catch {
       @os_error.OsError(NotFound, ..) =>
-        return failure("missing sample '\{name}'")
-      error => return failure(describe("cannot read sample '\{name}'", error))
+        return failure("missing sample '\{name}': no file '\{file}'")
+      error =>
+        return failure(
+          describe("cannot read sample '\{name}' ('\{file}')", error),
+        )
     }
     inputs.insert(resolved)
   }
@@ -359,7 +368,14 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
         match manifest.files.get(name) {
           Some((path, channels)) =>
             Some(
-              (read_bank_file(path, "sample '\{name}'", limit_mib=32), channels),
+              (
+                read_bank_file(
+                  path,
+                  "sample '\{name}' ('\{path}')",
+                  limit_mib=32,
+                ),
+                channels,
+              ),
             )
           None => embedded.get(name).map(bytes => (bytes, Preserve))
         }
@@ -399,23 +415,24 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     error => raise error
   }
   errdefer (if pending is Some(log) { @fs.remove(log.temp) catch { _ => () } })
+  let written = []
   let wav = if wav is Some(audio) {
     let encoded = rendering.encode_wav(target_peak?)
     let (_, staged) = audio.stage(file => file.write(encoded.bytes))
     errdefer (@fs.remove(staged.temp) catch { _ => () })
     staged.publish()
+    written.push(value(matches, "out"))
     Some(encoded.report_for(value(matches, "out")))
   } else {
     None
   }
   if pending is Some(log) {
-    log.publish()
-  }
-  let written = [
-    for option in ["out", "events"] if matches.values.contains(option) => {
-      value(matches, option)
+    log.publish() catch {
+      UsageError(message) =>
+        raise UsageError("\{message}\{already_written(written)}")
     }
-  ]
+    written.push(value(matches, "events"))
+  }
   Printed(
     match format {
       Text => rendering.to_text(path=score_path, wav~)
