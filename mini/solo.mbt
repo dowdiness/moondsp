@@ -66,6 +66,18 @@ pub fn Solo::used_in(self : Solo, section? : String) -> Bool {
 }
 
 ///|
+/// `(serial, name)` pairs for every `let` definition in this score, in source order.
+pub fn ScoreInfo::definitions(self : ScoreInfo) -> Array[(Int64, String)] {
+  match self.sources {
+    Mini(sources) =>
+      [
+        for def in sources.definitions => (def.id.serial(), def.name)
+      ]
+    Composed(_) => []
+  }
+}
+
+///|
 /// Solos for the `let` definitions used by the prepared score, in source order,
 /// then the unnamed solo if the score also contains inline sounds.
 pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {

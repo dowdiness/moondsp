@@ -57,6 +57,7 @@ pub fn control(
 struct ScoreQuery {
   mut image : Image
   mut placement : Int32
+  mut occurrence : Int32
   mut lap : Int64
   rows : FixedArray[ScoreRow]
   time : Position
@@ -91,6 +92,7 @@ pub fn query_buffer() -> ScoreQuery {
   {
     image: no_image,
     placement: 0,
+    occurrence: -1,
     lap: 0L,
     rows,
     time: Position(),

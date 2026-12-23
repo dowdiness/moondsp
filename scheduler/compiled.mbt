@@ -227,6 +227,15 @@ pub fn reader_count(input : ExecutableScore) -> Int32 {
 }
 
 ///|
+/// Maximum nesting depth of enclosing `let` definitions recorded per onset.
+pub const MAX_BINDING_DEPTH : Int32 = @read.DEPTH_LIMIT
+
+///|
+/// Opaque serial identifying a `let` definition in the score's source table.
+/// Single-field tuple struct, guaranteed unboxed with zero allocation cost on the audio thread.
+pub struct DefinitionSerial(Int64)
+
+///|
 /// Dispatch-time sample slice bounds (`[0, 1]`) and resolved signed playback
 /// rate (waveform frames per output frame).
 #valtype
@@ -279,6 +288,8 @@ pub struct Onset {
   priv mut atom : Int64
   priv mut frame : Int64
   priv mut position : Double
+  priv mut part_index : Int32
+  priv mut repetition : Int64
   priv mut drum : @sound.Drum
   priv mut instrument : @sound.Instrument
   priv mut sample : @sound.Sample?
@@ -302,6 +313,8 @@ fn Onset::Onset() -> Onset {
     atom: 0L,
     frame: 0L,
     position: 0.0,
+    part_index: -1,
+    repetition: 0L,
     drum: Kick,
     instrument: @sound.Instrument::default(),
     sample: None,
@@ -336,6 +349,34 @@ pub fn Onset::frame(self : Onset) -> Int64 {
 ///|
 pub fn Onset::source_start(self : Onset) -> Double {
   self.position
+}
+
+///|
+/// Zero-based index into `ScoreInfo::outline()` for song parts, or `-1` for a
+/// standalone pattern.
+pub fn Onset::part_index(self : Onset) -> Int32 {
+  self.part_index
+}
+
+///|
+/// One-based repetition number for song parts, or `0` for a standalone pattern.
+pub fn Onset::repetition(self : Onset) -> Int64 {
+  self.repetition
+}
+
+///|
+/// Number of enclosing `let` definitions captured for this onset (outer-to-inner).
+pub fn Onset::definition_count(self : Onset) -> Int32 {
+  self.count
+}
+
+///|
+/// Serial of the `index`-th enclosing `let` definition (outer-to-inner).
+pub fn Onset::definition_serial(
+  self : Onset,
+  index : Int32,
+) -> DefinitionSerial {
+  DefinitionSerial(self.bindings[index * 3 + 2])
 }
 
 ///|

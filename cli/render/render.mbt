@@ -155,7 +155,7 @@ pub async fn render(
   let (samples, counts) = match on_onset_json {
     None => job.play(job.cue)
     Some(emit) => {
-      let block = OnsetBlock()
+      let block = OnsetBlock(job.cue.score().info)
       let counts = job.observe(Some(block))
       defer job.player.observe_onsets(None)
       job.cue.start() catch {
@@ -319,8 +319,11 @@ fn OfflineRender::observe(
         buffer.record(at.to_int(), event)
       }
       counts.total += 1
+      let part_index = event.part_index()
+      let repetition = event.repetition()
       for i in 0..<n {
-        if parts[i].window.contains(at) {
+        if parts[i].part_index == part_index &&
+          parts[i].repetition == repetition {
           counts.sections[i] += 1
         }
       }

@@ -32,6 +32,7 @@ pub fn FrameWindow::contains(Self, Int64) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub struct PartRun {
+  part_index : Int32
   part : @mini.PartOutline
   repetition : Int64
   window : FrameWindow

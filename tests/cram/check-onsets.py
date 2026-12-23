@@ -11,9 +11,12 @@ assert report["seconds"] == report["frames"] / 48000
 assert 0 <= report["tail_frames"] <= report["frames"]
 onsets_until = report["frames"] - report["tail_frames"]
 for seq, row in enumerate(rows):
-    assert (row["type"], row["seq"], row["sample_rate"]) == ("onset", seq, 48000)
-    assert "schema" not in row and isinstance(row["playback"], dict)
+    assert row["seq"] == seq
+    assert "type" not in row and "sample_rate" not in row and "schema" not in row
+    assert isinstance(row["playback"], dict) and isinstance(row["layers"], list)
+    assert row["part"] is None or isinstance(row["part"], dict)
     assert type(row["sample"]) is int and 0 <= row["sample"] < onsets_until
+    assert abs(row["seconds"] - row["sample"] / 48000) < 1e-12
     assert seq == 0 or rows[seq - 1]["sample"] <= row["sample"]
 
 if sys.argv[3:] == ["dense"]:

@@ -220,6 +220,8 @@ pub impl Show for SetupError with fn output(self, logger) {
 
 ///|
 pub using @scheduler {
+  MAX_BINDING_DEPTH,
+  type DefinitionSerial,
   type FitError,
   type Onset,
   type OnsetPlayback,

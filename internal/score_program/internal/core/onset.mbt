@@ -81,6 +81,22 @@ pub fn source_start(q : ScoreQuery, i : Int32) -> Double {
 }
 
 ///|
+/// Zero-based part index in the song outline, or `-1` for a standalone pattern.
+pub fn occurrence(q : ScoreQuery) -> Int32 {
+  q.occurrence
+}
+
+///|
+/// One-based song repetition count, or `0` for a standalone pattern.
+pub fn part_repetition(q : ScoreQuery) -> Int64 {
+  if q.occurrence < 0 {
+    0L
+  } else {
+    q.lap + 1L
+  }
+}
+
+///|
 pub fn copy_bindings(
   q : ScoreQuery,
   i : Int32,

@@ -72,9 +72,13 @@ pub fn member_count(@core.Material) -> Int32
 
 pub fn next_entry(@core.Performance) -> Bool
 
+pub fn occurrence(@core.ScoreQuery) -> Int32
+
 pub fn occurrence_count(@core.Program) -> Int32
 
 pub fn onset_work(@core.Program) -> Int32
+
+pub fn part_repetition(@core.ScoreQuery) -> Int64
 
 pub fn pitch(@core.ScoreQuery, Int32) -> Double
 

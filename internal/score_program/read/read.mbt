@@ -37,6 +37,8 @@ pub using @core {
   source_atom,
   source_frame,
   source_start,
+  occurrence,
+  part_repetition,
   copy_bindings,
   signal_serial,
   material_time,
