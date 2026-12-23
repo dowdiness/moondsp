@@ -684,7 +684,7 @@ fn NotationCursor::read_sound_name(
   }
   match SoundName::parse(name, catalog) {
     Some(sound) => sound
-    None => raise self.mistake(start, "unknown drum or sample name '\{name}'")
+    None => raise self.mistake(start, unknown_sound(name, catalog))
   }
 }
 
@@ -703,11 +703,7 @@ fn NotationCursor::read_voice_name(
     None =>
       match catalog.sample(name[:]) {
         Some(sample) => Sample(sample)
-        None =>
-          raise self.mistake(
-            start,
-            "unknown instrument or sample name '\{name}'",
-          )
+        None => raise self.mistake(start, unknown_voice(name, catalog))
       }
   }
 }

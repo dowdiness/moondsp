@@ -514,6 +514,14 @@ $ echo 's("piano_c4 breath air pluck2")' | moondsp check --sample-bank "$localba
 -: ok (pattern, 120 bpm)
 ```
 
+An unknown name lists the sounds it could mean, local ones included.
+
+```mooncram
+$ echo 's("breaht")' | moondsp check --sample-bank "$localbank" -
+-:1:4: unknown drum or sample name 'breaht'; did you mean 'breath'?
+[2]
+```
+
 ```mooncram
 $ moondsp check --sample-bank "$localbank" --sample-bank "$localbank" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$localbank|local.json|"
 error: local.json: duplicate sound name 'breath'

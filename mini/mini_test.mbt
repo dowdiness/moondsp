@@ -2162,9 +2162,11 @@ test "s plays drums and samples at the sample's root; .s plays notes on samples"
 test ".s names instruments of notes only" {
   for
     case in [
-      ("s(\"bass\")", "position 3: unknown drum or sample name 'bass'"),
       (
-        "note(\"60\").s(\"bd\")", "position 14: unknown instrument or sample name 'bd'",
+        "s(\"bass\")", "position 3: unknown drum or sample name 'bass'; 'bass' is an instrument, so write note(\"...\").s(\"bass\")",
+      ),
+      (
+        "note(\"60\").s(\"bd\")", "position 14: unknown instrument or sample name 'bd'; 'bd' is a drum, so write s(\"bd\")",
       ),
       (
         "s(\"ping\").s(\"bass\")", "position 13: .s(\"...\") chooses the instrument of notes, and drums have none",
