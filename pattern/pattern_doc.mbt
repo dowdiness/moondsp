@@ -26,6 +26,7 @@ priv enum PatternDocNode[A] {
   Slow(@identity.PatternNodeId, TimeScale)
   Rev(@identity.PatternNodeId)
   Iter(@identity.PatternNodeId, @time.CycleCount)
+  LoopCycle(@identity.PatternNodeId, @time.CycleLoop)
   Ply(@identity.PatternNodeId, PlyCount)
   /// The map sees each event's controls, read and written through the
   /// access its constructor captured.
@@ -115,6 +116,7 @@ fn[A] PatternDocNode::for_each_local_child(
     | Slow(child, _)
     | Rev(child)
     | Iter(child, _)
+    | LoopCycle(child, _)
     | Ply(child, _)
     | FilterMap(child, _, _)
     | Euclid(child, _)
@@ -1211,6 +1213,12 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
           .map_buses(signal => signal.through(map))
         None => lower(child)
       }
+    LoopCycle(child, span) => {
+      let map = TimeMap::LoopCycles(span)
+      lower(child)
+      .transform(pat => prepend(pat.loop_cycle(span)))
+      .map_buses(signal => signal.through(map))
+    }
     Ply(child, count) => lower(child).transform(pat => prepend(pat.ply(count)))
     // The map sees the child's controls with their bus values, on the
     // child's clock. Returning them unchanged keeps the own values and their
@@ -1537,6 +1545,10 @@ fn[A] PatternDocNode::cost_shape(self : PatternDocNode[A]) -> NodeCostShape[A] {
           })
         None => Unary(child=c, width_scale=None, apply=cost => cost)
       }
+    LoopCycle(c, span) =>
+      Unary(child=c, width_scale=None, apply=cost => {
+        TimeMap::LoopCycles(span).cost([cost]).layers(2)
+      })
     Ply(c, count) =>
       Unary(child=c, width_scale=None, apply=cost => cost.plied(count).layers(1))
     FilterMap(c, _, _) | DegradeBy(c, _, _) =>
@@ -2109,6 +2121,7 @@ fn[A] pattern_signal_cost(
         Some(map) => child(c).mapped(map)
         None => child(c)
       }
+    LoopCycle(c, span) => child(c).mapped(LoopCycles(span))
     Ply(c, _) => child(c)
     Euclid(c, rhythm) =>
       if rhythm.is_silent() {
@@ -3031,6 +3044,22 @@ pub fn[A] PatternDoc::iter(
     nodes,
     id,
     Iter(self.root, cycles),
+    revision=self.revision.next(),
+  )
+  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+}
+
+///|
+pub fn[A] PatternDoc::loop_cycle(
+  self : PatternDoc[A],
+  id~ : @identity.PatternNodeId,
+  span~ : @time.CycleLoop,
+) -> PatternDoc[A] raise PatternDocError {
+  let nodes = copy_pattern_nodes(self.nodes)
+  insert_pattern_node(
+    nodes,
+    id,
+    LoopCycle(self.root, span),
     revision=self.revision.next(),
   )
   PatternDoc(root=id, revision=self.revision.next(), nodes~)

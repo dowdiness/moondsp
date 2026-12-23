@@ -89,6 +89,7 @@ priv enum Instruction {
   Slow(WrittenNode, @pattern.TimeScale)
   Rev(WrittenNode)
   Iter(WrittenNode, @time.CycleCount)
+  LoopCycle(WrittenNode, @time.CycleLoop)
   Ply(WrittenNode, @pattern.PlyCount)
   Euclid(WrittenNode, @rhythm.Rhythm)
   Degrade(WrittenNode, @pattern.Probability, Int32?)
@@ -309,6 +310,16 @@ fn ScoreWriter::emit(
       let seed = branch("iter", [c], n.count().to_string())
       word(n.count())
       (@build.TAG_ITER, seed)
+    }
+    LoopCycle(c, span) => {
+      let seed = branch(
+        "loopCycle",
+        [c],
+        "\{span.start()}:\{span.cycles().count()}",
+      )
+      word(span.start())
+      word(span.cycles().count())
+      (@build.TAG_LOOP_CYCLE, seed)
     }
     Ply(c, n) => {
       let seed = branch("ply", [c], n.value().to_string())

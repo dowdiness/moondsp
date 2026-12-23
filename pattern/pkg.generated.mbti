@@ -209,6 +209,7 @@ pub fn[A] Pat::from_query((TimeSpan) -> Array[Event[A]] raise QueryError) -> Sel
 pub fn[A] Pat::has_bounded_period(Self[A]) -> Bool
 pub fn[A] Pat::iter(Self[A], @time.CycleCount) -> Self[A]
 pub fn[A : WithControls] Pat::jux(Self[A], (Self[A]) -> Self[A]) -> Self[A]
+pub fn[A] Pat::loop_cycle(Self[A], @time.CycleLoop) -> Self[A]
 pub fn[A] Pat::material(Self[A]) -> Self[A]
 pub fn[A] Pat::ply(Self[A], PlyCount) -> Self[A]
 pub fn[A] Pat::pure(A, content? : String) -> Self[A]
@@ -239,6 +240,7 @@ pub fn[A] PatternDoc::fast(Self[A], id~ : @identity.PatternNodeId, factor~ : Tim
 pub fn[A : WithControls] PatternDoc::filter_map(Self[A], id~ : @identity.PatternNodeId, f~ : (A) -> A?) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::iter(Self[A], id~ : @identity.PatternNodeId, cycles~ : @time.CycleCount) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::jux(Self[A], id~ : @identity.PatternNodeId, transformed~ : Self[A], entry_key? : String) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::loop_cycle(Self[A], id~ : @identity.PatternNodeId, span~ : @time.CycleLoop) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower(Self[A]) -> PatternSnapshot[A, Unit] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower_tracked(Self[A], cache? : PatternLoweringCache[A]) -> PatternSnapshot[A, EventOrigin] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower_with_cache(Self[A], PatternLoweringCache[A]) -> PatternSnapshot[A, Unit] raise PatternDocError

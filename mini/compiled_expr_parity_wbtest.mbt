@@ -1,7 +1,7 @@
 ///|
 /// Every variant of `@score.PatternExpr`, mirrored here so that adding a new
 /// variant to `@score.PatternExpr` fails compilation of this parity suite
-/// until it is covered, and runtime coverage can verify all 26 variants ran.
+/// until it is covered, and runtime coverage can verify all 27 variants ran.
 #derive(Eq, Hash, Debug)
 priv enum CompiledExprKind {
   KSilence
@@ -21,6 +21,7 @@ priv enum CompiledExprKind {
   KFast
   KSlow
   KIter
+  KLoopCycle
   KPly
   KEuclid
   KDegrade
@@ -51,6 +52,7 @@ let all_compiled_expr_kinds : Array[CompiledExprKind] = [
   KFast,
   KSlow,
   KIter,
+  KLoopCycle,
   KPly,
   KEuclid,
   KDegrade,
@@ -77,6 +79,7 @@ fn[N] record_pattern_structure_kinds(
     Fast(_, _) => KFast
     Slow(_, _) => KSlow
     Iter(_, _) => KIter
+    LoopCycle(_, _) => KLoopCycle
     Ply(_, _) => KPly
     Euclid(_, _) => KEuclid
     Degrade(_, _, _) => KDegrade
@@ -244,6 +247,7 @@ priv enum ParityOp {
   Slow(SmallFactor)
   Rev
   Iter(SmallFactor)
+  LoopCycle(Int32, Int32)
   Ply
   Paren
   EveryRev(SmallFactor)
@@ -363,6 +367,14 @@ impl @cqc.Arbitrary for ParityOp with fn arbitrary(size, rs) {
     (1, factor.map(n => ParityOp::Slow(n))),
     (1, @cqc.pure(ParityOp::Rev)),
     (1, factor.map(n => ParityOp::Iter(n))),
+    (
+      1,
+      @cqc.elements([
+        ParityOp::LoopCycle(0, 1),
+        ParityOp::LoopCycle(1, 2),
+        ParityOp::LoopCycle(3, 1),
+      ]),
+    ),
     (1, @cqc.pure(ParityOp::Ply)),
     (1, @cqc.pure(ParityOp::Paren)),
     (1, factor.map(n => ParityOp::EveryRev(n))),
@@ -455,6 +467,12 @@ fn apply_parity_op(
     Slow(n) => "\{expr}.slow(\{n.0})"
     Rev => "\{expr}.rev()"
     Iter(n) => "\{expr}.iter(\{n.0})"
+    LoopCycle(start, cycles) =>
+      if cycles == 1 {
+        "\{expr}.loopCycle(\{start})"
+      } else {
+        "\{expr}.loopCycle(\{start}, \{cycles})"
+      }
     Ply => "\{expr}.ply(2)"
     Paren => "(\{expr})"
     EveryRev(n) => "\{expr}.every(\{n.0}, rev())"

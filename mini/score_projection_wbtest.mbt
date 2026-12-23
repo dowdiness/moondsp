@@ -51,7 +51,7 @@ fn check_material_clocks(text : String) -> Unit raise {
             choice += 1
             break
           }
-          10 | 11 | 15 | 16 | 17 | 19 | 22 | 24 | 25 | 26 | 27 =>
+          10 | 11 | 15 | 16 | 17 | 19 | 22 | 24 | 25 | 26 | 27 | 28 =>
             node = words[node + 4]
           _ => break
         }

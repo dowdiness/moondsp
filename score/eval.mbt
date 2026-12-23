@@ -405,6 +405,20 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
         key~,
       )
     }
+    LoopCycle(item, span) => {
+      let params = "\{span.start()}:\{span.cycles().count()}"
+      let seed = if A::is_exact() {
+        compose_seed("loopCycle", [item], params~)
+      } else {
+        unused_seed
+      }
+      let key = structural_key("loopCycle", [item.key], params~)
+      Evaluated::Evaluated(
+        item.doc.loop_cycle(id=self.fresh_id(), span~),
+        seed,
+        key~,
+      )
+    }
     Ply(item, count) => {
       let params = "\{count.value()}"
       let seed = if A::is_exact() {
@@ -1160,6 +1174,7 @@ pub fn[A] PatternTree::to_doc(
         Fast(doc, factor) => doc.fast(id=next_id(), factor~)
         Slow(doc, factor) => doc.slow(id=next_id(), factor~)
         Iter(doc, cycles) => doc.iter(id=next_id(), cycles~)
+        LoopCycle(doc, span) => doc.loop_cycle(id=next_id(), span~)
         Ply(doc, count) => doc.ply(id=next_id(), count~)
         Euclid(doc, rhythm) => doc.euclid(id=next_id(), rhythm~)
         Degrade(doc, p, _) =>
@@ -1209,6 +1224,7 @@ priv enum OuterOp {
   Fast(@pattern.TimeScale)
   Slow(@pattern.TimeScale)
   Iter(@time.CycleCount)
+  LoopCycle(@time.CycleLoop)
   Ply(@pattern.PlyCount)
   Euclid(@rhythm.Rhythm)
   ClosedGate
@@ -1226,6 +1242,7 @@ fn OuterOp::apply(
     Fast(scale) => doc.fast(id=ctx.fresh_id(), factor=scale)
     Slow(scale) => doc.slow(id=ctx.fresh_id(), factor=scale)
     Iter(cycles) => doc.iter(id=ctx.fresh_id(), cycles~)
+    LoopCycle(span) => doc.loop_cycle(id=ctx.fresh_id(), span~)
     Ply(count) => doc.ply(id=ctx.fresh_id(), count~)
     Euclid(rhythm) => doc.euclid(id=ctx.fresh_id(), rhythm~)
     ClosedGate =>
@@ -1427,6 +1444,8 @@ pub fn PatternExpr::each_heard_sample(
             collect_heard(child, outer.push(Slow(scale)))
           Combine(Iter(child, cycles)) =>
             collect_heard(child, outer.push(Iter(cycles)))
+          Combine(LoopCycle(child, span)) =>
+            collect_heard(child, outer.push(LoopCycle(span)))
           Combine(Ply(child, count)) =>
             collect_heard(child, outer.push(Ply(count)))
           Combine(Euclid(child, rhythm)) =>

@@ -105,6 +105,7 @@ priv enum MiniTransform {
   Slow(@pattern.TimeScale)
   Rev
   Iter(@time.CycleCount)
+  LoopCycle(@time.CycleLoop)
   Ply(@pattern.PlyCount)
   Transpose(Int32, at~ : Int32)
   Degrade(@pattern.Probability)
@@ -435,6 +436,44 @@ fn Parser::parse_transform_body(
           )
       }
       Iter(cycles)
+    }
+    LoopCycle => {
+      let open_at = self.expect_open_paren()
+      self.skip_whitespace()
+      let start_dbl = self.read_number()
+      let start = require_integer(start_dbl, method_start, "loopCycle()")
+      guard start >= 0 else {
+        raise Mistake(
+          method_start,
+          "loopCycle() requires a non-negative start cycle, got \{start}",
+        )
+      }
+      self.skip_whitespace()
+      let cycles = if !self.at_end() && self.input[self.pos] == ',' {
+        self.pos += 1
+        self.skip_whitespace()
+        let cycles_dbl = self.read_number()
+        let count = require_integer(cycles_dbl, method_start, "loopCycle()")
+        @time.CycleCount(count) catch {
+          @time.NonPositiveCycleCount =>
+            raise Mistake(
+              method_start,
+              "loopCycle() requires a positive cycle count, got \{count}",
+            )
+        }
+      } else {
+        @time.CycleCount::one()
+      }
+      self.skip_whitespace()
+      self.expect_close_paren(open_at)
+      let span = @time.CycleLoop(start, cycles~) catch {
+        @time.NegativeCycleStart =>
+          raise Mistake(
+            method_start,
+            "loopCycle() requires a non-negative start cycle, got \{start}",
+          )
+      }
+      LoopCycle(span)
     }
     Ply => {
       let open_at = self.expect_open_paren()

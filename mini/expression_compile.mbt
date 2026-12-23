@@ -40,6 +40,7 @@ priv enum Timing {
   Slow(@pattern.TimeScale)
   Rev
   Iter(@time.CycleCount)
+  LoopCycle(@time.CycleLoop)
   Ply(@pattern.PlyCount)
 }
 
@@ -498,6 +499,7 @@ fn Parser::resolve_transform(
     Slow(n) => Timing(Slow(n))
     Rev => Timing(Rev)
     Iter(cycles) => Timing(Iter(cycles))
+    LoopCycle(span) => Timing(LoopCycle(span))
     Ply(count) => Timing(Ply(count))
     Transpose(semitones, at=method_at) => {
       self.validate_transpose(child, semitones.to_int64(), method_at)

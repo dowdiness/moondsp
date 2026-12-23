@@ -8,6 +8,8 @@ import {
 // Values
 
 // Errors
+pub suberror NegativeCycleStart
+
 pub suberror NonPositiveCycleCount
 
 // Types and methods
@@ -17,7 +19,16 @@ pub struct CycleCount {
 }
 pub fn CycleCount::CycleCount(Int32) -> Self raise NonPositiveCycleCount
 pub fn CycleCount::count(Self) -> Int32
+pub fn CycleCount::one() -> Self
 pub fn CycleCount::span(Self) -> Rational
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct CycleLoop {
+  // private fields
+}
+pub fn CycleLoop::CycleLoop(Int32, cycles? : CycleCount) -> Self raise NegativeCycleStart
+pub fn CycleLoop::cycles(Self) -> CycleCount
+pub fn CycleLoop::start(Self) -> Int32
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct Rational {

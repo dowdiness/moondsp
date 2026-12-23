@@ -279,6 +279,10 @@ fn Costing::query(
     }
     @build.TAG_REV =>
       self.query(w[p + 4], choice, piece, true, depth + 2, growth).times(cycles)
+    @build.TAG_LOOP_CYCLE =>
+      self
+      .query(w[p + 4], choice, piece, true, depth + 2, growth.child(w, p, 0))
+      .times(cycles)
     // Unlike a mirror, a translated piece can straddle a child cycle.
     @build.TAG_ITER =>
       self
@@ -388,7 +392,8 @@ fn Costing::query(
     | @build.TAG_DEGRADE
     | @build.TAG_JUX
     | @build.TAG_INSTRUMENTS
-    | @build.TAG_ITER => { ..unit, passes: children.events, } + children
+    | @build.TAG_ITER
+    | @build.TAG_LOOP_CYCLE => { ..unit, passes: children.events, } + children
     _ => unit + children
   }
 }

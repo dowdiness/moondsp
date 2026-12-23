@@ -1,9 +1,11 @@
 ///|
 /// Every reduced tick denominator divides grid. Growth also bounds the
 /// denominators introduced by whole events, independently of the tick grid.
+#valtype
 priv struct ClockPath {
   grid : Int64
   growth : Int64
+  offset : Int64
 }
 
 ///|
@@ -53,7 +55,19 @@ fn ClockPath::scaled(
   }
   let h = self.grid / @clock_grid.gcd(self.grid, n)
   guard h <= @build.BUS_MAX / (n + d) else { raise magnitude_limit_error() }
-  { grid: h * d, growth: self.growth * factor, }
+  let next_grid = h * d
+  let next_offset = if self.offset == 0L || n <= d {
+    self.offset
+  } else {
+    guard self.offset <= @build.BUS_MAX / n else {
+      raise magnitude_limit_error()
+    }
+    (self.offset * n - 1L) / d + 1L
+  }
+  guard next_offset <= @build.BUS_MAX / next_grid else {
+    raise magnitude_limit_error()
+  }
+  { grid: next_grid, growth: self.growth * factor, offset: next_offset, }
 }
 
 ///|
@@ -88,6 +102,18 @@ fn ClockPath::child(
         raise magnitude_limit_error()
       }
       { ..self, growth: self.growth * n, }
+    }
+    @build.TAG_LOOP_CYCLE => {
+      // LoopCycle projects every parent cycle into [start, start + cycles),
+      // so the parent's offset never propagates into the child.
+      let bound = w[p + 5].to_int64() + w[p + 6].to_int64()
+      guard bound <= @build.BUS_MAX / self.grid else {
+        raise magnitude_limit_error()
+      }
+      guard bound <= @build.BUS_MAX / self.growth else {
+        raise magnitude_limit_error()
+      }
+      { ..self, offset: bound, }
     }
     _ => self
   }

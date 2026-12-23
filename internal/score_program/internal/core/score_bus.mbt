@@ -99,6 +99,19 @@ fn BusReader::map_clock(
       retime(t, rate_num=n, rate_den=n, offset=rotation(c, n), anchor=c)
       true
     }
+    TAG_LOOP_CYCLE => {
+      let c = t.cycle(self.before)
+      let start = w[op + 5].to_int64()
+      let cycles = w[op + 6].to_int64()
+      retime(
+        t,
+        rate_num=1L,
+        rate_den=1L,
+        offset=loop_offset(c, start, cycles),
+        anchor=c,
+      )
+      true
+    }
     20 => (t.cycle(self.before) % w[op + 6].to_int64() == 0L) == (step > 0)
     _ => abort("not a bus clock")
   }

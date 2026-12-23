@@ -6,6 +6,7 @@ import extendedHarmonyStudy from "../../../examples/extended-harmony-study.mini?
 import iterAndPly from "../../../examples/iter-and-ply.mini?raw";
 import kalimbaGarden from "../../../examples/kalimba-garden.mini?raw";
 import lightOrbit from "../../../examples/light-orbit.mini?raw";
+import loopCycle from "../../../examples/loop-cycle.mini?raw";
 import overlayGroove from "../../../examples/overlay-groove.mini?raw";
 import overlayGrouping from "../../../examples/overlay-grouping.mini?raw";
 import restsAndGates from "../../../examples/rests-and-gates.mini?raw";
@@ -62,6 +63,8 @@ $: note("E5 ~ C5 D5 ~ B4 G4 A4").slow(2).gain(0.16).lpf(3200)` },
 ];
 
 export const EXAMPLES: readonly Example[] = [
+  { label: "Locked bars: loopCycle", note: ".loopCycle(start, cycles?) pins a degraded hat groove to cycle 3, loops two bars of bass, and drops a fourth-bar lead fill with .every(4, loopCycle(1)).",
+    source: loopCycle },
   { label: "Rotating ratchets: iter, ply & @n weights", note: ".iter(4) rotates the pluck each bar, .every(4, ply(2)) ratchets the percussion fill inside its step spans, and @n weights shape the bass.",
     source: iterAndPly },
   { label: "Sliced mbira: slice & loopAt", note: ".loopAt(2) fits a factory sample to two cycles while .slice() rearranges mbira and reversed kalimba.",
