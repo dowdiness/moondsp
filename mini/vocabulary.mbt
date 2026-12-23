@@ -592,16 +592,16 @@ pub fn vocabulary(
       .instruments()
       .map(instrument => SoundTerm::{
         name: instrument.sound.name(),
-        description: instrument.sound.description().unwrap_or("host instrument"),
+        description: instrument.description.unwrap_or("host instrument"),
         waveform: None,
       }),
       ..catalog
       .samples()
       .map(sample => SoundTerm::{
         name: sample.sound.name(),
-        description: sample.sound
-        .description()
-        .unwrap_or("local recording, MIDI \{sample.sound.root.midi()}"),
+        description: sample.description.unwrap_or(
+          "local recording, MIDI \{sample.sound.root.midi()}",
+        ),
         waveform: Some(sample.waveform),
       }),
     ],

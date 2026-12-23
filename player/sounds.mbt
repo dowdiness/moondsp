@@ -569,8 +569,9 @@ pub fn Sounds::instrument(
 }
 
 ///|
-/// Play `instrument` with another patch. The scores that name it stay valid,
-/// unless they set a control that `patch` does not declare.
+/// Play `instrument` with another patch. A pattern that names it stays valid,
+/// unless it sets a control that `patch` does not declare the same. Text has to
+/// be read again with the new `catalog()` if the declared controls changed.
 /// Raises `UnknownInstrument` for a sound that is not an instrument of this bank.
 pub fn Sounds::replace_instrument(
   self : Sounds,
@@ -584,8 +585,8 @@ pub fn Sounds::replace_instrument(
 
 ///|
 /// Register a new host-defined instrument alongside existing sounds.
-/// Never silently overwrites: invalid identifiers, reserved names, and
-/// duplicate instrument names raise `InvalidInstrumentName`.
+/// Never silently overwrites: an invalid identifier and the name of any sound
+/// the bank has raise `InvalidInstrumentName`.
 /// `s("name")` plays it at `root`, C4 if omitted.
 pub fn Sounds::add_instrument(
   self : Sounds,
@@ -594,10 +595,19 @@ pub fn Sounds::add_instrument(
   description? : String,
   root? : @moondsp.RootPitch,
 ) -> Sounds raise SoundsError {
-  let catalog = self.catalog.add_instrument(name[:], description?, root?) catch {
+  let catalog = self.catalog.add_instrument(
+    name[:],
+    description?,
+    controls=patch.controls(),
+    root?,
+  ) catch {
     error => raise InvalidInstrumentName(error)
   }
-  Sounds::of(catalog, [..self.voices, patch], self.sampler)
+  {
+    ..self,
+    catalog,
+    voices: ReadOnlyArray::from_array([..self.voices, patch]),
+  }
 }
 
 ///|

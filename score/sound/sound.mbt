@@ -7,8 +7,8 @@ pub const INSTRUMENT_ENTRIES : Int32 = 61
 ///|
 /// Everything a score can play by name: a drum, a synth, a host's own
 /// instrument or a sample. Only a catalog issues one, and its slot belongs to
-/// that catalog. What the player needs besides, the controls of an instrument
-/// or the waveform of a sample, is in the entry of the catalog.
+/// that catalog. The rest, such as the controls of an instrument or the
+/// waveform of a sample, is in the entry of the catalog.
 #derive(Eq, Debug)
 pub struct Sound {
   /// Character codes, so that a recording staged on the audio thread takes a
@@ -16,7 +16,6 @@ pub struct Sound {
   priv codes : Array[Int32]
   /// The pitch it plays at where the score writes none (ADR-0050).
   mut root : @pitch.RootPitch
-  priv description : String?
   source : Source
 }
 
@@ -60,65 +59,70 @@ let default_root : @pitch.RootPitch = root_of(60.0)
 fn built_in_instrument(
   slot : Int32,
   name : String,
-  description : String,
   root~ : @pitch.RootPitch = default_root,
 ) -> Sound {
-  {
-    codes: name_codes(name),
-    root,
-    description: Some(description),
-    source: Instrument(slot~),
-  }
+  { codes: name_codes(name), root, source: Instrument(slot~), }
 }
 
 ///|
-pub let kick : Sound = built_in_instrument(0, "bd", "kick drum")
+pub let kick : Sound = built_in_instrument(0, "bd")
 
 ///|
-pub let snare : Sound = built_in_instrument(1, "sd", "snare drum")
+pub let snare : Sound = built_in_instrument(1, "sd")
 
 ///|
-pub let clap : Sound = built_in_instrument(2, "cp", "hand clap")
+pub let clap : Sound = built_in_instrument(2, "cp")
 
 ///|
-pub let closed_hat : Sound = built_in_instrument(3, "hh", "closed hi-hat")
+pub let closed_hat : Sound = built_in_instrument(3, "hh")
 
 ///|
-pub let open_hat : Sound = built_in_instrument(4, "oh", "open hi-hat")
+pub let open_hat : Sound = built_in_instrument(4, "oh")
 
 ///|
-pub let triangle : Sound = built_in_instrument(
-  5, "triangle", "soft triangle tone",
-)
+pub let triangle : Sound = built_in_instrument(5, "triangle")
 
 ///|
-pub let bass : Sound = built_in_instrument(
-  6,
-  "bass",
-  "bass line",
-  root=root_of(36.0),
-)
+pub let bass : Sound = built_in_instrument(6, "bass", root=root_of(36.0))
 
 ///|
-pub let pad : Sound = built_in_instrument(7, "pad", "slow-swelling pad")
+pub let pad : Sound = built_in_instrument(7, "pad")
 
 ///|
-pub let pluck : Sound = built_in_instrument(8, "pluck", "short plucked note")
+pub let pluck : Sound = built_in_instrument(8, "pluck")
 
 ///|
-pub let sawtooth : Sound = built_in_instrument(
-  9, "sawtooth", "bright sawtooth lead",
-)
+pub let sawtooth : Sound = built_in_instrument(9, "sawtooth")
 
 ///|
 /// What a note plays where the score chooses no sound.
 pub let default_sound : Sound = triangle
 
 ///|
-/// Every built-in instrument in slot order, so a host can give each one a voice.
-pub let standard_instruments : ReadOnlyArray[Sound] = [
-  kick, snare, clap, closed_hat, open_hat, triangle, bass, pad, pluck, sawtooth,
+fn undeclared(sound : Sound, description : String) -> Instrument {
+  { sound, description: Some(description), controls: [], }
+}
+
+///|
+/// Every built-in instrument in slot order, before a bank gives it a patch.
+let built_in_instruments : ReadOnlyArray[Instrument] = [
+  undeclared(kick, "kick drum"),
+  undeclared(snare, "snare drum"),
+  undeclared(clap, "hand clap"),
+  undeclared(closed_hat, "closed hi-hat"),
+  undeclared(open_hat, "open hi-hat"),
+  undeclared(triangle, "soft triangle tone"),
+  undeclared(bass, "bass line"),
+  undeclared(pad, "slow-swelling pad"),
+  undeclared(pluck, "short plucked note"),
+  undeclared(sawtooth, "bright sawtooth lead"),
 ]
+
+///|
+/// Every built-in instrument in slot order, so a host can give each one a voice.
+pub let standard_instruments : ReadOnlyArray[Sound] = built_in_instruments.map(instrument => {
+  instrument.sound
+})
 
 ///|
 fn built_in_sample(
@@ -132,9 +136,9 @@ fn built_in_sample(
     sound: {
       codes: name_codes(name),
       root: root_of(midi),
-      description: Some(description),
       source: Sample(slot~),
     },
+    description: Some(description),
     slot,
     waveform,
   }
@@ -162,7 +166,8 @@ fn recording(
   root : @pitch.RootPitch,
 ) -> Sample {
   {
-    sound: { codes, root, description: None, source: Sample(slot~), },
+    sound: { codes, root, source: Sample(slot~), },
+    description: None,
     slot,
     waveform: Recorded,
   }
@@ -177,13 +182,6 @@ pub fn Sound::name(self : Sound) -> String {
     }
   }
   text.to_string()
-}
-
-///|
-/// What it plays, for people choosing one; `None` when the host added it
-/// without saying.
-pub fn Sound::description(self : Sound) -> String? {
-  self.description
 }
 
 ///|

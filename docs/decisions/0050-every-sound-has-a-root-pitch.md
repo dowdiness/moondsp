@@ -28,9 +28,9 @@ played at a pitch. Only the player needs to know what makes them sound.
 - A `Sound` is what a score names: a name, a root pitch and a place in a
   catalog. The built-in ones are values such as `@sound.kick`, and mean the same
   in every bank.
-- What only the player needs is in the catalog's entry for the sound, not in the
-  sound: the declared controls in an `Instrument`, the waveform in a `Sample`.
-  A loader takes a `Sample`, so it cannot be given an instrument.
+- Everything else is in the catalog's entry for the sound, not in the sound: its
+  description, the declared controls in an `Instrument`, the waveform in a
+  `Sample`. A loader takes a `Sample`, so it cannot be given an instrument.
 - An event is a `Note`: a sound at a pitch. There is no event without a pitch.
   An onset reports the pitch also when the voice ignores it.
 - The root pitch is C2 for `bass`, the recorded pitch for a sample, and C4 for

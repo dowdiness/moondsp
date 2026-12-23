@@ -28,31 +28,29 @@ fn sound_words(text : String) -> Array[String] {
 /// or description, a single typo. `None` when nothing is close.
 fn sound_hint(name : String, catalog : @sound.Catalog) -> String? {
   let query = name.to_lower()
+  let sounds = [
+    ..catalog.instruments().map(each => (each.sound.name(), each.description)),
+    ..catalog.samples().map(each => (each.sound.name(), each.description)),
+  ]
   let mut close = [
-    for sound in catalog.sounds() if sound.name().to_lower() == query => {
-      "'\{sound.name()}'"
-    }
+    for (sound, _) in sounds if sound.to_lower() == query => "'\{sound}'"
   ]
   if close.is_empty() {
-    close = catalog
-      .sounds()
-      .filter_map(sound => {
-        if sound_words(sound.name()).contains(query) {
-          Some("'\{sound.name()}'")
-        } else if sound.description() is Some(description) &&
-          sound_words(description).contains(query) {
-          Some("'\{sound.name()}' (\{description})")
-        } else {
-          None
-        }
-      })
-      .collect()
+    close = sounds.filter_map(each => {
+      let (sound, description) = each
+      if sound_words(sound).contains(query) {
+        Some("'\{sound}'")
+      } else if description is Some(description) &&
+        sound_words(description).contains(query) {
+        Some("'\{sound}' (\{description})")
+      } else {
+        None
+      }
+    })
   }
   if close.is_empty() {
     close = [
-      for sound in catalog.sounds() if is_sound_typo(query, sound.name()) => {
-        "'\{sound.name()}'"
-      }
+      for (sound, _) in sounds if is_sound_typo(query, sound) => "'\{sound}'"
     ]
   }
   guard !close.is_empty() else { return None }

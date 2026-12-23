@@ -36,7 +36,10 @@ pub fn Player::Player(
   let catalog : &@sound.CatalogReader = match catalog {
     None => (sounds.catalog() : &@sound.CatalogReader)
     Some(reader) => {
-      guard reader.snapshot().instruments() == sounds.catalog().instruments() else {
+      // Every instrument needs a voice, so the catalog can add only samples.
+      let (given, own) = (reader.snapshot(), sounds.catalog())
+      guard given.extends_layout(own) &&
+        given.instruments().length() == own.instruments().length() else {
         raise IncompatibleCatalog
       }
       reader
@@ -185,7 +188,6 @@ pub suberror SetupError {
   InvalidInstrument(@sound.Sound, @moondsp.VoicePoolError)
   /// The sampler's patch makes no voice pool for this context.
   InvalidSampler(@moondsp.VoicePoolError)
-  /// A host instrument name collides with a sample in the supplied catalog.
   /// The supplied catalog reader does not match this sound bank's instruments.
   IncompatibleCatalog
 }

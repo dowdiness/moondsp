@@ -36,8 +36,6 @@ pub let standard_instruments : ReadOnlyArray[Sound]
 
 pub let triangle : Sound
 
-pub fn validate_controls(ReadOnlyArray[ControlSpec]) -> Unit raise ControlSpecError
-
 // Errors
 #non_exhaustive
 #derive(Eq, @debug.Debug)
@@ -119,6 +117,7 @@ pub enum Generator {
 #derive(Eq, @debug.Debug)
 pub struct Instrument {
   sound : Sound
+  description : String?
   controls : ReadOnlyArray[ControlSpec]
 }
 pub fn Instrument::control(Self, StringView) -> ControlSpec?
@@ -146,6 +145,7 @@ pub fn Note::content(Self) -> String
 #derive(Eq, @debug.Debug)
 pub struct Sample {
   sound : Sound
+  description : String?
   slot : Int32
   waveform : SampleSource
 }
@@ -163,7 +163,6 @@ pub struct Sound {
   // private fields
 }
 pub fn Sound::code(Self) -> Int32
-pub fn Sound::description(Self) -> String?
 pub fn Sound::name(Self) -> String
 
 #derive(Eq, @debug.Debug)

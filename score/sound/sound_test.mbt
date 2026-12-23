@@ -101,7 +101,10 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   let stone = with_stone.find("stone").unwrap()
   assert_eq(stone.name(), "stone")
   assert_eq(slot_of(stone), 10)
-  assert_eq(stone.description(), Some("struck plate"))
+  assert_eq(
+    with_stone.instrument(stone).unwrap().description,
+    Some("struck plate"),
+  )
   assert_true(with_stone.extends_layout(standard))
   assert_false(standard.extends_layout(with_stone))
   expect_err(with_stone, "stone", e => e is DuplicateName("stone"))
@@ -300,4 +303,69 @@ test "a catalog has an entry for each of its own sounds, of the right kind" {
     assert_true(catalog.contains(sound))
     assert_false(@sound.Catalog::standard().contains(sound))
   }
+}
+
+///|
+test "a description is not part of a sound or of the layout" {
+  let plain = @sound.Catalog::standard().add_instrument("tick")
+  let described = @sound.Catalog::standard().add_instrument(
+    "tick",
+    description="a tick",
+  )
+  assert_eq(plain.find("tick"), described.find("tick"))
+  assert_true(described.contains(plain.find("tick").unwrap()))
+  assert_true(described.extends_layout(plain))
+  assert_true(plain.extends_layout(described))
+}
+
+///|
+fn stage_names(
+  buffer : @sound.CatalogBuffer,
+  names : Array[String],
+) -> Array[@sound.LayoutStatus] {
+  [
+    for index, name in names => {
+      buffer.stage(
+        index~,
+        name_codes=Array::makei(name.length(), i => name[i].to_int()),
+        root_midi=60.0,
+      )
+    }
+  ]
+}
+
+///|
+test "a buffer appends after every sample its catalog already has" {
+  let root = @pitch.RootPitch(53.0)
+  let start = @sound.Catalog::standard()
+    .add_instrument("tick")
+    .add_sample("rain", root~)
+  let buffer = @sound.CatalogBuffer(catalog=start)
+  assert_true(buffer.snapshot().extends_layout(start))
+  for taken in ["rain", "tick", "bd"] {
+    assert_true(stage_names(buffer, [taken]) is [DuplicateName])
+  }
+  assert_true(stage_names(buffer, ["hail", "wind"]) is [Accepted, Accepted])
+  assert_true(buffer.commit(count=2) is Accepted)
+  let grown = buffer.snapshot()
+  assert_true(grown.extends_layout(start))
+  let slots = ["rain", "hail", "wind"].map(name => {
+    grown.sample(grown.find(name).unwrap()).unwrap().slot
+  })
+  assert_eq(slots, [11, 12, 13])
+  // The catalog it started from is unchanged.
+  assert_true(start.find("hail") is None)
+}
+
+///|
+test "a buffer of a full catalog has no room and stays readable" {
+  let root = @pitch.RootPitch(60.0)
+  let mut full = @sound.Catalog::standard()
+  for i in full.samples().length()..<@sound.SAMPLE_ENTRIES {
+    full = full.add_sample("voice_\{i}", root~)
+  }
+  let buffer = @sound.CatalogBuffer(catalog=full)
+  assert_true(stage_names(buffer, ["hail"]) is [BankFull])
+  assert_true(buffer.commit(count=1) is BatchRejected)
+  assert_true(buffer.snapshot().extends_layout(full))
 }

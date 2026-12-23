@@ -426,7 +426,10 @@ fn require_control(
     }
     Declared(spec) => {
       guard catalog.declares(spec) else {
-        raise Mistake(0, "control '\{spec.name()}' is from another catalog")
+        raise Mistake(
+          0,
+          "this catalog does not declare the same control '\{spec.name()}'",
+        )
       }
       for value in values {
         guard spec.admits(value) else {
@@ -517,6 +520,15 @@ fn validate_pattern_expr(
 }
 
 ///|
+/// The entry of a sample that a validated score names.
+fn own_sample(catalog : @sound.Catalog, sound : @sound.Sound) -> @sound.Sample {
+  guard catalog.sample(sound) is Some(sample) else {
+    abort("a validated score names only the samples of its catalog")
+  }
+  sample
+}
+
+///|
 fn collect_heard_samples(
   expr : @score.PatternExpr,
   catalog : @sound.Catalog,
@@ -524,8 +536,8 @@ fn collect_heard_samples(
   samples : Array[@sound.Sample],
 ) -> Unit {
   expr.each_heard_sample(sound => {
-    if catalog.sample(sound) is Some(sample) &&
-      seen.insert_and_check(sample.slot) {
+    let sample = own_sample(catalog, sound)
+    if seen.insert_and_check(sample.slot) {
       samples.push(sample)
     }
   })

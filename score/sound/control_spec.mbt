@@ -208,25 +208,3 @@ pub fn ControlTableBuilder::finish(
 ) -> ReadOnlyArray[ControlSpec] {
   ReadOnlyArray::from_array(self.specs)
 }
-
-///|
-/// Validate a complete instrument control table: unique names and valid keys.
-pub fn validate_controls(
-  controls : ReadOnlyArray[ControlSpec],
-) -> Unit raise ControlSpecError {
-  let mut follow_count = 0
-  for i in 0..<controls.length() {
-    let spec = controls[i]
-    for j in 0..<i {
-      if controls[j].name == spec.name {
-        raise DuplicateControlName(spec.name)
-      }
-    }
-    if spec.ownership is VoiceFollow {
-      follow_count += 1
-      if follow_count > MAX_FOLLOW_CONTROLS {
-        raise TooManyFollowControls(MAX_FOLLOW_CONTROLS)
-      }
-    }
-  }
-}

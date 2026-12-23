@@ -242,7 +242,7 @@ fn ScoreLayers::samples_for_roots(
   walk(roots, @list.List([]))
   let ordered = first.values().collect()
   ordered.sort_by((a, b) => a.at.compare(b.at))
-  ordered.filter_map(word => self.catalog.sample(word.sample))[:]
+  ordered.map(word => own_sample(self.catalog, word.sample))[:]
 }
 
 ///|

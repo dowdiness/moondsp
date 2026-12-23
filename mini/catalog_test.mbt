@@ -462,7 +462,10 @@ test "a control is never read as another one of the same number" {
       catalog_with("plate", [("shimmer", 1.0)]),
       catalog_with("plate", []),
     ] {
-    assert_eq(accepts(other), "control 'hardness' is from another catalog")
+    assert_eq(
+      accepts(other),
+      "this catalog does not declare the same control 'hardness'",
+    )
   }
 }
 
@@ -500,7 +503,10 @@ test "a sound means the same in every bank, whatever its patch declares" {
       catalog_with("bass", [("drive", 1.0)]),
       catalog_with("bass", [("cutoff", 0.5)]),
     ] {
-    assert_eq(refusal(other), "control 'cutoff' is from another catalog")
+    assert_eq(
+      refusal(other),
+      "this catalog does not declare the same control 'cutoff'",
+    )
   }
 }
 

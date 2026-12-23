@@ -67,7 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Catalog::find` and `sounds` give the sounds of a catalog. `instruments` and
     `samples` list its entries: `@sound.Instrument` has the declared controls,
     `@sound.Sample` the waveform and the number in the store, and both have the
-    `sound`. `cue.samples()`, `load_sample` and `register_pcm` take the entry, so
+    `sound` and its `description`. `cue.samples()`, `load_sample` and `register_pcm` take the entry, so
     a name is `sample.sound.name()`.
   - `Sounds::catalog()` cannot fail and takes no `base`. Add local samples to its
     result. `Sounds::find_instrument` is `sounds.catalog().find`, and
@@ -247,12 +247,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Breaking (`control`):** `OnsetParam` and `FollowParam` carry the
     instrument: `OnsetParam(0, instrument=Some(1))`. Added
     `Control::on_instrument`, `Patch::rename_keys` and `Catalog::declares`.
-    `@pattern.ControlSetting` is gone. A `VoicePatch` that binds one control of two
+    `@pattern.ControlSetting` and `@sound.validate_controls` are gone. A `VoicePatch` that binds one control of two
     instruments raises `AmbiguousControl`.
 
 - **Carry validated fractional `RootPitch` from the catalog to DSP (#627):**
   - Moved `RootPitch` (now `#valtype` wrapping fractional MIDI in `[0.0, 127.0]` with `InvalidRootPitch`, `RootPitch::is_valid`, `RootPitch::assume_valid`, and `RootPitch::midi`) to `pitch/` as the single shared owner and re-exported it from the root `dowdiness/moondsp` facade.
-  - **Breaking (`score/sound`, `dsp`):** `Sample::root_pitch()` now returns `@pitch.RootPitch` instead of `Double`; `SampleStore::begin` and `SampleStore::register` accept `root_pitch~ : @pitch.RootPitch` directly, removing `SampleLimit::InvalidRootPitch` and dead downstream error branches while keeping worklet `CatalogBuffer::stage` allocation-free.
+  - **Breaking (`score/sound`, `dsp`):** the root pitch of a sample is a `@pitch.RootPitch` instead of a `Double`; `SampleStore::begin` and `SampleStore::register` accept `root_pitch~ : @pitch.RootPitch` directly, removing `SampleLimit::InvalidRootPitch` and dead downstream error branches while keeping worklet `CatalogBuffer::stage` allocation-free.
 
 - **Replace remaining `::new` constructors with MoonBit custom `Type::Type` constructors:**
   - **Breaking (`pattern`):** Converted `TimeScale`, `EuclidRhythm`, `Probability`, `SlotWeight`, `WeightedSlots`, and `Period` from `Option`-returning `::new` methods to raising custom constructors (`TimeScale::TimeScale`, `EuclidRhythm::EuclidRhythm`, `Probability::Probability`, `SlotWeight::SlotWeight`, `WeightedSlots::WeightedSlots`, `Period::Period`) with typed `suberror` diagnostics (`InvalidTimeScale`, `InvalidEuclidRhythm`, `InvalidProbability`, `InvalidSlotWeight`, `InvalidWeightedSlots`, `InvalidPeriod`). Converted `PatternLoweringCache::new` and internal `CompiledCache::new` to `PatternLoweringCache::PatternLoweringCache` and `CompiledCache::CompiledCache`.

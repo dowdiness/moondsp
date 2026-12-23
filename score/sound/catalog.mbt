@@ -69,6 +69,8 @@ fn name_codes(name : StringView) -> Array[Int32] {
 #derive(Eq, Debug)
 pub struct Instrument {
   sound : Sound
+  /// For people choosing one; `None` when the host added it without saying.
+  description : String?
   controls : ReadOnlyArray[ControlSpec]
 }
 
@@ -87,6 +89,8 @@ pub fn Instrument::control(
 #derive(Eq, Debug)
 pub struct Sample {
   sound : Sound
+  /// For people choosing one; `None` when the host added it without saying.
+  description : String?
   slot : Int32
   waveform : SampleSource
 }
@@ -110,16 +114,9 @@ pub impl CatalogReader for Catalog with fn snapshot(self) {
 }
 
 ///|
-/// The built-in instruments before a bank gives them patches.
-let undeclared : ReadOnlyArray[Instrument] = standard_instruments.map(sound => {
-  sound,
-  controls: [],
-})
-
-///|
 let standard_catalog : Catalog = {
   samples: standard_samples[:],
-  instruments: undeclared,
+  instruments: built_in_instruments,
 }
 
 ///|
@@ -276,12 +273,8 @@ pub fn Catalog::add_instrument(
   }
   let slot = self.instruments.length()
   let created : Instrument = {
-    sound: {
-      codes: name_codes(name),
-      root,
-      description,
-      source: Instrument(slot~),
-    },
+    sound: { codes: name_codes(name), root, source: Instrument(slot~), },
+    description,
     controls: controls_of(slot, controls),
   }
   {
@@ -306,20 +299,23 @@ pub fn Catalog::with_controls(
 }
 
 ///|
-/// Compare the complete slot layout, declared controls included, at admission,
-/// never during rendering.
+/// Whether every score read with `base` plays the same here: each slot has the
+/// same sound with the same controls or waveform. Compared at admission, never
+/// during rendering.
 pub fn Catalog::extends_layout(self : Catalog, base : Catalog) -> Bool {
   guard self.samples.length() >= base.samples.length() &&
     self.instruments.length() >= base.instruments.length() else {
     return false
   }
   for i, sample in base.samples {
-    if self.samples[i] != sample {
+    let own = self.samples[i]
+    guard own.sound == sample.sound && own.waveform == sample.waveform else {
       return false
     }
   }
   for i in 0..<base.instruments.length() {
-    if self.instruments[i] != base.instruments[i] {
+    let (own, instrument) = (self.instruments[i], base.instruments[i])
+    guard own.sound == instrument.sound && own.controls == instrument.controls else {
       return false
     }
   }

@@ -492,6 +492,24 @@ test "a score read before a patch was replaced still plays" {
 }
 
 ///|
+test "a description can change without touching scores or patches" {
+  let plain = @sounds.standard().add_instrument("tick", tick_patch())
+  let described = @sounds.standard().add_instrument(
+    "tick",
+    tick_patch(),
+    description="a tick",
+  )
+  let tick = plain.catalog().find("tick").unwrap()
+  ignore(described.replace_instrument(tick, tick_patch()))
+  let play = sounds => {
+    @render.audio(@score.play(tick), length=Cycles(1), sounds~)
+  }
+  assert_eq(audio_max_diff(play(plain), play(described)), 0.0)
+  let read = @mini.PlaybackInput::text("s(\"tick\")", catalog=plain.catalog())
+  @render.player(sounds=described).compile(read).start()
+}
+
+///|
 test "a sample has no patch to replace" {
   let ping = @sound.Catalog::standard().find("ping").unwrap()
   let result = Ok(@sounds.standard().replace_instrument(ping, tick_patch())) catch {
