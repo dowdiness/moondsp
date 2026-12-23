@@ -527,10 +527,102 @@ test "notes and chords take the controls of the default sound" {
 }
 
 ///|
+fn problem_in(text : String, catalog : @sound.Catalog) -> String? raise {
+  @mini.Draft(text, catalog~)
+  .state()
+  .diagnostic()
+  .map(found => found.problem().to_string())
+}
+
+///|
 fn level_up_to(max : Double) -> ReadOnlyArray[@sound.ControlSpec] raise {
   let table = @sound.ControlTableBuilder()
   ignore(table.add("level", ownership=VoiceOnset, max~, default=0.0))
   table.finish()
+}
+
+///|
+test "param asks exactly the sounds that play" {
+  let catalog = @sound.Catalog::standard()
+  // Nothing declares the control, so the mistake names every sound asked, and
+  // there is none where all is silent.
+  let mut both = 0
+  for notes in ["60", "60 62", "~ 60", "60(3,8)", "[60 62]*2", "[60 ~ 62]/3"] {
+    for later in ["pad", "pad ~", "~ pad", "[pad ~]/2", "pad(1,4)", "[pad ~]*2"] {
+      for
+        change in [
+          "", ".rev()", ".iter(2)", ".ply(2)", ".fast(2)", ".slow(2)", ".loopCycle(1)",
+          ".every(2, rev())", ".every(3, fast(2))", ".s(\"hh ~\")", ".gain(0.5)",
+        ] {
+        let text = "note(\"\{notes}\").s(\"bass\").s(\"\{later}\")\{change}"
+        let slice = @mini.capture_pattern(
+          text,
+          @pattern.QueryWindow::for_cycles(@time.CycleCount(12)),
+        )
+        let played = slice.onsets.map(onset => onset.1.sound.name())
+        let heard = ["bass", "pad", "hh"].filter(name => played.contains(name))
+        let asked = match problem_in("\{text}.param(\"level\", 0)", catalog) {
+          Some(problem) =>
+            ["bass", "pad", "hh"].filter(name => problem.contains("'\{name}'"))
+          None => []
+        }
+        assert_eq(asked, heard, msg=text)
+        if heard.length() > 1 {
+          both += 1
+        }
+      }
+    }
+  }
+  assert_true(both > 50)
+}
+
+///|
+test "param does not ask a sound that a rest never lets through" {
+  let catalog = @sound.Catalog::standard()
+    .add_instrument("soft", controls=level_up_to(0.5))
+    .add_instrument("loud", controls=level_up_to(1.0))
+  let problem = text => problem_in(text, catalog)
+  let refused = "control 'level' on instrument 'soft' expects a value between 0 and 0.5, got 0.9"
+  assert_eq(
+    problem("note(\"60\").s(\"soft\").s(\"loud ~\").param(\"level\", 0.9)"),
+    None,
+  )
+  assert_eq(
+    problem("note(\"60\").s(\"soft\").s(\"bd ~\").param(\"level\", 0.4)"),
+    Some("position 38: no control named 'level' on 'bd'"),
+  )
+  // Here the earlier sound does play, for some notes or on some passes.
+  for
+    text in [
+      "note(\"60 62\").s(\"soft\").s(\"loud ~\")", "note(\"60\").s(\"soft\").s(\"loud?\")",
+      "note(\"60\").s(\"soft\").s(\"[loud ~]/2\")",
+    ] {
+    assert_true(
+      problem("\{text}.param(\"level\", 0.9)").unwrap().contains(refused),
+    )
+  }
+  // A later hold can open a closed gate.
+  assert_true(
+    problem("s(\"soft\").gate(0).param(\"level\", 0.9).hold(1)")
+    .unwrap()
+    .contains(refused),
+  )
+}
+
+///|
+test "param has nothing to set where nothing plays, as gain does" {
+  let catalog = @sound.Catalog::standard().add_instrument(
+    "bell",
+    controls=level_up_to(1.0),
+  )
+  for
+    text in [
+      "silence()", "s(\"~\")", "note(\"~\").s(\"bell\")", "s(\"bell\").degradeBy(1)",
+      "s(\"bd(0,4)\")",
+    ] {
+    assert_eq(problem_in("\{text}.gain(0.5)", catalog), None)
+    assert_eq(problem_in("\{text}.param(\"level\", 0.5)", catalog), None)
+  }
 }
 
 ///|

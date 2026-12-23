@@ -13,8 +13,6 @@ priv struct ResolvedMiniExpr {
   span : MiniSpan
   node : ResolvedMiniExprNode
   visits : Int32
-  /// Its literals hold only rests and rhythms without a pulse.
-  is_silent : Bool
 }
 
 ///|
@@ -243,21 +241,8 @@ fn Parser::append_expression(
   node : ResolvedMiniExprNode,
 ) -> ExprId {
   let visits = self.expanded_visits(node)
-  let is_silent = match node {
-    Sounds(words) => words.is_silent()
-    Notes(words) => words.is_silent()
-    Chords(words) => words.is_silent()
-    Instruments(base, _) => self.expressions[base.0].is_silent
-    Silence | Stack(_) | Reference(_, _) | Apply(_, _) => {
-      let mut silent = true
-      node.each_child(child => {
-        silent = silent && self.expressions[child.0].is_silent
-      })
-      silent
-    }
-  }
   let id = ExprId(self.expressions.length())
-  self.expressions.push({ span, node, visits, is_silent, })
+  self.expressions.push({ span, node, visits, })
   id
 }
 
@@ -319,46 +304,9 @@ fn ControlArgument::read_spec(
 }
 
 ///|
-/// The sounds `pattern` may play. A sound that a later `.s` always replaces is
-/// left out. Layers are judged one by one, so two that fill each other's rests
-/// still count as resting.
-fn Parser::playable_sounds(
-  self : Parser,
-  pattern : ExprId,
-) -> Array[@sound.Sound] {
-  let sounds : Array[@sound.Sound] = []
-  let seen = FixedArray::make(pattern.0 + 1, false)
-  fn plays(sound : @sound.Sound) -> Unit {
-    if !sounds.contains(sound) {
-      sounds.push(sound)
-    }
-  }
-
-  fn visit(id : ExprId) -> Unit {
-    if seen[id.0] || self.expressions[id.0].is_silent {
-      return
-    }
-    seen[id.0] = true
-    let node = self.expressions[id.0].node
-    match node {
-      Notes(_) | Chords(_) => plays(@sound.default_sound)
-      Sounds(words) => ignore(words.coverage((sound, _) => plays(sound)))
-      Instruments(base, words) =>
-        if !(words.coverage((sound, _) => plays(sound)) is Continuous) {
-          visit(base)
-        }
-      Silence | Stack(_) | Reference(_, _) | Apply(_, _) =>
-        node.each_child(visit)
-    }
-  }
-
-  visit(pattern)
-  sounds
-}
-
-///|
 /// The control `param_name` of every sound `child` may play that declares it.
-/// The others have nothing to set. It is a mistake if none declares it.
+/// The others have nothing to set. It is a mistake if they all lack it. A
+/// closed gate counts as playing, because a later `.hold` can open it.
 fn Parser::resolve_named_control(
   self : Parser,
   child : ExprId,
@@ -366,7 +314,11 @@ fn Parser::resolve_named_control(
   name_at : Int32,
   argument : ControlArgument,
 ) -> Array[ResolvedTransform] raise SourceProblem {
-  let sounds = self.playable_sounds(child)
+  let sounds = sounds_played(
+    id => self.expressions[id.0].node,
+    [{ expr: child, selection: All, gate: Held, }],
+    _ => true,
+  )
   let steps : Array[ResolvedTransform] = []
   for sound in sounds {
     if self.catalog.instrument(sound) is Some(instrument) &&
@@ -376,16 +328,9 @@ fn Parser::resolve_named_control(
       )
     }
   }
-  guard !steps.is_empty() else {
+  if steps.is_empty() && !sounds.is_empty() {
     let names = or_list(sounds.map(sound => "'\{sound.name()}'"))
-    raise Mistake(
-      name_at,
-      if sounds.is_empty() {
-        "param(\"\{param_name}\", ...) follows a pattern that plays no sound"
-      } else {
-        "no control named '\{param_name}' on \{names}"
-      },
-    )
+    raise Mistake(name_at, "no control named '\{param_name}' on \{names}")
   }
   steps
 }

@@ -468,12 +468,6 @@ test "param is for the sounds that declare the control, and one of them must" {
       #|position 17: no control named 'level' on 'ping'
     ),
   )
-  inspect(
-    refusal("silence().param(\"level\", 0.9)"),
-    content=(
-      #|position 17: param("level", ...) follows a pattern that plays no sound
-    ),
-  )
 }
 
 ///|

@@ -153,9 +153,6 @@ priv struct LayerUse {
 }
 
 ///|
-/// Walk each distinct use once. A phrase can be shared at different
-/// gates or on different instruments. A solo also follows the path to
-/// the selected reference so controls applied at its use still count.
 fn ScoreLayers::samples(
   self : ScoreLayers,
   selection : Selection,
@@ -167,82 +164,10 @@ fn ScoreLayers::samples(
       roots.push({ expr, selection, gate: Natural, })
     }
   }
-  self.samples_for_roots(roots)
-}
-
-///|
-fn ScoreLayers::samples_for_roots(
-  self : ScoreLayers,
-  roots : Array[LayerUse],
-) -> ArrayView[@sound.Sample] {
-  let first : Map[Int32, SampleUse] = Map([])
-  fn add(word : SampleUse) -> Unit {
-    let key = word.sample.code()
-    if first.get(key) is Some(previous) && previous.at <= word.at {
-      return
-    }
-    first[key] = word
-  }
-  // All visits within this walk share the same note transformations.
-  // A timing or instrument change starts a new walk. References, stacks
-  // and controls can still share every visited definition.
-  fn walk(pending : Array[LayerUse], steps : @list.List[NoteStep]) -> Unit {
-    let visited : Set[LayerUse] = Set([])
-    while pending.pop() is Some(path) {
-      if !visited.insert_and_check(path) {
-        continue
-      }
-      let selected = !(path.selection is Named(_)) && !(path.gate is Closed)
-      match self.nodes[path.expr.0] {
-        Silence => ()
-        Sounds(words) =>
-          if selected {
-            phrase_samples(words, steps, sample_of, add)
-          }
-        Notes(words) =>
-          if selected {
-            phrase_samples(words, steps, _ => None, add)
-          }
-        Chords(words) =>
-          if selected {
-            phrase_samples(words, steps, _ => None, add)
-          }
-        Reference(name, def) => {
-          let selection = match path.selection {
-            Inline => continue
-            Named(target) if name != target => path.selection
-            Named(_) | All => All
-          }
-          pending.push({ ..path, expr: def.body, selection, })
-        }
-        Apply(_, Degrade(chance)) if chance.value() == 1.0 => ()
-        Apply(child, Control(Common(Hold), _)) =>
-          pending.push({ ..path, expr: child, gate: Held, })
-        Apply(child, Control(Common(GateRatio), Number(0.0))) => {
-          let gate = if path.gate is Held { Held } else { Closed }
-          pending.push({ ..path, expr: child, gate, })
-        }
-        Instruments(child, voices) =>
-          walk([{ ..path, expr: child, }], @list.cons(Choose(voices), steps))
-        Apply(child, Timing(timing)) if !steps.is_empty() ||
-          timing.splits_cycles() =>
-          walk([{ ..path, expr: child, }], @list.cons(Retime(timing), steps))
-        Apply(child, Every(n, changed)) =>
-          if n.count() == 1 {
-            pending.push({ ..path, expr: changed, })
-          } else {
-            walk([{ ..path, expr: child, }], @list.cons(Ordinary(n), steps))
-            walk([{ ..path, expr: changed, }], @list.cons(Variation(n), steps))
-          }
-        Apply(_, _) | Stack(_) as node =>
-          node.each_child(child => pending.push({ ..path, expr: child, }))
-      }
-    }
-  }
-  walk(roots, @list.List([]))
-  let ordered = first.values().collect()
-  ordered.sort_by((a, b) => a.at.compare(b.at))
-  ordered.map(word => own_sample(self.catalog, word.sample))[:]
+  let sounds = sounds_played(id => self.nodes[id.0], roots, sound => {
+    sound.source is Sample(_)
+  })
+  sounds.map(sound => own_sample(self.catalog, sound))[:]
 }
 
 ///|

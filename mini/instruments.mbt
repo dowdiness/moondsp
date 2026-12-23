@@ -62,24 +62,11 @@ fn[W] NotationSyntax::coverage(
 }
 
 ///|
-fn[W] NotationSyntax::is_silent(self : NotationSyntax[W]) -> Bool {
-  self.coverage((_, _) => ()) is Silent
-}
-
-///|
-/// The word that actually supplied the sample. Keep its position so
-/// requirements follow the source, even when the first use is in reverse.
-priv struct SampleUse {
+/// A word that chooses a sound. Keep its position so that sounds are listed as
+/// the source writes them, even when the first use is in reverse.
+priv struct SoundUse {
   at : Int32
-  sample : @sound.Sound
-}
-
-///|
-fn sample_of(sound : @sound.Sound) -> @sound.Sound? {
-  match sound.source {
-    Sample(_) => Some(sound)
-    Instrument(_) => None
-  }
+  sound : @sound.Sound
 }
 
 ///|
@@ -108,11 +95,12 @@ priv enum NoteStep {
 /// A complete repetition can span several cycles.
 fn[T] lower_onset_notation(
   syntax : NotationSyntax[T],
-  pick_sample : (T) -> @sound.Sound?,
+  sound_of : (T) -> @sound.Sound,
   next_id~ : () -> @identity.PatternNodeId,
-) -> @pattern.PatternDoc[SampleUse?] raise SourceProblem {
-  let tree = lower_notation_to_pattern_tree(syntax, (word, span) => {
-    pick_sample(word).map(sample => SampleUse::{ at: span.start, sample, })
+) -> @pattern.PatternDoc[SoundUse] raise SourceProblem {
+  let tree = lower_notation_to_pattern_tree(syntax, (word, span) => SoundUse::{
+    at: span.start,
+    sound: sound_of(word),
   })
   tree.to_doc(next_id~) catch {
     error => raise lowering(error)
@@ -120,22 +108,26 @@ fn[T] lower_onset_notation(
 }
 
 ///|
-fn[W] voices_at_onsets(
+fn[W] sounds_at_onsets(
   words : NotationSyntax[W],
   steps : @list.List[NoteStep],
-  pick_sample : (W) -> @sound.Sound?,
-) -> Array[SampleUse]? raise SourceProblem {
+  sound_of : (W) -> @sound.Sound,
+) -> Array[SoundUse]? raise SourceProblem {
   let mut next_id = 0
   fn fresh_id() -> @identity.PatternNodeId {
     let serial = next_id
     next_id = serial + 1
     @identity.PatternNodeId::generated(serial)
   }
-  let mut doc = lower_onset_notation(words, pick_sample, next_id=fresh_id)
+  let mut doc = lower_onset_notation(words, sound_of, next_id=fresh_id)
   for step in steps {
     doc = match step {
       Choose(voices) => {
-        let choices = lower_onset_notation(voices, sample_of, next_id=fresh_id)
+        let choices = lower_onset_notation(
+          voices,
+          sound => sound,
+          next_id=fresh_id,
+        )
         @pattern.PatternDoc::merge_values(
           id=fresh_id(),
           left=doc,
@@ -172,29 +164,29 @@ fn[W] voices_at_onsets(
       }
     }
   }
-  let choices = doc.repeating_onsets(within=cost => {
+  doc.repeating_onsets(within=cost => {
     query_excess(cost, work_limit=CAPTURE_WORK_LIMIT) is None
   }) catch {
     error => raise lowering(error)
   }
-  choices.map(events => events.filter_map(choice => choice))
 }
 
 ///|
-/// A varying or unbounded phrase may need a different waveform on a
-/// future pass. Collect candidates from the outside in, stopping at the
-/// first assignment that covers every onset. Only a choice between words
-/// or cycles needs the timing projection.
-fn[W] phrase_samples(
+/// The `wanted` sounds that one phrase may play. A varying or unbounded phrase
+/// may choose another one on a future pass. Collect candidates from the outside
+/// in, stopping at the first assignment that covers every onset. Only a choice
+/// between words or cycles needs the timing projection.
+fn[W] phrase_sounds(
   words : NotationSyntax[W],
   steps : @list.List[NoteStep],
-  pick_sample : (W) -> @sound.Sound?,
-  add : (SampleUse) -> Unit,
+  sound_of : (W) -> @sound.Sound,
+  wanted : (@sound.Sound) -> Bool,
+  add : (SoundUse) -> Unit,
 ) -> Unit {
   let candidates = []
-  fn consider(sample : @sound.Sound?, span : MiniSpan) -> Unit {
-    if sample is Some(sample) {
-      candidates.push(SampleUse::{ at: span.start, sample, })
+  fn consider(sound : @sound.Sound, span : MiniSpan) -> Unit {
+    if wanted(sound) {
+      candidates.push(SoundUse::{ at: span.start, sound, })
     }
   }
   let mut assigned = false
@@ -203,7 +195,7 @@ fn[W] phrase_samples(
     guard step is Choose(voices) else { continue }
     let mut count = 0
     let coverage = voices.coverage((voice, span) => {
-      consider(sample_of(voice), span)
+      consider(voice, span)
       count += 1
     })
     if count > 1 || coverage is Partial {
@@ -216,7 +208,7 @@ fn[W] phrase_samples(
   }
   let body = words.coverage((word, span) => {
     if !assigned {
-      consider(pick_sample(word), span)
+      consider(sound_of(word), span)
     }
   })
   if body is Silent || candidates.is_empty() {
@@ -230,13 +222,97 @@ fn[W] phrase_samples(
         Choose(_) => false
       }
     }) {
-    // This analysis can only narrow a validated cue. If the complete
-    // projection cannot be built, no candidate can safely be dropped.
-    let actual = voices_at_onsets(words, steps, pick_sample) catch { _ => None }
-    if actual is Some(samples) {
-      samples.each(add)
+    // This analysis can only narrow the candidates. If the complete
+    // projection cannot be built, none of them can safely be dropped.
+    let actual = sounds_at_onsets(words, steps, sound_of) catch { _ => None }
+    if actual is Some(uses) {
+      for each in uses {
+        if wanted(each.sound) {
+          add(each)
+        }
+      }
       return
     }
   }
   candidates.each(add)
+}
+
+///|
+/// The `wanted` sounds that `roots` may play, in the order the source first
+/// writes them. Walk each distinct use once. A phrase can be shared at different
+/// gates or on different instruments. A solo also follows the path to the
+/// selected reference so controls applied at its use still count.
+fn sounds_played(
+  node_of : (ExprId) -> ResolvedMiniExprNode,
+  roots : Array[LayerUse],
+  wanted : (@sound.Sound) -> Bool,
+) -> Array[@sound.Sound] {
+  let first : Map[Int32, SoundUse] = Map([])
+  fn add(word : SoundUse) -> Unit {
+    let key = word.sound.code()
+    if first.get(key) is Some(previous) && previous.at <= word.at {
+      return
+    }
+    first[key] = word
+  }
+  // All visits within this walk share the same note transformations.
+  // A timing or instrument change starts a new walk. References, stacks
+  // and controls can still share every visited definition.
+  fn walk(pending : Array[LayerUse], steps : @list.List[NoteStep]) -> Unit {
+    let visited : Set[LayerUse] = Set([])
+    while pending.pop() is Some(path) {
+      if !visited.insert_and_check(path) {
+        continue
+      }
+      let selected = !(path.selection is Named(_)) && !(path.gate is Closed)
+      match node_of(path.expr) {
+        Silence => ()
+        Sounds(words) =>
+          if selected {
+            phrase_sounds(words, steps, sound => sound, wanted, add)
+          }
+        Notes(words) =>
+          if selected {
+            phrase_sounds(words, steps, _ => @sound.default_sound, wanted, add)
+          }
+        Chords(words) =>
+          if selected {
+            phrase_sounds(words, steps, _ => @sound.default_sound, wanted, add)
+          }
+        Reference(name, def) => {
+          let selection = match path.selection {
+            Inline => continue
+            Named(target) if name != target => path.selection
+            Named(_) | All => All
+          }
+          pending.push({ ..path, expr: def.body, selection, })
+        }
+        Apply(_, Degrade(chance)) if chance.value() == 1.0 => ()
+        Apply(child, Control(Common(Hold), _)) =>
+          pending.push({ ..path, expr: child, gate: Held, })
+        Apply(child, Control(Common(GateRatio), Number(0.0))) => {
+          let gate = if path.gate is Held { Held } else { Closed }
+          pending.push({ ..path, expr: child, gate, })
+        }
+        Instruments(child, voices) =>
+          walk([{ ..path, expr: child, }], @list.cons(Choose(voices), steps))
+        Apply(child, Timing(timing)) if !steps.is_empty() ||
+          timing.splits_cycles() =>
+          walk([{ ..path, expr: child, }], @list.cons(Retime(timing), steps))
+        Apply(child, Every(n, changed)) =>
+          if n.count() == 1 {
+            pending.push({ ..path, expr: changed, })
+          } else {
+            walk([{ ..path, expr: child, }], @list.cons(Ordinary(n), steps))
+            walk([{ ..path, expr: changed, }], @list.cons(Variation(n), steps))
+          }
+        Apply(_, _) | Stack(_) as node =>
+          node.each_child(child => pending.push({ ..path, expr: child, }))
+      }
+    }
+  }
+  walk(roots, @list.List([]))
+  let ordered = first.values().collect()
+  ordered.sort_by((a, b) => a.at.compare(b.at))
+  ordered.map(word => word.sound)
 }

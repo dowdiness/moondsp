@@ -38,13 +38,15 @@ played at a pitch. Only the player needs to know what makes them sound.
 - No rule depends on which sound it is. `s` and `.s` accept every name, on any
   pattern. `.transpose` shifts every event.
 - `.param` sets the control on each sound that declares it and leaves the
-  others. If none of the sounds declares it, that is a mistake.
+  others. If none of the sounds declares it, that is a mistake. Only sounds that
+  play count, found in the same way as the samples a score needs. Where nothing
+  plays there is nothing to set.
 - `@score.sound("bd")` finds a sound by its name and can fail. `@score.play`
   takes the sound itself, which is how a score plays a host's own. A bank plays
   it if it has an equal sound in the same place.
-- A control in a score keeps its declaration, because its number means another
-  control in another bank. A bank that does not declare the same one refuses the
-  score.
+- A control in a score keeps its sound and its declaration, because its number
+  means another control in another bank. A bank whose sound does not declare the
+  same one refuses the score.
 - Which sounds are drums is a choice of the editor, for its step matrix, colours
   and tabs. The score language does not know.
 
@@ -72,6 +74,8 @@ each synthesizer its own default note.
   `s("bd?")` and `.degradeBy` after `s("…")` drop other events: the drops are
   drawn from what an event plays, and that is now written the same for every
   sound.
+- `.param` used to leave out an instrument that still plays under a later `.s`
+  with rests or `?` when it could not take the value. That is now a mistake.
 - `s("bass")` was a mistake and now plays C2.
 - A host's drum patch that binds `Note` now receives the root pitch. It used to
   keep the default written in the patch.
