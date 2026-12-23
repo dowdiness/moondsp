@@ -15,6 +15,7 @@ import {
   "moonbitlang/core/bench",
   "moonbitlang/core/json",
   "moonbitlang/core/list",
+  "moonbitlang/core/set",
 }
 
 import {

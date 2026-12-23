@@ -805,3 +805,18 @@ test "clamped euclidean rhythms match direct text across parse and parse_song" {
   )
   assert_eq(parsed_song.samples(), direct_song.samples())
 }
+
+///|
+test "transposed phrase and hand-spelled equivalent render identical audio samples" {
+  let transposed = @render.audio(
+    "let hook = note(\"B4 D5 A5@4 F#5 G5\"); hook.transpose(3).s(\"pad\").gain(0.6)",
+    sample_rate=44100,
+    length=Cycles(1),
+  )
+  let spelled = @render.audio(
+    "note(\"D5 F5 C6@4 A5 Bb5\").s(\"pad\").gain(0.6)",
+    sample_rate=44100,
+    length=Cycles(1),
+  )
+  assert_eq(transposed.samples(), spelled.samples())
+}

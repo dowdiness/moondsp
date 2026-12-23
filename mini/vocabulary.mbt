@@ -168,6 +168,7 @@ priv enum TransformMethod {
   Rev
   Iter
   Ply
+  Transpose
   DegradeBy
   Lpf
   Hpf
@@ -201,6 +202,7 @@ fn TransformMethod::all() -> Array[TransformMethod] {
     Rev,
     Iter,
     Ply,
+    Transpose,
     DegradeBy,
     Lpf,
     Hpf,
@@ -234,6 +236,7 @@ fn TransformMethod::name(self : TransformMethod) -> String {
     Rev => "rev"
     Iter => "iter"
     Ply => "ply"
+    Transpose => "transpose"
     DegradeBy => "degradeBy"
     Lpf => "lpf"
     Hpf => "hpf"
@@ -915,6 +918,10 @@ fn TransformMethod::signature(self : TransformMethod) -> Signature {
       ])
     Ply =>
       signature("repeat each event n times inside its original span", required=[
+        argument("n", Number),
+      ])
+    Transpose =>
+      signature("shift pitches by n integer semitones", required=[
         argument("n", Number),
       ])
     DegradeBy =>

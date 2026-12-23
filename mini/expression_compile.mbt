@@ -46,6 +46,7 @@ priv enum Timing {
 ///|
 priv enum ResolvedTransform {
   Timing(Timing)
+  Transpose(Int32)
   Degrade(@pattern.Probability)
   Control(@control.Control, ControlValue)
   Slice(Int32, NotationSyntax[Int32])
@@ -413,6 +414,79 @@ fn Parser::resolve_named_control(
 }
 
 ///|
+fn Parser::validate_transpose(
+  self : Parser,
+  expr : ExprId,
+  offset : Int64,
+  method_at : Int32,
+) -> Unit raise SourceProblem {
+  let visited : @set.Set[(ExprId, Int64)] = @set.Set([])
+  fn check(id : ExprId, delta : Int64) -> Unit raise SourceProblem {
+    guard visited.insert_and_check((id, delta)) else { return }
+    match self.expressions[id.0].node {
+      Silence => ()
+      Sounds(syntax) =>
+        syntax.each_word((sound, _) => {
+          match sound {
+            Drum(drum) =>
+              raise Mistake(
+                method_at,
+                "transpose() cannot shift unpitched drum \"\{drum.name()}\"",
+              )
+            Sample(sample) => {
+              let shifted = sample.root_pitch().midi() + delta.to_double()
+              guard @pitch.RootPitch::is_valid(shifted) else {
+                raise Mistake(
+                  method_at,
+                  "transposing by \{delta} semitones shifts sample \"\{sample.name()}\" out of MIDI range 0-127",
+                )
+              }
+            }
+          }
+        })
+      Notes(syntax) =>
+        syntax.each_word((pitch, _) => {
+          let shifted = pitch.midi + delta.to_double()
+          guard @pitch.RootPitch::is_valid(shifted) else {
+            raise Mistake(
+              method_at,
+              "transposing by \{delta} semitones shifts note \"\{pitch.text}\" out of MIDI range 0-127",
+            )
+          }
+        })
+      Chords(syntax) =>
+        syntax.each_word((chord, _) => {
+          for midi in chord.notes {
+            guard (midi.to_int64() + delta) is (0L..<=127L) else {
+              raise Mistake(
+                method_at,
+                "transposing by \{delta} semitones shifts chord pitch \{midi} out of MIDI range 0-127",
+              )
+            }
+          }
+        })
+      Stack(children) =>
+        for child in children {
+          check(child, delta)
+        }
+      Reference(_, definition) => check(definition.body, delta)
+      Instruments(NoteExpr(base), _) => check(base, delta)
+      Apply(child, transform) =>
+        match transform {
+          Transpose(inner) => check(child, delta + inner.to_int64())
+          Every(_, branch) | Jux(branch) => {
+            check(child, delta)
+            check(branch, delta)
+          }
+          Timing(_) | Degrade(_) | Control(_, _) | Slice(_, _) =>
+            check(child, delta)
+        }
+    }
+  }
+  check(expr, offset)
+}
+
+///|
 fn Parser::resolve_transform(
   self : Parser,
   span : MiniSpan,
@@ -425,6 +499,10 @@ fn Parser::resolve_transform(
     Rev => Timing(Rev)
     Iter(cycles) => Timing(Iter(cycles))
     Ply(count) => Timing(Ply(count))
+    Transpose(semitones, at=method_at) => {
+      self.validate_transpose(child, semitones.to_int64(), method_at)
+      Transpose(semitones)
+    }
     Degrade(p) => Degrade(p)
     Control(key, argument) => Control(key, argument.read(key, self.warnings))
     NamedControl(param_name, name_at, argument) => {
@@ -620,7 +698,8 @@ fn ResolvedMiniExprNode::each_child(
       visit(child)
       match transform {
         Every(_, branch) | Jux(branch) => visit(branch)
-        Timing(_) | Degrade(_) | Control(_, _) | Slice(_, _) => ()
+        Timing(_) | Transpose(_) | Degrade(_) | Control(_, _) | Slice(_, _) =>
+          ()
       }
     }
   }
