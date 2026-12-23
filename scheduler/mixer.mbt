@@ -83,7 +83,7 @@ fn sanitize_stereo(buf : @moondsp.MutStereoView, count : Int32) -> Int32 {
 }
 
 ///|
-/// Render all voice pools for `count` samples and accumulate into `output`
+/// Render the voice pools that may sound for `count` samples and accumulate into `output`
 /// (starting at `offset`) and any active send buses.
 fn Mixer::render_pools_slice(
   self : Mixer,
@@ -115,6 +115,7 @@ fn Mixer::render_pools_slice(
   // WHY per-instrument scratch: each pool sanitizes its own output, so one
   // instrument's non-finite sample cannot erase another's contribution.
   for pool_index, pool in self.pools {
+    guard pool.may_sound() else { continue }
     scratch_out.fill(0.0)
     if has_reverb {
       scratch_reverb.fill(0.0)

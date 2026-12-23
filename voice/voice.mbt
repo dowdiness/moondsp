@@ -1699,6 +1699,14 @@ pub fn[K] VoicePool::active_voice_count(self : VoicePool[K]) -> Int32 {
 }
 
 ///|
+/// Whether `process` may still add sound or has state to advance: a voice
+/// sounds, or the pool has a shared body, which rings on without voices.
+#internal(scheduler)
+pub fn[K] VoicePool::may_sound(self : VoicePool[K]) -> Bool {
+  self.body is Some(_) || self.active_voice_count() > 0
+}
+
+///|
 /// How many voices the pool plays at once: every handle's `slot` is below it.
 pub fn[K] VoicePool::max_voices(self : VoicePool[K]) -> Int32 {
   self.slots.length()
