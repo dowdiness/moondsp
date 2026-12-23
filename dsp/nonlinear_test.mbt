@@ -63,9 +63,20 @@ test "SoftSaturator has unity small-signal gain, strict bounds, asymmetry, and u
   @debug.assert_eq(asym.tick(0.0), (0.0 : Float))
   assert_true((asym.tick(0.4) + asym.tick(-0.4)).abs() > 0.02)
 
-  // updated preserves omitted fields and returns an equal value when matching constructor.
+  // Extreme asymmetry shifts output bounds up to ±(1 + |saturate_sample(0.5)|) ≈ ±1.466.
+  let asym_pos = @dsp.SoftSaturator(asymmetry=0.5)
+  let offset_pos = @dsp.saturate_sample(0.5)
+  assert_true((asym_pos.tick(100.0) - (1.0 - offset_pos)).abs() < 1.0e-6)
+  assert_true((asym_pos.tick(-100.0) - (-1.0 - offset_pos)).abs() < 1.0e-6)
+  assert_true(asym_pos.tick(-100.0) < -1.46 && asym_pos.tick(-100.0) > -1.47)
+
+  let asym_neg = @dsp.SoftSaturator(asymmetry=-0.5)
+  assert_true(asym_neg.tick(100.0) > 1.46 && asym_neg.tick(100.0) < 1.47)
+
+  // updated preserves omitted fields (including no-arg call) and matches constructor.
   let via_ctor = @dsp.SoftSaturator(drive=3.0, asymmetry=0.25)
   @debug.assert_eq(asym, via_ctor)
+  @debug.assert_eq(asym.updated(), asym)
   let re_driven = asym.updated(drive=5.0)
   @debug.assert_eq(re_driven, @dsp.SoftSaturator(drive=5.0, asymmetry=0.25))
 
@@ -93,33 +104,49 @@ test "SoftSaturator has unity small-signal gain, strict bounds, asymmetry, and u
   @debug.assert_eq(buf.get(2), asym.tick(0.5))
   @debug.assert_eq(buf.get(3), (0.9 : Float))
 
-  // Non-finite inputs map safely to 0.0.
+  // Non-finite inputs map safely to 0.0 even when asymmetry is non-zero.
   let nan = Float::from_double(@double.not_a_number)
   let inf = Float::from_double(@double.infinity)
   @debug.assert_eq(unity.tick(nan), (0.0 : Float))
   @debug.assert_eq(unity.tick(inf), (0.0 : Float))
   @debug.assert_eq(driven.tick(nan), (0.0 : Float))
   @debug.assert_eq(driven.tick(inf), (0.0 : Float))
+  @debug.assert_eq(asym_pos.tick(nan), (0.0 : Float))
+  @debug.assert_eq(asym_pos.tick(inf), (0.0 : Float))
 
-  // Validation rejects non-positive/non-finite drive and out-of-range asymmetry.
-  let zero_drive : Result[@dsp.SoftSaturator, @dsp.DspValueError] = Ok(
-    @dsp.SoftSaturator(drive=0.0),
-  ) catch {
-    e => Err(e)
+  // Validation rejects non-positive/non-finite/Float-overflowing/underflowing drive
+  // and out-of-range/non-finite asymmetry (including through `updated`).
+  for
+    bad_d in [
+      0.0, -0.1, 1.0e-50, 1.0e40, @double.not_a_number, @double.infinity,
+    ] {
+    let res : Result[@dsp.SoftSaturator, @dsp.DspValueError] = Ok(
+      @dsp.SoftSaturator(drive=bad_d),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(res is Err(@dsp.InvalidSaturationDrive(_)))
+    let upd : Result[@dsp.SoftSaturator, @dsp.DspValueError] = Ok(
+      unity.updated(drive=bad_d),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(upd is Err(@dsp.InvalidSaturationDrive(_)))
   }
-  assert_true(zero_drive is Err(@dsp.InvalidSaturationDrive(_)))
-  let bad_drive : Result[@dsp.SoftSaturator, @dsp.DspValueError] = Ok(
-    @dsp.SoftSaturator(drive=-0.1),
-  ) catch {
-    e => Err(e)
+  for bad_a in [-0.51, 0.75, @double.not_a_number, @double.infinity] {
+    let res : Result[@dsp.SoftSaturator, @dsp.DspValueError] = Ok(
+      @dsp.SoftSaturator(asymmetry=bad_a),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(res is Err(@dsp.InvalidAsymmetry(_)))
+    let upd : Result[@dsp.SoftSaturator, @dsp.DspValueError] = Ok(
+      unity.updated(asymmetry=bad_a),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(upd is Err(@dsp.InvalidAsymmetry(_)))
   }
-  assert_true(bad_drive is Err(@dsp.InvalidSaturationDrive(_)))
-  let bad_asym : Result[@dsp.SoftSaturator, @dsp.DspValueError] = Ok(
-    @dsp.SoftSaturator(asymmetry=0.75),
-  ) catch {
-    e => Err(e)
-  }
-  assert_true(bad_asym is Err(@dsp.InvalidAsymmetry(_)))
 }
 
 ///|
@@ -164,6 +191,22 @@ test "Decimator performs deterministic fractional downsampling, bit quantization
   @debug.assert_eq(crush.tick(1.5), (1.0 : Float))
   @debug.assert_eq(crush.tick(-1.5), (-1.0 : Float))
 
+  // bit_depth=1 mid-tread preserves exact 0.0 and produces 3 levels: {-1.0, 0.0, +1.0}.
+  let one_bit = @dsp.Decimator(bit_depth=1)
+  @debug.assert_eq(one_bit.tick(-0.6), (-1.0 : Float))
+  @debug.assert_eq(one_bit.tick(-0.4), (0.0 : Float))
+  @debug.assert_eq(one_bit.tick(0.0), (0.0 : Float))
+  @debug.assert_eq(one_bit.tick(0.4), (0.0 : Float))
+  @debug.assert_eq(one_bit.tick(0.6), (1.0 : Float))
+
+  // bit_depth=24 preserves exact full-scale and binary32 grid points.
+  let full_bits = @dsp.Decimator(bit_depth=24)
+  @debug.assert_eq(full_bits.tick(0.0), (0.0 : Float))
+  @debug.assert_eq(full_bits.tick(1.0), (1.0 : Float))
+  @debug.assert_eq(full_bits.tick(-1.0), (-1.0 : Float))
+  let near_one = Float::from_int((1 << 23) - 1) / Float::from_int(1 << 23)
+  @debug.assert_eq(full_bits.tick(near_one), near_one)
+
   // copy_state_from and reset.
   let a = @dsp.Decimator(rate_ratio=0.25, bit_depth=4)
   ignore(a.tick(0.75))
@@ -197,36 +240,115 @@ test "Decimator performs deterministic fractional downsampling, bit quantization
   blk_plain.set_bit_depth(None)
   @debug.assert_eq(blk_plain.tick(0.37), (0.37 : Float))
 
-  // Non-finite input resets state safely and outputs 0.0.
+  // Non-finite input resets state safely and outputs 0.0 (both tick and process_in_place).
   let nan = Float::from_double(@double.not_a_number)
   let poisoned = @dsp.Decimator(rate_ratio=0.25)
   ignore(poisoned.tick(0.5))
   @debug.assert_eq(poisoned.tick(nan), (0.0 : Float))
   @debug.assert_eq(poisoned.tick(0.6), (0.6 : Float))
 
-  // Validation rejects invalid ratios and bit depths.
-  let bad_ratio : Result[@dsp.Decimator, @dsp.DspValueError] = Ok(
-    @dsp.Decimator(rate_ratio=0.0),
-  ) catch {
-    e => Err(e)
+  let blk_poison = @dsp.Decimator(rate_ratio=0.25)
+  let buf3 = @dsp.AudioBuffer::copy_of([0.5, 0.1, nan, 0.7, 0.2])
+  blk_poison.process_in_place(buf3.mut_view())
+  @debug.assert_eq(buf3.get(0), (0.5 : Float))
+  @debug.assert_eq(buf3.get(1), (0.5 : Float))
+  @debug.assert_eq(buf3.get(2), (0.0 : Float))
+  @debug.assert_eq(buf3.get(3), (0.7 : Float))
+  @debug.assert_eq(buf3.get(4), (0.7 : Float))
+
+  // Validation rejects invalid/stalling ratios and out-of-range bit depths
+  // (including through setters).
+  for
+    bad_ratio in [
+      0.0, -0.25, 1.5, 1.0e-8, 1.0e-9, @double.not_a_number, @double.infinity,
+    ] {
+    let res : Result[@dsp.Decimator, @dsp.DspValueError] = Ok(
+      @dsp.Decimator(rate_ratio=bad_ratio),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(res is Err(@dsp.InvalidDecimationRatio(_)))
+    let set_res : Result[Unit, @dsp.DspValueError] = Ok(
+      blk_plain.set_rate_ratio(bad_ratio),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(set_res is Err(@dsp.InvalidDecimationRatio(_)))
   }
-  assert_true(bad_ratio is Err(@dsp.InvalidDecimationRatio(_)))
-  let bad_ratio_hi : Result[@dsp.Decimator, @dsp.DspValueError] = Ok(
-    @dsp.Decimator(rate_ratio=1.5),
-  ) catch {
-    e => Err(e)
+  // Smallest binary32 ratio that still advances phase (2^-24) is accepted.
+  let min_ratio = 1.0 / 16777216.0
+  let slow = @dsp.Decimator(rate_ratio=min_ratio)
+  @debug.assert_eq(slow.tick(0.4), (0.4 : Float))
+
+  for bad_bits in [0, -1, 25] {
+    let res : Result[@dsp.Decimator, @dsp.DspValueError] = Ok(
+      @dsp.Decimator(bit_depth=bad_bits),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(res is Err(@dsp.InvalidBitDepth(_)))
+    let set_res : Result[Unit, @dsp.DspValueError] = Ok(
+      blk_plain.set_bit_depth(Some(bad_bits)),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(set_res is Err(@dsp.InvalidBitDepth(_)))
   }
-  assert_true(bad_ratio_hi is Err(@dsp.InvalidDecimationRatio(_)))
-  let bad_bits : Result[@dsp.Decimator, @dsp.DspValueError] = Ok(
-    @dsp.Decimator(bit_depth=0),
-  ) catch {
-    e => Err(e)
-  }
-  assert_true(bad_bits is Err(@dsp.InvalidBitDepth(_)))
-  let bad_bits_hi : Result[@dsp.Decimator, @dsp.DspValueError] = Ok(
-    @dsp.Decimator(bit_depth=25),
-  ) catch {
-    e => Err(e)
-  }
-  assert_true(bad_bits_hi is Err(@dsp.InvalidBitDepth(_)))
+}
+
+///|
+test "prop: SoftSaturator output is finite, preserves silence, and respects offset bounds" {
+  @qc.quick_check_fn((input : (Int32, Int32, Int32)) => {
+    let (raw_drive, raw_asym, raw_sample) = input
+    // Map integers deterministically into drive in [0.01, 20.0], asymmetry in [-0.5, 0.5],
+    // and sample in [-10.0, 10.0].
+    let d_u = (raw_drive.to_int64().abs() % 2000L).to_double()
+    let drive = 0.01 + d_u * 0.01
+    let a_s = (raw_asym.to_int64() % 1001L).to_double()
+    let asymmetry = a_s / 2000.0
+    let s_s = (raw_sample.to_int64() % 20001L).to_double()
+    let sample = Float::from_double(s_s / 2000.0)
+    let sat = @dsp.SoftSaturator(drive~, asymmetry~) catch { _ => return false }
+    if sat.tick(0.0) != 0.0 {
+      return false
+    }
+    let y = sat.tick(sample)
+    if !y.is_finite() {
+      return false
+    }
+    let offset = @dsp.saturate_sample(Float::from_double(asymmetry))
+    let lo : Float = -1.0 - offset - 1.0e-5
+    let hi : Float = 1.0 - offset + 1.0e-5
+    if y < lo || y > hi {
+      return false
+    }
+    // Symmetric case (asymmetry = 0.0) must be strictly odd and bounded in [-1, 1].
+    let sym = @dsp.SoftSaturator(drive~) catch { _ => return false }
+    let yp = sym.tick(sample)
+    let yn = sym.tick(-sample)
+    yp >= -1.0 && yp <= 1.0 && (yp + yn).abs() < 1.0e-5
+  })
+}
+
+///|
+test "prop: Decimator bit quantization is odd, finite, and bounded in [-1, 1]" {
+  @qc.quick_check_fn((input : (Int32, Int32)) => {
+    let (raw_bits, raw_sample) = input
+    let bits = (raw_bits.to_int64().abs() % 24L).to_int() + 1
+    let s_s = (raw_sample.to_int64() % 2001L).to_double()
+    let sample = Float::from_double(s_s / 1000.0)
+    let dec = @dsp.Decimator(bit_depth=bits) catch { _ => return false }
+    if dec.tick(0.0) != 0.0 {
+      return false
+    }
+    let yp = dec.tick(sample)
+    let yn = dec.tick(-sample)
+    yp.is_finite() &&
+    yn.is_finite() &&
+    yp >= -1.0 &&
+    yp <= 1.0 &&
+    yn >= -1.0 &&
+    yn <= 1.0 &&
+    (yp + yn).abs() < 1.0e-6
+  })
 }

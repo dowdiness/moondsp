@@ -13,7 +13,9 @@ fn parse_decimation_ratio(rate_ratio : Double) -> Float raise DspValueError {
     raise InvalidDecimationRatio(rate_ratio)
   }
   let step = Float::from_double(rate_ratio)
-  guard step > 0.0 && step <= 1.0 else {
+  // Reject ratios so small that `1.0f - step` rounds back to `1.0f` in binary32
+  // (<= 2^-25), which would stall the phase accumulator permanently.
+  guard step > 0.0 && step <= 1.0 && (1.0 : Float) - step < 1.0 else {
     raise InvalidDecimationRatio(rate_ratio)
   }
   step
@@ -56,10 +58,14 @@ fn quantize_mid_tread(
 ///|
 /// Allocation-free `Float`-native sample-rate and bit-depth reducer.
 ///
-/// Uses a fractional sample-and-hold phase accumulator (`rate_ratio` in `(0, 1]`,
-/// where `1.0` holds every sample transparently) with optional symmetric
-/// mid-tread bit-depth quantization (`bit_depth` in `1..=24`, or omitted for
-/// no quantization).
+/// Uses a fractional sample-and-hold phase accumulator (`rate_ratio` in `(0, 1]`
+/// and large enough that `1.0f - phase_step < 1.0f`, where `1.0` holds every
+/// sample transparently) with optional symmetric mid-tread bit-depth
+/// quantization (`bit_depth` in `1..=24`, or omitted for no quantization).
+///
+/// Mid-tread quantization preserves exact `0.0` with `2^(bits - 1)` steps per
+/// side (`2 * 2^(bits - 1) + 1` distinct output values; e.g. `bit_depth = 1`
+/// outputs `{-1.0, 0.0, +1.0}`).
 pub struct Decimator {
   priv mut phase_step : Float
   priv mut quant_levels : Float
@@ -70,8 +76,9 @@ pub struct Decimator {
 
 ///|
 /// Create a `Decimator` with `rate_ratio` in `(0, 1]` (default `1.0` = no
-/// downsampling) and optional `bit_depth` in `1..=24` (default omitted = no
-/// quantization).
+/// downsampling; must satisfy `1.0f - rate_ratio < 1.0f`) and optional
+/// `bit_depth` in `1..=24` (default omitted = no quantization; symmetric
+/// mid-tread with `0.0` preserved, so `bit_depth = 1` produces three levels).
 pub fn Decimator::Decimator(
   rate_ratio~ : Double = 1.0,
   bit_depth? : Int32,
@@ -82,8 +89,8 @@ pub fn Decimator::Decimator(
 }
 
 ///|
-/// Update the fractional sample-rate ratio (`(0, 1]`), preserving phase and
-/// held sample state.
+/// Update the fractional sample-rate ratio (`(0, 1]`, with
+/// `1.0f - rate_ratio < 1.0f`), preserving phase and held sample state.
 pub fn Decimator::set_rate_ratio(
   self : Decimator,
   rate_ratio : Double,

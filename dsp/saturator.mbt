@@ -59,10 +59,13 @@ fn parse_saturation_asymmetry(asymmetry : Double) -> Float raise DspValueError {
 /// Stateless, allocation-free `Float`-native soft saturator:
 /// `saturate_sample(drive * sample + bias) - saturate_sample(bias)`.
 ///
-/// At `drive = 1.0, asymmetry = 0.0`, small signals pass with unity slope while
-/// large peaks compress smoothly into `[-1.0, 1.0]`. Silence (`0.0`) always
-/// maps to `0.0`; pair with `DcBlocker` downstream when using non-zero
-/// `asymmetry` to remove signal-induced dynamic DC offset.
+/// Silence (`0.0`) always maps to `0.0`. At `asymmetry = 0.0`, outputs stay
+/// strictly within `[-1.0, 1.0]` with unity small-signal slope at `drive = 1.0`.
+/// With non-zero `asymmetry`, subtracting `saturate_sample(bias)` shifts the
+/// output range asymmetrically to `[-1.0 - offset, 1.0 - offset]` where
+/// `offset = saturate_sample(bias)` (up to `±1.466`, ~+3.3 dB at
+/// `asymmetry = ±0.5`). Pair with `DcBlocker` downstream to remove
+/// signal-induced dynamic DC offset.
 #valtype
 #derive(Eq, Debug)
 pub struct SoftSaturator {
@@ -106,7 +109,7 @@ pub fn SoftSaturator::updated(
 }
 
 ///|
-/// Saturate one sample. Returns `0.0` on non-finite input.
+/// Saturate one sample. Returns `0.0` on non-finite input (`NaN` or `±Inf`).
 pub fn SoftSaturator::tick(self : SoftSaturator, sample : Float) -> Float {
   guard sample.is_finite() else { return 0.0 }
   saturate_core(self.gain * sample + self.bias) - self.zero_offset
