@@ -68,35 +68,30 @@ fn sound_words(text : String) -> Array[String] {
 }
 
 ///|
-/// The sounds an unknown `name` could mean, as `did you mean ...?`. The same
-/// name in another case settles it. A word of
-/// a name or description counts first, and a single typo only when no word
-/// does. `None` when nothing is close.
+/// The sounds an unknown `name` could mean, as `did you mean ...?`, by the
+/// first rule that finds any: the same name in another case, a word of a name
+/// or description, a single typo. `None` when nothing is close.
 fn sound_hint(name : String, candidates : Array[SoundCandidate]) -> String? {
   let query = name.to_lower()
-  let same = candidates
-    .iter()
+  let mut close = candidates
     .filter(candidate => candidate.name.to_lower() == query)
     .map(candidate => "'\{candidate.name}'")
-    .collect()
-  guard same.is_empty() else { return Some("did you mean \{or_list(same)}?") }
-  let named = []
-  for candidate in candidates {
-    if sound_words(candidate.name).contains(query) {
-      named.push("'\{candidate.name}'")
-    } else if candidate.description is Some(description) &&
-      sound_words(description).contains(query) {
-      named.push("'\{candidate.name}' (\{description})")
-    }
-  }
-  let close = if named.is_empty() {
-    [
-      for candidate in candidates if is_sound_typo(query, candidate.name) => {
-        "'\{candidate.name}'"
+  if close.is_empty() {
+    close = candidates.filter_map(candidate => {
+      if sound_words(candidate.name).contains(query) {
+        Some("'\{candidate.name}'")
+      } else if candidate.description is Some(description) &&
+        sound_words(description).contains(query) {
+        Some("'\{candidate.name}' (\{description})")
+      } else {
+        None
       }
-    ]
-  } else {
-    named
+    })
+  }
+  if close.is_empty() {
+    close = candidates
+      .filter(candidate => is_sound_typo(query, candidate.name))
+      .map(candidate => "'\{candidate.name}'")
   }
   guard !close.is_empty() else { return None }
   let listed = if close.length() > HINT_NAMES {
