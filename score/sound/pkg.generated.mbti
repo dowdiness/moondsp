@@ -12,7 +12,31 @@ pub const INSTRUMENT_ENTRIES : Int32 = 61
 
 pub const SAMPLE_ENTRIES : Int32 = 64
 
-pub fn append_instrument(ReadOnlyArray[Instrument], StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch, pitched? : Bool) -> Instrument raise SoundNameError
+pub fn append_instrument(ReadOnlyArray[Sound], StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch) -> Sound raise SoundNameError
+
+pub let bass : Sound
+
+pub let clap : Sound
+
+pub let closed_hat : Sound
+
+pub let default_sound : Sound
+
+pub let kick : Sound
+
+pub let open_hat : Sound
+
+pub let pad : Sound
+
+pub let pluck : Sound
+
+pub let sawtooth : Sound
+
+pub let snare : Sound
+
+pub let standard_instruments : ReadOnlyArray[Sound]
+
+pub let triangle : Sound
 
 pub fn validate_controls(ReadOnlyArray[ControlSpec]) -> Unit raise ControlSpecError
 
@@ -43,17 +67,18 @@ pub impl Show for SoundNameError
 type Catalog
 pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
+pub fn Catalog::contains(Self, Sound) -> Bool
 pub fn Catalog::declared_control(Self, @control.Control) -> ControlSpec?
+pub fn Catalog::default_sound(Self) -> Sound
 pub fn Catalog::empty() -> Self
 pub fn Catalog::extends_layout(Self, Self) -> Bool
-pub fn Catalog::instrument(Self, StringView) -> Instrument?
-pub fn Catalog::instrument_at(Self, Int32) -> Instrument?
-pub fn Catalog::instruments(Self) -> ReadOnlyArray[Instrument]
-pub fn Catalog::sample(Self, StringView) -> Sample?
-pub fn Catalog::sample_at(Self, Int32) -> Sample?
-pub fn Catalog::samples(Self) -> ArrayView[Sample]
+pub fn Catalog::find(Self, StringView) -> Sound?
+pub fn Catalog::instruments(Self) -> ReadOnlyArray[Sound]
+pub fn Catalog::samples(Self) -> ArrayView[Sound]
+pub fn Catalog::sound_at(Self, Int32) -> Sound
+pub fn Catalog::sounds(Self) -> Iter[Sound]
 pub fn Catalog::standard() -> Self
-pub fn Catalog::with_instruments(Self, ReadOnlyArray[Instrument]) -> Self raise SoundNameError
+pub fn Catalog::with_instruments(Self, ReadOnlyArray[Sound]) -> Self raise SoundNameError
 pub impl CatalogReader for Catalog
 
 type CatalogBuffer
@@ -94,31 +119,6 @@ pub enum Generator {
   Burst
 }
 
-#derive(@debug.Debug)
-type Instrument
-pub fn Instrument::all() -> Array[Self]
-pub fn Instrument::bass() -> Self
-pub fn Instrument::clap() -> Self
-pub fn Instrument::closed_hat() -> Self
-pub fn Instrument::controls(Self) -> ReadOnlyArray[ControlSpec]
-pub fn Instrument::default() -> Self
-pub fn Instrument::description(Self) -> String?
-pub fn Instrument::hit_content(Self) -> String
-pub fn Instrument::is_pitched(Self) -> Bool
-pub fn Instrument::kick() -> Self
-pub fn Instrument::name(Self) -> String
-pub fn Instrument::number(Self) -> Int32
-pub fn Instrument::open_hat() -> Self
-pub fn Instrument::pad() -> Self
-pub fn Instrument::played_by(Self, controls~ : ReadOnlyArray[ControlSpec], pitched~ : Bool) -> Self
-pub fn Instrument::pluck() -> Self
-pub fn Instrument::resolve_control(Self, StringView) -> ControlSpec?
-pub fn Instrument::root_pitch(Self) -> @pitch.RootPitch
-pub fn Instrument::sawtooth() -> Self
-pub fn Instrument::snare() -> Self
-pub fn Instrument::triangle() -> Self
-pub impl Eq for Instrument
-
 pub enum LayoutStatus {
   Accepted
   UnexpectedIndex
@@ -133,26 +133,37 @@ pub enum LayoutStatus {
 }
 
 #derive(Eq, @debug.Debug)
-type Sample
-pub fn Sample::description(Self) -> String?
-pub fn Sample::name(Self) -> String
-pub fn Sample::number(Self) -> Int32
-pub fn Sample::root_pitch(Self) -> @pitch.RootPitch
-pub fn Sample::source(Self) -> SampleSource
+pub(all) struct Note {
+  sound : Sound
+  pitch : Double
+}
+pub fn Note::Note(Sound, pitch? : Double) -> Self
+pub fn Note::content(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub enum SampleSource {
   Generated(Generator)
   Recorded
 }
-pub fn SampleSource::name(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Sound {
-  Note(Instrument, pitch~ : Double)
-  Play(Sample, pitch~ : Double)
+pub struct Sound {
+  mut root : @pitch.RootPitch
+  source : Source
+  // private fields
 }
-pub fn Sound::content(Self) -> String
+pub fn Sound::code(Self) -> Int32
+pub fn Sound::control(Self, StringView) -> ControlSpec?
+pub fn Sound::description(Self) -> String?
+pub fn Sound::is_same_entry(Self, Self) -> Bool
+pub fn Sound::name(Self) -> String
+pub fn Sound::played_with(Self, ReadOnlyArray[ControlSpec]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub enum Source {
+  Instrument(slot~ : Int32, controls~ : ReadOnlyArray[ControlSpec])
+  Sample(slot~ : Int32, waveform~ : SampleSource)
+}
 
 // Type aliases
 

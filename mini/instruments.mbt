@@ -62,17 +62,22 @@ fn[W] NotationSyntax::coverage(
 }
 
 ///|
+fn[W] NotationSyntax::is_silent(self : NotationSyntax[W]) -> Bool {
+  self.coverage((_, _) => ()) is Silent
+}
+
+///|
 /// The word that actually supplied the sample. Keep its position so
 /// requirements follow the source, even when the first use is in reverse.
 priv struct SampleUse {
   at : Int32
-  sample : @sound.Sample
+  sample : @sound.Sound
 }
 
 ///|
-fn SoundName::sample(self : SoundName) -> @sound.Sample? {
-  match self {
-    Sample(sample) => Some(sample)
+fn sample_of(sound : @sound.Sound) -> @sound.Sound? {
+  match sound.source {
+    Sample(_) => Some(sound)
     Instrument(_) => None
   }
 }
@@ -91,7 +96,7 @@ fn Timing::splits_cycles(self : Timing) -> Bool {
 /// Operations between a note and the point where its instrument is
 /// heard. Each arm of an every expression has its own set of cycles.
 priv enum NoteStep {
-  Choose(NotationSyntax[SoundName])
+  Choose(NotationSyntax[@sound.Sound])
   Retime(Timing)
   Ordinary(@time.CycleCount)
   Variation(@time.CycleCount)
@@ -103,7 +108,7 @@ priv enum NoteStep {
 /// A complete repetition can span several cycles.
 fn[T] lower_onset_notation(
   syntax : NotationSyntax[T],
-  pick_sample : (T) -> @sound.Sample?,
+  pick_sample : (T) -> @sound.Sound?,
   next_id~ : () -> @identity.PatternNodeId,
 ) -> @pattern.PatternDoc[SampleUse?] raise SourceProblem {
   let tree = lower_notation_to_pattern_tree(syntax, (word, span) => {
@@ -118,7 +123,7 @@ fn[T] lower_onset_notation(
 fn[W] voices_at_onsets(
   words : NotationSyntax[W],
   steps : @list.List[NoteStep],
-  sample_of : (W) -> @sound.Sample?,
+  pick_sample : (W) -> @sound.Sound?,
 ) -> Array[SampleUse]? raise SourceProblem {
   let mut next_id = 0
   fn fresh_id() -> @identity.PatternNodeId {
@@ -126,15 +131,11 @@ fn[W] voices_at_onsets(
     next_id = serial + 1
     @identity.PatternNodeId::generated(serial)
   }
-  let mut doc = lower_onset_notation(words, sample_of, next_id=fresh_id)
+  let mut doc = lower_onset_notation(words, pick_sample, next_id=fresh_id)
   for step in steps {
     doc = match step {
       Choose(voices) => {
-        let choices = lower_onset_notation(
-          voices,
-          SoundName::sample,
-          next_id=fresh_id,
-        )
+        let choices = lower_onset_notation(voices, sample_of, next_id=fresh_id)
         @pattern.PatternDoc::merge_values(
           id=fresh_id(),
           left=doc,
@@ -187,11 +188,11 @@ fn[W] voices_at_onsets(
 fn[W] phrase_samples(
   words : NotationSyntax[W],
   steps : @list.List[NoteStep],
-  sample_of : (W) -> @sound.Sample?,
+  pick_sample : (W) -> @sound.Sound?,
   add : (SampleUse) -> Unit,
 ) -> Unit {
   let candidates = []
-  fn consider(sample : @sound.Sample?, span : MiniSpan) -> Unit {
+  fn consider(sample : @sound.Sound?, span : MiniSpan) -> Unit {
     if sample is Some(sample) {
       candidates.push(SampleUse::{ at: span.start, sample, })
     }
@@ -202,7 +203,7 @@ fn[W] phrase_samples(
     guard step is Choose(voices) else { continue }
     let mut count = 0
     let coverage = voices.coverage((voice, span) => {
-      consider(voice.sample(), span)
+      consider(sample_of(voice), span)
       count += 1
     })
     if count > 1 || coverage is Partial {
@@ -215,7 +216,7 @@ fn[W] phrase_samples(
   }
   let body = words.coverage((word, span) => {
     if !assigned {
-      consider(sample_of(word), span)
+      consider(pick_sample(word), span)
     }
   })
   if body is Silent || candidates.is_empty() {
@@ -231,7 +232,7 @@ fn[W] phrase_samples(
     }) {
     // This analysis can only narrow a validated cue. If the complete
     // projection cannot be built, no candidate can safely be dropped.
-    let actual = voices_at_onsets(words, steps, sample_of) catch { _ => None }
+    let actual = voices_at_onsets(words, steps, pick_sample) catch { _ => None }
     if actual is Some(samples) {
       samples.each(add)
       return

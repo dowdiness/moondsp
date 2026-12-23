@@ -35,11 +35,11 @@ pub fn CatalogBuffer::CatalogBuffer(
   catalog~ : Catalog = standard_catalog,
 ) -> CatalogBuffer {
   let instruments = catalog.instruments
-  let entries = standard_catalog.entries.to_owned()
+  let entries = standard_samples.copy()
   let base = entries.length()
   for slot in base..<SAMPLE_ENTRIES {
     entries.push(
-      Sample::recording(
+      recording(
         slot,
         Array(capacity=NAME_LIMIT),
         @pitch.RootPitch::assume_valid(0.0),
@@ -47,7 +47,7 @@ pub fn CatalogBuffer::CatalogBuffer(
     )
   }
   let prefixes = FixedArray::makei(SAMPLE_ENTRIES - base + 1, n => Catalog::{
-    entries: entries[:base + n],
+    samples: entries[:base + n],
     instruments,
   })
   // Allocate payload-bearing states once, not per row on the audio thread.
@@ -82,9 +82,9 @@ pub fn CatalogBuffer::stage(
     }
   }
   let prefix = self.prefixes[index]
-  let slot = prefix.entries.length()
+  let slot = prefix.samples.length()
   if index < self.published {
-    let sample = self.prefixes[self.published].entries[slot]
+    let sample = self.prefixes[self.published].samples[slot]
     guard sample.root.midi() == root_midi && sample.codes == name_codes else {
       return PrefixMismatch
     }
@@ -100,7 +100,7 @@ pub fn CatalogBuffer::stage(
       Full => return BankFull
       Available => ()
     }
-    let sample = self.prefixes[index + 1].entries[slot]
+    let sample = self.prefixes[index + 1].samples[slot]
     sample.codes.clear()
     for i in 0..<name_codes.length() {
       sample.codes.push(name_codes[i])

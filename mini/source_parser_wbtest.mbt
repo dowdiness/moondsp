@@ -112,8 +112,8 @@ test "bounded play source preserves ordinary musical output" {
       ),
     )
   assert_eq(events.length(), 4)
-  assert_eq(pitch_of(events[0].value), Some(60.0))
-  assert_eq(pitch_of(events[1].value), Some(64.0))
+  assert_eq(pitch_of(events[0].value), 60.0)
+  assert_eq(pitch_of(events[1].value), 64.0)
 }
 
 ///|
@@ -213,12 +213,9 @@ test "bounded play source rejects source size and recursive depth before parsing
 }
 
 ///|
-/// The pitch `event` plays, if it is a note.
-fn pitch_of(event : @score.ScoreEvent) -> Double? {
-  match event.sound {
-    Note(instrument, ..) if !instrument.is_pitched() => None
-    Note(_, pitch~) | Play(_, pitch~) => Some(pitch)
-  }
+/// The pitch `event` plays at.
+fn pitch_of(event : @score.ScoreEvent) -> Double {
+  event.note.pitch
 }
 
 ///|

@@ -56,52 +56,9 @@ priv struct NotationVocabulary[W] {
 }
 
 ///|
-/// A name `s("…")` and `.s("…")` accept: an instrument or a sample (ADR-0050).
-#derive(Eq)
-priv enum SoundName {
-  Instrument(@sound.Instrument)
-  Sample(@sound.Sample)
-}
-
-///|
-fn SoundName::name(self : SoundName) -> String {
-  match self {
-    Instrument(instrument) => instrument.name()
-    Sample(sample) => sample.name()
-  }
-}
-
-///|
-fn SoundName::root_pitch(self : SoundName) -> @pitch.RootPitch {
-  match self {
-    Instrument(instrument) => instrument.root_pitch()
-    Sample(sample) => sample.root_pitch()
-  }
-}
-
-///|
-/// This sound by name alone, with no pitch written.
-fn SoundName::expr(self : SoundName) -> @score.PatternExpr {
-  match self {
-    Instrument(instrument) => @score.PatternExpr(Hit(instrument))
-    Sample(sample) => @score.PatternExpr(Sample(sample))
-  }
-}
-
-///|
-fn SoundName::leaf(self : SoundName) -> @score.VoiceLeaf {
-  match self {
-    Instrument(instrument) => Instrument(instrument)
-    Sample(sample) => Sample(sample)
-  }
-}
-
-///|
-fn sound_names(catalog : @sound.Catalog) -> NotationVocabulary[SoundName] {
-  {
-    read_word: cursor => cursor.read_sound_name(catalog),
-    random_drop: Allowed,
-  }
+/// The names `s("…")` and `.s("…")` accept (ADR-0050).
+fn sounds_of(catalog : @sound.Catalog) -> NotationVocabulary[@sound.Sound] {
+  { read_word: cursor => cursor.read_sound(catalog), random_drop: Allowed, }
 }
 
 ///|
@@ -675,23 +632,19 @@ fn NotationCursor::read_euclid_arguments(
 }
 
 ///|
-fn NotationCursor::read_sound_name(
+fn NotationCursor::read_sound(
   self : NotationCursor,
   catalog : @sound.Catalog,
-) -> SoundName raise SourceProblem {
+) -> @sound.Sound raise SourceProblem {
   let start = self.pos
   let name = self.read_ident()
   guard !name.is_empty() else {
     raise self.mistake(start, "expected sound name")
   }
-  match catalog.instrument(name[:]) {
-    Some(instrument) => Instrument(instrument)
-    None =>
-      match catalog.sample(name[:]) {
-        Some(sample) => Sample(sample)
-        None => raise self.mistake(start, unknown_sound(name, catalog))
-      }
+  guard catalog.find(name[:]) is Some(sound) else {
+    raise self.mistake(start, unknown_sound(name, catalog))
   }
+  sound
 }
 
 ///|

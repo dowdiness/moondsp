@@ -28,22 +28,16 @@ pub const TABLE_OCCURRENCE_COUNT : Int32 = 4
 pub const TAG_SILENCE : Int32 = 0
 
 ///|
-pub const TAG_HIT : Int32 = 1
-
-///|
-pub const TAG_SAMPLE : Int32 = 2
-
-///|
+/// A sound, by `@sound.Sound::code`, at a pitch.
 pub const TAG_NOTE : Int32 = 3
 
 ///|
+/// A sound, by code, at several MIDI pitches.
 pub const TAG_CHORD : Int32 = 4
 
 ///|
-pub const TAG_INSTRUMENT : Int32 = 5
-
-///|
-pub const TAG_SAMPLE_VOICE : Int32 = 6
+/// A sound, by code, that takes the place of another.
+pub const TAG_VOICE : Int32 = 5
 
 ///|
 pub const TAG_NUMBER : Int32 = 7

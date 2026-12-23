@@ -36,7 +36,7 @@ fn sample_store_init_with(
 ///|
 /// The built-in bank by sample number, built once so loading on the audio
 /// thread reads it without allocating.
-let bank : ArrayView[@sound.Sample] = @sound.Catalog::standard().samples()
+let bank : ArrayView[@sound.Sound] = @sound.Catalog::standard().samples()
 
 ///|
 #export_name("sample_layout_stage")
@@ -100,7 +100,9 @@ fn pcm_layout(channels : Int32) -> @moondsp.PcmLayout? {
 #export_name("sample_reserve")
 pub fn sample_reserve(entry : Int32, frames : Int32, channels : Int32) -> Int32 {
   guard pcm_layout(channels) is Some(layout) else { return 2 }
-  guard entry >= 0 && entry < bank.length() && bank[entry].source() is Recorded else {
+  guard entry >= 0 &&
+    entry < bank.length() &&
+    bank[entry].source is Sample(waveform=Recorded, ..) else {
     return 1
   }
   guard playback_host.state.store() is Some(samples) else { return 4 }
@@ -111,7 +113,7 @@ pub fn sample_reserve(entry : Int32, frames : Int32, channels : Int32) -> Int32 
 
 ///|
 /// Begin loading `frames` mono or stereo frames into sample number
-/// `entry`, whose root is its `@sound.Sample::root_pitch`, which `s("…")`
+/// `entry`, whose root is its `root`, which `s("…")`
 /// plays it at. Returns 0, or what refused it: 1 the sample number, 2 the length or width, 3 the
 /// store's memory (ADR-0026 Decision 6), 4 no store yet.
 #export_name("sample_load_begin")
@@ -135,7 +137,7 @@ pub fn sample_load_begin(
     store.abandon()
     return 2
   }
-  guard catalog.sample_at(entry) is Some(sample) else {
+  guard catalog.samples().get(entry) is Some(sample) else {
     store.abandon()
     return 1
   }
@@ -144,7 +146,7 @@ pub fn sample_load_begin(
       id=entry,
       layout~,
       frames=FrameCount(frames),
-      root_pitch=sample.root_pitch(),
+      root_pitch=sample.root,
     ),
   )
 }

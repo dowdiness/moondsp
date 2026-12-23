@@ -13,7 +13,7 @@ fn burst_player(
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store)
   @player.Player(ctx, @sounds.standard(), load_sample=sample => {
     requests.push(sample.name())
-    if sample.source() is Recorded {
+    if sample.source is Sample(waveform=Recorded, ..) {
       raise HostOffline
     }
     @sounds.load_generated(store, rate, samples=[sample])

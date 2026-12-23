@@ -1,4 +1,11 @@
 ///|
+fn slot_of(sound : @sound.Sound) -> Int32 {
+  match sound.source {
+    Instrument(slot~, ..) | Sample(slot~, ..) => slot
+  }
+}
+
+///|
 fn raised(f : () -> Unit raise) -> Error? {
   try {
     f()
@@ -21,7 +28,7 @@ fn wav_bytes(
 test "recordings preserve gain and stereo polarity, and load at the catalog pitch" {
   let root = @moondsp.RootPitch(69.0)
   let bank = @sound.Catalog::standard().add_sample("breath", root~)
-  let breath = bank.sample("breath").unwrap()
+  let breath = bank.find("breath").unwrap()
   let store = try! @moondsp.SampleStore(
     max_entries=64,
     max_frames=FrameCount(4),
@@ -34,7 +41,7 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
   )
   let (pcm, layout) = @sample_assets.prepare_pcm(wav, rate, channels=Mono)
   @sounds.register_pcm(store, breath, pcm, layout~)
-  let number = @moondsp.SampleNumber::assume_valid(breath.number().to_double())
+  let number = @moondsp.SampleNumber::assume_valid(slot_of(breath).to_double())
   fn read(pitch : Double, count : Int32) -> Array[Double] {
     let player = @moondsp.SamplePlayer(store)
     let block = @moondsp.StereoBuffer::filled(count)

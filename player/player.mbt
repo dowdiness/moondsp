@@ -6,11 +6,11 @@
 ///|
 pub struct Player {
   priv catalog : &@sound.CatalogReader
-  priv instruments : ReadOnlyArray[@sound.Instrument]
+  priv instruments : ReadOnlyArray[@sound.Sound]
   priv instrument_pools : ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]]
   priv scheduler : @scheduler.PatternScheduler
   priv mark_samples : () -> Unit
-  priv load_sample : ((@sound.Sample) -> Unit raise)?
+  priv load_sample : ((@sound.Sound) -> Unit raise)?
   priv context : @moondsp.DspContext
   priv bus : @master.Bus
   priv mut gain : Float
@@ -31,7 +31,7 @@ pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
   catalog? : &@sound.CatalogReader,
-  load_sample? : (@sound.Sample) -> Unit raise,
+  load_sample? : (@sound.Sound) -> Unit raise,
 ) -> Player raise SetupError {
   let catalog : &@sound.CatalogReader = match catalog {
     None => (sounds.catalog() : &@sound.CatalogReader)
@@ -182,7 +182,7 @@ pub enum PlayState {
 pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
   /// An instrument's patch makes no voice pool for this context.
-  InvalidInstrument(@sound.Instrument, @moondsp.VoicePoolError)
+  InvalidInstrument(@sound.Sound, @moondsp.VoicePoolError)
   /// The sampler's patch makes no voice pool for this context.
   InvalidSampler(@moondsp.VoicePoolError)
   /// A host instrument name collides with a sample in the supplied catalog.
@@ -270,7 +270,7 @@ pub impl Show for ReplaceError with fn output(self, logger) {
 #derive(Eq, Debug)
 pub suberror PlayError {
   NoSong
-  MissingSample(@sound.Sample)
+  MissingSample(@sound.Sound)
   Faulted(FaultReason)
 }
 
@@ -310,7 +310,7 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 priv struct Selection {
   score : Score
   playback : @scheduler.ExecutableScore
-  samples : ArrayView[@sound.Sample]
+  samples : ArrayView[@sound.Sound]
 }
 
 ///|
@@ -349,10 +349,10 @@ pub impl Show for StartError with fn output(self, logger) {
 fn Player::missing_sample(
   self : Player,
   selection : Selection,
-) -> @sound.Sample? {
+) -> @sound.Sound? {
   let store = self.context.samples()
   for sample in selection.samples {
-    if !store.has(id=sample.number()) {
+    if sample.source is Sample(slot~, ..) && !store.has(id=slot) {
       return Some(sample)
     }
   }
@@ -892,7 +892,7 @@ pub fn Player::control(
   for slot, candidate in self.instruments {
     if candidate.name()[:] == instrument {
       let inst_name = candidate.name()
-      guard candidate.resolve_control(name) is Some(spec) else {
+      guard candidate.control(name) is Some(spec) else {
         raise UnknownControl(inst_name, name.to_owned())
       }
       guard spec.ownership() is SharedLive else {

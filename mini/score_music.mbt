@@ -4,8 +4,17 @@ fn music_pair(n : Int64) -> Array[Int32] {
 }
 
 ///|
-fn MusicGraph::tone(self : MusicGraph, midi : Int32) -> Int32 {
-  self.add(3, music_pair(midi.to_double().reinterpret_as_int64()), [])
+/// The words of a `Note` at `midi`, so that a chord ranks as its tones do.
+fn MusicGraph::tone(
+  self : MusicGraph,
+  sound : @sound.Sound,
+  midi : Int32,
+) -> Int32 {
+  self.add(
+    @build.TAG_NOTE,
+    [sound.code()] + music_pair(midi.to_double().reinterpret_as_int64()),
+    [],
+  )
 }
 
 ///|
@@ -35,7 +44,8 @@ fn MusicGraph::operation(
   match node.op {
     Frame(_, _) | Reference(_, _, _) => children[0]
     Stack(_) => self.overlay(children)
-    Chord(notes, _, _) => self.overlay(notes.map(n => self.tone(n)))
+    Chord(sound, notes, _, _) =>
+      self.overlay(notes.map(n => self.tone(sound, n)))
     Slow(_, scale) => self.scaled(children[0], scale.inverse())
     Euclid(_, _) => {
       let rest = self.add(0, [], [])
@@ -115,7 +125,7 @@ fn MusicGraph::project(
   path : Array[WrittenNode],
 ) -> Int32 {
   let mut id = match leaf.op {
-    Chord(notes, _, _) => self.tone(notes[tone])
+    Chord(sound, notes, _, _) => self.tone(sound, notes[tone])
     _ => self.complete(words, leaf)
   }
   for i = path.length() - 1; i >= 0; i = i - 1 {

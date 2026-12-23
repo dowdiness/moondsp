@@ -49,10 +49,13 @@ pub suberror RecordingError {
 ///|
 /// Called only for an absent waveform whose catalog entry was checked
 /// by the player or the offline renderer before consulting the store.
-fn load_sample(ctx : @moondsp.DspContext, sample : @sound.Sample) -> Unit raise {
+fn load_sample(ctx : @moondsp.DspContext, sample : @sound.Sound) -> Unit raise {
   let store = ctx.samples()
   let rate = ctx.sample_rate()
-  match sample.source() {
+  guard sample.source is Sample(waveform~, ..) else {
+    raise @sounds.NotASample(sample)
+  }
+  match waveform {
     Generated(_) => @sounds.load_generated(store, rate, samples=[sample])
     Recorded => {
       guard @recordings.file(sample.name()) is Some(bytes) else {

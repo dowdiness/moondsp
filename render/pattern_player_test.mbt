@@ -1,13 +1,13 @@
 ///|
 test "Player::compile(@score.Pattern) matches @render.music bit-for-bit across combinators" {
-  let bass = @sound.Catalog::standard().instrument("bass").unwrap()
-  let pluck = @sound.Catalog::standard().instrument("pluck").unwrap()
+  let bass = @sound.Catalog::standard().find("bass").unwrap()
+  let pluck = @sound.Catalog::standard().find("pluck").unwrap()
   let sample = @sound.Catalog::standard().samples()[0]
   let melody = @score.sequence([
-      @score.note(60.0, instrument=pluck),
+      @score.play(pluck, pitch=60.0),
       @score.rest(),
-      @score.note(64.0, instrument=pluck),
-      @score.note(67.0, instrument=pluck),
+      @score.play(pluck, pitch=64.0),
+      @score.play(pluck, pitch=67.0),
     ])
     .reverse()
     .gain(0.8)
@@ -15,14 +15,14 @@ test "Player::compile(@score.Pattern) matches @render.music bit-for-bit across c
     .pan(-0.35)
     .room(0.2)
     .delay(0.15)
-  let low = @score.sequence([@score.note(36.0, instrument=bass), @score.rest()])
+  let low = @score.sequence([@score.play(bass, pitch=36.0), @score.rest()])
     .slow(2)
     .duck(0.25)
   let drums = @score.sequence([
     @score.sound("bd"),
     @score.sound("hh"),
-    @score.sound(sample),
-    @score.sound(sample, pitch=sample.root_pitch().midi() + 5.0),
+    @score.play(sample),
+    @score.play(sample, pitch=sample.root.midi() + 5.0),
   ]).fast(2)
   let phrase = melody + low + drums
 

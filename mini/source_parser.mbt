@@ -12,6 +12,7 @@ priv enum PlayBody[A] {
 
 ///|
 priv struct ResolvedScore {
+  catalog : @sound.Catalog
   expressions : Array[ResolvedMiniExpr]
   live : FixedArray[Bool]
   body : PlayBody[ExprId]
@@ -295,6 +296,7 @@ fn parse_source(
   let (exprs, anchors) = lower_to_pattern_expr(
     score.expressions,
     score.live,
+    catalog~,
     origins?=resolved_origins,
   )
   let compiler = @score.ScoreDocCompiler(anchors?)
@@ -400,6 +402,7 @@ fn resolve_score(
   }
   let live = reachable_expressions(parser.expressions, body)
   {
+    catalog,
     expressions: parser.expressions,
     live,
     body,

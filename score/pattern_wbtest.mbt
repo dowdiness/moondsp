@@ -54,7 +54,9 @@ test "SourceAnchors propagates atom, frame, signal, and binding without altering
   let ref_id = @identity.ReferenceId::ReferenceId(epoch, 50L)
   let bind_id = @identity.ReferenceBindingId::ReferenceBindingId(epoch, 60L)
 
-  let chord = PatternExpr(Chord(ReadOnlyArray::from_array([60, 64, 67])))
+  let chord = PatternExpr(
+    Chord(@sound.default_sound, ReadOnlyArray::from_array([60, 64, 67])),
+  )
   let ref_site = @identity.PatternNodeId::from_string("ref:lead:0")
   let ref_expr = PatternExpr(Reference(ref_site, chord, label=Some("lead")))
   let modulated = PatternExpr(
@@ -112,7 +114,7 @@ test "ReferenceBinding rejects IDs from different source epochs" {
 
 ///|
 test "ScoreDocCompiler shares DAG evaluation and disambiguates duplicate SetControl nodes" {
-  let base = PatternExpr(Hit(@sound.Instrument::kick()))
+  let base = PatternExpr(Play(@sound.Note(@sound.kick)))
   let left = PatternExpr(SetControl(base, @pattern.ControlSetting(Gain, 0.5)))
   let right = PatternExpr(SetControl(base, @pattern.ControlSetting(Gain, 0.5)))
   let stacked = PatternExpr(
@@ -131,7 +133,7 @@ test "ScoreDocCompiler shares DAG evaluation and disambiguates duplicate SetCont
 test "SourceAnchors preserves Degrade p>=1 frames and semantic entry keys" {
   let epoch = @identity.SourceEpoch::SourceEpoch(3L)
   let frame = @identity.SourceFrameId::SourceFrameId(epoch, 100L)
-  let hit = PatternExpr(Hit(@sound.Instrument::kick()))
+  let hit = PatternExpr(Play(@sound.Note(@sound.kick)))
   let degraded = PatternExpr(
     Combine(Degrade(hit, @pattern.Probability::Probability(1.0), None)),
   )

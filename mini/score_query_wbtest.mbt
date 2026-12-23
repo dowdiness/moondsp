@@ -75,31 +75,15 @@ fn query_window(
 }
 
 ///|
-fn row_sound(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Sound {
+fn row_note(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Note {
   let p = @build.row_atom(e)
-  let samples = @sound.Catalog::standard().samples()
-  let instruments = @sound.Catalog::standard().instruments()
   let pitch = match w[p] {
-    1 => instruments[w[p + 4]].root_pitch().midi()
-    2 => samples[w[p + 4]].root_pitch().midi()
-    3 => score_i64(w, p + 4).reinterpret_as_double()
-    4 => w[p + 4 + @build.row_tone(e)].to_double()
+    3 => score_i64(w, p + 5).reinterpret_as_double()
+    4 => w[p + 5 + @build.row_tone(e)].to_double()
     _ => abort("not a sounding row")
   }
-  if @build.row_voice(e) != 0 {
-    let v = w[@build.row_voice(e) + 4]
-    if w[@build.row_voice(e)] == 5 {
-      Note(@sound.Catalog::standard().instrument_at(v).unwrap(), pitch~)
-    } else {
-      Play(samples[v], pitch~)
-    }
-  } else if w[p] == 1 {
-    Note(instruments[w[p + 4]], pitch~)
-  } else if w[p] == 2 {
-    Play(samples[w[p + 4]], pitch~)
-  } else {
-    Note(@sound.Instrument::default(), pitch~)
-  }
+  let chooser = if @build.row_voice(e) != 0 { @build.row_voice(e) } else { p }
+  @sound.Note(@sound.Catalog::standard().sound_at(w[chooser + 4]), pitch~)
 }
 
 ///|
@@ -158,10 +142,10 @@ fn check_window(
           ),
         )
       }
-      assert_eq(row_sound(e, w), event.value.sound)
-      let pool = match event.value.sound {
-        Note(v, ..) => INSTRUMENT_BASE + v.number()
-        Play(_, ..) => 0
+      assert_eq(row_note(e, w), event.value.note)
+      let pool = match event.value.note.sound.source {
+        Instrument(slot~, ..) => INSTRUMENT_BASE + slot
+        Sample(_) => 0
       }
       @read.bind_follower(binding, q, i, score_controls)
       assert_true(

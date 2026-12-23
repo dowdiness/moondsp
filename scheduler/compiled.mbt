@@ -2,9 +2,6 @@
 let controls : FixedArray[@control.Control] = @control.Control::all()
 
 ///|
-let default_instrument : Int32 = @sound.Instrument::default().number()
-
-///|
 #valtype
 priv struct PoolDefaults {
   gain : @control.ControlValue
@@ -29,8 +26,6 @@ fn pool_default(
 priv struct CompiledPlayback {
   keys : FixedArray[FixedArray[@control.Control]]
   pool_params : FixedArray[FixedArray[@control.Control]]
-  /// Whether the pitch of a note reaches the patch of each pool.
-  pool_pitched : FixedArray[Bool]
   pool_defaults : FixedArray[PoolDefaults]
   session : @session.Session
   bus : @read.BusReader
@@ -97,15 +92,11 @@ fn CompiledPlayback::CompiledPlayback(
       speed: pool_default(pool, Speed),
     }
   })
-  let pool_pitched = FixedArray::makei(pools.length(), i => {
-    pools[i].bound_keys().contains(Note) || pools[i].body_keys().contains(Note)
-  })
   let session = @session.create(clock, frames, pool_profiles)
   {
     keys,
     session,
     pool_params,
-    pool_pitched,
     pool_defaults,
     bus,
     rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_params)),
@@ -288,14 +279,11 @@ pub struct Onset {
   priv mut position : Double
   priv mut part_index : Int32
   priv mut repetition : Int64
-  priv mut instrument : @sound.Instrument
-  priv mut sample : @sound.Sample?
+  priv mut sound : @sound.Sound
   priv mut pitch : Double
-  priv mut unpitched : Bool
   priv mut duration_samples : Int64
   priv mut gain : @control.ControlValue
   priv mut pan : @control.ControlValue
-  priv mut has_slice : Bool
   priv mut slice_start : @control.ControlValue
   priv mut slice_end : @control.ControlValue
   priv mut slice_rate : @control.ControlValue
@@ -313,14 +301,11 @@ fn Onset::Onset() -> Onset {
     position: 0.0,
     part_index: -1,
     repetition: 0L,
-    instrument: @sound.Instrument::default(),
-    sample: None,
+    sound: @sound.default_sound,
     pitch: @double.not_a_number,
-    unpitched: false,
     duration_samples: 0L,
     gain: absent,
     pan: absent,
-    has_slice: false,
     slice_start: absent,
     slice_end: absent,
     slice_rate: absent,
@@ -375,35 +360,15 @@ pub fn Onset::definition_serial(self : Onset, index : Int32) -> Int64 {
 }
 
 ///|
-/// The pitch it plays, or NaN where the score wrote none and the sound follows
-/// none, as for `s("bd")`.
+/// The pitch it plays, a MIDI note number.
 pub fn Onset::pitch(self : Onset) -> Double {
-  if self.unpitched {
-    @double.not_a_number
-  } else {
-    self.pitch
-  }
+  self.pitch
 }
 
 ///|
-/// Borrowed instrument, if `sample` is `None`, without allocating a `Sound` wrapper.
-pub fn Onset::instrument(self : Onset) -> @sound.Instrument {
-  self.instrument
-}
-
-///|
-/// Borrowed sample, if one plays, without allocating a `Sound` wrapper.
-pub fn Onset::sample(self : Onset) -> @sound.Sample? {
-  self.sample
-}
-
-///|
+/// Borrowed from the catalog, so reading it allocates nothing.
 pub fn Onset::sound(self : Onset) -> @sound.Sound {
-  if self.sample is Some(s) {
-    Play(s, pitch=self.pitch)
-  } else {
-    Note(self.instrument, pitch=self.pitch)
-  }
+  self.sound
 }
 
 ///|
@@ -414,7 +379,7 @@ pub fn Onset::playback(self : Onset) -> OnsetPlayback {
     duration_samples: self.duration_samples,
     gain: self.gain,
     pan: self.pan,
-    has_slice: self.has_slice,
+    has_slice: self.sound.source is Sample(_),
     slice_data: {
       start: self.slice_start,
       end: self.slice_end,

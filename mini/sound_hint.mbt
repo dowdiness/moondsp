@@ -3,34 +3,6 @@
 const HINT_NAMES : Int32 = 4
 
 ///|
-/// A sound that could stand where the unknown name is written.
-priv struct SoundCandidate {
-  name : String
-  description : String?
-}
-
-///|
-fn sound_candidates(catalog : @sound.Catalog) -> Array[SoundCandidate] {
-  let instruments = [
-    for instrument in catalog.instruments() => {
-      SoundCandidate::{
-        name: instrument.name(),
-        description: instrument.description(),
-      }
-    }
-  ]
-  let samples = [
-    for sample in catalog.samples() => {
-      SoundCandidate::{
-        name: sample.name(),
-        description: sample.description(),
-      }
-    }
-  ]
-  instruments + samples
-}
-
-///|
 /// `piano_c2` gives `piano` and `c2`. A hyphenated word is also given whole,
 /// so `closed hi-hat` answers to `hat` and to `hihat`.
 fn sound_words(text : String) -> Array[String] {
@@ -54,27 +26,34 @@ fn sound_words(text : String) -> Array[String] {
 /// The sounds an unknown `name` could mean, as `did you mean ...?`, by the
 /// first rule that finds any: the same name in another case, a word of a name
 /// or description, a single typo. `None` when nothing is close.
-fn sound_hint(name : String, candidates : Array[SoundCandidate]) -> String? {
+fn sound_hint(name : String, catalog : @sound.Catalog) -> String? {
   let query = name.to_lower()
-  let mut close = candidates
-    .filter(candidate => candidate.name.to_lower() == query)
-    .map(candidate => "'\{candidate.name}'")
+  let mut close = [
+    for sound in catalog.sounds() if sound.name().to_lower() == query => {
+      "'\{sound.name()}'"
+    }
+  ]
   if close.is_empty() {
-    close = candidates.filter_map(candidate => {
-      if sound_words(candidate.name).contains(query) {
-        Some("'\{candidate.name}'")
-      } else if candidate.description is Some(description) &&
-        sound_words(description).contains(query) {
-        Some("'\{candidate.name}' (\{description})")
-      } else {
-        None
-      }
-    })
+    close = catalog
+      .sounds()
+      .filter_map(sound => {
+        if sound_words(sound.name()).contains(query) {
+          Some("'\{sound.name()}'")
+        } else if sound.description() is Some(description) &&
+          sound_words(description).contains(query) {
+          Some("'\{sound.name()}' (\{description})")
+        } else {
+          None
+        }
+      })
+      .collect()
   }
   if close.is_empty() {
-    close = candidates
-      .filter(candidate => is_sound_typo(query, candidate.name))
-      .map(candidate => "'\{candidate.name}'")
+    close = [
+      for sound in catalog.sounds() if is_sound_typo(query, sound.name()) => {
+        "'\{sound.name()}'"
+      }
+    ]
   }
   guard !close.is_empty() else { return None }
   let listed = if close.length() > HINT_NAMES {
@@ -99,7 +78,7 @@ fn is_sound_typo(query : String, name : String) -> Bool {
 ///|
 fn unknown_sound(name : String, catalog : @sound.Catalog) -> String {
   let message = "unknown sound name '\{name}'"
-  match sound_hint(name, sound_candidates(catalog)) {
+  match sound_hint(name, catalog) {
     Some(hint) => "\{message}; \{hint}"
     None => message
   }

@@ -63,10 +63,10 @@ pub(all) suberror RenderFailure {
   Endless
   PastTransport(@time.Rational)
   InvalidEnding(@offline.Ending)
-  MissingSample(@sound.Sample)
-  UndecodableSample(@sound.Sample, @flac.FlacError)
-  UnusableSample(@sound.Sample, @sounds.SampleRefused)
-  InvalidRecording(@sound.Sample, String)
+  MissingSample(@sound.Sound)
+  UndecodableSample(@sound.Sound, @flac.FlacError)
+  UnusableSample(@sound.Sound, @sounds.SampleRefused)
+  InvalidRecording(@sound.Sound, String)
   UnloadableBank(@sounds.SampleRefused)
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
@@ -150,7 +150,7 @@ pub async fn render(
 ) -> Rendering {
   let store = generated_store(catalog)
   for sample in catalog.samples() {
-    guard sample.source() is Recorded else { continue }
+    guard sample.source is Sample(waveform=Recorded, ..) else { continue }
     load(store, sample, read_sample(sample.name()))
   }
   let job = prepare(text, store, catalog~, cycles?, ending~, layers~)
@@ -266,7 +266,7 @@ fn offline_rate() -> @moondsp.SampleRate {
 ///|
 fn load(
   store : @moondsp.SampleStore,
-  sample : @sound.Sample,
+  sample : @sound.Sound,
   source : (Bytes, @sample_assets.ChannelPolicy)?,
 ) -> Unit raise RenderFailure {
   guard source is Some((bytes, channels)) else { raise MissingSample(sample) }

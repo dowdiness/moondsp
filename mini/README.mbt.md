@@ -79,10 +79,10 @@ test "parse a layered mini pattern" {
   let events = music.events()
 
   assert_eq(events.length(), 4)
-  assert_true(drum_of(events[0].value) == Some("bd"))
-  assert_true(drum_of(events[1].value) == Some("sd"))
-  assert_true(pitch_of(events[2].value) == Some(60.0))
-  assert_true(pitch_of(events[3].value) == Some(64.0))
+  assert_true(name_of(events[0].value) == "bd")
+  assert_true(name_of(events[1].value) == "sd")
+  assert_true(pitch_of(events[2].value) == 60.0)
+  assert_true(pitch_of(events[3].value) == 64.0)
 }
 ```
 

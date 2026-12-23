@@ -1,18 +1,12 @@
 import type { EditorView } from "@codemirror/view";
 import type { Pattern } from "./pattern-controls";
+import { DRUMS } from "./drums";
 import { dispatchPatternEdit } from "./pattern-edit";
 import { columnFor, rowFor } from "./roving-focus";
 import type { SourceElement, SourceElements } from "./source-elements";
 import "./drum-sequencer.css";
 
 type Sound = Readonly<{ name: string; label: string }>;
-const DRUMS: readonly Sound[] = [
-  { name: "bd", label: "Kick" },
-  { name: "sd", label: "Snare" },
-  { name: "hh", label: "Hi-hat" },
-  { name: "oh", label: "Open hat" },
-  { name: "cp", label: "Clap" },
-];
 type Controls = {
   select(index: number): void;
   /** Where the occupied cells are shown as they are drawn. */

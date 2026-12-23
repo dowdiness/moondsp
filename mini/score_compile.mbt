@@ -451,12 +451,9 @@ fn pool_label(pool : Int32) -> String {
   if pool == 0 {
     "sampler"
   } else {
-    let instruments = @sound.Instrument::all()
-    let index = pool - INSTRUMENT_BASE
-    if index < instruments.length() {
-      instruments[index].name()
-    } else {
-      "pool #\{pool}"
+    match @sound.standard_instruments.get(pool - INSTRUMENT_BASE) {
+      Some(instrument) => instrument.name()
+      None => "pool #\{pool}"
     }
   }
 }

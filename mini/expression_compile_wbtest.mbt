@@ -85,6 +85,7 @@ test "every and jux share the base with their transformed branch" {
   let (exprs, _) = lower_to_pattern_expr(
     nodes,
     reachable_expressions(nodes, Pattern(root)),
+    catalog=@sound.Catalog::standard(),
   )
   assert_eq(exprs.length(), nodes.length())
 }
@@ -121,7 +122,11 @@ test "only dependencies of played roots build documents, once in source order" {
           defs + body,
           catalog=@sound.Catalog::standard(),
         )
-        let (exprs, _) = lower_to_pattern_expr(score.expressions, score.live)
+        let (exprs, _) = lower_to_pattern_expr(
+          score.expressions,
+          score.live,
+          catalog=@sound.Catalog::standard(),
+        )
         // One literal, three nodes per step (reference, rev, jux), one use.
         guard exprs.length() == 2 + 3 * ancestors &&
           score.construction.roots.length() == 1 else {
@@ -135,9 +140,9 @@ test "only dependencies of played roots build documents, once in source order" {
 }
 
 ///|
-test "unplayed declarations still reject instruments on mixed material" {
+test "unplayed declarations are still checked" {
   let prefix = "let d=s(\"bd\");let mix=stack(note(\"60\"),d.rev());let bad=mix.s(\""
-  let text = prefix + "bass\");silence()"
+  let text = prefix + "bas\");silence()"
   let result = Ok(resolve_score(text, catalog=@sound.Catalog::standard())) catch {
     e => Err(e)
   }

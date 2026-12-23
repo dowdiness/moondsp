@@ -72,11 +72,9 @@ fn ScoreWriter::rational(
 ///|
 priv enum Instruction {
   Silence(String)
-  Hit(@sound.Instrument, @identity.SourceAtomId?, String)
-  Sample(@sound.Sample, @identity.SourceAtomId?, String)
-  Note(Double, @identity.SourceAtomId?, String)
-  Chord(Array[Int32], @identity.SourceAtomId?, String)
-  Voice(SoundName, String)
+  Note(@sound.Note, @identity.SourceAtomId?, String)
+  Chord(@sound.Sound, Array[Int32], @identity.SourceAtomId?, String)
+  Voice(@sound.Sound, String)
   Number(@control.Control, Double, String)
   SliceIndex(Int32, Int32, String)
   Signal(@control.Control, MiniSignal, @identity.SourceAtomId?, String)
@@ -161,30 +159,16 @@ fn ScoreWriter::emit(
         @build.TAG_SILENCE,
         (@identity.ContentSeed::from_text("silence"), Atom(name)),
       )
-    Hit(instrument, _, name) => {
-      word(instrument.number())
-      (
-        @build.TAG_HIT,
-        (@identity.ContentSeed::from_text(instrument.hit_content()), Atom(name)),
-      )
-    }
-    Sample(sample, _, name) => {
-      word(sample.number())
-      let sound = @sound.Sound::Play(sample, pitch=sample.root_pitch().midi())
-      (
-        @build.TAG_SAMPLE,
-        (@identity.ContentSeed::from_text(sound.content()), Atom(name)),
-      )
-    }
-    Note(midi, _, name) => {
-      number(midi)
-      let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=midi)
+    Note(note, _, name) => {
+      word(note.sound.code())
+      number(note.pitch)
       (
         @build.TAG_NOTE,
-        (@identity.ContentSeed::from_text(sound.content()), Atom(name)),
+        (@identity.ContentSeed::from_text(note.content()), Atom(name)),
       )
     }
-    Chord(notes, _, name) => {
+    Chord(sound, notes, _, name) => {
+      word(sound.code())
       let start = self.reserve(notes.length(), at)
       for i, midi in notes {
         self.words[start + i] = midi
@@ -199,21 +183,12 @@ fn ScoreWriter::emit(
         ),
       )
     }
-    Voice(voice, name) => {
-      let code = match voice {
-        Instrument(v) => {
-          word(v.number())
-          @build.TAG_INSTRUMENT
-        }
-        Sample(s) => {
-          word(s.number())
-          @build.TAG_SAMPLE_VOICE
-        }
-      }
+    Voice(sound, name) => {
+      word(sound.code())
       (
-        code,
+        @build.TAG_VOICE,
         (
-          @identity.ContentSeed::from_text("instrument:\{voice.name()}"),
+          @identity.ContentSeed::from_text("instrument:\{sound.name()}"),
           Atom(name),
         ),
       )
@@ -368,10 +343,7 @@ fn ScoreWriter::emit(
   self.words[offset + 2] = start - offset - 4 - self.words[offset + 1]
   match op {
     Control(_, _, _) => word(0)
-    Hit(_, atom, _)
-    | Sample(_, atom, _)
-    | Note(_, atom, _)
-    | Chord(_, atom, _) =>
+    Note(_, atom, _) | Chord(_, _, atom, _) =>
       self.pair(atom.map(id => id.serial()).unwrap_or(0L), at)
     Signal(_, _, Some(atom), _) => self.pair(atom.serial(), at)
     Frame(child, frame) => {

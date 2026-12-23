@@ -42,7 +42,7 @@ pub fn frames() -> Int32 {
 ///|
 #export_name("player_pools")
 pub fn player_pools() -> Int32 {
-  1 + @sound.Instrument::all().length()
+  1 + @sound.standard_instruments.length()
 }
 
 ///|

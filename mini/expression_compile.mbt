@@ -3,10 +3,6 @@
 priv struct ExprId(Int32)
 
 ///|
-/// A receiver of `.s` cannot contain a drum, even through an alias or stack.
-priv struct NoteExpr(ExprId)
-
-///|
 priv struct MiniDefinition[A] {
   body : A
   name_span : MiniSpan
@@ -17,19 +13,20 @@ priv struct ResolvedMiniExpr {
   span : MiniSpan
   node : ResolvedMiniExprNode
   visits : Int32
-  has_hits : Bool
+  /// Its literals hold only rests and rhythms without a pulse.
+  is_silent : Bool
 }
 
 ///|
 priv enum ResolvedMiniExprNode {
-  Sounds(NotationSyntax[SoundName])
+  Sounds(NotationSyntax[@sound.Sound])
   Notes(NotationSyntax[Pitch])
   Chords(NotationSyntax[VoicedChord])
   Silence
   Stack(Array[ExprId])
   Reference(String, MiniDefinition[ExprId])
   Apply(ExprId, ResolvedTransform)
-  Instruments(NoteExpr, NotationSyntax[SoundName])
+  Instruments(ExprId, NotationSyntax[@sound.Sound])
 }
 
 ///|
@@ -246,16 +243,21 @@ fn Parser::append_expression(
   node : ResolvedMiniExprNode,
 ) -> ExprId {
   let visits = self.expanded_visits(node)
-  let has_hits = match node {
-    Sounds(_) => true
-    Notes(_) | Chords(_) | Silence | Instruments(_, _) => false
-    Stack(children) =>
-      children.iter().any(id => self.expressions[id.0].has_hits)
-    Reference(_, definition) => self.expressions[definition.body.0].has_hits
-    Apply(child, _) => self.expressions[child.0].has_hits
+  let is_silent = match node {
+    Sounds(words) => words.is_silent()
+    Notes(words) => words.is_silent()
+    Chords(words) => words.is_silent()
+    Instruments(base, _) => self.expressions[base.0].is_silent
+    Silence | Stack(_) | Reference(_, _) | Apply(_, _) => {
+      let mut silent = true
+      node.each_child(child => {
+        silent = silent && self.expressions[child.0].is_silent
+      })
+      silent
+    }
   }
   let id = ExprId(self.expressions.length())
-  self.expressions.push({ span, node, visits, has_hits, })
+  self.expressions.push({ span, node, visits, is_silent, })
   id
 }
 
@@ -317,72 +319,46 @@ fn ControlArgument::read_spec(
 }
 
 ///|
-/// What the notes of one pattern may play.
-priv struct NoteVoices {
-  /// Chosen by the last `.s`, or the default where there is none.
-  chosen : Array[SoundName]
-  /// Kept from earlier where the last `.s` may rest or a `?` drops it. Layers
-  /// are judged one by one, so two that fill each other's rests still count as
-  /// resting. The value is only ever set on a control of the written name.
-  kept : Array[@sound.Instrument]
-  /// Written with `s`. A value is for those of them that have the control.
-  named : Array[@sound.Instrument]
-}
-
-///|
-fn Parser::note_voices(self : Parser, pattern : ExprId) -> NoteVoices {
-  let voices = NoteVoices::{ chosen: [], kept: [], named: [], }
-  let seen_chosen = FixedArray::make(pattern.0 + 1, false)
-  let seen_kept = FixedArray::make(pattern.0 + 1, false)
-  fn visit(id : ExprId, is_kept : Bool) -> Unit {
-    let seen = if is_kept { seen_kept } else { seen_chosen }
-    if seen[id.0] {
-      return
-    }
-    seen[id.0] = true
-    fn plays(voice : SoundName) -> Unit {
-      if !is_kept {
-        if !voices.chosen.contains(voice) {
-          voices.chosen.push(voice)
-        }
-      } else if voice is Instrument(instrument) &&
-        !voices.kept.contains(instrument) {
-        voices.kept.push(instrument)
-      }
-    }
-
-    let node = self.expressions[id.0].node
-    match node {
-      Notes(_) | Chords(_) => {
-        let default = @sound.Instrument::default()
-        plays(Instrument(self.catalog.instrument_at(default.number()).unwrap()))
-      }
-      Instruments(NoteExpr(base), notation) =>
-        match notation.coverage((voice, _) => plays(voice)) {
-          Continuous => ()
-          Partial => visit(base, true)
-          Silent => visit(base, is_kept)
-        }
-      Sounds(words) =>
-        words.each_word((sound, _) => {
-          if sound is Instrument(instrument) &&
-            !voices.named.contains(instrument) {
-            voices.named.push(instrument)
-          }
-        })
-      Silence | Stack(_) | Reference(_, _) | Apply(_, _) =>
-        node.each_child(child => visit(child, is_kept))
+/// The sounds `pattern` may play. A sound that a later `.s` always replaces is
+/// left out. Layers are judged one by one, so two that fill each other's rests
+/// still count as resting.
+fn Parser::playable_sounds(
+  self : Parser,
+  pattern : ExprId,
+) -> Array[@sound.Sound] {
+  let sounds : Array[@sound.Sound] = []
+  let seen = FixedArray::make(pattern.0 + 1, false)
+  fn plays(sound : @sound.Sound) -> Unit {
+    if !sounds.contains(sound) {
+      sounds.push(sound)
     }
   }
 
-  visit(pattern, false)
-  voices
+  fn visit(id : ExprId) -> Unit {
+    if seen[id.0] || self.expressions[id.0].is_silent {
+      return
+    }
+    seen[id.0] = true
+    let node = self.expressions[id.0].node
+    match node {
+      Notes(_) | Chords(_) => plays(self.catalog.default_sound())
+      Sounds(words) => ignore(words.coverage((sound, _) => plays(sound)))
+      Instruments(base, words) =>
+        if !(words.coverage((sound, _) => plays(sound)) is Continuous) {
+          visit(base)
+        }
+      Silence | Stack(_) | Reference(_, _) | Apply(_, _) =>
+        node.each_child(visit)
+    }
+  }
+
+  visit(pattern)
+  sounds
 }
 
 ///|
-/// The control `param_name` of each instrument that notes of `child` may play.
-/// A chosen instrument must declare it and take the value. One that is only
-/// kept takes the value when it can.
+/// The control `param_name` of every sound `child` may play that declares it.
+/// The others have nothing to set. It is a mistake if none declares it.
 fn Parser::resolve_named_control(
   self : Parser,
   child : ExprId,
@@ -390,49 +366,23 @@ fn Parser::resolve_named_control(
   name_at : Int32,
   argument : ControlArgument,
 ) -> Array[ResolvedTransform] raise SourceProblem {
-  let { chosen, kept, named, } = self.note_voices(child)
+  let sounds = self.playable_sounds(child)
   let steps : Array[ResolvedTransform] = []
-  for inst in named {
-    if !chosen.contains(Instrument(inst)) &&
-      inst.resolve_control(param_name[:]) is Some(spec) {
-      steps.push(Control(spec.key(), argument.read_spec(spec, inst.name())))
+  for sound in sounds {
+    if sound.control(param_name[:]) is Some(spec) {
+      steps.push(Control(spec.key(), argument.read_spec(spec, sound.name())))
     }
   }
-  if chosen.is_empty() && steps.is_empty() {
+  guard !steps.is_empty() else {
+    let names = or_list(sounds.map(sound => "'\{sound.name()}'"))
     raise Mistake(
       name_at,
-      match named {
-        [inst, ..] =>
-          "instrument '\{inst.name()}' has no control named '\{param_name}'"
-        [] =>
-          "param(\"\{param_name}\", ...) requires an instrument; samples and silence have no instrument controls"
+      if sounds.is_empty() {
+        "param(\"\{param_name}\", ...) follows a pattern that plays no sound"
+      } else {
+        "no control named '\{param_name}' on \{names}"
       },
     )
-  }
-  for voice in chosen {
-    match voice {
-      Sample(sample) =>
-        raise Mistake(
-          name_at,
-          "sample '\{sample.name()}' has no instrument control named '\{param_name}'",
-        )
-      Instrument(inst) => {
-        guard inst.resolve_control(param_name[:]) is Some(spec) else {
-          raise Mistake(
-            name_at,
-            "instrument '\{inst.name()}' has no control named '\{param_name}'",
-          )
-        }
-        steps.push(Control(spec.key(), argument.read_spec(spec, inst.name())))
-      }
-    }
-  }
-  for inst in kept {
-    if !chosen.contains(Instrument(inst)) &&
-      inst.resolve_control(param_name[:]) is Some(spec) {
-      let value = argument.read_spec(spec, inst.name()) catch { _ => continue }
-      steps.push(Control(spec.key(), value))
-    }
   }
   steps
 }
@@ -451,21 +401,12 @@ fn Parser::validate_transpose(
       Silence => ()
       Sounds(syntax) =>
         syntax.each_word((sound, _) => {
-          match sound {
-            Instrument(instrument) if !instrument.is_pitched() =>
-              raise Mistake(
-                method_at,
-                "transpose() cannot shift unpitched sound \"\{sound.name()}\"",
-              )
-            Instrument(_) | Sample(_) => {
-              let shifted = sound.root_pitch().midi() + delta.to_double()
-              guard @pitch.RootPitch::is_valid(shifted) else {
-                raise Mistake(
-                  method_at,
-                  "transposing by \{delta} semitones shifts sound \"\{sound.name()}\" out of MIDI range 0-127",
-                )
-              }
-            }
+          let shifted = sound.root.midi() + delta.to_double()
+          guard @pitch.RootPitch::is_valid(shifted) else {
+            raise Mistake(
+              method_at,
+              "transposing by \{delta} semitones shifts sound \"\{sound.name()}\" out of MIDI range 0-127",
+            )
           }
         })
       Notes(syntax) =>
@@ -494,7 +435,7 @@ fn Parser::validate_transpose(
           check(child, delta)
         }
       Reference(_, definition) => check(definition.body, delta)
-      Instruments(NoteExpr(base), _) => check(base, delta)
+      Instruments(base, _) => check(base, delta)
       Apply(child, transform) =>
         match transform {
           Transpose(inner) => check(child, delta + inner.to_int64())
@@ -630,7 +571,7 @@ fn Parser::resolve_value(
   expr : MiniExpr,
 ) -> AuthoringValue raise SourceProblem {
   let node : ResolvedMiniExprNode = match expr.node {
-    Literal(Sound, quoted) => Sounds(quoted.parse(sound_names(self.catalog)))
+    Literal(Sound, quoted) => Sounds(quoted.parse(sounds_of(self.catalog)))
     Literal(Note, quoted) => Notes(quoted.parse(pitches()))
     Literal(Chord, quoted) =>
       return Harmony({
@@ -661,14 +602,7 @@ fn Parser::resolve_value(
       )
     Instruments(child, quoted) => {
       let child = self.resolve(child)
-      let voices = quoted.parse(sound_names(self.catalog))
-      guard !self.expressions[child.0].has_hits else {
-        raise Mistake(
-          quoted.at,
-          ".s(\"...\") chooses what notes play; s(\"...\") has already chosen",
-        )
-      }
-      Instruments(NoteExpr(child), voices)
+      Instruments(child, quoted.parse(sounds_of(self.catalog)))
     }
     Reference(name) =>
       match unique_definition(self.bindings.get(name).iter(), false) {
@@ -708,7 +642,7 @@ fn ResolvedMiniExprNode::each_child(
       for child in children {
         visit(child)
       }
-    Instruments(NoteExpr(child), _) => visit(child)
+    Instruments(child, _) => visit(child)
     Apply(child, transform) => {
       visit(child)
       match transform {

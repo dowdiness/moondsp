@@ -22,7 +22,11 @@ test "sample requirements follow only the played definitions and reuse shared sa
 ///|
 test "an explicit empty catalog never searches the factory bank" {
   let catalog = @sound.Catalog::empty()
-  assert_true(@mini.vocabulary(catalog~).samples.is_empty())
+  assert_true(
+    @mini.vocabulary(catalog~).sounds
+    .iter()
+    .all(sound => sound.source is Instrument(_)),
+  )
   for text in ["s(\"ping\")", "note(\"A4\").s(\"piano_c4\")"] {
     assert_true(@mini.Draft(text, catalog~).state().diagnostic() is Some(_))
   }
@@ -36,21 +40,21 @@ test "project samples mix with built-in sounds and follow note pitches" {
   let notes = "note(\"C4 E4 G4\").s(\"bass rain_1 ping\")"
   inspect(
     sound_names(@mini.parse(hits, catalog~).events()),
-    content="bd rain_1:53 ping:69",
+    content="bd:60 rain_1:53 ping:69",
   )
   inspect(
     sound_names(@mini.parse(notes, catalog~).events()),
     content="bass:60 rain_1:64 ping:67",
   )
   assert_true(
-    @mini.vocabulary(catalog~).samples.iter().any(term => term.name == "rain_1"),
+    @mini.vocabulary(catalog~).sounds.iter().any(term => term.name == "rain_1"),
   )
   assert_false(
-    @mini.vocabulary().samples.iter().any(term => term.name == "rain_1"),
+    @mini.vocabulary().sounds.iter().any(term => term.name == "rain_1"),
   )
   assert_false(@mini.methods_after(hits, catalog~).is_empty())
   assert_true(@mini.methods_after(hits).is_empty())
-  ignore(@mini.project_notation_nodes("drum", "bd rain_1", catalog~))
+  ignore(@mini.project_notation_nodes("sound", "bd rain_1", catalog~))
   for text in [hits, notes] {
     guard @mini.Draft(text).state().diagnostic() is Some(diagnostic) else {
       fail("project name leaked into default catalog")
@@ -83,7 +87,7 @@ test "edits, playback admission and wire validation resolve the same project ato
   let arc = cycle_span(0, 1)
   let hit = wire_test_snapshot(decoded).query(arc)[0]
   assert_true(draft.locate_origin(hit.origin()) is Located(_, _))
-  assert_eq(pitch_of(hit.event().value), Some(53.0))
+  assert_eq(pitch_of(hit.event().value), 53.0)
   // The receiver supplies the root: no catalog metadata is transported.
   guard @mini.PlaybackInput::decode_wire(wire, catalog=rain_catalog(root=70.0))
     is Ok(other) else {
@@ -92,11 +96,11 @@ test "edits, playback admission and wire validation resolve the same project ato
   assert_eq(other.encode_wire(), wire)
   assert_eq(
     pitch_of(wire_test_snapshot(other).query(arc)[0].event().value),
-    Some(70.0),
+    70.0,
   )
   assert_eq(
     pitch_of(wire_test_snapshot(input).query(arc)[0].event().value),
-    Some(53.0),
+    53.0,
   )
   guard draft.reset("note(\"C4\").s(\"rain_1\")") is Ok(reset) else {
     fail("reset failed")
@@ -143,7 +147,7 @@ test "song origins survive catalog extension but a different tuning cannot repla
     draft.extend_catalog(@sound.Catalog::standard()) is Err(InvalidEdit(_)),
   )
   assert_eq(draft.state().version(), state.version())
-  assert_eq(draft.catalog().sample("rain_1").unwrap().root_pitch().midi(), 53.0)
+  assert_eq(draft.catalog().find("rain_1").unwrap().root.midi(), 53.0)
 }
 
 ///|
@@ -177,8 +181,8 @@ test "waveform requirements agree with attacks over two complete cycles" {
         for event in @mini.parse(source).events(during=arc) {
           if event.whole is Some(whole) &&
             event.part.contains(whole.begin) &&
-            event.value.sound is Play(sample, ..) {
-            expected.insert(sample.name())
+            event.value.note.sound.source is Sample(_) {
+            expected.insert(event.value.note.sound.name())
           }
         }
         let samples = info.samples()
@@ -203,8 +207,8 @@ test "parsed Mini pattern rejects foreign catalog sample with same name and slot
   )
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
   let request = @compiled.Request(window~, hz=48000, pools=[])
-  let foreign_sample = foreign_catalog.sample("reviewclip").unwrap()
-  let score_pat = @score.sound(foreign_sample)
+  let foreign_sample = foreign_catalog.find("reviewclip").unwrap()
+  let score_pat = @score.play(foreign_sample)
   let from_score = Ok(
     @mini.PreparedScore::from_pattern(score_pat, catalog=playback_catalog).compile(
       request,
@@ -271,13 +275,13 @@ test "s plays an instrument at its root pitch, as the note form does" {
     for i, event in written {
       assert_eq(event.whole, expected[i].whole)
       assert_eq(event.part, expected[i].part)
-      assert_eq(event.value.sound, expected[i].value.sound)
+      assert_eq(event.value.note, expected[i].value.note)
       assert_eq(event.value.controls, expected[i].value.controls)
     }
   }
   inspect(
     sound_names(@mini.parse("s(\"bd tick*2 ping\")", catalog~).events()),
-    content="bd tick:60 tick:60 ping:69",
+    content="bd:60 tick:60 tick:60 ping:69",
   )
 }
 
@@ -310,31 +314,19 @@ test "song sections play an instrument by name" {
 }
 
 ///|
-test "s has chosen the sound, and a drum has no pitch to shift" {
+test "an instrument of the host is written like any other sound" {
   let catalog = host_catalog()
-  for
-    case in [
-      (
-        "s(\"tick\").s(\"reed\")", "position 13: .s(\"...\") chooses what notes play; s(\"...\") has already chosen",
-      ),
-      (
-        "s(\"tick bd\").transpose(3)", "position 13: transpose() cannot shift unpitched sound \"bd\"",
-      ),
-      (
-        "s(\"bas\")", "position 3: unknown sound name 'bas'; did you mean 'bass'?",
-      ),
-    ] {
-    guard @mini.Draft(case.0, catalog~).state().diagnostic() is Some(found) else {
-      fail("expected \{case.0} to be refused")
-    }
-    assert_eq(found.problem().to_string(), case.1)
-  }
-  let after = @mini.methods_after("s(\"tick\")", catalog~)
-  assert_eq(
-    after.map(call => call.name),
-    @mini.methods_after("s(\"bd\")", catalog~).map(call => call.name),
+  inspect(
+    sound_names(
+      @mini.parse("s(\"tick bd\").transpose(3).s(\"reed ~\")", catalog~).events(),
+    ),
+    content="reed:63 bd:63",
   )
-  ignore(@mini.project_notation_nodes("drum", "bd tick*2 bass", catalog~))
+  let methods = text => {
+    @mini.methods_after(text, catalog~).map(call => call.name)
+  }
+  assert_eq(methods("s(\"tick\")"), methods("note(\"c4\")"))
+  ignore(@mini.project_notation_nodes("sound", "bd tick*2 bass", catalog~))
 }
 
 ///|
@@ -376,10 +368,10 @@ test "a draft learns instruments added after it was written" {
 }
 
 ///|
-test "a score cannot name an instrument of another catalog" {
+test "a score cannot name a sound of another catalog" {
   let reed = @sound.Catalog::standard()
     .add_instrument("reed")
-    .instrument("reed")
+    .find("reed")
     .unwrap()
   for
     catalog in [
@@ -395,7 +387,7 @@ test "a score cannot name an instrument of another catalog" {
       hz=48000,
       pools=[],
     )
-    for score in [@score.sound(reed), @score.sound(reed, pitch=60)] {
+    for score in [@score.play(reed), @score.play(reed, pitch=60)] {
       let result = Ok(
         @mini.PreparedScore::from_pattern(score, catalog~).compile(request),
       ) catch {
@@ -404,7 +396,114 @@ test "a score cannot name an instrument of another catalog" {
       guard result is Err(Mistake(_, message)) else {
         fail("a foreign instrument was accepted")
       }
-      assert_eq(message, "unknown instrument 'reed'")
+      assert_eq(message, "sound 'reed' is from another catalog")
     }
   }
+}
+
+///|
+/// The standard bank, whose `name` declares `controls`, or a new instrument.
+fn catalog_with(
+  name : String,
+  controls : Array[(String, Double)],
+) -> @sound.Catalog raise {
+  let table = @sound.ControlTableBuilder()
+  for control in controls {
+    ignore(
+      table.add(control.0, ownership=VoiceOnset, max=control.1, default=0.0),
+    )
+  }
+  let standard = @sound.Catalog::standard()
+  guard standard.find(name) is Some(sound) else {
+    return standard.add_instrument(name, controls=table.finish())
+  }
+  let controls = table.finish()
+  standard.with_instruments(
+    ReadOnlyArray::from_array(
+      [
+        for each in standard.instruments() => {
+          if each == sound {
+            each.played_with(controls)
+          } else {
+            each
+          }
+        }
+      ],
+    ),
+  )
+}
+
+///|
+test "a control is never read as another one of the same number" {
+  let hard = catalog_with("plate", [("hardness", 1.0)])
+  let score = @mini.parse(
+    "note(\"60\").s(\"plate\").param(\"hardness\", 0.9)",
+    catalog=hard,
+  )
+  let accepts = catalog => {
+    try @mini.PreparedScore::from_pattern(score, catalog~) catch {
+      Mistake(_, message) => message
+      error => raise error
+    } noraise {
+      _ => "accepted"
+    }
+  }
+  assert_eq(accepts(hard), "accepted")
+  // A bank may declare more, but not another control in its place.
+  assert_eq(
+    accepts(catalog_with("plate", [("hardness", 1.0), ("shimmer", 1.0)])),
+    "accepted",
+  )
+  for
+    other in [
+      catalog_with("plate", [("shimmer", 1.0)]),
+      catalog_with("plate", []),
+    ] {
+    assert_eq(accepts(other), "sound 'plate' is from another catalog")
+  }
+}
+
+///|
+test "notes and chords play the default sound as the catalog has it" {
+  let catalog = catalog_with("triangle", [("hardness", 1.0)])
+  let triangle = catalog.find("triangle").unwrap()
+  assert_true(triangle.control("hardness") is Some(_))
+  for source in ["note(\"60\")", "chord(\"C\")", "s(\"triangle\")"] {
+    let score = @mini.parse("\{source}.param(\"hardness\", 0.9)", catalog~)
+    for event in score.events() {
+      assert_eq(event.value.note.sound, triangle)
+    }
+    ignore(@mini.PreparedScore::from_pattern(score, catalog~))
+  }
+}
+
+///|
+test "param does not ask a sound that its notation leaves silent" {
+  let catalog = catalog_with("triangle", [("hardness", 0.2)]).add_instrument(
+    "bell",
+    controls={
+      let table = @sound.ControlTableBuilder()
+      ignore(table.add("hardness", ownership=VoiceOnset, max=1.0, default=0.0))
+      table.finish()
+    },
+  )
+  let problem = (text : String) => {
+    @mini.Draft(text, catalog~)
+    .state()
+    .diagnostic()
+    .map(found => found.problem().to_string())
+  }
+  for
+    silent in [
+      "s(\"triangle(0,4)\")", "note(\"60(0,4)\")", "chord(\"C(0,4)\")", "note(\"~\")",
+      "chord(\"~\")", "note(\"~\").s(\"triangle\")", "chord(\"C(0,4)\").every(2, rev()).s(\"triangle\")",
+    ] {
+    assert_eq(
+      problem("stack(\{silent}, s(\"bell\")).param(\"hardness\", 0.9)"),
+      None,
+    )
+  }
+  assert_true(
+    problem("s(\"triangle(0,4) bd\").param(\"hardness\", 0.1)") is Some(_),
+  )
 }

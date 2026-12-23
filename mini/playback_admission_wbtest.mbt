@@ -8,13 +8,7 @@ fn calibrated_window() -> @pattern.QueryWindow {
 /// An event with its controls in key order: which merge set a key first
 /// does not change the event.
 fn admission_event_text(event : @pattern.Event[@score.ScoreEvent]) -> String {
-  let controls = [
-    match event.value.sound {
-      Note(drum, ..) if !drum.is_pitched() => "hit=\{drum.name()}"
-      Note(instrument, pitch~) => "\{instrument.name()}=\{pitch}"
-      Play(sample, pitch~) => "\{sample.name()}=\{pitch}"
-    },
-  ]
+  let controls = [event.value.note.content()]
   event.value.controls.each((key, value) => controls.push("\{key}=\{value}"))
   controls.sort()
   let whole = match event.whole {

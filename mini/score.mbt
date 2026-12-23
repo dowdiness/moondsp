@@ -22,7 +22,7 @@ pub fn methods_after(
         let value = parser.resolve_value(parser.parse_syntax_expr())
         parser.expect_end()
         Method::all()
-        .filter(candidate => candidate.follows(value, parser))
+        .filter(candidate => candidate.follows(value))
         .map(Method::call)
       }
     }
@@ -33,22 +33,13 @@ pub fn methods_after(
 
 ///|
 /// Whether the method may follow `score`, by the rules the compiler applies.
-fn Method::follows(
-  self : Method,
-  value : AuthoringValue,
-  parser : Parser,
-) -> Bool {
+fn Method::follows(self : Method, value : AuthoringValue) -> Bool {
   match self {
-    Instrument =>
-      match value {
-        Harmony(_) => true
-        Compiled(id) => !parser.expressions[id.0].has_hits
-      }
+    Transform(_) | Instrument => true
     Chord(op) =>
       match value {
         Harmony(prog) => !prog.config.has(op)
         Compiled(_) => false
       }
-    Transform(_) => true
   }
 }

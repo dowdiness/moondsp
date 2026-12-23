@@ -5,9 +5,8 @@
 #derive(Eq, Hash, Debug)
 priv enum CompiledExprKind {
   KSilence
-  KHit
   KSample
-  KNote
+  KInstrument
   KChord
   KVoiceInstrument
   KVoiceSample
@@ -36,9 +35,8 @@ priv enum CompiledExprKind {
 ///|
 let all_compiled_expr_kinds : Array[CompiledExprKind] = [
   KSilence,
-  KHit,
   KSample,
-  KNote,
+  KInstrument,
   KChord,
   KVoiceInstrument,
   KVoiceSample,
@@ -115,10 +113,14 @@ fn record_pattern_node_kinds(
         record_pattern_node_kinds(child, seen)
       })
     Reference(_, child, ..) => record_pattern_node_kinds(child, seen)
-    Hit(_) => seen.insert(KHit)
-    Sample(_) => seen.insert(KSample)
-    Note(_) => seen.insert(KNote)
-    Chord(_) => seen.insert(KChord)
+    Play(note) =>
+      seen.insert(
+        match note.sound.source {
+          Instrument(_) => KInstrument
+          Sample(_) => KSample
+        },
+      )
+    Chord(_, _) => seen.insert(KChord)
     Jux(left, right) => {
       seen.insert(KJux)
       record_pattern_node_kinds(left, seen)
@@ -128,7 +130,7 @@ fn record_pattern_node_kinds(
       seen.insert(KInstruments)
       record_pattern_node_kinds(left, seen)
       record_pattern_tree_kinds(right, seen, leaf => {
-        match leaf {
+        match leaf.source {
           Instrument(_) => seen.insert(KVoiceInstrument)
           Sample(_) => seen.insert(KVoiceSample)
         }
@@ -616,8 +618,8 @@ fn check_compiled_parity(
     (Err(e), Ok(_)) =>
       raise AdmissionMismatch(source~, direct=e.to_string(), parsed="ok")
   }
-  let direct_samples = direct_info.samples().map(s => s.number())
-  let parsed_samples = parsed_info.samples().map(s => s.number())
+  let direct_samples = direct_info.samples().map(s => s.code())
+  let parsed_samples = parsed_info.samples().map(s => s.code())
   direct_samples.sort()
   parsed_samples.sort()
   guard direct_samples == parsed_samples else {
@@ -696,7 +698,7 @@ fn check_compiled_parity(
             @build.components(@build.row_hi(rp)) else {
             raise SpanMismatch(source~, part~, entry~, row=i)
           }
-          guard row_sound(rd, direct.words) == row_sound(rp, parsed.words) else {
+          guard row_note(rd, direct.words) == row_note(rp, parsed.words) else {
             raise SoundMismatch(source~, part~, entry~, row=i)
           }
           for key in score_controls {

@@ -131,10 +131,7 @@ test "plus inside quoted chord notation remains chord content" {
   let pat = @mini.parse("chord(\"C+7\")")
   let events = pat.events()
   @debug.assert_eq(events.map(event => pitch_of(event.value)), [
-    Some(60.0),
-    Some(64.0),
-    Some(68.0),
-    Some(70.0),
+    60.0, 64.0, 68.0, 70.0,
   ])
 }
 
@@ -151,7 +148,7 @@ test "editing a binding keeps the playback identity of its use site" {
     .pat()
     .query(song_span(0L, 1L, 1L, 1L))
     .map(event => pitch_of(event.value)),
-    [Some(72.0)],
+    [72.0],
   )
 }
 

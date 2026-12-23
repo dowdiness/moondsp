@@ -3,9 +3,9 @@ test "parse s(\"cp oh\") cross-pool drum sequence" {
   let pat = @mini.parse("s(\"cp oh\")")
   let events = pat.events()
   inspect(events.length(), content="2")
-  assert_eq(drum_of(events[0].value), Some("cp"))
+  assert_eq(name_of(events[0].value), "cp")
   assert_eq(events[0].value.controls.entries(), Map([]))
-  assert_eq(drum_of(events[1].value), Some("oh"))
+  assert_eq(name_of(events[1].value), "oh")
   assert_eq(events[1].value.controls.entries(), Map([]))
 }
 
@@ -240,7 +240,7 @@ test "parse single drum sound" {
   let pat = @mini.parse("s(\"bd\")")
   let events = pat.events()
   inspect(events.length(), content="1")
-  assert_eq(drum_of(events[0].value), Some("bd"))
+  assert_eq(name_of(events[0].value), "bd")
   assert_eq(events[0].value.controls.entries(), Map([]))
 }
 
@@ -249,7 +249,7 @@ test "parse lpf and hpf methods merges cutoff and optional resonance controls" {
   let pat = @mini.parse("s(\"bd\").lpf(200, 2).hpf(40, 0.5)")
   let events = pat.events()
   inspect(events.length(), content="1")
-  assert_eq(drum_of(events[0].value), Some("bd"))
+  assert_eq(name_of(events[0].value), "bd")
   assert_eq(
     events[0].value.controls.entries(),
     Map([
@@ -282,7 +282,7 @@ test "parse gain and pan methods merge sound controls" {
   let pat = @mini.parse("s(\"bd\").gain(0.5).pan(-0.25)")
   let events = pat.events()
   inspect(events.length(), content="1")
-  assert_true(drum_of(events[0].value) == Some("bd"))
+  assert_true(name_of(events[0].value) == "bd")
   assert_true(events[0].value.controls.get(Gain) == Some(0.5))
   assert_true(events[0].value.controls.get(Pan) == Some(-0.25))
 }
@@ -292,7 +292,7 @@ test "parse room method adds a shared reverb send" {
   let pat = @mini.parse("s(\"bd\").room(0.625)")
   let events = pat.events()
   inspect(events.length(), content="1")
-  assert_true(drum_of(events[0].value) == Some("bd"))
+  assert_true(name_of(events[0].value) == "bd")
   guard events[0].value.controls.get(ReverbSend) is Some(send) else {
     abort("expected room send")
   }
@@ -345,8 +345,8 @@ test "parse lowers mini output through PatternDoc" {
   assert_true(!phrase.snapshot().root().value().is_empty())
   let events = phrase.events()
   inspect(events.length(), content="2")
-  assert_eq(drum_of(events[0].value), Some("bd"))
-  assert_eq(drum_of(events[1].value), Some("sd"))
+  assert_eq(name_of(events[0].value), "bd")
+  assert_eq(name_of(events[1].value), "sd")
 }
 
 ///|
@@ -355,7 +355,7 @@ test "parse lowers filter resonance through PatternDoc" {
   assert_true(!phrase.snapshot().root().value().is_empty())
   let events = phrase.events()
   inspect(events.length(), content="1")
-  assert_eq(drum_of(events[0].value), Some("bd"))
+  assert_eq(name_of(events[0].value), "bd")
   assert_eq(
     events[0].value.controls.entries(),
     Map([
@@ -373,7 +373,7 @@ test "parse lowers gain and pan methods through PatternDoc" {
   assert_true(!phrase.snapshot().root().value().is_empty())
   let events = phrase.events()
   inspect(events.length(), content="1")
-  assert_true(drum_of(events[0].value) == Some("bd"))
+  assert_true(name_of(events[0].value) == "bd")
   assert_true(events[0].value.controls.get(Gain) == Some(0.5))
   assert_true(events[0].value.controls.get(Pan) == Some(-0.25))
 }
@@ -392,7 +392,7 @@ test "parse supports repeated hpf chain in PatternDoc" {
   let phrase = @mini.parse("s(\"bd\").hpf(200).hpf(200)")
   let events = phrase.events()
   inspect(events.length(), content="1")
-  assert_true(drum_of(events[0].value) == Some("bd"))
+  assert_true(name_of(events[0].value) == "bd")
   assert_true(events[0].value.controls.get(HighpassCutoff) == Some(200.0))
 }
 
@@ -998,10 +998,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   .query(draft_arc())[0].origin()
   assert_true(song_origin.atom().epoch() != old.atom().epoch())
   assert_true(draft.locate_origin(song_origin) is Located(_, _))
-  assert_eq(
-    drum_of(song.entries()[0].body().query(draft_arc())[0].value),
-    Some("bd"),
-  )
+  assert_eq(name_of(song.entries()[0].body().query(draft_arc())[0].value), "bd")
   assert_true(draft.locate_origin(old) is Unavailable(SourceReset))
   edit_draft(draft, 0, text.length(), "/*")
   // An unparsable edit keeps the current song epoch instead of resetting it.
@@ -1020,7 +1017,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
     fail("text input must compile to a pattern")
   }
   let event = snapshot.query(draft_arc())[0]
-  assert_eq(pitch_of(event.event().value), Some(62.0))
+  assert_eq(pitch_of(event.event().value), 62.0)
   // Its origins are its own, in a source epoch of its own.
   assert_true(event.origin().atom().epoch() != old.atom().epoch())
 }
@@ -1093,9 +1090,9 @@ test "parse note sequence" {
   let pat = @mini.parse("note(\"60 64 67\")")
   let events = pat.events()
   inspect(events.length(), content="3")
-  assert_eq(pitch_of(events[0].value), Some(60.0))
-  assert_eq(pitch_of(events[1].value), Some(64.0))
-  assert_eq(pitch_of(events[2].value), Some(67.0))
+  assert_eq(pitch_of(events[0].value), 60.0)
+  assert_eq(pitch_of(events[1].value), 64.0)
+  assert_eq(pitch_of(events[2].value), 67.0)
 }
 
 ///|
@@ -1175,7 +1172,7 @@ test "parse euclid bd(3,8) tresillo" {
   let pat = @mini.parse("s(\"bd(3,8)\")")
   let events = pat.events()
   inspect(events.length(), content="3")
-  assert_eq(drum_of(events[0].value), Some("bd"))
+  assert_eq(name_of(events[0].value), "bd")
   assert_eq(events[0].value.controls.entries(), Map([]))
 }
 
@@ -1209,7 +1206,7 @@ test "parse euclid k=0 produces silence for that element" {
   let events = pat.events()
   // bd(0,8) is silent, only sd plays in second half
   inspect(events.length(), content="1")
-  assert_eq(drum_of(events[0].value), Some("sd"))
+  assert_eq(name_of(events[0].value), "sd")
   assert_eq(events[0].value.controls.entries(), Map([]))
 }
 
@@ -1349,7 +1346,7 @@ test "a slowed step inside a sequence keeps playing its later cycles" {
         )
         .map(event => pitch_of(event.value))
       let expected_second = (64 + c.cycle % c.factor * 2).to_double()
-      @debug.assert_eq(notes, [Some(60.0), Some(expected_second)])
+      @debug.assert_eq(notes, [60.0, expected_second])
       @debug.assert_eq(
         pat.entry_period().map(p => p.cycles()),
         Some(@time.Rational::from_int(c.factor)),
@@ -1585,11 +1582,11 @@ test "parse with rev method" {
   let events = pat.events()
   inspect(events.length(), content="3")
   // Reversed: hh, sd, bd
-  assert_eq(drum_of(events[0].value), Some("bd"))
+  assert_eq(name_of(events[0].value), "bd")
   assert_eq(events[0].value.controls.entries(), Map([]))
-  assert_eq(drum_of(events[1].value), Some("sd"))
+  assert_eq(name_of(events[1].value), "sd")
   assert_eq(events[1].value.controls.entries(), Map([]))
-  assert_eq(drum_of(events[2].value), Some("hh"))
+  assert_eq(name_of(events[2].value), "hh")
   assert_eq(events[2].value.controls.entries(), Map([]))
 }
 
@@ -1842,9 +1839,9 @@ test "chord(C) parses C major as 3 stacked notes" {
   let events = pat.events()
   inspect(events.length(), content="3")
   let notes = events.map(ev => pitch_of(ev.value))
-  assert_true(notes.contains(Some(60.0)))
-  assert_true(notes.contains(Some(64.0)))
-  assert_true(notes.contains(Some(67.0)))
+  assert_true(notes.contains(60.0))
+  assert_true(notes.contains(64.0))
+  assert_true(notes.contains(67.0))
 }
 
 ///|
@@ -1893,9 +1890,9 @@ test "note(C4 E4 G4) parses note names into MIDI numbers" {
   let pat = @mini.parse("note(\"C4 E4 G4\")")
   let events = pat.events()
   inspect(events.length(), content="3")
-  assert_eq(pitch_of(events[0].value), Some(60.0))
-  assert_eq(pitch_of(events[1].value), Some(64.0))
-  assert_eq(pitch_of(events[2].value), Some(67.0))
+  assert_eq(pitch_of(events[0].value), 60.0)
+  assert_eq(pitch_of(events[1].value), 64.0)
+  assert_eq(pitch_of(events[2].value), 67.0)
 }
 
 ///|
@@ -1903,11 +1900,11 @@ test "note(C D E F G) defaults octave to 4" {
   let pat = @mini.parse("note(\"C D E F G\")")
   let events = pat.events()
   inspect(events.length(), content="5")
-  @debug.assert_eq(pitch_of(events[0].value), Some(60.0))
-  @debug.assert_eq(pitch_of(events[1].value), Some(62.0))
-  @debug.assert_eq(pitch_of(events[2].value), Some(64.0))
-  @debug.assert_eq(pitch_of(events[3].value), Some(65.0))
-  @debug.assert_eq(pitch_of(events[4].value), Some(67.0))
+  @debug.assert_eq(pitch_of(events[0].value), 60.0)
+  @debug.assert_eq(pitch_of(events[1].value), 62.0)
+  @debug.assert_eq(pitch_of(events[2].value), 64.0)
+  @debug.assert_eq(pitch_of(events[3].value), 65.0)
+  @debug.assert_eq(pitch_of(events[4].value), 67.0)
 }
 
 ///|
@@ -1915,7 +1912,7 @@ test "note(C-1) parses negative octave note name" {
   let pat = @mini.parse("note(\"C-1\")")
   let events = pat.events()
   inspect(events.length(), content="1")
-  @debug.assert_eq(pitch_of(events[0].value), Some(0.0))
+  @debug.assert_eq(pitch_of(events[0].value), 0.0)
 }
 
 ///|
@@ -1923,7 +1920,7 @@ test "note(...) enforces MIDI 0-127 range for note names" {
   let top = @mini.parse("note(\"G9\")")
   let events = top.events()
   inspect(events.length(), content="1")
-  @debug.assert_eq(pitch_of(events[0].value), Some(127.0))
+  @debug.assert_eq(pitch_of(events[0].value), 127.0)
   for name in ["C10", "C-2", "C99", "B#9", "G#9", "Cb-1"] {
     assert_true(try_parse("note(\"\{name}\")") is Err(_))
   }
@@ -1961,7 +1958,7 @@ test "note(F#3) parses single note with sharp" {
   let pat = @mini.parse("note(\"F#3\")")
   let events = pat.events()
   inspect(events.length(), content="1")
-  @debug.assert_eq(pitch_of(events[0].value), Some(54.0))
+  @debug.assert_eq(pitch_of(events[0].value), 54.0)
 }
 
 ///|
@@ -1970,9 +1967,9 @@ test "note(C#4 Bb3 D#5) parses various accidentals" {
   let events = pat.events()
   inspect(events.length(), content="3")
   let notes = events.map(ev => pitch_of(ev.value))
-  assert_true(notes.contains(Some(61.0))) // C#4
-  assert_true(notes.contains(Some(58.0))) // Bb3
-  assert_true(notes.contains(Some(75.0))) // D#5
+  assert_true(notes.contains(61.0)) // C#4
+  assert_true(notes.contains(58.0)) // Bb3
+  assert_true(notes.contains(75.0)) // D#5
 }
 
 ///|
@@ -1996,7 +1993,7 @@ test "note(C#4) parses note with sharp and octave" {
   let pat = @mini.parse("note(\"C#4\")")
   let events = pat.events()
   inspect(events.length(), content="1")
-  @debug.assert_eq(pitch_of(events[0].value), Some(61.0))
+  @debug.assert_eq(pitch_of(events[0].value), 61.0)
 }
 
 ///|
@@ -2005,9 +2002,9 @@ test "chord(C#) parses C-sharp major" {
   let events = pat.events()
   inspect(events.length(), content="3")
   let notes = events.map(ev => pitch_of(ev.value))
-  assert_true(notes.contains(Some(61.0))) // C#4
-  assert_true(notes.contains(Some(65.0))) // F4
-  assert_true(notes.contains(Some(68.0))) // G#4
+  assert_true(notes.contains(61.0)) // C#4
+  assert_true(notes.contains(65.0)) // F4
+  assert_true(notes.contains(68.0)) // G#4
 }
 
 ///|
@@ -2016,10 +2013,10 @@ test "chord(F#m7) parses F-sharp minor 7" {
   let events = pat.events()
   inspect(events.length(), content="4")
   let notes = events.map(ev => pitch_of(ev.value))
-  assert_true(notes.contains(Some(66.0))) // F#4
-  assert_true(notes.contains(Some(69.0))) // A4
-  assert_true(notes.contains(Some(73.0))) // C#5
-  assert_true(notes.contains(Some(76.0))) // E5
+  assert_true(notes.contains(66.0)) // F#4
+  assert_true(notes.contains(69.0)) // A4
+  assert_true(notes.contains(73.0)) // C#5
+  assert_true(notes.contains(76.0)) // E5
 }
 
 ///|
@@ -2028,9 +2025,9 @@ test "chord(Bb) parses B-flat major" {
   let events = pat.events()
   inspect(events.length(), content="3")
   let notes = events.map(ev => pitch_of(ev.value))
-  assert_true(notes.contains(Some(70.0))) // Bb4
-  assert_true(notes.contains(Some(74.0))) // D5
-  assert_true(notes.contains(Some(77.0))) // F5
+  assert_true(notes.contains(70.0)) // Bb4
+  assert_true(notes.contains(74.0)) // D5
+  assert_true(notes.contains(77.0)) // F5
 }
 
 ///|
@@ -2051,11 +2048,11 @@ test "chord(C) produces same events each cycle" {
   // Verify events in both cycles have the same note values
   for ev in events1 {
     let note = pitch_of(ev.value)
-    assert_true(note == Some(60.0) || note == Some(64.0) || note == Some(67.0))
+    assert_true(note == 60.0 || note == 64.0 || note == 67.0)
   }
   for ev in events2 {
     let note = pitch_of(ev.value)
-    assert_true(note == Some(60.0) || note == Some(64.0) || note == Some(67.0))
+    assert_true(note == 60.0 || note == 64.0 || note == 67.0)
   }
 }
 
@@ -2074,7 +2071,7 @@ test "chord(C) and note(60 64 67) produce identical events" {
   // Same notes (order may differ since chord uses stack and note uses sequence)
   let notes1 = events1.map(ev => pitch_of(ev.value))
   let notes2 = events2.map(ev => pitch_of(ev.value))
-  for n in [Some(60.0), Some(64.0), Some(67.0)] {
+  for n in [60.0, 64.0, 67.0] {
     assert_true(notes1.contains(n))
     assert_true(notes2.contains(n))
   }
@@ -2083,10 +2080,10 @@ test "chord(C) and note(60 64 67) produce identical events" {
 ///|
 test "explicit chord notation compiles with named chords weights repeats and rests" {
   let events = @mini.parse("chord(\"[C {60,63,68}@2]*2 ~\")").events()
-  assert_true(events.map(event => pitch_of(event.value)).contains(Some(60.0)))
-  assert_true(events.map(event => pitch_of(event.value)).contains(Some(63.0)))
-  assert_true(events.map(event => pitch_of(event.value)).contains(Some(68.0)))
-  assert_true(events.map(event => pitch_of(event.value)).contains(Some(64.0)))
+  assert_true(events.map(event => pitch_of(event.value)).contains(60.0))
+  assert_true(events.map(event => pitch_of(event.value)).contains(63.0))
+  assert_true(events.map(event => pitch_of(event.value)).contains(68.0))
+  assert_true(events.map(event => pitch_of(event.value)).contains(64.0))
 }
 
 ///|
@@ -2100,16 +2097,10 @@ test "malformed explicit chord notation is rejected" {
 }
 
 ///|
-/// Each event's instrument and pitch, or its drum.
+/// Each event's sound and pitch.
 fn sound_names(events : Array[@pattern.Event[@score.ScoreEvent]]) -> String {
   events
-  .map(event => {
-    match event.value.sound {
-      Note(drum, ..) if !drum.is_pitched() => drum.name()
-      Note(instrument, pitch~) => "\{instrument.name()}:\{pitch}"
-      Play(sample, pitch~) => "\{sample.name()}:\{pitch}"
-    }
-  })
+  .map(event => "\{event.value.note.sound.name()}:\{event.value.note.pitch}")
   .join(" ")
 }
 
@@ -2123,20 +2114,20 @@ test ".s chooses each note's instrument at its onset" {
     sound_names(@mini.parse("note(\"60\")").events()),
     content="triangle:60",
   )
-  // The outer `.s` wins; drums beside chosen notes keep their hits.
+  // The outer `.s` wins, on its own side of a stack.
   inspect(
     sound_names(
       @mini.parse("stack(s(\"bd\"), note(\"60\").s(\"bass\").s(\"pad\"))").events(),
     ),
-    content="bd pad:60",
+    content="bd:60 pad:60",
   )
 }
 
 ///|
-test "s plays drums and samples at the sample's root; .s plays notes on samples" {
+test "s plays a sound at its root pitch; .s keeps the pitch and replaces the sound" {
   inspect(
     sound_names(@mini.parse("s(\"bd ping burst\")").events()),
-    content="bd ping:69 burst:60",
+    content="bd:60 ping:69 burst:60",
   )
   // A sample plays each note's pitch; the outer `.s` still wins.
   inspect(
@@ -2146,6 +2137,17 @@ test "s plays drums and samples at the sample's root; .s plays notes on samples"
   inspect(
     sound_names(@mini.parse("note(\"48\").s(\"pad\").s(\"ping\")").events()),
     content="ping:48",
+  )
+  // It makes no difference which sounds are replaced.
+  inspect(
+    sound_names(@mini.parse("s(\"bd ping bass\").s(\"pad\")").events()),
+    content="pad:60 pad:69 pad:36",
+  )
+  inspect(
+    sound_names(
+      @mini.parse("let beat = stack(s(\"sd\"), note(\"67\")); beat.s(\"bd\")").events(),
+    ),
+    content="bd:60 bd:67",
   )
   // Recorded sample names hold an underscore and end in a digit.
   inspect(
@@ -2159,7 +2161,7 @@ test "s plays drums and samples at the sample's root; .s plays notes on samples"
 }
 
 ///|
-test ".s applies to notes only" {
+test "unknown sounds are refused by s and .s" {
   for
     case in [
       (
@@ -2168,18 +2170,9 @@ test ".s applies to notes only" {
       (
         "note(\"60\").s(\"bas\")", "position 14: unknown sound name 'bas'; did you mean 'bass'?",
       ),
-      (
-        "s(\"ping\").s(\"bass\")", "position 13: .s(\"...\") chooses what notes play; s(\"...\") has already chosen",
-      ),
       // The sample number is set from the sound; no method names it.
       (
         "note(\"60\").sample_number(1)", "position 11: unknown method 'sample_number'",
-      ),
-      (
-        "s(\"bd\").s(\"bass\")", "position 11: .s(\"...\") chooses what notes play; s(\"...\") has already chosen",
-      ),
-      (
-        "let beat = stack(s(\"bd\"), note(\"60\")); beat.s(\"bass\")", "position 47: .s(\"...\") chooses what notes play; s(\"...\") has already chosen",
       ),
     ] {
     match try_parse(case.0) {
@@ -2212,18 +2205,17 @@ test "methods_after names the methods the compiler accepts after a receiver" {
     "fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "ply",
     "transpose", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain",
     "pan", "room", "delay", "duck", "param", "begin", "end", "speed", "slice", "loopAt",
-    "every", "jux",
+    "every", "jux", "s",
   ]
-  let notes = [..pattern, "s"]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
   for
     case in [
-      ("note(\"C4\")", notes),
-      ("chord(\"C\").fast(2)", notes),
-      ("silence()", notes),
-      ("let lead = note(\"C4\"); lead.fast(2)", notes),
-      ("note(\"C4\").s(\"bass\")", notes),
-      ("(note(\"C4\"))", notes),
+      ("note(\"C4\")", pattern),
+      ("chord(\"C\").fast(2)", pattern),
+      ("silence()", pattern),
+      ("let lead = note(\"C4\"); lead.fast(2)", pattern),
+      ("note(\"C4\").s(\"bass\")", pattern),
+      ("(note(\"C4\"))", pattern),
       ("s(\"bd\")", pattern),
       ("stack(s(\"bd\"), note(\"C4\"))", pattern),
       ("note(\"C4\") + s(\"bd\")", pattern),
@@ -2359,23 +2351,13 @@ test "every vocabulary call parses as it describes its arguments" {
 }
 
 ///|
-test "every vocabulary sample plays through s and .s" {
-  let samples = @mini.vocabulary().samples
-  assert_true(samples.length() > 0)
-  for sample in samples {
-    for
-      source in ["s(\"\{sample.name}\")", "note(\"C4\").s(\"\{sample.name}\")"] {
+test "every sound of the vocabulary plays through s and .s" {
+  let sounds = @mini.vocabulary().sounds
+  assert_true(sounds.length() > 0)
+  for sound in sounds {
+    for source in ["s(\"\{sound.name}\")", "note(\"C4\").s(\"\{sound.name}\")"] {
       assert_true(compile_text(source) is Ok(_), msg=source)
     }
-  }
-}
-
-///|
-test "every vocabulary instrument preview compiles cleanly" {
-  let instruments = @mini.vocabulary().instruments
-  for inst in [instruments.default, ..instruments.others] {
-    let source = "bpm(120); note(\"\{inst.preview.pitch}\").s(\"\{inst.name}\").gate(\{inst.preview.gate})"
-    assert_true(compile_text(source) is Ok(_), msg=source)
   }
 }
 
@@ -2682,7 +2664,7 @@ test "parse delay method adds a shared stereo delay send" {
   let pat = @mini.parse("s(\"bd\").delay(0.625)")
   let events = pat.events()
   inspect(events.length(), content="1")
-  assert_true(drum_of(events[0].value) == Some("bd"))
+  assert_true(name_of(events[0].value) == "bd")
   guard events[0].value.controls.get(DelaySend) is Some(send) else {
     abort("expected delay send")
   }
@@ -2982,15 +2964,9 @@ test ".slice() computes exact slice bounds, preserves rests and LFO buses, and r
   let pitched = @mini.Draft("note(\"C4 E4\").s(\"ping\").slice(4, \"0 1 2 3\")")
   let pitched_events = draft_snapshot(pitched).query(draft_arc())
   assert_eq(pitched_events.length(), 4)
-  assert_eq(
-    pitched_events.map(e => {
-      match e.event().value.sound {
-        Play(_, pitch~) => pitch.to_int()
-        _ => -1
-      }
-    }),
-    [60, 60, 64, 64],
-  )
+  assert_eq(pitched_events.map(e => e.event().value.note.pitch.to_int()), [
+    60, 60, 64, 64,
+  ])
 
   // Rests in slice index pattern produce silence
   let gapped = @mini.Draft("s(\"ping\").slice(4, \"0 ~ 2 ~\")")

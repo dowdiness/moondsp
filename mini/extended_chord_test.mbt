@@ -4,7 +4,7 @@ fn chord_event_pitches(
 ) -> Array[Int32] {
   let pitches : Array[Int32] = []
   for event in events {
-    if pitch_of(event.value) is Some(midi) {
+    if pitch_of(event.value) is midi {
       pitches.push(midi.to_int())
     }
   }

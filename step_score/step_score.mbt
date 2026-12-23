@@ -14,7 +14,7 @@ pub(all) suberror GridError {
 }
 
 ///|
-/// A validated drum grid. Its total size fits in MAX_STEPS.
+/// A validated step grid. Its total size fits in MAX_STEPS.
 pub struct GridShape {
   steps_per_cycle : Int32
   cycles : @time.CycleCount
@@ -66,12 +66,12 @@ pub fn GridShape::slot_count(self : GridShape) -> Int32 {
 }
 
 ///|
-/// A drum grid with an effective transport tempo and the same number of
-/// subdivisions in each cycle. A slot carries one instrument to play at its root
+/// A step grid with an effective transport tempo and the same number of
+/// subdivisions in each cycle. A slot carries one sound to play at its root
 /// pitch or a rest, not a note length or automation.
 pub struct StepScore {
   priv tempo : @transport.Tempo
-  priv drums : Array[@sound.Instrument?]
+  priv sounds : Array[@sound.Sound?]
   priv shape : GridShape
 }
 
@@ -79,11 +79,11 @@ pub struct StepScore {
 /// Snapshot a table whose slots divide evenly into the requested cycles.
 pub fn StepScore::StepScore(
   tempo : @transport.Tempo,
-  drums : ArrayView[@sound.Instrument?],
+  sounds : ArrayView[@sound.Sound?],
   cycles~ : Int32,
 ) -> StepScore raise GridError {
-  let shape = GridShape::from_slots(drums.length(), cycles)
-  { tempo, drums: drums.to_owned(), shape, }
+  let shape = GridShape::from_slots(sounds.length(), cycles)
+  { tempo, sounds: sounds.to_owned(), shape, }
 }
 
 ///|
@@ -93,9 +93,9 @@ pub fn StepScore::StepScore(
 pub fn StepScore::from_grid(
   tempo : @transport.Tempo,
   shape : GridShape,
-  drum_at : (Int32) -> @sound.Instrument? raise?,
+  sound_at : (Int32) -> @sound.Sound? raise?,
 ) -> StepScore raise? {
-  { tempo, drums: Array::makei(shape.slot_count(), drum_at), shape, }
+  { tempo, sounds: Array::makei(shape.slot_count(), sound_at), shape, }
 }
 
 ///|
@@ -109,16 +109,14 @@ pub fn StepScore::shape(self : StepScore) -> GridShape {
 }
 
 ///|
-pub fn StepScore::drums(self : StepScore) -> ArrayView[@sound.Instrument?] {
-  self.drums[:]
+pub fn StepScore::sounds(self : StepScore) -> ArrayView[@sound.Sound?] {
+  self.sounds[:]
 }
 
 ///|
 /// Make an independent, editable step table before playback.
-pub fn StepScore::to_steps(
-  self : StepScore,
-) -> @transport.Steps[@sound.Instrument] {
+pub fn StepScore::to_steps(self : StepScore) -> @transport.Steps[@sound.Sound] {
   // A validated grid has 1..64 slots and divides evenly into cycles.
   // Its reduced rate is steps_per_cycle / 1, also within transport bounds.
-  try! @transport.Steps::over(self.drums[:], cycles=self.shape.cycles.count())
+  try! @transport.Steps::over(self.sounds[:], cycles=self.shape.cycles.count())
 }

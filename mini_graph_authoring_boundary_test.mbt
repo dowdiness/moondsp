@@ -63,10 +63,7 @@ fn resolve_mini_graph_controls(
   event : @score.ScoreEvent,
   registry : Array[MiniGraphPreparedTemplate],
 ) -> Result[Array[(@moondsp.Control, Double)], MiniGraphBridgeError] {
-  let template_name = match event.sound {
-    Note(instrument, ..) => instrument.name()
-    Play(sample, ..) => sample.name()
-  }
+  let template_name = event.note.sound.name()
   let prepared = match find_prepared_template(registry, template_name) {
     Some(entry) => entry
     None => return Err(MiniGraphBridgeError::MissingTemplate(template_name))

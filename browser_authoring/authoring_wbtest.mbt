@@ -147,7 +147,9 @@ test "all-rest phrase projects usable timed occurrences" {
 
 ///|
 test "notation projection compiles drum and chord origins" {
-  let drums = @json.parse(project_notation(factory_catalog(), "drum", "bd*2 ~"))
+  let drums = @json.parse(
+    project_notation(factory_catalog(), "sound", "bd*2 ~"),
+  )
   guard drums is Object(drum_fields) &&
     drum_fields.get("events") is Some(Array(drum_events)) &&
     drum_fields.get("rests") is Some(Array(drum_rests)) else {
@@ -156,8 +158,8 @@ test "notation projection compiles drum and chord origins" {
   assert_true(drum_rests.is_empty())
   assert_eq(drum_events.length(), 2)
   guard drum_events[0] is Object(first_drum) &&
-    first_drum.get("pitch") == Some(Json::null()) else {
-    fail("drum projection should not invent MIDI pitch")
+    first_drum.get("pitch") == Some(Json::number(60.0)) else {
+    fail("a drum is projected at its root pitch")
   }
   let chords = @json.parse(project_notation(factory_catalog(), "chord", "C*2"))
   guard chords is Object(chord_fields) &&
@@ -317,11 +319,11 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
 }
 
 ///|
-test "negative pitch is distinct from an unpitched drum onset" {
+test "an onset is located by its pitch, negative or a root" {
   for
     (text, pitch, from) in [
       ("note(\"-1\")", Json::number(-1.0), 6.0),
-      ("s(\"hh\")", Json::null(), 3.0),
+      ("s(\"hh\")", Json::number(60.0), 3.0),
     ] {
     let draft = @mini.Draft(text)
     guard draft.prepare_playback() is Ok(input) &&
@@ -337,10 +339,7 @@ test "negative pitch is distinct from an unpitched drum onset" {
     guard event.source_frame() is Some(frame) else {
       fail("expected source frame")
     }
-    let wire_pitch = match event.event().value.sound {
-      Note(instrument, ..) if !instrument.is_pitched() => Json::null()
-      Note(_, pitch~) | Play(_, pitch~) => Json(pitch)
-    }
+    let wire_pitch = Json(event.event().value.note.pitch)
     assert_true(wire_pitch == pitch)
     let row : Json = [
       0,
@@ -354,7 +353,7 @@ test "negative pitch is distinct from an unpitched drum onset" {
     guard @json.parse(locate_onsets(draft, Json::array([row]).stringify()))
       is Array([Object(fields)]) &&
       fields.get("notation") is Some(Object(notation)) else {
-      fail("expected located onset for pitched and unpitched atoms")
+      fail("expected located onset for every atom")
     }
     assert_true(notation.get("pitch") == Some(pitch))
     assert_true(fields.get("from") == Some(Json::number(from)))
@@ -385,12 +384,9 @@ test "control nesting names every control's rule" {
 }
 
 ///|
-/// The pitch an exact event's atom wrote, or NaN for a drum hit.
+/// The pitch of an exact event.
 fn authored_pitch(event : @score.ScoreEvent) -> Double {
-  match event.sound {
-    Note(instrument, ..) if !instrument.is_pitched() => @double.not_a_number
-    Note(_, pitch~) | Play(_, pitch~) => pitch
-  }
+  event.note.pitch
 }
 
 ///|
@@ -468,7 +464,7 @@ test "draft signals distinguish an unrepresentable preview from no curves" {
 
 ///|
 test "browser score ABI forwards per-pool voice counts and rejects BlockReads with PoolFollowers" {
-  let pools = 1 + @sound.Instrument::all().length()
+  let pools = 1 + @sound.standard_instruments.length()
   let all_controls_mask = (1U << @control.Control::all().length()) - 1U
   let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
   let a = @build.view_words(memory)

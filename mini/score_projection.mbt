@@ -94,13 +94,9 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
   }
   match self {
     Silence(_) => silent_summary
-    Hit(_, _, _)
-    | Sample(_, _, _)
-    | Note(_, _, _)
-    | Voice(_, _)
-    | Number(_, _, _)
-    | SliceIndex(_, _, _) => unit_summary
-    Chord(notes, _, _) => { ..unit_summary, shape: Uniform(notes.length()), }
+    Note(_, _, _) | Voice(_, _) | Number(_, _, _) | SliceIndex(_, _, _) =>
+      unit_summary
+    Chord(_, notes, _, _) => { ..unit_summary, shape: Uniform(notes.length()), }
     Signal(_, signal, _, _) =>
       { ..unit_summary, whole: Some(signal.rate.inverse().factor()), }
     Stack(nodes) => {
@@ -346,7 +342,7 @@ fn ScoreWriter::write_material(
           walk(child, timing, binding, branch_origin)
           ignore(choices.pop())
         }
-      Chord(notes, _, _) =>
+      Chord(_, notes, _, _) =>
         for i in 0..<notes.length() {
           choices.push(i)
           emit(timing.unwrap(), node, i, binding, origin)
@@ -380,9 +376,7 @@ fn ScoreWriter::write_material(
       | Control(c, _, _)
       | Degrade(c, _, _) => through(c, None)
       Silence(_) => return
-      Hit(_, _, _)
-      | Sample(_, _, _)
-      | Note(_, _, _)
+      Note(_, _, _)
       | Voice(_, _)
       | Number(_, _, _)
       | SliceIndex(_, _, _)

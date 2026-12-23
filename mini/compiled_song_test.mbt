@@ -26,12 +26,7 @@ test "compiled song respects section boundaries differing periods and finite end
     "song(section(\"a\",3,stack(note(\"60\").slow(3),note(\"72 74\").slow(4))),section(\"b\",2,note(\"67\").slow(2)),part(\"a1\",\"a\"),part(\"b1\",\"b\"))",
   )
   let events = snapshot_song_events(song, cycle_span(0, 5))
-  assert_eq(events.map(e => pitch_of(e.value)), [
-    Some(60.0),
-    Some(72.0),
-    Some(74.0),
-    Some(67.0),
-  ])
+  assert_eq(events.map(e => pitch_of(e.value)), [60.0, 72.0, 74.0, 67.0])
   assert_eq(events.map(e => e.part.begin), [
     @time.Rational::from_int(0),
     @time.Rational::from_int(0),
@@ -41,11 +36,7 @@ test "compiled song respects section boundaries differing periods and finite end
   assert_eq(events[2].part.end_, @time.Rational::from_int(3))
   assert_eq(events[3].part.end_, @time.Rational::from_int(5))
   let clipped = snapshot_song_events(song, song_span(5L, 2L, 10L, 3L))
-  assert_eq(clipped.map(e => pitch_of(e.value)), [
-    Some(60.0),
-    Some(74.0),
-    Some(67.0),
-  ])
+  assert_eq(clipped.map(e => pitch_of(e.value)), [60.0, 74.0, 67.0])
   assert_eq(clipped.map(e => e.whole.unwrap()), [
     cycle_span(0, 3),
     cycle_span(2, 4),

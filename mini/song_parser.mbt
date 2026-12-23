@@ -77,7 +77,7 @@ pub fn parse_song(
     p.expressions,
     Arrangement(parsed.song, false),
   )
-  let (nodes, _) = lower_to_pattern_expr(p.expressions, live)
+  let (nodes, _) = lower_to_pattern_expr(p.expressions, live, catalog=p.catalog)
   let checked : Set[@score.PatternExpr] = Set([])
   for occurrence in parsed.song.occurrences() {
     for layer in occurrence.section().layers() {

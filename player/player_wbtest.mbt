@@ -36,7 +36,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
     )
   }
   assert_true(stage(0, "air") is Accepted)
-  assert_true(owner.catalog().sample("air") is None)
+  assert_true(owner.catalog().find("air") is None)
   try owner.compile("s(\"air\")") catch {
     CompileError::Source(_) => ()
     error => raise error
@@ -53,9 +53,10 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_true(stage(0, "air") is Accepted)
   assert_true(stage(1, "wind") is Accepted)
   assert_true(buffer.commit(count=2) is Accepted)
-  assert_true(owner.catalog().sample("wind") is Some(_))
-  assert_true(first.sample("wind") is None)
-  let air = first.sample("air").unwrap()
+  assert_true(owner.catalog().find("wind") is Some(_))
+  assert_true(first.find("wind") is None)
+  let air = first.find("air").unwrap()
+  guard air.source is Sample(slot~, ..) else { fail("air is a sample") }
   try cue.start() catch {
     Sample(Missing(sample)) => assert_eq(sample, air)
     e => raise e
@@ -65,10 +66,10 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_eq(owner.state(), Empty)
   assert_true(
     store.register(
-      id=air.number(),
+      id=slot,
       [0.0, 1.0, 0.0, -1.0],
       layout=Mono,
-      root_pitch=air.root_pitch(),
+      root_pitch=air.root,
     )
     is None,
   )
@@ -76,13 +77,13 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_eq(owner.state(), Playing)
   ignore(owner.compile(input))
   owner.pause()
-  store.clear(id=air.number())
+  store.clear(id=slot)
   assert_true(raised(() => owner.play()) is Some(PlayError::MissingSample(_)))
   assert_eq(owner.state(), Paused)
 }
 
 ///|
-fn test_drum(drum : @sound.Instrument) -> VoicePatch raise VoicePatchError {
+fn test_drum(drum : @sound.Sound) -> VoicePatch raise VoicePatchError {
   let freq = match drum.name() {
     "bd" => 60.0
     "sd" => 180.0
@@ -102,9 +103,9 @@ fn test_drum(drum : @sound.Instrument) -> VoicePatch raise VoicePatchError {
 ///|
 /// The test drums, and `voice` for every other instrument.
 fn drums_and(
-  voice : (@sound.Instrument) -> VoicePatch raise VoicePatchError,
-) -> (@sound.Instrument) -> VoicePatch raise VoicePatchError {
-  i => if i.is_pitched() { voice(i) } else { test_drum(i) }
+  voice : (@sound.Sound) -> VoicePatch raise VoicePatchError,
+) -> (@sound.Sound) -> VoicePatch raise VoicePatchError {
+  i => if i.code() <= @sound.open_hat.code() { test_drum(i) } else { voice(i) }
 }
 
 ///|
@@ -116,7 +117,7 @@ let default_test_sampler : SamplerVoice = {
 }
 
 ///|
-fn test_voice(_ : @sound.Instrument) -> NoteVoice {
+fn test_voice(_ : @sound.Sound) -> NoteVoice {
   {
     waveform: Sine,
     envelope: Envelope(attack=0.01, decay=0.1, sustain=0.7, release=0.3),
@@ -544,7 +545,7 @@ test "a custom note template plays through the player with Note on its oscillato
 
 ///|
 test "a NoteVoice template renders the layout and bindings note instruments always had" {
-  let base_voice = test_voice(@sound.Instrument::all()[0])
+  let base_voice = test_voice(@sound.standard_instruments[0])
   let voice : NoteVoice = {
     ..base_voice,
     waveform: Saw,
@@ -601,7 +602,7 @@ fn setup_error(
 ///|
 /// What `Sounds` raised, if it raised, with the test drums, `sampler` and `instrument`.
 fn sounds_error(
-  instrument : (@sound.Instrument) -> VoicePatch raise VoicePatchError,
+  instrument : (@sound.Sound) -> VoicePatch raise VoicePatchError,
   sampler~ : SamplerVoice = default_test_sampler,
 ) -> SoundsError? {
   ignore(
@@ -614,7 +615,7 @@ fn sounds_error(
 
 ///|
 test "a player names the instrument whose template makes no pool, apart from the format" {
-  let bass = @sound.Instrument::bass()
+  let bass = @sound.bass
   let valid_sounds = Sounds(
     instrument=drums_and(i => test_voice(i).to_patch()),
     sampler=() => default_test_sampler.to_patch(),
@@ -650,9 +651,9 @@ test "a player names the instrument whose template makes no pool, apart from the
 
 ///|
 test "Sounds parses voice parameters and rejects invalid fields or non-positive polyphony up front" {
-  let bass = @sound.Instrument::bass()
+  let bass = @sound.bass
   let only_bass = (change : (NoteVoice) -> NoteVoice) => {
-    (i : @sound.Instrument) => {
+    (i : @sound.Sound) => {
       let voice = test_voice(i)
       (if i == bass { change(voice) } else { voice }).to_patch()
     }

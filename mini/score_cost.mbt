@@ -183,15 +183,12 @@ fn Costing::query(
   }
   let children : ScoreCost[Cost] = match tag {
     @build.TAG_SILENCE => empty_cost
-    @build.TAG_HIT
-    | @build.TAG_SAMPLE
-    | @build.TAG_NOTE
+    @build.TAG_NOTE
     | @build.TAG_CHORD
-    | @build.TAG_INSTRUMENT
-    | @build.TAG_SAMPLE_VOICE
+    | @build.TAG_VOICE
     | @build.TAG_SLICE_INDEX => {
       let tones = if tag == @build.TAG_CHORD && choice == 0 {
-        Cost(w[p + 2])
+        Cost(w[p + 2] - 1)
       } else {
         Cost(1)
       }

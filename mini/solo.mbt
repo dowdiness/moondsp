@@ -104,8 +104,7 @@ pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
             pending.push((child, inline))
           }
         // A variation uses the same references in its transformed branch.
-        Apply(child, _) | Instruments(NoteExpr(child), _) =>
-          pending.push((child, inline))
+        Apply(child, _) | Instruments(child, _) => pending.push((child, inline))
         Silence => ()
       }
     }
@@ -158,7 +157,7 @@ fn ScoreLayers::samples(
   self : ScoreLayers,
   selection : Selection,
   section? : String,
-) -> ArrayView[@sound.Sample] {
+) -> ArrayView[@sound.Sound] {
   let roots : Array[LayerUse] = []
   for scope, expr in self.roots {
     if section is None || section == scope {
@@ -172,10 +171,10 @@ fn ScoreLayers::samples(
 fn ScoreLayers::samples_for_roots(
   self : ScoreLayers,
   roots : Array[LayerUse],
-) -> ArrayView[@sound.Sample] {
+) -> ArrayView[@sound.Sound] {
   let first : Map[Int32, SampleUse] = Map([])
   fn add(word : SampleUse) -> Unit {
-    let key = word.sample.number()
+    let key = word.sample.code()
     if first.get(key) is Some(previous) && previous.at <= word.at {
       return
     }
@@ -195,7 +194,7 @@ fn ScoreLayers::samples_for_roots(
         Silence => ()
         Sounds(words) =>
           if selected {
-            phrase_samples(words, steps, SoundName::sample, add)
+            phrase_samples(words, steps, sample_of, add)
           }
         Notes(words) =>
           if selected {
@@ -220,7 +219,7 @@ fn ScoreLayers::samples_for_roots(
           let gate = if path.gate is Held { Held } else { Closed }
           pending.push({ ..path, expr: child, gate, })
         }
-        Instruments(NoteExpr(child), voices) =>
+        Instruments(child, voices) =>
           walk([{ ..path, expr: child, }], @list.cons(Choose(voices), steps))
         Apply(child, Timing(timing)) if !steps.is_empty() ||
           timing.splits_cycles() =>
@@ -246,10 +245,7 @@ fn ScoreLayers::samples_for_roots(
 ///|
 /// Waveforms the selected phrase can use, optionally in one section.
 #internal(offline_rendering)
-pub fn Solo::samples(
-  self : Solo,
-  section? : String,
-) -> ArrayView[@sound.Sample] {
+pub fn Solo::samples(self : Solo, section? : String) -> ArrayView[@sound.Sound] {
   let selection = match self.definition {
     None => Inline
     Some(binding) => Named(binding.name)

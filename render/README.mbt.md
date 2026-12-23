@@ -41,7 +41,7 @@ test "melody over a beat" {
     @score.note(60.0),
     @score.rest(),
     @score.note(64.0),
-    @score.note(67.0, instrument=@sound.Instrument::pluck()),
+    @score.play(@sound.pluck, pitch=67.0),
   ])
   let beat = @score.sequence([@score.sound("bd"), @score.sound("sd")])
   assert_eq(melody.events().length(), 3)
@@ -58,7 +58,8 @@ and leaves a gap in the notes. For a different span, pass
 `@score.sound("piano_c4", pitch=67)` plays a recording at another pitch.
 Without `pitch`, a sound plays at its root pitch: C2 for `bass`, the recorded
 pitch for a recording, and C4 for the rest. An unknown name raises
-`UnknownSound`. For a sound of your own, pass the value from your catalog.
+`UnknownSound`. `@score.play(@sound.pluck)` plays the sound itself, which
+is how to play one of your own.
 
 ```mbt check
 ///|
@@ -112,7 +113,7 @@ test "a score with two instruments of its own" {
   assert_true(audio.samples().any(sample => sample != 0.0))
   // In MoonBit, eight hits in every cycle.
   let tick = sounds.find_instrument("tick").unwrap()
-  let hats = @score.sound(tick).fast(8)
+  let hats = @score.play(tick).fast(8)
   assert_eq(hats.events().length(), 8)
 }
 ```

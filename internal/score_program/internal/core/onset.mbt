@@ -1,59 +1,19 @@
 ///|
-/// The instrument written by name alone, or -1. Its root pitch is not here.
-pub fn root_instrument(q : ScoreQuery, i : Int32) -> Int32 {
-  let p = q.rows[i].atom
-  if q.image[p] == 1 {
-    q.image[p + 4]
-  } else {
-    -1
-  }
-}
-
-///|
-pub fn instrument(q : ScoreQuery, i : Int32, default : Int32) -> Int32 {
+/// The sound of row `i`, by `@sound.Sound::code`.
+pub fn sound(q : ScoreQuery, i : Int32) -> Int32 {
   let r = q.rows[i]
-  let w = q.image
-  if r.voice != 0 {
-    if w[r.voice] == 5 {
-      w[r.voice + 4]
-    } else {
-      -1
-    }
-  } else {
-    match w[r.atom] {
-      1 => w[r.atom + 4]
-      2 => -1
-      _ => default
-    }
-  }
-}
-
-///|
-pub fn sample_number(q : ScoreQuery, i : Int32) -> Int32 {
-  let r = q.rows[i]
-  let w = q.image
   let p = if r.voice == 0 { r.atom } else { r.voice }
-  w[p + 4]
-}
-
-///|
-pub fn root_sample(q : ScoreQuery, i : Int32) -> Int32 {
-  let p = q.rows[i].atom
-  if q.image[p] == 2 {
-    q.image[p + 4]
-  } else {
-    -1
-  }
+  q.image[p + 4]
 }
 
 ///|
 pub fn pitch(q : ScoreQuery, i : Int32) -> Double {
   let r = q.rows[i]
   let w = q.image
-  if w[r.atom] == 4 {
-    w[r.atom + 4 + r.tone].to_double()
+  if w[r.atom] == TAG_CHORD {
+    w[r.atom + 5 + r.tone].to_double()
   } else {
-    image_score_i64(w, r.atom + 4).reinterpret_as_double()
+    image_score_i64(w, r.atom + 5).reinterpret_as_double()
   }
 }
 

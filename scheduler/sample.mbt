@@ -3,14 +3,14 @@
 /// The host's own error is preserved for callers that know its type.
 #derive(Debug)
 pub(all) suberror SampleError {
-  ForeignCatalog(@sound.Sample)
-  Missing(@sound.Sample)
-  NotInstalled(@sound.Sample)
-  LoadFailed(@sound.Sample, Error)
+  ForeignCatalog(@sound.Sound)
+  Missing(@sound.Sound)
+  NotInstalled(@sound.Sound)
+  LoadFailed(@sound.Sound, Error)
 }
 
 ///|
-pub fn SampleError::sample(self : SampleError) -> @sound.Sample {
+pub fn SampleError::sample(self : SampleError) -> @sound.Sound {
   match self {
     ForeignCatalog(sample)
     | Missing(sample)

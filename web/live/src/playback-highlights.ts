@@ -1,12 +1,13 @@
 import { StateEffect, StateField, Transaction, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet } from "@codemirror/view";
+import { isDrum } from "./drums";
 import type { SourceElement, SourceElements } from "./source-elements";
 
 export type PlaybackHighlight = Readonly<{
   from: number;
   to: number;
   references: readonly Readonly<{ from: number; to: number }>[];
-  notation: Readonly<{ from: number; to: number; start: number; pitch: number | null }> | null;
+  notation: Readonly<{ from: number; to: number; start: number; pitch: number }> | null;
 }>;
 
 const setPulses = StateEffect.define<readonly PlaybackHighlight[]>();
@@ -30,9 +31,7 @@ const pulseField = StateField.define<PulseState>({
     };
     for (const pulse of pulses) {
       if (pulse.from < 0 || pulse.to <= pulse.from || pulse.to > docLength) continue;
-      // Drum events carry no pitch; their atoms take the percussion colour.
-      const percussion = pulse.notation !== null && pulse.notation.pitch === null;
-      mark(percussion ? "cm-playback-atom cm-playback-percussion" : "cm-playback-atom", pulse.from, pulse.to);
+      mark(isDrum(transaction.state.sliceDoc(pulse.from, pulse.to)) ? "cm-playback-atom cm-playback-percussion" : "cm-playback-atom", pulse.from, pulse.to);
       for (const ref of pulse.references)
         if (ref.from >= 0 && ref.to > ref.from && ref.to <= docLength)
           mark("cm-playback-reference", ref.from, ref.to);

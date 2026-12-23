@@ -1,42 +1,17 @@
 ///|
-fn VoiceLeaf::name(self : VoiceLeaf) -> String {
-  match self {
-    Instrument(instrument) => instrument.name()
-    Sample(sample) => sample.name()
-  }
-}
-
-///|
-fn apply_voice_to_sound(
-  sound : @sound.Sound,
-  voice : VoiceLeaf,
-) -> @sound.Sound {
-  match (sound, voice) {
-    (Note(_, pitch~) | Play(_, pitch~), Instrument(instrument)) =>
-      Note(instrument, pitch~)
-    (Note(_, pitch~) | Play(_, pitch~), Sample(sample)) => Play(sample, pitch~)
-  }
-}
-
-///|
-fn assign_voice(event : ScoreEvent, voice : VoiceLeaf) -> ScoreEvent {
-  { ..event, sound: apply_voice_to_sound(event.sound, voice), }
-}
-
-///|
 /// Abstract payload for `AudibleUpperBound` evaluation.
-/// Tracks the set of candidate sounds an event can produce while delegating
+/// Tracks the set of candidate notes an event can produce while delegating
 /// time-dependent control buses (`GateRatio` multiplication and `Hold`
 /// presence) directly to `@pattern.PatternDoc::merge_control`.
 #valtype
 priv struct CandidateEvent {
-  sounds : Array[@sound.Sound]
+  notes : Array[@sound.Note]
   controls : @pattern.ControlMap
 }
 
 ///|
-fn CandidateEvent::CandidateEvent(sound : @sound.Sound) -> CandidateEvent {
-  { sounds: [sound], controls: @pattern.ControlMap::empty(), }
+fn CandidateEvent::CandidateEvent(note : @sound.Note) -> CandidateEvent {
+  { notes: [note], controls: @pattern.ControlMap::empty(), }
 }
 
 ///|
@@ -64,18 +39,8 @@ impl @pattern.WithControls for CandidateEvent with fn with_controls(
 /// - `Overlay(v)`: probabilistic voice override (inside a `0 < p < 1` `Degrade`)
 ///   joining with prior candidates because the override may drop out at runtime.
 priv enum VoiceChange {
-  Replace(VoiceLeaf)
-  Overlay(VoiceLeaf)
-}
-
-///|
-fn push_unique_sound(
-  sounds : Array[@sound.Sound],
-  sound : @sound.Sound,
-) -> Unit {
-  if !sounds.contains(sound) {
-    sounds.push(sound)
-  }
+  Replace(@sound.Sound)
+  Overlay(@sound.Sound)
 }
 
 ///|
@@ -83,22 +48,17 @@ fn apply_voice_change(
   event : CandidateEvent,
   change : VoiceChange,
 ) -> CandidateEvent {
-  match change {
-    Replace(voice) => {
-      let next : Array[@sound.Sound] = []
-      for sound in event.sounds {
-        push_unique_sound(next, apply_voice_to_sound(sound, voice))
-      }
-      { ..event, sounds: next, }
-    }
-    Overlay(voice) => {
-      let next = event.sounds.copy()
-      for sound in event.sounds {
-        push_unique_sound(next, apply_voice_to_sound(sound, voice))
-      }
-      { ..event, sounds: next, }
+  let (notes, sound) : (Array[@sound.Note], _) = match change {
+    Replace(sound) => ([], sound)
+    Overlay(sound) => (event.notes.copy(), sound)
+  }
+  for note in event.notes {
+    let chosen = { ..note, sound, }
+    if !notes.contains(chosen) {
+      notes.push(chosen)
     }
   }
+  { ..event, notes, }
 }
 
 ///|
@@ -239,18 +199,23 @@ fn[A, B] EvalContext::make_silence_doc(self : EvalContext[A]) -> Evaluated[B] {
 }
 
 ///|
-fn[A : ScoreValue] EvalContext::sound_doc(
+fn note_key(note : @sound.Note) -> String {
+  semantic_atom_key("note", "\{note.sound.name()}:\{note.pitch}")
+}
+
+///|
+fn[A : ScoreValue] EvalContext::note_doc(
   self : EvalContext[A],
-  sound : @sound.Sound,
-  key~ : String,
-  content~ : String = sound.content(),
+  note : @sound.Note,
+  key~ : String = note_key(note),
   source_atom? : @identity.SourceAtomId,
 ) -> Evaluated[A] {
+  let content = note.content()
   Evaluated::Evaluated(
     @pattern.PatternDoc::atom(
       id=self.fresh_id(),
       source_atom?,
-      value=A::from_sound(sound),
+      value=A::from_note(note),
       content~,
       entry_key=key,
     ),
@@ -484,8 +449,8 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
 ///|
 fn EvalContext::eval_voice(
   self : EvalContext[ScoreEvent],
-  tree : PatternTree[VoiceLeaf],
-) -> Evaluated[VoiceLeaf] raise @pattern.PatternDocError {
+  tree : PatternTree[@sound.Sound],
+) -> Evaluated[@sound.Sound] raise @pattern.PatternDocError {
   tree.fold(combine=s => self.eval_structure(s), leaf=voice => {
     let content = "instrument:\{voice.name()}"
     let key = semantic_atom_key("instrument", voice.name())
@@ -500,7 +465,7 @@ fn EvalContext::eval_voice(
 ///|
 fn EvalContext::eval_upper_voice(
   self : EvalContext[CandidateEvent],
-  tree : PatternTree[VoiceLeaf],
+  tree : PatternTree[@sound.Sound],
   uncertain~ : Bool = false,
 ) -> Evaluated[VoiceChange] raise @pattern.PatternDocError {
   match tree {
@@ -691,11 +656,11 @@ fn EvalContext::eval_control(
 /// periodic audibility upper-bound analysis (`CandidateEvent`).
 priv trait ScoreValue: @pattern.WithControls {
   fn is_exact() -> Bool
-  fn from_sound(@sound.Sound) -> Self
+  fn from_note(@sound.Note) -> Self
   fn eval_instruments(
     EvalContext[Self],
     Evaluated[Self],
-    PatternTree[VoiceLeaf],
+    PatternTree[@sound.Sound],
   ) -> Evaluated[Self] raise @pattern.PatternDocError
   fn eval_set_control(
     EvalContext[Self],
@@ -717,8 +682,8 @@ impl ScoreValue for ScoreEvent with fn is_exact() {
 }
 
 ///|
-impl ScoreValue for ScoreEvent with fn from_sound(sound) {
-  ScoreEvent(sound)
+impl ScoreValue for ScoreEvent with fn from_note(note) {
+  ScoreEvent(note)
 }
 
 ///|
@@ -729,7 +694,12 @@ impl ScoreValue for ScoreEvent with fn eval_instruments(ctx, left, voices) {
     [left.seed, right.seed],
     s => s,
   )
-  ctx.merge_values_doc(left, right, assign_voice, seed)
+  ctx.merge_values_doc(
+    left,
+    right,
+    (event, sound) => { ..event, note: { ..event.note, sound, }, },
+    seed,
+  )
 }
 
 ///|
@@ -788,8 +758,8 @@ impl ScoreValue for CandidateEvent with fn is_exact() {
 }
 
 ///|
-impl ScoreValue for CandidateEvent with fn from_sound(sound) {
-  CandidateEvent(sound)
+impl ScoreValue for CandidateEvent with fn from_note(note) {
+  CandidateEvent(note)
 }
 
 ///|
@@ -884,7 +854,7 @@ fn[A : ScoreValue] EvalContext::push_unevaluated_children(
     | Slice(base, _, _)
     | SetControl(base, _)
     | ModulateControl(base, _, _) => push_if_missing(base)
-    Hit(_) | Sample(_) | Note(_) | Chord(_) => ()
+    Play(_) | Chord(_, _) => ()
   }
 }
 
@@ -932,36 +902,18 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
       }
       Evaluated::Evaluated(doc, inner.seed, key~)
     }
-    Hit(instrument) =>
-      self.sound_doc(
-        Note(instrument, pitch=instrument.root_pitch().midi()),
-        key=semantic_atom_key("sound", instrument.name()),
-        content=instrument.hit_content(),
-        source_atom?,
-      )
-    Sample(sample) =>
-      self.sound_doc(
-        Play(sample, pitch=sample.root_pitch().midi()),
-        key=semantic_atom_key("sound", sample.name()),
-        source_atom?,
-      )
-    Note(pitch) =>
-      self.sound_doc(
-        Note(@sound.Instrument::default(), pitch~),
-        key=semantic_atom_key("note", pitch.to_string()),
-        source_atom?,
-      )
-    Chord(notes) => {
+    Play(note) => self.note_doc(note, source_atom?)
+    Chord(sound, notes) => {
       let chord_key = semantic_atom_key(
         "chord",
-        notes.map(n => n.to_string()).join(":"),
+        "\{sound.name()}:\{notes.map(n => n.to_string()).join(":")}",
       )
       let note_docs : Array[@pattern.PatternDoc[A]] = []
       for tone_index, midi in notes {
         let tone_key = "\{chord_key}:tone:\{tone_index}:\{midi}"
         note_docs.push(
-          self.sound_doc(
-            Note(@sound.Instrument::default(), pitch=midi.to_double()),
+          self.note_doc(
+            @sound.Note(sound, pitch=midi.to_double()),
             key=tone_key,
             source_atom?,
           ).doc,
@@ -1196,21 +1148,14 @@ pub fn[A] PatternTree::to_doc(
 const ONSET_WORK_LIMIT : Double = 4096.0
 
 ///|
-fn collect_voice_tree_samples(
-  tree : PatternTree[VoiceLeaf],
-  seen_samples : Set[Int32],
-  visit : (@sound.Sample) -> Unit raise?,
+fn collect_tree_samples(
+  tree : PatternTree[@sound.Sound],
+  add : (@sound.Sound) -> Unit raise?,
 ) -> Unit raise? {
   match tree {
-    Leaf(Instrument(_)) => ()
-    Leaf(Sample(sample)) =>
-      if seen_samples.insert_and_check(sample.number()) {
-        visit(sample)
-      }
+    Leaf(sound) => add(sound)
     Combine(structure) =>
-      structure.each_child(child => {
-        collect_voice_tree_samples(child, seen_samples, visit)
-      })
+      structure.each_child(child => collect_tree_samples(child, add))
   }
 }
 
@@ -1330,17 +1275,23 @@ fn OuterContext::push(self : OuterContext, op : OuterOp) -> OuterContext {
 #internal(score_compilation)
 pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
-  visit : (@sound.Sample) -> Unit raise?,
+  visit : (@sound.Sound) -> Unit raise?,
 ) -> Unit raise? {
   let seen_heard : Set[(PatternExpr, OuterOps)] = Set([])
   let seen_reachable : Set[(PatternExpr, Bool)] = Set([])
   let hold_memo : Map[PatternExpr, Bool] = Map([])
   let seen_samples : Set[Int32] = Set([])
 
+  fn add(sound : @sound.Sound) -> Unit raise? {
+    if sound.source is Sample(slot~, ..) && seen_samples.insert_and_check(slot) {
+      visit(sound)
+    }
+  }
+
   fn may_set_hold(expr : PatternExpr) -> Bool {
     hold_memo.get_or_init(expr, () => {
       match expr.kind {
-        Hit(_) | Sample(_) | Note(_) | Chord(_) => false
+        Play(_) | Chord(_, _) => false
         Combine(structure) => structure.any_child(may_set_hold)
         Reference(_, child, ..) | Slice(child, _, _) | Instruments(child, _) =>
           may_set_hold(child)
@@ -1355,11 +1306,8 @@ pub fn PatternExpr::each_heard_sample(
   fn collect_reachable(expr : PatternExpr, outer_held : Bool) -> Unit raise? {
     guard seen_reachable.insert_and_check((expr, outer_held)) else { return }
     match expr.kind {
-      Hit(_) | Note(_) | Chord(_) => ()
-      Sample(sample) =>
-        if seen_samples.insert_and_check(sample.number()) {
-          visit(sample)
-        }
+      Play(note) => add(note.sound)
+      Chord(sound, _) => add(sound)
       Combine(structure) =>
         structure.each_child(child => collect_reachable(child, outer_held))
       Reference(_, child, ..) | Slice(child, _, _) =>
@@ -1380,7 +1328,7 @@ pub fn PatternExpr::each_heard_sample(
       }
       Instruments(base, voices) => {
         collect_reachable(base, outer_held)
-        collect_voice_tree_samples(voices, seen_samples, visit)
+        collect_tree_samples(voices, add)
       }
     }
   }
@@ -1405,11 +1353,8 @@ pub fn PatternExpr::each_heard_sample(
       Some(events) =>
         for event in events {
           if event.is_heard() {
-            for sound in event.sounds {
-              if sound is Play(sample, ..) &&
-                seen_samples.insert_and_check(sample.number()) {
-                visit(sample)
-              }
+            for note in event.notes {
+              add(note.sound)
             }
           }
         }

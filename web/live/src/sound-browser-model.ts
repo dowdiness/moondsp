@@ -116,7 +116,7 @@ export function nextNavigationSound(
 
 export function projectSoundRows(model: SoundBrowserModel): readonly SoundRowView[] {
   const activeSound = model.target
-    ? targetSoundName(model.target, model.catalog.defaultInstrument)
+    ? targetSoundName(model.target, model.catalog.defaultSound)
     : null;
 
   return model.catalog.sounds.map(sound => ({

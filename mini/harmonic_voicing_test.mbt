@@ -14,8 +14,7 @@ fn chord_step_pitches(
   )
   for ev in events {
     let key = ev.part.begin.num * 1000000L / ev.part.begin.den
-    guard ev.value.sound is Note(_, pitch~) else { fail("expected notes") }
-    let pitch = pitch.to_int()
+    let pitch = ev.value.note.pitch.to_int()
     match by_onset.get(key) {
       Some(arr) => arr.push(pitch)
       None => {

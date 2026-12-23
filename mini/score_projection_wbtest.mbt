@@ -46,7 +46,7 @@ fn check_material_clocks(text : String) -> Unit raise {
             assert_true(
               choice < end &&
               words[choice] >= 0 &&
-              words[choice] < words[node + 2],
+              words[choice] < words[node + 2] - 1,
             )
             choice += 1
             break

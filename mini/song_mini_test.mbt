@@ -96,8 +96,8 @@ test "parse_song builds sections and implicit parts" {
   @debug.assert_eq(occurrence.section().id().value(), "section:verse")
   let events = song_events(song, song_span(0L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 3)
-  assert_true(drum_of(events[0].value) == Some("bd"))
-  assert_true(pitch_of(events[1].value) == Some(60.0))
+  assert_true(name_of(events[0].value) == "bd")
+  assert_true(pitch_of(events[1].value) == 60.0)
 }
 
 ///|
@@ -169,10 +169,10 @@ test "parse_song accepts multiline whitespace and notation newlines" {
   let song = @mini.parse_song(input)
   let events = song_events(song, song_span(0L, 1L, 4L, 1L))
   @debug.assert_eq(events.length(), 5)
-  assert_true(drum_of(events[0].value) == Some("bd"))
-  assert_true(pitch_of(events[1].value) == Some(64.0))
-  assert_true(pitch_of(events[3].value) == Some(65.0))
-  assert_true(pitch_of(events[4].value) == Some(67.0))
+  assert_true(name_of(events[0].value) == "bd")
+  assert_true(pitch_of(events[1].value) == 64.0)
+  assert_true(pitch_of(events[3].value) == 65.0)
+  assert_true(pitch_of(events[4].value) == 67.0)
 }
 
 ///|
@@ -195,8 +195,8 @@ test "parse_song preserves authoring order for explicit overlaps" {
   @debug.assert_eq(song_ids_at(song, song_rat(3L, 2L)), ["late1", "early1"])
   let events = song_events(song, song_span(1L, 1L, 2L, 1L))
   @debug.assert_eq(events.length(), 2)
-  assert_true(drum_of(events[0].value) == Some("bd"))
-  assert_true(drum_of(events[1].value) == Some("sd"))
+  assert_true(name_of(events[0].value) == "bd")
+  assert_true(name_of(events[1].value) == "sd")
 }
 
 ///|
@@ -212,8 +212,8 @@ test "parse_song applies boundary fill directives" {
   @debug.assert_eq(song.gap_spans().length(), 0)
   let events = song_events(song, song_span(1L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 2)
-  assert_true(drum_of(events[0].value) == Some("hh"))
-  assert_true(drum_of(events[1].value) == Some("hh"))
+  assert_true(name_of(events[0].value) == "hh")
+  assert_true(name_of(events[1].value) == "hh")
 }
 
 ///|

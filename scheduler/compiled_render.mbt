@@ -24,35 +24,21 @@ fn CompiledPlayback::collect(
   onset.part_index = @read.occurrence(q)
   onset.repetition = @read.part_repetition(q)
   onset.count = @read.copy_bindings(q, i, onset.bindings)
-  onset.sample = None
   for j, key in controls {
     row.values[j] = @read.control(q, i, self.bus, key)
   }
-  let samples = self.catalog.samples()
-  let instruments = self.catalog.instruments()
-  let sample = @read.root_sample(q, i)
-  let named = @read.root_instrument(q, i)
-  onset.pitch = if sample >= 0 {
-    samples[sample].root_pitch().midi()
-  } else if named >= 0 {
-    instruments[named].root_pitch().midi()
-  } else {
-    @read.pitch(q, i)
-  }
+  onset.sound = self.catalog.sound_at(@read.sound(q, i))
+  onset.pitch = @read.pitch(q, i)
   row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
-  let v = @read.instrument(q, i, default_instrument)
-  if v < 0 {
-    let sample = samples[@read.sample_number(q, i)]
-    row.pool = 0
-    onset.sample = Some(sample)
-    row.values[control_index(SampleNumber)] = @control.ControlValue(
-      sample.number().to_double(),
-    )
-  } else {
-    row.pool = 1 + v
-    onset.instrument = instruments[v]
+  match onset.sound.source {
+    Instrument(slot~, ..) => row.pool = 1 + slot
+    Sample(slot~, ..) => {
+      row.pool = 0
+      row.values[control_index(SampleNumber)] = @control.ControlValue(
+        slot.to_double(),
+      )
+    }
   }
-  onset.unpitched = named >= 0 && v >= 0 && !self.pool_pitched[row.pool]
   let params = self.pool_params[row.pool]
   row.param_count = params.length()
   for p_idx in 0..<params.length() {
@@ -156,9 +142,8 @@ fn PatternScheduler::dispatch(
     let defaults = c.pool_defaults[row.pool]
     onset.gain = resolve_onset_control(row, Gain, defaults.gain)
     onset.pan = resolve_onset_control(row, Pan, defaults.pan)
-    match onset.sample {
-      Some(sample) => {
-        onset.has_slice = true
+    match onset.sound.source {
+      Sample(slot~, ..) => {
         onset.slice_start = resolve_onset_control(row, Begin, defaults.begin)
         onset.slice_end = resolve_onset_control(row, End, defaults.end)
         let speed = resolve_onset_control(row, Speed, defaults.speed)
@@ -168,7 +153,7 @@ fn PatternScheduler::dispatch(
           @control.ControlValue(
             @moondsp.SamplePlayer::playback_rate(
               self.ctx.samples(),
-              id=sample.number(),
+              id=slot,
               midi_pitch=onset.pitch,
               speed=speed.unwrap_or(1.0),
               loop_samples=row.value(LoopCycles).unwrap_or(0.0),
@@ -176,9 +161,8 @@ fn PatternScheduler::dispatch(
           )
         }
       }
-      None => {
+      Instrument(_) => {
         let absent = @control.ControlValue::absent()
-        onset.has_slice = false
         onset.slice_start = absent
         onset.slice_end = absent
         onset.slice_rate = absent

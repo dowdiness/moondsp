@@ -197,7 +197,7 @@ pub fn[N, M] PatternStructure::map(
 
 ///|
 /// Pure structural and timing combinator tree parameterized by its leaf domain
-/// (`VoiceLeaf`, `ControlInput`, or `Int32` slice index).
+/// (`@sound.Sound`, `ControlInput`, or `Int32` slice index).
 #internal(score_compilation)
 pub(all) enum PatternTree[L] {
   Leaf(L)
@@ -219,14 +219,6 @@ pub fn[L, R] PatternTree::fold(
 }
 
 ///|
-/// Leaf payload for a voice sub-pattern (`Instruments`).
-#internal(score_compilation)
-pub(all) enum VoiceLeaf {
-  Instrument(@sound.Instrument)
-  Sample(@sound.Sample)
-}
-
-///|
 /// Leaf payload for a control modulation sub-pattern (`ModulateControl`).
 /// The target `@control.Control` key lives once on `ModulateControl`.
 #internal(score_compilation)
@@ -241,13 +233,11 @@ pub(all) enum ControlInput {
 #internal(score_compilation)
 pub(all) enum PatternExprKind {
   Combine(PatternStructure[PatternExpr])
-  Hit(@sound.Instrument)
-  Sample(@sound.Sample)
-  Note(Double)
-  Chord(ReadOnlyArray[Int32])
+  Play(@sound.Note)
+  Chord(@sound.Sound, ReadOnlyArray[Int32])
   Reference(@identity.PatternNodeId, PatternExpr, label~ : String?)
   Jux(PatternExpr, PatternExpr)
-  Instruments(PatternExpr, PatternTree[VoiceLeaf])
+  Instruments(PatternExpr, PatternTree[@sound.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
   SetControl(PatternExpr, @pattern.ControlSetting)
   ModulateControl(PatternExpr, PatternTree[ControlInput], @control.Control)
@@ -412,26 +402,6 @@ pub fn SourceAnchors::signal_for(
 }
 
 ///|
-fn sound_expr(sound : @sound.Sound) -> PatternExpr {
-  match sound {
-    Play(sample, pitch~) =>
-      if pitch == sample.root_pitch().midi() {
-        PatternExpr(Sample(sample))
-      } else {
-        PatternExpr(Instruments(PatternExpr(Note(pitch)), Leaf(Sample(sample))))
-      }
-    Note(instrument, pitch~) =>
-      if instrument == @sound.Instrument::default() {
-        PatternExpr(Note(pitch))
-      } else {
-        PatternExpr(
-          Instruments(PatternExpr(Note(pitch)), Leaf(Instrument(instrument))),
-        )
-      }
-  }
-}
-
-///|
 /// A playable phrase. Its layers keep their own periods and changing controls.
 struct Pattern {
   expr : PatternExpr
@@ -492,17 +462,15 @@ pub fn Pattern::events(
 }
 
 ///|
-fn play(sound : @sound.Sound) -> Pattern {
-  Pattern::from_expr(sound_expr(sound))
+/// One note per cycle on the default sound, pitched in MIDI note numbers.
+pub fn note(pitch : Double) -> Pattern {
+  play(@sound.default_sound, pitch~)
 }
 
 ///|
-/// One note per cycle, pitched in MIDI note numbers.
-pub fn note(
-  pitch : Double,
-  instrument~ : @sound.Instrument = @sound.Instrument::default(),
-) -> Pattern {
-  play(Note(instrument, pitch~))
+/// Play a sound of any catalog once per cycle, at its root pitch without `pitch`.
+pub fn play(sound : @sound.Sound, pitch? : Double) -> Pattern {
+  Pattern::from_kind(Play(@sound.Note(sound, pitch?)))
 }
 
 ///|
@@ -517,45 +485,12 @@ pub impl Show for UnknownSound with fn output(self, logger) {
 }
 
 ///|
-/// A name in the standard sound bank, or a sound of any catalog.
-trait SoundRef {
-  fn resolve(Self) -> VoiceLeaf raise UnknownSound
-}
-
-///|
-pub impl SoundRef for String with fn resolve(self) {
-  let standard = @sound.Catalog::standard()
-  match (standard.instrument(self[:]), standard.sample(self[:])) {
-    (Some(instrument), _) => Instrument(instrument)
-    (None, Some(sample)) => Sample(sample)
-    (None, None) => raise UnknownSound(self)
+/// Play a sound of the standard bank by name, as `s("name")` does in Mini.
+pub fn sound(name : String, pitch? : Double) -> Pattern raise UnknownSound {
+  guard @sound.Catalog::standard().find(name[:]) is Some(sound) else {
+    raise UnknownSound(name)
   }
-}
-
-///|
-pub impl SoundRef for @sound.Instrument with fn resolve(self) {
-  Instrument(self)
-}
-
-///|
-pub impl SoundRef for @sound.Sample with fn resolve(self) {
-  Sample(self)
-}
-
-///|
-/// Play a drum, an instrument or a sample once per cycle, as `s("name")` in Mini.
-/// Without `pitch`, it plays at its root pitch.
-pub fn[S : SoundRef] sound(
-  sound : S,
-  pitch? : Double,
-) -> Pattern raise UnknownSound {
-  match (S::resolve(sound), pitch) {
-    (Instrument(instrument), None) =>
-      Pattern::from_expr(PatternExpr(Hit(instrument)))
-    (Instrument(instrument), Some(pitch)) => note(pitch, instrument~)
-    (Sample(sample), _) =>
-      play(Play(sample, pitch=pitch.unwrap_or(sample.root_pitch().midi())))
-  }
+  play(sound, pitch?)
 }
 
 ///|

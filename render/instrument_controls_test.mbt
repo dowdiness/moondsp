@@ -532,7 +532,7 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
 
   // 2. Sounds::replace_instrument preserves the replacement patch's controls.
   let replaced_sounds = @sounds.standard().replace_instrument(
-    @sound.Instrument::triangle(),
+    @sound.triangle,
     struck_plate_patch(),
   )
   let replaced_player = @render.player(sounds=replaced_sounds)
@@ -820,7 +820,7 @@ test "a param reaches only instruments that can play where it is written" {
 ///|
 test "a param reaches the default instrument where .s leaves it" {
   let sounds = two_tones().replace_instrument(
-    @sound.Instrument::default(),
+    @sound.default_sound,
     declared_tone_patch("level", "cutoff"),
   )
   assert_same_audio(

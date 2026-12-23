@@ -145,6 +145,7 @@ fn[W] lower_notation_with_positions(
 fn build_pattern_expr_graph(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
+  default_sound : @sound.Sound,
 ) -> LoweredGraph raise SourceProblem {
   let binding_counters : Map[String, Int32] = Map([])
   let ref_ids : Map[ExprId, @identity.PatternNodeId] = Map([])
@@ -185,18 +186,8 @@ fn build_pattern_expr_graph(
           sound,
           span,
         ) => {
-          if delta == 0L {
-            record_leaf(sound.expr(), span)
-          } else {
-            let note = record_leaf(
-              @score.PatternExpr(
-                Note(sound.root_pitch().midi() + delta.to_double()),
-              ),
-              span,
-            )
-            expr_pos[note] = span.start
-            @score.PatternExpr(Instruments(note, Leaf(sound.leaf())))
-          }
+          let pitch = sound.root.midi() + delta.to_double()
+          record_leaf(@score.PatternExpr(Play({ sound, pitch, })), span)
         })
         record_frame(literal, syntax.content)
         literal
@@ -206,8 +197,9 @@ fn build_pattern_expr_graph(
           pitch,
           span,
         ) => {
+          let pitch = pitch.midi + delta.to_double()
           record_leaf(
-            @score.PatternExpr(Note(pitch.midi + delta.to_double())),
+            @score.PatternExpr(Play({ sound: default_sound, pitch, })),
             span,
           )
         })
@@ -227,7 +219,7 @@ fn build_pattern_expr_graph(
               chord.notes[j] + shift
             })
           }
-          record_leaf(@score.PatternExpr(Chord(notes)), span)
+          record_leaf(@score.PatternExpr(Chord(default_sound, notes)), span)
         })
         record_frame(literal, syntax.content)
         literal
@@ -252,10 +244,8 @@ fn build_pattern_expr_graph(
         ref_spans[node] = expr.span
         node
       }
-      Instruments(NoteExpr(base), syntax) => {
-        let voices = lower_notation_to_pattern_tree(syntax, (voice, _) => {
-          voice.leaf()
-        })
+      Instruments(base, syntax) => {
+        let voices = lower_notation_to_pattern_tree(syntax, (sound, _) => sound)
         @score.PatternExpr(Instruments(lower(base, delta), voices))
       }
       Apply(child, transform) =>
@@ -350,9 +340,14 @@ fn build_pattern_expr_graph(
 fn lower_to_pattern_expr(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
+  catalog~ : @sound.Catalog,
   origins? : ScoreOrigins,
 ) -> (Map[Int32, @score.PatternExpr], @score.SourceAnchors?) raise SourceProblem {
-  let graph = build_pattern_expr_graph(expressions, live)
+  let graph = build_pattern_expr_graph(
+    expressions,
+    live,
+    catalog.default_sound(),
+  )
   let anchors : @score.SourceAnchors? = match origins {
     None => None
     Some(o) => {
@@ -440,6 +435,16 @@ fn require_declared(
 }
 
 ///|
+fn require_issued(
+  catalog : @sound.Catalog,
+  sound : @sound.Sound,
+) -> Unit raise SourceProblem {
+  guard catalog.contains(sound) else {
+    raise Mistake(0, "sound '\{sound.name()}' is from another catalog")
+  }
+}
+
+///|
 /// Validate catalog membership, pitch finiteness, and construction limits.
 fn validate_pattern_expr(
   expr : @score.PatternExpr,
@@ -456,20 +461,11 @@ fn validate_pattern_expr(
     validate_pattern_expr(child, catalog, visits, depth + 1)
   }
   match expr.kind {
-    Chord(_) => ()
-    Hit(instrument) => {
-      guard catalog.instrument_at(instrument.number()) == Some(instrument) else {
-        raise Mistake(0, "unknown instrument '\{instrument.name()}'")
-      }
-    }
-    Note(pitch) => {
+    Chord(sound, _) => require_issued(catalog, sound)
+    Play({ sound, pitch, }) => {
+      require_issued(catalog, sound)
       guard !pitch.is_nan() && !pitch.is_inf() else {
         raise Mistake(0, "pitch must be finite")
-      }
-    }
-    Sample(sample) => {
-      guard catalog.sample_at(sample.number()) == Some(sample) else {
-        raise Mistake(0, "unknown sample '\{sample.name()}'")
       }
     }
     Combine(structure) => structure.each_child(visit_child)
@@ -486,21 +482,7 @@ fn validate_pattern_expr(
       visit_child(base)
       validate_pattern_tree(
         voices,
-        leaf => {
-          match leaf {
-            Instrument(instrument) => {
-              guard catalog.instrument_at(instrument.number()) ==
-                Some(instrument) else {
-                raise Mistake(0, "unknown instrument '\{instrument.name()}'")
-              }
-            }
-            Sample(sample) => {
-              guard catalog.sample_at(sample.number()) == Some(sample) else {
-                raise Mistake(0, "unknown sample '\{sample.name()}'")
-              }
-            }
-          }
-        },
+        sound => require_issued(catalog, sound),
         visits,
         depth + 1,
       )
@@ -532,10 +514,10 @@ fn validate_pattern_expr(
 fn collect_heard_samples(
   expr : @score.PatternExpr,
   seen : Set[Int32],
-  samples : Array[@sound.Sample],
+  samples : Array[@sound.Sound],
 ) -> Unit {
   expr.each_heard_sample(sample => {
-    if seen.insert_and_check(sample.number()) {
+    if seen.insert_and_check(sample.code()) {
       samples.push(sample)
     }
   })
@@ -548,7 +530,7 @@ fn prepare_pattern(
 ) -> ComposedScore raise SourceProblem {
   let expr = pattern.expr()
   let seen : Set[Int32] = Set([])
-  let samples : Array[@sound.Sample] = []
+  let samples : Array[@sound.Sound] = []
   let visits = Ref(0)
   validate_pattern_expr(expr, catalog, visits, 0)
   collect_heard_samples(expr, seen, samples)
@@ -574,7 +556,7 @@ fn prepare_song(
 ) -> ComposedScore raise SourceProblem {
   let expr_song = song.map(@score.Pattern::expr)
   let seen : Set[Int32] = Set([])
-  let samples : Array[@sound.Sample] = []
+  let samples : Array[@sound.Sound] = []
   let visits = Ref(0)
   let visited_sections : Array[@song.Section[@score.PatternExpr]] = []
   let outline : Array[PartOutline] = []
@@ -723,55 +705,28 @@ fn ScoreWriter::write_pattern_expr(
         }
         None => write_child(target)
       }
-    Hit(instrument) =>
-      self.emit(
-        Hit(instrument, atom, semantic_atom_name("sound", instrument.name())),
-        at,
+    Play(note) => {
+      let name = semantic_atom_name(
+        "note",
+        "\{note.sound.name()}:\{note.pitch}",
       )
-    Sample(sample) =>
-      self.emit(
-        Sample(sample, atom, semantic_atom_name("sound", sample.name())),
-        at,
-      )
-    Note(pitch) =>
-      self.emit(
-        Note(pitch, atom, semantic_atom_name("note", pitch.to_string())),
-        at,
-      )
-    Chord(notes) => {
+      self.emit(Note(note, atom, name), at)
+    }
+    Chord(sound, notes) => {
       let arr = notes.iter().collect()
-      self.emit(
-        Chord(
-          arr,
-          atom,
-          semantic_atom_name("chord", arr.map(n => n.to_string()).join(":")),
-        ),
-        at,
+      let name = semantic_atom_name(
+        "chord",
+        "\{sound.name()}:\{arr.map(n => n.to_string()).join(":")}",
       )
+      self.emit(Chord(sound, arr, atom, name), at)
     }
     Jux(base, changed) =>
       self.emit(Jux(write_child(base), write_child(changed)), at)
     Instruments(base, voices) => {
       let base_node = write_child(base)
-      let voices_node = self.write_pattern_tree(voices, memo, at, leaf => {
-        match leaf {
-          Instrument(instrument) =>
-            self.emit(
-              Voice(
-                Instrument(instrument),
-                semantic_atom_name("instrument", instrument.name()),
-              ),
-              at,
-            )
-          Sample(sample) =>
-            self.emit(
-              Voice(
-                Sample(sample),
-                semantic_atom_name("instrument", sample.name()),
-              ),
-              at,
-            )
-        }
+      let voices_node = self.write_pattern_tree(voices, memo, at, sound => {
+        let name = semantic_atom_name("instrument", sound.name())
+        self.emit(Voice(sound, name), at)
       })
       self.emit(Instruments(base_node, voices_node), at)
     }
@@ -855,7 +810,11 @@ fn ScoreWriter::write_expressions(
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let { score, origins, } = tracked
   self.pair(origins.epoch.serial(), 0)
-  let graph = build_pattern_expr_graph(score.expressions, score.live)
+  let graph = build_pattern_expr_graph(
+    score.expressions,
+    score.live,
+    score.catalog.default_sound(),
+  )
   let ctx : TextWriteContext = { origins, graph, }
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let nodes : Map[Int32, WrittenNode] = Map([])

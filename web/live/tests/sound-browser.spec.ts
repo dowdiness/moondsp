@@ -36,19 +36,15 @@ function applyEditToDoc(doc: string, sound: string): string {
 }
 
 const TEST_VOCAB = {
-  instruments: {
-    default: { name: "triangle", description: "soft triangle tone", preview: { pitch: "C4", gate: 0.45 } },
-    others: [
-      { name: "bass", description: "bass line", preview: { pitch: "C2", gate: 0.45 } },
-      { name: "pad", description: "slow-swelling pad", preview: { pitch: "C4", gate: 0.55 } },
-    ],
-  },
-  samples: [
-    { name: "piano_c4", description: "piano C4", source: "recorded" as const },
-    { name: "ping", description: "ping", source: "generated" as const },
-    { name: "burst", description: "burst", source: "generated" as const },
+  sounds: [
+    { name: "bd", description: "bass drum", source: "instrument" },
+    { name: "triangle", description: "soft triangle tone", source: "instrument" },
+    { name: "bass", description: "bass line", source: "instrument" },
+    { name: "piano_c4", description: "piano C4", source: "recorded" },
+    { name: "ping", description: "ping", source: "generated" },
+    { name: "burst", description: "burst", source: "generated" },
   ],
-  drums: [{ name: "bd", description: "bass drum" }],
+  defaultSound: "triangle",
   signals: [],
   calls: [],
 } as const;
@@ -74,9 +70,14 @@ test("findSoundTarget and applySoundEdit append or replace .s() on note and chor
   expect(targetSoundName(explicitTarget, "triangle")).toBe("bass");
 });
 
-test("findSoundTarget returns null on drum phrases or blank lines", () => {
-  const drumState = stateAt('s("bd |sd")');
-  expect(findSoundTarget(drumState, parser.parse(drumState.doc.toString()))).toBeNull();
+test("a sound written by name is replaced in place, and a rhythm of names keeps its steps", () => {
+  expect(applyEditToDoc('s("ba|ss").gain(0.5)', "pad")).toBe('s("pad").gain(0.5)');
+  expect(applyEditToDoc('s("ba|ss") + note("C4")', "pad")).toBe('s("pad") + note("C4")');
+  expect(applyEditToDoc('s("bd |sd")', "pad")).toBe('s("bd sd").s("pad")');
+  expect(applyEditToDoc('s("bd |sd").s("pad")', "ping")).toBe('s("bd sd").s("ping")');
+
+  const rhythm = stateAt('s("bd |sd")');
+  expect(targetSoundName(findSoundTarget(rhythm, parser.parse(rhythm.doc.toString()))!, "triangle")).toBeNull();
   const blankState = stateAt('note("C4")\n|');
   expect(findSoundTarget(blankState, parser.parse(blankState.doc.toString()))).toBeNull();
 });
@@ -84,20 +85,17 @@ test("findSoundTarget returns null on drum phrases or blank lines", () => {
 test("parseSoundCatalog resolves audition plans from vocabulary", () => {
   const catalog = parseSoundCatalog({
     ...TEST_VOCAB,
-    samples: [...TEST_VOCAB.samples, { name: "breath", source: "recorded", description: "local" }],
+    sounds: [...TEST_VOCAB.sounds, { name: "breath", source: "recorded", description: "local" }],
   });
 
-  expect(catalog.defaultInstrument).toBe("triangle");
+  expect(catalog.defaultSound).toBe("triangle");
   const byName = new Map(catalog.sounds.map(s => [s.name, s]));
   expect(byName.get("breath")?.audition).toEqual({ kind: "local", name: "breath" });
   expect(byName.get("triangle")).toMatchObject({
-    audition: { kind: "synthesized", score: 'bpm(120); note("C4").s("triangle").gate(0.45)' },
+    audition: { kind: "synthesized", score: 'bpm(120); s("triangle").gate(0.5)' },
   });
   expect(byName.get("bass")).toMatchObject({
-    audition: { kind: "synthesized", score: 'bpm(120); note("C2").s("bass").gate(0.45)' },
-  });
-  expect(byName.get("pad")).toMatchObject({
-    audition: { kind: "synthesized", score: 'bpm(120); note("C4").s("pad").gate(0.55)' },
+    audition: { kind: "synthesized", score: 'bpm(120); s("bass").gate(0.5)' },
   });
   expect(byName.get("piano_c4")).toMatchObject({
     audition: { kind: "recorded", name: "piano_c4" },
@@ -108,8 +106,10 @@ test("parseSoundCatalog resolves audition plans from vocabulary", () => {
   expect(byName.get("burst")).toMatchObject({
     audition: { kind: "synthesized", score: 'bpm(120); s("burst")' },
   });
+  // The editor's drums have a tab of their own; they sound like any instrument.
   expect(byName.get("bd")).toMatchObject({
-    audition: { kind: "synthesized", score: 'bpm(120); s("bd")' },
+    category: "drum",
+    audition: { kind: "synthesized", score: 'bpm(120); s("bd").gate(0.5)' },
   });
 });
 
@@ -124,7 +124,7 @@ test("sound-browser-model transitions filter, selection, preview, error, and key
   const target = findSoundTarget(state, parser.parse(state.doc.toString()));
   let model = createBrowserModel(catalog, target);
 
-  // Initial model has no selected row, while the default instrument is marked applied.
+  // Initial model has no selected row, while the default sound is marked applied.
   const initialRows = projectSoundRows(model);
   expect(initialRows.every(r => !r.selected && !r.previewing)).toBe(true);
   expect(initialRows.find(r => r.sound.name === "triangle")?.applied).toBe(true);

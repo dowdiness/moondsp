@@ -393,15 +393,6 @@ pub fn VoicePatch::controls(
 }
 
 ///|
-/// Whether the pitch of a note reaches this patch.
-fn VoicePatch::reads_pitch(self : VoicePatch) -> Bool {
-  let binds = (patch : @moondsp.Patch[@moondsp.Control]) => {
-    patch.bindings().keys().contains(Note)
-  }
-  binds(self.patch) || self.body.map_or(false, binds)
-}
-
-///|
 pub fn VoicePatch::voices(self : VoicePatch) -> Int32 {
   self.voices
 }
@@ -487,13 +478,13 @@ pub fn SamplerVoice::to_patch(
 #derive(Eq, Debug)
 pub suberror SoundsError {
   /// An instrument's voice patch failed to build.
-  InvalidInstrumentVoice(@sound.Instrument, VoicePatchError)
+  InvalidInstrumentVoice(@sound.Sound, VoicePatchError)
   /// The sampler's voice patch failed to build.
   InvalidSamplerVoice(VoicePatchError)
   /// Registering a host instrument name failed validation.
   InvalidInstrumentName(@sound.SoundNameError)
   /// Replacing an instrument that does not belong to this sound bank.
-  UnknownInstrument(@sound.Instrument)
+  UnknownInstrument(@sound.Sound)
 }
 
 ///|
@@ -518,7 +509,7 @@ pub impl Show for SoundsError with fn output(self, logger) {
 /// host-defined) and the sampler is already built and validated
 /// as a `VoicePatch`. The browser host and offline renderer share one.
 pub struct Sounds {
-  priv instruments : ReadOnlyArray[(@sound.Instrument, VoicePatch)]
+  priv instruments : ReadOnlyArray[(@sound.Sound, VoicePatch)]
   priv sampler : VoicePatch
 }
 
@@ -526,18 +517,16 @@ pub struct Sounds {
 /// Parse the patch of every built-in instrument, drums included, and the sampler
 /// once into a total `Sounds` bank. Raises `SoundsError` naming the exact sound that failed.
 pub fn Sounds::Sounds(
-  instrument~ : (@sound.Instrument) -> VoicePatch raise VoicePatchError,
+  instrument~ : (@sound.Sound) -> VoicePatch raise VoicePatchError,
   sampler~ : () -> VoicePatch raise VoicePatchError,
 ) -> Sounds raise SoundsError {
-  let all_instruments = @sound.Instrument::all()
-  let built : Array[(@sound.Instrument, VoicePatch)] = []
+  let all_instruments = @sound.standard_instruments
+  let built : Array[(@sound.Sound, VoicePatch)] = []
   for inst in all_instruments {
     let vp = instrument(inst) catch {
       error => raise InvalidInstrumentVoice(inst, error)
     }
-    built.push(
-      (inst.played_by(controls=vp.controls(), pitched=vp.reads_pitch()), vp),
-    )
+    built.push((inst.played_with(vp.controls()), vp))
   }
   let instruments = ReadOnlyArray::from_array(built)
 
@@ -548,21 +537,19 @@ pub fn Sounds::Sounds(
 }
 
 ///|
-fn Sounds::instrument_index(
-  self : Sounds,
-  instrument : @sound.Instrument,
-) -> Int32? {
-  let slot = instrument.number()
-  match self.instruments.get(slot) {
-    Some((existing, _)) if existing == instrument => Some(slot)
-    _ => None
+fn Sounds::instrument_index(self : Sounds, instrument : @sound.Sound) -> Int32? {
+  guard instrument.source is Instrument(slot~, ..) &&
+    self.instruments.get(slot) is Some((existing, _)) &&
+    existing.is_same_entry(instrument) else {
+    return None
   }
+  Some(slot)
 }
 
 ///|
 pub fn Sounds::instrument(
   self : Sounds,
-  instrument : @sound.Instrument,
+  instrument : @sound.Sound,
 ) -> VoicePatch raise SoundsError {
   guard self.instrument_index(instrument) is Some(slot) else {
     raise UnknownInstrument(instrument)
@@ -572,7 +559,7 @@ pub fn Sounds::instrument(
 
 ///|
 /// Every instrument (built-in followed by host-defined) in pool slot order.
-pub fn Sounds::instruments(self : Sounds) -> ReadOnlyArray[@sound.Instrument] {
+pub fn Sounds::instruments(self : Sounds) -> ReadOnlyArray[@sound.Sound] {
   ReadOnlyArray::makei(self.instruments.length(), i => self.instruments[i].0)
 }
 
@@ -581,7 +568,7 @@ pub fn Sounds::instruments(self : Sounds) -> ReadOnlyArray[@sound.Instrument] {
 pub fn Sounds::find_instrument(
   self : Sounds,
   name : StringView,
-) -> @sound.Instrument? {
+) -> @sound.Sound? {
   for entry in self.instruments {
     if entry.0.name()[:] == name {
       return Some(entry.0)
@@ -595,30 +582,29 @@ pub fn Sounds::find_instrument(
 /// Fails with `UnknownInstrument` if `instrument` is not in this sound bank.
 pub fn Sounds::replace_instrument(
   self : Sounds,
-  instrument : @sound.Instrument,
+  instrument : @sound.Sound,
   patch : VoicePatch,
 ) -> Sounds raise SoundsError {
   guard self.instrument_index(instrument) is Some(slot) else {
     raise UnknownInstrument(instrument)
   }
-  let existing = self.instruments[slot].0.played_by(
-    controls=patch.controls(),
-    pitched=patch.reads_pitch(),
-  )
-  let updated = ReadOnlyArray::makei(self.instruments.length(), j => {
-    if j == slot {
-      (existing, patch)
-    } else {
-      self.instruments[j]
+  let existing = self.instruments[slot].0.played_with(patch.controls())
+  let updated = [
+    for j, entry in self.instruments => {
+      if j == slot {
+        (existing, patch)
+      } else {
+        entry
+      }
     }
-  })
-  { instruments: updated, sampler: self.sampler, }
+  ]
+  { ..self, instruments: ReadOnlyArray::from_array(updated), }
 }
 
 ///|
 /// Register a new host-defined instrument alongside existing sounds.
-/// Never silently overwrites: invalid identifiers, reserved drum/sample names,
-/// and duplicate instrument names raise `InvalidInstrumentName`.
+/// Never silently overwrites: invalid identifiers, reserved names, and
+/// duplicate instrument names raise `InvalidInstrumentName`.
 /// `s("name")` plays it at `root`, C4 if omitted.
 pub fn Sounds::add_instrument(
   self : Sounds,
@@ -633,19 +619,11 @@ pub fn Sounds::add_instrument(
     description?,
     controls=patch.controls(),
     root?,
-    pitched=patch.reads_pitch(),
   ) catch {
     error => raise InvalidInstrumentName(error)
   }
-  let n = self.instruments.length()
-  let updated = ReadOnlyArray::makei(n + 1, j => {
-    if j < n {
-      self.instruments[j]
-    } else {
-      (created, patch)
-    }
-  })
-  { instruments: updated, sampler: self.sampler, }
+  let updated = [..self.instruments, (created, patch)]
+  { ..self, instruments: ReadOnlyArray::from_array(updated), }
 }
 
 ///|
@@ -684,9 +662,9 @@ pub fn Sounds::sampler(self : Sounds) -> VoicePatch {
 fn VoicePatch::pool(
   self : VoicePatch,
   ctx : @moondsp.DspContext,
-  instrument? : @sound.Instrument,
+  instrument? : @sound.Sound,
 ) -> @moondsp.VoicePool[@moondsp.Control] raise @moondsp.VoicePoolError {
-  let number = instrument.map(i => i.number())
+  let number = instrument.map(i => i.code())
   let own = (key : @moondsp.Control) => key.on_instrument(number)
   @moondsp.VoicePool(
     self.patch.rename_keys(own),
@@ -751,7 +729,7 @@ fn scheduler_with_sounds(
     tempo=default_tempo,
     ctx~,
     pools=[sampler] + instruments,
-    duck_trigger=1 + @sound.Instrument::kick().number(),
+    duck_trigger=1 + @sound.kick.code(),
   ) catch {
     error => raise Scheduler(error)
   }
@@ -763,10 +741,10 @@ fn scheduler_with_sounds(
 /// writing the wrong slot, or after forgetting to commit the waveform.
 fn ensure_waveform(
   store : @moondsp.SampleStore,
-  sample : @sound.Sample,
-  load : ((@sound.Sample) -> Unit raise)?,
+  sample : @sound.Sound,
+  load : ((@sound.Sound) -> Unit raise)?,
 ) -> Unit raise SampleError {
-  let id = sample.number()
+  guard sample.source is Sample(slot=id, ..) else { raise Missing(sample) }
   if store.has(id~) {
     return
   }

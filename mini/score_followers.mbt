@@ -3,7 +3,17 @@
 const INSTRUMENT_BASE : Int32 = 1
 
 ///|
-let pool_count : Int32 = INSTRUMENT_BASE + @sound.Instrument::all().length()
+let pool_count : Int32 = INSTRUMENT_BASE + @sound.standard_instruments.length()
+
+///|
+/// The pool that plays the sound numbered `code` by `Sound::code`.
+fn pool_of(code : Int32) -> Int32 {
+  if code < 0 {
+    0
+  } else {
+    INSTRUMENT_BASE + code
+  }
+}
 
 ///|
 /// Bit zero of a selector means the underlying sound can pass through.
@@ -26,8 +36,7 @@ fn Costing::follower_maxima(
     }
     let mask : UInt64 = match w[p] {
       0 => 1UL
-      5 => 2UL << (INSTRUMENT_BASE + w[p + 4])
-      6 => 2UL
+      @build.TAG_VOICE => 2UL << pool_of(w[p + 4])
       _ => {
         let mut union : UInt64 = if w[p] == 18 || w[p] == 19 {
           1UL
@@ -44,7 +53,6 @@ fn Costing::follower_maxima(
     mask
   }
   let seen : Map[(Int32, Int32, UInt64), Unit] = Map([])
-  let fallback = INSTRUMENT_BASE + @sound.Instrument::default().number()
   fn visit(
     p : Int32,
     route : Int32,
@@ -61,16 +69,11 @@ fn Costing::follower_maxima(
     seen[state] = ()
     match w[p] {
       0 => ()
-      1 | 2 | 3 | 4 => {
-        let base = match w[p] {
-          1 => INSTRUMENT_BASE + w[p + 4]
-          2 => 0
-          _ => fallback
-        }
+      @build.TAG_NOTE | @build.TAG_CHORD => {
         let mask : UInt64 = if (voices & 1UL) == 0UL {
           voices >> 1
         } else {
-          (voices >> 1) | (1UL << base)
+          (voices >> 1) | (1UL << pool_of(w[p + 4]))
         }
         for pool in 0..<pool_count {
           if (mask & (1UL << pool)) != 0UL {

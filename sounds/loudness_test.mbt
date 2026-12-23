@@ -65,33 +65,23 @@ fn to_db(linear : Double) -> Double {
 test "drum templates are calibrated in both peak and RMS without clipping" {
   let sounds = @sounds.standard()
   let bd = measure_template_levels(
-    sounds
-    .instrument(@sound.Catalog::standard().instrument("bd").unwrap())
-    .patch(),
+    sounds.instrument(@sound.Catalog::standard().find("bd").unwrap()).patch(),
     None,
   )
   let sd = measure_template_levels(
-    sounds
-    .instrument(@sound.Catalog::standard().instrument("sd").unwrap())
-    .patch(),
+    sounds.instrument(@sound.Catalog::standard().find("sd").unwrap()).patch(),
     None,
   )
   let hh = measure_template_levels(
-    sounds
-    .instrument(@sound.Catalog::standard().instrument("hh").unwrap())
-    .patch(),
+    sounds.instrument(@sound.Catalog::standard().find("hh").unwrap()).patch(),
     None,
   )
   let oh = measure_template_levels(
-    sounds
-    .instrument(@sound.Catalog::standard().instrument("oh").unwrap())
-    .patch(),
+    sounds.instrument(@sound.Catalog::standard().find("oh").unwrap()).patch(),
     None,
   )
   let cp = measure_template_levels(
-    sounds
-    .instrument(@sound.Catalog::standard().instrument("cp").unwrap())
-    .patch(),
+    sounds.instrument(@sound.Catalog::standard().find("cp").unwrap()).patch(),
     None,
   )
   for s in [bd, sd, hh, oh, cp] {
@@ -110,23 +100,23 @@ test "drum templates are calibrated in both peak and RMS without clipping" {
 test "instrument templates and sampler voice are calibrated in peak and RMS" {
   let sounds = @sounds.standard()
   let tri = measure_template_levels(
-    sounds.instrument(@sound.Instrument::triangle()).patch(),
+    sounds.instrument(@sound.triangle).patch(),
     Some(261.63),
   )
   let bass = measure_template_levels(
-    sounds.instrument(@sound.Instrument::bass()).patch(),
+    sounds.instrument(@sound.bass).patch(),
     Some(65.41),
   )
   let pad = measure_template_levels(
-    sounds.instrument(@sound.Instrument::pad()).patch(),
+    sounds.instrument(@sound.pad).patch(),
     Some(261.63),
   )
   let pluck = measure_template_levels(
-    sounds.instrument(@sound.Instrument::pluck()).patch(),
+    sounds.instrument(@sound.pluck).patch(),
     Some(261.63),
   )
   let saw = measure_template_levels(
-    sounds.instrument(@sound.Instrument::sawtooth()).patch(),
+    sounds.instrument(@sound.sawtooth).patch(),
     Some(261.63),
   )
   for s in [tri, bass, pad, pluck, saw] {
@@ -222,7 +212,7 @@ test "drum patches respond to shared filter and envelope controls" {
   let sounds = @sounds.standard()
   // Low-pass heavily attenuates bright hi-hat (>7 kHz noise)
   let hh_patch = sounds
-    .instrument(@sound.Catalog::standard().instrument("hh").unwrap())
+    .instrument(@sound.Catalog::standard().find("hh").unwrap())
     .patch()
   let hh_dry = measure_template_with_controls(hh_patch, [])
   let hh_lpf = measure_template_with_controls(hh_patch, [
@@ -232,7 +222,7 @@ test "drum patches respond to shared filter and envelope controls" {
 
   // High-pass heavily attenuates low kick body (60-240 Hz)
   let bd_patch = sounds
-    .instrument(@sound.Catalog::standard().instrument("bd").unwrap())
+    .instrument(@sound.Catalog::standard().find("bd").unwrap())
     .patch()
   let bd_dry = measure_template_with_controls(bd_patch, [])
   let bd_hpf = measure_template_with_controls(bd_patch, [
@@ -242,7 +232,7 @@ test "drum patches respond to shared filter and envelope controls" {
 
   // Longer decay increases snare energy
   let sd_patch = sounds
-    .instrument(@sound.Catalog::standard().instrument("sd").unwrap())
+    .instrument(@sound.Catalog::standard().find("sd").unwrap())
     .patch()
   let sd_dry = measure_template_with_controls(sd_patch, [])
   let sd_long = measure_template_with_controls(sd_patch, [

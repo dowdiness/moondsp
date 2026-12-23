@@ -179,27 +179,24 @@ test("MiniLive completes signals inside control arguments and their methods", as
   await expect(labels.filter({ hasText: /^range$/ })).toHaveCount(0);
 });
 
-test("MiniLive completes the same sounds in s and .s, and offers .s only on notes", async ({ page }) => {
+test("MiniLive completes the same sounds in s and .s, and offers .s after any pattern", async ({ page }) => {
   await page.goto("/");
   // The score language decides, so its completion arrives with the score tools.
   await expect(page.locator("body")).toHaveAttribute("data-authoring", "ready");
   const editor = page.locator(".cm-content");
   const labels = page.locator(".cm-completionLabel");
-  for (const [receiver, offered] of [
-    ['note("C4")', true],
-    ['s("bd") + note("C4")', true],
-    ['silence()', true],
-    ['let lead = note("C4"); lead.fast(2)', true],
-    ['s("bd")', false],
-    ['stack(s("bd"), note("C4"))', false],
-    ['(s("bd") + note("C4")).fast(2)', false],
-    ['let beat = s("bd"); beat', false],
-    ['let beat = s("bd"); let both = stack(beat, note("C4")); both', false],
-  ] as const) {
+  for (const receiver of [
+    'note("C4")',
+    's("bd") + note("C4")',
+    'silence()',
+    'let lead = note("C4"); lead.fast(2)',
+    's("bd")',
+    '(s("bd") + note("C4")).fast(2)',
+    'let beat = s("bd"); let both = stack(beat, note("C4")); both',
+  ]) {
     await replaceCode(page, `${receiver}.`);
     await editor.press("Control+Space");
-    await expect(labels.filter({ hasText: /^gain$/ }), receiver).toBeVisible();
-    await expect(labels.filter({ hasText: /^s$/ }), receiver).toHaveCount(offered ? 1 : 0);
+    await expect(labels.filter({ hasText: /^s$/ }), receiver).toHaveCount(1);
     await editor.press("Escape");
   }
   // After a song, its own methods until it repeats; inside a section, the pattern's.

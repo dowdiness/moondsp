@@ -164,7 +164,7 @@ const factory = factory_catalog();
 const projections = new WeakMap<CatalogHandle, Map<string, NotationProjection>>();
 
 /** Cache the bounded compiler projection, including a rest probe when needed. */
-export function projectNotation(kind: "note" | "drum" | "chord", content: string, catalog = factory): NotationProjection {
+export function projectNotation(kind: "note" | "sound" | "chord", content: string, catalog = factory): NotationProjection {
   let projectionCache = projections.get(catalog);
   if (!projectionCache) projections.set(catalog, projectionCache = new Map());
   const key = `${kind}\u0000${content}`;

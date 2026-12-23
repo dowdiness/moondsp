@@ -104,8 +104,8 @@ test "Player::compile collects and loads samples for @score.sample" {
   let base = @sound.Catalog::standard()
   let sample = base.samples()[0]
   let phrase = @score.stack([
-    @score.sound(sample),
-    @score.sound(sample, pitch=sample.root_pitch().midi() + 7.0),
+    @score.play(sample),
+    @score.play(sample, pitch=sample.root.midi() + 7.0),
   ])
   // Without a loader, start fails with Missing(sample)
   let no_loader = test_player(catalog=base)
@@ -127,11 +127,11 @@ test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-
     "foreign_fx",
     root=try! @moondsp.RootPitch(60.0),
   )
-  let foreign_sample = extended.sample("foreign_fx").unwrap()
+  let foreign_sample = extended.find("foreign_fx").unwrap()
   let player = test_player(catalog=base)
 
   // Foreign sample not in player's catalog
-  try player.compile(@score.sound(foreign_sample)) catch {
+  try player.compile(@score.play(foreign_sample)) catch {
     CompileError::Source(Mistake(_, _)) => ()
     other => raise other
   } noraise {
@@ -164,10 +164,7 @@ test "same-named distinct sections retain their own samples in Cue::samples()" {
   let base = @sound.Catalog::standard()
   let sample = base.samples()[0]
   let song = @song.arrange(
-    [
-      @song.section("A", @score.rest()),
-      @song.section("A", @score.sound(sample)),
-    ],
+    [@song.section("A", @score.rest()), @song.section("A", @score.play(sample))],
     bpm=144.0,
   )
   let player = test_player(catalog=base)
@@ -200,7 +197,7 @@ test "parsed Mini patterns and songs request only actually heard samples" {
   let song_text =
     #|song(section("a", 1, note("C4").s("burst piano_c4")), part("p", "a"))
   let catalog = @sound.Catalog::standard()
-  let burst = catalog.sample("burst").unwrap()
+  let burst = catalog.find("burst").unwrap()
   let store = @moondsp.SampleStore(
     max_entries=@sound.SAMPLE_ENTRIES,
     max_frames=FrameCount(64),
@@ -215,17 +212,17 @@ test "parsed Mini patterns and songs request only actually heard samples" {
     default_test_sampler.to_patch()
   })
   let player = Player(ctx, sounds, load_sample=sample => {
-    guard sample == burst else {
+    guard sample == burst && sample.source is Sample(slot~, ..) else {
       fail("unexpected sample load: " + sample.name())
     }
     assert_true(
       ctx
       .samples()
       .register(
-        id=sample.number(),
+        id=slot,
         FixedArray::make(64, (0.25 : Float)),
         layout=Mono,
-        root_pitch=sample.root_pitch(),
+        root_pitch=sample.root,
       )
       is None,
     )

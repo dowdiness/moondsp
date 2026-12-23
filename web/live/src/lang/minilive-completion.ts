@@ -28,15 +28,11 @@ type Names = Readonly<{
 const NO_NAMES: Names = { calls: [], signals: [], sounds: [], methodsAfter: () => [] };
 
 function namesOf({ vocabulary, methodsAfter }: ScoreLanguage): Names {
-  const { default: preferred, others } = vocabulary.instruments;
   return {
     calls: vocabulary.calls,
     signals: vocabulary.signals,
-    sounds: [
-      ...vocabulary.drums.map(term => termCompletion(term)),
-      termCompletion(preferred, `${preferred.description} (default)`),
-      ...[...others, ...vocabulary.samples].map(term => termCompletion(term)),
-    ],
+    sounds: vocabulary.sounds.map(term => termCompletion(term,
+      term.name === vocabulary.defaultSound ? `${term.description} (default)` : term.description)),
     methodsAfter,
   };
 }

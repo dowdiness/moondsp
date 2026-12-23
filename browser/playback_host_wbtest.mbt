@@ -1,7 +1,14 @@
 ///|
+fn slot_of(sound : @sound.Sound) -> Int32 {
+  match sound.source {
+    Instrument(slot~, ..) | Sample(slot~, ..) => slot
+  }
+}
+
+///|
 /// Each drum's test patch routed through the shared voice channel strip.
 fn test_drum(
-  drum : @sound.Instrument,
+  drum : @sound.Sound,
 ) -> @player.VoicePatch raise @player.VoicePatchError {
   let freq = match drum.name() {
     "bd" => 60.0
@@ -23,13 +30,16 @@ fn test_drum(
 ///|
 /// The test drums, and `voice` for every other instrument.
 fn drums_and(
-  voice : (@sound.Instrument) -> @player.VoicePatch raise @player.VoicePatchError,
-) -> (@sound.Instrument) -> @player.VoicePatch raise @player.VoicePatchError {
-  i => if i.is_pitched() { voice(i) } else { test_drum(i) }
+  voice : (@sound.Sound) -> @player.VoicePatch raise @player.VoicePatchError,
+) -> (@sound.Sound) -> @player.VoicePatch raise @player.VoicePatchError {
+  let drums = [
+    @sound.kick, @sound.snare, @sound.clap, @sound.closed_hat, @sound.open_hat,
+  ]
+  i => if drums.contains(i) { test_drum(i) } else { voice(i) }
 }
 
 ///|
-fn test_voice(_ : @sound.Instrument) -> @player.NoteVoice {
+fn test_voice(_ : @sound.Sound) -> @player.NoteVoice {
   {
     waveform: Sine,
     envelope: @player.Envelope(attack=0.01, decay=0.1, sustain=0.7, release=0.3),
@@ -242,7 +252,7 @@ test ".s plays each note on its instrument's pool" {
       player_init_for_test(
         sounds=Sounds(
           instrument=drums_and(i => {
-            let index = @sound.Instrument::all().search(i).unwrap()
+            let index = @sound.standard_instruments.search(i).unwrap()
             { ..test_voice(i), level: (1 << index).to_double() / 16.0, }.to_patch()
           }),
           sampler=() => test_sampler.to_patch(),
@@ -306,7 +316,7 @@ fn plays_at(player : @player.Player, hz : Double) -> Bool {
 ///|
 fn host_matches_model(ops : Array[Int32]) -> Bool {
   playback_host.state = NoStore
-  let ping = @sound.Catalog::standard().sample("ping").unwrap().number()
+  let ping = slot_of(@sound.Catalog::standard().find("ping").unwrap())
   let mut store : (@moondsp.SampleStore, Double)? = None
   let mut player : @player.Player? = None
   for op in ops[:ops.length().min(16)] {

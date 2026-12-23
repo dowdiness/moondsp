@@ -182,19 +182,26 @@ pub fn project_notation_nodes(
 ) -> Json raise SourceProblem {
   guard content.length() <= 8192 else { raise OverLimit(Length) }
   match kind {
-    "drum" =>
-      project_notation(content, sound_names(catalog), (sound, _) => sound.expr())
+    "sound" =>
+      project_notation(content, sounds_of(catalog), (sound, _) => {
+        @score.PatternExpr(Play(@sound.Note(sound)))
+      })
     "note" =>
       project_notation(content, pitches(), (pitch, _) => {
-        @score.PatternExpr(Note(pitch.midi))
+        @score.PatternExpr(
+          Play({ sound: catalog.default_sound(), pitch: pitch.midi, }),
+        )
       })
     "chord" =>
       project_notation(content, chord_names(), (chord, span) => {
         @score.PatternExpr(
-          Chord(ReadOnlyArray::from_array(chord.default_voiced(span).notes)),
+          Chord(
+            catalog.default_sound(),
+            ReadOnlyArray::from_array(chord.default_voiced(span).notes),
+          ),
         )
       })
-    _ => raise Mistake(0, "kind must be note, drum, or chord")
+    _ => raise Mistake(0, "kind must be note, sound, or chord")
   }
 }
 

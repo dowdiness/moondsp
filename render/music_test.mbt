@@ -83,10 +83,7 @@ test "a sustained note's gain keeps changing after its onset" {
 
 ///|
 test "a song defaults to a full pass with rests, even when it repeats" {
-  let verse = @song.section(
-    "verse",
-    @score.note(60.0, instrument=@sound.Instrument::pluck()),
-  )
+  let verse = @song.section("verse", @score.play(@sound.pluck, pitch=60.0))
   let bridge = @song.section("bridge", @score.rest(), cycles=2)
   let song = @song.arrange([verse, bridge, verse])
   let pass = @render.audio(song, bpm=480.0)
@@ -103,19 +100,19 @@ test "a song defaults to a full pass with rests, even when it repeats" {
 
 ///|
 test "MoonBit and Mini use the same drum and instrument routing" {
-  for sound in @sound.Instrument::all() {
+  for sound in @sound.standard_instruments {
     let direct = @render.audio("s(\"\{sound.name()}\")", length=Frames(513L))
-    let typed = @render.audio(@score.sound(sound), length=Frames(513L))
+    let typed = @render.audio(@score.play(sound), length=Frames(513L))
     assert_true(typed.samples().any(s => s != 0.0))
     assert_true(typed.samples() == direct.samples())
   }
-  for instrument in @sound.Instrument::all() {
+  for instrument in @sound.standard_instruments {
     let direct = @render.audio(
       "note(\"C4\").s(\"\{instrument.name()}\")",
       length=Frames(513L),
     )
     let typed = @render.audio(
-      @score.note(60.0, instrument~),
+      @score.play(instrument, pitch=60),
       length=Frames(513L),
     )
     assert_true(typed.samples().any(s => s != 0.0))
@@ -127,9 +124,9 @@ test "MoonBit and Mini use the same drum and instrument routing" {
 test "the same built-in samples sound in Mini and typed compositions" {
   let catalog = @sound.Catalog::standard()
   for name in ["ping", "burst", "piano_c4", "kalimba_g5"] {
-    let sample = catalog.sample(name[:]).unwrap()
+    let sample = catalog.find(name).unwrap()
     let direct = @render.audio("s(\"\{name}\")", length=Frames(4096L))
-    let typed = @render.audio(@score.sound(sample), length=Frames(4096L))
+    let typed = @render.audio(@score.play(sample), length=Frames(4096L))
     assert_true(energy(typed.samples(), 0, 4096) > 0.01)
     assert_true(typed.samples() == direct.samples())
   }
@@ -167,12 +164,11 @@ test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
 
 ///|
 test "a foreign catalog cannot alias a sample already in the same slot" {
-  let standard = @sound.Catalog::standard().sample_at(0).unwrap()
+  let standard = @sound.Catalog::standard().samples()[0]
   let other = @sound.Catalog::empty()
     .add_sample("outside", root=@moondsp.RootPitch(69.0))
-    .sample_at(0)
-    .unwrap()
-  let music = @score.sound(standard) + @score.sound(other)
+    .samples()[0]
+  let music = @score.play(standard) + @score.play(other)
   try @render.audio(music, length=Frames(128L)) catch {
     @render.RenderError::InvalidSource(_) => ()
     error => raise error
@@ -183,9 +179,9 @@ test "a foreign catalog cannot alias a sample already in the same slot" {
 
 ///|
 test "a non-finite pitch cannot trigger a default note or sample" {
-  let sample = @sound.Catalog::standard().sample("ping").unwrap()
+  let sample = @sound.Catalog::standard().find("ping").unwrap()
   for pitch in [@double.not_a_number, @double.neg_infinity, @double.infinity] {
-    for music in [@score.note(pitch), @score.sound(sample, pitch~)] {
+    for music in [@score.note(pitch), @score.play(sample, pitch~)] {
       try @render.audio(music, length=Frames(128L)) catch {
         @render.RenderError::InvalidSource(_) => ()
         error => raise error
@@ -455,7 +451,7 @@ test "a host can load the needed samples once, outside audio processing" {
   let requested = []
   let p = @player.Player(ctx, @sounds.standard(), load_sample=sample => {
     requested.push(sample.name())
-    if sample.source() is Recorded {
+    if sample.source is Sample(waveform=Recorded, ..) {
       raise HostOffline
     }
     @sounds.load_generated(store, rate, samples=[sample])
@@ -467,8 +463,9 @@ test "a host can load the needed samples once, outside audio processing" {
   cue.start()
   ignore(@render.capture(p, Frames(256)))
   assert_eq(requested, ["ping"])
-  let burst = @sound.Catalog::standard().sample("burst").unwrap()
-  assert_false(store.has(id=burst.number()))
+  let burst = @sound.Catalog::standard().find("burst").unwrap()
+  guard burst.source is Sample(slot~, ..) else { fail("burst is a sample") }
+  assert_false(store.has(id=slot))
   let missing = p.compile("s(\"piano_c4\")")
   try missing.replace() catch {
     Sample(LoadFailed(sample, HostOffline)) =>
@@ -564,7 +561,7 @@ test "the selected use of a shared phrase determines which sample to load" {
   let requested = []
   let player = @player.Player(ctx, @sounds.standard(), load_sample=sample => {
     requested.push(sample.name())
-    if sample.source() is Recorded {
+    if sample.source is Sample(waveform=Recorded, ..) {
       raise HostOffline
     }
     @sounds.load_generated(store, rate, samples=[sample])

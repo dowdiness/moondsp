@@ -212,25 +212,6 @@ pub struct EditTransaction {
 }
 pub fn EditTransaction::EditTransaction(base~ : DraftVersion, edits~ : Array[TextEdit]) -> Self
 
-pub struct InstrumentPreview {
-  pitch : String
-  gate : Double
-}
-pub impl @json.ToJson for InstrumentPreview
-
-pub struct InstrumentTerm {
-  name : String
-  description : String
-  preview : InstrumentPreview
-}
-pub impl @json.ToJson for InstrumentTerm
-
-pub struct Instruments {
-  default : InstrumentTerm
-  others : Array[InstrumentTerm]
-}
-pub impl @json.ToJson for Instruments
-
 #derive(Eq, @debug.Debug)
 pub struct MasterConfig {
   // private fields
@@ -265,7 +246,7 @@ pub struct PatternSlice {
   bpm : Double
   delay : DelayConfig
   master : MasterConfig
-  onsets : ArrayView[(@time.Rational, @sound.Sound, @pattern.Controls)]
+  onsets : ArrayView[(@time.Rational, @sound.Note, @pattern.Controls)]
 }
 
 #non_exhaustive
@@ -314,13 +295,6 @@ pub fn PreparedScore::from_pattern(@score.Pattern, catalog? : @sound.Catalog) ->
 pub fn PreparedScore::from_song(@song.Song[@score.Pattern], repeat? : Bool, catalog? : @sound.Catalog) -> Self raise SourceProblem
 pub fn PreparedScore::info(Self) -> ScoreInfo
 
-pub struct SampleTerm {
-  name : String
-  description : String
-  source : @sound.SampleSource
-}
-pub impl @json.ToJson for SampleTerm
-
 pub struct ScoreInfo {
   // private fields
 }
@@ -331,7 +305,7 @@ pub fn ScoreInfo::end(Self) -> @time.Rational?
 pub fn ScoreInfo::layout(Self) -> ScoreLayout
 pub fn ScoreInfo::master(Self) -> MasterConfig
 pub fn ScoreInfo::outline(Self) -> ArrayView[PartOutline]
-pub fn ScoreInfo::samples(Self) -> ArrayView[@sound.Sample]
+pub fn ScoreInfo::samples(Self) -> ArrayView[@sound.Sound]
 pub fn ScoreInfo::solos(Self) -> Array[Solo]
 pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
 
@@ -363,8 +337,15 @@ pub struct Solo {
 pub fn Solo::belongs_to(Self, ScoreInfo) -> Bool
 pub fn Solo::definition(Self) -> @identity.DefinitionId?
 pub fn Solo::name(Self) -> String?
-pub fn Solo::samples(Self, section? : String) -> ArrayView[@sound.Sample]
+pub fn Solo::samples(Self, section? : String) -> ArrayView[@sound.Sound]
 pub fn Solo::used_in(Self, section? : String) -> Bool
+
+pub struct SoundTerm {
+  name : String
+  description : String
+  source : @sound.Source
+}
+pub impl @json.ToJson for SoundTerm
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourceLimit {
@@ -407,9 +388,8 @@ pub struct TextEdit {
 pub fn TextEdit::TextEdit(from~ : Int32, to~ : Int32, inserted~ : String) -> Self
 
 pub struct Vocabulary {
-  drums : Array[Term]
-  instruments : Instruments
-  samples : Array[SampleTerm]
+  sounds : Array[SoundTerm]
+  default_sound : String
   signals : Array[Term]
   calls : Array[Call]
 }

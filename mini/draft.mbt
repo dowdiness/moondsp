@@ -901,8 +901,8 @@ pub fn Draft::catalog(self : Draft) -> @sound.Catalog {
 }
 
 ///|
-/// New names can reveal atoms in a damaged literal, and `.transpose` depends on
-/// which instruments follow the pitch. Recognize the unchanged text again, preserving the identities of already represented origins.
+/// New names can reveal atoms in a damaged literal. Recognize the unchanged
+/// text again, preserving the identities of already represented origins.
 pub fn Draft::extend_catalog(
   self : Draft,
   next : @sound.Catalog,
@@ -910,14 +910,8 @@ pub fn Draft::extend_catalog(
   guard next.extends_layout(self.catalog) else {
     return Err(InvalidEdit("sample catalog must extend the current layout"))
   }
-  let known = self.catalog.instruments()
   if next.samples().length() == self.catalog.samples().length() &&
-    next.instruments().length() == known.length() &&
-    next
-    .instruments()
-    .iter()
-    .zip(known.iter())
-    .all(pair => pair.0.is_pitched() == pair.1.is_pitched()) {
+    next.instruments().length() == self.catalog.instruments().length() {
     return Ok(self.state())
   }
   Ok(self.advance(self.input, [], next)) catch {

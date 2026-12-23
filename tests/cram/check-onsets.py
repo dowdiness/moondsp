@@ -22,7 +22,7 @@ for seq, row in enumerate(rows):
 if sys.argv[3:] == ["dense"]:
     assert len(rows) == 512 and rows[0]["sample"] == 0 and rows[256]["sample"] == 24000
 else:
-    chord = [("hit", "bd", None)] + [("note", "pluck", p) for p in [60, 60, 64, 67]]
+    chord = [("note", "bd", 60)] + [("note", "pluck", p) for p in [60, 60, 64, 67]]
     expected = [(t, *tone) for t in [0, 48000] for tone in chord]
     expected.append((36000, "play", "piano_c4", 60.5))
     assert sorted((r["sample"], r["kind"], r["sound"], r["pitch"]) for r in rows) == sorted(expected)

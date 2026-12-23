@@ -102,10 +102,6 @@ pub const TAG_FAST : Int32 = 15
 
 pub const TAG_FRAME : Int32 = 10
 
-pub const TAG_HIT : Int32 = 1
-
-pub const TAG_INSTRUMENT : Int32 = 5
-
 pub const TAG_INSTRUMENTS : Int32 = 22
 
 pub const TAG_ITER : Int32 = 26
@@ -124,10 +120,6 @@ pub const TAG_REFERENCE : Int32 = 11
 
 pub const TAG_REV : Int32 = 17
 
-pub const TAG_SAMPLE : Int32 = 2
-
-pub const TAG_SAMPLE_VOICE : Int32 = 6
-
 pub const TAG_SCALAR : Int32 = 24
 
 pub const TAG_SEQUENCE : Int32 = 13
@@ -143,6 +135,8 @@ pub const TAG_SLICE_INDEX : Int32 = 8
 pub const TAG_SLOW : Int32 = 16
 
 pub const TAG_STACK : Int32 = 12
+
+pub const TAG_VOICE : Int32 = 5
 
 pub const TAG_WEIGHTED : Int32 = 14
 
@@ -224,8 +218,6 @@ pub fn incoming(Arena, Int32) -> Program
 
 pub fn inherit_ticks(Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
 
-pub fn instrument(ScoreQuery, Int32, Int32) -> Int32
-
 pub fn is_onset(ScoreQuery, Int32) -> Bool
 
 pub fn is_song(Program) -> Bool
@@ -302,10 +294,6 @@ pub fn retains(Follower, Program) -> Bool
 
 pub fn retire(Follower) -> Unit
 
-pub fn root_instrument(ScoreQuery, Int32) -> Int32
-
-pub fn root_sample(ScoreQuery, Int32) -> Int32
-
 pub fn route_root(FixedArray[Int32], Int32) -> Int32
 
 pub fn route_work(FixedArray[Int32], Int32, ReadOnlyArray[@control.Control]) -> Int32
@@ -346,8 +334,6 @@ pub fn rows(Performance) -> ScoreQuery
 
 pub fn sample(Follower, BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
 
-pub fn sample_number(ScoreQuery, Int32) -> Int32
-
 pub fn score_i64(FixedArray[Int32], Int32) -> Int64
 
 pub fn seal(FixedArray[Int32], Int32) -> Program
@@ -365,6 +351,8 @@ pub fn setting(Arena, Int32) -> Double
 pub fn signal_serial(Follower, @control.Control) -> Int64
 
 pub fn solo(Program, Int64?, (Int32, Int64)?) -> Solo?
+
+pub fn sound(ScoreQuery, Int32) -> Int32
 
 pub fn source_atom(ScoreQuery, Int32) -> Int64
 

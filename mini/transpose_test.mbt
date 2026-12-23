@@ -22,7 +22,7 @@ fn assert_events_equal(
     let b = right[i].event()
     assert_eq(a.whole, b.whole)
     assert_eq(a.part, b.part)
-    assert_eq(a.value.sound, b.value.sound)
+    assert_eq(a.value.note, b.value.note)
   }
 }
 
@@ -62,13 +62,8 @@ test "transpose shifts finished chord voicings and explicit brace voicings in pa
     let b = shifted_events[i].event()
     assert_eq(b.whole, a.whole)
     assert_eq(b.part, a.part)
-    match (a.value.sound, b.value.sound) {
-      (Note(i1, pitch=p1), Note(i2, pitch=p2)) => {
-        assert_eq(i1, i2)
-        assert_eq(p2, p1 + 3.0)
-      }
-      _ => fail("expected pitched notes")
-    }
+    assert_eq(b.value.note.sound, a.value.note.sound)
+    assert_eq(b.value.note.pitch, a.value.note.pitch + 3.0)
   }
   assert_events_equal(
     transpose_query("chord(\"{C4,E4,G4}\").transpose(2)"),
@@ -77,7 +72,11 @@ test "transpose shifts finished chord voicings and explicit brace voicings in pa
 }
 
 ///|
-test "transpose shifts pitched samples identically to note().s(sample)" {
+test "transpose shifts any sound from its root pitch, as note().s(sound) does" {
+  assert_events_equal(
+    transpose_query("s(\"bd bass\").transpose(3)"),
+    transpose_query("note(\"63 39\").s(\"bd bass\")"),
+  )
   assert_events_equal(
     transpose_query("s(\"piano_c6\").transpose(3)"),
     transpose_query("note(\"87\").s(\"piano_c6\")"),
@@ -99,22 +98,10 @@ test "transpose works after slow, inside every and jux, and on reused let bindin
     cycles=2,
   )
   assert_eq(ev_events.length(), 2)
-  match (ev_events[0].event().value.sound, ev_events[1].event().value.sound) {
-    (Note(_, pitch=p0), Note(_, pitch=p1)) => {
-      assert_eq(p0, 67.0)
-      assert_eq(p1, 60.0)
-    }
-    _ => fail("expected notes in every")
-  }
+  assert_eq(ev_events.map(e => e.event().value.note.pitch), [67.0, 60.0])
   let jux_events = transpose_query("note(\"C4\").jux(transpose(12))")
   assert_eq(jux_events.length(), 2)
-  let pitches = jux_events.map(e => {
-    match e.event().value.sound {
-      Note(_, pitch~) => pitch
-      _ => -1.0
-    }
-  })
-  assert_eq(pitches, [60.0, 72.0])
+  assert_eq(jux_events.map(e => e.event().value.note.pitch), [60.0, 72.0])
   let song_src =
     #|let hook = note("B4 D5 A5@4 F#5 G5");
     #|let harmony = chord("Gmaj7 Aadd9").range("F#3 B4").voiceLead().slow(2);
@@ -145,12 +132,9 @@ test "transpose preserves source highlighting origins on original notes" {
 }
 
 ///|
-test "transpose rejects unpitched sounds, out-of-range MIDI, and non-integers with positioned diagnostics" {
+test "transpose rejects out-of-range MIDI, and non-integers with positioned diagnostics" {
   let bad_cases : Array[(String, String)] = [
-    ("s(\"bd\").transpose(3)", "unpitched sound \"bd\""),
-    ("s(\"bd\").transpose(0)", "unpitched sound \"bd\""),
-    ("stack(note(\"C4\"), s(\"bd\")).transpose(3)", "unpitched sound \"bd\""),
-    ("let d = s(\"bd\"); d.transpose(3)", "unpitched sound \"bd\""),
+    ("s(\"bd\").transpose(100)", "MIDI range 0-127"),
     ("note(\"G9\").transpose(1)", "MIDI range 0-127"),
     ("note(\"C-1\").transpose(-1)", "MIDI range 0-127"),
     ("chord(\"{120,124,127}\").transpose(1)", "MIDI range 0-127"),
@@ -259,17 +243,11 @@ test "transpose satisfies identity, composition, invertibility, and pitch-shift 
         assert_eq(moved.whole, orig.whole)
         assert_eq(moved.part, orig.part)
         assert_eq(moved.value.controls, orig.value.controls)
-        match (orig.value.sound, moved.value.sound) {
-          (Note(i1, pitch=p1), Note(i2, pitch=p2)) => {
-            assert_eq(i1, i2)
-            assert_eq(p2, p1 + case.a.to_double())
-          }
-          (Play(s1, pitch=p1), Play(s2, pitch=p2)) => {
-            assert_eq(s1, s2)
-            assert_eq(p2, p1 + case.a.to_double())
-          }
-          _ => fail("expected matching pitched sound")
-        }
+        assert_eq(moved.value.note.sound, orig.value.note.sound)
+        assert_eq(
+          moved.value.note.pitch,
+          orig.value.note.pitch + case.a.to_double(),
+        )
       }
       true
     },

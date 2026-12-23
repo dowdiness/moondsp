@@ -300,7 +300,7 @@ fn ChordMethod::name(self : ChordMethod) -> String {
 priv enum Method {
   Transform(TransformMethod)
   Chord(ChordMethod)
-  /// `.s("…")`, which chooses the instrument of notes.
+  /// `.s("…")`, which chooses the sound of the notes before it.
   Instrument
 }
 
@@ -540,97 +540,33 @@ pub impl ToJson for Term with fn to_json(self) {
 }
 
 ///|
-/// Default note pitch and gate fraction for auditioning an instrument.
-pub struct InstrumentPreview {
-  pitch : String
-  gate : Double
-}
-
-///|
-pub impl ToJson for InstrumentPreview with fn to_json(self) {
-  { "pitch": Json(self.pitch), "gate": Json::number(self.gate) }
-}
-
-///|
-/// An instrument name, description, and default audition parameters.
-pub struct InstrumentTerm {
+/// A sound `s("…")` and `.s("…")` accept.
+pub struct SoundTerm {
   name : String
   description : String
-  preview : InstrumentPreview
+  source : @sound.Source
 }
 
 ///|
-pub impl ToJson for InstrumentTerm with fn to_json(self) {
+pub impl ToJson for SoundTerm with fn to_json(self) {
+  let source = match self.source {
+    Instrument(_) => "instrument"
+    Sample(waveform=Generated(_), ..) => "generated"
+    Sample(waveform=Recorded, ..) => "recorded"
+  }
   {
     "name": Json(self.name),
     "description": Json(self.description),
-    "preview": ToJson::to_json(self.preview),
-  }
-}
-
-///|
-/// The root pitch as `note("…")` writes it, to a thousandth of a semitone.
-fn pitch_text(root : @pitch.RootPitch) -> String {
-  let midi = root.midi()
-  let number = midi.to_int()
-  let thousandths = ((midi - number.to_double()) * 1000.0).round().to_int()
-  if thousandths == 1000 {
-    return (number + 1).to_string()
-  }
-  if thousandths != 0 {
-    return "\{number}.\{thousandths.to_string().pad_start(3, '0')}"
-  }
-  let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-  "\{names[number % 12]}\{number / 12 - 1}"
-}
-
-///|
-fn instrument_preview(instrument : @sound.Instrument) -> InstrumentPreview {
-  let gate = if instrument.name() == "pad" { 0.55 } else { 0.45 }
-  { pitch: pitch_text(instrument.root_pitch()), gate, }
-}
-
-///|
-/// The instruments; `default` is what a note plays without `.s`.
-pub struct Instruments {
-  default : InstrumentTerm
-  others : Array[InstrumentTerm]
-}
-
-///|
-pub impl ToJson for Instruments with fn to_json(self) {
-  {
-    "default": ToJson::to_json(self.default),
-    "others": ToJson::to_json(self.others),
-  }
-}
-
-///|
-/// A sample name and its waveform source.
-pub struct SampleTerm {
-  name : String
-  description : String
-  source : @sound.SampleSource
-}
-
-///|
-pub impl ToJson for SampleTerm with fn to_json(self) {
-  {
-    "name": Json(self.name),
-    "description": Json(self.description),
-    "source": Json(self.source.name()),
+    "source": Json(source),
   }
 }
 
 ///|
 /// Every name a score writes outside the notation in strings (ADR-0023).
 pub struct Vocabulary {
-  /// The instruments that do not follow the pitch, except the default one.
-  drums : Array[Term]
-  /// The other instruments. `s("…")` and `.s("…")` accept every sound here.
-  instruments : Instruments
-  /// Built-in and project samples.
-  samples : Array[SampleTerm]
+  sounds : Array[SoundTerm]
+  /// What a note plays without `.s`.
+  default_sound : String
   signals : Array[Term]
   calls : Array[Call]
 }
@@ -638,9 +574,8 @@ pub struct Vocabulary {
 ///|
 pub impl ToJson for Vocabulary with fn to_json(self) {
   {
-    "drums": ToJson::to_json(self.drums),
-    "instruments": ToJson::to_json(self.instruments),
-    "samples": ToJson::to_json(self.samples),
+    "sounds": ToJson::to_json(self.sounds),
+    "defaultSound": Json(self.default_sound),
     "signals": ToJson::to_json(self.signals),
     "calls": ToJson::to_json(self.calls),
   }
@@ -650,41 +585,24 @@ pub impl ToJson for Vocabulary with fn to_json(self) {
 pub fn vocabulary(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> Vocabulary {
-  let slot = @sound.Instrument::default().number()
-  let default = catalog.instrument_at(slot).unwrap()
-  let instrument = (instrument : @sound.Instrument) => {
-    name: instrument.name(),
-    description: instrument.description().unwrap_or("host instrument"),
-    preview: instrument_preview(instrument),
-  }
   {
-    drums: catalog
-    .instruments()
-    .iter()
-    .filter(other => !other.is_pitched() && other != default)
-    .map(drum => Term::{
-      name: drum.name(),
-      description: drum.description().unwrap_or("host instrument"),
-    })
-    .collect(),
-    instruments: {
-      default: instrument(default),
-      others: catalog
-      .instruments()
-      .iter()
-      .filter(other => other.is_pitched() && other != default)
-      .map(instrument)
-      .collect(),
-    },
-    samples: catalog
-    .samples()
-    .map(sample => {
-      name: sample.name(),
-      description: sample
-      .description()
-      .unwrap_or("local recording, MIDI \{sample.root_pitch().midi()}"),
-      source: sample.source(),
-    }),
+    sounds: [
+      for sound in catalog.sounds() => {
+        {
+          name: sound.name(),
+          description: sound
+          .description()
+          .unwrap_or(
+            match sound.source {
+              Instrument(_) => "host instrument"
+              Sample(_) => "local recording, MIDI \{sound.root.midi()}"
+            },
+          ),
+          source: sound.source,
+        }
+      }
+    ],
+    default_sound: catalog.default_sound().name(),
     signals: @score.SignalShape::all().map(shape => {
       name: shape.name(),
       description: signal_shape_description(shape),
@@ -1022,7 +940,7 @@ fn Method::signature(self : Method) -> Signature {
     Transform(transform) => transform.signature()
     Chord(chord) => chord.signature()
     Instrument =>
-      signature("play notes on an instrument or sample", required=[
+      signature("play the notes before it with other sounds", required=[
         argument("sounds", Sounds),
       ])
   }

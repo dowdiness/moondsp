@@ -4,10 +4,10 @@ test "whole-score follower maxima respect patch keys, route forks and selector r
     pool_count,
     [Gain],
   )
-  let bass = INSTRUMENT_BASE + @sound.Instrument::bass().number()
-  let pad = INSTRUMENT_BASE + @sound.Instrument::pad().number()
-  let plain = INSTRUMENT_BASE + @sound.Instrument::default().number()
-  let kick = INSTRUMENT_BASE + @sound.Instrument::kick().number()
+  let bass = INSTRUMENT_BASE + @sound.bass.code()
+  let pad = INSTRUMENT_BASE + @sound.pad.code()
+  let plain = INSTRUMENT_BASE + @sound.default_sound.code()
+  let kick = INSTRUMENT_BASE + @sound.kick.code()
   keys[bass] = [Pan, Pan]
   keys[pad] = []
   let text =

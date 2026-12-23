@@ -104,82 +104,88 @@ fn sampler_voice() -> @player.SamplerVoice {
 }
 
 ///|
-/// The sound of each synth instrument. The oscillators are not band-limited, so
-/// the brighter waveforms sit behind a low-pass default. Triangle, the
-/// default, has 24 voices for a 5-note chord × 4 layers of jux/stereo, so
-/// fewer steals click; the others have 12, a 5-note chord under `.jux`.
-let standard_note_voices : ReadOnlyArray[@player.NoteVoice] = [
-  // 0: triangle (default: 24 voices for 5-note chord x 4 jux/stereo layers)
-  {
-    waveform: Triangle,
-    envelope: @player.Envelope(
-      attack=0.002,
-      decay=0.8,
-      sustain=0.08,
-      release=0.02,
+/// The oscillators are not band-limited, so the brighter waveforms sit behind a
+/// low-pass default. Triangle, the default sound, has 24 voices for a 5-note
+/// chord × 4 layers of jux/stereo, so fewer steals click; the others have 12, a
+/// 5-note chord under `.jux`.
+let instrument_patches : ReadOnlyArray[
+  (@sound.Sound, () -> @player.VoicePatch raise @player.VoicePatchError),
+] = [
+  (@sound.kick, kick_patch),
+  (@sound.snare, snare_patch),
+  (@sound.clap, clap_patch),
+  (@sound.closed_hat, closed_hihat_patch),
+  (@sound.open_hat, open_hihat_patch),
+  (
+    @sound.triangle,
+    note_voice(
+      Triangle,
+      @player.Envelope(attack=0.002, decay=0.8, sustain=0.08, release=0.02),
+      @player.Filter(cutoff_hz=8000.0),
+      level=0.5,
+      voices=24,
     ),
-    lowpass: @player.Filter(cutoff_hz=8000.0),
-    level: 0.5,
-    voices: 24,
-  },
-  // 1: bass
-  {
-    waveform: Saw,
-    envelope: @player.Envelope(
-      attack=0.003,
-      decay=0.3,
-      sustain=0.6,
-      release=0.08,
+  ),
+  (
+    @sound.bass,
+    note_voice(
+      Saw,
+      @player.Envelope(attack=0.003, decay=0.3, sustain=0.6, release=0.08),
+      @player.Filter(cutoff_hz=700.0, q=1.2),
+      level=0.45,
     ),
-    lowpass: @player.Filter(cutoff_hz=700.0, q=1.2),
-    level: 0.45,
-    voices: 12,
-  },
-  // 2: pad
-  {
-    waveform: Saw,
-    envelope: @player.Envelope(attack=0.4, decay=1.2, sustain=0.7, release=0.9),
-    lowpass: @player.Filter(cutoff_hz=1800.0),
-    level: 0.26,
-    voices: 12,
-  },
-  // 3: pluck
-  {
-    waveform: Square,
-    envelope: @player.Envelope(attack=0.001, decay=0.18, release=0.12),
-    lowpass: @player.Filter(cutoff_hz=3000.0),
-    level: 0.42,
-    voices: 12,
-  },
-  // 4: sawtooth
-  {
-    waveform: Saw,
-    envelope: @player.Envelope(
-      attack=0.005,
-      decay=0.2,
-      sustain=0.7,
-      release=0.12,
+  ),
+  (
+    @sound.pad,
+    note_voice(
+      Saw,
+      @player.Envelope(attack=0.4, decay=1.2, sustain=0.7, release=0.9),
+      @player.Filter(cutoff_hz=1800.0),
+      level=0.26,
     ),
-    lowpass: @player.Filter(cutoff_hz=6000.0),
-    level: 0.34,
-    voices: 12,
-  },
+  ),
+  (
+    @sound.pluck,
+    note_voice(
+      Square,
+      @player.Envelope(attack=0.001, decay=0.18, release=0.12),
+      @player.Filter(cutoff_hz=3000.0),
+      level=0.42,
+    ),
+  ),
+  (
+    @sound.sawtooth,
+    note_voice(
+      Saw,
+      @player.Envelope(attack=0.005, decay=0.2, sustain=0.7, release=0.12),
+      @player.Filter(cutoff_hz=6000.0),
+      level=0.34,
+    ),
+  ),
 ]
 
 ///|
-/// The patch of a built-in instrument. The drums come first, in slot order, and
-/// go through the same channel strip as synths and samples.
-fn instrument_patch(
-  instrument : @sound.Instrument,
-) -> @player.VoicePatch raise @player.VoicePatchError {
-  match instrument.number() {
-    0 => kick_patch()
-    1 => snare_patch()
-    2 => clap_patch()
-    3 => closed_hihat_patch()
-    4 => open_hihat_patch()
-    slot => standard_note_voices[slot - 5].to_patch()
+fn note_voice(
+  waveform : @moondsp.Waveform,
+  envelope : @player.Envelope,
+  lowpass : @player.Filter,
+  level~ : Double,
+  voices~ : Int32 = 12,
+) -> () -> @player.VoicePatch raise @player.VoicePatchError {
+  () => {
+    @player.NoteVoice::{ waveform, envelope, lowpass, level, voices, }.to_patch()
   }
+}
+
+///|
+fn instrument_patch(
+  sound : @sound.Sound,
+) -> @player.VoicePatch raise @player.VoicePatchError {
+  guard instrument_patches.iter().find_first(entry => entry.0 == sound)
+    is Some((_, build)) else {
+    abort("no patch for the built-in instrument \{sound.name()}")
+  }
+  build()
 }
 
 ///|
