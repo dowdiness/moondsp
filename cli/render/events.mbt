@@ -31,7 +31,10 @@ priv struct OnsetBlock {
   mut used : Int32
   mut previous : Int32
   frames : FixedArray[Int32]
-  sounds : FixedArray[@sound.Sound]
+  drums : FixedArray[@sound.Drum]
+  instruments : FixedArray[@sound.Instrument]
+  samples : FixedArray[@sound.Sample?]
+  pitches : FixedArray[Double]
   playbacks : FixedArray[@player.OnsetPlayback]
   part_indices : FixedArray[Int32]
   repetitions : FixedArray[Int64]
@@ -55,7 +58,10 @@ fn OnsetBlock::OnsetBlock(info : @mini.ScoreInfo) -> OnsetBlock {
     used: 0,
     previous: 0,
     frames: FixedArray::make(capacity, 0),
-    sounds: FixedArray::make(capacity, Hit(Kick)),
+    drums: FixedArray::make(capacity, Kick),
+    instruments: FixedArray::make(capacity, @sound.Instrument::default()),
+    samples: FixedArray::make(capacity, None),
+    pitches: FixedArray::make(capacity, 0.0 / 0.0),
     playbacks: FixedArray::make(capacity, @player.OnsetPlayback::empty()),
     part_indices: FixedArray::make(capacity, -1),
     repetitions: FixedArray::make(capacity, 0L),
@@ -77,7 +83,10 @@ fn OnsetBlock::record(
   self.used += 1
   if i < self.frames.length() {
     self.frames[i] = frame
-    self.sounds[i] = event.sound()
+    self.drums[i] = event.drum()
+    self.instruments[i] = event.instrument()
+    self.samples[i] = event.sample()
+    self.pitches[i] = event.pitch()
     self.playbacks[i] = event.playback()
     self.part_indices[i] = event.part_index()
     self.repetitions[i] = event.repetition()
@@ -116,12 +125,32 @@ async fn OnsetBlock::drain(
     let base = i * @player.MAX_BINDING_DEPTH
     let serials = self.layer_serials[base:base + self.layer_counts[i]]
     let layers = resolve_layers(seq, self.definitions, serials)
-    emit(
-      onset_line(seq, frame, self.sounds[i], part, layers, self.playbacks[i]),
+    let sound = resolve_sound(
+      self.drums[i],
+      self.instruments[i],
+      self.samples[i],
+      self.pitches[i],
     )
+    emit(onset_line(seq, frame, sound, part, layers, self.playbacks[i]))
     self.previous = frame
   }
   self.used = 0
+}
+
+///|
+fn resolve_sound(
+  drum : @sound.Drum,
+  instrument : @sound.Instrument,
+  sample : @sound.Sample?,
+  pitch : Double,
+) -> @sound.Sound {
+  if pitch.is_nan() {
+    Hit(drum)
+  } else if sample is Some(s) {
+    Play(s, pitch~)
+  } else {
+    Note(instrument, pitch~)
+  }
 }
 
 ///|

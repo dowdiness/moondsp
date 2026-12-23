@@ -10,7 +10,22 @@ fn push_test_onset(
   block.used += 1
   if i < block.frames.length() {
     block.frames[i] = frame
-    block.sounds[i] = sound
+    match sound {
+      Hit(drum) => {
+        block.drums[i] = drum
+        block.samples[i] = None
+        block.pitches[i] = 0.0 / 0.0
+      }
+      Note(instrument, pitch~) => {
+        block.instruments[i] = instrument
+        block.samples[i] = None
+        block.pitches[i] = pitch
+      }
+      Play(sample, pitch~) => {
+        block.samples[i] = Some(sample)
+        block.pitches[i] = pitch
+      }
+    }
     block.playbacks[i] = playback
   }
 }
@@ -23,7 +38,10 @@ fn empty_onset_block() -> OnsetBlock {
     used: 0,
     previous: 0,
     frames: FixedArray::make(capacity, 0),
-    sounds: FixedArray::make(capacity, Hit(Kick)),
+    drums: FixedArray::make(capacity, Kick),
+    instruments: FixedArray::make(capacity, @sound.Instrument::default()),
+    samples: FixedArray::make(capacity, None),
+    pitches: FixedArray::make(capacity, 0.0 / 0.0),
     playbacks: FixedArray::make(capacity, @player.OnsetPlayback::empty()),
     part_indices: FixedArray::make(capacity, -1),
     repetitions: FixedArray::make(capacity, 0L),

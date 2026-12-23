@@ -377,6 +377,24 @@ pub fn Onset::pitch(self : Onset) -> Double {
 }
 
 ///|
+/// Borrowed drum for `Hit` onsets without allocating a `Sound` wrapper.
+pub fn Onset::drum(self : Onset) -> @sound.Drum {
+  self.drum
+}
+
+///|
+/// Borrowed instrument for `Note` onsets without allocating a `Sound` wrapper.
+pub fn Onset::instrument(self : Onset) -> @sound.Instrument {
+  self.instrument
+}
+
+///|
+/// Borrowed sample for `Play` onsets without allocating a `Sound` wrapper.
+pub fn Onset::sample(self : Onset) -> @sound.Sample? {
+  self.sample
+}
+
+///|
 pub fn Onset::sound(self : Onset) -> @sound.Sound {
   if self.pitch.is_nan() {
     Hit(self.drum)

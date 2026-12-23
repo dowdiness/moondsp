@@ -110,12 +110,15 @@ pub struct Onset {
 pub fn Onset::atom(Self) -> Int64
 pub fn Onset::definition_count(Self) -> Int32
 pub fn Onset::definition_serial(Self, Int32) -> Int64
+pub fn Onset::drum(Self) -> @sound.Drum
 pub fn Onset::epoch(Self) -> Int64
 pub fn Onset::frame(Self) -> Int64
+pub fn Onset::instrument(Self) -> @sound.Instrument
 pub fn Onset::part_index(Self) -> Int32
 pub fn Onset::pitch(Self) -> Double
 pub fn Onset::playback(Self) -> OnsetPlayback
 pub fn Onset::repetition(Self) -> Int64
+pub fn Onset::sample(Self) -> @sound.Sample?
 pub fn Onset::sound(Self) -> @sound.Sound
 pub fn Onset::source_start(Self) -> Double
 pub fn Onset::write_binding_serials(Self, Array[Double], Int32, Int32) -> Int32
