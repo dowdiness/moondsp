@@ -442,7 +442,7 @@ fn Parser::validate_transpose(
               if !@pitch.RootPitch::is_valid(shifted) {
                 raise Mistake(
                   method_at,
-                  "transpose(\{delta}) shifts sample \"\{sample.name()}\" out of MIDI range 0-127",
+                  "transposing by \{delta} semitones shifts sample \"\{sample.name()}\" out of MIDI range 0-127",
                 )
               }
             }
@@ -454,7 +454,7 @@ fn Parser::validate_transpose(
           if !@pitch.RootPitch::is_valid(shifted) {
             raise Mistake(
               method_at,
-              "transpose(\{delta}) shifts note \"\{pitch.text}\" out of MIDI range 0-127",
+              "transposing by \{delta} semitones shifts note \"\{pitch.text}\" out of MIDI range 0-127",
             )
           }
         })
@@ -465,7 +465,7 @@ fn Parser::validate_transpose(
             if shifted < 0L || shifted > 127L {
               raise Mistake(
                 method_at,
-                "transpose(\{delta}) shifts chord pitch \{midi} out of MIDI range 0-127",
+                "transposing by \{delta} semitones shifts chord pitch \{midi} out of MIDI range 0-127",
               )
             }
           }

@@ -147,6 +147,8 @@ fn build_pattern_expr_graph(
   live : FixedArray[Bool],
 ) -> LoweredGraph raise SourceProblem {
   let binding_counters : Map[String, Int32] = Map([])
+  let ref_ids : Map[Int32, @identity.PatternNodeId] = Map([])
+  let memo : Map[(Int32, Int64), @score.PatternExpr] = Map([])
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
   let expr_pos : Map[@score.PatternExpr, Int32] = Map([])
   let leaf_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
@@ -166,10 +168,15 @@ fn build_pattern_expr_graph(
     frame_spans[expr] = span
   }
 
-  for i, expr in expressions {
-    if !live[i] {
-      continue
+  fn lower(
+    id : ExprId,
+    delta : Int64,
+  ) -> @score.PatternExpr raise SourceProblem {
+    let key = (id.0, delta)
+    if memo.get(key) is Some(cached) {
+      return cached
     }
+    let expr = expressions[id.0]
     let at = expr.span.start
     let lowered : @score.PatternExpr = match expr.node {
       Silence => @score.PatternExpr(Combine(Silence))
@@ -178,11 +185,22 @@ fn build_pattern_expr_graph(
           sound,
           span,
         ) => {
-          let leaf = match sound {
-            Drum(drum) => @score.PatternExpr(Hit(drum))
-            Sample(sample) => @score.PatternExpr(Sample(sample))
+          match sound {
+            Drum(drum) => record_leaf(@score.PatternExpr(Hit(drum)), span)
+            Sample(sample) =>
+              if delta == 0L {
+                record_leaf(@score.PatternExpr(Sample(sample)), span)
+              } else {
+                let note = record_leaf(
+                  @score.PatternExpr(
+                    Note(sample.root_pitch().midi() + delta.to_double()),
+                  ),
+                  span,
+                )
+                expr_pos[note] = span.start
+                @score.PatternExpr(Instruments(note, Leaf(Sample(sample))))
+              }
           }
-          record_leaf(leaf, span)
         })
         record_frame(literal, syntax.content)
         literal
@@ -191,7 +209,12 @@ fn build_pattern_expr_graph(
         let literal = lower_notation_with_positions(syntax, expr_pos, (
           pitch,
           span,
-        ) => record_leaf(@score.PatternExpr(Note(pitch.midi)), span))
+        ) => {
+          record_leaf(
+            @score.PatternExpr(Note(pitch.midi + delta.to_double())),
+            span,
+          )
+        })
         record_frame(literal, syntax.content)
         literal
       }
@@ -200,10 +223,15 @@ fn build_pattern_expr_graph(
           chord,
           span,
         ) => {
-          record_leaf(
-            @score.PatternExpr(Chord(ReadOnlyArray::from_array(chord.notes))),
-            span,
-          )
+          let notes = if delta == 0L {
+            ReadOnlyArray::from_array(chord.notes)
+          } else {
+            let shift = delta.to_int()
+            ReadOnlyArray::makei(chord.notes.length(), j => {
+              chord.notes[j] + shift
+            })
+          }
+          record_leaf(@score.PatternExpr(Chord(notes)), span)
         })
         record_frame(literal, syntax.content)
         literal
@@ -212,14 +240,23 @@ fn build_pattern_expr_graph(
         @score.PatternExpr(
           Combine(
             Stack(
-              ReadOnlyArray::from_array(children.map(child => nodes[child.0])),
+              ReadOnlyArray::from_array(
+                children.map(child => lower(child, delta)),
+              ),
             ),
           ),
         )
       Reference(name, definition) => {
-        let id = binding_node_id(binding_counters, name)
+        let site = match ref_ids.get(id.0) {
+          Some(existing) => existing
+          None => {
+            let created = binding_node_id(binding_counters, name)
+            ref_ids[id.0] = created
+            created
+          }
+        }
         let node = @score.PatternExpr(
-          Reference(id, nodes[definition.body.0], label=Some(name)),
+          Reference(site, lower(definition.body, delta), label=Some(name)),
         )
         ref_spans[node] = expr.span
         node
@@ -231,12 +268,13 @@ fn build_pattern_expr_graph(
             Sample(sample) => Sample(sample)
           }
         })
-        @score.PatternExpr(Instruments(nodes[base.0], voices))
+        @score.PatternExpr(Instruments(lower(base, delta), voices))
       }
-      Apply(id, transform) => {
-        let base = nodes[id.0]
+      Apply(child, transform) =>
         match transform {
-          Timing(timing) =>
+          Transpose(semitones) => lower(child, delta + semitones.to_int64())
+          Timing(timing) => {
+            let base = lower(child, delta)
             match timing {
               Fast(scale) => @score.PatternExpr(Combine(Fast(base, scale)))
               Slow(scale) => @score.PatternExpr(Combine(Slow(base, scale)))
@@ -254,104 +292,33 @@ fn build_pattern_expr_graph(
                   @score.PatternExpr(Combine(Ply(base, n)))
                 }
             }
-          Transpose(semitones) =>
-            if semitones == 0 {
-              base
-            } else {
-              let shifted_memo : Map[@score.PatternExpr, @score.PatternExpr] = Map([],
-              )
-              fn shift(
-                node : @score.PatternExpr,
-              ) -> @score.PatternExpr raise SourceProblem {
-                if shifted_memo.get(node) is Some(cached) {
-                  return cached
-                }
-                let result : @score.PatternExpr = match node.kind {
-                  Note(midi) =>
-                    @score.PatternExpr(Note(midi + semitones.to_double()))
-                  Chord(notes) =>
-                    @score.PatternExpr(
-                      Chord(
-                        ReadOnlyArray::makei(notes.length(), i => {
-                          notes[i] + semitones
-                        }),
-                      ),
-                    )
-                  Sample(sample) => {
-                    let note = @score.PatternExpr(
-                      Note(sample.root_pitch().midi() + semitones.to_double()),
-                    )
-                    if leaf_spans.get(node) is Some(span) {
-                      leaf_spans[note] = span
-                    }
-                    if expr_pos.get(node) is Some(pos) {
-                      expr_pos[note] = pos
-                    }
-                    @score.PatternExpr(Instruments(note, Leaf(Sample(sample))))
-                  }
-                  Hit(drum) =>
-                    raise Internal(
-                      "unvalidated transpose reached drum \"\{drum.name()}\"",
-                    )
-                  Combine(structure) =>
-                    @score.PatternExpr(Combine(structure.map(shift)))
-                  Reference(site, target, label~) =>
-                    @score.PatternExpr(Reference(site, shift(target), label~))
-                  Jux(left, right) =>
-                    @score.PatternExpr(Jux(shift(left), shift(right)))
-                  Instruments(inner, voices) =>
-                    @score.PatternExpr(Instruments(shift(inner), voices))
-                  Slice(inner, indices, count) =>
-                    @score.PatternExpr(Slice(shift(inner), indices, count))
-                  SetControl(inner, setting) =>
-                    @score.PatternExpr(SetControl(shift(inner), setting))
-                  ModulateControl(inner, provider, key) =>
-                    @score.PatternExpr(
-                      ModulateControl(shift(inner), provider, key),
-                    )
-                }
-                if !(node.kind is Sample(_)) {
-                  if leaf_spans.get(node) is Some(span) {
-                    leaf_spans[result] = span
-                  }
-                }
-                if frame_spans.get(node) is Some(span) {
-                  frame_spans[result] = span
-                }
-                if ref_spans.get(node) is Some(span) {
-                  ref_spans[result] = span
-                }
-                if signal_spans.get(node) is Some(entry) {
-                  signal_spans[result] = entry
-                }
-                if expr_pos.get(node) is Some(pos) {
-                  expr_pos[result] = pos
-                }
-                shifted_memo[node] = result
-                result
-              }
-              shift(base)
-            }
-          Degrade(p) => @score.PatternExpr(Combine(Degrade(base, p, None)))
+          }
+          Degrade(p) =>
+            @score.PatternExpr(Combine(Degrade(lower(child, delta), p, None)))
           Every(n, changed) =>
-            @score.PatternExpr(Combine(Every(base, nodes[changed.0], n)))
-          Jux(changed) => @score.PatternExpr(Jux(base, nodes[changed.0]))
+            @score.PatternExpr(
+              Combine(Every(lower(child, delta), lower(changed, delta), n)),
+            )
+          Jux(changed) =>
+            @score.PatternExpr(Jux(lower(child, delta), lower(changed, delta)))
           Slice(count, syntax) => {
             let indices = lower_notation_to_pattern_tree(syntax, (index, _) =>
               index)
-            @score.PatternExpr(Slice(base, indices, count))
+            @score.PatternExpr(Slice(lower(child, delta), indices, count))
           }
           Control(key, Number(value)) => {
             let setting = @pattern.ControlSetting(key, value) catch {
               error => raise Mistake(0, Show::to_string(error))
             }
-            @score.PatternExpr(SetControl(base, setting))
+            @score.PatternExpr(SetControl(lower(child, delta), setting))
           }
           Control(key, Steps(syntax)) => {
             let values = lower_notation_to_pattern_tree(syntax, (n, _) => {
               @score.ControlInput::Value(n.value)
             })
-            @score.PatternExpr(ModulateControl(base, values, key))
+            @score.PatternExpr(
+              ModulateControl(lower(child, delta), values, key),
+            )
           }
           Control(key, Signal(signal)) => {
             let provider : @score.PatternTree[@score.ControlInput] = Leaf(
@@ -362,18 +329,26 @@ fn build_pattern_expr_graph(
                 rate=signal.rate,
               ),
             )
-            let node = @score.PatternExpr(ModulateControl(base, provider, key))
+            let node = @score.PatternExpr(
+              ModulateControl(lower(child, delta), provider, key),
+            )
             let sig_pos = signal.span.map(s => s.start).unwrap_or(at)
             signal_spans[node] = (signal.span, sig_pos)
             node
           }
         }
-      }
     }
     if !expr_pos.contains(lowered) {
       expr_pos[lowered] = at
     }
-    nodes[i] = lowered
+    memo[key] = lowered
+    lowered
+  }
+
+  for i, _ in expressions {
+    if live[i] {
+      nodes[i] = lower(ExprId(i), 0L)
+    }
   }
   { nodes, expr_pos, leaf_spans, frame_spans, ref_spans, signal_spans, }
 }
