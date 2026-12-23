@@ -25,10 +25,12 @@ played at a pitch. Only the player needs to know what makes them sound.
 > `s("name")` plays a sound at its root pitch. `note("…")` chooses the pitch.
 > `.s("name")` replaces the sound and keeps the pitch.
 
-- A catalog holds one kind of entry, `Sound`: a name, a root pitch, and a
-  `Source`. The source is an instrument, with a voice pool and declared
-  controls, or a sample, with a waveform. The built-in ones are values such as
-  `@sound.kick`.
+- A `Sound` is what a score names: a name, a root pitch and a place in a
+  catalog. The built-in ones are values such as `@sound.kick`, and mean the same
+  in every bank.
+- What only the player needs is in the catalog's entry for the sound, not in the
+  sound: the declared controls in an `Instrument`, the waveform in a `Sample`.
+  A loader takes a `Sample`, so it cannot be given an instrument.
 - An event is a `Note`: a sound at a pitch. There is no event without a pitch.
   An onset reports the pitch also when the voice ignores it.
 - The root pitch is C2 for `bass`, the recorded pitch for a sample, and C4 for
@@ -39,8 +41,10 @@ played at a pitch. Only the player needs to know what makes them sound.
   others. If none of the sounds declares it, that is a mistake.
 - `@score.sound("bd")` finds a sound by its name and can fail. `@score.play`
   takes the sound itself, which is how a score plays a host's own. A bank plays
-  it if the entry has the same name, slot and root, and still declares every
-  control that the sound declares.
+  it if it has an equal sound in the same place.
+- A control in a score keeps its declaration, because its number means another
+  control in another bank. A bank that does not declare the same one refuses the
+  score.
 - Which sounds are drums is a choice of the editor, for its step matrix, colours
   and tabs. The score language does not know.
 
@@ -54,8 +58,10 @@ played at a pitch. Only the player needs to know what makes them sound.
   it, to the same root pitch.
 - **Refuse `.s` after `s`**, to catch a sound chosen twice. The outer `.s` wins
   over an inner one already, so this would be the one exception.
-- **Keep instruments and samples as two types.** Every score would match on
-  them, though only the player treats them differently.
+- **Keep instruments and samples as two types in a score.** Every score would
+  match on them, though only the player treats them differently.
+- **Keep the controls in the sound.** The same sound would be a different value
+  after its patch is replaced, and `==` could not say whether a bank has it.
 
 SFZ describes a drum as a region whose `pitch_keytrack` is 0, and Strudel gives
 each synthesizer its own default note.
@@ -69,5 +75,5 @@ each synthesizer its own default note.
 - `s("bass")` was a mistake and now plays C2.
 - A host's drum patch that binds `Note` now receives the root pitch. It used to
   keep the default written in the patch.
-- Replacing the patch of a sample, or loading a recording for an instrument, is
-  an error when it runs. The types used to exclude both.
+- Replacing the patch of a sample is an error when it runs, the one for a sound
+  that the bank does not have.

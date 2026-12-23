@@ -18,7 +18,7 @@ names, roots, descriptions and sources; position determines the slot.
 `SampleName::parse` excludes drums and instruments. `RootPitch::from_midi`
 accepts fractional MIDI in 0–127. Mini owns the spelling of notes.
 
-`Catalog::empty()` contains no samples. `Catalog::standard()` is the starting
+`Catalog::standard()` is the starting
 point for both hosts and the default for standalone Mini calls. Lookup uses
 only the supplied snapshot, never a second search in the standard catalog.
 Replace `Sample::all` and `Sample::parse` with `catalog.samples()` and

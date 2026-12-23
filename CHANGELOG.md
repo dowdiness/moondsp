@@ -58,18 +58,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `s("bd?")` and `.degradeBy` after `s("…")` drop other events.
   - `@sound.Sound` replaces `Drum`, `Instrument`, `Sample` and the old `Sound`.
     The built-in sounds are values: `@sound.kick`, `@sound.bass`,
-    `@sound.default_sound`, and `@sound.standard_instruments`. What makes a
-    sound is `sound.source`, and its root pitch is `sound.root`.
+    `@sound.default_sound`, and `@sound.standard_instruments`. The root pitch is
+    `sound.root`.
   - An event holds a `@sound.Note`, a sound and its pitch, in `ScoreEvent.note`.
   - `@score.sound("bd")` replaces `@score.hit(Kick)`, `@score.sample` and
     `UnknownSample`. `@score.play(sound, pitch=60)` plays a sound you hold, and
     replaces `@score.note(60, instrument~)`.
-  - `Catalog::find`, `samples`, `instruments` and `sounds` read a catalog.
+  - `Catalog::find` and `sounds` give the sounds of a catalog. `instruments` and
+    `samples` list its entries: `@sound.Instrument` has the declared controls,
+    `@sound.Sample` the waveform and the number in the store, and both have the
+    `sound`. `cue.samples()`, `load_sample` and `register_pcm` take the entry, so
+    a name is `sample.sound.name()`.
+  - `Sounds::catalog()` cannot fail and takes no `base`. Add local samples to its
+    result. `Sounds::find_instrument` is `sounds.catalog().find`, and
+    `Sounds::catalog_buffer()` is `CatalogBuffer(catalog=sounds.catalog())`.
+    `ConflictingVoiceName` is gone.
+  - `Catalog::empty` is gone, and `DuplicateName` replaces `ReservedName`.
   - `Sounds(instrument~, sampler~)` builds the drums with `instrument~`, and
     `Sounds::drum` is gone. `InvalidInstrumentVoice` and `InvalidInstrument`
     replace `InvalidDrumVoice` and `InvalidDrum`. A drum patch that binds `Note`
-    now receives C4. Registering a recording for an instrument raises
-    `NotASample`.
+    now receives C4.
   - An onset has one `sound()` and always a `pitch()`. In the event log of
     `moondsp render`, a drum is a `"note"` at pitch 60, and `"hit"` is gone.
   - `@mini.vocabulary()` lists every sound in `sounds`, each with its `source`,
@@ -86,6 +94,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   documented, from its voice to the score.
 - Fixed `Draft::extend_catalog`, which ignored a catalog that added only
   instruments.
+- Fixed the error for too many control reads, which called a host's instrument
+  `pool #11` instead of its name.
 - Add dependency-free leaf packages `euclid` (`EuclidMask`, `EuclidError`,
   `MAX_STEPS`) and `random` (`RandomStream`, `draw_pair_u53`), replacing
   `internal/degrade` ([#667](https://github.com/dowdiness/moondsp/issues/667)).
@@ -236,8 +246,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     or the value is out of range.
   - **Breaking (`control`):** `OnsetParam` and `FollowParam` carry the
     instrument: `OnsetParam(0, instrument=Some(1))`. Added
-    `Control::on_instrument`, `Patch::rename_keys` and
-    `Catalog::declared_control`. A `VoicePatch` that binds one control of two
+    `Control::on_instrument`, `Patch::rename_keys` and `Catalog::declares`.
+    `@pattern.ControlSetting` is gone. A `VoicePatch` that binds one control of two
     instruments raises `AmbiguousControl`.
 
 - **Carry validated fractional `RootPitch` from the catalog to DSP (#627):**
