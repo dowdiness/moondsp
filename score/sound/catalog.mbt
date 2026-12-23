@@ -247,17 +247,6 @@ pub fn Catalog::add_sample(
 }
 
 ///|
-/// Whether one of these instruments declares `spec`. A control is known by its
-/// whole declaration: another bank can give its number to another control.
-pub fn Catalog::declares(self : Catalog, spec : ControlSpec) -> Bool {
-  spec.key
-  is (OnsetParam(_, instrument=Some(slot))
-  | FollowParam(_, instrument=Some(slot))) &&
-  self.instruments.get(slot) is Some(instrument) &&
-  instrument.controls.contains(spec)
-}
-
-///|
 /// Register a host-defined instrument in this catalog's single sound namespace.
 /// `s("name")` plays it at `root`.
 pub fn Catalog::add_instrument(

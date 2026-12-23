@@ -485,7 +485,11 @@ test "a sound means the same in every bank, whatever its patch declares" {
   let cutoff = bank.instrument(@sound.bass).unwrap().control("cutoff").unwrap()
   let score = @score.Pattern::from_expr(
     @score.PatternExpr(
-      SetControl(@score.play(@sound.bass).expr(), Declared(cutoff), 0.9),
+      SetControl(
+        @score.play(@sound.bass).expr(),
+        Declared(@sound.bass, cutoff),
+        0.9,
+      ),
     ),
   )
   let refusal = catalog => {
@@ -520,6 +524,44 @@ test "notes and chords take the controls of the default sound" {
     }
     ignore(@mini.PreparedScore::from_pattern(score, catalog~))
   }
+}
+
+///|
+fn level_up_to(max : Double) -> ReadOnlyArray[@sound.ControlSpec] raise {
+  let table = @sound.ControlTableBuilder()
+  ignore(table.add("level", ownership=VoiceOnset, max~, default=0.0))
+  table.finish()
+}
+
+///|
+test "a declared control belongs to one sound" {
+  let declared = level_up_to(1.0)
+  let standard = @sound.Catalog::standard()
+  let plate_bank = standard.add_instrument("plate", controls=declared)
+  let other_bank = standard.add_instrument("other", controls=declared)
+  let plate = plate_bank.find("plate").unwrap()
+  let other = other_bank.find("other").unwrap()
+  // The same declaration in the same place, so only the sound tells them apart.
+  let level = plate_bank.instrument(plate).unwrap().control("level").unwrap()
+  assert_eq(other_bank.instrument(other).unwrap().control("level"), Some(level))
+  let refusal = sound => {
+    let score = @score.Pattern::from_expr(
+      @score.PatternExpr(
+        SetControl(@score.play(other).expr(), Declared(sound, level), 0.9),
+      ),
+    )
+    try @mini.PreparedScore::from_pattern(score, catalog=other_bank) catch {
+      Mistake(_, message) => message
+      error => raise error
+    } noraise {
+      _ => "accepted"
+    }
+  }
+  assert_eq(refusal(other), "accepted")
+  assert_eq(
+    refusal(plate),
+    "this catalog does not declare the same control 'level'",
+  )
 }
 
 ///|

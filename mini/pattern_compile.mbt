@@ -424,8 +424,9 @@ fn require_control(
         }
       }
     }
-    Declared(spec) => {
-      guard catalog.declares(spec) else {
+    Declared(sound, spec) => {
+      guard catalog.instrument(sound) is Some(instrument) &&
+        instrument.controls.contains(spec) else {
         raise Mistake(
           0,
           "this catalog does not declare the same control '\{spec.name()}'",

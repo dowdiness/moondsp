@@ -233,8 +233,8 @@ pub(all) enum ControlInput {
 pub(all) enum ScoreControl {
   /// One that every sound has.
   Common(@control.Control)
-  /// One that an instrument declares.
-  Declared(@sound.ControlSpec)
+  /// One that the instrument behind this sound declares.
+  Declared(@sound.Sound, @sound.ControlSpec)
 }
 
 ///|
@@ -242,7 +242,7 @@ pub(all) enum ScoreControl {
 pub fn ScoreControl::key(self : ScoreControl) -> @control.Control {
   match self {
     Common(key) => key
-    Declared(spec) => spec.key()
+    Declared(_, spec) => spec.key()
   }
 }
 

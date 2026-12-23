@@ -372,7 +372,7 @@ fn Parser::resolve_named_control(
     if self.catalog.instrument(sound) is Some(instrument) &&
       instrument.control(param_name) is Some(spec) {
       steps.push(
-        Control(Declared(spec), argument.read_spec(spec, sound.name())),
+        Control(Declared(sound, spec), argument.read_spec(spec, sound.name())),
       )
     }
   }

@@ -108,7 +108,7 @@ pub fn ReferenceBinding::ReferenceBinding(definition_id~ : @identity.DefinitionI
 
 pub(all) enum ScoreControl {
   Common(@control.Control)
-  Declared(@sound.ControlSpec)
+  Declared(@sound.Sound, @sound.ControlSpec)
 }
 pub fn ScoreControl::key(Self) -> @control.Control
 
