@@ -758,6 +758,16 @@ test "one param sets a control of the same name on every instrument" {
 }
 
 ///|
+test "naming a stack keeps the events that drop after a param" {
+  let layers = "stack(note(\"c4*8\").s(\"first\"), note(\"e4*8\").s(\"first\"), s(\"bd*8\"))"
+  assert_same_audio(
+    two_tones(),
+    "\{layers}.param(\"level\", 0.9).degradeBy(0.5)",
+    "let a = \{layers}; a.param(\"level\", 0.9).degradeBy(0.5)",
+  )
+}
+
+///|
 test "a replaced instrument keeps its controls to itself" {
   let sounds = two_tones()
   guard sounds.find_instrument("second") is Some(second) else {

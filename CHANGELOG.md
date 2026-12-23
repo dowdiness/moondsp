@@ -62,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `"instruments"`.
 - `.param` works after `s("…")`. It skips sounds that do not declare the control.
   If none does, it is a mistake.
+- Fixed `.param` on a `stack`, which made a later `.degradeBy` drop other events
+  than for the same stack named with `let`.
 - [Adding an instrument](render/README.mbt.md#add-your-own-instrument) is
   documented, from its voice to the score.
 - Fixed `Draft::extend_catalog`, which ignored a catalog that added only

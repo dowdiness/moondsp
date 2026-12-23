@@ -380,19 +380,6 @@ fn Parser::note_voices(self : Parser, pattern : ExprId) -> NoteVoices {
 }
 
 ///|
-/// Whether `child` has a sound for the control `param_name`: any note, or a
-/// sound written with `s` that declares it.
-fn Parser::takes_named_control(
-  self : Parser,
-  child : ExprId,
-  param_name : String,
-) -> Bool {
-  let { chosen, named, .. } = self.note_voices(child)
-  !chosen.is_empty() ||
-  named.iter().any(inst => inst.resolve_control(param_name[:]) is Some(_))
-}
-
-///|
 /// The control `param_name` of each instrument that notes of `child` may play.
 /// A chosen instrument must declare it and take the value. One that is only
 /// kept takes the value when it can.
@@ -544,18 +531,6 @@ fn Parser::resolve_transform(
     Degrade(p) => Degrade(p)
     Control(key, argument) => Control(key, argument.read(key, self.warnings))
     NamedControl(param_name, name_at, argument) => {
-      if self.expressions[child.0].node is Stack(children) &&
-        self.takes_named_control(child, param_name) {
-        let mapped = children.map(branch => {
-          guard self.takes_named_control(branch, param_name) else { branch }
-          self.resolve_transform(
-            span,
-            branch,
-            NamedControl(param_name, name_at, argument),
-          )
-        })
-        return self.append_expression(span, Stack(mapped))
-      }
       let steps = self.resolve_named_control(
         child, param_name, name_at, argument,
       )
