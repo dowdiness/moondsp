@@ -743,7 +743,12 @@ fn NotationCursor::read_pitch(
       }
     }
   } noraise {
-    midi => { text: self.input[start:self.pos].to_owned(), midi, }
+    midi => {
+      guard !midi.is_inf() else {
+        raise self.mistake(start, "note number is too large")
+      }
+      { text: self.input[start:self.pos].to_owned(), midi, }
+    }
   }
   if !self.ends_word() {
     self.reject_pitch_signal(start)
@@ -1032,29 +1037,9 @@ fn NotationCursor::read_ident(self : NotationCursor) -> String {
 fn NotationCursor::read_number(
   self : NotationCursor,
 ) -> Double raise SourceProblem {
-  let start = self.pos
-  if !self.at_end() && self.input[self.pos] == '-' {
-    self.pos += 1
+  guard decimal_at(self.input, self.pos) is Some((value, end)) else {
+    raise self.mistake(self.pos, "expected number")
   }
-  let mut has_digit = false
-  while !self.at_end() &&
-        self.input[self.pos] >= '0' &&
-        self.input[self.pos] <= '9' {
-    self.pos += 1
-    has_digit = true
-  }
-  if !self.at_end() && self.input[self.pos] == '.' {
-    self.pos += 1
-    while !self.at_end() &&
-          self.input[self.pos] >= '0' &&
-          self.input[self.pos] <= '9' {
-      self.pos += 1
-      has_digit = true
-    }
-  }
-  guard has_digit else {
-    self.pos = start
-    raise self.mistake(start, "expected number")
-  }
-  parse_double_manual(self.input, start, self.pos)
+  self.pos = end
+  value
 }

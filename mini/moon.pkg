@@ -13,9 +13,11 @@ import {
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
   "moonbitlang/core/bench",
+  "moonbitlang/core/double",
   "moonbitlang/core/json",
   "moonbitlang/core/list",
   "moonbitlang/core/set",
+  "moonbitlang/core/string",
 }
 
 import {
