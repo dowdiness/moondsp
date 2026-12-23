@@ -40,3 +40,39 @@ test "a number past the range of a Double is refused, not a crash" {
     assert_true(refused, msg=source)
   }
 }
+
+///|
+test "a signal range reaches exactly the written ends" {
+  for
+    case in [
+      ("-0.97,1.15", "pan signal reaches 1.15, "),
+      ("-1,1.2", "pan signal reaches 1.2, "),
+      // Composed ranges are computed, and read without a stray last digit.
+      ("0,1).range(0.7,1.1).range(-0.1,1.3", "pan signal reaches 1.44, "),
+      // Just past the edge is still said to be past it.
+      ("0,1.0000000000000002", "pan signal reaches 1.0000000000000002, "),
+    ] {
+    let (range, text) = case
+    let warnings = @mini.Draft("s(\"bd\").pan(sine.range(\{range}))").warnings()
+    assert_eq(warnings.length(), 1)
+    assert_true(
+      warnings[0].message().has_prefix(text),
+      msg=warnings[0].message(),
+    )
+  }
+}
+
+///|
+test "an infinite tempo is refused where it is written" {
+  let digits = "9".repeat(400)
+  try
+    @mini.parse_song(
+      "song(bpm(\{digits}), section(\"a\", 1, s(\"bd\")), part(\"p\", \"a\"))",
+    )
+  catch {
+    Mistake(_, message) => assert_true(message.has_prefix("bpm() requires"))
+    problem => raise problem
+  } noraise {
+    _ => fail("accepted an infinite tempo")
+  }
+}

@@ -266,11 +266,11 @@ fn Parser::read_control_value(
         let to = self.read_number()
         self.skip_whitespace()
         self.expect_close_paren(open_at)
-        // Ranges compose: the new range maps the current one.
-        let span = to - from
-        let next_low = from + span * low
-        high = from + span * high
-        low = next_low
+        // Ranges compose: the new range maps the current one. Weighting both
+        // ends gives exactly the written numbers at 0 and 1.
+        let map = unit => from * (1.0 - unit) + to * unit
+        low = map(low)
+        high = map(high)
       }
       Fast => {
         let factor = self.read_positive_factor(

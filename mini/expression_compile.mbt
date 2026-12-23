@@ -131,37 +131,55 @@ fn control_signal_warning(
   if min_val >= least && max_val <= greatest {
     return None
   }
+  let min_text = signal_end_text(min_val, least, greatest)
+  let max_text = signal_end_text(max_val, least, greatest)
   match key {
     Gain =>
       if min_val < least && max_val > greatest {
         Some(
-          "gain signal range \{min_val} to \{max_val} exceeds 0 to 1; voices reject negative gain and values above unity may clip",
+          "gain signal range \{min_text} to \{max_text} exceeds 0 to 1; voices reject negative gain and values above unity may clip",
         )
       } else if min_val < least {
         Some(
-          "gain signal reaches \{min_val}, below 0; voices reject negative gain",
+          "gain signal reaches \{min_text}, below 0; voices reject negative gain",
         )
       } else {
-        Some("gain signal reaches \{max_val}, above unity (1) and may clip")
+        Some("gain signal reaches \{max_text}, above unity (1) and may clip")
       }
     Pan =>
       if min_val < least && max_val > greatest {
         Some(
-          "pan signal range \{min_val} to \{max_val} exceeds -1 to 1; voices reject pan outside -1 to 1",
+          "pan signal range \{min_text} to \{max_text} exceeds -1 to 1; voices reject pan outside -1 to 1",
         )
       } else if min_val < least {
         Some(
-          "pan signal reaches \{min_val}, past the left edge (-1); voices reject pan outside -1 to 1",
+          "pan signal reaches \{min_text}, past the left edge (-1); voices reject pan outside -1 to 1",
         )
       } else {
         Some(
-          "pan signal reaches \{max_val}, past the right edge (1); voices reject pan outside -1 to 1",
+          "pan signal reaches \{max_text}, past the right edge (1); voices reject pan outside -1 to 1",
         )
       }
     _ =>
       Some(
-        "\{key} signal range \{min_val} to \{max_val} exceeds its documented range (\{least} to \{greatest})",
+        "\{key} signal range \{min_text} to \{max_text} exceeds its documented range (\{least} to \{greatest})",
       )
+  }
+}
+
+///|
+/// A signal's end for a person. Composed ranges leave a stray last digit, so
+/// the shorter `Float` text stands in when it names the same number to twelve
+/// digits and lies on the same side of the range the warning is about.
+fn signal_end_text(value : Double, least : Double, greatest : Double) -> String {
+  let text = "\{Float::from_double(value)}"
+  let short = @string.parse_double(text) catch { _ => return "\{value}" }
+  if (short - value).abs() <= value.abs() * 1.0e-12 &&
+    (short < least) == (value < least) &&
+    (short > greatest) == (value > greatest) {
+    text
+  } else {
+    "\{value}"
   }
 }
 

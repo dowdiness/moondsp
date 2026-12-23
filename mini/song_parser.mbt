@@ -316,7 +316,7 @@ fn Parser::parse_bpm(
   let value = self.read_number()
   self.skip_whitespace()
   self.expect_close_paren(open_at)
-  guard value > 0.0 else {
+  guard value > 0.0 && !value.is_inf() else {
     raise Mistake(item_start, "bpm() requires a positive number, got \{value}")
   }
   value
