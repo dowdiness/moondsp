@@ -155,6 +155,7 @@ pub struct Controls {
   // private fields
 }
 pub fn Controls::fixed(ControlMap) -> Self
+pub fn Controls::keys(Self) -> Array[@control.Control]
 pub fn Controls::placed(Self, Placement) -> Self raise QueryError
 pub fn Controls::signal_source(Self, @control.Control) -> @identity.SourceAtomId?
 pub fn Controls::trace(Self, @control.Control) -> ControlTrace?

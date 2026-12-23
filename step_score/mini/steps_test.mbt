@@ -382,6 +382,52 @@ test "drum controls are refused even when an automation starts without a value" 
 }
 
 ///|
+test "a control that an instrument declares is refused, not dropped" {
+  let table = @sound.ControlTableBuilder()
+  let hardness = table.add(
+    "hardness",
+    ownership=VoiceOnset,
+    max=1.0,
+    default=0.0,
+  )
+  let pressure = table.add(
+    "pressure",
+    ownership=VoiceFollow,
+    max=1.0,
+    default=0.0,
+  )
+  let catalog = @sound.Catalog::standard().add_instrument(
+    "bell",
+    controls=table.finish(),
+  )
+  let slot = Some(catalog.instruments().length() - 1)
+  for
+    row in [
+      ("param(\"hardness\", 0.9)", hardness),
+      ("param(\"hardness\", \"0.9\")", hardness),
+      ("param(\"pressure\", sine)", pressure),
+      ("param(\"pressure\", \"~ 0.9\")", pressure),
+    ] {
+    let (call, control) = row
+    try
+      @mini.lower_steps(
+        "s(\"bell\").\{call}",
+        shape=@step_score.GridShape(steps_per_cycle=1, cycles=1),
+        catalog~,
+      )
+    catch {
+      @mini.UnsupportedControl(found, at) => {
+        assert_eq(found, control.on_instrument(slot))
+        assert_eq(at, @time.Rational(0L, 1L))
+      }
+      other => fail("expected an unsupported control, got \{Repr(other)}")
+    } noraise {
+      _ => fail("\{call} was dropped")
+    }
+  }
+}
+
+///|
 test "unsupported score material is refused" {
   let shape = @step_score.GridShape(steps_per_cycle=4, cycles=1)
   let refusals : Array[(String, @mini.LoweringError)] = [

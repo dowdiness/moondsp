@@ -297,6 +297,19 @@ pub fn Controls::values(self : Controls) -> ControlMap {
 }
 
 ///|
+/// Every control the event sets, with those that follow a bus holding no value
+/// at the onset.
+pub fn Controls::keys(self : Controls) -> Array[@control.Control] {
+  let keys = self.values.values.keys().collect()
+  for binding in self.bindings {
+    if !keys.contains(binding.key) {
+      keys.push(binding.key)
+    }
+  }
+  keys
+}
+
+///|
 /// Follow the event when a placement moves it.
 pub fn Controls::placed(
   self : Controls,

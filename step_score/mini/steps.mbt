@@ -38,16 +38,12 @@ pub fn lower_steps(
   }
   let rows = Array::make(shape.slot_count(), None)
   let subdivisions = shape.steps_per_cycle.to_int64()
-  let control_keys = @control.Control::all()
   for (onset, note, controls) in pattern.onsets {
     guard note.pitch == note.sound.root.midi() else {
       raise UnsupportedPitch(note, onset)
     }
-    let values = controls.values()
-    for key in control_keys {
-      if values.get(key) is Some(_) || controls.trace(key) is Some(_) {
-        raise UnsupportedControl(key, onset)
-      }
+    if controls.keys() is [key, ..] {
+      raise UnsupportedControl(key, onset)
     }
     // A reduced onset's denominator must divide subdivisions per cycle.
     // Divide first; the resulting index is strictly below the table length.
