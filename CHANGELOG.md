@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Fixed `Draft::extend_catalog`, which ignored a catalog that added only
+  instruments.
 - Add dependency-free leaf packages `euclid` (`EuclidMask`, `EuclidError`,
   `MAX_STEPS`) and `random` (`RandomStream`, `draw_pair_u53`), replacing
   `internal/degrade` ([#667](https://github.com/dowdiness/moondsp/issues/667)).

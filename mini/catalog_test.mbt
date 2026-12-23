@@ -235,3 +235,19 @@ test "parsed Mini pattern rejects foreign catalog sample with same name and slot
   }
   assert_true(from_mini_voice is Err(Mistake(_, _)))
 }
+
+///|
+test "a draft learns instruments added after it was written" {
+  let catalog = @sound.Catalog::standard().add_instrument("reed")
+  let draft = @mini.Draft("note(\"c4\").s(\"reed\")")
+  assert_true(draft.state().diagnostic() is Some(_))
+  guard draft.extend_catalog(catalog) is Ok(state) else {
+    fail("the catalog extends the standard one")
+  }
+  assert_true(state.diagnostic() is None)
+  // Hearing that nothing changed leaves the draft as it is.
+  guard draft.extend_catalog(catalog) is Ok(same) else {
+    fail("the same catalog is accepted")
+  }
+  assert_eq(same.version(), state.version())
+}
