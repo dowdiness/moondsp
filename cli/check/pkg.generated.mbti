@@ -13,6 +13,8 @@ import {
 // Values
 pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
 
+pub fn one_line(StringView) -> String
+
 pub fn player(sample_rate~ : Int32, block_size~ : Int32, catalog? : @sound.Catalog) -> @player.Player raise PlayerSetupError
 
 // Errors

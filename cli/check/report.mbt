@@ -116,7 +116,7 @@ fn Refusal::to_json(self : Refusal) -> Json {
 ///|
 /// `path:line:column: warning: message`, the line editors can jump from.
 pub fn Warning::to_text(self : Warning, path~ : String) -> String {
-  let { position: { line, column, .. }, message } = self
+  let { position: { line, column, .. }, message, } = self
   "\{path}:\{line}:\{column}: warning: \{message}"
 }
 
@@ -159,19 +159,22 @@ pub fn Report::to_json(self : Report, path~ : String) -> Json {
 
 ///|
 pub fn Report::to_text(self : Report, path~ : String) -> String {
-  match self.verdict {
+  let lines = match self.verdict {
     Accepted(accepted) => {
       let score = accepted.cue.score()
-      let lines = [
+      [
         "\{path}: ok (\{kind_name(score.kind())}, \{score.bpm()} bpm)",
+        ..accepted.warnings.map(warning => warning.to_text(path~)),
       ]
-      for warning in accepted.warnings {
-        lines.push(warning.to_text(path~))
-      }
-      lines.join("\n")
     }
-    Refused(Unready(Mistake(position, message))) =>
-      "\{path}:\{position.line}:\{position.column}: \{message}"
-    Refused(refusal) => "\{path}: \{refusal.message()}"
+    Refused(Unready(Mistake({ line, column, .. }, message))) =>
+      ["\{path}:\{line}:\{column}: \{message}"]
+    Refused(Unready(OverLimit(_) as problem)) => {
+      let lines = problem.message().split("\n").map(StringView::to_owned)
+      let first = lines.next().unwrap_or("")
+      ["\{path}: \{first}", ..lines]
+    }
+    Refused(refusal) => ["\{path}: \{refusal.message()}"]
   }
+  lines.map(line => one_line(line)).join("\n")
 }

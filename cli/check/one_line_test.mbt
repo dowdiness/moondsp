@@ -1,0 +1,59 @@
+///|
+test "one line keeps readable text and escapes breaks and controls" {
+  for
+    case in [
+      (
+        "曲/café 🎹 'a' \"b\" C:\\x.mini", "曲/café 🎹 'a' \"b\" C:\\x.mini",
+      ),
+      ("a\u{1b}[31mb", "a\\u{1b}[31mb"),
+      ("a\nb\r\tc", "a\\nb\\r\\tc"),
+      ("\u{7f}\u{9b}\u{202e}\u{2028}", "\\u{7f}\\u{9b}\\u{202e}\\u{2028}"),
+    ] {
+    let (text, line) = case
+    assert_eq(@check.one_line(text), line)
+  }
+}
+
+///|
+fn report_text(source : String, path : String) -> String raise {
+  let report : @check.Report = {
+    sample_rate: 48000,
+    block_size: 128,
+    verdict: live(source),
+  }
+  report.to_text(path~)
+}
+
+///|
+/// Every line must be one the report wrote: none may start as a forgery does.
+fn assert_no_forged_line(source : String, path : String) -> Unit raise {
+  let text = report_text(source, path)
+  assert_false(text.contains("\u{1b}"), msg=text)
+  assert_false(
+    text.split("\n").any(line => line.has_prefix("x.mini:1:1: warning")),
+    msg=text,
+  )
+}
+
+///|
+test "paths, names and quoted source cannot forge a report line" {
+  let forged = "a\u{1b}[31m\nx.mini:1:1: warning: forged"
+  assert_no_forged_line("s(\"bd\").gain(2)", forged)
+  // An error that quotes the source.
+  assert_no_forged_line("note(\"60\").voiceLead(\"\{forged}\")", "-")
+  // An over-limit report writes real line breaks around the section names.
+  let sections = [
+    for i in 1..<3 => "section(\"\{forged}\{i}\", 4, s(\"bd*256\"))"
+  ].join(", ")
+  let parts = [
+    for i in 0..<120 => "part(\"p\{i}\", \"\{forged}\{i % 2 + 1}\", 0)"
+  ].join(", ")
+  let source = "song(\{sections}, \{parts})"
+  assert_true(
+    report_text(source, "-").contains(
+      "\n  heaviest contributors:\n    - section ",
+    ),
+  )
+  assert_no_forged_line(source, "-")
+  assert_no_forged_line(source, forged)
+}

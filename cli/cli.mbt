@@ -140,7 +140,7 @@ priv enum Exit {
 
 ///|
 fn failure(message : String) -> Exit {
-  Failed("error: \{message}")
+  Failed(@check.one_line("error: \{message}"))
 }
 
 ///|
@@ -183,7 +183,7 @@ async fn print_report(
       } else {
         "; already written: " + written.map(path => "'\{path}'").join(", ")
       }
-      print_failure("error: \{message}\{kept}")
+      print_failure(@check.one_line("error: \{message}\{kept}"))
     }
   } noraise {
     _ => status
@@ -222,7 +222,10 @@ async fn dispatch() -> Exit {
     Parsed(matches) => matches
     Help(text) | Version(text) =>
       return Printed(text.trim_end().to_owned(), written=[])
-    Failed(error) => return Failed("\{error}".trim_end().to_owned())
+    Failed(error) => {
+      let lines = "\{error}".trim_end().split("\n")
+      return Failed(lines.map(line => @check.one_line(line)).join("\n"))
+    }
   }
   match matches.subcommand {
     Some(("check", matches)) => run_check(matches)

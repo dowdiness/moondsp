@@ -379,5 +379,5 @@ pub fn Rendering::to_text(
       lines.push(message)
     }
   })
-  lines.join("\n")
+  lines.map(line => @check.one_line(line)).join("\n")
 }

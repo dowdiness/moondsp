@@ -246,6 +246,16 @@ error: cannot write 'missing/song.wav': No such file or directory
 [1]
 ```
 
+A control character in a path shows as an escape, in reports and in errors.
+
+```mooncram
+$ odd="$(printf 'a\033[31m\nb.mini')" && echo 's("bd")' > "$TMPDIR/$odd" && (cd "$TMPDIR" && main.exe check "$odd" && main.exe render --cycles 1 "$odd" | head -n 1 && main.exe check "no-$odd" 2>&1)
+a\u{1b}[31m\nb.mini: ok (pattern, 120 bpm)
+a\u{1b}[31m\nb.mini: pattern, 120 bpm, 2.00 s
+error: cannot read 'no-a\u{1b}[31m\nb.mini': No such file or directory
+[1]
+```
+
 A report that cannot be written fails, and names the files already written.
 
 ```mooncram

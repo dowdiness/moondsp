@@ -204,7 +204,7 @@ fn OfflineRender::OfflineRender(
   ending~ : @offline.Ending,
   layers~ : Bool = false,
 ) -> OfflineRender raise RenderFailure {
-  let { player, cue, warnings } = accepted
+  let { player, cue, warnings, } = accepted
   let score = cue.score()
   let rate = @transport.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")

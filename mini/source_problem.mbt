@@ -48,14 +48,16 @@ pub(all) enum BudgetSource {
 }
 
 ///|
+/// Section names are any quoted text, so they are escaped: the line breaks of
+/// a budget report are only its own.
 pub impl Show for BudgetSource with fn output(self, logger) {
   match self {
-    Section(name~) => logger <+ "section \"\{name}\""
+    Section(name~) => logger <+ "section \{name.escape()}"
     Layer(section=Some(section), name~) =>
-      logger <+ "section \"\{section}\" (layer \"\{name}\")"
-    Layer(section=None, name~) => logger <+ "layer \"\{name}\""
+      logger <+ "section \{section.escape()} (layer \{name.escape()})"
+    Layer(section=None, name~) => logger <+ "layer \{name.escape()}"
     StackBranch(section=Some(section), index~) =>
-      logger <+ "section \"\{section}\" (layer #\{index})"
+      logger <+ "section \{section.escape()} (layer #\{index})"
     StackBranch(section=None, index~) => logger <+ "layer #\{index}"
     PoolFollowers(pool~) => logger <+ "pool \"\{pool}\" followers"
   }
