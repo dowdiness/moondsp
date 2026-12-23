@@ -43,7 +43,7 @@ test "a number past the range of a Double is refused where it is written" {
 }
 
 ///|
-test "a signal range reaches exactly the written ends" {
+test "a warning gives the written ends of a signal range" {
   for
     case in [
       ("-0.97,1.15", "pan signal reaches 1.15, "),
@@ -57,6 +57,30 @@ test "a signal range reaches exactly the written ends" {
     assert_true(
       warnings[0].message().has_prefix(text),
       msg=warnings[0].message(),
+    )
+  }
+}
+
+///|
+test "a composed signal range keeps its admitted ends, and a finite width" {
+  // The upper end is 0.85 + 0.05 * 3, which is in room()'s domain.
+  let accepted = "s(\"bd\").room(sine.range(0,3).range(0.85,0.9))"
+  assert_eq(@mini.Draft(accepted).state().diagnostic(), None)
+  let large = "9".repeat(308)
+  for
+    case in [
+      ("range(-\{large},\{large})", 18),
+      // Each range is narrow enough alone.
+      ("range(-1,1).range(0,\{large})", 30),
+      ("range(0,\{large}).range(0,\{large})", 336),
+    ] {
+    let (range, at) = case
+    assert_eq(
+      @mini.Draft("s(\"bd\").gain(sine.\{range})")
+      .state()
+      .diagnostic()
+      .map(d => d.problem()),
+      Some(Mistake(at, "range() is too wide")),
     )
   }
 }

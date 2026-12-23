@@ -108,8 +108,7 @@ fn scaled_signal(
   low : Double,
   high : Double,
 ) -> (@pattern.SignalTime) -> Double {
-  let span = high - low
-  time => low + span * shape.value_at(time)
+  time => @control.interpolate(low, high, shape.value_at(time))
 }
 
 ///|

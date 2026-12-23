@@ -266,11 +266,19 @@ fn Parser::read_control_value(
         let to = self.read_number()
         self.skip_whitespace()
         self.expect_close_paren(open_at)
-        // Ranges compose: the new range maps the current one. Weighting both
-        // ends gives exactly the written numbers at 0 and 1.
-        let map = unit => from * (1.0 - unit) + to * unit
-        low = map(low)
-        high = map(high)
+        // Interpolation needs a finite width, here and when it plays.
+        fn check_width(from : Double, to : Double) -> Unit raise SourceProblem {
+          let width = to - from
+          guard !width.is_nan() && !width.is_inf() else {
+            raise Mistake(method_start, "range() is too wide")
+          }
+        }
+
+        check_width(from, to)
+        // Ranges compose: the new range maps the current one.
+        low = @control.interpolate(from, to, low)
+        high = @control.interpolate(from, to, high)
+        check_width(low, high)
       }
       Fast => {
         let factor = self.read_positive_factor(

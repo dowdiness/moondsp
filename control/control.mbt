@@ -420,3 +420,21 @@ pub fn Control::documented_range(self : Control) -> (Double, Double)? {
     | FollowParam(_, ..) => None
   }
 }
+
+///|
+/// The value at `unit` on the line from `low` at 0 to `high` at 1: how a
+/// signal's `.range(low, high)` reads, both where it is compiled and where it
+/// plays. It is exactly `high` at 1, and rounding never takes it past `high`
+/// before 1. `high - low` must be finite.
+pub fn interpolate(low : Double, high : Double, unit : Double) -> Double {
+  let value = low + (high - low) * unit
+  if unit == 1.0 {
+    high
+  } else if unit > 1.0 {
+    value
+  } else if low <= high {
+    value.min(high)
+  } else {
+    value.max(high)
+  }
+}
