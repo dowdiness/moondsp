@@ -83,6 +83,9 @@ one waveform. The callback installs the missing waveform and returns
 `replace` outside the audio callback. If either fails, the current
 performance stays in place.
 
+A store belongs to one catalog. It knows a waveform only by its slot, so a store
+filled for another catalog plays the wrong recordings.
+
 | Failure at start or replacement | What to check |
 |---|---|
 | `Sample(Missing(sample))` | Install the waveform or supply a loader. |

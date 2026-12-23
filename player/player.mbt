@@ -27,6 +27,9 @@ pub struct Player {
 /// which sound makes no voice pool, or that the scheduler cannot run that
 /// format. With a loader, start and replace are control-thread operations.
 /// Neither process nor transport ever calls the loader.
+///
+/// The store in `ctx` must belong to the catalog: it knows a waveform only by
+/// `Sample.slot`, so one filled for another catalog plays the wrong recordings.
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,

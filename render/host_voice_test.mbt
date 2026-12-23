@@ -501,6 +501,11 @@ test "a description can change without touching scores or patches" {
   assert_eq(audio_max_diff(play(plain), play(described)), 0.0)
   let read = @mini.PlaybackInput::text("s(\"tick\")", catalog=plain.catalog())
   @render.player(sounds=described).compile(read).start()
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  @player.Player(ctx, described, catalog=plain.catalog()).compile(read).start()
 }
 
 ///|
