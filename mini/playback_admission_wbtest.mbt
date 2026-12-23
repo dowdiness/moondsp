@@ -899,3 +899,30 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
   assert_eq(song_detail.budget, QueryDepth)
   assert_eq(song_detail.heaviest[0].source, Layer(section=None, name="a40"))
 }
+
+///|
+test "a budget error names a host's own instrument" {
+  let catalog = @sound.Catalog::standard().add_instrument("tick")
+  let source = "note(\"C4 E4 G4\").s(\"tick\").lpf(sine.range(400, 2400).slow(4))"
+  let pools = ReadOnlyArray::makei(pool_count + 1, _ => {
+    @compiled.PoolProfile(
+      keys=ReadOnlyArray::from_array(score_controls[:]),
+      max_voices=9000,
+    )
+  })
+  let job = compile_score(
+    PlaybackInput::text(source, catalog~),
+    calibrated_window(),
+    48000,
+    pools,
+  )
+  let message = try {
+    while job.advance() is None {
+
+    }
+    "accepted"
+  } catch {
+    problem => problem.message()
+  }
+  assert_true(message.contains("pool \"tick\" followers"), msg=message)
+}

@@ -19,6 +19,7 @@ priv enum CompileTarget {
 
 ///|
 priv struct ScoreAudit {
+  catalog : @sound.Catalog
   costing : Costing
   used : Int32
   parts : Array[ScoreCost[Cost]]
@@ -43,6 +44,7 @@ priv enum ScoreStage {
 ///|
 priv struct ScoreJob {
   mut stage : ScoreStage
+  catalog : @sound.Catalog
   window : @pattern.QueryWindow
   ticks : Int64
   pools : ReadOnlyArray[@compiled.PoolProfile]
@@ -447,14 +449,12 @@ fn ScoreAudit::peak(
 }
 
 ///|
-fn pool_label(pool : Int32) -> String {
+/// `pool` as `pool_of` numbers it: the name of its instrument here.
+fn pool_label(catalog : @sound.Catalog, pool : Int32) -> String {
   if pool == 0 {
     "sampler"
   } else {
-    match @sound.standard_instruments.get(pool - INSTRUMENT_BASE) {
-      Some(instrument) => instrument.name()
-      None => "pool #\{pool}"
-    }
+    catalog.instruments()[pool - INSTRUMENT_BASE].sound.name()
   }
 }
 
@@ -561,7 +561,7 @@ fn ScoreAudit::attribute_budget(
         if reads > 0.0 {
           shares.push(
             BudgetShare(
-              source=PoolFollowers(pool=pool_label(pool_index)),
+              source=PoolFollowers(pool=pool_label(self.catalog, pool_index)),
               usage=Measured(reads),
             ),
           )
@@ -738,6 +738,7 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
         remaining: CONSTRUCTION_LIMIT,
       }
       let audit : ScoreAudit = {
+        catalog: self.catalog,
         costing,
         used: writer.used,
         parts: [],
@@ -773,12 +774,13 @@ fn compile_score(
   hz : Int32,
   pools : ReadOnlyArray[@compiled.PoolProfile],
 ) -> ScoreJob {
-  score_job(Resolve(input), window, hz, pools)
+  score_job(Resolve(input), input.catalog, window, hz, pools)
 }
 
 ///|
 fn score_job(
   stage : ScoreStage,
+  catalog : @sound.Catalog,
   window : @pattern.QueryWindow,
   hz : Int32,
   pools : ReadOnlyArray[@compiled.PoolProfile],
@@ -789,6 +791,7 @@ fn score_job(
   }
   {
     stage,
+    catalog,
     window,
     pools,
     ticks: 240000L * hz.to_int64(),

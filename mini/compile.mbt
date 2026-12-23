@@ -132,7 +132,14 @@ fn run_score_job(
     None => LivePlayback
     Some(until) => OfflineExport(until~)
   }
-  let job = score_job(stage, request.window, request.hz, request.pools, target~)
+  let job = score_job(
+    stage,
+    catalog,
+    request.window,
+    request.hz,
+    request.pools,
+    target~,
+  )
   let compiled = for result = job.advance() {
     if result is Some(s) {
       break s

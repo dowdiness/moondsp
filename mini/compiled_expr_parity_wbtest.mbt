@@ -577,7 +577,7 @@ fn compile_prepared_to_score(
   let window = calibrated_window()
   let hz = 48000
   let stage = Write(prepared.pending)
-  let job = score_job(stage, window, hz, uniform_pools())
+  let job = score_job(stage, prepared.catalog, window, hz, uniform_pools())
   let compiled = for result = job.advance() {
     if result is Some(s) {
       break s

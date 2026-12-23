@@ -361,6 +361,7 @@ test "sealing depends only on the input and window, even after a cancelled dirty
       }
       let job : ScoreJob = {
         stage: Resolve(input),
+        catalog: old.catalog,
         window: calibrated_window(),
         ticks: old.ticks,
         pools: old.pools,
@@ -395,6 +396,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
     let used = @build.SLOT_WORDS - 13 - pool_count + delta
     words[used - 1] = score.words[prefix - 1]
     let audit : ScoreAudit = {
+      catalog: @sound.Catalog::standard(),
       costing: { words, at: 17, remaining: CONSTRUCTION_LIMIT, },
       used,
       parts: [],
@@ -437,6 +439,7 @@ test "separate image, comparison, window and event limits are inclusive" {
     let result = Ok(writer.write_layout(input.resolve())) catch { e => Err(e) }
     assert_eq(result is Ok(_), delta >= 0)
     let audit : ScoreAudit = {
+      catalog: @sound.Catalog::standard(),
       costing: { words: score.words, at: 12, remaining: CONSTRUCTION_LIMIT, },
       used: @read.executable_words(score.program),
       parts: [],
@@ -483,6 +486,7 @@ test "query budgets saturate independently before multiplication can wrap" {
         { ..empty_cost, reads: Cost(8192 + delta), },
       ] {
       let audit : ScoreAudit = {
+        catalog: @sound.Catalog::standard(),
         costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
         parts: [],
         used: @read.executable_words(score.program),
@@ -521,6 +525,7 @@ test "an export over the counting cap keeps its verdict and its image" {
       { ..empty_cost, passes: Cost(3500), },
     ] {
     let audit : ScoreAudit = {
+      catalog: @sound.Catalog::standard(),
       costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
       parts: [cost.times(Cost(20))],
       used: @read.executable_words(score.program),
@@ -547,6 +552,7 @@ test "an export over the counting cap keeps its verdict and its image" {
 test "a saturated cost is refused as an overflow, not as a measured total" {
   let score = finish_score(PlaybackInput::text("note(\"60\")"))
   let audit : ScoreAudit = {
+    catalog: @sound.Catalog::standard(),
     costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
     parts: [{ ..empty_cost, reads: Cost(8193), }.times(Cost(COST_LIMIT))],
     used: @read.executable_words(score.program),
