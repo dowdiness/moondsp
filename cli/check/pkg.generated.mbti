@@ -65,7 +65,7 @@ pub(all) struct Report {
   verdict : Verdict
 }
 pub fn Report::to_json(Self, path~ : String) -> @json.Json
-pub fn Report::to_text(Self, path~ : String) -> String
+pub fn Report::to_lines(Self, path~ : String) -> Array[String]
 
 pub(all) enum Verdict {
   Accepted(AcceptedScore)
@@ -77,6 +77,8 @@ pub(all) struct Warning {
   position : Position
   message : String
 }
+pub fn Warning::to_json(Self) -> @json.Json
+pub fn Warning::to_text(Self, path~ : String) -> String
 
 // Type aliases
 

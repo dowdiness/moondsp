@@ -2,6 +2,9 @@
 const VERSION : String = "0.6.0"
 
 ///|
+const FAILED : Int32 = 1
+
+///|
 const REFUSED : Int32 = 2
 
 ///|
@@ -37,7 +40,6 @@ fn file_argument() -> @argparse.PositionArg {
   @argparse.PositionArg(
     "file",
     num_args=@argparse.ValueRange::single(),
-    allow_hyphen_values=true,
     about="Score file, or - for standard input.",
   )
 }
@@ -129,15 +131,30 @@ fn root_command() -> @argparse.Command {
 }
 
 ///|
+priv enum Body {
+  Text(Array[String])
+  Json(Json)
+}
+
+///|
+fn Body::to_string(self : Body) -> String {
+  match self {
+    Text(lines) => lines.map(line => one_line(line)).join("\n")
+    Json(json) => json.stringify()
+  }
+}
+
+///|
 priv enum Exit {
-  Printed(String)
-  Refused(String)
-  Failed(String)
+  /// `written` names the output files that already hold this run's result.
+  Printed(Body, written~ : Array[String])
+  Refused(Body)
+  Failed(Array[String])
 }
 
 ///|
 fn failure(message : String) -> Exit {
-  Failed("error: \{message}")
+  Failed(["error: \{message}"])
 }
 
 ///|
@@ -148,14 +165,40 @@ priv enum Format {
 
 ///|
 fn reported(report : @check.Report, path : String, format : Format) -> Exit {
-  let text = match format {
-    Text => report.to_text(path~)
-    Json => report.to_json(path~).stringify()
+  let body = match format {
+    Text => Body::Text(report.to_lines(path~))
+    Json => Body::Json(report.to_json(path~))
   }
   match report.verdict {
-    Accepted(_) => Printed(text)
-    Refused(_) => Refused(text)
+    Accepted(_) => Printed(body, written=[])
+    Refused(_) => Refused(body)
   }
+}
+
+///|
+/// Returns the exit status, so a lost report cannot pass for a printed one.
+async fn print_report(
+  body : Body,
+  written~ : Array[String],
+  status~ : Int32,
+) -> Int32 noraise {
+  try @stdio.stdout.text.write("\{body.to_string()}\n") catch {
+    error => {
+      let message = describe("cannot write the report", error)
+      print_failure(["error: \{message}\{already_written(written)}"])
+    }
+  } noraise {
+    _ => status
+  }
+}
+
+///|
+async fn print_failure(lines : Array[String]) -> Int32 noraise {
+  // With standard error gone too, only the status is left to tell.
+  @stdio.stderr.text.write("\{Body::Text(lines).to_string()}\n") catch {
+    _ => ()
+  }
+  FAILED
 }
 
 ///|
@@ -164,13 +207,10 @@ pub async fn run_cli() -> Unit noraise {
     UsageError(message) => failure(message)
     error => failure("\{error}")
   }
-  let (stream, text, status) = match exit {
-    Printed(text) => (@stdio.stdout, text, 0)
-    Refused(text) => (@stdio.stdout, text, REFUSED)
-    Failed(text) => (@stdio.stderr, text, 1)
-  }
-  stream.text.write("\{text}\n") catch {
-    _ => ()
+  let status = match exit {
+    Printed(body, written~) => print_report(body, written~, status=0)
+    Refused(body) => print_report(body, written=[], status=REFUSED)
+    Failed(lines) => print_failure(lines)
   }
   if status != 0 {
     @env.exit(status)
@@ -178,12 +218,19 @@ pub async fn run_cli() -> Unit noraise {
 }
 
 ///|
+/// Text from the argument parser, which breaks its own lines.
+fn parser_lines(text : String) -> Array[String] {
+  text.trim_end().split("\n").map(StringView::to_owned).collect()
+}
+
+///|
 async fn dispatch() -> Exit {
   let matches = match
     root_command().parse_outcome(argv=@env.args()[1:], env=@env.get_env_vars()) {
     Parsed(matches) => matches
-    Help(text) | Version(text) => return Printed(text.trim_end().to_owned())
-    Failed(error) => return Failed("\{error}".trim_end().to_owned())
+    Help(text) | Version(text) =>
+      return Printed(Text(parser_lines(text)), written=[])
+    Failed(error) => return Failed(parser_lines("\{error}"))
   }
   match matches.subcommand {
     Some(("check", matches)) => run_check(matches)
@@ -201,15 +248,6 @@ fn format(matches : @argparse.Matches) -> Format raise UsageError {
       _ => fail("")
     }
   })
-}
-
-///|
-async fn read_score(path : String) -> String {
-  if path == "-" {
-    @stdio.stdin.text.read_all()
-  } else {
-    @fs.read_text(path)
-  }
 }
 
 ///|
@@ -301,15 +339,21 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     let (file, _) = source
     let resolved = @fs.realpath(file) catch {
       @os_error.OsError(NotFound, ..) =>
-        return failure("missing sample '\{name}'")
-      error => return failure("cannot read sample '\{name}': \{error}")
+        return failure("missing sample '\{name}': no file '\{file}'")
+      error =>
+        return failure(
+          describe("cannot read sample '\{name}' ('\{file}')", error),
+        )
     }
     inputs.insert(resolved)
   }
   let score_path = value(matches, "file")
   let source = read_score(score_path)
   if score_path != "-" {
-    inputs.insert(@fs.realpath(score_path))
+    let resolved = during("cannot read '\{score_path}'", () => {
+      @fs.realpath(score_path)
+    })
+    inputs.insert(resolved)
   }
   let wav = output(matches, "out", inputs)
   let events = output(matches, "events", inputs)
@@ -323,7 +367,14 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
         match manifest.files.get(name) {
           Some((path, channels)) =>
             Some(
-              (read_bank_file(path, "sample '\{name}'", limit_mib=32), channels),
+              (
+                read_bank_file(
+                  path,
+                  "sample '\{name}' ('\{path}')",
+                  limit_mib=32,
+                ),
+                channels,
+              ),
             )
           None => embedded.get(name).map(bytes => (bytes, Preserve))
         }
@@ -335,18 +386,21 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       on_onset_json?,
     )
   }
-  let (rendering, pending) = try {
+  let staged = []
+  errdefer @async.protect_from_cancel(() => discard(staged))
+  let rendering = try {
     match events {
-      None => (mix(None), None)
+      None => mix(None)
       Some(log) => {
-        let (rendering, staged) = log.stage(file => {
+        let (rendering, file) = log.stage(file => {
           let buffer = @io.BufferedWriter(file)
           let writer = @io.Utf8Writer(buffer)
           let rendering = mix(Some(line => writer.write("\{line}\n")))
           buffer.flush()
           rendering
         })
-        (rendering, Some(staged))
+        staged.push(file)
+        rendering
       }
     }
   } catch {
@@ -362,24 +416,21 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       )
     error => raise error
   }
-  errdefer (if pending is Some(log) { @fs.remove(log.temp) catch { _ => () } })
   let wav = if wav is Some(audio) {
     let encoded = rendering.encode_wav(target_peak?)
-    let (_, staged) = audio.stage(file => file.write(encoded.bytes))
-    errdefer (@fs.remove(staged.temp) catch { _ => () })
-    staged.publish()
-    Some(encoded.report_for(value(matches, "out")))
+    let (_, file) = audio.stage(file => file.write(encoded.bytes))
+    staged.push(file)
+    Some(encoded.report_for(audio.name))
   } else {
     None
   }
-  if pending is Some(log) {
-    log.publish()
-  }
+  let written = publish(staged)
   Printed(
     match format {
-      Text => rendering.to_text(path=score_path, wav~)
-      Json => rendering.to_json(path=score_path, wav~).stringify()
+      Text => Text(rendering.to_lines(path=score_path, wav~))
+      Json => Json(rendering.to_json(path=score_path, wav~))
     },
+    written~,
   )
 }
 

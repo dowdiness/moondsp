@@ -114,7 +114,7 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   let stone = with_stone.instrument("stone").unwrap()
   assert_eq(stone.name(), "stone")
   assert_eq(stone.number(), 5)
-  assert_eq(stone.description(), "struck plate")
+  assert_eq(stone.description(), Some("struck plate"))
   assert_true(with_stone.extends_layout(standard))
   assert_false(standard.extends_layout(with_stone))
   expect_err(with_stone, "stone", e => e is DuplicateName("stone"))

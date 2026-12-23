@@ -180,31 +180,11 @@ fn Parser::read_ident(self : Parser) -> String {
 ///|
 /// Read a number (integer or float, possibly negative).
 fn Parser::read_number(self : Parser) -> Double raise SourceProblem {
-  let start = self.pos
-  if !self.at_end() && self.input[self.pos] == '-' {
-    self.pos += 1
+  guard decimal_at(self.input, self.pos, offset=0) is Some((value, end)) else {
+    raise Mistake(self.pos, "expected number")
   }
-  let mut has_digit = false
-  while !self.at_end() &&
-        self.input[self.pos] >= '0' &&
-        self.input[self.pos] <= '9' {
-    self.pos += 1
-    has_digit = true
-  }
-  if !self.at_end() && self.input[self.pos] == '.' {
-    self.pos += 1
-    while !self.at_end() &&
-          self.input[self.pos] >= '0' &&
-          self.input[self.pos] <= '9' {
-      self.pos += 1
-      has_digit = true
-    }
-  }
-  guard has_digit else {
-    self.pos = start
-    raise Mistake(start, "expected number")
-  }
-  parse_double_manual(self.input, start, self.pos)
+  self.pos = end
+  value
 }
 
 ///|
@@ -286,11 +266,19 @@ fn Parser::read_control_value(
         let to = self.read_number()
         self.skip_whitespace()
         self.expect_close_paren(open_at)
+        // Interpolation needs a finite width, here and when it plays.
+        fn check_width(from : Double, to : Double) -> Unit raise SourceProblem {
+          let width = to - from
+          guard !width.is_nan() && !width.is_inf() else {
+            raise Mistake(method_start, "range() is too wide")
+          }
+        }
+
+        check_width(from, to)
         // Ranges compose: the new range maps the current one.
-        let span = to - from
-        let next_low = from + span * low
-        high = from + span * high
-        low = next_low
+        low = @control.interpolate(from, to, low)
+        high = @control.interpolate(from, to, high)
+        check_width(low, high)
       }
       Fast => {
         let factor = self.read_positive_factor(
@@ -323,34 +311,38 @@ fn Parser::read_control_value(
 }
 
 ///|
-/// Simple manual double parsing to avoid strconv dependency issues.
-fn parse_double_manual(s : String, start : Int32, end : Int32) -> Double {
-  let mut result = 0.0
-  let mut i = start
-  let negative = i < end && s[i] == '-'
-  if negative {
-    i += 1
-  }
-  // Integer part
-  while i < end && s[i] >= '0' && s[i] <= '9' {
-    result = result * 10.0 + (s[i].to_int() - '0'.to_int()).to_double()
-    i += 1
-  }
-  // Fractional part
-  if i < end && s[i] == '.' {
-    i += 1
-    let mut frac = 0.1
-    while i < end && s[i] >= '0' && s[i] <= '9' {
-      result = result + (s[i].to_int() - '0'.to_int()).to_double() * frac
-      frac = frac * 0.1
-      i += 1
+/// The decimal number written at `start`, such as `60`, `-1` or `.5`, and the
+/// offset after it; `None` when none is written there. `offset` is where
+/// `input` starts in the whole source.
+fn decimal_at(
+  input : String,
+  start : Int32,
+  offset~ : Int32,
+) -> (Double, Int32)? raise SourceProblem {
+  let digits_end = at => {
+    for i = at; i < input.length() && input[i] >= '0' && input[i] <= '9'; {
+      continue i + 1
+    } nobreak {
+      i
     }
   }
-  if negative {
-    -result
+  let whole = if start < input.length() && input[start] == '-' {
+    start + 1
   } else {
-    result
+    start
   }
+  let whole_end = digits_end(whole)
+  let (end, digits) = if whole_end < input.length() && input[whole_end] == '.' {
+    let end = digits_end(whole_end + 1)
+    (end, end - whole - 1)
+  } else {
+    (whole_end, whole_end - whole)
+  }
+  guard digits > 0 else { return None }
+  let value = @string.parse_double(input[start:end]) catch {
+    _ => raise Mistake(offset + start, "number is too large")
+  }
+  Some((value, end))
 }
 
 ///|
@@ -513,7 +505,7 @@ fn Parser::read_positive_factor(
   let value_end = self.pos
   self.skip_whitespace()
   self.expect_close_paren(open_at)
-  guard !value.is_nan() && !value.is_inf() && value > 0.0 else {
+  guard value > 0.0 else {
     raise Mistake(
       method_start,
       "\{name}() requires a finite positive number, got \{value}",

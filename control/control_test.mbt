@@ -144,3 +144,31 @@ test "each instrument has its own parameters, and all share the built-in control
   )
   assert_eq(@control.Control::Gain.on_instrument(Some(3)), Gain)
 }
+
+///|
+test "interpolation meets both ends exactly and stays between them" {
+  for a in -120..<=120 {
+    for b in -120..<=120 {
+      let low = a.to_double() / 100.0
+      let high = b.to_double() / 100.0
+      assert_eq(@control.interpolate(low, high, 0.0), low)
+      assert_eq(@control.interpolate(low, high, 1.0), high)
+      // The last unit before 1 is where rounding could pass the end.
+      for unit in [0.1, 0.5, 0.9999999999999999] {
+        let value = @control.interpolate(low, high, unit)
+        assert_true(value >= low.min(high) && value <= low.max(high))
+      }
+    }
+  }
+}
+
+///|
+test "interpolation goes on past both ends, and a flat line stays flat" {
+  // 0.85 + 0.05 * 3 is 1, where weighting the two ends gives a little more.
+  assert_eq(@control.interpolate(0.85, 0.9, 3.0), 1.0)
+  assert_eq(@control.interpolate(0.0, 2.0, -1.0), -2.0)
+  assert_eq(@control.interpolate(1.0, 1.0, 1.0e16), 1.0)
+  let nan = 0.0 / 0.0
+  assert_true(@control.interpolate(1.0, 2.0, nan).is_nan())
+  assert_true(@control.interpolate(nan, 0.25, 0.5).is_nan())
+}

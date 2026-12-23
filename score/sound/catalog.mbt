@@ -140,11 +140,10 @@ pub fn Sample::number(self : Sample) -> Int32 {
 }
 
 ///|
-pub fn Sample::description(self : Sample) -> String {
-  match self.description {
-    None => "local recording, MIDI \{self.root.midi()}"
-    Some(text) => text
-  }
+/// What the sample is, for people choosing one; `None` when the host added it
+/// without saying.
+pub fn Sample::description(self : Sample) -> String? {
+  self.description
 }
 
 ///|

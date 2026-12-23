@@ -50,6 +50,7 @@ pub struct Rendering {
   stats : Stats
   sections : ArrayView[Section]
   layers : ArrayView[Layer]
+  priv warnings : Array[@check.Warning]
   priv repeats : Bool
 }
 
@@ -129,6 +130,7 @@ priv struct OfflineRender {
   player : @player.Player
   cue : @player.Cue
   spec : @plan.RenderSpec
+  warnings : Array[@check.Warning]
 }
 
 ///|
@@ -202,7 +204,7 @@ fn OfflineRender::OfflineRender(
   ending~ : @offline.Ending,
   layers~ : Bool = false,
 ) -> OfflineRender raise RenderFailure {
-  let { player, cue, .. } = accepted
+  let { player, cue, warnings, } = accepted
   let score = cue.score()
   let rate = @transport.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
@@ -220,7 +222,7 @@ fn OfflineRender::OfflineRender(
     @plan.InvalidEnding(ending) => raise InvalidEnding(ending)
     @plan.TooLong => raise TooLong
   }
-  { player, cue, spec, }
+  { player, cue, spec, warnings, }
 }
 
 ///|
@@ -235,6 +237,7 @@ fn OfflineRender::finish(
     samples,
     onsets,
     self.solo_layers(),
+    self.warnings,
   )
 }
 

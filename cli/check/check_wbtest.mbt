@@ -323,10 +323,10 @@ test "prop: over-limit reports name each limit differently" {
 }
 
 ///|
-test "prop: the text report is one line naming the path, and the position of a mistake" {
+test "prop: a text report names the path and the position of a mistake, a line for each fact" {
   @qc.quick_check(
     @qc.forall(gen_report(), report => {
-      let text = report.to_text(path="p")
+      let text = report.to_lines(path="p")
       match report.verdict {
         Accepted(accepted) => {
           let cue = accepted.cue
@@ -338,11 +338,16 @@ test "prop: the text report is one line naming the path, and the position of a m
               "p:\{w.position.line}:\{w.position.column}: warning: \{w.message}",
             )
           }
-          text == expected.join("\n")
+          text == expected
         }
         Refused(Unready(Mistake(position, message))) =>
-          text == "p:\{position.line}:\{position.column}: \{message}"
-        Refused(refusal) => text == "p: \{refusal.message()}"
+          text == ["p:\{position.line}:\{position.column}: \{message}"]
+        Refused(refusal) =>
+          text.join("\n") == "p: \{refusal.message()}" &&
+          (
+            text.length() == 1 ||
+            refusal is Unready(OverLimit(PlaybackBudget(_)))
+          )
       }
     }),
     max_success=300,

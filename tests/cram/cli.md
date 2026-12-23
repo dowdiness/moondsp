@@ -8,6 +8,13 @@ $ moondsp() { main.exe "$@"; }
 $ cd "$TESTDIR/../.."
 ```
 
+Errors name files in the test's own directory, which moves. This runs a
+command, keeps its status, and shows that directory as `TMP`.
+
+```mooncram
+$ shown() { "$@" >"$TMPDIR/shown" 2>&1; code=$?; sed "s|$TMPDIR|TMP|g" "$TMPDIR/shown"; return $code; }
+```
+
 ## Help and version
 
 ```mooncram
@@ -188,10 +195,102 @@ $ moondsp check --format json tests/cram/fixtures/over-limit.mini
 
 ## Errors
 
+An unknown option is named, not read as the score file. `-` still reads
+standard input, and `--` lets a file name start with a hyphen.
+
+```mooncram
+$ moondsp render --frmat json song.mini 2>&1 | head -n 3
+error: unexpected argument '--frmat' found
+
+  tip: a similar argument exists: '--format'
+```
+
+```mooncram
+$ moondsp check --bogus 2>&1 | head -n 1
+error: unexpected argument '--bogus' found
+```
+
+```mooncram
+$ cp examples/kalimba-garden.mini "$TMPDIR/-x.mini" && (cd "$TMPDIR" && main.exe check -- -x.mini)
+-x.mini: ok (song, 84 bpm)
+```
+
+A file error names the path and the reason.
+
 ```mooncram
 $ moondsp check missing.mini 2>&1 >/dev/null
-error: @fs.open(): "missing.mini": No such file or directory
+error: cannot read 'missing.mini': No such file or directory
 [1]
+```
+
+```mooncram
+$ moondsp check tests 2>&1
+error: cannot read 'tests': Is a directory
+[1]
+```
+
+```mooncram
+$ moondsp check web/live/public/samples/vcsl/piano_c4.flac 2>&1
+error: cannot read 'web/live/public/samples/vcsl/piano_c4.flac': not UTF-8 text
+[1]
+```
+
+```mooncram
+$ printf '\377' | moondsp check - 2>&1
+error: cannot read standard input: not UTF-8 text
+[1]
+```
+
+```mooncram
+$ moondsp check --sample-bank missing.json examples/kalimba-garden.mini 2>&1
+error: cannot read sample manifest 'missing.json': No such file or directory
+[1]
+```
+
+```mooncram
+$ moondsp render --out missing/song.wav examples/kalimba-garden.mini 2>&1
+error: cannot write 'missing/song.wav': No such file or directory
+[1]
+```
+
+A control character in a path shows as an escape, in reports and in errors.
+
+```mooncram
+$ odd="$(printf 'a\033[31m\nb.mini')" && echo 's("bd")' > "$TMPDIR/$odd" && (cd "$TMPDIR" && main.exe check "$odd" && main.exe render --cycles 1 "$odd" | head -n 1 && main.exe check "no-$odd" 2>&1)
+a\u{1b}[31m\nb.mini: ok (pattern, 120 bpm)
+a\u{1b}[31m\nb.mini: pattern, 120 bpm, 2.00 s
+error: cannot read 'no-a\u{1b}[31m\nb.mini': No such file or directory
+[1]
+```
+
+A report that cannot be written fails, and names the files already written.
+
+```mooncram
+$ moondsp check examples/kalimba-garden.mini 2>&1 >/dev/full
+error: cannot write the report: No space left on device
+[1]
+```
+
+```mooncram
+$ moondsp check tests/cram/fixtures/mistake.mini 2>&1 >/dev/full
+error: cannot write the report: No space left on device
+[1]
+```
+
+```mooncram
+$ moondsp render --cycles 1 --out "$TMPDIR/kept.wav" --events "$TMPDIR/kept.jsonl" tests/cram/fixtures/two-layers.mini 2>"$TMPDIR/lost" >/dev/full
+[1]
+```
+
+```mooncram
+$ sed "s|$TMPDIR/||g" "$TMPDIR/lost"
+error: cannot write the report: No space left on device; already written: 'kept.jsonl', 'kept.wav'
+```
+
+```mooncram
+$ head -c 4 "$TMPDIR/kept.wav" && echo && wc -l < "$TMPDIR/kept.jsonl"
+RIFF
+2
 ```
 
 ```mooncram
@@ -222,6 +321,22 @@ $ moondsp chek examples/kalimba-garden.mini 2>/dev/null
 ```
 
 ## Render
+
+A render repeats the warnings that `check` gives for the score.
+
+```mooncram
+$ echo 's("bd").gain(1.5)' > "$TMPDIR/loud.mini" && moondsp check "$TMPDIR/loud.mini" | grep warning: > "$TMPDIR/checked"
+```
+
+```mooncram
+$ moondsp render --cycles 1 --tail 0 "$TMPDIR/loud.mini" | grep warning: | diff - "$TMPDIR/checked" && sed "s|$TMPDIR/||" "$TMPDIR/checked"
+loud.mini:1:9: warning: gain 1.5 is above unity (1) and may clip
+```
+
+```mooncram
+$ moondsp render --cycles 1 --tail 0 --format json "$TMPDIR/loud.mini" | grep -o '"warnings":.*'
+"warnings":[{"at":8,"line":1,"column":9,"message":"gain 1.5 is above unity (1) and may clip"}]}
+```
 
 Stop at the requested length by default. Choose one ending to record
 extra time, even when the extra time is zero.
@@ -289,8 +404,9 @@ references and all-rest layers count as used. For a standalone pattern, the
 warning measures the solo up to the last frame where a note can start.
 
 A successful JSON render report always includes `warnings`, empty when there
-are none. Each warning has `kind: "silent-layer"` and `layer`. Song warnings
-also have `part`, canonical `part_id`, `section`, one-based `repetition`, and
+are none. The score's own warnings come first, as `check` reports them.
+A silence warning has `kind: "silent-layer"` and `layer`; in a song it
+also has `part`, canonical `part_id`, `section`, one-based `repetition`, and
 `from`/`to` in seconds.
 
 ```mooncram
@@ -381,8 +497,8 @@ error: invalid value '-1' for '--tail': expected seconds from 0 to 3600
 ```
 
 ```mooncram
-$ moondsp render --samples "$TMPDIR" tests/cram/fixtures/two-layers.mini 2>&1
-error: missing sample 'piano_c2'
+$ shown moondsp render --samples "$TMPDIR" tests/cram/fixtures/two-layers.mini
+error: missing sample 'piano_c2': no file 'TMP/piano_c2.flac'
 [1]
 ```
 
@@ -413,6 +529,14 @@ $ echo 's("piano_c4 breath air pluck2")' | moondsp check --sample-bank "$localba
 -: ok (pattern, 120 bpm)
 ```
 
+An unknown name lists the sounds it could mean, local ones included.
+
+```mooncram
+$ echo 's("breaht")' | moondsp check --sample-bank "$localbank" -
+-:1:4: unknown drum or sample name 'breaht'; did you mean 'breath'?
+[2]
+```
+
 ```mooncram
 $ moondsp check --sample-bank "$localbank" --sample-bank "$localbank" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$localbank|local.json|"
 error: local.json: duplicate sound name 'breath'
@@ -439,17 +563,17 @@ $ python3 -c 'import sys; open(sys.argv[1], "w").write("{\"samples\":[]}".ljust(
 
 ```mooncram
 $ moondsp check --sample-bank "$extra" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$extra|extra.json|"
-error: sample manifest extra.json exceeds the 1 MiB file limit
+error: sample manifest 'extra.json' exceeds the 1 MiB file limit
 ```
 
 ```mooncram
 $ moondsp render --sample-bank "$TMPDIR/bank" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$TMPDIR/bank|bank|g"
-error: sample manifest bank needs a regular file
+error: sample manifest 'bank' needs a regular file
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
-error: missing sample 'breath'
+$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 -
+error: missing sample 'breath': no file 'TMP/voice.flac'
 [1]
 ```
 
@@ -468,8 +592,8 @@ $ python3 -c 'import sys; open(sys.argv[1], "wb").truncate(32*1024*1024+1)' "$TM
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
-error: sample 'breath' exceeds the 32 MiB file limit
+$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 -
+error: sample 'breath' ('TMP/voice.flac') exceeds the 32 MiB file limit
 [1]
 ```
 
@@ -487,20 +611,20 @@ $ cat "$TMPDIR/local.jsonl"
 ```
 
 ```mooncram
-$ echo 's("breath")' | MOONDSP_SAMPLES="$TMPDIR" moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
-error: missing sample 'piano_c2'
+$ echo 's("breath")' | MOONDSP_SAMPLES="$TMPDIR" shown moondsp render --sample-bank "$localbank" --cycles 1 -
+error: missing sample 'piano_c2': no file 'TMP/piano_c2.flac'
 [1]
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --out "$TMPDIR/voice.flac" - 2>&1
-error: --out must differ from the input file
+$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 --out "$TMPDIR/voice.flac" -
+error: --out must differ from the input file: 'TMP/voice.flac'
 [1]
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --events "$localbank" - 2>&1
-error: --events must differ from the input file
+$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 --events "$localbank" -
+error: --events must differ from the input file: 'TMP/local.json'
 [1]
 ```
 
@@ -516,14 +640,14 @@ $ score=tests/cram/fixtures/onsets.mini; events="$TMPDIR/events.jsonl"; wav="$TM
 Both outputs must protect every recording loaded from the external bank.
 
 ```mooncram
-$ ln -s "$TMPDIR/bank/piano_c4.flac" "$TMPDIR/alias.wav" && moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --out "$TMPDIR/alias.wav" 2>&1
-error: --out cannot be a symbolic link
+$ ln -s "$TMPDIR/bank/piano_c4.flac" "$TMPDIR/alias.wav" && shown moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --out "$TMPDIR/alias.wav"
+error: --out cannot be a symbolic link: 'TMP/alias.wav'
 [1]
 ```
 
 ```mooncram
-$ moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --events "$TMPDIR/bank/piano_c2.flac" 2>&1
-error: --events must differ from the input file
+$ shown moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --events "$TMPDIR/bank/piano_c2.flac"
+error: --events must differ from the input file: 'TMP/bank/piano_c2.flac'
 [1]
 ```
 
@@ -603,14 +727,14 @@ $ cp "$score" "$TMPDIR/input" && ln -s "$TMPDIR/input" "$TMPDIR/link"
 ```
 
 ```mooncram
-$ moondsp render "$TMPDIR/input" --cycles 1 --events "$TMPDIR/link" 2>&1
-error: --events cannot be a symbolic link
+$ shown moondsp render "$TMPDIR/input" --cycles 1 --events "$TMPDIR/link"
+error: --events cannot be a symbolic link: 'TMP/link'
 [1]
 ```
 
 ```mooncram
-$ moondsp render "$TMPDIR/input" --cycles 1 --out "$TMPDIR/input" --events "$events" 2>&1
-error: --out must differ from the input file
+$ shown moondsp render "$TMPDIR/input" --cycles 1 --out "$TMPDIR/input" --events "$events"
+error: --out must differ from the input file: 'TMP/input'
 [1]
 ```
 
@@ -656,4 +780,9 @@ $ echo preserve > "$events" && echo 's("bd*256")' | (trap '' XFSZ; ulimit -f 1; 
 ```mooncram
 $ test ! -s "$TMPDIR/failed" && test -s "$TMPDIR/io-error" && cat "$events" && test -z "$(find "$TMPDIR" -name '.moondsp-*')"
 preserve
+```
+
+```mooncram
+$ sed "s|$TMPDIR/||" "$TMPDIR/io-error"
+error: cannot write 'events.jsonl': File too large
 ```
