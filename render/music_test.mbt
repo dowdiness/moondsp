@@ -163,17 +163,18 @@ test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
 }
 
 ///|
-test "a foreign catalog cannot alias a sample already in the same slot" {
+test "a sample of another catalog does not play" {
   let standard = @sound.Catalog::standard().samples()[0].sound
-  let other = @sound.Catalog::empty()
+  let other = @sound.Catalog::standard()
     .add_sample("outside", root=@moondsp.RootPitch(69.0))
-    .samples()[0].sound
+    .find("outside")
+    .unwrap()
   let music = @score.play(standard) + @score.play(other)
   try @render.audio(music, length=Frames(128L)) catch {
     @render.RenderError::InvalidSource(_) => ()
     error => raise error
   } noraise {
-    _ => fail("a foreign sample must not play the built-in waveform")
+    _ => fail("a foreign sample must not play")
   }
 }
 

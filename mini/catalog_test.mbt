@@ -20,17 +20,12 @@ test "sample requirements follow only the played definitions and reuse shared sa
 }
 
 ///|
-test "an explicit empty catalog never searches the factory bank" {
-  let catalog = @sound.Catalog::empty()
-  assert_true(
-    @mini.vocabulary(catalog~).sounds
-    .iter()
-    .all(sound => sound.waveform is None),
-  )
-  for text in ["s(\"ping\")", "note(\"A4\").s(\"piano_c4\")"] {
-    assert_true(@mini.Draft(text, catalog~).state().diagnostic() is Some(_))
+test "a name is looked up only in the catalog it is given" {
+  let catalog = rain_catalog()
+  for text in ["s(\"rain_1\")", "note(\"A4\").s(\"rain_1\")"] {
+    assert_true(@mini.Draft(text, catalog~).state().diagnostic() is None)
+    assert_true(@mini.Draft(text).state().diagnostic() is Some(_))
   }
-  assert_true(@mini.Draft("s(\"bd\")", catalog~).state().diagnostic() is None)
 }
 
 ///|
@@ -373,6 +368,20 @@ test "a score cannot name a sound of another catalog" {
     .add_instrument("reed")
     .find("reed")
     .unwrap()
+  // The same slot, another waveform.
+  let rain = rain_catalog().find("rain_1").unwrap()
+  let hail = @sound.Catalog::standard().add_sample(
+    "hail",
+    root=@pitch.RootPitch(53.0),
+  )
+  assert_eq(hail.find("hail").unwrap().code(), rain.code())
+  try @mini.PreparedScore::from_pattern(@score.play(rain), catalog=hail) catch {
+    Mistake(_, message) =>
+      assert_eq(message, "sound 'rain_1' is from another catalog")
+    error => raise error
+  } noraise {
+    _ => fail("a foreign sample was accepted")
+  }
   for
     catalog in [
       @sound.Catalog::standard(),

@@ -169,7 +169,7 @@ fn QuotedNotation::unquoted_signal_span(
   self : QuotedNotation,
   key : @control.Control,
 ) -> MiniSpan? {
-  let parser = Parser(self.text, catalog=@sound.Catalog::empty())
+  let parser = Parser(self.text, catalog=@sound.Catalog::standard())
   let value = parser.read_control_value() catch { _ => return None }
   guard value is Signal(signal) &&
     self.text[parser.pos:].trim(chars=" \t\r\n").is_empty() &&

@@ -16,10 +16,9 @@ test "staged sample layouts publish only complete immutable prefixes" {
       root_midi=root,
     )
   }
-  for name in ["bd", "triangle"] {
-    assert_true(stage(0, name, 60) is ReservedName)
+  for name in ["bd", "triangle", "piano_c4"] {
+    assert_true(stage(0, name, 60) is DuplicateName)
   }
-  assert_true(stage(0, "piano_c4", 60) is DuplicateName)
   assert_true(stage(0, "9bad", 60) is InvalidName)
   assert_true(stage(0, "", 60) is InvalidName)
   assert_true(stage(0, "air", 128) is InvalidPitch)
@@ -92,9 +91,9 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
     }
     assert_true(matched)
   }
-  expect_err(standard, "bd", e => e is ReservedName("bd"))
-  expect_err(standard, "piano_c4", e => e is ReservedName("piano_c4"))
-  expect_err(standard, "pluck", e => e is ReservedName("pluck"))
+  expect_err(standard, "bd", e => e is DuplicateName("bd"))
+  expect_err(standard, "piano_c4", e => e is DuplicateName("piano_c4"))
+  expect_err(standard, "pluck", e => e is DuplicateName("pluck"))
   expect_err(standard, "9bad", e => e is InvalidIdentifier("9bad"))
   expect_err(standard, "", e => e is InvalidIdentifier(""))
 
@@ -123,7 +122,6 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
 
 ///|
 test "catalog slots never move; invalid entries consume no capacity" {
-  assert_true(@sound.Catalog::empty().samples().is_empty())
   let standard = @sound.Catalog::standard()
   let buffer = @sound.CatalogBuffer()
   let names = [
@@ -136,16 +134,10 @@ test "catalog slots never move; invalid entries consume no capacity" {
     assert_eq(slot_of(standard.find(name[:]).unwrap()), i)
     let mut std_rejected = false
     ignore(standard.add_sample(name[:], root~)) catch {
-      @sound.SoundNameError::ReservedName(_) => std_rejected = true
+      @sound.SoundNameError::DuplicateName(_) => std_rejected = true
       _ => ()
     }
     assert_true(std_rejected)
-    let mut empty_rejected = false
-    ignore(@sound.Catalog::empty().add_sample(name[:], root~)) catch {
-      @sound.SoundNameError::ReservedName(_) => empty_rejected = true
-      _ => ()
-    }
-    assert_true(empty_rejected)
   }
   for name in ["bd", "bass", "", "2kick", "air.wav", "a b"] {
     let mut rejected = false

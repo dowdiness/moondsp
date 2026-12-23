@@ -11,7 +11,6 @@ pub enum LayoutStatus {
   Accepted
   UnexpectedIndex
   InvalidName
-  ReservedName
   InvalidPitch
   DuplicateName
   BankFull
@@ -92,11 +91,7 @@ pub fn CatalogBuffer::stage(
     }
   } else {
     guard @pitch.RootPitch::is_valid(root_midi) else { return InvalidPitch }
-    match check_name(name_codes) {
-      Invalid => return InvalidName
-      Reserved => return ReservedName
-      Valid => ()
-    }
+    guard is_identifier(name_codes) else { return InvalidName }
     match prefix.check_append(name_codes) {
       Duplicate => return DuplicateName
       Full => return BankFull

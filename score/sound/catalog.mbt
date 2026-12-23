@@ -7,7 +7,6 @@ pub const SAMPLE_ENTRIES : Int32 = 64
 #derive(Eq, Debug)
 pub suberror SoundNameError {
   InvalidIdentifier(String)
-  ReservedName(String)
   DuplicateName(String)
   BankFull(Int32)
 }
@@ -19,7 +18,6 @@ pub impl Show for SoundNameError with fn output(self, logger) {
       logger.write_string(
         "invalid sound name '\{name}': expected a Mini identifier of at most 64 characters",
       )
-    ReservedName(name) => logger.write_string("reserved sound name '\{name}'")
     DuplicateName(name) => logger.write_string("duplicate sound name '\{name}'")
     BankFull(limit) =>
       logger.write_string(
@@ -43,40 +41,21 @@ fn matches(codes : Array[Int32], text : StringView) -> Bool {
 }
 
 ///|
-priv enum NameStatus {
-  Valid
-  Invalid
-  Reserved
+fn is_valid_identifier(text : StringView) -> Bool {
+  is_identifier(name_codes(text))
 }
 
 ///|
-fn is_valid_identifier(raw : StringView) -> Bool {
-  guard raw.length() > 0 && raw.length() <= NAME_LIMIT else { return false }
-  lexmatch raw {
-    (re"^[A-Za-z_][A-Za-z0-9_]*$", after=_) => true
-    _ => false
-  }
-}
-
-///|
-fn check_name(codes : Array[Int32]) -> NameStatus {
-  guard codes.length() > 0 && codes.length() <= NAME_LIMIT else {
-    return Invalid
-  }
-  for i in 0..<codes.length() {
-    let code = codes[i]
-    guard code.to_char() is Some(c) else { return Invalid }
-    guard c is ('A'..<='Z' | 'a'..<='z' | '_') || (i > 0 && c is ('0'..<='9')) else {
-      return Invalid
+/// Allocates nothing, for a name staged on the audio thread.
+fn is_identifier(codes : Array[Int32]) -> Bool {
+  guard codes.length() > 0 && codes.length() <= NAME_LIMIT else { return false }
+  for i, code in codes {
+    guard code.to_char() is Some(c) &&
+      (c is ('A'..<='Z' | 'a'..<='z' | '_') || (i > 0 && c is ('0'..<='9'))) else {
+      return false
     }
   }
-  // A `for in` over a ReadOnlyArray allocates its iterator.
-  for i in 0..<standard_instruments.length() {
-    if standard_instruments[i].codes == codes {
-      return Reserved
-    }
-  }
-  Valid
+  true
 }
 
 ///|
@@ -128,11 +107,6 @@ pub trait CatalogReader {
 ///|
 pub impl CatalogReader for Catalog with fn snapshot(self) {
   self
-}
-
-///|
-pub fn Catalog::empty() -> Catalog {
-  { samples: [][:], instruments: undeclared, }
 }
 
 ///|
@@ -226,21 +200,15 @@ priv enum AppendStatus {
 }
 
 ///|
-/// Factory names and host instruments are reserved even in catalogs built from
-/// empty(). Uses an index loop starting past the built-ins (already rejected
-/// by `check_name`) so `CatalogBuffer::stage` stays strictly zero-allocation.
+/// Allocates nothing: a `for in` over the instruments would allocate its
+/// iterator.
 fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
   for sample in self.samples {
     if sample.sound.codes == codes {
       return Duplicate
     }
   }
-  for sample in standard_samples {
-    if sample.sound.codes == codes {
-      return Duplicate
-    }
-  }
-  for i in standard_instruments.length()..<self.instruments.length() {
+  for i in 0..<self.instruments.length() {
     if self.instruments[i].sound.codes == codes {
       return Duplicate
     }
@@ -253,19 +221,15 @@ fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
 }
 
 ///|
-fn is_reserved_name(name : StringView) -> Bool {
-  standard_catalog.find(name) is Some(_)
-}
-
-///|
-fn validate_identifier_and_reserved(
+fn Catalog::check_new_name(
+  self : Catalog,
   name : StringView,
 ) -> Unit raise SoundNameError {
   guard is_valid_identifier(name) else {
     raise InvalidIdentifier(name.to_owned())
   }
-  if is_reserved_name(name) {
-    raise ReservedName(name.to_owned())
+  if self.find(name) is Some(_) {
+    raise DuplicateName(name.to_owned())
   }
 }
 
@@ -276,10 +240,7 @@ pub fn Catalog::add_sample(
   name : StringView,
   root~ : @pitch.RootPitch,
 ) -> Catalog raise SoundNameError {
-  validate_identifier_and_reserved(name)
-  if self.find(name) is Some(_) {
-    raise DuplicateName(name.to_owned())
-  }
+  self.check_new_name(name)
   guard self.samples.length() < SAMPLE_ENTRIES else {
     raise BankFull(SAMPLE_ENTRIES)
   }
@@ -309,10 +270,7 @@ pub fn Catalog::add_instrument(
   controls~ : ReadOnlyArray[ControlSpec] = [],
   root~ : @pitch.RootPitch = default_root,
 ) -> Catalog raise SoundNameError {
-  validate_identifier_and_reserved(name)
-  if self.find(name) is Some(_) {
-    raise DuplicateName(name.to_owned())
-  }
+  self.check_new_name(name)
   guard self.instruments.length() < INSTRUMENT_ENTRIES else {
     raise BankFull(INSTRUMENT_ENTRIES)
   }

@@ -304,9 +304,9 @@ test "#648 check 2: add_instrument never silently overwrites; collisions and mis
     assert_true(matched)
   }
 
-  expect_name_err(base, "bd", e => e is ReservedName("bd"))
-  expect_name_err(base, "piano_c4", e => e is ReservedName("piano_c4"))
-  expect_name_err(base, "pluck", e => e is ReservedName("pluck"))
+  expect_name_err(base, "bd", e => e is DuplicateName("bd"))
+  expect_name_err(base, "piano_c4", e => e is DuplicateName("piano_c4"))
+  expect_name_err(base, "pluck", e => e is DuplicateName("pluck"))
   expect_name_err(base, "9stone", e => e is InvalidIdentifier("9stone"))
   expect_name_err(base, "", e => e is InvalidIdentifier(""))
 

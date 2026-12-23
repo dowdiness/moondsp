@@ -55,7 +55,6 @@ pub impl Show for ControlSpecError
 #derive(Eq, @debug.Debug)
 pub suberror SoundNameError {
   InvalidIdentifier(String)
-  ReservedName(String)
   DuplicateName(String)
   BankFull(Int32)
 }
@@ -67,7 +66,6 @@ pub fn Catalog::add_instrument(Self, StringView, description? : String, controls
 pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::contains(Self, Sound) -> Bool
 pub fn Catalog::declares(Self, ControlSpec) -> Bool
-pub fn Catalog::empty() -> Self
 pub fn Catalog::extends_layout(Self, Self) -> Bool
 pub fn Catalog::find(Self, StringView) -> Sound?
 pub fn Catalog::instrument(Self, Sound) -> Instrument?
@@ -129,7 +127,6 @@ pub enum LayoutStatus {
   Accepted
   UnexpectedIndex
   InvalidName
-  ReservedName
   InvalidPitch
   DuplicateName
   BankFull

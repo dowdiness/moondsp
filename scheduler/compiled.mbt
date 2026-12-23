@@ -110,7 +110,7 @@ fn CompiledPlayback::CompiledPlayback(
     }),
     run: @session.run(session),
     stop: @read.OPEN_END,
-    catalog: @sound.Catalog::empty(),
+    catalog: @sound.Catalog::standard(),
     solo: None,
     carried: 0,
     observer: None,
