@@ -246,6 +246,38 @@ error: cannot write 'missing/song.wav': No such file or directory
 [1]
 ```
 
+A report that cannot be written fails, and names the files already written.
+
+```mooncram
+$ moondsp check examples/kalimba-garden.mini 2>&1 >/dev/full
+error: cannot write the report: No space left on device
+[1]
+```
+
+```mooncram
+$ moondsp check tests/cram/fixtures/mistake.mini 2>&1 >/dev/full
+error: cannot write the report: No space left on device
+[1]
+```
+
+```mooncram
+$ moondsp render --cycles 1 --out "$TMPDIR/kept.wav" --events "$TMPDIR/kept.jsonl" tests/cram/fixtures/two-layers.mini 2>&1 >/dev/full | sed "s|$TMPDIR/||g"
+error: cannot write the report: No space left on device; already written: 'kept.wav', 'kept.jsonl'
+```
+
+```mooncram
+$ head -c 4 "$TMPDIR/kept.wav" && echo && wc -l < "$TMPDIR/kept.jsonl"
+RIFF
+2
+```
+
+A reader that stops early, such as `head`, needs no message.
+
+```mooncram
+$ python3 -c 'import os,subprocess as s; r,w=os.pipe(); os.close(r); p=s.run(["main.exe","check","examples/kalimba-garden.mini"],stdout=w,stderr=s.PIPE); print(p.returncode, p.stderr)'
+1 b''
+```
+
 ```mooncram
 $ moondsp check missing.mini 2>/dev/null
 [1]

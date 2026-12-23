@@ -2,6 +2,9 @@
 const VERSION : String = "0.6.0"
 
 ///|
+const FAILED : Int32 = 1
+
+///|
 const REFUSED : Int32 = 2
 
 ///|
@@ -129,7 +132,8 @@ fn root_command() -> @argparse.Command {
 
 ///|
 priv enum Exit {
-  Printed(String)
+  /// `written` names the output files that already hold this run's result.
+  Printed(String, written~ : Array[String])
   Refused(String)
   Failed(String)
 }
@@ -152,9 +156,47 @@ fn reported(report : @check.Report, path : String, format : Format) -> Exit {
     Json => report.to_json(path~).stringify()
   }
   match report.verdict {
-    Accepted(_) => Printed(text)
+    Accepted(_) => Printed(text, written=[])
     Refused(_) => Refused(text)
   }
+}
+
+///|
+/// `EPIPE`: the reader of the report has gone, as in `moondsp ... | head`.
+const BROKEN_PIPE : Int32 = 32
+
+///|
+/// Returns the exit status, so a lost report cannot pass for a printed one.
+async fn print_report(
+  text : String,
+  written~ : Array[String],
+  status~ : Int32,
+) -> Int32 noraise {
+  try @stdio.stdout.text.write("\{text}\n") catch {
+    @io.WriterError::TransportError(@os_error.OsError(_, raw_code~, ..), ..) if raw_code ==
+      BROKEN_PIPE &&
+      written.is_empty() => FAILED
+    error => {
+      let message = describe("cannot write the report", error)
+      let kept = if written.is_empty() {
+        ""
+      } else {
+        "; already written: " + written.map(path => "'\{path}'").join(", ")
+      }
+      print_failure("error: \{message}\{kept}")
+    }
+  } noraise {
+    _ => status
+  }
+}
+
+///|
+async fn print_failure(text : String) -> Int32 noraise {
+  // With standard error gone too, only the status is left to tell.
+  @stdio.stderr.text.write("\{text}\n") catch {
+    _ => ()
+  }
+  FAILED
 }
 
 ///|
@@ -163,13 +205,10 @@ pub async fn run_cli() -> Unit noraise {
     UsageError(message) => failure(message)
     error => failure("\{error}")
   }
-  let (stream, text, status) = match exit {
-    Printed(text) => (@stdio.stdout, text, 0)
-    Refused(text) => (@stdio.stdout, text, REFUSED)
-    Failed(text) => (@stdio.stderr, text, 1)
-  }
-  stream.text.write("\{text}\n") catch {
-    _ => ()
+  let status = match exit {
+    Printed(text, written~) => print_report(text, written~, status=0)
+    Refused(text) => print_report(text, written=[], status=REFUSED)
+    Failed(text) => print_failure(text)
   }
   if status != 0 {
     @env.exit(status)
@@ -181,7 +220,8 @@ async fn dispatch() -> Exit {
   let matches = match
     root_command().parse_outcome(argv=@env.args()[1:], env=@env.get_env_vars()) {
     Parsed(matches) => matches
-    Help(text) | Version(text) => return Printed(text.trim_end().to_owned())
+    Help(text) | Version(text) =>
+      return Printed(text.trim_end().to_owned(), written=[])
     Failed(error) => return Failed("\{error}".trim_end().to_owned())
   }
   match matches.subcommand {
@@ -368,11 +408,17 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   if pending is Some(log) {
     log.publish()
   }
+  let written = [
+    for option in ["out", "events"] if matches.values.contains(option) => {
+      value(matches, option)
+    }
+  ]
   Printed(
     match format {
       Text => rendering.to_text(path=score_path, wav~)
       Json => rendering.to_json(path=score_path, wav~).stringify()
     },
+    written~,
   )
 }
 
