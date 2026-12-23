@@ -229,11 +229,18 @@ test("MiniLive completes the same sounds in s and .s, and offers .s after any pa
 const miniliveLanguage = LRLanguage.define({ parser });
 const SOUNDS = ["bd", "sd", "cp", "hh", "oh", "triangle", "bass", "pad", "pluck", "sawtooth", "ping", "burst", "piano_c2", "piano_c4", "piano_c6", "upright_a4", "mbira_e3", "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5"];
 
+// `text` parsed to its end. `ensureSyntaxTree` finishes the parse but leaves the
+// state's own tree as creation had time for; the next state takes the whole one.
+function parsedState(text: string): EditorState {
+  const state = EditorState.create({ doc: text, extensions: [miniliveLanguage] });
+  ensureSyntaxTree(state, state.doc.length, 5000);
+  return state.update({}).state;
+}
+
 // The labels completion offers at `|` in `source`, as if requested explicitly.
 function offered(source: string, language: ScoreLanguage | null): string[] | null {
   const pos = source.indexOf("|");
-  const state = EditorState.create({ doc: source.replace("|", ""), extensions: [miniliveLanguage] });
-  ensureSyntaxTree(state, state.doc.length, 5000);
+  const state = parsedState(source.replace("|", ""));
   const result = scoreCompletion(language)(new CompletionContext(state, pos, true)) as CompletionResult | null;
   return result ? result.options.map(option => option.label) : null;
 }
@@ -271,8 +278,7 @@ test("completion inside a sound string continues across the whole name", () => {
   const language = { vocabulary: draft.vocabulary(), methodsAfter: draft.methodsAfter.bind(draft) };
   for (const source of ['s("piano_c|', 's("bd mbira_fs|', 'note("C4").s("kalimba_cs5|', 's("MyKi|']) {
     const pos = source.indexOf("|");
-    const state = EditorState.create({ doc: source.replace("|", ""), extensions: [miniliveLanguage] });
-    ensureSyntaxTree(state, state.doc.length, 5000);
+    const state = parsedState(source.replace("|", ""));
     const result = scoreCompletion(language)(new CompletionContext(state, pos, false)) as CompletionResult | null;
     const word = source.slice(0, pos).match(/\w+$/)![0];
     expect(result?.from, source).toBe(pos - word.length);
