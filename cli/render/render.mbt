@@ -316,7 +316,7 @@ fn OfflineRender::observe(
   self.player.observe_onsets(
     Some((at, event) => {
       if events is Some(buffer) {
-        buffer.record(at.to_int(), event.sound())
+        buffer.record(at.to_int(), event)
       }
       counts.total += 1
       for i in 0..<n {

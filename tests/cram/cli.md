@@ -483,7 +483,7 @@ $ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --ta
 
 ```mooncram
 $ cat "$TMPDIR/local.jsonl"
-{"schema":1,"type":"onset","seq":0,"sample":0,"sample_rate":48000,"kind":"play","sound":"breath","pitch":69}
+{"type":"onset","seq":0,"sample":0,"sample_rate":48000,"kind":"play","sound":"breath","pitch":69,"playback":{"duration_samples":96000,"gain":1,"pan":0,"slice":{"start":0,"end":1,"rate":1}}}
 ```
 
 ```mooncram

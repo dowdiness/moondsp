@@ -206,6 +206,39 @@ fn clear_stereo(
 }
 
 ///|
+fn compute_playback_rate(
+  block : SampleBlock,
+  pitch : Double,
+  speed : Double,
+  loop_samples : Double,
+) -> Double {
+  let loop_scale = if loop_samples > 0.0 && is_finite(loop_samples) {
+    block.frames.0.to_double() / loop_samples
+  } else {
+    1.0
+  }
+  loop_scale * @math.pow(2.0, (pitch - block.root.midi()) / 12.0) * speed
+}
+
+///|
+/// Resolved signed sample-playback rate (waveform frames per output frame)
+/// for a committed recording at `id` in `store`, matching `SamplePlayer::fill`:
+/// combines `loop_samples` tempo fitting, root-pitch transposition, and
+/// signed `speed`. Returns `NaN` when `id` has no committed recording
+/// (allocates nothing on the audio thread).
+pub fn SamplePlayer::playback_rate(
+  store : SampleStore,
+  id~ : Int32,
+  midi_pitch~ : Double,
+  speed~ : Double,
+  loop_samples~ : Double = 0.0,
+) -> Double {
+  guard store.has(id~) else { return 0.0 / 0.0 }
+  let block = store.blocks[store.slot_block[id].0]
+  compute_playback_rate(block, midi_pitch, speed, loop_samples)
+}
+
+///|
 fn PlaybackRate::resolve(
   self : PlaybackRate,
   block : SampleBlock,
@@ -218,14 +251,7 @@ fn PlaybackRate::resolve(
     pitch != self.pitch ||
     speed != self.speed ||
     loop_samples != self.loop_samples {
-    let loop_scale = if loop_samples > 0.0 && is_finite(loop_samples) {
-      block.frames.0.to_double() / loop_samples
-    } else {
-      1.0
-    }
-    self.rate = loop_scale *
-      @math.pow(2.0, (pitch - block.root.midi()) / 12.0) *
-      speed
+    self.rate = compute_playback_rate(block, pitch, speed, loop_samples)
     self.pitch = pitch
     self.speed = speed
     self.loop_samples = loop_samples

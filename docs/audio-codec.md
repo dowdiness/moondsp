@@ -167,19 +167,37 @@ moondsp render examples/kalimba-garden.mini --out song.wav --events events.jsonl
 `--events` writes one UTF-8 JSON object per tracked main-mix dispatch, each
 terminated by LF. It works without `--out` and leaves the stdout report
 (`--format text` or `json`) unchanged. With no dispatches the file is empty.
-For example, `echo 's("bd")' | moondsp render - --cycles 1 --events beat.jsonl`
-writes this single line:
+For example, `echo 's("piano_c4").slice(16, "0")' | moondsp render - --cycles 1 --events beat.jsonl`
+writes an onset row with a dispatch-time `playback` snapshot:
 
 ```json
-{"schema":1,"type":"onset","seq":0,"sample":0,"sample_rate":48000,"kind":"hit","sound":"bd","pitch":null}
+{"type":"onset","seq":0,"sample":0,"sample_rate":48000,"kind":"play","sound":"piano_c4","pitch":60,"playback":{"duration_samples":12000,"gain":1,"pan":0,"slice":{"start":0,"end":0.0625,"rate":1}}}
 ```
 
-In schema 1, `sample` counts stereo frames from zero at the start of the WAV.
-Divide by `sample_rate` for seconds. Rows follow dispatch order with
-nondecreasing `sample`. Use the zero-based `seq` to distinguish simultaneous
-notes, even unisons or tones from one chord. `sound` is the canonical drum
-(`hit`), instrument (`note`) or sample (`play`) name. `pitch` is null for
-drums and the dispatched MIDI pitch, including fractions, otherwise.
+`sample` counts stereo frames from zero at the start of the WAV. Divide by
+`sample_rate` for seconds. Rows follow dispatch order with nondecreasing
+`sample`. Use the zero-based `seq` to distinguish simultaneous notes, even
+unisons or tones from one chord. `sound` is the canonical drum (`hit`),
+instrument (`note`) or sample (`play`) name. `pitch` is null for drums and
+the dispatched MIDI pitch, including fractions, otherwise.
+
+The `playback` snapshot captures dispatch-time voice parameters without
+allocating inside the render callback:
+
+- `playback.duration_samples`: non-negative scheduled gate duration in stereo
+  frames at `sample_rate` (divide by `sample_rate` for seconds). Reflects
+  `.gate(...)` and `.hold(...)` (`attack + hold`), is not clipped at the render
+  cutoff, and is distinct from audible ADSR release or decay.
+- `playback.gain` and `playback.pan`: onset control snapshot at dispatch
+  (linear voice gain multiplier before envelope/master, and stereo pan in
+  `[-1, 1]`), including continuous signals sampled at onset and voice-pool
+  defaults (`1` for gain, `0` for pan) when omitted. Inapplicable or unbound
+  controls are `null`, distinct from `0`.
+- `playback.slice`: for `kind: "play"` only (`null` for `hit` and `note`), the
+  normalized `[0, 1]` source bounds (`start`, `end`) and resolved signed
+  playback `rate` in waveform frames per output frame (combining `loopAt` tempo
+  fitting, root-pitch transposition, and signed `speed`; `null` if the slot has
+  no committed recording).
 
 Muted and zero-gain dispatches count. Rests do not. An onset says nothing
 about loudness, audibility, voice lifetime or release. The line count equals
