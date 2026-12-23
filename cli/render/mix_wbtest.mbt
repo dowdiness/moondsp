@@ -822,7 +822,9 @@ test "standalone layer warnings include references in later overlay lines" {
     fail("expected a warning for the muted layer")
   }
   assert_eq(warnings, [{ "kind": "silent-layer", "layer": "muted" }])
-  assert_false(plain.to_lines(path="test.mini", wav=None).join("\n").contains("warning:"))
+  assert_false(
+    plain.to_lines(path="test.mini", wav=None).join("\n").contains("warning:"),
+  )
   assert_true(
     plain.to_json(path="test.mini", wav=None) is { "warnings": Array([]), .. },
   )

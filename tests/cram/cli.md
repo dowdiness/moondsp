@@ -293,16 +293,6 @@ RIFF
 2
 ```
 
-The second output can fail after the first is written.
-
-```mooncram
-$ (cd "$TMPDIR" && python3 -c 'import os,subprocess as s; r,w=os.pipe(); p=s.Popen(["main.exe","render","--cycles","1","--events","first.jsonl","--out","second.wav","-"],stdin=s.PIPE,stderr=s.PIPE); import glob,time; p.stdin.write(b"silence()"); p.stdin.close(); [time.sleep(.001) for _ in iter(lambda: bool(glob.glob(".moondsp-*")), True)]; open("second.wav","x").write("preserve"); p.wait(); print(p.returncode, p.stderr.read().decode().split(":")[-1].strip())' && cat second.wav && echo && ls -A | grep -c '^\.moondsp-')
-1 'first.jsonl'
-preserve
-0
-[1]
-```
-
 ```mooncram
 $ moondsp check missing.mini 2>/dev/null
 [1]

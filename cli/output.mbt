@@ -72,12 +72,13 @@ async fn[T] Output::stage(
 
 ///|
 /// Give every staged file its name, in order, and return the names. Two
-/// renames cannot be one step, so a failure says which names are taken.
+/// renames cannot be one step, so a failure says which names are taken. A
+/// file leaves `staged` with its temporary name, which is then anyone's.
 async fn publish(
   staged : Array[StagedOutput],
 ) -> Array[String] raise UsageError {
   let written = []
-  for { output, temp, } in staged {
+  while staged is [{ output, temp, }, ..] {
     @fs.rename(temp, output.path, replace=output.replace) catch {
       error =>
         raise UsageError(
@@ -85,14 +86,14 @@ async fn publish(
           already_written(written),
         )
     }
+    staged.remove(0) |> ignore
     written.push(output.name)
   }
   written
 }
 
 ///|
-/// Remove what a failed run staged. A published file has left its temporary
-/// name, so it stays.
+/// Remove what a failed run staged and did not publish.
 async fn discard(staged : Array[StagedOutput]) -> Unit noraise {
   for { temp, .. } in staged {
     @fs.remove(temp) catch {

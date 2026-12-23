@@ -236,9 +236,9 @@ rejects output symlinks, the input score and FLAC files loaded from the
 external sample bank.
 
 The CLI writes and syncs both requested files in their destination directories
-before replacing either one. It renames the WAV first, then the JSONL. If the
-last rename fails, the new WAV remains and the previous event file stays
-intact. A refused score exits 2. Overflow, render, normalization and I/O
+before replacing either one. It renames the JSONL first, then the WAV. If the
+last rename fails, the new event file remains, the previous WAV stays intact,
+and the error names the file already written. A refused score exits 2. Overflow, render, normalization and I/O
 errors exit 1.
 
 ## Support matrix
