@@ -330,6 +330,39 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
 }
 
 ///|
+test "a player stops counting a voice's replaced samples once the voice stops" {
+  let instrument = () => {
+    try! VoicePatch::build(voices=1, b => {
+      let loud = b
+        .constant(1.0e308)
+        .gain(b.bind(Note, default=1.0, unit=MidiToHz))
+      let env = b.adsr(
+        attack=0.001,
+        decay=0.001,
+        sustain=0.7,
+        release=0.001,
+        gate=b.gate(Gate),
+      )
+      loud * env
+    })
+  }
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  let sounds = Sounds(drum=test_drum, instrument=_ => instrument(), sampler=() => {
+    default_test_sampler.to_patch()
+  })
+  let player = Player(ctx, sounds)
+  tracked(player, "bpm(120); note(\"60 ~ ~ ~\").gate(0.05)").start()
+  render_blocks(player, 1)
+  assert_eq(player.last_sanitized_count(), 128)
+  // The note lasts 1,200 samples; the next starts at sample 96,000.
+  render_blocks(player, 100)
+  assert_eq(player.last_sanitized_count(), 0)
+}
+
+///|
 /// Energy of `blocks` blocks of a sampler note on sample 0 of the context's
 /// store, with its low-pass at `lowpass_cutoff_hz` and its voice gain at `gain`. The
 /// note's controls are set by key, so the pool is tested without a score.
