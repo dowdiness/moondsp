@@ -104,3 +104,47 @@ pub const TAG_PLY : Int32 = 27
 
 ///|
 pub const TAG_LOOP_CYCLE : Int32 = 28
+
+///|
+/// Offsets from the start of a node, after its four header words and its
+/// edges. A number and a signal do not say which control they are for.
+pub const NUMBER_VALUE : Int32 = 4
+
+///|
+pub const SIGNAL_SHAPE : Int32 = 4
+
+///|
+pub const SIGNAL_LOW : Int32 = 5
+
+///|
+pub const SIGNAL_HIGH : Int32 = 7
+
+///|
+pub const SIGNAL_RATE_NUM : Int32 = 9
+
+///|
+pub const SIGNAL_RATE_DEN : Int32 = 11
+
+///|
+pub const SIGNAL_ATOM : Int32 = 13
+
+///|
+pub const SCALAR_VALUE : Int32 = 5
+
+///|
+/// The keys that a scalar sets, after its value, up to its last value word.
+pub const SCALAR_KEYS : Int32 = 7
+
+///|
+pub const CONTROL_PROVIDER : Int32 = 5
+
+///|
+/// The keys that a control sets: one for a control of every sound, or one for
+/// each instrument that declares it. `control_work` follows them.
+pub const CONTROL_KEYS : Int32 = 6
+
+///|
+/// Where a control with `keys` keys keeps the cost of reading its provider.
+pub fn control_work(op : Int32, keys : Int32) -> Int32 {
+  op + CONTROL_KEYS + keys
+}

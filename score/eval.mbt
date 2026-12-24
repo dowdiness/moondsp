@@ -595,49 +595,48 @@ fn[A : ScoreValue] EvalContext::eval_slice(
 fn EvalContext::eval_control(
   self : EvalContext[ScoreEvent],
   tree : PatternTree[ControlInput],
-  control : @control.Control,
+  control : ScoreControl,
   signal_source : @identity.SourceAtomId?,
 ) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
+  let name = control.name()
   tree.fold(combine=s => self.eval_structure(s), leaf=leaf => {
     match leaf {
-      Value(value) => {
-        let key = semantic_atom_key("control", "\{control}:\{value}")
-        Evaluated::Evaluated(
-          @pattern.PatternDoc::control_atom(
-            id=self.fresh_id(),
-            key=control,
-            value~,
-          ),
-          @identity.ContentSeed::from_text("control:\{control}:\{value}"),
-          key~,
-        )
-      }
+      Value(value) => self.eval_control_value(control, value)
       Signal(shape, low~, high~, rate~) => {
         let signature = signal_signature(shape, low, high, rate)
-        let key = semantic_atom_key("signal", "\{control}:\{signature}")
-        let id = self.fresh_id()
-        let shaped_doc = match shape {
-          Ramp =>
-            @pattern.PatternDoc::once(
-              id~,
-              key=control,
-              f=scaled_signal(shape, low, high),
-              signature~,
-              source=signal_source,
-            )
-          _ =>
-            @pattern.PatternDoc::continuous(
-              id~,
-              key=control,
-              f=scaled_signal(shape, low, high),
-              signature~,
-              period=Some(@pattern.Period::one()),
-              source=signal_source,
-            )
+        let key = semantic_atom_key("signal", "\{name}:\{signature}")
+        let docs = [
+          for key in control.keys() => {
+            let id = self.fresh_id()
+            let f = scaled_signal(shape, low, high)
+            match shape {
+              Ramp =>
+                @pattern.PatternDoc::once(
+                  id~,
+                  key~,
+                  f~,
+                  signature~,
+                  source=signal_source,
+                )
+              _ =>
+                @pattern.PatternDoc::continuous(
+                  id~,
+                  key~,
+                  f~,
+                  signature~,
+                  period=Some(@pattern.Period::one()),
+                  source=signal_source,
+                )
+            }
+          }
+        ]
+        let shaped_doc = match docs {
+          [only] => only
+          _ => @pattern.PatternDoc::stack(id=self.fresh_id(), docs~)
         }
         let shaped = Evaluated::Evaluated(
           shaped_doc,
-          @identity.ContentSeed::from_text("signal:\{control}:\{signature}"),
+          @identity.ContentSeed::from_text("signal:\{name}:\{signature}"),
           key~,
         )
         if rate == @pattern.TimeScale::unit() {
@@ -652,6 +651,30 @@ fn EvalContext::eval_control(
 }
 
 ///|
+/// One value for every key that `control` has.
+fn EvalContext::eval_control_value(
+  self : EvalContext[ScoreEvent],
+  control : ScoreControl,
+  value : Double,
+) -> Evaluated[@pattern.ControlMap] {
+  let text = "\{control.name()}:\{value}"
+  let content = "control:\{text}"
+  Evaluated::Evaluated(
+    @pattern.PatternDoc::atom(
+      id=self.fresh_id(),
+      value=control
+        .keys()
+        .fold(init=@pattern.ControlMap::empty(), (controls, key) => {
+          controls.set(key, value)
+        }),
+      content~,
+    ),
+    @identity.ContentSeed::from_text(content),
+    key=semantic_atom_key("control", text),
+  )
+}
+
+///|
 /// Evaluation algebra separating exact playback (`ScoreEvent`) from sound
 /// periodic audibility upper-bound analysis (`CandidateEvent`).
 priv trait ScoreValue: @pattern.WithControls {
@@ -662,17 +685,14 @@ priv trait ScoreValue: @pattern.WithControls {
     Evaluated[Self],
     PatternTree[@sound.Sound],
   ) -> Evaluated[Self] raise @pattern.PatternDocError
-  fn eval_set_control(
-    EvalContext[Self],
-    Evaluated[Self],
-    @control.Control,
-    Double,
-  ) -> Evaluated[Self] raise @pattern.PatternDocError
+  fn eval_set_control(EvalContext[Self], Evaluated[Self], ScoreControl, Double) -> Evaluated[
+    Self,
+  ] raise @pattern.PatternDocError
   fn eval_modulate_control(
     EvalContext[Self],
     Evaluated[Self],
     PatternTree[ControlInput],
-    @control.Control,
+    ScoreControl,
     @identity.SourceAtomId?,
   ) -> Evaluated[Self] raise @pattern.PatternDocError
 }
@@ -710,16 +730,16 @@ impl ScoreValue for ScoreEvent with fn eval_set_control(
   control,
   value,
 ) {
-  let params = "\{control}:\{value}"
-  let right = @pattern.PatternDoc::control_atom(
-    id=ctx.fresh_id(),
-    key=control,
-    value~,
-  )
+  let params = "\{control.name()}:\{value}"
+  let right = ctx.eval_control_value(control, value)
   let seed = compose_seed("merge_control", [left], params~)
   let key = structural_key("merge_control", [left.key], params~)
   Evaluated::Evaluated(
-    @pattern.PatternDoc::merge_control(id=ctx.fresh_id(), left=left.doc, right~),
+    @pattern.PatternDoc::merge_control(
+      id=ctx.fresh_id(),
+      left=left.doc,
+      right=right.doc,
+    ),
     seed,
     key~,
   )
@@ -776,11 +796,11 @@ impl ScoreValue for CandidateEvent with fn eval_instruments(ctx, left, voices) {
 impl ScoreValue for CandidateEvent with fn eval_set_control(
   ctx,
   left,
-  key,
+  control,
   value,
 ) {
-  match key {
-    GateRatio | Hold => {
+  match control {
+    Common(GateRatio | Hold as key) => {
       let right = @pattern.PatternDoc::control_atom(
         id=ctx.fresh_id(),
         key~,
@@ -804,11 +824,11 @@ impl ScoreValue for CandidateEvent with fn eval_modulate_control(
   ctx,
   left,
   values,
-  key,
+  control,
   _signal_source,
 ) {
-  match key {
-    GateRatio => {
+  match control {
+    Common(GateRatio) => {
       let right = ctx.eval_upper_gate(values)
       Evaluated::Evaluated(
         @pattern.PatternDoc::merge_control(
@@ -819,7 +839,7 @@ impl ScoreValue for CandidateEvent with fn eval_modulate_control(
         unused_seed,
       )
     }
-    Hold => {
+    Common(Hold) => {
       let right = ctx.eval_upper_hold(values)
       Evaluated::Evaluated(
         @pattern.PatternDoc::merge_control(
@@ -991,14 +1011,14 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
       )
     }
     SetControl(child, control, value) =>
-      A::eval_set_control(self, self.score_memo[child], control.key(), value)
+      A::eval_set_control(self, self.score_memo[child], control, value)
     ModulateControl(base, values, control) => {
       let signal_source = anchors.bind(a => a.signal_for(expr))
       A::eval_modulate_control(
         self,
         self.score_memo[base],
         values,
-        control.key(),
+        control,
         signal_source,
       )
     }

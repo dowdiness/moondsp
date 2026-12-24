@@ -598,8 +598,7 @@ test "a pattern sets only controls its catalog declares, within their range" {
     controls=table.finish(),
   )
   guard catalog.find("plate") is Some(plate) &&
-    catalog.instrument(plate) is Some(entry) &&
-    entry.control("level") is Some(level) else {
+    catalog.declared("level", on=[plate]) is Some(level) else {
     fail("plate declares level")
   }
   let refusal = (control : @score.ScoreControl, value : Double) => {
@@ -624,11 +623,9 @@ test "a pattern sets only controls its catalog declares, within their range" {
       }
     })
   }
-  assert_eq(refusal(Declared(plate, level), 0.4), ["accepted", "accepted"])
+  assert_eq(refusal(Declared(level), 0.4), ["accepted", "accepted"])
   let range = "control 'level' expects a value between 0 and 0.5, got 0.9"
-  assert_true(
-    refusal(Declared(plate, level), 0.9).all(text => text.contains(range)),
-  )
+  assert_true(refusal(Declared(level), 0.9).all(text => text.contains(range)))
   // A control that every sound has is checked in its own domain.
   assert_eq(refusal(Common(Attack), 0.4), ["accepted", "accepted"])
   assert_true(
@@ -641,7 +638,7 @@ test "a pattern sets only controls its catalog declares, within their range" {
     key in [
       @control.Control::OnsetParam(0, instrument=None),
       OnsetParam(0, instrument=Some(0)),
-      level.key(),
+      level.owners[0].1.key(),
     ] {
     assert_true(
       refusal(Common(key), 0.4).all(text => {

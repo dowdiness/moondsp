@@ -90,7 +90,7 @@ test "shorter rewrite preserves only authored signals and one origin per chord" 
     assert_eq(words[signal], 9)
     assert_eq(words[signal + 3], if i == 2 { 2 } else { 0 })
     assert_eq(
-      read_serial(words, signal + 12),
+      read_serial(words, signal + 11),
       if i == 1 {
         2L
       } else if i == 2 {
@@ -101,7 +101,7 @@ test "shorter rewrite preserves only authored signals and one origin per chord" 
     )
     if i == 2 {
       assert_eq(
-        read_serial(words, signal + 14),
+        read_serial(words, signal + 13),
         short.sources.atoms[1].id.serial(),
       )
     }
@@ -254,7 +254,7 @@ test "weighted ends, signed values and drop thresholds survive packing" {
       words[seq + 8] == a + 1 &&
       words[seq + 9] == a + 1 + b &&
       value < 0.0 &&
-      read_serial(words, pan + 6) == value.reinterpret_as_int64() &&
+      read_serial(words, pan + 5) == value.reinterpret_as_int64() &&
       words[drop + 5] == nodes[root.0 - 1].content.rng_seed() &&
       read_serial(words, drop + 6) == 1125899906842624L
     },

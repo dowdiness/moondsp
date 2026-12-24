@@ -16,6 +16,8 @@ pub const BASE : Int32 = 1
 
 pub const BUS_MAX : Int64 = 9223372036854775807
 
+pub const CONTROL_PROVIDER : Int32 = 5
+
 pub const COSINE : Int32 = 2
 
 pub const COUNT : Int32 = 6
@@ -69,6 +71,10 @@ pub const SAW : Int32 = 3
 pub const SCORE_GROWTH : Int64 = 10000000
 
 pub const SCORE_ROWS : Int32 = 512
+
+pub const SIGNAL_RATE_DEN : Int32 = 11
+
+pub const SIGNAL_RATE_NUM : Int32 = 9
 
 pub const SINE : Int32 = 1
 
@@ -155,6 +161,8 @@ pub fn compare_scores(@core.Program, @core.Program) -> @core.ScoreMatch
 pub fn components(@clock_grid.Position) -> (Int64, Int64, Int64)
 
 pub fn control(@core.ScoreQuery, Int32, @core.BusReader, @control.Control) -> @value.ControlValue
+
+pub fn control_work(Int32, Int32) -> Int32
 
 pub fn deepest(@core.ScoreQuery) -> Int32
 

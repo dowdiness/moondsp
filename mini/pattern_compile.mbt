@@ -424,19 +424,18 @@ fn require_control(
         }
       }
     }
-    Declared(sound, spec) => {
-      guard catalog.instrument(sound) is Some(instrument) &&
-        instrument.controls.contains(spec) else {
+    Declared(declared) => {
+      guard catalog.declares(declared) else {
         raise Mistake(
           0,
-          "this catalog does not declare the same control '\{spec.name()}'",
+          "this catalog does not declare the same control '\{declared.name}'",
         )
       }
       for value in values {
-        guard spec.admits(value) else {
+        if declared.refusing(value) is Some((_, spec)) {
           raise Mistake(
             0,
-            "control '\{spec.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
+            "control '\{declared.name}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
           )
         }
       }
@@ -766,9 +765,9 @@ fn ScoreWriter::write_pattern_expr(
       self.emit(Slice(base_node, indices_node, count), at)
     }
     SetControl(child, control, value) =>
-      self.emit(Scalar(write_child(child), control.key(), value), at)
+      self.emit(Scalar(write_child(child), control, value), at)
     ModulateControl(base, values, control) => {
-      let key = control.key()
+      let name = control.name()
       let base_node = write_child(base)
       let (sig_span, sig_at) = match text {
         Some(ctx) => ctx.graph.signal_spans.get(expr).unwrap_or((None, at))
@@ -780,15 +779,7 @@ fn ScoreWriter::write_pattern_expr(
       }
       let values_node = self.write_pattern_tree(values, memo, at, leaf => {
         match leaf {
-          Value(value) =>
-            self.emit(
-              Number(
-                key,
-                value,
-                semantic_atom_name("control", "\{key}:\{value}"),
-              ),
-              at,
-            )
+          Value(value) => self.emit(Number(name, value), at)
           Signal(shape, low~, high~, rate~) => {
             let signal : MiniSignal = {
               shape,
@@ -797,19 +788,11 @@ fn ScoreWriter::write_pattern_expr(
               rate,
               span: sig_span,
             }
-            self.emit(
-              Signal(
-                key,
-                signal,
-                sig_atom,
-                semantic_atom_name("signal", "\{key}:\{signal.signature()}"),
-              ),
-              sig_at,
-            )
+            self.emit(Signal(name, signal, sig_atom), sig_at)
           }
         }
       })
-      self.emit(Control(base_node, values_node, key), at)
+      self.emit(Control(base_node, values_node, control), at)
     }
   }
   let written = match text {

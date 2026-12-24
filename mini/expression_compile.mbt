@@ -13,6 +13,8 @@ priv struct ResolvedMiniExpr {
   span : MiniSpan
   node : ResolvedMiniExprNode
   visits : Int32
+  /// The sounds written in it, for `.param`.
+  sounds : ReadOnlyArray[@sound.Sound]
 }
 
 ///|
@@ -161,21 +163,37 @@ fn control_signal_warning(
 }
 
 ///|
-/// Only suggest removing quotes when that exact edit produces one complete,
-/// admissible signal for this control. Keep the notation error otherwise.
-fn QuotedNotation::unquoted_signal_span(
+/// Read the numbers of the control that a score calls `name`. A signal inside
+/// quotes is only suggested when removing them gives one complete signal whose
+/// ends the control `admits`. Keep the notation error otherwise.
+fn QuotedNotation::control_numbers(
   self : QuotedNotation,
-  key : @control.Control,
-) -> MiniSpan? {
-  let parser = Parser(self.text, catalog=@sound.Catalog::standard())
-  let value = parser.read_control_value() catch { _ => return None }
-  guard value is Signal(signal) &&
-    self.text[parser.pos:].trim(chars=" \t\r\n").is_empty() &&
-    key.admits(signal.low) &&
-    key.admits(signal.high) else {
-    return None
+  name : String,
+  admits : (Double) -> Bool,
+) -> NotationSyntax[ControlNumber] raise SourceProblem {
+  fn signal_span() -> MiniSpan? {
+    let parser = Parser(self.text, catalog=@sound.Catalog::standard())
+    let value = parser.read_control_value() catch { _ => return None }
+    guard value is Signal(signal) &&
+      self.text[parser.pos:].trim(chars=" \t\r\n").is_empty() &&
+      admits(signal.low) &&
+      admits(signal.high) else {
+      return None
+    }
+    signal.span
   }
-  signal.span
+
+  self.parse(control_numbers(name)) catch {
+    Mistake(_, _) as problem => {
+      guard signal_span() is Some(span) else { raise problem }
+      let expression = self.text[span.start:span.end]
+      raise Mistake(
+        self.at + span.start,
+        "Remove the quotes around '\{expression}' to use it as a control signal.",
+      )
+    }
+    other => raise other
+  }
 }
 
 ///|
@@ -192,19 +210,7 @@ fn ControlArgument::read(
     Signal(signal) =>
       (Signal(signal), key.admits(signal.low) && key.admits(signal.high))
     Steps(quoted) => {
-      let notation = quoted.parse(control_numbers(key)) catch {
-        Mistake(_, _) as problem => {
-          guard quoted.unquoted_signal_span(key) is Some(span) else {
-            raise problem
-          }
-          let expression = quoted.text[span.start:span.end]
-          raise Mistake(
-            quoted.at + span.start,
-            "Remove the quotes around '\{expression}' to use it as a control signal.",
-          )
-        }
-        other => raise other
-      }
+      let notation = quoted.control_numbers(key.name(), v => key.admits(v))
       let mut admitted = true
       notation.each_word((number, _) => {
         admitted = admitted && key.admits(number.value)
@@ -242,62 +248,40 @@ fn Parser::append_expression(
 ) -> ExprId {
   let visits = self.expanded_visits(node)
   let id = ExprId(self.expressions.length())
-  self.expressions.push({ span, node, visits, })
+  let sounds = self.written_sounds(node)
+  self.expressions.push({ span, node, visits, sounds, })
   id
 }
 
 ///|
-fn ControlArgument::read_spec(
+fn ControlArgument::read_declared(
   self : ControlArgument,
-  spec : @sound.ControlSpec,
-  instrument_name : String,
+  control : @sound.DeclaredControl,
 ) -> ControlValue raise SourceProblem {
-  let key = spec.key()
+  fn admit(value : Double, at : Int32) -> Unit raise SourceProblem {
+    if control.refusing(value) is Some((sound, spec)) {
+      raise Mistake(
+        at,
+        "control '\{control.name}' on instrument '\{sound.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
+      )
+    }
+  }
+
   match self.value {
     Number(number) => {
-      guard spec.admits(number) else {
-        raise Mistake(
-          self.method_at,
-          "control '\{spec.name()}' on instrument '\{instrument_name}' expects a value between \{spec.min()} and \{spec.max()}, got \{number}",
-        )
-      }
+      admit(number, self.method_at)
       Number(number)
     }
     Signal(signal) => {
-      guard spec.admits(signal.low) && spec.admits(signal.high) else {
-        raise Mistake(
-          self.method_at,
-          "control '\{spec.name()}' on instrument '\{instrument_name}' expects a value between \{spec.min()} and \{spec.max()}",
-        )
-      }
+      admit(signal.low, self.method_at)
+      admit(signal.high, self.method_at)
       Signal(signal)
     }
     Steps(quoted) => {
-      let notation = quoted.parse(control_numbers(key)) catch {
-        Mistake(_, _) as problem => {
-          guard quoted.unquoted_signal_span(key) is Some(span) else {
-            raise problem
-          }
-          let expression = quoted.text[span.start:span.end]
-          raise Mistake(
-            quoted.at + span.start,
-            "Remove the quotes around '\{expression}' to use it as a control signal.",
-          )
-        }
-        other => raise other
-      }
-      let mut bad : (Double, Int32)? = None
-      notation.each_word((number, span) => {
-        if bad is None && !spec.admits(number.value) {
-          bad = Some((number.value, span.start))
-        }
+      let notation = quoted.control_numbers(control.name, value => {
+        control.refusing(value) is None
       })
-      if bad is Some((value, at)) {
-        raise Mistake(
-          at,
-          "control '\{spec.name()}' on instrument '\{instrument_name}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
-        )
-      }
+      notation.each_word((number, span) => admit(number.value, span.start))
       Steps(notation)
     }
   }
@@ -312,70 +296,62 @@ fn ControlArgument::read_spec(
 /// resting.
 fn Parser::written_sounds(
   self : Parser,
-  pattern : ExprId,
-) -> Array[@sound.Sound] {
+  node : ResolvedMiniExprNode,
+) -> ReadOnlyArray[@sound.Sound] {
   let sounds : Array[@sound.Sound] = []
-  let seen = FixedArray::make(pattern.0 + 1, false)
-  fn add(sound : @sound.Sound) -> Unit {
-    if !sounds.contains(sound) {
-      sounds.push(sound)
+  fn add(more : ReadOnlyArray[@sound.Sound]) -> Unit {
+    for sound in more {
+      if !sounds.contains(sound) {
+        sounds.push(sound)
+      }
     }
   }
 
-  fn visit(id : ExprId) -> Unit {
-    if seen[id.0] {
-      return
+  let of = (id : ExprId) => self.expressions[id.0].sounds
+  match node {
+    Silence => ()
+    Notes(_) | Chords(_) => sounds.push(@sound.default_sound)
+    Sounds(words) => ignore(words.coverage((sound, _) => add([sound])))
+    Instruments(base, words) =>
+      if !(words.coverage((sound, _) => add([sound])) is Continuous) {
+        add(of(base))
+      }
+    Stack(children) =>
+      for child in children {
+        add(of(child))
+      }
+    Reference(_, { body, .. }) => return of(body)
+    Apply(base, Every(_, branch) | Jux(branch)) => {
+      add(of(base))
+      add(of(branch))
     }
-    seen[id.0] = true
-    let node = self.expressions[id.0].node
-    match node {
-      Notes(_) | Chords(_) => add(@sound.default_sound)
-      Sounds(words) => ignore(words.coverage((sound, _) => add(sound)))
-      Instruments(base, words) =>
-        if !(words.coverage((sound, _) => add(sound)) is Continuous) {
-          visit(base)
-        }
-      Silence | Stack(_) | Reference(_, _) | Apply(_, _) =>
-        node.each_child(visit)
-    }
+    Apply(base, _) => return of(base)
   }
-
-  visit(pattern)
-  sounds
+  ReadOnlyArray::from_array(sounds)
 }
 
 ///|
-/// The control `param_name` of every sound written in `child` that declares it.
+/// The control `name` of every sound written in `child` that declares it.
 /// The others have nothing to set. It is a mistake if none declares it.
-fn Parser::resolve_named_control(
+fn Parser::named_control(
   self : Parser,
   child : ExprId,
-  param_name : String,
+  name : String,
   name_at : Int32,
-  argument : ControlArgument,
-) -> Array[ResolvedTransform] raise SourceProblem {
-  let sounds = self.written_sounds(child)
-  let steps : Array[ResolvedTransform] = []
-  for sound in sounds {
-    if self.catalog.instrument(sound) is Some(instrument) &&
-      instrument.control(param_name) is Some(spec) {
-      steps.push(
-        Control(Declared(sound, spec), argument.read_spec(spec, sound.name())),
-      )
-    }
+) -> @sound.DeclaredControl raise SourceProblem {
+  let sounds = self.expressions[child.0].sounds
+  if self.catalog.declared(name, on=sounds) is Some(control) {
+    return control
   }
-  guard !steps.is_empty() else {
-    let names = or_list(sounds.map(sound => "'\{sound.name()}'"))
-    raise Mistake(
-      name_at,
-      if sounds.is_empty() {
-        "param(\"\{param_name}\", ...) follows a pattern that names no sound"
-      } else {
-        "no control named '\{param_name}' on \{names}"
-      },
-    )
-  }
-  steps
+  let names = or_list(sounds.iter().map(sound => "'\{sound.name()}'").collect())
+  raise Mistake(
+    name_at,
+    if sounds.is_empty() {
+      "param(\"\{name}\", ...) follows a pattern that plays no sound"
+    } else {
+      "no control named '\{name}' on \{names}"
+    },
+  )
 }
 
 ///|
@@ -463,13 +439,9 @@ fn Parser::resolve_transform(
     Degrade(p) => Degrade(p)
     Control(key, argument) =>
       Control(Common(key), argument.read(key, self.warnings))
-    NamedControl(param_name, name_at, argument) => {
-      let steps = self.resolve_named_control(
-        child, param_name, name_at, argument,
-      )
-      return steps.fold(init=child, (base, step) => {
-        self.append_expression(span, Apply(base, step))
-      })
+    NamedControl(name, name_at, argument) => {
+      let control = self.named_control(child, name, name_at)
+      Control(Declared(control), argument.read_declared(control))
     }
     Filter(kind, frequency_hz, resonance) => {
       let filtered = self.resolve_transform(

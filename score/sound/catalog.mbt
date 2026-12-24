@@ -310,3 +310,53 @@ pub fn Catalog::extends_layout(self : Catalog, base : Catalog) -> Bool {
   }
   true
 }
+
+///|
+/// One control name on every sound that declares it. Only a catalog makes one,
+/// so no declaration can be paired with another sound, and none is empty.
+#internal(score_compilation)
+#derive(Eq, Debug)
+pub struct DeclaredControl {
+  name : String
+  owners : ReadOnlyArray[(Sound, ControlSpec)]
+}
+
+///|
+/// The control `name` of those `sounds` that declare it, `None` if none does.
+#internal(score_compilation)
+pub fn Catalog::declared(
+  self : Catalog,
+  name : String,
+  on~ : ReadOnlyArray[Sound],
+) -> DeclaredControl? {
+  let owners = on.filter_map(sound => {
+    self
+    .instrument(sound)
+    .bind(entry => entry.control(name))
+    .map(spec => (sound, spec))
+  })
+  if owners.is_empty() {
+    None
+  } else {
+    Some({ name, owners, })
+  }
+}
+
+///|
+/// Whether each of the sounds has the same declaration here.
+#internal(score_compilation)
+pub fn Catalog::declares(self : Catalog, control : DeclaredControl) -> Bool {
+  control.owners.all(owner => {
+    self.instrument(owner.0) is Some(entry) && entry.controls.contains(owner.1)
+  })
+}
+
+///|
+/// The first sound whose range leaves `value` out.
+#internal(score_compilation)
+pub fn DeclaredControl::refusing(
+  self : DeclaredControl,
+  value : Double,
+) -> (Sound, ControlSpec)? {
+  self.owners.iter().find_first(owner => !owner.1.admits(value))
+}

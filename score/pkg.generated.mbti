@@ -108,9 +108,10 @@ pub fn ReferenceBinding::ReferenceBinding(definition_id~ : @identity.DefinitionI
 
 pub(all) enum ScoreControl {
   Common(@control.Control)
-  Declared(@sound.Sound, @sound.ControlSpec)
+  Declared(@sound.DeclaredControl)
 }
-pub fn ScoreControl::key(Self) -> @control.Control
+pub fn ScoreControl::keys(Self) -> ReadOnlyArray[@control.Control]
+pub fn ScoreControl::name(Self) -> String
 
 pub struct ScoreDocCompiler {
   // private fields

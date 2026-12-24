@@ -471,7 +471,7 @@ test "param is for the sounds that declare the control, and one of them must" {
   inspect(
     refusal("silence().param(\"level\", 0.9)"),
     content=(
-      #|position 17: param("level", ...) follows a pattern that names no sound
+      #|position 17: param("level", ...) follows a pattern that plays no sound
     ),
   )
 }
@@ -626,4 +626,22 @@ test "sound plays what s plays, at the pitch it is given" {
     _ => "plays"
   }
   inspect(refusal, content="no sound named 'tick' in the standard sound bank")
+}
+
+///|
+test "one param on a stack costs no more than the instruments it sets" {
+  let mut sounds = @sounds.standard()
+  let count = @sound.INSTRUMENT_ENTRIES - @sound.standard_instruments.length()
+  for i in 0..<count {
+    sounds = sounds.add_instrument("a\{i}", tick_patch())
+  }
+  let layers = Array::makei(count, i => "s(\"a\{i}*2\")")
+  let play = (score : String) => @render.audio(score, length=Cycles(1), sounds~)
+  for value in ["0.9", "\"0.2 0.9\"", "sine.range(0.2, 0.9)"] {
+    let param = ".param(\"level\", \{value})"
+    let whole = play("stack(\{layers.join(",")})\{param}")
+    assert_true(audio_peak(whole) > 0.01)
+    let each = play("stack(\{layers.map(layer => layer + param).join(",")})")
+    assert_eq(audio_max_diff(whole, each), 0.0)
+  }
 }

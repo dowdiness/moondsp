@@ -44,7 +44,7 @@ priv struct ControlNumber {
 priv enum RandomDrop {
   Allowed
   /// A control pattern keeps every value, so `?` is a mistake there.
-  Refused(@control.Control)
+  Refused(String)
 }
 
 ///|
@@ -72,8 +72,11 @@ fn chord_names() -> NotationVocabulary[ChordName] {
 }
 
 ///|
-fn control_numbers(key : @control.Control) -> NotationVocabulary[ControlNumber] {
-  { read_word: NotationCursor::read_control_number, random_drop: Refused(key), }
+fn control_numbers(name : String) -> NotationVocabulary[ControlNumber] {
+  {
+    read_word: NotationCursor::read_control_number,
+    random_drop: Refused(name),
+  }
 }
 
 ///|
@@ -540,10 +543,10 @@ fn[W] NotationParser::parse_step(
       '*' => Repeat(cursor.read_positive_count())
       '/' => Slow(cursor.read_positive_count())
       '?' => {
-        if self.vocabulary.random_drop is Refused(key) {
+        if self.vocabulary.random_drop is Refused(name) {
           raise cursor.mistake(
             cursor.pos,
-            "random drop ? is not supported in \{key} patterns",
+            "random drop ? is not supported in \{name} patterns",
           )
         }
         cursor.pos += 1

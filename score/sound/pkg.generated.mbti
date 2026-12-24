@@ -63,6 +63,8 @@ type Catalog
 pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::contains(Self, Sound) -> Bool
+pub fn Catalog::declared(Self, String, on~ : ReadOnlyArray[Sound]) -> DeclaredControl?
+pub fn Catalog::declares(Self, DeclaredControl) -> Bool
 pub fn Catalog::extends_layout(Self, Self) -> Bool
 pub fn Catalog::find(Self, StringView) -> Sound?
 pub fn Catalog::instrument(Self, Sound) -> Instrument?
@@ -106,6 +108,13 @@ pub struct ControlTableBuilder {
 pub fn ControlTableBuilder::ControlTableBuilder() -> Self
 pub fn ControlTableBuilder::add(Self, String, ownership~ : ControlOwnership, min? : Double, max? : Double, default? : Double) -> @control.Control raise ControlSpecError
 pub fn ControlTableBuilder::finish(Self) -> ReadOnlyArray[ControlSpec]
+
+#derive(Eq, @debug.Debug)
+pub struct DeclaredControl {
+  name : String
+  owners : ReadOnlyArray[(Sound, ControlSpec)]
+}
+pub fn DeclaredControl::refusing(Self, Double) -> (Sound, ControlSpec)?
 
 #derive(Eq, @debug.Debug)
 pub enum Generator {

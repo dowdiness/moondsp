@@ -94,10 +94,10 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
   }
   match self {
     Silence(_) => silent_summary
-    Note(_, _, _) | Voice(_, _) | Number(_, _, _) | SliceIndex(_, _, _) =>
+    Note(_, _, _) | Voice(_, _) | Number(_, _) | SliceIndex(_, _, _) =>
       unit_summary
     Chord(_, notes, _, _) => { ..unit_summary, shape: Uniform(notes.length()), }
-    Signal(_, signal, _, _) =>
+    Signal(_, signal, _) =>
       { ..unit_summary, whole: Some(signal.rate.inverse().factor()), }
     Stack(nodes) => {
       let mut result = silent_summary
@@ -378,9 +378,9 @@ fn ScoreWriter::write_material(
       Silence(_) => return
       Note(_, _, _)
       | Voice(_, _)
-      | Number(_, _, _)
+      | Number(_, _)
       | SliceIndex(_, _, _)
-      | Signal(_, _, _, _)
+      | Signal(_, _, _)
       | Sequence(_)
       | Weighted(_)
       | Euclid(_, _)

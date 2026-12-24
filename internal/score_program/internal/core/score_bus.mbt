@@ -162,22 +162,25 @@ fn BusReader::provider(
       0 => return @control.ControlValue::absent()
       7 =>
         return @control.ControlValue(
-          image_score_i64(w, p + 5).reinterpret_as_double(),
+          image_score_i64(w, p + NUMBER_VALUE).reinterpret_as_double(),
         )
       9 => {
-        let shape = w[p + 5]
+        let shape = w[p + SIGNAL_SHAPE]
         let value = if shape == RAMP {
-          self.progress(image_score_i64(w, p + 10), image_score_i64(w, p + 12))
+          self.progress(
+            image_score_i64(w, p + SIGNAL_RATE_NUM),
+            image_score_i64(w, p + SIGNAL_RATE_DEN),
+          )
         } else {
           retime(
             t,
-            rate_num=image_score_i64(w, p + 10),
-            rate_den=image_score_i64(w, p + 12),
+            rate_num=image_score_i64(w, p + SIGNAL_RATE_NUM),
+            rate_den=image_score_i64(w, p + SIGNAL_RATE_DEN),
           )
           periodic_value(shape, t.num, t.den, self.before)
         }
-        let low = image_score_i64(w, p + 6).reinterpret_as_double()
-        let high = image_score_i64(w, p + 8).reinterpret_as_double()
+        let low = image_score_i64(w, p + SIGNAL_LOW).reinterpret_as_double()
+        let high = image_score_i64(w, p + SIGNAL_HIGH).reinterpret_as_double()
         return @control.ControlValue(@control.interpolate(low, high, value))
       }
       12 => {
@@ -218,6 +221,30 @@ fn BusReader::provider(
 }
 
 ///|
+fn is_ramp(w : Image, provider : Int32) -> Bool {
+  w[provider] == TAG_SIGNAL && w[provider + SIGNAL_SHAPE] == RAMP
+}
+
+///|
+/// Whether the scalar or control at `op` sets `key`. One for every sound has a
+/// single key, so a common `key` is settled by the first word.
+fn sets_key(w : Image, op : Int32, key : @control.Control) -> Bool {
+  let code = key.encode()
+  let keys = if w[op] == TAG_SCALAR { SCALAR_KEYS } else { CONTROL_KEYS }
+  if w[op + keys] == code {
+    return true
+  }
+  guard key.is_instrument_param() else { return false }
+  let end = 4 + w[op + 1] + w[op + 2]
+  for i in (keys + 1)..<end {
+    if w[op + i] == code {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn image_read_mixed(
   reader : BusReader,
   w : Image,
@@ -236,11 +263,11 @@ fn image_read_mixed(
     let op = w[cursor + 1]
     let link = w[cursor + 2]
     cursor = w[cursor]
-    if w[op + 4 + w[op + 1]] != key.encode() {
+    if !sets_key(w, op, key) {
       continue
     }
     let scalar = w[op] == TAG_SCALAR
-    let once = !scalar && w[w[op + 5]] == TAG_SIGNAL && w[w[op + 5] + 5] == RAMP
+    let once = !scalar && is_ramp(w, w[op + CONTROL_PROVIDER])
     reader.time.mixed(c, num, den)
     if once {
       since(reader.age, reader.time, entry_tick, ticks)
@@ -252,9 +279,11 @@ fn image_read_mixed(
       continue
     }
     let outer = if scalar {
-      @control.ControlValue(image_score_i64(w, op + 6).reinterpret_as_double())
+      @control.ControlValue(
+        image_score_i64(w, op + SCALAR_VALUE).reinterpret_as_double(),
+      )
     } else {
-      reader.provider(w, w[op + 5])
+      reader.provider(w, w[op + CONTROL_PROVIDER])
     }
     value = match key.nesting() {
       Override => outer.or_else(value)

@@ -59,10 +59,10 @@ fn MusicGraph::operation(
       self.add(13, [], steps)
     }
     Scalar(_, _, _) => {
-      let provider = self.add(7, values(), [])
-      self.add(25, [], [children[0], provider])
+      let provider = self.add(7, values()[:2].to_owned(), [])
+      self.add(25, values()[2:].to_owned(), [children[0], provider])
     }
-    Control(_, _, _) => self.add(25, [], children)
+    Control(_, _, _) => self.add(25, values(), children)
     Degrade(_, p, _) =>
       self.add(
         19,

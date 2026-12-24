@@ -482,14 +482,10 @@ test "a sound means the same in every bank, whatever its patch declares" {
     @mini.Draft("s(\"bass\")", catalog=standard).extend_catalog(bank) is Err(_),
   )
   // Taking the sound from elsewhere does not let its control through.
-  let cutoff = bank.instrument(@sound.bass).unwrap().control("cutoff").unwrap()
+  let cutoff = bank.declared("cutoff", on=[@sound.bass]).unwrap()
   let score = @score.Pattern::from_expr(
     @score.PatternExpr(
-      SetControl(
-        @score.play(@sound.bass).expr(),
-        Declared(@sound.bass, cutoff),
-        0.9,
-      ),
+      SetControl(@score.play(@sound.bass).expr(), Declared(cutoff), 0.9),
     ),
   )
   let refusal = catalog => {
@@ -605,16 +601,20 @@ test "param goes by the sounds that are written" {
     .add_instrument("soft", controls=level_up_to(0.5))
     .add_instrument("loud", controls=level_up_to(1.0))
   let problem = text => problem_in(text, catalog)
-  // A later `.s` without rests always replaces the sound.
-  assert_eq(
-    problem("note(\"60\").s(\"soft\").s(\"loud\").param(\"level\", 0.9)"),
-    None,
-  )
-  // With rests it may not, and when each note falls is not considered.
+  // A later `.s` with a layer that has no gap always replaces the sound.
+  for later in ["loud", "loud,~", "loud loud*2"] {
+    assert_eq(
+      problem("note(\"60\").s(\"soft\").s(\"\{later}\").param(\"level\", 0.9)"),
+      None,
+    )
+  }
+  // With gaps it may not. Layers are judged one by one, and when each note
+  // falls is not considered.
   for
     text in [
       "note(\"60 62\").s(\"soft\").s(\"loud ~\")", "note(\"60\").s(\"soft\").s(\"loud ~\")",
-      "note(\"60\").s(\"soft\").s(\"loud?\")", "s(\"soft\").gate(0)",
+      "note(\"60\").s(\"soft\").s(\"loud?\")", "note(\"60\").s(\"soft\").s(\"loud(3,8)\")",
+      "note(\"60\").s(\"soft\").s(\"~ loud,loud ~\")", "s(\"soft\").gate(0)",
     ] {
     assert_true(
       problem("\{text}.param(\"level\", 0.9)")
@@ -642,7 +642,7 @@ test "param goes by the sounds that are written" {
     assert_true(
       problem("\{text}.param(\"level\", 0.5)")
       .unwrap()
-      .contains("param(\"level\", ...) follows a pattern that names no sound"),
+      .contains("param(\"level\", ...) follows a pattern that plays no sound"),
     )
   }
 }
@@ -668,12 +668,15 @@ test "a declared control belongs to one sound" {
   let plate = plate_bank.find("plate").unwrap()
   let other = other_bank.find("other").unwrap()
   // The same declaration in the same place, so only the sound tells them apart.
-  let level = plate_bank.instrument(plate).unwrap().control("level").unwrap()
-  assert_eq(other_bank.instrument(other).unwrap().control("level"), Some(level))
-  let refusal = sound => {
+  assert_eq(
+    plate_bank.instrument(plate).unwrap().control("level"),
+    other_bank.instrument(other).unwrap().control("level"),
+  )
+  let refusal = (bank : @sound.Catalog, sound : @sound.Sound) => {
+    let level = bank.declared("level", on=[sound]).unwrap()
     let score = @score.Pattern::from_expr(
       @score.PatternExpr(
-        SetControl(@score.play(other).expr(), Declared(sound, level), 0.9),
+        SetControl(@score.play(other).expr(), Declared(level), 0.9),
       ),
     )
     try @mini.PreparedScore::from_pattern(score, catalog=other_bank) catch {
@@ -683,9 +686,67 @@ test "a declared control belongs to one sound" {
       _ => "accepted"
     }
   }
-  assert_eq(refusal(other), "accepted")
+  assert_eq(refusal(other_bank, other), "accepted")
   assert_eq(
-    refusal(plate),
+    refusal(plate_bank, plate),
     "this catalog does not declare the same control 'level'",
   )
+}
+
+///|
+test "param is one step of a pattern, however many instruments it sets" {
+  let mut catalog = @sound.Catalog::standard()
+  let names = Array::makei(48, i => "a\{i}")
+  for name in names {
+    catalog = catalog.add_instrument(name, controls=level_up_to(1.0))
+  }
+  // Counted once for each instrument, these would be 11,520 nested steps.
+  let steps = ".param(\"level\", 0)".repeat(20)
+  let chained = Array::makei(12, i => "let p\{i + 1} = p\{i}\{steps};").join("")
+  let source = "let p0 = note(\"60\").s(\"\{names.join(" ")}\"); \{chained}"
+  assert_true(
+    @mini.Draft("\{source} silence()", catalog~).state().diagnostic() is None,
+  )
+  let played = "note(\"60\").s(\"\{names.join(" ")}\")\{".param(\"level\", 0.5)".repeat(20)}"
+  assert_true(levels(played, catalog).all(onset => onset.1 == Some(0.5)))
+}
+
+///|
+test "random drops do not depend on how a bank numbers its controls" {
+  let drops = (controls : Array[(String, Double)]) => {
+    let catalog = catalog_with("triangle", controls)
+    [
+      for
+        value in [
+          "0.5", "\"0.1 0.9\"", "sine.range(0.1, 0.9)", "sine.range(0.1, 0.9).slow(2)",
+        ] => {
+        @mini.parse(
+          "note(\"60*8\").param(\"level\", \{value}).degradeBy(0.5)",
+          catalog~,
+        )
+        .events()
+        .map(event => event.whole)
+      }
+    ]
+  }
+  let first = drops([("level", 1.0), ("tone", 1.0)])
+  assert_true(first.all(kept => kept.length() is (1..<8)))
+  assert_eq(first, drops([("tone", 1.0), ("level", 1.0)]))
+}
+
+///|
+test "a declared control may have the name of a control of every sound" {
+  let catalog = catalog_with("triangle", [("gain", 1.0)])
+  let controls = text => {
+    let events = @mini.parse(text, catalog~).events()
+    let event = events[0]
+    let own = catalog
+      .instrument(@sound.triangle)
+      .unwrap()
+      .control("gain")
+      .unwrap()
+    (event.value.controls.get(Gain), event.value.controls.get(own.key()))
+  }
+  assert_eq(controls("note(\"60\").gain(0.5)"), (Some(0.5), None))
+  assert_eq(controls("note(\"60\").param(\"gain\", 0.5)"), (None, Some(0.5)))
 }

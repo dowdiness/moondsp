@@ -233,16 +233,30 @@ pub(all) enum ControlInput {
 pub(all) enum ScoreControl {
   /// One that every sound has.
   Common(@control.Control)
-  /// One that the instrument behind this sound declares.
-  Declared(@sound.Sound, @sound.ControlSpec)
+  /// One that instruments declare by name, for the sounds listed in it.
+  Declared(@sound.DeclaredControl)
 }
 
 ///|
 #internal(score_compilation)
-pub fn ScoreControl::key(self : ScoreControl) -> @control.Control {
+pub fn ScoreControl::keys(
+  self : ScoreControl,
+) -> ReadOnlyArray[@control.Control] {
   match self {
-    Common(key) => key
-    Declared(_, spec) => spec.key()
+    Common(key) => [key]
+    Declared(control) => control.owners.map(owner => owner.1.key())
+  }
+}
+
+///|
+/// What a score writes to set it. Random drops are drawn from it, so they do
+/// not depend on how a bank numbers its controls. An instrument may call its
+/// own control `gain`, which is not the `gain` of every sound.
+#internal(score_compilation)
+pub fn ScoreControl::name(self : ScoreControl) -> String {
+  match self {
+    Common(key) => key.name()
+    Declared(control) => "param:\{control.name}"
   }
 }
 

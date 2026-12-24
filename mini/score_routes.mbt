@@ -3,7 +3,7 @@
 /// or a provider never introduces another binding.
 priv enum BusPlan {
   NoBuses
-  Bind(Int32, @control.Control, BusPlan)
+  Bind(Int32, @score.ScoreControl, BusPlan)
   Mapped(Int32, BusPlan)
   Layers(Int32, Array[WrittenNode])
   Gated(Int32, BusPlan, BusPlan)
@@ -53,9 +53,9 @@ fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
     | Note(_, _, _)
     | Chord(_, _, _, _)
     | Voice(_, _)
-    | Number(_, _, _)
+    | Number(_, _)
     | SliceIndex(_, _, _)
-    | Signal(_, _, _, _) => NoBuses
+    | Signal(_, _, _) => NoBuses
   }
 }
 
@@ -134,8 +134,8 @@ fn ScoreWriter::write_routes(
           depth: depth + 1,
         })
       Bind(op, key, child) => {
-        if (fixed_pan && key == Pan) ||
-          (fixed_slice && (key == Begin || key == End)) {
+        if (fixed_pan && key is Common(Pan)) ||
+          (fixed_slice && key is Common(Begin | End)) {
           pending.push({ ..visit, node: child, })
           continue
         }

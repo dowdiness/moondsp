@@ -39,14 +39,22 @@ played at a pitch. Only the player needs to know what makes them sound.
   pattern. `.transpose` shifts every event.
 - `.param` sets the control on each sound that declares it and leaves the
   others. If none of the sounds declares it, that is a mistake. The sounds are
-  those written before it, except where a later `.s` without rests replaces them.
-  When they play is not considered, because what follows `.param` can change it.
+  those written before it, except those that a later `.s` always replaces. It
+  does when one of its layers has no rest, no `?` and no rhythm with gaps; each
+  layer is judged alone. When sounds play is not considered, because what follows
+  `.param` can change it.
+- A `.param` is one step of a pattern, however many sounds it sets: one value,
+  with the declaration of each sound. With a step for each sound, the depth and
+  the cost of a pattern would grow with its instruments.
+- Random drops are drawn from the name of a control, not from its number in a
+  bank.
 - `@score.sound("bd")` finds a sound by its name and can fail. `@score.play`
   takes the sound itself, which is how a score plays a host's own. A bank plays
   it if it has an equal sound in the same place.
-- A control in a score keeps its sound and its declaration, because its number
-  means another control in another bank. A bank whose sound does not declare the
-  same one refuses the score.
+- A control in a score keeps its declarations, because its number means another
+  control in another bank. Only a catalog makes them, so none can name a sound it
+  does not belong to. A bank that does not declare the same ones refuses the
+  score.
 - Which sounds are drums is a choice of the editor, for its step matrix, colours
   and tabs. The score language does not know.
 
@@ -62,6 +70,9 @@ played at a pitch. Only the player needs to know what makes them sound.
   over an inner one already, so this would be the one exception.
 - **Keep instruments and samples as two types in a score.** Every score would
   match on them, though only the player treats them differently.
+- **Let every sound with a control of that name read the value**, also one that a
+  later `.s` chooses. It needs no list of sounds, but the range belongs to the
+  instrument, so a value would reach one that never accepted it.
 - **Keep the controls in the sound.** The same sound would be a different value
   after its patch is replaced, and `==` could not say whether a bank has it.
 
@@ -71,9 +82,9 @@ each synthesizer its own default note.
 ## Consequences
 
 - Scores that played before still play, and sound the same, except that
-  `s("bd?")` and `.degradeBy` after `s("…")` drop other events: the drops are
-  drawn from what an event plays, and that is now written the same for every
-  sound.
+  `s("bd?")`, and `.degradeBy` after `s("…")` or `.param`, drop other events: the
+  drops are drawn from how a pattern is written, and sounds, stacks and controls
+  are now written in one way each.
 - `.param` used to leave out an instrument written before a later `.s` with rests
   or `?` when it could not take the value. That is now a mistake, even if the
   rests never let it play, as in `note("60").s("soft").s("loud ~")`.
