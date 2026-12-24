@@ -29,21 +29,22 @@ fn gen_whole_layer() -> @cqc.Generator[String] {
 ///|
 test "prop: a layer around the whole of a dry song measures what the mix does" {
   let bank = @bank.files()
-  @qc.quick_check_fn_error(
-    (seed : UInt32) => {
-      let source = @cqc.Generator::sample(
-        gen_whole_layer(),
-        seed=seed.to_uint64(),
-      )
-      let render = rendered(
-        source,
-        bank,
-        ending=LetRing(Frames(777)),
-        layers=true,
-      )
-      assert_eq(render.layers.length(), 1)
-      assert_layer(render.layers[0], render)
-    },
+  let measures_the_mix = (source : String) => {
+    let render = rendered(
+      source,
+      bank,
+      ending=LetRing(Frames(777)),
+      layers=true,
+    )
+    assert_eq(render.layers.length(), 1)
+    assert_layer(render.layers[0], render)
+  }
+  @qc.quick_check(
+    @qc.forall(gen_whole_layer(), source => {
+      Ok(measures_the_mix(source)) catch {
+        error => Err(error)
+      }
+    }),
     max_success=12,
   )
 }
