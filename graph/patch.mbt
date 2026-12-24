@@ -424,18 +424,14 @@ fn resolve_forward_target(
   nodes : Array[BuilderNodeSpec],
   start : Int32,
 ) -> Int32? {
-  let mut cur : Int32? = Some(start)
-  let mut steps = 0
-  while cur is Some(idx) && steps <= nodes.length() {
+  for steps = 0, cur = Some(start); cur is Some(idx) && steps <= nodes.length(); {
     match nodes[idx] {
-      ForwardRef(target~) => {
-        cur = target
-        steps += 1
-      }
-      _ => return Some(idx)
+      ForwardRef(target~) => continue steps + 1, target
+      _ => break Some(idx)
     }
+  } nobreak {
+    None
   }
-  None
 }
 
 ///|
@@ -528,30 +524,36 @@ fn[K : Eq] finalize_builder_patch(
   ir_nodes.push(@model.DspNode::output(dense[out_raw]))
   let (raw_analyzed, positions) = @template.AnalyzedGraph::analyze(ir_nodes)
   let analyzed : AnalyzedGraph = { raw: raw_analyzed, }
-  let indexed_bindings : Array[IndexedBinding[K]] = Array(
-    capacity=builder.bindings.length(),
-  )
-  for pending in builder.bindings {
-    match pending {
-      NodeParam(key, id, param, unit, scale) =>
-        indexed_bindings.push({
-          key,
-          target: Param(position=positions[dense[id]], param~, unit~, scale~),
-        })
-      NodeGate(key, id) =>
-        indexed_bindings.push({
-          key,
-          target: Gate(position=positions[dense[id]]),
-        })
+  let indexed_bindings : Array[IndexedBinding[K]] = [
+    for pending in builder.bindings => {
+      match pending {
+        NodeParam(key, id, param, unit, scale) =>
+          {
+            key,
+            target: Param(position=positions[dense[id]], param~, unit~, scale~),
+          }
+        NodeGate(key, id) =>
+          { key, target: Gate(position=positions[dense[id]]), }
+      }
     }
-  }
+  ]
   let template = BoundTemplate::of(analyzed, indexed_bindings)
-  for staged in builder.staged_binds {
-    if !staged.attached {
-      raise UnusedBinding
-    }
+  guard !builder.staged_binds.iter().any(staged => !staged.attached) else {
+    raise UnusedBinding
   }
   { template, }
+}
+
+///|
+fn[K] PatchBuilder::PatchBuilder() -> PatchBuilder[K] {
+  {
+    token: { _nonce: 0, },
+    nodes: [],
+    materialized_count: 0,
+    staged_binds: [],
+    bindings: [],
+    error: None,
+  }
 }
 
 ///|
@@ -561,14 +563,7 @@ fn[K : Eq] finalize_builder_patch(
 pub fn[K : Eq] Patch::build(
   f : (PatchBuilder[K]) -> Signal[K],
 ) -> Patch[K] raise PatchError {
-  let builder : PatchBuilder[K] = {
-    token: { _nonce: 0, },
-    nodes: [],
-    materialized_count: 0,
-    staged_binds: [],
-    bindings: [],
-    error: None,
-  }
+  let builder : PatchBuilder[K] = PatchBuilder()
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id)
 }
@@ -580,14 +575,7 @@ pub fn[K : Eq] Patch::build(
 pub fn[K : Eq] Patch::build_stereo(
   f : (PatchBuilder[K]) -> StereoSignal[K],
 ) -> Patch[K] raise PatchError {
-  let builder : PatchBuilder[K] = {
-    token: { _nonce: 0, },
-    nodes: [],
-    materialized_count: 0,
-    staged_binds: [],
-    bindings: [],
-    error: None,
-  }
+  let builder : PatchBuilder[K] = PatchBuilder()
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id)
 }
@@ -600,14 +588,7 @@ pub fn[K : Eq, E : Error] Patch::build_with(
   f : (PatchBuilder[K]) -> Signal[K] raise E,
   map_error~ : (PatchError) -> E,
 ) -> Patch[K] raise E {
-  let builder : PatchBuilder[K] = {
-    token: { _nonce: 0, },
-    nodes: [],
-    materialized_count: 0,
-    staged_binds: [],
-    bindings: [],
-    error: None,
-  }
+  let builder : PatchBuilder[K] = PatchBuilder()
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id) catch {
     err => raise map_error(err)
@@ -622,14 +603,7 @@ pub fn[K : Eq, E : Error] Patch::build_stereo_with(
   f : (PatchBuilder[K]) -> StereoSignal[K] raise E,
   map_error~ : (PatchError) -> E,
 ) -> Patch[K] raise E {
-  let builder : PatchBuilder[K] = {
-    token: { _nonce: 0, },
-    nodes: [],
-    materialized_count: 0,
-    staged_binds: [],
-    bindings: [],
-    error: None,
-  }
+  let builder : PatchBuilder[K] = PatchBuilder()
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id) catch {
     err => raise map_error(err)

@@ -61,10 +61,7 @@ fn seconds(frames : Int32) -> Double {
 
 ///|
 fn level_json(level : Double) -> Json {
-  match dbfs(level) {
-    Some(db) => Json::number(db)
-    None => Json::null()
-  }
+  dbfs(level).map(ToJson::to_json).unwrap_or(Json::null())
 }
 
 ///|
@@ -74,10 +71,9 @@ fn Stats::to_json(self : Stats) -> Json {
     "rms_dbfs": level_json(self.rms),
     "clipped": Json::number(self.clipped.to_double()),
     "leading_silence": Json::number(seconds(self.leading_silence)),
-    "brightness_hz": match self.brightness {
-      Some(hz) => Json::number(hz)
-      None => Json::null()
-    },
+    "brightness_hz": self.brightness
+    .map(ToJson::to_json)
+    .unwrap_or(Json::null()),
     "onsets": Json::number(self.onsets.to_double()),
     "notes_per_second": Json::number(self.notes_per_second(RATE)),
   }
@@ -131,10 +127,7 @@ pub fn Rendering::to_json(
     "schema": Json::number(SCHEMA.to_double()),
     "command": "render",
     "path": Json::string(path),
-    "out": match wav {
-      Some(wav_report) => Json::string(wav_report.destination)
-      None => Json::null()
-    },
+    "out": wav.map(r => Json::string(r.destination)).unwrap_or(Json::null()),
     "format": {
       "sample_rate": Json::number(RATE.to_double()),
       "block_size": Json::number(BLOCK.to_double()),
@@ -190,18 +183,12 @@ fn PeakNormalization::to_text(self : PeakNormalization) -> String {
 
 ///|
 fn level_text(level : Double) -> String {
-  match dbfs(level) {
-    Some(db) => fixed(db, 1)
-    None => "-"
-  }
+  dbfs(level).map(db => fixed(db, 1)).unwrap_or("-")
 }
 
 ///|
 fn brightness_option_text(brightness : Double?) -> String {
-  match brightness {
-    Some(hz) => hz.round().to_int().to_string()
-    None => "-"
-  }
+  brightness.map(hz => hz.round().to_int().to_string()).unwrap_or("-")
 }
 
 ///|

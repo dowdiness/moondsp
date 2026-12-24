@@ -2992,19 +2992,63 @@ pub fn[A] PatternDoc::with_source_frame(
 }
 
 ///|
+fn[A] PatternDoc::wrap(
+  self : PatternDoc[A],
+  id : @identity.PatternNodeId,
+  node : PatternDocNode[A],
+  revision~ : @identity.Revision = self.revision.next(),
+  entry_key? : String,
+) -> PatternDoc[A] raise PatternDocError {
+  let nodes = copy_pattern_nodes(self.nodes)
+  insert_pattern_node(nodes, id, node, revision~, entry_key?)
+  PatternDoc(root=id, revision~, nodes~)
+}
+
+///|
+fn[A] PatternDoc::wrap_pair(
+  self : PatternDoc[A],
+  id : @identity.PatternNodeId,
+  other : PatternDoc[A],
+  node : PatternDocNode[A],
+  entry_key? : String,
+) -> PatternDoc[A] raise PatternDocError {
+  let nodes = copy_pattern_nodes(self.nodes)
+  merge_shared_pattern_nodes(nodes, other.nodes)
+  let revision = self.revision.combine(other.revision).next()
+  insert_pattern_node(nodes, id, node, revision~, entry_key?)
+  PatternDoc(root=id, revision~, nodes~)
+}
+
+///|
+fn[A] wrap_many(
+  id : @identity.PatternNodeId,
+  docs : Array[PatternDoc[A]],
+  make : (Array[@identity.PatternNodeId]) -> PatternDocNode[A],
+  entry_key? : String,
+) -> PatternDoc[A] raise PatternDocError {
+  guard !docs.is_empty() else { raise EmptyPatternDocs }
+  let nodes : Map[String, PatternDocEntry[A]] = Map([])
+  for doc in docs {
+    merge_shared_pattern_nodes(nodes, doc.nodes)
+  }
+  let revision = aggregate_pattern_revision(docs)
+  insert_pattern_node(
+    nodes,
+    id,
+    make(docs.map(doc => doc.root)),
+    revision~,
+    entry_key?,
+  )
+  PatternDoc(root=id, revision~, nodes~)
+}
+
+///|
 pub fn[A] PatternDoc::fast(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
   factor~ : TimeScale,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  insert_pattern_node(
-    nodes,
-    id,
-    Fast(self.root, factor),
-    revision=self.revision.next(),
-  )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  self.wrap(id, Fast(self.root, factor))
 }
 
 ///|
@@ -3013,14 +3057,7 @@ pub fn[A] PatternDoc::slow(
   id~ : @identity.PatternNodeId,
   factor~ : TimeScale,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  insert_pattern_node(
-    nodes,
-    id,
-    Slow(self.root, factor),
-    revision=self.revision.next(),
-  )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  self.wrap(id, Slow(self.root, factor))
 }
 
 ///|
@@ -3028,9 +3065,7 @@ pub fn[A] PatternDoc::rev(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  insert_pattern_node(nodes, id, Rev(self.root), revision=self.revision.next())
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  self.wrap(id, Rev(self.root))
 }
 
 ///|
@@ -3039,14 +3074,7 @@ pub fn[A] PatternDoc::iter(
   id~ : @identity.PatternNodeId,
   cycles~ : @time.CycleCount,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  insert_pattern_node(
-    nodes,
-    id,
-    Iter(self.root, cycles),
-    revision=self.revision.next(),
-  )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  self.wrap(id, Iter(self.root, cycles))
 }
 
 ///|
@@ -3055,14 +3083,7 @@ pub fn[A] PatternDoc::loop_cycle(
   id~ : @identity.PatternNodeId,
   span~ : @time.CycleLoop,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  insert_pattern_node(
-    nodes,
-    id,
-    LoopCycle(self.root, span),
-    revision=self.revision.next(),
-  )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  self.wrap(id, LoopCycle(self.root, span))
 }
 
 ///|
@@ -3071,14 +3092,7 @@ pub fn[A] PatternDoc::ply(
   id~ : @identity.PatternNodeId,
   count~ : PlyCount,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  insert_pattern_node(
-    nodes,
-    id,
-    Ply(self.root, count),
-    revision=self.revision.next(),
-  )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  self.wrap(id, Ply(self.root, count))
 }
 
 ///|
@@ -3087,14 +3101,7 @@ pub fn[A : WithControls] PatternDoc::filter_map(
   id~ : @identity.PatternNodeId,
   f~ : (A) -> A?,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  insert_pattern_node(
-    nodes,
-    id,
-    FilterMap(self.root, f, ControlAccess::of()),
-    revision=self.revision.next(),
-  )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  self.wrap(id, FilterMap(self.root, f, ControlAccess::of()))
 }
 
 ///|
@@ -3104,15 +3111,7 @@ pub fn[A] PatternDoc::euclid(
   rhythm~ : @rhythm.Rhythm,
   entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  insert_pattern_node(
-    nodes,
-    id,
-    Euclid(self.root, rhythm),
-    revision=self.revision.next(),
-    entry_key?,
-  )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  self.wrap(id, Euclid(self.root, rhythm), entry_key?)
 }
 
 ///|
@@ -3122,14 +3121,7 @@ pub fn[A] PatternDoc::degrade_by(
   p~ : Probability,
   seed~ : Int32 = 42,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  insert_pattern_node(
-    nodes,
-    id,
-    DegradeBy(self.root, p, seed),
-    revision=self.revision.next(),
-  )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  self.wrap(id, DegradeBy(self.root, p, seed))
 }
 
 ///|
@@ -3140,17 +3132,12 @@ pub fn[A] PatternDoc::every(
   transformed~ : PatternDoc[A],
   entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  merge_shared_pattern_nodes(nodes, transformed.nodes)
-  let revision = self.revision.combine(transformed.revision).next()
-  insert_pattern_node(
-    nodes,
+  self.wrap_pair(
     id,
+    transformed,
     Every(self.root, n, transformed.root),
-    revision~,
     entry_key?,
   )
-  PatternDoc(root=id, revision~, nodes~)
 }
 
 ///|
@@ -3160,17 +3147,12 @@ pub fn[A : WithControls] PatternDoc::jux(
   transformed~ : PatternDoc[A],
   entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  merge_shared_pattern_nodes(nodes, transformed.nodes)
-  let revision = self.revision.combine(transformed.revision).next()
-  insert_pattern_node(
-    nodes,
+  self.wrap_pair(
     id,
+    transformed,
     Jux(self.root, transformed.root, ControlAccess::of()),
-    revision~,
     entry_key?,
   )
-  PatternDoc(root=id, revision~, nodes~)
 }
 
 ///|
@@ -3181,10 +3163,11 @@ pub fn[A] PatternDoc::merge_control(
   left~ : PatternDoc[A],
   right~ : PatternDoc[ControlMap],
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(left.nodes)
-  let revision = left.revision.combine(right.revision).next()
-  insert_pattern_node(nodes, id, MergeControl(left.root, right), revision~)
-  PatternDoc(root=id, revision~, nodes~)
+  left.wrap(
+    id,
+    MergeControl(left.root, right),
+    revision=left.revision.combine(right.revision).next(),
+  )
 }
 
 ///|
@@ -3198,32 +3181,27 @@ pub fn[A : WithControls] PatternDoc::merge_control_right(
   right~ : PatternDoc[ControlMap],
   entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(left.nodes)
-  let revision = left.revision.combine(right.revision).next()
-  insert_pattern_node(
-    nodes,
+  left.wrap(
     id,
     RetriggerControl(left.root, right, ControlAccess::of()),
-    revision~,
+    revision=left.revision.combine(right.revision).next(),
     entry_key?,
   )
-  PatternDoc(root=id, revision~, nodes~)
 }
 
 ///|
 fn[B] constant_doc_value(doc : PatternDoc[B]) -> B? {
-  let mut current = doc
-  let mut remaining = 64
-  while remaining > 0 {
-    remaining -= 1
+  for i = 0, current = doc; i < 64; {
     match current.nodes.get(current.root.value()) {
       Some({ node: Pure(value), .. }) | Some({ node: Atom(_, value, _), .. }) =>
-        return Some(value)
-      Some({ node: Reference(definition, _, ..), .. }) => current = definition
-      _ => return None
+        break Some(value)
+      Some({ node: Reference(definition, _, ..), .. }) =>
+        continue i + 1, definition
+      _ => break None
     }
+  } nobreak {
+    None
   }
-  None
 }
 
 ///|
@@ -3237,22 +3215,20 @@ pub fn[A, B] PatternDoc::merge_values(
 ) -> PatternDoc[A] raise PatternDocError {
   let provider_nodes = []
   append_reachable_pattern_source_ids(right.nodes, right.root, provider_nodes, {})
-  let constant = constant_doc_value(right).map(value => {
-    (a : A) => apply(a, value)
-  })
   let provided = {
     changes: right.values().map_payload(value => (a : A) => apply(a, value)),
-    constant,
+    constant: constant_doc_value(right).map(value => (a : A) => apply(a, value)),
     nodes: provider_nodes,
     revision: right.revision,
     cache_token: pattern_node_cache_token_memoized(right.nodes, right.root, {}),
     // `values` and `changes` each map the provider's events.
     cost: right.root_cost().layers(2),
   }
-  let nodes = copy_pattern_nodes(left.nodes)
-  let revision = left.revision.combine(right.revision).next()
-  insert_pattern_node(nodes, id, MergeValues(left.root, provided), revision~)
-  PatternDoc(root=id, revision~, nodes~)
+  left.wrap(
+    id,
+    MergeValues(left.root, provided),
+    revision=left.revision.combine(right.revision).next(),
+  )
 }
 
 ///|
@@ -3261,17 +3237,7 @@ pub fn[A] PatternDoc::sequence(
   docs~ : Array[PatternDoc[A]],
   entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
-  if docs.is_empty() {
-    raise EmptyPatternDocs
-  }
-  let nodes : Map[String, PatternDocEntry[A]] = Map([])
-  for doc in docs {
-    merge_shared_pattern_nodes(nodes, doc.nodes)
-  }
-  let children = docs.map(doc => doc.root)
-  let revision = aggregate_pattern_revision(docs)
-  insert_pattern_node(nodes, id, Sequence(children), revision~, entry_key?)
-  PatternDoc(root=id, revision~, nodes~)
+  wrap_many(id, docs, children => Sequence(children), entry_key?)
 }
 
 ///|
@@ -3280,21 +3246,12 @@ pub fn[A] PatternDoc::sequence_weighted(
   slots~ : WeightedSlots[PatternDoc[A]],
   entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
-  let docs = slots.members
-  let nodes : Map[String, PatternDocEntry[A]] = Map([])
-  for doc in docs {
-    merge_shared_pattern_nodes(nodes, doc.nodes)
-  }
-  let children = docs.map(doc => doc.root)
-  let revision = aggregate_pattern_revision(docs)
-  insert_pattern_node(
-    nodes,
+  wrap_many(
     id,
-    WeightedSequence(children, slots.weights.copy()),
-    revision~,
+    slots.members,
+    children => WeightedSequence(children, slots.weights.copy()),
     entry_key?,
   )
-  PatternDoc(root=id, revision~, nodes~)
 }
 
 ///|
@@ -3306,17 +3263,7 @@ pub fn[A] PatternDoc::stack(
   docs~ : Array[PatternDoc[A]],
   attributable~ : Bool = true,
 ) -> PatternDoc[A] raise PatternDocError {
-  if docs.is_empty() {
-    raise EmptyPatternDocs
-  }
-  let nodes : Map[String, PatternDocEntry[A]] = Map([])
-  for doc in docs {
-    merge_shared_pattern_nodes(nodes, doc.nodes)
-  }
-  let children = docs.map(doc => doc.root)
-  let revision = aggregate_pattern_revision(docs)
-  insert_pattern_node(nodes, id, Stack(children, attributable~), revision~)
-  PatternDoc(root=id, revision~, nodes~)
+  wrap_many(id, docs, children => Stack(children, attributable~))
 }
 
 ///|

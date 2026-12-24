@@ -257,16 +257,7 @@ pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
 ///|
 /// Stable kebab-case identifier for machine-readable output.
 pub fn PlaybackBudget::slug(self : PlaybackBudget) -> String {
-  match self {
-    EventsPerBlock => "events-per-block"
-    QueryWork => "query-work"
-    QueryCalls => "query-calls"
-    EmittedRows => "emitted-rows"
-    BlockReads => "block-reads"
-    QueryPasses => "query-passes"
-    QueryDepth => "query-depth"
-    TimePrecision => "time-precision"
-  }
+  self.label().replace_all(old=" ", new="-")
 }
 
 ///|

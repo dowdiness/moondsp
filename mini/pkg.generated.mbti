@@ -79,11 +79,11 @@ pub fn SourceProblem::to_string(Self) -> String
 pub impl Show for SourceProblem
 
 // Types and methods
+#derive(@json.ToJson)
 pub struct Argument {
   name : String
   kind : ArgumentKind
 }
-pub impl @json.ToJson for Argument
 
 pub enum ArgumentKind {
   Drums
@@ -213,24 +213,24 @@ pub struct EditTransaction {
 }
 pub fn EditTransaction::EditTransaction(base~ : DraftVersion, edits~ : Array[TextEdit]) -> Self
 
+#derive(@json.ToJson)
 pub struct InstrumentPreview {
   pitch : String
   gate : Double
 }
-pub impl @json.ToJson for InstrumentPreview
 
+#derive(@json.ToJson)
 pub struct InstrumentTerm {
   name : String
   description : String
   preview : InstrumentPreview
 }
-pub impl @json.ToJson for InstrumentTerm
 
+#derive(@json.ToJson)
 pub struct Instruments {
   default : InstrumentTerm
   others : Array[InstrumentTerm]
 }
-pub impl @json.ToJson for Instruments
 
 #derive(Eq, @debug.Debug)
 pub struct MasterConfig {
@@ -396,17 +396,18 @@ pub fn SourceWarning::message(Self) -> String
 pub fn SourceWarning::to_string(Self) -> String
 pub impl Show for SourceWarning
 
+#derive(@json.ToJson)
 pub struct Term {
   name : String
   description : String
 }
-pub impl @json.ToJson for Term
 
 pub struct TextEdit {
   // private fields
 }
 pub fn TextEdit::TextEdit(from~ : Int32, to~ : Int32, inserted~ : String) -> Self
 
+#derive(@json.ToJson)
 pub struct Vocabulary {
   drums : Array[Term]
   instruments : Instruments
@@ -414,7 +415,6 @@ pub struct Vocabulary {
   signals : Array[Term]
   calls : Array[Call]
 }
-pub impl @json.ToJson for Vocabulary
 
 pub struct WireLookup {
   // private fields

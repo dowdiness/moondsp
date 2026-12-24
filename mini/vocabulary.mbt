@@ -1,15 +1,39 @@
 // The names a score writes, one closed enum per position (ADR-0023). Each
 // `all()` is the only expression that constructs its enum's cases, so a case
 // missing from it fails `moon check --deny-warn` as an unused constructor;
-// `parse` reads a name only through `all()`.
+// `parse_vocab` reads a name only through `all()`.
 
 ///|
-fn[T] lookup_by_name(
-  items : Array[T],
-  name_of : (T) -> String,
-  target : String,
-) -> T? {
-  items.iter().find_first(item => name_of(item) == target)
+priv trait Vocab {
+  fn all() -> Array[Self]
+  fn spec(Self) -> (String, Signature)
+  fn name(Self) -> String = _
+  fn signature(Self) -> Signature = _
+}
+
+///|
+impl Vocab with fn name(self) {
+  self.spec().0
+}
+
+///|
+impl Vocab with fn signature(self) {
+  self.spec().1
+}
+
+///|
+fn[T : Vocab] parse_vocab(name : String) -> T? {
+  T::all().iter().find_first(item => item.name() == name)
+}
+
+///|
+fn[T : Vocab] vocab_calls(items : Array[T], position : Position) -> Array[Call] {
+  [
+    for item in items => {
+      let (name, sig) = item.spec()
+      sig.call(name, position)
+    }
+  ]
 }
 
 ///|
@@ -21,22 +45,51 @@ priv enum Declaration {
 }
 
 ///|
-fn Declaration::all() -> Array[Declaration] {
+impl Vocab for Declaration with fn all() {
   [Bpm, Delay, Master]
 }
 
 ///|
-fn Declaration::name(self : Declaration) -> String {
+impl Vocab for Declaration with fn spec(self) {
   match self {
-    Bpm => "bpm"
-    Delay => "delay"
-    Master => "master"
+    Bpm =>
+      (
+        "bpm",
+        sig("beats per minute, 4 beats per cycle; default 120", req=[
+          arg("tempo", Number),
+        ]),
+      )
+    Delay =>
+      (
+        "delay",
+        sig(
+          "shared stereo delay in beats (default 0.75, 1, 0.42, 0.35)",
+          req=[arg("left_beats", Number)],
+          opt=[
+            arg("right_beats", Number),
+            arg("feedback", Number),
+            arg("damping", Number),
+          ],
+        ),
+      )
+    Master =>
+      (
+        "master",
+        sig(
+          "master bus soft-clipper drive and bus compressor glue (0..1; default off)",
+          req=[arg("drive", Number)],
+          opt=[arg("compression", Number)],
+        ),
+      )
   }
 }
 
 ///|
+extend Declaration with Vocab::{all}
+
+///|
 fn Declaration::parse(name : String) -> Declaration? {
-  lookup_by_name(Declaration::all(), Declaration::name, name)
+  parse_vocab(name)
 }
 
 ///|
@@ -46,20 +99,31 @@ priv enum Arrangement {
 }
 
 ///|
-fn Arrangement::all() -> Array[Arrangement] {
+impl Vocab for Arrangement with fn all() {
   [Song]
 }
 
 ///|
-fn Arrangement::name(self : Arrangement) -> String {
+impl Vocab for Arrangement with fn spec(self) {
   match self {
-    Song => "song"
+    Song =>
+      (
+        "song",
+        sig(
+          "finite arrangement",
+          req=[arg("item", SongItem)],
+          rep=arg("item", SongItem),
+        ),
+      )
   }
 }
 
 ///|
+extend Arrangement with Vocab::{all}
+
+///|
 fn Arrangement::parse(name : String) -> Arrangement? {
-  lookup_by_name(Arrangement::all(), Arrangement::name, name)
+  parse_vocab(name)
 }
 
 ///|
@@ -71,20 +135,33 @@ priv enum PatternCall {
 }
 
 ///|
-fn PatternCall::all() -> Array[PatternCall] {
+impl Vocab for PatternCall with fn all() {
   [Literal(Sound), Literal(Note), Literal(Chord), Silence, Stack]
 }
 
 ///|
-fn PatternCall::name(self : PatternCall) -> String {
+impl Vocab for PatternCall with fn spec(self) {
   match self {
-    Literal(Sound) => "s"
-    Literal(Note) => "note"
-    Literal(Chord) => "chord"
-    Silence => "silence"
-    Stack => "stack"
+    Literal(Sound) =>
+      ("s", sig("drum or sample sounds", req=[arg("drums", Drums)]))
+    Literal(Note) =>
+      ("note", sig("MIDI numbers or note names", req=[arg("notes", Text)]))
+    Literal(Chord) => ("chord", sig("chord names", req=[arg("chords", Text)]))
+    Silence => ("silence", sig("silent pattern"))
+    Stack =>
+      (
+        "stack",
+        sig(
+          "combine layers",
+          req=[arg("pattern", Pattern)],
+          rep=arg("pattern", Pattern),
+        ),
+      )
   }
 }
+
+///|
+extend PatternCall with Vocab::{all, name}
 
 ///|
 /// How the call opens, for messages that list the calls.
@@ -97,7 +174,7 @@ fn PatternCall::opening(self : PatternCall) -> String {
 
 ///|
 fn PatternCall::parse(name : String) -> PatternCall? {
-  lookup_by_name(PatternCall::all(), PatternCall::name, name)
+  parse_vocab(name)
 }
 
 ///|
@@ -111,24 +188,59 @@ priv enum SongItem {
 }
 
 ///|
-fn SongItem::all() -> Array[SongItem] {
+impl Vocab for SongItem with fn all() {
   [Bpm, Section, Part, PartId, Fill]
 }
 
 ///|
-fn SongItem::name(self : SongItem) -> String {
+impl Vocab for SongItem with fn spec(self) {
   match self {
-    Bpm => "bpm"
-    Section => "section"
-    Part => "part"
-    PartId => "part_id"
-    Fill => "fill"
+    Bpm =>
+      ("bpm", sig("the song's beats per minute", req=[arg("tempo", Number)]))
+    Section =>
+      (
+        "section",
+        sig("a named pattern that plays for a length in cycles", req=[
+          arg("name", Text),
+          arg("length", Number),
+          arg("pattern", Pattern),
+        ]),
+      )
+    Part =>
+      (
+        "part",
+        sig(
+          "play a section, after the previous part or from a start",
+          req=[arg("name", Text), arg("section", Text)],
+          opt=[arg("start", Number)],
+        ),
+      )
+    PartId =>
+      (
+        "part_id",
+        sig(
+          "a part with a stable occurrence id",
+          req=[arg("id", Text), arg("name", Text), arg("section", Text)],
+          opt=[arg("start", Number)],
+        ),
+      )
+    Fill =>
+      (
+        "fill",
+        sig("play a section in the gaps between parts", req=[
+          arg("prefix", Text),
+          arg("section", Text),
+        ]),
+      )
   }
 }
 
 ///|
+extend SongItem with Vocab::{all, name}
+
+///|
 fn SongItem::parse(name : String) -> SongItem? {
-  SongItem::all().iter().find_first(item => item.name() == name)
+  parse_vocab(name)
 }
 
 ///|
@@ -138,22 +250,28 @@ priv enum ArrangementMethod {
 }
 
 ///|
-fn ArrangementMethod::all() -> Array[ArrangementMethod] {
+impl Vocab for ArrangementMethod with fn all() {
   [Repeat]
 }
 
 ///|
-fn ArrangementMethod::name(self : ArrangementMethod) -> String {
+impl Vocab for ArrangementMethod with fn spec(self) {
   match self {
-    Repeat => "repeat"
+    Repeat => ("repeat", sig("repeat an arranged song"))
   }
 }
 
 ///|
+extend ArrangementMethod with Vocab::{all, name, signature}
+
+///|
 fn ArrangementMethod::parse(name : String) -> ArrangementMethod? {
-  ArrangementMethod::all()
-  .iter()
-  .find_first(candidate => candidate.name() == name)
+  parse_vocab(name)
+}
+
+///|
+fn ArrangementMethod::call(self : ArrangementMethod) -> Call {
+  self.signature().call(self.name(), AfterSong)
 }
 
 ///|
@@ -193,7 +311,7 @@ priv enum TransformMethod {
 }
 
 ///|
-fn TransformMethod::all() -> Array[TransformMethod] {
+impl Vocab for TransformMethod with fn all() {
   [
     Fast,
     Slow,
@@ -228,45 +346,87 @@ fn TransformMethod::all() -> Array[TransformMethod] {
 }
 
 ///|
-fn TransformMethod::name(self : TransformMethod) -> String {
+impl Vocab for TransformMethod with fn spec(self) {
+  let num = (d, p) => sig(d, req=[arg(p, Number)])
+  let ctrl = d => sig(d, req=[arg("value", Control)])
+  let flt = d => {
+    sig(d, req=[arg("cutoff", Control)], opt=[arg("resonance", Control)])
+  }
   match self {
-    Fast => "fast"
-    Slow => "slow"
-    FadeIn => "fadeIn"
-    FadeOut => "fadeOut"
-    Gate => "gate"
-    Rev => "rev"
-    Iter => "iter"
-    LoopCycle => "loopCycle"
-    Ply => "ply"
-    Transpose => "transpose"
-    DegradeBy => "degradeBy"
-    Lpf => "lpf"
-    Hpf => "hpf"
-    Attack => "attack"
-    Hold => "hold"
-    Release => "release"
-    Gain => "gain"
-    Pan => "pan"
-    Room => "room"
-    Delay => "delay"
-    Duck => "duck"
-    Param => "param"
-    Begin => "begin"
-    End => "end"
-    Speed => "speed"
-    Slice => "slice"
-    LoopAt => "loopAt"
-    Every => "every"
-    Jux => "jux"
+    Fast => ("fast", num("n× faster", "factor"))
+    Slow => ("slow", num("n× slower", "factor"))
+    FadeIn => ("fadeIn", num("fade up from silence over n cycles", "cycles"))
+    FadeOut =>
+      (
+        "fadeOut",
+        num("fade to silence over n cycles, then stay silent", "cycles"),
+      )
+    Gate => ("gate", num("audible fraction of each step (0–1)", "fraction"))
+    Rev => ("rev", sig("reverse"))
+    Iter => ("iter", num("rotate pattern left by 1/n cycle each cycle", "n"))
+    LoopCycle =>
+      (
+        "loopCycle",
+        sig(
+          "loop one cycle, or several in a row, starting at cycle start; the first cycle is 0",
+          req=[arg("start", Number)],
+          opt=[arg("cycles", Number)],
+        ),
+      )
+    Ply =>
+      ("ply", num("repeat each event n times inside its original span", "n"))
+    Transpose => ("transpose", num("shift pitches by n integer semitones", "n"))
+    DegradeBy => ("degradeBy", num("drop with probability p (0–1)", "p"))
+    Lpf => ("lpf", flt("low-pass cutoff and optional resonance (Q)"))
+    Hpf => ("hpf", flt("high-pass cutoff and optional resonance (Q)"))
+    Attack => ("attack", ctrl("note fade-in, seconds"))
+    Hold => ("hold", ctrl("hold after attack, seconds"))
+    Release => ("release", ctrl("note fade-out, seconds"))
+    Gain => ("gain", ctrl("voice level"))
+    Pan => ("pan", ctrl("stereo position (0 left, 1 right)"))
+    Room => ("room", ctrl("send to shared room (0–1)"))
+    Delay => ("delay", ctrl("send to shared stereo delay (0–1)"))
+    Duck => ("duck", ctrl("sidechain ducking depth triggered by kick (0–1)"))
+    Param =>
+      (
+        "param",
+        sig("set a named instrument control", req=[
+          arg("name", Text),
+          arg("value", Control),
+        ]),
+      )
+    Begin => ("begin", ctrl("where a sample starts (0–1), fixed at onset"))
+    End => ("end", ctrl("where a sample stops (0–1), fixed at onset"))
+    Speed => ("speed", ctrl("sample playback rate; negative plays backwards"))
+    Slice =>
+      (
+        "slice",
+        sig("slice a sample into n equal parts and sequence them", req=[
+          arg("n", Number),
+          arg("pattern", Text),
+        ]),
+      )
+    LoopAt =>
+      ("loopAt", num("fit a sample to n cycles and slow by n", "cycles"))
+    Every =>
+      (
+        "every",
+        sig("apply f every nth cycle", req=[
+          arg("n", Number),
+          arg("f", Callback),
+        ]),
+      )
+    Jux =>
+      ("jux", sig("split stereo, apply f to right", req=[arg("f", Callback)]))
   }
 }
 
 ///|
+extend TransformMethod with Vocab::{all, spec}
+
+///|
 fn TransformMethod::parse(name : String) -> TransformMethod? {
-  TransformMethod::all()
-  .iter()
-  .find_first(candidate => candidate.name() == name)
+  parse_vocab(name)
 }
 
 ///|
@@ -280,20 +440,49 @@ priv enum ChordMethod {
 }
 
 ///|
-fn ChordMethod::all() -> Array[ChordMethod] {
+impl Vocab for ChordMethod with fn all() {
   [Range, Spacing, Top, Bass, VoiceLead]
 }
 
 ///|
-fn ChordMethod::name(self : ChordMethod) -> String {
+impl Vocab for ChordMethod with fn spec(self) {
+  let txt = (d, p) => sig(d, req=[arg(p, Text)])
   match self {
-    Range => "range"
-    Spacing => "spacing"
-    Top => "top"
-    Bass => "bass"
-    VoiceLead => "voiceLead"
+    Range =>
+      (
+        "range",
+        txt(
+          "constrain chord voicings to a pitch range (e.g. \"C3 D5\")", "bounds",
+        ),
+      )
+    Spacing =>
+      (
+        "spacing",
+        txt("choose chord spacing (\"close\" or \"drop2\")", "spacing"),
+      )
+    Top =>
+      (
+        "top",
+        txt("constrain the highest chord tone (e.g. \"D4\" or \"D\")", "pitch"),
+      )
+    Bass =>
+      (
+        "bass",
+        txt("constrain the lowest chord tone (\"root\" or pitch class)", "bass"),
+      )
+    VoiceLead =>
+      (
+        "voiceLead",
+        sig(
+          "voice-lead consecutive chords (\"nearest\" or \"common\"; default \"nearest\")",
+          opt=[arg("mode", Text)],
+        ),
+      )
   }
 }
+
+///|
+extend ChordMethod with Vocab::{all, name, spec}
 
 ///|
 /// A method after a pattern: a pattern transform, a chord voicing method, or `.s("…")`.
@@ -305,7 +494,7 @@ priv enum Method {
 }
 
 ///|
-fn Method::all() -> Array[Method] {
+impl Vocab for Method with fn all() {
   [
     ..TransformMethod::all().map(m => Method::Transform(m)),
     ..ChordMethod::all().map(m => Method::Chord(m)),
@@ -314,17 +503,31 @@ fn Method::all() -> Array[Method] {
 }
 
 ///|
-fn Method::name(self : Method) -> String {
+impl Vocab for Method with fn spec(self) {
   match self {
-    Transform(transform) => transform.name()
-    Chord(chord) => chord.name()
-    Instrument => "s"
+    Transform(transform) => transform.spec()
+    Chord(chord) => chord.spec()
+    Instrument =>
+      (
+        "s",
+        sig("play notes on an instrument or sample", req=[
+          arg("instruments", Instruments),
+        ]),
+      )
   }
 }
 
 ///|
+extend Method with Vocab::{all, name, signature}
+
+///|
 fn Method::parse(name : String) -> Method? {
-  Method::all().iter().find_first(candidate => candidate.name() == name)
+  parse_vocab(name)
+}
+
+///|
+fn Method::call(self : Method) -> Call {
+  self.signature().call(self.name(), AfterPattern)
 }
 
 ///|
@@ -336,22 +539,29 @@ priv enum SignalMethod {
 }
 
 ///|
-fn SignalMethod::all() -> Array[SignalMethod] {
+impl Vocab for SignalMethod with fn all() {
   [Range, Fast, Slow]
 }
 
 ///|
-fn SignalMethod::name(self : SignalMethod) -> String {
+impl Vocab for SignalMethod with fn spec(self) {
   match self {
-    Range => "range"
-    Fast => "fast"
-    Slow => "slow"
+    Range =>
+      (
+        "range",
+        sig("map 0→from, 1→to", req=[arg("from", Number), arg("to", Number)]),
+      )
+    Fast => ("fast", sig("n× faster", req=[arg("factor", Number)]))
+    Slow => ("slow", sig("n× slower", req=[arg("factor", Number)]))
   }
 }
 
 ///|
+extend SignalMethod with Vocab::{all, name}
+
+///|
 fn SignalMethod::parse(name : String) -> SignalMethod? {
-  SignalMethod::all().iter().find_first(candidate => candidate.name() == name)
+  parse_vocab(name)
 }
 
 ///|
@@ -360,9 +570,7 @@ fn one_typo_apart(a : String, b : String) -> Bool {
   if a.length() > b.length() {
     return one_typo_apart(b, a)
   }
-  if b.length() - a.length() > 1 {
-    return false
-  }
+  guard b.length() - a.length() <= 1 else { return false }
   let mut i = 0
   while i < a.length() && a[i] == b[i] {
     i += 1
@@ -370,9 +578,7 @@ fn one_typo_apart(a : String, b : String) -> Bool {
   if a.length() < b.length() {
     return a[i:] == b[i + 1:]
   }
-  if i == a.length() {
-    return false
-  }
+  guard i < a.length() else { return false }
   a[i + 1:] == b[i + 1:] ||
   (
     i + 1 < a.length() &&
@@ -385,16 +591,10 @@ fn one_typo_apart(a : String, b : String) -> Bool {
 ///|
 fn method_hint(name : String, candidates : Array[String]) -> String? {
   guard !name.is_empty() else { return None }
-  let mut hint = None
-  for candidate in candidates {
-    if one_typo_apart(name, candidate) {
-      if hint is Some(_) {
-        return None
-      }
-      hint = Some("did you mean '.\{candidate}'?")
-    }
+  match [ for c in candidates if one_typo_apart(name, c) => c ] {
+    [only] => Some("did you mean '.\{only}'?")
+    _ => None
   }
-  hint
 }
 
 ///|
@@ -410,11 +610,11 @@ fn is_reserved_name(name : String) -> Bool {
 ///|
 /// `items` as an English list: `a, b, or c`.
 fn or_list(items : Array[String]) -> String {
-  match items.length() {
-    0 => ""
-    1 => items[0]
-    2 => "\{items[0]} or \{items[1]}"
-    n => items[:n - 1].join(", ") + ", or " + items[n - 1]
+  match items[:] {
+    [] => ""
+    [a] => a
+    [a, b] => "\{a} or \{b}"
+    [.. head, last] => head.join(", ") + ", or " + last
   }
 }
 
@@ -449,17 +649,18 @@ pub enum Position {
 
 ///|
 pub impl ToJson for Position with fn to_json(self) {
-  let name = match self {
-    Declaration => "declaration"
-    Arrangement => "arrangement"
-    Pattern => "pattern"
-    SongItem => "song-item"
-    AfterSong => "after-song"
-    AfterPattern => "after-pattern"
-    Callback => "callback"
-    AfterSignal => "after-signal"
-  }
-  Json(name)
+  Json(
+    match self {
+      Declaration => "declaration"
+      Arrangement => "arrangement"
+      Pattern => "pattern"
+      SongItem => "song-item"
+      AfterSong => "after-song"
+      AfterPattern => "after-pattern"
+      Callback => "callback"
+      AfterSignal => "after-signal"
+    },
+  )
 }
 
 ///|
@@ -478,28 +679,25 @@ pub enum ArgumentKind {
 
 ///|
 pub impl ToJson for ArgumentKind with fn to_json(self) {
-  let name = match self {
-    Drums => "drums"
-    Instruments => "instruments"
-    Callback => "callback"
-    Control => "control"
-    Pattern => "pattern"
-    SongItem => "song-item"
-    Number => "number"
-    Text => "text"
-  }
-  Json(name)
+  Json(
+    match self {
+      Drums => "drums"
+      Instruments => "instruments"
+      Callback => "callback"
+      Control => "control"
+      Pattern => "pattern"
+      SongItem => "song-item"
+      Number => "number"
+      Text => "text"
+    },
+  )
 }
 
 ///|
+#derive(ToJson)
 pub struct Argument {
   name : String
   kind : ArgumentKind
-}
-
-///|
-pub impl ToJson for Argument with fn to_json(self) {
-  { "name": Json(self.name), "kind": ToJson::to_json(self.kind) }
 }
 
 ///|
@@ -522,52 +720,33 @@ pub impl ToJson for Call with fn to_json(self) {
     "description": Json(self.description),
     "required": ToJson::to_json(self.required),
     "optional": ToJson::to_json(self.optional),
-    "repeated": match self.repeated {
-      Some(argument) => ToJson::to_json(argument)
-      None => Json::null()
-    },
+    "repeated": self.repeated.map(ToJson::to_json).unwrap_or(Json::null()),
   }
 }
 
 ///|
 /// A name written on its own.
+#derive(ToJson)
 pub struct Term {
   name : String
   description : String
 }
 
 ///|
-pub impl ToJson for Term with fn to_json(self) {
-  { "name": Json(self.name), "description": Json(self.description) }
-}
-
-///|
 /// Default note pitch and gate fraction for auditioning an instrument.
+#derive(ToJson)
 pub struct InstrumentPreview {
   pitch : String
   gate : Double
 }
 
 ///|
-pub impl ToJson for InstrumentPreview with fn to_json(self) {
-  { "pitch": Json(self.pitch), "gate": Json::number(self.gate) }
-}
-
-///|
 /// An instrument name, description, and default audition parameters.
+#derive(ToJson)
 pub struct InstrumentTerm {
   name : String
   description : String
   preview : InstrumentPreview
-}
-
-///|
-pub impl ToJson for InstrumentTerm with fn to_json(self) {
-  {
-    "name": Json(self.name),
-    "description": Json(self.description),
-    "preview": ToJson::to_json(self.preview),
-  }
 }
 
 ///|
@@ -591,17 +770,10 @@ fn instrument_preview(instrument : @sound.Instrument) -> InstrumentPreview {
 
 ///|
 /// The instruments; `default` is what a note plays without `.s`.
+#derive(ToJson)
 pub struct Instruments {
   default : InstrumentTerm
   others : Array[InstrumentTerm]
-}
-
-///|
-pub impl ToJson for Instruments with fn to_json(self) {
-  {
-    "default": ToJson::to_json(self.default),
-    "others": ToJson::to_json(self.others),
-  }
 }
 
 ///|
@@ -623,6 +795,7 @@ pub impl ToJson for SampleTerm with fn to_json(self) {
 
 ///|
 /// Every name a score writes outside the notation in strings (ADR-0023).
+#derive(ToJson)
 pub struct Vocabulary {
   drums : Array[Term]
   instruments : Instruments
@@ -633,115 +806,58 @@ pub struct Vocabulary {
 }
 
 ///|
-pub impl ToJson for Vocabulary with fn to_json(self) {
-  {
-    "drums": ToJson::to_json(self.drums),
-    "instruments": ToJson::to_json(self.instruments),
-    "samples": ToJson::to_json(self.samples),
-    "signals": ToJson::to_json(self.signals),
-    "calls": ToJson::to_json(self.calls),
-  }
-}
-
-///|
 pub fn vocabulary(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> Vocabulary {
   let default = @sound.Instrument::default()
-  let instrument = (instrument : @sound.Instrument) => {
-    name: instrument.name(),
-    description: instrument.description().unwrap_or("host instrument"),
-    preview: instrument_preview(instrument),
+  let inst = (i : @sound.Instrument) => {
+    name: i.name(),
+    description: i.description().unwrap_or("host instrument"),
+    preview: instrument_preview(i),
   }
   {
-    drums: @sound.Drum::all().map(drum => {
-      name: drum.name(),
-      description: drum.description(),
-    }),
+    drums: [
+      for d in @sound.Drum::all() => {
+        { name: d.name(), description: d.description(), }
+      }
+    ],
     instruments: {
-      default: instrument(default),
-      others: catalog
-      .instruments()
-      .iter()
-      .filter(other => other != default)
-      .map(instrument)
-      .collect(),
+      default: inst(default),
+      others: [
+        for other in catalog.instruments() if other != default => inst(other)
+      ],
     },
-    samples: catalog
-    .samples()
-    .map(sample => {
-      name: sample.name(),
-      description: sample
-      .description()
-      .unwrap_or("local recording, MIDI \{sample.root_pitch().midi()}"),
-      source: sample.source(),
-    }),
-    signals: @score.SignalShape::all().map(shape => {
-      name: shape.name(),
-      description: signal_shape_description(shape),
-    }),
+    samples: [
+      for s in catalog.samples() => {
+        {
+          name: s.name(),
+          description: s
+          .description()
+          .unwrap_or("local recording, MIDI \{s.root_pitch().midi()}"),
+          source: s.source(),
+        }
+      }
+    ],
+    signals: [
+      for shape in @score.SignalShape::all() => {
+        { name: shape.name(), description: signal_shape_description(shape), }
+      }
+    ],
     calls: [
-      ..calls_for(
-        Declaration::all(),
-        Declaration,
-        Declaration::name,
-        Declaration::signature,
-      ),
-      ..calls_for(
-        Arrangement::all(),
-        Arrangement,
-        Arrangement::name,
-        Arrangement::signature,
-      ),
-      ..calls_for(
-        PatternCall::all(),
-        Pattern,
-        PatternCall::name,
-        PatternCall::signature,
-      ),
-      ..calls_for(
-        SongItem::all(),
-        SongItem,
-        SongItem::name,
-        SongItem::signature,
-      ),
-      ..calls_for(
-        ArrangementMethod::all(),
-        AfterSong,
-        ArrangementMethod::name,
-        ArrangementMethod::signature,
-      ),
-      ..calls_for(Method::all(), AfterPattern, Method::name, Method::signature),
-      ..calls_for(
-        TransformMethod::all(),
-        Callback,
-        TransformMethod::name,
-        TransformMethod::signature,
-      ),
-      ..calls_for(
-        SignalMethod::all(),
-        AfterSignal,
-        SignalMethod::name,
-        SignalMethod::signature,
-      ),
+      ..vocab_calls(Declaration::all(), Declaration),
+      ..vocab_calls(Arrangement::all(), Arrangement),
+      ..vocab_calls(PatternCall::all(), Pattern),
+      ..vocab_calls(SongItem::all(), SongItem),
+      ..vocab_calls(ArrangementMethod::all(), AfterSong),
+      ..vocab_calls(Method::all(), AfterPattern),
+      ..vocab_calls(TransformMethod::all(), Callback),
+      ..vocab_calls(SignalMethod::all(), AfterSignal),
     ],
   }
 }
 
 ///|
-fn[T] calls_for(
-  items : Array[T],
-  position : Position,
-  name_of : (T) -> String,
-  signature_of : (T) -> Signature,
-) -> Array[Call] {
-  [
-    for item in items => signature_of(item).call(name_of(item), position)
-  ]
-}
-
-///|
-fn argument(name : String, kind : ArgumentKind) -> Argument {
+fn arg(name : String, kind : ArgumentKind) -> Argument {
   { name, kind, }
 }
 
@@ -755,13 +871,13 @@ priv struct Signature {
 }
 
 ///|
-fn signature(
+fn sig(
   description : String,
-  required~ : Array[Argument] = [],
-  optional~ : Array[Argument] = [],
-  repeated? : Argument,
+  req~ : Array[Argument] = [],
+  opt~ : Array[Argument] = [],
+  rep? : Argument,
 ) -> Signature {
-  { description, required, optional, repeated, }
+  { description, required: req, optional: opt, repeated: rep, }
 }
 
 ///|
@@ -777,255 +893,5 @@ fn Signature::call(
     required: self.required,
     optional: self.optional,
     repeated: self.repeated,
-  }
-}
-
-///|
-fn Declaration::signature(self : Declaration) -> Signature {
-  match self {
-    Bpm =>
-      signature("beats per minute, 4 beats per cycle; default 120", required=[
-        argument("tempo", Number),
-      ])
-    Delay =>
-      signature(
-        "shared stereo delay in beats (default 0.75, 1, 0.42, 0.35)",
-        required=[argument("left_beats", Number)],
-        optional=[
-          argument("right_beats", Number),
-          argument("feedback", Number),
-          argument("damping", Number),
-        ],
-      )
-    Master =>
-      signature(
-        "master bus soft-clipper drive and bus compressor glue (0..1; default off)",
-        required=[argument("drive", Number)],
-        optional=[argument("compression", Number)],
-      )
-  }
-}
-
-///|
-fn Arrangement::signature(self : Arrangement) -> Signature {
-  match self {
-    Song =>
-      signature(
-        "finite arrangement",
-        required=[argument("item", SongItem)],
-        repeated=argument("item", SongItem),
-      )
-  }
-}
-
-///|
-fn PatternCall::signature(self : PatternCall) -> Signature {
-  match self {
-    Literal(Sound) =>
-      signature("drum or sample sounds", required=[argument("drums", Drums)])
-    Literal(Note) =>
-      signature("MIDI numbers or note names", required=[argument("notes", Text)])
-    Literal(Chord) =>
-      signature("chord names", required=[argument("chords", Text)])
-    Silence => signature("silent pattern")
-    Stack =>
-      signature(
-        "combine layers",
-        required=[argument("pattern", Pattern)],
-        repeated=argument("pattern", Pattern),
-      )
-  }
-}
-
-///|
-fn SongItem::signature(self : SongItem) -> Signature {
-  match self {
-    Bpm =>
-      signature("the song's beats per minute", required=[
-        argument("tempo", Number),
-      ])
-    Section =>
-      signature("a named pattern that plays for a length in cycles", required=[
-        argument("name", Text),
-        argument("length", Number),
-        argument("pattern", Pattern),
-      ])
-    Part =>
-      signature(
-        "play a section, after the previous part or from a start",
-        required=[argument("name", Text), argument("section", Text)],
-        optional=[argument("start", Number)],
-      )
-    PartId =>
-      signature(
-        "a part with a stable occurrence id",
-        required=[
-          argument("id", Text),
-          argument("name", Text),
-          argument("section", Text),
-        ],
-        optional=[argument("start", Number)],
-      )
-    Fill =>
-      signature("play a section in the gaps between parts", required=[
-        argument("prefix", Text),
-        argument("section", Text),
-      ])
-  }
-}
-
-///|
-fn ArrangementMethod::call(self : ArrangementMethod) -> Call {
-  self.signature().call(self.name(), AfterSong)
-}
-
-///|
-fn ArrangementMethod::signature(self : ArrangementMethod) -> Signature {
-  match self {
-    Repeat => signature("repeat an arranged song")
-  }
-}
-
-///|
-fn Method::call(self : Method) -> Call {
-  self.signature().call(self.name(), AfterPattern)
-}
-
-///|
-fn TransformMethod::signature(self : TransformMethod) -> Signature {
-  let control = (description : String) => {
-    signature(description, required=[argument("value", Control)])
-  }
-  let filter = (description : String) => {
-    signature(description, required=[argument("cutoff", Control)], optional=[
-      argument("resonance", Control),
-    ])
-  }
-  match self {
-    Fast => signature("n× faster", required=[argument("factor", Number)])
-    Slow => signature("n× slower", required=[argument("factor", Number)])
-    FadeIn =>
-      signature("fade up from silence over n cycles", required=[
-        argument("cycles", Number),
-      ])
-    FadeOut =>
-      signature("fade to silence over n cycles, then stay silent", required=[
-        argument("cycles", Number),
-      ])
-    Gate =>
-      signature("audible fraction of each step (0–1)", required=[
-        argument("fraction", Number),
-      ])
-    Rev => signature("reverse")
-    Iter =>
-      signature("rotate pattern left by 1/n cycle each cycle", required=[
-        argument("n", Number),
-      ])
-    LoopCycle =>
-      signature(
-        "loop one cycle, or several in a row, starting at cycle start; the first cycle is 0",
-        required=[argument("start", Number)],
-        optional=[argument("cycles", Number)],
-      )
-    Ply =>
-      signature("repeat each event n times inside its original span", required=[
-        argument("n", Number),
-      ])
-    Transpose =>
-      signature("shift pitches by n integer semitones", required=[
-        argument("n", Number),
-      ])
-    DegradeBy =>
-      signature("drop with probability p (0–1)", required=[
-        argument("p", Number),
-      ])
-    Lpf => filter("low-pass cutoff and optional resonance (Q)")
-    Hpf => filter("high-pass cutoff and optional resonance (Q)")
-    Attack => control("note fade-in, seconds")
-    Hold => control("hold after attack, seconds")
-    Release => control("note fade-out, seconds")
-    Gain => control("voice level")
-    Pan => control("stereo position (0 left, 1 right)")
-    Room => control("send to shared room (0–1)")
-    Delay => control("send to shared stereo delay (0–1)")
-    Duck => control("sidechain ducking depth triggered by kick (0–1)")
-    Param =>
-      signature("set a named instrument control", required=[
-        argument("name", Text),
-        argument("value", Control),
-      ])
-    Begin => control("where a sample starts (0–1), fixed at onset")
-    End => control("where a sample stops (0–1), fixed at onset")
-    Speed => control("sample playback rate; negative plays backwards")
-    Slice =>
-      signature("slice a sample into n equal parts and sequence them", required=[
-        argument("n", Number),
-        argument("pattern", Text),
-      ])
-    LoopAt =>
-      signature("fit a sample to n cycles and slow by n", required=[
-        argument("cycles", Number),
-      ])
-    Every =>
-      signature("apply f every nth cycle", required=[
-        argument("n", Number),
-        argument("f", Callback),
-      ])
-    Jux =>
-      signature("split stereo, apply f to right", required=[
-        argument("f", Callback),
-      ])
-  }
-}
-
-///|
-fn ChordMethod::signature(self : ChordMethod) -> Signature {
-  match self {
-    Range =>
-      signature("constrain chord voicings to a pitch range (e.g. \"C3 D5\")", required=[
-        argument("bounds", Text),
-      ])
-    Spacing =>
-      signature("choose chord spacing (\"close\" or \"drop2\")", required=[
-        argument("spacing", Text),
-      ])
-    Top =>
-      signature("constrain the highest chord tone (e.g. \"D4\" or \"D\")", required=[
-        argument("pitch", Text),
-      ])
-    Bass =>
-      signature("constrain the lowest chord tone (\"root\" or pitch class)", required=[
-        argument("bass", Text),
-      ])
-    VoiceLead =>
-      signature(
-        "voice-lead consecutive chords (\"nearest\" or \"common\"; default \"nearest\")",
-        optional=[argument("mode", Text)],
-      )
-  }
-}
-
-///|
-fn Method::signature(self : Method) -> Signature {
-  match self {
-    Transform(transform) => transform.signature()
-    Chord(chord) => chord.signature()
-    Instrument =>
-      signature("play notes on an instrument or sample", required=[
-        argument("instruments", Instruments),
-      ])
-  }
-}
-
-///|
-fn SignalMethod::signature(self : SignalMethod) -> Signature {
-  match self {
-    Range =>
-      signature("map 0→from, 1→to", required=[
-        argument("from", Number),
-        argument("to", Number),
-      ])
-    Fast => signature("n× faster", required=[argument("factor", Number)])
-    Slow => signature("n× slower", required=[argument("factor", Number)])
   }
 }
