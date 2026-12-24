@@ -659,3 +659,121 @@ test "TransformVM: VmOutBuf reports truncation instead of silently dropping even
   assert_eq(enough.len(), 4)
   assert_false(enough.is_truncated())
 }
+
+///|
+test "TransformVM: multi-cycle query and high Fast stay within O(depth) stack" {
+  // Fast(32) over a 4-step Sequence queried over 8 cycles produces 1024 events
+  // across 256 inner cycles (> MAX_VM_FRAMES = 128) without stack overflow.
+  let fast_seq = PatternExpr(
+    Combine(
+      Fast(
+        seq_expr([
+          play_expr("bd"),
+          play_expr("sd"),
+          play_expr("hh"),
+          play_expr("cp"),
+        ]),
+        ts(32L, 1L),
+      ),
+    ),
+  )
+  let prog = VmProgram::compile(fast_seq)
+  let vm = TransformVM()
+  let buf = VmOutBuf(capacity=1024)
+  let n = vm.query(prog, span_cycles(0, 8), buf)
+  assert_eq(n, 1024)
+  assert_false(buf.is_truncated())
+
+  // query_events auto-grows beyond default capacity (256) without silent drop.
+  let events = vm.query_events(prog, span_cycles(0, 8))
+  assert_eq(events.length(), 1024)
+  assert_vm_parity(fast_seq, span_cycles(0, 2), label="high_fast_multi_cycle")
+}
+
+///|
+test "TransformVM: Degrade inside discrete ModulateControl respects survival" {
+  let base = seq_expr([
+    play_expr("bd"),
+    play_expr("sd"),
+    play_expr("hh"),
+    play_expr("cp"),
+  ])
+  let vals : PatternTree[ControlInput] = Combine(
+    Sequence(
+      ReadOnlyArray::from_array([
+        Leaf(Value(0.25)),
+        Leaf(Value(0.5)),
+        Leaf(Value(0.75)),
+        Leaf(Value(0.9)),
+      ]),
+    ),
+  )
+  let vm = TransformVM()
+  let span = span_cycles(0, 4)
+
+  // p = 0.0 -> all 16 events receive modulated Gain
+  let p0 = VmProgram::compile(
+    PatternExpr(
+      ModulateControl(
+        base,
+        Combine(Degrade(vals, @pattern.Probability(0.0), Some(0))),
+        Common(Gain),
+      ),
+    ),
+  )
+  let ev0 = vm.query_events(p0, span)
+  assert_eq(ev0.length(), 16)
+  for ev in ev0 {
+    assert_true(ev.value.controls.get(Gain) is Some(_))
+  }
+
+  // p = 1.0 -> all 16 events have Gain dropped
+  let p1 = VmProgram::compile(
+    PatternExpr(
+      ModulateControl(
+        base,
+        Combine(Degrade(vals, @pattern.Probability(1.0), Some(0))),
+        Common(Gain),
+      ),
+    ),
+  )
+  let ev1 = vm.query_events(p1, span)
+  assert_eq(ev1.length(), 16)
+  for ev in ev1 {
+    assert_eq(ev.value.controls.get(Gain), None)
+  }
+
+  // p = 0.5 -> strictly partial survival
+  let p5 = VmProgram::compile(
+    PatternExpr(
+      ModulateControl(
+        base,
+        Combine(Degrade(vals, @pattern.Probability(0.5), Some(0))),
+        Common(Gain),
+      ),
+    ),
+  )
+  let ev5 = vm.query_events(p5, span)
+  let mut with_gain = 0
+  for ev in ev5 {
+    if ev.value.controls.get(Gain) is Some(_) {
+      with_gain += 1
+    }
+  }
+  assert_true(with_gain > 0 && with_gain < 16)
+}
+
+///|
+test "TransformVM parity: nested Slice respects inner index silence" {
+  let body = play_expr("bd", pitch=60.0)
+  let inner_idx : PatternTree[Int32] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(0), Combine(Silence)])),
+  )
+  let outer_idx : PatternTree[Int32] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(0), Leaf(1), Leaf(2), Leaf(3)])),
+  )
+  let nested = PatternExpr(
+    Slice(PatternExpr(Slice(body, inner_idx, 2)), outer_idx, 4),
+  )
+  assert_vm_parity(nested, span_cycles(0, 2), label="nested_slice_with_silence")
+}

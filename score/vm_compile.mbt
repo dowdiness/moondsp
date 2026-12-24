@@ -339,9 +339,9 @@ fn VmCompiler::compile_control_tree(
   signal_source : @identity.SourceAtomId?,
 ) -> CompiledNode raise VmCompileError {
   let keys = control.keys()
-  let slots : Array[(Int32, Bool, @control.Control)] = []
+  let slots : Array[(Int32, @control.Control)] = []
   for key in keys {
-    slots.push((self.intern_control(key), key.nesting() is Multiply, key))
+    slots.push((self.intern_control(key), key))
   }
   let name = control.name()
   tree.fold(combine=s => self.compile_structure(s), leaf=input => {
@@ -350,8 +350,8 @@ fn VmCompiler::compile_control_tree(
         let leaf_ops : Array[Int32] = []
         let ws : Array[Int32] = []
         for item in slots {
-          let (slot, is_mul, _) = item
-          leaf_ops.push(self.emit(OpCtrlVal(slot, is_mul, val)))
+          let (slot, _) = item
+          leaf_ops.push(self.emit(OpCtrlVal(slot, val)))
           ws.push(1)
         }
         let op = match leaf_ops {
@@ -371,7 +371,7 @@ fn VmCompiler::compile_control_tree(
         let leaf_ops : Array[Int32] = []
         let ws : Array[Int32] = []
         for item in slots {
-          let (slot, _, key) = item
+          let (slot, key) = item
           let bus_id = self.buses.length()
           self.buses.push({
             shape,
@@ -449,8 +449,8 @@ fn VmCompiler::compile_expr(
       let left = self.compile_expr(base)
       let right = self.compile_expr(changed)
       let pan_slot = self.intern_control(Pan)
-      let left_pan = self.emit(OpSetCtrl(left.op, pan_slot, false, -1.0))
-      let right_pan = self.emit(OpSetCtrl(right.op, pan_slot, false, 1.0))
+      let left_pan = self.emit(OpSetCtrl(left.op, pan_slot, -1.0))
+      let right_pan = self.emit(OpSetCtrl(right.op, pan_slot, 1.0))
       let start = self.push_children([left_pan, right_pan], [1, 1])
       {
         op: self.emit(OpStack(start, 2)),
@@ -480,8 +480,7 @@ fn VmCompiler::compile_expr(
       let mut op = compiled.op
       for key in control.keys() {
         let slot = self.intern_control(key)
-        let is_mul = key.nesting() is Multiply
-        op = self.emit(OpSetCtrl(op, slot, is_mul, value))
+        op = self.emit(OpSetCtrl(op, slot, value))
       }
       let params = "\{control.name()}:\{value}"
       { op, seed: vm_compose_seed("merge_control", [compiled], params~), }
@@ -494,8 +493,7 @@ fn VmCompiler::compile_expr(
           let mut op = left.op
           for key in control.keys() {
             let slot = self.intern_control(key)
-            let is_mul = key.nesting() is Multiply
-            op = self.emit(OpSetCtrl(op, slot, is_mul, val))
+            op = self.emit(OpSetCtrl(op, slot, val))
           }
           let params = "\{control.name()}:\{val}"
           { op, seed: vm_compose_seed("merge_control", [left], params~), }
@@ -550,7 +548,7 @@ fn compute_point_fanout(
     OpSilence => 0L
     OpVoice(_)
     | OpPlay(_, _, _)
-    | OpCtrlVal(_, _, _)
+    | OpCtrlVal(_, _)
     | OpCtrlBus(_, _)
     | OpSliceIdx(_, _) => 1L
     OpStack(s, len) => {
@@ -590,7 +588,7 @@ fn compute_point_fanout(
     | OpInstruments(c, _)
     | OpSlice(c, _, _, _)
     | OpRef(c, _)
-    | OpSetCtrl(c, _, _, _)
+    | OpSetCtrl(c, _, _)
     | OpFollow(c, _, _)
     | OpModCtrl(c, _) => compute_point_fanout(ops, children, c)
   }
@@ -603,7 +601,7 @@ fn compute_static_cost(
   node : Int32,
 ) -> Int64 {
   match ops[node] {
-    OpSilence | OpVoice(_) | OpCtrlVal(_, _, _) | OpCtrlBus(_, _) => 0L
+    OpSilence | OpVoice(_) | OpCtrlVal(_, _) | OpCtrlBus(_, _) => 0L
     OpPlay(_, _, _) | OpSliceIdx(_, _) => 1L
     OpStack(s, len) | OpWeighted(s, len, _) => {
       let mut sum = 0L
@@ -626,7 +624,7 @@ fn compute_static_cost(
     | OpScramble(c, _, _, _)
     | OpDegrade(c, _, _)
     | OpRef(c, _)
-    | OpSetCtrl(c, _, _, _)
+    | OpSetCtrl(c, _, _)
     | OpFollow(c, _, _)
     | OpModCtrl(c, _) => compute_static_cost(ops, children, c)
     OpPly(c, n) => compute_static_cost(ops, children, c) * n.to_int64()
@@ -660,8 +658,9 @@ fn max_i32(a : Int32, b : Int32) -> Int32 {
 }
 
 ///|
-/// Verify compile-time nesting budgets (top-down) and exact single-cycle
-/// peak stack depth (bottom-up, accounting for nested point-queries at leaves).
+/// Verify compile-time nesting budgets (top-down) and exact query-length-
+/// independent peak stack depth (bottom-up, accounting for +1 cycle
+/// continuation frames and nested point-queries at leaves).
 fn verify_budgets(
   ops : Array[VmOp],
   children : Array[Int32],
@@ -687,10 +686,10 @@ fn verify_budgets(
     OpSilence
     | OpVoice(_)
     | OpPlay(_, _, _)
-    | OpCtrlVal(_, _, _)
+    | OpCtrlVal(_, _)
     | OpCtrlBus(_, _)
     | OpSliceIdx(_, _) => 1
-    OpStack(s, len) | OpWeighted(s, len, _) => {
+    OpStack(s, len) => {
       let mut peak = 1
       for i in 0..<len {
         let d = verify_budgets(
@@ -707,13 +706,30 @@ fn verify_budgets(
       }
       peak
     }
-    OpScale(c, _)
-    | OpRev(c)
-    | OpIter(c, _)
-    | OpLoopCycle(c, _, _)
-    | OpPly(c, _)
-    | OpSetCtrl(c, _, _, _)
-    | OpFollow(c, _, _) =>
+    OpWeighted(s, len, _) => {
+      let mut peak = 1
+      for i in 0..<len {
+        let d = verify_budgets(
+          ops,
+          children,
+          children[s + i],
+          degrade_depth,
+          voice_depth,
+          ctrl_layer_depth,
+          ref_depth,
+        )
+        // +1 for multi-cycle continuation frame, plus (len - 1 - i) siblings.
+        peak = max_i32(peak, len - i + d)
+      }
+      peak
+    }
+    OpScale(c, _) | OpPly(c, _) | OpSetCtrl(c, _, _) | OpFollow(c, _, _) =>
+      verify_budgets(
+        ops, children, c, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,
+      )
+    OpRev(c) | OpIter(c, _) | OpLoopCycle(c, _, _) =>
+      // +1 for multi-cycle continuation frame.
+      1 +
       verify_budgets(
         ops, children, c, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,
       )
@@ -721,20 +737,20 @@ fn verify_budgets(
       let d = verify_budgets(
         ops, children, c, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,
       )
-      slots.to_int() - 1 + d
+      // +1 for continuation frame + (slots - 1) remaining slots.
+      slots.to_int() + d
     }
     OpEuclid(c, r) => {
       let d = verify_budgets(
         ops, children, c, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,
       )
       let p = r.pulses()
-      if p > 1 {
-        p - 1 + d
-      } else {
-        d
-      }
+      // +1 for continuation frame + remaining pulses.
+      1 + (if p > 1 { p - 1 } else { 0 }) + d
     }
     OpEvery(a, b, _) =>
+      // +1 for multi-cycle continuation frame.
+      1 +
       max_i32(
         verify_budgets(
           ops, children, a, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,

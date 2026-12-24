@@ -69,8 +69,8 @@ priv enum VmOp {
   OpPlay(Int32, Double, Int32)
   /// Voice leaf for `Instruments` point-lookup: `sound_idx`.
   OpVoice(Int32)
-  /// Control value leaf for `ModulateControl` point-lookup: `(slot, is_mul, value)`.
-  OpCtrlVal(Int32, Bool, Double)
+  /// Control value leaf for `ModulateControl` point-lookup: `(slot, value)`.
+  OpCtrlVal(Int32, Double)
   /// Control bus leaf for `ModulateControl` point-lookup: `(slot, bus_id)`.
   OpCtrlBus(Int32, Int32)
   /// Slice index leaf for `Slice` interval driver: `(begin, end)`.
@@ -92,7 +92,7 @@ priv enum VmOp {
   /// `(body, idx_root, begin_slot, end_slot)`.
   OpSlice(Int32, Int32, Int32, Int32)
   OpRef(Int32, Int32)
-  OpSetCtrl(Int32, Int32, Bool, Double)
+  OpSetCtrl(Int32, Int32, Double)
   OpFollow(Int32, Int32, Int32)
   OpModCtrl(Int32, Int32)
 }
@@ -437,6 +437,41 @@ priv struct FrameHdr {
 }
 
 ///|
+fn FrameHdr::root(
+  node : Int32,
+  query : @time.Span,
+  scale~ : @time.Rational = @time.Rational::one(),
+  offset~ : @time.Rational = @time.Rational::zero(),
+  age_scale~ : @time.Rational = @time.Rational::one(),
+  age_offset~ : @time.Rational = @time.Rational::zero(),
+  is_point~ : Bool = false,
+  before~ : Bool = false,
+) -> FrameHdr {
+  {
+    node,
+    query,
+    scale,
+    offset,
+    age_scale,
+    age_offset,
+    ply: 1,
+    ctrl_mask: 0U,
+    bus_mask: 0U,
+    ref_len: 0,
+    degrade_len: 0,
+    voice_len: 0,
+    ctrl_layer_len: 0,
+    slice_body: -1,
+    slice_scale: @time.Rational::one(),
+    slice_offset: @time.Rational::zero(),
+    slice_begin_slot: -1,
+    slice_end_slot: -1,
+    is_point,
+    before,
+  }
+}
+
+///|
 #valtype
 priv struct DegradeEntry {
   seed : Int32
@@ -459,7 +494,6 @@ priv struct LayerEntry {
 #valtype
 priv struct CtrlMatch {
   slot : Int32
-  is_mul : Bool
   is_bus : Bool
   val : Double
   bus_id : Int32
@@ -494,6 +528,7 @@ pub struct TransformVM {
   priv body_bus_bindings : FixedArray[VmBusBinding]
   priv body_ref_ids : FixedArray[Int32]
   priv mut body_match_count : Int32
+  priv mut slice_idx_hits : Int32
   priv mut sp : Int32
 }
 
@@ -501,29 +536,7 @@ pub struct TransformVM {
 pub fn TransformVM::TransformVM() -> TransformVM {
   let zero_rat = @time.Rational::zero()
   let one_rat = @time.Rational::one()
-  let zero_span = @time.Span::cycles(0, 0)
-  let empty_hdr : FrameHdr = {
-    node: 0,
-    query: zero_span,
-    scale: one_rat,
-    offset: zero_rat,
-    age_scale: one_rat,
-    age_offset: zero_rat,
-    ply: 1,
-    ctrl_mask: 0U,
-    bus_mask: 0U,
-    ref_len: 0,
-    degrade_len: 0,
-    voice_len: 0,
-    ctrl_layer_len: 0,
-    slice_body: -1,
-    slice_scale: one_rat,
-    slice_offset: zero_rat,
-    slice_begin_slot: -1,
-    slice_end_slot: -1,
-    is_point: false,
-    before: false,
-  }
+  let empty_hdr = FrameHdr::root(0, @time.Span::cycles(0, 0))
   let empty_deg : DegradeEntry = {
     seed: 0,
     threshold: 0UL,
@@ -537,13 +550,7 @@ pub fn TransformVM::TransformVM() -> TransformVM {
     age_scale: one_rat,
     age_offset: zero_rat,
   }
-  let empty_cm : CtrlMatch = {
-    slot: 0,
-    is_mul: false,
-    is_bus: false,
-    val: 0.0,
-    bus_id: -1,
-  }
+  let empty_cm : CtrlMatch = { slot: 0, is_bus: false, val: 0.0, bus_id: -1, }
   let empty_bm : BodyMatch = {
     sound_idx: -1,
     pitch: 0.0,
@@ -582,6 +589,7 @@ pub fn TransformVM::TransformVM() -> TransformVM {
     ),
     body_ref_ids: FixedArray::make(MAX_VM_POINT_MATCHES * MAX_VM_REFS, -1),
     body_match_count: 0,
+    slice_idx_hits: 0,
     sp: 0,
   }
 }
