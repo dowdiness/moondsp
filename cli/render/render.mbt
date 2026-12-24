@@ -148,7 +148,7 @@ fn prepare(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
   cycles? : Cycles,
   ending~ : @offline.Ending,
-  layers~ : Bool = false,
+  layers~ : Bool,
 ) -> OfflineRender raise RenderFailure {
   let player = player_with(store, catalog~)
   let verdict = @check.check(text, player) catch {
@@ -166,7 +166,7 @@ fn OfflineRender::OfflineRender(
   accepted : @check.AcceptedScore,
   cycles? : Cycles,
   ending~ : @offline.Ending,
-  layers~ : Bool = false,
+  layers~ : Bool,
 ) -> OfflineRender raise RenderFailure {
   let { player, cue, warnings, } = accepted
   let score = cue.score()

@@ -304,12 +304,14 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 }
 
 ///|
-/// A score and its waveforms always change together. The player keeps
-/// this value so the active session has no reference back to the player.
+/// What a cue plays. The player keeps this value so the active session has no
+/// reference back to the player.
 #valtype
 priv struct Selection {
   score : Score
   playback : @scheduler.ExecutableScore
+  /// The score's waveforms, listed once because `Player::transport` checks them
+  /// and must not allocate.
   samples : ArrayView[@sound.Sample]
 }
 

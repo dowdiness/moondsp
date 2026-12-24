@@ -202,19 +202,26 @@ pub fn RenderSpec::run_index(
 }
 
 ///|
-/// The runs that use `layer` and lie wholly inside the played score, by number.
-/// The run of a pattern has no part.
-pub fn RenderSpec::runs_of(
+/// The runs in which `layer` plays but nothing is heard, given what was heard
+/// by run. Only parts that lie wholly inside the played score are judged. The
+/// run of a pattern has no part.
+pub fn RenderSpec::silent_runs(
   self : RenderSpec,
   layer : @mini.ScoreLayer,
-) -> Iter[(Int32, PartRun?)] {
-  guard self.layout is Song(_) else { return [|(0, None)|] }
+  heard : FixedArray[Bool],
+) -> Array[PartRun?] {
+  guard self.layout is Song(_) else {
+    return if heard[0] { [] } else { [None] }
+  }
   let limit = self.window.onsets_until.to_int64()
   self.laps
   .iter()
   .flat_map(lap => part_runs(self.parts, lap, self.sample_at, limit))
   .filter(run => {
-    run.window.coverage is Complete && layer.used_in(section=run.part.section)
+    run.window.coverage is Complete &&
+    layer.used_in(section=run.part.section) &&
+    !heard[run.index]
   })
-  .map(run => (run.index, Some(run)))
+  .map(run => Some(run))
+  .collect()
 }

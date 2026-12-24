@@ -1,7 +1,8 @@
 ///|
-/// The parts judged for the layer at `index`.
+/// The parts judged for the layer at `index`, when nothing is heard.
 fn used_runs(spec : RenderSpec, index : Int32) -> Iter[PartRun] {
-  spec.runs_of(spec.layers[index]).filter_map(run => run.1)
+  let heard = FixedArray::make(spec.run_count, false)
+  spec.silent_runs(spec.layers[index], heard).iter().filter_map(run => run)
 }
 
 ///|
@@ -54,6 +55,10 @@ test "planning derives repeated diagnostics and clipped limits from values alone
         run.index,
       )
     }
+    let heard : FixedArray[Bool] = [true, false, false, false]
+    assert_true(
+      spec.silent_runs(spec.layers[0], heard) is [Some({ repetition: 2L, .. })],
+    )
     let continued = RenderSpec(
       playable,
       tempo,
@@ -202,6 +207,6 @@ test "a pattern is one run without a part" {
   )
   assert_eq(spec.run_count, 1)
   assert_eq(spec.run_index(part_index=-1, repetition=0L), 0)
-  let runs = spec.runs_of(spec.layers[0]).collect()
-  assert_true(runs is [(0, None)])
+  assert_true(spec.silent_runs(spec.layers[0], [false]) is [None])
+  assert_true(spec.silent_runs(spec.layers[0], [true]) is [])
 }

@@ -4,6 +4,9 @@
 const INAUDIBLE_DBFS : Double = -75.0
 
 ///|
+let inaudible : Double = @math.pow(10.0, INAUDIBLE_DBFS / 20.0)
+
+///|
 /// What a layer plays, before the shared bodies, the effects and the master.
 #derive(Eq, @debug.Debug)
 pub struct Layer {
@@ -48,7 +51,8 @@ fn OnsetCounts::add(self : OnsetCounts, run : Int32) -> Unit {
 priv struct LayerMeter {
   definition : Int64?
   onsets : OnsetCounts
-  /// The block being rendered, and whether a voice added to it.
+  /// The block being rendered, at the mix's gain, and whether a voice added
+  /// to it.
   left : FixedArray[Double]
   right : FixedArray[Double]
   mut sounding : Bool
@@ -85,8 +89,6 @@ priv struct Meter {
   cuts : FixedArray[Int32]
   mut stretch : Int32
   mut position : Int32
-  /// The voice level above which a note is audible.
-  audible : Double
 }
 
 ///|
@@ -117,7 +119,6 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
     cuts: FixedArray::from_array(cuts[:]),
     stretch: 0,
     position: 0,
-    audible: @math.pow(10.0, INAUDIBLE_DBFS / 20.0) / LOOP_GAIN,
   }
 }
 
@@ -154,19 +155,20 @@ fn Meter::voice(
   }
   guard energy > 0.0 else { return }
   let run = run_of(self.spec, onset)
+  let audible = peak * LOOP_GAIN > inaudible
   let room = energy * slice.reverb_send * slice.reverb_send
   let delay = energy * slice.delay_send * slice.delay_send
   for layer in self.layers {
     guard layer.encloses(onset) else { continue }
     for i in 0..<slice.frames {
-      layer.left[offset + i] += slice.left(i).to_double()
-      layer.right[offset + i] += slice.right(i).to_double()
+      layer.left[offset + i] += slice.left(i).to_double() * LOOP_GAIN
+      layer.right[offset + i] += slice.right(i).to_double() * LOOP_GAIN
     }
     layer.sounding = true
     layer.energy += energy
     layer.room += room
     layer.delay += delay
-    if peak > self.audible {
+    if audible {
       layer.heard[run] = true
     }
   }
@@ -216,8 +218,8 @@ fn LayerMeter::measure(
   count : Int32,
 ) -> Unit {
   self.tallies[stretch] = for i in 0..<count; tally = self.tallies[stretch] {
-    let left = self.left[from + i] * LOOP_GAIN
-    let right = self.right[from + i] * LOOP_GAIN
+    let left = self.left[from + i]
+    let right = self.right[from + i]
     self.spectrum.set(phase + i, left, right)
     continue tally +
       Tally::sample(start + i, left) +
@@ -287,9 +289,7 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
           onsets=layer.onsets.by_run[run.index],
         )
       })[:],
-      silent: [
-        for run in spec.runs_of(source) if !layer.heard[run.0] => run.1
-      ],
+      silent: spec.silent_runs(source, layer.heard),
     }
   })
 }

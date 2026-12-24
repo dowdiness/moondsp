@@ -342,7 +342,15 @@ test "a refused score is not rendered, and carries check's refusal" {
     guard @check.check(text, player) is Refused(checked) else {
       fail("expected check to refuse \{text}")
     }
-    try prepare(text, sample_store(bank), cycles=Cycles(1), ending=Cut) catch {
+    try
+      prepare(
+        text,
+        sample_store(bank),
+        cycles=Cycles(1),
+        ending=Cut,
+        layers=false,
+      )
+    catch {
       Refused(refused) => assert_eq(refused, checked)
       error => raise error
     } noraise {
@@ -389,7 +397,7 @@ test "prop: a render stops at a missing sample or an endless score, and names it
         bank.remove(recorded[missing].sound.name())
       }
       let failure = try {
-        prepare(pattern, sample_store(bank), ending=Cut) |> ignore
+        prepare(pattern, sample_store(bank), ending=Cut, layers=false) |> ignore
         return false
       } catch {
         failure => failure
