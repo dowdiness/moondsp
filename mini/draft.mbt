@@ -910,7 +910,8 @@ pub fn Draft::extend_catalog(
   guard next.extends_layout(self.catalog) else {
     return Err(InvalidEdit("sample catalog must extend the current layout"))
   }
-  if next.samples().length() == self.catalog.samples().length() {
+  if next.samples().length() == self.catalog.samples().length() &&
+    next.instruments().length() == self.catalog.instruments().length() {
     return Ok(self.state())
   }
   Ok(self.advance(self.input, [], next)) catch {

@@ -67,3 +67,4 @@ shipped plan or spec.
 - [ADR-0047 — Exact clocks for admitted playback](0047-exact-playback-clocks.md) (Accepted)
 - [ADR-0048 — Record music without constructing a player](0048-recording-music.md) (Accepted)
 - [ADR-0049 — A declared control belongs to one instrument](0049-declared-controls-belong-to-an-instrument.md) (Accepted)
+- [ADR-0050 — Every sound has a root pitch, and `s` plays it there](0050-every-sound-has-a-root-pitch.md) (Accepted)

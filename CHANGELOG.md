@@ -41,6 +41,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `s("…")` plays any sound by its name, at its root pitch
+  ([ADR-0050](docs/decisions/0050-every-sound-has-a-root-pitch.md)). A host
+  instrument no longer needs a note that does nothing: `s("bd tick*2")` instead
+  of `note("c4*2").s("tick")`, which still works. `s("bass")` plays C2, a sample
+  its recorded pitch, and other instruments C4 or the `root` given to
+  `add_instrument`.
+- `.s("…")` takes the same names and works after `s("…")` too. It keeps the
+  pitch of each event and replaces the sound. `.transpose` shifts every event.
+- `.param` sets the control on each sound written before it that declares it, and
+  leaves the others. If none does, it is a mistake. It used to refuse a pattern
+  in which one note played another instrument.
+- The live editor completes the same names in both, offers drums to notes under
+  Sounds, and gives every sound in a step pattern a row.
+- **Breaking changes.** Scores that played before sound the same, with three
+  exceptions. `s("bd?")`, and `.degradeBy` after `s("…")` or `.param`, drop other
+  events. `.param` refuses a value that is out of range for an instrument
+  written before a later `.s` with rests or `?`, even if the rests never let it
+  play: `note("60").s("soft").s("loud ~")`. It used to leave the value out there.
+  And `stack(s("a"), s("b")).param(…).s("b")` now sets the control on both
+  layers, as it already did for a stack named with `let`. It used to go by the
+  sounds of each layer.
+  - `@sound.Sound` replaces `Drum`, `Instrument`, `Sample` and the old `Sound`.
+    The built-in sounds are values: `@sound.kick`, `@sound.bass`,
+    `@sound.default_sound`, and `@sound.standard_instruments`. The root pitch is
+    `sound.root`.
+  - An event holds a `@sound.Note`, a sound and its pitch, in `ScoreEvent.note`.
+  - `@score.sound("bd")` replaces `@score.hit(Kick)`, `@score.sample` and
+    `UnknownSample`. `@score.play(sound, pitch=60)` plays a sound you hold, and
+    replaces `@score.note(60, instrument~)`.
+  - `Catalog::find` and `sounds` give the sounds of a catalog. `instruments` and
+    `samples` list its entries: `@sound.Instrument` has the declared controls,
+    `@sound.Sample` how it gets its waveform, and both have the `sound` and its
+    `description`. `cue.samples()`, `load_sample` and `register_pcm` take the
+    entry, so a name is `sample.sound.name()`, and `sample.sound.slot` replaces
+    `sample.slot`.
+  - `Sounds::catalog()` cannot fail and takes no `base`. Add local samples to its
+    result. `Sounds::find_instrument` is `sounds.catalog().find`, and
+    `Sounds::catalog_buffer()` is `CatalogBuffer(catalog=sounds.catalog())`.
+    `ConflictingVoiceName` is gone.
+  - `Catalog::empty` is gone, and `DuplicateName` replaces `ReservedName`.
+  - `Sounds(instrument~, sampler~)` builds the drums with `instrument~`, and
+    `Sounds::drum` is gone. `InvalidInstrumentVoice` and `InvalidInstrument`
+    replace `InvalidDrumVoice` and `InvalidDrum`. A drum patch that binds `Note`
+    now receives C4.
+  - An onset has one `sound()` and always a `pitch()`. In the event log of
+    `moondsp render`, a drum is a `"note"` at pitch 60, and `"hit"` is gone.
+  - `@mini.vocabulary()` lists every sound in `sounds`, each with its `waveform`
+    (`"source"` in JSON), and names the default in `default_sound`. The argument kind `"sounds"`
+    replaces `"drums"` and `"instruments"`. `project_notation` takes `"sound"`
+    instead of `"drum"`.
+  - A `StepScore` holds sounds, samples included, and `step_score/mini` has
+    `lower_steps` and `emit_steps` in place of `lower_drums` and `emit_drums`.
+    `lower_steps` takes a `catalog`. It refuses every control, found with the
+    new `@pattern.Controls::keys`.
+  - Build a page and its worklet from the same version.
+- Fixed `.param` on a `stack`, which made a later `.degradeBy` drop other events
+  than for the same stack named with `let`.
+- [Adding an instrument](render/README.mbt.md#add-your-own-instrument) is
+  documented, from its voice to the score.
+- Fixed `Draft::extend_catalog`, which ignored a catalog that added only
+  instruments.
+- Fixed the error for too many control reads, which called a host's instrument
+  `pool #11` instead of its name.
 - Add dependency-free leaf packages `euclid` (`EuclidMask`, `EuclidError`,
   `MAX_STEPS`) and `random` (`RandomStream`, `draw_pair_u53`), replacing
   `internal/degrade` ([#667](https://github.com/dowdiness/moondsp/issues/667)).
@@ -71,12 +134,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The `cli/render` package replaces `tail` with `ending`. Its section
   and layer lists are read-only views. A rejected note now surfaces
   directly as `RejectedNotes(count)`.
-- `@score.note` and `@score.hit` now return playable patterns. Compose
-  them with `sample`, `rest`, `sequence`, `stack` and `+`. For a single
-  event use `ScoreEvent(sound)`. `@mini.parse` returns the same pattern
+- `@score.note` and `@score.sound` now return playable patterns. Compose
+  them with `rest`, `sequence`, `stack` and `+`. For a single
+  event use `ScoreEvent(@sound.Note(sound))`. `@mini.parse` returns the same pattern
   type and replaces `parse_snapshot`. Use `phrase.events()` for
   plain events and `phrase.snapshot()` for layers and control signals.
-- Choose a recording by name with `@score.sample("piano_c4", pitch=60)`.
+- Choose a recording by name with `@score.sound("piano_c4", pitch=60)`.
   Apply `gain`, `pan`, `room`, `delay`, `duck`, `fast`, `slow` and `rev` to
   a playable pattern, including one parsed from Mini.
 - `@mini.parse_song` returns a playable `Song` with its tempo. Remove
@@ -191,13 +254,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     or the value is out of range.
   - **Breaking (`control`):** `OnsetParam` and `FollowParam` carry the
     instrument: `OnsetParam(0, instrument=Some(1))`. Added
-    `Control::on_instrument`, `Patch::rename_keys` and
-    `Catalog::declared_control`. A `VoicePatch` that binds one control of two
+    `Control::on_instrument` and `Patch::rename_keys`.
+    `@pattern.ControlSetting` and `@sound.validate_controls` are gone. A `VoicePatch` that binds one control of two
     instruments raises `AmbiguousControl`.
 
 - **Carry validated fractional `RootPitch` from the catalog to DSP (#627):**
   - Moved `RootPitch` (now `#valtype` wrapping fractional MIDI in `[0.0, 127.0]` with `InvalidRootPitch`, `RootPitch::is_valid`, `RootPitch::assume_valid`, and `RootPitch::midi`) to `pitch/` as the single shared owner and re-exported it from the root `dowdiness/moondsp` facade.
-  - **Breaking (`score/sound`, `dsp`):** `Sample::root_pitch()` now returns `@pitch.RootPitch` instead of `Double`; `SampleStore::begin` and `SampleStore::register` accept `root_pitch~ : @pitch.RootPitch` directly, removing `SampleLimit::InvalidRootPitch` and dead downstream error branches while keeping worklet `CatalogBuffer::stage` allocation-free.
+  - **Breaking (`score/sound`, `dsp`):** the root pitch of a sample is a `@pitch.RootPitch` instead of a `Double`; `SampleStore::begin` and `SampleStore::register` accept `root_pitch~ : @pitch.RootPitch` directly, removing `SampleLimit::InvalidRootPitch` and dead downstream error branches while keeping worklet `CatalogBuffer::stage` allocation-free.
 
 - **Replace remaining `::new` constructors with MoonBit custom `Type::Type` constructors:**
   - **Breaking (`pattern`):** Converted `TimeScale`, `EuclidRhythm`, `Probability`, `SlotWeight`, `WeightedSlots`, and `Period` from `Option`-returning `::new` methods to raising custom constructors (`TimeScale::TimeScale`, `EuclidRhythm::EuclidRhythm`, `Probability::Probability`, `SlotWeight::SlotWeight`, `WeightedSlots::WeightedSlots`, `Period::Period`) with typed `suberror` diagnostics (`InvalidTimeScale`, `InvalidEuclidRhythm`, `InvalidProbability`, `InvalidSlotWeight`, `InvalidWeightedSlots`, `InvalidPeriod`). Converted `PatternLoweringCache::new` and internal `CompiledCache::new` to `PatternLoweringCache::PatternLoweringCache` and `CompiledCache::CompiledCache`.
@@ -673,7 +736,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so arbitrary decimal gates (e.g., `.gate(0.88)`) no longer inflate rational
   `TimeSpan` denominators or `QueryCost.magnitude`. `ExpansionDetail` gains
   `layer : String?` and `ExpansionMetric` aliases `@pattern.QueryCostMetric`.
-- Import `Drum`, `Instrument`, `Sample`, `SampleSource`, and `Sound` from
+- Import `Instrument`, `Sample`, `SampleSource`, and `Sound` from
   `dowdiness/moondsp/score/sound`; `score` no longer re-exports them.
 - Use `@transport.Steps::over(table[:], cycles=1)` to fit a table into
   one cycle (#510). For independent spacing, pass a `StepRate` to

@@ -68,9 +68,7 @@ function controlTargets(tree: Tree, source: string): Target[] {
         if (!Number.isFinite(Number(value))) return;
         const param = params[index];
         local.push({ from: number.from, to: number.to, value, param,
-          notice: param === GAIN
-            ? "Source edit · every sound, including drums."
-            : "Source edit · browser note/chord voices only; drums are unaffected." });
+          notice: "Source edit · every sound, including drums." });
       });
     }
     targets.push(...local);

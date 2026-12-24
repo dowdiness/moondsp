@@ -50,12 +50,12 @@ below, skipping inline fragments in explanatory text.
 <dl>
   <dt>note("E4 G4")</dt><dd>note names or MIDI numbers</dd>
   <dt>chord("Am G")</dt><dd>chords</dd>
-  <dt>s("bd hh sd hh")</dt><dd>drums: bd kick, sd snare, hh closed hat, oh open hat, cp clap</dd>
-  <dt>.s("bass pad")</dt><dd>the instrument of notes and chords, per step: triangle (the default), bass, pad, pluck, sawtooth</dd>
-  <dt>.transpose(n)</dt><dd>shift notes, finished chord voicings, and pitched samples by n integer semitones (also inside <code>.every()</code> and <code>.jux()</code>)</dd>
+  <dt>s("bd hh sd hh")</dt><dd>sounds by name, each at its own pitch. Drums: bd kick, sd snare, hh closed hat, oh open hat, cp clap</dd>
+  <dt>.s("bass pad")</dt><dd>what plays each note, per step: triangle (the default), bass, pad, pluck, sawtooth, or any other sound</dd>
+  <dt>.transpose(n)</dt><dd>shift notes, finished chord voicings, and sounds played by name by n integer semitones (also inside <code>.every()</code> and <code>.jux()</code>)</dd>
 </dl>
 <p><code>let hook = note("B4 D5 A5@4 F#5 G5"); let harmony = chord("Gmaj7 Aadd9").range("F#3 B4").voiceLead().slow(2); hook.transpose(3).s("piano_c6") + harmony.transpose(3).s("pad")</code></p>
-<p class="cheat-note">Each note takes the instrument at its onset and keeps it while it sounds. Drums have no instrument, so <code>s("bd").s("bass")</code> is a mistake; put <code>.s</code> on the notes inside a <code>stack</code>.</p>
+<p class="cheat-note">Each note takes the instrument at its onset and keeps it while it sounds. <code>s("bass")</code> plays C2, a sample plays the pitch it was recorded at, and every other instrument plays C4. <code>.s("…")</code> after it keeps that pitch and replaces the sound. The built-in drums sound the same at any pitch.</p>
 <p class="cheat-note">Notes: <code>C4</code> = MIDI 60 (<code>C-1</code> = 0 through <code>G9</code> = 127). Use <code>#</code> or <code>b</code> for accidentals; octave defaults to 4.</p>
 <p class="cheat-note">Chords: <code>C</code> major, <code>Cm</code> minor; also <code>7</code>, <code>maj7</code>, <code>m7</code>, <code>dim</code>, <code>aug</code>, <code>sus2</code>, <code>sus4</code>, <code>6</code>, <code>m6</code>, <code>add9</code>, <code>9</code>, <code>maj9</code>, <code>m9</code>, <code>mMaj9</code>, <code>11</code>, <code>m11</code>, <code>13</code>, <code>maj13</code>, <code>m13</code>. Append compact modifiers (<code>b5</code>, <code>#5</code>, <code>b9</code>, <code>#9</code>, <code>#11</code>, <code>b13</code>, <code>add9</code>, <code>add11</code>, <code>add13</code>, <code>no3</code>, <code>no5</code>) and slash bass (<code>Fmaj7/C</code>, <code>Cm9/G/2</code>) without parentheses or colons. Write exact voicings as note names with octaves (<code>{C3,Eb3,G3,Bb3,D4}</code>) or MIDI integers (<code>{48,51,55,58,62}</code>), strictly ascending with no spaces, and mix all three freely in one pattern. In <code>chord("C+7")</code>, the quoted <code>+</code> is part of the chord name, not an overlay.</p>
 
@@ -82,7 +82,7 @@ below, skipping inline fragments in explanatory text.
   <dt>kalimba_cs5 kalimba_g5</dt><dd>kalimba</dd>
   <dt>ping burst</dt><dd>a decaying sine ping (A4) and a short noise burst</dd>
 </dl>
-<p class="cheat-note">Each factory recording's name ends in its root note; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. Both <code>s("…")</code> and <code>.s("…")</code> take sample names. The factory recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
+<p class="cheat-note">Each factory recording's name ends in its root note; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. The factory recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
 <dl>
   <dt>.begin(n)</dt><dd>lower boundary of the playback slice, as a fraction of the sample from 0 to 1 (default 0)</dd>
   <dt>.end(n)</dt><dd>upper boundary of the playback slice, as a fraction of the sample from 0 to 1 (default 1)</dd>
@@ -118,7 +118,7 @@ below, skipping inline fragments in explanatory text.
   <dt>.gain(n)</dt><dd>level of any sound; 0 is silent, 1 keeps the template level</dd>
   <dt>.lpf(hz, resonance?)</dt><dd>reduce frequencies above hz, which must be finite and above 0; resonance/Q must be finite and greater than 0 (default 0.707)</dd>
   <dt>.hpf(hz, resonance?)</dt><dd>reduce frequencies below hz, which must be finite and above 0; resonance/Q must be finite and greater than 0 (default 0.707)</dd>
-  <dt>.param("name", value)</dt><dd>set a named control declared on a host-defined instrument (number, pattern, or signal), validated against the instrument's declared range at compile time</dd>
+  <dt>.param("name", value)</dt><dd>set a named control declared on a host-defined instrument (number, pattern, or signal), validated against its declared range at compile time. Sounds without the control stay as they are, but one written before it must have it. A sound does not count once a later <code>.s</code> always replaces it: <code>.s("loud")</code> and <code>.s("loud,~")</code> do, while <code>.s("loud ~")</code>, <code>.s("loud?")</code> and <code>.s("loud(3,8)")</code> leave room for it. Layers are judged one by one. A sound in a rhythm without hits, such as <code>bell(0,8)</code>, does not count either</dd>
 </dl>
 <p><code>s("bd hh*4").lpf(4000).slow(2) +<br>note("E4").slow(4).gain(0.6).lpf(1800, 2).hpf(80).room(0.35)</code></p>
 <p class="cheat-note">Resonance is the filter Q: it defaults to <code>0.707</code> when omitted and must be finite and above 0. Higher values create a stronger peak around the cutoff frequency.</p>
@@ -322,7 +322,7 @@ for the distinction between material content and source identity.
 ## Authoring structure
 
 `mini.project_notation_nodes(kind, content)` parses the content **inside** quotes
-with the production notation parser. `kind` is `note`, `drum`, or `chord`.
+with the production notation parser. `kind` is `note`, `sound`, or `chord`.
 Its JSON result contains `roots`, recursive `nodes`, and the bounded `span`.
 Node `from`, `baseTo`, and `end` offsets count UTF-16 code units relative to that
 content: `baseTo` excludes postfixes, while `end` includes them. Explicit chord

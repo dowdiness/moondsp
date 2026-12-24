@@ -3,29 +3,15 @@
 fn push_test_onset(
   block : OnsetBlock,
   frame : Int32,
-  sound : @sound.Sound,
+  note : @sound.Note,
   playback~ : @player.OnsetPlayback = @player.OnsetPlayback::empty(),
 ) -> Unit {
   let i = block.used
   block.used += 1
   if i < block.frames.length() {
     block.frames[i] = frame
-    match sound {
-      Hit(drum) => {
-        block.drums[i] = drum
-        block.samples[i] = None
-        block.pitches[i] = 0.0 / 0.0
-      }
-      Note(instrument, pitch~) => {
-        block.instruments[i] = instrument
-        block.samples[i] = None
-        block.pitches[i] = pitch
-      }
-      Play(sample, pitch~) => {
-        block.samples[i] = Some(sample)
-        block.pitches[i] = pitch
-      }
-    }
+    block.sounds[i] = note.sound
+    block.pitches[i] = note.pitch
     block.playbacks[i] = playback
   }
 }
@@ -38,9 +24,7 @@ fn empty_onset_block() -> OnsetBlock {
     used: 0,
     previous: 0,
     frames: FixedArray::make(capacity, 0),
-    drums: FixedArray::make(capacity, Kick),
-    instruments: FixedArray::make(capacity, @sound.Instrument::default()),
-    samples: FixedArray::make(capacity, None),
+    sounds: FixedArray::make(capacity, @sound.default_sound),
     pitches: FixedArray::make(capacity, 0.0 / 0.0),
     playbacks: FixedArray::make(capacity, @player.OnsetPlayback::empty()),
     part_indices: FixedArray::make(capacity, -1),
@@ -76,7 +60,7 @@ async test "render reads every recording once, skipping generators even for an u
       cycles=Cycles(1),
     )
   catch {
-    MissingSample(sample) => assert_eq(sample.name(), "breath")
+    MissingSample(sample) => assert_eq(sample.sound.name(), "breath")
     error => raise error
   } noraise {
     _ => fail("missing project recording was ignored")
@@ -84,7 +68,7 @@ async test "render reads every recording once, skipping generators even for an u
   assert_eq(
     reads,
     [
-      for s in catalog.samples() if s.source() is Recorded => s.name()
+      for s in catalog.samples() if s.waveform is Recorded => s.sound.name()
     ],
   )
 }
@@ -282,7 +266,7 @@ test "onset_line serializes lean row with null fields for empty playback" {
   let line = onset_line(
     0,
     0,
-    Hit(Kick),
+    @sound.Note(@sound.kick),
     Pattern,
     [],
     @player.OnsetPlayback::empty(),
@@ -292,10 +276,10 @@ test "onset_line serializes lean row with null fields for empty playback" {
       "seq": Number(0.0, ..),
       "sample": Number(0.0, ..),
       "seconds": Number(0.0, ..),
-      "kind": String("hit"),
+      "kind": String("note"),
       "sound": String("bd"),
-      "pitch": Null,
-      "note": Null,
+      "pitch": Number(60.0, ..),
+      "note": String("C4"),
       "part": Null,
       "layers": Array([]),
       "playback": {
@@ -325,13 +309,13 @@ test "midi_note_name formats integer MIDI pitches and returns null otherwise" {
 }
 
 ///|
-test "event export rejects non-finite pitches" {
-  for pitch in [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0] {
+test "event export rejects infinite pitches" {
+  for pitch in [1.0 / 0.0, -1.0 / 0.0] {
     try
       onset_line(
         1,
         10,
-        Note(@sound.Instrument::pluck(), pitch~),
+        Note(@sound.pluck, pitch~),
         Pattern,
         [],
         @player.OnsetPlayback::empty(),
@@ -352,11 +336,11 @@ async test "a full block keeps ties, checks order across drains and never emits 
   let n = buffer.frames.length()
   let rows = []
   for _ in 0..<n {
-    push_test_onset(buffer, 10, Hit(Kick))
+    push_test_onset(buffer, 10, @sound.Note(@sound.kick))
   }
   buffer.drain(n, line => rows.push(line))
   assert_eq(rows.length(), n)
-  push_test_onset(buffer, 9, Hit(Kick))
+  push_test_onset(buffer, 9, @sound.Note(@sound.kick))
   try buffer.drain(n + 1, line => rows.push(line)) catch {
     InvalidOnset(index) => assert_eq(index, n)
     error => raise error
@@ -365,7 +349,7 @@ async test "a full block keeps ties, checks order across drains and never emits 
   }
   let overflow = empty_onset_block()
   for _ in 0..<(n + 1) {
-    push_test_onset(overflow, 11, Hit(Kick))
+    push_test_onset(overflow, 11, @sound.Note(@sound.kick))
   }
   try overflow.drain(n + 1, line => rows.push(line)) catch {
     TooManyOnsets(limit) => assert_eq(limit, n)
@@ -574,11 +558,12 @@ async test "onset events distinguishes gate duration, gain, pan, simultaneous no
 async test "onset block serializes absent playback fields as null" {
   let block = empty_onset_block()
   let rows = []
-  push_test_onset(block, 0, Hit(Kick))
+  push_test_onset(block, 0, @sound.Note(@sound.kick))
   block.drain(1, line => rows.push(line))
   guard @json.parse(rows[0])
     is {
-      "kind": String("hit"),
+      "kind": String("note"),
+      "pitch": Number(60.0, ..),
       "playback": {
         "duration_samples": Number(0.0, ..),
         "gain": Null,
@@ -715,10 +700,10 @@ async test "onset events traces nested lets outer-to-inner and unnamed inline ev
         ..
       } => lead_count += 1
       {
-        "kind": String("hit"),
+        "kind": String("note"),
         "sound": String("bd"),
-        "pitch": Null,
-        "note": Null,
+        "pitch": Number(60.0, ..),
+        "note": String("C4"),
         "layers": Array([]),
         "part": Null,
         ..

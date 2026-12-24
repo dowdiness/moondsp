@@ -79,6 +79,7 @@
   font: 500 11px/1.2 var(--font-body);
   white-space: nowrap;
 }
+.drum-sequencer__sound-label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .drum-sequencer__row:not(.drum-sequencer__header) .drum-sequencer__sound-label::before { content: ''; flex: none; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--row-color); box-shadow: inset 0 0 0 var(--pad-edge) var(--row-edge); }
 .drum-sequencer__header .drum-sequencer__sound-label { color: transparent; }
 .drum-sequencer__row:not(.drum-sequencer__header):not(:has([aria-pressed='true'])) .drum-sequencer__sound-label { color: var(--ink-faint); }

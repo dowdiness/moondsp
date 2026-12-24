@@ -185,22 +185,8 @@ fn build_pattern_expr_graph(
           sound,
           span,
         ) => {
-          match sound {
-            Drum(drum) => record_leaf(@score.PatternExpr(Hit(drum)), span)
-            Sample(sample) =>
-              if delta == 0L {
-                record_leaf(@score.PatternExpr(Sample(sample)), span)
-              } else {
-                let note = record_leaf(
-                  @score.PatternExpr(
-                    Note(sample.root_pitch().midi() + delta.to_double()),
-                  ),
-                  span,
-                )
-                expr_pos[note] = span.start
-                @score.PatternExpr(Instruments(note, Leaf(Sample(sample))))
-              }
-          }
+          let pitch = sound.root.midi() + delta.to_double()
+          record_leaf(@score.PatternExpr(Play({ sound, pitch, })), span)
         })
         record_frame(literal, syntax.content)
         literal
@@ -210,8 +196,9 @@ fn build_pattern_expr_graph(
           pitch,
           span,
         ) => {
+          let pitch = pitch.midi + delta.to_double()
           record_leaf(
-            @score.PatternExpr(Note(pitch.midi + delta.to_double())),
+            @score.PatternExpr(Play({ sound: @sound.default_sound, pitch, })),
             span,
           )
         })
@@ -231,7 +218,10 @@ fn build_pattern_expr_graph(
               chord.notes[j] + shift
             })
           }
-          record_leaf(@score.PatternExpr(Chord(notes)), span)
+          record_leaf(
+            @score.PatternExpr(Chord(@sound.default_sound, notes)),
+            span,
+          )
         })
         record_frame(literal, syntax.content)
         literal
@@ -256,13 +246,8 @@ fn build_pattern_expr_graph(
         ref_spans[node] = expr.span
         node
       }
-      Instruments(NoteExpr(base), syntax) => {
-        let voices = lower_notation_to_pattern_tree(syntax, (voice, _) => {
-          match voice {
-            Instrument(inst) => @score.VoiceLeaf::Instrument(inst)
-            Sample(sample) => Sample(sample)
-          }
-        })
+      Instruments(base, syntax) => {
+        let voices = lower_notation_to_pattern_tree(syntax, (sound, _) => sound)
         @score.PatternExpr(Instruments(lower(base, delta), voices))
       }
       Apply(child, transform) =>
@@ -303,21 +288,17 @@ fn build_pattern_expr_graph(
               index)
             @score.PatternExpr(Slice(lower(child, delta), indices, count))
           }
-          Control(key, Number(value)) => {
-            let setting = @pattern.ControlSetting(key, value) catch {
-              error => raise Mistake(0, Show::to_string(error))
-            }
-            @score.PatternExpr(SetControl(lower(child, delta), setting))
-          }
-          Control(key, Steps(syntax)) => {
+          Control(control, Number(value)) =>
+            @score.PatternExpr(SetControl(lower(child, delta), control, value))
+          Control(control, Steps(syntax)) => {
             let values = lower_notation_to_pattern_tree(syntax, (n, _) => {
               @score.ControlInput::Value(n.value)
             })
             @score.PatternExpr(
-              ModulateControl(lower(child, delta), values, key),
+              ModulateControl(lower(child, delta), values, control),
             )
           }
-          Control(key, Signal(signal)) => {
+          Control(control, Signal(signal)) => {
             let provider : @score.PatternTree[@score.ControlInput] = Leaf(
               Signal(
                 signal.shape,
@@ -327,7 +308,7 @@ fn build_pattern_expr_graph(
               ),
             )
             let node = @score.PatternExpr(
-              ModulateControl(lower(child, delta), provider, key),
+              ModulateControl(lower(child, delta), provider, control),
             )
             let sig_pos = signal.span.map(s => s.start).unwrap_or(at)
             signal_spans[node] = (signal.span, sig_pos)
@@ -426,23 +407,49 @@ fn[L] validate_pattern_tree(
 }
 
 ///|
-/// An instrument's own control must be one `catalog` declares, taking `values`.
-fn require_declared(
+/// `catalog` must have `control`, and it must take every one of `values`.
+fn require_control(
   catalog : @sound.Catalog,
-  key : @control.Control,
+  control : @score.ScoreControl,
   values : Array[Double],
 ) -> Unit raise SourceProblem {
-  guard key.is_instrument_param() else { return }
-  guard catalog.declared_control(key) is Some(spec) else {
-    raise Mistake(0, "no instrument declares the control '\{key}'")
-  }
-  for value in values {
-    guard spec.admits(value) else {
-      raise Mistake(
-        0,
-        "control '\{spec.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
-      )
+  match control {
+    Common(key) => {
+      guard !key.is_instrument_param() else {
+        raise Mistake(0, "no instrument declares the control '\{key}'")
+      }
+      for value in values {
+        guard key.admits(value) else {
+          raise Mistake(0, "\{@pattern.InvalidControl(key, value)}")
+        }
+      }
     }
+    Declared(declared) => {
+      guard catalog.declares(declared) else {
+        raise Mistake(
+          0,
+          "this catalog does not declare the same control '\{declared.name}'",
+        )
+      }
+      for value in values {
+        if declared.refusing(value) is Some((_, spec)) {
+          raise Mistake(
+            0,
+            "control '\{declared.name}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
+fn require_issued(
+  catalog : @sound.Catalog,
+  sound : @sound.Sound,
+) -> Unit raise SourceProblem {
+  guard catalog.contains(sound) else {
+    raise Mistake(0, "sound '\{sound.name()}' is from another catalog")
   }
 }
 
@@ -463,22 +470,18 @@ fn validate_pattern_expr(
     validate_pattern_expr(child, catalog, visits, depth + 1)
   }
   match expr.kind {
-    Hit(_) | Chord(_) => ()
-    Note(pitch) => {
+    Chord(sound, _) => require_issued(catalog, sound)
+    Play({ sound, pitch, }) => {
+      require_issued(catalog, sound)
       guard !pitch.is_nan() && !pitch.is_inf() else {
         raise Mistake(0, "pitch must be finite")
       }
     }
-    Sample(sample) => {
-      guard catalog.sample_at(sample.number()) == Some(sample) else {
-        raise Mistake(0, "unknown sample '\{sample.name()}'")
-      }
-    }
     Combine(structure) => structure.each_child(visit_child)
     Reference(_, child, ..) => visit_child(child)
-    SetControl(child, setting) => {
+    SetControl(child, control, value) => {
       visit_child(child)
-      require_declared(catalog, setting.key(), [setting.value()])
+      require_control(catalog, control, [value])
     }
     Jux(left, right) => {
       visit_child(left)
@@ -488,21 +491,7 @@ fn validate_pattern_expr(
       visit_child(base)
       validate_pattern_tree(
         voices,
-        leaf => {
-          match leaf {
-            Instrument(instrument) => {
-              guard catalog.instrument_at(instrument.number()) ==
-                Some(instrument) else {
-                raise Mistake(0, "unknown instrument '\{instrument.name()}'")
-              }
-            }
-            Sample(sample) => {
-              guard catalog.sample_at(sample.number()) == Some(sample) else {
-                raise Mistake(0, "unknown sample '\{sample.name()}'")
-              }
-            }
-          }
-        },
+        sound => require_issued(catalog, sound),
         visits,
         depth + 1,
       )
@@ -511,9 +500,9 @@ fn validate_pattern_expr(
       visit_child(base)
       validate_pattern_tree(indices, _ => (), visits, depth + 1)
     }
-    ModulateControl(base, values, key) => {
+    ModulateControl(base, values, control) => {
       visit_child(base)
-      require_declared(catalog, key, [])
+      require_control(catalog, control, [])
       validate_pattern_tree(
         values,
         input => {
@@ -521,7 +510,7 @@ fn validate_pattern_expr(
             Value(value) => [value]
             Signal(_, low~, high~, ..) => [low, high]
           }
-          require_declared(catalog, key, reached)
+          require_control(catalog, control, reached)
         },
         visits,
         depth + 1,
@@ -531,13 +520,24 @@ fn validate_pattern_expr(
 }
 
 ///|
+/// The entry of a sample that a validated score names.
+fn own_sample(catalog : @sound.Catalog, sound : @sound.Sound) -> @sound.Sample {
+  guard catalog.sample(sound) is Some(sample) else {
+    abort("a validated score names only the samples of its catalog")
+  }
+  sample
+}
+
+///|
 fn collect_heard_samples(
   expr : @score.PatternExpr,
+  catalog : @sound.Catalog,
   seen : Set[Int32],
   samples : Array[@sound.Sample],
 ) -> Unit {
-  expr.each_heard_sample(sample => {
-    if seen.insert_and_check(sample.number()) {
+  expr.each_heard_sample(sound => {
+    let sample = own_sample(catalog, sound)
+    if seen.insert_and_check(sample.sound.slot) {
       samples.push(sample)
     }
   })
@@ -553,7 +553,7 @@ fn prepare_pattern(
   let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
   validate_pattern_expr(expr, catalog, visits, 0)
-  collect_heard_samples(expr, seen, samples)
+  collect_heard_samples(expr, catalog, seen, samples)
   {
     body: Pattern(expr),
     info: {
@@ -587,7 +587,7 @@ fn prepare_song(
       for layer in section.layers() {
         let expr = layer.content()
         validate_pattern_expr(expr, catalog, visits, 0)
-        collect_heard_samples(expr, seen, samples)
+        collect_heard_samples(expr, catalog, seen, samples)
       }
     }
     outline.push({
@@ -725,52 +725,28 @@ fn ScoreWriter::write_pattern_expr(
         }
         None => write_child(target)
       }
-    Hit(drum) =>
-      self.emit(Hit(drum, atom, semantic_atom_name("sound", drum.name())), at)
-    Sample(sample) =>
-      self.emit(
-        Sample(sample, atom, semantic_atom_name("sound", sample.name())),
-        at,
+    Play(note) => {
+      let name = semantic_atom_name(
+        "note",
+        "\{note.sound.name()}:\{note.pitch}",
       )
-    Note(pitch) =>
-      self.emit(
-        Note(pitch, atom, semantic_atom_name("note", pitch.to_string())),
-        at,
-      )
-    Chord(notes) => {
+      self.emit(Note(note, atom, name), at)
+    }
+    Chord(sound, notes) => {
       let arr = notes.iter().collect()
-      self.emit(
-        Chord(
-          arr,
-          atom,
-          semantic_atom_name("chord", arr.map(n => n.to_string()).join(":")),
-        ),
-        at,
+      let name = semantic_atom_name(
+        "chord",
+        "\{sound.name()}:\{arr.map(n => n.to_string()).join(":")}",
       )
+      self.emit(Chord(sound, arr, atom, name), at)
     }
     Jux(base, changed) =>
       self.emit(Jux(write_child(base), write_child(changed)), at)
     Instruments(base, voices) => {
       let base_node = write_child(base)
-      let voices_node = self.write_pattern_tree(voices, memo, at, leaf => {
-        match leaf {
-          Instrument(instrument) =>
-            self.emit(
-              Voice(
-                Instrument(instrument),
-                semantic_atom_name("instrument", instrument.name()),
-              ),
-              at,
-            )
-          Sample(sample) =>
-            self.emit(
-              Voice(
-                Sample(sample),
-                semantic_atom_name("instrument", sample.name()),
-              ),
-              at,
-            )
-        }
+      let voices_node = self.write_pattern_tree(voices, memo, at, sound => {
+        let name = semantic_atom_name("instrument", sound.name())
+        self.emit(Voice(sound, name), at)
       })
       self.emit(Instruments(base_node, voices_node), at)
     }
@@ -788,9 +764,10 @@ fn ScoreWriter::write_pattern_expr(
       })
       self.emit(Slice(base_node, indices_node, count), at)
     }
-    SetControl(child, setting) =>
-      self.emit(Scalar(write_child(child), setting.key(), setting.value()), at)
-    ModulateControl(base, values, key) => {
+    SetControl(child, control, value) =>
+      self.emit(Scalar(write_child(child), control, value), at)
+    ModulateControl(base, values, control) => {
+      let name = control.name()
       let base_node = write_child(base)
       let (sig_span, sig_at) = match text {
         Some(ctx) => ctx.graph.signal_spans.get(expr).unwrap_or((None, at))
@@ -802,15 +779,7 @@ fn ScoreWriter::write_pattern_expr(
       }
       let values_node = self.write_pattern_tree(values, memo, at, leaf => {
         match leaf {
-          Value(value) =>
-            self.emit(
-              Number(
-                key,
-                value,
-                semantic_atom_name("control", "\{key}:\{value}"),
-              ),
-              at,
-            )
+          Value(value) => self.emit(Number(name, value), at)
           Signal(shape, low~, high~, rate~) => {
             let signal : MiniSignal = {
               shape,
@@ -819,19 +788,11 @@ fn ScoreWriter::write_pattern_expr(
               rate,
               span: sig_span,
             }
-            self.emit(
-              Signal(
-                key,
-                signal,
-                sig_atom,
-                semantic_atom_name("signal", "\{key}:\{signal.signature()}"),
-              ),
-              sig_at,
-            )
+            self.emit(Signal(name, signal, sig_atom), sig_at)
           }
         }
       })
-      self.emit(Control(base_node, values_node, key), at)
+      self.emit(Control(base_node, values_node, control), at)
     }
   }
   let written = match text {

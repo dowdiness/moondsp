@@ -51,9 +51,10 @@ pub impl Show for SampleRefused with fn output(self, logger) {
         Length => "waveform length"
         Memory => "memory"
       }
-      logger <+ "\{sample.name()} exceeds the store's \{what}"
+      logger <+ "\{sample.sound.name()} exceeds the store's \{what}"
     }
-    NotFinite(sample) => logger <+ "\{sample.name()} has a non-finite sample"
+    NotFinite(sample) =>
+      logger <+ "\{sample.sound.name()} has a non-finite sample"
   }
 }
 
@@ -107,7 +108,7 @@ pub fn Recording::samples(self : Recording) -> ArrayView[Float] {
 ///|
 pub fn recorded() -> Array[@sound.Sample] {
   [
-    for sample in @sound.Catalog::standard().samples() if sample.source()
+    for sample in @sound.Catalog::standard().samples() if sample.waveform
     is Recorded => sample
   ]
 }
@@ -119,10 +120,10 @@ fn begin(
   length : Int32,
 ) -> Unit raise SampleRefused {
   if store.begin(
-      id=sample.number(),
+      id=sample.sound.slot,
       layout=Mono,
       frames=@moondsp.FrameCount(length),
-      root_pitch=sample.root_pitch(),
+      root_pitch=sample.sound.root,
     )
     is Some(limit) {
     raise Limit(sample, limit)
@@ -182,7 +183,7 @@ pub fn load_generated(
   samples~ : ArrayView[@sound.Sample] = @sound.Catalog::standard().samples(),
 ) -> Unit raise SampleRefused {
   for sample in samples {
-    match sample.source() {
+    match sample.waveform {
       Generated(Ping) => load_ping(store, sample, rate.hz())
       Generated(Burst) => load_burst(store, sample, rate.hz())
       Recorded => ()
@@ -210,9 +211,13 @@ pub fn register_pcm(
   pcm : FixedArray[Float],
   layout~ : @moondsp.PcmLayout,
 ) -> Unit raise SampleRefused {
-  let id = sample.number()
-  let root_pitch = sample.root_pitch()
-  match store.register(id~, pcm, layout~, root_pitch~) {
+  match
+    store.register(
+      id=sample.sound.slot,
+      pcm,
+      layout~,
+      root_pitch=sample.sound.root,
+    ) {
     None => ()
     Some(Limit(limit)) => raise Limit(sample, limit)
     Some(NotFinite) => raise NotFinite(sample)

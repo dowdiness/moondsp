@@ -32,12 +32,12 @@ pub fn GridShape::slot_count(Self) -> Int32
 pub struct StepScore {
   // private fields
 }
-pub fn StepScore::StepScore(@transport.Tempo, ArrayView[@sound.Drum?], cycles~ : Int32) -> Self raise GridError
-pub fn StepScore::drums(Self) -> ArrayView[@sound.Drum?]
-pub fn StepScore::from_grid(@transport.Tempo, GridShape, (Int32) -> @sound.Drum? raise?) -> Self raise?
+pub fn StepScore::StepScore(@transport.Tempo, ArrayView[@sound.Sound?], cycles~ : Int32) -> Self raise GridError
+pub fn StepScore::from_grid(@transport.Tempo, GridShape, (Int32) -> @sound.Sound? raise?) -> Self raise?
 pub fn StepScore::shape(Self) -> GridShape
+pub fn StepScore::sounds(Self) -> ArrayView[@sound.Sound?]
 pub fn StepScore::tempo(Self) -> @transport.Tempo
-pub fn StepScore::to_steps(Self) -> @transport.Steps[@sound.Drum]
+pub fn StepScore::to_steps(Self) -> @transport.Steps[@sound.Sound]
 
 // Type aliases
 

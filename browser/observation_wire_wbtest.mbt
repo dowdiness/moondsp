@@ -10,7 +10,7 @@ fn restart_tracked_for_test(text : String) -> Unit raise {
 ///|
 test "onset rows keep the newest 256 onsets and count the ones they drop" {
   assert_true(player_init_for_test())
-  restart_tracked_for_test("bpm(240); stack(note(\"60*32\"), s(\"bd\"))")
+  restart_tracked_for_test("bpm(240); stack(note(\"60*32\"), s(\"bass\"))")
   assert_true(player_play())
   // Off at first: block 0's two onsets are not recorded.
   render_for_test(1)
@@ -21,7 +21,7 @@ test "onset rows keep the newest 256 onsets and count the ones they drop" {
   render_for_test(375 * 9)
   assert_eq(player_onset_count(), 256)
   assert_eq(player_onset_dropped(), 41.0)
-  let mut hits = 0
+  let mut roots = 0
   for index in 0..<256 {
     if index > 0 {
       assert_true(
@@ -36,10 +36,10 @@ test "onset rows keep the newest 256 onsets and count the ones they drop" {
     assert_true(
       (frame == 0.0 && start == -1.0) || (frame > 0.0 && start >= 0.0),
     )
-    // A drum hit has no pitch.
+    // A sound written by name alone plays at its root.
     let pitch = player_onset_field(index, 5)
-    if pitch.is_nan() {
-      hits += 1
+    if pitch == 36.0 {
+      roots += 1
     } else {
       assert_eq(pitch, 60.0)
     }
@@ -47,7 +47,7 @@ test "onset rows keep the newest 256 onsets and count the ones they drop" {
     assert_eq(player_onset_field(index, 6), 0.0)
     assert_eq(player_onset_field(index, 7), 0.0)
   }
-  assert_eq(hits, 8)
+  assert_eq(roots, 8)
   assert_eq(player_onset_field(256, 0), 0.0)
   assert_eq(player_onset_field(-1, 0), 0.0)
   assert_eq(player_onset_field(0, 103), 0.0)

@@ -166,16 +166,17 @@ test("a catalog revision preserves the document and supersedes an outstanding re
   const pending = h.player.update(h.draft.prepare());
   const old = await h.command(1);
   const [epoch, revision] = h.draft.state().version;
-  const before = h.draft.vocabulary().samples;
+  const samples = () => h.draft.vocabulary().sounds.filter(sound => sound.source !== "instrument");
+  const before = samples();
   const rain = { name: "rain", root: "A4" };
   expect(() => h.draft.declare([rain, { name: "wind", root: "\u00a0C4" }])).toThrow(/needs a root note/);
   expect(h.draft.state().version).toEqual([epoch, revision]);
-  expect(h.draft.vocabulary().samples).toEqual(before);
+  expect(samples()).toEqual(before);
   expect(h.draft.declare([rain, { name: "wind", root: "C4" }])).toEqual([
     { name: "rain", root: "A4", midi: 69, slot: before.length },
     { name: "wind", root: "C4", midi: 60, slot: before.length + 1 },
   ]);
-  expect(h.draft.vocabulary().samples.slice(-2).map(sample => sample.name)).toEqual(["rain", "wind"]);
+  expect(samples().slice(-2).map(sample => sample.name)).toEqual(["rain", "wind"]);
   h.player.editDraft();
   h.reply(old, "rejected"); await pending;
   expect(h.player.view().diagnostic).toBeNull();

@@ -300,7 +300,7 @@ fn ChordMethod::name(self : ChordMethod) -> String {
 priv enum Method {
   Transform(TransformMethod)
   Chord(ChordMethod)
-  /// `.s("…")`, which chooses the instrument of notes.
+  /// `.s("…")`, which chooses the sound of the notes before it.
   Instrument
 }
 
@@ -466,8 +466,7 @@ pub impl ToJson for Position with fn to_json(self) {
 /// What completion offers in an argument. `Number` and `Text` offer nothing:
 /// a number or length, and a quoted name or notation.
 pub enum ArgumentKind {
-  Drums
-  Instruments
+  Sounds
   Callback
   Control
   Pattern
@@ -479,8 +478,7 @@ pub enum ArgumentKind {
 ///|
 pub impl ToJson for ArgumentKind with fn to_json(self) {
   let name = match self {
-    Drums => "drums"
-    Instruments => "instruments"
+    Sounds => "sounds"
     Callback => "callback"
     Control => "control"
     Pattern => "pattern"
@@ -542,92 +540,34 @@ pub impl ToJson for Term with fn to_json(self) {
 }
 
 ///|
-/// Default note pitch and gate fraction for auditioning an instrument.
-pub struct InstrumentPreview {
-  pitch : String
-  gate : Double
-}
-
-///|
-pub impl ToJson for InstrumentPreview with fn to_json(self) {
-  { "pitch": Json(self.pitch), "gate": Json::number(self.gate) }
-}
-
-///|
-/// An instrument name, description, and default audition parameters.
-pub struct InstrumentTerm {
+/// A sound `s("…")` and `.s("…")` accept.
+pub struct SoundTerm {
   name : String
   description : String
-  preview : InstrumentPreview
+  /// Where its waveform comes from. An instrument has none.
+  waveform : @sound.SampleSource?
 }
 
 ///|
-pub impl ToJson for InstrumentTerm with fn to_json(self) {
+pub impl ToJson for SoundTerm with fn to_json(self) {
+  let source = match self.waveform {
+    None => "instrument"
+    Some(Generated(_)) => "generated"
+    Some(Recorded) => "recorded"
+  }
   {
     "name": Json(self.name),
     "description": Json(self.description),
-    "preview": ToJson::to_json(self.preview),
-  }
-}
-
-///|
-let standard_instrument_previews : ReadOnlyArray[InstrumentPreview] = [
-  { pitch: "C4", gate: 0.45, }, // triangle
-  { pitch: "C2", gate: 0.45, }, // bass
-  { pitch: "C4", gate: 0.55, }, // pad
-  { pitch: "C4", gate: 0.45, }, // pluck
-  { pitch: "C4", gate: 0.45, }, // sawtooth
-]
-
-///|
-let host_instrument_preview : InstrumentPreview = { pitch: "C4", gate: 0.45, }
-
-///|
-fn instrument_preview(instrument : @sound.Instrument) -> InstrumentPreview {
-  standard_instrument_previews
-  .get(instrument.number())
-  .unwrap_or(host_instrument_preview)
-}
-
-///|
-/// The instruments; `default` is what a note plays without `.s`.
-pub struct Instruments {
-  default : InstrumentTerm
-  others : Array[InstrumentTerm]
-}
-
-///|
-pub impl ToJson for Instruments with fn to_json(self) {
-  {
-    "default": ToJson::to_json(self.default),
-    "others": ToJson::to_json(self.others),
-  }
-}
-
-///|
-/// A sample name and its waveform source.
-pub struct SampleTerm {
-  name : String
-  description : String
-  source : @sound.SampleSource
-}
-
-///|
-pub impl ToJson for SampleTerm with fn to_json(self) {
-  {
-    "name": Json(self.name),
-    "description": Json(self.description),
-    "source": Json(self.source.name()),
+    "source": Json(source),
   }
 }
 
 ///|
 /// Every name a score writes outside the notation in strings (ADR-0023).
 pub struct Vocabulary {
-  drums : Array[Term]
-  instruments : Instruments
-  /// Built-in and project samples accepted by both `s("…")` and `.s("…")`.
-  samples : Array[SampleTerm]
+  sounds : Array[SoundTerm]
+  /// What a note plays without `.s`.
+  default_sound : String
   signals : Array[Term]
   calls : Array[Call]
 }
@@ -635,9 +575,8 @@ pub struct Vocabulary {
 ///|
 pub impl ToJson for Vocabulary with fn to_json(self) {
   {
-    "drums": ToJson::to_json(self.drums),
-    "instruments": ToJson::to_json(self.instruments),
-    "samples": ToJson::to_json(self.samples),
+    "sounds": ToJson::to_json(self.sounds),
+    "defaultSound": Json(self.default_sound),
     "signals": ToJson::to_json(self.signals),
     "calls": ToJson::to_json(self.calls),
   }
@@ -647,35 +586,26 @@ pub impl ToJson for Vocabulary with fn to_json(self) {
 pub fn vocabulary(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> Vocabulary {
-  let default = @sound.Instrument::default()
-  let instrument = (instrument : @sound.Instrument) => {
-    name: instrument.name(),
-    description: instrument.description().unwrap_or("host instrument"),
-    preview: instrument_preview(instrument),
-  }
   {
-    drums: @sound.Drum::all().map(drum => {
-      name: drum.name(),
-      description: drum.description(),
-    }),
-    instruments: {
-      default: instrument(default),
-      others: catalog
+    sounds: [
+      ..catalog
       .instruments()
-      .iter()
-      .filter(other => other != default)
-      .map(instrument)
-      .collect(),
-    },
-    samples: catalog
-    .samples()
-    .map(sample => {
-      name: sample.name(),
-      description: sample
-      .description()
-      .unwrap_or("local recording, MIDI \{sample.root_pitch().midi()}"),
-      source: sample.source(),
-    }),
+      .map(instrument => SoundTerm::{
+        name: instrument.sound.name(),
+        description: instrument.description.unwrap_or("host instrument"),
+        waveform: None,
+      }),
+      ..catalog
+      .samples()
+      .map(sample => SoundTerm::{
+        name: sample.sound.name(),
+        description: sample.description.unwrap_or(
+          "local recording, MIDI \{sample.sound.root.midi()}",
+        ),
+        waveform: Some(sample.waveform),
+      }),
+    ],
+    default_sound: @sound.default_sound.name(),
     signals: @score.SignalShape::all().map(shape => {
       name: shape.name(),
       description: signal_shape_description(shape),
@@ -822,7 +752,9 @@ fn Arrangement::signature(self : Arrangement) -> Signature {
 fn PatternCall::signature(self : PatternCall) -> Signature {
   match self {
     Literal(Sound) =>
-      signature("drum or sample sounds", required=[argument("drums", Drums)])
+      signature("sounds, each at its own pitch", required=[
+        argument("sounds", Sounds),
+      ])
     Literal(Note) =>
       signature("MIDI numbers or note names", required=[argument("notes", Text)])
     Literal(Chord) =>
@@ -1011,8 +943,8 @@ fn Method::signature(self : Method) -> Signature {
     Transform(transform) => transform.signature()
     Chord(chord) => chord.signature()
     Instrument =>
-      signature("play notes on an instrument or sample", required=[
-        argument("instruments", Instruments),
+      signature("play the notes before it with other sounds", required=[
+        argument("sounds", Sounds),
       ])
   }
 }

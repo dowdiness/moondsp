@@ -13,18 +13,21 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
   // op_gain @ 4
   w[4] = 25
   w[5] = 2
+  w[6] = 1
   w[9] = 1
   w[10] = @control.Gain.encode()
   w[11] = 3
   // op_pan @ 14
   w[14] = 25
   w[15] = 2
+  w[16] = 1
   w[19] = 1
   w[20] = @control.Pan.encode()
   w[21] = 5
   // op_static @ 24 (static Pan override resets dynamic=false)
   w[24] = 25
   w[25] = 2
+  w[26] = 1
   w[29] = 2
   w[30] = @control.Pan.encode()
   w[31] = 2

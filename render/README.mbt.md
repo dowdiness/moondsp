@@ -28,8 +28,9 @@ right order. `wav()` returns bytes in 16-bit PCM by default. Use
 
 ## Write music in MoonBit
 
-Add `"dowdiness/moondsp/score"` to build a pattern. A note uses a MIDI
-pitch, `hit` plays a drum and `rest` holds a place in a sequence.
+Add `"dowdiness/moondsp/score"` to build a pattern. `note` takes a
+MIDI pitch, `sound` plays a drum, an instrument or a recording by name, and
+`rest` holds a place in a sequence.
 `sequence` divides a cycle evenly. Use `+` for layers or `stack` for an
 array of them.
 
@@ -40,9 +41,9 @@ test "melody over a beat" {
     @score.note(60.0),
     @score.rest(),
     @score.note(64.0),
-    @score.note(67.0, instrument=@sound.Instrument::pluck()),
+    @score.play(@sound.pluck, pitch=67.0),
   ])
-  let beat = @score.sequence([@score.hit(Kick), @score.hit(Snare)])
+  let beat = @score.sequence([@score.sound("bd"), @score.sound("sd")])
   assert_eq(melody.events().length(), 3)
   let audio = @render.audio(melody + beat, bpm=100)
   assert_eq(audio.frames(), 115200)
@@ -54,17 +55,18 @@ Use `melody.events()` to inspect the first cycle. A rest takes up time
 and leaves a gap in the notes. For a different span, pass
 `melody.events(during=span)`.
 
-`@score.sample("piano_c4", pitch=60)` plays a recording by name.
-Omit `pitch` to use its root pitch, or pass a sample from your own
-catalog to use with a custom renderer. An unknown standard name raises
-`UnknownSample`.
+`@score.sound("piano_c4", pitch=67)` plays a recording at another pitch.
+Without `pitch`, a sound plays at its root pitch: C2 for `bass`, the recorded
+pitch for a recording, and C4 for the rest. An unknown name raises
+`UnknownSound`. `@score.play(@sound.pluck)` plays the sound itself, which
+is how to play one of your own.
 
 ```mbt check
 ///|
 test "record a piano phrase with room reverb" {
-  let piano = @score.sample("piano_c4", pitch=60)
+  let piano = @score.sound("piano_c4")
   let lead = piano.gain(0.5).fast(2).room(0.3)
-  let take = @render.audio(lead + @score.hit(Kick))
+  let take = @render.audio(lead + @score.sound("bd"))
   assert_true(take.samples().any(sample => sample != 0.0))
 }
 ```
@@ -73,6 +75,53 @@ Use `fast(2)` or `slow(2)` to change the pace. For exact fractions
 pass a rational such as `@time.Rational(3, 2)`. `gain` multiplies the
 current level. `pan` sets the stereo position from −1 to 1. `room`,
 `delay` and `duck` take an amount from 0 to 1.
+
+## Add your own instrument
+
+Build its voice from a [`VoicePatch`](../player/sounds.mbt) and name it. Pass
+the same `sounds` wherever the score is read or played.
+
+```mbt check
+///|
+fn my_sounds() -> @player.Sounds raise {
+  let tick = @player.VoicePatch::build(voices=4, b => {
+    let env = b.adsr(
+      gate=b.gate(Gate),
+      attack=0.001,
+      decay=0.03,
+      sustain=0.0,
+      release=0.01,
+    )
+    b.noise().shaped_by(env, level=0.4)
+  })
+  let reed = @player.VoicePatch::build(voices=4, b => {
+    let pitch = b.param(Note, default=440.0, unit=MidiToHz)
+    b
+    .oscillator(pitch, waveform=Saw)
+    .shaped_by(b.adsr(gate=b.gate(Gate)), level=0.2)
+  })
+  @sounds.standard().add_instrument("tick", tick).add_instrument("reed", reed)
+}
+
+///|
+test "a score with two instruments of its own" {
+  let sounds = my_sounds()
+  let audio = @render.audio(
+    "s(\"bd tick*2\") + note(\"C3 E3\").s(\"reed\")",
+    sounds~,
+  )
+  assert_true(audio.samples().any(sample => sample != 0.0))
+  // In MoonBit, eight hits in every cycle.
+  let tick = sounds.catalog().find("tick").unwrap()
+  let hats = @score.play(tick).fast(8)
+  assert_eq(hats.events().length(), 8)
+}
+```
+
+`reed` binds `Note`, so it follows the pitch of its notes. `s("reed")` plays it
+at C4, or at the `root` you give `add_instrument`. `tick` sounds the same at any
+pitch, as a drum does. For a named knob that a score turns with
+`.param("name", value)`, build the voice with `VoicePatch::instrument`.
 
 ## Arrange a song
 
@@ -86,7 +135,7 @@ them. For this example add `"dowdiness/moondsp/mini"` and
 test "arrange a phrase and its answer" {
   let phrase = @mini.parse("note(\"C4 E4 G4\").gain(saw)")
   let verse = @song.section("verse", phrase, cycles=2)
-  let answer = @song.section("answer", phrase.reverse() + @score.hit(Kick))
+  let answer = @song.section("answer", phrase.reverse() + @score.sound("bd"))
   let song = @song.arrange([verse, answer], bpm=90)
   let audio = @render.audio(song, sample_rate=44100)
   assert_eq(audio.frames(), 8 * 44100)

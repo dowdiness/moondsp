@@ -31,9 +31,7 @@ priv struct OnsetBlock {
   mut used : Int32
   mut previous : Int32
   frames : FixedArray[Int32]
-  drums : FixedArray[@sound.Drum]
-  instruments : FixedArray[@sound.Instrument]
-  samples : FixedArray[@sound.Sample?]
+  sounds : FixedArray[@sound.Sound]
   pitches : FixedArray[Double]
   playbacks : FixedArray[@player.OnsetPlayback]
   part_indices : FixedArray[Int32]
@@ -58,9 +56,7 @@ fn OnsetBlock::OnsetBlock(info : @mini.ScoreInfo) -> OnsetBlock {
     used: 0,
     previous: 0,
     frames: FixedArray::make(capacity, 0),
-    drums: FixedArray::make(capacity, Kick),
-    instruments: FixedArray::make(capacity, @sound.Instrument::default()),
-    samples: FixedArray::make(capacity, None),
+    sounds: FixedArray::make(capacity, @sound.default_sound),
     pitches: FixedArray::make(capacity, 0.0 / 0.0),
     playbacks: FixedArray::make(capacity, @player.OnsetPlayback::empty()),
     part_indices: FixedArray::make(capacity, -1),
@@ -83,9 +79,7 @@ fn OnsetBlock::record(
   self.used += 1
   if i < self.frames.length() {
     self.frames[i] = frame
-    self.drums[i] = event.drum()
-    self.instruments[i] = event.instrument()
-    self.samples[i] = event.sample()
+    self.sounds[i] = event.sound()
     self.pitches[i] = event.pitch()
     self.playbacks[i] = event.playback()
     self.part_indices[i] = event.part_index()
@@ -125,32 +119,11 @@ async fn OnsetBlock::drain(
     let base = i * @player.MAX_BINDING_DEPTH
     let serials = self.layer_serials[base:base + self.layer_counts[i]]
     let layers = resolve_layers(seq, self.definitions, serials)
-    let sound = resolve_sound(
-      self.drums[i],
-      self.instruments[i],
-      self.samples[i],
-      self.pitches[i],
-    )
-    emit(onset_line(seq, frame, sound, part, layers, self.playbacks[i]))
+    let note = @sound.Note::{ sound: self.sounds[i], pitch: self.pitches[i], }
+    emit(onset_line(seq, frame, note, part, layers, self.playbacks[i]))
     self.previous = frame
   }
   self.used = 0
-}
-
-///|
-fn resolve_sound(
-  drum : @sound.Drum,
-  instrument : @sound.Instrument,
-  sample : @sound.Sample?,
-  pitch : Double,
-) -> @sound.Sound {
-  if pitch.is_nan() {
-    Hit(drum)
-  } else if sample is Some(s) {
-    Play(s, pitch~)
-  } else {
-    Note(instrument, pitch~)
-  }
 }
 
 ///|
@@ -189,22 +162,15 @@ fn resolve_layers(
 fn onset_line(
   seq : Int32,
   frame : Int32,
-  dispatched : @sound.Sound,
+  dispatched : @sound.Note,
   part : OnsetPart,
   layers : Array[String],
   playback : @player.OnsetPlayback,
 ) -> String raise RenderFailure {
-  let (kind, sound, pitch, note) = match dispatched {
-    Hit(drum) => ("hit", drum.name(), Json::null(), Json::null())
-    Note(instrument, pitch~) =>
-      (
-        "note",
-        instrument.name(),
-        onset_pitch(seq, pitch),
-        midi_note_name(pitch),
-      )
-    Play(sample, pitch~) =>
-      ("play", sample.name(), onset_pitch(seq, pitch), midi_note_name(pitch))
+  let { sound, pitch, } = dispatched
+  let kind = match sound.kind {
+    Instrument => "note"
+    Sample => "play"
   }
   let duration = playback.duration_samples
   guard duration >= 0L else { raise InvalidOnset(seq) }
@@ -222,9 +188,9 @@ fn onset_line(
     "sample": frame,
     "seconds": frame.to_double() / RATE.to_double(),
     "kind": kind,
-    "sound": sound,
-    "pitch": pitch,
-    "note": note,
+    "sound": sound.name(),
+    "pitch": onset_pitch(seq, pitch),
+    "note": midi_note_name(pitch),
     "part": part,
     "layers": layers,
     "playback": {

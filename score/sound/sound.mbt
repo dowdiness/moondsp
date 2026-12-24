@@ -1,166 +1,35 @@
 ///|
-/// A built-in drum, played with `s("name")` or constructed directly by hosts.
-#derive(Eq, Debug)
-pub(all) enum Drum {
-  Kick
-  Snare
-  Clap
-  ClosedHat
-  OpenHat
-}
-
-///|
-/// Every drum, so a host can give each one a voice pool. Blackbox tests check
-/// this list against directly constructed variants with an exhaustive match.
-pub fn Drum::all() -> Array[Drum] {
-  [Kick, Snare, Clap, ClosedHat, OpenHat]
-}
-
-///|
-pub fn Drum::name(self : Drum) -> String {
-  match self {
-    Kick => "bd"
-    Snare => "sd"
-    Clap => "cp"
-    ClosedHat => "hh"
-    OpenHat => "oh"
-  }
-}
-
-///|
-/// What the drum is, for people choosing one.
-pub fn Drum::description(self : Drum) -> String {
-  match self {
-    Kick => "kick drum"
-    Snare => "snare drum"
-    Clap => "hand clap"
-    ClosedHat => "closed hi-hat"
-    OpenHat => "open hi-hat"
-  }
-}
-
-///|
-pub fn Drum::parse(name : String) -> Drum? {
-  Drum::all().iter().find_first(drum => drum.name() == name)
-}
-
-///|
 /// Maximum total instruments (built-in + host-defined) in one catalog.
-/// Together with 1 sampler pool and 5 drum pools, fits cleanly in a 64-bit
-/// follower mask (62 <= 63).
-pub const INSTRUMENT_ENTRIES : Int32 = 56
+/// Together with 1 sampler pool, fits cleanly in a 64-bit follower mask
+/// (62 <= 63).
+pub const INSTRUMENT_ENTRIES : Int32 = 61
 
 ///|
-/// A pitched instrument issued by a catalog (built-in or host-defined),
-/// chosen with `.s("name")` or constructed via its standard accessors.
-/// Reference-typed readonly struct so audio-thread onset recording copies a
-/// single pointer with zero WasmGC allocations.
+/// Everything a score can play by name: a drum, a synth, a host's own
+/// instrument or a sample. Only a catalog issues one, and its slot belongs to
+/// that catalog. The rest, such as the controls of an instrument or the
+/// waveform of a sample, is in the entry of the catalog.
 #derive(Eq, Debug)
-struct Instrument {
-  name : String
+pub struct Sound {
+  /// Character codes, so that a recording staged on the audio thread takes a
+  /// new name in place, without allocating.
+  priv codes : Array[Int32]
+  /// The pitch it plays at where the score writes none (ADR-0050).
+  mut root : @pitch.RootPitch
+  kind : Kind
+  /// Its place among the instruments or the samples of the catalog. A
+  /// `SampleStore` holds the waveform of a sample under the same number.
   slot : Int32
-  description : String?
-  controls : ReadOnlyArray[ControlSpec]
 }
 
 ///|
-let triangle_instrument : Instrument = {
-  name: "triangle",
-  slot: 0,
-  controls: [],
-  description: Some("soft triangle tone"),
-}
-
-///|
-let bass_instrument : Instrument = {
-  name: "bass",
-  slot: 1,
-  controls: [],
-  description: Some("bass line"),
-}
-
-///|
-let pad_instrument : Instrument = {
-  name: "pad",
-  slot: 2,
-  controls: [],
-  description: Some("slow-swelling pad"),
-}
-
-///|
-let pluck_instrument : Instrument = {
-  name: "pluck",
-  slot: 3,
-  controls: [],
-  description: Some("short plucked note"),
-}
-
-///|
-let sawtooth_instrument : Instrument = {
-  name: "sawtooth",
-  slot: 4,
-  controls: [],
-  description: Some("bright sawtooth lead"),
-}
-
-///|
-let standard_instruments : ReadOnlyArray[Instrument] = [
-  triangle_instrument, bass_instrument, pad_instrument, pluck_instrument, sawtooth_instrument,
-]
-
-///|
-pub fn Instrument::triangle() -> Instrument {
-  triangle_instrument
-}
-
-///|
-pub fn Instrument::bass() -> Instrument {
-  bass_instrument
-}
-
-///|
-pub fn Instrument::pad() -> Instrument {
-  pad_instrument
-}
-
-///|
-pub fn Instrument::pluck() -> Instrument {
-  pluck_instrument
-}
-
-///|
-pub fn Instrument::sawtooth() -> Instrument {
-  sawtooth_instrument
-}
-
-///|
-/// Every standard instrument, the default first, in slot order.
-pub fn Instrument::all() -> Array[Instrument] {
-  [
-    triangle_instrument, bass_instrument, pad_instrument, pluck_instrument, sawtooth_instrument,
-  ]
-}
-
-///|
-/// The instrument a note plays without `.s`.
-pub fn Instrument::default() -> Instrument {
-  triangle_instrument
-}
-
-///|
-pub fn Instrument::name(self : Instrument) -> String {
-  self.name
-}
-
-///|
-pub fn Instrument::number(self : Instrument) -> Int32 {
-  self.slot
-}
-
-///|
-/// What the instrument plays, for people choosing one.
-pub fn Instrument::description(self : Instrument) -> String? {
-  self.description
+/// What makes the sound.
+#derive(Eq, Debug)
+pub enum Kind {
+  /// A voice pool of its own.
+  Instrument
+  /// A waveform the shared sampler plays.
+  Sample
 }
 
 ///|
@@ -181,60 +50,164 @@ pub enum SampleSource {
 }
 
 ///|
-pub fn SampleSource::name(self : SampleSource) -> String {
-  match self {
-    Generated(_) => "generated"
-    Recorded => "recorded"
+fn root_of(midi : Double) -> @pitch.RootPitch {
+  @pitch.RootPitch::assume_valid(midi)
+}
+
+///|
+/// Where an instrument plays when neither the score nor its host says.
+let default_root : @pitch.RootPitch = root_of(60.0)
+
+///|
+fn built_in_instrument(
+  slot : Int32,
+  name : String,
+  root~ : @pitch.RootPitch = default_root,
+) -> Sound {
+  { codes: name_codes(name), root, kind: Instrument, slot, }
+}
+
+///|
+pub let kick : Sound = built_in_instrument(0, "bd")
+
+///|
+pub let snare : Sound = built_in_instrument(1, "sd")
+
+///|
+pub let clap : Sound = built_in_instrument(2, "cp")
+
+///|
+pub let closed_hat : Sound = built_in_instrument(3, "hh")
+
+///|
+pub let open_hat : Sound = built_in_instrument(4, "oh")
+
+///|
+pub let triangle : Sound = built_in_instrument(5, "triangle")
+
+///|
+pub let bass : Sound = built_in_instrument(6, "bass", root=root_of(36.0))
+
+///|
+pub let pad : Sound = built_in_instrument(7, "pad")
+
+///|
+pub let pluck : Sound = built_in_instrument(8, "pluck")
+
+///|
+pub let sawtooth : Sound = built_in_instrument(9, "sawtooth")
+
+///|
+/// What a note plays where the score chooses no sound.
+pub let default_sound : Sound = triangle
+
+///|
+fn undeclared(sound : Sound, description : String) -> Instrument {
+  { sound, description: Some(description), controls: [], }
+}
+
+///|
+/// Every built-in instrument in slot order, before a bank gives it a patch.
+let built_in_instruments : ReadOnlyArray[Instrument] = [
+  undeclared(kick, "kick drum"),
+  undeclared(snare, "snare drum"),
+  undeclared(clap, "hand clap"),
+  undeclared(closed_hat, "closed hi-hat"),
+  undeclared(open_hat, "open hi-hat"),
+  undeclared(triangle, "soft triangle tone"),
+  undeclared(bass, "bass line"),
+  undeclared(pad, "slow-swelling pad"),
+  undeclared(pluck, "short plucked note"),
+  undeclared(sawtooth, "bright sawtooth lead"),
+]
+
+///|
+/// Every built-in instrument in slot order, so a host can give each one a voice.
+pub let standard_instruments : ReadOnlyArray[Sound] = built_in_instruments.map(instrument => {
+  instrument.sound
+})
+
+///|
+fn built_in_sample(
+  slot : Int32,
+  name : String,
+  midi : Double,
+  description : String,
+  waveform : SampleSource,
+) -> Sample {
+  {
+    sound: { codes: name_codes(name), root: root_of(midi), kind: Sample, slot, },
+    description: Some(description),
+    waveform,
   }
 }
 
 ///|
-/// What a score event plays: a drum hit, an instrument note at a pitch (a
-/// MIDI note number), or a recorded sample at a pitch; a sample plays as
-/// recorded at its `root_pitch` (ADR-0026 Decision 3).
-#derive(Eq, Debug)
-pub(all) enum Sound {
-  Hit(Drum)
-  Note(Instrument, pitch~ : Double)
-  Play(Sample, pitch~ : Double)
-}
+let standard_samples : Array[Sample] = [
+  built_in_sample(0, "ping", 69, "decaying sine ping", Generated(Ping)),
+  built_in_sample(1, "burst", 60, "short noise burst", Generated(Burst)),
+  built_in_sample(2, "piano_c2", 36, "grand piano, C2", Recorded),
+  built_in_sample(3, "piano_c4", 60, "grand piano, C4", Recorded),
+  built_in_sample(4, "piano_c6", 84, "grand piano, C6", Recorded),
+  built_in_sample(5, "upright_a4", 69, "upright piano, A4", Recorded),
+  built_in_sample(6, "mbira_e3", 52, "mbira, E3", Recorded),
+  built_in_sample(7, "mbira_b4", 71, "mbira, B4", Recorded),
+  built_in_sample(8, "mbira_fs5", 78, "mbira, F#5", Recorded),
+  built_in_sample(9, "kalimba_cs5", 73, "kalimba, C#5", Recorded),
+  built_in_sample(10, "kalimba_g5", 79, "kalimba, G5", Recorded),
+]
 
 ///|
-/// Describes the sound for pattern content: equal content, equal sound.
-pub fn Sound::content(self : Sound) -> String {
-  match self {
-    Hit(drum) => "hit:\{drum.name()}"
-    Note(instrument, pitch~) => "note:\{instrument.name()}:\{pitch}"
-    Play(sample, pitch~) => "play:\{sample.name()}:\{pitch}"
+fn recording(
+  slot : Int32,
+  codes : Array[Int32],
+  root : @pitch.RootPitch,
+) -> Sample {
+  {
+    sound: { codes, root, kind: Sample, slot, },
+    description: None,
+    waveform: Recorded,
   }
 }
 
 ///|
-/// Declared named controls on this instrument (empty for built-in instruments).
-pub fn Instrument::controls(self : Instrument) -> ReadOnlyArray[ControlSpec] {
-  self.controls
-}
-
-///|
-/// Look up a declared named control on this instrument.
-pub fn Instrument::resolve_control(
-  self : Instrument,
-  name : StringView,
-) -> ControlSpec? {
-  for spec in self.controls {
-    if spec.name[:] == name {
-      return Some(spec)
+pub fn Sound::name(self : Sound) -> String {
+  let text = StringBuilder()
+  for code in self.codes {
+    if code.to_char() is Some(ch) {
+      text.write_char(ch)
     }
   }
-  None
+  text.to_string()
 }
 
 ///|
-/// Return a copy of this instrument at the same slot with replaced `controls`.
-#internal(sound_bank)
-pub fn Instrument::with_controls(
-  self : Instrument,
-  controls : ReadOnlyArray[ControlSpec],
-) -> Instrument {
-  { ..self, controls: controls_of(self.slot, controls), }
+/// One number for any sound of a catalog: an instrument's slot, or `-1 - slot`
+/// for a sample. `Catalog::sound_at` reads it back.
+#internal(score_compilation)
+pub fn Sound::code(self : Sound) -> Int32 {
+  match self.kind {
+    Instrument => self.slot
+    Sample => -1 - self.slot
+  }
+}
+
+///|
+/// A sound at a pitch, a MIDI note number: what one event of a score plays.
+#derive(Eq, Debug)
+pub(all) struct Note {
+  sound : Sound
+  pitch : Double
+}
+
+///|
+/// At `pitch`, or at the root pitch of the sound.
+pub fn Note::Note(sound : Sound, pitch? : Double) -> Note {
+  { sound, pitch: pitch.unwrap_or(sound.root.midi()), }
+}
+
+///|
+/// Describes the note for pattern content: equal content, equal note.
+pub fn Note::content(self : Note) -> String {
+  "note:\{self.sound.name()}:\{self.pitch}"
 }

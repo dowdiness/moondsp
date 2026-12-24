@@ -1,6 +1,6 @@
 ///|
 fn piano(pitch : Double) -> @score.Pattern raise {
-  @score.sample("piano_c4", pitch~)
+  @score.sound("piano_c4", pitch~)
 }
 
 ///|
@@ -32,20 +32,20 @@ fn compose() -> @song.Song[@score.Pattern] raise {
     .pan(-0.24)
   let echo = @score.sequence([
       rest,
-      @score.sample("kalimba_g5", pitch=81),
+      @score.sound("kalimba_g5", pitch=81),
       rest,
-      @score.sample("kalimba_g5", pitch=84),
+      @score.sound("kalimba_g5", pitch=84),
     ])
     .pan(0.48)
     .delay(0.24)
     .gain(0.46)
   let pulse = @score.sequence([
-      @score.hit(Kick),
-      @score.hit(Snare).gain(0.42),
-      @score.sequence([rest, @score.hit(Kick)]),
-      @score.hit(Snare).gain(0.50),
+      @score.sound("bd"),
+      @score.sound("sd").gain(0.42),
+      @score.sequence([rest, @score.sound("bd")]),
+      @score.sound("sd").gain(0.50),
     ]) +
-    @score.hit(ClosedHat).fast(8).pan(0.20).gain(0.17)
+    @score.sound("hh").fast(8).pan(0.20).gain(0.17)
   let verse = @song.section("呼びかけ", phrase + pulse)
   let reply = @song.section("応答", answer + pulse + echo)
   let reprise = @song.section("重なり", phrase + pulse + echo.reverse())

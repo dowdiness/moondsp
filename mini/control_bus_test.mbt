@@ -66,7 +66,7 @@ fn bus_doc(
   let docs = pitches.mapi((i, pitch) => {
     @pattern.PatternDoc::pure(
       id=bus_id("\{prefix}-n\{i}"),
-      value=@score.ScoreEvent(@sound.Note(@sound.Instrument::default(), pitch~)),
+      value=@score.ScoreEvent(@sound.Note(@sound.default_sound, pitch~)),
     )
   })
   match docs {
@@ -318,7 +318,7 @@ test "cached subtree buses follow their new position after an edit" {
   ])
   fn gain_buses(
     snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
-  ) -> Array[(Double?, Double)] raise {
+  ) -> Array[(Double, Double)] raise {
     let arc = @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 1L))
     snapshot
     .query(arc)
@@ -332,13 +332,13 @@ test "cached subtree buses follow their new position after an edit" {
   }
   let cache : @pattern.PatternLoweringCache[@score.ScoreEvent] = PatternLoweringCache()
   let original = doc.lower_with_cache(cache)
-  @debug.assert_eq(gain_buses(original), [(Some(60.0), 0.4), (Some(64.0), 0.8)])
+  @debug.assert_eq(gain_buses(original), [(60.0, 0.4), (64.0, 0.8)])
   let edited = doc.replace_with_silence(id=bus_id("a"))
   cache.reset_stats()
   let cached = edited.lower_with_cache(cache)
   assert_true(cache.hit_count() > 0)
   let fresh = edited.lower()
-  @debug.assert_eq(gain_buses(cached), [(Some(64.0), 0.8)])
+  @debug.assert_eq(gain_buses(cached), [(64.0, 0.8)])
   @debug.assert_eq(gain_buses(cached), gain_buses(fresh))
 }
 

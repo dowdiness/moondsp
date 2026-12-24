@@ -197,7 +197,7 @@ pub fn[N, M] PatternStructure::map(
 
 ///|
 /// Pure structural and timing combinator tree parameterized by its leaf domain
-/// (`VoiceLeaf`, `ControlInput`, or `Int32` slice index).
+/// (`@sound.Sound`, `ControlInput`, or `Int32` slice index).
 #internal(score_compilation)
 pub(all) enum PatternTree[L] {
   Leaf(L)
@@ -219,20 +219,45 @@ pub fn[L, R] PatternTree::fold(
 }
 
 ///|
-/// Leaf payload for a voice sub-pattern (`Instruments`).
-#internal(score_compilation)
-pub(all) enum VoiceLeaf {
-  Instrument(@sound.Instrument)
-  Sample(@sound.Sample)
-}
-
-///|
 /// Leaf payload for a control modulation sub-pattern (`ModulateControl`).
-/// The target `@control.Control` key lives once on `ModulateControl`.
+/// The target control lives once on `ModulateControl`.
 #internal(score_compilation)
 pub(all) enum ControlInput {
   Value(Double)
   Signal(SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
+}
+
+///|
+/// A control that a score sets.
+#internal(score_compilation)
+pub(all) enum ScoreControl {
+  /// One that every sound has.
+  Common(@control.Control)
+  /// One that instruments declare by name, for the sounds listed in it.
+  Declared(@sound.DeclaredControl)
+}
+
+///|
+#internal(score_compilation)
+pub fn ScoreControl::keys(
+  self : ScoreControl,
+) -> ReadOnlyArray[@control.Control] {
+  match self {
+    Common(key) => [key]
+    Declared(control) => control.owners.map(owner => owner.1.key())
+  }
+}
+
+///|
+/// What a score writes to set it. Random drops are drawn from it, so they do
+/// not depend on how a bank numbers its controls. An instrument may call its
+/// own control `gain`, which is not the `gain` of every sound.
+#internal(score_compilation)
+pub fn ScoreControl::name(self : ScoreControl) -> String {
+  match self {
+    Common(key) => key.name()
+    Declared(control) => "param:\{control.name}"
+  }
 }
 
 ///|
@@ -241,16 +266,14 @@ pub(all) enum ControlInput {
 #internal(score_compilation)
 pub(all) enum PatternExprKind {
   Combine(PatternStructure[PatternExpr])
-  Hit(@sound.Drum)
-  Sample(@sound.Sample)
-  Note(Double)
-  Chord(ReadOnlyArray[Int32])
+  Play(@sound.Note)
+  Chord(@sound.Sound, ReadOnlyArray[Int32])
   Reference(@identity.PatternNodeId, PatternExpr, label~ : String?)
   Jux(PatternExpr, PatternExpr)
-  Instruments(PatternExpr, PatternTree[VoiceLeaf])
+  Instruments(PatternExpr, PatternTree[@sound.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
-  SetControl(PatternExpr, @pattern.ControlSetting)
-  ModulateControl(PatternExpr, PatternTree[ControlInput], @control.Control)
+  SetControl(PatternExpr, ScoreControl, Double)
+  ModulateControl(PatternExpr, PatternTree[ControlInput], ScoreControl)
 }
 
 ///|
@@ -412,27 +435,6 @@ pub fn SourceAnchors::signal_for(
 }
 
 ///|
-fn sound_expr(sound : @sound.Sound) -> PatternExpr {
-  match sound {
-    Hit(drum) => PatternExpr(Hit(drum))
-    Play(sample, pitch~) =>
-      if pitch == sample.root_pitch().midi() {
-        PatternExpr(Sample(sample))
-      } else {
-        PatternExpr(Instruments(PatternExpr(Note(pitch)), Leaf(Sample(sample))))
-      }
-    Note(instrument, pitch~) =>
-      if instrument == @sound.Instrument::default() {
-        PatternExpr(Note(pitch))
-      } else {
-        PatternExpr(
-          Instruments(PatternExpr(Note(pitch)), Leaf(Instrument(instrument))),
-        )
-      }
-  }
-}
-
-///|
 /// A playable phrase. Its layers keep their own periods and changing controls.
 struct Pattern {
   expr : PatternExpr
@@ -493,62 +495,35 @@ pub fn Pattern::events(
 }
 
 ///|
-fn play(sound : @sound.Sound) -> Pattern {
-  Pattern::from_expr(sound_expr(sound))
+/// One note per cycle on the default sound, pitched in MIDI note numbers.
+pub fn note(pitch : Double) -> Pattern {
+  play(@sound.default_sound, pitch~)
 }
 
 ///|
-/// One note per cycle, pitched in MIDI note numbers.
-pub fn note(
-  pitch : Double,
-  instrument~ : @sound.Instrument = @sound.Instrument::default(),
-) -> Pattern {
-  play(Note(instrument, pitch~))
+/// Play a sound of any catalog once per cycle, at its root pitch without `pitch`.
+pub fn play(sound : @sound.Sound, pitch? : Double) -> Pattern {
+  Pattern::from_kind(Play(@sound.Note(sound, pitch?)))
 }
 
 ///|
-/// One drum hit per cycle.
-pub fn hit(drum : @sound.Drum) -> Pattern {
-  play(Hit(drum))
+pub(all) suberror UnknownSound {
+  UnknownSound(String)
 }
 
 ///|
-pub(all) suberror UnknownSample {
-  UnknownSample(String)
+pub impl Show for UnknownSound with fn output(self, logger) {
+  let UnknownSound(name) = self
+  logger.write_string("no sound named '\{name}' in the standard sound bank")
 }
 
 ///|
-pub impl Show for UnknownSample with fn output(self, logger) {
-  let UnknownSample(name) = self
-  logger.write_string("no sample named '\{name}' in the standard sound bank")
-}
-
-///|
-/// A standard sound by name or a sample from the musician's own catalog.
-trait SampleRef {
-  fn resolve_sample(Self) -> @sound.Sample raise UnknownSample
-}
-
-///|
-pub impl SampleRef for String with fn resolve_sample(self) {
-  @sound.Catalog::standard()
-  .sample(self[:])
-  .unwrap_or_else(() => raise UnknownSample(self))
-}
-
-///|
-pub impl SampleRef for @sound.Sample with fn resolve_sample(self) {
-  self
-}
-
-///|
-/// Trigger a sample once per cycle, at its original pitch unless specified.
-pub fn[S : SampleRef] sample(
-  sound : S,
-  pitch? : Double,
-) -> Pattern raise UnknownSample {
-  let sample = S::resolve_sample(sound)
-  play(Play(sample, pitch=pitch.unwrap_or(sample.root_pitch().midi())))
+/// Play a sound of the standard bank by name, as `s("name")` does in Mini.
+pub fn sound(name : String, pitch? : Double) -> Pattern raise UnknownSound {
+  guard @sound.Catalog::standard().find(name[:]) is Some(sound) else {
+    raise UnknownSound(name)
+  }
+  play(sound, pitch?)
 }
 
 ///|
@@ -641,7 +616,8 @@ fn Pattern::with_control_expr(
   key : @control.Control,
   value : Double,
 ) -> Pattern raise @pattern.InvalidControl {
-  Pattern::from_kind(SetControl(self.expr, @pattern.ControlSetting(key, value)))
+  guard key.admits(value) else { raise InvalidControl(key, value) }
+  Pattern::from_kind(SetControl(self.expr, Common(key), value))
 }
 
 ///|

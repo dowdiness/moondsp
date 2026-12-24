@@ -27,7 +27,7 @@ test "Player::compile accepts @song.Song, multi-layer sections, and @song.Repeat
   )
   let layer_b = @song.SectionLayer(
     id=@identity.SectionLayerId::from_string("drums"),
-    content=@score.sequence([@score.hit(Kick), @score.hit(Snare)]),
+    content=@score.sequence([@score.sound("bd"), @score.sound("sd")]),
   )
   let multi = @song.Section::Section(
     id=@identity.SectionId::from_name("groove"),
@@ -100,12 +100,12 @@ test "replacing Pattern with Song or vice versa is refused with RestartRequired"
 }
 
 ///|
-test "Player::compile collects and loads samples for @score.sample" {
+test "Player::compile collects and loads samples that a pattern plays" {
   let base = @sound.Catalog::standard()
   let sample = base.samples()[0]
   let phrase = @score.stack([
-    @score.sample(sample),
-    @score.sample(sample, pitch=sample.root_pitch().midi() + 7.0),
+    @score.play(sample.sound),
+    @score.play(sample.sound, pitch=sample.sound.root.midi() + 7.0),
   ])
   // Without a loader, start fails with Missing(sample)
   let no_loader = test_player(catalog=base)
@@ -127,11 +127,11 @@ test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-
     "foreign_fx",
     root=try! @moondsp.RootPitch(60.0),
   )
-  let foreign_sample = extended.sample("foreign_fx").unwrap()
+  let foreign_sample = extended.find("foreign_fx").unwrap()
   let player = test_player(catalog=base)
 
   // Foreign sample not in player's catalog
-  try player.compile(@score.sample(foreign_sample)) catch {
+  try player.compile(@score.play(foreign_sample)) catch {
     CompileError::Source(Mistake(_, _)) => ()
     other => raise other
   } noraise {
@@ -166,7 +166,7 @@ test "same-named distinct sections retain their own samples in Cue::samples()" {
   let song = @song.arrange(
     [
       @song.section("A", @score.rest()),
-      @song.section("A", @score.sample(sample)),
+      @song.section("A", @score.play(sample.sound)),
     ],
     bpm=144.0,
   )
@@ -200,7 +200,7 @@ test "parsed Mini patterns and songs request only actually heard samples" {
   let song_text =
     #|song(section("a", 1, note("C4").s("burst piano_c4")), part("p", "a"))
   let catalog = @sound.Catalog::standard()
-  let burst = catalog.sample("burst").unwrap()
+  let burst = catalog.sample(catalog.find("burst").unwrap()).unwrap()
   let store = @moondsp.SampleStore(
     max_entries=@sound.SAMPLE_ENTRIES,
     max_frames=FrameCount(64),
@@ -211,23 +211,21 @@ test "parsed Mini patterns and songs request only actually heard samples" {
     block_size=128,
     samples=store,
   )
-  let sounds = Sounds(
-    drum=test_drum,
-    instrument=i => test_voice(i).to_patch(),
-    sampler=() => default_test_sampler.to_patch(),
-  )
+  let sounds = Sounds(instrument=drums_and(i => test_voice(i).to_patch()), sampler=() => {
+    default_test_sampler.to_patch()
+  })
   let player = Player(ctx, sounds, load_sample=sample => {
     guard sample == burst else {
-      fail("unexpected sample load: " + sample.name())
+      fail("unexpected sample load: " + sample.sound.name())
     }
     assert_true(
       ctx
       .samples()
       .register(
-        id=sample.number(),
+        id=sample.sound.slot,
         FixedArray::make(64, (0.25 : Float)),
         layout=Mono,
-        root_pitch=sample.root_pitch(),
+        root_pitch=sample.sound.root,
       )
       is None,
     )

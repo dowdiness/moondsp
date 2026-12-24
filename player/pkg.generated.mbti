@@ -10,6 +10,7 @@ import {
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
@@ -71,10 +72,8 @@ pub impl Show for ReplaceError
 #derive(Eq, @debug.Debug)
 pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
-  InvalidDrum(@sound.Drum, @voice.VoicePoolError)
-  InvalidInstrument(@sound.Instrument, @voice.VoicePoolError)
+  InvalidInstrument(@sound.Sound, @voice.VoicePoolError)
   InvalidSampler(@voice.VoicePoolError)
-  ConflictingVoiceName(String)
   IncompatibleCatalog
 }
 pub impl Show for SetupError
@@ -82,11 +81,10 @@ pub impl Show for SetupError
 #non_exhaustive
 #derive(Eq, @debug.Debug)
 pub suberror SoundsError {
-  InvalidDrumVoice(@sound.Drum, VoicePatchError)
-  InvalidInstrumentVoice(@sound.Instrument, VoicePatchError)
+  InvalidInstrumentVoice(@sound.Sound, VoicePatchError)
   InvalidSamplerVoice(VoicePatchError)
   InvalidInstrumentName(@sound.SoundNameError)
-  UnknownInstrument(@sound.Instrument)
+  UnknownInstrument(@sound.Sound)
 }
 pub impl Show for SoundsError
 
@@ -277,15 +275,11 @@ pub enum ScoreKind {
 pub struct Sounds {
   // private fields
 }
-pub fn Sounds::Sounds(drum~ : (@sound.Drum) -> VoicePatch raise VoicePatchError, instrument~ : (@sound.Instrument) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
-pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String) -> Self raise SoundsError
-pub fn Sounds::catalog(Self, base? : @sound.Catalog) -> @sound.Catalog raise SetupError
-pub fn Sounds::catalog_buffer(Self) -> @sound.CatalogBuffer
-pub fn Sounds::drum(Self, @sound.Drum) -> VoicePatch
-pub fn Sounds::find_instrument(Self, StringView) -> @sound.Instrument?
-pub fn Sounds::instrument(Self, @sound.Instrument) -> VoicePatch raise SoundsError
-pub fn Sounds::instruments(Self) -> ReadOnlyArray[@sound.Instrument]
-pub fn Sounds::replace_instrument(Self, @sound.Instrument, VoicePatch) -> Self raise SoundsError
+pub fn Sounds::Sounds(instrument~ : (@sound.Sound) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
+pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String, root? : @pitch.RootPitch) -> Self raise SoundsError
+pub fn Sounds::catalog(Self) -> @sound.Catalog
+pub fn Sounds::instrument(Self, @sound.Sound) -> VoicePatch raise SoundsError
+pub fn Sounds::replace_instrument(Self, @sound.Sound, VoicePatch) -> Self raise SoundsError
 pub fn Sounds::sampler(Self) -> VoicePatch
 
 #derive(Eq, @debug.Debug)

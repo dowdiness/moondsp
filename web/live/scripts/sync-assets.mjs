@@ -66,8 +66,8 @@ writeFileSync(
 console.log("[sync-assets] control-nesting.js");
 
 const vocab = JSON.parse(vocabularyWire(factory_catalog()));
-if (!Array.isArray(vocab?.samples)) {
-  throw new Error("[sync-assets] vocabulary().samples did not return an array");
+if (!Array.isArray(vocab?.sounds)) {
+  throw new Error("[sync-assets] vocabulary().sounds did not return an array");
 }
 
 function recordingInfo(name) {
@@ -81,7 +81,7 @@ const budget = JSON.parse(sample_budget());
 const recordedSamples = [];
 const generatedSeconds = [];
 // Generated waveforms occupy slots too. Index the full MoonBit factory catalog.
-for (const [slot, sample] of vocab.samples.entries()) {
+for (const [slot, sample] of vocab.sounds.filter(sound => sound?.source !== "instrument").entries()) {
   if (sample?.source === "recorded") recordedSamples.push({ name: sample.name, slot, ...recordingInfo(sample.name) });
   else if (sample?.source === "generated" && budget.generated[sample.name] > 0) {
     generatedSeconds.push(budget.generated[sample.name]);

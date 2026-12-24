@@ -111,8 +111,8 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
           )
         }
         assert_eq(
-          row_sound(row, score.words),
-          expected[i].value.sound,
+          row_note(row, score.words),
+          expected[i].value.note,
           msg="\{text} @ \{c} sound",
         )
         let exp_gain = expected[i].value.controls.get(Gain)
@@ -150,9 +150,10 @@ test "compiled song counts loopCycle from section start rather than song cycle 0
     @time.Rational::from_int(3),
   )
   assert_eq(@build.row_count(q), 3)
-  let sounds = [
-    for i in 0..<@build.row_count(q) => row_sound(@build.row(q, i), score.words)
+  let pitches = [
+    for i in 0..<@build.row_count(q) => {
+      row_note(@build.row(q, i), score.words).pitch
+    }
   ]
-  let pitches = [ for s in sounds if s is Note(_, pitch~) => pitch ]
   assert_eq(pitches, [69.0, 71.0, 69.0])
 }

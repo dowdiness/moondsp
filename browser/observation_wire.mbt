@@ -93,7 +93,7 @@ fn is_wire_safe(value : Int64) -> Bool {
 
 ///|
 /// Encode the onset of `source` at `sample`. A missing frame is serial 0
-/// with start -1, and a drum hit has no pitch, which is NaN.
+/// with start -1.
 fn record_onset(sample : Int64, source : @player.Onset) -> Unit {
   let rows = onset_wire.rows
   let base = onset_wire.next_base()

@@ -295,12 +295,9 @@ fn ScoreQuery::visit(
   let child = if image[node + 1] == 0 { 0 } else { image[node + 4] }
   match tag {
     TAG_SILENCE => ()
-    TAG_HIT
-    | TAG_SAMPLE
-    | TAG_NOTE
+    TAG_NOTE
     | TAG_CHORD
-    | TAG_INSTRUMENT
-    | TAG_SAMPLE_VOICE
+    | TAG_VOICE
     | TAG_SLICE_INDEX
     | TAG_SEQUENCE
     | TAG_WEIGHTED
@@ -495,7 +492,7 @@ fn ScoreQuery::visit(
           )
         } else {
           let tones = if tag == TAG_CHORD && choice == 0 {
-            image[node + 2]
+            image[node + 2] - 1
           } else {
             1
           }

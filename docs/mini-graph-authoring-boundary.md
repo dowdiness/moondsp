@@ -32,16 +32,16 @@ the template's bindings.
 | Layer | Owns | Must not own |
 | --- | --- | --- |
 | Mini DSL | Text pattern syntax, rhythmic structure, event timing, each event's `Sound` and `ControlMap`, pattern snapshots, and block-boundary scheduler delivery. | DSP topology, graph node identity, graph source diagnostics, or graph recompilation policy. |
-| Graph DSL authoring | Template names, topology, graph node names stable across edits, declared controls, defaults/requiredness, source diagnostics, and lowering to a `Patch` plus `Binding` declarations. | Pattern syntax, event-time scheduling, Mini drum/note semantics, or sample-accurate automation. |
+| Graph DSL authoring | Template names, topology, graph node names stable across edits, declared controls, defaults/requiredness, source diagnostics, and lowering to a `Patch` plus `Binding` declarations. | Pattern syntax, event-time scheduling, Mini note semantics, or sample-accurate automation. |
 | MoonDsp graph runtime | `Node`, `Patch`, `AudioPatch`, `LivePatch`, compile diagnostics, validated `Binding`s, keyed runtime control validation, hot-swap, and audio-safe processing. | Source parsing/projection, external name resolution, or deciding which template a Mini event meant. |
 
 ## Canonical control bridge
 
-Each Mini event is a `ScoreEvent` (package `score`). Its `sound` selects the
-template: `Hit(drum)` from `s("bd")`, or `Note(instrument, pitch~)` from
-`note("C4")`, which plays the default instrument. Selection is a match on `Sound`, done on the control
-side; a missing template is a control-side diagnostic, and nothing is parsed,
-lowered, or compiled on the audio callback. A note's `pitch` is a MIDI note
+Each Mini event is a `ScoreEvent` (package `score`). Its `note` is a sound at a
+pitch, and the sound selects the template. `note("C4")` plays the default
+instrument, and `s("bd")` plays the kick at its root pitch (ADR-0050).
+Selection is done on the control side; a missing template is a control-side
+diagnostic, and nothing is parsed, lowered, or compiled on the audio callback. A note's `pitch` is a MIDI note
 number; the browser host binds it as the `note` key with `unit=MidiToHz` to
 the template's oscillator frequency.
 
@@ -71,14 +71,14 @@ them and surface those diagnostics in the authoring UI.
 A bridge maintains a prepared registry entry per playable graph template:
 
 - template name or route key used by the editor;
-- the `Drum` or `Instrument` it plays;
+- the `Sound` it plays;
 - validated `Patch[K]` (nodes + bindings + internal analyzed IR);
 - compiled `AudioPatch[K]`, `LivePatch[K]`, or `VoicePool` prepared from that
   `Patch`.
 
-For `s("bd")`, Mini emits `Hit(Kick)`, and the bridge matches it to the
+For `s("bd")`, Mini emits a note on the kick, and the bridge matches it to the
 registry entry for the `bd` graph template; `note("C4")` emits a note on the
-default instrument. A host that registers every `Drum` and `Instrument` (as
+default instrument. A host that registers every instrument (as
 the browser host does) selects with one total match and has no failure case.
 A partial registry reports a missing-template diagnostic and skips the event
 or keeps the last-good runtime alive; do not fall back to graph recompilation inside the scheduler or

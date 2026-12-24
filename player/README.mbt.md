@@ -7,8 +7,9 @@ use [`@render.audio(text)`](../render/README.mbt.md).
 
 A `Player` owns the clock, voice pools and stereo output for one performance.
 Create it once for the host's sample rate and block size. Pass
-[`@sounds.standard()`](../sounds/) for the browser's instruments or provide
-your own `Sounds`.
+[`@sounds.standard()`](../sounds/) for the browser's instruments,
+[add your own](../render/README.mbt.md#add-your-own-instrument) to them, or
+provide a whole `Sounds`.
 
 ```mbt check
 ///|
@@ -68,7 +69,7 @@ pub fn play_keys(player : @player.Player) -> Unit raise {
   )
   let keys = song.score().info.solos()[0]
   let cue = song.solo(keys).unwrap()
-  assert_eq(cue.samples().map(sample => sample.name()), ["ping"])
+  assert_eq(cue.samples().map(sample => sample.sound.name()), ["ping"])
   cue.start()
 }
 ```
@@ -81,6 +82,9 @@ one waveform. The callback installs the missing waveform and returns
 `Unit`. It can raise a host error. Call `start` and
 `replace` outside the audio callback. If either fails, the current
 performance stays in place.
+
+A store belongs to one catalog. It knows a waveform only by its slot, so a store
+filled for another catalog plays the wrong recordings.
 
 | Failure at start or replacement | What to check |
 |---|---|

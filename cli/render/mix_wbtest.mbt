@@ -4,7 +4,11 @@ fn sample_store(
 ) -> @moondsp.SampleStore raise RenderFailure {
   let store = generated_store(@sound.Catalog::standard())
   for sample in @sounds.recorded() {
-    load(store, sample, bank.get(sample.name()).map(bytes => (bytes, Preserve)))
+    load(
+      store,
+      sample,
+      bank.get(sample.sound.name()).map(bytes => (bytes, Preserve)),
+    )
   }
   store
 }
@@ -341,7 +345,7 @@ test "prop: a render stops at a missing sample or an endless score, and names it
       let (pattern, missing) = t
       let bank = @bank.files()
       if missing >= 0 {
-        bank.remove(recorded[missing].name())
+        bank.remove(recorded[missing].sound.name())
       }
       let failure = try {
         prepare(pattern, sample_store(bank), ending=Cut) |> ignore

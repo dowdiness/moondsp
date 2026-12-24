@@ -16,6 +16,8 @@ pub const BASE : Int32 = 1
 
 pub const BUS_MAX : Int64 = 9223372036854775807
 
+pub const CONTROL_PROVIDER : Int32 = 5
+
 pub const COSINE : Int32 = 2
 
 pub const COUNT : Int32 = 6
@@ -70,6 +72,10 @@ pub const SCORE_GROWTH : Int64 = 10000000
 
 pub const SCORE_ROWS : Int32 = 512
 
+pub const SIGNAL_RATE_DEN : Int32 = 11
+
+pub const SIGNAL_RATE_NUM : Int32 = 9
+
 pub const SINE : Int32 = 1
 
 pub const SIZE : Int32 = 4
@@ -96,10 +102,6 @@ pub const TAG_FAST : Int32 = 15
 
 pub const TAG_FRAME : Int32 = 10
 
-pub const TAG_HIT : Int32 = 1
-
-pub const TAG_INSTRUMENT : Int32 = 5
-
 pub const TAG_INSTRUMENTS : Int32 = 22
 
 pub const TAG_ITER : Int32 = 26
@@ -118,10 +120,6 @@ pub const TAG_REFERENCE : Int32 = 11
 
 pub const TAG_REV : Int32 = 17
 
-pub const TAG_SAMPLE : Int32 = 2
-
-pub const TAG_SAMPLE_VOICE : Int32 = 6
-
 pub const TAG_SCALAR : Int32 = 24
 
 pub const TAG_SEQUENCE : Int32 = 13
@@ -137,6 +135,8 @@ pub const TAG_SLICE_INDEX : Int32 = 8
 pub const TAG_SLOW : Int32 = 16
 
 pub const TAG_STACK : Int32 = 12
+
+pub const TAG_VOICE : Int32 = 5
 
 pub const TAG_WEIGHTED : Int32 = 14
 
@@ -161,6 +161,8 @@ pub fn compare_scores(@core.Program, @core.Program) -> @core.ScoreMatch
 pub fn components(@clock_grid.Position) -> (Int64, Int64, Int64)
 
 pub fn control(@core.ScoreQuery, Int32, @core.BusReader, @control.Control) -> @value.ControlValue
+
+pub fn control_work(Int32, Int32) -> Int32
 
 pub fn deepest(@core.ScoreQuery) -> Int32
 

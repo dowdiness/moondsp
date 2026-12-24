@@ -8,7 +8,7 @@ test("a local recording repairs the draft, completes, plays, and survives a bad 
   await page.goto("/");
   await expect(page.locator("body")).toHaveAttribute("data-authoring", "ready");
   await replaceCode(page, 'note("A4 A5").s("breath")');
-  await expect(page.locator("body")).toContainText("unknown instrument or sample name 'breath'");
+  await expect(page.locator("body")).toContainText("unknown sound name 'breath'");
   await page.locator("#sounds-toggle").click();
   await page.locator("#local-picker summary").click();
   const file = page.locator("#local-file");
@@ -18,7 +18,7 @@ test("a local recording repairs the draft, completes, plays, and survives a bad 
   await add.click();
   await expect(page.locator("#local-list")).toContainText("Prepared · voice.wav");
   await expect(page.locator('[data-sound="breath"]')).toBeVisible();
-  await expect(page.locator("body")).not.toContainText("unknown instrument or sample name 'breath'");
+  await expect(page.locator("body")).not.toContainText("unknown sound name 'breath'");
   await page.locator("#sounds-toggle").click();
   await replaceCode(page, 'note("A4").s("bre');
   await page.locator(".cm-content").press("Control+Space");

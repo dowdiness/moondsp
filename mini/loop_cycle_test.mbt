@@ -24,7 +24,7 @@ fn event_pitches(
   ],
 ) -> Array[Double] {
   [
-    for e in events if e.event().value.sound is Note(_, pitch~) => pitch
+    for e in events => e.event().value.note.pitch
   ]
 }
 
@@ -53,7 +53,7 @@ test "degradeBy(0.5).loopCycle(3) keeps the same hits as cycle 3 on every cycle"
       let shift = @time.Rational::from_int(c - 3)
       assert_eq(a.whole, b.whole.map(w => w.shift(shift)))
       assert_eq(a.part, b.part.shift(shift))
-      assert_eq(a.value.sound, b.value.sound)
+      assert_eq(a.value.note, b.value.note)
     }
   }
 }
@@ -77,7 +77,7 @@ test "loopCycle(5, 2) queried from cycle 37 plays source cycles 6, 5, 6" {
     let a = looped[i].event()
     let b = ref_ev.event()
     let shift = @time.Rational::from_int(out_c - src_c)
-    assert_eq(a.value.sound, b.value.sound)
+    assert_eq(a.value.note, b.value.note)
     assert_eq(a.whole, b.whole.map(w => w.shift(shift)))
     assert_eq(a.part, b.part.shift(shift))
   }
@@ -150,7 +150,7 @@ test "querying a span in pieces matches querying it whole" {
   assert_eq(piece_onsets.length(), whole_onsets.length())
   for i in 0..<whole_onsets.length() {
     assert_eq(piece_onsets[i].whole, whole_onsets[i].whole)
-    assert_eq(piece_onsets[i].value.sound, whole_onsets[i].value.sound)
+    assert_eq(piece_onsets[i].value.note, whole_onsets[i].value.note)
     assert_eq(piece_onsets[i].value.controls, whole_onsets[i].value.controls)
   }
   // Non-onset continuation pieces stay inside the queried cuts with matching sound & controls.
@@ -160,7 +160,7 @@ test "querying a span in pieces matches querying it whole" {
       .any(w => {
         let ev = w.event()
         ev.whole == piece.whole &&
-        ev.value.sound == piece.value.sound &&
+        ev.value.note == piece.value.note &&
         ev.value.controls == piece.value.controls &&
         ev.part.begin <= piece.part.begin &&
         piece.part.end_ <= ev.part.end_
@@ -207,9 +207,7 @@ test "loopCycle works inside every, jux, and counts from section start in song" 
         @time.Rational::from_int(3),
       ),
     )
-  let b_pitches = [
-    for e in part_b_events if e.value.sound is Note(_, pitch~) => pitch
-  ]
+  let b_pitches = [ for e in part_b_events => e.value.note.pitch ]
   assert_eq(b_pitches, [69.0, 71.0, 69.0])
 }
 
@@ -318,7 +316,7 @@ test "QuickCheck: loopCycle(start, cycles) at cycle c matches source cycle start
             let b = expected[i].event()
             if a.whole != b.whole.map(w => w.shift(shift)) ||
               a.part != b.part.shift(shift) ||
-              a.value.sound != b.value.sound {
+              a.value.note != b.value.note {
               ok = false
             }
           }

@@ -331,9 +331,10 @@ fn notation_projection_events(
               raise InvalidEdit("compiled event does not map to a source atom")
           }
           if !rests_only || notation_projection_is_rest(nodes, node) {
-            let pitch : Json = match event.value.sound {
-              Note(_, pitch~) | Play(_, pitch~) if !rests_only => Json(pitch)
-              Note(_, ..) | Play(_, ..) | Hit(_) => Json::null()
+            let pitch : Json = if rests_only {
+              Json::null()
+            } else {
+              Json(event.value.note.pitch)
             }
             projected.push({
               "node": Json(node),
@@ -389,7 +390,7 @@ fn notation_projection_json(
 ) -> Json raise EditWireError {
   let source_prefix = if kind == "note" {
     "note(\""
-  } else if kind == "drum" {
+  } else if kind == "sound" {
     "s(\""
   } else {
     "chord(\""
@@ -552,11 +553,9 @@ pub fn locate_onsets(draft : @mini.Draft, wire : String) -> String {
       continue
     }
     let path : Array[Int64] = []
-    let mut valid = match fields[5] {
-      Null => true
-      Number(pitch, ..) => !pitch.is_nan() && !pitch.is_inf()
-      _ => false
-    }
+    let mut valid = fields[5] is Number(pitch, ..) &&
+      !pitch.is_nan() &&
+      !pitch.is_inf()
     for index in 0..<(binding_count.to_int() * 3) {
       match onset_wire_integer(fields[7 + index]) {
         Some(value) => path.push(value)

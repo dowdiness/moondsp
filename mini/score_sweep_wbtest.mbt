@@ -20,6 +20,7 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
         { ..empty_cost, events: Cost(2), reads: Cost(2), depth: 1, },
       ]
       let audit : ScoreAudit = {
+        catalog: @sound.Catalog::standard(),
         costing: { words: s.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
         used: s.words.length(),
         parts: costs,
