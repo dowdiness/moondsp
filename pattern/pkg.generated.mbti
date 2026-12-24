@@ -117,6 +117,12 @@ pub(all) suberror QueryError {
   TimeOverflow
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror ScrambleError {
+  NonPositiveSlots(Int32)
+  NegativeSeed(Int32)
+}
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum ChordAtom {
@@ -218,6 +224,7 @@ pub fn[A] Pat::query_into(Self[A], TimeSpan, Array[Event[A]]) -> Unit raise Quer
 pub fn[A] Pat::repeats_every_cycle(Self[A]) -> Bool
 pub fn[A] Pat::rev(Self[A]) -> Self[A]
 pub fn[A] Pat::same_content(Self[A], Self[A]) -> Bool
+pub fn[A] Pat::scramble(Self[A], Scramble) -> Self[A]
 pub fn[A : WithControls] Pat::select_control(Self[A], @control.Control, value? : Double) -> Self[A]
 pub fn[A] Pat::silence() -> Self[A]
 pub fn[A] Pat::slow(Self[A], TimeScale) -> Self[A]
@@ -263,6 +270,7 @@ pub fn[A] PatternDoc::replace_with_silence(Self[A], id~ : @identity.PatternNodeI
 pub fn[A] PatternDoc::rev(Self[A], id~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::revision(Self[A]) -> @identity.Revision
 pub fn[A] PatternDoc::root(Self[A]) -> @identity.PatternNodeId
+pub fn[A] PatternDoc::scramble(Self[A], id~ : @identity.PatternNodeId, scramble~ : Scramble) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::sequence(id~ : @identity.PatternNodeId, docs~ : Array[Self[A]], entry_key? : String) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::sequence_weighted(id~ : @identity.PatternNodeId, slots~ : WeightedSlots[Self[A]], entry_key? : String) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::silence(id~ : @identity.PatternNodeId, entry_key? : String) -> Self[A]
@@ -348,7 +356,9 @@ pub struct Probability {
   // private fields
 }
 pub fn Probability::Probability(Double) -> Self raise InvalidProbability
+pub fn Probability::one() -> Self
 pub fn Probability::value(Self) -> Double
+pub fn Probability::zero() -> Self
 
 #derive(@debug.Debug)
 pub struct QueryCost {
@@ -385,6 +395,15 @@ pub struct ResolvedReference[A] {
   // private fields
 }
 pub fn[A] ResolvedReference::ResolvedReference(definition~ : PatternDoc[A], definition_id~ : @identity.DefinitionId, reference~ : @identity.ReferenceId, binding~ : @identity.ReferenceBindingId) -> Self[A] raise @identity.StableIdError
+
+#derive(Eq, @debug.Debug)
+pub struct Scramble {
+  slots : Int32
+  probability : Probability
+  seed : Int32
+}
+pub fn Scramble::Scramble(Int32, probability? : Probability, seed? : Int32) -> Self raise ScrambleError
+pub fn Scramble::is_identity(Self) -> Bool
 
 pub struct SignalTime {
   cycle : Int64

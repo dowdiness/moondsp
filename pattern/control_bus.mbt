@@ -123,6 +123,7 @@ fn[A] signal_source(
     | Rev(child)
     | Iter(child, _)
     | LoopCycle(child, _)
+    | Scramble(child, _)
     | Ply(child, _) => signal_source(nodes, child)
     _ => None
   }
@@ -431,7 +432,7 @@ fn BusSignal::eval_at(
       } else {
         age
       }
-      children[slot].eval_at(
+      children[map.child_index(slot)].eval_at(
         child,
         if segment is Reflected(..) {
           !before
@@ -700,6 +701,11 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
                 None => Unbounded
               }
           }
+        ScrambleSlots(scramble) =>
+          match children[0].signal_span() {
+            Constant => Constant
+            span => if scramble.is_identity() { span } else { Unbounded }
+          }
         MirrorCycles | RotateCycles(_) => {
           let base_period = match map {
             RotateCycles(cycles) => Period::whole(cycles)
@@ -865,6 +871,7 @@ fn[A : WithControls] control_keys(
     | Rev(child)
     | Iter(child, _)
     | LoopCycle(child, _)
+    | Scramble(child, _)
     | Ply(child, _)
     | Euclid(child, _)
     | DegradeBy(child, _, _)
@@ -931,6 +938,7 @@ fn[A : WithControls] compile_signal(
         None => sub(child)
       }
     LoopCycle(child, span) => sub(child).through(LoopCycles(span))
+    Scramble(child, scramble) => sub(child).through(ScrambleSlots(scramble))
     Ply(child, _) => sub(child)
     Euclid(child, rhythm) => euclid_slots(rhythm, sub(child))
     Every(plain, n, transformed) => Every(n, sub(plain), sub(transformed))

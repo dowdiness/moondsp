@@ -124,6 +124,8 @@ pub const TAG_SAMPLE_VOICE : Int32 = 6
 
 pub const TAG_SCALAR : Int32 = 24
 
+pub const TAG_SCRAMBLE : Int32 = 29
+
 pub const TAG_SEQUENCE : Int32 = 13
 
 pub const TAG_SIGNAL : Int32 = 9

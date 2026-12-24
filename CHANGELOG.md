@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Rearrange slots at random with `.scramble(n, p?, seed?)`
+
+- Added `.scramble(n, p?, seed?)` in Mini notation (#725) to divide each cycle
+  into `n` equal slots and jump each slot to a random one with probability `p`
+  (default `1`) and deterministic `seed` (default `0`). Layers sharing
+  `(n, p, seed)` jump in lockstep, and chaining `.loopCycle(start, cycles?)`
+  freezes any chosen scrambled cycle into a repeating loop.
+
 ### Repeat chosen cycles with `.loopCycle(start, cycles?)`
 
 - Added `.loopCycle(start, cycles?)` in Mini notation (#724) to repeat a

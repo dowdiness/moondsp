@@ -155,6 +155,7 @@ below, skipping inline fragments in explanatory text.
   <dt>.rev()</dt><dd>reverse events within each cycle</dd>
   <dt>.iter(n)</dt><dd>rotate the cycle left by 1/n each cycle, returning after n cycles</dd>
   <dt>.loopCycle(start, cycles?)</dt><dd>loop one cycle, or several in a row, starting at cycle start (first cycle is 0; default 1 cycle)</dd>
+  <dt>.scramble(n, p?, seed?)</dt><dd>replace each of n slots with a random one, with probability p (default 1) and deterministic seed (default 0)</dd>
   <dt>.ply(n)</dt><dd>repeat each event n times inside its original time span, preserving rests</dd>
   <dt>.degradeBy(p)</dt><dd>drop events with probability p (0–1)</dd>
   <dt>.every(n, f)</dt><dd>apply f on the first cycle and every n cycles after that</dd>
@@ -165,6 +166,8 @@ below, skipping inline fragments in explanatory text.
 <p><code>s("bd ~ [cp hh] sd").iter(4)</code></p>
 <p><code>s("hh*8").degradeBy(0.5).loopCycle(3)</code></p>
 <p><code>s("hh*8").degradeBy(0.5).loopCycle(5, 2)</code></p>
+<p><code>note("C4 E4 G4 A4").scramble(4, 0.5)</code></p>
+<p><code>note("C4 E4 G4 A4").scramble(4, 0.5, 2).loopCycle(4)</code></p>
 <p><code>s("bd ~ sd [hh hh]").every(4, ply(2))</code></p>
 <p class="cheat-note"><code>.iter(n)</code> and <code>.ply(n)</code> take a positive integer <code>n</code> and also work inside <code>.every()</code> and <code>.jux()</code>. In songs, <code>.iter(n)</code> resets its cycle origin on each section occurrence and keeps notes that cross the wrap point intact without duplicate attacks.</p>
 <p class="cheat-note">For <code>every</code> and <code>jux</code>, write the first transform without a leading dot and include its parentheses, even for <code>rev()</code>. Chain more transforms with dots. The second example plays twice as fast at half gain on cycles 1, 5, 9 and so on.</p>

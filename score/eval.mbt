@@ -419,6 +419,20 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
         key~,
       )
     }
+    Scramble(item, scramble) => {
+      let params = "\{scramble.slots}:\{scramble.probability.value()}:\{scramble.seed}"
+      let seed = if A::is_exact() {
+        compose_seed("scramble", [item], params~)
+      } else {
+        unused_seed
+      }
+      let key = structural_key("scramble", [item.key], params~)
+      Evaluated::Evaluated(
+        item.doc.scramble(id=self.fresh_id(), scramble~),
+        seed,
+        key~,
+      )
+    }
     Ply(item, count) => {
       let params = "\{count.value()}"
       let seed = if A::is_exact() {
@@ -1175,6 +1189,7 @@ pub fn[A] PatternTree::to_doc(
         Slow(doc, factor) => doc.slow(id=next_id(), factor~)
         Iter(doc, cycles) => doc.iter(id=next_id(), cycles~)
         LoopCycle(doc, span) => doc.loop_cycle(id=next_id(), span~)
+        Scramble(doc, scramble) => doc.scramble(id=next_id(), scramble~)
         Ply(doc, count) => doc.ply(id=next_id(), count~)
         Euclid(doc, rhythm) => doc.euclid(id=next_id(), rhythm~)
         Degrade(doc, p, _) =>
@@ -1446,6 +1461,7 @@ pub fn PatternExpr::each_heard_sample(
             collect_heard(child, outer.push(Iter(cycles)))
           Combine(LoopCycle(child, span)) =>
             collect_heard(child, outer.push(LoopCycle(span)))
+          Combine(Scramble(child, _)) => collect_heard(child, outer)
           Combine(Ply(child, count)) =>
             collect_heard(child, outer.push(Ply(count)))
           Combine(Euclid(child, rhythm)) =>

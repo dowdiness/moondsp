@@ -110,3 +110,6 @@ pub const TAG_PLY : Int32 = 27
 
 ///|
 pub const TAG_LOOP_CYCLE : Int32 = 28
+
+///|
+pub const TAG_SCRAMBLE : Int32 = 29

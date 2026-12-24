@@ -282,6 +282,12 @@ fn build_pattern_expr_graph(
                 }
               LoopCycle(span) =>
                 @score.PatternExpr(Combine(LoopCycle(base, span)))
+              Scramble(scramble) =>
+                if scramble.is_identity() {
+                  base
+                } else {
+                  @score.PatternExpr(Combine(Scramble(base, scramble)))
+                }
               Ply(n) =>
                 if n.value() == 1 {
                   base
@@ -657,6 +663,7 @@ fn ScoreWriter::write_pattern_structure(
     Slow(child, scale) => self.emit(Slow(child, scale), at)
     Iter(child, cycles) => self.emit(Iter(child, cycles), at)
     LoopCycle(child, span) => self.emit(LoopCycle(child, span), at)
+    Scramble(child, scramble) => self.emit(Scramble(child, scramble), at)
     Ply(child, count) => self.emit(Ply(child, count), at)
     Euclid(child, rhythm) => self.emit(Euclid(child, rhythm), at)
     Degrade(child, p, draw) => self.emit(Degrade(child, p, draw), at)

@@ -77,8 +77,62 @@ pub fn Probability::Probability(
 }
 
 ///|
+
+///|
+/// Probability 0 (never).
+pub fn Probability::zero() -> Probability {
+  { value: 0.0, }
+}
+
+///|
+/// Probability 1 (always).
+pub fn Probability::one() -> Probability {
+  { value: 1.0, }
+}
+
+///|
 pub fn Probability::value(self : Probability) -> Double {
   self.value
+}
+
+///|
+/// Why a `Scramble` configuration is invalid.
+#derive(Eq, Debug)
+pub(all) suberror ScrambleError {
+  NonPositiveSlots(Int32)
+  NegativeSeed(Int32)
+}
+
+///|
+/// Parameters for rearranging `slots` equal subdivisions of each cycle at
+/// random: each slot jumps to a randomly chosen slot in `0..<slots` with
+/// probability `probability`, driven deterministically by `seed`.
+#valtype
+#derive(Eq, Debug)
+pub struct Scramble {
+  slots : Int32
+  probability : Probability
+  seed : Int32
+}
+
+///|
+/// Construct a validated `Scramble` with `slots >= 1`, optional `probability`
+/// (default `1.0`), and optional non-negative `seed` (default `0`).
+pub fn Scramble::Scramble(
+  slots : Int32,
+  probability~ : Probability = Probability::one(),
+  seed~ : Int32 = 0,
+) -> Scramble raise ScrambleError {
+  guard slots > 0 else { raise NonPositiveSlots(slots) }
+  guard seed >= 0 else { raise NegativeSeed(seed) }
+  { slots, probability, seed, }
+}
+
+///|
+/// `true` when this scramble leaves every slot unchanged (`slots == 1` or
+/// `probability == 0`).
+pub fn Scramble::is_identity(self : Scramble) -> Bool {
+  self.slots == 1 || self.probability.value() == 0.0
 }
 
 ///|

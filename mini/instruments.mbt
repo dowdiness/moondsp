@@ -90,7 +90,7 @@ fn VoiceName::sample(self : VoiceName) -> @sound.Sample? {
 /// speed changes and repeated attacks preserve each note's first onset.
 fn Timing::splits_cycles(self : Timing) -> Bool {
   match self {
-    Iter(_) | LoopCycle(_) | Rev => true
+    Iter(_) | LoopCycle(_) | Scramble(_) | Rev => true
     Fast(_) | Slow(_) | Ply(_) => false
   }
 }
@@ -160,6 +160,7 @@ fn[W] voices_at_onsets(
             Rev => doc.rev(id=fresh_id())
             Iter(cycles) => doc.iter(id=fresh_id(), cycles~)
             LoopCycle(span) => doc.loop_cycle(id=fresh_id(), span~)
+            Scramble(scramble) => doc.scramble(id=fresh_id(), scramble~)
             Ply(count) => doc.ply(id=fresh_id(), count~)
           }
         } catch {

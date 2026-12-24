@@ -244,7 +244,7 @@ test("completion offers each position's names from the vocabulary", () => {
   const draft = new Draft("");
   const language = { vocabulary: draft.vocabulary(), methodsAfter: draft.methodsAfter.bind(draft) };
   const patterns = ["s", "note", "chord", "silence", "stack"];
-  const transforms = ["fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "ply", "transpose", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux"];
+  const transforms = ["fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux"];
   for (const [source, expected] of [
     ["|", ["let", "$:", "bpm", "delay", "master", "song", ...patterns]],
     ['let beat = s("bd");\n|', ["beat", "let", "$:", "bpm", "delay", "master", "song", ...patterns]],

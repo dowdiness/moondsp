@@ -94,6 +94,7 @@ pub using @core {
   TAG_ITER,
   TAG_PLY,
   TAG_LOOP_CYCLE,
+  TAG_SCRAMBLE,
   BASE,
   REQUEST,
   RESTART,

@@ -103,6 +103,10 @@ fn ClockPath::child(
       }
       { ..self, growth: self.growth * n, }
     }
+    @build.TAG_SCRAMBLE => {
+      let n = w[p + 5].to_int64()
+      self.scaled(n, n)
+    }
     @build.TAG_LOOP_CYCLE => {
       // LoopCycle projects every parent cycle into [start, start + cycles),
       // so the parent's offset never propagates into the child.

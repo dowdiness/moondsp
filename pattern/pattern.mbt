@@ -333,3 +333,35 @@ pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {
     repeat_period~,
   )
 }
+
+///|
+/// Rearrange `scramble.slots` equal subdivisions of each cycle at random,
+/// jumping each slot with `scramble.probability` driven by `scramble.seed`.
+pub fn[A] Pat::scramble(self : Pat[A], scramble : Scramble) -> Pat[A] {
+  let map = TimeMap::ScrambleSlots(scramble)
+  let period = map.period(self.metadata.period)
+  let repeat_period = map.period(self.metadata.repeat_period)
+  if self.body is Silence {
+    return make_pat(
+      self.append,
+      period,
+      Silence,
+      self.metadata.scope,
+      self.metadata.content,
+      repeat_period~,
+    )
+  }
+  let inner = [self]
+  let children = self.transform_children(p => p.scramble(scramble))
+  make_pat(
+    (arc, out) => map.query_into(inner, arc, out),
+    period,
+    Opaque(children),
+    self.metadata.scope,
+    transformed_signature(
+      self.entry_signature(),
+      "scramble:\{scramble.slots}:\{scramble.probability.value()}:\{scramble.seed}",
+    ),
+    repeat_period~,
+  )
+}

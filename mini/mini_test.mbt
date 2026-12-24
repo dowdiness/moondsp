@@ -2207,8 +2207,8 @@ test ".s keeps exact origins; default instruments keep chord tone paths" {
 ///|
 test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
-    "fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "ply",
-    "transpose", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain",
+    "fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "scramble",
+    "ply", "transpose", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain",
     "pan", "room", "delay", "duck", "param", "begin", "end", "speed", "slice", "loopAt",
     "every", "jux",
   ]
@@ -2285,6 +2285,7 @@ fn sample(argument : @mini.Argument) -> String raise {
         | "drive"
         | "compression" => "0.5"
         "start" => "8"
+        "seed" => "0"
         name => fail("no sample for number '\{name}'")
       }
     Text =>

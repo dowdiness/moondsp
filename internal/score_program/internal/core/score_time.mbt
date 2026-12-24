@@ -8,7 +8,14 @@ pub const SCORE_GROWTH : Int64 = 10000000L
 pub using @clock_grid {type Position}
 
 ///|
-using @clock_grid {gcd, compare_slot, rotation, loop_offset}
+using @clock_grid {
+  gcd,
+  compare_slot,
+  rotation,
+  loop_offset,
+  scramble_slot_offset,
+  uniform_slot_index,
+}
 
 ///|
 pub const BUS_MAX : Int64 = 9223372036854775807L

@@ -31,7 +31,12 @@ fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
         Stereo(offset, a.buses, b.buses)
       }
     }
-    Fast(c, _) | Slow(c, _) | Rev(c) | Iter(c, _) | LoopCycle(c, _) =>
+    Fast(c, _)
+    | Slow(c, _)
+    | Rev(c)
+    | Iter(c, _)
+    | LoopCycle(c, _)
+    | Scramble(c, _) =>
       if c.buses is NoBuses {
         NoBuses
       } else {

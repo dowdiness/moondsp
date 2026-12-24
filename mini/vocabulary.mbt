@@ -168,6 +168,7 @@ priv enum TransformMethod {
   Rev
   Iter
   LoopCycle
+  Scramble
   Ply
   Transpose
   DegradeBy
@@ -203,6 +204,7 @@ fn TransformMethod::all() -> Array[TransformMethod] {
     Rev,
     Iter,
     LoopCycle,
+    Scramble,
     Ply,
     Transpose,
     DegradeBy,
@@ -238,6 +240,7 @@ fn TransformMethod::name(self : TransformMethod) -> String {
     Rev => "rev"
     Iter => "iter"
     LoopCycle => "loopCycle"
+    Scramble => "scramble"
     Ply => "ply"
     Transpose => "transpose"
     DegradeBy => "degradeBy"
@@ -924,6 +927,12 @@ fn TransformMethod::signature(self : TransformMethod) -> Signature {
         "loop one cycle, or several in a row, starting at cycle start; the first cycle is 0",
         required=[argument("start", Number)],
         optional=[argument("cycles", Number)],
+      )
+    Scramble =>
+      signature(
+        "replace each of n slots with a random one, with probability p (default 1)",
+        required=[argument("n", Number)],
+        optional=[argument("p", Number), argument("seed", Number)],
       )
     Ply =>
       signature("repeat each event n times inside its original span", required=[
