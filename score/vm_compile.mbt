@@ -205,7 +205,7 @@ fn VmCompiler::compile_structure(
       let op = if factor == @time.Rational::one() {
         child.op
       } else {
-        self.emit(OpFast(child.op, factor))
+        self.emit(OpScale(child.op, factor))
       }
       { op, seed: vm_compose_seed("fast", [child], params~), }
     }
@@ -215,7 +215,7 @@ fn VmCompiler::compile_structure(
       let op = if factor == @time.Rational::one() {
         child.op
       } else {
-        self.emit(OpSlow(child.op, factor))
+        self.emit(OpScale(child.op, factor.reciprocal()))
       }
       { op, seed: vm_compose_seed("slow", [child], params~), }
     }
@@ -468,11 +468,10 @@ fn VmCompiler::compile_expr(
     Slice(base, indices, count) => {
       let left = self.compile_expr(base)
       let right = self.compile_slice_tree(indices, count)
-      // Pre-intern Begin & End slots so runtime Slice evaluation needs zero interning.
-      ignore(self.intern_control(Begin))
-      ignore(self.intern_control(End))
+      let begin_slot = self.intern_control(Begin)
+      let end_slot = self.intern_control(End)
       {
-        op: self.emit(OpSlice(left.op, right.op)),
+        op: self.emit(OpSlice(left.op, right.op, begin_slot, end_slot)),
         seed: vm_compose_seed("slice", [left, right], params="\{count}"),
       }
     }
@@ -580,8 +579,7 @@ fn compute_point_fanout(
         cb
       }
     }
-    OpFast(c, _)
-    | OpSlow(c, _)
+    OpScale(c, _)
     | OpRev(c)
     | OpIter(c, _)
     | OpLoopCycle(c, _, _)
@@ -590,7 +588,7 @@ fn compute_point_fanout(
     | OpEuclid(c, _)
     | OpDegrade(c, _, _)
     | OpInstruments(c, _)
-    | OpSlice(c, _)
+    | OpSlice(c, _, _, _)
     | OpRef(c, _)
     | OpSetCtrl(c, _, _, _)
     | OpFollow(c, _, _)
@@ -614,12 +612,15 @@ fn compute_static_cost(
       }
       sum
     }
-    OpFast(c, f) => {
-      let ceil_f = (f.numerator + f.denominator - 1L) / f.denominator
-      compute_static_cost(ops, children, c) * ceil_f
+    OpScale(c, f) => {
+      let mult = if f.numerator > f.denominator {
+        (f.numerator + f.denominator - 1L) / f.denominator
+      } else {
+        1L
+      }
+      compute_static_cost(ops, children, c) * mult
     }
-    OpSlow(c, _)
-    | OpRev(c)
+    OpRev(c)
     | OpIter(c, _)
     | OpLoopCycle(c, _, _)
     | OpScramble(c, _, _, _)
@@ -640,12 +641,8 @@ fn compute_static_cost(
     }
     OpEuclid(c, r) =>
       compute_static_cost(ops, children, c) * r.pulses().to_int64()
-    OpInstruments(c, v) => {
-      let fan = compute_point_fanout(ops, children, v)
-      let mult = if fan > 1L { fan } else { 1L }
-      compute_static_cost(ops, children, c) * mult
-    }
-    OpSlice(body, idx_root) => {
+    OpInstruments(c, _) => compute_static_cost(ops, children, c)
+    OpSlice(body, idx_root, _, _) => {
       let fan = compute_point_fanout(ops, children, body)
       let mult = if fan > 1L { fan } else { 1L }
       compute_static_cost(ops, children, idx_root) * mult
@@ -654,19 +651,26 @@ fn compute_static_cost(
 }
 
 ///|
+fn max_i32(a : Int32, b : Int32) -> Int32 {
+  if a > b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+/// Verify compile-time nesting budgets (top-down) and exact single-cycle
+/// peak stack depth (bottom-up, accounting for nested point-queries at leaves).
 fn verify_budgets(
   ops : Array[VmOp],
   children : Array[Int32],
   node : Int32,
-  stack_used : Int32,
   degrade_depth : Int32,
   voice_depth : Int32,
   ctrl_layer_depth : Int32,
   ref_depth : Int32,
-) -> Unit raise VmCompileError {
-  if stack_used > MAX_VM_FRAMES {
-    raise StackDepthExceeded(stack_used)
-  }
+) -> Int32 raise VmCompileError {
   if degrade_depth > MAX_VM_DEGRADES {
     raise DegradeDepthExceeded(degrade_depth)
   }
@@ -679,28 +683,31 @@ fn verify_budgets(
   if ref_depth > MAX_VM_REFS {
     raise RefDepthExceeded(ref_depth)
   }
-  match ops[node] {
+  let depth = match ops[node] {
     OpSilence
     | OpVoice(_)
     | OpPlay(_, _, _)
     | OpCtrlVal(_, _, _)
     | OpCtrlBus(_, _)
-    | OpSliceIdx(_, _) => ()
-    OpStack(s, len) | OpWeighted(s, len, _) =>
+    | OpSliceIdx(_, _) => 1
+    OpStack(s, len) | OpWeighted(s, len, _) => {
+      let mut peak = 1
       for i in 0..<len {
-        verify_budgets(
+        let d = verify_budgets(
           ops,
           children,
           children[s + i],
-          stack_used + len,
           degrade_depth,
           voice_depth,
           ctrl_layer_depth,
           ref_depth,
         )
+        // Siblings (len - 1 - i) remain on the stack while child i executes.
+        peak = max_i32(peak, len - 1 - i + d)
       }
-    OpFast(c, _)
-    | OpSlow(c, _)
+      peak
+    }
+    OpScale(c, _)
     | OpRev(c)
     | OpIter(c, _)
     | OpLoopCycle(c, _, _)
@@ -708,65 +715,39 @@ fn verify_budgets(
     | OpSetCtrl(c, _, _, _)
     | OpFollow(c, _, _) =>
       verify_budgets(
-        ops,
-        children,
-        c,
-        stack_used + 1,
-        degrade_depth,
-        voice_depth,
-        ctrl_layer_depth,
-        ref_depth,
+        ops, children, c, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,
       )
-    OpScramble(c, slots, _, _) =>
-      verify_budgets(
-        ops,
-        children,
-        c,
-        stack_used + slots.to_int(),
-        degrade_depth,
-        voice_depth,
-        ctrl_layer_depth,
-        ref_depth,
+    OpScramble(c, slots, _, _) => {
+      let d = verify_budgets(
+        ops, children, c, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,
       )
-    OpEuclid(c, r) =>
-      verify_budgets(
-        ops,
-        children,
-        c,
-        stack_used + r.pulses(),
-        degrade_depth,
-        voice_depth,
-        ctrl_layer_depth,
-        ref_depth,
-      )
-    OpEvery(a, b, _) => {
-      verify_budgets(
-        ops,
-        children,
-        a,
-        stack_used + 1,
-        degrade_depth,
-        voice_depth,
-        ctrl_layer_depth,
-        ref_depth,
-      )
-      verify_budgets(
-        ops,
-        children,
-        b,
-        stack_used + 1,
-        degrade_depth,
-        voice_depth,
-        ctrl_layer_depth,
-        ref_depth,
-      )
+      slots.to_int() - 1 + d
     }
+    OpEuclid(c, r) => {
+      let d = verify_budgets(
+        ops, children, c, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,
+      )
+      let p = r.pulses()
+      if p > 1 {
+        p - 1 + d
+      } else {
+        d
+      }
+    }
+    OpEvery(a, b, _) =>
+      max_i32(
+        verify_budgets(
+          ops, children, a, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,
+        ),
+        verify_budgets(
+          ops, children, b, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,
+        ),
+      )
     OpDegrade(c, _, _) =>
       verify_budgets(
         ops,
         children,
         c,
-        stack_used + 1,
         degrade_depth + 1,
         voice_depth,
         ctrl_layer_depth,
@@ -777,52 +758,49 @@ fn verify_budgets(
         ops,
         children,
         c,
-        stack_used + 1,
         degrade_depth,
         voice_depth,
         ctrl_layer_depth,
         ref_depth + 1,
       )
     OpInstruments(c, v) => {
-      verify_budgets(
+      let main_d = verify_budgets(
         ops,
         children,
         c,
-        stack_used + 1,
         degrade_depth,
         voice_depth + 1,
         ctrl_layer_depth,
         ref_depth,
       )
-      verify_budgets(ops, children, v, stack_used + 1, 0, 0, 0, 0)
+      let v_d = verify_budgets(ops, children, v, 0, 0, 0, 0)
+      main_d + v_d
     }
     OpModCtrl(c, ctrl_root) => {
-      verify_budgets(
+      let main_d = verify_budgets(
         ops,
         children,
         c,
-        stack_used + 1,
         degrade_depth,
         voice_depth,
         ctrl_layer_depth + 1,
         ref_depth,
       )
-      verify_budgets(ops, children, ctrl_root, stack_used + 1, 0, 0, 0, 0)
+      let ctrl_d = verify_budgets(ops, children, ctrl_root, 0, 0, 0, 0)
+      main_d + ctrl_d
     }
-    OpSlice(body, idx_root) => {
-      verify_budgets(
-        ops,
-        children,
-        idx_root,
-        stack_used + 1,
-        degrade_depth,
-        voice_depth,
-        ctrl_layer_depth,
-        ref_depth,
+    OpSlice(body, idx_root, _, _) => {
+      let idx_d = verify_budgets(
+        ops, children, idx_root, degrade_depth, voice_depth, ctrl_layer_depth, ref_depth,
       )
-      verify_budgets(ops, children, body, stack_used + 1, 0, 0, 0, 0)
+      let body_d = verify_budgets(ops, children, body, 0, 0, 0, 0)
+      idx_d + body_d
     }
   }
+  if depth > MAX_VM_FRAMES {
+    raise StackDepthExceeded(depth)
+  }
+  depth
 }
 
 ///|
@@ -833,7 +811,7 @@ pub fn VmProgram::compile(
 ) -> VmProgram raise VmCompileError {
   let compiler = VmCompiler(anchors)
   let root = compiler.compile_expr(expr)
-  verify_budgets(compiler.ops, compiler.children, root.op, 1, 0, 0, 0, 0)
+  ignore(verify_budgets(compiler.ops, compiler.children, root.op, 0, 0, 0, 0))
   let cost = compute_static_cost(compiler.ops, compiler.children, root.op)
   {
     ops: ReadOnlyArray::from_array(compiler.ops),
@@ -863,7 +841,7 @@ pub fn VmProgram::compile_song(
   let mut max_cost = 0L
   for section in sections {
     let root = compiler.compile_expr(section.root)
-    verify_budgets(compiler.ops, compiler.children, root.op, 1, 0, 0, 0, 0)
+    ignore(verify_budgets(compiler.ops, compiler.children, root.op, 0, 0, 0, 0))
     let c = compute_static_cost(compiler.ops, compiler.children, root.op)
     if c > max_cost {
       max_cost = c

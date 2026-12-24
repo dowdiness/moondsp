@@ -216,26 +216,31 @@ pub struct VmEvent {
 }
 
 pub struct VmEventRow {
-  mut whole : @time.Span
-  mut part : @time.Span
-  mut sound_idx : Int32
-  mut pitch : Double
-  mut ctrl_mask : UInt32
-  ctrl_vals : FixedArray[Double]
-  mut bus_mask : UInt32
-  bus_bindings : FixedArray[VmBusBinding]
-  mut reversed : Bool
-  mut atom_idx : Int32
-  mut ref_len : Int32
-  refs : FixedArray[Int32]
+  // private fields
 }
+pub fn VmEventRow::atom_idx(Self) -> Int32
+pub fn VmEventRow::bus_binding(Self, Int32) -> VmBusBinding
+pub fn VmEventRow::bus_mask(Self) -> UInt32
+pub fn VmEventRow::ctrl_mask(Self) -> UInt32
+pub fn VmEventRow::ctrl_val(Self, Int32) -> Double
+pub fn VmEventRow::is_reversed(Self) -> Bool
+pub fn VmEventRow::part(Self) -> @time.Span
+pub fn VmEventRow::pitch(Self) -> Double
+pub fn VmEventRow::ref_id(Self, Int32) -> Int32
+pub fn VmEventRow::ref_len(Self) -> Int32
+pub fn VmEventRow::sound_idx(Self) -> Int32
 pub fn VmEventRow::to_event(Self, VmProgram) -> VmEvent
+pub fn VmEventRow::whole(Self) -> @time.Span
 
 pub struct VmOutBuf {
-  rows : FixedArray[VmEventRow]
-  mut count : Int32
+  // private fields
 }
 pub fn VmOutBuf::VmOutBuf(capacity? : Int32) -> Self
+#alias("_[_]")
+pub fn VmOutBuf::at(Self, Int32) -> VmEventRow
+pub fn VmOutBuf::capacity(Self) -> Int32
+pub fn VmOutBuf::is_truncated(Self) -> Bool
+pub fn VmOutBuf::len(Self) -> Int32
 
 pub struct VmProgram {
   sounds : ReadOnlyArray[@sound.Sound]

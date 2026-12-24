@@ -78,8 +78,8 @@ priv enum VmOp {
   /// Unified cycle-subdivision instruction covering `Sequence` and `Weighted`.
   OpWeighted(Int32, Int32, Int32)
   OpStack(Int32, Int32)
-  OpFast(Int32, @time.Rational)
-  OpSlow(Int32, @time.Rational)
+  /// Unified time-scale instruction (`Fast(f)` -> `f`, `Slow(f)` -> `1/f`).
+  OpScale(Int32, @time.Rational)
   OpRev(Int32)
   OpIter(Int32, Int64)
   OpLoopCycle(Int32, Int64, Int64)
@@ -89,7 +89,8 @@ priv enum VmOp {
   OpEuclid(Int32, @rhythm.Rhythm)
   OpDegrade(Int32, Int32, UInt64)
   OpInstruments(Int32, Int32)
-  OpSlice(Int32, Int32)
+  /// `(body, idx_root, begin_slot, end_slot)`.
+  OpSlice(Int32, Int32, Int32, Int32)
   OpRef(Int32, Int32)
   OpSetCtrl(Int32, Int32, Bool, Double)
   OpFollow(Int32, Int32, Int32)
@@ -109,46 +110,6 @@ pub struct VmBus {
 
 ///|
 /// Evaluate this modulation bus at exact musical time `time`.
-fn eval_signal_raw(
-  shape : SignalShape,
-  cycle : Int64,
-  phase : @time.Rational,
-  before : Bool,
-) -> Double {
-  if shape is Ramp {
-    return if cycle < 0L {
-      0.0
-    } else if cycle > 0L {
-      1.0
-    } else {
-      phase.to_double()
-    }
-  }
-  let num = phase.numerator
-  let den = phase.denominator
-  if shape is Square {
-    if before && num == 0L {
-      return 1.0
-    }
-    return if num < den - num || (before && num == den - num) {
-      0.0
-    } else {
-      1.0
-    }
-  }
-  let p = num.to_double() / den.to_double()
-  match shape {
-    Saw => if before && num == 0L { 1.0 } else { p }
-    InverseSaw => if before && num == 0L { 0.0 } else { 1.0 - p }
-    Sine => 0.5 + 0.5 * @math.sin(p * 2.0 * @math.PI)
-    Cosine => 0.5 + 0.5 * @math.cos(p * 2.0 * @math.PI)
-    Triangle => if p < 0.5 { 2.0 * p } else { 2.0 - 2.0 * p }
-    Ramp | Square => 0.0
-  }
-}
-
-///|
-/// Evaluate this modulation bus at exact musical time `time`.
 pub fn VmBus::eval(
   self : VmBus,
   time : @time.Rational,
@@ -162,7 +123,7 @@ pub fn VmBus::eval(
     scaled.floor()
   }
   let phase = scaled.fract()
-  let raw = eval_signal_raw(self.shape, cycle, phase, before)
+  let raw = self.shape.value_at_parts(cycle, phase, before)
   @control.interpolate(self.low, self.high, raw)
 }
 
@@ -258,18 +219,78 @@ pub struct VmProgram {
 /// Pre-allocated event row written by `TransformVM::query` with zero heap
 /// allocations on the hot path.
 pub struct VmEventRow {
-  mut whole : @time.Span
-  mut part : @time.Span
-  mut sound_idx : Int32
-  mut pitch : Double
-  mut ctrl_mask : UInt32
-  ctrl_vals : FixedArray[Double]
-  mut bus_mask : UInt32
-  bus_bindings : FixedArray[VmBusBinding]
-  mut reversed : Bool
-  mut atom_idx : Int32
-  mut ref_len : Int32
-  refs : FixedArray[Int32]
+  priv mut whole : @time.Span
+  priv mut part : @time.Span
+  priv mut sound_idx : Int32
+  priv mut pitch : Double
+  priv mut ctrl_mask : UInt32
+  priv ctrl_vals : FixedArray[Double]
+  priv mut bus_mask : UInt32
+  priv bus_bindings : FixedArray[VmBusBinding]
+  priv mut reversed : Bool
+  priv mut atom_idx : Int32
+  priv mut ref_len : Int32
+  priv refs : FixedArray[Int32]
+}
+
+///|
+pub fn VmEventRow::whole(self : VmEventRow) -> @time.Span {
+  self.whole
+}
+
+///|
+pub fn VmEventRow::part(self : VmEventRow) -> @time.Span {
+  self.part
+}
+
+///|
+pub fn VmEventRow::sound_idx(self : VmEventRow) -> Int32 {
+  self.sound_idx
+}
+
+///|
+pub fn VmEventRow::pitch(self : VmEventRow) -> Double {
+  self.pitch
+}
+
+///|
+pub fn VmEventRow::ctrl_mask(self : VmEventRow) -> UInt32 {
+  self.ctrl_mask
+}
+
+///|
+pub fn VmEventRow::ctrl_val(self : VmEventRow, slot : Int32) -> Double {
+  self.ctrl_vals[slot]
+}
+
+///|
+pub fn VmEventRow::bus_mask(self : VmEventRow) -> UInt32 {
+  self.bus_mask
+}
+
+///|
+pub fn VmEventRow::bus_binding(self : VmEventRow, slot : Int32) -> VmBusBinding {
+  self.bus_bindings[slot]
+}
+
+///|
+pub fn VmEventRow::is_reversed(self : VmEventRow) -> Bool {
+  self.reversed
+}
+
+///|
+pub fn VmEventRow::atom_idx(self : VmEventRow) -> Int32 {
+  self.atom_idx
+}
+
+///|
+pub fn VmEventRow::ref_len(self : VmEventRow) -> Int32 {
+  self.ref_len
+}
+
+///|
+pub fn VmEventRow::ref_id(self : VmEventRow, index : Int32) -> Int32 {
+  self.refs[index]
 }
 
 ///|
@@ -355,13 +376,39 @@ pub fn VmEventRow::to_event(self : VmEventRow, prog : VmProgram) -> VmEvent {
 ///|
 /// Reusable output buffer for `TransformVM::query`.
 pub struct VmOutBuf {
-  rows : FixedArray[VmEventRow]
-  mut count : Int32
+  priv rows : FixedArray[VmEventRow]
+  priv mut count : Int32
+  priv mut truncated : Bool
 }
 
 ///|
 pub fn VmOutBuf::VmOutBuf(capacity~ : Int32 = 256) -> VmOutBuf {
-  { rows: FixedArray::makei(capacity, _ => VmEventRow::empty()), count: 0, }
+  {
+    rows: FixedArray::makei(capacity, _ => VmEventRow::empty()),
+    count: 0,
+    truncated: false,
+  }
+}
+
+///|
+pub fn VmOutBuf::len(self : VmOutBuf) -> Int32 {
+  self.count
+}
+
+///|
+pub fn VmOutBuf::capacity(self : VmOutBuf) -> Int32 {
+  self.rows.length()
+}
+
+///|
+pub fn VmOutBuf::is_truncated(self : VmOutBuf) -> Bool {
+  self.truncated
+}
+
+///|
+#alias("_[_]")
+pub fn VmOutBuf::at(self : VmOutBuf, index : Int32) -> VmEventRow {
+  self.rows[index]
 }
 
 ///|
@@ -383,6 +430,8 @@ priv struct FrameHdr {
   slice_body : Int32
   slice_scale : @time.Rational
   slice_offset : @time.Rational
+  slice_begin_slot : Int32
+  slice_end_slot : Int32
   is_point : Bool
   before : Bool
 }
@@ -437,8 +486,7 @@ pub struct TransformVM {
   priv degrades : FixedArray[DegradeEntry]
   priv voices : FixedArray[LayerEntry]
   priv ctrl_layers : FixedArray[LayerEntry]
-  priv voice_matches : FixedArray[Int32]
-  priv mut voice_match_count : Int32
+  priv mut resolved_voice : Int32
   priv ctrl_matches : FixedArray[CtrlMatch]
   priv mut ctrl_match_count : Int32
   priv body_matches : FixedArray[BodyMatch]
@@ -471,6 +519,8 @@ pub fn TransformVM::TransformVM() -> TransformVM {
     slice_body: -1,
     slice_scale: one_rat,
     slice_offset: zero_rat,
+    slice_begin_slot: -1,
+    slice_end_slot: -1,
     is_point: false,
     before: false,
   }
@@ -518,8 +568,7 @@ pub fn TransformVM::TransformVM() -> TransformVM {
     degrades: FixedArray::make(slots * MAX_VM_DEGRADES, empty_deg),
     voices: FixedArray::make(slots * MAX_VM_VOICE_LAYERS, empty_layer),
     ctrl_layers: FixedArray::make(slots * MAX_VM_CTRL_LAYERS, empty_layer),
-    voice_matches: FixedArray::make(MAX_VM_POINT_MATCHES, -1),
-    voice_match_count: 0,
+    resolved_voice: -1,
     ctrl_matches: FixedArray::make(MAX_VM_POINT_MATCHES, empty_cm),
     ctrl_match_count: 0,
     body_matches: FixedArray::make(MAX_VM_POINT_MATCHES, empty_bm),

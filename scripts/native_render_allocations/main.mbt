@@ -795,14 +795,14 @@ fn probe_transform_vm() -> Double {
     let span = @time.Span(start, end)
     let n = vm.query(prog, span, buf) catch { _ => 0 }
     for j in 0..<n {
-      let row = buf.rows[j]
-      sum = sum + row.pitch + row.whole.start.to_double()
-      if row.bus_mask != 0U {
-        let mut bm = row.bus_mask
+      let row = buf[j]
+      sum = sum + row.pitch() + row.whole().start.to_double()
+      if row.bus_mask() != 0U {
+        let mut bm = row.bus_mask()
         let mut slot = 0
         while bm != 0U {
           if (bm & 1U) != 0U {
-            sum = sum + row.bus_bindings[slot].eval_at(prog, row.part.start)
+            sum = sum + row.bus_binding(slot).eval_at(prog, row.part().start)
           }
           bm = bm >> 1
           slot += 1

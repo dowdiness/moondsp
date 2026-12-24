@@ -579,3 +579,83 @@ test "TransformVM: compile-time budget verification and static_cost_per_cycle" {
   let prog = VmProgram::compile(cost_expr)
   assert_eq(prog.static_cost_per_cycle, 6)
 }
+
+///|
+test "TransformVM parity: Slice wrapped by outer Instruments and discrete ModulateControl" {
+  let s02 = span_cycles(0, 2)
+  let body = PatternExpr(
+    SetControl(play_expr("bd", pitch=60.0), Common(Gain), 0.8),
+  )
+  let indices : PatternTree[Int32] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(0), Leaf(1), Leaf(2), Leaf(3)])),
+  )
+  let sliced = PatternExpr(Slice(body, indices, 4))
+
+  // Outer Instruments wrapping Slice (including Silence fallback)
+  let outer_voices : PatternTree[@sound.Sound] = Combine(
+    Sequence(
+      ReadOnlyArray::from_array([Leaf(sound_by_name("cp")), Combine(Silence)]),
+    ),
+  )
+  let inst_slice = PatternExpr(Instruments(sliced, outer_voices))
+  assert_vm_parity(inst_slice, s02, label="outer_instruments_over_slice")
+
+  // Outer discrete ModulateControl (Multiply Gain + Override Pan) wrapping Slice
+  let disc_gain : PatternTree[ControlInput] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(Value(0.5)), Leaf(Value(0.25))])),
+  )
+  let disc_pan : PatternTree[ControlInput] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(Value(-0.75)), Leaf(Value(0.75))])),
+  )
+  let mod_slice = PatternExpr(
+    ModulateControl(
+      PatternExpr(ModulateControl(inst_slice, disc_gain, Common(Gain))),
+      disc_pan,
+      Common(Pan),
+    ),
+  )
+  assert_vm_parity(mod_slice, s02, label="outer_discrete_ctrl_over_slice")
+
+  // Inner stacked voices inside Slice body (multi-voice fanout in point mode)
+  let stacked_voices : PatternTree[@sound.Sound] = Combine(
+    Stack(
+      ReadOnlyArray::from_array([
+        Leaf(sound_by_name("ping")),
+        Leaf(sound_by_name("cp")),
+      ]),
+    ),
+  )
+  let slice_stacked_inner = PatternExpr(
+    Slice(PatternExpr(Instruments(body, stacked_voices)), indices, 4),
+  )
+  assert_vm_parity(
+    slice_stacked_inner,
+    span_cycles(0, 1),
+    label="slice_of_stacked_instruments",
+  )
+}
+
+///|
+test "TransformVM: VmOutBuf reports truncation instead of silently dropping events" {
+  let seq = seq_expr([
+    play_expr("bd"),
+    play_expr("sd"),
+    play_expr("hh"),
+    play_expr("cp"),
+  ])
+  let prog = VmProgram::compile(seq)
+  let vm = TransformVM()
+
+  let small = VmOutBuf(capacity=2)
+  let n_small = vm.query(prog, span_cycles(0, 1), small)
+  assert_eq(n_small, 2)
+  assert_eq(small.len(), 2)
+  assert_eq(small.capacity(), 2)
+  assert_true(small.is_truncated())
+
+  let enough = VmOutBuf(capacity=8)
+  let n_enough = vm.query(prog, span_cycles(0, 1), enough)
+  assert_eq(n_enough, 4)
+  assert_eq(enough.len(), 4)
+  assert_false(enough.is_truncated())
+}
