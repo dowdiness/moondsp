@@ -115,9 +115,9 @@ fn record_pattern_node_kinds(
     Reference(_, child, ..) => record_pattern_node_kinds(child, seen)
     Play(note) =>
       seen.insert(
-        match note.sound.source {
-          Instrument(_) => KInstrument
-          Sample(_) => KSample
+        match note.sound.kind {
+          Instrument => KInstrument
+          Sample => KSample
         },
       )
     Chord(_, _) => seen.insert(KChord)
@@ -130,9 +130,9 @@ fn record_pattern_node_kinds(
       seen.insert(KInstruments)
       record_pattern_node_kinds(left, seen)
       record_pattern_tree_kinds(right, seen, leaf => {
-        match leaf.source {
-          Instrument(_) => seen.insert(KVoiceInstrument)
-          Sample(_) => seen.insert(KVoiceSample)
+        match leaf.kind {
+          Instrument => seen.insert(KVoiceInstrument)
+          Sample => seen.insert(KVoiceSample)
         }
       })
     }
@@ -618,8 +618,8 @@ fn check_compiled_parity(
     (Err(e), Ok(_)) =>
       raise AdmissionMismatch(source~, direct=e.to_string(), parsed="ok")
   }
-  let direct_samples = direct_info.samples().map(s => s.slot)
-  let parsed_samples = parsed_info.samples().map(s => s.slot)
+  let direct_samples = direct_info.samples().map(s => s.sound.slot)
+  let parsed_samples = parsed_info.samples().map(s => s.sound.slot)
   direct_samples.sort()
   parsed_samples.sort()
   guard direct_samples == parsed_samples else {

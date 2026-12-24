@@ -34,7 +34,9 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
   )
   let (pcm, layout) = @sample_assets.prepare_pcm(wav, rate, channels=Mono)
   @sounds.register_pcm(store, breath, pcm, layout~)
-  let number = @moondsp.SampleNumber::assume_valid(breath.slot.to_double())
+  let number = @moondsp.SampleNumber::assume_valid(
+    breath.sound.slot.to_double(),
+  )
   fn read(pitch : Double, count : Int32) -> Array[Double] {
     let player = @moondsp.SamplePlayer(store)
     let block = @moondsp.StereoBuffer::filled(count)

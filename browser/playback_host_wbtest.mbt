@@ -1,11 +1,4 @@
 ///|
-fn slot_of(sound : @sound.Sound) -> Int32 {
-  match sound.source {
-    Instrument(slot~) | Sample(slot~) => slot
-  }
-}
-
-///|
 /// Each drum's test patch routed through the shared voice channel strip.
 fn test_drum(
   drum : @sound.Sound,
@@ -316,7 +309,7 @@ fn plays_at(player : @player.Player, hz : Double) -> Bool {
 ///|
 fn host_matches_model(ops : Array[Int32]) -> Bool {
   playback_host.state = NoStore
-  let ping = slot_of(@sound.Catalog::standard().find("ping").unwrap())
+  let ping = @sound.Catalog::standard().find("ping").unwrap().slot
   let mut store : (@moondsp.SampleStore, Double)? = None
   let mut player : @player.Player? = None
   for op in ops[:ops.length().min(16)] {

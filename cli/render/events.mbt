@@ -168,9 +168,9 @@ fn onset_line(
   playback : @player.OnsetPlayback,
 ) -> String raise RenderFailure {
   let { sound, pitch, } = dispatched
-  let kind = match sound.source {
-    Instrument(_) => "note"
-    Sample(_) => "play"
+  let kind = match sound.kind {
+    Instrument => "note"
+    Sample => "play"
   }
   let duration = playback.duration_samples
   guard duration >= 0L else { raise InvalidOnset(seq) }

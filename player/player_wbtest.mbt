@@ -65,7 +65,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_eq(owner.state(), Empty)
   assert_true(
     store.register(
-      id=air.slot,
+      id=air.sound.slot,
       [0.0, 1.0, 0.0, -1.0],
       layout=Mono,
       root_pitch=air.sound.root,
@@ -76,7 +76,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_eq(owner.state(), Playing)
   ignore(owner.compile(input))
   owner.pause()
-  store.clear(id=air.slot)
+  store.clear(id=air.sound.slot)
   assert_true(raised(() => owner.play()) is Some(PlayError::MissingSample(_)))
   assert_eq(owner.state(), Paused)
 }

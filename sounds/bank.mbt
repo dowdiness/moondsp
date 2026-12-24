@@ -120,7 +120,7 @@ fn begin(
   length : Int32,
 ) -> Unit raise SampleRefused {
   if store.begin(
-      id=sample.slot,
+      id=sample.sound.slot,
       layout=Mono,
       frames=@moondsp.FrameCount(length),
       root_pitch=sample.sound.root,
@@ -212,7 +212,12 @@ pub fn register_pcm(
   layout~ : @moondsp.PcmLayout,
 ) -> Unit raise SampleRefused {
   match
-    store.register(id=sample.slot, pcm, layout~, root_pitch=sample.sound.root) {
+    store.register(
+      id=sample.sound.slot,
+      pcm,
+      layout~,
+      root_pitch=sample.sound.root,
+    ) {
     None => ()
     Some(Limit(limit)) => raise Limit(sample, limit)
     Some(NotFinite) => raise NotFinite(sample)

@@ -222,7 +222,7 @@ test "parsed Mini patterns and songs request only actually heard samples" {
       ctx
       .samples()
       .register(
-        id=sample.slot,
+        id=sample.sound.slot,
         FixedArray::make(64, (0.25 : Float)),
         layout=Mono,
         root_pitch=sample.sound.root,

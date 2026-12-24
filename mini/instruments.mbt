@@ -71,9 +71,9 @@ priv struct SampleUse {
 
 ///|
 fn sample_of(sound : @sound.Sound) -> @sound.Sound? {
-  match sound.source {
-    Sample(_) => Some(sound)
-    Instrument(_) => None
+  match sound.kind {
+    Sample => Some(sound)
+    Instrument => None
   }
 }
 

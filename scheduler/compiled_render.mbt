@@ -30,9 +30,10 @@ fn CompiledPlayback::collect(
   onset.sound = self.catalog.sound_at(@read.sound(q, i))
   onset.pitch = @read.pitch(q, i)
   row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
-  match onset.sound.source {
-    Instrument(slot~) => row.pool = 1 + slot
-    Sample(slot~) => {
+  let slot = onset.sound.slot
+  match onset.sound.kind {
+    Instrument => row.pool = 1 + slot
+    Sample => {
       row.pool = 0
       row.values[control_index(SampleNumber)] = @control.ControlValue(
         slot.to_double(),
@@ -142,8 +143,8 @@ fn PatternScheduler::dispatch(
     let defaults = c.pool_defaults[row.pool]
     onset.gain = resolve_onset_control(row, Gain, defaults.gain)
     onset.pan = resolve_onset_control(row, Pan, defaults.pan)
-    match onset.sound.source {
-      Sample(slot~) => {
+    match onset.sound.kind {
+      Sample => {
         onset.slice_start = resolve_onset_control(row, Begin, defaults.begin)
         onset.slice_end = resolve_onset_control(row, End, defaults.end)
         let speed = resolve_onset_control(row, Speed, defaults.speed)
@@ -153,7 +154,7 @@ fn PatternScheduler::dispatch(
           @control.ControlValue(
             @moondsp.SamplePlayer::playback_rate(
               self.ctx.samples(),
-              id=slot,
+              id=onset.sound.slot,
               midi_pitch=onset.pitch,
               speed=speed.unwrap_or(1.0),
               loop_samples=row.value(LoopCycles).unwrap_or(0.0),
@@ -161,7 +162,7 @@ fn PatternScheduler::dispatch(
           )
         }
       }
-      Instrument(_) => {
+      Instrument => {
         let absent = @control.ControlValue::absent()
         onset.slice_start = absent
         onset.slice_end = absent

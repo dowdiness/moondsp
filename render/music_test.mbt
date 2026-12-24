@@ -466,7 +466,7 @@ test "a host can load the needed samples once, outside audio processing" {
   assert_eq(requested, ["ping"])
   let catalog = p.catalog()
   let burst = catalog.sample(catalog.find("burst").unwrap()).unwrap()
-  assert_false(store.has(id=burst.slot))
+  assert_false(store.has(id=burst.sound.slot))
   let missing = p.compile("s(\"piano_c4\")")
   try missing.replace() catch {
     Sample(LoadFailed(sample, HostOffline)) =>

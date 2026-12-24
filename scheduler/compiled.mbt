@@ -379,7 +379,7 @@ pub fn Onset::playback(self : Onset) -> OnsetPlayback {
     duration_samples: self.duration_samples,
     gain: self.gain,
     pan: self.pan,
-    has_slice: self.sound.source is Sample(_),
+    has_slice: self.sound.kind is Sample,
     slice_data: {
       start: self.slice_start,
       end: self.slice_end,

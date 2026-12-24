@@ -84,14 +84,12 @@ pub fn Instrument::control(
 }
 
 ///|
-/// A sample of a catalog: the sound a score names, and what loads it. `slot`
-/// is its number in a `SampleStore`.
+/// A sample of a catalog: the sound a score names, and what loads it.
 #derive(Eq, Debug)
 pub struct Sample {
   sound : Sound
   /// For people choosing one; `None` when the host added it without saying.
   description : String?
-  slot : Int32
   waveform : SampleSource
 }
 
@@ -164,8 +162,8 @@ pub fn Catalog::sound_at(self : Catalog, code : Int32) -> Sound {
 ///|
 /// The entry of `sound`, when it is an instrument of this catalog.
 pub fn Catalog::instrument(self : Catalog, sound : Sound) -> Instrument? {
-  guard sound.source is Instrument(slot~) &&
-    self.instruments.get(slot) is Some(instrument) &&
+  guard sound.kind is Instrument &&
+    self.instruments.get(sound.slot) is Some(instrument) &&
     instrument.sound == sound else {
     return None
   }
@@ -175,8 +173,8 @@ pub fn Catalog::instrument(self : Catalog, sound : Sound) -> Instrument? {
 ///|
 /// The entry of `sound`, when it is a sample of this catalog.
 pub fn Catalog::sample(self : Catalog, sound : Sound) -> Sample? {
-  guard sound.source is Sample(slot~) &&
-    self.samples.get(slot) is Some(sample) &&
+  guard sound.kind is Sample &&
+    self.samples.get(sound.slot) is Some(sample) &&
     sample.sound == sound else {
     return None
   }
@@ -262,7 +260,7 @@ pub fn Catalog::add_instrument(
   }
   let slot = self.instruments.length()
   let created : Instrument = {
-    sound: { codes: name_codes(name), root, source: Instrument(slot~), },
+    sound: { codes: name_codes(name), root, kind: Instrument, slot, },
     description,
     controls: controls_of(slot, controls),
   }

@@ -37,7 +37,7 @@ fn read(
   ignore(
     reader.fill(
       block,
-      number=@moondsp.SampleNumber::assume_valid(sample.slot.to_double()),
+      number=@moondsp.SampleNumber::assume_valid(sample.sound.slot.to_double()),
       pitch=sample.sound.root.midi(),
       speed=1.0,
     ),
@@ -179,7 +179,7 @@ test "a load refuses a recording with a sample a float cannot hold" {
       }
       _ => fail("\{bad} was not refused")
     }
-    assert_true(!store.has(id=sample("piano_c4").slot))
+    assert_true(!store.has(id=sample("piano_c4").sound.slot))
   }
 }
 
@@ -209,7 +209,7 @@ test "prop: a store holds the generated samples and each recording, as given" {
         .samples()
         .iter()
         .all(s => {
-          store.has(id=s.slot) ==
+          store.has(id=s.sound.slot) ==
           (generated().contains(s) || given.iter().any(g => g.0 == s))
         })
       let as_given = given
@@ -254,8 +254,8 @@ test "a load the store has no room for keeps the samples before it" {
     is Some(@sounds.SampleRefused::Limit(s, Memory)) &&
     s == sample("burst"),
   )
-  assert_true(store.has(id=sample("ping").slot))
-  assert_true(!store.has(id=sample("burst").slot))
+  assert_true(store.has(id=sample("ping").sound.slot))
+  assert_true(!store.has(id=sample("burst").sound.slot))
 }
 
 ///|
@@ -263,6 +263,6 @@ test "the burst alone fits a store too small for the ping" {
   let store = bank_store(capacity=14400)
   let burst = sample("burst")
   @sounds.load_generated(store, @moondsp.SampleRate(48000), samples=[burst])
-  assert_true(store.has(id=burst.slot))
-  assert_false(store.has(id=sample("ping").slot))
+  assert_true(store.has(id=burst.sound.slot))
+  assert_false(store.has(id=sample("ping").sound.slot))
 }

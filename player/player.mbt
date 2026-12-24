@@ -29,7 +29,7 @@ pub struct Player {
 /// Neither process nor transport ever calls the loader.
 ///
 /// The store in `ctx` must belong to the catalog: it knows a waveform only by
-/// `Sample.slot`, so one filled for another catalog plays the wrong recordings.
+/// `Sound.slot`, so one filled for another catalog plays the wrong recordings.
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
@@ -352,7 +352,7 @@ fn Player::missing_sample(
 ) -> @sound.Sample? {
   let store = self.context.samples()
   for sample in selection.samples {
-    if !store.has(id=sample.slot) {
+    if !store.has(id=sample.sound.slot) {
       return Some(sample)
     }
   }

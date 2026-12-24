@@ -1312,7 +1312,7 @@ pub fn PatternExpr::each_heard_sample(
   let seen_samples : Set[Int32] = Set([])
 
   fn add(sound : @sound.Sound) -> Unit raise? {
-    if sound.source is Sample(slot~) && seen_samples.insert_and_check(slot) {
+    if sound.kind is Sample && seen_samples.insert_and_check(sound.slot) {
       visit(sound)
     }
   }

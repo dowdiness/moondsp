@@ -130,6 +130,12 @@ pub struct Instrument {
 }
 pub fn Instrument::control(Self, StringView) -> ControlSpec?
 
+#derive(Eq, @debug.Debug)
+pub enum Kind {
+  Instrument
+  Sample
+}
+
 pub enum LayoutStatus {
   Accepted
   UnexpectedIndex
@@ -154,7 +160,6 @@ pub fn Note::content(Self) -> String
 pub struct Sample {
   sound : Sound
   description : String?
-  slot : Int32
   waveform : SampleSource
 }
 
@@ -167,17 +172,12 @@ pub enum SampleSource {
 #derive(Eq, @debug.Debug)
 pub struct Sound {
   mut root : @pitch.RootPitch
-  source : Source
+  kind : Kind
+  slot : Int32
   // private fields
 }
 pub fn Sound::code(Self) -> Int32
 pub fn Sound::name(Self) -> String
-
-#derive(Eq, @debug.Debug)
-pub enum Source {
-  Instrument(slot~ : Int32)
-  Sample(slot~ : Int32)
-}
 
 // Type aliases
 

@@ -69,9 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     replaces `@score.note(60, instrument~)`.
   - `Catalog::find` and `sounds` give the sounds of a catalog. `instruments` and
     `samples` list its entries: `@sound.Instrument` has the declared controls,
-    `@sound.Sample` the waveform and the number in the store, and both have the
-    `sound` and its `description`. `cue.samples()`, `load_sample` and `register_pcm` take the entry, so
-    a name is `sample.sound.name()`.
+    `@sound.Sample` how it gets its waveform, and both have the `sound` and its
+    `description`. `cue.samples()`, `load_sample` and `register_pcm` take the
+    entry, so a name is `sample.sound.name()`, and `sample.sound.slot` replaces
+    `sample.slot`.
   - `Sounds::catalog()` cannot fail and takes no `base`. Add local samples to its
     result. `Sounds::find_instrument` is `sounds.catalog().find`, and
     `Sounds::catalog_buffer()` is `CatalogBuffer(catalog=sounds.catalog())`.

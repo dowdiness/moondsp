@@ -537,7 +537,7 @@ fn collect_heard_samples(
 ) -> Unit {
   expr.each_heard_sample(sound => {
     let sample = own_sample(catalog, sound)
-    if seen.insert_and_check(sample.slot) {
+    if seen.insert_and_check(sample.sound.slot) {
       samples.push(sample)
     }
   })

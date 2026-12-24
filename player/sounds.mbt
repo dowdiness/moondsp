@@ -551,11 +551,10 @@ fn Sounds::slot(
   self : Sounds,
   instrument : @sound.Sound,
 ) -> Int32 raise SoundsError {
-  guard instrument.source is Instrument(slot~) &&
-    self.catalog.contains(instrument) else {
+  guard instrument.kind is Instrument && self.catalog.contains(instrument) else {
     raise UnknownInstrument(instrument)
   }
-  slot
+  instrument.slot
 }
 
 ///|
@@ -710,7 +709,7 @@ fn ensure_waveform(
   sample : @sound.Sample,
   load : ((@sound.Sample) -> Unit raise)?,
 ) -> Unit raise SampleError {
-  let id = sample.slot
+  let id = sample.sound.slot
   if store.has(id~) {
     return
   }

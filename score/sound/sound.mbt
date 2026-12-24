@@ -16,17 +16,20 @@ pub struct Sound {
   priv codes : Array[Int32]
   /// The pitch it plays at where the score writes none (ADR-0050).
   mut root : @pitch.RootPitch
-  source : Source
+  kind : Kind
+  /// Its place among the instruments or the samples of the catalog. A
+  /// `SampleStore` holds the waveform of a sample under the same number.
+  slot : Int32
 }
 
 ///|
 /// What makes the sound.
 #derive(Eq, Debug)
-pub enum Source {
+pub enum Kind {
   /// A voice pool of its own.
-  Instrument(slot~ : Int32)
+  Instrument
   /// A waveform the shared sampler plays.
-  Sample(slot~ : Int32)
+  Sample
 }
 
 ///|
@@ -61,7 +64,7 @@ fn built_in_instrument(
   name : String,
   root~ : @pitch.RootPitch = default_root,
 ) -> Sound {
-  { codes: name_codes(name), root, source: Instrument(slot~), }
+  { codes: name_codes(name), root, kind: Instrument, slot, }
 }
 
 ///|
@@ -133,13 +136,8 @@ fn built_in_sample(
   waveform : SampleSource,
 ) -> Sample {
   {
-    sound: {
-      codes: name_codes(name),
-      root: root_of(midi),
-      source: Sample(slot~),
-    },
+    sound: { codes: name_codes(name), root: root_of(midi), kind: Sample, slot, },
     description: Some(description),
-    slot,
     waveform,
   }
 }
@@ -166,9 +164,8 @@ fn recording(
   root : @pitch.RootPitch,
 ) -> Sample {
   {
-    sound: { codes, root, source: Sample(slot~), },
+    sound: { codes, root, kind: Sample, slot, },
     description: None,
-    slot,
     waveform: Recorded,
   }
 }
@@ -189,9 +186,9 @@ pub fn Sound::name(self : Sound) -> String {
 /// for a sample. `Catalog::sound_at` reads it back.
 #internal(score_compilation)
 pub fn Sound::code(self : Sound) -> Int32 {
-  match self.source {
-    Instrument(slot~) => slot
-    Sample(slot~) => -1 - slot
+  match self.kind {
+    Instrument => self.slot
+    Sample => -1 - self.slot
   }
 }
 

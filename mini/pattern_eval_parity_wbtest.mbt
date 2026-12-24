@@ -342,7 +342,7 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
   let played : Array[String] = []
   for e in overlay.expr().to_snapshot().pat().query(span) {
     let sound = e.value.note.sound
-    if sound.source is Sample(_) && !played.contains(sound.name()) {
+    if sound.kind is Sample && !played.contains(sound.name()) {
       played.push(sound.name())
     }
   }
@@ -578,7 +578,7 @@ test "property: PatternExpr::each_heard_sample always contains every sample play
     for e in events {
       let heard = e.value.controls.get(Hold) is Some(_) ||
         !(e.value.controls.get(GateRatio) is Some(0.0))
-      if heard && e.value.note.sound.source is Sample(_) {
+      if heard && e.value.note.sound.kind is Sample {
         if !required.contains(e.value.note.sound.name()) {
           return false
         }

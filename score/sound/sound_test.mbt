@@ -1,11 +1,4 @@
 ///|
-fn slot_of(sound : @sound.Sound) -> Int32 {
-  match sound.source {
-    Instrument(slot~) | Sample(slot~) => slot
-  }
-}
-
-///|
 test "staged sample layouts publish only complete immutable prefixes" {
   let buffer = @sound.CatalogBuffer()
   let initial = buffer.snapshot()
@@ -62,7 +55,7 @@ test "standard instruments have stable slots and resolve through Catalog" {
   assert_eq(@sound.standard_instruments.iter().collect(), expected)
   assert_eq(@sound.default_sound, @sound.triangle)
   for i, instrument in expected {
-    assert_eq(slot_of(instrument), i)
+    assert_eq(instrument.slot, i)
     assert_eq(standard.find(instrument.name()[:]), Some(instrument))
     assert_eq(
       instrument.root.midi(),
@@ -100,7 +93,7 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   let with_stone = standard.add_instrument("stone", description="struck plate")
   let stone = with_stone.find("stone").unwrap()
   assert_eq(stone.name(), "stone")
-  assert_eq(slot_of(stone), 10)
+  assert_eq(stone.slot, 10)
   assert_eq(
     with_stone.instrument(stone).unwrap().description,
     Some("struck plate"),
@@ -134,7 +127,7 @@ test "catalog slots never move; invalid entries consume no capacity" {
   assert_eq(standard.samples().length(), names.length())
   let root = @pitch.RootPitch(60.5)
   for i, name in names {
-    assert_eq(slot_of(standard.find(name[:]).unwrap()), i)
+    assert_eq(standard.find(name[:]).unwrap().slot, i)
     let mut std_rejected = false
     ignore(standard.add_sample(name[:], root~)) catch {
       @sound.SoundNameError::DuplicateName(_) => std_rejected = true
@@ -166,7 +159,7 @@ test "catalog slots never move; invalid entries consume no capacity" {
     assert_true(next.extends_layout(current))
     assert_false(current.extends_layout(next))
     current = next
-    assert_eq(slot_of(current.find(name[:]).unwrap()), i)
+    assert_eq(current.find(name[:]).unwrap().slot, i)
     let mut dup_rejected = false
     ignore(current.add_sample(name[:], root~)) catch {
       @sound.SoundNameError::DuplicateName(_) => dup_rejected = true
@@ -290,7 +283,7 @@ test "a catalog has an entry for each of its own sounds, of the right kind" {
     .add_instrument("tick")
     .add_sample("rain", root=@pitch.RootPitch(53.0))
   for i, entry in catalog.samples() {
-    assert_eq(entry.slot, i)
+    assert_eq(entry.sound.slot, i)
     assert_eq(catalog.sample(entry.sound), Some(entry))
     assert_eq(catalog.instrument(entry.sound), None)
   }
@@ -350,7 +343,7 @@ test "a buffer appends after every sample its catalog already has" {
   let grown = buffer.snapshot()
   assert_true(grown.extends_layout(start))
   let slots = ["rain", "hail", "wind"].map(name => {
-    grown.sample(grown.find(name).unwrap()).unwrap().slot
+    grown.sample(grown.find(name).unwrap()).unwrap().sound.slot
   })
   assert_eq(slots, [11, 12, 13])
   // The catalog it started from is unchanged.
