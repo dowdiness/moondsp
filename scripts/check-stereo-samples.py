@@ -9,6 +9,8 @@ import struct
 import subprocess
 import wave
 
+from write_flac import write_flac_s16
+
 
 def fixtures():
     for label, pair in zip('ABC', [(1, 0), (0, 1), (1, -1)]):
@@ -75,11 +77,11 @@ def projection(xs, hz):
 def check():
     args.folder.mkdir(parents=True, exist_ok=True)
     for label, pairs in fixtures():
+        pcm = [(round(l*32768), round(r*32768)) for l, r in pairs]
         source = args.folder / f'{label}-input.wav'
         with wave.open(str(source), 'wb') as f:
             f.setparams((2, 2, 48000, 0, 'NONE', ''))
-            f.writeframes(b''.join(struct.pack('<hh', round(l*32768), round(r*32768))
-                                   for l, r in pairs))
+            f.writeframes(b''.join(struct.pack('<hh', l, r) for l, r in pcm))
         mono_name = label + ('-default' if args.baseline else '-mono')
         mono = render(mono_name, source, None if args.baseline else 'mono')
         stats(mono_name, *mono)
@@ -104,8 +106,11 @@ def check():
                 factory = Path(__file__).resolve().parents[1] / 'web/live/public/samples/vcsl'
                 bank = args.folder / 'factory'
                 shutil.copytree(factory, bank, dirs_exist_ok=True)
-                subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', source,
-                                bank / 'piano_c4.flac'], check=True)
+                write_flac_s16(
+                    bank / 'piano_c4.flac',
+                    48000,
+                    [[l for l, _ in pcm], [r for _, r in pcm]],
+                )
                 wav = args.folder / 'C-factory.wav'
                 subprocess.run([args.cli, 'render', '--samples', bank, '--cycles', '1',
                                 '--tail', '0', '--out', wav, '-'],
