@@ -191,39 +191,7 @@ pub fn Score::end(self : Score) -> @time.Rational? {
 }
 
 ///|
-/// A projection of this compiled score. Repetition numbers start at one.
-/// A foreign definition, unknown part or invalid repetition has no cue.
-pub fn Cue::solo(
-  self : Cue,
-  solo : @mini.Solo,
-  part? : (@identity.OccurrenceId, Int64),
-) -> Cue? {
-  guard solo.belongs_to(self.score().info) else { return None }
-  let (occurrence, section) = match part {
-    None => (None, None)
-    Some((id, repetition)) => {
-      let parts = self.score().info.outline()
-      guard parts.search_by(p => p.id == id) is Some(i) &&
-        solo.used_in(section=parts[i].section) else {
-        return None
-      }
-      (Some((i, repetition)), Some(parts[i].section))
-    }
-  }
-  self.selection.playback
-  .solo(@port.key, solo.definition(), occurrence)
-  .map(playback => {
-    let selection = {
-      ..self.selection,
-      playback,
-      samples: solo.samples(section?),
-    }
-    { ..self, selection, }
-  })
-}
-
-///|
-/// Waveforms needed by this cue, restricted to its selection.
+/// Waveforms needed by this cue.
 pub fn Cue::samples(self : Cue) -> ArrayView[@sound.Sample] {
   self.selection.samples
 }

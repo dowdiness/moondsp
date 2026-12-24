@@ -120,9 +120,7 @@ pub struct Cue {
 pub fn Cue::replace(Self) -> Unit raise ReplaceError
 pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
 pub fn Cue::score(Self) -> Score
-pub fn Cue::solo(Self, @mini.Solo, part? : (@identity.OccurrenceId, Int64)) -> Self?
 pub fn Cue::start(Self) -> Unit raise StartError
-pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> Int64 raise StartError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Envelope {

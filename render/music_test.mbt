@@ -426,12 +426,6 @@ test "a missing waveform cannot interrupt a performance or start a silent one" {
     raised(() => missing.start())
     is Some(@player.StartError::Sample(Missing(_))),
   )
-  assert_true(
-    raised(() => {
-      ignore(missing.start_skipping_leading_silence(max_skip_frames=128U))
-    })
-    is Some(@player.StartError::Sample(Missing(_))),
-  )
   assert_eq(p.sample_position(), position)
   assert_true(p.state() is Playing)
   assert_true(@render.capture(p, Frames(128)).samples().any(v => v != 0.0))
@@ -525,23 +519,19 @@ test "a preview stops before the next onset, even inside a block" {
 }
 
 ///|
-test "a solo needs only its own waveforms across start, replacement and resume" {
+test "a missing waveform leaves a paused and resumed performance playing" {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000),
     block_size=128,
   )
   let player = @player.Player(ctx, @sounds.standard())
+  let kick = player.compile("s(\"bd\")")
   let full = player.compile("let kick = s(\"bd\"); stack(kick, s(\"ping\"))")
-  let solo = full.solo(full.score().info.solos()[0]).unwrap()
-  solo.start()
-  let kick = @render.capture(player, Frames(4096))
-  assert_eq(
-    kick.samples(),
-    @render.audio("s(\"bd\")", length=Frames(4096)).samples(),
-  )
+  kick.start()
+  ignore(@render.capture(player, Frames(4096)))
   player.pause()
   player.play()
-  solo.replace()
+  kick.replace()
   assert_true(
     raised(() => full.replace())
     is Some(@player.ReplaceError::Sample(Missing(_))),
@@ -551,7 +541,7 @@ test "a solo needs only its own waveforms across start, replacement and resume" 
 }
 
 ///|
-test "the selected use of a shared phrase determines which sample to load" {
+test "a failed load leaves the performance that was playing" {
   let rate = @moondsp.SampleRate(48000)
   let store = @moondsp.SampleStore(
     max_entries=64,
@@ -573,26 +563,13 @@ test "the selected use of a shared phrase determines which sample to load" {
     #|song(section("a",1,keys + s("piano_c4")),
     #|     section("b",1,motif.s("burst") + s("mbira_e3")),
     #|     part("intro","a"),part("verse","b")).repeat()
+  let ping = player.compile("note(\"C4 E4\").s(\"ping\")")
   let full = player.compile(source)
-  let score = full.score()
-  guard score.info.solos() is [motif, keys, inline] else {
-    fail("expected two definitions and an inline layer")
-  }
-  let intro = score.info.outline()[0].id
-  let verse = score.info.outline()[1].id
-  fn names(cue : @player.Cue) -> Array[String] {
-    cue.samples().map(sample => sample.sound.name())
-  }
-  let solo = full.solo(motif, part=(intro, 1L)).unwrap()
-  assert_true(physical_equal(solo.score(), score))
-  assert_eq(names(solo), ["ping"])
-  assert_eq(names(full.solo(motif).unwrap()), ["ping", "burst"])
-  assert_eq(names(full.solo(keys).unwrap()), ["ping"])
-  assert_eq(names(full.solo(motif, part=(verse, 2L)).unwrap()), ["burst"])
-  assert_eq(names(full.solo(inline, part=(intro, 1L)).unwrap()), ["piano_c4"])
-  assert_eq(names(full.solo(inline, part=(verse, 1L)).unwrap()), ["mbira_e3"])
+  assert_eq(full.samples().map(sample => sample.sound.name()), [
+    "ping", "piano_c4", "burst", "mbira_e3",
+  ])
   assert_eq(requested, [])
-  solo.start()
+  ping.start()
   let take = @render.capture(player, Frames(1024))
   assert_true(take.samples().any(v => v != 0.0))
   assert_eq(requested, ["ping"])
@@ -624,17 +601,14 @@ test "a recording uses the score's own tempo, stereo delay and master effects" {
 test "an instrument chosen at a use replaces the phrase's own instrument" {
   let source = "let tune = note(\"C4\").s(\"piano_c4\"); tune.s(\"ping\")"
   let p = @render.player()
-  let full = p.compile(source)
-  let solo = full.solo(full.score().info.solos()[0]).unwrap()
-  for cue in [full, solo] {
-    cue.start()
-    let take = @render.capture(p, Frames(1024))
-    assert_true(
-      take.samples() ==
-      @render.audio("note(\"C4\").s(\"ping\")", length=Frames(1024)).samples(),
-    )
-    assert_eq(cue.samples().map(s => s.sound.name()), ["ping"])
-  }
+  let cue = p.compile(source)
+  cue.start()
+  let take = @render.capture(p, Frames(1024))
+  assert_true(
+    take.samples() ==
+    @render.audio("note(\"C4\").s(\"ping\")", length=Frames(1024)).samples(),
+  )
+  assert_eq(cue.samples().map(s => s.sound.name()), ["ping"])
 }
 
 ///|
@@ -652,10 +626,9 @@ test "a zero gate silences nested gates while a hold still plays the sample" {
     ] {
     let cue = p.compile(prefix + body)
     assert_eq(cue.samples().map(s => s.sound.name()), expected)
-    guard cue.score().info.solos() is [first, ..] else { fail("missing track") }
-    let solo = cue.solo(first).unwrap()
-    assert_eq(solo.samples().map(s => s.sound.name()), expected)
-    solo.start()
+    // The kick sounds in the first body, so listen to the track alone.
+    guard body != "track + s(\"bd\")" else { continue }
+    cue.start()
     let take = @render.capture(p, Frames(1024))
     assert_eq(take.samples().any(x => x != 0), !expected.is_empty(), msg=body)
   }

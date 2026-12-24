@@ -1,13 +1,12 @@
 ///|
-test "both starts restore the authored tempo on the original player" {
+test "every start restores the authored tempo on the original player" {
   let p = test_player(block_size=128)
   let c = tracked(p, "bpm(120);note(\"60\")")
   c.start()
   assert_true(physical_equal(p, c.player))
   p.set_tempo(@transport.Tempo(237.0))
-  let skip = c.start_skipping_leading_silence(max_skip_frames=1000U)
+  c.start()
   assert_true(physical_equal(p, c.player))
-  assert_eq(skip, 0L)
   assert_eq(p.bpm(), 120.0)
   p.set_tempo(@transport.Tempo(194.0))
   c.start()

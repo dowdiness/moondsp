@@ -69,7 +69,7 @@ pub fn ScoreInfo::warnings(self : ScoreInfo) -> ArrayView[SourceWarning] {
 /// repetition keeps every possible choice available to the player.
 pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@sound.Sample] {
   match self.sources {
-    Mini(layers) => layers.samples(All)
+    Mini(layers) => layers.samples()
     Composed(samples) => samples[:]
   }
 }

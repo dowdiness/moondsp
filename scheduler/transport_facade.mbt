@@ -168,7 +168,6 @@ pub struct ExecutableScore {
   priv source : @session.BoundScore[PatternScheduler]
   priv tempo : @transport.Tempo
   priv stop : Int64
-  priv solo : @read.Solo?
 }
 
 ///|
@@ -240,23 +239,7 @@ pub fn at(
     @read.READ_LIMIT.to_int64() {
     raise FitError::EvaluationLimit
   }
-  { source: candidate, tempo, stop, solo: None, }
-}
-
-///|
-/// Limit dispatch to one source layer, optionally in a single occurrence.
-pub fn ExecutableScore::solo(
-  self : ExecutableScore,
-  _key : @port.Key,
-  definition : @identity.DefinitionId?,
-  part : (Int32, Int64)?,
-) -> ExecutableScore? {
-  let definition = definition.map(id => id.serial())
-  guard @read.solo(@session.program(self.source), definition, part)
-    is Some(solo) else {
-    return None
-  }
-  Some({ ..self, solo: Some(solo), })
+  { source: candidate, tempo, stop, }
 }
 
 ///|
@@ -300,7 +283,7 @@ fn ExecutableScore::install(
   self : ExecutableScore,
   owner : PatternScheduler,
 ) -> Unit {
-  owner.compiled.install(self.stop, @session.catalog(self.source), self.solo)
+  owner.compiled.install(self.stop, @session.catalog(self.source))
 }
 
 ///|
@@ -308,36 +291,6 @@ pub fn start(score : ExecutableScore) -> Unit {
   let owner = score.rewind()
   @session.restart(score.source)
   score.install(owner)
-}
-
-///|
-/// Start before the first song part, skipping only complete, provably silent
-/// blocks. Keep the original sample grid and leave the first onset in a
-/// processed block even when it rounds forward onto a block boundary.
-pub fn start_skipping_leading_silence(
-  score : ExecutableScore,
-  max_skip_frames~ : UInt32,
-) -> Int64 raise @transport.ClockExhausted {
-  let owner = score.rewind()
-  let first = @read.selected_start(@session.program(score.source), score.solo).bind(
-    @transport.reachable,
-  )
-  let skip = match first {
-    Some(first) =>
-      (owner.clock.sample_at(first) - 1L)
-      .max(0L)
-      .min(max_skip_frames.to_int64())
-    None => 0L
-  }
-  let size = owner.ctx.block_size().to_int64()
-  let skipped = skip / size * size
-  if skipped > 0L &&
-    owner.clock.advance(skipped.to_int().reinterpret_as_uint()) is Exhausted {
-    raise @transport.ClockExhausted
-  }
-  @session.restart(score.source)
-  score.install(owner)
-  skipped
 }
 
 ///|

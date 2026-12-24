@@ -334,10 +334,8 @@ pub fn SignalGraph::window(Self) -> @time.Rational
 pub struct Solo {
   // private fields
 }
-pub fn Solo::belongs_to(Self, ScoreInfo) -> Bool
 pub fn Solo::definition(Self) -> @identity.DefinitionId?
 pub fn Solo::name(Self) -> String?
-pub fn Solo::samples(Self, section? : String) -> ArrayView[@sound.Sample]
 pub fn Solo::used_in(Self, section? : String) -> Bool
 
 pub struct SoundTerm {

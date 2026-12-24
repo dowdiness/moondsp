@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exceeds -75 dBFS. Sounds outside every `let` are checked too.
 - Added `Player::observe_voices` to receive what each voice adds to the mix,
   with the onset that started it.
+- **Breaking:** removed solo playback, which only `--layers` used: `Cue::solo`,
+  `Cue::start_skipping_leading_silence`, `ExecutableScore::solo`, and
+  `Solo::samples` and `belongs_to`. To hear one layer, compile a score that
+  plays it. To measure one, use `Player::observe_voices`.
 
 ### Rearrange slots at random with `.scramble(n, p?, seed?)`
 
@@ -193,8 +197,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Match a generated sample with `Generated(generator)`.
 - Scheduler construction raises a typed `SetupError`. A ducking trigger
   from another set of voice pools raises `InvalidDuckTrigger`.
-- `cue.start()` returns `Unit` and `start_skipping_leading_silence`
-  returns the number of frames skipped. `@render.capture(player, length)`
+- `cue.start()` returns `Unit`. `@render.capture(player, length)`
   and `capture_with_blocks` record from the current position, replacing
   the helpers that restarted a cue. Consecutive calls join at the exact
   requested frame. Consecutive `Cycles` takes share fractional frames.
@@ -220,8 +223,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tempo and rate changes keep their exact cycle and phase over long runs.
   The compiler checks the required grid for each placement and transform.
 - Use `player.compile(text)` or `player.compile(input)` for realtime playback.
-  The player accepts only compiled scores. `Cue::solo` selects a definition
-  and optionally a part and lap from the same score.
+  The player accepts only compiled scores.
 - `PatternSnapshot[A, O]` and `SnapshotEvent[A, O]` use `Unit` or
   `EventOrigin` for `O`. `entry(index)` returns an optional `PlaybackEntry`.
   Use `.pat().query(arc)` for plain events.

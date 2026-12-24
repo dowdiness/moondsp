@@ -307,11 +307,7 @@ fn PatternScheduler::render_window(
   let mut count = 0
   while @read.next_entry(c.run) {
     for i in 0..<@read.row_count(@read.rows(c.run)) {
-      if !@read.is_onset(@read.rows(c.run), i) ||
-        (
-          c.solo is Some(solo) &&
-          !@read.selected_onset(solo, @read.rows(c.run), i)
-        ) {
+      if !@read.is_onset(@read.rows(c.run), i) {
         continue
       }
       let row = c.rows[count]

@@ -216,35 +216,6 @@ test "prop: levels of stretches cut anywhere add up to the level of the whole" {
 }
 
 ///|
-test "skipping leading silence preserves a fractional onset carried across a block" {
-  let source =
-    #|delay(0.04);
-    #|song(
-    #|  bpm(480),
-    #|  section("a", 1/4, s("bd sd").fast(2).pan(sine).room(1).delay(0.5)),
-    #|  part("p", "a", 2047/192000)
-    #|)
-  let player = player_with(sample_store(@bank.files()))
-  let cue = match @check.check(source, player) {
-    Accepted(accepted) => accepted.cue
-    Refused(r) => fail(r.message())
-  }
-  cue.start()
-  let baseline = @offline.capture(player, @offline.Frames(2048)).samples()
-  assert_true(baseline[512:4096].iter().any(sample => sample != 0.0))
-  let playback = cue.player
-  let start = cue.start_skipping_leading_silence(max_skip_frames=2048U)
-  assert_eq(start, 128L)
-  for block = start.to_int(); block < 2048; block = block + BLOCK {
-    assert_true(playback.process() is None)
-    for i in 0..<BLOCK {
-      assert_eq(playback.output().left()[i], baseline[2 * (block + i)])
-      assert_eq(playback.output().right()[i], baseline[2 * (block + i) + 1])
-    }
-  }
-}
-
-///|
 test "player_with rejects a catalog with host-defined instruments as IncompatibleCatalog" {
   let store = sample_store(@bank.files())
   let custom = @sound.Catalog::standard().add_instrument("stone")

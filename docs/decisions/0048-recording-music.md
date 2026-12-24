@@ -73,16 +73,15 @@ request preserves the clock, voices, rejection count, carried attacks and
 queued edit for a retry.
 
 A persistent player compiles its score and uses the resolved expressions
-to identify the waveforms a cue can request. A solo follows the paths
-through the selected definition, including instrument choices made at its
-uses. The notation reader and the onset merge used for playback also
+to identify the waveforms a cue can request, including instrument choices
+made where a definition is used. The notation reader and the onset merge used for playback also
 project the instrument choices for repeating phrases. A rest in an
 assignment leaves the preceding choice audible at that onset. A complete
 repetition can span multiple cycles. If the pattern can vary from lap
 to lap or its repetition exceeds the work budget, all possible choices
 must be available before the callback runs.
 
-`cue.samples()` exposes that selection to a host. A loader supplied to
+`cue.samples()` exposes them to a host. A loader supplied to
 `Player` runs at local start or replacement. `@render.player()` supplies
 the loader for the standard bank. A generated entry carries its generator
 so a single request installs just that waveform. A failed load preserves

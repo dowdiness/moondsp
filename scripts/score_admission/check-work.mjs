@@ -105,7 +105,7 @@ fn end_block(fresh : Int, carry : Int, reads : Int) -> Unit = "work" "end"
     for i, pool in self.reservations {
       reserve(i, @read.reserved_work(pool))`);
   hook('scheduler/stream', '@session.select_grant(self.arena)', '@session.select_grant(self.arena)\n  selected()');
-  hook('scheduler/stream', 's.compiled.install(self.stop, catalog, None)', 'installed(restart)\n  s.compiled.install(self.stop, catalog, None)');
+  hook('scheduler/stream', 's.compiled.install(self.stop, catalog)', 'installed(restart)\n  s.compiled.install(self.stop, catalog)');
   const render = 'scheduler/compiled_render';
   hook(render, 'let row = c.rows[index]', 'dispatch_attempt()\n  let row = c.rows[index]');
   hook(render, 'if update_controls {', `begin_block(c.carried)

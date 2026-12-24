@@ -37,8 +37,6 @@ pub fn replacement(ExecutableScore, @port.Comparison) -> Replacement raise Repla
 
 pub fn start(ExecutableScore) -> Unit
 
-pub fn start_skipping_leading_silence(ExecutableScore, max_skip_frames~ : UInt32) -> Int64 raise @transport.ClockExhausted
-
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror FitError {
@@ -99,7 +97,6 @@ pub struct ExecutableScore {
   // private fields
 }
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
-pub fn ExecutableScore::solo(Self, @port.Key, @identity.DefinitionId?, (Int32, Int64)?) -> Self?
 pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
 pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 

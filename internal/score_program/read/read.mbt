@@ -24,10 +24,6 @@ pub using @core {
   begin_window,
   next_entry,
   is_onset,
-  type Solo,
-  solo,
-  selected_onset,
-  selected_start,
   sound,
   pitch,
   source_epoch,
@@ -68,4 +64,4 @@ pub using @core {
 }
 
 ///|
-pub using @core {is_song, finite_end, first_part}
+pub using @core {is_song, finite_end}

@@ -1540,10 +1540,8 @@ document is bounded, so a transform that reduces its child's cost is credited.
 bindings, then reserves onset and follower work. Only the resulting `Cue`
 can start or replace the score on that player. A continuing replacement
 also accounts for live voices and carried starts. `cue.score().info` exposes
-the layout, outline and solo targets. `cue.solo(target, part?)` restricts
-dispatch to a selection from that same score. A part selection carries an
-occurrence ID and a one-based repetition number. `cue.samples()` lists the
-possible waveforms of that selection in source order. Instrument choices
+the layout, outline and layers. `cue.samples()` lists the possible waveforms
+of the score in source order. Instrument choices
 are sampled at note onsets over a provable repetition. Dynamic choices
 and repetitions beyond the analysis budget retain their candidates.
 A local loader runs on start and replacement. The player checks whether

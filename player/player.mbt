@@ -304,7 +304,7 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 }
 
 ///|
-/// A projection and its waveforms always change together. The player keeps
+/// A score and its waveforms always change together. The player keeps
 /// this value so the active session has no reference back to the player.
 #valtype
 priv struct Selection {
@@ -376,26 +376,6 @@ pub fn Cue::start(self : Cue) -> Unit raise StartError {
   self.check_start()
   self.player.begin(self.selection)
   self.select(Playing)
-}
-
-///|
-/// Start a fresh performance, eliding only complete blocks before the first
-/// song part (never an existing voice or tail). Returns the absolute sample
-/// of the first block the caller will process.
-pub fn Cue::start_skipping_leading_silence(
-  self : Cue,
-  max_skip_frames~ : UInt32,
-) -> Int64 raise StartError {
-  self.check_start()
-  let skipped = @scheduler.start_skipping_leading_silence(
-    self.selection.playback,
-    max_skip_frames~,
-  ) catch {
-    _ => raise StartFaulted(TransportExhausted)
-  }
-  self.player.reset_mix(self.score())
-  self.select(Playing)
-  skipped
 }
 
 ///|

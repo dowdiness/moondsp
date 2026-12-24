@@ -1,6 +1,6 @@
 ///|
 /// The resolved score already shares definitions across their uses. Keep
-/// only its nodes and the roots a solo can select, with no parser state.
+/// only its nodes and the roots of its sections, with no parser state.
 priv struct ScoreLayers {
   catalog : @sound.Catalog
   definitions : ArrayView[LiveDefinition]
@@ -36,12 +36,11 @@ fn ScoreLayers::ScoreLayers(
 }
 
 ///|
-/// An offline solo of a prepared Mini score. A named solo includes its
-/// descendants wherever that name is used, but not siblings at the use sites.
-/// The unnamed solo plays only events outside all named definitions.
+/// One layer of a prepared Mini score. A named layer includes its descendants
+/// wherever that name is used, but not siblings at the use sites. The unnamed
+/// layer holds only events outside all named definitions.
 pub struct Solo {
   priv definition : LiveDefinition?
-  priv score : ScoreInfo
   priv uses : Set[String?]
 }
 
@@ -53,12 +52,6 @@ pub fn Solo::name(self : Solo) -> String? {
 ///|
 pub fn Solo::definition(self : Solo) -> @identity.DefinitionId? {
   self.definition.map(definition => definition.id)
-}
-
-///|
-/// A selection belongs to one resolved score, including inline sounds.
-pub fn Solo::belongs_to(self : Solo, score : ScoreInfo) -> Bool {
-  physical_equal(self.score, score)
 }
 
 ///|
@@ -81,8 +74,8 @@ pub fn ScoreInfo::definitions(self : ScoreInfo) -> Array[(Int64, String)] {
 }
 
 ///|
-/// Solos for the `let` definitions used by the prepared score, in source order,
-/// then the unnamed solo if the score also contains inline sounds.
+/// Layers for the `let` definitions used by the prepared score, in source order,
+/// then the unnamed layer if the score also contains inline sounds.
 pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
   guard self.sources is Mini(sources) else { return [] }
   if sources.definitions.is_empty() {
@@ -115,11 +108,11 @@ pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
   let solos : Array[Solo] = []
   for definition in sources.definitions {
     if uses.get(definition.name) is Some(used) {
-      solos.push({ score: self, definition: Some(definition), uses: used, })
+      solos.push({ definition: Some(definition), uses: used, })
     }
   }
   if !solos.is_empty() && !inline_uses.is_empty() {
-    solos.push({ score: self, definition: None, uses: inline_uses, })
+    solos.push({ definition: None, uses: inline_uses, })
   }
   solos
 }
@@ -135,46 +128,16 @@ priv enum Gate {
 }
 
 ///|
-/// Which sounds to keep as we walk through a reference. Once a named
-/// phrase is reached, all its descendants belong to the selection.
-#derive(Eq, Hash)
-priv enum Selection {
-  All
-  Inline
-  Named(String)
-}
-
-///|
 #derive(Eq, Hash)
 priv struct LayerUse {
   expr : ExprId
-  selection : Selection
   gate : Gate
 }
 
 ///|
-/// Walk each distinct use once. A phrase can be shared at different
-/// gates or on different instruments. A solo also follows the path to
-/// the selected reference so controls applied at its use still count.
-fn ScoreLayers::samples(
-  self : ScoreLayers,
-  selection : Selection,
-  section? : String,
-) -> ArrayView[@sound.Sample] {
-  let roots : Array[LayerUse] = []
-  for scope, expr in self.roots {
-    if section is None || section == scope {
-      roots.push({ expr, selection, gate: Natural, })
-    }
-  }
-  self.samples_for_roots(roots)
-}
-
-///|
-fn ScoreLayers::samples_for_roots(
-  self : ScoreLayers,
-  roots : Array[LayerUse],
-) -> ArrayView[@sound.Sample] {
+/// Waveforms the score can use, in source order. Walk each distinct use once.
+/// A phrase can be shared at different gates or on different instruments.
+fn ScoreLayers::samples(self : ScoreLayers) -> ArrayView[@sound.Sample] {
   let first : Map[Int32, SampleUse] = Map([])
   fn add(word : SampleUse) -> Unit {
     let key = word.sample.code()
@@ -192,35 +155,28 @@ fn ScoreLayers::samples_for_roots(
       if !visited.insert_and_check(path) {
         continue
       }
-      let selected = !(path.selection is Named(_)) && !(path.gate is Closed)
+      let audible = !(path.gate is Closed)
       match self.nodes[path.expr.0] {
         Silence => ()
         Sounds(words) =>
-          if selected {
+          if audible {
             phrase_samples(words, steps, sample_of, add)
           }
         Notes(words) =>
-          if selected {
+          if audible {
             phrase_samples(words, steps, _ => None, add)
           }
         Chords(words) =>
-          if selected {
+          if audible {
             phrase_samples(words, steps, _ => None, add)
           }
-        Reference(name, def) => {
-          let selection = match path.selection {
-            Inline => continue
-            Named(target) if name != target => path.selection
-            Named(_) | All => All
-          }
-          pending.push({ ..path, expr: def.body, selection, })
-        }
+        Reference(_, def) => pending.push({ ..path, expr: def.body, })
         Apply(_, Degrade(chance)) if chance.value() == 1.0 => ()
         Apply(child, Control(Common(Hold), _)) =>
-          pending.push({ ..path, expr: child, gate: Held, })
+          pending.push({ expr: child, gate: Held, })
         Apply(child, Control(Common(GateRatio), Number(0.0))) => {
           let gate = if path.gate is Held { Held } else { Closed }
-          pending.push({ ..path, expr: child, gate, })
+          pending.push({ expr: child, gate, })
         }
         Instruments(child, voices) =>
           walk([{ ..path, expr: child, }], @list.cons(Choose(voices), steps))
@@ -239,25 +195,9 @@ fn ScoreLayers::samples_for_roots(
       }
     }
   }
+  let roots = [ for _, expr in self.roots => { expr, gate: Natural, } ]
   walk(roots, @list.List([]))
   let ordered = first.values().collect()
   ordered.sort_by((a, b) => a.at.compare(b.at))
   ordered.map(word => own_sample(self.catalog, word.sample))[:]
-}
-
-///|
-/// Waveforms the selected phrase can use, optionally in one section.
-#internal(offline_rendering)
-pub fn Solo::samples(
-  self : Solo,
-  section? : String,
-) -> ArrayView[@sound.Sample] {
-  let selection = match self.definition {
-    None => Inline
-    Some(binding) => Named(binding.name)
-  }
-  match self.score.sources {
-    Mini(layers) => layers.samples(selection, section?)
-    Composed(samples) => samples[:]
-  }
 }
