@@ -774,3 +774,76 @@ test "a declared control may have the name of a control of every sound" {
   assert_eq(controls("note(\"60\").gain(0.5)"), (Some(0.5), None))
   assert_eq(controls("note(\"60\").param(\"gain\", 0.5)"), (None, Some(0.5)))
 }
+
+///|
+test "ScoreInfo::samples covers degrade+loopCycle, slow+loopCycle+ply, slice, chained every, and solo (#751)" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1, 128)).unwrap()
+  let must_include_ping = [
+    "note(\"60?\").s(\"ping\").loopCycle(3)", "s(\"ping?\").loopCycle(3)", "note(\"60\").s(\"ping\").slow(2).loopCycle(1).ply(2)",
+    "note(\"60\").slice(2, \"0 1\").s(\"bass ping\")",
+  ]
+  for text in must_include_ping {
+    guard @mini.Draft(text).check_playback_within(window) is Ok(info) else {
+      fail("expected playable: " + text)
+    }
+    assert_eq(
+      info.samples().map(sample => sample.sound.name()),
+      ["ping"],
+      msg=text,
+    )
+  }
+
+  // Deeply chained .every() must not blow up exponentially (2^24 branches if unshared).
+  let buf = StringBuilder()
+  buf.write_string("note(\"60\").s(\"ping\")")
+  for _ in 0..<24 {
+    buf.write_string(".every(2, fast(1))")
+  }
+  let chained_info = @mini.PreparedScore::from_input(
+    @mini.PlaybackInput::text(buf.to_string()),
+  ).info()
+  assert_eq(chained_info.samples().map(sample => sample.sound.name()), ["ping"])
+
+  // Solo projection preserves outer .slice()/.s() and source order.
+  let solo_src =
+    #|let a = note("60");
+    #|let b = note("64").s("piano_c4");
+    #|stack(b, a.slice(2, "0 1").s("burst ping"))
+  guard @mini.Draft(solo_src).check_playback_within(window) is Ok(solo_info) else {
+    fail("expected playable solo score")
+  }
+  let solos = solo_info.solos()
+  assert_eq(solos.length(), 2)
+  assert_eq(solos[0].samples().map(sample => sample.sound.name()), [
+    "burst", "ping",
+  ])
+  assert_eq(solos[1].samples().map(sample => sample.sound.name()), ["piano_c4"])
+}
+
+///|
+test "muted or unselected earlier occurrences do not reorder sample loads (#751)" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1, 128)).unwrap()
+  for
+    text in [
+      "s(\"ping\").gate(0) + s(\"burst ping\")", "s(\"ping\").degradeBy(1) + s(\"burst ping\")",
+      "note(\"60\").s(\"bass ping\") + s(\"burst ping\")",
+    ] {
+    guard @mini.Draft(text).check_playback_within(window) is Ok(info) else {
+      fail("expected playable: " + text)
+    }
+    assert_eq(
+      info.samples().map(sample => sample.sound.name()),
+      ["burst", "ping"],
+      msg=text,
+    )
+  }
+
+  let solo_text = "let x = s(\"ping\").gate(0) + s(\"burst ping\"); x"
+  guard @mini.Draft(solo_text).check_playback_within(window) is Ok(info) else {
+    fail("expected playable: " + solo_text)
+  }
+  assert_eq(info.samples().map(sample => sample.sound.name()), ["burst", "ping"])
+  assert_eq(info.solos()[0].samples().map(sample => sample.sound.name()), [
+    "burst", "ping",
+  ])
+}

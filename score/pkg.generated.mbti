@@ -57,6 +57,7 @@ pub struct PatternExpr {
 }
 pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
 pub fn PatternExpr::each_heard_sample(Self, (@sound.Sound) -> Unit raise?) -> Unit raise?
+pub fn PatternExpr::each_heard_sample_at(Self, expr_pos~ : (Self) -> Int32, voice_pos~ : (Self) -> ArrayView[Int32], (@sound.Sound, Int32) -> Unit raise?) -> Unit raise?
 pub fn PatternExpr::to_doc(Self, anchors? : SourceAnchors) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError
 pub fn PatternExpr::to_doc_with_seed(Self, anchors? : SourceAnchors) -> (@pattern.PatternDoc[ScoreEvent], @identity.ContentSeed) raise @pattern.PatternDocError
 pub fn PatternExpr::to_snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError
