@@ -36,9 +36,6 @@ const INT64_MIN_ABS_U64 : UInt64 = 9223372036854775808UL
 const INT64_MIN_I64 : Int64 = -9223372036854775808L
 
 ///|
-const FAST_PART_LIMIT : UInt64 = 0x7FFFFFFFUL
-
-///|
 let rational_zero : Rational = { num: 0L, den: 1L, }
 
 ///|
@@ -108,15 +105,6 @@ fn gcd_u64(a : UInt64, b : UInt64) -> UInt64 {
     x = t
   }
   x
-}
-
-///|
-fn gcd(a : Int64, b : Int64) -> Int64 {
-  let g = gcd_u64(abs_u64(a), abs_u64(b))
-  if g > INT64_MAX_U64 {
-    panic()
-  }
-  g.reinterpret_as_int64()
 }
 
 ///|
@@ -293,33 +281,6 @@ fn checked_add_raw(a : Rational, b : Rational, sub : Bool) -> CheckedRational {
   let common = gcd_u64(ad, bd)
   let ad_red = ad / common
   let bd_red = bd / common
-  // Fast 64-bit path when all multiplicands fit in 31 bits: each product is
-  // < 2^62 and their sum is < 2^63, so no 128-bit intermediate is needed.
-  if (abs_an | bd_red | abs_bn | ad_red) <= FAST_PART_LIMIT {
-    let lhs = abs_an * bd_red
-    let rhs = abs_bn * ad_red
-    let mut num = 0UL
-    let mut res_neg = false
-    if a_neg == b_neg {
-      num = lhs + rhs
-      res_neg = a_neg
-    } else if lhs == rhs {
-      return checked_ok(rational_zero)
-    } else if lhs > rhs {
-      num = lhs - rhs
-      res_neg = a_neg
-    } else {
-      num = rhs - lhs
-      res_neg = b_neg
-    }
-    let cancel = gcd_u64(num, common)
-    let rn = num / cancel
-    let bd_cancel = bd / cancel
-    if ad_red > INT64_MAX_U64 / bd_cancel {
-      return checked_none()
-    }
-    return from_reduced_u64_raw(rn, ad_red * bd_cancel, res_neg)
-  }
   // Exact 128-bit path: |a.num| * bd_red + |b.num| * ad_red < 2^127, so it
   // always fits in unsigned 128-bit without overflow.
   let lhs = mul_u64_wide(abs_an, bd_red)
@@ -532,22 +493,24 @@ pub impl Compare for Rational with fn compare(self : Rational, other : Rational)
 }
 
 ///|
-fn checked_mul(a : Int64, b : Int64) -> Int64? {
-  if a != 0L && b > 9223372036854775807L / a {
-    None
-  } else {
-    Some(a * b)
-  }
-}
-
-///|
 /// The least common multiple of two positive fractions: the shortest span that
 /// whole multiples of both fill.
 pub fn Rational::lcm(self : Rational, other : Rational) -> Rational? {
   guard self.num > 0L && other.num > 0L else { return None }
   // For reduced fractions, lcm(p/q, r/s) = lcm(p, r) / gcd(q, s).
-  checked_mul(self.num / gcd(self.num, other.num), other.num).map(num => {
-    Rational(num, gcd(self.den, other.den))
+  let an = self.num.reinterpret_as_uint64()
+  let bn = other.num.reinterpret_as_uint64()
+  let q = an / gcd_u64(an, bn)
+  if q > INT64_MAX_U64 / bn {
+    return None
+  }
+  let den = gcd_u64(
+    self.den.reinterpret_as_uint64(),
+    other.den.reinterpret_as_uint64(),
+  )
+  Some({
+    num: (q * bn).reinterpret_as_int64(),
+    den: den.reinterpret_as_int64(),
   })
 }
 
