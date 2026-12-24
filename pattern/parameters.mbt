@@ -96,6 +96,12 @@ pub fn Probability::value(self : Probability) -> Double {
 }
 
 ///|
+/// 53-bit threshold in `[0, 2^53]` for deterministic `@random` gate checks.
+pub fn Probability::u53_threshold(self : Probability) -> UInt64 {
+  @random.u53_threshold(self.value)
+}
+
+///|
 /// Why a `Scramble` configuration is invalid.
 #derive(Eq, Debug)
 pub(all) suberror ScrambleError {

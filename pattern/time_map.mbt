@@ -136,6 +136,26 @@ fn Placement::segment(self : Placement) -> TimeSegment {
 }
 
 ///|
+fn scramble_slot_offset(
+  cycle~ : Int64,
+  slot~ : Int64,
+  slots~ : Int64,
+  threshold~ : UInt64,
+  seed~ : Int32,
+) -> Int64 {
+  if threshold == 0UL {
+    return 0L
+  }
+  let base = slot * 2L
+  if threshold < 1UL << 53 &&
+    @random.draw_pair_u53(seed~, first=cycle, second=base) >= threshold {
+    return 0L
+  }
+  let draw = @random.draw_pair_u53(seed~, first=cycle, second=base + 1L)
+  @clock_grid.scramble_target(draw, slots) - slot
+}
+
+///|
 fn TimeMap::segment_at(
   self : TimeMap,
   anchor : Int64,
@@ -166,11 +186,11 @@ fn TimeMap::segment_at(
       )
     ScrambleSlots(scramble) => {
       let slots = scramble.slots.to_int64()
-      let offset = @clock_grid.scramble_slot_offset(
+      let offset = scramble_slot_offset(
         cycle=anchor,
         slot=slot.to_int64(),
         slots~,
-        threshold=@random.u53_threshold(scramble.probability.value()),
+        threshold=scramble.probability.u53_threshold(),
         seed=scramble.seed,
       )
       Scaled(rate_num=slots, rate_den=slots, offset~, anchor~)
@@ -243,11 +263,11 @@ fn TimeSegment::convert_span(
 fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
   match (self, children) {
     (LoopCycles(span), _) => Some(Period::whole(span.cycles))
-    (ScrambleSlots(scramble), _) =>
+    (ScrambleSlots(scramble), Some(children)) =>
       if scramble.is_identity() {
-        children
+        Some(children)
       } else {
-        None
+        children.lcm(Period::one())
       }
     (_, None) => None
     (Affine(at), Some(children)) =>

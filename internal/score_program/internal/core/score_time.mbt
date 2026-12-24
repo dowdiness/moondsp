@@ -13,7 +13,7 @@ using @clock_grid {
   compare_slot,
   rotation,
   loop_offset,
-  scramble_slot_offset,
+  scramble_target,
   uniform_slot_index,
 }
 
@@ -120,4 +120,24 @@ fn enter_slot(
   let cycle = position.cycle(before)
   retime(position, rate_num=total, rate_den=width, offset=-start, anchor=cycle)
   lo
+}
+
+///|
+fn scramble_slot_offset(
+  cycle~ : Int64,
+  slot~ : Int64,
+  slots~ : Int64,
+  threshold~ : UInt64,
+  seed~ : Int32,
+) -> Int64 {
+  if threshold == 0UL {
+    return 0L
+  }
+  let base = slot * 2L
+  if threshold < 1UL << 53 &&
+    @random.draw_pair_u53(seed~, first=cycle, second=base) >= threshold {
+    return 0L
+  }
+  let draw = @random.draw_pair_u53(seed~, first=cycle, second=base + 1L)
+  scramble_target(draw, slots) - slot
 }

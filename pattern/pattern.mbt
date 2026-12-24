@@ -340,7 +340,11 @@ pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {
 pub fn[A] Pat::scramble(self : Pat[A], scramble : Scramble) -> Pat[A] {
   let map = TimeMap::ScrambleSlots(scramble)
   let period = map.period(self.metadata.period)
-  let repeat_period = map.period(self.metadata.repeat_period)
+  let repeat_period = if scramble.is_identity() {
+    self.metadata.repeat_period
+  } else {
+    None
+  }
   if self.body is Silence {
     return make_pat(
       self.append,

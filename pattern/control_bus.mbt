@@ -500,6 +500,7 @@ fn BusSignal::period(self : BusSignal) -> Period? {
     Absent | Const(_) => Some(Period::one())
     Continuous(_, period) => period
     Once(_, _) | Entered(_, _) => None
+    Mapped(ScrambleSlots(scramble), _) if !scramble.is_identity() => None
     Mapped(map, children) =>
       map
       .period(lcm(children.map(child => child.period())))

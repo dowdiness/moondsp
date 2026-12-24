@@ -330,10 +330,7 @@ fn ScoreWriter::emit(
       )
       word(scramble.slots)
       word(scramble.seed)
-      self.pair(
-        @random.u53_threshold(scramble.probability.value()).reinterpret_as_int64(),
-        at,
-      )
+      self.pair(scramble.probability.u53_threshold().reinterpret_as_int64(), at)
       (@build.TAG_SCRAMBLE, seed)
     }
     Ply(c, n) => {
@@ -356,7 +353,7 @@ fn ScoreWriter::emit(
       word(
         child.content.then(@identity.ContentSeed::from_text(salt)).rng_seed(),
       )
-      self.pair(@random.u53_threshold(p.value()).reinterpret_as_int64(), at)
+      self.pair(p.u53_threshold().reinterpret_as_int64(), at)
       (@build.TAG_DEGRADE, seed)
     }
     Every(base, changed, n) => {

@@ -1,29 +1,8 @@
 ///|
-/// Slot offset `target - slot` for `.scramble(slots, p, seed)` at `(cycle, slot)`.
-///
-/// Uses two deterministic draws from `@random.draw_pair_u53`:
-/// - `2 * slot`: jump gate against `threshold` (`@random.u53_threshold(p)`).
-/// - `2 * slot + 1`: target slot in `0..<slots` via `((draw >> 21) * slots) >> 32`.
-///
-/// Returns `0L` when the slot does not jump.
-pub fn scramble_slot_offset(
-  cycle~ : Int64,
-  slot~ : Int64,
-  slots~ : Int64,
-  threshold~ : UInt64,
-  seed~ : Int32,
-) -> Int64 {
-  if threshold == 0UL {
-    return 0L
-  }
-  let base = slot * 2L
-  if threshold < 1UL << 53 &&
-    @random.draw_pair_u53(seed~, first=cycle, second=base) >= threshold {
-    return 0L
-  }
-  let draw = @random.draw_pair_u53(seed~, first=cycle, second=base + 1L)
-  let target = (((draw >> 21) * slots.reinterpret_as_uint64()) >> 32).reinterpret_as_int64()
-  target - slot
+/// Map a 53-bit uniform draw in `[0, 2^53)` to a target slot in `0..<slots`
+/// using `((draw >> 21) * slots) >> 32`.
+pub fn scramble_target(draw : UInt64, slots : Int64) -> Int64 {
+  (((draw >> 21) * slots.reinterpret_as_uint64()) >> 32).reinterpret_as_int64()
 }
 
 ///|
