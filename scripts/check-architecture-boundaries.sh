@@ -140,7 +140,7 @@ check_manifest \
 check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/(control|pitch))$'
 # `score` imports leaf `rhythm` for `PatternExprKind::Euclid` and leaf `identity`
 # so `PatternExpr` evaluates through `@pattern.PatternDoc` without `mini`.
-check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(control|identity|pattern|rhythm|score/sound|time))$'
+check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(control|identity|internal/clock_grid|pattern|random|rhythm|score/sound|time))$'
 check_manifest \
   "song/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
@@ -195,7 +195,7 @@ check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(contr
 check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
 # The native probe of the transport and DSP hot-path operations, and of the
 # #458 voice measured from `dsp`'s parts.
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|rhythm|random|scripts/float_study/hit_voice|time|transport))$'
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|pattern|rhythm|random|score|scripts/float_study/hit_voice|time|transport))$'
 # The #458 measurements' voice (docs/performance/float-study): `dsp` and no
 # other moondsp package, so a board bench can copy it beside a copy of `dsp`.
 check_manifest "scripts/float_study/hit_voice/moon.pkg" '^(dowdiness/moondsp/dsp)$'

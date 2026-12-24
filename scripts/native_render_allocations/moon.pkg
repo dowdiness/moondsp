@@ -4,6 +4,8 @@ import {
   "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/random",
   "dowdiness/moondsp/scripts/float_study/hit_voice",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/score",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
 }

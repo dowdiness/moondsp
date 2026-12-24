@@ -1,0 +1,581 @@
+///|
+fn assert_controls_parity(
+  actual : @pattern.ControlMap,
+  expected : @pattern.ControlMap,
+  label : String,
+) -> Unit raise {
+  let act_entries = actual.entries()
+  let exp_entries = expected.entries()
+  if act_entries.length() != exp_entries.length() {
+    fail(
+      "\{label}: control count mismatch: actual=\{act_entries.length()}, expected=\{exp_entries.length()}",
+    )
+  }
+  for pair in exp_entries {
+    let (key, exp_val) = pair
+    match actual.get(key) {
+      None => fail("\{label}: missing control \{key} (expected \{exp_val})")
+      Some(act_val) => {
+        let diff = (act_val - exp_val).abs()
+        if diff > 1.0e-12 {
+          fail(
+            "\{label}: control \{key} mismatch: actual=\{act_val}, expected=\{exp_val}",
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
+fn assert_vm_parity(
+  expr : PatternExpr,
+  span : @time.Span,
+  label~ : String = "parity",
+) -> Unit raise {
+  let expected = expr.to_snapshot().query(span)
+  let prog = VmProgram::compile(expr)
+  let vm = TransformVM()
+  let actual = vm.query_events(prog, span, capacity=1024)
+  if actual.length() != expected.length() {
+    fail(
+      "\{label}: event count mismatch: actual=\{actual.length()}, expected=\{expected.length()}",
+    )
+  }
+  for i in 0..<expected.length() {
+    let act = actual[i]
+    let exp = expected[i].event()
+    let exp_whole = match exp.whole {
+      Some(w) => w
+      None => fail("\{label}[\{i}]: expected whole=Some, got None")
+    }
+    if act.whole != exp_whole {
+      fail(
+        "\{label}[\{i}]: whole mismatch: actual=\{act.whole}, expected=\{exp_whole}",
+      )
+    }
+    if act.part != exp.part {
+      fail(
+        "\{label}[\{i}]: part mismatch: actual=\{act.part}, expected=\{exp.part}",
+      )
+    }
+    if act.value.note != exp.value.note {
+      fail(
+        "\{label}[\{i}]: note mismatch: actual=\{act.value.note.sound.name()}@\{act.value.note.pitch}, expected=\{exp.value.note.sound.name()}@\{exp.value.note.pitch}",
+      )
+    }
+    assert_controls_parity(
+      act.value.controls,
+      exp.value.controls,
+      "\{label}[\{i}]",
+    )
+  }
+}
+
+///|
+fn span_cycles(a : Int32, b : Int32) -> @time.Span {
+  @time.Span::cycles(a, b)
+}
+
+///|
+fn span_rat(an : Int64, ad : Int64, bn : Int64, bd : Int64) -> @time.Span raise {
+  @time.Span(@time.Rational::checked(an, ad), @time.Rational::checked(bn, bd))
+}
+
+///|
+fn ts(n : Int64, d : Int64) -> @pattern.TimeScale raise {
+  @pattern.TimeScale(@time.Rational::checked(n, d))
+}
+
+///|
+fn sound_by_name(name : String) -> @sound.Sound raise {
+  match sound(name).expr().kind {
+    Play(n) => n.sound
+    _ => fail("unexpected")
+  }
+}
+
+///|
+fn play_expr(name : String, pitch~ : Double = 60.0) -> PatternExpr raise {
+  sound(name, pitch~).expr()
+}
+
+///|
+fn seq_expr(items : Array[PatternExpr]) -> PatternExpr {
+  PatternExpr(Combine(Sequence(ReadOnlyArray::from_array(items))))
+}
+
+///|
+fn stack_expr(items : Array[PatternExpr]) -> PatternExpr {
+  PatternExpr(Combine(Stack(ReadOnlyArray::from_array(items))))
+}
+
+///|
+test "TransformVM parity: Play, Chord, Silence, Sequence, Stack, Weighted" {
+  let s02 = span_cycles(0, 2)
+  let s_frac = span_rat(1L, 3L, 5L, 3L)
+
+  let kick = play_expr("bd")
+  let snare = play_expr("sd", pitch=64.0)
+  let hat = play_expr("hh", pitch=72.0)
+  let chord = PatternExpr(
+    Chord(sound_by_name("ping"), ReadOnlyArray::from_array([60, 64, 67])),
+  )
+  let silence = PatternExpr(Combine(Silence))
+
+  assert_vm_parity(kick, s02, label="play")
+  assert_vm_parity(chord, s02, label="chord")
+  assert_vm_parity(silence, s02, label="silence")
+
+  let seq = seq_expr([kick, snare, silence, hat])
+  assert_vm_parity(seq, s02, label="seq")
+  assert_vm_parity(seq, s_frac, label="seq_frac")
+
+  let stacked = stack_expr([seq, chord])
+  assert_vm_parity(stacked, s02, label="stack")
+  assert_vm_parity(stacked, s_frac, label="stack_frac")
+
+  let weighted = PatternExpr(
+    Combine(Weighted(@pattern.WeightedSlots([(kick, 2), (snare, 1), (hat, 3)]))),
+  )
+  assert_vm_parity(weighted, s02, label="weighted")
+  assert_vm_parity(weighted, s_frac, label="weighted_frac")
+}
+
+///|
+test "TransformVM parity: Fast, Slow, Reverse, Iter, LoopCycle, Scramble, Ply, Euclid, Every" {
+  let s04 = span_cycles(0, 4)
+  let s_frac = span_rat(1L, 4L, 11L, 4L)
+  let base = seq_expr([
+    play_expr("bd", pitch=60.0),
+    play_expr("sd", pitch=62.0),
+    play_expr("hh", pitch=64.0),
+    play_expr("cp", pitch=67.0),
+  ])
+
+  let fast_e = PatternExpr(Combine(Fast(base, ts(3L, 2L))))
+  assert_vm_parity(fast_e, s04, label="fast_3_2")
+  assert_vm_parity(fast_e, s_frac, label="fast_3_2_frac")
+
+  let slow_e = PatternExpr(Combine(Slow(base, ts(5L, 2L))))
+  assert_vm_parity(slow_e, s04, label="slow_5_2")
+  assert_vm_parity(slow_e, s_frac, label="slow_5_2_frac")
+
+  let rev_e = PatternExpr(Combine(Reverse(base)))
+  assert_vm_parity(rev_e, s04, label="reverse")
+  assert_vm_parity(rev_e, s_frac, label="reverse_frac")
+
+  let nested_rev = PatternExpr(
+    Combine(Reverse(PatternExpr(Combine(Fast(rev_e, ts(2L, 1L)))))),
+  )
+  assert_vm_parity(nested_rev, s_frac, label="nested_reverse_fast")
+
+  let iter_e = PatternExpr(Combine(Iter(base, @time.CycleCount(4))))
+  assert_vm_parity(iter_e, s04, label="iter_4")
+  assert_vm_parity(iter_e, s_frac, label="iter_4_frac")
+
+  let loop_e = PatternExpr(
+    Combine(LoopCycle(iter_e, @time.CycleLoop(1, cycles=@time.CycleCount(2)))),
+  )
+  assert_vm_parity(loop_e, s04, label="loop_cycle")
+  assert_vm_parity(loop_e, span_cycles(-1, 3), label="loop_cycle_neg")
+
+  let scramble_e = PatternExpr(
+    Combine(
+      Scramble(
+        base,
+        @pattern.Scramble(4, probability=@pattern.Probability(0.6), seed=12345),
+      ),
+    ),
+  )
+  assert_vm_parity(scramble_e, s04, label="scramble")
+  assert_vm_parity(scramble_e, s_frac, label="scramble_frac")
+
+  let ply_e = PatternExpr(Combine(Ply(base, @pattern.PlyCount(3))))
+  assert_vm_parity(ply_e, span_cycles(0, 2), label="ply_3")
+  assert_vm_parity(
+    PatternExpr(Combine(Reverse(ply_e))),
+    s_frac,
+    label="reverse_ply_3",
+  )
+
+  let euclid_e = PatternExpr(
+    Combine(
+      Euclid(
+        play_expr("bd"),
+        @rhythm.Rhythm::euclid(pulses=5, steps=8, rotation=2),
+      ),
+    ),
+  )
+  assert_vm_parity(euclid_e, span_cycles(0, 2), label="euclid_5_8_2")
+  assert_vm_parity(euclid_e, s_frac, label="euclid_5_8_2_frac")
+
+  let every_e = PatternExpr(Combine(Every(base, rev_e, @time.CycleCount(3))))
+  assert_vm_parity(every_e, span_cycles(0, 6), label="every_3")
+  assert_vm_parity(every_e, s_frac, label="every_3_frac")
+}
+
+///|
+test "TransformVM parity: Degrade exact ContentSeed matching across combinators" {
+  let s04 = span_cycles(0, 4)
+  let base = seq_expr([
+    play_expr("bd", pitch=60.0),
+    play_expr("sd", pitch=62.0),
+    play_expr("hh", pitch=64.0),
+  ])
+  let p = @pattern.Probability(0.5)
+
+  // Default seed (derived from ContentSeed)
+  let deg_default = PatternExpr(Combine(Degrade(base, p, None)))
+  assert_vm_parity(deg_default, s04, label="degrade_default")
+
+  // Explicit step seed
+  let deg_step = PatternExpr(Combine(Degrade(base, p, Some(7))))
+  assert_vm_parity(deg_step, s04, label="degrade_step_7")
+
+  // Degrade after Euclid + Fast + Reverse + Ply
+  let euclid = PatternExpr(
+    Combine(
+      Euclid(
+        play_expr("hh"),
+        @rhythm.Rhythm::euclid(pulses=3, steps=8, rotation=1),
+      ),
+    ),
+  )
+  let complex_deg = PatternExpr(
+    Combine(
+      Degrade(
+        PatternExpr(
+          Combine(
+            Reverse(
+              PatternExpr(
+                Combine(
+                  Ply(
+                    PatternExpr(Combine(Fast(euclid, ts(2L, 1L)))),
+                    @pattern.PlyCount(2),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        p,
+        None,
+      ),
+    ),
+  )
+  assert_vm_parity(complex_deg, span_cycles(0, 3), label="degrade_complex")
+
+  // Nested degrades
+  let nested_deg = PatternExpr(
+    Combine(
+      Degrade(
+        PatternExpr(Combine(Degrade(base, @pattern.Probability(0.3), Some(1)))),
+        @pattern.Probability(0.4),
+        Some(2),
+      ),
+    ),
+  )
+  assert_vm_parity(nested_deg, s04, label="degrade_nested")
+}
+
+///|
+test "TransformVM parity: Jux, Instruments, Slice" {
+  let s02 = span_cycles(0, 2)
+  let s_frac = span_rat(1L, 6L, 11L, 6L)
+
+  let base = seq_expr([
+    play_expr("bd", pitch=60.0),
+    play_expr("sd", pitch=64.0),
+    play_expr("hh", pitch=67.0),
+  ])
+
+  // Jux: base pan(-1.0) + changed pan(1.0)
+  let jux_e = PatternExpr(Jux(base, PatternExpr(Combine(Reverse(base)))))
+  assert_vm_parity(jux_e, s02, label="jux")
+  assert_vm_parity(jux_e, s_frac, label="jux_frac")
+
+  // Jux with inner pan (outer jux pan must override inner pan)
+  let inner_pan = PatternExpr(SetControl(base, Common(Pan), 0.25))
+  let jux_override = PatternExpr(
+    Jux(inner_pan, PatternExpr(Combine(Fast(inner_pan, ts(2L, 1L))))),
+  )
+  assert_vm_parity(jux_override, s02, label="jux_pan_override")
+
+  // Instruments with sequence + Silence fallback
+  let voices : PatternTree[@sound.Sound] = Combine(
+    Sequence(
+      ReadOnlyArray::from_array([
+        Leaf(sound_by_name("ping")),
+        Combine(Silence),
+        Leaf(sound_by_name("ping")),
+      ]),
+    ),
+  )
+  let inst_e = PatternExpr(Instruments(base, voices))
+  assert_vm_parity(inst_e, s02, label="instruments_fallback")
+  assert_vm_parity(
+    PatternExpr(Combine(Reverse(inst_e))),
+    s02,
+    label="reverse_instruments",
+  )
+
+  // Nested Instruments (outer wins when present, falls back to inner)
+  let outer_voices : PatternTree[@sound.Sound] = Combine(
+    Sequence(
+      ReadOnlyArray::from_array([Leaf(sound_by_name("cp")), Combine(Silence)]),
+    ),
+  )
+  let nested_inst = PatternExpr(Instruments(inst_e, outer_voices))
+  assert_vm_parity(nested_inst, s02, label="instruments_nested")
+
+  // Slice: indices drive timing, body provides sound/pitch/controls
+  let slice_body = PatternExpr(
+    SetControl(
+      PatternExpr(SetControl(play_expr("bd", pitch=60.0), Common(Gain), 0.8)),
+      Common(LowpassCutoff),
+      1200.0,
+    ),
+  )
+  let slice_indices : PatternTree[Int32] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(0), Leaf(2), Leaf(3), Leaf(1)])),
+  )
+  let slice_e = PatternExpr(
+    SetControl(
+      PatternExpr(Slice(slice_body, slice_indices, 4)),
+      Common(Gain),
+      0.5,
+    ),
+  )
+  assert_vm_parity(slice_e, s02, label="slice_4")
+  assert_vm_parity(slice_e, s_frac, label="slice_4_frac")
+
+  // Slice wrapping Instruments
+  let slice_of_inst = PatternExpr(Slice(inst_e, slice_indices, 4))
+  assert_vm_parity(slice_of_inst, s02, label="slice_of_instruments")
+}
+
+///|
+test "TransformVM parity: SetControl and ModulateControl (all 7 SignalShapes + discrete + nesting)" {
+  let s02 = span_cycles(0, 2)
+  let base = seq_expr([
+    play_expr("ping", pitch=60.0),
+    play_expr("ping", pitch=64.0),
+    play_expr("ping", pitch=67.0),
+    play_expr("ping", pitch=72.0),
+  ])
+
+  // Static Override + Multiply nesting
+  let nested_ctrl = PatternExpr(
+    SetControl(
+      PatternExpr(
+        SetControl(
+          PatternExpr(
+            SetControl(
+              PatternExpr(SetControl(base, Common(Gain), 0.5)),
+              Common(LowpassCutoff),
+              800.0,
+            ),
+          ),
+          Common(Gain),
+          0.4,
+        ),
+      ),
+      Common(LowpassCutoff),
+      2000.0,
+    ),
+  )
+  assert_vm_parity(nested_ctrl, s02, label="set_ctrl_nesting")
+
+  // All 7 SignalShapes at non-unit rate, both forward and reversed
+  for shape in SignalShape::all() {
+    let mod_e = PatternExpr(
+      ModulateControl(
+        base,
+        Leaf(Signal(shape, low=200.0, high=2200.0, rate=ts(3L, 2L))),
+        Common(LowpassCutoff),
+      ),
+    )
+    assert_vm_parity(mod_e, s02, label="signal_\{shape.name()}")
+    assert_vm_parity(
+      PatternExpr(Combine(Reverse(mod_e))),
+      s02,
+      label="signal_rev_\{shape.name()}",
+    )
+  }
+
+  // Discrete PatternTree[ControlInput] on Multiply (Gain) and Override (Pan)
+  let disc_gain : PatternTree[ControlInput] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(Value(0.25)), Leaf(Value(0.75))])),
+  )
+  let disc_pan : PatternTree[ControlInput] = Combine(
+    Sequence(
+      ReadOnlyArray::from_array([
+        Leaf(Value(-0.5)),
+        Combine(Silence),
+        Leaf(Value(0.5)),
+      ]),
+    ),
+  )
+  let multi_ctrl = PatternExpr(
+    ModulateControl(
+      PatternExpr(
+        ModulateControl(
+          PatternExpr(SetControl(base, Common(Gain), 0.8)),
+          disc_gain,
+          Common(Gain),
+        ),
+      ),
+      disc_pan,
+      Common(Pan),
+    ),
+  )
+  assert_vm_parity(multi_ctrl, s02, label="discrete_ctrl_layers")
+
+  // Static Gain + Continuous Signal Gain (must multiply!)
+  let mixed_mul = PatternExpr(
+    ModulateControl(
+      PatternExpr(SetControl(base, Common(Gain), 0.5)),
+      Leaf(Signal(Sine, low=0.2, high=1.0, rate=ts(1L, 1L))),
+      Common(Gain),
+    ),
+  )
+  assert_vm_parity(mixed_mul, s02, label="mixed_static_and_signal_gain")
+
+  // Outer Static Cutoff overrides Inner Continuous Signal Cutoff
+  let outer_static_inner_sig = PatternExpr(
+    SetControl(
+      PatternExpr(
+        ModulateControl(
+          base,
+          Leaf(Signal(Saw, low=200.0, high=2000.0, rate=ts(1L, 1L))),
+          Common(LowpassCutoff),
+        ),
+      ),
+      Common(LowpassCutoff),
+      1000.0,
+    ),
+  )
+  assert_vm_parity(
+    outer_static_inner_sig,
+    s02,
+    label="outer_static_overrides_inner_signal",
+  )
+
+  // Outer Continuous Signal Cutoff overrides Inner Static Cutoff
+  let outer_sig_inner_static = PatternExpr(
+    ModulateControl(
+      PatternExpr(SetControl(base, Common(LowpassCutoff), 1000.0)),
+      Leaf(Signal(Saw, low=200.0, high=2000.0, rate=ts(1L, 1L))),
+      Common(LowpassCutoff),
+    ),
+  )
+  assert_vm_parity(
+    outer_sig_inner_static,
+    s02,
+    label="outer_signal_overrides_inner_static",
+  )
+}
+
+///|
+test "TransformVM: SourceAnchors, Reference, and Song placement" {
+  let epoch = @identity.SourceEpoch::SourceEpoch(1L)
+  let atom = @identity.SourceAtomId::SourceAtomId(epoch, 10L)
+  let signal_atom = @identity.SourceAtomId::SourceAtomId(epoch, 20L)
+  let def_id = @identity.DefinitionId::DefinitionId(epoch, 40L)
+  let ref_id = @identity.ReferenceId::ReferenceId(epoch, 50L)
+  let bind_id = @identity.ReferenceBindingId::ReferenceBindingId(epoch, 60L)
+
+  let chord = PatternExpr(
+    Chord(@sound.default_sound, ReadOnlyArray::from_array([60, 64, 67])),
+  )
+  let ref_site = @identity.PatternNodeId::from_string("ref:lead:0")
+  let ref_expr = PatternExpr(Reference(ref_site, chord, label=Some("lead")))
+  let modulated = PatternExpr(
+    ModulateControl(
+      ref_expr,
+      Leaf(Signal(Sine, low=-1.0, high=1.0, rate=@pattern.TimeScale::unit())),
+      Common(Pan),
+    ),
+  )
+
+  let anchors = SourceAnchors()
+  anchors.attach_atom(chord, atom)
+  anchors.attach_binding(
+    ref_expr,
+    ReferenceBinding(definition_id=def_id, reference=ref_id, binding=bind_id),
+  )
+  anchors.attach_signal(modulated, signal_atom)
+
+  let prog = VmProgram::compile(modulated, anchors~)
+  let vm = TransformVM()
+  let events = vm.query_events(prog, span_cycles(0, 1))
+  assert_eq(events.length(), 3)
+  for ev in events {
+    assert_eq(ev.atom, Some(atom))
+    assert_eq(ev.refs.length(), 1)
+    assert_eq(ev.refs[0].node_id, ref_site)
+    assert_eq(ev.refs[0].label, Some("lead"))
+    assert_true(ev.refs[0].binding is Some(_))
+  }
+  assert_eq(prog.buses.length(), 1)
+  assert_eq(prog.buses[0].source, Some(signal_atom))
+
+  // Song placement (2 sections with rate, repeating)
+  let sec_a = play_expr("bd")
+  let sec_b = seq_expr([play_expr("sd"), play_expr("hh")])
+  let song_prog = VmProgram::compile_song(
+    [
+      VmSongSection(
+        start=@time.Rational::zero(),
+        end=@time.Rational::from_int(2),
+        rate=ts(1L, 1L),
+        root=sec_a,
+      ),
+      VmSongSection(
+        start=@time.Rational::from_int(2),
+        end=@time.Rational::from_int(4),
+        rate=ts(2L, 1L),
+        root=sec_b,
+      ),
+    ],
+    @time.Rational::from_int(4),
+    repeat=true,
+  )
+  let song_events = vm.query_events(song_prog, span_cycles(0, 6))
+  // [0,2): 2 bd; [2,4): 2 cycles * rate 2 * 2 notes = 8 events; [4,6): repeated 2 bd => 12 events
+  assert_eq(song_events.length(), 12)
+  assert_eq(song_events[0].whole, span_cycles(0, 1))
+  assert_eq(song_events[10].whole, span_cycles(4, 5))
+  assert_eq(song_events[11].whole, span_cycles(5, 6))
+}
+
+///|
+test "TransformVM: compile-time budget verification and static_cost_per_cycle" {
+  // Exceeding MAX_VM_DEGRADES (8) must fail at compile time
+  let mut expr = play_expr("bd")
+  let p = @pattern.Probability(0.5)
+  for i in 0..<=MAX_VM_DEGRADES {
+    expr = PatternExpr(Combine(Degrade(expr, p, Some(i))))
+  }
+  let mut got_err : VmCompileError? = None
+  ignore(VmProgram::compile(expr)) catch {
+    err => got_err = Some(err)
+  }
+  assert_eq(got_err, Some(DegradeDepthExceeded(MAX_VM_DEGRADES + 1)))
+
+  // static_cost_per_cycle reflects Fast / Sequence / Stack multipliers
+  let cost_expr = PatternExpr(
+    Combine(
+      Fast(
+        stack_expr([
+          seq_expr([play_expr("bd"), play_expr("sd")]),
+          play_expr("hh"),
+        ]),
+        ts(2L, 1L),
+      ),
+    ),
+  )
+  let prog = VmProgram::compile(cost_expr)
+  assert_eq(prog.static_cost_per_cycle, 6)
+}
