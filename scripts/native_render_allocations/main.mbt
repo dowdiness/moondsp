@@ -598,12 +598,28 @@ fn probe_euclid_random() -> Double {
 /// for native zero-allocation auditing.
 fn probe_rational() -> Double {
   let mut acc = @time.Rational(1L, 3L)
-  let wide_a = @time.Rational(3000000001L, 4000000002L)
-  let wide_b = @time.Rational(5000000003L, 6000000004L)
+  let wide_a = @time.Rational(4000000000000000001L, 15L)
+  let wide_b = @time.Rational(4000000000000000001L, 10L)
   let half = @time.Rational(1L, 2L)
   let mut sum = 0.0
   for i in 1..<64 {
     let step = @time.Rational(i.to_int64(), (i + 7).to_int64())
+    if i % 8 == 0 {
+      acc = half
+    }
+    let checked = try {
+      let x = @time.Rational::checked(i.to_int64(), (i + 7).to_int64())
+      x
+      .add_checked(half)
+      .sub_checked(step)
+      .mul_checked(step)
+      .div_checked(half)
+      .neg_checked()
+      .reciprocal_checked()
+    } catch {
+      _ => half
+    }
+    sum = sum + checked.to_double()
     let added = acc + step
     let subbed = added - @time.Rational(1L, 5L)
     let mulled = subbed * @time.Rational(3L, 4L)

@@ -187,7 +187,15 @@ REQUIRED_BY_TYPE = (
     ("3dsp", "12StepSmoother", ("tick",)),
     ("3dsp", "4Ramp", ("tick", "set__target")),
     ("10hit__voice", "8HitVoice", ("strike", "tick", "render")),
-    ("4time", "8Rational", ("Rational", "floor", "ceil", "reciprocal", "lcm")),
+    (
+        "4time",
+        "8Rational",
+        (
+            "Rational", "floor", "ceil", "reciprocal", "lcm", "checked",
+            "add__checked", "sub__checked", "mul__checked", "div__checked",
+            "neg__checked", "reciprocal__checked",
+        ),
+    ),
 )
 
 NON_ALLOCATING = {
