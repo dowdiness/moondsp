@@ -74,21 +74,21 @@ fn rendered(
 
 ///|
 /// A dry layer that sounds alone measures what the mix would without it.
-fn assert_level(level : LayerLevel, stats : Stats) -> Unit raise {
-  assert_eq(level.frames, stats.frames)
-  assert_eq(level.onsets, stats.onsets)
-  assert_eq(level.leading_silence, stats.leading_silence)
+fn assert_level(level : Level, expected : Level) -> Unit raise {
+  assert_eq(level.frames, expected.frames)
+  assert_eq(level.onsets, expected.onsets)
+  assert_eq(level.leading_silence, expected.leading_silence)
   // The mix rounds each sample to a Float, and a layer does not.
-  assert_true((level.peak - stats.peak).abs() < 2.4e-7)
-  assert_true((level.rms - stats.rms).abs() < 2.4e-7)
+  assert_true((level.peak - expected.peak).abs() < 2.4e-7)
+  assert_true((level.rms - expected.rms).abs() < 2.4e-7)
 }
 
 ///|
 fn assert_layer(layer : Layer, reference : Rendering) -> Unit raise {
-  assert_level(layer.level, reference.stats)
+  assert_level(layer.level, reference.stats.level)
   assert_eq(layer.sections.length(), reference.sections.length())
   for i, section in reference.sections {
-    assert_level(layer.sections[i], section.stats)
+    assert_level(layer.sections[i], section.stats.level)
   }
   match (layer.brightness, reference.stats.brightness) {
     (Some(a), Some(b)) => assert_true((a / b - 1.0).abs() < 1.0e-3)
@@ -124,10 +124,10 @@ test "a release never turns the next part into a silent layer warning" {
     ending=KeepPlaying(Cycles(1)),
     layers=true,
   )
-  assert_eq(ring.stats.onsets, 0)
+  assert_eq(ring.stats.level.onsets, 0)
   assert_eq(ring.sections.map(section => section.part), ["first"])
   assert_true(ring.layers[0].silent.is_empty())
-  assert_eq(next.stats.onsets, 1)
+  assert_eq(next.stats.level.onsets, 1)
   assert_eq(next.sections.map(section => section.part), ["first", "next"])
   assert_eq(next.layers[0].silent.map(run => run.map(run => run.part.name)), [
     Some("next"),
@@ -155,10 +155,10 @@ test "a release keeps the compiled gate, controls and effects without ducking on
   assert_true(ring.samples[48000:].any(s => s.abs() > 0.001))
   assert_true(ring.samples[:48000] == next.samples[:48000])
   assert_true(ring.samples[48000:] != next.samples[48000:])
-  assert_eq(ring.layers[0].level.onsets, reference.stats.onsets)
+  assert_eq(ring.layers[0].level.onsets, reference.stats.level.onsets)
   assert_eq(ring.layers[1].level.onsets, 0)
-  assert_eq(ring.stats.onsets, 2)
-  assert_eq(next.stats.onsets, 3)
+  assert_eq(ring.stats.level.onsets, 2)
+  assert_eq(next.stats.level.onsets, 3)
 }
 
 ///|
@@ -198,7 +198,7 @@ test "prop: a pattern renders exactly its cycles at its tempo, then the tail" {
         _ => return false
       }
       let frames = cycles * 4 * 60 * RATE / bpm + tenths * RATE / 10
-      r.stats.frames == frames &&
+      r.stats.level.frames == frames &&
       r.tail_frames == tenths * RATE / 10 &&
       r.sections.is_empty() &&
       r.bpm == bpm.to_double()
@@ -318,11 +318,15 @@ test "prop: a song's sections are its parts in order, tiling the song up to the 
           ok
         })
       tiled &&
-      r.stats.frames == start + tenths * RATE / 10 &&
-      r.sections.fold(init=0, (n, s) => n + s.stats.onsets) == r.stats.onsets &&
+      r.stats.level.frames == start + tenths * RATE / 10 &&
+      r.sections.fold(init=0, (n, s) => n + s.stats.level.onsets) ==
+      r.stats.level.onsets &&
       r.sections.all(s => {
         s.stats ==
-        Stats::analyze(r.samples[s.start * 2:s.end * 2], onsets=s.stats.onsets)
+        Stats::analyze(
+          r.samples[s.start * 2:s.end * 2],
+          onsets=s.stats.level.onsets,
+        )
       })
     }),
     max_success=5,
@@ -362,8 +366,8 @@ test "prop: onsets count every note played, each chord tone once" {
         ("bpm(240);\ns(\"bd*\{n}\")", 1)
       }
       let r = rendered(text, bank, cycles~) catch { _ => return false }
-      r.stats.onsets == n * cycles * per_event &&
-      (r.stats.notes_per_second(RATE) -
+      r.stats.level.onsets == n * cycles * per_event &&
+      (r.stats.level.notes_per_second(RATE) -
       (n * cycles * per_event).to_double() / cycles.to_double()).abs() <
       1.0e-9
     }),
@@ -419,7 +423,7 @@ test "prop: cycles that cut a song short keep only the parts begun, cut at the e
         }
         start += s.1 * cycle
       }
-      r.stats.frames == end &&
+      r.stats.level.frames == end &&
       r.sections.map(s => (s.part, s.name, s.start, s.end)) == kept
     }),
     max_success=6,
@@ -526,7 +530,7 @@ test "section end past Int32::max_value or transport horizon clamps cleanly" {
     (c : OversizedSectionClampCase) => {
       let r = rendered(c.source(), bank, cycles=c.render_cycles.0)
       let expected_frames = RATE * c.render_cycles.0
-      assert_eq(r.stats.frames, expected_frames)
+      assert_eq(r.stats.level.frames, expected_frames)
       assert_eq(r.sections.length(), 1)
       assert_eq(r.sections[0].part, "p")
       assert_eq(r.sections[0].name, "a")

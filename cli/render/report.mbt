@@ -20,29 +20,22 @@ fn level_json(level : Double) -> Json {
 }
 
 ///|
-fn Stats::to_json(self : Stats) -> Json {
+fn Level::fields(self : Level) -> Map[String, Json] {
   {
     "peak_dbfs": level_json(self.peak),
     "rms_dbfs": level_json(self.rms),
-    "clipped": Json::number(self.clipped.to_double()),
     "leading_silence": Json::number(seconds(self.leading_silence)),
-    "brightness_hz": number_or_null(self.brightness),
     "onsets": Json::number(self.onsets.to_double()),
     "notes_per_second": Json::number(self.notes_per_second(RATE)),
   }
 }
 
 ///|
-fn LayerLevel::fields(self : LayerLevel) -> Map[String, Json] {
-  {
-    "peak_dbfs": level_json(self.peak),
-    "rms_dbfs": level_json(self.rms),
-    "leading_silence": Json::number(seconds(self.leading_silence)),
-    "onsets": Json::number(self.onsets.to_double()),
-    "notes_per_second": Json::number(
-      notes_per_second(self.onsets, self.frames, RATE),
-    ),
-  }
+fn Stats::to_json(self : Stats) -> Json {
+  let fields = self.level.fields()
+  fields["clipped"] = Json::number(self.clipped.to_double())
+  fields["brightness_hz"] = number_or_null(self.brightness)
+  Json::object(fields)
 }
 
 ///|
@@ -128,8 +121,8 @@ pub fn Rendering::to_json(
     },
     "kind": Json::string(kind_name(self.kind)),
     "bpm": Json::number(self.bpm),
-    "seconds": Json::number(seconds(self.stats.frames)),
-    "frames": Json::number(self.stats.frames.to_double()),
+    "seconds": Json::number(seconds(self.stats.level.frames)),
+    "frames": Json::number(self.stats.level.frames.to_double()),
     "tail_frames": Json::number(self.tail_frames.to_double()),
     "stats": self.stats.to_json(),
     "sections": Json::array(
@@ -198,7 +191,7 @@ fn send_text(send : Double?) -> String {
 /// the whole render when there are no sections.
 fn layer_notes_per_second(layer : Layer) -> Double {
   if layer.sections.is_empty() {
-    return notes_per_second(layer.level.onsets, layer.level.frames, RATE)
+    return layer.level.notes_per_second(RATE)
   }
   let active = layer.sections.iter().filter(section => section.onsets > 0)
   let (onsets, frames) = active.fold(init=(0, 0L), (sum, section) => {
@@ -294,7 +287,7 @@ pub fn Rendering::to_lines(
       @cmp.maximum,
     )
   let lines = [
-    "\{path}: \{kind_name(self.kind)}, \{self.bpm} bpm, \{fixed(seconds(self.stats.frames), 2)} s\{destination_suffix}",
+    "\{path}: \{kind_name(self.kind)}, \{self.bpm} bpm, \{fixed(seconds(self.stats.level.frames), 2)} s\{destination_suffix}",
   ]
   if wav is Some(wav_report) && wav_report.normalization is Some(normalization) {
     lines.push(normalization.to_text())
@@ -317,17 +310,17 @@ pub fn Rendering::to_lines(
         name,
         fixed(seconds(from), 2),
         fixed(seconds(to), 2),
-        level_text(s.peak),
-        level_text(s.rms),
+        level_text(s.level.peak),
+        level_text(s.level.rms),
         s.clipped.to_string(),
-        fixed(seconds(s.leading_silence), 2),
+        fixed(seconds(s.level.leading_silence), 2),
         brightness_text(s.brightness),
-        fixed(s.notes_per_second(RATE), 1),
+        fixed(s.level.notes_per_second(RATE), 1),
       ],
       widths,
     )
   }
-  lines.push(stats_row("all", 0, self.stats.frames, self.stats))
+  lines.push(stats_row("all", 0, self.stats.level.frames, self.stats))
   for i, s in self.sections {
     lines.push(stats_row("\{parts[i]} \{s.name}", s.start, s.end, s.stats))
   }

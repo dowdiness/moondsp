@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plays it. To measure one, use `Player::observe_voices`.
 - **Breaking:** renamed `Solo` to `ScoreLayer` and `ScoreInfo::solos` to
   `ScoreInfo::layers` in `mini`.
+- **Breaking:** in `cli/render`, `Stats` holds its peak, RMS, leading silence,
+  frames and onsets in `level`, a `Level` that layers use too.
 
 ### Rearrange slots at random with `.scramble(n, p?, seed?)`
 

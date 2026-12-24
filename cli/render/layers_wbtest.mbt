@@ -137,7 +137,7 @@ test "layer levels include ducking, but not the reverb, the delay or the master"
       cycles=1,
       layers=true,
     )
-    (render.layers[0], render.stats)
+    (render.layers[0], render.stats.level)
   }
   let (dry, dry_mix) = bass("", "", "s(\"~\")")
   let (wet, wet_mix) = bass(
@@ -208,7 +208,7 @@ test "a let inside itself twice, or stolen from, counts only its own notes" {
     ]
   }
   for channel in [0, 1] {
-    let alone = Stats::analyze(side(channel)[:], onsets=0)
+    let alone = Stats::analyze(side(channel)[:], onsets=0).level
     let level = render.layers[channel].level
     assert_true((level.rms - alone.rms).abs() < 1.0e-6)
     assert_true((level.peak - alone.peak).abs() < 1.0e-6)

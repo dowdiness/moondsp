@@ -59,23 +59,24 @@ pub fn EncodedWav::report_for(Self, String) -> WavExportReport
 
 #derive(Eq, @debug.Debug)
 pub struct Layer {
-  level : LayerLevel
+  level : Level
   brightness : Double?
   room : Double?
   delay : Double?
-  sections : ArrayView[LayerLevel]
+  sections : ArrayView[Level]
   // private fields
 }
 pub fn Layer::name(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct LayerLevel {
+pub(all) struct Level {
   frames : Int32
   peak : Double
   rms : Double
   leading_silence : Int32
   onsets : Int32
 }
+pub fn Level::notes_per_second(Self, Int32) -> Double
 
 pub struct Rendering {
   kind : @player.ScoreKind
@@ -104,16 +105,11 @@ pub(all) struct Section {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Stats {
-  frames : Int32
-  peak : Double
-  rms : Double
+  level : Level
   clipped : Int32
-  leading_silence : Int32
   brightness : Double?
-  onsets : Int32
 }
 pub fn Stats::analyze(ArrayView[Float], onsets~ : Int32) -> Self
-pub fn Stats::notes_per_second(Self, Int32) -> Double
 
 pub struct WavExportReport {
   // private fields

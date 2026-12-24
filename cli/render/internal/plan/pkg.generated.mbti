@@ -31,7 +31,7 @@ pub struct FrameWindow {
 
 #derive(Eq, @debug.Debug)
 pub struct PartRun {
-  part_index : Int32
+  index : Int32
   part : @mini.PartOutline
   repetition : Int64
   window : FrameWindow
@@ -40,15 +40,15 @@ pub struct PartRun {
 pub struct RenderSpec {
   tempo : @transport.Tempo
   window : @cuts.Window
-  repeats : Bool
+  run_count : Int32
   first_pass : ArrayView[PartRun]
   layers : ArrayView[@mini.ScoreLayer]
-  parts : ArrayView[@mini.PartOutline]
   // private fields
 }
 pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate, cycles? : @limits.Cycles, ending~ : @render.Ending, layers~ : Bool) -> Self raise BoundsError
-pub fn RenderSpec::complete_runs(Self) -> Iter[PartRun]
-pub fn RenderSpec::repetitions(Self) -> Int32
+pub fn RenderSpec::repeats(Self) -> Bool
+pub fn RenderSpec::run_index(Self, part_index~ : Int32, repetition~ : Int64) -> Int32
+pub fn RenderSpec::runs_of(Self, @mini.ScoreLayer) -> Iter[(Int32, PartRun?)]
 
 // Type aliases
 

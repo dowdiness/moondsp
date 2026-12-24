@@ -32,11 +32,11 @@ test "prop: stats are the peak, RMS, clipped samples and silent frames of the sa
       }
       let mean_square = samples.fold(init=0.0, (a, x) => a + x * x) /
         @cmp.maximum(1, samples.length()).to_double()
-      stats.frames == frames &&
-      stats.peak == samples.fold(init=0.0, (a, x) => a.max(x.abs())) &&
-      (stats.rms - mean_square.sqrt()).abs() < 1.0e-12 &&
+      stats.level.frames == frames &&
+      stats.level.peak == samples.fold(init=0.0, (a, x) => a.max(x.abs())) &&
+      (stats.level.rms - mean_square.sqrt()).abs() < 1.0e-12 &&
       stats.clipped == samples.filter(x => x.abs() > 1.0).length() &&
-      stats.leading_silence == silent
+      stats.level.leading_silence == silent
     }),
     max_success=500,
   )
@@ -155,7 +155,7 @@ test "prop: two tones' brightness is their frequencies weighted by their levels"
 ///|
 test "layer_notes_per_second covers only the sections where the layer plays" {
   let level = (seconds : Int32, onsets : Int32) => {
-    let level : LayerLevel = {
+    let level : Level = {
       frames: seconds * RATE,
       peak: 0.5,
       rms: 0.1,
@@ -164,7 +164,7 @@ test "layer_notes_per_second covers only the sections where the layer plays" {
     }
     level
   }
-  let layer = (whole : LayerLevel, sections : Array[LayerLevel]) => {
+  let layer = (whole : Level, sections : Array[Level]) => {
     let layer : Layer = {
       definition: None,
       level: whole,
@@ -197,19 +197,22 @@ test "prop: levels of stretches cut anywhere add up to the level of the whole" {
     @qc.forall(gen_stereo().zip(@cqc.int_range(0, 40, inclusive=false)), t => {
       let (samples, cut) = t
       let pcm = samples.map(Float::from_double)
-      let level = (from : Int32, to : Int32) => {
-        for i in from..<to; level = no_sound {
-          continue level + Level::sample(i / 2, pcm[i].to_double())
+      let tally = (from : Int32, to : Int32) => {
+        for i in from..<to; tally = no_sound {
+          continue tally + Tally::sample(i / 2, pcm[i].to_double())
         } nobreak {
-          level
+          tally
         }
       }
       let cut = (cut * 2).min(pcm.length())
-      let joined = level(cut, pcm.length()) + level(0, cut)
-      let whole = Stats::analyze(pcm[:], onsets=0)
-      joined.peak == whole.peak &&
-      (joined.rms(whole.frames) - whole.rms).abs() < 1.0e-12 &&
-      joined.first.min(whole.frames) == whole.leading_silence
+      let joined = (tally(cut, pcm.length()) + tally(0, cut)).level(
+        0,
+        pcm.length() / 2,
+        onsets=0,
+      )
+      let whole = Stats::analyze(pcm[:], onsets=0).level
+      (joined.rms - whole.rms).abs() < 1.0e-12 &&
+      joined == { ..whole, rms: joined.rms, }
     }),
     max_success=500,
   )

@@ -84,7 +84,7 @@ async test "stream only frames copied from the last block" {
   let mix = render(source, name => bank.get(name), cycles=Cycles(1), on_onset_json=line => {
     rows.push(line)
   })
-  assert_eq(mix.stats.onsets, 512)
+  assert_eq(mix.stats.level.onsets, 512)
   assert_eq(rows.length(), 512)
   // One more frame admits the downbeat, but not the following hit.
   let more = []
@@ -95,7 +95,7 @@ async test "stream only frames copied from the last block" {
     ending=KeepPlaying(Frames(1)),
     on_onset_json=line => more.push(line),
   )
-  assert_eq(extended.stats.onsets, 513)
+  assert_eq(extended.stats.level.onsets, 513)
   assert_eq(more.length(), 513)
   assert_eq(more[:512], rows[:])
   assert_true(more[512].contains("\"sample\":24000,"))
@@ -126,10 +126,10 @@ async test "the mix, layers, sections and event stream share the same last onset
       layers=true,
       on_onset_json=line => rows.push(line),
     )
-    assert_eq(mix.stats.frames, 24002)
+    assert_eq(mix.stats.level.frames, 24002)
     assert_eq(mix.tail_frames, tail)
-    assert_eq(mix.stats.onsets, count)
-    assert_level(mix.layers[0].level, mix.stats)
+    assert_eq(mix.stats.level.onsets, count)
+    assert_level(mix.layers[0].level, mix.stats.level)
     assert_eq(mix.layers[0].sections.length(), count)
     assert_eq(mix.sections.length(), count)
     assert_eq(mix.sections[0].end, 24002 - tail)
@@ -154,7 +154,7 @@ async test "the rounded downbeat carried from the last block cannot start a rele
     ending=LetRing(Cycles(1)),
     on_onset_json=line => rows.push(line),
   )
-  assert_eq(ring.stats.frames, 188853)
+  assert_eq(ring.stats.level.frames, 188853)
   assert_eq(ring.tail_frames, 94426)
   assert_eq(rows.length(), 1)
   let more = []
@@ -165,7 +165,7 @@ async test "the rounded downbeat carried from the last block cannot start a rele
     ending=KeepPlaying(Cycles(1)),
     on_onset_json=line => more.push(line),
   )
-  assert_eq(next.stats.frames, ring.stats.frames)
+  assert_eq(next.stats.level.frames, ring.stats.level.frames)
   assert_eq(more.length(), 2)
   assert_eq(rows[0], more[0])
   assert_true(more[1].contains("\"sample\":94427,"))
@@ -231,14 +231,14 @@ async test "a nested render owns a separate player and observer" {
         cycles~,
         on_onset_json=line => inner.push(line),
       )
-      assert_eq(nested.stats.onsets, 2)
+      assert_eq(nested.stats.level.onsets, 2)
       assert_eq(inner.length(), 2)
       assert_true(inner[0].contains("\"sound\":\"hh\""))
     }
     lines += 1
   })
   assert_eq(lines, 4)
-  assert_eq(actual.stats.onsets, 4)
+  assert_eq(actual.stats.level.onsets, 4)
   assert_eq(actual.samples, expected.samples)
 }
 
@@ -258,7 +258,7 @@ async test "carried and fresh onsets share the next block without gaps" {
     lines += 1
   })
   assert_eq(lines, 16384)
-  assert_eq(mix.stats.onsets, lines)
+  assert_eq(mix.stats.level.onsets, lines)
 }
 
 ///|
@@ -382,7 +382,7 @@ async test "onset events distinguishes slice bounds while leaving WAV unchanged"
     }),
   )
   assert_eq(disabled.samples, fwd_mix.samples)
-  assert_eq(disabled.stats.onsets, fwd_rows.length())
+  assert_eq(disabled.stats.level.onsets, fwd_rows.length())
   assert_eq(fwd_rows.length(), rev_rows.length())
   guard @json.parse(fwd_rows[0])
     is {
@@ -643,7 +643,7 @@ async test "onset events separates two layers sharing the same sound and pitch w
     rows.push(line)
   })
   assert_eq(traced.samples, plain.samples)
-  assert_eq(traced.stats.onsets, plain.stats.onsets)
+  assert_eq(traced.stats.level.onsets, plain.stats.level.onsets)
   assert_eq(rows.length(), 2)
   guard @json.parse(rows[0])
     is {
@@ -726,7 +726,7 @@ async test "onset events reports part metadata, 1-based repetition, and local se
   let mix = render(source, name => bank.get(name), cycles=Cycles(2), on_onset_json=line => {
     rows.push(line)
   })
-  assert_eq(mix.stats.onsets, 2)
+  assert_eq(mix.stats.level.onsets, 2)
   assert_eq(rows.length(), 2)
   guard @json.parse(rows[0])
     is {
@@ -787,10 +787,10 @@ async test "onset events and section stats distinguish overlapping song parts" {
   assert_eq(mix.sections.length(), 2)
   assert_eq(mix.sections[0].part, "intro")
   assert_eq(mix.sections[0].name, "s1")
-  assert_eq(mix.sections[0].stats.onsets, 2)
+  assert_eq(mix.sections[0].stats.level.onsets, 2)
   assert_eq(mix.sections[1].part, "bridge")
   assert_eq(mix.sections[1].name, "s2")
-  assert_eq(mix.sections[1].stats.onsets, 1)
+  assert_eq(mix.sections[1].stats.level.onsets, 1)
   guard @json.parse(rows[0])
     is {
       "sample": Number(0.0, ..),
@@ -896,8 +896,8 @@ async test "onset events distinguishes part_id entries that share the same displ
   })
   assert_eq(rows.length(), 2)
   assert_eq(mix.sections.length(), 2)
-  assert_eq(mix.sections[0].stats.onsets, 1)
-  assert_eq(mix.sections[1].stats.onsets, 1)
+  assert_eq(mix.sections[0].stats.level.onsets, 1)
+  assert_eq(mix.sections[1].stats.level.onsets, 1)
   guard @json.parse(rows[0])
     is {
       "part": {

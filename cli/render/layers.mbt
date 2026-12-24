@@ -6,26 +6,16 @@ const INAUDIBLE_DBFS : Double = -75.0
 ///|
 /// What a layer plays, before the shared bodies, the effects and the master.
 #derive(Eq, @debug.Debug)
-pub struct LayerLevel {
-  frames : Int32
-  peak : Double
-  rms : Double
-  leading_silence : Int32
-  onsets : Int32
-}
-
-///|
-#derive(Eq, @debug.Debug)
 pub struct Layer {
   priv definition : String?
-  level : LayerLevel
+  level : Level
   brightness : Double?
   /// The share of its sound the layer sends to the reverb and the delay, over
   /// its notes weighted by energy. `None` when it makes no sound.
   room : Double?
   delay : Double?
   /// The layer over the time of each of the render's sections.
-  sections : ArrayView[LayerLevel]
+  sections : ArrayView[Level]
   /// The parts it plays without a sound, or `None` for a pattern.
   priv silent : Array[@plan.PartRun?]
 }
@@ -36,22 +26,21 @@ pub fn Layer::name(self : Layer) -> String {
 }
 
 ///|
+/// Counts notes by the run that started them.
 priv struct OnsetCounts {
   mut total : Int32
-  sections : FixedArray[Int32]
+  by_run : FixedArray[Int32]
 }
 
 ///|
 fn OnsetCounts::OnsetCounts(spec : @plan.RenderSpec) -> OnsetCounts {
-  { total: 0, sections: FixedArray::make(spec.first_pass.length(), 0), }
+  { total: 0, by_run: FixedArray::make(spec.run_count, 0), }
 }
 
 ///|
-fn OnsetCounts::add(self : OnsetCounts, section : Int32?) -> Unit {
+fn OnsetCounts::add(self : OnsetCounts, run : Int32) -> Unit {
   self.total += 1
-  if section is Some(i) {
-    self.sections[i] += 1
-  }
+  self.by_run[run] += 1
 }
 
 ///|
@@ -64,12 +53,12 @@ priv struct LayerMeter {
   right : FixedArray[Double]
   mut sounding : Bool
   /// By stretch between two cuts.
-  levels : FixedArray[Level]
+  tallies : FixedArray[Tally]
   spectrum : Spectrum
   mut energy : Double
   mut room : Double
   mut delay : Double
-  /// Whether a note was audible, by the part and repetition that started it.
+  /// Whether a note was audible, by the run that started it.
   heard : FixedArray[Bool]
 }
 
@@ -90,9 +79,8 @@ fn LayerMeter::encloses(self : LayerMeter, onset : @player.Onset) -> Bool {
 /// Measures every layer while the score plays once. Bounded by the score, and
 /// allocated before the first block.
 priv struct Meter {
+  spec : @plan.RenderSpec
   layers : FixedArray[LayerMeter]
-  /// Parts in the score, and at least 1: a pattern counts as one part.
-  parts : Int32
   /// The frames where a section starts or ends, with both ends of the render.
   cuts : FixedArray[Int32]
   mut stretch : Int32
@@ -102,7 +90,7 @@ priv struct Meter {
 }
 
 ///|
-fn Meter::Meter(spec : @plan.RenderSpec) -> Meter raise RenderFailure {
+fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
   let cuts = [
     0,
     spec.window.frames,
@@ -111,28 +99,21 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter raise RenderFailure {
   ]
   cuts.sort()
   cuts.dedup()
-  let parts = spec.parts.length().max(1)
-  let runs = if spec.layers.is_empty() {
-    0L
-  } else {
-    spec.repetitions().max(1).to_int64() * parts.to_int64()
-  }
-  guard runs <= @int.MAX_VALUE.to_int64() else { raise TooLong }
   {
+    spec,
     layers: FixedArray::makei(spec.layers.length(), i => {
       definition: spec.layers[i].definition().map(id => id.serial()),
       onsets: OnsetCounts(spec),
       left: FixedArray::make(BLOCK, 0.0),
       right: FixedArray::make(BLOCK, 0.0),
       sounding: false,
-      levels: FixedArray::make(cuts.length() - 1, no_sound),
+      tallies: FixedArray::make(cuts.length() - 1, no_sound),
       spectrum: Spectrum(),
       energy: 0.0,
       room: 0.0,
       delay: 0.0,
-      heard: FixedArray::make(runs.to_int(), false),
+      heard: FixedArray::make(spec.run_count, false),
     }),
-    parts,
     cuts: FixedArray::from_array(cuts[:]),
     stretch: 0,
     position: 0,
@@ -141,23 +122,15 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter raise RenderFailure {
 }
 
 ///|
-fn Meter::run_index(
-  self : Meter,
-  part_index : Int32,
-  repetition : Int64,
-) -> Int32 {
-  if part_index < 0 {
-    0
-  } else {
-    (repetition.to_int() - 1) * self.parts + part_index
-  }
+fn run_of(spec : @plan.RenderSpec, onset : @player.Onset) -> Int32 {
+  spec.run_index(part_index=onset.part_index(), repetition=onset.repetition())
 }
 
 ///|
-fn Meter::onset(self : Meter, onset : @player.Onset, section : Int32?) -> Unit {
+fn Meter::onset(self : Meter, onset : @player.Onset, run : Int32) -> Unit {
   for layer in self.layers {
     if layer.encloses(onset) {
-      layer.onsets.add(section)
+      layer.onsets.add(run)
     }
   }
 }
@@ -180,7 +153,7 @@ fn Meter::voice(
     energy += left * left + right * right
   }
   guard energy > 0.0 else { return }
-  let run = self.run_index(onset.part_index(), onset.repetition())
+  let run = run_of(self.spec, onset)
   let room = energy * slice.reverb_send * slice.reverb_send
   let delay = energy * slice.delay_send * slice.delay_send
   for layer in self.layers {
@@ -242,15 +215,15 @@ fn LayerMeter::measure(
   from : Int32,
   count : Int32,
 ) -> Unit {
-  self.levels[stretch] = for i in 0..<count; level = self.levels[stretch] {
+  self.tallies[stretch] = for i in 0..<count; tally = self.tallies[stretch] {
     let left = self.left[from + i] * LOOP_GAIN
     let right = self.right[from + i] * LOOP_GAIN
     self.spectrum.set(phase + i, left, right)
-    continue level +
-      Level::sample(start + i, left) +
-      Level::sample(start + i, right)
+    continue tally +
+      Tally::sample(start + i, left) +
+      Tally::sample(start + i, right)
   } nobreak {
-    level
+    tally
   }
 }
 
@@ -261,24 +234,18 @@ fn Meter::level(
   layer : LayerMeter,
   start : Int32,
   end : Int32,
-  onsets : Int32,
-) -> LayerLevel {
-  let level = for i, level in layer.levels; sum = no_sound {
+  onsets~ : Int32,
+) -> Level {
+  let tally = for i, tally in layer.tallies; sum = no_sound {
     continue if self.cuts[i] >= start && self.cuts[i + 1] <= end {
-        sum + level
+        sum + tally
       } else {
         sum
       }
   } nobreak {
     sum
   }
-  {
-    frames: end - start,
-    peak: level.peak,
-    rms: level.rms(end - start),
-    leading_silence: level.first.min(end) - start,
-    onsets,
-  }
+  tally.level(start, end, onsets~)
 }
 
 ///|
@@ -292,41 +259,37 @@ fn LayerMeter::share(self : LayerMeter, sent : Double) -> Double? {
 }
 
 ///|
-fn Meter::finish(self : Meter, spec : @plan.RenderSpec) -> Array[Layer] {
+fn Meter::finish(self : Meter) -> Array[Layer] {
+  let spec = self.spec
   spec.layers.mapi((i, source) => {
     let layer = self.layers[i]
-    let level = self.level(layer, 0, spec.window.frames, layer.onsets.total)
-    let silent = if spec.parts.is_empty() {
-      [..if !layer.heard[0] { [None] }]
-    } else {
-      [
-        for run in spec.complete_runs() if source.used_in(
-          section=run.part.section,
-        ) &&
-        !layer.heard[self.run_index(run.part_index, run.repetition)] => {
-          Some(run)
-        }
-      ]
-    }
+    let level = self.level(
+      layer,
+      0,
+      spec.window.frames,
+      onsets=layer.onsets.total,
+    )
     {
       definition: source.name(),
       level,
-      brightness: if level.peak > SILENCE {
+      brightness: if level.is_audible() {
         layer.spectrum.centroid()
       } else {
         None
       },
       room: layer.share(layer.room),
       delay: layer.share(layer.delay),
-      sections: spec.first_pass.mapi((i, run) => {
+      sections: spec.first_pass.map(run => {
         self.level(
           layer,
           run.window.start,
           run.window.end,
-          layer.onsets.sections[i],
+          onsets=layer.onsets.by_run[run.index],
         )
       })[:],
-      silent,
+      silent: [
+        for run in spec.runs_of(source) if !layer.heard[run.0] => run.1
+      ],
     }
   })
 }

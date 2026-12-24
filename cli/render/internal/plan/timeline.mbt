@@ -34,9 +34,11 @@ fn FrameWindow::intersect(
 }
 
 ///|
+/// A part as one repetition of the song plays it.
 #derive(Eq, @debug.Debug)
 pub struct PartRun {
-  part_index : Int32
+  /// See `RenderSpec::run_index`.
+  index : Int32
   part : @mini.PartOutline
   repetition : Int64
   window : FrameWindow
@@ -56,10 +58,12 @@ pub struct RenderSpec {
   priv layout : @mini.ScoreLayout
   tempo : @transport.Tempo
   window : @cuts.Window
-  repeats : Bool
+  /// The laps the played score starts. A pattern has none.
+  priv laps : Array[Lap]
+  run_count : Int32
   first_pass : ArrayView[PartRun]
   layers : ArrayView[@mini.ScoreLayer]
-  parts : ArrayView[@mini.PartOutline]
+  priv parts : ArrayView[@mini.PartOutline]
   priv sample_at : (@time.Rational) -> Int64?
 }
 
@@ -89,19 +93,25 @@ pub fn RenderSpec::RenderSpec(
     TooLong => raise TooLong
   }
   let limit = window.onsets_until.to_int64()
+  let layout = info.layout()
   let parts = info.outline()
-  let repeats = info.layout() is Song(_, repeat=true)
-  let first_pass = part_runs(
-    parts,
-    { repetition: 1L, offset: @time.Rational::from_int(0), },
-    sample_at,
-    limit,
-  ).collect()
+  let laps = laps_before(limit, layout, sample_at)
+  let run_count = match layout {
+    Loop => 1L
+    Song(_) => laps.length().to_int64() * parts.length().to_int64()
+  }
+  guard run_count <= @int.MAX_VALUE.to_int64() else { raise TooLong }
+  let first_pass = laps
+    .iter()
+    .take(1)
+    .flat_map(lap => part_runs(parts, lap, sample_at, limit))
+    .collect()
   {
-    layout: info.layout(),
+    layout,
     tempo,
     window,
-    repeats,
+    laps,
+    run_count: run_count.to_int(),
     first_pass: first_pass[:],
     layers: if layers {
       info.layers()
@@ -114,9 +124,14 @@ pub fn RenderSpec::RenderSpec(
 }
 
 ///|
+pub fn RenderSpec::repeats(self : RenderSpec) -> Bool {
+  self.layout is Song(_, repeat=true)
+}
+
+///|
 /// One time through a song, `offset` after the first.
 priv struct Lap {
-  repetition : Int64
+  index : Int32
   offset : @time.Rational
 }
 
@@ -134,6 +149,24 @@ fn Lap::window(
 }
 
 ///|
+fn laps_before(
+  limit : Int64,
+  layout : @mini.ScoreLayout,
+  sample_at : (@time.Rational) -> Int64?,
+) -> Array[Lap] {
+  guard layout is Song(duration, repeat~) else { return [] }
+  let laps = []
+  for index in 0..<(if repeat { @int.MAX_VALUE } else { 1 }) {
+    let offset = duration.mul_checked(@time.Rational::from_int(index)) catch {
+      _ => break
+    }
+    guard sample_at(offset) is Some(start) && start < limit else { break }
+    laps.push({ index, offset, })
+  }
+  laps
+}
+
+///|
 /// The parts one lap starts before `limit`, in source order.
 fn part_runs(
   parts : ArrayView[@mini.PartOutline],
@@ -142,42 +175,46 @@ fn part_runs(
   limit : Int64,
 ) -> Iter[PartRun] {
   [|
-    for part_index, part in parts if lap.window(part.span, sample_at, limit)
-    is Some(window) => { part_index, part, repetition: lap.repetition, window, }
+    for i, part in parts if lap.window(part.span, sample_at, limit)
+    is Some(window) => {
+      {
+        index: lap.index * parts.length() + i,
+        part,
+        repetition: lap.index.to_int64() + 1L,
+        window,
+      }
+    }
   |]
 }
 
 ///|
-/// The laps the played score starts. A pattern has none.
-fn RenderSpec::laps(self : RenderSpec) -> Iter[Lap] {
-  guard self.layout is Song(duration, repeat~) else { return [||] }
-  let limit = self.window.onsets_until.to_int64()
-  let count = if repeat { @int64.MAX_VALUE } else { 1L }
-  let laps : Iter[Int64] = [| for lap in 0L..<count => lap |]
-  laps.map_while(lap => {
-    let offset = duration.mul_checked(@time.Rational::from_int64(lap)) catch {
-      _ => return None
-    }
-    guard (self.sample_at)(offset) is Some(start) && start < limit else {
-      return None
-    }
-    Some({ repetition: lap + 1L, offset, })
-  })
+/// The number, below `run_count`, of the run that started a note. A song has
+/// one run for each part of each repetition, and a pattern is a single run.
+pub fn RenderSpec::run_index(
+  self : RenderSpec,
+  part_index~ : Int32,
+  repetition~ : Int64,
+) -> Int32 {
+  match self.layout {
+    Loop => 0
+    Song(_) => (repetition.to_int() - 1) * self.parts.length() + part_index
+  }
 }
 
 ///|
-/// How many times the played score starts its song. A pattern has none.
-pub fn RenderSpec::repetitions(self : RenderSpec) -> Int32 {
-  self.laps().count()
-}
-
-///|
-/// Every part that lies wholly inside the played score, repetition by
-/// repetition in source order.
-pub fn RenderSpec::complete_runs(self : RenderSpec) -> Iter[PartRun] {
+/// The runs that use `layer` and lie wholly inside the played score, by number.
+/// The run of a pattern has no part.
+pub fn RenderSpec::runs_of(
+  self : RenderSpec,
+  layer : @mini.ScoreLayer,
+) -> Iter[(Int32, PartRun?)] {
+  guard self.layout is Song(_) else { return [|(0, None)|] }
   let limit = self.window.onsets_until.to_int64()
-  self
-  .laps()
+  self.laps
+  .iter()
   .flat_map(lap => part_runs(self.parts, lap, self.sample_at, limit))
-  .filter(run => run.window.coverage is Complete)
+  .filter(run => {
+    run.window.coverage is Complete && layer.used_in(section=run.part.section)
+  })
+  .map(run => (run.index, Some(run)))
 }

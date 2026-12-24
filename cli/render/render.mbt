@@ -215,12 +215,9 @@ fn OfflineRender::start(
       if events is Some(block) {
         block.record(at.to_int(), onset)
       }
-      let section = spec.first_pass.search_by(run => {
-        run.part_index == onset.part_index() &&
-        run.repetition == onset.repetition()
-      })
-      onsets.add(section)
-      meter.onset(onset, section)
+      let run = run_of(spec, onset)
+      onsets.add(run)
+      meter.onset(onset, run)
     }),
   )
   if !meter.layers.is_empty() {
@@ -254,7 +251,7 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
   let samples = self.take.finish() catch {
     error => raise RenderFailure::from_take(error)
   }
-  let sections = spec.first_pass.mapi((i, run) => {
+  let sections = spec.first_pass.map(run => {
     let { start, end, } = run.window
     {
       part: run.part.name,
@@ -265,7 +262,7 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
       end,
       stats: Stats::analyze(
         samples[start * 2:end * 2],
-        onsets=self.onsets.sections[i],
+        onsets=self.onsets.by_run[run.index],
       ),
     }
   })
@@ -276,9 +273,9 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
     tail_frames: spec.window.tail_frames(),
     stats: Stats::analyze(samples, onsets=self.onsets.total),
     sections: sections[:],
-    layers: self.meter.finish(spec)[:],
+    layers: self.meter.finish()[:],
     warnings,
-    repeats: spec.repeats,
+    repeats: spec.repeats(),
   }
 }
 

@@ -1,8 +1,7 @@
 ///|
-/// The complete runs of the parts that use the layer at `index`.
+/// The parts judged for the layer at `index`.
 fn used_runs(spec : RenderSpec, index : Int32) -> Iter[PartRun] {
-  let layer = spec.layers[index]
-  spec.complete_runs().filter(run => layer.used_in(section=run.part.section))
+  spec.runs_of(spec.layers[index]).filter_map(run => run.1)
 }
 
 ///|
@@ -48,6 +47,13 @@ test "planning derives repeated diagnostics and clipped limits from values alone
       ("head", 2L, 3 * quarter, 4 * quarter),
     ])
     assert_eq(loud, [("tail", 1L)])
+    assert_eq(spec.run_count, 4)
+    for run in used_runs(spec, 0) {
+      assert_eq(
+        spec.run_index(part_index=0, repetition=run.repetition),
+        run.index,
+      )
+    }
     let continued = RenderSpec(
       playable,
       tempo,
@@ -178,4 +184,24 @@ test "a part with no first-pass frames can have complete later runs" {
     .collect(),
     [("pad", 1L), ("pad", 2L)],
   )
+}
+
+///|
+test "a pattern is one run without a part" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
+  let info = @mini.Draft("let kick = s(\"bd\"); kick")
+    .check_playback_within(window)
+    .unwrap()
+  let spec = RenderSpec(
+    info,
+    @transport.Tempo(120),
+    @transport.SampleRate(48000),
+    cycles=@limits.Cycles(3),
+    ending=Cut,
+    layers=true,
+  )
+  assert_eq(spec.run_count, 1)
+  assert_eq(spec.run_index(part_index=-1, repetition=0L), 0)
+  let runs = spec.runs_of(spec.layers[0]).collect()
+  assert_true(runs is [(0, None)])
 }

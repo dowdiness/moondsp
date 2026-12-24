@@ -20,21 +20,29 @@ let fft_sin : FixedArray[Double] = FixedArray::makei(WINDOW / 2, k => {
 })
 
 ///|
+/// What a stretch of a signal measures.
 #derive(Eq, @debug.Debug)
-pub(all) struct Stats {
+pub(all) struct Level {
   frames : Int32
   peak : Double
   rms : Double
-  clipped : Int32
   leading_silence : Int32
-  brightness : Double?
   onsets : Int32
 }
 
 ///|
-/// What a stretch of samples measures. `+` joins stretches.
+/// What a stretch of the mix measures.
+#derive(Eq, @debug.Debug)
+pub(all) struct Stats {
+  level : Level
+  clipped : Int32
+  brightness : Double?
+}
+
+///|
+/// Samples added up. `+` joins stretches.
 #valtype
-priv struct Level {
+priv struct Tally {
   peak : Double
   squares : Double
   /// The first audible frame, `@int.MAX_VALUE` when there is none.
@@ -42,10 +50,10 @@ priv struct Level {
 }
 
 ///|
-let no_sound : Level = { peak: 0.0, squares: 0.0, first: @int.MAX_VALUE, }
+let no_sound : Tally = { peak: 0.0, squares: 0.0, first: @int.MAX_VALUE, }
 
 ///|
-impl Add for Level with fn add(self, other) {
+impl Add for Tally with fn add(self, other) {
   {
     peak: self.peak.max(other.peak),
     squares: self.squares + other.squares,
@@ -55,7 +63,7 @@ impl Add for Level with fn add(self, other) {
 
 ///|
 /// One channel's sample at `frame`.
-fn Level::sample(frame : Int32, value : Double) -> Level {
+fn Tally::sample(frame : Int32, value : Double) -> Tally {
   let peak = value.abs()
   {
     peak,
@@ -69,12 +77,24 @@ fn Level::sample(frame : Int32, value : Double) -> Level {
 }
 
 ///|
-/// The RMS over both channels of `frames`.
-fn Level::rms(self : Level, frames : Int32) -> Double {
-  if frames == 0 {
-    0.0
-  } else {
-    (self.squares / (frames * 2).to_double()).sqrt()
+/// The level from frame `start` to `end`, which this adds up.
+fn Tally::level(
+  self : Tally,
+  start : Int32,
+  end : Int32,
+  onsets~ : Int32,
+) -> Level {
+  let frames = end - start
+  {
+    frames,
+    peak: self.peak,
+    rms: if frames == 0 {
+      0.0
+    } else {
+      (self.squares / (frames * 2).to_double()).sqrt()
+    },
+    leading_silence: self.first.min(end) - start,
+    onsets,
   }
 }
 
@@ -85,28 +105,24 @@ fn Level::is_audible(self : Level) -> Bool {
 
 ///|
 pub fn Stats::analyze(stereo : ArrayView[Float], onsets~ : Int32) -> Stats {
-  let mut level = no_sound
+  let mut tally = no_sound
   let mut clipped = 0
   for i, sample in stereo {
     let x = sample.to_double()
-    level += Level::sample(i / 2, x)
+    tally += Tally::sample(i / 2, x)
     if x.abs() > 1.0 {
       clipped += 1
     }
   }
-  let frames = stereo.length() / 2
+  let level = tally.level(0, stereo.length() / 2, onsets~)
   {
-    frames,
-    peak: level.peak,
-    rms: level.rms(frames),
+    level,
     clipped,
-    leading_silence: level.first.min(frames),
     brightness: if level.is_audible() {
       centroid(stereo)
     } else {
       None
     },
-    onsets,
   }
 }
 
@@ -124,7 +140,7 @@ fn notes_per_second(
 }
 
 ///|
-pub fn Stats::notes_per_second(self : Stats, sample_rate : Int32) -> Double {
+pub fn Level::notes_per_second(self : Level, sample_rate : Int32) -> Double {
   notes_per_second(self.onsets, self.frames, sample_rate)
 }
 
