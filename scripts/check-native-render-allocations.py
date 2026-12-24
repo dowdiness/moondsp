@@ -198,6 +198,7 @@ NON_ALLOCATING = {
     "Moonbit_make_regular_object_header",
     "Moonbit_tag_from_header",
     "moonbit_panic",
+    "moonbit_ctz64",
     "moonbit_incref",
     "moonbit_decref",
     "moonbit_incref_cycle_free",

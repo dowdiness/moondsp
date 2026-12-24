@@ -18,6 +18,9 @@ priv struct DivMod128 {
 
 ///|
 fn U128::from_product(left : UInt64, right : UInt64) -> U128 {
+  if (left | right) <= 0xFFFF_FFFFUL {
+    return { hi: 0UL, lo: left * right, }
+  }
   let low_mask : UInt64 = 0xFFFFFFFFUL
   let left_lo = left & low_mask
   let left_hi = left >> 32

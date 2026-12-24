@@ -106,11 +106,26 @@ priv enum SignOp {
 }
 
 ///|
+
+///|
+/// Binary GCD (Stein's algorithm): computes `gcd(a, b)` using trailing-zero
+/// shifts and subtraction with zero division instructions.
 fn gcd_u64(a : UInt64, b : UInt64) -> UInt64 {
-  for x = a, y = b {
-    guard y != 0UL else { break x }
-    continue y, x % y
+  guard a != 0UL else { return b }
+  guard b != 0UL else { return a }
+  let shift = (a | b).ctz()
+  let mut u = a >> a.ctz()
+  let mut v = b >> b.ctz()
+  while u != v {
+    if u > v {
+      u = u - v
+      u = u >> u.ctz()
+    } else {
+      v = v - u
+      v = v >> v.ctz()
+    }
   }
+  u << shift
 }
 
 ///|
@@ -278,19 +293,25 @@ fn reduce_wide_fraction(
   right_den~ : UInt64,
   is_negative~ : Bool,
 ) -> Rational raise RationalError {
-  let (reduced_num, cancel) = if wide_num.hi == 0UL {
+  let (reduced_num, reduced_right_den) = if common_den == 1UL {
+    guard wide_num.hi == 0UL else { raise Overflow }
+    (wide_num.lo, right_den)
+  } else if wide_num.hi == 0UL {
     let cancel = gcd_u64(wide_num.lo, common_den)
-    (wide_num.lo / cancel, cancel)
+    if cancel == 1UL {
+      (wide_num.lo, right_den)
+    } else {
+      (wide_num.lo / cancel, right_den / cancel)
+    }
   } else {
-    guard common_den != 1UL else { raise Overflow }
     let by_common = wide_num.divmod(common_den)
     let cancel = gcd_u64(by_common.remainder, common_den)
     let reduced = wide_num.divmod(cancel)
     guard reduced.quotient_hi == 0UL else { raise Overflow }
-    (reduced.quotient_lo, cancel)
+    (reduced.quotient_lo, right_den / cancel)
   }
-  let reduced_right_den = right_den / cancel
-  guard reduced_left_den <= INT64_MAX_U64 / reduced_right_den else {
+  guard (reduced_left_den | reduced_right_den) <= 0x7FFF_FFFFUL ||
+    reduced_left_den <= INT64_MAX_U64 / reduced_right_den else {
     raise Overflow
   }
   pack_reduced(reduced_num, reduced_left_den * reduced_right_den, is_negative)
@@ -318,13 +339,30 @@ fn combine_fractions(
   let right_num = right.num.unsigned_abs()
   let left_den = left.den.reinterpret_as_uint64()
   let right_den = right.den.reinterpret_as_uint64()
-  let common_den = gcd_u64(left_den, right_den)
-  let reduced_left_den = left_den / common_den
-  let reduced_right_den = right_den / common_den
-  // |left_num| * reduced_right_den + |right_num| * reduced_left_den < 2^127,
-  // so the scaled numerator always fits in unsigned 128-bit arithmetic.
-  let left_term = U128::from_product(left_num, reduced_right_den)
-  let right_term = U128::from_product(right_num, reduced_left_den)
+  let (common_den, reduced_left_den, left_term, right_term) = if left_den ==
+    right_den {
+    (
+      left_den,
+      1UL,
+      U128::{ hi: 0UL, lo: left_num, },
+      U128::{ hi: 0UL, lo: right_num, },
+    )
+  } else {
+    let common_den = gcd_u64(left_den, right_den)
+    let (reduced_left_den, reduced_right_den) = if common_den == 1UL {
+      (left_den, right_den)
+    } else {
+      (left_den / common_den, right_den / common_den)
+    }
+    // |left_num| * reduced_right_den + |right_num| * reduced_left_den < 2^127,
+    // so the scaled numerator always fits in unsigned 128-bit arithmetic.
+    (
+      common_den,
+      reduced_left_den,
+      U128::from_product(left_num, reduced_right_den),
+      U128::from_product(right_num, reduced_left_den),
+    )
+  }
   let mut combined_num : U128 = { hi: 0UL, lo: 0UL, }
   let mut result_negative = false
   if left_negative == right_negative {
@@ -364,13 +402,25 @@ fn cross_cancel_product(
 ) -> Rational raise RationalError {
   let cancel_lr = gcd_u64(left_num, right_den)
   let cancel_rl = gcd_u64(right_num, left_den)
-  let reduced_left_num = left_num / cancel_lr
-  let reduced_right_num = right_num / cancel_rl
-  let reduced_left_den = left_den / cancel_rl
-  let reduced_right_den = right_den / cancel_lr
+  let (reduced_left_num, reduced_right_den) = if cancel_lr == 1UL {
+    (left_num, right_den)
+  } else {
+    (left_num / cancel_lr, right_den / cancel_lr)
+  }
+  let (reduced_right_num, reduced_left_den) = if cancel_rl == 1UL {
+    (right_num, left_den)
+  } else {
+    (right_num / cancel_rl, left_den / cancel_rl)
+  }
   let num_limit = if is_negative { INT64_MIN_ABS_U64 } else { INT64_MAX_U64 }
-  guard reduced_left_num <= num_limit / reduced_right_num &&
-    reduced_left_den <= INT64_MAX_U64 / reduced_right_den else {
+  guard (
+      (reduced_left_num | reduced_right_num) <= 0x7FFF_FFFFUL ||
+      reduced_left_num <= num_limit / reduced_right_num
+    ) &&
+    (
+      (reduced_left_den | reduced_right_den) <= 0x7FFF_FFFFUL ||
+      reduced_left_den <= INT64_MAX_U64 / reduced_right_den
+    ) else {
     raise Overflow
   }
   pack_reduced(
