@@ -207,40 +207,38 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
           out.push(ev)
           continue
         }
-        guard whole.end_.checked_sub(whole.begin) is Some(duration) &&
-          duration.checked_div(n_rat) is Some(step) else {
-          raise TimeOverflow
-        }
-        let (k_start, first_begin) = if ev.part.begin > whole.begin {
-          guard ev.part.begin.checked_sub(whole.begin) is Some(offset) &&
-            offset.checked_div(step) is Some(ratio) else {
-            raise TimeOverflow
+        let step = whole.end.sub_checked(whole.start).div_checked(n_rat) catch {
+            _ => raise TimeOverflow
           }
+        let (k_start, first_begin) = if ev.part.start > whole.start {
+          let ratio = ev.part.start.sub_checked(whole.start).div_checked(step) catch {
+              _ => raise TimeOverflow
+            }
           let k0 = ratio.floor()
           if k0 >= n.to_int64() {
             continue
           }
           let k_idx = k0.to_int().max(0)
-          guard step.checked_mul(@time.Rational::from_int(k_idx)) is Some(shift) &&
-            whole.begin.checked_add(shift) is Some(sb) else {
-            raise TimeOverflow
+          let sb = whole.start.add_checked(
+            step.mul_checked(@time.Rational::from_int(k_idx)),
+          ) catch {
+            _ => raise TimeOverflow
           }
           (k_idx, sb)
         } else {
-          (0, whole.begin)
+          (0, whole.start)
         }
         for k = k_start, sub_begin = first_begin; k < n &&
-           sub_begin < ev.part.end_; {
+           sub_begin < ev.part.end; {
           let sub_end = if k == n - 1 {
-            whole.end_
+            whole.end
           } else {
-            guard sub_begin.checked_add(step) is Some(next) else {
-              raise TimeOverflow
+            sub_begin.add_checked(step) catch {
+              _ => raise TimeOverflow
             }
-            next
           }
-          let sub_whole = TimeSpan(sub_begin, sub_end)
-          if sub_whole.intersect(ev.part) is Some(sub_part) {
+          let sub_whole = @time.Span(sub_begin, sub_end)
+          if sub_whole.overlap(ev.part) is Some(sub_part) {
             out.push({
               whole: Some(sub_whole),
               part: sub_part,
@@ -277,7 +275,7 @@ pub fn[A] Pat::euclid(self : Pat[A], rhythm : @rhythm.Rhythm) -> Pat[A] {
 
 ///|
 /// Drop each event with probability `p`. The drop decision is deterministic
-/// per `(event.whole.begin, seed)` so multiple queries of the same arc
+/// per `(event.whole.start, seed)` so multiple queries of the same arc
 /// produce identical event sets.
 ///
 /// `seed` lets users decorrelate two `degrade_by` instances that would
@@ -304,10 +302,14 @@ pub fn[A] Pat::degrade_by(
       for i in base..<out.length() {
         let ev = out[i]
         let key = match ev.whole {
-          Some(w) => w.begin
-          None => ev.part.begin
+          Some(w) => w.start
+          None => ev.part.start
         }
-        if @random.draw_pair_u53(seed~, first=key.num, second=key.den) >=
+        if @random.draw_pair_u53(
+            seed~,
+            first=key.numerator,
+            second=key.denominator,
+          ) >=
           threshold {
           if write != i {
             out[write] = ev
@@ -349,17 +351,17 @@ fn[A] every_branch(
   if signature != "" && inner.body is Silence && transformed.body is Silence {
     return inner
   }
-  let n64 = n.count().to_int64()
+  let n64 = n.count.to_int64()
   make_pat(
     (arc, out) => {
-      let mut cycle = arc.begin.floor()
-      while arc.end_.compare_fraction(cycle, 1L) > 0 {
+      let mut cycle = arc.start.floor()
+      while arc.end > @time.Rational::from_int64(cycle) {
         let next_cycle = cycle + 1L
-        let cycle_arc = TimeSpan(
+        let cycle_arc = @time.Span(
           @time.Rational(cycle, 1L),
           @time.Rational(next_cycle, 1L),
         )
-        if cycle_arc.intersect(arc) is Some(piece) {
+        if cycle_arc.overlap(arc) is Some(piece) {
           // Double-mod to handle negative cycle numbers correctly
           let rem = (cycle % n64 + n64) % n64
           if rem == 0L {
@@ -379,10 +381,10 @@ fn[A] every_branch(
       if signature == "" {
         ""
       } else {
-        "every:\{n.count()}:" + signature
+        "every:\{n.count}:" + signature
       },
     ),
-    repeat_period=if n.count() == 1 {
+    repeat_period=if n.count == 1 {
       transformed.metadata.repeat_period.bind(p => p.lcm(Period::one()))
     } else {
       periods_lcm([|

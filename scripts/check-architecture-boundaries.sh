@@ -195,7 +195,7 @@ check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(contr
 check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
 # The native probe of the transport and DSP hot-path operations, and of the
 # #458 voice measured from `dsp`'s parts.
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|rhythm|random|scripts/float_study/hit_voice|transport))$'
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|rhythm|random|scripts/float_study/hit_voice|time|transport))$'
 # The #458 measurements' voice (docs/performance/float-study): `dsp` and no
 # other moondsp package, so a board bench can copy it beside a copy of `dsp`.
 check_manifest "scripts/float_study/hit_voice/moon.pkg" '^(dowdiness/moondsp/dsp)$'
@@ -219,7 +219,7 @@ check_manifest \
   '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/(internal/plan|limits))|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$'
 check_manifest "cli/render/limits/moon.pkg" '^$'
 check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(cli/render/limits|internal/cuts|mini|pattern|render|time|transport))$'
-check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|scheduler|score/sound|sounds|transport))$'
+check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|scheduler|score/sound|sounds|time|transport))$'
 
 # Future graph internals. Absent manifests are skipped. These rules are the
 # migration guardrails: runtime internals must not import graph authoring,

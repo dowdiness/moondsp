@@ -12,7 +12,10 @@ test "prop: repeat ceiling agrees with exact integer division across playback fo
       for num in [n, n / 1000000L, n / 100000000L] {
         let exact = big(num) * big(grid) / (big(d) * big(frames))
         let expected = if exact > 1000000N { 1000000 } else { exact.to_int() }
-        assert_eq(repeat_ceiling(num, d, width.num, width.den), expected)
+        assert_eq(
+          repeat_ceiling(num, d, width.numerator, width.denominator),
+          expected,
+        )
       }
       true
     },

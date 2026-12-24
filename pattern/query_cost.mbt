@@ -125,9 +125,9 @@ fn WidthBound::mapped(
   let d = self.d * s
   let any = { ..WidthBound::constant(self.anywhere), q, d, }
   // Only a whole offset keeps cycle boundaries where the scale puts them.
-  if offset.den != 1L {
+  if offset.denominator != 1L {
     any
-  } else if scale.den == 1L {
+  } else if scale.denominator == 1L {
     // Outer boundaries land on child boundaries.
     {
       ..any,
@@ -135,7 +135,7 @@ fn WidthBound::mapped(
       from_start: self.from_start,
       to_end: self.to_end,
     }
-  } else if scale.num == 1L {
+  } else if scale.numerator == 1L {
     // One outer cycle lies inside one child cycle.
     { ..any, cycle: self.inside, inside: self.inside, }
   } else {

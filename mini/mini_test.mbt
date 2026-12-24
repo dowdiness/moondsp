@@ -14,48 +14,48 @@ test "relative durations distribute exact sequence timing" {
   let pat = @mini.parse("note(\"C4@2 Eb4 F4\")")
   let events = pat.events()
   assert_eq(events.length(), 3)
-  assert_eq(events[0].whole.unwrap().begin, @time.Rational::from_int(0))
-  assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 2L))
-  assert_eq(events[0].part.begin, @time.Rational::from_int(0))
-  assert_eq(events[0].part.end_, @time.Rational(1L, 2L))
-  assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
-  assert_eq(events[1].whole.unwrap().end_, @time.Rational(3L, 4L))
-  assert_eq(events[2].whole.unwrap().begin, @time.Rational(3L, 4L))
-  assert_eq(events[2].whole.unwrap().end_, @time.Rational::from_int(1))
+  assert_eq(events[0].whole.unwrap().start, @time.Rational::from_int(0))
+  assert_eq(events[0].whole.unwrap().end, @time.Rational(1L, 2L))
+  assert_eq(events[0].part.start, @time.Rational::from_int(0))
+  assert_eq(events[0].part.end, @time.Rational(1L, 2L))
+  assert_eq(events[1].whole.unwrap().start, @time.Rational(1L, 2L))
+  assert_eq(events[1].whole.unwrap().end, @time.Rational(3L, 4L))
+  assert_eq(events[2].whole.unwrap().start, @time.Rational(3L, 4L))
+  assert_eq(events[2].whole.unwrap().end, @time.Rational::from_int(1))
 
   let clipped = pat.events(
-    during=@pattern.TimeSpan(@time.Rational(1L, 4L), @time.Rational(3L, 8L)),
+    during=@time.Span(@time.Rational(1L, 4L), @time.Rational(3L, 8L)),
   )
   assert_eq(clipped.length(), 1)
-  assert_eq(clipped[0].whole.unwrap().begin, @time.Rational::from_int(0))
-  assert_eq(clipped[0].whole.unwrap().end_, @time.Rational(1L, 2L))
-  assert_eq(clipped[0].part.begin, @time.Rational(1L, 4L))
-  assert_eq(clipped[0].part.end_, @time.Rational(3L, 8L))
+  assert_eq(clipped[0].whole.unwrap().start, @time.Rational::from_int(0))
+  assert_eq(clipped[0].whole.unwrap().end, @time.Rational(1L, 2L))
+  assert_eq(clipped[0].part.start, @time.Rational(1L, 4L))
+  assert_eq(clipped[0].part.end, @time.Rational(3L, 8L))
 
   let drum_events = @mini.parse("s(\"bd ~@2 sd\")").events()
   assert_eq(drum_events.length(), 2)
-  assert_eq(drum_events[0].whole.unwrap().end_, @time.Rational(1L, 4L))
-  assert_eq(drum_events[1].whole.unwrap().begin, @time.Rational(3L, 4L))
+  assert_eq(drum_events[0].whole.unwrap().end, @time.Rational(1L, 4L))
+  assert_eq(drum_events[1].whole.unwrap().start, @time.Rational(3L, 4L))
 
   let chord_events = @mini.parse("chord(\"C@2 G\")").events()
   assert_eq(chord_events.length(), 6)
-  assert_eq(chord_events[0].whole.unwrap().end_, @time.Rational(2L, 3L))
-  assert_eq(chord_events[3].whole.unwrap().begin, @time.Rational(2L, 3L))
+  assert_eq(chord_events[0].whole.unwrap().end, @time.Rational(2L, 3L))
+  assert_eq(chord_events[3].whole.unwrap().start, @time.Rational(2L, 3L))
 
   let grouped = @mini.parse("note(\"[C4 E4]@2 G4\")").events()
   assert_eq(grouped.length(), 3)
-  assert_eq(grouped[0].whole.unwrap().begin, @time.Rational::from_int(0))
-  assert_eq(grouped[0].whole.unwrap().end_, @time.Rational(1L, 3L))
-  assert_eq(grouped[1].whole.unwrap().begin, @time.Rational(1L, 3L))
-  assert_eq(grouped[1].whole.unwrap().end_, @time.Rational(2L, 3L))
-  assert_eq(grouped[2].whole.unwrap().begin, @time.Rational(2L, 3L))
+  assert_eq(grouped[0].whole.unwrap().start, @time.Rational::from_int(0))
+  assert_eq(grouped[0].whole.unwrap().end, @time.Rational(1L, 3L))
+  assert_eq(grouped[1].whole.unwrap().start, @time.Rational(1L, 3L))
+  assert_eq(grouped[1].whole.unwrap().end, @time.Rational(2L, 3L))
+  assert_eq(grouped[2].whole.unwrap().start, @time.Rational(2L, 3L))
 
   let repeated = @mini.parse("note(\"C4@2*2 Eb4\")").events()
   assert_eq(repeated.length(), 3)
-  assert_eq(repeated[0].whole.unwrap().end_, @time.Rational(1L, 3L))
-  assert_eq(repeated[1].whole.unwrap().begin, @time.Rational(1L, 3L))
-  assert_eq(repeated[1].whole.unwrap().end_, @time.Rational(2L, 3L))
-  assert_eq(repeated[2].whole.unwrap().begin, @time.Rational(2L, 3L))
+  assert_eq(repeated[0].whole.unwrap().end, @time.Rational(1L, 3L))
+  assert_eq(repeated[1].whole.unwrap().start, @time.Rational(1L, 3L))
+  assert_eq(repeated[1].whole.unwrap().end, @time.Rational(2L, 3L))
+  assert_eq(repeated[2].whole.unwrap().start, @time.Rational(2L, 3L))
 }
 
 ///|
@@ -80,24 +80,24 @@ test "relative duration weights reject invalid values and excessive sums" {
 test "unweighted sequence timing remains equal-slot" {
   let events = @mini.parse("note(\"C4 Eb4 F4\")").events()
   assert_eq(events.length(), 3)
-  assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 3L))
-  assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 3L))
-  assert_eq(events[1].whole.unwrap().end_, @time.Rational(2L, 3L))
-  assert_eq(events[2].whole.unwrap().begin, @time.Rational(2L, 3L))
+  assert_eq(events[0].whole.unwrap().end, @time.Rational(1L, 3L))
+  assert_eq(events[1].whole.unwrap().start, @time.Rational(1L, 3L))
+  assert_eq(events[1].whole.unwrap().end, @time.Rational(2L, 3L))
+  assert_eq(events[2].whole.unwrap().start, @time.Rational(2L, 3L))
 }
 
 ///|
 test "rest atoms reserve their notation slots without emitting events" {
   let sound_events = @mini.parse("s(\"bd ~ sd ~\")").events()
   assert_eq(sound_events.length(), 2)
-  assert_eq(sound_events[0].whole.unwrap().begin, @time.Rational(0L, 1L))
-  assert_eq(sound_events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
+  assert_eq(sound_events[0].whole.unwrap().start, @time.Rational(0L, 1L))
+  assert_eq(sound_events[1].whole.unwrap().start, @time.Rational(1L, 2L))
   let note_events = @mini.parse("note(\"C4 ~ E4 ~\")").events()
   assert_eq(note_events.length(), 2)
-  assert_eq(note_events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
+  assert_eq(note_events[1].whole.unwrap().start, @time.Rational(1L, 2L))
   let chord_events = @mini.parse("chord(\"C ~ G\")").events()
   assert_eq(chord_events.length(), 6)
-  assert_eq(chord_events[3].whole.unwrap().begin, @time.Rational(2L, 3L))
+  assert_eq(chord_events[3].whole.unwrap().start, @time.Rational(2L, 3L))
 }
 
 ///|
@@ -109,7 +109,7 @@ test "parse preserves rest timing and source identity" {
   )
   let events = phrase.events()
   assert_eq(events.length(), 2)
-  assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
+  assert_eq(events[1].whole.unwrap().start, @time.Rational(1L, 2L))
 }
 
 ///|
@@ -177,11 +177,11 @@ test "gate preserves exact decimals, multiplies when chained, and leaves TimeSpa
       assert_eq(events.length(), note_count.to_int())
       for i in 0..<note_count.to_int() {
         assert_eq(
-          events[i].whole.unwrap().begin,
+          events[i].whole.unwrap().start,
           @time.Rational(i.to_int64(), note_count),
         )
         assert_eq(
-          events[i].whole.unwrap().end_,
+          events[i].whole.unwrap().end,
           @time.Rational((i + 1).to_int64(), note_count),
         )
         let actual = events[i].value.controls.get(GateRatio).unwrap()
@@ -452,8 +452,8 @@ fn draft_snapshot(
 }
 
 ///|
-fn draft_arc() -> @pattern.TimeSpan {
-  @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1))
+fn draft_arc() -> @time.Span {
+  @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
 }
 
 ///|
@@ -541,10 +541,10 @@ test "Draft preparation preserves weighted timing and note source origin" {
   let draft = @mini.Draft("note(\"C4@2 Eb4 F4\")")
   let events = draft_snapshot(draft).query(draft_arc())
   assert_eq(events.length(), 3)
-  assert_eq(events[0].event().whole.unwrap().end_, @time.Rational(1L, 2L))
-  assert_eq(events[1].event().whole.unwrap().begin, @time.Rational(1L, 2L))
-  assert_eq(events[1].event().whole.unwrap().end_, @time.Rational(3L, 4L))
-  assert_eq(events[2].event().whole.unwrap().begin, @time.Rational(3L, 4L))
+  assert_eq(events[0].event().whole.unwrap().end, @time.Rational(1L, 2L))
+  assert_eq(events[1].event().whole.unwrap().start, @time.Rational(1L, 2L))
+  assert_eq(events[1].event().whole.unwrap().end, @time.Rational(3L, 4L))
+  assert_eq(events[2].event().whole.unwrap().start, @time.Rational(3L, 4L))
   match draft.locate_origin(events[0].origin()) {
     @mini.OriginLocation::Located(range, _) => {
       assert_eq(range.start(), 6)
@@ -575,10 +575,10 @@ test "Draft prepared playback keeps weighted rests silent and in time" {
   let draft = @mini.Draft("note(\"C4@2 ~@2 Eb4\")")
   let events = draft_snapshot(draft).query(draft_arc())
   assert_eq(events.length(), 2)
-  assert_eq(events[0].event().whole.unwrap().begin, @time.Rational::from_int(0))
-  assert_eq(events[0].event().whole.unwrap().end_, @time.Rational(2L, 5L))
-  assert_eq(events[1].event().whole.unwrap().begin, @time.Rational(4L, 5L))
-  assert_eq(events[1].event().whole.unwrap().end_, @time.Rational::from_int(1))
+  assert_eq(events[0].event().whole.unwrap().start, @time.Rational::from_int(0))
+  assert_eq(events[0].event().whole.unwrap().end, @time.Rational(2L, 5L))
+  assert_eq(events[1].event().whole.unwrap().start, @time.Rational(4L, 5L))
+  assert_eq(events[1].event().whole.unwrap().end, @time.Rational::from_int(1))
   assert_true(
     draft.locate_origin(events[0].origin())
     is @mini.OriginLocation::Located(_, _),
@@ -1339,7 +1339,7 @@ test "a slowed step inside a sequence keeps playing its later cycles" {
         .pat()
       let notes = pat
         .query(
-          @pattern.TimeSpan(
+          @time.Span(
             @time.Rational::from_int(c.cycle),
             @time.Rational::from_int(c.cycle + 1),
           ),
@@ -1370,14 +1370,9 @@ test "degradeBy drops the same events wherever the same expression is written" {
   fn kept_hats(source : String) -> Array[@time.Rational] raise {
     let pat = @mini.parse(source).snapshot().pat()
     pat
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(4),
-      ),
-    )
+    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(4)))
     .filter(event => event.value.controls.get(Gain) is None)
-    .map(event => event.part.begin)
+    .map(event => event.part.start)
   }
 
   @feat.small_check_error(
@@ -1456,7 +1451,7 @@ test "parse every(2, rev) — cycle 0 timing reversed" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: { num: 2, den: 3 }, end_: { num: 1, den: 1 } }
+      #|[2/3, 1)
     ),
   )
 }
@@ -1490,15 +1485,10 @@ test "parse every with decimal fast factor preserves exact ratio" {
   let pat = @mini.parse("note(\"60\").every(2, fast(1.5))")
   let c0 = pat.events()
   assert_eq(c0.length(), 2)
-  assert_eq(c0[1].whole.unwrap().begin, @time.Rational(2L, 3L))
+  assert_eq(c0[1].whole.unwrap().start, @time.Rational(2L, 3L))
   let c1 = pat
     .snapshot()
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(1),
-        @time.Rational::from_int(2),
-      ),
-    )
+    .query(@time.Span(@time.Rational::from_int(1), @time.Rational::from_int(2)))
   assert_eq(c1.length(), 1)
 }
 
@@ -1507,11 +1497,11 @@ test "direct fast and slow transforms preserve exact decimal factors" {
   let fast = @mini.parse("note(\"60\").fast(1.5)")
   let fast_events = fast.events()
   assert_eq(fast_events.length(), 2)
-  assert_eq(fast_events[1].whole.unwrap().begin, @time.Rational(2L, 3L))
+  assert_eq(fast_events[1].whole.unwrap().start, @time.Rational(2L, 3L))
   let slow = @mini.parse("note(\"60\").slow(0.5)")
   let slow_events = slow.events()
   assert_eq(slow_events.length(), 2)
-  assert_eq(slow_events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
+  assert_eq(slow_events[1].whole.unwrap().start, @time.Rational(1L, 2L))
 }
 
 ///|
@@ -2033,11 +2023,11 @@ test "chord(Bb) parses B-flat major" {
 ///|
 test "chord(C) produces same events each cycle" {
   let pat = @mini.parse("chord(\"C\")")
-  let arc1 = @pattern.TimeSpan(
+  let arc1 = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  let arc2 = @pattern.TimeSpan(
+  let arc2 = @time.Span(
     @time.Rational::from_int(1),
     @time.Rational::from_int(2),
   )
@@ -2060,10 +2050,7 @@ test "chord(C) produces same events each cycle" {
 test "chord(C) and note(60 64 67) produce identical events" {
   let pat1 = @mini.parse("chord(\"C\")")
   let pat2 = @mini.parse("note(\"60 64 67\")")
-  let arc = @pattern.TimeSpan(
-    @time.Rational::from_int(0),
-    @time.Rational::from_int(1),
-  )
+  let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
   let events1 = pat1.events(during=arc)
   let events2 = pat2.events(during=arc)
   inspect(events1.length(), content="3")
@@ -2559,7 +2546,7 @@ test "signal graphs place song sections on the song timeline" {
   assert_true(graph.is_song())
   assert_eq(graph.window(), @time.Rational::from_int(8))
   assert_eq(curve.spans(), [
-    @pattern.TimeSpan(@time.Rational::from_int(4), @time.Rational::from_int(8)),
+    @time.Span(@time.Rational::from_int(4), @time.Rational::from_int(8)),
   ])
   assert_eq((curve.first().get(), curve.last().get()), (Some(1.0), Some(0.5)))
   // No value while section a plays, then the fade's top in b's first bucket.
@@ -2649,7 +2636,9 @@ test "degrade seeds follow nested content and stay fixed" {
     (@mini.parse(source) catch { e => abort(e.to_string()) })
     .events()
     .filter_map(event => {
-      event.whole.map(whole => "\{whole.begin.num}/\{whole.begin.den}")
+      event.whole.map(whole => {
+        "\{whole.start.numerator}/\{whole.start.denominator}"
+      })
     })
     .join(" ")
   })
@@ -2907,10 +2896,10 @@ test ".every() accepts general transforms, dot-chains, and bare rev" {
   let lpf_every = @mini.Draft("note(\"60\").every(4, lpf(800))")
   let lpf_snap = draft_snapshot(lpf_every)
   let c0 = lpf_snap.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   let c1 = lpf_snap.query(
-    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
+    @time.Span(@time.Rational::from_int(1), @time.Rational::from_int(2)),
   )
   assert_eq(c0[0].controls().value(LowpassCutoff).get(), Some(800.0))
   assert_eq(c1[0].controls().value(LowpassCutoff).get(), None)
@@ -2919,10 +2908,10 @@ test ".every() accepts general transforms, dot-chains, and bare rev" {
   let chained = @mini.Draft("note(\"60\").every(4, fast(2).gain(0.5))")
   let ch_snap = draft_snapshot(chained)
   let ch_c0 = ch_snap.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   let ch_c1 = ch_snap.query(
-    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
+    @time.Span(@time.Rational::from_int(1), @time.Rational::from_int(2)),
   )
   assert_eq(ch_c0.length(), 2)
   assert_eq(ch_c0[0].controls().value(Gain).get(), Some(0.5))
@@ -2997,11 +2986,11 @@ test ".loopAt() slows pattern, sets LoopCycles, composes with .slice(), and reje
   let looped = @mini.Draft("s(\"ping\").loopAt(2)")
   let snap = draft_snapshot(looped)
   let c0 = snap.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(2)),
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(2)),
   )
   assert_eq(c0.length(), 1)
-  assert_eq(c0[0].event().whole.unwrap().begin, @time.Rational(0L, 1L))
-  assert_eq(c0[0].event().whole.unwrap().end_, @time.Rational(2L, 1L))
+  assert_eq(c0[0].event().whole.unwrap().start, @time.Rational(0L, 1L))
+  assert_eq(c0[0].event().whole.unwrap().end, @time.Rational(2L, 1L))
   assert_eq(c0[0].controls().value(LoopCycles).get(), Some(2.0))
 
   // Composing .loopAt(2).slice(8, "0 3 [1 2] 7") preserves LoopCycles and sets slice bounds

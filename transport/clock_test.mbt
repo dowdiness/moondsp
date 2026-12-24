@@ -49,11 +49,11 @@ const FASTEST_SCALE : Int64 = 92160000000L
 ///|
 fn at_position(clock : @transport.Clock, ticks : BigInt) -> Bool {
   let pos = clock.position()
-  let num = pos.num
-  let den = pos.den
+  let num = pos.numerator
+  let den = pos.denominator
   // `Rational` reduces, so an unchanged numerator means lowest terms.
   den > 0L &&
-  @time.Rational(num, den).num == num &&
+  @time.Rational(num, den).numerator == num &&
   BigInt::from_int64(num) * BigInt::from_int64(RATE_SCALE) ==
   ticks * BigInt::from_int64(den)
 }
@@ -135,9 +135,9 @@ test "prop: an advance past the range every clock reaches reports it and moves n
           assert_true(reached <= limit)
           ticks = reached
           assert_eq(
-            BigInt::from_int64(head.position().num) *
+            BigInt::from_int64(head.position().numerator) *
             BigInt::from_int64(rate * 240000L),
-            ticks * BigInt::from_int64(head.position().den),
+            ticks * BigInt::from_int64(head.position().denominator),
           )
         }
         Exhausted => {
@@ -177,7 +177,7 @@ test "prop: a clock has reached a position exactly from the sample it converts t
           clock.has_reached(reachable),
           clock.sample_at(reachable) <= clock.sample(),
         )
-      None => assert_true(position.num < 0L)
+      None => assert_true(position.numerator < 0L)
     }
     let now = now(clock)
     guard @transport.reachable(now) is Some(now) else {
@@ -200,9 +200,9 @@ test "a clock near the end of its range reaches exactly the positions behind it"
     assert_true(clock.advance(count % 1000000U) is Completed)
     let num = if num < 0L { -(num / 2L) } else { num }
     let den = den.to_uint64().reinterpret_as_int64() + 1L
-    let behind = BigInt::from_int64(clock.position().num) *
+    let behind = BigInt::from_int64(clock.position().numerator) *
       BigInt::from_int64(den) >=
-      BigInt::from_int64(num) * BigInt::from_int64(clock.position().den)
+      BigInt::from_int64(num) * BigInt::from_int64(clock.position().denominator)
     match @transport.reachable(@time.Rational(num, den)) {
       Some(position) => {
         assert_eq(clock.has_reached(position), behind)
@@ -434,7 +434,7 @@ test "prop: a position converts to the first sample at which the clock reaches i
         den,
       )
     guard @transport.reachable(position) is Some(reachable) else {
-      assert_true(position.num < 0L)
+      assert_true(position.numerator < 0L)
       return true
     }
     let sample = clock.sample_at(reachable)
@@ -612,12 +612,12 @@ fn closed_form(
 ) -> Int64 raise {
   let milli = BigInt::from_int64((tempo.bpm() * 1000.0 + 0.5).to_int64())
   let scale = BigInt::from_int64(position_scale(clock))
-  let ticks = BigInt::from_int64(clock.position().num) *
+  let ticks = BigInt::from_int64(clock.position().numerator) *
     scale /
-    BigInt::from_int64(clock.position().den)
-  let num = BigInt::from_int64(position.num) * scale -
-    ticks * BigInt::from_int64(position.den)
-  let den = BigInt::from_int64(position.den) * milli
+    BigInt::from_int64(clock.position().denominator)
+  let num = BigInt::from_int64(position.numerator) * scale -
+    ticks * BigInt::from_int64(position.denominator)
+  let den = BigInt::from_int64(position.denominator) * milli
   let quotient = num / den
   let ceil = if num % den > 0N { quotient + 1N } else { quotient }
   clock.sample() + ceil.to_int64()
@@ -625,7 +625,7 @@ fn closed_form(
 
 ///|
 fn position_scale(clock : @transport.Clock) -> Int64 raise {
-  clock.block_span(@transport.BlockFrames(1), tempo=millibeats(1)).den
+  clock.block_span(@transport.BlockFrames(1), tempo=millibeats(1)).denominator
 }
 
 ///|
@@ -669,9 +669,10 @@ test "prop: a reachable position converts exactly, at any tempo, to the first sa
       }
       None =>
         assert_true(
-          BigInt::from_int64(position.num) * BigInt::from_int64(FASTEST_SCALE) >
+          BigInt::from_int64(position.numerator) *
+          BigInt::from_int64(FASTEST_SCALE) >
           BigInt::from_int64(9223372036854775807L) *
-          BigInt::from_int64(position.den),
+          BigInt::from_int64(position.denominator),
         )
     }
     true

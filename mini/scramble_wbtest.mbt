@@ -15,7 +15,7 @@ test "compiled score and pattern evaluation agree on timing, onsets, sounds, and
     for c in 0..<8 {
       let lo = @time.Rational::from_int(c)
       let hi = @time.Rational::from_int(c + 1)
-      let expected = pat.query(@pattern.TimeSpan(lo, hi))
+      let expected = pat.query(@time.Span(lo, hi))
       query_window(q, score, 0, 0, lo, hi)
       assert_eq(@build.row_count(q), expected.length(), msg="\{text} @ c=\{c}")
       for i in 0..<expected.length() {
@@ -26,23 +26,23 @@ test "compiled score and pattern evaluation agree on timing, onsets, sounds, and
         assert_eq(row_is_onset, wb_is_onset(ev), msg="onset \{text} @ c=\{c}")
         assert_eq(
           rational_of_pos(@build.row_lo(row)),
-          ev.part.begin,
-          msg="part.begin \{text} @ c=\{c}",
+          ev.part.start,
+          msg="part.start \{text} @ c=\{c}",
         )
         assert_eq(
           rational_of_pos(@build.row_hi(row)),
-          ev.part.end_,
+          ev.part.end,
           msg="part.end \{text} @ c=\{c}",
         )
         if ev.whole is Some(w) {
           assert_eq(
             rational_of_pos(@build.row_start(row)),
-            w.begin,
-            msg="whole.begin \{text} @ c=\{c}",
+            w.start,
+            msg="whole.start \{text} @ c=\{c}",
           )
           assert_eq(
             rational_of_pos(@build.row_finish(row)),
-            w.end_,
+            w.end,
             msg="whole.end \{text} @ c=\{c}",
           )
         }
@@ -78,7 +78,7 @@ test "song section with scramble uses section local time in both pattern and com
   let q = @build.query_buffer()
   // Section b starts at song cycle 3, using local cycles 0..3 for its scramble RNG.
   let expected = section_b.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(3)),
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(3)),
   )
   query_window(
     q,
@@ -92,7 +92,7 @@ test "song section with scramble uses section local time in both pattern and com
   for i in 0..<expected.length() {
     let row = @build.row(q, i)
     assert_eq(row_note(row, score.words), expected[i].value.note)
-    assert_eq(rational_of_pos(@build.row_lo(row)), expected[i].part.begin)
+    assert_eq(rational_of_pos(@build.row_lo(row)), expected[i].part.start)
   }
 }
 
@@ -126,7 +126,7 @@ test "property: compiled score matches pattern evaluation across random scramble
         let pat = parse(text).snapshot().pat()
         let lo = @time.Rational::from_int(tc.cycle)
         let hi = @time.Rational::from_int(tc.cycle + 1)
-        let expected = pat.query(@pattern.TimeSpan(lo, hi))
+        let expected = pat.query(@time.Span(lo, hi))
         query_window(q, score, 0, 0, lo, hi)
         if @build.row_count(q) != expected.length() {
           false
@@ -135,8 +135,8 @@ test "property: compiled score matches pattern evaluation across random scramble
           for i in 0..<expected.length() {
             let row = @build.row(q, i)
             let ev = expected[i]
-            if rational_of_pos(@build.row_lo(row)) != ev.part.begin ||
-              rational_of_pos(@build.row_hi(row)) != ev.part.end_ ||
+            if rational_of_pos(@build.row_lo(row)) != ev.part.start ||
+              rational_of_pos(@build.row_hi(row)) != ev.part.end ||
               row_note(row, score.words) != ev.value.note {
               same = false
               break

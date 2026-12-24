@@ -69,7 +69,7 @@ pub fn[C] Section::Section(
   rate~ : @pattern.TimeScale = @pattern.TimeScale::unit(),
   layers~ : Array[SectionLayer[C]],
 ) -> Section[C] raise SectionBuildError {
-  guard duration.num > 0L else { raise NonPositiveLength }
+  guard duration.is_positive() else { raise NonPositiveLength }
   guard !layers.is_empty() else { raise EmptyLayers }
   let ids : Map[String, Bool] = Map([])
   for layer in layers {

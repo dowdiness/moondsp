@@ -48,7 +48,7 @@ pub fn SignalGraph::curves(self : SignalGraph) -> ArrayView[SignalCurve] {
 pub struct SignalCurve {
   priv lows : Array[@control.ControlValue]
   priv highs : Array[@control.ControlValue]
-  priv spans : Array[@pattern.TimeSpan]
+  priv spans : Array[@time.Span]
   priv first : @control.ControlValue
   priv last : @control.ControlValue
 }
@@ -72,7 +72,7 @@ pub fn SignalCurve::highs(
 ///|
 /// Where the curve has a value: the whole window for a pattern, and each
 /// section occurrence that plays it for a song.
-pub fn SignalCurve::spans(self : SignalCurve) -> ArrayView[@pattern.TimeSpan] {
+pub fn SignalCurve::spans(self : SignalCurve) -> ArrayView[@time.Span] {
   self.spans[:]
 }
 
@@ -132,7 +132,7 @@ pub fn Draft::signal_graphs(
           let traces = snapshot.control_traces(signal.id)
           guard !traces.is_empty() else { return None }
           let window = signal_pattern_window(traces)
-          let span = @pattern.TimeSpan(@time.Rational::from_int(0), window)
+          let span = @time.Span(@time.Rational::from_int(0), window)
           Some({
             range: SourceRange(signal.span),
             window,
@@ -147,7 +147,7 @@ pub fn Draft::signal_graphs(
         signals.filter_map(signal => {
           // Curve i follows the i-th trace in every occurrence, placed as
           // playback places that occurrence's events.
-          let curves : Array[Array[(@pattern.TimeSpan, @pattern.ControlTrace)]] = []
+          let curves : Array[Array[(@time.Span, @pattern.ControlTrace)]] = []
           for occurrence in song.occurrences() {
             let section = occurrence.section()
             let placement = @pattern.Placement(
@@ -199,9 +199,8 @@ fn signal_pattern_window(
     match trace.period() {
       Some(period) => {
         let base = periodic.unwrap_or(one)
-        guard base.lcm(period.cycles()) is Some(next) && next <= max else {
-          return max
-        }
+        let next = base.lcm(period.cycles()) catch { _ => return max }
+        guard next <= max else { return max }
         periodic = Some(next)
       }
       None => {
@@ -217,9 +216,8 @@ fn signal_pattern_window(
         )
         if trace.tail_period() is Some(period) {
           let base = periodic.unwrap_or(one)
-          guard base.lcm(period.cycles()) is Some(next) && next <= max else {
-            return max
-          }
+          let next = base.lcm(period.cycles()) catch { _ => return max }
+          guard next <= max else { return max }
           periodic = Some(next)
         }
       }
@@ -237,7 +235,7 @@ fn signal_pattern_window(
 /// Sample `segments`, each a span and the trace it plays there, into `buckets`
 /// buckets of `window`. Where segments overlap, the later one plays.
 fn signal_curve(
-  segments : Array[(@pattern.TimeSpan, @pattern.ControlTrace)],
+  segments : Array[(@time.Span, @pattern.ControlTrace)],
   window : @time.Rational,
   buckets : Int32,
 ) -> SignalCurve raise @pattern.QueryError {
@@ -263,27 +261,25 @@ fn signal_curve(
     time : @time.Rational,
     before : Bool,
   ) -> Int32 raise @pattern.QueryError {
-    match
-      time
-      .checked_mul(@time.Rational(buckets.to_int64(), 1L))
-      .bind(p => p.checked_div(window)) {
-      Some(position) => {
-        let index = position.floor() -
-          (if before && position.den == 1L { 1L } else { 0L })
-        index.to_int().clamp(min=0, max=buckets - 1)
+    let position = time
+      .mul_checked(@time.Rational::from_int64(buckets.to_int64()))
+      .div_checked(window) catch {
+        _ => raise @pattern.QueryError::TimeOverflow
       }
-      None => raise @pattern.QueryError::TimeOverflow
-    }
+    let index = position.floor() -
+      (if before && position.is_integer() { 1L } else { 0L })
+    index.to_int().clamp(min=0, max=buckets - 1)
   }
   let samples = buckets * SIGNAL_GRAPH_SUBSAMPLES
   for i in 0..<samples {
-    guard window.checked_mul(@time.Rational(i.to_int64(), samples.to_int64()))
-      is Some(time) else {
-      raise @pattern.QueryError::TimeOverflow
+    let time = window.mul_checked(
+      @time.Rational(i.to_int64(), samples.to_int64()),
+    ) catch {
+      _ => raise @pattern.QueryError::TimeOverflow
     }
     let mut value = absent
     for (span, trace) in segments {
-      if span.begin <= time && time < span.end_ {
+      if span.start <= time && time < span.end {
         value = trace.value_at(time)
       }
     }
@@ -291,8 +287,8 @@ fn signal_curve(
   }
   // The grid can miss a segment's exact ends; they are its extremes for a saw.
   for (span, trace) in segments {
-    add(bucket_of(span.begin, false), trace.value_at(span.begin))
-    add(bucket_of(span.end_, true), trace.value_before(span.end_))
+    add(bucket_of(span.start, false), trace.value_at(span.start))
+    add(bucket_of(span.end, true), trace.value_before(span.end))
   }
   let (first_span, first_trace) = segments[0]
   let (last_span, last_trace) = segments[segments.length() - 1]
@@ -300,7 +296,7 @@ fn signal_curve(
     lows,
     highs,
     spans: segments.map(segment => segment.0),
-    first: first_trace.value_at(first_span.begin),
-    last: last_trace.value_before(last_span.end_),
+    first: first_trace.value_at(first_span.start),
+    last: last_trace.value_before(last_span.end),
   }
 }

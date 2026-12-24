@@ -16,7 +16,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
       }
       let before = (
         sequencer.clock.sample(),
-        sequencer.clock.position().num,
+        sequencer.clock.position().numerator,
         sequencer.track.distance_to_next_step,
       )
       let frames = BlockFrames(block_len)
@@ -28,7 +28,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
           assert_true(sequencer.track.next_onset() is End)
           let after = (
             sequencer.clock.sample(),
-            sequencer.clock.position().num,
+            sequencer.clock.position().numerator,
             sequencer.track.distance_to_next_step,
           )
           assert_true(after.0 >= before.0)
@@ -37,7 +37,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
           assert_true(
             (
               sequencer.clock.sample(),
-              sequencer.clock.position().num,
+              sequencer.clock.position().numerator,
               sequencer.track.distance_to_next_step,
             ) ==
             after,
@@ -227,8 +227,8 @@ test "playhead index and phase do not overflow at max rate, max steps, and near 
   assert_true(sequencer.clock.ticks > 0L)
   let step = sequencer.track.playhead.index()
   let phase_rat = sequencer.track.playhead.phase()
-  let num = phase_rat.num
-  let den = phase_rat.den
+  let num = phase_rat.numerator
+  let den = phase_rat.denominator
   let phase = phase_rat.to_double()
   assert_true(step >= 0 && step < MAX_STEPS)
   assert_true(num >= 0L && num < den)

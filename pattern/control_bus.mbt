@@ -436,7 +436,7 @@ fn BusSignal::eval_at(
     Once(f, _) => @control.ControlValue(f(signal_time(age, age_before)))
     Entered(child, entry) => {
       let elapsed = t.copy()
-      guard elapsed.try_shift(entry.num, entry.den, subtract=true) else {
+      guard elapsed.try_shift(entry.numerator, entry.denominator, subtract=true) else {
         raise TimeOverflow
       }
       child.eval_at(t, before, elapsed, age_before)
@@ -466,7 +466,7 @@ fn BusSignal::eval_at(
       )
     }
     Every(n, plain, transformed) => {
-      let child = if cycle_at(t, before) % n.count().to_int64() == 0L {
+      let child = if cycle_at(t, before) % n.count.to_int64() == 0L {
         transformed
       } else {
         plain
@@ -502,7 +502,7 @@ fn BusSignal::eval_at(
 
 ///|
 fn cycle_at(t : @clock_grid.Position, before : Bool) -> Int64 raise QueryError {
-  if before && t.c == -9223372036854775808L && t.num == 0L {
+  if before && t.c == -9223372036854775808L && t.numerator() == 0L {
     raise TimeOverflow
   }
   t.cycle(before)
@@ -591,7 +591,7 @@ pub fn ControlTrace::period(self : ControlTrace) -> Period? {
 pub fn ControlTrace::change_end(self : ControlTrace) -> @time.Rational? {
   match self.signal.signal_span() {
     Finite(end) | Mixed(end, _) =>
-      Some(if end.num > 0L { end } else { @time.Rational::from_int(0) })
+      Some(if end.numerator > 0L { end } else { @time.Rational::from_int(0) })
     Constant | Periodic(_) | Unbounded => None
   }
 }
@@ -655,9 +655,7 @@ fn SignalSpan::combine(self : SignalSpan, other : SignalSpan) -> SignalSpan {
 
 ///|
 fn ceil_cycle(end : @time.Rational) -> @time.Rational {
-  let quotient = end.num / end.den
-  let ceil = if end.num % end.den > 0L { quotient + 1L } else { quotient }
-  @time.Rational(ceil, 1L)
+  @time.Rational::from_int64(end.ceil())
 }
 
 ///|
@@ -670,15 +668,10 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
     Once(_, None) => Unbounded
     Entered(child, entry) =>
       match child.signal_span() {
-        Finite(end) =>
-          match end.checked_add(entry) {
-            Some(t) => Finite(t)
-            None => Unbounded
-          }
+        Finite(end) => Finite(end.add_checked(entry)) catch { _ => Unbounded }
         Mixed(end, p) =>
-          match end.checked_add(entry) {
-            Some(t) => Mixed(t, p)
-            None => Unbounded
+          Mixed(end.add_checked(entry), p) catch {
+            _ => Unbounded
           }
         span => span
       }
@@ -687,13 +680,13 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
         Affine(at) => {
           let scale = at.rate.factor
           fn map_end(end : @time.Rational) -> @time.Rational? {
-            end.checked_div(scale).bind(diff => diff.checked_add(at.origin))
+            Some(end.div_checked(scale).add_checked(at.origin)) catch {
+              _ => None
+            }
           }
           fn map_period(p : Period) -> Period? {
-            p.cycles
-            .checked_div(scale)
-            .map(cycles => Period::{ cycles, })
-            .bind(bounded_period)
+            let scaled = Some(p.cycles.div_checked(scale)) catch { _ => None }
+            scaled.bind(cycles => bounded_period(Period::{ cycles, }))
           }
           match children[0].signal_span() {
             Constant => Constant
@@ -820,13 +813,13 @@ fn BusSignal::has_once(self : BusSignal) -> Bool {
 fn BusSignal::delayed(self : BusSignal, delay : @time.Rational) -> BusSignal {
   match self {
     Entered(child, _) =>
-      if delay.num == 0L {
+      if delay.numerator == 0L {
         child
       } else {
         Entered(child, delay)
       }
     _ =>
-      if delay.num != 0L && self.has_once() {
+      if delay.numerator != 0L && self.has_once() {
         Entered(self, delay)
       } else {
         self

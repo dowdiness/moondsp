@@ -474,7 +474,7 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
   guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
     fail("expected ArrangementBudget refusal")
   }
-  assert_eq(detail.window, Some(@mini.CycleWindow::cycles(0, 16)))
+  assert_eq(detail.window, Some(@time.Span::cycles(0, 16)))
   assert_true(detail.heaviest.length() >= 3)
   assert_eq(
     detail.heaviest[0].source,
@@ -550,7 +550,7 @@ test "check splits additive layer shares and preserves section window on single-
     fail("expected PlaybackBudget refusal for section mix")
   }
   assert_eq(detail.budget, EventsPerBlock)
-  assert_eq(detail.window, Some(@mini.CycleWindow::cycles(0, 4)))
+  assert_eq(detail.window, Some(@time.Span::cycles(0, 4)))
   assert_eq(detail.heaviest.length(), 2)
   assert_eq(
     detail.heaviest[0].source,
@@ -585,7 +585,7 @@ test "check reports seam peak window intersecting both adjacent sections" {
   guard detail.window is Some(window) else {
     fail("expected peak cycle window at seam")
   }
-  let four = @mini.CycleWindow::cycles(4, 4).start
+  let four = @time.Span::cycles(4, 4).start
   // Half-open [window.start, window.end) must intersect both [0, 4) and [4, 8).
   assert_true(window.start < four && window.end > four)
   assert_eq(detail.heaviest.length(), 2)
@@ -646,7 +646,7 @@ test "check reports global arrangement peak rather than stopping at first exceed
     fail("expected events-per-block refusal for stacked hot parts")
   }
   assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
-  assert_eq(detail.window, Some(@mini.CycleWindow::cycles(8, 12)))
+  assert_eq(detail.window, Some(@time.Span::cycles(8, 12)))
   assert_true(detail.usage is Measured(n) && n > 512.0)
   assert_eq(
     detail.heaviest[0].source,

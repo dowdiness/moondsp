@@ -62,8 +62,8 @@ test "layout stores bus values, exact spans and source order separately from the
       )
       assert_eq(packed_time(words, section + 1), @time.Rational(1L, 1L))
       assert_eq(words[words[words[section]]], 10)
-      assert_eq(packed_time(words, row + 2), playable.outline()[i].span.begin)
-      assert_eq(packed_time(words, row + 6), playable.outline()[i].span.end_)
+      assert_eq(packed_time(words, row + 2), playable.outline()[i].span.start)
+      assert_eq(packed_time(words, row + 6), playable.outline()[i].span.end)
     }
     assert_eq(words[rows + 1], words[rows + 21])
     assert_true(words[rows + 1] != words[rows + 11])

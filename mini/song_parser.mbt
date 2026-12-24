@@ -32,7 +32,7 @@ pub(all) struct PartOutline {
   id : @identity.OccurrenceId
   name : String
   section : String
-  span : @pattern.TimeSpan
+  span : @time.Span
 }
 
 ///|
@@ -159,8 +159,8 @@ fn Parser::parse_song_body(
       Some((start, _)) => start
       None => cursor
     }
-    guard start.checked_add(section.duration()) is Some(end_) else {
-      raise magnitude_limit_error(source=Section(name=spec.section_name))
+    let end_ = start.add_checked(section.duration()) catch {
+      _ => raise magnitude_limit_error(source=Section(name=spec.section_name))
     }
     if end_ > cursor {
       cursor = end_
@@ -196,15 +196,17 @@ fn Parser::parse_song_body(
       }
       taken[identity] = name
       sections_of[identity] = fill.section_name
-      guard gap.end_.checked_sub(gap.begin) is Some(gap_duration) &&
-        gap.begin.checked_add(gap_duration) is Some(_) else {
-        raise magnitude_limit_error(source=Section(name=fill.section_name))
+      let gap_duration = gap.end.sub_checked(gap.start) catch {
+        _ => raise magnitude_limit_error(source=Section(name=fill.section_name))
+      }
+      let _ = gap.start.add_checked(gap_duration) catch {
+        _ => raise magnitude_limit_error(source=Section(name=fill.section_name))
       }
       let section = resized_section(section, gap_duration)
       // A gap lies inside the song, so it starts at or after 0.
       let part = @song.SongPart::at(
         id=occurrence_id(identity),
-        start=gap.begin,
+        start=gap.start,
         section~,
       ) catch {
         NegativeStart => raise Internal("fill '\{name}' starts before zero")

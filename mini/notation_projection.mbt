@@ -111,8 +111,8 @@ fn[W] NotationProjection::step(
           written.pulses.to_double(),
           [written.pulses, written.steps, written.rotation],
         )
-      Repeat(n) => ("repeat", n.count().to_double(), [])
-      Slow(n) => ("slow", n.count().to_double(), [])
+      Repeat(n) => ("repeat", n.count.to_double(), [])
+      Slow(n) => ("slow", n.count.to_double(), [])
       Degrade(..) => ("degrade", 0.5, [])
     }
     { kind, from: modifier.span.start, to: modifier.span.end, value, args, }
@@ -220,7 +220,7 @@ fn[W] project_notation(
   let doc = expr.to_doc() catch { error => raise lowering(error) }
   let pattern = doc.lower().pat() catch { error => raise lowering(error) }
   guard pattern.entry_period() is Some(period) &&
-    period.cycles().num.to_double().max(1.0) is span &&
+    period.cycles().numerator.to_double().max(1.0) is span &&
     span <= 16.0 else {
     raise OverLimit(EntryPeriod)
   }

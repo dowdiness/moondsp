@@ -45,8 +45,8 @@ fn doc_span(
   b_den : Int32,
   e_num : Int32,
   e_den : Int32,
-) -> @pattern.TimeSpan {
-  @pattern.TimeSpan(
+) -> @time.Span {
+  @time.Span(
     @time.Rational(b_num.to_int64(), b_den.to_int64()),
     @time.Rational(e_num.to_int64(), e_den.to_int64()),
   )
@@ -171,7 +171,7 @@ test "PatternSnapshot::query_sourced_events tags fast ancestor and leaf path" {
   assert_pattern_event_path(events[1], ["fast", "leaf"])
   assert_true(events[0].pattern_node_path().leaf() == pid("leaf"))
   assert_true(events[0].event().value == raw_events[0].value)
-  assert_true(events[1].event().part.begin == raw_events[1].part.begin)
+  assert_true(events[1].event().part.start == raw_events[1].part.start)
 }
 
 ///|
@@ -923,15 +923,11 @@ test "merge_values gives a fragment the value at its event's onset" {
   // The whole event starts at 0; its second half still reads 0.25.
   let later = merged
     .pat()
-    .query(
-      @pattern.TimeSpan(@time.Rational(1L, 2L), @time.Rational::from_int(1)),
-    )
+    .query(@time.Span(@time.Rational(1L, 2L), @time.Rational::from_int(1)))
   @debug.assert_eq(later.map(event => event.value.get(Gain)), [Some(0.25)])
   let next = merged
     .pat()
-    .query(
-      @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational(3L, 2L)),
-    )
+    .query(@time.Span(@time.Rational::from_int(1), @time.Rational(3L, 2L)))
   @debug.assert_eq(next.map(event => event.value.get(Gain)), [Some(0.25)])
 }
 
@@ -966,7 +962,7 @@ test "merge_values reads a late fragment's onset value over no more than the que
       let start = @time.Rational(cycle * 90L + slot, 90L)
       let later = merged
         .pat()
-        .query(@pattern.TimeSpan(start, start + @time.Rational(1L, 90L)))
+        .query(@time.Span(start, start + @time.Rational(1L, 90L)))
       @debug.assert_eq(later.map(event => event.value.get(Gain)), [Some(0.25)])
       @debug.assert_eq(visited.val, 2)
       true
@@ -1297,14 +1293,14 @@ test "PatternDoc::merge_control_right drives structure from right, keeps rests a
   // 2 active right slots * 2 stacked left events = 4 events
   assert_eq(events.length(), 4)
   // First slot at [0, 1/4) gets Begin=0.0, End=0.25 and still follows LowpassCutoff bus
-  assert_eq(events[0].event().whole.unwrap().begin, @time.Rational(0L, 1L))
-  assert_eq(events[0].event().whole.unwrap().end_, @time.Rational(1L, 4L))
+  assert_eq(events[0].event().whole.unwrap().start, @time.Rational(0L, 1L))
+  assert_eq(events[0].event().whole.unwrap().end, @time.Rational(1L, 4L))
   assert_eq(events[0].controls().value(Begin).get(), Some(0.0))
   assert_eq(events[0].controls().value(End).get(), Some(0.25))
   assert_true(events[0].controls().trace(LowpassCutoff) is Some(_))
   // Second active slot at [1/2, 3/4) gets Begin=0.5, End=0.75
-  assert_eq(events[2].event().whole.unwrap().begin, @time.Rational(1L, 2L))
-  assert_eq(events[2].event().whole.unwrap().end_, @time.Rational(3L, 4L))
+  assert_eq(events[2].event().whole.unwrap().start, @time.Rational(1L, 2L))
+  assert_eq(events[2].event().whole.unwrap().end, @time.Rational(3L, 4L))
   assert_eq(events[2].controls().value(Begin).get(), Some(0.5))
   assert_eq(events[2].controls().value(End).get(), Some(0.75))
 }

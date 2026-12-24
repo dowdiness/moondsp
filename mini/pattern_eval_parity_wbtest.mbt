@@ -2,7 +2,7 @@
 fn assert_snapshot_events_match(
   source : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-  span~ : @pattern.TimeSpan = @pattern.TimeSpan(
+  span~ : @time.Span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(4),
   ),
@@ -39,7 +39,7 @@ test "PatternExpr::to_snapshot matches mini::parse across all pattern forms" {
 ///|
 test "PatternExpr::to_snapshot matches mini::parse for all signal shapes" {
   let shapes = ["ramp", "sine", "cosine", "saw", "isaw", "tri", "square"]
-  let span = @pattern.TimeSpan(
+  let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(2),
   )
@@ -140,7 +140,7 @@ test "PatternExpr::to_snapshot preserves singleton sequence entry count, period,
     fast.snapshot().pat().entry_period().map(p => p.cycles()),
   )
   let slow = @score.sequence([@score.note(60).slow(2)])
-  let span = @pattern.TimeSpan(
+  let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(2),
   )
@@ -246,7 +246,7 @@ test "PatternExpr::to_snapshot distinguishes three uses of one binding and indep
 
 ///|
 test "PatternExpr::to_snapshot keeps Degrade events invariant across reference renames" {
-  let span = @pattern.TimeSpan(
+  let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(32),
   )
@@ -336,7 +336,7 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
   // Probabilistic overlay: burst is applied deterministically, then piano_c4? may overwrite it.
   // Over 32 cycles both burst and piano_c4 sound, so both must be required.
   let overlay = parse("note(\"C4\").s(\"burst, piano_c4?\")")
-  let span = @pattern.TimeSpan(
+  let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(32),
   )
@@ -557,7 +557,7 @@ test "property: PatternExpr::each_heard_sample always contains every sample play
     "", ".gate(0)", ".gate(0.5)", ".gate(0).gate(1)", ".hold(0.2)", ".gate(0).hold(\"~ 0.2\")",
     ".ply(2)", ".rev()", ".every(2, rev())", ".gain(ramp)", ".degradeBy(0.5)", ".every(2, gate(0))",
   ]
-  let span = @pattern.TimeSpan(
+  let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(32),
   )

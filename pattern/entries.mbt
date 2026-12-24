@@ -93,7 +93,7 @@ fn[A] overlay_signature(pats : Array[Pat[A]]) -> String {
 ///|
 fn period_divides_one(period : Period?) -> Bool {
   match period {
-    Some(p) => p.cycles().num == 1L
+    Some(p) => p.cycles().numerator == 1L
     None => false
   }
 }

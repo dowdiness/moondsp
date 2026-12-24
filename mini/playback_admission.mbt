@@ -232,7 +232,7 @@ fn with_doc_attribution(
   doc : ScoreDoc,
   width : Double,
   section? : String,
-  window? : CycleWindow,
+  window? : @time.Span,
 ) -> BudgetExceeded {
   {
     ..detail,
@@ -357,7 +357,7 @@ priv struct StructuralContext {
   doc : ScoreDoc
   width : Double
   section : String
-  window : CycleWindow
+  window : @time.Span
 }
 
 ///|
@@ -459,12 +459,12 @@ fn magnitude_limit_error(
 fn measure_section(
   section : @song.Section[ScoreDoc],
   name : String,
-  window : CycleWindow,
+  window : @time.Span,
   width : Double,
   worst_structural : ExceededCandidate[StructuralContext]?,
 ) -> (SectionCost, ExceededCandidate[StructuralContext]?) {
   let rate = section.rate().factor()
-  let growth = rate.num.max(rate.den).to_double()
+  let growth = rate.numerator.max(rate.denominator).to_double()
   let local_width = width * rate.to_double()
   let source = BudgetSource::Section(name~)
   let mut events = 0.0
@@ -543,14 +543,14 @@ fn admit_arrangement(
   let occurrences = song.occurrences()
   let costs : Map[String, SectionCost] = Map([])
   let duration = song.duration()
-  let repeat_den = if repeating { duration.den } else { 1L }
+  let repeat_den = if repeating { duration.denominator } else { 1L }
   let width = window_span.to_double()
   // Validate placement precision throughout the score, including later parts.
   for part in outline {
     ignore(
       placement_grid(
-        part.span.begin.den,
-        part.span.end_.den,
+        part.span.start.denominator,
+        part.span.end.denominator,
         repeat_den,
         section=part.section,
       ),
@@ -560,10 +560,7 @@ fn admit_arrangement(
   for i, part in outline {
     let name = part.section
     if !costs.contains(name) {
-      let section_window = CycleWindow(
-        start=part.span.begin,
-        end=part.span.end_,
-      )
+      let section_window = part.span
       let (section_cost, next_worst) = measure_section(
         occurrences[i].section(),
         name,

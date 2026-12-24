@@ -118,6 +118,19 @@ priv struct Lap {
 }
 
 ///|
+/// The frames `span` covers in this lap, or `None` if it starts too late.
+fn Lap::window(
+  self : Lap,
+  span : @time.Span,
+  sample_at : (@time.Rational) -> Int64?,
+  limit : Int64,
+) -> FrameWindow? {
+  let start = span.start.add_checked(self.offset) catch { _ => return None }
+  let end = span.end.add_checked(self.offset) catch { _ => return None }
+  FrameWindow::intersect(start, end, sample_at, limit)
+}
+
+///|
 /// The parts one lap starts before `limit`, in source order.
 fn part_runs(
   parts : ArrayView[@mini.PartOutline],
@@ -125,14 +138,9 @@ fn part_runs(
   sample_at : (@time.Rational) -> Int64?,
   limit : Int64,
 ) -> Iter[PartRun] {
-  let { repetition, offset, } = lap
   [|
-    for part_index, part in parts if part.span.begin.checked_add(offset)
-    is Some(begin) &&
-    part.span.end_.checked_add(offset) is Some(end_) &&
-    FrameWindow::intersect(begin, end_, sample_at, limit) is Some(window) => {
-      { part_index, part, repetition, window, }
-    }
+    for part_index, part in parts if lap.window(part.span, sample_at, limit)
+    is Some(window) => { part_index, part, repetition: lap.repetition, window, }
   |]
 }
 
@@ -144,9 +152,10 @@ fn RenderSpec::laps(self : RenderSpec) -> Iter[Lap] {
   let count = if repeat { @int64.MAX_VALUE } else { 1L }
   let laps : Iter[Int64] = [| for lap in 0L..<count => lap |]
   laps.map_while(lap => {
-    guard duration.checked_mul(@time.Rational(lap, 1L)) is Some(offset) &&
-      (self.sample_at)(offset) is Some(start) &&
-      start < limit else {
+    let offset = duration.mul_checked(@time.Rational::from_int64(lap)) catch {
+      _ => return None
+    }
+    guard (self.sample_at)(offset) is Some(start) && start < limit else {
       return None
     }
     Some({ repetition: lap + 1L, offset, })

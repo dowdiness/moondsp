@@ -32,10 +32,7 @@ test "each layer keeps its own evolving controls across sequence and reverse" {
   let down = up.reverse()
   let left = @score.sequence([up, down])
   let right = @score.sequence([down, up])
-  let arc = @pattern.TimeSpan(
-    @time.Rational::from_int(0),
-    @time.Rational::from_int(1),
-  )
+  let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
   let layered = left + right
   let entries = layered.snapshot().entries()
   assert_eq(entries.length(), 2)

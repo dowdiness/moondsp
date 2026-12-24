@@ -94,12 +94,12 @@ fn signal_time(t : @clock_grid.Position, before : Bool) -> SignalTime {
 /// cycles. Use `phase` directly for periodic signals.
 pub fn SignalTime::to_double(self : SignalTime) -> Double {
   // Convert at the continuous-function boundary, rounding the quotient once.
-  let d = self.phase.den.to_double()
+  let d = self.phase.denominator.to_double()
   let n = if self.cycle < 0L {
     (self.cycle + 1L).to_double() * d -
-    (self.phase.den - self.phase.num).to_double()
+    (self.phase.denominator - self.phase.numerator).to_double()
   } else {
-    self.cycle.to_double() * d + self.phase.num.to_double()
+    self.cycle.to_double() * d + self.phase.numerator.to_double()
   }
   n / d
 }
@@ -117,7 +117,7 @@ pub fn continuous(
         part: arc,
         value: ControlMap::single(
           key,
-          f(signal_time(position(arc.begin), false)),
+          f(signal_time(position(arc.start), false)),
         ),
       })
     },
@@ -252,7 +252,7 @@ fn[A, B] merge_control_kernel(
           let be = b_scratch[j]
           // Sample the control at the fragment start, so the value does not
           // depend on how long the query arc is.
-          if be.part.contains(ae.part.begin) {
+          if be.part.contains(ae.part.start) {
             merged = merge(merged, be.value)
           }
         }
@@ -274,16 +274,16 @@ fn[A, B] merge_control_kernel(
 /// Query no farther than the current fragment or the distance back to
 /// its onset, whichever is shorter.
 fn onset_window(
-  arc : TimeSpan,
+  arc : @time.Span,
   onset : @time.Rational,
-) -> TimeSpan raise QueryError {
-  guard arc.begin.checked_sub(onset) is Some(back) &&
-    arc.end_.checked_sub(arc.begin) is Some(duration) else {
-    raise TimeOverflow
+) -> @time.Span raise QueryError {
+  let back = arc.start.sub_checked(onset) catch { _ => raise TimeOverflow }
+  let duration = arc.end.sub_checked(arc.start) catch {
+    _ => raise TimeOverflow
   }
   let width = if back < duration { back } else { duration }
-  guard onset.checked_add(width) is Some(end_) else { raise TimeOverflow }
-  TimeSpan(onset, end_)
+  let end_ = onset.add_checked(width) catch { _ => raise TimeOverflow }
+  @time.Span(onset, end_)
 }
 
 ///|
@@ -313,13 +313,13 @@ fn[A, B] merge_at_onset_kernel(
       for i in base..<out_end {
         let ae = out[i]
         let onset = match ae.whole {
-          Some(whole) => whole.begin
-          None => ae.part.begin
+          Some(whole) => whole.start
+          None => ae.part.start
         }
         // A fragment that starts after its onset reads the onset's values,
         // from a span beginning there no wider than this query.
         let mut merged = ae.value
-        if onset < arc.begin {
+        if onset < arc.start {
           let onset_base = onset_scratch.length()
           b.query_into(onset_window(arc, onset), onset_scratch)
           let onset_end = onset_scratch.length()
@@ -393,10 +393,10 @@ fn[A, B] retrigger_with_controls_kernel(
       for i in struct_base..<struct_end {
         let se = struct_scratch[i]
         let onset = match se.whole {
-          Some(whole) => whole.begin
-          None => se.part.begin
+          Some(whole) => whole.start
+          None => se.part.start
         }
-        if onset < arc.begin {
+        if onset < arc.start {
           let onset_base = onset_scratch.length()
           source.query_into(onset_window(arc, onset), onset_scratch)
           let onset_end = onset_scratch.length()

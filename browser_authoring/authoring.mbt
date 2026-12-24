@@ -95,8 +95,8 @@ pub fn draft_signals(draft : @mini.Draft) -> String {
               .spans()
               .map(span => {
                 Json::array([
-                  Json::number(span.begin.to_double()),
-                  Json::number(span.end_.to_double()),
+                  Json::number(span.start.to_double()),
+                  Json::number(span.end.to_double()),
                 ])
               }),
             ),
@@ -289,7 +289,7 @@ fn notation_projection_events(
 ) -> Array[Json] raise EditWireError {
   match compiled {
     Pattern(snapshot) => {
-      let arc = @pattern.TimeSpan(
+      let arc = @time.Span(
         @time.Rational::from_int(0),
         @time.Rational::from_int(span),
       )
@@ -307,7 +307,7 @@ fn notation_projection_events(
         guard event.whole is Some(whole) else {
           raise InvalidEdit("compiled event has no source time span")
         }
-        let start = whole.begin.to_double()
+        let start = whole.start.to_double()
         if start >= 0.0 && start < span_end {
           let atom_span = match draft.locate_origin(source_event.origin()) {
             @mini.OriginLocation::Located(range, _) => range
@@ -339,7 +339,7 @@ fn notation_projection_events(
             projected.push({
               "node": Json(node),
               "start": Json(start),
-              "end": Json(whole.end_.to_double()),
+              "end": Json(whole.end.to_double()),
               "pitch": pitch,
             })
           }

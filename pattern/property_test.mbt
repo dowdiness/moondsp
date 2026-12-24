@@ -9,8 +9,8 @@ fn span_prop(
   b_den : Int32,
   e_num : Int32,
   e_den : Int32,
-) -> @pattern.TimeSpan {
-  @pattern.TimeSpan(r_prop(b_num, b_den), r_prop(e_num, e_den))
+) -> @time.Span {
+  @time.Span(r_prop(b_num, b_den), r_prop(e_num, e_den))
 }
 
 ///|
@@ -22,10 +22,10 @@ fn events_equal(
     return false
   }
   for i = 0; i < a.length(); i = i + 1 {
-    if a[i].part.begin != b[i].part.begin {
+    if a[i].part.start != b[i].part.start {
       return false
     }
-    if a[i].part.end_ != b[i].part.end_ {
+    if a[i].part.end != b[i].part.end {
       return false
     }
     if a[i].value != b[i].value {
@@ -33,7 +33,7 @@ fn events_equal(
     }
     match (a[i].whole, b[i].whole) {
       (Some(wa), Some(wb)) =>
-        if wa.begin != wb.begin || wa.end_ != wb.end_ {
+        if wa.start != wb.start || wa.end != wb.end {
           return false
         }
       (None, None) => ()
@@ -237,11 +237,11 @@ test "fast with non-integer factor 3/2" {
   // Inner query is [0, 3/2) which spans 2 cycles → 2 events
   @debug.assert_eq(events.length(), 2)
   // First event: whole [0, 2/3), part [0, 2/3)
-  @debug.assert_eq(events[0].part.begin, r_prop(0, 1))
-  @debug.assert_eq(events[0].part.end_, r_prop(2, 3))
+  @debug.assert_eq(events[0].part.start, r_prop(0, 1))
+  @debug.assert_eq(events[0].part.end, r_prop(2, 3))
   // Second event: whole [2/3, 4/3) but part clipped to [2/3, 1)
-  @debug.assert_eq(events[1].part.begin, r_prop(2, 3))
-  @debug.assert_eq(events[1].part.end_, r_prop(1, 1))
+  @debug.assert_eq(events[1].part.start, r_prop(2, 3))
+  @debug.assert_eq(events[1].part.end, r_prop(1, 1))
 }
 
 ///|
@@ -276,10 +276,10 @@ test "rev of sequence reverses correctly" {
   let mut first_pos_value = 0
   let mut last_pos_value = 0
   for ev in events {
-    if ev.part.begin == r_prop(0, 1) {
+    if ev.part.start == r_prop(0, 1) {
       first_pos_value = ev.value
     }
-    if ev.part.begin == r_prop(2, 3) {
+    if ev.part.start == r_prop(2, 3) {
       last_pos_value = ev.value
     }
   }

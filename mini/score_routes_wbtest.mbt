@@ -7,7 +7,15 @@ fn routed_value(
   entered : @time.Rational,
 ) -> @control.ControlValue raise {
   guard route <= 0 else { fail("branch not selected") }
-  sample_bus(@build.bus_reader(), w, route, key, time.num, time.den, entered)
+  sample_bus(
+    @build.bus_reader(),
+    w,
+    route,
+    key,
+    time.numerator,
+    time.denominator,
+    entered,
+  )
 }
 
 ///|
@@ -32,7 +40,7 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
         let event = live
           .entry(i)
           .unwrap()
-          .query(@pattern.TimeSpan(delay, delay + one_cycle))[0]
+          .query(@time.Span(delay, delay + one_cycle))[0]
         for key in [@control.Control::Gain, Pan] {
           let read = event.controls().trace(key).unwrap()
           guard routed_value(w, w[routes + i], key, t, delay).get() ==

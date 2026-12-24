@@ -19,12 +19,12 @@ fn compile_test_query_trace(
     assert_true(
       clock.advance(length.to_int().reinterpret_as_uint()) is Completed,
     )
-    let span = @pattern.TimeSpan(begin, clock.position())
+    let span = @time.Span(begin, clock.position())
     for event in pattern.query(span) {
-      guard event.whole is Some(whole) && span.contains(whole.begin) else {
+      guard event.whole is Some(whole) && span.contains(whole.start) else {
         continue
       }
-      guard @transport.reachable(whole.begin) is Some(reachable) else {
+      guard @transport.reachable(whole.start) is Some(reachable) else {
         fail("unreachable onset")
       }
       let at = clock.sample_at(reachable)
@@ -535,20 +535,20 @@ test "prop: off-grid patterns are refused and accepted patterns are never altere
       kind, steps_raw, pulses_raw, rot_raw, rests, 0U,
     )
     let target = (target_raw % 64U).reinterpret_as_int() + 1
-    let cycle = @pattern.TimeSpan(
+    let cycle = @time.Span(
       @time.Rational::from_int(0),
       @time.Rational::from_int(1),
     )
     let expected_onsets : Array[(@time.Rational, Int32)] = []
     let mut all_on_grid = true
     for ev in pat.query(cycle) {
-      guard ev.whole is Some(whole) && cycle.contains(whole.begin) else {
+      guard ev.whole is Some(whole) && cycle.contains(whole.start) else {
         continue
       }
-      if target.to_int64() % whole.begin.den != 0L {
+      if target.to_int64() % whole.start.denominator != 0L {
         all_on_grid = false
       }
-      expected_onsets.push((whole.begin, ev.value))
+      expected_onsets.push((whole.start, ev.value))
     }
     let result = Ok(@scheduler.compile_steps(pat, steps=target)) catch {
       err => Err(err)
@@ -571,7 +571,7 @@ test "prop: off-grid patterns are refused and accepted patterns are never altere
       }
       Err(@scheduler.StepCompileError::OffGridOnset(onset)) => {
         assert_false(all_on_grid)
-        assert_true(target.to_int64() % onset.den != 0L)
+        assert_true(target.to_int64() % onset.denominator != 0L)
       }
       Err(_) => fail("unexpected compile error")
     }

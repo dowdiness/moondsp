@@ -62,7 +62,7 @@ fn Config::expected_steps(
 fn nearest_step(head : @transport.Playhead[Int32]) -> Int32 {
   let step = head.index()
   let phase = head.phase()
-  if 2L * phase.num >= phase.den {
+  if 2L * phase.numerator >= phase.denominator {
     (step + 1) % head.length()
   } else {
     step
@@ -372,8 +372,10 @@ test "prop: playhead index and phase are identical across arbitrary block partit
     assert_eq(nearest_step(head_a), nearest_step(head_b))
     assert_true(head_a.index() >= 0 && head_a.index() < head_a.length())
     let phase_a = head_a.phase()
-    assert_true(phase_a.num >= 0L && phase_a.num < phase_a.den)
-    assert_true(phase_a.den >= 1L)
+    assert_true(
+      phase_a.numerator >= 0L && phase_a.numerator < phase_a.denominator,
+    )
+    assert_true(phase_a.denominator >= 1L)
     assert_true(phase_a.to_double() >= 0.0 && phase_a.to_double() < 1.0)
     true
   })
@@ -397,8 +399,8 @@ test "prop: playhead index and phase match exact rational tick position across w
     let expected_rem = scaled % scale
     assert_eq(sequencer.track.playhead.index(), expected_step)
     let phase = sequencer.track.playhead.phase()
-    let num = phase.num
-    let den = phase.den
+    let num = phase.numerator
+    let den = phase.denominator
     assert_true(scale % den == 0L)
     assert_eq(num * (scale / den), expected_rem)
     assert_eq(phase.to_double(), num.to_double() / den.to_double())

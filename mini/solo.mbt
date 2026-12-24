@@ -1,37 +1,42 @@
 ///|
-/// The resolved score already shares definitions across their uses. Keep
-/// only its nodes and the roots of its sections, with no parser state.
+/// Immutable lowered roots and source positions of a resolved Mini score,
+/// with no parser state or mutable caches.
 priv struct ScoreLayers {
   catalog : @sound.Catalog
   definitions : ArrayView[LiveDefinition]
-  roots : Map[String?, ExprId]
-  nodes : ReadOnlyArray[ResolvedMiniExprNode]
+  roots : Map[String?, @score.PatternExpr]
+  leaf_pos : Map[@score.PatternExpr, Int32]
+  voice_pos : Map[@score.PatternExpr, Array[Int32]]
 }
 
 ///|
 fn ScoreLayers::ScoreLayers(
   catalog : @sound.Catalog,
   definitions : Array[LiveDefinition],
-  expressions : Array[ResolvedMiniExpr],
+  graph : LoweredGraph,
   body : PlayBody[ExprId],
   outline : Array[PartOutline],
 ) -> ScoreLayers {
-  let roots : Map[String?, ExprId] = Map([])
+  let roots : Map[String?, @score.PatternExpr] = Map([])
   match body {
-    Pattern(id) => roots[None] = id
+    Pattern(id) => roots[None] = graph.nodes[id.0]
     Arrangement(song, _) =>
       for i, part in song.occurrences() {
         // Each Mini section has one root, including all its stacked layers.
-        roots[Some(outline[i].section)] = part.section().layers()[0].content()
+        let id = part.section().layers()[0].content()
+        roots[Some(outline[i].section)] = graph.nodes[id.0]
       }
+  }
+  let leaf_pos : Map[@score.PatternExpr, Int32] = Map([])
+  for expr, span in graph.leaf_spans {
+    leaf_pos[expr] = span.start
   }
   {
     catalog,
     definitions: definitions[:],
     roots,
-    nodes: [
-      for expr in expressions => expr.node
-    ],
+    leaf_pos,
+    voice_pos: graph.voice_spans,
   }
 }
 
@@ -84,24 +89,29 @@ pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
   let uses : Map[String, Set[String?]] = Map([])
   let inline_uses : Set[String?] = Set([])
   for section, root in sources.roots {
+    let seen : Set[(@score.PatternExpr, Bool)] = Set([])
     let pending = [(root, true)]
-    while pending.pop() is Some((id, inline)) {
-      match sources.nodes[id.0] {
-        Reference(name, def) =>
-          if uses.get_or_init(name, () => Set([])).insert_and_check(section) {
-            pending.push((def.body, false))
-          }
-        Notes(_) | Sounds(_) | Chords(_) =>
-          if inline {
-            inline_uses.insert(section)
-          }
-        Stack(children) =>
-          for child in children {
-            pending.push((child, inline))
-          }
-        // A variation uses the same references in its transformed branch.
-        Apply(child, _) | Instruments(child, _) => pending.push((child, inline))
-        Silence => ()
+    while pending.pop() is Some((expr, inline)) {
+      guard seen.insert_and_check((expr, inline)) else { continue }
+      match expr.kind {
+        Reference(_, child, label=Some(name)) => {
+          ignore(
+            uses.get_or_init(name, () => Set([])).insert_and_check(section),
+          )
+          pending.push((child, false))
+        }
+        Reference(_, child, label=None) => pending.push((child, inline))
+        Play(_) | Chord(_, _) => if inline { inline_uses.insert(section) }
+        Combine(structure) =>
+          structure.each_child(child => pending.push((child, inline)))
+        Jux(base, changed) => {
+          pending.push((base, inline))
+          pending.push((changed, inline))
+        }
+        Instruments(base, _)
+        | Slice(base, _, _)
+        | SetControl(base, _, _)
+        | ModulateControl(base, _, _) => pending.push((base, inline))
       }
     }
   }
@@ -118,86 +128,40 @@ pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
 }
 
 ///|
-/// Gate ratios multiply. A hold anywhere on the path supplies an explicit
-/// duration, even for a closed gate.
-#derive(Eq, Hash)
-priv enum Gate {
-  Natural
-  Closed
-  Held
-}
-
-///|
-#derive(Eq, Hash)
-priv struct LayerUse {
-  expr : ExprId
-  gate : Gate
-}
-
-///|
-/// Waveforms the score can use, in source order. Walk each distinct use once.
-/// A phrase can be shared at different gates or on different instruments.
+/// Evaluate heard samples through `@score.PatternExpr::each_heard_sample_at`
+/// (shared with `PreparedScore::from_pattern` / `from_song`), ordered by
+/// earliest audible source position.
 fn ScoreLayers::samples(self : ScoreLayers) -> ArrayView[@sound.Sample] {
-  let first : Map[Int32, SampleUse] = Map([])
-  fn add(word : SampleUse) -> Unit {
-    let key = word.sample.code()
-    if first.get(key) is Some(previous) && previous.at <= word.at {
-      return
-    }
-    first[key] = word
-  }
-  // All visits within this walk share the same note transformations.
-  // A timing or instrument change starts a new walk. References, stacks
-  // and controls can still share every visited definition.
-  fn walk(pending : Array[LayerUse], steps : @list.List[NoteStep]) -> Unit {
-    let visited : Set[LayerUse] = Set([])
-    while pending.pop() is Some(path) {
-      if !visited.insert_and_check(path) {
-        continue
-      }
-      let audible = !(path.gate is Closed)
-      match self.nodes[path.expr.0] {
-        Silence => ()
-        Sounds(words) =>
-          if audible {
-            phrase_samples(words, steps, sample_of, add)
-          }
-        Notes(words) =>
-          if audible {
-            phrase_samples(words, steps, _ => None, add)
-          }
-        Chords(words) =>
-          if audible {
-            phrase_samples(words, steps, _ => None, add)
-          }
-        Reference(_, def) => pending.push({ ..path, expr: def.body, })
-        Apply(_, Degrade(chance)) if chance.value() == 1.0 => ()
-        Apply(child, Control(Common(Hold), _)) =>
-          pending.push({ expr: child, gate: Held, })
-        Apply(child, Control(Common(GateRatio), Number(0.0))) => {
-          let gate = if path.gate is Held { Held } else { Closed }
-          pending.push({ expr: child, gate, })
+  let first_at : Map[Int32, Int32] = Map([])
+  let heard : Array[@sound.Sound] = []
+  for _, root in self.roots {
+    root.each_heard_sample_at(
+      expr_pos=expr => self.leaf_pos.get(expr).unwrap_or(0),
+      voice_pos=expr => {
+        match self.voice_pos.get(expr) {
+          Some(positions) => positions[:]
+          None => []
         }
-        Instruments(child, voices) =>
-          walk([{ ..path, expr: child, }], @list.cons(Choose(voices), steps))
-        Apply(child, Timing(timing)) if !steps.is_empty() ||
-          timing.splits_cycles() =>
-          walk([{ ..path, expr: child, }], @list.cons(Retime(timing), steps))
-        Apply(child, Every(n, changed)) =>
-          if n.count() == 1 {
-            pending.push({ ..path, expr: changed, })
-          } else {
-            walk([{ ..path, expr: child, }], @list.cons(Ordinary(n), steps))
-            walk([{ ..path, expr: changed, }], @list.cons(Variation(n), steps))
+      },
+      (sound, pos) => {
+        match first_at.get(sound.slot) {
+          Some(prev) if prev <= pos => ()
+          Some(_) => first_at[sound.slot] = pos
+          None => {
+            first_at[sound.slot] = pos
+            heard.push(sound)
           }
-        Apply(_, _) | Stack(_) as node =>
-          node.each_child(child => pending.push({ ..path, expr: child, }))
-      }
-    }
+        }
+      },
+    )
   }
-  let roots = [ for _, expr in self.roots => { expr, gate: Natural, } ]
-  walk(roots, @list.List([]))
-  let ordered = first.values().collect()
-  ordered.sort_by((a, b) => a.at.compare(b.at))
-  ordered.map(word => own_sample(self.catalog, word.sample))[:]
+  heard.sort_by((a, b) => {
+    let pos_a = first_at.get(a.slot).unwrap_or(0)
+    let pos_b = first_at.get(b.slot).unwrap_or(0)
+    match pos_a.compare(pos_b) {
+      0 => a.slot.compare(b.slot)
+      other => other
+    }
+  })
+  heard.map(sound => own_sample(self.catalog, sound))[:]
 }

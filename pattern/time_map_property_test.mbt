@@ -200,14 +200,14 @@ fn tm_apply(pat : @pattern.Pat[Int32], op : TimeOp) -> @pattern.Pat[Int32] {
 /// The events over `[begin, 4)`, queried as two arcs split at `split`, so
 /// both queries start mid-cycle; with `placed`, through the placement.
 fn[A] tm_query(
-  query : (@pattern.TimeSpan) -> Array[@pattern.Event[A]] raise @pattern.QueryError,
+  query : (@time.Span) -> Array[@pattern.Event[A]] raise @pattern.QueryError,
   begin : @time.Rational,
   split : @time.Rational,
   placed : Bool,
 ) -> Array[@pattern.Event[A]] raise @pattern.QueryError {
   let end_ = tm_r(4L, 1L)
   let result = []
-  for arc in [@pattern.TimeSpan(begin, split), @pattern.TimeSpan(split, end_)] {
+  for arc in [@time.Span(begin, split), @time.Span(split, end_)] {
     let child_arc = if placed { tm_placement().to_local_time(arc) } else { arc }
     for event in query(child_arc) {
       result.push(if placed { event.placed(tm_placement()) } else { event })
@@ -232,7 +232,7 @@ fn tm_expected_event(
   ops : Array[TimeOp],
   t : @time.Rational,
   placed : Bool,
-) -> Array[(Int32, @pattern.TimeSpan)] {
+) -> Array[(Int32, @time.Span)] {
   match tm_reference(ops, t, placed~) {
     None => []
     Some((child, left, a, b)) => {
@@ -242,9 +242,9 @@ fn tm_expected_event(
       let begin = (tm_r(c, 1L) - b) / a
       let end_ = (tm_r(c + 1L, 1L) - b) / a
       let whole = if begin < end_ {
-        @pattern.TimeSpan(begin, end_)
+        @time.Span(begin, end_)
       } else {
-        @pattern.TimeSpan(end_, begin)
+        @time.Span(end_, begin)
       }
       [(((c % m + m) % m).to_int(), whole)]
     }
@@ -263,7 +263,7 @@ test "time transforms place events where the reference map does" {
     for t in random.times() {
       guard t >= begin else { continue }
       let actual = events
-        .filter(e => e.part.begin <= t && t < e.part.end_)
+        .filter(e => e.part.start <= t && t < e.part.end)
         .map(e => (e.value, e.whole.unwrap()))
       @debug.assert_eq(
         (ops, placed, t, actual),
@@ -369,9 +369,9 @@ test "time transforms move bus signals where the reference map does" {
     let onset = snapshot
       .query(
         if placed {
-          tm_placement().to_local_time(@pattern.TimeSpan(begin, tm_r(4L, 1L)))
+          tm_placement().to_local_time(@time.Span(begin, tm_r(4L, 1L)))
         } else {
-          @pattern.TimeSpan(begin, tm_r(4L, 1L))
+          @time.Span(begin, tm_r(4L, 1L))
         },
       )
       .get(0)
@@ -397,7 +397,7 @@ test "time transforms move bus signals where the reference map does" {
     for event in events {
       @debug.assert_eq(
         (ops, placed, event.part, event.value.get(Gain)),
-        (ops, placed, event.part, expected(event.part.begin)),
+        (ops, placed, event.part, expected(event.part.start)),
       )
     }
     guard controls.trace(Gain) is Some(read) else {

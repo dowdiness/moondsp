@@ -61,8 +61,14 @@ fn ClockMap::apply(
   match (self, period) {
     (FixedCycles(n), _) => Some(@time.Rational::from_int(n))
     (_, None) => None
-    (Scale(rate), Some(p)) => p.checked_div(rate.factor())
-    (WholeCycles(n), Some(p)) => p.lcm(@time.Rational::from_int(n))
+    (Scale(rate), Some(p)) =>
+      Some(p.div_checked(rate.factor())) catch {
+        _ => None
+      }
+    (WholeCycles(n), Some(p)) =>
+      Some(p.lcm(@time.Rational::from_int(n))) catch {
+        _ => None
+      }
   }
 }
 
@@ -72,7 +78,7 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
     if a == b {
       return a
     }
-    a.bind(x => b.bind(y => x.lcm(y)))
+    a.bind(x => b.bind(y => Some(x.lcm(y)) catch { _ => None }))
   }
   fn slots(nodes : Array[WrittenNode]) -> MemberSummary {
     let whole = nodes.fold(init=Some(one_cycle), (p, child) => {
@@ -139,10 +145,9 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
     Fast(c, rate) => wrap(c, ClockMap::Scale(rate).apply(c.summary.whole))
     Slow(c, rate) =>
       wrap(c, ClockMap::Scale(rate.inverse()).apply(c.summary.whole))
-    Iter(c, n) =>
-      wrap(c, ClockMap::WholeCycles(n.count()).apply(c.summary.whole))
+    Iter(c, n) => wrap(c, ClockMap::WholeCycles(n.count).apply(c.summary.whole))
     LoopCycle(c, span) =>
-      wrap(c, ClockMap::FixedCycles(span.cycles.count()).apply(c.summary.whole))
+      wrap(c, ClockMap::FixedCycles(span.cycles.count).apply(c.summary.whole))
     Scramble(c, _) => wrap(c, ClockMap::WholeCycles(1).apply(c.summary.whole))
     Rev(c) =>
       if c.summary.shape is Empty {
@@ -352,9 +357,9 @@ fn ScoreWriter::write_material(
       Fast(child, rate) => through(child, Some(Scale(rate)))
       Slow(child, rate) => through(child, Some(Scale(rate.inverse())))
       Rev(child) => through(child, Some(WholeCycles(1)))
-      Iter(child, n) => through(child, Some(WholeCycles(n.count())))
+      Iter(child, n) => through(child, Some(WholeCycles(n.count)))
       LoopCycle(child, span) =>
-        through(child, Some(FixedCycles(span.cycles.count())))
+        through(child, Some(FixedCycles(span.cycles.count)))
       Scramble(child, _) => through(child, Some(WholeCycles(1)))
       Reference(c, edge, _) => {
         let ref_origin = match origin {

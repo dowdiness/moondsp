@@ -66,8 +66,8 @@ fn ScoreWriter::rational(
   value : @time.Rational,
   at : Int32,
 ) -> Unit raise SourceProblem {
-  self.pair(value.num, at)
-  self.pair(value.den, at)
+  self.pair(value.numerator, at)
+  self.pair(value.denominator, at)
 }
 
 ///|
@@ -113,7 +113,7 @@ fn ScoreWriter::emit(
   at : Int32,
 ) -> WrittenNode raise SourceProblem {
   match op {
-    Iter(child, cycles) if cycles.count() == 1 => return child
+    Iter(child, cycles) if cycles.count == 1 => return child
     Ply(child, count) if count.value() == 1 => return child
     _ => ()
   }
@@ -246,7 +246,7 @@ fn ScoreWriter::emit(
           "fast",
           [shaped],
           c => c,
-          params="\{rate.num}:\{rate.den}",
+          params="\{rate.numerator}:\{rate.denominator}",
         )
       }
       (
@@ -286,24 +286,24 @@ fn ScoreWriter::emit(
         (@build.TAG_SLOW, "slow")
       }
       let factor = rate.factor()
-      let seed = branch(kind, [child], "\{factor.num}:\{factor.den}")
+      let seed = branch(
+        kind,
+        [child],
+        "\{factor.numerator}:\{factor.denominator}",
+      )
       scale(rate)
       (code, seed)
     }
     Rev(child) => (@build.TAG_REV, branch("rev", [child], ""))
     Iter(c, n) => {
-      let seed = branch("iter", [c], n.count().to_string())
-      word(n.count())
+      let seed = branch("iter", [c], n.count.to_string())
+      word(n.count)
       (@build.TAG_ITER, seed)
     }
     LoopCycle(c, span) => {
-      let seed = branch(
-        "loopCycle",
-        [c],
-        "\{span.start}:\{span.cycles.count()}",
-      )
+      let seed = branch("loopCycle", [c], "\{span.start}:\{span.cycles.count}")
       word(span.start)
-      word(span.cycles.count())
+      word(span.cycles.count)
       (@build.TAG_LOOP_CYCLE, seed)
     }
     Scramble(c, scramble) => {
@@ -341,8 +341,8 @@ fn ScoreWriter::emit(
       (@build.TAG_DEGRADE, seed)
     }
     Every(base, changed, n) => {
-      let seed = branch("every", [base, changed], n.count().to_string())
-      word(n.count())
+      let seed = branch("every", [base, changed], n.count.to_string())
+      word(n.count)
       (@build.TAG_EVERY, seed)
     }
     Jux(base, changed) => (@build.TAG_JUX, branch("jux", [base, changed], ""))
@@ -378,7 +378,7 @@ fn ScoreWriter::emit(
       // Source positions wrap on the entire literal, before member selection.
       // With no representable period there is no wrap.
       if child.summary.whole is Some(period) {
-        self.pair(period.num, at)
+        self.pair(period.numerator, at)
       }
     }
     Reference(_, edge, _) => {

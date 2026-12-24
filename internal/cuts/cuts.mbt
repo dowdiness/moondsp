@@ -47,7 +47,7 @@ pub fn measure(
   credit~ : Int64 = 0L,
 ) -> Span raise MeasureError {
   let clock = @transport.Clock::at_start(tempo, rate)
-  let ticks = clock.endpoint_tick(duration.num, duration.den)
+  let ticks = clock.endpoint_tick(duration.numerator, duration.denominator)
   guard ticks >= 0L else { raise Unreachable }
   guard ticks > credit else { return Span::empty(credit=credit - ticks) }
   let due = ticks - credit

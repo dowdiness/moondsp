@@ -1,6 +1,6 @@
 ///|
-fn bench_one_cycle() -> TimeSpan {
-  TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1))
+fn bench_one_cycle() -> @time.Span {
+  @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
 }
 
 ///|

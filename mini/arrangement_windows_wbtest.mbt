@@ -12,7 +12,7 @@ test "window peaks agree with direct overlap at cuts, between cuts and over seve
     for b in intervals {
       let parts = [a, b]
       let spans = parts.map(part => {
-        @pattern.TimeSpan(
+        @time.Span(
           @time.Rational(part.0.to_int64(), 4L),
           @time.Rational(part.1.to_int64(), 4L),
         )

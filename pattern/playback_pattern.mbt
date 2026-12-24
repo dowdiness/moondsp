@@ -52,25 +52,25 @@ pub fn[A, O] PatternSnapshot::can_loop(self : PatternSnapshot[A, O]) -> Bool {
 ///|
 fn[A] query_contains_onset(
   event : Event[A],
-  arc : TimeSpan,
-  window : TimeSpan,
+  arc : @time.Span,
+  window : @time.Span,
 ) -> Bool {
-  guard event.whole is Some(whole) && window.contains(whole.begin) else {
+  guard event.whole is Some(whole) && window.contains(whole.start) else {
     return false
   }
   // A wider window can retain a start clipped at the query's left
   // edge, but a fragment beginning later in the query is a continuation.
-  event.part.begin == whole.begin ||
-  (event.part.begin == arc.begin && whole.begin < arc.begin)
+  event.part.start == whole.start ||
+  (event.part.start == arc.start && whole.start < arc.start)
 }
 
 ///|
 /// Query in local time. `at` places the returned events and controls together.
 pub fn[A : WithControls, O] PlaybackEntry::query(
   self : PlaybackEntry[A, O],
-  arc : TimeSpan,
+  arc : @time.Span,
   at~ : Placement = identity_placement,
-  onsets? : TimeSpan,
+  onsets? : @time.Span,
 ) -> Array[SnapshotEvent[A, O]] raise QueryError {
   let out = []
   self.query_into(arc, at~, onsets?, event => event, out)
@@ -83,9 +83,9 @@ pub fn[A : WithControls, O] PlaybackEntry::query(
 /// A failed query leaves the caller's prefix intact.
 pub fn[A : WithControls, O, B] PlaybackEntry::query_into(
   self : PlaybackEntry[A, O],
-  arc : TimeSpan,
+  arc : @time.Span,
   at~ : Placement = identity_placement,
-  onsets? : TimeSpan,
+  onsets? : @time.Span,
   each : (SnapshotEvent[A, O]) -> B,
   out : Array[B],
 ) -> Unit raise QueryError {

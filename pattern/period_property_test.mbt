@@ -264,7 +264,7 @@ test "an onset's source start is its time within the pattern's period, or its ow
       let span = tree
         .period()
         .bind(p => p.rational())
-        .map(p => @bigint.BigInt::from_int64(p.num))
+        .map(p => @bigint.BigInt::from_int64(p.numerator))
       tree
       .doc(Ref(0))
       .with_source_frame(frame~)
@@ -275,14 +275,14 @@ test "an onset's source start is its time within the pattern's period, or its ow
         guard event.event().whole is Some(whole) else { return true }
         // Use an independent exact remainder, even for a negative start
         // and for a frame whose tick count exceeds Int64.
-        let start = whole.begin
+        let start = whole.start
         event.source_start() ==
         (match span {
           Some(span) => {
-            let n = @bigint.BigInt::from_int64(start.num)
-            let period = @bigint.BigInt::from_int64(start.den) * span
+            let n = @bigint.BigInt::from_int64(start.numerator)
+            let period = @bigint.BigInt::from_int64(start.denominator) * span
             let offset = (n % period + period) % period
-            offset.to_double() / start.den.to_double()
+            offset.to_double() / start.denominator.to_double()
           }
           None => start.to_double()
         })

@@ -1,17 +1,29 @@
 ///|
+/// A candidate sound paired with the source offset of the leaf that produced it.
+#valtype
+priv struct CandidateSound {
+  sound : @sound.Sound
+  pos : Int32
+}
+
+///|
 /// Abstract payload for `AudibleUpperBound` evaluation.
-/// Tracks the set of candidate notes an event can produce while delegating
-/// time-dependent control buses (`GateRatio` multiplication and `Hold`
-/// presence) directly to `@pattern.PatternDoc::merge_control`.
+/// Tracks the set of candidate sounds (with earliest source offset per sound)
+/// an event can produce while delegating time-dependent control buses
+/// (`GateRatio` multiplication and `Hold` presence) directly to
+/// `@pattern.PatternDoc::merge_control`.
 #valtype
 priv struct CandidateEvent {
-  notes : Array[@sound.Note]
+  sounds : Array[CandidateSound]
   controls : @pattern.ControlMap
 }
 
 ///|
-fn CandidateEvent::CandidateEvent(note : @sound.Note) -> CandidateEvent {
-  { notes: [note], controls: @pattern.ControlMap::empty(), }
+fn CandidateEvent::CandidateEvent(
+  sound : @sound.Sound,
+  pos : Int32,
+) -> CandidateEvent {
+  { sounds: [{ sound, pos, }], controls: @pattern.ControlMap::empty(), }
 }
 
 ///|
@@ -35,12 +47,29 @@ impl @pattern.WithControls for CandidateEvent with fn with_controls(
 
 ///|
 /// Abstract voice update in `AudibleUpperBound` mode:
-/// - `Replace(v)`: deterministic voice override replacing prior candidates.
-/// - `Overlay(v)`: probabilistic voice override (inside a `0 < p < 1` `Degrade`)
+/// - `Replace(v, pos)`: deterministic voice override replacing prior candidates.
+/// - `Overlay(v, pos)`: probabilistic voice override (inside a `0 < p < 1` `Degrade`)
 ///   joining with prior candidates because the override may drop out at runtime.
 priv enum VoiceChange {
-  Replace(@sound.Sound)
-  Overlay(@sound.Sound)
+  Replace(@sound.Sound, Int32)
+  Overlay(@sound.Sound, Int32)
+}
+
+///|
+fn add_candidate_sound(
+  sounds : Array[CandidateSound],
+  sound : @sound.Sound,
+  pos : Int32,
+) -> Unit {
+  for i, existing in sounds {
+    if existing.sound == sound {
+      if pos < existing.pos {
+        sounds[i] = { sound, pos, }
+      }
+      return
+    }
+  }
+  sounds.push({ sound, pos, })
 }
 
 ///|
@@ -48,17 +77,18 @@ fn apply_voice_change(
   event : CandidateEvent,
   change : VoiceChange,
 ) -> CandidateEvent {
-  let (notes, sound) : (Array[@sound.Note], _) = match change {
-    Replace(sound) => ([], sound)
-    Overlay(sound) => (event.notes.copy(), sound)
+  if event.sounds.is_empty() {
+    return event
   }
-  for note in event.notes {
-    let chosen = { ..note, sound, }
-    if !notes.contains(chosen) {
-      notes.push(chosen)
+  let sounds : Array[CandidateSound] = match change {
+    Replace(sound, pos) => [{ sound, pos, }]
+    Overlay(sound, pos) => {
+      let next = event.sounds.copy()
+      add_candidate_sound(next, sound, pos)
+      next
     }
   }
-  { ..event, notes, }
+  { ..event, sounds, }
 }
 
 ///|
@@ -78,7 +108,7 @@ fn signal_signature(
   rate : @pattern.TimeScale,
 ) -> String {
   let factor = rate.factor()
-  "\{shape.name()}:\{low}:\{high}:\{factor.num}:\{factor.den}"
+  "\{shape.name()}:\{low}:\{high}:\{factor.numerator}:\{factor.denominator}"
 }
 
 ///|
@@ -147,14 +177,27 @@ fn branch_key(
 /// Per-evaluation state for lowering a `PatternExpr` DAG to `@pattern.PatternDoc`.
 priv struct EvalContext[A] {
   anchors : SourceAnchors?
+  expr_pos : ((PatternExpr) -> Int32)?
+  voice_pos : ((PatternExpr) -> ArrayView[Int32])?
   mut next_serial : Int32
   reference_counts : Map[String, Int32]
   score_memo : Map[PatternExpr, Evaluated[A]]
 }
 
 ///|
-fn[A] EvalContext::EvalContext(anchors? : SourceAnchors) -> EvalContext[A] {
-  { anchors, next_serial: 0, reference_counts: Map([]), score_memo: Map([]), }
+fn[A] EvalContext::EvalContext(
+  anchors? : SourceAnchors,
+  expr_pos? : (PatternExpr) -> Int32,
+  voice_pos? : (PatternExpr) -> ArrayView[Int32],
+) -> EvalContext[A] {
+  {
+    anchors,
+    expr_pos,
+    voice_pos,
+    next_serial: 0,
+    reference_counts: Map([]),
+    score_memo: Map([]),
+  }
 }
 
 ///|
@@ -207,6 +250,7 @@ fn note_key(note : @sound.Note) -> String {
 fn[A : ScoreValue] EvalContext::note_doc(
   self : EvalContext[A],
   note : @sound.Note,
+  pos~ : Int32 = 0,
   key~ : String = note_key(note),
   source_atom? : @identity.SourceAtomId,
 ) -> Evaluated[A] {
@@ -215,7 +259,7 @@ fn[A : ScoreValue] EvalContext::note_doc(
     @pattern.PatternDoc::atom(
       id=self.fresh_id(),
       source_atom?,
-      value=A::from_note(note),
+      value=A::from_note(note, pos),
       content~,
       entry_key=key,
     ),
@@ -235,7 +279,7 @@ fn[A : ScoreValue, B] EvalContext::fast_doc(
   scale : @pattern.TimeScale,
 ) -> Evaluated[B] raise @pattern.PatternDocError {
   let factor = scale.factor()
-  let params = "\{factor.num}:\{factor.den}"
+  let params = "\{factor.numerator}:\{factor.denominator}"
   let seed = if A::is_exact() {
     compose_seed("fast", [item], params~)
   } else {
@@ -341,7 +385,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
     Fast(item, scale) => self.fast_doc(item, scale)
     Slow(item, scale) => {
       let factor = scale.factor()
-      let params = "\{factor.num}:\{factor.den}"
+      let params = "\{factor.numerator}:\{factor.denominator}"
       let seed = if A::is_exact() {
         compose_seed("slow", [item], params~)
       } else {
@@ -355,7 +399,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       )
     }
     Iter(item, cycles) => {
-      let params = "\{cycles.count()}"
+      let params = "\{cycles.count}"
       let seed = if A::is_exact() {
         compose_seed("iter", [item], params~)
       } else {
@@ -369,7 +413,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       )
     }
     LoopCycle(item, span) => {
-      let params = "\{span.start}:\{span.cycles.count()}"
+      let params = "\{span.start}:\{span.cycles.count}"
       let seed = if A::is_exact() {
         compose_seed("loopCycle", [item], params~)
       } else {
@@ -440,7 +484,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
         item
       }
     Every(left, right, cycles) => {
-      let params = "\{cycles.count()}"
+      let params = "\{cycles.count}"
       let key = branch_key("every", left.key, right.key, params~)
       Evaluated::Evaluated(
         left.doc.every(
@@ -477,17 +521,43 @@ fn EvalContext::eval_voice(
 }
 
 ///|
+fn[L] count_tree_leaves(tree : PatternTree[L]) -> Int32 {
+  match tree {
+    Leaf(_) => 1
+    Combine(structure) => {
+      let mut total = 0
+      structure.each_child(child => total = total + count_tree_leaves(child))
+      total
+    }
+  }
+}
+
+///|
+fn next_leaf_pos(positions : ArrayView[Int32], cursor : Ref[Int32]) -> Int32 {
+  let index = cursor.val
+  cursor.val = index + 1
+  if index < positions.length() {
+    positions[index]
+  } else {
+    0
+  }
+}
+
+///|
 fn EvalContext::eval_upper_voice(
   self : EvalContext[CandidateEvent],
   tree : PatternTree[@sound.Sound],
+  positions : ArrayView[Int32],
+  cursor : Ref[Int32],
   uncertain~ : Bool = false,
 ) -> Evaluated[VoiceChange] raise @pattern.PatternDocError {
   match tree {
     Leaf(voice) => {
+      let pos = next_leaf_pos(positions, cursor)
       let change : VoiceChange = if uncertain {
-        Overlay(voice)
+        Overlay(voice, pos)
       } else {
-        Replace(voice)
+        Replace(voice, pos)
       }
       Evaluated::Evaluated(
         @pattern.PatternDoc::atom(
@@ -500,13 +570,21 @@ fn EvalContext::eval_upper_voice(
     }
     Combine(Degrade(child, p, _)) =>
       if p.value() >= 1.0 {
+        cursor.val = cursor.val + count_tree_leaves(child)
         self.make_silence_doc()
       } else {
-        self.eval_upper_voice(child, uncertain=uncertain || p.value() > 0.0)
+        self.eval_upper_voice(
+          child,
+          positions,
+          cursor,
+          uncertain=uncertain || p.value() > 0.0,
+        )
       }
     Combine(structure) =>
       self.eval_structure(
-        structure.map(child => self.eval_upper_voice(child, uncertain~)),
+        structure.map(child => {
+          self.eval_upper_voice(child, positions, cursor, uncertain~)
+        }),
       )
   }
 }
@@ -693,9 +771,10 @@ fn EvalContext::eval_control_value(
 /// periodic audibility upper-bound analysis (`CandidateEvent`).
 priv trait ScoreValue: @pattern.WithControls {
   fn is_exact() -> Bool
-  fn from_note(@sound.Note) -> Self
+  fn from_note(@sound.Note, Int32) -> Self
   fn eval_instruments(
     EvalContext[Self],
+    PatternExpr,
     Evaluated[Self],
     PatternTree[@sound.Sound],
   ) -> Evaluated[Self] raise @pattern.PatternDocError
@@ -717,12 +796,17 @@ impl ScoreValue for ScoreEvent with fn is_exact() {
 }
 
 ///|
-impl ScoreValue for ScoreEvent with fn from_note(note) {
+impl ScoreValue for ScoreEvent with fn from_note(note, _pos) {
   ScoreEvent(note)
 }
 
 ///|
-impl ScoreValue for ScoreEvent with fn eval_instruments(ctx, left, voices) {
+impl ScoreValue for ScoreEvent with fn eval_instruments(
+  ctx,
+  _expr,
+  left,
+  voices,
+) {
   let right = ctx.eval_voice(voices)
   let seed = @identity.ContentSeed::compose(
     "instruments",
@@ -796,13 +880,22 @@ impl ScoreValue for CandidateEvent with fn is_exact() {
 }
 
 ///|
-impl ScoreValue for CandidateEvent with fn from_note(note) {
-  CandidateEvent(note)
+impl ScoreValue for CandidateEvent with fn from_note(note, pos) {
+  CandidateEvent(note.sound, pos)
 }
 
 ///|
-impl ScoreValue for CandidateEvent with fn eval_instruments(ctx, left, voices) {
-  let right = ctx.eval_upper_voice(voices)
+impl ScoreValue for CandidateEvent with fn eval_instruments(
+  ctx,
+  expr,
+  left,
+  voices,
+) {
+  let positions : ArrayView[Int32] = match ctx.voice_pos {
+    Some(f) => f(expr)
+    None => []
+  }
+  let right = ctx.eval_upper_voice(voices, positions, Ref(0))
   ctx.merge_values_doc(left, right, apply_voice_change, unused_seed)
 }
 
@@ -945,8 +1038,18 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
       }
       Evaluated::Evaluated(doc, inner.seed, key~)
     }
-    Play(note) => self.note_doc(note, source_atom?)
+    Play(note) => {
+      let pos = match self.expr_pos {
+        Some(f) => f(expr)
+        None => 0
+      }
+      self.note_doc(note, pos~, source_atom?)
+    }
     Chord(sound, notes) => {
+      let pos = match self.expr_pos {
+        Some(f) => f(expr)
+        None => 0
+      }
       let chord_key = semantic_atom_key(
         "chord",
         "\{sound.name()}:\{notes.map(n => n.to_string()).join(":")}",
@@ -957,6 +1060,7 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
         note_docs.push(
           self.note_doc(
             @sound.Note(sound, pitch=midi.to_double()),
+            pos~,
             key=tone_key,
             source_atom?,
           ).doc,
@@ -994,7 +1098,7 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
       )
     }
     Instruments(base, voices) =>
-      A::eval_instruments(self, self.score_memo[base], voices)
+      A::eval_instruments(self, expr, self.score_memo[base], voices)
     Slice(base, indices, count) => {
       let left = self.score_memo[base]
       let right = self.eval_slice(indices, count)
@@ -1194,12 +1298,16 @@ const ONSET_WORK_LIMIT : Double = 4096.0
 ///|
 fn collect_tree_samples(
   tree : PatternTree[@sound.Sound],
-  add : (@sound.Sound) -> Unit raise?,
+  positions : ArrayView[Int32],
+  cursor : Ref[Int32],
+  add : (@sound.Sound, Int32) -> Unit raise?,
 ) -> Unit raise? {
   match tree {
-    Leaf(sound) => add(sound)
+    Leaf(sound) => add(sound, next_leaf_pos(positions, cursor))
     Combine(structure) =>
-      structure.each_child(child => collect_tree_samples(child, add))
+      structure.each_child(child => {
+        collect_tree_samples(child, positions, cursor, add)
+      })
   }
 }
 
@@ -1321,14 +1429,63 @@ pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
   visit : (@sound.Sound) -> Unit raise?,
 ) -> Unit raise? {
+  self.each_heard_sample_impl(expr_pos=None, voice_pos=None, (sound, _pos) => {
+    visit(sound)
+  })
+}
+
+///|
+/// Visit every sample that can sound in `self` paired with the source offset of
+/// each audible candidate occurrence (invoking `visit` on first occurrence and
+/// again only when a strictly earlier audible source offset is discovered).
+#internal(score_compilation)
+pub fn PatternExpr::each_heard_sample_at(
+  self : PatternExpr,
+  expr_pos~ : (PatternExpr) -> Int32,
+  voice_pos~ : (PatternExpr) -> ArrayView[Int32],
+  visit : (@sound.Sound, Int32) -> Unit raise?,
+) -> Unit raise? {
+  self.each_heard_sample_impl(
+    expr_pos=Some(expr_pos),
+    voice_pos=Some(voice_pos),
+    visit,
+  )
+}
+
+///|
+fn PatternExpr::each_heard_sample_impl(
+  self : PatternExpr,
+  expr_pos~ : ((PatternExpr) -> Int32)?,
+  voice_pos~ : ((PatternExpr) -> ArrayView[Int32])?,
+  visit : (@sound.Sound, Int32) -> Unit raise?,
+) -> Unit raise? {
   let seen_heard : Set[(PatternExpr, OuterOps)] = Set([])
   let seen_reachable : Set[(PatternExpr, Bool)] = Set([])
   let hold_memo : Map[PatternExpr, Bool] = Map([])
-  let seen_samples : Set[Int32] = Set([])
+  let best_pos : Map[Int32, Int32] = Map([])
 
-  fn add(sound : @sound.Sound) -> Unit raise? {
-    if sound.kind is Sample && seen_samples.insert_and_check(sound.slot) {
-      visit(sound)
+  fn add(sound : @sound.Sound, pos : Int32) -> Unit raise? {
+    guard sound.kind is Sample else { return }
+    match best_pos.get(sound.slot) {
+      Some(prev) if expr_pos is None || prev <= pos => ()
+      _ => {
+        best_pos[sound.slot] = pos
+        visit(sound, pos)
+      }
+    }
+  }
+
+  fn get_expr_pos(expr : PatternExpr) -> Int32 {
+    match expr_pos {
+      Some(f) => f(expr)
+      None => 0
+    }
+  }
+
+  fn get_voice_pos(expr : PatternExpr) -> ArrayView[Int32] {
+    match voice_pos {
+      Some(f) => f(expr)
+      None => []
     }
   }
 
@@ -1349,8 +1506,8 @@ pub fn PatternExpr::each_heard_sample(
   fn collect_reachable(expr : PatternExpr, outer_held : Bool) -> Unit raise? {
     guard seen_reachable.insert_and_check((expr, outer_held)) else { return }
     match expr.kind {
-      Play(note) => add(note.sound)
-      Chord(sound, _) => add(sound)
+      Play(note) => add(note.sound, get_expr_pos(expr))
+      Chord(sound, _) => add(sound, get_expr_pos(expr))
       Combine(structure) =>
         structure.each_child(child => collect_reachable(child, outer_held))
       Reference(_, child, ..) | Slice(child, _, _) =>
@@ -1371,7 +1528,7 @@ pub fn PatternExpr::each_heard_sample(
       }
       Instruments(base, voices) => {
         collect_reachable(base, outer_held)
-        collect_tree_samples(voices, add)
+        collect_tree_samples(voices, get_voice_pos(expr), Ref(0), add)
       }
     }
   }
@@ -1381,7 +1538,7 @@ pub fn PatternExpr::each_heard_sample(
     if outer.gate is Closed && !may_set_hold(expr) {
       return
     }
-    let ctx : EvalContext[CandidateEvent] = EvalContext()
+    let ctx : EvalContext[CandidateEvent] = EvalContext(expr_pos?, voice_pos?)
     let events = try {
       let doc = outer.ops.apply(ctx, ctx.eval_score(expr).doc)
       doc.repeating_controlled_onsets(within=cost => {
@@ -1396,8 +1553,8 @@ pub fn PatternExpr::each_heard_sample(
       Some(events) =>
         for event in events {
           if event.is_heard() {
-            for note in event.notes {
-              add(note.sound)
+            for candidate in event.sounds {
+              add(candidate.sound, candidate.pos)
             }
           }
         }
@@ -1419,7 +1576,7 @@ pub fn PatternExpr::each_heard_sample(
               collect_heard(child, outer)
             }
           Combine(Every(base, changed, cycles)) if !outer.has_time_transform => {
-            if cycles.count() != 1 {
+            if cycles.count != 1 {
               collect_heard(base, outer)
             }
             collect_heard(changed, outer)

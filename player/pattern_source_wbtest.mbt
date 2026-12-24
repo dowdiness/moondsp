@@ -244,3 +244,60 @@ test "parsed Mini patterns and songs request only actually heard samples" {
   cue_song.start()
   assert_eq(player.process(), None)
 }
+
+///|
+test "Cue::samples requests every sample that plays under degrade, loopCycle, ply, and slice (#751)" {
+  let catalog = @sound.Catalog::standard()
+  let ping = catalog.sample(catalog.find("ping").unwrap()).unwrap()
+  let cases = [
+    "note(\"60?\").s(\"ping\").loopCycle(3)", "s(\"ping?\").loopCycle(3)", "note(\"60\").s(\"ping\").slow(2).loopCycle(1).ply(2)",
+    "note(\"60\").slice(2, \"0 1\").s(\"bass ping\")",
+  ]
+  for text in cases {
+    let store = @moondsp.SampleStore(
+      max_entries=@sound.SAMPLE_ENTRIES,
+      max_frames=FrameCount(64),
+      capacity=ScalarCount(64),
+    )
+    let ctx = @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(48000.0),
+      block_size=128,
+      samples=store,
+    )
+    // Silence synth instruments so peak > 0.0 strictly proves the loaded sample sounded.
+    let sounds = Sounds(
+      instrument=drums_and(i => { ..test_voice(i), level: 0.0, }.to_patch()),
+      sampler=() => default_test_sampler.to_patch(),
+    )
+    let loaded : Array[String] = []
+    let player = Player(ctx, sounds, load_sample=sample => {
+      loaded.push(sample.sound.name())
+      assert_true(
+        ctx
+        .samples()
+        .register(
+          id=sample.sound.slot,
+          FixedArray::make(64, (0.25 : Float)),
+          layout=Mono,
+          root_pitch=sample.sound.root,
+        )
+        is None,
+      )
+    })
+    let cue = player.compile(text)
+    assert_eq(cue.samples().to_owned(), [ping], msg=text)
+    cue.start()
+    assert_eq(loaded, ["ping"], msg=text)
+    let mut peak : Float = 0.0
+    for _ in 0..<750 {
+      assert_eq(player.process(), None)
+      for i in 0..<128 {
+        let v = player.output().left()[i].abs()
+        if v > peak {
+          peak = v
+        }
+      }
+    }
+    assert_true(peak > (0.0 : Float), msg="expected audible output for " + text)
+  }
+}

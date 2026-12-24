@@ -79,7 +79,7 @@ priv struct MiniSignal {
 ///|
 fn MiniSignal::signature(self : MiniSignal) -> String {
   let rate = self.rate.factor()
-  "\{self.shape.name()}:\{self.low}:\{self.high}:\{rate.num}:\{rate.den}"
+  "\{self.shape.name()}:\{self.low}:\{self.high}:\{rate.numerator}:\{rate.denominator}"
 }
 
 ///|

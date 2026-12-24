@@ -1,6 +1,6 @@
 ///|
 fn[A] event_has_onset(ev : @pattern.Event[A]) -> Bool {
-  ev.whole is Some(whole) && whole.begin == ev.part.begin
+  ev.whole is Some(whole) && whole.start == ev.part.start
 }
 
 ///|
@@ -12,7 +12,7 @@ test "Pat::iter(1) is identity and preserves period" {
     @pattern.Pat::pure("hh"),
   ])
   let rotated = base.iter(@time.CycleCount(1))
-  let span = @pattern.TimeSpan(
+  let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(3),
   )
@@ -39,7 +39,7 @@ test "Pat::iter rotates left by (k mod n)/n on cycle k, including negative cycle
   )
 
   let values_at = cycle => {
-    let span = @pattern.TimeSpan(
+    let span = @time.Span(
       @time.Rational::from_int(cycle),
       @time.Rational::from_int(cycle + 1),
     )
@@ -82,7 +82,7 @@ test "Pat::iter boundary: notes spanning wrap point, long events, and varying cy
     ]),
   ).iter(@time.CycleCount(4))
   let c1 = weighted.query(
-    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
+    @time.Span(@time.Rational::from_int(1), @time.Rational::from_int(2)),
   )
   // Cycle 1 shifts left by 1/4:
   // - tail of cycle-1 bd: whole [3/4, 3/2), part [1, 3/2), onset = false
@@ -92,29 +92,29 @@ test "Pat::iter boundary: notes spanning wrap point, long events, and varying cy
   assert_eq(c1[0].value, "bd")
   assert_eq(
     c1[0].whole,
-    Some(@pattern.TimeSpan(@time.Rational(3L, 4L), @time.Rational(3L, 2L))),
+    Some(@time.Span(@time.Rational(3L, 4L), @time.Rational(3L, 2L))),
   )
   assert_eq(
     c1[0].part,
-    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational(3L, 2L)),
+    @time.Span(@time.Rational::from_int(1), @time.Rational(3L, 2L)),
   )
   assert_false(event_has_onset(c1[0]))
 
   assert_eq(c1[1].value, "sd")
   assert_eq(
     c1[1].whole,
-    Some(@pattern.TimeSpan(@time.Rational(3L, 2L), @time.Rational(7L, 4L))),
+    Some(@time.Span(@time.Rational(3L, 2L), @time.Rational(7L, 4L))),
   )
   assert_true(event_has_onset(c1[1]))
 
   assert_eq(c1[2].value, "bd")
   assert_eq(
     c1[2].whole,
-    Some(@pattern.TimeSpan(@time.Rational(7L, 4L), @time.Rational(5L, 2L))),
+    Some(@time.Span(@time.Rational(7L, 4L), @time.Rational(5L, 2L))),
   )
   assert_eq(
     c1[2].part,
-    @pattern.TimeSpan(@time.Rational(7L, 4L), @time.Rational::from_int(2)),
+    @time.Span(@time.Rational(7L, 4L), @time.Rational::from_int(2)),
   )
   assert_true(event_has_onset(c1[2]))
 
@@ -123,7 +123,7 @@ test "Pat::iter boundary: notes spanning wrap point, long events, and varying cy
     .slow(@pattern.TimeScale(@time.Rational::from_int(2)))
     .iter(@time.CycleCount(4))
   let long_c1 = long_pat.query(
-    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
+    @time.Span(@time.Rational::from_int(1), @time.Rational::from_int(2)),
   )
   // Child queried over [5/4, 9/4):
   // - [5/4, 2) from whole [0, 2) -> mapped whole [-1/4, 7/4), part [1, 7/4), no onset
@@ -133,7 +133,7 @@ test "Pat::iter boundary: notes spanning wrap point, long events, and varying cy
   assert_true(event_has_onset(long_c1[1]))
   assert_eq(
     long_c1[1].whole,
-    Some(@pattern.TimeSpan(@time.Rational(7L, 4L), @time.Rational(15L, 4L))),
+    Some(@time.Span(@time.Rational(7L, 4L), @time.Rational(15L, 4L))),
   )
 
   // 3. Pattern with different successive cycles (every(2, rev)):
@@ -149,12 +149,12 @@ test "Pat::iter boundary: notes spanning wrap point, long events, and varying cy
   ).iter(@time.CycleCount(4))
   let sorted_values = cycle => {
     let evs = varying.query(
-      @pattern.TimeSpan(
+      @time.Span(
         @time.Rational::from_int(cycle),
         @time.Rational::from_int(cycle + 1),
       ),
     )
-    evs.sort_by((a, b) => a.part.begin.compare(b.part.begin))
+    evs.sort_by((a, b) => Compare::compare(a.part.start, b.part.start))
     evs.map(ev => ev.value)
   }
   // every(2, rev) applies on even cycles (0, 2, 4...) and leaves odd cycles normal.
@@ -176,12 +176,7 @@ test "Pat::iter whole vs partitioned queries match onset order without duplicate
   ).iter(@time.CycleCount(4))
 
   let full_onsets = pat
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(4),
-      ),
-    )
+    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(4)))
     .filter(ev => event_has_onset(ev))
     .map(ev => (ev.whole.unwrap(), ev.value))
 
@@ -189,10 +184,10 @@ test "Pat::iter whole vs partitioned queries match onset order without duplicate
   let step = @time.Rational(1L, 7L)
   let mut cursor = @time.Rational::from_int(0)
   let end_ = @time.Rational::from_int(4)
-  let part_onsets : Array[(@pattern.TimeSpan, String)] = []
+  let part_onsets : Array[(@time.Span, String)] = []
   while cursor < end_ {
     let next = if cursor + step < end_ { cursor + step } else { end_ }
-    for ev in pat.query(@pattern.TimeSpan(cursor, next)) {
+    for ev in pat.query(@time.Span(cursor, next)) {
       if event_has_onset(ev) {
         part_onsets.push((ev.whole.unwrap(), ev.value))
       }
@@ -237,7 +232,7 @@ test "PatternDoc::iter shifts continuous control buses consistently with events"
     let evs = snap
       .pat()
       .query(
-        @pattern.TimeSpan(
+        @time.Span(
           @time.Rational::from_int(cycle),
           @time.Rational::from_int(cycle + 1),
         ),

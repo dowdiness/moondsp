@@ -97,7 +97,7 @@ fn assert_named_events(
 fn assert_named_compiles_like(
   source : String,
   inline : String,
-  span : @pattern.TimeSpan,
+  span : @time.Span,
 ) -> Unit raise {
   assert_named_events(
     @mini.parse(source).events(during=span),

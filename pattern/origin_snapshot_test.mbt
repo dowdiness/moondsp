@@ -46,9 +46,7 @@ fn resolved_use(
 ///|
 fn musical_rows(
   events : Array[@pattern.Event[@pattern.ControlMap]],
-) -> Array[
-  (@pattern.TimeSpan?, @pattern.TimeSpan, Map[@control.Control, Double]),
-] {
+) -> Array[(@time.Span?, @time.Span, Map[@control.Control, Double])] {
   events.map(event => (event.whole, event.part, event.value.entries()))
 }
 
@@ -433,7 +431,7 @@ test "source frame distinguishes repeated atoms through reference slow and rever
   let rows = events.map(event => {
     let whole = event.event().whole.unwrap()
     (
-      whole.begin.to_double(),
+      whole.start.to_double(),
       event.source_start(),
       event.event().value.get(Note).unwrap(),
     )
@@ -477,7 +475,7 @@ test "source frame uses full whole-cycle repeat span for rational notation rates
     .fast(id=pid("playback-fast"), factor=times(2))
     .lower_tracked()
   for cycle in [-3L, 3L] {
-    let arc = @pattern.TimeSpan(
+    let arc = @time.Span(
       @time.Rational(cycle, 2L),
       @time.Rational(cycle + 3L, 2L),
     )
@@ -490,8 +488,8 @@ test "source frame uses full whole-cycle repeat span for rational notation rates
     )
     for index, event in events {
       @debug.assert_eq(
-        event.event().whole.unwrap().begin.to_double(),
-        arc.begin.to_double() + index.to_double() * 0.375,
+        event.event().whole.unwrap().start.to_double(),
+        arc.start.to_double() + index.to_double() * 0.375,
       )
     }
   }

@@ -63,12 +63,12 @@ fn parity_query_second(pattern : @pattern.Pat[Int32]) -> Int64 raise {
     let begin = parity_now(clock)
     let first = clock.sample()
     guard clock.advance(128U) is Completed else { fail("advance") }
-    let span = @pattern.TimeSpan(begin, parity_now(clock))
+    let span = @time.Span(begin, parity_now(clock))
     for event in pattern.query(span) {
-      guard event.whole is Some(whole) && span.contains(whole.begin) else {
+      guard event.whole is Some(whole) && span.contains(whole.start) else {
         continue
       }
-      sum += (parity_sample_of(clock, whole.begin) - first) *
+      sum += (parity_sample_of(clock, whole.start) - first) *
         event.value.to_int64()
     }
   }
@@ -161,12 +161,12 @@ test "prop: the sequencer plays the onsets the pattern query finds" {
       assert_true(
         clock.advance(length.to_int().reinterpret_as_uint()) is Completed,
       )
-      let span = @pattern.TimeSpan(begin, parity_now(clock))
+      let span = @time.Span(begin, parity_now(clock))
       for event in pattern.query(span) {
-        guard event.whole is Some(whole) && span.contains(whole.begin) else {
+        guard event.whole is Some(whole) && span.contains(whole.start) else {
           continue
         }
-        let at = parity_sample_of(clock, whole.begin)
+        let at = parity_sample_of(clock, whole.start)
         if at < until {
           found.push((at, event.value))
         }

@@ -1,6 +1,6 @@
 ///|
 test ".ply(2) matches manual expansion on the verified #605 slice timing fixture" {
-  let cycle0 = @pattern.TimeSpan(
+  let cycle0 = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
@@ -31,7 +31,7 @@ test ".ply(2) matches manual expansion on the verified #605 slice timing fixture
     let w = ply_events[i].event().whole.unwrap()
     assert_eq(w, manual_events[i].event().whole.unwrap())
     assert_eq(
-      w.begin * sixty_four,
+      w.start * sixty_four,
       @time.Rational::from_int(expected_64ths[i].to_int()),
     )
     assert_eq(
@@ -44,9 +44,9 @@ test ".ply(2) matches manual expansion on the verified #605 slice timing fixture
     )
   }
   // Distinct from fast(2): second onset is at 1/32, not 1/16
-  assert_eq(ply_events[1].event().whole.unwrap().begin, @time.Rational(1L, 32L))
+  assert_eq(ply_events[1].event().whole.unwrap().start, @time.Rational(1L, 32L))
   assert_eq(
-    fast_events[1].event().whole.unwrap().begin,
+    fast_events[1].event().whole.unwrap().start,
     @time.Rational(1L, 16L),
   )
 }
@@ -84,10 +84,7 @@ test ".every(4, ply(2)) transforms every 4th cycle and preserves others" {
   let snap = draft_snapshot(@mini.Draft("s(\"bd ~ sd hh\").every(4, ply(2))"))
   let query_cycle = c => {
     snap.query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(c),
-        @time.Rational::from_int(c + 1),
-      ),
+      @time.Span(@time.Rational::from_int(c), @time.Rational::from_int(c + 1)),
     )
   }
   let c0 = query_cycle(0)
@@ -97,7 +94,7 @@ test ".every(4, ply(2)) transforms every 4th cycle and preserves others" {
   // Rest at [1/4, 1/2) is preserved
   assert_eq(
     c0[2].event().whole.unwrap(),
-    @pattern.TimeSpan(@time.Rational(1L, 2L), @time.Rational(5L, 8L)),
+    @time.Span(@time.Rational(1L, 2L), @time.Rational(5L, 8L)),
   )
 }
 
@@ -107,12 +104,12 @@ test ".ply(n) preserves weighted groups, chord voices, envelope seconds, and LFO
     draft_arc(),
   )
   assert_eq(weighted.map(ev => ev.event().whole.unwrap()), [
-    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 8L)),
-    @pattern.TimeSpan(@time.Rational(1L, 8L), @time.Rational(1L, 4L)),
-    @pattern.TimeSpan(@time.Rational(1L, 4L), @time.Rational(1L, 2L)),
-    @pattern.TimeSpan(@time.Rational(1L, 2L), @time.Rational(3L, 4L)),
-    @pattern.TimeSpan(@time.Rational(3L, 4L), @time.Rational(7L, 8L)),
-    @pattern.TimeSpan(@time.Rational(7L, 8L), @time.Rational(1L, 1L)),
+    @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 8L)),
+    @time.Span(@time.Rational(1L, 8L), @time.Rational(1L, 4L)),
+    @time.Span(@time.Rational(1L, 4L), @time.Rational(1L, 2L)),
+    @time.Span(@time.Rational(1L, 2L), @time.Rational(3L, 4L)),
+    @time.Span(@time.Rational(3L, 4L), @time.Rational(7L, 8L)),
+    @time.Span(@time.Rational(7L, 8L), @time.Rational(1L, 1L)),
   ])
 
   let chord_events = draft_snapshot(@mini.Draft("chord(\"Cm9\").ply(2)")).query(
@@ -121,7 +118,7 @@ test ".ply(n) preserves weighted groups, chord voices, envelope seconds, and LFO
   assert_eq(chord_events.length(), 10)
   assert_eq(
     chord_events
-    .filter(ev => ev.event().whole.unwrap().begin == @time.Rational(1L, 2L))
+    .filter(ev => ev.event().whole.unwrap().start == @time.Rational(1L, 2L))
     .length(),
     5,
   )
@@ -131,7 +128,7 @@ test ".ply(n) preserves weighted groups, chord voices, envelope seconds, and LFO
   ).query(draft_arc())
   assert_eq(env_events.length(), 3)
   assert_eq(
-    env_events[0].event().whole.unwrap().duration(),
+    env_events[0].event().whole.unwrap().length(),
     @time.Rational(1L, 3L),
   )
   assert_true(
@@ -162,7 +159,7 @@ test ".ply(n) partial windows match whole-cycle onsets and preserve source atoms
         onsets=arc,
         tracked => {
           let ev = tracked.event()
-          (ev.whole.unwrap().begin, draft.locate_origin(tracked.origin()))
+          (ev.whole.unwrap().start, draft.locate_origin(tracked.origin()))
         },
         out,
       )
@@ -170,7 +167,7 @@ test ".ply(n) partial windows match whole-cycle onsets and preserve source atoms
     out
   }
   let full = collect(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   assert_eq(full.length(), 8)
   for i in 0..<4 {
@@ -188,7 +185,7 @@ test ".ply(n) partial windows match whole-cycle onsets and preserve source atoms
   ]
   let partial : Array[(@time.Rational, @mini.OriginLocation)] = []
   for w in 0..<(cuts.length() - 1) {
-    partial.append(collect(@pattern.TimeSpan(cuts[w], cuts[w + 1])))
+    partial.append(collect(@time.Span(cuts[w], cuts[w + 1])))
   }
   assert_eq(partial, full)
 }

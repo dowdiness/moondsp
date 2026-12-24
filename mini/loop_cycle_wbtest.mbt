@@ -1,6 +1,6 @@
 ///|
 fn wb_is_onset(ev : @pattern.Event[@score.ScoreEvent]) -> Bool {
-  ev.whole is Some(w) && w.begin == ev.part.begin
+  ev.whole is Some(w) && w.start == ev.part.start
 }
 
 ///|
@@ -76,7 +76,7 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
     for c in 0..<4 {
       let lo = @time.Rational::from_int(c)
       let hi = @time.Rational::from_int(c + 1)
-      let expected = pat.query(@pattern.TimeSpan(lo, hi))
+      let expected = pat.query(@time.Span(lo, hi))
       query_window(q, score, 0, 0, lo, hi)
       assert_eq(@build.row_count(q), expected.length(), msg="\{text} @ \{c}")
       for i in 0..<expected.length() {
@@ -90,24 +90,24 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
         )
         assert_eq(
           rational_of_pos(@build.row_lo(row)),
-          expected[i].part.begin,
-          msg="\{text} @ \{c} part.begin",
+          expected[i].part.start,
+          msg="\{text} @ \{c} part.start",
         )
         assert_eq(
           rational_of_pos(@build.row_hi(row)),
-          expected[i].part.end_,
-          msg="\{text} @ \{c} part.end_",
+          expected[i].part.end,
+          msg="\{text} @ \{c} part.end",
         )
         if expected[i].whole is Some(w) {
           assert_eq(
             rational_of_pos(@build.row_start(row)),
-            w.begin,
-            msg="\{text} @ \{c} whole.begin",
+            w.start,
+            msg="\{text} @ \{c} whole.start",
           )
           assert_eq(
             rational_of_pos(@build.row_finish(row)),
-            w.end_,
-            msg="\{text} @ \{c} whole.end_",
+            w.end,
+            msg="\{text} @ \{c} whole.end",
           )
         }
         assert_eq(

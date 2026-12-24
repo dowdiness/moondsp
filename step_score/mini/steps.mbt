@@ -47,8 +47,10 @@ pub fn lower_steps(
     }
     // A reduced onset's denominator must divide subdivisions per cycle.
     // Divide first; the resulting index is strictly below the table length.
-    guard subdivisions % onset.den == 0L else { raise OffGridOnset(onset) }
-    let slot = (onset.num * (subdivisions / onset.den)).to_int()
+    guard subdivisions % onset.denominator == 0L else {
+      raise OffGridOnset(onset)
+    }
+    let slot = (onset.numerator * (subdivisions / onset.denominator)).to_int()
     guard rows[slot] is None else { raise StepCollision(slot) }
     rows[slot] = Some(note.sound)
   }
@@ -81,7 +83,7 @@ pub fn emit_steps(score : @step_score.StepScore) -> String {
     )
   }
   out <+ "\")"
-  let cycles = score.shape().cycles.count()
+  let cycles = score.shape().cycles.count
   if cycles > 1 {
     out <+ ".slow(\{cycles})"
   }

@@ -41,7 +41,7 @@ pub fn capture_pattern(
   let cost = doc.query_cost(width, from_cycle_start=true)
   // A fractional endpoint contributes both its numerator and denominator
   // to the exact times computed inside the query.
-  let time_scale = span.num.max(span.den).to_double()
+  let time_scale = span.numerator.max(span.denominator).to_double()
   if query_excess(cost, work_limit=CAPTURE_WORK_LIMIT, time_scale~)
     is Some(detail) {
     raise InvalidSource(
@@ -54,7 +54,7 @@ pub fn capture_pattern(
   let snapshot = doc.lower() catch {
     error => raise InvalidSource(lowering(error))
   }
-  let arc = @pattern.TimeSpan(@time.Rational::from_int(0), span)
+  let arc = @time.Span(@time.Rational::from_int(0), span)
   let onsets = []
   for entry in snapshot.entries() {
     entry.query_into(
@@ -64,7 +64,7 @@ pub fn capture_pattern(
         let event = item.event()
         // The onset window is the query itself. A retained attack starts
         // at its first visible instant, with no left-clipped continuations.
-        (event.part.begin, event.value.note, item.controls())
+        (event.part.start, event.value.note, item.controls())
       },
       onsets,
     ) catch {

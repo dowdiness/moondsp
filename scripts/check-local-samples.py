@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run with the path to the native moondsp CLI. Requires ffmpeg."""
+"""Run with the path to the native moondsp CLI."""
 
 import argparse
 import json
@@ -9,6 +9,8 @@ import struct
 import subprocess
 import tempfile
 
+from write_flac import write_flac_s16
+
 RATE = 48000
 FRAMES = RATE // 10  # 100 ms: even the slowest slice finishes before its gate.
 BLOCK = FRAMES // 8
@@ -17,11 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def encode(folder, samples):
-    subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE),
-         "-ac", "1", "-i", "pipe:0", folder / "voice.flac"],
-        input=struct.pack(f"<{FRAMES}h", *samples), check=True,
-    )
+    write_flac_s16(folder / "voice.flac", RATE, [samples])
 
 
 def render(cli, folder, score):

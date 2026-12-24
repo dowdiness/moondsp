@@ -110,6 +110,7 @@ priv struct LoweredGraph {
   nodes : Map[Int32, @score.PatternExpr]
   expr_pos : Map[@score.PatternExpr, Int32]
   leaf_spans : Map[@score.PatternExpr, MiniSpan]
+  voice_spans : Map[@score.PatternExpr, Array[Int32]]
   frame_spans : Map[@score.PatternExpr, MiniSpan]
   ref_spans : Map[@score.PatternExpr, MiniSpan]
   signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)]
@@ -143,7 +144,7 @@ fn[W] lower_notation_with_positions(
 
 ///|
 fn build_pattern_expr_graph(
-  expressions : Array[ResolvedMiniExpr],
+  expressions : ArrayView[ResolvedMiniExpr],
   live : FixedArray[Bool],
 ) -> LoweredGraph raise SourceProblem {
   let binding_counters : Map[String, Int32] = Map([])
@@ -152,6 +153,7 @@ fn build_pattern_expr_graph(
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
   let expr_pos : Map[@score.PatternExpr, Int32] = Map([])
   let leaf_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
+  let voice_spans : Map[@score.PatternExpr, Array[Int32]] = Map([])
   let frame_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let ref_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)] = Map([])
@@ -247,8 +249,16 @@ fn build_pattern_expr_graph(
         node
       }
       Instruments(base, syntax) => {
-        let voices = lower_notation_to_pattern_tree(syntax, (sound, _) => sound)
-        @score.PatternExpr(Instruments(lower(base, delta), voices))
+        let leaf_positions : Array[Int32] = []
+        let voices = lower_notation_to_pattern_tree(syntax, (sound, span) => {
+          leaf_positions.push(span.start)
+          sound
+        })
+        let node = @score.PatternExpr(Instruments(lower(base, delta), voices))
+        if !leaf_positions.is_empty() {
+          voice_spans[node] = leaf_positions
+        }
+        node
       }
       Apply(child, transform) =>
         match transform {
@@ -260,7 +270,7 @@ fn build_pattern_expr_graph(
               Slow(scale) => @score.PatternExpr(Combine(Slow(base, scale)))
               Rev => @score.PatternExpr(Combine(Reverse(base)))
               Iter(n) =>
-                if n.count() == 1 {
+                if n.count == 1 {
                   base
                 } else {
                   @score.PatternExpr(Combine(Iter(base, n)))
@@ -334,7 +344,59 @@ fn build_pattern_expr_graph(
       nodes[i] = lower(ExprId(i), 0L)
     }
   }
-  { nodes, expr_pos, leaf_spans, frame_spans, ref_spans, signal_spans, }
+  {
+    nodes,
+    expr_pos,
+    leaf_spans,
+    voice_spans,
+    frame_spans,
+    ref_spans,
+    signal_spans,
+  }
+}
+
+///|
+/// Populate `@score.SourceAnchors` for this lowered graph from resolved source origins.
+fn LoweredGraph::attach_origins(
+  self : LoweredGraph,
+  o : ScoreOrigins,
+) -> @score.SourceAnchors raise SourceProblem {
+  let anchors = @score.SourceAnchors()
+  for expr, span in self.leaf_spans {
+    guard o.atoms.get(span.start) is Some(atom) else {
+      raise Internal("missing source atom at \{span.start}")
+    }
+    anchors.attach_atom(expr, atom)
+  }
+  for expr, span in self.frame_spans {
+    guard o.frames.get(span.start) is Some(frame) else {
+      raise Internal("missing source frame at \{span.start}")
+    }
+    anchors.attach_frame(expr, frame)
+  }
+  for expr, span in self.ref_spans {
+    guard o.references.get(span.start) is Some(edge) else {
+      raise Internal("missing reference origin at \{span.start}")
+    }
+    let binding = @score.ReferenceBinding(
+      definition_id=edge.definition,
+      reference=edge.reference,
+      binding=edge.binding,
+    ) catch {
+      _ => raise Internal("exact reference epoch mismatch at \{span.start}")
+    }
+    anchors.attach_binding(expr, binding)
+  }
+  for expr, entry in self.signal_spans {
+    let (span, _) = entry
+    if span is Some(span) {
+      guard o.atoms.get(span.start) is Some(atom) else {
+        raise Internal("missing signal source atom at \{span.start}")
+      }
+      anchors.attach_signal(expr, atom)
+    }
+  }
+  anchors
 }
 
 ///|
@@ -347,46 +409,9 @@ fn lower_to_pattern_expr(
   origins? : ScoreOrigins,
 ) -> (Map[Int32, @score.PatternExpr], @score.SourceAnchors?) raise SourceProblem {
   let graph = build_pattern_expr_graph(expressions, live)
-  let anchors : @score.SourceAnchors? = match origins {
+  let anchors = match origins {
     None => None
-    Some(o) => {
-      let anchors = @score.SourceAnchors()
-      for expr, span in graph.leaf_spans {
-        guard o.atoms.get(span.start) is Some(atom) else {
-          raise Internal("missing source atom at \{span.start}")
-        }
-        anchors.attach_atom(expr, atom)
-      }
-      for expr, span in graph.frame_spans {
-        guard o.frames.get(span.start) is Some(frame) else {
-          raise Internal("missing source frame at \{span.start}")
-        }
-        anchors.attach_frame(expr, frame)
-      }
-      for expr, span in graph.ref_spans {
-        guard o.references.get(span.start) is Some(edge) else {
-          raise Internal("missing reference origin at \{span.start}")
-        }
-        let binding = @score.ReferenceBinding(
-          definition_id=edge.definition,
-          reference=edge.reference,
-          binding=edge.binding,
-        ) catch {
-          _ => raise Internal("exact reference epoch mismatch at \{span.start}")
-        }
-        anchors.attach_binding(expr, binding)
-      }
-      for expr, entry in graph.signal_spans {
-        let (span, _) = entry
-        if span is Some(span) {
-          guard o.atoms.get(span.start) is Some(atom) else {
-            raise Internal("missing signal source atom at \{span.start}")
-          }
-          anchors.attach_signal(expr, atom)
-        }
-      }
-      Some(anchors)
-    }
+    Some(o) => Some(graph.attach_origins(o))
   }
   (graph.nodes, anchors)
 }

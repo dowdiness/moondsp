@@ -228,7 +228,7 @@ fn cost_doc(ops : Array[Int32]) -> PatternDoc[ControlMap] raise {
 fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
   let untracked = doc.lower()
   let tracked = doc.lower_tracked()
-  let paths : Array[(TimeSpan) -> Int32 raise QueryError] = [
+  let paths : Array[(@time.Span) -> Int32 raise QueryError] = [
     arc => untracked.pat().query(arc).length(),
   ]
   for entry in untracked.entries() {
@@ -256,15 +256,15 @@ fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
       ] {
       let mut start = origin
       while start < origin + @time.Rational(2L, 1L) {
-        let arc = TimeSpan(start, start + width)
-        let cost = if start.den == 1L { from_start } else { anywhere }
+        let arc = @time.Span(start, start + width)
+        let cost = if start.denominator == 1L { from_start } else { anywhere }
         // The query's times over their common denominator, as every time
         // derived from both ends is, reaching to the end of their cycle.
-        let common = arc.begin.den /
-          @clock_grid.gcd(arc.begin.den, arc.end_.den) *
-          arc.end_.den
-        let own = ((arc.begin.num.abs() * (common / arc.begin.den)).max(
-          arc.end_.num.abs() * (common / arc.end_.den),
+        let common = arc.start.denominator /
+          @clock_grid.gcd(arc.start.denominator, arc.end.denominator) *
+          arc.end.denominator
+        let own = ((arc.start.numerator.abs() * (common / arc.start.denominator)).max(
+          arc.end.numerator.abs() * (common / arc.end.denominator),
         ) +
         common).to_double()
         for path in paths {
@@ -279,7 +279,7 @@ fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
             depth > cost.depth ||
             growth > cost.magnitude {
             println(
-              "over bound at \{arc.begin.num}/\{arc.begin.den} width \{w}: " +
+              "over bound at \{arc.start.numerator}/\{arc.start.denominator} width \{w}: " +
               "events \{events} > \{cost.events} or work \{work} > \{cost.work} " +
               "or depth \{depth} > \{cost.depth} or growth \{growth} > \{cost.magnitude}",
             )
@@ -418,7 +418,7 @@ test "chained MergeControl keeps bus count linear and preserves semantics" {
       let events = snapshot
         .pat()
         .query(
-          TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+          @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
         )
       assert_eq(events.length(), 1)
       let expected_gain = 1.0 / (1L << n).to_double()
@@ -444,7 +444,7 @@ test "chained MergeControl keeps bus count linear and preserves semantics" {
       let pan_events = pan_snap
         .pat()
         .query(
-          TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+          @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
         )
       assert_eq(pan_events[0].value.get(Pan), Some(1.0))
     },
@@ -474,7 +474,7 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
         .slow(id=b.id(), factor=big_scale)
         .slow(id=b.id(), factor=extra_scale)
       let doc = PatternDoc::merge_control(id=b.id(), left~, right=provider)
-      let arc = TimeSpan(
+      let arc = @time.Span(
         @time.Rational::from_int(0),
         @time.Rational::from_int(1),
       )
@@ -530,8 +530,8 @@ test "constant-provider MergeValues lowers in one layer and preserves semantics"
   let general_pat = general_doc.lower().pat()
   for
     arc in [
-      TimeSpan(@time.Rational::from_int(0), @time.Rational(1L, 90L)),
-      TimeSpan(
+      @time.Span(@time.Rational::from_int(0), @time.Rational(1L, 90L)),
+      @time.Span(
         @time.Rational(3L, 2L),
         @time.Rational(3L, 2L) + @time.Rational(1L, 90L),
       ),

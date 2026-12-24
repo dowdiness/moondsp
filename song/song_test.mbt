@@ -18,8 +18,8 @@ fn cycles(n : Int64) -> @time.Rational {
 }
 
 ///|
-fn span(begin : @time.Rational, end_ : @time.Rational) -> @pattern.TimeSpan {
-  @pattern.TimeSpan(begin, end_)
+fn span(begin : @time.Rational, end_ : @time.Rational) -> @time.Span {
+  @time.Span(begin, end_)
 }
 
 ///|
@@ -103,7 +103,7 @@ fn[C] song(parts : Array[SongPart[C]]) -> Song[C] {
 
 ///|
 /// Each occurrence as its id and span, in written order.
-fn[C] layout(song : Song[C]) -> Array[(String, @pattern.TimeSpan)] {
+fn[C] layout(song : Song[C]) -> Array[(String, @time.Span)] {
   song.occurrences().iter().map(o => (o.id().value(), o.span())).collect()
 }
 
@@ -313,13 +313,11 @@ priv struct SongTestEvent {
 ///|
 fn query(
   entries : ArrayView[@song.SongEntry[@pattern.EventOrigin]],
-  arc : @pattern.TimeSpan,
+  arc : @time.Span,
 ) -> Array[SongTestEvent] raise @pattern.QueryError {
   let result : Array[SongTestEvent] = []
   for entry in entries {
-    guard span(entry.start(), entry.ends_at()).intersect(arc) is Some(arc) else {
-      continue
-    }
+    guard entry.span().overlap(arc) is Some(arc) else { continue }
     let placement = entry.placement()
     for event in entry.content().query(placement.to_local_time(arc)) {
       result.push({
@@ -399,8 +397,8 @@ test "exact entry origins survive a placed, rated section" {
     }
     @debug.assert_eq(events[0].event.whole, Some(span(cycles(3), rat(7L, 2L))))
     @debug.assert_eq(events[1].event.whole, Some(span(rat(7L, 2L), cycles(4))))
-    @debug.assert_eq(events[0].event.part.begin, arc.begin)
-    @debug.assert_eq(events[1].event.part.end_, arc.end_)
+    @debug.assert_eq(events[0].event.part.start, arc.start)
+    @debug.assert_eq(events[1].event.part.end, arc.end)
   }
 }
 

@@ -16,7 +16,7 @@ pub const MAX_PERIOD : Int64 = 1024L
 
 ///|
 pub fn Period::Period(cycles : @time.Rational) -> Period raise InvalidPeriod {
-  guard cycles.num > 0L else { raise InvalidPeriod(cycles) }
+  guard cycles.numerator > 0L else { raise InvalidPeriod(cycles) }
   { cycles, }
 }
 
@@ -27,7 +27,7 @@ pub fn Period::one() -> Period {
 
 ///|
 pub fn Period::whole(count : @time.CycleCount) -> Period {
-  { cycles: count.span(), }
+  { cycles: count.to_rational(), }
 }
 
 ///|
@@ -42,7 +42,9 @@ pub fn Period::scale(self : Period) -> TimeScale {
 
 ///|
 fn Period::lcm(self : Period, other : Period) -> Period? {
-  self.cycles.lcm(other.cycles).map(cycles => { cycles, })
+  Some({ cycles: self.cycles.lcm(other.cycles), }) catch {
+    _ => None
+  }
 }
 
 ///|

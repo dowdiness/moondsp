@@ -101,10 +101,10 @@ pub struct BudgetExceeded {
   budget : PlaybackBudget
   usage : BudgetUsage
   limit : Double
-  window : CycleWindow?
+  window : @time.Span?
   heaviest : ReadOnlyArray[BudgetShare]
 }
-pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : CycleWindow, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
+pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : @time.Span, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
 pub fn BudgetExceeded::to_lines(Self) -> Array[String]
 pub fn BudgetExceeded::to_string(Self) -> String
 pub impl Show for BudgetExceeded
@@ -148,16 +148,6 @@ pub enum CompiledMaterial[O] {
   Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O])
   Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], Bool)
 }
-
-#derive(Eq, @debug.Debug)
-pub struct CycleWindow {
-  start : @time.Rational
-  end : @time.Rational
-}
-pub fn CycleWindow::CycleWindow(start~ : @time.Rational, end~ : @time.Rational) -> Self
-pub fn CycleWindow::cycles(Int32, Int32) -> Self
-pub impl Show for CycleWindow
-pub impl @json.ToJson for CycleWindow
 
 #derive(Eq, @debug.Debug)
 pub struct DelayConfig {
@@ -239,7 +229,7 @@ pub(all) struct PartOutline {
   id : @identity.OccurrenceId
   name : String
   section : String
-  span : @pattern.TimeSpan
+  span : @time.Span
 }
 
 pub struct PatternSlice {
@@ -321,7 +311,7 @@ pub fn SignalCurve::first(Self) -> @value.ControlValue
 pub fn SignalCurve::highs(Self) -> ArrayView[@value.ControlValue]
 pub fn SignalCurve::last(Self) -> @value.ControlValue
 pub fn SignalCurve::lows(Self) -> ArrayView[@value.ControlValue]
-pub fn SignalCurve::spans(Self) -> ArrayView[@pattern.TimeSpan]
+pub fn SignalCurve::spans(Self) -> ArrayView[@time.Span]
 
 pub struct SignalGraph {
   // private fields

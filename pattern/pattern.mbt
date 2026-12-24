@@ -43,14 +43,14 @@ pub(all) suberror QueryError {
 /// A musical-time query with authored entry metadata. An entry cycle does not
 /// imply that event values repeat: transformations can vary between cycles.
 pub struct Pat[A] {
-  priv append : (TimeSpan, Array[Event[A]]) -> Unit raise QueryError
+  priv append : (@time.Span, Array[Event[A]]) -> Unit raise QueryError
   priv body : PatBody[A]
   priv metadata : PatMetadata
 }
 
 ///|
 fn[A] make_pat(
-  append : (TimeSpan, Array[Event[A]]) -> Unit raise QueryError,
+  append : (@time.Span, Array[Event[A]]) -> Unit raise QueryError,
   period : Period?,
   body : PatBody[A],
   scope : EntryScope,
@@ -147,7 +147,7 @@ fn[A] Pat::map_payload_in_place(self : Pat[A], f : (A) -> A) -> Pat[A] {
 /// must be deterministic for a given span. Propagate `TimeOverflow` when
 /// an exact event boundary cannot be represented.
 pub fn[A] Pat::from_query(
-  query : (TimeSpan) -> Array[Event[A]] raise QueryError,
+  query : (@time.Span) -> Array[Event[A]] raise QueryError,
 ) -> Pat[A] {
   make_pat(
     (arc, out) => {
@@ -182,14 +182,14 @@ pub fn[A] Pat::silence() -> Pat[A] {
 pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
   make_pat(
     (arc, out) => {
-      let mut cycle_n = arc.begin.floor()
-      while arc.end_.compare_fraction(cycle_n, 1L) > 0 {
+      let mut cycle_n = arc.start.floor()
+      while arc.end > @time.Rational::from_int64(cycle_n) {
         let next_cycle = cycle_n + 1L
-        let whole = TimeSpan(
+        let whole = @time.Span(
           @time.Rational(cycle_n, 1L),
           @time.Rational(next_cycle, 1L),
         )
-        if whole.intersect(arc) is Some(part) {
+        if whole.overlap(arc) is Some(part) {
           out.push({ whole: Some(whole), part, value, })
         }
         cycle_n = next_cycle
@@ -208,7 +208,7 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
 /// contents even when earlier layers or pieces have already emitted events.
 pub fn[A] Pat::query_into(
   self : Pat[A],
-  arc : TimeSpan,
+  arc : @time.Span,
   out : Array[Event[A]],
 ) -> Unit raise QueryError {
   probe_query_opened(arc)
@@ -223,7 +223,7 @@ pub fn[A] Pat::query_into(
 /// evaluation fails. An empty array means the query succeeded.
 pub fn[A] Pat::query(
   self : Pat[A],
-  arc : TimeSpan,
+  arc : @time.Span,
 ) -> Array[Event[A]] raise QueryError {
   let out : Array[Event[A]] = []
   self.query_into(arc, out)
@@ -254,7 +254,7 @@ pub fn[A] Pat::fast(self : Pat[A], scale : TimeScale) -> Pat[A] {
     self.metadata.scope,
     transformed_signature(
       self.entry_signature(),
-      "fast:\{scale.factor.num}:\{scale.factor.den}",
+      "fast:\{scale.factor.numerator}:\{scale.factor.denominator}",
     ),
     repeat_period=map.period(self.metadata.repeat_period),
   )
@@ -289,7 +289,7 @@ pub fn[A] Pat::iter(self : Pat[A], cycles : @time.CycleCount) -> Pat[A] {
   guard TimeMap::rotate(cycles) is Some(map) && !(self.body is Silence) else {
     return self
   }
-  let n = cycles.count()
+  let n = cycles.count
   let inner = [self]
   let children = self.transform_children(p => p.iter(cycles))
   make_pat(
@@ -328,7 +328,7 @@ pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {
     self.metadata.scope,
     transformed_signature(
       self.entry_signature(),
-      "loopCycle:\{span.start}:\{span.cycles.count()}",
+      "loopCycle:\{span.start}:\{span.cycles.count}",
     ),
     repeat_period~,
   )
