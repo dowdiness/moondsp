@@ -819,3 +819,31 @@ test "ScoreInfo::samples covers degrade+loopCycle, slow+loopCycle+ply, slice, ch
   ])
   assert_eq(solos[1].samples().map(sample => sample.sound.name()), ["piano_c4"])
 }
+
+///|
+test "muted or unselected earlier occurrences do not reorder sample loads (#751)" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1, 128)).unwrap()
+  for
+    text in [
+      "s(\"ping\").gate(0) + s(\"burst ping\")", "s(\"ping\").degradeBy(1) + s(\"burst ping\")",
+      "note(\"60\").s(\"bass ping\") + s(\"burst ping\")",
+    ] {
+    guard @mini.Draft(text).check_playback_within(window) is Ok(info) else {
+      fail("expected playable: " + text)
+    }
+    assert_eq(
+      info.samples().map(sample => sample.sound.name()),
+      ["burst", "ping"],
+      msg=text,
+    )
+  }
+
+  let solo_text = "let x = s(\"ping\").gate(0) + s(\"burst ping\"); x"
+  guard @mini.Draft(solo_text).check_playback_within(window) is Ok(info) else {
+    fail("expected playable: " + solo_text)
+  }
+  assert_eq(info.samples().map(sample => sample.sound.name()), ["burst", "ping"])
+  assert_eq(info.solos()[0].samples().map(sample => sample.sound.name()), [
+    "burst", "ping",
+  ])
+}

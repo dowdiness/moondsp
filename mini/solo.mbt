@@ -5,7 +5,8 @@ priv struct ScoreLayers {
   catalog : @sound.Catalog
   definitions : ArrayView[LiveDefinition]
   roots : Map[String?, @score.PatternExpr]
-  sample_spans : Map[@score.PatternExpr, Array[(Int32, Int32)]]
+  leaf_pos : Map[@score.PatternExpr, Int32]
+  voice_pos : Map[@score.PatternExpr, Array[Int32]]
 }
 
 ///|
@@ -26,16 +27,17 @@ fn ScoreLayers::ScoreLayers(
         roots[Some(outline[i].section)] = graph.nodes[id.0]
       }
   }
-  let sample_spans : Map[@score.PatternExpr, Array[(Int32, Int32)]] = Map([])
+  let leaf_pos : Map[@score.PatternExpr, Int32] = Map([])
   for expr, span in graph.leaf_spans {
-    if expr.kind is Play(note) && note.sound.kind is Sample {
-      sample_spans[expr] = [(note.sound.slot, span.start)]
-    }
+    leaf_pos[expr] = span.start
   }
-  for expr, positions in graph.voice_spans {
-    sample_spans[expr] = positions
+  {
+    catalog,
+    definitions: definitions[:],
+    roots,
+    leaf_pos,
+    voice_pos: graph.voice_spans,
   }
-  { catalog, definitions: definitions[:], roots, sample_spans, }
 }
 
 ///|
@@ -148,63 +150,17 @@ fn is_silence(expr : @score.PatternExpr) -> Bool {
 }
 
 ///|
-fn record_sample_spans(
-  expr : @score.PatternExpr,
-  sample_spans : Map[@score.PatternExpr, Array[(Int32, Int32)]],
-  first_at : Map[Int32, Int32],
-) -> Unit {
-  if sample_spans.get(expr) is Some(positions) {
-    for pair in positions {
-      let (slot, at) = pair
-      match first_at.get(slot) {
-        Some(prev) if prev <= at => ()
-        _ => first_at[slot] = at
-      }
-    }
-  }
-}
-
-///|
-/// Collect earliest source position per sample slot from an unfiltered subtree.
-fn collect_sample_positions(
-  root : @score.PatternExpr,
-  sample_spans : Map[@score.PatternExpr, Array[(Int32, Int32)]],
-  first_at : Map[Int32, Int32],
-  visited : Set[@score.PatternExpr],
-) -> Unit {
-  let pending = [root]
-  while pending.pop() is Some(expr) {
-    guard visited.insert_and_check(expr) else { continue }
-    record_sample_spans(expr, sample_spans, first_at)
-    match expr.kind {
-      Play(_) | Chord(_, _) => ()
-      Reference(_, child, ..) => pending.push(child)
-      Combine(structure) => structure.each_child(child => pending.push(child))
-      Jux(base, changed) => {
-        pending.push(base)
-        pending.push(changed)
-      }
-      Instruments(base, _)
-      | Slice(base, _, _)
-      | SetControl(base, _, _)
-      | ModulateControl(base, _, _) => pending.push(base)
-    }
-  }
-}
-
-///|
 /// Project a lowered `PatternExpr` onto a solo selection, collapsing unselected
-/// subtrees to `Silence` while recording source positions of kept nodes.
+/// subtrees to `Silence` while forwarding voice leaf positions onto rebuilt
+/// `Instruments` nodes.
 fn project_solo_expr(
   expr : @score.PatternExpr,
   selection : Selection,
-  sample_spans : Map[@score.PatternExpr, Array[(Int32, Int32)]],
-  first_at : Map[Int32, Int32],
-  visited : Set[@score.PatternExpr],
+  voice_pos : Map[@score.PatternExpr, Array[Int32]],
+  rebuilt_voice_pos : Map[@score.PatternExpr, Array[Int32]],
   memo : Map[(@score.PatternExpr, Selection), @score.PatternExpr],
 ) -> @score.PatternExpr {
   if selection is All {
-    collect_sample_positions(expr, sample_spans, first_at, visited)
     return expr
   }
   let key = (expr, selection)
@@ -216,28 +172,20 @@ fn project_solo_expr(
     Play(_) | Chord(_, _) =>
       match selection {
         Named(_) => silence
-        Inline | All => {
-          record_sample_spans(expr, sample_spans, first_at)
-          expr
-        }
+        Inline | All => expr
       }
     Reference(_, child, label~) =>
       match selection {
         Inline => silence
         Named(target) if label != Some(target) =>
           project_solo_expr(
-            child, selection, sample_spans, first_at, visited, memo,
+            child, selection, voice_pos, rebuilt_voice_pos, memo,
           )
-        Named(_) | All => {
-          collect_sample_positions(child, sample_spans, first_at, visited)
-          child
-        }
+        Named(_) | All => child
       }
     Combine(structure) => {
       let mapped = structure.map(child => {
-        project_solo_expr(
-          child, selection, sample_spans, first_at, visited, memo,
-        )
+        project_solo_expr(child, selection, voice_pos, rebuilt_voice_pos, memo)
       })
       if mapped.any_child(child => !is_silence(child)) {
         @score.PatternExpr(Combine(mapped))
@@ -247,10 +195,10 @@ fn project_solo_expr(
     }
     Jux(base, changed) => {
       let left = project_solo_expr(
-        base, selection, sample_spans, first_at, visited, memo,
+        base, selection, voice_pos, rebuilt_voice_pos, memo,
       )
       let right = project_solo_expr(
-        changed, selection, sample_spans, first_at, visited, memo,
+        changed, selection, voice_pos, rebuilt_voice_pos, memo,
       )
       if is_silence(left) && is_silence(right) {
         silence
@@ -260,22 +208,23 @@ fn project_solo_expr(
     }
     Instruments(base, voices) => {
       let inner = project_solo_expr(
-        base, selection, sample_spans, first_at, visited, memo,
+        base, selection, voice_pos, rebuilt_voice_pos, memo,
       )
       if is_silence(inner) {
         silence
+      } else if physical_equal(inner, base) {
+        expr
       } else {
-        record_sample_spans(expr, sample_spans, first_at)
-        if physical_equal(inner, base) {
-          expr
-        } else {
-          @score.PatternExpr(Instruments(inner, voices))
+        let rebuilt = @score.PatternExpr(Instruments(inner, voices))
+        if voice_pos.get(expr) is Some(positions) {
+          rebuilt_voice_pos[rebuilt] = positions
         }
+        rebuilt
       }
     }
     Slice(base, indices, count) => {
       let inner = project_solo_expr(
-        base, selection, sample_spans, first_at, visited, memo,
+        base, selection, voice_pos, rebuilt_voice_pos, memo,
       )
       if is_silence(inner) {
         silence
@@ -285,7 +234,7 @@ fn project_solo_expr(
     }
     SetControl(base, control, value) => {
       let inner = project_solo_expr(
-        base, selection, sample_spans, first_at, visited, memo,
+        base, selection, voice_pos, rebuilt_voice_pos, memo,
       )
       if is_silence(inner) {
         silence
@@ -295,7 +244,7 @@ fn project_solo_expr(
     }
     ModulateControl(base, values, control) => {
       let inner = project_solo_expr(
-        base, selection, sample_spans, first_at, visited, memo,
+        base, selection, voice_pos, rebuilt_voice_pos, memo,
       )
       if is_silence(inner) {
         silence
@@ -309,34 +258,50 @@ fn project_solo_expr(
 }
 
 ///|
-/// Evaluate heard samples through `@score.PatternExpr::each_heard_sample`
+/// Evaluate heard samples through `@score.PatternExpr::each_heard_sample_at`
 /// (shared with `PreparedScore::from_pattern` / `from_song`), ordered by
-/// earliest source position.
+/// earliest audible source position.
 fn ScoreLayers::samples(
   self : ScoreLayers,
   selection : Selection,
   section? : String,
 ) -> ArrayView[@sound.Sample] {
   let first_at : Map[Int32, Int32] = Map([])
-  let visited : Set[@score.PatternExpr] = Set([])
   let heard : Array[@sound.Sound] = []
-  let seen : Set[Int32] = Set([])
+  let rebuilt_voice_pos : Map[@score.PatternExpr, Array[Int32]] = Map([])
   let memo : Map[(@score.PatternExpr, Selection), @score.PatternExpr] = Map([])
   for scope, root in self.roots {
     guard section is None || section == scope else { continue }
     let projected = project_solo_expr(
       root,
       selection,
-      self.sample_spans,
-      first_at,
-      visited,
+      self.voice_pos,
+      rebuilt_voice_pos,
       memo,
     )
-    projected.each_heard_sample(sound => {
-      if seen.insert_and_check(sound.slot) {
-        heard.push(sound)
-      }
-    })
+    projected.each_heard_sample_at(
+      expr_pos=expr => self.leaf_pos.get(expr).unwrap_or(0),
+      voice_pos=expr => {
+        match rebuilt_voice_pos.get(expr) {
+          Some(positions) => positions[:]
+          None =>
+            match self.voice_pos.get(expr) {
+              Some(positions) => positions[:]
+              None => []
+            }
+        }
+      },
+      (sound, pos) => {
+        match first_at.get(sound.slot) {
+          Some(prev) if prev <= pos => ()
+          Some(_) => first_at[sound.slot] = pos
+          None => {
+            first_at[sound.slot] = pos
+            heard.push(sound)
+          }
+        }
+      },
+    )
   }
   heard.sort_by((a, b) => {
     let pos_a = first_at.get(a.slot).unwrap_or(0)

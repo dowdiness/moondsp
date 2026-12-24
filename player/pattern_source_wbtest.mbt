@@ -264,9 +264,11 @@ test "Cue::samples requests every sample that plays under degrade, loopCycle, pl
       block_size=128,
       samples=store,
     )
-    let sounds = Sounds(instrument=drums_and(i => test_voice(i).to_patch()), sampler=() => {
-      default_test_sampler.to_patch()
-    })
+    // Silence synth instruments so peak > 0.0 strictly proves the loaded sample sounded.
+    let sounds = Sounds(
+      instrument=drums_and(i => { ..test_voice(i), level: 0.0, }.to_patch()),
+      sampler=() => default_test_sampler.to_patch(),
+    )
     let loaded : Array[String] = []
     let player = Player(ctx, sounds, load_sample=sample => {
       loaded.push(sample.sound.name())

@@ -110,7 +110,7 @@ priv struct LoweredGraph {
   nodes : Map[Int32, @score.PatternExpr]
   expr_pos : Map[@score.PatternExpr, Int32]
   leaf_spans : Map[@score.PatternExpr, MiniSpan]
-  voice_spans : Map[@score.PatternExpr, Array[(Int32, Int32)]]
+  voice_spans : Map[@score.PatternExpr, Array[Int32]]
   frame_spans : Map[@score.PatternExpr, MiniSpan]
   ref_spans : Map[@score.PatternExpr, MiniSpan]
   signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)]
@@ -153,7 +153,7 @@ fn build_pattern_expr_graph(
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
   let expr_pos : Map[@score.PatternExpr, Int32] = Map([])
   let leaf_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
-  let voice_spans : Map[@score.PatternExpr, Array[(Int32, Int32)]] = Map([])
+  let voice_spans : Map[@score.PatternExpr, Array[Int32]] = Map([])
   let frame_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let ref_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)] = Map([])
@@ -249,16 +249,14 @@ fn build_pattern_expr_graph(
         node
       }
       Instruments(base, syntax) => {
-        let sample_positions : Array[(Int32, Int32)] = []
+        let leaf_positions : Array[Int32] = []
         let voices = lower_notation_to_pattern_tree(syntax, (sound, span) => {
-          if sound.kind is Sample {
-            sample_positions.push((sound.slot, span.start))
-          }
+          leaf_positions.push(span.start)
           sound
         })
         let node = @score.PatternExpr(Instruments(lower(base, delta), voices))
-        if !sample_positions.is_empty() {
-          voice_spans[node] = sample_positions
+        if !leaf_positions.is_empty() {
+          voice_spans[node] = leaf_positions
         }
         node
       }
