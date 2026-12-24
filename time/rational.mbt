@@ -11,7 +11,9 @@
 /// `checked_div`, `checked_neg`) cancels common factors before multiplying and
 /// returns `None` instead of wrapping when the exact reduced result does not
 /// fit in Int64. Operator traits (`Add`, `Sub`, `Mul`, `Div`) trap on
-/// overflow rather than wrapping; comparisons avoid cross-products entirely.
+/// overflow rather than wrapping and stay zero-allocation on native C via
+/// `#valtype` intermediate structs (`U128`, `DivMod128`, `CheckedRational`);
+/// comparisons avoid cross-products entirely.
 #valtype
 #derive(Eq, Hash, Debug)
 pub struct Rational {
@@ -43,6 +45,51 @@ let rational_zero : Rational = { num: 0L, den: 1L, }
 let rational_one : Rational = { num: 1L, den: 1L, }
 
 ///|
+/// Unboxed unsigned 128-bit integer for zero-allocation wide arithmetic.
+#valtype
+priv struct U128 {
+  hi : UInt64
+  lo : UInt64
+}
+
+///|
+/// Unboxed 128-by-64 division result (quotient + remainder).
+#valtype
+priv struct DivMod128 {
+  q_hi : UInt64
+  q_lo : UInt64
+  rem : UInt64
+}
+
+///|
+/// Unboxed checked-arithmetic result used by `Add`/`Sub`/`Mul`/`Div` so
+/// native C hot paths never box `Option[Rational]`.
+#valtype
+priv struct CheckedRational {
+  ok : Bool
+  val : Rational
+}
+
+///|
+fn checked_ok(val : Rational) -> CheckedRational {
+  { ok: true, val, }
+}
+
+///|
+fn checked_none() -> CheckedRational {
+  { ok: false, val: rational_zero, }
+}
+
+///|
+fn CheckedRational::to_option(self : CheckedRational) -> Rational? {
+  if self.ok {
+    Some(self.val)
+  } else {
+    None
+  }
+}
+
+///|
 fn abs_u64(v : Int64) -> UInt64 {
   if v < 0L {
     0UL - v.reinterpret_as_uint64()
@@ -67,13 +114,13 @@ fn gcd_u64(a : UInt64, b : UInt64) -> UInt64 {
 fn gcd(a : Int64, b : Int64) -> Int64 {
   let g = gcd_u64(abs_u64(a), abs_u64(b))
   if g > INT64_MAX_U64 {
-    abort("Rational: Int64 overflow")
+    panic()
   }
   g.reinterpret_as_int64()
 }
 
 ///|
-fn mul_u64_wide(a : UInt64, b : UInt64) -> (UInt64, UInt64) {
+fn mul_u64_wide(a : UInt64, b : UInt64) -> U128 {
   let mask : UInt64 = 0xFFFFFFFFUL
   let a_lo = a & mask
   let a_hi = a >> 32
@@ -86,47 +133,32 @@ fn mul_u64_wide(a : UInt64, b : UInt64) -> (UInt64, UInt64) {
   let mid = (p0 >> 32) + (p1 & mask) + (p2 & mask)
   let lo = (p0 & mask) | (mid << 32)
   let hi = p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32)
-  (hi, lo)
+  { hi, lo, }
 }
 
 ///|
-fn add_u128(
-  a_hi : UInt64,
-  a_lo : UInt64,
-  b_hi : UInt64,
-  b_lo : UInt64,
-) -> (UInt64, UInt64) {
-  let lo = a_lo + b_lo
-  let carry = if lo < a_lo { 1UL } else { 0UL }
-  (a_hi + b_hi + carry, lo)
+fn add_u128(a : U128, b : U128) -> U128 {
+  let lo = a.lo + b.lo
+  let carry = if lo < a.lo { 1UL } else { 0UL }
+  { hi: a.hi + b.hi + carry, lo, }
 }
 
 ///|
-fn sub_u128(
-  a_hi : UInt64,
-  a_lo : UInt64,
-  b_hi : UInt64,
-  b_lo : UInt64,
-) -> (UInt64, UInt64) {
-  let lo = a_lo - b_lo
-  let borrow = if a_lo < b_lo { 1UL } else { 0UL }
-  (a_hi - b_hi - borrow, lo)
+fn sub_u128(a : U128, b : U128) -> U128 {
+  let lo = a.lo - b.lo
+  let borrow = if a.lo < b.lo { 1UL } else { 0UL }
+  { hi: a.hi - b.hi - borrow, lo, }
 }
 
 ///|
-fn cmp_u128(
-  a_hi : UInt64,
-  a_lo : UInt64,
-  b_hi : UInt64,
-  b_lo : UInt64,
-) -> Int32 {
-  if a_hi < b_hi {
+fn cmp_u128(a : U128, b : U128) -> Int32 {
+  if a.hi < b.hi {
     -1
-  } else if a_hi > b_hi {
+  } else if a.hi > b.hi {
     1
-  } else if a_lo < b_lo {
+  } else if a.lo < b.lo {
     -1
-  } else if a_lo > b_lo {
+  } else if a.lo > b.lo {
     1
   } else {
     0
@@ -134,17 +166,13 @@ fn cmp_u128(
 }
 
 ///|
-fn divmod_u128_u64(
-  hi : UInt64,
-  lo : UInt64,
-  d : UInt64,
-) -> (UInt64, UInt64, UInt64) {
-  let q_hi = hi / d
-  let mut rem = hi % d
+fn divmod_u128_u64(v : U128, d : UInt64) -> DivMod128 {
+  let q_hi = v.hi / d
+  let mut rem = v.hi % d
   let mut q_lo = 0UL
   let mut i = 63
   while i >= 0 {
-    let bit = (lo >> i) & 1UL
+    let bit = (v.lo >> i) & 1UL
     let overflow = rem >= 0x8000000000000000UL
     rem = (rem << 1) | bit
     q_lo = q_lo << 1
@@ -154,32 +182,32 @@ fn divmod_u128_u64(
     }
     i -= 1
   }
-  (q_hi, q_lo, rem)
+  { q_hi, q_lo, rem, }
 }
 
 ///|
-fn from_reduced_u64_checked(
+fn from_reduced_u64_raw(
   rn : UInt64,
   rd : UInt64,
   is_neg : Bool,
-) -> Rational? {
+) -> CheckedRational {
   if rd == 0UL || rd > INT64_MAX_U64 {
-    return None
+    return checked_none()
   }
   if rn == 0UL {
-    return Some(rational_zero)
+    return checked_ok(rational_zero)
   }
   let den = rd.reinterpret_as_int64()
   if is_neg {
     if rn > INT64_MIN_ABS_U64 {
-      return None
+      return checked_none()
     }
-    Some({ num: (0UL - rn).reinterpret_as_int64(), den, })
+    checked_ok({ num: (0UL - rn).reinterpret_as_int64(), den, })
   } else {
     if rn > INT64_MAX_U64 {
-      return None
+      return checked_none()
     }
-    Some({ num: rn.reinterpret_as_int64(), den, })
+    checked_ok({ num: rn.reinterpret_as_int64(), den, })
   }
 }
 
@@ -234,22 +262,27 @@ pub fn Rational::to_double(self : Rational) -> Double {
 }
 
 ///|
-/// Checked negation: returns `None` only when `self.num == Int64::min_value`.
-pub fn Rational::checked_neg(self : Rational) -> Rational? {
+fn checked_neg_raw(self : Rational) -> CheckedRational {
   if self.num == INT64_MIN_I64 {
-    None
+    checked_none()
   } else {
-    Some({ num: -self.num, den: self.den, })
+    checked_ok({ num: -self.num, den: self.den, })
   }
 }
 
 ///|
-fn checked_add_impl(a : Rational, b : Rational, sub : Bool) -> Rational? {
+/// Checked negation: returns `None` only when `self.num == Int64::min_value`.
+pub fn Rational::checked_neg(self : Rational) -> Rational? {
+  checked_neg_raw(self).to_option()
+}
+
+///|
+fn checked_add_raw(a : Rational, b : Rational, sub : Bool) -> CheckedRational {
   if b.num == 0L {
-    return Some(a)
+    return checked_ok(a)
   }
   if a.num == 0L {
-    return if sub { b.checked_neg() } else { Some(b) }
+    return if sub { checked_neg_raw(b) } else { checked_ok(b) }
   }
   let a_neg = a.num < 0L
   let b_neg = if sub { b.num > 0L } else { b.num < 0L }
@@ -265,65 +298,72 @@ fn checked_add_impl(a : Rational, b : Rational, sub : Bool) -> Rational? {
   if (abs_an | bd_red | abs_bn | ad_red) <= FAST_PART_LIMIT {
     let lhs = abs_an * bd_red
     let rhs = abs_bn * ad_red
-    let (num, res_neg) = if a_neg == b_neg {
-      (lhs + rhs, a_neg)
+    let mut num = 0UL
+    let mut res_neg = false
+    if a_neg == b_neg {
+      num = lhs + rhs
+      res_neg = a_neg
     } else if lhs == rhs {
-      return Some(rational_zero)
+      return checked_ok(rational_zero)
     } else if lhs > rhs {
-      (lhs - rhs, a_neg)
+      num = lhs - rhs
+      res_neg = a_neg
     } else {
-      (rhs - lhs, b_neg)
+      num = rhs - lhs
+      res_neg = b_neg
     }
     let cancel = gcd_u64(num, common)
     let rn = num / cancel
     let bd_cancel = bd / cancel
     if ad_red > INT64_MAX_U64 / bd_cancel {
-      return None
+      return checked_none()
     }
-    return from_reduced_u64_checked(rn, ad_red * bd_cancel, res_neg)
+    return from_reduced_u64_raw(rn, ad_red * bd_cancel, res_neg)
   }
   // Exact 128-bit path: |a.num| * bd_red + |b.num| * ad_red < 2^127, so it
   // always fits in unsigned 128-bit without overflow.
-  let (lhs_hi, lhs_lo) = mul_u64_wide(abs_an, bd_red)
-  let (rhs_hi, rhs_lo) = mul_u64_wide(abs_bn, ad_red)
-  let (sum_hi, sum_lo, res_neg) = if a_neg == b_neg {
-    let (hi, lo) = add_u128(lhs_hi, lhs_lo, rhs_hi, rhs_lo)
-    (hi, lo, a_neg)
+  let lhs = mul_u64_wide(abs_an, bd_red)
+  let rhs = mul_u64_wide(abs_bn, ad_red)
+  let mut sum : U128 = { hi: 0UL, lo: 0UL, }
+  let mut res_neg = false
+  if a_neg == b_neg {
+    sum = add_u128(lhs, rhs)
+    res_neg = a_neg
   } else {
-    let cmp = cmp_u128(lhs_hi, lhs_lo, rhs_hi, rhs_lo)
+    let cmp = cmp_u128(lhs, rhs)
     if cmp == 0 {
-      return Some(rational_zero)
+      return checked_ok(rational_zero)
     } else if cmp > 0 {
-      let (hi, lo) = sub_u128(lhs_hi, lhs_lo, rhs_hi, rhs_lo)
-      (hi, lo, a_neg)
+      sum = sub_u128(lhs, rhs)
+      res_neg = a_neg
     } else {
-      let (hi, lo) = sub_u128(rhs_hi, rhs_lo, lhs_hi, lhs_lo)
-      (hi, lo, b_neg)
+      sum = sub_u128(rhs, lhs)
+      res_neg = b_neg
     }
   }
-  if sum_hi == 0UL {
-    let cancel = gcd_u64(sum_lo, common)
-    let rn = sum_lo / cancel
+  if sum.hi == 0UL {
+    let cancel = gcd_u64(sum.lo, common)
+    let rn = sum.lo / cancel
     let bd_cancel = bd / cancel
     if ad_red > INT64_MAX_U64 / bd_cancel {
-      return None
+      return checked_none()
     }
-    from_reduced_u64_checked(rn, ad_red * bd_cancel, res_neg)
+    from_reduced_u64_raw(rn, ad_red * bd_cancel, res_neg)
   } else {
     if common == 1UL {
-      return None
+      return checked_none()
     }
-    let (_, _, rem) = divmod_u128_u64(sum_hi, sum_lo, common)
-    let cancel = gcd_u64(rem, common)
-    let (q_hi, q_lo, _) = divmod_u128_u64(sum_hi, sum_lo, cancel)
-    if q_hi != 0UL {
-      return None
+    let dm1 = divmod_u128_u64(sum, common)
+    let cancel = gcd_u64(dm1.rem, common)
+    let dm2 = divmod_u128_u64(sum, cancel)
+    if dm2.q_hi != 0UL {
+      return checked_none()
     }
     let bd_cancel = bd / cancel
     if ad_red > INT64_MAX_U64 / bd_cancel {
-      return None
+      return checked_none()
     }
-    from_reduced_u64_checked(q_lo, ad_red * bd_cancel, res_neg)
+    from_reduced_u64_raw(dm2.q_lo, ad_red * bd_cancel, res_neg)
   }
 }
 
@@ -331,28 +371,26 @@ fn checked_add_impl(a : Rational, b : Rational, sub : Bool) -> Rational? {
 /// Checked addition: returns `None` when the exact reduced sum does not fit
 /// in `Int64`.
 pub fn Rational::checked_add(self : Rational, other : Rational) -> Rational? {
-  checked_add_impl(self, other, false)
+  checked_add_raw(self, other, false).to_option()
 }
 
 ///|
 /// Checked subtraction: returns `None` when the exact reduced difference does
 /// not fit in `Int64`.
 pub fn Rational::checked_sub(self : Rational, other : Rational) -> Rational? {
-  checked_add_impl(self, other, true)
+  checked_add_raw(self, other, true).to_option()
 }
 
 ///|
-/// Checked multiplication with pre-multiplication cross-cancellation: returns
-/// `None` when the exact reduced product does not fit in `Int64`.
-pub fn Rational::checked_mul(self : Rational, other : Rational) -> Rational? {
+fn checked_mul_raw(self : Rational, other : Rational) -> CheckedRational {
   if self.num == 0L || other.num == 0L {
-    return Some(rational_zero)
+    return checked_ok(rational_zero)
   }
   if other.num == 1L && other.den == 1L {
-    return Some(self)
+    return checked_ok(self)
   }
   if self.num == 1L && self.den == 1L {
-    return Some(other)
+    return checked_ok(other)
   }
   let abs_sn = abs_u64(self.num)
   let abs_on = abs_u64(other.num)
@@ -367,24 +405,28 @@ pub fn Rational::checked_mul(self : Rational, other : Rational) -> Rational? {
   let rd_b = abs_od / left
   let max_rn = if is_neg { INT64_MIN_ABS_U64 } else { INT64_MAX_U64 }
   if rn_a > max_rn / rn_b || rd_a > INT64_MAX_U64 / rd_b {
-    return None
+    return checked_none()
   }
-  from_reduced_u64_checked(rn_a * rn_b, rd_a * rd_b, is_neg)
+  from_reduced_u64_raw(rn_a * rn_b, rd_a * rd_b, is_neg)
 }
 
 ///|
-/// Checked division with pre-multiplication cross-cancellation: returns `None`
-/// on division by zero or when the exact reduced quotient does not fit in
-/// `Int64`.
-pub fn Rational::checked_div(self : Rational, other : Rational) -> Rational? {
+/// Checked multiplication with pre-multiplication cross-cancellation: returns
+/// `None` when the exact reduced product does not fit in `Int64`.
+pub fn Rational::checked_mul(self : Rational, other : Rational) -> Rational? {
+  checked_mul_raw(self, other).to_option()
+}
+
+///|
+fn checked_div_raw(self : Rational, other : Rational) -> CheckedRational {
   if other.num == 0L {
-    return None
+    return checked_none()
   }
   if self.num == 0L {
-    return Some(rational_zero)
+    return checked_ok(rational_zero)
   }
   if other.num == 1L && other.den == 1L {
-    return Some(self)
+    return checked_ok(self)
   }
   let abs_sn = abs_u64(self.num)
   let abs_on = abs_u64(other.num)
@@ -399,44 +441,53 @@ pub fn Rational::checked_div(self : Rational, other : Rational) -> Rational? {
   let rd_b = abs_on / left
   let max_rn = if is_neg { INT64_MIN_ABS_U64 } else { INT64_MAX_U64 }
   if rn_a > max_rn / rn_b || rd_a > INT64_MAX_U64 / rd_b {
-    return None
+    return checked_none()
   }
-  from_reduced_u64_checked(rn_a * rn_b, rd_a * rd_b, is_neg)
+  from_reduced_u64_raw(rn_a * rn_b, rd_a * rd_b, is_neg)
+}
+
+///|
+/// Checked division with pre-multiplication cross-cancellation: returns `None`
+/// on division by zero or when the exact reduced quotient does not fit in
+/// `Int64`.
+pub fn Rational::checked_div(self : Rational, other : Rational) -> Rational? {
+  checked_div_raw(self, other).to_option()
 }
 
 ///|
 pub impl Add for Rational with fn add(self : Rational, other : Rational) -> Rational {
-  match self.checked_add(other) {
-    Some(r) => r
-    None => abort("Rational: Int64 overflow")
+  let r = checked_add_raw(self, other, false)
+  if !r.ok {
+    panic()
   }
+  r.val
 }
 
 ///|
 pub impl Sub for Rational with fn sub(self : Rational, other : Rational) -> Rational {
-  match self.checked_sub(other) {
-    Some(r) => r
-    None => abort("Rational: Int64 overflow")
+  let r = checked_add_raw(self, other, true)
+  if !r.ok {
+    panic()
   }
+  r.val
 }
 
 ///|
 pub impl Mul for Rational with fn mul(self : Rational, other : Rational) -> Rational {
-  match self.checked_mul(other) {
-    Some(r) => r
-    None => abort("Rational: Int64 overflow")
+  let r = checked_mul_raw(self, other)
+  if !r.ok {
+    panic()
   }
+  r.val
 }
 
 ///|
 pub impl Div for Rational with fn div(self : Rational, other : Rational) -> Rational {
-  if other.num == 0L {
-    abort("Rational: division by zero")
+  let r = checked_div_raw(self, other)
+  if !r.ok {
+    panic()
   }
-  match self.checked_div(other) {
-    Some(r) => r
-    None => abort("Rational: Int64 overflow")
-  }
+  r.val
 }
 
 ///|
@@ -448,7 +499,7 @@ pub fn Rational::compare_fraction(
   den : Int64,
 ) -> Int32 {
   if den <= 0L {
-    abort("Rational::compare_fraction: denominator must be positive")
+    panic()
   }
   if self.den == den {
     return if self.num < num { -1 } else if self.num > num { 1 } else { 0 }
