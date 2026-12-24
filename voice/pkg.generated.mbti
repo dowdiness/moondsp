@@ -104,6 +104,7 @@ pub fn[K] VoicePool::last_rejection(Self[K]) -> VoiceRejection[K]?
 pub fn[K] VoicePool::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] VoicePool::mark_samples(Self[K]) -> Unit
 pub fn[K] VoicePool::max_voices(Self[K]) -> Int32
+pub fn[K] VoicePool::may_sound(Self[K]) -> Bool
 pub fn[K : Eq, S] VoicePool::note_following(Self[K], S, value~ : (S, K) -> @value.ControlValue, signals~ : (S) -> FollowSource[K]) -> NoteOnResult
 pub fn[K] VoicePool::note_off(Self[K], VoiceHandle) -> VoiceStatus
 pub fn[K] VoicePool::note_off_all(Self[K]) -> Unit

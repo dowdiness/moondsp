@@ -160,6 +160,7 @@ fn scheduler_probe_start_notes(
 pub fn player_process() -> Bool {
   match scheduler_probe.runtime {
     Some(runtime) => {
+      runtime.output.mut_view().fill(0.0)
       match runtime.active {
         Pending(notes) => {
           if !scheduler_probe_start_notes(runtime, notes) {

@@ -1699,6 +1699,14 @@ pub fn[K] VoicePool::active_voice_count(self : VoicePool[K]) -> Int32 {
 }
 
 ///|
+/// Whether `process` may still add sound or has state to advance: a voice
+/// sounds, or the pool has a shared body, which rings on without voices.
+#internal(scheduler)
+pub fn[K] VoicePool::may_sound(self : VoicePool[K]) -> Bool {
+  self.body is Some(_) || self.active_voice_count() > 0
+}
+
+///|
 /// How many voices the pool plays at once: every handle's `slot` is below it.
 pub fn[K] VoicePool::max_voices(self : VoicePool[K]) -> Int32 {
   self.slots.length()
@@ -1740,6 +1748,8 @@ fn sample_duck_gain(
 ///|
 /// Mono graphs alias both inputs. Keep duck → pan → send multiplication
 /// order identical on the dry bus (send_gain = 1) and both effects buses.
+/// A voice with a send gain of 0 is not connected to the bus: even a sample
+/// that overflows on the dry bus leaves this one alone.
 fn mix_voice_into_bus(
   input : @dsp.StereoView,
   sample_count : Int32,
@@ -1750,6 +1760,7 @@ fn mix_voice_into_bus(
   duck_envelope : ArrayView[Float],
   duck_depth : Float,
 ) -> Unit {
+  guard send_gain != 0.0 else { return }
   let left = input.left()
   let right = input.right()
   let out_l = bus.left()
