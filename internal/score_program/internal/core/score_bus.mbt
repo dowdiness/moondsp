@@ -226,22 +226,27 @@ fn is_ramp(w : Image, provider : Int32) -> Bool {
 }
 
 ///|
-/// Whether the scalar or control at `op` sets `key`. It has the key itself when
-/// every sound has the control. Otherwise it has a table with the key of each
-/// instrument, so the cost does not depend on how many declare the control.
+/// Whether the scalar or control at `op` sets `key`. It has either its one key,
+/// or two words with a bit for each instrument it sets and then their keys in
+/// slot order. So the cost does not depend on how many it sets, and it has no
+/// words for the others.
 fn sets_key(w : Image, op : Int32, key : @control.Control) -> Bool {
   let keys = op + (if w[op] == TAG_SCALAR { SCALAR_KEYS } else { CONTROL_KEYS })
-  match key {
-    OnsetParam(_, instrument~) | FollowParam(_, instrument~) => {
-      guard instrument is Some(slot) && w[keys] < 0 else { return false }
-      let first = -1 - w[keys]
-      let entry = keys + 1 + slot - first
-      slot >= first &&
-      entry < op + 4 + w[op + 1] + w[op + 2] &&
-      w[entry] == key.encode()
-    }
-    _ => w[keys] == key.encode()
+  if op + 4 + w[op + 1] + w[op + 2] == keys + 1 {
+    return w[keys] == key.encode()
   }
+  guard key
+    is (OnsetParam(_, instrument=Some(slot))
+    | FollowParam(_, instrument=Some(slot))) else {
+    return false
+  }
+  let high = slot >= 32
+  let set = if high { w[keys + 1] } else { w[keys] }
+  let bit = 1 << (slot & 31)
+  guard (set & bit) != 0 else { return false }
+  let before = (set & (bit - 1)).popcnt() +
+    (if high { w[keys].popcnt() } else { 0 })
+  w[keys + 2 + before] == key.encode()
 }
 
 ///|

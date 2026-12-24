@@ -150,12 +150,12 @@ fn MusicGraph::project(
     Chord(sound, notes, _, _) => self.tone(sound, notes[tone])
     _ => self.complete(words, leaf)
   }
-  let playing = path.fold(init=leaf.instruments, (playing, node) => {
-    match node.op {
-      Instruments(_, provider) => playing.union(provider.instruments)
-      _ => playing
-    }
-  })
+  let playing = path.rev_fold(init=leaf.heard, (heard, node) => {
+      match node.op {
+        Instruments(_, later) => heard.replaced_by(later.heard)
+        _ => heard
+      }
+    }).instruments
   for i = path.length() - 1; i >= 0; i = i - 1 {
     let node = path[i]
     let children = match node.op {

@@ -95,8 +95,6 @@ pub using @core {
   SIGNAL_RATE_DEN,
   CONTROL_PROVIDER,
   control_work,
-  key_table,
-  NO_KEY,
   BASE,
   REQUEST,
   RESTART,

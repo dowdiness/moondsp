@@ -98,7 +98,35 @@ test "an edit to one layer leaves the declared controls of the others playing" {
       continued(stack(["a0", "a1"]) + chosen, stack(["a0", "a2"]) + chosen),
       [0L, 0L],
     )
+    // Not when the layer never plays the sound that the other one has.
+    let replaced = [
+      "note(\"60\").s(\"a0\").s(\"a1\")", "note(\"60\").s(\"a0\").s(\"a1,~\")", "note(\"60\").s(\"a0 bd\").s(\"a1\").every(2, rev())",
+      "note(\"60\").s(\"a0\").s(\"a1\").slice(2, \"1 0\")",
+    ]
+    for layer in replaced {
+      let beside = sound => {
+        "stack(\{layer}, note(\"61\").s(\"\{sound}\"))\{param}"
+      }
+      assert_eq(continued(beside("a0"), beside("a2")), [1L, 0L])
+    }
   }
+}
+
+///|
+test "a step takes no room for the instruments between those it sets" {
+  let catalog = catalog_of_levels(48)
+  let steps = ".param(\"level\", 0.5)".repeat(4)
+  // Every copy that sounds at another pitch has the steps again.
+  let copies = Array::makei(6, i => ".every(\{i + 2}, transpose(\{1 << i}))").join(
+    "",
+  )
+  let used = last => {
+    let base = "note(\"60 61\").s(\"a0 a\{last}\")\{steps}"
+    let text = "let a = \{base}; let b = a\{copies}; b"
+    let score = finish_score(PlaybackInput::text(text, catalog~))
+    score.words.length()
+  }
+  assert_eq(used(47), used(1))
 }
 
 ///|

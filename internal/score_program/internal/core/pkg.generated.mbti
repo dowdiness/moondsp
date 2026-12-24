@@ -52,8 +52,6 @@ pub const MASKS : Int32 = 272
 
 pub const MEMBER_LIMIT : Int32 = 256
 
-pub const NO_KEY : Int32 = -1
-
 pub const NUMBER_VALUE : Int32 = 4
 
 pub const OPEN_END : Int64 = -1
@@ -249,8 +247,6 @@ pub fn is_onset(ScoreQuery, Int32) -> Bool
 pub fn is_song(Program) -> Bool
 
 pub fn joint_ranks(RankCursor, RankCursor) -> Unit
-
-pub fn key_table(Int32) -> Int32
 
 pub fn loop_predecessors(ScoreMatch) -> Predecessors?
 

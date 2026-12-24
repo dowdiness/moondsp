@@ -48,8 +48,6 @@ pub const MASKS : Int32 = 272
 
 pub const MEMBER_LIMIT : Int32 = 256
 
-pub const NO_KEY : Int32 = -1
-
 pub const OVERLAY : Int32 = 12
 
 pub const POOLS : Int32 = 12
@@ -177,8 +175,6 @@ pub fn header_fits_pools(Int32) -> Bool
 pub fn inherit_ticks(@core.Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
 
 pub fn joint_ranks(@core.RankCursor, @core.RankCursor) -> Unit
-
-pub fn key_table(Int32) -> Int32
 
 pub fn loop_predecessors(@core.ScoreMatch) -> @core.Predecessors?
 

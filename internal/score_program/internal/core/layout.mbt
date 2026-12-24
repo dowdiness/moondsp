@@ -148,14 +148,3 @@ pub const CONTROL_KEYS : Int32 = 6
 pub fn control_work(op : Int32, size : Int32) -> Int32 {
   op + CONTROL_KEYS + size
 }
-
-///|
-/// Stands in a table of keys for an instrument that the step leaves alone.
-pub const NO_KEY : Int32 = -1
-
-///|
-/// The first word of a table of keys that starts at instrument `slot`. No key
-/// is negative, so it cannot be one.
-pub fn key_table(slot : Int32) -> Int32 {
-  -1 - slot
-}

@@ -23,34 +23,6 @@ priv struct ScoreWriter {
 }
 
 ///|
-/// The instruments written in an expression, a bit for each slot.
-priv struct InstrumentSet(UInt64)
-
-///|
-let every_instrument : InstrumentSet = InstrumentSet(0UL.lnot())
-
-///|
-fn InstrumentSet::of(sound : @sound.Sound) -> InstrumentSet {
-  match sound.kind {
-    Instrument => InstrumentSet(1UL << sound.slot)
-    Sample => InstrumentSet(0UL)
-  }
-}
-
-///|
-fn InstrumentSet::union(
-  self : InstrumentSet,
-  other : InstrumentSet,
-) -> InstrumentSet {
-  InstrumentSet(self.0 | other.0)
-}
-
-///|
-fn InstrumentSet::contains(self : InstrumentSet, sound : @sound.Sound) -> Bool {
-  sound.kind is Instrument && (self.0 & (1UL << sound.slot)) != 0UL
-}
-
-///|
 /// Only offsets enter the graph. Content composes the musical seed in
 /// compiler scratch; it never decides whether two nodes are equal.
 priv struct WrittenNode {
@@ -60,7 +32,7 @@ priv struct WrittenNode {
   op : Instruction
   summary : MemberSummary
   buses : BusPlan
-  instruments : InstrumentSet
+  heard : Heard
 }
 
 ///|
@@ -156,16 +128,14 @@ fn ScoreWriter::emit(
     match control {
       Common(key) => word(key.encode())
       Declared({ owners, .. }) => {
-        // In slot order, so the table runs from the first to the last.
-        let mut next = owners[0].0.slot
-        word(@build.key_table(next))
+        if owners.length() > 1 {
+          let set = owners.fold(init=no_instrument, (set, owner) => {
+            set.union(InstrumentSet::of(owner.0))
+          })
+          self.pair(set.0.reinterpret_as_int64(), at)
+        }
         for owner in owners {
-          let (sound, spec) = owner
-          for _ in next..<sound.slot {
-            word(@build.NO_KEY)
-          }
-          word(spec.key().encode())
-          next = sound.slot + 1
+          word(owner.1.key().encode())
         }
       }
     }
@@ -409,17 +379,7 @@ fn ScoreWriter::emit(
   self.words[offset + 3] = self.used - start
   let summary = op.summary()
   let buses = if summary.shape is Empty { NoBuses } else { op.bus_plan(offset) }
-  let instruments = match (op, address) {
-    (Note({ sound, .. }, _, _) | Chord(sound, _, _, _) | Voice(sound, _), _) =>
-      InstrumentSet::of(sound)
-    (Frame(child, _) | Reference(child, _, _), _) => child.instruments
-    (_, Branch(_, children)) =>
-      children.fold(init=InstrumentSet(0UL), (all, child) => {
-        all.union(child.instruments)
-      })
-    (_, Atom(_)) => InstrumentSet(0UL)
-  }
-  { offset, content, address, op, summary, buses, instruments, }
+  { offset, content, address, op, summary, buses, heard: op.heard(), }
 }
 
 ///|

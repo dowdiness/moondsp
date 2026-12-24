@@ -9,55 +9,78 @@ priv enum Coverage {
 }
 
 ///|
+/// Of parts that follow one another.
+fn Coverage::in_turn(parts : Array[Coverage]) -> Coverage {
+  if parts.all(part => part is Continuous) {
+    Continuous
+  } else if parts.all(part => part is Silent) {
+    Silent
+  } else {
+    Partial
+  }
+}
+
+///|
+/// Of layers that sound at once. They are judged one by one: two that fill
+/// each other's rests still leave gaps.
+fn Coverage::together(layers : Array[Coverage]) -> Coverage {
+  if layers.any(layer => layer is Continuous) {
+    Continuous
+  } else if layers.all(layer => layer is Silent) {
+    Silent
+  } else {
+    Partial
+  }
+}
+
+///|
+fn Coverage::with_gaps(self : Coverage) -> Coverage {
+  match self {
+    Continuous | Partial => Partial
+    Silent => Silent
+  }
+}
+
+///|
 /// Visit possible words once in source order, without expanding repeats.
 fn[W] NotationSyntax::coverage(
   self : NotationSyntax[W],
   visit : (W, MiniSpan) -> Unit,
 ) -> Coverage {
   fn scan(layers : Array[NotationLayer[W]]) -> Coverage {
-    let mut any = false
-    let mut full = false
-    for layer in layers {
-      let mut continuous = true
-      for step in layer.steps.all() {
-        if step.modifiers.any(m => m.kind is Euclid(None, ..)) {
-          continuous = false
-          continue
-        }
-        let body = match step.body {
-          Rest(_) => Silent
-          Word(word, span) => {
-            visit(word, span)
-            Continuous
-          }
-          Group(inner, _) => scan(inner)
-        }
-        if !(body is Silent) {
-          any = true
-        }
-        if !(body is Continuous) ||
-          step.modifiers.any(m => {
-            match m.kind {
-              Euclid(Some(rhythm), ..) => rhythm.pulses() < rhythm.steps()
-              Degrade(..) => true
-              Euclid(None, ..) | Slow(_) | Repeat(_) => false
-            }
-          }) {
-          continuous = false
-        }
+    fn step_coverage(step : NotationStep[W]) -> Coverage {
+      if step.modifiers.any(m => m.kind is Euclid(None, ..)) {
+        return Silent
       }
-      if continuous {
-        full = true
+      let body = match step.body {
+        Rest(_) => Silent
+        Word(word, span) => {
+          visit(word, span)
+          Continuous
+        }
+        Group(inner, _) => scan(inner)
+      }
+      let gaps = step.modifiers.any(m => {
+        match m.kind {
+          Euclid(Some(rhythm), ..) => rhythm.pulses() < rhythm.steps()
+          Degrade(..) => true
+          Euclid(None, ..) | Slow(_) | Repeat(_) => false
+        }
+      })
+      if gaps {
+        body.with_gaps()
+      } else {
+        body
       }
     }
-    if full {
-      Continuous
-    } else if any {
-      Partial
-    } else {
-      Silent
-    }
+
+    Coverage::together(
+      layers.map(layer => {
+        Coverage::in_turn(layer.steps.all().map(step_coverage))
+      }),
+    )
   }
+
   scan(self.layers)
 }
 
