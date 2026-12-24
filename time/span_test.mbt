@@ -115,3 +115,16 @@ test "Span::length returns zero for empty or inverted spans" {
   )
   assert_eq(inverted.length(), @time.Rational::zero())
 }
+
+///|
+test "CycleLoop::end widens to Int64 without Int32 wraparound" {
+  let near_max = @time.CycleLoop(2147483647, cycles=@time.CycleCount(2))
+  assert_eq(near_max.end(), 2147483649L)
+  assert_eq(
+    near_max.to_span(),
+    @time.Span(
+      @time.Rational::from_int64(2147483647L),
+      @time.Rational::from_int64(2147483649L),
+    ),
+  )
+}

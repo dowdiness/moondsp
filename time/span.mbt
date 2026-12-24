@@ -45,18 +45,10 @@ pub fn Span::contains(self : Span, point : Rational) -> Bool {
 ///|
 /// Intersection of two spans, or `None` when they do not overlap.
 pub fn Span::overlap(self : Span, other : Span) -> Span? {
-  let start_from_self = self.start >= other.start
-  let end_from_self = self.end <= other.end
-  let start = if start_from_self { self.start } else { other.start }
-  let end = if end_from_self { self.end } else { other.end }
+  let start = if self.start >= other.start { self.start } else { other.start }
+  let end = if self.end <= other.end { self.end } else { other.end }
   if start < end {
-    if start_from_self && end_from_self {
-      Some(self)
-    } else if !start_from_self && !end_from_self {
-      Some(other)
-    } else {
-      Some({ start, end, })
-    }
+    Some({ start, end, })
   } else {
     None
   }

@@ -27,16 +27,13 @@ pub fn CycleLoop::CycleLoop(
 }
 
 ///|
-pub fn CycleLoop::end(self : CycleLoop) -> Int32 {
-  self.start + self.cycles.count
+pub fn CycleLoop::end(self : CycleLoop) -> Int64 {
+  self.start.to_int64() + self.cycles.count.to_int64()
 }
 
 ///|
 pub fn CycleLoop::to_span(self : CycleLoop) -> Span {
-  Span(
-    Rational::from_int(self.start),
-    Rational::from_int64(self.start.to_int64() + self.cycles.count.to_int64()),
-  )
+  Span(Rational::from_int(self.start), Rational::from_int64(self.end()))
 }
 
 ///|

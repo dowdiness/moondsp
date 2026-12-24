@@ -41,7 +41,7 @@ pub struct CycleLoop {
   cycles : CycleCount
 }
 pub fn CycleLoop::CycleLoop(Int32, cycles? : CycleCount) -> Self raise NegativeCycleStart
-pub fn CycleLoop::end(Self) -> Int32
+pub fn CycleLoop::end(Self) -> Int64
 pub fn CycleLoop::to_span(Self) -> Span
 pub impl Show for CycleLoop
 
