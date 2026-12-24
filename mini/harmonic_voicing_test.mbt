@@ -7,13 +7,13 @@ fn chord_step_pitches(
   let by_onset : Map[Int64, Array[Int32]] = Map([])
   let onsets : Array[Int64] = []
   let events = phrase.events(
-    during=@pattern.TimeSpan(
+    during=@time.Span(
       @time.Rational(0L, 1L),
       @time.Rational(cycles.to_int64(), 1L),
     ),
   )
   for ev in events {
-    let key = ev.part.begin.numerator() * 1000000L / ev.part.begin.denominator()
+    let key = ev.part.start.numerator * 1000000L / ev.part.start.denominator
     let pitch = ev.value.note.pitch.to_int()
     match by_onset.get(key) {
       Some(arr) => arr.push(pitch)

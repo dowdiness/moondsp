@@ -39,7 +39,7 @@ pub(all) enum ControlInput {
 type Pattern
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
-pub fn Pattern::events(Self, during? : @pattern.TimeSpan) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
+pub fn Pattern::events(Self, during? : @time.Span) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
 pub fn Pattern::expr(Self) -> PatternExpr
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
 pub fn Pattern::from_expr(PatternExpr) -> Self

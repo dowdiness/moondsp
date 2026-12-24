@@ -33,7 +33,7 @@ test "bench/control_bus/per_block" (b : @bench.T) {
   }
   let snapshot = doc.lower() catch { _ => abort("lower") }
   let arcs = Array::makei(750, n => {
-    @pattern.TimeSpan(
+    @time.Span(
       @time.Rational((n * 128).to_int64(), 48000L),
       @time.Rational(((n + 1) * 128).to_int64(), 48000L),
     )
@@ -47,7 +47,7 @@ test "bench/control_bus/per_block" (b : @bench.T) {
   b.bench(name="one compiled bus signal per block", () => {
     let mut last = @control.ControlValue::absent()
     for arc in arcs {
-      last = (try! read.value_at(arc.begin)).or_else(last)
+      last = (try! read.value_at(arc.start)).or_else(last)
     }
     b.keep(last)
   })

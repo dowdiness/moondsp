@@ -48,7 +48,7 @@ pub fn[C] SongPart::at(
 pub struct SectionOccurrence[C] {
   priv id : @identity.OccurrenceId
   priv section : Section[C]
-  priv span : @pattern.TimeSpan
+  priv span : @time.Span
 }
 
 ///|
@@ -64,9 +64,7 @@ pub fn[C] SectionOccurrence::section(self : SectionOccurrence[C]) -> Section[C] 
 }
 
 ///|
-pub fn[C] SectionOccurrence::span(
-  self : SectionOccurrence[C],
-) -> @pattern.TimeSpan {
+pub fn[C] SectionOccurrence::span(self : SectionOccurrence[C]) -> @time.Span {
   self.span
 }
 
@@ -74,28 +72,12 @@ pub fn[C] SectionOccurrence::span(
 pub fn[C] SectionOccurrence::start(
   self : SectionOccurrence[C],
 ) -> @time.Rational {
-  self.span.begin
+  self.span.start
 }
 
 ///|
-pub fn[C] SectionOccurrence::ends_at(
-  self : SectionOccurrence[C],
-) -> @time.Rational {
-  self.span.end_
-}
-
-///|
-/// Move this placement on the musical timeline without changing its identity,
-/// length, or section. `None` means the shifted span cannot be placed.
-pub fn[C] SectionOccurrence::checked_shift(
-  self : SectionOccurrence[C],
-  offset : @time.Rational,
-) -> SectionOccurrence[C]? {
-  guard !offset.is_zero() else { return Some(self) }
-  let start = self.start().add_checked(offset) catch { _ => return None }
-  guard !start.is_negative() else { return None }
-  let end_ = self.ends_at().add_checked(offset) catch { _ => return None }
-  Some({ ..self, span: @pattern.TimeSpan(start, end_), })
+pub fn[C] SectionOccurrence::end(self : SectionOccurrence[C]) -> @time.Rational {
+  self.span.end
 }
 
 ///|
@@ -158,7 +140,7 @@ pub fn[C] Song::Song(
     occurrences.push({
       id: part.id,
       section: part.section,
-      span: @pattern.TimeSpan(start, end_),
+      span: @time.Span(start, end_),
     })
     if end_ > cursor {
       cursor = end_
@@ -232,21 +214,21 @@ pub fn[C] Song::solo(self : Song[C], id : @identity.OccurrenceId) -> Song[C]? {
 
 ///|
 /// The song time no occurrence covers, earliest first.
-pub fn[C] Song::gap_spans(self : Song[C]) -> Array[@pattern.TimeSpan] {
+pub fn[C] Song::gap_spans(self : Song[C]) -> Array[@time.Span] {
   let spans = self.occurrences.map(occurrence => occurrence.span)
-  spans.sort_by((left, right) => Compare::compare(left.begin, right.begin))
-  let result : Array[@pattern.TimeSpan] = []
+  spans.sort_by((left, right) => Compare::compare(left.start, right.start))
+  let result : Array[@time.Span] = []
   let mut cursor = @time.Rational::from_int(0)
   for span in spans {
-    if cursor < span.begin {
-      result.push(@pattern.TimeSpan(cursor, span.begin))
+    if cursor < span.start {
+      result.push(@time.Span(cursor, span.start))
     }
-    if span.end_ > cursor {
-      cursor = span.end_
+    if span.end > cursor {
+      cursor = span.end
     }
   }
   if cursor < self.duration {
-    result.push(@pattern.TimeSpan(cursor, self.duration))
+    result.push(@time.Span(cursor, self.duration))
   }
   result
 }
@@ -289,7 +271,7 @@ pub fn[C, O] Song::entries_from(
 ///|
 /// One member of a section layer at a specific occurrence.
 pub struct SongEntry[O] {
-  priv span : @pattern.TimeSpan
+  priv span : @time.Span
   priv rate : @pattern.TimeScale
   priv origin : SongEventOrigin
   priv content : @pattern.PlaybackEntry[@score.ScoreEvent, O]
@@ -306,7 +288,7 @@ pub fn[O] SongEntry::content(
 /// Where the content's time sits in song time: the occurrence's start and
 /// its section's rate.
 pub fn[O] SongEntry::placement(self : SongEntry[O]) -> @pattern.Placement {
-  @pattern.Placement(origin=self.span.begin, rate=self.rate)
+  @pattern.Placement(origin=self.span.start, rate=self.rate)
 }
 
 ///|
@@ -323,13 +305,18 @@ pub fn[O] SongEntry::body(
 }
 
 ///|
-pub fn[O] SongEntry::start(self : SongEntry[O]) -> @time.Rational {
-  self.span.begin
+pub fn[O] SongEntry::span(self : SongEntry[O]) -> @time.Span {
+  self.span
 }
 
 ///|
-pub fn[O] SongEntry::ends_at(self : SongEntry[O]) -> @time.Rational {
-  self.span.end_
+pub fn[O] SongEntry::start(self : SongEntry[O]) -> @time.Rational {
+  self.span.start
+}
+
+///|
+pub fn[O] SongEntry::end(self : SongEntry[O]) -> @time.Rational {
+  self.span.end
 }
 
 ///|

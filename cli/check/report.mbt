@@ -51,7 +51,10 @@ fn budget_problem_json(
   }
   fields["maximum"] = Json::number(detail.limit)
   if detail.window is Some(window) {
-    fields["window"] = ToJson::to_json(window)
+    fields["window"] = {
+      "start": Json::string("\{window.start}"),
+      "end": Json::string("\{window.end}"),
+    }
   }
   if !detail.heaviest.is_empty() {
     fields["heaviest"] = Json::array(

@@ -150,50 +150,6 @@ pub impl @json.ToJson for BudgetShare with fn to_json(self) {
 }
 
 ///|
-/// A half-open cycle interval `[start, end)` where a budget peaked.
-#derive(Eq, Debug)
-pub struct CycleWindow {
-  start : @time.Rational
-  end : @time.Rational
-}
-
-///|
-pub fn CycleWindow::CycleWindow(
-  start~ : @time.Rational,
-  end~ : @time.Rational,
-) -> CycleWindow {
-  { start, end, }
-}
-
-///|
-pub fn CycleWindow::cycles(start : Int32, end : Int32) -> CycleWindow {
-  {
-    start: @time.Rational::from_int(start),
-    end: @time.Rational::from_int(end),
-  }
-}
-
-///|
-/// Where the window falls, widened to whole cycles; `to_json` keeps the
-/// exact ends.
-pub impl Show for CycleWindow with fn output(self, logger) {
-  let last = if self.end.denominator() == 1L {
-    self.end.numerator()
-  } else {
-    self.end.floor() + 1L
-  }
-  logger <+ "in cycles \{self.start.floor()}..\{last}"
-}
-
-///|
-pub impl @json.ToJson for CycleWindow with fn to_json(self) {
-  {
-    "start": Json::string(format_cycle(self.start)),
-    "end": Json::string(format_cycle(self.end)),
-  }
-}
-
-///|
 /// Diagnostic detail when a pattern or arrangement exceeds a playback budget.
 #derive(Eq, Debug)
 pub struct BudgetExceeded {
@@ -202,7 +158,7 @@ pub struct BudgetExceeded {
   /// Maximum allowed value for `budget`.
   limit : Double
   /// Peak cycle window in an arrangement, when applicable.
-  window : CycleWindow?
+  window : @time.Span?
   /// Top contributors sorted by usage descending (empty when unattributed).
   heaviest : ReadOnlyArray[BudgetShare]
 }
@@ -212,7 +168,7 @@ pub fn BudgetExceeded::BudgetExceeded(
   budget~ : PlaybackBudget,
   usage~ : BudgetUsage,
   limit~ : Double,
-  window? : CycleWindow,
+  window? : @time.Span,
   heaviest~ : ReadOnlyArray[BudgetShare] = [],
 ) -> BudgetExceeded {
   { budget, usage, limit, window, heaviest, }
@@ -308,12 +264,13 @@ fn format_ratio(used : Double, limit : Double) -> String? {
 }
 
 ///|
-fn format_cycle(value : @time.Rational) -> String {
-  if value.denominator() == 1L {
-    value.numerator().to_string()
+fn format_cycle_window(window : @time.Span) -> String {
+  let last = if window.end.denominator == 1L {
+    window.end.numerator
   } else {
-    "\{value.numerator()}/\{value.denominator()}"
+    window.end.floor() + 1L
   }
+  "in cycles \{window.start.floor()}..\{last}"
 }
 
 ///|
@@ -336,7 +293,7 @@ pub fn BudgetExceeded::to_lines(self : BudgetExceeded) -> Array[String] {
     Overflow => "overflow, limit \{limit}"
   }
   let window = match self.window {
-    Some(window) => " \{window}"
+    Some(window) => " \{format_cycle_window(window)}"
     None => ""
   }
   let lines = ["\{subject} exceeds \{self.budget} (\{usage})\{window}"]

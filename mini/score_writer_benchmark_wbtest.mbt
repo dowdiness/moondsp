@@ -18,7 +18,7 @@ test "bench/score_writer/compiled window" (b : @bench.T) {
   let bus = @build.bus_reader()
   let lo = @build.position(119L, 120L)
   let end = @time.Rational(119L, 120L) + compiled.window.span()
-  let hi = @build.position(end.numerator(), end.denominator())
+  let hi = @build.position(end.numerator, end.denominator)
   b.bench(name="cross-cycle retrigger, origins and gain", fn() {
     @fixture.query_entry(
       q,

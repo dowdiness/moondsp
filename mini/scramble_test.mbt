@@ -5,10 +5,7 @@ fn scramble_query(
   end~ : Int32 = 4,
 ) -> Array[@pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin]] raise {
   draft_snapshot(@mini.Draft(source)).query(
-    @pattern.TimeSpan(
-      @time.Rational::from_int(start),
-      @time.Rational::from_int(end),
-    ),
+    @time.Span(@time.Rational::from_int(start), @time.Rational::from_int(end)),
   )
 }
 
@@ -184,19 +181,14 @@ test "scramble split-arc queries match whole-cycle query onsets and preserve Eve
     e : @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
   ) => {
     match e.event().whole {
-      Some(whole) => whole.begin == e.event().part.begin
+      Some(whole) => whole.start == e.event().part.start
       None => false
     }
   }
   let src = "note(\"C4 E4 G4 A4\").scramble(4, 0.5, 2)"
   let snap = draft_snapshot(@mini.Draft(src))
   let whole = snap
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(4),
-      ),
-    )
+    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(4)))
     .filter(is_onset)
   // Query in non-aligned 1/3-cycle chunks across [0, 4).
   let split : Array[
@@ -205,7 +197,7 @@ test "scramble split-arc queries match whole-cycle query onsets and preserve Eve
   for i in 0..<12 {
     let a = @time.Rational(i.to_int64(), 3L)
     let b = @time.Rational((i + 1).to_int64(), 3L)
-    for e in snap.query(@pattern.TimeSpan(a, b)) {
+    for e in snap.query(@time.Span(a, b)) {
       if is_onset(e) {
         split.push(e)
       }

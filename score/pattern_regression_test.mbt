@@ -20,7 +20,7 @@ test "single-element sequence preserves layer grouping and cycle slicing" {
   assert_eq(@score.sequence([a + b]).snapshot().entries().length(), 1)
 
   let slow_seq = @score.sequence([@score.note(60.0).slow(2)])
-  let two_cycles = @pattern.TimeSpan(
+  let two_cycles = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(2),
   )

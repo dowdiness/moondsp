@@ -11,22 +11,17 @@ fn bench_origin_draft_doc(text : String) -> ScoreDoc {
 }
 
 ///|
-fn bench_origin_arc(index : Int32) -> @pattern.TimeSpan {
+fn bench_origin_arc(index : Int32) -> @time.Span {
   let starts = [0, 1, 2, 3]
   let start = @time.Rational::from_int(starts[index % starts.length()])
-  @pattern.TimeSpan(start, start + @time.Rational(3L, 2L))
+  @time.Span(start, start + @time.Rational(3L, 2L))
 }
 
 ///|
 fn bench_origin_rows(
   events : Array[@pattern.Event[@score.ScoreEvent]],
 ) -> Array[
-  (
-    @pattern.TimeSpan?,
-    @pattern.TimeSpan,
-    @sound.Note,
-    Map[@control.Control, Double],
-  ),
+  (@time.Span?, @time.Span, @sound.Note, Map[@control.Control, Double]),
 ] {
   events.map(event => {
     (event.whole, event.part, event.value.note, event.value.controls.entries())
@@ -36,7 +31,7 @@ fn bench_origin_rows(
 ///|
 fn bench_origin_check_parity(
   doc : ScoreDoc,
-  arcs : Array[@pattern.TimeSpan],
+  arcs : Array[@time.Span],
   require_bindings : Bool,
 ) -> (
   @pattern.PatternSnapshot[@score.ScoreEvent, Unit],

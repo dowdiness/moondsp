@@ -105,12 +105,7 @@ test "bounded play source preserves ordinary musical output" {
   let snapshot = doc.lower()
   let events = snapshot
     .pat()
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(1),
-      ),
-    )
+    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)))
   assert_eq(events.length(), 4)
   assert_eq(pitch_of(events[0].value), 60.0)
   assert_eq(pitch_of(events[1].value), 64.0)
@@ -261,7 +256,7 @@ test "a player source lowers to the same material tracked and untracked" {
     }
     let tracked = doc.lower_tracked()
     let untracked = doc.lower()
-    let span = @pattern.TimeSpan(
+    let span = @time.Span(
       @time.Rational::from_int(0),
       @time.Rational::from_int(4),
     )
@@ -369,7 +364,7 @@ test "parse_source shares let definitions across arrangement sections with intac
   }
   let sections = song.occurrences().map(o => o.section().layers())
   assert_eq(sections.length(), 2)
-  let cycle = @pattern.TimeSpan(
+  let cycle = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )

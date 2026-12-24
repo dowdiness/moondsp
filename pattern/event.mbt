@@ -11,8 +11,8 @@
 /// All combinators must transform both `whole` and `part` independently.
 #derive(Debug)
 pub struct Event[A] {
-  whole : TimeSpan?
-  part : TimeSpan
+  whole : @time.Span?
+  part : @time.Span
   value : A
 }
 
@@ -21,7 +21,15 @@ pub fn[A] Event::shift(
   self : Event[A],
   offset : @time.Rational,
 ) -> Event[A] raise QueryError {
-  self.placed(Placement(origin=offset))
+  if offset.is_zero() {
+    return self
+  }
+  let whole = match self.whole {
+    Some(w) => Some(w.shift(offset) catch { _ => raise TimeOverflow })
+    None => None
+  }
+  let part = self.part.shift(offset) catch { _ => raise TimeOverflow }
+  { whole, part, value: self.value, }
 }
 
 ///|

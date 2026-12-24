@@ -199,8 +199,8 @@ fn OccurrenceRow::section_offset(
 fn OccurrenceRow::cycle_span(
   self : OccurrenceRow,
   image : ScoreImage,
-) -> @pattern.TimeSpan {
-  @pattern.TimeSpan(
+) -> @time.Span {
+  @time.Span(
     score_fraction(image.0, self.0 + 2),
     score_fraction(image.0, self.0 + 6),
   )
@@ -280,7 +280,7 @@ fn ScoreAudit::part_query_setup(
   let mut grid = ticks
   let mut eff_span = window.span()
   if target is OfflineExport(until~) {
-    if until.numerator() == 0L {
+    if until.numerator == 0L {
       return None
     }
     if until < eff_span {
@@ -296,11 +296,11 @@ fn ScoreAudit::part_query_setup(
       grid = common_grid(grid, placement)
       if target is OfflineExport(until~) {
         let span = row.cycle_span(image)
-        if span.begin >= until {
+        if span.start >= until {
           return None
         }
-        let stop = if span.end_ < until { span.end_ } else { until }
-        let overlap = stop.sub_checked(span.begin) catch {
+        let stop = if span.end < until { span.end } else { until }
+        let overlap = stop.sub_checked(span.start) catch {
           _ => raise magnitude_limit_error()
         }
         if overlap < eff_span {
@@ -314,7 +314,7 @@ fn ScoreAudit::part_query_setup(
     _ => raise magnitude_limit_error()
   }
   let clock_path : ClockPath = { grid, growth: 1L, offset: 0L, }
-  let growth = clock_path.scaled(rate.numerator(), rate.denominator())
+  let growth = clock_path.scaled(rate.numerator, rate.denominator)
   Some((material, width, growth))
 }
 
@@ -396,7 +396,7 @@ fn ScoreAudit::peak(
   let (eff_width, last_start) = match target {
     LivePlayback => (width, None)
     OfflineExport(until~) => {
-      if until.numerator() == 0L {
+      if until.numerator == 0L {
         let empty = PeakWindow::empty(Cost(0))
         return {
           cost: empty_cost,

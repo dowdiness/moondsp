@@ -243,10 +243,7 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
   guard input.lower() is Pattern(snapshot) else {
     fail("expected compiled exact pattern")
   }
-  let arc = @pattern.TimeSpan(
-    @time.Rational::from_int(0),
-    @time.Rational::from_int(1),
-  )
+  let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
   let source_event = snapshot.query(arc)[0]
   let origin = source_event.origin()
   let bindings = origin.bindings()
@@ -331,10 +328,7 @@ test "an onset is located by its pitch, negative or a root" {
       fail("expected tracked playback: \{draft_state(draft)}")
     }
     let event = snapshot.query(
-        @pattern.TimeSpan(
-          @time.Rational::from_int(0),
-          @time.Rational::from_int(1),
-        ),
+        @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
       )[0]
     guard event.source_frame() is Some(frame) else {
       fail("expected source frame")

@@ -81,7 +81,7 @@ fn gen_report() -> @cqc.Generator[Report] {
         budget=BlockReads,
         usage=Measured(8212.0),
         limit=8192.0,
-        window=@mini.CycleWindow::cycles(0, 16),
+        window=@time.Span::cycles(0, 16),
         heaviest=[
           @mini.BudgetShare(
             source=Layer(section=Some("aurora"), name="melody"),

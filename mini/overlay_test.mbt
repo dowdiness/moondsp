@@ -1,9 +1,7 @@
 ///|
 fn overlay_event_signatures(
   events : Array[@pattern.Event[@score.ScoreEvent]],
-) -> Array[
-  (@pattern.TimeSpan?, @pattern.TimeSpan, Map[@control.Control, Double]),
-] {
+) -> Array[(@time.Span?, @time.Span, Map[@control.Control, Double])] {
   events.map(event => (event.whole, event.part, event.value.controls.entries()))
 }
 

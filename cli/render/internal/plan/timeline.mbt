@@ -95,7 +95,7 @@ pub fn RenderSpec::RenderSpec(
   let repeats = info.layout() is Song(_, repeat=true)
   let first_pass : Array[PartRun] = []
   for part_index, part in parts {
-    if FrameWindow::intersect(part.span.begin, part.span.end_, sample_at, limit)
+    if FrameWindow::intersect(part.span.start, part.span.end, sample_at, limit)
       is Some(window) {
       first_pass.push({ part_index, part, repetition: 1L, window, })
     }
@@ -147,8 +147,8 @@ pub fn RenderSpec::silence_checks_for(
       }
       let (part_index, part) = parts[index]
       index += 1
-      let begin = part.span.begin.add_checked(offset) catch { _ => continue }
-      let end_ = part.span.end_.add_checked(offset) catch { _ => continue }
+      let begin = part.span.start.add_checked(offset) catch { _ => continue }
+      let end_ = part.span.end.add_checked(offset) catch { _ => continue }
       guard FrameWindow::intersect(begin, end_, sample_at, limit)
         is Some(window) &&
         window.coverage is Complete else {

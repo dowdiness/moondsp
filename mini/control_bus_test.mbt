@@ -95,7 +95,7 @@ fn bus_first_onset(
   let phrase = @mini.parse(source) catch {
     problem => abort(problem.to_string())
   }
-  let onset = phrase.snapshot().query(@pattern.TimeSpan(bus_r(0L, 1L), end))[0]
+  let onset = phrase.snapshot().query(@time.Span(bus_r(0L, 1L), end))[0]
   let read = match onset.controls().trace(key) {
     Some(read) => read
     None => abort("no bus for \{key}")
@@ -221,7 +221,7 @@ test "a provider that is itself a merge sets the key wherever its left has an ev
       right=bus_steps("st", [0.3, 0.6, 0.9]),
     ),
   ).lower()
-  let events = snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 1L)))
+  let events = snapshot.query(@time.Span(bus_r(0L, 1L), bus_r(1L, 1L)))
   @debug.assert_eq(
     events.map(event => {
       (
@@ -243,7 +243,7 @@ test "held voice follows a stretched sweep through its bus" {
   )
   let snapshot = doc.lower()
   let step = bus_r(1L, 4L)
-  let onset = snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), step))[0]
+  let onset = snapshot.query(@time.Span(bus_r(0L, 1L), step))[0]
   guard onset.controls().trace(Gain) is Some(read) else { fail("no gain bus") }
   let values = []
   let mut t = bus_r(0L, 1L)
@@ -270,7 +270,7 @@ test "continuous bus signal is exact under rev and inside sequence" {
   let gain_reader = (
     snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
   ) => {
-    snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
+    snapshot.query(@time.Span(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
     .controls()
     .trace(Gain)
     .unwrap()
@@ -295,14 +295,14 @@ test "filter_map that rewrites a bound value unbinds it" {
       Some({ ..event, controls: event.controls.set(Gain, 1.0), })
     })
     .lower()
-  let onset = snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
+  let onset = snapshot.query(@time.Span(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
   @debug.assert_eq(onset.event().value.controls.get(Gain), Some(1.0))
   @debug.assert_eq(onset.controls().trace(Gain) is None, true)
   // An unchanged value keeps following its bus.
   let kept = bus_with("note(\"60\")", "k", bus_steps("st", [0.5]))
     .filter_map(id=bus_id("f"), f=c => Some(c))
     .lower()
-  let onset = kept.query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
+  let onset = kept.query(@time.Span(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
   @debug.assert_eq(onset.controls().trace(Gain) is Some(_), true)
 }
 
@@ -319,7 +319,7 @@ test "cached subtree buses follow their new position after an edit" {
   fn gain_buses(
     snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
   ) -> Array[(Double, Double)] raise {
-    let arc = @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 1L))
+    let arc = @time.Span(bus_r(0L, 1L), bus_r(1L, 1L))
     snapshot
     .query(arc)
     .map(event => {
@@ -350,9 +350,7 @@ fn mini_control_at(
   at : @time.Rational,
 ) -> (Double?, Double) raise {
   let phrase = @mini.parse(source)
-  let onset = phrase
-    .snapshot()
-    .query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 64L)))[0]
+  let onset = phrase.snapshot().query(@time.Span(bus_r(0L, 1L), bus_r(1L, 64L)))[0]
   guard onset.controls().trace(key) is Some(read) else { fail("no \{key} bus") }
   (onset.event().value.controls.get(key), read.value_at(at).get().unwrap())
 }
@@ -484,8 +482,8 @@ test "step argument spelling does not change identity or degrade drops" {
     guard input.lower() is Pattern(snapshot) else { fail("expected pattern") }
     let kept = snapshot
       .pat()
-      .query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(8L, 1L)))
-      .map(event => event.part.begin)
+      .query(@time.Span(bus_r(0L, 1L), bus_r(8L, 1L)))
+      .map(event => event.part.start)
     (snapshot.pat().entries()[0].entry_key(), kept)
   }
 
@@ -530,7 +528,7 @@ fn bus_gain_or_rest(
 fn[A : @pattern.WithControls] bus_gain_reads(
   doc : @pattern.PatternDoc[A],
 ) -> (Double?, Array[Double]) raise {
-  let onset = doc.lower().query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
+  let onset = doc.lower().query(@time.Span(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
   let read = onset.controls().trace(Gain).unwrap()
   (
     onset.event().value.controls().get(Gain),
@@ -599,7 +597,7 @@ test "an overriding key falls back to the note's own value where the outer one r
       right=outer,
     )
     .lower()
-    .query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
+    .query(@time.Span(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
   let read = onset.controls().trace(Pan).unwrap()
   // The same rule as `gain`: where the outer value rests, the inner applies.
   @debug.assert_eq(
@@ -648,9 +646,7 @@ test "a provider that merges gain into gain multiplies them" {
 ///|
 test "a voice follows only the keys whose bus varies" {
   let phrase = @mini.parse("note(\"60\").lpf(1200).gain(saw)")
-  let onset = phrase
-    .snapshot()
-    .query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 4L)))[0]
+  let onset = phrase.snapshot().query(@time.Span(bus_r(0L, 1L), bus_r(1L, 4L)))[0]
   let controls = onset.controls()
   let keys : Array[@control.Control] = [LowpassCutoff, Gain, Pan]
   let followed = keys.filter_map(key => {

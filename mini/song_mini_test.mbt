@@ -9,8 +9,8 @@ fn song_span(
   begin_den : Int64,
   end_num : Int64,
   end_den : Int64,
-) -> @pattern.TimeSpan {
-  @pattern.TimeSpan(song_rat(begin_num, begin_den), song_rat(end_num, end_den))
+) -> @time.Span {
+  @time.Span(song_rat(begin_num, begin_den), song_rat(end_num, end_den))
 }
 
 ///|
@@ -23,7 +23,7 @@ fn song_occurrence_id(value : String) -> @identity.OccurrenceId {
 ///|
 fn song_events(
   song : @song.Song[@score.Pattern],
-  arc : @pattern.TimeSpan,
+  arc : @time.Span,
 ) -> Array[@pattern.Event[@score.ScoreEvent]] raise {
   events_in(song.entries_from(@score.Pattern::snapshot), arc)
 }
@@ -33,7 +33,7 @@ fn song_events(
 /// each entry's pattern, clipped to its occurrence.
 fn[O] snapshot_song_events(
   song : @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
-  arc : @pattern.TimeSpan,
+  arc : @time.Span,
 ) -> Array[@pattern.Event[@score.ScoreEvent]] raise {
   events_in(song.entries(), arc)
 }
@@ -41,15 +41,15 @@ fn[O] snapshot_song_events(
 ///|
 fn[O] events_in(
   entries : Array[@song.SongEntry[O]],
-  arc : @pattern.TimeSpan,
+  arc : @time.Span,
 ) -> Array[@pattern.Event[@score.ScoreEvent]] raise {
   let result = []
   for entry in entries {
-    let occurrence = @pattern.TimeSpan(entry.start(), entry.ends_at())
-    guard occurrence.intersect(arc) is Some(clipped) else { continue }
-    let within = @pattern.TimeSpan(
-      clipped.begin - entry.start(),
-      clipped.end_ - entry.start(),
+    let occurrence = entry.span()
+    guard occurrence.overlap(arc) is Some(clipped) else { continue }
+    let within = @time.Span(
+      clipped.start - entry.start(),
+      clipped.end - entry.start(),
     )
     for event in entry.body().query(within) {
       result.push(event.shift(entry.start()))
@@ -92,7 +92,7 @@ test "parse_song builds sections and implicit parts" {
   assert_true(song.duration() == @time.Rational::from_int(3))
   let occurrence = song_occurrence(song, "verse1")
   assert_true(occurrence.start() == @time.Rational::from_int(1))
-  assert_true(occurrence.ends_at() == @time.Rational::from_int(3))
+  assert_true(occurrence.end() == @time.Rational::from_int(3))
   @debug.assert_eq(occurrence.section().id().value(), "section:verse")
   let events = song_events(song, song_span(0L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 3)
@@ -207,7 +207,7 @@ test "parse_song applies boundary fill directives" {
   @debug.assert_eq(song.occurrences().length(), 3)
   let occurrence = song_occurrence(song, "fill:0")
   assert_true(occurrence.start() == @time.Rational::from_int(1))
-  assert_true(occurrence.ends_at() == @time.Rational::from_int(3))
+  assert_true(occurrence.end() == @time.Rational::from_int(3))
   assert_true(occurrence.section().duration() == @time.Rational::from_int(2))
   @debug.assert_eq(song.gap_spans().length(), 0)
   let events = song_events(song, song_span(1L, 1L, 3L, 1L))

@@ -9,7 +9,7 @@ fn sample_bus(
   entered : @time.Rational,
 ) -> @control.ControlValue {
   let t = @time.Rational(num, den)
-  let time = @build.position(t.numerator(), t.denominator())
+  let time = @build.position(t.numerator, t.denominator)
   @build.read_mixed(
     reader,
     w,
@@ -18,8 +18,8 @@ fn sample_bus(
     @build.components(time).0,
     @build.components(time).1,
     @build.components(time).2,
-    entered.numerator(),
-    entered.denominator(),
+    entered.numerator,
+    entered.denominator,
   )
 }
 
@@ -39,7 +39,7 @@ test "packed control samples agree with document buses across slots, mirrors and
     guard PlaybackInput::text(text).lower() is Pattern(snapshot) else {
       fail("expected loop")
     }
-    let event = snapshot.query(@pattern.TimeSpan(zero, one_cycle))[0]
+    let event = snapshot.query(@time.Span(zero, one_cycle))[0]
     let read = event.controls().trace(Gain).unwrap()
     for i in -240..<=240 {
       let t = @time.Rational(i.to_int64(), 120L)
@@ -146,15 +146,15 @@ test "a document and its executable agree at late saw and sub-ulp square boundar
       w,
       route,
       Gain,
-      t.numerator(),
-      t.denominator(),
+      t.numerator,
+      t.denominator,
       zero,
     )
     assert_eq(actual.get(), Some(expected))
     guard PlaybackInput::text(text).lower() is Pattern(snapshot) else {
       fail("expected a pattern")
     }
-    let event = snapshot.query(@pattern.TimeSpan(zero, one_cycle))[0]
+    let event = snapshot.query(@time.Span(zero, one_cycle))[0]
     let trace = event.controls().trace(Gain).unwrap()
     assert_eq(trace.value_at(t).get(), Some(expected))
   }

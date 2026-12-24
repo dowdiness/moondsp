@@ -1,6 +1,6 @@
 ///|
-fn iter_cycle_span(cycle : Int32) -> @pattern.TimeSpan {
-  @pattern.TimeSpan(
+fn iter_cycle_span(cycle : Int32) -> @time.Span {
+  @time.Span(
     @time.Rational::from_int(cycle),
     @time.Rational::from_int(cycle + 1),
   )
@@ -21,12 +21,12 @@ fn iter_sixteenths(
   snap
   .query(iter_cycle_span(cycle))
   .filter(ev => {
-    ev.event().whole is Some(whole) && whole.begin == ev.event().part.begin
+    ev.event().whole is Some(whole) && whole.start == ev.event().part.start
   })
   .map(ev => {
-    let onset = (ev.event().whole.unwrap().begin - c) * sixteen
-    assert_eq(onset.denominator(), 1L)
-    (iter_sound_name(ev.event().value), onset.numerator().to_int())
+    let onset = (ev.event().whole.unwrap().start - c) * sixteen
+    assert_eq(onset.denominator, 1L)
+    (iter_sound_name(ev.event().value), onset.numerator.to_int())
   })
 }
 
@@ -155,7 +155,7 @@ test ".rev().iter(4) on a sliced recording keeps fixed kick unchanged and retain
           let controls = tracked.controls()
           (
             iter_sound_name(ev.value),
-            ev.whole.unwrap().begin - @time.Rational::from_int(cycle),
+            ev.whole.unwrap().start - @time.Rational::from_int(cycle),
             controls.value(Begin).get(),
             controls.value(End).get(),
             draft.locate_origin(tracked.origin()),
@@ -226,11 +226,11 @@ test ".iter(n) cycle origin follows song sections, repeats, and Live edits" {
     let arc = iter_cycle_span(cycle)
     let out : Array[String] = []
     for entry in song.entries_from(@score.Pattern::snapshot) {
-      let entry_span = @pattern.TimeSpan(entry.start(), entry.ends_at())
-      guard entry_span.intersect(arc) is Some(clipped) else { continue }
-      let local_arc = @pattern.TimeSpan(
-        clipped.begin - entry.start(),
-        clipped.end_ - entry.start(),
+      let entry_span = entry.span()
+      guard entry_span.overlap(arc) is Some(clipped) else { continue }
+      let local_arc = @time.Span(
+        clipped.start - entry.start(),
+        clipped.end - entry.start(),
       )
       entry
       .content()
@@ -278,7 +278,7 @@ test ".iter(n) whole vs partitioned playback queries preserve order without dupl
         item => {
           let ev = item.event()
           let w = ev.whole.unwrap()
-          (iter_sound_name(ev.value), w.begin, w.end_)
+          (iter_sound_name(ev.value), w.start, w.end)
         },
         out,
       )
@@ -287,7 +287,7 @@ test ".iter(n) whole vs partitioned playback queries preserve order without dupl
   }
 
   let full = collect(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(4)),
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(4)),
   )
   let step = @time.Rational(1L, 7L)
   let mut cursor = @time.Rational::from_int(0)
@@ -295,7 +295,7 @@ test ".iter(n) whole vs partitioned playback queries preserve order without dupl
   let partitioned : Array[(String, @time.Rational, @time.Rational)] = []
   while cursor < end_ {
     let next = if cursor + step < end_ { cursor + step } else { end_ }
-    partitioned.append(collect(@pattern.TimeSpan(cursor, next)))
+    partitioned.append(collect(@time.Span(cursor, next)))
     cursor = next
   }
   assert_eq(partitioned, full)

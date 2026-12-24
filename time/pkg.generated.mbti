@@ -8,9 +8,13 @@ import {
 // Values
 
 // Errors
+#derive(Eq, @debug.Debug)
 pub suberror NegativeCycleStart
+pub impl Show for NegativeCycleStart
 
+#derive(Eq, @debug.Debug)
 pub suberror NonPositiveCycleCount
+pub impl Show for NonPositiveCycleCount
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror RationalError {
@@ -18,36 +22,42 @@ pub(all) suberror RationalError {
   DivisionByZero
   NonPositive
 }
+pub impl Show for RationalError
 
 // Types and methods
-#derive(Eq, Hash, @debug.Debug)
+#derive(Compare, Eq, Hash, @debug.Debug)
 pub struct CycleCount {
-  // private fields
+  count : Int32
 }
 pub fn CycleCount::CycleCount(Int32) -> Self raise NonPositiveCycleCount
-pub fn CycleCount::count(Self) -> Int32
 pub fn CycleCount::one() -> Self
 pub fn CycleCount::to_rational(Self) -> Rational
+pub impl Default for CycleCount
+pub impl Show for CycleCount
 
-#derive(Eq, Hash, @debug.Debug)
+#derive(Compare, Eq, Hash, @debug.Debug)
 pub struct CycleLoop {
   start : Int32
   cycles : CycleCount
 }
 pub fn CycleLoop::CycleLoop(Int32, cycles? : CycleCount) -> Self raise NegativeCycleStart
+pub fn CycleLoop::end(Self) -> Int64
+pub fn CycleLoop::to_span(Self) -> Span
+pub impl Show for CycleLoop
 
 #derive(Eq, Hash)
 pub struct Rational {
-  // private fields
+  numerator : Int64
+  denominator : Int64
 }
 pub fn Rational::Rational(Int64, Int64) -> Self
 pub fn Rational::abs(Self) -> Self
 pub fn Rational::add_checked(Self, Self) -> Self raise RationalError
 pub fn Rational::ceil(Self) -> Int64
 pub fn Rational::checked(Int64, Int64) -> Self raise RationalError
-pub fn Rational::denominator(Self) -> Int64
 pub fn Rational::div_checked(Self, Self) -> Self raise RationalError
 pub fn Rational::floor(Self) -> Int64
+pub fn Rational::fract(Self) -> Self
 pub fn Rational::from_int(Int32) -> Self
 pub fn Rational::from_int64(Int64) -> Self
 pub fn Rational::is_integer(Self) -> Bool
@@ -57,7 +67,6 @@ pub fn Rational::is_zero(Self) -> Bool
 pub fn Rational::lcm(Self, Self) -> Self raise RationalError
 pub fn Rational::mul_checked(Self, Self) -> Self raise RationalError
 pub fn Rational::neg_checked(Self) -> Self raise RationalError
-pub fn Rational::numerator(Self) -> Int64
 pub fn Rational::one() -> Self
 pub fn Rational::reciprocal(Self) -> Self
 pub fn Rational::reciprocal_checked(Self) -> Self raise RationalError
@@ -66,12 +75,29 @@ pub fn Rational::to_double(Self) -> Double
 pub fn Rational::zero() -> Self
 pub impl Add for Rational
 pub impl Compare for Rational
+pub impl Default for Rational
 pub impl Div for Rational
 pub impl Mul for Rational
 pub impl Neg for Rational
 pub impl Show for Rational
 pub impl Sub for Rational
 pub impl @debug.Debug for Rational
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Span {
+  start : Rational
+  end : Rational
+}
+pub fn Span::Span(Rational, Rational) -> Self
+pub fn Span::contains(Self, Rational) -> Bool
+pub fn Span::cycles(Int32, Int32) -> Self
+pub fn Span::each_cycle(Self, (Self) -> Unit raise?) -> Unit raise?
+pub fn Span::is_empty(Self) -> Bool
+pub fn Span::length(Self) -> Rational raise RationalError
+pub fn Span::overlap(Self, Self) -> Self?
+pub fn Span::shift(Self, Rational) -> Self raise RationalError
+pub fn Span::whole_cycles(Self) -> Array[Self]
+pub impl Show for Span
 
 // Type aliases
 

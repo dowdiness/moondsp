@@ -62,8 +62,8 @@ pub fn SignalShape::value_at(
       time.phase.to_double()
     }
   }
-  let num = time.phase.numerator()
-  let den = time.phase.denominator()
+  let num = time.phase.numerator
+  let den = time.phase.denominator
   if self is Square {
     if time.before && num == 0L {
       return 1.0
@@ -483,7 +483,7 @@ pub fn Pattern::expr(self : Pattern) -> PatternExpr {
 }
 
 ///|
-let first_cycle : @pattern.TimeSpan = @pattern.TimeSpan(
+let first_cycle : @time.Span = @time.Span(
   @time.Rational::from_int(0),
   @time.Rational::from_int(1),
 )
@@ -493,7 +493,7 @@ let first_cycle : @pattern.TimeSpan = @pattern.TimeSpan(
 /// at the event's onset. The pattern and its changing signals stay intact.
 pub fn Pattern::events(
   self : Pattern,
-  during~ : @pattern.TimeSpan = first_cycle,
+  during~ : @time.Span = first_cycle,
 ) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError {
   self.snapshot().pat().query(during)
 }

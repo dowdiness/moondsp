@@ -114,7 +114,7 @@ fn[C] collect_written_arrangement(
       id: part.id().value(),
       section_index,
       start: part.start(),
-      ends_at: part.ends_at(),
+      ends_at: part.end(),
     })
   }
   { duration: song.duration(), repeat, sections, occurrences, }

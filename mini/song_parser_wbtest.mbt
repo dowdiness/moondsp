@@ -43,8 +43,8 @@ test "prop: a song's outline names each part and its section as the source wrote
       let end_ = first + @time.Rational::from_int(lengths[0])
       outline.map(parts => parts.map(p => (p.name, p.section, p.span))) ==
       Some([
-        (labels[0], "s1", @pattern.TimeSpan(@time.Rational::from_int(0), first)),
-        (labels[1], "s0", @pattern.TimeSpan(first, end_)),
+        (labels[0], "s1", @time.Span(@time.Rational::from_int(0), first)),
+        (labels[1], "s0", @time.Span(first, end_)),
       ])
     }),
     max_success=300,

@@ -270,7 +270,7 @@ fn build_pattern_expr_graph(
               Slow(scale) => @score.PatternExpr(Combine(Slow(base, scale)))
               Rev => @score.PatternExpr(Combine(Reverse(base)))
               Iter(n) =>
-                if n.count() == 1 {
+                if n.count == 1 {
                   base
                 } else {
                   @score.PatternExpr(Combine(Iter(base, n)))

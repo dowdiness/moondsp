@@ -35,7 +35,7 @@ test "a two-cycle Mini drum grid survives emission and plays across both cycles"
   )
   let round_trip = @mini.lower_steps(@mini.emit_steps(grid), shape=grid.shape())
   assert_eq(round_trip.shape().steps_per_cycle, 4)
-  assert_eq(round_trip.shape().cycles.count(), 2)
+  assert_eq(round_trip.shape().cycles.count, 2)
   assert_eq(drum_names(round_trip), [
     Some("bd"),
     None,
@@ -94,7 +94,7 @@ test "a slowed drum triggers only once across capture query partitions" {
   let partitioned : Array[@time.Rational] = []
   for quarter in 0..<8 {
     let begin = quarter.to_int64()
-    let arc = @pattern.TimeSpan(
+    let arc = @time.Span(
       @time.Rational(begin, 4L),
       @time.Rational(begin + 1L, 4L),
     )
@@ -102,7 +102,7 @@ test "a slowed drum triggers only once across capture query partitions" {
       entry.query_into(
         arc,
         onsets=arc,
-        item => item.event().whole.unwrap().begin,
+        item => item.event().whole.unwrap().start,
         partitioned,
       )
     }

@@ -1,5 +1,5 @@
 ///|
-test "a cycle window reads without fractions and always covers its exact ends" {
+test "budget window formatting reads without fractions and always covers its exact ends" {
   let at = (num, den) => @time.Rational(num, den)
   for
     case in [
@@ -15,15 +15,12 @@ test "a cycle window reads without fractions and always covers its exact ends" {
       (at(-1L, 2L), at(1L, 1L), "in cycles -1..1"),
     ] {
     let (start, end, text) = case
-    assert_eq("\{@mini.CycleWindow(start~, end~)}", text)
+    let detail = @mini.BudgetExceeded(
+      budget=QueryWork,
+      usage=Measured(2.0),
+      limit=1.0,
+      window=@time.Span(start, end),
+    )
+    assert_true("\{detail}".contains(text))
   }
-}
-
-///|
-test "a cycle window's JSON keeps the exact ends" {
-  let window = @mini.CycleWindow(
-    start=@time.Rational(14399L, 180L),
-    end=@time.Rational(14401L, 180L),
-  )
-  @debug.assert_eq(Json(window), { "start": "14399/180", "end": "14401/180" })
 }

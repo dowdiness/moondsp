@@ -32,7 +32,7 @@ pub(all) struct PartOutline {
   id : @identity.OccurrenceId
   name : String
   section : String
-  span : @pattern.TimeSpan
+  span : @time.Span
 }
 
 ///|
@@ -196,17 +196,17 @@ fn Parser::parse_song_body(
       }
       taken[identity] = name
       sections_of[identity] = fill.section_name
-      let gap_duration = gap.end_.sub_checked(gap.begin) catch {
+      let gap_duration = gap.end.sub_checked(gap.start) catch {
         _ => raise magnitude_limit_error(source=Section(name=fill.section_name))
       }
-      let _ = gap.begin.add_checked(gap_duration) catch {
+      let _ = gap.start.add_checked(gap_duration) catch {
         _ => raise magnitude_limit_error(source=Section(name=fill.section_name))
       }
       let section = resized_section(section, gap_duration)
       // A gap lies inside the song, so it starts at or after 0.
       let part = @song.SongPart::at(
         id=occurrence_id(identity),
-        start=gap.begin,
+        start=gap.start,
         section~,
       ) catch {
         NegativeStart => raise Internal("fill '\{name}' starts before zero")

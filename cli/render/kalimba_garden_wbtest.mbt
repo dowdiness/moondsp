@@ -22,9 +22,9 @@ async test "Kalimba Garden's rewind is audible in the first Euclidean step" {
     fail("expected a part that plays rewind in Kalimba Garden")
   }
   let cue = accepted.cue.solo(rewind, part=(part.id, 1L)).unwrap()
-  let start = player.sample_at(cue.score(), part.span.begin).unwrap()
+  let start = player.sample_at(cue.score(), part.span.start).unwrap()
   let end = player
-    .sample_at(cue.score(), part.span.begin + @time.Rational(1, 8))
+    .sample_at(cue.score(), part.span.start + @time.Rational(1, 8))
     .unwrap()
   let skipped = cue.start_skipping_leading_silence(
     max_skip_frames=start.to_int().reinterpret_as_uint(),

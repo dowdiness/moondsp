@@ -51,7 +51,7 @@ test "from_grid preserves non-raising calls and function values" {
   ])
   assert_eq(score.tempo().bpm(), 137.5)
   assert_eq(score.shape().steps_per_cycle, 3)
-  assert_eq(score.shape().cycles.count(), 2)
+  assert_eq(score.shape().cycles.count, 2)
 }
 
 ///|
@@ -97,7 +97,7 @@ test "two bars of eight steps keep their subdivision when sent to the transport"
   assert_eq(steps.set_loop_length(7), Accepted)
   steps[0] = None
   assert_eq(score.shape().slot_count(), 16)
-  assert_eq(score.shape().cycles.count(), 2)
+  assert_eq(score.shape().cycles.count, 2)
   assert_eq(score.shape().steps_per_cycle, 8)
   assert_eq(score.sounds()[0], Some(@sound.kick))
 }

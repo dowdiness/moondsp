@@ -6,7 +6,7 @@ fn wb_draft_origin(draft : Draft) -> @pattern.EventOrigin raise {
   guard input.lower() is Pattern(snapshot) else {
     fail("expected tracked pattern")
   }
-  let span = @pattern.TimeSpan(
+  let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )

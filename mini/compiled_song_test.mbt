@@ -1,11 +1,8 @@
 // A compiled song keeps section boundaries and deterministic thinning.
 
 ///|
-fn cycle_span(begin : Int32, end : Int32) -> @pattern.TimeSpan {
-  @pattern.TimeSpan(
-    @time.Rational::from_int(begin),
-    @time.Rational::from_int(end),
-  )
+fn cycle_span(begin : Int32, end : Int32) -> @time.Span {
+  @time.Span(@time.Rational::from_int(begin), @time.Rational::from_int(end))
 }
 
 ///|
@@ -27,14 +24,14 @@ test "compiled song respects section boundaries differing periods and finite end
   )
   let events = snapshot_song_events(song, cycle_span(0, 5))
   assert_eq(events.map(e => pitch_of(e.value)), [60.0, 72.0, 74.0, 67.0])
-  assert_eq(events.map(e => e.part.begin), [
+  assert_eq(events.map(e => e.part.start), [
     @time.Rational::from_int(0),
     @time.Rational::from_int(0),
     @time.Rational::from_int(2),
     @time.Rational::from_int(3),
   ])
-  assert_eq(events[2].part.end_, @time.Rational::from_int(3))
-  assert_eq(events[3].part.end_, @time.Rational::from_int(5))
+  assert_eq(events[2].part.end, @time.Rational::from_int(3))
+  assert_eq(events[3].part.end, @time.Rational::from_int(5))
   let clipped = snapshot_song_events(song, song_span(5L, 2L, 10L, 3L))
   assert_eq(clipped.map(e => pitch_of(e.value)), [60.0, 74.0, 67.0])
   assert_eq(clipped.map(e => e.whole.unwrap()), [
