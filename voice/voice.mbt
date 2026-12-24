@@ -1932,14 +1932,8 @@ pub fn[K] VoicePool::process(
         duck_depth,
       )
       // The pool counts and replaces these samples on its own bus.
-      for i in 0..<sample_count {
-        if !left[i].is_finite() {
-          left[i] = 0.0
-        }
-        if !right[i].is_finite() {
-          right[i] = 0.0
-        }
-      }
+      ignore(@dsp.sanitize_buffer(slice.bus.left()))
+      ignore(@dsp.sanitize_buffer(slice.bus.right()))
       slice.slot = slot.index
       slice.frames = sample_count
       slice.reverb_send = frame.reverb_send
