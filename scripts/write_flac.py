@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 import struct
 
-_MAX_BLOCK = 4096
+_BLOCK_SIZE = 4096
 
 
 def _crc8(data: bytes) -> int:
@@ -55,15 +55,10 @@ def write_flac_s16(path: Path, sample_rate: int, channels: list[list[int]]) -> N
     if total_frames == 0:
         raise ValueError("FLAC stream must contain at least one frame")
 
-    block_size = min(_MAX_BLOCK, total_frames)
-    md5 = hashlib.md5()
-    if num_channels == 1:
-        md5.update(struct.pack(f"<{total_frames}h", *channels[0]))
-    else:
-        interleaved = [
-            sample for frame in zip(*channels) for sample in frame
-        ]
-        md5.update(struct.pack(f"<{total_frames * num_channels}h", *interleaved))
+    interleaved = [sample for frame in zip(*channels) for sample in frame]
+    md5 = hashlib.md5(
+        struct.pack(f"<{total_frames * num_channels}h", *interleaved)
+    ).digest()
 
     streaminfo_tail = (
         (sample_rate << 44)
@@ -72,26 +67,24 @@ def write_flac_s16(path: Path, sample_rate: int, channels: list[list[int]]) -> N
         | total_frames
     )
     streaminfo = (
-        struct.pack(">HH", block_size, block_size)
+        struct.pack(">HH", _BLOCK_SIZE, _BLOCK_SIZE)
         + b"\x00\x00\x00\x00\x00\x00"
         + struct.pack(">Q", streaminfo_tail)
-        + md5.digest()
+        + md5
     )
 
     out = bytearray(b"fLaC")
     out.extend(struct.pack(">I", (0x80 << 24) | len(streaminfo)))
     out.extend(streaminfo)
 
-    sr_code = {44100: 0x09, 48000: 0x0A}.get(sample_rate, 0x00)
     ch_bps_byte = ((num_channels - 1) << 4) | (0x04 << 1)
 
-    for frame_index, offset in enumerate(range(0, total_frames, block_size)):
-        n = min(block_size, total_frames - offset)
-        bs_code = 0x0C if n == 4096 else 0x07
-        header = bytearray([0xFF, 0xF8, (bs_code << 4) | sr_code, ch_bps_byte])
+    for frame_index, offset in enumerate(range(0, total_frames, _BLOCK_SIZE)):
+        n = min(_BLOCK_SIZE, total_frames - offset)
+        # 0x70: 16-bit explicit blocksize (0x7) + sample rate from STREAMINFO (0x0).
+        header = bytearray([0xFF, 0xF8, 0x70, ch_bps_byte])
         header.extend(_encode_utf8_uint(frame_index))
-        if bs_code == 0x07:
-            header.extend(struct.pack(">H", n - 1))
+        header.extend(struct.pack(">H", n - 1))
         header.append(_crc8(bytes(header)))
 
         frame = bytearray(header)
