@@ -177,11 +177,16 @@ pub fn Rational::checked(
 ) -> Rational raise RationalError {
   guard denominator != 0L else { raise DivisionByZero }
   guard numerator != 0L else { return rational_zero }
+  guard denominator != 1L else { return { num: numerator, den: 1L, } }
   let abs_num = numerator.unsigned_abs()
   let abs_den = denominator.unsigned_abs()
   let common = gcd_u64(abs_num, abs_den)
   let is_negative = (numerator < 0L) != (denominator < 0L)
-  pack_reduced(abs_num / common, abs_den / common, is_negative)
+  if common == 1UL {
+    pack_reduced(abs_num, abs_den, is_negative)
+  } else {
+    pack_reduced(abs_num / common, abs_den / common, is_negative)
+  }
 }
 
 ///|
@@ -230,6 +235,7 @@ pub fn Rational::to_double(self : Rational) -> Double {
 
 ///|
 pub fn Rational::floor(self : Rational) -> Int64 {
+  guard self.den != 1L else { return self.num }
   let quotient = self.num / self.den
   if self.num % self.den < 0L {
     quotient - 1L
@@ -240,6 +246,7 @@ pub fn Rational::floor(self : Rational) -> Int64 {
 
 ///|
 pub fn Rational::ceil(self : Rational) -> Int64 {
+  guard self.den != 1L else { return self.num }
   let quotient = self.num / self.den
   if self.num % self.den > 0L {
     quotient + 1L
@@ -526,8 +533,16 @@ pub fn Rational::lcm(
   // For reduced fractions, lcm(p/q, r/s) = lcm(p, r) / gcd(q, s).
   let left_num = self.num.reinterpret_as_uint64()
   let right_num = other.num.reinterpret_as_uint64()
-  let scaled_left = left_num / gcd_u64(left_num, right_num)
-  guard scaled_left <= INT64_MAX_U64 / right_num else { raise Overflow }
+  let common_num = gcd_u64(left_num, right_num)
+  let scaled_left = if common_num == 1UL {
+    left_num
+  } else {
+    left_num / common_num
+  }
+  guard (scaled_left | right_num) <= 0x7FFF_FFFFUL ||
+    scaled_left <= INT64_MAX_U64 / right_num else {
+    raise Overflow
+  }
   let common_den = gcd_u64(
     self.den.reinterpret_as_uint64(),
     other.den.reinterpret_as_uint64(),
