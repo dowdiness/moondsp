@@ -860,7 +860,7 @@ fn[K : Eq] prepare_voicings(
       guard target is Gate(_) else { raise GateKeyNotGate(target) }
     }
   }
-  for node in patch.adsr_nodes() {
+  for node in patch.envelope_nodes() {
     guard gates is Some(targets) &&
       targets.iter().any(target => target is Gate(gate) && gate.node() == node) else {
       raise UngatedEnvelope(node)
@@ -896,7 +896,7 @@ fn[K : Eq] VoicePool::is_gate_key(self : VoicePool[K], key : K) -> Bool {
 
 ///|
 /// A pool of `max_voices` voices of `patch`, each with its graph compiled, so
-/// starting a note never compiles. When `patch` contains ADSR envelopes, pass
+/// starting a note never compiles. When `patch` contains envelopes, pass
 /// `gate_key` naming the key bound to their gates; the pool owns that key and
 /// refuses external writes to it. Pass `mix` (`VoiceMixKeys`) to bind control
 /// keys to the voice's built-in mixer strip.

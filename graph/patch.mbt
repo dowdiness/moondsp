@@ -86,9 +86,9 @@ pub fn[K, L : Eq] Patch::rename_keys(
 }
 
 ///|
-/// Authoring indices of the ADSR envelope nodes that survived optimization.
-pub fn[K] Patch::adsr_nodes(self : Patch[K]) -> ReadOnlyArray[Int32] {
-  self.template.graph().adsr_nodes()
+/// Authoring indices of the `adsr` and `decay` nodes that survived optimization.
+pub fn[K] Patch::envelope_nodes(self : Patch[K]) -> ReadOnlyArray[Int32] {
+  self.template.graph().envelope_nodes()
 }
 
 ///|
@@ -171,8 +171,8 @@ pub struct FreqSpec {
 }
 
 ///|
-/// Sealed trait for oscillator frequency inputs: accepts a fixed frequency in
-/// Hz (`Double`), a `BoundParam` from `PatchBuilder::bind`, or a dynamic
+/// Sealed trait for oscillator frequencies and filter cutoffs: accepts a fixed
+/// frequency in Hz (`Double`), a `BoundParam` from `PatchBuilder::bind`, or a dynamic
 /// `Signal[K]`.
 pub trait FreqInput {
   fn to_freq_spec(Self) -> FreqSpec
@@ -207,7 +207,9 @@ priv enum BuilderNodeSpec {
   Mul(Int32, Int32)
   Gain(Int32, Double)
   EnvelopeGain(Int32, Int32, Double)
+  Decay(Double)
   Biquad(Int32, BiquadMode, Double, Double)
+  BiquadFrom(Int32, BiquadMode, Int32, Double)
   Delay(Int32, Double, Double?, Double?)
   Clip(Int32, Double)
   Pan(Int32, Double)
@@ -256,7 +258,7 @@ pub struct StereoSignal[K] {
 
 ///|
 /// A typed gate control source inside `Patch::build`. Pass to
-/// `PatchBuilder::adsr(gate~, ...)` so only envelopes can be gated.
+/// `PatchBuilder::adsr` or `PatchBuilder::decay`, so only envelopes can be gated.
 pub struct GateSignal[K] {
   priv builder : PatchBuilder[K]
   priv key : K
@@ -475,6 +477,14 @@ fn materialize_indexed_node(
         envelope=dense[env],
         level~,
       )
+    Decay(time) => @model.DspNode::decay(time~)
+    BiquadFrom(input, mode, cutoff, q) =>
+      @model.DspNode::biquad_from(
+        input=dense[input],
+        mode~,
+        cutoff=dense[cutoff],
+        q~,
+      )
     Biquad(input, mode, cutoff_hz, q) =>
       @model.DspNode::biquad(input=dense[input], mode~, cutoff_hz~, q~)
     Delay(input, max_delay, delay, feedback) =>
@@ -663,7 +673,8 @@ pub fn[K] PatchBuilder::param(
 }
 
 ///|
-/// Declare a typed gate control for `key`, to wire into `PatchBuilder::adsr`.
+/// Declare a typed gate control for `key`, to wire into `PatchBuilder::adsr`
+/// or `PatchBuilder::decay`.
 pub fn[K] PatchBuilder::gate(self : PatchBuilder[K], key : K) -> GateSignal[K] {
   { builder: self, key, }
 }
@@ -819,17 +830,44 @@ pub fn[K] PatchBuilder::adsr(
   let (release_v, release_b) = self.resolve_setting(release, 0.0)
   let signal = self.add_node(Adsr(attack_v, decay_v, sustain_v, release_v))
   if gate is Some(g) {
-    if !physical_equal(self, g.builder) {
-      self.record_error(CrossBuilderSignal)
-    } else if signal.id is Some(id) {
-      self.bindings.push(NodeGate(g.key, id))
-    }
+    self.attach_gate(signal.id, g)
   }
   self.attach_bind(signal.id, Attack, attack_b)
   self.attach_bind(signal.id, Decay, decay_b)
   self.attach_bind(signal.id, Sustain, sustain_b)
   self.attach_bind(signal.id, Release, release_b)
   signal
+}
+
+///|
+/// A level that starts at 1 when `gate` opens and falls 60 dB in `time`
+/// seconds, then is 0. Unlike `adsr`, it goes on when the gate closes, so a
+/// short note does not cut it off.
+pub fn[K] PatchBuilder::decay(
+  self : PatchBuilder[K],
+  gate? : GateSignal[K],
+  time~ : &SettingInput,
+) -> Signal[K] {
+  let (time_v, time_b) = self.resolve_required_setting(time, Decay)
+  let signal = self.add_node(Decay(time_v))
+  if gate is Some(gate) {
+    self.attach_gate(signal.id, gate)
+  }
+  self.attach_bind(signal.id, Decay, time_b)
+  signal
+}
+
+///|
+fn[K] PatchBuilder::attach_gate(
+  self : PatchBuilder[K],
+  id : Int32?,
+  gate : GateSignal[K],
+) -> Unit {
+  if !physical_equal(self, gate.builder) {
+    self.record_error(CrossBuilderSignal)
+  } else if id is Some(id) {
+    self.bindings.push(NodeGate(gate.key, id))
+  }
 }
 
 ///|
@@ -955,32 +993,53 @@ pub fn[K] StereoSignal::shaped_by(
 }
 
 ///|
+/// The filter of `input`, mono or stereo as `input` is.
+fn[K] PatchBuilder::filter(
+  self : PatchBuilder[K],
+  input : Int32,
+  mode : BiquadMode,
+  cutoff_hz : &FreqInput,
+  q : &SettingInput,
+) -> Int32? {
+  let (q_v, q_b) = self.resolve_setting(q, 0.707)
+  let fixed : &SettingInput = match cutoff_hz.to_freq_spec().kind {
+    Hz(hz) => hz as &SettingInput
+    Bound(token~, slot~) => BoundParam::{ token, slot, } as &SettingInput
+    SignalRef(token~, id~) => {
+      guard physical_equal(self.token, token) && id is Some(cutoff) else {
+        return self.fail_signal(CrossBuilderSignal).id
+      }
+      let out = self.add_node(BiquadFrom(input, mode, cutoff, q_v))
+      self.attach_bind(out.id, Q, q_b)
+      return out.id
+    }
+  }
+  let (cutoff_v, cutoff_b) = self.resolve_required_setting(fixed, Cutoff)
+  let out = self.add_node(Biquad(input, mode, cutoff_v, q_v))
+  self.attach_bind(out.id, Cutoff, cutoff_b)
+  self.attach_bind(out.id, Q, q_b)
+  out.id
+}
+
+///|
 /// Filter the signal through a biquad filter.
-/// `cutoff_hz` requires an explicit value or `default` on `BoundParam`; `q`
-/// defaults to `0.707`.
+/// `cutoff_hz` takes a value, a `BoundParam` with a `default`, or a signal that
+/// moves it every sample; `q` defaults to `0.707`.
 pub fn[K] Signal::biquad(
   self : Signal[K],
   mode~ : BiquadMode,
-  cutoff_hz~ : &SettingInput,
+  cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  let (cutoff_v, cutoff_b) = self.builder.resolve_required_setting(
-    cutoff_hz,
-    Cutoff,
-  )
-  let (q_v, q_b) = self.builder.resolve_setting(q, 0.707)
-  let out = self.builder.add_node(Biquad(id, mode, cutoff_v, q_v))
-  self.builder.attach_bind(out.id, Cutoff, cutoff_b)
-  self.builder.attach_bind(out.id, Q, q_b)
-  out
+  { builder: self.builder, id: self.builder.filter(id, mode, cutoff_hz, q), }
 }
 
 ///|
 /// Low-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] Signal::lowpass(
   self : Signal[K],
-  cutoff_hz~ : &SettingInput,
+  cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
   self.biquad(mode=LowPass, cutoff_hz~, q~)
@@ -990,7 +1049,7 @@ pub fn[K] Signal::lowpass(
 /// High-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] Signal::highpass(
   self : Signal[K],
-  cutoff_hz~ : &SettingInput,
+  cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
   self.biquad(mode=HighPass, cutoff_hz~, q~)
@@ -1000,7 +1059,7 @@ pub fn[K] Signal::highpass(
 /// Band-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] Signal::bandpass(
   self : Signal[K],
-  cutoff_hz~ : &SettingInput,
+  cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
   self.biquad(mode=BandPass, cutoff_hz~, q~)
@@ -1157,31 +1216,23 @@ pub fn[K] StereoSignal::gain(
 
 ///|
 /// Filter both stereo channels through a matched biquad filter pair.
-/// `cutoff_hz` requires an explicit value or `default` on `BoundParam`; `q`
-/// defaults to `0.707`.
+/// `cutoff_hz` takes a value, a `BoundParam` with a `default`, or a signal that
+/// moves it every sample; `q` defaults to `0.707`.
 pub fn[K] StereoSignal::biquad(
   self : StereoSignal[K],
   mode~ : BiquadMode,
-  cutoff_hz~ : &SettingInput,
+  cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  let (cutoff_v, cutoff_b) = self.builder.resolve_required_setting(
-    cutoff_hz,
-    Cutoff,
-  )
-  let (q_v, q_b) = self.builder.resolve_setting(q, 0.707)
-  let out = self.builder.add_stereo_node(Biquad(id, mode, cutoff_v, q_v))
-  self.builder.attach_bind(out.id, Cutoff, cutoff_b)
-  self.builder.attach_bind(out.id, Q, q_b)
-  out
+  { builder: self.builder, id: self.builder.filter(id, mode, cutoff_hz, q), }
 }
 
 ///|
 /// Stereo low-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::lowpass(
   self : StereoSignal[K],
-  cutoff_hz~ : &SettingInput,
+  cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
   self.biquad(mode=LowPass, cutoff_hz~, q~)
@@ -1191,7 +1242,7 @@ pub fn[K] StereoSignal::lowpass(
 /// Stereo high-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::highpass(
   self : StereoSignal[K],
-  cutoff_hz~ : &SettingInput,
+  cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
   self.biquad(mode=HighPass, cutoff_hz~, q~)
@@ -1201,7 +1252,7 @@ pub fn[K] StereoSignal::highpass(
 /// Stereo band-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::bandpass(
   self : StereoSignal[K],
-  cutoff_hz~ : &SettingInput,
+  cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
   self.biquad(mode=BandPass, cutoff_hz~, q~)

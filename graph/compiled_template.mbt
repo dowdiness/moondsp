@@ -19,9 +19,9 @@ impl Eq for AnalyzedGraph with fn equal(self, other) {
 }
 
 ///|
-/// The authoring node indices of the ADSR nodes that survived optimize_graph.
-fn AnalyzedGraph::adsr_nodes(self : AnalyzedGraph) -> ReadOnlyArray[Int32] {
-  let positions = self.raw.adsr_positions()
+/// The authoring node indices of the envelope nodes that survived optimize_graph.
+fn AnalyzedGraph::envelope_nodes(self : AnalyzedGraph) -> ReadOnlyArray[Int32] {
+  let positions = self.raw.envelope_positions()
   ReadOnlyArray::makei(positions.length(), i => {
     self.raw.authoring_index(positions[i])
   })

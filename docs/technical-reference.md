@@ -713,7 +713,9 @@ Current graph node support:
 - `Noise`
 - `SamplePlayer`
 - `Adsr`
+- `Decay`: `PatchBuilder::decay(gate?, time~)` starts at 1 when its gate opens, falls 60 dB in `time` seconds and is 0 from there on. Closing the gate does not change it. A voice is finished only once it has ended
 - `Biquad`
+- `Biquad` (signal-driven): `lowpass`, `highpass`, `bandpass` and `biquad` also accept a `Signal[K]` as `cutoff_hz`, read every sample. It has the response of `Biquad` and runs as a `@dsp.Svf`, which stays stable while its cutoff moves. Its cutoffs go from 0.0002 to 0.49 of the sample rate (9.6 Hz to 23,520 Hz at 48 kHz), and one outside plays at the nearest end
 - `Delay`
 - `Gain`
 - `Mul`
@@ -728,7 +730,7 @@ Current runtime control support:
 - Controls are addressed by key during `Patch::build` / `Patch::build_stereo`:
   `PatchBuilder::param(key, default~, unit?, scale?)` creates a controllable
   scalar signal, `PatchBuilder::gate(key)` creates a typed `GateSignal[K]` for
-  `PatchBuilder::adsr`, and typed `ParamBind[K]` optional arguments on node
+  `PatchBuilder::adsr` and `PatchBuilder::decay`, and typed `ParamBind[K]` optional arguments on node
   constructors bind individual node parameters. Patch construction validates
   bindings in order and raises `PatchError` for invalid declarations:
   `OrphanBinding` (a bound node was eliminated as dead code), `InvalidScale`, or
@@ -836,6 +838,8 @@ Current settable-parameter matrix:
 | `Noise` | none | No runtime seed update yet |
 | `SamplePlayer` | `Sample`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite, nonnegative and at most 2³¹ − 1 samples at the compile-time sample rate (rounded up to whole samples); sustain is in `[0, 1]`. Parameter changes preserve the level and go on at the new lengths for the share of the stage left (a sustain level that leaves a decay nothing to cover is taken at once); note-on applies settings before opening the gate. |
+| `Decay` | `Decay` | Seconds, with the domain of an `Adsr` stage time. A change keeps the level and falls at the new pace |
+| `Biquad` (signal-driven) | `Q` | As for `Biquad`; the cutoff comes from its input |
 | `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite with a finite reciprocal |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
 | `Gain` (with or without envelope) | `Gain` | Must remain finite when rounded to binary32 |

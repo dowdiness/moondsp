@@ -39,7 +39,9 @@ pub(all) enum DspNode[I] {
   Noise(seed~ : UInt32)
   ExternalInput(channels~ : @vocab.Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
+  Decay(time~ : Double)
   Biquad(input~ : I, mode~ : @dsp.BiquadMode, cutoff~ : Double, q~ : Double)
+  BiquadFrom(input~ : I, mode~ : @dsp.BiquadMode, cutoff~ : I, q~ : Double)
   Delay(input~ : I, max_delay~ : Double, delay_time~ : Double, feedback~ : Double)
   Gain(input~ : I, envelope~ : I?, amount~ : Double)
   Mul(left~ : I, right~ : I)
@@ -52,8 +54,10 @@ pub(all) enum DspNode[I] {
 }
 pub fn[I] DspNode::adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self[I]
 pub fn[I] DspNode::biquad(input~ : I, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self[I]
+pub fn[I] DspNode::biquad_from(input~ : I, mode~ : @dsp.BiquadMode, cutoff~ : I, q~ : Double) -> Self[I]
 pub fn[I] DspNode::clip(I, Double) -> Self[I]
 pub fn[I] DspNode::constant(Double) -> Self[I]
+pub fn[I] DspNode::decay(time~ : Double) -> Self[I]
 pub fn[I] DspNode::delay(input~ : I, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[I]
 pub fn[I] DspNode::each_input(Self[I], (@vocab.InputSlot, I) -> Unit) -> Unit
 pub fn[I] DspNode::envelope_gain(input~ : I, envelope~ : I, level~ : Double) -> Self[I]

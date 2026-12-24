@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Sounds that open, close and ring on
+
+- A filter's `cutoff_hz` also takes a `Signal`, so an envelope or an oscillator
+  can move it every sample: `saw.lowpass(cutoff_hz=envelope.map_unit(min=200.0,
+  max=4000.0))`.
+- `PatchBuilder::decay(gate~, time~)` is a level that falls 60 dB in its time
+  and goes on when a short note ends. `@dsp.Decay` is the same outside a graph.
+- **Breaking:** `cutoff_hz` takes a `&FreqInput` instead of a `&SettingInput`.
+  Numbers, `BoundParam` and `InstrumentControl::bind` work as before; only a
+  value already typed as `&SettingInput` does not.
+- **Breaking:** `Patch::adsr_nodes` is `Patch::envelope_nodes` and includes
+  decays.
+
 ### Measure every layer in one performance
 
 - `moondsp render --layers` plays the score once instead of once per layer and

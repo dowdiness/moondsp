@@ -392,7 +392,11 @@ fn emit_browser_patch(
         Biquad(input~, mode~, cutoff~, q~) =>
           emit(input).biquad(
             mode~,
-            cutoff_hz=setting_of(b, cutoff),
+            cutoff_hz=match cutoff {
+              Bound(key~, default~) =>
+                b.bind(key, default~) as &@graph.FreqInput
+              Constant(value) => value
+            },
             q=setting_of(b, q),
           )
         Gain(input~, gain~) => emit(input).gain(setting_of(b, gain))

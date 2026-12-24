@@ -115,7 +115,7 @@ fn[T : FilterSym] fm_synth() -> T {
 ### 3. Polyphonic Voice Pool (`voice/`)
 - 32+ simultaneous voices with deterministic priority stealing (`idle` > `oldest releasing` > `oldest active`).
 - Generation-tagged handles prevent stale note control across voice reuse.
-- Two-stage silence detection (ADSR idle AND output buffer silent).
+- Two-stage silence detection (every envelope idle AND output buffer silent).
 - Per-voice equal-power stereo panning.
 
 ---

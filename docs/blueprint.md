@@ -259,7 +259,7 @@ Implemented:
 - `VoicePool` managing 32+ mono `AudioPatch` instances with stereo mixdown
 - Priority-based stealing: idle → oldest releasing → oldest active
 - Generation-tagged `VoiceHandle` preventing stale-handle bugs
-- Two-stage silence detection: ADSR idle AND output buffer silent (catches delay tails)
+- Two-stage silence detection: every envelope idle AND output buffer silent (catches delay tails)
 - Transactional `start_note` with param validation via `apply`
 - Per-voice equal-power pan cached at control rate (no trig in audio thread)
 - Recompile-on-steal template changes (no N-voice recompile spike)

@@ -179,6 +179,16 @@ pub fn DcBlocker::reset(Self) -> Unit
 pub fn DcBlocker::set_cutoff(Self, CutoffFrequency) -> Unit
 pub fn DcBlocker::tick(Self, Float) -> Float
 
+pub struct Decay {
+  // private fields
+}
+pub fn Decay::Decay(time~ : StageTime) -> Self
+pub fn Decay::is_idle(Self) -> Bool
+pub fn Decay::reset(Self) -> Unit
+pub fn Decay::set_time(Self, StageTime) -> Unit
+pub fn Decay::start(Self) -> Unit
+pub fn Decay::tick(Self) -> Float
+
 pub struct Decimator {
   // private fields
 }
@@ -613,6 +623,7 @@ pub fn Svf::reset(Self) -> Unit
 pub fn Svf::set_cutoff(Self, CutoffFrequency) -> Unit
 pub fn Svf::set_q(Self, QFactor) -> Unit
 pub fn Svf::tick(Self, Float) -> SvfOutputs
+pub fn Svf::tick_at(Self, Float, mode~ : BiquadMode, cutoff_turns~ : Float) -> Float
 
 #derive(Eq, @debug.Debug)
 pub struct SvfOutputs {

@@ -6,6 +6,7 @@ pub(all) enum NodeKind {
   Oscillator
   Noise
   Adsr
+  Decay
   Biquad
   Delay
   Gain

@@ -172,31 +172,37 @@ test "stereo addition uses the active lanes of each sampler" {
 ///|
 test "mono to stereo copies filter history, stereo to mono preserves independent tails until reset" {
   let context = switching_sample_context()
-  let patch : @graph.Patch[String] = @graph.Patch::build_stereo(p => {
-    p
-    .sample_player(number=p.bind("id"))
-    .gain(0.5)
-    .clip(1.0)
-    .lowpass(cutoff_hz=2000.0)
-  })
-  let graph = @graph.PatchRuntime(patch, context)
-  let out = graph.output()
-  graph.process()
-  assert_true(graph.channels() is Stereo && graph.rendered_channels() is Mono)
-  assert_eq(out.left()[3], out.right()[3])
-  ignore(graph.set("id", 1))
-  graph.process()
-  assert_true(graph.rendered_channels() is Stereo)
-  assert_true(out.left()[0] != 0 && out.left()[0] == out.right()[0])
-  assert_true(out.left()[3] != out.right()[3])
-  ignore(graph.set("id", 0))
-  graph.process()
-  assert_true(graph.rendered_channels() is Stereo)
-  assert_true(out.left()[0] != out.right()[0])
-  graph.reset()
-  graph.process()
-  assert_true(graph.rendered_channels() is Mono)
-  assert_eq(out.left()[0], out.right()[0])
+  let cutoffs : Array[(@graph.PatchBuilder[String]) -> &@graph.FreqInput] = [
+    _ => 2000.0,
+    p => p.constant(2000.0),
+  ]
+  for cutoff in cutoffs {
+    let patch : @graph.Patch[String] = @graph.Patch::build_stereo(p => {
+      p
+      .sample_player(number=p.bind("id"))
+      .gain(0.5)
+      .clip(1.0)
+      .lowpass(cutoff_hz=cutoff(p))
+    })
+    let graph = @graph.PatchRuntime(patch, context)
+    let out = graph.output()
+    graph.process()
+    assert_true(graph.channels() is Stereo && graph.rendered_channels() is Mono)
+    assert_eq(out.left()[3], out.right()[3])
+    ignore(graph.set("id", 1))
+    graph.process()
+    assert_true(graph.rendered_channels() is Stereo)
+    assert_true(out.left()[0] != 0 && out.left()[0] == out.right()[0])
+    assert_true(out.left()[3] != out.right()[3])
+    ignore(graph.set("id", 0))
+    graph.process()
+    assert_true(graph.rendered_channels() is Stereo)
+    assert_true(out.left()[0] != out.right()[0])
+    graph.reset()
+    graph.process()
+    assert_true(graph.rendered_channels() is Mono)
+    assert_eq(out.left()[0], out.right()[0])
+  }
 }
 
 ///|

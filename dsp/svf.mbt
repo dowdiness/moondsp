@@ -13,6 +13,12 @@ const QUARTER_RATE_TURNS : Float = 0.25
 const MAX_SVF_CUTOFF_TURNS : Float = 0.49
 
 ///|
+/// Lower bound on a cutoff that moves (about 10 Hz at 48 kHz). At 0 the
+/// integrators would hold what they have, and the filter would never be silent
+/// again.
+const MIN_MOVING_CUTOFF_TURNS : Float = 0.0002
+
+///|
 /// Lower bound on `Q` in `Float` so damping `1 / Q` stays finite and bounded.
 const MIN_SVF_Q : Float = 1.0e-4
 
@@ -36,23 +42,6 @@ fn flush_denormal(value : Float) -> Float {
 }
 
 ///|
-/// Rational numerator and denominator produced by the Padé [5/4] `tan`
-/// approximation on `[0, pi / 4]`.
-#valtype
-priv struct PadeRatio {
-  numerator : Float
-  denominator : Float
-}
-
-///|
-fn tan_pade_ratio(radians : Float) -> PadeRatio {
-  let sq = radians * radians
-  let numerator = radians * (sq * (sq - 105.0) + 945.0)
-  let denominator = sq * (sq * 15.0 - 420.0) + 945.0
-  { numerator, denominator, }
-}
-
-///|
 /// Pure `Float` pre-warped bilinear cutoff gain `g = tan(pi * turns)` for
 /// `turns` in `[0, MAX_SVF_CUTOFF_TURNS]`.
 ///
@@ -68,12 +57,17 @@ fn prewarp_cutoff_gain(turns : Float) -> Float {
   } else {
     turns
   }
-  if clamped <= QUARTER_RATE_TURNS {
-    let ratio = tan_pade_ratio(FLOAT_PI * clamped)
-    ratio.numerator / ratio.denominator
+  let low = clamped <= QUARTER_RATE_TURNS
+  let radians = FLOAT_PI * (if low { clamped } else { NYQUIST_TURNS - clamped })
+  let sq = radians * radians
+  // Both parts stay here: a pair of them would be an object on Wasm-GC, and a
+  // moving cutoff comes here every sample.
+  let numerator = radians * (sq * (sq - 105.0) + 945.0)
+  let denominator = sq * (sq * 15.0 - 420.0) + 945.0
+  if low {
+    numerator / denominator
   } else {
-    let ratio = tan_pade_ratio(FLOAT_PI * (NYQUIST_TURNS - clamped))
-    ratio.denominator / ratio.numerator
+    denominator / numerator
   }
 }
 
@@ -251,34 +245,74 @@ pub fn Svf::tick(self : Svf, sample : Float) -> SvfOutputs {
 }
 
 ///|
+impl SvfBand for BiquadMode with fn extract(self, sample, damping, low, band) {
+  match self {
+    LowPass => low
+    HighPass => sample - damping * band - low
+    // A biquad's band-pass is 1 at the cutoff, whatever the resonance.
+    BandPass => damping * band
+  }
+}
+
+///|
+/// Filter one sample at a cutoff given as a fraction of the sample rate, which
+/// may be another one every sample. The response is that of `Biquad` in `mode`.
+/// Cutoffs go from 0.0002 to 0.49 of the sample rate, and one outside plays at
+/// the nearest end. NaN plays at the lowest.
+pub fn Svf::tick_at(
+  self : Svf,
+  sample : Float,
+  mode~ : BiquadMode,
+  cutoff_turns~ : Float,
+) -> Float {
+  self.warp = prewarp_cutoff_gain(
+    if cutoff_turns > MIN_MOVING_CUTOFF_TURNS {
+      cutoff_turns
+    } else {
+      MIN_MOVING_CUTOFF_TURNS
+    },
+  )
+  self.update_coefficients()
+  self.tick_band(sample, mode)
+}
+
+///|
+/// One sample of the output `selector` takes. Resets on a value that is not
+/// finite.
+fn[B : SvfBand] Svf::tick_band(
+  self : Svf,
+  sample : Float,
+  selector : B,
+) -> Float {
+  guard sample.is_finite() else {
+    self.reset()
+    return 0.0
+  }
+  let drive = sample - self.low_state
+  let band = self.a1 * self.band_state + self.a2 * drive
+  let low = self.low_state + self.a2 * self.band_state + self.a3 * drive
+  let output = selector.extract(sample, self.damping, low, band)
+  let next_band_state = band * 2.0 - self.band_state
+  let next_low_state = low * 2.0 - self.low_state
+  guard output.is_finite() &&
+    next_band_state.is_finite() &&
+    next_low_state.is_finite() else {
+    self.reset()
+    return 0.0
+  }
+  self.band_state = flush_denormal(next_band_state)
+  self.low_state = flush_denormal(next_low_state)
+  output
+}
+
+///|
 fn[B : SvfBand] Svf::process_band(
   self : Svf,
   buffer : MutArrayView[Float],
   selector : B,
 ) -> Unit {
   for index in 0..<buffer.length() {
-    let sample = buffer[index]
-    guard sample.is_finite() else {
-      self.reset()
-      buffer[index] = 0.0
-      continue
-    }
-    let drive = sample - self.low_state
-    let band = self.a1 * self.band_state + self.a2 * drive
-    let low = self.low_state + self.a2 * self.band_state + self.a3 * drive
-    let output = selector.extract(sample, self.damping, low, band)
-    let next_band_state = band * 2.0 - self.band_state
-    let next_low_state = low * 2.0 - self.low_state
-    guard output.is_finite() &&
-      next_band_state.is_finite() &&
-      next_low_state.is_finite() else {
-      self.reset()
-      buffer[index] = 0.0
-      continue
-    }
-    self.band_state = flush_denormal(next_band_state)
-    self.low_state = flush_denormal(next_low_state)
-    buffer[index] = output
+    buffer[index] = self.tick_band(buffer[index], selector)
   }
 }
 

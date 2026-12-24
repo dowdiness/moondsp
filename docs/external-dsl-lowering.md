@@ -84,7 +84,7 @@ and do not stage a `LivePatch::swap` or call `VoicePool::set_patch`.
 A lowering layer keeps, for every control, its external key, target node name,
 and `NodeParam` (or the envelope whose gate it drives). Call
 `patch.with_controls(bindings)` with the lowered `Binding`s. It checks that
-each named node exists, param compatibility (and that a gate names an `Adsr`),
+each named node exists, param compatibility (and that a gate names an `Adsr` or a `Decay`),
 post-optimization liveness, and duplicate bindings, raising `PatchError`
 carrying the first failing binding's index otherwise.
 Rebind whenever the patch changes; bindings are proven against the patch they

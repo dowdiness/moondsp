@@ -181,6 +181,37 @@ fn CompiledNode::run(
       }
     }
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
+    Decay(decay~) => decay_run(decay, lanes[out], from, until)
+    SignalCutoffFilter(input~, cutoff~, period~, mode~, filters~, ..) as node => {
+      let next = node.history.observe(active[input])
+      if node.history is Shared && next is Independent {
+        filters[1].copy_state_from(filters[0])
+      }
+      node.history = next
+      active[out] = next.width()
+      signal_cutoff_run(
+        filters[0],
+        mode,
+        lanes[input],
+        lanes[cutoff],
+        lanes[out],
+        from,
+        until,
+        period,
+      )
+      if next is Independent {
+        signal_cutoff_run(
+          filters[1],
+          mode,
+          lanes[right_lane(active, input)],
+          lanes[cutoff],
+          lanes[out + 1],
+          from,
+          until,
+          period,
+        )
+      }
+    }
     Biquad(input~, filters~, ..) as node => {
       let next = node.history.observe(active[input])
       if node.history is Shared && next is Independent {
@@ -401,6 +432,41 @@ fn adsr_run(
 ) -> Unit {
   for i in from..<until {
     output.set(i, env.tick())
+  }
+}
+
+///|
+fn decay_run(
+  decay : @dsp.Decay,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    output.set(i, decay.tick())
+  }
+}
+
+///|
+fn signal_cutoff_run(
+  filter : @dsp.Svf,
+  mode : @dsp.BiquadMode,
+  input : AudioBuffer,
+  cutoff_hz : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  period : Float,
+) -> Unit {
+  for i in from..<until {
+    output.set(
+      i,
+      filter.tick_at(
+        input.get(i),
+        mode~,
+        cutoff_turns=cutoff_hz.get(i) * period,
+      ),
+    )
   }
 }
 

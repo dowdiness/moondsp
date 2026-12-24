@@ -54,6 +54,17 @@ priv enum CompiledNode {
     player~ : @dsp.SamplePlayer,
   )
   Adsr(env~ : Adsr)
+  Decay(decay~ : @dsp.Decay)
+  /// `period` turns the cutoff from Hz into a fraction of the sample rate.
+  SignalCutoffFilter(
+    input~ : Int32,
+    cutoff~ : Int32,
+    period~ : Float,
+    mode~ : @dsp.BiquadMode,
+    channels~ : Channels,
+    mut history~ : ChannelHistory,
+    filters~ : FixedArray[@dsp.Svf],
+  )
   /// One filter per channel.
   Biquad(
     input~ : Int32,
@@ -158,6 +169,29 @@ fn compile_node(
         filters=FixedArray::makei(width, _ => Biquad(mode~, cutoff~, q~)),
       )
     }
+    Decay(time~) =>
+      Decay(
+        decay=@dsp.Decay(
+          time=@dsp.StageTime::assume_valid_seconds(time, sample_rate),
+        ),
+      )
+    BiquadFrom(mode~, q~, ..) => {
+      // The first sample brings the cutoff.
+      let cutoff = @dsp.CutoffFrequency::assume_valid_hz(
+        sample_rate.hz() * 0.25,
+        sample_rate,
+      )
+      let q = @dsp.QFactor::assume_valid(q)
+      SignalCutoffFilter(
+        input=lanes[0],
+        cutoff=lanes[1],
+        period=Float::from_double(1.0 / sample_rate.hz()),
+        mode~,
+        channels~,
+        history=Shared,
+        filters=FixedArray::makei(width, _ => @dsp.Svf(cutoff~, q~)),
+      )
+    }
     Delay(max_delay~, delay_time~, feedback~, ..) =>
       Delay(
         input=lanes[0],
@@ -258,6 +292,15 @@ fn CompiledNode::assign(
       env.set_sustain(@dsp.SustainLevel::assume_valid(value))
     (Adsr(env~), Release) =>
       env.set_release(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
+    (Decay(decay~), Decay) =>
+      decay.set_time(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
+    (SignalCutoffFilter(channels~, filters~, ..), Q) => {
+      let q = @dsp.QFactor::assume_valid(value)
+      filters[0].set_q(q)
+      if channels is Stereo {
+        filters[1].set_q(q)
+      }
+    }
     (Biquad(channels~, filters~, ..), Cutoff) => {
       let cutoff = @dsp.CutoffFrequency::assume_valid_hz(value, sample_rate)
       filters[0].set_cutoff(cutoff)
@@ -348,6 +391,14 @@ fn CompiledNode::reset(
     Noise(noise~, seed~) => noise.reset(seed)
     SamplePlayer(player~, ..) => player.reset()
     Adsr(env~) => env.reset()
+    Decay(decay~) => decay.reset()
+    SignalCutoffFilter(channels~, filters~, ..) as node => {
+      node.history = Shared
+      filters[0].reset()
+      if channels is Stereo {
+        filters[1].reset()
+      }
+    }
     Biquad(channels~, filters~, ..) as node => {
       node.history = Shared
       filters[0].reset()

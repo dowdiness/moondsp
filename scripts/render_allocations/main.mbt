@@ -67,7 +67,9 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     let voiced = tri.shaped_by(env, level=0.5)
     let sample = b.sample_player(number=0.0, pitch=60.0, speed=1.0).mixdown()
     let pm = b.sine(pitch, phase=tri)
-    (limit + voiced + sample + pm).lowpass(cutoff_hz=1200.0, q=0.7)
+    let struck = b.decay(gate=b.gate(()), time=0.5)
+    let swept = saw.lowpass(cutoff_hz=struck.gain(9000.0), q=2.0) * struck
+    (limit + voiced + sample + pm + swept).lowpass(cutoff_hz=1200.0, q=0.7)
   }) catch {
     _ => abort("build mono")
   }
@@ -77,6 +79,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     .square(b.constant(220.0))
     .pan(-0.4)
     .gain(0.7)
+    .bandpass(cutoff_hz=b.sine(3.0).map_bipolar(min=200.0, max=2000.0))
     .highpass(cutoff_hz=300.0, q=0.9)
     .delay(max_delay_s=0.01, delay_s=100.0 / 48000.0, feedback=0.2)
     .clip(0.8)

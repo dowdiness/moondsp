@@ -6,6 +6,7 @@ priv enum ParamNodeShape {
   PEnvelopeGain
   PPan
   PAdsr
+  PDecay
   PSamplePlayer
   PMix
   PMul
@@ -13,6 +14,7 @@ priv enum ParamNodeShape {
   PMonoGain
   PMonoClip
   PMonoBiquad
+  PSignalBiquad
   PMonoDelay(Double)
   PStereoGain
   PStereoClip
@@ -125,6 +127,20 @@ fn param_cases() -> Array[ParamCase] {
       shape: PPan,
     },
     {
+      kind: Decay,
+      stereo: false,
+      gated: true,
+      params: [(Decay, 0.0, 0.05)],
+      shape: PDecay,
+    },
+    {
+      kind: Biquad,
+      stereo: false,
+      gated: false,
+      params: [(Q, 0.3, 5.0)],
+      shape: PSignalBiquad,
+    },
+    {
       kind: Adsr,
       stereo: false,
       gated: true,
@@ -209,6 +225,19 @@ fn[K] find_setting(
 }
 
 ///|
+fn[K] find_cutoff(
+  p : @graph.PatchBuilder[K],
+  targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
+  value : (@graph.NodeParam) -> Double,
+) -> &@graph.FreqInput {
+  match find_target(targets, Cutoff) {
+    Some((key, unit, scale)) =>
+      p.bind(key, default=value(Cutoff), unit~, scale~) as &@graph.FreqInput
+    None => value(Cutoff)
+  }
+}
+
+///|
 fn[K] find_optional_setting(
   p : @graph.PatchBuilder[K],
   targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
@@ -271,7 +300,9 @@ fn[K] build_mono_param_node(
     PStereoMixDown => wide.mixdown()
     PMonoGain => src.gain(s(Gain))
     PMonoClip => src.clip(s(Threshold))
-    PMonoBiquad => src.lowpass(cutoff_hz=s(Cutoff), q=s(Q))
+    PMonoBiquad => src.lowpass(cutoff_hz=find_cutoff(p, targets, value), q=s(Q))
+    PSignalBiquad => src.lowpass(cutoff_hz=p.constant(1000.0), q=s(Q))
+    PDecay => p.decay(gate?, time=s(Decay))
     PMonoDelay(max_delay) =>
       src.delay(
         max_delay_s=max_delay,
@@ -305,7 +336,8 @@ fn[K] build_stereo_param_node(
       )
     PStereoGain => wide.gain(s(Gain))
     PStereoClip => wide.clip(s(Threshold))
-    PStereoBiquad => wide.lowpass(cutoff_hz=s(Cutoff), q=s(Q))
+    PStereoBiquad =>
+      wide.lowpass(cutoff_hz=find_cutoff(p, targets, value), q=s(Q))
     PStereoDelay(max_delay) =>
       wide.delay(
         max_delay_s=max_delay,

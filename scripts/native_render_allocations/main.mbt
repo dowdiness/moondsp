@@ -495,6 +495,8 @@ fn probe_voice_parts() -> Double {
     @dsp.BiquadMode::BandPass,
   ]
   let filter = @dsp.Biquad(mode=biquad_modes[0], cutoff=cutoffs[0], q=qs[0])
+  let swept = @dsp.Svf(cutoff=cutoffs[0], q=qs[0])
+  let struck = @dsp.Decay(time=decays[0])
   let mut sum = 0.0
   for b in 0..<200 {
     ramp.set_target(if b % 2 == 0 { high_turns } else { low_turns })
@@ -515,6 +517,9 @@ fn probe_voice_parts() -> Double {
       filter.set_cutoff(cutoffs[b % 2])
       filter.set_q(qs[b % 2])
       filter.set_mode(biquad_modes[b % 3])
+      swept.set_q(qs[b % 2])
+      struck.set_time(decays[b / 20 % 2])
+      struck.start()
     } else if b % 20 == 12 {
       filter.configure(
         mode=biquad_modes[b % 3],
@@ -532,6 +537,15 @@ fn probe_voice_parts() -> Double {
     }
     let waveform = waveforms[b % 4]
     for _ in 0..<128 {
+      let level = struck.tick()
+      sum = sum +
+        swept
+        .tick_at(
+          level,
+          mode=biquad_modes[b % 3],
+          cutoff_turns=0.01 + 0.3 * level,
+        )
+        .to_double()
       let modulation = modulator.tick_sine(
         step=@dsp.PhaseStep::from_float_turns(ramp.tick()),
       )
