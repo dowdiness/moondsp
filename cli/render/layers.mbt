@@ -171,17 +171,18 @@ fn Meter::voice(
   onset : @player.Onset,
   slice : @moondsp.VoiceSlice,
 ) -> Unit {
-  let level = for i in 0..<slice.frames; level = no_sound {
-    continue level +
-      Level::sample(i, slice.left(i).to_double()) +
-      Level::sample(i, slice.right(i).to_double())
-  } nobreak {
-    level
+  let mut peak = 0.0
+  let mut energy = 0.0
+  for i in 0..<slice.frames {
+    let left = slice.left(i).to_double()
+    let right = slice.right(i).to_double()
+    peak = peak.max(left.abs()).max(right.abs())
+    energy += left * left + right * right
   }
-  guard level.squares > 0.0 else { return }
+  guard energy > 0.0 else { return }
   let run = self.run_index(onset.part_index(), onset.repetition())
-  let room = level.squares * slice.reverb_send * slice.reverb_send
-  let delay = level.squares * slice.delay_send * slice.delay_send
+  let room = energy * slice.reverb_send * slice.reverb_send
+  let delay = energy * slice.delay_send * slice.delay_send
   for layer in self.layers {
     guard layer.encloses(onset) else { continue }
     for i in 0..<slice.frames {
@@ -189,10 +190,10 @@ fn Meter::voice(
       layer.right[offset + i] += slice.right(i).to_double()
     }
     layer.sounding = true
-    layer.energy += level.squares
+    layer.energy += energy
     layer.room += room
     layer.delay += delay
-    if level.peak > self.audible {
+    if peak > self.audible {
       layer.heard[run] = true
     }
   }
