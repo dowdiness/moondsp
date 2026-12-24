@@ -787,7 +787,7 @@ fn[A, B] Pat::map_events(
         out.push({
           whole: event.whole,
           part: event.part,
-          value: f(event.value, event.part.begin),
+          value: f(event.value, event.part.start),
         })
       }
     },
@@ -826,8 +826,8 @@ fn[A, O] Pat::capture_source_frame(
         event.value.source_start = match event.whole {
           Some(whole) =>
             match span {
-              Some(span) => position(whole.begin).within(span)
-              None => whole.begin.to_double()
+              Some(span) => position(whole.start).within(span)
+              None => whole.start.to_double()
             }
           None => -1.0
         }
@@ -864,7 +864,7 @@ fn[A : WithControls, O] SnapshotEvent::SnapshotEvent(
     value.value.controls(),
     value.bindings,
     buses,
-    event.part.begin,
+    event.part.start,
   )
   let payload = if value.bindings.is_empty() {
     value.value
@@ -1475,7 +1475,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
   }
   if O::carries_origins() && entry.source_frame is Some(_) {
     let span = compiled.pat.metadata.period.map(period => {
-      period.cycles.numerator()
+      period.cycles.numerator
     })
     compiled.transform(pat => pat.capture_source_frame(entry.source_frame, span))
   } else {
@@ -2473,7 +2473,7 @@ pub fn[A, O] PatternSnapshot::pat(self : PatternSnapshot[A, O]) -> Pat[A] {
 /// The document's events with node paths, controls and origin information.
 pub fn[A : WithControls, O] PatternSnapshot::query(
   self : PatternSnapshot[A, O],
-  arc : TimeSpan,
+  arc : @time.Span,
 ) -> Array[SnapshotEvent[A, O]] raise QueryError {
   self.compiled.pat
   .query(arc)
@@ -2501,7 +2501,7 @@ fn delayed_buses(
   guard buses
     .iter()
     .any(bus => {
-      if delay.numerator() == 0L {
+      if delay.numerator == 0L {
         bus.signal is Entered(_, _)
       } else {
         bus.signal.has_once()
@@ -2901,7 +2901,7 @@ fn[A] PatternDoc::project_repeating_onsets(
   guard within(self.query_cost(length.to_double(), from_cycle_start=true)) else {
     return None
   }
-  let arc = TimeSpan(@time.Rational::from_int(0), length)
+  let arc = @time.Span(@time.Rational::from_int(0), length)
   let events = pat.query(arc) catch { TimeOverflow => return None }
   // Rotations and cycle switches also return sustained fragments.
   Some(

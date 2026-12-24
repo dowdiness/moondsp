@@ -176,8 +176,8 @@ pub(all) enum CostCulprit {
 
 #derive(@debug.Debug)
 pub struct Event[A] {
-  whole : TimeSpan?
-  part : TimeSpan
+  whole : @time.Span?
+  part : @time.Span
   value : A
 }
 pub fn[A : @debug.Debug] Event::output(Self[A], &Logger) -> Unit
@@ -205,7 +205,7 @@ pub fn[A] Pat::entry_period(Self[A]) -> Period?
 pub fn[A] Pat::euclid(Self[A], @rhythm.Rhythm) -> Self[A]
 pub fn[A] Pat::fast(Self[A], TimeScale) -> Self[A]
 pub fn[A] Pat::filter_map(Self[A], (A) -> A?) -> Self[A]
-pub fn[A] Pat::from_query((TimeSpan) -> Array[Event[A]] raise QueryError) -> Self[A]
+pub fn[A] Pat::from_query((@time.Span) -> Array[Event[A]] raise QueryError) -> Self[A]
 pub fn[A] Pat::has_bounded_period(Self[A]) -> Bool
 pub fn[A] Pat::iter(Self[A], @time.CycleCount) -> Self[A]
 pub fn[A : WithControls] Pat::jux(Self[A], (Self[A]) -> Self[A]) -> Self[A]
@@ -213,8 +213,8 @@ pub fn[A] Pat::loop_cycle(Self[A], @time.CycleLoop) -> Self[A]
 pub fn[A] Pat::material(Self[A]) -> Self[A]
 pub fn[A] Pat::ply(Self[A], PlyCount) -> Self[A]
 pub fn[A] Pat::pure(A, content? : String) -> Self[A]
-pub fn[A] Pat::query(Self[A], TimeSpan) -> Array[Event[A]] raise QueryError
-pub fn[A] Pat::query_into(Self[A], TimeSpan, Array[Event[A]]) -> Unit raise QueryError
+pub fn[A] Pat::query(Self[A], @time.Span) -> Array[Event[A]] raise QueryError
+pub fn[A] Pat::query_into(Self[A], @time.Span, Array[Event[A]]) -> Unit raise QueryError
 pub fn[A] Pat::repeats_every_cycle(Self[A]) -> Bool
 pub fn[A] Pat::rev(Self[A]) -> Self[A]
 pub fn[A] Pat::same_content(Self[A], Self[A]) -> Bool
@@ -303,7 +303,7 @@ pub fn[A : WithControls, O] PatternSnapshot::entered(Self[A, O], @time.Rational)
 pub fn[A, O] PatternSnapshot::entries(Self[A, O]) -> Array[PlaybackEntry[A, O]]
 pub fn[A, O] PatternSnapshot::entry(Self[A, O], Int32) -> PlaybackEntry[A, O]?
 pub fn[A, O] PatternSnapshot::pat(Self[A, O]) -> Pat[A]
-pub fn[A : WithControls, O] PatternSnapshot::query(Self[A, O], TimeSpan) -> Array[SnapshotEvent[A, O]] raise QueryError
+pub fn[A : WithControls, O] PatternSnapshot::query(Self[A, O], @time.Span) -> Array[SnapshotEvent[A, O]] raise QueryError
 pub fn[A : WithControls] PatternSnapshot::retime(Self[A, Unit], TimeTransform) -> Self[A, Unit]
 pub fn[A, O] PatternSnapshot::revision(Self[A, O]) -> @identity.Revision
 pub fn[A, O] PatternSnapshot::root(Self[A, O]) -> @identity.PatternNodeId
@@ -327,15 +327,15 @@ pub struct Placement {
 }
 pub fn Placement::Placement(origin? : @time.Rational, rate? : TimeScale) -> Self
 pub fn Placement::then(Self, Self) -> Self raise QueryError
-pub fn Placement::to_local_time(Self, TimeSpan) -> TimeSpan raise QueryError
-pub fn Placement::to_parent_time(Self, TimeSpan) -> TimeSpan raise QueryError
+pub fn Placement::to_local_time(Self, @time.Span) -> @time.Span raise QueryError
+pub fn Placement::to_parent_time(Self, @time.Span) -> @time.Span raise QueryError
 
 pub struct PlaybackEntry[A, O] {
   // private fields
 }
 pub fn[A : WithControls, O] PlaybackEntry::pat(Self[A, O]) -> Pat[A]
-pub fn[A : WithControls, O] PlaybackEntry::query(Self[A, O], TimeSpan, at? : Placement, onsets? : TimeSpan) -> Array[SnapshotEvent[A, O]] raise QueryError
-pub fn[A : WithControls, O, B] PlaybackEntry::query_into(Self[A, O], TimeSpan, at? : Placement, onsets? : TimeSpan, (SnapshotEvent[A, O]) -> B, Array[B]) -> Unit raise QueryError
+pub fn[A : WithControls, O] PlaybackEntry::query(Self[A, O], @time.Span, at? : Placement, onsets? : @time.Span) -> Array[SnapshotEvent[A, O]] raise QueryError
+pub fn[A : WithControls, O, B] PlaybackEntry::query_into(Self[A, O], @time.Span, at? : Placement, onsets? : @time.Span, (SnapshotEvent[A, O]) -> B, Array[B]) -> Unit raise QueryError
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct PlyCount {
@@ -435,21 +435,6 @@ pub fn TimeScale::factor(Self) -> @time.Rational
 pub fn TimeScale::inverse(Self) -> Self
 pub fn TimeScale::unit() -> Self
 pub fn TimeScale::whole(@time.CycleCount) -> Self
-
-#derive(Eq, @debug.Debug)
-pub struct TimeSpan {
-  begin : @time.Rational
-  end_ : @time.Rational
-}
-pub fn TimeSpan::TimeSpan(@time.Rational, @time.Rational) -> Self
-pub fn TimeSpan::contains(Self, @time.Rational) -> Bool
-pub fn TimeSpan::duration(Self) -> @time.Rational raise QueryError
-pub fn TimeSpan::intersect(Self, Self) -> Self?
-pub fn TimeSpan::output(Self, &Logger) -> Unit
-pub fn TimeSpan::shift(Self, @time.Rational) -> Self raise QueryError
-pub fn TimeSpan::to_string(Self) -> String
-pub fn TimeSpan::whole_cycles(Self) -> Array[Self]
-pub impl Show for TimeSpan
 
 pub(all) enum TimeTransform {
   Fast(TimeScale)

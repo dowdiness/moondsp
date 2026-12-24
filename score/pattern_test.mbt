@@ -3,9 +3,9 @@ test "a first cycle is a fresh list of notes with silence left in place" {
   let phrase = @score.sequence([@score.note(60), @score.rest(), @score.note(67)])
   let notes = phrase.events()
   assert_eq(notes.length(), 2)
-  assert_eq(notes[1].part.begin, @time.Rational(2L, 3L))
+  assert_eq(notes[1].part.start, @time.Rational(2L, 3L))
   notes.clear()
-  let first = @pattern.TimeSpan(
+  let first = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
@@ -18,10 +18,7 @@ test "a first cycle is a fresh list of notes with silence left in place" {
     assert_eq(event.whole, whole[i].whole)
     assert_eq(event.value, whole[i].value)
   }
-  let late = @pattern.TimeSpan(
-    @time.Rational(5L, 6L),
-    @time.Rational::from_int(1),
-  )
+  let late = @time.Span(@time.Rational(5L, 6L), @time.Rational::from_int(1))
   let clipped = phrase.events(during=late)
   assert_eq(clipped.length(), 1)
   assert_eq(clipped[0].whole, whole[1].whole)

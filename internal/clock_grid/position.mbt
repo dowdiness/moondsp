@@ -28,19 +28,51 @@ fn can_sub(a : Int64, b : Int64) -> Bool {
 ///|
 /// All scale factors and grid widths are positive.
 fn can_mul(a : Int64, b : Int64) -> Bool {
+  if b == 1L {
+    return true
+  }
+  let abs_a = if a < 0L {
+    (-a).reinterpret_as_uint64()
+  } else {
+    a.reinterpret_as_uint64()
+  }
+  if (abs_a | b.reinterpret_as_uint64()) <= 0x7FFF_FFFFUL {
+    return true
+  }
   a >= MIN / b && a <= MAX / b
 }
 
 ///|
+/// Binary GCD (Stein's algorithm): avoids 64-bit integer division.
 pub fn gcd(n : Int64, d : Int64) -> Int64 {
-  let mut x = n
-  let mut y = d
-  while y != 0L {
-    let r = x % y
-    x = y
-    y = r
+  let mut u = if n < 0L {
+    (-n).reinterpret_as_uint64()
+  } else {
+    n.reinterpret_as_uint64()
   }
-  x.abs()
+  let mut v = if d < 0L {
+    (-d).reinterpret_as_uint64()
+  } else {
+    d.reinterpret_as_uint64()
+  }
+  if u == 0UL {
+    return v.reinterpret_as_int64()
+  }
+  if v == 0UL {
+    return u.reinterpret_as_int64()
+  }
+  let shift = (u | v).ctz()
+  u = u >> u.ctz()
+  while v != 0UL {
+    v = v >> v.ctz()
+    if u > v {
+      let tmp = u
+      u = v
+      v = tmp
+    }
+    v = v - u
+  }
+  (u << shift).reinterpret_as_int64()
 }
 
 ///|
@@ -80,7 +112,11 @@ pub fn Position::set(self : Position, n : Int64, d : Int64) -> Unit {
 ///|
 pub fn Position::from_tick(self : Position, tick : Int64, grid : Int64) -> Unit {
   let g = gcd(tick, grid)
-  self.set(tick / g, grid / g)
+  if g == 1L {
+    self.set(tick, grid)
+  } else {
+    self.set(tick / g, grid / g)
+  }
 }
 
 ///|
@@ -170,10 +206,11 @@ pub fn Position::try_retime(
   }
   let rem = delta % d * n + offset
   let g = gcd(n, self.den)
-  let h = self.den / g
-  guard can_mul(d, h) && can_mul(self.num, n / g) else { return false }
+  let h = if g == 1L { self.den } else { self.den / g }
+  let n_red = if g == 1L { n } else { n / g }
+  guard can_mul(d, h) && can_mul(self.num, n_red) else { return false }
   let a = rem % d * h
-  let b = self.num * (n / g)
+  let b = self.num * n_red
   guard can_add(a, b) else { return false }
   let x = a + b
   let y = d * h
@@ -188,7 +225,11 @@ pub fn Position::try_retime(
   guard can_add(cycles, extra) && can_add(anchor, cycles + extra) else {
     return false
   }
-  self.mixed(anchor + (cycles + extra), p / reduce, y / reduce)
+  if reduce == 1L {
+    self.mixed(anchor + (cycles + extra), p, y)
+  } else {
+    self.mixed(anchor + (cycles + extra), p / reduce, y / reduce)
+  }
   true
 }
 
@@ -204,12 +245,13 @@ pub fn Position::try_shift(
   if n == 0L {
     return true
   }
-  let h = self.den / gcd(self.den, d)
+  let g_den = gcd(self.den, d)
+  let h = if g_den == 1L { self.den } else { self.den / g_den }
   guard can_mul(h, d) else { return false }
   let grid = h * d
   let r = n % d
   let whole = if r < 0L { n / d - 1L } else { n / d }
-  let a = self.num * (grid / self.den)
+  let a = self.num * (if g_den == 1L { d } else { d / g_den })
   let b = (if r < 0L { r + d } else { r }) * h
   let base = if subtract {
     guard can_sub(self.c, whole) else { return false }
@@ -234,7 +276,11 @@ pub fn Position::try_shift(
   guard can_add(base, carry) else { return false }
   let phase = if p < 0L { p + grid } else { p }
   let g = gcd(phase, grid)
-  self.mixed(base + carry, phase / g, grid / g)
+  if g == 1L {
+    self.mixed(base + carry, phase, grid)
+  } else {
+    self.mixed(base + carry, phase / g, grid / g)
+  }
   true
 }
 

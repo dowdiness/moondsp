@@ -23,11 +23,11 @@ test "a legal transport tick crossing a fast onset survives absolute numerator o
   assert_eq(@build.row_count(q), 2)
   assert_eq(
     @build.onset_numerator(@build.row_start(@build.row(q, 1))),
-    onset.numerator(),
+    onset.numerator,
   )
   assert_eq(
     @build.components(@build.row_start(@build.row(q, 1))).2,
-    onset.denominator(),
+    onset.denominator,
   )
   assert_eq(
     clock.sample_at(@transport.reachable(onset).unwrap()) - 7686163L * 128L,
@@ -55,29 +55,27 @@ test "a split at a late onset dispatches it only on the right at all five rates"
     assert_eq(@build.row_count(q), 2)
     assert_eq(
       @build.components(@build.row_start(@build.row(q, 1))).0,
-      cut.numerator(),
+      cut.numerator,
     )
     assert_eq(@build.components(@build.row_start(@build.row(q, 1))).1, 0L)
     query_window(q, score, 0, 0, lo, cut)
     assert_eq(@build.row_count(q), 1)
     assert_eq(
       @build.components(@build.row_finish(@build.row(q, 0))).0,
-      cut.numerator(),
+      cut.numerator,
     )
     assert_eq(@build.components(@build.row_finish(@build.row(q, 0))).1, 0L)
     let den = grid * 1000000L
     let expected = @time.Rational(den - 9999997L, den)
     assert_eq(
       @build.control(q, 0, bus, Gain).get(),
-      Some(
-        expected.numerator().to_double() / expected.denominator().to_double(),
-      ),
+      Some(expected.numerator.to_double() / expected.denominator.to_double()),
     )
     query_window(q, score, 0, 0, cut, hi)
     assert_eq(@build.row_count(q), 1)
     assert_eq(
       @build.components(@build.row_start(@build.row(q, 0))).0,
-      cut.numerator(),
+      cut.numerator,
     )
     assert_eq(@build.components(@build.row_start(@build.row(q, 0))).1, 0L)
     assert_eq(@build.control(q, 0, bus, Gain).get(), Some(0.0))

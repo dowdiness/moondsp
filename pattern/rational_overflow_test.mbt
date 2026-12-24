@@ -8,7 +8,7 @@ test "TimeMap queries do not wrap or panic near Int64::max_value" {
   let max_val = 9223372036854775807L
   @feat.small_check_error(
     (c : NearMaxSpanCase) => {
-      let near_max = @pattern.TimeSpan(
+      let near_max = @time.Span(
         @time.Rational(max_val - c.backoff, 1L),
         @time.Rational(max_val - c.backoff + c.width, 1L),
       )
@@ -37,8 +37,8 @@ test "TimeMap queries do not wrap or panic near Int64::max_value" {
 ///|
 test "an overflowing piece rolls back earlier pieces and layers, preserving the caller's prefix" {
   let c = 4611686018427387902L
-  let arc = @pattern.TimeSpan(@time.Rational(c, 1L), @time.Rational(c + 2L, 1L))
-  let unit = @pattern.TimeSpan(r(0, 1), r(1, 1))
+  let arc = @time.Span(@time.Rational(c, 1L), @time.Rational(c + 2L, 1L))
+  let unit = @time.Span(r(0, 1), r(1, 1))
   let seed = @pattern.Pat::pure(7)
   let out = seed.query(unit)
   // The first doubled cycle ends at Int64.max_value - 1. The next
@@ -55,7 +55,7 @@ test "an overflowing piece rolls back earlier pieces and layers, preserving the 
 
 ///|
 test "inverse whole overflow invalidates an otherwise representable fragment" {
-  let arc = @pattern.TimeSpan(r(0, 1), r(2, 1))
+  let arc = @time.Span(r(0, 1), r(2, 1))
   // The inner query fits [0, 1), and both fragments map back to [0, 2).
   // Only the second event's whole end (twice Int64.max_value) fails.
   let source = @pattern.Pat::pure(1) +
@@ -71,7 +71,7 @@ test "inverse whole overflow invalidates an otherwise representable fragment" {
 ///|
 test "generic queries report the #569 overflow rather than a rest" {
   let begin = 7686688L * 128L
-  let arc = @pattern.TimeSpan(
+  let arc = @time.Span(
     @time.Rational(begin * 120001L, 11520000000L),
     @time.Rational((begin + 128L) * 120001L, 11520000000L),
   )
@@ -83,17 +83,14 @@ test "generic queries report the #569 overflow rather than a rest" {
 ///|
 test "a failed subdivision restores scratch and caller buffers" {
   let c = 4611686018427387904L
-  let late = @pattern.TimeSpan(
-    @time.Rational(c, 1L),
-    @time.Rational(c + 1L, 1L),
-  )
+  let late = @time.Span(@time.Rational(c, 1L), @time.Rational(c + 1L, 1L))
   let pat = @pattern.Pat::pure(3).ply(@pattern.PlyCount(2))
   let out = []
   let result = Ok(pat.query_into(late, out)) catch { e => Err(e) }
   assert_true(result is Err(TimeOverflow))
   assert_true(out.is_empty())
-  pat.query_into(@pattern.TimeSpan(r(0, 1), r(1, 1)), out)
-  assert_eq(out.map(e => e.part.begin), [r(0, 1), r(1, 2)])
+  pat.query_into(@time.Span(r(0, 1), r(1, 1)), out)
+  assert_eq(out.map(e => e.part.start), [r(0, 1), r(1, 2)])
 }
 
 ///|
@@ -106,10 +103,10 @@ test "playback entry placement rolls back earlier mapped events" {
     .lower()
     .entry(0)
     .unwrap()
-  let arc = @pattern.TimeSpan(r(0, 1), r(2, 1))
+  let arc = @time.Span(r(0, 1), r(2, 1))
   let at = @pattern.Placement(origin=@time.Rational(9223372036854775806L, 1L))
   let out = [r(-1, 1)]
-  let result = Ok(pb.query_into(arc, at~, item => item.event().part.begin, out)) catch {
+  let result = Ok(pb.query_into(arc, at~, item => item.event().part.start, out)) catch {
     e => Err(e)
   }
   assert_true(result is Err(TimeOverflow))
@@ -117,7 +114,7 @@ test "playback entry placement rolls back earlier mapped events" {
   pb.query_into(
     arc,
     at=@pattern.Placement(),
-    item => item.event().part.begin,
+    item => item.event().part.start,
     out,
   )
   assert_eq(out, [r(-1, 1), r(0, 1), r(1, 1)])
@@ -184,12 +181,7 @@ test "ControlTrace distinguishes an impossible reflection from a valid late slot
   let events = seq_snap
     .entry(0)
     .unwrap()
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(1),
-      ),
-    )
+    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)))
   let trace = events[0].controls().trace(LowpassCutoff).unwrap()
   for c in [min_val, max_val] {
     assert_eq(trace.value_at(@time.Rational(c, 1L)).get(), Some(c.to_double()))
@@ -216,7 +208,7 @@ test "a scaled control stays bound across the #569 window" {
   ).lower()
   for block in [7686688L, 7686689L, 7686690L] {
     let start = block * 128L
-    let arc = @pattern.TimeSpan(
+    let arc = @time.Span(
       @time.Rational(start * 120001L, 11520000000L),
       @time.Rational((start + 128L) * 120001L, 11520000000L),
     )
@@ -230,7 +222,7 @@ test "a scaled control stays bound across the #569 window" {
 test "placement and span arithmetic report the same typed time failure" {
   let max = @time.Rational(9223372036854775807L, 1L)
   let min = @time.Rational(-9223372036854775808L, 1L)
-  let unit = @pattern.TimeSpan(r(0, 1), r(1, 1))
+  let unit = @time.Span(r(0, 1), r(1, 1))
   let later = @pattern.Placement(origin=max)
   let earlier = @pattern.Placement(origin=min)
   assert_true(
@@ -239,10 +231,12 @@ test "placement and span arithmetic report the same typed time failure" {
   assert_true(
     (Ok(earlier.to_local_time(unit)) catch { e => Err(e) }) is Err(TimeOverflow),
   )
-  assert_true((Ok(unit.shift(max)) catch { e => Err(e) }) is Err(TimeOverflow))
   assert_true(
-    (Ok(@pattern.TimeSpan(min, max).duration()) catch { e => Err(e) })
-    is Err(TimeOverflow),
+    (Ok(unit.shift(max)) catch { e => Err(e) }) is Err(@time.Overflow),
+  )
+  assert_true(
+    (Ok(@time.Span(min, max).length()) catch { e => Err(e) })
+    is Err(@time.Overflow),
   )
 }
 

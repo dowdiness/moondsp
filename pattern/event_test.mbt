@@ -6,8 +6,8 @@ test "Event::shift shifts whole and part spans" {
     shifted,
     content=(
       #|{
-      #|  whole: Some({ begin: 2, end_: 3 }),
-      #|  part: { begin: 2, end_: 5/2 },
+      #|  whole: Some({ start: 2, end: 3 }),
+      #|  part: { start: 2, end: 5/2 },
       #|  value: 7,
       #|}
     ),
@@ -21,8 +21,8 @@ test "Event::shift by zero preserves event time values" {
     event.shift(r(0, 1)),
     content=(
       #|{
-      #|  whole: Some({ begin: 0, end_: 1 }),
-      #|  part: { begin: 0, end_: 1/2 },
+      #|  whole: Some({ start: 0, end: 1 }),
+      #|  part: { start: 0, end: 1/2 },
       #|  value: 7,
       #|}
     ),

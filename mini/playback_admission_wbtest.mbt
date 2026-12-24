@@ -12,7 +12,7 @@ fn admission_event_text(event : @pattern.Event[@score.ScoreEvent]) -> String {
   event.value.controls.each((key, value) => controls.push("\{key}=\{value}"))
   controls.sort()
   let whole = match event.whole {
-    Some(span) => span.to_string()
+    Some(span) => "\{span}"
     None => "-"
   }
   "\{whole} \{event.part} \{controls.join(",")}"
@@ -106,7 +106,7 @@ test "generated transform compositions respect their query cost and preserve out
         let snapshot = doc.lower()
         for start in starts {
           for width in widths {
-            let arc = @pattern.TimeSpan(start, start + width)
+            let arc = @time.Span(start, start + width)
             let events = ordinary.query(arc)
             assert_true(
               events.length().to_double() <=
@@ -134,7 +134,7 @@ test "nested and flat spellings of the same events get the same event bound" {
     "\").slow(4)"
   let nested_doc = parse_test_doc(nested)
   let flat_doc = parse_test_doc(flat)
-  let span = @pattern.TimeSpan(
+  let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(4),
   )
@@ -183,12 +183,7 @@ test "MergeControl admission rejects provider magnitude overflow and lowers chai
   let events = doc
     .lower()
     .pat()
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(1),
-      ),
-    )
+    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)))
   assert_eq(events.length(), 1)
   guard events[0].value.controls.get(@control.Gain) is Some(gain) else {
     fail("expected gain control")
@@ -397,15 +392,7 @@ test "multi-section song expansion refusal names the heaviest section and bound"
     fail("expected ArrangementBudget for multi-section song")
   }
   assert_eq(detail.heaviest[0].source, Section(name="aurora"))
-  assert_eq(
-    detail.window,
-    Some(
-      CycleWindow(
-        start=@time.Rational::from_int(0),
-        end=@time.Rational::from_int(4),
-      ),
-    ),
-  )
+  assert_eq(detail.window, Some(@time.Span::cycles(0, 4)))
   guard detail.usage is Measured(measured) else {
     fail("expected measured cost")
   }
@@ -518,7 +505,7 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
       id: occurrence_id(name),
       name,
       section,
-      span: @pattern.TimeSpan(
+      span: @time.Span(
         @time.Rational::from_int(i),
         @time.Rational::from_int(i + 1),
       ),
@@ -800,7 +787,7 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
     fail("expected numeric read usage")
   }
   assert_true(used > @build.READ_LIMIT.to_double())
-  assert_eq(detail.window, Some(CycleWindow::cycles(0, 16)))
+  assert_eq(detail.window, Some(@time.Span::cycles(0, 16)))
   assert_true(!detail.heaviest.is_empty())
   let msg = problem.message()
   assert_true(

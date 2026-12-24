@@ -62,8 +62,8 @@ fn query_window(
   lo : @time.Rational,
   hi : @time.Rational,
 ) -> Unit {
-  let a = @build.position(lo.numerator(), lo.denominator())
-  let b = @build.position(hi.numerator(), hi.denominator())
+  let a = @build.position(lo.numerator, lo.denominator)
+  let b = @build.position(hi.numerator, hi.denominator)
   @fixture.query_entry(
     query,
     @build.material(score.program, part),
@@ -107,10 +107,7 @@ fn check_window(
   let mut events = 0
   let mut emitted = 0
   for index in 0..<entries.length() {
-    let expected = snapshot
-      .entry(index)
-      .unwrap()
-      .query(@pattern.TimeSpan(lo, hi))
+    let expected = snapshot.entry(index).unwrap().query(@time.Span(lo, hi))
     query_window(q, score, part, index, lo, hi)
     calls += @build.calls(q)
     passes += @build.passes(q)
@@ -128,22 +125,18 @@ fn check_window(
       let whole = event.whole.unwrap()
       for
         (actual, t) in [
-          (@build.row_start(e), whole.begin),
-          (@build.row_finish(e), whole.end_),
-          (@build.row_lo(e), event.part.begin),
-          (@build.row_hi(e), event.part.end_),
+          (@build.row_start(e), whole.start),
+          (@build.row_finish(e), whole.end),
+          (@build.row_lo(e), event.part.start),
+          (@build.row_hi(e), event.part.end),
         ] {
         assert_eq(
           @build.components(actual),
           (
             t.floor(),
-            t.numerator() % t.denominator() +
-            (if t.numerator() % t.denominator() < 0L {
-              t.denominator()
-            } else {
-              0L
-            }),
-            t.denominator(),
+            t.numerator % t.denominator +
+            (if t.numerator % t.denominator < 0L { t.denominator } else { 0L }),
+            t.denominator,
           ),
         )
       }
@@ -178,7 +171,7 @@ fn check_window(
         let actual = @build.control(q, i, bus, key).get()
         assert_true(
           actual == event.value.controls.get(key),
-          msg="\{key} at \{event.part.begin}",
+          msg="\{key} at \{event.part.start}",
         )
       }
     }

@@ -136,7 +136,7 @@ fn score_fraction(w : FixedArray[Int32], p : Int32) -> @time.Rational {
 ///|
 fn count_pieces(width : @time.Rational) -> Cost {
   let q = width.floor().min(COST_LIMIT.to_int64())
-  Cost(q.to_int()) + Cost(if width.denominator() == 1L { 1 } else { 2 })
+  Cost(q.to_int()) + Cost(if width.denominator == 1L { 1 } else { 2 })
 }
 
 ///|
@@ -302,7 +302,7 @@ fn Costing::query(
         w[p + 4],
         choice,
         piece,
-        width.numerator() == 0L,
+        width.numerator == 0L,
         depth + 2,
         growth.child(w, p, 0),
       )

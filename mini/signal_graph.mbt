@@ -48,7 +48,7 @@ pub fn SignalGraph::curves(self : SignalGraph) -> ArrayView[SignalCurve] {
 pub struct SignalCurve {
   priv lows : Array[@control.ControlValue]
   priv highs : Array[@control.ControlValue]
-  priv spans : Array[@pattern.TimeSpan]
+  priv spans : Array[@time.Span]
   priv first : @control.ControlValue
   priv last : @control.ControlValue
 }
@@ -72,7 +72,7 @@ pub fn SignalCurve::highs(
 ///|
 /// Where the curve has a value: the whole window for a pattern, and each
 /// section occurrence that plays it for a song.
-pub fn SignalCurve::spans(self : SignalCurve) -> ArrayView[@pattern.TimeSpan] {
+pub fn SignalCurve::spans(self : SignalCurve) -> ArrayView[@time.Span] {
   self.spans[:]
 }
 
@@ -132,7 +132,7 @@ pub fn Draft::signal_graphs(
           let traces = snapshot.control_traces(signal.id)
           guard !traces.is_empty() else { return None }
           let window = signal_pattern_window(traces)
-          let span = @pattern.TimeSpan(@time.Rational::from_int(0), window)
+          let span = @time.Span(@time.Rational::from_int(0), window)
           Some({
             range: SourceRange(signal.span),
             window,
@@ -147,7 +147,7 @@ pub fn Draft::signal_graphs(
         signals.filter_map(signal => {
           // Curve i follows the i-th trace in every occurrence, placed as
           // playback places that occurrence's events.
-          let curves : Array[Array[(@pattern.TimeSpan, @pattern.ControlTrace)]] = []
+          let curves : Array[Array[(@time.Span, @pattern.ControlTrace)]] = []
           for occurrence in song.occurrences() {
             let section = occurrence.section()
             let placement = @pattern.Placement(
@@ -235,7 +235,7 @@ fn signal_pattern_window(
 /// Sample `segments`, each a span and the trace it plays there, into `buckets`
 /// buckets of `window`. Where segments overlap, the later one plays.
 fn signal_curve(
-  segments : Array[(@pattern.TimeSpan, @pattern.ControlTrace)],
+  segments : Array[(@time.Span, @pattern.ControlTrace)],
   window : @time.Rational,
   buckets : Int32,
 ) -> SignalCurve raise @pattern.QueryError {
@@ -279,7 +279,7 @@ fn signal_curve(
     }
     let mut value = absent
     for (span, trace) in segments {
-      if span.begin <= time && time < span.end_ {
+      if span.start <= time && time < span.end {
         value = trace.value_at(time)
       }
     }
@@ -287,8 +287,8 @@ fn signal_curve(
   }
   // The grid can miss a segment's exact ends; they are its extremes for a saw.
   for (span, trace) in segments {
-    add(bucket_of(span.begin, false), trace.value_at(span.begin))
-    add(bucket_of(span.end_, true), trace.value_before(span.end_))
+    add(bucket_of(span.start, false), trace.value_at(span.start))
+    add(bucket_of(span.end, true), trace.value_before(span.end))
   }
   let (first_span, first_trace) = segments[0]
   let (last_span, last_trace) = segments[segments.length() - 1]
@@ -296,7 +296,7 @@ fn signal_curve(
     lows,
     highs,
     spans: segments.map(segment => segment.0),
-    first: first_trace.value_at(first_span.begin),
-    last: last_trace.value_before(last_span.end_),
+    first: first_trace.value_at(first_span.start),
+    last: last_trace.value_before(last_span.end),
   }
 }

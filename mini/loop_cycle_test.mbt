@@ -5,16 +5,13 @@ fn loop_cycle_query(
   end~ : Int32 = 4,
 ) -> Array[@pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin]] raise {
   draft_snapshot(@mini.Draft(source)).query(
-    @pattern.TimeSpan(
-      @time.Rational::from_int(start),
-      @time.Rational::from_int(end),
-    ),
+    @time.Span(@time.Rational::from_int(start), @time.Rational::from_int(end)),
   )
 }
 
 ///|
 fn is_onset(ev : @pattern.Event[@score.ScoreEvent]) -> Bool {
-  ev.whole is Some(w) && w.begin == ev.part.begin
+  ev.whole is Some(w) && w.start == ev.part.start
 }
 
 ///|
@@ -41,10 +38,7 @@ test "degradeBy(0.5).loopCycle(3) keeps the same hits as cycle 3 on every cycle"
   let snap = draft_snapshot(looped)
   for c in 0..<6 {
     let evs = snap.query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(c),
-        @time.Rational::from_int(c + 1),
-      ),
+      @time.Span(@time.Rational::from_int(c), @time.Rational::from_int(c + 1)),
     )
     assert_eq(evs.length(), base_cycle_3.length())
     for i in 0..<base_cycle_3.length() {
@@ -94,17 +88,14 @@ test "two-cycle note with loopCycle(0) attacks every cycle and loopCycle(1) has 
   for c in 0..<3 {
     let ev = loop0[c].event()
     // Each pass attacks at integer cycle c with a 2-cycle whole (overlapping c+1).
-    let expected_whole = @pattern.TimeSpan(
+    let expected_whole = @time.Span(
       @time.Rational::from_int(c),
       @time.Rational::from_int(c + 2),
     )
     assert_eq(ev.whole, Some(expected_whole))
     assert_eq(
       ev.part,
-      @pattern.TimeSpan(
-        @time.Rational::from_int(c),
-        @time.Rational::from_int(c + 1),
-      ),
+      @time.Span(@time.Rational::from_int(c), @time.Rational::from_int(c + 1)),
     )
     assert_true(is_onset(ev))
   }
@@ -128,7 +119,7 @@ test "querying a span in pieces matches querying it whole" {
     ),
   )
   let whole = snap.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(4)),
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(4)),
   )
   let cuts = [
     @time.Rational(0L, 1L),
@@ -139,7 +130,7 @@ test "querying a span in pieces matches querying it whole" {
   ]
   let pieces : Array[@pattern.Event[@score.ScoreEvent]] = []
   for i in 0..<(cuts.length() - 1) {
-    let sub = snap.query(@pattern.TimeSpan(cuts[i], cuts[i + 1]))
+    let sub = snap.query(@time.Span(cuts[i], cuts[i + 1]))
     for ev in sub {
       pieces.push(ev.event())
     }
@@ -162,8 +153,8 @@ test "querying a span in pieces matches querying it whole" {
         ev.whole == piece.whole &&
         ev.value.note == piece.value.note &&
         ev.value.controls == piece.value.controls &&
-        ev.part.begin <= piece.part.begin &&
-        piece.part.end_ <= ev.part.end_
+        ev.part.start <= piece.part.start &&
+        piece.part.end <= ev.part.end
       })
     assert_true(matched)
   }
@@ -201,12 +192,7 @@ test "loopCycle works inside every, jux, and counts from section start in song" 
   assert_eq(entries.length(), 2)
   let part_b_events = entries[1]
     .body()
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(3),
-      ),
-    )
+    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(3)))
   let b_pitches = [ for e in part_b_events => e.value.note.pitch ]
   assert_eq(b_pitches, [69.0, 71.0, 69.0])
 }
@@ -237,7 +223,7 @@ test "loopCycle preserves source highlighting origins on sounding notes" {
   let src = "note(\"C4 D4 E4 F4\").slow(4).loopCycle(2)"
   let draft = @mini.Draft(src)
   let events = draft_snapshot(draft).query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(2)),
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(2)),
   )
   assert_eq(events.length(), 2)
   for ev in events {

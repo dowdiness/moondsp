@@ -175,7 +175,7 @@ test "waveform requirements agree with attacks over two complete cycles" {
         let expected : Set[String] = Set([])
         for event in @mini.parse(source).events(during=arc) {
           if event.whole is Some(whole) &&
-            event.part.contains(whole.begin) &&
+            event.part.contains(whole.start) &&
             event.value.note.sound.kind is Sample {
             expected.insert(event.value.note.sound.name())
           }

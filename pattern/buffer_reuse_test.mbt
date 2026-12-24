@@ -2,8 +2,8 @@
 fn[O] assert_playback_onsets_filter(
   pb : @pattern.PatternSnapshot[@pattern.ControlMap, O],
   at : @pattern.Placement,
-  sustaining_arc : @pattern.TimeSpan,
-  onset_arc : @pattern.TimeSpan,
+  sustaining_arc : @time.Span,
+  onset_arc : @time.Span,
 ) -> Unit raise {
   let all_sustaining : Array[@pattern.Event[@pattern.ControlMap]] = []
   pb
@@ -36,9 +36,9 @@ fn[O] assert_playback_onsets_filter(
 
   // A caller may retain the onset in the original block when the entry
   // clips the query itself to the sustaining part.
-  let original_block = @pattern.TimeSpan(
+  let original_block = @time.Span(
     @time.Rational::from_int(0),
-    sustaining_arc.end_,
+    sustaining_arc.end,
   )
   pb
   .entry(0)
@@ -50,8 +50,8 @@ fn[O] assert_playback_onsets_filter(
     item => item.event(),
     onsets_sustaining,
   )
-  assert_eq(onsets_sustaining.map(ev => ev.whole.unwrap().begin), [
-    original_block.begin,
+  assert_eq(onsets_sustaining.map(ev => ev.whole.unwrap().start), [
+    original_block.start,
   ])
 
   let onsets_crossing : Array[@pattern.Event[@pattern.ControlMap]] = []
@@ -68,14 +68,14 @@ fn[O] assert_playback_onsets_filter(
   assert_eq(onsets_crossing.length(), 1)
   assert_eq(
     onsets_crossing[0].whole,
-    Some(@pattern.TimeSpan(@time.Rational(1L, 2L), @time.Rational(1L, 1L))),
+    Some(@time.Span(@time.Rational(1L, 2L), @time.Rational(1L, 1L))),
   )
 }
 
 ///|
 fn[O] assert_doc_playback_matches(
   pb : @pattern.PatternSnapshot[@pattern.ControlMap, O],
-  arcs : Array[@pattern.TimeSpan],
+  arcs : Array[@time.Span],
   at : @pattern.Placement,
 ) -> Unit raise {
   let entry_count = pb.entries().length()
@@ -98,7 +98,7 @@ fn[O] assert_doc_playback_matches(
 ///|
 fn[O] assert_reentrant_playback(
   pb : @pattern.PatternSnapshot[@pattern.ControlMap, O],
-  arc : @pattern.TimeSpan,
+  arc : @time.Span,
   at : @pattern.Placement,
 ) -> Unit raise {
   let outer = pb.entry(0).unwrap()
@@ -158,15 +158,12 @@ test "PlaybackEntry::query_into matches query and filters onsets" {
   let untracked = tracked.without_origins()
   let at = @pattern.Placement()
   // Mid-event arc [1/8, 1/4): event `a` is sustaining (whole = [0, 1/2)), no onset.
-  let sustaining_arc = @pattern.TimeSpan(
+  let sustaining_arc = @time.Span(
     @time.Rational(1L, 8L),
     @time.Rational(1L, 4L),
   )
   // Onset arc [3/8, 5/8): `a` is sustaining, `b` has onset at 1/2.
-  let onset_arc = @pattern.TimeSpan(
-    @time.Rational(3L, 8L),
-    @time.Rational(5L, 8L),
-  )
+  let onset_arc = @time.Span(@time.Rational(3L, 8L), @time.Rational(5L, 8L))
   assert_playback_onsets_filter(tracked, at, sustaining_arc, onset_arc)
   assert_playback_onsets_filter(untracked, at, sustaining_arc, onset_arc)
   // A tracked entry always delivers an exact origin.
@@ -244,12 +241,12 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
     melody, pulse, modulated, filtered, selected, cont,
   ])
 
-  let arcs : Array[@pattern.TimeSpan] = [
-    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
-    @pattern.TimeSpan(@time.Rational(1L, 8L), @time.Rational(3L, 8L)),
-    @pattern.TimeSpan(@time.Rational(5L, 6L), @time.Rational(7L, 3L)),
-    @pattern.TimeSpan(@time.Rational(-3L, 2L), @time.Rational(1L, 2L)),
-    @pattern.TimeSpan(@time.Rational(2L, 1L), @time.Rational(2L, 1L)),
+  let arcs : Array[@time.Span] = [
+    @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
+    @time.Span(@time.Rational(1L, 8L), @time.Rational(3L, 8L)),
+    @time.Span(@time.Rational(5L, 6L), @time.Rational(7L, 3L)),
+    @time.Span(@time.Rational(-3L, 2L), @time.Rational(1L, 2L)),
+    @time.Span(@time.Rational(2L, 1L), @time.Rational(2L, 1L)),
   ]
 
   // 1. Reuse a single cleared output buffer across all arcs.
@@ -263,7 +260,7 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
 
   // 2. Append onto a non-empty buffer to verify in-place compaction preserves prefix.
   let sentinel = @pattern.control(@control.Control::Gain, 0.123).query(
-      @pattern.TimeSpan(@time.Rational(-99L, 1L), @time.Rational(-98L, 1L)),
+      @time.Span(@time.Rational(-99L, 1L), @time.Rational(-98L, 1L)),
     )[0]
   for arc in arcs {
     reused.clear()
@@ -361,12 +358,12 @@ test "Pat::query_into and PlaybackEntry::query_into match query across PatternDo
   let tracked = root.lower_tracked()
   let untracked = root.lower()
 
-  let arcs : Array[@pattern.TimeSpan] = [
-    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 4L)),
-    // Mid-event arc where onset < arc.begin for merged_vals (slow 2).
-    @pattern.TimeSpan(@time.Rational(1L, 4L), @time.Rational(3L, 4L)),
-    @pattern.TimeSpan(@time.Rational(3L, 4L), @time.Rational(5L, 4L)),
-    @pattern.TimeSpan(@time.Rational(7L, 4L), @time.Rational(9L, 4L)),
+  let arcs : Array[@time.Span] = [
+    @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 4L)),
+    // Mid-event arc where onset < arc.start for merged_vals (slow 2).
+    @time.Span(@time.Rational(1L, 4L), @time.Rational(3L, 4L)),
+    @time.Span(@time.Rational(3L, 4L), @time.Rational(5L, 4L)),
+    @time.Span(@time.Rational(7L, 4L), @time.Rational(9L, 4L)),
   ]
 
   let buf : Array[@pattern.Event[@pattern.ControlMap]] = []
@@ -398,10 +395,10 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
     shared.fast(fast2),
     @pattern.every(every2, q => q.rev(), shared),
   ])
-  let arcs : Array[@pattern.TimeSpan] = [
-    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
-    @pattern.TimeSpan(@time.Rational(1L, 4L), @time.Rational(5L, 4L)),
-    @pattern.TimeSpan(@time.Rational(1L, 1L), @time.Rational(3L, 1L)),
+  let arcs : Array[@time.Span] = [
+    @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
+    @time.Span(@time.Rational(1L, 4L), @time.Rational(5L, 4L)),
+    @time.Span(@time.Rational(1L, 1L), @time.Rational(3L, 1L)),
   ]
   let buf : Array[@pattern.Event[@pattern.ControlMap]] = []
   for arc in arcs {
@@ -434,7 +431,7 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   let root = @pattern.PatternDoc::stack(id=pid("reentrant_root"), docs=[
     entry0, entry1,
   ])
-  let arc = @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L))
+  let arc = @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 1L))
   let at = @pattern.Placement()
   assert_reentrant_playback(root.lower(), arc, at)
   assert_reentrant_playback(root.lower_tracked(), arc, at)
@@ -446,11 +443,9 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   let recursive_leaf = @pattern.Pat::from_query(arc => {
     let evs = base_note.query(arc)
     // Re-enter the enclosing `jux` pattern once when querying the full cycle.
-    if arc.begin == @time.Rational(0L, 1L) && arc.end_ == @time.Rational(1L, 1L) {
+    if arc.start == @time.Rational(0L, 1L) && arc.end == @time.Rational(1L, 1L) {
       if outer_ref.val is Some(outer_pat) {
-        let nested = outer_pat.query(
-          @pattern.TimeSpan(@time.Rational(0L, 1L), half),
-        )
+        let nested = outer_pat.query(@time.Span(@time.Rational(0L, 1L), half))
         for nev in nested {
           evs.push(nev)
         }
@@ -462,7 +457,7 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   outer_ref.val = Some(wrapped)
   let out : Array[@pattern.Event[@pattern.ControlMap]] = []
   wrapped.query_into(
-    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
+    @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
     out,
   )
   // Left + right each emit 1 own event + 2 nested events from the re-entrant query.
@@ -471,8 +466,7 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   let mut saw_left = false
   let mut saw_right = false
   for ev in out {
-    if ev.part ==
-      @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L)) {
+    if ev.part == @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 1L)) {
       if ev.value.get(@control.Control::Pan) == Some(-1.0) {
         saw_left = true
       }

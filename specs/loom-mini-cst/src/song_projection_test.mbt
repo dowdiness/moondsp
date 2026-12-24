@@ -96,7 +96,7 @@ fn assert_song_parity_equal(
     if l.start() != o.start() {
       abort("input '\{input}': occurrence[\{index}] start mismatch")
     }
-    if l.end_() != o.end_() {
+    if l.end() != o.end() {
       abort("input '\{input}': occurrence[\{index}] end mismatch")
     }
     if l.id().value() != o.id().value() {
@@ -117,7 +117,7 @@ fn assert_song_parity_equal(
   }
   // Whole-song parity over the song's own duration window folds part placement,
   // section bodies, and timing into one global cross-check.
-  let global_window = @pattern.TimeSpan(
+  let global_window = @time.Span(
     @time.Rational::from_int(0),
     loom_song.duration(),
   )

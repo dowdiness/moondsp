@@ -83,10 +83,7 @@ test "silence and unrepresentable pattern time are distinct" {
     @pattern.TimeScale(@time.Rational::from_int(2)),
   )
   let end_ = 9223372036854775807L
-  let arc = @pattern.TimeSpan(
-    @time.Rational(end_ - 1L, 1L),
-    @time.Rational(end_, 1L),
-  )
+  let arc = @time.Span(@time.Rational(end_ - 1L, 1L), @time.Rational(end_, 1L))
   let result = Ok(pat.query(arc)) catch { error => Err(error) }
   assert_true(result is Err(TimeOverflow))
   let rest : @pattern.Pat[Int32] = @pattern.Pat::silence()
@@ -109,11 +106,11 @@ test "rational time stays exact" {
   let third = @time.Rational(1L, 3L)
   assert_true(third + third + third == @time.Rational::from_int(1))
 
-  let first_cycle = @pattern.TimeSpan(
+  let first_cycle = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  assert_true(first_cycle.duration() == @time.Rational::from_int(1))
+  assert_true(first_cycle.length() == @time.Rational::from_int(1))
   assert_true(first_cycle.contains(third))
   assert_false(first_cycle.contains(@time.Rational::from_int(1)))
 }
@@ -162,7 +159,7 @@ test "sequence divides one cycle" {
     @pattern.Pat::pure("b"),
     @pattern.Pat::pure("c"),
   ])
-  let cycle = @pattern.TimeSpan(
+  let cycle = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
@@ -170,7 +167,7 @@ test "sequence divides one cycle" {
 
   assert_eq(events.length(), 3)
   assert_eq(events.map(event => event.value), ["a", "b", "c"])
-  assert_true(events[0].part.duration() == @time.Rational(1L, 3L))
+  assert_true(events[0].part.length() == @time.Rational(1L, 3L))
 }
 ```
 
@@ -192,7 +189,7 @@ Use `+` to play patterns together:
 test "overlay keeps separate events" {
   let notes = @pattern.control(Note, 60.0)
   let drums = @pattern.control(Note, 36.0)
-  let cycle = @pattern.TimeSpan(
+  let cycle = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
@@ -214,7 +211,7 @@ their own timing over another pattern, such as `.gain("0.3 0.6")`, belong to
 ```mbt check
 ///|
 test "controls shapes one event" {
-  let cycle = @pattern.TimeSpan(
+  let cycle = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )

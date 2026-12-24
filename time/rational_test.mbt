@@ -29,8 +29,8 @@ test "operators: +, -, *, /, unary -" {
 ///|
 test "predicates, accessors, abs, reciprocal, floor, ceil" {
   let neg = r(-7, 4)
-  assert_eq(neg.numerator(), -7L)
-  assert_eq(neg.denominator(), 4L)
+  assert_eq(neg.numerator, -7L)
+  assert_eq(neg.denominator, 4L)
   assert_true(neg.is_negative())
   assert_false(neg.is_positive())
   assert_false(neg.is_zero())
@@ -219,7 +219,7 @@ impl @cqc.Arbitrary for SmallRational with fn arbitrary(size, rs) {
 
 ///|
 impl @cqc.Shrink for SmallRational with fn shrink(self) {
-  @cqc.Shrink::shrink((self.0.numerator(), self.0.denominator()))
+  @cqc.Shrink::shrink((self.0.numerator, self.0.denominator))
   .filter(t => t.1 >= 1L)
   .map(t => SmallRational(@time.Rational(t.0, t.1)))
 }
@@ -257,7 +257,7 @@ test "Rational::lcm returns None for zero or negative fractions" {
         let qb = l / b
         assert_true(qa.is_integer())
         assert_true(qb.is_integer())
-        assert_eq(gcd_i64(qa.numerator(), qb.numerator()), 1L)
+        assert_eq(gcd_i64(qa.numerator, qb.numerator), 1L)
       }
       true
     },
@@ -452,10 +452,10 @@ test "prop: checked Rational arithmetic and comparison match exact BigInt model"
       let (an, ad, bn, bd) = inputs
       let a = pick_rational(an, ad)
       let b = pick_rational(bn, bd)
-      let ba_n = @bigint.BigInt::from_int64(a.numerator())
-      let ba_d = @bigint.BigInt::from_int64(a.denominator())
-      let bb_n = @bigint.BigInt::from_int64(b.numerator())
-      let bb_d = @bigint.BigInt::from_int64(b.denominator())
+      let ba_n = @bigint.BigInt::from_int64(a.numerator)
+      let ba_d = @bigint.BigInt::from_int64(a.denominator)
+      let bb_n = @bigint.BigInt::from_int64(b.numerator)
+      let bb_d = @bigint.BigInt::from_int64(b.denominator)
 
       let expected_add = big_to_rational(ba_n * bb_d + bb_n * ba_d, ba_d * bb_d)
       let expected_sub = big_to_rational(ba_n * bb_d - bb_n * ba_d, ba_d * bb_d)

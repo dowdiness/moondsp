@@ -108,7 +108,7 @@ fn signal_signature(
   rate : @pattern.TimeScale,
 ) -> String {
   let factor = rate.factor()
-  "\{shape.name()}:\{low}:\{high}:\{factor.numerator()}:\{factor.denominator()}"
+  "\{shape.name()}:\{low}:\{high}:\{factor.numerator}:\{factor.denominator}"
 }
 
 ///|
@@ -279,7 +279,7 @@ fn[A : ScoreValue, B] EvalContext::fast_doc(
   scale : @pattern.TimeScale,
 ) -> Evaluated[B] raise @pattern.PatternDocError {
   let factor = scale.factor()
-  let params = "\{factor.numerator()}:\{factor.denominator()}"
+  let params = "\{factor.numerator}:\{factor.denominator}"
   let seed = if A::is_exact() {
     compose_seed("fast", [item], params~)
   } else {
@@ -385,7 +385,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
     Fast(item, scale) => self.fast_doc(item, scale)
     Slow(item, scale) => {
       let factor = scale.factor()
-      let params = "\{factor.numerator()}:\{factor.denominator()}"
+      let params = "\{factor.numerator}:\{factor.denominator}"
       let seed = if A::is_exact() {
         compose_seed("slow", [item], params~)
       } else {
@@ -399,7 +399,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       )
     }
     Iter(item, cycles) => {
-      let params = "\{cycles.count()}"
+      let params = "\{cycles.count}"
       let seed = if A::is_exact() {
         compose_seed("iter", [item], params~)
       } else {
@@ -413,7 +413,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       )
     }
     LoopCycle(item, span) => {
-      let params = "\{span.start}:\{span.cycles.count()}"
+      let params = "\{span.start}:\{span.cycles.count}"
       let seed = if A::is_exact() {
         compose_seed("loopCycle", [item], params~)
       } else {
@@ -484,7 +484,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
         item
       }
     Every(left, right, cycles) => {
-      let params = "\{cycles.count()}"
+      let params = "\{cycles.count}"
       let key = branch_key("every", left.key, right.key, params~)
       Evaluated::Evaluated(
         left.doc.every(
@@ -1576,7 +1576,7 @@ fn PatternExpr::each_heard_sample_impl(
               collect_heard(child, outer)
             }
           Combine(Every(base, changed, cycles)) if !outer.has_time_transform => {
-            if cycles.count() != 1 {
+            if cycles.count != 1 {
               collect_heard(base, outer)
             }
             collect_heard(changed, outer)

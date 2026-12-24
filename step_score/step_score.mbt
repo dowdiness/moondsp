@@ -32,7 +32,7 @@ fn GridShape::checked(
   steps_per_cycle : Int32,
   cycles : @time.CycleCount,
 ) -> GridShape raise GridError {
-  let slots = steps_per_cycle.to_int64() * cycles.count().to_int64()
+  let slots = steps_per_cycle.to_int64() * cycles.count.to_int64()
   guard slots <= MAX_STEPS.to_int64() else {
     raise SlotLimitExceeded(slots, MAX_STEPS)
   }
@@ -62,7 +62,7 @@ fn GridShape::from_slots(
 
 ///|
 pub fn GridShape::slot_count(self : GridShape) -> Int32 {
-  self.steps_per_cycle * self.cycles.count()
+  self.steps_per_cycle * self.cycles.count
 }
 
 ///|
@@ -118,5 +118,5 @@ pub fn StepScore::sounds(self : StepScore) -> ArrayView[@sound.Sound?] {
 pub fn StepScore::to_steps(self : StepScore) -> @transport.Steps[@sound.Sound] {
   // A validated grid has 1..64 slots and divides evenly into cycles.
   // Its reduced rate is steps_per_cycle / 1, also within transport bounds.
-  try! @transport.Steps::over(self.sounds[:], cycles=self.shape.cycles.count())
+  try! @transport.Steps::over(self.sounds[:], cycles=self.shape.cycles.count)
 }

@@ -92,12 +92,7 @@ test "extended chords and slash chords compose with rhythmic modifiers" {
   for event in cycle0 {
     @debug.assert_eq(
       event.whole,
-      Some(
-        @pattern.TimeSpan(
-          @time.Rational::from_int(0),
-          @time.Rational::from_int(2),
-        ),
-      ),
+      Some(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(2))),
     )
   }
 
@@ -108,12 +103,7 @@ test "extended chords and slash chords compose with rhythmic modifiers" {
   for event in plain_cycle0 {
     @debug.assert_eq(
       event.whole,
-      Some(
-        @pattern.TimeSpan(
-          @time.Rational::from_int(0),
-          @time.Rational::from_int(2),
-        ),
-      ),
+      Some(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(2))),
     )
   }
 
@@ -122,7 +112,7 @@ test "extended chords and slash chords compose with rhythmic modifiers" {
   @debug.assert_eq(weighted.length(), 9)
   @debug.assert_eq(
     weighted[0].whole,
-    Some(@pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational(1L, 2L))),
+    Some(@time.Span(@time.Rational::from_int(0), @time.Rational(1L, 2L))),
   )
 
   let grouped = @mini.parse("chord(\"[Cm9 Bmaj9]\")").events()

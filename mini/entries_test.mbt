@@ -121,10 +121,7 @@ test "envelope seconds change content without stretching the source period" {
     shaped.entry_period().map(p => p.cycles()),
   )
   assert_false(base.same_content(shaped))
-  let arc = @pattern.TimeSpan(
-    @time.Rational::from_int(0),
-    @time.Rational::from_int(3),
-  )
+  let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(3))
   let original = base.query(arc)
   let events = shaped.query(arc)
   assert_eq(events.length(), original.length())
@@ -190,7 +187,7 @@ impl @feat.Enumerable for SilentStackCase with fn enumerate() {
 test "a transformed silent layer leaves its stacked sibling playing" {
   @feat.small_check_error(
     (c : SilentStackCase) => {
-      let arc = @pattern.TimeSpan(
+      let arc = @time.Span(
         @time.Rational::from_int(0),
         @time.Rational::from_int(c.cycles),
       )

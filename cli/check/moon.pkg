@@ -11,11 +11,13 @@ import {
 
 import {
   "dowdiness/moondsp/scheduler",
+  "dowdiness/moondsp/time",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "test"
 
 import {
+  "dowdiness/moondsp/time",
   "moonbitlang/core/json",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/core/set",

@@ -16,7 +16,7 @@ pub const MAX_PERIOD : Int64 = 1024L
 
 ///|
 pub fn Period::Period(cycles : @time.Rational) -> Period raise InvalidPeriod {
-  guard cycles.numerator() > 0L else { raise InvalidPeriod(cycles) }
+  guard cycles.numerator > 0L else { raise InvalidPeriod(cycles) }
   { cycles, }
 }
 

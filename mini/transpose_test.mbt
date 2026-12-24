@@ -4,10 +4,7 @@ fn transpose_query(
   cycles~ : Int32 = 1,
 ) -> Array[@pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin]] raise {
   draft_snapshot(@mini.Draft(source)).query(
-    @pattern.TimeSpan(
-      @time.Rational::from_int(0),
-      @time.Rational::from_int(cycles),
-    ),
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(cycles)),
   )
 }
 
@@ -120,7 +117,7 @@ test "transpose preserves source highlighting origins on original notes" {
   let src = "let hook = note(\"C4 E4\"); hook.transpose(3)"
   let draft = @mini.Draft(src)
   let events = draft_snapshot(draft).query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   assert_eq(events.length(), 2)
   for ev in events {

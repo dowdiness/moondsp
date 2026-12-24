@@ -436,11 +436,7 @@ fn BusSignal::eval_at(
     Once(f, _) => @control.ControlValue(f(signal_time(age, age_before)))
     Entered(child, entry) => {
       let elapsed = t.copy()
-      guard elapsed.try_shift(
-        entry.numerator(),
-        entry.denominator(),
-        subtract=true,
-      ) else {
+      guard elapsed.try_shift(entry.numerator, entry.denominator, subtract=true) else {
         raise TimeOverflow
       }
       child.eval_at(t, before, elapsed, age_before)
@@ -470,7 +466,7 @@ fn BusSignal::eval_at(
       )
     }
     Every(n, plain, transformed) => {
-      let child = if cycle_at(t, before) % n.count().to_int64() == 0L {
+      let child = if cycle_at(t, before) % n.count.to_int64() == 0L {
         transformed
       } else {
         plain
@@ -595,7 +591,7 @@ pub fn ControlTrace::period(self : ControlTrace) -> Period? {
 pub fn ControlTrace::change_end(self : ControlTrace) -> @time.Rational? {
   match self.signal.signal_span() {
     Finite(end) | Mixed(end, _) =>
-      Some(if end.numerator() > 0L { end } else { @time.Rational::from_int(0) })
+      Some(if end.numerator > 0L { end } else { @time.Rational::from_int(0) })
     Constant | Periodic(_) | Unbounded => None
   }
 }
@@ -817,13 +813,13 @@ fn BusSignal::has_once(self : BusSignal) -> Bool {
 fn BusSignal::delayed(self : BusSignal, delay : @time.Rational) -> BusSignal {
   match self {
     Entered(child, _) =>
-      if delay.numerator() == 0L {
+      if delay.numerator == 0L {
         child
       } else {
         Entered(child, delay)
       }
     _ =>
-      if delay.numerator() != 0L && self.has_once() {
+      if delay.numerator != 0L && self.has_once() {
         Entered(self, delay)
       } else {
         self

@@ -638,8 +638,16 @@ fn probe_rational() -> Double {
       common.to_double() +
       acc.floor().to_double() +
       acc.ceil().to_double() +
+      acc.fract().to_double() +
       Compare::compare(acc, half).to_double() +
       Compare::compare(acc, wide_diff).to_double()
+    let span = @time.Span(half, acc + @time.Rational::from_int(2))
+    let shifted = span.shift(step) catch { _ => span }
+    let len = shifted.length() catch { _ => half }
+    sum = sum + len.to_double()
+    if !shifted.is_empty() && shifted.contains(shifted.start) {
+      sum = sum + shifted.start.to_double()
+    }
   }
   sum
 }

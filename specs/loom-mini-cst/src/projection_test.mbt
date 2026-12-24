@@ -90,8 +90,8 @@ fn projection_boundary_mini_draft_snapshot(
 }
 
 ///|
-fn projection_boundary_one_cycle() -> @pattern.TimeSpan {
-  @pattern.TimeSpan(
+fn projection_boundary_one_cycle() -> @time.Span {
+  @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
@@ -154,8 +154,8 @@ fn projection_boundary_assert_matches_mini_doc(input : String) -> Unit {
 /// `slow`/`fast` factors the mini corpus uses, identical on both oracle and loom
 /// sides (apples-to-apples). Widen HERE, not per input, if a corpus case needs a
 /// longer period (Phase 2 plan, Orchestrator resolution 1).
-fn projection_boundary_parity_window() -> @pattern.TimeSpan {
-  @pattern.TimeSpan(
+fn projection_boundary_parity_window() -> @time.Span {
+  @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(8),
   )
@@ -166,8 +166,8 @@ fn projection_boundary_parity_window() -> @pattern.TimeSpan {
 priv struct BoundaryEvent {
   id : String
   control : Map[String, Double]
-  whole : @pattern.TimeSpan?
-  part : @pattern.TimeSpan
+  whole : @time.Span?
+  part : @time.Span
 }
 
 ///|

@@ -20,13 +20,13 @@ let query_probe : QueryProbe = { open: 0, deepest: 0, largest: 0L, }
 let query_work : Ref[Int64] = Ref(0L)
 
 ///|
-fn probe_query_opened(arc : TimeSpan) -> Unit {
+fn probe_query_opened(arc : @time.Span) -> Unit {
   let probe = query_probe
   probe.open += 1
   probe.deepest = probe.deepest.max(probe.open)
   probe.largest = probe.largest
-    .max(rational_size(arc.begin))
-    .max(rational_size(arc.end_))
+    .max(rational_size(arc.start))
+    .max(rational_size(arc.end))
 }
 
 ///|
@@ -44,5 +44,5 @@ fn probe_fold_steps(steps : Int64) -> Unit {
 /// The larger of the numerator's magnitude and the denominator: how large
 /// the exact time is.
 fn rational_size(r : @time.Rational) -> Int64 {
-  r.numerator().abs().max(r.denominator())
+  r.numerator.abs().max(r.denominator)
 }

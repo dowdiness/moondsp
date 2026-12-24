@@ -12,7 +12,7 @@ priv struct SweepPoint {
 /// the window straddling a seam when r = 0. Copies saturate at
 /// `COST_LIMIT`, like any `Cost`. The view is valid during the call.
 fn arrangement_windows(
-  parts : Array[@pattern.TimeSpan],
+  parts : Array[@time.Span],
   duration : @time.Rational,
   repeating : Bool,
   width : @time.Rational,
@@ -39,10 +39,10 @@ fn arrangement_windows(
   for part, span in parts {
     for lap in 0..<(if repeating { 2 } else { 1 }) {
       let shift = if lap == 0 { zero } else { duration }
-      let start = span.begin.add_checked(shift) catch {
+      let start = span.start.add_checked(shift) catch {
         _ => raise magnitude_limit_error()
       }
-      let stop = span.end_.add_checked(shift) catch {
+      let stop = span.end.add_checked(shift) catch {
         _ => raise magnitude_limit_error()
       }
       let open = if start <= residual {
@@ -108,31 +108,31 @@ fn arrangement_windows(
 /// report that overlap (`cycles start..end`); when they only meet across a
 /// seam or repeat boundary, report `[at, at + width)`.
 fn peak_cycle_window(
-  spans : Array[@pattern.TimeSpan],
+  spans : Array[@time.Span],
   active : ArrayView[Int32],
   at : @time.Rational,
   width : @time.Rational,
-) -> CycleWindow {
+) -> @time.Span {
   let mut overlap_start : @time.Rational? = None
   let mut overlap_end : @time.Rational? = None
   for i, count in active {
     if count > 0 {
       let span = spans[i]
       overlap_start = match overlap_start {
-        None => Some(span.begin)
-        Some(prev) => Some(if span.begin > prev { span.begin } else { prev })
+        None => Some(span.start)
+        Some(prev) => Some(if span.start > prev { span.start } else { prev })
       }
       overlap_end = match overlap_end {
-        None => Some(span.end_)
-        Some(prev) => Some(if span.end_ < prev { span.end_ } else { prev })
+        None => Some(span.end)
+        Some(prev) => Some(if span.end < prev { span.end } else { prev })
       }
     }
   }
   match (overlap_start, overlap_end) {
-    (Some(start), Some(end)) if start < end => CycleWindow(start~, end~)
+    (Some(start), Some(end)) if start < end => @time.Span(start, end)
     _ => {
       let end = at.add_checked(width) catch { _ => at }
-      CycleWindow(start=at, end~)
+      @time.Span(at, end)
     }
   }
 }

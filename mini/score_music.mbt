@@ -24,9 +24,7 @@ fn MusicGraph::scaled(
   scale : @pattern.TimeScale,
 ) -> Int32 {
   let rate = scale.factor()
-  self.add(15, music_pair(rate.numerator()) + music_pair(rate.denominator()), [
-    id,
-  ])
+  self.add(15, music_pair(rate.numerator) + music_pair(rate.denominator), [id])
 }
 
 ///|

@@ -9,6 +9,15 @@ pub(all) suberror RationalError {
 }
 
 ///|
+pub impl Show for RationalError with fn output(self, logger) {
+  match self {
+    Overflow => logger.write_string("rational overflow")
+    DivisionByZero => logger.write_string("division by zero")
+    NonPositive => logger.write_string("non-positive rational")
+  }
+}
+
+///|
 /// Exact fraction for musical time backed by `Int64` numerator and denominator.
 ///
 /// Invariants:
@@ -22,20 +31,20 @@ pub(all) suberror RationalError {
 #valtype
 #derive(Eq, Hash)
 pub struct Rational {
-  priv num : Int64
-  priv den : Int64
+  numerator : Int64
+  denominator : Int64
 }
 
 ///|
 pub impl Show for Rational with fn output(self, logger) {
-  if self.num == 0L {
+  if self.numerator == 0L {
     logger.write_char('0')
-  } else if self.den == 1L {
-    Show::output(self.num, logger)
+  } else if self.denominator == 1L {
+    Show::output(self.numerator, logger)
   } else {
-    Show::output(self.num, logger)
+    Show::output(self.numerator, logger)
     logger.write_char('/')
-    Show::output(self.den, logger)
+    Show::output(self.denominator, logger)
   }
 }
 
@@ -60,21 +69,21 @@ fn Int64::unsigned_abs(self : Int64) -> UInt64 {
 
 ///|
 pub impl Compare for Rational with fn compare(self : Rational, other : Rational) -> Int32 {
-  if self.den == other.den {
-    return self.num.compare(other.num)
+  if self.denominator == other.denominator {
+    return self.numerator.compare(other.numerator)
   }
-  let left_sign = self.num.compare(0L)
-  let right_sign = other.num.compare(0L)
+  let left_sign = self.numerator.compare(0L)
+  let right_sign = other.numerator.compare(0L)
   if left_sign != right_sign {
     return left_sign.compare(right_sign)
   }
   let left_product = U128::from_product(
-    self.num.unsigned_abs(),
-    other.den.reinterpret_as_uint64(),
+    self.numerator.unsigned_abs(),
+    other.denominator.reinterpret_as_uint64(),
   )
   let right_product = U128::from_product(
-    other.num.unsigned_abs(),
-    self.den.reinterpret_as_uint64(),
+    other.numerator.unsigned_abs(),
+    self.denominator.reinterpret_as_uint64(),
   )
   let magnitude_order = left_product.compare(right_product)
   if left_sign < 0 {
@@ -94,10 +103,10 @@ const INT64_MIN_ABS_U64 : UInt64 = 9223372036854775808UL
 const INT64_MIN_I64 : Int64 = -9223372036854775808L
 
 ///|
-let rational_zero : Rational = { num: 0L, den: 1L, }
+let rational_zero : Rational = { numerator: 0L, denominator: 1L, }
 
 ///|
-let rational_one : Rational = { num: 1L, den: 1L, }
+let rational_one : Rational = { numerator: 1L, denominator: 1L, }
 
 ///|
 /// Private overflow sentinel (`den == 0` is impossible for any valid
@@ -105,7 +114,7 @@ let rational_one : Rational = { num: 1L, den: 1L, }
 /// of `Rational?` or `Rational raise RationalError` from internal helpers keeps
 /// native C zero-allocation (`#valtype`) AND avoids WasmGC `Result` boxing on
 /// non-raising hot paths. Never escapes any `pub` function.
-let rational_overflow : Rational = { num: 0L, den: 0L, }
+let rational_overflow : Rational = { numerator: 0L, denominator: 0L, }
 
 ///|
 priv enum SignOp {
@@ -143,10 +152,13 @@ fn pack_reduced(abs_num : UInt64, den : UInt64, is_negative : Bool) -> Rational 
   let signed_den = den.reinterpret_as_int64()
   if is_negative {
     guard abs_num <= INT64_MIN_ABS_U64 else { return rational_overflow }
-    { num: (0UL - abs_num).reinterpret_as_int64(), den: signed_den, }
+    {
+      numerator: (0UL - abs_num).reinterpret_as_int64(),
+      denominator: signed_den,
+    }
   } else {
     guard abs_num <= INT64_MAX_U64 else { return rational_overflow }
-    { num: abs_num.reinterpret_as_int64(), den: signed_den, }
+    { numerator: abs_num.reinterpret_as_int64(), denominator: signed_den, }
   }
 }
 
@@ -156,7 +168,7 @@ fn reduce_nonzero_denominator(
   denominator : Int64,
 ) -> Rational {
   guard numerator != 0L else { return rational_zero }
-  guard denominator != 1L else { return { num: numerator, den: 1L, } }
+  guard denominator != 1L else { return { numerator, denominator: 1L, } }
   let abs_num = numerator.unsigned_abs()
   let abs_den = denominator.unsigned_abs()
   let common = gcd_u64(abs_num, abs_den)
@@ -179,9 +191,14 @@ pub fn Rational::one() -> Rational {
 }
 
 ///|
+pub impl Default for Rational with fn default() -> Rational {
+  rational_zero
+}
+
+///|
 /// Construct a whole-number `Rational` (`value / 1`) without GCD reduction.
 pub fn Rational::from_int64(value : Int64) -> Rational {
-  { num: value, den: 1L, }
+  { numerator: value, denominator: 1L, }
 }
 
 ///|
@@ -199,7 +216,7 @@ pub fn Rational::checked(
 ) -> Rational raise RationalError {
   guard denominator != 0L else { raise DivisionByZero }
   let result = reduce_nonzero_denominator(numerator, denominator)
-  guard result.den != 0L else { raise Overflow }
+  guard result.denominator != 0L else { raise Overflow }
   result
 }
 
@@ -210,50 +227,40 @@ pub fn Rational::checked(
 pub fn Rational::Rational(numerator : Int64, denominator : Int64) -> Rational {
   guard denominator != 0L else { panic() }
   let result = reduce_nonzero_denominator(numerator, denominator)
-  guard result.den != 0L else { panic() }
+  guard result.denominator != 0L else { panic() }
   result
 }
 
 ///|
-pub fn Rational::numerator(self : Rational) -> Int64 {
-  self.num
-}
-
-///|
-pub fn Rational::denominator(self : Rational) -> Int64 {
-  self.den
-}
-
-///|
 pub fn Rational::is_zero(self : Rational) -> Bool {
-  self.num == 0L
+  self.numerator == 0L
 }
 
 ///|
 pub fn Rational::is_positive(self : Rational) -> Bool {
-  self.num > 0L
+  self.numerator > 0L
 }
 
 ///|
 pub fn Rational::is_negative(self : Rational) -> Bool {
-  self.num < 0L
+  self.numerator < 0L
 }
 
 ///|
 pub fn Rational::is_integer(self : Rational) -> Bool {
-  self.den == 1L
+  self.denominator == 1L
 }
 
 ///|
 pub fn Rational::to_double(self : Rational) -> Double {
-  self.num.to_double() / self.den.to_double()
+  self.numerator.to_double() / self.denominator.to_double()
 }
 
 ///|
 pub fn Rational::floor(self : Rational) -> Int64 {
-  guard self.den != 1L else { return self.num }
-  let quotient = self.num / self.den
-  if self.num % self.den < 0L {
+  guard self.denominator != 1L else { return self.numerator }
+  let quotient = self.numerator / self.denominator
+  if self.numerator % self.denominator < 0L {
     quotient - 1L
   } else {
     quotient
@@ -262,9 +269,9 @@ pub fn Rational::floor(self : Rational) -> Int64 {
 
 ///|
 pub fn Rational::ceil(self : Rational) -> Int64 {
-  guard self.den != 1L else { return self.num }
-  let quotient = self.num / self.den
-  if self.num % self.den > 0L {
+  guard self.denominator != 1L else { return self.numerator }
+  let quotient = self.numerator / self.denominator
+  if self.numerator % self.denominator > 0L {
     quotient + 1L
   } else {
     quotient
@@ -272,8 +279,22 @@ pub fn Rational::ceil(self : Rational) -> Int64 {
 }
 
 ///|
+/// Fractional cycle phase in `[0, 1)`, satisfying
+/// `self == Rational::from_int64(self.floor()) + self.fract()`.
+pub fn Rational::fract(self : Rational) -> Rational {
+  guard self.denominator != 1L else { return rational_zero }
+  let remainder = self.numerator % self.denominator
+  let phase = if remainder < 0L {
+    remainder + self.denominator
+  } else {
+    remainder
+  }
+  { numerator: phase, denominator: self.denominator, }
+}
+
+///|
 pub fn Rational::abs(self : Rational) -> Rational {
-  if self.num < 0L {
+  if self.numerator < 0L {
     -self
   } else {
     self
@@ -282,33 +303,33 @@ pub fn Rational::abs(self : Rational) -> Rational {
 
 ///|
 pub fn Rational::neg_checked(self : Rational) -> Rational raise RationalError {
-  guard self.num != INT64_MIN_I64 else { raise Overflow }
-  { num: -self.num, den: self.den, }
+  guard self.numerator != INT64_MIN_I64 else { raise Overflow }
+  { numerator: -self.numerator, denominator: self.denominator, }
 }
 
 ///|
 pub fn Rational::reciprocal_checked(
   self : Rational,
 ) -> Rational raise RationalError {
-  guard self.num != 0L else { raise DivisionByZero }
+  guard self.numerator != 0L else { raise DivisionByZero }
   let result = pack_reduced(
-    self.den.reinterpret_as_uint64(),
-    self.num.unsigned_abs(),
-    self.num < 0L,
+    self.denominator.reinterpret_as_uint64(),
+    self.numerator.unsigned_abs(),
+    self.numerator < 0L,
   )
-  guard result.den != 0L else { raise Overflow }
+  guard result.denominator != 0L else { raise Overflow }
   result
 }
 
 ///|
 pub fn Rational::reciprocal(self : Rational) -> Rational {
-  guard self.num != 0L else { panic() }
+  guard self.numerator != 0L else { panic() }
   let result = pack_reduced(
-    self.den.reinterpret_as_uint64(),
-    self.num.unsigned_abs(),
-    self.num < 0L,
+    self.denominator.reinterpret_as_uint64(),
+    self.numerator.unsigned_abs(),
+    self.numerator < 0L,
   )
-  guard result.den != 0L else { panic() }
+  guard result.denominator != 0L else { panic() }
   result
 }
 
@@ -352,27 +373,27 @@ fn combine_fractions(
   right : Rational,
   op : SignOp,
 ) -> Rational {
-  guard right.num != 0L else { return left }
-  if left.num == 0L {
+  guard right.numerator != 0L else { return left }
+  if left.numerator == 0L {
     return match op {
       Add => right
       Subtract =>
-        if right.num == INT64_MIN_I64 {
+        if right.numerator == INT64_MIN_I64 {
           rational_overflow
         } else {
-          { num: -right.num, den: right.den, }
+          { numerator: -right.numerator, denominator: right.denominator, }
         }
     }
   }
-  let left_negative = left.num < 0L
+  let left_negative = left.numerator < 0L
   let right_negative = match op {
-    Add => right.num < 0L
-    Subtract => right.num > 0L
+    Add => right.numerator < 0L
+    Subtract => right.numerator > 0L
   }
-  let left_num = left.num.unsigned_abs()
-  let right_num = right.num.unsigned_abs()
-  let left_den = left.den.reinterpret_as_uint64()
-  let right_den = right.den.reinterpret_as_uint64()
+  let left_num = left.numerator.unsigned_abs()
+  let right_num = right.numerator.unsigned_abs()
+  let left_den = left.denominator.reinterpret_as_uint64()
+  let right_den = right.denominator.reinterpret_as_uint64()
   let (common_den, reduced_left_den, left_term, right_term) = if left_den ==
     right_den {
     (
@@ -466,28 +487,30 @@ fn cross_cancel_product(
 
 ///|
 fn mul_raw(left : Rational, right : Rational) -> Rational {
-  guard left.num != 0L && right.num != 0L else { return rational_zero }
-  guard !(right.num == 1L && right.den == 1L) else { return left }
-  guard !(left.num == 1L && left.den == 1L) else { return right }
+  guard left.numerator != 0L && right.numerator != 0L else {
+    return rational_zero
+  }
+  guard !(right.numerator == 1L && right.denominator == 1L) else { return left }
+  guard !(left.numerator == 1L && left.denominator == 1L) else { return right }
   cross_cancel_product(
-    left.num.unsigned_abs(),
-    left.den.reinterpret_as_uint64(),
-    right.num.unsigned_abs(),
-    right.den.reinterpret_as_uint64(),
-    (left.num < 0L) != (right.num < 0L),
+    left.numerator.unsigned_abs(),
+    left.denominator.reinterpret_as_uint64(),
+    right.numerator.unsigned_abs(),
+    right.denominator.reinterpret_as_uint64(),
+    (left.numerator < 0L) != (right.numerator < 0L),
   )
 }
 
 ///|
 fn div_nonzero_raw(left : Rational, right : Rational) -> Rational {
-  guard left.num != 0L else { return rational_zero }
-  guard !(right.num == 1L && right.den == 1L) else { return left }
+  guard left.numerator != 0L else { return rational_zero }
+  guard !(right.numerator == 1L && right.denominator == 1L) else { return left }
   cross_cancel_product(
-    left.num.unsigned_abs(),
-    left.den.reinterpret_as_uint64(),
-    right.den.reinterpret_as_uint64(),
-    right.num.unsigned_abs(),
-    (left.num < 0L) != (right.num < 0L),
+    left.numerator.unsigned_abs(),
+    left.denominator.reinterpret_as_uint64(),
+    right.denominator.reinterpret_as_uint64(),
+    right.numerator.unsigned_abs(),
+    (left.numerator < 0L) != (right.numerator < 0L),
   )
 }
 
@@ -497,7 +520,7 @@ pub fn Rational::add_checked(
   other : Rational,
 ) -> Rational raise RationalError {
   let result = combine_fractions(self, other, Add)
-  guard result.den != 0L else { raise Overflow }
+  guard result.denominator != 0L else { raise Overflow }
   result
 }
 
@@ -507,7 +530,7 @@ pub fn Rational::sub_checked(
   other : Rational,
 ) -> Rational raise RationalError {
   let result = combine_fractions(self, other, Subtract)
-  guard result.den != 0L else { raise Overflow }
+  guard result.denominator != 0L else { raise Overflow }
   result
 }
 
@@ -517,7 +540,7 @@ pub fn Rational::mul_checked(
   other : Rational,
 ) -> Rational raise RationalError {
   let result = mul_raw(self, other)
-  guard result.den != 0L else { raise Overflow }
+  guard result.denominator != 0L else { raise Overflow }
   result
 }
 
@@ -526,45 +549,45 @@ pub fn Rational::div_checked(
   self : Rational,
   other : Rational,
 ) -> Rational raise RationalError {
-  guard other.num != 0L else { raise DivisionByZero }
+  guard other.numerator != 0L else { raise DivisionByZero }
   let result = div_nonzero_raw(self, other)
-  guard result.den != 0L else { raise Overflow }
+  guard result.denominator != 0L else { raise Overflow }
   result
 }
 
 ///|
 pub impl Add for Rational with fn add(self : Rational, other : Rational) -> Rational {
   let result = combine_fractions(self, other, Add)
-  guard result.den != 0L else { panic() }
+  guard result.denominator != 0L else { panic() }
   result
 }
 
 ///|
 pub impl Sub for Rational with fn sub(self : Rational, other : Rational) -> Rational {
   let result = combine_fractions(self, other, Subtract)
-  guard result.den != 0L else { panic() }
+  guard result.denominator != 0L else { panic() }
   result
 }
 
 ///|
 pub impl Mul for Rational with fn mul(self : Rational, other : Rational) -> Rational {
   let result = mul_raw(self, other)
-  guard result.den != 0L else { panic() }
+  guard result.denominator != 0L else { panic() }
   result
 }
 
 ///|
 pub impl Div for Rational with fn div(self : Rational, other : Rational) -> Rational {
-  guard other.num != 0L else { panic() }
+  guard other.numerator != 0L else { panic() }
   let result = div_nonzero_raw(self, other)
-  guard result.den != 0L else { panic() }
+  guard result.denominator != 0L else { panic() }
   result
 }
 
 ///|
 pub impl Neg for Rational with fn neg(self : Rational) -> Rational {
-  guard self.num != INT64_MIN_I64 else { panic() }
-  { num: -self.num, den: self.den, }
+  guard self.numerator != INT64_MIN_I64 else { panic() }
+  { numerator: -self.numerator, denominator: self.denominator, }
 }
 
 ///|
@@ -574,10 +597,10 @@ pub fn Rational::lcm(
   self : Rational,
   other : Rational,
 ) -> Rational raise RationalError {
-  guard self.num > 0L && other.num > 0L else { raise NonPositive }
+  guard self.numerator > 0L && other.numerator > 0L else { raise NonPositive }
   // For reduced fractions, lcm(p/q, r/s) = lcm(p, r) / gcd(q, s).
-  let left_num = self.num.reinterpret_as_uint64()
-  let right_num = other.num.reinterpret_as_uint64()
+  let left_num = self.numerator.reinterpret_as_uint64()
+  let right_num = other.numerator.reinterpret_as_uint64()
   let common_num = gcd_u64(left_num, right_num)
   let scaled_left = if common_num == 1UL {
     left_num
@@ -589,11 +612,11 @@ pub fn Rational::lcm(
     raise Overflow
   }
   let common_den = gcd_u64(
-    self.den.reinterpret_as_uint64(),
-    other.den.reinterpret_as_uint64(),
+    self.denominator.reinterpret_as_uint64(),
+    other.denominator.reinterpret_as_uint64(),
   )
   {
-    num: (scaled_left * right_num).reinterpret_as_int64(),
-    den: common_den.reinterpret_as_int64(),
+    numerator: (scaled_left * right_num).reinterpret_as_int64(),
+    denominator: common_den.reinterpret_as_int64(),
   }
 }

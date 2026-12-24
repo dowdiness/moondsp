@@ -28,7 +28,7 @@ fn TimeMap::scaled(scale : TimeScale) -> TimeMap {
 ///|
 /// `iter(cycles)`, or `None` when `cycles == 1` (identity).
 fn TimeMap::rotate(cycles : @time.CycleCount) -> TimeMap? {
-  if cycles.count() == 1 {
+  if cycles.count == 1 {
     None
   } else {
     Some(RotateCycles(cycles))
@@ -64,7 +64,7 @@ fn TimeTransform::time_map(self : TimeTransform) -> TimeMap {
 ///|
 fn position(t : @time.Rational) -> @clock_grid.Position {
   let result = @clock_grid.Position()
-  result.set(t.numerator(), t.denominator())
+  result.set(t.numerator, t.denominator)
   result
 }
 
@@ -163,7 +163,7 @@ fn TimeMap::segment_at(
     Affine(at) => Placed(at)
     MirrorCycles => Reflected(anchor~)
     RotateCycles(cycles) => {
-      let n = cycles.count().to_int64()
+      let n = cycles.count.to_int64()
       Scaled(
         rate_num=n,
         rate_den=n,
@@ -178,7 +178,7 @@ fn TimeMap::segment_at(
         offset=@clock_grid.loop_offset(
           anchor,
           span.start.to_int64(),
-          span.cycles.count().to_int64(),
+          span.cycles.count.to_int64(),
         ),
         anchor~,
       )
@@ -227,17 +227,17 @@ fn TimeSegment::convert_position(
       let origin = at.origin
       if to is Parent {
         t.try_retime(
-          rate_num=r.denominator(),
-          rate_den=r.numerator(),
+          rate_num=r.denominator,
+          rate_den=r.numerator,
           offset=0L,
           anchor=0L,
         ) &&
-        t.try_shift(origin.numerator(), origin.denominator(), subtract=false)
+        t.try_shift(origin.numerator, origin.denominator, subtract=false)
       } else {
-        t.try_shift(origin.numerator(), origin.denominator(), subtract=true) &&
+        t.try_shift(origin.numerator, origin.denominator, subtract=true) &&
         t.try_retime(
-          rate_num=r.numerator(),
-          rate_den=r.denominator(),
+          rate_num=r.numerator,
+          rate_den=r.denominator,
           offset=0L,
           anchor=0L,
         )
@@ -250,17 +250,17 @@ fn TimeSegment::convert_position(
 ///|
 fn TimeSegment::convert_span(
   self : TimeSegment,
-  span : TimeSpan,
+  span : @time.Span,
   to~ : PatternClock,
-) -> TimeSpan raise QueryError {
-  let a = position(span.begin)
-  let b = position(span.end_)
+) -> @time.Span raise QueryError {
+  let a = position(span.start)
+  let b = position(span.end)
   self.convert_position(a, to~)
   self.convert_position(b, to~)
   if self is Reflected(..) {
-    TimeSpan(as_rational(b), as_rational(a))
+    @time.Span(as_rational(b), as_rational(a))
   } else {
-    TimeSpan(as_rational(a), as_rational(b))
+    @time.Span(as_rational(a), as_rational(b))
   }
 }
 
@@ -292,7 +292,7 @@ fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
 fn[A] append_mapped_events(
   result : Array[Event[A]],
   child : Pat[A],
-  span : TimeSpan,
+  span : @time.Span,
   segment : TimeSegment,
 ) -> Unit raise QueryError {
   let base = result.length()
@@ -326,33 +326,33 @@ fn slot_boundary(
 fn[A] TimeMap::query_into(
   self : TimeMap,
   children : Array[Pat[A]],
-  arc : TimeSpan,
+  arc : @time.Span,
   result : Array[Event[A]],
 ) -> Unit raise QueryError {
   if self is Affine(at) {
     return append_mapped_events(result, children[0], arc, at.segment())
   }
-  let mut cycle = arc.begin.floor()
-  while arc.end_ > @time.Rational::from_int64(cycle) {
+  let mut cycle = arc.start.floor()
+  while arc.end > @time.Rational::from_int64(cycle) {
     let next = cycle + 1L
-    let span = TimeSpan(@time.Rational(cycle, 1L), @time.Rational(next, 1L))
-    if span.intersect(arc) is Some(overlap) {
+    let span = @time.Span(@time.Rational(cycle, 1L), @time.Rational(next, 1L))
+    if span.overlap(arc) is Some(overlap) {
       match self {
         Slots(bounds) => {
           let total = bounds[bounds.length() - 1]
-          let first = self.slot_at(position(overlap.begin), false)
-          let last = self.slot_at(position(overlap.end_), true)
-          let mut lo = overlap.begin
+          let first = self.slot_at(position(overlap.start), false)
+          let last = self.slot_at(position(overlap.end), true)
+          let mut lo = overlap.start
           for slot in first..<=last {
             let hi = if slot == last {
-              overlap.end_
+              overlap.end
             } else {
               slot_boundary(cycle, bounds[slot + 1], total)
             }
             append_mapped_events(
               result,
               children[slot],
-              TimeSpan(lo, hi),
+              @time.Span(lo, hi),
               self.segment_at(cycle, slot),
             )
             lo = hi
@@ -360,19 +360,19 @@ fn[A] TimeMap::query_into(
         }
         ScrambleSlots(scramble) => {
           let total = scramble.slots.to_int64()
-          let first = self.slot_at(position(overlap.begin), false)
-          let last = self.slot_at(position(overlap.end_), true)
-          let mut lo = overlap.begin
+          let first = self.slot_at(position(overlap.start), false)
+          let last = self.slot_at(position(overlap.end), true)
+          let mut lo = overlap.start
           for slot in first..<=last {
             let hi = if slot == last {
-              overlap.end_
+              overlap.end
             } else {
               slot_boundary(cycle, (slot + 1).to_int64(), total)
             }
             append_mapped_events(
               result,
               children[0],
-              TimeSpan(lo, hi),
+              @time.Span(lo, hi),
               self.segment_at(cycle, slot),
             )
             lo = hi
@@ -433,7 +433,7 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
       // Document transforms are rates. Placement is applied after lowering.
       let scale = at.rate.factor
       let child = children[0]
-      let growth = scale.numerator().max(scale.denominator()).to_double()
+      let growth = scale.numerator.max(scale.denominator).to_double()
       NodeCost::{
         events: child.events.mapped(scale, rational_zero),
         work: child.work.mapped(scale, rational_zero),
@@ -456,7 +456,7 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
       }
     }
     RotateCycles(cycles) => {
-      let n = cycles.count()
+      let n = cycles.count
       let unit = @time.Rational::from_int(1)
       let shift = @time.Rational(1L, n.to_int64())
       let child = children[0]
@@ -519,13 +519,12 @@ fn TimeMap::slot_cost(
 fn TimeMap::signal_magnitude_growth(self : TimeMap) -> Double {
   match self {
     Affine(at) =>
-      at.rate.factor
-      .numerator()
-      .max(at.rate.factor.denominator())
-      .max(at.origin.denominator())
+      at.rate.factor.numerator
+      .max(at.rate.factor.denominator)
+      .max(at.origin.denominator)
       .to_double()
     MirrorCycles | LoopCycles(_) => 1.0
-    RotateCycles(cycles) => cycles.count().to_double()
+    RotateCycles(cycles) => cycles.count.to_double()
     ScrambleSlots(scramble) => scramble.slots.to_double()
     Slots(bounds) => bounds[bounds.length() - 1].to_double()
   }

@@ -15,7 +15,7 @@ test "sequence: single pattern produces 1 event compressed to full cycle" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: 0, end_: 1 }
+      #|[0, 1)
     ),
   )
 }
@@ -36,19 +36,19 @@ test "sequence: 3 patterns produce 3 events with correct values and thirds" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: 0, end_: 1/3 }
+      #|[0, 1/3)
     ),
   )
   inspect(
     events[1].part,
     content=(
-      #|{ begin: 1/3, end_: 2/3 }
+      #|[1/3, 2/3)
     ),
   )
   inspect(
     events[2].part,
     content=(
-      #|{ begin: 2/3, end_: 1 }
+      #|[2/3, 1)
     ),
   )
 }
@@ -197,19 +197,19 @@ test "euclid: (3,8) tresillo — 3 pulses at steps 0, 3, 6" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: 0, end_: 1/8 }
+      #|[0, 1/8)
     ),
   )
   inspect(
     events[1].part,
     content=(
-      #|{ begin: 3/8, end_: 1/2 }
+      #|[3/8, 1/2)
     ),
   )
   inspect(
     events[2].part,
     content=(
-      #|{ begin: 3/4, end_: 7/8 }
+      #|[3/4, 7/8)
     ),
   )
 }
@@ -223,31 +223,31 @@ test "euclid: (5,8) cinquillo — 5 pulses at steps 0, 2, 3, 5, 6" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: 0, end_: 1/8 }
+      #|[0, 1/8)
     ),
   )
   inspect(
     events[1].part,
     content=(
-      #|{ begin: 1/4, end_: 3/8 }
+      #|[1/4, 3/8)
     ),
   )
   inspect(
     events[2].part,
     content=(
-      #|{ begin: 3/8, end_: 1/2 }
+      #|[3/8, 1/2)
     ),
   )
   inspect(
     events[3].part,
     content=(
-      #|{ begin: 5/8, end_: 3/4 }
+      #|[5/8, 3/4)
     ),
   )
   inspect(
     events[4].part,
     content=(
-      #|{ begin: 3/4, end_: 7/8 }
+      #|[3/4, 7/8)
     ),
   )
 }
@@ -262,19 +262,19 @@ test "euclid: rotation=1 shifts (3,8) pulses left by one slot" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: 1/4, end_: 3/8 }
+      #|[1/4, 3/8)
     ),
   )
   inspect(
     events[1].part,
     content=(
-      #|{ begin: 5/8, end_: 3/4 }
+      #|[5/8, 3/4)
     ),
   )
   inspect(
     events[2].part,
     content=(
-      #|{ begin: 7/8, end_: 1 }
+      #|[7/8, 1)
     ),
   )
 }
@@ -423,7 +423,7 @@ test "degrade_by: split-arc query equivalent to single full-arc query" {
 ///|
 test "every(2, rev) on sequence — cycle 0 timing reversed, cycle 1 not" {
   // Pat::rev mirrors event *timing*, not array order. So we check the
-  // part.begin of the first array element: under rev cycle 0, the first
+  // part.start of the first array element: under rev cycle 0, the first
   // element's slot moves from [0, 1/3) to [2/3, 1).
   let p = @pattern.sequence([
     @pattern.Pat::pure(36),
@@ -436,7 +436,7 @@ test "every(2, rev) on sequence — cycle 0 timing reversed, cycle 1 not" {
   inspect(
     cyc0[0].part,
     content=(
-      #|{ begin: 2/3, end_: 1 }
+      #|[2/3, 1)
     ),
   )
   // Cycle 1: every does not fire — value 36 returns to slot [1, 4/3).
@@ -444,7 +444,7 @@ test "every(2, rev) on sequence — cycle 0 timing reversed, cycle 1 not" {
   inspect(
     cyc1[0].part,
     content=(
-      #|{ begin: 1, end_: 4/3 }
+      #|[1, 4/3)
     ),
   )
 }
@@ -472,14 +472,14 @@ test "filter_map: preserves event timing (whole and part spans unchanged)" {
   debug_inspect(
     events[0].whole,
     content=(
-      #|Some({ begin: 0, end_: 1 })
+      #|Some({ start: 0, end: 1 })
     ),
   )
   // part should be [0, 1)
   inspect(
     events[0].part,
     content=(
-      #|{ begin: 0, end_: 1 }
+      #|[0, 1)
     ),
   )
 }
@@ -512,10 +512,7 @@ test "Pat::ply validates PlyCount, preserves rests and continuous events" {
     Some(@pattern.ExceedsLimit(@pattern.PLY_COUNT_LIMIT + 1)),
   )
 
-  let arc = @pattern.TimeSpan(
-    @time.Rational::from_int(0),
-    @time.Rational::from_int(1),
-  )
+  let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
   let seq = @pattern.sequence([
     @pattern.Pat::pure("a"),
     @pattern.Pat::silence(),
@@ -531,12 +528,12 @@ test "Pat::ply validates PlyCount, preserves rests and continuous events" {
 
   let three = @pattern.PlyCount(3)
   assert_eq(seq.ply(three).query(arc).map(ev => ev.whole.unwrap()), [
-    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 9L)),
-    @pattern.TimeSpan(@time.Rational(1L, 9L), @time.Rational(2L, 9L)),
-    @pattern.TimeSpan(@time.Rational(2L, 9L), @time.Rational(1L, 3L)),
-    @pattern.TimeSpan(@time.Rational(2L, 3L), @time.Rational(7L, 9L)),
-    @pattern.TimeSpan(@time.Rational(7L, 9L), @time.Rational(8L, 9L)),
-    @pattern.TimeSpan(@time.Rational(8L, 9L), @time.Rational(1L, 1L)),
+    @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 9L)),
+    @time.Span(@time.Rational(1L, 9L), @time.Rational(2L, 9L)),
+    @time.Span(@time.Rational(2L, 9L), @time.Rational(1L, 3L)),
+    @time.Span(@time.Rational(2L, 3L), @time.Rational(7L, 9L)),
+    @time.Span(@time.Rational(7L, 9L), @time.Rational(8L, 9L)),
+    @time.Span(@time.Rational(8L, 9L), @time.Rational(1L, 1L)),
   ])
 
   // Continuous event (whole == None) passes through unchanged

@@ -191,11 +191,13 @@ REQUIRED_BY_TYPE = (
         "4time",
         "8Rational",
         (
-            "Rational", "floor", "ceil", "reciprocal", "lcm", "checked",
-            "add__checked", "sub__checked", "mul__checked", "div__checked",
-            "neg__checked", "reciprocal__checked",
+            "Rational", "floor", "ceil", "fract", "reciprocal", "lcm",
+            "checked", "add__checked", "sub__checked", "mul__checked",
+            "div__checked", "neg__checked", "reciprocal__checked",
         ),
     ),
+    # `Span::{length, shift}` are inlined into `probe_rational`,
+    # which is itself audited below.
 )
 
 NON_ALLOCATING = {
