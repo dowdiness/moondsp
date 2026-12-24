@@ -109,6 +109,7 @@ pub fn[K : Eq, S] VoicePool::note_following(Self[K], S, value~ : (S, K) -> @valu
 pub fn[K] VoicePool::note_off(Self[K], VoiceHandle) -> VoiceStatus
 pub fn[K] VoicePool::note_off_all(Self[K]) -> Unit
 pub fn[K : Eq, S] VoicePool::note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue, reader? : (S, K) -> ((Int64, Int64) -> @value.ControlValue)?) -> NoteOnResult
+pub fn[K] VoicePool::observe_voices(Self[K], ((VoiceSlice) -> Unit)?, slice~ : VoiceSlice) -> Unit
 pub fn[K] VoicePool::process(Self[K], output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView, duck_envelope? : ArrayView[Float]) -> Unit
 pub fn[K : Eq] VoicePool::set(Self[K], VoiceHandle, K, Double) -> VoiceStatus
 pub fn[K] VoicePool::set_body(Self[K], @graph.ParamHandle[K], Double) -> @graph.ControlStatus
@@ -135,6 +136,17 @@ pub fn[K] VoiceSelection::apply(Self[K], VoiceControlBatch[K]) -> VoiceStatus
 pub fn[K] VoiceSelection::clear(Self[K]) -> Unit
 pub fn[K] VoiceSelection::length(Self[K]) -> Int32
 pub fn[K] VoiceSelection::push(Self[K], VoiceHandle) -> VoiceStatus
+
+pub struct VoiceSlice {
+  mut slot : Int32
+  mut frames : Int32
+  mut reverb_send : Double
+  mut delay_send : Double
+  // private fields
+}
+pub fn VoiceSlice::VoiceSlice(@dsp.DspContext) -> Self
+pub fn VoiceSlice::left(Self, Int32) -> Float
+pub fn VoiceSlice::right(Self, Int32) -> Float
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceState {

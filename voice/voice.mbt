@@ -778,6 +778,69 @@ pub struct VoicePool[K] {
   /// Pre-allocated scratch buffers feeding `body` without audio-thread allocations.
   priv body_left : @dsp.AudioBuffer
   priv body_right : @dsp.AudioBuffer
+  /// Set while a host observes the voices.
+  priv mut tap : VoiceTap?
+}
+
+///|
+/// What one voice adds to the dry bus over one stretch of rendering: its audio
+/// after gain, pan and ducking, and the shares it sends to the reverb and the
+/// delay. A shared body, the effects and the master come after this point.
+/// Borrowed: the next voice overwrites it.
+pub struct VoiceSlice {
+  /// The voice's position in its pool.
+  mut slot : Int32
+  mut frames : Int32
+  mut reverb_send : Double
+  mut delay_send : Double
+  priv buffer : @dsp.StereoBuffer
+  /// All of `buffer`, made once because a view is a construction on Wasm-GC.
+  priv bus : MutStereoView
+}
+
+///|
+#internal(scheduler)
+pub fn VoiceSlice::VoiceSlice(context : DspContext) -> VoiceSlice {
+  let buffer = context.make_stereo_buffer()
+  {
+    slot: 0,
+    frames: 0,
+    reverb_send: 0.0,
+    delay_send: 0.0,
+    buffer,
+    bus: buffer.mut_view(end=context.block_size()),
+  }
+}
+
+///|
+/// The left sample at `index`, below `frames`. Always finite.
+pub fn VoiceSlice::left(self : VoiceSlice, index : Int32) -> Float {
+  self.buffer.left()[index]
+}
+
+///|
+/// The right sample at `index`, below `frames`. Always finite.
+pub fn VoiceSlice::right(self : VoiceSlice, index : Int32) -> Float {
+  self.buffer.right()[index]
+}
+
+///|
+priv struct VoiceTap {
+  slice : VoiceSlice
+  report : (VoiceSlice) -> Unit
+}
+
+///|
+/// Report to `observer` what each voice adds while `process` renders it, in
+/// `slice`, which pools that render in turn can share. `None` stops. The
+/// observer runs on the render path and must not allocate.
+#internal(scheduler)
+pub fn[K] VoicePool::observe_voices(
+  self : VoicePool[K],
+  observer : ((VoiceSlice) -> Unit)?,
+  slice~ : VoiceSlice,
+) -> Unit {
+  self.tap = observer.map(report => { slice, report, })
 }
 
 ///|
@@ -916,6 +979,7 @@ pub fn[K : Eq] VoicePool::VoicePool(
     body_onset,
     body_left: @dsp.AudioBuffer::filled(body_len),
     body_right: @dsp.AudioBuffer::filled(body_len),
+    tap: None,
   }
 }
 
@@ -1856,6 +1920,38 @@ pub fn[K] VoicePool::process(
         duck_envelope,
         duck_depth,
       )
+    }
+    if self.tap is Some({ slice, report, }) {
+      let left = slice.buffer.left()
+      let right = slice.buffer.right()
+      for i in 0..<sample_count {
+        left[i] = 0.0
+        right[i] = 0.0
+      }
+      mix_voice_into_bus(
+        input,
+        sample_count,
+        slice.bus,
+        left_gain,
+        right_gain,
+        1.0,
+        duck_envelope,
+        duck_depth,
+      )
+      // The pool counts and replaces these samples on its own bus.
+      for i in 0..<sample_count {
+        if !left[i].is_finite() {
+          left[i] = 0.0
+        }
+        if !right[i].is_finite() {
+          right[i] = 0.0
+        }
+      }
+      slice.slot = slot.index
+      slice.frames = sample_count
+      slice.reverb_send = frame.reverb_send
+      slice.delay_send = frame.delay_send
+      report(slice)
     }
     // Reclaim voices whose envelope has finished, whether in Release
     // or Active (e.g. sustain=0 decay completed). Without this check,

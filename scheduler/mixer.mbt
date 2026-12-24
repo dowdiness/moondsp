@@ -9,6 +9,8 @@ priv struct Mixer {
   duck_envelope : @moondsp.DuckEnvelope
   duck_trigger_pool : Int32?
   mut last_sanitized_count : Int32
+  /// Where the slice being rendered starts in the host's block.
+  mut offset : Int32
 }
 
 ///|
@@ -29,6 +31,7 @@ fn Mixer::Mixer(
     duck_envelope: @moondsp.DuckEnvelope::default(ctx.sample_rate()),
     duck_trigger_pool,
     last_sanitized_count: 0,
+    offset: 0,
   }
 }
 
@@ -93,6 +96,7 @@ fn Mixer::render_pools_slice(
   reverb_send : @moondsp.MutStereoView,
   delay_send : @moondsp.MutStereoView,
 ) -> Unit {
+  self.offset = offset
   let has_reverb = reverb_send.length() > 0
   let has_delay = delay_send.length() > 0
   let scratch_out = self.scratch_output.mut_view(end=count)

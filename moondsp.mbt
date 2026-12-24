@@ -148,6 +148,7 @@ pub using @voice {
   type VoicePoolError,
   type VoiceState,
   type VoiceSelection,
+  type VoiceSlice,
 }
 
 ///|

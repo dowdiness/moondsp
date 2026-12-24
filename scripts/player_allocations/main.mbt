@@ -8,6 +8,9 @@ let expected_state : Ref[@player.PlayState?] = Ref(None)
 let observed : Ref[Int32] = Ref(0)
 
 ///|
+let observed_voices : Ref[Int32] = Ref(0)
+
+///|
 fn count_onset(_sample : Int64, _event : @player.Onset) -> Unit {
   observed.val += 1
 }
@@ -26,12 +29,31 @@ fn count_signal(
 #export_name("reset_observed")
 pub fn reset_observed() -> Unit {
   observed.val = 0
+  observed_voices.val = 0
 }
 
 ///|
 #export_name("observed_count")
 pub fn observed_count() -> Int32 {
   observed.val
+}
+
+///|
+#export_name("observed_voice_count")
+pub fn observed_voice_count() -> Int32 {
+  observed_voices.val
+}
+
+///|
+/// Reading a sample keeps the whole report path live.
+fn count_voice(
+  _offset : Int32,
+  _onset : @player.Onset,
+  slice : @moondsp.VoiceSlice,
+) -> Unit {
+  if slice.frames > 0 && slice.left(0) == slice.left(0) {
+    observed_voices.val += 1
+  }
 }
 
 ///|
@@ -53,9 +75,11 @@ fn prepare(
   if observe {
     player.observe_onsets(Some(count_onset))
     player.observe_signals(Some(count_signal))
+    player.observe_voices(Some(count_voice))
   } else {
     player.observe_onsets(None)
     player.observe_signals(None)
+    player.observe_voices(None)
   }
   setup(player) catch {
     _ => abort("setup")
@@ -65,6 +89,7 @@ fn prepare(
   expected_state.val = Some(player.state())
   ignore(render_player(warm_up))
   observed.val = 0
+  observed_voices.val = 0
 }
 
 ///|

@@ -420,6 +420,27 @@ pub fn PatternScheduler::observe_dispatch(
 }
 
 ///|
+/// Report to `observer` what each sounding voice adds to the mix: where the
+/// slice starts in the block being rendered, the onset that started the voice,
+/// and the slice. The offset is not a transport position because the clock
+/// stands still while a finished score rings out.
+pub fn PatternScheduler::observe_voices(
+  self : PatternScheduler,
+  observer : ((Int32, Onset, @moondsp.VoiceSlice) -> Unit)?,
+) -> Unit {
+  let slice = @moondsp.VoiceSlice(self.ctx)
+  for i, pool in self.mix.pools {
+    let voices = self.compiled.voices[i]
+    pool.observe_voices(
+      observer.map(report => {
+        slice => report(self.mix.offset, voices[slice.slot].onset, slice)
+      }),
+      slice~,
+    )
+  }
+}
+
+///|
 priv struct NoteRow {
   onset : Onset
   span : @read.Span

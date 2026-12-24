@@ -739,6 +739,22 @@ pub fn Player::observe_onsets(
 }
 
 ///|
+/// Report to `observer` what each sounding voice adds to the mix as `process`
+/// renders it: where the slice starts in `output()`, the onset that started
+/// the voice, and its audio. A voice may give several slices per block. The
+/// audio includes the voice's gain, pan and ducking, but not its instrument's
+/// shared body, the room, the delay, the output gain or the master. Scores
+/// with no source identities are reported too. `None`, the default, reports
+/// nothing. The onset and the slice are borrowed for the call. The observer
+/// runs on the render path and must not allocate.
+pub fn Player::observe_voices(
+  self : Player,
+  observer : ((Int32, Onset, @moondsp.VoiceSlice) -> Unit)?,
+) -> Unit {
+  self.scheduler.observe_voices(observer)
+}
+
+///|
 /// Report to `observer`, at each block start, what every sounding voice reads
 /// from each authored signal it follows: the block's first sample, the
 /// signal's source atom, the time in cycles of the material that dispatched

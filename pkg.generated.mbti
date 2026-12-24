@@ -223,6 +223,8 @@ pub using @voice {type VoiceRejection}
 
 pub using @voice {type VoiceSelection}
 
+pub using @voice {type VoiceSlice}
+
 pub using @voice {type VoiceState}
 
 pub using @voice {type VoiceStatus}
