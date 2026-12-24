@@ -14,6 +14,7 @@ priv enum PlayBody[A] {
 priv struct ResolvedScore {
   expressions : Array[ResolvedMiniExpr]
   live : FixedArray[Bool]
+  graph : LoweredGraph
   body : PlayBody[ExprId]
   body_at : Int32
   construction : Construction
@@ -292,11 +293,11 @@ fn parse_source(
   let resolved_origins = origins.map(map => {
     map.resolve_origins(score.expressions)
   })
-  let (exprs, anchors) = lower_to_pattern_expr(
-    score.expressions,
-    score.live,
-    origins?=resolved_origins,
-  )
+  let exprs = score.graph.nodes
+  let anchors = match resolved_origins {
+    None => None
+    Some(o) => Some(score.graph.attach_origins(o))
+  }
   let compiler = @score.ScoreDocCompiler(anchors?)
   let body : PlayBody[ScoreDoc] = match score.body {
     Pattern(root) => {
@@ -399,9 +400,11 @@ fn resolve_score(
     (PlayBody::Pattern(parser.resolve_layers()), bpm, [])
   }
   let live = reachable_expressions(parser.expressions, body)
+  let graph = build_pattern_expr_graph(parser.expressions[:], live)
   {
     expressions: parser.expressions,
     live,
+    graph,
     body,
     body_at: song_at.unwrap_or(body_at),
     construction: parser.construction,
@@ -412,7 +415,7 @@ fn resolve_score(
         ScoreLayers(
           catalog,
           origins.map(map => map.definitions).unwrap_or([]),
-          parser.expressions,
+          graph,
           body,
           outline,
         ),
