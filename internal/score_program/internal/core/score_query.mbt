@@ -267,9 +267,7 @@ fn image_branch_route(image : Image, route : Int32, index : Int32) -> Int32 {
 }
 
 ///|
-/// A nonempty half-open window or, internally, a single onset (lo == hi).
-/// Points let slice and instrument merges sample outside the current fragment
-/// without a guessed epsilon or a second implementation of the time maps.
+/// Query each overlapping slot of a `TAG_SCRAMBLE` node within `cycle`.
 fn ScoreQuery::query_scrambled(
   self : ScoreQuery,
   image : Image,
@@ -359,6 +357,9 @@ fn ScoreQuery::query_scrambled(
 }
 
 ///|
+/// A nonempty half-open window or, internally, a single onset (lo == hi).
+/// Points let slice and instrument merges sample outside the current fragment
+/// without a guessed epsilon or a second implementation of the time maps.
 fn ScoreQuery::visit(
   self : ScoreQuery,
   image : Image,

@@ -150,3 +150,89 @@ test "scramble completion metadata matches Issue #725 description" {
     "replace each of n slots with a random one, with probability p (default 1)",
   )
 }
+
+///|
+test "scramble works inside every() and jux()" {
+  // every(4, scramble(4)) applies scramble on cycles 0, 4, 8... and leaves cycles 1, 2, 3 untouched.
+  let every_src = "note(\"C4 E4 G4 A4\").every(4, scramble(4))"
+  assert_eq(pitch_names_in_cycle(every_src, 1), ["C", "E", "G", "A"])
+  assert_eq(pitch_names_in_cycle(every_src, 4), ["A", "G", "C", "A"])
+
+  // jux(scramble(4)) stacks original (pan -1) with scrambled (pan +1).
+  let jux_events = scramble_query(
+    "note(\"C4 E4 G4 A4\").jux(scramble(4))",
+    start=4,
+    end=5,
+  )
+  let left : Array[Double] = []
+  let right : Array[Double] = []
+  for e in jux_events {
+    guard e.event().value.sound is Note(_, pitch~) else { continue }
+    let pan = e.event().value.controls.get(Pan).unwrap_or(0.0)
+    if pan < 0.0 {
+      left.push(pitch)
+    } else if pan > 0.0 {
+      right.push(pitch)
+    }
+  }
+  assert_eq(left, [60.0, 64.0, 67.0, 69.0])
+  assert_eq(right, [69.0, 67.0, 60.0, 69.0])
+}
+
+///|
+test "scramble split-arc queries match whole-cycle query onsets and preserve EventOrigin" {
+  let is_onset = (
+    e : @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
+  ) => {
+    match e.event().whole {
+      Some(whole) => whole.begin == e.event().part.begin
+      None => false
+    }
+  }
+  let src = "note(\"C4 E4 G4 A4\").scramble(4, 0.5, 2)"
+  let snap = draft_snapshot(@mini.Draft(src))
+  let whole = snap
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(4),
+      ),
+    )
+    .filter(is_onset)
+  // Query in non-aligned 1/3-cycle chunks across [0, 4).
+  let split : Array[
+    @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
+  ] = []
+  for i in 0..<12 {
+    let a = @time.Rational(i.to_int64(), 3L)
+    let b = @time.Rational((i + 1).to_int64(), 3L)
+    for e in snap.query(@pattern.TimeSpan(a, b)) {
+      if is_onset(e) {
+        split.push(e)
+      }
+    }
+  }
+  assert_eq(split.length(), whole.length())
+  for i in 0..<whole.length() {
+    assert_eq(split[i].event().whole, whole[i].event().whole)
+    assert_eq(split[i].event().value.sound, whole[i].event().value.sound)
+    assert_eq(split[i].origin(), whole[i].origin())
+  }
+
+  // Highlight/origin check: cycle 4 of scramble(4) plays [A, G, C, A], whose
+  // pattern_nodes must match the corresponding atoms in the unscrambled pattern.
+  let plain = scramble_query("note(\"C4 E4 G4 A4\")", start=4, end=5)
+  let scrambled = scramble_query(
+    "note(\"C4 E4 G4 A4\").scramble(4)",
+    start=4,
+    end=5,
+  )
+  assert_eq(scrambled.length(), 4)
+  let leaf = (
+    e : @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
+  ) => e.pattern_nodes().last()
+  assert_eq(leaf(scrambled[0]), leaf(plain[3])) // A
+  assert_eq(leaf(scrambled[1]), leaf(plain[2])) // G
+  assert_eq(leaf(scrambled[2]), leaf(plain[0])) // C
+  assert_eq(leaf(scrambled[3]), leaf(plain[3])) // A
+}

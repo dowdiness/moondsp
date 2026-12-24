@@ -162,7 +162,7 @@ test "PatternExpr::each_heard_sample matches PreparedScore across hold, modulati
     "note(\"C4 E4\").slow(2).s(\"ping piano_c4\")", "note(\"C4\").s(\"[ping burst]/2\")",
     "note(\"C4\").iter(2).s(\"ping piano_c4 burst piano_c4\")", "s(\"ping burst\").slow(2).loopCycle(1)",
     "note(\"C4\").slow(2).loopCycle(1).s(\"ping piano_c4\")", "s(\"ping burst\").scramble(4, 0.5)",
-    "note(\"C4 E4 G4 A4\").scramble(4, 0.5, 1).s(\"ping piano_c4\")",
+    "note(\"C4 E4 G4 A4\").scramble(4, 0.5, 1).s(\"ping piano_c4\")", "s(\"[ping*16 burst*16]\").scramble(32).slow(2).loopCycle(0)",
   ]
   for source in sources {
     assert_heard_samples_match(source)

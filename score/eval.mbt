@@ -1460,7 +1460,8 @@ pub fn PatternExpr::each_heard_sample(
             collect_heard(child, outer.push(Iter(cycles)))
           Combine(LoopCycle(child, span)) =>
             collect_heard(child, outer.push(LoopCycle(span)))
-          Combine(Scramble(child, _)) => collect_heard(child, outer)
+          Combine(Scramble(child, _)) if !outer.has_time_transform =>
+            collect_heard(child, outer)
           Combine(Ply(child, count)) =>
             collect_heard(child, outer.push(Ply(count)))
           Combine(Euclid(child, rhythm)) =>

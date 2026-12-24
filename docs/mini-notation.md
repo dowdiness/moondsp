@@ -170,6 +170,7 @@ below, skipping inline fragments in explanatory text.
 <p><code>note("C4 E4 G4 A4").scramble(4, 0.5, 2).loopCycle(4)</code></p>
 <p><code>s("bd ~ sd [hh hh]").every(4, ply(2))</code></p>
 <p class="cheat-note"><code>.iter(n)</code> and <code>.ply(n)</code> take a positive integer <code>n</code> and also work inside <code>.every()</code> and <code>.jux()</code>. In songs, <code>.iter(n)</code> resets its cycle origin on each section occurrence and keeps notes that cross the wrap point intact without duplicate attacks.</p>
+<p class="cheat-note"><code>.scramble(n, p?, seed?)</code> picks each of <code>n</code> slots independently with replacement, so a slot can repeat or be skipped. Jumping into the middle of a sustaining note produces silence (only notes whose attack starts inside the picked slot are heard). Because the jump sequence depends only on <code>(n, p, seed)</code> and not on the pattern's content, separate layers with the same arguments jump together in lockstep.</p>
 <p class="cheat-note">For <code>every</code> and <code>jux</code>, write the first transform without a leading dot and include its parentheses, even for <code>rev()</code>. Chain more transforms with dots. The second example plays twice as fast at half gain on cycles 1, 5, 9 and so on.</p>
 <h2 id="inside-quoted-notation">Inside quoted notation</h2>
 <dl>

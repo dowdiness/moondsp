@@ -77,14 +77,6 @@ pub fn Probability::Probability(
 }
 
 ///|
-
-///|
-/// Probability 0 (never).
-pub fn Probability::zero() -> Probability {
-  { value: 0.0, }
-}
-
-///|
 /// Probability 1 (always).
 pub fn Probability::one() -> Probability {
   { value: 1.0, }

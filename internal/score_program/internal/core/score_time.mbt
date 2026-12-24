@@ -13,7 +13,7 @@ using @clock_grid {
   compare_slot,
   rotation,
   loop_offset,
-  scramble_target,
+  scramble_offset,
   uniform_slot_index,
 }
 
@@ -130,14 +130,12 @@ fn scramble_slot_offset(
   threshold~ : UInt64,
   seed~ : Int32,
 ) -> Int64 {
-  if threshold == 0UL {
-    return 0L
-  }
   let base = slot * 2L
-  if threshold < 1UL << 53 &&
-    @random.draw_pair_u53(seed~, first=cycle, second=base) >= threshold {
-    return 0L
-  }
-  let draw = @random.draw_pair_u53(seed~, first=cycle, second=base + 1L)
-  scramble_target(draw, slots) - slot
+  scramble_offset(
+    slot~,
+    slots~,
+    threshold~,
+    jump_draw=@random.draw_pair_u53(seed~, first=cycle, second=base),
+    target_draw=@random.draw_pair_u53(seed~, first=cycle, second=base + 1L),
+  )
 }

@@ -359,7 +359,6 @@ pub fn Probability::Probability(Double) -> Self raise InvalidProbability
 pub fn Probability::one() -> Self
 pub fn Probability::u53_threshold(Self) -> UInt64
 pub fn Probability::value(Self) -> Double
-pub fn Probability::zero() -> Self
 
 #derive(@debug.Debug)
 pub struct QueryCost {

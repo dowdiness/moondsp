@@ -143,16 +143,14 @@ fn scramble_slot_offset(
   threshold~ : UInt64,
   seed~ : Int32,
 ) -> Int64 {
-  if threshold == 0UL {
-    return 0L
-  }
   let base = slot * 2L
-  if threshold < 1UL << 53 &&
-    @random.draw_pair_u53(seed~, first=cycle, second=base) >= threshold {
-    return 0L
-  }
-  let draw = @random.draw_pair_u53(seed~, first=cycle, second=base + 1L)
-  @clock_grid.scramble_target(draw, slots) - slot
+  @clock_grid.scramble_offset(
+    slot~,
+    slots~,
+    threshold~,
+    jump_draw=@random.draw_pair_u53(seed~, first=cycle, second=base),
+    target_draw=@random.draw_pair_u53(seed~, first=cycle, second=base + 1L),
+  )
 }
 
 ///|
@@ -438,7 +436,14 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
     LoopCycles(_) => pieces([(children[0], 1.0)], true, false, 1.0)
     ScrambleSlots(scramble) => {
       let n = scramble.slots.to_double()
-      pieces([(children[0], n)], false, false, n)
+      let child = children[0]
+      {
+        events: child.events.scrambled(n),
+        work: child.work.scrambled(n),
+        depth,
+        magnitude: magnitude * n,
+        has_buses,
+      }
     }
     RotateCycles(cycles) => {
       let n = cycles.count()
