@@ -292,12 +292,19 @@ pub fn ScoreInfo::bpm(Self) -> Double
 pub fn ScoreInfo::definitions(Self) -> Array[(Int64, String)]
 pub fn ScoreInfo::delay(Self) -> DelayConfig
 pub fn ScoreInfo::end(Self) -> @time.Rational?
+pub fn ScoreInfo::layers(Self) -> Array[ScoreLayer]
 pub fn ScoreInfo::layout(Self) -> ScoreLayout
 pub fn ScoreInfo::master(Self) -> MasterConfig
 pub fn ScoreInfo::outline(Self) -> ArrayView[PartOutline]
 pub fn ScoreInfo::samples(Self) -> ArrayView[@sound.Sample]
-pub fn ScoreInfo::solos(Self) -> Array[Solo]
 pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
+
+pub struct ScoreLayer {
+  // private fields
+}
+pub fn ScoreLayer::definition(Self) -> @identity.DefinitionId?
+pub fn ScoreLayer::name(Self) -> String?
+pub fn ScoreLayer::used_in(Self, section? : String) -> Bool
 
 pub enum ScoreLayout {
   Loop
@@ -320,13 +327,6 @@ pub fn SignalGraph::curves(Self) -> ArrayView[SignalCurve]
 pub fn SignalGraph::is_song(Self) -> Bool
 pub fn SignalGraph::range(Self) -> SourceRange
 pub fn SignalGraph::window(Self) -> @time.Rational
-
-pub struct Solo {
-  // private fields
-}
-pub fn Solo::definition(Self) -> @identity.DefinitionId?
-pub fn Solo::name(Self) -> String?
-pub fn Solo::used_in(Self, section? : String) -> Bool
 
 pub struct SoundTerm {
   name : String

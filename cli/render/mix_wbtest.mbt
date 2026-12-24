@@ -866,7 +866,7 @@ test "standalone layer warnings include references in later overlay lines" {
 }
 
 ///|
-test "a solo keeps only its reference route, with enclosing transforms and repeated placements" {
+test "a layer keeps only its reference route, with enclosing transforms and repeated placements" {
   let arrangement =
     #|song(bpm(960),
     #|  section("a", 2, BODY),
@@ -895,7 +895,7 @@ test "a solo keeps only its reference route, with enclosing transforms and repea
   )
   guard mix.layers.iter().find_first(layer => layer.name() == "local")
     is Some(isolated) else {
-    fail("expected local solo")
+    fail("expected local layer")
   }
   assert_eq(isolated.level.onsets, 3)
   assert_layer(isolated, reference)

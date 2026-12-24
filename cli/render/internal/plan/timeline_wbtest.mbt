@@ -1,8 +1,8 @@
 ///|
-/// The complete runs of the parts that use the solo at `index`.
+/// The complete runs of the parts that use the layer at `index`.
 fn used_runs(spec : RenderSpec, index : Int32) -> Iter[PartRun] {
-  let solo = spec.solos[index]
-  spec.complete_runs().filter(run => solo.used_in(section=run.part.section))
+  let layer = spec.layers[index]
+  spec.complete_runs().filter(run => layer.used_in(section=run.part.section))
 }
 
 ///|

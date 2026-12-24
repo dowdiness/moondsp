@@ -412,7 +412,7 @@ fn resolve_score(
       bpm,
       outline,
       sources: Mini(
-        ScoreLayers(
+        MiniSources(
           catalog,
           origins.map(map => map.definitions).unwrap_or([]),
           graph,

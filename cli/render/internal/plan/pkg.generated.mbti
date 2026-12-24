@@ -42,7 +42,7 @@ pub struct RenderSpec {
   window : @cuts.Window
   repeats : Bool
   first_pass : ArrayView[PartRun]
-  solos : ArrayView[@mini.Solo]
+  layers : ArrayView[@mini.ScoreLayer]
   parts : ArrayView[@mini.PartOutline]
   // private fields
 }

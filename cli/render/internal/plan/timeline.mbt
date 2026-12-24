@@ -58,7 +58,7 @@ pub struct RenderSpec {
   window : @cuts.Window
   repeats : Bool
   first_pass : ArrayView[PartRun]
-  solos : ArrayView[@mini.Solo]
+  layers : ArrayView[@mini.ScoreLayer]
   parts : ArrayView[@mini.PartOutline]
   priv sample_at : (@time.Rational) -> Int64?
 }
@@ -89,7 +89,6 @@ pub fn RenderSpec::RenderSpec(
     TooLong => raise TooLong
   }
   let limit = window.onsets_until.to_int64()
-  let solos = if layers { info.solos() } else { [] }
   let parts = info.outline()
   let repeats = info.layout() is Song(_, repeat=true)
   let first_pass = part_runs(
@@ -104,7 +103,11 @@ pub fn RenderSpec::RenderSpec(
     window,
     repeats,
     first_pass: first_pass[:],
-    solos: solos[:],
+    layers: if layers {
+      info.layers()
+    } else {
+      []
+    },
     parts,
     sample_at,
   }

@@ -144,7 +144,7 @@ witnesses. Later edits leave that input intact.
 
 `Draft::check_playback_within(window)` returns `Result[ScoreInfo, DraftDiagnostic]`.
 The successful result describes the tempo, loop or song layout, part outline,
-warnings, solo targets and effects. A song's identities follow its declared
+warnings, layers and effects. A song's identities follow its declared
 part IDs and section names (ADR-0032). `PlaybackInput::lower()` produces
 `CompiledMaterial[@pattern.EventOrigin]` for inspecting a tracked pattern
 or song. Recording a score uses the same lowering with `Unit` origins.

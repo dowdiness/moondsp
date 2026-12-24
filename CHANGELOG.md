@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Cue::start_skipping_leading_silence`, `ExecutableScore::solo`, and
   `Solo::samples` and `belongs_to`. To hear one layer, compile a score that
   plays it. To measure one, use `Player::observe_voices`.
+- **Breaking:** renamed `Solo` to `ScoreLayer` and `ScoreInfo::solos` to
+  `ScoreInfo::layers` in `mini`.
 
 ### Rearrange slots at random with `.scramble(n, p?, seed?)`
 

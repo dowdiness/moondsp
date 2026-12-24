@@ -1,7 +1,7 @@
 ///|
 /// Immutable lowered roots and source positions of a resolved Mini score,
 /// with no parser state or mutable caches.
-priv struct ScoreLayers {
+priv struct MiniSources {
   catalog : @sound.Catalog
   definitions : ArrayView[LiveDefinition]
   roots : Map[String?, @score.PatternExpr]
@@ -10,13 +10,13 @@ priv struct ScoreLayers {
 }
 
 ///|
-fn ScoreLayers::ScoreLayers(
+fn MiniSources::MiniSources(
   catalog : @sound.Catalog,
   definitions : Array[LiveDefinition],
   graph : LoweredGraph,
   body : PlayBody[ExprId],
   outline : Array[PartOutline],
-) -> ScoreLayers {
+) -> MiniSources {
   let roots : Map[String?, @score.PatternExpr] = Map([])
   match body {
     Pattern(id) => roots[None] = graph.nodes[id.0]
@@ -44,25 +44,25 @@ fn ScoreLayers::ScoreLayers(
 /// One layer of a prepared Mini score. A named layer includes its descendants
 /// wherever that name is used, but not siblings at the use sites. The unnamed
 /// layer holds only events outside all named definitions.
-pub struct Solo {
+pub struct ScoreLayer {
   priv definition : LiveDefinition?
   priv uses : Set[String?]
 }
 
 ///|
-pub fn Solo::name(self : Solo) -> String? {
+pub fn ScoreLayer::name(self : ScoreLayer) -> String? {
   self.definition.map(definition => definition.name)
 }
 
 ///|
-pub fn Solo::definition(self : Solo) -> @identity.DefinitionId? {
+pub fn ScoreLayer::definition(self : ScoreLayer) -> @identity.DefinitionId? {
   self.definition.map(definition => definition.id)
 }
 
 ///|
 /// Whether this `let` is referenced in the named section or standalone body,
 /// irrespective of whether it generates onsets or sound there.
-pub fn Solo::used_in(self : Solo, section? : String) -> Bool {
+pub fn ScoreLayer::used_in(self : ScoreLayer, section? : String) -> Bool {
   self.uses.contains(section)
 }
 
@@ -81,7 +81,7 @@ pub fn ScoreInfo::definitions(self : ScoreInfo) -> Array[(Int64, String)] {
 ///|
 /// Layers for the `let` definitions used by the prepared score, in source order,
 /// then the unnamed layer if the score also contains inline sounds.
-pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
+pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
   guard self.sources is Mini(sources) else { return [] }
   if sources.definitions.is_empty() {
     return []
@@ -115,23 +115,23 @@ pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
       }
     }
   }
-  let solos : Array[Solo] = []
+  let layers : Array[ScoreLayer] = []
   for definition in sources.definitions {
     if uses.get(definition.name) is Some(used) {
-      solos.push({ definition: Some(definition), uses: used, })
+      layers.push({ definition: Some(definition), uses: used, })
     }
   }
-  if !solos.is_empty() && !inline_uses.is_empty() {
-    solos.push({ definition: None, uses: inline_uses, })
+  if !layers.is_empty() && !inline_uses.is_empty() {
+    layers.push({ definition: None, uses: inline_uses, })
   }
-  solos
+  layers
 }
 
 ///|
 /// Evaluate heard samples through `@score.PatternExpr::each_heard_sample_at`
 /// (shared with `PreparedScore::from_pattern` / `from_song`), ordered by
 /// earliest audible source position.
-fn ScoreLayers::samples(self : ScoreLayers) -> ArrayView[@sound.Sample] {
+fn MiniSources::samples(self : MiniSources) -> ArrayView[@sound.Sample] {
   let first_at : Map[Int32, Int32] = Map([])
   let heard : Array[@sound.Sound] = []
   for _, root in self.roots {

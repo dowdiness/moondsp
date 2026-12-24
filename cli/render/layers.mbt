@@ -112,15 +112,15 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter raise RenderFailure {
   cuts.sort()
   cuts.dedup()
   let parts = spec.parts.length().max(1)
-  let runs = if spec.solos.is_empty() {
+  let runs = if spec.layers.is_empty() {
     0L
   } else {
     spec.repetitions().max(1).to_int64() * parts.to_int64()
   }
   guard runs <= @int.MAX_VALUE.to_int64() else { raise TooLong }
   {
-    layers: FixedArray::makei(spec.solos.length(), i => {
-      definition: spec.solos[i].definition().map(id => id.serial()),
+    layers: FixedArray::makei(spec.layers.length(), i => {
+      definition: spec.layers[i].definition().map(id => id.serial()),
       onsets: OnsetCounts(spec),
       left: FixedArray::make(BLOCK, 0.0),
       right: FixedArray::make(BLOCK, 0.0),
@@ -293,14 +293,14 @@ fn LayerMeter::share(self : LayerMeter, sent : Double) -> Double? {
 
 ///|
 fn Meter::finish(self : Meter, spec : @plan.RenderSpec) -> Array[Layer] {
-  spec.solos.mapi((i, solo) => {
+  spec.layers.mapi((i, source) => {
     let layer = self.layers[i]
     let level = self.level(layer, 0, spec.window.frames, layer.onsets.total)
     let silent = if spec.parts.is_empty() {
       [..if !layer.heard[0] { [None] }]
     } else {
       [
-        for run in spec.complete_runs() if solo.used_in(
+        for run in spec.complete_runs() if source.used_in(
           section=run.part.section,
         ) &&
         !layer.heard[self.run_index(run.part_index, run.repetition)] => {
@@ -309,7 +309,7 @@ fn Meter::finish(self : Meter, spec : @plan.RenderSpec) -> Array[Layer] {
       ]
     }
     {
-      definition: solo.name(),
+      definition: source.name(),
       level,
       brightness: if level.peak > SILENCE {
         layer.spectrum.centroid()

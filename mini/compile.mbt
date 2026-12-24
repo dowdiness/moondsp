@@ -7,7 +7,7 @@ pub enum ScoreLayout {
 
 ///|
 priv enum ScoreSources {
-  Mini(ScoreLayers)
+  Mini(MiniSources)
   Composed(Array[@sound.Sample])
 }
 
