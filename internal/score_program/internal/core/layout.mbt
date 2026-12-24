@@ -132,19 +132,30 @@ pub const SIGNAL_ATOM : Int32 = 13
 pub const SCALAR_VALUE : Int32 = 5
 
 ///|
-/// The keys that a scalar sets, after its value, up to its last value word.
+/// What a scalar sets, up to its last value word. See `sets_key`.
 pub const SCALAR_KEYS : Int32 = 7
 
 ///|
 pub const CONTROL_PROVIDER : Int32 = 5
 
 ///|
-/// The keys that a control sets: one for a control of every sound, or one for
-/// each instrument that declares it. `control_work` follows them.
+/// What a control sets. `control_work` follows it. See `sets_key`.
 pub const CONTROL_KEYS : Int32 = 6
 
 ///|
-/// Where a control with `keys` keys keeps the cost of reading its provider.
-pub fn control_work(op : Int32, keys : Int32) -> Int32 {
-  op + CONTROL_KEYS + keys
+/// Where the control at `op` keeps the cost of reading its provider, after its
+/// `size` value words.
+pub fn control_work(op : Int32, size : Int32) -> Int32 {
+  op + CONTROL_KEYS + size
+}
+
+///|
+/// Stands in a table of keys for an instrument that the step leaves alone.
+pub const NO_KEY : Int32 = -1
+
+///|
+/// The first word of a table of keys that starts at instrument `slot`. No key
+/// is negative, so it cannot be one.
+pub fn key_table(slot : Int32) -> Int32 {
+  -1 - slot
 }

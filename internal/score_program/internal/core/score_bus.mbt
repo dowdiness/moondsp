@@ -226,22 +226,22 @@ fn is_ramp(w : Image, provider : Int32) -> Bool {
 }
 
 ///|
-/// Whether the scalar or control at `op` sets `key`. One for every sound has a
-/// single key, so a common `key` is settled by the first word.
+/// Whether the scalar or control at `op` sets `key`. It has the key itself when
+/// every sound has the control. Otherwise it has a table with the key of each
+/// instrument, so the cost does not depend on how many declare the control.
 fn sets_key(w : Image, op : Int32, key : @control.Control) -> Bool {
-  let code = key.encode()
-  let keys = if w[op] == TAG_SCALAR { SCALAR_KEYS } else { CONTROL_KEYS }
-  if w[op + keys] == code {
-    return true
-  }
-  guard key.is_instrument_param() else { return false }
-  let end = 4 + w[op + 1] + w[op + 2]
-  for i in (keys + 1)..<end {
-    if w[op + i] == code {
-      return true
+  let keys = op + (if w[op] == TAG_SCALAR { SCALAR_KEYS } else { CONTROL_KEYS })
+  match key {
+    OnsetParam(_, instrument~) | FollowParam(_, instrument~) => {
+      guard instrument is Some(slot) && w[keys] < 0 else { return false }
+      let first = -1 - w[keys]
+      let entry = keys + 1 + slot - first
+      slot >= first &&
+      entry < op + 4 + w[op + 1] + w[op + 2] &&
+      w[entry] == key.encode()
     }
+    _ => w[keys] == key.encode()
   }
-  false
 }
 
 ///|

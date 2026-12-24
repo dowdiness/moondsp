@@ -709,6 +709,16 @@ test "param is one step of a pattern, however many instruments it sets" {
   )
   let played = "note(\"60\").s(\"\{names.join(" ")}\")\{".param(\"level\", 0.5)".repeat(20)}"
   assert_true(levels(played, catalog).all(onset => onset.1 == Some(0.5)))
+  // Those between the first and the last one it sets are left alone.
+  let some = levels(
+    "s(\"a3*2 a40*2\").param(\"level\", 0.5).s(\"~ a20 ~ a41\")", catalog,
+  )
+  assert_eq(some[:4].to_owned(), [
+    ("a3", Some(0.5)),
+    ("a20", None),
+    ("a40", Some(0.5)),
+    ("a41", None),
+  ])
 }
 
 ///|

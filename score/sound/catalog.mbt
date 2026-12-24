@@ -316,6 +316,7 @@ pub fn Catalog::extends_layout(self : Catalog, base : Catalog) -> Bool {
 #derive(Eq, Debug)
 pub struct DeclaredControl {
   name : String
+  /// In slot order, each sound once.
   owners : ReadOnlyArray[(Sound, ControlSpec)]
 }
 
@@ -327,11 +328,15 @@ pub fn Catalog::declared(
   name : String,
   on~ : ReadOnlyArray[Sound],
 ) -> DeclaredControl? {
-  let owners = on.filter_map(sound => {
-    self
-    .instrument(sound)
-    .bind(entry => entry.control(name))
-    .map(spec => (sound, spec))
+  let named = FixedArray::make(self.instruments.length(), false)
+  for sound in on {
+    if self.instrument(sound) is Some(_) {
+      named[sound.slot] = true
+    }
+  }
+  let owners = self.instruments.filter_map(entry => {
+    guard named[entry.sound.slot] else { return None }
+    entry.control(name).map(spec => (entry.sound, spec))
   })
   if owners.is_empty() {
     None

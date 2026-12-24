@@ -30,14 +30,32 @@ fn MusicGraph::scaled(
 ///|
 /// Reuse the value range, never the address, edge offsets or origins.
 /// Normalize operations that have different notation but the same playback
-/// signature. In particular the threshold alone loses probability bits.
+/// signature. In particular the threshold alone loses probability bits. A
+/// control of instruments that are not `playing` changes nothing.
 fn MusicGraph::operation(
   self : MusicGraph,
   words : FixedArray[Int32],
   node : WrittenNode,
   children : Array[Int32],
+  playing : InstrumentSet,
 ) -> Int32 {
   let start = node.offset + 4 + words[node.offset + 1]
+  fn control(key : @score.ScoreControl, provider : Int32) -> Int32 {
+    let keys = match key {
+      Common(key) => [key.encode()]
+      Declared({ owners, .. }) =>
+        [
+          for owner in owners if playing.contains(owner.0) => {
+            owner.1.key().encode()
+          }
+        ]
+    }
+    if keys.is_empty() {
+      children[0]
+    } else {
+      self.add(@build.TAG_CONTROL, keys, [children[0], provider])
+    }
+  }
   fn values() -> Array[Int32] {
     Array::makei(words[node.offset + 2], i => words[start + i])
   }
@@ -58,11 +76,12 @@ fn MusicGraph::operation(
       })
       self.add(13, [], steps)
     }
-    Scalar(_, _, _) => {
-      let provider = self.add(7, values()[:2].to_owned(), [])
-      self.add(25, values()[2:].to_owned(), [children[0], provider])
-    }
-    Control(_, _, _) => self.add(25, values(), children)
+    Scalar(_, key, value) =>
+      control(
+        key,
+        self.add(@build.TAG_NUMBER, music_pair(value.reinterpret_as_int64()), []),
+      )
+    Control(_, _, key) => control(key, children[1])
     Degrade(_, p, _) =>
       self.add(
         19,
@@ -108,6 +127,7 @@ fn MusicGraph::complete(
         words,
         node,
         children.map(c => self.whole[c.offset]),
+        every_instrument,
       )
     }
   }
@@ -116,7 +136,9 @@ fn MusicGraph::complete(
 
 ///|
 /// Project only the left operand of a merge. The provider is shared by
-/// every projected member and retains its own complete timing structure.
+/// every projected member and retains its own complete timing structure. A
+/// step may set controls of instruments that only other members play: those
+/// are left out, so that an edit there does not restart this member.
 fn MusicGraph::project(
   self : MusicGraph,
   words : FixedArray[Int32],
@@ -128,6 +150,12 @@ fn MusicGraph::project(
     Chord(sound, notes, _, _) => self.tone(sound, notes[tone])
     _ => self.complete(words, leaf)
   }
+  let playing = path.fold(init=leaf.instruments, (playing, node) => {
+    match node.op {
+      Instruments(_, provider) => playing.union(provider.instruments)
+      _ => playing
+    }
+  })
   for i = path.length() - 1; i >= 0; i = i - 1 {
     let node = path[i]
     let children = match node.op {
@@ -135,7 +163,7 @@ fn MusicGraph::project(
         [id, self.complete(words, provider)]
       _ => [id]
     }
-    id = self.operation(words, node, children)
+    id = self.operation(words, node, children, playing)
   }
   id
 }

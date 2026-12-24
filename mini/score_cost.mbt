@@ -360,19 +360,17 @@ fn Costing::query(
       )
       // Every occurrence of the same provider has identical lookup work.
       // Its clock proof, unlike the cost, depends on the enclosing path.
-      let (keys, provider) = if tag == @build.TAG_SCALAR {
-        (w[p + 2] - 2, Cost(1))
+      let provider = if tag == @build.TAG_SCALAR {
+        Cost(1)
       } else {
-        let keys = w[p + 2]
         let visits = self.provider(w[p + @build.CONTROL_PROVIDER], 1, growth)
         // The image keeps the capped figure that it has always recorded.
-        w[@build.control_work(p, keys)] = visits.admitted()
-        (keys, visits)
+        w[@build.control_work(p, w[p + 2])] = visits.admitted()
+        visits
       }
       let cost = {
         ..empty_cost,
-        // A key after the first is one more word to compare.
-        reads: Cost(score_controls.length() + depth + keys - 1) + provider,
+        reads: Cost(score_controls.length() + depth) + provider,
       }
       base + cost.times(base.events)
     }

@@ -644,4 +644,8 @@ test "one param on a stack costs no more than the instruments it sets" {
     let each = play("stack(\{layers.map(layer => layer + param).join(",")})")
     assert_eq(audio_max_diff(whole, each), 0.0)
   }
+  // Also for several steps, which each instrument reads one by one.
+  let steps = ".param(\"level\", 0.9)".repeat(4)
+  let some = play("stack(\{layers[:24].iter().join(",")})\{steps}")
+  assert_true(audio_peak(some) > 0.01)
 }
