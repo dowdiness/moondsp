@@ -215,9 +215,8 @@ fn OfflineRender::start(
       if events is Some(block) {
         block.record(at.to_int(), onset)
       }
-      let run = run_of(spec, onset)
-      onsets.add(run)
-      meter.onset(onset, run)
+      onsets.add(onset)
+      meter.onset(onset)
     }),
   )
   if !meter.layers.is_empty() {
@@ -262,7 +261,7 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
       end,
       stats: Stats::analyze(
         samples[start * 2:end * 2],
-        onsets=self.onsets.by_run[run.index],
+        onsets=self.onsets.first_pass[run.part_index],
       ),
     }
   })

@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `schema: 2`, `layers[].before_mix` replaces `layers[].stats` and
   `layers[].sections`. Layers no longer report clipping, or brightness by part.
 - A layer is reported silent in a part when none of the notes it starts there
-  exceeds -75 dBFS. Sounds outside every `let` are checked too.
+  exceeds -75 dBFS. In a score that uses a `let`, sounds outside every `let`
+  are checked too.
 - Added `Player::observe_voices` to receive what each voice adds to the mix,
   with the onset that started it.
 - **Breaking:** removed solo playback, which only `--layers` used: `Cue::solo`,

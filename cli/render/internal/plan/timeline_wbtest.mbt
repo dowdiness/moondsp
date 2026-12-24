@@ -1,8 +1,7 @@
 ///|
 /// The parts judged for the layer at `index`, when nothing is heard.
 fn used_runs(spec : RenderSpec, index : Int32) -> Iter[PartRun] {
-  let heard = FixedArray::make(spec.run_count, false)
-  spec.silent_runs(spec.layers[index], heard).iter().filter_map(run => run)
+  spec.heard()[index].silent().iter().filter_map(run => run)
 }
 
 ///|
@@ -48,17 +47,11 @@ test "planning derives repeated diagnostics and clipped limits from values alone
       ("head", 2L, 3 * quarter, 4 * quarter),
     ])
     assert_eq(loud, [("tail", 1L)])
-    assert_eq(spec.run_count, 4)
-    for run in used_runs(spec, 0) {
-      assert_eq(
-        spec.run_index(part_index=0, repetition=run.repetition),
-        run.index,
-      )
-    }
-    let heard : FixedArray[Bool] = [true, false, false, false]
-    assert_true(
-      spec.silent_runs(spec.layers[0], heard) is [Some({ repetition: 2L, .. })],
-    )
+    let heard = spec.heard()[0]
+    heard.mark(part_index=0, repetition=1L)
+    // The layer does not play in the other part, so nothing is judged there.
+    heard.mark(part_index=1, repetition=1L)
+    assert_true(heard.silent() is [Some({ repetition: 2L, .. })])
     let continued = RenderSpec(
       playable,
       tempo,
@@ -205,8 +198,38 @@ test "a pattern is one run without a part" {
     ending=Cut,
     layers=true,
   )
-  assert_eq(spec.run_count, 1)
-  assert_eq(spec.run_index(part_index=-1, repetition=0L), 0)
-  assert_true(spec.silent_runs(spec.layers[0], [false]) is [None])
-  assert_true(spec.silent_runs(spec.layers[0], [true]) is [])
+  assert_eq(spec.part_count(), 0)
+  let heard = spec.heard()[0]
+  assert_true(heard.silent() is [None])
+  heard.mark(part_index=-1, repetition=0L)
+  assert_true(heard.silent() is [])
+}
+
+///|
+test "every repetition is remembered by itself" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
+  let info = @mini.Draft(
+      "let kick = s(\"bd\"); song(bpm(480), section(\"a\", 1/4, kick), part(\"p\", \"a\")).repeat()",
+    )
+    .check_playback_within(window)
+    .unwrap()
+  let spec = RenderSpec(
+    info,
+    @transport.Tempo(480),
+    @transport.SampleRate(48000),
+    cycles=@limits.Cycles(25),
+    ending=Cut,
+    layers=true,
+  )
+  let heard = spec.heard()[0]
+  let silent = [1L, 32L, 33L, 64L, 65L, 100L]
+  for repetition in 1L..<101L {
+    if !silent.contains(repetition) {
+      heard.mark(part_index=0, repetition~)
+    }
+  }
+  assert_eq(
+    heard.silent().filter_map(run => run.map(run => run.repetition)),
+    silent,
+  )
 }

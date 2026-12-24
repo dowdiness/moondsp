@@ -29,21 +29,23 @@ pub fn Layer::name(self : Layer) -> String {
 }
 
 ///|
-/// Counts notes by the run that started them.
+/// Counts notes, and those of a song's first pass by the part that started them.
 priv struct OnsetCounts {
   mut total : Int32
-  by_run : FixedArray[Int32]
+  first_pass : FixedArray[Int32]
 }
 
 ///|
 fn OnsetCounts::OnsetCounts(spec : @plan.RenderSpec) -> OnsetCounts {
-  { total: 0, by_run: FixedArray::make(spec.run_count, 0), }
+  { total: 0, first_pass: FixedArray::make(spec.part_count(), 0), }
 }
 
 ///|
-fn OnsetCounts::add(self : OnsetCounts, run : Int32) -> Unit {
+fn OnsetCounts::add(self : OnsetCounts, onset : @player.Onset) -> Unit {
   self.total += 1
-  self.by_run[run] += 1
+  if onset.repetition() == 1L {
+    self.first_pass[onset.part_index()] += 1
+  }
 }
 
 ///|
@@ -62,8 +64,7 @@ priv struct LayerMeter {
   mut energy : Double
   mut room : Double
   mut delay : Double
-  /// Whether a note was audible, by the run that started it.
-  heard : FixedArray[Bool]
+  heard : @plan.Heard
 }
 
 ///|
@@ -101,6 +102,7 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
   ]
   cuts.sort()
   cuts.dedup()
+  let heard = spec.heard()
   {
     spec,
     layers: FixedArray::makei(spec.layers.length(), i => {
@@ -114,7 +116,7 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
       energy: 0.0,
       room: 0.0,
       delay: 0.0,
-      heard: FixedArray::make(spec.run_count, false),
+      heard: heard[i],
     }),
     cuts: FixedArray::from_array(cuts[:]),
     stretch: 0,
@@ -123,15 +125,10 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
 }
 
 ///|
-fn run_of(spec : @plan.RenderSpec, onset : @player.Onset) -> Int32 {
-  spec.run_index(part_index=onset.part_index(), repetition=onset.repetition())
-}
-
-///|
-fn Meter::onset(self : Meter, onset : @player.Onset, run : Int32) -> Unit {
+fn Meter::onset(self : Meter, onset : @player.Onset) -> Unit {
   for layer in self.layers {
     if layer.encloses(onset) {
-      layer.onsets.add(run)
+      layer.onsets.add(onset)
     }
   }
 }
@@ -154,7 +151,6 @@ fn Meter::voice(
     energy += left * left + right * right
   }
   guard energy > 0.0 else { return }
-  let run = run_of(self.spec, onset)
   let audible = peak * LOOP_GAIN > inaudible
   let room = energy * slice.reverb_send * slice.reverb_send
   let delay = energy * slice.delay_send * slice.delay_send
@@ -169,7 +165,10 @@ fn Meter::voice(
     layer.room += room
     layer.delay += delay
     if audible {
-      layer.heard[run] = true
+      layer.heard.mark(
+        part_index=onset.part_index(),
+        repetition=onset.repetition(),
+      )
     }
   }
 }
@@ -286,10 +285,10 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
           layer,
           run.window.start,
           run.window.end,
-          onsets=layer.onsets.by_run[run.index],
+          onsets=layer.onsets.first_pass[run.part_index],
         )
       })[:],
-      silent: spec.silent_runs(source, layer.heard),
+      silent: layer.heard.silent(),
     }
   })
 }
