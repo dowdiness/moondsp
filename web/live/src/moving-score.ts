@@ -20,7 +20,7 @@ function drawable(pattern: Pattern): EditablePhrase | null {
 
 /**
  * Mount a phrase's drawing: the note grid (chord tones for chords, the
- * percussion matrix for drums) above its structure strip. The widget is
+ * step matrix for sounds) above its structure strip. The widget is
  * rebuilt when a phrase's notation kind changes, so the kind is fixed here.
  */
 export function mountMovingScore(
@@ -85,13 +85,13 @@ export function mountMovingScore(
   const { sources } = controls;
   const strip = mountStructureStrip(structureSvg, { select: selectSource, boundary: controls.boundary, setMessage, lock, sources });
   let drum: ReturnType<typeof mountDrumSequencer> | null = null;
-  if (kind === "drum") {
+  if (kind === "sound") {
     const drumRoot = document.createElement("div");
     drumRoot.className = "moving-score__drums";
     root.prepend(drumRoot);
     drum = mountDrumSequencer(drumRoot, view, pattern, { select: index => controls.select(index), sources });
   }
-  const grid = kind === "drum" ? null : mountNoteGrid(selectionTools, view, kind, selectionTools, {
+  const grid = kind === "sound" ? null : mountNoteGrid(selectionTools, view, kind, selectionTools, {
     select: index => controls.select(index),
     selectNode: node => controls.selectNode(node),
     selectSource,
@@ -110,7 +110,7 @@ export function mountMovingScore(
   function render(): void {
     rendered = measure();
     structureDetails.hidden = !active;
-    unsupported.hidden = !!active || kind === "drum";
+    unsupported.hidden = !!active || kind === "sound";
     if (!unsupported.hidden) unsupported.textContent = `${current.reason || "This phrase cannot be drawn."} Edit it directly in code.`;
     // The grid shows the strip the source it draws as selected.
     if (grid) grid.render(rendered.width);

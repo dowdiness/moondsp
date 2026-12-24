@@ -67,9 +67,9 @@ fn cost_transform(op : Int32) -> TimeTransform {
 
 ///|
 fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
-  let op = raw.abs() / 21
+  let op = raw.abs() / 22
   let docs = self.docs
-  let doc = match raw.abs() % 21 {
+  let doc = match raw.abs() % 22 {
     0 | 1 => self.note(op)
     2 => PatternDoc::silence(id=self.id())
     3 => {
@@ -99,6 +99,17 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
     8 => self.pop(op).rev(id=self.id())
     9 => self.pop(op).ply(id=self.id(), count=PlyCount(op % 4 + 1))
     18 => self.pop(op).iter(id=self.id(), cycles=@time.CycleCount(op % 5 + 1))
+    21 =>
+      self
+      .pop(op)
+      .scramble(
+        id=self.id(),
+        scramble=Scramble(
+          op % 6 + 1,
+          probability=Probability((op / 6 % 3).to_double() / 2.0),
+          seed=op / 18 % 5,
+        ),
+      )
     10 => {
       let pulse = self.pop(op)
       let steps = op / 5 % 7 + 1
@@ -987,4 +998,19 @@ test "cost_shares does not collide across independent definitions reusing the sa
     assert_eq(map_ab["bass"], map_ba["bass"])
     assert_true(map_ab["bass"] > map_ab["drums"])
   }
+}
+
+///|
+test "query_cost bounds weighted sequence [5, 6, 5] under scramble(3) on narrow 2/45 window" {
+  let builder = { docs: [], serial: 0L, }
+  let weighted = PatternDoc::sequence_weighted(
+    id=builder.id(),
+    slots=WeightedSlots([
+      (builder.note(0), 5),
+      (builder.note(1), 6),
+      (builder.note(2), 5),
+    ]),
+  )
+  let doc = weighted.scramble(id=builder.id(), scramble=Scramble::Scramble(3))
+  assert_true(query_cost_holds(doc))
 }

@@ -410,6 +410,7 @@ fn resolve_score(
       outline,
       sources: Mini(
         ScoreLayers(
+          catalog,
           origins.map(map => map.definitions).unwrap_or([]),
           parser.expressions,
           body,

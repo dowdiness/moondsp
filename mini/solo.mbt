@@ -2,6 +2,7 @@
 /// The resolved score already shares definitions across their uses. Keep
 /// only its nodes and the roots a solo can select, with no parser state.
 priv struct ScoreLayers {
+  catalog : @sound.Catalog
   definitions : ArrayView[LiveDefinition]
   roots : Map[String?, ExprId]
   nodes : ReadOnlyArray[ResolvedMiniExprNode]
@@ -9,6 +10,7 @@ priv struct ScoreLayers {
 
 ///|
 fn ScoreLayers::ScoreLayers(
+  catalog : @sound.Catalog,
   definitions : Array[LiveDefinition],
   expressions : Array[ResolvedMiniExpr],
   body : PlayBody[ExprId],
@@ -24,6 +26,7 @@ fn ScoreLayers::ScoreLayers(
       }
   }
   {
+    catalog,
     definitions: definitions[:],
     roots,
     nodes: [
@@ -104,8 +107,7 @@ pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
             pending.push((child, inline))
           }
         // A variation uses the same references in its transformed branch.
-        Apply(child, _) | Instruments(NoteExpr(child), _) =>
-          pending.push((child, inline))
+        Apply(child, _) | Instruments(child, _) => pending.push((child, inline))
         Silence => ()
       }
     }
@@ -175,7 +177,7 @@ fn ScoreLayers::samples_for_roots(
 ) -> ArrayView[@sound.Sample] {
   let first : Map[Int32, SampleUse] = Map([])
   fn add(word : SampleUse) -> Unit {
-    let key = word.sample.number()
+    let key = word.sample.code()
     if first.get(key) is Some(previous) && previous.at <= word.at {
       return
     }
@@ -195,7 +197,7 @@ fn ScoreLayers::samples_for_roots(
         Silence => ()
         Sounds(words) =>
           if selected {
-            phrase_samples(words, steps, SoundName::sample, add)
+            phrase_samples(words, steps, sample_of, add)
           }
         Notes(words) =>
           if selected {
@@ -214,13 +216,13 @@ fn ScoreLayers::samples_for_roots(
           pending.push({ ..path, expr: def.body, selection, })
         }
         Apply(_, Degrade(chance)) if chance.value() == 1.0 => ()
-        Apply(child, Control(Hold, _)) =>
+        Apply(child, Control(Common(Hold), _)) =>
           pending.push({ ..path, expr: child, gate: Held, })
-        Apply(child, Control(GateRatio, Number(0.0))) => {
+        Apply(child, Control(Common(GateRatio), Number(0.0))) => {
           let gate = if path.gate is Held { Held } else { Closed }
           pending.push({ ..path, expr: child, gate, })
         }
-        Instruments(NoteExpr(child), voices) =>
+        Instruments(child, voices) =>
           walk([{ ..path, expr: child, }], @list.cons(Choose(voices), steps))
         Apply(child, Timing(timing)) if !steps.is_empty() ||
           timing.splits_cycles() =>
@@ -240,7 +242,7 @@ fn ScoreLayers::samples_for_roots(
   walk(roots, @list.List([]))
   let ordered = first.values().collect()
   ordered.sort_by((a, b) => a.at.compare(b.at))
-  ordered.map(word => word.sample)[:]
+  ordered.map(word => own_sample(self.catalog, word.sample))[:]
 }
 
 ///|

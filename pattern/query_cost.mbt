@@ -186,6 +186,26 @@ fn WidthBound::pieces(
 }
 
 ///|
+
+///|
+/// A `n`-slot scramble queries `n` pieces of width at most `1/n` per cycle.
+fn WidthBound::scrambled(self : WidthBound, n : Double) -> WidthBound {
+  let piece = self.inside.max(self.cycle)
+  let slot = (self.q / (n * n) + self.d / n + piece).min(
+    self.q + self.d + piece,
+  )
+  {
+    q: 0.0,
+    d: n * slot,
+    cycle: 0.0,
+    from_start: piece,
+    to_end: piece,
+    inside: 2.0 * piece,
+    anywhere: 2.0 * piece,
+  }
+}
+
+///|
 fn WidthBound::at(
   self : WidthBound,
   width : Double,

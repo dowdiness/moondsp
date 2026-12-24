@@ -16,6 +16,10 @@ pub const BASE : Int32 = 1
 
 pub const BUS_MAX : Int64 = 9223372036854775807
 
+pub const CONTROL_KEYS : Int32 = 6
+
+pub const CONTROL_PROVIDER : Int32 = 5
+
 pub const COSINE : Int32 = 2
 
 pub const COUNT : Int32 = 6
@@ -48,6 +52,8 @@ pub const MASKS : Int32 = 272
 
 pub const MEMBER_LIMIT : Int32 = 256
 
+pub const NUMBER_VALUE : Int32 = 4
+
 pub const OPEN_END : Int64 = -1
 
 pub const OVERLAY : Int32 = 12
@@ -72,9 +78,25 @@ pub const RUN : Int32 = 7
 
 pub const SAW : Int32 = 3
 
+pub const SCALAR_KEYS : Int32 = 7
+
+pub const SCALAR_VALUE : Int32 = 5
+
 pub const SCORE_GROWTH : Int64 = 10000000
 
 pub const SCORE_ROWS : Int32 = 512
+
+pub const SIGNAL_ATOM : Int32 = 13
+
+pub const SIGNAL_HIGH : Int32 = 7
+
+pub const SIGNAL_LOW : Int32 = 5
+
+pub const SIGNAL_RATE_DEN : Int32 = 11
+
+pub const SIGNAL_RATE_NUM : Int32 = 9
+
+pub const SIGNAL_SHAPE : Int32 = 4
 
 pub const SINE : Int32 = 1
 
@@ -102,10 +124,6 @@ pub const TAG_FAST : Int32 = 15
 
 pub const TAG_FRAME : Int32 = 10
 
-pub const TAG_HIT : Int32 = 1
-
-pub const TAG_INSTRUMENT : Int32 = 5
-
 pub const TAG_INSTRUMENTS : Int32 = 22
 
 pub const TAG_ITER : Int32 = 26
@@ -124,11 +142,9 @@ pub const TAG_REFERENCE : Int32 = 11
 
 pub const TAG_REV : Int32 = 17
 
-pub const TAG_SAMPLE : Int32 = 2
-
-pub const TAG_SAMPLE_VOICE : Int32 = 6
-
 pub const TAG_SCALAR : Int32 = 24
+
+pub const TAG_SCRAMBLE : Int32 = 29
 
 pub const TAG_SEQUENCE : Int32 = 13
 
@@ -143,6 +159,8 @@ pub const TAG_SLICE_INDEX : Int32 = 8
 pub const TAG_SLOW : Int32 = 16
 
 pub const TAG_STACK : Int32 = 12
+
+pub const TAG_VOICE : Int32 = 5
 
 pub const TAG_WEIGHTED : Int32 = 14
 
@@ -182,6 +200,8 @@ pub fn continue_selected(Arena, Performance) -> Unit
 
 pub fn control(ScoreQuery, Int32, BusReader, @control.Control) -> @value.ControlValue
 
+pub fn control_work(Int32, Int32) -> Int32
+
 pub fn copy_bindings(ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn current(Performance) -> Program?
@@ -189,8 +209,6 @@ pub fn current(Performance) -> Program?
 pub fn deepest(ScoreQuery) -> Int32
 
 pub fn detach(Performance) -> Unit
-
-pub fn drum(ScoreQuery, Int32) -> Int32
 
 pub fn emitted(ScoreQuery) -> Int32
 
@@ -225,8 +243,6 @@ pub fn image_words(Program) -> Int32
 pub fn incoming(Arena, Int32) -> Program
 
 pub fn inherit_ticks(Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
-
-pub fn instrument(ScoreQuery, Int32, Int32) -> Int32
 
 pub fn is_onset(ScoreQuery, Int32) -> Bool
 
@@ -304,8 +320,6 @@ pub fn retains(Follower, Program) -> Bool
 
 pub fn retire(Follower) -> Unit
 
-pub fn root_sample(ScoreQuery, Int32) -> Int32
-
 pub fn route_root(FixedArray[Int32], Int32) -> Int32
 
 pub fn route_work(FixedArray[Int32], Int32, ReadOnlyArray[@control.Control]) -> Int32
@@ -346,8 +360,6 @@ pub fn rows(Performance) -> ScoreQuery
 
 pub fn sample(Follower, BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
 
-pub fn sample_number(ScoreQuery, Int32) -> Int32
-
 pub fn score_i64(FixedArray[Int32], Int32) -> Int64
 
 pub fn seal(FixedArray[Int32], Int32) -> Program
@@ -365,6 +377,8 @@ pub fn setting(Arena, Int32) -> Double
 pub fn signal_serial(Follower, @control.Control) -> Int64
 
 pub fn solo(Program, Int64?, (Int32, Int64)?) -> Solo?
+
+pub fn sound(ScoreQuery, Int32) -> Int32
 
 pub fn source_atom(ScoreQuery, Int32) -> Int64
 

@@ -8,7 +8,7 @@ fn finish_score(
     @time.Rational(2L, 45L),
   ).unwrap(),
 ) -> @core.Program raise @mini.SourceProblem {
-  let n = 1 + @sound.Drum::all().length() + @sound.Instrument::all().length()
+  let n = 1 + @sound.standard_instruments.length()
   let all_keys = ReadOnlyArray::from_array(@control.Control::all()[:])
   let pools = ReadOnlyArray::from_array(
     [

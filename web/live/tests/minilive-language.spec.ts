@@ -179,27 +179,24 @@ test("MiniLive completes signals inside control arguments and their methods", as
   await expect(labels.filter({ hasText: /^range$/ })).toHaveCount(0);
 });
 
-test("MiniLive completes instrument names in .s and offers .s only on receivers without drums", async ({ page }) => {
+test("MiniLive completes the same sounds in s and .s, and offers .s after any pattern", async ({ page }) => {
   await page.goto("/");
   // The score language decides, so its completion arrives with the score tools.
   await expect(page.locator("body")).toHaveAttribute("data-authoring", "ready");
   const editor = page.locator(".cm-content");
   const labels = page.locator(".cm-completionLabel");
-  for (const [receiver, offered] of [
-    ['note("C4")', true],
-    ['s("bd") + note("C4")', true],
-    ['silence()', true],
-    ['let lead = note("C4"); lead.fast(2)', true],
-    ['s("bd")', false],
-    ['stack(s("bd"), note("C4"))', false],
-    ['(s("bd") + note("C4")).fast(2)', false],
-    ['let beat = s("bd"); beat', false],
-    ['let beat = s("bd"); let both = stack(beat, note("C4")); both', false],
-  ] as const) {
+  for (const receiver of [
+    'note("C4")',
+    's("bd") + note("C4")',
+    'silence()',
+    'let lead = note("C4"); lead.fast(2)',
+    's("bd")',
+    '(s("bd") + note("C4")).fast(2)',
+    'let beat = s("bd"); let both = stack(beat, note("C4")); both',
+  ]) {
     await replaceCode(page, `${receiver}.`);
     await editor.press("Control+Space");
-    await expect(labels.filter({ hasText: /^gain$/ }), receiver).toBeVisible();
-    await expect(labels.filter({ hasText: /^s$/ }), receiver).toHaveCount(offered ? 1 : 0);
+    await expect(labels.filter({ hasText: /^s$/ }), receiver).toHaveCount(1);
     await editor.press("Escape");
   }
   // After a song, its own methods until it repeats; inside a section, the pattern's.
@@ -216,26 +213,34 @@ test("MiniLive completes instrument names in .s and offers .s only on receivers 
   await expect(labels.filter({ hasText: /^s$/ })).toHaveCount(1);
   await expect(labels.filter({ hasText: /^repeat$/ })).toHaveCount(0);
   await editor.press("Escape");
+  const sounds = ["bass", "bd", "burst", "cp", "hh", "kalimba_cs5", "kalimba_g5", "mbira_b4", "mbira_e3", "mbira_fs5", "oh", "pad", "piano_c2", "piano_c4", "piano_c6", "ping", "pluck", "sawtooth", "sd", "triangle", "upright_a4"];
   await replaceCode(page, 'note("C4").s("');
   await editor.press("Control+Space");
-  await expect(labels).toHaveText(["bass", "burst", "kalimba_cs5", "kalimba_g5", "mbira_b4", "mbira_e3", "mbira_fs5", "pad", "piano_c2", "piano_c4", "piano_c6", "ping", "pluck", "sawtooth", "triangle", "upright_a4"]);
+  await expect(labels).toHaveText(sounds);
   await expect(page.locator(".cm-completionDetail").filter({ hasText: "(default)" })).toHaveText(["soft triangle tone (default)"]);
   await labels.filter({ hasText: /^pad$/ }).click();
   await expect.poll(() => readCode(page)).toBe('note("C4").s("pad');
   await replaceCode(page, 's("');
   await editor.press("Control+Space");
-  await expect(labels).toHaveText(["bd", "burst", "cp", "hh", "kalimba_cs5", "kalimba_g5", "mbira_b4", "mbira_e3", "mbira_fs5", "oh", "piano_c2", "piano_c4", "piano_c6", "ping", "sd", "upright_a4"]);
+  await expect(labels).toHaveText(sounds);
   await expect(page.locator(".cm-completionDetail").filter({ hasText: "kick drum" })).toHaveCount(1);
 });
 
 const miniliveLanguage = LRLanguage.define({ parser });
-const SAMPLES = ["piano_c2", "piano_c4", "piano_c6", "upright_a4", "mbira_e3", "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5"];
+const SOUNDS = ["bd", "sd", "cp", "hh", "oh", "triangle", "bass", "pad", "pluck", "sawtooth", "ping", "burst", "piano_c2", "piano_c4", "piano_c6", "upright_a4", "mbira_e3", "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5"];
+
+// `text` parsed to its end. `ensureSyntaxTree` finishes the parse but leaves the
+// state's own tree as creation had time for; the next state takes the whole one.
+function parsedState(text: string): EditorState {
+  const state = EditorState.create({ doc: text, extensions: [miniliveLanguage] });
+  ensureSyntaxTree(state, state.doc.length, 5000);
+  return state.update({}).state;
+}
 
 // The labels completion offers at `|` in `source`, as if requested explicitly.
 function offered(source: string, language: ScoreLanguage | null): string[] | null {
   const pos = source.indexOf("|");
-  const state = EditorState.create({ doc: source.replace("|", ""), extensions: [miniliveLanguage] });
-  ensureSyntaxTree(state, state.doc.length, 5000);
+  const state = parsedState(source.replace("|", ""));
   const result = scoreCompletion(language)(new CompletionContext(state, pos, true)) as CompletionResult | null;
   return result ? result.options.map(option => option.label) : null;
 }
@@ -244,7 +249,7 @@ test("completion offers each position's names from the vocabulary", () => {
   const draft = new Draft("");
   const language = { vocabulary: draft.vocabulary(), methodsAfter: draft.methodsAfter.bind(draft) };
   const patterns = ["s", "note", "chord", "silence", "stack"];
-  const transforms = ["fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "ply", "transpose", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux"];
+  const transforms = ["fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux"];
   for (const [source, expected] of [
     ["|", ["let", "$:", "bpm", "delay", "master", "song", ...patterns]],
     ['let beat = s("bd");\n|', ["beat", "let", "$:", "bpm", "delay", "master", "song", ...patterns]],
@@ -259,8 +264,8 @@ test("completion offers each position's names from the vocabulary", () => {
     ['note("C4").lpf(200, |', ["ramp", "sine", "cosine", "saw", "isaw", "tri", "square"]],
     ['note("C4").lpf(sine.range(0, |', null],
     ['note("C4").fast(|', null],
-    ['s("|', ["bd", "sd", "cp", "hh", "oh", "ping", "burst", ...SAMPLES]],
-    ['note("C4").s("|', ["triangle", "bass", "pad", "pluck", "sawtooth", "ping", "burst", ...SAMPLES]],
+    ['s("|', SOUNDS],
+    ['note("C4").s("|', SOUNDS],
     ['note("|', null],
     ['note("C4").|', [...transforms, "s"]],
   ] as const) {
@@ -268,15 +273,14 @@ test("completion offers each position's names from the vocabulary", () => {
   }
 });
 
-test("completion inside a sound string continues across underscores and digits", () => {
+test("completion inside a sound string continues across the whole name", () => {
   const draft = new Draft("");
   const language = { vocabulary: draft.vocabulary(), methodsAfter: draft.methodsAfter.bind(draft) };
-  for (const source of ['s("piano_c|', 's("bd mbira_fs|', 'note("C4").s("kalimba_cs5|']) {
+  for (const source of ['s("piano_c|', 's("bd mbira_fs|', 'note("C4").s("kalimba_cs5|', 's("MyKi|']) {
     const pos = source.indexOf("|");
-    const state = EditorState.create({ doc: source.replace("|", ""), extensions: [miniliveLanguage] });
-    ensureSyntaxTree(state, state.doc.length, 5000);
+    const state = parsedState(source.replace("|", ""));
     const result = scoreCompletion(language)(new CompletionContext(state, pos, false)) as CompletionResult | null;
-    const word = source.slice(0, pos).match(/[a-z][a-z0-9_]*$/)![0];
+    const word = source.slice(0, pos).match(/\w+$/)![0];
     expect(result?.from, source).toBe(pos - word.length);
     expect(result?.validFor instanceof RegExp && result.validFor.test(`${word}x`), source).toBe(true);
   }

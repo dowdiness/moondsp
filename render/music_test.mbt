@@ -83,10 +83,7 @@ test "a sustained note's gain keeps changing after its onset" {
 
 ///|
 test "a song defaults to a full pass with rests, even when it repeats" {
-  let verse = @song.section(
-    "verse",
-    @score.note(60.0, instrument=@sound.Instrument::pluck()),
-  )
+  let verse = @song.section("verse", @score.play(@sound.pluck, pitch=60.0))
   let bridge = @song.section("bridge", @score.rest(), cycles=2)
   let song = @song.arrange([verse, bridge, verse])
   let pass = @render.audio(song, bpm=480.0)
@@ -103,19 +100,19 @@ test "a song defaults to a full pass with rests, even when it repeats" {
 
 ///|
 test "MoonBit and Mini use the same drum and instrument routing" {
-  for drum in @sound.Drum::all() {
-    let direct = @render.audio("s(\"\{drum.name()}\")", length=Frames(513L))
-    let typed = @render.audio(@score.hit(drum), length=Frames(513L))
+  for sound in @sound.standard_instruments {
+    let direct = @render.audio("s(\"\{sound.name()}\")", length=Frames(513L))
+    let typed = @render.audio(@score.play(sound), length=Frames(513L))
     assert_true(typed.samples().any(s => s != 0.0))
     assert_true(typed.samples() == direct.samples())
   }
-  for instrument in @sound.Instrument::all() {
+  for instrument in @sound.standard_instruments {
     let direct = @render.audio(
       "note(\"C4\").s(\"\{instrument.name()}\")",
       length=Frames(513L),
     )
     let typed = @render.audio(
-      @score.note(60.0, instrument~),
+      @score.play(instrument, pitch=60),
       length=Frames(513L),
     )
     assert_true(typed.samples().any(s => s != 0.0))
@@ -127,9 +124,9 @@ test "MoonBit and Mini use the same drum and instrument routing" {
 test "the same built-in samples sound in Mini and typed compositions" {
   let catalog = @sound.Catalog::standard()
   for name in ["ping", "burst", "piano_c4", "kalimba_g5"] {
-    let sample = catalog.sample(name[:]).unwrap()
+    let sample = catalog.find(name).unwrap()
     let direct = @render.audio("s(\"\{name}\")", length=Frames(4096L))
-    let typed = @render.audio(@score.sample(sample), length=Frames(4096L))
+    let typed = @render.audio(@score.play(sample), length=Frames(4096L))
     assert_true(energy(typed.samples(), 0, 4096) > 0.01)
     assert_true(typed.samples() == direct.samples())
   }
@@ -139,14 +136,14 @@ test "the same built-in samples sound in Mini and typed compositions" {
     length=Frames(4096L),
   )
   let typed = @render.audio(
-    @score.sample("mbira_e3", pitch=60),
+    @score.sound("mbira_e3", pitch=60),
     sample_rate=44100,
     length=Frames(4096L),
   )
   assert_true(energy(shifted.samples(), 0, 4096) > 0.01)
   assert_true(typed.samples() == shifted.samples())
-  try @score.sample("imaginary") catch {
-    UnknownSample("imaginary") => ()
+  try @score.sound("imaginary") catch {
+    UnknownSound("imaginary") => ()
     e => raise e
   } noraise {
     _ => fail("a name outside the standard catalog")
@@ -158,7 +155,7 @@ test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
   let lead = "note(\"C4 E4\").s(\"piano_c4\").delay(0.7).room(0.4).pan(saw)"
   let bass = "note(\"C2 G2\").s(\"bass\").duck(0.95)"
   let direct = @render.audio("bpm(151); s(\"bd sd\") + " + lead + " + " + bass)
-  let beat = @score.sequence([@score.hit(Kick), @score.hit(Snare)])
+  let beat = @score.sequence([@score.sound("bd"), @score.sound("sd")])
   let music = beat + @mini.parse(lead) + @mini.parse(bass)
   let composed = @render.audio(music, bpm=151)
   assert_true(energy(composed.samples(), 40000, 60000) > 1.0)
@@ -166,26 +163,26 @@ test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
 }
 
 ///|
-test "a foreign catalog cannot alias a sample already in the same slot" {
-  let standard = @sound.Catalog::standard().sample_at(0).unwrap()
-  let other = @sound.Catalog::empty()
+test "a sample of another catalog does not play" {
+  let standard = @sound.Catalog::standard().samples()[0].sound
+  let other = @sound.Catalog::standard()
     .add_sample("outside", root=@moondsp.RootPitch(69.0))
-    .sample_at(0)
+    .find("outside")
     .unwrap()
-  let music = @score.sample(standard) + @score.sample(other)
+  let music = @score.play(standard) + @score.play(other)
   try @render.audio(music, length=Frames(128L)) catch {
     @render.RenderError::InvalidSource(_) => ()
     error => raise error
   } noraise {
-    _ => fail("a foreign sample must not play the built-in waveform")
+    _ => fail("a foreign sample must not play")
   }
 }
 
 ///|
 test "a non-finite pitch cannot trigger a default note or sample" {
-  let sample = @sound.Catalog::standard().sample("ping").unwrap()
+  let sample = @sound.Catalog::standard().find("ping").unwrap()
   for pitch in [@double.not_a_number, @double.neg_infinity, @double.infinity] {
-    for music in [@score.note(pitch), @score.sample(sample, pitch~)] {
+    for music in [@score.note(pitch), @score.play(sample, pitch~)] {
       try @render.audio(music, length=Frames(128L)) catch {
         @render.RenderError::InvalidSource(_) => ()
         error => raise error
@@ -306,7 +303,7 @@ test "one-shot render validates sizes and music before rendering" {
     @render.audio("note(\"60\")", sample_rate=36001, length=Frames(1L)).sample_rate(),
     36001,
   )
-  try @render.audio(@score.hit(Kick), bpm=0) catch {
+  try @render.audio(@score.sound("bd"), bpm=0) catch {
     @render.RenderError::InvalidTempo(_) => ()
     error => raise error
   } noraise {
@@ -351,7 +348,7 @@ test "typing the phrase or writing Mini produces the same sound" {
   let text = "note(\"C4\").gain(0.5).fast(2).room(0.3)"
   assert_true(audio.samples() == @render.audio(text).samples())
   let lead = @mini.parse("note(\"C4 E4\").gain(saw).pan(-1)")
-  let backing = @score.hit(Kick)
+  let backing = @score.sound("bd")
   let band = (lead + backing).pan(0.4).gain(0.5).duck(0.7).delay(0.25).slow(2)
   let layer = "stack(note(\"C4 E4\").gain(saw).pan(-1),s(\"bd\"))"
   let mix = layer + ".pan(0.4).gain(0.5).duck(0.7).delay(0.25).slow(2)"
@@ -366,7 +363,7 @@ test "typing the phrase or writing Mini produces the same sound" {
 
 ///|
 test "exact fractional speeds and invalid adjustments" {
-  let hit = @score.hit(Snare)
+  let hit = @score.sound("sd")
   let twice = hit.fast(2)
   let ratio = @time.Rational(3L, 2L)
   let equivalent = hit.fast(3).slow(ratio)
@@ -406,7 +403,7 @@ test "recorded and generated samples follow a standard player across cues" {
     assert_true(
       audio.samples() ==
       @render.audio(
-        @score.sample(name, pitch=60),
+        @score.sound(name, pitch=60),
         sample_rate=44100,
         length=Frames(4096),
       ).samples(),
@@ -454,8 +451,8 @@ test "a host can load the needed samples once, outside audio processing" {
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store)
   let requested = []
   let p = @player.Player(ctx, @sounds.standard(), load_sample=sample => {
-    requested.push(sample.name())
-    if sample.source() is Recorded {
+    requested.push(sample.sound.name())
+    if sample.waveform is Recorded {
       raise HostOffline
     }
     @sounds.load_generated(store, rate, samples=[sample])
@@ -467,12 +464,13 @@ test "a host can load the needed samples once, outside audio processing" {
   cue.start()
   ignore(@render.capture(p, Frames(256)))
   assert_eq(requested, ["ping"])
-  let burst = @sound.Catalog::standard().sample("burst").unwrap()
-  assert_false(store.has(id=burst.number()))
+  let catalog = p.catalog()
+  let burst = catalog.sample(catalog.find("burst").unwrap()).unwrap()
+  assert_false(store.has(id=burst.sound.slot))
   let missing = p.compile("s(\"piano_c4\")")
   try missing.replace() catch {
     Sample(LoadFailed(sample, HostOffline)) =>
-      assert_eq(sample.name(), "piano_c4")
+      assert_eq(sample.sound.name(), "piano_c4")
     e => raise e
   } noraise {
     _ => fail("a host loader failure must be reported")
@@ -491,7 +489,7 @@ test "a loader that skips the requested waveform fails before playback" {
   let p = @player.Player(ctx, @sounds.standard(), load_sample=_ => ())
   let cue = p.compile("s(\"ping\")")
   try cue.start() catch {
-    Sample(NotInstalled(sample)) => assert_eq(sample.name(), "ping")
+    Sample(NotInstalled(sample)) => assert_eq(sample.sound.name(), "ping")
     e => raise e
   } noraise {
     _ => fail("expected an error from the uncommitted load")
@@ -501,9 +499,11 @@ test "a loader that skips the requested waveform fails before playback" {
 
 ///|
 test "a preview stops before the next onset, even inside a block" {
-  let music = @score.sequence([@score.hit(Kick), @score.hit(Snare)]).fast(100)
+  let music = @score.sequence([@score.sound("bd"), @score.sound("sd")]).fast(
+    100,
+  )
   let preview = @render.audio(music, length=Frames(480))
-  let kick_only = @render.audio(@score.hit(Kick), length=Frames(480))
+  let kick_only = @render.audio(@score.sound("bd"), length=Frames(480))
   assert_eq(preview.samples(), kick_only.samples())
   let ringing = @render.audio(
     music,
@@ -511,7 +511,7 @@ test "a preview stops before the next onset, even inside a block" {
     ending=LetRing(Frames(128)),
   )
   assert_eq(ringing.samples()[:960], preview.samples())
-  let kick_rest = @score.sequence([@score.hit(Kick), @score.rest()]).fast(100)
+  let kick_rest = @score.sequence([@score.sound("bd"), @score.rest()]).fast(100)
   assert_eq(
     ringing.samples(),
     @render.audio(kick_rest, length=Frames(480), ending=LetRing(Frames(128))).samples(),
@@ -561,8 +561,8 @@ test "the selected use of a shared phrase determines which sample to load" {
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store)
   let requested = []
   let player = @player.Player(ctx, @sounds.standard(), load_sample=sample => {
-    requested.push(sample.name())
-    if sample.source() is Recorded {
+    requested.push(sample.sound.name())
+    if sample.waveform is Recorded {
       raise HostOffline
     }
     @sounds.load_generated(store, rate, samples=[sample])
@@ -581,7 +581,7 @@ test "the selected use of a shared phrase determines which sample to load" {
   let intro = score.info.outline()[0].id
   let verse = score.info.outline()[1].id
   fn names(cue : @player.Cue) -> Array[String] {
-    cue.samples().map(sample => sample.name())
+    cue.samples().map(sample => sample.sound.name())
   }
   let solo = full.solo(motif, part=(intro, 1L)).unwrap()
   assert_true(physical_equal(solo.score(), score))
@@ -598,7 +598,7 @@ test "the selected use of a shared phrase determines which sample to load" {
   assert_eq(requested, ["ping"])
   try full.start() catch {
     Sample(LoadFailed(sample, HostOffline)) =>
-      assert_eq(sample.name(), "piano_c4")
+      assert_eq(sample.sound.name(), "piano_c4")
     error => raise error
   } noraise {
     _ => fail("the full mix still needs the piano")
@@ -633,7 +633,7 @@ test "an instrument chosen at a use replaces the phrase's own instrument" {
       take.samples() ==
       @render.audio("note(\"C4\").s(\"ping\")", length=Frames(1024)).samples(),
     )
-    assert_eq(cue.samples().map(s => s.name()), ["ping"])
+    assert_eq(cue.samples().map(s => s.sound.name()), ["ping"])
   }
 }
 
@@ -651,10 +651,10 @@ test "a zero gate silences nested gates while a hold still plays the sample" {
       ("track.every(2, hold(0.2))", ["piano_c4"]),
     ] {
     let cue = p.compile(prefix + body)
-    assert_eq(cue.samples().map(s => s.name()), expected)
+    assert_eq(cue.samples().map(s => s.sound.name()), expected)
     guard cue.score().info.solos() is [first, ..] else { fail("missing track") }
     let solo = cue.solo(first).unwrap()
-    assert_eq(solo.samples().map(s => s.name()), expected)
+    assert_eq(solo.samples().map(s => s.sound.name()), expected)
     solo.start()
     let take = @render.capture(p, Frames(1024))
     assert_eq(take.samples().any(x => x != 0), !expected.is_empty(), msg=body)
@@ -666,7 +666,7 @@ test "a gap in an instrument pattern still needs the previous instrument" {
   let player = @render.player()
   let score = "let part = note(\"C4 E4\").s(\"ping\"); part.s(\"~ burst\")"
   let cue = player.compile(score)
-  assert_eq(cue.samples().map(sample => sample.name()), ["ping", "burst"])
+  assert_eq(cue.samples().map(sample => sample.sound.name()), ["ping", "burst"])
   let first = @render.audio("note(\"C4 E4\").s(\"ping\")", length=Frames(1024))
   cue.start()
   assert_eq(@render.capture(player, Frames(1024)).samples(), first.samples())
@@ -687,7 +687,7 @@ test "an empty rhythm never asks the host for a waveform" {
     assert_true(cue.samples().is_empty(), msg=source)
   }
   let mixed = p.compile("s(\"ping(0,4) burst\")")
-  assert_eq(mixed.samples().map(sample => sample.name()), ["burst"])
+  assert_eq(mixed.samples().map(sample => sample.sound.name()), ["burst"])
 }
 
 ///|

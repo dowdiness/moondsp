@@ -197,6 +197,8 @@ NON_ALLOCATING = {
     # using only bit shifts and masks, including NextStep's payload tag.
     "Moonbit_make_regular_object_header",
     "Moonbit_tag_from_header",
+    # Counts bits, with __builtin_popcount where the C compiler has it.
+    "moonbit_popcnt32",
     "moonbit_panic",
     "moonbit_ctz64",
     "moonbit_incref",

@@ -182,15 +182,12 @@ fn Costing::query(
   }
   let children : ScoreCost[Cost] = match tag {
     @build.TAG_SILENCE => empty_cost
-    @build.TAG_HIT
-    | @build.TAG_SAMPLE
-    | @build.TAG_NOTE
+    @build.TAG_NOTE
     | @build.TAG_CHORD
-    | @build.TAG_INSTRUMENT
-    | @build.TAG_SAMPLE_VOICE
+    | @build.TAG_VOICE
     | @build.TAG_SLICE_INDEX => {
       let tones = if tag == @build.TAG_CHORD && choice == 0 {
-        Cost(w[p + 2])
+        Cost(w[p + 2] - 1)
       } else {
         Cost(1)
       }
@@ -282,6 +279,22 @@ fn Costing::query(
       self
       .query(w[p + 4], choice, piece, true, depth + 2, growth.child(w, p, 0))
       .times(cycles)
+    @build.TAG_SCRAMBLE => {
+      let n = w[p + 5].to_int64()
+      let k = count_pieces(scaled(n, 1L))
+      let slot_width = @time.Rational(1L, n)
+      let slot_span = if piece < slot_width { piece } else { slot_width }
+      let child = self.query(
+        w[p + 4],
+        choice,
+        slot_span,
+        true,
+        depth + 2,
+        growth.child(w, p, 0),
+      )
+      let upper = child.times(k)
+      { ..upper, calls: k + upper.calls, }
+    }
     // Unlike a mirror, a translated piece can straddle a child cycle.
     @build.TAG_ITER =>
       self
@@ -365,9 +378,9 @@ fn Costing::query(
       let provider = if tag == @build.TAG_SCALAR {
         Cost(1)
       } else {
-        let visits = self.provider(w[p + 5], 1, growth)
+        let visits = self.provider(w[p + @build.CONTROL_PROVIDER], 1, growth)
         // The image keeps the capped figure that it has always recorded.
-        w[p + 7] = visits.admitted()
+        w[@build.control_work(p, w[p + 2])] = visits.admitted()
         visits
       }
       let cost = {
@@ -392,7 +405,8 @@ fn Costing::query(
     | @build.TAG_JUX
     | @build.TAG_INSTRUMENTS
     | @build.TAG_ITER
-    | @build.TAG_LOOP_CYCLE => { ..unit, passes: children.events, } + children
+    | @build.TAG_LOOP_CYCLE
+    | @build.TAG_SCRAMBLE => { ..unit, passes: children.events, } + children
     _ => unit + children
   }
 }

@@ -945,3 +945,13 @@ test "check counts every lap of a very short repeating song" {
     )
   }
 }
+
+///|
+test "scramble chains and every/jux combinations pass default 128-frame admission" {
+  for
+    src in [
+      "s(\"hh*16\").scramble(16).scramble(16).scramble(16)", "s(\"hh*16\").scramble(8,0.5).every(4, scramble(16)).jux(scramble(8,1,3))",
+    ] {
+    guard live(src) is Accepted(_) else { fail("expected Accepted for \{src}") }
+  }
+}

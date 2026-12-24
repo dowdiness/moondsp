@@ -326,8 +326,8 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     Some(_) => {
       let dir = value(matches, "samples")
       for sample in @sounds.recorded() {
-        manifest.files[sample.name()] = (
-          "\{dir}/\{sample.name()}.flac",
+        manifest.files[sample.sound.name()] = (
+          "\{dir}/\{sample.sound.name()}.flac",
           Preserve,
         )
       }

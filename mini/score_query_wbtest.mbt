@@ -75,30 +75,15 @@ fn query_window(
 }
 
 ///|
-fn row_sound(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Sound {
+fn row_note(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Note {
   let p = @build.row_atom(e)
-  if w[p] == 1 {
-    return Hit(score_drums[w[p + 4]])
-  }
-  let samples = @sound.Catalog::standard().samples()
   let pitch = match w[p] {
-    2 => samples[w[p + 4]].root_pitch().midi()
-    3 => score_i64(w, p + 4).reinterpret_as_double()
-    4 => w[p + 4 + @build.row_tone(e)].to_double()
+    3 => score_i64(w, p + 5).reinterpret_as_double()
+    4 => w[p + 5 + @build.row_tone(e)].to_double()
     _ => abort("not a sounding row")
   }
-  if @build.row_voice(e) != 0 {
-    let v = w[@build.row_voice(e) + 4]
-    if w[@build.row_voice(e)] == 5 {
-      Note(@sound.Catalog::standard().instrument_at(v).unwrap(), pitch~)
-    } else {
-      Play(samples[v], pitch~)
-    }
-  } else if w[p] == 2 {
-    Play(samples[w[p + 4]], pitch~)
-  } else {
-    Note(@sound.Instrument::default(), pitch~)
-  }
+  let chooser = if @build.row_voice(e) != 0 { @build.row_voice(e) } else { p }
+  @sound.Note(@sound.Catalog::standard().sound_at(w[chooser + 4]), pitch~)
 }
 
 ///|
@@ -162,14 +147,10 @@ fn check_window(
           ),
         )
       }
-      assert_eq(row_sound(e, w), event.value.sound)
-      let pool = match event.value.sound {
-        Hit(d) => 1 + @sound.Drum::all().search(d).unwrap()
-        Note(v, ..) =>
-          1 +
-          @sound.Drum::all().length() +
-          @sound.Instrument::all().search(v).unwrap()
-        Play(_, ..) => 0
+      assert_eq(row_note(e, w), event.value.note)
+      let pool = match event.value.note.sound.kind {
+        Instrument => INSTRUMENT_BASE + event.value.note.sound.slot
+        Sample => 0
       }
       @read.bind_follower(binding, q, i, score_controls)
       assert_true(
@@ -385,6 +366,7 @@ test "sealing depends only on the input and window, even after a cancelled dirty
       }
       let job : ScoreJob = {
         stage: Resolve(input),
+        catalog: old.catalog,
         window: calibrated_window(),
         ticks: old.ticks,
         pools: old.pools,
@@ -419,6 +401,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
     let used = @build.SLOT_WORDS - 13 - pool_count + delta
     words[used - 1] = score.words[prefix - 1]
     let audit : ScoreAudit = {
+      catalog: @sound.Catalog::standard(),
       costing: { words, at: 17, remaining: CONSTRUCTION_LIMIT, },
       used,
       parts: [],
@@ -461,6 +444,7 @@ test "separate image, comparison, window and event limits are inclusive" {
     let result = Ok(writer.write_layout(input.resolve())) catch { e => Err(e) }
     assert_eq(result is Ok(_), delta >= 0)
     let audit : ScoreAudit = {
+      catalog: @sound.Catalog::standard(),
       costing: { words: score.words, at: 12, remaining: CONSTRUCTION_LIMIT, },
       used: @read.executable_words(score.program),
       parts: [],
@@ -507,6 +491,7 @@ test "query budgets saturate independently before multiplication can wrap" {
         { ..empty_cost, reads: Cost(8192 + delta), },
       ] {
       let audit : ScoreAudit = {
+        catalog: @sound.Catalog::standard(),
         costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
         parts: [],
         used: @read.executable_words(score.program),
@@ -545,6 +530,7 @@ test "an export over the counting cap keeps its verdict and its image" {
       { ..empty_cost, passes: Cost(3500), },
     ] {
     let audit : ScoreAudit = {
+      catalog: @sound.Catalog::standard(),
       costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
       parts: [cost.times(Cost(20))],
       used: @read.executable_words(score.program),
@@ -571,6 +557,7 @@ test "an export over the counting cap keeps its verdict and its image" {
 test "a saturated cost is refused as an overflow, not as a measured total" {
   let score = finish_score(PlaybackInput::text("note(\"60\")"))
   let audit : ScoreAudit = {
+    catalog: @sound.Catalog::standard(),
     costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
     parts: [{ ..empty_cost, reads: Cost(8193), }.times(Cost(COST_LIMIT))],
     used: @read.executable_words(score.program),

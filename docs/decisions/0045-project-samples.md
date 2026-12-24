@@ -1,6 +1,8 @@
 # ADR-0045: Resolve samples in a project catalog
 
 2026-12-12 · [#539](https://github.com/dowdiness/moondsp/issues/539) · Refines [ADR-0026](0026-sample-playback.md).
+The types of a sound and their lookup are superseded by
+[ADR-0050](0050-every-sound-has-a-root-pitch.md).
 
 At `2e90d6c0`, `--samples` with only `upright_a4.flac` failed on missing
 `piano_c2`. Separately, `check` rejected `breath` before accessing any audio.
@@ -12,17 +14,15 @@ of an explicit addition. Never infer identity or tuning from a filename.
 
 An enum with a local case splits the same facts across factory matches and
 project records. A second hierarchy of runtime sounds would duplicate the
-playback path. Instead `Sound` stays closed and every `Play` carries the same
-opaque `Sample`. Only `Catalog` issues one. A single table supplies factory
-names, roots, descriptions and sources; position determines the slot.
-`SampleName::parse` excludes drums and instruments. `RootPitch::from_midi`
-accepts fractional MIDI in 0–127. Mini owns the spelling of notes.
+playback path. Instead only a `Catalog` issues sounds. A single table supplies
+factory names, roots, descriptions and waveforms; position determines the slot.
+A new name cannot repeat one in the catalog. A root is a fractional MIDI pitch in
+0–127. Mini owns the spelling of notes.
 
-`Catalog::empty()` contains no samples. `Catalog::standard()` is the starting
+`Catalog::standard()` is the starting
 point for both hosts and the default for standalone Mini calls. Lookup uses
 only the supplied snapshot, never a second search in the standard catalog.
-Replace `Sample::all` and `Sample::parse` with `catalog.samples()` and
-`catalog.resolve(name)`. The former exposes a read-only view. An authoring
+`catalog.samples()` is a read-only view. An authoring
 append copies at most 63 references. The worklet instead reserves slots and
 prefix views once per store. Only unpublished slots can change. Both paths
 use the same name, pitch, duplicate and capacity rules. Player takes a

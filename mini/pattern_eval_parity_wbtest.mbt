@@ -14,7 +14,7 @@ fn assert_snapshot_events_match(
   for i in 0..<expected.length() {
     assert_eq(actual[i].whole, expected[i].whole)
     assert_eq(actual[i].part, expected[i].part)
-    assert_eq(actual[i].value.sound, expected[i].value.sound)
+    assert_eq(actual[i].value.note, expected[i].value.note)
     assert_eq(actual[i].value.controls, expected[i].value.controls)
   }
 }
@@ -52,7 +52,7 @@ test "PatternExpr::to_snapshot matches mini::parse for all signal shapes" {
     for i in 0..<expected.length() {
       assert_eq(actual[i].whole, expected[i].whole)
       assert_eq(actual[i].part, expected[i].part)
-      assert_eq(actual[i].value.sound, expected[i].value.sound)
+      assert_eq(actual[i].value.note, expected[i].value.note)
       let exp_gain = expected[i].value.controls.get(Gain).unwrap()
       let act_gain = actual[i].value.controls.get(Gain).unwrap()
       assert_true((act_gain - exp_gain).abs() < 1.0e-12)
@@ -63,16 +63,22 @@ test "PatternExpr::to_snapshot matches mini::parse for all signal shapes" {
 ///|
 test "PatternExpr::each_heard_sample respects closed gate" {
   let catalog = @sound.Catalog::standard()
-  let ping = catalog.sample("ping").unwrap()
-  let burst = catalog.sample("burst").unwrap()
-  let zero_gate = @pattern.ControlSetting(GateRatio, 0.0)
+  let ping = catalog.find("ping").unwrap()
+  let burst = catalog.find("burst").unwrap()
   let muted = @score.PatternExpr(
-    SetControl(@score.PatternExpr(Sample(burst)), zero_gate),
+    SetControl(
+      @score.PatternExpr(Play(@sound.Note(burst))),
+      Common(GateRatio),
+      0.0,
+    ),
   )
   let expr = @score.PatternExpr(
     Combine(
       Sequence(
-        ReadOnlyArray::from_array([@score.PatternExpr(Sample(ping)), muted]),
+        ReadOnlyArray::from_array([
+          @score.PatternExpr(Play(@sound.Note(ping))),
+          muted,
+        ]),
       ),
     ),
   )
@@ -94,7 +100,7 @@ fn assert_heard_samples_match(source : String) -> Unit raise {
   let expected = PreparedScore::from_pattern(pattern)
     .info()
     .samples()
-    .map(s => s.name())
+    .map(s => s.sound.name())
   let actual = heard_sample_names(pattern)
   expected.sort()
   actual.sort()
@@ -123,12 +129,12 @@ test "PatternExpr::to_snapshot keeps distinct entry keys for repeated shared mot
 
 ///|
 test "PatternExpr::to_snapshot preserves singleton sequence entry count, period, and cycle split" {
-  let stacked = @score.sequence([@score.hit(Kick) + @score.hit(Snare)])
+  let stacked = @score.sequence([@score.sound("bd") + @score.sound("sd")])
   assert_eq(
     stacked.expr().to_snapshot().entries().length(),
     stacked.snapshot().entries().length(),
   )
-  let fast = @score.sequence([@score.hit(Kick).fast(2)])
+  let fast = @score.sequence([@score.sound("bd").fast(2)])
   assert_eq(
     fast.expr().to_snapshot().pat().entry_period().map(p => p.cycles()),
     fast.snapshot().pat().entry_period().map(p => p.cycles()),
@@ -161,7 +167,8 @@ test "PatternExpr::each_heard_sample matches PreparedScore across hold, modulati
     "note(\"~ E4\").s(\"burst\").every(1,fast(2)).s(\"ping bass ~ piano_c4\")", "note(\"C4\").slow(2).every(2,fast(2)).s(\"[ping piano_c4]/2\")",
     "note(\"C4 E4\").slow(2).s(\"ping piano_c4\")", "note(\"C4\").s(\"[ping burst]/2\")",
     "note(\"C4\").iter(2).s(\"ping piano_c4 burst piano_c4\")", "s(\"ping burst\").slow(2).loopCycle(1)",
-    "note(\"C4\").slow(2).loopCycle(1).s(\"ping piano_c4\")",
+    "note(\"C4\").slow(2).loopCycle(1).s(\"ping piano_c4\")", "s(\"ping burst\").scramble(4, 0.5)",
+    "note(\"C4 E4 G4 A4\").scramble(4, 0.5, 1).s(\"ping piano_c4\")", "s(\"[ping*16 burst*16]\").scramble(32).slow(2).loopCycle(0)",
   ]
   for source in sources {
     assert_heard_samples_match(source)
@@ -251,14 +258,14 @@ test "PatternExpr::to_snapshot keeps Degrade events invariant across reference r
     .to_snapshot()
     .pat()
     .query(span)
-    .map(e => (e.whole, e.part, e.value.sound))
+    .map(e => (e.whole, e.part, e.value.note))
   for candidate in [named_a, named_z] {
     let actual = candidate
       .expr()
       .to_snapshot()
       .pat()
       .query(span)
-      .map(e => (e.whole, e.part, e.value.sound))
+      .map(e => (e.whole, e.part, e.value.note))
     assert_eq(actual, expected)
   }
 }
@@ -281,12 +288,12 @@ test "PatternExpr::each_heard_sample prunes redundant samples across score, voic
   )
   assert_eq(voice_degrade, ["ping", "burst"])
 
-  let ping = @sound.Catalog::standard().sample("ping").unwrap()
+  let ping = @sound.Catalog::standard().find("ping").unwrap()
   let descending_gate = @score.PatternExpr(
     ModulateControl(
-      @score.PatternExpr(Sample(ping)),
+      @score.PatternExpr(Play(@sound.Note(ping))),
       Leaf(Signal(Ramp, low=1.0, high=0.0, rate=@pattern.TimeScale::unit())),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let descending_samples : Array[String] = []
@@ -295,9 +302,9 @@ test "PatternExpr::each_heard_sample prunes redundant samples across score, voic
 
   let closed_ramp = @score.PatternExpr(
     ModulateControl(
-      @score.PatternExpr(Sample(ping)),
+      @score.PatternExpr(Play(@sound.Note(ping))),
       Leaf(Signal(Ramp, low=0.0, high=0.0, rate=@pattern.TimeScale::unit())),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let closed_samples : Array[String] = []
@@ -314,9 +321,9 @@ test "PatternExpr::each_heard_sample prunes redundant samples across score, voic
   let half = notation_drop
   let degraded_gate = @score.PatternExpr(
     ModulateControl(
-      @score.PatternExpr(Sample(ping)),
+      @score.PatternExpr(Play(@sound.Note(ping))),
       Combine(Degrade(Leaf(Value(0.0)), half, None)),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let degraded_gate_samples : Array[String] = []
@@ -335,8 +342,9 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
   )
   let played : Array[String] = []
   for e in overlay.expr().to_snapshot().pat().query(span) {
-    if e.value.sound is Play(s, ..) && !played.contains(s.name()) {
-      played.push(s.name())
+    let sound = e.value.note.sound
+    if sound.kind is Sample && !played.contains(sound.name()) {
+      played.push(sound.name())
     }
   }
   let required = heard_sample_names(overlay)
@@ -367,10 +375,10 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
   }
 
   // Probabilistic gate overlays: (1, 0?) stays open, while gate(0) * (1, 0?) and (0, 0?) stay closed.
-  let ping = @sound.Catalog::standard().sample("ping").unwrap()
+  let ping = @sound.Catalog::standard().find("ping").unwrap()
   let open_then_maybe_closed = @score.PatternExpr(
     ModulateControl(
-      @score.PatternExpr(Sample(ping)),
+      @score.PatternExpr(Play(@sound.Note(ping))),
       Combine(
         Stack(
           ReadOnlyArray::from_array([
@@ -379,7 +387,7 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
           ]),
         ),
       ),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let open_samples : Array[String] = []
@@ -390,8 +398,9 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
     ModulateControl(
       @score.PatternExpr(
         SetControl(
-          @score.PatternExpr(Sample(ping)),
-          @pattern.ControlSetting(GateRatio, 0.0),
+          @score.PatternExpr(Play(@sound.Note(ping))),
+          Common(GateRatio),
+          0.0,
         ),
       ),
       Combine(
@@ -402,7 +411,7 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
           ]),
         ),
       ),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let closed_reopened_samples : Array[String] = []
@@ -413,7 +422,7 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
 
   let closed_then_maybe_closed = @score.PatternExpr(
     ModulateControl(
-      @score.PatternExpr(Sample(ping)),
+      @score.PatternExpr(Play(@sound.Note(ping))),
       Combine(
         Stack(
           ReadOnlyArray::from_array([
@@ -422,7 +431,7 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
           ]),
         ),
       ),
-      GateRatio,
+      Common(GateRatio),
     ),
   )
   let muted_samples : Array[String] = []
@@ -444,7 +453,7 @@ test "PatternExpr::each_heard_sample decomposes independent layers on onset budg
   let slow_1024 = parse("s(\"piano_c4\").gate(0) + s(\"burst\").slow(1024)")
   let prepared = PreparedScore::from_pattern(slow_1024)
   ignore(compile_prepared_to_score(prepared))
-  assert_eq(prepared.info().samples().map(s => s.name()), ["burst"])
+  assert_eq(prepared.info().samples().map(s => s.sound.name()), ["burst"])
   assert_eq(heard_sample_names(slow_1024), ["burst"])
 
   // Even beyond ONSET_WORK_LIMIT on the slow branch itself, muted siblings stay pruned.
@@ -570,8 +579,8 @@ test "property: PatternExpr::each_heard_sample always contains every sample play
     for e in events {
       let heard = e.value.controls.get(Hold) is Some(_) ||
         !(e.value.controls.get(GateRatio) is Some(0.0))
-      if heard && e.value.sound is Play(sample, ..) {
-        if !required.contains(sample.name()) {
+      if heard && e.value.note.sound.kind is Sample {
+        if !required.contains(e.value.note.sound.name()) {
           return false
         }
       }
@@ -589,19 +598,20 @@ test "a pattern sets only controls its catalog declares, within their range" {
     "plate",
     controls=table.finish(),
   )
-  guard catalog.instrument("plate") is Some(plate) &&
-    plate.resolve_control("level") is Some(level) else {
+  guard catalog.find("plate") is Some(plate) &&
+    catalog.declared("level", on=[plate]) is Some(level) else {
     fail("plate declares level")
   }
-  let refusal = (key : @control.Control, value : Double) => {
+  let refusal = (control : @score.ScoreControl, value : Double) => {
     let note = @score.PatternExpr(
-      Instruments(@score.PatternExpr(Note(60.0)), Leaf(Instrument(plate))),
+      Instruments(
+        @score.PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=60))),
+        Leaf(plate),
+      ),
     )
-    let set = @score.PatternExpr(
-      SetControl(note, @pattern.ControlSetting(key, value)),
-    )
+    let set = @score.PatternExpr(SetControl(note, control, value))
     let moved = @score.PatternExpr(
-      ModulateControl(note, Leaf(Value(value)), key),
+      ModulateControl(note, Leaf(Value(value)), control),
     )
     [set, moved].map(expr => {
       try {
@@ -614,20 +624,34 @@ test "a pattern sets only controls its catalog declares, within their range" {
       }
     })
   }
-  assert_eq(refusal(level.key(), 0.4), ["accepted", "accepted"])
+  assert_eq(refusal(Declared(level), 0.4), ["accepted", "accepted"])
   let range = "control 'level' expects a value between 0 and 0.5, got 0.9"
-  assert_true(refusal(level.key(), 0.9).all(text => text.contains(range)))
-  // The bare number names no instrument, and instrument 0 declares nothing.
+  assert_true(refusal(Declared(level), 0.9).all(text => text.contains(range)))
+  // A control that every sound has is checked in its own domain.
+  assert_eq(refusal(Common(Attack), 0.4), ["accepted", "accepted"])
+  assert_true(
+    refusal(Common(Attack), -1.0).all(text => {
+      text.contains("invalid attack value: -1")
+    }),
+  )
+  // A number alone does not say which control it was.
   for
     key in [
       @control.Control::OnsetParam(0, instrument=None),
       OnsetParam(0, instrument=Some(0)),
+      level.owners[0].1.key(),
     ] {
     assert_true(
-      refusal(key, 0.4).all(text => text.contains("no instrument declares")),
+      refusal(Common(key), 0.4).all(text => {
+        text.contains("no instrument declares")
+      }),
     )
     let silent = @score.PatternExpr(
-      ModulateControl(@score.PatternExpr(Note(60.0)), Combine(Silence), key),
+      ModulateControl(
+        @score.PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=60))),
+        Combine(Silence),
+        Common(key),
+      ),
     )
     let result : Result[PreparedScore, Error] = Ok(
       PreparedScore::from_pattern(@score.Pattern::from_expr(silent), catalog~),
@@ -635,5 +659,18 @@ test "a pattern sets only controls its catalog declares, within their range" {
       error => Err(error)
     }
     assert_true(result is Err(_))
+  }
+}
+
+///|
+test "PatternExpr::to_snapshot matches mini::parse for instruments played by s" {
+  let catalog = @sound.Catalog::standard().add_instrument("tick")
+  for
+    source in [
+      "s(\"tick*8\")", "s(\"bass(3,8)\").transpose(3)", "s(\"bd tick?*4\")", "s(\"tick(3,8,1), hh*2\")",
+      "s(\"tick ping\").degradeBy(0.5)", "s(\"tick bd\").slice(2, \"1 0\").jux(rev())",
+      "let a = s(\"tick\"); stack(a, a.fast(2)).gain(0.4)",
+    ] {
+    assert_snapshot_events_match(source, catalog~)
   }
 }

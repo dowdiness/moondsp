@@ -107,6 +107,7 @@ priv enum MiniTransform {
   Rev
   Iter(@time.CycleCount)
   LoopCycle(@time.CycleLoop)
+  Scramble(@pattern.Scramble)
   Ply(@pattern.PlyCount)
   Transpose(Int32, at~ : Int32)
   Degrade(@pattern.Probability)
@@ -469,6 +470,50 @@ fn Parser::parse_transform_body(
           )
       }
       LoopCycle(span)
+    }
+    Scramble => {
+      let open_at = self.expect_open_paren()
+      self.skip_whitespace()
+      let slots_dbl = self.read_number()
+      let slots = require_integer(slots_dbl, method_start, "scramble()")
+      self.skip_whitespace()
+      let probability = if self.input[self.pos:] is [',', ..] {
+        self.pos += 1
+        self.skip_whitespace()
+        let p = self.read_number()
+        @pattern.Probability(p) catch {
+          @pattern.InvalidProbability(_) =>
+            raise Mistake(
+              method_start, "scramble() expects a probability between 0 and 1",
+            )
+        }
+      } else {
+        @pattern.Probability::one()
+      }
+      self.skip_whitespace()
+      let seed = if self.input[self.pos:] is [',', ..] {
+        self.pos += 1
+        self.skip_whitespace()
+        let seed_dbl = self.read_number()
+        require_integer(seed_dbl, method_start, "scramble()")
+      } else {
+        0
+      }
+      self.skip_whitespace()
+      self.expect_close_paren(open_at)
+      let scramble = @pattern.Scramble(slots, probability~, seed~) catch {
+        @pattern.NonPositiveSlots(got) =>
+          raise Mistake(
+            method_start,
+            "scramble() requires a positive integer slot count, got \{got}",
+          )
+        @pattern.NegativeSeed(got) =>
+          raise Mistake(
+            method_start,
+            "scramble() requires a non-negative integer seed, got \{got}",
+          )
+      }
+      Scramble(scramble)
     }
     Ply => {
       let open_at = self.expect_open_paren()

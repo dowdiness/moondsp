@@ -32,6 +32,7 @@ priv struct WrittenNode {
   op : Instruction
   summary : MemberSummary
   buses : BusPlan
+  heard : Heard
 }
 
 ///|
@@ -72,14 +73,12 @@ fn ScoreWriter::rational(
 ///|
 priv enum Instruction {
   Silence(String)
-  Hit(@sound.Drum, @identity.SourceAtomId?, String)
-  Sample(@sound.Sample, @identity.SourceAtomId?, String)
-  Note(Double, @identity.SourceAtomId?, String)
-  Chord(Array[Int32], @identity.SourceAtomId?, String)
-  Voice(VoiceName, String)
-  Number(@control.Control, Double, String)
+  Note(@sound.Note, @identity.SourceAtomId?, String)
+  Chord(@sound.Sound, Array[Int32], @identity.SourceAtomId?, String)
+  Voice(@sound.Sound, String)
+  Number(String, Double)
   SliceIndex(Int32, Int32, String)
-  Signal(@control.Control, MiniSignal, @identity.SourceAtomId?, String)
+  Signal(String, MiniSignal, @identity.SourceAtomId?)
   Frame(WrittenNode, @identity.SourceFrameId)
   Reference(WrittenNode, ReferenceOrigin, String)
   Stack(Array[WrittenNode])
@@ -90,6 +89,7 @@ priv enum Instruction {
   Rev(WrittenNode)
   Iter(WrittenNode, @time.CycleCount)
   LoopCycle(WrittenNode, @time.CycleLoop)
+  Scramble(WrittenNode, @pattern.Scramble)
   Ply(WrittenNode, @pattern.PlyCount)
   Euclid(WrittenNode, @rhythm.Rhythm)
   Degrade(WrittenNode, @pattern.Probability, Int32?)
@@ -97,15 +97,12 @@ priv enum Instruction {
   Jux(WrittenNode, WrittenNode)
   Instruments(WrittenNode, WrittenNode)
   Slice(WrittenNode, WrittenNode, Int32)
-  Scalar(WrittenNode, @control.Control, Double)
-  Control(WrittenNode, WrittenNode, @control.Control)
+  Scalar(WrittenNode, @score.ScoreControl, Double)
+  Control(WrittenNode, WrittenNode, @score.ScoreControl)
 }
 
 ///|
 let score_controls : FixedArray[@control.Control] = @control.Control::all()
-
-///|
-let score_drums : Array[@sound.Drum] = @sound.Drum::all()
 
 ///|
 /// Header: operation, arity, value words, metadata words. Ordered backward
@@ -128,8 +125,21 @@ fn ScoreWriter::emit(
   fn number(value : Double) -> Unit raise SourceProblem {
     self.pair(value.reinterpret_as_int64(), at)
   }
-  fn control(key : @control.Control) -> Unit raise SourceProblem {
-    word(key.encode())
+  fn keys(control : @score.ScoreControl) -> Unit raise SourceProblem {
+    match control {
+      Common(key) => word(key.encode())
+      Declared({ owners, .. }) => {
+        if owners.length() > 1 {
+          let set = owners.fold(init=no_instrument, (set, owner) => {
+            set.union(InstrumentSet::of(owner.0))
+          })
+          self.pair(set.0.reinterpret_as_int64(), at)
+        }
+        for owner in owners {
+          word(owner.1.key().encode())
+        }
+      }
+    }
   }
   fn scale(rate : @pattern.TimeScale) -> Unit raise SourceProblem {
     self.rational(rate.factor(), at)
@@ -164,33 +174,16 @@ fn ScoreWriter::emit(
         @build.TAG_SILENCE,
         (@identity.ContentSeed::from_text("silence"), Atom(name)),
       )
-    Hit(drum, _, name) => {
-      word(score_drums.search(drum).unwrap())
-      (
-        @build.TAG_HIT,
-        (
-          @identity.ContentSeed::from_text(@sound.Sound::Hit(drum).content()),
-          Atom(name),
-        ),
-      )
-    }
-    Sample(sample, _, name) => {
-      word(sample.number())
-      let sound = @sound.Sound::Play(sample, pitch=sample.root_pitch().midi())
-      (
-        @build.TAG_SAMPLE,
-        (@identity.ContentSeed::from_text(sound.content()), Atom(name)),
-      )
-    }
-    Note(midi, _, name) => {
-      number(midi)
-      let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=midi)
+    Note(note, _, name) => {
+      word(note.sound.code())
+      number(note.pitch)
       (
         @build.TAG_NOTE,
-        (@identity.ContentSeed::from_text(sound.content()), Atom(name)),
+        (@identity.ContentSeed::from_text(note.content()), Atom(name)),
       )
     }
-    Chord(notes, _, name) => {
+    Chord(sound, notes, _, name) => {
+      word(sound.code())
       let start = self.reserve(notes.length(), at)
       for i, midi in notes {
         self.words[start + i] = midi
@@ -205,33 +198,23 @@ fn ScoreWriter::emit(
         ),
       )
     }
-    Voice(voice, name) => {
-      let code = match voice {
-        Instrument(v) => {
-          word(v.number())
-          @build.TAG_INSTRUMENT
-        }
-        Sample(s) => {
-          word(s.number())
-          @build.TAG_SAMPLE_VOICE
-        }
-      }
+    Voice(sound, name) => {
+      word(sound.code())
       (
-        code,
+        @build.TAG_VOICE,
         (
-          @identity.ContentSeed::from_text("instrument:\{voice.name()}"),
+          @identity.ContentSeed::from_text("instrument:\{sound.name()}"),
           Atom(name),
         ),
       )
     }
-    Number(key, value, name) => {
-      control(key)
+    Number(control, value) => {
       number(value)
       (
         @build.TAG_NUMBER,
         (
-          @identity.ContentSeed::from_text("control:\{key}:\{value}"),
-          Atom(name),
+          @identity.ContentSeed::from_text("control:\{control}:\{value}"),
+          Atom(semantic_atom_name("control", "\{control}:\{value}")),
         ),
       )
     }
@@ -246,8 +229,7 @@ fn ScoreWriter::emit(
         ),
       )
     }
-    Signal(key, signal, _, name) => {
-      control(key)
+    Signal(control, signal, _) => {
       word(signal_shape_code(signal.shape))
       number(signal.low)
       number(signal.high)
@@ -255,7 +237,7 @@ fn ScoreWriter::emit(
       let rate = signal.rate.factor()
       let signature = signal.signature()
       let shaped = @identity.ContentSeed::from_text(
-        "signal:\{key}:\{signature}",
+        "signal:\{control}:\{signature}",
       )
       let seed = if signal.rate == @pattern.TimeScale::unit() {
         shaped
@@ -267,7 +249,10 @@ fn ScoreWriter::emit(
           params="\{rate.numerator()}:\{rate.denominator()}",
         )
       }
-      (@build.TAG_SIGNAL, (seed, Atom(name)))
+      (
+        @build.TAG_SIGNAL,
+        (seed, Atom(semantic_atom_name("signal", "\{control}:\{signature}"))),
+      )
     }
     Frame(child, _) => {
       edges([child])
@@ -325,6 +310,17 @@ fn ScoreWriter::emit(
       word(span.cycles.count())
       (@build.TAG_LOOP_CYCLE, seed)
     }
+    Scramble(c, scramble) => {
+      let seed = branch(
+        "scramble",
+        [c],
+        "\{scramble.slots}:\{scramble.probability.value()}:\{scramble.seed}",
+      )
+      word(scramble.slots)
+      word(scramble.seed)
+      self.pair(scramble.probability.u53_threshold().reinterpret_as_int64(), at)
+      (@build.TAG_SCRAMBLE, seed)
+    }
     Ply(c, n) => {
       let seed = branch("ply", [c], n.value().to_string())
       word(n.value())
@@ -345,7 +341,7 @@ fn ScoreWriter::emit(
       word(
         child.content.then(@identity.ContentSeed::from_text(salt)).rng_seed(),
       )
-      self.pair((p.value() * 9007199254740992.0).ceil().to_int64(), at)
+      self.pair(p.u53_threshold().reinterpret_as_int64(), at)
       (@build.TAG_DEGRADE, seed)
     }
     Every(base, changed, n) => {
@@ -361,15 +357,15 @@ fn ScoreWriter::emit(
       word(count)
       (@build.TAG_SLICE, seed)
     }
-    Scalar(base, key, value) => {
-      let seed = branch("merge_control", [base], "\{key}:\{value}")
-      control(key)
+    Scalar(base, control, value) => {
+      let seed = branch("merge_control", [base], "\{control.name()}:\{value}")
       number(value)
+      keys(control)
       (@build.TAG_SCALAR, seed)
     }
-    Control(base, provider, key) => {
-      let seed = branch("merge_control", [base, provider], key.name())
-      control(key)
+    Control(base, provider, control) => {
+      let seed = branch("merge_control", [base, provider], control.name())
+      keys(control)
       (@build.TAG_CONTROL, seed)
     }
   }
@@ -378,12 +374,9 @@ fn ScoreWriter::emit(
   self.words[offset + 2] = start - offset - 4 - self.words[offset + 1]
   match op {
     Control(_, _, _) => word(0)
-    Hit(_, atom, _)
-    | Sample(_, atom, _)
-    | Note(_, atom, _)
-    | Chord(_, atom, _) =>
+    Note(_, atom, _) | Chord(_, _, atom, _) =>
       self.pair(atom.map(id => id.serial()).unwrap_or(0L), at)
-    Signal(_, _, Some(atom), _) => self.pair(atom.serial(), at)
+    Signal(_, _, Some(atom)) => self.pair(atom.serial(), at)
     Frame(child, frame) => {
       self.pair(frame.serial(), at)
       // Source positions wrap on the entire literal, before member selection.
@@ -402,7 +395,7 @@ fn ScoreWriter::emit(
   self.words[offset + 3] = self.used - start
   let summary = op.summary()
   let buses = if summary.shape is Empty { NoBuses } else { op.bus_plan(offset) }
-  { offset, content, address, op, summary, buses, }
+  { offset, content, address, op, summary, buses, heard: op.heard(), }
 }
 
 ///|

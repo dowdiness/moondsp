@@ -27,6 +27,7 @@ priv enum PatternDocNode[A] {
   Rev(@identity.PatternNodeId)
   Iter(@identity.PatternNodeId, @time.CycleCount)
   LoopCycle(@identity.PatternNodeId, @time.CycleLoop)
+  Scramble(@identity.PatternNodeId, Scramble)
   Ply(@identity.PatternNodeId, PlyCount)
   /// The map sees each event's controls, read and written through the
   /// access its constructor captured.
@@ -117,6 +118,7 @@ fn[A] PatternDocNode::for_each_local_child(
     | Rev(child)
     | Iter(child, _)
     | LoopCycle(child, _)
+    | Scramble(child, _)
     | Ply(child, _)
     | FilterMap(child, _, _)
     | Euclid(child, _)
@@ -1219,6 +1221,12 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       .transform(pat => prepend(pat.loop_cycle(span)))
       .map_buses(signal => signal.through(map))
     }
+    Scramble(child, scramble) => {
+      let map = TimeMap::ScrambleSlots(scramble)
+      lower(child)
+      .transform(pat => prepend(pat.scramble(scramble)))
+      .map_buses(signal => signal.through(map))
+    }
     Ply(child, count) => lower(child).transform(pat => prepend(pat.ply(count)))
     // The map sees the child's controls with their bus values, on the
     // child's clock. Returning them unchanged keeps the own values and their
@@ -1550,6 +1558,10 @@ fn[A] PatternDocNode::cost_shape(self : PatternDocNode[A]) -> NodeCostShape[A] {
     LoopCycle(c, span) =>
       Unary(child=c, width_scale=None, apply=cost => {
         TimeMap::LoopCycles(span).cost([cost]).layers(2)
+      })
+    Scramble(c, scramble) =>
+      Unary(child=c, width_scale=None, apply=cost => {
+        TimeMap::ScrambleSlots(scramble).cost([cost]).layers(2)
       })
     Ply(c, count) =>
       Unary(child=c, width_scale=None, apply=cost => cost.plied(count).layers(1))
@@ -2124,6 +2136,7 @@ fn[A] pattern_signal_cost(
         None => child(c)
       }
     LoopCycle(c, span) => child(c).mapped(LoopCycles(span))
+    Scramble(c, scramble) => child(c).mapped(ScrambleSlots(scramble))
     Ply(c, _) => child(c)
     Euclid(c, rhythm) =>
       if rhythm.is_silent() {
@@ -3062,6 +3075,22 @@ pub fn[A] PatternDoc::loop_cycle(
     nodes,
     id,
     LoopCycle(self.root, span),
+    revision=self.revision.next(),
+  )
+  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+}
+
+///|
+pub fn[A] PatternDoc::scramble(
+  self : PatternDoc[A],
+  id~ : @identity.PatternNodeId,
+  scramble~ : Scramble,
+) -> PatternDoc[A] raise PatternDocError {
+  let nodes = copy_pattern_nodes(self.nodes)
+  insert_pattern_node(
+    nodes,
+    id,
+    Scramble(self.root, scramble),
     revision=self.revision.next(),
   )
   PatternDoc(root=id, revision=self.revision.next(), nodes~)

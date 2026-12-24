@@ -532,7 +532,7 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
 
   // 2. Sounds::replace_instrument preserves the replacement patch's controls.
   let replaced_sounds = @sounds.standard().replace_instrument(
-    @sound.Instrument::triangle(),
+    @sound.triangle,
     struck_plate_patch(),
   )
   let replaced_player = @render.player(sounds=replaced_sounds)
@@ -758,9 +758,19 @@ test "one param sets a control of the same name on every instrument" {
 }
 
 ///|
+test "naming a stack keeps the events that drop after a param" {
+  let layers = "stack(note(\"c4*8\").s(\"first\"), note(\"e4*8\").s(\"first\"), s(\"bd*8\"))"
+  assert_same_audio(
+    two_tones(),
+    "\{layers}.param(\"level\", 0.9).degradeBy(0.5)",
+    "let a = \{layers}; a.param(\"level\", 0.9).degradeBy(0.5)",
+  )
+}
+
+///|
 test "a replaced instrument keeps its controls to itself" {
   let sounds = two_tones()
-  guard sounds.find_instrument("second") is Some(second) else {
+  guard sounds.catalog().find("second") is Some(second) else {
     fail("second is registered")
   }
   let replaced = sounds.replace_instrument(
@@ -810,7 +820,7 @@ test "a param reaches only instruments that can play where it is written" {
 ///|
 test "a param reaches the default instrument where .s leaves it" {
   let sounds = two_tones().replace_instrument(
-    @sound.Instrument::default(),
+    @sound.default_sound,
     declared_tone_patch("level", "cutoff"),
   )
   assert_same_audio(
@@ -819,14 +829,19 @@ test "a param reaches the default instrument where .s leaves it" {
 }
 
 ///|
-test "a drum built from an instrument's patch takes none of its values" {
+test "a drum whose patch declares a control takes a value of its own" {
   let tones = two_tones()
-  let patch = tones.instrument(tones.find_instrument("first").unwrap())
-  let sounds = @player.Sounds(drum=_ => patch, sampler=() => patch, instrument=_ =>
-    patch).add_instrument("first", patch)
+  let patch = tones.instrument(tones.catalog().find("first").unwrap())
+  let sounds = @player.Sounds(sampler=() => patch, instrument=_ => patch).add_instrument(
+    "first", patch,
+  )
   assert_same_audio(
     sounds, "let both = stack(note(\"C4\").s(\"first\"), s(\"bd\")); both.param(\"level\", 0.9)",
-    "stack(note(\"C4\").s(\"first\").param(\"level\", 0.9), s(\"bd\"))",
+    "stack(note(\"C4\").s(\"first\").param(\"level\", 0.9), s(\"bd\").param(\"level\", 0.9))",
+  )
+  assert_same_audio(
+    sounds, "stack(note(\"C4\").s(\"first\").param(\"level\", 0.9), s(\"bd\")).gain(1)",
+    "note(\"C4\").s(\"first\").param(\"level\", 0.9) + s(\"bd\")",
   )
 }
 

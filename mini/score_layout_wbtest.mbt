@@ -143,8 +143,8 @@ test "pattern overwrites a repeating song with no stale settings or arrangement 
   clean.write_layout(pattern)
   assert_true(after.used < before.used)
   assert_eq(words[14], 0)
-  assert_eq(words[words[15]], 26)
-  assert_eq(words[26], 10)
+  assert_eq(words[words[15]], 27)
+  assert_eq(words[27], 10)
   for i in 0..<after.used {
     assert_eq(words[i], clean.words[i])
   }

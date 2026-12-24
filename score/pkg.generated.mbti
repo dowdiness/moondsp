@@ -12,23 +12,23 @@ import {
 }
 
 // Values
-pub fn hit(@sound.Drum) -> Pattern
+pub fn note(Double) -> Pattern
 
-pub fn note(Double, instrument? : @sound.Instrument) -> Pattern
+pub fn play(@sound.Sound, pitch? : Double) -> Pattern
 
 pub fn rest() -> Pattern
 
-pub fn[S : SampleRef] sample(S, pitch? : Double) -> Pattern raise UnknownSample
-
 pub fn sequence(Array[Pattern]) -> Pattern
+
+pub fn sound(String, pitch? : Double) -> Pattern raise UnknownSound
 
 pub fn stack(Array[Pattern]) -> Pattern
 
 // Errors
-pub(all) suberror UnknownSample {
-  UnknownSample(String)
+pub(all) suberror UnknownSound {
+  UnknownSound(String)
 }
-pub impl Show for UnknownSample
+pub impl Show for UnknownSound
 
 // Types and methods
 pub(all) enum ControlInput {
@@ -56,7 +56,7 @@ pub struct PatternExpr {
   // private fields
 }
 pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
-pub fn PatternExpr::each_heard_sample(Self, (@sound.Sample) -> Unit raise?) -> Unit raise?
+pub fn PatternExpr::each_heard_sample(Self, (@sound.Sound) -> Unit raise?) -> Unit raise?
 pub fn PatternExpr::to_doc(Self, anchors? : SourceAnchors) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError
 pub fn PatternExpr::to_doc_with_seed(Self, anchors? : SourceAnchors) -> (@pattern.PatternDoc[ScoreEvent], @identity.ContentSeed) raise @pattern.PatternDocError
 pub fn PatternExpr::to_snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError
@@ -65,16 +65,14 @@ pub impl Hash for PatternExpr
 
 pub(all) enum PatternExprKind {
   Combine(PatternStructure[PatternExpr])
-  Hit(@sound.Drum)
-  Sample(@sound.Sample)
-  Note(Double)
-  Chord(ReadOnlyArray[Int32])
+  Play(@sound.Note)
+  Chord(@sound.Sound, ReadOnlyArray[Int32])
   Reference(@identity.PatternNodeId, PatternExpr, label~ : String?)
   Jux(PatternExpr, PatternExpr)
-  Instruments(PatternExpr, PatternTree[VoiceLeaf])
+  Instruments(PatternExpr, PatternTree[@sound.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
-  SetControl(PatternExpr, @pattern.ControlSetting)
-  ModulateControl(PatternExpr, PatternTree[ControlInput], @control.Control)
+  SetControl(PatternExpr, ScoreControl, Double)
+  ModulateControl(PatternExpr, PatternTree[ControlInput], ScoreControl)
 }
 
 pub(all) enum PatternStructure[Node] {
@@ -87,6 +85,7 @@ pub(all) enum PatternStructure[Node] {
   Slow(Node, @pattern.TimeScale)
   Iter(Node, @time.CycleCount)
   LoopCycle(Node, @time.CycleLoop)
+  Scramble(Node, @pattern.Scramble)
   Ply(Node, @pattern.PlyCount)
   Euclid(Node, @rhythm.Rhythm)
   Degrade(Node, @pattern.Probability, Int32?)
@@ -108,6 +107,13 @@ pub struct ReferenceBinding {
 }
 pub fn ReferenceBinding::ReferenceBinding(definition_id~ : @identity.DefinitionId, reference~ : @identity.ReferenceId, binding~ : @identity.ReferenceBindingId) -> Self raise @identity.StableIdError
 
+pub(all) enum ScoreControl {
+  Common(@control.Control)
+  Declared(@sound.DeclaredControl)
+}
+pub fn ScoreControl::keys(Self) -> ReadOnlyArray[@control.Control]
+pub fn ScoreControl::name(Self) -> String
+
 pub struct ScoreDocCompiler {
   // private fields
 }
@@ -117,10 +123,10 @@ pub fn ScoreDocCompiler::compile_with_seed(Self, PatternExpr) -> (@pattern.Patte
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {
-  sound : @sound.Sound
+  note : @sound.Note
   controls : @pattern.ControlMap
 }
-pub fn ScoreEvent::ScoreEvent(@sound.Sound) -> Self
+pub fn ScoreEvent::ScoreEvent(@sound.Note) -> Self
 pub impl @pattern.WithControls for ScoreEvent
 
 pub(all) enum SignalShape {
@@ -150,18 +156,9 @@ pub fn SourceAnchors::binding_for(Self, PatternExpr) -> ReferenceBinding?
 pub fn SourceAnchors::frame_for(Self, PatternExpr) -> @identity.SourceFrameId?
 pub fn SourceAnchors::signal_for(Self, PatternExpr) -> @identity.SourceAtomId?
 
-pub(all) enum VoiceLeaf {
-  Instrument(@sound.Instrument)
-  Sample(@sound.Sample)
-}
-
 // Type aliases
 
 // Traits
-trait SampleRef
-pub impl SampleRef for String
-pub impl SampleRef for @sound.Sample
-
 trait TimeFactor
 pub impl TimeFactor for Int32
 pub impl TimeFactor for @pattern.TimeScale

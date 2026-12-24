@@ -15,7 +15,7 @@ test "section names and the main layer have the same identity in either notation
 ///|
 test "adding layers preserves addresses and only numbers repeated entries" {
   let lead = @mini.parse("let lead = note(\"60\").slow(3); lead")
-  let beat = @score.hit(Kick)
+  let beat = @score.sound("bd")
   fn addresses(music : @score.Pattern) -> Array[String] {
     music.snapshot().pat().entries().map(entry => entry.entry_key())
   }

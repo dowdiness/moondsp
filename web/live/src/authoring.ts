@@ -56,23 +56,18 @@ export type LocatedOnset = Readonly<{
   from: number;
   to: number;
   references: readonly Readonly<{ from: number; to: number }>[];
-  notation: Readonly<{ from: number; to: number; start: number; pitch: number | null }> | null;
+  notation: Readonly<{ from: number; to: number; start: number; pitch: number }> | null;
 }>;
 
-/** A name written on its own: a drum or a signal. */
+/** A name written on its own, such as a signal. */
 export type Term = Readonly<{ name: string; description: string }>;
-/** Default note pitch and gate fraction for auditioning an instrument. */
-export type InstrumentPreview = Readonly<{ pitch: string; gate: number }>;
-/** An instrument name, description, and its default audition parameters. */
-export type InstrumentTerm = Readonly<{ name: string; description: string; preview: InstrumentPreview }>;
-/** How a built-in sample's waveform is supplied (ADR-0026). */
-export type SampleSource = "generated" | "recorded";
-/** A built-in sample name and its waveform source. */
-export type SampleTerm = Readonly<{ name: string; description: string; source: SampleSource }>;
+/** A playable sound and what makes it: a voice of its own, or a waveform (ADR-0026). */
+export type SoundSource = "instrument" | "generated" | "recorded";
+export type SoundTerm = Readonly<{ name: string; description: string; source: SoundSource }>;
 /** Where a call is written. */
 export type Position = "declaration" | "arrangement" | "pattern" | "song-item" | "after-song" | "after-pattern" | "callback" | "after-signal";
 /** What completion offers in an argument; `number` and `text` offer nothing. */
-export type ArgumentKind = "drums" | "instruments" | "callback" | "control" | "pattern" | "song-item" | "number" | "text";
+export type ArgumentKind = "sounds" | "callback" | "control" | "pattern" | "song-item" | "number" | "text";
 export type Argument = Readonly<{ name: string; kind: ArgumentKind }>;
 /** A name written with arguments: required, then optional, then any number of `repeated`. */
 export type Call = Readonly<{
@@ -83,19 +78,18 @@ export type Call = Readonly<{
   optional: readonly Argument[];
   repeated: Argument | null;
 }>;
-/** Every name a score writes (ADR-0023). `instruments.default` is what a note plays without `.s`. */
+/** Every name a score writes (ADR-0023). */
 export type Vocabulary = Readonly<{
-  drums: readonly Term[];
-  instruments: Readonly<{ default: InstrumentTerm; others: readonly InstrumentTerm[] }>;
-  /** Built-in samples, accepted by both `s("…")` and `.s("…")` (ADR-0026). */
-  samples: readonly SampleTerm[];
+  sounds: readonly SoundTerm[];
+  /** What a note plays without `.s`. */
+  defaultSound: string;
   signals: readonly Term[];
   calls: readonly Call[];
 }>;
 
 const POSITIONS: readonly Position[] = ["declaration", "arrangement", "pattern", "song-item", "after-song", "after-pattern", "callback", "after-signal"];
-const ARGUMENT_KINDS: readonly ArgumentKind[] = ["drums", "instruments", "callback", "control", "pattern", "song-item", "number", "text"];
-const SAMPLE_SOURCES: readonly SampleSource[] = ["generated", "recorded"];
+const ARGUMENT_KINDS: readonly ArgumentKind[] = ["sounds", "callback", "control", "pattern", "song-item", "number", "text"];
+const SOUND_SOURCES: readonly SoundSource[] = ["instrument", "generated", "recorded"];
 
 const invalidVocabulary = (): never => { throw new Error("invalid vocabulary"); };
 const record = (value: unknown): Record<string, unknown> =>
@@ -111,31 +105,8 @@ function decodeTerm(value: unknown): Term {
   return Object.freeze({ name: text(name), description: text(description) });
 }
 
-function decodeInstrumentPreview(value: unknown): InstrumentPreview {
-  const { pitch, gate } = record(value);
-  const parsedPitch = text(pitch);
-  if (parsedPitch.length === 0 || typeof gate !== "number" || !Number.isFinite(gate) || gate <= 0 || gate > 1) {
-    return invalidVocabulary();
-  }
-  return Object.freeze({ pitch: parsedPitch, gate });
-}
-
-function decodeInstrumentTerm(value: unknown): InstrumentTerm {
-  const { name, description, preview } = record(value);
-  return Object.freeze({
-    name: text(name),
-    description: text(description),
-    preview: decodeInstrumentPreview(preview),
-  });
-}
-
-function decodeSampleTerm(value: unknown): SampleTerm {
-  const { name, description, source } = record(value);
-  return Object.freeze({
-    name: text(name),
-    description: text(description),
-    source: oneOf(SAMPLE_SOURCES)(source),
-  });
+function decodeSoundTerm(value: unknown): SoundTerm {
+  return Object.freeze({ ...decodeTerm(value), source: oneOf(SOUND_SOURCES)(record(value).source) });
 }
 
 function decodeArgument(value: unknown): Argument {
@@ -157,11 +128,9 @@ function decodeCall(value: unknown): Call {
 
 function vocabulary(catalog: CatalogHandle): Vocabulary {
   const wire = record(JSON.parse(vocabularyWire(catalog)));
-  const instruments = record(wire.instruments);
   return Object.freeze({
-    drums: list(wire.drums, decodeTerm),
-    instruments: Object.freeze({ default: decodeInstrumentTerm(instruments.default), others: list(instruments.others, decodeInstrumentTerm) }),
-    samples: list(wire.samples, decodeSampleTerm),
+    sounds: list(wire.sounds, decodeSoundTerm),
+    defaultSound: text(wire.defaultSound),
     signals: list(wire.signals, decodeTerm),
     calls: list(wire.calls, decodeCall),
   });
@@ -313,7 +282,7 @@ export class Draft {
       if (!range(item) || !Array.isArray(item.references) || !item.references.every(range) ||
         (item.notation !== null && (!range(item.notation) ||
           !Number.isFinite(item.notation.start) ||
-          (item.notation.pitch !== null && !Number.isFinite(item.notation.pitch))))) {
+          !Number.isFinite(item.notation.pitch)))) {
         throw new Error("Invalid playback origin location");
       }
     }

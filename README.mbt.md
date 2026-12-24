@@ -58,7 +58,7 @@ Add `"dowdiness/moondsp/score"` to compose with MoonBit values.
 ///|
 fn melody() -> @render.Audio raise {
   let tune = @score.sequence([@score.note(60), @score.rest(), @score.note(67)])
-  @render.audio(tune.gain(0.5).fast(2).room(0.3) + @score.hit(Kick))
+  @render.audio(tune.gain(0.5).fast(2).room(0.3) + @score.sound("bd"))
 }
 
 ///|
@@ -117,6 +117,7 @@ The audio engine is written in [MoonBit](https://www.moonbitlang.com/), featurin
 | Use an existing AudioContext or custom output routing | `PatchEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](packages/browser/README.md#2-caller-owned-context-example) |
 | Turn Mini or MoonBit music into stereo samples or WAV bytes | `@render.audio(source)` | [From a score to stereo audio](render/README.mbt.md) |
 | Play and edit a Mini score in a MoonBit host | `player.compile(text)`, `cue.start()`, `player.process()` | [Playing a score](player/README.mbt.md) |
+| Add your own instrument to a score | `sounds.add_instrument(name, patch)` | [Add your own instrument](render/README.mbt.md#add-your-own-instrument) |
 | Play loops of different lengths at one tempo | `@transport.Steps` and `Track` on a shared `Clock` | [Step sequencing on a shared clock](transport/README.mbt.md) |
 | Render a custom DSP graph in a MoonBit host | `PatchMixer` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |
 | Build a complete keyboard synth | Shared instrument core with vanilla TypeScript or Svelte UI | [Basic synth example](examples/basic-synth/README.md) |

@@ -1,0 +1,13 @@
+// Rearrange slots at random with .scramble(n, p?, seed?).
+// Bass and pluck share .scramble(4, 0.5) so both layers jump together on the
+// same slots, while the hat layer freezes cycle 4 of an 8-slot scramble with
+// .loopCycle(4). Try changing p from 0.5 to 0.25 or 1, or passing a seed.
+bpm(112);
+delay(0.75, 0.4, 0.3, 0.35);
+master(0.25, 0.35);
+
+$: s("bd ~ bd ~ sd ~ ~ bd").gain(0.76)
+$: s("hh*8").scramble(8, 0.6).loopCycle(4).gain(0.4)
+$: note("C2 G2 Bb2 D3").scramble(4, 0.5).s("bass").gain(0.32).lpf(950)
+$: note("C4 E4 G4 A4").scramble(4, 0.5).s("pluck").gain(0.24).lpf(2800).delay(0.25)
+$: chord("Cm9 F9").range("C3 D5").voiceLead().slow(2).s("pad").gain(0.16).lpf(1400).room(0.4)

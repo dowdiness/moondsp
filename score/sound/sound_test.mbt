@@ -9,10 +9,9 @@ test "staged sample layouts publish only complete immutable prefixes" {
       root_midi=root,
     )
   }
-  for name in ["bd", "triangle"] {
-    assert_true(stage(0, name, 60) is ReservedName)
+  for name in ["bd", "triangle", "piano_c4"] {
+    assert_true(stage(0, name, 60) is DuplicateName)
   }
-  assert_true(stage(0, "piano_c4", 60) is DuplicateName)
   assert_true(stage(0, "9bad", 60) is InvalidName)
   assert_true(stage(0, "", 60) is InvalidName)
   assert_true(stage(0, "air", 128) is InvalidPitch)
@@ -22,7 +21,7 @@ test "staged sample layouts publish only complete immutable prefixes" {
   assert_true(buffer.commit(count=1) is BatchRejected)
   assert_true(stage(0, "air", 60.5) is Accepted)
   assert_true(buffer.commit(count=2) is CountMismatch)
-  assert_true(buffer.snapshot().sample("air") is None)
+  assert_true(buffer.snapshot().find("air") is None)
   assert_true(stage(0, "air", 60.5) is Accepted)
   assert_true(buffer.commit(count=1) is Accepted)
   let first = buffer.snapshot()
@@ -39,52 +38,33 @@ test "staged sample layouts publish only complete immutable prefixes" {
     assert_true(buffer.commit(count~) is Accepted)
   }
   assert_true(stage(count, "extra", 69) is UnexpectedIndex)
-  assert_true(initial.sample("air") is None)
-  assert_true(first.sample("wind1") is None)
-  assert_eq(first.sample("air").unwrap().root_pitch().midi(), 60.5)
+  assert_true(initial.find("air") is None)
+  assert_true(first.find("wind1") is None)
+  assert_eq(first.find("air").unwrap().root.midi(), 60.5)
   assert_true(buffer.snapshot().extends_layout(first))
   assert_eq(buffer.snapshot().samples().length(), @sound.SAMPLE_ENTRIES)
 }
 
 ///|
-test "drums can be constructed directly and all lists every drum once" {
-  let expected : Array[@sound.Drum] = [
-    @sound.Kick,
-    @sound.Snare,
-    @sound.Clap,
-    @sound.ClosedHat,
-    @sound.OpenHat,
-  ]
-  assert_eq(@sound.Drum::all(), expected)
-  for i, drum in expected {
-    // No wildcard: a new variant must also be included in this test's list.
-    let index = match drum {
-      Kick => 0
-      Snare => 1
-      Clap => 2
-      ClosedHat => 3
-      OpenHat => 4
-    }
-    assert_eq(index, i)
-    assert_eq(@sound.Drum::parse(drum.name()), Some(drum))
-  }
-}
-
-///|
 test "standard instruments have stable slots and resolve through Catalog" {
-  let expected : Array[@sound.Instrument] = [
-    @sound.Instrument::triangle(),
-    @sound.Instrument::bass(),
-    @sound.Instrument::pad(),
-    @sound.Instrument::pluck(),
-    @sound.Instrument::sawtooth(),
+  let expected : Array[@sound.Sound] = [
+    @sound.kick, @sound.snare, @sound.clap, @sound.closed_hat, @sound.open_hat, @sound.triangle,
+    @sound.bass, @sound.pad, @sound.pluck, @sound.sawtooth,
   ]
   let standard = @sound.Catalog::standard()
-  assert_eq(@sound.Instrument::all(), expected)
-  assert_eq(@sound.Instrument::default(), @sound.Instrument::triangle())
+  assert_eq(@sound.standard_instruments.iter().collect(), expected)
+  assert_eq(@sound.default_sound, @sound.triangle)
   for i, instrument in expected {
-    assert_eq(instrument.number(), i)
-    assert_eq(standard.instrument(instrument.name()[:]), Some(instrument))
+    assert_eq(instrument.slot, i)
+    assert_eq(standard.find(instrument.name()[:]), Some(instrument))
+    assert_eq(
+      instrument.root.midi(),
+      if instrument.name() == "bass" {
+        36.0
+      } else {
+        60.0
+      },
+    )
   }
 }
 
@@ -104,17 +84,20 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
     }
     assert_true(matched)
   }
-  expect_err(standard, "bd", e => e is ReservedName("bd"))
-  expect_err(standard, "piano_c4", e => e is ReservedName("piano_c4"))
-  expect_err(standard, "pluck", e => e is ReservedName("pluck"))
+  expect_err(standard, "bd", e => e is DuplicateName("bd"))
+  expect_err(standard, "piano_c4", e => e is DuplicateName("piano_c4"))
+  expect_err(standard, "pluck", e => e is DuplicateName("pluck"))
   expect_err(standard, "9bad", e => e is InvalidIdentifier("9bad"))
   expect_err(standard, "", e => e is InvalidIdentifier(""))
 
   let with_stone = standard.add_instrument("stone", description="struck plate")
-  let stone = with_stone.instrument("stone").unwrap()
+  let stone = with_stone.find("stone").unwrap()
   assert_eq(stone.name(), "stone")
-  assert_eq(stone.number(), 5)
-  assert_eq(stone.description(), Some("struck plate"))
+  assert_eq(stone.slot, 10)
+  assert_eq(
+    with_stone.instrument(stone).unwrap().description,
+    Some("struck plate"),
+  )
   assert_true(with_stone.extends_layout(standard))
   assert_false(standard.extends_layout(with_stone))
   expect_err(with_stone, "stone", e => e is DuplicateName("stone"))
@@ -126,7 +109,7 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   }
   assert_true(stone_rejected)
   let buf = @sound.CatalogBuffer(catalog=with_stone)
-  assert_eq(buf.snapshot().instrument("stone"), Some(stone))
+  assert_eq(buf.snapshot().find("stone"), Some(stone))
   let stone_codes = Array::makei(5, i => "stone"[i].to_int())
   assert_true(
     buf.stage(index=0, name_codes=stone_codes, root_midi=60.0) is DuplicateName,
@@ -135,7 +118,6 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
 
 ///|
 test "catalog slots never move; invalid entries consume no capacity" {
-  assert_true(@sound.Catalog::empty().samples().is_empty())
   let standard = @sound.Catalog::standard()
   let buffer = @sound.CatalogBuffer()
   let names = [
@@ -145,19 +127,13 @@ test "catalog slots never move; invalid entries consume no capacity" {
   assert_eq(standard.samples().length(), names.length())
   let root = @pitch.RootPitch(60.5)
   for i, name in names {
-    assert_eq(standard.sample(name[:]).unwrap().number(), i)
+    assert_eq(standard.find(name[:]).unwrap().slot, i)
     let mut std_rejected = false
     ignore(standard.add_sample(name[:], root~)) catch {
-      @sound.SoundNameError::ReservedName(_) => std_rejected = true
+      @sound.SoundNameError::DuplicateName(_) => std_rejected = true
       _ => ()
     }
     assert_true(std_rejected)
-    let mut empty_rejected = false
-    ignore(@sound.Catalog::empty().add_sample(name[:], root~)) catch {
-      @sound.SoundNameError::ReservedName(_) => empty_rejected = true
-      _ => ()
-    }
-    assert_true(empty_rejected)
   }
   for name in ["bd", "bass", "", "2kick", "air.wav", "a b"] {
     let mut rejected = false
@@ -183,14 +159,14 @@ test "catalog slots never move; invalid entries consume no capacity" {
     assert_true(next.extends_layout(current))
     assert_false(current.extends_layout(next))
     current = next
-    assert_eq(current.sample(name[:]).unwrap().number(), i)
+    assert_eq(current.find(name[:]).unwrap().slot, i)
     let mut dup_rejected = false
     ignore(current.add_sample(name[:], root~)) catch {
       @sound.SoundNameError::DuplicateName(_) => dup_rejected = true
       _ => ()
     }
     assert_true(dup_rejected)
-    assert_true(standard.sample(name[:]) is None)
+    assert_true(standard.find(name[:]) is None)
   }
   let count = @sound.SAMPLE_ENTRIES - names.length()
   assert_true(buffer.commit(count~) is Accepted)
@@ -233,9 +209,9 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
   assert_true(buffer.commit(count=3) is Accepted)
 
   let snap = buffer.snapshot()
-  assert_eq(snap.sample("low").unwrap().root_pitch().midi(), 0.0)
-  assert_eq(snap.sample("frac").unwrap().root_pitch().midi(), 60.25)
-  assert_eq(snap.sample("high").unwrap().root_pitch().midi(), 127.0)
+  assert_eq(snap.find("low").unwrap().root.midi(), 0.0)
+  assert_eq(snap.find("frac").unwrap().root.midi(), 60.25)
+  assert_eq(snap.find("high").unwrap().root.midi(), 127.0)
 
   for
     bad in [
@@ -267,8 +243,8 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
   }
   // Previously published entries remain intact.
   let after = buffer.snapshot()
-  assert_eq(after.sample("bad"), None)
-  assert_eq(after.sample("frac").unwrap().root_pitch().midi(), 60.25)
+  assert_eq(after.find("bad"), None)
+  assert_eq(after.find("frac").unwrap().root.midi(), 60.25)
 }
 
 ///|
@@ -286,4 +262,103 @@ test "a control numbered beyond what a score can hold is refused" {
     error => Err(error)
   }
   assert_true(result is Err(IncompatibleControlKey("level", _, _)))
+}
+
+///|
+test "catalogs match by the root pitch of an instrument" {
+  let add = (root : Double) => {
+    @sound.Catalog::standard().add_instrument(
+      "reed",
+      root=@pitch.RootPitch(root),
+    )
+  }
+  assert_eq(add(48.0).find("reed").unwrap().root.midi(), 48.0)
+  assert_true(add(48.0).extends_layout(add(48.0)))
+  assert_false(add(48.0).extends_layout(add(60.0)))
+}
+
+///|
+test "a catalog has an entry for each of its own sounds, of the right kind" {
+  let catalog = @sound.Catalog::standard()
+    .add_instrument("tick")
+    .add_sample("rain", root=@pitch.RootPitch(53.0))
+  for i, entry in catalog.samples() {
+    assert_eq(entry.sound.slot, i)
+    assert_eq(catalog.sample(entry.sound), Some(entry))
+    assert_eq(catalog.instrument(entry.sound), None)
+  }
+  for entry in catalog.instruments() {
+    assert_eq(catalog.instrument(entry.sound), Some(entry))
+    assert_eq(catalog.sample(entry.sound), None)
+  }
+  for name in ["tick", "rain"] {
+    let sound = catalog.find(name).unwrap()
+    assert_true(catalog.contains(sound))
+    assert_false(@sound.Catalog::standard().contains(sound))
+  }
+}
+
+///|
+test "a description is not part of a sound or of the layout" {
+  let plain = @sound.Catalog::standard().add_instrument("tick")
+  let described = @sound.Catalog::standard().add_instrument(
+    "tick",
+    description="a tick",
+  )
+  assert_eq(plain.find("tick"), described.find("tick"))
+  assert_true(described.contains(plain.find("tick").unwrap()))
+  assert_true(described.extends_layout(plain))
+  assert_true(plain.extends_layout(described))
+}
+
+///|
+fn stage_names(
+  buffer : @sound.CatalogBuffer,
+  names : Array[String],
+) -> Array[@sound.LayoutStatus] {
+  [
+    for index, name in names => {
+      buffer.stage(
+        index~,
+        name_codes=Array::makei(name.length(), i => name[i].to_int()),
+        root_midi=60.0,
+      )
+    }
+  ]
+}
+
+///|
+test "a buffer appends after every sample its catalog already has" {
+  let root = @pitch.RootPitch(53.0)
+  let start = @sound.Catalog::standard()
+    .add_instrument("tick")
+    .add_sample("rain", root~)
+  let buffer = @sound.CatalogBuffer(catalog=start)
+  assert_true(buffer.snapshot().extends_layout(start))
+  for taken in ["rain", "tick", "bd"] {
+    assert_true(stage_names(buffer, [taken]) is [DuplicateName])
+  }
+  assert_true(stage_names(buffer, ["hail", "wind"]) is [Accepted, Accepted])
+  assert_true(buffer.commit(count=2) is Accepted)
+  let grown = buffer.snapshot()
+  assert_true(grown.extends_layout(start))
+  let slots = ["rain", "hail", "wind"].map(name => {
+    grown.sample(grown.find(name).unwrap()).unwrap().sound.slot
+  })
+  assert_eq(slots, [11, 12, 13])
+  // The catalog it started from is unchanged.
+  assert_true(start.find("hail") is None)
+}
+
+///|
+test "a buffer of a full catalog has no room and stays readable" {
+  let root = @pitch.RootPitch(60.0)
+  let mut full = @sound.Catalog::standard()
+  for i in full.samples().length()..<@sound.SAMPLE_ENTRIES {
+    full = full.add_sample("voice_\{i}", root~)
+  }
+  let buffer = @sound.CatalogBuffer(catalog=full)
+  assert_true(stage_names(buffer, ["hail"]) is [BankFull])
+  assert_true(buffer.commit(count=1) is BatchRejected)
+  assert_true(buffer.snapshot().extends_layout(full))
 }

@@ -48,11 +48,11 @@ fn untracked(
   name : String,
   midi : Double,
 ) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] {
-  let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=midi)
+  let note = @sound.Note(@sound.default_sound, pitch=midi)
   @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string(name),
-    value=@score.ScoreEvent(sound),
-    content=sound.content(),
+    value=@score.ScoreEvent(note),
+    content=note.content(),
   ).lower() catch {
     _ => abort("pattern snapshot creation failed")
   }
@@ -66,7 +66,7 @@ fn tracked(
   @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string(name),
     source_atom=@identity.SourceAtomId(@identity.SourceEpoch(7000L), 1L),
-    value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=midi)),
+    value=@score.ScoreEvent(Note(@sound.default_sound, pitch=midi)),
     content="note:\{midi}",
   ).lower_tracked() catch {
     _ => abort("pattern lowering failed")
@@ -350,7 +350,7 @@ test "entries tag each event with its occurrence, section and layer, in layer or
         origin.occurrence().value(),
         origin.section().value(),
         origin.layer().value(),
-        event.event.value.sound is Note(_, pitch=60.0),
+        event.event.value.note.pitch == 60.0,
       )
     }),
     [
@@ -371,12 +371,12 @@ test "exact entry origins survive a placed, rated section" {
       @pattern.PatternDoc::atom(
         id=@identity.PatternNodeId::from_string("source:c"),
         source_atom=c,
-        value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
+        value=@score.ScoreEvent(Note(@sound.default_sound, pitch=60.0)),
       ),
       @pattern.PatternDoc::atom(
         id=@identity.PatternNodeId::from_string("source:g"),
         source_atom=g,
-        value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=67.0)),
+        value=@score.ScoreEvent(Note(@sound.default_sound, pitch=67.0)),
       ),
     ],
   ).lower_tracked()
@@ -394,8 +394,7 @@ test "exact entry origins survive a placed, rated section" {
     for event in events {
       assert_true(event.source.atom() == atom)
       assert_true(
-        event.event.value.sound is Note(_, pitch~) &&
-        pitch == (if index == 0 { 60.0 } else { 67.0 }),
+        event.event.value.note.pitch == (if index == 0 { 60.0 } else { 67.0 }),
       )
     }
     @debug.assert_eq(events[0].event.whole, Some(span(cycles(3), rat(7L, 2L))))
@@ -417,7 +416,7 @@ test "song events read their buses on the song clock" {
     left=@pattern.PatternDoc::atom(
       id=id("note"),
       source_atom=@identity.SourceAtomId(@identity.SourceEpoch(7002L), 1L),
-      value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
+      value=@score.ScoreEvent(Note(@sound.default_sound, pitch=60.0)),
     ),
     right=@pattern.PatternDoc::continuous(
       id=id("ramp"),

@@ -72,7 +72,7 @@ fn key_work(w : Image, route : Int32, key : @control.Control) -> Int32 {
   for p = -route; p != 0; p = w[p] {
     work += 1
     let op = w[p + 1]
-    if w[op + 4 + w[op + 1]] != key.encode() {
+    if !sets_key(w, op, key) {
       continue
     }
     let mut gated = false
@@ -82,10 +82,11 @@ fn key_work(w : Image, route : Int32, key : @control.Control) -> Int32 {
         gated = true
       }
     }
-    if w[op] == 25 {
-      work += w[op + 7]
+    if w[op] == TAG_CONTROL {
+      work += w[control_work(op, w[op + 2])]
     }
-    if gated || (w[op] == 25 && w[w[op + 5]] != 7) {
+    if gated ||
+      (w[op] == TAG_CONTROL && w[w[op + CONTROL_PROVIDER]] != TAG_NUMBER) {
       dynamic = true
     } else if key.nesting() is Override {
       dynamic = false

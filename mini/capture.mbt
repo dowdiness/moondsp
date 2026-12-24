@@ -6,12 +6,12 @@ const CAPTURE_WORK_LIMIT : Double = 65536.0
 
 ///|
 /// The tempo, shared delay, and exact onsets of a finite pattern prefix.
-/// Each onset carries its sound and controls; no editor identity is created.
+/// Each onset carries its note and controls; no editor identity is created.
 pub struct PatternSlice {
   bpm : Double
   delay : DelayConfig
   master : MasterConfig
-  onsets : ArrayView[(@time.Rational, @sound.Sound, @pattern.Controls)]
+  onsets : ArrayView[(@time.Rational, @sound.Note, @pattern.Controls)]
 }
 
 ///|
@@ -64,7 +64,7 @@ pub fn capture_pattern(
         let event = item.event()
         // The onset window is the query itself. A retained attack starts
         // at its first visible instant, with no left-clipped continuations.
-        (event.part.begin, event.value.sound, item.controls())
+        (event.part.begin, event.value.note, item.controls())
       },
       onsets,
     ) catch {

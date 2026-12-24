@@ -16,7 +16,7 @@ test "link capacity counts a shared literal once and each ordered reference sepa
       let tracked = input.resolve()
       guard tracked.score.body is Pattern(root) else { return false }
       // Epoch, n note records, optional sequence, frame, k references and stack.
-      let frame = 2 + 8 * n + (if n == 1 { 0 } else { 4 + n })
+      let frame = 2 + 9 * n + (if n == 1 { 0 } else { 4 + n })
       let first = frame + 9
       let stack = first + 11 * k
       let required = stack + 4 + k
@@ -42,8 +42,8 @@ test "link capacity counts a shared literal once and each ordered reference sepa
           return false
         }
         for i in 0..<n {
-          guard read_serial(words, 6 + i * 8).reinterpret_as_double() == 60.0 &&
-            read_serial(words, 8 + i * 8) ==
+          guard read_serial(words, 7 + i * 9).reinterpret_as_double() == 60.0 &&
+            read_serial(words, 9 + i * 9) ==
             input.sources.atoms[i + 1].id.serial() else {
             return false
           }
@@ -90,7 +90,7 @@ test "shorter rewrite preserves only authored signals and one origin per chord" 
     assert_eq(words[signal], 9)
     assert_eq(words[signal + 3], if i == 2 { 2 } else { 0 })
     assert_eq(
-      read_serial(words, signal + 12),
+      read_serial(words, signal + 11),
       if i == 1 {
         2L
       } else if i == 2 {
@@ -101,7 +101,7 @@ test "shorter rewrite preserves only authored signals and one origin per chord" 
     )
     if i == 2 {
       assert_eq(
-        read_serial(words, signal + 14),
+        read_serial(words, signal + 13),
         short.sources.atoms[1].id.serial(),
       )
     }
@@ -138,7 +138,7 @@ test "repeated song sections retain a linear doubling DAG even beyond the work b
     "song(section(\"s\",1,a30),part(\"p\",\"s\"),part(\"q\",\"s\")).repeat()",
   )
   let tracked = PlaybackInput::text(source.to_string()).resolve()
-  let required = 2 + 8 + 9 + 30 * (11 + 11 + 6) + 11
+  let required = 2 + 9 + 9 + 30 * (11 + 11 + 6) + 11
   let writer : ScoreWriter = { words: FixedArray::make(required, -1), used: 0, }
   let offsets = writer.write_expressions(tracked)
   assert_eq(offsets.length(), 92)
@@ -187,15 +187,16 @@ test "each expression has the document's musical seed and only backward edges" {
     }
   }
   for tag in 0..<=25 {
-    assert_true(seen.contains(tag), msg=tag.to_string())
+    // The numbers 1, 2 and 6 name no operation.
+    assert_eq(seen.contains(tag), !(tag is (1 | 2 | 6)), msg=tag.to_string())
   }
 }
 
 ///|
 test "reserve the entire Euclidean sequence before writing its first step" {
   let score = PlaybackInput::text("s(\"bd(1,128,1)\")").resolve()
-  // Epoch, hit, then a unary rhythm header. The enclosing frame follows it.
-  let start = 2 + 7 + 5
+  // Epoch, note, then a unary rhythm header. The enclosing frame follows it.
+  let start = 2 + 9 + 5
   let short : ScoreWriter = {
     words: FixedArray::make(start + 127, -1),
     used: 0,
@@ -245,7 +246,7 @@ test "weighted ends, signed values and drop thresholds survive packing" {
       let frame = words[pan + 4]
       let seq = words[frame + 4]
       guard tracked.score.expressions[root.0 - 1].node
-        is Apply(_, Control(Pan, Number(value))) else {
+        is Apply(_, Control(Common(Pan), Number(value))) else {
         return false
       }
       words[seq] == 14 &&
@@ -253,7 +254,7 @@ test "weighted ends, signed values and drop thresholds survive packing" {
       words[seq + 8] == a + 1 &&
       words[seq + 9] == a + 1 + b &&
       value < 0.0 &&
-      read_serial(words, pan + 6) == value.reinterpret_as_int64() &&
+      read_serial(words, pan + 5) == value.reinterpret_as_int64() &&
       words[drop + 5] == nodes[root.0 - 1].content.rng_seed() &&
       read_serial(words, drop + 6) == 1125899906842624L
     },

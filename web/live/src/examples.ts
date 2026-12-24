@@ -10,6 +10,7 @@ import loopCycle from "../../../examples/loop-cycle.mini?raw";
 import overlayGroove from "../../../examples/overlay-groove.mini?raw";
 import overlayGrouping from "../../../examples/overlay-grouping.mini?raw";
 import restsAndGates from "../../../examples/rests-and-gates.mini?raw";
+import scramble from "../../../examples/scramble.mini?raw";
 import roomOfLight from "../../../examples/room-of-light.mini?raw";
 import sharedRoomAfterglow from "../../../examples/shared-room-afterglow.mini?raw";
 import sharedRoomComparison from "../../../examples/shared-room-comparison.mini?raw";
@@ -63,6 +64,8 @@ $: note("E5 ~ C5 D5 ~ B4 G4 A4").slow(2).gain(0.16).lpf(3200)` },
 ];
 
 export const EXAMPLES: readonly Example[] = [
+  { label: "Random slots: scramble", note: ".scramble(n, p?, seed?) picks random slots (with replacement) in lockstep across bass and lead with matching (4, 0.5), while .scramble(8, 0.6).loopCycle(4) pins a scrambled hat variation.",
+    source: scramble },
   { label: "Locked bars: loopCycle", note: ".loopCycle(start, cycles?) pins a degraded hat groove to cycle 3, loops two bars of bass, and locks the lead onto its second bar every 4 cycles (cycles 0, 4, 8...) with .every(4, loopCycle(1)).",
     source: loopCycle },
   { label: "Rotating ratchets: iter, ply & @n weights", note: ".iter(4) rotates the pluck each bar, .every(4, ply(2)) ratchets the percussion fill inside its step spans, and @n weights shape the bass.",

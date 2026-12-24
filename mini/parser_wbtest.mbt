@@ -28,20 +28,20 @@ test "mini_opaque_end handles quotes and terminated or unterminated comments" {
 
 ///|
 test "Parser::skip_whitespace_saw_newline handles comments, newlines, and bounds" {
-  let p1 = Parser("  /* a */ /* b */bd", catalog=@sound.Catalog::empty())
+  let p1 = Parser("  /* a */ /* b */bd", catalog=@sound.Catalog::standard())
   assert_false(p1.skip_whitespace_saw_newline())
   assert_eq(p1.pos, 17)
 
-  let p2 = Parser("  /* line1\nline2 */ bd", catalog=@sound.Catalog::empty())
+  let p2 = Parser("  /* line1\nline2 */ bd", catalog=@sound.Catalog::standard())
   assert_true(p2.skip_whitespace_saw_newline())
   assert_eq(p2.pos, 20)
 
-  let p3 = Parser("  // comment\n  bd", catalog=@sound.Catalog::empty())
+  let p3 = Parser("  // comment\n  bd", catalog=@sound.Catalog::standard())
   assert_true(p3.skip_whitespace_saw_newline())
   assert_eq(p3.pos, 15)
 
   // Defensive check when pos is already past limit.
-  let p4 = Parser("bd", catalog=@sound.Catalog::empty())
+  let p4 = Parser("bd", catalog=@sound.Catalog::standard())
   p4.limit = 1
   p4.pos = 2
   assert_false(p4.skip_whitespace_saw_newline())

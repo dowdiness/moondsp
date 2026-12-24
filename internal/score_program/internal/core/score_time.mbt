@@ -8,7 +8,14 @@ pub const SCORE_GROWTH : Int64 = 10000000L
 pub using @clock_grid {type Position}
 
 ///|
-using @clock_grid {gcd, compare_slot, rotation, loop_offset}
+using @clock_grid {
+  gcd,
+  compare_slot,
+  rotation,
+  loop_offset,
+  scramble_offset,
+  uniform_slot_index,
+}
 
 ///|
 pub const BUS_MAX : Int64 = 9223372036854775807L
@@ -113,4 +120,22 @@ fn enter_slot(
   let cycle = position.cycle(before)
   retime(position, rate_num=total, rate_den=width, offset=-start, anchor=cycle)
   lo
+}
+
+///|
+fn scramble_slot_offset(
+  cycle~ : Int64,
+  slot~ : Int64,
+  slots~ : Int64,
+  threshold~ : UInt64,
+  seed~ : Int32,
+) -> Int64 {
+  let base = slot * 2L
+  scramble_offset(
+    slot~,
+    slots~,
+    threshold~,
+    jump_draw=@random.draw_pair_u53(seed~, first=cycle, second=base),
+    target_draw=@random.draw_pair_u53(seed~, first=cycle, second=base + 1L),
+  )
 }
