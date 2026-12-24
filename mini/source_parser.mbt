@@ -336,7 +336,7 @@ fn Parser::parse_header(self : Parser) -> Header raise SourceProblem {
     self.parse_bindings()
     self.skip_whitespace()
     let at = self.pos
-    match self.read_call(Declaration::parse) {
+    match (self.read_call() : Declaration?) {
       Some(Bpm) => {
         guard authored_bpm is None else {
           raise Mistake(at, "duplicate bpm(...)")
@@ -356,7 +356,7 @@ fn Parser::parse_header(self : Parser) -> Header raise SourceProblem {
         authored_master = Some((at, self.parse_master_statement(at)))
       }
       None =>
-        break match self.read_call(Arrangement::parse) {
+        break match (self.read_call() : Arrangement?) {
           Some(Song) => Some(at)
           None => None
         }

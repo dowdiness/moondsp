@@ -244,7 +244,7 @@ fn Parser::read_repeat(self : Parser) -> Int32? raise SourceProblem {
     self.pos += 1
     let method_at = self.pos
     let name = self.read_ident()
-    guard ArrangementMethod::parse(name) is Some(Repeat) else {
+    guard (parse_vocab(name) : ArrangementMethod?) is Some(Repeat) else {
       let message = "unknown song method '\{name}'"
       if method_hint(
           name,
@@ -281,7 +281,7 @@ fn Parser::parse_song_item(
 ) -> Double? raise SourceProblem {
   self.skip_whitespace()
   let item_start = self.pos
-  guard self.read_call(SongItem::parse) is Some(item) else {
+  guard (self.read_call() : SongItem?) is Some(item) else {
     let expected = or_list(SongItem::all().map(item => "\{item.name()}(...)"))
     raise Mistake(item_start, "expected \{expected}")
   }

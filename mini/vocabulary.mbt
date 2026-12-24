@@ -8,7 +8,7 @@ priv trait Vocab {
   fn all() -> Array[Self]
   fn spec(Self) -> (String, Signature)
   fn name(Self) -> String = _
-  fn signature(Self) -> Signature = _
+  fn to_call(Self, Position) -> Call = _
 }
 
 ///|
@@ -17,8 +17,9 @@ impl Vocab with fn name(self) {
 }
 
 ///|
-impl Vocab with fn signature(self) {
-  self.spec().1
+impl Vocab with fn to_call(self, position) {
+  let (name, sig) = self.spec()
+  sig.call(name, position)
 }
 
 ///|
@@ -29,10 +30,7 @@ fn[T : Vocab] parse_vocab(name : String) -> T? {
 ///|
 fn[T : Vocab] vocab_calls(items : Array[T], position : Position) -> Array[Call] {
   [
-    for item in items => {
-      let (name, sig) = item.spec()
-      sig.call(name, position)
-    }
+    for item in items => item.to_call(position)
   ]
 }
 
@@ -88,11 +86,6 @@ impl Vocab for Declaration with fn spec(self) {
 extend Declaration with Vocab::{all}
 
 ///|
-fn Declaration::parse(name : String) -> Declaration? {
-  parse_vocab(name)
-}
-
-///|
 /// A score's body that arranges sections, in place of a pattern.
 priv enum Arrangement {
   Song
@@ -120,11 +113,6 @@ impl Vocab for Arrangement with fn spec(self) {
 
 ///|
 extend Arrangement with Vocab::{all}
-
-///|
-fn Arrangement::parse(name : String) -> Arrangement? {
-  parse_vocab(name)
-}
 
 ///|
 /// A call that writes a pattern: a quoted literal, silence, or a stack.
@@ -170,11 +158,6 @@ fn PatternCall::opening(self : PatternCall) -> String {
     Silence => "silence()"
     Literal(_) | Stack => "\{self.name()}("
   }
-}
-
-///|
-fn PatternCall::parse(name : String) -> PatternCall? {
-  parse_vocab(name)
 }
 
 ///|
@@ -239,11 +222,6 @@ impl Vocab for SongItem with fn spec(self) {
 extend SongItem with Vocab::{all, name}
 
 ///|
-fn SongItem::parse(name : String) -> SongItem? {
-  parse_vocab(name)
-}
-
-///|
 /// A method after `song(…)`.
 priv enum ArrangementMethod {
   Repeat
@@ -262,17 +240,7 @@ impl Vocab for ArrangementMethod with fn spec(self) {
 }
 
 ///|
-extend ArrangementMethod with Vocab::{all, name, signature}
-
-///|
-fn ArrangementMethod::parse(name : String) -> ArrangementMethod? {
-  parse_vocab(name)
-}
-
-///|
-fn ArrangementMethod::call(self : ArrangementMethod) -> Call {
-  self.signature().call(self.name(), AfterSong)
-}
+extend ArrangementMethod with Vocab::{all, name}
 
 ///|
 /// A pattern-to-pattern transform method, valid both after a pattern and as a
@@ -425,11 +393,6 @@ impl Vocab for TransformMethod with fn spec(self) {
 extend TransformMethod with Vocab::{all, spec}
 
 ///|
-fn TransformMethod::parse(name : String) -> TransformMethod? {
-  parse_vocab(name)
-}
-
-///|
 /// A voicing constraint or voice-leading method on a chord progression.
 priv enum ChordMethod {
   Range
@@ -518,17 +481,7 @@ impl Vocab for Method with fn spec(self) {
 }
 
 ///|
-extend Method with Vocab::{all, name, signature}
-
-///|
-fn Method::parse(name : String) -> Method? {
-  parse_vocab(name)
-}
-
-///|
-fn Method::call(self : Method) -> Call {
-  self.signature().call(self.name(), AfterPattern)
-}
+extend Method with Vocab::{all, name, to_call}
 
 ///|
 /// A method after a signal.
@@ -558,11 +511,6 @@ impl Vocab for SignalMethod with fn spec(self) {
 
 ///|
 extend SignalMethod with Vocab::{all, name}
-
-///|
-fn SignalMethod::parse(name : String) -> SignalMethod? {
-  parse_vocab(name)
-}
 
 ///|
 /// One insertion, deletion, substitution, or adjacent transposition in an identifier.
@@ -602,9 +550,9 @@ fn method_hint(name : String, candidates : Array[String]) -> String? {
 /// stand where a binding's name is read.
 fn is_reserved_name(name : String) -> Bool {
   name == "let" ||
-  Declaration::parse(name) is Some(_) ||
-  Arrangement::parse(name) is Some(_) ||
-  PatternCall::parse(name) is Some(_)
+  (parse_vocab(name) : Declaration?) is Some(_) ||
+  (parse_vocab(name) : Arrangement?) is Some(_) ||
+  (parse_vocab(name) : PatternCall?) is Some(_)
 }
 
 ///|
@@ -619,13 +567,14 @@ fn or_list(items : Array[String]) -> String {
 }
 
 ///|
-/// The call at the cursor in the position whose calls `parse` names: an
-/// identifier naming one, directly followed by `(`. Consumes the name and
-/// the `(` only when it returns a call.
-fn[C] Parser::read_call(self : Parser, parse : (String) -> C?) -> C? {
+/// The `Vocab` call at the cursor: an identifier naming one, directly followed
+/// by `(`. Consumes the name and `(` only when it matches.
+fn[C : Vocab] Parser::read_call(self : Parser) -> C? {
   let start = self.pos
   let name = self.read_ident()
-  if parse(name) is Some(call) && !self.at_end() && self.input[self.pos] == '(' {
+  if parse_vocab(name) is Some(call) &&
+    !self.at_end() &&
+    self.input[self.pos] == '(' {
     self.pos += 1
     Some(call)
   } else {
