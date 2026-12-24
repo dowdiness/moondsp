@@ -47,9 +47,8 @@ continue, `replace()` reports the reason before calling the sample loader.
 
 ## Choosing the samples to load
 
-`cue.score().info` describes the whole score, including the solo targets.
-`cue.samples()` lists the waveforms the selected music can use. A solo
-includes instruments chosen where the phrase is played.
+`cue.score().info` describes the score. `cue.samples()` lists the waveforms it
+can use.
 
 In `note("C4").s("ping piano_c4")`, each note starts on `ping`. The
 piano slot is never heard. Put two notes in the cycle with
@@ -61,14 +60,12 @@ available for later notes.
 ```mbt check
 ///|
 pub fn play_keys(player : @player.Player) -> Unit raise {
-  let song = player.compile(
+  let cue = player.compile(
     (
-      #|let keys = note("C4 E4").s("ping");
-      #|keys + s("piano_c4")
+      #|let keys = note("C4 E4").s("piano_c4");
+      #|keys.s("ping")
     ),
   )
-  let keys = song.score().info.solos()[0]
-  let cue = song.solo(keys).unwrap()
   assert_eq(cue.samples().map(sample => sample.sound.name()), ["ping"])
   cue.start()
 }

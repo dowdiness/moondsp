@@ -34,6 +34,7 @@ fn FrameWindow::intersect(
 }
 
 ///|
+/// A part as one repetition of the song plays it.
 #derive(Eq, @debug.Debug)
 pub struct PartRun {
   part_index : Int32
@@ -52,16 +53,12 @@ pub(all) suberror BoundsError {
 
 ///|
 /// Render bounds and first-pass reporting windows without a player or cue.
-/// Later occurrences are measured only when a layer's silence checks are read.
 pub struct RenderSpec {
-  priv layout : @mini.ScoreLayout
+  priv timeline : Timeline
   tempo : @transport.Tempo
   window : @cuts.Window
-  repeats : Bool
   first_pass : ArrayView[PartRun]
-  solos : ArrayView[@mini.Solo]
-  priv parts : ArrayView[@mini.PartOutline]
-  priv sample_at : (@time.Rational) -> Int64?
+  layers : ArrayView[@mini.ScoreLayer]
 }
 
 ///|
@@ -89,72 +86,93 @@ pub fn RenderSpec::RenderSpec(
     InvalidExtension => raise InvalidEnding(ending)
     TooLong => raise TooLong
   }
-  let limit = window.onsets_until.to_int64()
-  let solos = if layers { info.solos() } else { [] }
-  let parts = info.outline()
-  let repeats = info.layout() is Song(_, repeat=true)
-  let first_pass : Array[PartRun] = []
-  for part_index, part in parts {
-    if FrameWindow::intersect(part.span.start, part.span.end, sample_at, limit)
-      is Some(window) {
-      first_pass.push({ part_index, part, repetition: 1L, window, })
-    }
+  let timeline = {
+    layout: info.layout(),
+    parts: info.outline(),
+    sample_at,
+    limit: window.onsets_until.to_int64(),
   }
   {
-    layout: info.layout(),
+    timeline,
     tempo,
     window,
-    repeats,
-    first_pass: first_pass[:],
-    solos: solos[:],
-    parts,
-    sample_at,
+    first_pass: timeline.first_pass()[:],
+    layers: if layers {
+      info.layers()
+    } else {
+      []
+    },
   }
 }
 
 ///|
-/// Enumerate complete occurrences of parts that reference this named layer.
-/// Preserve declaration order within each repetition without storing the runs.
-pub fn RenderSpec::silence_checks_for(
-  self : RenderSpec,
-  solo : @mini.Solo,
-) -> Iter[PartRun] {
-  guard solo.name() is Some(_) && self.layout is Song(duration, ..) else {
-    return [||]
-  }
-  let parts = [
-    for part_index, part in self.parts if solo.used_in(section=part.section) => {
-      (part_index, part)
+/// How many parts the score declares. A pattern has none.
+pub fn RenderSpec::part_count(self : RenderSpec) -> Int32 {
+  self.timeline.parts.length()
+}
+
+///|
+pub fn RenderSpec::repeats(self : RenderSpec) -> Bool {
+  self.timeline.layout is Song(_, repeat=true)
+}
+
+///|
+/// When the played score starts each part, up to `limit`.
+priv struct Timeline {
+  layout : @mini.ScoreLayout
+  parts : ArrayView[@mini.PartOutline]
+  sample_at : (@time.Rational) -> Int64?
+  limit : Int64
+}
+
+///|
+/// One time through a song, `offset` after the first.
+priv struct Lap {
+  index : Int32
+  offset : @time.Rational
+}
+
+///|
+/// The laps the played score starts. A pattern has none.
+fn Timeline::laps(self : Timeline) -> Iter[Lap] {
+  guard self.layout is Song(duration, repeat~) else { return [||] }
+  let count = if repeat { @int.MAX_VALUE } else { 1 }
+  let indices : Iter[Int32] = [| for index in 0..<count => index |]
+  indices.map_while(index => {
+    let offset = duration.mul_checked(@time.Rational::from_int(index)) catch {
+      _ => return None
     }
-  ]
-  guard !parts.is_empty() else { return [||] }
-  let sample_at = self.sample_at
-  let limit = self.window.onsets_until.to_int64()
-  let mut offset = @time.Rational::from_int(0)
-  let mut repetition = 1L
-  let mut index = 0
-  Iter(() => {
-    for ;; {
-      if index == parts.length() {
-        guard self.repeats else { break None }
-        let next = offset.add_checked(duration) catch { _ => break None }
-        guard sample_at(next) is Some(next_frame) && next_frame < limit else {
-          break None
-        }
-        offset = next
-        repetition += 1L
-        index = 0
-      }
-      let (part_index, part) = parts[index]
-      index += 1
-      let begin = part.span.start.add_checked(offset) catch { _ => continue }
-      let end_ = part.span.end.add_checked(offset) catch { _ => continue }
-      guard FrameWindow::intersect(begin, end_, sample_at, limit)
-        is Some(window) &&
-        window.coverage is Complete else {
-        continue
-      }
-      break Some({ part_index, part, repetition, window, })
+    guard (self.sample_at)(offset) is Some(start) && start < self.limit else {
+      return None
     }
+    Some({ index, offset, })
   })
+}
+
+///|
+/// The part at `part_index` as one lap plays it, or `None` if it starts too
+/// late or has no frames.
+fn Timeline::run(self : Timeline, lap : Lap, part_index : Int32) -> PartRun? {
+  let part = self.parts[part_index]
+  let start = part.span.start.add_checked(lap.offset) catch { _ => return None }
+  let end = part.span.end.add_checked(lap.offset) catch { _ => return None }
+  FrameWindow::intersect(start, end, self.sample_at, self.limit).map(window => {
+    part_index,
+    part,
+    repetition: lap.index.to_int64() + 1L,
+    window,
+  })
+}
+
+///|
+fn Timeline::first_pass(self : Timeline) -> Array[PartRun] {
+  self
+  .laps()
+  .take(1)
+  .flat_map(lap => {
+    [|
+      for i in 0..<self.parts.length() if self.run(lap, i) is Some(run) => run
+    |]
+  })
+  .collect()
 }

@@ -224,8 +224,6 @@ pub fn finish_tick(Span) -> Int64
 
 pub fn finite_end(Program) -> @time.Rational?
 
-pub fn first_part(Program) -> @time.Rational?
-
 pub fn fits_tempo(Program, @transport.Tempo) -> Bool
 
 pub fn follower() -> Follower
@@ -366,17 +364,11 @@ pub fn seal(FixedArray[Int32], Int32) -> Program
 
 pub fn select_grant(Arena) -> Unit
 
-pub fn selected_onset(Solo, ScoreQuery, Int32) -> Bool
-
-pub fn selected_start(Program, Solo?) -> @time.Rational?
-
 pub fn selection(Arena) -> Program
 
 pub fn setting(Arena, Int32) -> Double
 
 pub fn signal_serial(Follower, @control.Control) -> Int64
-
-pub fn solo(Program, Int64?, (Int32, Int64)?) -> Solo?
 
 pub fn sound(ScoreQuery, Int32) -> Int32
 
@@ -432,8 +424,6 @@ type ScoreMatch
 type ScoreQuery
 
 type ScoreRow
-
-type Solo
 
 type Span
 

@@ -26,22 +26,6 @@ pub(all) struct Section {
 }
 
 ///|
-#derive(Eq, @debug.Debug)
-pub struct Layer {
-  priv definition : String?
-  stats : Stats
-  sections : ArrayView[LayerSection]
-  priv silent_parts : Array[@plan.PartRun]
-}
-
-///|
-#derive(Eq, @debug.Debug)
-pub struct LayerSection {
-  referenced : Bool
-  stats : Stats
-}
-
-///|
 pub struct Rendering {
   kind : @player.ScoreKind
   bpm : Double
@@ -71,7 +55,6 @@ pub(all) suberror RenderFailure {
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
   RejectedNotes(Int32)
-  UncuedSolo(String)
   TooLong
   TooManyOnsets(Int32)
   InvalidOnset(Int32)
@@ -100,7 +83,6 @@ pub impl Show for RenderFailure with fn to_string(self) {
     Start(error) => "\{error}"
     Unplayable(error) => "\{error}"
     RejectedNotes(n) => "\{@offline.RenderError::RejectedNotes(n)}"
-    UncuedSolo(name) => "solo '\{name}' is outside the compiled score"
     TooLong => "the render is longer than one array of samples holds"
     TooManyOnsets(limit) => "event export exceeds \{limit} onsets in one block"
     InvalidOnset(seq) =>
@@ -117,12 +99,6 @@ fn RenderFailure::from_take(error : @take.TakeError) -> RenderFailure {
     Faulted(reason) => Unplayable(reason)
     RejectedNotes(n) => RejectedNotes(n)
   }
-}
-
-///|
-priv struct OnsetCounts {
-  mut total : Int32
-  sections : FixedArray[Int32]
 }
 
 ///|
@@ -154,27 +130,15 @@ pub async fn render(
     load(store, sample, read_sample(sample.sound.name()))
   }
   let job = prepare(text, store, catalog~, cycles?, ending~, layers~)
-  let (samples, counts) = match on_onset_json {
-    None => job.play(job.cue)
-    Some(emit) => {
-      let block = OnsetBlock(job.cue.score().info)
-      let counts = job.observe(Some(block))
-      defer job.player.observe_onsets(None)
-      job.cue.start() catch {
-        error => raise RenderFailure::Start(error)
-      }
-      let samples = @take.record_with_blocks(
-        job.player,
-        Export(job.spec.window),
-        () => if block.used > 0 { block.drain(counts.total, emit) },
-      ) catch {
-        @take.TakeError::_ as error => raise RenderFailure::from_take(error)
-        error => raise error
-      }
-      (samples, counts)
+  let events = on_onset_json.map(_ => OnsetBlock(job.cue.score().info))
+  let performance = job.start(events?)
+  defer performance.stop()
+  while performance.next_block() {
+    if on_onset_json is Some(emit) && events is Some(block) && block.used > 0 {
+      block.drain(performance.onsets.total, emit)
     }
   }
-  job.finish(samples, counts)
+  performance.finish()
 }
 
 ///|
@@ -184,7 +148,7 @@ fn prepare(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
   cycles? : Cycles,
   ending~ : @offline.Ending,
-  layers~ : Bool = false,
+  layers~ : Bool,
 ) -> OfflineRender raise RenderFailure {
   let player = player_with(store, catalog~)
   let verdict = @check.check(text, player) catch {
@@ -202,7 +166,7 @@ fn OfflineRender::OfflineRender(
   accepted : @check.AcceptedScore,
   cycles? : Cycles,
   ending~ : @offline.Ending,
-  layers~ : Bool = false,
+  layers~ : Bool,
 ) -> OfflineRender raise RenderFailure {
   let { player, cue, warnings, } = accepted
   let score = cue.score()
@@ -226,19 +190,92 @@ fn OfflineRender::OfflineRender(
 }
 
 ///|
-fn OfflineRender::finish(
+/// The one time the score plays. Everything reported is measured from it.
+priv struct Performance {
+  job : OfflineRender
+  take : @take.Take
+  onsets : OnsetCounts
+  meter : Meter
+}
+
+///|
+/// `events` receives each onset. Call `stop` when done, however it ends.
+fn OfflineRender::start(
   self : OfflineRender,
-  samples : ArrayView[Float],
-  onsets : OnsetCounts,
-) -> Rendering raise RenderFailure {
-  rendering_from(
-    self.spec,
-    self.cue.score().kind(),
-    samples,
-    onsets,
-    self.solo_layers(),
-    self.warnings,
+  events? : OnsetBlock,
+) -> Performance raise RenderFailure {
+  let { player, cue, spec, .. } = self
+  let onsets = OnsetCounts(spec)
+  let meter = Meter(spec)
+  cue.start() catch {
+    error => raise RenderFailure::Start(error)
+  }
+  player.observe_onsets(
+    Some((at, onset) => {
+      if events is Some(block) {
+        block.record(at.to_int(), onset)
+      }
+      onsets.add(onset)
+      meter.onset(onset)
+    }),
   )
+  if !meter.layers.is_empty() {
+    player.observe_voices(
+      Some((offset, onset, slice) => meter.voice(offset, onset, slice)),
+    )
+  }
+  { job: self, take: @take.Take(player, Export(spec.window)), onsets, meter, }
+}
+
+///|
+/// Render one block. False once the render is complete.
+fn Performance::next_block(self : Performance) -> Bool raise RenderFailure {
+  let before = self.take.written()
+  let rendered = self.take.next_block() catch {
+    error => raise RenderFailure::from_take(error)
+  }
+  self.meter.end_block(self.take.written() - before)
+  rendered
+}
+
+///|
+fn Performance::stop(self : Performance) -> Unit {
+  self.job.player.observe_onsets(None)
+  self.job.player.observe_voices(None)
+}
+
+///|
+fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
+  let { cue, spec, warnings, .. } = self.job
+  let samples = self.take.finish() catch {
+    error => raise RenderFailure::from_take(error)
+  }
+  let sections = spec.first_pass.map(run => {
+    let { start, end, } = run.window
+    {
+      part: run.part.name,
+      part_id: run.part.id,
+      name: run.part.section,
+      repetition: run.repetition,
+      start,
+      end,
+      stats: Stats::analyze(
+        samples[start * 2:end * 2],
+        onsets=self.onsets.first_pass[run.part_index],
+      ),
+    }
+  })
+  {
+    kind: cue.score().kind(),
+    bpm: spec.tempo.bpm(),
+    samples,
+    tail_frames: spec.window.tail_frames(),
+    stats: Stats::analyze(samples, onsets=self.onsets.total),
+    sections: sections[:],
+    layers: self.meter.finish()[:],
+    warnings,
+    repeats: spec.repeats(),
+  }
 }
 
 ///|
@@ -305,47 +342,4 @@ fn player_with(
   }
   guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }
   player
-}
-
-///|
-fn OfflineRender::observe(
-  self : OfflineRender,
-  events : OnsetBlock?,
-) -> OnsetCounts {
-  let parts = self.spec.first_pass
-  let n = parts.length()
-  let counts : OnsetCounts = { total: 0, sections: FixedArray::make(n, 0), }
-  self.player.observe_onsets(
-    Some((at, event) => {
-      if events is Some(buffer) {
-        buffer.record(at.to_int(), event)
-      }
-      counts.total += 1
-      let part_index = event.part_index()
-      let repetition = event.repetition()
-      for i in 0..<n {
-        if parts[i].part_index == part_index &&
-          parts[i].repetition == repetition {
-          counts.sections[i] += 1
-        }
-      }
-    }),
-  )
-  counts
-}
-
-///|
-fn OfflineRender::play(
-  self : OfflineRender,
-  cue : @player.Cue,
-) -> (ArrayView[Float], OnsetCounts) raise RenderFailure {
-  let counts = self.observe(None)
-  defer self.player.observe_onsets(None)
-  cue.start() catch {
-    error => raise RenderFailure::Start(error)
-  }
-  let samples = @take.record(cue.player, Export(self.spec.window)) catch {
-    error => raise RenderFailure::from_take(error)
-  }
-  (samples, counts)
 }

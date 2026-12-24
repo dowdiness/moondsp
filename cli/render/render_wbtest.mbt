@@ -32,11 +32,11 @@ test "prop: stats are the peak, RMS, clipped samples and silent frames of the sa
       }
       let mean_square = samples.fold(init=0.0, (a, x) => a + x * x) /
         @cmp.maximum(1, samples.length()).to_double()
-      stats.frames == frames &&
-      stats.peak == samples.fold(init=0.0, (a, x) => a.max(x.abs())) &&
-      (stats.rms - mean_square.sqrt()).abs() < 1.0e-12 &&
+      stats.level.frames == frames &&
+      stats.level.peak == samples.fold(init=0.0, (a, x) => a.max(x.abs())) &&
+      (stats.level.rms - mean_square.sqrt()).abs() < 1.0e-12 &&
       stats.clipped == samples.filter(x => x.abs() > 1.0).length() &&
-      stats.leading_silence == silent
+      stats.level.leading_silence == silent
     }),
     max_success=500,
   )
@@ -153,204 +153,68 @@ test "prop: two tones' brightness is their frequencies weighted by their levels"
 }
 
 ///|
-test "layer_brightness and layer_notes_per_second aggregate over active parts only" {
-  let silent_part : Stats = {
-    frames: 2 * RATE,
-    peak: 0.0,
-    rms: 0.0,
-    clipped: 0,
-    leading_silence: 2 * RATE,
-    brightness: None,
-    onsets: 0,
+test "layer_notes_per_second covers only the sections where the layer plays" {
+  let level = (seconds : Int32, onsets : Int32) => {
+    let level : Level = {
+      frames: seconds * RATE,
+      peak: 0.5,
+      rms: 0.1,
+      leading_silence: 0,
+      onsets,
+    }
+    level
   }
-  let active_a : Stats = {
-    frames: 2 * RATE,
-    peak: 0.5,
-    rms: 0.1,
-    clipped: 0,
-    leading_silence: 0,
-    brightness: Some(2000.0),
-    onsets: 8,
-  }
-  let active_b : Stats = {
-    frames: 2 * RATE,
-    peak: 0.5,
-    rms: 0.3,
-    clipped: 0,
-    leading_silence: 0,
-    brightness: Some(4000.0),
-    onsets: 4,
-  }
-  let whole_diluted : Stats = {
-    frames: 9 * RATE,
-    peak: 0.5,
-    rms: 0.08,
-    clipped: 0,
-    leading_silence: 2 * RATE,
-    brightness: Some(1500.0),
-    onsets: 12,
-  }
-  fn layer(stats : Stats, parts : Array[Stats]) -> Layer {
-    let sections = parts.map(stats => { referenced: true, stats, })
-    {
-      definition: Some("layer"),
-      stats,
+  let layer = (whole : Level, sections : Array[Level]) => {
+    let layer : Layer = {
+      definition: None,
+      level: whole,
+      brightness: None,
+      room: None,
+      delay: None,
       sections: sections[:],
-      silent_parts: [],
+      silent: [],
     }
+    layer
   }
-  let sparse = layer(whole_diluted, [
-    silent_part, active_a, silent_part, active_b,
+  // 12 notes in the 4 seconds where it plays, of 9.
+  let sparse = layer(level(9, 12), [
+    level(2, 0),
+    level(2, 8),
+    level(2, 0),
+    level(2, 4),
   ])
-  // Active frames: 4s with 12 onsets => 3.0 notes/s (not 12/9 = 1.33).
-  assert_true((layer_notes_per_second(sparse) - 3.0).abs() < 1.0e-9)
-  // RMS*frames weighted brightness: (0.1*2000 + 0.3*4000) / 0.4 = 3500.0.
-  match layer_brightness(sparse) {
-    Some(hz) => assert_true((hz - 3500.0).abs() < 1.0e-9)
-    None => fail("expected active brightness")
-  }
-  // Silent layer across all parts reports None brightness and 0.0 notes/s.
-  let muted = layer(
-    { ..silent_part, frames: 4 * RATE, leading_silence: 4 * RATE, },
-    [silent_part, silent_part],
+  assert_eq(layer_notes_per_second(sparse), 3.0)
+  assert_eq(
+    layer_notes_per_second(layer(level(4, 0), [level(2, 0), level(2, 0)])),
+    0.0,
   )
-  assert_true(layer_brightness(muted) is None)
-  assert_eq(layer_notes_per_second(muted), 0.0)
-  // Pattern with no sections falls back to whole-render stats.
-  let pattern_layer = layer(active_a, [])
-  assert_eq(layer_brightness(pattern_layer), Some(2000.0))
-  assert_true((layer_notes_per_second(pattern_layer) - 4.0).abs() < 1.0e-9)
+  assert_eq(layer_notes_per_second(layer(level(2, 8), [])), 4.0)
 }
 
 ///|
-test "skipping leading silence preserves a fractional onset carried across a block" {
-  let source =
-    #|delay(0.04);
-    #|song(
-    #|  bpm(480),
-    #|  section("a", 1/4, s("bd sd").fast(2).pan(sine).room(1).delay(0.5)),
-    #|  part("p", "a", 2047/192000)
-    #|)
-  let player = player_with(sample_store(@bank.files()))
-  let cue = match @check.check(source, player) {
-    Accepted(accepted) => accepted.cue
-    Refused(r) => fail(r.message())
-  }
-  cue.start()
-  let baseline = @offline.capture(player, @offline.Frames(2048)).samples()
-  assert_true(baseline[512:4096].iter().any(sample => sample != 0.0))
-  let playback = cue.player
-  let start = cue.start_skipping_leading_silence(max_skip_frames=2048U)
-  assert_eq(start, 128L)
-  for block = start.to_int(); block < 2048; block = block + BLOCK {
-    assert_true(playback.process() is None)
-    for i in 0..<BLOCK {
-      assert_eq(playback.output().left()[i], baseline[2 * (block + i)])
-      assert_eq(playback.output().right()[i], baseline[2 * (block + i) + 1])
-    }
-  }
-}
-
-///|
-fn solo_waveforms(
-  render : OfflineRender,
-) -> Array[(ArrayView[Float], OnsetCounts)] raise RenderFailure {
-  render.spec.solos.map(solo => render.play(render.cue_solo(solo)))
-}
-
-///|
-test "group let layer renders the sum of its member lets and separates from other layers" {
-  let source =
-    #|let kick = s("bd ~ sd ~").gain(0.5);
-    #|let hats = s("hh*4").gain(0.2);
-    #|let beat = stack(kick, hats);
-    #|let keys = note("C4 E4").s("piano_c4");
-    #|song(
-    #|  bpm(480),
-    #|  section("a", 1, stack(beat, keys)),
-    #|  part("p1", "a")
-    #|)
-  let store = sample_store(@bank.files())
-  let p = player_with(store)
-  let accepted = match @check.check(source, p) {
-    Accepted(accepted) => accepted
-    Refused(r) => fail(r.message())
-  }
-  let render = OfflineRender(accepted, ending=Cut, layers=true)
-  let (whole, whole_onsets) = render.play(render.cue)
-  let solos = solo_waveforms(render)
-  let (kick, kick_onsets) = solos[0]
-  let (hats, hats_onsets) = solos[1]
-  let (beat, beat_onsets) = solos[2]
-  let (keys, keys_onsets) = solos[3]
-  @debug.assert_eq(kick_onsets.total + hats_onsets.total, beat_onsets.total)
-  @debug.assert_eq(beat_onsets.total + keys_onsets.total, whole_onsets.total)
-  for i in 0..<whole.length() {
-    // Solo renders round each layer separately; the whole mixes before rounding.
-    assert_true((kick[i] + hats[i] - beat[i]).abs() < 2.4e-7)
-    assert_true((beat[i] + keys[i] - whole[i]).abs() < 2.4e-7)
-  }
-}
-
-///|
-fn gen_layered_song() -> @cqc.Generator[String] {
-  let sounds = [
-    "s(\"bd sd\").gain(0.25)", "s(\"sd sd\").gain(0.125)", "s(\"hh ~\").pan(-0.5)",
-  ]
-  @cqc.int_range(1, sounds.length(), inclusive=true).flat_map(count => {
-    @cqc.int_range(1, (1 << count) - 1, inclusive=true)
-    .array_with_size(2)
-    .flat_map(masks => {
-      @cqc.elements([false, true])
-      .array_with_size(2)
-      .map(inline => {
-        let lets = [
-          for i in 0..<count => "let v\{i} = \{sounds[i]};\n"
-        ].join("")
-        let sections = masks.mapi((i, mask) => {
-          let used = [ for j in 0..<count if ((mask >> j) & 1) == 1 => "v\{j}" ]
-          if inline[i] {
-            used.push("s(\"hh*4\").gain(0.2)")
-          }
-          let layers = used.join(",")
-          "section(\"s\{i}\",1,stack(\{layers}))"
-        })
-        let defs = sections.join(",")
-        "\{lets}song(bpm(480),\{defs},part(\"p0\",\"s0\"),part(\"p1\",\"s1\"))"
-      })
-    })
-  })
-}
-
-///|
-test "prop: disjoint dry drum solos plus inline audio reconstruct the mix" {
-  let store = sample_store(@bank.files())
+test "prop: levels of stretches cut anywhere add up to the level of the whole" {
   @qc.quick_check(
-    @qc.forall(gen_layered_song(), text => {
-      let p = try! player_with(store)
-      let accepted = match (@check.check(text, p) catch { _ => return false }) {
-        Accepted(accepted) => accepted
-        Refused(_) => return false
+    @qc.forall(gen_stereo().zip(@cqc.int_range(0, 40, inclusive=false)), t => {
+      let (samples, cut) = t
+      let pcm = samples.map(Float::from_double)
+      let tally = (from : Int32, to : Int32) => {
+        for i in from..<to; tally = no_sound {
+          continue tally + Tally::sample(i / 2, pcm[i].to_double())
+        } nobreak {
+          tally
+        }
       }
-      let render = OfflineRender(accepted, ending=Cut, layers=true) catch {
-        _ => return false
-      }
-      let (whole, whole_onsets) = render.play(render.cue) catch {
-        _ => return false
-      }
-      let solos = solo_waveforms(render) catch { _ => return false }
-      solos.fold(init=0, (n, l) => n + l.1.total) == whole_onsets.total &&
-      whole
-      .iter()
-      .mapi((i, x) => (i, x))
-      .all(pair => {
-        let (i, x) = pair
-        let sum : Float = solos.fold(init=0.0, (a, l) => a + l.0[i])
-        // Up to three independently rounded layers, plus the remaining render.
-        (sum - x).abs() < 4.8e-7
-      })
+      let cut = (cut * 2).min(pcm.length())
+      let joined = (tally(cut, pcm.length()) + tally(0, cut)).level(
+        0,
+        pcm.length() / 2,
+        onsets=0,
+      )
+      let whole = Stats::analyze(pcm[:], onsets=0).level
+      (joined.rms - whole.rms).abs() < 1.0e-12 &&
+      joined == { ..whole, rms: joined.rms, }
     }),
-    max_success=5,
+    max_success=500,
   )
 }
 

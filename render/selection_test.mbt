@@ -33,15 +33,12 @@ test "only instruments selected at note onsets need a waveform" {
     let requests = []
     let p = burst_player(requests)
     let source = "bpm(960); let keys = note(\"\{notes}\").s(\"piano_c4\"); keys.s(\"\{instruments}\")"
-    let full = p.compile(source)
-    let keys = full.solo(full.score().info.solos()[0]).unwrap()
-    for cue in [full, keys] {
-      assert_eq(cue.samples().map(s => s.sound.name()), ["burst"], msg=source)
-      cue.start()
-      let take = @render.capture(p, Cycles(1))
-      assert_eq(take.samples(), @render.audio(source).samples(), msg=source)
-      assert_true(take.samples().any(v => v != 0))
-    }
+    let cue = p.compile(source)
+    assert_eq(cue.samples().map(s => s.sound.name()), ["burst"], msg=source)
+    cue.start()
+    let take = @render.capture(p, Cycles(1))
+    assert_eq(take.samples(), @render.audio(source).samples(), msg=source)
+    assert_true(take.samples().any(v => v != 0))
     assert_eq(requests, ["burst"])
   }
 }
@@ -135,25 +132,20 @@ test "instrument choices follow the notes through time and layered assignments" 
 }
 
 ///|
-test "the occurrence of a shared phrase selects its own instrument pattern" {
+test "each use of a shared phrase keeps its own instrument pattern" {
   let p = @render.player()
   let source =
     #|let motif = note("C4");
     #|let left = motif.s("burst piano_c4");
     #|let right = motif.fast(2).s("ping burst");
     #|right + left
-  let cue = p.compile(source)
-  guard cue.score().info.solos() is [motif, left, right] else {
-    fail("missing the three referenced phrases")
-  }
   for
-    (play, samples) in [
-      (cue, ["burst", "ping"]),
-      (cue.solo(motif).unwrap(), ["burst", "ping"]),
-      (cue.solo(left).unwrap(), ["burst"]),
-      (cue.solo(right).unwrap(), ["ping", "burst"]),
+    (body, samples) in [
+      (source, ["burst", "ping"]),
+      (source.replace(old="right + left", new="left"), ["burst"]),
+      (source.replace(old="right + left", new="right"), ["ping", "burst"]),
     ] {
-    assert_eq(play.samples().map(s => s.sound.name()), samples)
+    assert_eq(p.compile(body).samples().map(s => s.sound.name()), samples)
   }
 }
 
@@ -267,24 +259,20 @@ test "each layer chooses its own instrument from the same pattern" {
     #|let second = note("~ E4");
     #|let both = first + second;
     #|both.s("burst piano_c4 ping piano_c4")
-  let all = p.compile(source)
-  guard all.score().info.solos() is [first, second, both] else {
-    fail("missing an instrument layer")
-  }
-  let left = "bpm(960); note(\"C4 ~\").s(\"burst\")"
-  let right = "bpm(960); note(\"~ E4\").s(\"ping\")"
+  let left = "note(\"C4 ~\").s(\"burst\")"
+  let right = "note(\"~ E4\").s(\"ping\")"
   for
-    (cue, expected, score) in [
-      (all, ["burst", "ping"], source),
-      (all.solo(first).unwrap(), ["burst"], left),
-      (all.solo(second).unwrap(), ["ping"], right),
-      (all.solo(both).unwrap(), ["burst", "ping"], source),
+    (layer, expected, score) in [
+      ("both", ["burst", "ping"], "stack(\{left}, \{right})"),
+      ("first", ["burst"], left),
+      ("second", ["ping"], right),
     ] {
+    let cue = p.compile(source.replace(old="both.s", new=layer + ".s"))
     assert_eq(cue.samples().map(s => s.sound.name()), expected)
     cue.start()
     assert_eq(
       @render.capture(p, Cycles(1)).samples(),
-      @render.audio(score).samples(),
+      @render.audio("bpm(960); " + score).samples(),
     )
   }
 }

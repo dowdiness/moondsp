@@ -111,7 +111,7 @@ pub fn Stream::install(
     @session.continue_selected(self.arena, s.compiled.run)
     s.retime(self.tempo)
   }
-  s.compiled.install(self.stop, catalog, None)
+  s.compiled.install(self.stop, catalog)
 }
 
 ///|

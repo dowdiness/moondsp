@@ -1,4 +1,10 @@
 ///|
+/// The parts judged for the layer at `index`, when nothing is heard.
+fn used_runs(spec : RenderSpec, index : Int32) -> Iter[PartRun] {
+  spec.heard()[index].silent().iter().filter_map(run => run)
+}
+
+///|
 test "planning derives repeated diagnostics and clipped limits from values alone" {
   let source =
     #|let quiet = s("~");
@@ -28,14 +34,12 @@ test "planning derives repeated diagnostics and clipped limits from values alone
       (0, quarter),
       (quarter, 3 * quarter),
     ])
-    let quiet = spec
-      .silence_checks_for(spec.solos[0])
+    let quiet = used_runs(spec, 0)
       .map(run => {
         (run.part.name, run.repetition, run.window.start, run.window.end)
       })
       .collect()
-    let loud = spec
-      .silence_checks_for(spec.solos[1])
+    let loud = used_runs(spec, 1)
       .map(run => (run.part.name, run.repetition))
       .collect()
     assert_eq(quiet, [
@@ -43,6 +47,11 @@ test "planning derives repeated diagnostics and clipped limits from values alone
       ("head", 2L, 3 * quarter, 4 * quarter),
     ])
     assert_eq(loud, [("tail", 1L)])
+    let heard = spec.heard()[0]
+    heard.mark(part_index=0, repetition=1L)
+    // The layer does not play in the other part, so nothing is judged there.
+    heard.mark(part_index=1, repetition=1L)
+    assert_true(heard.silent() is [Some({ repetition: 2L, .. })])
     let continued = RenderSpec(
       playable,
       tempo,
@@ -52,7 +61,7 @@ test "planning derives repeated diagnostics and clipped limits from values alone
       layers=true,
     )
     assert_eq(continued.window.frames, spec.window.frames)
-    let checks = continued.silence_checks_for(continued.solos[0])
+    let checks = used_runs(continued, 0)
     assert_eq(checks.map(run => run.repetition).collect(), [1L, 2L, 3L])
   }
 }
@@ -157,8 +166,7 @@ test "a part with no first-pass frames can have complete later runs" {
     layers=true,
   )
   assert_eq(spec.first_pass.map(run => run.part.name), ["pad"])
-  let runs = spec
-    .silence_checks_for(spec.solos[0])
+  let runs = used_runs(spec, 0)
     .take(2)
     .map(complete => {
       let { part, repetition, window, .. } = complete
@@ -166,5 +174,62 @@ test "a part with no first-pass frames can have complete later runs" {
     })
     .collect()
   assert_eq(runs, [("short", 2L, 6001, 6002), ("short", 6L, 30004, 30005)])
-  assert_true(spec.silence_checks_for(spec.solos[1]).next() is None)
+  // Sounds outside every `let` are judged like any layer.
+  assert_eq(
+    used_runs(spec, 1)
+    .take(2)
+    .map(run => (run.part.name, run.repetition))
+    .collect(),
+    [("pad", 1L), ("pad", 2L)],
+  )
+}
+
+///|
+test "a pattern is one run without a part" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
+  let info = @mini.Draft("let kick = s(\"bd\"); kick")
+    .check_playback_within(window)
+    .unwrap()
+  let spec = RenderSpec(
+    info,
+    @transport.Tempo(120),
+    @transport.SampleRate(48000),
+    cycles=@limits.Cycles(3),
+    ending=Cut,
+    layers=true,
+  )
+  assert_eq(spec.part_count(), 0)
+  let heard = spec.heard()[0]
+  assert_true(heard.silent() is [None])
+  heard.mark(part_index=-1, repetition=0L)
+  assert_true(heard.silent() is [])
+}
+
+///|
+test "every repetition is remembered by itself" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
+  let info = @mini.Draft(
+      "let kick = s(\"bd\"); song(bpm(480), section(\"a\", 1/4, kick), part(\"p\", \"a\")).repeat()",
+    )
+    .check_playback_within(window)
+    .unwrap()
+  let spec = RenderSpec(
+    info,
+    @transport.Tempo(480),
+    @transport.SampleRate(48000),
+    cycles=@limits.Cycles(25),
+    ending=Cut,
+    layers=true,
+  )
+  let heard = spec.heard()[0]
+  let silent = [1L, 32L, 33L, 64L, 65L, 100L]
+  for repetition in 1L..<101L {
+    if !silent.contains(repetition) {
+      heard.mark(part_index=0, repetition~)
+    }
+  }
+  assert_eq(
+    heard.silent().filter_map(run => run.map(run => run.repetition)),
+    silent,
+  )
 }

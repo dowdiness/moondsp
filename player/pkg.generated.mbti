@@ -120,9 +120,7 @@ pub struct Cue {
 pub fn Cue::replace(Self) -> Unit raise ReplaceError
 pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
 pub fn Cue::score(Self) -> Score
-pub fn Cue::solo(Self, @mini.Solo, part? : (@identity.OccurrenceId, Int64)) -> Self?
 pub fn Cue::start(Self) -> Unit raise StartError
-pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> Int64 raise StartError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Envelope {
@@ -215,6 +213,7 @@ pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
 pub fn Player::observe_onsets(Self, ((Int64, @scheduler.Onset) -> Unit)?) -> Unit
 pub fn Player::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
+pub fn Player::observe_voices(Self, ((Int32, @scheduler.Onset, @voice.VoiceSlice) -> Unit)?) -> Unit
 pub fn Player::output(Self) -> @dsp.StereoView
 pub fn Player::pause(Self) -> Unit raise PlayError
 pub fn Player::play(Self) -> Unit raise PlayError

@@ -29,6 +29,12 @@ pub struct FrameWindow {
   // private fields
 }
 
+pub struct Heard {
+  // private fields
+}
+pub fn Heard::mark(Self, part_index~ : Int32, repetition~ : Int64) -> Unit
+pub fn Heard::silent(Self) -> Array[PartRun?]
+
 #derive(Eq, @debug.Debug)
 pub struct PartRun {
   part_index : Int32
@@ -40,13 +46,14 @@ pub struct PartRun {
 pub struct RenderSpec {
   tempo : @transport.Tempo
   window : @cuts.Window
-  repeats : Bool
   first_pass : ArrayView[PartRun]
-  solos : ArrayView[@mini.Solo]
+  layers : ArrayView[@mini.ScoreLayer]
   // private fields
 }
 pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate, cycles? : @limits.Cycles, ending~ : @render.Ending, layers~ : Bool) -> Self raise BoundsError
-pub fn RenderSpec::silence_checks_for(Self, @mini.Solo) -> Iter[PartRun]
+pub fn RenderSpec::heard(Self) -> Array[Heard]
+pub fn RenderSpec::part_count(Self) -> Int32
+pub fn RenderSpec::repeats(Self) -> Bool
 
 // Type aliases
 

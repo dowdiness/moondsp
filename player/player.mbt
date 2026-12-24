@@ -304,12 +304,14 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 }
 
 ///|
-/// A projection and its waveforms always change together. The player keeps
-/// this value so the active session has no reference back to the player.
+/// What a cue plays. The player keeps this value so the active session has no
+/// reference back to the player.
 #valtype
 priv struct Selection {
   score : Score
   playback : @scheduler.ExecutableScore
+  /// The score's waveforms, listed once because `Player::transport` checks them
+  /// and must not allocate.
   samples : ArrayView[@sound.Sample]
 }
 
@@ -376,26 +378,6 @@ pub fn Cue::start(self : Cue) -> Unit raise StartError {
   self.check_start()
   self.player.begin(self.selection)
   self.select(Playing)
-}
-
-///|
-/// Start a fresh performance, eliding only complete blocks before the first
-/// song part (never an existing voice or tail). Returns the absolute sample
-/// of the first block the caller will process.
-pub fn Cue::start_skipping_leading_silence(
-  self : Cue,
-  max_skip_frames~ : UInt32,
-) -> Int64 raise StartError {
-  self.check_start()
-  let skipped = @scheduler.start_skipping_leading_silence(
-    self.selection.playback,
-    max_skip_frames~,
-  ) catch {
-    _ => raise StartFaulted(TransportExhausted)
-  }
-  self.player.reset_mix(self.score())
-  self.select(Playing)
-  skipped
 }
 
 ///|
@@ -736,6 +718,22 @@ pub fn Player::observe_onsets(
   observer : ((Int64, Onset) -> Unit)?,
 ) -> Unit {
   self.scheduler.observe_dispatch(observer)
+}
+
+///|
+/// Report to `observer` what each sounding voice adds to the mix as `process`
+/// renders it: where the slice starts in `output()`, the onset that started
+/// the voice, and its audio. A voice may give several slices per block. The
+/// audio includes the voice's gain, pan and ducking, but not its instrument's
+/// shared body, the room, the delay, the output gain or the master. Scores
+/// with no source identities are reported too. `None`, the default, reports
+/// nothing. The onset and the slice are borrowed for the call. The observer
+/// runs on the render path and must not allocate.
+pub fn Player::observe_voices(
+  self : Player,
+  observer : ((Int32, Onset, @moondsp.VoiceSlice) -> Unit)?,
+) -> Unit {
+  self.scheduler.observe_voices(observer)
 }
 
 ///|

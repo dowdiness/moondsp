@@ -35,7 +35,6 @@ priv struct CompiledPlayback {
   run : @read.Performance
   mut stop : Int64
   mut catalog : @sound.Catalog
-  mut solo : @read.Solo?
   mut carried : Int32
   mut observer : ((Int64, Onset) -> Unit)?
 }
@@ -111,7 +110,6 @@ fn CompiledPlayback::CompiledPlayback(
     run: @session.run(session),
     stop: @read.OPEN_END,
     catalog: @sound.Catalog::standard(),
-    solo: None,
     carried: 0,
     observer: None,
   }
@@ -121,7 +119,6 @@ fn CompiledPlayback::CompiledPlayback(
 fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
   @session.detach(self.session)
   self.stop = @read.OPEN_END
-  self.solo = None
   self.carried = 0
   for row in self.rows {
     @read.retire(row.binding)
@@ -139,11 +136,9 @@ fn CompiledPlayback::install(
   self : CompiledPlayback,
   stop : Int64,
   catalog : @sound.Catalog,
-  solo : @read.Solo?,
 ) -> Unit {
   self.stop = stop
   self.catalog = catalog
-  self.solo = solo
 }
 
 ///|
@@ -417,6 +412,30 @@ pub fn PatternScheduler::observe_dispatch(
   observer : ((Int64, Onset) -> Unit)?,
 ) -> Unit {
   self.compiled.observer = observer
+}
+
+///|
+/// Report to `observer` what each sounding voice adds to the mix: where the
+/// slice starts in the block being rendered, the onset that started the voice,
+/// and the slice. The offset is not a transport position because the clock
+/// stands still while a finished score rings out.
+pub fn PatternScheduler::observe_voices(
+  self : PatternScheduler,
+  observer : ((Int32, Onset, @moondsp.VoiceSlice) -> Unit)?,
+) -> Unit {
+  let tap = observer.map(report => (@moondsp.VoiceSlice(self.ctx), report))
+  for i, pool in self.mix.pools {
+    let voices = self.compiled.voices[i]
+    pool.observe_voices(
+      tap.map(tap => {
+        let (slice, report) = tap
+        (
+          slice,
+          slice => report(self.mix.offset, voices[slice.slot].onset, slice),
+        )
+      }),
+    )
+  }
 }
 
 ///|

@@ -953,6 +953,57 @@ test "a voice sending nothing keeps its overflow out of the other voices' sends"
 }
 
 ///|
+test "observing a voice too loud to represent changes neither the mix nor its count" {
+  let counts = [
+    for observed in [false, true] => {
+      let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
+      let template : Patch[@control.Control] = Patch::build(p => {
+        p.constant(10.0)
+      })
+      let pool = @voice.VoicePool(
+        template,
+        ctx,
+        max_voices=2,
+        gate_key=Gate,
+        mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan),
+      )
+      ignore(start(pool, fixed([(Gain, 3.0e38), (Pan, -1.0)])).unwrap())
+      ignore(start(pool, fixed([(Gain, 0.1), (Pan, 1.0)])).unwrap())
+      let seen = []
+      if observed {
+        pool.observe_voices(
+          Some(
+            (
+              @voice.VoiceSlice(ctx),
+              slice => {
+                for i in 0..<slice.frames {
+                  seen.push((slice.slot, slice.left(i), slice.right(i)))
+                }
+              },
+            ),
+          ),
+        )
+      }
+      let output = ctx.make_stereo_buffer()
+      pool.process(output=output.mut_view())
+      if observed {
+        assert_eq(seen.length(), 32)
+        for i, sample in seen {
+          let (slot, left, right) = sample
+          assert_eq(slot, i / 16)
+          assert_eq(left, 0.0)
+          assert_eq(right, if slot == 0 { 0.0 } else { 1.0 })
+        }
+      }
+      assert_eq(output.left().get(0), 0.0)
+      assert_eq(output.right().get(0), 1.0)
+      pool.last_sanitized_count()
+    }
+  ]
+  assert_eq(counts, [16, 16])
+}
+
+///|
 test "VoicePool::process writes delay_send even when reverb_send is omitted" {
   let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
   let template : Patch[@control.Control] = Patch::build(p => p.constant(0.5))

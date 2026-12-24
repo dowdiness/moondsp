@@ -74,9 +74,10 @@ async function runPlayer(path, prepare, n, ...args) {
   exports.reset_observed();
   const result = exports.render_player(n);
   const observed = exports.observed_count();
+  const voices = exports.observed_voice_count();
   const sites = counters(exports).filter(([, counter]) => counter.value !== 0n)
     .map(([name, counter]) => `${name.slice(6)} ${counter.value}`);
-  return { result, setup, observed, total: constructed(exports), sites };
+  return { result, setup, observed, voices, total: constructed(exports), sites };
 }
 
 // Include the real host boundary: testing SampleStore alone misses catalog
@@ -269,13 +270,14 @@ for (const [prepare, ceiling, expectObserved] of [
   assert.ok(off.setup > 0 && on.setup > 0, `${prepare}: setup must count constructions`);
   assert.ok(Object.is(on.result, ref.result), `${prepare}: counting must not change the output`);
   assert.ok(Object.is(on.result, off.result), `${prepare}: observation must not change audio`);
+  assert.ok(on.voices > 0, `${prepare}: expected observed voices > 0, got ${on.voices}`);
   if (expectObserved) {
     assert.ok(on.observed > 0, `${prepare}: expected observed signals > 0, got ${on.observed}`);
   }
   const added = on.total - off.total;
   const ok = added === 0 && off.total <= ceiling;
   failed ||= !ok;
-  console.log(`${ok ? "ok" : "FAIL"} ${prepare}: ${off.total} constructions in ${blocks} blocks (observe delta ${added}, ceiling ${ceiling}${expectObserved ? `, ${on.observed} observed` : ""})`);
+  console.log(`${ok ? "ok" : "FAIL"} ${prepare}: ${off.total} constructions in ${blocks} blocks (observe delta ${added}, ceiling ${ceiling}, ${on.voices} voices${expectObserved ? `, ${on.observed} observed` : ""})`);
 }
 process.exit(failed ? 1 : 0);
 JS
