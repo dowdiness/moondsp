@@ -653,7 +653,7 @@ pub fn vocabulary(
   let default = @sound.Instrument::default()
   let instrument = (instrument : @sound.Instrument) => {
     name: instrument.name(),
-    description: instrument.description(),
+    description: instrument.description().unwrap_or("host instrument"),
     preview: instrument_preview(instrument),
   }
   {
@@ -674,7 +674,9 @@ pub fn vocabulary(
     .samples()
     .map(sample => {
       name: sample.name(),
-      description: sample.description(),
+      description: sample
+      .description()
+      .unwrap_or("local recording, MIDI \{sample.root_pitch().midi()}"),
       source: sample.source(),
     }),
     signals: @score.SignalShape::all().map(shape => {

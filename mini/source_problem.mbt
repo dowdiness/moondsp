@@ -174,8 +174,15 @@ pub fn CycleWindow::cycles(start : Int32, end : Int32) -> CycleWindow {
 }
 
 ///|
+/// Where the window falls, widened to whole cycles; `to_json` keeps the
+/// exact ends.
 pub impl Show for CycleWindow with fn output(self, logger) {
-  logger <+ "\{format_cycle(self.start)}..\{format_cycle(self.end)}"
+  let last = if self.end.den == 1L {
+    self.end.num
+  } else {
+    self.end.floor() + 1L
+  }
+  logger <+ "in cycles \{self.start.floor()}..\{last}"
 }
 
 ///|
@@ -310,59 +317,45 @@ fn format_cycle(value : @time.Rational) -> String {
 }
 
 ///|
-pub impl Show for BudgetExceeded with fn output(self, logger) {
-  match self.heaviest[:] {
-    [only] => logger.write_object(only.source)
-    _ =>
-      logger.write_string(
-        match self.window {
-          Some(_) => "playback arrangement"
-          None => "playback source"
-        },
-      )
+/// What was exceeded, then a line for each contributor when there are several.
+pub fn BudgetExceeded::to_lines(self : BudgetExceeded) -> Array[String] {
+  let subject = match (self.heaviest[:], self.window) {
+    ([only], _) => "\{only.source}"
+    (_, Some(_)) => "playback arrangement"
+    (_, None) => "playback source"
   }
-  let limit_text = format_bound_number(self.limit)
-  logger
-  ..write_string(" exceeds ")
-  ..write_object(self.budget)
-  .write_string(" (")
-  match self.usage {
+  let limit = format_bound_number(self.limit)
+  let usage = match self.usage {
     Measured(used) => {
-      logger
-      ..write_string(format_bound_number(used))
-      ..write_string(" / ")
-      .write_string(limit_text)
-      if format_ratio(used, self.limit) is Some(ratio) {
-        logger..write_string(", ").write_string(ratio)
+      let ratio = match format_ratio(used, self.limit) {
+        Some(ratio) => ", \{ratio}"
+        None => ""
       }
+      "\{format_bound_number(used)} / \{limit}\{ratio}"
     }
-    Overflow =>
-      logger..write_string("overflow, limit ").write_string(limit_text)
+    Overflow => "overflow, limit \{limit}"
   }
-  logger.write_char(')')
-  if self.window is Some(window) {
-    logger..write_string(" in cycles ").write_object(window)
+  let window = match self.window {
+    Some(window) => " \{window}"
+    None => ""
   }
-  match self.heaviest[:] {
-    [] | [_] => ()
-    [primary, .. others] => {
-      logger.write_string("\n  heaviest contributors:")
-      fn write_share(share : BudgetShare) -> Unit {
-        logger
-        ..write_string("\n    - ")
-        ..write_object(share.source)
-        .write_string(": ")
-        match share.usage {
-          Measured(used) => logger.write_string(format_bound_number(used))
-          Overflow => logger.write_string("overflow")
-        }
+  let lines = ["\{subject} exceeds \{self.budget} (\{usage})\{window}"]
+  if self.heaviest.length() > 1 {
+    lines.push("  heaviest contributors:")
+    for share in self.heaviest {
+      let used = match share.usage {
+        Measured(used) => format_bound_number(used)
+        Overflow => "overflow"
       }
-      write_share(primary)
-      for other in others {
-        write_share(other)
-      }
+      lines.push("    - \{share.source}: \{used}")
     }
   }
+  lines
+}
+
+///|
+pub impl Show for BudgetExceeded with fn output(self, logger) {
+  logger.write_string(self.to_lines().join("\n"))
 }
 
 ///|

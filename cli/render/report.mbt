@@ -14,6 +14,7 @@ fn rendering_from(
   samples : ArrayView[Float],
   onsets : OnsetCounts,
   layers : Array[Layer],
+  warnings : Array[@check.Warning],
 ) -> Rendering {
   let sections = spec.first_pass.mapi((i, run) => {
     part: run.part.name,
@@ -32,6 +33,7 @@ fn rendering_from(
     stats: Stats::analyze(samples, onsets=onsets.total),
     sections: sections[:],
     layers: layers[:],
+    warnings,
     repeats: spec.repeats,
   }
 }
@@ -109,7 +111,7 @@ pub fn Rendering::to_json(
   path~ : String,
   wav~ : WavExportReport?,
 ) -> Json {
-  let warnings = []
+  let warnings = self.warnings.map(@check.Warning::to_json)
   self.each_silent_layer((name, span) => {
     let fields : Map[String, Json] = {
       "kind": "silent-layer",
@@ -281,11 +283,12 @@ fn Section::part_label(self : Section) -> String {
 }
 
 ///|
-pub fn Rendering::to_text(
+/// The report's lines, raw as in `@check.Report::to_lines`.
+pub fn Rendering::to_lines(
   self : Rendering,
   path~ : String,
   wav~ : WavExportReport?,
-) -> String {
+) -> Array[String] {
   let destination_suffix = match wav {
     Some(wav_report) => " -> \{wav_report.destination}"
     None => ""
@@ -361,6 +364,9 @@ pub fn Rendering::to_text(
       )
     }
   }
+  for warning in self.warnings {
+    lines.push(warning.to_text(path~))
+  }
   self.each_silent_layer((name, span) => {
     let message = "warning: layer '\{name}' is silent"
     if span is Some(run) {
@@ -374,5 +380,5 @@ pub fn Rendering::to_text(
       lines.push(message)
     }
   })
-  lines.join("\n")
+  lines
 }

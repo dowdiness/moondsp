@@ -913,6 +913,46 @@ test "VoicePool::process scales reverb_send and delay_send independently" {
 }
 
 ///|
+test "a voice sending nothing keeps its overflow out of the other voices' sends" {
+  let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
+  let template : Patch[@control.Control] = Patch::build(p => p.constant(10.0))
+  let pool = @voice.VoicePool(
+    template,
+    ctx,
+    max_voices=2,
+    gate_key=Gate,
+    mix=@voice.VoiceMixKeys(
+      gain=Gain,
+      pan=Pan,
+      reverb_send=ReverbSend,
+      delay_send=DelaySend,
+    ),
+  )
+  ignore(start(pool, fixed([(Gain, 3.0e38), (Pan, -1.0)])).unwrap())
+  ignore(
+    start(
+      pool,
+      fixed([(Gain, 0.1), (Pan, -1.0), (ReverbSend, 0.5), (DelaySend, 0.25)]),
+    ).unwrap(),
+  )
+  let output = ctx.make_stereo_buffer()
+  let reverb_send = ctx.make_stereo_buffer()
+  let delay_send = ctx.make_stereo_buffer()
+  pool.process(
+    output=output.mut_view(),
+    reverb_send=reverb_send.mut_view(),
+    delay_send=delay_send.mut_view(),
+  )
+  // Only the left dry samples overflow, and they are still counted.
+  assert_eq(pool.last_sanitized_count(), 16)
+  for i in 0..<16 {
+    assert_eq(output.left().get(i), 0.0)
+    assert_eq(reverb_send.left().get(i), 0.5)
+    assert_eq(delay_send.left().get(i), 0.25)
+  }
+}
+
+///|
 test "VoicePool::process writes delay_send even when reverb_send is omitted" {
   let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
   let template : Patch[@control.Control] = Patch::build(p => p.constant(0.5))

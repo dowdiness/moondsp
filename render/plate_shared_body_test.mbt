@@ -78,3 +78,44 @@ test "#649 e2e: VoicePatch::instrument body~ preserves tail across 1-voice steal
   assert_true(post_base > 0.01)
   assert_true(post_move > post_base * 1.45)
 }
+
+///|
+/// A resonator still loud half a second after its exciter stops.
+fn long_plate() -> @player.VoicePatch raise @player.VoicePatchError {
+  @player.VoicePatch::instrument(
+    voices=1,
+    voice=(b, _) => {
+      let env = b.adsr(
+        gate=b.gate(Gate),
+        attack=0.001,
+        decay=0.015,
+        sustain=0.0,
+        release=0.005,
+      )
+      b
+      .sine(b.param(Note, default=220.0, unit=MidiToHz))
+      .shaped_by(env, level=1.0)
+    },
+    body=(b, _) => {
+      b.stereo_input().delay(max_delay_s=0.1, delay_s=0.05, feedback=0.95)
+    },
+  )
+}
+
+///|
+test "a shared body rings through a player after its last voice stops" {
+  let sounds = @sounds.standard().add_instrument("long_plate", long_plate())
+  let player = @render.player(sounds~)
+  // The note's gate closes after 25 ms, so its voice is idle long before the
+  // window. A gate still open there would leave the voice sounding.
+  player
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(120);note(\"C4 ~ ~ ~\").s(\"long_plate\").gate(0.05)",
+      catalog=sounds.catalog(),
+    ),
+  )
+  .start()
+  let audio = @render.capture(player, Frames(24000))
+  assert_true(window_peak(audio, 12000, 24000) > 0.05)
+}

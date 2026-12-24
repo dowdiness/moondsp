@@ -239,9 +239,9 @@ for (const [probe, n, maxPerIter] of [
 const blocks = 1000;
 // [prepare, ceiling, expectObserved]
 for (const [prepare, ceiling, expectObserved] of [
-  ["prepare_silent_pattern", 120000, false],
-  ["prepare_ended_song", 120000, false],
-  ["prepare_signal_tail", 120000, true],
+  ["prepare_silent_pattern", 50000, false],
+  ["prepare_ended_song", 50000, false],
+  ["prepare_signal_tail", 60000, true],
   ["prepare_empty", 0, false],
   ["prepare_paused", 0, false],
 ]) {
@@ -259,9 +259,9 @@ for (const [prepare, ceiling, expectObserved] of [
 // Active playback probes: verify observation adds zero constructions and total
 // constructions stay below the O(1)/block slice-view + pattern-query ceiling.
 for (const [prepare, ceiling, expectObserved] of [
-  ["prepare_active_pattern", 250000, false],
-  ["prepare_active_song", 190000, false],
-  ["prepare_active_signal_pattern", 200000, true],
+  ["prepare_active_pattern", 70000, false],
+  ["prepare_active_song", 60000, false],
+  ["prepare_active_signal_pattern", 60000, true],
 ]) {
   const off = await runPlayer(`${work}/player_allocations.counted.wasm`, prepare, blocks, 0);
   const on = await runPlayer(`${work}/player_allocations.counted.wasm`, prepare, blocks, 1);

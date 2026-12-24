@@ -106,6 +106,7 @@ pub struct BudgetExceeded {
   heaviest : ReadOnlyArray[BudgetShare]
 }
 pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : CycleWindow, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
+pub fn BudgetExceeded::to_lines(Self) -> Array[String]
 pub fn BudgetExceeded::to_string(Self) -> String
 pub impl Show for BudgetExceeded
 

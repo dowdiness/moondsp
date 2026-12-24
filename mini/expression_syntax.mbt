@@ -66,7 +66,8 @@ fn signal_shape_code(shape : @score.SignalShape) -> Int32 {
 }
 
 ///|
-/// `low + (high - low) × shape(t × rate)`. Only an authored signal has a span.
+/// `shape(t × rate)` interpolated from `low` to `high`, whose difference is
+/// finite. Only an authored signal has a span.
 priv struct MiniSignal {
   shape : @score.SignalShape
   low : Double

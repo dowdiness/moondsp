@@ -195,7 +195,7 @@ fn BusReader::provider(
         }
         let low = image_score_i64(w, p + 6).reinterpret_as_double()
         let high = image_score_i64(w, p + 8).reinterpret_as_double()
-        return @control.ControlValue(low + (high - low) * value)
+        return @control.ControlValue(@control.interpolate(low, high, value))
       }
       12 => {
         let c = t.c

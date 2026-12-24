@@ -475,12 +475,23 @@ fn loud_gain(gen : PoolGen) -> Double {
 }
 
 ///|
-/// A boost overflowing a voice's graph when squared, or none.
+/// A boost which, squared, overflows a voice's graph, lets a loud gain
+/// overflow the voice on its own, or changes nothing.
 fn graph_boost(gen : PoolGen) -> Double {
+  match gen.next(3) {
+    0 => 1.0e30
+    1 => 3.0
+    _ => 1.0
+  }
+}
+
+///|
+/// A send level, now and then 0: not connected.
+fn send_level(gen : PoolGen) -> Double {
   if gen.next(3) == 0 {
-    1.0e30
+    0.0
   } else {
-    1.0
+    gen.between(0.0, 1.0)
   }
 }
 
@@ -488,8 +499,8 @@ fn graph_boost(gen : PoolGen) -> Double {
 /// A note on every voice at a random gain, pan, send and boost, and blocks
 /// with and without the send, a voice's gain rewritten between them. The
 /// pool's dry is the sum, in slot order, of each voice's lone graph times its
-/// gain times its pan gain, its send that times the voice's send, the boosted
-/// graphs and the sums overflowing to infinities; each non-finite sample it
+/// gain times its pan gain, its send that times the voice's send for each voice
+/// sending above 0, the boosted graphs and the sums overflowing to infinities; each non-finite sample it
 /// hands back is 0, and its sanitized count is how many its voices' graphs
 /// replaced and how many it replaced, dry and send.
 fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
@@ -530,7 +541,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       (Note, gen.between(40.0, 80.0)),
       (Gain, loud_gain(gen)),
       (Pan, gen.between(-1.0, 1.0)),
-      (ReverbSend, gen.between(0.0, 1.0)),
+      (ReverbSend, send_level(gen)),
       (Speed, graph_boost(gen)),
     ]
     guard pool.note_on(Map::from_array(values), value=map_value)
@@ -600,8 +611,10 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
         let right = out[i] * right_gain
         wanted[0][i] += left
         wanted[1][i] += right
-        wanted[2][i] += left * Float::from_double(sends[voice])
-        wanted[3][i] += right * Float::from_double(sends[voice])
+        if sends[voice] > 0.0 {
+          wanted[2][i] += left * Float::from_double(sends[voice])
+          wanted[3][i] += right * Float::from_double(sends[voice])
+        }
       }
     }
     let heard = if with_send { [..dry, ..send] } else { dry }

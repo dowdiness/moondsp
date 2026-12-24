@@ -4,6 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [Silent pools and zero-level sends](2026-12-24-silent-pools.md) | Native, Node and Chromium cost of rendering before and after skipping pools that cannot sound, the allocation ceilings, and the rejected per-bus skip (#739). |
 | [Attack-driven percussion](2026-12-19-dsp-attack-feedback.md) | Dry attack and interval detection, full two-clock performances, tracing and allocation checks (#670). |
 | [Stateful composition](2026-12-19-dsp-composition.md) | Direct calls, typed chains and callback placement on Native and Wasm-GC (#395), plus the 2026-12-22 cost of derived decays and phase reads (#396). |
 | [A 1 kHz control stream](2026-12-19-dsp-control-meter.md) | Frame timing, history and the cost of reading a mono detector at two sample rates, plus the 2026-12-22 hold-versus-ramp comparison (#395). |

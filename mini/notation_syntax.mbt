@@ -684,7 +684,7 @@ fn NotationCursor::read_sound_name(
   }
   match SoundName::parse(name, catalog) {
     Some(sound) => sound
-    None => raise self.mistake(start, "unknown drum or sample name '\{name}'")
+    None => raise self.mistake(start, unknown_sound(name, catalog))
   }
 }
 
@@ -703,11 +703,7 @@ fn NotationCursor::read_voice_name(
     None =>
       match catalog.sample(name[:]) {
         Some(sample) => Sample(sample)
-        None =>
-          raise self.mistake(
-            start,
-            "unknown instrument or sample name '\{name}'",
-          )
+        None => raise self.mistake(start, unknown_voice(name, catalog))
       }
   }
 }
@@ -731,23 +727,21 @@ fn NotationCursor::read_pitch(
   self : NotationCursor,
 ) -> Pitch raise SourceProblem {
   let start = self.pos
-  let pitch : Pitch = try self.read_number() catch {
-    _ => {
-      let name = self.read_note_name_text()
-      guard !name.is_empty() else {
-        self.reject_pitch_signal(start)
-        raise self.mistake(start, "expected note name or number")
-      }
-      match @pattern.note_name_to_midi(name) {
-        Some(midi) => { text: name, midi, }
-        None => {
-          self.reject_pitch_signal(start)
-          raise self.mistake(start, "unknown note name '\{name}'")
-        }
-      }
+  let number = decimal_at(self.input, start, offset=self.offset)
+  let pitch : Pitch = if number is Some((midi, end)) {
+    self.pos = end
+    { text: self.input[start:end].to_owned(), midi, }
+  } else {
+    let name = self.read_note_name_text()
+    guard !name.is_empty() else {
+      self.reject_pitch_signal(start)
+      raise self.mistake(start, "expected note name or number")
     }
-  } noraise {
-    midi => { text: self.input[start:self.pos].to_owned(), midi, }
+    guard @pattern.note_name_to_midi(name) is Some(midi) else {
+      self.reject_pitch_signal(start)
+      raise self.mistake(start, "unknown note name '\{name}'")
+    }
+    { text: name, midi, }
   }
   if !self.ends_word() {
     self.reject_pitch_signal(start)
@@ -1036,29 +1030,10 @@ fn NotationCursor::read_ident(self : NotationCursor) -> String {
 fn NotationCursor::read_number(
   self : NotationCursor,
 ) -> Double raise SourceProblem {
-  let start = self.pos
-  if !self.at_end() && self.input[self.pos] == '-' {
-    self.pos += 1
+  guard decimal_at(self.input, self.pos, offset=self.offset)
+    is Some((value, end)) else {
+    raise self.mistake(self.pos, "expected number")
   }
-  let mut has_digit = false
-  while !self.at_end() &&
-        self.input[self.pos] >= '0' &&
-        self.input[self.pos] <= '9' {
-    self.pos += 1
-    has_digit = true
-  }
-  if !self.at_end() && self.input[self.pos] == '.' {
-    self.pos += 1
-    while !self.at_end() &&
-          self.input[self.pos] >= '0' &&
-          self.input[self.pos] <= '9' {
-      self.pos += 1
-      has_digit = true
-    }
-  }
-  guard has_digit else {
-    self.pos = start
-    raise self.mistake(start, "expected number")
-  }
-  parse_double_manual(self.input, start, self.pos)
+  self.pos = end
+  value
 }

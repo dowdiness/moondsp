@@ -159,11 +159,8 @@ pub fn Instrument::number(self : Instrument) -> Int32 {
 
 ///|
 /// What the instrument plays, for people choosing one.
-pub fn Instrument::description(self : Instrument) -> String {
-  match self.description {
-    Some(text) => text
-    None => "host instrument"
-  }
+pub fn Instrument::description(self : Instrument) -> String? {
+  self.description
 }
 
 ///|
