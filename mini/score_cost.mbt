@@ -136,7 +136,7 @@ fn score_fraction(w : FixedArray[Int32], p : Int32) -> @time.Rational {
 ///|
 fn count_pieces(width : @time.Rational) -> Cost {
   let q = width.floor().min(COST_LIMIT.to_int64())
-  Cost(q.to_int()) + Cost(if width.den == 1L { 1 } else { 2 })
+  Cost(q.to_int()) + Cost(if width.denominator() == 1L { 1 } else { 2 })
 }
 
 ///|
@@ -176,10 +176,9 @@ fn Costing::query(
   let point = @time.Rational::from_int(0)
   let unit = { ..empty_cost, calls: Cost(1), depth, }
   fn scaled(n : Int64, d : Int64) -> @time.Rational raise SourceProblem {
-    guard width.checked_mul(@time.Rational(n, d)) is Some(span) else {
-      raise magnitude_limit_error()
+    width.mul_checked(@time.Rational(n, d)) catch {
+      _ => raise magnitude_limit_error()
     }
-    span
   }
   let children : ScoreCost[Cost] = match tag {
     @build.TAG_SILENCE => empty_cost
@@ -290,7 +289,7 @@ fn Costing::query(
         w[p + 4],
         choice,
         piece,
-        width.num == 0L,
+        width.numerator() == 0L,
         depth + 2,
         growth.child(w, p, 0),
       )

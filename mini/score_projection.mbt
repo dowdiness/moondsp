@@ -61,8 +61,14 @@ fn ClockMap::apply(
   match (self, period) {
     (FixedCycles(n), _) => Some(@time.Rational::from_int(n))
     (_, None) => None
-    (Scale(rate), Some(p)) => p.checked_div(rate.factor())
-    (WholeCycles(n), Some(p)) => p.lcm(@time.Rational::from_int(n))
+    (Scale(rate), Some(p)) =>
+      Some(p.div_checked(rate.factor())) catch {
+        _ => None
+      }
+    (WholeCycles(n), Some(p)) =>
+      Some(p.lcm(@time.Rational::from_int(n))) catch {
+        _ => None
+      }
   }
 }
 
@@ -72,7 +78,7 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
     if a == b {
       return a
     }
-    a.bind(x => b.bind(y => x.lcm(y)))
+    a.bind(x => b.bind(y => Some(x.lcm(y)) catch { _ => None }))
   }
   fn slots(nodes : Array[WrittenNode]) -> MemberSummary {
     let whole = nodes.fold(init=Some(one_cycle), (p, child) => {

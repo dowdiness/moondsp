@@ -322,8 +322,9 @@ pub fn Clock::endpoint_tick(self : Clock, num : Int64, den : Int64) -> Int64 {
 
 ///|
 pub fn reachable(position : @time.Rational) -> Reachable? {
-  guard position.num >= 0L &&
-    ceil_ticks(position.num, position.den, FASTEST_SCALE) >= 0L else {
+  guard !position.is_negative() &&
+    ceil_ticks(position.numerator(), position.denominator(), FASTEST_SCALE) >=
+    0L else {
     return None
   }
   Some(Reachable(position))
@@ -331,7 +332,7 @@ pub fn reachable(position : @time.Rational) -> Reachable? {
 
 ///|
 fn Clock::ticks_of(self : Clock, position : Reachable) -> Int64 {
-  ceil_ticks(position.0.num, position.0.den, self.scale)
+  ceil_ticks(position.0.numerator(), position.0.denominator(), self.scale)
 }
 
 ///|
@@ -354,7 +355,11 @@ pub fn TickGrid::at_or_after(
   position : @time.Rational,
 ) -> Tick? {
   guard reachable(position) is Some(position) else { return None }
-  let ticks = ceil_ticks(position.0.num, position.0.den, self.scale)
+  let ticks = ceil_ticks(
+    position.0.numerator(),
+    position.0.denominator(),
+    self.scale,
+  )
   reachable(@time.Rational(ticks, self.scale)).map(position => Tick(position))
 }
 
@@ -368,9 +373,10 @@ pub fn Clock::has_reached_position(
   self : Clock,
   position : @time.Rational,
 ) -> Bool {
-  position.num >= 0L &&
-  ceil_ticks(position.num, position.den, FASTEST_SCALE) >= 0L &&
-  ceil_ticks(position.num, position.den, self.scale) <= self.ticks
+  !position.is_negative() &&
+  ceil_ticks(position.numerator(), position.denominator(), FASTEST_SCALE) >= 0L &&
+  ceil_ticks(position.numerator(), position.denominator(), self.scale) <=
+  self.ticks
 }
 
 ///|

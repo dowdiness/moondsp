@@ -15,7 +15,7 @@ test "sequence: single pattern produces 1 event compressed to full cycle" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: { num: 0, den: 1 }, end_: { num: 1, den: 1 } }
+      #|{ begin: 0, end_: 1 }
     ),
   )
 }
@@ -36,19 +36,19 @@ test "sequence: 3 patterns produce 3 events with correct values and thirds" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: { num: 0, den: 1 }, end_: { num: 1, den: 3 } }
+      #|{ begin: 0, end_: 1/3 }
     ),
   )
   inspect(
     events[1].part,
     content=(
-      #|{ begin: { num: 1, den: 3 }, end_: { num: 2, den: 3 } }
+      #|{ begin: 1/3, end_: 2/3 }
     ),
   )
   inspect(
     events[2].part,
     content=(
-      #|{ begin: { num: 2, den: 3 }, end_: { num: 1, den: 1 } }
+      #|{ begin: 2/3, end_: 1 }
     ),
   )
 }
@@ -197,19 +197,19 @@ test "euclid: (3,8) tresillo — 3 pulses at steps 0, 3, 6" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: { num: 0, den: 1 }, end_: { num: 1, den: 8 } }
+      #|{ begin: 0, end_: 1/8 }
     ),
   )
   inspect(
     events[1].part,
     content=(
-      #|{ begin: { num: 3, den: 8 }, end_: { num: 1, den: 2 } }
+      #|{ begin: 3/8, end_: 1/2 }
     ),
   )
   inspect(
     events[2].part,
     content=(
-      #|{ begin: { num: 3, den: 4 }, end_: { num: 7, den: 8 } }
+      #|{ begin: 3/4, end_: 7/8 }
     ),
   )
 }
@@ -223,31 +223,31 @@ test "euclid: (5,8) cinquillo — 5 pulses at steps 0, 2, 3, 5, 6" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: { num: 0, den: 1 }, end_: { num: 1, den: 8 } }
+      #|{ begin: 0, end_: 1/8 }
     ),
   )
   inspect(
     events[1].part,
     content=(
-      #|{ begin: { num: 1, den: 4 }, end_: { num: 3, den: 8 } }
+      #|{ begin: 1/4, end_: 3/8 }
     ),
   )
   inspect(
     events[2].part,
     content=(
-      #|{ begin: { num: 3, den: 8 }, end_: { num: 1, den: 2 } }
+      #|{ begin: 3/8, end_: 1/2 }
     ),
   )
   inspect(
     events[3].part,
     content=(
-      #|{ begin: { num: 5, den: 8 }, end_: { num: 3, den: 4 } }
+      #|{ begin: 5/8, end_: 3/4 }
     ),
   )
   inspect(
     events[4].part,
     content=(
-      #|{ begin: { num: 3, den: 4 }, end_: { num: 7, den: 8 } }
+      #|{ begin: 3/4, end_: 7/8 }
     ),
   )
 }
@@ -262,19 +262,19 @@ test "euclid: rotation=1 shifts (3,8) pulses left by one slot" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: { num: 1, den: 4 }, end_: { num: 3, den: 8 } }
+      #|{ begin: 1/4, end_: 3/8 }
     ),
   )
   inspect(
     events[1].part,
     content=(
-      #|{ begin: { num: 5, den: 8 }, end_: { num: 3, den: 4 } }
+      #|{ begin: 5/8, end_: 3/4 }
     ),
   )
   inspect(
     events[2].part,
     content=(
-      #|{ begin: { num: 7, den: 8 }, end_: { num: 1, den: 1 } }
+      #|{ begin: 7/8, end_: 1 }
     ),
   )
 }
@@ -436,7 +436,7 @@ test "every(2, rev) on sequence — cycle 0 timing reversed, cycle 1 not" {
   inspect(
     cyc0[0].part,
     content=(
-      #|{ begin: { num: 2, den: 3 }, end_: { num: 1, den: 1 } }
+      #|{ begin: 2/3, end_: 1 }
     ),
   )
   // Cycle 1: every does not fire — value 36 returns to slot [1, 4/3).
@@ -444,7 +444,7 @@ test "every(2, rev) on sequence — cycle 0 timing reversed, cycle 1 not" {
   inspect(
     cyc1[0].part,
     content=(
-      #|{ begin: { num: 1, den: 1 }, end_: { num: 4, den: 3 } }
+      #|{ begin: 1, end_: 4/3 }
     ),
   )
 }
@@ -472,14 +472,14 @@ test "filter_map: preserves event timing (whole and part spans unchanged)" {
   debug_inspect(
     events[0].whole,
     content=(
-      #|Some({ begin: { num: 0, den: 1 }, end_: { num: 1, den: 1 } })
+      #|Some({ begin: 0, end_: 1 })
     ),
   )
   // part should be [0, 1)
   inspect(
     events[0].part,
     content=(
-      #|{ begin: { num: 0, den: 1 }, end_: { num: 1, den: 1 } }
+      #|{ begin: 0, end_: 1 }
     ),
   )
 }

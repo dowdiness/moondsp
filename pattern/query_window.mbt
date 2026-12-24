@@ -9,7 +9,7 @@ pub struct QueryWindow {
 ///|
 /// A window spanning `span` cycles, or `None` when `span` is not positive.
 pub fn QueryWindow::from_span(span : @time.Rational) -> QueryWindow? {
-  if span.num > 0L {
+  if span.numerator() > 0L {
     Some({ span, })
   } else {
     None
@@ -19,7 +19,7 @@ pub fn QueryWindow::from_span(span : @time.Rational) -> QueryWindow? {
 ///|
 /// A window of an already validated number of whole cycles.
 pub fn QueryWindow::for_cycles(cycles : @time.CycleCount) -> QueryWindow {
-  { span: cycles.span(), }
+  { span: cycles.to_rational(), }
 }
 
 ///|

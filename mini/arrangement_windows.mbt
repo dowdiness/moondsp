@@ -21,13 +21,15 @@ fn arrangement_windows(
 ) -> Unit raise SourceProblem {
   let zero = @time.Rational::from_int(0)
   let (copies, residual) = if repeating {
-    guard duration.num > 0L && width.checked_div(duration) is Some(ratio) else {
-      raise magnitude_limit_error()
+    guard duration.is_positive() else { raise magnitude_limit_error() }
+    let ratio = width.div_checked(duration) catch {
+      _ => raise magnitude_limit_error()
     }
     let k = ratio.floor()
-    guard duration.checked_mul(@time.Rational(k, 1L)) is Some(full) &&
-      width.checked_sub(full) is Some(rest) else {
-      raise magnitude_limit_error()
+    let rest = width.sub_checked(
+      duration.mul_checked(@time.Rational::from_int64(k)),
+    ) catch {
+      _ => raise magnitude_limit_error()
     }
     (k.min(COST_LIMIT.to_int64()).to_int(), rest)
   } else {
@@ -37,17 +39,18 @@ fn arrangement_windows(
   for part, span in parts {
     for lap in 0..<(if repeating { 2 } else { 1 }) {
       let shift = if lap == 0 { zero } else { duration }
-      guard span.begin.checked_add(shift) is Some(start) &&
-        span.end_.checked_add(shift) is Some(stop) else {
-        raise magnitude_limit_error()
+      let start = span.begin.add_checked(shift) catch {
+        _ => raise magnitude_limit_error()
+      }
+      let stop = span.end_.add_checked(shift) catch {
+        _ => raise magnitude_limit_error()
       }
       let open = if start <= residual {
         zero
       } else {
-        guard start.checked_sub(residual) is Some(t) else {
-          raise magnitude_limit_error()
+        start.sub_checked(residual) catch {
+          _ => raise magnitude_limit_error()
         }
-        t
       }
       // At an exact cut, a part belongs to the following window. A
       // part already inside the initial window is active even at zero.
@@ -58,7 +61,7 @@ fn arrangement_windows(
       points.push({ time: stop, delta: -1, part, })
     }
   }
-  points.sort_by((a, b) => a.time.compare(b.time))
+  points.sort_by((a, b) => Compare::compare(a.time, b.time))
   let active = Array::make(parts.length(), copies)
   if copies > 0 && points.is_empty() {
     visit(zero, active[:])
@@ -79,16 +82,14 @@ fn arrangement_windows(
       // bound: `[open, open + residual)` touches `start` only at its excluded
       // upper endpoint. Pick the midpoint to the next sweep event so `[t, t + width)`
       // genuinely intersects every active occurrence in `active`.
-      let sample_at = if residual.num > 0L && i < points.length() {
+      let sample_at = if residual.is_positive() && i < points.length() {
         let next_at = match last_start {
           Some(last) if last < points[i].time => last
           _ => points[i].time
         }
         if next_at > at {
-          match at.checked_add(next_at) {
-            Some(sum) =>
-              sum.checked_div(@time.Rational::from_int(2)).unwrap_or(at)
-            None => at
+          at.add_checked(next_at).div_checked(@time.Rational::from_int(2)) catch {
+            _ => at
           }
         } else {
           at
@@ -130,7 +131,7 @@ fn peak_cycle_window(
   match (overlap_start, overlap_end) {
     (Some(start), Some(end)) if start < end => CycleWindow(start~, end~)
     _ => {
-      let end = at.checked_add(width).unwrap_or(at)
+      let end = at.add_checked(width) catch { _ => at }
       CycleWindow(start=at, end~)
     }
   }

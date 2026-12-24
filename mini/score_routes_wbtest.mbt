@@ -7,7 +7,15 @@ fn routed_value(
   entered : @time.Rational,
 ) -> @control.ControlValue raise {
   guard route <= 0 else { fail("branch not selected") }
-  sample_bus(@build.bus_reader(), w, route, key, time.num, time.den, entered)
+  sample_bus(
+    @build.bus_reader(),
+    w,
+    route,
+    key,
+    time.numerator(),
+    time.denominator(),
+    entered,
+  )
 }
 
 ///|

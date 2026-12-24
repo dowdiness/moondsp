@@ -464,7 +464,7 @@ fn measure_section(
   worst_structural : ExceededCandidate[StructuralContext]?,
 ) -> (SectionCost, ExceededCandidate[StructuralContext]?) {
   let rate = section.rate().factor()
-  let growth = rate.num.max(rate.den).to_double()
+  let growth = rate.numerator().max(rate.denominator()).to_double()
   let local_width = width * rate.to_double()
   let source = BudgetSource::Section(name~)
   let mut events = 0.0
@@ -543,14 +543,14 @@ fn admit_arrangement(
   let occurrences = song.occurrences()
   let costs : Map[String, SectionCost] = Map([])
   let duration = song.duration()
-  let repeat_den = if repeating { duration.den } else { 1L }
+  let repeat_den = if repeating { duration.denominator() } else { 1L }
   let width = window_span.to_double()
   // Validate placement precision throughout the score, including later parts.
   for part in outline {
     ignore(
       placement_grid(
-        part.span.begin.den,
-        part.span.end_.den,
+        part.span.begin.denominator(),
+        part.span.end_.denominator(),
         repeat_den,
         section=part.section,
       ),

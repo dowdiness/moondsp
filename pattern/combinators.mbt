@@ -207,23 +207,22 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
           out.push(ev)
           continue
         }
-        guard whole.end_.checked_sub(whole.begin) is Some(duration) &&
-          duration.checked_div(n_rat) is Some(step) else {
-          raise TimeOverflow
-        }
-        let (k_start, first_begin) = if ev.part.begin > whole.begin {
-          guard ev.part.begin.checked_sub(whole.begin) is Some(offset) &&
-            offset.checked_div(step) is Some(ratio) else {
-            raise TimeOverflow
+        let step = whole.end_.sub_checked(whole.begin).div_checked(n_rat) catch {
+            _ => raise TimeOverflow
           }
+        let (k_start, first_begin) = if ev.part.begin > whole.begin {
+          let ratio = ev.part.begin.sub_checked(whole.begin).div_checked(step) catch {
+              _ => raise TimeOverflow
+            }
           let k0 = ratio.floor()
           if k0 >= n.to_int64() {
             continue
           }
           let k_idx = k0.to_int().max(0)
-          guard step.checked_mul(@time.Rational::from_int(k_idx)) is Some(shift) &&
-            whole.begin.checked_add(shift) is Some(sb) else {
-            raise TimeOverflow
+          let sb = whole.begin.add_checked(
+            step.mul_checked(@time.Rational::from_int(k_idx)),
+          ) catch {
+            _ => raise TimeOverflow
           }
           (k_idx, sb)
         } else {
@@ -234,10 +233,9 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
           let sub_end = if k == n - 1 {
             whole.end_
           } else {
-            guard sub_begin.checked_add(step) is Some(next) else {
-              raise TimeOverflow
+            sub_begin.add_checked(step) catch {
+              _ => raise TimeOverflow
             }
-            next
           }
           let sub_whole = TimeSpan(sub_begin, sub_end)
           if sub_whole.intersect(ev.part) is Some(sub_part) {
@@ -307,7 +305,11 @@ pub fn[A] Pat::degrade_by(
           Some(w) => w.begin
           None => ev.part.begin
         }
-        if @random.draw_pair_u53(seed~, first=key.num, second=key.den) >=
+        if @random.draw_pair_u53(
+            seed~,
+            first=key.numerator(),
+            second=key.denominator(),
+          ) >=
           threshold {
           if write != i {
             out[write] = ev
@@ -353,7 +355,7 @@ fn[A] every_branch(
   make_pat(
     (arc, out) => {
       let mut cycle = arc.begin.floor()
-      while arc.end_.compare_fraction(cycle, 1L) > 0 {
+      while arc.end_ > @time.Rational::from_int64(cycle) {
         let next_cycle = cycle + 1L
         let cycle_arc = TimeSpan(
           @time.Rational(cycle, 1L),

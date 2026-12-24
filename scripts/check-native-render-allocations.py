@@ -82,14 +82,9 @@ TYPES = (
         "4time",
         "8Rational",
         (
-            "8Rational11checked__add",
-            "8Rational11checked__sub",
-            "8Rational11checked__mul",
-            "8Rational11checked__div",
-            "8Rational11checked__neg",
-            "8Rational3lcm",
             "8Rational6output",
             "8Rational10to__string",
+            "8Rational8to__repr",
         ),
     ),
 )
@@ -192,7 +187,7 @@ REQUIRED_BY_TYPE = (
     ("3dsp", "12StepSmoother", ("tick",)),
     ("3dsp", "4Ramp", ("tick", "set__target")),
     ("10hit__voice", "8HitVoice", ("strike", "tick", "render")),
-    ("4time", "8Rational", ("Rational", "compare__fraction", "floor")),
+    ("4time", "8Rational", ("Rational", "floor", "ceil", "reciprocal", "lcm")),
 )
 
 NON_ALLOCATING = {

@@ -65,8 +65,8 @@ fn ScoreWriter::rational(
   value : @time.Rational,
   at : Int32,
 ) -> Unit raise SourceProblem {
-  self.pair(value.num, at)
-  self.pair(value.den, at)
+  self.pair(value.numerator(), at)
+  self.pair(value.denominator(), at)
 }
 
 ///|
@@ -264,7 +264,7 @@ fn ScoreWriter::emit(
           "fast",
           [shaped],
           c => c,
-          params="\{rate.num}:\{rate.den}",
+          params="\{rate.numerator()}:\{rate.denominator()}",
         )
       }
       (@build.TAG_SIGNAL, (seed, Atom(name)))
@@ -301,7 +301,11 @@ fn ScoreWriter::emit(
         (@build.TAG_SLOW, "slow")
       }
       let factor = rate.factor()
-      let seed = branch(kind, [child], "\{factor.num}:\{factor.den}")
+      let seed = branch(
+        kind,
+        [child],
+        "\{factor.numerator()}:\{factor.denominator()}",
+      )
       scale(rate)
       (code, seed)
     }
@@ -385,7 +389,7 @@ fn ScoreWriter::emit(
       // Source positions wrap on the entire literal, before member selection.
       // With no representable period there is no wrap.
       if child.summary.whole is Some(period) {
-        self.pair(period.num, at)
+        self.pair(period.numerator(), at)
       }
     }
     Reference(_, edge, _) => {

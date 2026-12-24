@@ -1459,7 +1459,7 @@ test "parse every(2, rev) — cycle 0 timing reversed" {
   inspect(
     events[0].part,
     content=(
-      #|{ begin: { num: 2, den: 3 }, end_: { num: 1, den: 1 } }
+      #|{ begin: 2/3, end_: 1 }
     ),
   )
 }
@@ -2667,7 +2667,9 @@ test "degrade seeds follow nested content and stay fixed" {
     (@mini.parse(source) catch { e => abort(e.to_string()) })
     .events()
     .filter_map(event => {
-      event.whole.map(whole => "\{whole.begin.num}/\{whole.begin.den}")
+      event.whole.map(whole => {
+        "\{whole.begin.numerator()}/\{whole.begin.denominator()}"
+      })
     })
     .join(" ")
   })

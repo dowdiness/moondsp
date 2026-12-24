@@ -154,7 +154,7 @@ test "Pat::iter boundary: notes spanning wrap point, long events, and varying cy
         @time.Rational::from_int(cycle + 1),
       ),
     )
-    evs.sort_by((a, b) => a.part.begin.compare(b.part.begin))
+    evs.sort_by((a, b) => Compare::compare(a.part.begin, b.part.begin))
     evs.map(ev => ev.value)
   }
   // every(2, rev) applies on even cycles (0, 2, 4...) and leaves odd cycles normal.

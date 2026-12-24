@@ -26,7 +26,7 @@ test "duration: [0, 1) = 1" {
   inspect(
     ts.duration(),
     content=(
-      #|{ num: 1, den: 1 }
+      #|1
     ),
   )
 }
@@ -37,7 +37,7 @@ test "duration: [1/4, 3/4) = 1/2" {
   inspect(
     ts.duration(),
     content=(
-      #|{ num: 1, den: 2 }
+      #|1/2
     ),
   )
 }
@@ -48,7 +48,7 @@ test "shift: [1/4, 3/4) shifted by 2 = [9/4, 11/4)" {
   inspect(
     ts,
     content=(
-      #|{ begin: { num: 9, den: 4 }, end_: { num: 11, den: 4 } }
+      #|{ begin: 9/4, end_: 11/4 }
     ),
   )
 }
@@ -86,7 +86,7 @@ test "intersect: overlapping [0,1) and [1/2,2) = [1/2, 1)" {
       inspect(
         ts,
         content=(
-          #|{ begin: { num: 1, den: 2 }, end_: { num: 1, den: 1 } }
+          #|{ begin: 1/2, end_: 1 }
         ),
       )
     None => abort("expected intersection")
@@ -115,7 +115,7 @@ test "intersect: same arc = same arc" {
       inspect(
         ts,
         content=(
-          #|{ begin: { num: 0, den: 1 }, end_: { num: 1, den: 1 } }
+          #|{ begin: 0, end_: 1 }
         ),
       )
     None => abort("expected intersection")
@@ -146,7 +146,7 @@ test "whole_cycles: single cycle [0,1) = [[0,1)]" {
   inspect(
     cycles[0],
     content=(
-      #|{ begin: { num: 0, den: 1 }, end_: { num: 1, den: 1 } }
+      #|{ begin: 0, end_: 1 }
     ),
   )
 }
@@ -167,14 +167,14 @@ test "whole_cycles: partial [1/4, 7/4) spans 2 cycles" {
   inspect(
     cycles[0],
     content=(
-      #|{ begin: { num: 1, den: 4 }, end_: { num: 1, den: 1 } }
+      #|{ begin: 1/4, end_: 1 }
     ),
   )
   // second partial: [1, 7/4)
   inspect(
     cycles[1],
     content=(
-      #|{ begin: { num: 1, den: 1 }, end_: { num: 7, den: 4 } }
+      #|{ begin: 1, end_: 7/4 }
     ),
   )
 }
@@ -187,7 +187,7 @@ test "whole_cycles: sub-cycle [1/4, 3/4) = 1 arc" {
   inspect(
     cycles[0],
     content=(
-      #|{ begin: { num: 1, den: 4 }, end_: { num: 3, den: 4 } }
+      #|{ begin: 1/4, end_: 3/4 }
     ),
   )
 }

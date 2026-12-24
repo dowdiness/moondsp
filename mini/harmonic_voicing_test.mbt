@@ -13,7 +13,7 @@ fn chord_step_pitches(
     ),
   )
   for ev in events {
-    let key = ev.part.begin.num * 1000000L / ev.part.begin.den
+    let key = ev.part.begin.numerator() * 1000000L / ev.part.begin.denominator()
     let pitch = match ev.value.sound {
       Note(_, pitch~) | Play(_, pitch~) => pitch.to_int()
       Hit(_) => -1

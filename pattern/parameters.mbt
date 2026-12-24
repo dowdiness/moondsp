@@ -17,14 +17,14 @@ pub struct TimeScale {
 pub fn TimeScale::TimeScale(
   factor : @time.Rational,
 ) -> TimeScale raise InvalidTimeScale {
-  guard factor.num > 0L else { raise InvalidTimeScale(factor) }
+  guard factor.is_positive() else { raise InvalidTimeScale(factor) }
   { factor, }
 }
 
 ///|
 /// The scale that leaves time as it is.
 pub fn TimeScale::unit() -> TimeScale {
-  { factor: @time.Rational::from_int(1), }
+  { factor: @time.Rational::one(), }
 }
 
 ///|
@@ -35,7 +35,7 @@ pub fn TimeScale::factor(self : TimeScale) -> @time.Rational {
 ///|
 /// `count` times faster.
 pub fn TimeScale::whole(count : @time.CycleCount) -> TimeScale {
-  { factor: count.span(), }
+  { factor: count.to_rational(), }
 }
 
 ///|
@@ -44,13 +44,15 @@ pub fn TimeScale::checked_times(
   self : TimeScale,
   other : TimeScale,
 ) -> TimeScale? {
-  self.factor.checked_mul(other.factor).map(factor => { factor, })
+  Some({ factor: self.factor.mul_checked(other.factor), }) catch {
+    _ => None
+  }
 }
 
 ///|
 /// The scale that undoes this one.
 pub fn TimeScale::inverse(self : TimeScale) -> TimeScale {
-  { factor: @time.Rational(self.factor.den, self.factor.num), }
+  { factor: self.factor.reciprocal(), }
 }
 
 ///|

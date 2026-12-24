@@ -1466,7 +1466,9 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       CompiledPattern::stack(children.map(lower)).transform(prepend)
   }
   if O::carries_origins() && entry.source_frame is Some(_) {
-    let span = compiled.pat.metadata.period.map(period => period.cycles.num)
+    let span = compiled.pat.metadata.period.map(period => {
+      period.cycles.numerator()
+    })
     compiled.transform(pat => pat.capture_source_frame(entry.source_frame, span))
   } else {
     compiled
@@ -2486,7 +2488,7 @@ fn delayed_buses(
   guard buses
     .iter()
     .any(bus => {
-      if delay.num == 0L {
+      if delay.numerator() == 0L {
         bus.signal is Entered(_, _)
       } else {
         bus.signal.has_once()

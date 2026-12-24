@@ -23,7 +23,7 @@ pub fn CycleCount::count(self : CycleCount) -> Int32 {
 }
 
 ///|
-pub fn CycleCount::span(self : CycleCount) -> Rational {
+pub fn CycleCount::to_rational(self : CycleCount) -> Rational {
   Rational::from_int(self.count)
 }
 

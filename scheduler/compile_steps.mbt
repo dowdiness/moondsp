@@ -73,8 +73,8 @@ fn[T] build_steps(
   let steps64 = steps.to_int64()
   let table : Array[T?] = Array::make(steps, None)
   for (onset, value) in onsets {
-    guard steps64 % onset.den == 0L else { raise OffGridOnset(onset) }
-    let index = (steps64 / onset.den * onset.num).to_int()
+    guard steps64 % onset.denominator() == 0L else { raise OffGridOnset(onset) }
+    let index = (steps64 / onset.denominator() * onset.numerator()).to_int()
     if table[index] is Some(_) {
       raise SimultaneousOnset(onset)
     }
@@ -120,7 +120,7 @@ pub fn[T] compile_steps_auto(
   let limit = max_steps.to_int64()
   let mut grid = 1L
   for (onset, _) in onsets {
-    let den = onset.den
+    let den = onset.denominator()
     let step = grid / compile_gcd(grid, den)
     guard den <= limit / step else { raise InvalidStepCount }
     grid = step * den

@@ -138,7 +138,7 @@ fn[T] play(
     sum = sum +
       sequencer.track.playhead.index().to_double() +
       phase.to_double() +
-      phase.num.to_double() / phase.den.to_double()
+      phase.to_double()
   }
   sum +
   play_edits(
@@ -594,12 +594,13 @@ fn probe_euclid_random() -> Double {
 
 ///|
 /// Exercises `time::Rational` hot-path arithmetic (both 64-bit fast path and
-/// 128-bit wide path via `#valtype U128`/`DivMod128`/`CheckedRational`) for
-/// native zero-allocation auditing.
+/// 128-bit wide path via `#valtype U128`/`DivMod128` + unit `RationalError`)
+/// for native zero-allocation auditing.
 fn probe_rational() -> Double {
   let mut acc = @time.Rational(1L, 3L)
   let wide_a = @time.Rational(3000000001L, 4000000002L)
   let wide_b = @time.Rational(5000000003L, 6000000004L)
+  let half = @time.Rational(1L, 2L)
   let mut sum = 0.0
   for i in 1..<64 {
     let step = @time.Rational(i.to_int64(), (i + 7).to_int64())
@@ -609,13 +610,20 @@ fn probe_rational() -> Double {
     let divided = mulled / @time.Rational(5L, 4L)
     let wide_sum = wide_a + wide_b
     let wide_diff = wide_sum - wide_a
+    let neg_step = -step
+    let abs_step = neg_step.abs()
+    let recip = abs_step.reciprocal()
+    let common = abs_step.lcm(half) catch { _ => half }
     acc = @time.Rational::from_int(i % 5) + divided
     sum = sum +
       acc.to_double() +
       wide_diff.to_double() +
+      recip.to_double() +
+      common.to_double() +
       acc.floor().to_double() +
-      acc.compare_fraction(1L, 2L).to_double() +
-      acc.compare(wide_diff).to_double()
+      acc.ceil().to_double() +
+      Compare::compare(acc, half).to_double() +
+      Compare::compare(acc, wide_diff).to_double()
   }
   sum
 }

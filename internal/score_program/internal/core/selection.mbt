@@ -33,11 +33,12 @@ pub fn solo(p : Program, definition : Int64?, part : (Int32, Int64)?) -> Solo? {
     image_score_i64(p.image, placement + 4),
   )
   let lap = repetition - 1L
-  guard duration(p).checked_mul(@time.Rational(lap, 1L)) is Some(offset) &&
-    start.checked_add(offset) is Some(begin) &&
-    @transport.reachable(begin) is Some(_) else {
-    return None
+  let begin = start.add_checked(
+    duration(p).mul_checked(@time.Rational::from_int64(lap)),
+  ) catch {
+    _ => return None
   }
+  guard @transport.reachable(begin) is Some(_) else { return None }
   Some({ definition, occurrence: Some({ placement, lap, begin, }), })
 }
 

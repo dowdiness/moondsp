@@ -41,7 +41,7 @@ pub fn capture_pattern(
   let cost = doc.query_cost(width, from_cycle_start=true)
   // A fractional endpoint contributes both its numerator and denominator
   // to the exact times computed inside the query.
-  let time_scale = span.num.max(span.den).to_double()
+  let time_scale = span.numerator().max(span.denominator()).to_double()
   if query_excess(cost, work_limit=CAPTURE_WORK_LIMIT, time_scale~)
     is Some(detail) {
     raise InvalidSource(
