@@ -423,14 +423,17 @@ pub fn PatternScheduler::observe_voices(
   self : PatternScheduler,
   observer : ((Int32, Onset, @moondsp.VoiceSlice) -> Unit)?,
 ) -> Unit {
-  let slice = @moondsp.VoiceSlice(self.ctx)
+  let tap = observer.map(report => (@moondsp.VoiceSlice(self.ctx), report))
   for i, pool in self.mix.pools {
     let voices = self.compiled.voices[i]
     pool.observe_voices(
-      observer.map(report => {
-        slice => report(self.mix.offset, voices[slice.slot].onset, slice)
+      tap.map(tap => {
+        let (slice, report) = tap
+        (
+          slice,
+          slice => report(self.mix.offset, voices[slice.slot].onset, slice),
+        )
       }),
-      slice~,
     )
   }
 }

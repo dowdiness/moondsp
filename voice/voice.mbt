@@ -779,7 +779,7 @@ pub struct VoicePool[K] {
   priv body_left : @dsp.AudioBuffer
   priv body_right : @dsp.AudioBuffer
   /// Set while a host observes the voices.
-  priv mut tap : VoiceTap?
+  priv mut tap : (VoiceSlice, (VoiceSlice) -> Unit)?
 }
 
 ///|
@@ -825,22 +825,15 @@ pub fn VoiceSlice::right(self : VoiceSlice, index : Int32) -> Float {
 }
 
 ///|
-priv struct VoiceTap {
-  slice : VoiceSlice
-  report : (VoiceSlice) -> Unit
-}
-
-///|
-/// Report to `observer` what each voice adds while `process` renders it, in
-/// `slice`, which pools that render in turn can share. `None` stops. The
-/// observer runs on the render path and must not allocate.
+/// Fill the slice with what each voice adds while `process` renders it, and
+/// pass it to the function. Pools that render in turn can share a slice.
+/// `None` stops. The function runs on the render path and must not allocate.
 #internal(scheduler)
 pub fn[K] VoicePool::observe_voices(
   self : VoicePool[K],
-  observer : ((VoiceSlice) -> Unit)?,
-  slice~ : VoiceSlice,
+  tap : (VoiceSlice, (VoiceSlice) -> Unit)?,
 ) -> Unit {
-  self.tap = observer.map(report => { slice, report, })
+  self.tap = tap
 }
 
 ///|
@@ -1921,7 +1914,7 @@ pub fn[K] VoicePool::process(
         duck_depth,
       )
     }
-    if self.tap is Some({ slice, report, }) {
+    if self.tap is Some((slice, report)) {
       let left = slice.buffer.left()
       let right = slice.buffer.right()
       for i in 0..<sample_count {

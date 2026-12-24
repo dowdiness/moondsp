@@ -972,12 +972,16 @@ test "observing a voice too loud to represent changes neither the mix nor its co
       let seen = []
       if observed {
         pool.observe_voices(
-          Some(slice => {
-            for i in 0..<slice.frames {
-              seen.push((slice.slot, slice.left(i), slice.right(i)))
-            }
-          }),
-          slice=@voice.VoiceSlice(ctx),
+          Some(
+            (
+              @voice.VoiceSlice(ctx),
+              slice => {
+                for i in 0..<slice.frames {
+                  seen.push((slice.slot, slice.left(i), slice.right(i)))
+                }
+              },
+            ),
+          ),
         )
       }
       let output = ctx.make_stereo_buffer()

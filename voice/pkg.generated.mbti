@@ -109,7 +109,7 @@ pub fn[K : Eq, S] VoicePool::note_following(Self[K], S, value~ : (S, K) -> @valu
 pub fn[K] VoicePool::note_off(Self[K], VoiceHandle) -> VoiceStatus
 pub fn[K] VoicePool::note_off_all(Self[K]) -> Unit
 pub fn[K : Eq, S] VoicePool::note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue, reader? : (S, K) -> ((Int64, Int64) -> @value.ControlValue)?) -> NoteOnResult
-pub fn[K] VoicePool::observe_voices(Self[K], ((VoiceSlice) -> Unit)?, slice~ : VoiceSlice) -> Unit
+pub fn[K] VoicePool::observe_voices(Self[K], (VoiceSlice, (VoiceSlice) -> Unit)?) -> Unit
 pub fn[K] VoicePool::process(Self[K], output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView, duck_envelope? : ArrayView[Float]) -> Unit
 pub fn[K : Eq] VoicePool::set(Self[K], VoiceHandle, K, Double) -> VoiceStatus
 pub fn[K] VoicePool::set_body(Self[K], @graph.ParamHandle[K], Double) -> @graph.ControlStatus
