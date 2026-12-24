@@ -90,6 +90,10 @@ each synthesizer its own default note.
 - `.param` used to leave out an instrument written before a later `.s` with rests
   or `?` when it could not take the value. That is now a mistake, even if the
   rests never let it play, as in `note("60").s("soft").s("loud ~")`.
+- `.param` after a `stack` used to go by the sounds of each layer, but by those of
+  the whole stack when it was named with `let`. Now it is always the whole stack,
+  which can be heard when a later `.s` gives a layer a sound of another one, as in
+  `stack(s("a"), s("b")).param(…).s("b")`.
 - `s("bass")` was a mistake and now plays C2.
 - A host's drum patch that binds `Note` now receives the root pitch. It used to
   keep the default written in the patch.

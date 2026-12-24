@@ -100,7 +100,7 @@ test "replacing Pattern with Song or vice versa is refused with RestartRequired"
 }
 
 ///|
-test "Player::compile collects and loads samples for @score.sample" {
+test "Player::compile collects and loads samples that a pattern plays" {
   let base = @sound.Catalog::standard()
   let sample = base.samples()[0]
   let phrase = @score.stack([

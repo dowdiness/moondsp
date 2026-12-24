@@ -722,6 +722,20 @@ test "param is one step of a pattern, however many instruments it sets" {
 }
 
 ///|
+test "param on a stack goes by the sounds of the whole stack, named or not" {
+  let catalog = @sound.Catalog::standard()
+    .add_instrument("a", controls=level_up_to(1.0))
+    .add_instrument("b", controls=level_up_to(1.0))
+  let layers = "stack(s(\"a\"), s(\"b\"))"
+  for later in ["", ".s(\"b\")", ".s(\"a b\")", ".rev().s(\"b ~\")"] {
+    let step = ".param(\"level\", 0.9)\{later}"
+    let written = levels("\{layers}\{step}", catalog)
+    assert_true(written.all(onset => onset.1 == Some(0.9)))
+    assert_eq(written, levels("let both = \{layers}; both\{step}", catalog))
+  }
+}
+
+///|
 test "random drops do not depend on how a bank numbers its controls" {
   let drops = (controls : Array[(String, Double)]) => {
     let catalog = catalog_with("triangle", controls)

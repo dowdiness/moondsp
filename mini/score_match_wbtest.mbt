@@ -110,6 +110,14 @@ test "an edit to one layer leaves the declared controls of the others playing" {
       assert_eq(continued(beside("a0"), beside("a2")), [1L, 0L])
     }
   }
+  // Where a later choice has gaps, the earlier sound still plays.
+  for later in ["a1 ~", "a1?", "a1(3,8)"] {
+    let score = value => {
+      "note(\"60 62\").s(\"a0\").param(\"level\", \{value}).s(\"\{later}\")"
+    }
+    assert_eq(continued(score(0.1), score(0.1)), [1L])
+    assert_eq(continued(score(0.1), score(0.9)), [0L])
+  }
 }
 
 ///|

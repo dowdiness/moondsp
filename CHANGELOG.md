@@ -54,11 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in which one note played another instrument.
 - The live editor completes the same names in both, offers drums to notes under
   Sounds, and gives every sound in a step pattern a row.
-- **Breaking changes.** Scores that played before sound the same, with two
+- **Breaking changes.** Scores that played before sound the same, with three
   exceptions. `s("bd?")`, and `.degradeBy` after `s("…")` or `.param`, drop other
-  events. And `.param` refuses a value that is out of range for an instrument
+  events. `.param` refuses a value that is out of range for an instrument
   written before a later `.s` with rests or `?`, even if the rests never let it
   play: `note("60").s("soft").s("loud ~")`. It used to leave the value out there.
+  And `stack(s("a"), s("b")).param(…).s("b")` now sets the control on both
+  layers, as it already did for a stack named with `let`. It used to go by the
+  sounds of each layer.
   - `@sound.Sound` replaces `Drum`, `Instrument`, `Sample` and the old `Sound`.
     The built-in sounds are values: `@sound.kick`, `@sound.bass`,
     `@sound.default_sound`, and `@sound.standard_instruments`. The root pitch is
