@@ -34,8 +34,8 @@ An export measures two exclusive frame limits once. The first stops new
 onsets and the second stops the output. They coincide for `Cut` and
 `KeepPlaying`. For `LetRing` the first stays at the phrase boundary.
 An extension in cycles uses the fractional frame left by the phrase.
-The CLI uses this same window for the main mix, event stream and solos.
-Part reports and silence checks end at the onset limit.
+The CLI uses this same window for the main mix, event stream and layers.
+Part reports end at the onset limit.
 
 The [window](../../internal/cuts/window.mbt) determines the next block
 from the frames already written and the available capacity. Only the
