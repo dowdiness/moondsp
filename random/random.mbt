@@ -15,6 +15,31 @@ const U53_SCALE : Double = 9007199254740992.0 // 2^53
 const U24_SCALE : Float = 16777216.0F // 2^24
 
 ///|
+/// Convert a probability in `[0.0, 1.0]` to a 53-bit integer threshold in
+/// `[0, 2^53]` for comparing against `draw_pair_u53` or `RandomStream::u53`.
+///
+/// Returns `0` for `probability <= 0.0` or `NaN`, and `2^53` for
+/// `probability >= 1.0`, so `draw < u53_threshold(p)` is exact across all
+/// boundary values.
+///
+/// ```mbt check
+/// test {
+///   inspect(@random.u53_threshold(0.0), content="0")
+///   inspect(@random.u53_threshold(0.5), content="4503599627370496")
+///   inspect(@random.u53_threshold(1.0), content="9007199254740992")
+/// }
+/// ```
+pub fn u53_threshold(probability : Double) -> UInt64 {
+  if !(probability > 0.0) {
+    return 0UL
+  }
+  if probability >= 1.0 {
+    return 1UL << 53
+  }
+  (probability * U53_SCALE).ceil().to_uint64()
+}
+
+///|
 /// Low-level 2-key SplitMix64 draw returning a 53-bit integer in `[0, 2^53)`.
 ///
 /// Strictly O(1) and zero-allocation on both native and WasmGC.
@@ -146,12 +171,5 @@ pub fn RandomStream::passes(
   position : Int64,
   probability~ : Double,
 ) -> Bool {
-  if !(probability > 0.0) {
-    return false
-  }
-  if probability >= 1.0 {
-    return true
-  }
-  let threshold = (probability * U53_SCALE).ceil().to_uint64()
-  self.u53(position) < threshold
+  self.u53(position) < u53_threshold(probability)
 }

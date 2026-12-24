@@ -112,6 +112,23 @@ fn BusReader::map_clock(
       )
       true
     }
+    TAG_SCRAMBLE => {
+      let c = t.cycle(self.before)
+      let slots = w[op + 5]
+      let slot = uniform_slot_index(t, slots, self.before).to_int64()
+      let seed = w[op + 6]
+      let threshold = image_score_i64(w, op + 7).reinterpret_as_uint64()
+      let n = slots.to_int64()
+      let offset = scramble_slot_offset(
+        cycle=c,
+        slot~,
+        slots=n,
+        threshold~,
+        seed~,
+      )
+      retime(t, rate_num=n, rate_den=n, offset~, anchor=c)
+      true
+    }
     20 => (t.cycle(self.before) % w[op + 6].to_int64() == 0L) == (step > 0)
     _ => abort("not a bus clock")
   }

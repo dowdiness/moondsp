@@ -8,6 +8,8 @@ import {
 // Values
 pub fn draw_pair_u53(seed~ : Int32, first~ : Int64, second~ : Int64) -> UInt64
 
+pub fn u53_threshold(Double) -> UInt64
+
 // Errors
 
 // Types and methods

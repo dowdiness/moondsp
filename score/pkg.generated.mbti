@@ -85,6 +85,7 @@ pub(all) enum PatternStructure[Node] {
   Slow(Node, @pattern.TimeScale)
   Iter(Node, @time.CycleCount)
   LoopCycle(Node, @time.CycleLoop)
+  Scramble(Node, @pattern.Scramble)
   Ply(Node, @pattern.PlyCount)
   Euclid(Node, @rhythm.Rhythm)
   Degrade(Node, @pattern.Probability, Int32?)

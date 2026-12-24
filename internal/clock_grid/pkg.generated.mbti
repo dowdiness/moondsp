@@ -16,6 +16,10 @@ pub fn loop_offset(Int64, Int64, Int64) -> Int64
 
 pub fn rotation(Int64, Int64) -> Int64
 
+pub fn scramble_offset(slot~ : Int64, slots~ : Int64, threshold~ : UInt64, jump_draw~ : UInt64, target_draw~ : UInt64) -> Int64
+
+pub fn uniform_slot_index(Position, Int32, Bool) -> Int32
+
 pub fn wide_high(Int64, Int64) -> UInt64
 
 // Errors

@@ -122,6 +122,8 @@ pub const TAG_REV : Int32 = 17
 
 pub const TAG_SCALAR : Int32 = 24
 
+pub const TAG_SCRAMBLE : Int32 = 29
+
 pub const TAG_SEQUENCE : Int32 = 13
 
 pub const TAG_SIGNAL : Int32 = 9

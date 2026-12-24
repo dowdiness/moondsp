@@ -267,6 +267,96 @@ fn image_branch_route(image : Image, route : Int32, index : Int32) -> Int32 {
 }
 
 ///|
+/// Query each overlapping slot of a `TAG_SCRAMBLE` node within `cycle`.
+fn ScoreQuery::query_scrambled(
+  self : ScoreQuery,
+  image : Image,
+  node : Int32,
+  child : Int32,
+  cycle : Int64,
+  span_lo_cycle : Int64,
+  span_lo_num : Int64,
+  span_lo_den : Int64,
+  span_hi_cycle : Int64,
+  span_hi_num : Int64,
+  span_hi_den : Int64,
+  is_point : Bool,
+  before : Bool,
+  route : Int32,
+  choice : Int32,
+  depth : Int32,
+) -> Unit {
+  let slots = image[node + 5]
+  let total = slots.to_int64()
+  let seed = image[node + 6]
+  let threshold = image_score_i64(image, node + 7).reinterpret_as_uint64()
+  let scratch = self.time
+  scratch.mixed(span_lo_cycle, span_lo_num, span_lo_den)
+  let first_slot = uniform_slot_index(scratch, slots, before)
+  let final_slot = if is_point {
+    first_slot
+  } else {
+    scratch.mixed(span_hi_cycle, span_hi_num, span_hi_den)
+    uniform_slot_index(scratch, slots, true)
+  }
+  for i in first_slot..<=final_slot {
+    let start = i.to_int64()
+    let end = start + 1L
+    let start_gcd = gcd(start, total)
+    let end_gcd = gcd(end, total)
+    let offset = scramble_slot_offset(
+      cycle~,
+      slot=start,
+      slots=total,
+      threshold~,
+      seed~,
+    )
+    self.query_scaled(
+      image,
+      child,
+      if i == first_slot {
+        span_lo_cycle
+      } else {
+        cycle
+      },
+      if i == first_slot {
+        span_lo_num
+      } else {
+        start / start_gcd
+      },
+      if i == first_slot {
+        span_lo_den
+      } else {
+        total / start_gcd
+      },
+      if i == final_slot {
+        span_hi_cycle
+      } else {
+        cycle
+      },
+      if i == final_slot {
+        span_hi_num
+      } else {
+        end / end_gcd
+      },
+      if i == final_slot {
+        span_hi_den
+      } else {
+        total / end_gcd
+      },
+      before,
+      rate_num=total,
+      rate_den=total,
+      offset~,
+      anchor=cycle,
+      route,
+      choice,
+      depth,
+    )
+  }
+}
+
+///|
 /// A nonempty half-open window or, internally, a single onset (lo == hi).
 /// Points let slice and instrument merges sample outside the current fragment
 /// without a guessed epsilon or a second implementation of the time maps.
@@ -305,7 +395,8 @@ fn ScoreQuery::visit(
     | TAG_EUCLID
     | TAG_EVERY
     | TAG_ITER
-    | TAG_LOOP_CYCLE => {
+    | TAG_LOOP_CYCLE
+    | TAG_SCRAMBLE => {
       let scratch = self.time
       scratch.mixed(from_cycle, from_num, from_den)
       let initial = scratch.cycle(before)
@@ -450,6 +541,24 @@ fn ScoreQuery::visit(
             rate_den=1L,
             offset=loop_offset(cycle, start, cycles),
             anchor=cycle,
+            route,
+            choice,
+            depth + 1,
+          )
+        } else if tag == TAG_SCRAMBLE {
+          self.query_scrambled(
+            image,
+            node,
+            child,
+            cycle,
+            span_lo_cycle,
+            span_lo_num,
+            span_lo_den,
+            span_hi_cycle,
+            span_hi_num,
+            span_hi_den,
+            is_point,
+            before,
             route,
             choice,
             depth + 1,

@@ -89,6 +89,7 @@ priv enum Instruction {
   Rev(WrittenNode)
   Iter(WrittenNode, @time.CycleCount)
   LoopCycle(WrittenNode, @time.CycleLoop)
+  Scramble(WrittenNode, @pattern.Scramble)
   Ply(WrittenNode, @pattern.PlyCount)
   Euclid(WrittenNode, @rhythm.Rhythm)
   Degrade(WrittenNode, @pattern.Probability, Int32?)
@@ -305,6 +306,17 @@ fn ScoreWriter::emit(
       word(span.cycles.count())
       (@build.TAG_LOOP_CYCLE, seed)
     }
+    Scramble(c, scramble) => {
+      let seed = branch(
+        "scramble",
+        [c],
+        "\{scramble.slots}:\{scramble.probability.value()}:\{scramble.seed}",
+      )
+      word(scramble.slots)
+      word(scramble.seed)
+      self.pair(scramble.probability.u53_threshold().reinterpret_as_int64(), at)
+      (@build.TAG_SCRAMBLE, seed)
+    }
     Ply(c, n) => {
       let seed = branch("ply", [c], n.value().to_string())
       word(n.value())
@@ -325,7 +337,7 @@ fn ScoreWriter::emit(
       word(
         child.content.then(@identity.ContentSeed::from_text(salt)).rng_seed(),
       )
-      self.pair((p.value() * 9007199254740992.0).ceil().to_int64(), at)
+      self.pair(p.u53_threshold().reinterpret_as_int64(), at)
       (@build.TAG_DEGRADE, seed)
     }
     Every(base, changed, n) => {

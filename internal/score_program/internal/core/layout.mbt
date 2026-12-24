@@ -106,6 +106,9 @@ pub const TAG_PLY : Int32 = 27
 pub const TAG_LOOP_CYCLE : Int32 = 28
 
 ///|
+pub const TAG_SCRAMBLE : Int32 = 29
+
+///|
 /// Offsets from the start of a node, after its four header words and its
 /// edges. A number and a signal do not say which control they are for.
 pub const NUMBER_VALUE : Int32 = 4

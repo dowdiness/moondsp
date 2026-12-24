@@ -11,6 +11,8 @@ priv enum TimeMap {
   RotateCycles(@time.CycleCount)
   /// One segment per cycle c: child time = `t - c + start + (c mod cycles)` (`loopCycle`).
   LoopCycles(@time.CycleLoop)
+  /// One segment per slot k of each cycle c: child time = `t + (target - k) / n` (`scramble`).
+  ScrambleSlots(Scramble)
   /// One segment per slot k of each cycle c, for child k. `bounds` holds the
   /// n + 1 cumulative slot weights; slot k of cycle c shows its child's
   /// cycle c, `[c, c + 1)`.
@@ -86,21 +88,37 @@ fn TimeMap::slot_at(
   t : @clock_grid.Position,
   before : Bool,
 ) -> Int32 {
-  guard self is Slots(bounds) else { return 0 }
-  let total = bounds[bounds.length() - 1]
-  let phase = t.phase(before)
-  let mut lo = 0
-  let mut hi = bounds.length() - 2
-  while lo < hi {
-    let mid = (lo + hi) / 2
-    let cmp = @clock_grid.compare_slot(phase, total, t.den, bounds[mid + 1])
-    if cmp < 0 || (before && cmp == 0) {
-      hi = mid
-    } else {
-      lo = mid + 1
+  match self {
+    Slots(bounds) => {
+      let total = bounds[bounds.length() - 1]
+      let phase = t.phase(before)
+      let mut lo = 0
+      let mut hi = bounds.length() - 2
+      while lo < hi {
+        let mid = (lo + hi) / 2
+        let cmp = @clock_grid.compare_slot(phase, total, t.den, bounds[mid + 1])
+        if cmp < 0 || (before && cmp == 0) {
+          hi = mid
+        } else {
+          lo = mid + 1
+        }
+      }
+      lo
     }
+    ScrambleSlots(scramble) =>
+      @clock_grid.uniform_slot_index(t, scramble.slots, before)
+    _ => 0
   }
-  lo
+}
+
+///|
+/// Index into `children` for `slot`. Multi-child `Slots` maps select `slot`;
+/// all single-child maps (including `ScrambleSlots`) select child `0`.
+fn TimeMap::child_index(self : TimeMap, slot : Int32) -> Int32 {
+  match self {
+    Slots(_) => slot
+    _ => 0
+  }
 }
 
 ///|
@@ -115,6 +133,24 @@ priv enum TimeSegment {
 ///|
 fn Placement::segment(self : Placement) -> TimeSegment {
   Placed(self)
+}
+
+///|
+fn scramble_slot_offset(
+  cycle~ : Int64,
+  slot~ : Int64,
+  slots~ : Int64,
+  threshold~ : UInt64,
+  seed~ : Int32,
+) -> Int64 {
+  let base = slot * 2L
+  @clock_grid.scramble_offset(
+    slot~,
+    slots~,
+    threshold~,
+    jump_draw=@random.draw_pair_u53(seed~, first=cycle, second=base),
+    target_draw=@random.draw_pair_u53(seed~, first=cycle, second=base + 1L),
+  )
 }
 
 ///|
@@ -146,6 +182,17 @@ fn TimeMap::segment_at(
         ),
         anchor~,
       )
+    ScrambleSlots(scramble) => {
+      let slots = scramble.slots.to_int64()
+      let offset = scramble_slot_offset(
+        cycle=anchor,
+        slot=slot.to_int64(),
+        slots~,
+        threshold=scramble.probability.u53_threshold(),
+        seed=scramble.seed,
+      )
+      Scaled(rate_num=slots, rate_den=slots, offset~, anchor~)
+    }
     Slots(bounds) =>
       Scaled(
         rate_num=bounds[bounds.length() - 1],
@@ -214,6 +261,12 @@ fn TimeSegment::convert_span(
 fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
   match (self, children) {
     (LoopCycles(span), _) => Some(Period::whole(span.cycles))
+    (ScrambleSlots(scramble), Some(children)) =>
+      if scramble.is_identity() {
+        Some(children)
+      } else {
+        children.lcm(Period::one())
+      }
     (_, None) => None
     (Affine(at), Some(children)) =>
       children.cycles
@@ -274,32 +327,54 @@ fn[A] TimeMap::query_into(
     let next = cycle + 1L
     let span = TimeSpan(@time.Rational(cycle, 1L), @time.Rational(next, 1L))
     if span.intersect(arc) is Some(overlap) {
-      if self is Slots(bounds) {
-        let total = bounds[bounds.length() - 1]
-        let first = self.slot_at(position(overlap.begin), false)
-        let last = self.slot_at(position(overlap.end_), true)
-        let mut lo = overlap.begin
-        for slot in first..<=last {
-          let hi = if slot == last {
-            overlap.end_
-          } else {
-            slot_boundary(cycle, bounds[slot + 1], total)
+      match self {
+        Slots(bounds) => {
+          let total = bounds[bounds.length() - 1]
+          let first = self.slot_at(position(overlap.begin), false)
+          let last = self.slot_at(position(overlap.end_), true)
+          let mut lo = overlap.begin
+          for slot in first..<=last {
+            let hi = if slot == last {
+              overlap.end_
+            } else {
+              slot_boundary(cycle, bounds[slot + 1], total)
+            }
+            append_mapped_events(
+              result,
+              children[slot],
+              TimeSpan(lo, hi),
+              self.segment_at(cycle, slot),
+            )
+            lo = hi
           }
+        }
+        ScrambleSlots(scramble) => {
+          let total = scramble.slots.to_int64()
+          let first = self.slot_at(position(overlap.begin), false)
+          let last = self.slot_at(position(overlap.end_), true)
+          let mut lo = overlap.begin
+          for slot in first..<=last {
+            let hi = if slot == last {
+              overlap.end_
+            } else {
+              slot_boundary(cycle, (slot + 1).to_int64(), total)
+            }
+            append_mapped_events(
+              result,
+              children[0],
+              TimeSpan(lo, hi),
+              self.segment_at(cycle, slot),
+            )
+            lo = hi
+          }
+        }
+        _ =>
           append_mapped_events(
             result,
-            children[slot],
-            TimeSpan(lo, hi),
-            self.segment_at(cycle, slot),
+            children[0],
+            overlap,
+            self.segment_at(cycle, 0),
           )
-          lo = hi
-        }
-      } else {
-        append_mapped_events(
-          result,
-          children[0],
-          overlap,
-          self.segment_at(cycle, 0),
-        )
       }
     }
     cycle = next
@@ -359,6 +434,17 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
     }
     MirrorCycles => pieces([(children[0], 1.0)], true, true, 1.0)
     LoopCycles(_) => pieces([(children[0], 1.0)], true, false, 1.0)
+    ScrambleSlots(scramble) => {
+      let n = scramble.slots.to_double()
+      let child = children[0]
+      {
+        events: child.events.scrambled(n),
+        work: child.work.scrambled(n),
+        depth,
+        magnitude: magnitude * n,
+        has_buses,
+      }
+    }
     RotateCycles(cycles) => {
       let n = cycles.count()
       let unit = @time.Rational::from_int(1)
@@ -426,6 +512,7 @@ fn TimeMap::signal_magnitude_growth(self : TimeMap) -> Double {
       at.rate.factor.num.max(at.rate.factor.den).max(at.origin.den).to_double()
     MirrorCycles | LoopCycles(_) => 1.0
     RotateCycles(cycles) => cycles.count().to_double()
+    ScrambleSlots(scramble) => scramble.slots.to_double()
     Slots(bounds) => bounds[bounds.length() - 1].to_double()
   }
 }

@@ -77,7 +77,7 @@ fn Instruction::heard(self : Instruction) -> Heard {
       } else {
         child.heard
       }
-    Degrade(child, _, _) | Slice(child, _, _) =>
+    Degrade(child, _, _) | Slice(child, _, _) | Scramble(child, _) =>
       { ..child.heard, coverage: child.heard.coverage.with_gaps(), }
     Instruments(base, later) => base.heard.replaced_by(later.heard)
     Frame(child, _)

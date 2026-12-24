@@ -143,6 +143,7 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
       wrap(c, ClockMap::WholeCycles(n.count()).apply(c.summary.whole))
     LoopCycle(c, span) =>
       wrap(c, ClockMap::FixedCycles(span.cycles.count()).apply(c.summary.whole))
+    Scramble(c, _) => wrap(c, ClockMap::WholeCycles(1).apply(c.summary.whole))
     Rev(c) =>
       if c.summary.shape is Empty {
         c.summary
@@ -354,6 +355,7 @@ fn ScoreWriter::write_material(
       Iter(child, n) => through(child, Some(WholeCycles(n.count())))
       LoopCycle(child, span) =>
         through(child, Some(FixedCycles(span.cycles.count())))
+      Scramble(child, _) => through(child, Some(WholeCycles(1)))
       Reference(c, edge, _) => {
         let ref_origin = match origin {
           Definition(_) => origin
