@@ -14,13 +14,14 @@ fn rate_of(raw : Int32) -> Double {
 
 ///|
 fn sample(name : String) -> @sound.Sample {
-  @sound.Catalog::standard().sample(name[:]).unwrap()
+  let catalog = @sound.Catalog::standard()
+  catalog.sample(catalog.find(name).unwrap()).unwrap()
 }
 
 ///|
 fn generated() -> Array[@sound.Sample] {
   [
-    for s in @sound.Catalog::standard().samples() if s.source() is Generated(_) =>
+    for s in @sound.Catalog::standard().samples() if s.waveform is Generated(_) =>
       s
   ]
 }
@@ -36,8 +37,8 @@ fn read(
   ignore(
     reader.fill(
       block,
-      number=@moondsp.SampleNumber::assume_valid(sample.number().to_double()),
-      pitch=sample.root_pitch().midi(),
+      number=@moondsp.SampleNumber::assume_valid(sample.sound.slot.to_double()),
+      pitch=sample.sound.root.midi(),
       speed=1.0,
     ),
   )
@@ -63,7 +64,7 @@ fn raised(f : () -> Unit raise) -> Error? {
 
 ///|
 test "the generated samples are ping and burst" {
-  assert_eq(generated().map(s => s.name()), ["ping", "burst"])
+  assert_eq(generated().map(s => s.sound.name()), ["ping", "burst"])
 }
 
 ///|
@@ -173,12 +174,12 @@ test "a load refuses a recording with a sample a float cannot hold" {
     })
     match refused {
       Some(@sounds.SampleRefused::NotFinite(refused) as error) => {
-        assert_eq(refused.name(), "piano_c4")
+        assert_eq(refused.sound.name(), "piano_c4")
         assert_true("\{error}".contains("piano_c4"))
       }
       _ => fail("\{bad} was not refused")
     }
-    assert_true(!store.has(id=sample("piano_c4").number()))
+    assert_true(!store.has(id=sample("piano_c4").sound.slot))
   }
 }
 
@@ -208,7 +209,7 @@ test "prop: a store holds the generated samples and each recording, as given" {
         .samples()
         .iter()
         .all(s => {
-          store.has(id=s.number()) ==
+          store.has(id=s.sound.slot) ==
           (generated().contains(s) || given.iter().any(g => g.0 == s))
         })
       let as_given = given
@@ -253,8 +254,8 @@ test "a load the store has no room for keeps the samples before it" {
     is Some(@sounds.SampleRefused::Limit(s, Memory)) &&
     s == sample("burst"),
   )
-  assert_true(store.has(id=sample("ping").number()))
-  assert_true(!store.has(id=sample("burst").number()))
+  assert_true(store.has(id=sample("ping").sound.slot))
+  assert_true(!store.has(id=sample("burst").sound.slot))
 }
 
 ///|
@@ -262,6 +263,6 @@ test "the burst alone fits a store too small for the ping" {
   let store = bank_store(capacity=14400)
   let burst = sample("burst")
   @sounds.load_generated(store, @moondsp.SampleRate(48000), samples=[burst])
-  assert_true(store.has(id=burst.number()))
-  assert_false(store.has(id=sample("ping").number()))
+  assert_true(store.has(id=burst.sound.slot))
+  assert_false(store.has(id=sample("ping").sound.slot))
 }

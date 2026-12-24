@@ -183,15 +183,12 @@ fn Costing::query(
   }
   let children : ScoreCost[Cost] = match tag {
     @build.TAG_SILENCE => empty_cost
-    @build.TAG_HIT
-    | @build.TAG_SAMPLE
-    | @build.TAG_NOTE
+    @build.TAG_NOTE
     | @build.TAG_CHORD
-    | @build.TAG_INSTRUMENT
-    | @build.TAG_SAMPLE_VOICE
+    | @build.TAG_VOICE
     | @build.TAG_SLICE_INDEX => {
       let tones = if tag == @build.TAG_CHORD && choice == 0 {
-        Cost(w[p + 2])
+        Cost(w[p + 2] - 1)
       } else {
         Cost(1)
       }
@@ -382,9 +379,9 @@ fn Costing::query(
       let provider = if tag == @build.TAG_SCALAR {
         Cost(1)
       } else {
-        let visits = self.provider(w[p + 5], 1, growth)
+        let visits = self.provider(w[p + @build.CONTROL_PROVIDER], 1, growth)
         // The image keeps the capped figure that it has always recorded.
-        w[p + 7] = visits.admitted()
+        w[@build.control_work(p, w[p + 2])] = visits.admitted()
         visits
       }
       let cost = {

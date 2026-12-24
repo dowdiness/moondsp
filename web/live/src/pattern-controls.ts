@@ -23,12 +23,12 @@ export const patternControlsVisible = Facet.define<boolean, boolean>({
   combine: values => values[0] ?? true,
 });
 
-type Kind = "drum" | "note";
+type Kind = "sound" | "note";
 export type Step = { from: number; to: number; end: number; value: string; rest: boolean; weight: number; node: number };
 type TimingValue = { from: number; to: number; value: number };
 type PhraseTiming = { slow: TimingValue | null; gate: TimingValue | null; ambiguous: Set<string> };
 export type Pattern = {
-  from: number; to: number; kind: Kind; notationKind: "note" | "drum" | "chord"; name: string;
+  from: number; to: number; kind: Kind; notationKind: "note" | "sound" | "chord"; name: string;
   steps: Step[] | null; reason: string; doc: Text; cursor: number;
   selectionFrom: number; selectionTo: number;
   contentFrom: number; contentTo: number; structure: NotationProjection | null; selectedNode: number | null;
@@ -67,8 +67,8 @@ export function sourcePatterns(state: EditorState): Pattern[] {
     const literal = source.slice(string.from, string.to);
     if (literal.length < 2 || literal[0] !== '"' || literal.at(-1) !== '"') return;
     const content = literal.slice(1, -1);
-    const notationKind = callName === "s" ? "drum" : callName as "note" | "chord";
-    const kind: Kind = notationKind === "drum" ? "drum" : "note";
+    const notationKind = callName === "s" ? "sound" : callName as "note" | "chord";
+    const kind: Kind = notationKind === "sound" ? "sound" : "note";
     const structure = projectNotation(notationKind, content, state.facet(sampleCatalog)[0]);
     const contentFrom = string.from + 1, contentTo = string.to - 1;
     const reason = structure.error ?? "";
@@ -355,13 +355,13 @@ class PatternWidgetDOM {
 
   private render(): void {
     const { kind, name, steps } = this.pattern;
-    this.label = `${kind === "drum" ? "Drums" : this.pattern.notationKind === "chord" ? "Chords" : "Melody"}${name ? ` · ${name}` : ""}`;
+    this.label = `${kind === "sound" ? "Sounds" : this.pattern.notationKind === "chord" ? "Chords" : "Melody"}${name ? ` · ${name}` : ""}`;
     this.unavailable.hidden = !!steps;
     this.properties.hidden = !steps;
     this.timingDetails.hidden = !steps;
     if (this.pitchDetails) this.pitchDetails.hidden = !steps || this.selected < 0;
     this.melody?.update(this.pattern);
-    this.grid.hidden = !steps || kind === "drum";
+    this.grid.hidden = !steps || kind === "sound";
     this.keyboard.hidden = !steps || this.pattern.notationKind !== "note" || this.selected < 0;
     this.octaveControls.hidden = !steps || this.pattern.notationKind !== "note" || this.selected < 0;
     if (!steps) {
@@ -376,7 +376,7 @@ class PatternWidgetDOM {
     }
     this.dom.removeAttribute("aria-label");
     this.dom.title = "";
-    const cellSteps = kind === "drum" ? [] : steps;
+    const cellSteps = kind === "sound" ? [] : steps;
     while (this.cells.length > cellSteps.length) this.cells.pop()!.cell.remove();
     for (let index = 0; index < cellSteps.length; index++) {
       const step = cellSteps[index];
@@ -471,7 +471,7 @@ class PatternWidgetDOM {
     const events = projection?.events.filter(event => event.node === this.pattern.selectedNode) ?? [];
     const occurrences = (this.pattern.notationKind === "chord" ? new Set(events.map(event => event.start)).size : events.length) +
       (projection?.rests.filter(event => event.node === this.pattern.selectedNode).length ?? 0);
-    const linkedKind = step?.rest ? "rests" : this.pattern.kind === "drum" ? "hits" : this.pattern.notationKind === "chord" ? "chords" : "notes";
+    const linkedKind = step?.rest ? "rests" : this.pattern.kind === "sound" ? "hits" : this.pattern.notationKind === "chord" ? "chords" : "notes";
     this.scope.textContent = occurrences > 1 ? `${occurrences} linked ${linkedKind}` : node?.kind === "group" ? "Edits apply to this group" : "";
     if (multiple) this.scope.textContent = "";
     if (unsupportedSelection) {

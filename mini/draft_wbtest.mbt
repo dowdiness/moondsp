@@ -45,7 +45,7 @@ test "catalog revisions retain accepted origins, reference paths, frames and sig
   }
   assert_eq(draft.at.revision, before.revision + 2L)
   assert_eq(frozen.encode_wire(), original)
-  assert_true(frozen.catalog.sample("rain") is None)
+  assert_true(frozen.catalog.find("rain") is None)
   let wire = draft.prepare_playback().unwrap().encode_wire()
   assert_true(
     PlaybackInput::decode_wire(wire, catalog=draft.catalog()) is Ok(_),
@@ -73,7 +73,7 @@ test "catalog extension allocates new identities atomically" {
   let next = draft.catalog().add_sample("rain", root=@pitch.RootPitch(69.0))
   assert_true(draft.extend_catalog(next) is Err(IdentityExhausted))
   assert_eq(draft.at, before.version())
-  assert_true(draft.catalog().sample("rain") is None)
+  assert_true(draft.catalog().find("rain") is None)
   assert_true(draft.state().diagnostic() is Some(_))
 }
 
@@ -251,6 +251,6 @@ test "a mistake in a control string keeps the literals after it" {
     "stack(note(\"c4\").gain(\"0.5 y\"), s(\"bd sd\"))",
     catalog=@sound.Catalog::standard(),
   )
-  assert_eq(facts.literals.map(literal => literal.kind), ["note", "drum"])
+  assert_eq(facts.literals.map(literal => literal.kind), ["note", "sound"])
   assert_eq(facts.atoms.map(atom => atom.kind), ["note", "sound", "sound"])
 }

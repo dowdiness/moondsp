@@ -1,56 +1,19 @@
 ///|
-pub fn drum(q : ScoreQuery, i : Int32) -> Int32 {
-  let p = q.rows[i].atom
-  if q.image[p] == 1 {
-    q.image[p + 4]
-  } else {
-    -1
-  }
-}
-
-///|
-pub fn instrument(q : ScoreQuery, i : Int32, default : Int32) -> Int32 {
+/// The sound of row `i`, by `@sound.Sound::code`.
+pub fn sound(q : ScoreQuery, i : Int32) -> Int32 {
   let r = q.rows[i]
-  let w = q.image
-  if r.voice != 0 {
-    if w[r.voice] == 5 {
-      w[r.voice + 4]
-    } else {
-      -1
-    }
-  } else if w[r.atom] == 2 {
-    -1
-  } else {
-    default
-  }
-}
-
-///|
-pub fn sample_number(q : ScoreQuery, i : Int32) -> Int32 {
-  let r = q.rows[i]
-  let w = q.image
   let p = if r.voice == 0 { r.atom } else { r.voice }
-  w[p + 4]
-}
-
-///|
-pub fn root_sample(q : ScoreQuery, i : Int32) -> Int32 {
-  let p = q.rows[i].atom
-  if q.image[p] == 2 {
-    q.image[p + 4]
-  } else {
-    -1
-  }
+  q.image[p + 4]
 }
 
 ///|
 pub fn pitch(q : ScoreQuery, i : Int32) -> Double {
   let r = q.rows[i]
   let w = q.image
-  if w[r.atom] == 4 {
-    w[r.atom + 4 + r.tone].to_double()
+  if w[r.atom] == TAG_CHORD {
+    w[r.atom + 5 + r.tone].to_double()
   } else {
-    image_score_i64(w, r.atom + 4).reinterpret_as_double()
+    image_score_i64(w, r.atom + 5).reinterpret_as_double()
   }
 }
 
@@ -118,10 +81,10 @@ pub fn signal_serial(f : Follower, key : @control.Control) -> Int64 {
   let mut result = 0L
   for p = -f.route; p != 0; p = w[p] {
     let op = w[p + 1]
-    if w[op] == 25 && w[op + 6] == key.encode() {
-      let provider = w[op + 5]
-      if w[provider] == 9 && w[provider + 3] != 0 {
-        result = image_score_i64(w, provider + 14)
+    if w[op] == TAG_CONTROL && sets_key(w, op, key) {
+      let provider = w[op + CONTROL_PROVIDER]
+      if w[provider] == TAG_SIGNAL && w[provider + 3] != 0 {
+        result = image_score_i64(w, provider + SIGNAL_ATOM)
       }
     }
   }

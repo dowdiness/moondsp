@@ -28,22 +28,16 @@ pub const TABLE_OCCURRENCE_COUNT : Int32 = 4
 pub const TAG_SILENCE : Int32 = 0
 
 ///|
-pub const TAG_HIT : Int32 = 1
-
-///|
-pub const TAG_SAMPLE : Int32 = 2
-
-///|
+/// A sound, by `@sound.Sound::code`, at a pitch.
 pub const TAG_NOTE : Int32 = 3
 
 ///|
+/// A sound, by code, at several MIDI pitches.
 pub const TAG_CHORD : Int32 = 4
 
 ///|
-pub const TAG_INSTRUMENT : Int32 = 5
-
-///|
-pub const TAG_SAMPLE_VOICE : Int32 = 6
+/// A sound, by code, that takes the place of another.
+pub const TAG_VOICE : Int32 = 5
 
 ///|
 pub const TAG_NUMBER : Int32 = 7
@@ -113,3 +107,47 @@ pub const TAG_LOOP_CYCLE : Int32 = 28
 
 ///|
 pub const TAG_SCRAMBLE : Int32 = 29
+
+///|
+/// Offsets from the start of a node, after its four header words and its
+/// edges. A number and a signal do not say which control they are for.
+pub const NUMBER_VALUE : Int32 = 4
+
+///|
+pub const SIGNAL_SHAPE : Int32 = 4
+
+///|
+pub const SIGNAL_LOW : Int32 = 5
+
+///|
+pub const SIGNAL_HIGH : Int32 = 7
+
+///|
+pub const SIGNAL_RATE_NUM : Int32 = 9
+
+///|
+pub const SIGNAL_RATE_DEN : Int32 = 11
+
+///|
+pub const SIGNAL_ATOM : Int32 = 13
+
+///|
+pub const SCALAR_VALUE : Int32 = 5
+
+///|
+/// What a scalar sets, up to its last value word. See `sets_key`.
+pub const SCALAR_KEYS : Int32 = 7
+
+///|
+pub const CONTROL_PROVIDER : Int32 = 5
+
+///|
+/// What a control sets. `control_work` follows it. See `sets_key`.
+pub const CONTROL_KEYS : Int32 = 6
+
+///|
+/// Where the control at `op` keeps the cost of reading its provider, after its
+/// `size` value words.
+pub fn control_work(op : Int32, size : Int32) -> Int32 {
+  op + CONTROL_KEYS + size
+}

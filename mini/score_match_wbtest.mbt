@@ -43,6 +43,131 @@ fn check_match(before : String, after : String, same : Bool) -> Unit raise {
 }
 
 ///|
+/// Instruments `a0`, `a1`, … that each declare the followed control `level`.
+fn catalog_of_levels(count : Int32) -> @sound.Catalog raise {
+  let mut catalog = @sound.Catalog::standard()
+  for i in 0..<count {
+    let controls = @sound.ControlTableBuilder()
+    ignore(controls.add("level", ownership=VoiceFollow))
+    catalog = catalog.add_instrument("a\{i}", controls=controls.finish())
+  }
+  catalog
+}
+
+///|
+test "an edit to one layer leaves the declared controls of the others playing" {
+  let catalog = catalog_of_levels(4)
+  let continued = (before : String, after : String) => {
+    let result = @build.compare_scores(
+      finish_score(PlaybackInput::text(before, catalog~)).program,
+      finish_score(PlaybackInput::text(after, catalog~)).program,
+    )
+    let rows = FixedArray::make(SLOT_MEMBER_LIMIT, 0L)
+    let count = @build.inherit_ticks(
+      @build.loop_predecessors(result).unwrap(),
+      [1L, 2L],
+      rows,
+      0L,
+    )
+    rows[:count].to_owned()
+  }
+  let stack = (sounds : Array[String]) => {
+    "stack(\{sounds.map(sound => "note(\"60\").s(\"\{sound}\")").join(",")})"
+  }
+  for value in ["ramp.slow(8)", "0.1", "\"0.1 0.2\""] {
+    let param = ".param(\"level\", \{value})"
+    let before = stack(["a0", "a1"]) + param
+    // Each layer of the new score, by its place in the old one, or 0.
+    for
+      edit in [
+        (["a0", "a1"], [1L, 2L]),
+        (["a1", "a0"], [2L, 1L]),
+        (["a0", "a2"], [1L, 0L]),
+        (["a3", "a0", "a1"], [0L, 1L, 2L]),
+      ] {
+      let (after, places) = edit
+      assert_eq(continued(before, stack(after) + param), places)
+    }
+    // A step that sets nothing on a layer is no edit to it.
+    assert_eq(continued(stack(["a0", "bd"]), stack(["a0", "bd"]) + param), [
+      0L, 2L,
+    ])
+    // A later choice of sound can make the other layer matter.
+    let chosen = param + ".s(\"a1 ~\")"
+    assert_eq(
+      continued(stack(["a0", "a1"]) + chosen, stack(["a0", "a2"]) + chosen),
+      [0L, 0L],
+    )
+    // Not when the layer never plays the sound that the other one has.
+    let replaced = [
+      "note(\"60\").s(\"a0\").s(\"a1\")", "note(\"60\").s(\"a0\").s(\"a1,~\")", "note(\"60\").s(\"a0 bd\").s(\"a1\").every(2, rev())",
+      "note(\"60\").s(\"a0\").s(\"a1\").slice(2, \"1 0\")",
+    ]
+    for layer in replaced {
+      let beside = sound => {
+        "stack(\{layer}, note(\"61\").s(\"\{sound}\"))\{param}"
+      }
+      assert_eq(continued(beside("a0"), beside("a2")), [1L, 0L])
+    }
+  }
+  // Where a later choice has gaps, the earlier sound still plays.
+  for later in ["a1 ~", "a1?", "a1(3,8)"] {
+    let score = value => {
+      "note(\"60 62\").s(\"a0\").param(\"level\", \{value}).s(\"\{later}\")"
+    }
+    assert_eq(continued(score(0.1), score(0.1)), [1L])
+    assert_eq(continued(score(0.1), score(0.9)), [0L])
+  }
+}
+
+///|
+test "a step takes no room for the instruments between those it sets" {
+  let catalog = catalog_of_levels(48)
+  let steps = ".param(\"level\", 0.5)".repeat(4)
+  // Every copy that sounds at another pitch has the steps again.
+  let copies = Array::makei(6, i => ".every(\{i + 2}, transpose(\{1 << i}))").join(
+    "",
+  )
+  let used = last => {
+    let base = "note(\"60 61\").s(\"a0 a\{last}\")\{steps}"
+    let text = "let a = \{base}; let b = a\{copies}; b"
+    let score = finish_score(PlaybackInput::text(text, catalog~))
+    score.words.length()
+  }
+  assert_eq(used(47), used(1))
+}
+
+///|
+test "following a declared control costs the same for the last of many instruments" {
+  let count = 48
+  let catalog = catalog_of_levels(count)
+  let layers = Array::makei(count, i => "note(\"60\").s(\"a\{i}\")").join(",")
+  let score = finish_score(
+    PlaybackInput::text("stack(\{layers}).param(\"level\", saw)", catalog~),
+  )
+  let rows = @build.query_buffer()
+  let follower = @read.follower()
+  let clock = @transport.Clock::at_start(
+    @transport.Tempo(120.0),
+    @transport.SampleRate(48000),
+  )
+  for i in 0..<count {
+    query_window(rows, score, 0, i, @time.Rational::from_int(0), one_cycle)
+    let key = catalog
+      .instrument(catalog.sound_at(@read.sound(rows, 0)))
+      .unwrap()
+      .control("level")
+      .unwrap()
+      .key()
+    @read.bind_follower(follower, rows, 0, [key])
+    let bus = @build.bus_reader()
+    assert_eq(@read.sample(follower, bus, key, clock).get(), Some(0.0))
+    assert_eq(@build.visits(bus), 2)
+    assert_eq(@read.follower_work(follower), 2)
+  }
+}
+
+///|
 test "member reconciliation separates identity, clock and content in candidate order" {
   check_match("let a=s(\"bd(2,4)\");a", "let a=s(\"bd ~ bd ~\");a", true)
   check_match("silence()", "note(\"60\")", true)

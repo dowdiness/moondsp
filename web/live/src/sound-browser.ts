@@ -27,20 +27,12 @@ export type SoundBrowserHost = Readonly<{
   error: HTMLElement;
 }>;
 
-type SoundRowDom =
-  | Readonly<{
-      kind: "applicable";
-      sound: Extract<CatalogSound, { kind: "applicable" }>;
-      row: HTMLLIElement;
-      previewBtn: HTMLButtonElement;
-      applyBtn: HTMLButtonElement;
-    }>
-  | Readonly<{
-      kind: "preview-only";
-      sound: Extract<CatalogSound, { kind: "preview-only" }>;
-      row: HTMLLIElement;
-      previewBtn: HTMLButtonElement;
-    }>;
+type SoundRowDom = Readonly<{
+  sound: CatalogSound;
+  row: HTMLLIElement;
+  previewBtn: HTMLButtonElement;
+  applyBtn: HTMLButtonElement;
+}>;
 
 const TABS: readonly Readonly<{ id: FilterTab; label: string }>[] = [
   { id: "all", label: "All" },
@@ -110,25 +102,20 @@ export function mountSoundBrowser(
       runAudition(sound);
     });
 
-    if (sound.kind === "applicable") {
-      const applyBtn = document.createElement("button");
-      applyBtn.type = "button";
-      applyBtn.className = "sound-apply-btn";
-      applyBtn.textContent = "Use";
-      applyBtn.setAttribute("aria-label", `Use ${sound.name}`);
-      applyBtn.setAttribute("aria-pressed", "false");
-      applyBtn.addEventListener("click", () => {
-        if (!model.target) return;
-        dispatchPatternEdit(view, applySoundEdit(model.target, sound.name));
-        model = clearError(setTarget(model, findSoundTarget(view.state, syntaxTree(view.state))));
-        render();
-      });
-      row.append(previewBtn, applyBtn);
-      return { kind: "applicable", sound, row, previewBtn, applyBtn };
-    }
-
-    row.append(previewBtn);
-    return { kind: "preview-only", sound, row, previewBtn };
+    const applyBtn = document.createElement("button");
+    applyBtn.type = "button";
+    applyBtn.className = "sound-apply-btn";
+    applyBtn.textContent = "Use";
+    applyBtn.setAttribute("aria-label", `Use ${sound.name}`);
+    applyBtn.setAttribute("aria-pressed", "false");
+    applyBtn.addEventListener("click", () => {
+      if (!model.target) return;
+      dispatchPatternEdit(view, applySoundEdit(model.target, sound.name));
+      model = clearError(setTarget(model, findSoundTarget(view.state, syntaxTree(view.state))));
+      render();
+    });
+    row.append(previewBtn, applyBtn);
+    return { sound, row, previewBtn, applyBtn };
   }
 
   let rows: readonly SoundRowDom[] = catalog.sounds.map(buildRowDom);
@@ -165,10 +152,8 @@ export function mountSoundBrowser(
       dom.previewBtn.classList.toggle("is-previewing", rowView.previewing);
       dom.previewBtn.setAttribute("aria-pressed", String(rowView.previewing));
 
-      if (dom.kind === "applicable") {
-        dom.applyBtn.disabled = !hasTarget;
-        dom.applyBtn.setAttribute("aria-pressed", String(hasTarget && rowView.applied));
-      }
+      dom.applyBtn.disabled = !hasTarget;
+      dom.applyBtn.setAttribute("aria-pressed", String(hasTarget && rowView.applied));
     }
   }
 

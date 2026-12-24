@@ -107,8 +107,9 @@ priv struct ControlBus {
 }
 
 ///|
-/// The authored signal a control-provider subtree compiles: the source of its
-/// single continuous leaf, through time transforms and references.
+/// The authored signal a control-provider subtree compiles: the one source of
+/// its continuous leaves, through time transforms and references. One signal
+/// for several keys is a stack with a leaf for each.
 fn[A] signal_source(
   nodes : Map[String, PatternDocEntry[A]],
   id : @identity.PatternNodeId,
@@ -125,6 +126,14 @@ fn[A] signal_source(
     | LoopCycle(child, _)
     | Scramble(child, _)
     | Ply(child, _) => signal_source(nodes, child)
+    Stack([first, .. rest], ..) => {
+      let source = signal_source(nodes, first)
+      if rest.all(child => signal_source(nodes, child) == source) {
+        source
+      } else {
+        None
+      }
+    }
     _ => None
   }
 }
@@ -295,6 +304,19 @@ fn Controls::lowered(
 /// The values at the onset, as the event's payload holds them.
 pub fn Controls::values(self : Controls) -> ControlMap {
   self.values
+}
+
+///|
+/// Every control the event sets, with those that follow a bus holding no value
+/// at the onset.
+pub fn Controls::keys(self : Controls) -> Array[@control.Control] {
+  let keys = self.values.values.keys().collect()
+  for binding in self.bindings {
+    if !keys.contains(binding.key) {
+      keys.push(binding.key)
+    }
+  }
+  keys
 }
 
 ///|

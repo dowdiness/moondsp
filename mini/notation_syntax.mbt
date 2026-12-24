@@ -44,7 +44,7 @@ priv struct ControlNumber {
 priv enum RandomDrop {
   Allowed
   /// A control pattern keeps every value, so `?` is a mistake there.
-  Refused(@control.Control)
+  Refused(String)
 }
 
 ///|
@@ -56,50 +56,9 @@ priv struct NotationVocabulary[W] {
 }
 
 ///|
-/// A name `s("…")` accepts: a drum or a sample (ADR-0026 Decision 3).
-priv enum SoundName {
-  Drum(@sound.Drum)
-  Sample(@sound.Sample)
-}
-
-///|
-fn SoundName::parse(name : String, catalog : @sound.Catalog) -> SoundName? {
-  match @sound.Drum::parse(name) {
-    Some(drum) => Some(Drum(drum))
-    None => catalog.sample(name[:]).map(sample => Sample(sample))
-  }
-}
-
-///|
-/// A name `.s("…")` accepts: an instrument or a sample.
-#derive(Eq)
-priv enum VoiceName {
-  Instrument(@sound.Instrument)
-  Sample(@sound.Sample)
-}
-
-///|
-fn VoiceName::name(self : VoiceName) -> String {
-  match self {
-    Instrument(instrument) => instrument.name()
-    Sample(sample) => sample.name()
-  }
-}
-
-///|
-fn sound_names(catalog : @sound.Catalog) -> NotationVocabulary[SoundName] {
-  {
-    read_word: cursor => cursor.read_sound_name(catalog),
-    random_drop: Allowed,
-  }
-}
-
-///|
-fn voice_names(catalog : @sound.Catalog) -> NotationVocabulary[VoiceName] {
-  {
-    read_word: cursor => cursor.read_voice_name(catalog),
-    random_drop: Allowed,
-  }
+/// The names `s("…")` and `.s("…")` accept (ADR-0050).
+fn sounds_of(catalog : @sound.Catalog) -> NotationVocabulary[@sound.Sound] {
+  { read_word: cursor => cursor.read_sound(catalog), random_drop: Allowed, }
 }
 
 ///|
@@ -113,8 +72,11 @@ fn chord_names() -> NotationVocabulary[ChordName] {
 }
 
 ///|
-fn control_numbers(key : @control.Control) -> NotationVocabulary[ControlNumber] {
-  { read_word: NotationCursor::read_control_number, random_drop: Refused(key), }
+fn control_numbers(name : String) -> NotationVocabulary[ControlNumber] {
+  {
+    read_word: NotationCursor::read_control_number,
+    random_drop: Refused(name),
+  }
 }
 
 ///|
@@ -581,10 +543,10 @@ fn[W] NotationParser::parse_step(
       '*' => Repeat(cursor.read_positive_count())
       '/' => Slow(cursor.read_positive_count())
       '?' => {
-        if self.vocabulary.random_drop is Refused(key) {
+        if self.vocabulary.random_drop is Refused(name) {
           raise cursor.mistake(
             cursor.pos,
-            "random drop ? is not supported in \{key} patterns",
+            "random drop ? is not supported in \{name} patterns",
           )
         }
         cursor.pos += 1
@@ -673,39 +635,19 @@ fn NotationCursor::read_euclid_arguments(
 }
 
 ///|
-fn NotationCursor::read_sound_name(
+fn NotationCursor::read_sound(
   self : NotationCursor,
   catalog : @sound.Catalog,
-) -> SoundName raise SourceProblem {
+) -> @sound.Sound raise SourceProblem {
   let start = self.pos
   let name = self.read_ident()
   guard !name.is_empty() else {
     raise self.mistake(start, "expected sound name")
   }
-  match SoundName::parse(name, catalog) {
-    Some(sound) => sound
-    None => raise self.mistake(start, unknown_sound(name, catalog))
+  guard catalog.find(name[:]) is Some(sound) else {
+    raise self.mistake(start, unknown_sound(name, catalog))
   }
-}
-
-///|
-fn NotationCursor::read_voice_name(
-  self : NotationCursor,
-  catalog : @sound.Catalog,
-) -> VoiceName raise SourceProblem {
-  let start = self.pos
-  let name = self.read_ident()
-  guard !name.is_empty() else {
-    raise self.mistake(start, "expected instrument name")
-  }
-  match catalog.instrument(name[:]) {
-    Some(instrument) => Instrument(instrument)
-    None =>
-      match catalog.sample(name[:]) {
-        Some(sample) => Sample(sample)
-        None => raise self.mistake(start, unknown_voice(name, catalog))
-      }
-  }
+  sound
 }
 
 ///|

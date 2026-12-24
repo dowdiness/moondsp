@@ -5,9 +5,8 @@
 #derive(Eq, Hash, Debug)
 priv enum CompiledExprKind {
   KSilence
-  KHit
   KSample
-  KNote
+  KInstrument
   KChord
   KVoiceInstrument
   KVoiceSample
@@ -37,9 +36,8 @@ priv enum CompiledExprKind {
 ///|
 let all_compiled_expr_kinds : Array[CompiledExprKind] = [
   KSilence,
-  KHit,
   KSample,
-  KNote,
+  KInstrument,
   KChord,
   KVoiceInstrument,
   KVoiceSample,
@@ -118,10 +116,14 @@ fn record_pattern_node_kinds(
         record_pattern_node_kinds(child, seen)
       })
     Reference(_, child, ..) => record_pattern_node_kinds(child, seen)
-    Hit(_) => seen.insert(KHit)
-    Sample(_) => seen.insert(KSample)
-    Note(_) => seen.insert(KNote)
-    Chord(_) => seen.insert(KChord)
+    Play(note) =>
+      seen.insert(
+        match note.sound.kind {
+          Instrument => KInstrument
+          Sample => KSample
+        },
+      )
+    Chord(_, _) => seen.insert(KChord)
     Jux(left, right) => {
       seen.insert(KJux)
       record_pattern_node_kinds(left, seen)
@@ -131,9 +133,9 @@ fn record_pattern_node_kinds(
       seen.insert(KInstruments)
       record_pattern_node_kinds(left, seen)
       record_pattern_tree_kinds(right, seen, leaf => {
-        match leaf {
-          Instrument(_) => seen.insert(KVoiceInstrument)
-          Sample(_) => seen.insert(KVoiceSample)
+        match leaf.kind {
+          Instrument => seen.insert(KVoiceInstrument)
+          Sample => seen.insert(KVoiceSample)
         }
       })
     }
@@ -142,7 +144,7 @@ fn record_pattern_node_kinds(
       record_pattern_node_kinds(left, seen)
       record_pattern_tree_kinds(right, seen, _ => seen.insert(KSliceIndex))
     }
-    SetControl(child, _) => {
+    SetControl(child, _, _) => {
       seen.insert(KScalar)
       record_pattern_node_kinds(child, seen)
     }
@@ -595,7 +597,7 @@ fn compile_prepared_to_score(
   let window = calibrated_window()
   let hz = 48000
   let stage = Write(prepared.pending)
-  let job = score_job(stage, window, hz, uniform_pools())
+  let job = score_job(stage, prepared.catalog, window, hz, uniform_pools())
   let compiled = for result = job.advance() {
     if result is Some(s) {
       break s
@@ -636,8 +638,8 @@ fn check_compiled_parity(
     (Err(e), Ok(_)) =>
       raise AdmissionMismatch(source~, direct=e.to_string(), parsed="ok")
   }
-  let direct_samples = direct_info.samples().map(s => s.number())
-  let parsed_samples = parsed_info.samples().map(s => s.number())
+  let direct_samples = direct_info.samples().map(s => s.sound.slot)
+  let parsed_samples = parsed_info.samples().map(s => s.sound.slot)
   direct_samples.sort()
   parsed_samples.sort()
   guard direct_samples == parsed_samples else {
@@ -716,7 +718,7 @@ fn check_compiled_parity(
             @build.components(@build.row_hi(rp)) else {
             raise SpanMismatch(source~, part~, entry~, row=i)
           }
-          guard row_sound(rd, direct.words) == row_sound(rp, parsed.words) else {
+          guard row_note(rd, direct.words) == row_note(rp, parsed.words) else {
             raise SoundMismatch(source~, part~, entry~, row=i)
           }
           for key in score_controls {
@@ -911,7 +913,7 @@ test "composed parsed Mini patterns keep only heard required samples" {
   let cases : Array[(String, @score.Pattern)] = [
     ("raw", phrase),
     ("gain", phrase.gain(0.5)),
-    ("stack_hit", phrase + @score.hit(@sound.Kick)),
+    ("stack_hit", phrase + @score.sound("bd")),
     ("fast", phrase.fast(2)),
     ("slow", phrase.slow(2)),
     ("rev", phrase.reverse()),
@@ -921,7 +923,7 @@ test "composed parsed Mini patterns keep only heard required samples" {
   for entry in cases {
     let (label, pattern) = entry
     let prepared = PreparedScore::from_pattern(pattern, catalog~)
-    let names = prepared.info().samples().map(sample => sample.name())
+    let names = prepared.info().samples().map(sample => sample.sound.name())
     assert_eq(names, ["burst"], msg=label)
   }
 }

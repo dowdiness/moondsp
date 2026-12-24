@@ -89,13 +89,13 @@ pub impl Show for RenderFailure with fn to_string(self) {
     Endless => "the score does not end: pass --cycles"
     PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
     InvalidEnding(ending) => "\{@offline.RenderError::InvalidEnding(ending)}"
-    MissingSample(sample) => "missing sample '\{sample.name()}'"
+    MissingSample(sample) => "missing sample '\{sample.sound.name()}'"
     UndecodableSample(sample, error) =>
-      "cannot decode sample '\{sample.name()}': \{@debug.to_string(error)}"
+      "cannot decode sample '\{sample.sound.name()}': \{@debug.to_string(error)}"
     InvalidRecording(sample, reason) =>
-      "cannot use sample '\{sample.name()}': \{reason}"
+      "cannot use sample '\{sample.sound.name()}': \{reason}"
     UnusableSample(sample, error) =>
-      "cannot use sample '\{sample.name()}': \{error}"
+      "cannot use sample '\{sample.sound.name()}': \{error}"
     UnloadableBank(error) => "cannot load the samples: \{error}"
     Start(error) => "\{error}"
     Unplayable(error) => "\{error}"
@@ -150,8 +150,8 @@ pub async fn render(
 ) -> Rendering {
   let store = generated_store(catalog)
   for sample in catalog.samples() {
-    guard sample.source() is Recorded else { continue }
-    load(store, sample, read_sample(sample.name()))
+    guard sample.waveform is Recorded else { continue }
+    load(store, sample, read_sample(sample.sound.name()))
   }
   let job = prepare(text, store, catalog~, cycles?, ending~, layers~)
   let (samples, counts) = match on_onset_json {
@@ -300,8 +300,7 @@ fn player_with(
     )
     @player.Player(context, @sounds.standard(), catalog~)
   } catch {
-    @player.SetupError::IncompatibleCatalog
-    | @player.SetupError::ConflictingVoiceName(_) => raise IncompatibleCatalog
+    @player.SetupError::IncompatibleCatalog => raise IncompatibleCatalog
     error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
   }
   guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }

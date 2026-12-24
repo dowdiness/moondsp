@@ -4,7 +4,7 @@
 /// Supported forms:
 /// - `let name = expr;` — immutable definitions before the final expression or `$:` lines
 /// - A defined name is a primary expression; groups use `stack(name, ...)`
-/// - `s("bd sd hh sd")` — drum sounds (space = sequence, comma = stack, brackets = sub-group)
+/// - `s("bd sd hh sd")` — sounds by name (space = sequence, comma = stack, brackets = sub-group)
 /// - `note("60 64 67")` / `note("C4 E4 G4")` — MIDI note numbers or note names
 /// - `chord("C Dm G7")` — chord names, each lowered to stacked note events
 /// - Euclidean rhythms: `s("bd(3,8)")` distributes 3 pulses across 8 steps;

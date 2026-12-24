@@ -8,11 +8,7 @@ fn iter_cycle_span(cycle : Int32) -> @pattern.TimeSpan {
 
 ///|
 fn iter_sound_name(value : @score.ScoreEvent) -> String {
-  match value.sound {
-    Hit(drum) => drum.name()
-    Note(instrument, ..) => instrument.name()
-    Play(sample, ..) => sample.name()
-  }
+  value.note.sound.name()
 }
 
 ///|

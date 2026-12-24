@@ -24,12 +24,12 @@ fn bench_origin_rows(
   (
     @pattern.TimeSpan?,
     @pattern.TimeSpan,
-    @sound.Sound,
+    @sound.Note,
     Map[@control.Control, Double],
   ),
 ] {
   events.map(event => {
-    (event.whole, event.part, event.value.sound, event.value.controls.entries())
+    (event.whole, event.part, event.value.note, event.value.controls.entries())
   })
 }
 

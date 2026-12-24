@@ -17,20 +17,19 @@ fn pitch_names_in_cycle(source : String, cycle : Int32) -> Array[String] raise {
   let events = scramble_query(source, start=cycle, end=cycle + 1)
   let names : Array[String] = []
   for e in events {
-    if e.event().value.sound is Note(_, pitch~) {
-      let name = if (pitch - 60.0).abs() < 0.01 {
-        "C"
-      } else if (pitch - 64.0).abs() < 0.01 {
-        "E"
-      } else if (pitch - 67.0).abs() < 0.01 {
-        "G"
-      } else if (pitch - 69.0).abs() < 0.01 {
-        "A"
-      } else {
-        "\{pitch}"
-      }
-      names.push(name)
+    let pitch = e.event().value.note.pitch
+    let name = if (pitch - 60.0).abs() < 0.01 {
+      "C"
+    } else if (pitch - 64.0).abs() < 0.01 {
+      "E"
+    } else if (pitch - 67.0).abs() < 0.01 {
+      "G"
+    } else if (pitch - 69.0).abs() < 0.01 {
+      "A"
+    } else {
+      "\{pitch}"
     }
+    names.push(name)
   }
   names
 }
@@ -167,7 +166,7 @@ test "scramble works inside every() and jux()" {
   let left : Array[Double] = []
   let right : Array[Double] = []
   for e in jux_events {
-    guard e.event().value.sound is Note(_, pitch~) else { continue }
+    let pitch = e.event().value.note.pitch
     let pan = e.event().value.controls.get(Pan).unwrap_or(0.0)
     if pan < 0.0 {
       left.push(pitch)
@@ -215,7 +214,7 @@ test "scramble split-arc queries match whole-cycle query onsets and preserve Eve
   assert_eq(split.length(), whole.length())
   for i in 0..<whole.length() {
     assert_eq(split[i].event().whole, whole[i].event().whole)
-    assert_eq(split[i].event().value.sound, whole[i].event().value.sound)
+    assert_eq(split[i].event().value.note, whole[i].event().value.note)
     assert_eq(split[i].origin(), whole[i].origin())
   }
 

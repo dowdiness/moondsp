@@ -1,14 +1,14 @@
 ///|
 /// Each drum's test patch routed through the shared voice channel strip.
 fn test_drum(
-  drum : @sound.Drum,
+  drum : @sound.Sound,
 ) -> @player.VoicePatch raise @player.VoicePatchError {
-  let freq = match drum {
-    Kick => 60.0
-    Snare => 180.0
-    ClosedHat => 8000.0
-    Clap => 1200.0
-    OpenHat => 6000.0
+  let freq = match drum.name() {
+    "bd" => 60.0
+    "sd" => 180.0
+    "hh" => 8000.0
+    "cp" => 1200.0
+    _ => 6000.0
   }
   @player.VoicePatch::build(voices=8, b => {
     @player.shape_voice(
@@ -21,7 +21,18 @@ fn test_drum(
 }
 
 ///|
-fn test_voice(_ : @sound.Instrument) -> @player.NoteVoice {
+/// The test drums, and `voice` for every other instrument.
+fn drums_and(
+  voice : (@sound.Sound) -> @player.VoicePatch raise @player.VoicePatchError,
+) -> (@sound.Sound) -> @player.VoicePatch raise @player.VoicePatchError {
+  let drums = [
+    @sound.kick, @sound.snare, @sound.clap, @sound.closed_hat, @sound.open_hat,
+  ]
+  i => if drums.contains(i) { test_drum(i) } else { voice(i) }
+}
+
+///|
+fn test_voice(_ : @sound.Sound) -> @player.NoteVoice {
   {
     waveform: Sine,
     envelope: @player.Envelope(attack=0.01, decay=0.1, sustain=0.7, release=0.3),
@@ -41,8 +52,7 @@ let test_sampler : @player.SamplerVoice = {
 
 ///|
 let test_sounds : @player.Sounds = try! Sounds(
-  drum=test_drum,
-  instrument=i => test_voice(i).to_patch(),
+  instrument=drums_and(i => test_voice(i).to_patch()),
   sampler=() => test_sampler.to_patch(),
 )
 
@@ -234,11 +244,10 @@ test ".s plays each note on its instrument's pool" {
     assert_true(
       player_init_for_test(
         sounds=Sounds(
-          drum=test_drum,
-          instrument=i => {
-            let index = @sound.Instrument::all().search(i).unwrap()
+          instrument=drums_and(i => {
+            let index = @sound.standard_instruments.search(i).unwrap()
             { ..test_voice(i), level: (1 << index).to_double() / 16.0, }.to_patch()
-          },
+          }),
           sampler=() => test_sampler.to_patch(),
         ),
       ),
@@ -300,7 +309,7 @@ fn plays_at(player : @player.Player, hz : Double) -> Bool {
 ///|
 fn host_matches_model(ops : Array[Int32]) -> Bool {
   playback_host.state = NoStore
-  let ping = @sound.Catalog::standard().sample("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().find("ping").unwrap().slot
   let mut store : (@moondsp.SampleStore, Double)? = None
   let mut player : @player.Player? = None
   for op in ops[:ops.length().min(16)] {

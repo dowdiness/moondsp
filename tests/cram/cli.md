@@ -533,7 +533,7 @@ An unknown name lists the sounds it could mean, local ones included.
 
 ```mooncram
 $ echo 's("breaht")' | moondsp check --sample-bank "$localbank" -
--:1:4: unknown drum or sample name 'breaht'; did you mean 'breath'?
+-:1:4: unknown sound name 'breaht'; did you mean 'breath'?
 [2]
 ```
 

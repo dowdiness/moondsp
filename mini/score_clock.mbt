@@ -78,7 +78,11 @@ fn ClockPath::child(
   i : Int32,
 ) -> ClockPath raise SourceProblem {
   match w[p] {
-    9 => self.scaled(score_i64(w, p + 10), score_i64(w, p + 12))
+    @build.TAG_SIGNAL =>
+      self.scaled(
+        score_i64(w, p + @build.SIGNAL_RATE_NUM),
+        score_i64(w, p + @build.SIGNAL_RATE_DEN),
+      )
     13 => self.scaled(w[p + 1].to_int64(), 1L)
     14 => {
       let ends = p + 4 + w[p + 1]

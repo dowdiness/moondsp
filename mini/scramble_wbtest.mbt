@@ -47,8 +47,8 @@ test "compiled score and pattern evaluation agree on timing, onsets, sounds, and
           )
         }
         assert_eq(
-          row_sound(row, score.words),
-          ev.value.sound,
+          row_note(row, score.words),
+          ev.value.note,
           msg="sound \{text} @ c=\{c}",
         )
         let exp_gain = ev.value.controls.get(Gain)
@@ -91,7 +91,7 @@ test "song section with scramble uses section local time in both pattern and com
   assert_eq(@build.row_count(q), expected.length())
   for i in 0..<expected.length() {
     let row = @build.row(q, i)
-    assert_eq(row_sound(row, score.words), expected[i].value.sound)
+    assert_eq(row_note(row, score.words), expected[i].value.note)
     assert_eq(rational_of_pos(@build.row_lo(row)), expected[i].part.begin)
   }
 }
@@ -137,7 +137,7 @@ test "property: compiled score matches pattern evaluation across random scramble
             let ev = expected[i]
             if rational_of_pos(@build.row_lo(row)) != ev.part.begin ||
               rational_of_pos(@build.row_hi(row)) != ev.part.end_ ||
-              row_sound(row, score.words) != ev.value.sound {
+              row_note(row, score.words) != ev.value.note {
               same = false
               break
             }

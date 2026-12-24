@@ -27,6 +27,9 @@ pub struct Player {
 /// which sound makes no voice pool, or that the scheduler cannot run that
 /// format. With a loader, start and replace are control-thread operations.
 /// Neither process nor transport ever calls the loader.
+///
+/// The store in `ctx` must belong to the catalog: it knows a waveform only by
+/// `Sound.slot`, so one filled for another catalog plays the wrong recordings.
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
@@ -36,7 +39,10 @@ pub fn Player::Player(
   let catalog : &@sound.CatalogReader = match catalog {
     None => (sounds.catalog() : &@sound.CatalogReader)
     Some(reader) => {
-      guard reader.snapshot().instruments() == sounds.instruments() else {
+      // Every instrument needs a voice, so the catalog can add only samples.
+      let (given, own) = (reader.snapshot(), sounds.catalog())
+      guard given.extends_layout(own) &&
+        given.instruments().length() == own.instruments().length() else {
         raise IncompatibleCatalog
       }
       reader
@@ -47,7 +53,7 @@ pub fn Player::Player(
   )
   {
     catalog,
-    instruments: sounds.instruments(),
+    instruments: sounds.catalog().instruments(),
     instrument_pools,
     scheduler,
     mark_samples: () => sampler_pool.mark_samples(),
@@ -181,14 +187,10 @@ pub enum PlayState {
 #derive(Eq, Debug)
 pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
-  /// A drum's patch makes no voice pool for this context.
-  InvalidDrum(@sound.Drum, @moondsp.VoicePoolError)
   /// An instrument's patch makes no voice pool for this context.
-  InvalidInstrument(@sound.Instrument, @moondsp.VoicePoolError)
+  InvalidInstrument(@sound.Sound, @moondsp.VoicePoolError)
   /// The sampler's patch makes no voice pool for this context.
   InvalidSampler(@moondsp.VoicePoolError)
-  /// A host instrument name collides with a sample in the supplied catalog.
-  ConflictingVoiceName(String)
   /// The supplied catalog reader does not match this sound bank's instruments.
   IncompatibleCatalog
 }
@@ -197,23 +199,15 @@ pub suberror SetupError {
 pub impl Show for SetupError with fn output(self, logger) {
   match self {
     Scheduler(error) => Show::output(error, logger)
-    InvalidDrum(drum, error) =>
-      logger.write_string(
-        "the \{drum.name()} drum makes no voice pool: \{error}",
-      )
     InvalidInstrument(instrument, error) =>
       logger.write_string(
         "the \{instrument.name()} instrument makes no voice pool: \{error}",
       )
     InvalidSampler(error) =>
       logger.write_string("the sampler makes no voice pool: \{error}")
-    ConflictingVoiceName(name) =>
-      logger.write_string(
-        "host instrument '\{name}' collides with a sample in the catalog",
-      )
     IncompatibleCatalog =>
       logger.write_string(
-        "the supplied catalog does not match this sound bank's instruments; derive it via sounds.catalog() or sounds.catalog_buffer()",
+        "the supplied catalog does not match this sound bank's instruments; derive it from sounds.catalog()",
       )
   }
 }
@@ -241,7 +235,7 @@ pub impl Show for AdmissionError with fn output(self, logger) {
     Unfit(error) => Show::output(error, logger)
     IncompatibleCatalog =>
       logger.write_string(
-        "score was compiled for a different sample catalog; compile it for this player",
+        "the score was read with a catalog that does not match this player's sounds; read it with player.catalog()",
       )
   }
 }
@@ -358,7 +352,7 @@ fn Player::missing_sample(
 ) -> @sound.Sample? {
   let store = self.context.samples()
   for sample in selection.samples {
-    if !store.has(id=sample.number()) {
+    if !store.has(id=sample.sound.slot) {
       return Some(sample)
     }
   }
@@ -896,9 +890,9 @@ pub fn Player::control(
   name~ : StringView,
 ) -> InstrumentControlHandle raise ControlLookupError {
   for slot, candidate in self.instruments {
-    if candidate.name()[:] == instrument {
-      let inst_name = candidate.name()
-      guard candidate.resolve_control(name) is Some(spec) else {
+    if candidate.sound.name()[:] == instrument {
+      let inst_name = candidate.sound.name()
+      guard candidate.control(name) is Some(spec) else {
         raise UnknownControl(inst_name, name.to_owned())
       }
       guard spec.ownership() is SharedLive else {

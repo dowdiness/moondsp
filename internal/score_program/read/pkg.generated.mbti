@@ -32,8 +32,6 @@ pub fn copy_bindings(@core.ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn current(@core.Performance) -> @core.Program?
 
-pub fn drum(@core.ScoreQuery, Int32) -> Int32
-
 pub fn end_cycle(@core.Program) -> Double
 
 pub fn executable_words(@core.Program) -> Int32
@@ -55,8 +53,6 @@ pub fn follower_work(@core.Follower) -> Int32
 pub fn follows(@core.Follower, @control.Control) -> Bool
 
 pub fn image_words(@core.Program) -> Int32
-
-pub fn instrument(@core.ScoreQuery, Int32, Int32) -> Int32
 
 pub fn is_onset(@core.ScoreQuery, Int32) -> Bool
 
@@ -96,15 +92,11 @@ pub fn retains(@core.Follower, @core.Program) -> Bool
 
 pub fn retire(@core.Follower) -> Unit
 
-pub fn root_sample(@core.ScoreQuery, Int32) -> Int32
-
 pub fn row_count(@core.ScoreQuery) -> Int32
 
 pub fn rows(@core.Performance) -> @core.ScoreQuery
 
 pub fn sample(@core.Follower, @core.BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
-
-pub fn sample_number(@core.ScoreQuery, Int32) -> Int32
 
 pub fn selected_onset(@core.Solo, @core.ScoreQuery, Int32) -> Bool
 
@@ -113,6 +105,8 @@ pub fn selected_start(@core.Program, @core.Solo?) -> @time.Rational?
 pub fn signal_serial(@core.Follower, @control.Control) -> Int64
 
 pub fn solo(@core.Program, Int64?, (Int32, Int64)?) -> @core.Solo?
+
+pub fn sound(@core.ScoreQuery, Int32) -> Int32
 
 pub fn source_atom(@core.ScoreQuery, Int32) -> Int64
 

@@ -80,7 +80,7 @@ test "song integers read exactly up to both 32-bit ends" {
       ("0000000000003/0000000000004", 3L, 4L),
     ] {
     let (text, num, den) = row
-    let parser = Parser(text, catalog=@sound.Catalog::empty())
+    let parser = Parser(text, catalog=@sound.Catalog::standard())
     assert_eq(parser.read_song_rational("n"), @time.Rational(num, den))
     assert_eq(parser.pos, text.length())
   }

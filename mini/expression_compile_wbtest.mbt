@@ -135,9 +135,9 @@ test "only dependencies of played roots build documents, once in source order" {
 }
 
 ///|
-test "unplayed declarations still reject instruments on mixed material" {
+test "unplayed declarations are still checked" {
   let prefix = "let d=s(\"bd\");let mix=stack(note(\"60\"),d.rev());let bad=mix.s(\""
-  let text = prefix + "bass\");silence()"
+  let text = prefix + "bas\");silence()"
   let result = Ok(resolve_score(text, catalog=@sound.Catalog::standard())) catch {
     e => Err(e)
   }

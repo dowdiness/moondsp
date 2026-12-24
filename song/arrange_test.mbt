@@ -1,7 +1,7 @@
 ///|
 test "arranging the same section twice preserves its content and names both uses" {
   let verse = @song.section("verse", @score.note(60.0), cycles=2)
-  let chorus = @song.section("chorus", @score.hit(Kick))
+  let chorus = @song.section("chorus", @score.sound("bd"))
   let sections = [verse, chorus, verse]
   let song = @song.arrange(sections)
   sections.clear()

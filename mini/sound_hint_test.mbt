@@ -11,7 +11,7 @@ fn sound_problem(
 }
 
 ///|
-test "an unknown drum or sample name lists the sounds it could mean" {
+test "an unknown name lists the sounds it could mean" {
   for
     case in [
       ("kick", "; did you mean 'bd' (kick drum)?"),
@@ -22,35 +22,34 @@ test "an unknown drum or sample name lists the sounds it could mean" {
         "piano", "; did you mean 'piano_c2', 'piano_c4', 'piano_c6', or 'upright_a4' (upright piano, A4)?",
       ),
       ("kalmiba", "; did you mean 'kalimba_cs5' or 'kalimba_g5'?"),
+      ("mbira", "; did you mean 'mbira_e3', 'mbira_b4', or 'mbira_fs5'?"),
+      ("bas", "; did you mean 'bass'?"),
       ("piano_c5", "; did you mean 'piano_c2', 'piano_c4', or 'piano_c6'?"),
       ("BD", "; did you mean 'bd'?"),
       // Nothing is close, and every two-letter name is a typo of another.
       ("cowbell", ""),
       ("bx", ""),
-      ("bass", "; 'bass' is an instrument, so write note(\"...\").s(\"bass\")"),
     ] {
     let (name, hint) = case
     assert_eq(
       sound_problem("s(\"\{name}\")"),
-      "unknown drum or sample name '\{name}'\{hint}",
+      "unknown sound name '\{name}'\{hint}",
     )
   }
 }
 
 ///|
-test "an unknown instrument name lists instruments and samples, not drums" {
+test "a voice is looked up among the same sounds" {
   for
     case in [
-      ("bas", "; did you mean 'bass'?"),
       ("sawtoth", "; did you mean 'sawtooth'?"),
-      ("mbira", "; did you mean 'mbira_e3', 'mbira_b4', or 'mbira_fs5'?"),
-      ("kick", ""),
-      ("bd", "; 'bd' is a drum, so write s(\"bd\")"),
+      ("kick", "; did you mean 'bd' (kick drum)?"),
+      ("cowbell", ""),
     ] {
     let (name, hint) = case
     assert_eq(
       sound_problem("note(\"60\").s(\"\{name}\")"),
-      "unknown instrument or sample name '\{name}'\{hint}",
+      "unknown sound name '\{name}'\{hint}",
     )
   }
 }
@@ -64,13 +63,13 @@ test "samples added by the host are named by their names alone" {
   }
   assert_eq(
     sound_problem("s(\"rain\")", catalog~),
-    "unknown drum or sample name 'rain'; did you mean 'rain_1', 'rain_2', 'rain_3', 'rain_4', or 2 more?",
+    "unknown sound name 'rain'; did you mean 'rain_1', 'rain_2', 'rain_3', 'rain_4', or 2 more?",
   )
   // Every added sample is described as a local recording with a MIDI root.
   for name in ["local", "recording", "midi"] {
     assert_eq(
       sound_problem("s(\"\{name}\")", catalog~),
-      "unknown drum or sample name '\{name}'",
+      "unknown sound name '\{name}'",
     )
   }
 }
@@ -81,7 +80,7 @@ test "the same name in another case is the one suggestion" {
   let catalog = @sound.Catalog::standard().add_sample("PIANO", root~)
   assert_eq(
     sound_problem("s(\"piano\")", catalog~),
-    "unknown drum or sample name 'piano'; did you mean 'PIANO'?",
+    "unknown sound name 'piano'; did you mean 'PIANO'?",
   )
 }
 
@@ -94,6 +93,6 @@ test "names that differ only by case are capped like any other" {
   }
   assert_eq(
     sound_problem("s(\"rain\")", catalog~),
-    "unknown drum or sample name 'rain'; did you mean 'RAIN', 'Rain', 'rAin', 'raIn', or 1 more?",
+    "unknown sound name 'rain'; did you mean 'RAIN', 'Rain', 'rAin', 'raIn', or 1 more?",
   )
 }
