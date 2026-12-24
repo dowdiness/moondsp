@@ -136,10 +136,9 @@ pub fn RenderSpec::silence_checks_for(
   Iter(() => {
     for ;; {
       if index == parts.length() {
-        guard self.repeats &&
-          offset.checked_add(duration) is Some(next) &&
-          sample_at(next) is Some(next_frame) &&
-          next_frame < limit else {
+        guard self.repeats else { break None }
+        let next = offset.add_checked(duration) catch { _ => break None }
+        guard sample_at(next) is Some(next_frame) && next_frame < limit else {
           break None
         }
         offset = next
@@ -148,9 +147,10 @@ pub fn RenderSpec::silence_checks_for(
       }
       let (part_index, part) = parts[index]
       index += 1
-      guard part.span.begin.checked_add(offset) is Some(begin) &&
-        part.span.end_.checked_add(offset) is Some(end_) &&
-        FrameWindow::intersect(begin, end_, sample_at, limit) is Some(window) &&
+      let begin = part.span.begin.add_checked(offset) catch { _ => continue }
+      let end_ = part.span.end_.add_checked(offset) catch { _ => continue }
+      guard FrameWindow::intersect(begin, end_, sample_at, limit)
+        is Some(window) &&
         window.coverage is Complete else {
         continue
       }

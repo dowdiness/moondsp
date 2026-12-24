@@ -94,12 +94,12 @@ fn signal_time(t : @clock_grid.Position, before : Bool) -> SignalTime {
 /// cycles. Use `phase` directly for periodic signals.
 pub fn SignalTime::to_double(self : SignalTime) -> Double {
   // Convert at the continuous-function boundary, rounding the quotient once.
-  let d = self.phase.den.to_double()
+  let d = self.phase.denominator().to_double()
   let n = if self.cycle < 0L {
     (self.cycle + 1L).to_double() * d -
-    (self.phase.den - self.phase.num).to_double()
+    (self.phase.denominator() - self.phase.numerator()).to_double()
   } else {
-    self.cycle.to_double() * d + self.phase.num.to_double()
+    self.cycle.to_double() * d + self.phase.numerator().to_double()
   }
   n / d
 }
@@ -277,12 +277,12 @@ fn onset_window(
   arc : TimeSpan,
   onset : @time.Rational,
 ) -> TimeSpan raise QueryError {
-  guard arc.begin.checked_sub(onset) is Some(back) &&
-    arc.end_.checked_sub(arc.begin) is Some(duration) else {
-    raise TimeOverflow
+  let back = arc.begin.sub_checked(onset) catch { _ => raise TimeOverflow }
+  let duration = arc.end_.sub_checked(arc.begin) catch {
+    _ => raise TimeOverflow
   }
   let width = if back < duration { back } else { duration }
-  guard onset.checked_add(width) is Some(end_) else { raise TimeOverflow }
+  let end_ = onset.add_checked(width) catch { _ => raise TimeOverflow }
   TimeSpan(onset, end_)
 }
 

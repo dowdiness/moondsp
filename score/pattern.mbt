@@ -62,8 +62,8 @@ pub fn SignalShape::value_at(
       time.phase.to_double()
     }
   }
-  let num = time.phase.num
-  let den = time.phase.den
+  let num = time.phase.numerator()
+  let den = time.phase.denominator()
   if self is Square {
     if time.before && num == 0L {
       return 1.0

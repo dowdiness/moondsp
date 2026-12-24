@@ -78,7 +78,7 @@ fn signal_signature(
   rate : @pattern.TimeScale,
 ) -> String {
   let factor = rate.factor()
-  "\{shape.name()}:\{low}:\{high}:\{factor.num}:\{factor.den}"
+  "\{shape.name()}:\{low}:\{high}:\{factor.numerator()}:\{factor.denominator()}"
 }
 
 ///|
@@ -235,7 +235,7 @@ fn[A : ScoreValue, B] EvalContext::fast_doc(
   scale : @pattern.TimeScale,
 ) -> Evaluated[B] raise @pattern.PatternDocError {
   let factor = scale.factor()
-  let params = "\{factor.num}:\{factor.den}"
+  let params = "\{factor.numerator()}:\{factor.denominator()}"
   let seed = if A::is_exact() {
     compose_seed("fast", [item], params~)
   } else {
@@ -341,7 +341,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
     Fast(item, scale) => self.fast_doc(item, scale)
     Slow(item, scale) => {
       let factor = scale.factor()
-      let params = "\{factor.num}:\{factor.den}"
+      let params = "\{factor.numerator()}:\{factor.denominator()}"
       let seed = if A::is_exact() {
         compose_seed("slow", [item], params~)
       } else {

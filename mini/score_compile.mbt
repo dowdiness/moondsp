@@ -280,7 +280,7 @@ fn ScoreAudit::part_query_setup(
   let mut grid = ticks
   let mut eff_span = window.span()
   if target is OfflineExport(until~) {
-    if until.num == 0L {
+    if until.numerator() == 0L {
       return None
     }
     if until < eff_span {
@@ -300,8 +300,8 @@ fn ScoreAudit::part_query_setup(
           return None
         }
         let stop = if span.end_ < until { span.end_ } else { until }
-        guard stop.checked_sub(span.begin) is Some(overlap) else {
-          raise magnitude_limit_error()
+        let overlap = stop.sub_checked(span.begin) catch {
+          _ => raise magnitude_limit_error()
         }
         if overlap < eff_span {
           eff_span = overlap
@@ -310,11 +310,11 @@ fn ScoreAudit::part_query_setup(
       (MaterialTable(image.0[section]), score_fraction(image.0, section + 1))
     }
   }
-  guard eff_span.checked_mul(rate) is Some(width) else {
-    raise magnitude_limit_error()
+  let width = eff_span.mul_checked(rate) catch {
+    _ => raise magnitude_limit_error()
   }
   let clock_path : ClockPath = { grid, growth: 1L, offset: 0L, }
-  let growth = clock_path.scaled(rate.num, rate.den)
+  let growth = clock_path.scaled(rate.numerator(), rate.denominator())
   Some((material, width, growth))
 }
 
@@ -329,7 +329,7 @@ fn ScoreAudit::measure(
   let kind = image.kind()
   let part_index = self.parts.length()
   if !(kind is SinglePattern) &&
-    !(target is OfflineExport(until={ num: 0L, .. })) {
+    !(target is OfflineExport(until~) && until.is_zero()) {
     self.compare_words(image.occurrence(part_index).comparison_words(image))
   }
   guard self.part_query_setup(part_index, window, ticks, target)
@@ -396,7 +396,7 @@ fn ScoreAudit::peak(
   let (eff_width, last_start) = match target {
     LivePlayback => (width, None)
     OfflineExport(until~) => {
-      if until.num == 0L {
+      if until.numerator() == 0L {
         let empty = PeakWindow::empty(Cost(0))
         return {
           cost: empty_cost,
@@ -409,8 +409,8 @@ fn ScoreAudit::peak(
         }
       }
       let w = if until < width { until } else { width }
-      guard until.checked_sub(w) is Some(last) else {
-        raise magnitude_limit_error()
+      let last = until.sub_checked(w) catch {
+        _ => raise magnitude_limit_error()
       }
       (w, Some(last))
     }

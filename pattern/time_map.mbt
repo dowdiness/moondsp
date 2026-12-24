@@ -64,7 +64,7 @@ fn TimeTransform::time_map(self : TimeTransform) -> TimeMap {
 ///|
 fn position(t : @time.Rational) -> @clock_grid.Position {
   let result = @clock_grid.Position()
-  result.set(t.num, t.den)
+  result.set(t.numerator(), t.denominator())
   result
 }
 
@@ -226,11 +226,21 @@ fn TimeSegment::convert_position(
       let r = at.rate.factor
       let origin = at.origin
       if to is Parent {
-        t.try_retime(rate_num=r.den, rate_den=r.num, offset=0L, anchor=0L) &&
-        t.try_shift(origin.num, origin.den, subtract=false)
+        t.try_retime(
+          rate_num=r.denominator(),
+          rate_den=r.numerator(),
+          offset=0L,
+          anchor=0L,
+        ) &&
+        t.try_shift(origin.numerator(), origin.denominator(), subtract=false)
       } else {
-        t.try_shift(origin.num, origin.den, subtract=true) &&
-        t.try_retime(rate_num=r.num, rate_den=r.den, offset=0L, anchor=0L)
+        t.try_shift(origin.numerator(), origin.denominator(), subtract=true) &&
+        t.try_retime(
+          rate_num=r.numerator(),
+          rate_den=r.denominator(),
+          offset=0L,
+          anchor=0L,
+        )
       }
     }
   }
@@ -269,9 +279,9 @@ fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
       }
     (_, None) => None
     (Affine(at), Some(children)) =>
-      children.cycles
-      .checked_div(at.rate.factor)
-      .map(cycles => Period::{ cycles, })
+      Some(Period::{ cycles: children.cycles.div_checked(at.rate.factor), }) catch {
+        _ => None
+      }
     (MirrorCycles | Slots(_), Some(children)) => children.lcm(Period::one())
     (RotateCycles(cycles), Some(children)) =>
       children.lcm(Period::whole(cycles))
@@ -323,7 +333,7 @@ fn[A] TimeMap::query_into(
     return append_mapped_events(result, children[0], arc, at.segment())
   }
   let mut cycle = arc.begin.floor()
-  while arc.end_.compare_fraction(cycle, 1L) > 0 {
+  while arc.end_ > @time.Rational::from_int64(cycle) {
     let next = cycle + 1L
     let span = TimeSpan(@time.Rational(cycle, 1L), @time.Rational(next, 1L))
     if span.intersect(arc) is Some(overlap) {
@@ -423,7 +433,7 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
       // Document transforms are rates. Placement is applied after lowering.
       let scale = at.rate.factor
       let child = children[0]
-      let growth = scale.num.max(scale.den).to_double()
+      let growth = scale.numerator().max(scale.denominator()).to_double()
       NodeCost::{
         events: child.events.mapped(scale, rational_zero),
         work: child.work.mapped(scale, rational_zero),
@@ -509,7 +519,11 @@ fn TimeMap::slot_cost(
 fn TimeMap::signal_magnitude_growth(self : TimeMap) -> Double {
   match self {
     Affine(at) =>
-      at.rate.factor.num.max(at.rate.factor.den).max(at.origin.den).to_double()
+      at.rate.factor
+      .numerator()
+      .max(at.rate.factor.denominator())
+      .max(at.origin.denominator())
+      .to_double()
     MirrorCycles | LoopCycles(_) => 1.0
     RotateCycles(cycles) => cycles.count().to_double()
     ScrambleSlots(scramble) => scramble.slots.to_double()

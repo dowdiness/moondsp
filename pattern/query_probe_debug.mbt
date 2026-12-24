@@ -44,5 +44,5 @@ fn probe_fold_steps(steps : Int64) -> Unit {
 /// The larger of the numerator's magnitude and the denominator: how large
 /// the exact time is.
 fn rational_size(r : @time.Rational) -> Int64 {
-  r.num.abs().max(r.den)
+  r.numerator().abs().max(r.denominator())
 }

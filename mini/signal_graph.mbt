@@ -199,9 +199,8 @@ fn signal_pattern_window(
     match trace.period() {
       Some(period) => {
         let base = periodic.unwrap_or(one)
-        guard base.lcm(period.cycles()) is Some(next) && next <= max else {
-          return max
-        }
+        let next = base.lcm(period.cycles()) catch { _ => return max }
+        guard next <= max else { return max }
         periodic = Some(next)
       }
       None => {
@@ -217,9 +216,8 @@ fn signal_pattern_window(
         )
         if trace.tail_period() is Some(period) {
           let base = periodic.unwrap_or(one)
-          guard base.lcm(period.cycles()) is Some(next) && next <= max else {
-            return max
-          }
+          let next = base.lcm(period.cycles()) catch { _ => return max }
+          guard next <= max else { return max }
           periodic = Some(next)
         }
       }
@@ -263,23 +261,21 @@ fn signal_curve(
     time : @time.Rational,
     before : Bool,
   ) -> Int32 raise @pattern.QueryError {
-    match
-      time
-      .checked_mul(@time.Rational(buckets.to_int64(), 1L))
-      .bind(p => p.checked_div(window)) {
-      Some(position) => {
-        let index = position.floor() -
-          (if before && position.den == 1L { 1L } else { 0L })
-        index.to_int().clamp(min=0, max=buckets - 1)
+    let position = time
+      .mul_checked(@time.Rational::from_int64(buckets.to_int64()))
+      .div_checked(window) catch {
+        _ => raise @pattern.QueryError::TimeOverflow
       }
-      None => raise @pattern.QueryError::TimeOverflow
-    }
+    let index = position.floor() -
+      (if before && position.is_integer() { 1L } else { 0L })
+    index.to_int().clamp(min=0, max=buckets - 1)
   }
   let samples = buckets * SIGNAL_GRAPH_SUBSAMPLES
   for i in 0..<samples {
-    guard window.checked_mul(@time.Rational(i.to_int64(), samples.to_int64()))
-      is Some(time) else {
-      raise @pattern.QueryError::TimeOverflow
+    let time = window.mul_checked(
+      @time.Rational(i.to_int64(), samples.to_int64()),
+    ) catch {
+      _ => raise @pattern.QueryError::TimeOverflow
     }
     let mut value = absent
     for (span, trace) in segments {

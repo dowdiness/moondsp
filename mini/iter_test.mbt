@@ -25,8 +25,8 @@ fn iter_sixteenths(
   })
   .map(ev => {
     let onset = (ev.event().whole.unwrap().begin - c) * sixteen
-    assert_eq(onset.den, 1L)
-    (iter_sound_name(ev.event().value), onset.num.to_int())
+    assert_eq(onset.denominator(), 1L)
+    (iter_sound_name(ev.event().value), onset.numerator().to_int())
   })
 }
 

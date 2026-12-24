@@ -138,7 +138,7 @@ fn[T] play(
     sum = sum +
       sequencer.track.playhead.index().to_double() +
       phase.to_double() +
-      phase.num.to_double() / phase.den.to_double()
+      phase.to_double()
   }
   sum +
   play_edits(
@@ -402,7 +402,8 @@ fn main {
     probe_fractional_delay() +
     (probe_hit_voice() catch { _ => abort("a probe setting was refused") }) +
     probe_voice_parts() +
-    probe_euclid_random(),
+    probe_euclid_random() +
+    probe_rational(),
   )
 }
 
@@ -587,6 +588,58 @@ fn probe_euclid_random() -> Double {
     if ch.passes(pos, probability=0.5) {
       sum = sum + 0.125
     }
+  }
+  sum
+}
+
+///|
+/// Exercises `time::Rational` hot-path arithmetic (both 64-bit fast path and
+/// 128-bit wide path via `#valtype U128`/`DivMod128` + unit `RationalError`)
+/// for native zero-allocation auditing.
+fn probe_rational() -> Double {
+  let mut acc = @time.Rational(1L, 3L)
+  let wide_a = @time.Rational(4000000000000000001L, 15L)
+  let wide_b = @time.Rational(4000000000000000001L, 10L)
+  let half = @time.Rational(1L, 2L)
+  let mut sum = 0.0
+  for i in 1..<64 {
+    let step = @time.Rational(i.to_int64(), (i + 7).to_int64())
+    if i % 8 == 0 {
+      acc = half
+    }
+    let checked = try {
+      let x = @time.Rational::checked(i.to_int64(), (i + 7).to_int64())
+      x
+      .add_checked(half)
+      .sub_checked(step)
+      .mul_checked(step)
+      .div_checked(half)
+      .neg_checked()
+      .reciprocal_checked()
+    } catch {
+      _ => half
+    }
+    sum = sum + checked.to_double()
+    let added = acc + step
+    let subbed = added - @time.Rational(1L, 5L)
+    let mulled = subbed * @time.Rational(3L, 4L)
+    let divided = mulled / @time.Rational(5L, 4L)
+    let wide_sum = wide_a + wide_b
+    let wide_diff = wide_sum - wide_a
+    let neg_step = -step
+    let abs_step = neg_step.abs()
+    let recip = abs_step.reciprocal()
+    let common = abs_step.lcm(half) catch { _ => half }
+    acc = @time.Rational::from_int(i % 5) + divided
+    sum = sum +
+      acc.to_double() +
+      wide_diff.to_double() +
+      recip.to_double() +
+      common.to_double() +
+      acc.floor().to_double() +
+      acc.ceil().to_double() +
+      Compare::compare(acc, half).to_double() +
+      Compare::compare(acc, wide_diff).to_double()
   }
   sum
 }

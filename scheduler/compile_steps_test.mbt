@@ -545,7 +545,7 @@ test "prop: off-grid patterns are refused and accepted patterns are never altere
       guard ev.whole is Some(whole) && cycle.contains(whole.begin) else {
         continue
       }
-      if target.to_int64() % whole.begin.den != 0L {
+      if target.to_int64() % whole.begin.denominator() != 0L {
         all_on_grid = false
       }
       expected_onsets.push((whole.begin, ev.value))
@@ -571,7 +571,7 @@ test "prop: off-grid patterns are refused and accepted patterns are never altere
       }
       Err(@scheduler.StepCompileError::OffGridOnset(onset)) => {
         assert_false(all_on_grid)
-        assert_true(target.to_int64() % onset.den != 0L)
+        assert_true(target.to_int64() % onset.denominator() != 0L)
       }
       Err(_) => fail("unexpected compile error")
     }

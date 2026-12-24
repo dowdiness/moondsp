@@ -91,12 +91,10 @@ pub fn[C] SectionOccurrence::checked_shift(
   self : SectionOccurrence[C],
   offset : @time.Rational,
 ) -> SectionOccurrence[C]? {
-  guard offset.num != 0L else { return Some(self) }
-  guard self.start().checked_add(offset) is Some(start) &&
-    start.num >= 0L &&
-    self.ends_at().checked_add(offset) is Some(end_) else {
-    return None
-  }
+  guard !offset.is_zero() else { return Some(self) }
+  let start = self.start().add_checked(offset) catch { _ => return None }
+  guard !start.is_negative() else { return None }
+  let end_ = self.ends_at().add_checked(offset) catch { _ => return None }
   Some({ ..self, span: @pattern.TimeSpan(start, end_), })
 }
 
@@ -154,8 +152,8 @@ pub fn[C] Song::Song(
     }
     ids[id] = true
     let start = part.start.unwrap_or(cursor)
-    guard start.checked_add(part.section.duration()) is Some(end_) else {
-      raise DurationOverflow
+    let end_ = start.add_checked(part.section.duration()) catch {
+      _ => raise DurationOverflow
     }
     occurrences.push({
       id: part.id,
@@ -236,7 +234,7 @@ pub fn[C] Song::solo(self : Song[C], id : @identity.OccurrenceId) -> Song[C]? {
 /// The song time no occurrence covers, earliest first.
 pub fn[C] Song::gap_spans(self : Song[C]) -> Array[@pattern.TimeSpan] {
   let spans = self.occurrences.map(occurrence => occurrence.span)
-  spans.sort_by((left, right) => left.begin.compare(right.begin))
+  spans.sort_by((left, right) => Compare::compare(left.begin, right.begin))
   let result : Array[@pattern.TimeSpan] = []
   let mut cursor = @time.Rational::from_int(0)
   for span in spans {

@@ -8,5 +8,5 @@ test "a cycle count refuses nonpositive values and preserves exact whole cycles"
     }
   }
   let longest = @time.CycleCount(2147483647)
-  assert_eq(longest.span(), @time.Rational(2147483647L, 1L))
+  assert_eq(longest.to_rational(), @time.Rational::from_int64(2147483647L))
 }

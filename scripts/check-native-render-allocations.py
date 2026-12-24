@@ -78,6 +78,15 @@ TYPES = (
         ("6Rhythm6euclid", "6Rhythm14euclid_2einner"),
     ),
     ("6random", "12RandomStream", ()),
+    (
+        "4time",
+        "8Rational",
+        (
+            "8Rational6output",
+            "8Rational10to__string",
+            "8Rational8to__repr",
+        ),
+    ),
 )
 METHODS = (
     "begin__block",
@@ -178,6 +187,15 @@ REQUIRED_BY_TYPE = (
     ("3dsp", "12StepSmoother", ("tick",)),
     ("3dsp", "4Ramp", ("tick", "set__target")),
     ("10hit__voice", "8HitVoice", ("strike", "tick", "render")),
+    (
+        "4time",
+        "8Rational",
+        (
+            "Rational", "floor", "ceil", "reciprocal", "lcm", "checked",
+            "add__checked", "sub__checked", "mul__checked", "div__checked",
+            "neg__checked", "reciprocal__checked",
+        ),
+    ),
 )
 
 NON_ALLOCATING = {
@@ -190,6 +208,7 @@ NON_ALLOCATING = {
     # Counts bits, with __builtin_popcount where the C compiler has it.
     "moonbit_popcnt32",
     "moonbit_panic",
+    "moonbit_ctz64",
     "moonbit_incref",
     "moonbit_decref",
     "moonbit_incref_cycle_free",
@@ -260,6 +279,13 @@ def main():
         if not any(name.endswith(payload) for name in live_edits):
             sys.exit(f"{PACKAGE}: missing play_edits caller for {payload}")
     roots.extend(live_edits)
+    rational_probes = [
+        name for name in functions
+        if name.endswith("27native__render__allocations15probe__rational")
+    ]
+    if len(rational_probes) != 1:
+        sys.exit(f"{PACKAGE}: missing probe_rational caller")
+    roots.extend(rational_probes)
     missing = [m for m in REQUIRED if m not in found_names]
     missing += [
         f"{pkg}::{owner}::{name}"
@@ -279,7 +305,7 @@ def main():
           f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
           "BandLimitedOscillator, FractionalDelayLine, Adsr, Biquad, Oscillator, PhaseStep, "
-          "StepSmoother, Ramp, HitVoice, Rhythm and RandomStream functions")
+          "StepSmoother, Ramp, HitVoice, Rhythm, RandomStream and Rational functions")
 
 
 def audit(functions, aliases, roots, allowed, label):

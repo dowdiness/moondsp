@@ -28,7 +28,7 @@ test "bench/pattern-time/rational-identities" (b : @bench.T) {
     let mut checksum = 0L
     for i in 0..<values.length() {
       let value = values[i] + zeros[i]
-      checksum += value.num + value.den
+      checksum += value.numerator() + value.denominator()
     }
     b.keep(checksum)
   })
@@ -36,7 +36,7 @@ test "bench/pattern-time/rational-identities" (b : @bench.T) {
     let mut checksum = 0L
     for i in 0..<values.length() {
       let value = values[i] - zeros[i]
-      checksum += value.num + value.den
+      checksum += value.numerator() + value.denominator()
     }
     b.keep(checksum)
   })
@@ -44,7 +44,7 @@ test "bench/pattern-time/rational-identities" (b : @bench.T) {
     let mut checksum = 0L
     for i in 0..<values.length() {
       let value = values[i] * ones[i]
-      checksum += value.num + value.den
+      checksum += value.numerator() + value.denominator()
     }
     b.keep(checksum)
   })
@@ -52,7 +52,7 @@ test "bench/pattern-time/rational-identities" (b : @bench.T) {
     let mut checksum = 0L
     for i in 0..<values.length() {
       let value = values[i] / ones[i]
-      checksum += value.num + value.den
+      checksum += value.numerator() + value.denominator()
     }
     b.keep(checksum)
   })
@@ -60,7 +60,7 @@ test "bench/pattern-time/rational-identities" (b : @bench.T) {
     let mut checksum = 0L
     for i in 0..<values.length() {
       let value = values[i] + other_values[i]
-      checksum += value.num + value.den
+      checksum += value.numerator() + value.denominator()
     }
     b.keep(checksum)
   })
@@ -68,7 +68,7 @@ test "bench/pattern-time/rational-identities" (b : @bench.T) {
     let mut checksum = 0L
     for i in 0..<values.length() {
       let value = values[i] * other_values[i]
-      checksum += value.num + value.den
+      checksum += value.numerator() + value.denominator()
     }
     b.keep(checksum)
   })
@@ -120,7 +120,7 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
     let mut checksum = 0L
     for span in spans {
       let shifted = try! span.shift(zero)
-      checksum += shifted.begin.num + shifted.end_.num
+      checksum += shifted.begin.numerator() + shifted.end_.numerator()
     }
     b.keep(checksum)
   })
@@ -128,7 +128,7 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
     let mut checksum = 0L
     for span in spans {
       let shifted = try! span.shift(offset)
-      checksum += shifted.begin.num + shifted.end_.num
+      checksum += shifted.begin.numerator() + shifted.end_.numerator()
     }
     b.keep(checksum)
   })
@@ -136,9 +136,9 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
     let mut checksum = 0L
     for event in events {
       let shifted = try! event.shift(zero)
-      checksum += shifted.part.begin.num
+      checksum += shifted.part.begin.numerator()
       match shifted.whole {
-        Some(whole) => checksum += whole.end_.num
+        Some(whole) => checksum += whole.end_.numerator()
         None => ()
       }
     }
@@ -148,9 +148,9 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
     let mut checksum = 0L
     for event in events {
       let shifted = try! event.shift(offset)
-      checksum += shifted.part.begin.num
+      checksum += shifted.part.begin.numerator()
       match shifted.whole {
-        Some(whole) => checksum += whole.end_.num
+        Some(whole) => checksum += whole.end_.numerator()
         None => ()
       }
     }
@@ -160,7 +160,7 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
     let mut checksum = 0L
     for i in 0..<spans.length() {
       match spans[i].intersect(containers[i]) {
-        Some(span) => checksum += span.begin.num + span.end_.num
+        Some(span) => checksum += span.begin.numerator() + span.end_.numerator()
         None => ()
       }
     }
@@ -170,7 +170,7 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
     let mut checksum = 0L
     for i in 0..<spans.length() {
       match spans[i].intersect(overlaps[i]) {
-        Some(span) => checksum += span.begin.num + span.end_.num
+        Some(span) => checksum += span.begin.numerator() + span.end_.numerator()
         None => ()
       }
     }

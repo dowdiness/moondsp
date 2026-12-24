@@ -183,7 +183,7 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
   make_pat(
     (arc, out) => {
       let mut cycle_n = arc.begin.floor()
-      while arc.end_.compare_fraction(cycle_n, 1L) > 0 {
+      while arc.end_ > @time.Rational::from_int64(cycle_n) {
         let next_cycle = cycle_n + 1L
         let whole = TimeSpan(
           @time.Rational(cycle_n, 1L),
@@ -254,7 +254,7 @@ pub fn[A] Pat::fast(self : Pat[A], scale : TimeScale) -> Pat[A] {
     self.metadata.scope,
     transformed_signature(
       self.entry_signature(),
-      "fast:\{scale.factor.num}:\{scale.factor.den}",
+      "fast:\{scale.factor.numerator()}:\{scale.factor.denominator()}",
     ),
     repeat_period=map.period(self.metadata.repeat_period),
   )

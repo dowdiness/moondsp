@@ -62,8 +62,8 @@ fn query_window(
   lo : @time.Rational,
   hi : @time.Rational,
 ) -> Unit {
-  let a = @build.position(lo.num, lo.den)
-  let b = @build.position(hi.num, hi.den)
+  let a = @build.position(lo.numerator(), lo.denominator())
+  let b = @build.position(hi.numerator(), hi.denominator())
   @fixture.query_entry(
     query,
     @build.material(score.program, part),
@@ -137,8 +137,13 @@ fn check_window(
           @build.components(actual),
           (
             t.floor(),
-            t.num % t.den + (if t.num % t.den < 0L { t.den } else { 0L }),
-            t.den,
+            t.numerator() % t.denominator() +
+            (if t.numerator() % t.denominator() < 0L {
+              t.denominator()
+            } else {
+              0L
+            }),
+            t.denominator(),
           ),
         )
       }

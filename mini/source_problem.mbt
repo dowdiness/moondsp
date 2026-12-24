@@ -177,8 +177,8 @@ pub fn CycleWindow::cycles(start : Int32, end : Int32) -> CycleWindow {
 /// Where the window falls, widened to whole cycles; `to_json` keeps the
 /// exact ends.
 pub impl Show for CycleWindow with fn output(self, logger) {
-  let last = if self.end.den == 1L {
-    self.end.num
+  let last = if self.end.denominator() == 1L {
+    self.end.numerator()
   } else {
     self.end.floor() + 1L
   }
@@ -309,10 +309,10 @@ fn format_ratio(used : Double, limit : Double) -> String? {
 
 ///|
 fn format_cycle(value : @time.Rational) -> String {
-  if value.den == 1L {
-    value.num.to_string()
+  if value.denominator() == 1L {
+    value.numerator().to_string()
   } else {
-    "\{value.num}/\{value.den}"
+    "\{value.numerator()}/\{value.denominator()}"
   }
 }
 

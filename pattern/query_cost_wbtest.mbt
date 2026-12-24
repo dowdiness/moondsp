@@ -257,14 +257,15 @@ fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
       let mut start = origin
       while start < origin + @time.Rational(2L, 1L) {
         let arc = TimeSpan(start, start + width)
-        let cost = if start.den == 1L { from_start } else { anywhere }
+        let cost = if start.denominator() == 1L { from_start } else { anywhere }
         // The query's times over their common denominator, as every time
         // derived from both ends is, reaching to the end of their cycle.
-        let common = arc.begin.den /
-          @clock_grid.gcd(arc.begin.den, arc.end_.den) *
-          arc.end_.den
-        let own = ((arc.begin.num.abs() * (common / arc.begin.den)).max(
-          arc.end_.num.abs() * (common / arc.end_.den),
+        let common = arc.begin.denominator() /
+          @clock_grid.gcd(arc.begin.denominator(), arc.end_.denominator()) *
+          arc.end_.denominator()
+        let own = ((arc.begin.numerator().abs() *
+        (common / arc.begin.denominator())).max(
+          arc.end_.numerator().abs() * (common / arc.end_.denominator()),
         ) +
         common).to_double()
         for path in paths {
@@ -279,7 +280,7 @@ fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
             depth > cost.depth ||
             growth > cost.magnitude {
             println(
-              "over bound at \{arc.begin.num}/\{arc.begin.den} width \{w}: " +
+              "over bound at \{arc.begin.numerator()}/\{arc.begin.denominator()} width \{w}: " +
               "events \{events} > \{cost.events} or work \{work} > \{cost.work} " +
               "or depth \{depth} > \{cost.depth} or growth \{growth} > \{cost.magnitude}",
             )

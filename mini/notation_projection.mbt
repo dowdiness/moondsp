@@ -220,7 +220,7 @@ fn[W] project_notation(
   let doc = expr.to_doc() catch { error => raise lowering(error) }
   let pattern = doc.lower().pat() catch { error => raise lowering(error) }
   guard pattern.entry_period() is Some(period) &&
-    period.cycles().num.to_double().max(1.0) is span &&
+    period.cycles().numerator().to_double().max(1.0) is span &&
     span <= 16.0 else {
     raise OverLimit(EntryPeriod)
   }

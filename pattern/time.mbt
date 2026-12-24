@@ -28,10 +28,9 @@ pub fn TimeSpan::TimeSpan(
 
 ///|
 pub fn TimeSpan::duration(self : TimeSpan) -> @time.Rational raise QueryError {
-  guard self.end_.checked_sub(self.begin) is Some(duration) else {
-    raise TimeOverflow
+  self.end_.sub_checked(self.begin) catch {
+    _ => raise TimeOverflow
   }
-  duration
 }
 
 ///|
@@ -71,7 +70,7 @@ pub fn Placement::Placement(
 
 ///|
 fn Placement::is_identity(self : Placement) -> Bool {
-  self.origin.num == 0L && self.rate.factor.num == self.rate.factor.den
+  self.origin.is_zero() && self.rate.factor == @time.Rational::one()
 }
 
 ///|
@@ -151,7 +150,7 @@ pub fn TimeSpan::whole_cycles(self : TimeSpan) -> Array[TimeSpan] {
   let mut cycle_start = @time.Rational(self.begin.floor(), 1L)
   while cycle_start < self.end_ {
     // The loop bound proves the next integer fits.
-    let cycle_end = @time.Rational(cycle_start.num + 1L, 1L)
+    let cycle_end = @time.Rational::from_int64(cycle_start.numerator() + 1L)
     let arc = TimeSpan(cycle_start, cycle_end)
     match arc.intersect(self) {
       Some(intersection) => result.push(intersection)

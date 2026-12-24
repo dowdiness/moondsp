@@ -4,148 +4,128 @@ fn r(num : Int32, den : Int32) -> @time.Rational {
 }
 
 ///|
-test "simplification: 6/4 -> 3/2" {
-  let rat = r(6, 4)
-  inspect(
-    rat,
-    content=(
-      #|{ num: 3, den: 2 }
-    ),
+test "simplification and human-readable Show formatting" {
+  inspect(r(6, 4), content="3/2")
+  inspect(r(2, 4), content="1/2")
+  inspect(@time.Rational(3L, -4L), content="-3/4")
+  inspect(@time.Rational(-3L, -4L), content="3/4")
+  inspect(@time.Rational::zero(), content="0")
+  inspect(@time.Rational::one(), content="1")
+  inspect(@time.Rational::from_int(5), content="5")
+  inspect(@time.Rational::from_int64(-12L), content="-12")
+}
+
+///|
+test "operators: +, -, *, /, unary -" {
+  inspect(r(1, 2) + r(1, 3), content="5/6")
+  inspect(r(3, 4) - r(1, 4), content="1/2")
+  inspect(r(2, 3) * r(3, 4), content="1/2")
+  inspect(r(3, 4) / r(3, 2), content="1/2")
+  inspect(-r(3, 4), content="-3/4")
+  inspect(-r(-3, 4), content="3/4")
+  inspect(-@time.Rational::zero(), content="0")
+}
+
+///|
+test "predicates, accessors, abs, reciprocal, floor, ceil" {
+  let neg = r(-7, 4)
+  assert_eq(neg.numerator(), -7L)
+  assert_eq(neg.denominator(), 4L)
+  assert_true(neg.is_negative())
+  assert_false(neg.is_positive())
+  assert_false(neg.is_zero())
+  assert_false(neg.is_integer())
+  inspect(neg.abs(), content="7/4")
+  inspect(neg.reciprocal(), content="-4/7")
+  assert_eq(neg.floor(), -2L)
+  assert_eq(neg.ceil(), -1L)
+
+  let pos = r(7, 4)
+  assert_true(pos.is_positive())
+  assert_eq(pos.floor(), 1L)
+  assert_eq(pos.ceil(), 2L)
+
+  let exact_neg = r(-4, 4)
+  assert_true(exact_neg.is_integer())
+  assert_eq(exact_neg.floor(), -1L)
+  assert_eq(exact_neg.ceil(), -1L)
+
+  let zero = @time.Rational::zero()
+  assert_true(zero.is_zero())
+  assert_true(zero.is_integer())
+  assert_eq(zero.floor(), 0L)
+  assert_eq(zero.ceil(), 0L)
+  inspect(r(1, 4).to_double(), content="0.25")
+}
+
+///|
+fn assert_rational_error(
+  f : () -> @time.Rational raise @time.RationalError,
+  expected : @time.RationalError,
+) -> Unit raise {
+  let mut actual : @time.RationalError? = None
+  let _ = f() catch {
+    e => {
+      actual = Some(e)
+      @time.Rational::zero()
+    }
+  }
+  assert_eq(actual, Some(expected))
+}
+
+///|
+fn capture_rational_option(
+  f : () -> @time.Rational raise @time.RationalError,
+) -> @time.Rational? {
+  Some(f()) catch {
+    _ => None
+  }
+}
+
+///|
+test "checked construction and arithmetic distinguish DivisionByZero and Overflow" {
+  assert_rational_error(
+    () => @time.Rational::checked(1L, 0L),
+    @time.DivisionByZero,
+  )
+  assert_rational_error(
+    () => @time.Rational::checked(1L, -9223372036854775808L),
+    @time.Overflow,
+  )
+  assert_rational_error(
+    () => @time.Rational::one().div_checked(@time.Rational::zero()),
+    @time.DivisionByZero,
+  )
+  assert_rational_error(
+    () => @time.Rational::zero().reciprocal_checked(),
+    @time.DivisionByZero,
+  )
+  assert_rational_error(
+    () => @time.Rational::from_int64(-9223372036854775808L).neg_checked(),
+    @time.Overflow,
+  )
+  assert_rational_error(
+    () => @time.Rational::from_int64(-9223372036854775808L).reciprocal_checked(),
+    @time.Overflow,
+  )
+  assert_rational_error(
+    () => {
+      @time.Rational::from_int64(9223372036854775807L).add_checked(
+        @time.Rational::one(),
+      )
+    },
+    @time.Overflow,
   )
 }
 
 ///|
-test "simplification: 2/4 -> 1/2" {
-  let rat = r(2, 4)
-  inspect(
-    rat,
-    content=(
-      #|{ num: 1, den: 2 }
-    ),
-  )
-}
-
-///|
-test "negative denominator normalization" {
-  let rat = @time.Rational(3L, -4L)
-  inspect(
-    rat,
-    content=(
-      #|{ num: -3, den: 4 }
-    ),
-  )
-}
-
-///|
-test "negative denominator normalization: -3/-4 -> 3/4" {
-  let rat = @time.Rational(-3L, -4L)
-  inspect(
-    rat,
-    content=(
-      #|{ num: 3, den: 4 }
-    ),
-  )
-}
-
-///|
-test "add: 1/2 + 1/3 = 5/6" {
-  let result = r(1, 2) + r(1, 3)
-  inspect(
-    result,
-    content=(
-      #|{ num: 5, den: 6 }
-    ),
-  )
-}
-
-///|
-test "sub: 3/4 - 1/4 = 1/2" {
-  let result = r(3, 4) - r(1, 4)
-  inspect(
-    result,
-    content=(
-      #|{ num: 1, den: 2 }
-    ),
-  )
-}
-
-///|
-test "mul: 2/3 * 3/4 = 1/2" {
-  let result = r(2, 3) * r(3, 4)
-  inspect(
-    result,
-    content=(
-      #|{ num: 1, den: 2 }
-    ),
-  )
-}
-
-///|
-test "div: 3/4 / 3/2 = 1/2" {
-  let result = r(3, 4) / r(3, 2)
-  inspect(
-    result,
-    content=(
-      #|{ num: 1, den: 2 }
-    ),
-  )
-}
-
-///|
-test "compare: 1/2 < 2/3" {
+test "compare: 1/2 < 2/3 and 2/4 == 1/2" {
   let a = r(1, 2)
   let b = r(2, 3)
   assert_true(a < b)
   assert_true(b > a)
-}
-
-///|
-test "compare: 2/4 == 1/2" {
-  let a = r(2, 4)
-  let b = r(1, 2)
-  assert_true(a == b)
-  assert_true(a.compare(b) == 0)
-}
-
-///|
-test "floor: positive 7/4 = 1" {
-  let result = r(7, 4).floor()
-  inspect(result, content="1")
-}
-
-///|
-test "floor: positive exact 4/2 = 2" {
-  let result = r(4, 2).floor()
-  inspect(result, content="2")
-}
-
-///|
-test "floor: negative -7/4 = -2" {
-  let result = r(-7, 4).floor()
-  inspect(result, content="-2")
-}
-
-///|
-test "floor: negative -4/4 = -1" {
-  let result = r(-4, 4).floor()
-  inspect(result, content="-1")
-}
-
-///|
-test "from_int: 5 -> 5/1" {
-  let rat = @time.Rational::from_int(5)
-  inspect(
-    rat,
-    content=(
-      #|{ num: 5, den: 1 }
-    ),
-  )
-}
-
-///|
-test "to_double: 1/4 = 0.25" {
-  let d = r(1, 4).to_double()
-  inspect(d, content="0.25")
+  assert_true(r(2, 4) == a)
+  assert_eq(Compare::compare(r(2, 4), a), 0)
 }
 
 ///|
@@ -161,24 +141,57 @@ test "large clock fractions cancel shared factors before arithmetic" {
   assert_true(a + a == @time.Rational(n * 2L, d))
   assert_true(a - @time.Rational(-n, d) == @time.Rational(n * 2L, d))
   assert_true(a * @time.Rational(d, 7L) == @time.Rational(n, 7L))
-  assert_true(a / @time.Rational(1L, d) == @time.Rational(n, 1L))
+  assert_true(a / @time.Rational(1L, d) == @time.Rational::from_int64(n))
 }
 
 ///|
 test "comparison and floor do not overflow intermediate products" {
-  let n = 9223372036854775807L
-  let a = @time.Rational(n, 3L)
-  let b = @time.Rational(n, 4L)
+  let min_i64 = -9223372036854775808L
+  let max_i64 = 9223372036854775807L
+  let a = @time.Rational(max_i64, 3L)
+  let b = @time.Rational(max_i64, 4L)
   assert_true(a > b)
-  assert_true(@time.Rational(-n, 3L) < @time.Rational(-n, 4L))
-  assert_eq(@time.Rational(-n, 3L).floor(), -3074457345618258603L)
+  assert_true(@time.Rational(-max_i64, 3L) < @time.Rational(-max_i64, 4L))
+  assert_eq(@time.Rational(-max_i64, 3L).floor(), -3074457345618258603L)
+  assert_eq(
+    Compare::compare(
+      @time.Rational::from_int64(min_i64),
+      @time.Rational(min_i64, 2L),
+    ),
+    -1,
+  )
+  assert_eq(
+    Compare::compare(@time.Rational(min_i64, 3L), @time.Rational(min_i64, 5L)),
+    -1,
+  )
+  assert_eq(
+    Compare::compare(
+      @time.Rational(min_i64, max_i64),
+      @time.Rational::from_int64(-1L),
+    ),
+    -1,
+  )
+  assert_eq(
+    Compare::compare(
+      @time.Rational(min_i64, max_i64),
+      @time.Rational(min_i64 + 1L, max_i64 - 1L),
+    ),
+    1,
+  )
+  assert_eq(
+    Compare::compare(
+      @time.Rational(max_i64, max_i64 - 1L),
+      @time.Rational::one(),
+    ),
+    1,
+  )
 }
 
 ///|
 test "rational identities preserve large negative normalized values" {
   let value = @time.Rational(-9223372036854775807L, 7L)
-  let zero = @time.Rational::from_int(0)
-  let one = @time.Rational::from_int(1)
+  let zero = @time.Rational::zero()
+  let one = @time.Rational::one()
   assert_true(value + zero == value)
   assert_true(value - zero == value)
   assert_true(value * one == value)
@@ -188,7 +201,7 @@ test "rational identities preserve large negative normalized values" {
 
 ///|
 test "panic division by zero rational" {
-  ignore(@time.Rational::from_int(3) / @time.Rational::from_int(0))
+  ignore(@time.Rational::from_int(3) / @time.Rational::zero())
 }
 
 ///|
@@ -206,7 +219,7 @@ impl @cqc.Arbitrary for SmallRational with fn arbitrary(size, rs) {
 
 ///|
 impl @cqc.Shrink for SmallRational with fn shrink(self) {
-  @cqc.Shrink::shrink((self.0.num, self.0.den))
+  @cqc.Shrink::shrink((self.0.numerator(), self.0.denominator()))
   .filter(t => t.1 >= 1L)
   .map(t => SmallRational(@time.Rational(t.0, t.1)))
 }
@@ -224,9 +237,9 @@ test "Rational::lcm returns None for zero or negative fractions" {
     let mut a = x
     let mut b = y
     while b != 0L {
-      let r = a % b
+      let rem = a % b
       a = b
-      b = r
+      b = rem
     }
     a
   }
@@ -235,24 +248,27 @@ test "Rational::lcm returns None for zero or negative fractions" {
     (p : SmallRationalPair) => {
       let a = p.a.0
       let b = p.b.0
-      if a.num <= 0L || b.num <= 0L {
-        assert_eq(a.lcm(b), None)
+      if !a.is_positive() || !b.is_positive() {
+        assert_rational_error(() => a.lcm(b), @time.NonPositive)
       } else {
-        guard a.lcm(b) is Some(l) else { fail("expected Some(lcm)") }
-        assert_true(l.num > 0L)
+        let l = a.lcm(b)
+        assert_true(l.is_positive())
         let qa = l / a
         let qb = l / b
-        assert_eq(qa.den, 1L)
-        assert_eq(qb.den, 1L)
-        assert_eq(gcd_i64(qa.num, qb.num), 1L)
+        assert_true(qa.is_integer())
+        assert_true(qb.is_integer())
+        assert_eq(gcd_i64(qa.numerator(), qb.numerator()), 1L)
       }
       true
     },
     observe=p => {
       [
-        @cqc.classify(p.a.0.num == 0L || p.b.0.num == 0L, "zero"),
-        @cqc.classify(p.a.0.num < 0L || p.b.0.num < 0L, "negative"),
-        @cqc.classify(p.a.0.num > 0L && p.b.0.num > 0L, "both positive"),
+        @cqc.classify(p.a.0.is_zero() || p.b.0.is_zero(), "zero"),
+        @cqc.classify(p.a.0.is_negative() || p.b.0.is_negative(), "negative"),
+        @cqc.classify(
+          p.a.0.is_positive() && p.b.0.is_positive(),
+          "both positive",
+        ),
       ]
     },
     count=100,
@@ -312,8 +328,8 @@ test "Rational gcd handles Int64::min_value safely" {
           big_to_rational(@bigint.BigInt::from_int64(num), min_big),
         )
       }
-      assert_eq(@time.Rational(0L, min_val), @time.Rational(0L, 1L))
-      assert_eq(@time.Rational(min_val, min_val), @time.Rational(1L, 1L))
+      assert_eq(@time.Rational(0L, min_val), @time.Rational::zero())
+      assert_eq(@time.Rational(min_val, min_val), @time.Rational::one())
       true
     },
     observe=c => {
@@ -343,27 +359,36 @@ test "panic Rational(Int64::min_value, -1) overflow" {
 
 ///|
 test "panic Rational division by Int64::min_value overflow" {
-  ignore(@time.Rational(1L, 1L) / @time.Rational(-9223372036854775808L, 1L))
+  ignore(
+    @time.Rational::one() / @time.Rational::from_int64(-9223372036854775808L),
+  )
 }
 
 ///|
 test "panic Rational division Int64::min_value by -1 overflow" {
-  ignore(@time.Rational(-9223372036854775808L, 1L) / @time.Rational(-1L, 1L))
+  ignore(
+    @time.Rational::from_int64(-9223372036854775808L) /
+    @time.Rational::from_int64(-1L),
+  )
 }
 
 ///|
 test "panic Rational add overflow" {
-  ignore(@time.Rational(9223372036854775807L, 1L) + r(1, 1))
+  ignore(
+    @time.Rational::from_int64(9223372036854775807L) + @time.Rational::one(),
+  )
 }
 
 ///|
 test "panic Rational sub overflow" {
-  ignore(@time.Rational(-9223372036854775808L, 1L) - r(1, 1))
+  ignore(
+    @time.Rational::from_int64(-9223372036854775808L) - @time.Rational::one(),
+  )
 }
 
 ///|
 test "panic Rational mul overflow" {
-  ignore(@time.Rational(9223372036854775807L, 1L) * r(2, 1))
+  ignore(@time.Rational::from_int64(9223372036854775807L) * r(2, 1))
 }
 
 ///|
@@ -388,7 +413,7 @@ fn big_to_rational(
   guard den != zero else { return None }
   let (n, d) = if den < zero { (-num, -den) } else { (num, den) }
   if n == zero {
-    return Some(@time.Rational::from_int(0))
+    return Some(@time.Rational::zero())
   }
   let g = big_gcd_signed(n, d)
   let rn = n / g
@@ -421,80 +446,33 @@ fn pick_rational(seed_n : Int32, seed_d : Int32) -> @time.Rational {
 }
 
 ///|
-test "prop: checked Rational arithmetic matches exact BigInt model" {
+test "prop: checked Rational arithmetic and comparison match exact BigInt model" {
   @qc.quick_check_fn(
     fn(inputs : (Int32, Int32, Int32, Int32)) {
       let (an, ad, bn, bd) = inputs
       let a = pick_rational(an, ad)
       let b = pick_rational(bn, bd)
-      let ba_n = @bigint.BigInt::from_int64(a.num)
-      let ba_d = @bigint.BigInt::from_int64(a.den)
-      let bb_n = @bigint.BigInt::from_int64(b.num)
-      let bb_d = @bigint.BigInt::from_int64(b.den)
+      let ba_n = @bigint.BigInt::from_int64(a.numerator())
+      let ba_d = @bigint.BigInt::from_int64(a.denominator())
+      let bb_n = @bigint.BigInt::from_int64(b.numerator())
+      let bb_d = @bigint.BigInt::from_int64(b.denominator())
 
       let expected_add = big_to_rational(ba_n * bb_d + bb_n * ba_d, ba_d * bb_d)
       let expected_sub = big_to_rational(ba_n * bb_d - bb_n * ba_d, ba_d * bb_d)
       let expected_mul = big_to_rational(ba_n * bb_n, ba_d * bb_d)
       let expected_div = big_to_rational(ba_n * bb_d, ba_d * bb_n)
       let expected_neg = big_to_rational(-ba_n, ba_d)
+      let expected_recip = big_to_rational(ba_d, ba_n)
+      let expected_cmp = (ba_n * bb_d).compare(bb_n * ba_d)
 
-      a.checked_add(b) == expected_add &&
-      a.checked_sub(b) == expected_sub &&
-      a.checked_mul(b) == expected_mul &&
-      a.checked_div(b) == expected_div &&
-      a.checked_neg() == expected_neg
+      capture_rational_option(() => a.add_checked(b)) == expected_add &&
+      capture_rational_option(() => a.sub_checked(b)) == expected_sub &&
+      capture_rational_option(() => a.mul_checked(b)) == expected_mul &&
+      capture_rational_option(() => a.div_checked(b)) == expected_div &&
+      capture_rational_option(() => a.neg_checked()) == expected_neg &&
+      capture_rational_option(() => a.reciprocal_checked()) == expected_recip &&
+      Compare::compare(a, b) == expected_cmp
     },
     max_success=2000,
   )
-}
-
-///|
-test "Rational::compare_fraction matches Rational::compare across signs and unreduced fractions" {
-  let cases : Array[(@time.Rational, Int64, Int64)] = [
-    (@time.Rational(0L, 1L), 0L, 1L),
-    (@time.Rational(0L, 1L), 0L, 48000L),
-    (@time.Rational(1L, 2L), 2L, 4L),
-    (@time.Rational(1L, 2L), 3L, 6L),
-    (@time.Rational(1L, 2L), 5L, 11L),
-    (@time.Rational(1L, 2L), 6L, 11L),
-    (@time.Rational(-3L, 4L), -6L, 8L),
-    (@time.Rational(-3L, 4L), -5L, 8L),
-    (@time.Rational(-3L, 4L), -7L, 8L),
-    (@time.Rational(123456789L, 48000L), 123456789L, 48000L),
-    (@time.Rational(123456789L, 48000L), 123456790L, 48000L),
-    (@time.Rational(123456789L, 48000L), 123456788L, 48000L),
-  ]
-  for (r, num, den) in cases {
-    assert_eq(r.compare_fraction(num, den), r.compare(@time.Rational(num, den)))
-  }
-}
-
-///|
-test "Rational::compare_fraction handles Int64 extremes without overflow" {
-  let min_i64 = -9223372036854775808L
-  let max_i64 = 9223372036854775807L
-  assert_eq(@time.Rational(min_i64, 1L).compare_fraction(min_i64, 1L), 0)
-  assert_eq(@time.Rational(min_i64, 1L).compare_fraction(min_i64, 2L), -1)
-  assert_eq(@time.Rational(min_i64, 2L).compare_fraction(min_i64, 1L), 1)
-  assert_eq(@time.Rational(min_i64, 3L).compare_fraction(min_i64, 5L), -1)
-  assert_eq(@time.Rational(min_i64, max_i64).compare_fraction(-1L, 1L), -1)
-  assert_eq(
-    @time.Rational(min_i64, max_i64).compare_fraction(
-      min_i64 + 1L,
-      max_i64 - 1L,
-    ),
-    1,
-  )
-  assert_eq(@time.Rational(max_i64, 1L).compare_fraction(max_i64, 1L), 0)
-  assert_eq(@time.Rational(max_i64, max_i64 - 1L).compare_fraction(1L, 1L), 1)
-}
-
-///|
-test "panic Rational::compare_fraction rejects zero denominator" {
-  ignore(@time.Rational(1L, 2L).compare_fraction(1L, 0L))
-}
-
-///|
-test "panic Rational::compare_fraction rejects negative denominator" {
-  ignore(@time.Rational(1L, 2L).compare_fraction(1L, -2L))
 }
