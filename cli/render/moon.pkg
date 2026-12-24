@@ -18,6 +18,7 @@ import {
   "dowdiness/moondsp/transport",
   "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
+  "moonbitlang/core/int",
   "moonbitlang/core/math",
 }
 

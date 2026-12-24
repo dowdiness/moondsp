@@ -121,7 +121,7 @@ fn root_command() -> @argparse.Command {
           @argparse.FlagArg(
             "layers",
             long="layers",
-            about="Solo the referenced let patterns and report their levels and silence warnings.",
+            about="Report each used let's level before the mix, its sends, and where it is silent.",
           ),
         ],
         positionals=[file_argument()],

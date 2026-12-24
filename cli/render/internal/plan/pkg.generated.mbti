@@ -43,10 +43,12 @@ pub struct RenderSpec {
   repeats : Bool
   first_pass : ArrayView[PartRun]
   solos : ArrayView[@mini.Solo]
+  parts : ArrayView[@mini.PartOutline]
   // private fields
 }
 pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate, cycles? : @limits.Cycles, ending~ : @render.Ending, layers~ : Bool) -> Self raise BoundsError
-pub fn RenderSpec::silence_checks_for(Self, @mini.Solo) -> Iter[PartRun]
+pub fn RenderSpec::complete_runs(Self) -> Iter[PartRun]
+pub fn RenderSpec::repetitions(Self) -> Int32
 
 // Type aliases
 

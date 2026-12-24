@@ -141,7 +141,7 @@ with the same `ending` argument as `@render.audio`.
 Each call owns its player, so a nested render cannot replace the outer
 render's observer. Pass `on_onset_json` to receive each main-mix onset as
 a JSON string without the line ending. Omitting it skips event storage and
-serialization. The observer is removed before solos and on failure.
+serialization. The observer is removed when the render ends or fails.
 The result exposes read-only views of the samples, sections and layers.
 `RejectedNotes(count)` tells you how many notes the bank refused.
 `Unplayable(reason)` reports a playback fault.
@@ -211,16 +211,30 @@ allocating inside the render callback:
 
 Muted and zero-gain dispatches count. Rests do not. An onset says nothing
 about loudness, audibility, voice lifetime or release. The line count equals
-`stats.onsets`. `--layers` adds no solo triggers. `--normalize` requires
+`stats.onsets`, with or without `--layers`. `--normalize` requires
 `--out` and changes only the WAV samples.
 
 In the JSON render report, `frames` counts all stereo frames and
 `tail_frames` counts only the decay requested by `--tail` (zero for
 `--play-on` and the default). Every onset satisfies
 `0 <= sample < frames - tail_frames`, including notes rounded to the
-first frame of a new block. Section ranges and silence checks stop at
-that same boundary. Overall mix and solo levels include the decay, and
+first frame of a new block. Section ranges stop at that same boundary, and
+silence checks cover only the parts that end by it. A checked note is still
+measured for as long as the file records it. Overall mix and layer levels include the decay, and
 overall `notes_per_second` uses the full file duration.
+
+## Measure each layer
+
+`--layers` measures every used `let` while the score plays once. The WAV and
+the mix's stats are the same with and without it. `Player::observe_voices`
+gives a host the same audio: what each voice adds to the mix, after its gain,
+pan and ducking.
+
+In the JSON report, `layers[].before_mix` holds a layer's levels, brightness,
+onsets and `sections`. They exclude shared instrument bodies, the reverb, the
+delay and the master, so they do not add up to `stats`. `room` and `delay` are
+the layer's average sends, weighted by the energy of its notes, and `null` for
+a layer without sound. A report with these fields has `schema: 2`.
 
 The CLI drains events after each block of up to 128 frames. Mini admits at most 256
 events per query. The scheduler first dispatches any events that rounded up

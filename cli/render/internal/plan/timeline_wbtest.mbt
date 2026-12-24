@@ -1,4 +1,11 @@
 ///|
+/// The complete runs of the parts that use the solo at `index`.
+fn used_runs(spec : RenderSpec, index : Int32) -> Iter[PartRun] {
+  let solo = spec.solos[index]
+  spec.complete_runs().filter(run => solo.used_in(section=run.part.section))
+}
+
+///|
 test "planning derives repeated diagnostics and clipped limits from values alone" {
   let source =
     #|let quiet = s("~");
@@ -28,14 +35,12 @@ test "planning derives repeated diagnostics and clipped limits from values alone
       (0, quarter),
       (quarter, 3 * quarter),
     ])
-    let quiet = spec
-      .silence_checks_for(spec.solos[0])
+    let quiet = used_runs(spec, 0)
       .map(run => {
         (run.part.name, run.repetition, run.window.start, run.window.end)
       })
       .collect()
-    let loud = spec
-      .silence_checks_for(spec.solos[1])
+    let loud = used_runs(spec, 1)
       .map(run => (run.part.name, run.repetition))
       .collect()
     assert_eq(quiet, [
@@ -52,7 +57,7 @@ test "planning derives repeated diagnostics and clipped limits from values alone
       layers=true,
     )
     assert_eq(continued.window.frames, spec.window.frames)
-    let checks = continued.silence_checks_for(continued.solos[0])
+    let checks = used_runs(continued, 0)
     assert_eq(checks.map(run => run.repetition).collect(), [1L, 2L, 3L])
   }
 }
@@ -157,8 +162,7 @@ test "a part with no first-pass frames can have complete later runs" {
     layers=true,
   )
   assert_eq(spec.first_pass.map(run => run.part.name), ["pad"])
-  let runs = spec
-    .silence_checks_for(spec.solos[0])
+  let runs = used_runs(spec, 0)
     .take(2)
     .map(complete => {
       let { part, repetition, window, .. } = complete
@@ -166,5 +170,12 @@ test "a part with no first-pass frames can have complete later runs" {
     })
     .collect()
   assert_eq(runs, [("short", 2L, 6001, 6002), ("short", 6L, 30004, 30005)])
-  assert_true(spec.silence_checks_for(spec.solos[1]).next() is None)
+  // Sounds outside every `let` are judged like any layer.
+  assert_eq(
+    used_runs(spec, 1)
+    .take(2)
+    .map(run => (run.part.name, run.repetition))
+    .collect(),
+    [("pad", 1L), ("pad", 2L)],
+  )
 }

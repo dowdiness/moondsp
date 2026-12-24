@@ -377,31 +377,34 @@ p2#1 b     2.00     4.00   -14.3   -32.7        0     0.00    1086      2.0
 ```mooncram
 $ moondsp render --tail 0.5 --layers tests/cram/fixtures/two-layers.mini
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
-                 from       to    peak     RMS  clipped  silence  bright  notes/s
-all              0.00     4.50   -14.3   -35.1        0     0.00    1205      1.3
-p1#1 a           0.00     2.00   -18.7   -37.7        0     0.00    1746      1.0
-p2#1 b           2.00     4.00   -14.3   -32.7        0     0.00    1086      2.0
+                       from       to    peak     RMS  clipped  silence  bright  notes/s
+all                    0.00     4.50   -14.3   -35.1        0     0.00    1205      1.3
+p1#1 a                 0.00     2.00   -18.7   -37.7        0     0.00    1746      1.0
+p2#1 b                 2.00     4.00   -14.3   -32.7        0     0.00    1086      2.0
 
-RMS by layer  bright  notes/s     all    p1#1    p2#1
-kick            1746      1.0   -38.2   -37.7   -37.7
-keys             922      1.0   -38.1       -   -34.5
+RMS before the mix  bright  notes/s  room  delay     all    p1#1    p2#1
+kick                  1780      1.0  0.00   0.00   -38.2   -37.7   -37.7
+keys                   921      1.0  0.30   0.00   -38.1       -   -34.6
+Layer levels include gain, pan and ducking, but not room, delay or master.
 ```
 
-With `--layers`, unused `let`s are omitted. Each named solo plays only events that pass through that
-`let`, at their original times and with their original controls. `(rest)`
-plays events outside every `let`. The volume table measures what is audible in
-each part's first time window, including overlaps and decay from earlier notes.
+With `--layers`, unused `let`s are omitted. Each layer adds up the notes that
+pass through that `let` as the mix plays them, after gain, pan, ducking and
+voice stealing. `(rest)` holds the notes outside every `let`. Reverb, delay and
+master belong to no layer. `room` and `delay` show how much the layer sends,
+weighted by the energy of its notes, or `-` when it makes no sound.
+The level table measures each part's first time window, including overlaps and
+decay from earlier notes.
 It shows only the first repetition of a repeating song. The `all` row and
 column cover the whole render, including any extra decay after the score
 stops. Text table labels use `part_id#repetition`, with the display name
 alongside it when different. JSON `sections` rows and song warnings share
 the canonical `part_id` and one-based `repetition` fields.
-Silence warnings instead measure the named layer in a single playback of a
-part, isolated from other parts and repetitions. A referenced layer warns if
-none of that part's samples exceeds 1/32768 of full scale. Only parts with a
-nonempty frame range completely inside the played score are diagnosed. Indirect
-references and all-rest layers count as used. For a standalone pattern, the
-warning measures the solo up to the last frame where a note can start.
+Silence warnings instead follow the notes that a part starts, for as long as
+they sound. A layer used in a part warns if none of those notes exceeds
+-75 dBFS there. Only parts with a nonempty frame range completely inside the
+played score are diagnosed. Indirect references and all-rest layers count as
+used. A standalone pattern is judged as one part.
 
 A successful JSON render report always includes `warnings`, empty when there
 are none. The score's own warnings come first, as `check` reports them.

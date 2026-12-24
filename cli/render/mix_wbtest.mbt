@@ -64,8 +64,43 @@ fn rendered(
 ) -> Rendering raise {
   let cycles = cycles.map(n => Cycles(n))
   let job = prepare(text, sample_store(bank), cycles?, ending~, layers~)
-  let (samples, counts) = job.play(job.cue)
-  job.finish(samples, counts)
+  let performance = job.start()
+  defer performance.stop()
+  while performance.next_block() {
+    ()
+  }
+  performance.finish()
+}
+
+///|
+/// A dry layer that sounds alone measures what the mix would without it.
+fn assert_level(level : LayerLevel, stats : Stats) -> Unit raise {
+  assert_eq(level.frames, stats.frames)
+  assert_eq(level.onsets, stats.onsets)
+  assert_eq(level.leading_silence, stats.leading_silence)
+  // The mix rounds each sample to a Float, and a layer does not.
+  assert_true((level.peak - stats.peak).abs() < 2.4e-7)
+  assert_true((level.rms - stats.rms).abs() < 2.4e-7)
+}
+
+///|
+fn assert_layer(layer : Layer, reference : Rendering) -> Unit raise {
+  assert_level(layer.level, reference.stats)
+  assert_eq(layer.sections.length(), reference.sections.length())
+  for i, section in reference.sections {
+    assert_level(layer.sections[i], section.stats)
+  }
+  match (layer.brightness, reference.stats.brightness) {
+    (Some(a), Some(b)) => assert_true((a / b - 1.0).abs() < 1.0e-3)
+    (a, b) => assert_eq(a, b)
+  }
+}
+
+///|
+fn silent_warnings(rendering : Rendering) -> Array[String] {
+  rendering
+  .to_lines(path="test.mini", wav=None)
+  .filter(line => line.has_prefix("warning:"))
 }
 
 ///|
@@ -91,10 +126,12 @@ test "a release never turns the next part into a silent layer warning" {
   )
   assert_eq(ring.stats.onsets, 0)
   assert_eq(ring.sections.map(section => section.part), ["first"])
-  assert_true(ring.layers[0].silent_parts.is_empty())
+  assert_true(ring.layers[0].silent.is_empty())
   assert_eq(next.stats.onsets, 1)
   assert_eq(next.sections.map(section => section.part), ["first", "next"])
-  assert_eq(next.layers[0].silent_parts.map(run => run.part.name), ["next"])
+  assert_eq(next.layers[0].silent.map(run => run.map(run => run.part.name)), [
+    Some("next"),
+  ])
 }
 
 ///|
@@ -118,8 +155,8 @@ test "a release keeps the compiled gate, controls and effects without ducking on
   assert_true(ring.samples[48000:].any(s => s.abs() > 0.001))
   assert_true(ring.samples[:48000] == next.samples[:48000])
   assert_true(ring.samples[48000:] != next.samples[48000:])
-  assert_eq(ring.layers[0].stats, reference.stats)
-  assert_eq(ring.layers[1].stats.onsets, 0)
+  assert_eq(ring.layers[0].level.onsets, reference.stats.onsets)
+  assert_eq(ring.layers[1].level.onsets, 0)
   assert_eq(ring.stats.onsets, 2)
   assert_eq(next.stats.onsets, 3)
 }
@@ -560,11 +597,7 @@ test "prop: layer reports match independent solo songs without changing the mix"
           let expected = rendered(source, bank)
           let layer = report.layers[i]
           assert_eq(layer.name(), name)
-          @debug.assert_eq(layer.stats, expected.stats)
-          @debug.assert_eq(
-            layer.sections.map(s => s.stats),
-            expected.sections.map(s => s.stats),
-          )
+          assert_layer(layer, expected)
         }
       }
     },
@@ -593,11 +626,11 @@ test "render with layers reports group let declarations and active-part layer de
   let beat = r.layers[2]
   let keys = r.layers[3]
   assert_eq(beat.sections.length(), 2)
-  assert_true(beat.stats.onsets > 0)
-  assert_eq(keys.sections[0].stats.onsets, 0)
-  assert_eq(keys.sections[1].stats.onsets, 2)
+  assert_true(beat.level.onsets > 0)
+  assert_eq(keys.sections[0].onsets, 0)
+  assert_eq(keys.sections[1].onsets, 2)
   let text = r.to_lines(path="test.mini", wav=None).join("\n")
-  assert_true(text.contains("RMS by layer"))
+  assert_true(text.contains("RMS before the mix"))
   assert_true(text.contains("beat"))
   // keys plays 2 notes in p2 (1.0 s at 240 bpm) and is silent in p1 and tail:
   // text table should report its active-part 2.0 notes/s, not whole-song 2/2.5 = 0.8.
@@ -630,13 +663,11 @@ test "layer warnings distinguish silent uses from unused lets and an audible tai
     #|)
   let r = rendered(source, @bank.files(), cycles=1, layers=true)
   let ring = r.layers[0].sections[1]
-  assert_false(ring.referenced)
-  assert_eq(ring.stats.onsets, 0)
-  assert_true(ring.stats.peak > 1.0 / 32768.0)
-  assert_true(r.layers[1].sections[1].stats.onsets > 0)
-  assert_eq(r.layers[1].sections[1].stats.peak, 0.0)
-  assert_true(r.layers[2].sections[1].referenced)
-  assert_eq(r.layers[2].sections[1].stats.onsets, 0)
+  assert_eq(ring.onsets, 0)
+  assert_true(ring.peak > SILENCE)
+  assert_true(r.layers[1].sections[1].onsets > 0)
+  assert_eq(r.layers[1].sections[1].peak, 0.0)
+  assert_eq(r.layers[2].sections[1].onsets, 0)
   let text = r.to_lines(path="test.mini", wav=None).join("\n")
   assert_eq(text.split("\n").filter(l => l.has_prefix("warning:")).collect(), [
     "warning: layer 'muted' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
@@ -736,7 +767,7 @@ test "the table and warnings use the same identity for otherwise identical parts
 ///|
 test "warnings isolate overlapping and repeated parts by ID, not table window" {
   let source =
-    #|let hit = s("bd").room(1);
+    #|let hit = note("C4").s("pad").release(1);
     #|song(
     #|  bpm(480),
     #|  section("live", 1/4, hit),
@@ -755,9 +786,9 @@ test "warnings isolate overlapping and repeated parts by ID, not table window" {
   )
   // The volume table still includes the overlapping part and the prior tail.
   let layer = r.layers[0]
-  assert_eq(layer.sections[0].stats, layer.sections[1].stats)
-  assert_true(layer.sections[1].stats.peak > 1.0 / 32768.0)
-  assert_true(layer.sections[2].stats.peak > 1.0 / 32768.0)
+  assert_eq(layer.sections[0], layer.sections[1])
+  assert_true(layer.sections[1].peak > 1.0 / 32768.0)
+  assert_true(layer.sections[2].peak > 1.0 / 32768.0)
   guard r.to_json(path="test.mini", wav=None)
     is { "sections": Array(sections), "warnings": Array(warnings), .. } else {
     fail("expected section statistics and isolated warnings")
@@ -866,12 +897,8 @@ test "a solo keeps only its reference route, with enclosing transforms and repea
     is Some(isolated) else {
     fail("expected local solo")
   }
-  assert_eq(isolated.stats.onsets, 3)
-  @debug.assert_eq(isolated.stats, reference.stats)
-  @debug.assert_eq(
-    isolated.sections.map(s => s.stats),
-    reference.sections.map(s => s.stats),
-  )
+  assert_eq(isolated.level.onsets, 3)
+  assert_layer(isolated, reference)
 }
 
 ///|

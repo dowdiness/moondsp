@@ -1,58 +1,5 @@
 ///|
-fn measure_window(
-  window : @plan.FrameWindow,
-  samples : ArrayView[Float],
-  onsets : Int32,
-) -> Stats {
-  Stats::analyze(samples[window.start * 2:window.end * 2], onsets~)
-}
-
-///|
-fn rendering_from(
-  spec : @plan.RenderSpec,
-  kind : @player.ScoreKind,
-  samples : ArrayView[Float],
-  onsets : OnsetCounts,
-  layers : Array[Layer],
-  warnings : Array[@check.Warning],
-) -> Rendering {
-  let sections = spec.first_pass.mapi((i, run) => {
-    part: run.part.name,
-    part_id: run.part.id,
-    name: run.part.section,
-    repetition: run.repetition,
-    start: run.window.start,
-    end: run.window.end,
-    stats: measure_window(run.window, samples, onsets.sections[i]),
-  })
-  {
-    kind,
-    bpm: spec.tempo.bpm(),
-    samples,
-    tail_frames: spec.window.tail_frames(),
-    stats: Stats::analyze(samples, onsets=onsets.total),
-    sections: sections[:],
-    layers: layers[:],
-    warnings,
-    repeats: spec.repeats,
-  }
-}
-
-///|
-fn layer_sections(
-  spec : @plan.RenderSpec,
-  solo : @mini.Solo,
-  samples : ArrayView[Float],
-  onsets : OnsetCounts,
-) -> Array[LayerSection] {
-  spec.first_pass.mapi((i, run) => {
-    referenced: solo.used_in(section=run.part.section),
-    stats: measure_window(run.window, samples, onsets.sections[i]),
-  })
-}
-
-///|
-const SCHEMA : Int32 = 1
+const SCHEMA : Int32 = 2
 
 ///|
 fn seconds(frames : Int32) -> Double {
@@ -60,11 +7,16 @@ fn seconds(frames : Int32) -> Double {
 }
 
 ///|
-fn level_json(level : Double) -> Json {
-  match dbfs(level) {
-    Some(db) => Json::number(db)
+fn number_or_null(value : Double?) -> Json {
+  match value {
+    Some(value) => Json::number(value)
     None => Json::null()
   }
+}
+
+///|
+fn level_json(level : Double) -> Json {
+  number_or_null(dbfs(level))
 }
 
 ///|
@@ -74,12 +26,47 @@ fn Stats::to_json(self : Stats) -> Json {
     "rms_dbfs": level_json(self.rms),
     "clipped": Json::number(self.clipped.to_double()),
     "leading_silence": Json::number(seconds(self.leading_silence)),
-    "brightness_hz": match self.brightness {
-      Some(hz) => Json::number(hz)
-      None => Json::null()
-    },
+    "brightness_hz": number_or_null(self.brightness),
     "onsets": Json::number(self.onsets.to_double()),
     "notes_per_second": Json::number(self.notes_per_second(RATE)),
+  }
+}
+
+///|
+fn LayerLevel::fields(self : LayerLevel) -> Map[String, Json] {
+  {
+    "peak_dbfs": level_json(self.peak),
+    "rms_dbfs": level_json(self.rms),
+    "leading_silence": Json::number(seconds(self.leading_silence)),
+    "onsets": Json::number(self.onsets.to_double()),
+    "notes_per_second": Json::number(
+      notes_per_second(self.onsets, self.frames, RATE),
+    ),
+  }
+}
+
+///|
+fn Layer::to_json(self : Layer) -> Json {
+  let before_mix = self.level.fields()
+  before_mix["brightness_hz"] = number_or_null(self.brightness)
+  before_mix["room"] = number_or_null(self.room)
+  before_mix["delay"] = number_or_null(self.delay)
+  before_mix["sections"] = Json::array(
+    self.sections.map(level => Json::object(level.fields())),
+  )
+  { "name": Json::string(self.name()), "before_mix": Json::object(before_mix) }
+}
+
+///|
+/// Each `let` that plays without a sound, and the part, or `None` in a pattern.
+fn Rendering::each_silent_layer(
+  self : Rendering,
+  emit : (String, @plan.PartRun?) -> Unit,
+) -> Unit {
+  for layer in self.layers {
+    for run in layer.silent {
+      emit(layer.name(), run)
+    }
   }
 }
 
@@ -156,13 +143,7 @@ pub fn Rendering::to_json(
         "stats": s.stats.to_json(),
       }),
     ),
-    "layers": Json::array(
-      self.layers.map(layer => {
-        "name": Json::string(layer.name()),
-        "stats": layer.stats.to_json(),
-        "sections": Json::array(layer.sections.map(s => s.stats.to_json())),
-      }),
-    ),
+    "layers": Json::array(self.layers.map(Layer::to_json)),
     "warnings": Json::array(warnings),
   }
   if wav is Some(wav_report) && wav_report.normalization is Some(normalization) {
@@ -197,7 +178,7 @@ fn level_text(level : Double) -> String {
 }
 
 ///|
-fn brightness_option_text(brightness : Double?) -> String {
+fn brightness_text(brightness : Double?) -> String {
   match brightness {
     Some(hz) => hz.round().to_int().to_string()
     None => "-"
@@ -205,54 +186,26 @@ fn brightness_option_text(brightness : Double?) -> String {
 }
 
 ///|
-fn brightness_text(stats : Stats) -> String {
-  brightness_option_text(stats.brightness)
-}
-
-///|
-/// Spectral brightness of a layer across its active (audible) parts, avoiding
-/// dilution from silent parts or tail decay. Falls back to whole-render
-/// brightness when there are no parts or no audible part.
-fn layer_brightness(layer : Layer) -> Double? {
-  if layer.sections.is_empty() {
-    return layer.stats.brightness
-  }
-  let mut weighted = 0.0
-  let mut weight_sum = 0.0
-  for section in layer.sections {
-    let s = section.stats
-    if s.rms > SILENCE && s.brightness is Some(hz) {
-      let w = s.rms * s.frames.to_double()
-      weighted += hz * w
-      weight_sum += w
-    }
-  }
-  if weight_sum > 0.0 {
-    Some(weighted / weight_sum)
-  } else {
-    layer.stats.brightness
+fn send_text(send : Double?) -> String {
+  match send {
+    Some(send) => fixed(send, 2)
+    None => "-"
   }
 }
 
 ///|
-/// Note density of a layer across parts where it actually plays notes, avoiding
-/// dilution from silent parts or trailing reverb tail. Falls back to
-/// whole-render density when there are no parts.
+/// A layer's notes per second over the sections where it plays notes, or over
+/// the whole render when there are no sections.
 fn layer_notes_per_second(layer : Layer) -> Double {
   if layer.sections.is_empty() {
-    return layer.stats.notes_per_second(RATE)
+    return notes_per_second(layer.level.onsets, layer.level.frames, RATE)
   }
-  let mut active_onsets = 0
-  let mut active_frames = 0L
-  for section in layer.sections {
-    let s = section.stats
-    if s.onsets > 0 {
-      active_onsets += s.onsets
-      active_frames += s.frames.to_int64()
-    }
-  }
-  if active_frames > 0L {
-    active_onsets.to_double() * RATE.to_double() / active_frames.to_double()
+  let active = layer.sections.iter().filter(section => section.onsets > 0)
+  let (onsets, frames) = active.fold(init=(0, 0L), (sum, section) => {
+    (sum.0 + section.onsets, sum.1 + section.frames.to_int64())
+  })
+  if frames > 0L {
+    onsets.to_double() * RATE.to_double() / frames.to_double()
   } else {
     0.0
   }
@@ -283,6 +236,44 @@ fn Section::part_label(self : Section) -> String {
 }
 
 ///|
+const LAYER_TABLE : String = "RMS before the mix"
+
+///|
+fn Rendering::layer_table(
+  self : Rendering,
+  parts : ArrayView[String],
+  width : Int32,
+) -> Array[String] {
+  let columns = ["all", ..parts]
+  let widths = [
+    width,
+    6,
+    7,
+    4,
+    5,
+    ..columns.map(c => @cmp.maximum(6, c.length())),
+  ]
+  [
+    row([LAYER_TABLE, "bright", "notes/s", "room", "delay", ..columns], widths),
+    ..self.layers.map(layer => {
+      row(
+        [
+          layer.name(),
+          brightness_text(layer.brightness),
+          fixed(layer_notes_per_second(layer), 1),
+          send_text(layer.room),
+          send_text(layer.delay),
+          level_text(layer.level.rms),
+          ..layer.sections.map(section => level_text(section.rms)),
+        ],
+        widths,
+      )
+    }),
+    "Layer levels include gain, pan and ducking, but not room, delay or master.",
+  ]
+}
+
+///|
 /// The report's lines, raw as in `@check.Report::to_lines`.
 pub fn Rendering::to_lines(
   self : Rendering,
@@ -298,7 +289,10 @@ pub fn Rendering::to_lines(
     .iter()
     .mapi((i, s) => parts[i].length() + 1 + s.name.length())
     .concat(self.layers.iter().map(l => l.name().length()))
-    .fold(init=if self.layers.is_empty() { 3 } else { 12 }, @cmp.maximum)
+    .fold(
+      init=if self.layers.is_empty() { 3 } else { LAYER_TABLE.length() },
+      @cmp.maximum,
+    )
   let lines = [
     "\{path}: \{kind_name(self.kind)}, \{self.bpm} bpm, \{fixed(seconds(self.stats.frames), 2)} s\{destination_suffix}",
   ]
@@ -327,7 +321,7 @@ pub fn Rendering::to_lines(
         level_text(s.rms),
         s.clipped.to_string(),
         fixed(seconds(s.leading_silence), 2),
-        brightness_text(s),
+        brightness_text(s.brightness),
         fixed(s.notes_per_second(RATE), 1),
       ],
       widths,
@@ -338,31 +332,8 @@ pub fn Rendering::to_lines(
     lines.push(stats_row("\{parts[i]} \{s.name}", s.start, s.end, s.stats))
   }
   if !self.layers.is_empty() {
-    let columns = ["all", ..parts]
-    let layer_widths = [
-      width,
-      6,
-      7,
-      ..columns.map(c => @cmp.maximum(6, c.length())),
-    ]
     lines.push("")
-    lines.push(
-      row(["RMS by layer", "bright", "notes/s", ..columns], layer_widths),
-    )
-    for layer in self.layers {
-      lines.push(
-        row(
-          [
-            layer.name(),
-            brightness_option_text(layer_brightness(layer)),
-            fixed(layer_notes_per_second(layer), 1),
-            level_text(layer.stats.rms),
-            ..layer.sections.map(s => level_text(s.stats.rms)),
-          ],
-          layer_widths,
-        ),
-      )
-    }
+    lines.push_iter(self.layer_table(parts, width).iter())
   }
   for warning in self.warnings {
     lines.push(warning.to_text(path~))

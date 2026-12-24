@@ -42,7 +42,6 @@ pub(all) suberror RenderFailure {
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
   RejectedNotes(Int32)
-  UncuedSolo(String)
   TooLong
   TooManyOnsets(Int32)
   InvalidOnset(Int32)
@@ -60,16 +59,22 @@ pub fn EncodedWav::report_for(Self, String) -> WavExportReport
 
 #derive(Eq, @debug.Debug)
 pub struct Layer {
-  stats : Stats
-  sections : ArrayView[LayerSection]
+  level : LayerLevel
+  brightness : Double?
+  room : Double?
+  delay : Double?
+  sections : ArrayView[LayerLevel]
   // private fields
 }
 pub fn Layer::name(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct LayerSection {
-  referenced : Bool
-  stats : Stats
+pub struct LayerLevel {
+  frames : Int32
+  peak : Double
+  rms : Double
+  leading_silence : Int32
+  onsets : Int32
 }
 
 pub struct Rendering {

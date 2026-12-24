@@ -103,7 +103,7 @@ async test "stream only frames copied from the last block" {
 
 ///|
 #cfg(target="native")
-async test "the mix, solos, sections and event stream share the same last onset" {
+async test "the mix, layers, sections and event stream share the same last onset" {
   // At 480 bpm the three parts start one frame before, exactly on and
   // one frame after the requested end, in the middle of a block.
   let source =
@@ -129,7 +129,7 @@ async test "the mix, solos, sections and event stream share the same last onset"
     assert_eq(mix.stats.frames, 24002)
     assert_eq(mix.tail_frames, tail)
     assert_eq(mix.stats.onsets, count)
-    assert_eq(mix.layers[0].stats, mix.stats)
+    assert_level(mix.layers[0].level, mix.stats)
     assert_eq(mix.layers[0].sections.length(), count)
     assert_eq(mix.sections.length(), count)
     assert_eq(mix.sections[0].end, 24002 - tail)

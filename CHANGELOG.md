@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Measure every layer in one performance
+
+- `moondsp render --layers` plays the score once instead of once per layer and
+  part (#740). A three-minute song with seven layers takes about a third of
+  the time.
+- **Breaking:** layer levels are measured before the reverb, the delay and the
+  master, and include ducking and voice stealing by other layers. New `room`
+  and `delay` columns show each layer's sends. In the JSON report, which is now
+  `schema: 2`, `layers[].before_mix` replaces `layers[].stats` and
+  `layers[].sections`. Layers no longer report clipping, or brightness by part.
+- A layer is reported silent in a part when none of the notes it starts there
+  exceeds -75 dBFS. Sounds outside every `let` are checked too.
+- Added `Player::observe_voices` to receive what each voice adds to the mix,
+  with the onset that started it.
+
 ### Rearrange slots at random with `.scramble(n, p?, seed?)`
 
 - Added `.scramble(n, p?, seed?)` in Mini notation (#725) to divide each cycle
