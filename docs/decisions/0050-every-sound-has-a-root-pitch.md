@@ -47,8 +47,7 @@ played at a pitch. Only the player needs to know what makes them sound.
 - A `.param` is one step of a pattern, however many sounds it sets: one value,
   with the declaration of each sound. With a step for each sound, the depth and
   the cost of a pattern would grow with its instruments. For the same reason,
-  reading a control does not search the instruments it sets, and an edit to one
-  layer does not restart the controls of another.
+  reading a control does not search the instruments it sets.
 - Random drops are drawn from the name of a control, not from its number in a
   bank.
 - `@score.sound("bd")` finds a sound by its name and can fail. `@score.play`
