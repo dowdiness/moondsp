@@ -9,6 +9,8 @@ import struct
 import subprocess
 import wave
 
+from write_flac import write_flac_s16
+
 
 def fixtures():
     for label, pair in zip('ABC', [(1, 0), (0, 1), (1, -1)]):
@@ -104,8 +106,12 @@ def check():
                 factory = Path(__file__).resolve().parents[1] / 'web/live/public/samples/vcsl'
                 bank = args.folder / 'factory'
                 shutil.copytree(factory, bank, dirs_exist_ok=True)
-                subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', source,
-                                bank / 'piano_c4.flac'], check=True)
+                write_flac_s16(
+                    bank / 'piano_c4.flac',
+                    48000,
+                    [[round(l*32768) for l, _ in pairs],
+                     [round(r*32768) for _, r in pairs]],
+                )
                 wav = args.folder / 'C-factory.wav'
                 subprocess.run([args.cli, 'render', '--samples', bank, '--cycles', '1',
                                 '--tail', '0', '--out', wav, '-'],

@@ -40,10 +40,6 @@ jobs:
       - name: Check sample exports, playback and reopening
         if: matrix.target == 'native'
         run: |
-          if ! command -v ffmpeg; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
           NEW_MOON_MOD=0 moon build --target native --release cmd/main
           python3 scripts/check-render-endings.py _build/native/release/build/cmd/main/main.exe
           scripts/check-local-samples.py _build/native/release/build/cmd/main/main.exe
