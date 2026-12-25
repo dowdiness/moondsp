@@ -16,9 +16,9 @@ pub struct Document {
 
 ///|
 /// Read the instruments written above the score in `text` and add them to
-/// `sounds`. One with the name of an instrument in `sounds` takes its place, so
-/// a new sound there never breaks a text written before it. The score itself is
-/// not read. A text without instruments is all score.
+/// `sounds`, each with C4 as its root. One with the name of an instrument in
+/// `sounds` takes its place, so that it plays the same whether or not `sounds` has
+/// one. The score itself is not read. A text without instruments is all score.
 pub fn read(text : String, sounds : @player.Sounds) -> Document raise Mistake {
   let (written, score_at) = instruments(text)
   let given = sounds.catalog()
@@ -27,7 +27,7 @@ pub fn read(text : String, sounds : @player.Sounds) -> Document raise Mistake {
     let (patch, at) = instrument
     sounds = try {
       if given.find(name) is Some(sound) && sound.kind is Instrument {
-        sounds.replace_instrument(sound, patch)
+        sounds.replace_instrument(sound, patch, root=RootPitch(60.0))
       } else {
         sounds.add_instrument(name, patch)
       }

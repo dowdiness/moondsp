@@ -52,8 +52,8 @@ pub fn Stream::base(self : Stream) -> Int32 {
 
 ///|
 /// The slot for the next score. A note reads the signals of the score that
-/// started it for as long as it sounds. Once more scores sound together than the
-/// arena has slots, the notes of the oldest keep the last values of its signals.
+/// started it for as long as it sounds. When every slot is read, the notes of the
+/// score in the slot that is taken keep the last values of its signals.
 pub fn Stream::grant(self : Stream) -> Int32 {
   let c = self.owner.compiled
   @session.begin_census(self.arena)

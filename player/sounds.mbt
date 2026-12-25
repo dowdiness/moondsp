@@ -582,16 +582,19 @@ pub fn Sounds::instrument(
 ///|
 /// Play `instrument` with another patch. A pattern that names it stays valid,
 /// unless it sets a control that `patch` does not declare the same. Text has to
-/// be read again with the new `catalog()` if the declared controls changed.
+/// be read again with the new `catalog()` if the declared controls or the root
+/// changed. `s("name")` plays it at `root`, where the old one played if omitted.
 /// Raises `UnknownInstrument` for a sound that is not an instrument of this bank.
 pub fn Sounds::replace_instrument(
   self : Sounds,
   instrument : @sound.Sound,
   patch : VoicePatch,
+  root~ : @moondsp.RootPitch = instrument.root,
 ) -> Sounds raise SoundsError {
   let voices = self.voices.iter().to_array()
-  voices[self.slot(instrument)] = patch
-  Sounds::of(self.catalog, voices, self.sampler)
+  let slot = self.slot(instrument)
+  voices[slot] = patch
+  Sounds::of(self.catalog.with_root(slot, root), voices, self.sampler)
 }
 
 ///|

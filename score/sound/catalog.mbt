@@ -286,6 +286,24 @@ pub fn Catalog::with_controls(
 }
 
 ///|
+/// The same sounds, with `root` as the root of the instrument in `slot`.
+#internal(sound_bank)
+pub fn Catalog::with_root(
+  self : Catalog,
+  slot : Int32,
+  root : @pitch.RootPitch,
+) -> Catalog {
+  let instruments = self.instruments.mapi((i, instrument) => {
+    if i == slot {
+      { ..instrument, sound: { ..instrument.sound, root, }, }
+    } else {
+      instrument
+    }
+  })
+  { ..self, instruments, }
+}
+
+///|
 /// Whether every score read with `base` plays the same here: each slot has the
 /// same sound with the same controls or waveform. Compared at admission, never
 /// during rendering.

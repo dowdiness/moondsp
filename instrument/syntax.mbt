@@ -398,17 +398,9 @@ fn Reader::note_value(self : Reader) -> NoteValue raise Mistake {
 }
 
 ///|
-/// `{ let a = ...; output ...; }`, which can read `params` and, for an
-/// instrument, its note.
-fn Reader::body(
-  self : Reader,
-  params : Array[String],
-  has_note~ : Bool,
-) -> Body raise Mistake {
-  self.names = Map([])
-  for i, param in params {
-    self.names[param] = i
-  }
+/// `{ let a = ...; output ...; }`, which can read the names above it and, for
+/// an instrument, its note.
+fn Reader::body(self : Reader, has_note~ : Bool) -> Body raise Mistake {
   self.has_note = has_note
   self.symbol("{")
   let lets = []
@@ -432,12 +424,12 @@ fn Reader::body(
 }
 
 ///|
-fn Reader::param(self : Reader, names : Array[String]) -> Param raise Mistake {
+fn Reader::param(self : Reader) -> Param raise Mistake {
   let (name, at) = self.name("a param name")
-  guard !names.contains(name) else {
+  guard !self.names.contains(name) else {
     raise Mistake(at, "'\{name}' is already defined")
   }
-  names.push(name)
+  self.names[name] = self.names.length()
   guard self.take_symbol("=") else { return { name, usual: None, } }
   let below = self.take_symbol("-")
   self.skip_space()
@@ -458,9 +450,9 @@ fn Reader::instrument(self : Reader) -> (String, Int32, Body)? raise Mistake {
       raise Mistake(at, "'\{name}' is already defined")
     }
     self.symbol("(")
-    let names = []
-    let params = self.list(() => self.param(names))
-    self.processes[name] = { params, body: self.body(names, has_note=false), }
+    self.names = Map([])
+    let params = self.list(() => self.param())
+    self.processes[name] = { params, body: self.body(has_note=false), }
   }
   guard self.take_word("instrument") else {
     guard !has_process else {
@@ -471,5 +463,6 @@ fn Reader::instrument(self : Reader) -> (String, Int32, Body)? raise Mistake {
     return None
   }
   let (name, at) = self.name("an instrument name")
-  Some((name, at, self.body([], has_note=true)))
+  self.names = Map([])
+  Some((name, at, self.body(has_note=true)))
 }

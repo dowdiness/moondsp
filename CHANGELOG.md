@@ -50,8 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [`sounds/written.mbt`](sounds/written.mbt).
 - An instrument written above a score takes the place of a built-in one with its
   name.
-- **Breaking:** `Sounds::add_instrument` refuses these names, as those of the
-  other built-in sounds.
+- **Breaking:** a sample of your own and `Sounds::add_instrument` cannot take
+  these names, as those of the other built-in sounds.
+- `Sounds::replace_instrument` takes an optional `root`.
 - Added `@instrument.read_instruments(text)` for instruments without a score.
 - A browser player can have more than 128 voices.
 

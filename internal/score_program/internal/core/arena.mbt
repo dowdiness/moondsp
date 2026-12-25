@@ -197,9 +197,9 @@ fn slot_read_by(f : Follower) -> Int32? {
 }
 
 ///|
-/// The slot for the next score, in turn, so the one written longest ago comes
-/// first. When every slot still has a reader it is the next one but the base,
-/// and `release_grant` has to take its readers from it.
+/// The slot for the next score: the next one in turn without a reader. When every
+/// slot has one it is the next but the base, and `release_grant` has to take its
+/// readers from it.
 pub fn next_grant(a : Arena) -> Int32 {
   let index = for n in 0..<SLOTS {
     let index = (a.grant + n) % SLOTS

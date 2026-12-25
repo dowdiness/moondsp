@@ -445,14 +445,16 @@ test "an instrument takes nothing from a score that does not play it" {
 
 ///|
 test "an instrument takes the place of the built-in one with its name" {
-  let own = "noise() * decay(50ms)"
-  let score = "bpm(120); s(\"bell bd\")"
-  let text = "instrument bell { output \{own}; }"
-  assert_eq(
-    render(text + score),
-    render(it(own) + score.replace(old="bell", new="it")),
-  )
-  assert_true(render(text + score) != render(score))
+  let own = "sine(note.pitch) * decay(50ms)"
+  for name in ["bell", "tom", "bass", "bd"] {
+    let score = "bpm(120); s(\"\{name} sd\")"
+    let text = "instrument \{name} { output \{own}; }"
+    assert_eq(
+      render(text + score),
+      render(it(own) + score.replace(old=name, new="it")),
+    )
+    assert_true(render(text + score) != render(score))
+  }
 }
 
 ///|

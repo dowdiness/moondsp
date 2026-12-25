@@ -280,7 +280,7 @@ pub fn Sounds::Sounds(instrument~ : (@sound.Sound) -> VoicePatch raise VoicePatc
 pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String, root? : @pitch.RootPitch) -> Self raise SoundsError
 pub fn Sounds::catalog(Self) -> @sound.Catalog
 pub fn Sounds::instrument(Self, @sound.Sound) -> VoicePatch raise SoundsError
-pub fn Sounds::replace_instrument(Self, @sound.Sound, VoicePatch) -> Self raise SoundsError
+pub fn Sounds::replace_instrument(Self, @sound.Sound, VoicePatch, root? : @pitch.RootPitch) -> Self raise SoundsError
 pub fn Sounds::sampler(Self) -> VoicePatch
 
 #derive(Eq, @debug.Debug)
