@@ -1,7 +1,5 @@
 ///|
-fn wb_draft_origin(
-  draft : Draft,
-) -> (@identity.SourceAtomId, Array[@score.ReferenceAnchor]) raise {
+fn wb_draft_origin(draft : Draft) -> @score.EvaluatedEvent raise {
   guard draft.prepare_playback() is Ok(input) else {
     fail("expected valid draft")
   }
@@ -13,8 +11,8 @@ fn wb_draft_origin(
   guard @score.ScoreVM().events(program, during=span) is [event, ..] else {
     fail("expected an event")
   }
-  guard event.atom is Some(atom) else { fail("expected source atom") }
-  (atom, event.references)
+  guard event.atom is Some(_) else { fail("expected source atom") }
+  event
 }
 
 ///|
@@ -37,7 +35,7 @@ test "catalog revisions retain accepted origins, reference paths, frames and sig
     let state = draft.extend_catalog(next).unwrap()
     assert_eq(state.diagnostic() is Some(_), name == "wind")
     assert_eq(draft.at.epoch, before.epoch)
-    assert_true(draft.locate_origin(origin.0, origin.1[:]) is Located(_, [_]))
+    assert_true(draft.locate_origin(origin) is Located(_, [_]))
     let lookup = draft.wire_lookup()
     assert_true(
       lookup.locate_frame(frame.epoch().serial(), frame.serial()) is Some(_),
@@ -57,9 +55,7 @@ test "catalog revisions retain accepted origins, reference paths, frames and sig
     draft.edit(EditTransaction(base=before, edits=[])) is Err(WrongBase),
   )
   assert_true(draft.reset(text) is Ok(_))
-  assert_true(
-    draft.locate_origin(origin.0, origin.1[:]) is Unavailable(SourceReset),
-  )
+  assert_true(draft.locate_origin(origin) is Unavailable(SourceReset))
 }
 
 ///|
@@ -102,15 +98,10 @@ test "identity exhaustion rejects the whole transaction and reset recovers" {
   assert_true(draft.edit(tx) is Err(IdentityExhausted))
   assert_eq(draft.state().text(), before.text())
   assert_eq(draft.state().version(), before.version())
-  assert_true(
-    draft.locate_origin(old_origin.0, old_origin.1[:]) is Located(_, _),
-  )
+  assert_true(draft.locate_origin(old_origin) is Located(_, _))
   assert_true(draft.reset("note(\"64 65\")") is Ok(_))
-  assert_true(
-    draft.locate_origin(old_origin.0, old_origin.1[:])
-    is Unavailable(SourceReset),
-  )
-  assert_true(wb_draft_origin(draft).0 != old_origin.0)
+  assert_true(draft.locate_origin(old_origin) is Unavailable(SourceReset))
+  assert_true(wb_draft_origin(draft).atom != old_origin.atom)
 }
 
 ///|
@@ -213,10 +204,8 @@ test "current source indices stay bounded across unique historical names" {
       draft.sources.references.length()
     assert_true(live_count <= text.length())
   }
-  assert_true(
-    draft.locate_origin(origin.0, origin.1[:]) is Unavailable(AtomRetired),
-  )
-  assert_true(wb_draft_origin(draft).0 != origin.0)
+  assert_true(draft.locate_origin(origin) is Unavailable(AtomRetired))
+  assert_true(wb_draft_origin(draft).atom != origin.atom)
 }
 
 ///|

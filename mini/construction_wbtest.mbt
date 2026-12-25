@@ -24,7 +24,7 @@ test "expansion counts each use independently of unused storage" {
           Ok(())
         }
         let actual = Ok(
-          parser.construction.require_lowerable(limit=expanded + delta),
+          parser.construction.require_compilable(limit=expanded + delta),
         ) catch {
           problem => Err(problem)
         }
@@ -46,10 +46,10 @@ test "construction saturates without expanding unused bindings" {
   let defs = source.to_string()
   let catalog = @sound.Catalog::standard()
   let unused = parse_source(defs + "note(\"60\")", catalog~)
-  unused.construction.require_lowerable()
+  unused.construction.require_compilable()
   let used = parse_source(defs + "a70", catalog~)
   assert_true(
-    (Ok(used.construction.require_lowerable()) catch { e => Err(e) })
+    (Ok(used.construction.require_compilable()) catch { e => Err(e) })
     is Err(OverLimit(ConstructionWork(at))) &&
     at == defs.length(),
   )

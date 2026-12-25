@@ -443,25 +443,31 @@ test "reparsing preserves events across whitespace edits" {
 }
 
 ///|
-#derive(Eq, Debug)
+#derive(Debug)
 priv struct TestOrigin {
-  atom : @identity.SourceAtomId
-  references : Array[@score.ReferenceAnchor]
+  event : @score.EvaluatedEvent
+}
+
+///|
+impl Eq for TestOrigin with fn equal(self, other) {
+  self.event.atom == other.event.atom &&
+  self.event.references == other.event.references
 }
 
 ///|
 fn TestOrigin::from_event(event : @score.EvaluatedEvent) -> TestOrigin {
-  { atom: event.atom.unwrap(), references: event.references, }
+  ignore(event.atom.unwrap())
+  { event, }
 }
 
 ///|
 fn TestOrigin::atom(self : TestOrigin) -> @identity.SourceAtomId {
-  self.atom
+  self.event.atom.unwrap()
 }
 
 ///|
 fn TestOrigin::bindings(self : TestOrigin) -> Array[@score.ReferenceBinding] {
-  self.references.filter_map(r => r.binding)
+  self.event.references.filter_map(r => r.binding)
 }
 
 ///|
@@ -469,7 +475,7 @@ fn TestOrigin::locate_in(
   self : TestOrigin,
   draft : @mini.Draft,
 ) -> @mini.OriginLocation {
-  draft.locate_origin(self.atom, self.references[:])
+  draft.locate_origin(self.event)
 }
 
 ///|
@@ -502,7 +508,7 @@ fn locate_event(
   draft : @mini.Draft,
   event : @score.EvaluatedEvent,
 ) -> @mini.OriginLocation {
-  draft.locate_origin(event.atom.unwrap(), event.references[:])
+  draft.locate_origin(event)
 }
 
 ///|

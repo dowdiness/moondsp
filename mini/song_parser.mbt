@@ -83,12 +83,12 @@ pub fn parse_song(
     for layer in occurrence.section().layers() {
       let expr = nodes[layer.content().0]
       if !checked.contains(expr) {
-        check_expr_lowerable(expr)
+        check_expr_compilable(expr)
         checked.insert(expr)
       }
     }
   }
-  p.construction.require_lowerable()
+  p.construction.require_compilable()
   let compiled : Map[@score.PatternExpr, @score.Pattern] = Map([])
   parsed.song.map(id => {
     let expr = nodes[id.0]

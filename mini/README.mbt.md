@@ -168,7 +168,7 @@ identity continuity. The text decides whether the input is a pattern or a
 song; the source map must cover exactly what the text declares. It does not
 replace compilation for the target player.
 
-`locate_origin(atom, references)` returns `Located(atom_range, reference_ranges)` with
+`locate_origin(event)` returns `Located(atom_range, reference_ranges)` with
 outer-to-inner reference ranges, or `Unavailable(SourceReset | AtomRetired |
 BrokenReference)`. It requires the entire original binding path, not a partial
 match. Old-version origins can remain locatable during invalid drafts.

@@ -59,7 +59,7 @@ pub fn capture_pattern(
       OverLimit(PlaybackBudget(with_expr_attribution(detail, expr, width))),
     )
   }
-  source.construction.require_lowerable() catch {
+  source.construction.require_compilable() catch {
     problem => raise InvalidSource(problem)
   }
   let program = @score.ScoreProgram::compile_expr(expr) catch {

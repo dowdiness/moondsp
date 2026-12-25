@@ -536,8 +536,8 @@ fn ParsedSource::compile_program(
   let anchors = self.anchors
   match self.body() {
     Pattern(expr) => {
-      check_expr_lowerable(expr, anchors?)
-      self.construction.require_lowerable()
+      check_expr_compilable(expr, anchors?)
+      self.construction.require_compilable()
       @score.ScoreProgram::compile_expr(expr, anchors?) catch {
         error => raise Internal("compile: \{error}")
       }
@@ -545,10 +545,10 @@ fn ParsedSource::compile_program(
     Arrangement(song, repeat) => {
       for occurrence in song.occurrences() {
         for layer in occurrence.section().layers() {
-          check_expr_lowerable(layer.content(), anchors?)
+          check_expr_compilable(layer.content(), anchors?)
         }
       }
-      self.construction.require_lowerable()
+      self.construction.require_compilable()
       let sections : Array[@score.SongSection] = []
       for occurrence in song.occurrences() {
         let span = occurrence.span()
@@ -998,18 +998,18 @@ fn Draft::locate_origin_serials(
 }
 
 ///|
-/// Locate every immutable binding in an event's origin path, never a partial path.
+/// Locate every immutable binding in an evaluated event's origin path, never a partial path.
 pub fn Draft::locate_origin(
   self : Draft,
-  atom : @identity.SourceAtomId,
-  references : ArrayView[@score.ReferenceAnchor],
+  event : @score.EvaluatedEvent,
 ) -> OriginLocation {
+  guard event.atom is Some(atom) else { return Unavailable(AtomRetired) }
   self.locate_origin_serials(
     atom.epoch().serial(),
     atom.serial(),
-    references.length(),
+    event.references.length(),
     index => {
-      references[index].binding.map(b => {
+      event.references[index].binding.map(b => {
         (b.reference().serial(), b.binding().serial(), b.definition().serial())
       })
     },

@@ -170,7 +170,7 @@ pub fn Draft::catalog(Self) -> @sound.Catalog
 pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[ScoreInfo, DraftDiagnostic]
 pub fn Draft::edit(Self, EditTransaction) -> Result[DraftState, DraftEditError]
 pub fn Draft::extend_catalog(Self, @sound.Catalog) -> Result[DraftState, DraftEditError]
-pub fn Draft::locate_origin(Self, @identity.SourceAtomId, ArrayView[@score.ReferenceAnchor]) -> OriginLocation
+pub fn Draft::locate_origin(Self, @score.EvaluatedEvent) -> OriginLocation
 pub fn Draft::prepare_playback(Self) -> Result[PlaybackInput, DraftDiagnostic]
 pub fn Draft::reset(Self, String) -> Result[DraftState, DraftEditError]
 pub fn Draft::signal_graphs(Self, buckets~ : Int32) -> Array[SignalGraph] raise SignalGraphError

@@ -9,7 +9,7 @@ priv struct Construction {
 
 ///|
 /// Only material roots expand. An unused declaration may exceed the limit.
-fn Construction::require_lowerable(
+fn Construction::require_compilable(
   self : Construction,
   limit~ : Int32 = CONSTRUCTION_LIMIT,
 ) -> Unit raise SourceProblem {

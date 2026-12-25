@@ -356,7 +356,6 @@ pub fn ReferenceBinding::ReferenceBinding(
 }
 
 ///|
-#internal(score_compilation)
 pub fn ReferenceBinding::definition(
   self : ReferenceBinding,
 ) -> @identity.DefinitionId {
@@ -364,7 +363,6 @@ pub fn ReferenceBinding::definition(
 }
 
 ///|
-#internal(score_compilation)
 pub fn ReferenceBinding::reference(
   self : ReferenceBinding,
 ) -> @identity.ReferenceId {
@@ -372,7 +370,6 @@ pub fn ReferenceBinding::reference(
 }
 
 ///|
-#internal(score_compilation)
 pub fn ReferenceBinding::binding(
   self : ReferenceBinding,
 ) -> @identity.ReferenceBindingId {
