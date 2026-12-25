@@ -2,7 +2,7 @@
 priv struct ScoreCompiler {
   instructions : Array[Instruction]
   children : Array[InstructionId]
-  weights : Array[Int32]
+  cumulative_weights : Array[Int32]
   sounds : Array[@sound.Sound]
   control_keys : Array[@control.Control]
   control_index : Map[@control.Control, ControlSlot]
@@ -11,14 +11,15 @@ priv struct ScoreCompiler {
   references : Array[ReferenceAnchor]
   expr_memo : Map[PatternExpr, CompiledNode]
   anchors : SourceAnchors?
+  silence_id : InstructionId
 }
 
 ///|
 fn ScoreCompiler::ScoreCompiler(anchors : SourceAnchors?) -> ScoreCompiler {
   {
-    instructions: [],
+    instructions: [Silence],
     children: [],
-    weights: [],
+    cumulative_weights: [],
     sounds: [],
     control_keys: [],
     control_index: Map([]),
@@ -27,7 +28,13 @@ fn ScoreCompiler::ScoreCompiler(anchors : SourceAnchors?) -> ScoreCompiler {
     references: [],
     expr_memo: Map([]),
     anchors,
+    silence_id: InstructionId(0),
   }
+}
+
+///|
+fn ScoreCompiler::is_silence(self : ScoreCompiler, id : InstructionId) -> Bool {
+  self.instructions[id.0] is Silence
 }
 
 ///|
@@ -94,14 +101,82 @@ fn ScoreCompiler::intern_atom(
 fn ScoreCompiler::push_children(
   self : ScoreCompiler,
   ids : Array[InstructionId],
-  slot_weights : Array[Int32],
 ) -> Int32 {
   let start = self.children.length()
-  for index in 0..<ids.length() {
-    self.children.push(ids[index])
-    self.weights.push(slot_weights[index])
+  for id in ids {
+    self.children.push(id)
   }
   start
+}
+
+///|
+fn ScoreCompiler::push_cumulative_weights(
+  self : ScoreCompiler,
+  slot_weights : ArrayView[Int32],
+) -> (Int32, Int32) {
+  let weight_start = self.cumulative_weights.length()
+  let mut running = 0
+  for weight in slot_weights {
+    running += weight
+    self.cumulative_weights.push(running)
+  }
+  (weight_start, running)
+}
+
+///|
+/// Emit a `Scale` instruction, absorbing `Silence`, eliding identity scales,
+/// and fusing adjacent `Scale` layers into a single instruction with a
+/// precomputed reciprocal.
+fn ScoreCompiler::emit_scale(
+  self : ScoreCompiler,
+  child : InstructionId,
+  factor : @time.Rational,
+) -> InstructionId {
+  if self.is_silence(child) || factor == @time.Rational::one() {
+    return child
+  }
+  if self.instructions[child.0] is Scale(child=inner, factor=inner_factor, ..) {
+    let combined : @time.Rational? = Some(factor.mul_checked(inner_factor)) catch {
+      _ => None
+    }
+    if combined is Some(merged) {
+      if merged == @time.Rational::one() {
+        return inner
+      }
+      return self.emit(
+        Scale(child=inner, factor=merged, inverse=merged.reciprocal()),
+      )
+    }
+  }
+  self.emit(Scale(child~, factor~, inverse=factor.reciprocal()))
+}
+
+///|
+/// Emit a flattened `Stack`, dropping `Silence` layers and collapsing nested
+/// `Stack` instructions while preserving exact left-to-right event order.
+fn ScoreCompiler::emit_stack(
+  self : ScoreCompiler,
+  items : Array[InstructionId],
+) -> InstructionId {
+  let flat : Array[InstructionId] = []
+  for id in items {
+    match self.instructions[id.0] {
+      Silence => ()
+      Stack(start~, count~) =>
+        for offset in 0..<count {
+          flat.push(self.children[start + offset])
+        }
+      _ => flat.push(id)
+    }
+  }
+  match flat {
+    [] => self.silence_id
+    [only] => only
+    _ => {
+      let start = self.push_children(flat)
+      self.emit(Stack(start~, count=flat.length()))
+    }
+  }
 }
 
 ///|
@@ -118,90 +193,99 @@ fn ScoreCompiler::compile_structure(
 ) -> CompiledNode {
   let seed = seed_structure(structure.map(node => node.seed))
   let instruction = match structure {
-    Silence => self.emit(Silence)
+    Silence => self.silence_id
     Sequence(items) => {
       let count = items.length()
       if count == 0 {
-        self.emit(Silence)
+        self.silence_id
       } else {
         let ids : Array[InstructionId] = []
-        let unit_weights : Array[Int32] = []
+        let mut all_silent = true
         for item in items {
+          if !self.is_silence(item.instruction) {
+            all_silent = false
+          }
           ids.push(item.instruction)
-          unit_weights.push(1)
         }
-        let start = self.push_children(ids, unit_weights)
-        self.emit(Weighted(start~, count~, total_weight=count))
+        if all_silent {
+          self.silence_id
+        } else {
+          let start = self.push_children(ids)
+          self.emit(Sequence(start~, count~))
+        }
       }
     }
-    Stack([only]) => only.instruction
     Stack(items) => {
-      let count = items.length()
-      if count == 0 {
-        self.emit(Silence)
-      } else {
-        let ids : Array[InstructionId] = []
-        let unit_weights : Array[Int32] = []
-        for item in items {
-          ids.push(item.instruction)
-          unit_weights.push(1)
-        }
-        let start = self.push_children(ids, unit_weights)
-        self.emit(Stack(start~, count~))
+      let ids : Array[InstructionId] = []
+      for item in items {
+        ids.push(item.instruction)
       }
+      self.emit_stack(ids)
     }
     Weighted(slots) => {
       let members = slots.members()
       let slot_weights = slots.weights()
       let count = members.length()
       if count == 0 {
-        self.emit(Silence)
+        self.silence_id
       } else {
         let ids : Array[InstructionId] = []
-        let weights : Array[Int32] = []
-        let mut total_weight = 0
+        let mut all_silent = true
+        let mut uniform_weights = true
+        let first_weight = slot_weights[0]
         for index in 0..<count {
-          ids.push(members[index].instruction)
-          weights.push(slot_weights[index])
-          total_weight += slot_weights[index]
+          let id = members[index].instruction
+          if !self.is_silence(id) {
+            all_silent = false
+          }
+          if slot_weights[index] != first_weight {
+            uniform_weights = false
+          }
+          ids.push(id)
         }
-        let start = self.push_children(ids, weights)
-        self.emit(Weighted(start~, count~, total_weight~))
+        if all_silent {
+          self.silence_id
+        } else if uniform_weights {
+          let start = self.push_children(ids)
+          self.emit(Sequence(start~, count~))
+        } else {
+          let start = self.push_children(ids)
+          let (weight_start, total_weight) = self.push_cumulative_weights(
+            slot_weights[:],
+          )
+          self.emit(Weighted(start~, weight_start~, count~, total_weight~))
+        }
       }
     }
-    Reverse(child) => self.emit(Reverse(child=child.instruction))
-    Fast(child, scale) => {
-      let factor = scale.factor()
-      if factor == @time.Rational::one() {
-        child.instruction
+    Reverse(child) =>
+      if self.is_silence(child.instruction) {
+        self.silence_id
       } else {
-        self.emit(Scale(child=child.instruction, factor~))
+        self.emit(Reverse(child=child.instruction))
       }
-    }
-    Slow(child, scale) => {
-      let factor = scale.factor()
-      if factor == @time.Rational::one() {
-        child.instruction
-      } else {
-        self.emit(Scale(child=child.instruction, factor=factor.reciprocal()))
-      }
-    }
+    Fast(child, scale) => self.emit_scale(child.instruction, scale.factor())
+    Slow(child, scale) =>
+      self.emit_scale(child.instruction, scale.factor().reciprocal())
     Iter(child, cycles) =>
-      if cycles.count == 1 {
+      if self.is_silence(child.instruction) || cycles.count == 1 {
         child.instruction
       } else {
         self.emit(Iter(child=child.instruction, cycles=cycles.count.to_int64()))
       }
     LoopCycle(child, loop_span) =>
-      self.emit(
-        LoopCycle(
-          child=child.instruction,
-          start=loop_span.start.to_int64(),
-          cycles=loop_span.cycles.count.to_int64(),
-        ),
-      )
+      if self.is_silence(child.instruction) {
+        self.silence_id
+      } else {
+        self.emit(
+          LoopCycle(
+            child=child.instruction,
+            start=loop_span.start.to_int64(),
+            cycles=loop_span.cycles.count.to_int64(),
+          ),
+        )
+      }
     Scramble(child, scramble) =>
-      if scramble.is_identity() {
+      if self.is_silence(child.instruction) || scramble.is_identity() {
         child.instruction
       } else {
         self.emit(
@@ -215,19 +299,24 @@ fn ScoreCompiler::compile_structure(
       }
     Ply(child, count) => {
       let repeats = count.value()
-      if repeats == 1 {
+      if self.is_silence(child.instruction) || repeats == 1 {
         child.instruction
       } else {
         self.emit(Ply(child=child.instruction, count=repeats))
       }
     }
-    Euclid(child, rhythm) => self.emit(Euclid(child=child.instruction, rhythm~))
+    Euclid(child, rhythm) =>
+      if self.is_silence(child.instruction) || rhythm.is_silent() {
+        self.silence_id
+      } else {
+        self.emit(Euclid(child=child.instruction, rhythm~))
+      }
     Degrade(child, probability, step) => {
       let rng_seed = degrade_rng_seed(child.seed, step)
-      if probability.value() <= 0.0 {
+      if self.is_silence(child.instruction) || probability.value() >= 1.0 {
+        self.silence_id
+      } else if probability.value() <= 0.0 {
         child.instruction
-      } else if probability.value() >= 1.0 {
-        self.emit(Silence)
       } else {
         self.emit(
           Degrade(
@@ -239,13 +328,17 @@ fn ScoreCompiler::compile_structure(
       }
     }
     Every(left, right, cycles) =>
-      self.emit(
-        Every(
-          base=left.instruction,
-          alternate=right.instruction,
-          cycles=cycles.count.to_int64(),
-        ),
-      )
+      if self.is_silence(left.instruction) && self.is_silence(right.instruction) {
+        self.silence_id
+      } else {
+        self.emit(
+          Every(
+            base=left.instruction,
+            alternate=right.instruction,
+            cycles=cycles.count.to_int64(),
+          ),
+        )
+      }
   }
   { instruction, seed, }
 }
@@ -300,24 +393,15 @@ fn ScoreCompiler::compile_control_tree(
     match input {
       Value(val) => {
         let leaf_ops : Array[InstructionId] = []
-        let unit_weights : Array[Int32] = []
         for item in slots {
           let (slot, _) = item
           leaf_ops.push(self.emit(ControlValue(slot~, value=val)))
-          unit_weights.push(1)
         }
-        let instruction = match leaf_ops {
-          [only] => only
-          _ => {
-            let start = self.push_children(leaf_ops, unit_weights)
-            self.emit(Stack(start~, count=leaf_ops.length()))
-          }
-        }
+        let instruction = self.emit_stack(leaf_ops)
         { instruction, seed: seed_control_value(control, val), }
       }
       Signal(shape, low~, high~, rate~) => {
         let leaf_ops : Array[InstructionId] = []
-        let unit_weights : Array[Int32] = []
         for item in slots {
           let (slot, key) = item
           let bus = BusId(self.buses.length())
@@ -330,15 +414,8 @@ fn ScoreCompiler::compile_control_tree(
             source: signal_source,
           })
           leaf_ops.push(self.emit(ControlSignal(slot~, bus~)))
-          unit_weights.push(1)
         }
-        let instruction = match leaf_ops {
-          [only] => only
-          _ => {
-            let start = self.push_children(leaf_ops, unit_weights)
-            self.emit(Stack(start~, count=leaf_ops.length()))
-          }
-        }
+        let instruction = self.emit_stack(leaf_ops)
         {
           instruction,
           seed: seed_signal_leaf(control, shape, low, high, rate),
@@ -372,84 +449,100 @@ fn ScoreCompiler::compile_expr(
       let sound = self.intern_sound(chord_sound)
       let seed = seed_chord(notes)
       if notes.is_empty() {
-        { instruction: self.emit(Silence), seed, }
+        { instruction: self.silence_id, seed, }
       } else {
         let ids : Array[InstructionId] = []
-        let unit_weights : Array[Int32] = []
         for midi in notes {
           ids.push(self.emit(Play(sound~, pitch=midi.to_double(), atom~)))
-          unit_weights.push(1)
         }
-        let instruction = if ids.length() == 1 {
-          ids[0]
-        } else {
-          let start = self.push_children(ids, unit_weights)
-          self.emit(Stack(start~, count=ids.length()))
-        }
-        { instruction, seed, }
+        { instruction: self.emit_stack(ids), seed, }
       }
     }
     Reference(node_id, child, label~) => {
       let inner = self.compile_expr(child)
-      let binding = self.anchors.bind(a => a.binding_for(expr))
-      let anchor = AnchorId(self.references.length())
-      self.references.push({ node_id, label, binding, })
-      {
-        instruction: self.emit(Reference(child=inner.instruction, anchor~)),
-        seed: inner.seed,
+      if self.is_silence(inner.instruction) {
+        inner
+      } else {
+        let binding = self.anchors.bind(a => a.binding_for(expr))
+        let anchor = AnchorId(self.references.length())
+        self.references.push({ node_id, label, binding, })
+        {
+          instruction: self.emit(Reference(child=inner.instruction, anchor~)),
+          seed: inner.seed,
+        }
       }
     }
     Jux(base, changed) => {
       let left = self.compile_expr(base)
       let right = self.compile_expr(changed)
-      let pan_slot = self.intern_control(Pan)
-      let left_pan = self.emit(
-        SetControl(child=left.instruction, slot=pan_slot, value=-1.0),
-      )
-      let right_pan = self.emit(
-        SetControl(child=right.instruction, slot=pan_slot, value=1.0),
-      )
-      let start = self.push_children([left_pan, right_pan], [1, 1])
-      {
-        instruction: self.emit(Stack(start~, count=2)),
-        seed: seed_jux(left.seed, right.seed),
+      let seed = seed_jux(left.seed, right.seed)
+      if self.is_silence(left.instruction) && self.is_silence(right.instruction) {
+        { instruction: self.silence_id, seed, }
+      } else {
+        let pan_slot = self.intern_control(Pan)
+        let left_pan = if self.is_silence(left.instruction) {
+          self.silence_id
+        } else {
+          self.emit(
+            SetControl(child=left.instruction, slot=pan_slot, value=-1.0),
+          )
+        }
+        let right_pan = if self.is_silence(right.instruction) {
+          self.silence_id
+        } else {
+          self.emit(
+            SetControl(child=right.instruction, slot=pan_slot, value=1.0),
+          )
+        }
+        { instruction: self.emit_stack([left_pan, right_pan]), seed, }
       }
     }
     Instruments(base, voices) => {
       let left = self.compile_expr(base)
       let right = self.compile_voice_tree(voices)
-      {
-        instruction: self.emit(
-          Instruments(child=left.instruction, voices=right.instruction),
-        ),
-        seed: seed_instruments(left.seed, right.seed),
+      let seed = seed_instruments(left.seed, right.seed)
+      let instruction = if self.is_silence(left.instruction) {
+        self.silence_id
+      } else {
+        self.emit(Instruments(child=left.instruction, voices=right.instruction))
       }
+      { instruction, seed, }
     }
     Slice(base, indices, slice_count) => {
       let left = self.compile_expr(base)
       let right = self.compile_slice_tree(indices, slice_count)
-      let begin_slot = self.intern_control(Begin)
-      let end_slot = self.intern_control(End)
-      {
-        instruction: self.emit(
-          Slice(
-            body=left.instruction,
-            indices=right.instruction,
-            begin_slot~,
-            end_slot~,
+      let seed = seed_slice(left.seed, right.seed, slice_count)
+      if self.is_silence(left.instruction) || self.is_silence(right.instruction) {
+        { instruction: self.silence_id, seed, }
+      } else {
+        let begin_slot = self.intern_control(Begin)
+        let end_slot = self.intern_control(End)
+        {
+          instruction: self.emit(
+            Slice(
+              body=left.instruction,
+              indices=right.instruction,
+              begin_slot~,
+              end_slot~,
+            ),
           ),
-        ),
-        seed: seed_slice(left.seed, right.seed, slice_count),
+          seed,
+        }
       }
     }
     SetControl(child, control, value) => {
       let inner = self.compile_expr(child)
-      let mut instruction = inner.instruction
-      for key in control.keys() {
-        let slot = self.intern_control(key)
-        instruction = self.emit(SetControl(child=instruction, slot~, value~))
+      let seed = seed_set_control(inner.seed, control, value)
+      if self.is_silence(inner.instruction) {
+        { instruction: self.silence_id, seed, }
+      } else {
+        let mut instruction = inner.instruction
+        for key in control.keys() {
+          let slot = self.intern_control(key)
+          instruction = self.emit(SetControl(child=instruction, slot~, value~))
+        }
+        { instruction, seed, }
       }
-      { instruction, seed: seed_set_control(inner.seed, control, value), }
     }
     ModulateControl(base, values, control) => {
       let left = self.compile_expr(base)
@@ -582,7 +675,7 @@ fn ScoreCompiler::verify_and_cost(
         }
         { degrades, voices, controls, references, stack: peak_stack, }
       }
-      Weighted(start~, count~, ..) => {
+      Sequence(start~, count~) | Weighted(start~, count~, ..) => {
         let mut degrades = 0
         let mut voices = 0
         let mut controls = 0
@@ -705,7 +798,7 @@ fn ScoreCompiler::verify_and_cost(
         }
         total
       }
-      Weighted(start~, count~, ..) => {
+      Sequence(start~, count~) | Weighted(start~, count~, ..) => {
         let mut widest = 0L
         for index in 0..<count {
           let child_fanout = point_fanout(children[start + index])
@@ -750,14 +843,16 @@ fn ScoreCompiler::verify_and_cost(
     let cost = match instructions[node.0] {
       Silence | Voice(..) | ControlValue(..) | ControlSignal(..) => 0L
       Play(..) | SliceIndex(..) => 1L
-      Stack(start~, count~) | Weighted(start~, count~, ..) => {
+      Stack(start~, count~)
+      | Sequence(start~, count~)
+      | Weighted(start~, count~, ..) => {
         let mut total = 0L
         for index in 0..<count {
           total += static_cost(children[start + index])
         }
         total
       }
-      Scale(child~, factor~) => static_cost(child) * rate_ceil(factor)
+      Scale(child~, factor~, ..) => static_cost(child) * rate_ceil(factor)
       Scramble(child~, slots~, ..) => static_cost(child) * slots
       Reverse(child~)
       | Iter(child~, ..)
@@ -810,7 +905,7 @@ fn ScoreCompiler::finish(
   {
     instructions: ReadOnlyArray::from_array(self.instructions),
     children: ReadOnlyArray::from_array(self.children),
-    weights: ReadOnlyArray::from_array(self.weights),
+    cumulative_weights: ReadOnlyArray::from_array(self.cumulative_weights),
     sounds: ReadOnlyArray::from_array(self.sounds),
     control_keys: ReadOnlyArray::from_array(self.control_keys),
     buses: ReadOnlyArray::from_array(self.buses),

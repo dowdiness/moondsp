@@ -317,20 +317,64 @@ fn ScoreVM::push_remaining_cycles(
 }
 
 ///|
-fn ScoreVM::push_subslot(
+
+///|
+/// Smallest slot index `i` in `0..<count` with `cumulative[weight_start + i] > target`.
+fn find_weighted_slot_gt(
+  cumulative : ReadOnlyArray[Int32],
+  weight_start : Int32,
+  count : Int32,
+  target : Int64,
+) -> Int32 {
+  let mut lo = 0
+  let mut hi = count - 1
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
+    if cumulative[weight_start + mid].to_int64() > target {
+      hi = mid
+    } else {
+      lo = mid + 1
+    }
+  }
+  lo
+}
+
+///|
+/// Smallest slot index `i` in `0..<count` with `cumulative[weight_start + i] >= target`.
+fn find_weighted_slot_ge(
+  cumulative : ReadOnlyArray[Int32],
+  weight_start : Int32,
+  count : Int32,
+  target : Int64,
+) -> Int32 {
+  let mut lo = 0
+  let mut hi = count - 1
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
+    if cumulative[weight_start + mid].to_int64() >= target {
+      hi = mid
+    } else {
+      lo = mid + 1
+    }
+  }
+  lo
+}
+
+///|
+fn ScoreVM::push_scaled_subslot(
   self : ScoreVM,
   frame : EvalFrame,
   child~ : InstructionId,
   cycle_start~ : @time.Rational,
   slot_start~ : @time.Rational,
   slot_end~ : @time.Rational,
-  weight~ : Int64,
-  total_weight~ : Int64,
+  slot_fraction~ : @time.Rational,
+  slot_rate~ : @time.Rational,
 ) -> Unit raise VmQueryError {
-  let slot_fraction = checked_ratio(weight, total_weight)
-  let slot_rate = checked_ratio(total_weight, weight)
-  let next_time = frame.time.within_slot(cycle_start, slot_start, slot_fraction)
   if frame.kind.is_point() {
+    let next_time = frame.time.within_slot(
+      cycle_start, slot_start, slot_fraction,
+    )
     let local_point = checked_add(
       checked_mul(checked_sub(frame.query.start, slot_start), slot_rate),
       cycle_start,
@@ -344,24 +388,58 @@ fn ScoreVM::push_subslot(
   } else {
     let slot_span = @time.Span(slot_start, slot_end)
     if spans_overlap(frame.query, slot_span) {
+      let next_time = frame.time.within_slot(
+        cycle_start, slot_start, slot_fraction,
+      )
       let clipped_slot = intersect_spans(frame.query, slot_span)
+      let local_start = if clipped_slot.start == slot_start {
+        cycle_start
+      } else {
+        checked_add(
+          checked_mul(checked_sub(clipped_slot.start, slot_start), slot_rate),
+          cycle_start,
+        )
+      }
+      let local_end = if clipped_slot.end == slot_end {
+        checked_add(cycle_start, @time.Rational::one())
+      } else {
+        checked_add(
+          checked_mul(checked_sub(clipped_slot.end, slot_start), slot_rate),
+          cycle_start,
+        )
+      }
       self.frames.push({
         ..frame,
         node: child,
-        query: @time.Span(
-          checked_add(
-            checked_mul(checked_sub(clipped_slot.start, slot_start), slot_rate),
-            cycle_start,
-          ),
-          checked_add(
-            checked_mul(checked_sub(clipped_slot.end, slot_start), slot_rate),
-            cycle_start,
-          ),
-        ),
+        query: @time.Span(local_start, local_end),
         time: next_time,
       })
     }
   }
+}
+
+///|
+fn ScoreVM::push_subslot(
+  self : ScoreVM,
+  frame : EvalFrame,
+  child~ : InstructionId,
+  cycle_start~ : @time.Rational,
+  slot_start~ : @time.Rational,
+  slot_end~ : @time.Rational,
+  weight~ : Int64,
+  total_weight~ : Int64,
+) -> Unit raise VmQueryError {
+  let slot_fraction = checked_ratio(weight, total_weight)
+  let slot_rate = checked_ratio(total_weight, weight)
+  self.push_scaled_subslot(
+    frame,
+    child~,
+    cycle_start~,
+    slot_start~,
+    slot_end~,
+    slot_fraction~,
+    slot_rate~,
+  )
 }
 
 ///|
@@ -550,27 +628,40 @@ fn ScoreVM::emit_sound_events(
     guard spans_overlap(frame.query, cycle_span) else { continue }
     let clipped_cycle = intersect_spans(frame.query, cycle_span)
     let event_whole = frame.time.map_span(cycle_span)
-    let event_part = frame.time.map_span(clipped_cycle)
+    let event_part = if clipped_cycle == cycle_span {
+      event_whole
+    } else {
+      frame.time.map_span(clipped_cycle)
+    }
     let subdivisions = frame.ply
-    let step_width = checked_div(
-      checked_sub(event_whole.end, event_whole.start),
-      @time.Rational::from_int(subdivisions),
-    )
+    let step_width = if subdivisions == 1 {
+      @time.Rational::zero()
+    } else {
+      checked_div(
+        checked_sub(event_whole.end, event_whole.start),
+        @time.Rational::from_int(subdivisions),
+      )
+    }
     for step_index in 0..<subdivisions {
-      let ordered_step = if frame.ply_reversed {
-        subdivisions - 1 - step_index
+      let (ordered_step, subdivision_whole, part) = if subdivisions == 1 {
+        (0, event_whole, event_part)
       } else {
-        step_index
+        let ordered = if frame.ply_reversed {
+          subdivisions - 1 - step_index
+        } else {
+          step_index
+        }
+        let subdivision_start = checked_add(
+          event_whole.start,
+          checked_mul(step_width, @time.Rational::from_int(ordered)),
+        )
+        let whole = @time.Span(
+          subdivision_start,
+          checked_add(subdivision_start, step_width),
+        )
+        guard spans_overlap(whole, event_part) else { continue }
+        (ordered, whole, intersect_spans(whole, event_part))
       }
-      let subdivision_start = checked_add(
-        event_whole.start,
-        checked_mul(step_width, @time.Rational::from_int(ordered_step)),
-      )
-      let subdivision_whole = @time.Span(
-        subdivision_start,
-        checked_add(subdivision_start, step_width),
-      )
-      guard spans_overlap(subdivision_whole, event_part) else { continue }
       guard self.passes_degrades(
         frame.degrades,
         event_whole,
@@ -579,7 +670,6 @@ fn ScoreVM::emit_sound_events(
       ) else {
         continue
       }
-      let part = intersect_spans(subdivision_whole, event_part)
       let resolved_sound = if frame.voices.is_empty() {
         sound
       } else {
@@ -639,27 +729,40 @@ fn ScoreVM::emit_sliced_events(
     guard spans_overlap(frame.query, cycle_span) else { continue }
     let clipped_cycle = intersect_spans(frame.query, cycle_span)
     let event_whole = frame.time.map_span(cycle_span)
-    let event_part = frame.time.map_span(clipped_cycle)
+    let event_part = if clipped_cycle == cycle_span {
+      event_whole
+    } else {
+      frame.time.map_span(clipped_cycle)
+    }
     let subdivisions = frame.ply
-    let step_width = checked_div(
-      checked_sub(event_whole.end, event_whole.start),
-      @time.Rational::from_int(subdivisions),
-    )
+    let step_width = if subdivisions == 1 {
+      @time.Rational::zero()
+    } else {
+      checked_div(
+        checked_sub(event_whole.end, event_whole.start),
+        @time.Rational::from_int(subdivisions),
+      )
+    }
     for step_index in 0..<subdivisions {
-      let ordered_step = if frame.ply_reversed {
-        subdivisions - 1 - step_index
+      let (ordered_step, subdivision_whole, part) = if subdivisions == 1 {
+        (0, event_whole, event_part)
       } else {
-        step_index
+        let ordered = if frame.ply_reversed {
+          subdivisions - 1 - step_index
+        } else {
+          step_index
+        }
+        let subdivision_start = checked_add(
+          event_whole.start,
+          checked_mul(step_width, @time.Rational::from_int(ordered)),
+        )
+        let whole = @time.Span(
+          subdivision_start,
+          checked_add(subdivision_start, step_width),
+        )
+        guard spans_overlap(whole, event_part) else { continue }
+        (ordered, whole, intersect_spans(whole, event_part))
       }
-      let subdivision_start = checked_add(
-        event_whole.start,
-        checked_mul(step_width, @time.Rational::from_int(ordered_step)),
-      )
-      let subdivision_whole = @time.Span(
-        subdivision_start,
-        checked_add(subdivision_start, step_width),
-      )
-      guard spans_overlap(subdivision_whole, event_part) else { continue }
       guard self.passes_degrades(
         frame.degrades,
         event_whole,
@@ -668,7 +771,6 @@ fn ScoreVM::emit_sliced_events(
       ) else {
         continue
       }
-      let part = intersect_spans(subdivision_whole, event_part)
       let outer_voice = if frame.voices.is_empty() {
         SoundId::none()
       } else {
@@ -767,8 +869,7 @@ fn ScoreVM::apply_environment_modifier(
   frame : EvalFrame,
 ) -> Bool raise VmQueryError {
   match program.instructions[frame.node.0] {
-    Scale(child~, factor~) => {
-      let inverse_factor = checked_div(@time.Rational::one(), factor)
+    Scale(child~, factor~, inverse~) => {
       self.frames[top] = {
         ..frame,
         node: child,
@@ -776,8 +877,8 @@ fn ScoreVM::apply_environment_modifier(
           checked_mul(frame.query.start, factor),
           checked_mul(frame.query.end, factor),
         ),
-        time: frame.time.scaled_by(inverse_factor),
-        age: frame.age.scaled_by(inverse_factor),
+        time: frame.time.scaled_by(inverse),
+        age: frame.age.scaled_by(inverse),
       }
       true
     }
@@ -961,73 +1062,167 @@ fn ScoreVM::step_instruction(
         index -= 1
       }
     }
-    Weighted(start~, count~, total_weight~) => {
-      guard count > 0 && total_weight > 0 else { return }
-      let total = total_weight.to_int64()
+    Sequence(start~, count~) => {
+      guard count > 0 else { return }
+      let total = count.to_int64()
+      let slot_fraction = checked_ratio(1L, total)
+      let slot_rate = @time.Rational::from_int64(total)
       if frame.kind.is_point() {
         let cycle = cycle_containing(frame.query.start, frame.kind)
         let cycle_start = @time.Rational::from_int64(cycle)
         let position = checked_mul(
           checked_sub(frame.query.start, cycle_start),
-          @time.Rational::from_int64(total),
+          slot_rate,
         )
-        let mut elapsed_weight = 0L
-        for index in 0..<count {
-          let slot_weight = program.weights[start + index].to_int64()
-          let next_weight = elapsed_weight + slot_weight
-          let lower = @time.Rational::from_int64(elapsed_weight)
-          let upper = @time.Rational::from_int64(next_weight)
-          let matches_slot = if frame.kind.is_before() {
-            position > lower && position <= upper
-          } else {
-            position >= lower && position < upper
-          }
-          if matches_slot {
-            self.push_subslot(
-              frame,
-              child=program.children[start + index],
-              cycle_start~,
-              slot_start=checked_add(
-                cycle_start,
-                checked_ratio(elapsed_weight, total),
-              ),
-              slot_end=checked_add(
-                cycle_start,
-                checked_ratio(next_weight, total),
-              ),
-              weight=slot_weight,
-              total_weight=total,
-            )
-            break
-          }
-          elapsed_weight = next_weight
+        let index = if frame.kind.is_before() {
+          (position.ceil() - 1L).to_int()
+        } else {
+          position.floor().to_int()
         }
+        guard index >= 0 && index < count else { return }
+        let child = program.children[start + index]
+        if program.instructions[child.0] is Silence {
+          return
+        }
+        let slot_i = index.to_int64()
+        self.push_scaled_subslot(
+          frame,
+          child~,
+          cycle_start~,
+          slot_start=checked_add(cycle_start, checked_ratio(slot_i, total)),
+          slot_end=checked_add(cycle_start, checked_ratio(slot_i + 1L, total)),
+          slot_fraction~,
+          slot_rate~,
+        )
       } else {
         let cycle = frame.query.start.floor()
         self.push_remaining_cycles(frame, cycle + 1L)
         let cycle_start = @time.Rational::from_int64(cycle)
         let cycle_query = intersect_spans(frame.query, unit_cycle_span(cycle))
-        let mut remaining_weight = total
-        let mut index = count - 1
-        while index >= 0 {
-          let slot_weight = program.weights[start + index].to_int64()
-          let slot_weight_start = remaining_weight - slot_weight
-          self.push_subslot(
-            { ..frame, query: cycle_query, },
-            child=program.children[start + index],
-            cycle_start~,
-            slot_start=checked_add(
-              cycle_start,
-              checked_ratio(slot_weight_start, total),
-            ),
-            slot_end=checked_add(
-              cycle_start,
-              checked_ratio(remaining_weight, total),
-            ),
-            weight=slot_weight,
-            total_weight=total,
+        let start_pos = checked_mul(
+          checked_sub(cycle_query.start, cycle_start),
+          slot_rate,
+        )
+        let end_pos = checked_mul(
+          checked_sub(cycle_query.end, cycle_start),
+          slot_rate,
+        )
+        let first_index = start_pos.floor().to_int()
+        let last_index = (end_pos.ceil() - 1L).to_int()
+        let cycle_frame = { ..frame, query: cycle_query, }
+        let mut index = last_index
+        while index >= first_index {
+          let child = program.children[start + index]
+          if !(program.instructions[child.0] is Silence) {
+            let slot_i = index.to_int64()
+            self.push_scaled_subslot(
+              cycle_frame,
+              child~,
+              cycle_start~,
+              slot_start=checked_add(cycle_start, checked_ratio(slot_i, total)),
+              slot_end=checked_add(
+                cycle_start,
+                checked_ratio(slot_i + 1L, total),
+              ),
+              slot_fraction~,
+              slot_rate~,
+            )
+          }
+          index -= 1
+        }
+      }
+    }
+    Weighted(start~, weight_start~, count~, total_weight~) => {
+      guard count > 0 && total_weight > 0 else { return }
+      let total = total_weight.to_int64()
+      let total_rat = @time.Rational::from_int64(total)
+      if frame.kind.is_point() {
+        let cycle = cycle_containing(frame.query.start, frame.kind)
+        let cycle_start = @time.Rational::from_int64(cycle)
+        let position = checked_mul(
+          checked_sub(frame.query.start, cycle_start),
+          total_rat,
+        )
+        let index = if frame.kind.is_before() {
+          find_weighted_slot_ge(
+            program.cumulative_weights,
+            weight_start,
+            count,
+            position.ceil(),
           )
-          remaining_weight = slot_weight_start
+        } else {
+          find_weighted_slot_gt(
+            program.cumulative_weights,
+            weight_start,
+            count,
+            position.floor(),
+          )
+        }
+        let child = program.children[start + index]
+        if program.instructions[child.0] is Silence {
+          return
+        }
+        let w_lo = if index == 0 {
+          0L
+        } else {
+          program.cumulative_weights[weight_start + index - 1].to_int64()
+        }
+        let w_hi = program.cumulative_weights[weight_start + index].to_int64()
+        self.push_subslot(
+          frame,
+          child~,
+          cycle_start~,
+          slot_start=checked_add(cycle_start, checked_ratio(w_lo, total)),
+          slot_end=checked_add(cycle_start, checked_ratio(w_hi, total)),
+          weight=w_hi - w_lo,
+          total_weight=total,
+        )
+      } else {
+        let cycle = frame.query.start.floor()
+        self.push_remaining_cycles(frame, cycle + 1L)
+        let cycle_start = @time.Rational::from_int64(cycle)
+        let cycle_query = intersect_spans(frame.query, unit_cycle_span(cycle))
+        let start_pos = checked_mul(
+          checked_sub(cycle_query.start, cycle_start),
+          total_rat,
+        )
+        let end_pos = checked_mul(
+          checked_sub(cycle_query.end, cycle_start),
+          total_rat,
+        )
+        let first_index = find_weighted_slot_gt(
+          program.cumulative_weights,
+          weight_start,
+          count,
+          start_pos.floor(),
+        )
+        let last_index = find_weighted_slot_ge(
+          program.cumulative_weights,
+          weight_start,
+          count,
+          end_pos.ceil(),
+        )
+        let cycle_frame = { ..frame, query: cycle_query, }
+        let mut index = last_index
+        while index >= first_index {
+          let child = program.children[start + index]
+          if !(program.instructions[child.0] is Silence) {
+            let w_lo = if index == 0 {
+              0L
+            } else {
+              program.cumulative_weights[weight_start + index - 1].to_int64()
+            }
+            let w_hi = program.cumulative_weights[weight_start + index].to_int64()
+            self.push_subslot(
+              cycle_frame,
+              child~,
+              cycle_start~,
+              slot_start=checked_add(cycle_start, checked_ratio(w_lo, total)),
+              slot_end=checked_add(cycle_start, checked_ratio(w_hi, total)),
+              weight=w_hi - w_lo,
+              total_weight=total,
+            )
+          }
           index -= 1
         }
       }
@@ -1413,7 +1608,26 @@ pub fn ScoreVM::events(
   let mut buffer = match self.events_buffer {
     Some(existing) => existing
     None => {
-      let created = EventBuffer(capacity=256)
+      let cycles = (during.end.sub_checked(during.start) catch {
+        _ => @time.Rational::one()
+      }).ceil()
+      let span_cycles = if cycles > 1L { cycles } else { 1L }
+      let density = if program.static_cost_per_cycle > 1L {
+        program.static_cost_per_cycle
+      } else {
+        1L
+      }
+      let initial_capacity = if span_cycles > 256L / density {
+        256
+      } else {
+        let est = (span_cycles * density).to_int()
+        if est < 16 {
+          16
+        } else {
+          est
+        }
+      }
+      let created = EventBuffer(capacity=initial_capacity)
       self.events_buffer = Some(created)
       created
     }
