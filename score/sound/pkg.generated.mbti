@@ -69,13 +69,13 @@ pub fn Catalog::extends_layout(Self, Self) -> Bool
 pub fn Catalog::find(Self, StringView) -> Sound?
 pub fn Catalog::instrument(Self, Sound) -> Instrument?
 pub fn Catalog::instruments(Self) -> ReadOnlyArray[Instrument]
+pub fn Catalog::names(Self, Sound) -> Bool
 pub fn Catalog::sample(Self, Sound) -> Sample?
 pub fn Catalog::samples(Self) -> ArrayView[Sample]
 pub fn Catalog::sound_at(Self, Int32) -> Sound
 pub fn Catalog::sounds(Self) -> Iter[Sound]
 pub fn Catalog::standard() -> Self
 pub fn Catalog::with_controls(Self, (Int32) -> ReadOnlyArray[ControlSpec]) -> Self
-pub fn Catalog::with_root(Self, Int32, @pitch.RootPitch) -> Self
 pub impl CatalogReader for Catalog
 
 type CatalogBuffer

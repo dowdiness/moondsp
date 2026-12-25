@@ -6,7 +6,6 @@
 ///|
 pub struct Player {
   priv catalog : &@sound.CatalogReader
-  priv instruments : ReadOnlyArray[@sound.Instrument]
   priv instrument_pools : ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]]
   priv scheduler : @scheduler.PatternScheduler
   priv mark_samples : () -> Unit
@@ -53,7 +52,6 @@ pub fn Player::Player(
   )
   {
     catalog,
-    instruments: sounds.catalog().instruments(),
     instrument_pools,
     scheduler,
     mark_samples: () => sampler_pool.mark_samples(),
@@ -887,22 +885,23 @@ pub fn Player::control(
   instrument~ : StringView,
   name~ : StringView,
 ) -> InstrumentControlHandle raise ControlLookupError {
-  for slot, candidate in self.instruments {
-    if candidate.sound.name()[:] == instrument {
-      let inst_name = candidate.sound.name()
-      guard candidate.control(name) is Some(spec) else {
-        raise UnknownControl(inst_name, name.to_owned())
-      }
-      guard spec.ownership() is SharedLive else {
-        raise NotLiveControl(inst_name, name.to_owned())
-      }
-      guard self.instrument_pools[slot].body_control(spec.key()) is Some(param) else {
-        raise NotLiveControl(inst_name, name.to_owned())
-      }
-      return { owner: self, pool_index: slot, spec, param, }
-    }
+  let catalog = self.catalog.snapshot()
+  guard catalog.find(instrument) is Some(sound) &&
+    catalog.instrument(sound) is Some(candidate) else {
+    raise UnknownInstrument(instrument.to_owned())
   }
-  raise UnknownInstrument(instrument.to_owned())
+  let inst_name = sound.name()
+  guard candidate.control(name) is Some(spec) else {
+    raise UnknownControl(inst_name, name.to_owned())
+  }
+  guard spec.ownership() is SharedLive else {
+    raise NotLiveControl(inst_name, name.to_owned())
+  }
+  guard self.instrument_pools[sound.slot].body_control(spec.key())
+    is Some(param) else {
+    raise NotLiveControl(inst_name, name.to_owned())
+  }
+  { owner: self, pool_index: sound.slot, spec, param, }
 }
 
 ///|

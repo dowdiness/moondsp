@@ -1,6 +1,5 @@
 import type { SoundTerm, Vocabulary } from "./authoring";
 import { isDrum } from "./drums";
-import { RECORDED_SAMPLES } from "./generated/recorded-samples.js";
 
 export type SoundCategory = "instrument" | "sample" | "drum";
 
@@ -30,9 +29,8 @@ function auditionOf({ name, source }: SoundTerm): AuditionPlan {
   switch (source) {
     case "instrument": return { kind: "synthesized", cacheKey: `instrument:${name}`, score: `bpm(120); s("${name}").gate(0.5)` };
     case "generated": return { kind: "synthesized", cacheKey: `sample:${name}`, score: `bpm(120); s("${name}")` };
-    case "recorded": return RECORDED_SAMPLES.some(sample => sample.name === name)
-      ? { kind: "recorded", cacheKey: `recorded:${name}`, name }
-      : { kind: "local", name };
+    case "recorded": return { kind: "recorded", cacheKey: `recorded:${name}`, name };
+    case "local": return { kind: "local", name };
   }
 }
 
@@ -41,7 +39,7 @@ export function parseSoundCatalog(vocab: Vocabulary): SoundCatalog {
   return {
     defaultSound: vocab.defaultSound,
     sounds: vocab.sounds.map(term => ({
-      category: isDrum(term.name) ? "drum" : term.source === "instrument" ? "instrument" : "sample",
+      category: term.source !== "instrument" ? "sample" : isDrum(term.name) ? "drum" : "instrument",
       name: term.name,
       description: term.description,
       audition: auditionOf(term),

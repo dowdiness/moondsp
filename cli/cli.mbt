@@ -325,10 +325,10 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     Some(_) => {
       let dir = value(matches, "samples")
       for sample in @sounds.recorded() {
-        manifest.files[sample.sound.name()] = (
-          "\{dir}/\{sample.sound.name()}.flac",
-          Preserve,
-        )
+        let name = sample.sound.name()
+        // No score can name a built-in one that a manifest replaces.
+        manifest.files.get_or_init(name, () => ("\{dir}/\{name}.flac", Preserve))
+        |> ignore
       }
       Map([])
     }

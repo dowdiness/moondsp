@@ -594,16 +594,28 @@ pub impl ToJson for Term with fn to_json(self) {
 pub struct SoundTerm {
   name : String
   description : String
-  /// Where its waveform comes from. An instrument has none.
-  waveform : @sound.SampleSource?
+  source : SoundSource
+}
+
+///|
+/// Where a sound comes from, for an editor that plays it alone.
+pub enum SoundSource {
+  Instrument
+  /// A built-in sample that is computed.
+  Generated
+  /// A built-in recording.
+  Recorded
+  /// A recording of the project.
+  Local
 }
 
 ///|
 pub impl ToJson for SoundTerm with fn to_json(self) {
-  let source = match self.waveform {
-    None => "instrument"
-    Some(Generated(_)) => "generated"
-    Some(Recorded) => "recorded"
+  let source = match self.source {
+    Instrument => "instrument"
+    Generated => "generated"
+    Recorded => "recorded"
+    Local => "local"
   }
   {
     "name": Json(self.name),
@@ -636,23 +648,30 @@ pub impl ToJson for Vocabulary with fn to_json(self) {
 pub fn vocabulary(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> Vocabulary {
+  let standard = @sound.Catalog::standard()
   {
     sounds: [
       ..catalog
       .instruments()
+      .filter(instrument => catalog.names(instrument.sound))
       .map(instrument => SoundTerm::{
         name: instrument.sound.name(),
         description: instrument.description.unwrap_or("host instrument"),
-        waveform: None,
+        source: Instrument,
       }),
       ..catalog
       .samples()
+      .filter(sample => catalog.names(sample.sound))
       .map(sample => SoundTerm::{
         name: sample.sound.name(),
         description: sample.description.unwrap_or(
           "local recording, MIDI \{sample.sound.root.midi()}",
         ),
-        waveform: Some(sample.waveform),
+        source: match sample.waveform {
+          Generated(_) => Generated
+          Recorded if standard.contains(sample.sound) => Recorded
+          Recorded => Local
+        },
       }),
     ],
     default_sound: @sound.default_sound.name(),

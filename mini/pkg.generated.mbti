@@ -333,10 +333,17 @@ pub fn SignalGraph::is_song(Self) -> Bool
 pub fn SignalGraph::range(Self) -> SourceRange
 pub fn SignalGraph::window(Self) -> @time.Rational
 
+pub enum SoundSource {
+  Instrument
+  Generated
+  Recorded
+  Local
+}
+
 pub struct SoundTerm {
   name : String
   description : String
-  waveform : @sound.SampleSource?
+  source : SoundSource
 }
 pub impl @json.ToJson for SoundTerm
 

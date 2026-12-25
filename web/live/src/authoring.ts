@@ -62,7 +62,7 @@ export type LocatedOnset = Readonly<{
 /** A name written on its own, such as a signal. */
 export type Term = Readonly<{ name: string; description: string }>;
 /** A playable sound and what makes it: a voice of its own, or a waveform (ADR-0026). */
-export type SoundSource = "instrument" | "generated" | "recorded";
+export type SoundSource = "instrument" | "generated" | "recorded" | "local";
 export type SoundTerm = Readonly<{ name: string; description: string; source: SoundSource }>;
 /** Where a call is written. */
 export type Position = "declaration" | "arrangement" | "pattern" | "song-item" | "after-song" | "after-pattern" | "callback" | "after-signal";
@@ -89,7 +89,7 @@ export type Vocabulary = Readonly<{
 
 const POSITIONS: readonly Position[] = ["declaration", "arrangement", "pattern", "song-item", "after-song", "after-pattern", "callback", "after-signal"];
 const ARGUMENT_KINDS: readonly ArgumentKind[] = ["sounds", "callback", "control", "pattern", "song-item", "number", "text"];
-const SOUND_SOURCES: readonly SoundSource[] = ["instrument", "generated", "recorded"];
+const SOUND_SOURCES: readonly SoundSource[] = ["instrument", "generated", "recorded", "local"];
 
 const invalidVocabulary = (): never => { throw new Error("invalid vocabulary"); };
 const record = (value: unknown): Record<string, unknown> =>

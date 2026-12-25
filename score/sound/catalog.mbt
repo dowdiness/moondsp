@@ -94,6 +94,10 @@ pub struct Sample {
 }
 
 ///|
+/// The built-in sounds and those that a host, a project or a text adds. A sound
+/// that was added comes before a built-in one with its name, so new built-in
+/// sounds change nothing for it. Two added sounds need different names.
+///
 /// A snapshot sees only the immutable prefix published to it.
 struct Catalog {
   samples : ArrayView[Sample]
@@ -123,20 +127,28 @@ pub fn Catalog::standard() -> Catalog {
 }
 
 ///|
-/// The samples in slot order.
+/// The samples in slot order, also those that no score can name.
 pub fn Catalog::samples(self : Catalog) -> ArrayView[Sample] {
   self.samples
 }
 
 ///|
-/// The instruments in slot order.
+/// The instruments in slot order, also those that no score can name.
 pub fn Catalog::instruments(self : Catalog) -> ReadOnlyArray[Instrument] {
   self.instruments
 }
 
 ///|
-/// Every sound, the instruments first.
-pub fn Catalog::sounds(self : Catalog) -> Iter[Sound] {
+/// Whether it is one of the standard catalog. Slots never move.
+fn Sound::is_built_in(self : Sound) -> Bool {
+  match self.kind {
+    Instrument => self.slot < built_in_instruments.length()
+    Sample => self.slot < standard_samples.length()
+  }
+}
+
+///|
+fn Catalog::all(self : Catalog) -> Iter[Sound] {
   self.instruments
   .iter()
   .map(instrument => instrument.sound)
@@ -144,8 +156,25 @@ pub fn Catalog::sounds(self : Catalog) -> Iter[Sound] {
 }
 
 ///|
+/// Every sound that a score can name, the instruments first.
+pub fn Catalog::sounds(self : Catalog) -> Iter[Sound] {
+  self.all().filter(sound => self.names(sound))
+}
+
+///|
+/// The sound that a score means by `name`.
 pub fn Catalog::find(self : Catalog, name : StringView) -> Sound? {
-  self.sounds().find_first(sound => matches(sound.codes, name))
+  let named = self.all().filter(sound => matches(sound.codes, name)).collect()
+  match named.iter().find_first(sound => !sound.is_built_in()) {
+    Some(added) => Some(added)
+    None => named.get(0)
+  }
+}
+
+///|
+/// Whether a score can name `sound`: no added one has taken its name.
+pub fn Catalog::names(self : Catalog, sound : Sound) -> Bool {
+  self.find(sound.name()) == Some(sound)
 }
 
 ///|
@@ -195,15 +224,15 @@ priv enum AppendStatus {
 }
 
 ///|
-/// Allocates nothing: a `for in` over the instruments would allocate its
-/// iterator.
+/// Only the added sounds hold their names. Allocates nothing: a `for in` over the
+/// instruments would allocate its iterator.
 fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
-  for sample in self.samples {
-    if sample.sound.codes == codes {
+  for i in standard_samples.length()..<self.samples.length() {
+    if self.samples[i].sound.codes == codes {
       return Duplicate
     }
   }
-  for i in 0..<self.instruments.length() {
+  for i in built_in_instruments.length()..<self.instruments.length() {
     if self.instruments[i].sound.codes == codes {
       return Duplicate
     }
@@ -223,13 +252,13 @@ fn Catalog::check_new_name(
   guard is_valid_identifier(name) else {
     raise InvalidIdentifier(name.to_owned())
   }
-  if self.find(name) is Some(_) {
+  if self.find(name) is Some(sound) && !sound.is_built_in() {
     raise DuplicateName(name.to_owned())
   }
 }
 
 ///|
-/// Register a recorded sample in this catalog's single sound namespace.
+/// Add a recorded sample.
 pub fn Catalog::add_sample(
   self : Catalog,
   name : StringView,
@@ -245,8 +274,7 @@ pub fn Catalog::add_sample(
 }
 
 ///|
-/// Register a host-defined instrument in this catalog's single sound namespace.
-/// `s("name")` plays it at `root`.
+/// Add an instrument. `s("name")` plays it at `root`.
 pub fn Catalog::add_instrument(
   self : Catalog,
   name : StringView,
@@ -281,24 +309,6 @@ pub fn Catalog::with_controls(
   let instruments = ReadOnlyArray::makei(self.instruments.length(), slot => Instrument::{
     ..self.instruments[slot],
     controls: controls_of(slot, declared(slot)),
-  })
-  { ..self, instruments, }
-}
-
-///|
-/// The same sounds, with `root` as the root of the instrument in `slot`.
-#internal(sound_bank)
-pub fn Catalog::with_root(
-  self : Catalog,
-  slot : Int32,
-  root : @pitch.RootPitch,
-) -> Catalog {
-  let instruments = self.instruments.mapi((i, instrument) => {
-    if i == slot {
-      { ..instrument, sound: { ..instrument.sound, root, }, }
-    } else {
-      instrument
-    }
   })
   { ..self, instruments, }
 }

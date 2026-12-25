@@ -27,7 +27,7 @@ test("a replacement cannot take the last piano's space while its download is del
   const list = page.locator("#local-list");
   // 6,000,000 local + 2,342,400 factory scalars leave 46,208 for exchanges.
   try {
-    for (const name of ["rain", "air", "wind", "light", "stone"]) {
+    for (const name of ["rain", "air", "wind", "light", "bell"]) {
       await load(name, 220, name === "rain" ? 300000 : 1425000);
       await expect(list).toContainText(`Loaded · ${name}220.wav`);
     }

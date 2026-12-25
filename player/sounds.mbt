@@ -582,25 +582,22 @@ pub fn Sounds::instrument(
 ///|
 /// Play `instrument` with another patch. A pattern that names it stays valid,
 /// unless it sets a control that `patch` does not declare the same. Text has to
-/// be read again with the new `catalog()` if the declared controls or the root
-/// changed. `s("name")` plays it at `root`, where the old one played if omitted.
+/// be read again with the new `catalog()` if the declared controls changed.
 /// Raises `UnknownInstrument` for a sound that is not an instrument of this bank.
 pub fn Sounds::replace_instrument(
   self : Sounds,
   instrument : @sound.Sound,
   patch : VoicePatch,
-  root~ : @moondsp.RootPitch = instrument.root,
 ) -> Sounds raise SoundsError {
   let voices = self.voices.iter().to_array()
-  let slot = self.slot(instrument)
-  voices[slot] = patch
-  Sounds::of(self.catalog.with_root(slot, root), voices, self.sampler)
+  voices[self.slot(instrument)] = patch
+  Sounds::of(self.catalog, voices, self.sampler)
 }
 
 ///|
-/// Register a new host-defined instrument alongside existing sounds.
-/// Never silently overwrites: an invalid identifier and the name of any sound
-/// the bank has raise `InvalidInstrumentName`.
+/// Add an instrument. A score that names it gets this one, also where a built-in
+/// sound has that name. An invalid identifier and the name of another added sound
+/// raise `InvalidInstrumentName`.
 /// `s("name")` plays it at `root`, C4 if omitted.
 pub fn Sounds::add_instrument(
   self : Sounds,
@@ -704,12 +701,16 @@ fn scheduler_with_sounds(
   ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]],
 ) raise SetupError {
   let { sampler, instruments, } = sounds.voices(ctx)
+  let kick = match sounds.catalog.find(@sound.kick.name()) {
+    Some(sound) if sound.kind is Instrument => sound
+    _ => @sound.kick
+  }
   let scheduler = @scheduler.PatternScheduler::PatternScheduler(
     @port.key,
     tempo=default_tempo,
     ctx~,
     pools=[sampler] + instruments,
-    duck_trigger=1 + @sound.kick.code(),
+    duck_trigger=1 + kick.code(),
   ) catch {
     error => raise Scheduler(error)
   }
