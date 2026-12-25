@@ -107,11 +107,25 @@ test "mini voicing: time transforms apply after voicing planning" {
 
 ///|
 test "mini voicing: rejects chord ops after time transforms or on non-chord receivers" {
-  assert_true(
-    mini_compile_error("chord(\"Cm9 Bmaj9\").slow(4).voiceLead()") is Some(_),
-  )
-  assert_true(mini_compile_error("note(\"C4 E4\").voiceLead()") is Some(_))
-  assert_true(mini_compile_error("s(\"bd sd\").range(\"C3 D5\")") is Some(_))
+  for
+    case in [
+      ("chord(\"Cm9 Bmaj9\").slow(4).", "voiceLead()"),
+      ("note(\"C4 E4\").", "voiceLead()"),
+      ("s(\"bd sd\").", "range(\"C3 D5\")"),
+    ] {
+    let (receiver, called) = case
+    let source = receiver + called
+    let problem = try @mini.parse(source) catch {
+      problem => Some(problem)
+    } noraise {
+      _ => None
+    }
+    guard problem is Some(Mistake(at, message)) else { fail(source) }
+    assert_eq(source[at:].to_owned(), called)
+    assert_eq(
+      message, "a chord voicing method can only be applied to a chord progression before time transforms or .s()",
+    )
+  }
   assert_true(
     mini_compile_error("chord(\"Cm9 Bmaj9\").range(\"C3 D5\").range(\"C2 C5\")")
     is Some(_),
