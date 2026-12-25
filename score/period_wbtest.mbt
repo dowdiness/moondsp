@@ -224,7 +224,7 @@ fn assert_can_loop_parity(expr : PatternExpr) -> Unit raise {
 }
 
 ///|
-test "PatternExpr::can_loop matches PatternSnapshot::can_loop including MAX_PERIOD boundary" {
+test "PatternExpr::can_loop matches score_projection including MAX_PERIOD boundary" {
   let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
   let slow_33 = PatternExpr(
     Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(33)))),
