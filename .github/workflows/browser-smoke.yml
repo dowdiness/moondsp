@@ -156,7 +156,9 @@ jobs:
         run: |
           apt-get update
           apt-get install -y -q --no-install-recommends pulseaudio gstreamer1.0-pulseaudio
-          pulseaudio -D --system --disallow-exit --exit-idle-time=-1 --disable-shm
+          pulseaudio -D --system --disallow-exit --exit-idle-time=-1 --disable-shm -n \
+            --load="module-null-sink sink_name=null" \
+            --load="module-native-protocol-unix auth-anonymous=1 socket=/var/run/pulse/native"
           echo "PULSE_SERVER=unix:/var/run/pulse/native" >> "$GITHUB_ENV"
 
       # The test run builds and serves its own e2e bundle.
