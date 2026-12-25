@@ -2,7 +2,7 @@
 /// A part that every instrument can use.
 priv struct Ready {
   params : Array[Param]
-  part : (Builder, Args) -> Value raise @mini.SourceProblem
+  part : (Builder, Args) -> Value raise Mistake
 }
 
 ///|
@@ -116,7 +116,7 @@ fn Args::signal(self : Args, index : Int32) -> Value {
 const MAX_TIME : Double = 3600.0
 
 ///|
-fn Args::time(self : Args, index : Int32) -> Double raise @mini.SourceProblem {
+fn Args::time(self : Args, index : Int32) -> Double raise Mistake {
   self.number(
     index,
     time => time >= 0.0 && time <= MAX_TIME,
@@ -125,15 +125,12 @@ fn Args::time(self : Args, index : Int32) -> Double raise @mini.SourceProblem {
 }
 
 ///|
-fn Args::level(self : Args, index : Int32) -> Double raise @mini.SourceProblem {
+fn Args::level(self : Args, index : Int32) -> Double raise Mistake {
   self.number(index, level => level >= 0.0 && level <= 1.0, "from 0 to 1")
 }
 
 ///|
-fn Args::resonance(
-  self : Args,
-  index : Int32,
-) -> Double raise @mini.SourceProblem {
+fn Args::resonance(self : Args, index : Int32) -> Double raise Mistake {
   self.number(
     index,
     q => q >= @control.MIN_RESONANCE && q <= @control.MAX_RESONANCE,
@@ -148,7 +145,7 @@ fn Args::number(
   index : Int32,
   is_in_range : (Double) -> Bool,
   range : String,
-) -> Double raise @mini.SourceProblem {
+) -> Double raise Mistake {
   let { value, at, } = self.values[index]
   let { name, .. } = self.params[index]
   guard value is Fixed(number) else {

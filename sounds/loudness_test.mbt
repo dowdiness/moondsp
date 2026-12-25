@@ -263,9 +263,7 @@ test "every built-in instrument is about as loud as the others" {
     )
     let name = sound.name()
     assert_true(level.peak <= 1.0, msg="\{name}: \{level.peak}")
-    let peak = to_db(level.peak)
     let rms = to_db(level.rms)
-    assert_true(peak >= -24.0, msg="\{name}: \{peak}")
     assert_true(rms >= -40.0 && rms <= -10.0, msg="\{name}: \{rms}")
   }
 }

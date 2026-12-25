@@ -94,7 +94,7 @@ may take the name of a ready part and replaces it below that line.
 
 - An instrument plays 12 notes at once. One more takes the voice of an older one.
 - A text defines at most 33 new instruments beside the 28 built-in ones.
-- The text with its instruments has at most 8192 characters, as any score.
+- A score has at most 8192 characters, and its instruments count.
 - The instruments of a text take at most 4096 steps to write out. Each number,
   name, call and calculation is one, again each time its process is called. A few
   lines that call each other in doubles would otherwise take for ever to read.

@@ -298,7 +298,7 @@ fn decode_playback_wire(
     fields.get("text") is Some(String(input)) else {
     raise InvalidWire("invalid playback input envelope")
   }
-  guard input.length() <= MAX_SOURCE_LENGTH else {
+  guard input.length() <= DRAFT_SOURCE_LIMIT else {
     raise InvalidWire("playback source exceeds 8192 characters")
   }
   match fields.get("draft") {

@@ -189,7 +189,6 @@ fn mistake(text : String) -> String {
       let rest = text[at:].to_owned()
       "\{message} | \{rest[:rest.length().min(12)]}"
     }
-    problem => problem.message()
   } noraise {
     _ => "accepted"
   }
@@ -350,7 +349,9 @@ test "a text that would take for ever or fill the stack is refused" {
     tower(200, 1),
     it("(".repeat(8000)),
     it("-".repeat(8000) + "1"),
-    it("decay(1s)" + " ".repeat(8192)),
+    "instrument it { " +
+    Array::makei(100000, i => "let a\{i} = 0; ").join("") +
+    "output 0; }",
     // Together too much, though each of them is not.
     tower(11, 2) + it("p10()*decay(1)").replace(old="it", new="other"),
   ]
@@ -361,7 +362,7 @@ test "a text that would take for ever or fill the stack is refused" {
       #|this is nested deeper than 128 with every process written out | p72(); } pro
       #|this is nested deeper than 128 | ((((((((((((
       #|this is nested deeper than 128 | ------------
-      #|playback source exceeds 8192 characters
+      #|the instruments have more than 4096 calculations with every process written out | 0; let a4097
       #|the instruments have more than 4096 calculations with every process written out | 1s); }instru
     ),
   )
@@ -376,9 +377,6 @@ test "a text that would take for ever or fill the stack is refused" {
     block_size=128,
   )
   ignore(@player.Player(context, sounds))
-  let full = it("decay(1s)")
-  let full = full + " ".repeat(@mini.MAX_SOURCE_LENGTH - full.length())
-  inspect(mistake(full), content="accepted")
 }
 
 ///|
@@ -464,8 +462,7 @@ test "instruments can be read without a score" {
     "it", "other",
   ])
   let at = try read(it("0") + " s(\"it\")") catch {
-    @mini.SourceProblem::Mistake(at, _) => at
-    _ => -1
+    @instrument.Mistake::Mistake(at, _) => at
   } noraise {
     _ => -1
   }

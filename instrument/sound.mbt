@@ -79,7 +79,7 @@ fn Body::instrument(self : Body, budget : Budget) -> @player.VoicePatch raise {
   let builder = Builder::{ parts: [], noises: 0, budget, }
   let output = builder.body(self, [], 0)
   guard builder.ends(output) else {
-    raise @mini.SourceProblem::Mistake(
+    raise Mistake(
       self.output.at,
       "this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held'",
     )
@@ -133,7 +133,7 @@ fn Builder::body(
   body : Body,
   locals : Array[Placed],
   depth : Int32,
-) -> Value raise @mini.SourceProblem {
+) -> Value raise Mistake {
   for value in body.lets {
     locals.push(self.expr(value, locals, depth))
   }
@@ -146,7 +146,7 @@ fn Builder::expr(
   expr : Expr,
   locals : Array[Placed],
   depth : Int32,
-) -> Placed raise @mini.SourceProblem {
+) -> Placed raise Mistake {
   let { kind, at, } = expr
   self.budget.steps += 1
   guard self.budget.steps <= MAX_STEPS else {
@@ -193,7 +193,7 @@ fn Builder::all(
   args : Array[Expr],
   locals : Array[Placed],
   depth : Int32,
-) -> Array[Placed] raise @mini.SourceProblem {
+) -> Array[Placed] raise Mistake {
   [
     for arg in args => self.expr(arg, locals, depth)
   ]
@@ -206,7 +206,7 @@ fn Builder::apply(
   op : Op,
   a : Value,
   right : Placed,
-) -> Value raise @mini.SourceProblem {
+) -> Value raise Mistake {
   let { value: b, at, } = right
   match (op, a, b) {
     (Add, Fixed(x), Fixed(y)) => fixed(x + y, at~)
@@ -245,7 +245,7 @@ fn fits(number : Double) -> Bool {
 }
 
 ///|
-fn fixed(number : Double, at~ : Int32) -> Value raise @mini.SourceProblem {
+fn fixed(number : Double, at~ : Int32) -> Value raise Mistake {
   guard fits(number) else { raise Mistake(at, "this number is too large") }
   Fixed(number)
 }

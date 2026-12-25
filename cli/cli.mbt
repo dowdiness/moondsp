@@ -246,8 +246,10 @@ async fn run_check(matches : @argparse.Matches) -> Exit {
   let path = value(matches, "file")
   let text = read_score(path)
   let { score, sounds, } = @instrument.read(text, @sounds.standard()) catch {
-    problem => {
-      let verdict = @check.Refused(@check.Refusal::unready(text, problem))
+    Mistake(at, message) => {
+      let verdict = @check.Refused(
+        @check.Refusal::unready(text, Mistake(at, message)),
+      )
       return reported({ sample_rate, block_size, verdict, }, path, format)
     }
   }
@@ -315,7 +317,8 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     )
   }
   let { score, sounds, } = @instrument.read(text, @sounds.standard()) catch {
-    problem => return refused(@check.Refusal::unready(text, problem))
+    Mistake(at, message) =>
+      return refused(@check.Refusal::unready(text, Mistake(at, message)))
   }
   let manifest = read_manifests(matches, sounds.catalog(), inputs)
   let embedded = match matches.values.get("samples") {

@@ -77,7 +77,7 @@ priv struct Reader {
   /// The processes above this place.
   processes : Map[String, Process]
   /// The params and `let`s of the body being read.
-  mut names : Array[String]
+  mut names : Map[String, Int32]
   /// Only an instrument knows its note. What a process depends on is in its
   /// params.
   mut has_note : Bool
@@ -85,14 +85,18 @@ priv struct Reader {
 
 ///|
 fn Reader::Reader(text : String) -> Reader {
-  { text, at: 0, nesting: 0, processes: Map([]), names: [], has_note: false, }
+  {
+    text,
+    at: 0,
+    nesting: 0,
+    processes: Map([]),
+    names: Map([]),
+    has_note: false,
+  }
 }
 
 ///|
-fn[T] Reader::fail(
-  self : Reader,
-  message : String,
-) -> T raise @mini.SourceProblem {
+fn[T] Reader::fail(self : Reader, message : String) -> T raise Mistake {
   raise Mistake(self.at, message)
 }
 
@@ -148,10 +152,7 @@ fn Reader::found(self : Reader) -> String {
 }
 
 ///|
-fn Reader::symbol(
-  self : Reader,
-  symbol : String,
-) -> Unit raise @mini.SourceProblem {
+fn Reader::symbol(self : Reader, symbol : String) -> Unit raise Mistake {
   guard self.take_symbol(symbol) else {
     self.fail("expected '\{symbol}', found \{self.found()}")
   }
@@ -167,7 +168,7 @@ fn is_reserved(word : String) -> Bool {
 fn Reader::name(
   self : Reader,
   wanted : String,
-) -> (String, Int32) raise @mini.SourceProblem {
+) -> (String, Int32) raise Mistake {
   let word = self.word()
   guard word != "" else {
     self.fail("expected \{wanted}, found \{self.found()}")
@@ -182,24 +183,24 @@ fn Reader::name(
 
 ///|
 /// Sums and differences.
-fn Reader::expr(self : Reader) -> Expr raise @mini.SourceProblem {
+fn Reader::expr(self : Reader) -> Expr raise Mistake {
   self.chain(() => self.product(), "+", Add, "-", Subtract)
 }
 
 ///|
-fn Reader::product(self : Reader) -> Expr raise @mini.SourceProblem {
+fn Reader::product(self : Reader) -> Expr raise Mistake {
   self.chain(() => self.atom(), "*", Multiply, "/", Divide)
 }
 
 ///|
 fn Reader::chain(
   self : Reader,
-  item : () -> Expr raise @mini.SourceProblem,
+  item : () -> Expr raise Mistake,
   one : String,
   first : Op,
   other : String,
   second : Op,
-) -> Expr raise @mini.SourceProblem {
+) -> Expr raise Mistake {
   let start = item()
   let rest = []
   for ;; {
@@ -220,7 +221,7 @@ fn Reader::chain(
 }
 
 ///|
-fn Reader::atom(self : Reader) -> Expr raise @mini.SourceProblem {
+fn Reader::atom(self : Reader) -> Expr raise Mistake {
   self.skip_space()
   guard self.nesting < MAX_NESTING else {
     self.fail("this is nested deeper than \{MAX_NESTING}")
@@ -232,7 +233,7 @@ fn Reader::atom(self : Reader) -> Expr raise @mini.SourceProblem {
 }
 
 ///|
-fn Reader::nested_atom(self : Reader) -> Expr raise @mini.SourceProblem {
+fn Reader::nested_atom(self : Reader) -> Expr raise Mistake {
   let at = self.at
   if self.take_symbol("(") {
     let inner = self.expr()
@@ -258,7 +259,7 @@ fn Reader::nested_atom(self : Reader) -> Expr raise @mini.SourceProblem {
     return { kind: Note(self.note_value()), at, }
   }
   if !self.take_symbol("(") {
-    guard self.names.search(word) is Some(index) else {
+    guard self.names.get(word) is Some(index) else {
       raise Mistake(at, "there is no value '\{word}' above this line")
     }
     return { kind: Local(index), at, }
@@ -282,16 +283,14 @@ fn arguments(
   params : Array[Param],
   args : Array[Arg],
   at~ : Int32,
-) -> Array[Expr] raise @mini.SourceProblem {
+) -> Array[Expr] raise Mistake {
   let given : Array[Expr?] = Array::make(params.length(), None)
   for i, arg in args {
     let place = match arg.name {
       Some(word) =>
         params
         .search_by(param => param.name == word)
-        .unwrap_or_error(
-          @mini.SourceProblem::Mistake(arg.at, "'\{name}' has no '\{word}'"),
-        )
+        .unwrap_or_error(Mistake(arg.at, "'\{name}' has no '\{word}'"))
       None => {
         guard i < params.length() else {
           raise Mistake(
@@ -328,8 +327,8 @@ fn arguments(
 /// The rest of `(a, b)`.
 fn[T] Reader::list(
   self : Reader,
-  item : () -> T raise @mini.SourceProblem,
-) -> Array[T] raise @mini.SourceProblem {
+  item : () -> T raise Mistake,
+) -> Array[T] raise Mistake {
   let items = []
   if self.take_symbol(")") {
     return items
@@ -345,7 +344,7 @@ fn[T] Reader::list(
 
 ///|
 /// `value` or `name: value`.
-fn Reader::arg(self : Reader) -> Arg raise @mini.SourceProblem {
+fn Reader::arg(self : Reader) -> Arg raise Mistake {
   let word = self.word()
   let at = self.at
   if word != "" {
@@ -360,7 +359,7 @@ fn Reader::arg(self : Reader) -> Arg raise @mini.SourceProblem {
 
 ///|
 /// Times are kept in seconds and frequencies in hertz.
-fn Reader::number(self : Reader) -> Double? raise @mini.SourceProblem {
+fn Reader::number(self : Reader) -> Double? raise Mistake {
   lexmatch self.text[self.at:] {
     (re"^[0-9]+(\.[0-9]+)?" as digits, after=rest) => {
       let number = @string.parse_double(digits) catch {
@@ -387,7 +386,7 @@ fn Reader::number(self : Reader) -> Double? raise @mini.SourceProblem {
 }
 
 ///|
-fn Reader::note_value(self : Reader) -> NoteValue raise @mini.SourceProblem {
+fn Reader::note_value(self : Reader) -> NoteValue raise Mistake {
   self.symbol(".")
   if self.take_word("pitch") {
     Pitch
@@ -405,8 +404,11 @@ fn Reader::body(
   self : Reader,
   params : Array[String],
   has_note~ : Bool,
-) -> Body raise @mini.SourceProblem {
-  self.names = params
+) -> Body raise Mistake {
+  self.names = Map([])
+  for i, param in params {
+    self.names[param] = i
+  }
   self.has_note = has_note
   self.symbol("{")
   let lets = []
@@ -418,7 +420,7 @@ fn Reader::body(
     self.symbol("=")
     lets.push(self.expr())
     self.symbol(";")
-    self.names.push(name)
+    self.names[name] = self.names.length()
   }
   guard self.take_word("output") else {
     self.fail("expected 'let' or 'output', found \{self.found()}")
@@ -430,10 +432,7 @@ fn Reader::body(
 }
 
 ///|
-fn Reader::param(
-  self : Reader,
-  names : Array[String],
-) -> Param raise @mini.SourceProblem {
+fn Reader::param(self : Reader, names : Array[String]) -> Param raise Mistake {
   let (name, at) = self.name("a param name")
   guard !names.contains(name) else {
     raise Mistake(at, "'\{name}' is already defined")
@@ -450,9 +449,7 @@ fn Reader::param(
 
 ///|
 /// Take the next instrument with the processes above it. `None` at the score.
-fn Reader::instrument(
-  self : Reader,
-) -> (String, Int32, Body)? raise @mini.SourceProblem {
+fn Reader::instrument(self : Reader) -> (String, Int32, Body)? raise Mistake {
   let mut has_process = false
   while self.take_word("process") {
     has_process = true

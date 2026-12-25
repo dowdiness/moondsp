@@ -2244,10 +2244,9 @@ test ".s keeps exact origins; default instruments keep chord tone paths" {
 test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
     "fast", "slow", "late", "early", "fadeIn", "fadeOut", "gate", "rev", "iter",
-    "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf",
-    "attack", "hold", "release", "gain", "pan", "room", "delay", "duck",
-    "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux", "off",
-    "superimpose", "s",
+    "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "attack",
+    "hold", "release", "gain", "pan", "room", "delay", "duck", "param", "begin",
+    "end", "speed", "slice", "loopAt", "every", "jux", "off", "superimpose", "s",
   ]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
   for
@@ -3105,7 +3104,9 @@ test "playback admission still enforces query cost limits on nested general .eve
 fn shift_event_sigs(
   events : Array[@score.EvaluatedEvent],
 ) -> Array[(@time.Span, @time.Span, Double, Double?)] {
-  events.map(e => (e.whole, e.part, e.value.note.pitch, e.value.controls.get(Gain)))
+  events.map(e => {
+    (e.whole, e.part, e.value.note.pitch, e.value.controls.get(Gain))
+  })
 }
 
 ///|
@@ -3133,7 +3134,9 @@ test ".late() and .early() shift events with decimals, fractions, and algebraic 
   assert_eq(shift_event_sigs(early_zero), shift_event_sigs(base))
   assert_eq(shift_event_sigs(cancel), shift_event_sigs(base))
 
-  let composed = draft_events(@mini.Draft("note(\"C4 E4\").late(1/8).late(1/4)"))
+  let composed = draft_events(
+    @mini.Draft("note(\"C4 E4\").late(1/8).late(1/4)"),
+  )
   let summed = draft_events(@mini.Draft("note(\"C4 E4\").late(3/8)"))
   assert_eq(shift_event_sigs(composed), shift_event_sigs(summed))
 
@@ -3151,25 +3154,30 @@ test ".late() and .early() shift events with decimals, fractions, and algebraic 
   assert_eq(third_events[1].whole.end, @time.Rational(4L, 3L))
 
   // Division by zero and invalid offsets fail
-  for invalid in [
-    "note(\"C4\").late(1/0)",
-    "note(\"C4\").early(1/0)",
-    "note(\"C4\").late()",
-    "note(\"C4\").off(1/0, rev())",
-  ] {
+  for
+    invalid in [
+      "note(\"C4\").late(1/0)", "note(\"C4\").early(1/0)", "note(\"C4\").late()",
+      "note(\"C4\").off(1/0, rev())",
+    ] {
     assert_true(compile_text(invalid) is Err(_), msg=invalid)
   }
 }
 
 ///|
 test ".off() and .superimpose() desugar cleanly and preserve transpose/sound checks" {
-  let off_events = draft_events(@mini.Draft("note(\"C4 E4\").off(1/4, transpose(7))"))
+  let off_events = draft_events(
+    @mini.Draft("note(\"C4 E4\").off(1/4, transpose(7))"),
+  )
   let manual_events = draft_events(
-    @mini.Draft("stack(note(\"C4 E4\"), note(\"C4 E4\").transpose(7).late(1/4))"),
+    @mini.Draft(
+      "stack(note(\"C4 E4\"), note(\"C4 E4\").transpose(7).late(1/4))",
+    ),
   )
   assert_eq(shift_event_sigs(off_events), shift_event_sigs(manual_events))
 
-  let sup_events = draft_events(@mini.Draft("note(\"C4 E4\").superimpose(rev())"))
+  let sup_events = draft_events(
+    @mini.Draft("note(\"C4 E4\").superimpose(rev())"),
+  )
   let manual_sup = draft_events(
     @mini.Draft("stack(note(\"C4 E4\"), note(\"C4 E4\").rev())"),
   )
@@ -3188,7 +3196,9 @@ test ".off() and .superimpose() desugar cleanly and preserve transpose/sound che
 
   // Out-of-range transpose inside .off() and .superimpose() is rejected at compile time
   assert_true(compile_text("note(\"C4\").off(1/4, transpose(100))") is Err(_))
-  assert_true(compile_text("note(\"C4\").superimpose(transpose(100))") is Err(_))
+  assert_true(
+    compile_text("note(\"C4\").superimpose(transpose(100))") is Err(_),
+  )
 }
 
 ///|
