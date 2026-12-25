@@ -555,7 +555,7 @@ fn Parser::resolve_value(
     ChordOp(child, op, at) => {
       guard self.resolve_value(child) is Harmony(prog) else {
         raise Mistake(
-          at, "a chord voicing method can only be applied to a chord progression before time transforms or .s()",
+          at, "a chord voicing method must come right after chord(...) or another voicing method",
         )
       }
       return Harmony({

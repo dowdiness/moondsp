@@ -106,10 +106,12 @@ test "mini voicing: time transforms apply after voicing planning" {
 }
 
 ///|
-test "mini voicing: rejects chord ops after time transforms or on non-chord receivers" {
+test "mini voicing: rejects chord ops that do not come right after a chord or another chord op" {
   for
     case in [
       ("chord(\"Cm9 Bmaj9\").slow(4).", "voiceLead()"),
+      ("chord(\"Cm9 Bmaj9\").gain(0.5).", "voiceLead()"),
+      ("stack(chord(\"Cm9 Bmaj9\")).", "voiceLead()"),
       ("note(\"C4 E4\").", "voiceLead()"),
       ("s(\"bd sd\").", "range(\"C3 D5\")"),
     ] {
@@ -123,7 +125,7 @@ test "mini voicing: rejects chord ops after time transforms or on non-chord rece
     guard problem is Some(Mistake(at, message)) else { fail(source) }
     assert_eq(source[at:].to_owned(), called)
     assert_eq(
-      message, "a chord voicing method can only be applied to a chord progression before time transforms or .s()",
+      message, "a chord voicing method must come right after chord(...) or another voicing method",
     )
   }
   assert_true(
