@@ -16,6 +16,7 @@ test "S1 a voice or degrade over ply is decided per repeat inside a slice body" 
   check_programs([
     "s(\"bd\").ply(2).s(\"bd sd\").slice(2, \"0 1\")", "s(\"bd\").ply(2).degradeBy(0.4).slice(2, \"0 1\")",
     "s(\"bd\").every(2, ply(2)).degradeBy(0.4).slice(2, \"0 1\")", "note(\"C4\").jux(ply(2)).s(\"bass pad\").slice(2, \"0 1\")",
+    "s(\"bd\").rev().ply(2).s(\"bd sd\").slice(2, \"0 1\")", "s(\"bd\").ply(2).rev().ply(2).s(\"bd sd\").slice(2, \"0 1\")",
   ])
 }
 

@@ -620,7 +620,7 @@ fn ScoreVM::run_point_query(
 }
 
 ///|
-fn sample_signal_layer_in(
+fn sample_signal_bus(
   program : ScoreProgram,
   bus_id : BusId,
   time : Affine,
@@ -630,15 +630,6 @@ fn sample_signal_layer_in(
   let bus = program.buses[bus_id.0]
   let coordinate = if bus.shape is Ramp { age } else { time }
   bus.sample_in_frame(coordinate, at)
-}
-
-///|
-fn sample_signal_layer(
-  program : ScoreProgram,
-  layer : ControlLayer,
-  at : @time.Rational,
-) -> Double raise VmQueryError {
-  sample_signal_layer_in(program, layer.bus, layer.time, layer.age, at)
 }
 
 ///|
@@ -730,7 +721,7 @@ fn ScoreVM::apply_control_layer(
       }
     }
     Signal => {
-      let sampled = sample_signal_layer_in(
+      let sampled = sample_signal_bus(
         program,
         layer.bus,
         resolved_time,
@@ -766,7 +757,14 @@ fn ScoreVM::apply_control_layer(
       for index in 0..<self.control_matches.length {
         let matched = self.control_matches[index]
         let resolved = match matched.kind {
-          Signal => sample_signal_layer(program, matched, at)
+          Signal =>
+            sample_signal_bus(
+              program,
+              matched.bus,
+              matched.time,
+              matched.age,
+              at,
+            )
           Static | Pattern => matched.value
         }
         let mut mask = matched.slots
@@ -1100,6 +1098,32 @@ fn ScoreVM::emit_sliced_events(
 }
 
 ///|
+fn ScoreVM::push_control_layer(
+  self : ScoreVM,
+  top : Int32,
+  frame : EvalFrame,
+  child : InstructionId,
+  layer : ControlLayer,
+) -> Unit raise VmQueryError {
+  let recorded = if frame.kind.is_point() && !frame.clocks.is_empty() {
+    {
+      ..layer,
+      time: frame.clock_base_time,
+      age: frame.clock_base_age,
+      clock: frame.clocks,
+    }
+  } else {
+    layer
+  }
+  self.control_trail.push(recorded)
+  self.frames[top] = {
+    ..frame,
+    node: child,
+    controls: frame.controls.with_end(self.control_trail.length),
+  }
+}
+
+///|
 /// Apply single-child environment modifiers directly to the top frame in place
 /// with O(1) trail append and zero copying. Returns `true` when handled.
 fn ScoreVM::apply_environment_modifier(
@@ -1181,66 +1205,30 @@ fn ScoreVM::apply_environment_modifier(
       true
     }
     SetControl(child~, slots~, value~) => {
-      let layer = if frame.kind.is_point() && !frame.clocks.is_empty() {
-        {
-          ..ControlLayer::static_value(slots, value),
-          time: frame.clock_base_time,
-          age: frame.clock_base_age,
-          clock: frame.clocks,
-        }
-      } else {
-        ControlLayer::static_value(slots, value)
-      }
-      self.control_trail.push(layer)
-      self.frames[top] = {
-        ..frame,
-        node: child,
-        controls: frame.controls.with_end(self.control_trail.length),
-      }
+      self.push_control_layer(
+        top,
+        frame,
+        child,
+        ControlLayer::static_value(slots, value),
+      )
       true
     }
     FollowSignal(child~, slots~, bus~) => {
-      let layer = if frame.kind.is_point() && !frame.clocks.is_empty() {
-        {
-          ..ControlLayer::signal(
-            slots,
-            bus,
-            frame.clock_base_time,
-            frame.clock_base_age,
-          ),
-          clock: frame.clocks,
-        }
-      } else {
-        ControlLayer::signal(slots, bus, frame.time, frame.age)
-      }
-      self.control_trail.push(layer)
-      self.frames[top] = {
-        ..frame,
-        node: child,
-        controls: frame.controls.with_end(self.control_trail.length),
-      }
+      self.push_control_layer(
+        top,
+        frame,
+        child,
+        ControlLayer::signal(slots, bus, frame.time, frame.age),
+      )
       true
     }
     ModulateControl(child~, control~, bound_mask~) => {
-      let layer = if frame.kind.is_point() && !frame.clocks.is_empty() {
-        {
-          ..ControlLayer::pattern(
-            control,
-            bound_mask,
-            frame.clock_base_time,
-            frame.clock_base_age,
-          ),
-          clock: frame.clocks,
-        }
-      } else {
-        ControlLayer::pattern(control, bound_mask, frame.time, frame.age)
-      }
-      self.control_trail.push(layer)
-      self.frames[top] = {
-        ..frame,
-        node: child,
-        controls: frame.controls.with_end(self.control_trail.length),
-      }
+      self.push_control_layer(
+        top,
+        frame,
+        child,
+        ControlLayer::pattern(control, bound_mask, frame.time, frame.age),
+      )
       true
     }
     Slice(body~, indices~, begin_slot~, end_slot~) if !frame.kind.is_point() => {
