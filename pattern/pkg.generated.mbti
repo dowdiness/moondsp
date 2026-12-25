@@ -132,6 +132,13 @@ pub(all) enum ChordAtom {
 pub fn ChordAtom::voicing(Self, default_octave? : Int32) -> @harmony.Voicing raise @harmony.InvalidVoicing
 
 #derive(Eq, @debug.Debug)
+pub enum Continuation {
+  Steady
+  Repeats(Period)
+  Varies
+}
+
+#derive(Eq, @debug.Debug)
 pub struct ControlMap {
   // private fields
 }
@@ -304,6 +311,7 @@ pub fn[A, O] PatternSnapshot::entries(Self[A, O]) -> Array[PlaybackEntry[A, O]]
 pub fn[A, O] PatternSnapshot::entry(Self[A, O], Int32) -> PlaybackEntry[A, O]?
 pub fn[A, O] PatternSnapshot::pat(Self[A, O]) -> Pat[A]
 pub fn[A : WithControls, O] PatternSnapshot::query(Self[A, O], @time.Span) -> Array[SnapshotEvent[A, O]] raise QueryError
+pub fn[A, O] PatternSnapshot::repeat(Self[A, O]) -> Repeat
 pub fn[A : WithControls] PatternSnapshot::retime(Self[A, Unit], TimeTransform) -> Self[A, Unit]
 pub fn[A, O] PatternSnapshot::revision(Self[A, O]) -> @identity.Revision
 pub fn[A, O] PatternSnapshot::root(Self[A, O]) -> @identity.PatternNodeId
@@ -321,6 +329,7 @@ pub fn Period::cycles(Self) -> @time.Rational
 pub fn Period::one() -> Self
 pub fn Period::scale(Self) -> TimeScale
 pub fn Period::whole(@time.CycleCount) -> Self
+pub fn Period::whole_cycles(Self) -> @time.Rational
 
 pub struct Placement {
   // private fields
@@ -384,6 +393,12 @@ pub fn ReferenceBinding::definition(Self) -> @identity.DefinitionId
 pub fn ReferenceBinding::id(Self) -> @identity.ReferenceBindingId
 pub fn ReferenceBinding::reference(Self) -> @identity.ReferenceId
 
+#derive(Eq, @debug.Debug)
+pub struct Repeat {
+  settles : Settling
+  then : Continuation
+}
+
 pub struct ResolvedReference[A] {
   // private fields
 }
@@ -397,6 +412,13 @@ pub struct Scramble {
 }
 pub fn Scramble::Scramble(Int32, probability? : Probability, seed? : Int32) -> Self raise ScrambleError
 pub fn Scramble::is_identity(Self) -> Bool
+
+#derive(Compare, Eq, @debug.Debug)
+pub enum Settling {
+  Already
+  At(@time.Rational)
+  Never
+}
 
 pub struct SignalTime {
   cycle : Int64

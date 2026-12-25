@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/cmp",
   "dowdiness/incr/types",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/harmony",

@@ -5,23 +5,31 @@ import {
   "dowdiness/moondsp/cli/render/limits",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/mini",
-  "dowdiness/moondsp/render",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub const LONGEST_RING : Double = 60.0
 
 // Errors
 pub(all) suberror BoundsError {
-  Endless
   PastTransport(@time.Rational)
-  InvalidEnding(@render.Ending)
   TooLong
 }
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub enum Extent {
+  Requested(@time.Rational)
+  WholeSong(@time.Rational)
+  OnePass(lead_in~ : @time.Rational, pass~ : @time.Rational)
+  NoRepeat
+  LongPass(settles~ : @time.Rational, pass~ : @time.Rational)
+}
+pub fn Extent::cycles(Self) -> @time.Rational
+
 #derive(Eq, @debug.Debug)
 pub struct FrameWindow {
   start : Int32
@@ -45,12 +53,13 @@ pub struct PartRun {
 
 pub struct RenderSpec {
   tempo : @transport.Tempo
+  extent : Extent
   window : @cuts.Window
   first_pass : ArrayView[PartRun]
   layers : ArrayView[@mini.ScoreLayer]
   // private fields
 }
-pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate, cycles? : @limits.Cycles, ending~ : @render.Ending, layers~ : Bool) -> Self raise BoundsError
+pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate, cycles? : @limits.Cycles, layers~ : Bool) -> Self raise BoundsError
 pub fn RenderSpec::heard(Self) -> Array[Heard]
 pub fn RenderSpec::part_count(Self) -> Int32
 pub fn RenderSpec::repeats(Self) -> Bool

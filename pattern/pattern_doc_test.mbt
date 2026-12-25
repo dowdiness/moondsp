@@ -1046,7 +1046,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   @debug.assert_eq(unbounded.change_end(), None)
   @debug.assert_eq(unbounded.tail_period(), None)
 
-  // rev mirrors whole cycles, so fractional ends round up to whole cycles.
+  // A one-shot reads its age, which rev does not mirror.
   let rev_fast = trace_of(
     with_ctrl(
       once(Some(@time.Rational::from_int(1))).fast(
@@ -1055,12 +1055,12 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
       ),
     ).rev(id=id("rev")),
   )
-  @debug.assert_eq(rev_fast.change_end(), Some(@time.Rational::from_int(1)))
+  @debug.assert_eq(rev_fast.change_end(), Some(@time.Rational(1L, 2L)))
 
   let rev_frac = trace_of(
     with_ctrl(once(Some(@time.Rational(5L, 2L)))).rev(id=id("rev")),
   )
-  @debug.assert_eq(rev_frac.change_end(), Some(@time.Rational::from_int(3)))
+  @debug.assert_eq(rev_frac.change_end(), Some(@time.Rational(5L, 2L)))
 
   // Placement shifts: late, early, early past end, and composed shifts.
   let late = slowed.placed(
@@ -1095,6 +1095,10 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     delayed_snap.control_traces(atom)[0].change_end(),
     Some(@time.Rational::from_int(6)),
   )
+  assert_true(
+    delayed_snap.repeat().settles is At(end) &&
+    end == @time.Rational::from_int(6),
+  )
 
   // Combined with a periodic signal: change_end + tail_period.
   let periodic_ctrl = @pattern.PatternDoc::continuous(
@@ -1125,6 +1129,20 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     mixed.tail_period(),
     Some(@pattern.Period(@time.Rational::from_int(2))),
   )
+
+  // A one-shot that never ends leaves no tail to repeat.
+  let endless_doc = try! @pattern.PatternDoc::merge_control(
+    id=id("outer"),
+    left=try! @pattern.PatternDoc::merge_control(
+      id=id("inner"),
+      left=note,
+      right=periodic_ctrl,
+    ),
+    right=once(None),
+  )
+  let endless = (try! endless_doc.lower_tracked()).control_traces(atom)[1]
+  @debug.assert_eq(endless.change_end(), None)
+  @debug.assert_eq(endless.tail_period(), None)
 
   // Purely periodic signal has no change_end.
   let pure_periodic = trace_of(
@@ -1168,10 +1186,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   .control_traces(atom)[0].placed(
     @pattern.Placement(origin=@time.Rational::from_int(3)),
   )
-  @debug.assert_eq(
-    rev_frac_neg_late.change_end(),
-    Some(@time.Rational::from_int(2)),
-  )
+  @debug.assert_eq(rev_frac_neg_late.change_end(), Some(@time.Rational(3L, 2L)))
 
   let note2 = @pattern.PatternDoc::atom(
     id=id("note2"),

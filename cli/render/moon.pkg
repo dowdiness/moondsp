@@ -26,6 +26,7 @@ import {
   "dowdiness/moondsp/internal/recordings" @bank,
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/core/json",
+  "moonbitlang/core/lazy",
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
 

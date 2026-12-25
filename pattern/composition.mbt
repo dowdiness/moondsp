@@ -108,7 +108,7 @@ fn[A, O, B] CompiledPattern::merge_controls(
   let pat = bind_control_kernel(
     self.pat,
     provider.entry_signature(),
-    provider.metadata.repeat_period,
+    provider.metadata.repeat,
     value => {
       if !physical_equal(value.bindings, last_in) {
         last_in = value.bindings

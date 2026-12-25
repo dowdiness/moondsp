@@ -25,7 +25,7 @@ Check and render Mini scores without a browser.
 
 Commands:
   check   Report whether the live editor and a player accept a score.
-  render  Render at 48000 Hz and report levels. By default, stop at --cycles or the end of the song.
+  render  Render at 48000 Hz and report levels. Plays a song once, or one pass of a loop, and lets it ring until silent.
   help    Print help for the subcommand(s).
 
 Options:
@@ -329,62 +329,94 @@ $ echo 's("bd").gain(1.5)' > "$TMPDIR/loud.mini" && moondsp check "$TMPDIR/loud.
 ```
 
 ```mooncram
-$ moondsp render --cycles 1 --tail 0 "$TMPDIR/loud.mini" | grep warning: | diff - "$TMPDIR/checked" && sed "s|$TMPDIR/||" "$TMPDIR/checked"
+$ moondsp render --cycles 1 "$TMPDIR/loud.mini" | grep warning: | diff - "$TMPDIR/checked" && sed "s|$TMPDIR/||" "$TMPDIR/checked"
 loud.mini:1:9: warning: gain 1.5 is above unity (1) and may clip
 ```
 
 ```mooncram
-$ moondsp render --cycles 1 --tail 0 --format json "$TMPDIR/loud.mini" | grep -o '"warnings":.*'
+$ moondsp render --cycles 1 --format json "$TMPDIR/loud.mini" | grep -o '"warnings":.*'
 "warnings":[{"at":8,"line":1,"column":9,"message":"gain 1.5 is above unity (1) and may clip"}]}
 ```
 
-Stop at the requested length by default. Choose one ending to record
-extra time, even when the extra time is zero.
+Without a length, a song plays once and a loop plays one pass. Then the sound
+rings until it is silent, for at most a minute, and no new note starts. The
+second line of the report says what was chosen.
 
 ```mooncram
-$ moondsp render --help | grep -E '^  (--tail|--play-on|ending)'
-  --tail <tail>                Let notes, room and delay ring for 0 to 3600 extra seconds without starting new notes.
-  --play-on <play-on>          Keep playing the score for 0 to 3600 extra seconds, including new notes.
-  ending [exclusive]  --tail <tail>, --play-on <play-on>
+$ moondsp render examples/iter-and-ply.mini | sed -n 2p
+one pass of the loop, 4 cycles; rings 1.6 s
+```
+
+Changes that happen only once, such as a fade, come before the pass. They take
+whole passes, so the last one starts where the loop does.
+
+```mooncram
+$ echo 'bpm(480); s("hh").slow(3).fadeIn(4)' | moondsp render - | sed -n 2p
+6 cycles of one-shot changes, then one pass of the loop, 3 cycles; rings 0.0 s
+```
+
+When no repeat is found, or one pass with what comes before it is more than 8
+cycles and three minutes, the render plays 8 cycles.
+
+```mooncram
+$ echo 's("hh*8").degradeBy(0.5)' | moondsp render - | sed -n 2p
+the first 8 cycles: no repeat was found; rings 0.0 s
 ```
 
 ```mooncram
-$ moondsp render --tail 0 --play-on 0 missing-score.mini >"$TMPDIR/conflict" 2>&1
-[1]
+$ echo 'stack(s("bd").slow(33), s("hh").slow(35))' | moondsp render - | sed -n 2p
+the first 8 cycles: one full pass takes 1155 cycles; rings 0.0 s
 ```
 
-```mooncram
-$ head -n 1 "$TMPDIR/conflict"
-error: group conflict ending
-```
+A sound that would ring longer than a minute is cut there.
 
 ```mooncram
-$ echo 's("bd sd")' | moondsp render --cycles 1 --tail 0 -
+$ echo 'delay(4, 4, 0.95, 0); s("bd").delay(1)' | moondsp render - | sed -n 2p
+one pass of the loop, 1 cycle; rings 58.1 s, not over after 60 s
+```
+
+The JSON report gives the choice as `length`. `choice` is `requested`,
+`whole-song`, `one-pass`, `no-repeat` or `long-pass`. `cut_ringing` tells
+whether the sound was cut before it was over.
+
+```mooncram
+$ echo 'bpm(480); s("hh").slow(3).fadeIn(4)' | moondsp render --format json - | grep -oE '"(length|cut_ringing)":(\{[^}]*\}|[a-z]+)'
+"length":{"cycles":9,"lead_in":6,"pass":3,"choice":"one-pass"}
+"cut_ringing":false
+```
+
+`--cycles` stops after exactly that many cycles, as a loop file needs.
+
+```mooncram
+$ echo 's("bd sd")' | moondsp render --cycles 1 -
 -: pattern, 120 bpm, 2.00 s
+exactly 1 cycle
         from       to    peak     RMS  clipped  silence  bright  notes/s
 all     0.00     2.00   -12.7   -31.7        0     0.00    1746      1.0
 ```
 
 ```mooncram
-$ moondsp render --tail 0.5 tests/cram/fixtures/two-layers.mini
-tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
+$ moondsp render tests/cram/fixtures/two-layers.mini
+tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.84 s
+the whole song, 2 cycles; rings 0.8 s
            from       to    peak     RMS  clipped  silence  bright  notes/s
-all        0.00     4.50   -14.3   -35.1        0     0.00    1205      1.3
+all        0.00     4.84   -14.3   -35.4        0     0.00    1205      1.2
 p1#1 a     0.00     2.00   -18.7   -37.7        0     0.00    1746      1.0
 p2#1 b     2.00     4.00   -14.3   -32.7        0     0.00    1086      2.0
 ```
 
 ```mooncram
-$ moondsp render --tail 0.5 --layers tests/cram/fixtures/two-layers.mini
-tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
+$ moondsp render --layers tests/cram/fixtures/two-layers.mini
+tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.84 s
+the whole song, 2 cycles; rings 0.8 s
                        from       to    peak     RMS  clipped  silence  bright  notes/s
-all                    0.00     4.50   -14.3   -35.1        0     0.00    1205      1.3
+all                    0.00     4.84   -14.3   -35.4        0     0.00    1205      1.2
 p1#1 a                 0.00     2.00   -18.7   -37.7        0     0.00    1746      1.0
 p2#1 b                 2.00     4.00   -14.3   -32.7        0     0.00    1086      2.0
 
 RMS before the mix  bright  notes/s  room  delay     all    p1#1    p2#1
-kick                  1780      1.0  0.00   0.00   -38.2   -37.7   -37.7
-keys                   921      1.0  0.30   0.00   -38.1       -   -34.6
+kick                  1780      1.0  0.00   0.00   -37.7   -37.7   -37.7
+keys                   932      1.0  0.30   0.00   -37.6       -   -34.6
 Layer levels include gain, pan and ducking, but not room, delay or master.
 ```
 
@@ -395,16 +427,18 @@ master belong to no layer. `room` and `delay` show how much the layer sends,
 weighted by the energy of its notes, or `-` when it makes no sound.
 The level table measures each part's first time window, including overlaps and
 decay from earlier notes.
-It shows only the first repetition of a repeating song. The `all` row and
-column cover the whole render, including any extra decay after the score
-stops. Text table labels use `part_id#repetition`, with the display name
+It shows only the first repetition of a repeating song. The `all` row
+covers the whole render, including the decay after the score stops. The
+layers' `all` column stops with the score. Text table labels use `part_id#repetition`, with the display name
 alongside it when different. JSON `sections` rows and song warnings share
 the canonical `part_id` and one-based `repetition` fields.
 Silence warnings instead follow the notes that a part starts, for as long as
 they sound. A layer used in a part warns if none of those notes exceeds
 -75 dBFS there. Only parts with a nonempty frame range completely inside the
 played score are diagnosed. Indirect references and all-rest layers count as
-used. A standalone pattern is judged as one part.
+used. A standalone pattern is judged as one part. When only the first 8 cycles
+of a longer pass are played, its layers are not judged. When no repeat was
+found, a layer that has not started a note by then is not judged.
 
 A successful JSON render report always includes `warnings`, empty when there
 are none. The score's own warnings come first, as `check` reports them.
@@ -413,7 +447,7 @@ also has `part`, canonical `part_id`, `section`, one-based `repetition`, and
 `from`/`to` in seconds.
 
 ```mooncram
-$ echo 'let muted = s("bd").gain(0); let unused = silence(); song(bpm(480), section("a", 1, muted), part("p", "a"))' | moondsp render --layers --tail 0 - | sed -n '/^warning:/p'
+$ echo 'let muted = s("bd").gain(0); let unused = silence(); song(bpm(480), section("a", 1, muted), part("p", "a"))' | moondsp render --layers - | sed -n '/^warning:/p'
 warning: layer 'muted' is silent in part 'p' (section 'a', repeat 1, 0.000 s)
 ```
 
@@ -430,12 +464,12 @@ successful normalized export. A silent render cannot be normalized, and
 the command fails without writing or replacing the destination.
 
 ```mooncram
-$ echo 'bpm(480); s("bd")' | moondsp render --cycles 1 --tail 0 --out "$TMPDIR/peak.wav" --normalize -1 - | sed -n '/^WAV peak normalization:/s/ (.*//p'
+$ echo 'bpm(480); s("bd")' | moondsp render --cycles 1 --out "$TMPDIR/peak.wav" --normalize -1 - | sed -n '/^WAV peak normalization:/s/ (.*//p'
 WAV peak normalization: -1.00 dBFS
 ```
 
 ```mooncram
-$ printf 'preserve' >"$TMPDIR/silent.wav" && echo 'bpm(480); silence()' | moondsp render --cycles 1 --tail 0 --out "$TMPDIR/silent.wav" --normalize=-1 --format json - >"$TMPDIR/silent-report" 2>"$TMPDIR/silent-error"
+$ printf 'preserve' >"$TMPDIR/silent.wav" && echo 'bpm(480); silence()' | moondsp render --cycles 1 --out "$TMPDIR/silent.wav" --normalize=-1 --format json - >"$TMPDIR/silent-report" 2>"$TMPDIR/silent-error"
 [1]
 ```
 
@@ -473,7 +507,7 @@ error: invalid value '-10000' for '--normalize': expected a finite dBFS target a
 ```
 
 ```mooncram
-$ mkdir "$TMPDIR/unwritable.wav" && echo 'bpm(480); s("bd")' | moondsp render --cycles 1 --tail 0 --normalize=-1 --out "$TMPDIR/unwritable.wav" --format json - >"$TMPDIR/rejected-report" 2>/dev/null
+$ mkdir "$TMPDIR/unwritable.wav" && echo 'bpm(480); s("bd")' | moondsp render --cycles 1 --normalize=-1 --out "$TMPDIR/unwritable.wav" --format json - >"$TMPDIR/rejected-report" 2>/dev/null
 [1]
 ```
 
@@ -482,21 +516,9 @@ $ test ! -s "$TMPDIR/rejected-report"
 ```
 
 ```mooncram
-$ echo 's("bd sd")' | moondsp render - 2>&1
-error: the score does not end: pass --cycles
-[1]
-```
-
-```mooncram
 $ moondsp render tests/cram/fixtures/mistake.mini
 tests/cram/fixtures/mistake.mini:2:33: The saw signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(saw.range(500, 3200))
 [2]
-```
-
-```mooncram
-$ moondsp render --tail=-1 tests/cram/fixtures/two-layers.mini 2>&1
-error: invalid value '-1' for '--tail': expected seconds from 0 to 3600
-[1]
 ```
 
 ```mooncram
@@ -605,7 +627,7 @@ $ cp "$TMPDIR/bank/piano_c4.flac" "$TMPDIR/voice.flac"
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --tail 0 --events "$TMPDIR/local.jsonl" --out "$TMPDIR/local.wav" --normalize -6 - > /dev/null
+$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --events "$TMPDIR/local.jsonl" --out "$TMPDIR/local.wav" --normalize -6 - > /dev/null
 ```
 
 ```mooncram
@@ -659,7 +681,7 @@ $ diff -r web/live/public/samples/vcsl "$TMPDIR/bank"
 ```
 
 ```mooncram
-$ mix() { moondsp render "$score" --cycles 3 --tail 0 --format json --out "$wav" "$@"; }
+$ mix() { moondsp render "$score" --cycles 3 --format json --out "$wav" "$@"; }
 ```
 
 ```mooncram
@@ -677,7 +699,7 @@ $ python3 tests/cram/check-onsets.py "$events" "$TMPDIR/report"
 Re-rendering to the same pair replaces both outputs, without appending old events.
 
 ```mooncram
-$ moondsp render "$score" --cycles 1 --tail 0 --out "$wav" --events "$events" >/dev/null && test "$(wc -c < "$wav")" -lt "$(wc -c < "$TMPDIR/plain.wav")" && wc -l < "$events"
+$ moondsp render "$score" --cycles 1 --out "$wav" --events "$events" >/dev/null && test "$(wc -c < "$wav")" -lt "$(wc -c < "$TMPDIR/plain.wav")" && wc -l < "$events"
 5
 ```
 
@@ -690,11 +712,11 @@ $ mix --events "$TMPDIR/solo" --layers --normalize=-1 >/dev/null && cmp "$events
 ```
 
 ```mooncram
-$ moondsp render "$score" --cycles 3 --tail 0.1 --events "$TMPDIR/tail" >/dev/null && cmp "$events" "$TMPDIR/tail"
+$ moondsp render "$score" --events "$TMPDIR/ring" >/dev/null && moondsp render "$score" --cycles 2 --events "$TMPDIR/pass" >/dev/null && cmp "$TMPDIR/ring" "$TMPDIR/pass"
 ```
 
 ```mooncram
-$ echo 'bpm(480); s("bd*256")' | moondsp render - --cycles 2 --tail 0 --events "$events" --format json > "$TMPDIR/report"
+$ echo 'bpm(480); s("bd*256")' | moondsp render - --cycles 2 --events "$events" --format json > "$TMPDIR/report"
 ```
 
 ```mooncram
@@ -702,7 +724,7 @@ $ python3 tests/cram/check-onsets.py "$events" "$TMPDIR/report" dense
 ```
 
 ```mooncram
-$ echo 'silence()' | moondsp render - --cycles 1 --tail 0 --events "$events" >/dev/null && test -f "$events" && test ! -s "$events"
+$ echo 'silence()' | moondsp render - --cycles 1 --events "$events" >/dev/null && test -f "$events" && test ! -s "$events"
 ```
 
 ```mooncram
@@ -770,13 +792,13 @@ $ test -L "$TMPDIR/broken" && test ! -e "$TMPDIR/missing.jsonl" && cmp "$wav" "$
 Output names do not reserve the corresponding `.tmp` names.
 
 ```mooncram
-$ moondsp render "$score" --cycles 1 --tail 0 --out "$events.tmp" --events "$events" >/dev/null && head -c 4 "$events.tmp" && echo && wc -l < "$events"
+$ moondsp render "$score" --cycles 1 --out "$events.tmp" --events "$events" >/dev/null && head -c 4 "$events.tmp" && echo && wc -l < "$events"
 RIFF
 5
 ```
 
 ```mooncram
-$ echo preserve > "$events" && echo 's("bd*256")' | (trap '' XFSZ; ulimit -f 1; moondsp render - --cycles 2 --tail 0 --events "$events") >"$TMPDIR/failed" 2>"$TMPDIR/io-error"
+$ echo preserve > "$events" && echo 's("bd*256")' | (trap '' XFSZ; ulimit -f 1; moondsp render - --cycles 2 --events "$events") >"$TMPDIR/failed" 2>"$TMPDIR/io-error"
 [1]
 ```
 

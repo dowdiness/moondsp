@@ -12,9 +12,7 @@ pub fn[A] sequence(pats : Array[Pat[A]]) -> Pat[A] {
     Opaque([]),
     Anonymous,
     combine_signature("sequence", pats),
-    repeat_period=map.period(
-      periods_lcm(pats.iter().map(pat => pat.metadata.repeat_period)),
-    ),
+    repeat=map.repeat(Repeat::all(pats.iter().map(pat => pat.metadata.repeat))),
   )
 }
 
@@ -43,9 +41,7 @@ fn[A] sequence_weighted_known(
     Opaque([]),
     Anonymous,
     signature,
-    repeat_period=map.period(
-      periods_lcm(pats.iter().map(pat => pat.metadata.repeat_period)),
-    ),
+    repeat=map.repeat(Repeat::all(pats.iter().map(pat => pat.metadata.repeat))),
   )
 }
 
@@ -91,9 +87,7 @@ pub fn[A] stack(pats : Array[Pat[A]]) -> Pat[A] {
     Overlay(normalized),
     Anonymous,
     overlay_signature(normalized),
-    repeat_period=periods_lcm(
-      normalized.iter().map(pat => pat.metadata.repeat_period),
-    ),
+    repeat=Repeat::all(normalized.iter().map(pat => pat.metadata.repeat)),
   )
 }
 
@@ -140,7 +134,7 @@ fn[A] Pat::filter_map_known(
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), change),
-    repeat_period=self.metadata.repeat_period,
+    repeat=self.metadata.repeat,
   )
 }
 
@@ -157,7 +151,7 @@ fn[A, B] Pat::filter_map_payload(
       Silence,
       self.metadata.scope,
       self.metadata.content,
-      repeat_period=self.metadata.repeat_period,
+      repeat=self.metadata.repeat,
     )
   }
   let inner = self
@@ -181,7 +175,7 @@ fn[A, B] Pat::filter_map_payload(
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), change),
-    repeat_period=self.metadata.repeat_period,
+    repeat=self.metadata.repeat,
   )
 }
 
@@ -253,7 +247,7 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), "ply:\{n}"),
-    repeat_period=self.metadata.repeat_period,
+    repeat=self.metadata.repeat,
   )
 }
 
@@ -323,10 +317,10 @@ pub fn[A] Pat::degrade_by(
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), "degrade:\{prob}:\{seed}"),
-    repeat_period=if prob == 0.0 || prob == 1.0 {
-      self.metadata.repeat_period
+    repeat=if prob == 0.0 || prob == 1.0 {
+      self.metadata.repeat
     } else {
-      None
+      self.metadata.repeat.varying()
     },
   )
 }
@@ -384,14 +378,12 @@ fn[A] every_branch(
         "every:\{n.count}:" + signature
       },
     ),
-    repeat_period=if n.count == 1 {
-      transformed.metadata.repeat_period.bind(p => p.lcm(Period::one()))
+    repeat=if n.count == 1 {
+      Repeat::every(Period::one()) & transformed.metadata.repeat
     } else {
-      periods_lcm([|
-        Some(Period::whole(n)),
-        inner.metadata.repeat_period,
-        transformed.metadata.repeat_period,
-      |])
+      Repeat::every(Period::whole(n)) &
+      inner.metadata.repeat &
+      transformed.metadata.repeat
     },
   )
 }

@@ -163,3 +163,17 @@ pub fn PreparedScore::compile(
     export_until?,
   )
 }
+
+///|
+/// How a pattern written as text goes on. `None` for a song, whose layout says
+/// it, and for composed content, which keeps no pattern to ask.
+pub fn ScoreInfo::repeat(self : ScoreInfo) -> @pattern.Repeat? {
+  guard self.layout is Loop &&
+    self.sources is Mini(sources) &&
+    sources.roots.get(None) is Some(root) else {
+    return None
+  }
+  Some(root.to_snapshot().repeat()) catch {
+    _ => None
+  }
+}

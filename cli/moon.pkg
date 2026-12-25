@@ -4,7 +4,6 @@ import {
   "dowdiness/moondsp/cli/render",
   "dowdiness/moondsp/cli/render/limits",
   "dowdiness/moondsp/internal/sample_assets",
-  "dowdiness/moondsp/render" @offline,
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/sounds",
   "moonbitlang/core/argparse",

@@ -116,28 +116,39 @@ each copied block, including a partial final one. It propagates host errors
 and never calls the host for zero frames. Keep the player exclusive until
 the call returns.
 
-## Export a loop, sample or transition
-
-At 120 BPM these commands record eight seconds, ten seconds and ten seconds.
-The sample keeps the last note's gate, release and effects. Only the
-transition can include a new note on the next downbeat.
+## Export a loop or a sample
 
 ```sh
+moondsp render phrase.mini --out sample.wav
 moondsp render phrase.mini --cycles 4 --out loop.wav
-moondsp render phrase.mini --cycles 4 --tail 2 --out sample.wav
-moondsp render phrase.mini --cycles 4 --play-on 2 --out transition.wav
 ```
 
-Patterns and repeating songs require `--cycles`. A finite song defaults
-to its end. `--play-on` respects that end, so the song plays once unless
-it declares a repeat. By default there is no extra time. Choose at most
-one of `--tail` and `--play-on`, each a finite duration from 0 to 3600
-seconds. Both record the entire duration, even if the last note fades
-sooner. To reproduce the former CLI default use `--play-on 2`. For the
-former `--tail N` use `--play-on N`.
+Without `--cycles`, a song plays once and a loop plays one pass. The sound
+then rings until it is silent, without new notes. The report says what was
+played:
+
+```text
+phrase.mini: pattern, 120 bpm, 9.24 s
+one pass of the loop, 4 cycles; rings 1.2 s
+```
+
+- A repeating song counts as one pass of its parts.
+- A fade or another change that happens only once plays before the pass, and
+  takes whole passes.
+- When no repeat is found, as with `degradeBy`, or when more than 8 cycles
+  would take over three minutes, the render plays the first 8 cycles.
+- The sound is silent when it stays 75 dB below the render's peak for two
+  seconds, the longest a delay can wait, and no voice is left. A sound that is
+  not over after a minute is cut, and the report says so.
+
+`--cycles N` stops after exactly N cycles, without the ring. Use it for a file
+that loops, with the pass from the report as N. N is a whole number, so a
+repeating song of 3/2 cycles needs 3. It counts from the start of the score, so
+a fade is recorded with the loop.
 
 The higher-level `cli/render` package exposes one async `render` function
-with the same `ending` argument as `@render.audio`.
+that chooses in the same way, unless it is given `cycles`. For another length
+or ending, use `@render.audio`.
 Each call owns its player, so a nested render cannot replace the outer
 render's observer. Pass `on_onset_json` to receive each main-mix onset as
 a JSON string without the line ending. Omitting it skips event storage and
@@ -155,7 +166,7 @@ renders cannot be normalized: the command fails without writing or replacing
 the destination. The report's stats and layer warnings remain pre-normalization;
 the export result is reported separately. Without `--normalize`, WAV output
 retains the default headroom, and silent renders can still be exported.
-Before normalization, adding an ending preserves the original samples.
+The ring does not change the samples before it.
 A later peak can change the gain applied to the entire normalized file.
 
 ## Sync visuals to a render
@@ -215,13 +226,14 @@ about loudness, audibility, voice lifetime or release. The line count equals
 `--out` and changes only the WAV samples.
 
 In the JSON render report, `frames` counts all stereo frames and
-`tail_frames` counts only the decay requested by `--tail` (zero for
-`--play-on` and the default). Every onset satisfies
+`tail_frames` counts the ring after the score stops (zero with `--cycles`).
+`length` says how much of the score was played and why, and `cut_ringing`
+whether the sound was cut before it was silent. Every onset satisfies
 `0 <= sample < frames - tail_frames`, including notes rounded to the
 first frame of a new block. Section ranges stop at that same boundary, and
 silence checks cover only the parts that end by it. A checked note is still
-measured for as long as the file records it. Overall mix and layer levels include the decay, and
-overall `notes_per_second` uses the full file duration.
+measured for as long as it sounds. The mix's levels include the decay, and
+layer levels do not. The overall `notes_per_second` uses the full file duration.
 
 ## Measure each layer
 

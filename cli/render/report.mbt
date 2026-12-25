@@ -124,6 +124,8 @@ pub fn Rendering::to_json(
     "seconds": Json::number(seconds(self.stats.level.frames)),
     "frames": Json::number(self.stats.level.frames.to_double()),
     "tail_frames": Json::number(self.tail_frames.to_double()),
+    "length": extent_json(self.extent),
+    "cut_ringing": Json::boolean(self.cut_ringing),
     "stats": self.stats.to_json(),
     "sections": Json::array(
       self.sections.map(s => {
@@ -289,6 +291,7 @@ pub fn Rendering::to_lines(
   let lines = [
     "\{path}: \{kind_name(self.kind)}, \{self.bpm} bpm, \{fixed(seconds(self.stats.level.frames), 2)} s\{destination_suffix}",
   ]
+  lines.push(self.length_text())
   if wav is Some(wav_report) && wav_report.normalization is Some(normalization) {
     lines.push(normalization.to_text())
   }
@@ -345,4 +348,62 @@ pub fn Rendering::to_lines(
     }
   })
   lines
+}
+
+///|
+/// How much of the score was played, and why.
+fn extent_json(extent : @plan.Extent) -> Json {
+  let fields : Map[String, Json] = {
+    "cycles": Json::number(extent.cycles().to_double()),
+  }
+  let choice = match extent {
+    Requested(_) => "requested"
+    WholeSong(_) => "whole-song"
+    OnePass(lead_in~, pass~) => {
+      fields["lead_in"] = Json::number(lead_in.to_double())
+      fields["pass"] = Json::number(pass.to_double())
+      "one-pass"
+    }
+    NoRepeat => "no-repeat"
+    LongPass(settles~, pass~) => {
+      fields["settles"] = Json::number(settles.to_double())
+      fields["pass"] = Json::number(pass.to_double())
+      "long-pass"
+    }
+  }
+  fields["choice"] = Json::string(choice)
+  Json::object(fields)
+}
+
+///|
+fn cycles_text(n : @time.Rational) -> String {
+  if n == @time.Rational::from_int(1) {
+    "1 cycle"
+  } else {
+    "\{n} cycles"
+  }
+}
+
+///|
+fn Rendering::length_text(self : Rendering) -> String {
+  let first = "the first \{cycles_text(self.extent.cycles())}"
+  let body = match self.extent {
+    Requested(n) => return "exactly \{cycles_text(n)}"
+    WholeSong(n) => "the whole song, \{cycles_text(n)}"
+    OnePass(lead_in~, pass~) if lead_in.is_zero() =>
+      "one pass of the loop, \{cycles_text(pass)}"
+    OnePass(lead_in~, pass~) =>
+      "\{cycles_text(lead_in)} of one-shot changes, then one pass of the loop, \{cycles_text(pass)}"
+    NoRepeat => "\{first}: no repeat was found"
+    LongPass(settles~, pass~) if settles.is_zero() =>
+      "\{first}: one full pass takes \{cycles_text(pass)}"
+    LongPass(settles~, pass~) =>
+      "\{first}: one-shot changes take \{cycles_text(settles)}, and one full pass \{cycles_text(pass)}"
+  }
+  let ring = "rings \{fixed(seconds(self.tail_frames), 1)} s"
+  if self.cut_ringing {
+    "\{body}; \{ring}, not over after \{@plan.LONGEST_RING} s"
+  } else {
+    "\{body}; \{ring}"
+  }
 }

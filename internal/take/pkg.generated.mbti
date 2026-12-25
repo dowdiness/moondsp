@@ -24,7 +24,7 @@ pub struct Recorder {
 }
 pub fn Recorder::Recorder(@cuts.Window) -> Self
 pub fn Recorder::append(Self, @dsp.StereoView) -> Unit
-pub fn Recorder::finish(Self) -> ArrayView[Float]
+pub fn Recorder::finish(Self, Int32) -> ArrayView[Float]
 pub fn Recorder::written(Self) -> Int32
 
 pub(all) enum Recording {
@@ -36,7 +36,7 @@ pub struct Take {
   // private fields
 }
 pub fn Take::Take(@player.Player, Recording) -> Self
-pub fn Take::finish(Self) -> ArrayView[Float] raise TakeError
+pub fn Take::finish(Self, frames? : Int32) -> ArrayView[Float] raise TakeError
 pub fn Take::next_block(Self, max_frames? : Int32) -> Bool raise TakeError
 pub fn Take::written(Self) -> Int32
 

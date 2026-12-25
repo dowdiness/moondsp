@@ -296,6 +296,7 @@ pub fn ScoreInfo::layers(Self) -> Array[ScoreLayer]
 pub fn ScoreInfo::layout(Self) -> ScoreLayout
 pub fn ScoreInfo::master(Self) -> MasterConfig
 pub fn ScoreInfo::outline(Self) -> ArrayView[PartOutline]
+pub fn ScoreInfo::repeat(Self) -> @pattern.Repeat?
 pub fn ScoreInfo::samples(Self) -> ArrayView[@sound.Sample]
 pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
 

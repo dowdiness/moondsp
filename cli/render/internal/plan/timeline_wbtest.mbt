@@ -20,15 +20,8 @@ test "planning derives repeated diagnostics and clipped limits from values alone
   for rate in [24000, 48000] {
     let quarter = rate / 8
     let sample_rate = @transport.SampleRate(rate.to_double())
-    let spec = RenderSpec(
-      playable,
-      tempo,
-      sample_rate,
-      cycles~,
-      ending=LetRing(Cycles(1)),
-      layers=true,
-    )
-    assert_eq(spec.window.frames, 8 * quarter)
+    let spec = RenderSpec(playable, tempo, sample_rate, cycles~, layers=true)
+    assert_eq(spec.window.frames, 4 * quarter)
     assert_eq(spec.window.onsets_until, 4 * quarter)
     assert_eq(spec.first_pass.map(run => (run.window.start, run.window.end)), [
       (0, quarter),
@@ -56,32 +49,23 @@ test "planning derives repeated diagnostics and clipped limits from values alone
       playable,
       tempo,
       sample_rate,
-      cycles~,
-      ending=KeepPlaying(Cycles(1)),
+      cycles=@limits.Cycles(2),
       layers=true,
     )
-    assert_eq(continued.window.frames, spec.window.frames)
+    assert_eq(continued.window.frames, 2 * spec.window.frames)
     let checks = used_runs(continued, 0)
     assert_eq(checks.map(run => run.repetition).collect(), [1L, 2L, 3L])
   }
 }
 
 ///|
-test "the render plan distinguishes an invalid ending from an oversized recording" {
+test "the render plan distinguishes a time past the transport from an oversized recording" {
   let block = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   let info = @mini.Draft("silence()").check_playback_within(block).unwrap()
   let tempo = @transport.Tempo(120)
   let rate = @transport.SampleRate(48000)
-  let cycles = @limits.Cycles(1)
   try
-    RenderSpec(
-      info,
-      tempo,
-      rate,
-      cycles=Cycles(2147483647),
-      ending=Cut,
-      layers=false,
-    )
+    RenderSpec(info, tempo, rate, cycles=Cycles(2147483647), layers=false)
   catch {
     PastTransport(value) =>
       assert_eq(value, @time.Rational::from_int(2147483647))
@@ -89,60 +73,29 @@ test "the render plan distinguishes an invalid ending from an oversized recordin
   } noraise {
     _ => fail("duration exceeds the transport horizon")
   }
-  try
-    RenderSpec(
-      info,
-      tempo,
-      rate,
-      cycles=Cycles(11185),
-      ending=Cut,
-      layers=false,
-    )
-  catch {
+  try RenderSpec(info, tempo, rate, cycles=Cycles(11185), layers=false) catch {
     TooLong => ()
     e => raise e
   } noraise {
     _ => fail("reachable duration exceeds one stereo array")
   }
-  try
-    RenderSpec(
-      info,
-      tempo,
-      rate,
-      cycles~,
-      ending=LetRing(Frames(-1)),
-      layers=false,
+  // A render that rings also needs room for the longest ring.
+  let song = cycles => {
+    @mini.Draft(
+      "song(section(\"a\", \{cycles}, silence()), part(\"p\", \"a\"))",
     )
-  catch {
-    InvalidEnding(LetRing(Frames(-1))) => ()
-    e => raise e
-  } noraise {
-    _ => fail("negative extension")
+    .check_playback_within(block)
+    .unwrap()
   }
-  let last = @offline.MAX_FRAMES - 96000L
-  let spec = RenderSpec(
-    info,
-    tempo,
-    rate,
-    cycles~,
-    ending=LetRing(Frames(last)),
-    layers=false,
+  assert_eq(
+    RenderSpec(song(11150), tempo, rate, layers=false).window.tail_frames(),
+    60 * 48000,
   )
-  assert_eq(spec.window.frames.to_int64(), @offline.MAX_FRAMES)
-  try
-    RenderSpec(
-      info,
-      tempo,
-      rate,
-      cycles~,
-      ending=KeepPlaying(Frames(last + 1L)),
-      layers=false,
-    )
-  catch {
+  try RenderSpec(song(11160), tempo, rate, layers=false) catch {
     TooLong => ()
     e => raise e
   } noraise {
-    _ => fail("total output exceeds the stereo array bound")
+    _ => fail("no room is left for the ring")
   }
 }
 
@@ -162,7 +115,6 @@ test "a part with no first-pass frames can have complete later runs" {
     @transport.Tempo(480.0),
     @transport.SampleRate(48000.0),
     cycles=@limits.Cycles(2),
-    ending=Cut,
     layers=true,
   )
   assert_eq(spec.first_pass.map(run => run.part.name), ["pad"])
@@ -195,7 +147,6 @@ test "a pattern is one run without a part" {
     @transport.Tempo(120),
     @transport.SampleRate(48000),
     cycles=@limits.Cycles(3),
-    ending=Cut,
     layers=true,
   )
   assert_eq(spec.part_count(), 0)
@@ -218,7 +169,6 @@ test "every repetition is remembered by itself" {
     @transport.Tempo(480),
     @transport.SampleRate(48000),
     cycles=@limits.Cycles(25),
-    ending=Cut,
     layers=true,
   )
   let heard = spec.heard()[0]
@@ -231,5 +181,62 @@ test "every repetition is remembered by itself" {
   assert_eq(
     heard.silent().filter_map(run => run.map(run => run.repetition)),
     silent,
+  )
+}
+
+///|
+fn planned(text : String, bpm : Double) -> Extent raise {
+  let block = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
+  let info = @mini.Draft(text).check_playback_within(block).unwrap()
+  Extent(info, @transport.Tempo(bpm), None)
+}
+
+///|
+test "without a length, a render plays what the score has to play once" {
+  let n = @time.Rational::from_int
+  let zero = n(0)
+  let part = "section(\"a\", 3/2, s(\"bd\")), part(\"p\", \"a\")"
+  for
+    (text, expected) in (
+      [
+        ("song(\{part})", WholeSong(@time.Rational(3L, 2L))),
+        (
+          "song(\{part}).repeat()",
+          OnePass(lead_in=zero, pass=@time.Rational(3L, 2L)),
+        ),
+        ("silence()", OnePass(lead_in=zero, pass=n(1))),
+        ("s(\"bd\").slow(1.5)", OnePass(lead_in=zero, pass=n(3))),
+        (
+          "stack(s(\"bd\").slow(3), s(\"sd\").slow(4))",
+          OnePass(lead_in=zero, pass=n(12)),
+        ),
+        // The lead-in is whole passes, so the last one starts where they do.
+        ("s(\"bd sd\").slow(3).fadeIn(4)", OnePass(lead_in=n(6), pass=n(3))),
+        ("s(\"bd\").fadeIn(2.5)", OnePass(lead_in=n(3), pass=n(1))),
+        ("s(\"hh*8\").degradeBy(0.5)", NoRepeat),
+        // 180 seconds are 90 cycles at 120 bpm.
+        ("s(\"bd\").slow(90)", OnePass(lead_in=zero, pass=n(90))),
+        ("s(\"bd\").slow(91)", LongPass(settles=zero, pass=n(91))),
+        ("s(\"bd\").fadeIn(200)", LongPass(settles=n(200), pass=n(1))),
+      ] : Array[(String, Extent)]) {
+    @debug.assert_eq(planned(text, 120), expected, msg=text)
+  }
+  assert_true(planned("s(\"bd\").slow(91)", 240) is OnePass(..))
+  // At a slow tempo, 8 cycles would take longer than the pass they replace.
+  assert_true(planned("s(\"bd\").slow(8)", 8) is OnePass(..))
+  assert_true(planned("s(\"bd\").slow(9)", 8) is LongPass(..))
+  assert_true(planned("s(\"bd\").slow(90)", 60) is LongPass(..))
+  assert_eq(planned("s(\"bd\").slow(91)", 120).cycles(), n(8))
+}
+
+///|
+test "a pass that no longer fits an exact time is only too long" {
+  // Each period holds, and twice the common one passes what Int64 holds.
+  let layers = [61, 59, 53, 47, 43, 41, 37, 31, 29, 23, 19, 25]
+    .map(n => "s(\"hh\").every(\{n}, fast(2))")
+    .join(", ")
+  let extent = planned("stack(s(\"bd\").fadeIn(4), \{layers})", 120)
+  assert_true(
+    extent is LongPass(settles~, ..) && settles == @time.Rational::from_int(4),
   )
 }

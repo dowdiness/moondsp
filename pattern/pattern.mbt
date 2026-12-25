@@ -26,7 +26,7 @@ priv enum EntryScope {
 ///|
 priv struct PatMetadata {
   period : Period?
-  repeat_period : Period?
+  repeat : Repeat
   scope : EntryScope
   content : String
 }
@@ -55,9 +55,9 @@ fn[A] make_pat(
   body : PatBody[A],
   scope : EntryScope,
   content : String,
-  repeat_period~ : Period?,
+  repeat~ : Repeat,
 ) -> Pat[A] {
-  { append, body, metadata: { period, repeat_period, scope, content, }, }
+  { append, body, metadata: { period, repeat, scope, content, }, }
 }
 
 ///|
@@ -83,7 +83,7 @@ fn[A, B] Pat::map_payload(self : Pat[A], f : (A) -> B) -> Pat[B] {
       Silence,
       self.metadata.scope,
       self.metadata.content,
-      repeat_period=self.metadata.repeat_period,
+      repeat=self.metadata.repeat,
     )
   }
   let body : PatBody[B] = match self.body {
@@ -107,7 +107,7 @@ fn[A, B] Pat::map_payload(self : Pat[A], f : (A) -> B) -> Pat[B] {
     body,
     self.metadata.scope,
     self.metadata.content,
-    repeat_period=self.metadata.repeat_period,
+    repeat=self.metadata.repeat,
   )
 }
 
@@ -138,7 +138,7 @@ fn[A] Pat::map_payload_in_place(self : Pat[A], f : (A) -> A) -> Pat[A] {
     body,
     self.metadata.scope,
     self.metadata.content,
-    repeat_period=self.metadata.repeat_period,
+    repeat=self.metadata.repeat,
   )
 }
 
@@ -159,7 +159,7 @@ pub fn[A] Pat::from_query(
     Opaque([]),
     Anonymous,
     "",
-    repeat_period=None,
+    repeat=Repeat::steady().varying(),
   )
 }
 
@@ -171,7 +171,7 @@ pub fn[A] Pat::silence() -> Pat[A] {
     Silence,
     Anonymous,
     "silence",
-    repeat_period=Some(Period::one()),
+    repeat=Repeat::every(Period::one()),
   )
 }
 
@@ -199,7 +199,7 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
     Opaque([]),
     Anonymous,
     content,
-    repeat_period=Some(Period::one()),
+    repeat=Repeat::every(Period::one()),
   )
 }
 
@@ -242,7 +242,7 @@ pub fn[A] Pat::fast(self : Pat[A], scale : TimeScale) -> Pat[A] {
       Silence,
       self.metadata.scope,
       self.metadata.content,
-      repeat_period=map.period(self.metadata.repeat_period),
+      repeat=map.repeat(self.metadata.repeat),
     )
   }
   let inner = [self]
@@ -256,7 +256,7 @@ pub fn[A] Pat::fast(self : Pat[A], scale : TimeScale) -> Pat[A] {
       self.entry_signature(),
       "fast:\{scale.factor.numerator}:\{scale.factor.denominator}",
     ),
-    repeat_period=map.period(self.metadata.repeat_period),
+    repeat=map.repeat(self.metadata.repeat),
   )
 }
 
@@ -277,7 +277,7 @@ pub fn[A] Pat::rev(self : Pat[A]) -> Pat[A] {
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), "rev"),
-    repeat_period=map.period(self.metadata.repeat_period),
+    repeat=map.repeat(self.metadata.repeat),
   )
 }
 
@@ -298,7 +298,7 @@ pub fn[A] Pat::iter(self : Pat[A], cycles : @time.CycleCount) -> Pat[A] {
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), "iter:\{n}"),
-    repeat_period=map.period(self.metadata.repeat_period),
+    repeat=map.repeat(self.metadata.repeat),
   )
 }
 
@@ -308,7 +308,7 @@ pub fn[A] Pat::iter(self : Pat[A], cycles : @time.CycleCount) -> Pat[A] {
 pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {
   let map = TimeMap::LoopCycles(span)
   let period = map.period(self.metadata.period)
-  let repeat_period = map.period(self.metadata.repeat_period)
+  let repeat = map.repeat(self.metadata.repeat)
   if self.body is Silence {
     return make_pat(
       self.append,
@@ -316,7 +316,7 @@ pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {
       Silence,
       self.metadata.scope,
       self.metadata.content,
-      repeat_period~,
+      repeat~,
     )
   }
   let inner = [self]
@@ -330,7 +330,7 @@ pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {
       self.entry_signature(),
       "loopCycle:\{span.start}:\{span.cycles.count}",
     ),
-    repeat_period~,
+    repeat~,
   )
 }
 
@@ -340,10 +340,10 @@ pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {
 pub fn[A] Pat::scramble(self : Pat[A], scramble : Scramble) -> Pat[A] {
   let map = TimeMap::ScrambleSlots(scramble)
   let period = map.period(self.metadata.period)
-  let repeat_period = if scramble.is_identity() {
-    self.metadata.repeat_period
+  let repeat = if scramble.is_identity() {
+    self.metadata.repeat
   } else {
-    None
+    self.metadata.repeat.varying()
   }
   if self.body is Silence {
     return make_pat(
@@ -352,7 +352,7 @@ pub fn[A] Pat::scramble(self : Pat[A], scramble : Scramble) -> Pat[A] {
       Silence,
       self.metadata.scope,
       self.metadata.content,
-      repeat_period~,
+      repeat~,
     )
   }
   let inner = [self]
@@ -366,6 +366,6 @@ pub fn[A] Pat::scramble(self : Pat[A], scramble : Scramble) -> Pat[A] {
       self.entry_signature(),
       "scramble:\{scramble.slots}:\{scramble.probability.value()}:\{scramble.seed}",
     ),
-    repeat_period~,
+    repeat~,
   )
 }
