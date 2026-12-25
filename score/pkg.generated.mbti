@@ -228,8 +228,6 @@ pub struct SignalBus {
   low : Double
   high : Double
   rate : @pattern.TimeScale
-  control : @control.Control
-  source : @identity.SourceAtomId?
 }
 pub fn SignalBus::sample_at(Self, @time.Rational, before? : Bool) -> Double raise VmQueryError
 

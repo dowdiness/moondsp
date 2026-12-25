@@ -404,14 +404,12 @@ fn ScoreCompiler::compile_control_tree(
   self : ScoreCompiler,
   tree : PatternTree[ControlInput],
   control : ScoreControl,
-  signal_source : @identity.SourceAtomId?,
 ) -> InstructionId raise VmCompileError {
   let keys = control.keys()
   let mut mask = ControlMask::empty()
   for key in keys {
     mask = mask.insert(self.intern_control(key))
   }
-  let primary_key = keys[0]
   self.compile_tree(
     tree,
     input => {
@@ -419,14 +417,7 @@ fn ScoreCompiler::compile_control_tree(
         Value(val) => self.emit(ControlValue(slots=mask, value=val))
         Signal(shape, low~, high~, rate~) => {
           let bus = BusId(self.buses.length())
-          self.buses.push({
-            shape,
-            low,
-            high,
-            rate,
-            control: primary_key,
-            source: signal_source,
-          })
+          self.buses.push({ shape, low, high, rate, })
           self.emit(ControlSignal(slots=mask, bus~))
         }
       }
@@ -548,7 +539,6 @@ fn ScoreCompiler::compile_expr(
     }
     ModulateControl(base, values, control) => {
       let left = self.compile_expr(base)
-      let signal_source = self.anchors.bind(a => a.signal_for(expr))
       let keys = control.keys()
       if keys.is_empty() {
         left
@@ -567,20 +557,11 @@ fn ScoreCompiler::compile_expr(
               slots = slots.insert(self.intern_control(key))
             }
             let bus = BusId(self.buses.length())
-            self.buses.push({
-              shape,
-              low,
-              high,
-              rate,
-              control: keys[0],
-              source: signal_source,
-            })
+            self.buses.push({ shape, low, high, rate, })
             self.emit(FollowSignal(child=left, slots~, bus~))
           }
           Combine(_) => {
-            let right = self.compile_control_tree(
-              values, control, signal_source,
-            )
+            let right = self.compile_control_tree(values, control)
             let mut bound_mask = ControlMask::empty()
             if control_tree_has_keys(values) {
               for key in keys {

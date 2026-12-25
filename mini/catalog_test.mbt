@@ -49,7 +49,7 @@ test "project samples mix with built-in sounds and follow note pitches" {
   )
   assert_false(@mini.methods_after(hits, catalog~).is_empty())
   assert_true(@mini.methods_after(hits).is_empty())
-  ignore(@mini.project_notation_nodes("sound", "bd rain_1", catalog~))
+  ignore(@mini.project_notation("sound", "bd rain_1", catalog~))
   for text in [hits, notes] {
     guard @mini.Draft(text).state().diagnostic() is Some(diagnostic) else {
       fail("project name leaked into default catalog")
@@ -328,7 +328,7 @@ test "an instrument of the host is written like any other sound" {
     @mini.methods_after(text, catalog~).map(call => call.name)
   }
   assert_eq(methods("s(\"tick\")"), methods("note(\"c4\")"))
-  ignore(@mini.project_notation_nodes("sound", "bd tick*2 bass", catalog~))
+  ignore(@mini.project_notation("sound", "bd tick*2 bass", catalog~))
 }
 
 ///|

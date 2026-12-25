@@ -444,8 +444,6 @@ pub struct SignalBus {
   low : Double
   high : Double
   rate : @pattern.TimeScale
-  control : @control.Control
-  source : @identity.SourceAtomId?
 }
 
 ///|

@@ -231,22 +231,12 @@ fn notation_projection_json(
   let projected = @mini.project_notation(kind, content, catalog~) catch {
     problem => raise InvalidEdit(problem.to_string())
   }
-  guard projected is Object(fields) &&
-    fields.get("roots") is Some(roots) &&
-    fields.get("nodes") is Some(nodes) &&
-    fields.get("events") is Some(events) &&
-    fields.get("rests") is Some(rests) &&
-    fields.get("span") is Some(span) else {
+  guard projected is Object(fields) else {
     raise InvalidEdit("notation parser returned an invalid source projection")
   }
-  {
-    "error": Json::null(),
-    "roots": roots,
-    "nodes": nodes,
-    "events": events,
-    "rests": rests,
-    "span": span,
-  }
+  let response = fields.copy()
+  response["error"] = Json::null()
+  Json::object(response)
 }
 
 ///|

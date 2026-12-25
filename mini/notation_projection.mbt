@@ -255,38 +255,6 @@ fn query_projected_events(
 }
 
 ///|
-/// Parse notation with the production grammar while collecting its source tree.
-pub fn project_notation_nodes(
-  kind : String,
-  content : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> Json raise SourceProblem {
-  guard content.length() <= 8192 else { raise OverLimit(Length) }
-  match kind {
-    "sound" =>
-      project_notation_tree(content, sounds_of(catalog), (sound, _) => {
-        @score.PatternExpr(Play(@sound.Note(sound)))
-      })
-    "note" =>
-      project_notation_tree(content, pitches(), (pitch, _) => {
-        @score.PatternExpr(
-          Play({ sound: @sound.default_sound, pitch: pitch.midi, }),
-        )
-      })
-    "chord" =>
-      project_notation_tree(content, chord_names(), (chord, span) => {
-        @score.PatternExpr(
-          Chord(
-            @sound.default_sound,
-            ReadOnlyArray::from_array(chord.default_voiced(span).notes),
-          ),
-        )
-      })
-    _ => raise Mistake(0, "kind must be note, sound, or chord")
-  }
-}
-
-///|
 /// Parse notation once and project its source tree, timed events, and (for
 /// `note` notation) timed rests directly via `PatternExpr` + `ScoreVM`.
 pub fn project_notation(
@@ -329,41 +297,6 @@ pub fn project_notation(
         project_rests=false,
       )
     _ => raise Mistake(0, "kind must be note, sound, or chord")
-  }
-}
-
-///|
-fn[W] project_notation_tree(
-  content : String,
-  vocabulary : NotationVocabulary[W],
-  word_expr : (W, MiniSpan) -> @score.PatternExpr raise SourceProblem,
-) -> Json raise SourceProblem {
-  let syntax = NotationSyntax::parse(content, vocabulary, at=0)
-  let projection = NotationProjection::{
-    content,
-    nodes: [],
-    atom_by_span: Map([]),
-    has_rests: false,
-  }
-  let root = projection.layers(syntax.layers)
-  // A reduced p/q period repeats on the integer-cycle grid after p cycles.
-  // Ceil(p/q) is not a repeat span (e.g. 3/2 needs 3 cycles, not 2).
-  let expr = lower_notation_to_pattern_expr(syntax, word_expr)
-  guard expr.entry_period() is Some(period) &&
-    period.cycles().numerator.to_double().max(1.0) is span &&
-    span <= 16.0 else {
-    raise OverLimit(EntryPeriod)
-  }
-  // Projection queries start at zero and cover whole cycles. The caller
-  // counts the events that query returns; here only its cost is bounded.
-  let cost = expr.query_cost(span, from_cycle_start=true)
-  if query_excess(cost, work_limit=PLAYBACK_WORK_LIMIT) is Some(detail) {
-    raise OverLimit(PlaybackBudget(detail))
-  }
-  {
-    "roots": Json::array([Json(root)]),
-    "nodes": Json::array(projection.nodes.map(projection_node_json)),
-    "span": Json(span),
   }
 }
 
