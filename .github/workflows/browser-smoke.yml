@@ -35,13 +35,7 @@ jobs:
           npm install --global "npm@$NPM_VERSION"
           npm --version
 
-      - name: Set up MoonBit
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc2+ca74ebe6d
-          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-
-      - name: Fetch MoonBit dependencies
-        run: moon update
+      - uses: ./.github/actions/setup-moonbit
 
       - name: Check JS host lifetime module
         run: |
@@ -165,13 +159,7 @@ jobs:
           npm install --global "npm@$NPM_VERSION"
           npm --version
 
-      - name: Set up MoonBit
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc2+ca74ebe6d
-          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-
-      - name: Fetch MoonBit dependencies
-        run: moon update
+      - uses: ./.github/actions/setup-moonbit
 
       - name: Install web/live npm dependencies
         working-directory: web/live
