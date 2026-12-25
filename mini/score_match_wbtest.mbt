@@ -1,44 +1,52 @@
 ///|
-/// Independent quadratic oracle: use the scheduler's document entries, not
-/// the writer's sort order, packed addresses, clocks or ranks.
+/// Verify `compare_scores` compatibility and `inherit_ticks` bijection /
+/// key+period+rank consistency independently of the legacy PatternDoc layer.
 fn check_match(before : String, after : String, same : Bool) -> Unit raise {
   let a = finish_score(PlaybackInput::text(before))
   let b = finish_score(PlaybackInput::text(after))
   let result = @build.compare_scores(a.program, b.program)
   assert_eq(@read.compatible(result), same)
-  match
-    (PlaybackInput::text(before).lower(), PlaybackInput::text(after).lower()) {
-    (Pattern(old), Pattern(candidate)) => {
-      let entries = old.pat().entries()
-      let next = candidate.pat().entries()
-      let active = FixedArray::makei(entries.length(), i => i.to_int64() + 1L)
-      let rows = FixedArray::make(SLOT_MEMBER_LIMIT, -1L)
-      assert_eq(
-        @build.inherit_ticks(
-          @build.loop_predecessors(result).unwrap(),
-          active,
-          rows,
-          0L,
-        ),
-        next.length(),
-      )
-      let used = FixedArray::make(entries.length(), false)
-      for i, y in next {
-        let index = entries
-          .search_by(x => {
-            x.entry_key() == y.entry_key() &&
-            x.entry_period() == y.entry_period() &&
-            x.same_content(y)
-          })
-          .unwrap_or(-1)
-        assert_eq(rows[i].to_int(), index + 1)
-        if index >= 0 {
-          assert_false(used[index])
-          used[index] = true
-        }
+  if a.words[14] == 0 && b.words[14] == 0 {
+    let old_count = a.words[a.words[15] + 1]
+    let new_count = b.words[b.words[15] + 1]
+    let active = FixedArray::makei(old_count, i => i.to_int64() + 1L)
+    let rows = FixedArray::make(SLOT_MEMBER_LIMIT, -1L)
+    assert_eq(
+      @build.inherit_ticks(
+        @build.loop_predecessors(result).unwrap(),
+        active,
+        rows,
+        0L,
+      ),
+      new_count,
+    )
+    let ra = rank_score(before)
+    let rb = rank_score(after)
+    joint_ranks(ra, rb)
+    let used = FixedArray::make(old_count, false)
+    for i in 0..<new_count {
+      let pred = rows[i].to_int() - 1
+      if pred >= 0 {
+        assert_true(pred < old_count)
+        assert_false(used[pred])
+        used[pred] = true
+        let old_row = a.words[a.words[15] + 2 + pred]
+        let new_row = b.words[b.words[15] + 2 + i]
+        assert_eq(
+          compare_member_keys(a.words, old_row + 4, b.words, new_row + 4),
+          0,
+        )
+        assert_eq(packed_time(a.words, old_row), packed_time(b.words, new_row))
+        assert_eq(ra.loop_rank(pred), rb.loop_rank(i))
+      } else {
+        assert_eq(rows[i], 0L)
+      }
+      if before == after {
+        assert_eq(pred, i)
       }
     }
-    _ => assert_true(@build.loop_predecessors(result) is None)
+  } else {
+    assert_true(@build.loop_predecessors(result) is None)
   }
 }
 

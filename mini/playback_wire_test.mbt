@@ -8,13 +8,8 @@ fn wire_test_input(text : String) -> @mini.PlaybackInput raise {
 }
 
 ///|
-fn wire_test_snapshot(
-  input : @mini.PlaybackInput,
-) -> @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin] raise {
-  guard input.lower() is Pattern(snapshot) else {
-    fail("expected tracked pattern")
-  }
-  snapshot
+fn wire_test_program(input : @mini.PlaybackInput) -> @score.ScoreProgram raise {
+  input.compile_program()
 }
 
 ///|
@@ -22,7 +17,7 @@ test "wire roundtrip preserves named routes and frozen source identity" {
   let draft = @mini.Draft("let tone = note(\"60\"); stack(tone, tone)")
   guard draft.prepare_playback() is Ok(input) else { fail("expected input") }
   let encoded = input.encode_wire()
-  let before = wire_test_snapshot(input)
+  let before = wire_test_program(input)
   guard draft.edit(
       @mini.EditTransaction::EditTransaction(base=draft.state().version(), edits=[
         @mini.TextEdit::TextEdit(from=0, to=0, inserted=" "),
@@ -36,19 +31,22 @@ test "wire roundtrip preserves named routes and frozen source identity" {
   }
   assert_eq(decoded.encode_wire(), input.encode_wire())
   let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
-  let expected = before.query(arc)
-  let actual = wire_test_snapshot(decoded).query(arc)
+  let expected = query_program(before, arc)
+  let actual = query_program(wire_test_program(decoded), arc)
   guard actual is [left, right] && expected is [expected_left, expected_right] else {
     fail("expected two notes")
   }
-  assert_eq(left.origin(), expected_left.origin())
-  assert_eq(right.origin(), expected_right.origin())
-  assert_true(
-    left.origin().bindings()[0].reference() !=
-    right.origin().bindings()[0].reference(),
+  assert_eq(TestOrigin::from_event(left), TestOrigin::from_event(expected_left))
+  assert_eq(
+    TestOrigin::from_event(right),
+    TestOrigin::from_event(expected_right),
   )
-  assert_true(draft.locate_origin(left.origin()) is Located(_, _))
-  assert_eq(pitch_of(left.event().value), 60.0)
+  assert_true(
+    TestOrigin::from_event(left).bindings()[0].reference() !=
+    TestOrigin::from_event(right).bindings()[0].reference(),
+  )
+  assert_true(locate_event(draft, left) is Located(_, _))
+  assert_eq(pitch_of(left.value), 60.0)
 }
 
 ///|
@@ -106,7 +104,7 @@ test "a wire without a draft is text; anything else it carries is rejected" {
   }
   // Each decode takes an epoch of its own.
   assert_true(runtime.encode_wire() != text.encode_wire())
-  assert_true(runtime.lower() is Pattern(_))
+  ignore(runtime.compile_program())
   // Encoding it carries the draft it was given.
   guard @json.parse(runtime.encode_wire()) is Object(encoded) else {
     fail("expected object")
@@ -153,7 +151,9 @@ test "wire preserves rotated source epochs independently of document versions" {
     guard draft.prepare_playback() is Ok(initial) else {
       fail("expected input")
     }
-    let old_origin = wire_test_snapshot(initial).query(arc)[0].origin()
+    let old_origin = TestOrigin::from_event(
+      query_program(wire_test_program(initial), arc)[0],
+    )
     for replacement in [interruption, text] {
       let state = draft.state()
       guard draft.edit(
@@ -172,16 +172,20 @@ test "wire preserves rotated source epochs independently of document versions" {
     guard draft.prepare_playback() is Ok(input) else {
       fail("expected restored input")
     }
-    let expected = wire_test_snapshot(input).query(arc)[0].origin()
+    let expected = TestOrigin::from_event(
+      query_program(wire_test_program(input), arc)[0],
+    )
     guard @mini.PlaybackInput::decode_wire(input.encode_wire()) is Ok(decoded) else {
       fail("expected transported input")
     }
-    let actual = wire_test_snapshot(decoded).query(arc)[0].origin()
+    let actual = TestOrigin::from_event(
+      query_program(wire_test_program(decoded), arc)[0],
+    )
     assert_eq(decoded.encode_wire(), input.encode_wire())
     assert_eq(actual, expected)
     assert_true(actual.atom().epoch() != old_origin.atom().epoch())
-    assert_true(draft.locate_origin(actual) is Located(_, _))
-    assert_true(draft.locate_origin(old_origin) is Unavailable(SourceReset))
+    assert_true(actual.locate_in(draft) is Located(_, _))
+    assert_true(old_origin.locate_in(draft) is Unavailable(SourceReset))
   }
 }
 

@@ -85,30 +85,25 @@ test "shared construction allowance covers layers and sections in source order" 
 }
 
 ///|
-test "a resized fill reuses only its own section's document" {
+test "a resized fill reuses only its own section's expression" {
   let source = parse_source(
     "song(section(\"a\",1,note(\"60\")),section(\"b\",1,note(\"60\")),part(\"p\",\"a\",1),part(\"q\",\"a\",4),fill(\"gap\",\"b\"))",
     catalog=@sound.Catalog::standard(),
   )
   guard source.body is Arrangement(song, _) else { fail("song") }
-  let mut count = 0
-  let mapped = lower_sections(song, source.anchors, source.construction, _ => {
-    count += 1
-    count
-  })
-  assert_eq(count, 2)
-  assert_eq(
-    mapped
+  let exprs = song
     .occurrences()
     .iter()
     .map(o => o.section().layers()[0].content())
-    .collect(),
-    [1, 1, 2, 2],
-  )
+    .collect()
+  assert_eq(exprs.length(), 4)
+  assert_true(physical_equal(exprs[0], exprs[1]))
+  assert_true(physical_equal(exprs[2], exprs[3]))
+  assert_true(!physical_equal(exprs[0], exprs[2]))
 }
 
 ///|
-test "nested branch IDs contain the binding name just once" {
+test "nested branch addresses stay linear in binding chain depth" {
   @qc.quick_check_fn_error(
     fn(size : Byte) raise {
       let depth = 1 + size.to_int() % 18
@@ -123,10 +118,10 @@ test "nested branch IDs contain the binding name just once" {
           }
         }
       ].join("")
-      let id = parse_test_doc(defs + name + chain).lower().pat().entries()[0].entry_key()
-      guard id.split(name).count() == 2 else { return false }
       let unused = defs + "let x=\{name}\{chain};silence()"
       ignore(parse(unused))
+      let (expr, _) = parse_test_expr(defs + name + chain)
+      ignore(@score.ScoreProgram::compile_expr(expr))
       true
     },
     max_success=30,
@@ -135,30 +130,30 @@ test "nested branch IDs contain the binding name just once" {
 
 ///|
 test "branch identity distinguishes where the callback begins" {
-  let a = parse_test_doc("note(\"60\").rev().jux(rev())")
-  .lower()
-  .pat()
-  .entries()[0].entry_key()
-  let b = parse_test_doc("note(\"60\").jux(rev().rev())")
-  .lower()
-  .pat()
-  .entries()[0].entry_key()
-  assert_true(a != b)
-  assert_eq(
-    a,
-    parse_test_doc("  note(\"60\").rev().jux(rev())  ").lower().pat().entries()[0].entry_key(),
+  let a : ScoreWriter = { words: FixedArray::make(4096, -1), used: 0, }
+  let b : ScoreWriter = { words: FixedArray::make(4096, -1), used: 0, }
+  let c : ScoreWriter = { words: FixedArray::make(4096, -1), used: 0, }
+  a.write_layout(PlaybackInput::text("note(\"60\").rev().jux(rev())").resolve())
+  b.write_layout(PlaybackInput::text("note(\"60\").jux(rev().rev())").resolve())
+  c.write_layout(
+    PlaybackInput::text("  note(\"60\").rev().jux(rev())  ").resolve(),
   )
+  let ka = a.words[a.words[15] + 2] + 4
+  let kb = b.words[b.words[15] + 2] + 4
+  let kc = c.words[c.words[15] + 2] + 4
+  assert_true(compare_member_keys(a.words, ka, b.words, kb) != 0)
+  assert_eq(compare_member_keys(a.words, ka, c.words, kc), 0)
 }
 
 ///|
 /// A binding used twice doubles the layers it plays at every level, but
-/// building the document stays proportional to the source.
-test "documents of deeply shared bindings build without copying them" {
+/// building the expression DAG stays proportional to the source.
+test "expressions of deeply shared bindings build without copying them" {
   let defs = ["let a0 = note(\"60 64\")"]
   for i in 1..<=24 {
     defs.push("let a\{i} = a\{i - 1} + a\{i - 1}.fast(2)")
   }
-  let result = Ok(parse_test_doc(defs.join("; ") + "; a24")) catch {
+  let result = Ok(parse_test_expr(defs.join("; ") + "; a24")) catch {
     e => Err(e)
   }
   assert_true(result is Ok(_))

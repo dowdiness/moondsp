@@ -13,27 +13,24 @@ fn iter_sound_name(value : @score.ScoreEvent) -> String {
 
 ///|
 fn iter_sixteenths(
-  snap : @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
+  prog : @score.ScoreProgram,
   cycle : Int32,
 ) -> Array[(String, Int32)] raise {
   let sixteen = @time.Rational::from_int(16)
   let c = @time.Rational::from_int(cycle)
-  snap
-  .query(iter_cycle_span(cycle))
-  .filter(ev => {
-    ev.event().whole is Some(whole) && whole.start == ev.event().part.start
-  })
+  query_program(prog, iter_cycle_span(cycle))
+  .filter(ev => ev.whole.start == ev.part.start)
   .map(ev => {
-    let onset = (ev.event().whole.unwrap().start - c) * sixteen
+    let onset = (ev.whole.start - c) * sixteen
     assert_eq(onset.denominator, 1L)
-    (iter_sound_name(ev.event().value), onset.numerator.to_int())
+    (iter_sound_name(ev.value), onset.numerator.to_int())
   })
 }
 
 ///|
 test ".iter(4) matches all Issue #606 reference cases across cycles 0..4" {
   // Reference case 1: s("bd sd cp hh").iter(4)
-  let ref1 = draft_snapshot(@mini.Draft("s(\"bd sd cp hh\").iter(4)"))
+  let ref1 = draft_program(@mini.Draft("s(\"bd sd cp hh\").iter(4)"))
   assert_eq(iter_sixteenths(ref1, 0), [
     ("bd", 0),
     ("sd", 4),
@@ -61,7 +58,7 @@ test ".iter(4) matches all Issue #606 reference cases across cycles 0..4" {
   assert_eq(iter_sixteenths(ref1, 4), iter_sixteenths(ref1, 0))
 
   // Reference case 2: s("bd ~ [cp hh] sd").iter(4)
-  let ref2 = draft_snapshot(@mini.Draft("s(\"bd ~ [cp hh] sd\").iter(4)"))
+  let ref2 = draft_program(@mini.Draft("s(\"bd ~ [cp hh] sd\").iter(4)"))
   assert_eq(iter_sixteenths(ref2, 0), [
     ("bd", 0),
     ("cp", 8),
@@ -89,7 +86,7 @@ test ".iter(4) matches all Issue #606 reference cases across cycles 0..4" {
   assert_eq(iter_sixteenths(ref2, 4), iter_sixteenths(ref2, 0))
 
   // Reference case 3: Euclidean 5-in-16 (hh(5,16) in place of pxtick(5,16))
-  let ref3 = draft_snapshot(@mini.Draft("s(\"hh(5,16)\").iter(4)"))
+  let ref3 = draft_program(@mini.Draft("s(\"hh(5,16)\").iter(4)"))
   assert_eq(iter_sixteenths(ref3, 0).map(p => p.1), [0, 3, 6, 9, 12])
   assert_eq(iter_sixteenths(ref3, 1).map(p => p.1), [2, 5, 8, 12, 15])
   assert_eq(iter_sixteenths(ref3, 2).map(p => p.1), [1, 4, 8, 11, 14])
@@ -99,20 +96,22 @@ test ".iter(4) matches all Issue #606 reference cases across cycles 0..4" {
 
 ///|
 test ".iter(1) is identity, odd divisor .iter(3) rotates by 1/3, and invalid args fail" {
-  let base = draft_snapshot(@mini.Draft("s(\"bd ~ sd [hh cp]\")")).query(
+  let base = query_program(
+    draft_program(@mini.Draft("s(\"bd ~ sd [hh cp]\")")),
     iter_cycle_span(0),
   )
-  let iter1 = draft_snapshot(@mini.Draft("s(\"bd ~ sd [hh cp]\").iter(1)")).query(
+  let iter1 = query_program(
+    draft_program(@mini.Draft("s(\"bd ~ sd [hh cp]\").iter(1)")),
     iter_cycle_span(0),
   )
   assert_eq(
-    iter1.map(ev => (ev.event().whole, ev.event().value)),
-    base.map(ev => (ev.event().whole, ev.event().value)),
+    iter1.map(ev => (ev.whole, ev.value)),
+    base.map(ev => (ev.whole, ev.value)),
   )
 
-  let odd = draft_snapshot(@mini.Draft("s(\"bd sd hh\").iter(3)"))
+  let odd = draft_program(@mini.Draft("s(\"bd sd hh\").iter(3)"))
   let odd_names = c => {
-    odd.query(iter_cycle_span(c)).map(ev => iter_sound_name(ev.event().value))
+    query_program(odd, iter_cycle_span(c)).map(ev => iter_sound_name(ev.value))
   }
   assert_eq(odd_names(0), ["bd", "sd", "hh"])
   assert_eq(odd_names(1), ["sd", "hh", "bd"])
@@ -137,38 +136,29 @@ test ".iter(1) is identity, odd divisor .iter(3) rotates by 1/3, and invalid arg
 test ".rev().iter(4) on a sliced recording keeps fixed kick unchanged and retains slices and origins" {
   let source = "s(\"bd ~ bd ~\").gain(0.9) + s(\"piano_c4\").slice(16, \"0 ~ 3 ~ 6 ~ 11 15\").rev().iter(4)"
   let draft = @mini.Draft(source)
-  let pb = draft_snapshot(draft)
+  let pb = draft_program(draft)
 
   let query_layer_cycle = cycle => {
     let kicks : Array[@time.Rational] = []
     let slices : Array[(@time.Rational, Double, Double, @mini.OriginLocation)] = []
-    for entry in pb.entries() {
-      let buf : Array[
-        (String, @time.Rational, Double?, Double?, @mini.OriginLocation),
-      ] = []
-      let arc = iter_cycle_span(cycle)
-      entry.query_into(
-        arc,
-        onsets=arc,
-        tracked => {
-          let ev = tracked.event()
-          let controls = tracked.controls()
+    let arc = iter_cycle_span(cycle)
+    for ev in query_program(pb, arc) {
+      if ev.whole.start != ev.part.start {
+        continue
+      }
+      let sound = iter_sound_name(ev.value)
+      let onset = ev.whole.start - @time.Rational::from_int(cycle)
+      if sound == "bd" {
+        kicks.push(onset)
+      } else if sound == "piano_c4" {
+        slices.push(
           (
-            iter_sound_name(ev.value),
-            ev.whole.unwrap().start - @time.Rational::from_int(cycle),
-            controls.value(Begin).get(),
-            controls.value(End).get(),
-            draft.locate_origin(tracked.origin()),
-          )
-        },
-        buf,
-      )
-      for (sound, onset, begin, end_, origin) in buf {
-        if sound == "bd" {
-          kicks.push(onset)
-        } else if sound == "piano_c4" {
-          slices.push((onset, begin.unwrap(), end_.unwrap(), origin))
-        }
+            onset,
+            ev.value.controls.get(Begin).unwrap(),
+            ev.value.controls.get(End).unwrap(),
+            locate_event(draft, ev),
+          ),
+        )
       }
     }
     (kicks, slices)
@@ -218,31 +208,13 @@ test ".iter(n) cycle origin follows song sections, repeats, and Live edits" {
   // Song with a 2-cycle section A and a 2-cycle section B that both use iter(4),
   // played as A then B then A (repeated).
   let song_src = "song(section(\"a\", 2, s(\"bd sd cp hh\").iter(4)), section(\"b\", 2, s(\"bd sd cp hh\").iter(4)), part(\"p1\", \"a\"), part(\"p2\", \"b\"), part(\"p3\", \"a\"))"
-  let song = @mini.parse_song(song_src)
+  let song_prog = @mini.PlaybackInput::text(song_src).compile_program()
   // Section A starts at song cycle 0 -> local cycle 0 (bd first), local cycle 1 (sd first).
   // Section B starts at song cycle 2 -> local cycle 0 (resets to bd first).
   // Second occurrence of A starts at song cycle 4 -> local cycle 0 (resets to bd first).
   let first_sound_at = cycle => {
-    let arc = iter_cycle_span(cycle)
-    let out : Array[String] = []
-    for entry in song.entries_from(p => try! p.expr().to_snapshot()) {
-      let entry_span = entry.span()
-      guard entry_span.overlap(arc) is Some(clipped) else { continue }
-      let local_arc = @time.Span(
-        clipped.start - entry.start(),
-        clipped.end - entry.start(),
-      )
-      entry
-      .content()
-      .query_into(
-        local_arc,
-        at=entry.placement(),
-        onsets=local_arc,
-        item => iter_sound_name(item.event().value),
-        out,
-      )
-    }
-    out[0]
+    let events = query_program(song_prog, iter_cycle_span(cycle))
+    iter_sound_name(events[0].value)
   }
   assert_eq(first_sound_at(0), "bd")
   assert_eq(first_sound_at(1), "sd")
@@ -254,12 +226,12 @@ test ".iter(n) cycle origin follows song sections, repeats, and Live edits" {
   // Live edit: updating iter(4) -> iter(2) via Draft preserves cycle origin at 0
   // (cycle 2 now aligns with shift 0 instead of 2/4).
   let draft = @mini.Draft("s(\"bd sd cp hh\").iter(4)")
-  let before_c2 = iter_sixteenths(draft_snapshot(draft), 2)
+  let before_c2 = iter_sixteenths(draft_program(draft), 2)
   assert_eq(before_c2[0], ("cp", 0))
   apply_draft_edits(draft, [
     @mini.TextEdit::TextEdit(from=22, to=23, inserted="2"),
   ])
-  let after_c2 = iter_sixteenths(draft_snapshot(draft), 2)
+  let after_c2 = iter_sixteenths(draft_program(draft), 2)
   assert_eq(after_c2[0], ("bd", 0))
 }
 
@@ -267,21 +239,14 @@ test ".iter(n) cycle origin follows song sections, repeats, and Live edits" {
 test ".iter(n) whole vs partitioned playback queries preserve order without duplicate wrap starts" {
   // Note spanning wrap point (bd@3 sd) queried over 4 cycles as whole vs 1/7-cycle chunks.
   let draft = @mini.Draft("s(\"bd@3 sd\").iter(4)")
-  let pb = draft_snapshot(draft)
+  let pb = draft_program(draft)
 
   let collect = arc => {
     let out : Array[(String, @time.Rational, @time.Rational)] = []
-    for entry in pb.entries() {
-      entry.query_into(
-        arc,
-        onsets=arc,
-        item => {
-          let ev = item.event()
-          let w = ev.whole.unwrap()
-          (iter_sound_name(ev.value), w.start, w.end)
-        },
-        out,
-      )
+    for ev in query_program(pb, arc) {
+      if ev.whole.start == ev.part.start {
+        out.push((iter_sound_name(ev.value), ev.whole.start, ev.whole.end))
+      }
     }
     out
   }
@@ -303,7 +268,7 @@ test ".iter(n) whole vs partitioned playback queries preserve order without dupl
 
 ///|
 test ".iter(n) works in callbacks and accounts for split queries in playback admission" {
-  let every_snap = draft_snapshot(
+  let every_snap = draft_program(
     @mini.Draft("s(\"bd sd cp hh\").every(2, iter(4))"),
   )
   // Cycle 0 is every-active (iter shift 0/4), cycle 2 is every-active (iter shift 2/4 -> cp first),

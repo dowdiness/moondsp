@@ -1,8 +1,8 @@
 ///|
-fn parse_test_doc(
+fn parse_test_expr(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> ScoreDoc raise SourceProblem {
+) -> (@score.PatternExpr, @score.SourceAnchors?) raise SourceProblem {
   let (_, _, sources) = try! fresh_sources(
     input,
     try! next_text_epoch(),
@@ -10,10 +10,7 @@ fn parse_test_doc(
   )
   let parsed = parse_source(input, origins=sources, catalog~)
   match parsed.body {
-    Pattern(expr) =>
-      expr.to_doc(anchors?=parsed.anchors) catch {
-        error => raise lowering(error)
-      }
+    Pattern(expr) => (expr, parsed.anchors)
     Arrangement(_) => raise Mistake(0, "expected a pattern, not a song")
   }
 }
@@ -149,11 +146,19 @@ test "unplayed declarations are still checked" {
 }
 
 ///|
-test "unused declarations cannot shift the IDs of played atoms" {
+test "unused declarations cannot shift the authored addresses of played atoms" {
   let played = "note(\"60\")\n$: note(\"60\").rev()"
   let extra = "let unused=note(\"60\");"
-  assert_eq(
-    parse_test_doc(extra + played).root().value(),
-    parse_test_doc(played).root().value(),
-  )
+  let a : ScoreWriter = { words: FixedArray::make(4096, -1), used: 0, }
+  let b : ScoreWriter = { words: FixedArray::make(4096, -1), used: 0, }
+  a.write_layout(PlaybackInput::text(extra + played).resolve())
+  b.write_layout(PlaybackInput::text(played).resolve())
+  let count_a = a.words[a.words[15] + 1]
+  let count_b = b.words[b.words[15] + 1]
+  assert_eq(count_a, count_b)
+  for i in 0..<count_a {
+    let left = a.words[a.words[15] + 2 + i] + 4
+    let right = b.words[b.words[15] + 2 + i] + 4
+    assert_eq(compare_member_keys(a.words, left, b.words, right), 0)
+  }
 }

@@ -50,7 +50,7 @@ surface:
 | **Text Parsing** | `parse`, `parse_song` | Parse text into a `@score.Pattern` or a `@song.Song[@score.Pattern]` |
 | **Documents** | `parse_doc` | Parse a document for structural editing |
 | **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
-| **Frozen Playback Input** | `PlaybackInput`, `ScoreInfo`, `CompiledMaterial[O]` | `PlaybackInput::text`, `lower`, `encode_wire`, `decode_wire`; a tracked pattern or song |
+| **Frozen Playback Input** | `PlaybackInput`, `ScoreInfo` | `PlaybackInput::text`, `compile_program`, `encode_wire`, `decode_wire`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
 | **Song & Utilities** | `@song.Song[C]` | `bpm`, `duration`, `occurrences`, `repeat` |
 
@@ -145,9 +145,9 @@ witnesses. Later edits leave that input intact.
 `Draft::check_playback_within(window)` returns `Result[ScoreInfo, DraftDiagnostic]`.
 The successful result describes the tempo, loop or song layout, part outline,
 warnings, layers and effects. A song's identities follow its declared
-part IDs and section names (ADR-0032). `PlaybackInput::lower()` produces
-`CompiledMaterial[@pattern.EventOrigin]` for inspecting a tracked pattern
-or song. Recording a score uses the same lowering with `Unit` origins.
+part IDs and section names (ADR-0032). `PlaybackInput::compile_program()`
+produces a `@score.ScoreProgram` for inspecting or querying a tracked pattern
+or song via `@score.ScoreVM`.
 
 [`Player::compile(input)`](../player/README.mbt.md) binds the score to the player's sample rate, block
 window, catalog and voice patches. It returns a `Cue` or raises
@@ -168,7 +168,7 @@ identity continuity. The text decides whether the input is a pattern or a
 song; the source map must cover exactly what the text declares. It does not
 replace compilation for the target player.
 
-`locate_origin(origin)` returns `Located(atom_range, reference_ranges)` with
+`locate_origin(atom, references)` returns `Located(atom_range, reference_ranges)` with
 outer-to-inner reference ranges, or `Unavailable(SourceReset | AtomRetired |
 BrokenReference)`. It requires the entire original binding path, not a partial
 match. Old-version origins can remain locatable during invalid drafts.

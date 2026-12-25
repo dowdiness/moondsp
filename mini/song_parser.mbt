@@ -97,34 +97,6 @@ pub fn parse_song(
 }
 
 ///|
-/// Different fill lengths create distinct sections with the same document.
-/// Only share the very same document, never two similar source locations.
-fn[T] lower_sections(
-  song : @song.Song[@score.PatternExpr],
-  anchors : @score.SourceAnchors?,
-  construction : Construction,
-  lower : (ScoreDoc) -> T raise @pattern.PatternDocError,
-) -> @song.Song[T] raise SourceProblem {
-  for occurrence in song.occurrences() {
-    for layer in occurrence.section().layers() {
-      check_expr_lowerable(layer.content(), anchors?)
-    }
-  }
-  construction.require_lowerable()
-  let compiler = @score.ScoreDocCompiler(anchors?)
-  let compiled : Array[(@score.PatternExpr, T)] = []
-  song.map(expr => {
-    if compiled.search_by(pair => physical_equal(pair.0, expr)) is Some(index) {
-      return compiled[index].1
-    }
-    let doc = compiler.compile(expr) catch { error => raise lowering(error) }
-    let content = lower(doc) catch { error => raise lowering(error) }
-    compiled.push((expr, content))
-    content
-  })
-}
-
-///|
 /// The items of the `song(` opened at `song_start`, from after its `(`, each
 /// section's content its resolved expression root.
 fn Parser::parse_song_body(

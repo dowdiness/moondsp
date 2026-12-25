@@ -1,40 +1,37 @@
 ///|
-fn lowered(
-  text : String,
-) -> @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin] raise {
-  guard @mini.PlaybackInput::text(text).lower() is Pattern(snapshot) else {
-    fail("expected a pattern: \{text}")
-  }
-  snapshot
+fn compiled_repeat_program(text : String) -> @score.ScoreProgram raise {
+  @mini.PlaybackInput::text(text).compile_program()
 }
 
 ///|
-/// Everything a player reads in `cycle`, as if it were cycle 0: the events, the
-/// controls at their onsets, and the signals their voices follow in between.
+/// Everything a player reads in `cycle`, as if it were cycle 0: the events and
+/// their control values across 24 sub-cycle probe slices.
 fn heard_in(
-  snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
+  program : @score.ScoreProgram,
   cycle : Int64,
 ) -> Array[String] raise {
   let from = @time.Rational::from_int64(cycle)
-  let back = @pattern.Placement(origin=from.neg_checked())
+  let shift = from.neg_checked()
   let heard = []
+  let vm = @score.ScoreVM()
   for
-    event in snapshot.query(
-      @time.Span(from, @time.Rational::from_int64(cycle + 1L)),
+    event in vm.events(
+      program,
+      during=@time.Span(from, @time.Rational::from_int64(cycle + 1L)),
     ) {
-    let controls = event.controls()
-    let moved = event.placed(back).event()
+    let whole = event.whole.shift(shift)
+    let part = event.part.shift(shift)
     heard.push(
-      "\{@debug.to_string(moved.whole)} \{@debug.to_string(moved.part)} \{name_of(moved.value)} \{pitch_of(moved.value)} \{controls.values()}",
+      "\{@debug.to_string(whole)} \{@debug.to_string(part)} \{name_of(event.value)} \{pitch_of(event.value)} \{@debug.to_string(event.value.controls)}",
     )
-    for key in controls.keys() {
-      guard controls.trace(key) is Some(trace) else { continue }
-      for step in 0L..<24L {
-        let at = @time.Rational(cycle * 24L + step, 24L)
-        heard.push(
-          "\{@debug.to_string(trace.value_at(at).get())} \{@debug.to_string(trace.value_before(at).get())}",
-        )
-      }
+  }
+  for step in 0L..<24L {
+    let lo = @time.Rational(cycle * 24L + step, 24L)
+    let hi = @time.Rational(cycle * 24L + step + 1L, 24L)
+    for event in vm.events(program, during=@time.Span(lo, hi)) {
+      heard.push(
+        "s\{step} \{name_of(event.value)} \{@debug.to_string(event.value.controls)}",
+      )
     }
   }
   heard
@@ -43,9 +40,9 @@ fn heard_in(
 ///|
 /// Whether every cycle from `settles` on sounds as it does `period` later.
 fn repeats_every(text : String, settles~ : Int64, period : Int64) -> Bool raise {
-  let snapshot = lowered(text)
+  let program = compiled_repeat_program(text)
   for cycle in settles..<(settles + @cmp.minimum(period, 24L)) {
-    guard heard_in(snapshot, cycle) == heard_in(snapshot, cycle + period) else {
+    guard heard_in(program, cycle) == heard_in(program, cycle + period) else {
       return false
     }
   }
@@ -106,7 +103,7 @@ test "a pattern says when its changes end and how it repeats" {
           Some((0, 1155)),
         ),
       ] : Array[(String, (Int64, Int64)?)]) {
-    let repeat = declared(lowered(text).repeat())
+    let repeat = declared(@mini.parse(text).expr().repeat())
     assert_eq(repeat, expected, msg=text)
     guard repeat is Some((settles, period)) else { continue }
     assert_true(repeats_every(text, settles~, period), msg=text)
@@ -161,7 +158,8 @@ test "prop: a pattern repeats as it declares" {
   @qc.quick_check_fn_error(
     fn(codes : Array[Int32]) raise {
       let text = drawn_score(codes)
-      guard declared(lowered(text).repeat()) is Some((settles, period)) else {
+      guard declared(@mini.parse(text).expr().repeat())
+        is Some((settles, period)) else {
         return true
       }
       checked += 1
@@ -174,14 +172,10 @@ test "prop: a pattern repeats as it declares" {
 
 ///|
 test "a control pattern's steps move even when each stays the same" {
-  let snapshot = lowered("s(\"bd*4\").gain(\"0.2 0.8\").slow(4)")
-  guard snapshot.query(@time.Span::cycles(0, 1)) is [event, ..] &&
-    event.controls().trace(Gain) is Some(trace) else {
-    fail("expected a followed gain")
-  }
-  assert_true(
-    trace.period() is Some(p) && p.cycles() == @time.Rational::from_int(4),
-  )
+  let repeat = @mini.parse("s(\"bd*4\").gain(\"0.2 0.8\").slow(4)")
+    .expr()
+    .repeat()
+  assert_eq(declared(repeat), Some((0L, 4L)))
 }
 
 ///|
@@ -189,7 +183,7 @@ test "a score tells the repeat of its pattern, and leaves a song to its layout" 
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
   let info = text => @mini.Draft(text).check_playback_within(window).unwrap()
   let fade = "s(\"bd*4\").slow(3).fadeIn(4)"
-  assert_eq(info(fade).repeat(), Some(lowered(fade).repeat()))
+  assert_eq(info(fade).repeat(), Some(@mini.parse(fade).expr().repeat()))
   assert_true(
     info("song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))").repeat()
     is None,

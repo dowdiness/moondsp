@@ -80,9 +80,9 @@ test "edits, playback admission and wire validation resolve the same project ato
   }
   assert_true(draft.check_playback_within(window) is Ok(_))
   let arc = cycle_span(0, 1)
-  let hit = wire_test_snapshot(decoded).query(arc)[0]
-  assert_true(draft.locate_origin(hit.origin()) is Located(_, _))
-  assert_eq(pitch_of(hit.event().value), 53.0)
+  let hit = query_program(wire_test_program(decoded), arc)[0]
+  assert_true(locate_event(draft, hit) is Located(_, _))
+  assert_eq(pitch_of(hit.value), 53.0)
   // The receiver supplies the root: no catalog metadata is transported.
   guard @mini.PlaybackInput::decode_wire(wire, catalog=rain_catalog(root=70.0))
     is Ok(other) else {
@@ -90,11 +90,11 @@ test "edits, playback admission and wire validation resolve the same project ato
   }
   assert_eq(other.encode_wire(), wire)
   assert_eq(
-    pitch_of(wire_test_snapshot(other).query(arc)[0].event().value),
+    pitch_of(query_program(wire_test_program(other), arc)[0].value),
     70.0,
   )
   assert_eq(
-    pitch_of(wire_test_snapshot(input).query(arc)[0].event().value),
+    pitch_of(query_program(wire_test_program(input), arc)[0].value),
     53.0,
   )
   guard draft.reset("note(\"C4\").s(\"rain_1\")") is Ok(reset) else {
@@ -114,9 +114,9 @@ test "song bindings and section notation share the text input catalog" {
     fail("text wire rejected")
   }
   for input in [@mini.PlaybackInput::text(text, catalog~), decoded] {
-    guard input.lower() is Song(song, _) else { fail("expected a song") }
+    let prog = input.compile_program()
     inspect(
-      snapshot_sound_names(snapshot_song_events(song, cycle_span(0, 1))),
+      snapshot_sound_names(query_program(prog, cycle_span(0, 1))),
       content="rain_1:53 rain_1:69",
     )
   }
@@ -127,10 +127,10 @@ test "song origins survive catalog extension but a different tuning cannot repla
   let text = "let fx = s(\"bd\"); song(section(\"a\",1,fx),part(\"p\",\"a\"))"
   let draft = @mini.Draft(text)
   let input = draft.prepare_playback().unwrap()
-  guard input.lower() is Song(song, _) else { fail("expected a song") }
-  let origin = song.entries()[0].content().query(cycle_span(0, 1))[0].origin()
+  let prog = input.compile_program()
+  let origin = TestOrigin::from_event(query_program(prog, cycle_span(0, 1))[0])
   let state = draft.extend_catalog(rain_catalog()).unwrap()
-  assert_true(draft.locate_origin(origin) is Located(_, [_]))
+  assert_true(origin.locate_in(draft) is Located(_, [_]))
   assert_eq(
     draft.extend_catalog(rain_catalog()).unwrap().version(),
     state.version(),
@@ -297,21 +297,16 @@ test "a dropped hit is dropped wherever the score is read" {
   guard @mini.Draft(text, catalog~).prepare_playback() is Ok(input) else {
     fail("should play")
   }
-  let played = wire_test_snapshot(input).query(span)
-  assert_eq(
-    played.map(event => event.event().part),
-    parsed.map(event => event.part),
-  )
+  let played = query_program(wire_test_program(input), span)
+  assert_eq(played.map(event => event.part), parsed.map(event => event.part))
 }
 
 ///|
 test "song sections play an instrument by name" {
   let catalog = host_catalog()
   let text = "let hat = s(\"tick*2\"); song(section(\"a\",1,hat + s(\"bd\")),part(\"p\",\"a\"))"
-  guard @mini.PlaybackInput::text(text, catalog~).lower() is Song(song, _) else {
-    fail("expected a song")
-  }
-  let names = snapshot_sound_names(snapshot_song_events(song, cycle_span(0, 1)))
+  let prog = @mini.PlaybackInput::text(text, catalog~).compile_program()
+  let names = snapshot_sound_names(query_program(prog, cycle_span(0, 1)))
   assert_eq(names.split(" ").filter(n => n == "tick:60").count(), 2)
 }
 
@@ -342,9 +337,9 @@ test "hits of an instrument keep their place in the text" {
     fail("should survive the wire")
   }
   for each in [input, decoded] {
-    let hits = wire_test_snapshot(each).query(cycle_span(0, 1))
+    let hits = query_program(wire_test_program(each), cycle_span(0, 1))
     let places = hits.map(hit => {
-      guard draft.locate_origin(hit.origin()) is Located(at, _) else {
+      guard locate_event(draft, hit) is Located(at, _) else {
         fail("every hit has a place")
       }
       text[at.start():at.end()].to_owned()

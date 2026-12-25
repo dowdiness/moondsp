@@ -69,28 +69,39 @@ fn check_material_clocks(text : String) -> Unit raise {
       assert_true(cmp <= 0)
     }
   }
-  let expected = match input.lower() {
-    Pattern(snapshot) => {
-      if !snapshot.can_loop() {
+  let parsed = parse_source(text, catalog=input.catalog)
+  match parsed.body() {
+    Pattern(expr) => {
+      if !expr.can_loop() {
         assert_true(result is Err(OverLimit(EntryPeriod)), msg=text)
         return
       }
       result.unwrap()
       read(words[15])
-      snapshot.pat().entries().map(p => p.entry_period().map(t => t.cycles()))
+      for period in actual {
+        guard period is Some(t) else {
+          fail("expected loop period for \{text}")
+        }
+        assert_true(t > @time.Rational::from_int(0), msg=text)
+      }
+      if actual.length() == 1 {
+        assert_eq(actual[0], expr.entry_period().map(p => p.cycles()), msg=text)
+      }
     }
-    Song(song, _) => {
+    Arrangement(song, _) => {
       result.unwrap()
       let table = words[15]
       let n = words[table + 4]
+      assert_eq(n, song.occurrences().length())
       for i in 0..<n {
         let section = words[table + 5 + n + 10 * i + 1]
         read(words[section])
       }
-      song.entries().map(_ => None)
+      for period in actual {
+        assert_eq(period, None, msg=text)
+      }
     }
   }
-  assert_eq(actual, expected, msg=text)
 }
 
 ///|

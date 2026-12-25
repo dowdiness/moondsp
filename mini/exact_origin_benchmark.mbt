@@ -1,11 +1,13 @@
 ///|
-fn bench_origin_draft_doc(text : String) -> ScoreDoc {
+fn bench_origin_draft_expr(
+  text : String,
+) -> (@score.PatternExpr, @score.SourceAnchors?) {
   let draft = try! Draft(text)
   guard draft.analysis is Unchecked(Parsed(source)) else {
     abort("benchmark source does not parse")
   }
   match source.body() {
-    Pattern(expr) => try! expr.to_doc(anchors?=source.anchors)
+    Pattern(expr) => (expr, source.anchors)
     Arrangement(_, _) => abort("expected pattern source")
   }
 }
@@ -19,10 +21,8 @@ fn bench_origin_arc(index : Int32) -> @time.Span {
 
 ///|
 fn bench_origin_rows(
-  events : Array[@pattern.Event[@score.ScoreEvent]],
-) -> Array[
-  (@time.Span?, @time.Span, @sound.Note, Map[@control.Control, Double]),
-] {
+  events : Array[@score.EvaluatedEvent],
+) -> Array[(@time.Span, @time.Span, @sound.Note, Map[@control.Control, Double])] {
   events.map(event => {
     (event.whole, event.part, event.value.note, event.value.controls.entries())
   })
@@ -30,29 +30,25 @@ fn bench_origin_rows(
 
 ///|
 fn bench_origin_check_parity(
-  doc : ScoreDoc,
+  expr : @score.PatternExpr,
+  anchors : @score.SourceAnchors?,
   arcs : Array[@time.Span],
   require_bindings : Bool,
-) -> (
-  @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
-  @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
-) raise {
-  let ordinary = try! doc.lower()
-  let exact = try! doc.lower_tracked()
+) -> (@score.ScoreProgram, @score.ScoreProgram) raise {
+  let ordinary = try! @score.ScoreProgram::compile_expr(expr)
+  let exact = try! @score.ScoreProgram::compile_expr(expr, anchors?)
+  let vm = @score.ScoreVM()
   for arc in arcs {
+    let ord_events = try! vm.events(ordinary, during=arc)
+    let exact_events = try! vm.events(exact, during=arc)
     assert_true(
-      bench_origin_rows(ordinary.pat().query(arc)) ==
-      bench_origin_rows(exact.query(arc).map(event => event.event())),
-    )
-    assert_true(
-      ordinary.query(arc).map(event => event.pattern_node_path()) ==
-      exact.query(arc).map(event => event.pattern_node_path()),
+      bench_origin_rows(ord_events) == bench_origin_rows(exact_events),
     )
     if require_bindings {
-      let events = exact.query(arc)
-      assert_true(events.length() > 0)
-      for event in events {
-        assert_true(event.origin().bindings().length() > 0)
+      assert_true(exact_events.length() > 0)
+      for event in exact_events {
+        assert_true(event.atom is Some(_))
+        assert_true(event.references.length() > 0)
       }
     }
   }
@@ -67,37 +63,38 @@ test "bench/exact_origin/query" (b : @bench.T) {
     bench_origin_arc(2),
     bench_origin_arc(3),
   ]
+  let (direct_expr, direct_anchors) = bench_origin_draft_expr(
+    "note(\"60 62 64 67\")",
+  )
   let direct = bench_origin_check_parity(
-    bench_origin_draft_doc("note(\"60 62 64 67\")"),
-    arcs,
-    false,
+    direct_expr, direct_anchors, arcs, false,
+  )
+  let (nested_expr, nested_anchors) = bench_origin_draft_expr(
+    "let motif = note(\"60 62 64 67\"); let phrase = stack(motif, motif.slow(2)); stack(phrase, phrase.slow(3))",
   )
   let nested = bench_origin_check_parity(
-    bench_origin_draft_doc(
-      "let motif = note(\"60 62 64 67\"); let phrase = stack(motif, motif.slow(2)); stack(phrase, phrase.slow(3))",
-    ),
-    arcs,
-    true,
+    nested_expr, nested_anchors, arcs, true,
   )
+  let vm = @score.ScoreVM()
   let direct_index = Ref(0)
   let nested_index = Ref(0)
-  b.bench(name="direct/ordinary_sourced", fn() {
-    let events = try! direct.0.query(arcs[direct_index.val])
+  b.bench(name="direct/untracked", fn() {
+    let events = try! vm.events(direct.0, during=arcs[direct_index.val])
     direct_index.val = (direct_index.val + 1) % arcs.length()
     b.keep(events)
   })
   b.bench(name="direct/exact_origin", fn() {
-    let events = try! direct.1.query(arcs[direct_index.val])
+    let events = try! vm.events(direct.1, during=arcs[direct_index.val])
     direct_index.val = (direct_index.val + 1) % arcs.length()
     b.keep(events)
   })
-  b.bench(name="nested_reused/ordinary_sourced", fn() {
-    let events = try! nested.0.query(arcs[nested_index.val])
+  b.bench(name="nested_reused/untracked", fn() {
+    let events = try! vm.events(nested.0, during=arcs[nested_index.val])
     nested_index.val = (nested_index.val + 1) % arcs.length()
     b.keep(events)
   })
   b.bench(name="nested_reused/exact_origin", fn() {
-    let events = try! nested.1.query(arcs[nested_index.val])
+    let events = try! vm.events(nested.1, during=arcs[nested_index.val])
     nested_index.val = (nested_index.val + 1) % arcs.length()
     b.keep(events)
   })
@@ -106,21 +103,24 @@ test "bench/exact_origin/query" (b : @bench.T) {
 ///|
 test "bench/exact_origin/prepare" (b : @bench.T) {
   let cases = [
-    ("direct", bench_origin_draft_doc("note(\"60 62 64 67\")")),
+    ("direct", bench_origin_draft_expr("note(\"60 62 64 67\")")),
     (
       "nested_reused",
-      bench_origin_draft_doc(
+      bench_origin_draft_expr(
         "let motif = note(\"60 62 64 67\"); let phrase = stack(motif, motif.slow(2)); stack(phrase, phrase.slow(3))",
       ),
     ),
     (
       "shared_32_paths",
-      bench_origin_draft_doc(
+      bench_origin_draft_expr(
         "let a = note(\"60\"); let b = stack(a, a); let c = stack(b, b); let d = stack(c, c); let e = stack(d, d); stack(e, e)",
       ),
     ),
   ]
-  for (name, doc) in cases {
-    b.bench(name="\{name}/cold_exact", fn() { b.keep(try! doc.lower_tracked()) })
+  for entry in cases {
+    let (name, (expr, anchors)) = entry
+    b.bench(name="\{name}/cold_exact", fn() {
+      b.keep(try! @score.ScoreProgram::compile_expr(expr, anchors?))
+    })
   }
 }

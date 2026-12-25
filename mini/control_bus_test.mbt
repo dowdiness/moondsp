@@ -476,18 +476,16 @@ test "Mini control arguments are range-checked and syntax-checked" {
 
 ///|
 test "step argument spelling does not change identity or degrade drops" {
-  fn shape(steps : String) -> (String, Array[@time.Rational]) raise {
+  fn shape(steps : String) -> Array[@time.Rational] raise {
     let input = match
       @mini.Draft("s(\"bd sd hh cp\").gain(\"" + steps + "\").degradeBy(0.5)").prepare_playback() {
       Ok(input) => input
       Err(diag) => fail(diag.problem().to_string())
     }
-    guard input.lower() is Pattern(snapshot) else { fail("expected pattern") }
-    let kept = snapshot
-      .pat()
-      .query(@time.Span(bus_r(0L, 1L), bus_r(8L, 1L)))
-      .map(event => event.part.start)
-    (snapshot.pat().entries()[0].entry_key(), kept)
+    let prog = input.compile_program()
+    query_program(prog, @time.Span(bus_r(0L, 1L), bus_r(8L, 1L))).map(event => {
+      event.part.start
+    })
   }
 
   @cqc.check(
@@ -495,9 +493,9 @@ test "step argument spelling does not change identity or degrade drops" {
       let a = c.a_tenths.0.to_double() / 10.0
       let b = c.b_tenths.0.to_double() / 10.0
       let spaces = " ".repeat(c.spaces.0)
-      let (root, kept) = shape("\{a} \{b}")
-      @debug.assert_eq(shape("\{a}\{spaces}\{b}"), (root, kept))
-      @debug.assert_eq(shape("[\{a} \{b}]").1, kept)
+      let kept = shape("\{a} \{b}")
+      @debug.assert_eq(shape("\{a}\{spaces}\{b}"), kept)
+      @debug.assert_eq(shape("[\{a} \{b}]"), kept)
       true
     },
     count=30,

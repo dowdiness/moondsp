@@ -6,15 +6,6 @@ fn overlay_event_signatures(
 }
 
 ///|
-fn snapshot_event_signatures(
-  events : Array[@pattern.Event[@score.ScoreEvent]],
-) -> Array[(@time.Span, @time.Span, Map[@control.Control, Double])] {
-  events.map(event => {
-    (event.whole.unwrap(), event.part, event.value.controls.entries())
-  })
-}
-
-///|
 test "plus matches explicit stack including event times and controls" {
   let plus = @mini.parse("s(\"bd\").gain(0.25) + s(\"sd\").pan(-0.5)")
   let explicit = @mini.parse("stack(s(\"bd\").gain(0.25), s(\"sd\").pan(-0.5))")
@@ -88,35 +79,22 @@ test "plus works in song sections" {
 }
 
 ///|
-fn overlay_draft_snapshot(
-  source : String,
-) -> @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin] raise {
-  let input = match @mini.Draft(source).prepare_playback() {
-    Ok(input) => input
-    Err(diagnostic) => fail(diagnostic.problem().to_string())
-  }
-  guard input.lower() is Pattern(snapshot) else {
-    fail("expected tracked pattern")
-  }
-  snapshot
+fn overlay_draft_program(source : String) -> @score.ScoreProgram raise {
+  draft_program(@mini.Draft(source))
 }
 
 ///|
 test "parentheses preserve document events and source paths" {
   let arc = song_span(0L, 1L, 1L, 1L)
-  let actual = overlay_draft_snapshot(
+  let actual = overlay_draft_program(
     "s(\"bd\").gain(0.25) + (s(\"sd\").pan(-0.5))",
   )
-  let expected = overlay_draft_snapshot(
+  let expected = overlay_draft_program(
     "stack(s(\"bd\").gain(0.25), s(\"sd\").pan(-0.5))",
   )
   @debug.assert_eq(
-    snapshot_event_signatures(actual.pat().query(arc)),
-    snapshot_event_signatures(expected.pat().query(arc)),
-  )
-  @debug.assert_eq(
-    actual.query(arc).map(event => event.pattern_nodes()),
-    expected.query(arc).map(event => event.pattern_nodes()),
+    overlay_event_signatures(query_program(actual, arc)),
+    overlay_event_signatures(query_program(expected, arc)),
   )
 }
 
@@ -143,58 +121,43 @@ test "plus inside quoted chord notation remains chord content" {
 }
 
 ///|
-test "editing a binding keeps the playback identity of its use site" {
-  let before = overlay_draft_snapshot("let motif = note(\"60\").slow(3); motif")
-  let after = overlay_draft_snapshot("let motif = note(\"72\").slow(4); motif")
+test "editing a binding updates playback output" {
+  let after = overlay_draft_program("let motif = note(\"72\").slow(4); motif")
   @debug.assert_eq(
-    before.pat().entries()[0].entry_key(),
-    after.pat().entries()[0].entry_key(),
-  )
-  @debug.assert_eq(
-    after
-    .pat()
-    .query(song_span(0L, 1L, 1L, 1L))
-    .map(event => pitch_of(event.value)),
+    query_program(after, song_span(0L, 1L, 1L, 1L)).map(event => {
+      pitch_of(event.value)
+    }),
     [72.0],
   )
 }
 
 ///|
-test "regrouping a shaped document preserves known material content and addresses" {
-  let before = overlay_draft_snapshot(
+test "regrouping a shaped document preserves playback events" {
+  let arc = song_span(0L, 1L, 3L, 1L)
+  let before = overlay_draft_program(
     "(stack(note(\"60\"), note(\"72\")) + note(\"84\")).gain(0.3).slow(3).rev()",
   )
-  let after = overlay_draft_snapshot(
+  let after = overlay_draft_program(
     "(note(\"60\") + (note(\"72\") + note(\"84\"))).gain(0.3).slow(3).rev()",
   )
-  assert_true(before.pat().material().same_content(after.pat().material()))
-  let old_entries = before.pat().entries()
-  let new_entries = after.pat().entries()
-  for index in 0..<old_entries.length() {
-    @debug.assert_eq(
-      before.pat().entries()[index].entry_key(),
-      after.pat().entries()[index].entry_key(),
-    )
-    assert_true(old_entries[index].same_content(new_entries[index]))
-  }
+  @debug.assert_eq(
+    overlay_event_signatures(query_program(before, arc)),
+    overlay_event_signatures(query_program(after, arc)),
+  )
 }
 
 ///|
 test "implicit newline overlay matches dollar stack, plus, and explicit stack" {
   let arc = song_span(0L, 1L, 1L, 1L)
-  let expected = overlay_draft_snapshot("stack(s(\"bd\"), s(\"sd\"))")
+  let expected = overlay_draft_program("stack(s(\"bd\"), s(\"sd\"))")
   for
     source in [
       "s(\"bd\")\ns(\"sd\")", "$: s(\"bd\")\n$: s(\"sd\")", "s(\"bd\") + s(\"sd\")",
     ] {
-    let actual = overlay_draft_snapshot(source)
+    let actual = overlay_draft_program(source)
     @debug.assert_eq(
-      snapshot_event_signatures(actual.pat().query(arc)),
-      snapshot_event_signatures(expected.pat().query(arc)),
-    )
-    @debug.assert_eq(
-      actual.query(arc).map(event => event.pattern_nodes()),
-      expected.query(arc).map(event => event.pattern_nodes()),
+      overlay_event_signatures(query_program(actual, arc)),
+      overlay_event_signatures(query_program(expected, arc)),
     )
   }
 }
@@ -221,9 +184,9 @@ test "implicit newline overlay preserves multiline chains, multiline plus, comme
     overlay_event_signatures(explicit.events()),
   )
   let draft = @mini.Draft(source)
-  let events = draft_snapshot(draft).query(draft_arc())
+  let events = draft_events(draft)
   @debug.assert_eq(
-    snapshot_event_signatures(events.map(e => e.event())),
+    overlay_event_signatures(events),
     overlay_event_signatures(explicit.events()),
   )
 }
@@ -238,9 +201,9 @@ test "mixed dollar and bare top-level layers work in both orders" {
       overlay_event_signatures(explicit.events()),
     )
     let draft = @mini.Draft(source)
-    let events = draft_snapshot(draft).query(draft_arc())
+    let events = draft_events(draft)
     @debug.assert_eq(
-      snapshot_event_signatures(events.map(e => e.event())),
+      overlay_event_signatures(events),
       overlay_event_signatures(explicit.events()),
     )
   }
@@ -257,10 +220,10 @@ test "let and bpm declarations compose with implicit newline layers" {
   guard draft.prepare_playback() is Ok(_) else { fail("expected valid draft") }
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   assert_eq(draft.check_playback_within(window).unwrap().bpm(), 108.0)
-  let events = draft_snapshot(draft).query(draft_arc())
+  let events = draft_events(draft)
   let explicit = @mini.parse("stack(s(\"bd\"), s(\"hh\").fast(2))")
   @debug.assert_eq(
-    snapshot_event_signatures(events.map(e => e.event())),
+    overlay_event_signatures(events),
     overlay_event_signatures(explicit.events()),
   )
 }
@@ -280,7 +243,7 @@ test "multiline song mode is never treated as an implicit pattern stack" {
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   assert_eq(draft.check_playback_within(window).unwrap().bpm(), 104.0)
-  guard prepared.lower() is Song(_) else { fail("expected song arrangement") }
+  ignore(prepared.compile_program())
   // A trailing pattern line after song(...) must still be rejected.
   let trailing = source + "\ns(\"sd\")"
   assert_true(@mini.Draft(trailing).prepare_playback() is Err(_))
@@ -289,11 +252,11 @@ test "multiline song mode is never treated as an implicit pattern stack" {
 ///|
 test "Draft tracks origins on implicit newline layers and preserves line 2+ across line 1 syntax errors" {
   let draft = @mini.Draft("s(\"bd\")\ns(\"sd\")")
-  let before = draft_snapshot(draft).query(draft_arc())
+  let before = draft_events(draft)
   assert_eq(before.length(), 2)
-  assert_true(before[0].origin().atom() != before[1].origin().atom())
-  let sd_origin = before[1].origin()
-  match draft.locate_origin(sd_origin) {
+  assert_true(before[0].atom.unwrap() != before[1].atom.unwrap())
+  let sd_origin = TestOrigin::from_event(before[1])
+  match sd_origin.locate_in(draft) {
     @mini.OriginLocation::Located(range, _) => {
       assert_eq(range.start(), 11)
       assert_eq(range.end(), 13)
@@ -303,7 +266,7 @@ test "Draft tracks origins on implicit newline layers and preserves line 2+ acro
   // Break line 1 with an unclosed quote: `s("bd` + `\ns("sd")`.
   edit_draft(draft, 5, 7, "")
   assert_true(draft.prepare_playback() is Err(_))
-  match draft.locate_origin(sd_origin) {
+  match sd_origin.locate_in(draft) {
     @mini.OriginLocation::Located(range, _) => {
       assert_eq(range.start(), 9)
       assert_eq(range.end(), 11)
@@ -313,12 +276,12 @@ test "Draft tracks origins on implicit newline layers and preserves line 2+ acro
   }
   // Repair line 1 back to `s("bd")` and verify sd kept the exact same identity.
   edit_draft(draft, 5, 5, "\")")
-  let repaired = draft_snapshot(draft).query(draft_arc())
-  assert_eq(repaired[1].origin().atom(), sd_origin.atom())
+  let repaired = draft_events(draft)
+  assert_eq(repaired[1].atom.unwrap(), sd_origin.atom())
   // Break line 1 with an incomplete method call: `s("bd").fast(` + `\ns("sd")`.
   edit_draft(draft, 7, 7, ".fast(")
   assert_true(draft.prepare_playback() is Err(_))
-  match draft.locate_origin(sd_origin) {
+  match sd_origin.locate_in(draft) {
     @mini.OriginLocation::Located(range, _) => {
       assert_eq(range.start(), 17)
       assert_eq(range.end(), 19)
@@ -331,6 +294,6 @@ test "Draft tracks origins on implicit newline layers and preserves line 2+ acro
   // Remove the incomplete method call and toggle `$:` on line 1; sd keeps its identity.
   edit_draft(draft, 7, 13, "")
   edit_draft(draft, 0, 0, "$: ")
-  let prefixed = draft_snapshot(draft).query(draft_arc())
-  assert_eq(prefixed[1].origin().atom(), sd_origin.atom())
+  let prefixed = draft_events(draft)
+  assert_eq(prefixed[1].atom.unwrap(), sd_origin.atom())
 }

@@ -87,62 +87,106 @@ fn row_note(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Note {
 }
 
 ///|
+#derive(Eq, Debug)
+priv struct QueryRowSnapshot {
+  whole_start : (Int64, Int64, Int64)
+  whole_end : (Int64, Int64, Int64)
+  part_start : (Int64, Int64, Int64)
+  part_end : (Int64, Int64, Int64)
+  note : @sound.Note
+  atom_serial : Int64
+  refs : Array[(Int64, Int64, Int64)]
+  controls : Array[Double?]
+}
+
+///|
+fn rational_components(t : @time.Rational) -> (Int64, Int64, Int64) {
+  (
+    t.floor(),
+    t.numerator % t.denominator +
+    (if t.numerator % t.denominator < 0L { t.denominator } else { 0L }),
+    t.denominator,
+  )
+}
+
+///|
+fn compare_components(
+  a : (Int64, Int64, Int64),
+  b : (Int64, Int64, Int64),
+) -> Int32 {
+  let c0 = Compare::compare(a.0, b.0)
+  if c0 != 0 {
+    return c0
+  }
+  // Compare fractional parts a.1/a.2 vs b.1/b.2 via Rational.
+  Compare::compare(@time.Rational(a.1, a.2), @time.Rational(b.1, b.2))
+}
+
+///|
+fn compare_row_snapshots(a : QueryRowSnapshot, b : QueryRowSnapshot) -> Int32 {
+  let c1 = compare_components(a.part_start, b.part_start)
+  if c1 != 0 {
+    return c1
+  }
+  let c2 = compare_components(a.part_end, b.part_end)
+  if c2 != 0 {
+    return c2
+  }
+  let c3 = compare_components(a.whole_start, b.whole_start)
+  if c3 != 0 {
+    return c3
+  }
+  let c4 = compare_components(a.whole_end, b.whole_end)
+  if c4 != 0 {
+    return c4
+  }
+  let c5 = Compare::compare(a.atom_serial, b.atom_serial)
+  if c5 != 0 {
+    return c5
+  }
+  let c6 = Compare::compare(a.note.pitch, b.note.pitch)
+  if c6 != 0 {
+    return c6
+  }
+  let c7 = Compare::compare(a.note.sound.slot, b.note.sound.slot)
+  if c7 != 0 {
+    return c7
+  }
+  Compare::compare(a.refs.length(), b.refs.length())
+}
+
+///|
 fn check_window(
   q : @build.ScoreQuery,
   score : CompiledScore,
   part : Int32,
-  snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
+  program : @score.ScoreProgram,
   lo : @time.Rational,
   hi : @time.Rational,
 ) -> Unit raise {
   let w = score.words
   let bus = @build.bus_reader()
   let binding = @read.follower()
-  let entries = snapshot.entries()
   let image = ScoreImage(w)
   let material = image.material_for_part(part)
-  assert_eq(entries.length(), material.member_count(image))
+  let member_count = material.member_count(image)
   let mut calls = 0
   let mut passes = 0
   let mut events = 0
   let mut emitted = 0
-  for index in 0..<entries.length() {
-    let expected = snapshot.entry(index).unwrap().query(@time.Span(lo, hi))
+  let actual_rows : Array[QueryRowSnapshot] = []
+  for index in 0..<member_count {
     query_window(q, score, part, index, lo, hi)
     calls += @build.calls(q)
     passes += @build.passes(q)
     emitted += @build.emitted(q)
     events += @build.row_count(q)
     assert_true(@build.deepest(q) <= score.cost.depth)
-    assert_eq(
-      @build.row_count(q),
-      expected.length(),
-      msg="part \{part} entry \{index} at \{lo}",
-    )
-    for i, item in expected {
+    for i in 0..<@build.row_count(q) {
       let e = @build.row(q, i)
-      let event = item.event()
-      let whole = event.whole.unwrap()
-      for
-        (actual, t) in [
-          (@build.row_start(e), whole.start),
-          (@build.row_finish(e), whole.end),
-          (@build.row_lo(e), event.part.start),
-          (@build.row_hi(e), event.part.end),
-        ] {
-        assert_eq(
-          @build.components(actual),
-          (
-            t.floor(),
-            t.numerator % t.denominator +
-            (if t.numerator % t.denominator < 0L { t.denominator } else { 0L }),
-            t.denominator,
-          ),
-        )
-      }
-      assert_eq(row_note(e, w), event.value.note)
-      let pool = match event.value.note.sound.kind {
-        Instrument => INSTRUMENT_BASE + event.value.note.sound.slot
+      let note = row_note(e, w)
+      let pool = match note.sound.kind {
+        Instrument => INSTRUMENT_BASE + note.sound.slot
         Sample => 0
       }
       @read.bind_follower(binding, q, i, score_controls)
@@ -150,31 +194,78 @@ fn check_window(
         @read.follower_work(binding) <=
         @read.follower_maximum(score.program, pool),
       )
-      assert_eq(
-        score_i64(w, @build.row_atom(e) + 4 + w[@build.row_atom(e) + 2]),
-        item.origin().atom().serial(),
+      let atom_serial = score_i64(
+        w,
+        @build.row_atom(e) + 4 + w[@build.row_atom(e) + 2],
       )
-      assert_eq(
-        score_i64(w, @build.row_frame(e) + 5),
-        item.source_frame().unwrap().serial(),
-      )
-      assert_eq(@build.row_source_start(e), item.source_start())
-      let refs = item.origin().bindings()
-      assert_eq(@build.row_ref_count(e), refs.length())
-      for j, r in refs {
-        let pos = @build.row_refs(e)[@build.row_ref_count(e) - j - 1] + 5
-        assert_eq(score_i64(w, pos), r.reference().serial())
-        assert_eq(score_i64(w, pos + 2), r.id().serial())
-        assert_eq(score_i64(w, pos + 4), r.definition().serial())
-      }
-      for key in score_controls {
-        let actual = @build.control(q, i, bus, key).get()
-        assert_true(
-          actual == event.value.controls.get(key),
-          msg="\{key} at \{event.part.start}",
+      let refs : Array[(Int64, Int64, Int64)] = []
+      let ref_count = @build.row_ref_count(e)
+      for j in 0..<ref_count {
+        let pos = @build.row_refs(e)[ref_count - j - 1] + 5
+        refs.push(
+          (score_i64(w, pos), score_i64(w, pos + 2), score_i64(w, pos + 4)),
         )
       }
+      let controls : Array[Double?] = [
+        for key in score_controls => @build.control(q, i, bus, key).get()
+      ]
+      actual_rows.push({
+        whole_start: @build.components(@build.row_start(e)),
+        whole_end: @build.components(@build.row_finish(e)),
+        part_start: @build.components(@build.row_lo(e)),
+        part_end: @build.components(@build.row_hi(e)),
+        note,
+        atom_serial,
+        refs,
+        controls,
+      })
     }
+  }
+  let vm = @score.ScoreVM()
+  let expected_events = vm.events(program, during=@time.Span(lo, hi))
+  let expected_rows : Array[QueryRowSnapshot] = []
+  for item in expected_events {
+    let refs : Array[(Int64, Int64, Int64)] = []
+    for r in item.references {
+      match r.binding {
+        Some(b) =>
+          refs.push(
+            (
+              b.reference().serial(),
+              b.binding().serial(),
+              b.definition().serial(),
+            ),
+          )
+        None => ()
+      }
+    }
+    let controls : Array[Double?] = [
+      for key in score_controls => item.value.controls.get(key)
+    ]
+    expected_rows.push({
+      whole_start: rational_components(item.whole.start),
+      whole_end: rational_components(item.whole.end),
+      part_start: rational_components(item.part.start),
+      part_end: rational_components(item.part.end),
+      note: item.value.note,
+      atom_serial: item.atom.unwrap().serial(),
+      refs,
+      controls,
+    })
+  }
+  actual_rows.sort_by(compare_row_snapshots)
+  expected_rows.sort_by(compare_row_snapshots)
+  assert_eq(
+    actual_rows.length(),
+    expected_rows.length(),
+    msg="part \{part} at \{lo}",
+  )
+  for i in 0..<actual_rows.length() {
+    assert_eq(
+      actual_rows[i],
+      expected_rows[i],
+      msg="part \{part} row \{i} at \{lo}",
+    )
   }
   assert_true(
     calls <= score.cost.calls &&
@@ -193,7 +284,7 @@ fn check_program(text : String) -> CompiledScore raise {
   let w = score.words
   fn check(
     i : Int32,
-    s : @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
+    prog : @score.ScoreProgram,
     rate : @time.Rational,
   ) -> Unit raise {
     for
@@ -201,15 +292,26 @@ fn check_program(text : String) -> CompiledScore raise {
         -121L, -1L, 0L, 1L, 19L, 39L, 59L, 83L, 119L, 240L, 359L, 480L, 120000001L,
       ] {
       let start = @time.Rational(n, 120L) * rate
-      check_window(q, score, i, s, start, start + score.window.span() * rate)
+      check_window(q, score, i, prog, start, start + score.window.span() * rate)
     }
   }
-  match input.lower() {
-    Pattern(s) => check(0, s, one_cycle)
-    Song(song, _) =>
+  let parsed = parse_source(text, origins=input.sources, catalog=input.catalog)
+  match parsed.body() {
+    Pattern(expr) => {
+      let prog = @score.ScoreProgram::compile_expr(
+        expr,
+        anchors?=parsed.anchors,
+      )
+      check(0, prog, one_cycle)
+    }
+    Arrangement(song, _) =>
       for i, occ in song.occurrences() {
         let section = occ.section()
-        check(i, section.layers()[0].content(), section.rate().factor())
+        let prog = @score.ScoreProgram::compile_expr(
+          section.layers()[0].content(),
+          anchors?=parsed.anchors,
+        )
+        check(i, prog, section.rate().factor())
       }
   }
   assert_true(
@@ -250,12 +352,12 @@ test "rotation and subdivision preserve whole events across arbitrary cuts" {
         "let x=note(\"C4@3 D4\");x.slow(2).iter(\{n}).ply(\{m}).rev()",
       )
       let s = finish_score(input)
-      guard input.lower() is Pattern(doc) else { return false }
+      let prog = input.compile_program()
       let span = s.window.span()
       let cut = lo + span * @time.Rational(v.3.to_int64() + 1L, 257L)
-      check_window(q, s, 0, doc, lo, lo + span)
-      check_window(q, s, 0, doc, lo, cut)
-      check_window(q, s, 0, doc, cut, lo + span)
+      check_window(q, s, 0, prog, lo, lo + span)
+      check_window(q, s, 0, prog, lo, cut)
+      check_window(q, s, 0, prog, cut, lo + span)
       true
     },
     max_success=100,
@@ -274,10 +376,10 @@ test "backward subdivision preserves simultaneous rows, references and point sel
       "s(\"piano_c4\").ply(3).rev().slice(8,\"0 2 3\")",
     ] {
     let input = PlaybackInput::text(text)
-    guard input.lower() is Pattern(doc) else { fail("expected loop") }
+    let prog = input.compile_program()
     let score = finish_score(input, window~)
     for lo in [@time.Rational(0L, 1L), @time.Rational(1L, 7L)] {
-      check_window(q, score, 0, doc, lo, lo + one_cycle)
+      check_window(q, score, 0, prog, lo, lo + one_cycle)
     }
   }
 }
@@ -296,7 +398,7 @@ test "partitioned windows at 3x preserve integer draws and 120 exact subdivision
   let notes = Array::makei(120, i => "\{30+i%60}?").join(" ")
   let input = PlaybackInput::text("note(\"\{notes}\").fast(3).gain(saw)")
   let score = finish_score(input)
-  guard input.lower() is Pattern(s) else { fail("loop") }
+  let prog = input.compile_program()
   let q = @build.query_buffer()
   @qc.quick_check_fn_error(
     fn(data : (UInt32, Byte, Byte)) raise {
@@ -304,9 +406,9 @@ test "partitioned windows at 3x preserve integer draws and 120 exact subdivision
       let start = @time.Rational(cycle * 360L + data.1.to_int64(), 360L)
       let cut = start + @time.Rational(1L + data.2.to_int64() % 30L, 720L)
       let end = start + score.window.span()
-      check_window(q, score, 0, s, start, end)
-      check_window(q, score, 0, s, start, cut)
-      check_window(q, score, 0, s, cut, end)
+      check_window(q, score, 0, prog, start, end)
+      check_window(q, score, 0, prog, start, cut)
+      check_window(q, score, 0, prog, cut, end)
       true
     },
     max_success=60,

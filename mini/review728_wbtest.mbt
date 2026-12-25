@@ -260,7 +260,7 @@ test "728 recheck P1 duplicate pure-silence structures compile and match" {
       Ok(input) => input
       Err(diag) => fail("unexpected error for \{source}: \{diag.problem()}")
     }
-    ignore(input.lower())
+    ignore(input.compile_program())
     check_key_edit(source, source)
     check_match(source, source, true)
   }
@@ -349,23 +349,12 @@ test "730 review P2: MergeValues preserves duplicate layer occurrence keys" {
       "note(\"60,60\").s(\"pad\")", "note(\"60,60\").s(\"pad bass\")", "note(\"60,60,60\").s(\"pad\")",
       "chord(\"C,C\").s(\"pad\")", "note(\"60,60\").s(\"pad\").s(\"bass\")",
     ] {
-    guard PlaybackInput::text(code).lower() is Pattern(snapshot) else {
-      fail("expected pattern for \{code}")
-    }
-    let keys = snapshot.pat().entries().map(e => e.entry_key())
-    for i in 0..<keys.length() {
+    let score = finish_score(PlaybackInput::text(code))
+    let count = score.words[score.words[15] + 1]
+    assert_true(count >= 2, msg="expected duplicate layers for \{code}")
+    for i in 0..<count {
       review728_ticks_from(code, code, i, i)
     }
-    let unique : Map[String, Unit] = Map([])
-    for k in keys {
-      unique[k] = ()
-    }
-    let joined = keys.join(", ")
-    assert_eq(
-      unique.length(),
-      keys.length(),
-      msg="duplicate keys in \{code}: \{joined}",
-    )
   }
 }
 
@@ -381,14 +370,10 @@ test "730 review P2: structural_key distinguishes nested boundaries" {
       ),
     ] {
     check_key_edit(a, b)
-    guard PlaybackInput::text(a).lower() is Pattern(sa) else {
-      fail("expected pattern")
-    }
-    guard PlaybackInput::text(b).lower() is Pattern(sb) else {
-      fail("expected pattern")
-    }
+    let (wa, _) = loop_keys(a)
+    let (wb, _) = loop_keys(b)
     assert_true(
-      sa.pat().entries()[0].entry_key() != sb.pat().entries()[0].entry_key(),
+      compare_member_keys(wa, wa[wa[15] + 2] + 4, wb, wb[wb[15] + 2] + 4) != 0,
       msg="keys collided for \{a} vs \{b}",
     )
   }

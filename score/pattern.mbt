@@ -356,6 +356,30 @@ pub fn ReferenceBinding::ReferenceBinding(
 }
 
 ///|
+#internal(score_compilation)
+pub fn ReferenceBinding::definition(
+  self : ReferenceBinding,
+) -> @identity.DefinitionId {
+  self.definition_id
+}
+
+///|
+#internal(score_compilation)
+pub fn ReferenceBinding::reference(
+  self : ReferenceBinding,
+) -> @identity.ReferenceId {
+  self.reference
+}
+
+///|
+#internal(score_compilation)
+pub fn ReferenceBinding::binding(
+  self : ReferenceBinding,
+) -> @identity.ReferenceBindingId {
+  self.binding
+}
+
+///|
 /// Side-table attaching editor source identities (atoms, literal frames,
 /// reference bindings, and continuous signal origins) to `PatternExpr` nodes
 /// without polluting the pure musical IR.

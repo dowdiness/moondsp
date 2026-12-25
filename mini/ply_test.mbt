@@ -4,21 +4,24 @@ test ".ply(2) matches manual expansion on the verified #605 slice timing fixture
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  let ply_events = draft_snapshot(
+  let ply_events = draft_events(
     @mini.Draft(
       "bpm(112);\ns(\"piano_c4\").slice(16, \"0 ~ 3 ~ [6 7] ~ 4 11 ~ 9 2 ~ 14 ~ 7 15\").ply(2)",
     ),
-  ).query(cycle0)
-  let manual_events = draft_snapshot(
+    span=cycle0,
+  )
+  let manual_events = draft_events(
     @mini.Draft(
       "bpm(112);\ns(\"piano_c4\").slice(16, \"0*2 ~ 3*2 ~ [6*2 7*2] ~ 4*2 11*2 ~ 9*2 2*2 ~ 14*2 ~ 7*2 15*2\")",
     ),
-  ).query(cycle0)
-  let fast_events = draft_snapshot(
+    span=cycle0,
+  )
+  let fast_events = draft_events(
     @mini.Draft(
       "bpm(112);\ns(\"piano_c4\").slice(16, \"0 ~ 3 ~ [6 7] ~ 4 11 ~ 9 2 ~ 14 ~ 7 15\").fast(2)",
     ),
-  ).query(cycle0)
+    span=cycle0,
+  )
 
   let expected_64ths : Array[Int64] = [
     0L, 2L, 8L, 10L, 16L, 17L, 18L, 19L, 24L, 26L, 28L, 30L, 36L, 38L, 40L, 42L,
@@ -28,40 +31,39 @@ test ".ply(2) matches manual expansion on the verified #605 slice timing fixture
   assert_eq(manual_events.length(), 22)
   let sixty_four = @time.Rational::from_int(64)
   for i in 0..<22 {
-    let w = ply_events[i].event().whole.unwrap()
-    assert_eq(w, manual_events[i].event().whole.unwrap())
+    let w = ply_events[i].whole
+    assert_eq(w, manual_events[i].whole)
     assert_eq(
       w.start * sixty_four,
       @time.Rational::from_int(expected_64ths[i].to_int()),
     )
     assert_eq(
-      ply_events[i].controls().value(Begin).get(),
-      manual_events[i].controls().value(Begin).get(),
+      ply_events[i].value.controls.get(Begin),
+      manual_events[i].value.controls.get(Begin),
     )
     assert_eq(
-      ply_events[i].controls().value(End).get(),
-      manual_events[i].controls().value(End).get(),
+      ply_events[i].value.controls.get(End),
+      manual_events[i].value.controls.get(End),
     )
   }
   // Distinct from fast(2): second onset is at 1/32, not 1/16
-  assert_eq(ply_events[1].event().whole.unwrap().start, @time.Rational(1L, 32L))
-  assert_eq(
-    fast_events[1].event().whole.unwrap().start,
-    @time.Rational(1L, 16L),
-  )
+  assert_eq(ply_events[1].whole.start, @time.Rational(1L, 32L))
+  assert_eq(fast_events[1].whole.start, @time.Rational(1L, 16L))
 }
 
 ///|
 test ".ply(1) is identity and invalid counts produce diagnostics" {
-  let base = draft_snapshot(@mini.Draft("s(\"bd ~ sd [hh hh]\")")).query(
+  let base = query_program(
+    draft_program(@mini.Draft("s(\"bd ~ sd [hh hh]\")")),
     draft_arc(),
   )
-  let ply1 = draft_snapshot(@mini.Draft("s(\"bd ~ sd [hh hh]\").ply(1)")).query(
+  let ply1 = query_program(
+    draft_program(@mini.Draft("s(\"bd ~ sd [hh hh]\").ply(1)")),
     draft_arc(),
   )
   assert_eq(
-    ply1.map(ev => (ev.event().whole, ev.event().value)),
-    base.map(ev => (ev.event().whole, ev.event().value)),
+    ply1.map(ev => (ev.whole, ev.value)),
+    base.map(ev => (ev.whole, ev.value)),
   )
 
   for
@@ -81,9 +83,10 @@ test ".ply(1) is identity and invalid counts produce diagnostics" {
 
 ///|
 test ".every(4, ply(2)) transforms every 4th cycle and preserves others" {
-  let snap = draft_snapshot(@mini.Draft("s(\"bd ~ sd hh\").every(4, ply(2))"))
+  let snap = draft_program(@mini.Draft("s(\"bd ~ sd hh\").every(4, ply(2))"))
   let query_cycle = c => {
-    snap.query(
+    query_program(
+      snap,
       @time.Span(@time.Rational::from_int(c), @time.Rational::from_int(c + 1)),
     )
   }
@@ -93,17 +96,15 @@ test ".every(4, ply(2)) transforms every 4th cycle and preserves others" {
   assert_eq(query_cycle(4).length(), 6)
   // Rest at [1/4, 1/2) is preserved
   assert_eq(
-    c0[2].event().whole.unwrap(),
+    c0[2].whole,
     @time.Span(@time.Rational(1L, 2L), @time.Rational(5L, 8L)),
   )
 }
 
 ///|
 test ".ply(n) preserves weighted groups, chord voices, envelope seconds, and LFO buses" {
-  let weighted = draft_snapshot(@mini.Draft("note(\"C4 [D4@2 E4]@3\").ply(2)")).query(
-    draft_arc(),
-  )
-  assert_eq(weighted.map(ev => ev.event().whole.unwrap()), [
+  let weighted = draft_events(@mini.Draft("note(\"C4 [D4@2 E4]@3\").ply(2)"))
+  assert_eq(weighted.map(ev => ev.whole), [
     @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 8L)),
     @time.Span(@time.Rational(1L, 8L), @time.Rational(1L, 4L)),
     @time.Span(@time.Rational(1L, 4L), @time.Rational(1L, 2L)),
@@ -112,57 +113,45 @@ test ".ply(n) preserves weighted groups, chord voices, envelope seconds, and LFO
     @time.Span(@time.Rational(7L, 8L), @time.Rational(1L, 1L)),
   ])
 
-  let chord_events = draft_snapshot(@mini.Draft("chord(\"Cm9\").ply(2)")).query(
+  let chord_events = query_program(
+    draft_program(@mini.Draft("chord(\"Cm9\").ply(2)")),
     draft_arc(),
   )
   assert_eq(chord_events.length(), 10)
   assert_eq(
-    chord_events
-    .filter(ev => ev.event().whole.unwrap().start == @time.Rational(1L, 2L))
-    .length(),
+    chord_events.filter(ev => ev.whole.start == @time.Rational(1L, 2L)).length(),
     5,
   )
 
-  let env_events = draft_snapshot(
+  let env_events = draft_events(
     @mini.Draft("note(\"C4\").attack(0.02).release(0.1).ply(3)"),
-  ).query(draft_arc())
+  )
   assert_eq(env_events.length(), 3)
-  assert_eq(
-    env_events[0].event().whole.unwrap().length(),
-    @time.Rational(1L, 3L),
+  assert_eq(env_events[0].whole.length(), @time.Rational(1L, 3L))
+  assert_true(
+    (env_events[0].value.controls.get(Attack).unwrap() - 0.02).abs() < 1.0e-12,
   )
   assert_true(
-    (env_events[0].controls().value(Attack).get().unwrap() - 0.02).abs() <
-    1.0e-12,
-  )
-  assert_true(
-    (env_events[0].controls().value(Release).get().unwrap() - 0.1).abs() <
-    1.0e-12,
+    (env_events[0].value.controls.get(Release).unwrap() - 0.1).abs() < 1.0e-12,
   )
 
-  let lfo_events = draft_snapshot(
+  let lfo_events = draft_events(
     @mini.Draft("s(\"bd ~ sd ~\").lpf(sine.range(400, 1600)).ply(2)"),
-  ).query(draft_arc())
+  )
   assert_eq(lfo_events.length(), 4)
-  assert_true(lfo_events[0].controls().value(LowpassCutoff).get() is Some(_))
+  assert_true(lfo_events[0].value.controls.get(LowpassCutoff) is Some(_))
 }
 
 ///|
 test ".ply(n) partial windows match whole-cycle onsets and preserve source atoms" {
   let draft = @mini.Draft("s(\"bd ~ sd [hh cp]\").ply(2)")
-  let pb = draft_snapshot(draft)
+  let pb = draft_program(draft)
   let collect = arc => {
     let out : Array[(@time.Rational, @mini.OriginLocation)] = []
-    for entry in pb.entries() {
-      entry.query_into(
-        arc,
-        onsets=arc,
-        tracked => {
-          let ev = tracked.event()
-          (ev.whole.unwrap().start, draft.locate_origin(tracked.origin()))
-        },
-        out,
-      )
+    for ev in query_program(pb, arc) {
+      if ev.whole.start == ev.part.start {
+        out.push((ev.whole.start, locate_event(draft, ev)))
+      }
     }
     out
   }

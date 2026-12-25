@@ -104,7 +104,7 @@ test "rest atoms reserve their notation slots without emitting events" {
 test "parse preserves rest timing and source identity" {
   let phrase = @mini.parse("note(\"C4 ~ E4 ~\")")
   assert_true(
-    phrase.expr().to_snapshot().pat().entry_period().map(p => p.cycles()) ==
+    phrase.expr().entry_period().map(p => p.cycles()) ==
     Some(@time.Rational::from_int(1)),
   )
   let events = phrase.events()
@@ -433,27 +433,76 @@ test "parse pan method is overridden by jux outer pan" {
 }
 
 ///|
-test "reparsing preserves entry keys across whitespace edits" {
-  let a = draft_snapshot(@mini.Draft("s(\"bd sd\")"))
-  let b = draft_snapshot(@mini.Draft("s(\"  bd   sd  \")"))
+test "reparsing preserves events across whitespace edits" {
+  let a = draft_events(@mini.Draft("s(\"bd sd\")"))
+  let b = draft_events(@mini.Draft("s(\"  bd   sd  \")"))
   @debug.assert_eq(
-    a.pat().entries()[0].entry_key(),
-    b.pat().entries()[0].entry_key(),
+    a.map(e => (e.whole, e.part, e.value)),
+    b.map(e => (e.whole, e.part, e.value)),
   )
 }
 
 ///|
-fn draft_snapshot(
+#derive(Eq, Debug)
+priv struct TestOrigin {
+  atom : @identity.SourceAtomId
+  references : Array[@score.ReferenceAnchor]
+}
+
+///|
+fn TestOrigin::from_event(event : @score.EvaluatedEvent) -> TestOrigin {
+  { atom: event.atom.unwrap(), references: event.references, }
+}
+
+///|
+fn TestOrigin::atom(self : TestOrigin) -> @identity.SourceAtomId {
+  self.atom
+}
+
+///|
+fn TestOrigin::bindings(self : TestOrigin) -> Array[@score.ReferenceBinding] {
+  self.references.filter_map(r => r.binding)
+}
+
+///|
+fn TestOrigin::locate_in(
+  self : TestOrigin,
   draft : @mini.Draft,
-) -> @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin] raise {
+) -> @mini.OriginLocation {
+  draft.locate_origin(self.atom, self.references[:])
+}
+
+///|
+fn draft_program(draft : @mini.Draft) -> @score.ScoreProgram raise {
   let input = match draft.prepare_playback() {
     Ok(input) => input
     Err(diagnostic) => fail(diagnostic.problem().to_string())
   }
-  guard input.lower() is Pattern(snapshot) else {
-    fail("expected tracked pattern")
-  }
-  snapshot
+  input.compile_program()
+}
+
+///|
+fn query_program(
+  program : @score.ScoreProgram,
+  span : @time.Span,
+) -> Array[@score.EvaluatedEvent] raise {
+  @score.ScoreVM().events(program, during=span)
+}
+
+///|
+fn draft_events(
+  draft : @mini.Draft,
+  span~ : @time.Span = draft_arc(),
+) -> Array[@score.EvaluatedEvent] raise {
+  query_program(draft_program(draft), span)
+}
+
+///|
+fn locate_event(
+  draft : @mini.Draft,
+  event : @score.EvaluatedEvent,
+) -> @mini.OriginLocation {
+  draft.locate_origin(event.atom.unwrap(), event.references[:])
 }
 
 ///|
@@ -528,29 +577,33 @@ test "Draft same-text replacement is causal and frozen input is immutable" {
   guard draft.prepare_playback() is Ok(input) else {
     fail("expected prepared input")
   }
-  let old = draft_snapshot(draft).query(draft_arc())
+  let old = draft_events(draft)
   edit_draft(draft, 6, 8, "60")
-  let fresh = draft_snapshot(draft).query(draft_arc())
+  let fresh = draft_events(draft)
   assert_true(draft.state().version() != version)
-  assert_true(old[0].origin().atom() != fresh[0].origin().atom())
-  assert_eq(old[1].origin(), fresh[1].origin())
-  assert_true(draft.locate_origin(old[0].origin()) is Unavailable(AtomRetired))
-  guard input.lower() is Pattern(retained) else {
-    fail("frozen compilation failed")
-  }
-  assert_eq(retained.query(draft_arc())[0].origin(), old[0].origin())
+  assert_true(
+    TestOrigin::from_event(old[0]).atom() !=
+    TestOrigin::from_event(fresh[0]).atom(),
+  )
+  assert_eq(TestOrigin::from_event(old[1]), TestOrigin::from_event(fresh[1]))
+  assert_true(locate_event(draft, old[0]) is Unavailable(AtomRetired))
+  let retained = input.compile_program()
+  assert_eq(
+    TestOrigin::from_event(query_program(retained, draft_arc())[0]),
+    TestOrigin::from_event(old[0]),
+  )
 }
 
 ///|
 test "Draft preparation preserves weighted timing and note source origin" {
   let draft = @mini.Draft("note(\"C4@2 Eb4 F4\")")
-  let events = draft_snapshot(draft).query(draft_arc())
+  let events = draft_events(draft)
   assert_eq(events.length(), 3)
-  assert_eq(events[0].event().whole.unwrap().end, @time.Rational(1L, 2L))
-  assert_eq(events[1].event().whole.unwrap().start, @time.Rational(1L, 2L))
-  assert_eq(events[1].event().whole.unwrap().end, @time.Rational(3L, 4L))
-  assert_eq(events[2].event().whole.unwrap().start, @time.Rational(3L, 4L))
-  match draft.locate_origin(events[0].origin()) {
+  assert_eq(events[0].whole.end, @time.Rational(1L, 2L))
+  assert_eq(events[1].whole.start, @time.Rational(1L, 2L))
+  assert_eq(events[1].whole.end, @time.Rational(3L, 4L))
+  assert_eq(events[2].whole.start, @time.Rational(3L, 4L))
+  match locate_event(draft, events[0]) {
     @mini.OriginLocation::Located(range, _) => {
       assert_eq(range.start(), 6)
       assert_eq(range.end(), 8)
@@ -562,11 +615,17 @@ test "Draft preparation preserves weighted timing and note source origin" {
 ///|
 test "Draft lowers explicit chord voices with one brace-token origin" {
   let draft = @mini.Draft("chord(\"{60,63,68}@2\")")
-  let events = draft_snapshot(draft).query(draft_arc())
+  let events = draft_events(draft)
   assert_eq(events.length(), 3)
-  assert_eq(events[0].origin(), events[1].origin())
-  assert_eq(events[1].origin(), events[2].origin())
-  match draft.locate_origin(events[0].origin()) {
+  assert_eq(
+    TestOrigin::from_event(events[0]),
+    TestOrigin::from_event(events[1]),
+  )
+  assert_eq(
+    TestOrigin::from_event(events[1]),
+    TestOrigin::from_event(events[2]),
+  )
+  match locate_event(draft, events[0]) {
     @mini.OriginLocation::Located(range, _) => {
       assert_eq(range.start(), 7)
       assert_eq(range.end(), 17)
@@ -578,38 +637,39 @@ test "Draft lowers explicit chord voices with one brace-token origin" {
 ///|
 test "Draft prepared playback keeps weighted rests silent and in time" {
   let draft = @mini.Draft("note(\"C4@2 ~@2 Eb4\")")
-  let events = draft_snapshot(draft).query(draft_arc())
+  let events = draft_events(draft)
   assert_eq(events.length(), 2)
-  assert_eq(events[0].event().whole.unwrap().start, @time.Rational::from_int(0))
-  assert_eq(events[0].event().whole.unwrap().end, @time.Rational(2L, 5L))
-  assert_eq(events[1].event().whole.unwrap().start, @time.Rational(4L, 5L))
-  assert_eq(events[1].event().whole.unwrap().end, @time.Rational::from_int(1))
+  assert_eq(events[0].whole.start, @time.Rational::from_int(0))
+  assert_eq(events[0].whole.end, @time.Rational(2L, 5L))
+  assert_eq(events[1].whole.start, @time.Rational(4L, 5L))
+  assert_eq(events[1].whole.end, @time.Rational::from_int(1))
   assert_true(
-    draft.locate_origin(events[0].origin())
-    is @mini.OriginLocation::Located(_, _),
+    locate_event(draft, events[0]) is @mini.OriginLocation::Located(_, _),
   )
   assert_true(
-    draft.locate_origin(events[1].origin())
-    is @mini.OriginLocation::Located(_, _),
+    locate_event(draft, events[1]) is @mini.OriginLocation::Located(_, _),
   )
 }
 
 ///|
 test "Draft separate inverse edits do not resurrect an atom" {
   let draft = @mini.Draft("note(\"60 62\")")
-  let old = draft_snapshot(draft).query(draft_arc())
+  let old = draft_events(draft)
   edit_draft(draft, 7, 7, "1")
   edit_draft(draft, 7, 8, "")
-  let fresh = draft_snapshot(draft).query(draft_arc())
+  let fresh = draft_events(draft)
   assert_eq(draft.state().text(), "note(\"60 62\")")
-  assert_true(old[0].origin().atom() != fresh[0].origin().atom())
-  assert_eq(old[1].origin(), fresh[1].origin())
+  assert_true(
+    TestOrigin::from_event(old[0]).atom() !=
+    TestOrigin::from_event(fresh[0]).atom(),
+  )
+  assert_eq(TestOrigin::from_event(old[1]), TestOrigin::from_event(fresh[1]))
 }
 
 ///|
 test "Draft multi-range transaction preserves the untouched middle atom" {
   let draft = @mini.Draft("note(\"60 62 64\")")
-  let old = draft_snapshot(draft).query(draft_arc())
+  let old = draft_events(draft)
   let edits = [
     @mini.TextEdit::TextEdit(from=6, to=8, inserted="67"),
     @mini.TextEdit::TextEdit(from=12, to=14, inserted="69"),
@@ -620,11 +680,15 @@ test "Draft multi-range transaction preserves the untouched middle atom" {
   )
   edits[0] = @mini.TextEdit::TextEdit(from=0, to=100, inserted="")
   assert_true(draft.edit(tx) is Ok(_))
-  let fresh = draft_snapshot(draft).query(draft_arc())
+  let fresh = draft_events(draft)
   assert_eq(draft.state().text(), "note(\"67 62 69\")")
-  assert_eq(old[1].origin(), fresh[1].origin())
-  assert_true(old[0].origin() != fresh[0].origin())
-  assert_true(old[2].origin() != fresh[2].origin())
+  assert_eq(TestOrigin::from_event(old[1]), TestOrigin::from_event(fresh[1]))
+  assert_true(
+    TestOrigin::from_event(old[0]) != TestOrigin::from_event(fresh[0]),
+  )
+  assert_true(
+    TestOrigin::from_event(old[2]) != TestOrigin::from_event(fresh[2]),
+  )
 }
 
 ///|
@@ -641,18 +705,18 @@ test "Draft duplicate insertion uses lexical extents for every atom reader" {
     ] {
     let (text, position, inserted, tones) = sample
     let draft = @mini.Draft(text)
-    let old = draft_snapshot(draft).query(draft_arc())
+    let old = draft_events(draft)
     edit_draft(draft, position, position, inserted)
-    let fresh = draft_snapshot(draft).query(draft_arc())
+    let fresh = draft_events(draft)
     assert_eq(fresh.length(), old.length() + tones)
-    assert_eq(fresh[0].origin(), old[0].origin())
+    assert_eq(TestOrigin::from_event(fresh[0]), TestOrigin::from_event(old[0]))
     assert_eq(
-      fresh[fresh.length() - 1].origin(),
-      old[old.length() - 1].origin(),
+      TestOrigin::from_event(fresh[fresh.length() - 1]),
+      TestOrigin::from_event(old[old.length() - 1]),
     )
-    let added = fresh[fresh.length() - tones * 2].origin()
+    let added = TestOrigin::from_event(fresh[fresh.length() - tones * 2])
     for event in old {
-      assert_true(event.origin().atom() != added.atom())
+      assert_true(event.atom.unwrap() != added.atom())
     }
   }
 }
@@ -660,50 +724,53 @@ test "Draft duplicate insertion uses lexical extents for every atom reader" {
 ///|
 test "Draft endpoint whitespace preserves while lexical merge and split retire" {
   let draft = @mini.Draft("note(\"C4 E4\")")
-  let old = draft_snapshot(draft).query(draft_arc())
+  let old = draft_events(draft)
   edit_draft(draft, 8, 8, " ")
   assert_eq(
-    draft_snapshot(draft).query(draft_arc())[0].origin(),
-    old[0].origin(),
+    TestOrigin::from_event(draft_events(draft)[0]),
+    TestOrigin::from_event(old[0]),
   )
   edit_draft(draft, 7, 7, " ")
-  assert_true(draft.locate_origin(old[0].origin()) is Unavailable(AtomRetired))
+  assert_true(locate_event(draft, old[0]) is Unavailable(AtomRetired))
   edit_draft(draft, 7, 8, "")
   assert_true(
-    draft_snapshot(draft).query(draft_arc())[0].origin() != old[0].origin(),
+    TestOrigin::from_event(draft_events(draft)[0]) !=
+    TestOrigin::from_event(old[0]),
   )
-  assert_true(draft.locate_origin(old[1].origin()) is Located(_, _))
-  let merged = draft_snapshot(draft).query(draft_arc())[0].origin()
+  assert_true(locate_event(draft, old[1]) is Located(_, _))
+  let merged = TestOrigin::from_event(draft_events(draft)[0])
   edit_draft(draft, 8, 8, "x")
-  assert_true(draft.locate_origin(merged) is Unavailable(AtomRetired))
+  assert_true(merged.locate_in(draft) is Unavailable(AtomRetired))
 }
 
 ///|
 test "Draft changing literal role retires an untouched spelling" {
   let draft = @mini.Draft("note(\"E4\")")
-  let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let old = TestOrigin::from_event(draft_events(draft)[0])
   edit_draft(draft, 0, 4, "s")
-  assert_true(draft.locate_origin(old) is Unavailable(AtomRetired))
+  assert_true(old.locate_in(draft) is Unavailable(AtomRetired))
   edit_draft(draft, 0, 1, "note")
-  assert_true(draft_snapshot(draft).query(draft_arc())[0].origin() != old)
+  assert_true(TestOrigin::from_event(draft_events(draft)[0]) != old)
 }
 
 ///|
 test "Draft missing outer delimiter retains live atoms but not deleted generations" {
   let draft = @mini.Draft("note(\"c3 e3\")")
-  let old = draft_snapshot(draft).query(draft_arc())
+  let old = draft_events(draft)
   edit_draft(draft, 12, 13, "")
   guard draft.prepare_playback() is Err(diagnostic) else {
     fail("expected invalid draft")
   }
   assert_eq(diagnostic.version(), draft.state().version())
-  assert_true(draft.locate_origin(old[0].origin()) is Located(_, _))
+  assert_true(locate_event(draft, old[0]) is Located(_, _))
   edit_draft(draft, 6, 9, "")
   edit_draft(draft, 6, 6, "c3 ")
   edit_draft(draft, 12, 12, ")")
-  let fresh = draft_snapshot(draft).query(draft_arc())
-  assert_true(old[0].origin() != fresh[0].origin())
-  assert_eq(old[1].origin(), fresh[1].origin())
+  let fresh = draft_events(draft)
+  assert_true(
+    TestOrigin::from_event(old[0]) != TestOrigin::from_event(fresh[0]),
+  )
+  assert_eq(TestOrigin::from_event(old[1]), TestOrigin::from_event(fresh[1]))
   assert_true(diagnostic.version() != draft.state().version())
 }
 
@@ -712,30 +779,30 @@ test "Draft semicolon recovery preserves references across another invalid body"
   let prefix = "let tone = note(\"60\"); "
   let middle = "let broken = stack(s(\"bd\")); "
   let draft = @mini.Draft(prefix + middle + "tone")
-  let origin = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let origin = TestOrigin::from_event(draft_events(draft)[0])
   let close = prefix.length() + middle.length() - 3
   edit_draft(draft, close, close + 1, "")
   assert_true(draft.prepare_playback() is Err(_))
-  assert_true(draft.locate_origin(origin) is Located(_, _))
+  assert_true(origin.locate_in(draft) is Located(_, _))
   edit_draft(draft, close, close, ")")
-  assert_eq(draft_snapshot(draft).query(draft_arc())[0].origin(), origin)
+  assert_eq(TestOrigin::from_event(draft_events(draft)[0]), origin)
 }
 
 ///|
 test "Draft opaque suffix keeps an independent prefix without guessing reference edges" {
   let prefix = "let tone = note(\"60\"); stack(tone,"
   let draft = @mini.Draft(prefix + "tone)")
-  let old = draft_snapshot(draft).query(draft_arc())
+  let old = draft_events(draft)
   edit_draft(draft, prefix.length(), prefix.length(), "/*")
   assert_true(draft.prepare_playback() is Err(_))
-  assert_true(draft.locate_origin(old[0].origin()) is Located(_, _))
-  assert_true(
-    draft.locate_origin(old[1].origin()) is Unavailable(BrokenReference),
-  )
+  assert_true(locate_event(draft, old[0]) is Located(_, _))
+  assert_true(locate_event(draft, old[1]) is Unavailable(BrokenReference))
   edit_draft(draft, prefix.length(), prefix.length() + 2, "")
-  let fresh = draft_snapshot(draft).query(draft_arc())
-  assert_eq(old[0].origin(), fresh[0].origin())
-  assert_true(old[1].origin() != fresh[1].origin())
+  let fresh = draft_events(draft)
+  assert_eq(TestOrigin::from_event(old[0]), TestOrigin::from_event(fresh[0]))
+  assert_true(
+    TestOrigin::from_event(old[1]) != TestOrigin::from_event(fresh[1]),
+  )
 }
 
 ///|
@@ -743,35 +810,35 @@ test "Draft duplicate target and undo end a binding even when endpoints survive"
   let prefix = "let tone = note(\"60\"); "
   let duplicate = "let tone = note(\"62\"); "
   let draft = @mini.Draft(prefix + "tone")
-  let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let old = TestOrigin::from_event(draft_events(draft)[0])
   edit_draft(draft, prefix.length(), prefix.length(), duplicate)
   assert_true(draft.prepare_playback() is Err(_))
-  assert_true(draft.locate_origin(old) is Unavailable(BrokenReference))
+  assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
   edit_draft(draft, prefix.length(), prefix.length() + duplicate.length(), "")
-  let fresh = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let fresh = TestOrigin::from_event(draft_events(draft)[0])
   assert_eq(old.atom(), fresh.atom())
   assert_eq(old.bindings()[0].reference(), fresh.bindings()[0].reference())
   assert_eq(old.bindings()[0].definition(), fresh.bindings()[0].definition())
-  assert_true(old.bindings()[0].id() != fresh.bindings()[0].id())
-  assert_true(draft.locate_origin(old) is Unavailable(BrokenReference))
+  assert_true(old.bindings()[0].binding() != fresh.bindings()[0].binding())
+  assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
 }
 
 ///|
 test "Draft missing terminators cannot hide declarations and revive bindings" {
   for prefix in ["let tone = note(\"60\")", "let tone = note(\"60\"); bpm(120)"] {
     let draft = @mini.Draft(prefix + "; tone")
-    let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+    let old = TestOrigin::from_event(draft_events(draft)[0])
     let hidden = " let tone = note(\"62\");"
     edit_draft(draft, prefix.length(), prefix.length() + 1, hidden)
     assert_true(draft.prepare_playback() is Err(_))
-    assert_true(draft.locate_origin(old) is Unavailable(BrokenReference))
+    assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
     edit_draft(draft, prefix.length(), prefix.length() + hidden.length(), ";")
-    let fresh = draft_snapshot(draft).query(draft_arc())[0].origin()
+    let fresh = TestOrigin::from_event(draft_events(draft)[0])
     assert_eq(old.atom(), fresh.atom())
     assert_eq(old.bindings()[0].reference(), fresh.bindings()[0].reference())
     assert_eq(old.bindings()[0].definition(), fresh.bindings()[0].definition())
-    assert_true(old.bindings()[0].id() != fresh.bindings()[0].id())
-    assert_true(draft.locate_origin(old) is Unavailable(BrokenReference))
+    assert_true(old.bindings()[0].binding() != fresh.bindings()[0].binding())
+    assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
   }
 }
 
@@ -784,14 +851,14 @@ test "Draft declaration certainty respects lexical boundaries" {
       "palette", "tone. /* member name, not a declaration */ let()",
     ] {
     let draft = @mini.Draft(prefix + "tone")
-    let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+    let old = TestOrigin::from_event(draft_events(draft)[0])
     edit_draft(
       draft,
       prefix.length(),
       prefix.length(),
       "let other = " + body + "; ",
     )
-    assert_true(draft.locate_origin(old) is Located(_, _))
+    assert_true(old.locate_in(draft) is Located(_, _))
   }
 }
 
@@ -799,7 +866,7 @@ test "Draft declaration certainty respects lexical boundaries" {
 test "Draft decimal dots cannot conceal ambiguous declarations" {
   let prefix = "let tone = note(\"60\"); "
   let draft = @mini.Draft(prefix + "tone")
-  let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let old = TestOrigin::from_event(draft_events(draft)[0])
   edit_draft(
     draft,
     prefix.length(),
@@ -807,58 +874,57 @@ test "Draft decimal dots cannot conceal ambiguous declarations" {
     "let other = note(\"62\").fast(1. let tone = note(\"64\"); ",
   )
   assert_true(draft.prepare_playback() is Err(_))
-  assert_true(draft.locate_origin(old) is Unavailable(BrokenReference))
+  assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
 }
 
 ///|
 test "Draft undefined target and restoration never revive an old binding" {
   let draft = @mini.Draft("let tone = note(\"60\"); tone")
-  let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let old = TestOrigin::from_event(draft_events(draft)[0])
   edit_draft(draft, 4, 8, "other")
-  assert_true(draft.locate_origin(old) is Unavailable(BrokenReference))
+  assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
   edit_draft(draft, 4, 9, "tone")
-  let fresh = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let fresh = TestOrigin::from_event(draft_events(draft)[0])
   assert_eq(old.atom(), fresh.atom())
   assert_true(
     old.bindings()[0].definition() != fresh.bindings()[0].definition(),
   )
-  assert_true(old.bindings()[0].id() != fresh.bindings()[0].id())
+  assert_true(old.bindings()[0].binding() != fresh.bindings()[0].binding())
 }
 
 ///|
 test "Draft nested uses share primary atoms but locate every outer-to-inner reference" {
   let prefix = "let tone = note(\"60\"); let group = tone; "
   let draft = @mini.Draft(prefix + "stack(group,group)")
-  let events = draft_snapshot(draft).query(draft_arc())
-  assert_eq(events[0].origin().atom(), events[1].origin().atom())
-  assert_true(
-    events[0].origin().bindings()[0].id() !=
-    events[1].origin().bindings()[0].id(),
+  let events = draft_events(draft)
+  assert_eq(
+    TestOrigin::from_event(events[0]).atom(),
+    TestOrigin::from_event(events[1]).atom(),
   )
-  guard draft.locate_origin(events[0].origin()) is Located(atom, [outer, inner]) else {
+  assert_true(
+    TestOrigin::from_event(events[0]).bindings()[0].binding() !=
+    TestOrigin::from_event(events[1]).bindings()[0].binding(),
+  )
+  guard locate_event(draft, events[0]) is Located(atom, [outer, inner]) else {
     fail("expected complete two-edge location")
   }
   assert_eq(draft.state().text()[atom.start():atom.end()].to_owned(), "60")
   assert_eq(outer.start(), prefix.length() + 6)
   assert_eq(draft.state().text()[inner.start():inner.end()].to_owned(), "tone")
   edit_draft(draft, inner.start(), inner.end(), "tone")
-  assert_true(
-    draft.locate_origin(events[0].origin()) is Unavailable(BrokenReference),
-  )
-  assert_true(
-    draft.locate_origin(events[1].origin()) is Unavailable(BrokenReference),
-  )
+  assert_true(locate_event(draft, events[0]) is Unavailable(BrokenReference))
+  assert_true(locate_event(draft, events[1]) is Unavailable(BrokenReference))
 }
 
 ///|
 test "Draft control changes preserve live source paths including zero gain" {
   let prefix = "let tone = note(\"60\").gain("
   let draft = @mini.Draft(prefix + "1); tone")
-  let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let old = TestOrigin::from_event(draft_events(draft)[0])
   edit_draft(draft, prefix.length(), prefix.length() + 1, "0")
-  let event = draft_snapshot(draft).query(draft_arc())[0]
-  assert_eq(event.origin(), old)
-  assert_eq(event.event().value.controls.get(Gain), Some(0.0))
+  let event = draft_events(draft)[0]
+  assert_eq(TestOrigin::from_event(event), old)
+  assert_eq(event.value.controls.get(Gain), Some(0.0))
 }
 
 ///|
@@ -870,49 +936,21 @@ test "Draft and text input lower to the same material, and only the Draft locate
       "let tone = note(\"60\");\n$: tone\n$: chord(\"C\")", "silence() + s(\"~ bd\")",
     ] {
     let draft = @mini.Draft(text)
-    let exact = draft_snapshot(draft)
-    guard compile_text(text) is Ok(compiled) else {
+    let exact = draft_program(draft)
+    guard compile_text(text) is Ok(general) else {
       fail("text input did not compile")
     }
-    guard compiled is Pattern(general) else { fail("expected pattern") }
     let span = song_span(0L, 1L, 4L, 1L)
-    let actual = exact.query(span)
-    let expected = general.query(span)
+    let actual = query_program(exact, span)
+    let expected = query_program(general, span)
     @debug.assert_eq(
-      actual.map(e => {
-        (e.event().whole.unwrap(), e.event().part, e.event().value)
-      }),
-      expected.map(e => {
-        (e.event().whole.unwrap(), e.event().part, e.event().value)
-      }),
+      actual.map(e => (e.whole, e.part, e.value)),
+      expected.map(e => (e.whole, e.part, e.value)),
     )
-    let actual_entries = exact.pat().entries()
-    let expected_entries = general.pat().entries()
-    assert_eq(actual_entries.length(), expected_entries.length())
     for index in 0..<actual.length() {
-      assert_eq(
-        actual[index].pattern_node_path(),
-        expected[index].pattern_node_path(),
-      )
-      assert_true(draft.locate_origin(actual[index].origin()) is Located(_, _))
+      assert_true(locate_event(draft, actual[index]) is Located(_, _))
       // A text input's origins are its own, which no other Draft locates.
-      assert_true(
-        draft.locate_origin(expected[index].origin()) is Unavailable(_),
-      )
-    }
-    for index in 0..<actual_entries.length() {
-      assert_eq(
-        exact.pat().entries()[index].entry_key(),
-        general.pat().entries()[index].entry_key(),
-      )
-      assert_eq(
-        actual_entries[index].entry_period().map(p => p.cycles()),
-        expected_entries[index].entry_period().map(p => p.cycles()),
-      )
-      assert_eq(
-        actual_entries[index].same_content(expected_entries[index]),
-        expected_entries[index].same_content(expected_entries[index]),
-      )
+      assert_true(locate_event(draft, expected[index]) is Unavailable(_))
     }
   }
 }
@@ -921,7 +959,7 @@ test "Draft and text input lower to the same material, and only the Draft locate
 test "Draft invalid transactions are atomic including UTF-16 boundaries" {
   let draft = @mini.Draft("// 𝄞\nnote(\"60\")")
   let before = draft.state()
-  let origin = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let origin = TestOrigin::from_event(draft_events(draft)[0])
   let edits = [
     @mini.TextEdit::TextEdit(from=0, to=0, inserted=" "),
     @mini.TextEdit::TextEdit(from=4, to=4, inserted="x"),
@@ -934,7 +972,7 @@ test "Draft invalid transactions are atomic including UTF-16 boundaries" {
   )
   assert_eq(draft.state().text(), before.text())
   assert_eq(draft.state().version(), before.version())
-  assert_true(draft.locate_origin(origin) is Located(_, _))
+  assert_true(origin.locate_in(draft) is Located(_, _))
   apply_draft_edits(draft, [])
   assert_eq(draft.state().version(), before.version())
   edit_draft(draft, 0, 0, " ")
@@ -958,7 +996,7 @@ test "Draft invalid transactions are atomic including UTF-16 boundaries" {
 ///|
 test "Draft tracking limit and reset each establish fresh source epochs" {
   let draft = @mini.Draft("note(\"60\")")
-  let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let old = TestOrigin::from_event(draft_events(draft)[0])
   let padding = " ".repeat(8192)
   edit_draft(draft, 0, 0, padding)
   assert_true(
@@ -966,31 +1004,32 @@ test "Draft tracking limit and reset each establish fresh source epochs" {
     is Some(OverLimit(Length)),
   )
   assert_true(draft.prepare_playback() is Err(_))
-  assert_true(draft.locate_origin(old) is Unavailable(SourceReset))
+  assert_true(old.locate_in(draft) is Unavailable(SourceReset))
   edit_draft(draft, 0, padding.length(), "")
-  let recovered = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let recovered = TestOrigin::from_event(draft_events(draft)[0])
   assert_true(old.atom().epoch() != recovered.atom().epoch())
   assert_true(draft.reset("note(\"60\")") is Ok(_))
-  assert_true(draft.locate_origin(recovered) is Unavailable(SourceReset))
+  assert_true(recovered.locate_in(draft) is Unavailable(SourceReset))
 }
 
 ///|
 test "resetting a Draft does not invalidate a separately frozen playback input" {
   let draft = @mini.Draft("note(\"60\")")
   guard draft.prepare_playback() is Ok(input) else { fail("expected input") }
-  let origin = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let origin = TestOrigin::from_event(draft_events(draft)[0])
   assert_true(draft.reset("note(\"62\")") is Ok(_))
-  assert_true(draft.locate_origin(origin) is Unavailable(SourceReset))
-  guard input.lower() is Pattern(snapshot) else {
-    fail("frozen input was invalidated")
-  }
-  assert_eq(snapshot.query(draft_arc())[0].origin(), origin)
+  assert_true(origin.locate_in(draft) is Unavailable(SourceReset))
+  let snapshot = input.compile_program()
+  assert_eq(
+    TestOrigin::from_event(query_program(snapshot, draft_arc())[0]),
+    origin,
+  )
 }
 
 ///|
 test "Draft confirmed song mode and explicit text input remain valid runtime sources" {
   let draft = @mini.Draft("note(\"60\")")
-  let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let old = TestOrigin::from_event(draft_events(draft)[0])
   let text = "bpm(72); song(section(\"intro\",1,s(\"bd\")),part(\"intro1\",\"intro\")).repeat()"
   edit_draft(draft, 0, draft.state().text().length(), text)
   guard draft.prepare_playback() is Ok(input) else {
@@ -998,52 +1037,43 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
   assert_eq(draft.check_playback_within(window).unwrap().bpm(), 72.0)
-  guard input.lower() is Song(song, repeating) else {
-    fail("expected tracked song")
-  }
-  assert_true(repeating)
-  let song_origin = song.occurrences()[0].section().layers()[0]
-  .content()
-  .query(draft_arc())[0].origin()
+  let song_program = input.compile_program()
+  let song_events = query_program(song_program, draft_arc())
+  let song_origin = TestOrigin::from_event(song_events[0])
   assert_true(song_origin.atom().epoch() != old.atom().epoch())
-  assert_true(draft.locate_origin(song_origin) is Located(_, _))
-  assert_eq(name_of(song.entries()[0].body().query(draft_arc())[0].value), "bd")
-  assert_true(draft.locate_origin(old) is Unavailable(SourceReset))
+  assert_true(song_origin.locate_in(draft) is Located(_, _))
+  assert_eq(name_of(song_events[0].value), "bd")
+  assert_true(old.locate_in(draft) is Unavailable(SourceReset))
   edit_draft(draft, 0, text.length(), "/*")
   // An unparsable edit keeps the current song epoch instead of resetting it.
-  assert_true(draft.locate_origin(song_origin) is Unavailable(AtomRetired))
+  assert_true(song_origin.locate_in(draft) is Unavailable(AtomRetired))
   assert_true(draft.prepare_playback() is Err(_))
   edit_draft(draft, 0, 2, "note(\"60\")")
-  assert_true(draft.locate_origin(song_origin) is Unavailable(SourceReset))
-  let recovered_epoch = draft_snapshot(draft).query(draft_arc())[0]
-    .origin()
-    .atom()
-    .epoch()
+  assert_true(song_origin.locate_in(draft) is Unavailable(SourceReset))
+  let recovered_epoch = draft_events(draft)[0].atom.unwrap().epoch()
   assert_true(recovered_epoch != old.atom().epoch())
   assert_true(recovered_epoch != song_origin.atom().epoch())
   let text = @mini.PlaybackInput::text("note(\"62\")")
-  guard text.lower() is Pattern(snapshot) else {
-    fail("text input must compile to a pattern")
-  }
-  let event = snapshot.query(draft_arc())[0]
-  assert_eq(pitch_of(event.event().value), 62.0)
+  let snapshot = text.compile_program()
+  let event = query_program(snapshot, draft_arc())[0]
+  assert_eq(pitch_of(event.value), 62.0)
   // Its origins are its own, in a source epoch of its own.
-  assert_true(event.origin().atom().epoch() != old.atom().epoch())
+  assert_true(event.atom.unwrap().epoch() != old.atom().epoch())
 }
 
 ///|
 test "Draft opaque preceding scope retires a binding without retiring its endpoints" {
   let prefix = "let tone = note(\"60\"); "
   let draft = @mini.Draft(prefix + "tone")
-  let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let old = TestOrigin::from_event(draft_events(draft)[0])
   edit_draft(draft, prefix.length(), prefix.length(), "unknown(;")
-  assert_true(draft.locate_origin(old) is Unavailable(BrokenReference))
+  assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
   edit_draft(draft, prefix.length(), prefix.length() + 9, "")
-  let fresh = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let fresh = TestOrigin::from_event(draft_events(draft)[0])
   assert_eq(old.atom(), fresh.atom())
   assert_eq(old.bindings()[0].reference(), fresh.bindings()[0].reference())
   assert_eq(old.bindings()[0].definition(), fresh.bindings()[0].definition())
-  assert_true(old.bindings()[0].id() != fresh.bindings()[0].id())
+  assert_true(old.bindings()[0].binding() != fresh.bindings()[0].binding())
 }
 
 ///|
@@ -1051,7 +1081,7 @@ test "Draft local depth failure preserves independent reference proofs" {
   let prefix = "let tone = note(\"60\"); let other = "
   let body = "s(\"bd\")"
   let draft = @mini.Draft(prefix + body + "; tone")
-  let old = draft_snapshot(draft).query(draft_arc())[0].origin()
+  let old = TestOrigin::from_event(draft_events(draft)[0])
   apply_draft_edits(draft, [
     @mini.TextEdit::TextEdit(
       from=prefix.length(),
@@ -1065,23 +1095,23 @@ test "Draft local depth failure preserves independent reference proofs" {
     ),
   ])
   assert_true(draft.prepare_playback() is Err(_))
-  assert_true(draft.locate_origin(old) is Located(_, _))
+  assert_true(old.locate_in(draft) is Located(_, _))
   let boundary = draft.state().text().length() - "; tone".length()
   edit_draft(draft, boundary, boundary, " let tone = note(\"62\")")
-  assert_true(draft.locate_origin(old) is Unavailable(BrokenReference))
+  assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
 }
 
 ///|
 test "Draft chord tones share one atom and retain separate voice scopes" {
   let draft = @mini.Draft("chord(\"C\")")
-  guard draft_snapshot(draft).query(draft_arc()) is [root, third, fifth] else {
+  guard draft_events(draft) is [root, third, fifth] else {
     fail("expected major chord")
   }
-  assert_eq(root.origin(), third.origin())
-  assert_eq(root.origin(), fifth.origin())
-  assert_true(root.pattern_node_path() != third.pattern_node_path())
-  assert_true(third.pattern_node_path() != fifth.pattern_node_path())
-  guard draft.locate_origin(root.origin()) is Located(atom, []) else {
+  assert_eq(TestOrigin::from_event(root), TestOrigin::from_event(third))
+  assert_eq(TestOrigin::from_event(root), TestOrigin::from_event(fifth))
+  assert_true(root.value.note.pitch != third.value.note.pitch)
+  assert_true(third.value.note.pitch != fifth.value.note.pitch)
+  guard locate_event(draft, root) is Located(atom, []) else {
     fail("expected chord source atom")
   }
   assert_eq(draft.state().text()[atom.start():atom.end()].to_owned(), "C")
@@ -1701,14 +1731,17 @@ test "parse lowers Strudel-style dollar stack lines" {
 ///|
 test "Draft accepts dollar stack lines with independent exact origins" {
   let draft = @mini.Draft("$: s(\"bd\")\n$: s(\"hh\")")
-  let events = draft_snapshot(draft).query(draft_arc())
+  let events = draft_events(draft)
   @debug.assert_eq(
-    events.map(e => (e.event().whole.unwrap(), e.event().part, e.event().value)),
+    events.map(e => (e.whole, e.part, e.value)),
     @mini.parse("stack(s(\"bd\"),s(\"hh\"))")
     .events()
     .map(e => (e.whole, e.part, e.value)),
   )
-  assert_true(events[0].origin().atom() != events[1].origin().atom())
+  assert_true(
+    TestOrigin::from_event(events[0]).atom() !=
+    TestOrigin::from_event(events[1]).atom(),
+  )
 }
 
 ///|
@@ -1778,11 +1811,9 @@ test "dollar stack blocks continue across lines and comments until a line starts
         @mini.parse(one_line).events(),
       )
       let draft = @mini.Draft(multi)
-      let events = draft_snapshot(draft).query(draft_arc())
+      let events = draft_events(draft)
       @debug.assert_eq(
-        events.map(e => {
-          (e.event().whole.unwrap(), e.event().part, e.event().value)
-        }),
+        events.map(e => (e.whole, e.part, e.value)),
         @mini.parse(one_line).events().map(e => (e.whole, e.part, e.value)),
       )
       true
@@ -2100,9 +2131,7 @@ test "malformed explicit chord notation is rejected" {
 
 ///|
 /// Each event's sound and pitch.
-fn snapshot_sound_names(
-  events : Array[@pattern.Event[@score.ScoreEvent]],
-) -> String {
+fn snapshot_sound_names(events : Array[@score.EvaluatedEvent]) -> String {
   events
   .map(event => {
     "\{event.value.note.sound.name()}:\{event.value.note.pitch.to_int()}"
@@ -2198,18 +2227,15 @@ test "unknown sounds are refused by s and .s" {
 ///|
 test ".s keeps exact origins; default instruments keep chord tone paths" {
   let draft = @mini.Draft("chord(\"C\").s(\"pluck\")")
-  let events = draft_snapshot(draft).query(draft_arc())
-  inspect(
-    snapshot_sound_names(events.map(event => event.event())),
-    content="pluck:60 pluck:64 pluck:67",
-  )
+  let events = draft_events(draft)
+  inspect(snapshot_sound_names(events), content="pluck:60 pluck:64 pluck:67")
   for event in events {
-    assert_true(draft.locate_origin(event.origin()) is Located(_, _))
+    assert_true(locate_event(draft, event) is Located(_, _))
   }
   // The default instrument is set in each atom, not by a merge.
-  let plain = draft_snapshot(@mini.Draft("chord(\"C\")")).query(draft_arc())
-  let paths = plain.map(event => event.pattern_node_path())
-  assert_true(paths[0] != paths[1] && paths[1] != paths[2])
+  let plain = draft_events(@mini.Draft("chord(\"C\")"))
+  let pitches = plain.map(event => event.value.note.pitch)
+  assert_true(pitches[0] != pitches[1] && pitches[1] != pitches[2])
 }
 
 ///|
@@ -2365,7 +2391,7 @@ test "every vocabulary call parses as it describes its arguments" {
         }
         let input = @mini.PlaybackInput::text(source, catalog=param_catalog)
         let ok = try {
-          ignore(input.lower())
+          ignore(input.compile_program())
           true
         } catch {
           _ => false
@@ -2661,11 +2687,11 @@ test "a signal keeps its identity across unrelated edits and loses it when its o
 /// `source` compiled as text input.
 fn compile_text(
   source : String,
-) -> Result[@mini.CompiledMaterial[@pattern.EventOrigin], @mini.SourceProblem] {
+) -> Result[@score.ScoreProgram, @mini.SourceProblem] {
   let input = @mini.PlaybackInput::text(source) catch {
     _ => abort("draft identities exhausted")
   }
-  try input.lower() catch {
+  try input.compile_program() catch {
     problem => Err(problem)
   } noraise {
     compiled => Ok(compiled)
@@ -2911,9 +2937,9 @@ test "master() declaration rejects duplicates, out-of-range values, and extra ar
 ///|
 test ".duck() parses constant depth, modulated signals, and rejects out-of-range values" {
   let draft = @mini.Draft("note(\"C3\").s(\"pad\").duck(0.6)")
-  let events = draft_snapshot(draft).query(draft_arc())
+  let events = draft_events(draft)
   assert_eq(events.length(), 1)
-  let duck_depth = events[0].controls().value(Duck).unwrap_or(-1.0)
+  let duck_depth = events[0].value.controls.get(Duck).unwrap_or(-1.0)
   assert_true((duck_depth - 0.6).abs() < 1.0e-9)
 
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
@@ -2941,29 +2967,33 @@ test ".duck() parses constant depth, modulated signals, and rejects out-of-range
 test ".every() accepts general transforms, dot-chains, and bare rev" {
   // Control transform inside every()
   let lpf_every = @mini.Draft("note(\"60\").every(4, lpf(800))")
-  let lpf_snap = draft_snapshot(lpf_every)
-  let c0 = lpf_snap.query(
+  let lpf_snap = draft_program(lpf_every)
+  let c0 = query_program(
+    lpf_snap,
     @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
-  let c1 = lpf_snap.query(
+  let c1 = query_program(
+    lpf_snap,
     @time.Span(@time.Rational::from_int(1), @time.Rational::from_int(2)),
   )
-  assert_eq(c0[0].controls().value(LowpassCutoff).get(), Some(800.0))
-  assert_eq(c1[0].controls().value(LowpassCutoff).get(), None)
+  assert_eq(c0[0].value.controls.get(LowpassCutoff), Some(800.0))
+  assert_eq(c1[0].value.controls.get(LowpassCutoff), None)
 
   // Dot-chained transform inside every()
   let chained = @mini.Draft("note(\"60\").every(4, fast(2).gain(0.5))")
-  let ch_snap = draft_snapshot(chained)
-  let ch_c0 = ch_snap.query(
+  let ch_snap = draft_program(chained)
+  let ch_c0 = query_program(
+    ch_snap,
     @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
-  let ch_c1 = ch_snap.query(
+  let ch_c1 = query_program(
+    ch_snap,
     @time.Span(@time.Rational::from_int(1), @time.Rational::from_int(2)),
   )
   assert_eq(ch_c0.length(), 2)
-  assert_eq(ch_c0[0].controls().value(Gain).get(), Some(0.5))
+  assert_eq(ch_c0[0].value.controls.get(Gain), Some(0.5))
   assert_eq(ch_c1.length(), 1)
-  assert_eq(ch_c1[0].controls().value(Gain).get(), None)
+  assert_eq(ch_c1[0].value.controls.get(Gain), None)
 
   // degradeBy inside every()
   assert_true(compile_text("s(\"bd sd\").every(4, degradeBy(0.5))") is Ok(_))
@@ -2972,17 +3002,17 @@ test ".every() accepts general transforms, dot-chains, and bare rev" {
   assert_true(compile_text("s(\"bd sd\").every(2, rev)") is Err(_))
   // General transform and dot-chain inside jux()
   let jux_lpf = @mini.Draft("note(\"60\").jux(lpf(600))")
-  let jux_events = draft_snapshot(jux_lpf).query(draft_arc())
+  let jux_events = draft_events(jux_lpf)
   assert_eq(jux_events.length(), 2)
-  assert_eq(jux_events[0].controls().value(LowpassCutoff).get(), None)
-  assert_eq(jux_events[1].controls().value(LowpassCutoff).get(), Some(600.0))
+  assert_eq(jux_events[0].value.controls.get(LowpassCutoff), None)
+  assert_eq(jux_events[1].value.controls.get(LowpassCutoff), Some(600.0))
   assert_true(compile_text("note(\"60\").jux(fast(2).gain(0.5))") is Ok(_))
 }
 
 ///|
 test ".slice() computes exact slice bounds, preserves rests and LFO buses, and rejects invalid arguments" {
   let sliced = @mini.Draft("s(\"ping\").slice(8, \"0 3 [1 2] 7\")")
-  let events = draft_snapshot(sliced).query(draft_arc())
+  let events = draft_events(sliced)
   assert_eq(events.length(), 5)
   let expected_bounds : Array[(Double, Double)] = [
     (0.0, 0.125),
@@ -2993,30 +3023,30 @@ test ".slice() computes exact slice bounds, preserves rests and LFO buses, and r
   ]
   for i, bounds in expected_bounds {
     let (exp_begin, exp_end) = bounds
-    assert_eq(events[i].controls().value(Begin).get(), Some(exp_begin))
-    assert_eq(events[i].controls().value(End).get(), Some(exp_end))
+    assert_eq(events[i].value.controls.get(Begin), Some(exp_begin))
+    assert_eq(events[i].value.controls.get(End), Some(exp_end))
   }
 
   // Right-driven structure retriggers pitched notes across the cycle
   let pitched = @mini.Draft("note(\"C4 E4\").s(\"ping\").slice(4, \"0 1 2 3\")")
-  let pitched_events = draft_snapshot(pitched).query(draft_arc())
+  let pitched_events = draft_events(pitched)
   assert_eq(pitched_events.length(), 4)
-  assert_eq(pitched_events.map(e => e.event().value.note.pitch.to_int()), [
+  assert_eq(pitched_events.map(e => e.value.note.pitch.to_int()), [
     60, 60, 64, 64,
   ])
 
   // Rests in slice index pattern produce silence
   let gapped = @mini.Draft("s(\"ping\").slice(4, \"0 ~ 2 ~\")")
-  let gapped_events = draft_snapshot(gapped).query(draft_arc())
+  let gapped_events = draft_events(gapped)
   assert_eq(gapped_events.length(), 2)
 
   // Continuous LFO bus on left is preserved without time-squeezing
   let lfo_sliced = @mini.Draft(
     "s(\"ping\").lpf(sine.range(200, 2000)).slice(4, \"0 1 2 3\")",
   )
-  let lfo_events = draft_snapshot(lfo_sliced).query(draft_arc())
+  let lfo_events = draft_events(lfo_sliced)
   assert_eq(lfo_events.length(), 4)
-  assert_true(lfo_events[0].controls().trace(LowpassCutoff) is Some(_))
+  assert_true(lfo_events[0].bound_controls.contains(LowpassCutoff))
 
   // Invalid slice arguments
   for
@@ -3031,22 +3061,23 @@ test ".slice() computes exact slice bounds, preserves rests and LFO buses, and r
 ///|
 test ".loopAt() slows pattern, sets LoopCycles, composes with .slice(), and rejects non-positive cycles" {
   let looped = @mini.Draft("s(\"ping\").loopAt(2)")
-  let snap = draft_snapshot(looped)
-  let c0 = snap.query(
+  let snap = draft_program(looped)
+  let c0 = query_program(
+    snap,
     @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(2)),
   )
   assert_eq(c0.length(), 1)
-  assert_eq(c0[0].event().whole.unwrap().start, @time.Rational(0L, 1L))
-  assert_eq(c0[0].event().whole.unwrap().end, @time.Rational(2L, 1L))
-  assert_eq(c0[0].controls().value(LoopCycles).get(), Some(2.0))
+  assert_eq(c0[0].whole.start, @time.Rational(0L, 1L))
+  assert_eq(c0[0].whole.end, @time.Rational(2L, 1L))
+  assert_eq(c0[0].value.controls.get(LoopCycles), Some(2.0))
 
   // Composing .loopAt(2).slice(8, "0 3 [1 2] 7") preserves LoopCycles and sets slice bounds
   let combo = @mini.Draft("s(\"ping\").loopAt(2).slice(8, \"0 3 [1 2] 7\")")
-  let combo_events = draft_snapshot(combo).query(draft_arc())
+  let combo_events = draft_events(combo)
   assert_eq(combo_events.length(), 5)
-  assert_eq(combo_events[0].controls().value(LoopCycles).get(), Some(2.0))
-  assert_eq(combo_events[0].controls().value(Begin).get(), Some(0.0))
-  assert_eq(combo_events[0].controls().value(End).get(), Some(0.125))
+  assert_eq(combo_events[0].value.controls.get(LoopCycles), Some(2.0))
+  assert_eq(combo_events[0].value.controls.get(Begin), Some(0.0))
+  assert_eq(combo_events[0].value.controls.get(End), Some(0.125))
 
   // Non-positive loopAt values fail
   for invalid in ["s(\"ping\").loopAt(0)", "s(\"ping\").loopAt(-2)"] {
