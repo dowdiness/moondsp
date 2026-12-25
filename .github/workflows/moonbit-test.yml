@@ -63,13 +63,18 @@ jobs:
             label: wasm-gc
           - target: native
             shard: 1
-            shards: 2
-            label: native 1/2
+            shards: 3
+            label: native 1/3
             mode: --release
           - target: native
             shard: 2
-            shards: 2
-            label: native 2/2
+            shards: 3
+            label: native 2/3
+            mode: --release
+          - target: native
+            shard: 3
+            shards: 3
+            label: native 3/3
             mode: --release
     steps:
       - uses: actions/checkout@v5
