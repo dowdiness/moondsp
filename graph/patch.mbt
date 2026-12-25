@@ -562,13 +562,8 @@ fn[K : Eq] finalize_builder_patch(
 }
 
 ///|
-/// Build a mono `Patch[K]` by wiring `Signal[K]` values in a synchronous
-/// callback. The returned `Signal[K]` is automatically connected to the patch
-/// output.
-pub fn[K : Eq] Patch::build(
-  f : (PatchBuilder[K]) -> Signal[K],
-) -> Patch[K] raise PatchError {
-  let builder : PatchBuilder[K] = {
+fn[K] PatchBuilder::PatchBuilder() -> PatchBuilder[K] {
+  {
     token: { _nonce: 0, },
     nodes: [],
     materialized_count: 0,
@@ -576,6 +571,16 @@ pub fn[K : Eq] Patch::build(
     bindings: [],
     error: None,
   }
+}
+
+///|
+/// Build a mono `Patch[K]` by wiring `Signal[K]` values in a synchronous
+/// callback. The returned `Signal[K]` is automatically connected to the patch
+/// output.
+pub fn[K : Eq] Patch::build(
+  f : (PatchBuilder[K]) -> Signal[K],
+) -> Patch[K] raise PatchError {
+  let builder : PatchBuilder[K] = PatchBuilder()
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id)
 }
@@ -587,14 +592,7 @@ pub fn[K : Eq] Patch::build(
 pub fn[K : Eq] Patch::build_stereo(
   f : (PatchBuilder[K]) -> StereoSignal[K],
 ) -> Patch[K] raise PatchError {
-  let builder : PatchBuilder[K] = {
-    token: { _nonce: 0, },
-    nodes: [],
-    materialized_count: 0,
-    staged_binds: [],
-    bindings: [],
-    error: None,
-  }
+  let builder : PatchBuilder[K] = PatchBuilder()
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id)
 }
@@ -607,14 +605,7 @@ pub fn[K : Eq, E : Error] Patch::build_with(
   f : (PatchBuilder[K]) -> Signal[K] raise E,
   map_error~ : (PatchError) -> E,
 ) -> Patch[K] raise E {
-  let builder : PatchBuilder[K] = {
-    token: { _nonce: 0, },
-    nodes: [],
-    materialized_count: 0,
-    staged_binds: [],
-    bindings: [],
-    error: None,
-  }
+  let builder : PatchBuilder[K] = PatchBuilder()
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id) catch {
     err => raise map_error(err)
@@ -629,14 +620,7 @@ pub fn[K : Eq, E : Error] Patch::build_stereo_with(
   f : (PatchBuilder[K]) -> StereoSignal[K] raise E,
   map_error~ : (PatchError) -> E,
 ) -> Patch[K] raise E {
-  let builder : PatchBuilder[K] = {
-    token: { _nonce: 0, },
-    nodes: [],
-    materialized_count: 0,
-    staged_binds: [],
-    bindings: [],
-    error: None,
-  }
+  let builder : PatchBuilder[K] = PatchBuilder()
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id) catch {
     err => raise map_error(err)

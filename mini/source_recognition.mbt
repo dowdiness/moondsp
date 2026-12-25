@@ -309,7 +309,7 @@ fn Parser::recognize_song_sections(self : Parser) -> Unit {
       break
     } else {
       self.pos = cursor
-      if self.read_call(SongItem::parse) is Some(Section) {
+      if (self.read_call() : SongItem?) is Some(Section) {
         let body_start = try {
           self.skip_whitespace()
           ignore(self.read_quoted_string())
@@ -399,7 +399,7 @@ fn recognize_mini_source(
       Ok(None) => {
         parser.pos = start
         // Tempo, delay, and master are declarations, not expression references.
-        if parser.read_call(Declaration::parse) is Some(decl) {
+        if (parser.read_call() : Declaration?) is Some(decl) {
           try {
             match decl {
               Bpm => ignore(parser.parse_bpm_statement(start))
@@ -414,7 +414,7 @@ fn recognize_mini_source(
           parser.pos = boundary + 1
           continue
         }
-        if parser.read_call(Arrangement::parse) is Some(Song) {
+        if (parser.read_call() : Arrangement?) is Some(Song) {
           mode = Some(Song)
           parser.recognize_song_sections()
           break

@@ -1,15 +1,30 @@
 // The names a score writes, one closed enum per position (ADR-0023). Each
 // `all()` is the only expression that constructs its enum's cases, so a case
 // missing from it fails `moon check --deny-warn` as an unused constructor;
-// `parse` reads a name only through `all()`.
+// `parse_vocab` reads a name only through `all()`.
+// `ChordMethod` is the exception: `MiniChordOp::chord_method` constructs its
+// cases too (#776).
 
 ///|
-fn[T] lookup_by_name(
-  items : Array[T],
-  name_of : (T) -> String,
-  target : String,
-) -> T? {
-  items.iter().find_first(item => name_of(item) == target)
+/// The names a score can write in one position, and what each one takes. Only
+/// an enum that covers a whole position implements it.
+priv trait Vocab {
+  fn position() -> Position
+  fn all() -> Array[Self]
+  fn name(Self) -> String
+  fn signature(Self) -> Signature
+}
+
+///|
+fn[T : Vocab] parse_vocab(name : String) -> T? {
+  T::all().iter().find_first(item => item.name() == name)
+}
+
+///|
+fn[T : Vocab] calls_for(items : Array[T]) -> Array[Call] {
+  [
+    for item in items => item.signature().call(item.name(), T::position())
+  ]
 }
 
 ///|
@@ -21,12 +36,17 @@ priv enum Declaration {
 }
 
 ///|
-fn Declaration::all() -> Array[Declaration] {
+impl Vocab for Declaration with fn position() {
+  Declaration
+}
+
+///|
+impl Vocab for Declaration with fn all() {
   [Bpm, Delay, Master]
 }
 
 ///|
-fn Declaration::name(self : Declaration) -> String {
+impl Vocab for Declaration with fn name(self) {
   match self {
     Bpm => "bpm"
     Delay => "delay"
@@ -35,9 +55,7 @@ fn Declaration::name(self : Declaration) -> String {
 }
 
 ///|
-fn Declaration::parse(name : String) -> Declaration? {
-  lookup_by_name(Declaration::all(), Declaration::name, name)
-}
+extend Declaration with Vocab::{all}
 
 ///|
 /// A score's body that arranges sections, in place of a pattern.
@@ -46,21 +64,24 @@ priv enum Arrangement {
 }
 
 ///|
-fn Arrangement::all() -> Array[Arrangement] {
+impl Vocab for Arrangement with fn position() {
+  Arrangement
+}
+
+///|
+impl Vocab for Arrangement with fn all() {
   [Song]
 }
 
 ///|
-fn Arrangement::name(self : Arrangement) -> String {
+impl Vocab for Arrangement with fn name(self) {
   match self {
     Song => "song"
   }
 }
 
 ///|
-fn Arrangement::parse(name : String) -> Arrangement? {
-  lookup_by_name(Arrangement::all(), Arrangement::name, name)
-}
+extend Arrangement with Vocab::{all}
 
 ///|
 /// A call that writes a pattern: a quoted literal, silence, or a stack.
@@ -71,12 +92,17 @@ priv enum PatternCall {
 }
 
 ///|
-fn PatternCall::all() -> Array[PatternCall] {
+impl Vocab for PatternCall with fn position() {
+  Pattern
+}
+
+///|
+impl Vocab for PatternCall with fn all() {
   [Literal(Sound), Literal(Note), Literal(Chord), Silence, Stack]
 }
 
 ///|
-fn PatternCall::name(self : PatternCall) -> String {
+impl Vocab for PatternCall with fn name(self) {
   match self {
     Literal(Sound) => "s"
     Literal(Note) => "note"
@@ -87,17 +113,15 @@ fn PatternCall::name(self : PatternCall) -> String {
 }
 
 ///|
+extend PatternCall with Vocab::{all, name}
+
+///|
 /// How the call opens, for messages that list the calls.
 fn PatternCall::opening(self : PatternCall) -> String {
   match self {
     Silence => "silence()"
     Literal(_) | Stack => "\{self.name()}("
   }
-}
-
-///|
-fn PatternCall::parse(name : String) -> PatternCall? {
-  lookup_by_name(PatternCall::all(), PatternCall::name, name)
 }
 
 ///|
@@ -111,12 +135,17 @@ priv enum SongItem {
 }
 
 ///|
-fn SongItem::all() -> Array[SongItem] {
+impl Vocab for SongItem with fn position() {
+  SongItem
+}
+
+///|
+impl Vocab for SongItem with fn all() {
   [Bpm, Section, Part, PartId, Fill]
 }
 
 ///|
-fn SongItem::name(self : SongItem) -> String {
+impl Vocab for SongItem with fn name(self) {
   match self {
     Bpm => "bpm"
     Section => "section"
@@ -127,9 +156,7 @@ fn SongItem::name(self : SongItem) -> String {
 }
 
 ///|
-fn SongItem::parse(name : String) -> SongItem? {
-  SongItem::all().iter().find_first(item => item.name() == name)
-}
+extend SongItem with Vocab::{all, name}
 
 ///|
 /// A method after `song(…)`.
@@ -138,23 +165,24 @@ priv enum ArrangementMethod {
 }
 
 ///|
-fn ArrangementMethod::all() -> Array[ArrangementMethod] {
+impl Vocab for ArrangementMethod with fn position() {
+  AfterSong
+}
+
+///|
+impl Vocab for ArrangementMethod with fn all() {
   [Repeat]
 }
 
 ///|
-fn ArrangementMethod::name(self : ArrangementMethod) -> String {
+impl Vocab for ArrangementMethod with fn name(self) {
   match self {
     Repeat => "repeat"
   }
 }
 
 ///|
-fn ArrangementMethod::parse(name : String) -> ArrangementMethod? {
-  ArrangementMethod::all()
-  .iter()
-  .find_first(candidate => candidate.name() == name)
-}
+extend ArrangementMethod with Vocab::{all, name}
 
 ///|
 /// A pattern-to-pattern transform method, valid both after a pattern and as a
@@ -194,7 +222,12 @@ priv enum TransformMethod {
 }
 
 ///|
-fn TransformMethod::all() -> Array[TransformMethod] {
+impl Vocab for TransformMethod with fn position() {
+  Callback
+}
+
+///|
+impl Vocab for TransformMethod with fn all() {
   [
     Fast,
     Slow,
@@ -230,7 +263,7 @@ fn TransformMethod::all() -> Array[TransformMethod] {
 }
 
 ///|
-fn TransformMethod::name(self : TransformMethod) -> String {
+impl Vocab for TransformMethod with fn name(self) {
   match self {
     Fast => "fast"
     Slow => "slow"
@@ -266,11 +299,7 @@ fn TransformMethod::name(self : TransformMethod) -> String {
 }
 
 ///|
-fn TransformMethod::parse(name : String) -> TransformMethod? {
-  TransformMethod::all()
-  .iter()
-  .find_first(candidate => candidate.name() == name)
-}
+extend TransformMethod with Vocab::{all, name, signature}
 
 ///|
 /// A voicing constraint or voice-leading method on a chord progression.
@@ -308,7 +337,12 @@ priv enum Method {
 }
 
 ///|
-fn Method::all() -> Array[Method] {
+impl Vocab for Method with fn position() {
+  AfterPattern
+}
+
+///|
+impl Vocab for Method with fn all() {
   [
     ..TransformMethod::all().map(m => Method::Transform(m)),
     ..ChordMethod::all().map(m => Method::Chord(m)),
@@ -317,7 +351,7 @@ fn Method::all() -> Array[Method] {
 }
 
 ///|
-fn Method::name(self : Method) -> String {
+impl Vocab for Method with fn name(self) {
   match self {
     Transform(transform) => transform.name()
     Chord(chord) => chord.name()
@@ -326,9 +360,7 @@ fn Method::name(self : Method) -> String {
 }
 
 ///|
-fn Method::parse(name : String) -> Method? {
-  Method::all().iter().find_first(candidate => candidate.name() == name)
-}
+extend Method with Vocab::{all, name}
 
 ///|
 /// A method after a signal.
@@ -339,12 +371,17 @@ priv enum SignalMethod {
 }
 
 ///|
-fn SignalMethod::all() -> Array[SignalMethod] {
+impl Vocab for SignalMethod with fn position() {
+  AfterSignal
+}
+
+///|
+impl Vocab for SignalMethod with fn all() {
   [Range, Fast, Slow]
 }
 
 ///|
-fn SignalMethod::name(self : SignalMethod) -> String {
+impl Vocab for SignalMethod with fn name(self) {
   match self {
     Range => "range"
     Fast => "fast"
@@ -353,9 +390,7 @@ fn SignalMethod::name(self : SignalMethod) -> String {
 }
 
 ///|
-fn SignalMethod::parse(name : String) -> SignalMethod? {
-  SignalMethod::all().iter().find_first(candidate => candidate.name() == name)
-}
+extend SignalMethod with Vocab::{all, name}
 
 ///|
 /// One insertion, deletion, substitution, or adjacent transposition in an identifier.
@@ -405,9 +440,9 @@ fn method_hint(name : String, candidates : Array[String]) -> String? {
 /// stand where a binding's name is read.
 fn is_reserved_name(name : String) -> Bool {
   name == "let" ||
-  Declaration::parse(name) is Some(_) ||
-  Arrangement::parse(name) is Some(_) ||
-  PatternCall::parse(name) is Some(_)
+  (parse_vocab(name) : Declaration?) is Some(_) ||
+  (parse_vocab(name) : Arrangement?) is Some(_) ||
+  (parse_vocab(name) : PatternCall?) is Some(_)
 }
 
 ///|
@@ -422,13 +457,15 @@ fn or_list(items : Array[String]) -> String {
 }
 
 ///|
-/// The call at the cursor in the position whose calls `parse` names: an
+/// The call at the cursor in the position whose calls `C` names: an
 /// identifier naming one, directly followed by `(`. Consumes the name and
 /// the `(` only when it returns a call.
-fn[C] Parser::read_call(self : Parser, parse : (String) -> C?) -> C? {
+fn[C : Vocab] Parser::read_call(self : Parser) -> C? {
   let start = self.pos
   let name = self.read_ident()
-  if parse(name) is Some(call) && !self.at_end() && self.input[self.pos] == '(' {
+  if parse_vocab(name) is Some(call) &&
+    !self.at_end() &&
+    self.input[self.pos] == '(' {
     self.pos += 1
     Some(call)
   } else {
@@ -614,63 +651,16 @@ pub fn vocabulary(
       description: signal_shape_description(shape),
     }),
     calls: [
-      ..calls_for(
-        Declaration::all(),
-        Declaration,
-        Declaration::name,
-        Declaration::signature,
-      ),
-      ..calls_for(
-        Arrangement::all(),
-        Arrangement,
-        Arrangement::name,
-        Arrangement::signature,
-      ),
-      ..calls_for(
-        PatternCall::all(),
-        Pattern,
-        PatternCall::name,
-        PatternCall::signature,
-      ),
-      ..calls_for(
-        SongItem::all(),
-        SongItem,
-        SongItem::name,
-        SongItem::signature,
-      ),
-      ..calls_for(
-        ArrangementMethod::all(),
-        AfterSong,
-        ArrangementMethod::name,
-        ArrangementMethod::signature,
-      ),
-      ..calls_for(Method::all(), AfterPattern, Method::name, Method::signature),
-      ..calls_for(
-        TransformMethod::all(),
-        Callback,
-        TransformMethod::name,
-        TransformMethod::signature,
-      ),
-      ..calls_for(
-        SignalMethod::all(),
-        AfterSignal,
-        SignalMethod::name,
-        SignalMethod::signature,
-      ),
+      ..calls_for(Declaration::all()),
+      ..calls_for(Arrangement::all()),
+      ..calls_for(PatternCall::all()),
+      ..calls_for(SongItem::all()),
+      ..calls_for(ArrangementMethod::all()),
+      ..calls_for(Method::all()),
+      ..calls_for(TransformMethod::all()),
+      ..calls_for(SignalMethod::all()),
     ],
   }
-}
-
-///|
-fn[T] calls_for(
-  items : Array[T],
-  position : Position,
-  name_of : (T) -> String,
-  signature_of : (T) -> Signature,
-) -> Array[Call] {
-  [
-    for item in items => signature_of(item).call(name_of(item), position)
-  ]
 }
 
 ///|
@@ -714,7 +704,7 @@ fn Signature::call(
 }
 
 ///|
-fn Declaration::signature(self : Declaration) -> Signature {
+impl Vocab for Declaration with fn signature(self) {
   match self {
     Bpm =>
       signature("beats per minute, 4 beats per cycle; default 120", required=[
@@ -740,7 +730,7 @@ fn Declaration::signature(self : Declaration) -> Signature {
 }
 
 ///|
-fn Arrangement::signature(self : Arrangement) -> Signature {
+impl Vocab for Arrangement with fn signature(self) {
   match self {
     Song =>
       signature(
@@ -752,7 +742,7 @@ fn Arrangement::signature(self : Arrangement) -> Signature {
 }
 
 ///|
-fn PatternCall::signature(self : PatternCall) -> Signature {
+impl Vocab for PatternCall with fn signature(self) {
   match self {
     Literal(Sound) =>
       signature("sounds, each at its own pitch", required=[
@@ -773,7 +763,7 @@ fn PatternCall::signature(self : PatternCall) -> Signature {
 }
 
 ///|
-fn SongItem::signature(self : SongItem) -> Signature {
+impl Vocab for SongItem with fn signature(self) {
   match self {
     Bpm =>
       signature("the song's beats per minute", required=[
@@ -810,24 +800,14 @@ fn SongItem::signature(self : SongItem) -> Signature {
 }
 
 ///|
-fn ArrangementMethod::call(self : ArrangementMethod) -> Call {
-  self.signature().call(self.name(), AfterSong)
-}
-
-///|
-fn ArrangementMethod::signature(self : ArrangementMethod) -> Signature {
+impl Vocab for ArrangementMethod with fn signature(self) {
   match self {
     Repeat => signature("repeat an arranged song")
   }
 }
 
 ///|
-fn Method::call(self : Method) -> Call {
-  self.signature().call(self.name(), AfterPattern)
-}
-
-///|
-fn TransformMethod::signature(self : TransformMethod) -> Signature {
+impl Vocab for TransformMethod with fn signature(self) {
   let control = (description : String) => {
     signature(description, required=[argument("value", Control)])
   }
@@ -947,7 +927,7 @@ fn ChordMethod::signature(self : ChordMethod) -> Signature {
 }
 
 ///|
-fn Method::signature(self : Method) -> Signature {
+impl Vocab for Method with fn signature(self) {
   match self {
     Transform(transform) => transform.signature()
     Chord(chord) => chord.signature()
@@ -959,7 +939,7 @@ fn Method::signature(self : Method) -> Signature {
 }
 
 ///|
-fn SignalMethod::signature(self : SignalMethod) -> Signature {
+impl Vocab for SignalMethod with fn signature(self) {
   match self {
     Range =>
       signature("map 0→from, 1→to", required=[

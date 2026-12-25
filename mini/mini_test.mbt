@@ -2314,6 +2314,21 @@ fn sample(argument : @mini.Argument) -> String raise {
 }
 
 ///|
+/// `written_in_position` cannot tell these positions from others: `song(…)` is
+/// written like a pattern, and a transform parses in both of its positions.
+test "song and the pattern transforms name their positions" {
+  let positions = (name : String) => {
+    [
+      for call in @mini.vocabulary().calls if call.name == name => {
+        ToJson::to_json(call.position).stringify()
+      }
+    ]
+  }
+  assert_eq(positions("song"), ["\"arrangement\""])
+  assert_eq(positions("rev"), ["\"after-pattern\"", "\"callback\""])
+}
+
+///|
 test "every vocabulary call parses as it describes its arguments" {
   let param_spec = @sound.ControlSpec(
     "x",

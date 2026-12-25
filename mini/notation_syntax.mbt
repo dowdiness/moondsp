@@ -284,7 +284,8 @@ fn NotationCursor::reject_pitch_signal(
   let dot = probe.pos
   guard probe.next_is('.') else { return }
   probe.pos += 1
-  guard SignalMethod::parse(probe.read_ident()) is Some(_) && probe.next_is('(') else {
+  guard (parse_vocab(probe.read_ident()) : SignalMethod?) is Some(_) &&
+    probe.next_is('(') else {
     return
   }
   for shape in @score.SignalShape::all() {

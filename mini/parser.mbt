@@ -248,7 +248,7 @@ fn Parser::read_control_value(
     self.pos += 1
     let method_start = self.pos
     let name = self.read_ident()
-    guard SignalMethod::parse(name) is Some(signal_method) else {
+    guard (parse_vocab(name) : SignalMethod?) is Some(signal_method) else {
       let candidates = SignalMethod::all().map(SignalMethod::name)
       let hint = method_hint(name, candidates).unwrap_or_else(() => {
         "use " + or_list(candidates)

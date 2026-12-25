@@ -249,7 +249,7 @@ fn Parser::parse_syntax_primary(
     self.expect_close_paren(open_at)
     return inner
   }
-  match self.read_call(PatternCall::parse) {
+  match (self.read_call() : PatternCall?) {
     None => {
       let name = self.read_ident()
       guard !name.is_empty() else {
@@ -313,7 +313,7 @@ fn Parser::parse_method(
 ) -> MiniExprNode raise SourceProblem {
   let method_start = self.pos
   let name = self.read_ident()
-  guard Method::parse(name) is Some(called) else {
+  guard (parse_vocab(name) : Method?) is Some(called) else {
     if method_hint(name, Method::all().map(Method::name)) is Some(hint) {
       raise Mistake(method_start, "unknown method '\{name}'; \{hint}")
     }
@@ -356,7 +356,7 @@ fn Parser::parse_transform_chain(
     }
     let step_start = self.pos
     let name = self.read_ident()
-    guard TransformMethod::parse(name) is Some(called) else {
+    guard (parse_vocab(name) : TransformMethod?) is Some(called) else {
       raise Mistake(
         step_start,
         "\{calling_method}() expects a pattern transform; got '\{name}'",
