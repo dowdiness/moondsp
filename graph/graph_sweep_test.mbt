@@ -35,12 +35,12 @@ fn sweep_run(
 ///|
 test "a graph filters as the filter does, at its sample rate" {
   let rate = @dsp.SampleRate(44100.0)
-  for mode in [@dsp.BiquadMode::LowPass, HighPass, BandPass] {
+  for mode in [@dsp.FilterMode::LowPass, HighPass, BandPass] {
     for hz in [40.0, 900.0, 9000.0, 20000.0] {
       let runtime = @graph.PatchRuntime(
         (
           @graph.Patch::build(p => {
-            p.noise(seed=7U).biquad(mode~, cutoff_hz=hz, q=8.0)
+            p.noise(seed=7U).filter(mode~, cutoff_hz=hz, q=8.0)
           }) : @graph.Patch[SweepKey]),
         DspContext(sample_rate=rate, block_size=512),
       )
@@ -131,13 +131,13 @@ test "each side of a stereo signal goes through its own filter, new after a rese
 
 ///|
 test "a voice ends when the envelope that moves its filter reaches 0" {
-  for mode in [@dsp.BiquadMode::LowPass, HighPass, BandPass] {
+  for mode in [@dsp.FilterMode::LowPass, HighPass, BandPass] {
     for note in 0..<12 {
       let runtime = @graph.PatchRuntime(
         @graph.Patch::build(p => {
           let gate = p.gate(Strike)
           (p.saw(110.0 * @math.pow(2.0, note.to_double() / 12.0)) *
-          p.adsr(gate~, release=0.05)).biquad(
+          p.adsr(gate~, release=0.05)).filter(
             mode~,
             cutoff_hz=p.decay(gate~, time=0.05).gain(6000.0),
             q=0.7,

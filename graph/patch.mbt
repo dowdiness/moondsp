@@ -208,7 +208,7 @@ priv enum BuilderNodeSpec {
   Gain(Int32, Double)
   EnvelopeGain(Int32, Int32, Double)
   Decay(Double)
-  Biquad(Int32, BiquadMode, Int32, Double)
+  Filter(Int32, FilterMode, Int32, Double)
   Delay(Int32, Double, Double?, Double?)
   Clip(Int32, Double)
   Pan(Int32, Double)
@@ -248,7 +248,7 @@ pub struct Signal[K] {
 ///|
 /// A stereo (2-channel) signal reference inside `Patch::build_stereo`.
 /// Produced by `Signal::pan` and accepted by channel-preserving processors
-/// (`gain`, `biquad`/`lowpass`/`highpass`/`bandpass`, `delay`, `clip`), or
+/// (`gain`, `filter`/`lowpass`/`highpass`/`bandpass`, `delay`, `clip`), or
 /// summed back to mono via `mixdown`.
 pub struct StereoSignal[K] {
   priv builder : PatchBuilder[K]
@@ -477,8 +477,8 @@ fn materialize_indexed_node(
         level~,
       )
     Decay(time) => @model.DspNode::decay(time~)
-    Biquad(input, mode, cutoff, q) =>
-      @model.DspNode::biquad(
+    Filter(input, mode, cutoff, q) =>
+      @model.DspNode::filter(
         input=dense[input],
         mode~,
         cutoff=dense[cutoff],
@@ -995,7 +995,7 @@ pub fn[K] StereoSignal::shaped_by(
 fn[K] PatchBuilder::filter(
   self : PatchBuilder[K],
   input : Int32,
-  mode : BiquadMode,
+  mode : FilterMode,
   cutoff_hz : &FreqInput,
   q : &SettingInput,
 ) -> Int32? {
@@ -1003,18 +1003,18 @@ fn[K] PatchBuilder::filter(
     return None
   }
   let (q_v, q_b) = self.resolve_setting(q, 0.707)
-  let out = self.add_node(Biquad(input, mode, cutoff, q_v))
+  let out = self.add_node(Filter(input, mode, cutoff, q_v))
   self.attach_bind(out.id, Q, q_b)
   out.id
 }
 
 ///|
-/// Filter the signal through a biquad filter.
+/// Filter the signal.
 /// `cutoff_hz` takes a value, a `BoundParam` with a `default`, or a signal that
 /// moves it every sample; `q` defaults to `0.707`.
-pub fn[K] Signal::biquad(
+pub fn[K] Signal::filter(
   self : Signal[K],
-  mode~ : BiquadMode,
+  mode~ : FilterMode,
   cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
@@ -1023,33 +1023,33 @@ pub fn[K] Signal::biquad(
 }
 
 ///|
-/// Low-pass biquad filter (`q` defaults to `0.707`).
+/// Low-pass filter (`q` defaults to `0.707`).
 pub fn[K] Signal::lowpass(
   self : Signal[K],
   cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
-  self.biquad(mode=LowPass, cutoff_hz~, q~)
+  self.filter(mode=LowPass, cutoff_hz~, q~)
 }
 
 ///|
-/// High-pass biquad filter (`q` defaults to `0.707`).
+/// High-pass filter (`q` defaults to `0.707`).
 pub fn[K] Signal::highpass(
   self : Signal[K],
   cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
-  self.biquad(mode=HighPass, cutoff_hz~, q~)
+  self.filter(mode=HighPass, cutoff_hz~, q~)
 }
 
 ///|
-/// Band-pass biquad filter (`q` defaults to `0.707`).
+/// Band-pass filter (`q` defaults to `0.707`).
 pub fn[K] Signal::bandpass(
   self : Signal[K],
   cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
-  self.biquad(mode=BandPass, cutoff_hz~, q~)
+  self.filter(mode=BandPass, cutoff_hz~, q~)
 }
 
 ///|
@@ -1202,12 +1202,12 @@ pub fn[K] StereoSignal::gain(
 }
 
 ///|
-/// Filter both stereo channels through a matched biquad filter pair.
+/// Filter both stereo channels alike.
 /// `cutoff_hz` takes a value, a `BoundParam` with a `default`, or a signal that
 /// moves it every sample; `q` defaults to `0.707`.
-pub fn[K] StereoSignal::biquad(
+pub fn[K] StereoSignal::filter(
   self : StereoSignal[K],
-  mode~ : BiquadMode,
+  mode~ : FilterMode,
   cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
@@ -1216,33 +1216,33 @@ pub fn[K] StereoSignal::biquad(
 }
 
 ///|
-/// Stereo low-pass biquad filter (`q` defaults to `0.707`).
+/// Stereo low-pass filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::lowpass(
   self : StereoSignal[K],
   cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
-  self.biquad(mode=LowPass, cutoff_hz~, q~)
+  self.filter(mode=LowPass, cutoff_hz~, q~)
 }
 
 ///|
-/// Stereo high-pass biquad filter (`q` defaults to `0.707`).
+/// Stereo high-pass filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::highpass(
   self : StereoSignal[K],
   cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
-  self.biquad(mode=HighPass, cutoff_hz~, q~)
+  self.filter(mode=HighPass, cutoff_hz~, q~)
 }
 
 ///|
-/// Stereo band-pass biquad filter (`q` defaults to `0.707`).
+/// Stereo band-pass filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::bandpass(
   self : StereoSignal[K],
   cutoff_hz~ : &FreqInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
-  self.biquad(mode=BandPass, cutoff_hz~, q~)
+  self.filter(mode=BandPass, cutoff_hz~, q~)
 }
 
 ///|

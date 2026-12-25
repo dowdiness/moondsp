@@ -139,7 +139,7 @@ impl DspSym for Eval with fn output(self) {
 }
 
 ///|
-impl FilterSym for Eval with fn biquad(self, _mode, _cutoff, _q) {
+impl FilterSym for Eval with fn filter(self, _mode, _cutoff, _q) {
   self
 }
 

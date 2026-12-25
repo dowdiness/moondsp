@@ -21,7 +21,7 @@ pub struct CompiledGraph {
   /// source, which run sample by sample; empty without cycles.
   priv cycle_from : Int32
   priv cycle_until : Int32
-  /// Each tap's stateful channel history, matching `Biquad` and `Delay`.
+  /// Each tap's stateful channel history, matching `Filter` and `Delay`.
   priv tap_history : FixedArray[ChannelHistory]
   /// Each tap lane's last sample of the previous block.
   priv held : FixedArray[Float]
@@ -34,7 +34,7 @@ pub struct CompiledGraph {
   priv ext_right : AudioBuffer
   /// Current signal width published at each first lane (indexed by lane to
   /// match `lanes`), distinct from compiled capacity (`channels`) and stateful
-  /// history (`ChannelHistory` on `Biquad`, `Delay`, and `tap_history`):
+  /// history (`ChannelHistory` on `Filter`, `Delay`, and `tap_history`):
   /// - Capacity (`channels`) allocates one or two lanes at compile time.
   /// - Active width (`active`) is volatile per-run signal width; while Mono,
   ///   stateless stereo-capable nodes and feedback taps skip right-lane writes

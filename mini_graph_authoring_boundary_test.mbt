@@ -20,13 +20,13 @@ fn prepared_bd_graph_template(
   let template : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
     p
     .oscillator(p.constant(110.0), waveform=Sine)
-    .biquad(
-      mode=@moondsp.BiquadMode::LowPass,
+    .filter(
+      mode=@moondsp.FilterMode::LowPass,
       cutoff_hz=p.bind(LowpassCutoff, default=800.0),
       q=0.707,
     )
-    .biquad(
-      mode=@moondsp.BiquadMode::HighPass,
+    .filter(
+      mode=@moondsp.FilterMode::HighPass,
       cutoff_hz=p.bind(HighpassCutoff, default=20.0),
       q=0.707,
     )

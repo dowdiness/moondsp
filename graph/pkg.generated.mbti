@@ -222,9 +222,9 @@ pub struct Signal[K] {
   // private fields
 }
 pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
-pub fn[K] Signal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
 pub fn[K] Signal::clip(Self[K], &SettingInput) -> Self[K]
 pub fn[K] Signal::delay(Self[K], max_delay_s~ : Double, delay_s? : &SettingInput, feedback? : &SettingInput) -> Self[K]
+pub fn[K] Signal::filter(Self[K], mode~ : @dsp.FilterMode, cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
 pub fn[K] Signal::gain(Self[K], &SettingInput) -> Self[K]
 pub fn[K] Signal::highpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
 pub fn[K] Signal::lowpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
@@ -243,9 +243,9 @@ pub struct StereoSignal[K] {
   // private fields
 }
 pub fn[K] StereoSignal::bandpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
-pub fn[K] StereoSignal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::clip(Self[K], &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::delay(Self[K], max_delay_s~ : Double, delay_s? : &SettingInput, feedback? : &SettingInput) -> Self[K]
+pub fn[K] StereoSignal::filter(Self[K], mode~ : @dsp.FilterMode, cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::gain(Self[K], &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::highpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::lowpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]

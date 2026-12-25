@@ -565,13 +565,13 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
         release=b.bind(Release, default=0.3),
         gate=b.gate(Gate),
       )
-      let lpf = osc.biquad(
-        mode=@moondsp.BiquadMode::LowPass,
+      let lpf = osc.filter(
+        mode=@moondsp.FilterMode::LowPass,
         cutoff_hz=b.bind(LowpassCutoff, default=8000.0),
         q=b.bind(LowpassResonance, default=2.0),
       )
-      let hpf = lpf.biquad(
-        mode=@moondsp.BiquadMode::HighPass,
+      let hpf = lpf.filter(
+        mode=@moondsp.FilterMode::HighPass,
         cutoff_hz=b.bind(HighpassCutoff, default=20.0),
         q=b.bind(HighpassResonance, default=0.707),
       )

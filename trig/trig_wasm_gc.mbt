@@ -47,14 +47,14 @@ pub fn sine_of_turns(turns : Double) -> Double {
 
 ///|
 /// `sin(x)` for nonnegative angles up to one turn; shared by oscillators and
-/// biquads. Not general-purpose trigonometry.
+/// filters. Not general-purpose trigonometry.
 pub fn sin(x : Double) -> Double {
   trig_kernel(x, cosine=false)
 }
 
 ///|
 /// `cos(x)` for nonnegative angles up to one turn; shared by oscillators and
-/// biquads. Not general-purpose trigonometry.
+/// filters. Not general-purpose trigonometry.
 pub fn cos(x : Double) -> Double {
   trig_kernel(x, cosine=true)
 }

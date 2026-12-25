@@ -2,7 +2,7 @@
 /// Which part of the sound an `Svf` lets through. A band-pass is 1 at its cutoff,
 /// whatever the resonance.
 #derive(Eq)
-pub(all) enum BiquadMode {
+pub(all) enum FilterMode {
   LowPass
   HighPass
   BandPass

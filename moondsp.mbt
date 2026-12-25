@@ -66,7 +66,7 @@ pub using @dsp {
   // Enums
   type Waveform,
   type BandLimitedWaveform,
-  type BiquadMode,
+  type FilterMode,
   type EnvStage,
 
   // Tagless algebra traits

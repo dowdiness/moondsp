@@ -131,13 +131,6 @@ pub(all) enum BandLimitedWaveform {
   Pulse
 }
 
-#derive(Eq)
-pub(all) enum BiquadMode {
-  LowPass
-  HighPass
-  BandPass
-}
-
 #derive(Eq, @debug.Debug)
 pub struct Bpm {
   // private fields
@@ -245,6 +238,13 @@ pub fn FeedbackAmount::FeedbackAmount(Double) -> Self raise DspValueError
 pub fn FeedbackAmount::assume_valid(Double) -> Self
 pub fn FeedbackAmount::is_valid(Double) -> Bool
 pub fn FeedbackAmount::max() -> Double
+
+#derive(Eq)
+pub(all) enum FilterMode {
+  LowPass
+  HighPass
+  BandPass
+}
 
 pub struct FractionalDelayLine {
   // private fields
@@ -602,12 +602,12 @@ pub struct Svf {
 }
 pub fn Svf::Svf(cutoff~ : CutoffFrequency, q~ : QFactor) -> Self
 pub fn Svf::copy_state_from(Self, Self) -> Unit
-pub fn Svf::process_in_place(Self, MutArrayView[Float], mode~ : BiquadMode) -> Unit
+pub fn Svf::process_in_place(Self, MutArrayView[Float], mode~ : FilterMode) -> Unit
 pub fn Svf::reset(Self) -> Unit
 pub fn Svf::set_cutoff(Self, CutoffFrequency) -> Unit
 pub fn Svf::set_q(Self, QFactor) -> Unit
 pub fn Svf::tick(Self, Float) -> SvfOutputs
-pub fn Svf::tick_mode(Self, Float, BiquadMode) -> Float
+pub fn Svf::tick_mode(Self, Float, FilterMode) -> Float
 
 #derive(Eq, @debug.Debug)
 pub struct SvfOutputs {
@@ -647,7 +647,7 @@ pub(open) trait DspSym : ArithSym {
 }
 
 pub(open) trait FilterSym : DspSym {
-  fn biquad(Self, BiquadMode, Double, Double) -> Self
+  fn filter(Self, FilterMode, Self, Double) -> Self
 }
 
 pub trait OnePoleRate {

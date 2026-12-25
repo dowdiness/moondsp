@@ -21,7 +21,9 @@ pub(open) trait DspSym: ArithSym {
 
 ///|
 pub(open) trait FilterSym: DspSym {
-  fn biquad(Self, BiquadMode, Double, Double) -> Self
+  /// `filter(input, mode, cutoff_hz, q)`: the cutoff is a signal, as an
+  /// oscillator's frequency is.
+  fn filter(Self, FilterMode, Self, Double) -> Self
 }
 
 ///|

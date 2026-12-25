@@ -36,7 +36,7 @@ fn apply_mono_stage(
   match gen.next(4) {
     0 => sig.gain(gen.between(0.1, 2.0))
     1 =>
-      sig.biquad(
+      sig.filter(
         mode=match gen.next(3) {
           0 => LowPass
           1 => HighPass
@@ -59,7 +59,7 @@ fn apply_stereo_stage(
   match gen.next(4) {
     0 => sig.gain(gen.between(0.1, 2.0))
     1 =>
-      sig.biquad(
+      sig.filter(
         mode=match gen.next(3) {
           0 => LowPass
           1 => HighPass

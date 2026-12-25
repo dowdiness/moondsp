@@ -272,7 +272,7 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
       let patch : Patch[@control.Control] = Patch::build(p => {
         let filter = p
           .noise(seed~)
-          .biquad(mode=@dsp.BiquadMode::BandPass, cutoff_hz~, q=2.0)
+          .filter(mode=@dsp.FilterMode::BandPass, cutoff_hz~, q=2.0)
         let env = p.adsr(
           attack=0.001,
           decay=0.08,

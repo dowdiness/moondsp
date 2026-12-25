@@ -34,11 +34,11 @@ fn prop_waveform(seed : Int32) -> Waveform {
 const PROP_BIQUAD_MODE_COUNT : Int32 = 3
 
 ///|
-fn prop_biquad_mode(seed : Int32) -> BiquadMode {
+fn prop_filter_mode(seed : Int32) -> FilterMode {
   match prop_seed(seed) % PROP_BIQUAD_MODE_COUNT {
-    0 => BiquadMode::LowPass
-    1 => BiquadMode::HighPass
-    _ => BiquadMode::BandPass
+    0 => FilterMode::LowPass
+    1 => FilterMode::HighPass
+    _ => FilterMode::BandPass
   }
 }
 
@@ -76,8 +76,8 @@ fn gen_mono_graph(seed : Int32) -> @graph.Patch[Ctl] {
     if chain_bits / 4 % 2 >= 1 {
       let cutoff = 200.0 + (s % 4000).to_double()
       let q = 0.5 + (s % 10).to_double() * 0.1
-      sig = sig.biquad(
-        mode=prop_biquad_mode(s / 3),
+      sig = sig.filter(
+        mode=prop_filter_mode(s / 3),
         cutoff_hz=p.bind(Ctl::Param("filter", Value), default=cutoff),
         q=p.bind(Ctl::Param("filter", Q), default=q),
       )
@@ -138,8 +138,8 @@ fn gen_stereo_graph(seed : Int32) -> @graph.Patch[Ctl] {
     if stereo_bits / 4 % 2 >= 1 {
       let cutoff = 200.0 + (s % 4000).to_double()
       let q = 0.5 + (s % 10).to_double() * 0.1
-      sig = sig.biquad(
-        mode=prop_biquad_mode(s / 3),
+      sig = sig.filter(
+        mode=prop_filter_mode(s / 3),
         cutoff_hz=p.bind(Ctl::Param("stereo_filter", Value), default=cutoff),
         q=p.bind(Ctl::Param("stereo_filter", Q), default=q),
       )
@@ -227,7 +227,7 @@ fn gen_mono_feedback_graph(seed : Int32) -> @graph.Patch[Ctl] {
         1 => {
           let cutoff = 500.0 + (s % 3000).to_double()
           let q = 0.5 + (s % 10).to_double() * 0.1
-          sum.biquad(mode=prop_biquad_mode(s / 3), cutoff_hz=cutoff, q~)
+          sum.filter(mode=prop_filter_mode(s / 3), cutoff_hz=cutoff, q~)
         }
         _ => {
           let max_samples = 4 + s % 60

@@ -490,7 +490,7 @@ test "compiled stereo graph applies batched control frames" {
 }
 
 ///|
-test "compiled stereo graph stereo biquad retune changes output" {
+test "compiled stereo graph stereo filter retune changes output" {
   let context = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(GRAPH_STEREO_SAMPLE_RATE),
     block_size=GRAPH_STEREO_BLOCK_SIZE,
@@ -499,7 +499,7 @@ test "compiled stereo graph stereo biquad retune changes output" {
     p
     .oscillator(p.constant(GRAPH_STEREO_FREQ), waveform=Triangle)
     .pan(GRAPH_STEREO_CENTER)
-    .biquad(
+    .filter(
       mode=LowPass,
       cutoff_hz=p.bind(
         Param("filter", @moondsp.NodeParam::Value),
@@ -1183,7 +1183,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
       release=GRAPH_VOICE_RELEASE,
     )
     (osc * env)
-    .biquad(mode=LowPass, cutoff_hz=GRAPH_VOICE_CUTOFF, q=GRAPH_VOICE_Q)
+    .filter(mode=LowPass, cutoff_hz=GRAPH_VOICE_CUTOFF, q=GRAPH_VOICE_Q)
     .gain(
       p.bind(Param("gain", @moondsp.NodeParam::Gain), default=GRAPH_VOICE_GAIN),
     )
@@ -1286,7 +1286,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
       release=GRAPH_VOICE_RELEASE,
     )
     (osc * env)
-    .biquad(mode=LowPass, cutoff_hz=GRAPH_VOICE_CUTOFF, q=GRAPH_VOICE_Q)
+    .filter(mode=LowPass, cutoff_hz=GRAPH_VOICE_CUTOFF, q=GRAPH_VOICE_Q)
     .gain(
       p.bind(Param("gain", @moondsp.NodeParam::Gain), default=GRAPH_VOICE_GAIN),
     )
@@ -1366,7 +1366,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
 }
 
 ///|
-test "compiled graph multi-source path responds to runtime biquad retune" {
+test "compiled graph multi-source path responds to runtime filter retune" {
   let context = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(GRAPH_MULTI_SOURCE_SAMPLE_RATE),
     block_size=GRAPH_MULTI_SOURCE_BLOCK_SIZE,
@@ -1380,7 +1380,7 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
       .noise(seed=GRAPH_MULTI_SOURCE_NOISE_SEED)
       .gain(GRAPH_MULTI_SOURCE_NOISE_GAIN)
     (osc + noise)
-    .biquad(
+    .filter(
       mode=LowPass,
       cutoff_hz=p.bind(
         Param("filter", @moondsp.NodeParam::Value),
@@ -1475,7 +1475,7 @@ test "compiled graph runtime high-pass retune changes output directionally" {
   let patch : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
     p
     .oscillator(p.constant(GRAPH_HIGHPASS_FREQ), waveform=Sine)
-    .biquad(
+    .filter(
       mode=HighPass,
       cutoff_hz=p.bind(
         Param("filter", @moondsp.NodeParam::Value),
@@ -1546,7 +1546,7 @@ test "compiled graph runtime band-pass retune changes output" {
   let patch : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
     p
     .oscillator(p.constant(GRAPH_BANDPASS_FREQ), waveform=Sine)
-    .biquad(
+    .filter(
       mode=BandPass,
       cutoff_hz=p.bind(
         Param("filter", @moondsp.NodeParam::Value),

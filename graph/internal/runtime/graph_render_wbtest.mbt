@@ -163,7 +163,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
       1 | 2 => {
         let input = any()
         (
-          DspNode::biquad(
+          DspNode::filter(
             input~,
             mode=match self.next(3) {
               0 => LowPass

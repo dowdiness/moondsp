@@ -175,7 +175,7 @@ test "compiled dsp applies adsr envelope through multiply" {
 }
 
 ///|
-test "compiled dsp applies low-pass biquad in graph" {
+test "compiled dsp applies low-pass filter in graph" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,

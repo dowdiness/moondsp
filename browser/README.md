@@ -124,7 +124,7 @@ deliberately narrow:
 - `oscillator` with `sine`, `saw`, `square`, or `triangle` and a finite
   frequency (or parameter reference);
 - `adsr` with `attack`, `decay`, `release` in seconds and a `sustain` level (or parameter references);
-- `biquad` with `input`, `mode` (`lowpass`, `highpass`, `bandpass`), `cutoff`, `q` (or parameter references);
+- `filter` with `input`, `mode` (`lowpass`, `highpass`, `bandpass`), `cutoff`, `q` (or parameter references);
 - `mul` with `input0` and `input1`;
 - `gain` with an input index and finite linear gain (or parameter reference);
 - one terminal `output` node with an input index;

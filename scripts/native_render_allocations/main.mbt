@@ -489,10 +489,10 @@ fn probe_voice_parts() -> Double {
     @dsp.CutoffFrequency::nearest_hz(2400.0, period=1.0 / 48000.0),
   ]
   let qs = [@dsp.QFactor::assume_valid(0.707), @dsp.QFactor::assume_valid(2.0)]
-  let biquad_modes = [
-    @dsp.BiquadMode::LowPass,
-    @dsp.BiquadMode::HighPass,
-    @dsp.BiquadMode::BandPass,
+  let filter_modes = [
+    @dsp.FilterMode::LowPass,
+    @dsp.FilterMode::HighPass,
+    @dsp.FilterMode::BandPass,
   ]
   let swept = @dsp.Svf(cutoff=cutoffs[0], q=qs[0])
   let struck = @dsp.Decay(time=decays[0])
@@ -534,7 +534,7 @@ fn probe_voice_parts() -> Double {
           period=1.0 / 48000.0,
         ),
       )
-      sum = sum + swept.tick_mode(level, biquad_modes[b % 3]).to_double()
+      sum = sum + swept.tick_mode(level, filter_modes[b % 3]).to_double()
       let modulation = modulator.tick_sine(
         step=@dsp.PhaseStep::from_float_turns(ramp.tick()),
       )

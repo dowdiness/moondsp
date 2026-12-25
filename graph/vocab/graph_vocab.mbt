@@ -7,7 +7,7 @@ pub(all) enum NodeKind {
   Noise
   Adsr
   Decay
-  Biquad
+  Filter
   Delay
   Gain
   Mul

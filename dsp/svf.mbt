@@ -200,7 +200,7 @@ pub fn Svf::tick(self : Svf, sample : Float) -> SvfOutputs {
 
 ///|
 /// `tick`, returning only the output of `mode`.
-pub fn Svf::tick_mode(self : Svf, sample : Float, mode : BiquadMode) -> Float {
+pub fn Svf::tick_mode(self : Svf, sample : Float, mode : FilterMode) -> Float {
   self.advance(sample)
   match mode {
     LowPass => self.low
@@ -214,7 +214,7 @@ pub fn Svf::tick_mode(self : Svf, sample : Float, mode : BiquadMode) -> Float {
 pub fn Svf::process_in_place(
   self : Svf,
   buffer : MutArrayView[Float],
-  mode~ : BiquadMode,
+  mode~ : FilterMode,
 ) -> Unit {
   for index in 0..<buffer.length() {
     buffer[index] = self.tick_mode(buffer[index], mode)

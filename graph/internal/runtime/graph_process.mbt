@@ -180,14 +180,14 @@ fn CompiledNode::run(
     }
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
     Decay(decay~) => decay_run(decay, lanes[out], from, until)
-    Biquad(input~, cutoff~, period~, mode~, filters~, ..) as node => {
+    Filter(input~, cutoff~, period~, mode~, filters~, ..) as node => {
       let next = node.history.observe(active[input])
       if node.history is Shared && next is Independent {
         filters[1].copy_state_from(filters[0])
       }
       node.history = next
       active[out] = next.width()
-      biquad_run(
+      filter_run(
         filters[0],
         mode,
         lanes[input],
@@ -198,7 +198,7 @@ fn CompiledNode::run(
         period,
       )
       if next is Independent {
-        biquad_run(
+        filter_run(
           filters[1],
           mode,
           lanes[right_lane(active, input)],
@@ -428,9 +428,9 @@ fn decay_run(
 }
 
 ///|
-fn biquad_run(
+fn filter_run(
   filter : @dsp.Svf,
-  mode : @dsp.BiquadMode,
+  mode : @dsp.FilterMode,
   input : AudioBuffer,
   cutoff_hz : AudioBuffer,
   output : AudioBuffer,

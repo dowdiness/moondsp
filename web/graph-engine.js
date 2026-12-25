@@ -117,7 +117,7 @@ export function Patch(params, build) {
   const filter = (input, mode, options) => {
     const { cutoffHz, q } = optionsRecord(options, 'Filter options must be an object with cutoffHz and q');
     return add({
-      type: 'biquad',
+      type: 'filter',
       input: index(input),
       mode,
       cutoff: scalar(cutoffHz),

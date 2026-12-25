@@ -107,7 +107,7 @@ perform browser admission.
   supplies the graph; it is not a demo preset.
 - A scalar field may be a finite number or an exact reference
   `{ param: "name" }`. References are supported for oscillator `frequency`,
-  gain `gain`, biquad `cutoff`/`q`, and ADSR `attack`/`decay`/`sustain`/
+  gain `gain`, filter `cutoff`/`q`, and ADSR `attack`/`decay`/`sustain`/
   `release`. Every declared name must be referenced by at least one supported
   scalar field, every reference must name a declared parameter, and malformed,
   unknown, unused, or orphan declarations reject mounting with
@@ -119,7 +119,7 @@ perform browser admission.
   `gain` (linear multiplier, not dB).
 - `adsr`: required `attack`, `decay`, `sustain`, and `release`. Times
   are seconds and sustain is a linear level. It starts with a closed gate.
-- `biquad`: required integer `input`, `mode` (`lowpass`, `highpass`, or
+- `filter`: required integer `input`, `mode` (`lowpass`, `highpass`, or
   `bandpass`), `cutoff` in Hz, and `q`. A cutoff outside 10 Hz to 0.49 of
   the sample rate plays at the nearest end.
 - `mul`: required integer `input0` and `input1`; multiply an audio source by an

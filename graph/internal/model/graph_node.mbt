@@ -33,7 +33,7 @@ pub(all) enum DspNode[I] {
   /// A level that falls from 1, whatever the length of the note.
   Decay(time~ : Double)
   /// A filter at the cutoff, in Hz, that node `cutoff` gives.
-  Biquad(input~ : I, mode~ : BiquadMode, cutoff~ : I, q~ : Double)
+  Filter(input~ : I, mode~ : FilterMode, cutoff~ : I, q~ : Double)
   Delay(
     input~ : I,
     max_delay~ : Double,
@@ -99,8 +99,8 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       same_value(release, other_release)
     (Decay(time~), Decay(time=other_time)) => same_value(time, other_time)
     (
-      Biquad(input~, mode~, cutoff~, q~),
-      Biquad(input=other_input, mode=other_mode, cutoff=other_cutoff, q=other_q),
+      Filter(input~, mode~, cutoff~, q~),
+      Filter(input=other_input, mode=other_mode, cutoff=other_cutoff, q=other_q),
     ) =>
       input == other_input &&
       mode == other_mode &&
@@ -169,7 +169,7 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     ExternalInput(_) => ExternalInput
     Adsr(_) => Adsr
     Decay(_) => Decay
-    Biquad(_) => Biquad
+    Filter(_) => Filter
     Delay(_) => Delay
     Gain(_) => Gain
     Mul(_) => Mul
@@ -210,7 +210,7 @@ pub fn[I] DspNode::each_input(
         f(Input1, second)
       }
     }
-    Biquad(input~, cutoff~, ..) => {
+    Filter(input~, cutoff~, ..) => {
       f(Input0, input)
       f(Input1, cutoff)
     }
@@ -240,9 +240,9 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
       SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~)
     Decay(time~) => Decay(time~)
-    Biquad(input~, mode~, cutoff~, q~) => {
+    Filter(input~, mode~, cutoff~, q~) => {
       let input = f(input)
-      Biquad(input~, mode~, cutoff=f(cutoff), q~)
+      Filter(input~, mode~, cutoff=f(cutoff), q~)
     }
     Oscillator(input~, waveform~, phase~) => {
       let input = f(input)
@@ -334,13 +334,13 @@ pub fn[I] DspNode::decay(time~ : Double) -> DspNode[I] {
 
 ///|
 /// Create a filter node that reads its cutoff in Hz from node `cutoff`.
-pub fn[I] DspNode::biquad(
+pub fn[I] DspNode::filter(
   input~ : I,
-  mode~ : BiquadMode,
+  mode~ : FilterMode,
   cutoff~ : I,
   q~ : Double,
 ) -> DspNode[I] {
-  Biquad(input~, mode~, cutoff~, q~)
+  Filter(input~, mode~, cutoff~, q~)
 }
 
 ///|
@@ -457,7 +457,7 @@ pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
     (Adsr(sustain~, ..), Sustain) => Some(sustain)
     (Adsr(release~, ..), Release) => Some(release)
     (Decay(time~), Decay) => Some(time)
-    (Biquad(q~, ..), Q) => Some(q)
+    (Filter(q~, ..), Q) => Some(q)
     (Delay(delay_time~, ..), DelayTime) => Some(delay_time)
     (Delay(feedback~, ..), Feedback) => Some(feedback)
     (Gain(amount~, ..), Gain) => Some(amount)
@@ -492,8 +492,8 @@ pub fn[I] with_param(
     (Adsr(attack~, decay~, sustain~, ..), Release) =>
       Adsr(attack~, decay~, sustain~, release=value)
     (Decay(_), Decay) => Decay(time=value)
-    (Biquad(input~, mode~, cutoff~, ..), Q) =>
-      Biquad(input~, mode~, cutoff~, q=value)
+    (Filter(input~, mode~, cutoff~, ..), Q) =>
+      Filter(input~, mode~, cutoff~, q=value)
     (Delay(input~, max_delay~, feedback~, ..), DelayTime) =>
       Delay(input~, max_delay~, delay_time=value, feedback~)
     (Delay(input~, max_delay~, delay_time~, ..), Feedback) =>
@@ -641,7 +641,7 @@ pub fn mark_reachable(
 /// Statically classify the evaluation rate of each node in `nodes`.
 /// Nodes participating in a feedback cycle (reading an input at index >= self)
 /// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`, `Decay`,
-/// `SamplePlayer`, `Biquad`, `Delay`) are `AudioRate`; `Param` is `ControlRate`;
+/// `SamplePlayer`, `Filter`, `Delay`) are `AudioRate`; `Param` is `ControlRate`;
 /// `Constant` is `Constant`; stateless combinators inherit the join of their
 /// inputs' rates.
 pub fn classify_rates(
@@ -666,7 +666,7 @@ pub fn classify_rates(
       | Adsr(_)
       | Decay(_)
       | SamplePlayer(_)
-      | Biquad(_)
+      | Filter(_)
       | Delay(_) => SignalRate::AudioRate
       Gain(input~, envelope=None, ..)
       | Clip(input~, ..)

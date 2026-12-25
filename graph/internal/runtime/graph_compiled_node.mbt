@@ -51,11 +51,11 @@ priv enum CompiledNode {
   Adsr(env~ : Adsr)
   Decay(decay~ : @dsp.Decay)
   /// One filter per channel. `period` is the length of a sample in seconds.
-  Biquad(
+  Filter(
     input~ : Int32,
     cutoff~ : Int32,
     period~ : Float,
-    mode~ : @dsp.BiquadMode,
+    mode~ : @dsp.FilterMode,
     channels~ : Channels,
     mut history~ : ChannelHistory,
     filters~ : FixedArray[@dsp.Svf],
@@ -147,12 +147,12 @@ fn compile_node(
           time=@dsp.StageTime::assume_valid_seconds(time, sample_rate),
         ),
       )
-    Biquad(mode~, q~, ..) => {
+    Filter(mode~, q~, ..) => {
       let q = @dsp.QFactor::assume_valid(q)
       // The first sample brings the cutoff.
       let period = Float::from_double(1.0 / sample_rate.hz())
       let cutoff = @dsp.CutoffFrequency::nearest_hz(0.0, period~)
-      Biquad(
+      Filter(
         input=lanes[0],
         cutoff=lanes[1],
         period~,
@@ -262,7 +262,7 @@ fn CompiledNode::assign(
       env.set_release(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
     (Decay(decay~), Decay) =>
       decay.set_time(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
-    (Biquad(channels~, filters~, ..), Q) => {
+    (Filter(channels~, filters~, ..), Q) => {
       let q = @dsp.QFactor::assume_valid(value)
       filters[0].set_q(q)
       if channels is Stereo {
@@ -345,7 +345,7 @@ fn CompiledNode::reset(
     SamplePlayer(player~, ..) => player.reset()
     Adsr(env~) => env.reset()
     Decay(decay~) => decay.reset()
-    Biquad(filters~, ..) as node => {
+    Filter(filters~, ..) as node => {
       // The right filter takes the left one's state when it starts.
       node.history = Shared
       filters[0].reset()

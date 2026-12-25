@@ -78,7 +78,7 @@ test "a filter respects slice length and leaves tail untouched" {
 /// The response of a second-order filter by the formulas of the Audio EQ
 /// Cookbook, in `Double`.
 fn cookbook_response(
-  mode : @dsp.BiquadMode,
+  mode : @dsp.FilterMode,
   turns : Double,
   q : Double,
   input : Array[Float],

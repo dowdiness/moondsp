@@ -13,11 +13,11 @@ priv enum ParamNodeShape {
   PStereoMixDown
   PMonoGain
   PMonoClip
-  PMonoBiquad
+  PMonoFilter
   PMonoDelay(Double)
   PStereoGain
   PStereoClip
-  PStereoBiquad
+  PStereoFilter
   PStereoDelay(Double)
 }
 
@@ -79,14 +79,14 @@ fn keeping_cases(stereo : Bool) -> Array[ParamCase] {
       },
     },
     {
-      kind: Biquad,
+      kind: Filter,
       stereo,
       gated: false,
       params: [(Q, 0.3, 5.0)],
       shape: if stereo {
-        PStereoBiquad
+        PStereoFilter
       } else {
-        PMonoBiquad
+        PMonoFilter
       },
     },
     delay_case(stereo, 0.01),
@@ -279,7 +279,7 @@ fn[K] build_mono_param_node(
     PStereoMixDown => wide.mixdown()
     PMonoGain => src.gain(s(Gain))
     PMonoClip => src.clip(s(Threshold))
-    PMonoBiquad => src.lowpass(cutoff_hz=1000.0, q=s(Q))
+    PMonoFilter => src.lowpass(cutoff_hz=1000.0, q=s(Q))
     PDecay => p.decay(gate?, time=s(Decay))
     PMonoDelay(max_delay) =>
       src.delay(
@@ -314,7 +314,7 @@ fn[K] build_stereo_param_node(
       )
     PStereoGain => wide.gain(s(Gain))
     PStereoClip => wide.clip(s(Threshold))
-    PStereoBiquad => wide.lowpass(cutoff_hz=1000.0, q=s(Q))
+    PStereoFilter => wide.lowpass(cutoff_hz=1000.0, q=s(Q))
     PStereoDelay(max_delay) =>
       wide.delay(
         max_delay_s=max_delay,
