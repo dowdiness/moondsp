@@ -1189,3 +1189,136 @@ test "ScoreVM: DAG memoization, extended budgets, and worst-case static cost" {
   )
   assert_eq(song_rate4.static_cost_per_cycle, 16)
 }
+
+///|
+test "ScoreVM: compiler normalization and Sequence/Weighted slot-narrowing parity" {
+  let bd = play_expr("bd")
+  let sd = play_expr("sd")
+  let hh = play_expr("hh")
+  let silent = PatternExpr(Combine(Silence))
+  let two = @pattern.TimeScale(@time.Rational::from_int(2))
+  let three_halves = @pattern.TimeScale(@time.Rational(3L, 2L))
+
+  // 1. Adjacent Scale fusion cancels inverse scales back to the leaf instruction.
+  let cancelled = PatternExpr(
+    Combine(Slow(PatternExpr(Combine(Fast(bd, two))), two)),
+  )
+  let cancelled_prog = ScoreProgram::compile_expr(cancelled)
+  assert_true(
+    cancelled_prog.mode is Loop(root) &&
+    cancelled_prog.instructions[root.0] is Play(..),
+  )
+  assert_vm_parity_multiset(cancelled, span_cycles(0, 2), label="scale_cancel")
+
+  // 2. Nested Stack flattening + Silence absorption collapses to one flat Stack.
+  let nested_stack = PatternExpr(
+    Combine(
+      Stack([
+        PatternExpr(Combine(Stack([bd, silent]))),
+        PatternExpr(Combine(Fast(silent, two))),
+        PatternExpr(Combine(Stack([sd, hh]))),
+      ]),
+    ),
+  )
+  let stack_prog = ScoreProgram::compile_expr(nested_stack)
+  assert_true(
+    stack_prog.mode is Loop(root) &&
+    stack_prog.instructions[root.0] is Stack(count=3, ..),
+  )
+  assert_vm_parity_multiset(nested_stack, span_cycles(0, 2), label="flat_stack")
+
+  // 3. Weighted with uniform weights lowers to Sequence, and unequal weights
+  //    match snapshot across narrow audio-block and exact slot-boundary spans.
+  let uniform_weighted = PatternExpr(
+    Combine(Weighted(@pattern.WeightedSlots([(bd, 3), (silent, 3), (sd, 3)]))),
+  )
+  let uniform_prog = ScoreProgram::compile_expr(uniform_weighted)
+  assert_true(
+    uniform_prog.mode is Loop(root) &&
+    uniform_prog.instructions[root.0] is Sequence(count=3, ..),
+  )
+  let unequal_weighted = PatternExpr(
+    Combine(
+      Weighted(
+        @pattern.WeightedSlots([
+          (bd, 2),
+          (silent, 1),
+          (sd, 3),
+          (hh, 1),
+          (PatternExpr(Combine(Fast(bd, three_halves))), 2),
+        ]),
+      ),
+    ),
+  )
+  let rev_weighted = PatternExpr(Combine(Reverse(unequal_weighted)))
+  let modulated_weighted = PatternExpr(
+    ModulateControl(
+      unequal_weighted,
+      Combine(
+        Weighted(
+          @pattern.WeightedSlots([
+            (Leaf(Value(0.25)), 2),
+            (Leaf(Value(0.75)), 3),
+            (Leaf(Value(1.0)), 1),
+          ]),
+        ),
+      ),
+      Common(Gain),
+    ),
+  )
+  let spans = [
+    span_cycles(0, 2),
+    @time.Span(@time.Rational(17L, 90L), @time.Rational(18L, 90L)),
+    @time.Span(@time.Rational(2L, 9L), @time.Rational(3L, 9L)),
+    @time.Span(@time.Rational(1L, 3L), @time.Rational(2L, 3L)),
+  ]
+  for span in spans {
+    assert_vm_parity_multiset(uniform_weighted, span, label="uniform_weighted")
+    assert_vm_parity_multiset(unequal_weighted, span, label="unequal_weighted")
+    assert_vm_parity_multiset(rev_weighted, span, label="rev_weighted")
+    assert_vm_parity_multiset(
+      modulated_weighted,
+      span,
+      label="modulated_weighted",
+    )
+  }
+}
+
+///|
+test "ScoreVM: Scramble/Euclid narrow-window and lazy Degrade seed parity" {
+  let base = seq_expr([
+    play_expr("bd", pitch=60.0),
+    play_expr("sd", pitch=62.0),
+    play_expr("hh", pitch=64.0),
+    play_expr("cp", pitch=67.0),
+  ])
+  let scramble = PatternExpr(
+    Combine(
+      Scramble(
+        base,
+        @pattern.Scramble(16, probability=@pattern.Probability(0.7), seed=42),
+      ),
+    ),
+  )
+  let euclid = PatternExpr(
+    Combine(
+      Euclid(base, @rhythm.Rhythm::euclid(pulses=7, steps=16, rotation=3)),
+    ),
+  )
+  let degraded_stack = PatternExpr(
+    Combine(
+      Degrade(stack_expr([scramble, euclid]), @pattern.Probability(0.45), None),
+    ),
+  )
+  let spans = [
+    span_cycles(0, 2),
+    @time.Span(@time.Rational(17L, 90L), @time.Rational(18L, 90L)),
+    @time.Span(@time.Rational(3L, 16L), @time.Rational(4L, 16L)),
+    @time.Span(@time.Rational(5L, 16L), @time.Rational(9L, 16L)),
+  ]
+  for span in spans {
+    assert_vm_parity_multiset(scramble, span, label="scramble_narrow")
+    assert_vm_parity_multiset(euclid, span, label="euclid_narrow")
+    assert_vm_parity_multiset(degraded_stack, span, label="degraded_stack")
+  }
+}

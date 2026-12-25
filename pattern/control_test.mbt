@@ -159,3 +159,23 @@ test "controls of different instruments are different content" {
   assert_true(select(1).same_content(select(1)))
   assert_false(select(1).same_content(select(2)))
 }
+
+///|
+test "ControlMap::from_iter handles empty, multi-key, and last-wins overrides" {
+  let empty = @pattern.ControlMap::from_iter([].iter())
+  @debug.assert_eq(empty, @pattern.ControlMap::empty())
+  @debug.assert_eq(empty.entries().length(), 0)
+
+  let built = @pattern.ControlMap::from_iter(
+    [
+      (@control.Control::Gain, 0.5),
+      (@control.Control::Pan, -0.25),
+      (@control.Control::LowpassCutoff, 1200.0),
+      (@control.Control::Gain, 0.9),
+    ].iter(),
+  )
+  @debug.assert_eq(built.entries().length(), 3)
+  @debug.assert_eq(built.get(Gain), Some(0.9))
+  @debug.assert_eq(built.get(Pan), Some(-0.25))
+  @debug.assert_eq(built.get(LowpassCutoff), Some(1200.0))
+}

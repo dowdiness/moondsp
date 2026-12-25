@@ -196,3 +196,61 @@ fn seed_structure(
       )
   }
 }
+
+///|
+fn seed_control_input(
+  control : ScoreControl,
+  input : ControlInput,
+) -> @identity.ContentSeed {
+  match input {
+    Value(val) => seed_control_value(control, val)
+    Signal(shape, low~, high~, rate~) =>
+      seed_signal_leaf(control, shape, low, high, rate)
+  }
+}
+
+///|
+/// Memoized O(V + E) content seed for a `PatternExpr`, invoked lazily only when
+/// compiling an active `Degrade` instruction.
+fn PatternExpr::content_seed(
+  self : PatternExpr,
+  memo : Map[PatternExpr, @identity.ContentSeed],
+) -> @identity.ContentSeed {
+  if memo.get(self) is Some(cached) {
+    return cached
+  }
+  let seed = match self.kind {
+    Combine(structure) =>
+      seed_structure(structure.map(child => child.content_seed(memo)))
+    Play(note) => seed_note(note)
+    Chord(_, notes) => seed_chord(notes)
+    Reference(_, child, ..) => child.content_seed(memo)
+    Jux(base, changed) =>
+      seed_jux(base.content_seed(memo), changed.content_seed(memo))
+    Instruments(base, voices) =>
+      seed_instruments(
+        base.content_seed(memo),
+        voices.fold(combine=seed_structure, leaf=seed_voice_leaf),
+      )
+    Slice(base, indices, slice_count) =>
+      seed_slice(
+        base.content_seed(memo),
+        indices.fold(combine=seed_structure, leaf=index => {
+          seed_slice_leaf(slice_count, index)
+        }),
+        slice_count,
+      )
+    SetControl(child, control, value) =>
+      seed_set_control(child.content_seed(memo), control, value)
+    ModulateControl(base, values, control) =>
+      seed_modulate_control(
+        base.content_seed(memo),
+        values.fold(combine=seed_structure, leaf=input => {
+          seed_control_input(control, input)
+        }),
+        control,
+      )
+  }
+  memo[self] = seed
+  seed
+}

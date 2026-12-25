@@ -384,9 +384,19 @@ priv enum Instruction {
   ControlValue(slot~ : ControlSlot, value~ : Double)
   ControlSignal(slot~ : ControlSlot, bus~ : BusId)
   SliceIndex(begin~ : Double, end~ : Double)
-  Weighted(start~ : Int32, count~ : Int32, total_weight~ : Int32)
+  Sequence(start~ : Int32, count~ : Int32)
+  Weighted(
+    start~ : Int32,
+    weight_start~ : Int32,
+    count~ : Int32,
+    total_weight~ : Int32,
+  )
   Stack(start~ : Int32, count~ : Int32)
-  Scale(child~ : InstructionId, factor~ : @time.Rational)
+  Scale(
+    child~ : InstructionId,
+    factor~ : @time.Rational,
+    inverse~ : @time.Rational,
+  )
   Reverse(child~ : InstructionId)
   Iter(child~ : InstructionId, cycles~ : Int64)
   LoopCycle(child~ : InstructionId, start~ : Int64, cycles~ : Int64)
@@ -504,7 +514,7 @@ priv enum ProgramMode {
 pub struct ScoreProgram {
   priv instructions : ReadOnlyArray[Instruction]
   priv children : ReadOnlyArray[InstructionId]
-  priv weights : ReadOnlyArray[Int32]
+  priv cumulative_weights : ReadOnlyArray[Int32]
   priv sounds : ReadOnlyArray[@sound.Sound]
   priv control_keys : ReadOnlyArray[@control.Control]
   buses : ReadOnlyArray[SignalBus]
@@ -794,13 +804,20 @@ pub fn BufferedEvent::to_event(
   program : ScoreProgram,
 ) -> EvaluatedEvent {
   let header = self.buffer.headers[self.index]
-  let control_base = self.index * MAX_VM_CONTROLS
-  let mut controls = @pattern.ControlMap::empty()
-  for index in 0..<header.control_count {
-    let slot = self.buffer.control_slots[control_base + index]
-    controls = controls.set(
-      program.control_keys[slot.0],
-      self.buffer.control_values[control_base + slot.0],
+  let controls = if header.control_count == 0 {
+    @pattern.ControlMap::empty()
+  } else {
+    let control_base = self.index * MAX_VM_CONTROLS
+    @pattern.ControlMap::from_iter(
+      (0)
+      .until(header.control_count)
+      .map(index => {
+        let slot = self.buffer.control_slots[control_base + index]
+        (
+          program.control_keys[slot.0],
+          self.buffer.control_values[control_base + slot.0],
+        )
+      }),
     )
   }
   let note = @sound.Note(program.sounds[header.sound.0], pitch=header.pitch)
@@ -809,10 +826,14 @@ pub fn BufferedEvent::to_event(
   } else {
     None
   }
-  let ref_base = self.index * MAX_VM_REFERENCE_DEPTH
-  let references = Array::makei(header.reference_count, index => {
-    program.references[self.buffer.references[ref_base + index].0]
-  })
+  let references = if header.reference_count == 0 {
+    []
+  } else {
+    let ref_base = self.index * MAX_VM_REFERENCE_DEPTH
+    Array::makei(header.reference_count, index => {
+      program.references[self.buffer.references[ref_base + index].0]
+    })
+  }
   {
     whole: header.whole,
     part: header.part,
