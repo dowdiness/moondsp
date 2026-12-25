@@ -34,9 +34,9 @@ fn assert_vm_parity(
   label~ : String = "parity",
 ) -> Unit raise {
   let expected = expr.to_snapshot().query(span)
-  let prog = VmProgram::compile(expr)
-  let vm = TransformVM()
-  let actual = vm.query_events(prog, span, capacity=1024)
+  let prog = ScoreProgram::compile(expr)
+  let vm = ScoreVM()
+  let actual = vm.events(prog, during=span, capacity=1024)
   if actual.length() != expected.length() {
     fail(
       "\{label}: event count mismatch: actual=\{actual.length()}, expected=\{expected.length()}",
@@ -111,7 +111,7 @@ fn stack_expr(items : Array[PatternExpr]) -> PatternExpr {
 }
 
 ///|
-test "TransformVM parity: Play, Chord, Silence, Sequence, Stack, Weighted" {
+test "ScoreVM parity: Play, Chord, Silence, Sequence, Stack, Weighted" {
   let s02 = span_cycles(0, 2)
   let s_frac = span_rat(1L, 3L, 5L, 3L)
 
@@ -143,7 +143,7 @@ test "TransformVM parity: Play, Chord, Silence, Sequence, Stack, Weighted" {
 }
 
 ///|
-test "TransformVM parity: Fast, Slow, Reverse, Iter, LoopCycle, Scramble, Ply, Euclid, Every" {
+test "ScoreVM parity: Fast, Slow, Reverse, Iter, LoopCycle, Scramble, Ply, Euclid, Every" {
   let s04 = span_cycles(0, 4)
   let s_frac = span_rat(1L, 4L, 11L, 4L)
   let base = seq_expr([
@@ -216,7 +216,7 @@ test "TransformVM parity: Fast, Slow, Reverse, Iter, LoopCycle, Scramble, Ply, E
 }
 
 ///|
-test "TransformVM parity: Degrade exact ContentSeed matching across combinators" {
+test "ScoreVM parity: Degrade exact ContentSeed matching across combinators" {
   let s04 = span_cycles(0, 4)
   let base = seq_expr([
     play_expr("bd", pitch=60.0),
@@ -280,7 +280,7 @@ test "TransformVM parity: Degrade exact ContentSeed matching across combinators"
 }
 
 ///|
-test "TransformVM parity: Jux, Instruments, Slice" {
+test "ScoreVM parity: Jux, Instruments, Slice" {
   let s02 = span_cycles(0, 2)
   let s_frac = span_rat(1L, 6L, 11L, 6L)
 
@@ -356,7 +356,7 @@ test "TransformVM parity: Jux, Instruments, Slice" {
 }
 
 ///|
-test "TransformVM parity: SetControl and ModulateControl (all 7 SignalShapes + discrete + nesting)" {
+test "ScoreVM parity: SetControl and ModulateControl (all 7 SignalShapes + discrete + nesting)" {
   let s02 = span_cycles(0, 2)
   let base = seq_expr([
     play_expr("ping", pitch=60.0),
@@ -478,7 +478,7 @@ test "TransformVM parity: SetControl and ModulateControl (all 7 SignalShapes + d
 }
 
 ///|
-test "TransformVM: SourceAnchors, Reference, and Song placement" {
+test "ScoreVM: SourceAnchors, Reference, and Song placement" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let atom = @identity.SourceAtomId::SourceAtomId(epoch, 10L)
   let signal_atom = @identity.SourceAtomId::SourceAtomId(epoch, 20L)
@@ -507,16 +507,16 @@ test "TransformVM: SourceAnchors, Reference, and Song placement" {
   )
   anchors.attach_signal(modulated, signal_atom)
 
-  let prog = VmProgram::compile(modulated, anchors~)
-  let vm = TransformVM()
-  let events = vm.query_events(prog, span_cycles(0, 1))
+  let prog = ScoreProgram::compile(modulated, anchors~)
+  let vm = ScoreVM()
+  let events = vm.events(prog, during=span_cycles(0, 1))
   assert_eq(events.length(), 3)
   for ev in events {
     assert_eq(ev.atom, Some(atom))
-    assert_eq(ev.refs.length(), 1)
-    assert_eq(ev.refs[0].node_id, ref_site)
-    assert_eq(ev.refs[0].label, Some("lead"))
-    assert_true(ev.refs[0].binding is Some(_))
+    assert_eq(ev.references.length(), 1)
+    assert_eq(ev.references[0].node_id, ref_site)
+    assert_eq(ev.references[0].label, Some("lead"))
+    assert_true(ev.references[0].binding is Some(_))
   }
   assert_eq(prog.buses.length(), 1)
   assert_eq(prog.buses[0].source, Some(signal_atom))
@@ -524,15 +524,15 @@ test "TransformVM: SourceAnchors, Reference, and Song placement" {
   // Song placement (2 sections with rate, repeating)
   let sec_a = play_expr("bd")
   let sec_b = seq_expr([play_expr("sd"), play_expr("hh")])
-  let song_prog = VmProgram::compile_song(
+  let song_prog = ScoreProgram::compile_song(
     [
-      VmSongSection(
+      SongSection(
         start=@time.Rational::zero(),
         end=@time.Rational::from_int(2),
         rate=ts(1L, 1L),
         root=sec_a,
       ),
-      VmSongSection(
+      SongSection(
         start=@time.Rational::from_int(2),
         end=@time.Rational::from_int(4),
         rate=ts(2L, 1L),
@@ -542,7 +542,7 @@ test "TransformVM: SourceAnchors, Reference, and Song placement" {
     @time.Rational::from_int(4),
     repeat=true,
   )
-  let song_events = vm.query_events(song_prog, span_cycles(0, 6))
+  let song_events = vm.events(song_prog, during=span_cycles(0, 6))
   // [0,2): 2 bd; [2,4): 2 cycles * rate 2 * 2 notes = 8 events; [4,6): repeated 2 bd => 12 events
   assert_eq(song_events.length(), 12)
   assert_eq(song_events[0].whole, span_cycles(0, 1))
@@ -551,18 +551,18 @@ test "TransformVM: SourceAnchors, Reference, and Song placement" {
 }
 
 ///|
-test "TransformVM: compile-time budget verification and static_cost_per_cycle" {
-  // Exceeding MAX_VM_DEGRADES (8) must fail at compile time
+test "ScoreVM: compile-time budget verification and static_cost_per_cycle" {
+  // Exceeding MAX_VM_DEGRADE_DEPTH (8) must fail at compile time
   let mut expr = play_expr("bd")
   let p = @pattern.Probability(0.5)
-  for i in 0..<=MAX_VM_DEGRADES {
+  for i in 0..<=MAX_VM_DEGRADE_DEPTH {
     expr = PatternExpr(Combine(Degrade(expr, p, Some(i))))
   }
   let mut got_err : VmCompileError? = None
-  ignore(VmProgram::compile(expr)) catch {
+  ignore(ScoreProgram::compile(expr)) catch {
     err => got_err = Some(err)
   }
-  assert_eq(got_err, Some(DegradeDepthExceeded(MAX_VM_DEGRADES + 1)))
+  assert_eq(got_err, Some(DegradeDepthExceeded(MAX_VM_DEGRADE_DEPTH + 1)))
 
   // static_cost_per_cycle reflects Fast / Sequence / Stack multipliers
   let cost_expr = PatternExpr(
@@ -576,12 +576,12 @@ test "TransformVM: compile-time budget verification and static_cost_per_cycle" {
       ),
     ),
   )
-  let prog = VmProgram::compile(cost_expr)
+  let prog = ScoreProgram::compile(cost_expr)
   assert_eq(prog.static_cost_per_cycle, 6)
 }
 
 ///|
-test "TransformVM parity: Slice wrapped by outer Instruments and discrete ModulateControl" {
+test "ScoreVM parity: Slice wrapped by outer Instruments and discrete ModulateControl" {
   let s02 = span_cycles(0, 2)
   let body = PatternExpr(
     SetControl(play_expr("bd", pitch=60.0), Common(Gain), 0.8),
@@ -636,32 +636,32 @@ test "TransformVM parity: Slice wrapped by outer Instruments and discrete Modula
 }
 
 ///|
-test "TransformVM: VmOutBuf reports truncation instead of silently dropping events" {
+test "ScoreVM: EventBuffer reports truncation instead of silently dropping events" {
   let seq = seq_expr([
     play_expr("bd"),
     play_expr("sd"),
     play_expr("hh"),
     play_expr("cp"),
   ])
-  let prog = VmProgram::compile(seq)
-  let vm = TransformVM()
+  let prog = ScoreProgram::compile(seq)
+  let vm = ScoreVM()
 
-  let small = VmOutBuf(capacity=2)
-  let n_small = vm.query(prog, span_cycles(0, 1), small)
+  let small = EventBuffer(capacity=2)
+  let n_small = vm.query(prog, during=span_cycles(0, 1), into=small)
   assert_eq(n_small, 2)
-  assert_eq(small.len(), 2)
+  assert_eq(small.length(), 2)
   assert_eq(small.capacity(), 2)
   assert_true(small.is_truncated())
 
-  let enough = VmOutBuf(capacity=8)
-  let n_enough = vm.query(prog, span_cycles(0, 1), enough)
+  let enough = EventBuffer(capacity=8)
+  let n_enough = vm.query(prog, during=span_cycles(0, 1), into=enough)
   assert_eq(n_enough, 4)
-  assert_eq(enough.len(), 4)
+  assert_eq(enough.length(), 4)
   assert_false(enough.is_truncated())
 }
 
 ///|
-test "TransformVM: multi-cycle query and high Fast stay within O(depth) stack" {
+test "ScoreVM: multi-cycle query and high Fast stay within O(depth) stack" {
   // Fast(32) over a 4-step Sequence queried over 8 cycles produces 1024 events
   // across 256 inner cycles (> MAX_VM_FRAMES = 128) without stack overflow.
   let fast_seq = PatternExpr(
@@ -677,21 +677,21 @@ test "TransformVM: multi-cycle query and high Fast stay within O(depth) stack" {
       ),
     ),
   )
-  let prog = VmProgram::compile(fast_seq)
-  let vm = TransformVM()
-  let buf = VmOutBuf(capacity=1024)
-  let n = vm.query(prog, span_cycles(0, 8), buf)
+  let prog = ScoreProgram::compile(fast_seq)
+  let vm = ScoreVM()
+  let buf = EventBuffer(capacity=1024)
+  let n = vm.query(prog, during=span_cycles(0, 8), into=buf)
   assert_eq(n, 1024)
   assert_false(buf.is_truncated())
 
   // query_events auto-grows beyond default capacity (256) without silent drop.
-  let events = vm.query_events(prog, span_cycles(0, 8))
+  let events = vm.events(prog, during=span_cycles(0, 8))
   assert_eq(events.length(), 1024)
   assert_vm_parity(fast_seq, span_cycles(0, 2), label="high_fast_multi_cycle")
 }
 
 ///|
-test "TransformVM: Degrade inside discrete ModulateControl respects survival" {
+test "ScoreVM: Degrade inside discrete ModulateControl respects survival" {
   let base = seq_expr([
     play_expr("bd"),
     play_expr("sd"),
@@ -708,11 +708,11 @@ test "TransformVM: Degrade inside discrete ModulateControl respects survival" {
       ]),
     ),
   )
-  let vm = TransformVM()
+  let vm = ScoreVM()
   let span = span_cycles(0, 4)
 
   // p = 0.0 -> all 16 events receive modulated Gain
-  let p0 = VmProgram::compile(
+  let p0 = ScoreProgram::compile(
     PatternExpr(
       ModulateControl(
         base,
@@ -721,14 +721,14 @@ test "TransformVM: Degrade inside discrete ModulateControl respects survival" {
       ),
     ),
   )
-  let ev0 = vm.query_events(p0, span)
+  let ev0 = vm.events(p0, during=span)
   assert_eq(ev0.length(), 16)
   for ev in ev0 {
     assert_true(ev.value.controls.get(Gain) is Some(_))
   }
 
   // p = 1.0 -> all 16 events have Gain dropped
-  let p1 = VmProgram::compile(
+  let p1 = ScoreProgram::compile(
     PatternExpr(
       ModulateControl(
         base,
@@ -737,14 +737,14 @@ test "TransformVM: Degrade inside discrete ModulateControl respects survival" {
       ),
     ),
   )
-  let ev1 = vm.query_events(p1, span)
+  let ev1 = vm.events(p1, during=span)
   assert_eq(ev1.length(), 16)
   for ev in ev1 {
     assert_eq(ev.value.controls.get(Gain), None)
   }
 
   // p = 0.5 -> strictly partial survival
-  let p5 = VmProgram::compile(
+  let p5 = ScoreProgram::compile(
     PatternExpr(
       ModulateControl(
         base,
@@ -753,7 +753,7 @@ test "TransformVM: Degrade inside discrete ModulateControl respects survival" {
       ),
     ),
   )
-  let ev5 = vm.query_events(p5, span)
+  let ev5 = vm.events(p5, during=span)
   let mut with_gain = 0
   for ev in ev5 {
     if ev.value.controls.get(Gain) is Some(_) {
@@ -764,7 +764,7 @@ test "TransformVM: Degrade inside discrete ModulateControl respects survival" {
 }
 
 ///|
-test "TransformVM parity: nested Slice respects inner index silence" {
+test "ScoreVM parity: nested Slice respects inner index silence" {
   let body = play_expr("bd", pitch=60.0)
   let inner_idx : PatternTree[Int32] = Combine(
     Sequence(ReadOnlyArray::from_array([Leaf(0), Combine(Silence)])),
@@ -1084,9 +1084,9 @@ fn assert_vm_parity_multiset(
       let ev = item.event()
       canonical_event_row(ev.whole.unwrap(), ev.part, ev.value)
     })
-  let prog = VmProgram::compile(expr)
-  let actual = TransformVM()
-    .query_events(prog, span)
+  let prog = ScoreProgram::compile(expr)
+  let actual = ScoreVM()
+    .events(prog, during=span)
     .map(ev => canonical_event_row(ev.whole, ev.part, ev.value))
   expected.sort()
   actual.sort()
@@ -1098,7 +1098,7 @@ fn assert_vm_parity_multiset(
 }
 
 ///|
-test "TransformVM parity: randomized 1000 PatternExpr across full and partial spans" {
+test "ScoreVM parity: randomized 1000 PatternExpr across full and partial spans" {
   let rng : ParityRng = { state: 0x9E3779B97F4A7C15UL, }
   let spans = [
     span_cycles(0, 2),
@@ -1114,7 +1114,7 @@ test "TransformVM parity: randomized 1000 PatternExpr across full and partial sp
 }
 
 ///|
-test "TransformVM: DAG memoization, extended budgets, and worst-case static cost" {
+test "ScoreVM: DAG memoization, extended budgets, and worst-case static cost" {
   // 1. DAG sharing: 10 nested `every(2, rev())` sharing subexpressions must
   //    compile in linear op count (not 2^10 exponential blowup).
   let mut shared = play_expr("bd")
@@ -1124,8 +1124,8 @@ test "TransformVM: DAG memoization, extended budgets, and worst-case static cost
       Combine(Every(shared, revd, @time.CycleCount::CycleCount(2))),
     )
   }
-  let dag_prog = VmProgram::compile(shared)
-  assert_true(dag_prog.op_count < 64)
+  let dag_prog = ScoreProgram::compile(shared)
+  assert_true(dag_prog.instruction_count < 64)
 
   // 2. Extended budgets: scramble(128), 9x degradeBy, 5x Instruments, 9x ModulateControl
   let sc128 = PatternExpr(
@@ -1136,7 +1136,7 @@ test "TransformVM: DAG memoization, extended budgets, and worst-case static cost
       ),
     ),
   )
-  let sc_prog = VmProgram::compile(sc128)
+  let sc_prog = ScoreProgram::compile(sc128)
   assert_eq(sc_prog.static_cost_per_cycle, 128)
 
   let mut deg9 = play_expr("bd")
@@ -1145,13 +1145,13 @@ test "TransformVM: DAG memoization, extended budgets, and worst-case static cost
       Combine(Degrade(deg9, @pattern.Probability(0.25), Some(i))),
     )
   }
-  ignore(VmProgram::compile(deg9))
+  ignore(ScoreProgram::compile(deg9))
 
   let mut inst5 = play_expr("bd")
   for _ in 0..<5 {
     inst5 = PatternExpr(Instruments(inst5, Leaf(sound_by_name("cp"))))
   }
-  ignore(VmProgram::compile(inst5))
+  ignore(ScoreProgram::compile(inst5))
 
   let mut mod9 = play_expr("bd")
   let pair : PatternTree[ControlInput] = Combine(
@@ -1160,7 +1160,7 @@ test "TransformVM: DAG memoization, extended budgets, and worst-case static cost
   for _ in 0..<9 {
     mod9 = PatternExpr(ModulateControl(mod9, pair, Common(Gain)))
   }
-  ignore(VmProgram::compile(mod9))
+  ignore(ScoreProgram::compile(mod9))
 
   // 3. static_cost_per_cycle accounts for Scramble slots and Song section rate
   let sc4 = PatternExpr(
@@ -1171,11 +1171,11 @@ test "TransformVM: DAG memoization, extended budgets, and worst-case static cost
       ),
     ),
   )
-  assert_eq(VmProgram::compile(sc4).static_cost_per_cycle, 4)
+  assert_eq(ScoreProgram::compile(sc4).static_cost_per_cycle, 4)
 
-  let song_rate4 = VmProgram::compile_song(
+  let song_rate4 = ScoreProgram::compile_song(
     [
-      VmSongSection(
+      SongSection(
         start=@time.Rational::zero(),
         end=@time.Rational::from_int(1),
         rate=ts(4L, 1L),

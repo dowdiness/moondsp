@@ -89,13 +89,13 @@ TYPES = (
     ),
     (
         "5score",
-        "11TransformVM",
+        "7ScoreVM",
         (
-            "11TransformVM11TransformVM",
-            "11TransformVM12query__events",
+            "7ScoreVM7ScoreVM",
+            "7ScoreVM6events",
         ),
     ),
-    ("5score", "5VmBus", ()),
+    ("5score", "9SignalBus", ()),
 )
 METHODS = (
     "begin__block",
@@ -207,8 +207,8 @@ REQUIRED_BY_TYPE = (
     ),
     # `Span::{length, shift}` are inlined into `probe_rational`,
     # which is itself audited below.
-    ("5score", "11TransformVM", ("query",)),
-    ("5score", "5VmBus", ("eval",)),
+    ("5score", "7ScoreVM", ("query",)),
+    ("5score", "9SignalBus", ("sample__at",)),
 )
 
 NON_ALLOCATING = {

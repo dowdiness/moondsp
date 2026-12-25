@@ -404,7 +404,7 @@ fn main {
     probe_voice_parts() +
     probe_euclid_random() +
     probe_rational() +
-    probe_transform_vm(),
+    probe_score_vm(),
   )
 }
 
@@ -654,11 +654,11 @@ fn probe_rational() -> Double {
 }
 
 ///|
-/// Exercises `score::TransformVM::query` and `VmBus::eval` across
+/// Exercises `score::ScoreVM::query` and `SignalBus::sample_at` across
 /// all VM opcodes (Sequence, Stack, Weighted, Fast, Slow, Reverse, Iter,
 /// LoopCycle, Scramble, Ply, Euclid, Degrade, Every, Jux, Instruments, Slice,
 /// SetControl, ModulateControl, Song repeat) for native 0-allocation auditing.
-fn probe_transform_vm() -> Double {
+fn probe_score_vm() -> Double {
   let bd = @score.sound("bd").expr() catch { _ => abort("bd") }
   let sd = @score.sound("sd", pitch=64.0).expr() catch { _ => abort("sd") }
   let hh = @score.sound("hh", pitch=72.0).expr() catch { _ => abort("hh") }
@@ -772,9 +772,9 @@ fn probe_transform_vm() -> Double {
   let combined = @score.PatternExpr(
     Combine(Stack(ReadOnlyArray::from_array([rich, sliced]))),
   )
-  let prog = @score.VmProgram::compile_song(
+  let prog = @score.ScoreProgram::compile_song(
     [
-      @score.VmSongSection(
+      @score.SongSection(
         start=@time.Rational::zero(),
         end=@time.Rational::from_int(2),
         rate=@pattern.TimeScale::unit(),
@@ -786,21 +786,21 @@ fn probe_transform_vm() -> Double {
   ) catch {
     _ => abort("compile")
   }
-  let vm = @score.TransformVM()
-  let buf = @score.VmOutBuf(capacity=256)
+  let vm = @score.ScoreVM()
+  let buf = @score.EventBuffer(capacity=256)
   let mut sum = 0.0
   for i in 0..<16 {
     let start = @time.Rational(i.to_int64(), 4L)
     let end = @time.Rational((i + 1).to_int64(), 4L)
     let span = @time.Span(start, end)
-    let n = vm.query(prog, span, buf) catch { _ => 0 }
+    let n = vm.query(prog, during=span, into=buf) catch { _ => 0 }
     for j in 0..<n {
       let row = buf[j]
       sum = sum + row.pitch() + row.whole().start.to_double()
-      let mut cm = row.ctrl_mask()
+      let mut cm = row.control_mask()
       while cm != 0U {
         let slot = cm.ctz()
-        sum = sum + row.ctrl_val(slot)
+        sum = sum + row.control_value(slot)
         cm = cm & (cm - 1U)
       }
     }

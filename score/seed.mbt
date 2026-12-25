@@ -1,6 +1,6 @@
 ///|
 /// Shared content-addressed seed computation used by both `PatternDoc`
-/// lowering (`eval.mbt`) and `TransformVM` compilation (`vm_compile.mbt`) so
+/// lowering (`eval.mbt`) and `ScoreVM` compilation (`vm_compile.mbt`) so
 /// `Degrade` RNG streams are guaranteed to agree across evaluators.
 
 ///|

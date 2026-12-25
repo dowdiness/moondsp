@@ -14,17 +14,17 @@ import {
 // Values
 pub const MAX_VM_CONTROLS : Int32 = 24
 
-pub const MAX_VM_CTRL_LAYERS : Int32 = 32
+pub const MAX_VM_CONTROL_DEPTH : Int32 = 32
 
-pub const MAX_VM_DEGRADES : Int32 = 16
+pub const MAX_VM_DEGRADE_DEPTH : Int32 = 16
 
 pub const MAX_VM_FRAMES : Int32 = 256
 
 pub const MAX_VM_POINT_MATCHES : Int32 = 64
 
-pub const MAX_VM_REFS : Int32 = 8
+pub const MAX_VM_REFERENCE_DEPTH : Int32 = 8
 
-pub const MAX_VM_VOICE_LAYERS : Int32 = 16
+pub const MAX_VM_VOICE_DEPTH : Int32 = 16
 
 pub fn note(Double) -> Pattern
 
@@ -63,10 +63,44 @@ pub(all) suberror VmQueryError {
 pub impl Show for VmQueryError
 
 // Types and methods
+pub struct BufferedEvent {
+  // private fields
+}
+pub fn BufferedEvent::atom_index(Self) -> Int32
+pub fn BufferedEvent::control_mask(Self) -> UInt32
+pub fn BufferedEvent::control_value(Self, Int32) -> Double
+pub fn BufferedEvent::is_reversed(Self) -> Bool
+pub fn BufferedEvent::part(Self) -> @time.Span
+pub fn BufferedEvent::pitch(Self) -> Double
+pub fn BufferedEvent::reference_count(Self) -> Int32
+pub fn BufferedEvent::reference_index(Self, Int32) -> Int32
+pub fn BufferedEvent::sound_index(Self) -> Int32
+pub fn BufferedEvent::to_event(Self, ScoreProgram) -> EvaluatedEvent
+pub fn BufferedEvent::whole(Self) -> @time.Span
+
 pub(all) enum ControlInput {
   Value(Double)
   Signal(SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
 }
+
+pub struct EvaluatedEvent {
+  whole : @time.Span
+  part : @time.Span
+  value : ScoreEvent
+  reversed : Bool
+  atom : @identity.SourceAtomId?
+  references : Array[ReferenceAnchor]
+}
+
+pub struct EventBuffer {
+  // private fields
+}
+pub fn EventBuffer::EventBuffer(capacity? : Int32) -> Self
+#alias("_[_]")
+pub fn EventBuffer::at(Self, Int32) -> BufferedEvent
+pub fn EventBuffer::capacity(Self) -> Int32
+pub fn EventBuffer::is_truncated(Self) -> Bool
+pub fn EventBuffer::length(Self) -> Int32
 
 type Pattern
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
@@ -135,6 +169,12 @@ pub(all) enum PatternTree[L] {
 pub fn[L, R] PatternTree::fold(Self[L], combine~ : (PatternStructure[R]) -> R raise?, leaf~ : (L) -> R raise?) -> R raise?
 pub fn[A] PatternTree::to_doc(Self[A], next_id~ : () -> @identity.PatternNodeId) -> @pattern.PatternDoc[A] raise @pattern.PatternDocError
 
+pub struct ReferenceAnchor {
+  node_id : @identity.PatternNodeId
+  label : String?
+  binding : ReferenceBinding?
+}
+
 pub struct ReferenceBinding {
   // private fields
 }
@@ -162,6 +202,36 @@ pub(all) struct ScoreEvent {
 pub fn ScoreEvent::ScoreEvent(@sound.Note) -> Self
 pub impl @pattern.WithControls for ScoreEvent
 
+pub struct ScoreProgram {
+  sounds : ReadOnlyArray[@sound.Sound]
+  control_keys : ReadOnlyArray[@control.Control]
+  buses : ReadOnlyArray[SignalBus]
+  atoms : ReadOnlyArray[@identity.SourceAtomId]
+  references : ReadOnlyArray[ReferenceAnchor]
+  instruction_count : Int32
+  static_cost_per_cycle : Int64
+  // private fields
+}
+pub fn ScoreProgram::compile(PatternExpr, anchors? : SourceAnchors) -> Self raise VmCompileError
+pub fn ScoreProgram::compile_song(ArrayView[SongSection], @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self raise VmCompileError
+
+pub struct ScoreVM {
+  // private fields
+}
+pub fn ScoreVM::ScoreVM() -> Self
+pub fn ScoreVM::events(Self, ScoreProgram, during~ : @time.Span, capacity? : Int32) -> Array[EvaluatedEvent] raise VmQueryError
+pub fn ScoreVM::query(Self, ScoreProgram, during~ : @time.Span, into~ : EventBuffer) -> Int32 raise VmQueryError
+
+pub struct SignalBus {
+  shape : SignalShape
+  low : Double
+  high : Double
+  rate : @pattern.TimeScale
+  control : @control.Control
+  source : @identity.SourceAtomId?
+}
+pub fn SignalBus::sample_at(Self, @time.Rational, before? : Bool) -> Double raise VmQueryError
+
 pub(all) enum SignalShape {
   Ramp
   Sine
@@ -176,6 +246,14 @@ pub fn SignalShape::name(Self) -> String
 pub fn SignalShape::parse(String) -> Self?
 pub fn SignalShape::value_at(Self, @pattern.SignalTime) -> Double
 
+pub struct SongSection {
+  start : @time.Rational
+  end : @time.Rational
+  rate : @pattern.TimeScale
+  root : PatternExpr
+}
+pub fn SongSection::SongSection(start~ : @time.Rational, end~ : @time.Rational, rate? : @pattern.TimeScale, root~ : PatternExpr) -> Self
+
 pub struct SourceAnchors {
   // private fields
 }
@@ -188,84 +266,6 @@ pub fn SourceAnchors::attach_signal(Self, PatternExpr, @identity.SourceAtomId) -
 pub fn SourceAnchors::binding_for(Self, PatternExpr) -> ReferenceBinding?
 pub fn SourceAnchors::frame_for(Self, PatternExpr) -> @identity.SourceFrameId?
 pub fn SourceAnchors::signal_for(Self, PatternExpr) -> @identity.SourceAtomId?
-
-pub struct TransformVM {
-  // private fields
-}
-pub fn TransformVM::TransformVM() -> Self
-pub fn TransformVM::query(Self, VmProgram, @time.Span, VmOutBuf) -> Int32 raise VmQueryError
-pub fn TransformVM::query_events(Self, VmProgram, @time.Span, capacity? : Int32) -> Array[VmEvent] raise VmQueryError
-
-pub struct VmBus {
-  shape : SignalShape
-  low : Double
-  high : Double
-  rate : @pattern.TimeScale
-  control : @control.Control
-  source : @identity.SourceAtomId?
-}
-pub fn VmBus::eval(Self, @time.Rational, before? : Bool) -> Double raise VmQueryError
-
-pub struct VmEvent {
-  whole : @time.Span
-  part : @time.Span
-  value : ScoreEvent
-  reversed : Bool
-  atom : @identity.SourceAtomId?
-  refs : Array[VmRef]
-}
-
-pub struct VmEventRow {
-  // private fields
-}
-pub fn VmEventRow::atom_idx(Self) -> Int32
-pub fn VmEventRow::ctrl_mask(Self) -> UInt32
-pub fn VmEventRow::ctrl_val(Self, Int32) -> Double
-pub fn VmEventRow::is_reversed(Self) -> Bool
-pub fn VmEventRow::part(Self) -> @time.Span
-pub fn VmEventRow::pitch(Self) -> Double
-pub fn VmEventRow::ref_id(Self, Int32) -> Int32
-pub fn VmEventRow::ref_len(Self) -> Int32
-pub fn VmEventRow::sound_idx(Self) -> Int32
-pub fn VmEventRow::to_event(Self, VmProgram) -> VmEvent
-pub fn VmEventRow::whole(Self) -> @time.Span
-
-pub struct VmOutBuf {
-  // private fields
-}
-pub fn VmOutBuf::VmOutBuf(capacity? : Int32) -> Self
-#alias("_[_]")
-pub fn VmOutBuf::at(Self, Int32) -> VmEventRow
-pub fn VmOutBuf::capacity(Self) -> Int32
-pub fn VmOutBuf::is_truncated(Self) -> Bool
-pub fn VmOutBuf::len(Self) -> Int32
-
-pub struct VmProgram {
-  sounds : ReadOnlyArray[@sound.Sound]
-  control_keys : ReadOnlyArray[@control.Control]
-  buses : ReadOnlyArray[VmBus]
-  atoms : ReadOnlyArray[@identity.SourceAtomId]
-  refs : ReadOnlyArray[VmRef]
-  op_count : Int32
-  static_cost_per_cycle : Int64
-  // private fields
-}
-pub fn VmProgram::compile(PatternExpr, anchors? : SourceAnchors) -> Self raise VmCompileError
-pub fn VmProgram::compile_song(ArrayView[VmSongSection], @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self raise VmCompileError
-
-pub struct VmRef {
-  node_id : @identity.PatternNodeId
-  label : String?
-  binding : ReferenceBinding?
-}
-
-pub struct VmSongSection {
-  start : @time.Rational
-  end : @time.Rational
-  rate : @pattern.TimeScale
-  root : PatternExpr
-}
-pub fn VmSongSection::VmSongSection(start~ : @time.Rational, end~ : @time.Rational, rate? : @pattern.TimeScale, root~ : PatternExpr) -> Self
 
 // Type aliases
 

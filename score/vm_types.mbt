@@ -1,22 +1,22 @@
 ///|
-/// Single-engine top-down iterative affine-transform stack VM (`TransformVM`).
+/// Single-engine top-down iterative affine-transform stack VM (`ScoreVM`).
 ///
 /// - One unified `eval_stack` handles interval queries, `Instruments` voice
 ///   point-lookups, `ModulateControl` point-lookups, and `Slice` body/index
-///   point-lookups via `is_point` + `before` on flat LIFO `Trail[T]` arenas
-///   (O(1) frame push, zero `copy_env`, zero scratch slots).
-/// - All controls (`SetControl`, `Follow` continuous/one-shot buses, and
-///   `ModulateControl` pattern trees) are recorded in exact outer-to-inner
-///   nesting order in a unified `VmCtrlLayer` trail and evaluated at each
-///   event's `part.start`, preserving ADR-0019/ADR-0024 nesting and multi-bus
-///   multiplication semantics.
-/// - Zero-cost newtype IDs (`OpId`, `SoundId`, `CtrlSlot`, `BusId`, `AtomId`,
-///   `RefId`, `SliceId`, `CtrlMask`), `#valtype` `Affine`/`TrailRange`, and
-///   labeled `VmOp` payloads eliminate raw-integer operand mixups.
+///   point-lookups via `QueryKind` on flat LIFO `Trail[T]` arenas (O(1) frame
+///   push, zero environment copying, zero scratch slots).
+/// - All controls (`SetControl`, `FollowSignal`, and `ModulateControl`) are
+///   recorded in exact outer-to-inner nesting order in a unified `ControlLayer`
+///   trail and evaluated at each event's `part.start`, preserving ADR-0019 and
+///   ADR-0024 nesting and multi-bus multiplication semantics.
+/// - Zero-cost newtype IDs (`InstructionId`, `SoundId`, `ControlSlot`, `BusId`,
+///   `AtomId`, `AnchorId`, `SliceId`, `ControlMask`), `#valtype` `Affine` /
+///   `TrailRange` / `TrailMarks`, and labeled `Instruction` payloads make every
+///   operand self-explanatory and type-safe.
 /// - All fixed stack/nesting budgets are statically verified in O(V + E) time
 ///   over the compiled DAG (`VmCompileError`).
 /// - Zero call-stack recursion and zero Native C heap allocations in
-///   `TransformVM::query`.
+///   `ScoreVM::query`.
 
 ///|
 #internal(score_compilation)
@@ -28,48 +28,48 @@ pub const MAX_VM_CONTROLS : Int32 = 24
 
 ///|
 #internal(score_compilation)
-pub const MAX_VM_DEGRADES : Int32 = 16
+pub const MAX_VM_DEGRADE_DEPTH : Int32 = 16
 
 ///|
 #internal(score_compilation)
-pub const MAX_VM_VOICE_LAYERS : Int32 = 16
+pub const MAX_VM_VOICE_DEPTH : Int32 = 16
 
 ///|
 #internal(score_compilation)
-pub const MAX_VM_CTRL_LAYERS : Int32 = 32
+pub const MAX_VM_CONTROL_DEPTH : Int32 = 32
 
 ///|
 #internal(score_compilation)
-pub const MAX_VM_REFS : Int32 = 8
+pub const MAX_VM_REFERENCE_DEPTH : Int32 = 8
 
 ///|
 #internal(score_compilation)
 pub const MAX_VM_POINT_MATCHES : Int32 = 64
 
 ///|
-const CTRL_TRAIL_CAP : Int32 = 128
+const CONTROL_TRAIL_CAPACITY : Int32 = 128
 
 ///|
-const DEGRADE_TRAIL_CAP : Int32 = 64
+const DEGRADE_TRAIL_CAPACITY : Int32 = 64
 
 ///|
-const VOICE_TRAIL_CAP : Int32 = 64
+const VOICE_TRAIL_CAPACITY : Int32 = 64
 
 ///|
-const REF_TRAIL_CAP : Int32 = 32
+const REFERENCE_TRAIL_CAPACITY : Int32 = 32
 
 ///|
-const SLICE_TRAIL_CAP : Int32 = 32
+const SLICE_TRAIL_CAPACITY : Int32 = 32
 
 ///|
-const BODY_CTRL_POOL_CAP : Int32 = 256
+const BODY_CONTROL_POOL_CAPACITY : Int32 = 256
 
 ///|
-const BODY_REF_POOL_CAP : Int32 = 128
+const BODY_REFERENCE_POOL_CAPACITY : Int32 = 128
 
 ///|
-/// Zero-cost unboxed index newtypes for bytecode and table references.
-priv struct OpId(Int32)
+/// Zero-cost unboxed index newtypes for bytecode and program tables.
+priv struct InstructionId(Int32)
 
 ///|
 priv struct SoundId(Int32)
@@ -80,25 +80,25 @@ fn SoundId::none() -> SoundId {
 }
 
 ///|
-fn SoundId::is_some(self : SoundId) -> Bool {
+fn SoundId::is_present(self : SoundId) -> Bool {
   self.0 >= 0
 }
 
 ///|
-priv struct CtrlSlot(Int32)
+priv struct ControlSlot(Int32)
 
 ///|
-fn CtrlSlot::none() -> CtrlSlot {
-  CtrlSlot(-1)
+fn ControlSlot::none() -> ControlSlot {
+  ControlSlot(-1)
 }
 
 ///|
-fn CtrlSlot::is_some(self : CtrlSlot) -> Bool {
+fn ControlSlot::is_present(self : ControlSlot) -> Bool {
   self.0 >= 0
 }
 
 ///|
-fn CtrlSlot::bit(self : CtrlSlot) -> UInt32 {
+fn ControlSlot::bit(self : ControlSlot) -> UInt32 {
   1U << self.0
 }
 
@@ -119,16 +119,16 @@ fn AtomId::none() -> AtomId {
 }
 
 ///|
-fn AtomId::is_some(self : AtomId) -> Bool {
+fn AtomId::is_present(self : AtomId) -> Bool {
   self.0 >= 0
 }
 
 ///|
-priv struct RefId(Int32)
+priv struct AnchorId(Int32)
 
 ///|
-fn RefId::none() -> RefId {
-  RefId(-1)
+fn AnchorId::none() -> AnchorId {
+  AnchorId(-1)
 }
 
 ///|
@@ -140,99 +140,99 @@ fn SliceId::none() -> SliceId {
 }
 
 ///|
-fn SliceId::is_some(self : SliceId) -> Bool {
+fn SliceId::is_present(self : SliceId) -> Bool {
   self.0 >= 0
 }
 
 ///|
 /// Zero-cost control slot bitset with O(popcount) iteration via `ctz()`.
-priv struct CtrlMask(UInt32)
+priv struct ControlMask(UInt32)
 
 ///|
-fn CtrlMask::empty() -> CtrlMask {
-  CtrlMask(0U)
+fn ControlMask::empty() -> ControlMask {
+  ControlMask(0U)
 }
 
 ///|
-fn CtrlMask::has(self : CtrlMask, slot : CtrlSlot) -> Bool {
+fn ControlMask::has(self : ControlMask, slot : ControlSlot) -> Bool {
   (self.0 & slot.bit()) != 0U
 }
 
 ///|
-fn CtrlMask::insert(self : CtrlMask, slot : CtrlSlot) -> CtrlMask {
-  CtrlMask(self.0 | slot.bit())
+fn ControlMask::insert(self : ControlMask, slot : ControlSlot) -> ControlMask {
+  ControlMask(self.0 | slot.bit())
 }
 
 ///|
-fn CtrlMask::is_empty(self : CtrlMask) -> Bool {
+fn ControlMask::is_empty(self : ControlMask) -> Bool {
   self.0 == 0U
 }
 
 ///|
-fn CtrlMask::first_slot(self : CtrlMask) -> CtrlSlot {
-  CtrlSlot(self.0.ctz())
+fn ControlMask::first_slot(self : ControlMask) -> ControlSlot {
+  ControlSlot(self.0.ctz())
 }
 
 ///|
-fn CtrlMask::without_lowest(self : CtrlMask) -> CtrlMask {
-  CtrlMask(self.0 & (self.0 - 1U))
+fn ControlMask::without_lowest(self : ControlMask) -> ControlMask {
+  ControlMask(self.0 & (self.0 - 1U))
 }
 
 ///|
 /// Monomorphized fixed-capacity LIFO stack / arena (zero Native C allocation).
 priv struct Trail[T] {
-  buf : FixedArray[T]
-  mut len : Int32
+  buffer : FixedArray[T]
+  mut length : Int32
 }
 
 ///|
-fn[T] Trail::make(cap : Int32, init : T) -> Trail[T] {
-  { buf: FixedArray::make(cap, init), len: 0, }
+fn[T] Trail::make(capacity : Int32, initial : T) -> Trail[T] {
+  { buffer: FixedArray::make(capacity, initial), length: 0, }
 }
 
 ///|
 fn[T] Trail::push(self : Trail[T], item : T) -> Unit raise VmQueryError {
-  guard self.len < self.buf.length() else { raise BudgetExceeded }
-  self.buf[self.len] = item
-  self.len += 1
+  guard self.length < self.buffer.length() else { raise BudgetExceeded }
+  self.buffer[self.length] = item
+  self.length += 1
 }
 
 ///|
 fn[T] Trail::rewind(self : Trail[T], mark : Int32) -> Unit {
-  self.len = mark
+  self.length = mark
 }
 
 ///|
 fn[T] Trail::clear(self : Trail[T]) -> Unit {
-  self.len = 0
+  self.length = 0
 }
 
 ///|
 #alias("_[_]")
 fn[T] Trail::at(self : Trail[T], index : Int32) -> T {
-  self.buf[index]
+  self.buffer[index]
 }
 
 ///|
 #alias("_[_]=_")
 fn[T] Trail::set(self : Trail[T], index : Int32, value : T) -> Unit {
-  self.buf[index] = value
+  self.buffer[index] = value
 }
 
 ///|
 fn[T] Trail::append_range(
   self : Trail[T],
-  src : Trail[T],
+  source : Trail[T],
   range : TrailRange,
 ) -> TrailRange raise VmQueryError {
-  let base = self.len
-  let count = range.len()
-  guard base + count <= self.buf.length() else { raise BudgetExceeded }
-  for i in range.base..<range.end {
-    self.buf[self.len] = src.buf[i]
-    self.len += 1
+  let base = self.length
+  let count = range.length()
+  guard base + count <= self.buffer.length() else { raise BudgetExceeded }
+  for index in range.base..<range.end {
+    self.buffer[self.length] = source.buffer[index]
+    self.length += 1
   }
-  { base, end: self.len, }
+  { base, end: self.length, }
 }
 
 ///|
@@ -249,7 +249,7 @@ fn TrailRange::at(mark : Int32) -> TrailRange {
 }
 
 ///|
-fn TrailRange::len(self : TrailRange) -> Int32 {
+fn TrailRange::length(self : TrailRange) -> Int32 {
   self.end - self.base
 }
 
@@ -261,6 +261,17 @@ fn TrailRange::is_empty(self : TrailRange) -> Bool {
 ///|
 fn TrailRange::with_end(self : TrailRange, end : Int32) -> TrailRange {
   { base: self.base, end, }
+}
+
+///|
+/// Snapshot of all five lexical environment trail watermarks for O(1) save/restore.
+#valtype
+priv struct TrailMarks {
+  controls : Int32
+  degrades : Int32
+  voices : Int32
+  references : Int32
+  slices : Int32
 }
 
 ///|
@@ -282,7 +293,7 @@ fn Affine::is_reversed(self : Affine) -> Bool {
 }
 
 ///|
-fn Affine::edge_of(self : Affine, span : @time.Span) -> @time.Rational {
+fn Affine::onset_edge(self : Affine, span : @time.Span) -> @time.Rational {
   if self.scale.is_negative() {
     span.end
   } else {
@@ -291,6 +302,41 @@ fn Affine::edge_of(self : Affine, span : @time.Span) -> @time.Rational {
 }
 
 ///|
+/// Unit enum (unboxed integer on Native C) encoding the three valid query modes
+/// without allowing an invalid `(Interval, before=true)` combination.
+priv enum QueryKind {
+  Interval
+  PointAtStart
+  PointBefore
+}
+
+///|
+fn QueryKind::is_point(self : QueryKind) -> Bool {
+  !(self is Interval)
+}
+
+///|
+fn QueryKind::is_before(self : QueryKind) -> Bool {
+  self is PointBefore
+}
+
+///|
+fn QueryKind::from_point_direction(before : Bool) -> QueryKind {
+  if before {
+    PointBefore
+  } else {
+    PointAtStart
+  }
+}
+
+///|
+fn QueryKind::flipped_point(self : QueryKind) -> QueryKind {
+  match self {
+    PointAtStart => PointBefore
+    PointBefore => PointAtStart
+    Interval => Interval
+  }
+}
 
 ///|
 #internal(score_compilation)
@@ -339,41 +385,47 @@ pub impl Show for VmCompileError with fn output(self, logger) {
 }
 
 ///|
-priv enum VmOp {
-  OpSilence
-  OpPlay(sound~ : SoundId, pitch~ : Double, atom~ : AtomId)
-  OpVoice(sound~ : SoundId)
-  OpCtrlVal(slot~ : CtrlSlot, value~ : Double)
-  OpCtrlBus(slot~ : CtrlSlot, bus~ : BusId)
-  OpSliceIdx(begin~ : Double, end~ : Double)
-  OpWeighted(start~ : Int32, len~ : Int32, total_weight~ : Int32)
-  OpStack(start~ : Int32, len~ : Int32)
-  OpScale(child~ : OpId, factor~ : @time.Rational)
-  OpRev(child~ : OpId)
-  OpIter(child~ : OpId, cycles~ : Int64)
-  OpLoopCycle(child~ : OpId, start~ : Int64, cycles~ : Int64)
-  OpScramble(child~ : OpId, slots~ : Int64, threshold~ : UInt64, seed~ : Int32)
-  OpPly(child~ : OpId, count~ : Int32)
-  OpEvery(base~ : OpId, alt~ : OpId, cycles~ : Int64)
-  OpEuclid(child~ : OpId, rhythm~ : @rhythm.Rhythm)
-  OpDegrade(child~ : OpId, seed~ : Int32, threshold~ : UInt64)
-  OpInstruments(child~ : OpId, voices~ : OpId)
-  OpSlice(
-    body~ : OpId,
-    idx~ : OpId,
-    begin_slot~ : CtrlSlot,
-    end_slot~ : CtrlSlot,
+/// Compiled bytecode instruction executed by `ScoreVM`.
+priv enum Instruction {
+  Silence
+  Play(sound~ : SoundId, pitch~ : Double, atom~ : AtomId)
+  Voice(sound~ : SoundId)
+  ControlValue(slot~ : ControlSlot, value~ : Double)
+  ControlSignal(slot~ : ControlSlot, bus~ : BusId)
+  SliceIndex(begin~ : Double, end~ : Double)
+  Weighted(start~ : Int32, count~ : Int32, total_weight~ : Int32)
+  Stack(start~ : Int32, count~ : Int32)
+  Scale(child~ : InstructionId, factor~ : @time.Rational)
+  Reverse(child~ : InstructionId)
+  Iter(child~ : InstructionId, cycles~ : Int64)
+  LoopCycle(child~ : InstructionId, start~ : Int64, cycles~ : Int64)
+  Scramble(
+    child~ : InstructionId,
+    slots~ : Int64,
+    threshold~ : UInt64,
+    seed~ : Int32,
   )
-  OpRef(child~ : OpId, ref_id~ : RefId)
-  OpSetCtrl(child~ : OpId, slot~ : CtrlSlot, value~ : Double)
-  OpFollow(child~ : OpId, slot~ : CtrlSlot, bus~ : BusId)
-  OpModCtrl(child~ : OpId, ctrl~ : OpId)
+  Ply(child~ : InstructionId, count~ : Int32)
+  Every(base~ : InstructionId, alternate~ : InstructionId, cycles~ : Int64)
+  Euclid(child~ : InstructionId, rhythm~ : @rhythm.Rhythm)
+  Degrade(child~ : InstructionId, seed~ : Int32, threshold~ : UInt64)
+  Instruments(child~ : InstructionId, voices~ : InstructionId)
+  Slice(
+    body~ : InstructionId,
+    indices~ : InstructionId,
+    begin_slot~ : ControlSlot,
+    end_slot~ : ControlSlot,
+  )
+  Reference(child~ : InstructionId, anchor~ : AnchorId)
+  SetControl(child~ : InstructionId, slot~ : ControlSlot, value~ : Double)
+  FollowSignal(child~ : InstructionId, slot~ : ControlSlot, bus~ : BusId)
+  ModulateControl(child~ : InstructionId, control~ : InstructionId)
 }
 
 ///|
 /// A continuous or one-shot modulation bus compiled from `SignalShape`.
 #internal(score_compilation)
-pub struct VmBus {
+pub struct SignalBus {
   shape : SignalShape
   low : Double
   high : Double
@@ -383,18 +435,18 @@ pub struct VmBus {
 }
 
 ///|
-/// Evaluate this modulation bus at exact musical time `time`.
+/// Sample this modulation bus at exact musical time `time`.
 #internal(score_compilation)
-pub fn VmBus::eval(
-  self : VmBus,
+pub fn SignalBus::sample_at(
+  self : SignalBus,
   time : @time.Rational,
   before~ : Bool = false,
 ) -> Double raise VmQueryError {
   let scaled = time.mul_checked(self.rate.factor()) catch {
     _ => raise TimeOverflow
   }
-  let is_int = scaled.is_integer()
-  let cycle = if before && is_int {
+  let is_integer = scaled.is_integer()
+  let cycle = if before && is_integer {
     scaled.floor() - 1L
   } else {
     scaled.floor()
@@ -407,16 +459,16 @@ pub fn VmBus::eval(
 ///|
 /// Reference provenance entry recorded for `PatternExprKind::Reference`.
 #internal(score_compilation)
-pub struct VmRef {
+pub struct ReferenceAnchor {
   node_id : @identity.PatternNodeId
   label : String?
   binding : ReferenceBinding?
 }
 
 ///|
-/// A single section placement for `VmProgram::compile_song`.
+/// A single section placement for `ScoreProgram::compile_song`.
 #internal(score_compilation)
-pub struct VmSongSection {
+pub struct SongSection {
   start : @time.Rational
   end : @time.Rational
   rate : @pattern.TimeScale
@@ -425,198 +477,213 @@ pub struct VmSongSection {
 
 ///|
 #internal(score_compilation)
-pub fn VmSongSection::VmSongSection(
+pub fn SongSection::SongSection(
   start~ : @time.Rational,
   end~ : @time.Rational,
   rate~ : @pattern.TimeScale = @pattern.TimeScale::unit(),
   root~ : PatternExpr,
-) -> VmSongSection {
+) -> SongSection {
   { start, end, rate, root, }
 }
 
 ///|
 #valtype
-priv struct VmSection {
+priv struct CompiledSection {
   start : @time.Rational
   end : @time.Rational
   rate : @time.Rational
-  root : OpId
+  root : InstructionId
 }
 
 ///|
-priv enum VmMode {
-  VmLoop(OpId)
-  VmSong(ReadOnlyArray[VmSection], @time.Rational, Bool)
+priv enum ProgramMode {
+  Loop(InstructionId)
+  Song(ReadOnlyArray[CompiledSection], @time.Rational, Bool)
 }
 
 ///|
-/// Immutable compiled bytecode program executed by `TransformVM`.
+/// Immutable compiled score bytecode program executed by `ScoreVM`.
 #internal(score_compilation)
-pub struct VmProgram {
-  priv ops : ReadOnlyArray[VmOp]
-  priv children : ReadOnlyArray[OpId]
+pub struct ScoreProgram {
+  priv instructions : ReadOnlyArray[Instruction]
+  priv children : ReadOnlyArray[InstructionId]
   priv weights : ReadOnlyArray[Int32]
   sounds : ReadOnlyArray[@sound.Sound]
   control_keys : ReadOnlyArray[@control.Control]
-  buses : ReadOnlyArray[VmBus]
+  buses : ReadOnlyArray[SignalBus]
   atoms : ReadOnlyArray[@identity.SourceAtomId]
-  refs : ReadOnlyArray[VmRef]
-  op_count : Int32
+  references : ReadOnlyArray[ReferenceAnchor]
+  instruction_count : Int32
   /// Static worst-case event density per cycle.
   static_cost_per_cycle : Int64
-  priv mode : VmMode
+  priv mode : ProgramMode
 }
 
 ///|
-/// Pre-allocated event row written by `TransformVM::query` with zero heap
+/// Pre-allocated event slot written by `ScoreVM::query` with zero heap
 /// allocations on the hot path.
 #internal(score_compilation)
-pub struct VmEventRow {
+pub struct BufferedEvent {
   priv mut whole : @time.Span
   priv mut part : @time.Span
   priv mut sound : SoundId
   priv mut pitch : Double
-  priv mut ctrl_mask : CtrlMask
-  priv ctrl_vals : FixedArray[Double]
+  priv mut control_mask : ControlMask
+  priv control_values : FixedArray[Double]
   priv mut reversed : Bool
   priv mut atom : AtomId
-  priv mut ref_len : Int32
-  priv refs : FixedArray[RefId]
+  priv mut reference_count : Int32
+  priv references : FixedArray[AnchorId]
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmEventRow::whole(self : VmEventRow) -> @time.Span {
+pub fn BufferedEvent::whole(self : BufferedEvent) -> @time.Span {
   self.whole
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmEventRow::part(self : VmEventRow) -> @time.Span {
+pub fn BufferedEvent::part(self : BufferedEvent) -> @time.Span {
   self.part
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmEventRow::sound_idx(self : VmEventRow) -> Int32 {
+pub fn BufferedEvent::sound_index(self : BufferedEvent) -> Int32 {
   self.sound.0
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmEventRow::pitch(self : VmEventRow) -> Double {
+pub fn BufferedEvent::pitch(self : BufferedEvent) -> Double {
   self.pitch
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmEventRow::ctrl_mask(self : VmEventRow) -> UInt32 {
-  self.ctrl_mask.0
+pub fn BufferedEvent::control_mask(self : BufferedEvent) -> UInt32 {
+  self.control_mask.0
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmEventRow::ctrl_val(self : VmEventRow, slot : Int32) -> Double {
-  self.ctrl_vals[slot]
+pub fn BufferedEvent::control_value(
+  self : BufferedEvent,
+  slot : Int32,
+) -> Double {
+  self.control_values[slot]
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmEventRow::is_reversed(self : VmEventRow) -> Bool {
+pub fn BufferedEvent::is_reversed(self : BufferedEvent) -> Bool {
   self.reversed
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmEventRow::atom_idx(self : VmEventRow) -> Int32 {
+pub fn BufferedEvent::atom_index(self : BufferedEvent) -> Int32 {
   self.atom.0
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmEventRow::ref_len(self : VmEventRow) -> Int32 {
-  self.ref_len
+pub fn BufferedEvent::reference_count(self : BufferedEvent) -> Int32 {
+  self.reference_count
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmEventRow::ref_id(self : VmEventRow, index : Int32) -> Int32 {
-  self.refs[index].0
+pub fn BufferedEvent::reference_index(
+  self : BufferedEvent,
+  index : Int32,
+) -> Int32 {
+  self.references[index].0
 }
 
 ///|
-fn VmEventRow::empty() -> VmEventRow {
+fn BufferedEvent::empty() -> BufferedEvent {
   let zero = @time.Span::cycles(0, 0)
   {
     whole: zero,
     part: zero,
     sound: SoundId::none(),
     pitch: 0.0,
-    ctrl_mask: CtrlMask::empty(),
-    ctrl_vals: FixedArray::make(MAX_VM_CONTROLS, 0.0),
+    control_mask: ControlMask::empty(),
+    control_values: FixedArray::make(MAX_VM_CONTROLS, 0.0),
     reversed: false,
     atom: AtomId::none(),
-    ref_len: 0,
-    refs: FixedArray::make(MAX_VM_REFS, RefId::none()),
+    reference_count: 0,
+    references: FixedArray::make(MAX_VM_REFERENCE_DEPTH, AnchorId::none()),
   }
 }
 
 ///|
-/// Materialized event returned by `VmEventRow::to_event` / `TransformVM::query_events`.
+/// Materialized event returned by `BufferedEvent::to_event` / `ScoreVM::events`.
 #internal(score_compilation)
-pub struct VmEvent {
+pub struct EvaluatedEvent {
   whole : @time.Span
   part : @time.Span
   value : ScoreEvent
   reversed : Bool
   atom : @identity.SourceAtomId?
-  refs : Array[VmRef]
+  references : Array[ReferenceAnchor]
 }
 
 ///|
-/// Materialize this row into a `VmEvent`. All controls (static, continuous
-/// buses, and discrete control patterns) are resolved at `self.part.start`.
+/// Materialize this buffered event into an `EvaluatedEvent`. All controls
+/// (static, continuous buses, and discrete control patterns) are resolved at
+/// `self.part.start`.
 #internal(score_compilation)
-pub fn VmEventRow::to_event(self : VmEventRow, prog : VmProgram) -> VmEvent {
+pub fn BufferedEvent::to_event(
+  self : BufferedEvent,
+  program : ScoreProgram,
+) -> EvaluatedEvent {
   let mut controls = @pattern.ControlMap::empty()
-  let mut m = self.ctrl_mask
-  while !m.is_empty() {
-    let slot = m.first_slot()
-    controls = controls.set(prog.control_keys[slot.0], self.ctrl_vals[slot.0])
-    m = m.without_lowest()
+  let mut remaining = self.control_mask
+  while !remaining.is_empty() {
+    let slot = remaining.first_slot()
+    controls = controls.set(
+      program.control_keys[slot.0],
+      self.control_values[slot.0],
+    )
+    remaining = remaining.without_lowest()
   }
-  let note = @sound.Note(prog.sounds[self.sound.0], pitch=self.pitch)
-  let atom = if self.atom.is_some() {
-    Some(prog.atoms[self.atom.0])
+  let note = @sound.Note(program.sounds[self.sound.0], pitch=self.pitch)
+  let atom = if self.atom.is_present() {
+    Some(program.atoms[self.atom.0])
   } else {
     None
   }
-  let refs = Array::makei(self.ref_len, i => prog.refs[self.refs[i].0])
+  let references = Array::makei(self.reference_count, index => {
+    program.references[self.references[index].0]
+  })
   {
     whole: self.whole,
     part: self.part,
     value: { note, controls, },
     reversed: self.reversed,
     atom,
-    refs,
+    references,
   }
 }
 
 ///|
-/// Reusable output buffer for `TransformVM::query`.
-/// `truncated` is set exclusively when `out.rows` capacity is exceeded.
+/// Reusable output buffer for `ScoreVM::query`.
+/// `truncated` is set exclusively when `events` capacity is exceeded.
 #internal(score_compilation)
-pub struct VmOutBuf {
-  priv rows : FixedArray[VmEventRow]
+pub struct EventBuffer {
+  priv events : FixedArray[BufferedEvent]
   priv mut count : Int32
   priv mut truncated : Bool
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmOutBuf::VmOutBuf(capacity~ : Int32 = 256) -> VmOutBuf {
+pub fn EventBuffer::EventBuffer(capacity~ : Int32 = 256) -> EventBuffer {
   {
-    rows: FixedArray::makei(capacity, _ => VmEventRow::empty()),
+    events: FixedArray::makei(capacity, _ => BufferedEvent::empty()),
     count: 0,
     truncated: false,
   }
@@ -624,58 +691,61 @@ pub fn VmOutBuf::VmOutBuf(capacity~ : Int32 = 256) -> VmOutBuf {
 
 ///|
 #internal(score_compilation)
-pub fn VmOutBuf::len(self : VmOutBuf) -> Int32 {
+pub fn EventBuffer::length(self : EventBuffer) -> Int32 {
   self.count
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmOutBuf::capacity(self : VmOutBuf) -> Int32 {
-  self.rows.length()
+pub fn EventBuffer::capacity(self : EventBuffer) -> Int32 {
+  self.events.length()
 }
 
 ///|
 #internal(score_compilation)
-pub fn VmOutBuf::is_truncated(self : VmOutBuf) -> Bool {
+pub fn EventBuffer::is_truncated(self : EventBuffer) -> Bool {
   self.truncated
 }
 
 ///|
 #internal(score_compilation)
 #alias("_[_]")
-pub fn VmOutBuf::at(self : VmOutBuf, index : Int32) -> VmEventRow {
-  self.rows[index]
+pub fn EventBuffer::at(self : EventBuffer, index : Int32) -> BufferedEvent {
+  self.events[index]
 }
 
 ///|
 /// Unit enum (unboxed integer on Native C) distinguishing control layers.
-priv enum CtrlLayerKind {
+priv enum ControlLayerKind {
   Static
-  Bus
-  Tree
+  Signal
+  Pattern
 }
 
 ///|
 /// Unified control operation recorded in exact outer-to-inner nesting order
 /// (and reused for `ModulateControl` point-query matches).
 #valtype
-priv struct VmCtrlLayer {
-  kind : CtrlLayerKind
-  slot : CtrlSlot
+priv struct ControlLayer {
+  kind : ControlLayerKind
+  slot : ControlSlot
   bus : BusId
-  ctrl_root : OpId
+  control_root : InstructionId
   value : Double
   time : Affine
   age : Affine
 }
 
 ///|
-fn VmCtrlLayer::static_val(slot : CtrlSlot, value : Double) -> VmCtrlLayer {
+fn ControlLayer::static_value(
+  slot : ControlSlot,
+  value : Double,
+) -> ControlLayer {
   {
     kind: Static,
     slot,
     bus: BusId::none(),
-    ctrl_root: OpId(0),
+    control_root: InstructionId(0),
     value,
     time: Affine::identity(),
     age: Affine::identity(),
@@ -683,26 +753,34 @@ fn VmCtrlLayer::static_val(slot : CtrlSlot, value : Double) -> VmCtrlLayer {
 }
 
 ///|
-fn VmCtrlLayer::bus_layer(
-  slot : CtrlSlot,
+fn ControlLayer::signal(
+  slot : ControlSlot,
   bus : BusId,
   time : Affine,
   age : Affine,
-) -> VmCtrlLayer {
-  { kind: Bus, slot, bus, ctrl_root: OpId(0), value: 0.0, time, age, }
+) -> ControlLayer {
+  {
+    kind: Signal,
+    slot,
+    bus,
+    control_root: InstructionId(0),
+    value: 0.0,
+    time,
+    age,
+  }
 }
 
 ///|
-fn VmCtrlLayer::tree_layer(
-  ctrl_root : OpId,
+fn ControlLayer::pattern(
+  control_root : InstructionId,
   time : Affine,
   age : Affine,
-) -> VmCtrlLayer {
+) -> ControlLayer {
   {
-    kind: Tree,
-    slot: CtrlSlot::none(),
+    kind: Pattern,
+    slot: ControlSlot::none(),
     bus: BusId::none(),
-    ctrl_root,
+    control_root,
     value: 0.0,
     time,
     age,
@@ -711,90 +789,97 @@ fn VmCtrlLayer::tree_layer(
 
 ///|
 #valtype
-priv struct SliceEnv {
-  body : OpId
+priv struct SliceContext {
+  body : InstructionId
   time : Affine
   age : Affine
-  begin_slot : CtrlSlot
-  end_slot : CtrlSlot
+  begin_slot : ControlSlot
+  end_slot : ControlSlot
 }
 
 ///|
-fn SliceEnv::empty() -> SliceEnv {
+fn SliceContext::empty() -> SliceContext {
   {
-    body: OpId(0),
+    body: InstructionId(0),
     time: Affine::identity(),
     age: Affine::identity(),
-    begin_slot: CtrlSlot::none(),
-    end_slot: CtrlSlot::none(),
+    begin_slot: ControlSlot::none(),
+    end_slot: ControlSlot::none(),
   }
 }
 
 ///|
 #valtype
-priv struct FrameHdr {
-  node : OpId
+priv struct EvalFrame {
+  node : InstructionId
   query : @time.Span
   time : Affine
   age : Affine
   ply : Int32
-  ply_rev : Bool
-  ctrls : TrailRange
+  ply_reversed : Bool
+  controls : TrailRange
   degrades : TrailRange
   voices : TrailRange
-  refs : TrailRange
+  references : TrailRange
   slice : SliceId
   slice_end : Int32
-  is_point : Bool
-  before : Bool
+  kind : QueryKind
 }
 
 ///|
-fn FrameHdr::make(
-  node : OpId,
-  query : @time.Span,
-  time : Affine,
-  age : Affine,
-  ctrls : TrailRange,
-  degrades : TrailRange,
-  voices : TrailRange,
-  refs : TrailRange,
-  slice_end : Int32,
-  is_point : Bool,
-  before : Bool,
-) -> FrameHdr {
+fn EvalFrame::interval(
+  node~ : InstructionId,
+  during~ : @time.Span,
+  time~ : Affine,
+  age~ : Affine,
+) -> EvalFrame {
+  let empty = TrailRange::at(0)
   {
     node,
-    query,
+    query: during,
     time,
     age,
     ply: 1,
-    ply_rev: false,
-    ctrls,
-    degrades,
-    voices,
-    refs,
+    ply_reversed: false,
+    controls: empty,
+    degrades: empty,
+    voices: empty,
+    references: empty,
     slice: SliceId::none(),
-    slice_end,
-    is_point,
-    before,
+    slice_end: 0,
+    kind: Interval,
   }
 }
 
 ///|
-fn FrameHdr::root(
-  node : OpId,
-  query : @time.Span,
-  time : Affine,
-  age : Affine,
-) -> FrameHdr {
-  let z = TrailRange::at(0)
-  FrameHdr::make(node, query, time, age, z, z, z, z, 0, false, false)
+fn EvalFrame::point(
+  node~ : InstructionId,
+  at~ : @time.Rational,
+  kind~ : QueryKind,
+  time~ : Affine,
+  age~ : Affine,
+  marks~ : TrailMarks,
+) -> EvalFrame {
+  {
+    node,
+    query: @time.Span(at, at),
+    time,
+    age,
+    ply: 1,
+    ply_reversed: false,
+    controls: TrailRange::at(marks.controls),
+    degrades: TrailRange::at(marks.degrades),
+    voices: TrailRange::at(marks.voices),
+    references: TrailRange::at(marks.references),
+    slice: SliceId::none(),
+    slice_end: marks.slices,
+    kind,
+  }
 }
 
 ///|
 #valtype
-priv struct DegradeEntry {
+priv struct DegradeLayer {
   seed : Int32
   threshold : UInt64
   time : Affine
@@ -804,83 +889,85 @@ priv struct DegradeEntry {
 ///|
 #valtype
 priv struct VoiceLayer {
-  root : OpId
+  root : InstructionId
   time : Affine
   outer_ply : Int32
 }
 
 ///|
 #valtype
-priv struct BodyMatch {
+priv struct SliceBodyEvent {
   sound : SoundId
   pitch : Double
   atom : AtomId
-  ctrls : TrailRange
-  refs : TrailRange
+  controls : TrailRange
+  references : TrailRange
 }
 
 ///|
-/// Reusable zero-allocation iterative stack VM for executing `VmProgram`.
-/// All lexical environments (`ctrl`, `degrade`, `voice`, `ref`, `slice`) and
-/// frame/match scratch arenas are uniform `Trail[T]` instances.
+/// Reusable zero-allocation iterative stack VM for executing `ScoreProgram`.
+/// All lexical environments and scratch arenas are uniform `Trail[T]` stacks.
 #internal(score_compilation)
-pub struct TransformVM {
-  priv frames : Trail[FrameHdr]
-  priv ctrl_trail : Trail[VmCtrlLayer]
-  priv degrade_trail : Trail[DegradeEntry]
+pub struct ScoreVM {
+  priv frames : Trail[EvalFrame]
+  priv control_trail : Trail[ControlLayer]
+  priv degrade_trail : Trail[DegradeLayer]
   priv voice_trail : Trail[VoiceLayer]
-  priv ref_trail : Trail[RefId]
-  priv slice_trail : Trail[SliceEnv]
+  priv reference_trail : Trail[AnchorId]
+  priv slice_trail : Trail[SliceContext]
   priv mut resolved_voice : SoundId
-  priv ctrl_matches : Trail[VmCtrlLayer]
-  priv tree_vals : FixedArray[Double]
-  priv body_matches : Trail[BodyMatch]
-  priv body_ctrl_pool : Trail[VmCtrlLayer]
-  priv body_ref_pool : Trail[RefId]
-  priv mut slice_idx_hits : Int32
+  priv control_matches : Trail[ControlLayer]
+  priv pattern_control_values : FixedArray[Double]
+  priv slice_body_events : Trail[SliceBodyEvent]
+  priv body_control_pool : Trail[ControlLayer]
+  priv body_reference_pool : Trail[AnchorId]
+  priv mut slice_index_hits : Int32
 }
 
 ///|
 #internal(score_compilation)
-pub fn TransformVM::TransformVM() -> TransformVM {
-  let empty_hdr = FrameHdr::root(
-    OpId(0),
-    @time.Span::cycles(0, 0),
-    Affine::identity(),
-    Affine::identity(),
+pub fn ScoreVM::ScoreVM() -> ScoreVM {
+  let empty_frame = EvalFrame::interval(
+    node=InstructionId(0),
+    during=@time.Span::cycles(0, 0),
+    time=Affine::identity(),
+    age=Affine::identity(),
   )
-  let empty_ctrl = VmCtrlLayer::static_val(CtrlSlot::none(), 0.0)
-  let empty_deg : DegradeEntry = {
+  let empty_control = ControlLayer::static_value(ControlSlot::none(), 0.0)
+  let empty_degrade : DegradeLayer = {
     seed: 0,
     threshold: 0UL,
     time: Affine::identity(),
     outer_ply: 1,
   }
   let empty_voice : VoiceLayer = {
-    root: OpId(0),
+    root: InstructionId(0),
     time: Affine::identity(),
     outer_ply: 1,
   }
-  let empty_bm : BodyMatch = {
+  let empty_body_event : SliceBodyEvent = {
     sound: SoundId::none(),
     pitch: 0.0,
     atom: AtomId::none(),
-    ctrls: TrailRange::at(0),
-    refs: TrailRange::at(0),
+    controls: TrailRange::at(0),
+    references: TrailRange::at(0),
   }
   {
-    frames: Trail::make(MAX_VM_FRAMES, empty_hdr),
-    ctrl_trail: Trail::make(CTRL_TRAIL_CAP, empty_ctrl),
-    degrade_trail: Trail::make(DEGRADE_TRAIL_CAP, empty_deg),
-    voice_trail: Trail::make(VOICE_TRAIL_CAP, empty_voice),
-    ref_trail: Trail::make(REF_TRAIL_CAP, RefId::none()),
-    slice_trail: Trail::make(SLICE_TRAIL_CAP, SliceEnv::empty()),
+    frames: Trail::make(MAX_VM_FRAMES, empty_frame),
+    control_trail: Trail::make(CONTROL_TRAIL_CAPACITY, empty_control),
+    degrade_trail: Trail::make(DEGRADE_TRAIL_CAPACITY, empty_degrade),
+    voice_trail: Trail::make(VOICE_TRAIL_CAPACITY, empty_voice),
+    reference_trail: Trail::make(REFERENCE_TRAIL_CAPACITY, AnchorId::none()),
+    slice_trail: Trail::make(SLICE_TRAIL_CAPACITY, SliceContext::empty()),
     resolved_voice: SoundId::none(),
-    ctrl_matches: Trail::make(MAX_VM_POINT_MATCHES, empty_ctrl),
-    tree_vals: FixedArray::make(MAX_VM_CONTROLS, 0.0),
-    body_matches: Trail::make(MAX_VM_POINT_MATCHES, empty_bm),
-    body_ctrl_pool: Trail::make(BODY_CTRL_POOL_CAP, empty_ctrl),
-    body_ref_pool: Trail::make(BODY_REF_POOL_CAP, RefId::none()),
-    slice_idx_hits: 0,
+    control_matches: Trail::make(MAX_VM_POINT_MATCHES, empty_control),
+    pattern_control_values: FixedArray::make(MAX_VM_CONTROLS, 0.0),
+    slice_body_events: Trail::make(MAX_VM_POINT_MATCHES, empty_body_event),
+    body_control_pool: Trail::make(BODY_CONTROL_POOL_CAPACITY, empty_control),
+    body_reference_pool: Trail::make(
+      BODY_REFERENCE_POOL_CAPACITY,
+      AnchorId::none(),
+    ),
+    slice_index_hits: 0,
   }
 }

@@ -1,22 +1,22 @@
 ///|
-priv struct VmCompiler {
-  ops : Array[VmOp]
-  children : Array[OpId]
+priv struct ScoreCompiler {
+  instructions : Array[Instruction]
+  children : Array[InstructionId]
   weights : Array[Int32]
   sounds : Array[@sound.Sound]
   control_keys : Array[@control.Control]
-  control_index : Map[@control.Control, CtrlSlot]
-  buses : Array[VmBus]
+  control_index : Map[@control.Control, ControlSlot]
+  buses : Array[SignalBus]
   atoms : Array[@identity.SourceAtomId]
-  refs : Array[VmRef]
+  references : Array[ReferenceAnchor]
   expr_memo : Map[PatternExpr, CompiledNode]
   anchors : SourceAnchors?
 }
 
 ///|
-fn VmCompiler::VmCompiler(anchors : SourceAnchors?) -> VmCompiler {
+fn ScoreCompiler::ScoreCompiler(anchors : SourceAnchors?) -> ScoreCompiler {
   {
-    ops: [],
+    instructions: [],
     children: [],
     weights: [],
     sounds: [],
@@ -24,24 +24,30 @@ fn VmCompiler::VmCompiler(anchors : SourceAnchors?) -> VmCompiler {
     control_index: Map([]),
     buses: [],
     atoms: [],
-    refs: [],
+    references: [],
     expr_memo: Map([]),
     anchors,
   }
 }
 
 ///|
-fn VmCompiler::emit(self : VmCompiler, op : VmOp) -> OpId {
-  let id = OpId(self.ops.length())
-  self.ops.push(op)
+fn ScoreCompiler::emit(
+  self : ScoreCompiler,
+  instruction : Instruction,
+) -> InstructionId {
+  let id = InstructionId(self.instructions.length())
+  self.instructions.push(instruction)
   id
 }
 
 ///|
-fn VmCompiler::intern_sound(self : VmCompiler, sound : @sound.Sound) -> SoundId {
-  for i in 0..<self.sounds.length() {
-    if self.sounds[i] == sound {
-      return SoundId(i)
+fn ScoreCompiler::intern_sound(
+  self : ScoreCompiler,
+  sound : @sound.Sound,
+) -> SoundId {
+  for index in 0..<self.sounds.length() {
+    if self.sounds[index] == sound {
+      return SoundId(index)
     }
   }
   let id = SoundId(self.sounds.length())
@@ -50,10 +56,10 @@ fn VmCompiler::intern_sound(self : VmCompiler, sound : @sound.Sound) -> SoundId 
 }
 
 ///|
-fn VmCompiler::intern_control(
-  self : VmCompiler,
+fn ScoreCompiler::intern_control(
+  self : ScoreCompiler,
   key : @control.Control,
-) -> CtrlSlot raise VmCompileError {
+) -> ControlSlot raise VmCompileError {
   match self.control_index.get(key) {
     Some(slot) => slot
     None => {
@@ -61,7 +67,7 @@ fn VmCompiler::intern_control(
       if id >= MAX_VM_CONTROLS {
         raise ControlLimitExceeded(id + 1)
       }
-      let slot = CtrlSlot(id)
+      let slot = ControlSlot(id)
       self.control_keys.push(key)
       self.control_index[key] = slot
       slot
@@ -70,30 +76,30 @@ fn VmCompiler::intern_control(
 }
 
 ///|
-fn VmCompiler::intern_atom(
-  self : VmCompiler,
+fn ScoreCompiler::intern_atom(
+  self : ScoreCompiler,
   atom : @identity.SourceAtomId?,
 ) -> AtomId {
   match atom {
     None => AtomId::none()
     Some(id) => {
-      let idx = AtomId(self.atoms.length())
+      let index = AtomId(self.atoms.length())
       self.atoms.push(id)
-      idx
+      index
     }
   }
 }
 
 ///|
-fn VmCompiler::push_children(
-  self : VmCompiler,
-  ids : Array[OpId],
-  ws : Array[Int32],
+fn ScoreCompiler::push_children(
+  self : ScoreCompiler,
+  ids : Array[InstructionId],
+  slot_weights : Array[Int32],
 ) -> Int32 {
   let start = self.children.length()
-  for i in 0..<ids.length() {
-    self.children.push(ids[i])
-    self.weights.push(ws[i])
+  for index in 0..<ids.length() {
+    self.children.push(ids[index])
+    self.weights.push(slot_weights[index])
   }
   start
 }
@@ -101,106 +107,106 @@ fn VmCompiler::push_children(
 ///|
 #valtype
 priv struct CompiledNode {
-  op : OpId
+  instruction : InstructionId
   seed : @identity.ContentSeed
 }
 
 ///|
-fn VmCompiler::compile_structure(
-  self : VmCompiler,
+fn ScoreCompiler::compile_structure(
+  self : ScoreCompiler,
   structure : PatternStructure[CompiledNode],
 ) -> CompiledNode {
-  let seed = seed_structure(structure.map(n => n.seed))
-  let op = match structure {
-    Silence => self.emit(OpSilence)
+  let seed = seed_structure(structure.map(node => node.seed))
+  let instruction = match structure {
+    Silence => self.emit(Silence)
     Sequence(items) => {
-      let len = items.length()
-      if len == 0 {
-        self.emit(OpSilence)
+      let count = items.length()
+      if count == 0 {
+        self.emit(Silence)
       } else {
-        let ids : Array[OpId] = []
-        let ws : Array[Int32] = []
+        let ids : Array[InstructionId] = []
+        let unit_weights : Array[Int32] = []
         for item in items {
-          ids.push(item.op)
-          ws.push(1)
+          ids.push(item.instruction)
+          unit_weights.push(1)
         }
-        let start = self.push_children(ids, ws)
-        self.emit(OpWeighted(start~, len~, total_weight=len))
+        let start = self.push_children(ids, unit_weights)
+        self.emit(Weighted(start~, count~, total_weight=count))
       }
     }
-    Stack([only]) => only.op
+    Stack([only]) => only.instruction
     Stack(items) => {
-      let len = items.length()
-      if len == 0 {
-        self.emit(OpSilence)
+      let count = items.length()
+      if count == 0 {
+        self.emit(Silence)
       } else {
-        let ids : Array[OpId] = []
-        let ws : Array[Int32] = []
+        let ids : Array[InstructionId] = []
+        let unit_weights : Array[Int32] = []
         for item in items {
-          ids.push(item.op)
-          ws.push(1)
+          ids.push(item.instruction)
+          unit_weights.push(1)
         }
-        let start = self.push_children(ids, ws)
-        self.emit(OpStack(start~, len~))
+        let start = self.push_children(ids, unit_weights)
+        self.emit(Stack(start~, count~))
       }
     }
     Weighted(slots) => {
       let members = slots.members()
       let slot_weights = slots.weights()
-      let len = members.length()
-      if len == 0 {
-        self.emit(OpSilence)
+      let count = members.length()
+      if count == 0 {
+        self.emit(Silence)
       } else {
-        let ids : Array[OpId] = []
-        let ws : Array[Int32] = []
-        let mut total = 0
-        for i in 0..<len {
-          ids.push(members[i].op)
-          ws.push(slot_weights[i])
-          total += slot_weights[i]
+        let ids : Array[InstructionId] = []
+        let weights : Array[Int32] = []
+        let mut total_weight = 0
+        for index in 0..<count {
+          ids.push(members[index].instruction)
+          weights.push(slot_weights[index])
+          total_weight += slot_weights[index]
         }
-        let start = self.push_children(ids, ws)
-        self.emit(OpWeighted(start~, len~, total_weight=total))
+        let start = self.push_children(ids, weights)
+        self.emit(Weighted(start~, count~, total_weight~))
       }
     }
-    Reverse(child) => self.emit(OpRev(child=child.op))
+    Reverse(child) => self.emit(Reverse(child=child.instruction))
     Fast(child, scale) => {
       let factor = scale.factor()
       if factor == @time.Rational::one() {
-        child.op
+        child.instruction
       } else {
-        self.emit(OpScale(child=child.op, factor~))
+        self.emit(Scale(child=child.instruction, factor~))
       }
     }
     Slow(child, scale) => {
       let factor = scale.factor()
       if factor == @time.Rational::one() {
-        child.op
+        child.instruction
       } else {
-        self.emit(OpScale(child=child.op, factor=factor.reciprocal()))
+        self.emit(Scale(child=child.instruction, factor=factor.reciprocal()))
       }
     }
     Iter(child, cycles) =>
       if cycles.count == 1 {
-        child.op
+        child.instruction
       } else {
-        self.emit(OpIter(child=child.op, cycles=cycles.count.to_int64()))
+        self.emit(Iter(child=child.instruction, cycles=cycles.count.to_int64()))
       }
     LoopCycle(child, loop_span) =>
       self.emit(
-        OpLoopCycle(
-          child=child.op,
+        LoopCycle(
+          child=child.instruction,
           start=loop_span.start.to_int64(),
           cycles=loop_span.cycles.count.to_int64(),
         ),
       )
     Scramble(child, scramble) =>
       if scramble.is_identity() {
-        child.op
+        child.instruction
       } else {
         self.emit(
-          OpScramble(
-            child=child.op,
+          Scramble(
+            child=child.instruction,
             slots=scramble.slots.to_int64(),
             threshold=scramble.probability.u53_threshold(),
             seed=scramble.seed,
@@ -208,24 +214,24 @@ fn VmCompiler::compile_structure(
         )
       }
     Ply(child, count) => {
-      let n = count.value()
-      if n == 1 {
-        child.op
+      let repeats = count.value()
+      if repeats == 1 {
+        child.instruction
       } else {
-        self.emit(OpPly(child=child.op, count=n))
+        self.emit(Ply(child=child.instruction, count=repeats))
       }
     }
-    Euclid(child, rhythm) => self.emit(OpEuclid(child=child.op, rhythm~))
+    Euclid(child, rhythm) => self.emit(Euclid(child=child.instruction, rhythm~))
     Degrade(child, probability, step) => {
       let rng_seed = degrade_rng_seed(child.seed, step)
       if probability.value() <= 0.0 {
-        child.op
+        child.instruction
       } else if probability.value() >= 1.0 {
-        self.emit(OpSilence)
+        self.emit(Silence)
       } else {
         self.emit(
-          OpDegrade(
-            child=child.op,
+          Degrade(
+            child=child.instruction,
             seed=rng_seed,
             threshold=probability.u53_threshold(),
           ),
@@ -234,77 +240,84 @@ fn VmCompiler::compile_structure(
     }
     Every(left, right, cycles) =>
       self.emit(
-        OpEvery(base=left.op, alt=right.op, cycles=cycles.count.to_int64()),
+        Every(
+          base=left.instruction,
+          alternate=right.instruction,
+          cycles=cycles.count.to_int64(),
+        ),
       )
   }
-  { op, seed, }
+  { instruction, seed, }
 }
 
 ///|
-fn VmCompiler::compile_voice_tree(
-  self : VmCompiler,
+fn ScoreCompiler::compile_voice_tree(
+  self : ScoreCompiler,
   tree : PatternTree[@sound.Sound],
 ) -> CompiledNode {
-  tree.fold(combine=s => self.compile_structure(s), leaf=sound => {
-    let sid = self.intern_sound(sound)
-    { op: self.emit(OpVoice(sound=sid)), seed: seed_voice_leaf(sound), }
+  tree.fold(combine=structure => self.compile_structure(structure), leaf=sound => {
+    let sound_id = self.intern_sound(sound)
+    {
+      instruction: self.emit(Voice(sound=sound_id)),
+      seed: seed_voice_leaf(sound),
+    }
   })
 }
 
 ///|
-fn VmCompiler::compile_slice_tree(
-  self : VmCompiler,
+fn ScoreCompiler::compile_slice_tree(
+  self : ScoreCompiler,
   tree : PatternTree[Int32],
-  count : Int32,
+  slice_count : Int32,
 ) -> CompiledNode {
-  tree.fold(combine=s => self.compile_structure(s), leaf=index => {
-    let begin = index.to_double() / count.to_double()
-    let end = if index + 1 == count {
+  tree.fold(combine=structure => self.compile_structure(structure), leaf=index => {
+    let begin = index.to_double() / slice_count.to_double()
+    let end = if index + 1 == slice_count {
       1.0
     } else {
-      (index + 1).to_double() / count.to_double()
+      (index + 1).to_double() / slice_count.to_double()
     }
     {
-      op: self.emit(OpSliceIdx(begin~, end~)),
-      seed: seed_slice_leaf(count, index),
+      instruction: self.emit(SliceIndex(begin~, end~)),
+      seed: seed_slice_leaf(slice_count, index),
     }
   })
 }
 
 ///|
-fn VmCompiler::compile_control_tree(
-  self : VmCompiler,
+fn ScoreCompiler::compile_control_tree(
+  self : ScoreCompiler,
   tree : PatternTree[ControlInput],
   control : ScoreControl,
   signal_source : @identity.SourceAtomId?,
 ) -> CompiledNode raise VmCompileError {
   let keys = control.keys()
-  let slots : Array[(CtrlSlot, @control.Control)] = []
+  let slots : Array[(ControlSlot, @control.Control)] = []
   for key in keys {
     slots.push((self.intern_control(key), key))
   }
-  tree.fold(combine=s => self.compile_structure(s), leaf=input => {
+  tree.fold(combine=structure => self.compile_structure(structure), leaf=input => {
     match input {
       Value(val) => {
-        let leaf_ops : Array[OpId] = []
-        let ws : Array[Int32] = []
+        let leaf_ops : Array[InstructionId] = []
+        let unit_weights : Array[Int32] = []
         for item in slots {
           let (slot, _) = item
-          leaf_ops.push(self.emit(OpCtrlVal(slot~, value=val)))
-          ws.push(1)
+          leaf_ops.push(self.emit(ControlValue(slot~, value=val)))
+          unit_weights.push(1)
         }
-        let op = match leaf_ops {
+        let instruction = match leaf_ops {
           [only] => only
           _ => {
-            let start = self.push_children(leaf_ops, ws)
-            self.emit(OpStack(start~, len=leaf_ops.length()))
+            let start = self.push_children(leaf_ops, unit_weights)
+            self.emit(Stack(start~, count=leaf_ops.length()))
           }
         }
-        { op, seed: seed_control_value(control, val), }
+        { instruction, seed: seed_control_value(control, val), }
       }
       Signal(shape, low~, high~, rate~) => {
-        let leaf_ops : Array[OpId] = []
-        let ws : Array[Int32] = []
+        let leaf_ops : Array[InstructionId] = []
+        let unit_weights : Array[Int32] = []
         for item in slots {
           let (slot, key) = item
           let bus = BusId(self.buses.length())
@@ -316,25 +329,28 @@ fn VmCompiler::compile_control_tree(
             control: key,
             source: signal_source,
           })
-          leaf_ops.push(self.emit(OpCtrlBus(slot~, bus~)))
-          ws.push(1)
+          leaf_ops.push(self.emit(ControlSignal(slot~, bus~)))
+          unit_weights.push(1)
         }
-        let op = match leaf_ops {
+        let instruction = match leaf_ops {
           [only] => only
           _ => {
-            let start = self.push_children(leaf_ops, ws)
-            self.emit(OpStack(start~, len=leaf_ops.length()))
+            let start = self.push_children(leaf_ops, unit_weights)
+            self.emit(Stack(start~, count=leaf_ops.length()))
           }
         }
-        { op, seed: seed_signal_leaf(control, shape, low, high, rate), }
+        {
+          instruction,
+          seed: seed_signal_leaf(control, shape, low, high, rate),
+        }
       }
     }
   })
 }
 
 ///|
-fn VmCompiler::compile_expr(
-  self : VmCompiler,
+fn ScoreCompiler::compile_expr(
+  self : ScoreCompiler,
   expr : PatternExpr,
 ) -> CompiledNode raise VmCompileError {
   match self.expr_memo.get(expr) {
@@ -348,51 +364,54 @@ fn VmCompiler::compile_expr(
     Play(note) => {
       let sound = self.intern_sound(note.sound)
       {
-        op: self.emit(OpPlay(sound~, pitch=note.pitch, atom~)),
+        instruction: self.emit(Play(sound~, pitch=note.pitch, atom~)),
         seed: seed_note(note),
       }
     }
-    Chord(sound_val, notes) => {
-      let sound = self.intern_sound(sound_val)
+    Chord(chord_sound, notes) => {
+      let sound = self.intern_sound(chord_sound)
       let seed = seed_chord(notes)
       if notes.is_empty() {
-        { op: self.emit(OpSilence), seed, }
+        { instruction: self.emit(Silence), seed, }
       } else {
-        let ids : Array[OpId] = []
-        let ws : Array[Int32] = []
+        let ids : Array[InstructionId] = []
+        let unit_weights : Array[Int32] = []
         for midi in notes {
-          ids.push(self.emit(OpPlay(sound~, pitch=midi.to_double(), atom~)))
-          ws.push(1)
+          ids.push(self.emit(Play(sound~, pitch=midi.to_double(), atom~)))
+          unit_weights.push(1)
         }
-        let op = if ids.length() == 1 {
+        let instruction = if ids.length() == 1 {
           ids[0]
         } else {
-          let start = self.push_children(ids, ws)
-          self.emit(OpStack(start~, len=ids.length()))
+          let start = self.push_children(ids, unit_weights)
+          self.emit(Stack(start~, count=ids.length()))
         }
-        { op, seed, }
+        { instruction, seed, }
       }
     }
     Reference(node_id, child, label~) => {
       let inner = self.compile_expr(child)
       let binding = self.anchors.bind(a => a.binding_for(expr))
-      let ref_id = RefId(self.refs.length())
-      self.refs.push({ node_id, label, binding, })
-      { op: self.emit(OpRef(child=inner.op, ref_id~)), seed: inner.seed, }
+      let anchor = AnchorId(self.references.length())
+      self.references.push({ node_id, label, binding, })
+      {
+        instruction: self.emit(Reference(child=inner.instruction, anchor~)),
+        seed: inner.seed,
+      }
     }
     Jux(base, changed) => {
       let left = self.compile_expr(base)
       let right = self.compile_expr(changed)
       let pan_slot = self.intern_control(Pan)
       let left_pan = self.emit(
-        OpSetCtrl(child=left.op, slot=pan_slot, value=-1.0),
+        SetControl(child=left.instruction, slot=pan_slot, value=-1.0),
       )
       let right_pan = self.emit(
-        OpSetCtrl(child=right.op, slot=pan_slot, value=1.0),
+        SetControl(child=right.instruction, slot=pan_slot, value=1.0),
       )
       let start = self.push_children([left_pan, right_pan], [1, 1])
       {
-        op: self.emit(OpStack(start~, len=2)),
+        instruction: self.emit(Stack(start~, count=2)),
         seed: seed_jux(left.seed, right.seed),
       }
     }
@@ -400,46 +419,58 @@ fn VmCompiler::compile_expr(
       let left = self.compile_expr(base)
       let right = self.compile_voice_tree(voices)
       {
-        op: self.emit(OpInstruments(child=left.op, voices=right.op)),
+        instruction: self.emit(
+          Instruments(child=left.instruction, voices=right.instruction),
+        ),
         seed: seed_instruments(left.seed, right.seed),
       }
     }
-    Slice(base, indices, count) => {
+    Slice(base, indices, slice_count) => {
       let left = self.compile_expr(base)
-      let right = self.compile_slice_tree(indices, count)
+      let right = self.compile_slice_tree(indices, slice_count)
       let begin_slot = self.intern_control(Begin)
       let end_slot = self.intern_control(End)
       {
-        op: self.emit(
-          OpSlice(body=left.op, idx=right.op, begin_slot~, end_slot~),
+        instruction: self.emit(
+          Slice(
+            body=left.instruction,
+            indices=right.instruction,
+            begin_slot~,
+            end_slot~,
+          ),
         ),
-        seed: seed_slice(left.seed, right.seed, count),
+        seed: seed_slice(left.seed, right.seed, slice_count),
       }
     }
     SetControl(child, control, value) => {
       let inner = self.compile_expr(child)
-      let mut op = inner.op
+      let mut instruction = inner.instruction
       for key in control.keys() {
         let slot = self.intern_control(key)
-        op = self.emit(OpSetCtrl(child=op, slot~, value~))
+        instruction = self.emit(SetControl(child=instruction, slot~, value~))
       }
-      { op, seed: seed_set_control(inner.seed, control, value), }
+      { instruction, seed: seed_set_control(inner.seed, control, value), }
     }
     ModulateControl(base, values, control) => {
       let left = self.compile_expr(base)
       let signal_source = self.anchors.bind(a => a.signal_for(expr))
       match values {
         Leaf(Value(val)) => {
-          let mut op = left.op
+          let mut instruction = left.instruction
           for key in control.keys() {
             let slot = self.intern_control(key)
-            op = self.emit(OpSetCtrl(child=op, slot~, value=val))
+            instruction = self.emit(
+              SetControl(child=instruction, slot~, value=val),
+            )
           }
           let right_seed = seed_control_value(control, val)
-          { op, seed: seed_modulate_control(left.seed, right_seed, control), }
+          {
+            instruction,
+            seed: seed_modulate_control(left.seed, right_seed, control),
+          }
         }
         Leaf(Signal(shape, low~, high~, rate~)) => {
-          let mut op = left.op
+          let mut instruction = left.instruction
           for key in control.keys() {
             let slot = self.intern_control(key)
             let bus = BusId(self.buses.length())
@@ -451,15 +482,22 @@ fn VmCompiler::compile_expr(
               control: key,
               source: signal_source,
             })
-            op = self.emit(OpFollow(child=op, slot~, bus~))
+            instruction = self.emit(
+              FollowSignal(child=instruction, slot~, bus~),
+            )
           }
           let right_seed = seed_signal_leaf(control, shape, low, high, rate)
-          { op, seed: seed_modulate_control(left.seed, right_seed, control), }
+          {
+            instruction,
+            seed: seed_modulate_control(left.seed, right_seed, control),
+          }
         }
         Combine(_) => {
           let right = self.compile_control_tree(values, control, signal_source)
           {
-            op: self.emit(OpModCtrl(child=left.op, ctrl=right.op)),
+            instruction: self.emit(
+              ModulateControl(child=left.instruction, control=right.instruction),
+            ),
             seed: seed_modulate_control(left.seed, right.seed, control),
           }
         }
@@ -471,20 +509,20 @@ fn VmCompiler::compile_expr(
 }
 
 ///|
-fn rate_ceil(f : @time.Rational) -> Int64 {
-  if f.numerator > f.denominator {
-    (f.numerator + f.denominator - 1L) / f.denominator
+fn rate_ceil(factor : @time.Rational) -> Int64 {
+  if factor.numerator > factor.denominator {
+    (factor.numerator + factor.denominator - 1L) / factor.denominator
   } else {
     1L
   }
 }
 
 ///|
-fn max_i32(a : Int32, b : Int32) -> Int32 {
-  if a > b {
-    a
+fn max_i32(left : Int32, right : Int32) -> Int32 {
+  if left > right {
+    left
   } else {
-    b
+    right
   }
 }
 
@@ -493,312 +531,324 @@ fn max_i32(a : Int32, b : Int32) -> Int32 {
 priv struct NodeBudget {
   degrades : Int32
   voices : Int32
-  ctrls : Int32
-  refs : Int32
+  controls : Int32
+  references : Int32
   stack : Int32
 }
 
 ///|
 /// Bottom-up O(V + E) memoized budget verification and worst-case per-cycle
-/// event cost analysis over the compiled DAG. Uses `letrec` closures over the
-/// immutable compiler tables so recursive traversals carry zero boilerplate.
-fn VmCompiler::verify_and_cost(
-  self : VmCompiler,
-  roots : Array[(OpId, @time.Rational)],
+/// event cost analysis over the compiled DAG.
+fn ScoreCompiler::verify_and_cost(
+  self : ScoreCompiler,
+  roots : Array[(InstructionId, @time.Rational)],
 ) -> Int64 raise VmCompileError {
-  let ops = self.ops
+  let instructions = self.instructions
   let children = self.children
-  let n_ops = ops.length()
-  let budget_memo : Array[NodeBudget?] = Array::make(n_ops, None)
-  let fan_memo = Array::make(n_ops, -1L)
-  let cost_memo = Array::make(n_ops, -1L)
+  let node_count = instructions.length()
+  let budget_memo : Array[NodeBudget?] = Array::make(node_count, None)
+  let fanout_memo = Array::make(node_count, -1L)
+  let cost_memo = Array::make(node_count, -1L)
 
-  letrec verify = fn(node : OpId) -> NodeBudget raise VmCompileError {
+  letrec verify = fn(node : InstructionId) -> NodeBudget raise VmCompileError {
     match budget_memo[node.0] {
-      Some(b) => return b
+      Some(cached) => return cached
       None => ()
     }
-    let res : NodeBudget = match ops[node.0] {
-      OpSilence
-      | OpVoice(..)
-      | OpPlay(..)
-      | OpCtrlVal(..)
-      | OpCtrlBus(..)
-      | OpSliceIdx(..) =>
-        { degrades: 0, voices: 0, ctrls: 0, refs: 0, stack: 1, }
-      OpStack(start~, len~) => {
-        let mut deg = 0
-        let mut voi = 0
-        let mut ctr = 0
-        let mut rfs = 0
-        let mut peak = 1
-        for i in 0..<len {
-          let b = verify(children[start + i])
-          deg = max_i32(deg, b.degrades)
-          voi = max_i32(voi, b.voices)
-          ctr = max_i32(ctr, b.ctrls)
-          rfs = max_i32(rfs, b.refs)
-          peak = max_i32(peak, len - 1 - i + b.stack)
+    let budget : NodeBudget = match instructions[node.0] {
+      Silence
+      | Voice(..)
+      | Play(..)
+      | ControlValue(..)
+      | ControlSignal(..)
+      | SliceIndex(..) =>
+        { degrades: 0, voices: 0, controls: 0, references: 0, stack: 1, }
+      Stack(start~, count~) => {
+        let mut degrades = 0
+        let mut voices = 0
+        let mut controls = 0
+        let mut references = 0
+        let mut peak_stack = 1
+        for index in 0..<count {
+          let child_budget = verify(children[start + index])
+          degrades = max_i32(degrades, child_budget.degrades)
+          voices = max_i32(voices, child_budget.voices)
+          controls = max_i32(controls, child_budget.controls)
+          references = max_i32(references, child_budget.references)
+          peak_stack = max_i32(
+            peak_stack,
+            count - 1 - index + child_budget.stack,
+          )
         }
-        { degrades: deg, voices: voi, ctrls: ctr, refs: rfs, stack: peak, }
+        { degrades, voices, controls, references, stack: peak_stack, }
       }
-      OpWeighted(start~, len~, ..) => {
-        let mut deg = 0
-        let mut voi = 0
-        let mut ctr = 0
-        let mut rfs = 0
-        let mut peak = 1
-        for i in 0..<len {
-          let b = verify(children[start + i])
-          deg = max_i32(deg, b.degrades)
-          voi = max_i32(voi, b.voices)
-          ctr = max_i32(ctr, b.ctrls)
-          rfs = max_i32(rfs, b.refs)
-          // +1 for multi-cycle continuation frame, plus (len - 1 - i) siblings.
-          peak = max_i32(peak, len - i + b.stack)
+      Weighted(start~, count~, ..) => {
+        let mut degrades = 0
+        let mut voices = 0
+        let mut controls = 0
+        let mut references = 0
+        let mut peak_stack = 1
+        for index in 0..<count {
+          let child_budget = verify(children[start + index])
+          degrades = max_i32(degrades, child_budget.degrades)
+          voices = max_i32(voices, child_budget.voices)
+          controls = max_i32(controls, child_budget.controls)
+          references = max_i32(references, child_budget.references)
+          // +1 for multi-cycle continuation frame, plus (count - 1 - index) siblings.
+          peak_stack = max_i32(peak_stack, count - index + child_budget.stack)
         }
-        { degrades: deg, voices: voi, ctrls: ctr, refs: rfs, stack: peak, }
+        { degrades, voices, controls, references, stack: peak_stack, }
       }
-      OpScale(child~, ..) | OpPly(child~, ..) => verify(child)
-      OpRev(child~) | OpIter(child~, ..) | OpLoopCycle(child~, ..) => {
-        let b = verify(child)
-        { ..b, stack: 1 + b.stack, }
+      Scale(child~, ..) | Ply(child~, ..) => verify(child)
+      Reverse(child~) | Iter(child~, ..) | LoopCycle(child~, ..) => {
+        let child_budget = verify(child)
+        { ..child_budget, stack: 1 + child_budget.stack, }
       }
-      OpScramble(child~, slots~, ..) => {
-        let b = verify(child)
-        { ..b, stack: slots.to_int() + b.stack, }
+      Scramble(child~, slots~, ..) => {
+        let child_budget = verify(child)
+        { ..child_budget, stack: slots.to_int() + child_budget.stack, }
       }
-      OpEuclid(child~, rhythm~) => {
-        let b = verify(child)
-        let p = rhythm.pulses()
-        { ..b, stack: 1 + (if p > 1 { p - 1 } else { 0 }) + b.stack, }
+      Euclid(child~, rhythm~) => {
+        let child_budget = verify(child)
+        let pulses = rhythm.pulses()
+        let extra_siblings = if pulses > 1 { pulses - 1 } else { 0 }
+        { ..child_budget, stack: 1 + extra_siblings + child_budget.stack, }
       }
-      OpEvery(base~, alt~, ..) => {
-        let ba = verify(base)
-        let bb = verify(alt)
+      Every(base~, alternate~, ..) => {
+        let base_budget = verify(base)
+        let alt_budget = verify(alternate)
         {
-          degrades: max_i32(ba.degrades, bb.degrades),
-          voices: max_i32(ba.voices, bb.voices),
-          ctrls: max_i32(ba.ctrls, bb.ctrls),
-          refs: max_i32(ba.refs, bb.refs),
-          stack: 1 + max_i32(ba.stack, bb.stack),
+          degrades: max_i32(base_budget.degrades, alt_budget.degrades),
+          voices: max_i32(base_budget.voices, alt_budget.voices),
+          controls: max_i32(base_budget.controls, alt_budget.controls),
+          references: max_i32(base_budget.references, alt_budget.references),
+          stack: 1 + max_i32(base_budget.stack, alt_budget.stack),
         }
       }
-      OpDegrade(child~, ..) => {
-        let b = verify(child)
-        { ..b, degrades: b.degrades + 1, }
+      Degrade(child~, ..) => {
+        let child_budget = verify(child)
+        { ..child_budget, degrades: child_budget.degrades + 1, }
       }
-      OpRef(child~, ..) => {
-        let b = verify(child)
-        { ..b, refs: b.refs + 1, }
+      Reference(child~, ..) => {
+        let child_budget = verify(child)
+        { ..child_budget, references: child_budget.references + 1, }
       }
-      OpSetCtrl(child~, ..) | OpFollow(child~, ..) => {
-        let b = verify(child)
-        { ..b, ctrls: b.ctrls + 1, }
+      SetControl(child~, ..) | FollowSignal(child~, ..) => {
+        let child_budget = verify(child)
+        { ..child_budget, controls: child_budget.controls + 1, }
       }
-      OpInstruments(child~, voices~) => {
-        let bc = verify(child)
-        let bv = verify(voices)
-        { ..bc, voices: bc.voices + 1, stack: bc.stack + bv.stack, }
-      }
-      OpModCtrl(child~, ctrl~) => {
-        let bc = verify(child)
-        let br = verify(ctrl)
-        { ..bc, ctrls: bc.ctrls + 1, stack: bc.stack + br.stack, }
-      }
-      OpSlice(body~, idx~, ..) => {
-        let bi = verify(idx)
-        let bb = verify(body)
+      Instruments(child~, voices~) => {
+        let child_budget = verify(child)
+        let voice_budget = verify(voices)
         {
-          degrades: max_i32(bi.degrades, bb.degrades),
-          voices: max_i32(bi.voices, bb.voices),
-          ctrls: 2 + bi.ctrls + bb.ctrls,
-          refs: bi.refs + bb.refs,
-          stack: bi.stack + bb.stack,
+          ..child_budget,
+          voices: child_budget.voices + 1,
+          stack: child_budget.stack + voice_budget.stack,
+        }
+      }
+      ModulateControl(child~, control~) => {
+        let child_budget = verify(child)
+        let control_budget = verify(control)
+        {
+          ..child_budget,
+          controls: child_budget.controls + 1,
+          stack: child_budget.stack + control_budget.stack,
+        }
+      }
+      Slice(body~, indices~, ..) => {
+        let index_budget = verify(indices)
+        let body_budget = verify(body)
+        {
+          degrades: max_i32(index_budget.degrades, body_budget.degrades),
+          voices: max_i32(index_budget.voices, body_budget.voices),
+          controls: 2 + index_budget.controls + body_budget.controls,
+          references: index_budget.references + body_budget.references,
+          stack: index_budget.stack + body_budget.stack,
         }
       }
     }
-    if res.degrades > MAX_VM_DEGRADES {
-      raise DegradeDepthExceeded(res.degrades)
+    if budget.degrades > MAX_VM_DEGRADE_DEPTH {
+      raise DegradeDepthExceeded(budget.degrades)
     }
-    if res.voices > MAX_VM_VOICE_LAYERS {
-      raise VoiceDepthExceeded(res.voices)
+    if budget.voices > MAX_VM_VOICE_DEPTH {
+      raise VoiceDepthExceeded(budget.voices)
     }
-    if res.ctrls > MAX_VM_CTRL_LAYERS {
-      raise ControlLayerDepthExceeded(res.ctrls)
+    if budget.controls > MAX_VM_CONTROL_DEPTH {
+      raise ControlLayerDepthExceeded(budget.controls)
     }
-    if res.refs > MAX_VM_REFS {
-      raise RefDepthExceeded(res.refs)
+    if budget.references > MAX_VM_REFERENCE_DEPTH {
+      raise RefDepthExceeded(budget.references)
     }
-    if res.stack > MAX_VM_FRAMES {
-      raise StackDepthExceeded(res.stack)
+    if budget.stack > MAX_VM_FRAMES {
+      raise StackDepthExceeded(budget.stack)
     }
-    budget_memo[node.0] = Some(res)
-    res
+    budget_memo[node.0] = Some(budget)
+    budget
   }
 
-  letrec point_fanout = fn(node : OpId) -> Int64 {
-    let cached = fan_memo[node.0]
+  letrec point_fanout = fn(node : InstructionId) -> Int64 {
+    let cached = fanout_memo[node.0]
     if cached >= 0L {
       return cached
     }
-    let res = match ops[node.0] {
-      OpSilence => 0L
-      OpVoice(..)
-      | OpPlay(..)
-      | OpCtrlVal(..)
-      | OpCtrlBus(..)
-      | OpSliceIdx(..) => 1L
-      OpStack(start~, len~) => {
-        let mut sum = 0L
-        for i in 0..<len {
-          sum += point_fanout(children[start + i])
+    let fanout = match instructions[node.0] {
+      Silence => 0L
+      Voice(..)
+      | Play(..)
+      | ControlValue(..)
+      | ControlSignal(..)
+      | SliceIndex(..) => 1L
+      Stack(start~, count~) => {
+        let mut total = 0L
+        for index in 0..<count {
+          total += point_fanout(children[start + index])
         }
-        sum
+        total
       }
-      OpWeighted(start~, len~, ..) => {
-        let mut mx = 0L
-        for i in 0..<len {
-          let c = point_fanout(children[start + i])
-          if c > mx {
-            mx = c
+      Weighted(start~, count~, ..) => {
+        let mut widest = 0L
+        for index in 0..<count {
+          let child_fanout = point_fanout(children[start + index])
+          if child_fanout > widest {
+            widest = child_fanout
           }
         }
-        mx
+        widest
       }
-      OpEvery(base~, alt~, ..) => {
-        let ca = point_fanout(base)
-        let cb = point_fanout(alt)
-        if ca > cb {
-          ca
+      Every(base~, alternate~, ..) => {
+        let base_fanout = point_fanout(base)
+        let alt_fanout = point_fanout(alternate)
+        if base_fanout > alt_fanout {
+          base_fanout
         } else {
-          cb
+          alt_fanout
         }
       }
-      OpSlice(body~, idx~, ..) => point_fanout(body) * point_fanout(idx)
-      OpScale(child~, ..)
-      | OpRev(child~)
-      | OpIter(child~, ..)
-      | OpLoopCycle(child~, ..)
-      | OpScramble(child~, ..)
-      | OpPly(child~, ..)
-      | OpEuclid(child~, ..)
-      | OpDegrade(child~, ..)
-      | OpInstruments(child~, ..)
-      | OpRef(child~, ..)
-      | OpSetCtrl(child~, ..)
-      | OpFollow(child~, ..)
-      | OpModCtrl(child~, ..) => point_fanout(child)
+      Slice(body~, indices~, ..) => point_fanout(body) * point_fanout(indices)
+      Scale(child~, ..)
+      | Reverse(child~)
+      | Iter(child~, ..)
+      | LoopCycle(child~, ..)
+      | Scramble(child~, ..)
+      | Ply(child~, ..)
+      | Euclid(child~, ..)
+      | Degrade(child~, ..)
+      | Instruments(child~, ..)
+      | Reference(child~, ..)
+      | SetControl(child~, ..)
+      | FollowSignal(child~, ..)
+      | ModulateControl(child~, ..) => point_fanout(child)
     }
-    fan_memo[node.0] = res
-    res
+    fanout_memo[node.0] = fanout
+    fanout
   }
-  and static_cost = fn(node : OpId) -> Int64 {
+  and static_cost = fn(node : InstructionId) -> Int64 {
     let cached = cost_memo[node.0]
     if cached >= 0L {
       return cached
     }
-    let res = match ops[node.0] {
-      OpSilence | OpVoice(..) | OpCtrlVal(..) | OpCtrlBus(..) => 0L
-      OpPlay(..) | OpSliceIdx(..) => 1L
-      OpStack(start~, len~) | OpWeighted(start~, len~, ..) => {
-        let mut sum = 0L
-        for i in 0..<len {
-          sum += static_cost(children[start + i])
+    let cost = match instructions[node.0] {
+      Silence | Voice(..) | ControlValue(..) | ControlSignal(..) => 0L
+      Play(..) | SliceIndex(..) => 1L
+      Stack(start~, count~) | Weighted(start~, count~, ..) => {
+        let mut total = 0L
+        for index in 0..<count {
+          total += static_cost(children[start + index])
         }
-        sum
+        total
       }
-      OpScale(child~, factor~) => static_cost(child) * rate_ceil(factor)
-      OpScramble(child~, slots~, ..) => static_cost(child) * slots
-      OpRev(child~)
-      | OpIter(child~, ..)
-      | OpLoopCycle(child~, ..)
-      | OpDegrade(child~, ..)
-      | OpRef(child~, ..)
-      | OpSetCtrl(child~, ..)
-      | OpFollow(child~, ..)
-      | OpModCtrl(child~, ..)
-      | OpInstruments(child~, ..) => static_cost(child)
-      OpPly(child~, count~) => static_cost(child) * count.to_int64()
-      OpEvery(base~, alt~, ..) => {
-        let ca = static_cost(base)
-        let cb = static_cost(alt)
-        if ca > cb {
-          ca
+      Scale(child~, factor~) => static_cost(child) * rate_ceil(factor)
+      Scramble(child~, slots~, ..) => static_cost(child) * slots
+      Reverse(child~)
+      | Iter(child~, ..)
+      | LoopCycle(child~, ..)
+      | Degrade(child~, ..)
+      | Reference(child~, ..)
+      | SetControl(child~, ..)
+      | FollowSignal(child~, ..)
+      | ModulateControl(child~, ..)
+      | Instruments(child~, ..) => static_cost(child)
+      Ply(child~, count~) => static_cost(child) * count.to_int64()
+      Every(base~, alternate~, ..) => {
+        let base_cost = static_cost(base)
+        let alt_cost = static_cost(alternate)
+        if base_cost > alt_cost {
+          base_cost
         } else {
-          cb
+          alt_cost
         }
       }
-      OpEuclid(child~, rhythm~) =>
-        static_cost(child) * rhythm.pulses().to_int64()
-      OpSlice(body~, idx~, ..) => {
-        let fan = point_fanout(body)
-        let mult = if fan > 1L { fan } else { 1L }
-        static_cost(idx) * mult
+      Euclid(child~, rhythm~) => static_cost(child) * rhythm.pulses().to_int64()
+      Slice(body~, indices~, ..) => {
+        let fanout = point_fanout(body)
+        let multiplier = if fanout > 1L { fanout } else { 1L }
+        static_cost(indices) * multiplier
       }
     }
-    cost_memo[node.0] = res
-    res
+    cost_memo[node.0] = cost
+    cost
   }
 
-  let mut max_cost = 0L
+  let mut peak_cost = 0L
   for item in roots {
     let (root, rate) = item
     ignore(verify(root))
-    let c = static_cost(root) * rate_ceil(rate)
-    if c > max_cost {
-      max_cost = c
+    let section_cost = static_cost(root) * rate_ceil(rate)
+    if section_cost > peak_cost {
+      peak_cost = section_cost
     }
   }
-  max_cost
+  peak_cost
 }
 
 ///|
-fn VmCompiler::finish(
-  self : VmCompiler,
+fn ScoreCompiler::finish(
+  self : ScoreCompiler,
   static_cost_per_cycle : Int64,
-  mode : VmMode,
-) -> VmProgram {
+  mode : ProgramMode,
+) -> ScoreProgram {
   {
-    ops: ReadOnlyArray::from_array(self.ops),
+    instructions: ReadOnlyArray::from_array(self.instructions),
     children: ReadOnlyArray::from_array(self.children),
     weights: ReadOnlyArray::from_array(self.weights),
     sounds: ReadOnlyArray::from_array(self.sounds),
     control_keys: ReadOnlyArray::from_array(self.control_keys),
     buses: ReadOnlyArray::from_array(self.buses),
     atoms: ReadOnlyArray::from_array(self.atoms),
-    refs: ReadOnlyArray::from_array(self.refs),
-    op_count: self.ops.length(),
+    references: ReadOnlyArray::from_array(self.references),
+    instruction_count: self.instructions.length(),
     static_cost_per_cycle,
     mode,
   }
 }
 
 ///|
-/// Compile a `PatternExpr` into a flat, verified `VmProgram`.
+/// Compile a `PatternExpr` into a flat, statically verified `ScoreProgram`.
 #internal(score_compilation)
-pub fn VmProgram::compile(
+pub fn ScoreProgram::compile(
   expr : PatternExpr,
   anchors? : SourceAnchors,
-) -> VmProgram raise VmCompileError {
-  let compiler = VmCompiler(anchors)
+) -> ScoreProgram raise VmCompileError {
+  let compiler = ScoreCompiler(anchors)
   let root = compiler.compile_expr(expr)
-  let cost = compiler.verify_and_cost([(root.op, @time.Rational::one())])
-  compiler.finish(cost, VmLoop(root.op))
+  let cost = compiler.verify_and_cost([
+    (root.instruction, @time.Rational::one()),
+  ])
+  compiler.finish(cost, Loop(root.instruction))
 }
 
 ///|
-/// Compile a multi-section song arrangement into a single flat `VmProgram`.
+/// Compile a multi-section song arrangement into a single flat `ScoreProgram`.
 #internal(score_compilation)
-pub fn VmProgram::compile_song(
-  sections : ArrayView[VmSongSection],
+pub fn ScoreProgram::compile_song(
+  sections : ArrayView[SongSection],
   duration : @time.Rational,
   repeat~ : Bool = false,
   anchors? : SourceAnchors,
-) -> VmProgram raise VmCompileError {
-  let compiler = VmCompiler(anchors)
-  let compiled_sections : Array[VmSection] = []
-  let roots : Array[(OpId, @time.Rational)] = []
+) -> ScoreProgram raise VmCompileError {
+  let compiler = ScoreCompiler(anchors)
+  let compiled_sections : Array[CompiledSection] = []
+  let roots : Array[(InstructionId, @time.Rational)] = []
   for section in sections {
     let root = compiler.compile_expr(section.root)
     let rate = section.rate.factor()
@@ -806,13 +856,13 @@ pub fn VmProgram::compile_song(
       start: section.start,
       end: section.end,
       rate,
-      root: root.op,
+      root: root.instruction,
     })
-    roots.push((root.op, rate))
+    roots.push((root.instruction, rate))
   }
-  let max_cost = compiler.verify_and_cost(roots)
+  let peak_cost = compiler.verify_and_cost(roots)
   compiler.finish(
-    max_cost,
-    VmSong(ReadOnlyArray::from_array(compiled_sections), duration, repeat),
+    peak_cost,
+    Song(ReadOnlyArray::from_array(compiled_sections), duration, repeat),
   )
 }
