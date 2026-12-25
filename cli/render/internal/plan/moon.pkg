@@ -12,3 +12,5 @@ import {
 import {
   "dowdiness/moondsp/pattern",
 } for "wbtest"
+
+supported_targets = "-all+native+wasm"

@@ -6,16 +6,48 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  NEW_MOON_MOD: '0'
+  MOONBIT_TOOLCHAIN: '1.0.0-rc2+ca74ebe6d'
+
 jobs:
   test:
+    name: test (${{ matrix.label }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        target: [js, wasm-gc, native]
-    env:
-      NEW_MOON_MOD: '0'
+        include:
+          - target: js
+            shard: 1
+            shards: 2
+            label: js 1/2
+            check_all: true
+            check_examples: true
+          - target: js
+            shard: 2
+            shards: 2
+            label: js 2/2
+          - target: wasm-gc
+            shard: 1
+            shards: 1
+            label: wasm-gc
+            check_examples: true
+            check_allocations: true
+          - target: native
+            shard: 1
+            shards: 2
+            label: native 1/2
+            check_examples: true
+          - target: native
+            shard: 2
+            shards: 2
+            label: native 2/2
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -23,42 +55,72 @@ jobs:
           node-version: '22'
       - name: Set up MoonBit
         run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc2+ca74ebe6d
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$MOONBIT_TOOLCHAIN"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
       - name: Fetch dependencies
         run: moon update
+      - name: Cache MoonBit build artifacts
+        uses: actions/cache@v4
+        with:
+          path: _build/${{ matrix.target }}
+          key: moon-build-${{ runner.os }}-${{ matrix.target }}-${{ env.MOONBIT_TOOLCHAIN }}-s${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: |
+            moon-build-${{ runner.os }}-${{ matrix.target }}-${{ env.MOONBIT_TOOLCHAIN }}-s${{ matrix.shard }}-
+            moon-build-${{ runner.os }}-${{ matrix.target }}-${{ env.MOONBIT_TOOLCHAIN }}-
       - name: Check all targets without warnings
-        if: matrix.target == 'js'
+        if: matrix.check_all
         run: moon check --target all --deny-warn
       - name: Run full test suite
+        if: matrix.shards == 1
         run: moon test --target ${{ matrix.target }}
+      - name: Run sharded test suite
+        if: matrix.shards > 1
+        run: python3 scripts/ci-moon-test-shard.py --target ${{ matrix.target }} --shard ${{ matrix.shard }} --shards ${{ matrix.shards }}
       - name: Compare compiled scores with the shipped Mini examples
+        if: matrix.check_examples
         run: bash scripts/score_admission/check-examples.sh --target ${{ matrix.target }}
-      - name: Run the command line's cram tests
-        if: matrix.target == 'native'
-        run: moon cram test tests/cram
-      - name: Check sample exports, playback and reopening
-        if: matrix.target == 'native'
-        run: |
-          NEW_MOON_MOD=0 moon build --target native --release cmd/main
-          python3 scripts/check-render-endings.py _build/native/release/build/cmd/main/main.exe
-          scripts/check-local-samples.py _build/native/release/build/cmd/main/main.exe
-          python3 scripts/check-stereo-samples.py _build/native/release/build/cmd/main/main.exe "$RUNNER_TEMP/stereo"
-      - name: Check a score with the wasm command line
-        if: matrix.target == 'native'
-        run: moon run cmd/main --target wasm -- check examples/kalimba-garden.mini
-      - name: Render a score with the wasm command line
-        if: matrix.target == 'native'
-        run: moon run cmd/main --target wasm --release -- render --out song.wav tests/cram/fixtures/two-layers.mini
       - name: Set up Node for the allocation check
-        if: matrix.target == 'wasm-gc'
+        if: matrix.check_allocations
         uses: actions/setup-node@v4
         with:
           node-version: '26'
       - name: Check that rendering does not allocate
-        if: matrix.target == 'wasm-gc'
+        if: matrix.check_allocations
         run: |
           scripts/check-render-allocations.sh
           scripts/score_admission/check-boundary.sh
           scripts/score_admission/check-kernel.sh
           scripts/score_admission/check-arena.sh
+
+  native-cli:
+    name: native-cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$MOONBIT_TOOLCHAIN"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Fetch dependencies
+        run: moon update
+      - name: Cache native CLI build artifacts
+        uses: actions/cache@v4
+        with:
+          path: _build/native
+          key: moon-cli-${{ runner.os }}-native-${{ env.MOONBIT_TOOLCHAIN }}-${{ github.sha }}
+          restore-keys: |
+            moon-cli-${{ runner.os }}-native-${{ env.MOONBIT_TOOLCHAIN }}-
+      - name: Build native release CLI
+        run: moon build --target native --release cmd/main
+      - name: Run the command line's cram tests
+        run: moon cram test --release tests/cram
+      - name: Check sample exports, playback and reopening
+        run: |
+          python3 scripts/check-render-endings.py _build/native/release/build/cmd/main/main.exe
+          scripts/check-local-samples.py _build/native/release/build/cmd/main/main.exe
+          python3 scripts/check-stereo-samples.py _build/native/release/build/cmd/main/main.exe "$RUNNER_TEMP/stereo"
+      - name: Check a score with the wasm command line
+        run: moon run cmd/main --target wasm -- check examples/kalimba-garden.mini
+      - name: Render a score with the wasm command line
+        run: moon run cmd/main --target wasm --release -- render --out song.wav tests/cram/fixtures/two-layers.mini
