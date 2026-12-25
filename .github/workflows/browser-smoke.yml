@@ -167,7 +167,10 @@ jobs:
         run: |
           apt-get update
           apt-get install -y -q --no-install-recommends pulseaudio gstreamer1.0-pulseaudio
-          pulseaudio --start --exit-idle-time=-1
+          mkdir -p /tmp/xdg-runtime
+          chmod 0700 /tmp/xdg-runtime
+          echo "XDG_RUNTIME_DIR=/tmp/xdg-runtime" >> "$GITHUB_ENV"
+          XDG_RUNTIME_DIR=/tmp/xdg-runtime pulseaudio -D --exit-idle-time=-1 --disable-shm
 
       # The test run builds and serves its own e2e bundle.
       - name: Run web/live smoke tests
