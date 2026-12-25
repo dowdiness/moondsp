@@ -219,7 +219,7 @@ impl BitAnd for Repetition with fn land(left : Repetition, right : Repetition) -
 fn Repetition::to_repeat(self : Repetition) -> @pattern.Repeat {
   match self {
     Silent => @pattern.Repeat::steady()
-    Sounding(repeat) => repeat.bounded()
+    Sounding(repeat) => repeat
   }
 }
 

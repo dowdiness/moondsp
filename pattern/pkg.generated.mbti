@@ -401,7 +401,6 @@ pub struct Repeat {
   then : Continuation
 }
 pub fn Repeat::aligned_to(Self, Period) -> Self
-pub fn Repeat::bounded(Self) -> Self
 pub fn Repeat::every(Period) -> Self
 pub fn Repeat::every_cycle() -> Self
 pub fn Repeat::looped(Self, @time.CycleCount) -> Self

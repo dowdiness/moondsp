@@ -188,3 +188,31 @@ test "PatternExpr::entry_period and repeat handle shared DAG without exponential
   assert_eq(node.entry_period(), Some(@pattern.Period::one()))
   assert_eq(node.repeat(), @pattern.Repeat::every(@pattern.Period::one()))
 }
+
+///|
+test "PatternExpr::repeat preserves exact periods past MAX_PERIOD" {
+  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let slow_2000 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(2000)))),
+  )
+  assert_repeat_parity(slow_2000)
+  assert_eq(
+    slow_2000.repeat(),
+    @pattern.Repeat::every(@pattern.Period(@time.Rational::from_int(2000))),
+  )
+  let layers = [61, 59, 53, 47, 43, 41, 37, 31, 29, 23, 19, 25].map(n => {
+    PatternExpr(
+      Combine(
+        Every(
+          bd,
+          PatternExpr(
+            Combine(Fast(bd, @pattern.TimeScale(@time.Rational::from_int(2)))),
+          ),
+          @time.CycleCount(n),
+        ),
+      ),
+    )
+  })
+  let stacked = PatternExpr(Combine(Stack(ReadOnlyArray::from_array(layers))))
+  assert_repeat_parity(stacked)
+}

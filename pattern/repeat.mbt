@@ -83,7 +83,7 @@ pub fn Repeat::varying(self : Repeat) -> Repeat {
 pub fn Repeat::aligned_to(self : Repeat, grid : Period) -> Repeat {
   let then = match self.then {
     Steady => Steady
-    Repeats(p) => Continuation::of(p.lcm(grid).bind(bounded_period))
+    Repeats(p) => Continuation::of(p.lcm(grid))
     Varies => Varies
   }
   { ..self, then, }
@@ -97,7 +97,7 @@ pub fn Repeat::scaled_by(self : Repeat, scale : TimeScale) -> Repeat {
   }
   let then = match self.then {
     Steady => Steady
-    Repeats(p) => Continuation::of(p.scaled_by(scale).bind(bounded_period))
+    Repeats(p) => Continuation::of(p.scaled_by(scale))
     Varies => Varies
   }
   { settles, then, }
@@ -120,7 +120,7 @@ fn Repeat::has_once(self : Repeat) -> Bool {
 
 ///|
 /// A period past `MAX_PERIOD` counts as none.
-pub fn Repeat::bounded(self : Repeat) -> Repeat {
+fn Repeat::bounded(self : Repeat) -> Repeat {
   guard self.then is Repeats(period) else { return self }
   { ..self, then: Continuation::of(bounded_period(period)), }
 }
