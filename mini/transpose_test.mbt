@@ -2,21 +2,22 @@
 fn transpose_query(
   source : String,
   cycles~ : Int32 = 1,
-) -> Array[@pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin]] raise {
-  draft_snapshot(@mini.Draft(source)).query(
+) -> Array[@score.EvaluatedEvent] raise {
+  query_program(
+    draft_program(@mini.Draft(source)),
     @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(cycles)),
   )
 }
 
 ///|
 fn assert_events_equal(
-  left : Array[@pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin]],
-  right : Array[@pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin]],
+  left : Array[@score.EvaluatedEvent],
+  right : Array[@score.EvaluatedEvent],
 ) -> Unit raise {
   assert_eq(left.length(), right.length())
   for i in 0..<left.length() {
-    let a = left[i].event()
-    let b = right[i].event()
+    let a = left[i]
+    let b = right[i]
     assert_eq(a.whole, b.whole)
     assert_eq(a.part, b.part)
     assert_eq(a.value.note, b.value.note)
@@ -55,8 +56,8 @@ test "transpose shifts finished chord voicings and explicit brace voicings in pa
   let shifted_events = transpose_query("\{harmony}.transpose(3)", cycles=2)
   assert_eq(shifted_events.length(), base_events.length())
   for i, ev in base_events {
-    let a = ev.event()
-    let b = shifted_events[i].event()
+    let a = ev
+    let b = shifted_events[i]
     assert_eq(b.whole, a.whole)
     assert_eq(b.part, a.part)
     assert_eq(b.value.note.sound, a.value.note.sound)
@@ -95,10 +96,10 @@ test "transpose works after slow, inside every and jux, and on reused let bindin
     cycles=2,
   )
   assert_eq(ev_events.length(), 2)
-  assert_eq(ev_events.map(e => e.event().value.note.pitch), [67.0, 60.0])
+  assert_eq(ev_events.map(e => e.value.note.pitch), [67.0, 60.0])
   let jux_events = transpose_query("note(\"C4\").jux(transpose(12))")
   assert_eq(jux_events.length(), 2)
-  assert_eq(jux_events.map(e => e.event().value.note.pitch), [60.0, 72.0])
+  assert_eq(jux_events.map(e => e.value.note.pitch), [60.0, 72.0])
   let song_src =
     #|let hook = note("B4 D5 A5@4 F#5 G5");
     #|let harmony = chord("Gmaj7 Aadd9").range("F#3 B4").voiceLead().slow(2);
@@ -116,12 +117,13 @@ test "transpose works after slow, inside every and jux, and on reused let bindin
 test "transpose preserves source highlighting origins on original notes" {
   let src = "let hook = note(\"C4 E4\"); hook.transpose(3)"
   let draft = @mini.Draft(src)
-  let events = draft_snapshot(draft).query(
+  let events = query_program(
+    draft_program(draft),
     @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   assert_eq(events.length(), 2)
   for ev in events {
-    let loc = draft.locate_origin(ev.origin())
+    let loc = locate_event(draft, ev)
     guard loc is Located(atom, refs) else { fail("expected Located origin") }
     assert_true(atom.end() > atom.start())
     assert_eq(refs.length(), 1)
@@ -235,8 +237,8 @@ test "transpose satisfies identity, composition, invertibility, and pitch-shift 
       )
       assert_eq(shifted.length(), base.length())
       for i, ev in base {
-        let orig = ev.event()
-        let moved = shifted[i].event()
+        let orig = ev
+        let moved = shifted[i]
         assert_eq(moved.whole, orig.whole)
         assert_eq(moved.part, orig.part)
         assert_eq(moved.value.controls, orig.value.controls)

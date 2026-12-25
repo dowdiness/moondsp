@@ -356,6 +356,27 @@ pub fn ReferenceBinding::ReferenceBinding(
 }
 
 ///|
+pub fn ReferenceBinding::definition(
+  self : ReferenceBinding,
+) -> @identity.DefinitionId {
+  self.definition_id
+}
+
+///|
+pub fn ReferenceBinding::reference(
+  self : ReferenceBinding,
+) -> @identity.ReferenceId {
+  self.reference
+}
+
+///|
+pub fn ReferenceBinding::binding(
+  self : ReferenceBinding,
+) -> @identity.ReferenceBindingId {
+  self.binding
+}
+
+///|
 /// Side-table attaching editor source identities (atoms, literal frames,
 /// reference bindings, and continuous signal origins) to `PatternExpr` nodes
 /// without polluting the pure musical IR.

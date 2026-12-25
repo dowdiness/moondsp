@@ -6,23 +6,15 @@ fn cycle_span(begin : Int32, end : Int32) -> @time.Span {
 }
 
 ///|
-fn compiled_song(
-  source : String,
-) -> @song.Song[
-  @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
-] raise {
-  guard @mini.PlaybackInput::text(source).lower() is Song(song, _) else {
-    fail("expected a song")
-  }
-  song
+fn compiled_song_program(source : String) -> @score.ScoreProgram raise {
+  @mini.PlaybackInput::text(source).compile_program()
 }
 
 ///|
 test "compiled song respects section boundaries differing periods and finite end" {
-  let song = compiled_song(
-    "song(section(\"a\",3,stack(note(\"60\").slow(3),note(\"72 74\").slow(4))),section(\"b\",2,note(\"67\").slow(2)),part(\"a1\",\"a\"),part(\"b1\",\"b\"))",
-  )
-  let events = snapshot_song_events(song, cycle_span(0, 5))
+  let source = "song(section(\"a\",3,stack(note(\"60\").slow(3),note(\"72 74\").slow(4))),section(\"b\",2,note(\"67\").slow(2)),part(\"a1\",\"a\"),part(\"b1\",\"b\"))"
+  let song = compiled_song_program(source)
+  let events = query_program(song, cycle_span(0, 5))
   assert_eq(events.map(e => pitch_of(e.value)), [60.0, 72.0, 74.0, 67.0])
   assert_eq(events.map(e => e.part.start), [
     @time.Rational::from_int(0),
@@ -32,9 +24,9 @@ test "compiled song respects section boundaries differing periods and finite end
   ])
   assert_eq(events[2].part.end, @time.Rational::from_int(3))
   assert_eq(events[3].part.end, @time.Rational::from_int(5))
-  let clipped = snapshot_song_events(song, song_span(5L, 2L, 10L, 3L))
+  let clipped = query_program(song, song_span(5L, 2L, 10L, 3L))
   assert_eq(clipped.map(e => pitch_of(e.value)), [60.0, 74.0, 67.0])
-  assert_eq(clipped.map(e => e.whole.unwrap()), [
+  assert_eq(clipped.map(e => e.whole), [
     cycle_span(0, 3),
     cycle_span(2, 4),
     cycle_span(3, 5),
@@ -44,19 +36,19 @@ test "compiled song respects section boundaries differing periods and finite end
     song_span(5L, 2L, 3L, 1L),
     song_span(3L, 1L, 10L, 3L),
   ])
-  assert_eq(snapshot_song_events(song, cycle_span(5, 6)).length(), 0)
-  assert_eq(song.duration(), @time.Rational::from_int(5))
+  assert_eq(query_program(song, cycle_span(5, 6)).length(), 0)
+  assert_eq(@mini.parse_song(source).duration(), @time.Rational::from_int(5))
 }
 
 ///|
 test "song thinning is deterministic across query partitions" {
-  let song = compiled_song(
+  let song = compiled_song_program(
     "song(section(\"a\",4,note(\"60*8\").degradeBy(0.5)),part(\"a1\",\"a\"))",
   )
-  let whole = snapshot_song_events(song, cycle_span(0, 4))
+  let whole = query_program(song, cycle_span(0, 4))
   let mut count = 0
   for cycle in 0..<4 {
-    for event in snapshot_song_events(song, cycle_span(cycle, cycle + 1)) {
+    for event in query_program(song, cycle_span(cycle, cycle + 1)) {
       assert_eq(event.part, whole[count].part)
       assert_eq(event.value, whole[count].value)
       count = count + 1
@@ -68,30 +60,28 @@ test "song thinning is deterministic across query partitions" {
 
 ///|
 test "parts of one section share its identity in the compiled song" {
-  let snapshot = compiled_song(
+  let snapshot = @mini.parse_song(
     "song(section(\"a\",1,note(\"60\")),part(\"a1\",\"a\"),part(\"a2\",\"a\"))",
   )
-  let entries = snapshot.entries()
-  assert_eq(entries.length(), 2)
-  assert_true(entries[0].origin().section() == entries[1].origin().section())
-  assert_true(
-    entries[0].origin().occurrence() != entries[1].origin().occurrence(),
-  )
+  let occurrences = snapshot.occurrences()
+  assert_eq(occurrences.length(), 2)
+  assert_true(occurrences[0].section().id() == occurrences[1].section().id())
+  assert_true(occurrences[0].id() != occurrences[1].id())
 }
 
 ///|
 test "a section name outside the identity alphabet compiles and stays distinct" {
-  let snapshot = compiled_song(
+  let snapshot = @mini.parse_song(
     "song(section(\"my verse\",1,note(\"60\")),section(\"my.verse\",1,note(\"62\")),part(\"a1\",\"my verse\"),part(\"a2\",\"my.verse\"))",
   )
-  let entries = snapshot.entries()
-  assert_eq(entries.length(), 2)
-  assert_true(entries[0].origin().section() != entries[1].origin().section())
+  let occurrences = snapshot.occurrences()
+  assert_eq(occurrences.length(), 2)
+  assert_true(occurrences[0].section().id() != occurrences[1].section().id())
 }
 
 ///|
 test "part names and fill prefixes outside the identity alphabet compile" {
-  let song = compiled_song(
+  let song = @mini.parse_song(
     "song(section(\"a\",1,note(\"60\")),section(\"rest\",1,note(\"62\")),part(\"my part\",\"a\"),part(\"my.part\",\"a\",2),fill(\"gap fill\",\"rest\"))",
   )
   let ids = song.occurrences().map(o => o.id().value())
@@ -103,7 +93,7 @@ test "part names and fill prefixes outside the identity alphabet compile" {
 test "a part name repeated by another part is reported where it repeats" {
   let source = "song(section(\"a\",1,note(\"60\")),part(\"my part\",\"a\"),part(\"my part\",\"a\",1))"
   let input = @mini.PlaybackInput::text(source)
-  let problem = try input.lower() catch {
+  let problem = try input.compile_program() catch {
     problem => Some(problem)
   } noraise {
     _ => None
@@ -127,7 +117,7 @@ test "a part with an empty name is a mistake at that part" {
 /// The mistake compiling `source` reports, and the source from its position.
 fn song_mistake_of(source : String) -> (String, String) raise {
   let input = @mini.PlaybackInput::text(source)
-  let problem = try input.lower() catch {
+  let problem = try input.compile_program() catch {
     problem => Some(problem)
   } noraise {
     _ => None
@@ -140,7 +130,7 @@ fn song_mistake_of(source : String) -> (String, String) raise {
 
 ///|
 test "a written part id and an encoded part name do not collide" {
-  let snapshot = compiled_song(
+  let snapshot = @mini.parse_song(
     "song(section(\"s\",1,note(\"60\")),part(\"a.b\",\"s\"),part_id(\"a.2e.b\",\"X\",\"s\",1))",
   )
   assert_eq(snapshot.occurrences().length(), 2)
@@ -232,7 +222,7 @@ test "a part start before zero is a mistake where it is written" {
     count=40,
   )
   ignore(
-    compiled_song("song(section(\"a\",4,note(\"60\")),part(\"p\",\"a\",0))"),
+    @mini.parse_song("song(section(\"a\",4,note(\"60\")),part(\"p\",\"a\",0))"),
   )
 }
 

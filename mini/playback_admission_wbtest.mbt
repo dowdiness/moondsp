@@ -7,15 +7,11 @@ fn calibrated_window() -> @pattern.QueryWindow {
 ///|
 /// An event with its controls in key order: which merge set a key first
 /// does not change the event.
-fn admission_event_text(event : @pattern.Event[@score.ScoreEvent]) -> String {
+fn admission_event_text(event : @score.EvaluatedEvent) -> String {
   let controls = [event.value.note.content()]
   event.value.controls.each((key, value) => controls.push("\{key}=\{value}"))
   controls.sort()
-  let whole = match event.whole {
-    Some(span) => "\{span}"
-    None => "-"
-  }
-  "\{whole} \{event.part} \{controls.join(",")}"
+  "\{event.whole} \{event.part} \{controls.join(",")}"
 }
 
 ///|
@@ -71,7 +67,7 @@ test "bounded parser nesting, silent rhythm masking, and comment safety" {
     let source = "bpm(120); note(\"64\") " + suffix
     assert_true(parse_play_source(source, query_window=window) is Err(_))
     assert_true(
-      (Ok(parse_test_doc("note(\"64\") " + suffix)) catch { e => Err(e) })
+      (Ok(parse_test_expr("note(\"64\") " + suffix)) catch { e => Err(e) })
       is Err(_),
     )
   }
@@ -97,24 +93,27 @@ test "generated transform compositions respect their query cost and preserve out
     for first in transforms {
       for second in transforms {
         let source = atom + first + second
-        let ordinary = parse(source).expr().to_snapshot().pat()
+        let ordinary = parse(source).compile()
         let bounded = parse_play_source(
           source,
           query_window=@pattern.QueryWindow::from_span(@time.Rational(1L, 8L)).unwrap(),
         ).unwrap()
         guard bounded.body() is Pattern(expr) else { fail("expected pattern") }
-        let doc = expr.to_doc(anchors?=bounded.anchors)
-        let snapshot = doc.lower()
+        let program = @score.ScoreProgram::compile_expr(
+          expr,
+          anchors?=bounded.anchors,
+        )
+        let vm = @score.ScoreVM()
         for start in starts {
           for width in widths {
             let arc = @time.Span(start, start + width)
-            let events = ordinary.query(arc)
+            let events = vm.events(ordinary, during=arc)
             assert_true(
               events.length().to_double() <=
-              doc.query_cost(width.to_double()).events,
+              expr.query_cost(width.to_double()).events,
             )
             assert_eq(
-              snapshot.pat().query(arc).map(admission_event_text),
+              vm.events(program, during=arc).map(admission_event_text),
               events.map(admission_event_text),
             )
           }
@@ -133,19 +132,22 @@ test "nested and flat spellings of the same events get the same event bound" {
   let flat = "note(\"" +
     groups.map(group => Array::make(4, group).join(" ")).join(" ") +
     "\").slow(4)"
-  let nested_doc = parse_test_doc(nested)
-  let flat_doc = parse_test_doc(flat)
+  let (nested_expr, _) = parse_test_expr(nested)
+  let (flat_expr, _) = parse_test_expr(flat)
+  let nested_prog = @score.ScoreProgram::compile_expr(nested_expr)
+  let flat_prog = @score.ScoreProgram::compile_expr(flat_expr)
   let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(4),
   )
+  let vm = @score.ScoreVM()
   assert_eq(
-    nested_doc.lower().pat().query(span).map(admission_event_text),
-    flat_doc.lower().pat().query(span).map(admission_event_text),
+    vm.events(nested_prog, during=span).map(admission_event_text),
+    vm.events(flat_prog, during=span).map(admission_event_text),
   )
   for width in [1.0 / 90.0, 2.0 / 45.0] {
-    let nested_events = nested_doc.query_cost(width).events
-    let flat_events = flat_doc.query_cost(width).events
+    let nested_events = nested_expr.query_cost(width).events
+    let flat_events = flat_expr.query_cost(width).events
     assert_true(nested_events <= 2.0 * flat_events)
     assert_true(flat_events <= 2.0 * nested_events)
   }
@@ -601,13 +603,13 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
 ///|
 test "arbitrary decimal .gate(...) never inflates time precision" {
   let window = calibrated_window()
-  let base_mag = parse_test_doc("note(\"C4@4 D4@4 E4@4 F4@4\").slow(8)").query_cost(
+  let base_mag = parse_test_expr("note(\"C4@4 D4@4 E4@4 F4@4\").slow(8)").0.query_cost(
       window.span().to_double(),
     ).magnitude
   for ratio in ["0.88", "0.65", "0.123456"] {
-    let gated_mag = parse_test_doc(
+    let gated_mag = parse_test_expr(
         "note(\"C4@4 D4@4 E4@4 F4@4\").slow(8).gate(\{ratio})",
-      ).query_cost(window.span().to_double()).magnitude
+      ).0.query_cost(window.span().to_double()).magnitude
     assert_eq(gated_mag, base_mag)
   }
 }

@@ -29,36 +29,6 @@ fn song_events(
 }
 
 ///|
-/// What `song` plays over `arc` on the song clock, as playback places it:
-/// each entry's pattern, clipped to its occurrence.
-fn[O] snapshot_song_events(
-  song : @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
-  arc : @time.Span,
-) -> Array[@pattern.Event[@score.ScoreEvent]] raise {
-  events_in(song.entries(), arc)
-}
-
-///|
-fn[O] events_in(
-  entries : Array[@song.SongEntry[O]],
-  arc : @time.Span,
-) -> Array[@pattern.Event[@score.ScoreEvent]] raise {
-  let result = []
-  for entry in entries {
-    let occurrence = entry.span()
-    guard occurrence.overlap(arc) is Some(clipped) else { continue }
-    let within = @time.Span(
-      clipped.start - entry.start(),
-      clipped.end - entry.start(),
-    )
-    for event in entry.body().query(within) {
-      result.push(event.shift(entry.start()))
-    }
-  }
-  result
-}
-
-///|
 /// The occurrence of `song` with id `id`.
 fn[C] song_occurrence(
   song : @song.Song[C],

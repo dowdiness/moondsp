@@ -59,11 +59,11 @@ pub fn capture_pattern(
       OverLimit(PlaybackBudget(over.explain_expr(expr, width))),
     )
   }
-  source.construction.require_lowerable() catch {
+  source.construction.require_compilable() catch {
     problem => raise InvalidSource(problem)
   }
   let program = @score.ScoreProgram::compile_expr(expr) catch {
-    error => raise InvalidSource(Internal("score VM compile: \{error}"))
+    error => raise InvalidSource(OverLimit(VmBudget(error)))
   }
   let arc = @time.Span(@time.Rational::from_int(0), span)
   let events = @score.ScoreVM().events(program, during=arc) catch {

@@ -263,7 +263,7 @@ fn[P] Spending::explain_expr(
 /// patterns remain parseable while DAGs that expand entries exponentially
 /// (such as `let b = a + a; ...`) or nest too deeply are rejected before
 /// lowering. Only a live query has to fit the audio callback's deadline.
-fn check_expr_lowerable(
+fn check_expr_compilable(
   expr : @score.PatternExpr,
   anchors? : @score.SourceAnchors,
 ) -> Unit raise SourceProblem {
@@ -297,7 +297,7 @@ fn ParsedSource::admit(
 ) -> Unit raise SourceProblem {
   self.info.check_playback_layout()
   self.check_window(window.span())
-  self.construction.require_lowerable()
+  self.construction.require_compilable()
   if self.body is Pattern(expr) && !expr.can_loop() {
     raise OverLimit(EntryPeriod)
   }

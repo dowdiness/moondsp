@@ -233,6 +233,17 @@ test "rest probes share the projection event and expansion bounds" {
 }
 
 ///|
+fn first_literal_frame_serial(input : @mini.PlaybackInput) -> Json raise {
+  guard @json.parse(input.encode_wire()) is Object(wire) &&
+    wire.get("draft") is Some(Object(draft)) &&
+    draft.get("sourceMap") is Some(Object(source_map)) &&
+    source_map.get("literals") is Some(Array([Array([serial, ..]), ..])) else {
+    fail("expected literal frame in playback wire")
+  }
+  serial
+}
+
+///|
 test "onset lookup keeps exact references but retires edited literal geometry" {
   let draft = @mini.Draft("let motif = note(\"60\"); motif") catch {
     _ => fail("expected draft")
@@ -240,28 +251,31 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
   guard draft.prepare_playback() is Ok(input) else {
     fail("expected prepared exact pattern")
   }
-  guard input.lower() is Pattern(snapshot) else {
-    fail("expected compiled exact pattern")
-  }
+  let program = input.compile_program()
   let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
-  let source_event = snapshot.query(arc)[0]
-  let origin = source_event.origin()
-  let bindings = origin.bindings()
-  guard source_event.source_frame() is Some(frame) else {
-    fail("expected literal frame provenance")
+  let source_event = @score.ScoreVM().events(program, during=arc)[0]
+  guard source_event.atom is Some(atom) else {
+    fail("expected source atom provenance")
+  }
+  let frame_serial = first_literal_frame_serial(input)
+  let bindings : Array[@score.ReferenceBinding] = []
+  for anchor in source_event.references {
+    if anchor.binding is Some(binding) {
+      bindings.push(binding)
+    }
   }
   let row : Array[Json] = [
     Json::number(5.0),
-    Json(origin.atom().epoch().serial().to_double()),
-    Json(origin.atom().serial().to_double()),
-    Json(frame.serial().to_double()),
-    Json(source_event.source_start()),
-    Json(authored_pitch(source_event.event().value)),
+    Json(atom.epoch().serial().to_double()),
+    Json(atom.serial().to_double()),
+    frame_serial,
+    Json(source_event.whole.start.to_double()),
+    Json(authored_pitch(source_event.value)),
     Json(bindings.length()),
   ]
   for binding in bindings {
     row.push(Json(binding.reference().serial().to_double()))
-    row.push(Json(binding.id().serial().to_double()))
+    row.push(Json(binding.binding().serial().to_double()))
     row.push(Json(binding.definition().serial().to_double()))
   }
   let decoded = @json.parse(
@@ -323,24 +337,27 @@ test "an onset is located by its pitch, negative or a root" {
       ("s(\"hh\")", Json::number(60.0), 3.0),
     ] {
     let draft = @mini.Draft(text)
-    guard draft.prepare_playback() is Ok(input) &&
-      input.lower() is Pattern(snapshot) else {
+    guard draft.prepare_playback() is Ok(input) else {
       fail("expected tracked playback: \{draft_state(draft)}")
     }
-    let event = snapshot.query(
-        @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+    let program = input.compile_program()
+    let event = @score.ScoreVM().events(
+        program,
+        during=@time.Span(
+          @time.Rational::from_int(0),
+          @time.Rational::from_int(1),
+        ),
       )[0]
-    guard event.source_frame() is Some(frame) else {
-      fail("expected source frame")
-    }
-    let wire_pitch = Json(event.event().value.note.pitch)
+    guard event.atom is Some(atom) else { fail("expected source atom") }
+    let frame_serial = first_literal_frame_serial(input)
+    let wire_pitch = Json(event.value.note.pitch)
     assert_true(wire_pitch == pitch)
     let row : Json = [
       0,
-      Json(event.origin().atom().epoch().serial().to_double()),
-      Json(event.origin().atom().serial().to_double()),
-      Json(frame.serial().to_double()),
-      Json(event.source_start()),
+      Json(atom.epoch().serial().to_double()),
+      Json(atom.serial().to_double()),
+      frame_serial,
+      Json(event.whole.start.to_double()),
       wire_pitch,
       0,
     ]

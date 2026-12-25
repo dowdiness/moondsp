@@ -24,9 +24,11 @@ fn sample_bus(
 }
 
 ///|
-test "packed control samples agree with document buses across slots, mirrors and signed cycles" {
+test "packed control samples agree with ScoreVM across slots, mirrors and signed cycles" {
   let reader = @build.bus_reader()
   let zero = @time.Rational(0L, 1L)
+  let eps = @time.Rational(1L, 1000000L)
+  let vm = @score.ScoreVM()
   for
     text in [
       "note(\"60\").gain(\"0.25@2 [~ 1] 0.5(2,5),~ 0.125\").rev().fadeOut(4).fast(3)",
@@ -36,15 +38,13 @@ test "packed control samples agree with document buses across slots, mirrors and
     ] {
     let w = rank_score(text).words
     let route = @build.route_root(w, w[15])
-    guard PlaybackInput::text(text).lower() is Pattern(snapshot) else {
-      fail("expected loop")
-    }
-    let event = snapshot.query(@time.Span(zero, one_cycle))[0]
-    let read = event.controls().trace(Gain).unwrap()
+    let program = PlaybackInput::text(text).compile_program()
     for i in -240..<=240 {
       let t = @time.Rational(i.to_int64(), 120L)
+      let events = vm.events(program, during=@time.Span(t, t + eps))
+      let expected = events[0].value.controls.get(Gain)
       let actual = sample_bus(reader, w, route, Gain, i.to_int64(), 120L, zero)
-      assert_true(actual.get() == read.value_at(t).get(), msg="\{text} at \{t}")
+      assert_true(actual.get() == expected, msg="\{text} at \{t}")
     }
   }
 }
@@ -124,19 +124,30 @@ test "opaque material cannot hide an over-deep control clock" {
 }
 
 ///|
-test "a document and its executable agree at late saw and sub-ulp square boundaries" {
+test "signal shape and executable agree at late saw and sub-ulp square boundaries" {
   let zero = @time.Rational::from_int(0)
   let reader = @build.bus_reader()
   for
-    (shape, t, expected) in [
+    (shape, signal_shape, t, expected) in [
       (
         "saw",
+        @score.SignalShape::Saw,
         @time.Rational(100000000L * 720000000L - 1L, 720000000L),
         719999999.0 / 720000000.0,
       ),
-      ("square", @time.Rational((1L << 60) - 1L, 1L << 61), 0.0),
-      ("square", @time.Rational(1L, 2L), 1.0),
-      ("square", @time.Rational((1L << 60) + 1L, 1L << 61), 1.0),
+      (
+        "square",
+        @score.SignalShape::Square,
+        @time.Rational((1L << 60) - 1L, 1L << 61),
+        0.0,
+      ),
+      ("square", @score.SignalShape::Square, @time.Rational(1L, 2L), 1.0),
+      (
+        "square",
+        @score.SignalShape::Square,
+        @time.Rational((1L << 60) + 1L, 1L << 61),
+        1.0,
+      ),
     ] {
     let text = "note(\"60\").gain(\{shape})"
     let w = rank_score(text).words
@@ -151,11 +162,9 @@ test "a document and its executable agree at late saw and sub-ulp square boundar
       zero,
     )
     assert_eq(actual.get(), Some(expected))
-    guard PlaybackInput::text(text).lower() is Pattern(snapshot) else {
-      fail("expected a pattern")
-    }
-    let event = snapshot.query(@time.Span(zero, one_cycle))[0]
-    let trace = event.controls().trace(Gain).unwrap()
-    assert_eq(trace.value_at(t).get(), Some(expected))
+    let program = PlaybackInput::text(text).compile_program()
+    assert_eq(program.buses.length(), 1)
+    assert_eq(program.buses[0].shape.name(), signal_shape.name())
+    assert_eq(program.buses[0].sample_at(t), expected)
   }
 }

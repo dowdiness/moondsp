@@ -244,7 +244,7 @@ fn ScoreWriter::write_text(
   live~ : Bool = true,
 ) -> WrittenScore raise SourceProblem {
   let score = tracked.score
-  score.construction.require_lowerable()
+  score.construction.require_compilable()
   self.write_header(score.info, score.body_at, live~)
   let nodes = self.write_expressions(tracked)
   let body : WrittenBody = match score.body {

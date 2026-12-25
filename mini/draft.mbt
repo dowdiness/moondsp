@@ -165,6 +165,7 @@ pub(all) enum OriginUnavailable {
   SourceReset
   AtomRetired
   BrokenReference
+  Untracked
 }
 
 ///|
@@ -522,55 +523,57 @@ pub fn PlaybackInput::text(
 }
 
 ///|
-/// A lowered pattern or song. Editor inputs retain their event origins.
-/// Standalone recordings need only the music.
-pub enum CompiledMaterial[O] {
-  Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O])
-  Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], Bool)
-}
-
-///|
-/// Lower this frozen input without asking what a player could afford, for
-/// callers that inspect its material instead of playing it.
-pub fn PlaybackInput::lower(
+/// Compile this frozen input into a `ScoreProgram` for `ScoreVM` inspection
+/// without asking what a player could afford.
+pub fn PlaybackInput::compile_program(
   self : PlaybackInput,
-) -> CompiledMaterial[@pattern.EventOrigin] raise SourceProblem {
-  parse_source(self.input, origins=self.sources, catalog=self.catalog).lower(doc => {
-    doc.lower_tracked()
-  })
+) -> @score.ScoreProgram raise SourceProblem {
+  parse_source(self.input, origins=self.sources, catalog=self.catalog).compile_program()
 }
 
 ///|
-fn[O] ParsedSource::lower(
+fn ParsedSource::compile_program(
   self : ParsedSource,
-  lower : (ScoreDoc) -> @pattern.PatternSnapshot[@score.ScoreEvent, O] raise @pattern.PatternDocError,
-) -> CompiledMaterial[O] raise SourceProblem {
+) -> @score.ScoreProgram raise SourceProblem {
   let anchors = self.anchors
   match self.body() {
     Pattern(expr) => {
-      check_expr_lowerable(expr, anchors?)
-      self.construction.require_lowerable()
-      let doc = expr.to_doc(anchors?) catch { error => raise lowering(error) }
-      Pattern(lower(doc) catch { error => raise lowering(error) })
+      check_expr_compilable(expr, anchors?)
+      self.construction.require_compilable()
+      @score.ScoreProgram::compile_expr(expr, anchors?) catch {
+        error => raise OverLimit(VmBudget(error))
+      }
     }
-    Arrangement(song, repeat) =>
-      Song(lower_sections(song, anchors, self.construction, lower), repeat)
+    Arrangement(song, repeat) => {
+      for occurrence in song.occurrences() {
+        for layer in occurrence.section().layers() {
+          check_expr_compilable(layer.content(), anchors?)
+        }
+      }
+      self.construction.require_compilable()
+      let sections : Array[@score.SongSection] = []
+      for occurrence in song.occurrences() {
+        let span = occurrence.span()
+        for layer in occurrence.section().layers() {
+          sections.push(
+            @score.SongSection::from_expr(
+              start=span.start,
+              end=span.end,
+              root=layer.content(),
+            ),
+          )
+        }
+      }
+      @score.ScoreProgram::compile_song(
+        sections[:],
+        duration=song.duration(),
+        repeat~,
+        anchors?,
+      ) catch {
+        error => raise OverLimit(VmBudget(error))
+      }
+    }
   }
-}
-
-///|
-/// Admission checks every source before lowering, so a lowering failure is
-/// a compiler bug.
-fn lowering(error : @pattern.PatternDocError) -> SourceProblem {
-  let message = match error {
-    MissingNode(id) => "missing node \{id}"
-    DuplicateNodeId(id) => "duplicate node \{id}"
-    EmptyPatternDocs => "empty document list"
-    MissingAtomOrigin(id) => "missing atom origin \{id.value()}"
-    MissingReferenceBinding(id) => "missing reference binding \{id.value()}"
-    UnsupportedControl(id) => "unsupported control provider \{id.value()}"
-  }
-  Internal("lowering: \{message}")
 }
 
 ///|
@@ -996,31 +999,37 @@ pub fn Draft::prepare_playback(
 }
 
 ///|
-/// Locate every immutable binding in an origin's path, never a partial path.
-pub fn Draft::locate_origin(
+fn Draft::locate_origin_serials(
   self : Draft,
-  origin : @pattern.EventOrigin,
+  atom_epoch : Int64,
+  atom_serial : Int64,
+  edge_count : Int32,
+  edge_at : (Int32) -> (Int64, Int64, Int64)?,
 ) -> OriginLocation {
-  guard self.mode is Some(_) && origin.atom().epoch() == self.sources.epoch else {
+  guard self.mode is Some(_) && atom_epoch == self.sources.epoch.serial() else {
     return Unavailable(SourceReset)
   }
   let mut atom_span : MiniSpan? = None
   for atom in self.sources.atoms {
-    if atom.id == origin.atom() {
+    if atom.id.serial() == atom_serial {
       atom_span = Some(atom.span)
       break
     }
   }
   guard atom_span is Some(span) else { return Unavailable(AtomRetired) }
-  let reference_ranges : Array[SourceRange] = []
-  for edge in origin.bindings() {
+  let references : Array[SourceRange] = []
+  for index in 0..<edge_count {
+    guard edge_at(index)
+      is Some((reference_serial, binding_serial, definition_serial)) else {
+      return Unavailable(BrokenReference)
+    }
     let mut found = false
     for reference in self.sources.references {
-      if reference.id == edge.reference() {
+      if reference.id.serial() == reference_serial {
         if reference.binding is Bound(binding, definition) &&
-          binding == edge.id() &&
-          definition == edge.definition() {
-          reference_ranges.push(SourceRange(reference.span))
+          binding.serial() == binding_serial &&
+          definition.serial() == definition_serial {
+          references.push(SourceRange(reference.span))
           found = true
         }
         break
@@ -1028,7 +1037,26 @@ pub fn Draft::locate_origin(
     }
     guard found else { return Unavailable(BrokenReference) }
   }
-  Located(SourceRange(span), reference_ranges)
+  Located(SourceRange(span), references)
+}
+
+///|
+/// Locate every immutable binding in an evaluated event's origin path, never a partial path.
+pub fn Draft::locate_origin(
+  self : Draft,
+  event : @score.EvaluatedEvent,
+) -> OriginLocation {
+  guard event.atom is Some(atom) else { return Unavailable(Untracked) }
+  self.locate_origin_serials(
+    atom.epoch().serial(),
+    atom.serial(),
+    event.references.length(),
+    index => {
+      event.references[index].binding.map(b => {
+        (b.reference().serial(), b.binding().serial(), b.definition().serial())
+      })
+    },
+  )
 }
 
 ///|
@@ -1055,41 +1083,10 @@ pub fn WireLookup::locate_origin(
   atom_serial : Int64,
   path : Array[Int64],
 ) -> OriginLocation {
-  let draft = self.draft
-  guard draft.mode is Some(_) && path.length() % 3 == 0 else {
-    return Unavailable(SourceReset)
-  }
-  guard atom_epoch == draft.sources.epoch.serial() else {
-    return Unavailable(SourceReset)
-  }
-  let mut atom_span : MiniSpan? = None
-  for atom in draft.sources.atoms {
-    if atom.id.serial() == atom_serial {
-      atom_span = Some(atom.span)
-      break
-    }
-  }
-  guard atom_span is Some(span) else { return Unavailable(AtomRetired) }
-  let references : Array[SourceRange] = []
-  for index in 0..<(path.length() / 3) {
-    let reference_serial = path[index * 3]
-    let binding_serial = path[index * 3 + 1]
-    let definition_serial = path[index * 3 + 2]
-    let mut found = false
-    for reference in draft.sources.references {
-      if reference.id.serial() == reference_serial {
-        if reference.binding is Bound(binding, definition) &&
-          binding.serial() == binding_serial &&
-          definition.serial() == definition_serial {
-          references.push(SourceRange(reference.span))
-          found = true
-        }
-        break
-      }
-    }
-    guard found else { return Unavailable(BrokenReference) }
-  }
-  Located(SourceRange(span), references)
+  guard path.length() % 3 == 0 else { return Unavailable(SourceReset) }
+  self.draft.locate_origin_serials(atom_epoch, atom_serial, path.length() / 3, index => {
+    Some((path[index * 3], path[index * 3 + 1], path[index * 3 + 2]))
+  })
 }
 
 ///|
