@@ -216,3 +216,44 @@ test "PatternExpr::repeat preserves exact periods past MAX_PERIOD" {
   let stacked = PatternExpr(Combine(Stack(ReadOnlyArray::from_array(layers))))
   assert_repeat_parity(stacked)
 }
+
+///|
+fn assert_can_loop_parity(expr : PatternExpr) -> Unit raise {
+  let doc_can_loop = expr.to_snapshot().can_loop()
+  assert_eq(expr.can_loop(), doc_can_loop)
+}
+
+///|
+test "PatternExpr::can_loop matches PatternSnapshot::can_loop including MAX_PERIOD boundary" {
+  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let slow_33 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(33)))),
+  )
+  let slow_37 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(37)))),
+  )
+  let slow_1024 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(1024)))),
+  )
+  let slow_1025 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(1025)))),
+  )
+  let ok_stack = PatternExpr(Combine(Stack([slow_33, slow_1024])))
+  let over_stack = PatternExpr(Combine(Stack([slow_33, slow_1025])))
+  let coprime_stack = PatternExpr(Combine(Stack([slow_33, slow_37])))
+  let controlled_coprime = PatternExpr(
+    SetControl(coprime_stack, Common(Gain), 0.5),
+  )
+  let jux_over = PatternExpr(Jux(slow_33, slow_1025))
+  let jux_ok = PatternExpr(Jux(slow_33, slow_1024))
+  assert_true(ok_stack.can_loop())
+  assert_false(over_stack.can_loop())
+  assert_true(coprime_stack.can_loop())
+  for
+    expr in [
+      slow_1024, slow_1025, ok_stack, over_stack, coprime_stack, controlled_coprime,
+      jux_over, jux_ok,
+    ] {
+    assert_can_loop_parity(expr)
+  }
+}

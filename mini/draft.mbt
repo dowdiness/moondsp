@@ -544,14 +544,16 @@ fn[O] ParsedSource::lower(
   self : ParsedSource,
   lower : (ScoreDoc) -> @pattern.PatternSnapshot[@score.ScoreEvent, O] raise @pattern.PatternDocError,
 ) -> CompiledMaterial[O] raise SourceProblem {
+  let anchors = self.anchors
   match self.body() {
-    Pattern(doc) => {
-      check_doc_lowerable(doc)
+    Pattern(expr) => {
+      check_expr_lowerable(expr, anchors?)
       self.construction.require_lowerable()
+      let doc = expr.to_doc(anchors?) catch { error => raise lowering(error) }
       Pattern(lower(doc) catch { error => raise lowering(error) })
     }
     Arrangement(song, repeat) =>
-      Song(lower_sections(song, self.construction, lower), repeat)
+      Song(lower_sections(song, anchors, self.construction, lower), repeat)
   }
 }
 

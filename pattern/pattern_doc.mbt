@@ -1614,48 +1614,6 @@ fn[A] PatternDocNode::cost_shape(self : PatternDocNode[A]) -> NodeCostShape[A] {
 }
 
 ///|
-/// A child after siblings with buses renumbers its bindings in one more layer
-/// (`concat_child_buses` / `CompiledPattern::shift_buses`), only when both an
-/// earlier sibling and the child itself carry buses.
-fn shift_sibling_costs(costs : Array[NodeCost]) -> Array[NodeCost] {
-  let mut earlier_buses = false
-  costs.map(cost => {
-    let shifted = cost.shifted_if(earlier_buses && cost.has_buses)
-    if cost.has_buses {
-      earlier_buses = true
-    }
-    shifted
-  })
-}
-
-///|
-fn every_branch_costs(
-  base : NodeCost,
-  raw_changed : NodeCost,
-) -> (Bool, NodeCost, NodeCost) {
-  let shift_changed = base.has_buses && raw_changed.has_buses
-  (
-    shift_changed,
-    base.layers(1),
-    raw_changed.shifted_if(shift_changed).layers(2),
-  )
-}
-
-///|
-fn jux_branch_costs(
-  base : NodeCost,
-  raw_changed : NodeCost,
-) -> (Bool, NodeCost, NodeCost) {
-  let pan = NodeCost::pure()
-  let shift_changed = base.has_buses && raw_changed.has_buses
-  (
-    shift_changed,
-    base.merged_with(pan),
-    raw_changed.shifted_if(shift_changed).merged_with(pan),
-  )
-}
-
-///|
 fn[A] pattern_node_cost(
   nodes : Map[String, PatternDocEntry[A]],
   id : @identity.PatternNodeId,
@@ -1737,122 +1695,6 @@ fn[A] PatternDoc::is_delegatable_wrapper(self : PatternDoc[A]) -> Bool {
 }
 
 ///|
-priv struct CostShares(ReadOnlyArray[(CostCulprit, NodeCost)])
-
-///|
-fn CostShares::empty() -> CostShares {
-  CostShares([])
-}
-
-///|
-fn CostShares::is_empty(self : CostShares) -> Bool {
-  self.0.is_empty()
-}
-
-///|
-fn CostShares::map_costs(
-  self : CostShares,
-  f : (NodeCost) -> NodeCost,
-) -> CostShares {
-  CostShares(
-    ReadOnlyArray::from_array(
-      [
-        for (culprit, cost) in self.0 => (culprit, f(cost))
-      ],
-    ),
-  )
-}
-
-///|
-fn CostShares::layers(self : CostShares, count : Int32) -> CostShares {
-  self.map_costs(c => c.layers(count))
-}
-
-///|
-fn CostShares::has_named_reference(self : CostShares) -> Bool {
-  self.0.iter().any(item => item.0 is Reference(_, ..))
-}
-
-///|
-fn CostShares::merge(entries : Array[(CostCulprit, NodeCost)]) -> CostShares {
-  let merged : Map[CostCulprit, NodeCost] = Map([])
-  for (culprit, cost) in entries {
-    merged.update(culprit, prev => {
-      match prev {
-        Some(existing) => Some(existing + cost)
-        None => Some(cost)
-      }
-    })
-  }
-  CostShares(
-    ReadOnlyArray::from_array(
-      [
-        for culprit, cost in merged => (culprit, cost)
-      ],
-    ),
-  )
-}
-
-///|
-fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
-  let merged : Map[CostCulprit, NodeCost] = Map([])
-  for (culprit, cost) in self.0 {
-    merged[culprit] = cost
-  }
-  for (culprit, cost) in other.0 {
-    merged.update(culprit, prev => {
-      match prev {
-        Some(existing) => Some(existing.max_of(cost))
-        None => Some(cost)
-      }
-    })
-  }
-  CostShares(
-    ReadOnlyArray::from_array(
-      [
-        for culprit, cost in merged => (culprit, cost)
-      ],
-    ),
-  )
-}
-
-///|
-/// Reattribute anonymous `StackBranch` shares to `parent` while preserving
-/// named `Reference` shares, so sibling stacks never collide on branch indices.
-fn CostShares::reattribute_anonymous(
-  self : CostShares,
-  parent : CostCulprit,
-) -> CostShares {
-  let entries : Array[(CostCulprit, NodeCost)] = [
-    for (culprit, cost) in self.0 => {
-      match culprit {
-        Reference(_, ..) => (culprit, cost)
-        StackBranch(_, _) => (parent, cost)
-      }
-    }
-  ]
-  CostShares::merge(entries)
-}
-
-///|
-fn CostShares::evaluate(
-  self : CostShares,
-  metric : QueryCostMetric,
-  width : Double,
-  from_cycle_start : Bool,
-) -> ReadOnlyArray[(CostCulprit, Double)] {
-  let out : Array[(CostCulprit, Double)] = []
-  for (culprit, cost) in self.0 {
-    // Match `PatternDoc::query_cost`, which wraps `root_cost()` in `.layers(1)`.
-    let value = cost.layers(1).metric_value(metric, width, from_cycle_start)
-    if value > 0.0 {
-      out.push((culprit, value))
-    }
-  }
-  ReadOnlyArray::from_array(out)
-}
-
-///|
 fn child_shift_flags(
   children : Array[@identity.PatternNodeId],
   memo : Map[String, NodeCost],
@@ -1869,19 +1711,6 @@ fn child_shift_flags(
     }
     shift
   })
-}
-
-///|
-fn heaviest_index(len : Int32, score_at : (Int32) -> Double?) -> Int32? {
-  for i in 0..<len; best = (None : (Int32, Double)?) {
-    guard score_at(i) is Some(score) else { continue best }
-    match best {
-      Some((_, best_score)) if score <= best_score => continue best
-      _ => continue Some((i, score))
-    }
-  } nobreak {
-    best.map(pair => pair.0)
-  }
 }
 
 ///|
@@ -1932,7 +1761,7 @@ fn[A] PatternDoc::cost_shares_memo(
         if resolved.is_empty() {
           let ref_cost = definition.root_cost().layers(1)
           if ref_cost.metric_value(metric, w, from_cycle_start) > 0.0 {
-            resolved = CostShares([(Reference(id, label~), ref_cost)])
+            resolved = CostShares::single(Reference(id, label~), ref_cost)
           }
         }
         resolved
@@ -1983,7 +1812,7 @@ fn[A] PatternDoc::cost_shares_memo(
                 } else {
                   child_shares
                 }
-                for (culprit, cost) in normalized.0 {
+                for (culprit, cost) in normalized.entries() {
                   combined.push((culprit, cost.shifted_if(shifts[i])))
                 }
               } else if attributable && children.length() > 1 {
@@ -2021,12 +1850,10 @@ fn[A] PatternDoc::cost_shares_memo(
                   children.length() > 1 &&
                   memo.get(children[idx].value()) is Some(cost) &&
                   cost.metric_value(metric, w, from_cycle_start) > 0.0 {
-                  CostShares([
-                    (
-                      StackBranch(id, idx + 1),
-                      cost.shifted_if(shifts[idx]).layers(2),
-                    ),
-                  ])
+                  CostShares::single(
+                    StackBranch(id, idx + 1),
+                    cost.shifted_if(shifts[idx]).layers(2),
+                  )
                 } else {
                   CostShares::empty()
                 }
@@ -2055,10 +1882,10 @@ fn[A] PatternDoc::cost_shares_memo(
         match metric {
           Events | Work => {
             let combined : Array[(CostCulprit, NodeCost)] = []
-            for (culprit, cost) in walk(plain, w, delegate).0 {
+            for (culprit, cost) in walk(plain, w, delegate).entries() {
               combined.push((culprit, cost.merged_with(pan)))
             }
-            for (culprit, cost) in walk(transformed, w, delegate).0 {
+            for (culprit, cost) in walk(transformed, w, delegate).entries() {
               combined.push(
                 (culprit, cost.shifted_if(shift_changed).merged_with(pan)),
               )

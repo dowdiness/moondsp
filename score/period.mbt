@@ -340,3 +340,21 @@ pub fn PatternExpr::repeat(self : PatternExpr) -> @pattern.Repeat {
   })
   .to_repeat()
 }
+
+///|
+/// Whether every independent top-level playback entry in this `PatternExpr`
+/// repeats within the supported period (`@pattern.MAX_PERIOD`).
+/// Matches `PatternSnapshot::can_loop` without lowering to `PatternDoc`.
+#internal(score_compilation)
+pub fn PatternExpr::can_loop(self : PatternExpr) -> Bool {
+  match self.kind {
+    Combine(Stack(children)) => children.iter().all(child => child.can_loop())
+    Reference(_, target, ..)
+    | SetControl(target, _, _)
+    | ModulateControl(target, _, _)
+    | Instruments(target, _) => target.can_loop()
+    _ =>
+      self.entry_period() is Some(period) &&
+      period.cycles() <= @time.Rational(@pattern.MAX_PERIOD, 1L)
+  }
+}

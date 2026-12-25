@@ -116,9 +116,12 @@ pub struct PatternExpr {
   // private fields
 }
 pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
+pub fn PatternExpr::can_loop(Self) -> Bool
+pub fn PatternExpr::cost_shares(Self, @pattern.QueryCostMetric, Double, from_cycle_start? : Bool, anchors? : SourceAnchors) -> ReadOnlyArray[(@pattern.CostCulprit, Double)]
 pub fn PatternExpr::each_heard_sample(Self, (@sound.Sound) -> Unit raise?) -> Unit raise?
 pub fn PatternExpr::each_heard_sample_at(Self, expr_pos~ : (Self) -> Int32, voice_pos~ : (Self) -> ArrayView[Int32], (@sound.Sound, Int32) -> Unit raise?) -> Unit raise?
 pub fn PatternExpr::entry_period(Self) -> @pattern.Period?
+pub fn PatternExpr::query_cost(Self, Double, from_cycle_start? : Bool, anchors? : SourceAnchors) -> @pattern.QueryCost
 pub fn PatternExpr::repeat(Self) -> @pattern.Repeat
 pub fn PatternExpr::to_doc(Self, anchors? : SourceAnchors) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError
 pub fn PatternExpr::to_doc_with_seed(Self, anchors? : SourceAnchors) -> (@pattern.PatternDoc[ScoreEvent], @identity.ContentSeed) raise @pattern.PatternDocError
