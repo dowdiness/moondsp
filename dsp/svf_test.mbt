@@ -68,7 +68,7 @@ test "Svf LP, BP, and HP frequency response sanity checks" {
   assert_true(nyq_bp_peak < 0.05)
   assert_true((nyq_hp_peak - 1.0).abs() < 0.02)
 
-  // Resonant peak at cutoff with high Q = 4.0: |LP(fc)| ≈ Q, |BP(fc)| ≈ Q, |HP(fc)| ≈ Q.
+  // At the cutoff with Q = 4.0: |LP(fc)| ≈ Q, |BP(fc)| ≈ 1, |HP(fc)| ≈ Q.
   let q_res = @dsp.QFactor(4.0)
   let lp_res = @dsp.Svf(cutoff~, q=q_res)
   let bp_res = @dsp.Svf(cutoff~, q=q_res)
@@ -83,7 +83,7 @@ test "Svf LP, BP, and HP frequency response sanity checks" {
     hp_res.tick(x).high
   })
   assert_true((lp_peak - 4.0).abs() < 0.1)
-  assert_true((bp_peak - 4.0).abs() < 0.1)
+  assert_true((bp_peak - 1.0).abs() < 0.03)
   assert_true((hp_peak - 4.0).abs() < 0.1)
 }
 
@@ -91,8 +91,7 @@ test "Svf LP, BP, and HP frequency response sanity checks" {
 test "Svf tick preserves sum identity and matches block band processors" {
   let rate = @dsp.SampleRate(48000.0)
   let cutoff = @dsp.CutoffFrequency::hz(1800.0, rate)
-  let q_val = 2.0
-  let q = @dsp.QFactor(q_val)
+  let q = @dsp.QFactor(2.0)
   let samples : Array[Float] = [0.5, -0.75, 0.25, 1.0, -0.4, 0.0, 0.8, -0.9]
   let n = samples.length()
 
@@ -109,9 +108,9 @@ test "Svf tick preserves sum identity and matches block band processors" {
   let lp_svf = @dsp.Svf(cutoff~, q~)
   let bp_svf = @dsp.Svf(cutoff~, q~)
   let hp_svf = @dsp.Svf(cutoff~, q~)
-  lp_svf.process_low_pass(lp_buf.mut_view())
-  bp_svf.process_band_pass(bp_buf.mut_view())
-  hp_svf.process_high_pass(hp_buf.mut_view())
+  lp_svf.process_in_place(lp_buf.mut_view(), mode=LowPass)
+  bp_svf.process_in_place(bp_buf.mut_view(), mode=BandPass)
+  hp_svf.process_in_place(hp_buf.mut_view(), mode=HighPass)
 
   for i in 0..<n {
     let x = samples[i]
@@ -119,9 +118,9 @@ test "Svf tick preserves sum identity and matches block band processors" {
     assert_eq(out.low, lp_buf.get(i))
     assert_eq(out.band, bp_buf.get(i))
     assert_eq(out.high, hp_buf.get(i))
-    // Cytomic SVF identity: low + damping * band + high == input.
+    // The three outputs are the input.
     let reconstructed = out.low.to_double() +
-      1.0 / q_val * out.band.to_double() +
+      out.band.to_double() +
       out.high.to_double()
     assert_true((reconstructed - x.to_double()).abs() < 1.0e-5)
   }
@@ -154,30 +153,23 @@ test "Svf stays finite and bounded under rapid per-sample cutoff and Q sweeps" {
 }
 
 ///|
-test "Svf configure, setters, reset, copy_state_from, and slice bounds" {
+test "Svf setters, reset, copy_state_from, and slice bounds" {
   let rate = @dsp.SampleRate(48000.0)
   let c1 = @dsp.CutoffFrequency::hz(900.0, rate)
   let c2 = @dsp.CutoffFrequency::hz(3200.0, rate)
   let q1 = @dsp.QFactor(0.707)
   let q2 = @dsp.QFactor(3.0)
 
-  let via_setters = @dsp.Svf(cutoff=c1, q=q1)
-  let via_configure = @dsp.Svf(cutoff=c1, q=q1)
+  let moved = @dsp.Svf(cutoff=c1, q=q1)
   for x in ([0.5, -0.25, 0.75, -0.1] : Array[Float]) {
-    @debug.assert_eq(via_setters.tick(x), via_configure.tick(x))
+    ignore(moved.tick(x))
   }
-
-  via_setters.set_cutoff(c2)
-  via_configure.configure(cutoff=c2, q=q1)
-  @debug.assert_eq(via_setters.tick(0.4), via_configure.tick(0.4))
-
-  via_setters.set_q(q2)
-  via_configure.configure(cutoff=c2, q=q2)
-  @debug.assert_eq(via_setters.tick(-0.3), via_configure.tick(-0.3))
+  moved.set_cutoff(c2)
+  moved.set_q(q2)
 
   let dest = @dsp.Svf(cutoff=c2, q=q2)
-  dest.copy_state_from(via_setters)
-  @debug.assert_eq(dest.tick(0.6), via_setters.tick(0.6))
+  dest.copy_state_from(moved)
+  @debug.assert_eq(dest.tick(0.6), moved.tick(0.6))
 
   dest.reset()
   let fresh = @dsp.Svf(cutoff=c2, q=q2)
@@ -185,7 +177,7 @@ test "Svf configure, setters, reset, copy_state_from, and slice bounds" {
 
   let buffer = @dsp.AudioBuffer::filled(4, init=1.0)
   let block_svf = @dsp.Svf(cutoff=c1, q=q1)
-  block_svf.process_low_pass(buffer.mut_view(end=2))
+  block_svf.process_in_place(buffer.mut_view(end=2), mode=LowPass)
   assert_true(buffer.get(0) > 0.0 && buffer.get(0) < 1.0)
   assert_true(buffer.get(1) > buffer.get(0))
   @debug.assert_eq(buffer.get(2), 1.0)

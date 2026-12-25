@@ -13,7 +13,7 @@ pub(all) suberror PatchError {
   /// A `BoundParam` created by `PatchBuilder::bind` was never attached to any node.
   UnusedBinding
   /// A `BoundParam` without `default` was passed to a parameter that has no neutral default (e.g. `cutoff_hz` or oscillator frequency).
-  MissingDefault(param~ : NodeParam)
+  MissingDefault(argument~ : String)
   CrossBuilderSignal
   InvalidRemapRange
 }
@@ -208,8 +208,7 @@ priv enum BuilderNodeSpec {
   Gain(Int32, Double)
   EnvelopeGain(Int32, Int32, Double)
   Decay(Double)
-  Biquad(Int32, BiquadMode, Double, Double)
-  BiquadFrom(Int32, BiquadMode, Int32, Double)
+  Biquad(Int32, BiquadMode, Int32, Double)
   Delay(Int32, Double, Double?, Double?)
   Clip(Int32, Double)
   Pan(Int32, Double)
@@ -318,7 +317,7 @@ fn[K] PatchBuilder::resolve_setting(
 fn[K] PatchBuilder::resolve_required_setting(
   self : PatchBuilder[K],
   input : &SettingInput,
-  param : NodeParam,
+  argument~ : String,
 ) -> (Double, StagedBind[K]?) {
   match input.to_setting_spec().kind {
     Fixed(value) => (value, None)
@@ -329,7 +328,7 @@ fn[K] PatchBuilder::resolve_required_setting(
           match staged.default {
             Some(v) => (v, Some(staged))
             None => {
-              self.record_error(MissingDefault(param~))
+              self.record_error(MissingDefault(argument~))
               (0.0, None)
             }
           }
@@ -478,15 +477,13 @@ fn materialize_indexed_node(
         level~,
       )
     Decay(time) => @model.DspNode::decay(time~)
-    BiquadFrom(input, mode, cutoff, q) =>
-      @model.DspNode::biquad_from(
+    Biquad(input, mode, cutoff, q) =>
+      @model.DspNode::biquad(
         input=dense[input],
         mode~,
         cutoff=dense[cutoff],
         q~,
       )
-    Biquad(input, mode, cutoff_hz, q) =>
-      @model.DspNode::biquad(input=dense[input], mode~, cutoff_hz~, q~)
     Delay(input, max_delay, delay, feedback) =>
       @model.DspNode::delay(input=dense[input], max_delay~, delay?, feedback?)
     Clip(input, threshold) => @model.DspNode::clip(dense[input], threshold)
@@ -700,6 +697,34 @@ pub fn[K] PatchBuilder::feedback(
 }
 
 ///|
+/// The node that gives `freq` in Hz: a number is a constant one and a bound
+/// parameter one that its key sets. `None` once the patch has failed.
+fn[K] PatchBuilder::hertz(
+  self : PatchBuilder[K],
+  freq : &FreqInput,
+  argument~ : String,
+) -> Int32? {
+  match freq.to_freq_spec().kind {
+    Hz(hz) => self.constant(hz).id
+    Bound(token~, slot~) => {
+      guard self.resolve_bound_param(token, slot) is Some(staged) else {
+        return None
+      }
+      guard staged.default is Some(default) else {
+        return self.fail_signal(MissingDefault(argument~)).id
+      }
+      self.param(staged.key, default~, unit=staged.unit, scale=staged.scale).id
+    }
+    SignalRef(token~, id~) =>
+      if physical_equal(self.token, token) {
+        id
+      } else {
+        self.fail_signal(CrossBuilderSignal).id
+      }
+  }
+}
+
+///|
 /// Oscillator driven by frequency `&FreqInput` (fixed Hz `Double` or dynamic
 /// `Signal[K]`) and optional phase modulation `Signal[K]`.
 pub fn[K] PatchBuilder::oscillator(
@@ -708,35 +733,8 @@ pub fn[K] PatchBuilder::oscillator(
   waveform~ : Waveform,
   phase? : Signal[K],
 ) -> Signal[K] {
-  let freq_id = match freq.to_freq_spec().kind {
-    Hz(hz) =>
-      match self.constant(hz).id {
-        Some(id) => id
-        None => return self.fail_signal(CrossBuilderSignal)
-      }
-    Bound(token~, slot~) => {
-      guard physical_equal(self.token, token) &&
-        slot >= 0 &&
-        slot < self.staged_binds.length() else {
-        return self.fail_signal(CrossBuilderSignal)
-      }
-      let staged = self.staged_binds[slot]
-      staged.attached = true
-      guard staged.default is Some(hz) else {
-        return self.fail_signal(MissingDefault(param=Frequency))
-      }
-      match
-        self.param(staged.key, default=hz, unit=staged.unit, scale=staged.scale).id {
-        Some(id) => id
-        None => return self.fail_signal(CrossBuilderSignal)
-      }
-    }
-    SignalRef(token~, id~) => {
-      guard physical_equal(self.token, token) && id is Some(fid) else {
-        return self.fail_signal(CrossBuilderSignal)
-      }
-      fid
-    }
+  guard self.hertz(freq, argument="freq") is Some(freq_id) else {
+    return { builder: self, id: None, }
   }
   let phase_id : Int32? = match phase {
     None => None
@@ -848,7 +846,7 @@ pub fn[K] PatchBuilder::decay(
   gate? : GateSignal[K],
   time~ : &SettingInput,
 ) -> Signal[K] {
-  let (time_v, time_b) = self.resolve_required_setting(time, Decay)
+  let (time_v, time_b) = self.resolve_required_setting(time, argument="time")
   let signal = self.add_node(Decay(time_v))
   if gate is Some(gate) {
     self.attach_gate(signal.id, gate)
@@ -1001,22 +999,11 @@ fn[K] PatchBuilder::filter(
   cutoff_hz : &FreqInput,
   q : &SettingInput,
 ) -> Int32? {
-  let (q_v, q_b) = self.resolve_setting(q, 0.707)
-  let fixed : &SettingInput = match cutoff_hz.to_freq_spec().kind {
-    Hz(hz) => hz as &SettingInput
-    Bound(token~, slot~) => BoundParam::{ token, slot, } as &SettingInput
-    SignalRef(token~, id~) => {
-      guard physical_equal(self.token, token) && id is Some(cutoff) else {
-        return self.fail_signal(CrossBuilderSignal).id
-      }
-      let out = self.add_node(BiquadFrom(input, mode, cutoff, q_v))
-      self.attach_bind(out.id, Q, q_b)
-      return out.id
-    }
+  guard self.hertz(cutoff_hz, argument="cutoff_hz") is Some(cutoff) else {
+    return None
   }
-  let (cutoff_v, cutoff_b) = self.resolve_required_setting(fixed, Cutoff)
-  let out = self.add_node(Biquad(input, mode, cutoff_v, q_v))
-  self.attach_bind(out.id, Cutoff, cutoff_b)
+  let (q_v, q_b) = self.resolve_setting(q, 0.707)
+  let out = self.add_node(Biquad(input, mode, cutoff, q_v))
   self.attach_bind(out.id, Q, q_b)
   out.id
 }

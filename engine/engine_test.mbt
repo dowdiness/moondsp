@@ -143,11 +143,7 @@ test "invalid compilation and capacity rejection leave the engine usable" {
   )
   let engine = @engine.PatchMixer::PatchMixer(ctx, capacity=1)
   let invalid = try {
-    let _ = engine.mount(
-      @graph.Patch::build(p => {
-        p.constant(1.0).biquad(mode=LowPass, cutoff_hz=30000.0, q=0.707)
-      }),
-    )
+    let _ = engine.mount(@graph.Patch::build(p => p.adsr(attack=1.0e5)))
     None
   } catch {
     error => Some(error)

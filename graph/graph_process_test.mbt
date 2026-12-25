@@ -246,7 +246,7 @@ test "prop: a block renders its samples then zeros, and a block past the compile
 }
 
 ///|
-test "prop: a Float filter overflow clears history at both signal boundaries" {
+test "prop: a filter that overflows is silent and clears its history" {
   let rate = @dsp.SampleRate(48000.0)
   let ctx = DspContext(sample_rate=rate, block_size=1)
   @qc.quick_check_fn(fn(seed : Int32) {
@@ -254,12 +254,10 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
     let sign = if gen.next(2) == 0 { -1.0 } else { 1.0 }
     let loud = Float::from_double(sign * gen.between(2.9e38, 3.3e38))
     let q = gen.between(8.0, 16.0)
-    let filter = @dsp.Biquad(
-      mode=LowPass,
+    let filter = @dsp.Svf(
       cutoff=@dsp.CutoffFrequency::assume_valid_hz(12000.0, rate),
       q=@dsp.QFactor::assume_valid(q),
     )
-    let buffer = @dsp.AudioBuffer::filled(1)
     let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
       p
       .param(Ctl::Param("x", Value), default=0.0)
@@ -268,30 +266,13 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
       _ => return false
     }
     let dsp = @graph.PatchRuntime(patch, ctx) catch { _ => return false }
-    let mut first : Float = 0.0
-    for i, x in [loud, loud, 0.0, loud] {
-      buffer.set(0, x)
-      filter.process_in_place(buffer.mut_view())
+    for x in [loud, loud, 0.0, loud, loud, loud, 0.5] {
       guard dsp.set(Ctl::Param("x", Value), x.to_double()) is Applied else {
         return false
       }
       dsp.process()
-      let sample = buffer.get(0)
-      guard (match i {
-        1 =>
-          sample.to_double().is_inf() &&
-          dsp.output().left()[0] == 0.0 &&
-          dsp.last_sanitized_count() > 0
-        2 =>
-          sample == 0.0 &&
-          dsp.output().left()[0] == 0.0 &&
-          dsp.last_sanitized_count() == 0
-        0 => {
-          first = sample
-          sample.to_double() * sign > 0.0 && dsp.output().left()[0] == sample
-        }
-        _ => sample == first && dsp.output().left()[0] == first
-      }) else {
+      let sample = dsp.output().left()[0]
+      guard sample.is_finite() && sample == filter.tick_mode(x, LowPass) else {
         return false
       }
     }

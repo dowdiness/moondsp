@@ -40,10 +40,10 @@ test "a note-on the voice pool refuses leaves the earlier note on its key soundi
     let engine = ClapSynth(sample_rate=48000.0, max_block_size=64, max_voices=2)
     assert_true(engine.note_on(note_id~, key=60, velocity=1.0))
     let held = active_handle(engine, note_id~, key=60)
-    // A cutoff outside the filter's domain, which the host setter refuses.
-    engine.params[PARAM_CUTOFF_HZ] = 0.0
+    // A resonance the filter does not take, which the host setter refuses.
+    engine.params[PARAM_RESONANCE] = 0.0
     assert_true(!engine.note_on(note_id~, key=60, velocity=1.0))
-    engine.params[PARAM_CUTOFF_HZ] = DEFAULT_CUTOFF_HZ
+    engine.params[PARAM_RESONANCE] = DEFAULT_RESONANCE
     assert_true(
       engine.pool.voice_state(held) is @moondsp.VoiceState::Active,
       msg="\{note_id}",

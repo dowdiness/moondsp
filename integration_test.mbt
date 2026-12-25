@@ -191,8 +191,7 @@ test "voice chain stays bounded across note on and release" {
     sustain=@moondsp.SustainLevel(0.5),
     release=@moondsp.StageTime::seconds(0.005, context.sample_rate()),
   )
-  let filter = @moondsp.Biquad(
-    mode=@moondsp.BiquadMode::LowPass,
+  let filter = @moondsp.Svf(
     cutoff=@moondsp.CutoffFrequency::hz(1200.0, context.sample_rate()),
     q=@moondsp.QFactor(0.707),
   )
@@ -208,7 +207,7 @@ test "voice chain stays bounded across note on and release" {
   )
   env.fill(envelope.mut_view())
   integration_apply_modulation(signal, envelope)
-  filter.process_in_place(signal.mut_view())
+  filter.process_in_place(signal.mut_view(), mode=LowPass)
   integration_scale(signal, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
@@ -228,7 +227,7 @@ test "voice chain stays bounded across note on and release" {
   )
   env.fill(envelope.mut_view())
   integration_apply_modulation(signal, envelope)
-  filter.process_in_place(signal.mut_view())
+  filter.process_in_place(signal.mut_view(), mode=LowPass)
   integration_scale(signal, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
@@ -252,8 +251,7 @@ test "mixed oscillator and noise buses remain finite and bounded" {
     0.0,
     duration=@moondsp.RampTime::seconds(0.001, context.sample_rate()),
   )
-  let filter = @moondsp.Biquad(
-    mode=@moondsp.BiquadMode::HighPass,
+  let filter = @moondsp.Svf(
     cutoff=@moondsp.CutoffFrequency::hz(800.0, context.sample_rate()),
     q=@moondsp.QFactor(0.707),
   )
@@ -267,7 +265,7 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   )
   let tone_before_mix = integration_copy_samples(tone)
   noise.fill(noise_bus.mut_view())
-  filter.process_in_place(noise_bus.mut_view())
+  filter.process_in_place(noise_bus.mut_view(), mode=HighPass)
 
   gain.set_target(0.5)
   integration_apply_ramped_gain(noise_bus, gain)
@@ -298,8 +296,7 @@ test "stereo voice path with pan stays balanced and bounded" {
     sustain=@moondsp.SustainLevel(0.6),
     release=@moondsp.StageTime::seconds(0.01, context.sample_rate()),
   )
-  let filter = @moondsp.Biquad(
-    mode=@moondsp.BiquadMode::BandPass,
+  let filter = @moondsp.Svf(
     cutoff=@moondsp.CutoffFrequency::hz(900.0, context.sample_rate()),
     q=@moondsp.QFactor(0.9),
   )
@@ -317,7 +314,7 @@ test "stereo voice path with pan stays balanced and bounded" {
   )
   env.fill(envelope.mut_view())
   integration_apply_modulation(mono, envelope)
-  filter.process_in_place(mono.mut_view())
+  filter.process_in_place(mono.mut_view(), mode=BandPass)
   integration_scale(mono, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(mono, 1.0))
@@ -505,7 +502,7 @@ test "compiled stereo graph stereo biquad retune changes output" {
     .biquad(
       mode=LowPass,
       cutoff_hz=p.bind(
-        Param("filter", @moondsp.NodeParam::Cutoff),
+        Param("filter", @moondsp.NodeParam::Value),
         default=GRAPH_STEREO_FILTER_INITIAL_CUTOFF,
       ),
       q=GRAPH_STEREO_FILTER_Q,
@@ -549,7 +546,7 @@ test "compiled stereo graph stereo biquad retune changes output" {
   assert_true(
     retuned.apply(
       staged(key => retuned.control(key), key => retuned.gate_control(key), [
-        (Param("filter", Cutoff), GRAPH_STEREO_FILTER_RETUNED_CUTOFF),
+        (Param("filter", Value), GRAPH_STEREO_FILTER_RETUNED_CUTOFF),
       ]),
     )
     is Applied,
@@ -1386,7 +1383,7 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
     .biquad(
       mode=LowPass,
       cutoff_hz=p.bind(
-        Param("filter", @moondsp.NodeParam::Cutoff),
+        Param("filter", @moondsp.NodeParam::Value),
         default=GRAPH_MULTI_SOURCE_CUTOFF,
       ),
       q=GRAPH_MULTI_SOURCE_Q,
@@ -1434,7 +1431,7 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
   assert_true(
     retuned.apply(
       staged(key => retuned.control(key), key => retuned.gate_control(key), [
-        (Param("filter", Cutoff), GRAPH_MULTI_SOURCE_RETUNED_CUTOFF),
+        (Param("filter", Value), GRAPH_MULTI_SOURCE_RETUNED_CUTOFF),
       ]),
     )
     is Applied,
@@ -1481,7 +1478,7 @@ test "compiled graph runtime high-pass retune changes output directionally" {
     .biquad(
       mode=HighPass,
       cutoff_hz=p.bind(
-        Param("filter", @moondsp.NodeParam::Cutoff),
+        Param("filter", @moondsp.NodeParam::Value),
         default=GRAPH_HIGHPASS_INITIAL_CUTOFF,
       ),
       q=GRAPH_HIGHPASS_Q,
@@ -1502,7 +1499,7 @@ test "compiled graph runtime high-pass retune changes output directionally" {
   assert_true(
     retuned.apply(
       staged(key => retuned.control(key), key => retuned.gate_control(key), [
-        (Param("filter", Cutoff), GRAPH_HIGHPASS_RETUNED_CUTOFF),
+        (Param("filter", Value), GRAPH_HIGHPASS_RETUNED_CUTOFF),
       ]),
     )
     is Applied,
@@ -1552,7 +1549,7 @@ test "compiled graph runtime band-pass retune changes output" {
     .biquad(
       mode=BandPass,
       cutoff_hz=p.bind(
-        Param("filter", @moondsp.NodeParam::Cutoff),
+        Param("filter", @moondsp.NodeParam::Value),
         default=GRAPH_BANDPASS_INITIAL_CUTOFF,
       ),
       q=GRAPH_BANDPASS_Q,
@@ -1573,7 +1570,7 @@ test "compiled graph runtime band-pass retune changes output" {
   assert_true(
     retuned.apply(
       staged(key => retuned.control(key), key => retuned.gate_control(key), [
-        (Param("filter", Cutoff), GRAPH_BANDPASS_RETUNED_CUTOFF),
+        (Param("filter", Value), GRAPH_BANDPASS_RETUNED_CUTOFF),
       ]),
     )
     is Applied,

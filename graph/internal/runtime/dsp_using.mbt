@@ -5,7 +5,6 @@ using @dsp {
   type Oscillator,
   type Noise,
   type Adsr,
-  type Biquad,
   type DelayLine,
   type EnvStage,
 }

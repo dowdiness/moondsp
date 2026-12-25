@@ -57,7 +57,6 @@ TYPES = (
     # The envelope since #458 stage C1; its setters run during render when a
     # graph sets a parameter.
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
-    ("3dsp", "6Biquad", ("6Biquad6Biquad",)),
     ("3dsp", "7Segment", ("7Segment7resting",)),
     ("3dsp", "5Decay", ("5Decay5Decay",)),
     ("3dsp", "3Svf", ("3Svf3Svf",)),
@@ -180,13 +179,8 @@ REQUIRED_BY_TYPE = (
             "set__attack", "set__decay", "set__sustain", "set__release",
         ),
     ),
-    (
-        "3dsp",
-        "6Biquad",
-        ("tick", "set__mode", "set__cutoff", "set__q", "configure"),
-    ),
     ("3dsp", "5Decay", ("tick", "set__time")),
-    ("3dsp", "3Svf", ("tick__at", "set__q")),
+    ("3dsp", "3Svf", ("set__cutoff", "tick__mode", "set__q")),
     # `set_target` only stores, and is inlined into the probe.
     ("3dsp", "12StepSmoother", ("tick",)),
     ("3dsp", "4Ramp", ("tick", "set__target")),
@@ -312,7 +306,7 @@ def main():
     audit(functions, aliases, roots, NON_ALLOCATING,
           f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
-          "BandLimitedOscillator, FractionalDelayLine, Adsr, Biquad, Oscillator, PhaseStep, "
+          "BandLimitedOscillator, FractionalDelayLine, Adsr, Decay, Svf, Oscillator, PhaseStep, "
           "StepSmoother, Ramp, HitVoice, Rhythm, RandomStream and Rational functions")
 
 

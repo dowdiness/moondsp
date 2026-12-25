@@ -3,7 +3,6 @@
 fn passed_input(node : DspNode[Int32]) -> Int32? {
   match node {
     Biquad(input~, ..)
-    | BiquadFrom(input~, ..)
     | Delay(input~, ..)
     | Clip(input~, ..)
     | Output(input~)

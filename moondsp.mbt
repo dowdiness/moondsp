@@ -37,7 +37,7 @@ pub using @dsp {
   type Adsr,
   type StageTime,
   type SustainLevel,
-  type Biquad,
+  type Svf,
   type CutoffFrequency,
   type QFactor,
   type DelayLine,

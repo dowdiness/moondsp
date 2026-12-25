@@ -53,7 +53,7 @@ test "Patch::build supports param, gate, and ControlStatus" {
   assert_true(audio.apply(batch) is InvalidParamValue)
   assert_true(
     audio.last_rejection()
-    is Some(InvalidParamValue(key="cutoff", param=Cutoff, entry=Some(0), ..)),
+    is Some(InvalidParamValue(key="cutoff", param=Value, entry=Some(0), ..)),
   )
 }
 
@@ -175,9 +175,9 @@ test "ControlStatus covers gate, param, and capacity errors" {
   assert_true(patch.control("gate") is None)
   assert_true(patch.gate_control("cutoff") is None)
 
-  // InvalidParamValue (cutoff above Nyquist)
+  // InvalidParamValue (cutoff not a number)
   let batch : @graph.ControlBatch[String] = @graph.ControlBatch(capacity=1)
-  batch.set(cutoff, 30000.0)
+  batch.set(cutoff, 0.0 / 0.0)
   assert_true(audio.apply(batch) is InvalidParamValue)
 
   // CapacityExceeded (batch capacity is 1, staging 2 entries poisons the batch)
@@ -577,7 +577,7 @@ test "PatchBuilder::bind without default on cutoff_hz or oscillator frequency ra
   }
   @debug.assert_eq(
     cutoff_err,
-    Err(@graph.PatchError::MissingDefault(param=Cutoff)),
+    Err(@graph.PatchError::MissingDefault(argument="cutoff_hz")),
   )
 
   let freq_err : Result[Unit, @graph.PatchError] = try {
@@ -590,7 +590,7 @@ test "PatchBuilder::bind without default on cutoff_hz or oscillator frequency ra
   }
   @debug.assert_eq(
     freq_err,
-    Err(@graph.PatchError::MissingDefault(param=Frequency)),
+    Err(@graph.PatchError::MissingDefault(argument="freq")),
   )
 }
 

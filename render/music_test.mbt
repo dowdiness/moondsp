@@ -287,7 +287,7 @@ test "one-shot render validates sizes and music before rendering" {
       _ => fail("invalid frame count")
     }
   }
-  for sample_rate in [-1, 0, 32000, 36000, 384001] {
+  for sample_rate in [-1, 0, 384001] {
     try @render.audio(@score.rest(), sample_rate~) catch {
       @render.RenderError::InvalidSampleRate(rate) =>
         assert_eq(rate, sample_rate)
@@ -296,10 +296,10 @@ test "one-shot render validates sizes and music before rendering" {
       _ => fail("invalid sample rate")
     }
   }
-  assert_eq(
-    @render.audio("note(\"60\")", sample_rate=36001, length=Frames(1L)).sample_rate(),
-    36001,
-  )
+  // Lower than twice the cutoff of the sampler's filter.
+  let low = @render.audio("s(\"bd\")", sample_rate=8000)
+  assert_eq(low.sample_rate(), 8000)
+  assert_true(low.samples().any(x => x != 0.0))
   try @render.audio(@score.sound("bd"), bpm=0) catch {
     @render.RenderError::InvalidTempo(_) => ()
     error => raise error

@@ -6,7 +6,6 @@ pub let all_graph_params : FixedArray[NodeParam] = [
   Gain,
   Position,
   Threshold,
-  Cutoff,
   Q,
   Feedback,
   DelayTime,
@@ -34,9 +33,8 @@ pub(all) enum DspNode[I] {
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
   /// A level that falls from 1, whatever the length of the note.
   Decay(time~ : Double)
-  Biquad(input~ : I, mode~ : BiquadMode, cutoff~ : Double, q~ : Double)
-  /// A biquad's response at the cutoff, in Hz, that node `cutoff` gives.
-  BiquadFrom(input~ : I, mode~ : BiquadMode, cutoff~ : I, q~ : Double)
+  /// A filter at the cutoff, in Hz, that node `cutoff` gives.
+  Biquad(input~ : I, mode~ : BiquadMode, cutoff~ : I, q~ : Double)
   Delay(
     input~ : I,
     max_delay~ : Double,
@@ -108,23 +106,10 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       same_value(decay, other_decay) &&
       same_value(sustain, other_sustain) &&
       same_value(release, other_release)
+    (Decay(time~), Decay(time=other_time)) => same_value(time, other_time)
     (
       Biquad(input~, mode~, cutoff~, q~),
       Biquad(input=other_input, mode=other_mode, cutoff=other_cutoff, q=other_q),
-    ) =>
-      input == other_input &&
-      mode == other_mode &&
-      same_value(cutoff, other_cutoff) &&
-      same_value(q, other_q)
-    (Decay(time~), Decay(time=other_time)) => same_value(time, other_time)
-    (
-      BiquadFrom(input~, mode~, cutoff~, q~),
-      BiquadFrom(
-        input=other_input,
-        mode=other_mode,
-        cutoff=other_cutoff,
-        q=other_q,
-      ),
     ) =>
       input == other_input &&
       mode == other_mode &&
@@ -193,7 +178,7 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     ExternalInput(_) => ExternalInput
     Adsr(_) => Adsr
     Decay(_) => Decay
-    Biquad(_) | BiquadFrom(_) => Biquad
+    Biquad(_) => Biquad
     Delay(_) => Delay
     Gain(_) => Gain
     Mul(_) => Mul
@@ -236,7 +221,7 @@ pub fn[I] DspNode::each_input(
         f(Input1, second)
       }
     }
-    BiquadFrom(input~, cutoff~, ..) => {
+    Biquad(input~, cutoff~, ..) => {
       f(Input0, input)
       f(Input1, cutoff)
     }
@@ -244,8 +229,7 @@ pub fn[I] DspNode::each_input(
       f(Input0, left)
       f(Input1, right)
     }
-    Biquad(input~, ..)
-    | Delay(input~, ..)
+    Delay(input~, ..)
     | Clip(input~, ..)
     | Output(input~)
     | Pan(input~, ..)
@@ -268,16 +252,14 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
       SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~)
     Decay(time~) => Decay(time~)
-    BiquadFrom(input~, mode~, cutoff~, q~) => {
+    Biquad(input~, mode~, cutoff~, q~) => {
       let input = f(input)
-      BiquadFrom(input~, mode~, cutoff=f(cutoff), q~)
+      Biquad(input~, mode~, cutoff=f(cutoff), q~)
     }
     OscillatorFrom(input~, waveform~, phase~) => {
       let input = f(input)
       OscillatorFrom(input~, waveform~, phase=phase.map(f))
     }
-    Biquad(input~, mode~, cutoff~, q~) =>
-      Biquad(input=f(input), mode~, cutoff~, q~)
     Delay(input~, max_delay~, delay_time~, feedback~) =>
       Delay(input=f(input), max_delay~, delay_time~, feedback~)
     Gain(input~, envelope~, amount~) => {
@@ -369,25 +351,14 @@ pub fn[I] DspNode::decay(time~ : Double) -> DspNode[I] {
 }
 
 ///|
-/// Create a biquad node that reads its cutoff in Hz from node `cutoff`.
-pub fn[I] DspNode::biquad_from(
+/// Create a filter node that reads its cutoff in Hz from node `cutoff`.
+pub fn[I] DspNode::biquad(
   input~ : I,
   mode~ : BiquadMode,
   cutoff~ : I,
   q~ : Double,
 ) -> DspNode[I] {
-  BiquadFrom(input~, mode~, cutoff~, q~)
-}
-
-///|
-/// Create a fixed-parameter biquad node from one upstream node.
-pub fn[I] DspNode::biquad(
-  input~ : I,
-  mode~ : BiquadMode,
-  cutoff_hz~ : Double,
-  q~ : Double,
-) -> DspNode[I] {
-  Biquad(input~, mode~, cutoff=cutoff_hz, q~)
+  Biquad(input~, mode~, cutoff~, q~)
 }
 
 ///|
@@ -482,7 +453,6 @@ pub(all) enum ParamDomain {
   Positive
   /// Filter Q.
   QFactor
-  Cutoff
   Feedback
   /// Delay time in seconds, up to the node's maximum delay, whose line holds
   /// at most `MAX_DELAY_SAMPLES` at the sample rate.
@@ -506,8 +476,7 @@ pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
     (Adsr(sustain~, ..), Sustain) => Some(sustain)
     (Adsr(release~, ..), Release) => Some(release)
     (Decay(time~), Decay) => Some(time)
-    (Biquad(cutoff~, ..), Cutoff) => Some(cutoff)
-    (Biquad(q~, ..) | BiquadFrom(q~, ..), Q) => Some(q)
+    (Biquad(q~, ..), Q) => Some(q)
     (Delay(delay_time~, ..), DelayTime) => Some(delay_time)
     (Delay(feedback~, ..), Feedback) => Some(feedback)
     (Gain(amount~, ..), Gain) => Some(amount)
@@ -544,10 +513,6 @@ pub fn[I] with_param(
     (Adsr(attack~, decay~, sustain~, ..), Release) =>
       Adsr(attack~, decay~, sustain~, release=value)
     (Decay(_), Decay) => Decay(time=value)
-    (BiquadFrom(input~, mode~, cutoff~, ..), Q) =>
-      BiquadFrom(input~, mode~, cutoff~, q=value)
-    (Biquad(input~, mode~, q~, ..), Cutoff) =>
-      Biquad(input~, mode~, cutoff=value, q~)
     (Biquad(input~, mode~, cutoff~, ..), Q) =>
       Biquad(input~, mode~, cutoff~, q=value)
     (Delay(input~, max_delay~, feedback~, ..), DelayTime) =>
@@ -589,7 +554,6 @@ pub fn[I] param_domain(node : DspNode[I], param : NodeParam) -> ParamDomain? {
       Sustain => UnitInterval
       Threshold => Positive
       Q => ParamDomain::QFactor
-      Cutoff => ParamDomain::Cutoff
       Feedback => ParamDomain::Feedback
       DelayTime => {
         guard node is Delay(max_delay~, ..) else { return None }
@@ -629,7 +593,6 @@ pub fn ParamDomain::contains_at_some_rate(
     StageTime => @dsp.StageTime::is_valid_at_some_rate(value)
     UnitInterval => @dsp.SustainLevel::is_valid(value)
     Positive => @dsp.is_finite_positive(Float::from_double(value).to_double())
-    Cutoff => @dsp.is_finite_positive(value)
     QFactor => @dsp.QFactor::is_valid(value)
     SampleNumber => @dsp.SampleNumber::is_valid(value)
     SliceFraction => @dsp.SliceFraction::is_valid(value)
@@ -648,7 +611,6 @@ pub fn ParamDomain::admits_at(
   sample_rate : @dsp.SampleRate,
 ) -> Bool {
   match self {
-    Cutoff => @dsp.CutoffFrequency::is_valid(value, sample_rate)
     StageTime => @dsp.StageTime::is_valid(value, sample_rate)
     DelayTime(max) => (max * sample_rate.hz()).round() <= MAX_DELAY_SAMPLES
     _ => true
@@ -727,7 +689,6 @@ pub fn classify_rates(
       | Decay(_)
       | SamplePlayer(_)
       | Biquad(_)
-      | BiquadFrom(_)
       | Delay(_) => SignalRate::AudioRate
       Gain(input~, envelope=None, ..)
       | Clip(input~, ..)

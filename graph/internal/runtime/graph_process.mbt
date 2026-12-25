@@ -182,14 +182,14 @@ fn CompiledNode::run(
     }
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
     Decay(decay~) => decay_run(decay, lanes[out], from, until)
-    SignalCutoffFilter(input~, cutoff~, period~, mode~, filters~, ..) as node => {
+    Biquad(input~, cutoff~, period~, mode~, filters~, ..) as node => {
       let next = node.history.observe(active[input])
       if node.history is Shared && next is Independent {
         filters[1].copy_state_from(filters[0])
       }
       node.history = next
       active[out] = next.width()
-      signal_cutoff_run(
+      biquad_run(
         filters[0],
         mode,
         lanes[input],
@@ -200,7 +200,7 @@ fn CompiledNode::run(
         period,
       )
       if next is Independent {
-        signal_cutoff_run(
+        biquad_run(
           filters[1],
           mode,
           lanes[right_lane(active, input)],
@@ -209,24 +209,6 @@ fn CompiledNode::run(
           from,
           until,
           period,
-        )
-      }
-    }
-    Biquad(input~, filters~, ..) as node => {
-      let next = node.history.observe(active[input])
-      if node.history is Shared && next is Independent {
-        filters[1].copy_state_from(filters[0])
-      }
-      node.history = next
-      active[out] = next.width()
-      biquad_run(filters[0], lanes[input], lanes[out], from, until)
-      if next is Independent {
-        biquad_run(
-          filters[1],
-          lanes[right_lane(active, input)],
-          lanes[out + 1],
-          from,
-          until,
         )
       }
     }
@@ -448,7 +430,7 @@ fn decay_run(
 }
 
 ///|
-fn signal_cutoff_run(
+fn biquad_run(
   filter : @dsp.Svf,
   mode : @dsp.BiquadMode,
   input : AudioBuffer,
@@ -459,27 +441,10 @@ fn signal_cutoff_run(
   period : Float,
 ) -> Unit {
   for i in from..<until {
-    output.set(
-      i,
-      filter.tick_at(
-        input.get(i),
-        mode~,
-        cutoff_turns=cutoff_hz.get(i) * period,
-      ),
+    filter.set_cutoff(
+      @dsp.CutoffFrequency::from_float_turns(cutoff_hz.get(i) * period),
     )
-  }
-}
-
-///|
-fn biquad_run(
-  filter : Biquad,
-  input : AudioBuffer,
-  output : AudioBuffer,
-  from : Int32,
-  until : Int32,
-) -> Unit {
-  for i in from..<until {
-    output.set(i, filter.tick(input.get(i)))
+    output.set(i, filter.tick_mode(input.get(i), mode))
   }
 }
 

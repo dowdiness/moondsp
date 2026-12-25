@@ -82,7 +82,6 @@ fn RenderGen::param_value(
         1 => 1.0
         _ => self.between(0.0, 1.0)
       }
-    Cutoff => self.between(20.0, 20000.0)
     Feedback => self.between(-0.99, 0.99)
     DelayTime(max) =>
       if self.next(3) == 0 {
@@ -172,7 +171,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
               1 => HighPass
               _ => BandPass
             },
-            cutoff_hz=self.between(20.0, 23900.0),
+            cutoff=mono(),
             q=if self.next(6) == 0 { 1.0e300 } else { self.between(0.1, 4.0) },
           ),
           stereo[input],

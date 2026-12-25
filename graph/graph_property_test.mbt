@@ -78,7 +78,7 @@ fn gen_mono_graph(seed : Int32) -> @graph.Patch[Ctl] {
       let q = 0.5 + (s % 10).to_double() * 0.1
       sig = sig.biquad(
         mode=prop_biquad_mode(s / 3),
-        cutoff_hz=p.bind(Ctl::Param("filter", Cutoff), default=cutoff),
+        cutoff_hz=p.bind(Ctl::Param("filter", Value), default=cutoff),
         q=p.bind(Ctl::Param("filter", Q), default=q),
       )
     }
@@ -140,7 +140,7 @@ fn gen_stereo_graph(seed : Int32) -> @graph.Patch[Ctl] {
       let q = 0.5 + (s % 10).to_double() * 0.1
       sig = sig.biquad(
         mode=prop_biquad_mode(s / 3),
-        cutoff_hz=p.bind(Ctl::Param("stereo_filter", Cutoff), default=cutoff),
+        cutoff_hz=p.bind(Ctl::Param("stereo_filter", Value), default=cutoff),
         q=p.bind(Ctl::Param("stereo_filter", Q), default=q),
       )
     }
@@ -534,7 +534,7 @@ test "prop: runtime control variants are deterministic" {
             p
             .oscillator(p.constant(440.0), waveform=Saw)
             .lowpass(
-              cutoff_hz=p.bind(Ctl::Param("filter", Cutoff), default=cutoff),
+              cutoff_hz=p.bind(Ctl::Param("filter", Value), default=cutoff),
               q=p.bind(Ctl::Param("filter", Q), default=q),
             )
           })
@@ -542,9 +542,9 @@ test "prop: runtime control variants are deterministic" {
           let cb = try! @graph.PatchRuntime(patch, context)
           ca.process()
           cb.process()
-          if ca.set(Ctl::Param("filter", @graph.NodeParam::Cutoff), new_cutoff) !=
+          if ca.set(Ctl::Param("filter", @graph.NodeParam::Value), new_cutoff) !=
             Applied ||
-            cb.set(Ctl::Param("filter", @graph.NodeParam::Cutoff), new_cutoff) !=
+            cb.set(Ctl::Param("filter", @graph.NodeParam::Value), new_cutoff) !=
             Applied ||
             ca.set(Ctl::Param("filter", @graph.NodeParam::Q), new_q) != Applied ||
             cb.set(Ctl::Param("filter", @graph.NodeParam::Q), new_q) != Applied {

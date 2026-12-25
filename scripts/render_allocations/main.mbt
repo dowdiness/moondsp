@@ -336,8 +336,8 @@ fn filtered(context : @dsp.DspContext) -> @graph.PatchRuntime[Int32] {
 }
 
 ///|
-/// Every other block writes a cutoff above Nyquist, which the graph rejects,
-/// and sets a key it does not bind.
+/// Every other block writes a cutoff that is not a number, which the graph
+/// rejects, and sets a key it does not bind.
 #export_name("keyed_set_rejected")
 pub fn keyed_set_rejected(blocks : Int32) -> Double {
   let context = context()
@@ -352,7 +352,7 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
         abort("write")
       }
     } else {
-      guard dsp.set_handle(cutoff, 30000.0)
+      guard dsp.set_handle(cutoff, 0.0 / 0.0)
         is @graph.ControlStatus::InvalidParamValue &&
         dsp.set(9, 1.0) is @graph.ControlStatus::UnknownKey else {
         abort("rejected write")
@@ -484,7 +484,7 @@ pub fn voice_onsets(notes : Int32) -> Double {
 }
 
 ///|
-/// `voice_onsets`, but every other note's cutoff lies above Nyquist: the
+/// `voice_onsets`, but every other note's pitch has no finite frequency: the
 /// pool rejects it, starts nothing, and is asked to release the last note's
 /// handle again.
 #export_name("voice_onsets_rejected")
@@ -506,7 +506,7 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
       }
       last_handle = handle
     } else {
-      onset.values[1] = 30000.0
+      onset.values[0] = 1.0e6
       guard pool.note_on(onset, value=Onset::value) is PatchRejected else {
         abort("rejected note_on")
       }
@@ -665,7 +665,7 @@ pub fn voice_controls(blocks : Int32) -> Double {
 
 ///|
 /// `voice_controls`, but every batch is refused: every other one writes an
-/// out-of-range pan, the rest a cutoff above Nyquist, and a stale handle is chosen.
+/// out-of-range pan, the rest a cutoff that is not a number, and a stale handle is chosen.
 #export_name("voice_controls_rejected")
 pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let context = context()
@@ -701,7 +701,7 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
     if i % 2 == 0 {
       batch.set(pan, 2.0)
     } else {
-      batch.set(cutoff, 30000.0)
+      batch.set(cutoff, 0.0 / 0.0)
     }
     guard pool.apply(handles[i % 3], batch) is PatchRejected else {
       abort("rejected apply_voice_controls")

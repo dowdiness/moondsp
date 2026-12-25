@@ -131,19 +131,6 @@ pub(all) enum BandLimitedWaveform {
   Pulse
 }
 
-pub struct Biquad {
-  // private fields
-}
-pub fn Biquad::Biquad(mode~ : BiquadMode, cutoff~ : CutoffFrequency, q~ : QFactor) -> Self
-pub fn Biquad::configure(Self, mode~ : BiquadMode, cutoff~ : CutoffFrequency, q~ : QFactor) -> Unit
-pub fn Biquad::copy_state_from(Self, Self) -> Unit
-pub fn Biquad::process_in_place(Self, MutArrayView[Float]) -> Unit
-pub fn Biquad::reset(Self) -> Unit
-pub fn Biquad::set_cutoff(Self, CutoffFrequency) -> Unit
-pub fn Biquad::set_mode(Self, BiquadMode) -> Unit
-pub fn Biquad::set_q(Self, QFactor) -> Unit
-pub fn Biquad::tick(Self, Float) -> Float
-
 #derive(Eq)
 pub(all) enum BiquadMode {
   LowPass
@@ -164,6 +151,7 @@ pub struct CutoffFrequency {
   // private fields
 }
 pub fn CutoffFrequency::assume_valid_hz(Double, SampleRate) -> Self
+pub fn CutoffFrequency::from_float_turns(Float) -> Self
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::is_valid(Double, SampleRate) -> Bool
 pub impl OnePoleRate for CutoffFrequency
@@ -614,16 +602,13 @@ pub struct Svf {
   // private fields
 }
 pub fn Svf::Svf(cutoff~ : CutoffFrequency, q~ : QFactor) -> Self
-pub fn Svf::configure(Self, cutoff~ : CutoffFrequency, q~ : QFactor) -> Unit
 pub fn Svf::copy_state_from(Self, Self) -> Unit
-pub fn Svf::process_band_pass(Self, MutArrayView[Float]) -> Unit
-pub fn Svf::process_high_pass(Self, MutArrayView[Float]) -> Unit
-pub fn Svf::process_low_pass(Self, MutArrayView[Float]) -> Unit
+pub fn Svf::process_in_place(Self, MutArrayView[Float], mode~ : BiquadMode) -> Unit
 pub fn Svf::reset(Self) -> Unit
 pub fn Svf::set_cutoff(Self, CutoffFrequency) -> Unit
 pub fn Svf::set_q(Self, QFactor) -> Unit
 pub fn Svf::tick(Self, Float) -> SvfOutputs
-pub fn Svf::tick_at(Self, Float, mode~ : BiquadMode, cutoff_turns~ : Float) -> Float
+pub fn Svf::tick_mode(Self, Float, BiquadMode) -> Float
 
 #derive(Eq, @debug.Debug)
 pub struct SvfOutputs {

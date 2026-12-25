@@ -81,22 +81,22 @@ test "compile and process a mono graph" {
 `Patch::build` (`PatchError`) validates bindings, cross-builder signal usage,
 remap ranges, and sample-rate-independent parameter domains up front.
 `PatchRuntime(...)` (`PatchCompileError`) rejects rate-dependent failures such as
-a filter cutoff at or above the Nyquist frequency, a delay line longer than
+an envelope stage longer than 2^31 − 1 samples or a delay line longer than
 2^24 samples at the compile rate, or an explicit channel count mismatch.
 
 ```mbt check
 ///|
-test "compile reports a cutoff above Nyquist" {
+test "compile reports an attack too long at the sample rate" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
   let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
-    p.noise(seed=1U).lowpass(cutoff_hz=30000.0, q=0.707)
+    p.noise(seed=1U) * p.adsr(attack=1.0e5)
   })
 
   try @graph.PatchRuntime(patch, context) catch {
-    InvalidParamValue(value~, ..) => assert_eq(value, 30000.0)
+    InvalidParamValue(value~, ..) => assert_eq(value, 1.0e5)
     _ => assert_true(false)
   } noraise {
     _ => assert_true(false)

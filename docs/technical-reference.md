@@ -686,7 +686,7 @@ The current repository already implements:
   - unreachable nodes
   - a node given the wrong channel count (`WrongChannels`)
   - a feedback edge into or out of the output node (`InvalidFeedbackEdge`)
-  - a `Biquad` cutoff at or above the Nyquist frequency of the compile rate,
+  - an `Adsr` or `Decay` time longer than 2³¹ − 1 samples at the compile rate,
     or a `Delay` whose line would hold more than 2^24 samples at the compile
     rate (`InvalidParamValue`); `Patch::build` / `Patch::build_stereo`
     already reject every other value outside its domain (the table below),
@@ -714,8 +714,7 @@ Current graph node support:
 - `SamplePlayer`
 - `Adsr`
 - `Decay`: `PatchBuilder::decay(gate?, time~)` starts at 1 when its gate opens, falls 60 dB in `time` seconds and is 0 from there on. Closing the gate does not change it. A voice is finished only once it has ended
-- `Biquad`
-- `Biquad` (signal-driven): `lowpass`, `highpass`, `bandpass` and `biquad` also accept a `Signal[K]` as `cutoff_hz`, read every sample. It has the response of `Biquad` and runs as a `@dsp.Svf`, which stays stable while its cutoff moves. Its cutoffs go from 0.0002 to 0.49 of the sample rate (9.6 Hz to 23,520 Hz at 48 kHz), and one outside plays at the nearest end
+- `Biquad`: `lowpass`, `highpass`, `bandpass` and `biquad` take their `cutoff_hz` as an oscillator takes its frequency: a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Svf`, which stays stable while its cutoff moves. A cutoff outside 0.0002 to 0.49 of the sample rate (9.6 Hz to 23,520 Hz at 48 kHz) plays at the nearest end
 - `Delay`
 - `Gain`
 - `Mul`
@@ -839,8 +838,7 @@ Current settable-parameter matrix:
 | `SamplePlayer` | `Sample`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite, nonnegative and at most 2³¹ − 1 samples at the compile-time sample rate (rounded up to whole samples); sustain is in `[0, 1]`. Parameter changes preserve the level and go on at the new lengths for the share of the stage left (a sustain level that leaves a decay nothing to cover is taken at once); note-on applies settings before opening the gate. |
 | `Decay` | `Decay` | Seconds, with the domain of an `Adsr` stage time. A change keeps the level and falls at the new pace |
-| `Biquad` (signal-driven) | `Q` | As for `Biquad`; the cutoff comes from its input |
-| `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite with a finite reciprocal |
+| `Biquad` | `Q` | Positive and finite with a finite reciprocal. The cutoff is an input: a bound one is the `Value` of its `Param` node, finite and in no other range |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
 | `Gain` (with or without envelope) | `Gain` | Must remain finite when rounded to binary32 |
 | `Mul` | none | No runtime params |
@@ -854,12 +852,12 @@ The table is the parameter domains' only statement in code
 (`@model.param_domain`, using the parse rules of the `@dsp` parameter types).
 `Patch(...)` rejects a value outside it at every sample rate
 (`PatchError::InvalidParamValue`), `Patch::edit` with the edit's index
-(`PatchError::Edit(index, InvalidParamValue(..))`), compile rejects a cutoff not below
-the compile rate's Nyquist frequency and a delay line longer than 2^24 samples
-at the compile rate, and `set_handle` / `set` / `apply` reject
+(`PatchError::Edit(index, InvalidParamValue(..))`), compile rejects a stage time longer
+than 2³¹ − 1 samples and a delay line longer than 2^24 samples at the compile
+rate, and `set_handle` / `set` / `apply` reject
 a slot whose converted value lies outside it. A voice applies the same
 domains: a note whose onset value puts a target outside its domain is
-rejected whole, so `note("60").lpf(30000)` at 48 kHz plays nothing, and a
+rejected whole, so `note("60").attack(80000)` at 48 kHz plays nothing, and a
 follower's out-of-range read leaves its targets at their last value.
 
 Current limits:
@@ -1030,8 +1028,8 @@ Current semantics:
   pan (about 0.707 per side at center) through mono-preserving stages.
   See [ADR-0046](decisions/0046-stereo-samples.md).
 - The mono `shape_voice` and stereo sampler strip bind Mini `lpf` and `hpf`
-  controls to each biquad's `Cutoff` and optional second arguments
-  (`lpf_resonance`, `hpf_resonance`) to `Q` (default `0.707`), alongside the
+  controls to each biquad's cutoff and optional second arguments
+  (`lpf_resonance`, `hpf_resonance`) to its `Q` (default `0.707`), alongside the
   voice frame and envelope controls (`attack`, `decay`, `sustain`, `release`,
   `gate`).
 - Quoted Mini notation lowers `~` to a silent sequence member: it emits no event

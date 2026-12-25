@@ -53,7 +53,6 @@ pub(all) enum NodeParam {
   Gain
   Position
   Threshold
-  Cutoff
   Q
   Feedback
   DelayTime

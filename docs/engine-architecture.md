@@ -139,7 +139,7 @@ Shared authoring identity:
 
 | Package | Role & Responsibility | Key Types / Entry Points |
 |---|---|---|
-| [`dsp/`](../dsp/README.mbt.md) | Sample buffers, oscillators, envelopes, biquad filters, delay lines, equal-power pan gains, and tagless DSP traits | `DspContext`, `AudioBuffer`, `Oscillator`, `Adsr`, `Biquad`, `DelayLine`, `PanPosition`, `ArithSym`, `DspSym` |
+| [`dsp/`](../dsp/README.mbt.md) | Sample buffers, oscillators, envelopes, biquad filters, delay lines, equal-power pan gains, and tagless DSP traits | `DspContext`, `AudioBuffer`, `Oscillator`, `Adsr`, `Svf`, `DelayLine`, `PanPosition`, `ArithSym`, `DspSym` |
 | [`graph/`](../graph/README.mbt.md) | DAG compilation, topological sorting, keyed runtime controls, block-boundary hot-swap, and topology editing | `Patch`, `PatchBuilder`, `Signal`, `Node`, `AudioPatch`, `LivePatch` |
 | [`engine/`](../engine/README.mbt.md) | Host-independent patch lifecycle management, typed mount handles, and multi-patch mono buffer mixing | `PatchEngine`, `MountedPatch`, `PatchEngineError` |
 | [`voice/`](../voice/README.mbt.md) | Polyphonic voice pool with priority voice stealing, generation handles, ADSR lifecycle, and equal-power stereo panning | `VoicePool`, `VoiceHandle`, `VoiceState`, `VoiceStatus`, `NoteGate` |

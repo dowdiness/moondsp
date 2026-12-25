@@ -176,7 +176,7 @@ async test "the rounded downbeat carried from the last block cannot start a rele
 ///|
 #cfg(target="native")
 async test "a rejected note fails rendering with or without an event stream" {
-  let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").lpf(30000))),part(\"one\",\"a\"))"
+  let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").attack(80000))),part(\"one\",\"a\"))"
   let bank = factory_sources()
   for stream in [false, true] {
     try {

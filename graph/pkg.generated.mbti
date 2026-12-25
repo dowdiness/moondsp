@@ -25,7 +25,7 @@ pub(all) suberror PatchError {
   OrphanBinding(binding~ : Int32, node~ : Int32)
   MixedGateAndParamBinding(binding~ : Int32)
   UnusedBinding
-  MissingDefault(param~ : @vocab.NodeParam)
+  MissingDefault(argument~ : String)
   CrossBuilderSignal
   InvalidRemapRange
 }

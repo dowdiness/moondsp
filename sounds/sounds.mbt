@@ -79,14 +79,6 @@ fn clap_patch() -> @player.VoicePatch raise @player.VoicePatchError {
 }
 
 ///|
-const SAMPLER_CUTOFF_HZ : Int32 = 18000
-
-///|
-/// Lowest whole-number sample rate for the standard patches. The sampler's
-/// 18 kHz filter must sit strictly below the Nyquist frequency.
-pub const MIN_SAMPLE_RATE : Int32 = 2 * SAMPLER_CUTOFF_HZ + 1
-
-///|
 /// The sound of the sampler. A sample plays from its onset for as long as
 /// its note lasts, then fades over the release, like an instrument note.
 fn sampler_voice() -> @player.SamplerVoice {
@@ -97,7 +89,7 @@ fn sampler_voice() -> @player.SamplerVoice {
       sustain=1.0,
       release=0.04,
     ),
-    lowpass: @player.Filter(cutoff_hz=SAMPLER_CUTOFF_HZ.to_double()),
+    lowpass: @player.Filter(cutoff_hz=18000.0),
     level: 0.8,
     voices: 16,
   }

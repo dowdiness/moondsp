@@ -37,8 +37,6 @@ pub using @dsp {type BandLimitedWaveform}
 
 pub using @graph {type BindingMap}
 
-pub using @dsp {type Biquad}
-
 pub using @dsp {type BiquadMode}
 
 pub using @graph {type BoundParam}
@@ -204,6 +202,8 @@ pub using @dsp {type StereoView}
 pub using @dsp {type StoreConfigError}
 
 pub using @dsp {type SustainLevel}
+
+pub using @dsp {type Svf}
 
 pub using @voice {type VoiceControlBatch}
 

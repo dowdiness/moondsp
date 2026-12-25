@@ -15,6 +15,21 @@ test "prewarp_cutoff_gain matches math::tan across audible cutoffs" {
 }
 
 ///|
+/// A double from all of `bits`' patterns, or one of `edges`, by `pick`.
+fn filter_case_value(
+  bits : UInt64,
+  pick : UInt64,
+  edges : FixedArray[Double],
+) -> Double {
+  let index = (pick % (edges.length() + 1).to_uint64()).to_int()
+  if index == edges.length() {
+    bits.reinterpret_as_double().abs()
+  } else {
+    edges[index]
+  }
+}
+
+///|
 fn svf_coefficients_are_finite(bits : Array[UInt64]) -> Bool {
   let at = (index : Int32) => {
     if index < bits.length() {
@@ -24,15 +39,15 @@ fn svf_coefficients_are_finite(bits : Array[UInt64]) -> Bool {
     }
   }
   let pick = at(3)
-  let hz = biquad_case_value(at(0), pick, [48000.0, 1.0, 1.0e308])
+  let hz = filter_case_value(at(0), pick, [48000.0, 1.0, 1.0e308])
   let rate = SampleRate(hz) catch { _ => return true }
-  let cutoff_hz = biquad_case_value(at(1), pick >> 4, [
+  let cutoff_hz = filter_case_value(at(1), pick >> 4, [
     hz * 0.4999999999999999,
     5.0e-324,
     hz * 0.25,
   ])
   let cutoff = CutoffFrequency::hz(cutoff_hz, rate) catch { _ => return true }
-  let q_value = biquad_case_value(at(2), pick >> 8, [
+  let q_value = filter_case_value(at(2), pick >> 8, [
     5.0e-324, 1.0e-308, 1.0e-10, 0.707, 10.0, 1.7976931348623157e308,
   ])
   let q = QFactor(q_value) catch { _ => return true }

@@ -204,7 +204,7 @@ test "a decay without a time, and a cutoff from another patch, are refused" {
   ) catch {
     error => Err(error)
   }
-  assert_true(missing is Err(MissingDefault(param=Decay)))
+  assert_true(missing is Err(MissingDefault(argument="time")))
   let mut other : @graph.Signal[SweepKey]? = None
   ignore(
     @graph.Patch::build(p => {

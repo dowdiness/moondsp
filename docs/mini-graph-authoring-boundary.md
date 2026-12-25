@@ -51,9 +51,9 @@ template's graph or voice pool:
 
 | Mini key | Mini meaning | Bridge behavior | Graph-control result |
 | --- | --- | --- | --- |
-| `lpf` | Low-pass cutoff in Hz from `.lpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a low-pass filter. | Usually `NodeParam::Cutoff` on a mono or stereo `Biquad` whose mode is `LowPass`; runtime validation still checks sample-rate-dependent domains. |
+| `lpf` | Low-pass cutoff in Hz from `.lpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a low-pass filter. | Usually the `Param` that gives the cutoff of a mono or stereo `Biquad` whose mode is `LowPass`; a cutoff beyond the range of the filter plays at its nearest end. |
 | `lpf_resonance` | Optional low-pass resonance/Q from the second `.lpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same low-pass filter as `lpf`. Omitted arguments emit no key, preserving the template default. | Usually `NodeParam::Q` on the low-pass `Biquad`; Q must be finite and positive. |
-| `hpf` | High-pass cutoff in Hz from `.hpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a high-pass filter. | Usually `NodeParam::Cutoff` on a mono or stereo `Biquad` whose mode is `HighPass`; runtime validation still checks sample-rate-dependent domains. |
+| `hpf` | High-pass cutoff in Hz from `.hpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a high-pass filter. | Usually the `Param` that gives the cutoff of a mono or stereo `Biquad` whose mode is `HighPass`; a cutoff beyond the range of the filter plays at its nearest end. |
 | `hpf_resonance` | Optional high-pass resonance/Q from the second `.hpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same high-pass filter as `hpf`. Omitted arguments emit no key, preserving the template default. | Usually `NodeParam::Q` on the high-pass `Biquad`; Q must be finite and positive. |
 | `gain` | Linear gain from `.gain(g)`. | Configured on `VoicePool` via `mix=VoiceMixKeys(gain=Gain, ...)`. | None; the voice mixer strip scales the voice before pan. |
 | `pan` | Voice pan from `.pan(p)` or `.jux(...)`. | Configured on `VoicePool` via `mix=VoiceMixKeys(pan=Pan, ...)`. | None. |

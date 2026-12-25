@@ -1,6 +1,6 @@
 ///|
 test "a song cannot lose a note without reporting it, even on its last frame" {
-  let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").lpf(30000))),part(\"1\",\"a\"))"
+  let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").attack(80000))),part(\"1\",\"a\"))"
   let song = @mini.parse_song(source)
   for length in [Some(@render.Frames(95999L)), None, Some(Frames(96001L))] {
     for text in [true, false] {
@@ -24,7 +24,7 @@ test "a song cannot lose a note without reporting it, even on its last frame" {
 
 ///|
 test "a recording reports every refused note within the requested length" {
-  let text = "note(\"C4 E4 G4\").lpf(30000)"
+  let text = "note(\"C4 E4 G4\").attack(80000)"
   let phrase = @mini.parse(text)
   for (frames, count) in [(32000L, 1), (32001L, 2), (96000L, 3)] {
     let length = @render.Frames(frames)
@@ -96,7 +96,7 @@ test "cycle cuts preserve an arbitrary starting phase near both sides of a downb
 test "capture counts only notes refused in that take and the player retains the total" {
   let p = @render.player()
   let cue = p.compile(
-    "song(section(\"a\",1,note(\"60 62 64\").lpf(\"30000 1000 30000\")),part(\"p\",\"a\"))",
+    "song(section(\"a\",1,note(\"60 62 64\").attack(\"80000 0.01 80000\")),part(\"p\",\"a\"))",
   )
   cue.start()
   for segment in 0..<3 {
@@ -207,7 +207,7 @@ async test "a host error after the last block preserves the completed cut" {
 #cfg(target="native")
 async test "block observation keeps the same cuts and reports the take's rejections" {
   let p = @render.player()
-  p.compile("bpm(122); note(\"60\").lpf(30000)").start()
+  p.compile("bpm(122); note(\"60\").attack(80000)").start()
   let mut calls = 0
   try @render.capture_with_blocks(p, Cycles(1), () => calls += 1) catch {
     @render.CaptureError::RejectedNotes(1) => ()

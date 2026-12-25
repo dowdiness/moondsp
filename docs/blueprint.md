@@ -172,7 +172,7 @@ dsp/
 ├── context.mbt      DspContext (sample rate + block size)
 ├── osc.mbt          Sine, Saw, Square, Triangle (phase accumulator)
 ├── noise.mbt        Seeded white-noise source
-├── filter.mbt       Biquad (LPF, HPF, BPF) — Bristow-Johnson cookbook
+├── svf.mbt          Svf (LPF, HPF, BPF) — state-variable filter
 ├── env.mbt          ADSR envelope
 ├── delay.mbt        Delay line (circular buffer, FixedArray)
 ├── gain.mbt         Scalar gain processor

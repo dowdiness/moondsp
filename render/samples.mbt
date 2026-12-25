@@ -1,6 +1,5 @@
 ///|
 fn standard_rate(hz : Int32) -> @transport.SampleRate raise RenderError {
-  guard hz >= @sounds.MIN_SAMPLE_RATE else { raise InvalidSampleRate(hz) }
   @transport.SampleRate(hz.to_double()) catch {
     _ => raise InvalidSampleRate(hz)
   }

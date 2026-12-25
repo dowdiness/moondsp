@@ -9,15 +9,11 @@ test "a hot swap refuses an uncompilable replacement and plays on after a refusa
         @graph.Patch::build(p => p.constant(level))
       }
     }
-    // Cutoff 30000 Hz exceeds Nyquist at 48 kHz so compile rejects it.
+    // An attack of 100,000 s is too long at 48 kHz, so compile rejects it.
     let uncompilable : @graph.Patch[Ctl] = if stereo {
-      @graph.Patch::build_stereo(p => {
-        p.constant(1.0).pan(0.0).lowpass(cutoff_hz=30000.0, q=0.707)
-      })
+      @graph.Patch::build_stereo(p => p.adsr(attack=1.0e5).pan(0.0))
     } else {
-      @graph.Patch::build(p => {
-        p.constant(1.0).lowpass(cutoff_hz=30000.0, q=0.707)
-      })
+      @graph.Patch::build(p => p.adsr(attack=1.0e5))
     }
     let live = @graph.PatchRuntime(
       make_patch(0.25),
@@ -30,7 +26,7 @@ test "a hot swap refuses an uncompilable replacement and plays on after a refusa
       err => Err(err)
     }
     assert_true(
-      queued is Err(RecompileRejected(InvalidParamValue(param=Cutoff, ..))),
+      queued is Err(RecompileRejected(InvalidParamValue(param=Attack, ..))),
     )
     let ref_dsp = @graph.PatchRuntime(
       make_patch(0.25),

@@ -22,7 +22,6 @@ fn in_domain(
     Q => finite && value > 0.0 && @dsp.is_finite(1.0 / value)
     Sample => value >= 0.0 && value <= 2147483647.0 && value == value.floor()
     Begin | End => value >= 0.0 && value <= 1.0
-    Cutoff => finite && value > 0.0 && (rate_free || value < 24000.0)
     Feedback => value >= -0.99 && value <= 0.99
     Position => value >= -1.0 && value <= 1.0
     DelayTime =>

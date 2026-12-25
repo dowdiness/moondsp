@@ -102,7 +102,7 @@ the range the plugin declares to the host:
 | Parameter | Range |
 |---|---|
 | Master gain, voice gain | 0 to 4 |
-| Cutoff | 20 to 20000 Hz, and below the Nyquist frequency |
+| Cutoff | 20 to 20000 Hz |
 | Resonance | 0.05 to 32 |
 | Pan | -1 to 1 |
 

@@ -244,7 +244,7 @@ take. It measures the work of playing the parts reached before new notes stop.
 A dense verse after the cut cannot exhaust the intro's playback budget.
 
 Each call creates independent voices and effects. The default rate is
-48,000 Hz. The standard patches support 36,001 through 384,000 Hz.
+48,000 Hz. It can be up to 384,000 Hz.
 The result must fit in memory and in one array of at most 1,073,741,823
 stereo frames including the ending. An invalid duration in frames, seconds
 or cycles reports `InvalidLength(length)` for the phrase or

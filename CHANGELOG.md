@@ -14,9 +14,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   max=4000.0))`.
 - `PatchBuilder::decay(gate~, time~)` is a level that falls 60 dB in its time
   and goes on when a short note ends. `@dsp.Decay` is the same outside a graph.
-- **Breaking:** `cutoff_hz` takes a `&FreqInput` instead of a `&SettingInput`.
-  Numbers, `BoundParam` and `InstrumentControl::bind` work as before; only a
-  value already typed as `&SettingInput` does not.
+- **Breaking:** there is one filter, `@dsp.Svf`, and its cutoff is always a
+  signal, as an oscillator's frequency is. A number is a constant one and a
+  bound parameter one that its key sets.
+  - A cutoff outside 0.0002 to 0.49 of the sample rate (9.6 Hz to 23,520 Hz at
+    48 kHz) plays at the nearest end instead of being refused.
+    `note("60").lpf(30000)` at 48 kHz plays, where it was silent.
+  - `@dsp.Biquad` is gone. `Svf::tick_mode(sample, mode)` and
+    `Svf::process_in_place(buffer, mode~)` replace it, and
+    `process_low_pass`, `process_band_pass` and `process_high_pass`.
+    `Svf::configure` is `set_cutoff` and `set_q`.
+  - `SvfOutputs::band` is 1 at the cutoff whatever the resonance, so that `low`,
+    `band` and `high` together are the input.
+  - `cutoff_hz` takes a `&FreqInput`, `NodeParam::Cutoff` is gone, and a bound
+    cutoff's target is the `Value` of its `Param` node.
+- **Breaking:** `PatchError::MissingDefault` names the argument
+  (`argument="cutoff_hz"`) instead of a `NodeParam`.
+- **Breaking:** rendering takes sample rates from 1 Hz, and
+  `@sounds.MIN_SAMPLE_RATE` is gone.
 - **Breaking:** `Patch::adsr_nodes` is `Patch::envelope_nodes` and includes
   decays.
 

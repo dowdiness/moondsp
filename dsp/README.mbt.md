@@ -36,7 +36,7 @@ signal processing leaf layer:
 | **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `StereoBuffer`, `StereoView`, `MutStereoView` | `SampleRate(hz)`, `DspContext::make_buffer`, `AudioBuffer::filled`, `AudioBuffer::wrap`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::view`, `AudioBuffer::mut_view`, `StereoBuffer::view`, `StereoBuffer::mut_view`, `sanitize_buffer` |
 | **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep::from_hz(freq_hz, sample_rate)`, `Oscillator::fill_waveform`, `Oscillator::tick_sine`, `Noise::fill`, `Noise::tick`, `Noise::reset` |
 | **Envelopes & Modulation** | `Adsr`, `Decay`, `StageTime`, `SustainLevel`, `StepSmoother`, `SmoothingTime`, `Ramp`, `RampTime`, `EnvStage` | `StageTime::seconds(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime::seconds(seconds, sample_rate)`, `RampTime::seconds(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_on_with`, `Adsr::gate_off`, `Adsr::fill`, `Adsr::tick`, `Adsr::set_attack`, `Adsr::set_decay`, `Adsr::set_sustain`, `Adsr::set_release`, `StepSmoother::set_target`, `StepSmoother::tick`, `StepSmoother::current`, `Ramp::set_target`, `Ramp::tick`, `Ramp::reset` |
-| **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency::hz(hz, sample_rate)`, `QFactor(q)`, `Biquad(mode~, cutoff~, q~)`, `Biquad::set_mode`, `Biquad::set_cutoff`, `Biquad::set_q`, `Biquad::configure`, `Biquad::process_in_place`, `Biquad::tick`, `PanPosition(position)`, `PanPosition::gains`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
+| **Filters & Space** | `Svf`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency::hz(hz, sample_rate)`, `QFactor(q)`, `Svf(cutoff~, q~)`, `Svf::set_cutoff`, `Svf::set_q`, `Svf::tick`, `Svf::process_in_place`, `PanPosition(position)`, `PanPosition::gains`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
 | **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FractionalDelayLine`, `FractionalDelaySamples`, `FeedbackAmount` | `DelaySamples(samples~, capacity~)`, `FractionalDelaySamples(samples~, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process_in_place`, `DelayLine::tick`, `DelayLine::set_feedback`, `FractionalDelayLine::read`, `FractionalDelayLine::write`, `FractionalDelayLine::tick`, `FractionalDelayLine::tick_with_delay`, `FractionalDelayLine::process_modulated_in_place`, `FeedbackAmount::max` |
 | **Algebraic Patching** | `ArithSym`, `DspSym`, `FilterSym`, `DelaySym`, `StereoSym` | Finally-tagless traits: `constant`, `oscillator`, `adsr`, `biquad`, `delay`, `pan`, `output` |
 
@@ -113,7 +113,7 @@ smaller of the context block size and the buffer length.
 | `Noise` | Seeded white-noise source |
 | `Adsr` | Gate-driven attack, decay, sustain, and release |
 | `Decay` | A level that falls 60 dB in its time, whatever the length of the note |
-| `Biquad` | Low-pass, high-pass, and band-pass filtering |
+| `Svf` | Low-pass, high-pass, and band-pass filtering, steady or with its cutoff moving every sample |
 | `DelayLine` | Integer-sample delay with feedback |
 | `FractionalDelayLine` | Fractional-sample linearly interpolated delay with multi-tap reads and modulation |
 | `Mix` | Add one buffer into another |
@@ -140,8 +140,7 @@ test "process a mono source into stereo" {
   let left = context.make_buffer()
   let right = context.make_buffer()
   let oscillator = @dsp.Oscillator()
-  let filter = @dsp.Biquad(
-    mode=@dsp.BiquadMode::LowPass,
+  let filter = @dsp.Svf(
     cutoff=@dsp.CutoffFrequency::hz(1200.0, context.sample_rate()),
     q=@dsp.QFactor(0.707),
   )
@@ -152,7 +151,7 @@ test "process a mono source into stereo" {
     waveform=@dsp.Waveform::Saw,
     step=@dsp.PhaseStep::from_hz(220.0, context.sample_rate()),
   )
-  filter.process_in_place(mono.mut_view())
+  filter.process_in_place(mono.mut_view(), mode=LowPass)
   let gains = position.gains()
   let left_gain = gains.left
   let right_gain = gains.right
