@@ -11,7 +11,7 @@ const wasm = '_build/wasm-gc/release/build/browser/browser.wasm';
 
 function instrument(root) {
   for (const name of ['moon.mod', 'moon.pkg', 'moondsp.mbt', 'browser', 'browser_authoring', 'internal', 'control', 'dsp',
-    'engine', 'rhythm', 'graph', 'identity', 'mini', 'pattern', 'pitch', 'player', 'random', 'scheduler', 'score', 'song',
+    'engine', 'rhythm', 'graph', 'identity', 'instrument', 'mini', 'pattern', 'pitch', 'player', 'random', 'scheduler', 'score', 'song',
     'sounds', 'time', 'transport', 'trig', 'voice', 'harmony', 'codec', 'render', 'step_score']) {
     cpSync(name, join(root, name), { recursive: true });
   }
@@ -33,16 +33,16 @@ pub fn report_limits(p : Program) -> Unit {
 }
 let comparisons : Ref[Int] = Ref(0)
 `);
-  hook(core + 'arena', '      return a.grant', `      let mut count = 0
-      let mut words = 0
-      for i in 0..<SLOTS {
-        if a.live[i] {
-          count += 1
-          words += image_words(a.slots[i])
-        }
-      }
-      census(count, words, a.live[a.grant - 1])
-      return a.grant`);
+  hook(core + 'arena', '  a.grant = index + 1', `  let mut count = 0
+  let mut words = 0
+  for i in 0..<SLOTS {
+    if a.live[i] {
+      count += 1
+      words += image_words(a.slots[i])
+    }
+  }
+  census(count, words, a.live[index])
+  a.grant = index + 1`);
   hook(core + 'arena', 'const SLOTS = 131', `const SLOTS = 131
 fn census(count : Int, words : Int, collision : Bool) -> Unit = "work" "census"`);
   hook(core + 'placement', 'q.lap = c.lap', `q.lap = c.lap
