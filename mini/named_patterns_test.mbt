@@ -79,8 +79,8 @@ test "one definition edit changes every section while preserving song layout" {
 
 ///|
 fn assert_named_events(
-  actual : Array[@pattern.Event[@score.ScoreEvent]],
-  expected : Array[@pattern.Event[@score.ScoreEvent]],
+  actual : Array[@score.EvaluatedEvent],
+  expected : Array[@score.EvaluatedEvent],
 ) -> Unit raise {
   // Compare the complete audible event, without depending on source identities.
   @debug.assert_eq(
@@ -115,9 +115,11 @@ test "Draft definition edits update nested named groups without stale playback" 
     edit_draft(draft, prefix.length(), prefix.length() + 2, note.to_string())
     let snapshot = draft_snapshot(draft)
     let inline = "stack(note(\"\{note}\"),note(\"\{note}\").gain(0.2)).slow(3)"
-    assert_named_events(
-      snapshot.query(span).map(event => event.event()),
-      @mini.parse(inline).events(during=span),
+    let actual = snapshot.query(span).map(event => event.event())
+    let expected = @mini.parse(inline).events(during=span)
+    @debug.assert_eq(
+      actual.map(e => (e.whole.unwrap(), e.part, e.value)),
+      expected.map(e => (e.whole, e.part, e.value)),
     )
   }
 }

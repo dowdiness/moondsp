@@ -47,8 +47,17 @@ pub fn Period::scale(self : Period) -> TimeScale {
 }
 
 ///|
-fn Period::lcm(self : Period, other : Period) -> Period? {
+pub fn Period::lcm(self : Period, other : Period) -> Period? {
   Some({ cycles: self.cycles.lcm(other.cycles), }) catch {
+    _ => None
+  }
+}
+
+///|
+/// Period after speeding time by `scale` (dividing cycle length by `scale`).
+pub fn Period::scaled_by(self : Period, scale : TimeScale) -> Period? {
+  let scaled = self.cycles.div_checked(scale.factor) catch { _ => return None }
+  Some(Period(scaled)) catch {
     _ => None
   }
 }

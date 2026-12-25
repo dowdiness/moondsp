@@ -97,7 +97,7 @@ test "generated transform compositions respect their query cost and preserve out
     for first in transforms {
       for second in transforms {
         let source = atom + first + second
-        let ordinary = parse(source).snapshot().pat()
+        let ordinary = parse(source).expr().to_snapshot().pat()
         let bounded = parse_play_source(
           source,
           query_window=@pattern.QueryWindow::from_span(@time.Rational(1L, 8L)).unwrap(),

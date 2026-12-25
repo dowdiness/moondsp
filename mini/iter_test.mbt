@@ -225,7 +225,7 @@ test ".iter(n) cycle origin follows song sections, repeats, and Live edits" {
   let first_sound_at = cycle => {
     let arc = iter_cycle_span(cycle)
     let out : Array[String] = []
-    for entry in song.entries_from(@score.Pattern::snapshot) {
+    for entry in song.entries_from(p => try! p.expr().to_snapshot()) {
       let entry_span = entry.span()
       guard entry_span.overlap(arc) is Some(clipped) else { continue }
       let local_arc = @time.Span(

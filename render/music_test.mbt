@@ -34,7 +34,7 @@ test "each layer keeps its own evolving controls across sequence and reverse" {
   let right = @score.sequence([down, up])
   let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
   let layered = left + right
-  let entries = layered.snapshot().entries()
+  let entries = layered.expr().to_snapshot().entries()
   assert_eq(entries.length(), 2)
   let a = entries[0].query(arc)
   let b = entries[1].query(arc)
@@ -54,8 +54,8 @@ test "each layer keeps its own evolving controls across sequence and reverse" {
     assert_eq(second, 1.0 - first)
   }
   let twice = @pattern.TimeScale(@time.Rational::from_int(2))
-  let first = up.fast(twice).snapshot().query(arc)[0]
-  let slower = up.slow(twice).snapshot().query(arc)[0]
+  let first = up.fast(twice).expr().to_snapshot().query(arc)[0]
+  let slower = up.slow(twice).expr().to_snapshot().query(arc)[0]
   let at = @time.Rational(1L, 4L)
   assert_eq(first.controls().trace(Gain).unwrap().value_at(at).get(), Some(0.5))
   assert_eq(
@@ -352,7 +352,7 @@ test "typing the phrase or writing Mini produces the same sound" {
   let mixed = @render.audio(band)
   assert_true(mixed.samples() == @render.audio(mix).samples())
   let voices = (lead + lead).gain(0.25)
-  let entries = voices.snapshot().pat().entries()
+  let entries = voices.expr().to_snapshot().pat().entries()
   assert_true(entries[0].entry_key() != entries[1].entry_key())
   let control = @render.audio(lead.gain(0.25) + lead.gain(0.25))
   assert_true(@render.audio(voices).samples() == control.samples())

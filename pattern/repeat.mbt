@@ -43,7 +43,7 @@ fn Continuation::of(period : Period?) -> Continuation {
 ///|
 /// What two things sounding together do: a commutative monoid whose identity
 /// is `Repeat::steady()`.
-impl BitAnd for Repeat with fn land(a : Repeat, b : Repeat) -> Repeat {
+pub impl BitAnd for Repeat with fn land(a : Repeat, b : Repeat) -> Repeat {
   {
     settles: @cmp.maximum(a.settles, b.settles),
     then: match (a.then, b.then) {
@@ -55,18 +55,57 @@ impl BitAnd for Repeat with fn land(a : Repeat, b : Repeat) -> Repeat {
 }
 
 ///|
-fn Repeat::steady() -> Repeat {
+pub fn Repeat::steady() -> Repeat {
   { settles: Already, then: Steady, }
 }
 
 ///|
-fn Repeat::every(period : Period) -> Repeat {
+pub fn Repeat::every(period : Period) -> Repeat {
   { settles: Already, then: Repeats(period), }
 }
 
 ///|
-fn Repeat::varying(self : Repeat) -> Repeat {
+pub fn Repeat::every_cycle() -> Repeat {
+  Repeat::every(Period::one())
+}
+
+///|
+pub fn Repeat::once_until(end : @time.Rational) -> Repeat {
+  { settles: At(end), then: Steady, }
+}
+
+///|
+pub fn Repeat::varying(self : Repeat) -> Repeat {
   { ..self, then: Varies, }
+}
+
+///|
+pub fn Repeat::aligned_to(self : Repeat, grid : Period) -> Repeat {
+  let then = match self.then {
+    Steady => Steady
+    Repeats(p) => Continuation::of(p.lcm(grid).bind(bounded_period))
+    Varies => Varies
+  }
+  { ..self, then, }
+}
+
+///|
+pub fn Repeat::scaled_by(self : Repeat, scale : TimeScale) -> Repeat {
+  let settles = match self.settles {
+    At(end) => Settling::from(() => end.div_checked(scale.factor))
+    other => other
+  }
+  let then = match self.then {
+    Steady => Steady
+    Repeats(p) => Continuation::of(p.scaled_by(scale).bind(bounded_period))
+    Varies => Varies
+  }
+  { settles, then, }
+}
+
+///|
+pub fn Repeat::looped(self : Repeat, cycles : @time.CycleCount) -> Repeat {
+  { settles: self.settles, then: Repeats(Period::whole(cycles)), }
 }
 
 ///|
@@ -81,7 +120,7 @@ fn Repeat::has_once(self : Repeat) -> Bool {
 
 ///|
 /// A period past `MAX_PERIOD` counts as none.
-fn Repeat::bounded(self : Repeat) -> Repeat {
+pub fn Repeat::bounded(self : Repeat) -> Repeat {
   guard self.then is Repeats(period) else { return self }
   { ..self, then: Continuation::of(bounded_period(period)), }
 }

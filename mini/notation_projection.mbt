@@ -217,15 +217,14 @@ fn[W] project_notation(
   // A reduced p/q period repeats on the integer-cycle grid after p cycles.
   // Ceil(p/q) is not a repeat span (e.g. 3/2 needs 3 cycles, not 2).
   let expr = lower_notation_to_pattern_expr(syntax, word_expr)
-  let doc = expr.to_doc() catch { error => raise lowering(error) }
-  let pattern = doc.lower().pat() catch { error => raise lowering(error) }
-  guard pattern.entry_period() is Some(period) &&
+  guard expr.entry_period() is Some(period) &&
     period.cycles().numerator.to_double().max(1.0) is span &&
     span <= 16.0 else {
     raise OverLimit(EntryPeriod)
   }
   // Projection queries start at zero and cover whole cycles. The caller
   // counts the events that query returns; here only its cost is bounded.
+  let doc = expr.to_doc() catch { error => raise lowering(error) }
   let cost = doc.query_cost(span, from_cycle_start=true)
   if query_excess(cost, work_limit=PLAYBACK_WORK_LIMIT) is Some(detail) {
     raise OverLimit(PlaybackBudget(detail))

@@ -1,7 +1,5 @@
 ///|
-fn chord_event_pitches(
-  events : Array[@pattern.Event[@score.ScoreEvent]],
-) -> Array[Int32] {
+fn chord_event_pitches(events : Array[@score.EvaluatedEvent]) -> Array[Int32] {
   let pitches : Array[Int32] = []
   for event in events {
     if pitch_of(event.value) is midi {
@@ -12,9 +10,7 @@ fn chord_event_pitches(
 }
 
 ///|
-fn unique_sorted_pitches(
-  events : Array[@pattern.Event[@score.ScoreEvent]],
-) -> Array[Int32] {
+fn unique_sorted_pitches(events : Array[@score.EvaluatedEvent]) -> Array[Int32] {
   let pitches = chord_event_pitches(events)
   pitches.sort()
   let unique : Array[Int32] = []
@@ -92,7 +88,7 @@ test "extended chords and slash chords compose with rhythmic modifiers" {
   for event in cycle0 {
     @debug.assert_eq(
       event.whole,
-      Some(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(2))),
+      @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(2)),
     )
   }
 
@@ -103,7 +99,7 @@ test "extended chords and slash chords compose with rhythmic modifiers" {
   for event in plain_cycle0 {
     @debug.assert_eq(
       event.whole,
-      Some(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(2))),
+      @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(2)),
     )
   }
 
@@ -112,7 +108,7 @@ test "extended chords and slash chords compose with rhythmic modifiers" {
   @debug.assert_eq(weighted.length(), 9)
   @debug.assert_eq(
     weighted[0].whole,
-    Some(@time.Span(@time.Rational::from_int(0), @time.Rational(1L, 2L))),
+    @time.Span(@time.Rational::from_int(0), @time.Rational(1L, 2L)),
   )
 
   let grouped = @mini.parse("chord(\"[Cm9 Bmaj9]\")").events()

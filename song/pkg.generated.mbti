@@ -36,6 +36,8 @@ pub(all) suberror SongBuildError {
 
 // Types and methods
 pub struct RepeatingSong[C](Song[C])
+pub fn RepeatingSong::compile(Self[@score.Pattern]) -> @score.ScoreProgram raise @score.VmCompileError
+pub fn RepeatingSong::events(Self[@score.Pattern], during~ : @time.Span) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError
 
 pub struct Section[C] {
   // private fields
@@ -67,9 +69,11 @@ pub struct Song[C] {
 }
 pub fn[C] Song::Song(parts~ : Array[SongPart[C]], bpm? : Double) -> Self[C] raise SongBuildError
 pub fn[C] Song::bpm(Self[C]) -> Double?
+pub fn Song::compile(Self[@score.Pattern]) -> @score.ScoreProgram raise @score.VmCompileError
 pub fn[C] Song::duration(Self[C]) -> @time.Rational
 pub fn[O] Song::entries(Self[@pattern.PatternSnapshot[@score.ScoreEvent, O]]) -> Array[SongEntry[O]]
 pub fn[C, O] Song::entries_from(Self[C], (C) -> @pattern.PatternSnapshot[@score.ScoreEvent, O]) -> Array[SongEntry[O]]
+pub fn Song::events(Self[@score.Pattern], during? : @time.Span) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError
 pub fn[C] Song::gap_spans(Self[C]) -> Array[@time.Span]
 pub fn[C, D] Song::map(Self[C], (C) -> D raise?) -> Self[D] raise?
 pub fn[C] Song::occurrences(Self[C]) -> ArrayView[SectionOccurrence[C]]

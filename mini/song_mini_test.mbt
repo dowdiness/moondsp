@@ -24,8 +24,8 @@ fn song_occurrence_id(value : String) -> @identity.OccurrenceId {
 fn song_events(
   song : @song.Song[@score.Pattern],
   arc : @time.Span,
-) -> Array[@pattern.Event[@score.ScoreEvent]] raise {
-  events_in(song.entries_from(@score.Pattern::snapshot), arc)
+) -> Array[@score.EvaluatedEvent] raise {
+  song.events(during=arc)
 }
 
 ///|
