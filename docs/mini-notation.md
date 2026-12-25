@@ -68,7 +68,7 @@ below, skipping inline fragments in explanatory text.
   <dt>.voiceLead()</dt><dd>voice-lead consecutive chords deterministically: <code>"nearest"</code> (default, also with no argument) or <code>"common"</code> (common-tone first)</dd>
 </dl>
 <p><code>chord("Cm9 Bmaj9 Bbmaj9 Abmaj7#11").range("C3 D5").voiceLead().slow(4)</code></p>
-<p class="cheat-note">Voicing constraints apply to <code>chord("…")</code> progressions (including through <code>let</code> bindings) before time transforms or <code>.s("…")</code>, and are resolved at compile time. Explicit <code>{…}</code> voicings are validated against <code>.range()</code>, <code>.top()</code>, and pitch-class <code>.bass()</code> without being revoiced.</p>
+<p class="cheat-note">Voicing methods must come right after <code>chord("…")</code>, a <code>let</code> binding of one, or another voicing method, and are resolved at compile time. Explicit <code>{…}</code> voicings are validated against <code>.range()</code>, <code>.top()</code>, and pitch-class <code>.bass()</code> without being revoiced.</p>
 
 <h2 id="samples">Samples</h2>
 <p class="cheat-note">Live and the CLI keep mono and stereo WAV or FLAC recordings in their original layout by default. Omitting <code>channels</code> means <code>"channels":"preserve"</code>. To average stereo channels, import a manifest such as <code>{"samples":[{"name":"forest","file":"forest.wav","root":"C4","channels":"mono"}]}</code>. Live keeps this choice when you reconnect or replace the file. Stereo <code>.pan(0)</code> keeps both channels at unity. Moving left or right fades only the opposite channel. Mono keeps equal-power pan.</p>

@@ -2,8 +2,6 @@
 // `all()` is the only expression that constructs its enum's cases, so a case
 // missing from it fails `moon check --deny-warn` as an unused constructor;
 // `parse_vocab` reads a name only through `all()`.
-// `ChordMethod` is the exception: `MiniChordOp::chord_method` constructs its
-// cases too (#776).
 
 ///|
 /// The names a score can write in one position, and what each one takes. Only
