@@ -559,14 +559,14 @@ fn levels(
 ///|
 test "param reaches every sound that plays, whatever happens to it later" {
   let catalog = @sound.Catalog::standard()
-    .add_instrument("bell", controls=level_up_to(1.0))
+    .add_instrument("chime", controls=level_up_to(1.0))
     .add_instrument("gong", controls=level_up_to(1.0))
   let earlier = [
     "note(\"60\")", "note(\"60?\")", "note(\"60 62\")", "note(\"[60 ~ 62]/3\")",
     "note(\"60\").slice(2, \"0 1\")", "s(\"gong\")", "s(\"gong(3,8)\")",
   ]
   let chosen = [
-    "bell", "bell gong", "bell ~", "bell?", "[bell gong]/2", "bell/3",
+    "chime", "chime gong", "chime ~", "chime?", "[chime gong]/2", "chime/3",
   ]
   let changes = [
     "", ".rev()", ".iter(2)", ".ply(2)", ".fast(3)", ".slow(2)", ".loopCycle(1)",
@@ -586,7 +586,7 @@ test "param reaches every sound that plays, whatever happens to it later" {
       }
     }
   }
-  assert_true(heard["bell"] > 1000 && heard["gong"] > 1000)
+  assert_true(heard["chime"] > 1000 && heard["gong"] > 1000)
 }
 
 ///|
@@ -643,12 +643,12 @@ test "param goes by the sounds that are written" {
 
 ///|
 test "param reads a shared phrase once" {
-  let catalog = catalog_with("bell", [("level", 1.0)])
+  let catalog = catalog_with("chime", [("level", 1.0)])
   // Each `.every` writes the phrase before it twice. Followed one by one, the
   // copies would never end.
   let doubled = ".every(2, rev())".repeat(30)
   assert_eq(
-    problem_in("s(\"bell\")\{doubled}.param(\"level\", 0.9)", catalog),
+    problem_in("s(\"chime\")\{doubled}.param(\"level\", 0.9)", catalog),
     None,
   )
 }
@@ -690,11 +690,11 @@ test "a declared control belongs to one sound" {
 ///|
 test "param is one step of a pattern, however many instruments it sets" {
   let mut catalog = @sound.Catalog::standard()
-  let names = Array::makei(48, i => "a\{i}")
+  let names = Array::makei(33, i => "a\{i}")
   for name in names {
     catalog = catalog.add_instrument(name, controls=level_up_to(1.0))
   }
-  // Counted once for each instrument, these would be 11,520 nested steps.
+  // Counted once for each instrument, these would be 7,920 nested steps.
   let steps = ".param(\"level\", 0)".repeat(20)
   let chained = Array::makei(12, i => "let p\{i + 1} = p\{i}\{steps};").join("")
   let source = "let p0 = note(\"60\").s(\"\{names.join(" ")}\"); \{chained}"
@@ -705,13 +705,13 @@ test "param is one step of a pattern, however many instruments it sets" {
   assert_true(levels(played, catalog).all(onset => onset.1 == Some(0.5)))
   // Those between the first and the last one it sets are left alone.
   let some = levels(
-    "s(\"a3*2 a40*2\").param(\"level\", 0.5).s(\"~ a20 ~ a41\")", catalog,
+    "s(\"a3*2 a30*2\").param(\"level\", 0.5).s(\"~ a20 ~ a31\")", catalog,
   )
   assert_eq(some[:4].to_owned(), [
     ("a3", Some(0.5)),
     ("a20", None),
-    ("a40", Some(0.5)),
-    ("a41", None),
+    ("a30", Some(0.5)),
+    ("a31", None),
   ])
 }
 

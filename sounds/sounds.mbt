@@ -170,19 +170,19 @@ fn note_voice(
 }
 
 ///|
-fn instrument_patch(
-  sound : @sound.Sound,
-) -> @player.VoicePatch raise @player.VoicePatchError {
-  guard instrument_patches.iter().find_first(entry => entry.0 == sound)
-    is Some((_, build)) else {
-    abort("no patch for the built-in instrument \{sound.name()}")
-  }
-  build()
-}
 
 ///|
 pub fn standard() -> @player.Sounds {
-  try! Sounds(instrument=instrument_patch, sampler=() => {
-    sampler_voice().to_patch()
-  })
+  let written = try! @instrument.read_instruments(written_instruments)
+  let patch = (sound : @sound.Sound) => {
+    if instrument_patches.iter().find_first(entry => entry.0 == sound)
+      is Some((_, build)) {
+      build()
+    } else if written.get(sound.name()) is Some(patch) {
+      patch
+    } else {
+      abort("no patch for the built-in instrument \{sound.name()}")
+    }
+  }
+  try! Sounds(instrument=patch, sampler=() => sampler_voice().to_patch())
 }

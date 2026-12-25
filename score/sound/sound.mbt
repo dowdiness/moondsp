@@ -119,6 +119,36 @@ let built_in_instruments : ReadOnlyArray[Instrument] = [
   undeclared(pad, "slow-swelling pad"),
   undeclared(pluck, "short plucked note"),
   undeclared(sawtooth, "bright sawtooth lead"),
+  undeclared(built_in_instrument(10, "epiano"), "electric piano"),
+  undeclared(built_in_instrument(11, "organ"), "drawbar organ"),
+  undeclared(built_in_instrument(12, "marimba"), "wooden bars"),
+  undeclared(built_in_instrument(13, "bell"), "bright bell that rings"),
+  undeclared(built_in_instrument(14, "glass"), "struck glass"),
+  undeclared(built_in_instrument(15, "harp"), "plucked string that rings"),
+  undeclared(built_in_instrument(16, "strings"), "slow string section"),
+  undeclared(built_in_instrument(17, "brass"), "brass section"),
+  undeclared(built_in_instrument(18, "flute"), "breathy flute"),
+  undeclared(built_in_instrument(19, "lead"), "bright square lead"),
+  undeclared(
+    built_in_instrument(20, "sub", root=root_of(36.0)),
+    "deep, pure bass",
+  ),
+  undeclared(
+    built_in_instrument(21, "acid", root=root_of(36.0)),
+    "squelching bass",
+  ),
+  undeclared(
+    built_in_instrument(22, "boom", root=root_of(36.0)),
+    "long, deep kick that plays notes",
+  ),
+  undeclared(
+    built_in_instrument(23, "tom", root=root_of(45.0)),
+    "tom drum that plays notes",
+  ),
+  undeclared(built_in_instrument(24, "rim"), "rim shot"),
+  undeclared(built_in_instrument(25, "cowbell"), "cowbell"),
+  undeclared(built_in_instrument(26, "shaker"), "shaker"),
+  undeclared(built_in_instrument(27, "crash"), "crash cymbal"),
 ]
 
 ///|

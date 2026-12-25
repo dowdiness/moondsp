@@ -52,17 +52,17 @@ test "standard instruments have stable slots and resolve through Catalog" {
     @sound.bass, @sound.pad, @sound.pluck, @sound.sawtooth,
   ]
   let standard = @sound.Catalog::standard()
-  assert_eq(@sound.standard_instruments.iter().collect(), expected)
+  assert_eq(@sound.standard_instruments.iter().take(10).collect(), expected)
   assert_eq(@sound.default_sound, @sound.triangle)
-  for i, instrument in expected {
+  for i, instrument in @sound.standard_instruments {
     assert_eq(instrument.slot, i)
     assert_eq(standard.find(instrument.name()[:]), Some(instrument))
     assert_eq(
       instrument.root.midi(),
-      if instrument.name() == "bass" {
-        36.0
-      } else {
-        60.0
+      match instrument.name() {
+        "bass" | "sub" | "acid" | "boom" => 36.0
+        "tom" => 45.0
+        _ => 60.0
       },
     )
   }
@@ -93,7 +93,7 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   let with_stone = standard.add_instrument("stone", description="struck plate")
   let stone = with_stone.find("stone").unwrap()
   assert_eq(stone.name(), "stone")
-  assert_eq(stone.slot, 10)
+  assert_eq(stone.slot, @sound.standard_instruments.length())
   assert_eq(
     with_stone.instrument(stone).unwrap().description,
     Some("struck plate"),

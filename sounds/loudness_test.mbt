@@ -251,3 +251,21 @@ fn map_control_value(
     None => @moondsp.ControlValue::absent()
   }
 }
+
+///|
+test "every built-in instrument is about as loud as the others" {
+  let sounds = @sounds.standard()
+  for sound in @sound.standard_instruments {
+    let hz = 440.0 * @math.pow(2.0, (sound.root.midi() - 69.0) / 12.0)
+    let level = measure_template_levels(
+      sounds.instrument(sound).patch(),
+      Some(hz),
+    )
+    let name = sound.name()
+    assert_true(level.peak <= 1.0, msg="\{name}: \{level.peak}")
+    let peak = to_db(level.peak)
+    let rms = to_db(level.rms)
+    assert_true(peak >= -24.0, msg="\{name}: \{peak}")
+    assert_true(rms >= -40.0 && rms <= -10.0, msg="\{name}: \{rms}")
+  }
+}

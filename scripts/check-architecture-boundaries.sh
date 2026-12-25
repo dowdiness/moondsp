@@ -176,7 +176,7 @@ check_manifest "internal/take/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(
 check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/cuts|internal/master|internal/port|internal/score_program/session/local|mini|pattern|scheduler|score(/sound)?|song|time|transport))$'
 # ADR-0045: sounds installs PCM. Only the offline asset adapter decodes recordings.
 check_manifest "internal/sample_bank/moon.pkg" '^$'
-check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/sample_bank|score/sound|player))$'
+check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|internal/sample_bank|score/sound|player))$'
 # Instruments written above a score (ADR-0053). It gives the player patches, and
 # names Mini only for its errors and `control` for the range of a resonance.
 check_manifest \

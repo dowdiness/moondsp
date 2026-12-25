@@ -42,6 +42,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Slice` body controls under non-linear time transforms (`scramble`, `rev`,
   `iter`, `every`, `loop_cycle`).
 
+### Eighteen new instruments
+
+- `epiano`, `organ`, `marimba`, `bell`, `glass`, `harp`, `strings`, `brass`,
+  `flute`, `lead`, `sub`, `acid`, `boom`, `tom`, `rim`, `cowbell`, `shaker` and
+  `crash` are built in. They are written in the instrument notation, in
+  [`sounds/written.mbt`](sounds/written.mbt).
+- An instrument written above a score takes the place of a built-in one with its
+  name.
+- **Breaking:** `Sounds::add_instrument` refuses these names, as those of the
+  other built-in sounds.
+- Added `@instrument.read_instruments(text)` for instruments without a score.
+- A browser player can have more than 128 voices.
+
 ### Write instruments above a score
 
 - A score can define its own instruments

@@ -238,8 +238,8 @@ test "a mistake is reported at the word that makes it" {
     "instrument let { output 0; }",
     "process note() { output 0; }",
     "instrument instrument { output 0; }",
-    "instrument bd { output 0; }",
-    Array::makei(52, i => "instrument i\{i} { output 0; }").join("\r\n"),
+    "instrument piano_c4 { output 0; }",
+    Array::makei(34, i => "instrument i\{i} { output 0; }").join("\r\n"),
     it("0") + " process p() { output 0; } s(\"it\")",
     it("0") + " process p() { output note.pitch; } ",
     "instrument it { output 0; } instrument it { output 0; }",
@@ -303,11 +303,11 @@ test "a mistake is reported at the word that makes it" {
       #|'let' is a word of the notation; choose another name | let { output
       #|'note' is a word of the notation; choose another name | note() { out
       #|'instrument' is a word of the notation; choose another name | instrument {
-      #|duplicate sound name 'bd' | bd { output 
-      #|cannot register more than 61 entries in one catalog | i51 { output
+      #|duplicate sound name 'piano_c4' | piano_c4 { o
+      #|cannot register more than 61 entries in one catalog | i33 { output
       #|expected an instrument below the process, found 's' | s("it")
       #|a process cannot read a note; give it a param | note.pitch; 
-      #|duplicate sound name 'it' | it { output 
+      #|'it' is already defined | it { output 
       #|'p' is already defined | p(b) { outpu
       #|expected a number, found 'b' | b) { output 
       #|'a' is already defined | a) { output 
@@ -443,4 +443,31 @@ test "a score plays a written instrument and shapes it as any other sound" {
 test "an instrument takes nothing from a score that does not play it" {
   let score = "bpm(120); s(\"bd sd\").room(0.3)"
   assert_eq(render(it("noise() * decay(1s)") + score), render(score))
+}
+
+///|
+test "an instrument takes the place of the built-in one with its name" {
+  let own = "noise() * decay(50ms)"
+  let score = "bpm(120); s(\"bell bd\")"
+  let text = "instrument bell { output \{own}; }"
+  assert_eq(
+    render(text + score),
+    render(it(own) + score.replace(old="bell", new="it")),
+  )
+  assert_true(render(text + score) != render(score))
+}
+
+///|
+test "instruments can be read without a score" {
+  let read = text => @instrument.read_instruments(text).keys().collect()
+  assert_eq(read(it("0") + it("0").replace(old="it", new="other") + "\n"), [
+    "it", "other",
+  ])
+  let at = try read(it("0") + " s(\"it\")") catch {
+    @mini.SourceProblem::Mistake(at, _) => at
+    _ => -1
+  } noraise {
+    _ => -1
+  }
+  assert_eq(at, it("0").length())
 }

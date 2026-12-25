@@ -9,6 +9,8 @@ import {
 // Values
 pub fn read(String, @player.Sounds) -> Document raise @mini.SourceProblem
 
+pub fn read_instruments(String) -> Map[String, @player.VoicePatch] raise @mini.SourceProblem
+
 // Errors
 
 // Types and methods

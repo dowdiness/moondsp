@@ -217,21 +217,21 @@ test "#650 check 3: pickup stepped vs smoothed on shared body from same declarat
 test "#650 check 4: same-name controls on two instruments without collision" {
   let sounds = @sounds.standard()
     .add_instrument("plate", struck_plate_patch())
-    .add_instrument("bell", struck_bell_patch())
+    .add_instrument("chime", struck_bell_patch())
   let catalog = sounds.catalog()
 
-  // `hardness` is OnsetParam(0) on plate and OnsetParam(1) on bell.
+  // `hardness` is OnsetParam(0) on plate and OnsetParam(1) on chime.
   let p = @render.player(sounds~)
   let score =
     #|bpm(120);
     #|stack(
     #|  note("C4").s("plate").param("hardness", 0.9),
-    #|  note("G4").s("bell").param("hardness", 0.2).param("shimmer", 0.8)
+    #|  note("G4").s("chime").param("hardness", 0.2).param("shimmer", 0.8)
     #|)
   p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
 
   let plate_damping = p.control(instrument="plate", name="damping")
-  let bell_damping = p.control(instrument="bell", name="damping")
+  let bell_damping = p.control(instrument="chime", name="damping")
   assert_eq(p.set_control(plate_damping, 0.9), Applied)
   assert_eq(p.set_control(bell_damping, 0.1), Applied)
   let out = @render.capture(p, Frames(2048))
@@ -412,17 +412,17 @@ test "#650 check 6: ORBIT 3 exact-frame replay (0, 49, 50, 127, 128) is block-si
 test "#650 check 7: stack().param() distributes across different local param indices and >4 onset controls work" {
   let sounds = @sounds.standard()
     .add_instrument("plate", struck_plate_patch())
-    .add_instrument("bell", struck_bell_patch())
+    .add_instrument("chime", struck_bell_patch())
   let catalog = sounds.catalog()
 
-  // `hardness` is OnsetParam(0) on plate and OnsetParam(1) on bell;
+  // `hardness` is OnsetParam(0) on plate and OnsetParam(1) on chime;
   // applying `.param("hardness", ...)` on `stack(...)` distributes cleanly.
   let p = @render.player(sounds~)
   let score =
     #|bpm(120);
     #|stack(
     #|  note("C4").s("plate"),
-    #|  note("G4").s("bell")
+    #|  note("G4").s("chime")
     #|).param("hardness", "0.2 0.9")
   p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
   let out = @render.capture(p, Frames(2048))
@@ -745,15 +745,15 @@ test "an instrument that uses a control key without declaring it takes no value"
 test "one param sets a control of the same name on every instrument" {
   let sounds = @sounds.standard()
     .add_instrument("plate", struck_plate_patch())
-    .add_instrument("bell", struck_bell_patch())
-  // `hardness` is numbered 0 on plate and 1 on bell.
+    .add_instrument("chime", struck_bell_patch())
+  // `hardness` is numbered 0 on plate and 1 on chime.
   assert_same_audio(
-    sounds, "note(\"C4 E4\").s(\"plate bell\").param(\"hardness\", 0.9)", "stack(note(\"C4 ~\").s(\"plate\").param(\"hardness\", 0.9), note(\"~ E4\").s(\"bell\").param(\"hardness\", 0.9))",
+    sounds, "note(\"C4 E4\").s(\"plate chime\").param(\"hardness\", 0.9)", "stack(note(\"C4 ~\").s(\"plate\").param(\"hardness\", 0.9), note(\"~ E4\").s(\"chime\").param(\"hardness\", 0.9))",
   )
   // Notes the last `.s` leaves alone keep their instrument and take the value.
   assert_same_audio(
-    sounds, "note(\"C4 E4\").s(\"plate\").s(\"~ bell\").param(\"hardness\", 0.9)",
-    "note(\"C4 E4\").s(\"plate bell\").param(\"hardness\", 0.9)",
+    sounds, "note(\"C4 E4\").s(\"plate\").s(\"~ chime\").param(\"hardness\", 0.9)",
+    "note(\"C4 E4\").s(\"plate chime\").param(\"hardness\", 0.9)",
   )
 }
 

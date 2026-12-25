@@ -241,7 +241,7 @@ test "#648 check 2: 4-note simultaneous chord exercises release tail and determi
 test "#648 regression: foreign-bank instrument at the same slot is rejected, never misrouted or OOB" {
   let bank_a = @sounds.standard().add_instrument("stone", struck_stone_patch())
   let bank_b = @sounds.standard().add_instrument(
-    "glass",
+    "crystal",
     @sounds.standard().instrument(@sound.pad),
   )
   let stone = bank_a.catalog().find("stone").unwrap()
@@ -259,7 +259,7 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
   }
   assert_true(rejected_lookup)
 
-  // Offline render with Bank B (same slot 5, different name "glass") rejects the note instead of playing glass
+  // Offline render with Bank B (same slot 5, different name "crystal") rejects the note instead of playing crystal
   let mut rejected_bank_b = false
   try {
     let _ = @render.audio(

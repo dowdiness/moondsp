@@ -1,7 +1,7 @@
 ///|
 /// A text with instruments above its score, ready for a player.
 pub struct Document {
-  /// The given sounds and, after them, the instruments of the text.
+  /// The given sounds and the instruments of the text.
   sounds : @player.Sounds
   /// The score, for `sounds.catalog()`. It has spaces where the instruments
   /// were, so a place in it is the same place in the text.
@@ -10,26 +10,25 @@ pub struct Document {
 
 ///|
 /// Read the instruments written above the score in `text` and add them to
-/// `sounds`. The score itself is not read. A text without instruments is all
-/// score.
+/// `sounds`. One with the name of an instrument in `sounds` takes its place, so
+/// a new sound there never breaks a text written before it. The score itself is
+/// not read. A text without instruments is all score.
 pub fn read(
   text : String,
   sounds : @player.Sounds,
 ) -> Document raise @mini.SourceProblem {
-  guard text.length() <= @mini.MAX_SOURCE_LENGTH else {
-    raise OverLimit(Length)
-  }
-  let reader = Reader(text)
-  let budget = Budget::{ steps: 0, }
+  let (written, score_at) = instruments(text)
+  let given = sounds.catalog()
   let mut sounds = sounds
-  let mut score_at = 0
-  while reader.instrument() is Some((name, at, body)) {
-    score_at = reader.at
-    let patch = body.instrument(budget) catch {
-      @mini.SourceProblem::Mistake(_) as mistake => raise mistake
-      error => raise Mistake(at, "'\{name}' cannot be played: \{error}")
-    }
-    sounds = sounds.add_instrument(name, patch) catch {
+  for name, instrument in written {
+    let (patch, at) = instrument
+    sounds = try {
+      if given.find(name) is Some(sound) && sound.kind is Instrument {
+        sounds.replace_instrument(sound, patch)
+      } else {
+        sounds.add_instrument(name, patch)
+      }
+    } catch {
       error => raise Mistake(at, "\{error}")
     }
   }
@@ -45,4 +44,42 @@ pub fn read(
     ],
   )
   { sounds, score: blank + text[score_at:].to_owned(), }
+}
+
+///|
+/// The instruments of a text without a score, by name.
+pub fn read_instruments(
+  text : String,
+) -> Map[String, @player.VoicePatch] raise @mini.SourceProblem {
+  let (written, score_at) = instruments(text)
+  guard text[score_at:].is_blank() else {
+    raise Mistake(score_at, "expected an instrument")
+  }
+  written.map((_, instrument) => instrument.0)
+}
+
+///|
+/// Each instrument with the place of its name, and where the score starts.
+fn instruments(
+  text : String,
+) -> (Map[String, (@player.VoicePatch, Int32)], Int32) raise @mini.SourceProblem {
+  guard text.length() <= @mini.MAX_SOURCE_LENGTH else {
+    raise OverLimit(Length)
+  }
+  let reader = Reader(text)
+  let budget = Budget::{ steps: 0, }
+  let written = Map([])
+  let mut score_at = 0
+  while reader.instrument() is Some((name, at, body)) {
+    score_at = reader.at
+    guard !written.contains(name) else {
+      raise Mistake(at, "'\{name}' is already defined")
+    }
+    let patch = body.instrument(budget) catch {
+      @mini.SourceProblem::Mistake(_) as mistake => raise mistake
+      error => raise Mistake(at, "'\{name}' cannot be played: \{error}")
+    }
+    written[name] = (patch, at)
+  }
+  (written, score_at)
 }
