@@ -1024,25 +1024,29 @@ pub fn ControlBus::traces_for(
 }
 
 ///|
-/// The control key carried by this bus.
+/// Combine an outer control signal over `self` using `nesting`.
 #internal(score_compilation)
-pub fn ControlBus::key(self : ControlBus) -> @control.Control {
-  self.key
+pub fn ControlSignal::nest(
+  self : ControlSignal,
+  nesting : @control.Nesting,
+  outer : ControlSignal,
+) -> ControlSignal {
+  { signal: nested_signal(nesting, self.signal, outer.signal), }
 }
 
 ///|
-/// Evaluate this bus at `time`.
+/// Evaluate this control signal at `time`.
 #internal(score_compilation)
-pub fn ControlBus::value_at(
-  self : ControlBus,
+pub fn ControlSignal::value_at(
+  self : ControlSignal,
   time : @time.Rational,
 ) -> @control.ControlValue raise QueryError {
   self.signal.eval(time, false)
 }
 
 ///|
-/// Repetition summary of this bus's signal.
+/// Repetition summary of this control signal.
 #internal(score_compilation)
-pub fn ControlBus::repeat(self : ControlBus) -> Repeat {
+pub fn ControlSignal::repeat(self : ControlSignal) -> Repeat {
   self.signal.repeat()
 }

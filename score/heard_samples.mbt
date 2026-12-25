@@ -1,6 +1,6 @@
 ///|
 /// Audible-sample upper-bound analysis directly on `PatternExpr` using
-/// `@pattern.Pat` and `@pattern.ControlBus` (without `PatternDoc`).
+/// `@pattern.Pat` and `@pattern.ControlSignal`.
 
 ///|
 const ONSET_WORK_LIMIT : Double = 4096.0
@@ -16,12 +16,13 @@ priv struct CandidateSound {
 ///|
 /// Abstract payload for audible upper-bound evaluation.
 /// Tracks the set of candidate sounds (with earliest source offset per sound)
-/// and live `GateRatio` / `Hold` control buses evaluated at final onset time
+/// and live `GateRatio` / `Hold` control signals evaluated at final onset time
 /// after all enclosing time transforms (`ply`, `rev`, `slice`, `every`).
 #valtype
 priv struct CandidateEvent {
   sounds : Array[CandidateSound]
-  buses : Array[@pattern.ControlBus]
+  gate : @pattern.ControlSignal?
+  hold : @pattern.ControlSignal?
 }
 
 ///|
@@ -29,26 +30,42 @@ fn CandidateEvent::CandidateEvent(
   sound : @sound.Sound,
   pos : Int32,
 ) -> CandidateEvent {
-  { sounds: [{ sound, pos, }], buses: [], }
+  { sounds: [{ sound, pos, }], gate: None, hold: None, }
 }
 
 ///|
-fn CandidateEvent::with_bus(
+fn CandidateEvent::with_gate(
   self : CandidateEvent,
-  bus : @pattern.ControlBus,
+  signal : @pattern.ControlSignal,
 ) -> CandidateEvent {
-  { ..self, buses: @pattern.ControlBus::merge(self.buses[:], [bus]), }
+  let gate = match self.gate {
+    Some(prev) => prev.nest(Multiply, signal)
+    None => signal
+  }
+  { ..self, gate: Some(gate), }
 }
 
 ///|
-fn CandidateEvent::map_buses(
+fn CandidateEvent::with_hold(
+  self : CandidateEvent,
+  signal : @pattern.ControlSignal,
+) -> CandidateEvent {
+  let hold = match self.hold {
+    Some(prev) => prev.nest(Override, signal)
+    None => signal
+  }
+  { ..self, hold: Some(hold), }
+}
+
+///|
+fn CandidateEvent::map_signals(
   self : CandidateEvent,
   f : (@pattern.ControlSignal) -> @pattern.ControlSignal,
 ) -> CandidateEvent {
-  if self.buses.is_empty() {
+  if self.gate is None && self.hold is None {
     self
   } else {
-    { ..self, buses: self.buses.map(bus => bus.map_control_signal(f)), }
+    { ..self, gate: self.gate.map(f), hold: self.hold.map(f), }
   }
 }
 
@@ -57,16 +74,23 @@ fn CandidateEvent::is_heard_at(
   self : CandidateEvent,
   onset : @time.Rational,
 ) -> Bool {
-  let mut gate_closed = false
-  for bus in self.buses {
-    let sampled = bus.value_at(onset) catch { _ => continue }
-    match bus.key() {
-      Hold => if !sampled.is_absent() { return true }
-      GateRatio => if sampled.get() == Some(0.0) { gate_closed = true }
-      _ => ()
+  if self.hold is Some(hold) {
+    let sampled = hold.value_at(onset) catch {
+      _ => @control.ControlValue::absent()
+    }
+    if !sampled.is_absent() {
+      return true
     }
   }
-  !gate_closed
+  if self.gate is Some(gate) {
+    let sampled = gate.value_at(onset) catch {
+      _ => @control.ControlValue::absent()
+    }
+    if sampled.get() == Some(0.0) {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -155,21 +179,11 @@ fn collect_tree_samples(
 }
 
 ///|
-fn map_candidate_buses(
+fn map_candidate_signals(
   pat : @pattern.Pat[CandidateEvent],
   f : (@pattern.ControlSignal) -> @pattern.ControlSignal,
 ) -> @pattern.Pat[CandidateEvent] {
-  pat.map_with_repeat(@pattern.Repeat::steady(), e => e.map_buses(f))
-}
-
-///|
-fn attach_candidate_bus(
-  pat : @pattern.Pat[CandidateEvent],
-  key : @control.Control,
-  signal : @pattern.ControlSignal,
-) -> @pattern.Pat[CandidateEvent] {
-  let bus = @pattern.ControlBus(key~, signal~)
-  pat.map_with_repeat(bus.repeat(), e => e.with_bus(bus))
+  pat.map_with_repeat(@pattern.Repeat::steady(), e => e.map_signals(f))
 }
 
 ///|
@@ -197,78 +211,6 @@ fn[A] eval_upper_tree_structure(
         item
       }
     Every(left, right, cycles) => @pattern.every(cycles, _ => right, left)
-  }
-}
-
-///|
-fn eval_upper_candidate_structure(
-  structure : PatternStructure[@pattern.Pat[CandidateEvent]],
-) -> @pattern.Pat[CandidateEvent] {
-  match structure {
-    Silence => @pattern.Pat::silence()
-    Sequence(items) => {
-      let count = items.length()
-      let mapped : Array[@pattern.Pat[CandidateEvent]] = []
-      for index, item in items {
-        mapped.push(
-          map_candidate_buses(item, s => {
-            @pattern.ControlSignal::sequence_slot(count, index, s)
-          }),
-        )
-      }
-      @pattern.sequence(mapped)
-    }
-    Stack([only]) => only
-    Stack(items) => @pattern.stack(items.iter().collect())
-    Weighted(slots) => {
-      let weights = slots.weights()
-      let mut idx = 0
-      let mapped = slots.map(item => {
-        let slot_index = idx
-        idx = idx + 1
-        map_candidate_buses(item, s => {
-          @pattern.ControlSignal::weighted_slot(weights, slot_index, s)
-        })
-      })
-      @pattern.sequence_weighted(mapped)
-    }
-    Reverse(item) => map_candidate_buses(item.rev(), s => s.reverse())
-    Fast(item, scale) =>
-      map_candidate_buses(item.fast(scale), s => s.fast(scale))
-    Slow(item, scale) =>
-      map_candidate_buses(item.slow(scale), s => s.slow(scale))
-    Iter(item, cycles) =>
-      map_candidate_buses(item.iter(cycles), s => s.iter(cycles))
-    LoopCycle(item, span) =>
-      map_candidate_buses(item.loop_cycle(span), s => s.loop_cycle(span))
-    Scramble(item, scramble) =>
-      map_candidate_buses(item.scramble(scramble), s => s.scramble(scramble))
-    Ply(item, count) => item.ply(count)
-    Euclid(item, rhythm) =>
-      map_candidate_buses(item.euclid(rhythm), s => s.euclid(rhythm))
-    Degrade(item, probability, _) =>
-      if probability.value() >= 1.0 {
-        @pattern.Pat::silence()
-      } else {
-        item
-      }
-    Every(left, right, cycles) => {
-      let plain = map_candidate_buses(left, s => {
-        @pattern.ControlSignal::every(
-          cycles,
-          s,
-          @pattern.ControlSignal::absent(),
-        )
-      })
-      let changed = map_candidate_buses(right, s => {
-        @pattern.ControlSignal::every(
-          cycles,
-          @pattern.ControlSignal::absent(),
-          s,
-        )
-      })
-      @pattern.every(cycles, _ => changed, plain)
-    }
   }
 }
 
@@ -314,6 +256,8 @@ fn eval_upper_voice(
 /// Upper-bound `GateRatio` control signal: because `GateRatio` nests by
 /// multiplication, any probabilistic factor (`Degrade` with `p > 0`) can drop
 /// out (multiplying by 1) and therefore cannot deterministically close a gate.
+/// Non-periodic `Ramp` signals are abstracted to a constant (`0` only when both
+/// endpoints are `0`) so the resulting signal remains periodic.
 fn eval_upper_gate(tree : PatternTree[ControlInput]) -> @pattern.ControlSignal {
   match tree {
     Combine(Degrade(_, p, _)) if p.value() > 0.0 =>
@@ -368,52 +312,48 @@ fn eval_upper_slice(tree : PatternTree[Int32]) -> @pattern.Pat[Unit] {
 ///|
 fn eval_upper_expr(
   expr : PatternExpr,
-  expr_pos~ : ((PatternExpr) -> Int32)?,
-  voice_pos~ : ((PatternExpr) -> ArrayView[Int32])?,
+  expr_pos~ : (PatternExpr) -> Int32,
+  voice_pos~ : (PatternExpr) -> ArrayView[Int32],
 ) -> @pattern.Pat[CandidateEvent] {
   expr.fold_memo((node, child) => {
     match node.kind {
-      Play(note) => {
-        let pos = match expr_pos {
-          Some(f) => f(node)
-          None => 0
-        }
-        @pattern.Pat::pure(CandidateEvent(note.sound, pos))
-      }
+      Play(note) =>
+        @pattern.Pat::pure(CandidateEvent(note.sound, expr_pos(node)))
       Chord(sound, notes) =>
         if notes.is_empty() {
           @pattern.Pat::silence()
         } else {
-          let pos = match expr_pos {
-            Some(f) => f(node)
-            None => 0
-          }
-          @pattern.Pat::pure(CandidateEvent(sound, pos))
+          @pattern.Pat::pure(CandidateEvent(sound, expr_pos(node)))
         }
-      Combine(structure) => eval_upper_candidate_structure(structure.map(child))
+      Combine(structure) =>
+        eval_upper_tree_structure(
+          map_structure_signals(structure.map(child), map_candidate_signals),
+        )
       Reference(_, inner, ..) => child(inner)
       Jux(base, changed) => @pattern.stack([child(base), child(changed)])
       Instruments(base, voices) => {
-        let positions : ArrayView[Int32] = match voice_pos {
-          Some(f) => f(node)
-          None => []
-        }
-        let right = eval_upper_voice(voices, positions, Ref(0))
+        let right = eval_upper_voice(voices, voice_pos(node), Ref(0))
         child(base).merge_values(right, apply_voice_change)
       }
       Slice(base, indices, _) =>
         child(base).retrigger_structure(eval_upper_slice(indices))
-      SetControl(inner, Common(GateRatio | Hold as key), value) =>
-        attach_candidate_bus(
-          child(inner),
-          key,
-          @pattern.ControlSignal::of_value(value),
-        )
+      SetControl(inner, Common(GateRatio), value) => {
+        let signal = @pattern.ControlSignal::of_value(value)
+        child(inner).map_with_repeat(signal.repeat(), e => e.with_gate(signal))
+      }
+      SetControl(inner, Common(Hold), value) => {
+        let signal = @pattern.ControlSignal::of_value(value)
+        child(inner).map_with_repeat(signal.repeat(), e => e.with_hold(signal))
+      }
       SetControl(inner, _, _) => child(inner)
-      ModulateControl(inner, values, Common(GateRatio)) =>
-        attach_candidate_bus(child(inner), GateRatio, eval_upper_gate(values))
-      ModulateControl(inner, values, Common(Hold)) =>
-        attach_candidate_bus(child(inner), Hold, eval_upper_hold(values))
+      ModulateControl(inner, values, Common(GateRatio)) => {
+        let signal = eval_upper_gate(values)
+        child(inner).map_with_repeat(signal.repeat(), e => e.with_gate(signal))
+      }
+      ModulateControl(inner, values, Common(Hold)) => {
+        let signal = eval_upper_hold(values)
+        child(inner).map_with_repeat(signal.repeat(), e => e.with_hold(signal))
+      }
       ModulateControl(inner, _, _) => child(inner)
     }
   })
@@ -451,34 +391,8 @@ fn OuterOp::wrap_expr(self : OuterOp, expr : PatternExpr) -> PatternExpr {
 }
 
 ///|
-fn OuterOp::apply_pat(
-  self : OuterOp,
-  pat : @pattern.Pat[CandidateEvent],
-) -> @pattern.Pat[CandidateEvent] {
-  match self {
-    Reverse => map_candidate_buses(pat.rev(), s => s.reverse())
-    Fast(scale) => map_candidate_buses(pat.fast(scale), s => s.fast(scale))
-    Slow(scale) => map_candidate_buses(pat.slow(scale), s => s.slow(scale))
-    Iter(cycles) => map_candidate_buses(pat.iter(cycles), s => s.iter(cycles))
-    LoopCycle(span) =>
-      map_candidate_buses(pat.loop_cycle(span), s => s.loop_cycle(span))
-    Ply(count) => pat.ply(count)
-    Euclid(rhythm) =>
-      map_candidate_buses(pat.euclid(rhythm), s => s.euclid(rhythm))
-    ClosedGate =>
-      attach_candidate_bus(
-        pat,
-        GateRatio,
-        @pattern.ControlSignal::of_value(0.0),
-      )
-    Held =>
-      attach_candidate_bus(pat, Hold, @pattern.ControlSignal::of_value(1.0))
-  }
-}
-
-///|
 /// Persistent innermost-first chain of outer operations for O(1) push,
-/// structural `Eq`/`Hash` memoization, and direct inside-out application.
+/// structural `Eq`/`Hash` memoization, and direct inside-out wrapping.
 #derive(Eq, Hash)
 priv enum OuterOps {
   Empty
@@ -490,17 +404,6 @@ fn OuterOps::wrap_expr(self : OuterOps, expr : PatternExpr) -> PatternExpr {
   match self {
     Empty => expr
     Wrap(op, rest) => rest.wrap_expr(op.wrap_expr(expr))
-  }
-}
-
-///|
-fn OuterOps::apply_pat(
-  self : OuterOps,
-  pat : @pattern.Pat[CandidateEvent],
-) -> @pattern.Pat[CandidateEvent] {
-  match self {
-    Empty => pat
-    Wrap(op, rest) => rest.apply_pat(op.apply_pat(pat))
   }
 }
 
@@ -555,7 +458,7 @@ pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
   visit : (@sound.Sound) -> Unit raise?,
 ) -> Unit raise? {
-  self.each_heard_sample_impl(expr_pos=None, voice_pos=None, (sound, _pos) => {
+  self.each_heard_sample_at(expr_pos=_ => 0, voice_pos=_ => [], (sound, _pos) => {
     visit(sound)
   })
 }
@@ -571,20 +474,6 @@ pub fn PatternExpr::each_heard_sample_at(
   voice_pos~ : (PatternExpr) -> ArrayView[Int32],
   visit : (@sound.Sound, Int32) -> Unit raise?,
 ) -> Unit raise? {
-  self.each_heard_sample_impl(
-    expr_pos=Some(expr_pos),
-    voice_pos=Some(voice_pos),
-    visit,
-  )
-}
-
-///|
-fn PatternExpr::each_heard_sample_impl(
-  self : PatternExpr,
-  expr_pos~ : ((PatternExpr) -> Int32)?,
-  voice_pos~ : ((PatternExpr) -> ArrayView[Int32])?,
-  visit : (@sound.Sound, Int32) -> Unit raise?,
-) -> Unit raise? {
   let seen_heard : Set[(PatternExpr, OuterOps)] = Set([])
   let seen_reachable : Set[(PatternExpr, Bool)] = Set([])
   let hold_memo : Map[PatternExpr, Bool] = Map([])
@@ -593,25 +482,11 @@ fn PatternExpr::each_heard_sample_impl(
   fn add(sound : @sound.Sound, pos : Int32) -> Unit raise? {
     guard sound.kind is Sample else { return }
     match best_pos.get(sound.slot) {
-      Some(prev) if expr_pos is None || prev <= pos => ()
+      Some(prev) if prev <= pos => ()
       _ => {
         best_pos[sound.slot] = pos
         visit(sound, pos)
       }
-    }
-  }
-
-  fn get_expr_pos(expr : PatternExpr) -> Int32 {
-    match expr_pos {
-      Some(f) => f(expr)
-      None => 0
-    }
-  }
-
-  fn get_voice_pos(expr : PatternExpr) -> ArrayView[Int32] {
-    match voice_pos {
-      Some(f) => f(expr)
-      None => []
     }
   }
 
@@ -632,8 +507,8 @@ fn PatternExpr::each_heard_sample_impl(
   fn collect_reachable(expr : PatternExpr, outer_held : Bool) -> Unit raise? {
     guard seen_reachable.insert_and_check((expr, outer_held)) else { return }
     match expr.kind {
-      Play(note) => add(note.sound, get_expr_pos(expr))
-      Chord(sound, _) => add(sound, get_expr_pos(expr))
+      Play(note) => add(note.sound, expr_pos(expr))
+      Chord(sound, _) => add(sound, expr_pos(expr))
       Combine(structure) =>
         structure.each_child(child => collect_reachable(child, outer_held))
       Reference(_, child, ..) | Slice(child, _, _) =>
@@ -654,7 +529,7 @@ fn PatternExpr::each_heard_sample_impl(
       }
       Instruments(base, voices) => {
         collect_reachable(base, outer_held)
-        collect_tree_samples(voices, get_voice_pos(expr), Ref(0), add)
+        collect_tree_samples(voices, voice_pos(expr), Ref(0), add)
       }
     }
   }
@@ -665,7 +540,7 @@ fn PatternExpr::each_heard_sample_impl(
   ) -> Array[(@time.Rational, CandidateEvent)]? {
     let wrapped = outer.ops.wrap_expr(expr)
     guard within_onset_budget(wrapped.query_cost(0.0)) else { return None }
-    let pat = outer.ops.apply_pat(eval_upper_expr(expr, expr_pos~, voice_pos~))
+    let pat = eval_upper_expr(wrapped, expr_pos~, voice_pos~)
     guard pat.repeat_from_start() is Some(period) else { return None }
     let length = period.cycles()
     guard within_onset_budget(

@@ -150,12 +150,9 @@ pub struct ControlBus {
   // private fields
 }
 pub fn ControlBus::ControlBus(key~ : @control.Control, signal~ : ControlSignal, source? : @identity.SourceAtomId) -> Self
-pub fn ControlBus::key(Self) -> @control.Control
 pub fn ControlBus::map_control_signal(Self, (ControlSignal) -> ControlSignal) -> Self
 pub fn ControlBus::merge(ArrayView[Self], ArrayView[Self]) -> Array[Self]
-pub fn ControlBus::repeat(Self) -> Repeat
 pub fn ControlBus::traces_for(ArrayView[Self], @identity.SourceAtomId) -> Array[ControlTrace]
-pub fn ControlBus::value_at(Self, @time.Rational) -> @value.ControlValue raise QueryError
 
 #derive(Eq, @debug.Debug)
 pub struct ControlMap {
@@ -184,14 +181,17 @@ pub fn ControlSignal::every(@time.CycleCount, Self, Self) -> Self
 pub fn ControlSignal::fast(Self, TimeScale) -> Self
 pub fn ControlSignal::iter(Self, @time.CycleCount) -> Self
 pub fn ControlSignal::loop_cycle(Self, @time.CycleLoop) -> Self
+pub fn ControlSignal::nest(Self, @control.Nesting, Self) -> Self
 pub fn ControlSignal::of_value(Double) -> Self
 pub fn ControlSignal::once((SignalTime) -> Double, duration? : @time.Rational) -> Self
+pub fn ControlSignal::repeat(Self) -> Repeat
 pub fn ControlSignal::reverse(Self) -> Self
 pub fn ControlSignal::scramble(Self, Scramble) -> Self
 pub fn ControlSignal::sequence(ArrayView[Self]) -> Self
 pub fn ControlSignal::sequence_slot(Int32, Int32, Self) -> Self
 pub fn ControlSignal::slow(Self, TimeScale) -> Self
 pub fn ControlSignal::stack(ArrayView[Self]) -> Self
+pub fn ControlSignal::value_at(Self, @time.Rational) -> @value.ControlValue raise QueryError
 pub fn ControlSignal::weighted(Array[Self], Array[Int32]) -> Self
 pub fn ControlSignal::weighted_slot(Array[Int32], Int32, Self) -> Self
 
