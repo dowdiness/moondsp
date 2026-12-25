@@ -148,6 +148,8 @@ pub const TAG_SCRAMBLE : Int32 = 29
 
 pub const TAG_SEQUENCE : Int32 = 13
 
+pub const TAG_SHIFT : Int32 = 30
+
 pub const TAG_SIGNAL : Int32 = 9
 
 pub const TAG_SILENCE : Int32 = 0

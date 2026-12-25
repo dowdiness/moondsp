@@ -104,6 +104,7 @@ priv struct ControlArgument {
 priv enum MiniTransform {
   Fast(@pattern.TimeScale)
   Slow(@pattern.TimeScale)
+  Shift(@time.Rational)
   Rev
   Iter(@time.CycleCount)
   LoopCycle(@time.CycleLoop)
@@ -118,6 +119,8 @@ priv enum MiniTransform {
   LoopAt(@pattern.TimeScale)
   Every(@time.CycleCount, Array[MiniTransform])
   Jux(Array[MiniTransform])
+  Off(@time.Rational, Array[MiniTransform])
+  Superimpose(Array[MiniTransform])
 }
 
 ///|
@@ -388,6 +391,18 @@ fn Parser::parse_transform_body(
   match called {
     Fast => Fast(self.read_positive_factor(method_start, name))
     Slow => Slow(self.read_positive_factor(method_start, name))
+    Late => Shift(self.read_rational_offset(method_start, name))
+    Early => {
+      let offset = self.read_rational_offset(method_start, name)
+      let negated = offset.neg_checked() catch {
+        _ =>
+          raise Mistake(
+            method_start,
+            "\{name}() offset exceeds exact rational range",
+          )
+      }
+      Shift(negated)
+    }
     FadeIn | FadeOut => {
       // `gain(ramp.slow(n))` or `gain(ramp.range(1, 0).slow(n))`: gain
       // multiplies, so the fade scales any other gain, and keeps its end value.
@@ -630,6 +645,25 @@ fn Parser::parse_transform_body(
       self.skip_whitespace()
       self.expect_close_paren(open_at)
       Jux(f)
+    }
+    Off => {
+      let open_at = self.expect_open_paren()
+      let offset = self.read_rational_value(method_start, name)
+      self.skip_whitespace()
+      self.expect_char(',')
+      self.skip_whitespace()
+      let f = self.parse_transform_chain(calling_method="off", depth~)
+      self.skip_whitespace()
+      self.expect_close_paren(open_at)
+      Off(offset, f)
+    }
+    Superimpose => {
+      let open_at = self.expect_open_paren()
+      self.skip_whitespace()
+      let f = self.parse_transform_chain(calling_method="superimpose", depth~)
+      self.skip_whitespace()
+      self.expect_close_paren(open_at)
+      Superimpose(f)
     }
   }
 }

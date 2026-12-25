@@ -84,6 +84,7 @@ fn Instruction::heard(self : Instruction) -> Heard {
     | Reference(child, _, _)
     | Fast(child, _)
     | Slow(child, _)
+    | Shift(child, _)
     | Rev(child)
     | Iter(child, _)
     | LoopCycle(child, _)

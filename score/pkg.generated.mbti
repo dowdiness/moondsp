@@ -152,6 +152,7 @@ pub(all) enum PatternStructure[Node] {
   Reverse(Node)
   Fast(Node, @pattern.TimeScale)
   Slow(Node, @pattern.TimeScale)
+  Shift(Node, @time.Rational)
   Iter(Node, @time.CycleCount)
   LoopCycle(Node, @time.CycleLoop)
   Scramble(Node, @pattern.Scramble)

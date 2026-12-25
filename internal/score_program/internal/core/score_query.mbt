@@ -661,6 +661,41 @@ fn ScoreQuery::visit(
         }
       }
     }
+    TAG_SHIFT => {
+      let shift_num = image_score_i64(image, node + 5)
+      let shift_den = image_score_i64(image, node + 7)
+      let scratch = self.time
+      scratch.mixed(from_cycle, from_num, from_den)
+      subtract(scratch, shift_num, shift_den)
+      let lo_cycle = scratch.c
+      let lo_num = scratch.num
+      let lo_den = scratch.den
+      scratch.mixed(to_cycle, to_num, to_den)
+      subtract(scratch, shift_num, shift_den)
+      let base = self.used
+      self.visit(
+        image,
+        child,
+        lo_cycle,
+        lo_num,
+        lo_den,
+        scratch.c,
+        scratch.num,
+        scratch.den,
+        before,
+        route,
+        choice,
+        depth + 1,
+      )
+      for i in base..<self.used {
+        self.passes += 1
+        let row = self.rows[i]
+        add_shift(row.start, shift_num, shift_den)
+        add_shift(row.finish, shift_num, shift_den)
+        add_shift(row.lo, shift_num, shift_den)
+        add_shift(row.hi, shift_num, shift_den)
+      }
+    }
     TAG_FAST | TAG_SLOW =>
       self.query_scaled(
         image,

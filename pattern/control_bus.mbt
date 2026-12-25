@@ -123,6 +123,7 @@ fn[A] signal_source(
     Fast(child, _)
     | Slow(child, _)
     | Rev(child)
+    | Shift(child, _)
     | Iter(child, _)
     | LoopCycle(child, _)
     | Scramble(child, _)
@@ -686,6 +687,7 @@ fn[A : WithControls] control_keys(
     Fast(child, _)
     | Slow(child, _)
     | Rev(child)
+    | Shift(child, _)
     | Iter(child, _)
     | LoopCycle(child, _)
     | Scramble(child, _)
@@ -749,6 +751,12 @@ fn[A : WithControls] compile_signal(
     Slow(child, factor) =>
       sub(child).through(TimeTransform::Slow(factor).time_map())
     Rev(child) => sub(child).through(MirrorCycles)
+    Shift(child, delta) =>
+      if delta.is_zero() {
+        sub(child)
+      } else {
+        sub(child).through(TimeMap::shifted(delta))
+      }
     Iter(child, cycles) =>
       match TimeMap::rotate(cycles) {
         Some(map) => sub(child).through(map)
@@ -860,6 +868,19 @@ pub fn ControlSignal::iter(
   match TimeMap::rotate(cycles) {
     Some(map) => { signal: self.signal.through(map), }
     None => self
+  }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::shift(
+  self : ControlSignal,
+  delta : @time.Rational,
+) -> ControlSignal {
+  if delta.is_zero() {
+    self
+  } else {
+    { signal: self.signal.through(TimeMap::shifted(delta)), }
   }
 }
 

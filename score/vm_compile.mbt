@@ -126,31 +126,44 @@ fn ScoreCompiler::push_cumulative_weights(
 }
 
 ///|
-/// Emit a `Scale` instruction, absorbing `Silence`, eliding identity scales,
-/// and fusing adjacent `Scale` layers into a single instruction with a
-/// precomputed reciprocal.
-fn ScoreCompiler::emit_scale(
+/// Emit an `Affine` instruction (`child_t = factor * t - offset`), absorbing
+/// `Silence`, eliding identity transforms, and fusing adjacent `Affine` layers
+/// into a single instruction with a precomputed reciprocal.
+fn ScoreCompiler::emit_affine(
   self : ScoreCompiler,
   child : InstructionId,
   factor : @time.Rational,
+  offset : @time.Rational,
 ) -> InstructionId {
-  if self.is_silence(child) || factor == @time.Rational::one() {
+  if self.is_silence(child) ||
+    (factor == @time.Rational::one() && offset.is_zero()) {
     return child
   }
-  if self.instructions[child.0] is Scale(child=inner, factor=inner_factor, ..) {
-    let combined : @time.Rational? = Some(factor.mul_checked(inner_factor)) catch {
+  if self.instructions[child.0]
+    is Affine(child=inner, factor=inner_factor, offset=inner_offset, ..) {
+    let merged : (@time.Rational, @time.Rational)? = Some(
+      (
+        inner_factor.mul_checked(factor),
+        inner_factor.mul_checked(offset).add_checked(inner_offset),
+      ),
+    ) catch {
       _ => None
     }
-    if combined is Some(merged) {
-      if merged == @time.Rational::one() {
+    if merged is Some((merged_factor, merged_offset)) {
+      if merged_factor == @time.Rational::one() && merged_offset.is_zero() {
         return inner
       }
       return self.emit(
-        Scale(child=inner, factor=merged, inverse=merged.reciprocal()),
+        Affine(
+          child=inner,
+          factor=merged_factor,
+          inverse=merged_factor.reciprocal(),
+          offset=merged_offset,
+        ),
       )
     }
   }
-  self.emit(Scale(child~, factor~, inverse=factor.reciprocal()))
+  self.emit(Affine(child~, factor~, inverse=factor.reciprocal(), offset~))
 }
 
 ///|
@@ -262,9 +275,20 @@ fn[N] ScoreCompiler::compile_structure(
         self.emit(Reverse(child=id))
       }
     }
-    Fast(child, scale) => self.emit_scale(compile_child(child), scale.factor())
+    Fast(child, scale) =>
+      self.emit_affine(
+        compile_child(child),
+        scale.factor(),
+        @time.Rational::zero(),
+      )
     Slow(child, scale) =>
-      self.emit_scale(compile_child(child), scale.factor().reciprocal())
+      self.emit_affine(
+        compile_child(child),
+        scale.factor().reciprocal(),
+        @time.Rational::zero(),
+      )
+    Shift(child, delta) =>
+      self.emit_affine(compile_child(child), @time.Rational::one(), delta)
     Iter(child, cycles) => {
       let id = compile_child(child)
       if self.is_silence(id) || cycles.count == 1 {
@@ -669,7 +693,7 @@ fn ScoreCompiler::verify_and_cost(
         }
         { degrades, voices, controls, references, stack: peak_stack, }
       }
-      Scale(child~, ..) | Ply(child~, ..) => verify(child)
+      Affine(child~, ..) | Ply(child~, ..) => verify(child)
       Reverse(child~) | Iter(child~, ..) | LoopCycle(child~, ..) => {
         let child_budget = verify(child)
         { ..child_budget, stack: 1 + child_budget.stack, }
@@ -795,7 +819,7 @@ fn ScoreCompiler::verify_and_cost(
         }
       }
       Slice(body~, indices~, ..) => point_fanout(body) * point_fanout(indices)
-      Scale(child~, ..)
+      Affine(child~, ..)
       | Reverse(child~)
       | Iter(child~, ..)
       | LoopCycle(child~, ..)
@@ -829,7 +853,7 @@ fn ScoreCompiler::verify_and_cost(
         }
         total
       }
-      Scale(child~, factor~, ..) => static_cost(child) * rate_ceil(factor)
+      Affine(child~, factor~, ..) => static_cost(child) * rate_ceil(factor)
       Scramble(child~, slots~, ..) => static_cost(child) * slots
       Reverse(child~)
       | Iter(child~, ..)

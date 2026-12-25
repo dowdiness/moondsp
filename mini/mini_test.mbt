@@ -2247,10 +2247,11 @@ test ".s keeps exact origins; default instruments keep chord tone paths" {
 ///|
 test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
-    "fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "scramble",
-    "ply", "transpose", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain",
-    "pan", "room", "delay", "duck", "param", "begin", "end", "speed", "slice", "loopAt",
-    "every", "jux", "s",
+    "fast", "slow", "late", "early", "fadeIn", "fadeOut", "gate", "rev", "iter",
+    "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf",
+    "attack", "hold", "release", "gain", "pan", "room", "delay", "duck",
+    "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux", "off",
+    "superimpose", "s",
   ]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
   for
@@ -2321,7 +2322,8 @@ fn sample(argument : @mini.Argument) -> String raise {
         | "feedback"
         | "damping"
         | "drive"
-        | "compression" => "0.5"
+        | "compression"
+        | "offset" => "0.5"
         "start" => "8"
         "seed" => "0"
         name => fail("no sample for number '\{name}'")
@@ -3101,4 +3103,122 @@ test "playback admission still enforces query cost limits on nested general .eve
     err => Err(err.to_string())
   }
   assert_true(result is Err(_))
+}
+
+///|
+fn shift_event_sigs(
+  events : Array[@score.EvaluatedEvent],
+) -> Array[(@time.Span, @time.Span, Double, Double?)] {
+  events.map(e => (e.whole, e.part, e.value.note.pitch, e.value.controls.get(Gain)))
+}
+
+///|
+test ".late() and .early() shift events with decimals, fractions, and algebraic laws" {
+  let base = draft_events(@mini.Draft("note(\"C4 E4\")"))
+  let late_frac = draft_events(@mini.Draft("note(\"C4 E4\").late(1/8)"))
+  let late_dec = draft_events(@mini.Draft("note(\"C4 E4\").late(0.125)"))
+  let early_neg = draft_events(@mini.Draft("note(\"C4 E4\").early(-1/8)"))
+  assert_eq(shift_event_sigs(late_frac), shift_event_sigs(late_dec))
+  assert_eq(shift_event_sigs(late_frac), shift_event_sigs(early_neg))
+
+  // At cycle [0, 1), C4 originally at [0, 1/2) moves to [1/8, 5/8) and E4 from cycle -1
+  // originally at [-1/2, 0) wraps into [-3/8, 1/8) (part [0, 1/8)).
+  assert_eq(late_frac.length(), 3)
+  assert_eq(late_frac[0].whole.start, @time.Rational(-3L, 8L))
+  assert_eq(late_frac[0].whole.end, @time.Rational(1L, 8L))
+  assert_eq(late_frac[1].whole.start, @time.Rational(1L, 8L))
+  assert_eq(late_frac[1].whole.end, @time.Rational(5L, 8L))
+
+  // Algebraic identities: late(0), early(0), late(d).early(d), late(a).late(b) == late(a+b)
+  let late_zero = draft_events(@mini.Draft("note(\"C4 E4\").late(0)"))
+  let early_zero = draft_events(@mini.Draft("note(\"C4 E4\").early(0)"))
+  let cancel = draft_events(@mini.Draft("note(\"C4 E4\").late(1/3).early(1/3)"))
+  assert_eq(shift_event_sigs(late_zero), shift_event_sigs(base))
+  assert_eq(shift_event_sigs(early_zero), shift_event_sigs(base))
+  assert_eq(shift_event_sigs(cancel), shift_event_sigs(base))
+
+  let composed = draft_events(@mini.Draft("note(\"C4 E4\").late(1/8).late(1/4)"))
+  let summed = draft_events(@mini.Draft("note(\"C4 E4\").late(3/8)"))
+  assert_eq(shift_event_sigs(composed), shift_event_sigs(summed))
+
+  // Fusion with fast/slow: note("C4 E4").fast(2).late(1/8)
+  let fl_events = draft_events(@mini.Draft("note(\"C4 E4\").fast(2).late(1/8)"))
+  assert_true(fl_events.length() >= 4)
+  assert_eq(fl_events[1].whole.start, @time.Rational(1L, 8L))
+  assert_eq(fl_events[1].whole.end, @time.Rational(3L, 8L))
+
+  // Exact thirds and line comments after fraction
+  let third_events = draft_events(
+    @mini.Draft("note(\"C4\").late(1/3) // trailing comment"),
+  )
+  assert_eq(third_events[1].whole.start, @time.Rational(1L, 3L))
+  assert_eq(third_events[1].whole.end, @time.Rational(4L, 3L))
+
+  // Division by zero and invalid offsets fail
+  for invalid in [
+    "note(\"C4\").late(1/0)",
+    "note(\"C4\").early(1/0)",
+    "note(\"C4\").late()",
+    "note(\"C4\").off(1/0, rev())",
+  ] {
+    assert_true(compile_text(invalid) is Err(_), msg=invalid)
+  }
+}
+
+///|
+test ".off() and .superimpose() desugar cleanly and preserve transpose/sound checks" {
+  let off_events = draft_events(@mini.Draft("note(\"C4 E4\").off(1/4, transpose(7))"))
+  let manual_events = draft_events(
+    @mini.Draft("stack(note(\"C4 E4\"), note(\"C4 E4\").transpose(7).late(1/4))"),
+  )
+  assert_eq(shift_event_sigs(off_events), shift_event_sigs(manual_events))
+
+  let sup_events = draft_events(@mini.Draft("note(\"C4 E4\").superimpose(rev())"))
+  let manual_sup = draft_events(
+    @mini.Draft("stack(note(\"C4 E4\"), note(\"C4 E4\").rev())"),
+  )
+  assert_eq(shift_event_sigs(sup_events), shift_event_sigs(manual_sup))
+
+  // Chained callback transforms inside .off()
+  let chained = draft_events(
+    @mini.Draft("note(\"C4 E4\").off(1/8, transpose(12).gain(0.5))"),
+  )
+  let manual_chained = draft_events(
+    @mini.Draft(
+      "stack(note(\"C4 E4\"), note(\"C4 E4\").transpose(12).gain(0.5).late(1/8))",
+    ),
+  )
+  assert_eq(shift_event_sigs(chained), shift_event_sigs(manual_chained))
+
+  // Out-of-range transpose inside .off() and .superimpose() is rejected at compile time
+  assert_true(compile_text("note(\"C4\").off(1/4, transpose(100))") is Err(_))
+  assert_true(compile_text("note(\"C4\").superimpose(transpose(100))") is Err(_))
+}
+
+///|
+test ".late() shifts fadeIn ramp age and settling point" {
+  let faded = draft_program(@mini.Draft("note(\"C4\").fadeIn(4).late(1)"))
+  // Cycle 0 is at child age -1 (clamped to 0.0)
+  let c0 = query_program(
+    faded,
+    @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
+  )
+  assert_eq(c0.length(), 1)
+  assert_eq(c0[0].value.controls.get(Gain), Some(0.0))
+
+  // Cycle 1 is at child age 0 -> gain 0.0; Cycle 3 is at child age 2 -> gain 0.5
+  let c3 = query_program(
+    faded,
+    @time.Span(@time.Rational(3L, 1L), @time.Rational(4L, 1L)),
+  )
+  assert_eq(c3.length(), 1)
+  assert_eq(c3[0].value.controls.get(Gain), Some(0.5))
+
+  // Cycle 5 is at child age 4 -> settled at 1.0
+  let c5 = query_program(
+    faded,
+    @time.Span(@time.Rational(5L, 1L), @time.Rational(6L, 1L)),
+  )
+  assert_eq(c5.length(), 1)
+  assert_eq(c5[0].value.controls.get(Gain), Some(1.0))
 }
