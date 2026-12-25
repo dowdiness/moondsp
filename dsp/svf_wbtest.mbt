@@ -63,3 +63,17 @@ fn svf_coefficients_are_finite(bits : Array[UInt64]) -> Bool {
 test "prop: every accepted sample rate, cutoff, and Q gives finite Svf coefficients" {
   @qc.quick_check_fn(svf_coefficients_are_finite, max_success=5000)
 }
+
+///|
+test "a filter left in silence comes to exact zeros, not denormals" {
+  let svf = Svf(cutoff=CutoffFrequency::from_float_turns(0.1), q=QFactor(0.707))
+  ignore(svf.tick(1.0))
+  for _ in 0..<2000 {
+    ignore(svf.tick(0.0))
+    for state in [svf.band_state, svf.low_state] {
+      assert_true(state == 0.0 || state.abs() >= DENORMAL_FLUSH_THRESHOLD)
+    }
+  }
+  assert_eq(svf.band_state, 0.0)
+  assert_eq(svf.low_state, 0.0)
+}

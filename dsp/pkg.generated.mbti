@@ -150,7 +150,6 @@ pub fn Bpm::value(Self) -> Double
 pub struct CutoffFrequency {
   // private fields
 }
-pub fn CutoffFrequency::assume_valid_hz(Double, SampleRate) -> Self
 pub fn CutoffFrequency::from_float_turns(Float) -> Self
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::is_valid(Double, SampleRate) -> Bool

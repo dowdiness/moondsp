@@ -300,6 +300,11 @@ test "one-shot render validates sizes and music before rendering" {
   let low = @render.audio("s(\"bd\")", sample_rate=8000)
   assert_eq(low.sample_rate(), 8000)
   assert_true(low.samples().any(x => x != 0.0))
+  for hz in [1, 2] {
+    for name in ["ping", "burst"] {
+      ignore(@render.audio(@score.sound(name), sample_rate=hz))
+    }
+  }
   try @render.audio(@score.sound("bd"), bpm=0) catch {
     @render.RenderError::InvalidTempo(_) => ()
     error => raise error

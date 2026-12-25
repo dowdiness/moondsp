@@ -28,28 +28,15 @@ pub fn CutoffFrequency::hz(
 }
 
 ///|
-/// `CutoffFrequency::hz(hz, sample_rate)` for `hz` known to be in range,
-/// without raising; aborts otherwise.
-pub fn CutoffFrequency::assume_valid_hz(
-  hz : Double,
-  sample_rate : SampleRate,
-) -> CutoffFrequency {
-  guard CutoffFrequency::is_valid(hz, sample_rate) else {
-    abort("not a cutoff frequency")
-  }
-  { turns: hz / sample_rate.hz(), }
-}
-
-///|
-/// The cutoff at a fraction of the sample rate, for one that a signal moves.
+/// The cutoff at a fraction of the sample rate, for one that a signal gives.
 /// Below 0.0002 (about 10 Hz at 48 kHz) it is 0.0002, as for NaN, and above
 /// 0.49 it is 0.49: at 0 a filter would hold its state for ever, and at 0.5
 /// it has no response.
 pub fn CutoffFrequency::from_float_turns(turns : Float) -> CutoffFrequency {
-  let turns = if turns > MIN_MOVING_CUTOFF_TURNS {
+  let turns = if turns > MIN_SVF_CUTOFF_TURNS {
     turns
   } else {
-    MIN_MOVING_CUTOFF_TURNS
+    MIN_SVF_CUTOFF_TURNS
   }
   let turns = if turns < MAX_SVF_CUTOFF_TURNS {
     turns

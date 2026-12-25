@@ -226,77 +226,42 @@ fn wrap01(x : Double) -> Double {
 //        - poly_blep(wrap01(phase - 0.5), phase_inc)
 ```
 
-### 2.2 Biquad Filter (Robert Bristow-Johnson's Audio EQ Cookbook)
+### 2.2 State-Variable Filter
 
-The biquad is the workhorse of audio DSP. One filter handles LPF, HPF, BPF, notch, peaking EQ, low/high shelf — only the coefficient calculation differs.
+One filter gives low-pass, band-pass and high-pass at once, and the three add up to its input. `@dsp.Svf` is the trapezoidal (TPT) form of Andrew Simper, *Solving the continuous SVF equations using trapezoidal integration and equivalent currents*. Its state does not depend on the cutoff, so the cutoff can move every sample, and it is accurate in `Float` down to a few Hz.
 
-#### Transfer Function
-
-```
-H(z) = (b0 + b1*z⁻¹ + b2*z⁻²) / (a0 + a1*z⁻¹ + a2*z⁻²)
-```
-
-Normalize by a0 (divide all coefficients by a0) so the denominator leading coefficient is 1.
-
-#### Direct Form II Transposed (Recommended)
+#### Coefficients
 
 ```
-y[n] = b0*x[n] + z1
-z1   = b1*x[n] - a1*y[n] + z2
-z2   = b2*x[n] - a2*y[n]
+g  = tan(π * cutoff_freq / sample_rate)
+k  = 1 / Q
+a1 = 1 / (1 + g * (g + k))
+a2 = g * a1
+a3 = g * a2
 ```
 
-State: `z1`, `z2` (two Doubles). This form has better numerical stability than Direct Form I.
+They are computed again only when the cutoff or Q changes.
 
-#### Coefficient Calculation
+#### One sample
 
-Common intermediate values:
 ```
-w0    = 2π * cutoff_freq / sample_rate
-alpha = sin(w0) / (2 * Q)
-cos_w0 = cos(w0)
-```
-
-**Low-Pass Filter (LPF):**
-```
-b0 = (1 - cos_w0) / 2
-b1 = 1 - cos_w0
-b2 = (1 - cos_w0) / 2
-a0 = 1 + alpha
-a1 = -2 * cos_w0
-a2 = 1 - alpha
+v3   = x - s2
+v1   = a1*s1 + a2*v3
+low  = s2 + a2*s1 + a3*v3
+band = k * v1
+high = x - band - low
+s1   = 2*v1 - s1
+s2   = 2*low - s2
 ```
 
-**High-Pass Filter (HPF):**
-```
-b0 = (1 + cos_w0) / 2
-b1 = -(1 + cos_w0)
-b2 = (1 + cos_w0) / 2
-a0 = 1 + alpha
-a1 = -2 * cos_w0
-a2 = 1 - alpha
-```
-
-**Band-Pass Filter (BPF, constant skirt gain):**
-```
-b0 = alpha
-b1 = 0
-b2 = -alpha
-a0 = 1 + alpha
-a1 = -2 * cos_w0
-a2 = 1 - alpha
-```
-
-After computing, normalize: `b0/=a0, b1/=a0, b2/=a0, a1/=a0, a2/=a0`.
-
-**Important**: Recalculate coefficients only when cutoff or Q changes, not every sample.
+State: the two integrators `s1` and `s2`. The response is that of the second-order filters of Robert Bristow-Johnson's *Audio EQ Cookbook*, with a band-pass of 1 at the cutoff.
 
 #### Q (Resonance) Values
 
 - `Q = 0.707` (1/√2): Butterworth (maximally flat, no resonance)
 - `Q = 1.0`: Slight resonance
 - `Q = 10.0`: Strong resonance (careful — can blow up levels)
-- `Q` must be positive because the RBJ formulas divide by `Q`
+- `Q` must be positive because the filter divides by it
 - Smaller `Q` means a broader, less resonant response; use a practical lower
   bound in UI code (for example `0.1`) to avoid degenerate parameter values
 
@@ -1328,9 +1293,9 @@ Minimum set needed for a useful synthesizer:
 ### Filters (1 input + params)
 | Node | Params | State | Description |
 |------|--------|-------|-------------|
-| `LPF` | cutoff, Q | z1, z2 | Biquad low-pass |
-| `HPF` | cutoff, Q | z1, z2 | Biquad high-pass |
-| `BPF` | cutoff, Q | z1, z2 | Biquad band-pass |
+| `LPF` | cutoff, Q | two integrators | State-variable low-pass |
+| `HPF` | cutoff, Q | two integrators | State-variable high-pass |
+| `BPF` | cutoff, Q | two integrators | State-variable band-pass |
 
 ### Envelopes (1 input + params)
 | Node | Params | State | Description |

@@ -345,12 +345,10 @@ fn CompiledNode::reset(
     SamplePlayer(player~, ..) => player.reset()
     Adsr(env~) => env.reset()
     Decay(decay~) => decay.reset()
-    Biquad(channels~, filters~, ..) as node => {
+    Biquad(filters~, ..) as node => {
+      // The right filter takes the left one's state when it starts.
       node.history = Shared
       filters[0].reset()
-      if channels is Stereo {
-        filters[1].reset()
-      }
     }
     Delay(channels~, lines~, ..) as node => {
       node.history = Shared

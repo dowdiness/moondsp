@@ -100,16 +100,13 @@ call.
 let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
 
 // Produced by a validated external DSL.
-let patch = Patch([
-  ("osc", Node::oscillator(Waveform::Sine, 440.0)),
-  ("amp", Node::gain("osc", 0.25)),
-  ("out", Node::output("amp")),
-]).with_controls([
-  Binding::param(key="freq", node="osc", param=NodeParam::Frequency),
-  Binding::param(key="gain", node="amp", param=NodeParam::Gain),
-])
+let patch = Patch::build(p => {
+  p
+  .sine(p.bind("freq", default=440.0))
+  .gain(p.bind("gain", default=0.25))
+})
 
-let next_runtime = AudioPatch(patch, context) catch {
+let next_runtime = PatchRuntime(patch, context) catch {
   error => {
     // Editor side: keep the previous runtime alive and map the node names in
     // `error` to source ranges.

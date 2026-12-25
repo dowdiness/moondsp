@@ -13,8 +13,8 @@ const QUARTER_RATE_TURNS : Float = 0.25
 const MAX_SVF_CUTOFF_TURNS : Float = 0.49
 
 ///|
-/// Lower bound on a cutoff that a signal moves.
-const MIN_MOVING_CUTOFF_TURNS : Float = 0.0002
+/// Lower bound on a cutoff that a signal gives.
+const MIN_SVF_CUTOFF_TURNS : Float = 0.0002
 
 ///|
 /// Lower bound on `Q` in `Float` so damping `1 / Q` stays finite and bounded.

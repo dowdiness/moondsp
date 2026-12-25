@@ -33,30 +33,28 @@ fn sweep_run(
 }
 
 ///|
-test "a cutoff given as a steady signal filters like a fixed one" {
+test "a graph filters as the filter does, at its sample rate" {
+  let rate = @dsp.SampleRate(44100.0)
   for mode in [@dsp.BiquadMode::LowPass, HighPass, BandPass] {
     for hz in [40.0, 900.0, 9000.0, 20000.0] {
-      for q in [0.5, 0.707, 8.0] {
-        let play = moving => {
-          sweep_run(
-            @graph.Patch::build(p => {
-              let source = p.noise(seed=7U)
-              if moving {
-                source.biquad(mode~, cutoff_hz=p.constant(hz), q~)
-              } else {
-                source.biquad(mode~, cutoff_hz=hz, q~)
-              }
-            }),
-            4096,
-          )
-        }
-        let fixed = play(false)
-        for n, y in play(true) {
-          assert_true(
-            (y - fixed[n]).abs() < 2.0e-3,
-            msg="\{hz} Hz q \{q} at \{n}",
-          )
-        }
+      let runtime = @graph.PatchRuntime(
+        (
+          @graph.Patch::build(p => {
+            p.noise(seed=7U).biquad(mode~, cutoff_hz=hz, q=8.0)
+          }) : @graph.Patch[SweepKey]),
+        DspContext(sample_rate=rate, block_size=512),
+      )
+      ignore(runtime.process())
+      let noise = @dsp.Noise(7U)
+      let filter = @dsp.Svf(
+        cutoff=@dsp.CutoffFrequency::hz(hz, rate),
+        q=@dsp.QFactor(8.0),
+      )
+      for y in runtime.output().left() {
+        assert_true(
+          (y - filter.tick_mode(noise.tick(), mode)).abs() < 1.0e-3,
+          msg="\{hz} Hz",
+        )
       }
     }
   }
@@ -102,28 +100,33 @@ test "a cutoff that is not a frequency plays at an end of the range" {
 }
 
 ///|
-test "each side of a stereo signal goes through its own moving filter" {
-  let play = (cutoff : (@graph.PatchBuilder[SweepKey]) -> &@graph.FreqInput, q) => {
-    let runtime = @graph.PatchRuntime(
-      @graph.Patch::build_stereo(p => {
-        (p.noise(seed=7U).pan(-1.0) + p.noise(seed=9U).pan(1.0)).lowpass(
-          cutoff_hz=cutoff(p),
-          q=p.bind(Time, default=q),
-        )
-      }),
-      DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=512),
-    )
+test "each side of a stereo signal goes through its own filter, new after a reset" {
+  let runtime = @graph.PatchRuntime(
+    @graph.Patch::build_stereo(p => {
+      (p.noise(seed=7U).pan(-1.0) + p.noise(seed=9U).pan(1.0)).lowpass(
+        cutoff_hz=900.0,
+        q=p.bind(Time, default=0.7),
+      )
+    }),
+    DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=512),
+  )
+  for _ in 0..<2 {
     assert_true(runtime.set(Time, 6.0) is Applied)
     ignore(runtime.process())
-    (runtime.output().left().to_owned(), runtime.output().right().to_owned())
+    for side in [(runtime.output().left(), 7U), (runtime.output().right(), 9U)] {
+      let noise = @dsp.Noise(side.1)
+      let filter = @dsp.Svf(
+        cutoff=@dsp.CutoffFrequency::from_float_turns(900.0 / 48000.0),
+        q=@dsp.QFactor(6.0),
+      )
+      for y in side.0 {
+        assert_true(
+          (y - filter.tick_mode(noise.tick(), LowPass)).abs() < 1.0e-4,
+        )
+      }
+    }
+    runtime.reset()
   }
-  let (left, right) = play(p => p.constant(900.0), 0.7)
-  let (fixed_left, fixed_right) = play(_ => 900.0, 0.7)
-  for i in 0..<512 {
-    assert_true((left[i] - fixed_left[i]).abs() < 2.0e-3)
-    assert_true((right[i] - fixed_right[i]).abs() < 2.0e-3)
-  }
-  assert_true(left != right)
 }
 
 ///|

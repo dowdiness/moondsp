@@ -485,8 +485,8 @@ fn probe_voice_parts() -> Double {
   let release = @dsp.StageTime::assume_valid_seconds(0.1, rate)
   let env = @dsp.Adsr(attack~, decay=decays[0], sustain~, release~)
   let cutoffs = [
-    @dsp.CutoffFrequency::assume_valid_hz(1200.0, rate),
-    @dsp.CutoffFrequency::assume_valid_hz(2400.0, rate),
+    @dsp.CutoffFrequency::from_float_turns(0.025),
+    @dsp.CutoffFrequency::from_float_turns(0.05),
   ]
   let qs = [@dsp.QFactor::assume_valid(0.707), @dsp.QFactor::assume_valid(2.0)]
   let biquad_modes = [

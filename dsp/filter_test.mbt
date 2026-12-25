@@ -288,25 +288,45 @@ test "prop: low-cutoff high-Q impulse follows the conjugate pole response" {
 
 ///|
 test "a cutoff that a signal gives stays in the range of the filter" {
-  let same = (turns : Float, as_turns : Float) => {
+  let same = (turns : Float, cutoff : @dsp.CutoffFrequency) => {
     let a = @dsp.Svf(
       cutoff=@dsp.CutoffFrequency::from_float_turns(turns),
       q=@dsp.QFactor(0.707),
     )
-    let b = @dsp.Svf(
-      cutoff=@dsp.CutoffFrequency::from_float_turns(as_turns),
-      q=@dsp.QFactor(0.707),
-    )
+    let b = @dsp.Svf(cutoff~, q=@dsp.QFactor(0.707))
     for _ in 0..<8 {
       assert_eq(a.tick_mode(1.0, LowPass), b.tick_mode(1.0, LowPass))
     }
   }
   let nan = Float::from_double(@double.not_a_number)
   let inf = Float::from_double(@double.infinity)
+  let rate = @dsp.SampleRate(48000.0)
   for low in [(0.0 : Float), -1.0, -inf, nan] {
-    same(low, 0.0002)
+    same(low, @dsp.CutoffFrequency::hz(9.6, rate))
   }
   for high in [(0.5 : Float), 7.0, inf] {
-    same(high, 0.49)
+    same(high, @dsp.CutoffFrequency::hz(23520.0, rate))
+  }
+}
+
+///|
+test "every output of a filter near the largest Float is finite" {
+  let cutoff = @dsp.CutoffFrequency::from_float_turns(0.1)
+  let noise = @dsp.Noise(3U)
+  let loud = Array::makei(4000, _ => {
+    let x = noise.tick()
+    if x > 0.3 {
+      (3.4e38 : Float)
+    } else if x < -0.3 {
+      -3.4e38
+    } else {
+      0.0
+    }
+  })
+  for mode in [@dsp.LowPass, @dsp.HighPass, @dsp.BandPass] {
+    for q in [0.1, 0.5, 10.0] {
+      let filter = @dsp.Svf(cutoff~, q=@dsp.QFactor(q))
+      assert_true(loud.all(x => filter.tick_mode(x, mode).is_finite()))
+    }
   }
 }

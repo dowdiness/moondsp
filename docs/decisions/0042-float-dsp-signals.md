@@ -18,7 +18,7 @@ The same narrowing can change the behavior of a processor. At 48 kHz, adding a 1
 
 2. **Choose state by what it must represent.** Keep oscillator phase and `PhaseStep`, the current biquad's coefficients and recurrence, and `SamplePlayer`'s fractional read position in `Double`. Use `Float` for sample and delay storage; keep ring indices and ramp countdowns integral. Keep the transport sample clock integral and musical positions rational. A different accumulator, phase representation or filter form needs evidence for its own domain; it does not require a second signal type. The [per-processor table](../performance/float-study/types.md) gives the reasons and candidate tests.
 
-   [ADR-0044](0044-voice-hot-path-numerics.md) refines this decision: oscillator phase and `PhaseStep` are Q0.32 integers, not `Double`. The rest of this decision stands.
+   [ADR-0044](0044-voice-hot-path-numerics.md) refines this decision: oscillator phase and `PhaseStep` are Q0.32 integers, not `Double`. A filter is a state-variable filter in `Float`, not a biquad in `Double`: its state survives low cutoffs in `Float` ([measurements](../performance/2026-12-25-one-filter.md)), and it stays stable while its cutoff moves. The rest of this decision stands.
 
 3. **Convert at the boundary that owns the value.** Authoring and control APIs can retain `Double` Hz, seconds and ratios. When compile, prepare or a parameter update narrows a value, check the domain in the representation the processor will use. Reject a finite gain that becomes infinity or a strictly positive parameter that becomes zero; a rejected edit leaves the prior state intact. An ordinary amplitude may round to zero. Dynamic signals retain each operator's existing NaN and infinity behavior.
 

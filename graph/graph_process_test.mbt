@@ -255,7 +255,7 @@ test "prop: a filter that overflows is silent and clears its history" {
     let loud = Float::from_double(sign * gen.between(2.9e38, 3.3e38))
     let q = gen.between(8.0, 16.0)
     let filter = @dsp.Svf(
-      cutoff=@dsp.CutoffFrequency::assume_valid_hz(12000.0, rate),
+      cutoff=@dsp.CutoffFrequency::from_float_turns(0.25),
       q=@dsp.QFactor::assume_valid(q),
     )
     let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
