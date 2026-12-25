@@ -66,7 +66,7 @@ fn patch_param_keys(patch : @graph.Patch[Ctl]) -> Array[Ctl] {
 fn swap_value(gen : ChannelsGen, param : @graph.NodeParam) -> Double {
   guard gen.next(4) != 0 else { return 0.0 / 0.0 }
   match param {
-    Frequency => gen.between(50.0, 2000.0)
+    Value => gen.between(50.0, 2000.0)
     Q | Threshold => gen.between(0.2, 2.0)
     Feedback => gen.between(0.0, 0.9)
     DelayTime => gen.between(0.0, 0.0015)

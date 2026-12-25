@@ -14,11 +14,6 @@ priv enum ChannelHistory {
 priv enum CompiledNode {
   Constant(mut value~ : Float)
   Param(mut value~ : Double)
-  Oscillator(
-    mut step~ : @dsp.PhaseStep,
-    waveform~ : @dsp.Waveform,
-    osc~ : Oscillator,
-  )
   /// An oscillator whose frequency is a block-rate signal, a constant, a
   /// parameter or a control-rate node: its step is prepared at the block's
   /// first sample and kept in `step`, with `sounding` false while the
@@ -104,7 +99,7 @@ fn compile_node(
   match node {
     Constant(value~) => Constant(value=Float::from_double(value))
     Param(default~) => Param(value=default)
-    OscillatorFrom(input~, waveform~, phase~) =>
+    Oscillator(input~, waveform~, phase~) =>
       if rates[input] is AudioRate {
         SignalFrequencyOscillator(
           input=lanes[0],
@@ -124,12 +119,6 @@ fn compile_node(
           osc=Oscillator(),
         )
       }
-    Oscillator(waveform~, frequency~) =>
-      Oscillator(
-        step=@dsp.PhaseStep::assume_valid_hz(frequency, sample_rate),
-        waveform~,
-        osc=Oscillator(),
-      )
     Noise(seed~) => Noise(noise=Noise(seed), seed~)
     ExternalInput(channels~) =>
       ExternalInput(channels~, left=ext_left, right=ext_right)
@@ -254,8 +243,6 @@ fn CompiledNode::assign(
   match (self, param) {
     (Constant(_) as node, Value) => node.value = Float::from_double(value)
     (Param(_) as node, Value) => node.value = value
-    (Oscillator(_) as node, Frequency) =>
-      node.step = @dsp.PhaseStep::assume_valid_hz(value, sample_rate)
     (SamplePlayer(_) as node, Sample) =>
       node.number = @dsp.SampleNumber::assume_valid(value)
     (SamplePlayer(_) as node, Pitch) => node.pitch = value
@@ -352,8 +339,7 @@ fn CompiledNode::reset(
     self.assign(initial.params[at], initial.values[at], sample_rate)
   }
   match self {
-    Oscillator(osc~, ..)
-    | ControlFrequencyOscillator(osc~, ..)
+    ControlFrequencyOscillator(osc~, ..)
     | SignalFrequencyOscillator(osc~, ..) => osc.reset()
     Noise(noise~, seed~) => noise.reset(seed)
     SamplePlayer(player~, ..) => player.reset()

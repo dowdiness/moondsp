@@ -26,8 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Svf::configure` is `set_cutoff` and `set_q`.
   - `SvfOutputs::band` is 1 at the cutoff whatever the resonance, so that `low`,
     `band` and `high` together are the input.
-  - `cutoff_hz` takes a `&FreqInput`, `NodeParam::Cutoff` is gone, and a bound
-    cutoff's target is the `Value` of its `Param` node.
+  - `cutoff_hz` takes a `&FreqInput`, `NodeParam::Cutoff` is gone (with
+    `NodeParam::Frequency`, which no patch had), and a bound cutoff's target is the `Value` of its `Param` node.
 - **Breaking:** `PatchError::MissingDefault` names the argument
   (`argument="cutoff_hz"`) instead of a `NodeParam`.
 - **Breaking:** rendering takes sample rates from 1 Hz, and

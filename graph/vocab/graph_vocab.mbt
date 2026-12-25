@@ -49,7 +49,6 @@ pub(all) enum InputSlot {
 #derive(Eq, Debug)
 pub(all) enum NodeParam {
   Value
-  Frequency
   Gain
   Position
   Threshold

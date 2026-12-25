@@ -2,7 +2,6 @@
 /// Every `NodeParam`, in declaration order.
 pub let all_graph_params : FixedArray[NodeParam] = [
   Value,
-  Frequency,
   Gain,
   Position,
   Threshold,
@@ -26,8 +25,8 @@ pub let all_graph_params : FixedArray[NodeParam] = [
 pub(all) enum DspNode[I] {
   Constant(value~ : Double)
   Param(default~ : Double)
-  Oscillator(waveform~ : Waveform, frequency~ : Double)
-  OscillatorFrom(input~ : I, waveform~ : Waveform, phase~ : I?)
+  /// An oscillator at the frequency, in Hz, that node `input` gives.
+  Oscillator(input~ : I, waveform~ : Waveform, phase~ : I?)
   Noise(seed~ : UInt32)
   ExternalInput(channels~ : Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
@@ -78,16 +77,8 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
     (Param(default~), Param(default=other_default)) =>
       same_value(default, other_default)
     (
-      Oscillator(waveform~, frequency~),
-      Oscillator(waveform=other_waveform, frequency=other_frequency),
-    ) => waveform == other_waveform && same_value(frequency, other_frequency)
-    (
-      OscillatorFrom(input~, waveform~, phase~),
-      OscillatorFrom(
-        input=other_input,
-        waveform=other_waveform,
-        phase=other_phase,
-      ),
+      Oscillator(input~, waveform~, phase~),
+      Oscillator(input=other_input, waveform=other_waveform, phase=other_phase),
     ) =>
       input == other_input && waveform == other_waveform && phase == other_phase
     (Noise(seed~), Noise(seed=other_seed)) => seed == other_seed
@@ -173,7 +164,7 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
   match self {
     Constant(_) => Constant
     Param(_) => Param
-    Oscillator(_) | OscillatorFrom(_) => Oscillator
+    Oscillator(_) => Oscillator
     Noise(_) => Noise
     ExternalInput(_) => ExternalInput
     Adsr(_) => Adsr
@@ -208,14 +199,12 @@ pub fn[I] DspNode::each_input(
   match self {
     Constant(_)
     | Param(_)
-    | Oscillator(_)
     | Noise(_)
     | ExternalInput(_)
     | Adsr(_)
     | Decay(_)
     | SamplePlayer(_) => ()
-    OscillatorFrom(input~, phase=second, ..)
-    | Gain(input~, envelope=second, ..) => {
+    Oscillator(input~, phase=second, ..) | Gain(input~, envelope=second, ..) => {
       f(Input0, input)
       if second is Some(second) {
         f(Input1, second)
@@ -244,7 +233,6 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
   match node {
     Constant(value~) => Constant(value~)
     Param(default~) => Param(default~)
-    Oscillator(waveform~, frequency~) => Oscillator(waveform~, frequency~)
     Noise(seed~) => Noise(seed~)
     ExternalInput(channels~) => ExternalInput(channels~)
     Adsr(attack~, decay~, sustain~, release~) =>
@@ -256,9 +244,9 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
       let input = f(input)
       Biquad(input~, mode~, cutoff=f(cutoff), q~)
     }
-    OscillatorFrom(input~, waveform~, phase~) => {
+    Oscillator(input~, waveform~, phase~) => {
       let input = f(input)
-      OscillatorFrom(input~, waveform~, phase=phase.map(f))
+      Oscillator(input~, waveform~, phase=phase.map(f))
     }
     Delay(input~, max_delay~, delay_time~, feedback~) =>
       Delay(input=f(input), max_delay~, delay_time~, feedback~)
@@ -293,20 +281,14 @@ pub fn[I] DspNode::param(default : Double) -> DspNode[I] {
 }
 
 ///|
-/// Create an oscillator node with a fixed frequency.
-pub fn[I] DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode[I] {
-  Oscillator(waveform~, frequency=freq)
-}
-
-///|
 /// Create an oscillator node that reads its frequency from node `input` and,
 /// when given, its phase offset from node `phase`.
-pub fn[I] DspNode::oscillator_from(
+pub fn[I] DspNode::oscillator(
   input : I,
   waveform : Waveform,
   phase? : I,
 ) -> DspNode[I] {
-  OscillatorFrom(input~, waveform~, phase~)
+  Oscillator(input~, waveform~, phase~)
 }
 
 ///|
@@ -470,7 +452,6 @@ pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
   match (node, param) {
     (Constant(value~), Value) => Some(value)
     (Param(default~), Value) => Some(default)
-    (Oscillator(frequency~, ..), Frequency) => Some(frequency)
     (Adsr(attack~, ..), Attack) => Some(attack)
     (Adsr(decay~, ..), Decay) => Some(decay)
     (Adsr(sustain~, ..), Sustain) => Some(sustain)
@@ -502,8 +483,6 @@ pub fn[I] with_param(
   match (node, param) {
     (Constant(_), Value) => Constant(value~)
     (Param(_), Value) => Param(default=value)
-    (Oscillator(waveform~, ..), Frequency) =>
-      Oscillator(waveform~, frequency=value)
     (Adsr(decay~, sustain~, release~, ..), Attack) =>
       Adsr(attack=value, decay~, sustain~, release~)
     (Adsr(attack~, sustain~, release~, ..), Decay) =>
@@ -544,7 +523,7 @@ pub fn[I] param_domain(node : DspNode[I], param : NodeParam) -> ParamDomain? {
   guard param_value(node, param) is Some(_) else { return None }
   Some(
     match param {
-      Value | Frequency | Pitch | Speed => Finite
+      Value | Pitch | Speed => Finite
       Gain => FiniteSignal
       Sample => ParamDomain::SampleNumber
       Begin | End => ParamDomain::SliceFraction
@@ -682,7 +661,6 @@ pub fn classify_rates(
       Constant(_) => SignalRate::Constant
       Param(_) => SignalRate::ControlRate
       Oscillator(_)
-      | OscillatorFrom(_)
       | Noise(_)
       | ExternalInput(_)
       | Adsr(_)

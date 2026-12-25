@@ -108,9 +108,8 @@ fn RenderGen::source(self : RenderGen) -> DspNode[Int32] {
   match self.next(5) {
     0 => DspNode::constant(self.level())
     1 =>
-      DspNode::oscillator(
-        self.waveform(),
-        if self.next(3) == 0 {
+      DspNode::Param(
+        default=if self.next(3) == 0 {
           self.level()
         } else {
           self.between(20.0, 4000.0)
@@ -160,7 +159,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
     let mono = () => latest(monos)
     let any = () => latest(Array::makei(nodes.length(), i => i))
     let (node, is_stereo) = match self.next(13) {
-      0 => (DspNode::oscillator_from(mono(), self.waveform()), false)
+      0 => (DspNode::oscillator(mono(), self.waveform()), false)
       1 | 2 => {
         let input = any()
         (
@@ -465,13 +464,13 @@ test "prop: fold_constant folds exactly a Mul or Mix of two constants" {
 
 ///|
 /// A random acyclic graph, or a `Mul` or `Mix` of a constant and a constant
-/// or an oscillator read by a gain.
+/// or a noise read by a gain.
 fn RenderGen::folding_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
   guard self.next(2) == 0 else { return self.acyclic_graph() }
   let other = if self.next(2) == 0 {
     DspNode::constant(self.level())
   } else {
-    DspNode::oscillator(self.waveform(), self.between(20.0, 4000.0))
+    DspNode::noise(self.next(1000).reinterpret_as_uint())
   }
   let combined = if self.next(2) == 0 {
     DspNode::mul(0, 1)
@@ -559,13 +558,17 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
   let rate = @dsp.SampleRate(48000.0)
   let context = DspContext(sample_rate=rate, block_size=size)
   let graph = build_graph_program(
-    [DspNode::oscillator(waveform, compiled_at), DspNode::output(0)],
+    [
+      DspNode::Param(default=compiled_at),
+      DspNode::oscillator(0, waveform),
+      DspNode::output(1),
+    ],
     context,
   ).instantiate()
   let target : @model.ParamTarget = {
     live: 0,
     node: 0,
-    param: Frequency,
+    param: Value,
     domain: Finite,
   }
   let lone = @dsp.Oscillator()

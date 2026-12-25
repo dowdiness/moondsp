@@ -1,7 +1,7 @@
 ///|
 test "analyze: length matches input node count" {
   let (raw, _) = @template.AnalyzedGraph::analyze([
-    @model.DspNode::Oscillator(waveform=Waveform::Sine, frequency=440.0),
+    @model.DspNode::noise(1U),
     @model.DspNode::Gain(input=0, amount=0.5, envelope=None),
     @model.DspNode::Output(input=1),
   ])
@@ -12,7 +12,7 @@ test "analyze: length matches input node count" {
 ///|
 test "live_position: a surviving node has one" {
   let (raw, _) = @template.AnalyzedGraph::analyze([
-    @model.DspNode::Oscillator(waveform=Waveform::Sine, frequency=440.0),
+    @model.DspNode::noise(1U),
     @model.DspNode::Output(input=0),
   ])
   let ct : AnalyzedGraph = { raw, }
@@ -23,7 +23,7 @@ test "live_position: a surviving node has one" {
 ///|
 test "live_position: an eliminated node has none" {
   let (raw, _) = @template.AnalyzedGraph::analyze([
-    @model.DspNode::Oscillator(waveform=Waveform::Sine, frequency=440.0),
+    @model.DspNode::noise(1U),
     @model.DspNode::Adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3),
     @model.DspNode::Gain(input=0, amount=0.3, envelope=None),
     @model.DspNode::Output(input=2),

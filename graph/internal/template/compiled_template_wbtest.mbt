@@ -62,7 +62,7 @@ test "prop: analysis places every input of an acyclic graph before its reader" {
 /// which `optimize_graph` eliminates.
 fn gain_with_dead_envelope() -> (AnalyzedGraph, FixedArray[Int32]) {
   AnalyzedGraph::analyze([
-    @model.DspNode::oscillator(@dsp.Waveform::Sine, 440.0),
+    @model.DspNode::noise(1U),
     @model.DspNode::gain(0, 0.5),
     @model.DspNode::adsr(attack=0.01, decay=0.1, sustain=0.5, release=0.2),
     @model.DspNode::output(1),

@@ -34,8 +34,7 @@ pub fn[I] with_param(DspNode[I], @vocab.NodeParam, Double) -> DspNode[I]
 pub(all) enum DspNode[I] {
   Constant(value~ : Double)
   Param(default~ : Double)
-  Oscillator(waveform~ : @dsp.Waveform, frequency~ : Double)
-  OscillatorFrom(input~ : I, waveform~ : @dsp.Waveform, phase~ : I?)
+  Oscillator(input~ : I, waveform~ : @dsp.Waveform, phase~ : I?)
   Noise(seed~ : UInt32)
   ExternalInput(channels~ : @vocab.Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
@@ -66,8 +65,7 @@ pub fn[I] DspNode::kind(Self[I]) -> @vocab.NodeKind
 pub fn[I] DspNode::mix(I, I) -> Self[I]
 pub fn[I] DspNode::mul(I, I) -> Self[I]
 pub fn[I] DspNode::noise(UInt32) -> Self[I]
-pub fn[I] DspNode::oscillator(@dsp.Waveform, Double) -> Self[I]
-pub fn[I] DspNode::oscillator_from(I, @dsp.Waveform, phase? : I) -> Self[I]
+pub fn[I] DspNode::oscillator(I, @dsp.Waveform, phase? : I) -> Self[I]
 pub fn[I] DspNode::output(I) -> Self[I]
 pub fn[I] DspNode::pan(I, Double) -> Self[I]
 pub fn[I] DspNode::param(Double) -> Self[I]

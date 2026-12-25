@@ -708,8 +708,7 @@ Current graph node support:
 
 - `Constant`
 - `Param`: live-controllable control-rate scalar (never constant-folded)
-- `Oscillator`
-- `Oscillator` (signal-driven): `PatchBuilder::oscillator(waveform~, freq~, phase?)` and shorthands (`sine`, `saw`, `square`, `triangle`) accept any `Signal[K]` for frequency and optional phase; static rate analysis prepares their phase step once per block, in `Double`, for `Constant` / `ControlRate` frequency inputs, with or without `phase` and also inside a feedback loop, and per sample, in `Float` (`freq · (1 / sample_rate)`, then `PhaseStep::from_float_turns`), for `AudioRate` frequency inputs; a phase input is read every sample
+- `Oscillator`: `PatchBuilder::oscillator(waveform~, freq~, phase?)` and shorthands (`sine`, `saw`, `square`, `triangle`) accept any `Signal[K]` for frequency and optional phase; static rate analysis prepares their phase step once per block, in `Double`, for `Constant` / `ControlRate` frequency inputs, with or without `phase` and also inside a feedback loop, and per sample, in `Float` (`freq · (1 / sample_rate)`, then `PhaseStep::from_float_turns`), for `AudioRate` frequency inputs; a phase input is read every sample
 - `Noise`
 - `SamplePlayer`
 - `Adsr`
@@ -832,8 +831,7 @@ Current settable-parameter matrix:
 | Node kind | Settable params | Notes |
 |-----------|-----------------|-------|
 | `Constant` | `Value` | Finite values only |
-| `Oscillator` | `Frequency` | Finite frequency values only |
-| `Oscillator` (FM mode) | none | FM mode: frequency comes from input buffer, no runtime freq param |
+| `Oscillator` | none | The frequency is an input: a bound one is the `Value` of its `Param` node |
 | `Noise` | none | No runtime seed update yet |
 | `SamplePlayer` | `Sample`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite, nonnegative and at most 2³¹ − 1 samples at the compile-time sample rate (rounded up to whole samples); sustain is in `[0, 1]`. Parameter changes preserve the level and go on at the new lengths for the share of the stage left (a sustain level that leaves a decay nothing to cover is taken at once); note-on applies settings before opening the gate. |

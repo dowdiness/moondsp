@@ -1,7 +1,7 @@
 ///|
 priv enum ParamNodeShape {
   PConstant
-  POscillatorFrom
+  POscillator
   PNoise
   PEnvelopeGain
   PPan
@@ -108,7 +108,7 @@ fn param_cases() -> Array[ParamCase] {
       stereo: false,
       gated: false,
       params: [],
-      shape: POscillatorFrom,
+      shape: POscillator,
     },
     { kind: Noise, stereo: false, gated: false, params: [], shape: PNoise, },
     {
@@ -263,7 +263,7 @@ fn[K] build_mono_param_node(
           p.param(key, default=value(Value), unit~, scale~)
         None => p.constant(value(Value))
       }
-    POscillatorFrom => p.oscillator(src, waveform=Sine)
+    POscillator => p.oscillator(src, waveform=Sine)
     PNoise => p.noise(seed=3U)
     PEnvelopeGain => src.shaped_by(src, level=s(Gain))
     PAdsr =>

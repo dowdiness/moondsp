@@ -449,7 +449,7 @@ fn materialize_indexed_node(
     Constant(value) => @model.DspNode::constant(value)
     Param(default) => @model.DspNode::param(default)
     Oscillator(freq_id, waveform, phase_id) =>
-      @model.DspNode::oscillator_from(
+      @model.DspNode::oscillator(
         dense[freq_id],
         waveform,
         phase?=phase_id.map(id => dense[id]),

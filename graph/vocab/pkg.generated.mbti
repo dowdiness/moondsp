@@ -59,7 +59,6 @@ pub(all) enum NodeKind {
 #derive(Eq, @debug.Debug)
 pub(all) enum NodeParam {
   Value
-  Frequency
   Gain
   Position
   Threshold

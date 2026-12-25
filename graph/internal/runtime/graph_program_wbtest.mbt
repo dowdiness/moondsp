@@ -25,7 +25,7 @@ test "program instances own parameters reset and oscillator history" {
   let program = build_graph_program(
     [
       DspNode::constant(440.0),
-      DspNode::oscillator_from(0, @dsp.Waveform::Sine),
+      DspNode::oscillator(0, @dsp.Waveform::Sine),
       DspNode::output(1),
     ],
     context,
@@ -115,7 +115,7 @@ fn RenderGen::cyclic_graph(self : RenderGen) -> Array[DspNode[Int32]] {
       1 => DspNode::mix(any(), any())
       2 => DspNode::mul(any(), any())
       3 => DspNode::envelope_gain(input=any(), envelope=any(), level=0.5)
-      4 => DspNode::oscillator_from(any(), @dsp.Waveform::Sine, phase=any())
+      4 => DspNode::oscillator(any(), @dsp.Waveform::Sine, phase=any())
       _ =>
         DspNode::delay(
           input=any(),
