@@ -44,10 +44,12 @@ jobs:
             shards: 2
             label: native 1/2
             check_examples: true
+            exclude_cli_render: true
           - target: native
             shard: 2
             shards: 2
             label: native 2/2
+            exclude_cli_render: true
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -75,7 +77,16 @@ jobs:
         run: moon test --target ${{ matrix.target }}
       - name: Run sharded test suite
         if: matrix.shards > 1
-        run: python3 scripts/ci-moon-test-shard.py --target ${{ matrix.target }} --shard ${{ matrix.shard }} --shards ${{ matrix.shards }}
+        run: |
+          extra_args=()
+          if [[ "${{ matrix.exclude_cli_render }}" == "true" ]]; then
+            extra_args+=(--exclude dowdiness/moondsp/cli/render)
+          fi
+          python3 scripts/ci-moon-test-shard.py \
+            --target ${{ matrix.target }} \
+            --shard ${{ matrix.shard }} \
+            --shards ${{ matrix.shards }} \
+            "${extra_args[@]}"
       - name: Compare compiled scores with the shipped Mini examples
         if: matrix.check_examples
         run: bash scripts/score_admission/check-examples.sh --target ${{ matrix.target }}
@@ -92,12 +103,50 @@ jobs:
           scripts/score_admission/check-kernel.sh
           scripts/score_admission/check-arena.sh
 
+  native-render-test:
+    name: test (native cli/render)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MOON_SEPARATE_COMPILATION: '1'
+      MOON_CI_CC_OPT: '-O1'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: moon-ccache-native-render-${{ env.MOONBIT_TOOLCHAIN }}
+      - name: Set up MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$MOONBIT_TOOLCHAIN"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Fetch dependencies
+        run: moon update
+      - name: Cache MoonBit build artifacts
+        uses: actions/cache@v4
+        with:
+          path: _build/native
+          key: moon-build-${{ runner.os }}-native-render-${{ env.MOONBIT_TOOLCHAIN }}-${{ github.sha }}
+          restore-keys: |
+            moon-build-${{ runner.os }}-native-render-${{ env.MOONBIT_TOOLCHAIN }}-
+      - name: Run cli/render native tests (release + -O1)
+        env:
+          MOON_CC_WRAPPER: ${{ github.workspace }}/scripts/ci-moon-cc-wrapper.sh
+        run: moon test --target native --release -p dowdiness/moondsp/cli/render
+
   native-cli:
     name: native-cli
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      MOON_SEPARATE_COMPILATION: '1'
+      MOON_CI_CC_OPT: '-O1'
     steps:
       - uses: actions/checkout@v5
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: moon-ccache-native-cli-${{ env.MOONBIT_TOOLCHAIN }}
       - name: Set up MoonBit
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$MOONBIT_TOOLCHAIN"
@@ -112,8 +161,12 @@ jobs:
           restore-keys: |
             moon-cli-${{ runner.os }}-native-${{ env.MOONBIT_TOOLCHAIN }}-
       - name: Build native release CLI
+        env:
+          MOON_CC_WRAPPER: ${{ github.workspace }}/scripts/ci-moon-cc-wrapper.sh
         run: moon build --target native --release cmd/main
       - name: Run the command line's cram tests
+        env:
+          MOON_CC_WRAPPER: ${{ github.workspace }}/scripts/ci-moon-cc-wrapper.sh
         run: moon cram test --release tests/cram
       - name: Check sample exports, playback and reopening
         run: |

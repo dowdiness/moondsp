@@ -13,6 +13,7 @@ def main() -> int:
     parser.add_argument("--target", required=True, help="MoonBit target backend (e.g. js, native, wasm-gc)")
     parser.add_argument("--shard", type=int, required=True, help="1-based shard index")
     parser.add_argument("--shards", type=int, required=True, help="Total number of shards")
+    parser.add_argument("--exclude", action="append", default=[], help="Package FQN to exclude from sharding")
     parser.add_argument("--dry-run", action="store_true", help="Print selected packages without running tests")
     args, extra = parser.parse_known_args()
 
@@ -22,10 +23,11 @@ def main() -> int:
     outline_cmd = ["moon", "test", "--target", args.target, "--outline", *extra]
     outline = subprocess.check_output(outline_cmd, text=True)
 
+    excluded = set(args.exclude)
     counts: Counter[str] = Counter()
     for line in outline.splitlines():
         m = re.match(r"^\s*\d+\.\s+(\S+)\s+", line)
-        if m:
+        if m and m.group(1) not in excluded:
             counts[m.group(1)] += 1
 
     if not counts:
