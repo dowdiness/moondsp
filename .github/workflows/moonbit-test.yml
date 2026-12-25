@@ -12,9 +12,35 @@ concurrency:
 
 env:
   NEW_MOON_MOD: '0'
-  MOONBIT_TOOLCHAIN: '1.0.0-rc2+ca74ebe6d'
 
 jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-moonbit
+      - name: Check all targets without warnings
+        run: moon check --target all --deny-warn
+
+  allocations:
+    name: allocations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: ./.github/actions/setup-moonbit
+      - name: Check that rendering does not allocate
+        run: |
+          scripts/check-render-allocations.sh
+          scripts/score_admission/check-boundary.sh
+          scripts/score_admission/check-kernel.sh
+          scripts/score_admission/check-arena.sh
+
   test:
     name: test (${{ matrix.label }})
     runs-on: ubuntu-latest
@@ -27,8 +53,6 @@ jobs:
             shard: 1
             shards: 2
             label: js 1/2
-            check_all: true
-            check_examples: true
           - target: js
             shard: 2
             shards: 2
@@ -37,102 +61,40 @@ jobs:
             shard: 1
             shards: 1
             label: wasm-gc
-            check_examples: true
-            check_allocations: true
           - target: native
             shard: 1
             shards: 2
             label: native 1/2
-            check_examples: true
-            exclude_cli_render: true
+            mode: --release
           - target: native
             shard: 2
             shards: 2
             label: native 2/2
-            exclude_cli_render: true
+            mode: --release
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
+        if: matrix.target == 'js'
         with:
           node-version: '22'
-      - name: Set up MoonBit
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$MOONBIT_TOOLCHAIN"
-          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Fetch dependencies
-        run: moon update
-      - name: Cache MoonBit build artifacts
-        uses: actions/cache@v4
+      - uses: hendrikmuhs/ccache-action@v1.2
+        if: matrix.target == 'native'
         with:
-          path: _build/${{ matrix.target }}
-          key: moon-build-${{ runner.os }}-${{ matrix.target }}-${{ env.MOONBIT_TOOLCHAIN }}-s${{ matrix.shard }}-${{ github.sha }}
-          restore-keys: |
-            moon-build-${{ runner.os }}-${{ matrix.target }}-${{ env.MOONBIT_TOOLCHAIN }}-s${{ matrix.shard }}-
-            moon-build-${{ runner.os }}-${{ matrix.target }}-${{ env.MOONBIT_TOOLCHAIN }}-
-      - name: Check all targets without warnings
-        if: matrix.check_all
-        run: moon check --target all --deny-warn
-      - name: Run full test suite
-        if: matrix.shards == 1
-        run: moon test --target ${{ matrix.target }}
-      - name: Run sharded test suite
-        if: matrix.shards > 1
+          key: moon-ccache-native-test-${{ matrix.shard }}
+      - uses: ./.github/actions/setup-moonbit
+      - name: Run test suite
+        env:
+          MOON_SEPARATE_COMPILATION: ${{ matrix.target == 'native' && '1' || '' }}
+          MOON_CC_WRAPPER: ${{ matrix.target == 'native' && format('{0}/scripts/ci-moon-cc-wrapper.sh', github.workspace) || '' }}
         run: |
-          extra_args=()
-          if [[ "${{ matrix.exclude_cli_render }}" == "true" ]]; then
-            extra_args+=(--exclude dowdiness/moondsp/cli/render)
-          fi
           python3 scripts/ci-moon-test-shard.py \
             --target ${{ matrix.target }} \
             --shard ${{ matrix.shard }} \
             --shards ${{ matrix.shards }} \
-            "${extra_args[@]}"
+            ${{ matrix.mode }}
       - name: Compare compiled scores with the shipped Mini examples
-        if: matrix.check_examples
+        if: matrix.shard == 1
         run: bash scripts/score_admission/check-examples.sh --target ${{ matrix.target }}
-      - name: Set up Node for the allocation check
-        if: matrix.check_allocations
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26'
-      - name: Check that rendering does not allocate
-        if: matrix.check_allocations
-        run: |
-          scripts/check-render-allocations.sh
-          scripts/score_admission/check-boundary.sh
-          scripts/score_admission/check-kernel.sh
-          scripts/score_admission/check-arena.sh
-
-  native-render-test:
-    name: test (native cli/render)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      MOON_SEPARATE_COMPILATION: '1'
-      MOON_CI_CC_OPT: '-O1'
-    steps:
-      - uses: actions/checkout@v5
-      - name: Set up ccache
-        uses: hendrikmuhs/ccache-action@v1.2
-        with:
-          key: moon-ccache-native-render-${{ env.MOONBIT_TOOLCHAIN }}
-      - name: Set up MoonBit
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$MOONBIT_TOOLCHAIN"
-          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Fetch dependencies
-        run: moon update
-      - name: Cache MoonBit build artifacts
-        uses: actions/cache@v4
-        with:
-          path: _build/native
-          key: moon-build-${{ runner.os }}-native-render-${{ env.MOONBIT_TOOLCHAIN }}-${{ github.sha }}
-          restore-keys: |
-            moon-build-${{ runner.os }}-native-render-${{ env.MOONBIT_TOOLCHAIN }}-
-      - name: Run cli/render native tests (release + -O1)
-        env:
-          MOON_CC_WRAPPER: ${{ github.workspace }}/scripts/ci-moon-cc-wrapper.sh
-        run: moon test --target native --release -p dowdiness/moondsp/cli/render
 
   native-cli:
     name: native-cli
@@ -140,26 +102,12 @@ jobs:
     timeout-minutes: 10
     env:
       MOON_SEPARATE_COMPILATION: '1'
-      MOON_CI_CC_OPT: '-O1'
     steps:
       - uses: actions/checkout@v5
-      - name: Set up ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+      - uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: moon-ccache-native-cli-${{ env.MOONBIT_TOOLCHAIN }}
-      - name: Set up MoonBit
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$MOONBIT_TOOLCHAIN"
-          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Fetch dependencies
-        run: moon update
-      - name: Cache native CLI build artifacts
-        uses: actions/cache@v4
-        with:
-          path: _build/native
-          key: moon-cli-${{ runner.os }}-native-${{ env.MOONBIT_TOOLCHAIN }}-${{ github.sha }}
-          restore-keys: |
-            moon-cli-${{ runner.os }}-native-${{ env.MOONBIT_TOOLCHAIN }}-
+          key: moon-ccache-native-cli
+      - uses: ./.github/actions/setup-moonbit
       - name: Build native release CLI
         env:
           MOON_CC_WRAPPER: ${{ github.workspace }}/scripts/ci-moon-cc-wrapper.sh
