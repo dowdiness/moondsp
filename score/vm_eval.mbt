@@ -424,10 +424,14 @@ fn apply_control_value(
     } else {
       event.control_values[slot.0] = value
       event.control_mask = event.control_mask.insert(slot)
+      event.control_slots[event.control_count] = slot
+      event.control_count += 1
     }
   } else if !event.control_mask.has(slot) {
     event.control_values[slot.0] = value
     event.control_mask = event.control_mask.insert(slot)
+    event.control_slots[event.control_count] = slot
+    event.control_count += 1
   }
 }
 
@@ -643,6 +647,7 @@ fn ScoreVM::emit_sound_events(
       event.reversed = reversed
       event.atom = atom
       event.control_mask = ControlMask::empty()
+      event.control_count = 0
       event.reference_count = 0
       self.apply_control_range(
         program,
@@ -753,6 +758,7 @@ fn ScoreVM::emit_sliced_events(
         event.reversed = reversed
         event.atom = body_event.atom
         event.control_mask = ControlMask::empty()
+        event.control_count = 0
         event.reference_count = 0
         // Evaluate outer controls -> Slice Begin/End -> inner body controls
         // in exact outer-to-inner nesting order at `part.start`.
@@ -1349,13 +1355,12 @@ fn ScoreVM::eval_stack(
 ///|
 /// Hot-path query into a pre-allocated `EventBuffer`: zero recursion, zero
 /// bottom-up rewrites, and zero Native C heap allocations.
-#internal(score_compilation)
 pub fn ScoreVM::query(
   self : ScoreVM,
   program : ScoreProgram,
   during~ : @time.Span,
   into~ : EventBuffer,
-) -> Int32 raise VmQueryError {
+) -> Unit raise VmQueryError {
   into.count = 0
   into.truncated = false
   self.frames.clear()
@@ -1364,7 +1369,7 @@ pub fn ScoreVM::query(
   self.voice_trail.clear()
   self.reference_trail.clear()
   self.slice_trail.clear()
-  guard !during.is_empty() else { return 0 }
+  guard !during.is_empty() else { return }
   let unit = @time.Rational::one()
   match program.mode {
     Loop(root) => {
@@ -1379,7 +1384,7 @@ pub fn ScoreVM::query(
       self.eval_stack(program, 0, into)
     }
     Song(sections, duration, repeat) => {
-      guard duration.is_positive() else { return 0 }
+      guard duration.is_positive() else { return }
       let first_pass = if repeat {
         checked_div(during.start, duration).floor()
       } else {
@@ -1433,26 +1438,25 @@ pub fn ScoreVM::query(
       }
     }
   }
-  into.count
 }
 
 ///|
 /// Convenience query returning materialized `EvaluatedEvent`s, automatically
-/// growing the output buffer when `capacity` is exceeded.
-#internal(score_compilation)
+/// growing the output buffer when needed.
 pub fn ScoreVM::events(
   self : ScoreVM,
   program : ScoreProgram,
-  during~ : @time.Span,
-  capacity~ : Int32 = 256,
+  during~ : @time.Span = @time.Span::cycles(0, 1),
 ) -> Array[EvaluatedEvent] raise VmQueryError {
-  let mut buffer_capacity = if capacity > 0 { capacity } else { 1 }
+  let mut buffer_capacity = 256
   let max_capacity = 65536
   for ;; {
     let buffer = EventBuffer(capacity=buffer_capacity)
-    let count = self.query(program, during~, into=buffer)
+    self.query(program, during~, into=buffer)
     if !buffer.is_truncated() {
-      return Array::makei(count, index => buffer.events[index].to_event(program))
+      return Array::makei(buffer.length(), index => {
+        buffer.events[index].to_event(program)
+      })
     }
     if buffer_capacity >= max_capacity {
       raise BudgetExceeded

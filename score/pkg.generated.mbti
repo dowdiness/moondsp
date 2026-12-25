@@ -12,20 +12,6 @@ import {
 }
 
 // Values
-pub const MAX_VM_CONTROLS : Int32 = 24
-
-pub const MAX_VM_CONTROL_DEPTH : Int32 = 32
-
-pub const MAX_VM_DEGRADE_DEPTH : Int32 = 16
-
-pub const MAX_VM_FRAMES : Int32 = 256
-
-pub const MAX_VM_POINT_MATCHES : Int32 = 64
-
-pub const MAX_VM_REFERENCE_DEPTH : Int32 = 8
-
-pub const MAX_VM_VOICE_DEPTH : Int32 = 16
-
 pub fn note(Double) -> Pattern
 
 pub fn play(@sound.Sound, pitch? : Double) -> Pattern
@@ -49,8 +35,8 @@ pub(all) suberror VmCompileError {
   ControlLimitExceeded(Int32)
   DegradeDepthExceeded(Int32)
   VoiceDepthExceeded(Int32)
-  ControlLayerDepthExceeded(Int32)
-  RefDepthExceeded(Int32)
+  ControlDepthExceeded(Int32)
+  ReferenceDepthExceeded(Int32)
   StackDepthExceeded(Int32)
 }
 pub impl Show for VmCompileError
@@ -66,15 +52,16 @@ pub impl Show for VmQueryError
 pub struct BufferedEvent {
   // private fields
 }
-pub fn BufferedEvent::atom_index(Self) -> Int32
-pub fn BufferedEvent::control_mask(Self) -> UInt32
+pub fn BufferedEvent::atom(Self, ScoreProgram) -> @identity.SourceAtomId?
+pub fn BufferedEvent::control_count(Self) -> Int32
+pub fn BufferedEvent::control_key(Self, ScoreProgram, Int32) -> @control.Control
 pub fn BufferedEvent::control_value(Self, Int32) -> Double
 pub fn BufferedEvent::is_reversed(Self) -> Bool
 pub fn BufferedEvent::part(Self) -> @time.Span
 pub fn BufferedEvent::pitch(Self) -> Double
+pub fn BufferedEvent::reference(Self, ScoreProgram, Int32) -> ReferenceAnchor
 pub fn BufferedEvent::reference_count(Self) -> Int32
-pub fn BufferedEvent::reference_index(Self, Int32) -> Int32
-pub fn BufferedEvent::sound_index(Self) -> Int32
+pub fn BufferedEvent::sound(Self, ScoreProgram) -> @sound.Sound
 pub fn BufferedEvent::to_event(Self, ScoreProgram) -> EvaluatedEvent
 pub fn BufferedEvent::whole(Self) -> @time.Span
 
@@ -103,6 +90,7 @@ pub fn EventBuffer::is_truncated(Self) -> Bool
 pub fn EventBuffer::length(Self) -> Int32
 
 type Pattern
+pub fn Pattern::compile(Self) -> ScoreProgram raise VmCompileError
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::events(Self, during? : @time.Span) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
@@ -203,24 +191,21 @@ pub fn ScoreEvent::ScoreEvent(@sound.Note) -> Self
 pub impl @pattern.WithControls for ScoreEvent
 
 pub struct ScoreProgram {
-  sounds : ReadOnlyArray[@sound.Sound]
-  control_keys : ReadOnlyArray[@control.Control]
   buses : ReadOnlyArray[SignalBus]
-  atoms : ReadOnlyArray[@identity.SourceAtomId]
-  references : ReadOnlyArray[ReferenceAnchor]
   instruction_count : Int32
   static_cost_per_cycle : Int64
   // private fields
 }
-pub fn ScoreProgram::compile(PatternExpr, anchors? : SourceAnchors) -> Self raise VmCompileError
-pub fn ScoreProgram::compile_song(ArrayView[SongSection], @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self raise VmCompileError
+pub fn ScoreProgram::compile(Pattern) -> Self raise VmCompileError
+pub fn ScoreProgram::compile_expr(PatternExpr, anchors? : SourceAnchors) -> Self raise VmCompileError
+pub fn ScoreProgram::compile_song(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self raise VmCompileError
 
 pub struct ScoreVM {
   // private fields
 }
 pub fn ScoreVM::ScoreVM() -> Self
-pub fn ScoreVM::events(Self, ScoreProgram, during~ : @time.Span, capacity? : Int32) -> Array[EvaluatedEvent] raise VmQueryError
-pub fn ScoreVM::query(Self, ScoreProgram, during~ : @time.Span, into~ : EventBuffer) -> Int32 raise VmQueryError
+pub fn ScoreVM::events(Self, ScoreProgram, during? : @time.Span) -> Array[EvaluatedEvent] raise VmQueryError
+pub fn ScoreVM::query(Self, ScoreProgram, during~ : @time.Span, into~ : EventBuffer) -> Unit raise VmQueryError
 
 pub struct SignalBus {
   shape : SignalShape
@@ -250,9 +235,10 @@ pub struct SongSection {
   start : @time.Rational
   end : @time.Rational
   rate : @pattern.TimeScale
-  root : PatternExpr
+  // private fields
 }
-pub fn SongSection::SongSection(start~ : @time.Rational, end~ : @time.Rational, rate? : @pattern.TimeScale, root~ : PatternExpr) -> Self
+pub fn SongSection::SongSection(start~ : @time.Rational, end~ : @time.Rational, rate? : @pattern.TimeScale, pattern~ : Pattern) -> Self
+pub fn SongSection::from_expr(start~ : @time.Rational, end~ : @time.Rational, rate? : @pattern.TimeScale, root~ : PatternExpr) -> Self
 
 pub struct SourceAnchors {
   // private fields

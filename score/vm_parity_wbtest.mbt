@@ -34,9 +34,9 @@ fn assert_vm_parity(
   label~ : String = "parity",
 ) -> Unit raise {
   let expected = expr.to_snapshot().query(span)
-  let prog = ScoreProgram::compile(expr)
+  let prog = ScoreProgram::compile_expr(expr)
   let vm = ScoreVM()
-  let actual = vm.events(prog, during=span, capacity=1024)
+  let actual = vm.events(prog, during=span)
   if actual.length() != expected.length() {
     fail(
       "\{label}: event count mismatch: actual=\{actual.length()}, expected=\{expected.length()}",
@@ -507,7 +507,7 @@ test "ScoreVM: SourceAnchors, Reference, and Song placement" {
   )
   anchors.attach_signal(modulated, signal_atom)
 
-  let prog = ScoreProgram::compile(modulated, anchors~)
+  let prog = ScoreProgram::compile_expr(modulated, anchors~)
   let vm = ScoreVM()
   let events = vm.events(prog, during=span_cycles(0, 1))
   assert_eq(events.length(), 3)
@@ -526,20 +526,20 @@ test "ScoreVM: SourceAnchors, Reference, and Song placement" {
   let sec_b = seq_expr([play_expr("sd"), play_expr("hh")])
   let song_prog = ScoreProgram::compile_song(
     [
-      SongSection(
+      SongSection::from_expr(
         start=@time.Rational::zero(),
         end=@time.Rational::from_int(2),
         rate=ts(1L, 1L),
         root=sec_a,
       ),
-      SongSection(
+      SongSection::from_expr(
         start=@time.Rational::from_int(2),
         end=@time.Rational::from_int(4),
         rate=ts(2L, 1L),
         root=sec_b,
       ),
     ],
-    @time.Rational::from_int(4),
+    duration=@time.Rational::from_int(4),
     repeat=true,
   )
   let song_events = vm.events(song_prog, during=span_cycles(0, 6))
@@ -559,7 +559,7 @@ test "ScoreVM: compile-time budget verification and static_cost_per_cycle" {
     expr = PatternExpr(Combine(Degrade(expr, p, Some(i))))
   }
   let mut got_err : VmCompileError? = None
-  ignore(ScoreProgram::compile(expr)) catch {
+  ignore(ScoreProgram::compile_expr(expr)) catch {
     err => got_err = Some(err)
   }
   assert_eq(got_err, Some(DegradeDepthExceeded(MAX_VM_DEGRADE_DEPTH + 1)))
@@ -576,7 +576,7 @@ test "ScoreVM: compile-time budget verification and static_cost_per_cycle" {
       ),
     ),
   )
-  let prog = ScoreProgram::compile(cost_expr)
+  let prog = ScoreProgram::compile_expr(cost_expr)
   assert_eq(prog.static_cost_per_cycle, 6)
 }
 
@@ -643,19 +643,17 @@ test "ScoreVM: EventBuffer reports truncation instead of silently dropping event
     play_expr("hh"),
     play_expr("cp"),
   ])
-  let prog = ScoreProgram::compile(seq)
+  let prog = ScoreProgram::compile_expr(seq)
   let vm = ScoreVM()
 
   let small = EventBuffer(capacity=2)
-  let n_small = vm.query(prog, during=span_cycles(0, 1), into=small)
-  assert_eq(n_small, 2)
+  vm.query(prog, during=span_cycles(0, 1), into=small)
   assert_eq(small.length(), 2)
   assert_eq(small.capacity(), 2)
   assert_true(small.is_truncated())
 
   let enough = EventBuffer(capacity=8)
-  let n_enough = vm.query(prog, during=span_cycles(0, 1), into=enough)
-  assert_eq(n_enough, 4)
+  vm.query(prog, during=span_cycles(0, 1), into=enough)
   assert_eq(enough.length(), 4)
   assert_false(enough.is_truncated())
 }
@@ -677,11 +675,11 @@ test "ScoreVM: multi-cycle query and high Fast stay within O(depth) stack" {
       ),
     ),
   )
-  let prog = ScoreProgram::compile(fast_seq)
+  let prog = ScoreProgram::compile_expr(fast_seq)
   let vm = ScoreVM()
   let buf = EventBuffer(capacity=1024)
-  let n = vm.query(prog, during=span_cycles(0, 8), into=buf)
-  assert_eq(n, 1024)
+  vm.query(prog, during=span_cycles(0, 8), into=buf)
+  assert_eq(buf.length(), 1024)
   assert_false(buf.is_truncated())
 
   // query_events auto-grows beyond default capacity (256) without silent drop.
@@ -712,7 +710,7 @@ test "ScoreVM: Degrade inside discrete ModulateControl respects survival" {
   let span = span_cycles(0, 4)
 
   // p = 0.0 -> all 16 events receive modulated Gain
-  let p0 = ScoreProgram::compile(
+  let p0 = ScoreProgram::compile_expr(
     PatternExpr(
       ModulateControl(
         base,
@@ -728,7 +726,7 @@ test "ScoreVM: Degrade inside discrete ModulateControl respects survival" {
   }
 
   // p = 1.0 -> all 16 events have Gain dropped
-  let p1 = ScoreProgram::compile(
+  let p1 = ScoreProgram::compile_expr(
     PatternExpr(
       ModulateControl(
         base,
@@ -744,7 +742,7 @@ test "ScoreVM: Degrade inside discrete ModulateControl respects survival" {
   }
 
   // p = 0.5 -> strictly partial survival
-  let p5 = ScoreProgram::compile(
+  let p5 = ScoreProgram::compile_expr(
     PatternExpr(
       ModulateControl(
         base,
@@ -1084,7 +1082,7 @@ fn assert_vm_parity_multiset(
       let ev = item.event()
       canonical_event_row(ev.whole.unwrap(), ev.part, ev.value)
     })
-  let prog = ScoreProgram::compile(expr)
+  let prog = ScoreProgram::compile_expr(expr)
   let actual = ScoreVM()
     .events(prog, during=span)
     .map(ev => canonical_event_row(ev.whole, ev.part, ev.value))
@@ -1124,7 +1122,7 @@ test "ScoreVM: DAG memoization, extended budgets, and worst-case static cost" {
       Combine(Every(shared, revd, @time.CycleCount::CycleCount(2))),
     )
   }
-  let dag_prog = ScoreProgram::compile(shared)
+  let dag_prog = ScoreProgram::compile_expr(shared)
   assert_true(dag_prog.instruction_count < 64)
 
   // 2. Extended budgets: scramble(128), 9x degradeBy, 5x Instruments, 9x ModulateControl
@@ -1136,7 +1134,7 @@ test "ScoreVM: DAG memoization, extended budgets, and worst-case static cost" {
       ),
     ),
   )
-  let sc_prog = ScoreProgram::compile(sc128)
+  let sc_prog = ScoreProgram::compile_expr(sc128)
   assert_eq(sc_prog.static_cost_per_cycle, 128)
 
   let mut deg9 = play_expr("bd")
@@ -1145,13 +1143,13 @@ test "ScoreVM: DAG memoization, extended budgets, and worst-case static cost" {
       Combine(Degrade(deg9, @pattern.Probability(0.25), Some(i))),
     )
   }
-  ignore(ScoreProgram::compile(deg9))
+  ignore(ScoreProgram::compile_expr(deg9))
 
   let mut inst5 = play_expr("bd")
   for _ in 0..<5 {
     inst5 = PatternExpr(Instruments(inst5, Leaf(sound_by_name("cp"))))
   }
-  ignore(ScoreProgram::compile(inst5))
+  ignore(ScoreProgram::compile_expr(inst5))
 
   let mut mod9 = play_expr("bd")
   let pair : PatternTree[ControlInput] = Combine(
@@ -1160,7 +1158,7 @@ test "ScoreVM: DAG memoization, extended budgets, and worst-case static cost" {
   for _ in 0..<9 {
     mod9 = PatternExpr(ModulateControl(mod9, pair, Common(Gain)))
   }
-  ignore(ScoreProgram::compile(mod9))
+  ignore(ScoreProgram::compile_expr(mod9))
 
   // 3. static_cost_per_cycle accounts for Scramble slots and Song section rate
   let sc4 = PatternExpr(
@@ -1171,11 +1169,11 @@ test "ScoreVM: DAG memoization, extended budgets, and worst-case static cost" {
       ),
     ),
   )
-  assert_eq(ScoreProgram::compile(sc4).static_cost_per_cycle, 4)
+  assert_eq(ScoreProgram::compile_expr(sc4).static_cost_per_cycle, 4)
 
   let song_rate4 = ScoreProgram::compile_song(
     [
-      SongSection(
+      SongSection::from_expr(
         start=@time.Rational::zero(),
         end=@time.Rational::from_int(1),
         rate=ts(4L, 1L),
@@ -1187,7 +1185,7 @@ test "ScoreVM: DAG memoization, extended budgets, and worst-case static cost" {
         ]),
       ),
     ],
-    @time.Rational::from_int(1),
+    duration=@time.Rational::from_int(1),
   )
   assert_eq(song_rate4.static_cost_per_cycle, 16)
 }

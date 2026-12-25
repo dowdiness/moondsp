@@ -774,14 +774,14 @@ fn probe_score_vm() -> Double {
   )
   let prog = @score.ScoreProgram::compile_song(
     [
-      @score.SongSection(
+      @score.SongSection::from_expr(
         start=@time.Rational::zero(),
         end=@time.Rational::from_int(2),
         rate=@pattern.TimeScale::unit(),
         root=combined,
       ),
     ],
-    @time.Rational::from_int(2),
+    duration=@time.Rational::from_int(2),
     repeat=true,
   ) catch {
     _ => abort("compile")
@@ -793,15 +793,15 @@ fn probe_score_vm() -> Double {
     let start = @time.Rational(i.to_int64(), 4L)
     let end = @time.Rational((i + 1).to_int64(), 4L)
     let span = @time.Span(start, end)
-    let n = vm.query(prog, during=span, into=buf) catch { _ => 0 }
-    for j in 0..<n {
-      let row = buf[j]
-      sum = sum + row.pitch() + row.whole().start.to_double()
-      let mut cm = row.control_mask()
-      while cm != 0U {
-        let slot = cm.ctz()
-        sum = sum + row.control_value(slot)
-        cm = cm & (cm - 1U)
+    vm.query(prog, during=span, into=buf) catch {
+      _ => ()
+    }
+    for j in 0..<buf.length() {
+      let event = buf[j]
+      sum = sum + event.pitch() + event.whole().start.to_double()
+      for c in 0..<event.control_count() {
+        ignore(event.control_key(prog, c))
+        sum = sum + event.control_value(c)
       }
     }
   }

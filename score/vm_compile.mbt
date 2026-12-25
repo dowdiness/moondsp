@@ -674,10 +674,10 @@ fn ScoreCompiler::verify_and_cost(
       raise VoiceDepthExceeded(budget.voices)
     }
     if budget.controls > MAX_VM_CONTROL_DEPTH {
-      raise ControlLayerDepthExceeded(budget.controls)
+      raise ControlDepthExceeded(budget.controls)
     }
     if budget.references > MAX_VM_REFERENCE_DEPTH {
-      raise RefDepthExceeded(budget.references)
+      raise ReferenceDepthExceeded(budget.references)
     }
     if budget.stack > MAX_VM_FRAMES {
       raise StackDepthExceeded(budget.stack)
@@ -823,9 +823,23 @@ fn ScoreCompiler::finish(
 }
 
 ///|
+/// Compile a `Pattern` into a flat, statically verified `ScoreProgram` for `ScoreVM`.
+pub fn ScoreProgram::compile(
+  pattern : Pattern,
+) -> ScoreProgram raise VmCompileError {
+  ScoreProgram::compile_expr(pattern.expr())
+}
+
+///|
+/// Compile this pattern into a `ScoreProgram` for `ScoreVM`.
+pub fn Pattern::compile(self : Pattern) -> ScoreProgram raise VmCompileError {
+  ScoreProgram::compile_expr(self.expr())
+}
+
+///|
 /// Compile a `PatternExpr` into a flat, statically verified `ScoreProgram`.
 #internal(score_compilation)
-pub fn ScoreProgram::compile(
+pub fn ScoreProgram::compile_expr(
   expr : PatternExpr,
   anchors? : SourceAnchors,
 ) -> ScoreProgram raise VmCompileError {
@@ -839,10 +853,9 @@ pub fn ScoreProgram::compile(
 
 ///|
 /// Compile a multi-section song arrangement into a single flat `ScoreProgram`.
-#internal(score_compilation)
 pub fn ScoreProgram::compile_song(
   sections : ArrayView[SongSection],
-  duration : @time.Rational,
+  duration~ : @time.Rational,
   repeat~ : Bool = false,
   anchors? : SourceAnchors,
 ) -> ScoreProgram raise VmCompileError {

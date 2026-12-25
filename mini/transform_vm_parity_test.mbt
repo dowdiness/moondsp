@@ -21,15 +21,16 @@ fn vm_parity_row(
 ///|
 /// `ScoreVM` and `PatternExpr::to_snapshot` agree on `source` in `span`.
 fn assert_vm_matches(source : String, span : @time.Span) -> Unit raise {
-  let expr = @mini.parse(source).expr()
-  let expected = expr
+  let pattern = @mini.parse(source)
+  let expected = pattern
+    .expr()
     .to_snapshot()
     .query(span)
     .map(item => {
       let event = item.event()
       vm_parity_row(event.whole.unwrap(), event.part, event.value)
     })
-  let program = @score.ScoreProgram::compile(expr)
+  let program = pattern.compile()
   let actual = @score.ScoreVM()
     .events(program, during=span)
     .map(event => vm_parity_row(event.whole, event.part, event.value))

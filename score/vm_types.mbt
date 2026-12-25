@@ -19,32 +19,25 @@
 ///   `ScoreVM::query`.
 
 ///|
-#internal(score_compilation)
-pub const MAX_VM_FRAMES : Int32 = 256
+const MAX_VM_FRAMES : Int32 = 256
 
 ///|
-#internal(score_compilation)
-pub const MAX_VM_CONTROLS : Int32 = 24
+const MAX_VM_CONTROLS : Int32 = 24
 
 ///|
-#internal(score_compilation)
-pub const MAX_VM_DEGRADE_DEPTH : Int32 = 16
+const MAX_VM_DEGRADE_DEPTH : Int32 = 16
 
 ///|
-#internal(score_compilation)
-pub const MAX_VM_VOICE_DEPTH : Int32 = 16
+const MAX_VM_VOICE_DEPTH : Int32 = 16
 
 ///|
-#internal(score_compilation)
-pub const MAX_VM_CONTROL_DEPTH : Int32 = 32
+const MAX_VM_CONTROL_DEPTH : Int32 = 32
 
 ///|
-#internal(score_compilation)
-pub const MAX_VM_REFERENCE_DEPTH : Int32 = 8
+const MAX_VM_REFERENCE_DEPTH : Int32 = 8
 
 ///|
-#internal(score_compilation)
-pub const MAX_VM_POINT_MATCHES : Int32 = 64
+const MAX_VM_POINT_MATCHES : Int32 = 64
 
 ///|
 const CONTROL_TRAIL_CAPACITY : Int32 = 128
@@ -339,7 +332,6 @@ fn QueryKind::flipped_point(self : QueryKind) -> QueryKind {
 }
 
 ///|
-#internal(score_compilation)
 #derive(Eq, Debug)
 pub(all) suberror VmQueryError {
   TimeOverflow
@@ -355,14 +347,13 @@ pub impl Show for VmQueryError with fn output(self, logger) {
 }
 
 ///|
-#internal(score_compilation)
 #derive(Eq, Debug)
 pub(all) suberror VmCompileError {
   ControlLimitExceeded(Int32)
   DegradeDepthExceeded(Int32)
   VoiceDepthExceeded(Int32)
-  ControlLayerDepthExceeded(Int32)
-  RefDepthExceeded(Int32)
+  ControlDepthExceeded(Int32)
+  ReferenceDepthExceeded(Int32)
   StackDepthExceeded(Int32)
 }
 
@@ -375,9 +366,9 @@ pub impl Show for VmCompileError with fn output(self, logger) {
       logger.write_string("VM degrade nesting limit exceeded (\{n})")
     VoiceDepthExceeded(n) =>
       logger.write_string("VM voice nesting limit exceeded (\{n})")
-    ControlLayerDepthExceeded(n) =>
-      logger.write_string("VM control layer nesting limit exceeded (\{n})")
-    RefDepthExceeded(n) =>
+    ControlDepthExceeded(n) =>
+      logger.write_string("VM control nesting limit exceeded (\{n})")
+    ReferenceDepthExceeded(n) =>
       logger.write_string("VM reference nesting limit exceeded (\{n})")
     StackDepthExceeded(n) =>
       logger.write_string("VM frame stack depth exceeded (\{n})")
@@ -424,7 +415,6 @@ priv enum Instruction {
 
 ///|
 /// A continuous or one-shot modulation bus compiled from `SignalShape`.
-#internal(score_compilation)
 pub struct SignalBus {
   shape : SignalShape
   low : Double
@@ -436,7 +426,6 @@ pub struct SignalBus {
 
 ///|
 /// Sample this modulation bus at exact musical time `time`.
-#internal(score_compilation)
 pub fn SignalBus::sample_at(
   self : SignalBus,
   time : @time.Rational,
@@ -458,7 +447,6 @@ pub fn SignalBus::sample_at(
 
 ///|
 /// Reference provenance entry recorded for `PatternExprKind::Reference`.
-#internal(score_compilation)
 pub struct ReferenceAnchor {
   node_id : @identity.PatternNodeId
   label : String?
@@ -467,17 +455,26 @@ pub struct ReferenceAnchor {
 
 ///|
 /// A single section placement for `ScoreProgram::compile_song`.
-#internal(score_compilation)
 pub struct SongSection {
   start : @time.Rational
   end : @time.Rational
   rate : @pattern.TimeScale
-  root : PatternExpr
+  priv root : PatternExpr
+}
+
+///|
+pub fn SongSection::SongSection(
+  start~ : @time.Rational,
+  end~ : @time.Rational,
+  rate~ : @pattern.TimeScale = @pattern.TimeScale::unit(),
+  pattern~ : Pattern,
+) -> SongSection {
+  { start, end, rate, root: pattern.expr(), }
 }
 
 ///|
 #internal(score_compilation)
-pub fn SongSection::SongSection(
+pub fn SongSection::from_expr(
   start~ : @time.Rational,
   end~ : @time.Rational,
   rate~ : @pattern.TimeScale = @pattern.TimeScale::unit(),
@@ -503,16 +500,15 @@ priv enum ProgramMode {
 
 ///|
 /// Immutable compiled score bytecode program executed by `ScoreVM`.
-#internal(score_compilation)
 pub struct ScoreProgram {
   priv instructions : ReadOnlyArray[Instruction]
   priv children : ReadOnlyArray[InstructionId]
   priv weights : ReadOnlyArray[Int32]
-  sounds : ReadOnlyArray[@sound.Sound]
-  control_keys : ReadOnlyArray[@control.Control]
+  priv sounds : ReadOnlyArray[@sound.Sound]
+  priv control_keys : ReadOnlyArray[@control.Control]
   buses : ReadOnlyArray[SignalBus]
-  atoms : ReadOnlyArray[@identity.SourceAtomId]
-  references : ReadOnlyArray[ReferenceAnchor]
+  priv atoms : ReadOnlyArray[@identity.SourceAtomId]
+  priv references : ReadOnlyArray[ReferenceAnchor]
   instruction_count : Int32
   /// Static worst-case event density per cycle.
   static_cost_per_cycle : Int64
@@ -522,13 +518,14 @@ pub struct ScoreProgram {
 ///|
 /// Pre-allocated event slot written by `ScoreVM::query` with zero heap
 /// allocations on the hot path.
-#internal(score_compilation)
 pub struct BufferedEvent {
   priv mut whole : @time.Span
   priv mut part : @time.Span
   priv mut sound : SoundId
   priv mut pitch : Double
   priv mut control_mask : ControlMask
+  priv mut control_count : Int32
+  priv control_slots : FixedArray[ControlSlot]
   priv control_values : FixedArray[Double]
   priv mut reversed : Bool
   priv mut atom : AtomId
@@ -537,69 +534,79 @@ pub struct BufferedEvent {
 }
 
 ///|
-#internal(score_compilation)
 pub fn BufferedEvent::whole(self : BufferedEvent) -> @time.Span {
   self.whole
 }
 
 ///|
-#internal(score_compilation)
 pub fn BufferedEvent::part(self : BufferedEvent) -> @time.Span {
   self.part
 }
 
 ///|
-#internal(score_compilation)
-pub fn BufferedEvent::sound_index(self : BufferedEvent) -> Int32 {
-  self.sound.0
+pub fn BufferedEvent::sound(
+  self : BufferedEvent,
+  program : ScoreProgram,
+) -> @sound.Sound {
+  program.sounds[self.sound.0]
 }
 
 ///|
-#internal(score_compilation)
 pub fn BufferedEvent::pitch(self : BufferedEvent) -> Double {
   self.pitch
 }
 
 ///|
-#internal(score_compilation)
-pub fn BufferedEvent::control_mask(self : BufferedEvent) -> UInt32 {
-  self.control_mask.0
+pub fn BufferedEvent::control_count(self : BufferedEvent) -> Int32 {
+  self.control_count
 }
 
 ///|
-#internal(score_compilation)
+pub fn BufferedEvent::control_key(
+  self : BufferedEvent,
+  program : ScoreProgram,
+  index : Int32,
+) -> @control.Control {
+  program.control_keys[self.control_slots[index].0]
+}
+
+///|
 pub fn BufferedEvent::control_value(
   self : BufferedEvent,
-  slot : Int32,
+  index : Int32,
 ) -> Double {
-  self.control_values[slot]
+  self.control_values[self.control_slots[index].0]
 }
 
 ///|
-#internal(score_compilation)
 pub fn BufferedEvent::is_reversed(self : BufferedEvent) -> Bool {
   self.reversed
 }
 
 ///|
-#internal(score_compilation)
-pub fn BufferedEvent::atom_index(self : BufferedEvent) -> Int32 {
-  self.atom.0
+pub fn BufferedEvent::atom(
+  self : BufferedEvent,
+  program : ScoreProgram,
+) -> @identity.SourceAtomId? {
+  if self.atom.is_present() {
+    Some(program.atoms[self.atom.0])
+  } else {
+    None
+  }
 }
 
 ///|
-#internal(score_compilation)
 pub fn BufferedEvent::reference_count(self : BufferedEvent) -> Int32 {
   self.reference_count
 }
 
 ///|
-#internal(score_compilation)
-pub fn BufferedEvent::reference_index(
+pub fn BufferedEvent::reference(
   self : BufferedEvent,
+  program : ScoreProgram,
   index : Int32,
-) -> Int32 {
-  self.references[index].0
+) -> ReferenceAnchor {
+  program.references[self.references[index].0]
 }
 
 ///|
@@ -611,6 +618,8 @@ fn BufferedEvent::empty() -> BufferedEvent {
     sound: SoundId::none(),
     pitch: 0.0,
     control_mask: ControlMask::empty(),
+    control_count: 0,
+    control_slots: FixedArray::make(MAX_VM_CONTROLS, ControlSlot::none()),
     control_values: FixedArray::make(MAX_VM_CONTROLS, 0.0),
     reversed: false,
     atom: AtomId::none(),
@@ -621,7 +630,6 @@ fn BufferedEvent::empty() -> BufferedEvent {
 
 ///|
 /// Materialized event returned by `BufferedEvent::to_event` / `ScoreVM::events`.
-#internal(score_compilation)
 pub struct EvaluatedEvent {
   whole : @time.Span
   part : @time.Span
@@ -635,20 +643,17 @@ pub struct EvaluatedEvent {
 /// Materialize this buffered event into an `EvaluatedEvent`. All controls
 /// (static, continuous buses, and discrete control patterns) are resolved at
 /// `self.part.start`.
-#internal(score_compilation)
 pub fn BufferedEvent::to_event(
   self : BufferedEvent,
   program : ScoreProgram,
 ) -> EvaluatedEvent {
   let mut controls = @pattern.ControlMap::empty()
-  let mut remaining = self.control_mask
-  while !remaining.is_empty() {
-    let slot = remaining.first_slot()
+  for index in 0..<self.control_count {
+    let slot = self.control_slots[index]
     controls = controls.set(
       program.control_keys[slot.0],
       self.control_values[slot.0],
     )
-    remaining = remaining.without_lowest()
   }
   let note = @sound.Note(program.sounds[self.sound.0], pitch=self.pitch)
   let atom = if self.atom.is_present() {
@@ -672,7 +677,6 @@ pub fn BufferedEvent::to_event(
 ///|
 /// Reusable output buffer for `ScoreVM::query`.
 /// `truncated` is set exclusively when `events` capacity is exceeded.
-#internal(score_compilation)
 pub struct EventBuffer {
   priv events : FixedArray[BufferedEvent]
   priv mut count : Int32
@@ -680,7 +684,6 @@ pub struct EventBuffer {
 }
 
 ///|
-#internal(score_compilation)
 pub fn EventBuffer::EventBuffer(capacity~ : Int32 = 256) -> EventBuffer {
   {
     events: FixedArray::makei(capacity, _ => BufferedEvent::empty()),
@@ -690,25 +693,21 @@ pub fn EventBuffer::EventBuffer(capacity~ : Int32 = 256) -> EventBuffer {
 }
 
 ///|
-#internal(score_compilation)
 pub fn EventBuffer::length(self : EventBuffer) -> Int32 {
   self.count
 }
 
 ///|
-#internal(score_compilation)
 pub fn EventBuffer::capacity(self : EventBuffer) -> Int32 {
   self.events.length()
 }
 
 ///|
-#internal(score_compilation)
 pub fn EventBuffer::is_truncated(self : EventBuffer) -> Bool {
   self.truncated
 }
 
 ///|
-#internal(score_compilation)
 #alias("_[_]")
 pub fn EventBuffer::at(self : EventBuffer, index : Int32) -> BufferedEvent {
   self.events[index]
@@ -907,7 +906,6 @@ priv struct SliceBodyEvent {
 ///|
 /// Reusable zero-allocation iterative stack VM for executing `ScoreProgram`.
 /// All lexical environments and scratch arenas are uniform `Trail[T]` stacks.
-#internal(score_compilation)
 pub struct ScoreVM {
   priv frames : Trail[EvalFrame]
   priv control_trail : Trail[ControlLayer]
@@ -925,7 +923,6 @@ pub struct ScoreVM {
 }
 
 ///|
-#internal(score_compilation)
 pub fn ScoreVM::ScoreVM() -> ScoreVM {
   let empty_frame = EvalFrame::interval(
     node=InstructionId(0),
