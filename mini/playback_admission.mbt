@@ -131,20 +131,21 @@ fn resolve_culprit(
 }
 
 ///|
-/// Append attributed shares for one `ScoreDoc` (scaled by `scale`) to `out`,
+/// Append attributed shares for one `PatternExpr` (scaled by `scale`) to `out`,
 /// falling back to `Section(section)` when no finer culprit is available.
-fn append_doc_shares(
+fn append_expr_shares(
   out : Array[BudgetShare],
-  doc : ScoreDoc,
+  expr : @score.PatternExpr,
   budget : PlaybackBudget,
   width : Double,
   fallback_usage : BudgetUsage,
   scale~ : Double = 1.0,
   section? : String,
+  anchors? : @score.SourceAnchors,
 ) -> Unit {
   let mut attributed = false
   if query_metric_for_budget(budget) is Some(metric) {
-    for (culprit, value) in doc.cost_shares(metric, width) {
+    for (culprit, value) in expr.cost_shares(metric, width, anchors?) {
       let used = scale * value
       if used > 0.0 && resolve_culprit(culprit, section?) is Some(source) {
         out.push(BudgetShare(source~, usage=BudgetUsage::from_double(used)))
@@ -160,15 +161,16 @@ fn append_doc_shares(
 }
 
 ///|
-fn doc_shares(
-  doc : ScoreDoc,
+fn expr_shares(
+  expr : @score.PatternExpr,
   budget : PlaybackBudget,
   width : Double,
   usage : BudgetUsage,
   section? : String,
+  anchors? : @score.SourceAnchors,
 ) -> ReadOnlyArray[BudgetShare] {
   let shares : Array[BudgetShare] = []
-  append_doc_shares(shares, doc, budget, width, usage, section?)
+  append_expr_shares(shares, expr, budget, width, usage, section?, anchors?)
   top_heaviest(shares)
 }
 
@@ -227,12 +229,13 @@ fn query_excess(
 }
 
 ///|
-fn with_doc_attribution(
+fn with_expr_attribution(
   detail : BudgetExceeded,
-  doc : ScoreDoc,
+  expr : @score.PatternExpr,
   width : Double,
   section? : String,
   window? : @time.Span,
+  anchors? : @score.SourceAnchors,
 ) -> BudgetExceeded {
   {
     ..detail,
@@ -240,20 +243,32 @@ fn with_doc_attribution(
       Some(_) => window
       None => detail.window
     },
-    heaviest: doc_shares(doc, detail.budget, width, detail.usage, section?),
+    heaviest: expr_shares(
+      expr,
+      detail.budget,
+      width,
+      detail.usage,
+      section?,
+      anchors?,
+    ),
   }
 }
 
 ///|
-/// Check whether `doc` can be lowered without exponential expansion or
+/// Check whether `expr` can be lowered without exponential expansion or
 /// excessive recursion depth. Evaluated at zero query width so dense-in-time
 /// patterns remain parseable while DAGs that expand entries exponentially
 /// (such as `let b = a + a; ...`) or nest too deeply are rejected before
 /// lowering. Only a live query has to fit the audio callback's deadline.
-fn check_doc_lowerable(doc : ScoreDoc) -> Unit raise SourceProblem {
-  if query_excess(doc.query_cost(0.0), work_limit=CAPTURE_WORK_LIMIT)
+fn check_expr_lowerable(
+  expr : @score.PatternExpr,
+  anchors? : @score.SourceAnchors,
+) -> Unit raise SourceProblem {
+  if query_excess(expr.query_cost(0.0, anchors?), work_limit=CAPTURE_WORK_LIMIT)
     is Some(detail) {
-    raise OverLimit(PlaybackBudget(with_doc_attribution(detail, doc, 0.0)))
+    raise OverLimit(
+      PlaybackBudget(with_expr_attribution(detail, expr, 0.0, anchors?)),
+    )
   }
 }
 
@@ -312,8 +327,8 @@ fn ParsedSource::admit(
 ) -> Unit raise SourceProblem {
   self.info.check_playback_layout()
   self.check_window(window.span())
-  if self.lower(doc => doc.lower_tracked()) is Pattern(snapshot) &&
-    !snapshot.can_loop() {
+  self.construction.require_lowerable()
+  if self.body is Pattern(expr) && !expr.can_loop() {
     raise OverLimit(EntryPeriod)
   }
 }
@@ -325,21 +340,22 @@ fn ParsedSource::check_window(
   span : @time.Rational,
 ) -> Unit raise SourceProblem {
   let width = span.to_double()
+  let anchors = self.anchors
   match self.body {
-    Pattern(doc) =>
-      if live_query_excess(doc.query_cost(width)) is Some(detail) {
+    Pattern(expr) =>
+      if live_query_excess(expr.query_cost(width, anchors?)) is Some(detail) {
         raise OverLimit(
-          PlaybackBudget(with_doc_attribution(detail, doc, width)),
+          PlaybackBudget(with_expr_attribution(detail, expr, width, anchors?)),
         )
       }
     Arrangement(song, repeating) =>
-      admit_arrangement(song, self.info.outline, repeating, span)
+      admit_arrangement(song, self.info.outline, repeating, span, anchors?)
   }
 }
 
 ///|
 priv struct LayerCost {
-  doc : ScoreDoc
+  expr : @score.PatternExpr
   events : Double
   work : Double
 }
@@ -354,7 +370,7 @@ priv struct SectionCost {
 
 ///|
 priv struct StructuralContext {
-  doc : ScoreDoc
+  expr : @score.PatternExpr
   width : Double
   section : String
   window : @time.Span
@@ -457,11 +473,12 @@ fn magnitude_limit_error(
 /// (`EventsPerBlock` and `QueryWork`) are checked after sweeping the full
 /// arrangement so a single section cannot mask a heavier simultaneous overlap.
 fn measure_section(
-  section : @song.Section[ScoreDoc],
+  section : @song.Section[@score.PatternExpr],
   name : String,
   window : @time.Span,
   width : Double,
   worst_structural : ExceededCandidate[StructuralContext]?,
+  anchors? : @score.SourceAnchors,
 ) -> (SectionCost, ExceededCandidate[StructuralContext]?) {
   let rate = section.rate().factor()
   let growth = rate.numerator.max(rate.denominator).to_double()
@@ -472,10 +489,10 @@ fn measure_section(
   let mut worst = worst_structural
   let layer_costs : Array[LayerCost] = []
   for layer in section.layers() {
-    let doc = layer.content()
-    let cost = doc.query_cost(local_width)
+    let expr = layer.content()
+    let cost = expr.query_cost(local_width, anchors?)
     let ctx : StructuralContext = {
-      doc,
+      expr,
       width: local_width,
       section: name,
       window,
@@ -497,7 +514,7 @@ fn measure_section(
       )
     events += cost.events
     work += cost.work
-    layer_costs.push({ doc, events: cost.events, work: cost.work, })
+    layer_costs.push({ expr, events: cost.events, work: cost.work, })
   }
   ({ events, work, width: local_width, layers: layer_costs, }, worst)
 }
@@ -508,6 +525,7 @@ fn arrangement_shares(
   costs : Map[String, SectionCost],
   peak : PeakWindow[Double],
   budget : PlaybackBudget,
+  anchors? : @score.SourceAnchors,
 ) -> ReadOnlyArray[BudgetShare] {
   let shares : Array[BudgetShare] = []
   for name, count in section_copies(parts, peak.active[:]) {
@@ -517,14 +535,15 @@ fn arrangement_shares(
         EventsPerBlock => layer.events
         _ => layer.work
       }
-      append_doc_shares(
+      append_expr_shares(
         shares,
-        layer.doc,
+        layer.expr,
         budget,
         section.width,
         BudgetUsage::from_double(repeated_cost(count, weight)),
         scale=count,
         section=name,
+        anchors?,
       )
     }
   }
@@ -535,10 +554,11 @@ fn arrangement_shares(
 /// Each occurrence has a local precision budget. Only simultaneous
 /// work and events are summed across the arrangement.
 fn admit_arrangement(
-  song : @song.Song[ScoreDoc],
+  song : @song.Song[@score.PatternExpr],
   outline : Array[PartOutline],
   repeating : Bool,
   window_span : @time.Rational,
+  anchors? : @score.SourceAnchors,
 ) -> Unit raise SourceProblem {
   let occurrences = song.occurrences()
   let costs : Map[String, SectionCost] = Map([])
@@ -567,6 +587,7 @@ fn admit_arrangement(
         section_window,
         width,
         worst_structural,
+        anchors?,
       )
       costs[name] = section_cost
       worst_structural = next_worst
@@ -575,12 +596,13 @@ fn admit_arrangement(
   if worst_structural is Some({ detail, context, .. }) {
     raise OverLimit(
       PlaybackBudget(
-        with_doc_attribution(
+        with_expr_attribution(
           detail,
-          context.doc,
+          context.expr,
           context.width,
           section=context.section,
           window=context.window,
+          anchors?,
         ),
       ),
     )
@@ -609,6 +631,7 @@ fn admit_arrangement(
       costs,
       winning_peak,
       detail.budget,
+      anchors?,
     )
     raise OverLimit(
       PlaybackBudget({ ..detail, window: Some(window), heaviest, }),

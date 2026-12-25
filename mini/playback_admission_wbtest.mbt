@@ -102,7 +102,8 @@ test "generated transform compositions respect their query cost and preserve out
           source,
           query_window=@pattern.QueryWindow::from_span(@time.Rational(1L, 8L)).unwrap(),
         ).unwrap()
-        guard bounded.body() is Pattern(doc) else { fail("expected pattern") }
+        guard bounded.body() is Pattern(expr) else { fail("expected pattern") }
+        let doc = expr.to_doc(anchors?=bounded.anchors)
         let snapshot = doc.lower()
         for start in starts {
           for width in widths {
@@ -179,8 +180,9 @@ test "MergeControl admission rejects provider magnitude overflow and lowers chai
   )
   let chained = "note(\"60\")" + Array::make(25, ".gain(0.5)").join("")
   let playable = parse_play_source(chained, query_window=window).unwrap()
-  guard playable.body() is Pattern(doc) else { fail("expected pattern") }
-  let events = doc
+  guard playable.body() is Pattern(expr) else { fail("expected pattern") }
+  let events = expr
+    .to_doc(anchors?=playable.anchors)
     .lower()
     .pat()
     .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)))

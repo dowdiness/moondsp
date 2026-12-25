@@ -33,8 +33,7 @@ pub fn parse(
   let live = reachable_expressions(p.expressions, Pattern(root))
   let (nodes, _) = lower_to_pattern_expr(p.expressions, live)
   let expr = nodes[root.0]
-  let doc = expr.to_doc() catch { error => raise lowering(error) }
-  check_doc_lowerable(doc)
+  check_expr_lowerable(expr)
   p.construction.require_lowerable()
   @score.Pattern::from_expr(expr)
 }

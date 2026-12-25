@@ -216,3 +216,83 @@ test "PatternExpr::repeat preserves exact periods past MAX_PERIOD" {
   let stacked = PatternExpr(Combine(Stack(ReadOnlyArray::from_array(layers))))
   assert_repeat_parity(stacked)
 }
+
+///|
+fn assert_can_loop_parity(expr : PatternExpr) -> Unit raise {
+  let doc_can_loop = expr.to_snapshot().can_loop()
+  assert_eq(expr.can_loop(), doc_can_loop)
+}
+
+///|
+test "PatternExpr::can_loop matches score_projection including MAX_PERIOD boundary" {
+  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let slow_33 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(33)))),
+  )
+  let slow_37 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(37)))),
+  )
+  let slow_1024 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(1024)))),
+  )
+  let slow_1025 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(1025)))),
+  )
+  let ok_stack = PatternExpr(Combine(Stack([slow_33, slow_1024])))
+  let over_stack = PatternExpr(Combine(Stack([slow_33, slow_1025])))
+  let coprime_stack = PatternExpr(Combine(Stack([slow_33, slow_37])))
+  let controlled_coprime = PatternExpr(
+    SetControl(coprime_stack, Common(Gain), 0.5),
+  )
+  let jux_over = PatternExpr(Jux(slow_33, slow_1025))
+  let jux_ok = PatternExpr(Jux(slow_33, slow_1024))
+  assert_true(ok_stack.can_loop())
+  assert_false(over_stack.can_loop())
+  assert_true(coprime_stack.can_loop())
+  for
+    expr in [
+      slow_1024, slow_1025, ok_stack, over_stack, coprime_stack, controlled_coprime,
+      jux_over, jux_ok,
+    ] {
+    assert_can_loop_parity(expr)
+  }
+}
+
+///|
+test "PatternExpr::can_loop memoizes shared Stack DAGs without exponential blowup" {
+  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let mut node = bd
+  for _ in 0..<24 {
+    node = PatternExpr(Combine(Stack([node, node])))
+  }
+  assert_true(node.can_loop())
+}
+
+///|
+test "PatternExpr::can_loop applies transforms per Stack layer and matches silent sequence rules" {
+  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let silent = PatternExpr(Combine(Silence))
+  let slow_33 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(33)))),
+  )
+  let slow_37 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(37)))),
+  )
+  let coprime = PatternExpr(Combine(Stack([slow_33, slow_37])))
+  assert_true(PatternExpr(Combine(Reverse(coprime))).can_loop())
+  assert_true(
+    PatternExpr(
+      Combine(Slow(coprime, @pattern.TimeScale(@time.Rational::from_int(2)))),
+    ).can_loop(),
+  )
+  assert_true(
+    PatternExpr(Combine(Iter(coprime, @time.CycleCount(4)))).can_loop(),
+  )
+  let silent_seq = PatternExpr(Combine(Sequence([silent, silent])))
+  let slow_silent_seq = PatternExpr(
+    Combine(
+      Slow(silent_seq, @pattern.TimeScale(@time.Rational::from_int(1025))),
+    ),
+  )
+  assert_false(PatternExpr(Combine(Stack([bd, slow_silent_seq]))).can_loop())
+}

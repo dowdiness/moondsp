@@ -118,13 +118,14 @@ pub fn MasterConfig::is_transparent(self : MasterConfig) -> Bool {
 ///|
 /// A parsed score exposes its tempo and arrangement before lowering.
 priv struct ParsedSource {
-  body : PlayBody[ScoreDoc]
+  body : PlayBody[@score.PatternExpr]
+  anchors : @score.SourceAnchors?
   construction : Construction
   info : ScoreInfo
 }
 
 ///|
-fn ParsedSource::body(self : ParsedSource) -> PlayBody[ScoreDoc] {
+fn ParsedSource::body(self : ParsedSource) -> PlayBody[@score.PatternExpr] {
   self.body
 }
 
@@ -298,24 +299,12 @@ fn parse_source(
     None => None
     Some(o) => Some(score.graph.attach_origins(o))
   }
-  let compiler = @score.ScoreDocCompiler(anchors?)
-  let body : PlayBody[ScoreDoc] = match score.body {
-    Pattern(root) => {
-      let doc = compiler.compile(exprs[root.0]) catch {
-        error => raise lowering(error)
-      }
-      Pattern(doc)
-    }
-    Arrangement(song, repeat) => {
-      let lowered_song = song.map(id => {
-        compiler.compile(exprs[id.0]) catch {
-          error => raise lowering(error)
-        }
-      })
-      Arrangement(lowered_song, repeat)
-    }
+  let body : PlayBody[@score.PatternExpr] = match score.body {
+    Pattern(root) => Pattern(exprs[root.0])
+    Arrangement(song, repeat) =>
+      Arrangement(song.map(id => exprs[id.0]), repeat)
   }
-  { body, construction: score.construction, info: score.info, }
+  { body, anchors, construction: score.construction, info: score.info, }
 }
 
 ///|
