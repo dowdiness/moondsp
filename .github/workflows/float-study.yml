@@ -10,6 +10,10 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 permissions:
   contents: read
 
@@ -40,13 +44,7 @@ jobs:
             gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
           arm-none-eabi-gcc --version | head -1
 
-      - name: Set up MoonBit
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc2+ca74ebe6d
-          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-
-      - name: Fetch MoonBit dependencies
-        run: moon update
+      - uses: ./.github/actions/setup-moonbit
 
       - name: Generated code (Cortex-M33, wasm-gc, JS)
         run: python3 docs/performance/float-study/voice-codegen.py
