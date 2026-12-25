@@ -49,22 +49,6 @@ fn VoicingPlanConfig::has(
 }
 
 ///|
-fn MiniChordOp::chord_method(self : MiniChordOp) -> ChordMethod {
-  match self {
-    Range(_) => Range
-    Spacing(_) => Spacing
-    Top(_) => Top
-    Bass(_) => Bass
-    VoiceLead(_) => VoiceLead
-  }
-}
-
-///|
-fn MiniChordOp::method_name(self : MiniChordOp) -> String {
-  self.chord_method().name()
-}
-
-///|
 fn VoicingPlanConfig::with_op(
   self : VoicingPlanConfig,
   op : MiniChordOp,

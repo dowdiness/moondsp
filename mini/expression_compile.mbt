@@ -72,9 +72,9 @@ fn control_domain_message(key : @control.Control) -> String {
     LowpassCutoff => "lpf() expects a finite frequency above 0"
     HighpassCutoff => "hpf() expects a finite frequency above 0"
     LowpassResonance =>
-      "lpf() expects a finite resonance of at least \{@control.MIN_RESONANCE}"
+      "lpf() expects a resonance between \{@control.MIN_RESONANCE} and \{@control.MAX_RESONANCE}"
     HighpassResonance =>
-      "hpf() expects a finite resonance of at least \{@control.MIN_RESONANCE}"
+      "hpf() expects a resonance between \{@control.MIN_RESONANCE} and \{@control.MAX_RESONANCE}"
     Note | Gain | Pan | Speed | SampleNumber =>
       "\{key}() expects a finite number"
     LoopCycles => "loopAt() expects a positive number of cycles"
@@ -555,8 +555,7 @@ fn Parser::resolve_value(
     ChordOp(child, op, at) => {
       guard self.resolve_value(child) is Harmony(prog) else {
         raise Mistake(
-          at,
-          ".\{op.method_name()}() can only be applied to a chord progression before time transforms or .s()",
+          at, "a chord voicing method must come right after chord(...) or another voicing method",
         )
       }
       return Harmony({

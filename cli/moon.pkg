@@ -3,6 +3,7 @@ import {
   "dowdiness/moondsp/cli/check",
   "dowdiness/moondsp/cli/render",
   "dowdiness/moondsp/cli/render/limits",
+  "dowdiness/moondsp/instrument",
   "dowdiness/moondsp/internal/sample_assets",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/sounds",

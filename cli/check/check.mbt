@@ -40,6 +40,21 @@ pub fn Refusal::message(self : Refusal) -> String {
 }
 
 ///|
+/// `problem` in the source `text`.
+pub fn Refusal::unready(
+  text : String,
+  problem : @mini.SourceProblem,
+) -> Refusal {
+  Unready(
+    match problem {
+      Mistake(at, message) => Mistake(position(text, at), message)
+      OverLimit(limit) => OverLimit(limit)
+      Internal(message) => Internal(message)
+    },
+  )
+}
+
+///|
 #derive(Eq, @debug.Debug)
 pub(all) struct Warning {
   position : Position
@@ -80,7 +95,7 @@ pub fn PlayerSetupError::message(self : PlayerSetupError) -> String {
     UnsupportedFormat(sample_rate~, block_size~) =>
       "the player cannot run \{block_size}-frame blocks at \{sample_rate} Hz"
     IncompatibleCatalog =>
-      "the catalog contains instruments that are not in the standard sound bank"
+      "the catalog contains instruments that are not in the sound bank"
   }
 }
 
@@ -105,7 +120,8 @@ pub fn UnreadableSource::message(self : UnreadableSource) -> String {
 pub fn player(
   sample_rate~ : Int32,
   block_size~ : Int32,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  sounds~ : @player.Sounds = @sounds.standard(),
+  catalog~ : @sound.Catalog = sounds.catalog(),
 ) -> @player.Player raise PlayerSetupError {
   let context = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(sample_rate.to_double()),
@@ -113,7 +129,7 @@ pub fn player(
   ) catch {
     _ => raise UnsupportedFormat(sample_rate~, block_size~)
   }
-  @player.Player(context, @sounds.standard(), catalog~) catch {
+  @player.Player(context, sounds, catalog~) catch {
     @player.SetupError::IncompatibleCatalog => raise IncompatibleCatalog
     _ => raise UnsupportedFormat(sample_rate~, block_size~)
   }
@@ -130,7 +146,7 @@ pub fn check(
   let info = match draft.check_playback_within(player.query_window()) {
     Ok(info) => info
     Err(diagnostic) =>
-      return Refused(Unready(source_problem(text, diagnostic.problem())))
+      return Refused(Refusal::unready(text, diagnostic.problem()))
   }
   ignore(
     @transport.Tempo(info.bpm()) catch {
@@ -140,11 +156,11 @@ pub fn check(
   let input = match draft.prepare_playback() {
     Ok(input) => input
     Err(diagnostic) =>
-      return Refused(Unready(source_problem(text, diagnostic.problem())))
+      return Refused(Refusal::unready(text, diagnostic.problem()))
   }
   let cue = player.compile(input) catch {
     Input(error) => raise UnreadableSource(error)
-    Source(error) => return Refused(Unready(source_problem(text, error)))
+    Source(error) => return Refused(Refusal::unready(text, error))
     Refused(error) => return Refused(Uncued(error))
   }
   let warnings = cue.score().info
@@ -154,15 +170,6 @@ pub fn check(
       message: warning.message(),
     })
   Accepted({ player, cue, warnings, })
-}
-
-///|
-fn source_problem(text : String, problem : @mini.SourceProblem) -> Problem {
-  match problem {
-    Mistake(at, message) => Mistake(position(text, at), message)
-    OverLimit(limit) => OverLimit(limit)
-    Internal(message) => Internal(message)
-  }
 }
 
 ///|

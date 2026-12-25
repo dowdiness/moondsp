@@ -73,7 +73,7 @@ pub impl Show for RenderFailure with fn to_string(self) {
     Refused(refusal) => refusal.message()
     Unreadable(error) => error.message()
     IncompatibleCatalog =>
-      "the catalog contains instruments that are not in the standard sound bank"
+      "the catalog contains instruments that are not in the sound bank"
     PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
     MissingSample(sample) => "missing sample '\{sample.sound.name()}'"
     UndecodableSample(sample, error) =>
@@ -121,7 +121,8 @@ priv struct OfflineRender {
 pub async fn render(
   text : String,
   read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  sounds~ : @player.Sounds = @sounds.standard(),
+  catalog~ : @sound.Catalog = sounds.catalog(),
   cycles? : Cycles,
   layers~ : Bool = false,
   on_onset_json? : async (String) -> Unit,
@@ -131,7 +132,7 @@ pub async fn render(
     guard sample.waveform is Recorded else { continue }
     load(store, sample, read_sample(sample.sound.name()))
   }
-  let job = prepare(text, store, catalog~, cycles?, layers~)
+  let job = prepare(text, store, sounds~, catalog~, cycles?, layers~)
   let events = on_onset_json.map(_ => OnsetBlock(job.cue.score().info))
   let performance = job.start(events?)
   defer performance.stop()
@@ -147,11 +148,12 @@ pub async fn render(
 fn prepare(
   text : String,
   store : @moondsp.SampleStore,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  sounds~ : @player.Sounds = @sounds.standard(),
+  catalog~ : @sound.Catalog = sounds.catalog(),
   cycles? : Cycles,
   layers~ : Bool,
 ) -> OfflineRender raise RenderFailure {
-  let player = player_with(store, catalog~)
+  let player = player_with(store, sounds~, catalog~)
   let verdict = @check.check(text, player) catch {
     error => raise Unreadable(error)
   }
@@ -346,7 +348,8 @@ fn load(
 ///|
 fn player_with(
   store : @moondsp.SampleStore,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  sounds~ : @player.Sounds = @sounds.standard(),
+  catalog~ : @sound.Catalog = sounds.catalog(),
 ) -> @player.Player raise RenderFailure {
   let player = try {
     let rate = @moondsp.SampleRate(RATE.to_double())
@@ -355,7 +358,7 @@ fn player_with(
       block_size=BLOCK,
       samples=store,
     )
-    @player.Player(context, @sounds.standard(), catalog~)
+    @player.Player(context, sounds, catalog~)
   } catch {
     @player.SetupError::IncompatibleCatalog => raise IncompatibleCatalog
     error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")

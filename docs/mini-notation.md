@@ -8,6 +8,9 @@ contract that bridges Mini events into graph templates. Production parsing is
 still the hand-written MoonBit parser; the loom CST work remains an evaluation
 path under `specs/loom-mini-cst/`.
 
+Instruments of your own go above the score, in the
+[instrument notation](instrument-notation.md).
+
 ## Browser live examples
 
 In the live app, open **Help** and select an example; it plays at once:
@@ -68,7 +71,7 @@ below, skipping inline fragments in explanatory text.
   <dt>.voiceLead()</dt><dd>voice-lead consecutive chords deterministically: <code>"nearest"</code> (default, also with no argument) or <code>"common"</code> (common-tone first)</dd>
 </dl>
 <p><code>chord("Cm9 Bmaj9 Bbmaj9 Abmaj7#11").range("C3 D5").voiceLead().slow(4)</code></p>
-<p class="cheat-note">Voicing constraints apply to <code>chord("…")</code> progressions (including through <code>let</code> bindings) before time transforms or <code>.s("…")</code>, and are resolved at compile time. Explicit <code>{…}</code> voicings are validated against <code>.range()</code>, <code>.top()</code>, and pitch-class <code>.bass()</code> without being revoiced.</p>
+<p class="cheat-note">Voicing methods must come right after <code>chord("…")</code>, a <code>let</code> binding of one, or another voicing method, and are resolved at compile time. Explicit <code>{…}</code> voicings are validated against <code>.range()</code>, <code>.top()</code>, and pitch-class <code>.bass()</code> without being revoiced.</p>
 
 <h2 id="samples">Samples</h2>
 <p class="cheat-note">Live and the CLI keep mono and stereo WAV or FLAC recordings in their original layout by default. Omitting <code>channels</code> means <code>"channels":"preserve"</code>. To average stereo channels, import a manifest such as <code>{"samples":[{"name":"forest","file":"forest.wav","root":"C4","channels":"mono"}]}</code>. Live keeps this choice when you reconnect or replace the file. Stereo <code>.pan(0)</code> keeps both channels at unity. Moving left or right fades only the opposite channel. Mono keeps equal-power pan.</p>
@@ -116,12 +119,12 @@ below, skipping inline fragments in explanatory text.
   <dt>.release(s)</dt><dd>fade out over s seconds</dd>
   <dt>.gate(n)</dt><dd>sound for n of each step, from 0 to 1</dd>
   <dt>.gain(n)</dt><dd>level of any sound; 0 is silent, 1 keeps the template level</dd>
-  <dt>.lpf(hz, resonance?)</dt><dd>reduce frequencies above hz, which must be finite and above 0; resonance/Q must be finite and at least 0.0001 (default 0.707)</dd>
-  <dt>.hpf(hz, resonance?)</dt><dd>reduce frequencies below hz, which must be finite and above 0; resonance/Q must be finite and at least 0.0001 (default 0.707)</dd>
+  <dt>.lpf(hz, resonance?)</dt><dd>reduce frequencies above hz, which must be finite and above 0; resonance/Q must be from 0.0001 to 1000 (default 0.707)</dd>
+  <dt>.hpf(hz, resonance?)</dt><dd>reduce frequencies below hz, which must be finite and above 0; resonance/Q must be from 0.0001 to 1000 (default 0.707)</dd>
   <dt>.param("name", value)</dt><dd>set a named control declared on a host-defined instrument (number, pattern, or signal), validated against its declared range at compile time. Sounds without the control stay as they are, but one written before it must have it. A sound does not count once a later <code>.s</code> always replaces it: <code>.s("loud")</code> and <code>.s("loud,~")</code> do, while <code>.s("loud ~")</code>, <code>.s("loud?")</code> and <code>.s("loud(3,8)")</code> leave room for it. Layers are judged one by one. A sound in a rhythm without hits, such as <code>bell(0,8)</code>, does not count either</dd>
 </dl>
 <p><code>s("bd hh*4").lpf(4000).slow(2) +<br>note("E4").slow(4).gain(0.6).lpf(1800, 2).hpf(80).room(0.35)</code></p>
-<p class="cheat-note">Resonance is the filter Q: it defaults to <code>0.707</code> when omitted and must be finite and at least 0.0001. Higher values create a stronger peak around the cutoff frequency.</p>
+<p class="cheat-note">Resonance is the filter Q: it defaults to <code>0.707</code> when omitted and must be from 0.0001 to 1000. Higher values create a stronger peak around the cutoff frequency.</p>
 <p class="cheat-note"><code>.room(0)</code> is dry and is the default; <code>.room(1)</code> is the maximum send. Here the drums stay dry and the note sends at 0.35. Both keep their dry signal.</p>
 <p class="cheat-note">Envelopes apply to every sound, including drums and samples. Each time is in seconds, from 0 to 86400.</p>
 <p><code>note("E4")<br>&nbsp;&nbsp;.attack(0.01).hold(0.1)<br>&nbsp;&nbsp;.release(0.2)</code></p>

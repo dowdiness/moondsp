@@ -276,7 +276,7 @@ test "filter resonance accepts any finite value from 0.0001" {
         assert_true(
           problem
           .to_string()
-          .contains("expects a finite resonance of at least 0.0001"),
+          .contains("expects a resonance between 0.0001 and 1000"),
         )
     }
   }

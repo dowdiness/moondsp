@@ -462,7 +462,7 @@ test "Mini control arguments are range-checked and syntax-checked" {
     content=(
       #|position 11: room() expects a send between 0 and 1
       #|position 11: attack() expects seconds between 0 and 86400
-      #|position 11: lpf() expects a finite resonance of at least 0.0001
+      #|position 11: lpf() expects a resonance between 0.0001 and 1000
       #|position 11: lpf() expects a finite frequency above 0
       #|position 11: hpf() expects a finite frequency above 0
       #|position 16: expected a number, a quoted pattern, or a signal (ramp, sine, cosine, saw, isaw, tri, square), got 'sin'

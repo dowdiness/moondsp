@@ -1775,7 +1775,16 @@ fn keep_block(
 
 ///|
 test "a score takes exactly the resonances a filter does" {
-  for q in [0.0, 0.00009, @control.MIN_RESONANCE, 0.707, 1.0e300, 1.0 / 0.0] {
+  for
+    q in [
+      0.0,
+      0.00009,
+      @control.MIN_RESONANCE,
+      0.707,
+      @control.MAX_RESONANCE,
+      1000.1,
+      1.0 / 0.0,
+    ] {
     assert_eq(
       @control.Control::LowpassResonance.admits(q),
       @moondsp.QFactor::is_valid(q),

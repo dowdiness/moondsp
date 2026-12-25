@@ -117,7 +117,7 @@ test "prop: a filter has the response of the cookbook formulas" {
 }
 
 ///|
-test "QFactor takes a finite q from 0.0001" {
+test "QFactor takes a q from 0.0001 to 1000" {
   let refused = (q : Double) => {
     (Ok(@dsp.QFactor(q)) catch { e => Err(e) })
     is Err(@dsp.DspValueError::InvalidQFactor(got)) &&
@@ -126,12 +126,36 @@ test "QFactor takes a finite q from 0.0001" {
   assert_true(refused(5.0e-324))
   assert_true(refused(0.000099))
   assert_true(refused(0.0))
+  assert_true(refused(1000.1))
   assert_true(refused(0.0 / 0.0))
   assert_true(refused(1.0 / 0.0))
   assert_true(@dsp.QFactor::is_valid(0.0001))
   assert_true(!@dsp.QFactor::is_valid(0.000099))
   ignore(@dsp.QFactor(0.0001))
-  ignore(@dsp.QFactor(1.7976931348623157e308))
+  ignore(@dsp.QFactor(1000.0))
+}
+
+///|
+test "a filter fades at the greatest resonance" {
+  for rate in [44100.0, 192000.0] {
+    let rate = @dsp.SampleRate(rate)
+    let hzs : Array[Float] = [10.0, 20.0, 1000.0, 1.0e6]
+    for hz in hzs {
+      let cutoff = @dsp.CutoffFrequency::nearest_hz(hz, rate)
+      let filter = @dsp.Svf(q=@dsp.QFactor(1000.0))
+      // The loudest of each ten seconds, after a click.
+      let mut before : Float = 1.0e9
+      for part in 0..<4 {
+        let mut peak : Float = 0.0
+        for i in 0..<(rate.hz() * 10.0).to_int() {
+          let x : Float = if part == 0 && i == 0 { 1.0 } else { 0.0 }
+          peak = peak.max(filter.tick_mode(x, cutoff~, mode=LowPass).abs())
+        }
+        assert_true(peak == 0.0 || peak < 0.9 * before)
+        before = peak
+      }
+    }
+  }
 }
 
 ///|

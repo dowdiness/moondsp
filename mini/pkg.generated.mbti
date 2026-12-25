@@ -33,6 +33,8 @@ pub const DEFAULT_MASTER_DRIVE : Double = 0.0
 
 pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
+pub const MAX_SOURCE_LENGTH : Int32 = 8192
+
 pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @sound.Catalog) -> PatternSlice raise CaptureError
 
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]

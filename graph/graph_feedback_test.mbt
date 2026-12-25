@@ -173,3 +173,19 @@ test "feedback contributes one sample in addition to an explicit delay on the re
     }
   }
 }
+
+///|
+test "a chain longer than a stack is deep compiles" {
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    let mut signal = p.sine(220.0)
+    for _ in 0..<20000 {
+      signal = signal.gain(1.0)
+    }
+    signal
+  })
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
+  ignore(@graph.PatchRuntime(patch, context))
+}

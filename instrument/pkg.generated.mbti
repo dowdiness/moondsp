@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/instrument"
+
+import {
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/player",
+}
+
+// Values
+pub fn read(String, @player.Sounds) -> Document raise @mini.SourceProblem
+
+// Errors
+
+// Types and methods
+pub struct Document {
+  sounds : @player.Sounds
+  score : String
+}
+
+// Type aliases
+
+// Traits

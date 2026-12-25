@@ -261,7 +261,7 @@ State: the two integrators `s1` and `s2`. The response is that of the second-ord
 - `Q = 0.707` (1/√2): Butterworth (maximally flat, no resonance)
 - `Q = 1.0`: Slight resonance
 - `Q = 10.0`: Strong resonance (careful — can blow up levels)
-- `Q` is at least 0.0001
+- `Q` is from 0.0001 to 1000
 - Smaller `Q` means a broader, less resonant response; use a practical lower
   bound in UI code (for example `0.1`) to avoid degenerate parameter values
 
@@ -801,7 +801,7 @@ Current settable-parameter matrix:
 | `SamplePlayer` | `Sample`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite, nonnegative and at most 2³¹ − 1 samples at the compile-time sample rate (rounded up to whole samples); sustain is in `[0, 1]`. Parameter changes preserve the level and go on at the new lengths for the share of the stage left (a sustain level that leaves a decay nothing to cover is taken at once); note-on applies settings before opening the gate. |
 | `Decay` | `Decay` | Seconds, with the domain of an `Adsr` stage time. A change keeps the level and falls at the new pace |
-| `Filter` | `Q` | Finite and at least 0.0001. The cutoff is an input: a bound one is the `Value` of its `Param` node, finite and in no other range |
+| `Filter` | `Q` | From 0.0001 to 1000. The cutoff is an input: a bound one is the `Value` of its `Param` node, finite and in no other range |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Filter` and `Delay` |
 | `Gain` (with or without envelope) | `Gain` | Must remain finite when rounded to binary32 |
 | `Mul` | none | No runtime params |
