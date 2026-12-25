@@ -456,3 +456,44 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
     _ => fail_submission("playback refused")
   }
 }
+
+///|
+test "notes of more scores than the arena holds keep sounding" {
+  assert_true(player_init_for_test(sounds=@sounds.standard()))
+  // All the notes that these can sound at once, and they go on for seconds.
+  let voices = [
+    ("triangle", 24),
+    ("bass", 12),
+    ("pad", 12),
+    ("pluck", 12),
+    ("sawtooth", 12),
+    ("bd", 8),
+    ("sd", 8),
+    ("cp", 8),
+    ("hh", 8),
+    ("oh", 8),
+    ("bell", 12),
+    ("glass", 12),
+    ("boom", 12),
+  ]
+  let mut edits = 0
+  for voice in voices {
+    let (sound, count) = voice
+    for _ in 0..<count {
+      // One note in a block, with a gain that moves, from a score of its own.
+      let text = "bpm(1000); note(\"\{40 + edits % 40}\").s(\"\{sound}\").fast(90).hold(60).gain(saw.range(0.1, 0.2))"
+      assert_eq(submit_for_test(text, restart=edits == 0), 0)
+      render_for_test(1)
+      edits += 1
+    }
+  }
+  assert_true(edits > @build.SLOTS)
+  render_for_test(1)
+  let mut energy = 0.0
+  for i in 0..<128 {
+    let sample = player_left_sample(i)
+    assert_true(!sample.is_nan() && !sample.is_inf())
+    energy += sample.abs()
+  }
+  assert_true(energy > 0.0)
+}

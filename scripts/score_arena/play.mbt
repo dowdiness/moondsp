@@ -101,7 +101,11 @@ pub fn player_grant() -> Int32 {
   for f in voices {
     @arena.mark_reader(bank, f)
   }
-  @arena.next_grant(bank)
+  let grant = @arena.next_grant(bank)
+  for f in voices {
+    @arena.release_grant(bank, f)
+  }
+  grant
 }
 
 ///|

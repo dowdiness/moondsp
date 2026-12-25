@@ -34,6 +34,7 @@ pub using @model {
   begin_census,
   mark_reader,
   next_grant,
+  release_grant,
   rewind,
   setting,
 }

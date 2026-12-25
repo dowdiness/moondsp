@@ -14,12 +14,6 @@ pub fn Stream::Stream(
   owner : PatternScheduler,
   read : @port.Region,
 ) -> Stream {
-  let voices = for pool in owner.compiled.voices; total = 0 {
-    continue total + pool.length()
-  } nobreak {
-    total
-  }
-  guard voices <= 128 else { abort("voice profile exceeds score arena") }
   {
     owner,
     arena: @session.arena(read),
@@ -57,6 +51,9 @@ pub fn Stream::base(self : Stream) -> Int32 {
 }
 
 ///|
+/// The slot for the next score. A note reads the signals of the score that
+/// started it for as long as it sounds. Once more scores sound together than the
+/// arena has slots, the notes of the oldest keep the last values of its signals.
 pub fn Stream::grant(self : Stream) -> Int32 {
   let c = self.owner.compiled
   @session.begin_census(self.arena)
@@ -68,7 +65,16 @@ pub fn Stream::grant(self : Stream) -> Int32 {
   for i in 0..<c.carried {
     @session.mark_reader(self.arena, c.rows[i].binding)
   }
-  @session.next_grant(self.arena)
+  let grant = @session.next_grant(self.arena)
+  for pool in c.voices {
+    for voice in pool {
+      @session.release_grant(self.arena, voice.binding)
+    }
+  }
+  for i in 0..<c.carried {
+    @session.release_grant(self.arena, c.rows[i].binding)
+  }
+  grant
 }
 
 ///|

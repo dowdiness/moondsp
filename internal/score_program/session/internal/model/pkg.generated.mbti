@@ -42,6 +42,8 @@ pub fn[T] profile(Destination[T]) -> Profile
 
 pub fn[T] program(BoundScore[T]) -> @core.Program
 
+pub fn release_grant(@core.Arena, @core.Follower) -> Unit
+
 pub fn[T] replace(BoundScore[T], @core.ScoreMatch) -> Bool
 
 pub fn[T] restart(BoundScore[T]) -> Unit

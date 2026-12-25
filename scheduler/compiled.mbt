@@ -473,7 +473,14 @@ fn NoteRow::NoteRow(
     source: @moondsp.FollowSource::bind(binding, tracks=@read.follows, sample=(
       f,
       k,
-    ) => @read.sample(f, bus, k, clock)),
+    ) => {
+      // The arena can take the score back while the note still sounds.
+      if @read.follows(f, k) {
+        @read.sample(f, bus, k, clock)
+      } else {
+        @control.ControlValue::absent()
+      }
+    }),
     values: FixedArray::make(controls.length(), @control.ControlValue::absent()),
     signals: FixedArray::make(controls.length(), None),
     param_keys: FixedArray::make(

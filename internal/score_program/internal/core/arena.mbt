@@ -183,19 +183,45 @@ pub fn begin_census(a : Arena) -> Unit {
 
 ///|
 pub fn mark_reader(a : Arena, f : Follower) -> Unit {
-  if f.image is Shared(offset, _) {
-    a.live[(offset - HEADER_WORDS) / SLOT_WORDS] = true
+  if slot_read_by(f) is Some(index) {
+    a.live[index] = true
   }
 }
 
 ///|
+fn slot_read_by(f : Follower) -> Int32? {
+  match f.image {
+    Shared(offset, _) => Some((offset - HEADER_WORDS) / SLOT_WORDS)
+    _ => None
+  }
+}
+
+///|
+/// The slot for the next score, in turn, so the one written longest ago comes
+/// first. When every slot still has a reader it is the next one but the base,
+/// and `release_grant` has to take its readers from it.
 pub fn next_grant(a : Arena) -> Int32 {
-  for n in 0..<SLOTS {
+  let index = for n in 0..<SLOTS {
     let index = (a.grant + n) % SLOTS
     if !a.live[index] {
-      a.grant = index + 1
-      return a.grant
+      break index
+    }
+  } nobreak {
+    let next = a.grant % SLOTS
+    if next + 1 == a.base {
+      a.base % SLOTS
+    } else {
+      next
     }
   }
-  abort("no writable score slot")
+  a.grant = index + 1
+  a.grant
+}
+
+///|
+/// Let go of the granted slot before the next score is written there.
+pub fn release_grant(a : Arena, f : Follower) -> Unit {
+  if slot_read_by(f) is Some(index) && index + 1 == a.grant {
+    retire(f)
+  }
 }

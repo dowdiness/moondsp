@@ -38,6 +38,8 @@ pub fn pool_profile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32
 
 pub fn[T] program(@model.BoundScore[T]) -> @core.Program
 
+pub fn release_grant(@core.Arena, @core.Follower) -> Unit
+
 pub fn[T] replace(@model.BoundScore[T], @core.ScoreMatch) -> Bool
 
 pub fn[T] restart(@model.BoundScore[T]) -> Unit

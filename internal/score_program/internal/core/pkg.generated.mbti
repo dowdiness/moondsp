@@ -304,6 +304,8 @@ pub fn ranks(RankCursor) -> FixedArray[Int32]
 
 pub fn read_mixed(BusReader, FixedArray[Int32], Int32, @control.Control, Int64, Int64, Int64, Int64, Int64) -> @value.ControlValue
 
+pub fn release_grant(Arena, Follower) -> Unit
+
 pub fn replace(Performance, ScoreMatch) -> Bool
 
 pub fn reservation(Int32) -> Reservation
