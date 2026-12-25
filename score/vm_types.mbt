@@ -22,7 +22,7 @@
 const MAX_VM_FRAMES : Int32 = 256
 
 ///|
-const MAX_VM_CONTROLS : Int32 = 24
+const MAX_VM_CONTROLS : Int32 = 64
 
 ///|
 const MAX_VM_DEGRADE_DEPTH : Int32 = 16
@@ -91,8 +91,8 @@ fn ControlSlot::is_present(self : ControlSlot) -> Bool {
 }
 
 ///|
-fn ControlSlot::bit(self : ControlSlot) -> UInt32 {
-  1U << self.0
+fn ControlSlot::bit(self : ControlSlot) -> UInt64 {
+  1UL << self.0
 }
 
 ///|
@@ -139,16 +139,21 @@ fn SliceId::is_present(self : SliceId) -> Bool {
 
 ///|
 /// Zero-cost control slot bitset with O(popcount) iteration via `ctz()`.
-priv struct ControlMask(UInt32)
+priv struct ControlMask(UInt64)
 
 ///|
 fn ControlMask::empty() -> ControlMask {
-  ControlMask(0U)
+  ControlMask(0UL)
+}
+
+///|
+fn ControlMask::single(slot : ControlSlot) -> ControlMask {
+  ControlMask(slot.bit())
 }
 
 ///|
 fn ControlMask::has(self : ControlMask, slot : ControlSlot) -> Bool {
-  (self.0 & slot.bit()) != 0U
+  (self.0 & slot.bit()) != 0UL
 }
 
 ///|
@@ -158,7 +163,7 @@ fn ControlMask::insert(self : ControlMask, slot : ControlSlot) -> ControlMask {
 
 ///|
 fn ControlMask::is_empty(self : ControlMask) -> Bool {
-  self.0 == 0U
+  self.0 == 0UL
 }
 
 ///|
@@ -168,7 +173,12 @@ fn ControlMask::first_slot(self : ControlMask) -> ControlSlot {
 
 ///|
 fn ControlMask::without_lowest(self : ControlMask) -> ControlMask {
-  ControlMask(self.0 & (self.0 - 1U))
+  ControlMask(self.0 & (self.0 - 1UL))
+}
+
+///|
+fn ControlMask::union(self : ControlMask, other : ControlMask) -> ControlMask {
+  ControlMask(self.0 | other.0)
 }
 
 ///|
@@ -381,8 +391,8 @@ priv enum Instruction {
   Silence
   Play(sound~ : SoundId, pitch~ : Double, atom~ : AtomId)
   Voice(sound~ : SoundId)
-  ControlValue(slot~ : ControlSlot, value~ : Double)
-  ControlSignal(slot~ : ControlSlot, bus~ : BusId)
+  ControlValue(slots~ : ControlMask, value~ : Double)
+  ControlSignal(slots~ : ControlMask, bus~ : BusId)
   SliceIndex(begin~ : Double, end~ : Double)
   Sequence(start~ : Int32, count~ : Int32)
   Weighted(
@@ -418,9 +428,13 @@ priv enum Instruction {
     end_slot~ : ControlSlot,
   )
   Reference(child~ : InstructionId, anchor~ : AnchorId)
-  SetControl(child~ : InstructionId, slot~ : ControlSlot, value~ : Double)
-  FollowSignal(child~ : InstructionId, slot~ : ControlSlot, bus~ : BusId)
-  ModulateControl(child~ : InstructionId, control~ : InstructionId)
+  SetControl(child~ : InstructionId, slots~ : ControlMask, value~ : Double)
+  FollowSignal(child~ : InstructionId, slots~ : ControlMask, bus~ : BusId)
+  ModulateControl(
+    child~ : InstructionId,
+    control~ : InstructionId,
+    bound_mask~ : ControlMask,
+  )
 }
 
 ///|
@@ -537,6 +551,7 @@ priv struct EventHeader {
   reversed : Bool
   atom : AtomId
   control_mask : ControlMask
+  bound_mask : ControlMask
   control_count : Int32
   reference_count : Int32
 }
@@ -552,6 +567,7 @@ fn EventHeader::empty() -> EventHeader {
     reversed: false,
     atom: AtomId::none(),
     control_mask: ControlMask::empty(),
+    bound_mask: ControlMask::empty(),
     control_count: 0,
     reference_count: 0,
   }
@@ -635,6 +651,7 @@ fn EventBuffer::try_begin_event(
     reversed,
     atom,
     control_mask: ControlMask::empty(),
+    bound_mask: ControlMask::empty(),
     control_count: 0,
     reference_count: 0,
   }
@@ -672,6 +689,21 @@ fn EventBuffer::apply_control(
       ..header,
       control_mask: header.control_mask.insert(slot),
       control_count: header.control_count + 1,
+    }
+  }
+}
+
+///|
+fn EventBuffer::mark_bound(
+  self : EventBuffer,
+  event_index : Int32,
+  mask : ControlMask,
+) -> Unit {
+  if !mask.is_empty() {
+    let header = self.headers[event_index]
+    self.headers[event_index] = {
+      ..header,
+      bound_mask: header.bound_mask.union(mask),
     }
   }
 }
@@ -790,6 +822,7 @@ pub struct EvaluatedEvent {
   whole : @time.Span
   part : @time.Span
   value : ScoreEvent
+  bound_controls : Array[@control.Control]
   reversed : Bool
   atom : @identity.SourceAtomId?
   references : Array[ReferenceAnchor]
@@ -834,10 +867,18 @@ pub fn BufferedEvent::to_event(
       program.references[self.buffer.references[ref_base + index].0]
     })
   }
+  let bound_controls : Array[@control.Control] = []
+  let mut mask = header.control_mask.union(header.bound_mask)
+  while !mask.is_empty() {
+    let slot = mask.first_slot()
+    bound_controls.push(program.control_keys[slot.0])
+    mask = mask.without_lowest()
+  }
   {
     whole: header.whole,
     part: header.part,
     value: { note, controls, },
+    bound_controls,
     reversed: header.reversed,
     atom,
     references,
@@ -858,7 +899,7 @@ priv enum ControlLayerKind {
 #valtype
 priv struct ControlLayer {
   kind : ControlLayerKind
-  slot : ControlSlot
+  slots : ControlMask
   bus : BusId
   control_root : InstructionId
   value : Double
@@ -868,12 +909,12 @@ priv struct ControlLayer {
 
 ///|
 fn ControlLayer::static_value(
-  slot : ControlSlot,
+  slots : ControlMask,
   value : Double,
 ) -> ControlLayer {
   {
     kind: Static,
-    slot,
+    slots,
     bus: BusId::none(),
     control_root: InstructionId(0),
     value,
@@ -884,14 +925,14 @@ fn ControlLayer::static_value(
 
 ///|
 fn ControlLayer::signal(
-  slot : ControlSlot,
+  slots : ControlMask,
   bus : BusId,
   time : Affine,
   age : Affine,
 ) -> ControlLayer {
   {
     kind: Signal,
-    slot,
+    slots,
     bus,
     control_root: InstructionId(0),
     value: 0.0,
@@ -903,12 +944,13 @@ fn ControlLayer::signal(
 ///|
 fn ControlLayer::pattern(
   control_root : InstructionId,
+  slots : ControlMask,
   time : Affine,
   age : Affine,
 ) -> ControlLayer {
   {
     kind: Pattern,
-    slot: ControlSlot::none(),
+    slots,
     bus: BusId::none(),
     control_root,
     value: 0.0,
@@ -1062,7 +1104,7 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
     time=Affine::identity(),
     age=Affine::identity(),
   )
-  let empty_control = ControlLayer::static_value(ControlSlot::none(), 0.0)
+  let empty_control = ControlLayer::static_value(ControlMask::empty(), 0.0)
   let empty_degrade : DegradeLayer = {
     seed: 0,
     threshold: 0UL,

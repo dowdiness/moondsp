@@ -407,38 +407,27 @@ fn ScoreCompiler::compile_control_tree(
   signal_source : @identity.SourceAtomId?,
 ) -> InstructionId raise VmCompileError {
   let keys = control.keys()
-  let slots : Array[(ControlSlot, @control.Control)] = []
+  let mut mask = ControlMask::empty()
   for key in keys {
-    slots.push((self.intern_control(key), key))
+    mask = mask.insert(self.intern_control(key))
   }
+  let primary_key = keys[0]
   self.compile_tree(
     tree,
     input => {
       match input {
-        Value(val) => {
-          let leaf_ops : Array[InstructionId] = []
-          for item in slots {
-            let (slot, _) = item
-            leaf_ops.push(self.emit(ControlValue(slot~, value=val)))
-          }
-          self.emit_stack(leaf_ops)
-        }
+        Value(val) => self.emit(ControlValue(slots=mask, value=val))
         Signal(shape, low~, high~, rate~) => {
-          let leaf_ops : Array[InstructionId] = []
-          for item in slots {
-            let (slot, key) = item
-            let bus = BusId(self.buses.length())
-            self.buses.push({
-              shape,
-              low,
-              high,
-              rate,
-              control: key,
-              source: signal_source,
-            })
-            leaf_ops.push(self.emit(ControlSignal(slot~, bus~)))
-          }
-          self.emit_stack(leaf_ops)
+          let bus = BusId(self.buses.length())
+          self.buses.push({
+            shape,
+            low,
+            high,
+            rate,
+            control: primary_key,
+            source: signal_source,
+          })
+          self.emit(ControlSignal(slots=mask, bus~))
         }
       }
     },
@@ -498,12 +487,24 @@ fn ScoreCompiler::compile_expr(
         let left_pan = if self.is_silence(left) {
           self.silence_id
         } else {
-          self.emit(SetControl(child=left, slot=pan_slot, value=-1.0))
+          self.emit(
+            SetControl(
+              child=left,
+              slots=ControlMask::single(pan_slot),
+              value=-1.0,
+            ),
+          )
         }
         let right_pan = if self.is_silence(right) {
           self.silence_id
         } else {
-          self.emit(SetControl(child=right, slot=pan_slot, value=1.0))
+          self.emit(
+            SetControl(
+              child=right,
+              slots=ControlMask::single(pan_slot),
+              value=1.0,
+            ),
+          )
         }
         self.emit_stack([left_pan, right_pan])
       }
@@ -533,50 +534,61 @@ fn ScoreCompiler::compile_expr(
       if self.is_silence(inner) {
         self.silence_id
       } else {
-        let mut instruction = inner
-        for key in control.keys() {
-          let slot = self.intern_control(key)
-          instruction = self.emit(SetControl(child=instruction, slot~, value~))
+        let keys = control.keys()
+        if keys.is_empty() {
+          inner
+        } else {
+          let mut slots = ControlMask::empty()
+          for key in keys {
+            slots = slots.insert(self.intern_control(key))
+          }
+          self.emit(SetControl(child=inner, slots~, value~))
         }
-        instruction
       }
     }
     ModulateControl(base, values, control) => {
       let left = self.compile_expr(base)
       let signal_source = self.anchors.bind(a => a.signal_for(expr))
-      match values {
-        Leaf(Value(val)) => {
-          let mut instruction = left
-          for key in control.keys() {
-            let slot = self.intern_control(key)
-            instruction = self.emit(
-              SetControl(child=instruction, slot~, value=val),
-            )
+      let keys = control.keys()
+      if keys.is_empty() {
+        left
+      } else {
+        match values {
+          Leaf(Value(val)) => {
+            let mut slots = ControlMask::empty()
+            for key in keys {
+              slots = slots.insert(self.intern_control(key))
+            }
+            self.emit(SetControl(child=left, slots~, value=val))
           }
-          instruction
-        }
-        Leaf(Signal(shape, low~, high~, rate~)) => {
-          let mut instruction = left
-          for key in control.keys() {
-            let slot = self.intern_control(key)
+          Leaf(Signal(shape, low~, high~, rate~)) => {
+            let mut slots = ControlMask::empty()
+            for key in keys {
+              slots = slots.insert(self.intern_control(key))
+            }
             let bus = BusId(self.buses.length())
             self.buses.push({
               shape,
               low,
               high,
               rate,
-              control: key,
+              control: keys[0],
               source: signal_source,
             })
-            instruction = self.emit(
-              FollowSignal(child=instruction, slot~, bus~),
-            )
+            self.emit(FollowSignal(child=left, slots~, bus~))
           }
-          instruction
-        }
-        Combine(_) => {
-          let right = self.compile_control_tree(values, control, signal_source)
-          self.emit(ModulateControl(child=left, control=right))
+          Combine(_) => {
+            let right = self.compile_control_tree(
+              values, control, signal_source,
+            )
+            let mut bound_mask = ControlMask::empty()
+            if control_tree_has_keys(values) {
+              for key in keys {
+                bound_mask = bound_mask.insert(self.intern_control(key))
+              }
+            }
+            self.emit(ModulateControl(child=left, control=right, bound_mask~))
+          }
         }
       }
     }
@@ -723,7 +735,7 @@ fn ScoreCompiler::verify_and_cost(
           stack: child_budget.stack + voice_budget.stack,
         }
       }
-      ModulateControl(child~, control~) => {
+      ModulateControl(child~, control~, ..) => {
         let child_budget = verify(child)
         let control_budget = verify(control)
         {

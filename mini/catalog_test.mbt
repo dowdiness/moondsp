@@ -559,11 +559,11 @@ fn levels(
   slice.onsets
   .iter()
   .map(onset => {
-    let sound = onset.1.sound
+    let sound = onset.note.sound
     let level = catalog
       .instrument(sound)
       .bind(instrument => instrument.control("level"))
-      .bind(spec => onset.2.values().get(spec.key()))
+      .bind(spec => onset.controls.get(spec.key()))
     (sound.name(), level)
   })
   .collect()

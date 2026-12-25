@@ -122,63 +122,93 @@ pub fn Draft::signal_graphs(
   }
   let signals = self.sources.atoms.filter(atom => atom.kind == "signal")
   guard !signals.is_empty() else { return [] }
-  let material = source.lower(doc => doc.lower_tracked()) catch {
-    e => raise Source(e)
-  }
-  try {
-    match material {
-      Pattern(snapshot) =>
-        signals.filter_map(signal => {
-          let traces = snapshot.control_traces(signal.id)
-          guard !traces.is_empty() else { return None }
-          let window = signal_pattern_window(traces)
-          let span = @time.Span(@time.Rational::from_int(0), window)
-          Some({
-            range: SourceRange(signal.span),
-            window,
-            song: false,
-            curves: traces.map(trace => {
-              signal_curve([(span, trace)], window, buckets)
-            }),
-          })
+  let anchors = source.anchors
+  match source.body() {
+    Pattern(expr) => {
+      try {
+        check_expr_lowerable(expr, anchors?)
+        source.construction.require_lowerable()
+      } catch {
+        e => raise Source(e)
+      }
+      let buses = expr.control_buses(anchors?)
+      signals.filter_map(signal => {
+        let traces = @pattern.ControlBus::traces_for(buses[:], signal.id)
+        guard !traces.is_empty() else { return None }
+        let window = signal_pattern_window(traces)
+        let span = @time.Span(@time.Rational::from_int(0), window)
+        Some({
+          range: SourceRange(signal.span),
+          window,
+          song: false,
+          curves: traces.map(trace => {
+            signal_curve([(span, trace)], window, buckets)
+          }),
         })
-      Song(song, _) => {
-        let window = song.duration()
-        signals.filter_map(signal => {
-          // Curve i follows the i-th trace in every occurrence, placed as
-          // playback places that occurrence's events.
-          let curves : Array[Array[(@time.Span, @pattern.ControlTrace)]] = []
-          for occurrence in song.occurrences() {
-            let section = occurrence.section()
-            let placement = @pattern.Placement(
-              origin=occurrence.start(),
-              rate=section.rate(),
-            )
-            let mut index = 0
-            for layer in section.layers() {
-              for trace in layer.content().control_traces(signal.id) {
-                if index == curves.length() {
-                  curves.push([])
-                }
-                curves[index].push((occurrence.span(), trace.placed(placement)))
-                index += 1
-              }
-            }
-          }
-          guard !curves.is_empty() else { return None }
-          Some({
-            range: SourceRange(signal.span),
-            window,
-            song: true,
-            curves: curves.map(segments => {
-              signal_curve(segments, window, buckets)
-            }),
-          })
-        })
+      }) catch {
+        e => raise Query(e)
       }
     }
-  } catch {
-    e => raise Query(e)
+    Arrangement(song, _) => {
+      try {
+        for occurrence in song.occurrences() {
+          for layer in occurrence.section().layers() {
+            check_expr_lowerable(layer.content(), anchors?)
+          }
+        }
+        source.construction.require_lowerable()
+      } catch {
+        e => raise Source(e)
+      }
+      let layer_buses : Map[@score.PatternExpr, Array[@pattern.ControlBus]] = Map([],
+      )
+      fn buses_for(expr : @score.PatternExpr) -> Array[@pattern.ControlBus] {
+        match layer_buses.get(expr) {
+          Some(cached) => cached
+          None => {
+            let compiled = expr.control_buses(anchors?)
+            layer_buses[expr] = compiled
+            compiled
+          }
+        }
+      }
+      let window = song.duration()
+      signals.filter_map(signal => {
+        // Curve i follows the i-th trace in every occurrence, placed as
+        // playback places that occurrence's events.
+        let curves : Array[Array[(@time.Span, @pattern.ControlTrace)]] = []
+        for occurrence in song.occurrences() {
+          let section = occurrence.section()
+          let placement = @pattern.Placement(
+            origin=occurrence.start(),
+            rate=section.rate(),
+          )
+          let mut index = 0
+          for layer in section.layers() {
+            let traces = @pattern.ControlBus::traces_for(
+              buses_for(layer.content())[:],
+              signal.id,
+            )
+            for trace in traces {
+              if index == curves.length() {
+                curves.push([])
+              }
+              curves[index].push((occurrence.span(), trace.placed(placement)))
+              index += 1
+            }
+          }
+        }
+        guard !curves.is_empty() else { return None }
+        Some({
+          range: SourceRange(signal.span),
+          window,
+          song: true,
+          curves: curves.map(segments => signal_curve(segments, window, buckets)),
+        })
+      }) catch {
+        e => raise Query(e)
+      }
+    }
   }
 }
 

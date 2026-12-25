@@ -533,15 +533,25 @@ fn ScoreVM::apply_control_layer(
   into : EventBuffer,
 ) -> Unit raise VmQueryError {
   match layer.kind {
-    Static => into.apply_control(event_index, program, layer.slot, layer.value)
-    Signal =>
-      into.apply_control(
-        event_index,
-        program,
-        layer.slot,
-        sample_signal_layer(program, layer, at),
-      )
+    Static => {
+      let mut mask = layer.slots
+      while !mask.is_empty() {
+        let slot = mask.first_slot()
+        into.apply_control(event_index, program, slot, layer.value)
+        mask = mask.without_lowest()
+      }
+    }
+    Signal => {
+      let sampled = sample_signal_layer(program, layer, at)
+      let mut mask = layer.slots
+      while !mask.is_empty() {
+        let slot = mask.first_slot()
+        into.apply_control(event_index, program, slot, sampled)
+        mask = mask.without_lowest()
+      }
+    }
     Pattern => {
+      into.mark_bound(event_index, layer.slots)
       let local_time = layer.time.to_local(at)
       let point_kind = QueryKind::from_point_direction(layer.time.is_reversed())
       self.control_matches.clear()
@@ -563,8 +573,13 @@ fn ScoreVM::apply_control_layer(
           Signal => sample_signal_layer(program, matched, at)
           Static | Pattern => matched.value
         }
-        self.pattern_control_values[matched.slot.0] = resolved
-        matched_mask = matched_mask.insert(matched.slot)
+        let mut mask = matched.slots
+        while !mask.is_empty() {
+          let slot = mask.first_slot()
+          self.pattern_control_values[slot.0] = resolved
+          matched_mask = matched_mask.insert(slot)
+          mask = mask.without_lowest()
+        }
       }
       while !matched_mask.is_empty() {
         let slot = matched_mask.first_slot()
@@ -961,8 +976,8 @@ fn ScoreVM::apply_environment_modifier(
       }
       true
     }
-    SetControl(child~, slot~, value~) => {
-      self.control_trail.push(ControlLayer::static_value(slot, value))
+    SetControl(child~, slots~, value~) => {
+      self.control_trail.push(ControlLayer::static_value(slots, value))
       self.frames[top] = {
         ..frame,
         node: child,
@@ -970,9 +985,9 @@ fn ScoreVM::apply_environment_modifier(
       }
       true
     }
-    FollowSignal(child~, slot~, bus~) => {
+    FollowSignal(child~, slots~, bus~) => {
       self.control_trail.push(
-        ControlLayer::signal(slot, bus, frame.time, frame.age),
+        ControlLayer::signal(slots, bus, frame.time, frame.age),
       )
       self.frames[top] = {
         ..frame,
@@ -981,9 +996,9 @@ fn ScoreVM::apply_environment_modifier(
       }
       true
     }
-    ModulateControl(child~, control~) => {
+    ModulateControl(child~, control~, bound_mask~) => {
       self.control_trail.push(
-        ControlLayer::pattern(control, frame.time, frame.age),
+        ControlLayer::pattern(control, bound_mask, frame.time, frame.age),
       )
       self.frames[top] = {
         ..frame,
@@ -1061,14 +1076,14 @@ fn ScoreVM::step_instruction(
       if frame.kind.is_point() && self.point_passes_degrades(frame) {
         self.resolved_voice = sound
       }
-    ControlValue(slot~, value~) =>
+    ControlValue(slots~, value~) =>
       if frame.kind.is_point() && self.point_passes_degrades(frame) {
-        self.control_matches.push(ControlLayer::static_value(slot, value))
+        self.control_matches.push(ControlLayer::static_value(slots, value))
       }
-    ControlSignal(slot~, bus~) =>
+    ControlSignal(slots~, bus~) =>
       if frame.kind.is_point() && self.point_passes_degrades(frame) {
         self.control_matches.push(
-          ControlLayer::signal(slot, bus, frame.time, frame.age),
+          ControlLayer::signal(slots, bus, frame.time, frame.age),
         )
       }
     SliceIndex(begin~, end~) =>
