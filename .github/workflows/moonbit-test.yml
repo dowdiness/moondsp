@@ -2,7 +2,6 @@ name: MoonBit Tests
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -14,7 +13,7 @@ env:
   NEW_MOON_MOD: '0'
 
 jobs:
-  allocations:
+  check-and-allocations:
     name: check-and-allocations
     runs-on: ubuntu-latest
     timeout-minutes: 10
