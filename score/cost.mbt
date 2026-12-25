@@ -211,7 +211,8 @@ pub fn PatternExpr::cost_shares(
   anchors? : SourceAnchors,
 ) -> ReadOnlyArray[(@pattern.CostCulprit, Double)] {
   let memo = expr_node_cost_table(self, anchors)
-  let share_memo : Map[PatternExpr, @pattern.CostShares] = Map([])
+  // By the bits of the width: a pattern that is read faster has other costs.
+  let share_memo : Map[(PatternExpr, Int64, Bool), @pattern.CostShares] = Map([])
   let stack_ids : Map[PatternExpr, @identity.PatternNodeId] = Map([])
   let mut next_stack_id = 0
   fn stack_node_id(expr : PatternExpr) -> @identity.PatternNodeId {
@@ -221,7 +222,8 @@ pub fn PatternExpr::cost_shares(
     })
   }
   letrec walk = (expr : PatternExpr, w : Double, delegate : Bool) => {
-    if delegate && share_memo.get(expr) is Some(cached) {
+    let key = (expr, w.reinterpret_as_int64(), delegate)
+    if share_memo.get(key) is Some(cached) {
       return cached
     }
     let raw = match expr.kind {
@@ -470,13 +472,11 @@ pub fn PatternExpr::cost_shares(
     }
     let has_frame = anchors.bind(a => a.frame_for(expr)) is Some(_)
     let result = if has_frame { raw.layers(1) } else { raw }
-    if delegate {
-      share_memo[expr] = result
-    }
+    share_memo[key] = result
     result
   }
-  // References are the only way to nest deeper than the source does. With their
-  // targets known, `walk` never goes through more than one of them.
+  // Mini limits the nesting of one expression, but not a chain of references.
+  // With their targets known, `walk` never goes through more than one of them.
   for expr in self.children_first() {
     if expr.kind is Reference(_, target, ..) && target.is_delegatable_wrapper() {
       ignore(walk(target, width, true))

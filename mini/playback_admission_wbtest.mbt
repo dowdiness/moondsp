@@ -912,6 +912,27 @@ test "a budget error finds its layer below a thousand nested stacks" {
 }
 
 ///|
+test "a budget error comes at once when every method doubles the work" {
+  for tail in [".jux(rev())", ".every(2, rev())"] {
+    let doubled = "s(\"bd\")" + tail.repeat(28)
+    for
+      text in [
+        "\{doubled}.fast(2)",
+        "let a = stack(\{doubled}.fast(2), s(\"hh\")); a.fast(2)",
+      ] {
+      let refused = try {
+        ignore(parse(text))
+        false
+      } catch {
+        OverLimit(PlaybackBudget(_)) => true
+        _ => false
+      }
+      assert_true(refused, msg=text)
+    }
+  }
+}
+
+///|
 test "a budget error names a host's own instrument" {
   let catalog = @sound.Catalog::standard().add_instrument("tick")
   let source = "note(\"C4 E4 G4\").s(\"tick\").lpf(sine.range(400, 2400).slow(4))"
