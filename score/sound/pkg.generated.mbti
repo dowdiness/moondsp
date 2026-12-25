@@ -36,6 +36,8 @@ pub let standard_instruments : ReadOnlyArray[Sound]
 
 pub let triangle : Sound
 
+pub fn written_text() -> String
+
 // Errors
 #non_exhaustive
 #derive(Eq, @debug.Debug)

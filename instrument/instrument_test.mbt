@@ -237,7 +237,6 @@ test "a mistake is reported at the word that makes it" {
     "instrument let { output 0; }",
     "process note() { output 0; }",
     "instrument instrument { output 0; }",
-    "instrument piano_c4 { output 0; }",
     Array::makei(34, i => "instrument i\{i} { output 0; }").join("\r\n"),
     it("0") + " process p() { output 0; } s(\"it\")",
     it("0") + " process p() { output note.pitch; } ",
@@ -302,7 +301,6 @@ test "a mistake is reported at the word that makes it" {
       #|'let' is a word of the notation; choose another name | let { output
       #|'note' is a word of the notation; choose another name | note() { out
       #|'instrument' is a word of the notation; choose another name | instrument {
-      #|duplicate sound name 'piano_c4' | piano_c4 { o
       #|cannot register more than 61 entries in one catalog | i33 { output
       #|expected an instrument below the process, found 's' | s("it")
       #|a process cannot read a note; give it a param | note.pitch; 
@@ -444,9 +442,9 @@ test "an instrument takes nothing from a score that does not play it" {
 }
 
 ///|
-test "an instrument takes the place of the built-in one with its name" {
+test "an instrument comes before a built-in sound with its name" {
   let own = "sine(note.pitch) * decay(50ms)"
-  for name in ["bell", "tom", "bass", "bd"] {
+  for name in ["bell", "tom", "bass", "bd", "piano_c4"] {
     let score = "bpm(120); s(\"\{name} sd\")"
     let text = "instrument \{name} { output \{own}; }"
     assert_eq(
@@ -455,6 +453,13 @@ test "an instrument takes the place of the built-in one with its name" {
     )
     assert_true(render(text + score) != render(score))
   }
+}
+
+///|
+test "an instrument called bd turns the others down" {
+  let score = "bpm(120); s(\"bd\") + note(\"60\").s(\"organ\")"
+  let own = "instrument bd { output 0.001 * sine(50hz) * decay(200ms); }"
+  assert_true(render(own + score + ".duck(1)") != render(own + score))
 }
 
 ///|

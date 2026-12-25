@@ -829,3 +829,33 @@ test "muted earlier occurrences do not reorder sample loads (#751)" {
     )
   }
 }
+
+///|
+test "the vocabulary has the sound of a project in place of a built-in one" {
+  let root = @mini.sample_root("A4").unwrap()
+  let catalog = @sound.Catalog::standard()
+    .add_sample("crash", root~)
+    .add_sample("piano_c4", root~)
+    .add_instrument("bd", description="my kick")
+  let sounds = @mini.vocabulary(catalog~).sounds
+  assert_eq(sounds.length(), @mini.vocabulary().sounds.length())
+  let described = name => {
+    sounds
+    .filter(term => term.name == name)
+    .map(term => ToJson::to_json(term).stringify())
+    .join(" ")
+  }
+  inspect(
+    ["crash", "piano_c4", "bd", "piano_c2"].map(described).join("\n"),
+    content=(
+      #|{"name":"crash","description":"local recording, MIDI 69","source":"local"}
+      #|{"name":"piano_c4","description":"local recording, MIDI 69","source":"local"}
+      #|{"name":"bd","description":"my kick","source":"instrument"}
+      #|{"name":"piano_c2","description":"grand piano, C2","source":"recorded"}
+    ),
+  )
+  assert_true(
+    @mini.parse("s(\"crash\")").events() !=
+    @mini.parse("s(\"crash\")", catalog~).events(),
+  )
+}

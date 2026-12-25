@@ -47,12 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `epiano`, `organ`, `marimba`, `bell`, `glass`, `harp`, `strings`, `brass`,
   `flute`, `lead`, `sub`, `acid`, `boom`, `tom`, `rim`, `cowbell`, `shaker` and
   `crash` are built in. They are written in the instrument notation, in
-  [`sounds/written.mbt`](sounds/written.mbt).
-- An instrument written above a score takes the place of a built-in one with its
-  name.
-- **Breaking:** a sample of your own and `Sounds::add_instrument` cannot take
-  these names, as those of the other built-in sounds.
-- `Sounds::replace_instrument` takes an optional `root`.
+  [`score/sound/written.mbt`](score/sound/written.mbt).
+- An instrument above a score, a sample of your own and one of
+  `Sounds::add_instrument` come before a built-in sound with their name. They were
+  refused.
+- `Catalog::sounds` gives only the sounds that a score can name, and
+  `Catalog::names` tells whether it can name one.
+- **Breaking:** the vocabulary of Mini has `source` in place of `waveform`, and
+  marks a recording of the project as `local`.
 - Added `@instrument.read_instruments(text)` for instruments without a score.
 - A browser player can have more than 128 voices.
 

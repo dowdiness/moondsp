@@ -27,11 +27,13 @@ what is heard. A name can be used only below the line that defines it. `//` and
 `/* */` are comments.
 
 `s("beep")` plays C4, and `note("...")` chooses the pitch. An instrument needs a
-name that no sample and no other instrument of the text has. With the name of a
-built-in instrument it takes its place in this score.
+name that no other instrument of the text and no sample of your own has. With the
+name of a built-in sound, the score plays yours. A `note` without `.s` always
+plays the built-in `triangle`.
 
 Most of the built-in instruments are written this way too. Copy one from
-[`written.mbt`](../sounds/written.mbt), without the `#|`, and change it.
+[`written.mbt`](../score/sound/written.mbt), from `{` to `}` and without the `#|`.
+Put `instrument` and a name before it, and change it.
 
 Mini's `.gain`, `.pan`, `.lpf`, `.hpf`, `.room`, `.delay`, `.duck` and
 `.transpose` work on every instrument, and none of them is written in it.
@@ -93,7 +95,7 @@ may take the name of a ready part and replaces it below that line.
 ## Limits
 
 - An instrument plays 12 notes at once. One more takes the voice of an older one.
-- A text defines at most 33 new instruments beside the 28 built-in ones.
+- A text defines at most 33 instruments.
 - A score has at most 8192 characters, and its instruments count.
 - The instruments of a text take at most 4096 steps to write out. Each number,
   name, call and calculation is one, again each time its process is called. A few

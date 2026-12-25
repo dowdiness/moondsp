@@ -108,48 +108,25 @@ fn undeclared(sound : Sound, description : String) -> Instrument {
 
 ///|
 /// Every built-in instrument in slot order, before a bank gives it a patch.
-let built_in_instruments : ReadOnlyArray[Instrument] = [
-  undeclared(kick, "kick drum"),
-  undeclared(snare, "snare drum"),
-  undeclared(clap, "hand clap"),
-  undeclared(closed_hat, "closed hi-hat"),
-  undeclared(open_hat, "open hi-hat"),
-  undeclared(triangle, "soft triangle tone"),
-  undeclared(bass, "bass line"),
-  undeclared(pad, "slow-swelling pad"),
-  undeclared(pluck, "short plucked note"),
-  undeclared(sawtooth, "bright sawtooth lead"),
-  undeclared(built_in_instrument(10, "epiano"), "electric piano"),
-  undeclared(built_in_instrument(11, "organ"), "drawbar organ"),
-  undeclared(built_in_instrument(12, "marimba"), "wooden bars"),
-  undeclared(built_in_instrument(13, "bell"), "bright bell that rings"),
-  undeclared(built_in_instrument(14, "glass"), "struck glass"),
-  undeclared(built_in_instrument(15, "harp"), "plucked string that rings"),
-  undeclared(built_in_instrument(16, "strings"), "slow string section"),
-  undeclared(built_in_instrument(17, "brass"), "brass section"),
-  undeclared(built_in_instrument(18, "flute"), "breathy flute"),
-  undeclared(built_in_instrument(19, "lead"), "bright square lead"),
-  undeclared(
-    built_in_instrument(20, "sub", root=root_of(36.0)),
-    "deep, pure bass",
-  ),
-  undeclared(
-    built_in_instrument(21, "acid", root=root_of(36.0)),
-    "squelching bass",
-  ),
-  undeclared(
-    built_in_instrument(22, "boom", root=root_of(36.0)),
-    "long, deep kick that plays notes",
-  ),
-  undeclared(
-    built_in_instrument(23, "tom", root=root_of(45.0)),
-    "tom drum that plays notes",
-  ),
-  undeclared(built_in_instrument(24, "rim"), "rim shot"),
-  undeclared(built_in_instrument(25, "cowbell"), "cowbell"),
-  undeclared(built_in_instrument(26, "shaker"), "shaker"),
-  undeclared(built_in_instrument(27, "crash"), "crash cymbal"),
-]
+let built_in_instruments : ReadOnlyArray[Instrument] = {
+  let entries = [
+    undeclared(kick, "kick drum"),
+    undeclared(snare, "snare drum"),
+    undeclared(clap, "hand clap"),
+    undeclared(closed_hat, "closed hi-hat"),
+    undeclared(open_hat, "open hi-hat"),
+    undeclared(triangle, "soft triangle tone"),
+    undeclared(bass, "bass line"),
+    undeclared(pad, "slow-swelling pad"),
+    undeclared(pluck, "short plucked note"),
+    undeclared(sawtooth, "bright sawtooth lead"),
+  ]
+  for each in written_instruments {
+    let sound = built_in_instrument(entries.length(), each.name, root=each.root)
+    entries.push(undeclared(sound, each.description))
+  }
+  ReadOnlyArray::from_array(entries)
+}
 
 ///|
 /// Every built-in instrument in slot order, so a host can give each one a voice.

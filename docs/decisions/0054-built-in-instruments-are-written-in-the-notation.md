@@ -16,9 +16,10 @@ and the sampler used up.
 
 1. **New built-in instruments are written in the instrument notation.** They are
    read once, when the sound bank is made, and an author can copy one.
-2. **An instrument of a text takes the place of a built-in one with its name.** It
-   plays the same as if there were no such built-in one, so a new built-in
-   instrument does not change a text that has its own.
+2. **A sound of your own comes before a built-in one with its name.** This holds
+   for an instrument of a text, a sample of a project and an instrument that a host
+   adds. A new built-in sound then changes nothing for them. Two sounds of your own
+   need different names.
 3. **The number of voices is not limited by the scores that a browser keeps.** A
    note reads the signals of the score that started it, and the browser has room
    for 131 scores. When notes of all of them still sound, the next score takes the
@@ -35,8 +36,8 @@ and the sampler used up.
 
 - The audio program of the browser is larger, as it reads the notation when it
   starts.
-- An instrument that a host adds in MoonBit and a sample of the author cannot be
-  called, for example, `bell` or `crash` any more.
-- A text can define 33 instruments with new names, no longer 51.
+- A `note` without `.s` plays the built-in `triangle`, also where a text has its
+  own `triangle`.
+- A text can define 33 instruments, no longer 51.
 - `.attack`, `.release` and the other methods that shape a sound do nothing on
   the written instruments.
