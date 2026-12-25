@@ -27,6 +27,23 @@ pub fn ControlMap::single(key : @control.Control, value : Double) -> ControlMap 
 }
 
 ///|
+/// Build a control map from an iterator of `(control, value)` pairs in a single
+/// pass. Later pairs overwrite earlier ones for the same key.
+pub fn ControlMap::from_iter(
+  entries : Iter[(@control.Control, Double)],
+) -> ControlMap {
+  let values : Map[@control.Control, Double] = Map([])
+  for entry in entries {
+    values[entry.0] = entry.1
+  }
+  if values.is_empty() {
+    empty_control_map
+  } else {
+    { values, }
+  }
+}
+
+///|
 pub fn ControlMap::get(self : ControlMap, key : @control.Control) -> Double? {
   self.values.get(key)
 }

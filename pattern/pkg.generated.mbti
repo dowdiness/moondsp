@@ -145,6 +145,7 @@ pub struct ControlMap {
 pub fn ControlMap::each(Self, (@control.Control, Double) -> Unit) -> Unit
 pub fn ControlMap::empty() -> Self
 pub fn ControlMap::entries(Self) -> Map[@control.Control, Double]
+pub fn ControlMap::from_iter(Iter[(@control.Control, Double)]) -> Self
 pub fn ControlMap::get(Self, @control.Control) -> Double?
 pub fn ControlMap::merge(Self, Self) -> Self
 pub fn ControlMap::output(Self, &Logger) -> Unit

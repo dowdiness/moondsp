@@ -1283,3 +1283,42 @@ test "ScoreVM: compiler normalization and Sequence/Weighted slot-narrowing parit
     )
   }
 }
+
+///|
+test "ScoreVM: Scramble/Euclid narrow-window and lazy Degrade seed parity" {
+  let base = seq_expr([
+    play_expr("bd", pitch=60.0),
+    play_expr("sd", pitch=62.0),
+    play_expr("hh", pitch=64.0),
+    play_expr("cp", pitch=67.0),
+  ])
+  let scramble = PatternExpr(
+    Combine(
+      Scramble(
+        base,
+        @pattern.Scramble(16, probability=@pattern.Probability(0.7), seed=42),
+      ),
+    ),
+  )
+  let euclid = PatternExpr(
+    Combine(
+      Euclid(base, @rhythm.Rhythm::euclid(pulses=7, steps=16, rotation=3)),
+    ),
+  )
+  let degraded_stack = PatternExpr(
+    Combine(
+      Degrade(stack_expr([scramble, euclid]), @pattern.Probability(0.45), None),
+    ),
+  )
+  let spans = [
+    span_cycles(0, 2),
+    @time.Span(@time.Rational(17L, 90L), @time.Rational(18L, 90L)),
+    @time.Span(@time.Rational(3L, 16L), @time.Rational(4L, 16L)),
+    @time.Span(@time.Rational(5L, 16L), @time.Rational(9L, 16L)),
+  ]
+  for span in spans {
+    assert_vm_parity_multiset(scramble, span, label="scramble_narrow")
+    assert_vm_parity_multiset(euclid, span, label="euclid_narrow")
+    assert_vm_parity_multiset(degraded_stack, span, label="degraded_stack")
+  }
+}

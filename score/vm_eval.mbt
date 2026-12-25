@@ -317,6 +317,30 @@ fn ScoreVM::push_remaining_cycles(
 }
 
 ///|
+#valtype
+priv struct SlotRange {
+  first : Int64
+  last : Int64
+}
+
+///|
+/// Inclusive `[first, last]` slot indices overlapping `cycle_query` within a
+/// cycle divided into equal slots (`slot_rate = count`).
+fn uniform_slot_range(
+  cycle_query : @time.Span,
+  cycle_start : @time.Rational,
+  slot_rate : @time.Rational,
+) -> SlotRange raise VmQueryError {
+  let start_pos = checked_mul(
+    checked_sub(cycle_query.start, cycle_start),
+    slot_rate,
+  )
+  let end_pos = checked_mul(
+    checked_sub(cycle_query.end, cycle_start),
+    slot_rate,
+  )
+  { first: start_pos.floor(), last: end_pos.ceil() - 1L, }
+}
 
 ///|
 /// Smallest slot index `i` in `0..<count` with `cumulative[weight_start + i] > target`.
@@ -1099,16 +1123,9 @@ fn ScoreVM::step_instruction(
         self.push_remaining_cycles(frame, cycle + 1L)
         let cycle_start = @time.Rational::from_int64(cycle)
         let cycle_query = intersect_spans(frame.query, unit_cycle_span(cycle))
-        let start_pos = checked_mul(
-          checked_sub(cycle_query.start, cycle_start),
-          slot_rate,
-        )
-        let end_pos = checked_mul(
-          checked_sub(cycle_query.end, cycle_start),
-          slot_rate,
-        )
-        let first_index = start_pos.floor().to_int()
-        let last_index = (end_pos.ceil() - 1L).to_int()
+        let slots = uniform_slot_range(cycle_query, cycle_start, slot_rate)
+        let first_index = slots.first.to_int()
+        let last_index = slots.last.to_int()
         let cycle_frame = { ..frame, query: cycle_query, }
         let mut index = last_index
         while index >= first_index {
@@ -1323,37 +1340,40 @@ fn ScoreVM::step_instruction(
         self.push_remaining_cycles(frame, cycle + 1L)
         let cycle_start = @time.Rational::from_int64(cycle)
         let cycle_query = intersect_spans(frame.query, unit_cycle_span(cycle))
-        let mut slot = slots - 1L
-        while slot >= 0L {
+        let slot_range = uniform_slot_range(
+          cycle_query,
+          cycle_start,
+          @time.Rational::from_int64(slots),
+        )
+        let mut slot = slot_range.last
+        while slot >= slot_range.first {
           let slot_span = @time.Span(
             checked_add(cycle_start, checked_ratio(slot, slots)),
             checked_add(cycle_start, checked_ratio(slot + 1L, slots)),
           )
-          if spans_overlap(cycle_query, slot_span) {
-            let clipped_slot = intersect_spans(cycle_query, slot_span)
-            let draw_base = slot * 2L
-            let offset = @clock_grid.scramble_offset(
-              slot~,
-              slots~,
-              threshold~,
-              jump_draw=@random.draw_pair_u53(
-                seed~,
-                first=cycle,
-                second=draw_base,
-              ),
-              target_draw=@random.draw_pair_u53(
-                seed~,
-                first=cycle,
-                second=draw_base + 1L,
-              ),
-            )
-            self.push_shifted(
-              frame,
-              child~,
-              clipped=clipped_slot,
-              shift=checked_ratio(offset, slots),
-            )
-          }
+          let clipped_slot = intersect_spans(cycle_query, slot_span)
+          let draw_base = slot * 2L
+          let offset = @clock_grid.scramble_offset(
+            slot~,
+            slots~,
+            threshold~,
+            jump_draw=@random.draw_pair_u53(
+              seed~,
+              first=cycle,
+              second=draw_base,
+            ),
+            target_draw=@random.draw_pair_u53(
+              seed~,
+              first=cycle,
+              second=draw_base + 1L,
+            ),
+          )
+          self.push_shifted(
+            frame,
+            child~,
+            clipped=clipped_slot,
+            shift=checked_ratio(offset, slots),
+          )
           slot -= 1L
         }
       }
@@ -1419,23 +1439,29 @@ fn ScoreVM::step_instruction(
         self.push_remaining_cycles(frame, cycle + 1L)
         let cycle_start = @time.Rational::from_int64(cycle)
         let cycle_query = intersect_spans(frame.query, unit_cycle_span(cycle))
-        let mut step = step_count - 1
-        while step >= 0 {
+        let slot_fraction = checked_ratio(1L, steps_i64)
+        let slot_rate = @time.Rational::from_int64(steps_i64)
+        let step_range = uniform_slot_range(cycle_query, cycle_start, slot_rate)
+        let cycle_frame = { ..frame, query: cycle_query, }
+        let mut step = step_range.last.to_int()
+        let first_i = step_range.first.to_int()
+        while step >= first_i {
           if rhythm[step] {
-            self.push_subslot(
-              { ..frame, query: cycle_query, },
+            let step_i64 = step.to_int64()
+            self.push_scaled_subslot(
+              cycle_frame,
               child~,
               cycle_start~,
               slot_start=checked_add(
                 cycle_start,
-                checked_ratio(step.to_int64(), steps_i64),
+                checked_ratio(step_i64, steps_i64),
               ),
               slot_end=checked_add(
                 cycle_start,
-                checked_ratio(step.to_int64() + 1L, steps_i64),
+                checked_ratio(step_i64 + 1L, steps_i64),
               ),
-              weight=1L,
-              total_weight=steps_i64,
+              slot_fraction~,
+              slot_rate~,
             )
           }
           step -= 1

@@ -9,7 +9,8 @@ priv struct ScoreCompiler {
   buses : Array[SignalBus]
   atoms : Array[@identity.SourceAtomId]
   references : Array[ReferenceAnchor]
-  expr_memo : Map[PatternExpr, CompiledNode]
+  expr_memo : Map[PatternExpr, InstructionId]
+  seed_memo : Map[PatternExpr, @identity.ContentSeed]
   anchors : SourceAnchors?
   silence_id : InstructionId
 }
@@ -27,6 +28,7 @@ fn ScoreCompiler::ScoreCompiler(anchors : SourceAnchors?) -> ScoreCompiler {
     atoms: [],
     references: [],
     expr_memo: Map([]),
+    seed_memo: Map([]),
     anchors,
     silence_id: InstructionId(0),
   }
@@ -180,19 +182,13 @@ fn ScoreCompiler::emit_stack(
 }
 
 ///|
-#valtype
-priv struct CompiledNode {
-  instruction : InstructionId
-  seed : @identity.ContentSeed
-}
-
-///|
-fn ScoreCompiler::compile_structure(
+fn[N] ScoreCompiler::compile_structure(
   self : ScoreCompiler,
-  structure : PatternStructure[CompiledNode],
-) -> CompiledNode {
-  let seed = seed_structure(structure.map(node => node.seed))
-  let instruction = match structure {
+  structure : PatternStructure[N],
+  compile_child : (N) -> InstructionId raise VmCompileError,
+  seed_child : (N) -> @identity.ContentSeed,
+) -> InstructionId raise VmCompileError {
+  match structure {
     Silence => self.silence_id
     Sequence(items) => {
       let count = items.length()
@@ -202,10 +198,11 @@ fn ScoreCompiler::compile_structure(
         let ids : Array[InstructionId] = []
         let mut all_silent = true
         for item in items {
-          if !self.is_silence(item.instruction) {
+          let id = compile_child(item)
+          if !self.is_silence(id) {
             all_silent = false
           }
-          ids.push(item.instruction)
+          ids.push(id)
         }
         if all_silent {
           self.silence_id
@@ -218,7 +215,7 @@ fn ScoreCompiler::compile_structure(
     Stack(items) => {
       let ids : Array[InstructionId] = []
       for item in items {
-        ids.push(item.instruction)
+        ids.push(compile_child(item))
       }
       self.emit_stack(ids)
     }
@@ -234,7 +231,7 @@ fn ScoreCompiler::compile_structure(
         let mut uniform_weights = true
         let first_weight = slot_weights[0]
         for index in 0..<count {
-          let id = members[index].instruction
+          let id = compile_child(members[index])
           if !self.is_silence(id) {
             all_silent = false
           }
@@ -257,104 +254,128 @@ fn ScoreCompiler::compile_structure(
         }
       }
     }
-    Reverse(child) =>
-      if self.is_silence(child.instruction) {
+    Reverse(child) => {
+      let id = compile_child(child)
+      if self.is_silence(id) {
         self.silence_id
       } else {
-        self.emit(Reverse(child=child.instruction))
+        self.emit(Reverse(child=id))
       }
-    Fast(child, scale) => self.emit_scale(child.instruction, scale.factor())
+    }
+    Fast(child, scale) => self.emit_scale(compile_child(child), scale.factor())
     Slow(child, scale) =>
-      self.emit_scale(child.instruction, scale.factor().reciprocal())
-    Iter(child, cycles) =>
-      if self.is_silence(child.instruction) || cycles.count == 1 {
-        child.instruction
+      self.emit_scale(compile_child(child), scale.factor().reciprocal())
+    Iter(child, cycles) => {
+      let id = compile_child(child)
+      if self.is_silence(id) || cycles.count == 1 {
+        id
       } else {
-        self.emit(Iter(child=child.instruction, cycles=cycles.count.to_int64()))
+        self.emit(Iter(child=id, cycles=cycles.count.to_int64()))
       }
-    LoopCycle(child, loop_span) =>
-      if self.is_silence(child.instruction) {
+    }
+    LoopCycle(child, loop_span) => {
+      let id = compile_child(child)
+      if self.is_silence(id) {
         self.silence_id
       } else {
         self.emit(
           LoopCycle(
-            child=child.instruction,
+            child=id,
             start=loop_span.start.to_int64(),
             cycles=loop_span.cycles.count.to_int64(),
           ),
         )
       }
-    Scramble(child, scramble) =>
-      if self.is_silence(child.instruction) || scramble.is_identity() {
-        child.instruction
+    }
+    Scramble(child, scramble) => {
+      let id = compile_child(child)
+      if self.is_silence(id) || scramble.is_identity() {
+        id
       } else {
         self.emit(
           Scramble(
-            child=child.instruction,
+            child=id,
             slots=scramble.slots.to_int64(),
             threshold=scramble.probability.u53_threshold(),
             seed=scramble.seed,
           ),
         )
       }
+    }
     Ply(child, count) => {
+      let id = compile_child(child)
       let repeats = count.value()
-      if self.is_silence(child.instruction) || repeats == 1 {
-        child.instruction
+      if self.is_silence(id) || repeats == 1 {
+        id
       } else {
-        self.emit(Ply(child=child.instruction, count=repeats))
+        self.emit(Ply(child=id, count=repeats))
       }
     }
-    Euclid(child, rhythm) =>
-      if self.is_silence(child.instruction) || rhythm.is_silent() {
+    Euclid(child, rhythm) => {
+      let id = compile_child(child)
+      if self.is_silence(id) || rhythm.is_silent() {
         self.silence_id
       } else {
-        self.emit(Euclid(child=child.instruction, rhythm~))
+        self.emit(Euclid(child=id, rhythm~))
       }
+    }
     Degrade(child, probability, step) => {
-      let rng_seed = degrade_rng_seed(child.seed, step)
-      if self.is_silence(child.instruction) || probability.value() >= 1.0 {
+      let id = compile_child(child)
+      if self.is_silence(id) || probability.value() >= 1.0 {
         self.silence_id
       } else if probability.value() <= 0.0 {
-        child.instruction
+        id
       } else {
+        let rng_seed = degrade_rng_seed(seed_child(child), step)
         self.emit(
           Degrade(
-            child=child.instruction,
+            child=id,
             seed=rng_seed,
             threshold=probability.u53_threshold(),
           ),
         )
       }
     }
-    Every(left, right, cycles) =>
-      if self.is_silence(left.instruction) && self.is_silence(right.instruction) {
+    Every(left, right, cycles) => {
+      let base = compile_child(left)
+      let alternate = compile_child(right)
+      if self.is_silence(base) && self.is_silence(alternate) {
         self.silence_id
       } else {
-        self.emit(
-          Every(
-            base=left.instruction,
-            alternate=right.instruction,
-            cycles=cycles.count.to_int64(),
-          ),
-        )
+        self.emit(Every(base~, alternate~, cycles=cycles.count.to_int64()))
       }
+    }
   }
-  { instruction, seed, }
+}
+
+///|
+fn[L] ScoreCompiler::compile_tree(
+  self : ScoreCompiler,
+  tree : PatternTree[L],
+  compile_leaf : (L) -> InstructionId raise VmCompileError,
+  seed_leaf : (L) -> @identity.ContentSeed,
+) -> InstructionId raise VmCompileError {
+  match tree {
+    Leaf(value) => compile_leaf(value)
+    Combine(structure) =>
+      self.compile_structure(
+        structure,
+        child => self.compile_tree(child, compile_leaf, seed_leaf),
+        child => child.fold(combine=seed_structure, leaf=seed_leaf),
+      )
+  }
 }
 
 ///|
 fn ScoreCompiler::compile_voice_tree(
   self : ScoreCompiler,
   tree : PatternTree[@sound.Sound],
-) -> CompiledNode {
-  tree.fold(combine=structure => self.compile_structure(structure), leaf=sound => {
-    let sound_id = self.intern_sound(sound)
-    {
-      instruction: self.emit(Voice(sound=sound_id)),
-      seed: seed_voice_leaf(sound),
-    }
-  })
+) -> InstructionId raise VmCompileError {
+  self.compile_tree(
+    tree,
+    sound => self.emit(Voice(sound=self.intern_sound(sound))),
+    seed_voice_leaf,
+  )
 }
 
 ///|
@@ -362,19 +383,20 @@ fn ScoreCompiler::compile_slice_tree(
   self : ScoreCompiler,
   tree : PatternTree[Int32],
   slice_count : Int32,
-) -> CompiledNode {
-  tree.fold(combine=structure => self.compile_structure(structure), leaf=index => {
-    let begin = index.to_double() / slice_count.to_double()
-    let end = if index + 1 == slice_count {
-      1.0
-    } else {
-      (index + 1).to_double() / slice_count.to_double()
-    }
-    {
-      instruction: self.emit(SliceIndex(begin~, end~)),
-      seed: seed_slice_leaf(slice_count, index),
-    }
-  })
+) -> InstructionId raise VmCompileError {
+  self.compile_tree(
+    tree,
+    index => {
+      let begin = index.to_double() / slice_count.to_double()
+      let end = if index + 1 == slice_count {
+        1.0
+      } else {
+        (index + 1).to_double() / slice_count.to_double()
+      }
+      self.emit(SliceIndex(begin~, end~))
+    },
+    index => seed_slice_leaf(slice_count, index),
+  )
 }
 
 ///|
@@ -383,165 +405,140 @@ fn ScoreCompiler::compile_control_tree(
   tree : PatternTree[ControlInput],
   control : ScoreControl,
   signal_source : @identity.SourceAtomId?,
-) -> CompiledNode raise VmCompileError {
+) -> InstructionId raise VmCompileError {
   let keys = control.keys()
   let slots : Array[(ControlSlot, @control.Control)] = []
   for key in keys {
     slots.push((self.intern_control(key), key))
   }
-  tree.fold(combine=structure => self.compile_structure(structure), leaf=input => {
-    match input {
-      Value(val) => {
-        let leaf_ops : Array[InstructionId] = []
-        for item in slots {
-          let (slot, _) = item
-          leaf_ops.push(self.emit(ControlValue(slot~, value=val)))
+  self.compile_tree(
+    tree,
+    input => {
+      match input {
+        Value(val) => {
+          let leaf_ops : Array[InstructionId] = []
+          for item in slots {
+            let (slot, _) = item
+            leaf_ops.push(self.emit(ControlValue(slot~, value=val)))
+          }
+          self.emit_stack(leaf_ops)
         }
-        let instruction = self.emit_stack(leaf_ops)
-        { instruction, seed: seed_control_value(control, val), }
-      }
-      Signal(shape, low~, high~, rate~) => {
-        let leaf_ops : Array[InstructionId] = []
-        for item in slots {
-          let (slot, key) = item
-          let bus = BusId(self.buses.length())
-          self.buses.push({
-            shape,
-            low,
-            high,
-            rate,
-            control: key,
-            source: signal_source,
-          })
-          leaf_ops.push(self.emit(ControlSignal(slot~, bus~)))
-        }
-        let instruction = self.emit_stack(leaf_ops)
-        {
-          instruction,
-          seed: seed_signal_leaf(control, shape, low, high, rate),
+        Signal(shape, low~, high~, rate~) => {
+          let leaf_ops : Array[InstructionId] = []
+          for item in slots {
+            let (slot, key) = item
+            let bus = BusId(self.buses.length())
+            self.buses.push({
+              shape,
+              low,
+              high,
+              rate,
+              control: key,
+              source: signal_source,
+            })
+            leaf_ops.push(self.emit(ControlSignal(slot~, bus~)))
+          }
+          self.emit_stack(leaf_ops)
         }
       }
-    }
-  })
+    },
+    input => seed_control_input(control, input),
+  )
 }
 
 ///|
 fn ScoreCompiler::compile_expr(
   self : ScoreCompiler,
   expr : PatternExpr,
-) -> CompiledNode raise VmCompileError {
+) -> InstructionId raise VmCompileError {
   match self.expr_memo.get(expr) {
     Some(cached) => return cached
     None => ()
   }
   let atom = self.intern_atom(self.anchors.bind(a => a.atom_for(expr)))
-  let compiled : CompiledNode = match expr.kind {
+  let compiled = match expr.kind {
     Combine(structure) =>
-      self.compile_structure(structure.map(child => self.compile_expr(child)))
+      self.compile_structure(structure, child => self.compile_expr(child), child => {
+        child.content_seed(self.seed_memo)
+      })
     Play(note) => {
       let sound = self.intern_sound(note.sound)
-      {
-        instruction: self.emit(Play(sound~, pitch=note.pitch, atom~)),
-        seed: seed_note(note),
-      }
+      self.emit(Play(sound~, pitch=note.pitch, atom~))
     }
     Chord(chord_sound, notes) => {
       let sound = self.intern_sound(chord_sound)
-      let seed = seed_chord(notes)
       if notes.is_empty() {
-        { instruction: self.silence_id, seed, }
+        self.silence_id
       } else {
         let ids : Array[InstructionId] = []
         for midi in notes {
           ids.push(self.emit(Play(sound~, pitch=midi.to_double(), atom~)))
         }
-        { instruction: self.emit_stack(ids), seed, }
+        self.emit_stack(ids)
       }
     }
     Reference(node_id, child, label~) => {
       let inner = self.compile_expr(child)
-      if self.is_silence(inner.instruction) {
-        inner
+      if self.is_silence(inner) {
+        self.silence_id
       } else {
         let binding = self.anchors.bind(a => a.binding_for(expr))
         let anchor = AnchorId(self.references.length())
         self.references.push({ node_id, label, binding, })
-        {
-          instruction: self.emit(Reference(child=inner.instruction, anchor~)),
-          seed: inner.seed,
-        }
+        self.emit(Reference(child=inner, anchor~))
       }
     }
     Jux(base, changed) => {
       let left = self.compile_expr(base)
       let right = self.compile_expr(changed)
-      let seed = seed_jux(left.seed, right.seed)
-      if self.is_silence(left.instruction) && self.is_silence(right.instruction) {
-        { instruction: self.silence_id, seed, }
+      if self.is_silence(left) && self.is_silence(right) {
+        self.silence_id
       } else {
         let pan_slot = self.intern_control(Pan)
-        let left_pan = if self.is_silence(left.instruction) {
+        let left_pan = if self.is_silence(left) {
           self.silence_id
         } else {
-          self.emit(
-            SetControl(child=left.instruction, slot=pan_slot, value=-1.0),
-          )
+          self.emit(SetControl(child=left, slot=pan_slot, value=-1.0))
         }
-        let right_pan = if self.is_silence(right.instruction) {
+        let right_pan = if self.is_silence(right) {
           self.silence_id
         } else {
-          self.emit(
-            SetControl(child=right.instruction, slot=pan_slot, value=1.0),
-          )
+          self.emit(SetControl(child=right, slot=pan_slot, value=1.0))
         }
-        { instruction: self.emit_stack([left_pan, right_pan]), seed, }
+        self.emit_stack([left_pan, right_pan])
       }
     }
     Instruments(base, voices) => {
       let left = self.compile_expr(base)
       let right = self.compile_voice_tree(voices)
-      let seed = seed_instruments(left.seed, right.seed)
-      let instruction = if self.is_silence(left.instruction) {
+      if self.is_silence(left) {
         self.silence_id
       } else {
-        self.emit(Instruments(child=left.instruction, voices=right.instruction))
+        self.emit(Instruments(child=left, voices=right))
       }
-      { instruction, seed, }
     }
     Slice(base, indices, slice_count) => {
       let left = self.compile_expr(base)
       let right = self.compile_slice_tree(indices, slice_count)
-      let seed = seed_slice(left.seed, right.seed, slice_count)
-      if self.is_silence(left.instruction) || self.is_silence(right.instruction) {
-        { instruction: self.silence_id, seed, }
+      if self.is_silence(left) || self.is_silence(right) {
+        self.silence_id
       } else {
         let begin_slot = self.intern_control(Begin)
         let end_slot = self.intern_control(End)
-        {
-          instruction: self.emit(
-            Slice(
-              body=left.instruction,
-              indices=right.instruction,
-              begin_slot~,
-              end_slot~,
-            ),
-          ),
-          seed,
-        }
+        self.emit(Slice(body=left, indices=right, begin_slot~, end_slot~))
       }
     }
     SetControl(child, control, value) => {
       let inner = self.compile_expr(child)
-      let seed = seed_set_control(inner.seed, control, value)
-      if self.is_silence(inner.instruction) {
-        { instruction: self.silence_id, seed, }
+      if self.is_silence(inner) {
+        self.silence_id
       } else {
-        let mut instruction = inner.instruction
+        let mut instruction = inner
         for key in control.keys() {
           let slot = self.intern_control(key)
           instruction = self.emit(SetControl(child=instruction, slot~, value~))
         }
-        { instruction, seed, }
+        instruction
       }
     }
     ModulateControl(base, values, control) => {
@@ -549,21 +546,17 @@ fn ScoreCompiler::compile_expr(
       let signal_source = self.anchors.bind(a => a.signal_for(expr))
       match values {
         Leaf(Value(val)) => {
-          let mut instruction = left.instruction
+          let mut instruction = left
           for key in control.keys() {
             let slot = self.intern_control(key)
             instruction = self.emit(
               SetControl(child=instruction, slot~, value=val),
             )
           }
-          let right_seed = seed_control_value(control, val)
-          {
-            instruction,
-            seed: seed_modulate_control(left.seed, right_seed, control),
-          }
+          instruction
         }
         Leaf(Signal(shape, low~, high~, rate~)) => {
-          let mut instruction = left.instruction
+          let mut instruction = left
           for key in control.keys() {
             let slot = self.intern_control(key)
             let bus = BusId(self.buses.length())
@@ -579,20 +572,11 @@ fn ScoreCompiler::compile_expr(
               FollowSignal(child=instruction, slot~, bus~),
             )
           }
-          let right_seed = seed_signal_leaf(control, shape, low, high, rate)
-          {
-            instruction,
-            seed: seed_modulate_control(left.seed, right_seed, control),
-          }
+          instruction
         }
         Combine(_) => {
           let right = self.compile_control_tree(values, control, signal_source)
-          {
-            instruction: self.emit(
-              ModulateControl(child=left.instruction, control=right.instruction),
-            ),
-            seed: seed_modulate_control(left.seed, right.seed, control),
-          }
+          self.emit(ModulateControl(child=left, control=right))
         }
       }
     }
@@ -940,10 +924,8 @@ pub fn ScoreProgram::compile_expr(
 ) -> ScoreProgram raise VmCompileError {
   let compiler = ScoreCompiler(anchors)
   let root = compiler.compile_expr(expr)
-  let cost = compiler.verify_and_cost([
-    (root.instruction, @time.Rational::one()),
-  ])
-  compiler.finish(cost, Loop(root.instruction))
+  let cost = compiler.verify_and_cost([(root, @time.Rational::one())])
+  compiler.finish(cost, Loop(root))
 }
 
 ///|
@@ -964,9 +946,9 @@ pub fn ScoreProgram::compile_song(
       start: section.start,
       end: section.end,
       rate,
-      root: root.instruction,
+      root,
     })
-    roots.push((root.instruction, rate))
+    roots.push((root, rate))
   }
   let peak_cost = compiler.verify_and_cost(roots)
   compiler.finish(

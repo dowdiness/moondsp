@@ -804,13 +804,20 @@ pub fn BufferedEvent::to_event(
   program : ScoreProgram,
 ) -> EvaluatedEvent {
   let header = self.buffer.headers[self.index]
-  let control_base = self.index * MAX_VM_CONTROLS
-  let mut controls = @pattern.ControlMap::empty()
-  for index in 0..<header.control_count {
-    let slot = self.buffer.control_slots[control_base + index]
-    controls = controls.set(
-      program.control_keys[slot.0],
-      self.buffer.control_values[control_base + slot.0],
+  let controls = if header.control_count == 0 {
+    @pattern.ControlMap::empty()
+  } else {
+    let control_base = self.index * MAX_VM_CONTROLS
+    @pattern.ControlMap::from_iter(
+      (0)
+      .until(header.control_count)
+      .map(index => {
+        let slot = self.buffer.control_slots[control_base + index]
+        (
+          program.control_keys[slot.0],
+          self.buffer.control_values[control_base + slot.0],
+        )
+      }),
     )
   }
   let note = @sound.Note(program.sounds[header.sound.0], pitch=header.pitch)
