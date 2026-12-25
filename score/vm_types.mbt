@@ -516,31 +516,188 @@ pub struct ScoreProgram {
 }
 
 ///|
-/// Pre-allocated event slot written by `ScoreVM::query` with zero heap
-/// allocations on the hot path.
-pub struct BufferedEvent {
-  priv mut whole : @time.Span
-  priv mut part : @time.Span
-  priv mut sound : SoundId
-  priv mut pitch : Double
-  priv mut control_mask : ControlMask
-  priv mut control_count : Int32
+/// Unboxed per-event header stored contiguously inside `EventBuffer` (SoA).
+#valtype
+priv struct EventHeader {
+  whole : @time.Span
+  part : @time.Span
+  sound : SoundId
+  pitch : Double
+  reversed : Bool
+  atom : AtomId
+  control_mask : ControlMask
+  control_count : Int32
+  reference_count : Int32
+}
+
+///|
+fn EventHeader::empty() -> EventHeader {
+  let zero = @time.Span::cycles(0, 0)
+  {
+    whole: zero,
+    part: zero,
+    sound: SoundId::none(),
+    pitch: 0.0,
+    reversed: false,
+    atom: AtomId::none(),
+    control_mask: ControlMask::empty(),
+    control_count: 0,
+    reference_count: 0,
+  }
+}
+
+///|
+/// Reusable Structure-of-Arrays output buffer for `ScoreVM::query`.
+/// Uses 4 flat contiguous arrays regardless of capacity (zero per-event heap
+/// objects). `truncated` is set exclusively when `capacity` is exceeded.
+pub struct EventBuffer {
+  priv headers : FixedArray[EventHeader]
   priv control_slots : FixedArray[ControlSlot]
   priv control_values : FixedArray[Double]
-  priv mut reversed : Bool
-  priv mut atom : AtomId
-  priv mut reference_count : Int32
   priv references : FixedArray[AnchorId]
+  priv mut count : Int32
+  priv mut truncated : Bool
+}
+
+///|
+pub fn EventBuffer::EventBuffer(capacity~ : Int32 = 256) -> EventBuffer {
+  let cap = if capacity > 0 { capacity } else { 0 }
+  {
+    headers: FixedArray::make(cap, EventHeader::empty()),
+    control_slots: FixedArray::make(cap * MAX_VM_CONTROLS, ControlSlot::none()),
+    control_values: FixedArray::make(cap * MAX_VM_CONTROLS, 0.0),
+    references: FixedArray::make(cap * MAX_VM_REFERENCE_DEPTH, AnchorId::none()),
+    count: 0,
+    truncated: false,
+  }
+}
+
+///|
+pub fn EventBuffer::length(self : EventBuffer) -> Int32 {
+  self.count
+}
+
+///|
+pub fn EventBuffer::capacity(self : EventBuffer) -> Int32 {
+  self.headers.length()
+}
+
+///|
+pub fn EventBuffer::is_truncated(self : EventBuffer) -> Bool {
+  self.truncated
+}
+
+///|
+/// Zero-cost unboxed handle into one event stored inside an `EventBuffer`.
+#valtype
+pub struct BufferedEvent {
+  priv buffer : EventBuffer
+  priv index : Int32
+}
+
+///|
+#alias("_[_]")
+pub fn EventBuffer::at(self : EventBuffer, index : Int32) -> BufferedEvent {
+  { buffer: self, index, }
+}
+
+///|
+fn EventBuffer::try_begin_event(
+  self : EventBuffer,
+  whole~ : @time.Span,
+  part~ : @time.Span,
+  sound~ : SoundId,
+  pitch~ : Double,
+  reversed~ : Bool,
+  atom~ : AtomId,
+) -> Int32 {
+  let event_index = self.count
+  guard event_index < self.headers.length() else {
+    self.truncated = true
+    return -1
+  }
+  self.headers[event_index] = {
+    whole,
+    part,
+    sound,
+    pitch,
+    reversed,
+    atom,
+    control_mask: ControlMask::empty(),
+    control_count: 0,
+    reference_count: 0,
+  }
+  event_index
+}
+
+///|
+fn EventBuffer::apply_control(
+  self : EventBuffer,
+  event_index : Int32,
+  program : ScoreProgram,
+  slot : ControlSlot,
+  value : Double,
+) -> Unit {
+  let header = self.headers[event_index]
+  let control_base = event_index * MAX_VM_CONTROLS
+  if program.control_keys[slot.0].nesting() is Multiply {
+    if header.control_mask.has(slot) {
+      let value_offset = control_base + slot.0
+      self.control_values[value_offset] = self.control_values[value_offset] *
+        value
+    } else {
+      self.control_values[control_base + slot.0] = value
+      self.control_slots[control_base + header.control_count] = slot
+      self.headers[event_index] = {
+        ..header,
+        control_mask: header.control_mask.insert(slot),
+        control_count: header.control_count + 1,
+      }
+    }
+  } else if !header.control_mask.has(slot) {
+    self.control_values[control_base + slot.0] = value
+    self.control_slots[control_base + header.control_count] = slot
+    self.headers[event_index] = {
+      ..header,
+      control_mask: header.control_mask.insert(slot),
+      control_count: header.control_count + 1,
+    }
+  }
+}
+
+///|
+fn EventBuffer::append_references(
+  self : EventBuffer,
+  event_index : Int32,
+  source : Trail[AnchorId],
+  range : TrailRange,
+) -> Unit {
+  guard !range.is_empty() else { return }
+  let header = self.headers[event_index]
+  let ref_base = event_index * MAX_VM_REFERENCE_DEPTH
+  let mut ref_count = header.reference_count
+  for index in range.base..<range.end {
+    if ref_count < MAX_VM_REFERENCE_DEPTH {
+      self.references[ref_base + ref_count] = source[index]
+      ref_count += 1
+    }
+  }
+  self.headers[event_index] = { ..header, reference_count: ref_count, }
+}
+
+///|
+fn EventBuffer::commit_event(self : EventBuffer) -> Unit {
+  self.count += 1
 }
 
 ///|
 pub fn BufferedEvent::whole(self : BufferedEvent) -> @time.Span {
-  self.whole
+  self.buffer.headers[self.index].whole
 }
 
 ///|
 pub fn BufferedEvent::part(self : BufferedEvent) -> @time.Span {
-  self.part
+  self.buffer.headers[self.index].part
 }
 
 ///|
@@ -548,17 +705,17 @@ pub fn BufferedEvent::sound(
   self : BufferedEvent,
   program : ScoreProgram,
 ) -> @sound.Sound {
-  program.sounds[self.sound.0]
+  program.sounds[self.buffer.headers[self.index].sound.0]
 }
 
 ///|
 pub fn BufferedEvent::pitch(self : BufferedEvent) -> Double {
-  self.pitch
+  self.buffer.headers[self.index].pitch
 }
 
 ///|
 pub fn BufferedEvent::control_count(self : BufferedEvent) -> Int32 {
-  self.control_count
+  self.buffer.headers[self.index].control_count
 }
 
 ///|
@@ -567,7 +724,8 @@ pub fn BufferedEvent::control_key(
   program : ScoreProgram,
   index : Int32,
 ) -> @control.Control {
-  program.control_keys[self.control_slots[index].0]
+  let slot = self.buffer.control_slots[self.index * MAX_VM_CONTROLS + index]
+  program.control_keys[slot.0]
 }
 
 ///|
@@ -575,12 +733,14 @@ pub fn BufferedEvent::control_value(
   self : BufferedEvent,
   index : Int32,
 ) -> Double {
-  self.control_values[self.control_slots[index].0]
+  let base = self.index * MAX_VM_CONTROLS
+  let slot = self.buffer.control_slots[base + index]
+  self.buffer.control_values[base + slot.0]
 }
 
 ///|
 pub fn BufferedEvent::is_reversed(self : BufferedEvent) -> Bool {
-  self.reversed
+  self.buffer.headers[self.index].reversed
 }
 
 ///|
@@ -588,8 +748,9 @@ pub fn BufferedEvent::atom(
   self : BufferedEvent,
   program : ScoreProgram,
 ) -> @identity.SourceAtomId? {
-  if self.atom.is_present() {
-    Some(program.atoms[self.atom.0])
+  let atom = self.buffer.headers[self.index].atom
+  if atom.is_present() {
+    Some(program.atoms[atom.0])
   } else {
     None
   }
@@ -597,7 +758,7 @@ pub fn BufferedEvent::atom(
 
 ///|
 pub fn BufferedEvent::reference_count(self : BufferedEvent) -> Int32 {
-  self.reference_count
+  self.buffer.headers[self.index].reference_count
 }
 
 ///|
@@ -606,26 +767,9 @@ pub fn BufferedEvent::reference(
   program : ScoreProgram,
   index : Int32,
 ) -> ReferenceAnchor {
-  program.references[self.references[index].0]
-}
-
-///|
-fn BufferedEvent::empty() -> BufferedEvent {
-  let zero = @time.Span::cycles(0, 0)
-  {
-    whole: zero,
-    part: zero,
-    sound: SoundId::none(),
-    pitch: 0.0,
-    control_mask: ControlMask::empty(),
-    control_count: 0,
-    control_slots: FixedArray::make(MAX_VM_CONTROLS, ControlSlot::none()),
-    control_values: FixedArray::make(MAX_VM_CONTROLS, 0.0),
-    reversed: false,
-    atom: AtomId::none(),
-    reference_count: 0,
-    references: FixedArray::make(MAX_VM_REFERENCE_DEPTH, AnchorId::none()),
-  }
+  let anchor = self.buffer.references[self.index * MAX_VM_REFERENCE_DEPTH +
+    index]
+  program.references[anchor.0]
 }
 
 ///|
@@ -647,70 +791,34 @@ pub fn BufferedEvent::to_event(
   self : BufferedEvent,
   program : ScoreProgram,
 ) -> EvaluatedEvent {
+  let header = self.buffer.headers[self.index]
+  let control_base = self.index * MAX_VM_CONTROLS
   let mut controls = @pattern.ControlMap::empty()
-  for index in 0..<self.control_count {
-    let slot = self.control_slots[index]
+  for index in 0..<header.control_count {
+    let slot = self.buffer.control_slots[control_base + index]
     controls = controls.set(
       program.control_keys[slot.0],
-      self.control_values[slot.0],
+      self.buffer.control_values[control_base + slot.0],
     )
   }
-  let note = @sound.Note(program.sounds[self.sound.0], pitch=self.pitch)
-  let atom = if self.atom.is_present() {
-    Some(program.atoms[self.atom.0])
+  let note = @sound.Note(program.sounds[header.sound.0], pitch=header.pitch)
+  let atom = if header.atom.is_present() {
+    Some(program.atoms[header.atom.0])
   } else {
     None
   }
-  let references = Array::makei(self.reference_count, index => {
-    program.references[self.references[index].0]
+  let ref_base = self.index * MAX_VM_REFERENCE_DEPTH
+  let references = Array::makei(header.reference_count, index => {
+    program.references[self.buffer.references[ref_base + index].0]
   })
   {
-    whole: self.whole,
-    part: self.part,
+    whole: header.whole,
+    part: header.part,
     value: { note, controls, },
-    reversed: self.reversed,
+    reversed: header.reversed,
     atom,
     references,
   }
-}
-
-///|
-/// Reusable output buffer for `ScoreVM::query`.
-/// `truncated` is set exclusively when `events` capacity is exceeded.
-pub struct EventBuffer {
-  priv events : FixedArray[BufferedEvent]
-  priv mut count : Int32
-  priv mut truncated : Bool
-}
-
-///|
-pub fn EventBuffer::EventBuffer(capacity~ : Int32 = 256) -> EventBuffer {
-  {
-    events: FixedArray::makei(capacity, _ => BufferedEvent::empty()),
-    count: 0,
-    truncated: false,
-  }
-}
-
-///|
-pub fn EventBuffer::length(self : EventBuffer) -> Int32 {
-  self.count
-}
-
-///|
-pub fn EventBuffer::capacity(self : EventBuffer) -> Int32 {
-  self.events.length()
-}
-
-///|
-pub fn EventBuffer::is_truncated(self : EventBuffer) -> Bool {
-  self.truncated
-}
-
-///|
-#alias("_[_]")
-pub fn EventBuffer::at(self : EventBuffer, index : Int32) -> BufferedEvent {
-  self.events[index]
 }
 
 ///|

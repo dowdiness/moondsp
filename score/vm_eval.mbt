@@ -410,32 +410,6 @@ fn ScoreVM::run_point_query(
 }
 
 ///|
-/// Fold one resolved control value into `event` in outer-to-inner nesting order
-/// (`Override`: outermost wins; `Multiply`: product of all layers).
-fn apply_control_value(
-  program : ScoreProgram,
-  slot : ControlSlot,
-  value : Double,
-  event : BufferedEvent,
-) -> Unit {
-  if program.control_keys[slot.0].nesting() is Multiply {
-    if event.control_mask.has(slot) {
-      event.control_values[slot.0] = event.control_values[slot.0] * value
-    } else {
-      event.control_values[slot.0] = value
-      event.control_mask = event.control_mask.insert(slot)
-      event.control_slots[event.control_count] = slot
-      event.control_count += 1
-    }
-  } else if !event.control_mask.has(slot) {
-    event.control_values[slot.0] = value
-    event.control_mask = event.control_mask.insert(slot)
-    event.control_slots[event.control_count] = slot
-    event.control_count += 1
-  }
-}
-
-///|
 fn sample_signal_layer(
   program : ScoreProgram,
   layer : ControlLayer,
@@ -447,23 +421,23 @@ fn sample_signal_layer(
 }
 
 ///|
-/// Evaluate one `ControlLayer` at exact musical time `at` and fold into `event`.
+/// Evaluate one `ControlLayer` at exact musical time `at` and fold into `into[event_index]`.
 fn ScoreVM::apply_control_layer(
   self : ScoreVM,
   program : ScoreProgram,
   layer : ControlLayer,
   at : @time.Rational,
-  event : BufferedEvent,
+  event_index : Int32,
   into : EventBuffer,
 ) -> Unit raise VmQueryError {
   match layer.kind {
-    Static => apply_control_value(program, layer.slot, layer.value, event)
+    Static => into.apply_control(event_index, program, layer.slot, layer.value)
     Signal =>
-      apply_control_value(
+      into.apply_control(
+        event_index,
         program,
         layer.slot,
         sample_signal_layer(program, layer, at),
-        event,
       )
     Pattern => {
       let local_time = layer.time.to_local(at)
@@ -492,11 +466,11 @@ fn ScoreVM::apply_control_layer(
       }
       while !matched_mask.is_empty() {
         let slot = matched_mask.first_slot()
-        apply_control_value(
+        into.apply_control(
+          event_index,
           program,
           slot,
           self.pattern_control_values[slot.0],
-          event,
         )
         matched_mask = matched_mask.without_lowest()
       }
@@ -511,28 +485,12 @@ fn ScoreVM::apply_control_range(
   trail : Trail[ControlLayer],
   range : TrailRange,
   at : @time.Rational,
-  event : BufferedEvent,
+  event_index : Int32,
   into : EventBuffer,
 ) -> Unit raise VmQueryError {
   for index in range.base..<range.end {
-    self.apply_control_layer(program, trail[index], at, event, into)
+    self.apply_control_layer(program, trail[index], at, event_index, into)
   }
-}
-
-///|
-fn append_references(
-  event : BufferedEvent,
-  source : Trail[AnchorId],
-  range : TrailRange,
-) -> Unit {
-  let mut count = event.reference_count
-  for index in range.base..<range.end {
-    if count < MAX_VM_REFERENCE_DEPTH {
-      event.references[count] = source[index]
-      count += 1
-    }
-  }
-  event.reference_count = count
 }
 
 ///|
@@ -635,30 +593,29 @@ fn ScoreVM::emit_sound_events(
           into,
         )
       }
-      guard into.count < into.events.length() else {
-        into.truncated = true
-        return
-      }
-      let event = into.events[into.count]
-      event.whole = subdivision_whole
-      event.part = part
-      event.sound = resolved_sound
-      event.pitch = pitch
-      event.reversed = reversed
-      event.atom = atom
-      event.control_mask = ControlMask::empty()
-      event.control_count = 0
-      event.reference_count = 0
+      let event_index = into.try_begin_event(
+        whole=subdivision_whole,
+        part~,
+        sound=resolved_sound,
+        pitch~,
+        reversed~,
+        atom~,
+      )
+      guard event_index >= 0 else { return }
       self.apply_control_range(
         program,
         self.control_trail,
         frame.controls,
         part.start,
-        event,
+        event_index,
         into,
       )
-      append_references(event, self.reference_trail, frame.references)
-      into.count += 1
+      into.append_references(
+        event_index,
+        self.reference_trail,
+        frame.references,
+      )
+      into.commit_event()
     }
   }
 }
@@ -741,25 +698,20 @@ fn ScoreVM::emit_sliced_events(
         into~,
       )
       for match_index in 0..<self.slice_body_events.length {
-        guard into.count < into.events.length() else {
-          into.truncated = true
-          return
-        }
         let body_event = self.slice_body_events[match_index]
-        let event = into.events[into.count]
-        event.whole = subdivision_whole
-        event.part = part
-        event.sound = if outer_voice.is_present() {
-          outer_voice
-        } else {
-          body_event.sound
-        }
-        event.pitch = body_event.pitch
-        event.reversed = reversed
-        event.atom = body_event.atom
-        event.control_mask = ControlMask::empty()
-        event.control_count = 0
-        event.reference_count = 0
+        let event_index = into.try_begin_event(
+          whole=subdivision_whole,
+          part~,
+          sound=if outer_voice.is_present() {
+            outer_voice
+          } else {
+            body_event.sound
+          },
+          pitch=body_event.pitch,
+          reversed~,
+          atom=body_event.atom,
+        )
+        guard event_index >= 0 else { return }
         // Evaluate outer controls -> Slice Begin/End -> inner body controls
         // in exact outer-to-inner nesting order at `part.start`.
         self.apply_control_range(
@@ -767,30 +719,39 @@ fn ScoreVM::emit_sliced_events(
           self.control_trail,
           frame.controls,
           part.start,
-          event,
+          event_index,
           into,
         )
         if slice.begin_slot.is_present() {
-          apply_control_value(program, slice.begin_slot, slice_begin, event)
+          into.apply_control(
+            event_index,
+            program,
+            slice.begin_slot,
+            slice_begin,
+          )
         }
         if slice.end_slot.is_present() {
-          apply_control_value(program, slice.end_slot, slice_end, event)
+          into.apply_control(event_index, program, slice.end_slot, slice_end)
         }
         self.apply_control_range(
           program,
           self.body_control_pool,
           body_event.controls,
           part.start,
-          event,
+          event_index,
           into,
         )
-        append_references(event, self.reference_trail, frame.references)
-        append_references(
-          event,
+        into.append_references(
+          event_index,
+          self.reference_trail,
+          frame.references,
+        )
+        into.append_references(
+          event_index,
           self.body_reference_pool,
           body_event.references,
         )
-        into.count += 1
+        into.commit_event()
       }
     }
   }
@@ -1455,7 +1416,7 @@ pub fn ScoreVM::events(
     self.query(program, during~, into=buffer)
     if !buffer.is_truncated() {
       return Array::makei(buffer.length(), index => {
-        buffer.events[index].to_event(program)
+        buffer[index].to_event(program)
       })
     }
     if buffer_capacity >= max_capacity {
