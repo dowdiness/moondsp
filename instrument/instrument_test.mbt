@@ -324,7 +324,6 @@ test "a mistake is reported at the word that makes it" {
       #|expected '}', found the end of the text | 
       #|there is no process or part 'p' above this line | p(); } instr
       #|there is no process or part 'q' above this line | q(); } proce
-
     ),
   )
 }
