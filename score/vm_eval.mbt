@@ -242,6 +242,7 @@ fn ScoreVM::save_marks(self : ScoreVM) -> TrailMarks {
     voices: self.voice_trail.length,
     references: self.reference_trail.length,
     slices: self.slice_trail.length,
+    clocks: self.clock_trail.length,
   }
 }
 
@@ -252,6 +253,7 @@ fn ScoreVM::restore_marks(self : ScoreVM, marks : TrailMarks) -> Unit {
   self.voice_trail.rewind(marks.voices)
   self.reference_trail.rewind(marks.references)
   self.slice_trail.rewind(marks.slices)
+  self.clock_trail.rewind(marks.clocks)
 }
 
 ///|
@@ -261,6 +263,62 @@ fn ScoreVM::rewind_to_frame(self : ScoreVM, frame : EvalFrame) -> Unit {
   self.voice_trail.rewind(frame.voices.end)
   self.reference_trail.rewind(frame.references.end)
   self.slice_trail.rewind(frame.slice_end)
+  self.clock_trail.rewind(frame.clocks.end)
+}
+
+///|
+fn ScoreVM::record_clock_step(
+  self : ScoreVM,
+  frame : EvalFrame,
+  branch~ : Int32 = 0,
+) -> EvalFrame raise VmQueryError {
+  let (base_time, base_age) = if frame.clocks.is_empty() {
+    (frame.time, frame.age)
+  } else {
+    (frame.clock_base_time, frame.clock_base_age)
+  }
+  self.clock_trail.push({ node: frame.node, branch, })
+  {
+    ..frame,
+    clock_base_time: base_time,
+    clock_base_age: base_age,
+    clocks: frame.clocks.with_end(self.clock_trail.length),
+  }
+}
+
+///|
+fn scramble_shift_at_point(
+  point : @time.Rational,
+  kind : QueryKind,
+  slots : Int64,
+  threshold : UInt64,
+  seed : Int32,
+) -> @time.Rational raise VmQueryError {
+  let cycle = cycle_containing(point, kind)
+  let cycle_start = @time.Rational::from_int64(cycle)
+  let scaled = checked_mul(
+    checked_sub(point, cycle_start),
+    @time.Rational::from_int64(slots),
+  )
+  let mut slot = if kind.is_before() && scaled.is_integer() {
+    scaled.numerator - 1L
+  } else {
+    scaled.floor()
+  }
+  if slot < 0L {
+    slot = 0L
+  } else if slot >= slots {
+    slot = slots - 1L
+  }
+  let draw_base = slot * 2L
+  let offset = @clock_grid.scramble_offset(
+    slot~,
+    slots~,
+    threshold~,
+    jump_draw=@random.draw_pair_u53(seed~, first=cycle, second=draw_base),
+    target_draw=@random.draw_pair_u53(seed~, first=cycle, second=draw_base + 1L),
+  )
+  checked_ratio(offset, slots)
 }
 
 ///|
@@ -287,6 +345,21 @@ fn ScoreVM::passes_degrades(
 }
 
 ///|
+#valtype
+priv struct PointEvent {
+  whole : @time.Span
+  step : Int32
+}
+
+///|
+#valtype
+priv struct ResolvedClock {
+  time : Affine
+  age : Affine
+  active : Bool
+}
+
+///|
 fn ScoreVM::point_passes_degrades(
   self : ScoreVM,
   frame : EvalFrame,
@@ -294,9 +367,44 @@ fn ScoreVM::point_passes_degrades(
   if frame.degrades.is_empty() {
     return true
   }
-  let cycle = cycle_containing(frame.query.start, frame.kind)
-  let event_whole = frame.time.map_span(unit_cycle_span(cycle))
-  self.passes_degrades(frame.degrades, event_whole, 1, 0)
+  let event = frame.point_event()
+  self.passes_degrades(frame.degrades, event.whole, frame.ply, event.step)
+}
+
+///|
+/// The whole of the event under a point, and which `Ply` repeat of it the point
+/// falls in, counted in output order.
+fn EvalFrame::point_event(self : EvalFrame) -> PointEvent raise VmQueryError {
+  let cycle = cycle_containing(self.query.start, self.kind)
+  {
+    whole: self.time.map_span(unit_cycle_span(cycle)),
+    step: self.point_step(
+      @time.Rational::from_int64(cycle),
+      @time.Rational::one(),
+    ),
+  }
+}
+
+///|
+fn EvalFrame::point_step(
+  self : EvalFrame,
+  start : @time.Rational,
+  width : @time.Rational,
+) -> Int32 raise VmQueryError {
+  guard self.ply > 1 else { return 0 }
+  let position = checked_div(
+    checked_mul(
+      checked_sub(self.query.start, start),
+      @time.Rational::from_int(self.ply),
+    ),
+    width,
+  )
+  let step = cycle_containing(position, self.kind).to_int()
+  if self.time.is_reversed() {
+    self.ply - 1 - step
+  } else {
+    step
+  }
 }
 
 ///|
@@ -512,14 +620,90 @@ fn ScoreVM::run_point_query(
 }
 
 ///|
+fn sample_signal_layer_in(
+  program : ScoreProgram,
+  bus_id : BusId,
+  time : Affine,
+  age : Affine,
+  at : @time.Rational,
+) -> Double raise VmQueryError {
+  let bus = program.buses[bus_id.0]
+  let coordinate = if bus.shape is Ramp { age } else { time }
+  bus.sample_in_frame(coordinate, at)
+}
+
+///|
 fn sample_signal_layer(
   program : ScoreProgram,
   layer : ControlLayer,
   at : @time.Rational,
 ) -> Double raise VmQueryError {
-  let bus = program.buses[layer.bus.0]
-  let coordinate = if bus.shape is Ramp { layer.age } else { layer.time }
-  bus.sample_in_frame(coordinate, at)
+  sample_signal_layer_in(program, layer.bus, layer.time, layer.age, at)
+}
+
+///|
+/// Re-apply any non-linear `Slice` body clock steps at `at`, returning the
+/// local `(time, age)` affines and whether all `Every` guards are active.
+fn ScoreVM::resolve_control_clock(
+  self : ScoreVM,
+  program : ScoreProgram,
+  layer : ControlLayer,
+  at : @time.Rational,
+) -> ResolvedClock raise VmQueryError {
+  if layer.clock.is_empty() {
+    return { time: layer.time, age: layer.age, active: true, }
+  }
+  let mut time = layer.time
+  let mut age = layer.age
+  for idx in layer.clock.base..<layer.clock.end {
+    let step = self.body_clock_pool[idx]
+    match program.instructions[step.node.0] {
+      Scale(inverse~, ..) => {
+        time = time.scaled_by(inverse)
+        age = age.scaled_by(inverse)
+      }
+      Reverse(..) => {
+        let point = time.to_local(at)
+        let kind = QueryKind::from_point_direction(time.is_reversed())
+        let cycle = cycle_containing(point, kind)
+        let anchor = @time.Rational::from_int64(2L * cycle + 1L)
+        time = time.reflected_around(anchor)
+      }
+      Iter(cycles~, ..) => {
+        let point = time.to_local(at)
+        let kind = QueryKind::from_point_direction(time.is_reversed())
+        let cycle = cycle_containing(point, kind)
+        let shift = checked_ratio(@clock_grid.rotation(cycle, cycles), cycles)
+        time = time.shifted_by(shift)
+      }
+      LoopCycle(start~, cycles~, ..) => {
+        let point = time.to_local(at)
+        let kind = QueryKind::from_point_direction(time.is_reversed())
+        let cycle = cycle_containing(point, kind)
+        let shift = @time.Rational::from_int64(
+          @clock_grid.loop_offset(cycle, start, cycles),
+        )
+        time = time.shifted_by(shift)
+      }
+      Scramble(slots~, threshold~, seed~, ..) => {
+        let point = time.to_local(at)
+        let kind = QueryKind::from_point_direction(time.is_reversed())
+        let shift = scramble_shift_at_point(point, kind, slots, threshold, seed)
+        time = time.shifted_by(shift)
+      }
+      Every(cycles~, ..) => {
+        let point = time.to_local(at)
+        let kind = QueryKind::from_point_direction(time.is_reversed())
+        let cycle = cycle_containing(point, kind)
+        let is_alt = @clock_grid.rotation(cycle, cycles) == 0L
+        if is_alt != (step.branch != 0) {
+          return { time, age, active: false, }
+        }
+      }
+      _ => ()
+    }
+  }
+  { time, age, active: true, }
 }
 
 ///|
@@ -532,6 +716,10 @@ fn ScoreVM::apply_control_layer(
   event_index : Int32,
   into : EventBuffer,
 ) -> Unit raise VmQueryError {
+  let resolved = self.resolve_control_clock(program, layer, at)
+  guard resolved.active else { return }
+  let resolved_time = resolved.time
+  let resolved_age = resolved.age
   match layer.kind {
     Static => {
       let mut mask = layer.slots
@@ -542,7 +730,13 @@ fn ScoreVM::apply_control_layer(
       }
     }
     Signal => {
-      let sampled = sample_signal_layer(program, layer, at)
+      let sampled = sample_signal_layer_in(
+        program,
+        layer.bus,
+        resolved_time,
+        resolved_age,
+        at,
+      )
       let mut mask = layer.slots
       while !mask.is_empty() {
         let slot = mask.first_slot()
@@ -552,16 +746,18 @@ fn ScoreVM::apply_control_layer(
     }
     Pattern => {
       into.mark_bound(event_index, layer.slots)
-      let local_time = layer.time.to_local(at)
-      let point_kind = QueryKind::from_point_direction(layer.time.is_reversed())
+      let local_time = resolved_time.to_local(at)
+      let point_kind = QueryKind::from_point_direction(
+        resolved_time.is_reversed(),
+      )
       self.control_matches.clear()
       self.run_point_query(
         program,
         root=layer.control_root,
         at=local_time,
         kind=point_kind,
-        time=layer.time,
-        age=layer.age,
+        time=resolved_time,
+        age=resolved_age,
         into~,
       )
       // Within a single ModulateControl layer, simultaneous matches on the same
@@ -833,6 +1029,7 @@ fn ScoreVM::emit_sliced_events(
       self.slice_body_events.clear()
       self.body_control_pool.clear()
       self.body_reference_pool.clear()
+      self.body_clock_pool.clear()
       self.run_point_query(
         program,
         root=slice.body,
@@ -913,6 +1110,12 @@ fn ScoreVM::apply_environment_modifier(
 ) -> Bool raise VmQueryError {
   match program.instructions[frame.node.0] {
     Scale(child~, factor~, inverse~) => {
+      let next_clocks = if frame.kind.is_point() && !frame.clocks.is_empty() {
+        self.clock_trail.push({ node: frame.node, branch: 0, })
+        frame.clocks.with_end(self.clock_trail.length)
+      } else {
+        frame.clocks
+      }
       self.frames[top] = {
         ..frame,
         node: child,
@@ -922,6 +1125,7 @@ fn ScoreVM::apply_environment_modifier(
         ),
         time: frame.time.scaled_by(inverse),
         age: frame.age.scaled_by(inverse),
+        clocks: next_clocks,
       }
       true
     }
@@ -929,11 +1133,7 @@ fn ScoreVM::apply_environment_modifier(
       self.frames[top] = {
         ..frame,
         node: child,
-        ply: if frame.kind.is_point() {
-          frame.ply
-        } else {
-          frame.ply * count
-        },
+        ply: frame.ply * count,
         ply_reversed: if frame.kind.is_point() {
           frame.ply_reversed
         } else if frame.ply == 1 {
@@ -981,7 +1181,17 @@ fn ScoreVM::apply_environment_modifier(
       true
     }
     SetControl(child~, slots~, value~) => {
-      self.control_trail.push(ControlLayer::static_value(slots, value))
+      let layer = if frame.kind.is_point() && !frame.clocks.is_empty() {
+        {
+          ..ControlLayer::static_value(slots, value),
+          time: frame.clock_base_time,
+          age: frame.clock_base_age,
+          clock: frame.clocks,
+        }
+      } else {
+        ControlLayer::static_value(slots, value)
+      }
+      self.control_trail.push(layer)
       self.frames[top] = {
         ..frame,
         node: child,
@@ -990,9 +1200,20 @@ fn ScoreVM::apply_environment_modifier(
       true
     }
     FollowSignal(child~, slots~, bus~) => {
-      self.control_trail.push(
-        ControlLayer::signal(slots, bus, frame.time, frame.age),
-      )
+      let layer = if frame.kind.is_point() && !frame.clocks.is_empty() {
+        {
+          ..ControlLayer::signal(
+            slots,
+            bus,
+            frame.clock_base_time,
+            frame.clock_base_age,
+          ),
+          clock: frame.clocks,
+        }
+      } else {
+        ControlLayer::signal(slots, bus, frame.time, frame.age)
+      }
+      self.control_trail.push(layer)
       self.frames[top] = {
         ..frame,
         node: child,
@@ -1001,9 +1222,20 @@ fn ScoreVM::apply_environment_modifier(
       true
     }
     ModulateControl(child~, control~, bound_mask~) => {
-      self.control_trail.push(
-        ControlLayer::pattern(control, bound_mask, frame.time, frame.age),
-      )
+      let layer = if frame.kind.is_point() && !frame.clocks.is_empty() {
+        {
+          ..ControlLayer::pattern(
+            control,
+            bound_mask,
+            frame.clock_base_time,
+            frame.clock_base_age,
+          ),
+          clock: frame.clocks,
+        }
+      } else {
+        ControlLayer::pattern(control, bound_mask, frame.time, frame.age)
+      }
+      self.control_trail.push(layer)
       self.frames[top] = {
         ..frame,
         node: child,
@@ -1049,22 +1281,43 @@ fn ScoreVM::step_instruction(
       } else if self.point_passes_degrades(frame) {
         let mut resolved_sound = sound
         if !frame.voices.is_empty() {
-          let cycle = cycle_containing(frame.query.start, frame.kind)
-          let event_whole = frame.time.map_span(unit_cycle_span(cycle))
+          let event = frame.point_event()
           resolved_sound = self.resolve_voice(
             program,
             frame.voices,
-            event_whole,
-            1,
-            0,
+            event.whole,
+            frame.ply,
+            event.step,
             sound,
             into,
           )
         }
-        let controls = self.body_control_pool.append_range(
-          self.control_trail,
-          frame.controls,
-        )
+        let controls = if frame.clocks.is_empty() {
+          self.body_control_pool.append_range(
+            self.control_trail,
+            frame.controls,
+          )
+        } else {
+          let copied_clocks = self.body_clock_pool.append_range(
+            self.clock_trail,
+            frame.clocks,
+          )
+          let ctrl_base = self.body_control_pool.length
+          for idx in frame.controls.base..<frame.controls.end {
+            let layer = self.control_trail[idx]
+            let relocated : TrailRange = if layer.clock.is_empty() {
+              TrailRange::at(0)
+            } else {
+              {
+                base: copied_clocks.base +
+                (layer.clock.base - frame.clocks.base),
+                end: copied_clocks.base + (layer.clock.end - frame.clocks.base),
+              }
+            }
+            self.body_control_pool.push({ ..layer, clock: relocated, })
+          }
+          { base: ctrl_base, end: self.body_control_pool.length, }
+        }
         let references = self.body_reference_pool.append_range(
           self.reference_trail,
           frame.references,
@@ -1096,7 +1349,7 @@ fn ScoreVM::step_instruction(
         if self.point_passes_degrades(frame) {
           let cycle = cycle_containing(frame.query.start, frame.kind)
           let index_whole = frame.time.map_span(unit_cycle_span(cycle))
-          self.slice_index_onsets.push(index_whole.start)
+          self.slice_index_wholes.push(index_whole)
         }
       } else {
         self.emit_sliced_events(program, frame, begin, end, into)
@@ -1268,11 +1521,12 @@ fn ScoreVM::step_instruction(
     }
     Reverse(child~) =>
       if frame.kind.is_point() {
+        let clocked = self.record_clock_step(frame)
         let cycle = cycle_containing(frame.query.start, frame.kind)
         let anchor = @time.Rational::from_int64(2L * cycle + 1L)
         let reflected = checked_sub(anchor, frame.query.start)
         self.frames.push({
-          ..frame,
+          ..clocked,
           node: child,
           query: @time.Span(reflected, reflected),
           time: frame.time.reflected_around(anchor),
@@ -1295,9 +1549,10 @@ fn ScoreVM::step_instruction(
       }
     Iter(child~, cycles~) =>
       if frame.kind.is_point() {
+        let clocked = self.record_clock_step(frame)
         let cycle = cycle_containing(frame.query.start, frame.kind)
         let shift = checked_ratio(@clock_grid.rotation(cycle, cycles), cycles)
-        self.push_shifted(frame, child~, clipped=frame.query, shift~)
+        self.push_shifted(clocked, child~, clipped=frame.query, shift~)
       } else {
         let cycle = frame.query.start.floor()
         self.push_remaining_cycles(frame, cycle + 1L)
@@ -1307,11 +1562,12 @@ fn ScoreVM::step_instruction(
       }
     LoopCycle(child~, start~, cycles~) =>
       if frame.kind.is_point() {
+        let clocked = self.record_clock_step(frame)
         let cycle = cycle_containing(frame.query.start, frame.kind)
         let shift = @time.Rational::from_int64(
           @clock_grid.loop_offset(cycle, start, cycles),
         )
-        self.push_shifted(frame, child~, clipped=frame.query, shift~)
+        self.push_shifted(clocked, child~, clipped=frame.query, shift~)
       } else {
         let cycle = frame.query.start.floor()
         self.push_remaining_cycles(frame, cycle + 1L)
@@ -1323,40 +1579,15 @@ fn ScoreVM::step_instruction(
       }
     Scramble(child~, slots~, threshold~, seed~) =>
       if frame.kind.is_point() {
-        let cycle = cycle_containing(frame.query.start, frame.kind)
-        let cycle_start = @time.Rational::from_int64(cycle)
-        let scaled = checked_mul(
-          checked_sub(frame.query.start, cycle_start),
-          @time.Rational::from_int64(slots),
+        let clocked = self.record_clock_step(frame)
+        let shift = scramble_shift_at_point(
+          frame.query.start,
+          frame.kind,
+          slots,
+          threshold,
+          seed,
         )
-        let mut slot = if frame.kind.is_before() && scaled.is_integer() {
-          scaled.numerator - 1L
-        } else {
-          scaled.floor()
-        }
-        if slot < 0L {
-          slot = 0L
-        } else if slot >= slots {
-          slot = slots - 1L
-        }
-        let draw_base = slot * 2L
-        let offset = @clock_grid.scramble_offset(
-          slot~,
-          slots~,
-          threshold~,
-          jump_draw=@random.draw_pair_u53(seed~, first=cycle, second=draw_base),
-          target_draw=@random.draw_pair_u53(
-            seed~,
-            first=cycle,
-            second=draw_base + 1L,
-          ),
-        )
-        self.push_shifted(
-          frame,
-          child~,
-          clipped=frame.query,
-          shift=checked_ratio(offset, slots),
-        )
+        self.push_shifted(clocked, child~, clipped=frame.query, shift~)
       } else {
         let cycle = frame.query.start.floor()
         self.push_remaining_cycles(frame, cycle + 1L)
@@ -1402,12 +1633,13 @@ fn ScoreVM::step_instruction(
     Every(base~, alternate~, cycles~) =>
       if frame.kind.is_point() {
         let cycle = cycle_containing(frame.query.start, frame.kind)
-        let selected = if @clock_grid.rotation(cycle, cycles) == 0L {
-          alternate
-        } else {
-          base
-        }
-        self.frames.push({ ..frame, node: selected, })
+        let is_alt = @clock_grid.rotation(cycle, cycles) == 0L
+        let clocked = self.record_clock_step(
+          frame,
+          branch=if is_alt { 1 } else { 0 },
+        )
+        let selected = if is_alt { alternate } else { base }
+        self.frames.push({ ..clocked, node: selected, })
       } else {
         let cycle = frame.query.start.floor()
         self.push_remaining_cycles(frame, cycle + 1L)
@@ -1491,9 +1723,11 @@ fn ScoreVM::step_instruction(
       }
     }
     Slice(body~, indices~, ..) => {
-      // Point-mode nested slice: collect each active index event's local onset
-      // and sample `body` at that onset (`PointAtStart`).
-      let onset_base = self.slice_index_onsets.length
+      // Point-mode nested slice: collect each active index event, then treat it
+      // as one event. Everything outside this `Slice` is decided on the index
+      // event's own whole; `body` is sampled at that event's onset with fresh
+      // degrade and voice layers.
+      let index_base = self.slice_index_wholes.length
       self.run_point_query(
         program,
         root=indices,
@@ -1503,19 +1737,48 @@ fn ScoreVM::step_instruction(
         age=Affine::identity(),
         into~,
       )
-      let onset_end = self.slice_index_onsets.length
-      for idx in onset_base..<onset_end {
-        let onset = self.slice_index_onsets[idx]
+      let index_end = self.slice_index_wholes.length
+      for idx in index_base..<index_end {
+        let index_whole = self.slice_index_wholes[idx]
+        let event_whole = frame.time.map_span(index_whole)
+        let step = frame.point_step(
+          index_whole.start,
+          checked_sub(index_whole.end, index_whole.start),
+        )
+        guard self.passes_degrades(frame.degrades, event_whole, frame.ply, step) else {
+          continue
+        }
+        let outer_voice = self.resolve_voice(
+          program,
+          frame.voices,
+          event_whole,
+          frame.ply,
+          step,
+          SoundId::none(),
+          into,
+        )
+        let first_event = self.slice_body_events.length
         let sub_base = self.frames.length
         self.frames.push({
           ..frame,
           node: body,
-          query: @time.Span(onset, onset),
+          query: @time.Span(index_whole.start, index_whole.start),
           kind: PointAtStart,
+          ply: 1,
+          degrades: TrailRange::at(self.degrade_trail.length),
+          voices: TrailRange::at(self.voice_trail.length),
         })
         self.eval_stack(program, sub_base, into)
+        if outer_voice.is_present() {
+          for event in first_event..<self.slice_body_events.length {
+            self.slice_body_events[event] = {
+              ..self.slice_body_events[event],
+              sound: outer_voice,
+            }
+          }
+        }
       }
-      self.slice_index_onsets.rewind(onset_base)
+      self.slice_index_wholes.rewind(index_base)
     }
     Scale(..)
     | Ply(..)
@@ -1568,8 +1831,9 @@ pub fn ScoreVM::query(
   self.degrade_trail.clear()
   self.voice_trail.clear()
   self.reference_trail.clear()
+  self.clock_trail.clear()
   self.slice_trail.clear()
-  self.slice_index_onsets.clear()
+  self.slice_index_wholes.clear()
   guard !during.is_empty() else { return }
   let unit = @time.Rational::one()
   match program.mode {

@@ -61,6 +61,12 @@ const BODY_CONTROL_POOL_CAPACITY : Int32 = 512
 const BODY_REFERENCE_POOL_CAPACITY : Int32 = 256
 
 ///|
+const CLOCK_TRAIL_CAPACITY : Int32 = 256
+
+///|
+const BODY_CLOCK_POOL_CAPACITY : Int32 = 512
+
+///|
 /// Zero-cost unboxed index newtypes for bytecode and program tables.
 priv struct InstructionId(Int32)
 
@@ -267,7 +273,7 @@ fn TrailRange::with_end(self : TrailRange, end : Int32) -> TrailRange {
 }
 
 ///|
-/// Snapshot of all five lexical environment trail watermarks for O(1) save/restore.
+/// Snapshot of all lexical environment trail watermarks for O(1) save/restore.
 #valtype
 priv struct TrailMarks {
   controls : Int32
@@ -275,6 +281,21 @@ priv struct TrailMarks {
   voices : Int32
   references : Int32
   slices : Int32
+  clocks : Int32
+}
+
+///|
+/// One non-linear (or post-non-linear) clock step recorded along a `Slice` body
+/// path so body control layers can re-map arbitrary `part.start` timestamps.
+#valtype
+priv struct ClockStep {
+  node : InstructionId
+  branch : Int32
+}
+
+///|
+fn ClockStep::empty() -> ClockStep {
+  { node: InstructionId(0), branch: 0, }
 }
 
 ///|
@@ -903,6 +924,7 @@ priv struct ControlLayer {
   value : Double
   time : Affine
   age : Affine
+  clock : TrailRange
 }
 
 ///|
@@ -918,6 +940,7 @@ fn ControlLayer::static_value(
     value,
     time: Affine::identity(),
     age: Affine::identity(),
+    clock: TrailRange::at(0),
   }
 }
 
@@ -936,6 +959,7 @@ fn ControlLayer::signal(
     value: 0.0,
     time,
     age,
+    clock: TrailRange::at(0),
   }
 }
 
@@ -954,6 +978,7 @@ fn ControlLayer::pattern(
     value: 0.0,
     time,
     age,
+    clock: TrailRange::at(0),
   }
 }
 
@@ -987,12 +1012,15 @@ priv struct EvalFrame {
   query : @time.Span
   time : Affine
   age : Affine
+  clock_base_time : Affine
+  clock_base_age : Affine
   ply : Int32
   ply_reversed : Bool
   controls : TrailRange
   degrades : TrailRange
   voices : TrailRange
   references : TrailRange
+  clocks : TrailRange
   slice : SliceId
   slice_end : Int32
   kind : QueryKind
@@ -1011,12 +1039,15 @@ fn EvalFrame::interval(
     query: during,
     time,
     age,
+    clock_base_time: time,
+    clock_base_age: age,
     ply: 1,
     ply_reversed: false,
     controls: empty,
     degrades: empty,
     voices: empty,
     references: empty,
+    clocks: empty,
     slice: SliceId::none(),
     slice_end: 0,
     kind: Interval,
@@ -1037,12 +1068,15 @@ fn EvalFrame::point(
     query: @time.Span(at, at),
     time,
     age,
+    clock_base_time: time,
+    clock_base_age: age,
     ply: 1,
     ply_reversed: false,
     controls: TrailRange::at(marks.controls),
     degrades: TrailRange::at(marks.degrades),
     voices: TrailRange::at(marks.voices),
     references: TrailRange::at(marks.references),
+    clocks: TrailRange::at(marks.clocks),
     slice: SliceId::none(),
     slice_end: marks.slices,
     kind,
@@ -1085,6 +1119,7 @@ pub struct ScoreVM {
   priv degrade_trail : Trail[DegradeLayer]
   priv voice_trail : Trail[VoiceLayer]
   priv reference_trail : Trail[AnchorId]
+  priv clock_trail : Trail[ClockStep]
   priv slice_trail : Trail[SliceContext]
   priv mut resolved_voice : SoundId
   priv control_matches : Trail[ControlLayer]
@@ -1092,7 +1127,8 @@ pub struct ScoreVM {
   priv slice_body_events : Trail[SliceBodyEvent]
   priv body_control_pool : Trail[ControlLayer]
   priv body_reference_pool : Trail[AnchorId]
-  priv slice_index_onsets : Trail[@time.Rational]
+  priv body_clock_pool : Trail[ClockStep]
+  priv slice_index_wholes : Trail[@time.Span]
   priv mut events_buffer : EventBuffer?
 }
 
@@ -1129,6 +1165,7 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
     degrade_trail: Trail::make(DEGRADE_TRAIL_CAPACITY, empty_degrade),
     voice_trail: Trail::make(VOICE_TRAIL_CAPACITY, empty_voice),
     reference_trail: Trail::make(REFERENCE_TRAIL_CAPACITY, AnchorId::none()),
+    clock_trail: Trail::make(CLOCK_TRAIL_CAPACITY, ClockStep::empty()),
     slice_trail: Trail::make(SLICE_TRAIL_CAPACITY, SliceContext::empty()),
     resolved_voice: SoundId::none(),
     control_matches: Trail::make(MAX_VM_POINT_MATCHES, empty_control),
@@ -1139,9 +1176,10 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
       BODY_REFERENCE_POOL_CAPACITY,
       AnchorId::none(),
     ),
-    slice_index_onsets: Trail::make(
+    body_clock_pool: Trail::make(BODY_CLOCK_POOL_CAPACITY, ClockStep::empty()),
+    slice_index_wholes: Trail::make(
       MAX_VM_POINT_MATCHES * 4,
-      @time.Rational::zero(),
+      @time.Span(@time.Rational::zero(), @time.Rational::zero()),
     ),
     events_buffer: None,
   }

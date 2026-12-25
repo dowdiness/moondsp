@@ -20,10 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   getters matching the public `EvaluatedEvent.references` API.
 - `@mini.SourceLimit::VmBudget(@score.VmCompileError)` reports VM compile-time
   capacity limits as `OverLimit` instead of `Internal`, and `ScoreVM` stack and
-  nesting limits now cover admitted scores (up to 64 nesting levels and 2048
-  eval frames).
-- Fixed `ScoreVM` evaluation of `Slice` wrapped in `Ply` (`slice(...).ply(n)`)
-  and nested `Slice` inside point queries (such as `jux(rev()).slice(...)`).
+  nesting limits are raised to 64 nesting levels and 2048 eval frames.
+- Fixed `ScoreVM` evaluation of `Slice` with `Ply`, nested `Slice` point
+  queries (including `degradeBy` / `.s()` over `ply` or inner `slice`), and
+  `Slice` body controls under non-linear time transforms (`scramble`, `rev`,
+  `iter`, `every`, `loop_cycle`).
 
 ### Sounds that open, close and ring on
 
