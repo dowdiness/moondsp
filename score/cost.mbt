@@ -145,8 +145,33 @@ fn expr_node_cost_table(
     memo[expr] = cost
     cost
   }
-  let root_cost = eval(root)
-  (memo, root_cost)
+  // Children first, so that a long chain of `let`s does not fill the call stack.
+  let pending = [(root, false)]
+  while pending.pop() is Some((expr, children_done)) {
+    if memo.contains(expr) {
+      continue
+    }
+    if children_done {
+      ignore(eval(expr))
+      continue
+    }
+    pending.push((expr, true))
+    match expr.kind {
+      Play(_) | Chord(_, _) => ()
+      Combine(structure) =>
+        structure.each_child(child => pending.push((child, false)))
+      Jux(base, changed) => {
+        pending.push((base, false))
+        pending.push((changed, false))
+      }
+      Reference(_, child, ..)
+      | Instruments(child, _)
+      | Slice(child, _, _)
+      | SetControl(child, _, _)
+      | ModulateControl(child, _, _) => pending.push((child, false))
+    }
+  }
+  (memo, memo[root])
 }
 
 ///|
