@@ -217,7 +217,11 @@ test "a mistake is reported at the word that makes it" {
     it("adsr(0, 0, 60ms * 100, 0)"),
     it("adsr(0, 0, 0, 3601)"),
     it("lowpass(noise(), 100, q: 0) * decay(1s)"),
+    it("lowpass(noise(), 100, q: 1001) * decay(1s)"),
     it("decay(1s) / 0"),
+    it("/* decay(1s)"),
+    "process p() { output 1; } " + it("p * decay(1s)"),
+    it("note.pitch(2)").replace(old="note.pitch", new="level"),
     it("decay(1s) / decay(2s)"),
     it("decay(100msec)"),
     it("decay(1s) * note.gain"),
@@ -263,8 +267,8 @@ test "a mistake is reported at the word that makes it" {
       #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | 1 - decay(1s
       #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | lowpass(nois
       #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | lowpass(nois
-      #|'level' is not defined above this line | level; }
-      #|there is no 'chorus' above this line | chorus(1) * 
+      #|there is no value 'level' above this line | level; }
+      #|there is no process or part 'chorus' above this line | chorus(1) * 
       #|'sine' needs 'pitch' | sine() * dec
       #|'sine' takes no more than 2 values | 3) * decay(1
       #|a value without a name comes before the named ones | 2) * decay(1
@@ -277,9 +281,13 @@ test "a mistake is reported at the word that makes it" {
       #|'decay' has to be from 0 to 3600 seconds, not -1 | -1, 0, 0); }
       #|'sustain' has to be from 0 to 1, not 6 | 60ms * 100, 
       #|'release' has to be from 0 to 3600 seconds, not 3601 | 3601); }
-      #|'q' has to be at least 0.0001, not 0 | 0) * decay(1
+      #|'q' has to be from 0.0001 to 1000, not 0 | 0) * decay(1
+      #|'q' has to be from 0.0001 to 1000, not 1001 | 1001) * deca
       #|nothing can be divided by 0 | 0; }
-      #|a sound can only be divided by a number that stays the same | decay(2s); }
+      #|expected a value, found a comment that does not end | /* decay(1s)
+      #|there is no value 'p' above this line | p * decay(1s
+      #|there is no process or part 'level' above this line | level(2); }
+      #|nothing can be divided by a value that moves | decay(2s); }
       #|unknown unit 'msec'; use 'hz', 's' or 'ms' | msec); }
       #|a note has 'pitch' and 'held', found 'gain' | gain; }
       #|expected ')', found ';' | ; }
@@ -287,7 +295,7 @@ test "a mistake is reported at the word that makes it" {
       #|expected a value, found 'output' | output; }
       #|expected a value, found 'あ' | あ; }
       #|'a' is already defined | a = 2; outpu
-      #|'b' is not defined above this line | b; let b = 2
+      #|there is no value 'b' above this line | b; let b = 2
       #|expected 'let' or 'output', found '}' | }
       #|expected 'let' or 'output', found 'state' | state a = 1;
       #|expected '}', found 'output' | output 0; }
@@ -314,8 +322,9 @@ test "a mistake is reported at the word that makes it" {
       #|this number is too large | 300000000000
       #|this number is too large | 0.0000000000
       #|expected '}', found the end of the text | 
-      #|there is no 'p' above this line | p(); } instr
-      #|there is no 'q' above this line | q(); } proce
+      #|there is no process or part 'p' above this line | p(); } instr
+      #|there is no process or part 'q' above this line | q(); } proce
+
     ),
   )
 }

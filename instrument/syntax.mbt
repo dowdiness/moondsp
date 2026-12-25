@@ -137,6 +137,7 @@ fn Reader::take_symbol(self : Reader, symbol : String) -> Bool {
 /// What stands at the current place, to show it to the author.
 fn Reader::found(self : Reader) -> String {
   match self.word() {
+    "" if self.text[self.at:].has_prefix("/*") => "a comment that does not end"
     "" =>
       match self.text[self.at:].iter().head() {
         Some(char) => "'\{char}'"
@@ -258,7 +259,7 @@ fn Reader::nested_atom(self : Reader) -> Expr raise @mini.SourceProblem {
   }
   if !self.take_symbol("(") {
     guard self.names.search(word) is Some(index) else {
-      raise Mistake(at, "'\{word}' is not defined above this line")
+      raise Mistake(at, "there is no value '\{word}' above this line")
     }
     return { kind: Local(index), at, }
   }
@@ -269,7 +270,7 @@ fn Reader::nested_atom(self : Reader) -> Expr raise @mini.SourceProblem {
     let args = self.list(() => self.arg())
     Ready(ready, arguments(word, ready.params, args, at~))
   } else {
-    raise Mistake(at, "there is no '\{word}' above this line")
+    raise Mistake(at, "there is no process or part '\{word}' above this line")
   }
   { kind, at, }
 }

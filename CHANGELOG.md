@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `@player.score_filters`, the filters that `.lpf` and `.hpf` set.
 - `@cli/check.player` and `@cli/render.render` take `sounds~`.
 - Added `@mini.MAX_SOURCE_LENGTH`, the longest text that is read.
+- **Breaking:** a filter's resonance is at most 1000. Far above it, rounding kept
+  a filter ringing for ever, or made it grow.
 - A patch with thousands of nodes in a row compiles in a browser, where it
   overflowed the stack.
 
@@ -47,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     only `q~`, and `Svf::configure` is `set_q`.
   - `CutoffFrequency::hz` refuses a cutoff above 0.49 of the sample rate, where
     it took any below 0.5. `CutoffFrequency::is_valid` is gone.
-  - A resonance is at least 0.0001: `QFactor` and the second argument of `lpf`
+  - A resonance is from 0.0001 to 1000: `QFactor` and the second argument of `lpf`
     and `hpf` refuse a lower one, which a filter raised to 0.0001 before.
   - `SvfOutputs::band` is 1 at the cutoff whatever the resonance, so that `low`,
     `band` and `high` together are the input.

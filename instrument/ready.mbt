@@ -136,8 +136,8 @@ fn Args::resonance(
 ) -> Double raise @mini.SourceProblem {
   self.number(
     index,
-    q => q >= @control.MIN_RESONANCE,
-    "at least \{@control.MIN_RESONANCE}",
+    q => q >= @control.MIN_RESONANCE && q <= @control.MAX_RESONANCE,
+    "from \{@control.MIN_RESONANCE} to \{@control.MAX_RESONANCE}",
   )
 }
 

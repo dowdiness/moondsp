@@ -234,9 +234,7 @@ fn Builder::apply(
     (Divide, _, Fixed(y)) =>
       self.apply(Multiply, a, { value: fixed(1.0 / y, at~), at, })
     (Divide, _, Moving(_)) =>
-      raise Mistake(
-        at, "a sound can only be divided by a number that stays the same",
-      )
+      raise Mistake(at, "nothing can be divided by a value that moves")
   }
 }
 
