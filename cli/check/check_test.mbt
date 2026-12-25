@@ -199,36 +199,10 @@ test "check accepts out-of-range control values and reports positioned warnings"
     report.to_lines(path="mix.mini").join("\n"),
     "mix.mini: ok (pattern, 120 bpm)\nmix.mini:2:16: warning: gain 1.5 is above unity (1) and may clip\nmix.mini:3:35: warning: pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
   )
-  let json = report.to_json(path="mix.mini")
-  assert_true(
-    json
-    is {
-      "accepted": True,
-      "warnings": [
-        {
-          "at": Number(25.0, ..),
-          "line": Number(2.0, ..),
-          "column": Number(16.0, ..),
-          "message": String("gain 1.5 is above unity (1) and may clip"),
-          ..
-        },
-        {
-          "at": Number(71.0, ..),
-          "line": Number(3.0, ..),
-          "column": Number(35.0, ..),
-          "message": String(
-            "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
-          ),
-          ..
-        },
-      ],
-      ..
-    },
-  )
 }
 
 ///|
-test "check reports detailed expansion limit diagnostics in text and JSON" {
+test "check reports detailed expansion limit diagnostics" {
   // Single-pattern budget refusal.
   let pat_verdict = live("s(\"bd*60000\")")
   guard pat_verdict is Refused(Unready(OverLimit(PlaybackBudget(pat_detail)))) else {
@@ -246,26 +220,6 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
     pat_text.contains("dense.mini: playback source exceeds events per block ("),
   )
   assert_true(pat_text.contains(" / 256, "))
-  let pat_json = pat_report.to_json(path="dense.mini")
-  assert_true(
-    pat_json
-    is {
-      "accepted": False,
-      "stage": "draft",
-      "problem": {
-        "kind": "over-limit",
-        "limit": "budget-exceeded",
-        "budget": "events-per-block",
-        "used": Number(m, ..),
-        "maximum": Number(256.0, ..),
-        "message": String(msg),
-        ..
-      },
-      ..
-    } &&
-    m > 256.0 &&
-    msg.contains("events per block"),
-  )
 
   // Multi-section song budget refusal names the heaviest section and cycle window.
   let song_verdict = live(layered_song())
@@ -287,32 +241,10 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
     song_text.contains("song.mini: section \"a\" exceeds events per block (") &&
     song_text.contains(" in cycles 0..4"),
   )
-  let song_json = song_report.to_json(path="song.mini")
-  assert_true(
-    song_json
-    is {
-      "accepted": False,
-      "stage": "draft",
-      "problem": {
-        "kind": "over-limit",
-        "limit": "budget-exceeded",
-        "budget": "events-per-block",
-        "used": Number(sm, ..),
-        "maximum": Number(256.0, ..),
-        "window": { "start": "0", "end": "4", .. },
-        "heaviest": [{ "section": "a", "used": Number(_, ..), .. }, ..],
-        "message": String(smsg),
-        ..
-      },
-      ..
-    } &&
-    sm > 256.0 &&
-    smsg.contains("section \"a\""),
-  )
 }
 
 ///|
-test "check reports offending let layer in text and json for time-precision refusals" {
+test "check reports offending let layer for time-precision refusals" {
   let source =
     #|let beat = s("bd ~ sd ~");
     #|let melody = note("C4/1000000000/1000000000");
@@ -335,24 +267,6 @@ test "check reports offending let layer in text and json for time-precision refu
     text.contains(
       "bloom.mini: section \"glitch_bloom\" (layer \"melody\") exceeds time precision (",
     ),
-  )
-  let json = report.to_json(path="bloom.mini")
-  assert_true(
-    json
-    is {
-      "accepted": False,
-      "stage": "draft",
-      "problem": {
-        "kind": "over-limit",
-        "limit": "budget-exceeded",
-        "budget": "time-precision",
-        "heaviest": [{ "section": "glitch_bloom", "layer": "melody", .. }, ..],
-        "message": String(msg),
-        ..
-      },
-      ..
-    } &&
-    msg.contains("layer \"melody\""),
   )
 }
 
@@ -500,26 +414,6 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
     text.contains("section \"euclidean_pulse\" (layer \"mbira_slice\")") &&
     text.contains("section \"orbit_seed\" (layer \"kal_motif\")"),
   )
-  let json = report.to_json(path="song.mini")
-  assert_true(
-    json
-    is {
-      "accepted": False,
-      "problem": {
-        "kind": "over-limit",
-        "limit": "budget-exceeded",
-        "window": { "start": "0", "end": "16", .. },
-        "heaviest": [
-          { "section": "prism_lift", "layer": "lead_a", .. },
-          { "section": "euclidean_pulse", "layer": "mbira_slice", .. },
-          { "section": "orbit_seed", "layer": "kal_motif", .. },
-          ..,
-        ],
-        ..
-      },
-      ..
-    },
-  )
 }
 
 ///|
@@ -663,21 +557,6 @@ test "check reports draft composite work as QueryWork rather than compiled Query
     fail("expected query-work refusal for chained degradeBy draft")
   }
   assert_eq(detail.budget, @mini.PlaybackBudget::QueryWork)
-  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
-  assert_true(
-    report.to_json(path="work.mini")
-    is {
-      "accepted": False,
-      "stage": "draft",
-      "problem": {
-        "kind": "over-limit",
-        "limit": "budget-exceeded",
-        "budget": "query-work",
-        ..
-      },
-      ..
-    },
-  )
 }
 
 ///|
@@ -880,22 +759,6 @@ test "check blames the heavier of two sections far over the read budget" {
       )
     }
     assert_true(text.contains("(\{used} / 8192, \{ratio})"), msg=text)
-    let json = report.to_json(path="two.mini")
-    assert_true(
-      json
-      is {
-        "problem": {
-          "budget": "block-reads",
-          "used": Number(n, ..),
-          "heaviest": [{ "section": String(section), .. }, ..],
-          ..
-        },
-        ..
-      } &&
-      n.to_int().to_string() == used &&
-      section == heavier,
-      msg=json.stringify(),
-    )
   }
 }
 
@@ -928,21 +791,6 @@ test "check counts every lap of a very short repeating song" {
     assert_true(text.contains("(\{used} / 256, "), msg=text)
     assert_eq(detail.budget, EventsPerBlock)
     assert_eq(detail.heaviest[0].usage, detail.usage)
-    let json = report.to_json(path="short.mini")
-    assert_true(
-      json
-      is {
-        "problem": {
-          "used": Number(total, ..),
-          "heaviest": [{ "used": Number(share, ..), .. }],
-          ..
-        },
-        ..
-      } &&
-      total == share &&
-      total.ceil().to_int().to_string() == used,
-      msg=json.stringify(),
-    )
   }
 }
 

@@ -158,14 +158,6 @@ test "sends are weighted by the energy of the notes, and absent without any" {
   assert_eq(row.split(" ").filter(cell => cell != "").collect(), [
     "muted", "-", "0.3", "-", "-", "-",
   ])
-  assert_true(
-    render.to_json(path="test.mini", wav=None)
-    is {
-      "schema": Number(2.0, ..),
-      "layers": [_, { "before_mix": { "room": Null, "delay": Null, .. }, .. }],
-      ..
-    },
-  )
 }
 
 ///|

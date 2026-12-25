@@ -14,7 +14,6 @@ import {
   "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
-  "moonbitlang/core/json",
 }
 
 // Values
@@ -90,7 +89,6 @@ pub struct Rendering {
   // private fields
 }
 pub fn Rendering::encode_wav(Self, target_peak? : @limits.PeakTarget) -> EncodedWav raise RenderFailure
-pub fn Rendering::to_json(Self, path~ : String, wav~ : WavExportReport?) -> @json.Json
 pub fn Rendering::to_lines(Self, path~ : String, wav~ : WavExportReport?) -> Array[String]
 
 #derive(Eq, @debug.Debug)

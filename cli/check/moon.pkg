@@ -18,9 +18,7 @@ import {
 
 import {
   "dowdiness/moondsp/time",
-  "moonbitlang/core/json",
   "moonbitlang/core/quickcheck" @cqc,
-  "moonbitlang/core/set",
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
 

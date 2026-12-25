@@ -21,7 +21,7 @@ fn report_text(source : String, path : String) -> String raise {
   let player = @check.player(sample_rate~, block_size~)
   let verdict = @check.check(source, player)
   let report : @check.Report = { sample_rate, block_size, verdict, }
-  Body::Text(report.to_lines(path~)).to_string()
+  body(report.to_lines(path~))
 }
 
 ///|

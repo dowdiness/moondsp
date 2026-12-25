@@ -12,23 +12,17 @@ import tempfile
 def render(directory, score, *options, body):
     audio = directory / "sample.wav"
     events = directory / "events.jsonl"
-    output = subprocess.check_output(
-        [sys.argv[1], "render", "-", "--format", "json", "--out", audio,
-         "--events", events, *options],
+    text = subprocess.check_output(
+        [sys.argv[1], "render", "-", "--out", audio, "--events", events, *options],
         input=score, text=True,
     )
-    report = json.loads(output)
-    frames, tail = report["frames"], report["tail_frames"]
-    assert frames - tail == body and not report["cut_ringing"]
-    assert tail == 0 or "--cycles" not in options
-    assert report["seconds"] == frames / 48000
+    assert "not over" not in text
     rows = [json.loads(line) for line in events.read_text().splitlines()]
-    assert len(rows) == report["stats"]["onsets"]
-    assert all(0 <= row["sample"] < frames - tail for row in rows)
+    assert all(0 <= row["sample"] < body for row in rows)
     wav = audio.read_bytes()
     assert struct.unpack_from("<HHI", wav, 20) == (3, 2, 48000)
     pcm = wav[wav.index(b"data") + 8:]
-    assert len(pcm) == frames * 8
+    assert len(pcm) == body * 8 or len(pcm) > body * 8 and "--cycles" not in options
     return pcm, rows
 
 
@@ -71,8 +65,8 @@ passes = {"iter-and-ply": 4, "loop-cycle": 4, "overlay-groove": 2, "rests-and-ga
 
 
 def length(score):
-    report = subprocess.check_output([sys.argv[1], "render", score, "--format", "json"])
-    return json.loads(report)["length"]
+    report = subprocess.check_output([sys.argv[1], "render", score], text=True)
+    return report.splitlines()[1]
 
 
 examples = sorted((Path(__file__).parents[1] / "examples").glob("*.mini"))
@@ -81,6 +75,6 @@ with ThreadPoolExecutor(4) as pool:
     for score, chosen in zip(examples, pool.map(length, examples)):
         print(score.stem, chosen)
         if score.stem in passes:
-            assert (chosen["choice"], chosen["pass"]) == ("one-pass", passes[score.stem])
+            assert chosen.startswith(f"one pass of the loop, {passes[score.stem]} cycle")
         else:
-            assert chosen["choice"] == ("no-repeat" if score.stem == "scramble" else "whole-song")
+            assert ("no repeat was found" if score.stem == "scramble" else "the whole song") in chosen

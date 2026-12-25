@@ -39,7 +39,7 @@ voices, and the master compressor heard it alone.
 - `--layers` costs one performance plus the measuring. See the
   [measurements](../performance/2026-12-24-layers-in-one-performance.md).
 - Layer levels include ducking and voice stealing by other layers, and exclude
-  the effects, so they changed. The report names them `before_mix`.
+  the effects, so they changed. The report says so below them.
 - A quiet voice through a loud shared body measures quieter than it sounds. No
   instrument the command line offers has a shared body.
 - When equal waveforms overlap with different sends, their average differs from

@@ -4,57 +4,47 @@ fn length_line(rendering : Rendering) -> String {
 }
 
 ///|
-test "the text and JSON reports say how much was played, why, and how long it rang" {
-  let reported = (text, cycles : Int32?, line, choice : Json) => {
+test "the report says how much was played, why, and how long it rang" {
+  for
+    row in [
+      ("bpm(480); s(\"hh\")", Some(2), "exactly 2 cycles"),
+      (
+        "song(bpm(480), section(\"a\", 3/2, s(\"hh\")), part(\"p\", \"a\"))",
+        None,
+        "the whole song, 3/2 cycles; rings ",
+      ),
+      (
+        "bpm(480); s(\"hh\").every(2, rev())",
+        None,
+        "one pass of the loop, 2 cycles; rings ",
+      ),
+      (
+        "bpm(480); s(\"hh\").fadeIn(4)",
+        None,
+        "4 cycles of one-shot changes, then one pass of the loop, 1 cycle; rings ",
+      ),
+      (
+        "bpm(480); s(\"hh*2\").degradeBy(0.5)",
+        None,
+        "the first 8 cycles: no repeat was found; rings ",
+      ),
+      (
+        "bpm(480); s(\"hh\").every(1000, rev())",
+        None,
+        "the first 8 cycles: one full pass takes 1000 cycles; rings ",
+      ),
+      (
+        "bpm(480); s(\"hh\").fadeIn(1000)",
+        None,
+        "the first 8 cycles: one-shot changes take 1000 cycles, and one full pass 1 cycle; rings ",
+      ),
+    ] {
+    let (text, cycles, line) = row
     let r = rendered(text, cycles?)
     let said = length_line(r)
     assert_true(said.has_prefix(line), msg=said)
-    guard r.to_json(path="test.mini", wav=None)
-      is { "length": length, "cut_ringing": False, .. } else {
-      fail("expected the choice in the JSON report")
-    }
-    assert_eq(length, choice)
+    assert_false(r.cut_ringing)
   }
-  reported("bpm(480); s(\"hh\")", Some(2), "exactly 2 cycles", {
-    "cycles": 2,
-    "choice": "requested",
-  })
-  reported(
-    "song(bpm(480), section(\"a\", 3/2, s(\"hh\")), part(\"p\", \"a\"))",
-    None,
-    "the whole song, 3/2 cycles; rings ",
-    { "cycles": 1.5, "choice": "whole-song" },
-  )
-  reported(
-    "bpm(480); s(\"hh\").every(2, rev())",
-    None,
-    "one pass of the loop, 2 cycles; rings ",
-    { "cycles": 2, "lead_in": 0, "pass": 2, "choice": "one-pass" },
-  )
-  reported(
-    "bpm(480); s(\"hh\").fadeIn(4)",
-    None,
-    "4 cycles of one-shot changes, then one pass of the loop, 1 cycle; rings ",
-    { "cycles": 5, "lead_in": 4, "pass": 1, "choice": "one-pass" },
-  )
-  reported(
-    "bpm(480); s(\"hh*2\").degradeBy(0.5)",
-    None,
-    "the first 8 cycles: no repeat was found; rings ",
-    { "cycles": 8, "choice": "no-repeat" },
-  )
-  reported(
-    "bpm(480); s(\"hh\").every(1000, rev())",
-    None,
-    "the first 8 cycles: one full pass takes 1000 cycles; rings ",
-    { "cycles": 8, "settles": 0, "pass": 1000, "choice": "long-pass" },
-  )
-  reported(
-    "bpm(480); s(\"hh\").fadeIn(1000)",
-    None,
-    "the first 8 cycles: one-shot changes take 1000 cycles, and one full pass 1 cycle; rings ",
-    { "cycles": 8, "settles": 1000, "pass": 1, "choice": "long-pass" },
-  )
 }
 
 ///|
@@ -98,9 +88,6 @@ test "the sound stops ringing at an upper bound, and the report says so" {
   assert_true(endless.tail_frames <= 60 * RATE)
   assert_true(endless.tail_frames > 58 * RATE)
   assert_true(length_line(endless).contains(", not over after 60 s"))
-  assert_true(
-    endless.to_json(path="test.mini", wav=None) is { "cut_ringing": True, .. },
-  )
 }
 
 ///|

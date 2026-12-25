@@ -1,53 +1,6 @@
 ///|
-const SCHEMA : Int32 = 2
-
-///|
 fn seconds(frames : Int32) -> Double {
   frames.to_double() / RATE.to_double()
-}
-
-///|
-fn number_or_null(value : Double?) -> Json {
-  match value {
-    Some(value) => Json::number(value)
-    None => Json::null()
-  }
-}
-
-///|
-fn level_json(level : Double) -> Json {
-  number_or_null(dbfs(level))
-}
-
-///|
-fn Level::fields(self : Level) -> Map[String, Json] {
-  {
-    "peak_dbfs": level_json(self.peak),
-    "rms_dbfs": level_json(self.rms),
-    "leading_silence": Json::number(seconds(self.leading_silence)),
-    "onsets": Json::number(self.onsets.to_double()),
-    "notes_per_second": Json::number(self.notes_per_second(RATE)),
-  }
-}
-
-///|
-fn Stats::to_json(self : Stats) -> Json {
-  let fields = self.level.fields()
-  fields["clipped"] = Json::number(self.clipped.to_double())
-  fields["brightness_hz"] = number_or_null(self.brightness)
-  Json::object(fields)
-}
-
-///|
-fn Layer::to_json(self : Layer) -> Json {
-  let before_mix = self.level.fields()
-  before_mix["brightness_hz"] = number_or_null(self.brightness)
-  before_mix["room"] = number_or_null(self.room)
-  before_mix["delay"] = number_or_null(self.delay)
-  before_mix["sections"] = Json::array(
-    self.sections.map(level => Json::object(level.fields())),
-  )
-  { "name": Json::string(self.name()), "before_mix": Json::object(before_mix) }
 }
 
 ///|
@@ -74,77 +27,6 @@ fn kind_name(kind : @player.ScoreKind) -> String {
 ///|
 fn amplitude_in_db(amplitude : Double) -> Double {
   20.0 * @math.log10(amplitude)
-}
-
-///|
-fn PeakNormalization::to_json(self : PeakNormalization) -> Json {
-  {
-    "target_dbfs": Json::number(self.target.dbfs()),
-    "gain_db": Json::number(amplitude_in_db(self.gain)),
-    "peak_dbfs": Json::number(amplitude_in_db(self.encoded_peak.to_double())),
-  }
-}
-
-///|
-pub fn Rendering::to_json(
-  self : Rendering,
-  path~ : String,
-  wav~ : WavExportReport?,
-) -> Json {
-  let warnings = self.warnings.map(@check.Warning::to_json)
-  self.each_silent_layer((name, span) => {
-    let fields : Map[String, Json] = {
-      "kind": "silent-layer",
-      "layer": Json::string(name),
-    }
-    if span is Some(run) {
-      fields["part"] = Json::string(run.part.name)
-      fields["part_id"] = Json::string(run.part.id.value())
-      fields["section"] = Json::string(run.part.section)
-      fields["repetition"] = Json::number(run.repetition.to_double())
-      fields["from"] = Json::number(seconds(run.window.start))
-      fields["to"] = Json::number(seconds(run.window.end))
-    }
-    warnings.push(Json::object(fields))
-  })
-  let report : Map[String, Json] = {
-    "schema": Json::number(SCHEMA.to_double()),
-    "command": "render",
-    "path": Json::string(path),
-    "out": match wav {
-      Some(wav_report) => Json::string(wav_report.destination)
-      None => Json::null()
-    },
-    "format": {
-      "sample_rate": Json::number(RATE.to_double()),
-      "block_size": Json::number(BLOCK.to_double()),
-    },
-    "kind": Json::string(kind_name(self.kind)),
-    "bpm": Json::number(self.bpm),
-    "seconds": Json::number(seconds(self.stats.level.frames)),
-    "frames": Json::number(self.stats.level.frames.to_double()),
-    "tail_frames": Json::number(self.tail_frames.to_double()),
-    "length": extent_json(self.extent),
-    "cut_ringing": Json::boolean(self.cut_ringing),
-    "stats": self.stats.to_json(),
-    "sections": Json::array(
-      self.sections.map(s => {
-        "part": Json::string(s.part),
-        "part_id": Json::string(s.part_id.value()),
-        "section": Json::string(s.name),
-        "repetition": Json::number(s.repetition.to_double()),
-        "from": Json::number(seconds(s.start)),
-        "to": Json::number(seconds(s.end)),
-        "stats": s.stats.to_json(),
-      }),
-    ),
-    "layers": Json::array(self.layers.map(Layer::to_json)),
-    "warnings": Json::array(warnings),
-  }
-  if wav is Some(wav_report) && wav_report.normalization is Some(normalization) {
-    report["normalization"] = normalization.to_json()
-  }
-  Json::object(report)
 }
 
 ///|
@@ -348,31 +230,6 @@ pub fn Rendering::to_lines(
     }
   })
   lines
-}
-
-///|
-/// How much of the score was played, and why.
-fn extent_json(extent : @plan.Extent) -> Json {
-  let fields : Map[String, Json] = {
-    "cycles": Json::number(extent.cycles().to_double()),
-  }
-  let choice = match extent {
-    Requested(_) => "requested"
-    WholeSong(_) => "whole-song"
-    OnePass(lead_in~, pass~) => {
-      fields["lead_in"] = Json::number(lead_in.to_double())
-      fields["pass"] = Json::number(pass.to_double())
-      "one-pass"
-    }
-    NoRepeat => "no-repeat"
-    LongPass(settles~, pass~) => {
-      fields["settles"] = Json::number(settles.to_double())
-      fields["pass"] = Json::number(pass.to_double())
-      "long-pass"
-    }
-  }
-  fields["choice"] = Json::string(choice)
-  Json::object(fields)
 }
 
 ///|

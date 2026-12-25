@@ -115,41 +115,6 @@ pub fn BudgetShare::BudgetShare(
 }
 
 ///|
-pub impl @json.ToJson for BudgetShare with fn to_json(self) {
-  let fields : Map[String, Json] = match self.source {
-    Section(name~) => { "kind": "section", "section": Json::string(name) }
-    Layer(section~, name~) => {
-      let map : Map[String, Json] = {
-        "kind": "layer",
-        "layer": Json::string(name),
-      }
-      if section is Some(section) {
-        map["section"] = Json::string(section)
-      }
-      map
-    }
-    StackBranch(section~, index~) => {
-      let map : Map[String, Json] = {
-        "kind": "stack-branch",
-        "index": Json::number(index.to_double()),
-      }
-      if section is Some(section) {
-        map["section"] = Json::string(section)
-      }
-      map
-    }
-    PoolFollowers(pool~) =>
-      { "kind": "pool-followers", "pool": Json::string(pool) }
-  }
-  match self.usage {
-    Measured(used) if !used.is_inf() && !used.is_nan() =>
-      fields["used"] = Json::number(used)
-    Measured(_) | Overflow => ()
-  }
-  Json::object(fields)
-}
-
-///|
 /// Diagnostic detail when a pattern or arrangement exceeds a playback budget.
 #derive(Eq, Debug)
 pub struct BudgetExceeded {
@@ -211,28 +176,8 @@ pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
 }
 
 ///|
-/// Stable kebab-case identifier for machine-readable output.
-pub fn PlaybackBudget::slug(self : PlaybackBudget) -> String {
-  match self {
-    EventsPerBlock => "events-per-block"
-    QueryWork => "query-work"
-    QueryCalls => "query-calls"
-    EmittedRows => "emitted-rows"
-    BlockReads => "block-reads"
-    QueryPasses => "query-passes"
-    QueryDepth => "query-depth"
-    TimePrecision => "time-precision"
-  }
-}
-
-///|
 pub impl Show for PlaybackBudget with fn output(self, logger) {
   logger.write_string(self.label())
-}
-
-///|
-pub impl @json.ToJson for PlaybackBudget with fn to_json(self) {
-  Json::string(self.slug())
 }
 
 ///|

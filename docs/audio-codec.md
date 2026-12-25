@@ -176,8 +176,8 @@ moondsp render examples/kalimba-garden.mini --out song.wav --events events.jsonl
 ```
 
 `--events` writes one UTF-8 JSON object per tracked main-mix dispatch, each
-terminated by LF. It works without `--out` and leaves the stdout report
-(`--format text` or `json`) unchanged. With no dispatches the file is empty.
+terminated by LF. It works without `--out` and leaves the report
+on stdout unchanged. With no dispatches the file is empty.
 For example, `echo 's("piano_c4").slice(16, "0")' | moondsp render - --cycles 1 --events beat.jsonl`
 writes an onset row with a dispatch-time `playback` snapshot:
 
@@ -186,7 +186,7 @@ writes an onset row with a dispatch-time `playback` snapshot:
 ```
 
 `sample` counts stereo frames from zero at the start of the WAV at the render
-rate (48 kHz, also reported in the JSON render report's `format.sample_rate`);
+rate (48 kHz);
 `seconds` is `sample / 48000`. Rows follow dispatch order with
 nondecreasing `sample`. Use the zero-based `seq` to distinguish simultaneous
 notes, even unisons or tones from one chord. `sound` is the name of the
@@ -221,16 +221,14 @@ allocating inside the render callback:
   no committed recording).
 
 Muted and zero-gain dispatches count. Rests do not. An onset says nothing
-about loudness, audibility, voice lifetime or release. The line count equals
-`stats.onsets`, with or without `--layers`. `--normalize` requires
-`--out` and changes only the WAV samples.
+about loudness, audibility, voice lifetime or release. The rows are the
+same with or without `--layers`. `--normalize` requires `--out` and changes
+only the WAV samples.
 
-In the JSON render report, `frames` counts all stereo frames and
-`tail_frames` counts the ring after the score stops (zero with `--cycles`).
-`length` says how much of the score was played and why, and `cut_ringing`
-whether the sound was cut before it was silent. Every onset satisfies
-`0 <= sample < frames - tail_frames`, including notes rounded to the
-first frame of a new block. Section ranges stop at that same boundary, and
+The report says how much of the score was played and why, how long it rang
+after the score stopped (never with `--cycles`), and whether the sound was cut
+before it was silent. Every onset comes before the score stops, including notes
+rounded to the first frame of a new block. Section ranges stop at that same boundary, and
 silence checks cover only the parts that end by it. A checked note is still
 measured for as long as it sounds. The mix's levels include the decay, and
 layer levels do not. The overall `notes_per_second` uses the full file duration.
@@ -242,11 +240,10 @@ the mix's stats are the same with and without it. `Player::observe_voices`
 gives a host the same audio: what each voice adds to the mix, after its gain,
 pan and ducking.
 
-In the JSON report, `layers[].before_mix` holds a layer's levels, brightness,
-onsets and `sections`. They exclude shared instrument bodies, the reverb, the
-delay and the master, so they do not add up to `stats`. `room` and `delay` are
-the layer's average sends, weighted by the energy of its notes, and `null` for
-a layer without sound. A report with these fields has `schema: 2`.
+Layer levels exclude shared instrument bodies, the reverb, the delay and the
+master, so they do not add up to the mix's. `room` and `delay` are the layer's
+average sends, weighted by the energy of its notes, and missing for a layer
+without sound.
 
 The CLI drains events after each block of up to 128 frames. Mini admits at most 256
 events per query. The scheduler first dispatches any events that rounded up

@@ -118,7 +118,6 @@ pub struct BudgetShare {
   usage : BudgetUsage
 }
 pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) -> Self
-pub impl @json.ToJson for BudgetShare
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum BudgetSource {
@@ -262,9 +261,7 @@ pub(all) enum PlaybackBudget {
   TimePrecision
 }
 pub fn PlaybackBudget::label(Self) -> String
-pub fn PlaybackBudget::slug(Self) -> String
 pub impl Show for PlaybackBudget
-pub impl @json.ToJson for PlaybackBudget
 
 pub struct PlaybackInput {
   // private fields

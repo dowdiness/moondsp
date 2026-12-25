@@ -13,16 +13,6 @@ priv suberror UsageError {
 }
 
 ///|
-fn format_option() -> @argparse.OptionArg {
-  @argparse.OptionArg(
-    "format",
-    long="format",
-    default_values=["text"],
-    about="Report format: text or json.",
-  )
-}
-
-///|
 fn sample_bank_option() -> @argparse.OptionArg {
   @argparse.OptionArg(
     "sample-bank",
@@ -53,7 +43,6 @@ fn root_command() -> @argparse.Command {
         "check",
         about="Report whether a player accepts a score.",
         options=[
-          format_option(),
           @argparse.OptionArg(
             "sample-rate",
             long="sample-rate",
@@ -74,7 +63,6 @@ fn root_command() -> @argparse.Command {
         "render",
         about="Render at 48000 Hz and report levels. Plays a song once, or one pass of a loop, and lets it ring until silent.",
         options=[
-          format_option(),
           @argparse.OptionArg(
             "out",
             long="out",
@@ -119,24 +107,15 @@ fn root_command() -> @argparse.Command {
 }
 
 ///|
-priv enum Body {
-  Text(Array[String])
-  Json(Json)
-}
-
-///|
-fn Body::to_string(self : Body) -> String {
-  match self {
-    Text(lines) => lines.map(line => one_line(line)).join("\n")
-    Json(json) => json.stringify()
-  }
+fn body(lines : Array[String]) -> String {
+  lines.map(line => one_line(line)).join("\n")
 }
 
 ///|
 priv enum Exit {
   /// `written` names the output files that already hold this run's result.
-  Printed(Body, written~ : Array[String])
-  Refused(Body)
+  Printed(Array[String], written~ : Array[String])
+  Refused(Array[String])
   Failed(Array[String])
 }
 
@@ -146,31 +125,22 @@ fn failure(message : String) -> Exit {
 }
 
 ///|
-priv enum Format {
-  Text
-  Json
-}
-
-///|
-fn reported(report : @check.Report, path : String, format : Format) -> Exit {
-  let body = match format {
-    Text => Body::Text(report.to_lines(path~))
-    Json => Body::Json(report.to_json(path~))
-  }
+fn reported(report : @check.Report, path : String) -> Exit {
+  let lines = report.to_lines(path~)
   match report.verdict {
-    Accepted(_) => Printed(body, written=[])
-    Refused(_) => Refused(body)
+    Accepted(_) => Printed(lines, written=[])
+    Refused(_) => Refused(lines)
   }
 }
 
 ///|
 /// Returns the exit status, so a lost report cannot pass for a printed one.
 async fn print_report(
-  body : Body,
+  lines : Array[String],
   written~ : Array[String],
   status~ : Int32,
 ) -> Int32 noraise {
-  try @stdio.stdout.text.write("\{body.to_string()}\n") catch {
+  try @stdio.stdout.text.write("\{body(lines)}\n") catch {
     error => {
       let message = describe("cannot write the report", error)
       print_failure(["error: \{message}\{already_written(written)}"])
@@ -183,7 +153,7 @@ async fn print_report(
 ///|
 async fn print_failure(lines : Array[String]) -> Int32 noraise {
   // With standard error gone too, only the status is left to tell.
-  @stdio.stderr.text.write("\{Body::Text(lines).to_string()}\n") catch {
+  @stdio.stderr.text.write("\{body(lines)}\n") catch {
     _ => ()
   }
   FAILED
@@ -196,8 +166,8 @@ pub async fn run_cli() -> Unit noraise {
     error => failure("\{error}")
   }
   let status = match exit {
-    Printed(body, written~) => print_report(body, written~, status=0)
-    Refused(body) => print_report(body, written=[], status=REFUSED)
+    Printed(lines, written~) => print_report(lines, written~, status=0)
+    Refused(lines) => print_report(lines, written=[], status=REFUSED)
     Failed(lines) => print_failure(lines)
   }
   if status != 0 {
@@ -216,8 +186,7 @@ async fn dispatch() -> Exit {
   let matches = match
     root_command().parse_outcome(argv=@env.args()[1:], env=@env.get_env_vars()) {
     Parsed(matches) => matches
-    Help(text) | Version(text) =>
-      return Printed(Text(parser_lines(text)), written=[])
+    Help(text) | Version(text) => return Printed(parser_lines(text), written=[])
     Failed(error) => return Failed(parser_lines("\{error}"))
   }
   match matches.subcommand {
@@ -228,19 +197,7 @@ async fn dispatch() -> Exit {
 }
 
 ///|
-fn format(matches : @argparse.Matches) -> Format raise UsageError {
-  parsed(matches, "format", "expected text or json", text => {
-    match text {
-      "text" => Text
-      "json" => Json
-      _ => fail("")
-    }
-  })
-}
-
-///|
 async fn run_check(matches : @argparse.Matches) -> Exit {
-  let format = format(matches)
   let sample_rate = integer(matches, "sample-rate")
   let block_size = integer(matches, "block-size")
   let path = value(matches, "file")
@@ -248,7 +205,7 @@ async fn run_check(matches : @argparse.Matches) -> Exit {
   let { score, sounds, } = @instrument.read(text, @sounds.standard()) catch {
     problem => {
       let verdict = @check.Refused(@check.Refusal::unready(text, problem))
-      return reported({ sample_rate, block_size, verdict, }, path, format)
+      return reported({ sample_rate, block_size, verdict, }, path)
     }
   }
   let manifest = read_manifests(matches, sounds.catalog(), Set([]))
@@ -263,7 +220,7 @@ async fn run_check(matches : @argparse.Matches) -> Exit {
   let verdict = @check.check(score, player) catch {
     error => return failure(error.message())
   }
-  reported({ sample_rate, block_size, verdict, }, path, format)
+  reported({ sample_rate, block_size, verdict, }, path)
 }
 
 ///|
@@ -283,7 +240,6 @@ fn parse_normalization(
 
 ///|
 async fn run_render(matches : @argparse.Matches) -> Exit {
-  let format = format(matches)
   let cycles = match matches.values.get("cycles") {
     Some(_) =>
       Some(
@@ -311,7 +267,6 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
         verdict: Refused(refusal),
       },
       score_path,
-      format,
     )
   }
   let { score, sounds, } = @instrument.read(text, @sounds.standard()) catch {
@@ -404,13 +359,7 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     None
   }
   let written = publish(staged)
-  Printed(
-    match format {
-      Text => Text(rendering.to_lines(path=score_path, wav~))
-      Json => Json(rendering.to_json(path=score_path, wav~))
-    },
-    written~,
-  )
+  Printed(rendering.to_lines(path=score_path, wav~), written~)
 }
 
 ///|

@@ -610,9 +610,6 @@ test "render with layers reports group let declarations and active-part layer de
     .collect()
   assert_eq(keys_line.length(), 1)
   assert_true(keys_line[0].contains("2.0"))
-  let json = r.to_json(path="test.mini", wav=None)
-  assert_true(json.stringify().contains("\"name\":\"beat\""))
-  assert_true(json is { "warnings": Array([]), .. })
 }
 
 ///|
@@ -644,73 +641,6 @@ test "layer warnings distinguish silent uses from unused lets and an audible tai
     "warning: layer 'rests' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
     "warning: layer 'alias' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
   ])
-  let raw = r.to_json(path="test.mini", wav=None)
-  guard raw is { "stats": stats, "warnings": Array(warnings), .. } else {
-    fail("expected render warnings in JSON")
-  }
-  let encoded = r.encode_wav(target_peak=PeakTarget(-1.0))
-  let report = r.to_json(
-    path="test.mini",
-    wav=Some(encoded.report_for("test.wav")),
-  )
-  guard report
-    is {
-      "stats": exported_stats,
-      "warnings": Array(exported_warnings),
-      "normalization": {
-        "target_dbfs": Number(_, ..),
-        "gain_db": Number(_, ..),
-        "peak_dbfs": Number(_, ..),
-        ..
-      },
-      ..
-    } else {
-    fail("expected raw diagnostics and separate normalization results")
-  }
-  assert_eq(exported_stats, stats)
-  assert_eq(exported_warnings, warnings)
-  assert_eq(warnings, [
-    {
-      "kind": "silent-layer",
-      "layer": "muted",
-      "part": "quiet",
-      "section": "b",
-      "part_id": "quiet",
-      "repetition": 1,
-      "from": 0.0625,
-      "to": 0.125,
-    },
-    {
-      "kind": "silent-layer",
-      "layer": "rests",
-      "part": "quiet",
-      "section": "b",
-      "part_id": "quiet",
-      "repetition": 1,
-      "from": 0.0625,
-      "to": 0.125,
-    },
-    {
-      "kind": "silent-layer",
-      "layer": "alias",
-      "part": "quiet",
-      "section": "b",
-      "part_id": "quiet",
-      "repetition": 1,
-      "from": 0.0625,
-      "to": 0.125,
-    },
-  ])
-}
-
-///|
-fn reported_part_keys(rows : Array[Json]) -> Array[(String, Double)] raise {
-  rows.map(row => {
-    guard row is { "part_id": String(id), "repetition": Number(n, ..), .. } else {
-      fail("expected a part ID and repetition in every row")
-    }
-    (id, n)
-  })
 }
 
 ///|
@@ -722,13 +652,10 @@ test "the table and warnings use the same identity for otherwise identical parts
     #|  part_id("right", "shared", "a", 0)
     #|)
   let r = rendered(source, layers=true)
-  guard r.to_json(path="test.mini", wav=None)
-    is { "sections": Array(sections), "warnings": Array(warnings), .. } else {
-    fail("expected table rows and warnings in JSON")
-  }
-  let expected = [("left", 1.0), ("right", 1.0)]
-  assert_eq(reported_part_keys(sections), expected)
-  assert_eq(reported_part_keys(warnings), expected)
+  assert_eq(silent_warnings(r), [
+    "warning: layer 'muted' is silent in part 'shared' (section 'a', id 'left', repeat 1, 0.000 s)",
+    "warning: layer 'muted' is silent in part 'shared' (section 'a', id 'right', repeat 1, 0.000 s)",
+  ])
   let text = r.to_lines(path="test.mini", wav=None).join("\n")
   assert_true(text.contains("shared [left#1] a"))
   assert_true(text.contains("shared [right#1] a"))
@@ -753,54 +680,18 @@ test "warnings isolate overlapping and repeated parts by ID, not table window" {
   assert_eq(layer.sections[0], layer.sections[1])
   assert_true(layer.sections[1].peak > 1.0 / 32768.0)
   assert_true(layer.sections[2].peak > 1.0 / 32768.0)
-  guard r.to_json(path="test.mini", wav=None)
-    is { "sections": Array(sections), "warnings": Array(warnings), .. } else {
-    fail("expected section statistics and isolated warnings")
-  }
-  assert_eq(reported_part_keys(sections), [
-    ("playing", 1.0),
-    ("muted-id", 1.0),
-    ("tail", 1.0),
+  assert_eq(r.sections.map(s => (s.part_id.value(), s.repetition)), [
+    ("playing", 1L),
+    ("muted-id", 1L),
+    ("tail", 1L),
   ])
-  assert_eq(warnings, [
-    {
-      "kind": "silent-layer",
-      "layer": "hit",
-      "part": "shared",
-      "part_id": "muted-id",
-      "section": "muted",
-      "repetition": 1,
-      "from": 0,
-      "to": 0.125,
-    },
-    {
-      "kind": "silent-layer",
-      "layer": "hit",
-      "part": "tail",
-      "part_id": "tail",
-      "section": "after",
-      "repetition": 1,
-      "from": 0.125,
-      "to": 0.375,
-    },
-    {
-      "kind": "silent-layer",
-      "layer": "hit",
-      "part": "shared",
-      "part_id": "muted-id",
-      "section": "muted",
-      "repetition": 2,
-      "from": 0.375,
-      "to": 0.5,
-    },
+  assert_eq(silent_warnings(r), [
+    "warning: layer 'hit' is silent in part 'shared' (section 'muted', id 'muted-id', repeat 1, 0.000 s)",
+    "warning: layer 'hit' is silent in part 'tail' (section 'after', repeat 1, 0.125 s)",
+    "warning: layer 'hit' is silent in part 'shared' (section 'muted', id 'muted-id', repeat 2, 0.375 s)",
   ])
   let text = r.to_lines(path="test.mini", wav=None).join("\n")
   assert_true(text.contains("Part rows: first repetition only"))
-  assert_true(
-    text.contains(
-      "part 'shared' (section 'muted', id 'muted-id', repeat 2, 0.375 s)",
-    ),
-  )
 }
 
 ///|
@@ -815,17 +706,8 @@ test "standalone layer warnings include references in later overlay lines" {
   let with_layers = rendered(source, cycles=1, layers=true)
   assert_eq(with_layers.layers.map(layer => layer.name()), ["muted", "(rest)"])
   let plain = rendered(source, cycles=1)
-  guard with_layers.to_json(path="test.mini", wav=None)
-    is { "warnings": Array(warnings), .. } else {
-    fail("expected a warning for the muted layer")
-  }
-  assert_eq(warnings, [{ "kind": "silent-layer", "layer": "muted" }])
-  assert_false(
-    plain.to_lines(path="test.mini", wav=None).join("\n").contains("warning:"),
-  )
-  assert_true(
-    plain.to_json(path="test.mini", wav=None) is { "warnings": Array([]), .. },
-  )
+  assert_eq(silent_warnings(with_layers), ["warning: layer 'muted' is silent"])
+  assert_true(silent_warnings(plain).is_empty())
 }
 
 ///|
