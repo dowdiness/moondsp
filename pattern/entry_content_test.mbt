@@ -51,38 +51,16 @@ test "control selection tracks both predicate and selected events" {
 
 ///|
 test "known time operations track their operation and parameters" {
-  let base_doc = @pattern.PatternDoc::atom(
-    id=pid("ec-base"),
-    value=@pattern.ControlMap::empty().set(Note, 60.0),
-    content="note:60",
-  )
-  let rev_doc = base_doc.rev(id=pid("ec-rev"))
-  let fast_doc = base_doc.fast(id=pid("ec-fast"), factor=times(2))
-  let e2a = base_doc
-    .every(id=pid("ec-e2a"), n=cycle_count(2), transformed=rev_doc)
-    .lower()
-    .pat()
-  let e2b = base_doc
-    .every(id=pid("ec-e2b"), n=cycle_count(2), transformed=rev_doc)
-    .lower()
-    .pat()
-  let e3 = base_doc
-    .every(id=pid("ec-e3"), n=cycle_count(3), transformed=rev_doc)
-    .lower()
-    .pat()
-  assert_true(e2a.same_content(e2b))
-  assert_false(e2a.same_content(e3))
-  let j_rev_a = base_doc
-    .jux(id=pid("ec-jra"), transformed=rev_doc)
-    .lower()
-    .pat()
-  let j_rev_b = base_doc
-    .jux(id=pid("ec-jrb"), transformed=rev_doc)
-    .lower()
-    .pat()
-  let j_fast = base_doc.jux(id=pid("ec-jf"), transformed=fast_doc).lower().pat()
-  assert_true(j_rev_a.same_content(j_rev_b))
-  assert_false(j_rev_a.same_content(j_fast))
+  let base = @pattern.control(Note, 60.0)
+  let fast2a = base.fast(times(2))
+  let fast2b = base.fast(times(2))
+  let fast3 = base.fast(times(3))
+  assert_true(fast2a.same_content(fast2b))
+  assert_false(fast2a.same_content(fast3))
+  let rev_a = base.rev()
+  let rev_b = base.rev()
+  assert_true(rev_a.same_content(rev_b))
+  assert_false(rev_a.same_content(fast2a))
 }
 
 ///|

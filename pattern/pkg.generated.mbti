@@ -2,7 +2,6 @@
 package "dowdiness/moondsp/pattern"
 
 import {
-  "dowdiness/incr/types",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/harmony",
@@ -105,16 +104,6 @@ pub(all) suberror InvalidWeightedSlots {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) suberror PatternDocError {
-  MissingNode(String)
-  DuplicateNodeId(String)
-  EmptyPatternDocs
-  MissingAtomOrigin(@identity.PatternNodeId)
-  MissingReferenceBinding(@identity.PatternNodeId)
-  UnsupportedControl(@identity.PatternNodeId)
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) suberror PlyCountError {
   NonPositive(Int32)
   ExceedsLimit(Int32)
@@ -206,17 +195,6 @@ pub fn ControlTrace::tail_period(Self) -> Period?
 pub fn ControlTrace::value_at(Self, @time.Rational) -> @value.ControlValue raise QueryError
 pub fn ControlTrace::value_before(Self, @time.Rational) -> @value.ControlValue raise QueryError
 
-pub struct Controls {
-  // private fields
-}
-pub fn Controls::fixed(ControlMap) -> Self
-pub fn Controls::keys(Self) -> Array[@control.Control]
-pub fn Controls::placed(Self, Placement) -> Self raise QueryError
-pub fn Controls::signal_source(Self, @control.Control) -> @identity.SourceAtomId?
-pub fn Controls::trace(Self, @control.Control) -> ControlTrace?
-pub fn Controls::value(Self, @control.Control) -> @value.ControlValue
-pub fn Controls::values(Self) -> ControlMap
-
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum CostCulprit {
   Reference(@identity.PatternNodeId, label~ : String?)
@@ -249,14 +227,6 @@ pub fn[A] Event::placed(Self[A], Placement) -> Self[A] raise QueryError
 pub fn[A] Event::shift(Self[A], @time.Rational) -> Self[A] raise QueryError
 pub fn[A : @debug.Debug] Event::to_string(Self[A]) -> String
 pub impl[A : @debug.Debug] Show for Event[A]
-
-#derive(Eq, @debug.Debug)
-pub struct EventOrigin {
-  // private fields
-}
-pub fn EventOrigin::atom(Self) -> @identity.SourceAtomId
-pub fn EventOrigin::bindings(Self) -> Array[ReferenceBinding]
-pub fn EventOrigin::write_binding_serials(Self, Array[Double], Int32, Int32) -> Int32
 
 pub struct NodeCost {
   // private fields
@@ -329,96 +299,6 @@ pub fn[A] Pat::silence() -> Self[A]
 pub fn[A] Pat::slow(Self[A], TimeScale) -> Self[A]
 pub impl[A] Add for Pat[A]
 
-pub struct PatternDoc[A] {
-  // private fields
-}
-pub fn[A] PatternDoc::atom(id~ : @identity.PatternNodeId, source_atom? : @identity.SourceAtomId, value~ : A, content? : String, entry_key? : String) -> Self[A]
-pub fn[A] PatternDoc::backdate_equal(Self[A], Self[A]) -> Bool
-pub fn[A] PatternDoc::changed_at(Self[A]) -> @types.Revision
-pub fn[A] PatternDoc::contains_node(Self[A], @identity.PatternNodeId) -> Bool
-pub fn PatternDoc::continuous(id~ : @identity.PatternNodeId, key~ : @control.Control, f~ : (SignalTime) -> Double, signature~ : String, period? : Period?, source? : @identity.SourceAtomId?) -> Self[ControlMap]
-pub fn PatternDoc::control_atom(id~ : @identity.PatternNodeId, source_atom? : @identity.SourceAtomId, key~ : @control.Control, value~ : Double) -> Self[ControlMap]
-pub fn[A] PatternDoc::cost_shares(Self[A], QueryCostMetric, Double, from_cycle_start? : Bool) -> ReadOnlyArray[(CostCulprit, Double)]
-pub fn[A] PatternDoc::degrade_by(Self[A], id~ : @identity.PatternNodeId, p~ : Probability, seed? : Int32) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : @rhythm.Rhythm, entry_key? : String) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : @time.CycleCount, transformed~ : Self[A], entry_key? : String) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::fast(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
-pub fn[A : WithControls] PatternDoc::filter_map(Self[A], id~ : @identity.PatternNodeId, f~ : (A) -> A?) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::iter(Self[A], id~ : @identity.PatternNodeId, cycles~ : @time.CycleCount) -> Self[A] raise PatternDocError
-pub fn[A : WithControls] PatternDoc::jux(Self[A], id~ : @identity.PatternNodeId, transformed~ : Self[A], entry_key? : String) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::late(Self[A], id~ : @identity.PatternNodeId, delta~ : @time.Rational) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::loop_cycle(Self[A], id~ : @identity.PatternNodeId, span~ : @time.CycleLoop) -> Self[A] raise PatternDocError
-pub fn[A : WithControls] PatternDoc::lower(Self[A]) -> PatternSnapshot[A, Unit] raise PatternDocError
-pub fn[A : WithControls] PatternDoc::lower_tracked(Self[A], cache? : PatternLoweringCache[A]) -> PatternSnapshot[A, EventOrigin] raise PatternDocError
-pub fn[A : WithControls] PatternDoc::lower_with_cache(Self[A], PatternLoweringCache[A]) -> PatternSnapshot[A, Unit] raise PatternDocError
-pub fn[A] PatternDoc::merge_control(id~ : @identity.PatternNodeId, left~ : Self[A], right~ : Self[ControlMap]) -> Self[A] raise PatternDocError
-pub fn[A : WithControls] PatternDoc::merge_control_right(id~ : @identity.PatternNodeId, left~ : Self[A], right~ : Self[ControlMap], entry_key? : String) -> Self[A] raise PatternDocError
-pub fn[A, B] PatternDoc::merge_values(id~ : @identity.PatternNodeId, left~ : Self[A], right~ : Self[B], apply~ : (A, B) -> A) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::node_count(Self[A]) -> Int32
-pub fn[A] PatternDoc::node_revision(Self[A], @identity.PatternNodeId) -> @identity.Revision raise PatternDocError
-pub fn PatternDoc::once(id~ : @identity.PatternNodeId, key~ : @control.Control, f~ : (SignalTime) -> Double, signature~ : String, duration? : @time.Rational?, source? : @identity.SourceAtomId?) -> Self[ControlMap]
-pub fn[A] PatternDoc::ply(Self[A], id~ : @identity.PatternNodeId, count~ : PlyCount) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::pure(id~ : @identity.PatternNodeId, value~ : A) -> Self[A]
-pub fn[A] PatternDoc::query_cost(Self[A], Double, from_cycle_start? : Bool) -> QueryCost
-pub fn[A] PatternDoc::reference(id~ : @identity.PatternNodeId, definition~ : Self[A], label? : String, entry_key? : String) -> Self[A]
-pub fn[A] PatternDoc::reference_with_binding(id~ : @identity.PatternNodeId, resolved_reference~ : ResolvedReference[A], label? : String, entry_key? : String) -> Self[A]
-pub fn[A] PatternDoc::referenced_definition(Self[A], @identity.PatternNodeId) -> Self[A]?
-pub fn[A : WithControls] PatternDoc::repeating_controlled_onsets(Self[A], within~ : (QueryCost) -> Bool) -> Array[A]? raise PatternDocError
-pub fn[A] PatternDoc::repeating_onsets(Self[A], within~ : (QueryCost) -> Bool) -> Array[A]? raise PatternDocError
-pub fn[A] PatternDoc::replace_with_pure(Self[A], id~ : @identity.PatternNodeId, value~ : A) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::replace_with_silence(Self[A], id~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::rev(Self[A], id~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::revision(Self[A]) -> @identity.Revision
-pub fn[A] PatternDoc::root(Self[A]) -> @identity.PatternNodeId
-pub fn[A] PatternDoc::scramble(Self[A], id~ : @identity.PatternNodeId, scramble~ : Scramble) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::sequence(id~ : @identity.PatternNodeId, docs~ : Array[Self[A]], entry_key? : String) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::sequence_weighted(id~ : @identity.PatternNodeId, slots~ : WeightedSlots[Self[A]], entry_key? : String) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::silence(id~ : @identity.PatternNodeId, entry_key? : String) -> Self[A]
-pub fn[A] PatternDoc::slow(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::stack(id~ : @identity.PatternNodeId, docs~ : Array[Self[A]], attributable? : Bool) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::subdoc(Self[A], root~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::with_root(Self[A], root~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::with_source_frame(Self[A], frame~ : @identity.SourceFrameId) -> Self[A] raise PatternDocError
-pub impl[A] @types.BackdateEq for PatternDoc[A]
-pub impl[A] @types.HasChangedAt for PatternDoc[A]
-
-pub struct PatternLoweringCache[A] {
-  // private fields
-}
-pub fn[A] PatternLoweringCache::PatternLoweringCache() -> Self[A]
-pub fn[A] PatternLoweringCache::clear(Self[A]) -> Unit
-pub fn[A] PatternLoweringCache::entry_count(Self[A]) -> Int32
-pub fn[A] PatternLoweringCache::hit_count(Self[A]) -> Int32
-pub fn[A] PatternLoweringCache::miss_count(Self[A]) -> Int32
-pub fn[A] PatternLoweringCache::reset_stats(Self[A]) -> Unit
-
-#derive(Eq, @debug.Debug)
-pub struct PatternNodePath {
-  // private fields
-}
-pub fn PatternNodePath::leaf(Self) -> @identity.PatternNodeId
-pub fn PatternNodePath::nodes(Self) -> Array[@identity.PatternNodeId]
-
-pub struct PatternSnapshot[A, O] {
-  // private fields
-}
-pub fn[A : WithControls] PatternSnapshot::atom(A, content? : String) -> Self[A, Unit]
-pub fn[A, O] PatternSnapshot::can_loop(Self[A, O]) -> Bool
-pub fn[A] PatternSnapshot::control_traces(Self[A, EventOrigin], @identity.SourceAtomId) -> Array[ControlTrace]
-pub fn[A : WithControls, O] PatternSnapshot::entered(Self[A, O], @time.Rational) -> Self[A, O]
-pub fn[A, O] PatternSnapshot::entries(Self[A, O]) -> Array[PlaybackEntry[A, O]]
-pub fn[A, O] PatternSnapshot::entry(Self[A, O], Int32) -> PlaybackEntry[A, O]?
-pub fn[A, O] PatternSnapshot::pat(Self[A, O]) -> Pat[A]
-pub fn[A : WithControls, O] PatternSnapshot::query(Self[A, O], @time.Span) -> Array[SnapshotEvent[A, O]] raise QueryError
-pub fn[A, O] PatternSnapshot::repeat(Self[A, O]) -> Repeat
-pub fn[A : WithControls] PatternSnapshot::retime(Self[A, Unit], TimeTransform) -> Self[A, Unit]
-pub fn[A, O] PatternSnapshot::revision(Self[A, O]) -> @identity.Revision
-pub fn[A, O] PatternSnapshot::root(Self[A, O]) -> @identity.PatternNodeId
-pub fn[A : WithControls] PatternSnapshot::sequence(Array[Self[A, Unit]]) -> Self[A, Unit]
-pub fn[A : WithControls] PatternSnapshot::silence() -> Self[A, Unit]
-pub fn[A : WithControls] PatternSnapshot::stack(Array[Self[A, Unit]]) -> Self[A, Unit]
-pub fn[A] PatternSnapshot::without_origins(Self[A, EventOrigin]) -> Self[A, Unit]
-
 #derive(Eq, Hash, @debug.Debug)
 pub struct Period {
   // private fields
@@ -439,13 +319,6 @@ pub fn Placement::Placement(origin? : @time.Rational, rate? : TimeScale) -> Self
 pub fn Placement::then(Self, Self) -> Self raise QueryError
 pub fn Placement::to_local_time(Self, @time.Span) -> @time.Span raise QueryError
 pub fn Placement::to_parent_time(Self, @time.Span) -> @time.Span raise QueryError
-
-pub struct PlaybackEntry[A, O] {
-  // private fields
-}
-pub fn[A : WithControls, O] PlaybackEntry::pat(Self[A, O]) -> Pat[A]
-pub fn[A : WithControls, O] PlaybackEntry::query(Self[A, O], @time.Span, at? : Placement, onsets? : @time.Span) -> Array[SnapshotEvent[A, O]] raise QueryError
-pub fn[A : WithControls, O, B] PlaybackEntry::query_into(Self[A, O], @time.Span, at? : Placement, onsets? : @time.Span, (SnapshotEvent[A, O]) -> B, Array[B]) -> Unit raise QueryError
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct PlyCount {
@@ -487,14 +360,6 @@ pub fn QueryWindow::from_span(@time.Rational) -> Self?
 pub fn QueryWindow::span(Self) -> @time.Rational
 
 #derive(Eq, @debug.Debug)
-pub struct ReferenceBinding {
-  // private fields
-}
-pub fn ReferenceBinding::definition(Self) -> @identity.DefinitionId
-pub fn ReferenceBinding::id(Self) -> @identity.ReferenceBindingId
-pub fn ReferenceBinding::reference(Self) -> @identity.ReferenceId
-
-#derive(Eq, @debug.Debug)
 pub struct Repeat {
   settles : Settling
   then : Continuation
@@ -509,11 +374,6 @@ pub fn Repeat::shifted(Self, @time.Rational) -> Self
 pub fn Repeat::steady() -> Self
 pub fn Repeat::varying(Self) -> Self
 pub impl BitAnd for Repeat
-
-pub struct ResolvedReference[A] {
-  // private fields
-}
-pub fn[A] ResolvedReference::ResolvedReference(definition~ : PatternDoc[A], definition_id~ : @identity.DefinitionId, reference~ : @identity.ReferenceId, binding~ : @identity.ReferenceBindingId) -> Self[A] raise @identity.StableIdError
 
 #derive(Eq, @debug.Debug)
 pub struct Scramble {
@@ -563,18 +423,6 @@ pub struct SlotWeight {
 pub fn SlotWeight::SlotWeight(Int32) -> Self raise InvalidSlotWeight
 pub fn SlotWeight::one() -> Self
 pub fn SlotWeight::value(Self) -> Int32
-
-pub struct SnapshotEvent[A, O] {
-  // private fields
-}
-pub fn[A, O] SnapshotEvent::controls(Self[A, O]) -> Controls
-pub fn[A, O] SnapshotEvent::event(Self[A, O]) -> Event[A]
-pub fn[A, O] SnapshotEvent::origin(Self[A, O]) -> O
-pub fn[A, O] SnapshotEvent::pattern_node_path(Self[A, O]) -> PatternNodePath
-pub fn[A, O] SnapshotEvent::pattern_nodes(Self[A, O]) -> Array[@identity.PatternNodeId]
-pub fn[A, O] SnapshotEvent::placed(Self[A, O], Placement) -> Self[A, O] raise QueryError
-pub fn[A] SnapshotEvent::source_frame(Self[A, EventOrigin]) -> @identity.SourceFrameId?
-pub fn[A] SnapshotEvent::source_start(Self[A, EventOrigin]) -> Double
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct TimeScale {

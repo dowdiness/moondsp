@@ -280,133 +280,55 @@ fn tm_time(t : @pattern.SignalTime) -> Double {
 }
 
 ///|
-fn tm_id(counter : Array[Int32]) -> @identity.PatternNodeId {
-  counter[0] += 1
-  @identity.PatternNodeId::from_string("time-map:\{counter[0]}") catch {
-    _ => abort("bad id")
-  }
-}
-
-///|
-fn tm_apply_doc(
-  doc : @pattern.PatternDoc[@pattern.ControlMap],
+fn tm_apply_signal(
+  sig : @pattern.ControlSignal,
   op : TimeOp,
-  counter : Array[Int32],
-) -> @pattern.PatternDoc[@pattern.ControlMap] raise {
+) -> @pattern.ControlSignal {
   match op {
-    Scale(num, den) => doc.fast(id=tm_id(counter), factor=scale(num, den))
-    Mirror => doc.rev(id=tm_id(counter))
+    Scale(num, den) => sig.fast(scale(num, den))
+    Mirror => sig.reverse()
     Slot(i, weights) => {
-      let docs = Array::makei(weights.length(), j => {
+      let sigs = Array::makei(weights.length(), j => {
         if j == i {
-          doc
+          sig
         } else {
-          @pattern.PatternDoc::silence(id=tm_id(counter))
+          @pattern.ControlSignal::absent()
         }
       })
       if weights.iter().all(w => w == 1) {
-        @pattern.PatternDoc::sequence(id=tm_id(counter), docs~)
+        @pattern.ControlSignal::sequence(sigs)
       } else {
-        @pattern.PatternDoc::sequence_weighted(
-          id=tm_id(counter),
-          slots=weighted(docs.mapi((j, slot) => (slot, weights[j]))),
-        )
+        @pattern.ControlSignal::weighted(sigs, weights)
       }
     }
-    Tresillo => doc.euclid(id=tm_id(counter), rhythm=rhythm(3, 8))
+    Tresillo => sig.euclid(rhythm(3, 8))
   }
 }
 
 ///|
-/// A held note's gain read through its bus, with the transforms around the
-/// whole merge (lowering wraps the buses) or inside the provider (the
-/// provider compiles to a signal), and on half the rounds placed. Each
-/// event's onset value and its bus agree with the reference.
+/// A continuous bus signal under arbitrary time transforms and optional
+/// placement agrees with the independent reference time map.
 test "time transforms move bus signals where the reference map does" {
   let random = { state: 2L, }
+  let epoch = @identity.SourceEpoch::SourceEpoch(1L)
+  let source = @identity.SourceAtomId::SourceAtomId(epoch, 1L)
   for round in 0..<400 {
     let ops = random.ops()
     let placed = round / 2 % 2 == 1
-    let counter = [0]
-    let ramp = @pattern.PatternDoc::continuous(
-      id=tm_id(counter),
-      key=Gain,
-      f=tm_time,
-      signature="time",
-    )
-    let note = @pattern.PatternDoc::pure(
-      id=tm_id(counter),
-      value=@pattern.ControlMap::single(Note, 60.0),
-    )
-    let wrap_provider = round % 2 == 0
-    let mut doc = if wrap_provider {
-      ramp
-    } else {
-      @pattern.PatternDoc::merge_control(
-        id=tm_id(counter),
-        left=note,
-        right=ramp,
-      )
-    }
+    let mut sig = @pattern.ControlSignal::continuous(tm_time, None)
     for op in ops {
-      doc = tm_apply_doc(doc, op, counter)
+      sig = tm_apply_signal(sig, op)
     }
-    if wrap_provider {
-      doc = @pattern.PatternDoc::merge_control(
-        id=tm_id(counter),
-        left=note,
-        right=doc,
-      )
-    }
-    let snapshot = doc.lower()
-    let (begin, split) = random.bounds()
-    let events = tm_query(
-      arc => snapshot.query(arc).map(e => e.event()),
-      begin,
-      split,
-      placed,
-    )
-    let onset = snapshot
-      .query(
-        if placed {
-          tm_placement().to_local_time(@time.Span(begin, tm_r(4L, 1L)))
-        } else {
-          @time.Span(begin, tm_r(4L, 1L))
-        },
-      )
-      .get(0)
-      .map(e => {
-        if placed {
-          e.controls().placed(tm_placement())
-        } else {
-          e.controls()
-        }
-      })
+    let bus = @pattern.ControlBus(key=Gain, signal=sig, source~)
+    let raw_trace = @pattern.ControlBus::traces_for([bus], source)[0]
+    let read = if placed { raw_trace.placed(tm_placement()) } else { raw_trace }
     fn expected(t : @time.Rational) -> Double? {
       tm_reference(ops, t, placed~).map(child => child.0.to_double())
     }
-    let times = random.times()
-    // A chain can leave the note silent everywhere; then so is the reference.
-    guard onset is Some(controls) else {
+    for t in random.times() {
       @debug.assert_eq(
-        (ops, times.filter(t => t >= begin && expected(t) is Some(_))),
-        (ops, []),
-      )
-      continue
-    }
-    for event in events {
-      @debug.assert_eq(
-        (ops, placed, event.part, event.value.get(Gain)),
-        (ops, placed, event.part, expected(event.part.start)),
-      )
-    }
-    guard controls.trace(Gain) is Some(read) else {
-      fail("no gain bus for \{@debug.to_string(ops)}")
-    }
-    for t in times {
-      @debug.assert_eq(
-        (ops, wrap_provider, placed, t, read.value_at(t).get()),
-        (ops, wrap_provider, placed, t, expected(t)),
+        (ops, placed, t, read.value_at(t).get()),
+        (ops, placed, t, expected(t)),
       )
     }
   }

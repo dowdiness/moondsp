@@ -1,4 +1,38 @@
 ///|
+fn scale(num : Int64, den : Int64) -> @pattern.TimeScale {
+  try! @pattern.TimeScale(@time.Rational(num, den))
+}
+
+///|
+fn times(count : Int64) -> @pattern.TimeScale {
+  scale(count, 1L)
+}
+
+///|
+fn cycle_count(count : Int32) -> @time.CycleCount {
+  try! @time.CycleCount(count)
+}
+
+///|
+fn rhythm(
+  pulses : Int32,
+  steps : Int32,
+  rotation~ : Int32 = 0,
+) -> @rhythm.Rhythm {
+  try! @rhythm.Rhythm::euclid(pulses~, steps~, rotation~)
+}
+
+///|
+fn chance(value : Double) -> @pattern.Probability {
+  try! @pattern.Probability(value)
+}
+
+///|
+fn[A] weighted(slots : Array[(A, Int32)]) -> @pattern.WeightedSlots[A] {
+  try! @pattern.WeightedSlots(slots)
+}
+
+///|
 test "silence produces 0 events" {
   let p : @pattern.Pat[Int32] = @pattern.Pat::silence()
   let events = p.query(span(0, 1, 1, 1))

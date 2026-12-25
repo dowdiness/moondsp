@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Remove internal `PatternDoc` and `PatternSnapshot` layer from `pattern`
+
+- **Breaking:** Removed `PatternDoc`, `PatternDocError`, `PatternLoweringCache`,
+  `ResolvedReference`, `PatternSnapshot`, `SnapshotEvent`, `EventOrigin`,
+  `PatternNodePath`, `PlaybackEntry`, `Controls`, and their lowering/origin
+  helpers from `dowdiness/moondsp/pattern` (`pattern/pattern_doc.mbt`,
+  `pattern/composition.mbt`, `pattern/playback_pattern.mbt`, and `PatternDoc`
+  compilation paths in `pattern/control_bus.mbt`, `pattern/query_cost.mbt`,
+  `pattern/control.mbt`, and `pattern/repeat.mbt`). Score compilation and
+  evaluation live exclusively in `score` (`PatternExpr` / `ScoreProgram` /
+  `ScoreVM`).
+- Removed `"dowdiness/incr/types"` from `pattern/moon.pkg` and its carve-out
+  from `scripts/check-incr-import-boundaries.sh`.
+
 ### Remove `score/eval.mbt` and downstream `PatternDoc` / `PatternSnapshot` bridges
 
 - **Breaking:** Removed `score/eval.mbt` and its legacy `PatternDoc` /

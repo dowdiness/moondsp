@@ -94,63 +94,18 @@ test "a failed subdivision restores scratch and caller buffers" {
 }
 
 ///|
-test "playback entry placement rolls back earlier mapped events" {
-  let pb = @pattern.PatternDoc::control_atom(
-      id=pid("placed"),
-      key=Note,
-      value=60.0,
-    )
-    .lower()
-    .entry(0)
-    .unwrap()
-  let arc = @time.Span(r(0, 1), r(2, 1))
-  let at = @pattern.Placement(origin=@time.Rational(9223372036854775806L, 1L))
-  let out = [r(-1, 1)]
-  let result = Ok(pb.query_into(arc, at~, item => item.event().part.start, out)) catch {
-    e => Err(e)
-  }
-  assert_true(result is Err(TimeOverflow))
-  assert_eq(out, [r(-1, 1)])
-  pb.query_into(
-    arc,
-    at=@pattern.Placement(),
-    item => item.event().part.start,
-    out,
-  )
-  assert_eq(out, [r(-1, 1), r(0, 1), r(1, 1)])
-}
-
-///|
 test "ControlTrace distinguishes an impossible reflection from a valid late slot" {
   let max_val = 9223372036854775807L
   let min_val = -9223372036854775808L
-  let ramp_id = @identity.PatternNodeId::from_string("ramp")
-  let rev_id = @identity.PatternNodeId::from_string("rev")
-  let seq_id = @identity.PatternNodeId::from_string("seq")
-  let note_id = @identity.PatternNodeId::from_string("note")
-  let merge_id = @identity.PatternNodeId::from_string("merge")
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let source = @identity.SourceAtomId::SourceAtomId(epoch, 1L)
-  let ramp : @pattern.PatternDoc[@pattern.ControlMap] = @pattern.PatternDoc::continuous(
-    id=ramp_id,
+  let ramp = @pattern.ControlSignal::continuous(t => t.to_double(), None)
+  let rev_bus = @pattern.ControlBus(
     key=LowpassCutoff,
-    f=t => t.to_double(),
-    signature="t",
-    source=Some(source),
+    signal=ramp.reverse(),
+    source~,
   )
-  let note_source = @identity.SourceAtomId::SourceAtomId(epoch, 2L)
-  let note : @pattern.PatternDoc[@pattern.ControlMap] = @pattern.PatternDoc::atom(
-    id=note_id,
-    source_atom=note_source,
-    value=@pattern.ControlMap::empty(),
-  )
-  let rev_doc = @pattern.PatternDoc::merge_control(
-    id=merge_id,
-    left=note,
-    right=ramp.rev(id=rev_id),
-  )
-  let rev_snap = rev_doc.lower_tracked()
-  let rev_trace = rev_snap.control_traces(source)[0]
+  let rev_trace = @pattern.ControlBus::traces_for([rev_bus], source)[0]
   let high = Ok(rev_trace.value_at(@time.Rational(max_val, 1L))) catch {
     e => Err(e)
   }
@@ -164,25 +119,12 @@ test "ControlTrace distinguishes an impossible reflection from a valid late slot
     Some((max_val - 1L).to_double()),
   )
 
-  let ramp2_id = @identity.PatternNodeId::from_string("ramp2")
-  let ramp2 : @pattern.PatternDoc[@pattern.ControlMap] = @pattern.PatternDoc::continuous(
-    id=ramp2_id,
+  let seq_bus = @pattern.ControlBus(
     key=LowpassCutoff,
-    f=t => t.to_double(),
-    signature="t",
-    source=Some(source),
+    signal=@pattern.ControlSignal::sequence([ramp, ramp]),
+    source~,
   )
-  let seq_doc = @pattern.PatternDoc::merge_control(
-    id=merge_id,
-    left=note,
-    right=@pattern.PatternDoc::sequence(id=seq_id, docs=[ramp, ramp2]),
-  )
-  let seq_snap = seq_doc.lower_tracked()
-  let events = seq_snap
-    .entry(0)
-    .unwrap()
-    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)))
-  let trace = events[0].controls().trace(LowpassCutoff).unwrap()
+  let trace = @pattern.ControlBus::traces_for([seq_bus], source)[0]
   for c in [min_val, max_val] {
     assert_eq(trace.value_at(@time.Rational(c, 1L)).get(), Some(c.to_double()))
   }
@@ -190,31 +132,12 @@ test "ControlTrace distinguishes an impossible reflection from a valid late slot
 
 ///|
 test "a scaled control stays bound across the #569 window" {
-  let note : @pattern.PatternDoc[@pattern.ControlMap] = @pattern.PatternDoc::atom(
-    id=pid("note"),
-    value=@pattern.ControlMap::single(Note, 60.0),
-  )
-  let source : @pattern.PatternDoc[@pattern.ControlMap] = @pattern.PatternDoc::continuous(
-    id=pid("control"),
-    key=LowpassCutoff,
-    f=_ => 440.0,
-    signature="constant",
-  )
-  let fast = source.fast(id=pid("rate"), factor=scale(9999997L, 10000000L))
-  let snap = @pattern.PatternDoc::merge_control(
-    id=pid("merge"),
-    left=note,
-    right=fast,
-  ).lower()
+  let source = @pattern.ControlSignal::continuous(_ => 440.0, None)
+  let fast = source.fast(scale(9999997L, 10000000L))
   for block in [7686688L, 7686689L, 7686690L] {
     let start = block * 128L
-    let arc = @time.Span(
-      @time.Rational(start * 120001L, 11520000000L),
-      @time.Rational((start + 128L) * 120001L, 11520000000L),
-    )
-    let events = snap.query(arc)
-    assert_eq(events.length(), 1)
-    assert_eq(events[0].controls().values().get(LowpassCutoff), Some(440.0))
+    let t = @time.Rational(start * 120001L, 11520000000L)
+    assert_eq(fast.value_at(t).get(), Some(440.0))
   }
 }
 

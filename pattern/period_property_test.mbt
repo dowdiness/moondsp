@@ -78,28 +78,6 @@ fn PeriodTree::pat(self : PeriodTree) -> @pattern.Pat[Int32] {
 }
 
 ///|
-fn PeriodTree::doc(
-  self : PeriodTree,
-  serial : Ref[Int32],
-) -> @pattern.PatternDoc[@pattern.ControlMap] raise {
-  serial.val += 1
-  let id = pid("period-node-\{serial.val}")
-  match self {
-    Leaf => origin_note("period-\{serial.val}", serial.val.to_int64(), 60.0)
-    Fast(tree, num, den) => tree.doc(serial).fast(id~, factor=scale(num, den))
-    Slow(tree, num, den) => tree.doc(serial).slow(id~, factor=scale(num, den))
-    Rev(tree) => tree.doc(serial).rev(id~)
-    Sequence(trees) =>
-      @pattern.PatternDoc::sequence(
-        id~,
-        docs=trees.map(tree => tree.doc(serial)),
-      )
-    Stack(trees) =>
-      @pattern.PatternDoc::stack(id~, docs=trees.map(tree => tree.doc(serial)))
-  }
-}
-
-///|
 priv struct BigRatio {
   num : @bigint.BigInt
   den : @bigint.BigInt
@@ -182,111 +160,12 @@ fn PeriodTree::period(self : PeriodTree) -> BigRatio? {
 }
 
 ///|
-fn PeriodTree::entries(self : PeriodTree) -> Array[PeriodTree] {
-  match self {
-    Stack(trees) =>
-      trees.iter().flat_map(tree => tree.entries().iter()).collect()
-    Fast(tree, num, den) => tree.entries().map(entry => Fast(entry, num, den))
-    Slow(tree, num, den) => tree.entries().map(entry => Slow(entry, num, den))
-    Rev(tree) => tree.entries().map(entry => Rev(entry))
-    Leaf | Sequence(_) => [self]
-  }
-}
-
-///|
 test "a pattern's period is how long it takes to repeat, when Int64 holds it" {
   @qc.quick_check_fn(
     fn(ops : Array[Int32]) {
       let tree = period_tree(ops)
       tree.pat().entry_period().map(p => p.cycles()) ==
       tree.period().bind(p => p.rational())
-    },
-    max_success=1000,
-  )
-}
-
-///|
-test "a pattern loops exactly when every entry repeats within MAX_PERIOD" {
-  let max = @time.Rational(@pattern.MAX_PERIOD, 1L)
-  @qc.quick_check_fn_error(
-    fn(ops : Array[Int32]) raise {
-      let tree = period_tree(ops)
-      let expected = tree
-        .entries()
-        .map(entry => entry.period().bind(p => p.rational()))
-      let loops = expected.iter().all(p => p is Some(p) && p <= max)
-      let snapshot = tree.doc(Ref(0)).lower()
-      snapshot.can_loop() == loops &&
-      snapshot
-      .entries()
-      .map(entry => entry.pat().entry_period().map(p => p.cycles())) ==
-      expected
-    },
-    max_success=1000,
-  )
-}
-
-///|
-fn PeriodTree::queryable(
-  self : PeriodTree,
-  speed : Double,
-  magnitude : Double,
-) -> Bool {
-  speed <= 4096.0 &&
-  magnitude <= 4.0e18 &&
-  (match self {
-    Leaf => true
-    Fast(tree, num, den) =>
-      tree.queryable(
-        speed * num.to_double() / den.to_double(),
-        magnitude * num.to_double() * den.to_double(),
-      )
-    Slow(tree, num, den) =>
-      tree.queryable(
-        speed * den.to_double() / num.to_double(),
-        magnitude * num.to_double() * den.to_double(),
-      )
-    Rev(tree) => tree.queryable(speed, magnitude)
-    Sequence(trees) | Stack(trees) => {
-      let count = trees.length().to_double()
-      trees.iter().all(tree => tree.queryable(speed * count, magnitude * count))
-    }
-  })
-}
-
-///|
-test "an onset's source start is its time within the pattern's period, or its own time without one" {
-  let frame = @identity.SourceFrameId(@identity.SourceEpoch(1L), 50L)
-  @qc.quick_check_fn_error(
-    fn(ops : Array[Int32]) raise {
-      let tree = period_tree(ops)
-      guard tree.queryable(1.0, 1.0) else { return true }
-      let span = tree
-        .period()
-        .bind(p => p.rational())
-        .map(p => @bigint.BigInt::from_int64(p.numerator))
-      tree
-      .doc(Ref(0))
-      .with_source_frame(frame~)
-      .lower_tracked()
-      .query(doc_span(0, 1, 2, 1))
-      .iter()
-      .all(event => {
-        guard event.event().whole is Some(whole) else { return true }
-        // Use an independent exact remainder, even for a negative start
-        // and for a frame whose tick count exceeds Int64.
-        let start = whole.start
-        event.source_start() ==
-        (match span {
-          Some(span) => {
-            let n = @bigint.BigInt::from_int64(start.numerator)
-            let period = @bigint.BigInt::from_int64(start.denominator) * span
-            let offset = (n % period + period) % period
-            offset.to_double() / start.denominator.to_double()
-          }
-          None => start.to_double()
-        })
-      })
     },
     max_success=1000,
   )
@@ -315,19 +194,18 @@ test "a control signal's period follows its time transforms within MAX_PERIOD" {
       next.rational().map(_ => next)
     })
   }
-  let source = atom_id(900)
+  let source = @identity.SourceAtomId::SourceAtomId(
+    @identity.SourceEpoch::SourceEpoch(1L),
+    900L,
+  )
   @qc.quick_check_fn_error(
     fn(ops : Array[Int32]) raise {
       let codes = ops[:ops.length().min(6)].map(raw => raw & 0x7fffffff)
       let (num, den) = period_factors[codes.get(0).unwrap_or(0) %
         period_factors.length()]
-      let mut doc = @pattern.PatternDoc::continuous(
-        id=pid("signal"),
-        key=Pan,
-        f=_ => 0.0,
-        signature="zero",
-        period=Some(Period(@time.Rational(num, den))),
-        source=Some(source),
+      let mut sig = @pattern.ControlSignal::continuous(
+        _ => 0.0,
+        Some(@pattern.Period(@time.Rational(num, den))),
       )
       let mut model = Some(
         big_ratio(
@@ -335,35 +213,29 @@ test "a control signal's period follows its time transforms within MAX_PERIOD" {
           @bigint.BigInt::from_int64(den),
         ),
       )
-      for index, code in codes[1:] {
+      for code in codes[1:] {
         let (a, b) = period_factors[code / 3 % period_factors.length()]
         let (big_a, big_b) = (
           @bigint.BigInt::from_int64(a),
           @bigint.BigInt::from_int64(b),
         )
-        let id = pid("signal-\{index}")
         match code % 3 {
           0 => {
-            doc = doc.fast(id~, factor=scale(a, b))
+            sig = sig.fast(scale(a, b))
             model = mapped(model, p => big_ratio(p.num * big_b, p.den * big_a))
           }
           1 => {
-            doc = doc.slow(id~, factor=scale(a, b))
+            sig = sig.slow(scale(a, b))
             model = mapped(model, p => big_ratio(p.num * big_a, p.den * big_b))
           }
           _ => {
-            doc = doc.rev(id~)
+            sig = sig.reverse()
             model = mapped(model, p => p.lcm(BigRatio::one()))
           }
         }
       }
-      let traces = @pattern.PatternDoc::merge_control(
-          id=pid("merged"),
-          left=origin_note("signal-note", 901L, 60.0),
-          right=doc,
-        )
-        .lower_tracked()
-        .control_traces(source)
+      let bus = @pattern.ControlBus(key=Pan, signal=sig, source~)
+      let traces = @pattern.ControlBus::traces_for([bus], source)
       let expected = model.bind(bounded).bind(p => p.rational())
       !traces.is_empty() &&
       traces

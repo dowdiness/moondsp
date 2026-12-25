@@ -139,47 +139,6 @@ fn[A] Pat::filter_map_known(
 }
 
 ///|
-fn[A, B] Pat::filter_map_payload(
-  self : Pat[A],
-  f : (A) -> B?,
-  signature : String,
-) -> Pat[B] {
-  if self.body is Silence {
-    return make_pat(
-      fn(_arc, _out) { () },
-      self.metadata.period,
-      Silence,
-      self.metadata.scope,
-      self.metadata.content,
-      repeat=self.metadata.repeat,
-    )
-  }
-  let inner = self
-  let children = self.transform_children(p => p.filter_map_payload(f, signature))
-  let change = if signature == "" { "" } else { "filter:" + signature }
-  let scratch : Array[Event[A]] = []
-  make_pat(
-    (arc, out) => {
-      let base = scratch.length()
-      inner.query_into(arc, scratch)
-      let end = scratch.length()
-      for i in base..<end {
-        let ev = scratch[i]
-        if f(ev.value) is Some(new_value) {
-          out.push({ whole: ev.whole, part: ev.part, value: new_value, })
-        }
-      }
-      scratch.truncate(base)
-    },
-    self.metadata.period,
-    Opaque(children),
-    self.metadata.scope,
-    transformed_signature(self.entry_signature(), change),
-    repeat=self.metadata.repeat,
-  )
-}
-
-///|
 /// Repeat each discrete event `count` times inside its original whole time
 /// span, dividing that span into `count` equal rational subspans while
 /// preserving rests, simultaneous voices, event payloads, and continuous

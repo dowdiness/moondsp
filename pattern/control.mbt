@@ -459,45 +459,6 @@ fn[A, B] retrigger_with_controls_kernel(
 }
 
 ///|
-/// Constant-provider form of `merge_at_onset_kernel`: applies `apply` to every
-/// event of `a` in one layer with the same signature and entry structure,
-/// avoiding redundant provider queries and onset re-queries.
-fn[A] map_at_onset_kernel(
-  a : Pat[A],
-  provider : String,
-  apply : (A) -> A,
-) -> Pat[A] {
-  if a.body is Silence {
-    return a
-  }
-  let children = a.transform_children(p => {
-    map_at_onset_kernel(p, provider, apply)
-  })
-  make_pat(
-    (arc, out) => {
-      let base = out.length()
-      a.query_into(arc, out)
-      for i in base..<out.length() {
-        let ae = out[i]
-        out[i] = { whole: ae.whole, part: ae.part, value: apply(ae.value), }
-      }
-    },
-    a.metadata.period,
-    Opaque(children),
-    a.metadata.scope,
-    transformed_signature(
-      a.entry_signature(),
-      if provider == "" {
-        ""
-      } else {
-        "onset:" + provider
-      },
-    ),
-    repeat=a.metadata.repeat,
-  )
-}
-
-///|
 /// The content of `a` with controls whose content is `provider` merged in.
 fn[A] merged_signature(a : Pat[A], provider : String) -> String {
   let change = if provider == "" { "" } else { "merge:" + provider }
@@ -505,12 +466,10 @@ fn[A] merged_signature(a : Pat[A], provider : String) -> String {
 }
 
 ///|
-/// The shape and content of `merge_control_kernel(a, b, _)`, where `b` has
-/// content `provider`, without querying `b`: `bind` maps each event of `a`.
-/// Lowering uses this when buses supply the merged values.
+/// Transform each event payload of `a` with `bind` while intersecting its
+/// repetition metadata with `provider_repeat`.
 fn[A] bind_control_kernel(
   a : Pat[A],
-  provider : String,
   provider_repeat : Repeat,
   bind : (A) -> A,
 ) -> Pat[A] {
@@ -518,7 +477,7 @@ fn[A] bind_control_kernel(
     return a
   }
   let children = a.transform_children(p => {
-    bind_control_kernel(p, provider, provider_repeat, bind)
+    bind_control_kernel(p, provider_repeat, bind)
   })
   make_pat(
     (arc, out) => {
@@ -532,7 +491,7 @@ fn[A] bind_control_kernel(
     a.metadata.period,
     Opaque(children),
     a.metadata.scope,
-    merged_signature(a, provider),
+    merged_signature(a, ""),
     repeat=a.metadata.repeat & provider_repeat,
   )
 }
@@ -555,8 +514,7 @@ pub fn control(key : @control.Control, value : Double) -> Pat[ControlMap] {
 
 ///|
 /// A source carrying several controls on one event, whose content is tracked
-/// automatically. Combine controls on one event here; nested controls that
-/// follow their own timing belong to `PatternDoc::merge_control`.
+/// automatically. Combine controls on one event here.
 pub fn controls(values : ControlMap) -> Pat[ControlMap] {
   let pat = Pat::pure(values)
   let parts : Array[String] = []
@@ -622,20 +580,6 @@ pub(open) trait WithControls {
 }
 
 ///|
-/// A payload's `WithControls`, captured by a document node whose lowering
-/// reads or writes controls. Only payloads with controls can build such a
-/// node, so lowering itself needs no bound.
-priv struct ControlAccess[A] {
-  controls : (A) -> ControlMap
-  with_controls : (A, ControlMap) -> A
-}
-
-///|
-fn[A : WithControls] ControlAccess::of() -> ControlAccess[A] {
-  { controls: A::controls, with_controls: A::with_controls, }
-}
-
-///|
 pub impl WithControls for ControlMap with fn controls(self) {
   self
 }
@@ -668,7 +612,7 @@ pub fn[A] Pat::map_with_repeat(
   extra_repeat : Repeat,
   f : (A) -> A,
 ) -> Pat[A] {
-  bind_control_kernel(self, "", extra_repeat, f)
+  bind_control_kernel(self, extra_repeat, f)
 }
 
 ///|
@@ -704,4 +648,16 @@ pub fn[A] Pat::onsets_in(
       event.part.start == whole.start => (whole.start, event.value)
     ],
   )
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) suberror InvalidControl {
+  InvalidControl(@control.Control, Double)
+}
+
+///|
+pub impl Show for InvalidControl with fn output(self, logger) {
+  let InvalidControl(key, value) = self
+  logger.write_string("invalid \{key.name()} value: \{value}")
 }

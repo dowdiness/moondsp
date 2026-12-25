@@ -18,7 +18,6 @@ violations=()
 # Packages whose incr usage is vocabulary-only. If they import any incr package,
 # dowdiness/incr/types is the only allowed incr import.
 declare -A VOCABULARY_ONLY_PACKAGES=(
-  ["pattern/moon.pkg"]="PatternDoc only implements incr/types BackdateEq + HasChangedAt vocabulary; it must not depend on the reactive runtime."
 )
 
 # Packages allowed to import the full dowdiness/incr facade. Each entry must name

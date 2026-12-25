@@ -198,47 +198,14 @@ test "Pat::iter whole vs partitioned queries match onset order without duplicate
 }
 
 ///|
-test "PatternDoc::iter shifts continuous control buses consistently with events" {
-  let id = s => @identity.PatternNodeId::from_string(s)
-  let step = (n : Int32) => {
-    @pattern.PatternDoc::pure(
-      id=id("note_\{n}"),
-      value=@pattern.ControlMap::single(Note, n.to_double()),
-    )
-  }
-  let base = @pattern.PatternDoc::sequence(id=id("seq"), docs=[
-    step(0),
-    step(1),
-    step(2),
-    step(3),
-  ])
-  // Ramp signal: value(t) = frac(t) in [0, 1).
-  let ramp = @pattern.PatternDoc::continuous(
-    id=id("ramp"),
-    key=Gain,
-    f=t => t.phase.to_double(),
-    signature="ramp",
+test "ControlSignal::iter shifts continuous signals consistently with events" {
+  let ramp = @pattern.ControlSignal::continuous(
+    t => t.phase.to_double(),
+    Some(@pattern.Period::one()),
   )
-  let merged = @pattern.PatternDoc::merge_control(
-    id=id("merge"),
-    left=base,
-    right=ramp,
-  )
-  let rotated = merged.iter(id=id("iter"), cycles=@time.CycleCount(4))
-  let snap = rotated.lower()
-  // On cycle c, the first onset at t = c maps to child time c + (c mod 4)/4,
-  // so the continuous ramp bus shifts in lockstep with the rotated events.
+  let rotated = ramp.iter(@time.CycleCount(4))
   for (cycle, expected) in [(0, 0.0), (1, 0.25), (2, 0.5), (3, 0.75), (4, 0.0)] {
-    let evs = snap
-      .pat()
-      .query(
-        @time.Span(
-          @time.Rational::from_int(cycle),
-          @time.Rational::from_int(cycle + 1),
-        ),
-      )
-    assert_eq(evs.length(), 4)
-    let gain = evs[0].value.get(Gain).unwrap()
+    let gain = rotated.value_at(@time.Rational::from_int(cycle)).get().unwrap()
     assert_true((gain - expected).abs() < 1.0e-12)
   }
 }
