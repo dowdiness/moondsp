@@ -181,14 +181,17 @@ pub fn ControlSignal::every(@time.CycleCount, Self, Self) -> Self
 pub fn ControlSignal::fast(Self, TimeScale) -> Self
 pub fn ControlSignal::iter(Self, @time.CycleCount) -> Self
 pub fn ControlSignal::loop_cycle(Self, @time.CycleLoop) -> Self
+pub fn ControlSignal::nest(Self, @control.Nesting, Self) -> Self
 pub fn ControlSignal::of_value(Double) -> Self
 pub fn ControlSignal::once((SignalTime) -> Double, duration? : @time.Rational) -> Self
+pub fn ControlSignal::repeat(Self) -> Repeat
 pub fn ControlSignal::reverse(Self) -> Self
 pub fn ControlSignal::scramble(Self, Scramble) -> Self
 pub fn ControlSignal::sequence(ArrayView[Self]) -> Self
 pub fn ControlSignal::sequence_slot(Int32, Int32, Self) -> Self
 pub fn ControlSignal::slow(Self, TimeScale) -> Self
 pub fn ControlSignal::stack(ArrayView[Self]) -> Self
+pub fn ControlSignal::value_at(Self, @time.Rational) -> @value.ControlValue raise QueryError
 pub fn ControlSignal::weighted(Array[Self], Array[Int32]) -> Self
 pub fn ControlSignal::weighted_slot(Array[Int32], Int32, Self) -> Self
 
@@ -303,12 +306,17 @@ pub fn[A] Pat::has_bounded_period(Self[A]) -> Bool
 pub fn[A] Pat::iter(Self[A], @time.CycleCount) -> Self[A]
 pub fn[A : WithControls] Pat::jux(Self[A], (Self[A]) -> Self[A]) -> Self[A]
 pub fn[A] Pat::loop_cycle(Self[A], @time.CycleLoop) -> Self[A]
+pub fn[A] Pat::map_with_repeat(Self[A], Repeat, (A) -> A) -> Self[A]
 pub fn[A] Pat::material(Self[A]) -> Self[A]
+pub fn[A, B] Pat::merge_values(Self[A], Self[B], (A, B) -> A) -> Self[A]
+pub fn[A] Pat::onsets_in(Self[A], @time.Span) -> Array[(@time.Rational, A)]?
 pub fn[A] Pat::ply(Self[A], PlyCount) -> Self[A]
 pub fn[A] Pat::pure(A, content? : String) -> Self[A]
 pub fn[A] Pat::query(Self[A], @time.Span) -> Array[Event[A]] raise QueryError
 pub fn[A] Pat::query_into(Self[A], @time.Span, Array[Event[A]]) -> Unit raise QueryError
+pub fn[A] Pat::repeat_from_start(Self[A]) -> Period?
 pub fn[A] Pat::repeats_every_cycle(Self[A]) -> Bool
+pub fn[A] Pat::retrigger_structure(Self[A], Self[Unit]) -> Self[A]
 pub fn[A] Pat::rev(Self[A]) -> Self[A]
 pub fn[A] Pat::same_content(Self[A], Self[A]) -> Bool
 pub fn[A] Pat::scramble(Self[A], Scramble) -> Self[A]

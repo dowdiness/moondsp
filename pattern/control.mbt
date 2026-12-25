@@ -642,3 +642,61 @@ pub impl WithControls for ControlMap with fn with_controls(self, controls) {
 
 ///|
 pub extend ControlMap with Show::{to_string, output}
+
+///|
+/// Merge right-hand values sampled at each left-hand event's onset.
+#internal(score_compilation)
+pub fn[A, B] Pat::merge_values(
+  self : Pat[A],
+  right : Pat[B],
+  combine : (A, B) -> A,
+) -> Pat[A] {
+  merge_at_onset_kernel(self, right, combine)
+}
+
+///|
+/// Transform each event payload while combining this pattern's repetition
+/// metadata with `extra_repeat` (e.g. from an attached control bus).
+#internal(score_compilation)
+pub fn[A] Pat::map_with_repeat(
+  self : Pat[A],
+  extra_repeat : Repeat,
+  f : (A) -> A,
+) -> Pat[A] {
+  bind_control_kernel(self, "", extra_repeat, f)
+}
+
+///|
+/// Retrigger `self`'s values on `structure`'s event timing without time-squeezing.
+#internal(score_compilation)
+pub fn[A] Pat::retrigger_structure(
+  self : Pat[A],
+  structure : Pat[Unit],
+) -> Pat[A] {
+  retrigger_with_controls_kernel(structure, self, (a, _) => a)
+}
+
+///|
+/// The repeating period from cycle 0 when this pattern repeats from the start.
+#internal(score_compilation)
+pub fn[A] Pat::repeat_from_start(self : Pat[A]) -> Period? {
+  self.metadata.repeat.from_start()
+}
+
+///|
+/// Collect all `(onset, payload)` pairs whose onsets fall within `arc`,
+/// returning `None` on time overflow.
+#internal(score_compilation)
+pub fn[A] Pat::onsets_in(
+  self : Pat[A],
+  arc : @time.Span,
+) -> Array[(@time.Rational, A)]? {
+  let events = self.query(arc) catch { TimeOverflow => return None }
+  Some(
+    [
+      for event in events if event.whole is Some(whole) &&
+      arc.contains(whole.start) &&
+      event.part.start == whole.start => (whole.start, event.value)
+    ],
+  )
+}
