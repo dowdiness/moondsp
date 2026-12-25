@@ -5,7 +5,7 @@ fn bench_origin_draft_doc(text : String) -> ScoreDoc {
     abort("benchmark source does not parse")
   }
   match source.body() {
-    Pattern(doc) => doc
+    Pattern(expr) => try! expr.to_doc(anchors?=source.anchors)
     Arrangement(_, _) => abort("expected pattern source")
   }
 }

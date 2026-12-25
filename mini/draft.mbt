@@ -544,19 +544,21 @@ fn[O] ParsedSource::lower(
   self : ParsedSource,
   lower : (ScoreDoc) -> @pattern.PatternSnapshot[@score.ScoreEvent, O] raise @pattern.PatternDocError,
 ) -> CompiledMaterial[O] raise SourceProblem {
+  let anchors = self.anchors
   match self.body() {
-    Pattern(doc) => {
-      check_doc_lowerable(doc)
+    Pattern(expr) => {
+      check_expr_lowerable(expr, anchors?)
       self.construction.require_lowerable()
+      let doc = expr.to_doc(anchors?) catch { error => raise lowering(error) }
       Pattern(lower(doc) catch { error => raise lowering(error) })
     }
     Arrangement(song, repeat) =>
-      Song(lower_sections(song, self.construction, lower), repeat)
+      Song(lower_sections(song, anchors, self.construction, lower), repeat)
   }
 }
 
 ///|
-/// The parser rejects every source it cannot lower, so a lowering failure is
+/// Admission checks every source before lowering, so a lowering failure is
 /// a compiler bug.
 fn lowering(error : @pattern.PatternDocError) -> SourceProblem {
   let message = match error {
@@ -686,9 +688,9 @@ fn draft_parse(
 ///|
 /// What `parse` means for the player with `query_window`, if one is known:
 /// every problem the author can cause, decided while editing so that preparing
-/// playback never finds a new one. Exact lowering is not repeated here: the
-/// parser already rejects every source it cannot lower, so a failure there is
-/// a compiler bug.
+/// playback never finds a new one. Exact lowering is not repeated here:
+/// admission checks cost, construction limits, and loopability directly on
+/// `PatternExpr`, so a lowering failure later is a compiler bug.
 fn draft_analysis(
   parse : DraftParse,
   at : DraftVersion,

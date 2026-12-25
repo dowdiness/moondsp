@@ -35,21 +35,24 @@ pub fn capture_pattern(
   let source = parse_source(input, catalog~) catch {
     problem => raise InvalidSource(problem)
   }
-  guard source.body() is Pattern(doc) else { raise UnsupportedSong }
+  guard source.body() is Pattern(expr) else { raise UnsupportedSong }
   let span = window.span()
   let width = span.to_double()
-  let cost = doc.query_cost(width, from_cycle_start=true)
+  let cost = expr.query_cost(width, from_cycle_start=true)
   // A fractional endpoint contributes both its numerator and denominator
   // to the exact times computed inside the query.
   let time_scale = span.numerator.max(span.denominator).to_double()
   if query_excess(cost, work_limit=CAPTURE_WORK_LIMIT, time_scale~)
     is Some(detail) {
     raise InvalidSource(
-      OverLimit(PlaybackBudget(with_doc_attribution(detail, doc, width))),
+      OverLimit(PlaybackBudget(with_expr_attribution(detail, expr, width))),
     )
   }
   source.construction.require_lowerable() catch {
     problem => raise InvalidSource(problem)
+  }
+  let doc = expr.to_doc() catch {
+    error => raise InvalidSource(lowering(error))
   }
   let snapshot = doc.lower() catch {
     error => raise InvalidSource(lowering(error))

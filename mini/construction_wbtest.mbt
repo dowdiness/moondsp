@@ -92,7 +92,7 @@ test "a resized fill reuses only its own section's document" {
   )
   guard source.body is Arrangement(song, _) else { fail("song") }
   let mut count = 0
-  let mapped = lower_sections(song, source.construction, _ => {
+  let mapped = lower_sections(song, source.anchors, source.construction, _ => {
     count += 1
     count
   })

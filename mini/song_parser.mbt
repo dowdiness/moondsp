@@ -83,8 +83,7 @@ pub fn parse_song(
     for layer in occurrence.section().layers() {
       let expr = nodes[layer.content().0]
       if !checked.contains(expr) {
-        let doc = expr.to_doc() catch { error => raise lowering(error) }
-        check_doc_lowerable(doc)
+        check_expr_lowerable(expr)
         checked.insert(expr)
       }
     }
@@ -101,23 +100,26 @@ pub fn parse_song(
 /// Different fill lengths create distinct sections with the same document.
 /// Only share the very same document, never two similar source locations.
 fn[T] lower_sections(
-  song : @song.Song[ScoreDoc],
+  song : @song.Song[@score.PatternExpr],
+  anchors : @score.SourceAnchors?,
   construction : Construction,
   lower : (ScoreDoc) -> T raise @pattern.PatternDocError,
 ) -> @song.Song[T] raise SourceProblem {
   for occurrence in song.occurrences() {
     for layer in occurrence.section().layers() {
-      check_doc_lowerable(layer.content())
+      check_expr_lowerable(layer.content(), anchors?)
     }
   }
   construction.require_lowerable()
-  let compiled : Array[(ScoreDoc, T)] = []
-  song.map(doc => {
-    if compiled.search_by(pair => physical_equal(pair.0, doc)) is Some(index) {
+  let compiler = @score.ScoreDocCompiler(anchors?)
+  let compiled : Array[(@score.PatternExpr, T)] = []
+  song.map(expr => {
+    if compiled.search_by(pair => physical_equal(pair.0, expr)) is Some(index) {
       return compiled[index].1
     }
+    let doc = compiler.compile(expr) catch { error => raise lowering(error) }
     let content = lower(doc) catch { error => raise lowering(error) }
-    compiled.push((doc, content))
+    compiled.push((expr, content))
     content
   })
 }

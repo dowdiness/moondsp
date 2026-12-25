@@ -10,7 +10,10 @@ fn parse_test_doc(
   )
   let parsed = parse_source(input, origins=sources, catalog~)
   match parsed.body {
-    Pattern(doc) => doc
+    Pattern(expr) =>
+      expr.to_doc(anchors?=parsed.anchors) catch {
+        error => raise lowering(error)
+      }
     Arrangement(_) => raise Mistake(0, "expected a pattern, not a song")
   }
 }

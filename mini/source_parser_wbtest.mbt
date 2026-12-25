@@ -101,8 +101,8 @@ test "play source problems say whether the author made a mistake or exceeded a l
 test "bounded play source preserves ordinary musical output" {
   let source = "let beat = note(\"60 64\"); beat.fast(2)"
   let bounded = parse_play_source(source, query_window=calibrated_window()).unwrap()
-  guard bounded.body() is Pattern(doc) else { fail("expected pattern") }
-  let snapshot = doc.lower()
+  guard bounded.body() is Pattern(expr) else { fail("expected pattern") }
+  let snapshot = expr.to_doc(anchors?=bounded.anchors).lower()
   let events = snapshot
     .pat()
     .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)))
@@ -251,9 +251,10 @@ test "a player source lowers to the same material tracked and untracked" {
       "s(\"bd(3,8) sd*2 hh/2?\").degradeBy(0.3).lpf(800).pan(0.2)", "/* 𝄞 */ let tone = note(\"C-1 F#3\"); bpm(120); let group = tone; stack(group,group.rev())",
       "let tone = note(\"60\");\n$: tone\n$: chord(\"C\")", "silence() + s(\"~ bd\")",
     ] {
-    guard parse_play_source(text) is Ok({ body: Pattern(doc), .. }) else {
+    guard parse_play_source(text) is Ok({ body: Pattern(expr), anchors, .. }) else {
       fail("expected a pattern: \{text}")
     }
+    let doc = expr.to_doc(anchors?)
     let tracked = doc.lower_tracked()
     let untracked = doc.lower()
     let span = @time.Span(
@@ -368,8 +369,9 @@ test "parse_source shares let definitions across arrangement sections with intac
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  let snap_a = sections[0][0].content().lower_tracked()
-  let snap_b = sections[1][0].content().lower_tracked()
+  let compiler = @score.ScoreDocCompiler(anchors?=parsed.anchors)
+  let snap_a = compiler.compile(sections[0][0].content()).lower_tracked()
+  let snap_b = compiler.compile(sections[1][0].content()).lower_tracked()
   let events_a = snap_a.query(cycle)
   let events_b = snap_b.query(cycle)
   assert_eq(events_a.length(), 1)
