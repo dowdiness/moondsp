@@ -13,7 +13,7 @@ let voices : FixedArray[@read.Follower] = FixedArray::makei(129, _ => {
 fn read_word(i : Int32) -> Int32 = "arena" "read"
 
 ///|
-let bank : @arena.Arena = @arena.arena(read_word)
+let bank : @arena.Arena = @arena.arena(read_word, voices)
 
 ///|
 let run : @read.Performance = @arena.performance(
@@ -97,15 +97,7 @@ pub fn player_base() -> Int32 {
 ///|
 #export_name("player_grant")
 pub fn player_grant() -> Int32 {
-  @arena.begin_census(bank)
-  for f in voices {
-    @arena.mark_reader(bank, f)
-  }
-  let grant = @arena.next_grant(bank)
-  for f in voices {
-    @arena.release_grant(bank, f)
-  }
-  grant
+  @arena.next_grant(bank)
 }
 
 ///|

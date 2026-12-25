@@ -10,11 +10,9 @@ import {
 }
 
 // Values
-pub fn arena((Int32) -> Int32) -> @core.Arena
+pub fn arena((Int32) -> Int32, FixedArray[@core.Follower]) -> @core.Arena
 
 pub fn arena_base(@core.Arena) -> Int32
-
-pub fn begin_census(@core.Arena) -> Unit
 
 pub fn[T] catalog(@model.BoundScore[T]) -> @sound.Catalog
 
@@ -28,8 +26,6 @@ pub fn detach(@model.Session) -> Unit
 
 pub fn incoming(@core.Arena, Int32) -> @core.Program
 
-pub fn mark_reader(@core.Arena, @core.Follower) -> Unit
-
 pub fn next_grant(@core.Arena) -> Int32
 
 pub fn[T] owner(@model.BoundScore[T]) -> T
@@ -37,8 +33,6 @@ pub fn[T] owner(@model.BoundScore[T]) -> T
 pub fn pool_profile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32) -> @model.PoolProfile
 
 pub fn[T] program(@model.BoundScore[T]) -> @core.Program
-
-pub fn release_grant(@core.Arena, @core.Follower) -> Unit
 
 pub fn[T] replace(@model.BoundScore[T], @core.ScoreMatch) -> Bool
 

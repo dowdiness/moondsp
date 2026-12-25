@@ -116,6 +116,20 @@ fn CompiledPlayback::CompiledPlayback(
 }
 
 ///|
+/// What keeps a score that it plays: the notes that sound and those to start.
+fn CompiledPlayback::readers(
+  self : CompiledPlayback,
+) -> FixedArray[@read.Follower] {
+  let readers = self.rows.iter().map(row => row.binding).to_array()
+  for pool in self.voices {
+    for voice in pool {
+      readers.push(voice.binding)
+    }
+  }
+  FixedArray::from_array(readers[:])
+}
+
+///|
 fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
   @session.detach(self.session)
   self.stop = @read.OPEN_END

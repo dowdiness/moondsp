@@ -16,7 +16,7 @@ pub fn Stream::Stream(
 ) -> Stream {
   {
     owner,
-    arena: @session.arena(read),
+    arena: @session.arena(read, owner.compiled.readers()),
     tempo: owner.tempo(),
     stop: @read.OPEN_END,
   }
@@ -55,26 +55,7 @@ pub fn Stream::base(self : Stream) -> Int32 {
 /// started it for as long as it sounds. When every slot is read, the notes of the
 /// score in the slot that is taken keep the last values of its signals.
 pub fn Stream::grant(self : Stream) -> Int32 {
-  let c = self.owner.compiled
-  @session.begin_census(self.arena)
-  for pool in c.voices {
-    for voice in pool {
-      @session.mark_reader(self.arena, voice.binding)
-    }
-  }
-  for i in 0..<c.carried {
-    @session.mark_reader(self.arena, c.rows[i].binding)
-  }
-  let grant = @session.next_grant(self.arena)
-  for pool in c.voices {
-    for voice in pool {
-      @session.release_grant(self.arena, voice.binding)
-    }
-  }
-  for i in 0..<c.carried {
-    @session.release_grant(self.arena, c.rows[i].binding)
-  }
-  grant
+  @session.next_grant(self.arena)
 }
 
 ///|
