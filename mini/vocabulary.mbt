@@ -2,10 +2,14 @@
 // `all()` is the only expression that constructs its enum's cases, so a case
 // missing from it fails `moon check --deny-warn` as an unused constructor;
 // `parse_vocab` reads a name only through `all()`.
+// `ChordMethod` is the exception: `MiniChordOp::chord_method` constructs its
+// cases too (#776).
 
 ///|
-/// The names a score can write in one position, and what each one takes.
+/// The names a score can write in one position, and what each one takes. Only
+/// an enum that covers a whole position implements it.
 priv trait Vocab {
+  fn position() -> Position
   fn all() -> Array[Self]
   fn name(Self) -> String
   fn signature(Self) -> Signature
@@ -17,9 +21,9 @@ fn[T : Vocab] parse_vocab(name : String) -> T? {
 }
 
 ///|
-fn[T : Vocab] calls_for(items : Array[T], position : Position) -> Array[Call] {
+fn[T : Vocab] calls_for(items : Array[T]) -> Array[Call] {
   [
-    for item in items => item.signature().call(item.name(), position)
+    for item in items => item.signature().call(item.name(), T::position())
   ]
 }
 
@@ -29,6 +33,11 @@ priv enum Declaration {
   Bpm
   Delay
   Master
+}
+
+///|
+impl Vocab for Declaration with fn position() {
+  Declaration
 }
 
 ///|
@@ -55,6 +64,11 @@ priv enum Arrangement {
 }
 
 ///|
+impl Vocab for Arrangement with fn position() {
+  Arrangement
+}
+
+///|
 impl Vocab for Arrangement with fn all() {
   [Song]
 }
@@ -75,6 +89,11 @@ priv enum PatternCall {
   Literal(MiniLiteral)
   Silence
   Stack
+}
+
+///|
+impl Vocab for PatternCall with fn position() {
+  Pattern
 }
 
 ///|
@@ -116,6 +135,11 @@ priv enum SongItem {
 }
 
 ///|
+impl Vocab for SongItem with fn position() {
+  SongItem
+}
+
+///|
 impl Vocab for SongItem with fn all() {
   [Bpm, Section, Part, PartId, Fill]
 }
@@ -138,6 +162,11 @@ extend SongItem with Vocab::{all, name}
 /// A method after `song(…)`.
 priv enum ArrangementMethod {
   Repeat
+}
+
+///|
+impl Vocab for ArrangementMethod with fn position() {
+  AfterSong
 }
 
 ///|
@@ -190,6 +219,11 @@ priv enum TransformMethod {
   LoopAt
   Every
   Jux
+}
+
+///|
+impl Vocab for TransformMethod with fn position() {
+  Callback
 }
 
 ///|
@@ -278,12 +312,12 @@ priv enum ChordMethod {
 }
 
 ///|
-impl Vocab for ChordMethod with fn all() {
+fn ChordMethod::all() -> Array[ChordMethod] {
   [Range, Spacing, Top, Bass, VoiceLead]
 }
 
 ///|
-impl Vocab for ChordMethod with fn name(self) {
+fn ChordMethod::name(self : ChordMethod) -> String {
   match self {
     Range => "range"
     Spacing => "spacing"
@@ -294,15 +328,17 @@ impl Vocab for ChordMethod with fn name(self) {
 }
 
 ///|
-extend ChordMethod with Vocab::{all, name, signature}
-
-///|
 /// A method after a pattern: a pattern transform, a chord voicing method, or `.s("…")`.
 priv enum Method {
   Transform(TransformMethod)
   Chord(ChordMethod)
   /// `.s("…")`, which chooses the sound of the notes before it.
   Instrument
+}
+
+///|
+impl Vocab for Method with fn position() {
+  AfterPattern
 }
 
 ///|
@@ -332,6 +368,11 @@ priv enum SignalMethod {
   Range
   Fast
   Slow
+}
+
+///|
+impl Vocab for SignalMethod with fn position() {
+  AfterSignal
 }
 
 ///|
@@ -610,14 +651,14 @@ pub fn vocabulary(
       description: signal_shape_description(shape),
     }),
     calls: [
-      ..calls_for(Declaration::all(), Declaration),
-      ..calls_for(Arrangement::all(), Arrangement),
-      ..calls_for(PatternCall::all(), Pattern),
-      ..calls_for(SongItem::all(), SongItem),
-      ..calls_for(ArrangementMethod::all(), AfterSong),
-      ..calls_for(Method::all(), AfterPattern),
-      ..calls_for(TransformMethod::all(), Callback),
-      ..calls_for(SignalMethod::all(), AfterSignal),
+      ..calls_for(Declaration::all()),
+      ..calls_for(Arrangement::all()),
+      ..calls_for(PatternCall::all()),
+      ..calls_for(SongItem::all()),
+      ..calls_for(ArrangementMethod::all()),
+      ..calls_for(Method::all()),
+      ..calls_for(TransformMethod::all()),
+      ..calls_for(SignalMethod::all()),
     ],
   }
 }
@@ -859,7 +900,7 @@ impl Vocab for TransformMethod with fn signature(self) {
 }
 
 ///|
-impl Vocab for ChordMethod with fn signature(self) {
+fn ChordMethod::signature(self : ChordMethod) -> Signature {
   match self {
     Range =>
       signature("constrain chord voicings to a pitch range (e.g. \"C3 D5\")", required=[
