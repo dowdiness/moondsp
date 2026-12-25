@@ -27,7 +27,7 @@ had to be written in MoonBit and built into the host.
    envelopes have ended. This is judged from how it is written: a product stops if
    one factor does, a sum if all its terms do, a filter if its input does. How
    long a filter then rings is up to its `q`, as in every other sound.
-5. **Every mistake has a place in the text**, also one that depends on the value
+5. **Every mistake in an instrument has a place in the text**, also one that depends on the value
    of a param.
 
 ## Alternatives considered

@@ -73,7 +73,12 @@ fn Builder::ready(
 }
 
 ///|
-/// A number that Mini would take for `control` too.
+/// The longest time, in seconds. The player refuses one note that is too long to
+/// count in samples at its rate, but not a whole instrument.
+const MAX_TIME : Double = 3600.0
+
+///|
+/// A number that `control` admits.
 fn Placed::setting(
   self : Placed,
   param : String,
@@ -83,14 +88,15 @@ fn Placed::setting(
   guard value is Fixed(number) else {
     raise Mistake(at, "'\{param}' has to be a number that stays the same")
   }
-  guard control.admits(number) else {
+  let is_time = control is (Attack | Decay | Release)
+  guard control.admits(number) && !(is_time && number > MAX_TIME) else {
     raise Mistake(
       at,
       match control {
         Sustain => "'\{param}' has to be from 0 to 1, not \{number}"
         LowpassResonance =>
           "'\{param}' has to be at least 0.0001, not \{number}"
-        _ => "'\{param}' has to be from 0 to 86400 seconds, not \{number}"
+        _ => "'\{param}' has to be from 0 to \{MAX_TIME} seconds, not \{number}"
       },
     )
   }

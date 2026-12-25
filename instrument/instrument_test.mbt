@@ -201,6 +201,7 @@ test "a mistake is reported at the word that makes it" {
     it("sine(note.pitch)"),
     it("1 - decay(1s)"),
     it("lowpass(noise(), 100hz) + decay(1s)"),
+    it("lowpass(noise(), 100 * decay(1s))"),
     it("noise() * decay(1s) * level"),
     it("chorus(1) * decay(1s)"),
     it("sine() * decay(1s)"),
@@ -210,7 +211,11 @@ test "a mistake is reported at the word that makes it" {
     it("sine(tone: 1) * decay(1s)"),
     it("decay(note.pitch)"),
     it("decay(-1s)"),
+    it("adsr(2h, 0, 0, 0)"),
+    it("adsr(3601, 0, 0, 0)"),
+    it("adsr(3600, -1, 0, 0)"),
     it("adsr(0, 0, 60ms * 100, 0)"),
+    it("adsr(0, 0, 0, 3601)"),
     it("lowpass(noise(), 100, q: 0) * decay(1s)"),
     it("decay(1s) / 0"),
     it("decay(1s) / decay(2s)"),
@@ -227,7 +232,12 @@ test "a mistake is reported at the word that makes it" {
     "instrument it { output 0; output 0; }",
     "instrument it { output 0;",
     "instrument let { output 0; }",
+    "process note() { output 0; }",
+    "instrument instrument { output 0; }",
     "instrument bd { output 0; }",
+    Array::makei(52, i => "instrument i\{i} { output 0; }").join("\r\n"),
+    it("0") + " process p() { output 0; } s(\"it\")",
+    it("0") + " process p() { output note.pitch; } ",
     "instrument it { output 0; } instrument it { output 0; }",
     "process p(a) { output a; } process p(b) { output b; }",
     "process p(a = b) { output a; }",
@@ -238,6 +248,10 @@ test "a mistake is reported at the word that makes it" {
     "process p(a) { let b = a; output 1 / b; } " + it("p(1 - 1)"),
     it("decay(1s) * \{"9".repeat(39)}"),
     it("\{"9".repeat(20)} * \{"9".repeat(20)} * decay(1s)"),
+    it("decay(1s) / 0.\{"0".repeat(39)}1"),
+    it("decay(1s) * (\{"9".repeat(38)} + \{"9".repeat(38)} * 4)"),
+    it("decay(1s) * (3\{"0".repeat(38)} + 3\{"0".repeat(38)})"),
+    it("decay(1s) * (1 / 0.\{"0".repeat(39)}1)"),
     it("decay(1s)").replace(old="}", new="// the end"),
     "process p() { output p(); } " + it("p()"),
     "process p() { output q(); } process q() { output 0; } " + it("p()"),
@@ -248,6 +262,7 @@ test "a mistake is reported at the word that makes it" {
       #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | sine(note.pi
       #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | 1 - decay(1s
       #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | lowpass(nois
+      #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | lowpass(nois
       #|'level' is not defined above this line | level; }
       #|there is no 'chorus' above this line | chorus(1) * 
       #|'sine' needs 'pitch' | sine() * dec
@@ -256,8 +271,12 @@ test "a mistake is reported at the word that makes it" {
       #|'pitch' is given twice | pitch: 2) * 
       #|'sine' has no 'tone' | tone: 1) * d
       #|'time' has to be a number that stays the same | note.pitch);
-      #|'time' has to be from 0 to 86400 seconds, not -1 | -1s); }
+      #|'time' has to be from 0 to 3600 seconds, not -1 | -1s); }
+      #|unknown unit 'h'; use 'hz', 's' or 'ms' | h, 0, 0, 0);
+      #|'attack' has to be from 0 to 3600 seconds, not 3601 | 3601, 0, 0, 
+      #|'decay' has to be from 0 to 3600 seconds, not -1 | -1, 0, 0); }
       #|'sustain' has to be from 0 to 1, not 6 | 60ms * 100, 
+      #|'release' has to be from 0 to 3600 seconds, not 3601 | 3601); }
       #|'q' has to be at least 0.0001, not 0 | 0) * decay(1
       #|nothing can be divided by 0 | 0; }
       #|a sound can only be divided by a number that stays the same | decay(2s); }
@@ -274,17 +293,26 @@ test "a mistake is reported at the word that makes it" {
       #|expected '}', found 'output' | output 0; }
       #|expected '}', found the end of the text | 
       #|'let' is a word of the notation; choose another name | let { output
+      #|'note' is a word of the notation; choose another name | note() { out
+      #|'instrument' is a word of the notation; choose another name | instrument {
       #|duplicate sound name 'bd' | bd { output 
+      #|cannot register more than 61 entries in one catalog | i51 { output
+      #|expected an instrument below the process, found 's' | s("it")
+      #|a process cannot read a note; give it a param | note.pitch; 
       #|duplicate sound name 'it' | it { output 
       #|'p' is already defined | p(b) { outpu
       #|expected a number, found 'b' | b) { output 
-      #|'p' has two params called 'a' | p(a, b, a) {
+      #|'a' is already defined | a) { output 
       #|a process cannot read a note; give it a param | note.pitch; 
-      #|'time' has to be from 0 to 86400 seconds, not -1 | p() * 1; }
+      #|'time' has to be from 0 to 3600 seconds, not -1 | p() * 1; }
       #|'time' has to be a number that stays the same | 2 * note.pit
       #|nothing can be divided by 0 | 1 - 1); }
       #|this number is too large | 999999999999
       #|this number is too large | 999999999999
+      #|this number is too large | 0.0000000000
+      #|this number is too large | 4); }
+      #|this number is too large | 300000000000
+      #|this number is too large | 0.0000000000
       #|expected '}', found the end of the text | 
       #|there is no 'p' above this line | p(); } instr
       #|there is no 'q' above this line | q(); } proce
@@ -323,21 +351,26 @@ test "a text that would take for ever or fill the stack is refused" {
     content=(
       #|the instruments have more than 4096 calculations with every process written out | noise(); } p
       #|this is nested deeper than 128 with every process written out | p72(); } pro
-      #|brackets are nested deeper than 128 | ((((((((((((
-      #|brackets are nested deeper than 128 | ------------
+      #|this is nested deeper than 128 | ((((((((((((
+      #|this is nested deeper than 128 | ------------
       #|playback source exceeds 8192 characters
       #|the instruments have more than 4096 calculations with every process written out | 1s); }instru
     ),
   )
-  // Long is not deep.
-  inspect(
-    mistake(it("(0" + "+1".repeat(4000) + ")*decay(1s)")),
-    content="accepted",
+  // Long is not deep, for the player either.
+  let long = "process a(x) { output x\{"+x".repeat(20)}; } " +
+    "process b(x) { output a(a(a(a(a(x))))); } " +
+    "process c(x) { output b(b(b(b(x)))); } " +
+    it("c(c(c(c(c(c(noise())))))) * decay(1s)")
+  let { sounds, .. } = @instrument.read(long, @sounds.standard())
+  let context = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
   )
-  inspect(
-    mistake(it("(0" + "+noise()".repeat(1000) + ")*decay(1s)")),
-    content="accepted",
-  )
+  ignore(@player.Player(context, sounds))
+  let full = it("decay(1s)")
+  let full = full + " ".repeat(@mini.MAX_SOURCE_LENGTH - full.length())
+  inspect(mistake(full), content="accepted")
 }
 
 ///|

@@ -222,7 +222,7 @@ fn Reader::chain(
 fn Reader::atom(self : Reader) -> Expr raise @mini.SourceProblem {
   self.skip_space()
   guard self.nesting < MAX_NESTING else {
-    self.fail("brackets are nested deeper than \{MAX_NESTING}")
+    self.fail("this is nested deeper than \{MAX_NESTING}")
   }
   self.nesting += 1
   let atom = self.nested_atom()
@@ -429,8 +429,15 @@ fn Reader::body(
 }
 
 ///|
-fn Reader::param(self : Reader) -> Param raise @mini.SourceProblem {
-  let (name, _) = self.name("a param name")
+fn Reader::param(
+  self : Reader,
+  names : Array[String],
+) -> Param raise @mini.SourceProblem {
+  let (name, at) = self.name("a param name")
+  guard !names.contains(name) else {
+    raise Mistake(at, "'\{name}' is already defined")
+  }
+  names.push(name)
   guard self.take_symbol("=") else { return { name, usual: None, } }
   let below = self.take_symbol("-")
   self.skip_space()
@@ -441,26 +448,30 @@ fn Reader::param(self : Reader) -> Param raise @mini.SourceProblem {
 }
 
 ///|
-/// Take the processes up to the next instrument, and it. `None` at the score.
+/// Take the next instrument with the processes above it. `None` at the score.
 fn Reader::instrument(
   self : Reader,
 ) -> (String, Int32, Body)? raise @mini.SourceProblem {
+  let mut has_process = false
   while self.take_word("process") {
+    has_process = true
     let (name, at) = self.name("a process name")
     guard !self.processes.contains(name) else {
       raise Mistake(at, "'\{name}' is already defined")
     }
     self.symbol("(")
-    let params : Array[Param] = self.list(() => self.param())
-    for i, param in params {
-      guard params[:i].iter().all(before => before.name != param.name) else {
-        raise Mistake(at, "'\{name}' has two params called '\{param.name}'")
-      }
-    }
-    let names = params.map(param => param.name)
+    let names = []
+    let params = self.list(() => self.param(names))
     self.processes[name] = { params, body: self.body(names, has_note=false), }
   }
-  guard self.take_word("instrument") else { return None }
+  guard self.take_word("instrument") else {
+    guard !has_process else {
+      self.fail(
+        "expected an instrument below the process, found \{self.found()}",
+      )
+    }
+    return None
+  }
   let (name, at) = self.name("an instrument name")
   Some((name, at, self.body([], has_note=true)))
 }

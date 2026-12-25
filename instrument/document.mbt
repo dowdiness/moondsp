@@ -30,7 +30,6 @@ pub fn read(
         error => raise Mistake(at, "'\{name}' cannot be played: \{error}")
       }
     sounds = sounds.add_instrument(name, patch) catch {
-      InvalidInstrumentName(error) => raise Mistake(at, "\{error}")
       error => raise Mistake(at, "\{error}")
     }
   }

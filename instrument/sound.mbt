@@ -47,9 +47,7 @@ priv struct Builder {
   /// For each part, whether it is 0, or fades to it, once every envelope of
   /// the note has ended.
   ends : Array[Bool]
-  mut pitch : Value?
   mut noises : UInt32
-  mut nesting : Int32
   budget : Budget
 }
 
@@ -77,15 +75,8 @@ priv struct Placed {
 
 ///|
 fn Body::sound(self : Body, budget : Budget) -> Sound raise @mini.SourceProblem {
-  let builder = Builder::{
-    parts: [],
-    ends: [],
-    pitch: None,
-    noises: 0,
-    nesting: 0,
-    budget,
-  }
-  let output = builder.body(self, [])
+  let builder = Builder::{ parts: [], ends: [], noises: 0, budget, }
+  let output = builder.body(self, [], 0)
   guard builder.ends(output) else {
     raise Mistake(
       self.output.at,
@@ -96,16 +87,17 @@ fn Body::sound(self : Body, budget : Budget) -> Sound raise @mini.SourceProblem 
 }
 
 ///|
+/// `locals` has the params, and gets the `let`s after them.
 fn Builder::body(
   self : Builder,
   body : Body,
-  params : Array[Placed],
+  locals : Array[Placed],
+  depth : Int32,
 ) -> Value raise @mini.SourceProblem {
-  let locals = params.copy()
   for value in body.lets {
-    locals.push(self.expr(value, locals))
+    locals.push(self.expr(value, locals, depth))
   }
-  self.expr(body.output, locals).value
+  self.expr(body.output, locals, depth).value
 }
 
 ///|
@@ -113,6 +105,7 @@ fn Builder::expr(
   self : Builder,
   expr : Expr,
   locals : Array[Placed],
+  depth : Int32,
 ) -> Placed raise @mini.SourceProblem {
   let { kind, at, } = expr
   self.budget.steps += 1
@@ -122,40 +115,30 @@ fn Builder::expr(
       "the instruments have more than \{MAX_STEPS} calculations with every process written out",
     )
   }
-  if kind is Local(index) {
-    return locals[index]
-  }
-  guard self.nesting < MAX_NESTING else {
+  guard depth < MAX_NESTING else {
     raise Mistake(
       at,
       "this is nested deeper than \{MAX_NESTING} with every process written out",
     )
   }
-  self.nesting += 1
+  let depth = depth + 1
   let value = match kind {
     Number(number) => Fixed(number)
-    Local(index) => locals[index].value
+    Local(index) => return locals[index]
     Note(Held) => self.push(Held, ends=true)
-    Note(Pitch) =>
-      if self.pitch is Some(pitch) {
-        pitch
-      } else {
-        let pitch = self.push(Pitch, ends=false)
-        self.pitch = Some(pitch)
-        pitch
-      }
-    Process({ body, .. }, args) => self.body(body, self.all(args, locals))
-    Ready(name, args) => self.ready(name, self.all(args, locals))
+    Note(Pitch) => self.push(Pitch, ends=false)
+    Process({ body, .. }, args) =>
+      self.body(body, self.all(args, locals, depth), depth)
+    Ready(name, args) => self.ready(name, self.all(args, locals, depth))
     Chain(first, rest) => {
-      let mut left = self.expr(first, locals).value
+      let mut left = self.expr(first, locals, depth).value
       for item in rest {
         let (op, right) = item
-        left = self.apply(op, left, self.expr(right, locals))
+        left = self.apply(op, left, self.expr(right, locals, depth))
       }
       left
     }
   }
-  self.nesting -= 1
   { value, at, }
 }
 
@@ -164,9 +147,10 @@ fn Builder::all(
   self : Builder,
   args : Array[Expr],
   locals : Array[Placed],
+  depth : Int32,
 ) -> Array[Placed] raise @mini.SourceProblem {
   [
-    for arg in args => self.expr(arg, locals)
+    for arg in args => self.expr(arg, locals, depth)
   ]
 }
 

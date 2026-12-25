@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sounds with the instruments of the text, and the score.
 - Added `@player.score_filters`, the filters that `.lpf` and `.hpf` set.
 - `@cli/check.player` and `@cli/render.render` take `sounds~`.
+- Added `@mini.MAX_SOURCE_LENGTH`, the longest text that is read.
+- A patch with thousands of nodes in a row compiles in a browser, where it
+  overflowed the stack.
 
 ### Sounds that open, close and ring on
 
