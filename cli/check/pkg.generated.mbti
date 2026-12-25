@@ -13,7 +13,7 @@ import {
 // Values
 pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
 
-pub fn player(sample_rate~ : Int32, block_size~ : Int32, catalog? : @sound.Catalog) -> @player.Player raise PlayerSetupError
+pub fn player(sample_rate~ : Int32, block_size~ : Int32, sounds? : @player.Sounds, catalog? : @sound.Catalog) -> @player.Player raise PlayerSetupError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -58,6 +58,7 @@ pub(all) enum Refusal {
   Uncued(@player.AdmissionError)
 }
 pub fn Refusal::message(Self) -> String
+pub fn Refusal::unready(String, @mini.SourceProblem) -> Self
 
 pub(all) struct Report {
   sample_rate : Int32

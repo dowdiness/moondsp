@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Write instruments above a score
+
+- A score can define its own instruments
+  ([guide](docs/instrument-notation.md)). `moondsp check` and `moondsp render`
+  read them, and the score plays them by name:
+
+  ```text
+  instrument beep { output 0.4 * sine(note.pitch) * decay(400ms); }
+  note("a4 ~ e5 a5").s("beep")
+  ```
+
+- Added the `instrument` package. `@instrument.read(text, sounds)` gives the
+  sounds with the instruments of the text, and the score.
+- Added `@player.score_filters`, the filters that `.lpf` and `.hpf` set.
+- `@cli/check.player` and `@cli/render.render` take `sounds~`.
+
 ### Sounds that open, close and ring on
 
 - A filter's `cutoff_hz` also takes a `Signal`, so an envelope or an oscillator

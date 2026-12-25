@@ -24,7 +24,7 @@ pub const RATE : Int32 = 48000
 
 pub fn dbfs(Double) -> Double?
 
-pub async fn render(String, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?, catalog? : @sound.Catalog, cycles? : @limits.Cycles, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
+pub async fn render(String, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?, sounds? : @player.Sounds, catalog? : @sound.Catalog, cycles? : @limits.Cycles, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
 
 // Errors
 #derive(@debug.Debug)

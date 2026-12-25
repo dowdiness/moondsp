@@ -5,12 +5,14 @@ priv struct Manifest {
 }
 
 ///|
-/// Check and render share metadata validation. Only render opens recordings.
+/// Add the samples of every manifest to `catalog`. Check and render share this
+/// validation. Only render opens recordings.
 async fn read_manifests(
   matches : @argparse.Matches,
+  catalog : @sound.Catalog,
   inputs : Set[String],
 ) -> Manifest raise UsageError {
-  let mut catalog = @sound.Catalog::standard()
+  let mut catalog = catalog
   let files = Map([])
   for path in matches.values.get("sample-bank").unwrap_or([]) {
     let resolved = during("cannot read sample manifest '\{path}'", () => {

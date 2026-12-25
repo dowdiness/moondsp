@@ -1,0 +1,47 @@
+// Five instruments, and a score that plays them.
+
+// The pitch falls fast and the level slowly: a skin that was just struck.
+instrument drum {
+  let bend = 0.2 * decay(45ms) * sine(note.pitch * 0.8);
+
+  output 0.8 * sine(52hz + 170hz * decay(110ms), bend) * decay(420ms);
+}
+
+instrument tick {
+  output 0.5 * highpass(noise(), 7000hz) * decay(70ms);
+}
+
+// Two saws a little apart, through a filter that opens with the level.
+process wide_saw(pitch, apart = 0.004) {
+  output 0.5 * (saw(pitch) + saw(pitch * (1 + apart)));
+}
+
+instrument reed {
+  let level = adsr(attack: 40ms, decay: 200ms, sustain: 0.7, release: 250ms);
+
+  output 0.4 * lowpass(wide_saw(note.pitch), 400hz + 1800hz * level, q: 1.2) * level;
+}
+
+// One sine bends another. The bend fades first, so the bell starts bright.
+instrument bell {
+  let shine = 0.35 * sine(note.pitch * 3.5) * decay(600ms);
+
+  output 0.3 * sine(note.pitch, bend: shine) * decay(2s);
+}
+
+// It breathes for as long as the note is held.
+instrument wind {
+  let sway = 900hz + 500hz * sine(0.4hz);
+
+  output 0.6 * bandpass(noise(), sway, q: 4) * adsr(300ms, 100ms, 1, 800ms);
+}
+
+bpm(96);
+stack(
+  s("drum ~ [~ drum] ~").gain(0.8),
+  s("tick*8").gain("0.6 0.2 0.4 0.2").pan(0.4),
+  s("~ sd").gain(0.3),
+  note("[c4,g4] ~ [eb4,bb4] [~ f4]").s("reed").gain(0.4).pan(-0.3),
+  note("[~ g5] [~ c6 eb6]").s("bell").gain(0.35).room(0.4),
+  s("wind").gain(0.3)
+)

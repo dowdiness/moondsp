@@ -160,6 +160,7 @@ Shared authoring identity:
 | [`step_score/mini/`](../step_score/mini/) | Strict offline conversion: capture the Mini prefix described by a checked `GridShape` and repeat it as a step grid, without a live player or parameter locks | `lower_steps`, `emit_steps` |
 | [`scheduler/`](../scheduler/README.mbt.md) | Audio block quantization on the transport clock, note lifecycle tracking, and voice-scope reconciliation | `PatternScheduler`, `PatternVoiceScope`, `SongVoiceScope` |
 | [`player/`](../player/README.mbt.md) | Compiles scores for a specific clock and voice layout. Drives playback, tempo, gain and effects and renders into owned buffers (ADR-0029, ADR-0047). Each instrument uses a `VoicePatch` with pitch, gate and control bindings (ADR-0035). | `Player`, `Score`, `Cue`, `Sounds`, `SetupError`, `CompileError`, `AdmissionError`, `StartError`, `ReplaceError`, `PlayError`, `FaultReason`, `PlayState`, `ScoreKind`, `VoicePatch`, `NoteVoice`, `SamplerVoice` |
+| [`instrument/`](instrument-notation.md) | Reads the instruments written above a score into the patches of a `Sounds` bank (ADR-0053). | `read`, `Document` |
 
 ### Platform Adapters & Native Scaffolding
 

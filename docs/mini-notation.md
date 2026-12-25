@@ -8,6 +8,9 @@ contract that bridges Mini events into graph templates. Production parsing is
 still the hand-written MoonBit parser; the loom CST work remains an evaluation
 path under `specs/loom-mini-cst/`.
 
+Instruments of your own go above the score, in the
+[instrument notation](instrument-notation.md).
+
 ## Browser live examples
 
 In the live app, open **Help** and select an example; it plays at once:

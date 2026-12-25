@@ -51,7 +51,7 @@ fn root_command() -> @argparse.Command {
     subcommands=[
       @argparse.Command(
         "check",
-        about="Report whether the live editor and a player accept a score.",
+        about="Report whether a player accepts a score.",
         options=[
           format_option(),
           @argparse.OptionArg(
@@ -243,17 +243,24 @@ async fn run_check(matches : @argparse.Matches) -> Exit {
   let format = format(matches)
   let sample_rate = integer(matches, "sample-rate")
   let block_size = integer(matches, "block-size")
-  let manifest = read_manifests(matches, Set([]))
+  let path = value(matches, "file")
+  let text = read_score(path)
+  let { score, sounds, } = @instrument.read(text, @sounds.standard()) catch {
+    problem => {
+      let verdict = @check.Refused(@check.Refusal::unready(text, problem))
+      return reported({ sample_rate, block_size, verdict, }, path, format)
+    }
+  }
+  let manifest = read_manifests(matches, sounds.catalog(), Set([]))
   let player = @check.player(
     sample_rate~,
     block_size~,
+    sounds~,
     catalog=manifest.catalog,
   ) catch {
     error => return failure(error.message())
   }
-  let path = value(matches, "file")
-  let text = read_score(path)
-  let verdict = @check.check(text, player) catch {
+  let verdict = @check.check(score, player) catch {
     error => return failure(error.message())
   }
   reported({ sample_rate, block_size, verdict, }, path, format)
@@ -288,7 +295,29 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   }
   let target_peak = parse_normalization(matches)
   let inputs : Set[String] = Set([])
-  let manifest = read_manifests(matches, inputs)
+  let score_path = value(matches, "file")
+  let text = read_score(score_path)
+  if score_path != "-" {
+    let resolved = during("cannot read '\{score_path}'", () => {
+      @fs.realpath(score_path)
+    })
+    inputs.insert(resolved)
+  }
+  fn refused(refusal : @check.Refusal) -> Exit {
+    reported(
+      {
+        sample_rate: @render.RATE,
+        block_size: @render.BLOCK,
+        verdict: Refused(refusal),
+      },
+      score_path,
+      format,
+    )
+  }
+  let { score, sounds, } = @instrument.read(text, @sounds.standard()) catch {
+    problem => return refused(@check.Refusal::unready(text, problem))
+  }
+  let manifest = read_manifests(matches, sounds.catalog(), inputs)
   let embedded = match matches.values.get("samples") {
     Some(_) => {
       let dir = value(matches, "samples")
@@ -314,14 +343,6 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     }
     inputs.insert(resolved)
   }
-  let score_path = value(matches, "file")
-  let source = read_score(score_path)
-  if score_path != "-" {
-    let resolved = during("cannot read '\{score_path}'", () => {
-      @fs.realpath(score_path)
-    })
-    inputs.insert(resolved)
-  }
   let wav = output(matches, "out", inputs)
   let events = output(matches, "events", inputs)
   if wav is Some(audio) && events is Some(log) && audio.path == log.path {
@@ -329,7 +350,7 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   }
   async fn mix(on_onset_json : (async (String) -> Unit)?) -> @render.Rendering {
     @render.render(
-      source,
+      score,
       name => {
         match manifest.files.get(name) {
           Some((path, channels)) =>
@@ -346,6 +367,7 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
           None => embedded.get(name).map(bytes => (bytes, Preserve))
         }
       },
+      sounds~,
       catalog=manifest.catalog,
       cycles?,
       layers=matches.flags.get("layers").unwrap_or(false),
@@ -370,16 +392,7 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       }
     }
   } catch {
-    @render.Refused(refusal) =>
-      return reported(
-        {
-          sample_rate: @render.RATE,
-          block_size: @render.BLOCK,
-          verdict: Refused(refusal),
-        },
-        score_path,
-        format,
-      )
+    @render.Refused(refusal) => return refused(refusal)
     error => raise error
   }
   let wav = if wav is Some(audio) {
