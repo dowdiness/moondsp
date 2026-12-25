@@ -16,34 +16,33 @@ pub fn read(
   text : String,
   sounds : @player.Sounds,
 ) -> Document raise @mini.SourceProblem {
-  let reader = Reader::{ text, at: 0, nesting: 0, }
-  let processes : Processes = Map([])
+  guard text.length() <= @mini.MAX_SOURCE_LENGTH else {
+    raise OverLimit(Length)
+  }
+  let reader = Reader(text)
+  let budget = Budget::{ steps: 0, }
   let mut sounds = sounds
   let mut score_at = 0
-  while reader.definition() is Some({ name, at, body, }) {
+  while reader.instrument() is Some((name, at, body)) {
     score_at = reader.at
-    match body {
-      Process(params, body) => {
-        guard !processes.contains(name) else {
-          raise Mistake(at, "'\{name}' is already defined")
-        }
-        processes[name] = { params, body, above: processes.copy(), }
+    let patch = body.sound(budget).to_patch() catch {
+        @mini.SourceProblem::Mistake(_) as mistake => raise mistake
+        error => raise Mistake(at, "'\{name}' cannot be played: \{error}")
       }
-      Instrument(body) => {
-        let patch = body.sound(processes).to_patch() catch {
-            @mini.SourceProblem::Mistake(_) as mistake => raise mistake
-            error => raise Mistake(at, "'\{name}' cannot be played: \{error}")
-          }
-        sounds = sounds.add_instrument(name, patch) catch {
-          InvalidInstrumentName(error) => raise Mistake(at, "\{error}")
-          error => raise Mistake(at, "\{error}")
-        }
-      }
+    sounds = sounds.add_instrument(name, patch) catch {
+      InvalidInstrumentName(error) => raise Mistake(at, "\{error}")
+      error => raise Mistake(at, "\{error}")
     }
   }
   let blank = String::from_array(
     [
-      for c in text[:score_at] => if c == '\n' { c } else { ' ' }
+      for unit in text[:score_at].code_units() => {
+        if unit == '\n' {
+          '\n'
+        } else {
+          ' '
+        }
+      }
     ],
   )
   { sounds, score: blank + text[score_at:].to_owned(), }

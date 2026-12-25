@@ -31,8 +31,9 @@ name that no other sound has.
 
 Mini's `.gain`, `.pan`, `.lpf`, `.hpf`, `.room`, `.delay`, `.duck` and
 `.transpose` work on every instrument, and none of them is written in it.
-`.gate` changes how long the note is held. `.attack`, `.decay`, `.sustain` and
-`.release` do nothing: an instrument writes its own levels.
+`.gate` changes how long the note is held. The methods that shape a built-in
+sound or a sample, such as `.attack`, `.release`, `.hold` and `.speed`, do
+nothing: an instrument writes its own levels.
 
 A sound has to stop. It does when all of it is multiplied by `decay`, `adsr` or
 `note.held`. Anything else is refused.
@@ -58,6 +59,10 @@ Values can be given by name: `adsr(20ms, 100ms, sustain: 0.6, release: 300ms)`.
 Any pitch, `bend`, `signal` and `cutoff` can move. Times, `sustain` and `q` are
 numbers that stay the same.
 
+A filter rings longer the higher its `q` is. With a `q` of thousands it goes on
+long after the envelopes have ended, and the voice stays in use until it is
+quiet.
+
 Each time a part is written it is a separate one. Use `let` to use one twice.
 
 ## Numbers and signs
@@ -81,12 +86,13 @@ may take the name of a ready part and replaces it below that line.
 
 ## Limits
 
-- An instrument plays 12 notes at once. One more takes
-  the voice of an older one.
+- An instrument plays 12 notes at once. One more takes the voice of an older one.
+- A text defines at most 51 instruments beside the ten built-in ones.
 - The text with its instruments has at most 8192 characters, as any score.
-- An instrument has at most 4096 calculations, counted with every process
-  written out. A few lines that call each other in doubles would otherwise take
-  for ever to read.
+- The instruments of a text have at most 4096 calculations together, counted with
+  every process written out. A few lines that call each other in doubles would
+  otherwise take for ever to read.
+- Brackets, and processes that call each other, are nested at most 128 deep.
 
 ## From MoonBit
 

@@ -30,21 +30,16 @@ priv struct Sound {
 }
 
 ///|
-/// A process, and the processes above it, which are the ones it can use. So
-/// none can call itself, and a later one of the same name changes nothing.
-priv struct Known {
-  params : Array[Param]
-  body : Body
-  above : Processes
-}
-
-///|
-type Processes = Map[String, Known]
-
-///|
-/// A few lines can call each other in doubles until no machine is fast enough.
-/// This is far more than one voice can play in time.
+/// For one text, with every process written out. A few lines can call each other
+/// in doubles until no machine is fast enough. This is far more than one voice
+/// can play in time.
 const MAX_STEPS : Int32 = 4096
+
+///|
+/// What one text has cost to write out so far.
+priv struct Budget {
+  mut steps : Int32
+}
 
 ///|
 priv struct Builder {
@@ -54,7 +49,8 @@ priv struct Builder {
   ends : Array[Bool]
   mut pitch : Value?
   mut noises : UInt32
-  mut steps : Int32
+  mut nesting : Int32
+  budget : Budget
 }
 
 ///|
@@ -73,36 +69,27 @@ fn Builder::ends(self : Builder, value : Value) -> Bool {
 }
 
 ///|
-/// The names that one body can read.
-priv struct Scope {
-  /// Only an instrument knows its note. What a process depends on is in its
-  /// params.
-  has_note : Bool
-  values : Map[String, Value]
-  processes : Processes
+/// A value, and the place that chose it. A name stands for what it was given.
+priv struct Placed {
+  value : Value
+  at : Int32
 }
 
 ///|
-fn Body::sound(
-  self : Body,
-  processes : Processes,
-) -> Sound raise @mini.SourceProblem {
+fn Body::sound(self : Body, budget : Budget) -> Sound raise @mini.SourceProblem {
   let builder = Builder::{
     parts: [],
     ends: [],
     pitch: None,
     noises: 0,
-    steps: 0,
+    nesting: 0,
+    budget,
   }
-  let output = builder.body(self, {
-    has_note: true,
-    values: Map([]),
-    processes,
-  })
+  let output = builder.body(self, [])
   guard builder.ends(output) else {
     raise Mistake(
       self.output.at,
-      "this sound never stops; multiply it by 'decay(...)' or 'adsr(...)'",
+      "this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held'",
     )
   }
   { parts: builder.parts, output, }
@@ -112,127 +99,74 @@ fn Body::sound(
 fn Builder::body(
   self : Builder,
   body : Body,
-  scope : Scope,
+  params : Array[Placed],
 ) -> Value raise @mini.SourceProblem {
-  for (name, at, value) in body.lets {
-    guard !scope.values.contains(name) else {
-      raise Mistake(at, "'\{name}' is already defined")
-    }
-    scope.values[name] = self.expr(value, scope)
+  let locals = params.copy()
+  for value in body.lets {
+    locals.push(self.expr(value, locals))
   }
-  self.expr(body.output, scope)
+  self.expr(body.output, locals).value
 }
 
 ///|
 fn Builder::expr(
   self : Builder,
   expr : Expr,
-  scope : Scope,
-) -> Value raise @mini.SourceProblem {
-  self.steps += 1
-  guard self.steps <= MAX_STEPS else {
+  locals : Array[Placed],
+) -> Placed raise @mini.SourceProblem {
+  let { kind, at, } = expr
+  self.budget.steps += 1
+  guard self.budget.steps <= MAX_STEPS else {
     raise Mistake(
-      expr.at,
-      "this instrument has more than \{MAX_STEPS} calculations with every process written out",
+      at,
+      "the instruments have more than \{MAX_STEPS} calculations with every process written out",
     )
   }
-  match expr.kind {
-    Number(number) => Fixed(number)
-    Name(name) => {
-      guard scope.values.get(name) is Some(value) else {
-        raise Mistake(expr.at, "'\{name}' is not defined above this line")
-      }
-      value
-    }
-    Note(value) => {
-      guard scope.has_note else {
-        raise Mistake(expr.at, "a process cannot read a note; give it a param")
-      }
-      match value {
-        Held => self.push(Held, ends=true)
-        Pitch =>
-          if self.pitch is Some(pitch) {
-            pitch
-          } else {
-            let pitch = self.push(Pitch, ends=false)
-            self.pitch = Some(pitch)
-            pitch
-          }
-      }
-    }
-    Apply(op, left, right) => {
-      let a = self.expr(left, scope)
-      let b = self.expr(right, scope)
-      self.apply(op, a, b, at=right.at)
-    }
-    Call(name, args) =>
-      if scope.processes.get(name) is Some({ params, body, above, }) {
-        let values = self.arguments(name, params, args, scope, at=expr.at)
-        self.body(body, {
-          has_note: false,
-          values: Map::from_array(
-            [
-              for i, param in params => (param.name, values[i].0)
-            ],
-          ),
-          processes: above,
-        })
-      } else if ready_params(name) is Some(params) {
-        self.ready(name, self.arguments(name, params, args, scope, at=expr.at))
-      } else {
-        raise Mistake(expr.at, "there is no '\{name}' above this line")
-      }
+  if kind is Local(index) {
+    return locals[index]
   }
+  guard self.nesting < MAX_NESTING else {
+    raise Mistake(
+      at,
+      "this is nested deeper than \{MAX_NESTING} with every process written out",
+    )
+  }
+  self.nesting += 1
+  let value = match kind {
+    Number(number) => Fixed(number)
+    Local(index) => locals[index].value
+    Note(Held) => self.push(Held, ends=true)
+    Note(Pitch) =>
+      if self.pitch is Some(pitch) {
+        pitch
+      } else {
+        let pitch = self.push(Pitch, ends=false)
+        self.pitch = Some(pitch)
+        pitch
+      }
+    Process({ body, .. }, args) => self.body(body, self.all(args, locals))
+    Ready(name, args) => self.ready(name, self.all(args, locals))
+    Chain(first, rest) => {
+      let mut left = self.expr(first, locals).value
+      for item in rest {
+        let (op, right) = item
+        left = self.apply(op, left, self.expr(right, locals))
+      }
+      left
+    }
+  }
+  self.nesting -= 1
+  { value, at, }
 }
 
 ///|
-/// The value of each param, and where it is written.
-fn Builder::arguments(
+fn Builder::all(
   self : Builder,
-  name : String,
-  params : Array[Param],
-  args : Array[Arg],
-  scope : Scope,
-  at~ : Int32,
-) -> Array[(Value, Int32)] raise @mini.SourceProblem {
-  let given : Array[(Value, Int32)?] = Array::make(params.length(), None)
-  for i, arg in args {
-    let place = match arg.name {
-      Some(word) =>
-        params
-        .search_by(param => param.name == word)
-        .unwrap_or_error(
-          @mini.SourceProblem::Mistake(arg.at, "'\{name}' has no '\{word}'"),
-        )
-      None => {
-        guard i < params.length() else {
-          raise Mistake(
-            arg.at,
-            "'\{name}' takes no more than \{params.length()} values",
-          )
-        }
-        guard i == 0 || args[i - 1].name is None else {
-          raise Mistake(
-            arg.at,
-            "a value without a name comes before the named ones",
-          )
-        }
-        i
-      }
-    }
-    guard given[place] is None else {
-      raise Mistake(arg.at, "'\{params[place].name}' is given twice")
-    }
-    given[place] = Some((self.expr(arg.value, scope), arg.value.at))
-  }
+  args : Array[Expr],
+  locals : Array[Placed],
+) -> Array[Placed] raise @mini.SourceProblem {
   [
-    for i, param in params => {
-      match (given[i], param.usual) {
-        (Some(value), _) => value
-        (None, Some(usual)) => (Fixed(usual), at)
-        (None, None) => raise Mistake(at, "'\{name}' needs '\{param.name}'")
-      }
-    }
+    for arg in args => self.expr(arg, locals)
   ]
 }
 
@@ -242,20 +176,24 @@ fn Builder::apply(
   self : Builder,
   op : Op,
   a : Value,
-  b : Value,
-  at~ : Int32,
+  right : Placed,
 ) -> Value raise @mini.SourceProblem {
+  let { value: b, at, } = right
   match (op, a, b) {
-    (Add, Fixed(x), Fixed(y)) => finite(x + y, at~)
-    (Subtract, Fixed(x), Fixed(y)) => finite(x - y, at~)
-    (Multiply, Fixed(x), Fixed(y)) => finite(x * y, at~)
-    (Divide, Fixed(x), Fixed(y)) => finite(x / y, at~)
+    (Add, Fixed(x), Fixed(y)) => fixed(x + y, at~)
     (Add, _, _) => self.push(Sum(a, b), ends=self.ends(a) && self.ends(b))
     (Subtract, _, _) =>
-      self.apply(Add, a, self.apply(Multiply, b, Fixed(-1.0), at~), at~)
+      self.apply(Add, a, {
+        value: self.apply(Multiply, b, { value: Fixed(-1.0), at, }),
+        at,
+      })
+    (Multiply, Fixed(x), Fixed(y)) => fixed(x * y, at~)
     (Multiply, _, _) =>
       self.push(Product(a, b), ends=self.ends(a) || self.ends(b))
-    (Divide, _, Fixed(y)) => self.apply(Multiply, a, finite(1.0 / y, at~), at~)
+    (Divide, _, Fixed(0.0)) => raise Mistake(at, "nothing can be divided by 0")
+    (Divide, Fixed(x), Fixed(y)) => fixed(x / y, at~)
+    (Divide, _, Fixed(y)) =>
+      self.apply(Multiply, a, { value: fixed(1.0 / y, at~), at, })
     (Divide, _, Moving(_)) =>
       raise Mistake(
         at, "a sound can only be divided by a number that stays the same",
@@ -264,9 +202,13 @@ fn Builder::apply(
 }
 
 ///|
-fn finite(value : Double, at~ : Int32) -> Value raise @mini.SourceProblem {
-  guard !value.is_nan() && !value.is_inf() else {
-    raise Mistake(at, "this gives no number, as a division by 0 does")
-  }
-  Fixed(value)
+/// Whether the engine, which plays `Float`, has this number.
+fn fits(number : Double) -> Bool {
+  Float::from_double(number).is_finite()
+}
+
+///|
+fn fixed(number : Double, at~ : Int32) -> Value raise @mini.SourceProblem {
+  guard fits(number) else { raise Mistake(at, "this number is too large") }
+  Fixed(number)
 }

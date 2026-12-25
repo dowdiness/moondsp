@@ -20,66 +20,77 @@ fn ready_params(name : String) -> Array[Param]? {
 fn Builder::ready(
   self : Builder,
   name : String,
-  values : Array[(Value, Int32)],
+  args : Array[Placed],
 ) -> Value raise @mini.SourceProblem {
-  match (name, values) {
+  match (name, args) {
     ("noise", _) => {
       // Two noises of one sound differ.
       self.noises += 1
       self.push(Noise(self.noises), ends=false)
     }
-    ("decay", [time]) => self.push(Decay(setting(time, Decay)), ends=true)
+    ("decay", [time]) =>
+      self.push(Decay(time.setting("time", Decay)), ends=true)
     ("adsr", [attack, decay, sustain, release]) =>
       self.push(
         Adsr(
-          attack=setting(attack, Attack),
-          decay=setting(decay, Decay),
-          sustain=setting(sustain, Sustain),
-          release=setting(release, Release),
+          attack=attack.setting("attack", Attack),
+          decay=decay.setting("decay", Decay),
+          sustain=sustain.setting("sustain", Sustain),
+          release=release.setting("release", Release),
         ),
         ends=true,
       )
-    (_, [(pitch, _), (bend, _)]) => {
+    (_, [pitch, bend]) => {
       let waveform : @moondsp.Waveform = match name {
         "sine" => Sine
         "saw" => Saw
         "square" => Square
         _ => Triangle
       }
-      self.push(Oscillator(waveform, pitch~, bend~), ends=false)
+      self.push(
+        Oscillator(waveform, pitch=pitch.value, bend=bend.value),
+        ends=false,
+      )
     }
-    (_, [(signal, _), (cutoff, _), q]) => {
+    (_, [signal, cutoff, q]) => {
       let mode : @moondsp.FilterMode = match name {
         "lowpass" => LowPass
         "highpass" => HighPass
         _ => BandPass
       }
       self.push(
-        Filter(mode, signal, cutoff~, q=setting(q, LowpassResonance)),
-        ends=self.ends(signal),
+        Filter(
+          mode,
+          signal.value,
+          cutoff=cutoff.value,
+          q=q.setting("q", LowpassResonance),
+        ),
+        ends=self.ends(signal.value),
       )
     }
-    _ => abort("'\{name}' has other params than \{values.length()}")
+    _ => abort("'\{name}' has other params than \{args.length()}")
   }
 }
 
 ///|
 /// A number that Mini would take for `control` too.
-fn setting(
-  value : (Value, Int32),
+fn Placed::setting(
+  self : Placed,
+  param : String,
   control : @moondsp.Control,
 ) -> Double raise @mini.SourceProblem {
-  let (value, at) = value
+  let { value, at, } = self
   guard value is Fixed(number) else {
-    raise Mistake(at, "this has to be a number that stays the same")
+    raise Mistake(at, "'\{param}' has to be a number that stays the same")
   }
   guard control.admits(number) else {
     raise Mistake(
       at,
       match control {
-        Sustain => "expected a level from 0 to 1, got \{number}"
-        LowpassResonance => "expected a q of at least 0.0001, got \{number}"
-        _ => "expected a time from 0 to 86400 seconds, got \{number}"
+        Sustain => "'\{param}' has to be from 0 to 1, not \{number}"
+        LowpassResonance =>
+          "'\{param}' has to be at least 0.0001, not \{number}"
+        _ => "'\{param}' has to be from 0 to 86400 seconds, not \{number}"
       },
     )
   }

@@ -37,6 +37,8 @@ fn plays_like(
   assert_true(expected.iter().any(y => y.abs() > 0.01), msg=written)
   let sounds = @instrument.read(written, @sounds.standard()).sounds
   let sound = sounds.catalog().find("it").unwrap()
+  // A five-note chord in both ears takes ten.
+  assert_eq(sounds.instrument(sound).voices(), 12)
   let got = run(sounds.instrument(sound))
   for i, y in got {
     guard y == expected[i] else {
@@ -152,6 +154,18 @@ test "names, processes and numbers say what they stand for" {
       a + a
     },
   )
+  plays_like(
+    "process at(level = -0.5) { output level * sine(220); } " +
+    it("(sine(note.pitch) - at()) * decay(200ms)"),
+    p => {
+      (p.sine(pitch(p)) + p.sine(220.0).gain(0.5)) *
+      p.decay(gate=p.gate(Gate), time=0.2)
+    },
+  )
+  plays_like(it("(sine(note.pitch) - sine(330)) * decay(200ms)"), p => {
+    (p.sine(pitch(p)) + p.sine(330.0).gain(-1.0)) *
+    p.decay(gate=p.gate(Gate), time=0.2)
+  })
   // The name of a param is not one of the instrument, and a process may take
   // the name of a ready part below its line.
   plays_like(
@@ -219,15 +233,21 @@ test "a mistake is reported at the word that makes it" {
     "process p(a = b) { output a; }",
     "process p(a, b, a) { output a; }",
     "process p() { output note.pitch; } " + it("p()"),
+    "process p(time = -1) { output decay(time); } " + it("p() * 1"),
+    "process p(time) { output decay(time); } " + it("p(2 * note.pitch)"),
+    "process p(a) { let b = a; output 1 / b; } " + it("p(1 - 1)"),
+    it("decay(1s) * \{"9".repeat(39)}"),
+    it("\{"9".repeat(20)} * \{"9".repeat(20)} * decay(1s)"),
+    it("decay(1s)").replace(old="}", new="// the end"),
     "process p() { output p(); } " + it("p()"),
     "process p() { output q(); } process q() { output 0; } " + it("p()"),
   ]
   inspect(
     written.map(mistake).join("\n"),
     content=(
-      #|this sound never stops; multiply it by 'decay(...)' or 'adsr(...)' | sine(note.pi
-      #|this sound never stops; multiply it by 'decay(...)' or 'adsr(...)' | 1 - decay(1s
-      #|this sound never stops; multiply it by 'decay(...)' or 'adsr(...)' | lowpass(nois
+      #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | sine(note.pi
+      #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | 1 - decay(1s
+      #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | lowpass(nois
       #|'level' is not defined above this line | level; }
       #|there is no 'chorus' above this line | chorus(1) * 
       #|'sine' needs 'pitch' | sine() * dec
@@ -235,11 +255,11 @@ test "a mistake is reported at the word that makes it" {
       #|a value without a name comes before the named ones | 2) * decay(1
       #|'pitch' is given twice | pitch: 2) * 
       #|'sine' has no 'tone' | tone: 1) * d
-      #|this has to be a number that stays the same | note.pitch);
-      #|expected a time from 0 to 86400 seconds, got -1 | -1s); }
-      #|expected a level from 0 to 1, got 6 | 60ms * 100, 
-      #|expected a q of at least 0.0001, got 0 | 0) * decay(1
-      #|this gives no number, as a division by 0 does | 0; }
+      #|'time' has to be a number that stays the same | note.pitch);
+      #|'time' has to be from 0 to 86400 seconds, not -1 | -1s); }
+      #|'sustain' has to be from 0 to 1, not 6 | 60ms * 100, 
+      #|'q' has to be at least 0.0001, not 0 | 0) * decay(1
+      #|nothing can be divided by 0 | 0; }
       #|a sound can only be divided by a number that stays the same | decay(2s); }
       #|unknown unit 'msec'; use 'hz', 's' or 'ms' | msec); }
       #|a note has 'pitch' and 'held', found 'gain' | gain; }
@@ -260,6 +280,12 @@ test "a mistake is reported at the word that makes it" {
       #|expected a number, found 'b' | b) { output 
       #|'p' has two params called 'a' | p(a, b, a) {
       #|a process cannot read a note; give it a param | note.pitch; 
+      #|'time' has to be from 0 to 86400 seconds, not -1 | p() * 1; }
+      #|'time' has to be a number that stays the same | 2 * note.pit
+      #|nothing can be divided by 0 | 1 - 1); }
+      #|this number is too large | 999999999999
+      #|this number is too large | 999999999999
+      #|expected '}', found the end of the text | 
       #|there is no 'p' above this line | p(); } instr
       #|there is no 'q' above this line | q(); } proce
     ),
@@ -267,43 +293,56 @@ test "a mistake is reported at the word that makes it" {
 }
 
 ///|
-test "a text that would take for ever is refused at once" {
+/// Processes that call the one above them `calls` times.
+fn tower(height : Int32, calls : Int32) -> String {
   let text = StringBuilder()
   text.write_string("process p0() { output noise(); } ")
-  for i in 1..<64 {
-    text.write_string("process p\{i}() { output p\{i - 1}() + p\{i - 1}(); } ")
+  for i in 1..<height {
+    let call = "p\{i - 1}()"
+    text.write_string(
+      "process p\{i}() { output \{Array::make(calls, call).join("+")}; } ",
+    )
   }
-  text.write_string(it("p63() * decay(1s)"))
+  text.write_string(it("p\{height - 1}() * decay(1s)"))
+  text.to_string()
+}
+
+///|
+test "a text that would take for ever or fill the stack is refused" {
+  let texts = [
+    tower(30, 2),
+    tower(200, 1),
+    it("(".repeat(8000)),
+    it("-".repeat(8000) + "1"),
+    it("decay(1s)" + " ".repeat(8192)),
+    // Together too much, though each of them is not.
+    tower(11, 2) + it("p10()*decay(1)").replace(old="it", new="other"),
+  ]
   inspect(
-    mistake(text.to_string()),
+    texts.map(mistake).join("\n"),
     content=(
-      #|this instrument has more than 4096 calculations with every process written out | p1() + p1();
-    ),
-  )
-  let deep = "(".repeat(100000)
-  inspect(
-    mistake(it(deep)),
-    content=(
+      #|the instruments have more than 4096 calculations with every process written out | noise(); } p
+      #|this is nested deeper than 128 with every process written out | p72(); } pro
       #|brackets are nested deeper than 128 | ((((((((((((
-    ),
-  )
-  inspect(
-    mistake(it("-".repeat(100000) + "1")),
-    content=(
       #|brackets are nested deeper than 128 | ------------
+      #|playback source exceeds 8192 characters
+      #|the instruments have more than 4096 calculations with every process written out | 1s); }instru
     ),
   )
+  // Long is not deep.
   inspect(
-    mistake(it("0" + "+1".repeat(100000))),
-    content=(
-      #|this instrument has more than 4096 calculations with every process written out | 0+1+1+1+1+1+
-    ),
+    mistake(it("(0" + "+1".repeat(4000) + ")*decay(1s)")),
+    content="accepted",
+  )
+  inspect(
+    mistake(it("(0" + "+noise()".repeat(1000) + ")*decay(1s)")),
+    content="accepted",
   )
 }
 
 ///|
 test "the score keeps its place, and a text without instruments is all score" {
-  let above = "process p() {\n output 1; } // é\ninstrument it {\n  output p() * decay(1s);\n}"
+  let above = "process p() {\n output 1; } // é🎹\ninstrument it {\n  output p() * decay(1s);\n}"
   let score = "\n// 音\nbpm(90); s(\"it bd\")"
   let document = @instrument.read(above + score, @sounds.standard())
   assert_eq(document.score.length(), (above + score).length())
