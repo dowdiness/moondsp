@@ -24,7 +24,7 @@ pub const WEIGHTED_SLOTS_TOTAL_LIMIT : Int32 = 256
 
 pub fn chord_notes(String, octave? : Int32) -> Array[Double]?
 
-pub fn continuous(@control.Control, (SignalTime) -> Double, period? : Period?) -> Pat[ControlMap]
+pub fn continuous(@control.Control, (SignalTime) -> Double, period? : Period) -> Pat[ControlMap]
 
 pub fn control(@control.Control, Double) -> Pat[ControlMap]
 

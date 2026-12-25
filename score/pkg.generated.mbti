@@ -198,7 +198,6 @@ pub(all) struct ScoreEvent {
   controls : @pattern.ControlMap
 }
 pub fn ScoreEvent::ScoreEvent(@sound.Note) -> Self
-pub impl @pattern.WithControls for ScoreEvent
 
 pub struct ScoreProgram {
   buses : ReadOnlyArray[SignalBus]

@@ -84,7 +84,7 @@ test "SourceAnchors propagates atom, signal, and binding without altering Conten
   anchors.attach_signal(modulated, signal_atom)
 
   let prog = ScoreProgram::compile_expr(modulated, anchors~)
-  let events = ScoreVM().events(prog, during=vm_span_cycles(0, 1))
+  let events = ScoreVM().events(prog, during=span_cycles(0, 1))
   assert_eq(events.length(), 3)
   for ev in events {
     assert_eq(ev.atom, Some(atom))
@@ -128,7 +128,7 @@ test "Degrade p>=1 silences all events and duplicate SetControl nodes preserve b
   )
   assert_eq(
     ScoreVM()
-    .events(ScoreProgram::compile_expr(degraded), during=vm_span_cycles(0, 1))
+    .events(ScoreProgram::compile_expr(degraded), during=span_cycles(0, 1))
     .length(),
     0,
   )
@@ -140,7 +140,7 @@ test "Degrade p>=1 silences all events and duplicate SetControl nodes preserve b
   )
   assert_eq(
     ScoreVM()
-    .events(ScoreProgram::compile_expr(stacked), during=vm_span_cycles(0, 1))
+    .events(ScoreProgram::compile_expr(stacked), during=span_cycles(0, 1))
     .length(),
     2,
   )

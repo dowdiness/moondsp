@@ -380,7 +380,7 @@ test "compile_steps refuses invalid step counts, off-grid, simultaneous, continu
   let cont_periodic = @pattern.continuous(
     @control.Gain,
     t => t.phase.to_double(),
-    period=Some(@pattern.Period::one()),
+    period=@pattern.Period::one(),
   )
   assert_true(cont_periodic.repeats_every_cycle())
   assert_eq(

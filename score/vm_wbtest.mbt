@@ -29,11 +29,6 @@ fn vm_ts(num : Int64, den : Int64) -> @pattern.TimeScale raise {
 }
 
 ///|
-fn vm_span_cycles(start : Int32, end : Int32) -> @time.Span {
-  @time.Span(@time.Rational::from_int(start), @time.Rational::from_int(end))
-}
-
-///|
 test "ScoreVM: SourceAnchors, Reference, and Song placement" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let atom = @identity.SourceAtomId::SourceAtomId(epoch, 10L)
@@ -63,7 +58,7 @@ test "ScoreVM: SourceAnchors, Reference, and Song placement" {
 
   let prog = ScoreProgram::compile_expr(modulated, anchors~)
   let vm = ScoreVM()
-  let events = vm.events(prog, during=vm_span_cycles(0, 1))
+  let events = vm.events(prog, during=span_cycles(0, 1))
   assert_eq(events.length(), 3)
   for ev in events {
     assert_eq(ev.atom, Some(atom))
@@ -96,12 +91,12 @@ test "ScoreVM: SourceAnchors, Reference, and Song placement" {
     duration=@time.Rational::from_int(4),
     repeat=true,
   )
-  let song_events = vm.events(song_prog, during=vm_span_cycles(0, 6))
+  let song_events = vm.events(song_prog, during=span_cycles(0, 6))
   // [0,2): 2 bd; [2,4): 2 cycles * rate 2 * 2 notes = 8 events; [4,6): repeated 2 bd => 12 events
   assert_eq(song_events.length(), 12)
-  assert_eq(song_events[0].whole, vm_span_cycles(0, 1))
-  assert_eq(song_events[10].whole, vm_span_cycles(4, 5))
-  assert_eq(song_events[11].whole, vm_span_cycles(5, 6))
+  assert_eq(song_events[0].whole, span_cycles(0, 1))
+  assert_eq(song_events[10].whole, span_cycles(4, 5))
+  assert_eq(song_events[11].whole, span_cycles(5, 6))
 }
 
 ///|
@@ -136,13 +131,13 @@ test "ScoreVM: EventBuffer reports truncation instead of silently dropping event
   let vm = ScoreVM()
 
   let small = EventBuffer(capacity=2)
-  vm.query(prog, during=vm_span_cycles(0, 1), into=small)
+  vm.query(prog, during=span_cycles(0, 1), into=small)
   assert_eq(small.length(), 2)
   assert_eq(small.capacity(), 2)
   assert_true(small.is_truncated())
 
   let enough = EventBuffer(capacity=8)
-  vm.query(prog, during=vm_span_cycles(0, 1), into=enough)
+  vm.query(prog, during=span_cycles(0, 1), into=enough)
   assert_eq(enough.length(), 4)
   assert_false(enough.is_truncated())
 }
@@ -160,11 +155,11 @@ test "ScoreVM: multi-cycle query and high Fast stay within O(depth) stack" {
   let prog = ScoreProgram::compile_expr(fast_seq)
   let vm = ScoreVM()
   let buf = EventBuffer(capacity=1024)
-  vm.query(prog, during=vm_span_cycles(0, 8), into=buf)
+  vm.query(prog, during=span_cycles(0, 8), into=buf)
   assert_eq(buf.length(), 1024)
   assert_false(buf.is_truncated())
 
-  let events = vm.events(prog, during=vm_span_cycles(0, 8))
+  let events = vm.events(prog, during=span_cycles(0, 8))
   assert_eq(events.length(), 1024)
 }
 

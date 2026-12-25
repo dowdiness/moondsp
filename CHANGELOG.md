@@ -18,7 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Removed `@song.Song::entries`, `@song.Song::entries_from`,
   `@song.SongEntry[O]`, and `@song.SongEventOrigin`. Use `@song.Song::compile`
   and `@song.Song::events` instead.
-- `@pattern.continuous` now accepts an optional `period? : Period?` parameter
+- **Breaking:** Removed `@pattern.WithControls` implementation for
+  `@score.ScoreEvent` (unused after `score/eval.mbt` removal).
+- `@pattern.continuous` now accepts an optional `period? : Period` parameter
   for declaring periodic continuous controls directly on `Pat[ControlMap]`.
 
 ### ScoreVM inspection and origin lookup

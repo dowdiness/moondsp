@@ -126,7 +126,7 @@ pub fn SignalTime::to_double(self : SignalTime) -> Double {
 pub fn continuous(
   key : @control.Control,
   f : (SignalTime) -> Double,
-  period~ : Period? = None,
+  period? : Period,
 ) -> Pat[ControlMap] {
   let repeat = match period {
     Some(p) => Repeat::every(p)
