@@ -5,9 +5,8 @@ fn length_line(rendering : Rendering) -> String {
 
 ///|
 test "the text and JSON reports say how much was played, why, and how long it rang" {
-  let bank = @bank.files()
   let reported = (text, cycles : Int32?, line, choice : Json) => {
-    let r = rendered(text, bank, cycles?)
+    let r = rendered(text, cycles?)
     let said = length_line(r)
     assert_true(said.has_prefix(line), msg=said)
     guard r.to_json(path="test.mini", wav=None)
@@ -60,16 +59,15 @@ test "the text and JSON reports say how much was played, why, and how long it ra
 
 ///|
 test "a chosen length starts with exactly what the same length requested gives" {
-  let bank = @bank.files()
   @qc.quick_check(
     @qc.forall(gen_pattern().zip(gen_bpm()), t => {
       let (pattern, bpm) = t
       let text = "bpm(\{bpm});\n\{pattern}"
-      let chosen = rendered(text, bank) catch { _ => return false }
+      let chosen = rendered(text) catch { _ => return false }
       guard chosen.extent.cycles() is { numerator, denominator: 1L, } else {
         return false
       }
-      let exact = rendered(text, bank, cycles=numerator.to_int()) catch {
+      let exact = rendered(text, cycles=numerator.to_int()) catch {
         _ => return false
       }
       let body = chosen.stats.level.frames - chosen.tail_frames
@@ -86,7 +84,6 @@ test "a pause between echoes is not the end" {
   // The echoes come 1.9 s apart, each about a third as loud as the last.
   let echoes = rendered(
     "bpm(120); delay(3.8, 3.8, 0.35, 0); s(\"bd\").delay(1)",
-    @bank.files(),
   )
   assert_false(echoes.cut_ringing)
   // The eighth echo, 15.2 s after the first note, is the last above -75 dB.
@@ -96,10 +93,7 @@ test "a pause between echoes is not the end" {
 
 ///|
 test "the sound stops ringing at an upper bound, and the report says so" {
-  let endless = rendered(
-    "bpm(120); delay(4, 4, 0.95, 0); s(\"bd\").delay(1)",
-    @bank.files(),
-  )
+  let endless = rendered("bpm(120); delay(4, 4, 0.95, 0); s(\"bd\").delay(1)")
   assert_true(endless.cut_ringing)
   assert_true(endless.tail_frames <= 60 * RATE)
   assert_true(endless.tail_frames > 58 * RATE)
@@ -116,20 +110,16 @@ test "a voice silenced for a while is not the end" {
   let text = hold => {
     "bpm(480); note(\"C4\").s(\"pad\").hold(\{hold}).gain(square.range(1, 0).slow(12))"
   }
-  let bank = @bank.files()
-  let gated = rendered(text(8), bank)
+  let gated = rendered(text(8))
   assert_false(gated.cut_ringing)
   assert_true(gated.tail_frames > 7 * RATE)
   // Held past the longest ring, it could still sound again.
-  assert_true(rendered(text(100), bank).cut_ringing)
+  assert_true(rendered(text(100)).cut_ringing)
 }
 
 ///|
 test "a voice that makes no sound is waited for, and leaves no silence behind" {
-  let silent = rendered(
-    "bpm(480); note(\"C4\").s(\"pad\").gain(0).hold(10)",
-    @bank.files(),
-  )
+  let silent = rendered("bpm(480); note(\"C4\").s(\"pad\").gain(0).hold(10)")
   assert_false(silent.cut_ringing)
   assert_eq((silent.stats.level.frames, silent.tail_frames), (RATE / 2, 0))
 }
@@ -137,19 +127,17 @@ test "a voice that makes no sound is waited for, and leaves no silence behind" {
 ///|
 test "the ring is judged by the score's own peak, so a quiet score keeps it" {
   let text = gain => "bpm(480); s(\"bd\").gain(\{gain}).room(0.5)"
-  let loud = rendered(text("0.1"), @bank.files())
-  let quiet = rendered(text("0.001"), @bank.files())
+  let loud = rendered(text("0.1"))
+  let quiet = rendered(text("0.001"))
   assert_true(loud.tail_frames > RATE / 10)
   assert_true((loud.tail_frames - quiet.tail_frames).abs() < RATE / 100)
 }
 
 ///|
 test "an excerpt does not blame a layer whose turn may still come" {
-  let bank = @bank.files()
   let warned = (first, second) => {
     let r = rendered(
       "bpm(480); let a = \{first}; let b = \{second}; a + b",
-      bank,
       layers=true,
     )
     (r.extent, silent_warnings(r).length())

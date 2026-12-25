@@ -55,14 +55,19 @@ test "converted length refusal retains the sample and the store diagnostic" {
 }
 
 ///|
+/// Decoded once: renders only read it, and decoding outlasts a short render.
+let factory_store : @lazy.Lazy[@moondsp.SampleStore] = @lazy.Lazy(() => {
+  try! sample_store(@bank.files())
+})
+
+///|
 fn rendered(
   text : String,
-  bank : Map[String, Bytes],
   cycles? : Int32,
   layers~ : Bool = false,
 ) -> Rendering raise {
   let cycles = cycles.map(n => Cycles(n))
-  let job = prepare(text, sample_store(bank), cycles?, layers~)
+  let job = prepare(text, factory_store.force(), cycles?, layers~)
   let performance = job.start()
   defer performance.stop()
   while performance.next_block() {
@@ -109,15 +114,14 @@ test "the ring never turns the next pass of a song into a silent layer warning" 
     #|let hat = s("hh").room(0.5);
     #|song(bpm(480), section("a", 1, kick), section("b", 1, hat),
     #|  part("first", "a"), part("next", "b")).repeat()
-  let bank = @bank.files()
-  let ring = rendered(source, bank, layers=true)
+  let ring = rendered(source, layers=true)
   assert_true(ring.tail_frames > 0)
   assert_eq(ring.stats.level.onsets, 2)
   assert_eq(ring.sections.map(section => section.part), ["first", "next"])
   assert_eq(ring.layers[0].silent.map(run => run.map(run => run.repetition)), [
     Some(1L),
   ])
-  let next = rendered(source, bank, cycles=3, layers=true)
+  let next = rendered(source, cycles=3, layers=true)
   assert_eq(next.layers[0].silent.map(run => run.map(run => run.repetition)), [
     Some(1L),
     Some(2L),
@@ -130,14 +134,12 @@ test "the ring keeps the compiled gate, controls and effects without ducking on 
     #|let lead = note("C4").slow(2).gate(0.8).release(0.05).pan(saw).duck(1).delay(0.6).room(0.3);
     #|let kick = s("bd").slow(2).gain(0);
     #|let both = lead + kick;
-  let bank = @bank.files()
   // The song has no next kick, so nothing can duck the sound it leaves.
   let once = rendered(
     "\{lead}song(bpm(480), section(\"a\", 2, both), part(\"p\", \"a\"))",
-    bank,
   )
-  let ring = rendered("bpm(480); \{lead}both", bank, layers=true)
-  let next = rendered("bpm(480); \{lead}both", bank, cycles=4)
+  let ring = rendered("bpm(480); \{lead}both", layers=true)
+  let next = rendered("bpm(480); \{lead}both", cycles=4)
   let body = 2 * RATE / 2 * 2
   assert_eq(ring.samples.length() - ring.tail_frames * 2, body)
   assert_true(ring.samples == once.samples)
@@ -165,14 +167,13 @@ fn gen_pattern() -> @cqc.Generator[String] {
 
 ///|
 test "prop: a pattern renders exactly its cycles at its tempo" {
-  let bank = @bank.files()
   let gen = gen_bpm().zip(
     gen_pattern().zip(@cqc.int_range(1, 3, inclusive=false)),
   )
   @qc.quick_check(
     @qc.forall(gen, t => {
       let (bpm, (pattern, cycles)) = t
-      let r = rendered("bpm(\{bpm});\n\{pattern}", bank, cycles~) catch {
+      let r = rendered("bpm(\{bpm});\n\{pattern}", cycles~) catch {
         _ => return false
       }
       let frames = cycles * 4 * 60 * RATE / bpm
@@ -187,15 +188,11 @@ test "prop: a pattern renders exactly its cycles at its tempo" {
 
 ///|
 test "prop: rendering more cycles only extends the same samples" {
-  let bank = @bank.files()
   @qc.quick_check(
     @qc.forall(gen_pattern().zip(gen_bpm()), t => {
       let (pattern, bpm) = t
       let text = "bpm(\{bpm});\n\{pattern}"
-      let (short, long) = (
-        rendered(text, bank, cycles=1),
-        rendered(text, bank, cycles=2),
-      ) catch {
+      let (short, long) = (rendered(text, cycles=1), rendered(text, cycles=2)) catch {
         _ => return false
       }
       short.samples.length() * 2 == long.samples.length() &&
@@ -207,10 +204,9 @@ test "prop: rendering more cycles only extends the same samples" {
 
 ///|
 test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
-  let bank = @bank.files()
   @qc.quick_check(
     @qc.forall(gen_pattern(), pattern => {
-      let r = rendered("bpm(240);\n\{pattern}", bank, cycles=1) catch {
+      let r = rendered("bpm(240);\n\{pattern}", cycles=1) catch {
         _ => return false
       }
       let pcm = r.samples
@@ -265,11 +261,10 @@ fn gen_song() -> @cqc.Generator[(String, Array[(String, Int32)])] {
 
 ///|
 test "prop: a song's sections are its parts in order, tiling the song up to the tail" {
-  let bank = @bank.files()
   @qc.quick_check(
     @qc.forall(gen_song(), t => {
       let (text, expected) = t
-      let r = rendered(text, bank) catch { _ => return false }
+      let r = rendered(text) catch { _ => return false }
       let cycle = RATE
       let mut start = 0
       let tiled = r.sections.length() == expected.length() &&
@@ -322,7 +317,6 @@ test "a refused score is not rendered, and carries check's refusal" {
 
 ///|
 test "prop: onsets count every note played, each chord tone once" {
-  let bank = @bank.files()
   let gen = @cqc.int_range(1, 8, inclusive=false).zip(
     @cqc.int_range(1, 3, inclusive=false).zip(@cqc.elements([false, true])),
   )
@@ -334,7 +328,7 @@ test "prop: onsets count every note played, each chord tone once" {
       } else {
         ("bpm(240);\ns(\"bd*\{n}\")", 1)
       }
-      let r = rendered(text, bank, cycles~) catch { _ => return false }
+      let r = rendered(text, cycles~) catch { _ => return false }
       r.stats.level.onsets == n * cycles * per_event &&
       (r.stats.level.notes_per_second(RATE) -
       (n * cycles * per_event).to_double() / cycles.to_double()).abs() <
@@ -374,11 +368,10 @@ test "prop: a render needs every recorded sample, and names a missing one" {
 
 ///|
 test "prop: cycles that cut a song short keep only the parts begun, cut at the end" {
-  let bank = @bank.files()
   @qc.quick_check(
     @qc.forall(gen_song().zip(@cqc.int_range(1, 4, inclusive=false)), t => {
       let ((text, expected), cycles) = t
-      let r = rendered(text, bank, cycles~) catch { _ => return false }
+      let r = rendered(text, cycles~) catch { _ => return false }
       let cycle = RATE
       let end = cycles * cycle
       let mut start = 0
@@ -412,7 +405,7 @@ test "cutting a song short skips out-of-range parts without truncating declarati
     #|  part("boundary", "a", 1),
     #|  part("early", "a", 0)
     #|)
-  let r = rendered(source, @bank.files(), cycles=1, layers=true)
+  let r = rendered(source, cycles=1, layers=true)
   let end = RATE / 2
   assert_eq(r.sections.map(s => (s.part, s.start, s.end)), [
     ("middle", end / 2, end),
@@ -493,10 +486,9 @@ fn OversizedSectionClampCase::source(
 
 ///|
 test "section end past Int32::max_value or transport horizon clamps cleanly" {
-  let bank = @bank.files()
   @cqc.check(
     (c : OversizedSectionClampCase) => {
-      let r = rendered(c.source(), bank, cycles=c.render_cycles.0)
+      let r = rendered(c.source(), cycles=c.render_cycles.0)
       let expected_frames = RATE * c.render_cycles.0
       assert_eq(r.stats.level.frames, expected_frames)
       assert_eq(r.sections.length(), 1)
@@ -521,7 +513,7 @@ test "section end past Int32::max_value or transport horizon clamps cleanly" {
 ///|
 test "oversized render duration is rejected before rendering layers" {
   let source = "bpm(480); let hit = s(\"bd\"); hit"
-  try rendered(source, @bank.files(), cycles=1000000, layers=true) catch {
+  try rendered(source, cycles=1000000, layers=true) catch {
     TooLong => ()
     error => fail("expected TooLong, got \{error}")
   } noraise {
@@ -531,7 +523,6 @@ test "oversized render duration is rejected before rendering layers" {
 
 ///|
 test "prop: layer reports match independent solo songs without changing the mix" {
-  let bank = @bank.files()
   @qc.quick_check_fn_error(
     (seed : UInt32) => {
       let hits = 1 + (seed % 4).reinterpret_as_int()
@@ -547,8 +538,8 @@ test "prop: layer reports match independent solo songs without changing the mix"
             "stack(beat.gain(0.25),beat.gain(0.125))",
             "stack(kick,muted,\{extra})",
           )
-        let report = rendered(mix, bank, cycles=2, layers=true)
-        let plain = rendered(mix, bank, cycles=2)
+        let report = rendered(mix, cycles=2, layers=true)
+        let plain = rendered(mix, cycles=2)
         assert_eq(report.samples, plain.samples)
         @debug.assert_eq(report.stats, plain.stats)
         @debug.assert_eq(report.sections, plain.sections)
@@ -566,7 +557,7 @@ test "prop: layer reports match independent solo songs without changing the mix"
         assert_eq(report.layers.length(), solos.length())
         for i, solo in solos {
           let (name, source) = solo
-          let expected = rendered(source, bank, cycles=2)
+          let expected = rendered(source, cycles=2)
           let layer = report.layers[i]
           assert_eq(layer.name(), name)
           assert_layer(layer, expected)
@@ -579,7 +570,6 @@ test "prop: layer reports match independent solo songs without changing the mix"
 
 ///|
 test "render with layers reports group let declarations and active-part layer density in text" {
-  let bank = @bank.files()
   let source =
     #|// let ignored = s("bd");
     #|let kick = s("bd ~ sd ~").gain(0.5);
@@ -593,7 +583,7 @@ test "render with layers reports group let declarations and active-part layer de
     #|  part("p1", "a"),
     #|  part("p2", "b")
     #|)
-  let r = rendered(source, bank, layers=true)
+  let r = rendered(source, layers=true)
   assert_eq(r.layers.map(l => l.name()), ["kick", "hats", "beat", "keys"])
   let beat = r.layers[2]
   let keys = r.layers[3]
@@ -633,7 +623,7 @@ test "layer warnings distinguish silent uses from unused lets and an audible tai
     #|  section("later", 1, unused),
     #|  part("intro", "a"), part("quiet", "b"), part("outside", "later", 1)
     #|)
-  let r = rendered(source, @bank.files(), cycles=1, layers=true)
+  let r = rendered(source, cycles=1, layers=true)
   let ring = r.layers[0].sections[1]
   assert_eq(ring.onsets, 0)
   assert_true(ring.peak > SILENCE)
@@ -723,7 +713,7 @@ test "the table and warnings use the same identity for otherwise identical parts
     #|  part_id("left", "shared", "a", 0),
     #|  part_id("right", "shared", "a", 0)
     #|)
-  let r = rendered(source, @bank.files(), layers=true)
+  let r = rendered(source, layers=true)
   guard r.to_json(path="test.mini", wav=None)
     is { "sections": Array(sections), "warnings": Array(warnings), .. } else {
     fail("expected table rows and warnings in JSON")
@@ -749,7 +739,7 @@ test "warnings isolate overlapping and repeated parts by ID, not table window" {
     #|  part_id("muted-id", "shared", "muted", 0),
     #|  part("tail", "after", 1/4)
     #|).repeat()
-  let r = rendered(source, @bank.files(), cycles=1, layers=true)
+  let r = rendered(source, cycles=1, layers=true)
   // The volume table still includes the overlapping part and the prior tail.
   let layer = r.layers[0]
   assert_eq(layer.sections[0], layer.sections[1])
@@ -814,10 +804,9 @@ test "standalone layer warnings include references in later overlay lines" {
     #|let unused = s("~");
     #|s("hh")
     #|$: muted
-  let bank = @bank.files()
-  let with_layers = rendered(source, bank, cycles=1, layers=true)
+  let with_layers = rendered(source, cycles=1, layers=true)
   assert_eq(with_layers.layers.map(layer => layer.name()), ["muted", "(rest)"])
-  let plain = rendered(source, bank, cycles=1)
+  let plain = rendered(source, cycles=1)
   guard with_layers.to_json(path="test.mini", wav=None)
     is { "warnings": Array(warnings), .. } else {
     fail("expected a warning for the muted layer")
@@ -842,12 +831,10 @@ test "a layer keeps only its reference route, with enclosing transforms and repe
     #|let hit = s("~ bd");
     #|let local = hit.slow(2);
     #|let group = stack(local, s("hh").slow(3)).gain(0.25).pan(-1);
-  let bank = @bank.files()
   let mix = rendered(
     source +
     "\n" +
     arrangement.replace(old="BODY", new="stack(group, hit.fast(2).pan(1))"),
-    bank,
     cycles=8,
     layers=true,
   )
@@ -856,7 +843,6 @@ test "a layer keeps only its reference route, with enclosing transforms and repe
       old="BODY",
       new="s(\"~ bd\").slow(2).gain(0.25).pan(-1)",
     ),
-    bank,
     cycles=8,
   )
   guard mix.layers.iter().find_first(layer => layer.name() == "local")
@@ -869,9 +855,8 @@ test "a layer keeps only its reference route, with enclosing transforms and repe
 
 ///|
 test "rendering a sample with .delay() adds stereo delay tail energy" {
-  let bank = @bank.files()
-  let dry = rendered("s(\"ping\").slow(8)", bank, cycles=2)
-  let wet = rendered("s(\"ping\").slow(8).delay(0.8)", bank, cycles=2)
+  let dry = rendered("s(\"ping\").slow(8)", cycles=2)
+  let wet = rendered("s(\"ping\").slow(8).delay(0.8)", cycles=2)
   assert_eq(dry.samples.length(), wet.samples.length())
   let mut diff_energy = 0.0
   for i in 0..<dry.samples.length() {
@@ -883,15 +868,12 @@ test "rendering a sample with .delay() adds stereo delay tail energy" {
 
 ///|
 test "top-level delay() declaration shapes shared stereo delay tail energy" {
-  let bank = @bank.files()
   let short_dark = rendered(
     "delay(0.5, 0.5, 0.1, 0.85); s(\"ping\").slow(8).delay(0.8)",
-    bank,
     cycles=2,
   )
   let long_bright = rendered(
     "delay(0.5, 0.5, 0.8, 0.1); s(\"ping\").slow(8).delay(0.8)",
-    bank,
     cycles=2,
   )
   let mut energy_short = 0.0

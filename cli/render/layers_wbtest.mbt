@@ -28,9 +28,8 @@ fn gen_whole_layer() -> @cqc.Generator[String] {
 
 ///|
 test "prop: a layer around the whole of a dry song measures what the mix does" {
-  let bank = @bank.files()
   let measures_the_mix = (source : String) => {
-    let render = rendered(source, bank, layers=true)
+    let render = rendered(source, layers=true)
     assert_eq(render.layers.length(), 1)
     assert_layer(render.layers[0], render)
   }
@@ -55,7 +54,6 @@ test "a score may have any number of layers" {
   let parts = indices.map(i => "part(\"p\{i}\",\"s\{i}\")").join(",")
   let render = rendered(
     "\{lets}song(bpm(480),\{sections},\{parts})",
-    @bank.files(),
     layers=true,
   )
   assert_eq(render.layers.length(), count)
@@ -74,7 +72,6 @@ test "a score may have any number of layers" {
 test "sounds outside every let are warned about like any layer" {
   let render = rendered(
     "let hat = s(\"hh\"); song(section(\"a\", 1, stack(hat, s(\"bd\").gain(0))), part(\"p\", \"a\"))",
-    @bank.files(),
     layers=true,
   )
   assert_eq(render.layers.map(Layer::name), ["hat", "(rest)"])
@@ -85,14 +82,8 @@ test "sounds outside every let are warned about like any layer" {
 
 ///|
 test "a layer is silent below -75 dBFS, however quiet the rest of the score" {
-  let bank = @bank.files()
   let with_gain = (gain : String) => {
-    rendered(
-      "let kick = s(\"bd\").gain(\{gain}); kick",
-      bank,
-      cycles=1,
-      layers=true,
-    )
+    rendered("let kick = s(\"bd\").gain(\{gain}); kick", cycles=1, layers=true)
   }
   let quiet = with_gain("0.0001")
   let peak = dbfs(quiet.layers[0].level.peak * 1000.0).unwrap() - 60.0
@@ -112,7 +103,6 @@ test "a note is heard for as long as it sounds, past the part that started it" {
       #|song(bpm(120), section("a", 1, swell), section("b", 3, s("bd")),
       #|  part("first", "a"), part("second", "b"))
     ),
-    @bank.files(),
     layers=true,
   )
   let swell = render.layers[0]
@@ -124,11 +114,9 @@ test "a note is heard for as long as it sounds, past the part that started it" {
 
 ///|
 test "layer levels include ducking, but not the reverb, the delay or the master" {
-  let bank = @bank.files()
   let bass = (header : String, controls : String, kick : String) => {
     let render = rendered(
       "bpm(120);\{header}let bass = note(\"C2\").s(\"bass\")\{controls}; let kick = \{kick}; stack(bass, kick)",
-      bank,
       cycles=1,
       layers=true,
     )
@@ -154,7 +142,6 @@ test "sends are weighted by the energy of the notes, and absent without any" {
       #|let muted = s("bd").gain(0).room(0.5);
       #|stack(even, muted)
     ),
-    @bank.files(),
     cycles=1,
     layers=true,
   )
@@ -183,7 +170,6 @@ test "sends are weighted by the energy of the notes, and absent without any" {
 
 ///|
 test "a let inside itself twice, or stolen from, counts only its own notes" {
-  let bank = @bank.files()
   let render = rendered(
     (
       #|bpm(240);
@@ -192,7 +178,6 @@ test "a let inside itself twice, or stolen from, counts only its own notes" {
       #|let both = stack(left, right, left.gain(0));
       #|both
     ),
-    bank,
     cycles=4,
     layers=true,
   )
