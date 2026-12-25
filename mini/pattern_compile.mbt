@@ -228,6 +228,8 @@ fn build_pattern_expr_graph(
         record_frame(literal, syntax.content)
         literal
       }
+      Stack([]) => @score.PatternExpr(Combine(Silence))
+      Stack([only]) => lower(only, delta)
       Stack(children) =>
         @score.PatternExpr(
           Combine(

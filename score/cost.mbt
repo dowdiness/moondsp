@@ -10,6 +10,7 @@ fn structure_node_cost(
   match structure {
     Silence => @pattern.NodeCost::silent()
     Sequence(items) => @pattern.NodeCost::sequenced(items.iter().collect())
+    Stack([only]) => only
     Stack(items) =>
       @pattern.NodeCost::stacked(
         @pattern.shift_sibling_costs(items.iter().collect()),
@@ -39,6 +40,7 @@ fn structure_signal_cost(
   match structure {
     Silence => @pattern.SignalCost::leaf()
     Sequence(items) => @pattern.SignalCost::sequenced(items.iter().collect())
+    Stack([only]) => only
     Stack(items) => @pattern.SignalCost::stacked(items.iter().collect())
     Weighted(slots) =>
       @pattern.SignalCost::weighted(slots.members(), slots.weights())
@@ -83,6 +85,15 @@ fn control_tree_signal_cost(
 }
 
 ///|
+fn[A] is_single_leaf_tree(tree : PatternTree[A]) -> Bool {
+  match tree {
+    Leaf(_) => true
+    Combine(Stack([only])) => is_single_leaf_tree(only)
+    _ => false
+  }
+}
+
+///|
 fn[A] atom_tree_node_cost(tree : PatternTree[A]) -> @pattern.NodeCost {
   tree.fold(combine=structure_node_cost, leaf=_ => {
     @pattern.NodeCost::pure().layers(1)
@@ -115,10 +126,10 @@ fn expr_node_cost_table(
         (base_panned + changed_panned).layers(2)
       }
       Instruments(base, voices) =>
-        match voices {
-          Leaf(_) => eval(base).layers(1)
-          Combine(_) =>
-            eval(base).merged_at_onset(atom_tree_node_cost(voices).layers(2))
+        if is_single_leaf_tree(voices) {
+          eval(base).layers(1)
+        } else {
+          eval(base).merged_at_onset(atom_tree_node_cost(voices).layers(2))
         }
       Slice(base, indices, _) =>
         eval(base).retriggered_by(atom_tree_node_cost(indices).layers(1))
@@ -143,6 +154,7 @@ fn PatternExpr::is_delegatable_wrapper(self : PatternExpr) -> Bool {
   while true {
     match cursor.kind {
       Reference(_, _, ..) => return at_root
+      Combine(Stack([only])) => cursor = only
       Combine(Stack(_)) => return true
       SetControl(child, _, _)
       | ModulateControl(child, _, _)
@@ -248,14 +260,13 @@ pub fn PatternExpr::cost_shares(
         walk(child, w, delegate).map_costs(cost => cost.merged_control(signal))
       }
       Instruments(child, voices) =>
-        match voices {
-          Leaf(_) => walk(child, w, delegate).layers(1)
-          Combine(_) => {
-            let voice_cost = atom_tree_node_cost(voices).layers(2)
-            walk(child, w, delegate).map_costs(cost => {
-              cost.merged_at_onset(voice_cost)
-            })
-          }
+        if is_single_leaf_tree(voices) {
+          walk(child, w, delegate).layers(1)
+        } else {
+          let voice_cost = atom_tree_node_cost(voices).layers(2)
+          walk(child, w, delegate).map_costs(cost => {
+            cost.merged_at_onset(voice_cost)
+          })
         }
       Slice(child, indices, _) => {
         let trigger = atom_tree_node_cost(indices).layers(1)
@@ -386,6 +397,7 @@ pub fn PatternExpr::cost_shares(
           None => @pattern.CostShares::empty()
         }
       }
+      Combine(Stack([only])) => walk(only, w, delegate)
       Combine(Stack(children)) => {
         let id = stack_node_id(expr)
         let shifts = expr_shift_flags(children[:], memo)

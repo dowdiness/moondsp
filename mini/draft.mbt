@@ -558,7 +558,7 @@ fn[O] ParsedSource::lower(
 }
 
 ///|
-/// The parser rejects every source it cannot lower, so a lowering failure is
+/// Admission checks every source before lowering, so a lowering failure is
 /// a compiler bug.
 fn lowering(error : @pattern.PatternDocError) -> SourceProblem {
   let message = match error {
@@ -688,9 +688,9 @@ fn draft_parse(
 ///|
 /// What `parse` means for the player with `query_window`, if one is known:
 /// every problem the author can cause, decided while editing so that preparing
-/// playback never finds a new one. Exact lowering is not repeated here: the
-/// parser already rejects every source it cannot lower, so a failure there is
-/// a compiler bug.
+/// playback never finds a new one. Exact lowering is not repeated here:
+/// admission checks cost, construction limits, and loopability directly on
+/// `PatternExpr`, so a lowering failure later is a compiler bug.
 fn draft_analysis(
   parse : DraftParse,
   at : DraftVersion,

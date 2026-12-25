@@ -185,3 +185,40 @@ test "PatternExpr::query_cost and cost_shares match PatternDoc across combinator
   assert_query_cost_parity(mix, widths, label="mix_refs")
   assert_cost_shares_parity(mix, 1.0 / 90.0, label="mix_refs")
 }
+
+///|
+test "PatternExpr::query_cost and cost_shares fold single-element Stack in expr, voices, and controls" {
+  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let ref_id = @identity.PatternNodeId::from_string("single_stack_ref")
+  let wrapped_expr = PatternExpr(Combine(Stack([bd])))
+  let wrapped_ref = PatternExpr(
+    Combine(Stack([PatternExpr(Reference(ref_id, bd, label=Some("a")))])),
+  )
+  let wrapped_voice = PatternExpr(
+    Instruments(bd, Combine(Stack([Leaf(@sound.default_sound)]))),
+  )
+  let wrapped_ctrl = PatternExpr(
+    ModulateControl(
+      bd,
+      Combine(
+        Stack([
+          Leaf(
+            Signal(Sine, low=200.0, high=900.0, rate=@pattern.TimeScale::unit()),
+          ),
+        ]),
+      ),
+      Common(Gain),
+    ),
+  )
+  for
+    pair in [
+      ("wrapped_expr", wrapped_expr),
+      ("wrapped_ref", wrapped_ref),
+      ("wrapped_voice", wrapped_voice),
+      ("wrapped_ctrl", wrapped_ctrl),
+    ] {
+    assert_query_cost_parity(pair.1, [0.0, 0.125, 1.0], label=pair.0)
+    assert_cost_shares_parity(pair.1, 0.125, label=pair.0)
+    assert_cost_shares_parity(pair.1, 1.0, label=pair.0)
+  }
+}

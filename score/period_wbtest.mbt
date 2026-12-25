@@ -257,3 +257,42 @@ test "PatternExpr::can_loop matches PatternSnapshot::can_loop including MAX_PERI
     assert_can_loop_parity(expr)
   }
 }
+
+///|
+test "PatternExpr::can_loop memoizes shared Stack DAGs without exponential blowup" {
+  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let mut node = bd
+  for _ in 0..<24 {
+    node = PatternExpr(Combine(Stack([node, node])))
+  }
+  assert_true(node.can_loop())
+}
+
+///|
+test "PatternExpr::can_loop applies transforms per Stack layer and matches silent sequence rules" {
+  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let silent = PatternExpr(Combine(Silence))
+  let slow_33 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(33)))),
+  )
+  let slow_37 = PatternExpr(
+    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(37)))),
+  )
+  let coprime = PatternExpr(Combine(Stack([slow_33, slow_37])))
+  assert_true(PatternExpr(Combine(Reverse(coprime))).can_loop())
+  assert_true(
+    PatternExpr(
+      Combine(Slow(coprime, @pattern.TimeScale(@time.Rational::from_int(2)))),
+    ).can_loop(),
+  )
+  assert_true(
+    PatternExpr(Combine(Iter(coprime, @time.CycleCount(4)))).can_loop(),
+  )
+  let silent_seq = PatternExpr(Combine(Sequence([silent, silent])))
+  let slow_silent_seq = PatternExpr(
+    Combine(
+      Slow(silent_seq, @pattern.TimeScale(@time.Rational::from_int(1025))),
+    ),
+  )
+  assert_false(PatternExpr(Combine(Stack([bd, slow_silent_seq]))).can_loop())
+}
