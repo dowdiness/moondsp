@@ -6,59 +6,127 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  NEW_MOON_MOD: '0'
+
 jobs:
-  test:
+  check:
+    name: check
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [js, wasm-gc, native]
-    env:
-      NEW_MOON_MOD: '0'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-moonbit
+      - name: Check all targets without warnings
+        run: moon check --target all --deny-warn
+
+  allocations:
+    name: allocations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - name: Set up MoonBit
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc2+ca74ebe6d
-          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Fetch dependencies
-        run: moon update
-      - name: Check all targets without warnings
-        if: matrix.target == 'js'
-        run: moon check --target all --deny-warn
-      - name: Run full test suite
-        run: moon test --target ${{ matrix.target }}
-      - name: Compare compiled scores with the shipped Mini examples
-        run: bash scripts/score_admission/check-examples.sh --target ${{ matrix.target }}
-      - name: Run the command line's cram tests
-        if: matrix.target == 'native'
-        run: moon cram test tests/cram
-      - name: Check sample exports, playback and reopening
-        if: matrix.target == 'native'
-        run: |
-          NEW_MOON_MOD=0 moon build --target native --release cmd/main
-          python3 scripts/check-render-endings.py _build/native/release/build/cmd/main/main.exe
-          scripts/check-local-samples.py _build/native/release/build/cmd/main/main.exe
-          python3 scripts/check-stereo-samples.py _build/native/release/build/cmd/main/main.exe "$RUNNER_TEMP/stereo"
-      - name: Check a score with the wasm command line
-        if: matrix.target == 'native'
-        run: moon run cmd/main --target wasm -- check examples/kalimba-garden.mini
-      - name: Render a score with the wasm command line
-        if: matrix.target == 'native'
-        run: moon run cmd/main --target wasm --release -- render --out song.wav tests/cram/fixtures/two-layers.mini
-      - name: Set up Node for the allocation check
-        if: matrix.target == 'wasm-gc'
-        uses: actions/setup-node@v4
-        with:
           node-version: '26'
+      - uses: ./.github/actions/setup-moonbit
       - name: Check that rendering does not allocate
-        if: matrix.target == 'wasm-gc'
         run: |
           scripts/check-render-allocations.sh
           scripts/score_admission/check-boundary.sh
           scripts/score_admission/check-kernel.sh
           scripts/score_admission/check-arena.sh
+
+  test:
+    name: test (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: js
+            shard: 1
+            shards: 2
+            label: js 1/2
+          - target: js
+            shard: 2
+            shards: 2
+            label: js 2/2
+          - target: wasm-gc
+            shard: 1
+            shards: 1
+            label: wasm-gc
+          - target: native
+            shard: 1
+            shards: 3
+            label: native 1/3
+            mode: --release
+          - target: native
+            shard: 2
+            shards: 3
+            label: native 2/3
+            mode: --release
+          - target: native
+            shard: 3
+            shards: 3
+            label: native 3/3
+            mode: --release
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        if: matrix.target == 'js'
+        with:
+          node-version: '22'
+      - uses: hendrikmuhs/ccache-action@v1.2
+        if: matrix.target == 'native'
+        with:
+          key: moon-ccache-native-test-${{ matrix.shard }}
+      - uses: ./.github/actions/setup-moonbit
+      - name: Run test suite
+        env:
+          MOON_SEPARATE_COMPILATION: ${{ matrix.target == 'native' && '1' || '' }}
+          MOON_CC_WRAPPER: ${{ matrix.target == 'native' && format('{0}/scripts/ci-moon-cc-wrapper.sh', github.workspace) || '' }}
+        run: |
+          python3 scripts/ci-moon-test-shard.py \
+            --target ${{ matrix.target }} \
+            --shard ${{ matrix.shard }} \
+            --shards ${{ matrix.shards }} \
+            ${{ matrix.mode }}
+      - name: Compare compiled scores with the shipped Mini examples
+        if: matrix.shard == 1
+        run: bash scripts/score_admission/check-examples.sh --target ${{ matrix.target }}
+
+  native-cli:
+    name: native-cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MOON_SEPARATE_COMPILATION: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: moon-ccache-native-cli
+      - uses: ./.github/actions/setup-moonbit
+      - name: Build native release CLI
+        env:
+          MOON_CC_WRAPPER: ${{ github.workspace }}/scripts/ci-moon-cc-wrapper.sh
+        run: moon build --target native --release cmd/main
+      - name: Run the command line's cram tests
+        env:
+          MOON_CC_WRAPPER: ${{ github.workspace }}/scripts/ci-moon-cc-wrapper.sh
+        run: moon cram test --release tests/cram
+      - name: Check sample exports, playback and reopening
+        run: |
+          python3 scripts/check-render-endings.py _build/native/release/build/cmd/main/main.exe
+          scripts/check-local-samples.py _build/native/release/build/cmd/main/main.exe
+          python3 scripts/check-stereo-samples.py _build/native/release/build/cmd/main/main.exe "$RUNNER_TEMP/stereo"
+      - name: Check a score with the wasm command line
+        run: moon run cmd/main --target wasm -- check examples/kalimba-garden.mini
+      - name: Render a score with the wasm command line
+        run: moon run cmd/main --target wasm --release -- render --out song.wav tests/cram/fixtures/two-layers.mini
