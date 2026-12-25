@@ -57,7 +57,12 @@ pub fn CutoffFrequency::nearest_hz(
 const MIN_Q : Double = 0.0001
 
 ///|
-/// A filter resonance: finite and at least 0.0001. It is held as its
+/// The greatest resonance. A filter fades by less each sample the higher it is,
+/// and soon by less than `Float` rounds: at 100,000 a 20 Hz filter grows.
+const MAX_Q : Double = 1000.0
+
+///|
+/// A filter resonance, from 0.0001 to 1000. It is held as its
 /// reciprocal, the damping.
 #valtype
 pub struct QFactor {
@@ -81,5 +86,5 @@ pub fn QFactor::assume_valid(q : Double) -> QFactor {
 ///|
 /// Whether `QFactor(q)` accepts `q`.
 pub fn QFactor::is_valid(q : Double) -> Bool {
-  is_finite(q) && q >= MIN_Q
+  q >= MIN_Q && q <= MAX_Q
 }

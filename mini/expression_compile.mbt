@@ -72,9 +72,9 @@ fn control_domain_message(key : @control.Control) -> String {
     LowpassCutoff => "lpf() expects a finite frequency above 0"
     HighpassCutoff => "hpf() expects a finite frequency above 0"
     LowpassResonance =>
-      "lpf() expects a finite resonance of at least \{@control.MIN_RESONANCE}"
+      "lpf() expects a resonance between \{@control.MIN_RESONANCE} and \{@control.MAX_RESONANCE}"
     HighpassResonance =>
-      "hpf() expects a finite resonance of at least \{@control.MIN_RESONANCE}"
+      "hpf() expects a resonance between \{@control.MIN_RESONANCE} and \{@control.MAX_RESONANCE}"
     Note | Gain | Pan | Speed | SampleNumber =>
       "\{key}() expects a finite number"
     LoopCycles => "loopAt() expects a positive number of cycles"
