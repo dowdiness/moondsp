@@ -17,8 +17,7 @@ priv struct MiniSources {
 fn MiniSources::MiniSources(
   catalog : @sound.Catalog,
   origins : SourceMap?,
-  expressions : Array[ResolvedMiniExpr],
-  text : String,
+  parser : Parser,
   graph : LoweredGraph,
   body : PlayBody[ExprId],
   outline : Array[PartOutline],
@@ -28,7 +27,7 @@ fn MiniSources::MiniSources(
   match body {
     Pattern(id) => {
       roots[None] = graph.nodes[id.0]
-      branches[None] = written_branches(expressions, id, text)
+      branches[None] = written_branches(parser, id)
     }
     Arrangement(song, _) =>
       for i, part in song.occurrences() {
@@ -37,7 +36,7 @@ fn MiniSources::MiniSources(
         let section = Some(outline[i].section)
         roots[section] = graph.nodes[id.0]
         if !branches.contains(section) {
-          branches[section] = written_branches(expressions, id, text)
+          branches[section] = written_branches(parser, id)
         }
       }
   }
@@ -123,23 +122,17 @@ fn outermost_stack(
 
 ///|
 /// The branches of the outermost stack in `root`, or `root` itself.
-fn written_branches(
-  expressions : Array[ResolvedMiniExpr],
-  root : ExprId,
-  text : String,
-) -> Array[Branch] {
+fn written_branches(parser : Parser, root : ExprId) -> Array[Branch] {
+  let { input: text, expressions, harmonies, .. } = parser
   let branches = outermost_stack(expressions, root).unwrap_or([root])
   branches.map(id => {
-    let { span, node, .. } = expressions[id.0]
-    {
-      span,
-      text,
-      definition: if node is Reference(name, _) {
-        Some(name)
-      } else {
-        None
-      },
+    let { span: named, node, .. } = expressions[id.0]
+    let span = harmonies.get(id).unwrap_or(named)
+    let definition = match node {
+      Reference(name, _) if span.end == named.end => Some(name)
+      _ => None
     }
+    { span, text, definition, }
   })
 }
 
@@ -167,7 +160,7 @@ fn excerpt(code : StringView) -> String {
 
 ///|
 /// Branch `index`, from 1, of the stack that a cost was found in. The rest of a
-/// text, such as a stack inside a sequence, has no branch of its own.
+/// text, such as a stack inside a sequence, has no name of its own.
 fn ScoreInfo::branch_source(
   self : ScoreInfo,
   section? : String,
@@ -188,7 +181,7 @@ fn ScoreInfo::branch_source(
             ),
           )
         }
-        _ => section.map(name => Section(name~))
+        _ => None
       }
   }
 }
@@ -204,8 +197,8 @@ priv enum LayerScope {
 ///|
 /// A part of the score that the author can hear and change on its own: a used
 /// `let`, wherever it is used, or a branch of a pattern's stack, such as a `$:`
-/// line, with the `let`s it uses. So layers overlap. The one without a place holds a song's notes outside
-/// every `let`.
+/// line, with the `let`s it uses. So layers overlap. The one without a place
+/// holds a song's notes outside every `let`.
 pub struct ScoreLayer {
   priv scope : LayerScope
   priv uses : Set[String?]

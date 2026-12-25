@@ -39,7 +39,7 @@ pub(all) enum BudgetSource {
   Layer(section~ : String?, name~ : String)
   /// A branch of a stack, as written at `at` on `line`.
   Branch(section~ : String?, at~ : Int32, line~ : Int32, name~ : String)
-  /// A branch of a stack that was not written as text, counted from 1.
+  /// A branch of a stack whose text is not known, counted from 1.
   StackBranch(section~ : String?, index~ : Int32)
   /// Continuous-control follower reads reserved for a voice pool.
   PoolFollowers(pool~ : String)

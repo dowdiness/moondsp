@@ -270,12 +270,9 @@ fn MemberOrigin::to_budget_source(
 ) -> BudgetSource? {
   match self {
     Definition(serial) =>
-      match definitions.get(serial) {
-        Some(name) => Some(Layer(section~, name~))
-        None => section.map(name => Section(name~))
-      }
+      definitions.get(serial).map(name => Layer(section~, name~))
     StackBranch(index) => info.branch_source(section?, index)
-    Anonymous => section.map(name => Section(name~))
+    Anonymous => None
   }
 }
 
@@ -504,8 +501,6 @@ fn ScoreAudit::section_name(self : ScoreAudit, part_index : Int32) -> String? {
 }
 
 ///|
-/// Cold-path attribution: re-measure individual members in the winning peak
-/// window to rank the top contributors for the exceeded budget.
 fn follower_reads(max_voices : Int32, maximum : Int32) -> Int64 {
   max_voices.to_int64() * maximum.to_int64()
 }
@@ -521,6 +516,7 @@ fn saturating_add_i64(a : Int64, b : Int64) -> Int64 {
 }
 
 ///|
+/// Measure the members in the peak window again, one by one, to rank them.
 fn ScoreAudit::attribute_budget(
   self : ScoreAudit,
   budget : PlaybackBudget,
@@ -560,8 +556,12 @@ fn ScoreAudit::attribute_budget(
         .get(part_index)
         .bind(row => row.get(member_index))
         .unwrap_or(Anonymous)
-      if origin.to_budget_source(definitions, self.info, section?)
-        is Some(source) {
+      let source = match
+        (origin.to_budget_source(definitions, self.info, section?), section) {
+        (None, Some(name)) => Some(BudgetSource::Section(name~))
+        (named, _) => named
+      }
+      if source is Some(source) {
         let usage = (spent * Cost(count)).usage()
         shares.push(BudgetShare(source~, usage~))
       }

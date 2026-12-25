@@ -135,6 +135,14 @@ test "only what is written apart is a branch" {
   assert_eq(names("stack(s(\"bd\"), s(\"hh\")).every(2, rev()).jux(fast(2))"), [
     "s(\"bd\")", "s(\"hh\")",
   ])
+  assert_eq(
+    names(
+      "let c = chord(\"Cm9\");\n$: c.range(\"C2 C4\")\n$: c.spacing(\"drop2\")\n$: chord(\"G7\").range(\"C4 C6\")",
+    ),
+    [
+      "c", "c.range(\"C2 C4\")", "c.spacing(\"drop2\")", "chord(\"G7\").range(\"C4 C6\")",
+    ],
+  )
   assert_eq(names("stack(s(\"bd\"), s(\"hh\")).jux(off(1/8, rev()))"), [
     "stack(s(\"bd\"), s(\"hh\")).jux…",
   ])
@@ -148,4 +156,28 @@ test "a song names the stretch where it spends the most" {
   let events = uses.iter().find_first(u => u.budget == EventsPerBlock).unwrap()
   // One block holds the last note of the first part and the first of the next.
   assert_eq(events.explain().place(), Some("around cycle 4"))
+}
+
+///|
+test "prop: no share of a budget passes what the score spends of it" {
+  let gen_layer = @cqc.elements([
+    "s(\"bd,hh*4\").every(3,off(1/4,rev()).gain(0.5)).slice(4,\"0 2 1\")", "note(\"C4 [E4 G4] ~ B4@3\").off(1/8,transpose(7).fast(2))",
+    "v.superimpose(fast(2)).jux(rev())", "s(\"hh*16\").ply(4)", "stack(v,s(\"cp*3\")).rev()",
+  ])
+  @qc.quick_check(
+    @qc.forall(gen_layer.array_with_size(3).zip(gen_layer.array_with_size(2)), t => {
+      let (a, b) = t
+      let text = "let v = s(\"[bd,sd]*4\");\nsong(section(\"a\",1,stack(\{a.join(",")})),section(\"b\",1/3,\{b.join("+")}),section(\"c\",1,\{a[0]}),part(\"p\",\"a\"),part(\"q\",\"b\"),part(\"r\",\"c\"))"
+      guard (spendings_of(text) catch { _ => return false }) is Some(uses) else {
+        return true
+      }
+      uses
+      .iter()
+      .all(spending => {
+        let { usage, heaviest, .. } = spending.explain()
+        heaviest.iter().all(share => share.usage <= usage)
+      })
+    }),
+    max_success=60,
+  )
 }

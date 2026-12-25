@@ -64,7 +64,7 @@ test "a layer is averaged over the parts that use it, counting an overlap once" 
 }
 
 ///|
-test "each line of a pattern is a layer, shown by its number and code" {
+test "each branch of a pattern is a layer, shown by its line and code" {
   let r = rendered(
     (
       #|bpm(240);

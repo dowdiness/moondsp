@@ -97,7 +97,7 @@ fn root_command() -> @argparse.Command {
           @argparse.FlagArg(
             "layers",
             long="layers",
-            about="Report the level of each used let and each line of a pattern before the mix, its sends, and where it is silent.",
+            about="Report the level of each used let and each branch of a pattern before the mix, its sends, and where it is silent.",
           ),
         ],
         positionals=[file_argument()],

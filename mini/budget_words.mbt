@@ -3,7 +3,7 @@
 pub impl Show for BudgetSource with fn output(self, logger) {
   match self {
     Section(name~) => logger <+ "section \{name}"
-    Layer(section~, name~) => logger <+ "\{name}\{within(section)}"
+    Layer(section~, name~) => logger <+ "\{excerpt(name[:])}\{within(section)}"
     Branch(section~, at=_, line~, name~) =>
       logger <+ "\{name}\{within(section)} (line \{line})"
     StackBranch(section~, index~) =>
@@ -52,7 +52,7 @@ pub fn PlaybackBudget::advice(self : PlaybackBudget) -> String {
     QueryDepth => "put fewer transforms and lets inside one another"
     TimePrecision => "divide time into simpler fractions"
     TextLength => "shorten the source"
-    SongParts => "use fewer parts"
+    SongParts => "use fewer parts, or leave fewer gaps between them"
     Construction =>
       "write fewer notes and transforms, counting each use of a let"
     CompiledSize => "use fewer parts, or fewer layers in each"

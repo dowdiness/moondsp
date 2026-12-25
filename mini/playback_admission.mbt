@@ -81,6 +81,7 @@ fn top_heaviest(
 }
 
 ///|
+/// What an author would call the culprit, if it has a name of its own.
 fn resolve_culprit(
   culprit : @pattern.CostCulprit,
   info : ScoreInfo?,
@@ -88,7 +89,7 @@ fn resolve_culprit(
 ) -> BudgetSource? {
   match culprit {
     Reference(_, label=Some(name)) => Some(Layer(section~, name~))
-    Reference(_, label=None) => section.map(name => Section(name~))
+    Reference(_, label=None) => None
     StackBranch(_, index) =>
       match info {
         Some(info) => info.branch_source(section?, index)
@@ -98,33 +99,37 @@ fn resolve_culprit(
 }
 
 ///|
-/// Append attributed shares for one `PatternExpr` (scaled by `scale`) to `out`,
-/// falling back to `Section(section)` when no finer culprit is available.
+/// Append what each named part of `expr` spends to `out`, `scale` times. What
+/// has no name of its own is counted to the section, which spends `whole`.
 fn append_expr_shares(
   out : Array[BudgetShare],
   expr : @score.PatternExpr,
   budget : PlaybackBudget,
   width : Double,
-  fallback_usage : BudgetUsage,
+  whole : BudgetUsage,
   scale~ : Double = 1.0,
   section? : String,
   anchors? : @score.SourceAnchors,
   info? : ScoreInfo,
 ) -> Unit {
-  let mut attributed = false
+  let mut named = false
+  let mut unnamed = BudgetUsage::Measured(0.0)
   if query_metric_for_budget(budget) is Some(metric) {
     for (culprit, value) in expr.cost_shares(metric, width, anchors?) {
-      let used = scale * value
-      if used > 0.0 && resolve_culprit(culprit, info, section?) is Some(source) {
-        out.push(BudgetShare(source~, usage=BudgetUsage::from_double(used)))
-        attributed = true
+      let usage = BudgetUsage::from_double(scale * value)
+      match resolve_culprit(culprit, info, section?) {
+        Some(source) => {
+          out.push(BudgetShare(source~, usage~))
+          named = true
+        }
+        None => unnamed = unnamed + usage
       }
     }
   }
-  if !attributed && section is Some(name) {
-    if !(fallback_usage is Measured(used) && used <= 0.0) {
-      out.push(BudgetShare(source=Section(name~), usage=fallback_usage))
-    }
+  if section is Some(name) {
+    // Each share is an upper bound, so together they can pass the whole.
+    let usage = if named && unnamed < whole { unnamed } else { whole }
+    out.push(BudgetShare(source=Section(name~), usage~))
   }
 }
 
@@ -188,12 +193,13 @@ fn query_spendings(
 fn check_expr_compilable(
   expr : @score.PatternExpr,
   anchors? : @score.SourceAnchors,
+  info? : ScoreInfo,
 ) -> Unit raise SourceProblem {
   refuse_over(
     query_spendings(
       expr.query_cost(0.0, anchors?),
       work_limit=CAPTURE_WORK_LIMIT,
-      blame=blame_expr(expr, 0.0, anchors?),
+      blame=blame_expr(expr, 0.0, anchors?, info?),
     ),
   )
 }

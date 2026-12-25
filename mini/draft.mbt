@@ -538,7 +538,7 @@ fn ParsedSource::compile_program(
   let anchors = self.anchors
   match self.body() {
     Pattern(expr) => {
-      check_expr_compilable(expr, anchors?)
+      check_expr_compilable(expr, anchors?, info=self.info)
       self.construction.require_compilable()
       @score.ScoreProgram::compile_expr(expr, anchors?) catch {
         error => raise OverLimit(VmBudget(error))
@@ -547,7 +547,7 @@ fn ParsedSource::compile_program(
     Arrangement(song, repeat) => {
       for occurrence in song.occurrences() {
         for layer in occurrence.section().layers() {
-          check_expr_compilable(layer.content(), anchors?)
+          check_expr_compilable(layer.content(), anchors?, info=self.info)
         }
       }
       self.construction.require_compilable()
