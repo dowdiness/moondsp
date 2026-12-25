@@ -48,41 +48,51 @@ pub fn SignalShape::parse(name : String) -> SignalShape? {
 /// Sample this waveform at `time`, returning a normalized value in `[0, 1]`.
 /// Jumps on `Square`, `Saw`, and `InverseSaw` resolve on the exact phase grid,
 /// including the left-hand limit (`time.before`) of a mirrored query.
+fn SignalShape::value_at_parts(
+  self : SignalShape,
+  cycle : Int64,
+  phase : @time.Rational,
+  before : Bool,
+) -> Double {
+  if self is Ramp {
+    return if cycle < 0L {
+      0.0
+    } else if cycle > 0L {
+      1.0
+    } else {
+      phase.to_double()
+    }
+  }
+  let num = phase.numerator
+  let den = phase.denominator
+  if self is Square {
+    if before && num == 0L {
+      return 1.0
+    }
+    return if num < den - num || (before && num == den - num) {
+      0.0
+    } else {
+      1.0
+    }
+  }
+  let p = num.to_double() / den.to_double()
+  match self {
+    Saw => if before && num == 0L { 1.0 } else { p }
+    InverseSaw => if before && num == 0L { 0.0 } else { 1.0 - p }
+    Sine => 0.5 + 0.5 * @math.sin(p * 2.0 * @math.PI)
+    Cosine => 0.5 + 0.5 * @math.cos(p * 2.0 * @math.PI)
+    Triangle => if p < 0.5 { 2.0 * p } else { 2.0 - 2.0 * p }
+    Ramp | Square => 0.0
+  }
+}
+
+///|
 #internal(score_compilation)
 pub fn SignalShape::value_at(
   self : SignalShape,
   time : @pattern.SignalTime,
 ) -> Double {
-  if self is Ramp {
-    return if time.cycle < 0L {
-      0.0
-    } else if time.cycle > 0L {
-      1.0
-    } else {
-      time.phase.to_double()
-    }
-  }
-  let num = time.phase.numerator
-  let den = time.phase.denominator
-  if self is Square {
-    if time.before && num == 0L {
-      return 1.0
-    }
-    return if num < den - num || (time.before && num == den - num) {
-      0.0
-    } else {
-      1.0
-    }
-  }
-  let phase = num.to_double() / den.to_double()
-  match self {
-    Saw => if time.before && num == 0L { 1.0 } else { phase }
-    InverseSaw => if time.before && num == 0L { 0.0 } else { 1.0 - phase }
-    Sine => 0.5 + 0.5 * @math.sin(phase * 2.0 * @math.PI)
-    Cosine => 0.5 + 0.5 * @math.cos(phase * 2.0 * @math.PI)
-    Triangle => if phase < 0.5 { 2.0 * phase } else { 2.0 - 2.0 * phase }
-    Ramp | Square => 0.0
-  }
+  self.value_at_parts(time.cycle, time.phase, time.before)
 }
 
 ///|

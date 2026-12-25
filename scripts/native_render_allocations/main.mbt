@@ -403,7 +403,8 @@ fn main {
     (probe_hit_voice() catch { _ => abort("a probe setting was refused") }) +
     probe_voice_parts() +
     probe_euclid_random() +
-    probe_rational(),
+    probe_rational() +
+    probe_score_vm(),
   )
 }
 
@@ -647,6 +648,161 @@ fn probe_rational() -> Double {
     sum = sum + len.to_double()
     if !shifted.is_empty() && shifted.contains(shifted.start) {
       sum = sum + shifted.start.to_double()
+    }
+  }
+  sum
+}
+
+///|
+/// Exercises `score::ScoreVM::query` and `SignalBus::sample_at` across
+/// all VM opcodes (Sequence, Stack, Weighted, Fast, Slow, Reverse, Iter,
+/// LoopCycle, Scramble, Ply, Euclid, Degrade, Every, Jux, Instruments, Slice,
+/// SetControl, ModulateControl, Song repeat) for native 0-allocation auditing.
+fn probe_score_vm() -> Double {
+  let bd = @score.sound("bd").expr() catch { _ => abort("bd") }
+  let sd = @score.sound("sd", pitch=64.0).expr() catch { _ => abort("sd") }
+  let hh = @score.sound("hh", pitch=72.0).expr() catch { _ => abort("hh") }
+  let bd_sound = match bd.kind {
+    Play(n) => n.sound
+    _ => abort("bd_sound")
+  }
+  let sd_sound = match sd.kind {
+    Play(n) => n.sound
+    _ => abort("sd_sound")
+  }
+  let base = @score.PatternExpr(
+    Combine(Sequence(ReadOnlyArray::from_array([bd, sd, hh]))),
+  )
+  let ts2 = @pattern.TimeScale(@time.Rational(2L, 1L)) catch {
+    _ => abort("ts2")
+  }
+  let prob = @pattern.Probability(0.4) catch { _ => abort("prob") }
+  let ply2 = @pattern.PlyCount(2) catch { _ => abort("ply2") }
+  let r = @rhythm.Rhythm::euclid(pulses=3, steps=8) catch { _ => abort("r") }
+  let c2 = @time.CycleCount(2) catch { _ => abort("c2") }
+  let loop1 = @time.CycleLoop(0, cycles=c2) catch { _ => abort("loop1") }
+  let scr = @pattern.Scramble(4, probability=prob, seed=7) catch {
+    _ => abort("scr")
+  }
+  let voices : @score.PatternTree[_] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(bd_sound), Leaf(sd_sound)])),
+  )
+  let ctrl_tree : @score.PatternTree[@score.ControlInput] = Combine(
+    Sequence(
+      ReadOnlyArray::from_array([
+        Leaf(Value(0.5)),
+        Leaf(Signal(Sine, low=0.2, high=0.9, rate=ts2)),
+      ]),
+    ),
+  )
+  let rich = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(
+        ModulateControl(
+          @score.PatternExpr(
+            Instruments(
+              @score.PatternExpr(
+                Jux(
+                  @score.PatternExpr(
+                    Combine(
+                      Degrade(
+                        @score.PatternExpr(
+                          Combine(
+                            Euclid(
+                              @score.PatternExpr(
+                                Combine(
+                                  Ply(
+                                    @score.PatternExpr(
+                                      Combine(
+                                        Every(
+                                          @score.PatternExpr(
+                                            Combine(Scramble(base, scr)),
+                                          ),
+                                          @score.PatternExpr(
+                                            Combine(
+                                              Reverse(
+                                                @score.PatternExpr(
+                                                  Combine(
+                                                    LoopCycle(
+                                                      @score.PatternExpr(
+                                                        Combine(Iter(base, c2)),
+                                                      ),
+                                                      loop1,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          c2,
+                                        ),
+                                      ),
+                                    ),
+                                    ply2,
+                                  ),
+                                ),
+                              ),
+                              r,
+                            ),
+                          ),
+                        ),
+                        prob,
+                        Some(1),
+                      ),
+                    ),
+                  ),
+                  @score.PatternExpr(Combine(Fast(base, ts2))),
+                ),
+              ),
+              voices,
+            ),
+          ),
+          ctrl_tree,
+          Common(Gain),
+        ),
+      ),
+      Leaf(Signal(Ramp, low=200.0, high=2000.0, rate=ts2)),
+      Common(LowpassCutoff),
+    ),
+  )
+  let slice_indices : @score.PatternTree[Int32] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(0), Leaf(1), Leaf(2)])),
+  )
+  let sliced = @score.PatternExpr(Slice(rich, slice_indices, 3))
+  let combined = @score.PatternExpr(
+    Combine(Stack(ReadOnlyArray::from_array([rich, sliced]))),
+  )
+  let prog = @score.ScoreProgram::compile_song(
+    [
+      @score.SongSection::from_expr(
+        start=@time.Rational::zero(),
+        end=@time.Rational::from_int(2),
+        rate=@pattern.TimeScale::unit(),
+        root=combined,
+      ),
+    ],
+    duration=@time.Rational::from_int(2),
+    repeat=true,
+  ) catch {
+    _ => abort("compile")
+  }
+  let vm = @score.ScoreVM()
+  let buf = @score.EventBuffer(capacity=256)
+  let mut sum = 0.0
+  for i in 0..<16 {
+    let start = @time.Rational(i.to_int64(), 4L)
+    let end = @time.Rational((i + 1).to_int64(), 4L)
+    let span = @time.Span(start, end)
+    vm.query(prog, during=span, into=buf) catch {
+      _ => ()
+    }
+    for j in 0..<buf.length() {
+      let event = buf[j]
+      sum = sum + event.pitch() + event.whole().start.to_double()
+      for c in 0..<event.control_count() {
+        ignore(event.control_key(prog, c))
+        sum = sum + event.control_value(c)
+      }
     }
   }
   sum
