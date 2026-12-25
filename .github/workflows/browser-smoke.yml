@@ -18,17 +18,23 @@ env:
 jobs:
   browser-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
 
+      # Exercise web/live's minimum Node version across the browser-smoke job.
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22.12.0'
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/live/package-lock.json
 
       - name: Set up npm
         run: |
@@ -56,48 +62,6 @@ jobs:
           npm install ../../packages/browser/moondsp-browser-0.6.0.tgz
           npm run build
 
-      - name: Cache Playwright Chromium browser
-        id: playwright-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('package-lock.json') }}
-
-      - name: Install Playwright Chromium system dependencies
-        timeout-minutes: 15
-        run: |
-          sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null <<'EOF'
-          Acquire::Retries "3";
-          Acquire::http::Timeout "30";
-          Acquire::https::Timeout "30";
-          DPkg::Lock::Timeout "60";
-          EOF
-
-          for attempt in 1 2 3; do
-            status=0
-            sudo -H env "PATH=$PATH" timeout --kill-after=30s 360s npx --no-install playwright install-deps chromium || status=$?
-            if [ "${status}" -eq 0 ]; then
-              exit 0
-            fi
-            echo "::warning::Playwright install-deps (chromium) attempt ${attempt}/3 failed (exit ${status})"
-            for _ in $(seq 1 15); do
-              if ! sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock >/dev/null 2>&1; then
-                break
-              fi
-              sleep 2
-            done
-            sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
-            if [ "${attempt}" -eq 3 ]; then
-              exit "${status}"
-            fi
-            sleep 5
-          done
-
-      - name: Install Playwright Chromium browser
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        timeout-minutes: 5
-        run: npx --no-install playwright install chromium
-
       - name: Run synth lifetime tests
         run: |
           npm run test:vanilla-synth
@@ -106,21 +70,32 @@ jobs:
       - name: Run browser smoke test
         run: npm run test:browser
 
+      - name: Install web/live npm dependencies
+        working-directory: web/live
+        run: npm ci
+
+      - name: Check public browser API types
+        run: npm run typecheck:browser
+
+      - name: Type-check and build web/live for production
+        working-directory: web/live
+        env:
+          NODE_OPTIONS: --no-experimental-detect-module
+        run: npm run build
+
   live-smoke:
     name: live-smoke (${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Exercise web/live's minimum Node version without ESM inference on the first Chromium shard.
           - browser: chromium
             shard: 1
             shards: 2
-            node-version: '22.12.0'
-            build-node-options: --no-experimental-detect-module
-            check-build: true
           - browser: chromium
             shard: 2
             shards: 2
@@ -150,7 +125,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version || '22' }}
+          node-version: '22'
           cache: npm
           cache-dependency-path: web/live/package-lock.json
 
@@ -165,72 +140,26 @@ jobs:
         working-directory: web/live
         run: npm ci
 
-      - name: Check public browser API types
-        if: matrix.check-build
-        run: npm run typecheck:browser
-
-      - name: Cache Playwright ${{ matrix.browser }} browser
-        id: playwright-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('web/live/package-lock.json') }}
-
-      # Bound apt stalls and retry so transient Ubuntu mirror slowdowns do not
-      # exhaust the 20-minute job timeout (see #401).
-      - name: Install Playwright ${{ matrix.browser }} system dependencies
-        working-directory: web/live
-        timeout-minutes: 15
-        run: |
-          sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null <<'EOF'
-          Acquire::Retries "3";
-          Acquire::http::Timeout "30";
-          Acquire::https::Timeout "30";
-          DPkg::Lock::Timeout "60";
-          EOF
-
-          for attempt in 1 2 3; do
-            status=0
-            sudo -H env "PATH=$PATH" timeout --kill-after=30s 360s npx --no-install playwright install-deps ${{ matrix.browser }} || status=$?
-            if [ "${status}" -eq 0 ]; then
-              exit 0
-            fi
-            echo "::warning::Playwright install-deps (${{ matrix.browser }}) attempt ${attempt}/3 failed (exit ${status})"
-            for _ in $(seq 1 15); do
-              if ! sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock >/dev/null 2>&1; then
-                break
-              fi
-              sleep 2
-            done
-            sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
-            if [ "${attempt}" -eq 3 ]; then
-              exit "${status}"
-            fi
-            sleep 5
-          done
-
-      - name: Install Playwright ${{ matrix.browser }} browser
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        working-directory: web/live
-        timeout-minutes: 5
-        run: npx --no-install playwright install ${{ matrix.browser }}
-
       # Firefox and WebKit need an audio device to start an AudioContext;
       # WebKit reaches it through GStreamer's PulseAudio sink.
       - name: Start a virtual audio device
         if: matrix.browser != 'chromium'
         run: |
-          sudo apt-get install -y -q --no-install-recommends pulseaudio gstreamer1.0-pulseaudio
-          pulseaudio --start --exit-idle-time=-1
-
-      - name: Type-check and build web/live for production
-        if: matrix.check-build
-        working-directory: web/live
-        env:
-          NODE_OPTIONS: ${{ matrix.build-node-options }}
-        run: npm run build
+          apt-get update
+          apt-get install -y -q --no-install-recommends pulseaudio gstreamer1.0-pulseaudio
+          pulseaudio -D --system --disallow-exit --exit-idle-time=-1 --disable-shm -n \
+            --load="module-null-sink sink_name=null" \
+            --load="module-native-protocol-unix auth-anonymous=1 socket=/var/run/pulse/native"
+          echo "PULSE_SERVER=unix:/var/run/pulse/native" >> "$GITHUB_ENV"
 
       # The test run builds and serves its own e2e bundle.
       - name: Run web/live smoke tests
         working-directory: web/live
-        run: npm test -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
+        run: |
+          # Firefox refuses to run as root when $HOME is owned by pwuser;
+          # preserve MOON_HOME so webServer's moon build keeps the installed registry.
+          if [ "${{ matrix.browser }}" = "firefox" ]; then
+            export MOON_HOME="$HOME/.moon"
+            export HOME=/root
+          fi
+          npm test -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
