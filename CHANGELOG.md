@@ -21,10 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     plays at the nearest end instead of being refused.
     `note("60").lpf(30000)` at 48 kHz plays, where it was silent.
   - `@dsp.Biquad` (`@moondsp.Biquad`) is gone, and so is
-    `CutoffFrequency::assume_valid_hz`. `Svf::tick_mode(sample, mode)` and
-    `Svf::process_in_place(buffer, mode~)` replace it, and
+    `CutoffFrequency::assume_valid_hz`. `Svf::tick_mode(sample, cutoff~, mode~)`
+    and `Svf::process_in_place(buffer, cutoff~, mode~)` replace it, and
     `process_low_pass`, `process_band_pass` and `process_high_pass`.
-    `Svf::configure` is `set_cutoff` and `set_q`.
+    A cutoff comes with the samples, as an oscillator's step does: `Svf` takes
+    only `q~`, and `Svf::configure` is `set_q`.
+  - `CutoffFrequency::hz` refuses a cutoff above 0.49 of the sample rate, where
+    it took any below 0.5. `CutoffFrequency::is_valid` is gone.
+  - `QFactor` refuses a q whose reciprocal is not finite in `Float`, below about
+    3e-39, and `Svf` plays any other as asked; it raised one below 0.0001.
   - `SvfOutputs::band` is 1 at the cutoff whatever the resonance, so that `low`,
     `band` and `high` together are the input.
   - `BiquadMode` is `FilterMode`; `Signal::biquad` and `StereoSignal::biquad`

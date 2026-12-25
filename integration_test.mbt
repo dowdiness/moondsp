@@ -191,10 +191,8 @@ test "voice chain stays bounded across note on and release" {
     sustain=@moondsp.SustainLevel(0.5),
     release=@moondsp.StageTime::seconds(0.005, context.sample_rate()),
   )
-  let filter = @moondsp.Svf(
-    cutoff=@moondsp.CutoffFrequency::hz(1200.0, context.sample_rate()),
-    q=@moondsp.QFactor(0.707),
-  )
+  let cutoff = @moondsp.CutoffFrequency::hz(1200.0, context.sample_rate())
+  let filter = @moondsp.Svf(q=@moondsp.QFactor(0.707))
   let delay = @moondsp.DelayLine(@moondsp.DelaySamples(samples=2, capacity=4))
   let signal = @moondsp.AudioBuffer::filled(16)
   let envelope = @moondsp.AudioBuffer::filled(16)
@@ -207,7 +205,7 @@ test "voice chain stays bounded across note on and release" {
   )
   env.fill(envelope.mut_view())
   integration_apply_modulation(signal, envelope)
-  filter.process_in_place(signal.mut_view(), mode=LowPass)
+  filter.process_in_place(signal.mut_view(), cutoff~, mode=LowPass)
   integration_scale(signal, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
@@ -227,7 +225,7 @@ test "voice chain stays bounded across note on and release" {
   )
   env.fill(envelope.mut_view())
   integration_apply_modulation(signal, envelope)
-  filter.process_in_place(signal.mut_view(), mode=LowPass)
+  filter.process_in_place(signal.mut_view(), cutoff~, mode=LowPass)
   integration_scale(signal, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
@@ -251,10 +249,8 @@ test "mixed oscillator and noise buses remain finite and bounded" {
     0.0,
     duration=@moondsp.RampTime::seconds(0.001, context.sample_rate()),
   )
-  let filter = @moondsp.Svf(
-    cutoff=@moondsp.CutoffFrequency::hz(800.0, context.sample_rate()),
-    q=@moondsp.QFactor(0.707),
-  )
+  let cutoff = @moondsp.CutoffFrequency::hz(800.0, context.sample_rate())
+  let filter = @moondsp.Svf(q=@moondsp.QFactor(0.707))
   let tone = @moondsp.AudioBuffer::filled(16)
   let noise_bus = @moondsp.AudioBuffer::filled(16)
 
@@ -265,7 +261,7 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   )
   let tone_before_mix = integration_copy_samples(tone)
   noise.fill(noise_bus.mut_view())
-  filter.process_in_place(noise_bus.mut_view(), mode=HighPass)
+  filter.process_in_place(noise_bus.mut_view(), cutoff~, mode=HighPass)
 
   gain.set_target(0.5)
   integration_apply_ramped_gain(noise_bus, gain)
@@ -296,10 +292,8 @@ test "stereo voice path with pan stays balanced and bounded" {
     sustain=@moondsp.SustainLevel(0.6),
     release=@moondsp.StageTime::seconds(0.01, context.sample_rate()),
   )
-  let filter = @moondsp.Svf(
-    cutoff=@moondsp.CutoffFrequency::hz(900.0, context.sample_rate()),
-    q=@moondsp.QFactor(0.9),
-  )
+  let cutoff = @moondsp.CutoffFrequency::hz(900.0, context.sample_rate())
+  let filter = @moondsp.Svf(q=@moondsp.QFactor(0.9))
   let centre = @moondsp.PanPosition(0.0)
   let mono = @moondsp.AudioBuffer::filled(16)
   let envelope = @moondsp.AudioBuffer::filled(16)
@@ -314,7 +308,7 @@ test "stereo voice path with pan stays balanced and bounded" {
   )
   env.fill(envelope.mut_view())
   integration_apply_modulation(mono, envelope)
-  filter.process_in_place(mono.mut_view(), mode=BandPass)
+  filter.process_in_place(mono.mut_view(), cutoff~, mode=BandPass)
   integration_scale(mono, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(mono, 1.0))

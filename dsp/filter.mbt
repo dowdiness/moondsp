@@ -27,15 +27,16 @@ const MAX_CUTOFF_TURNS : Float = 0.49
 const MIN_SIGNAL_CUTOFF_HZ : Float = 10.0
 
 ///|
-/// The cutoff at `hz`. One between 0.49 and 0.5 of the sample rate is at 0.49.
+/// The cutoff at `hz`, above 0 and at most 0.49 of the sample rate.
 pub fn CutoffFrequency::hz(
   hz : Double,
   sample_rate : SampleRate,
 ) -> CutoffFrequency raise DspValueError {
-  guard CutoffFrequency::is_valid(hz, sample_rate) else {
+  let turns = Float::from_double(hz / sample_rate.hz())
+  guard turns > 0.0 && turns <= MAX_CUTOFF_TURNS else {
     raise InvalidCutoffFrequency(hz)
   }
-  { turns: at_most_max_cutoff(Float::from_double(hz / sample_rate.hz())), }
+  { turns, }
 }
 
 ///|
@@ -47,35 +48,22 @@ pub fn CutoffFrequency::nearest_hz(
   period~ : Float,
 ) -> CutoffFrequency {
   let hz = if hz > MIN_SIGNAL_CUTOFF_HZ { hz } else { MIN_SIGNAL_CUTOFF_HZ }
-  { turns: at_most_max_cutoff(hz * period), }
+  let turns = hz * period
+  { turns: if turns < MAX_CUTOFF_TURNS { turns } else { MAX_CUTOFF_TURNS }, }
 }
 
 ///|
-fn at_most_max_cutoff(turns : Float) -> Float {
-  if turns < MAX_CUTOFF_TURNS {
-    turns
-  } else {
-    MAX_CUTOFF_TURNS
-  }
-}
-
-///|
-/// Whether `CutoffFrequency::hz(hz, sample_rate)` accepts `hz`.
-pub fn CutoffFrequency::is_valid(hz : Double, sample_rate : SampleRate) -> Bool {
-  hz > 0.0 && hz < sample_rate.hz() * 0.5
-}
-
-///|
-/// A filter resonance: finite and above 0, with a finite reciprocal.
+/// A filter resonance: finite and above 0, with a reciprocal that is finite in
+/// `Float`. It is held as that reciprocal, the damping.
 #valtype
 pub struct QFactor {
-  priv q : Double
+  priv damping : Float
 }
 
 ///|
 pub fn QFactor::QFactor(q : Double) -> QFactor raise DspValueError {
   guard QFactor::is_valid(q) else { raise InvalidQFactor(q) }
-  { q, }
+  { damping: Float::from_double(1.0 / q), }
 }
 
 ///|
@@ -83,11 +71,11 @@ pub fn QFactor::QFactor(q : Double) -> QFactor raise DspValueError {
 /// otherwise.
 pub fn QFactor::assume_valid(q : Double) -> QFactor {
   guard QFactor::is_valid(q) else { abort("not a Q factor") }
-  { q, }
+  { damping: Float::from_double(1.0 / q), }
 }
 
 ///|
 /// Whether `QFactor(q)` accepts `q`.
 pub fn QFactor::is_valid(q : Double) -> Bool {
-  is_finite_positive(q) && is_finite(1.0 / q)
+  is_finite_positive(q) && Float::from_double(1.0 / q).is_finite()
 }

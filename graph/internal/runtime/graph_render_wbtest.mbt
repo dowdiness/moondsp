@@ -72,7 +72,7 @@ fn RenderGen::param_value(
     QFactor =>
       match self.next(6) {
         0 => 1.0e300
-        1 => 1.0e-308
+        1 => 1.0e-38
         _ => self.between(0.1, 4.0)
       }
     SampleNumber => self.next(3).to_double()

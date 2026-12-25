@@ -95,10 +95,11 @@ pub impl Show for DspValueError with fn output(self, logger) {
       logger <+
         "fractional delay \{samples} samples is not finite or does not fit a capacity of \{capacity} samples of at least 1"
     InvalidCutoffFrequency(hz) =>
-      logger <+ "cutoff frequency \{hz} Hz is not above 0 and below Nyquist"
+      logger <+
+        "cutoff frequency \{hz} Hz is not above 0 and at most 0.49 of the sample rate"
     InvalidQFactor(q) =>
       logger <+
-        "Q factor \{q} is not finite, not above 0, or has a reciprocal that is not finite"
+        "Q factor \{q} is not finite, not above 0, or has a reciprocal too large for Float"
     InvalidPanPosition(position) =>
       logger <+ "pan position \{position} is outside -1 to 1"
     InvalidDecayTime(seconds) =>

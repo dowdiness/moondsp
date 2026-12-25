@@ -5,12 +5,10 @@ test "low-pass filter smooths a step input" {
     block_size=8,
   )
   let buffer = @dsp.AudioBuffer::filled(8, init=1.0)
-  let filter = @dsp.Svf(
-    cutoff=@dsp.CutoffFrequency::hz(1000.0, context.sample_rate()),
-    q=@dsp.QFactor(0.707),
-  )
+  let cutoff = @dsp.CutoffFrequency::hz(1000.0, context.sample_rate())
+  let filter = @dsp.Svf(q=@dsp.QFactor(0.707))
 
-  filter.process_in_place(buffer.mut_view(), mode=@dsp.LowPass)
+  filter.process_in_place(buffer.mut_view(), cutoff~, mode=@dsp.LowPass)
 
   assert_true(buffer.get(0) > 0.0)
   assert_true(buffer.get(0) < 1.0)
@@ -27,13 +25,11 @@ test "high-pass filter attenuates dc across successive blocks" {
   )
   let first = @dsp.AudioBuffer::filled(64, init=1.0)
   let second = @dsp.AudioBuffer::filled(64, init=1.0)
-  let filter = @dsp.Svf(
-    cutoff=@dsp.CutoffFrequency::hz(4000.0, context.sample_rate()),
-    q=@dsp.QFactor(0.707),
-  )
+  let cutoff = @dsp.CutoffFrequency::hz(4000.0, context.sample_rate())
+  let filter = @dsp.Svf(q=@dsp.QFactor(0.707))
 
-  filter.process_in_place(first.mut_view(), mode=@dsp.HighPass)
-  filter.process_in_place(second.mut_view(), mode=@dsp.HighPass)
+  filter.process_in_place(first.mut_view(), cutoff~, mode=@dsp.HighPass)
+  filter.process_in_place(second.mut_view(), cutoff~, mode=@dsp.HighPass)
 
   assert_true(second.get(63).abs() < 0.001)
 }
@@ -46,13 +42,11 @@ test "band-pass filter rejects dc input" {
   )
   let first = @dsp.AudioBuffer::filled(64, init=1.0)
   let second = @dsp.AudioBuffer::filled(64, init=1.0)
-  let filter = @dsp.Svf(
-    cutoff=@dsp.CutoffFrequency::hz(4000.0, context.sample_rate()),
-    q=@dsp.QFactor(0.707),
-  )
+  let cutoff = @dsp.CutoffFrequency::hz(4000.0, context.sample_rate())
+  let filter = @dsp.Svf(q=@dsp.QFactor(0.707))
 
-  filter.process_in_place(first.mut_view(), mode=@dsp.BandPass)
-  filter.process_in_place(second.mut_view(), mode=@dsp.BandPass)
+  filter.process_in_place(first.mut_view(), cutoff~, mode=@dsp.BandPass)
+  filter.process_in_place(second.mut_view(), cutoff~, mode=@dsp.BandPass)
 
   assert_true(second.get(63).abs() < 0.001)
 }
@@ -61,12 +55,10 @@ test "band-pass filter rejects dc input" {
 test "a filter respects slice length and leaves tail untouched" {
   let rate = @dsp.SampleRate(48000.0)
   let buffer = @dsp.AudioBuffer::filled(4, init=1.0)
-  let filter = @dsp.Svf(
-    cutoff=@dsp.CutoffFrequency::hz(1000.0, rate),
-    q=@dsp.QFactor(0.707),
-  )
+  let cutoff = @dsp.CutoffFrequency::hz(1000.0, rate)
+  let filter = @dsp.Svf(q=@dsp.QFactor(0.707))
 
-  filter.process_in_place(buffer.mut_view(end=2), mode=@dsp.LowPass)
+  filter.process_in_place(buffer.mut_view(end=2), cutoff~, mode=@dsp.LowPass)
 
   assert_true(buffer.get(0) > 0.0)
   assert_true(buffer.get(1) > buffer.get(0))
@@ -109,14 +101,13 @@ test "prop: a filter has the response of the cookbook formulas" {
       let input = Array::makei(2000, _ => noise.tick())
       let rate = @dsp.SampleRate(48000.0)
       let hz = 10.0 * @math.pow(2350.0, (seed % 1000).to_double() / 999.0)
-      let q = [0.3, 0.707, 2.0, 12.0][(seed / 1000 % 4).reinterpret_as_int()]
+      let q = [1.0e-6, 0.3, 0.707, 2.0, 12.0][(seed / 1000 % 5).reinterpret_as_int()]
       for mode in [@dsp.LowPass, @dsp.HighPass, @dsp.BandPass] {
-        let filter = @dsp.Svf(
-          cutoff=@dsp.CutoffFrequency::hz(hz, rate),
-          q=@dsp.QFactor(q),
-        )
+        let cutoff = @dsp.CutoffFrequency::hz(hz, rate)
+        let filter = @dsp.Svf(q=@dsp.QFactor(q))
         for i, y in cookbook_response(mode, hz / 48000.0, q, input) {
-          let error = (filter.tick_mode(input[i], mode).to_double() - y).abs()
+          let error = (filter.tick_mode(input[i], cutoff~, mode~).to_double() -
+          y).abs()
           assert_true(error < 5.0e-5, msg="\{hz} Hz q \{q} at \{i}: \{error}")
         }
       }
@@ -126,21 +117,46 @@ test "prop: a filter has the response of the cookbook formulas" {
 }
 
 ///|
-test "QFactor refuses a q whose reciprocal is not finite" {
+test "QFactor refuses a q whose reciprocal is not finite in Float" {
   let refused = (q : Double) => {
     (Ok(@dsp.QFactor(q)) catch { e => Err(e) })
     is Err(@dsp.DspValueError::InvalidQFactor(got)) &&
     (got == q || (got.is_nan() && q.is_nan()))
   }
   assert_true(refused(5.0e-324))
-  assert_true(refused(5.0e-309))
+  assert_true(refused(1.0e-39))
   assert_true(refused(0.0))
   assert_true(refused(0.0 / 0.0))
   assert_true(refused(1.0 / 0.0))
-  assert_true(@dsp.QFactor::is_valid(1.0e-308))
-  assert_true(!@dsp.QFactor::is_valid(5.0e-324))
-  ignore(@dsp.QFactor(1.0e-308))
+  assert_true(@dsp.QFactor::is_valid(1.0e-38))
+  assert_true(!@dsp.QFactor::is_valid(1.0e-39))
+  ignore(@dsp.QFactor(1.0e-38))
   ignore(@dsp.QFactor(1.7976931348623157e308))
+}
+
+///|
+test "CutoffFrequency::hz refuses what a filter cannot play as asked" {
+  for rate_hz in [1.0, 8000.0, 44100.0, 48000.0, 384000.0] {
+    let rate = @dsp.SampleRate(rate_hz)
+    let refused = (hz : Double) => {
+      (Ok(@dsp.CutoffFrequency::hz(hz, rate)) catch { e => Err(e) })
+      is Err(@dsp.DspValueError::InvalidCutoffFrequency(_))
+    }
+    assert_true(!refused(0.49 * rate_hz))
+    assert_true(!refused(0.0001 * rate_hz))
+    for
+      hz in [
+        0.4901 * rate_hz,
+        0.5 * rate_hz,
+        1.0e300,
+        @double.infinity,
+        0.0,
+        -1.0,
+        @double.not_a_number,
+      ] {
+      assert_true(refused(hz), msg="\{hz} Hz at \{rate_hz}")
+    }
+  }
 }
 
 ///|
@@ -164,20 +180,21 @@ fn filter_clears_on_non_finite(
   let cutoff = @dsp.CutoffFrequency::hz(cutoffs[((case >> 8) & 0xff) % 6], rate)
   let q = @dsp.QFactor(qs[((case >> 16) & 0xff) % 4])
   let poison = poisons[((case >> 24) & 0x7f) % 3]
-  let filter = @dsp.Svf(cutoff~, q~)
+  let filter = @dsp.Svf(q~)
   for x in raw_before {
-    ignore(filter.tick_mode(finite(x), mode))
+    ignore(filter.tick_mode(finite(x), cutoff~, mode~))
   }
-  guard filter.tick_mode(Float::from_double(poison), mode) == 0.0 else {
+  guard filter.tick_mode(Float::from_double(poison), cutoff~, mode~) == 0.0 else {
     return false
   }
-  let fresh = @dsp.Svf(cutoff~, q~)
+  let fresh = @dsp.Svf(q~)
   for x in raw_after {
-    guard filter.tick_mode(finite(x), mode) == fresh.tick_mode(finite(x), mode) else {
+    guard filter.tick_mode(finite(x), cutoff~, mode~) ==
+      fresh.tick_mode(finite(x), cutoff~, mode~) else {
       return false
     }
   }
-  filter.tick_mode(1.0, mode) == fresh.tick_mode(1.0, mode)
+  filter.tick_mode(1.0, cutoff~, mode~) == fresh.tick_mode(1.0, cutoff~, mode~)
 }
 
 ///|
@@ -194,11 +211,11 @@ test "samples too large for the filter are silent and clear it" {
   let cutoff = @dsp.CutoffFrequency::hz(12000.0, @dsp.SampleRate(48000.0))
   let q = @dsp.QFactor(10.0)
   for sign in [(1.0 : Float), -1.0] {
-    let filter = @dsp.Svf(cutoff~, q~)
-    let fresh = @dsp.Svf(cutoff~, q~)
+    let filter = @dsp.Svf(q~)
+    let fresh = @dsp.Svf(q~)
     let mut out : Float = 1.0
     for _ in 0..<8 {
-      out = filter.tick_mode(sign * 3.0e38, LowPass)
+      out = filter.tick_mode(sign * 3.0e38, cutoff~, mode=LowPass)
       assert_true(out.is_finite())
       if out == 0.0 {
         break
@@ -207,8 +224,8 @@ test "samples too large for the filter are silent and clear it" {
     assert_eq(out, 0.0)
     for sample in ([0.25, -0.5, 1.0] : Array[Float]) {
       assert_eq(
-        filter.tick_mode(sample, LowPass),
-        fresh.tick_mode(sample, LowPass),
+        filter.tick_mode(sample, cutoff~, mode=LowPass),
+        fresh.tick_mode(sample, cutoff~, mode=LowPass),
       )
     }
   }
@@ -224,8 +241,8 @@ test "prop: filter block partitions match scalar samples and continuation" {
       rate,
     )
     let q = @dsp.QFactor(2.0)
-    let scalar = @dsp.Svf(cutoff~, q~)
-    let blocked = @dsp.Svf(cutoff~, q~)
+    let scalar = @dsp.Svf(q~)
+    let blocked = @dsp.Svf(q~)
     let split = 1 + (seed / 3 % 31).reinterpret_as_int()
     let mut phase = seed
     for count in [split, 32 - split] {
@@ -236,15 +253,18 @@ test "prop: filter block partitions match scalar samples and continuation" {
           phase.reinterpret_as_int().to_double() / 2147483648.0,
         )
         buffer.set(i, sample)
-        scalar.tick_mode(sample, mode)
+        scalar.tick_mode(sample, cutoff~, mode~)
       })
-      blocked.process_in_place(buffer.mut_view(end=count), mode~)
+      blocked.process_in_place(buffer.mut_view(end=count), cutoff~, mode~)
       for i in 0..<count {
         assert_eq(buffer.get(i), expected[i])
       }
     }
     for _ in 0..<2 {
-      assert_eq(blocked.tick_mode(0.0, mode), scalar.tick_mode(0.0, mode))
+      assert_eq(
+        blocked.tick_mode(0.0, cutoff~, mode~),
+        scalar.tick_mode(0.0, cutoff~, mode~),
+      )
     }
   })
 }
@@ -270,16 +290,15 @@ test "prop: low-cutoff high-Q impulse follows the conjugate pole response" {
       let b0 = @math.pow(@math.sin(w / 2.0), 2.0) / (1.0 + alpha)
       let n = 3000 + (seed / 92 % 12001).reinterpret_as_int()
       let expected = b0 * (g(n) + 2.0 * g(n - 1) + g(n - 2))
-      let f = @dsp.Svf(
-        cutoff=@dsp.CutoffFrequency::hz(hz, @dsp.SampleRate(48000.0)),
-        q=@dsp.QFactor(q),
-      )
-      ignore(f.tick_mode(1.0, LowPass))
+      let cutoff = @dsp.CutoffFrequency::hz(hz, @dsp.SampleRate(48000.0))
+      let f = @dsp.Svf(q=@dsp.QFactor(q))
+      ignore(f.tick_mode(1.0, cutoff~, mode=LowPass))
       for _ in 1..<n {
-        ignore(f.tick_mode(0.0, LowPass))
+        ignore(f.tick_mode(0.0, cutoff~, mode=LowPass))
       }
       assert_true(
-        (f.tick_mode(0.0, LowPass).to_double() - expected).abs() <= w * 2.0e-3,
+        (f.tick_mode(0.0, cutoff~, mode=LowPass).to_double() - expected).abs() <=
+        w * 2.0e-3,
       )
     },
     max_success=40,
@@ -293,8 +312,8 @@ test "a cutoff that a signal gives is from 10 Hz to 0.49 of any sample rate" {
   for rate_hz in [8000.0, 48000.0, 384000.0] {
     let rate = @dsp.SampleRate(rate_hz)
     let play = cutoff => {
-      let filter = @dsp.Svf(cutoff~, q=@dsp.QFactor(0.707))
-      Array::makei(8, _ => filter.tick_mode(1.0, LowPass))
+      let filter = @dsp.Svf(q=@dsp.QFactor(0.707))
+      Array::makei(8, _ => filter.tick_mode(1.0, cutoff~, mode=LowPass))
     }
     let nearest = (hz : Float) => {
       play(
@@ -313,7 +332,7 @@ test "a cutoff that a signal gives is from 10 Hz to 0.49 of any sample rate" {
     for high in [(200000.0 : Float), 1.0e9, inf] {
       assert_eq(
         nearest(high),
-        play(@dsp.CutoffFrequency::hz(0.499 * rate_hz, rate)),
+        play(@dsp.CutoffFrequency::hz(0.49 * rate_hz, rate)),
       )
     }
   }
@@ -335,8 +354,10 @@ test "every output of a filter near the largest Float is finite" {
   })
   for mode in [@dsp.LowPass, @dsp.HighPass, @dsp.BandPass] {
     for q in [0.1, 0.5, 10.0] {
-      let filter = @dsp.Svf(cutoff~, q=@dsp.QFactor(q))
-      assert_true(loud.all(x => filter.tick_mode(x, mode).is_finite()))
+      let filter = @dsp.Svf(q=@dsp.QFactor(q))
+      assert_true(
+        loud.all(x => filter.tick_mode(x, cutoff~, mode~).is_finite()),
+      )
     }
   }
 }

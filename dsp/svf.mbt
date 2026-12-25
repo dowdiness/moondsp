@@ -8,14 +8,6 @@ const NYQUIST_TURNS : Float = 0.5
 const QUARTER_RATE_TURNS : Float = 0.25
 
 ///|
-/// Lower bound on `Q` in `Float` so damping `1 / Q` stays finite and bounded.
-const MIN_SVF_Q : Float = 1.0e-4
-
-///|
-/// Maximum damping `1 / MIN_SVF_Q`.
-const MAX_SVF_DAMPING : Float = 1.0e4
-
-///|
 /// Threshold below which integrator states are flushed to `0.0` to prevent
 /// binary32 subnormal (denormal) slowdowns on silence tails.
 const DENORMAL_FLUSH_THRESHOLD : Float = 1.0e-20
@@ -55,17 +47,6 @@ fn prewarp_cutoff_gain(turns : Float) -> Float {
 }
 
 ///|
-/// Convert a validated `QFactor` to bounded `Float` SVF damping `1 / Q`.
-fn damping_from_q(q : QFactor) -> Float {
-  let q_value = Float::from_double(q.q)
-  if q_value <= MIN_SVF_Q {
-    MAX_SVF_DAMPING
-  } else {
-    1.0 / q_value
-  }
-}
-
-///|
 /// Simultaneous low-pass, band-pass, and high-pass outputs from one `Svf` tick.
 /// Together they are the input.
 #valtype
@@ -77,7 +58,8 @@ pub struct SvfOutputs {
 }
 
 ///|
-/// Allocation-free `Float`-native Cytomic / TPT-ZDF state-variable filter.
+/// Allocation-free `Float`-native Cytomic / TPT-ZDF state-variable filter. Its
+/// cutoff comes with every sample, as an oscillator's step does.
 /// Every tick computes low-pass, band-pass, and high-pass outputs simultaneously
 /// from the same integrator state, remaining stable under rapid per-sample
 /// cutoff and resonance modulation without `Double` arithmetic or trig calls.
@@ -110,14 +92,15 @@ fn Svf::update_coefficients(self : Svf) -> Unit {
 }
 
 ///|
-/// Create a configured TPT-ZDF state-variable filter with zeroed integrator state.
-pub fn Svf::Svf(cutoff~ : CutoffFrequency, q~ : QFactor) -> Svf {
-  let turns = cutoff.turns
-  let svf = {
-    turns,
-    warp: prewarp_cutoff_gain(turns),
-    damping: damping_from_q(q),
-    a1: 0.0,
+/// A filter with the resonance `q` and nothing in it yet.
+pub fn Svf::Svf(q~ : QFactor) -> Svf {
+  // The coefficients at `turns`, 0. The first cutoff, which is above it,
+  // replaces them.
+  {
+    turns: 0.0,
+    warp: 0.0,
+    damping: q.damping,
+    a1: 1.0,
     a2: 0.0,
     a3: 0.0,
     band_state: 0.0,
@@ -126,8 +109,6 @@ pub fn Svf::Svf(cutoff~ : CutoffFrequency, q~ : QFactor) -> Svf {
     band: 0.0,
     high: 0.0,
   }
-  svf.update_coefficients()
-  svf
 }
 
 ///|
@@ -145,9 +126,8 @@ pub fn Svf::copy_state_from(self : Svf, source : Svf) -> Unit {
 }
 
 ///|
-/// Update the cutoff frequency, preserving resonance and integrator state. The
-/// cutoff it already has costs nothing.
-pub fn Svf::set_cutoff(self : Svf, cutoff : CutoffFrequency) -> Unit {
+/// Take the coefficients of `cutoff`, unless it is the one of the last sample.
+fn Svf::set_cutoff(self : Svf, cutoff : CutoffFrequency) -> Unit {
   let turns = cutoff.turns
   if self.turns != turns {
     self.turns = turns
@@ -157,9 +137,9 @@ pub fn Svf::set_cutoff(self : Svf, cutoff : CutoffFrequency) -> Unit {
 }
 
 ///|
-/// Update the resonance, preserving cutoff and integrator state.
+/// Update the resonance, keeping what is in the filter.
 pub fn Svf::set_q(self : Svf, q : QFactor) -> Unit {
-  self.damping = damping_from_q(q)
+  self.damping = q.damping
   self.update_coefficients()
 }
 
@@ -167,7 +147,8 @@ pub fn Svf::set_q(self : Svf, q : QFactor) -> Unit {
 /// Filter one sample into `low`, `band` and `high`. A sample that is not
 /// finite, or that takes the filter out of range, clears the state and gives
 /// silence.
-fn Svf::advance(self : Svf, sample : Float) -> Unit {
+fn Svf::advance(self : Svf, sample : Float, cutoff : CutoffFrequency) -> Unit {
+  self.set_cutoff(cutoff)
   let drive = sample - self.low_state
   let slope = self.a1 * self.band_state + self.a2 * drive
   let low = self.low_state + self.a2 * self.band_state + self.a3 * drive
@@ -193,15 +174,24 @@ fn Svf::advance(self : Svf, sample : Float) -> Unit {
 ///|
 /// Filter one sample and return all three outputs. A sample that is not finite,
 /// or that takes the filter out of range, clears the state and gives silence.
-pub fn Svf::tick(self : Svf, sample : Float) -> SvfOutputs {
-  self.advance(sample)
+pub fn Svf::tick(
+  self : Svf,
+  sample : Float,
+  cutoff~ : CutoffFrequency,
+) -> SvfOutputs {
+  self.advance(sample, cutoff)
   { low: self.low, band: self.band, high: self.high, }
 }
 
 ///|
 /// `tick`, returning only the output of `mode`.
-pub fn Svf::tick_mode(self : Svf, sample : Float, mode : FilterMode) -> Float {
-  self.advance(sample)
+pub fn Svf::tick_mode(
+  self : Svf,
+  sample : Float,
+  cutoff~ : CutoffFrequency,
+  mode~ : FilterMode,
+) -> Float {
+  self.advance(sample, cutoff)
   match mode {
     LowPass => self.low
     HighPass => self.high
@@ -210,13 +200,15 @@ pub fn Svf::tick_mode(self : Svf, sample : Float, mode : FilterMode) -> Float {
 }
 
 ///|
-/// Filter one block of samples in place with the output of `mode`.
+/// Filter one block of samples in place at one cutoff, with the output of
+/// `mode`.
 pub fn Svf::process_in_place(
   self : Svf,
   buffer : MutArrayView[Float],
+  cutoff~ : CutoffFrequency,
   mode~ : FilterMode,
 ) -> Unit {
   for index in 0..<buffer.length() {
-    buffer[index] = self.tick_mode(buffer[index], mode)
+    buffer[index] = self.tick_mode(buffer[index], cutoff~, mode~)
   }
 }

@@ -254,10 +254,8 @@ test "prop: a filter that overflows is silent and clears its history" {
     let sign = if gen.next(2) == 0 { -1.0 } else { 1.0 }
     let loud = Float::from_double(sign * gen.between(2.9e38, 3.3e38))
     let q = gen.between(8.0, 16.0)
-    let filter = @dsp.Svf(
-      cutoff=@dsp.CutoffFrequency::nearest_hz(12000.0, period=1.0 / 48000.0),
-      q=@dsp.QFactor::assume_valid(q),
-    )
+    let cutoff = @dsp.CutoffFrequency::nearest_hz(12000.0, period=1.0 / 48000.0)
+    let filter = @dsp.Svf(q=@dsp.QFactor::assume_valid(q))
     let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
       p
       .param(Ctl::Param("x", Value), default=0.0)
@@ -272,7 +270,8 @@ test "prop: a filter that overflows is silent and clears its history" {
       }
       dsp.process()
       let sample = dsp.output().left()[0]
-      guard sample.is_finite() && sample == filter.tick_mode(x, LowPass) else {
+      guard sample.is_finite() &&
+        sample == filter.tick_mode(x, cutoff~, mode=LowPass) else {
         return false
       }
     }

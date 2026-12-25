@@ -149,17 +149,14 @@ fn compile_node(
       )
     Filter(mode~, q~, ..) => {
       let q = @dsp.QFactor::assume_valid(q)
-      // The first sample brings the cutoff.
-      let period = Float::from_double(1.0 / sample_rate.hz())
-      let cutoff = @dsp.CutoffFrequency::nearest_hz(0.0, period~)
       Filter(
         input=lanes[0],
         cutoff=lanes[1],
-        period~,
+        period=Float::from_double(1.0 / sample_rate.hz()),
         mode~,
         channels~,
         history=Shared,
-        filters=FixedArray::makei(width, _ => @dsp.Svf(cutoff~, q~)),
+        filters=FixedArray::makei(width, _ => @dsp.Svf(q~)),
       )
     }
     Delay(max_delay~, delay_time~, feedback~, ..) =>

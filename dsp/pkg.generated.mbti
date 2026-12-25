@@ -144,7 +144,6 @@ pub struct CutoffFrequency {
   // private fields
 }
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
-pub fn CutoffFrequency::is_valid(Double, SampleRate) -> Bool
 pub fn CutoffFrequency::nearest_hz(Float, period~ : Float) -> Self
 pub impl OnePoleRate for CutoffFrequency
 
@@ -600,14 +599,13 @@ pub fn SustainLevel::is_valid(Double) -> Bool
 pub struct Svf {
   // private fields
 }
-pub fn Svf::Svf(cutoff~ : CutoffFrequency, q~ : QFactor) -> Self
+pub fn Svf::Svf(q~ : QFactor) -> Self
 pub fn Svf::copy_state_from(Self, Self) -> Unit
-pub fn Svf::process_in_place(Self, MutArrayView[Float], mode~ : FilterMode) -> Unit
+pub fn Svf::process_in_place(Self, MutArrayView[Float], cutoff~ : CutoffFrequency, mode~ : FilterMode) -> Unit
 pub fn Svf::reset(Self) -> Unit
-pub fn Svf::set_cutoff(Self, CutoffFrequency) -> Unit
 pub fn Svf::set_q(Self, QFactor) -> Unit
-pub fn Svf::tick(Self, Float) -> SvfOutputs
-pub fn Svf::tick_mode(Self, Float, FilterMode) -> Float
+pub fn Svf::tick(Self, Float, cutoff~ : CutoffFrequency) -> SvfOutputs
+pub fn Svf::tick_mode(Self, Float, cutoff~ : CutoffFrequency, mode~ : FilterMode) -> Float
 
 #derive(Eq, @debug.Debug)
 pub struct SvfOutputs {

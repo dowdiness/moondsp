@@ -46,13 +46,11 @@ test "a graph filters as the filter does, at its sample rate" {
       )
       ignore(runtime.process())
       let noise = @dsp.Noise(7U)
-      let filter = @dsp.Svf(
-        cutoff=@dsp.CutoffFrequency::hz(hz, rate),
-        q=@dsp.QFactor(8.0),
-      )
+      let cutoff = @dsp.CutoffFrequency::hz(hz, rate)
+      let filter = @dsp.Svf(q=@dsp.QFactor(8.0))
       for y in runtime.output().left() {
         assert_true(
-          (y - filter.tick_mode(noise.tick(), mode)).abs() < 1.0e-3,
+          (y - filter.tick_mode(noise.tick(), cutoff~, mode~)).abs() < 1.0e-3,
           msg="\{hz} Hz",
         )
       }
@@ -115,13 +113,12 @@ test "each side of a stereo signal goes through its own filter, new after a rese
     ignore(runtime.process())
     for side in [(runtime.output().left(), 7U), (runtime.output().right(), 9U)] {
       let noise = @dsp.Noise(side.1)
-      let filter = @dsp.Svf(
-        cutoff=@dsp.CutoffFrequency::nearest_hz(900.0, period=1.0 / 48000.0),
-        q=@dsp.QFactor(6.0),
-      )
+      let cutoff = @dsp.CutoffFrequency::nearest_hz(900.0, period=1.0 / 48000.0)
+      let filter = @dsp.Svf(q=@dsp.QFactor(6.0))
       for y in side.0 {
         assert_true(
-          (y - filter.tick_mode(noise.tick(), LowPass)).abs() < 1.0e-4,
+          (y - filter.tick_mode(noise.tick(), cutoff~, mode=LowPass)).abs() <
+          1.0e-4,
         )
       }
     }

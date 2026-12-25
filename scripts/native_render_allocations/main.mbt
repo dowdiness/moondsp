@@ -484,17 +484,13 @@ fn probe_voice_parts() -> Double {
   let sustain = @dsp.SustainLevel::assume_valid(0.5)
   let release = @dsp.StageTime::assume_valid_seconds(0.1, rate)
   let env = @dsp.Adsr(attack~, decay=decays[0], sustain~, release~)
-  let cutoffs = [
-    @dsp.CutoffFrequency::nearest_hz(1200.0, period=1.0 / 48000.0),
-    @dsp.CutoffFrequency::nearest_hz(2400.0, period=1.0 / 48000.0),
-  ]
   let qs = [@dsp.QFactor::assume_valid(0.707), @dsp.QFactor::assume_valid(2.0)]
   let filter_modes = [
     @dsp.FilterMode::LowPass,
     @dsp.FilterMode::HighPass,
     @dsp.FilterMode::BandPass,
   ]
-  let swept = @dsp.Svf(cutoff=cutoffs[0], q=qs[0])
+  let swept = @dsp.Svf(q=qs[0])
   let struck = @dsp.Decay(time=decays[0])
   let mut sum = 0.0
   for b in 0..<200 {
@@ -528,13 +524,12 @@ fn probe_voice_parts() -> Double {
     let waveform = waveforms[b % 4]
     for _ in 0..<128 {
       let level = struck.tick()
-      swept.set_cutoff(
-        @dsp.CutoffFrequency::nearest_hz(
-          480.0 + 14400.0 * level,
-          period=1.0 / 48000.0,
-        ),
+      let cutoff = @dsp.CutoffFrequency::nearest_hz(
+        480.0 + 14400.0 * level,
+        period=1.0 / 48000.0,
       )
-      sum = sum + swept.tick_mode(level, filter_modes[b % 3]).to_double()
+      sum = sum +
+        swept.tick_mode(level, cutoff~, mode=filter_modes[b % 3]).to_double()
       let modulation = modulator.tick_sine(
         step=@dsp.PhaseStep::from_float_turns(ramp.tick()),
       )
@@ -551,7 +546,7 @@ fn probe_voice_parts() -> Double {
           phase_offset_turns=modulation,
         )
         .to_double() +
-        swept.tick(env.tick()).low.to_double()
+        swept.tick(env.tick(), cutoff~).low.to_double()
     }
   }
   sum
