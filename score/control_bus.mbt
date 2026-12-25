@@ -55,6 +55,17 @@ fn control_tree_has_uniform_signal(tree : PatternTree[ControlInput]) -> Bool {
 }
 
 ///|
+
+///|
+fn scaled_signal(
+  shape : SignalShape,
+  low : Double,
+  high : Double,
+) -> (@pattern.SignalTime) -> Double {
+  time => @control.interpolate(low, high, shape.value_at(time))
+}
+
+///|
 fn compile_control_input(input : ControlInput) -> @pattern.ControlSignal {
   match input {
     Value(value) => @pattern.ControlSignal::of_value(value)

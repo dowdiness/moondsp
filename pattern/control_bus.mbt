@@ -1022,3 +1022,27 @@ pub fn ControlBus::traces_for(
   }
   out
 }
+
+///|
+/// The control key carried by this bus.
+#internal(score_compilation)
+pub fn ControlBus::key(self : ControlBus) -> @control.Control {
+  self.key
+}
+
+///|
+/// Evaluate this bus at `time`.
+#internal(score_compilation)
+pub fn ControlBus::value_at(
+  self : ControlBus,
+  time : @time.Rational,
+) -> @control.ControlValue raise QueryError {
+  self.signal.eval(time, false)
+}
+
+///|
+/// Repetition summary of this bus's signal.
+#internal(score_compilation)
+pub fn ControlBus::repeat(self : ControlBus) -> Repeat {
+  self.signal.repeat()
+}
