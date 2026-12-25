@@ -55,6 +55,13 @@ pub(all) suberror VmCompileError {
 }
 pub impl Show for VmCompileError
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror VmQueryError {
+  TimeOverflow
+  BudgetExceeded
+}
+pub impl Show for VmQueryError
+
 // Types and methods
 pub(all) enum ControlInput {
   Value(Double)
@@ -186,8 +193,8 @@ pub struct TransformVM {
   // private fields
 }
 pub fn TransformVM::TransformVM() -> Self
-pub fn TransformVM::query(Self, VmProgram, @time.Span, VmOutBuf) -> Int32 raise @pattern.QueryError
-pub fn TransformVM::query_events(Self, VmProgram, @time.Span, capacity? : Int32) -> Array[VmEvent] raise @pattern.QueryError
+pub fn TransformVM::query(Self, VmProgram, @time.Span, VmOutBuf) -> Int32 raise VmQueryError
+pub fn TransformVM::query_events(Self, VmProgram, @time.Span, capacity? : Int32) -> Array[VmEvent] raise VmQueryError
 
 pub struct VmBus {
   shape : SignalShape
@@ -197,14 +204,7 @@ pub struct VmBus {
   control : @control.Control
   source : @identity.SourceAtomId?
 }
-pub fn VmBus::eval(Self, @time.Rational, before? : Bool) -> Double raise @pattern.QueryError
-
-pub struct VmBusBinding {
-  bus_id : Int32
-  scale : @time.Rational
-  offset : @time.Rational
-}
-pub fn VmBusBinding::eval_at(Self, VmProgram, @time.Rational) -> Double raise @pattern.QueryError
+pub fn VmBus::eval(Self, @time.Rational, before? : Bool) -> Double raise VmQueryError
 
 pub struct VmEvent {
   whole : @time.Span
@@ -219,8 +219,6 @@ pub struct VmEventRow {
   // private fields
 }
 pub fn VmEventRow::atom_idx(Self) -> Int32
-pub fn VmEventRow::bus_binding(Self, Int32) -> VmBusBinding
-pub fn VmEventRow::bus_mask(Self) -> UInt32
 pub fn VmEventRow::ctrl_mask(Self) -> UInt32
 pub fn VmEventRow::ctrl_val(Self, Int32) -> Double
 pub fn VmEventRow::is_reversed(Self) -> Bool

@@ -654,7 +654,7 @@ fn probe_rational() -> Double {
 }
 
 ///|
-/// Exercises `score::TransformVM::query` and `VmBusBinding::eval_at` across
+/// Exercises `score::TransformVM::query` and `VmBus::eval` across
 /// all VM opcodes (Sequence, Stack, Weighted, Fast, Slow, Reverse, Iter,
 /// LoopCycle, Scramble, Ply, Euclid, Degrade, Every, Jux, Instruments, Slice,
 /// SetControl, ModulateControl, Song repeat) for native 0-allocation auditing.
@@ -797,19 +797,11 @@ fn probe_transform_vm() -> Double {
     for j in 0..<n {
       let row = buf[j]
       sum = sum + row.pitch() + row.whole().start.to_double()
-      if row.bus_mask() != 0U {
-        let mut bm = row.bus_mask()
-        let mut slot = 0
-        while bm != 0U {
-          if (bm & 1U) != 0U {
-            sum = sum +
-              (row.bus_binding(slot).eval_at(prog, row.part().start) catch {
-                _ => 0.0
-              })
-          }
-          bm = bm >> 1
-          slot += 1
-        }
+      let mut cm = row.ctrl_mask()
+      while cm != 0U {
+        let slot = cm.ctz()
+        sum = sum + row.ctrl_val(slot)
+        cm = cm & (cm - 1U)
       }
     }
   }

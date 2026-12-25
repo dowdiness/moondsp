@@ -95,7 +95,6 @@ TYPES = (
             "11TransformVM12query__events",
         ),
     ),
-    ("5score", "12VmBusBinding", ()),
     ("5score", "5VmBus", ()),
 )
 METHODS = (
@@ -209,7 +208,6 @@ REQUIRED_BY_TYPE = (
     # `Span::{length, shift}` are inlined into `probe_rational`,
     # which is itself audited below.
     ("5score", "11TransformVM", ("query",)),
-    ("5score", "12VmBusBinding", ("eval__at",)),
     ("5score", "5VmBus", ("eval",)),
 )
 
@@ -223,6 +221,7 @@ NON_ALLOCATING = {
     # Counts bits, with __builtin_popcount where the C compiler has it.
     "moonbit_popcnt32",
     "moonbit_panic",
+    "moonbit_ctz32",
     "moonbit_ctz64",
     "moonbit_incref",
     "moonbit_decref",
