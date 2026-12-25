@@ -155,6 +155,8 @@ below, skipping inline fragments in explanatory text.
 <dl>
   <dt>.fast(n)</dt><dd>n× faster</dd>
   <dt>.slow(n)</dt><dd>n× slower; explicit envelope seconds stay unchanged</dd>
+  <dt>.late(offset)</dt><dd>delay by offset cycles (signed decimal or exact fraction, e.g. <code>0.125</code>, <code>1/8</code>, <code>-1/3</code>)</dd>
+  <dt>.early(offset)</dt><dd>advance by offset cycles (signed decimal or exact fraction; equivalent to <code>.late(-offset)</code>)</dd>
   <dt>.rev()</dt><dd>reverse events within each cycle</dd>
   <dt>.iter(n)</dt><dd>rotate the cycle left by 1/n each cycle, returning after n cycles</dd>
   <dt>.loopCycle(start, cycles?)</dt><dd>loop one cycle, or several in a row, starting at cycle start (first cycle is 0; default 1 cycle)</dd>
@@ -172,6 +174,7 @@ below, skipping inline fragments in explanatory text.
 <p><code>note("C4 E4 G4 A4").scramble(4, 0.5)</code></p>
 <p><code>note("C4 E4 G4 A4").scramble(4, 0.5, 2).loopCycle(4)</code></p>
 <p><code>s("bd ~ sd [hh hh]").every(4, ply(2))</code></p>
+<p><code>note("C4 E4 G4").late(1/8)</code></p>
 <p class="cheat-note"><code>.iter(n)</code> and <code>.ply(n)</code> take a positive integer <code>n</code> and also work inside <code>.every()</code> and <code>.jux()</code>. In songs, <code>.iter(n)</code> resets its cycle origin on each section occurrence and keeps notes that cross the wrap point intact without duplicate attacks.</p>
 <p class="cheat-note"><code>.scramble(n, p?, seed?)</code> picks each of <code>n</code> slots independently with replacement, so a slot can repeat or be skipped. Jumping into the middle of a sustaining note produces silence (only notes whose attack starts inside the picked slot are heard). Because the jump sequence depends only on <code>(n, p, seed)</code> and not on the pattern's content, separate layers with the same arguments jump together in lockstep.</p>
 <p class="cheat-note">For <code>every</code> and <code>jux</code>, write the first transform without a leading dot and include its parentheses, even for <code>rev()</code>. Chain more transforms with dots. The second example plays twice as fast at half gain on cycles 1, 5, 9 and so on.</p>
@@ -202,8 +205,12 @@ below, skipping inline fragments in explanatory text.
   <dt>a<br>b</dt><dd>overlay top-level pattern lines; each layer may continue over multiple lines with <code>.method(...)</code> or <code>+</code></dd>
   <dt>$: a<br>$: b</dt><dd>explicit Strudel-style top-level layers; <code>$:</code> is optional and can be mixed with bare lines</dd>
   <dt>.jux(f)</dt><dd>original left, transformed copy right</dd>
+  <dt>.off(offset, f)</dt><dd>layer transformed copy f delayed by offset cycles</dd>
+  <dt>.superimpose(f)</dt><dd>layer transformed copy f on top of the original</dd>
 </dl>
 <p><code>note("C4 E4 G4").jux(rev())</code></p>
+<p><code>note("C4 E4 G4").off(1/8, transpose(7))</code></p>
+<p><code>note("C4 E4 G4").superimpose(rev())</code></p>
 <p class="cheat-note">The left channel plays C, E, G while the right plays G, E, C.</p>
 <p><code>s("bd") + s("hh").fast(2)</code></p>
 <p><code>(s("bd") + s("hh")).fast(2)</code></p>

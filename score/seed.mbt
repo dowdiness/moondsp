@@ -154,6 +154,10 @@ fn seed_structure(
       let params = "\{factor.numerator}:\{factor.denominator}"
       @identity.ContentSeed::compose("slow", [child], s => s, params~)
     }
+    Shift(child, delta) => {
+      let params = "\{delta.numerator}:\{delta.denominator}"
+      @identity.ContentSeed::compose("shift", [child], s => s, params~)
+    }
     Iter(child, cycles) =>
       @identity.ContentSeed::compose(
         "iter",

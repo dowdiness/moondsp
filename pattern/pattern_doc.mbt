@@ -25,6 +25,7 @@ priv enum PatternDocNode[A] {
   Fast(@identity.PatternNodeId, TimeScale)
   Slow(@identity.PatternNodeId, TimeScale)
   Rev(@identity.PatternNodeId)
+  Shift(@identity.PatternNodeId, @time.Rational)
   Iter(@identity.PatternNodeId, @time.CycleCount)
   LoopCycle(@identity.PatternNodeId, @time.CycleLoop)
   Scramble(@identity.PatternNodeId, Scramble)
@@ -116,6 +117,7 @@ fn[A] PatternDocNode::for_each_local_child(
     Fast(child, _)
     | Slow(child, _)
     | Rev(child)
+    | Shift(child, _)
     | Iter(child, _)
     | LoopCycle(child, _)
     | Scramble(child, _)
@@ -1215,6 +1217,15 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
           .map_buses(signal => signal.through(map))
         None => lower(child)
       }
+    Shift(child, delta) =>
+      if delta.is_zero() {
+        lower(child)
+      } else {
+        let map = TimeMap::shifted(delta)
+        lower(child)
+        .transform(pat => prepend(pat.late(delta)))
+        .map_buses(signal => signal.through(map))
+      }
     LoopCycle(child, span) => {
       let map = TimeMap::LoopCycles(span)
       lower(child)
@@ -1554,6 +1565,14 @@ fn[A] PatternDocNode::cost_shape(self : PatternDocNode[A]) -> NodeCostShape[A] {
             map.cost([cost]).layers(2)
           })
         None => Unary(child=c, width_scale=None, apply=cost => cost)
+      }
+    Shift(c, delta) =>
+      if delta.is_zero() {
+        Unary(child=c, width_scale=None, apply=cost => cost)
+      } else {
+        Unary(child=c, width_scale=None, apply=cost => {
+          TimeMap::shifted(delta).cost([cost]).layers(2)
+        })
       }
     LoopCycle(c, span) =>
       Unary(child=c, width_scale=None, apply=cost => {
@@ -1961,6 +1980,12 @@ fn[A] pattern_signal_cost(
       match TimeMap::rotate(cycles) {
         Some(map) => child(c).mapped(map)
         None => child(c)
+      }
+    Shift(c, delta) =>
+      if delta.is_zero() {
+        child(c)
+      } else {
+        child(c).mapped(TimeMap::shifted(delta))
       }
     LoopCycle(c, span) => child(c).mapped(LoopCycles(span))
     Scramble(c, scramble) => child(c).mapped(ScrambleSlots(scramble))
@@ -2908,6 +2933,22 @@ pub fn[A] PatternDoc::loop_cycle(
     nodes,
     id,
     LoopCycle(self.root, span),
+    revision=self.revision.next(),
+  )
+  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+}
+
+///|
+pub fn[A] PatternDoc::late(
+  self : PatternDoc[A],
+  id~ : @identity.PatternNodeId,
+  delta~ : @time.Rational,
+) -> PatternDoc[A] raise PatternDocError {
+  let nodes = copy_pattern_nodes(self.nodes)
+  insert_pattern_node(
+    nodes,
+    id,
+    Shift(self.root, delta),
     revision=self.revision.next(),
   )
   PatternDoc(root=id, revision=self.revision.next(), nodes~)

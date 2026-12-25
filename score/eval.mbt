@@ -264,6 +264,18 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
         key~,
       )
     }
+    Shift(item, delta) => {
+      if delta.is_zero() {
+        return item
+      }
+      let params = "\{delta.numerator}:\{delta.denominator}"
+      let key = structural_key("shift", [item.key], params~)
+      Evaluated::Evaluated(
+        item.doc.late(id=self.fresh_id(), delta~),
+        seed,
+        key~,
+      )
+    }
     Iter(item, cycles) => {
       let params = "\{cycles.count}"
       let key = structural_key("iter", [item.key], params~)
@@ -863,6 +875,12 @@ pub fn[A] PatternTree::to_doc(
         Reverse(doc) => doc.rev(id=next_id())
         Fast(doc, factor) => doc.fast(id=next_id(), factor~)
         Slow(doc, factor) => doc.slow(id=next_id(), factor~)
+        Shift(doc, delta) =>
+          if delta.is_zero() {
+            doc
+          } else {
+            doc.late(id=next_id(), delta~)
+          }
         Iter(doc, cycles) => doc.iter(id=next_id(), cycles~)
         LoopCycle(doc, span) => doc.loop_cycle(id=next_id(), span~)
         Scramble(doc, scramble) => doc.scramble(id=next_id(), scramble~)

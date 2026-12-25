@@ -104,6 +104,22 @@ pub fn Repeat::scaled_by(self : Repeat, scale : TimeScale) -> Repeat {
 }
 
 ///|
+pub fn Repeat::shifted(self : Repeat, delta : @time.Rational) -> Repeat {
+  if delta.is_zero() {
+    return self
+  }
+  let settles = match self.settles {
+    At(end) =>
+      match Settling::from(() => end.add_checked(delta)) {
+        At(shifted) if !shifted.is_positive() => Already
+        other => other
+      }
+    other => other
+  }
+  { settles, then: self.then, }
+}
+
+///|
 pub fn Repeat::looped(self : Repeat, cycles : @time.CycleCount) -> Repeat {
   { settles: self.settles, then: Repeats(Period::whole(cycles)), }
 }

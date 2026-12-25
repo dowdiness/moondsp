@@ -99,6 +99,15 @@ fn BusReader::map_clock(
       retime(t, rate_num=n, rate_den=n, offset=rotation(c, n), anchor=c)
       true
     }
+    TAG_SHIFT => {
+      let shift_num = image_score_i64(w, op + 5)
+      let shift_den = image_score_i64(w, op + 7)
+      subtract(t, shift_num, shift_den)
+      if once {
+        subtract(self.age, shift_num, shift_den)
+      }
+      true
+    }
     TAG_LOOP_CYCLE => {
       let c = t.cycle(self.before)
       let start = w[op + 5].to_int64()

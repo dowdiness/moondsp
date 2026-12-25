@@ -33,6 +33,7 @@ fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
     }
     Fast(c, _)
     | Slow(c, _)
+    | Shift(c, _)
     | Rev(c)
     | Iter(c, _)
     | LoopCycle(c, _)

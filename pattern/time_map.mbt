@@ -26,6 +26,12 @@ fn TimeMap::scaled(scale : TimeScale) -> TimeMap {
 }
 
 ///|
+/// `late(delta)`: events appear `delta` cycles later (`child_t = t - delta`).
+fn TimeMap::shifted(delta : @time.Rational) -> TimeMap {
+  Affine(Placement(origin=delta, rate=TimeScale::unit()))
+}
+
+///|
 /// `iter(cycles)`, or `None` when `cycles == 1` (identity).
 fn TimeMap::rotate(cycles : @time.CycleCount) -> TimeMap? {
   if cycles.count == 1 {
@@ -430,13 +436,15 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
   }
   match self {
     Affine(at) => {
-      // Document transforms are rates. Placement is applied after lowering.
       let scale = at.rate.factor
       let child = children[0]
-      let growth = scale.numerator.max(scale.denominator).to_double()
+      let growth = scale.numerator
+        .max(scale.denominator)
+        .max(at.origin.denominator)
+        .to_double()
       NodeCost::{
-        events: child.events.mapped(scale, rational_zero),
-        work: child.work.mapped(scale, rational_zero),
+        events: child.events.mapped(scale, at.origin),
+        work: child.work.mapped(scale, at.origin),
         depth,
         magnitude: magnitude * growth,
         has_buses,

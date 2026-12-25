@@ -86,6 +86,7 @@ priv enum Instruction {
   Weighted(@pattern.WeightedSlots[WrittenNode])
   Fast(WrittenNode, @pattern.TimeScale)
   Slow(WrittenNode, @pattern.TimeScale)
+  Shift(WrittenNode, @time.Rational)
   Rev(WrittenNode)
   Iter(WrittenNode, @time.CycleCount)
   LoopCycle(WrittenNode, @time.CycleLoop)
@@ -115,6 +116,7 @@ fn ScoreWriter::emit(
   match op {
     Iter(child, cycles) if cycles.count == 1 => return child
     Ply(child, count) if count.value() == 1 => return child
+    Shift(child, delta) if delta.is_zero() => return child
     _ => ()
   }
   let offset = self.reserve(4, at)
@@ -293,6 +295,15 @@ fn ScoreWriter::emit(
       )
       scale(rate)
       (code, seed)
+    }
+    Shift(child, delta) => {
+      let seed = branch(
+        "shift",
+        [child],
+        "\{delta.numerator}:\{delta.denominator}",
+      )
+      self.rational(delta, at)
+      (@build.TAG_SHIFT, seed)
     }
     Rev(child) => (@build.TAG_REV, branch("rev", [child], ""))
     Iter(c, n) => {

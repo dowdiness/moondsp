@@ -199,6 +199,7 @@ fn[A] eval_upper_tree_structure(
     Reverse(item) => item.rev()
     Fast(item, scale) => item.fast(scale)
     Slow(item, scale) => item.slow(scale)
+    Shift(item, delta) => item.late(delta)
     Iter(item, cycles) => item.iter(cycles)
     LoopCycle(item, span) => item.loop_cycle(span)
     Scramble(item, scramble) => item.scramble(scramble)
@@ -367,6 +368,7 @@ priv enum OuterOp {
   Reverse
   Fast(@pattern.TimeScale)
   Slow(@pattern.TimeScale)
+  Shift(@time.Rational)
   Iter(@time.CycleCount)
   LoopCycle(@time.CycleLoop)
   Ply(@pattern.PlyCount)
@@ -381,6 +383,7 @@ fn OuterOp::wrap_expr(self : OuterOp, expr : PatternExpr) -> PatternExpr {
     Reverse => PatternExpr(Combine(Reverse(expr)))
     Fast(scale) => PatternExpr(Combine(Fast(expr, scale)))
     Slow(scale) => PatternExpr(Combine(Slow(expr, scale)))
+    Shift(delta) => PatternExpr(Combine(Shift(expr, delta)))
     Iter(cycles) => PatternExpr(Combine(Iter(expr, cycles)))
     LoopCycle(span) => PatternExpr(Combine(LoopCycle(expr, span)))
     Ply(count) => PatternExpr(Combine(Ply(expr, count)))
@@ -594,6 +597,8 @@ pub fn PatternExpr::each_heard_sample_at(
             collect_heard(child, outer.push(Fast(scale)))
           Combine(Slow(child, scale)) =>
             collect_heard(child, outer.push(Slow(scale)))
+          Combine(Shift(child, delta)) =>
+            collect_heard(child, outer.push(Shift(delta)))
           Combine(Iter(child, cycles)) =>
             collect_heard(child, outer.push(Iter(cycles)))
           Combine(LoopCycle(child, span)) =>

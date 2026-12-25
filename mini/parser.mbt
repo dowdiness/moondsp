@@ -527,6 +527,68 @@ fn Parser::read_positive_factor(
 }
 
 ///|
+/// A signed rational value: either a decimal (`0.125`, `-0.5`) or an exact
+/// fraction (`1/8`, `-1/3`). Does not consume `//` line comments.
+fn Parser::read_rational_value(
+  self : Parser,
+  method_start : Int32,
+  name : String,
+) -> @time.Rational raise SourceProblem {
+  self.skip_whitespace()
+  let value_start = self.pos
+  ignore(self.read_number())
+  let value_end = self.pos
+  let lhs = parse_decimal_rational(
+    self.input,
+    value_start,
+    value_end,
+    method_start,
+  )
+  self.skip_whitespace()
+  if !self.at_end() &&
+    self.input[self.pos] == '/' &&
+    !(self.pos + 1 < self.input.length() && self.input[self.pos + 1] == '/') {
+    self.pos += 1
+    self.skip_whitespace()
+    let den_start = self.pos
+    ignore(self.read_number())
+    let den_end = self.pos
+    let rhs = parse_decimal_rational(
+      self.input,
+      den_start,
+      den_end,
+      method_start,
+    )
+    guard !rhs.is_zero() else {
+      raise Mistake(method_start, "\{name}() division by zero")
+    }
+    lhs.div_checked(rhs) catch {
+      _ =>
+        raise Mistake(
+          method_start,
+          "\{name}() offset exceeds exact rational range",
+        )
+    }
+  } else {
+    lhs
+  }
+}
+
+///|
+/// `(offset)` after a shift method named `name`: a signed rational offset.
+fn Parser::read_rational_offset(
+  self : Parser,
+  method_start : Int32,
+  name : String,
+) -> @time.Rational raise SourceProblem {
+  let open_at = self.expect_open_paren()
+  let value = self.read_rational_value(method_start, name)
+  self.skip_whitespace()
+  self.expect_close_paren(open_at)
+  value
+}
+
+///|
 /// Raise unless only whitespace is left.
 fn Parser::expect_end(self : Parser) -> Unit raise SourceProblem {
   self.skip_whitespace()

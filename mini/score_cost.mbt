@@ -273,6 +273,15 @@ fn Costing::query(
         growth.child(w, p, 0),
       )
     }
+    @build.TAG_SHIFT =>
+      self.query(
+        w[p + 4],
+        choice,
+        width,
+        false,
+        depth + 1,
+        growth.child(w, p, 0),
+      )
     @build.TAG_REV =>
       self.query(w[p + 4], choice, piece, true, depth + 2, growth).times(cycles)
     @build.TAG_LOOP_CYCLE =>
@@ -406,7 +415,8 @@ fn Costing::query(
     | @build.TAG_INSTRUMENTS
     | @build.TAG_ITER
     | @build.TAG_LOOP_CYCLE
-    | @build.TAG_SCRAMBLE => { ..unit, passes: children.events, } + children
+    | @build.TAG_SCRAMBLE
+    | @build.TAG_SHIFT => { ..unit, passes: children.events, } + children
     _ => unit + children
   }
 }

@@ -141,6 +141,7 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
     | Scalar(c, _, _)
     | Control(c, _, _)
     | Ply(c, _)
+    | Shift(c, _)
     | Degrade(c, _, _) => wrap(c, c.summary.whole)
     Fast(c, rate) => wrap(c, ClockMap::Scale(rate).apply(c.summary.whole))
     Slow(c, rate) =>
@@ -379,6 +380,7 @@ fn ScoreWriter::write_material(
       Frame(c, _) => walk(c, timing, binding, origin)
       Instruments(c, _)
       | Ply(c, _)
+      | Shift(c, _)
       | Scalar(c, _, _)
       | Control(c, _, _)
       | Degrade(c, _, _) => through(c, None)

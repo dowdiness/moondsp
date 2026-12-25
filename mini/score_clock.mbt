@@ -111,6 +111,25 @@ fn ClockPath::child(
       let n = w[p + 5].to_int64()
       self.scaled(n, n)
     }
+    @build.TAG_SHIFT => {
+      let shift_num = score_i64(w, p + 5)
+      let shift_den = score_i64(w, p + 7)
+      guard shift_den <= SCORE_GROWTH / self.growth else {
+        raise magnitude_limit_error()
+      }
+      let next_grid = common_grid(self.grid, shift_den)
+      let abs_num = shift_num.abs()
+      guard abs_num >= 0L else { raise magnitude_limit_error() }
+      let whole = abs_num / shift_den + (if abs_num % shift_den != 0L { 1L } else { 0L })
+      guard self.offset <= @build.BUS_MAX - whole else {
+        raise magnitude_limit_error()
+      }
+      let next_offset = self.offset + whole
+      guard next_offset <= @build.BUS_MAX / next_grid else {
+        raise magnitude_limit_error()
+      }
+      { grid: next_grid, growth: self.growth * shift_den, offset: next_offset, }
+    }
     @build.TAG_LOOP_CYCLE => {
       // LoopCycle projects every parent cycle into [start, start + cycles),
       // so the parent's offset never propagates into the child.
