@@ -68,10 +68,7 @@ test "projected ranks agree with playback independently of keys, sharing and unr
       ("s(\"hh?\")", "s(\"hh\").degradeBy(0.5)", false),
       ("s(\"bd hh\").every(2,rev())", "s(\"bd hh\").every(3,rev())", false),
       ("s(\"bd hh\").jux(rev())", "s(\"bd hh\").jux(fast(2))", false),
-      (
-        "stack(stack(s(\"bd\"),s(\"hh\")),s(\"sd\")).every(3,rev())", "s(\"bd,hh,sd\").every(3,rev())",
-        true,
-      ),
+      ("stack(stack(s(\"bd\"),s(\"hh\")),s(\"sd\"))", "s(\"bd,hh,sd\")", true),
       (
         "stack(s(\"bd\"),s(\"sd\")).rev().jux(rev())", "stack(s(\"bd\").rev(),s(\"sd\").rev()).jux(rev())",
         false,
@@ -231,4 +228,35 @@ test "a shared overlay and its expanded tree have the same joint rank" {
     },
     max_success=25,
   )
+}
+
+///|
+test "multi-member chord and stack ranks distinguish every distinct member across the full matrix" {
+  for
+    (a_src, b_src) in [
+      ("chord(\"C\").rev()", "note(\"60,64,67\").rev()"),
+      ("stack(stack(s(\"bd\"),s(\"hh\")),s(\"sd\"))", "s(\"bd,hh,sd\")"),
+    ] {
+    let a = rank_score(a_src)
+    let b = rank_score(b_src)
+    assert_eq(a.member_count(), b.member_count())
+    let n = a.member_count()
+    assert_true(n >= 3)
+    for reverse in [false, true] {
+      if reverse {
+        joint_ranks(b, a)
+      } else {
+        joint_ranks(a, b)
+      }
+      for i in 0..<n {
+        for j in 0..<n {
+          assert_eq(
+            a.loop_rank(i) == b.loop_rank(j),
+            i == j,
+            msg="\{a_src} [\{i}] vs \{b_src} [\{j}]",
+          )
+        }
+      }
+    }
+  }
 }

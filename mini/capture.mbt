@@ -63,7 +63,7 @@ pub fn capture_pattern(
     problem => raise InvalidSource(problem)
   }
   let program = @score.ScoreProgram::compile_expr(expr) catch {
-    error => raise InvalidSource(Internal("score VM compile: \{error}"))
+    error => raise InvalidSource(OverLimit(VmBudget(error)))
   }
   let arc = @time.Span(@time.Rational::from_int(0), span)
   let events = @score.ScoreVM().events(program, during=arc) catch {

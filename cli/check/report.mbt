@@ -30,6 +30,7 @@ fn limit_name(limit : @mini.SourceLimit) -> String {
     Occurrences => "occurrences"
     EuclideanSteps => "euclidean-steps"
     NotationNodes => "notation-nodes"
+    VmBudget(_) => "vm-budget"
   }
 }
 

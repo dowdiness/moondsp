@@ -823,9 +823,13 @@ fn ScoreVM::emit_sliced_events(
           into,
         )
       }
-      let body_time = slice.time.to_local(
-        slice.time.onset_edge(subdivision_whole),
+      let slice_whole = ply_visible_span(
+        event_whole,
+        subdivisions,
+        ordered_step,
+        slice.outer_ply,
       )
+      let body_time = slice.time.to_local(slice.time.onset_edge(slice_whole))
       self.slice_body_events.clear()
       self.body_control_pool.clear()
       self.body_reference_pool.clear()
@@ -1015,6 +1019,7 @@ fn ScoreVM::apply_environment_modifier(
         age: frame.age,
         begin_slot,
         end_slot,
+        outer_ply: frame.ply,
       })
       self.frames[top] = {
         ..frame,
@@ -1089,7 +1094,9 @@ fn ScoreVM::step_instruction(
     SliceIndex(begin~, end~) =>
       if frame.kind.is_point() {
         if self.point_passes_degrades(frame) {
-          self.slice_index_hits += 1
+          let cycle = cycle_containing(frame.query.start, frame.kind)
+          let index_whole = frame.time.map_span(unit_cycle_span(cycle))
+          self.slice_index_onsets.push(index_whole.start)
         }
       } else {
         self.emit_sliced_events(program, frame, begin, end, into)
@@ -1484,9 +1491,9 @@ fn ScoreVM::step_instruction(
       }
     }
     Slice(body~, indices~, ..) => {
-      // Point-mode nested slice: count active hits in the inner index driver
-      // and duplicate the resolved body events (zero pool copy).
-      self.slice_index_hits = 0
+      // Point-mode nested slice: collect each active index event's local onset
+      // and sample `body` at that onset (`PointAtStart`).
+      let onset_base = self.slice_index_onsets.length
       self.run_point_query(
         program,
         root=indices,
@@ -1496,23 +1503,19 @@ fn ScoreVM::step_instruction(
         age=Affine::identity(),
         into~,
       )
-      let hit_count = self.slice_index_hits
-      if hit_count > 0 {
-        let match_start = self.slice_body_events.length
+      let onset_end = self.slice_index_onsets.length
+      for idx in onset_base..<onset_end {
+        let onset = self.slice_index_onsets[idx]
         let sub_base = self.frames.length
-        self.frames.push({ ..frame, node: body, })
+        self.frames.push({
+          ..frame,
+          node: body,
+          query: @time.Span(onset, onset),
+          kind: PointAtStart,
+        })
         self.eval_stack(program, sub_base, into)
-        let added = self.slice_body_events.length - match_start
-        if hit_count > 1 && added > 0 {
-          for _ in 1..<hit_count {
-            for offset in 0..<added {
-              self.slice_body_events.push(
-                self.slice_body_events[match_start + offset],
-              )
-            }
-          }
-        }
       }
+      self.slice_index_onsets.rewind(onset_base)
     }
     Scale(..)
     | Ply(..)
@@ -1566,6 +1569,7 @@ pub fn ScoreVM::query(
   self.voice_trail.clear()
   self.reference_trail.clear()
   self.slice_trail.clear()
+  self.slice_index_onsets.clear()
   guard !during.is_empty() else { return }
   let unit = @time.Rational::one()
   match program.mode {

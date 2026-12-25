@@ -170,7 +170,7 @@ replace compilation for the target player.
 
 `locate_origin(event)` returns `Located(atom_range, reference_ranges)` with
 outer-to-inner reference ranges, or `Unavailable(SourceReset | AtomRetired |
-BrokenReference)`. It requires the entire original binding path, not a partial
+BrokenReference | Untracked)`. It requires the entire original binding path, not a partial
 match. Old-version origins can remain locatable during invalid drafts.
 
 Literal content has a separate `SourceFrameId`. Offset-only edits preserve it;

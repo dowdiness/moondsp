@@ -25,24 +25,31 @@ fn check_match(before : String, after : String, same : Bool) -> Unit raise {
     joint_ranks(ra, rb)
     let used = FixedArray::make(old_count, false)
     for i in 0..<new_count {
-      let pred = rows[i].to_int() - 1
-      if pred >= 0 {
-        assert_true(pred < old_count)
-        assert_false(used[pred])
-        used[pred] = true
-        let old_row = a.words[a.words[15] + 2 + pred]
-        let new_row = b.words[b.words[15] + 2 + i]
-        assert_eq(
-          compare_member_keys(a.words, old_row + 4, b.words, new_row + 4),
-          0,
-        )
-        assert_eq(packed_time(a.words, old_row), packed_time(b.words, new_row))
-        assert_eq(ra.loop_rank(pred), rb.loop_rank(i))
-      } else {
-        assert_eq(rows[i], 0L)
+      let new_row = b.words[b.words[15] + 2 + i]
+      let mut expected = -1
+      for p in 0..<old_count {
+        if used[p] {
+          continue
+        }
+        let old_row = a.words[a.words[15] + 2 + p]
+        if compare_member_keys(a.words, old_row + 4, b.words, new_row + 4) == 0 &&
+          packed_time(a.words, old_row) == packed_time(b.words, new_row) &&
+          ra.loop_rank(p) == rb.loop_rank(i) {
+          expected = p
+          break
+        }
+      }
+      assert_eq(
+        rows[i].to_int(),
+        expected + 1,
+        msg="\{before} -> \{after} at [\{i}]",
+      )
+      if expected >= 0 {
+        assert_false(used[expected])
+        used[expected] = true
       }
       if before == after {
-        assert_eq(pred, i)
+        assert_eq(expected, i)
       }
     }
   } else {

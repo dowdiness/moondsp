@@ -1524,7 +1524,7 @@ numerator times a rate would overflow. A block or note deadline beyond the
 transport's own finite range can still fault the player with
 `TransportExhausted`.
 
-`PlaybackInput::lower()` returns tracked material for inspection.
+`PlaybackInput::compile_program()` compiles a frozen playback input into a `@score.ScoreProgram` for `@score.ScoreVM` inspection.
 [Pattern queries](../pattern/README.mbt.md) expose `@time.Rational`
 endpoints to MoonBit code. If a required time cannot be represented, a
 query raises `QueryError::TimeOverflow` and leaves the caller's output

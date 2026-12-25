@@ -252,3 +252,31 @@ test "frame span uses the unprojected literal before outer transforms" {
   assert_eq(packed_time(words, words[table + 2]), @time.Rational(1L, 1L))
   assert_eq(packed_time(words, words[table + 3]), @time.Rational(3L, 2L))
 }
+
+///|
+test "multi-layer projected loop periods match authored order" {
+  let loop_periods = (text : String) => {
+    let words = FixedArray::make(4096, -1)
+    let writer : ScoreWriter = { words, used: 0, }
+    writer.write_layout(PlaybackInput::text(text).resolve())
+    let material = words[15]
+    let count = words[material + 1]
+    Array::makei(count, i => {
+      let row = words[material + 2 + i]
+      packed_time(words, row)
+    })
+  }
+  assert_eq(loop_periods("stack(note(\"60\").slow(2), note(\"64\").slow(3))"), [
+    @time.Rational::from_int(2),
+    @time.Rational::from_int(3),
+  ])
+  assert_eq(loop_periods("stack(note(\"60\").slow(3), note(\"64\").slow(2))"), [
+    @time.Rational::from_int(3),
+    @time.Rational::from_int(2),
+  ])
+  assert_eq(loop_periods("stack(s(\"bd/2\"), s(\"hh*3\"), s(\"sd/5\"))"), [
+    @time.Rational::from_int(2),
+    @time.Rational(1L, 3L),
+    @time.Rational::from_int(5),
+  ])
+}

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ScoreVM inspection and origin lookup
+
+- **Breaking:** `@mini.PlaybackInput::lower()` and `@mini.CompiledMaterial[O]`
+  are removed; use `@mini.PlaybackInput::compile_program()` to compile a frozen
+  pattern or song directly into a `@score.ScoreProgram` for `@score.ScoreVM`
+  inspection.
+- **Breaking:** `@mini.Draft::locate_origin` now takes a `@score.EvaluatedEvent`
+  instead of `@pattern.EventOrigin`, returning `Unavailable(Untracked)` when an
+  event carries no source atom identity.
+- `@score.ReferenceBinding::{definition, reference, binding}` are now public
+  getters matching the public `EvaluatedEvent.references` API.
+- `@mini.SourceLimit::VmBudget(@score.VmCompileError)` reports VM compile-time
+  capacity limits as `OverLimit` instead of `Internal`, and `ScoreVM` stack and
+  nesting limits now cover admitted scores (up to 64 nesting levels and 2048
+  eval frames).
+- Fixed `ScoreVM` evaluation of `Slice` wrapped in `Ply` (`slice(...).ply(n)`)
+  and nested `Slice` inside point queries (such as `jux(rev()).slice(...)`).
+
 ### Sounds that open, close and ring on
 
 - A filter's `cutoff_hz` also takes a `Signal`, so an envelope or an oscillator

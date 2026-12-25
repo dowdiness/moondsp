@@ -233,8 +233,6 @@ test "rest probes share the projection event and expansion bounds" {
 }
 
 ///|
-
-///|
 fn first_literal_frame_serial(input : @mini.PlaybackInput) -> Json raise {
   guard @json.parse(input.encode_wire()) is Object(wire) &&
     wire.get("draft") is Some(Object(draft)) &&

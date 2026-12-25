@@ -164,6 +164,7 @@ pub(all) enum OriginUnavailable {
   SourceReset
   AtomRetired
   BrokenReference
+  Untracked
 }
 
 ///|
@@ -539,7 +540,7 @@ fn ParsedSource::compile_program(
       check_expr_compilable(expr, anchors?)
       self.construction.require_compilable()
       @score.ScoreProgram::compile_expr(expr, anchors?) catch {
-        error => raise Internal("compile: \{error}")
+        error => raise OverLimit(VmBudget(error))
       }
     }
     Arrangement(song, repeat) => {
@@ -568,7 +569,7 @@ fn ParsedSource::compile_program(
         repeat~,
         anchors?,
       ) catch {
-        error => raise Internal("compile: \{error}")
+        error => raise OverLimit(VmBudget(error))
       }
     }
   }
@@ -1003,7 +1004,7 @@ pub fn Draft::locate_origin(
   self : Draft,
   event : @score.EvaluatedEvent,
 ) -> OriginLocation {
-  guard event.atom is Some(atom) else { return Unavailable(AtomRetired) }
+  guard event.atom is Some(atom) else { return Unavailable(Untracked) }
   self.locate_origin_serials(
     atom.epoch().serial(),
     atom.serial(),

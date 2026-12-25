@@ -19,46 +19,46 @@
 ///   `ScoreVM::query`.
 
 ///|
-const MAX_VM_FRAMES : Int32 = 256
+const MAX_VM_FRAMES : Int32 = 2048
 
 ///|
 const MAX_VM_CONTROLS : Int32 = 64
 
 ///|
-const MAX_VM_DEGRADE_DEPTH : Int32 = 16
+const MAX_VM_DEGRADE_DEPTH : Int32 = 64
 
 ///|
-const MAX_VM_VOICE_DEPTH : Int32 = 16
+const MAX_VM_VOICE_DEPTH : Int32 = 64
 
 ///|
-const MAX_VM_CONTROL_DEPTH : Int32 = 32
+const MAX_VM_CONTROL_DEPTH : Int32 = 64
 
 ///|
-const MAX_VM_REFERENCE_DEPTH : Int32 = 8
+const MAX_VM_REFERENCE_DEPTH : Int32 = 64
 
 ///|
 const MAX_VM_POINT_MATCHES : Int32 = 64
 
 ///|
-const CONTROL_TRAIL_CAPACITY : Int32 = 128
+const CONTROL_TRAIL_CAPACITY : Int32 = 256
 
 ///|
-const DEGRADE_TRAIL_CAPACITY : Int32 = 64
+const DEGRADE_TRAIL_CAPACITY : Int32 = 128
 
 ///|
-const VOICE_TRAIL_CAPACITY : Int32 = 64
+const VOICE_TRAIL_CAPACITY : Int32 = 128
 
 ///|
-const REFERENCE_TRAIL_CAPACITY : Int32 = 32
+const REFERENCE_TRAIL_CAPACITY : Int32 = 128
 
 ///|
-const SLICE_TRAIL_CAPACITY : Int32 = 32
+const SLICE_TRAIL_CAPACITY : Int32 = 64
 
 ///|
-const BODY_CONTROL_POOL_CAPACITY : Int32 = 256
+const BODY_CONTROL_POOL_CAPACITY : Int32 = 512
 
 ///|
-const BODY_REFERENCE_POOL_CAPACITY : Int32 = 128
+const BODY_REFERENCE_POOL_CAPACITY : Int32 = 256
 
 ///|
 /// Zero-cost unboxed index newtypes for bytecode and program tables.
@@ -965,6 +965,7 @@ priv struct SliceContext {
   age : Affine
   begin_slot : ControlSlot
   end_slot : ControlSlot
+  outer_ply : Int32
 }
 
 ///|
@@ -975,6 +976,7 @@ fn SliceContext::empty() -> SliceContext {
     age: Affine::identity(),
     begin_slot: ControlSlot::none(),
     end_slot: ControlSlot::none(),
+    outer_ply: 1,
   }
 }
 
@@ -1090,7 +1092,7 @@ pub struct ScoreVM {
   priv slice_body_events : Trail[SliceBodyEvent]
   priv body_control_pool : Trail[ControlLayer]
   priv body_reference_pool : Trail[AnchorId]
-  priv mut slice_index_hits : Int32
+  priv slice_index_onsets : Trail[@time.Rational]
   priv mut events_buffer : EventBuffer?
 }
 
@@ -1137,7 +1139,10 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
       BODY_REFERENCE_POOL_CAPACITY,
       AnchorId::none(),
     ),
-    slice_index_hits: 0,
+    slice_index_onsets: Trail::make(
+      MAX_VM_POINT_MATCHES * 4,
+      @time.Rational::zero(),
+    ),
     events_buffer: None,
   }
 }

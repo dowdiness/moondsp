@@ -225,6 +225,7 @@ pub(all) enum OriginUnavailable {
   SourceReset
   AtomRetired
   BrokenReference
+  Untracked
 }
 
 #derive(Eq, @debug.Debug)
@@ -350,6 +351,7 @@ pub(all) enum SourceLimit {
   Occurrences
   EuclideanSteps
   NotationNodes
+  VmBudget(@score.VmCompileError)
 }
 
 #derive(Eq, @debug.Debug)
