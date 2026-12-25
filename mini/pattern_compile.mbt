@@ -189,7 +189,7 @@ fn build_pattern_expr_graph(
         ) => {
           let pitch = pitch.midi + delta.to_double()
           record_leaf(
-            @score.PatternExpr(Play({ sound: @sound.default_sound, pitch, })),
+            @score.PatternExpr(Play({ sound: expr.sounds[0], pitch, })),
             span,
           )
         })
@@ -209,10 +209,7 @@ fn build_pattern_expr_graph(
               chord.notes[j] + shift
             })
           }
-          record_leaf(
-            @score.PatternExpr(Chord(@sound.default_sound, notes)),
-            span,
-          )
+          record_leaf(@score.PatternExpr(Chord(expr.sounds[0], notes)), span)
         })
         record_frame(literal, syntax.content)
         literal

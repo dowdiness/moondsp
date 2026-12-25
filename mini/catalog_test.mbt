@@ -859,3 +859,17 @@ test "the vocabulary has the sound of a project in place of a built-in one" {
     @mini.parse("s(\"crash\")", catalog~).events(),
   )
 }
+
+///|
+test "a draft plays the sounds of a project once it has them" {
+  let draft = @mini.Draft("s(\"bd\") + note(\"60\") + chord(\"C\")")
+  let own = @sound.Catalog::standard()
+    .add_instrument("bd")
+    .add_sample("triangle", root=@mini.sample_root("A4").unwrap())
+  guard draft.extend_catalog(own) is Ok(_) else { fail("refused") }
+  let events = draft_events(draft)
+  assert_eq(events.length(), 5)
+  for event in events {
+    assert_true(own.names(event.value.note.sound))
+  }
+}

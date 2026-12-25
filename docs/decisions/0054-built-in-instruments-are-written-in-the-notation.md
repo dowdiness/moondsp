@@ -36,8 +36,9 @@ and the sampler used up.
 
 - The audio program of the browser is larger, as it reads the notation when it
   starts.
-- A `note` without `.s` plays the built-in `triangle`, also where a text has its
-  own `triangle`.
+- Your own `triangle` is what a `note` without `.s` plays, and your own instrument
+  `bd` is what turns down the notes with `.duck`. A sample called `bd` does not
+  ([#750](https://github.com/dowdiness/moondsp/issues/750)).
 - A text can define 33 instruments, no longer 51.
 - `.attack`, `.release` and the other methods that shape a sound do nothing on
   the written instruments.

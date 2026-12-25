@@ -18,7 +18,7 @@ test("registration rejects a whole bad batch and schedules layout and PCM before
   const view = new AbortController();
   project.observe(() => { throw new Error("view failed"); }, view.signal);
   const rain = { name: "rain", policy: "preserve", root: "A4", file: "rain.wav" } as const;
-  expect(() => project.register(draft, [rain, { ...rain, name: "bd" }])).toThrow();
+  expect(() => project.register(draft, [rain, { ...rain }])).toThrow();
   expect(project.entries.size).toBe(0);
   expect(sent).toEqual([]);
   // A sample-rate mismatch in a multi-entry batch must also reject atomically.

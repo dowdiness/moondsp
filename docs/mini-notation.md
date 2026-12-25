@@ -113,7 +113,7 @@ below, skipping inline fragments in explanatory text.
   <dt>.pan(n)</dt><dd>left −1, center 0, right 1</dd>
   <dt>.room(n)</dt><dd>send 0–1 into the shared room reverb</dd>
   <dt>.delay(n)</dt><dd>send 0–1 into the shared tempo-synced stereo delay</dd>
-  <dt>.duck(n)</dt><dd>sidechain ducking depth triggered by kick (<code>bd</code>) onsets, 0–1</dd>
+  <dt>.duck(n)</dt><dd>sidechain ducking depth triggered by kick (<code>bd</code>) onsets, 0–1. A sample of your own called <code>bd</code> triggers nothing</dd>
   <dt>.attack(s)</dt><dd>fade in over s seconds</dd>
   <dt>.hold(s)</dt><dd>stay at peak volume for s seconds</dd>
   <dt>.release(s)</dt><dd>fade out over s seconds</dd>

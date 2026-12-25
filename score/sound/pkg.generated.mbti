@@ -67,6 +67,7 @@ pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self r
 pub fn Catalog::contains(Self, Sound) -> Bool
 pub fn Catalog::declared(Self, String, on~ : ReadOnlyArray[Sound]) -> DeclaredControl?
 pub fn Catalog::declares(Self, DeclaredControl) -> Bool
+pub fn Catalog::default_sound(Self) -> Sound
 pub fn Catalog::extends_layout(Self, Self) -> Bool
 pub fn Catalog::find(Self, StringView) -> Sound?
 pub fn Catalog::instrument(Self, Sound) -> Instrument?

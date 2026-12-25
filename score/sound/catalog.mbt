@@ -172,6 +172,13 @@ pub fn Catalog::find(self : Catalog, name : StringView) -> Sound? {
 }
 
 ///|
+/// What a note of a text plays without `.s`: the sound called like the
+/// built-in one.
+pub fn Catalog::default_sound(self : Catalog) -> Sound {
+  self.find(default_sound.name()).unwrap_or(default_sound)
+}
+
+///|
 /// Whether a score can name `sound`: no added one has taken its name.
 pub fn Catalog::names(self : Catalog, sound : Sound) -> Bool {
   self.find(sound.name()) == Some(sound)

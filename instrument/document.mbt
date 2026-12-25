@@ -16,7 +16,8 @@ pub struct Document {
 
 ///|
 /// Read the instruments written above the score in `text` and add them to
-/// `sounds`, each with C4 as its root. The score itself is not read. A text without instruments is all score.
+/// `sounds`, each with C4 as its root. The score itself is not read. A text
+/// without instruments is all score.
 pub fn read(text : String, sounds : @player.Sounds) -> Document raise Mistake {
   let (written, score_at) = instruments(text)
   let mut sounds = sounds

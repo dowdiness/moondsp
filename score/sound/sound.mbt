@@ -98,7 +98,8 @@ pub let pluck : Sound = built_in_instrument(8, "pluck")
 pub let sawtooth : Sound = built_in_instrument(9, "sawtooth")
 
 ///|
-/// What a note plays where the score chooses no sound.
+/// What a note plays where the score chooses no sound. A text gets
+/// `Catalog::default_sound`.
 pub let default_sound : Sound = triangle
 
 ///|

@@ -674,7 +674,7 @@ pub fn vocabulary(
         },
       }),
     ],
-    default_sound: @sound.default_sound.name(),
+    default_sound: catalog.default_sound().name(),
     signals: @score.SignalShape::all().map(shape => {
       name: shape.name(),
       description: signal_shape_description(shape),

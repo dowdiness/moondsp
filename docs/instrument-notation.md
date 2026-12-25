@@ -28,8 +28,8 @@ what is heard. A name can be used only below the line that defines it. `//` and
 
 `s("beep")` plays C4, and `note("...")` chooses the pitch. An instrument needs a
 name that no other instrument of the text and no sample of your own has. With the
-name of a built-in sound, the score plays yours. A `note` without `.s` always
-plays the built-in `triangle`.
+name of a built-in sound, the score plays yours. That includes `triangle`, which
+a `note` without `.s` plays, and `bd`, which turns down what has `.duck`.
 
 Most of the built-in instruments are written this way too. Copy one from
 [`written.mbt`](../score/sound/written.mbt), from `{` to `}` and without the `#|`.
