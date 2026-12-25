@@ -66,28 +66,18 @@ jobs:
       - name: Run browser smoke test
         run: npm run test:browser
 
-  live-check:
-    name: live-check (node 22.12.0)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Set up Node.js
+      # Exercise web/live's minimum Node version without ESM inference.
+      - name: Set up Node.js 22.12.0
         uses: actions/setup-node@v4
         with:
           node-version: '22.12.0'
           cache: npm
           cache-dependency-path: web/live/package-lock.json
 
-      - name: Set up npm
+      - name: Set up npm (Node 22.12.0)
         run: |
           npm install --global "npm@$NPM_VERSION"
           npm --version
-
-      - uses: ./.github/actions/setup-moonbit
 
       - name: Install web/live npm dependencies
         working-directory: web/live
@@ -96,7 +86,6 @@ jobs:
       - name: Check public browser API types
         run: npm run typecheck:browser
 
-      # Exercise web/live's minimum Node version without ESM inference.
       - name: Type-check and build web/live for production
         working-directory: web/live
         env:
@@ -173,4 +162,9 @@ jobs:
       # The test run builds and serves its own e2e bundle.
       - name: Run web/live smoke tests
         working-directory: web/live
-        run: npm test -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
+        run: |
+          # Firefox refuses to run as root when $HOME is owned by pwuser.
+          if [ "${{ matrix.browser }}" = "firefox" ]; then
+            export HOME=/root
+          fi
+          npm test -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/${{ matrix.shards }}

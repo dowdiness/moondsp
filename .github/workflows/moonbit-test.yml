@@ -14,18 +14,8 @@ env:
   NEW_MOON_MOD: '0'
 
 jobs:
-  check:
-    name: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup-moonbit
-      - name: Check all targets without warnings
-        run: moon check --target all --deny-warn
-
   allocations:
-    name: allocations
+    name: check-and-allocations
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -34,6 +24,8 @@ jobs:
         with:
           node-version: '26'
       - uses: ./.github/actions/setup-moonbit
+      - name: Check all targets without warnings
+        run: moon check --target all --deny-warn
       - name: Check that rendering does not allocate
         run: |
           scripts/check-render-allocations.sh
