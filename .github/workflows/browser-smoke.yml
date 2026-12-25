@@ -163,8 +163,10 @@ jobs:
       - name: Run web/live smoke tests
         working-directory: web/live
         run: |
-          # Firefox refuses to run as root when $HOME is owned by pwuser.
+          # Firefox refuses to run as root when $HOME is owned by pwuser;
+          # preserve MOON_HOME so webServer's moon build keeps the installed registry.
           if [ "${{ matrix.browser }}" = "firefox" ]; then
+            export MOON_HOME="$HOME/.moon"
             export HOME=/root
           fi
           npm test -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
