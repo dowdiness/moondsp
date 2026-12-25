@@ -6,7 +6,6 @@ import {
 }
 
 import {
-  "dowdiness/moondsp/score/sound",
   "moonbitlang/core/debug",
   "moonbitlang/core/quickcheck" @cqc,
 } for "test"

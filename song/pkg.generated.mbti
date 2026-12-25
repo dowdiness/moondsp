@@ -71,33 +71,12 @@ pub fn[C] Song::Song(parts~ : Array[SongPart[C]], bpm? : Double) -> Self[C] rais
 pub fn[C] Song::bpm(Self[C]) -> Double?
 pub fn Song::compile(Self[@score.Pattern]) -> @score.ScoreProgram raise @score.VmCompileError
 pub fn[C] Song::duration(Self[C]) -> @time.Rational
-pub fn[O] Song::entries(Self[@pattern.PatternSnapshot[@score.ScoreEvent, O]]) -> Array[SongEntry[O]]
-pub fn[C, O] Song::entries_from(Self[C], (C) -> @pattern.PatternSnapshot[@score.ScoreEvent, O]) -> Array[SongEntry[O]]
 pub fn Song::events(Self[@score.Pattern], during? : @time.Span) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError
 pub fn[C] Song::gap_spans(Self[C]) -> Array[@time.Span]
 pub fn[C, D] Song::map(Self[C], (C) -> D raise?) -> Self[D] raise?
 pub fn[C] Song::occurrences(Self[C]) -> ArrayView[SectionOccurrence[C]]
 pub fn[C] Song::repeat(Self[C]) -> RepeatingSong[C]
 pub fn[C] Song::solo(Self[C], @identity.OccurrenceId) -> Self[C]?
-
-pub struct SongEntry[O] {
-  // private fields
-}
-pub fn[O] SongEntry::body(Self[O]) -> @pattern.Pat[@score.ScoreEvent]
-pub fn[O] SongEntry::content(Self[O]) -> @pattern.PlaybackEntry[@score.ScoreEvent, O]
-pub fn[O] SongEntry::end(Self[O]) -> @time.Rational
-pub fn[O] SongEntry::origin(Self[O]) -> SongEventOrigin
-pub fn[O] SongEntry::placement(Self[O]) -> @pattern.Placement
-pub fn[O] SongEntry::span(Self[O]) -> @time.Span
-pub fn[O] SongEntry::start(Self[O]) -> @time.Rational
-
-#derive(Eq, @debug.Debug)
-pub struct SongEventOrigin {
-  // private fields
-}
-pub fn SongEventOrigin::layer(Self) -> @identity.SectionLayerId
-pub fn SongEventOrigin::occurrence(Self) -> @identity.OccurrenceId
-pub fn SongEventOrigin::section(Self) -> @identity.SectionId
 
 pub struct SongPart[C] {
   // private fields

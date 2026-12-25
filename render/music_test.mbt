@@ -32,36 +32,27 @@ test "each layer keeps its own evolving controls across sequence and reverse" {
   let down = up.reverse()
   let left = @score.sequence([up, down])
   let right = @score.sequence([down, up])
-  let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
   let layered = left + right
-  let entries = layered.expr().to_snapshot().entries()
-  assert_eq(entries.length(), 2)
-  let a = entries[0].query(arc)
-  let b = entries[1].query(arc)
-  assert_eq(a.length(), 2)
-  assert_eq(b.length(), 2)
+  let layered_prog = layered.compile()
+  let vm = @score.ScoreVM()
+  let eps = @time.Rational(1L, 10000L)
   for i in 0..<2 {
     let at = @time.Rational(1L + i.to_int64() * 4L, 8L)
-    let first = a[i].controls().trace(Gain).unwrap().value_at(at).get().unwrap()
-    let second = b[i]
-      .controls()
-      .trace(Gain)
-      .unwrap()
-      .value_at(at)
-      .get()
-      .unwrap()
+    let evs = vm.events(layered_prog, during=@time.Span(at, at + eps))
+    assert_eq(evs.length(), 2)
+    let first = evs[0].value.controls.get(Gain).unwrap()
+    let second = evs[1].value.controls.get(Gain).unwrap()
     assert_eq(first, if i == 0 { 0.25 } else { 0.75 })
     assert_eq(second, 1.0 - first)
   }
   let twice = @pattern.TimeScale(@time.Rational::from_int(2))
-  let first = up.fast(twice).expr().to_snapshot().query(arc)[0]
-  let slower = up.slow(twice).expr().to_snapshot().query(arc)[0]
+  let fast_prog = up.fast(twice).compile()
+  let slow_prog = up.slow(twice).compile()
   let at = @time.Rational(1L, 4L)
-  assert_eq(first.controls().trace(Gain).unwrap().value_at(at).get(), Some(0.5))
-  assert_eq(
-    slower.controls().trace(Gain).unwrap().value_at(at).get(),
-    Some(0.125),
-  )
+  let fast_ev = vm.events(fast_prog, during=@time.Span(at, at + eps))[0]
+  let slow_ev = vm.events(slow_prog, during=@time.Span(at, at + eps))[0]
+  assert_eq(fast_ev.value.controls.get(Gain), Some(0.5))
+  assert_eq(slow_ev.value.controls.get(Gain), Some(0.125))
 }
 
 ///|
@@ -357,8 +348,6 @@ test "typing the phrase or writing Mini produces the same sound" {
   let mixed = @render.audio(band)
   assert_true(mixed.samples() == @render.audio(mix).samples())
   let voices = (lead + lead).gain(0.25)
-  let entries = voices.expr().to_snapshot().pat().entries()
-  assert_true(entries[0].entry_key() != entries[1].entry_key())
   let control = @render.audio(lead.gain(0.25) + lead.gain(0.25))
   assert_true(@render.audio(voices).samples() == control.samples())
 }

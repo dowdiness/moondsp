@@ -160,7 +160,7 @@ test "each expression has the document's musical seed and only backward edges" {
     ] {
     let tracked = PlaybackInput::text(text).resolve()
     let score = tracked.score
-    let (exprs, anchors) = lower_to_pattern_expr(
+    let (exprs, _) = lower_to_pattern_expr(
       score.expressions,
       score.live,
       origins=tracked.origins,
@@ -182,7 +182,7 @@ test "each expression has the document's musical seed and only backward edges" {
     assert_eq(pos, writer.used)
     for i, node in nodes {
       assert_true(starts.contains(node.offset))
-      let (_, expected) = exprs[i].to_doc_with_seed(anchors?)
+      let expected = exprs[i].seed()
       assert_eq(node.content, expected, msg=text)
     }
   }

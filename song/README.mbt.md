@@ -74,18 +74,13 @@ between pattern queries and the scheduler:
 | **Sections** | `Section[C]`, `SectionLayer[C]` | `Section(id~, duration~, rate?, layers~)`, `SectionLayer(id~, content~)`, `layers`, `rate` |
 | **Songs** | `Song[C]`, `SongPart[C]`, `SectionOccurrence[C]` | `Song(parts~)`, `SongPart(id~, section~)`, `SongPart::at(id~, start~, section~)`, `occurrences`, `solo`, `duration`, `gap_spans` |
 | **Repeating a song** | `RepeatingSong[C]` | `song.repeat()` |
-| **Playback entries** | `SongEntry[O]`, `SongEventOrigin` | `Song::entries`, `Song::entries_from`, `SongEntry::content`, `placement`, `origin` |
+| **Compilation** | `Song`, `RepeatingSong` | `Song::compile`, `Song::events`, `RepeatingSong::compile`, `RepeatingSong::events` |
 | **Errors** | `SectionBuildError`, `SongBuildError`, `NegativeStart` | `EmptyName`, `NonPositiveLength`, `EmptyLayers`, `DuplicateLayer`, `EmptySong`, `DuplicateOccurrence` |
 
 ## Sections
 
 A `Section[C]` is one or more layers of content that play together for
 `length_cycles`. Structure is generic over `C`. A song of
-`PatternSnapshot[ScoreEvent, O]` layers can also list its playback entries.
-`O` selects `Unit` for untracked events or `EventOrigin` for tracked ones.
-For a song made from `@score.Pattern`, use
-`song.entries_from(@score.Pattern::snapshot)` to inspect the entries.
-
 `rate` is content cycles per section cycle and defaults to 1: at `2` the
 layers play twice as fast inside the same length. A section must last, its
 rate must be positive, and it needs at least one layer; layers are keyed by
@@ -108,7 +103,7 @@ the whole arrangement, including gaps, without changing the original song.
 ```mbt check
 ///|
 test "lay out parts, with a gap and an overlap" {
-  let verse = section("verse", cycles(2), untracked("readme:verse", 60.0))
+  let verse = section("verse", cycles(2), pat(60.0))
   let arrangement = song([
     SongPart(id=oid("verse1"), section=verse),
     at("pad", cycles(1), verse),
@@ -123,25 +118,3 @@ test "lay out parts, with a gap and an overlap" {
   assert_eq(arrangement.gap_spans(), [span(cycles(3), cycles(4))])
 }
 ```
-
-## Playback entries
-
-`entries()` lists every canonical member of each layer in song order.
-`SongEntry::content()` supplies its `PlaybackEntry[ScoreEvent, O]` directly.
-The other accessors describe the occurrence span, the placement from section
-time to song time, and the `SongEventOrigin` identifying the occurrence,
-section and layer.
-
-A tracked entry preserves its source frame and origin. Section rate,
-clipping, placement and repetition change the event and control clocks
-while preserving source-local coordinates.
-
-## Package boundary
-
-`song` owns long-form musical structure. It relies on exact pattern time and
-stable identity, but it does not schedule sample blocks or allocate voices.
-
-- [`pattern/`](../pattern/) — patterns and exact rational time.
-- [`identity/`](../identity/) — stable ids.
-- [`scheduler/`](../scheduler/) — block transport and voice dispatch.
-- [Live-coding cookbook](../docs/guides/live-coding-cookbook.md#build-a-song)

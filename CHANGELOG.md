@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Remove `score/eval.mbt` and downstream `PatternDoc` / `PatternSnapshot` bridges
+
+- **Breaking:** Removed `score/eval.mbt` and its legacy `PatternDoc` /
+  `PatternSnapshot` lowering APIs (`@score.PatternExpr::to_doc`,
+  `PatternExpr::to_doc_with_seed`, `PatternExpr::to_snapshot`,
+  `PatternTree::to_doc`, and `@score.ScoreDocCompiler`). Use
+  `@score.ScoreProgram::compile` / `ScoreProgram::compile_expr` and
+  `@score.ScoreVM` instead.
+- **Breaking:** Removed `@song.Song::entries`, `@song.Song::entries_from`,
+  `@song.SongEntry[O]`, and `@song.SongEventOrigin`. Use `@song.Song::compile`
+  and `@song.Song::events` instead.
+- `@pattern.continuous` now accepts an optional `period? : Period?` parameter
+  for declaring periodic continuous controls directly on `Pat[ControlMap]`.
+
 ### ScoreVM inspection and origin lookup
 
 - **Breaking:** `@mini.PlaybackInput::lower()` and `@mini.CompiledMaterial[O]`

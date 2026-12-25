@@ -1,6 +1,6 @@
 ///|
 /// Control-bus compilation directly on `PatternExpr` (without lowering to
-/// `PatternDoc` or `PatternSnapshot`), sharing `pattern`'s `BusSignal` algebra.
+/// directly on `PatternExpr`), sharing `pattern`'s `BusSignal` algebra.
 
 ///|
 priv struct BusSummary {
@@ -241,7 +241,7 @@ fn structure_buses(structure : PatternStructure[BusSummary]) -> BusSummary {
 
 ///|
 /// Compile all control buses of this `PatternExpr` in root time, without
-/// lowering to `PatternDoc` or `PatternSnapshot`.
+/// compiling a full `ScoreProgram`.
 #internal(score_compilation)
 pub fn PatternExpr::control_buses(
   self : PatternExpr,

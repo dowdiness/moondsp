@@ -1,86 +1,6 @@
 ///|
-fn bus_id(name : String) -> @identity.PatternNodeId {
-  @identity.PatternNodeId::from_string("bus-test:" + name) catch {
-    _ => abort("bad id")
-  }
-}
-
-///|
 fn bus_r(num : Int64, den : Int64) -> @time.Rational {
   @time.Rational(num, den)
-}
-
-///|
-/// Continuous control whose value is the absolute time it is sampled at.
-fn bus_ramp(name : String) -> @pattern.PatternDoc[@pattern.ControlMap] {
-  @pattern.PatternDoc::continuous(
-    id=bus_id(name),
-    key=Gain,
-    f=t => t.to_double(),
-    signature="time",
-  )
-}
-
-///|
-/// Discrete gain steps, one per slot.
-fn bus_steps(
-  name : String,
-  values : Array[Double],
-) -> @pattern.PatternDoc[@pattern.ControlMap] raise {
-  @pattern.PatternDoc::sequence(
-    id=bus_id(name),
-    docs=values.mapi((i, v) => {
-      @pattern.PatternDoc::pure(
-        id=bus_id(name + "-" + i.to_string()),
-        value=@pattern.ControlMap::single(Gain, v),
-      )
-    }),
-  )
-}
-
-///|
-fn bus_with(
-  source : String,
-  name : String,
-  right : @pattern.PatternDoc[@pattern.ControlMap],
-) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
-  @pattern.PatternDoc::merge_control(
-    id=bus_id(name),
-    left=bus_doc(source, prefix=name),
-    right~,
-  )
-}
-
-///|
-fn bus_doc(
-  source : String,
-  prefix~ : String = "doc",
-) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
-  let pitches : Array[Double] = match source {
-    "note(\"60\")" => [60.0]
-    "note(\"60 64\")" => [60.0, 64.0]
-    "note(\"64\")" => [64.0]
-    "note(\"67\")" => [67.0]
-    _ => fail("unexpected bus_doc fixture: \{source}")
-  }
-  let docs = pitches.mapi((i, pitch) => {
-    @pattern.PatternDoc::pure(
-      id=bus_id("\{prefix}-n\{i}"),
-      value=@score.ScoreEvent(@sound.Note(@sound.default_sound, pitch~)),
-    )
-  })
-  match docs {
-    [only] => only
-    _ => @pattern.PatternDoc::sequence(id=bus_id("\{prefix}-seq"), docs~)
-  }
-}
-
-///|
-fn bus_with_ramp(
-  source : String,
-  name : String,
-) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
-  bus_with(source, name, bus_ramp(name + "-ramp"))
 }
 
 ///|
@@ -92,18 +12,18 @@ fn bus_first_onset(
   end : @time.Rational,
   times : Array[@time.Rational],
 ) -> (Double?, Array[Double]) raise {
-  let phrase = @mini.parse(source) catch {
+  let prog = (@mini.parse(source) catch {
     problem => abort(problem.to_string())
-  }
-  let onset = phrase.expr().to_snapshot().query(@time.Span(bus_r(0L, 1L), end))[0]
-  let read = match onset.controls().trace(key) {
-    Some(read) => read
-    None => abort("no bus for \{key}")
-  }
-  (
-    onset.event().value.controls.get(key),
-    times.map(t => read.value_at(t).get().unwrap()),
-  )
+  }).compile()
+  let vm = @score.ScoreVM()
+  let onset = vm.events(prog, during=@time.Span(bus_r(0L, 1L), end))[0]
+  let eps = bus_r(1L, 10000L)
+  let values = times.map(t => {
+    vm.events(prog, during=@time.Span(t, t + eps))[0].value.controls
+    .get(key)
+    .unwrap()
+  })
+  (onset.value.controls.get(key), values)
 }
 
 ///|
@@ -207,139 +127,20 @@ test "onset values under rev do not depend on the query length" {
 }
 
 ///|
-test "a provider that is itself a merge sets the key wherever its left has an event" {
-  // The inner left side sets only lpf; the gain steps still apply.
-  let snapshot = bus_with(
-    "note(\"60 64\")",
-    "a",
-    @pattern.PatternDoc::merge_control(
-      id=bus_id("inner"),
-      left=@pattern.PatternDoc::pure(
-        id=bus_id("lpf"),
-        value=@pattern.ControlMap::single(LowpassCutoff, 800.0),
-      ),
-      right=bus_steps("st", [0.3, 0.6, 0.9]),
-    ),
-  ).lower()
-  let events = snapshot.query(@time.Span(bus_r(0L, 1L), bus_r(1L, 1L)))
-  @debug.assert_eq(
-    events.map(event => {
-      (
-        event.event().value.controls.get(Gain),
-        event.event().value.controls.get(LowpassCutoff),
-      )
-    }),
-    [(Some(0.3), Some(800.0)), (Some(0.6), Some(800.0))],
-  )
-  let read = events[1].controls().trace(Gain).unwrap()
-  @debug.assert_eq(read.value_at(@time.Rational(3L, 4L)).get().unwrap(), 0.9)
-}
-
-///|
 test "held voice follows a stretched sweep through its bus" {
-  let doc = bus_with_ramp("note(\"60\")", "held").slow(
-    id=bus_id("slow"),
-    factor=TimeScale(bus_r(2L, 1L)),
-  )
-  let snapshot = doc.lower()
+  let prog = @mini.parse("note(\"60\").gain(saw).slow(2)").compile()
+  let vm = @score.ScoreVM()
   let step = bus_r(1L, 4L)
-  let onset = snapshot.query(@time.Span(bus_r(0L, 1L), step))[0]
-  guard onset.controls().trace(Gain) is Some(read) else { fail("no gain bus") }
+  let eps = bus_r(1L, 10000L)
   let values = []
   let mut t = bus_r(0L, 1L)
   // The voice holds for [0, 2); after slow(2) the ramp reads t / 2.
   while t < bus_r(2L, 1L) {
-    values.push(read.value_at(t).get().unwrap())
+    let ev = vm.events(prog, during=@time.Span(t, t + eps))[0]
+    values.push(ev.value.controls.get(Gain).unwrap())
     t = t + step
   }
   @debug.assert_eq(values, [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875])
-}
-
-///|
-/// The query form of a continuous control is not defined under `rev` (the
-/// value depends on the block length) or inside `sequence` (each slot reads
-/// its child at the slot start). The signal follows the exact time instead.
-test "continuous bus signal is exact under rev and inside sequence" {
-  let reversed = bus_with_ramp("note(\"60 64\")", "a")
-    .rev(id=bus_id("rev"))
-    .lower()
-  let in_slot = @pattern.PatternDoc::sequence(id=bus_id("seq"), docs=[
-    bus_with_ramp("note(\"60 64\")", "a"),
-    bus_doc("note(\"67\")"),
-  ]).lower()
-  let gain_reader = (
-    snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
-  ) => {
-    snapshot.query(@time.Span(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
-    .controls()
-    .trace(Gain)
-    .unwrap()
-  }
-  let times = [bus_r(1L, 8L), bus_r(3L, 8L), bus_r(17L, 16L)]
-  // rev mirrors within the cycle: t -> 2c + 1 - t, and the ramp reads it.
-  let read = gain_reader(reversed)
-  @debug.assert_eq(times.map(t => read.value_at(t).get().unwrap()), [
-    0.875, 0.625, 1.9375,
-  ])
-  // Slot 0 of 2 maps [c, c + 1/2) onto the child's own cycle [c, c + 1).
-  let read = gain_reader(in_slot)
-  @debug.assert_eq(times.map(t => read.value_at(t).get().unwrap()), [
-    0.25, 0.75, 1.125,
-  ])
-}
-
-///|
-test "filter_map that rewrites a bound value unbinds it" {
-  let snapshot = bus_with("note(\"60\")", "m", bus_steps("st", [0.5]))
-    .filter_map(id=bus_id("f"), f=event => {
-      Some({ ..event, controls: event.controls.set(Gain, 1.0), })
-    })
-    .lower()
-  let onset = snapshot.query(@time.Span(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
-  @debug.assert_eq(onset.event().value.controls.get(Gain), Some(1.0))
-  @debug.assert_eq(onset.controls().trace(Gain) is None, true)
-  // An unchanged value keeps following its bus.
-  let kept = bus_with("note(\"60\")", "k", bus_steps("st", [0.5]))
-    .filter_map(id=bus_id("f"), f=c => Some(c))
-    .lower()
-  let onset = kept.query(@time.Span(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
-  @debug.assert_eq(onset.controls().trace(Gain) is Some(_), true)
-}
-
-///|
-/// A cached subtree keeps local bus indices; its parent renumbers them. The
-/// second child must keep reading its own bus beside a sibling's bus and
-/// once that sibling is removed, while its compiled subtree comes from the
-/// cache.
-test "cached subtree buses follow their new position after an edit" {
-  let doc = @pattern.PatternDoc::stack(id=bus_id("stack"), docs=[
-    bus_with("note(\"60\")", "a", bus_steps("sa", [0.2, 0.4])),
-    bus_with("note(\"64\")", "b", bus_steps("sb", [0.6, 0.8])),
-  ])
-  fn gain_buses(
-    snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
-  ) -> Array[(Double, Double)] raise {
-    let arc = @time.Span(bus_r(0L, 1L), bus_r(1L, 1L))
-    snapshot
-    .query(arc)
-    .map(event => {
-      let value = match event.controls().trace(Gain) {
-        Some(read) => read.value_at(@time.Rational(3L, 4L)).get().unwrap()
-        None => -1.0
-      }
-      (pitch_of(event.event().value), value)
-    })
-  }
-  let cache : @pattern.PatternLoweringCache[@score.ScoreEvent] = PatternLoweringCache()
-  let original = doc.lower_with_cache(cache)
-  @debug.assert_eq(gain_buses(original), [(60.0, 0.4), (64.0, 0.8)])
-  let edited = doc.replace_with_silence(id=bus_id("a"))
-  cache.reset_stats()
-  let cached = edited.lower_with_cache(cache)
-  assert_true(cache.hit_count() > 0)
-  let fresh = edited.lower()
-  @debug.assert_eq(gain_buses(cached), [(64.0, 0.8)])
-  @debug.assert_eq(gain_buses(cached), gain_buses(fresh))
 }
 
 ///|
@@ -349,13 +150,14 @@ fn mini_control_at(
   key : @control.Control,
   at : @time.Rational,
 ) -> (Double?, Double) raise {
-  let phrase = @mini.parse(source)
-  let onset = phrase
-    .expr()
-    .to_snapshot()
-    .query(@time.Span(bus_r(0L, 1L), bus_r(1L, 64L)))[0]
-  guard onset.controls().trace(key) is Some(read) else { fail("no \{key} bus") }
-  (onset.event().value.controls.get(key), read.value_at(at).get().unwrap())
+  let prog = @mini.parse(source).compile()
+  let vm = @score.ScoreVM()
+  let onset = vm.events(prog, during=@time.Span(bus_r(0L, 1L), bus_r(1L, 64L)))[0]
+  let eps = bus_r(1L, 10000L)
+  let at_val = vm.events(prog, during=@time.Span(at, at + eps))[0].value.controls
+    .get(key)
+    .unwrap()
+  (onset.value.controls.get(key), at_val)
 }
 
 ///|
@@ -503,165 +305,17 @@ test "step argument spelling does not change identity or degrade drops" {
 }
 
 ///|
-/// Gain steps where `0.0` stands for a rest.
-fn bus_gain_or_rest(
-  name : String,
-  values : Array[Double],
-) -> @pattern.PatternDoc[@pattern.ControlMap] raise {
-  @pattern.PatternDoc::sequence(
-    id=bus_id(name),
-    docs=values.mapi((i, v) => {
-      let id = bus_id(name + "-" + i.to_string())
-      if v == 0.0 {
-        @pattern.PatternDoc::silence(id~)
-      } else {
-        @pattern.PatternDoc::pure(
-          id~,
-          value=@pattern.ControlMap::single(Gain, v),
-        )
-      }
-    }),
-  )
-}
-
-///|
-/// The first onset's `gain`, and its gain bus read at 1/4 and 3/4.
-fn[A : @pattern.WithControls] bus_gain_reads(
-  doc : @pattern.PatternDoc[A],
-) -> (Double?, Array[Double]) raise {
-  let onset = doc.lower().query(@time.Span(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
-  let read = onset.controls().trace(Gain).unwrap()
-  (
-    onset.event().value.controls().get(Gain),
-    [
-      read.value_at(@time.Rational(1L, 4L)).get().unwrap(),
-      read.value_at(@time.Rational(3L, 4L)).get().unwrap(),
-    ],
-  )
-}
-
-///|
-test "a gain in the note's own controls multiplies the merged gain" {
-  @feat.small_check_error(
-    (input : (DyadicGain, (DyadicGain, DyadicGain))) => {
-      let (base, (g1, g2)) = input
-      let note = @pattern.PatternDoc::pure(
-        id=bus_id("unbound-note"),
-        value=@pattern.ControlMap::single(Note, 60.0).set(Gain, base.0),
-      )
-      @debug.assert_eq(
-        bus_gain_reads(
-          @pattern.PatternDoc::merge_control(
-            id=bus_id("unbound"),
-            left=note,
-            right=bus_gain_or_rest("unbound-g", [g1.0, 0.0]),
-          ),
-        ),
-        (Some(base.0 * g1.0), [base.0 * g1.0, base.0]),
-      )
-      let prod = base.0 * g1.0 * g2.0
-      @debug.assert_eq(
-        bus_gain_reads(
-          @pattern.PatternDoc::merge_control(
-            id=bus_id("unbound-outer"),
-            left=@pattern.PatternDoc::merge_control(
-              id=bus_id("unbound-inner"),
-              left=note,
-              right=bus_gain_or_rest("unbound-g1", [g1.0]),
-            ),
-            right=bus_gain_or_rest("unbound-g2", [g2.0]),
-          ),
-        ),
-        (Some(prod), [prod, prod]),
-      )
-    },
-    max_size=27,
-  )
-}
-
-///|
-test "an overriding key falls back to the note's own value where the outer one rests" {
-  let note = @pattern.PatternDoc::pure(
-    id=bus_id("own-pan-note"),
-    value=@pattern.ControlMap::single(Note, 60.0).set(Pan, 0.5),
-  )
-  let outer = @pattern.PatternDoc::sequence(id=bus_id("own-pan-outer"), docs=[
-    @pattern.PatternDoc::pure(
-      id=bus_id("own-pan-outer-0"),
-      value=@pattern.ControlMap::single(Pan, -1.0),
-    ),
-    @pattern.PatternDoc::silence(id=bus_id("own-pan-outer-1")),
-  ])
-  let onset = @pattern.PatternDoc::merge_control(
-      id=bus_id("own-pan"),
-      left=note,
-      right=outer,
-    )
-    .lower()
-    .query(@time.Span(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
-  let read = onset.controls().trace(Pan).unwrap()
-  // The same rule as `gain`: where the outer value rests, the inner applies.
-  @debug.assert_eq(
-    (
-      onset.event().value.get(Pan),
-      read.value_at(@time.Rational(1L, 4L)).get().unwrap(),
-      read.value_at(@time.Rational(3L, 4L)).get().unwrap(),
-    ),
-    (Some(-1.0), -1.0, 0.5),
-  )
-}
-
-///|
-test "a provider that merges gain into gain multiplies them" {
-  @feat.small_check_error(
-    (input : (DyadicGain, DyadicGain)) => {
-      let (inner, outer_val) = input
-      let provider = (outer : Array[Double]) => {
-        @pattern.PatternDoc::merge_control(
-          id=bus_id("gp"),
-          left=@pattern.PatternDoc::pure(
-            id=bus_id("gp-inner"),
-            value=@pattern.ControlMap::single(Gain, inner.0),
-          ),
-          right=bus_gain_or_rest("gp-outer", outer),
-        )
-      }
-      let prod = inner.0 * outer_val.0
-      @debug.assert_eq(
-        bus_gain_reads(
-          bus_with("note(\"60\")", "gp-a", provider([outer_val.0])),
-        ),
-        (Some(prod), [prod, prod]),
-      )
-      @debug.assert_eq(
-        bus_gain_reads(
-          bus_with("note(\"60\")", "gp-b", provider([outer_val.0, 0.0])),
-        ),
-        (Some(prod), [prod, inner.0]),
-      )
-    },
-    max_size=9,
-  )
-}
-
-///|
 test "a voice follows only the keys whose bus varies" {
-  let phrase = @mini.parse("note(\"60\").lpf(1200).gain(saw)")
-  let onset = phrase
-    .expr()
-    .to_snapshot()
-    .query(@time.Span(bus_r(0L, 1L), bus_r(1L, 4L)))[0]
-  let controls = onset.controls()
-  let keys : Array[@control.Control] = [LowpassCutoff, Gain, Pan]
-  let followed = keys.filter_map(key => {
-    controls
-    .trace(key)
-    .map(read => "\{key} \{read.value_at(@time.Rational(1L, 2L))}")
-  })
-  @debug.assert_eq(followed, ["gain 0.5"])
-  @debug.assert_eq(keys.map(key => "\{controls.value(key)}"), [
-    "1200", "0", "absent",
-  ])
+  let prog = @mini.parse("note(\"60\").lpf(1200).gain(saw)").compile()
+  let vm = @score.ScoreVM()
+  let onset = vm.events(prog, during=@time.Span(bus_r(0L, 1L), bus_r(1L, 4L)))[0]
+  @debug.assert_eq(onset.bound_controls, [LowpassCutoff, Gain])
+  @debug.assert_eq(onset.value.controls.get(LowpassCutoff), Some(1200.0))
+  @debug.assert_eq(onset.value.controls.get(Gain), Some(0.0))
+  @debug.assert_eq(onset.value.controls.get(Pan), None)
+  let mid = vm.events(prog, during=@time.Span(bus_r(1L, 2L), bus_r(3L, 4L)))[0]
+  @debug.assert_eq(mid.value.controls.get(LowpassCutoff), Some(1200.0))
+  @debug.assert_eq(mid.value.controls.get(Gain), Some(0.5))
 }
 
 ///|

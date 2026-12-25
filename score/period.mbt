@@ -150,7 +150,7 @@ fn structure_entry_period(
 
 ///|
 /// Structural entry period of this `PatternExpr`, computed directly on the IR
-/// DAG in O(V + E) time without lowering to `PatternDoc` or `PatternSnapshot`.
+/// DAG in O(V + E) time.
 #internal(score_compilation)
 pub fn PatternExpr::entry_period(self : PatternExpr) -> @pattern.Period? {
   self
