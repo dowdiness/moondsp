@@ -10,7 +10,7 @@ wasm-gc numbers are from the `moon` runner, not from a browser.
 | `bass` (built in) | 3.6 µs | 3.3 µs |
 | `drum` | 6.1 µs | 6.8 µs |
 | `tick` | 5.4 µs | 4.0 µs |
-| `reed` | 6.1 µs | 5.2 µs |
+| `reed` | 6.3 µs | 6.6 µs |
 | `bell` | 5.9 µs | 5.2 µs |
 | `wind` | 6.9 µs | 7.0 µs |
 

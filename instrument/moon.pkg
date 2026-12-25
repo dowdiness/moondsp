@@ -1,5 +1,6 @@
 import {
   "dowdiness/moondsp",
+  "dowdiness/moondsp/control",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "moonbitlang/core/string",

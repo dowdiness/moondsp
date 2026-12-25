@@ -35,7 +35,7 @@ priv enum ExprKind {
   /// A value for each param. A process can only call one above it, so none can
   /// reach itself.
   Process(Process, Array[Expr])
-  Ready(String, Array[Expr])
+  Ready(Ready, Array[Expr])
   /// Taken from left to right.
   Chain(Expr, Array[(Op, Expr)])
 }
@@ -265,9 +265,9 @@ fn Reader::nested_atom(self : Reader) -> Expr raise @mini.SourceProblem {
   let kind : ExprKind = if self.processes.get(word) is Some(process) {
     let args = self.list(() => self.arg())
     Process(process, arguments(word, process.params, args, at~))
-  } else if ready_params(word) is Some(params) {
+  } else if ready(word) is Some(ready) {
     let args = self.list(() => self.arg())
-    Ready(word, arguments(word, params, args, at~))
+    Ready(ready, arguments(word, ready.params, args, at~))
   } else {
     raise Mistake(at, "there is no '\{word}' above this line")
   }

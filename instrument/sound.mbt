@@ -9,25 +9,19 @@ priv enum Value {
 
 ///|
 /// One part of a sound. It reads only parts before it.
-priv enum Part {
-  Pitch
-  Held
-  Oscillator(@moondsp.Waveform, pitch~ : Value, bend~ : Value)
-  Noise(UInt32)
-  Decay(Double)
-  Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
-  Filter(@moondsp.FilterMode, Value, cutoff~ : Value, q~ : Double)
-  Sum(Value, Value)
-  Product(Value, Value)
+priv struct Part {
+  inputs : Array[Value]
+  /// Whether it is 0, or fades to it, once every envelope of the note has ended.
+  ends : Bool
+  /// Add it to a patch, with a signal for each of `inputs`.
+  wire : (Wires, Array[Wire]) -> Wire
 }
 
 ///|
-/// A checked instrument: nothing in it can fail to become a patch because of
-/// how the parts are connected.
-priv struct Sound {
-  parts : Array[Part]
-  output : Value
-}
+type Wires = @moondsp.PatchBuilder[@moondsp.Control]
+
+///|
+type Wire = @moondsp.Signal[@moondsp.Control]
 
 ///|
 /// For one text, with every process written out. A few lines can call each other
@@ -44,17 +38,18 @@ priv struct Budget {
 ///|
 priv struct Builder {
   parts : Array[Part]
-  /// For each part, whether it is 0, or fades to it, once every envelope of
-  /// the note has ended.
-  ends : Array[Bool]
   mut noises : UInt32
   budget : Budget
 }
 
 ///|
-fn Builder::push(self : Builder, part : Part, ends~ : Bool) -> Value {
-  self.parts.push(part)
-  self.ends.push(ends)
+fn Builder::push(
+  self : Builder,
+  inputs : Array[Value],
+  ends~ : Bool,
+  wire : (Wires, Array[Wire]) -> Wire,
+) -> Value {
+  self.parts.push({ inputs, ends, wire, })
   Moving(self.parts.length() - 1)
 }
 
@@ -62,7 +57,7 @@ fn Builder::push(self : Builder, part : Part, ends~ : Bool) -> Value {
 fn Builder::ends(self : Builder, value : Value) -> Bool {
   match value {
     Fixed(number) => number == 0.0
-    Moving(part) => self.ends[part]
+    Moving(part) => self.parts[part].ends
   }
 }
 
@@ -74,16 +69,61 @@ priv struct Placed {
 }
 
 ///|
-fn Body::sound(self : Body, budget : Budget) -> Sound raise @mini.SourceProblem {
-  let builder = Builder::{ parts: [], ends: [], noises: 0, budget, }
+/// Enough for a five-note chord in both ears, as the built-in sounds have.
+const VOICES : Int32 = 12
+
+///|
+/// The patch a player performs. The player applies the gain and pan of a score,
+/// and its filters come last here, open until the score sets them.
+fn Body::instrument(self : Body, budget : Budget) -> @player.VoicePatch raise {
+  let builder = Builder::{ parts: [], noises: 0, budget, }
   let output = builder.body(self, [], 0)
   guard builder.ends(output) else {
-    raise Mistake(
+    raise @mini.SourceProblem::Mistake(
       self.output.at,
       "this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held'",
     )
   }
-  { parts: builder.parts, output, }
+  @player.VoicePatch::build(voices=VOICES, patch => {
+    @player.score_filters(patch, builder.wire(output, patch))
+  })
+}
+
+///|
+fn Builder::wire(self : Builder, output : Value, patch : Wires) -> Wire {
+  let heard = self.heard(output)
+  let wires : Array[Wire] = []
+  let wire = value => {
+    match value {
+      Fixed(number) => patch.constant(number)
+      Moving(part) => wires[part]
+    }
+  }
+  for i, part in self.parts {
+    wires.push(
+      // A patch refuses a control that reaches no output.
+      if heard[i] {
+        (part.wire)(patch, part.inputs.map(wire))
+      } else {
+        patch.constant(0.0)
+      },
+    )
+  }
+  wire(output)
+}
+
+///|
+/// Which parts reach the output.
+fn Builder::heard(self : Builder, output : Value) -> Array[Bool] {
+  let heard = Array::make(self.parts.length(), false)
+  let hear = value => if value is Moving(part) { heard[part] = true }
+  hear(output)
+  for i in self.parts.length()>..0 {
+    if heard[i] {
+      self.parts[i].inputs.each(hear)
+    }
+  }
+  heard
 }
 
 ///|
@@ -125,11 +165,16 @@ fn Builder::expr(
   let value = match kind {
     Number(number) => Fixed(number)
     Local(index) => return locals[index]
-    Note(Held) => self.push(Held, ends=true)
-    Note(Pitch) => self.push(Pitch, ends=false)
+    Note(Held) =>
+      self.push([], ends=true, (patch, _) => patch.adsr(gate=patch.gate(Gate)))
+    Note(Pitch) =>
+      self.push([], ends=false, (patch, _) => {
+        patch.param(Note, default=440.0, unit=MidiToHz)
+      })
     Process({ body, .. }, args) =>
       self.body(body, self.all(args, locals, depth), depth)
-    Ready(name, args) => self.ready(name, self.all(args, locals, depth))
+    Ready({ params, part, }, args) =>
+      part(self, { params, values: self.all(args, locals, depth), })
     Chain(first, rest) => {
       let mut left = self.expr(first, locals, depth).value
       for item in rest {
@@ -165,15 +210,25 @@ fn Builder::apply(
   let { value: b, at, } = right
   match (op, a, b) {
     (Add, Fixed(x), Fixed(y)) => fixed(x + y, at~)
-    (Add, _, _) => self.push(Sum(a, b), ends=self.ends(a) && self.ends(b))
+    (Add, _, _) =>
+      self.push([a, b], ends=self.ends(a) && self.ends(b), (_, inputs) => {
+        inputs[0] + inputs[1]
+      })
     (Subtract, _, _) =>
       self.apply(Add, a, {
         value: self.apply(Multiply, b, { value: Fixed(-1.0), at, }),
         at,
       })
     (Multiply, Fixed(x), Fixed(y)) => fixed(x * y, at~)
-    (Multiply, _, _) =>
-      self.push(Product(a, b), ends=self.ends(a) || self.ends(b))
+    (Multiply, Moving(_) as signal, Fixed(level))
+    | (Multiply, Fixed(level), Moving(_) as signal) =>
+      self.push([signal], ends=self.ends(signal) || level == 0.0, (_, inputs) => {
+        inputs[0].gain(level)
+      })
+    (Multiply, Moving(_), Moving(_)) =>
+      self.push([a, b], ends=self.ends(a) || self.ends(b), (_, inputs) => {
+        inputs[0] * inputs[1]
+      })
     (Divide, _, Fixed(0.0)) => raise Mistake(at, "nothing can be divided by 0")
     (Divide, Fixed(x), Fixed(y)) => fixed(x / y, at~)
     (Divide, _, Fixed(y)) =>

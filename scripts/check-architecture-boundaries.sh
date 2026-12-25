@@ -178,11 +178,11 @@ check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identit
 check_manifest "internal/sample_bank/moon.pkg" '^$'
 check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/sample_bank|score/sound|player))$'
 # Instruments written above a score (ADR-0053). It gives the player patches, and
-# names Mini only for its errors.
+# names Mini only for its errors and `control` for the least resonance.
 check_manifest \
   "instrument/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|render|sounds))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|mini|player))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|mini|player|render|sounds))$'
 check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|mini|score/sound|sounds))$'
 check_manifest \
   "render/moon.pkg" \

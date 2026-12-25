@@ -25,10 +25,10 @@ pub fn read(
   let mut score_at = 0
   while reader.instrument() is Some((name, at, body)) {
     score_at = reader.at
-    let patch = body.sound(budget).to_patch() catch {
-        @mini.SourceProblem::Mistake(_) as mistake => raise mistake
-        error => raise Mistake(at, "'\{name}' cannot be played: \{error}")
-      }
+    let patch = body.instrument(budget) catch {
+      @mini.SourceProblem::Mistake(_) as mistake => raise mistake
+      error => raise Mistake(at, "'\{name}' cannot be played: \{error}")
+    }
     sounds = sounds.add_instrument(name, patch) catch {
       error => raise Mistake(at, "\{error}")
     }
