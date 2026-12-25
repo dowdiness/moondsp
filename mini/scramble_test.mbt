@@ -177,7 +177,7 @@ test "scramble works inside every() and jux()" {
 }
 
 ///|
-test "scramble split-arc queries match whole-cycle query onsets and preserve EventOrigin" {
+test "scramble split-arc queries match whole-cycle query onsets and preserve source anchors" {
   let is_onset = (e : @score.EvaluatedEvent) => e.whole.start == e.part.start
   let src = "note(\"C4 E4 G4 A4\").scramble(4, 0.5, 2)"
   let snap = draft_program(@mini.Draft(src))

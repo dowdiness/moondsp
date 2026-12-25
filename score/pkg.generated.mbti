@@ -126,9 +126,7 @@ pub fn PatternExpr::each_heard_sample_at(Self, expr_pos~ : (Self) -> Int32, voic
 pub fn PatternExpr::entry_period(Self) -> @pattern.Period?
 pub fn PatternExpr::query_cost(Self, Double, from_cycle_start? : Bool, anchors? : SourceAnchors) -> @pattern.QueryCost
 pub fn PatternExpr::repeat(Self) -> @pattern.Repeat
-pub fn PatternExpr::to_doc(Self, anchors? : SourceAnchors) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError
-pub fn PatternExpr::to_doc_with_seed(Self, anchors? : SourceAnchors) -> (@pattern.PatternDoc[ScoreEvent], @identity.ContentSeed) raise @pattern.PatternDocError
-pub fn PatternExpr::to_snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError
+pub fn PatternExpr::seed(Self) -> @identity.ContentSeed
 pub impl Eq for PatternExpr
 pub impl Hash for PatternExpr
 
@@ -170,7 +168,6 @@ pub(all) enum PatternTree[L] {
   Combine(PatternStructure[PatternTree[L]])
 }
 pub fn[L, R] PatternTree::fold(Self[L], combine~ : (PatternStructure[R]) -> R raise?, leaf~ : (L) -> R raise?) -> R raise?
-pub fn[A] PatternTree::to_doc(Self[A], next_id~ : () -> @identity.PatternNodeId) -> @pattern.PatternDoc[A] raise @pattern.PatternDocError
 
 #derive(Eq, @debug.Debug)
 pub struct ReferenceAnchor {
@@ -195,20 +192,12 @@ pub(all) enum ScoreControl {
 pub fn ScoreControl::keys(Self) -> ReadOnlyArray[@control.Control]
 pub fn ScoreControl::name(Self) -> String
 
-pub struct ScoreDocCompiler {
-  // private fields
-}
-pub fn ScoreDocCompiler::ScoreDocCompiler(anchors? : SourceAnchors) -> Self
-pub fn ScoreDocCompiler::compile(Self, PatternExpr) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError
-pub fn ScoreDocCompiler::compile_with_seed(Self, PatternExpr) -> (@pattern.PatternDoc[ScoreEvent], @identity.ContentSeed) raise @pattern.PatternDocError
-
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {
   note : @sound.Note
   controls : @pattern.ControlMap
 }
 pub fn ScoreEvent::ScoreEvent(@sound.Note) -> Self
-pub impl @pattern.WithControls for ScoreEvent
 
 pub struct ScoreProgram {
   buses : ReadOnlyArray[SignalBus]

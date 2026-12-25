@@ -1,7 +1,7 @@
 ///|
 /// Direct O(V + E) query-cost and culprit-attribution analysis over `PatternExpr`
 /// DAGs, sharing the pure `@pattern.NodeCost` / `SignalCost` / `CostShares`
-/// algebra without lowering to `PatternDoc`.
+/// algebra directly on `PatternExpr`.
 
 ///|
 fn structure_node_cost(

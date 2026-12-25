@@ -39,7 +39,7 @@ surface:
 - **Upstream consumers**: Web editors (e.g. `web/live/`), REPLs, and live-coding
   interfaces pass text code directly to `mini`.
 - **Downstream dependencies**: [`time/`](../time/) provides `Rational`; [`pattern/`](../pattern/) provides `Pat`
-  and `PatternDoc`; [`score/`](../score/) provides `ScoreEvent`; [`song/`](../song/) provides `Song`
+  and control types; [`score/`](../score/) provides `ScoreEvent`; [`song/`](../song/) provides `Song`
   layouts; [`identity/`](../identity/) supplies node IDs for live-editing trees.
   `mini` has zero dependencies on audio buffers, DSP, or voice pools.
 
@@ -227,7 +227,7 @@ Pass the Mini text directly to `@render.audio(text)` to include a top-level dela
 
 ## Live-editing documents
 
-`parse_doc` creates a `PatternDoc[ScoreEvent]` from the text alone, with
+`parse` creates a `@score.Pattern` from the text alone, with
 deterministic graph IDs, not causal source identities: reparsing an edit gives
 unchanged subtrees the same IDs.
 

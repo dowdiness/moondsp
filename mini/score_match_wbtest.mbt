@@ -1,6 +1,6 @@
 ///|
 /// Verify `compare_scores` compatibility and `inherit_ticks` bijection /
-/// key+period+rank consistency independently of the legacy PatternDoc layer.
+/// key+period+rank consistency directly from PatternExpr.
 fn check_match(before : String, after : String, same : Bool) -> Unit raise {
   let a = finish_score(PlaybackInput::text(before))
   let b = finish_score(PlaybackInput::text(after))

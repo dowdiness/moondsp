@@ -14,13 +14,11 @@ test "arranging the same section twice preserves its content and names both uses
   let shorter = @song.arrange([verse, verse])
   assert_eq(parts[0].id(), shorter.occurrences()[0].id())
   assert_eq(parts[2].id(), shorter.occurrences()[1].id())
-  let entries = song.entries_from(p => try! p.expr().to_snapshot())
-  assert_eq(entries.length(), 3)
-  for index, entry in entries {
-    assert_eq(entry.origin().occurrence(), parts[index].id())
-    assert_eq(entry.start(), parts[index].start())
-    assert_eq(entry.end(), parts[index].end())
-  }
+  let events = song.events()
+  assert_eq(events.length(), 5)
+  assert_eq(events.map(e => e.value.note.sound.name()), [
+    "triangle", "triangle", "bd", "triangle", "triangle",
+  ])
 }
 
 ///|

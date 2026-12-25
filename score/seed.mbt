@@ -1,7 +1,25 @@
 ///|
-/// Shared content-addressed seed computation used by both `PatternDoc`
-/// lowering (`eval.mbt`) and `ScoreVM` compilation (`vm_compile.mbt`) so
-/// `Degrade` RNG streams are guaranteed to agree across evaluators.
+/// Content-addressed seed computation for `ScoreVM` compilation (`vm_compile.mbt`)
+/// so `Degrade` RNG streams are deterministic and stable across structural edits.
+
+///|
+fn signal_signature(
+  shape : SignalShape,
+  low : Double,
+  high : Double,
+  rate : @pattern.TimeScale,
+) -> String {
+  let factor = rate.factor()
+  "\{shape.name()}:\{low}:\{high}:\{factor.numerator}:\{factor.denominator}"
+}
+
+///|
+fn degrade_salt(step : Int32?) -> String {
+  match step {
+    None => ""
+    Some(step) => ":step:\{step}"
+  }
+}
 
 ///|
 fn seed_silence() -> @identity.ContentSeed {
@@ -257,4 +275,12 @@ fn PatternExpr::content_seed(
   }
   memo[self] = seed
   seed
+}
+
+///|
+/// Content-addressed seed of a `PatternExpr` (used for deterministic `Degrade`
+/// RNG seeding and score serialization verification).
+#internal(score_compilation)
+pub fn PatternExpr::seed(self : PatternExpr) -> @identity.ContentSeed {
+  self.content_seed(Map([]))
 }
