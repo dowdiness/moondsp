@@ -15,15 +15,16 @@ pub fn methods_after(
         if parsed.repeat_at is Some(_) {
           []
         } else {
-          ArrangementMethod::all().map(ArrangementMethod::call)
+          calls_for(ArrangementMethod::all(), AfterSong)
         }
       }
       None => {
         let value = parser.resolve_value(parser.parse_syntax_expr())
         parser.expect_end()
-        Method::all()
-        .filter(candidate => candidate.follows(value))
-        .map(Method::call)
+        calls_for(
+          Method::all().filter(candidate => candidate.follows(value)),
+          AfterPattern,
+        )
       }
     }
   })() catch {
