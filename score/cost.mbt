@@ -106,12 +106,8 @@ fn[A] atom_tree_node_cost(tree : PatternTree[A]) -> @pattern.NodeCost {
 fn expr_node_cost_table(
   root : PatternExpr,
   anchors : SourceAnchors?,
-) -> (Map[PatternExpr, @pattern.NodeCost], @pattern.NodeCost) {
-  let memo : Map[PatternExpr, @pattern.NodeCost] = Map([])
-  letrec eval = (expr : PatternExpr) => {
-    if memo.get(expr) is Some(cached) {
-      return cached
-    }
+) -> Map[PatternExpr, @pattern.NodeCost] {
+  root.fold_table((expr, eval) => {
     let raw = match expr.kind {
       Play(_) => @pattern.NodeCost::pure().layers(1)
       Chord(_, notes) =>
@@ -141,12 +137,8 @@ fn expr_node_cost_table(
         eval(base).merged_control(control_tree_signal_cost(values, control))
     }
     let has_frame = anchors.bind(a => a.frame_for(expr)) is Some(_)
-    let cost = raw.shifted_if(has_frame)
-    memo[expr] = cost
-    cost
-  }
-  let root_cost = eval(root)
-  (memo, root_cost)
+    raw.shifted_if(has_frame)
+  })
 }
 
 ///|
@@ -201,8 +193,10 @@ pub fn PatternExpr::query_cost(
   from_cycle_start~ : Bool = false,
   anchors? : SourceAnchors,
 ) -> @pattern.QueryCost {
-  let (_, root_cost) = expr_node_cost_table(self, anchors)
-  root_cost.to_query_cost(width, from_cycle_start~)
+  expr_node_cost_table(self, anchors)[self].to_query_cost(
+    width,
+    from_cycle_start~,
+  )
 }
 
 ///|
@@ -216,7 +210,7 @@ pub fn PatternExpr::cost_shares(
   from_cycle_start~ : Bool = false,
   anchors? : SourceAnchors,
 ) -> ReadOnlyArray[(@pattern.CostCulprit, Double)] {
-  let (memo, _) = expr_node_cost_table(self, anchors)
+  let memo = expr_node_cost_table(self, anchors)
   let share_memo : Map[PatternExpr, @pattern.CostShares] = Map([])
   let stack_ids : Map[PatternExpr, @identity.PatternNodeId] = Map([])
   let mut next_stack_id = 0
@@ -480,6 +474,13 @@ pub fn PatternExpr::cost_shares(
       share_memo[expr] = result
     }
     result
+  }
+  // References are the only way to nest deeper than the source does. With their
+  // targets known, `walk` never goes through more than one of them.
+  for expr in self.children_first() {
+    if expr.kind is Reference(_, target, ..) && target.is_delegatable_wrapper() {
+      ignore(walk(target, width, true))
+    }
   }
   walk(self, width, true).evaluate(metric, width, from_cycle_start)
 }

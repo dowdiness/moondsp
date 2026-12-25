@@ -295,6 +295,26 @@ pub(all) enum PatternExprKind {
 }
 
 ///|
+fn PatternExprKind::each_child(
+  self : PatternExprKind,
+  visit : (PatternExpr) -> Unit,
+) -> Unit {
+  match self {
+    Play(_) | Chord(_, _) => ()
+    Combine(structure) => structure.each_child(visit)
+    Reference(_, child, ..)
+    | Instruments(child, _)
+    | Slice(child, _, _)
+    | SetControl(child, _, _)
+    | ModulateControl(child, _, _) => visit(child)
+    Jux(base, changed) => {
+      visit(base)
+      visit(changed)
+    }
+  }
+}
+
+///|
 let next_pattern_expr_hash_seed : Ref[Int32] = Ref(0)
 
 ///|

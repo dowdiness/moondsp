@@ -895,6 +895,23 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
 }
 
 ///|
+test "a budget error finds its layer below a thousand nested stacks" {
+  let text = StringBuilder()
+  text <+ "let a0=note(\"60\");"
+  for i in 1..<=40 {
+    text <+ "let a\{i}=\{"stack(".repeat(28)}a\{i - 1}\{",a0)".repeat(28)};"
+  }
+  text <+ "a40"
+  let message = try {
+    ignore(parse(text.to_string()))
+    ""
+  } catch {
+    problem => "\{problem}"
+  }
+  assert_eq(message, "layer \"a0\" exceeds query work (2576132 / 65536, 39.3x)")
+}
+
+///|
 test "a budget error names a host's own instrument" {
   let catalog = @sound.Catalog::standard().add_instrument("tick")
   let source = "note(\"C4 E4 G4\").s(\"tick\").lpf(sine.range(400, 2400).slow(4))"

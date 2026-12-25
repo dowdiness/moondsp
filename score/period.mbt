@@ -1,19 +1,42 @@
 ///|
-/// Memoized O(V + E) bottom-up fold over a `PatternExpr` DAG.
+/// Every expression under this one, each once and after its children. Walks
+/// with a list of its own: a chain of methods can be deeper than the call stack
+/// of a JavaScript engine.
+fn PatternExpr::children_first(self : PatternExpr) -> Array[PatternExpr] {
+  let seen : Set[PatternExpr] = Set([])
+  let order = []
+  let pending = [(self, false)]
+  while pending.pop() is Some((expr, children_done)) {
+    if children_done {
+      order.push(expr)
+    } else if seen.insert_and_check(expr) {
+      pending.push((expr, true))
+      expr.kind.each_child(child => pending.push((child, false)))
+    }
+  }
+  order
+}
+
+///|
+/// What `step` makes of every expression under this one, in O(V + E). `step`
+/// gets a function that gives the result of a child.
+fn[R] PatternExpr::fold_table(
+  self : PatternExpr,
+  step : (PatternExpr, (PatternExpr) -> R) -> R,
+) -> Map[PatternExpr, R] {
+  let table : Map[PatternExpr, R] = Map([])
+  for expr in self.children_first() {
+    table[expr] = step(expr, child => table[child])
+  }
+  table
+}
+
+///|
 fn[R] PatternExpr::fold_memo(
   self : PatternExpr,
   step : (PatternExpr, (PatternExpr) -> R) -> R,
 ) -> R {
-  let memo : Map[PatternExpr, R] = Map([])
-  letrec eval = (expr : PatternExpr) => {
-    if memo.get(expr) is Some(cached) {
-      return cached
-    }
-    let result = step(expr, eval)
-    memo[expr] = result
-    result
-  }
-  eval(self)
+  self.fold_table(step)[self]
 }
 
 ///|
