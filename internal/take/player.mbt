@@ -77,10 +77,13 @@ pub fn Take::next_block(
 }
 
 ///|
-pub fn Take::finish(self : Take) -> ArrayView[Float] raise TakeError {
+pub fn Take::finish(
+  self : Take,
+  frames~ : Int32 = self.recording.window().frames,
+) -> ArrayView[Float] raise TakeError {
   let dropped = self.player.rejected_notes() - self.initial_rejections
   guard dropped == 0 else { raise RejectedNotes(dropped) }
-  self.recorder.finish()
+  self.recorder.finish(frames)
 }
 
 ///|

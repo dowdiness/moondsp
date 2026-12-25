@@ -40,7 +40,7 @@ def render(name, source, policy, score='s("forest")', pan='0', count=1):
     wav = path.with_suffix('.wav')
     events = path.with_suffix('.jsonl')
     subprocess.run([args.cli, 'render', '--sample-bank', bank, '--cycles', '1',
-                    '--tail', '0', '--out', wav, '--events', events, '-'],
+                    '--out', wav, '--events', events, '-'],
                    input=f'bpm(120); {score}.pan({pan})\n', text=True,
                    check=True, stdout=subprocess.DEVNULL)
     onsets = [json.loads(line) for line in events.read_text().splitlines()]
@@ -113,7 +113,7 @@ def check():
                 )
                 wav = args.folder / 'C-factory.wav'
                 subprocess.run([args.cli, 'render', '--samples', bank, '--cycles', '1',
-                                '--tail', '0', '--out', wav, '-'],
+                                '--out', wav, '-'],
                                input='bpm(120); s("piano_c4").pan(0)\n', text=True,
                                check=True, stdout=subprocess.DEVNULL)
                 assert channels(wav) == stereo

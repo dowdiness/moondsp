@@ -75,7 +75,7 @@ def main():
         song = out / f"{take}.mini"
         song.write_text(score if take != "C" else score.replace(".pan(0)", ".pan(sine.range(-0.8, 0.8).slow(2))"))
         raw = out / f"{take}.wav"
-        subprocess.run([args.cli.resolve(), "render", song, "--sample-bank", bank, "--tail", "0",
+        subprocess.run([args.cli.resolve(), "render", song, "--sample-bank", bank, "--cycles", "14",
                         "--out", raw], check=True, stdout=subprocess.DEVNULL)
         results[take] = measure(audio(raw), audio(out / "A.wav"))
 

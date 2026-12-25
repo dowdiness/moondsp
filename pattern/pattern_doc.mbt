@@ -767,7 +767,7 @@ fn[A, B] Pat::map_events(
       Silence,
       self.metadata.scope,
       self.metadata.content,
-      repeat_period=self.metadata.repeat_period,
+      repeat=self.metadata.repeat,
     )
   }
   let body : PatBody[B] = match self.body {
@@ -795,7 +795,7 @@ fn[A, B] Pat::map_events(
     body,
     self.metadata.scope,
     self.metadata.content,
-    repeat_period=self.metadata.repeat_period,
+    repeat=self.metadata.repeat,
   )
 }
 
@@ -837,7 +837,7 @@ fn[A, O] Pat::capture_source_frame(
     body,
     self.metadata.scope,
     self.metadata.content,
-    repeat_period=self.metadata.repeat_period,
+    repeat=self.metadata.repeat,
   )
 }
 
@@ -2504,7 +2504,7 @@ fn delayed_buses(
       if delay.numerator == 0L {
         bus.signal is Entered(_, _)
       } else {
-        bus.signal.has_once()
+        bus.signal.repeat().has_once()
       }
     }) else {
     return None
@@ -2713,7 +2713,10 @@ pub fn PatternDoc::continuous(
     nodes=singleton_pattern_nodes(
       id,
       Continuous(
-        signal_pattern(key, f, "continuous", signature, period),
+        signal_pattern(key, f, "continuous", signature, {
+          settles: Already,
+          then: Continuation::of(period),
+        }),
         key,
         Continuous(f, period),
         source,
@@ -2729,7 +2732,7 @@ fn signal_pattern(
   f : (SignalTime) -> Double,
   kind : String,
   signature : String,
-  repeat_period : Period?,
+  repeat : Repeat,
 ) -> Pat[ControlMap] {
   let pat = continuous(key, f)
   let name = content_name(key)
@@ -2739,7 +2742,7 @@ fn signal_pattern(
     pat.body,
     pat.metadata.scope,
     transformed_signature("\{kind}:\{name.length()}:\{name}", signature),
-    repeat_period~,
+    repeat~,
   )
 }
 
@@ -2765,7 +2768,10 @@ pub fn PatternDoc::once(
     nodes=singleton_pattern_nodes(
       id,
       Continuous(
-        signal_pattern(key, f, "once", signature, None),
+        signal_pattern(key, f, "once", signature, {
+          ..Repeat::steady(),
+          settles: duration.map_or(Never, e => At(e)),
+        }),
         key,
         Once(f, duration),
         source,
@@ -2896,7 +2902,7 @@ fn[A] PatternDoc::project_repeating_onsets(
   pat : Pat[A],
   within~ : (QueryCost) -> Bool,
 ) -> Array[A]? {
-  guard pat.metadata.repeat_period is Some(period) else { return None }
+  guard pat.metadata.repeat.from_start() is Some(period) else { return None }
   let length = period.cycles()
   guard within(self.query_cost(length.to_double(), from_cycle_start=true)) else {
     return None

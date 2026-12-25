@@ -40,6 +40,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `Patch::adsr_nodes` is `Patch::envelope_nodes` and includes
   decays.
 
+### Render without choosing a length
+
+- `moondsp render` no longer needs `--cycles` (#741). A song plays once and a
+  loop plays one pass. The sound then rings until it is silent, for at most a
+  minute. When no repeat is found, or a pass takes too long, it plays 8 cycles.
+  The report says what was chosen, for example
+  `one pass of the loop, 4 cycles; rings 1.7 s`. The JSON report adds `length`
+  and `cut_ringing`.
+- **Breaking:** without `--cycles`, a finite song now also rings. Pass
+  `--cycles` for an exact cut.
+- **Breaking:** removed `--tail` and `--play-on`, and `ending` from
+  `cli/render`. `@render.audio` keeps `ending`.
+- Added `PatternSnapshot::repeat` and `ScoreInfo::repeat`, which tell when a
+  pattern's one-shot changes end and how it goes on, and
+  `Period::whole_cycles`.
+- Fixed the signal preview of a fade under `loopCycle`, which stopped at the
+  loop's length although the fade continues. `ControlTrace::period`,
+  `change_end` and `tail_period` no longer round a fraction of a cycle up.
+
 ### Measure every layer in one performance
 
 - `moondsp render --layers` plays the score once instead of once per layer and

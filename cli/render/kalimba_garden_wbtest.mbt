@@ -3,7 +3,7 @@ async test "Kalimba Garden's rewind is audible from its first step, and warned a
   let source = @fs.read_text("examples/kalimba-garden.mini")
   assert_true(source.contains(".end(0.22)"))
   let rewind = (source : String) => {
-    let render = rendered(source, @bank.files(), layers=true)
+    let render = rendered(source, layers=true)
     let layer = render.layers
       .iter()
       .find_first(layer => layer.name() == "rewind")

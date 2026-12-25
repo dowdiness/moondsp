@@ -8,6 +8,9 @@ pub using @limits {
 }
 
 ///|
+pub using @plan {type Extent}
+
+///|
 pub const BLOCK : Int32 = 128
 
 ///|
@@ -31,6 +34,10 @@ pub struct Rendering {
   bpm : Double
   samples : ArrayView[Float]
   tail_frames : Int32
+  extent : @plan.Extent
+  /// Whether a sound, or a voice that may sound again, was left at the longest
+  /// ring allowed.
+  cut_ringing : Bool
   stats : Stats
   sections : ArrayView[Section]
   layers : ArrayView[Layer]
@@ -44,9 +51,7 @@ pub(all) suberror RenderFailure {
   Refused(@check.Refusal)
   Unreadable(@check.UnreadableSource)
   IncompatibleCatalog
-  Endless
   PastTransport(@time.Rational)
-  InvalidEnding(@offline.Ending)
   MissingSample(@sound.Sample)
   UndecodableSample(@sound.Sample, @flac.FlacError)
   UnusableSample(@sound.Sample, @sounds.SampleRefused)
@@ -69,9 +74,7 @@ pub impl Show for RenderFailure with fn to_string(self) {
     Unreadable(error) => error.message()
     IncompatibleCatalog =>
       "the catalog contains instruments that are not in the standard sound bank"
-    Endless => "the score does not end: pass --cycles"
     PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
-    InvalidEnding(ending) => "\{@offline.RenderError::InvalidEnding(ending)}"
     MissingSample(sample) => "missing sample '\{sample.sound.name()}'"
     UndecodableSample(sample, error) =>
       "cannot decode sample '\{sample.sound.name()}': \{@debug.to_string(error)}"
@@ -112,15 +115,14 @@ priv struct OfflineRender {
 ///|
 /// Each call owns its player. The optional sink receives one main-mix onset
 /// JSON object (without LF) at a time, only between completed blocks.
-/// Cut (the default) stops at the requested length. LetRing records decay
-/// alone and KeepPlaying also admits onsets during the extra time.
+/// With `cycles`, stop at exactly that length. Without, play a song once or a
+/// loop for one pass, then let the sound ring until it is silent.
 /// Discard staged output if rendering, layer analysis or writing fails.
 pub async fn render(
   text : String,
   read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
   cycles? : Cycles,
-  ending~ : @offline.Ending = Cut,
   layers~ : Bool = false,
   on_onset_json? : async (String) -> Unit,
 ) -> Rendering {
@@ -129,7 +131,7 @@ pub async fn render(
     guard sample.waveform is Recorded else { continue }
     load(store, sample, read_sample(sample.sound.name()))
   }
-  let job = prepare(text, store, catalog~, cycles?, ending~, layers~)
+  let job = prepare(text, store, catalog~, cycles?, layers~)
   let events = on_onset_json.map(_ => OnsetBlock(job.cue.score().info))
   let performance = job.start(events?)
   defer performance.stop()
@@ -147,7 +149,6 @@ fn prepare(
   store : @moondsp.SampleStore,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
   cycles? : Cycles,
-  ending~ : @offline.Ending,
   layers~ : Bool,
 ) -> OfflineRender raise RenderFailure {
   let player = player_with(store, catalog~)
@@ -158,14 +159,13 @@ fn prepare(
     Accepted(accepted) => accepted
     Refused(refusal) => raise Refused(refusal)
   }
-  OfflineRender(accepted, cycles?, ending~, layers~)
+  OfflineRender(accepted, cycles?, layers~)
 }
 
 ///|
 fn OfflineRender::OfflineRender(
   accepted : @check.AcceptedScore,
   cycles? : Cycles,
-  ending~ : @offline.Ending,
   layers~ : Bool,
 ) -> OfflineRender raise RenderFailure {
   let { player, cue, warnings, } = accepted
@@ -173,17 +173,8 @@ fn OfflineRender::OfflineRender(
   let rate = @transport.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
-  let spec = @plan.RenderSpec(
-    score.info,
-    score.tempo(),
-    rate,
-    cycles?,
-    ending~,
-    layers~,
-  ) catch {
-    @plan.Endless => raise Endless
+  let spec = @plan.RenderSpec(score.info, score.tempo(), rate, cycles?, layers~) catch {
     @plan.PastTransport(cycle) => raise PastTransport(cycle)
-    @plan.InvalidEnding(ending) => raise InvalidEnding(ending)
     @plan.TooLong => raise TooLong
   }
   { player, cue, spec, warnings, }
@@ -196,6 +187,7 @@ priv struct Performance {
   take : @take.Take
   onsets : OnsetCounts
   meter : Meter
+  ring : Ring
 }
 
 ///|
@@ -219,23 +211,45 @@ fn OfflineRender::start(
       meter.onset(onset)
     }),
   )
+  let ring = Ring(spec.window.onsets_until)
   if !meter.layers.is_empty() {
-    player.observe_voices(
-      Some((offset, onset, slice) => meter.voice(offset, onset, slice)),
-    )
+    observe_voices(player, meter, ring)
   }
-  { job: self, take: @take.Take(player, Export(spec.window)), onsets, meter, }
+  {
+    job: self,
+    take: @take.Take(player, Export(spec.window)),
+    onsets,
+    meter,
+    ring,
+  }
 }
 
 ///|
 /// Render one block. False once the render is complete.
 fn Performance::next_block(self : Performance) -> Bool raise RenderFailure {
   let before = self.take.written()
+  if before == self.ring.body {
+    observe_voices(self.job.player, self.meter, self.ring)
+  }
   let rendered = self.take.next_block() catch {
     error => raise RenderFailure::from_take(error)
   }
-  self.meter.end_block(self.take.written() - before)
-  rendered
+  let written = self.take.written()
+  self.meter.end_block(written - before)
+  if rendered {
+    self.ring.hear(before, self.job.player.output())
+  }
+  rendered && !self.ring.is_over(written)
+}
+
+///|
+fn observe_voices(player : @player.Player, meter : Meter, ring : Ring) -> Unit {
+  player.observe_voices(
+    Some((offset, onset, slice) => {
+      ring.sounding = true
+      meter.voice(offset, onset, slice)
+    }),
+  )
 }
 
 ///|
@@ -247,7 +261,11 @@ fn Performance::stop(self : Performance) -> Unit {
 ///|
 fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
   let { cue, spec, warnings, .. } = self.job
-  let samples = self.take.finish() catch {
+  let ring = self.ring
+  let cut_ringing = spec.window.tail_frames() > 0 &&
+    !ring.is_over(self.take.written())
+  let frames = ring.audible_until
+  let samples = self.take.finish(frames~) catch {
     error => raise RenderFailure::from_take(error)
   }
   let sections = spec.first_pass.map(run => {
@@ -269,7 +287,9 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
     kind: cue.score().kind(),
     bpm: spec.tempo.bpm(),
     samples,
-    tail_frames: spec.window.tail_frames(),
+    tail_frames: frames - ring.body,
+    extent: spec.extent,
+    cut_ringing,
     stats: Stats::analyze(samples, onsets=self.onsets.total),
     sections: sections[:],
     layers: self.meter.finish()[:],
