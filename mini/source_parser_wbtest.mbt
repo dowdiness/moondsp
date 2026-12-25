@@ -102,10 +102,14 @@ test "bounded play source preserves ordinary musical output" {
   let source = "let beat = note(\"60 64\"); beat.fast(2)"
   let bounded = parse_play_source(source, query_window=calibrated_window()).unwrap()
   guard bounded.body() is Pattern(expr) else { fail("expected pattern") }
-  let snapshot = expr.to_doc(anchors?=bounded.anchors).lower()
-  let events = snapshot
-    .pat()
-    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)))
+  let program = @score.ScoreProgram::compile_expr(
+    expr,
+    anchors?=bounded.anchors,
+  )
+  let events = @score.ScoreVM().events(
+    program,
+    during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+  )
   assert_eq(events.length(), 4)
   assert_eq(pitch_of(events[0].value), 60.0)
   assert_eq(pitch_of(events[1].value), 64.0)
@@ -254,40 +258,19 @@ test "a player source lowers to the same material tracked and untracked" {
     guard parse_play_source(text) is Ok({ body: Pattern(expr), anchors, .. }) else {
       fail("expected a pattern: \{text}")
     }
-    let doc = expr.to_doc(anchors?)
-    let tracked = doc.lower_tracked()
-    let untracked = doc.lower()
+    let tracked = @score.ScoreProgram::compile_expr(expr, anchors?)
+    let untracked = @score.ScoreProgram::compile_expr(expr)
     let span = @time.Span(
       @time.Rational::from_int(0),
       @time.Rational::from_int(4),
     )
-    let exact = tracked.query(span)
-    let general = untracked.query(span)
-    // The audible event, without the source identities only tracked events carry.
-    let audible = (event : @pattern.Event[@score.ScoreEvent]) => {
+    let vm = @score.ScoreVM()
+    let exact = vm.events(tracked, during=span)
+    let general = vm.events(untracked, during=span)
+    let audible = (event : @score.EvaluatedEvent) => {
       (event.whole, event.part, event.value.controls.entries())
     }
-    @debug.assert_eq(
-      exact.map(e => audible(e.event())),
-      general.map(e => audible(e.event())),
-    )
-    assert_eq(
-      exact.map(e => e.pattern_node_path()),
-      general.map(e => e.pattern_node_path()),
-    )
-    let exact_entries = tracked.pat().entries()
-    let general_entries = untracked.pat().entries()
-    assert_eq(
-      exact_entries.map(e => {
-        (e.entry_key(), e.entry_period().map(p => p.cycles()))
-      }),
-      general_entries.map(e => {
-        (e.entry_key(), e.entry_period().map(p => p.cycles()))
-      }),
-    )
-    for index, entry in exact_entries {
-      assert_true(entry.same_content(general_entries[index]))
-    }
+    @debug.assert_eq(exact.map(audible), general.map(audible))
   }
 }
 
@@ -369,17 +352,22 @@ test "parse_source shares let definitions across arrangement sections with intac
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  let compiler = @score.ScoreDocCompiler(anchors?=parsed.anchors)
-  let snap_a = compiler.compile(sections[0][0].content()).lower_tracked()
-  let snap_b = compiler.compile(sections[1][0].content()).lower_tracked()
-  let events_a = snap_a.query(cycle)
-  let events_b = snap_b.query(cycle)
+  let prog_a = @score.ScoreProgram::compile_expr(
+    sections[0][0].content(),
+    anchors?=parsed.anchors,
+  )
+  let prog_b = @score.ScoreProgram::compile_expr(
+    sections[1][0].content(),
+    anchors?=parsed.anchors,
+  )
+  let vm = @score.ScoreVM()
+  let events_a = vm.events(prog_a, during=cycle)
+  let events_b = vm.events(prog_b, during=cycle)
   assert_eq(events_a.length(), 1)
   assert_eq(events_b.length(), 2)
-  assert_eq(events_a[0].origin().atom(), events_b[0].origin().atom())
-  assert_eq(events_a[0].source_frame(), events_b[0].source_frame())
+  assert_eq(events_a[0].atom, events_b[0].atom)
   assert_eq(
-    events_a[0].origin().bindings()[0].definition(),
-    events_b[0].origin().bindings()[0].definition(),
+    events_a[0].references[0].binding.map(b => b.definition()),
+    events_b[0].references[0].binding.map(b => b.definition()),
   )
 }

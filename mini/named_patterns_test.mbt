@@ -113,12 +113,12 @@ test "Draft definition edits update nested named groups without stale playback" 
   let span = song_span(0L, 1L, 3L, 1L)
   for note in [60, 72, 67] {
     edit_draft(draft, prefix.length(), prefix.length() + 2, note.to_string())
-    let snapshot = draft_snapshot(draft)
+    let program = draft_program(draft)
     let inline = "stack(note(\"\{note}\"),note(\"\{note}\").gain(0.2)).slow(3)"
-    let actual = snapshot.query(span).map(event => event.event())
+    let actual = query_program(program, span)
     let expected = @mini.parse(inline).events(during=span)
     @debug.assert_eq(
-      actual.map(e => (e.whole.unwrap(), e.part, e.value)),
+      actual.map(e => (e.whole, e.part, e.value)),
       expected.map(e => (e.whole, e.part, e.value)),
     )
   }
@@ -133,23 +133,16 @@ test "named document events retain distinct references and their shared definiti
     Ok(input) => input
     Err(diag) => fail(diag.problem().to_string())
   }
-  guard input.lower() is Pattern(snapshot) else { fail("expected pattern") }
-  let events = snapshot.query(song_span(0L, 1L, 3L, 1L))
+  let program = input.compile_program()
+  let events = query_program(program, song_span(0L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 2)
-  let first = events[0].pattern_nodes()
-  let second = events[1].pattern_nodes()
-  assert_true(first[1] != second[1])
-  @debug.assert_eq(first[first.length() - 1], second[second.length() - 1])
-  @debug.assert_eq(events[0].origin().bindings().length(), 1)
-  @debug.assert_eq(events[1].origin().bindings().length(), 1)
-  assert_eq(
-    events[0].origin().bindings()[0].definition(),
-    events[1].origin().bindings()[0].definition(),
-  )
-  assert_true(
-    events[0].origin().bindings()[0].reference() !=
-    events[1].origin().bindings()[0].reference(),
-  )
+  let o0 = TestOrigin::from_event(events[0])
+  let o1 = TestOrigin::from_event(events[1])
+  assert_eq(o0.atom(), o1.atom())
+  @debug.assert_eq(o0.bindings().length(), 1)
+  @debug.assert_eq(o1.bindings().length(), 1)
+  assert_eq(o0.bindings()[0].definition(), o1.bindings()[0].definition())
+  assert_true(o0.bindings()[0].reference() != o1.bindings()[0].reference())
 }
 
 ///|
@@ -273,7 +266,7 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
       )
       let pattern_input = @mini.PlaybackInput::text(pattern_source)
       let pattern_problem : @mini.SourceProblem? = try
-        pattern_input.lower()
+        pattern_input.compile_program()
       catch {
         problem => Some(problem)
       } noraise {
@@ -281,7 +274,9 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
       }
       assert_true(pattern_problem is Some(OverLimit(PlaybackBudget(_))))
       let song_input = @mini.PlaybackInput::text(song_source)
-      let song_problem : @mini.SourceProblem? = try song_input.lower() catch {
+      let song_problem : @mini.SourceProblem? = try
+        song_input.compile_program()
+      catch {
         problem => Some(problem)
       } noraise {
         _ => None

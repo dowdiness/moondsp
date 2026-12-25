@@ -183,6 +183,9 @@ pub struct ReferenceBinding {
   // private fields
 }
 pub fn ReferenceBinding::ReferenceBinding(definition_id~ : @identity.DefinitionId, reference~ : @identity.ReferenceId, binding~ : @identity.ReferenceBindingId) -> Self raise @identity.StableIdError
+pub fn ReferenceBinding::binding(Self) -> @identity.ReferenceBindingId
+pub fn ReferenceBinding::definition(Self) -> @identity.DefinitionId
+pub fn ReferenceBinding::reference(Self) -> @identity.ReferenceId
 
 pub(all) enum ScoreControl {
   Common(@control.Control)

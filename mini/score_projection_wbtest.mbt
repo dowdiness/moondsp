@@ -69,28 +69,39 @@ fn check_material_clocks(text : String) -> Unit raise {
       assert_true(cmp <= 0)
     }
   }
-  let expected = match input.lower() {
-    Pattern(snapshot) => {
-      if !snapshot.can_loop() {
+  let parsed = parse_source(text, catalog=input.catalog)
+  match parsed.body() {
+    Pattern(expr) => {
+      if !expr.can_loop() {
         assert_true(result is Err(OverLimit(EntryPeriod)), msg=text)
         return
       }
       result.unwrap()
       read(words[15])
-      snapshot.pat().entries().map(p => p.entry_period().map(t => t.cycles()))
+      for period in actual {
+        guard period is Some(t) else {
+          fail("expected loop period for \{text}")
+        }
+        assert_true(t > @time.Rational::from_int(0), msg=text)
+      }
+      if actual.length() == 1 {
+        assert_eq(actual[0], expr.entry_period().map(p => p.cycles()), msg=text)
+      }
     }
-    Song(song, _) => {
+    Arrangement(song, _) => {
       result.unwrap()
       let table = words[15]
       let n = words[table + 4]
+      assert_eq(n, song.occurrences().length())
       for i in 0..<n {
         let section = words[table + 5 + n + 10 * i + 1]
         read(words[section])
       }
-      song.entries().map(_ => None)
+      for period in actual {
+        assert_eq(period, None, msg=text)
+      }
     }
   }
-  assert_eq(actual, expected, msg=text)
 }
 
 ///|
@@ -240,4 +251,32 @@ test "frame span uses the unprojected literal before outer transforms" {
   assert_eq(read_serial(words, frame + 7), 6L)
   assert_eq(packed_time(words, words[table + 2]), @time.Rational(1L, 1L))
   assert_eq(packed_time(words, words[table + 3]), @time.Rational(3L, 2L))
+}
+
+///|
+test "multi-layer projected loop periods match authored order" {
+  let loop_periods = (text : String) => {
+    let words = FixedArray::make(4096, -1)
+    let writer : ScoreWriter = { words, used: 0, }
+    writer.write_layout(PlaybackInput::text(text).resolve())
+    let material = words[15]
+    let count = words[material + 1]
+    Array::makei(count, i => {
+      let row = words[material + 2 + i]
+      packed_time(words, row)
+    })
+  }
+  assert_eq(loop_periods("stack(note(\"60\").slow(2), note(\"64\").slow(3))"), [
+    @time.Rational::from_int(2),
+    @time.Rational::from_int(3),
+  ])
+  assert_eq(loop_periods("stack(note(\"60\").slow(3), note(\"64\").slow(2))"), [
+    @time.Rational::from_int(3),
+    @time.Rational::from_int(2),
+  ])
+  assert_eq(loop_periods("stack(s(\"bd/2\"), s(\"hh*3\"), s(\"sd/5\"))"), [
+    @time.Rational::from_int(2),
+    @time.Rational(1L, 3L),
+    @time.Rational::from_int(5),
+  ])
 }

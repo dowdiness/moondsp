@@ -3,8 +3,9 @@ fn scramble_query(
   source : String,
   start~ : Int32 = 0,
   end~ : Int32 = 4,
-) -> Array[@pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin]] raise {
-  draft_snapshot(@mini.Draft(source)).query(
+) -> Array[@score.EvaluatedEvent] raise {
+  query_program(
+    draft_program(@mini.Draft(source)),
     @time.Span(@time.Rational::from_int(start), @time.Rational::from_int(end)),
   )
 }
@@ -14,7 +15,7 @@ fn pitch_names_in_cycle(source : String, cycle : Int32) -> Array[String] raise {
   let events = scramble_query(source, start=cycle, end=cycle + 1)
   let names : Array[String] = []
   for e in events {
-    let pitch = e.event().value.note.pitch
+    let pitch = e.value.note.pitch
     let name = if (pitch - 60.0).abs() < 0.01 {
       "C"
     } else if (pitch - 64.0).abs() < 0.01 {
@@ -163,8 +164,8 @@ test "scramble works inside every() and jux()" {
   let left : Array[Double] = []
   let right : Array[Double] = []
   for e in jux_events {
-    let pitch = e.event().value.note.pitch
-    let pan = e.event().value.controls.get(Pan).unwrap_or(0.0)
+    let pitch = e.value.note.pitch
+    let pan = e.value.controls.get(Pan).unwrap_or(0.0)
     if pan < 0.0 {
       left.push(pitch)
     } else if pan > 0.0 {
@@ -177,27 +178,19 @@ test "scramble works inside every() and jux()" {
 
 ///|
 test "scramble split-arc queries match whole-cycle query onsets and preserve EventOrigin" {
-  let is_onset = (
-    e : @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
-  ) => {
-    match e.event().whole {
-      Some(whole) => whole.start == e.event().part.start
-      None => false
-    }
-  }
+  let is_onset = (e : @score.EvaluatedEvent) => e.whole.start == e.part.start
   let src = "note(\"C4 E4 G4 A4\").scramble(4, 0.5, 2)"
-  let snap = draft_snapshot(@mini.Draft(src))
-  let whole = snap
-    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(4)))
-    .filter(is_onset)
+  let snap = draft_program(@mini.Draft(src))
+  let whole = query_program(
+    snap,
+    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(4)),
+  ).filter(is_onset)
   // Query in non-aligned 1/3-cycle chunks across [0, 4).
-  let split : Array[
-    @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
-  ] = []
+  let split : Array[@score.EvaluatedEvent] = []
   for i in 0..<12 {
     let a = @time.Rational(i.to_int64(), 3L)
     let b = @time.Rational((i + 1).to_int64(), 3L)
-    for e in snap.query(@time.Span(a, b)) {
+    for e in query_program(snap, @time.Span(a, b)) {
       if is_onset(e) {
         split.push(e)
       }
@@ -205,25 +198,28 @@ test "scramble split-arc queries match whole-cycle query onsets and preserve Eve
   }
   assert_eq(split.length(), whole.length())
   for i in 0..<whole.length() {
-    assert_eq(split[i].event().whole, whole[i].event().whole)
-    assert_eq(split[i].event().value.note, whole[i].event().value.note)
-    assert_eq(split[i].origin(), whole[i].origin())
+    assert_eq(split[i].whole, whole[i].whole)
+    assert_eq(split[i].value.note, whole[i].value.note)
+    assert_eq(
+      TestOrigin::from_event(split[i]),
+      TestOrigin::from_event(whole[i]),
+    )
   }
 
-  // Highlight/origin check: cycle 4 of scramble(4) plays [A, G, C, A], whose
-  // pattern_nodes must match the corresponding atoms in the unscrambled pattern.
-  let plain = scramble_query("note(\"C4 E4 G4 A4\")", start=4, end=5)
-  let scrambled = scramble_query(
-    "note(\"C4 E4 G4 A4\").scramble(4)",
-    start=4,
-    end=5,
+  // Highlight/origin check: cycle 4 of scramble(4) plays [A4, G4, C4, A4],
+  // and each event locates its source note token in the Draft.
+  let text = "note(\"C4 E4 G4 A4\").scramble(4)"
+  let draft = @mini.Draft(text)
+  let scrambled = query_program(
+    draft_program(draft),
+    @time.Span(@time.Rational::from_int(4), @time.Rational::from_int(5)),
   )
   assert_eq(scrambled.length(), 4)
-  let leaf = (
-    e : @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
-  ) => e.pattern_nodes().last()
-  assert_eq(leaf(scrambled[0]), leaf(plain[3])) // A
-  assert_eq(leaf(scrambled[1]), leaf(plain[2])) // G
-  assert_eq(leaf(scrambled[2]), leaf(plain[0])) // C
-  assert_eq(leaf(scrambled[3]), leaf(plain[3])) // A
+  let tokens = scrambled.map(e => {
+    guard locate_event(draft, e) is Located(range, _) else {
+      fail("expected located scrambled note")
+    }
+    text[range.start():range.end()].to_owned()
+  })
+  assert_eq(tokens, ["A4", "G4", "C4", "A4"])
 }

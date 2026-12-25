@@ -203,7 +203,7 @@ fn query_projected_events(
   rests_only~ : Bool,
 ) -> Array[Json] raise SourceProblem {
   let program = @score.ScoreProgram::compile_expr(expr, anchors~) catch {
-    error => raise Internal("notation projection VM compile: \{error}")
+    error => raise OverLimit(VmBudget(error))
   }
   let arc = @time.Span(
     @time.Rational::from_int(0),

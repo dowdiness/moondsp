@@ -21,8 +21,10 @@ fn routed_value(
 ///|
 test "live entry shifts ramps only; shared aliases preserve their own clocks" {
   let text = "let a=note(\"60\").fadeOut(4).pan(saw.slow(3));stack(a.fast(2),a.rev(),a.slow(2)).gain(0.5)"
-  let input = PlaybackInput::text(text)
-  guard input.lower() is Pattern(snapshot) else { fail("expected loop") }
+  let program = PlaybackInput::text(text).compile_program()
+  let vm = @score.ScoreVM()
+  let zero = @time.Rational(0L, 1L)
+  let eps = @time.Rational(1L, 1000000L)
   let w = rank_score(text).words
   let routes = @build.route_root(w, w[15])
   assert_true(routes > 0)
@@ -34,19 +36,25 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
   @qc.quick_check_fn_error(
     fn(pair : (Byte, Byte)) raise {
       let delay = @time.Rational(2L * (pair.0.to_int64() % 12L), 1L)
-      let t = delay + @time.Rational(pair.1.to_int64() % 49L, 8L)
-      let live = snapshot.entered(delay)
+      let dt = @time.Rational(pair.1.to_int64() % 49L, 8L)
+      let t = delay + dt
+      let vm_events = vm.events(program, during=@time.Span(dt, dt + eps))
+      guard vm_events.length() == 3 else { return false }
       for i in 0..<3 {
-        let event = live
-          .entry(i)
-          .unwrap()
-          .query(@time.Span(delay, delay + one_cycle))[0]
-        for key in [@control.Control::Gain, Pan] {
-          let read = event.controls().trace(key).unwrap()
-          guard routed_value(w, w[routes + i], key, t, delay).get() ==
-            read.value_at(t).get() else {
-            return false
-          }
+        // Gain includes fadeOut(4): live entry at `delay` shifts the ramp by `delay`.
+        let gain_at_t = routed_value(w, w[routes + i], Gain, t, delay).get()
+        let gain_at_dt = routed_value(w, w[routes + i], Gain, dt, zero).get()
+        guard gain_at_t == gain_at_dt else { return false }
+        guard gain_at_dt == vm_events[i].value.controls.get(Gain) else {
+          return false
+        }
+        // Pan is periodic `saw.slow(3)`: live entry does NOT shift it.
+        let pan_delayed = routed_value(w, w[routes + i], Pan, t, delay).get()
+        let pan_unshifted = routed_value(w, w[routes + i], Pan, t, zero).get()
+        guard pan_delayed == pan_unshifted else { return false }
+        let pan_at_dt = routed_value(w, w[routes + i], Pan, dt, zero).get()
+        guard pan_at_dt == vm_events[i].value.controls.get(Pan) else {
+          return false
         }
       }
       true

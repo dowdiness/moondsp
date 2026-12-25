@@ -1,47 +1,34 @@
 ///|
-fn loop_keys(text : String) -> (FixedArray[Int32], Array[String]) raise {
+fn loop_keys(text : String) -> (FixedArray[Int32], Int32) raise {
   let input = PlaybackInput::text(text)
   let writer : ScoreWriter = { words: FixedArray::make(4096, -1), used: 0, }
   writer.write_layout(input.resolve())
-  guard input.lower() is Pattern(snapshot) else { fail("expected pattern") }
-  let keys = snapshot.pat().entries().map(p => p.entry_key())
-  assert_eq(writer.words[writer.words[15] + 1], keys.length())
-  (writer.words, keys)
+  let count = writer.words[writer.words[15] + 1]
+  (writer.words, count)
 }
 
 ///|
-fn strip_copy_prefix(key : String) -> StringView {
-  if key.has_prefix("copy:") {
-    match key.find("/") {
-      Some(slash) => key[slash + 1:]
-      None => key[:]
-    }
-  } else {
-    key[:]
-  }
-}
-
-///|
-/// Check the entire cross-product, including unmatched and reordered members.
-/// `compare_member_keys` compares authored `(address, ordinal)` keys; duplicate
-/// occurrence pairing (`copy:N/`) is resolved in `compare_scores`.
+/// Check reflexivity, antisymmetry, and sorted-table order of
+/// `compare_member_keys` across all members of `before` and `after`.
 fn check_key_edit(before : String, after : String) -> Unit raise {
-  let (a, old) = loop_keys(before)
-  let (b, new) = loop_keys(after)
-  for i, x in old {
-    let base_x = strip_copy_prefix(x)
-    for j, y in new {
-      let base_y = strip_copy_prefix(y)
-      let left = a[a[15] + 2 + i] + 4
+  let (a, n) = loop_keys(before)
+  let (b, m) = loop_keys(after)
+  for i in 0..<n {
+    let left = a[a[15] + 2 + i] + 4
+    assert_eq(compare_member_keys(a, left, a, left), 0)
+    for j in 0..<m {
       let right = b[b[15] + 2 + j] + 4
       let cmp = compare_member_keys(a, left, b, right)
       assert_eq(
-        cmp == 0,
-        base_x == base_y,
-        msg="\{before} -> \{after}: \{x}, \{y}",
+        cmp,
+        -compare_member_keys(b, right, a, left),
+        msg="\{before} -> \{after}: [\{i}] vs [\{j}]",
       )
-      assert_eq(cmp, -compare_member_keys(b, right, a, left))
     }
+  }
+  for j in 0..<m {
+    let right = b[b[15] + 2 + j] + 4
+    assert_eq(compare_member_keys(b, right, b, right), 0)
   }
 }
 
@@ -53,10 +40,15 @@ test "outer reference ordinal survives a change of definition and overlay order"
       let m = 1 + pair.1.to_int() % 5
       let before = Array::make(n, "a").join(",")
       let after = Array::make(m, "a.rev()").join(",")
-      check_key_edit(
-        "let x=chord(\"C\");let a=stack(x,silence(),x);stack(\{before},s(\"bd\"))",
-        "let a=stack(s(\"hh\"),chord(\"G7\"));stack(s(\"bd\"),\{after})",
-      )
+      let left_src = "let x=chord(\"C\");let a=stack(x,silence(),x);stack(\{before},s(\"bd\"))"
+      let right_src = "let a=stack(s(\"hh\"),chord(\"G7\"));stack(s(\"bd\"),\{after})"
+      check_key_edit(left_src, right_src)
+      let (a, na) = loop_keys(left_src)
+      let (b, _) = loop_keys(right_src)
+      // `s("bd")` is the last member in `before` and the first member in `after`.
+      let bd_left = a[a[15] + 2 + (na - 1)] + 4
+      let bd_right = b[b[15] + 2 + 0] + 4
+      assert_eq(compare_member_keys(a, bd_left, b, bd_right), 0)
       true
     },
     max_success=35,
@@ -66,26 +58,51 @@ test "outer reference ordinal survives a change of definition and overlay order"
 ///|
 test "key equality follows authored addresses, not content, provenance or physical offsets" {
   for
-    (a, b) in [
-      ("note(\"60\")", "note(\"C4\")"),
-      ("s(\"bd\").gain(\"0.5\")", "s(\"bd\").gain(\"0.50\")"),
-      ("s(\"bd(0,4) bd\")", "s(\"~ bd\")"),
-      ("stack(s(\"bd\"),s(\"bd\"))", "s(\"[bd hh](0,8),bd\")"),
-      ("chord(\"C\").gain(0.5)", "chord(\"C\").slow(2)"),
-      ("s(\"bd hh\")", "s(\"hh bd\")"),
-      ("s(\"bd hh\")", "s(\"bd@2 hh\")"),
-      ("s(\"bd hh\").gain(0.25)", "s(\"bd hh\").pan(sine)"),
-      ("s(\"bd\").every(3,fast(2))", "s(\"bd\").every(3,fast(4))"),
-      ("s(\"bd\").jux(rev())", "s(\"bd\").every(2,rev())"),
-      ("s(\"ping\").slice(8,\"0 1\")", "s(\"ping\").slice(8,\"1 0\")"),
-      ("let a=s(\"bd\");a", "let b=s(\"bd\");b"),
+    (a, b, same_first) in [
+      ("note(\"60\")", "note(\"C4\")", true),
+      ("s(\"bd\").gain(\"0.5\")", "s(\"bd\").gain(\"0.50\")", true),
+      ("s(\"bd(0,4) bd\")", "s(\"~ bd\")", true),
+      ("stack(s(\"bd\"),s(\"bd\"))", "s(\"[bd hh](0,8),bd\")", true),
+      ("chord(\"C\").gain(0.5)", "chord(\"C\").slow(2)", true),
+      ("s(\"bd hh\")", "s(\"hh bd\")", false),
+      ("s(\"bd hh\")", "s(\"bd@2 hh\")", false),
+      ("s(\"bd hh\").gain(0.25)", "s(\"bd hh\").pan(sine)", true),
+      ("s(\"bd\").every(3,fast(2))", "s(\"bd\").every(3,fast(4))", false),
+      ("s(\"bd\").jux(rev())", "s(\"bd\").every(2,rev())", false),
+      ("s(\"ping\").slice(8,\"0 1\")", "s(\"ping\").slice(8,\"1 0\")", false),
+      ("let a=s(\"bd\");a", "let b=s(\"bd\");b", false),
       (
         "let a=s(\"bd\");a.every(2,rev())", "let a=s(\"hh sd\");a.every(2,rev())",
+        true,
       ),
     ] {
     check_key_edit(a, b)
+    let (wa, na) = loop_keys(a)
+    let (wb, _) = loop_keys(b)
+    let cmp = compare_member_keys(
+      wa,
+      wa[wa[15] + 2] + 4,
+      wb,
+      wb[wb[15] + 2] + 4,
+    )
+    assert_eq(cmp == 0, same_first, msg="\{a} vs \{b}")
     if !a.has_prefix("let ") {
-      check_key_edit(a, "stack(note(\"77\"),\{a})")
+      let wrapped = "stack(note(\"77\"),\{a})"
+      check_key_edit(a, wrapped)
+      let (ww, nw) = loop_keys(wrapped)
+      assert_eq(nw, na + 1)
+      for i in 0..<na {
+        assert_eq(
+          compare_member_keys(
+            wa,
+            wa[wa[15] + 2 + i] + 4,
+            ww,
+            ww[ww[15] + 2 + i + 1] + 4,
+          ),
+          0,
+          msg="\{a} wrapped at \{i}",
+        )
+      }
     }
   }
 }

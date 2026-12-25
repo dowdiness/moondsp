@@ -1,17 +1,18 @@
 ///|
-fn wb_draft_origin(draft : Draft) -> @pattern.EventOrigin raise {
+fn wb_draft_origin(draft : Draft) -> @score.EvaluatedEvent raise {
   guard draft.prepare_playback() is Ok(input) else {
     fail("expected valid draft")
   }
-  guard input.lower() is Pattern(snapshot) else {
-    fail("expected tracked pattern")
-  }
+  let program = input.compile_program()
   let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  guard snapshot.query(span) is [event, ..] else { fail("expected an event") }
-  event.origin()
+  guard @score.ScoreVM().events(program, during=span) is [event, ..] else {
+    fail("expected an event")
+  }
+  guard event.atom is Some(_) else { fail("expected source atom") }
+  event
 }
 
 ///|
@@ -100,7 +101,7 @@ test "identity exhaustion rejects the whole transaction and reset recovers" {
   assert_true(draft.locate_origin(old_origin) is Located(_, _))
   assert_true(draft.reset("note(\"64 65\")") is Ok(_))
   assert_true(draft.locate_origin(old_origin) is Unavailable(SourceReset))
-  assert_true(wb_draft_origin(draft).atom() != old_origin.atom())
+  assert_true(wb_draft_origin(draft).atom != old_origin.atom)
 }
 
 ///|
@@ -204,7 +205,7 @@ test "current source indices stay bounded across unique historical names" {
     assert_true(live_count <= text.length())
   }
   assert_true(draft.locate_origin(origin) is Unavailable(AtomRetired))
-  assert_true(wb_draft_origin(draft).atom() != origin.atom())
+  assert_true(wb_draft_origin(draft).atom != origin.atom)
 }
 
 ///|

@@ -44,7 +44,7 @@ test "the editor refuses what cannot loop, while inspection still works" {
         Err(diagnostic) => Some(diagnostic.problem())
       }
       let input = @mini.PlaybackInput::text(source)
-      let inspected = Some(input.lower()) catch { _ => None }
+      let inspected = Some(input.compile_program()) catch { _ => None }
       (edited == Some(OverLimit(EntryPeriod))) == !loops && inspected is Some(_)
     },
     max_success=300,
