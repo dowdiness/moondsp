@@ -15,9 +15,16 @@ fn Construction::require_compilable(
 ) -> Unit raise SourceProblem {
   let mut remaining = limit
   for (at, visits) in self.roots {
-    guard visits <= remaining else { raise OverLimit(ConstructionWork(at)) }
+    guard visits <= remaining else {
+      raise OverLimit(Exhausted(Construction, at))
+    }
     remaining -= visits
   }
+}
+
+///|
+fn Construction::visits(self : Construction) -> Int32 {
+  self.roots.fold(init=0, (sum, root) => sum + root.1)
 }
 
 ///|
@@ -94,11 +101,8 @@ fn Parser::resolve_material(self : Parser) -> ExprId raise SourceProblem {
 
 ///|
 /// Each layer may optionally start with `$:`.
-fn Parser::resolve_layers(
-  self : Parser,
-) -> (ExprId, Array[TopLine]) raise SourceProblem {
+fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
   let roots : Array[ExprId] = []
-  let lines : Array[TopLine] = []
   while true {
     self.skip_whitespace()
     if self.at_dollar_prefix() {
@@ -109,10 +113,7 @@ fn Parser::resolve_layers(
         raise Mistake(dollar_at, "$: requires an expression")
       }
     }
-    let start = self.pos
-    let root = self.resolve_material()
-    roots.push(root)
-    lines.push({ root, span: { start, end: self.pos, }, })
+    roots.push(self.resolve_material())
     let saw_newline = self.skip_whitespace_saw_newline()
     if self.at_end() {
       break
@@ -124,11 +125,10 @@ fn Parser::resolve_layers(
       )
     }
   }
-  let root = if roots.length() == 1 {
+  if roots.length() == 1 {
     roots[0]
   } else {
     let start = self.expressions[roots[0].0].span.start
     self.append_expression({ start, end: self.pos, }, Stack(roots))
   }
-  (root, lines)
 }

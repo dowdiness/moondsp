@@ -4,25 +4,25 @@ fn request() -> @compiled.Request {
 }
 
 ///|
-/// Compile as a player does, first checking the draft.
-fn admit(draft : Draft) -> Unit raise {
+/// What a player measures when it checks the draft and then compiles it.
+fn admit(draft : Draft) -> Array[Spending] raise {
   let request = request()
   if draft.check_playback_within(request.window) is Err(diagnostic) {
     raise diagnostic.problem()
   }
   let input = draft.prepare_playback().unwrap()
-  ignore(finish_score(input, hz=48000))
+  let (_, _, compiled) = PreparedScore::from_input(input).compile(request)
+  [..draft.spendings(), ..compiled]
 }
 
 ///|
 /// What the source spends, or `None` when it is refused.
-fn uses_of(text : String) -> Array[BudgetUse]? raise {
-  let draft = Draft(text)
-  admit(draft) catch {
-    SourceProblem::OverLimit(PlaybackBudget(_)) => return None
+fn spendings_of(text : String) -> Array[Spending]? raise {
+  let spendings = admit(Draft(text)) catch {
+    SourceProblem::OverLimit(Budget(_)) => return None
     error => raise error
   }
-  Some(draft.budget_uses(request()))
+  Some(nearest_limits(spendings))
 }
 
 ///|
@@ -42,7 +42,7 @@ test "prop: an accepted score is within every budget it reports" {
       } else {
         layers.map(layer => "$: \{layer}\n").join("")
       }
-      match (uses_of(text) catch { _ => return false }) {
+      match (spendings_of(text) catch { _ => return false }) {
         None => true
         Some(uses) => {
           let budgets = Set(uses.map(use_ => use_.budget))
@@ -64,12 +64,12 @@ test "the nearest budget is the one that refuses the next larger score" {
   }
   let mut nearest = None
   let mut size = 1
-  while uses_of(pads(size)) is Some(uses) {
+  while spendings_of(pads(size)) is Some(uses) {
     nearest = Some(uses[0].budget)
     size += 1
   }
   let over = try admit(Draft(pads(size))) catch {
-    SourceProblem::OverLimit(PlaybackBudget(over)) => over
+    SourceProblem::OverLimit(Budget(over)) => over
     error => raise error
   } noraise {
     _ => fail("expected a refusal")
@@ -79,18 +79,73 @@ test "the nearest budget is the one that refuses the next larger score" {
 }
 
 ///|
-test "the lines of a pattern are named by their number in the source" {
-  let uses = uses_of("// a comment\n$: s(\"bd\")\n\n$: s(\"hh*64\").ply(2)").unwrap()
-  let events = uses.iter().find_first(u => u.budget == EventsPerBlock).unwrap()
-  assert_eq(events.heaviest[0].source, Line(4))
+/// What spends the most events in the source.
+fn heaviest_of(text : String) -> String raise {
+  let uses = spendings_of(text).unwrap()
+  let events = uses
+    .iter()
+    .find_first(u => u.budget == EventsPerBlock)
+    .unwrap()
+    .explain()
+  "\{events.heaviest[0].source}"
+}
+
+///|
+test "a budget names what spends it as the layers are named" {
+  let named = [
+    "// a comment\n$: s(\"bd\")\n\n$: s(\"hh*64\").ply(2)", "stack(s(\"bd\"),\n s(\"hh*64\").ply(2)).room(0.2)",
+    "s(\"bd\") +\n s(\"hh*64\").ply(2)", "let fast = s(\"hh*64\").ply(2);\nstack(s(\"bd\"), fast)",
+  ]
+  debug_inspect(
+    named.map(heaviest_of),
+    content=(
+      #|[
+      #|  "s(\"hh*64\").ply(2) (line 4)",
+      #|  "s(\"hh*64\").ply(2) (line 2)",
+      #|  "s(\"hh*64\").ply(2) (line 2)",
+      #|  "fast",
+      #|]
+    ),
+  )
+  for text in named {
+    let layers = Draft(text).check_playback_within(calibrated_window()).unwrap()
+    let source = heaviest_of(text)
+    assert_true(
+      layers.layers().iter().any(layer => source.has_prefix(layer.name())),
+    )
+  }
+}
+
+///|
+test "only what is written apart is a branch" {
+  let names = (text : String) => {
+    let info = Draft(text).check_playback_within(calibrated_window()).unwrap()
+    info.layers().map(layer => layer.name())
+  }
+  assert_eq(names("s(\"bd\").off(1/8, fast(2))"), [
+    "s(\"bd\").off(1/8, fast(2))",
+  ])
+  assert_eq(names("s(\"bd\").superimpose(fast(2))"), [
+    "s(\"bd\").superimpose(fast(2))",
+  ])
+  assert_eq(names("$: stack(s(\"bd\"), s(\"hh\"))"), ["s(\"bd\")", "s(\"hh\")"])
+  assert_eq(names("$: stack(s(\"bd\"), s(\"hh\"))\n$: s(\"cp\")"), [
+    "stack(s(\"bd\"), s(\"hh\"))", "s(\"cp\")",
+  ])
+  assert_eq(names("stack(s(\"bd\"), s(\"hh\")).every(2, rev()).jux(fast(2))"), [
+    "s(\"bd\")", "s(\"hh\")",
+  ])
+  assert_eq(names("stack(s(\"bd\"), s(\"hh\")).jux(off(1/8, rev()))"), [
+    "stack(s(\"bd\"), s(\"hh\")).jux…",
+  ])
 }
 
 ///|
 test "a song names the stretch where it spends the most" {
-  let uses = uses_of(
+  let uses = spendings_of(
     "song(section(\"a\", 4, s(\"bd\")), section(\"b\", 4, stack(s(\"hh*64\"), s(\"bd*64\"))), part(\"p\", \"a\"), part(\"q\", \"b\"))",
   ).unwrap()
   let events = uses.iter().find_first(u => u.budget == EventsPerBlock).unwrap()
   // One block holds the last note of the first part and the first of the next.
-  assert_eq(events.place(), Some("around cycle 4"))
+  assert_eq(events.explain().place(), Some("around cycle 4"))
 }

@@ -160,7 +160,7 @@ fn Rendering::silence_lines(self : Rendering) -> Array[String] {
         [only] => " in part \{only}"
         parts => " in parts \{parts.join(", ")}"
       }
-      "Warning\{place}: \{excerpt(layer.name)} makes no sound\{parts}"
+      "Warning\{place}: \{layer.name} makes no sound\{parts}"
     }
   ]
 }
@@ -259,28 +259,6 @@ fn Rendering::part_table(self : Rendering) -> Array[String] {
 }
 
 ///|
-const EXCERPT : Int32 = 28
-
-///|
-/// The start of a layer's name or code, on one line.
-fn excerpt(code : String) -> String {
-  let text = code
-    .split(" ")
-    .flat_map(word => word.split("\n"))
-    .flat_map(word => word.split("\t"))
-    .map(word => word.trim())
-    .filter(word => !word.is_empty())
-    .collect()
-    .join(" ")
-  let chars = text.to_array()
-  if chars.length() <= EXCERPT {
-    text
-  } else {
-    "\{String::from_array(chars[:EXCERPT - 1]).trim_end()}…"
-  }
-}
-
-///|
 /// The parts that use the layer, each with its level unless all are the same.
 fn Rendering::parts_text(self : Rendering, layer : Layer) -> String {
   let played = [
@@ -304,7 +282,7 @@ fn Rendering::layer_table(self : Rendering) -> Array[String] {
   let rows = [
     ["Line", "Layer", "Level", "Brightness", "Notes/s", "Room", "Delay"],
     ..self.layers.map(layer => {
-      let (level, density) = match layer.played {
+      let (level, density) = match layer.level {
         Some(l) => (l.text(l.rms), fixed(l.notes_per_second(RATE), 1))
         None => ("not played", "-")
       }
@@ -312,7 +290,7 @@ fn Rendering::layer_table(self : Rendering) -> Array[String] {
         layer.at
         .map(at => "\{@check.position(self.text, at).line}")
         .unwrap_or("-"),
-        excerpt(layer.name),
+        layer.name,
         level,
         brightness_text(layer.brightness),
         density,

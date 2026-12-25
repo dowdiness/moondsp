@@ -508,7 +508,7 @@ test "browser score ABI forwards per-pool voice counts and rejects BlockReads wi
   let compiled = Ok(@mini.PreparedScore::from_input(input).compile(request)) catch {
     problem => Err(problem)
   }
-  guard compiled is Err(OverLimit(PlaybackBudget(detail))) else {
+  guard compiled is Err(OverLimit(Budget(detail))) else {
     fail("expected OverLimit(PlaybackBudget) from browser profile compile")
   }
   assert_eq(detail.budget, BlockReads)

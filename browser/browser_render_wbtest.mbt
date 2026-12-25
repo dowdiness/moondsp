@@ -47,7 +47,7 @@ fn browser_plays_offline_render(
     sample_rate=@transport.SampleRate(48000.0),
     frames=@transport.BlockFrames(128),
   )
-  let (compiled, _) = @mini.PreparedScore::from_input(
+  let (compiled, _, _) = @mini.PreparedScore::from_input(
     @mini.PlaybackInput::text(source),
   ).compile(@compiled.Request(hz=48000, window~, pools~))
   let (program, _) = @compiled.unpack(compiled)

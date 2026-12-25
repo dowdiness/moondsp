@@ -25,7 +25,7 @@ test "link capacity counts a shared literal once and each ordered reference sepa
         let writer : ScoreWriter = { words, used: 0, }
         let result = Ok(writer.write_expressions(tracked)) catch { e => Err(e) }
         if delta < 0 {
-          guard result is Err(OverLimit(ScoreCapacity(at))) &&
+          guard result is Err(OverLimit(Exhausted(CompiledSize, at))) &&
             at == prefix.length() else {
             return false
           }
@@ -122,7 +122,7 @@ test "a serial never leaves a half-written word pair" {
   writer.pair(9007199254740991L, 0)
   assert_eq(read_serial(writer.words, 0), 9007199254740991L)
   let result = Ok(writer.pair(1L, 42)) catch { e => Err(e) }
-  assert_true(result is Err(OverLimit(ScoreCapacity(42))))
+  assert_true(result is Err(OverLimit(Exhausted(CompiledSize, 42))))
   assert_eq(writer.used, 2)
   assert_eq(writer.words[2], 77)
 }
@@ -145,7 +145,7 @@ test "repeated song sections retain a linear doubling DAG even beyond the work b
   assert_eq(writer.used, required)
   let layout : ScoreWriter = { words: writer.words, used: 0, }
   let work = Ok(layout.write_layout(tracked)) catch { e => Err(e) }
-  assert_true(work is Err(OverLimit(ConstructionWork(_))))
+  assert_true(work is Err(OverLimit(Exhausted(Construction, _))))
   assert_eq(layout.used, 0)
 }
 
@@ -202,7 +202,7 @@ test "reserve the entire Euclidean sequence before writing its first step" {
     used: 0,
   }
   let result = Ok(short.write_expressions(score)) catch { e => Err(e) }
-  assert_true(result is Err(OverLimit(ScoreCapacity(_))))
+  assert_true(result is Err(OverLimit(Exhausted(CompiledSize, _))))
   assert_eq(short.used, start)
   assert_eq(short.words[start], -1)
   let exact : ScoreWriter = {

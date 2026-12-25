@@ -43,7 +43,7 @@ fn ScoreWriter::reserve(
 ) -> Int32 raise SourceProblem {
   let start = self.used
   guard count <= self.words.length() - start else {
-    raise OverLimit(ScoreCapacity(at))
+    raise OverLimit(Exhausted(CompiledSize, at))
   }
   self.used += count
   start

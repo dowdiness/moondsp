@@ -23,7 +23,7 @@ fn advice_line(budget : @mini.PlaybackBudget) -> String {
 /// How near a score that a player accepts is to each limit. Only the nearest
 /// one is explained, since the next is easy to ask for after a change.
 pub fn budget_lines(
-  budgets : Array[@mini.BudgetUse],
+  budgets : Array[@mini.Spending],
   sample_rate~ : Int32,
   block_size~ : Int32,
 ) -> Array[String] {
@@ -33,18 +33,12 @@ pub fn budget_lines(
   } else {
     " at \{sample_rate} Hz with \{block_size}-frame blocks"
   }
-  let place = nearest.place().map(place => ", \{place}").unwrap_or("")
+  let use_ = nearest.explain()
+  let place = use_.place().map(place => ", \{place}").unwrap_or("")
   let lines = [
-    "It can be played live\{format}. The nearest limit is \{nearest.budget}, at \{nearest.percent()} (\{nearest.figures()})\{place}.",
+    "It can be played live\{format}. The nearest limit is \{nearest.budget}, at \{use_.percent()} (\{use_.figures()})\{place}.",
+    ..use_.share_lines(),
   ]
-  match nearest.heaviest[:] {
-    [] => ()
-    [only] => lines.push("  The largest share comes from \{only.source}.")
-    _ => {
-      lines.push("  The largest shares come from:")
-      lines.append(nearest.contributors(most=3))
-    }
-  }
   if nearest.ratio() >= 0.5 {
     lines.push(advice_line(nearest.budget))
   }
@@ -79,18 +73,22 @@ pub fn Report::to_lines(self : Report, path~ : String) -> Array[String] {
         ..budget_lines(accepted.budgets, sample_rate~, block_size~),
       ]
     }
-    Refused(Unready(Mistake({ line, column, .. }, message))) =>
-      ["\{path}:\{line}:\{column}: \{message}"]
-    Refused(Unready(OverLimit(limit) as problem)) => {
-      let lines = match limit {
-        PlaybackBudget(detail) => detail.refusal_lines()
-        _ => [problem.message()]
+    Refused(refusal) => {
+      let place = if refusal is Unready(_, Some({ line, column, .. })) {
+        "\{path}:\{line}:\{column}"
+      } else {
+        path
       }
-      if limit.budget() is Some(budget) {
+      let lines = match refusal {
+        Unready(OverLimit(Budget(use_)), _) => use_.refusal_lines()
+        _ => [refusal.message()]
+      }
+      lines[0] = "\{place}: \{lines[0]}"
+      if refusal
+        is Unready(OverLimit(Budget({ budget, .. }) | Exhausted(budget, _)), _) {
         lines.push(advice_line(budget))
       }
-      ["\{path}: \{lines[0]}", ..lines[1:]]
+      lines
     }
-    Refused(refusal) => ["\{path}: \{refusal.message()}"]
   }
 }

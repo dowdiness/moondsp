@@ -428,7 +428,7 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
       }
     ],
   )
-  let (output, _) = @mini.PreparedScore::from_input(input).compile(
+  let (output, _, _) = @mini.PreparedScore::from_input(input).compile(
     @compiled.Request(
       window=owner.query_window(),
       hz=owner.sample_rate().hz().to_int(),

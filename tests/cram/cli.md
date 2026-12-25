@@ -65,6 +65,8 @@ It can be played live. The nearest limit is pattern work, at 30% (1056 of 3500),
     keys in bloom   4%
     keys in chops   4%
     mbira in bloom  3%
+    beat in bloom   3%
+    beat in chops   3%
   Other limits: control reads 29%, nesting 28%, notes at once 17%, text 16%, note copies 13%, compiled size 12%.
   Under 10%: pattern lookups, pattern steps, notation, parts, time precision.
 ```
@@ -206,7 +208,7 @@ tests/cram/fixtures/over-limit.mini: section a is over the limit for notes at on
 
 ```mooncram
 $ python3 -c "print('s(\"bd\")' + ' ' * 9000)" | moondsp check -
--: the score is over the limit for text (8192 characters)
+-: the score is over the limit for text (9008 of 8192, 109%)
   To make room, shorten the source.
 [2]
 ```
@@ -447,7 +449,7 @@ of overlapping parts and the decay of earlier ones. A repeating song shows each
 part the first time it plays. A part is named by its display name, with its
 `part_id` in brackets when that is another.
 
-With `--layers`, a layer is a used `let`, or a line of a pattern. A line that
+With `--layers`, a layer is a used `let`, or a branch of a pattern, such as a `$:` line. One that
 is the only use of a `let` is that `let`. In a song, `(rest)` holds the notes
 outside every `let`. Each layer adds up its notes as the mix plays them, after
 gain, pan, ducking and voice stealing, over the parts that use it. A part shows
@@ -574,6 +576,15 @@ A score can define its own instruments, also beside local samples.
 ```mooncram
 $ moondsp render examples/instruments/five.mini | head -n 1
 A pattern at 96 bpm that repeats every cycle, played once. It lasts 4.0 s, including 1.5 s of ringing.
+```
+
+Each argument of `stack` is a layer, and a limit names it as the table does.
+
+```mooncram
+$ printf 'stack(\n  s("bd"),\n  s("hh*64").ply(2)\n)\n' | moondsp render --layers - | grep -E 'share|^ +[23] ' | cut -c 1-50
+  The largest share comes from s("hh*64").ply(2) (
+   2  s("bd")            -33.5      123 Hz      0.
+   3  s("hh*64").ply(2)  -23.6    11354 Hz     64.
 ```
 
 A layer's line counts the lines of the instruments above it.

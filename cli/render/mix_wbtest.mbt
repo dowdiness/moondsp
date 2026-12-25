@@ -90,7 +90,7 @@ fn assert_level(level : Level, expected : Level) -> Unit raise {
 ///|
 fn assert_layer(layer : Layer, reference : Rendering) -> Unit raise {
   let body = reference.stats
-  assert_level(layer.level, body.level)
+  assert_level(layer.whole, body.level)
   assert_eq(layer.sections.length(), reference.sections.length())
   for i, section in reference.sections {
     if layer.sections[i] is Some(level) {
@@ -150,7 +150,7 @@ test "the ring keeps the compiled gate, controls and effects without ducking on 
   assert_true(ring.samples[body:].any(s => s.abs() > 0.001))
   assert_true(ring.samples[:body] == next.samples[:body])
   assert_true(ring.samples[body:] != next.samples[body:ring.samples.length()])
-  assert_eq(ring.layers.map(layer => layer.level.onsets), [1, 1, 2])
+  assert_eq(ring.layers.map(layer => layer.whole.onsets), [1, 1, 2])
   assert_eq(ring.stats.level.onsets, 2)
   assert_eq(next.stats.level.onsets, 4)
 }
@@ -264,6 +264,15 @@ fn gen_song() -> @cqc.Generator[(String, Array[(String, Int32)])] {
 }
 
 ///|
+/// The frames that a section covers.
+fn frames(r : Rendering, section : Section) -> (Int32, Int32) {
+  let at = (cycle : @time.Rational) => {
+    (cycle.to_double() * RATE.to_double() * 240.0 / r.bpm).round().to_int()
+  }
+  (at(section.cycles.start), at(section.cycles.end))
+}
+
+///|
 test "prop: a song's sections are its parts in order, tiling the song up to the tail" {
   @qc.quick_check(
     @qc.forall(gen_song(), t => {
@@ -278,9 +287,8 @@ test "prop: a song's sections are its parts in order, tiling the song up to the 
           let (i, s) = p
           let ok = s.part == "p\{i}" &&
             s.name == expected[i].0 &&
-            s.start == start &&
-            s.end == start + expected[i].1 * cycle
-          start = s.end
+            frames(r, s) == (start, start + expected[i].1 * cycle)
+          start += expected[i].1 * cycle
           ok
         })
       tiled &&
@@ -288,9 +296,10 @@ test "prop: a song's sections are its parts in order, tiling the song up to the 
       r.sections.fold(init=0, (n, s) => n + s.stats.level.onsets) ==
       r.stats.level.onsets &&
       r.sections.all(s => {
+        let (start, end) = frames(r, s)
         s.stats ==
         Stats::analyze(
-          r.samples[s.start * 2:s.end * 2],
+          r.samples[start * 2:end * 2],
           onsets=s.stats.level.onsets,
         )
       })
@@ -389,7 +398,11 @@ test "prop: cycles that cut a song short keep only the parts begun, cut at the e
         start += s.1 * cycle
       }
       r.stats.level.frames == end &&
-      r.sections.map(s => (s.part, s.name, s.start, s.end)) == kept
+      r.sections.map(s => {
+        let (start, end) = frames(r, s)
+        (s.part, s.name, start, end)
+      }) ==
+      kept
     }),
     max_success=6,
   )
@@ -411,9 +424,9 @@ test "cutting a song short skips out-of-range parts without truncating declarati
     #|)
   let r = rendered(source, cycles=1, layers=true)
   let end = RATE / 2
-  assert_eq(r.sections.map(s => (s.part, s.start, s.end)), [
-    ("middle", end / 2, end),
-    ("early", 0, end),
+  assert_eq(r.sections.map(s => (s.part, frames(r, s))), [
+    ("middle", (end / 2, end)),
+    ("early", (0, end)),
   ])
   assert_eq(silent_warnings(r), [
     "Warning at 1:5: muted makes no sound in part early",
@@ -497,8 +510,7 @@ test "section end past Int32::max_value or transport horizon clamps cleanly" {
       assert_eq(r.sections.length(), 1)
       assert_eq(r.sections[0].part, "p")
       assert_eq(r.sections[0].name, "a")
-      assert_eq(r.sections[0].start, 0)
-      assert_eq(r.sections[0].end, expected_frames)
+      assert_eq(frames(r, r.sections[0]), (0, expected_frames))
       assert_eq(r.sections[0].stats, r.stats)
       true
     },
@@ -591,7 +603,7 @@ test "render with layers reports group let declarations and active-part layer de
   let beat = r.layers[2]
   let keys = r.layers[3]
   assert_eq(beat.sections.length(), 2)
-  assert_true(beat.level.onsets > 0)
+  assert_true(beat.whole.onsets > 0)
   assert_true(keys.sections[0] is None)
   assert_eq(keys.sections[1].unwrap().onsets, 2)
   // Two notes over the second that part p2 lasts, not over both parts.
@@ -667,10 +679,8 @@ test "warnings isolate overlapping and repeated parts by ID, not table window" {
   assert_eq(layer.sections[0].unwrap(), layer.sections[1].unwrap())
   assert_true(layer.sections[1].unwrap().peak > 1.0 / 32768.0)
   assert_true(layer.sections[2].unwrap().peak > 1.0 / 32768.0)
-  assert_eq(r.sections.map(s => (s.part_id.value(), s.repetition)), [
-    ("playing", 1L),
-    ("muted-id", 1L),
-    ("tail", 1L),
+  assert_eq(r.sections.map(s => s.part_id.value()), [
+    "playing", "muted-id", "tail",
   ])
   assert_eq(silent_warnings(r), [
     "Warning at 1:5: hit makes no sound in parts shared [muted-id], tail, shared [muted-id] (repeat 2)",
@@ -727,7 +737,7 @@ test "a layer keeps only its reference route, with enclosing transforms and repe
     is Some(isolated) else {
     fail("expected local layer")
   }
-  assert_eq(isolated.level.onsets, 3)
+  assert_eq(isolated.whole.onsets, 3)
   assert_layer(isolated, reference)
 }
 

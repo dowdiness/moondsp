@@ -148,7 +148,9 @@ priv struct Costing {
 
 ///|
 fn Costing::charge(self : Costing, n : Int32) -> Unit raise SourceProblem {
-  guard n <= self.remaining else { raise OverLimit(ConstructionWork(self.at)) }
+  guard n <= self.remaining else {
+    raise OverLimit(Exhausted(Construction, self.at))
+  }
   self.remaining -= n
 }
 

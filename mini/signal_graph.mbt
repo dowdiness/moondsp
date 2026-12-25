@@ -115,7 +115,7 @@ pub fn Draft::signal_graphs(
     raise InvalidBucketCount
   }
   let source = match self.analysis {
-    Unchecked(Parsed(source)) | Checked(_, Affordable(source)) => source
+    Unchecked(Parsed(source)) | Checked(_, Affordable(source, _)) => source
     Unchecked(Unparsable(error))
     | Checked(_, Unparsable(error))
     | Checked(_, TooCostly(_, error)) => raise Source(error.problem())

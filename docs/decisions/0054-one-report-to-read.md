@@ -27,28 +27,32 @@ compares the two reports. The report made that hard:
 2. **Averages cover the score, the peak covers the sound.** Level, brightness
    and notes per second stop where the score does. The ring may still clip, so
    the peak and the clipping include it. `--normalize` uses that peak.
-3. **A layer is what the author can change on its own:** a used `let`, or a line
-   of a pattern. A line's notes are those whose outermost reference, or else
-   atom, is written on it. The engine already carries that serial, so playback
+3. **A layer is what the author can change on its own:** a used `let`, or a
+   branch of the stack that a pattern is, such as a `$:` line or an argument of
+   `stack(...)`. A branch's notes are those whose outermost reference, or else
+   atom, is written in it. The engine already carries that serial, so playback
    does no extra work. Layers overlap, and are measured only over the parts that
-   use them.
-4. **Every budget has one figure.** The check that refuses a score and the
-   report of an accepted one read the same `BudgetUse`. Only the nearest limit
-   is explained, and the rest are percentages. A budget has one name, which the
-   refusal, the report and the live editor share.
+   use them. What spends a budget is named the same way, so it can be found in
+   the table.
+4. **The check that could refuse a score is the measurement.** Admission and
+   compiling return what they found the score to spend, and the report shows it.
+   Naming what spends the most means measuring again, so only the nearest limit
+   is explained, when it is shown. A budget has one name, which the refusal, the
+   report and the live editor share.
 5. **The report names no file.** `score.mini -> song.wav` goes to standard error.
    A refusal keeps `path:line:column`, which editors follow.
 
 ## Consequences
 
 - `diff` between two reports shows what a change did, and nothing else.
-- Asking for the budgets compiles the score again, so only the command line does.
 - The text can change in any release. A script that parses it will break.
 - After the nearest limit is fixed, the next one is explained only by running
   again.
 - A change of gain where a `let` is used shows on the row of that `let`.
-- Notation and compiled size are refused where they run out, before a full count
-  exists, so their refusals name the place instead of a figure.
+- A score that runs out of notation or compiled size is refused before a full
+  count exists, so the refusal gives the place instead of a figure.
+- A song's notes outside every `let` are one row, `(rest)`, but a budget names the
+  branch of the section that spends it.
 - A pattern's 1024-cycle period, `ply` over 64 and Euclidean rhythms over 128
   steps are rules rather than budgets, and are not in the report.
 

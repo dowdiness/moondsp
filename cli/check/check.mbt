@@ -8,24 +8,9 @@ pub(all) struct Position {
 
 ///|
 #derive(Eq, @debug.Debug)
-pub(all) enum Problem {
-  Mistake(Position, String)
-  OverLimit(@mini.SourceLimit)
-  Internal(String)
-}
-
-///|
-pub fn Problem::message(self : Problem) -> String {
-  match self {
-    Mistake(_, message) | Internal(message) => message
-    OverLimit(limit) => @mini.SourceProblem::OverLimit(limit).message()
-  }
-}
-
-///|
-#derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
-  Unready(Problem)
+  /// With its place in the text, if it has one.
+  Unready(@mini.SourceProblem, Position?)
   OffTempo(@transport.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
@@ -33,7 +18,7 @@ pub(all) enum Refusal {
 ///|
 pub fn Refusal::message(self : Refusal) -> String {
   match self {
-    Unready(problem) => problem.message()
+    Unready(problem, _) => problem.message()
     OffTempo(error) => error.message()
     Uncued(error) => "\{error}"
   }
@@ -45,13 +30,7 @@ pub fn Refusal::unready(
   text : String,
   problem : @mini.SourceProblem,
 ) -> Refusal {
-  Unready(
-    match problem {
-      Mistake(at, message) => Mistake(position(text, at), message)
-      OverLimit(limit) => OverLimit(limit)
-      Internal(message) => Internal(message)
-    },
-  )
+  Unready(problem, problem.at().map(at => position(text, at)))
 }
 
 ///|
@@ -67,7 +46,8 @@ pub struct AcceptedScore {
   player : @player.Player
   cue : @player.Cue
   warnings : Array[Warning]
-  budgets : Array[@mini.BudgetUse]
+  /// Nearest its limit first.
+  budgets : Array[@mini.Spending]
 }
 
 ///|
@@ -159,7 +139,7 @@ pub fn check(
     Err(diagnostic) =>
       return Refused(Refusal::unready(text, diagnostic.problem()))
   }
-  let cue = player.compile(input) catch {
+  let (cue, compiled) = player.compile_measured(input) catch {
     Input(error) => raise UnreadableSource(error)
     Source(error) => return Refused(Refusal::unready(text, error))
     Refused(error) => return Refused(Uncued(error))
@@ -170,9 +150,7 @@ pub fn check(
       position: position(text, warning.at()),
       message: warning.message(),
     })
-  let budgets = player.budget_uses(draft) catch {
-    error => return Refused(Refusal::unready(text, error))
-  }
+  let budgets = @mini.nearest_limits([..draft.spendings(), ..compiled])
   Accepted({ player, cue, warnings, budgets, })
 }
 

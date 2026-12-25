@@ -11,13 +11,11 @@ import {
 }
 
 // Values
-pub fn budget_uses(@scheduler.PatternScheduler, @mini.Draft) -> Array[@mini.BudgetUse] raise @mini.SourceProblem
-
 pub fn catalog(Score) -> @sound.Catalog
 
-pub fn compile(@scheduler.PatternScheduler, @mini.PreparedScore) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem
+pub fn compile(@scheduler.PatternScheduler, @mini.PreparedScore) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem
 
-pub fn compile_for_export(@scheduler.PatternScheduler, @mini.PreparedScore, @pattern.QueryWindow, @time.Rational) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem
+pub fn compile_for_export(@scheduler.PatternScheduler, @mini.PreparedScore, @pattern.QueryWindow, @time.Rational) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem
 
 pub fn replacement(@scheduler.ExecutableScore) -> @scheduler.Replacement raise @scheduler.ReplaceError
 

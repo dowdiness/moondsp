@@ -6,8 +6,8 @@ priv struct MiniSources {
   definitions : ArrayView[LiveDefinition]
   /// Where the author wrote what sounds, for finding the line of an onset.
   origins : SourceMap?
-  lines : ArrayView[(TopLine, @score.PatternExpr)]
-  text : String
+  /// The branches of the pattern, or of each section.
+  branches : Map[String?, Array[Branch]]
   roots : Map[String?, @score.PatternExpr]
   leaf_pos : Map[@score.PatternExpr, Int32]
   voice_pos : Map[@score.PatternExpr, Array[Int32]]
@@ -17,20 +17,28 @@ priv struct MiniSources {
 fn MiniSources::MiniSources(
   catalog : @sound.Catalog,
   origins : SourceMap?,
-  lines : Array[TopLine],
+  expressions : Array[ResolvedMiniExpr],
   text : String,
   graph : LoweredGraph,
   body : PlayBody[ExprId],
   outline : Array[PartOutline],
 ) -> MiniSources {
   let roots : Map[String?, @score.PatternExpr] = Map([])
+  let branches : Map[String?, Array[Branch]] = Map([])
   match body {
-    Pattern(id) => roots[None] = graph.nodes[id.0]
+    Pattern(id) => {
+      roots[None] = graph.nodes[id.0]
+      branches[None] = written_branches(expressions, id, text)
+    }
     Arrangement(song, _) =>
       for i, part in song.occurrences() {
         // Each Mini section has one root, including all its stacked layers.
         let id = part.section().layers()[0].content()
-        roots[Some(outline[i].section)] = graph.nodes[id.0]
+        let section = Some(outline[i].section)
+        roots[section] = graph.nodes[id.0]
+        if !branches.contains(section) {
+          branches[section] = written_branches(expressions, id, text)
+        }
       }
   }
   let leaf_pos : Map[@score.PatternExpr, Int32] = Map([])
@@ -41,8 +49,7 @@ fn MiniSources::MiniSources(
     catalog,
     definitions: origins.map(o => o.definitions[:]).unwrap_or([]),
     origins,
-    lines: lines.map(line => (line, graph.nodes[line.root.0]))[:],
-    text,
+    branches,
     roots,
     leaf_pos,
     voice_pos: graph.voice_spans,
@@ -50,30 +57,154 @@ fn MiniSources::MiniSources(
 }
 
 ///|
-/// The code on one line of a pattern, after any `$:`.
-priv struct TopLine {
-  root : ExprId
+/// One branch of a stack that an author wrote, such as a `$:` line.
+priv struct Branch {
   span : MiniSpan
+  /// The whole source.
+  text : String
+  /// The `let` that it names and nothing else.
+  definition : String?
 }
 
 ///|
-/// The number of the line that `at` falls in.
-fn line_number(input : String, at : Int32) -> Int32 {
-  input[:at].iter().filter(c => c == '\n').count() + 1
+/// The start of its code.
+fn Branch::name(self : Branch) -> String {
+  excerpt(self.text[self.span.start:self.span.end])
+}
+
+///|
+/// The number of its first line.
+fn Branch::line(self : Branch) -> Int32 {
+  self.text[:self.span.start].iter().filter(c => c == '\n').count() + 1
+}
+
+///|
+/// The outermost stack that an author wrote around all that `root` plays.
+fn outermost_stack(
+  expressions : Array[ResolvedMiniExpr],
+  root : ExprId,
+) -> Array[ExprId]? {
+  let found : Map[ExprId, ExprId?] = Map([])
+  fn find(id : ExprId) -> ExprId? {
+    found.get_or_init(id, () => {
+      match expressions[id.0].node {
+        Stack([only]) => find(only)
+        // `.off` and `.superimpose` stack a sound on itself, in one place.
+        Stack([first, second, ..]) if expressions[first.0].span.end <=
+          expressions[second.0].span.start => Some(id)
+        // Both sides play the same stack, unless one stacks it on itself.
+        Apply(child, Every(_, other) | Jux(other)) => {
+          let stack = find(child)
+          if find(other) == stack {
+            stack
+          } else {
+            None
+          }
+        }
+        Instruments(child, _)
+        | Apply(
+          child,
+          Timing(_)
+          | Transpose(_)
+          | Degrade(_)
+          | Control(_, _)
+          | Slice(_, _),
+        ) => find(child)
+        Stack(_) | Sounds(_) | Notes(_) | Chords(_) | Silence | Reference(_) =>
+          None
+      }
+    })
+  }
+  guard find(root) is Some(id) && expressions[id.0].node is Stack(branches) else {
+    return None
+  }
+  Some(branches)
+}
+
+///|
+/// The branches of the outermost stack in `root`, or `root` itself.
+fn written_branches(
+  expressions : Array[ResolvedMiniExpr],
+  root : ExprId,
+  text : String,
+) -> Array[Branch] {
+  let branches = outermost_stack(expressions, root).unwrap_or([root])
+  branches.map(id => {
+    let { span, node, .. } = expressions[id.0]
+    {
+      span,
+      text,
+      definition: if node is Reference(name, _) {
+        Some(name)
+      } else {
+        None
+      },
+    }
+  })
+}
+
+///|
+const EXCERPT : Int32 = 28
+
+///|
+/// The start of `code`, on one line.
+fn excerpt(code : StringView) -> String {
+  let text = code
+    .split(" ")
+    .flat_map(word => word.split("\n"))
+    .flat_map(word => word.split("\t"))
+    .map(word => word.trim())
+    .filter(word => !word.is_empty())
+    .collect()
+    .join(" ")
+  let chars = text.to_array()
+  if chars.length() <= EXCERPT {
+    text
+  } else {
+    "\{String::from_array(chars[:EXCERPT - 1]).trim_end()}…"
+  }
+}
+
+///|
+/// Branch `index`, from 1, of the stack that a cost was found in. The rest of a
+/// text, such as a stack inside a sequence, has no branch of its own.
+fn ScoreInfo::branch_source(
+  self : ScoreInfo,
+  section? : String,
+  index : Int32,
+) -> BudgetSource? {
+  match self.sources {
+    Composed(_) => Some(StackBranch(section~, index~))
+    Mini(sources) =>
+      match sources.branches.get(section) {
+        Some(branches) if branches.length() > 1 => {
+          let branch = branches[index - 1]
+          Some(
+            Branch(
+              section~,
+              at=branch.span.start,
+              line=branch.line(),
+              name=branch.name(),
+            ),
+          )
+        }
+        _ => section.map(name => Section(name~))
+      }
+  }
 }
 
 ///|
 priv enum LayerScope {
   Definition(LiveDefinition)
-  /// The code, and the serials of what is written in it.
-  Line(MiniSpan, code~ : String, Set[Int64])
+  /// With the serials of what is written in it.
+  Branch(Branch, Set[Int64])
   Rest
 }
 
 ///|
 /// A part of the score that the author can hear and change on its own: a used
-/// `let`, wherever it is used, or a line of a pattern, with the `let`s it uses.
-/// So layers overlap. The one without a place holds a song's notes outside
+/// `let`, wherever it is used, or a branch of a pattern's stack, such as a `$:`
+/// line, with the `let`s it uses. So layers overlap. The one without a place holds a song's notes outside
 /// every `let`.
 pub struct ScoreLayer {
   priv scope : LayerScope
@@ -81,11 +212,11 @@ pub struct ScoreLayer {
 }
 
 ///|
-/// The name of a `let`, or the code of a line.
+/// The name of a `let` or the code of a branch, cut to fit in a table.
 pub fn ScoreLayer::name(self : ScoreLayer) -> String {
   match self.scope {
-    Definition(definition) => definition.name
-    Line(_, code~, _) => code
+    Definition(definition) => excerpt(definition.name[:])
+    Branch(branch, _) => branch.name()
     Rest => "(rest)"
   }
 }
@@ -95,7 +226,7 @@ pub fn ScoreLayer::name(self : ScoreLayer) -> String {
 pub fn ScoreLayer::at(self : ScoreLayer) -> Int32? {
   match self.scope {
     Definition(definition) => Some(definition.span.start)
-    Line(span, code=_, _) => Some(span.start)
+    Branch(branch, _) => Some(branch.span.start)
     Rest => None
   }
 }
@@ -112,7 +243,7 @@ pub fn ScoreLayer::encloses(
 ) -> Bool {
   match self.scope {
     Rest => depth == 0
-    Line(_, code=_, serials) => serials.contains(outermost)
+    Branch(_, serials) => serials.contains(outermost)
     Definition({ id, .. }) =>
       for i in 0..<depth {
         if definition(i) == id.serial() {
@@ -143,7 +274,7 @@ pub fn ScoreInfo::definitions(self : ScoreInfo) -> Array[(Int64, String)] {
 }
 
 ///|
-/// The used `let`s and the lines of a pattern in source order, then the notes
+/// The used `let`s and the branches of a pattern in source order, then the notes
 /// of a song outside every `let`, if it has any. Together they hold every note.
 pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
   guard self.sources is Mini(sources) else { return [] }
@@ -183,21 +314,20 @@ pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
       { scope: Definition(d), uses: used, }
     }
   ]
-  if sources.origins is Some(origins) {
-    for line in sources.lines {
-      let ({ span, .. }, expr) = line
-      // The only use of a `let`, on a line of its own, is that `let`.
-      if expr.kind is Reference(_, _, label=Some(name)) &&
-        sites.get(name) == Some(1) {
+  if self.layout is Loop && sources.origins is Some(origins) {
+    for branch in sources.branches[None] {
+      // The only use of a `let`, as a branch of its own, is that `let`.
+      if branch.definition is Some(name) && sites.get(name) == Some(1) {
         continue
       }
-      let code = sources.text[span.start:span.end].to_owned()
-      let scope = LayerScope::Line(span, code~, origins.serials_in(span))
-      layers.push({ scope, uses: Set([None]), })
+      layers.push({
+        scope: Branch(branch, origins.serials_in(branch.span)),
+        uses: Set([None]),
+      })
     }
   }
   layers.sort_by_key(layer => layer.at().unwrap())
-  // The lines of a pattern hold all its notes.
+  // The branches of a pattern hold all its notes.
   if self.layout is Song(_) && !inline_uses.is_empty() {
     layers.push({ scope: Rest, uses: inline_uses, })
   }
@@ -219,25 +349,6 @@ fn SourceMap::serials_in(self : SourceMap, span : MiniSpan) -> Set[Int64] {
       .map(r => r.id.serial()),
     ],
   )
-}
-
-///|
-/// Name the branches of a pattern of several lines by their lines.
-fn BudgetUse::by_line(self : BudgetUse, info : ScoreInfo) -> BudgetUse {
-  guard info.sources is Mini({ lines, text, .. }) && lines.length() > 1 else {
-    return self
-  }
-  let heaviest = self.heaviest.map(share => {
-    match share.source {
-      StackBranch(section=None, index~) if index <= lines.length() =>
-        BudgetShare(
-          source=Line(line_number(text, lines[index - 1].0.span.start)),
-          usage=share.usage,
-        )
-      _ => share
-    }
-  })
-  { ..self, heaviest, }
 }
 
 ///|

@@ -57,7 +57,7 @@ test "loopCycle(2147483647) is refused at compile time while large safe starts p
     let compiled = Ok(finish_score(PlaybackInput::text(text))) catch {
       e => Err(e)
     }
-    assert_true(compiled is Err(OverLimit(PlaybackBudget(_))), msg=text)
+    assert_true(compiled is Err(OverLimit(Budget(_))), msg=text)
   }
 }
 

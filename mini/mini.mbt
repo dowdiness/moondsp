@@ -29,7 +29,7 @@ pub fn parse(
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   let p = Parser(input, catalog~)
   p.parse_bindings()
-  let (root, _) = p.resolve_layers()
+  let root = p.resolve_layers()
   let live = reachable_expressions(p.expressions, Pattern(root))
   let (nodes, _) = lower_to_pattern_expr(p.expressions, live)
   let expr = nodes[root.0]

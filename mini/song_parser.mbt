@@ -56,7 +56,7 @@ pub fn parse_song(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> @song.Song[@score.Pattern] raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  guard input.length() <= MAX_SOURCE_LENGTH else { raise OverLimit(Length) }
+  check_length(input)
   let p = Parser(input, catalog~)
   let header = p.parse_header()
   match (header.delay, header.master) {

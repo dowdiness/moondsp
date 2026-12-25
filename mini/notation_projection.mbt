@@ -262,7 +262,7 @@ pub fn project_notation(
   content : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> Json raise SourceProblem {
-  guard content.length() <= 8192 else { raise OverLimit(Length) }
+  check_length(content)
   match kind {
     "sound" =>
       project_notation_full(
@@ -341,10 +341,7 @@ fn[W] project_notation_full(
     raise OverLimit(EntryPeriod)
   }
   let cost = expr.query_cost(span_value, from_cycle_start=true)
-  if refusal(query_spendings(cost, work_limit=PLAYBACK_WORK_LIMIT))
-    is Some(over) {
-    raise OverLimit(PlaybackBudget(over.explain([])))
-  }
+  refuse_over(query_spendings(cost, work_limit=PLAYBACK_WORK_LIMIT))
   let span = span_value.to_int()
   let events = query_projected_events(expr, anchors, span, rests_only=false)
   let rests = if project_rests && projection.has_rests {
@@ -364,10 +361,7 @@ fn[W] project_notation_full(
       combine=(s, _) => @score.PatternExpr(Combine(s)),
     )
     let rest_cost = rest_expr.query_cost(span_value, from_cycle_start=true)
-    if refusal(query_spendings(rest_cost, work_limit=PLAYBACK_WORK_LIMIT))
-      is Some(over) {
-      raise OverLimit(PlaybackBudget(over.explain([])))
-    }
+    refuse_over(query_spendings(rest_cost, work_limit=PLAYBACK_WORK_LIMIT))
     let rest_result = query_projected_events(
       rest_expr,
       rest_anchors,

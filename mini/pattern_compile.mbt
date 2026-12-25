@@ -423,7 +423,7 @@ fn[L] validate_pattern_tree(
   guard depth <= PATTERN_EXPR_MAX_DEPTH else { raise OverLimit(Nesting(0)) }
   visits.val = add_visits(visits.val, 1)
   guard visits.val <= CONSTRUCTION_LIMIT else {
-    raise OverLimit(ConstructionWork(0))
+    raise OverLimit(Exhausted(Construction, 0))
   }
   match tree {
     Leaf(leaf) => validate_leaf(leaf)
@@ -492,7 +492,7 @@ fn validate_pattern_expr(
   guard depth <= PATTERN_EXPR_MAX_DEPTH else { raise OverLimit(Nesting(0)) }
   visits.val = add_visits(visits.val, 1)
   guard visits.val <= CONSTRUCTION_LIMIT else {
-    raise OverLimit(ConstructionWork(0))
+    raise OverLimit(Exhausted(Construction, 0))
   }
   fn visit_child(child : @score.PatternExpr) -> Unit raise SourceProblem {
     validate_pattern_expr(child, catalog, visits, depth + 1)

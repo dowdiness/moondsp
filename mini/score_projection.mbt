@@ -195,7 +195,9 @@ fn check_projection_node(
 ) -> Unit raise SourceProblem {
   let summary = node.summary
   let count = summary.shape.count()
-  guard count <= remaining.val else { raise OverLimit(ScoreCapacity(at)) }
+  guard count <= remaining.val else {
+    raise OverLimit(Exhausted(CompiledSize, at))
+  }
   guard summary.height + placement_depth <= PROJECTION_DEPTH_LIMIT else {
     raise OverLimit(Nesting(PROJECTION_DEPTH_LIMIT))
   }

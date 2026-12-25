@@ -127,7 +127,7 @@ fn run_score_job(
   catalog : @sound.Catalog,
   request : @compiled.Request,
   export_until? : @time.Rational,
-) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
+) -> (@compiled.Output, ScoreInfo, Array[Spending]) raise SourceProblem {
   let target : CompileTarget = match export_until {
     None => LivePlayback
     Some(until) => OfflineExport(until~)
@@ -146,15 +146,17 @@ fn run_score_job(
     }
     continue job.advance()
   }
-  (@compiled.pack(compiled.program, catalog), info)
+  (@compiled.pack(compiled.program, catalog), info, compiled.spendings)
 }
 
 ///|
+/// The program, what it plays, and what that spends of the budgets that
+/// compiling decides.
 pub fn PreparedScore::compile(
   self : PreparedScore,
   request : @compiled.Request,
   export_until? : @time.Rational,
-) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
+) -> (@compiled.Output, ScoreInfo, Array[Spending]) raise SourceProblem {
   run_score_job(
     Write(self.pending),
     self.info(),

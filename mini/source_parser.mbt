@@ -365,7 +365,7 @@ fn resolve_score(
   catalog~ : @sound.Catalog,
 ) -> ResolvedScore raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  guard input.length() <= MAX_SOURCE_LENGTH else { raise OverLimit(Length) }
+  check_length(input)
   let parser = Parser(input, catalog~)
   let {
     song_at,
@@ -374,16 +374,16 @@ fn resolve_score(
     master: authored_master,
   } = parser.parse_header()
   let body_at = parser.pos
-  let (body, bpm, outline, lines) = if song_at is Some(song_at) {
+  let (body, bpm, outline) = if song_at is Some(song_at) {
     let parsed = parser.parse_song_body(song_at, authored_bpm)
     let repeating = parsed.repeat_at is Some(_)
     let bpm = parsed.song.bpm().unwrap_or(DEFAULT_BPM)
-    (PlayBody::Arrangement(parsed.song, repeating), bpm, parsed.outline, [])
+    (PlayBody::Arrangement(parsed.song, repeating), bpm, parsed.outline)
   } else {
     guard !parser.at_end() else { raise Mistake(body_at, "empty input") }
     let bpm = authored_bpm.unwrap_or(DEFAULT_BPM)
-    let (root, lines) = parser.resolve_layers()
-    (PlayBody::Pattern(root), bpm, [], lines)
+    let root = parser.resolve_layers()
+    (PlayBody::Pattern(root), bpm, [])
   }
   let live = reachable_expressions(parser.expressions, body)
   let graph = build_pattern_expr_graph(parser.expressions[:], live)
@@ -398,7 +398,15 @@ fn resolve_score(
       bpm,
       outline,
       sources: Mini(
-        MiniSources(catalog, origins, lines, input, graph, body, outline),
+        MiniSources(
+          catalog,
+          origins,
+          parser.expressions,
+          input,
+          graph,
+          body,
+          outline,
+        ),
       ),
       layout: match body {
         Pattern(_) => Loop

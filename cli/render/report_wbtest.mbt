@@ -52,14 +52,14 @@ test "a layer is averaged over the parts that use it, counting an overlap once" 
     ),
     layers=true,
   )
-  let hat = r.layers[0].played.unwrap()
+  let hat = r.layers[0].level.unwrap()
   // From 0 to 3/2 cycles, of one second each.
   assert_eq(hat.frames, RATE * 3 / 2)
   assert_eq(hat.onsets, 12)
   assert_eq(r.layers[0].sections.map(level => level is Some(_)), [
     true, true, true, false,
   ])
-  let kick = r.layers[1].played.unwrap()
+  let kick = r.layers[1].level.unwrap()
   assert_eq((kick.frames, kick.onsets), (RATE * 2, 2))
 }
 
@@ -77,7 +77,7 @@ test "each line of a pattern is a layer, shown by its number and code" {
     ),
     layers=true,
   )
-  assert_eq(r.layers.map(layer => layer.level.onsets), [2, 4, 3, 1])
+  assert_eq(r.layers.map(layer => layer.whole.onsets), [2, 4, 3, 1])
   assert_eq(row(r, "bass")[0], "2")
   assert_eq(row(r, "s(\"bd*4\").gain(0.95)")[0], "4")
   let lines = r.to_lines()

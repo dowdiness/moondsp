@@ -75,7 +75,7 @@ fn MusicGraph::ordered_groups(
     if node.tag == OVERLAY {
       if needed[i] {
         guard node.arity <= remaining else {
-          raise OverLimit(ConstructionWork(at))
+          raise OverLimit(Exhausted(Construction, at))
         }
         remaining -= node.arity
       }
@@ -103,7 +103,9 @@ fn MusicGraph::ordered_groups(
       let id = order[first]
       let node = nodes[id]
       let size = 4 + node.values.length() + node.arity
-      guard size <= key_words else { raise OverLimit(ConstructionWork(at)) }
+      guard size <= key_words else {
+        raise OverLimit(Exhausted(Construction, at))
+      }
       key_words -= size
       let key = [height, node.tag, node.values.length()]
       key.append(node.values)

@@ -16,8 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   most of the nearest one, in which cycles, and how to make room.
 - Levels, brightness and notes per second leave out the ring. The peak and the
   clipping cover the whole sound.
-- `--layers` also measures each line of a pattern, with or without `$:`, and
-  gives each layer's line. A layer is averaged over the parts that use it.
+- `--layers` also measures each branch of a pattern, such as a `$:` line or an
+  argument of `stack(...)`, and gives each layer's line. A layer is averaged over
+  the parts that use it. A limit names what spends it as the table does.
 - Parts are given in cycles instead of seconds.
 - The report names no file, so reports of two versions can be compared with
   `diff`. The files written go to standard error.
@@ -26,17 +27,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ToJson` from `PlaybackBudget` and `BudgetShare`, and `PlaybackBudget::slug`.
 - **Breaking:** a refusal uses the report's words, such as `keys in bloom is over
   the limit for control reads (8566 of 8192, 104%) around cycle 12`.
-- **Breaking:** in `mini`, `BudgetExceeded` is `BudgetUse`, and also describes a
-  score within its limits. `refusal_lines` replaces `to_lines`.
-  `PlaybackBudget` has four more cases, `BudgetSource` has `Line`, and
-  `SourceLimit::budget` and `PlaybackBudget::advice` are new.
-- **Breaking:** `ScoreLayer` can be a line of a pattern. `encloses`, `used_in`
+- **Breaking:** in `mini`, `BudgetExceeded` is `BudgetUse`. `refusal_lines` and
+  `share_lines` replace `to_lines`. `PlaybackBudget` has four more cases and
+  `advice`, and `BudgetSource` has `Branch`.
+- **Breaking:** `SourceLimit` has one case for every budget, `Budget`, and one for
+  a budget that ran out while reading, `Exhausted`. They replace `Length`,
+  `ConstructionWork`, `ScoreCapacity`, `PlaybackBudget` and `Occurrences`.
+  `SourceProblem::at` gives the place of a problem, and `message` leaves it out.
+- **Breaking:** `PreparedScore::compile` also returns what the score spends, as
+  `Spending`s. `Player::compile_measured` and `Draft::spendings` give them too,
+  and `@mini.nearest_limits` sorts them.
+- **Breaking:** in `cli/check`, `Refusal::Unready` holds a `SourceProblem` and its
+  `Position`, and `Problem` is gone.
+- **Breaking:** `ScoreLayer` can be a branch of a pattern. `encloses`, `used_in`
   and `at` replace `definition`, and `name` always gives a name.
 - **Breaking:** in `cli/render`, `Rendering::stats` covers the score without its
   ring, and `whole` the rest. A part counts every note that starts during it.
-  `Layer::sections` has `None` where a part does not use the layer.
-- Added `Player::budget_uses` and `Draft::budget_uses`, and
-  `Onset::outermost_serial`, which finds the line a note was written on.
+  `Layer::sections` has `None` where a part does not use the layer, and
+  `Layer::level` where no part played does. `Section` has `cycles` instead of
+  `start`, `end` and `repetition`.
+- Added `@mini.check_length`, and `Onset::outermost_serial`, which finds the
+  branch a note was written in.
 
 ### Remove `score/eval.mbt` and downstream `PatternDoc` / `PatternSnapshot` bridges
 

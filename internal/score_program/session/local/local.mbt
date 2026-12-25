@@ -21,31 +21,26 @@ fn request(
 }
 
 ///|
-pub fn budget_uses(
-  owner : @scheduler.PatternScheduler,
-  draft : @mini.Draft,
-) -> Array[@mini.BudgetUse] raise @mini.SourceProblem {
-  draft.budget_uses(request(owner, None))
-}
-
-///|
 fn bind_compiled(
   owner : @scheduler.PatternScheduler,
   prepared : @mini.PreparedScore,
   window? : @pattern.QueryWindow,
   export_until? : @time.Rational,
-) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
+) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
   let target = @scheduler.destination(@port.key, owner).0
-  let (out, settings) = prepared.compile(request(owner, window), export_until?)
+  let (out, settings, spendings) = prepared.compile(
+    request(owner, window),
+    export_until?,
+  )
   let (program, catalog) = @compiled.unpack(out)
-  (Score(@model.bind(target, program, catalog)), settings)
+  (Score(@model.bind(target, program, catalog)), settings, spendings)
 }
 
 ///|
 pub fn compile(
   owner : @scheduler.PatternScheduler,
   prepared : @mini.PreparedScore,
-) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
+) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
   bind_compiled(owner, prepared)
 }
 
@@ -55,7 +50,7 @@ pub fn compile_for_export(
   prepared : @mini.PreparedScore,
   window : @pattern.QueryWindow,
   until : @time.Rational,
-) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
+) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
   bind_compiled(owner, prepared, window~, export_until=until)
 }
 

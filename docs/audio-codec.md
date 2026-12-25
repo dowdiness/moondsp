@@ -235,8 +235,8 @@ second leave out the ring. The peak and the clipping include it.
 
 ## Measure each layer
 
-`--layers` measures every used `let`, and every line of a pattern, while the
-score plays once. The WAV and the mix's levels are the same with and without it. `Player::observe_voices`
+`--layers` measures every used `let`, and every branch of the stack that a
+pattern is, such as a `$:` line, while the score plays once. The WAV and the mix's levels are the same with and without it. `Player::observe_voices`
 gives a host the same audio: what each voice adds to the mix, after its gain,
 pan and ducking.
 

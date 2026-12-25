@@ -612,8 +612,8 @@ priv enum DraftVerdict {
   Unparsable(DraftDiagnostic)
   /// It parses, but the player cannot afford it.
   TooCostly(ParsedSource, DraftDiagnostic)
-  /// It parses and the player can afford it.
-  Affordable(ParsedSource)
+  /// It parses and the player can afford what it spends.
+  Affordable(ParsedSource, Array[Spending])
 }
 
 ///|
@@ -622,7 +622,7 @@ fn DraftAnalysis::diagnostic(self : DraftAnalysis) -> DraftDiagnostic? {
     Unchecked(Unparsable(diagnostic))
     | Checked(_, Unparsable(diagnostic))
     | Checked(_, TooCostly(_, diagnostic)) => Some(diagnostic)
-    Unchecked(Parsed(_)) | Checked(_, Affordable(_)) => None
+    Unchecked(Parsed(_)) | Checked(_, Affordable(_, _)) => None
   }
 }
 
@@ -640,7 +640,7 @@ fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
   match self {
     Unchecked(parse) => parse
     Checked(_, Unparsable(diagnostic)) => Unparsable(diagnostic)
-    Checked(_, TooCostly(source, _)) | Checked(_, Affordable(source)) =>
+    Checked(_, TooCostly(source, _)) | Checked(_, Affordable(source, _)) =>
       Parsed(source)
   }
 }
@@ -718,7 +718,7 @@ fn draft_verdict(
       try source.admit(window) catch {
         problem => TooCostly(source, DraftDiagnostic(at, problem))
       } noraise {
-        _ => Affordable(source)
+        spendings => Affordable(source, spendings)
       }
   }
 }
@@ -792,7 +792,7 @@ pub fn Draft::check_playback_within(
   self.analysis = Checked(window, verdict)
   match verdict {
     Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
-    Affordable(source) => Ok(source.info)
+    Affordable(source, _) => Ok(source.info)
   }
 }
 
@@ -948,44 +948,14 @@ pub fn Draft::reset(
 }
 
 ///|
-/// What the checked text spends on each playback budget, nearest its limit
-/// first. Compiles the text again, so ask only for a report.
-pub fn Draft::budget_uses(
-  self : Draft,
-  request : @compiled.Request,
-) -> Array[BudgetUse] raise SourceProblem {
-  guard self.analysis is Checked(_, Affordable(source)) else {
-    abort("budgets belong to a checked draft")
-  }
-  let input = PlaybackInput(self.input, self.at, self.sources, self.catalog)
-  let { window, hz, pools, } = request
-  let uses : Map[PlaybackBudget, BudgetUse] = Map([])
-  for
-    use_ in [
-      BudgetUse::counted(TextLength, self.input.length(), MAX_SOURCE_LENGTH),
-      BudgetUse::counted(
-        SongParts,
-        source.info.outline.length(),
-        PLAYBACK_OCCURRENCE_LIMIT,
-      ),
-      BudgetUse::counted(
-        Construction,
-        source.construction.roots.fold(init=0, (sum, root) => sum + root.1),
-        CONSTRUCTION_LIMIT,
-      ),
-      ..source.budget_uses(window.span()),
-      ..compile_score(input, window, hz, pools).budget_uses(),
-    ] {
-    uses.update(use_.budget, prev => {
-      match prev {
-        Some(prev) if prev.ratio() >= use_.ratio() => Some(prev)
-        _ => Some(use_)
-      }
-    })
-  }
-  let uses = [ for _, use_ in uses => use_ ]
-  uses.sort_by((a, b) => b.ratio().compare(a.ratio()))
-  uses
+/// What the text spends of the budgets that checking it decides. Nothing until
+/// a player is known that can afford it.
+pub fn Draft::spendings(self : Draft) -> Array[Spending] {
+  guard self.analysis is Checked(_, Affordable(_, spendings)) else { return [] }
+  [
+    Spending::counted(TextLength, self.input.length(), MAX_SOURCE_LENGTH),
+    ..spendings,
+  ]
 }
 
 ///|

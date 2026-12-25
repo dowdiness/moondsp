@@ -22,9 +22,6 @@ pub(all) struct Section {
   part : String
   part_id : @identity.OccurrenceId
   name : String
-  repetition : Int64
-  start : Int32
-  end : Int32
   cycles : @time.Span
   stats : Stats
 }
@@ -43,7 +40,7 @@ pub struct Rendering {
   stats : Stats
   /// Over everything written.
   whole : Written
-  budgets : Array[@mini.BudgetUse]
+  priv budgets : Array[@mini.Spending]
   priv text : String
   sections : ArrayView[Section]
   layers : ArrayView[Layer]
@@ -284,9 +281,6 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
       part: run.part.name,
       part_id: run.part.id,
       name: run.part.section,
-      repetition: run.repetition,
-      start,
-      end,
       cycles: @time.Span(
         run.part.span.start,
         @cmp.minimum(run.part.span.end, spec.extent.cycles()),

@@ -68,7 +68,9 @@ fn gen_report() -> @cqc.Generator[Report] {
       @cqc.int_range(0, 9000, inclusive=false).zip_with3(
         @cqc.int_range(1, 300, inclusive=false),
         @cqc.int_range(1, 300, inclusive=false),
-        (at, line, column) => Problem::Mistake({ at, line, column, }, message),
+        (at, line, column) => {
+          Refusal::Unready(Mistake(at, message), Some({ at, line, column, }))
+        },
       )
     }),
     @cqc.int_range(1, 64, inclusive=false).flat_map(depth => {
@@ -99,24 +101,19 @@ fn gen_report() -> @cqc.Generator[Report] {
         limit=1.0e7,
       )
       @cqc.elements([
-        @mini.SourceLimit::Length,
-        Nesting(depth),
-        ConstructionWork(depth),
-        ScoreCapacity(depth),
-        PlaybackBudget(pat_detail),
-        PlaybackBudget(arr_detail),
-        PlaybackBudget(overflow_detail),
-        Occurrences,
+        @mini.SourceLimit::Nesting(depth),
+        Exhausted(Construction, depth),
+        Exhausted(CompiledSize, depth),
+        Budget(pat_detail),
+        Budget(arr_detail),
+        Budget(overflow_detail),
         EuclideanSteps,
         NotationNodes,
-      ]).map(limit => Problem::OverLimit(limit))
+      ]).map(limit => Refusal::Unready(OverLimit(limit), None))
     }),
-    gen_text.map(message => Problem::Internal(message)),
+    gen_text.map(message => Refusal::Unready(Internal(message), None)),
   ])
-  let gen_refusal = @cqc.one_of([
-    gen_problem.map(problem => Refusal::Unready(problem)),
-    @cqc.elements(score_refusals()),
-  ])
+  let gen_refusal = @cqc.one_of([gen_problem, @cqc.elements(score_refusals())])
   let gen_verdict = @cqc.one_of([
     @cqc.elements([false, true]).zip_with3(
       @cqc.elements([false, true]),
@@ -174,14 +171,20 @@ test "prop: a report names the path only to refuse a score, and the position of 
           text[head.length()].contains(". The nearest limit is ") &&
           !text.join("\n").contains("p:")
         }
-        Refused(Unready(Mistake(position, message))) =>
-          text == ["p:\{position.line}:\{position.column}: \{message}"]
-        Refused(refusal) =>
-          text.join("\n").has_prefix("p: \{refusal.message()}") &&
-          (
-            text.length() == 1 ||
-            (refusal is Unready(OverLimit(limit)) && limit.budget() is Some(_))
-          )
+        Refused(refusal) => {
+          let place = match refusal {
+            Unready(_, Some(at)) => "p:\{at.line}:\{at.column}"
+            _ => "p"
+          }
+          let refused = "\{place}: \{refusal.message()}"
+          if refusal is Unready(OverLimit(Budget(_) | Exhausted(_, _)), _) {
+            text.length() > 1 &&
+            text[:text.length() - 1].join("\n") == refused &&
+            text[text.length() - 1].has_prefix("  To make room, ")
+          } else {
+            text == [refused]
+          }
+        }
       }
     }),
     max_success=300,

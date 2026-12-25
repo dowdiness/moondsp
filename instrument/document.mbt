@@ -16,9 +16,7 @@ pub fn read(
   text : String,
   sounds : @player.Sounds,
 ) -> Document raise @mini.SourceProblem {
-  guard text.length() <= @mini.MAX_SOURCE_LENGTH else {
-    raise OverLimit(Length)
-  }
+  @mini.check_length(text)
   let reader = Reader(text)
   let budget = Budget::{ steps: 0, }
   let mut sounds = sounds

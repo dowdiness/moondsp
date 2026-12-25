@@ -10,7 +10,7 @@ import {
 }
 
 // Values
-pub fn budget_lines(Array[@mini.BudgetUse], sample_rate~ : Int32, block_size~ : Int32) -> Array[String]
+pub fn budget_lines(Array[@mini.Spending], sample_rate~ : Int32, block_size~ : Int32) -> Array[String]
 
 pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
 
@@ -39,7 +39,7 @@ pub struct AcceptedScore {
   player : @player.Player
   cue : @player.Cue
   warnings : Array[Warning]
-  budgets : Array[@mini.BudgetUse]
+  budgets : Array[@mini.Spending]
 }
 
 #derive(Eq, @debug.Debug)
@@ -50,16 +50,8 @@ pub(all) struct Position {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Problem {
-  Mistake(Position, String)
-  OverLimit(@mini.SourceLimit)
-  Internal(String)
-}
-pub fn Problem::message(Self) -> String
-
-#derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
-  Unready(Problem)
+  Unready(@mini.SourceProblem, Position?)
   OffTempo(@transport.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }

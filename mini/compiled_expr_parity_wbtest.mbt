@@ -418,13 +418,7 @@ impl @cqc.Arbitrary for ParityOp with fn arbitrary(size, rs) {
     (1, factor.map(n => ParityOp::EveryRev(n))),
     (1, factor.map(n => ParityOp::EveryFast(n))),
     (1, @cqc.pure(ParityOp::JuxRev)),
-    (
-      1,
-      @cqc.elements([
-        ParityOp::OffRev("1/8"),
-        ParityOp::OffRev("0.25"),
-      ]),
-    ),
+    (1, @cqc.elements([ParityOp::OffRev("1/8"), ParityOp::OffRev("0.25")])),
     (1, @cqc.pure(ParityOp::SuperimposeRev)),
     (1, @cqc.pure(ParityOp::DegradeBy)),
     (3, @cqc.elements(voice_sample_patterns).map(v => VoiceSamples(v))),

@@ -299,16 +299,6 @@ fn Player::score(self : Player) -> Score? {
 }
 
 ///|
-/// What a checked draft spends on each playback budget here, nearest its limit
-/// first.
-pub fn Player::budget_uses(
-  self : Player,
-  draft : @mini.Draft,
-) -> Array[@mini.BudgetUse] raise @mini.SourceProblem {
-  @local.budget_uses(self.scheduler, draft)
-}
-
-///|
 pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
   self.scheduler.max_query_window()
 }

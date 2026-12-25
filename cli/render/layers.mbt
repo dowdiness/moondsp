@@ -13,10 +13,11 @@ pub struct Layer {
   name : String
   /// Where it is written, a UTF-16 offset.
   at : Int32?
-  level : Level
   /// Over the time of the parts that use it, `None` when no such part is
   /// played, or over all of a pattern.
-  played : Level?
+  level : Level?
+  /// Over all of the score, as the mix is measured.
+  priv whole : Level
   brightness : Double?
   /// The share of its sound the layer sends to the reverb and the delay, over
   /// its notes weighted by energy. `None` when it makes no sound.
@@ -87,7 +88,7 @@ fn OnsetCounts::total(self : OnsetCounts) -> Int32 {
 }
 
 ///|
-/// Sums the voices of one `let`, or those outside every `let`.
+/// Sums the voices of one layer.
 priv struct LayerMeter {
   source : @mini.ScoreLayer
   onsets : OnsetCounts
@@ -296,9 +297,10 @@ fn LayerMeter::share(self : LayerMeter, sent : Double) -> Double? {
 }
 
 ///|
-fn Meter::played(self : Meter, layer : LayerMeter, level : Level) -> Level? {
+/// The layer over the parts that use it, or over all of a pattern.
+fn Meter::played(self : Meter, layer : LayerMeter, whole : Level) -> Level? {
   let spec = self.spec
-  guard spec.part_count() > 0 else { return Some(level) }
+  guard spec.part_count() > 0 else { return Some(whole) }
   let windows = [
     for run in spec.first_pass if layer.source.used_in(section=run.part.section) => {
       run.window
@@ -326,7 +328,7 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
   let spec = self.spec
   spec.layers.mapi((i, source) => {
     let layer = self.layers[i]
-    let level = self.level(
+    let whole = self.level(
       layer,
       0,
       spec.window.onsets_until,
@@ -335,9 +337,9 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
     {
       name: source.name(),
       at: source.at(),
-      level,
-      played: self.played(layer, level),
-      brightness: if level.is_audible() {
+      level: self.played(layer, whole),
+      whole,
+      brightness: if whole.is_audible() {
         layer.spectrum.centroid()
       } else {
         None

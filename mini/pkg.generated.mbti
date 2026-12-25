@@ -37,7 +37,11 @@ pub const MAX_SOURCE_LENGTH : Int32 = 8192
 
 pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @sound.Catalog) -> PatternSlice raise CaptureError
 
+pub fn check_length(String) -> Unit raise SourceProblem
+
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
+
+pub fn nearest_limits(Array[Spending]) -> Array[Spending]
 
 pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem
 
@@ -77,6 +81,7 @@ pub(all) suberror SourceProblem {
   OverLimit(SourceLimit)
   Internal(String)
 }
+pub fn SourceProblem::at(Self) -> Int32?
 pub fn SourceProblem::message(Self) -> String
 pub fn SourceProblem::to_string(Self) -> String
 pub impl Show for SourceProblem
@@ -110,7 +115,7 @@ pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) ->
 pub(all) enum BudgetSource {
   Section(name~ : String)
   Layer(section~ : String?, name~ : String)
-  Line(Int32)
+  Branch(section~ : String?, at~ : Int32, line~ : Int32, name~ : String)
   StackBranch(section~ : String?, index~ : Int32)
   PoolFollowers(pool~ : String)
 }
@@ -133,12 +138,11 @@ pub struct BudgetUse {
   heaviest : ReadOnlyArray[BudgetShare]
 }
 pub fn BudgetUse::BudgetUse(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : @time.Span, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
-pub fn BudgetUse::contributors(Self, most~ : Int32) -> Array[String]
 pub fn BudgetUse::figures(Self) -> String
 pub fn BudgetUse::percent(Self) -> String
 pub fn BudgetUse::place(Self) -> String?
-pub fn BudgetUse::ratio(Self) -> Double
 pub fn BudgetUse::refusal_lines(Self) -> Array[String]
+pub fn BudgetUse::share_lines(Self) -> Array[String]
 pub fn BudgetUse::to_string(Self) -> String
 pub impl Show for BudgetUse
 
@@ -173,7 +177,6 @@ pub struct Draft {
   // private fields
 }
 pub fn Draft::Draft(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
-pub fn Draft::budget_uses(Self, @compiled_score.Request) -> Array[BudgetUse] raise SourceProblem
 pub fn Draft::catalog(Self) -> @sound.Catalog
 pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[ScoreInfo, DraftDiagnostic]
 pub fn Draft::edit(Self, EditTransaction) -> Result[DraftState, DraftEditError]
@@ -182,6 +185,7 @@ pub fn Draft::locate_origin(Self, @score.EvaluatedEvent) -> OriginLocation
 pub fn Draft::prepare_playback(Self) -> Result[PlaybackInput, DraftDiagnostic]
 pub fn Draft::reset(Self, String) -> Result[DraftState, DraftEditError]
 pub fn Draft::signal_graphs(Self, buckets~ : Int32) -> Array[SignalGraph] raise SignalGraphError
+pub fn Draft::spendings(Self) -> Array[Spending]
 pub fn Draft::state(Self) -> DraftState
 pub fn Draft::warnings(Self) -> Array[SourceWarning]
 pub fn Draft::wire_lookup(Self) -> WireLookup
@@ -294,7 +298,7 @@ pub impl @json.ToJson for Position
 pub struct PreparedScore {
   // private fields
 }
-pub fn PreparedScore::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
+pub fn PreparedScore::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, ScoreInfo, Array[Spending]) raise SourceProblem
 pub fn PreparedScore::from_input(PlaybackInput) -> Self raise SourceProblem
 pub fn PreparedScore::from_pattern(@score.Pattern, catalog? : @sound.Catalog) -> Self raise SourceProblem
 pub fn PreparedScore::from_song(@song.Song[@score.Pattern], repeat? : Bool, catalog? : @sound.Catalog) -> Self raise SourceProblem
@@ -354,18 +358,14 @@ pub impl @json.ToJson for SoundTerm
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourceLimit {
-  Length
+  Budget(BudgetUse)
+  Exhausted(PlaybackBudget, Int32)
   Nesting(Int32)
-  ConstructionWork(Int32)
-  ScoreCapacity(Int32)
-  PlaybackBudget(BudgetUse)
   EntryPeriod
-  Occurrences
   EuclideanSteps
   NotationNodes
   VmBudget(@score.VmCompileError)
 }
-pub fn SourceLimit::budget(Self) -> PlaybackBudget?
 
 #derive(Eq, @debug.Debug)
 pub struct SourceRange {
@@ -382,6 +382,14 @@ pub fn SourceWarning::at(Self) -> Int32
 pub fn SourceWarning::message(Self) -> String
 pub fn SourceWarning::to_string(Self) -> String
 pub impl Show for SourceWarning
+
+pub struct Spending {
+  budget : PlaybackBudget
+  // private fields
+}
+pub fn Spending::explain(Self) -> BudgetUse
+pub fn Spending::percent(Self) -> String
+pub fn Spending::ratio(Self) -> Double
 
 pub struct Term {
   name : String
