@@ -8,15 +8,6 @@ const NYQUIST_TURNS : Float = 0.5
 const QUARTER_RATE_TURNS : Float = 0.25
 
 ///|
-/// Upper bound on normalized cutoff frequency (cycles/sample) for `Svf`,
-/// safely below Nyquist (`0.5`) so `tan(pi * f)` stays well-conditioned in `Float`.
-const MAX_SVF_CUTOFF_TURNS : Float = 0.49
-
-///|
-/// Lower bound on a cutoff that a signal gives.
-const MIN_SVF_CUTOFF_TURNS : Float = 0.0002
-
-///|
 /// Lower bound on `Q` in `Float` so damping `1 / Q` stays finite and bounded.
 const MIN_SVF_Q : Float = 1.0e-4
 
@@ -41,7 +32,7 @@ fn flush_denormal(value : Float) -> Float {
 
 ///|
 /// Pure `Float` pre-warped bilinear cutoff gain `g = tan(pi * turns)` for
-/// `turns` in `[0, MAX_SVF_CUTOFF_TURNS]`.
+/// `turns` in `[0, MAX_CUTOFF_TURNS]`.
 ///
 /// Uses Padé [5/4] on `[0, pi / 4]` and complementary-angle reduction
 /// `tan(pi * f) = 1 / tan(pi * (0.5 - f))` above a quarter turn, keeping
@@ -49,14 +40,8 @@ fn flush_denormal(value : Float) -> Float {
 /// arithmetic or trigonometric library calls.
 #inline(never)
 fn prewarp_cutoff_gain(turns : Float) -> Float {
-  guard turns > 0.0 else { return 0.0 }
-  let clamped = if turns > MAX_SVF_CUTOFF_TURNS {
-    MAX_SVF_CUTOFF_TURNS
-  } else {
-    turns
-  }
-  let low = clamped <= QUARTER_RATE_TURNS
-  let radians = FLOAT_PI * (if low { clamped } else { NYQUIST_TURNS - clamped })
+  let low = turns <= QUARTER_RATE_TURNS
+  let radians = FLOAT_PI * (if low { turns } else { NYQUIST_TURNS - turns })
   let sq = radians * radians
   // Both parts stay here: a pair of them would be an object on Wasm-GC, and a
   // moving cutoff comes here every sample.
@@ -127,7 +112,7 @@ fn Svf::update_coefficients(self : Svf) -> Unit {
 ///|
 /// Create a configured TPT-ZDF state-variable filter with zeroed integrator state.
 pub fn Svf::Svf(cutoff~ : CutoffFrequency, q~ : QFactor) -> Svf {
-  let turns = Float::from_double(cutoff.turns)
+  let turns = cutoff.turns
   let svf = {
     turns,
     warp: prewarp_cutoff_gain(turns),
@@ -163,7 +148,7 @@ pub fn Svf::copy_state_from(self : Svf, source : Svf) -> Unit {
 /// Update the cutoff frequency, preserving resonance and integrator state. The
 /// cutoff it already has costs nothing.
 pub fn Svf::set_cutoff(self : Svf, cutoff : CutoffFrequency) -> Unit {
-  let turns = Float::from_double(cutoff.turns)
+  let turns = cutoff.turns
   if self.turns != turns {
     self.turns = turns
     self.warp = prewarp_cutoff_gain(turns)
@@ -190,9 +175,8 @@ fn Svf::advance(self : Svf, sample : Float) -> Unit {
   let high = sample - band - low
   let next_band_state = slope * 2.0 - self.band_state
   let next_low_state = low * 2.0 - self.low_state
-  if high.is_finite() &&
-    next_band_state.is_finite() &&
-    next_low_state.is_finite() {
+  // An integrator that overflows makes the next `high` infinite or NaN.
+  if high.is_finite() {
     self.band_state = flush_denormal(next_band_state)
     self.low_state = flush_denormal(next_low_state)
     self.low = low

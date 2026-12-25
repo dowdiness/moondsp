@@ -66,7 +66,10 @@ test "prop: every accepted sample rate, cutoff, and Q gives finite Svf coefficie
 
 ///|
 test "a filter left in silence comes to exact zeros, not denormals" {
-  let svf = Svf(cutoff=CutoffFrequency::from_float_turns(0.1), q=QFactor(0.707))
+  let svf = Svf(
+    cutoff=CutoffFrequency::nearest_hz(4800.0, period=1.0 / 48000.0),
+    q=QFactor(0.707),
+  )
   ignore(svf.tick(1.0))
   for _ in 0..<2000 {
     ignore(svf.tick(0.0))

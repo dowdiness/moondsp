@@ -116,7 +116,7 @@ test "each side of a stereo signal goes through its own filter, new after a rese
     for side in [(runtime.output().left(), 7U), (runtime.output().right(), 9U)] {
       let noise = @dsp.Noise(side.1)
       let filter = @dsp.Svf(
-        cutoff=@dsp.CutoffFrequency::from_float_turns(900.0 / 48000.0),
+        cutoff=@dsp.CutoffFrequency::nearest_hz(900.0, period=1.0 / 48000.0),
         q=@dsp.QFactor(6.0),
       )
       for y in side.0 {

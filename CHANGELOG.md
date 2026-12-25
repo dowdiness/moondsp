@@ -12,15 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A filter's `cutoff_hz` also takes a `Signal`, so an envelope or an oscillator
   can move it every sample: `saw.lowpass(cutoff_hz=envelope.map_unit(min=200.0,
   max=4000.0))`.
-- `PatchBuilder::decay(gate~, time~)` is a level that falls 60 dB in its time
+- `PatchBuilder::decay(gate?, time~)` is a level that falls 60 dB in its time
   and goes on when a short note ends. `@dsp.Decay` is the same outside a graph.
 - **Breaking:** there is one filter, `@dsp.Svf`, and its cutoff is always a
   signal, as an oscillator's frequency is. A number is a constant one and a
   bound parameter one that its key sets.
-  - A cutoff outside 0.0002 to 0.49 of the sample rate (9.6 Hz to 23,520 Hz at
-    48 kHz) plays at the nearest end instead of being refused.
+  - A cutoff outside 10 Hz to 0.49 of the sample rate (23,520 Hz at 48 kHz)
+    plays at the nearest end instead of being refused.
     `note("60").lpf(30000)` at 48 kHz plays, where it was silent.
-  - `@dsp.Biquad` is gone. `Svf::tick_mode(sample, mode)` and
+  - `@dsp.Biquad` (`@moondsp.Biquad`) is gone, and so is
+    `CutoffFrequency::assume_valid_hz`. `Svf::tick_mode(sample, mode)` and
     `Svf::process_in_place(buffer, mode~)` replace it, and
     `process_low_pass`, `process_band_pass` and `process_high_pass`.
     `Svf::configure` is `set_cutoff` and `set_q`.

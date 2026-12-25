@@ -440,7 +440,7 @@ fn biquad_run(
 ) -> Unit {
   for i in from..<until {
     filter.set_cutoff(
-      @dsp.CutoffFrequency::from_float_turns(cutoff_hz.get(i) * period),
+      @dsp.CutoffFrequency::nearest_hz(cutoff_hz.get(i), period~),
     )
     output.set(i, filter.tick_mode(input.get(i), mode))
   }

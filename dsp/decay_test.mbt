@@ -69,3 +69,27 @@ test "the longest decays still fall" {
   let fall = 1.0 - decay.tick().to_double()
   assert_true((fall - 3.2166e-4).abs() < 1.0e-6, msg="\{fall}")
 }
+
+///|
+test "a new time goes on from the present level at the new pace" {
+  let rate = @dsp.SampleRate(48000.0)
+  let decay = decay_of(1000)
+  decay.start()
+  for _ in 0..<500 {
+    ignore(decay.tick())
+  }
+  // Half the fall is left, and takes half of the new time.
+  decay.set_time(@dsp.StageTime::seconds(4000.0 / 48000.0, rate))
+  for _ in 0..<1000 {
+    ignore(decay.tick())
+  }
+  let level = decay.tick().to_double()
+  assert_true((level - @math.pow(0.001, 0.75)).abs() < 1.0e-6, msg="\{level}")
+  for _ in 1001..<1999 {
+    ignore(decay.tick())
+  }
+  assert_true(!decay.is_idle())
+  decay.set_time(@dsp.StageTime::seconds(0.0, rate))
+  ignore(decay.tick())
+  assert_true(decay.is_idle())
+}

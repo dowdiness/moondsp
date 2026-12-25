@@ -287,31 +287,41 @@ test "prop: low-cutoff high-Q impulse follows the conjugate pole response" {
 }
 
 ///|
-test "a cutoff that a signal gives stays in the range of the filter" {
-  let same = (turns : Float, cutoff : @dsp.CutoffFrequency) => {
-    let a = @dsp.Svf(
-      cutoff=@dsp.CutoffFrequency::from_float_turns(turns),
-      q=@dsp.QFactor(0.707),
-    )
-    let b = @dsp.Svf(cutoff~, q=@dsp.QFactor(0.707))
-    for _ in 0..<8 {
-      assert_eq(a.tick_mode(1.0, LowPass), b.tick_mode(1.0, LowPass))
-    }
-  }
+test "a cutoff that a signal gives is from 10 Hz to 0.49 of any sample rate" {
   let nan = Float::from_double(@double.not_a_number)
   let inf = Float::from_double(@double.infinity)
-  let rate = @dsp.SampleRate(48000.0)
-  for low in [(0.0 : Float), -1.0, -inf, nan] {
-    same(low, @dsp.CutoffFrequency::hz(9.6, rate))
-  }
-  for high in [(0.5 : Float), 7.0, inf] {
-    same(high, @dsp.CutoffFrequency::hz(23520.0, rate))
+  for rate_hz in [8000.0, 48000.0, 384000.0] {
+    let rate = @dsp.SampleRate(rate_hz)
+    let play = cutoff => {
+      let filter = @dsp.Svf(cutoff~, q=@dsp.QFactor(0.707))
+      Array::makei(8, _ => filter.tick_mode(1.0, LowPass))
+    }
+    let nearest = (hz : Float) => {
+      play(
+        @dsp.CutoffFrequency::nearest_hz(
+          hz,
+          period=Float::from_double(1.0 / rate_hz),
+        ),
+      )
+    }
+    for low in [(10.0 : Float), 0.0, -1.0, -inf, nan] {
+      for i, y in nearest(low) {
+        let exact = play(@dsp.CutoffFrequency::hz(10.0, rate))[i]
+        assert_true((y - exact).abs() <= 1.0e-6 * exact)
+      }
+    }
+    for high in [(200000.0 : Float), 1.0e9, inf] {
+      assert_eq(
+        nearest(high),
+        play(@dsp.CutoffFrequency::hz(0.499 * rate_hz, rate)),
+      )
+    }
   }
 }
 
 ///|
 test "every output of a filter near the largest Float is finite" {
-  let cutoff = @dsp.CutoffFrequency::from_float_turns(0.1)
+  let cutoff = @dsp.CutoffFrequency::nearest_hz(4800.0, period=1.0 / 48000.0)
   let noise = @dsp.Noise(3U)
   let loud = Array::makei(4000, _ => {
     let x = noise.tick()

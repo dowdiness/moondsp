@@ -84,7 +84,7 @@ and do not stage a `LivePatch::swap` or call `VoicePool::set_patch`.
 A lowering layer keeps, for every control, its external key, target node name,
 and `NodeParam` (or the envelope whose gate it drives). Call
 `patch.with_controls(bindings)` with the lowered `Binding`s. It checks that
-each named node exists, param compatibility (and that a gate names an `Adsr` or a `Decay`),
+each named node exists, param compatibility (and that a gate names an `Adsr`),
 post-optimization liveness, and duplicate bindings, raising `PatchError`
 carrying the first failing binding's index otherwise.
 Rebind whenever the patch changes; bindings are proven against the patch they
@@ -100,13 +100,16 @@ call.
 let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
 
 // Produced by a validated external DSL.
-let patch = Patch::build(p => {
-  p
-  .sine(p.bind("freq", default=440.0))
-  .gain(p.bind("gain", default=0.25))
-})
+let patch = Patch([
+  ("osc", Node::oscillator(Waveform::Sine, 440.0)),
+  ("amp", Node::gain("osc", 0.25)),
+  ("out", Node::output("amp")),
+]).with_controls([
+  Binding::param(key="freq", node="osc", param=NodeParam::Frequency),
+  Binding::param(key="gain", node="amp", param=NodeParam::Gain),
+])
 
-let next_runtime = PatchRuntime(patch, context) catch {
+let next_runtime = AudioPatch(patch, context) catch {
   error => {
     // Editor side: keep the previous runtime alive and map the node names in
     // `error` to source ranges.

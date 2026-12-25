@@ -50,8 +50,7 @@ priv enum CompiledNode {
   )
   Adsr(env~ : Adsr)
   Decay(decay~ : @dsp.Decay)
-  /// One filter per channel. `period` turns the cutoff from Hz into a fraction
-  /// of the sample rate.
+  /// One filter per channel. `period` is the length of a sample in seconds.
   Biquad(
     input~ : Int32,
     cutoff~ : Int32,
@@ -151,11 +150,12 @@ fn compile_node(
     Biquad(mode~, q~, ..) => {
       let q = @dsp.QFactor::assume_valid(q)
       // The first sample brings the cutoff.
-      let cutoff = @dsp.CutoffFrequency::from_float_turns(0.0)
+      let period = Float::from_double(1.0 / sample_rate.hz())
+      let cutoff = @dsp.CutoffFrequency::nearest_hz(0.0, period~)
       Biquad(
         input=lanes[0],
         cutoff=lanes[1],
-        period=Float::from_double(1.0 / sample_rate.hz()),
+        period~,
         mode~,
         channels~,
         history=Shared,

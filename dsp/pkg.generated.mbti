@@ -150,9 +150,9 @@ pub fn Bpm::value(Self) -> Double
 pub struct CutoffFrequency {
   // private fields
 }
-pub fn CutoffFrequency::from_float_turns(Float) -> Self
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::is_valid(Double, SampleRate) -> Bool
+pub fn CutoffFrequency::nearest_hz(Float, period~ : Float) -> Self
 pub impl OnePoleRate for CutoffFrequency
 
 pub struct DcBlocker {

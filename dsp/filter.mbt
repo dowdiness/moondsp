@@ -9,14 +9,25 @@ pub(all) enum BiquadMode {
 }
 
 ///|
-/// A filter cutoff frequency at a sample rate: above 0 and below the
-/// Nyquist frequency, held as cycles per sample.
+/// A filter cutoff frequency at a sample rate, held as cycles per sample. It is
+/// above 0 and at most `MAX_CUTOFF_TURNS`.
 #valtype
 pub struct CutoffFrequency {
-  priv turns : Double
+  priv turns : Float
 }
 
 ///|
+/// The highest cutoff, as a fraction of the sample rate: so far below the
+/// Nyquist frequency that `tan(pi * turns)` is accurate in `Float`.
+const MAX_CUTOFF_TURNS : Float = 0.49
+
+///|
+/// The lowest cutoff, in Hz, that a signal gives. At 0 a filter would hold its
+/// state for ever, and a voice with it.
+const MIN_SIGNAL_CUTOFF_HZ : Float = 10.0
+
+///|
+/// The cutoff at `hz`. One between 0.49 and 0.5 of the sample rate is at 0.49.
 pub fn CutoffFrequency::hz(
   hz : Double,
   sample_rate : SampleRate,
@@ -24,26 +35,28 @@ pub fn CutoffFrequency::hz(
   guard CutoffFrequency::is_valid(hz, sample_rate) else {
     raise InvalidCutoffFrequency(hz)
   }
-  { turns: hz / sample_rate.hz(), }
+  { turns: at_most_max_cutoff(Float::from_double(hz / sample_rate.hz())), }
 }
 
 ///|
-/// The cutoff at a fraction of the sample rate, for one that a signal gives.
-/// Below 0.0002 (about 10 Hz at 48 kHz) it is 0.0002, as for NaN, and above
-/// 0.49 it is 0.49: at 0 a filter would hold its state for ever, and at 0.5
-/// it has no response.
-pub fn CutoffFrequency::from_float_turns(turns : Float) -> CutoffFrequency {
-  let turns = if turns > MIN_SVF_CUTOFF_TURNS {
+/// The nearest cutoff to `hz` from 10 Hz to 0.49 of the sample rate, for one
+/// that a signal gives every sample. `period` is the length of a sample in
+/// seconds. NaN gives the lowest.
+pub fn CutoffFrequency::nearest_hz(
+  hz : Float,
+  period~ : Float,
+) -> CutoffFrequency {
+  let hz = if hz > MIN_SIGNAL_CUTOFF_HZ { hz } else { MIN_SIGNAL_CUTOFF_HZ }
+  { turns: at_most_max_cutoff(hz * period), }
+}
+
+///|
+fn at_most_max_cutoff(turns : Float) -> Float {
+  if turns < MAX_CUTOFF_TURNS {
     turns
   } else {
-    MIN_SVF_CUTOFF_TURNS
+    MAX_CUTOFF_TURNS
   }
-  let turns = if turns < MAX_SVF_CUTOFF_TURNS {
-    turns
-  } else {
-    MAX_SVF_CUTOFF_TURNS
-  }
-  { turns: turns.to_double(), }
 }
 
 ///|

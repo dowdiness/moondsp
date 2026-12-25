@@ -3,7 +3,7 @@
 - **Status:** Accepted 2026-12-09. [Issue #458](https://github.com/dowdiness/moondsp/issues/458) tracks implementation; [PR #523](https://github.com/dowdiness/moondsp/pull/523) covers the remaining DSP signal paths.
 - **Date:** 2026-12-08
 - **Source:** [Issue #458](https://github.com/dowdiness/moondsp/issues/458), [precision study and reproducible measurements](../performance/float-study/README.md)
-- **Refined by:** [ADR-0044: voice hot-path numerics](0044-voice-hot-path-numerics.md) (accepted 2026-12-12) for oscillator phase and `PhaseStep` in decision 2.
+- **Refined by:** [ADR-0044: voice hot-path numerics](0044-voice-hot-path-numerics.md) (accepted 2026-12-12) for oscillator phase and `PhaseStep` in decision 2; the [one-filter measurements](../performance/2026-12-25-one-filter.md) (2026-12-25) for the filter.
 - **Related:** [ADR-0010: compiled graph boundary](0010-compiled-template-runtime-boundary.md), [ADR-0026: sample playback](0026-sample-playback.md), [ADR-0027: allocation-free trigonometry](0027-scalar-trig-leaf.md)
 
 ## Context

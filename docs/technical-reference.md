@@ -240,7 +240,7 @@ a2 = g * a1
 a3 = g * a2
 ```
 
-They are computed again only when the cutoff or Q changes.
+A cutoff is at most 0.49 of the sample rate, and `g` is a rational approximation of the tangent within 10⁻⁵. A cutoff that stays as it was is not computed again.
 
 #### One sample
 
@@ -678,7 +678,7 @@ Current graph node support:
 - `SamplePlayer`
 - `Adsr`
 - `Decay`: `PatchBuilder::decay(gate?, time~)` starts at 1 when its gate opens, falls 60 dB in `time` seconds and is 0 from there on. Closing the gate does not change it. A voice is finished only once it has ended
-- `Biquad`: `lowpass`, `highpass`, `bandpass` and `biquad` take their `cutoff_hz` as an oscillator takes its frequency: a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Svf`, which stays stable while its cutoff moves. A cutoff outside 0.0002 to 0.49 of the sample rate (9.6 Hz to 23,520 Hz at 48 kHz) plays at the nearest end
+- `Biquad`: `lowpass`, `highpass`, `bandpass` and `biquad` take their `cutoff_hz` as an oscillator takes its frequency: a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Svf`, which stays stable while its cutoff moves. A cutoff outside 10 Hz to 0.49 of the sample rate (23,520 Hz at 48 kHz) plays at the nearest end
 - `Delay`
 - `Gain`
 - `Mul`
@@ -693,8 +693,8 @@ Current runtime control support:
 - Controls are addressed by key during `Patch::build` / `Patch::build_stereo`:
   `PatchBuilder::param(key, default~, unit?, scale?)` creates a controllable
   scalar signal, `PatchBuilder::gate(key)` creates a typed `GateSignal[K]` for
-  `PatchBuilder::adsr` and `PatchBuilder::decay`, and typed `ParamBind[K]` optional arguments on node
-  constructors bind individual node parameters. Patch construction validates
+  `PatchBuilder::adsr` and `PatchBuilder::decay`, and `PatchBuilder::bind(key, default?)` arguments
+  bind individual node parameters. Patch construction validates
   bindings in order and raises `PatchError` for invalid declarations:
   `OrphanBinding` (a bound node was eliminated as dead code), `InvalidScale`, or
   `MixedGateAndParamBinding` (a single key bound to both gate and numeric param
@@ -814,8 +814,7 @@ Current settable-parameter matrix:
 The table is the parameter domains' only statement in code
 (`@model.param_domain`, using the parse rules of the `@dsp` parameter types).
 `Patch(...)` rejects a value outside it at every sample rate
-(`PatchError::InvalidParamValue`), `Patch::edit` with the edit's index
-(`PatchError::Edit(index, InvalidParamValue(..))`), compile rejects a stage time longer
+(`PatchError::InvalidParamValue`), compile rejects a stage time longer
 than 2³¹ − 1 samples and a delay line longer than 2^24 samples at the compile
 rate, and `set_handle` / `set` / `apply` reject
 a slot whose converted value lies outside it. A voice applies the same
@@ -867,9 +866,9 @@ let patch = Patch::build(fn(b) {
   let osc = b.saw(b.constant(220.0))
   let env = b.adsr(attack=0.01, decay=0.08, sustain=0.7, release=0.2, gate=b.gate("gate"))
   osc
-  .lowpass(cutoff_hz=1200.0, q=0.7, cutoff_bind=ParamBind("cutoff"))
-  .apply_envelope(env)
-  .gain(0.5, bind=ParamBind("level"))
+  .lowpass(cutoff_hz=b.bind("cutoff", default=1200.0), q=0.7)
+  .shaped_by(env)
+  .gain(b.bind("level", default=0.5))
 })
 let runtime = PatchRuntime(patch, context)
 let gate = patch.gate_control("gate").unwrap()

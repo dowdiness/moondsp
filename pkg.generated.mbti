@@ -61,6 +61,8 @@ pub using @value {type ControlValue}
 
 pub using @dsp {type CutoffFrequency}
 
+pub using @dsp {type Decay}
+
 pub using @dsp {type DelayLine}
 
 pub using @dsp {type DelaySamples}
@@ -204,6 +206,8 @@ pub using @dsp {type StoreConfigError}
 pub using @dsp {type SustainLevel}
 
 pub using @dsp {type Svf}
+
+pub using @dsp {type SvfOutputs}
 
 pub using @voice {type VoiceControlBatch}
 
