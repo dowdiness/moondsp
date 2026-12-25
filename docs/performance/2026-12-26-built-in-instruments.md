@@ -9,7 +9,7 @@ cost a player that has them. `moon bench` on wasm-gc and WSL2, blocks of 128 at
 | Read the sounds, once | 0.06 ms | 0.47 ms |
 | Make a player, once | 1.60 ms | 4.84 ms |
 | One block of `s("bd*4 hh*8")` with a chord on `pad` | 44.9 µs | 47.6 µs |
-| `browser.wasm`, release | 350,298 bytes | 389,872 bytes |
+| `browser.wasm`, release | 350,298 bytes | 395,067 bytes |
 
 A block lasts 2,667 µs. An instrument that no note plays costs a block about
-0.15 µs. The 40 KB are mostly the reader of the notation.
+0.15 µs. The 45 KB are mostly the reader of the notation.
