@@ -24,6 +24,8 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
+pub fn score_filters(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], lowpass? : Filter, highpass? : Filter) -> @graph.Signal[@control.Control]
+
 pub fn shape_voice(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], envelope~ : Envelope, lowpass? : Filter, highpass? : Filter, level? : Double) -> @graph.Signal[@control.Control]
 
 // Errors
