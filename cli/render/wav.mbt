@@ -1,6 +1,5 @@
 ///|
 priv struct PeakNormalization {
-  target : @limits.PeakTarget
   gain : Double
   encoded_peak : Float
 }
@@ -10,22 +9,6 @@ priv struct PeakNormalization {
 pub struct EncodedWav {
   bytes : Bytes
   priv normalization : PeakNormalization?
-}
-
-///|
-/// The destination and normalization details to include in a render report.
-pub struct WavExportReport {
-  priv destination : String
-  priv normalization : PeakNormalization?
-}
-
-///|
-/// Build the report for an export destination without writing any bytes.
-pub fn EncodedWav::report_for(
-  self : EncodedWav,
-  destination : String,
-) -> WavExportReport {
-  { destination, normalization: self.normalization, }
 }
 
 ///|
@@ -40,7 +23,7 @@ fn PeakNormalization::PeakNormalization(
   // The absolute input peak occurs at a sample. Scaling and Float32 rounding
   // are monotone, so that sample still gives the written absolute peak.
   let encoded_peak = Float::from_double(source_peak * gain)
-  { target, gain, encoded_peak, }
+  { gain, encoded_peak, }
 }
 
 ///|
@@ -50,7 +33,7 @@ pub fn Rendering::encode_wav(
   self : Rendering,
   target_peak? : @limits.PeakTarget,
 ) -> EncodedWav raise RenderFailure {
-  encode_stereo_wav(self.samples, self.stats.level.peak, target_peak)
+  encode_stereo_wav(self.samples, self.whole.peak, target_peak)
 }
 
 ///|

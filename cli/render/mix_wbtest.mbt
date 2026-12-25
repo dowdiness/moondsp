@@ -88,19 +88,17 @@ fn assert_level(level : Level, expected : Level) -> Unit raise {
 }
 
 ///|
-/// The score without its ring, which is what layers measure.
-fn Rendering::body(self : Rendering) -> Stats {
-  let end = self.samples.length() - self.tail_frames * 2
-  Stats::analyze(self.samples[:end], onsets=self.stats.level.onsets)
-}
-
-///|
 fn assert_layer(layer : Layer, reference : Rendering) -> Unit raise {
-  let body = reference.body()
+  let body = reference.stats
   assert_level(layer.level, body.level)
   assert_eq(layer.sections.length(), reference.sections.length())
   for i, section in reference.sections {
-    assert_level(layer.sections[i], section.stats.level)
+    if layer.sections[i] is Some(level) {
+      assert_level(level, section.stats.level)
+    } else {
+      // The part does not use the layer.
+      assert_eq(section.stats.level.onsets, 0)
+    }
   }
   match (layer.brightness, body.brightness) {
     (Some(a), Some(b)) => assert_true((a / b - 1.0).abs() < 1.0e-3)
@@ -110,9 +108,7 @@ fn assert_layer(layer : Layer, reference : Rendering) -> Unit raise {
 
 ///|
 fn silent_warnings(rendering : Rendering) -> Array[String] {
-  rendering
-  .to_lines(path="test.mini", wav=None)
-  .filter(line => line.has_prefix("warning:"))
+  rendering.to_lines().filter(line => line.has_prefix("Warning"))
 }
 
 ///|
@@ -288,7 +284,7 @@ test "prop: a song's sections are its parts in order, tiling the song up to the 
           ok
         })
       tiled &&
-      r.stats.level.frames == start + r.tail_frames &&
+      r.stats.level.frames == start &&
       r.sections.fold(init=0, (n, s) => n + s.stats.level.onsets) ==
       r.stats.level.onsets &&
       r.sections.all(s => {
@@ -419,9 +415,8 @@ test "cutting a song short skips out-of-range parts without truncating declarati
     ("middle", end / 2, end),
     ("early", 0, end),
   ])
-  let text = r.to_lines(path="test.mini", wav=None).join("\n")
-  assert_eq(text.split("\n").filter(l => l.has_prefix("warning:")).collect(), [
-    "warning: layer 'muted' is silent in part 'early' (section 'a', repeat 1, 0.000 s)",
+  assert_eq(silent_warnings(r), [
+    "Warning at 1:5: muted makes no sound in part early",
   ])
 }
 
@@ -567,7 +562,7 @@ test "prop: layer reports match independent solo songs without changing the mix"
           let (name, source) = solo
           let expected = rendered(source, cycles=2)
           let layer = report.layers[i]
-          assert_eq(layer.name(), name)
+          assert_eq(layer.name, name)
           assert_layer(layer, expected)
         }
       }
@@ -592,28 +587,25 @@ test "render with layers reports group let declarations and active-part layer de
     #|  part("p2", "b")
     #|)
   let r = rendered(source, layers=true)
-  assert_eq(r.layers.map(l => l.name()), ["kick", "hats", "beat", "keys"])
+  assert_eq(r.layers.map(l => l.name), ["kick", "hats", "beat", "keys"])
   let beat = r.layers[2]
   let keys = r.layers[3]
   assert_eq(beat.sections.length(), 2)
   assert_true(beat.level.onsets > 0)
-  assert_eq(keys.sections[0].onsets, 0)
-  assert_eq(keys.sections[1].onsets, 2)
-  let text = r.to_lines(path="test.mini", wav=None).join("\n")
-  assert_true(text.contains("RMS before the mix"))
-  assert_true(text.contains("beat"))
-  // keys plays 2 notes in p2 (1.0 s at 240 bpm) and is silent in p1 and tail:
-  // text table should report its active-part 2.0 notes/s, not the 2 notes over the whole render.
-  let keys_line = text
-    .split("\n")
-    .filter(line => line.has_prefix("keys"))
-    .collect()
-  assert_eq(keys_line.length(), 1)
-  assert_true(keys_line[0].contains("2.0"))
+  assert_true(keys.sections[0] is None)
+  assert_eq(keys.sections[1].unwrap().onsets, 2)
+  // Two notes over the second that part p2 lasts, not over both parts.
+  let row = r
+    .to_lines()
+    .iter()
+    .find_first(line => line.contains("  keys "))
+    .unwrap()
+  assert_true(row.contains("  2.0  "), msg=row)
+  assert_true(row.has_suffix("  p2"), msg=row)
 }
 
 ///|
-test "layer warnings distinguish silent uses from unused lets and an audible tail" {
+test "layer warnings tell a silent use from a part without the layer" {
   let source =
     #|let ring = s("bd").room(1);
     #|let muted = s("kalimba_g5").begin(0.75).end(0.25);
@@ -629,17 +621,13 @@ test "layer warnings distinguish silent uses from unused lets and an audible tai
     #|  part("intro", "a"), part("quiet", "b"), part("outside", "later", 1)
     #|)
   let r = rendered(source, cycles=1, layers=true)
-  let ring = r.layers[0].sections[1]
-  assert_eq(ring.onsets, 0)
-  assert_true(ring.peak > SILENCE)
-  assert_true(r.layers[1].sections[1].onsets > 0)
-  assert_eq(r.layers[1].sections[1].peak, 0.0)
-  assert_eq(r.layers[2].sections[1].onsets, 0)
-  let text = r.to_lines(path="test.mini", wav=None).join("\n")
-  assert_eq(text.split("\n").filter(l => l.has_prefix("warning:")).collect(), [
-    "warning: layer 'muted' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
-    "warning: layer 'rests' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
-    "warning: layer 'alias' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
+  assert_true(r.layers[0].sections[1] is None)
+  assert_true(r.layers[1].sections[1].unwrap().onsets > 0)
+  assert_eq(r.layers[1].sections[1].unwrap().peak, 0.0)
+  assert_eq(r.layers[2].sections[1].unwrap().onsets, 0)
+  assert_eq(silent_warnings(r), [
+    "Warning at 2:5: muted makes no sound in part quiet", "Warning at 3:5: rests makes no sound in part quiet",
+    "Warning at 4:5: alias makes no sound in part quiet",
   ])
 }
 
@@ -653,12 +641,11 @@ test "the table and warnings use the same identity for otherwise identical parts
     #|)
   let r = rendered(source, layers=true)
   assert_eq(silent_warnings(r), [
-    "warning: layer 'muted' is silent in part 'shared' (section 'a', id 'left', repeat 1, 0.000 s)",
-    "warning: layer 'muted' is silent in part 'shared' (section 'a', id 'right', repeat 1, 0.000 s)",
+    "Warning at 1:5: muted makes no sound in parts shared [left], shared [right]",
   ])
-  let text = r.to_lines(path="test.mini", wav=None).join("\n")
-  assert_true(text.contains("shared [left#1] a"))
-  assert_true(text.contains("shared [right#1] a"))
+  let text = r.to_lines().join("\n")
+  assert_true(text.contains("\nshared [left]   a"))
+  assert_true(text.contains("\nshared [right]  a"))
 }
 
 ///|
@@ -677,21 +664,20 @@ test "warnings isolate overlapping and repeated parts by ID, not table window" {
   let r = rendered(source, cycles=1, layers=true)
   // The volume table still includes the overlapping part and the prior tail.
   let layer = r.layers[0]
-  assert_eq(layer.sections[0], layer.sections[1])
-  assert_true(layer.sections[1].peak > 1.0 / 32768.0)
-  assert_true(layer.sections[2].peak > 1.0 / 32768.0)
+  assert_eq(layer.sections[0].unwrap(), layer.sections[1].unwrap())
+  assert_true(layer.sections[1].unwrap().peak > 1.0 / 32768.0)
+  assert_true(layer.sections[2].unwrap().peak > 1.0 / 32768.0)
   assert_eq(r.sections.map(s => (s.part_id.value(), s.repetition)), [
     ("playing", 1L),
     ("muted-id", 1L),
     ("tail", 1L),
   ])
   assert_eq(silent_warnings(r), [
-    "warning: layer 'hit' is silent in part 'shared' (section 'muted', id 'muted-id', repeat 1, 0.000 s)",
-    "warning: layer 'hit' is silent in part 'tail' (section 'after', repeat 1, 0.125 s)",
-    "warning: layer 'hit' is silent in part 'shared' (section 'muted', id 'muted-id', repeat 2, 0.375 s)",
+    "Warning at 1:5: hit makes no sound in parts shared [muted-id], tail, shared [muted-id] (repeat 2)",
   ])
-  let text = r.to_lines(path="test.mini", wav=None).join("\n")
-  assert_true(text.contains("Part rows: first repetition only"))
+  assert_true(
+    r.to_lines().contains("Each part is measured the first time it plays."),
+  )
 }
 
 ///|
@@ -704,9 +690,11 @@ test "standalone layer warnings include references in later overlay lines" {
     #|s("hh")
     #|$: muted
   let with_layers = rendered(source, cycles=1, layers=true)
-  assert_eq(with_layers.layers.map(layer => layer.name()), ["muted", "(rest)"])
+  assert_eq(with_layers.layers.map(layer => layer.name), ["muted", "s(\"hh\")"])
   let plain = rendered(source, cycles=1)
-  assert_eq(silent_warnings(with_layers), ["warning: layer 'muted' is silent"])
+  assert_eq(silent_warnings(with_layers), [
+    "Warning at 3:5: muted makes no sound",
+  ])
   assert_true(silent_warnings(plain).is_empty())
 }
 
@@ -735,7 +723,7 @@ test "a layer keeps only its reference route, with enclosing transforms and repe
     ),
     cycles=8,
   )
-  guard mix.layers.iter().find_first(layer => layer.name() == "local")
+  guard mix.layers.iter().find_first(layer => layer.name == "local")
     is Some(isolated) else {
     fail("expected local layer")
   }

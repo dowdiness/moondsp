@@ -100,19 +100,6 @@ pub enum ArgumentKind {
 pub impl @json.ToJson for ArgumentKind
 
 #derive(Eq, @debug.Debug)
-pub struct BudgetExceeded {
-  budget : PlaybackBudget
-  usage : BudgetUsage
-  limit : Double
-  window : @time.Span?
-  heaviest : ReadOnlyArray[BudgetShare]
-}
-pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : @time.Span, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
-pub fn BudgetExceeded::to_lines(Self) -> Array[String]
-pub fn BudgetExceeded::to_string(Self) -> String
-pub impl Show for BudgetExceeded
-
-#derive(Eq, @debug.Debug)
 pub struct BudgetShare {
   source : BudgetSource
   usage : BudgetUsage
@@ -123,6 +110,7 @@ pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) ->
 pub(all) enum BudgetSource {
   Section(name~ : String)
   Layer(section~ : String?, name~ : String)
+  Line(Int32)
   StackBranch(section~ : String?, index~ : Int32)
   PoolFollowers(pool~ : String)
 }
@@ -135,6 +123,24 @@ pub(all) enum BudgetUsage {
 }
 pub impl Add for BudgetUsage
 pub impl Compare for BudgetUsage
+
+#derive(Eq, @debug.Debug)
+pub struct BudgetUse {
+  budget : PlaybackBudget
+  usage : BudgetUsage
+  limit : Double
+  window : @time.Span?
+  heaviest : ReadOnlyArray[BudgetShare]
+}
+pub fn BudgetUse::BudgetUse(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : @time.Span, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
+pub fn BudgetUse::contributors(Self, most~ : Int32) -> Array[String]
+pub fn BudgetUse::figures(Self) -> String
+pub fn BudgetUse::percent(Self) -> String
+pub fn BudgetUse::place(Self) -> String?
+pub fn BudgetUse::ratio(Self) -> Double
+pub fn BudgetUse::refusal_lines(Self) -> Array[String]
+pub fn BudgetUse::to_string(Self) -> String
+pub impl Show for BudgetUse
 
 pub struct Call {
   name : String
@@ -172,6 +178,7 @@ pub struct Draft {
   // private fields
 }
 pub fn Draft::Draft(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
+pub fn Draft::budget_uses(Self, @compiled_score.Request) -> Array[BudgetUse] raise SourceProblem
 pub fn Draft::catalog(Self) -> @sound.Catalog
 pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[ScoreInfo, DraftDiagnostic]
 pub fn Draft::edit(Self, EditTransaction) -> Result[DraftState, DraftEditError]
@@ -249,7 +256,7 @@ pub struct PatternSlice {
 }
 
 #non_exhaustive
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub(all) enum PlaybackBudget {
   EventsPerBlock
   QueryWork
@@ -259,7 +266,12 @@ pub(all) enum PlaybackBudget {
   QueryPasses
   QueryDepth
   TimePrecision
+  TextLength
+  SongParts
+  Construction
+  CompiledSize
 }
+pub fn PlaybackBudget::advice(Self) -> String
 pub fn PlaybackBudget::label(Self) -> String
 pub impl Show for PlaybackBudget
 
@@ -310,8 +322,9 @@ pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
 pub struct ScoreLayer {
   // private fields
 }
-pub fn ScoreLayer::definition(Self) -> @identity.DefinitionId?
-pub fn ScoreLayer::name(Self) -> String?
+pub fn ScoreLayer::at(Self) -> Int32?
+pub fn ScoreLayer::encloses(Self, outermost~ : Int64, depth~ : Int32, (Int32) -> Int64) -> Bool
+pub fn ScoreLayer::name(Self) -> String
 pub fn ScoreLayer::used_in(Self, section? : String) -> Bool
 
 pub enum ScoreLayout {
@@ -349,12 +362,13 @@ pub(all) enum SourceLimit {
   Nesting(Int32)
   ConstructionWork(Int32)
   ScoreCapacity(Int32)
-  PlaybackBudget(BudgetExceeded)
+  PlaybackBudget(BudgetUse)
   EntryPeriod
   Occurrences
   EuclideanSteps
   NotationNodes
 }
+pub fn SourceLimit::budget(Self) -> PlaybackBudget?
 
 #derive(Eq, @debug.Debug)
 pub struct SourceRange {

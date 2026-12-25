@@ -124,7 +124,7 @@ export function transitions(h, check) {
     assert.equal(h.player_onset_count(), n);
   }
   const problem = scores.publish(JSON.stringify({ schema: 2, text: overlay(129) }), true);
-  assert.match(problem.message, /exceeds events per block \(258 \/ 256, 1\.0x\)/);
+  assert.match(problem.message, /over the limit for notes at once \(258 of 256, 100%\)/);
   for (const offset of [254, 255, 256]) {
     for (const replay of [false, true]) {
       h.player_onset_clear();

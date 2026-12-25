@@ -467,7 +467,7 @@ fn[N] ScoreCost::spent(self : ScoreCost[N], budget : PlaybackBudget) -> N? {
     EmittedRows => Some(self.emitted)
     BlockReads => Some(self.reads)
     QueryPasses => Some(self.passes)
-    QueryDepth | QueryWork | TimePrecision => None
+    _ => None
   }
 }
 
@@ -573,20 +573,97 @@ fn ScoreAudit::attribute_budget(
 }
 
 ///|
-/// Decide on the `admitted` figure, but report the exact one in `peak`: a cap
-/// would make every window beyond it tie, and blame the first. `extra` is
-/// spent in every window.
-fn check_cost(
-  current : ExceededCandidate[PeakWindow[Cost]]?,
-  budget : PlaybackBudget,
-  admitted : Int32,
-  peak : PeakWindow[Cost],
-  limit : Double,
-  extra~ : Double = 0.0,
-) -> ExceededCandidate[PeakWindow[Cost]]? {
-  guard admitted.to_double() + extra > limit else { return current }
-  let usage = peak.value.usage() + Measured(extra)
-  pick_worse(current, BudgetExceeded(budget~, usage~, limit~), peak)
+/// The peak a compiled score spends, by budget.
+priv struct AuditedPeak {
+  peak : PeakAudit
+  maxima : FixedArray[Int32]
+  spendings : Array[Spending[PeakWindow[Cost]]]
+}
+
+///|
+fn ScoreAudit::audit_peak(
+  self : ScoreAudit,
+  window : @pattern.QueryWindow,
+  pools : ReadOnlyArray[@compiled.PoolProfile],
+  target : CompileTarget,
+) -> AuditedPeak raise SourceProblem {
+  let peak = self.peak(window.span(), target)
+  let maxima = self.costing.follower_maxima(pools)
+  let followers = for i, maximum in maxima; sum = 0L {
+    continue saturating_add_i64(
+        sum,
+        follower_reads(pools[i].max_voices, maximum),
+      )
+  } nobreak {
+    sum
+  }
+  fn spent(
+    budget : PlaybackBudget,
+    peak : PeakWindow[Cost],
+    limit : Double,
+  ) -> Spending[PeakWindow[Cost]] {
+    { budget, usage: peak.value.usage(), limit, context: peak, }
+  }
+  let reads = spent(BlockReads, peak.reads, @build.READ_LIMIT.to_double())
+  // An export has no deadline, so its calls and passes refuse nothing.
+  let queries = match target {
+    LivePlayback =>
+      [
+        spent(QueryCalls, peak.calls, PLAYBACK_WORK_LIMIT),
+        spent(QueryPasses, peak.passes, PLAYBACK_WORK_LIMIT),
+      ]
+    OfflineExport(_) => []
+  }
+  {
+    peak,
+    maxima,
+    spendings: [
+      spent(EventsPerBlock, peak.events, MAX_EVENTS_PER_QUERY.to_double()),
+      spent(EmittedRows, peak.emitted, SCORE_ROWS.to_double()),
+      { ..reads, usage: reads.usage + Measured(followers.to_double()), },
+      ..queries,
+    ],
+  }
+}
+
+///|
+fn ScoreAudit::explain(
+  self : ScoreAudit,
+  audited : AuditedPeak,
+  spending : Spending[PeakWindow[Cost]],
+  window : @pattern.QueryWindow,
+  ticks : Int64,
+  pools : ReadOnlyArray[@compiled.PoolProfile],
+  target : CompileTarget,
+) -> BudgetUse raise SourceProblem {
+  let image = ScoreImage(self.costing.words)
+  let snapshot = spending.context
+  let cycles : @time.Span? = if image.is_arrangement() &&
+    !snapshot.active.is_empty() {
+    let spans = Array::makei(self.parts.length(), i => {
+      image.occurrence(i).cycle_span(image)
+    })
+    Some(
+      peak_cycle_window(
+        spans,
+        snapshot.active[:],
+        snapshot.at,
+        audited.peak.eff_width,
+      ),
+    )
+  } else {
+    None
+  }
+  let heaviest = self.attribute_budget(
+    spending.budget,
+    snapshot,
+    window,
+    ticks,
+    target,
+    pools,
+    audited.maxima,
+  )
+  spending.explain(heaviest, window?=cycles).by_line(self.info)
 }
 
 ///|
@@ -599,73 +676,14 @@ fn ScoreAudit::seal(
 ) -> CompiledScore raise SourceProblem {
   let w = self.costing.words
   let image_view = ScoreImage(w)
-  let peak = self.peak(window.span(), target)
-  let peak_cost = peak.cost.admitted()
-  let maxima = self.costing.follower_maxima(pools)
-  let follower_total = for i, maximum in maxima; sum = 0L {
-    continue saturating_add_i64(
-        sum,
-        follower_reads(pools[i].max_voices, maximum),
-      )
-  } nobreak {
-    sum
-  }
-  let work_limit = match target {
-    LivePlayback => PLAYBACK_WORK_LIMIT
-    OfflineExport(_) => CAPTURE_WORK_LIMIT
-  }
-  let worst = None
-    |> check_cost(
-      EventsPerBlock,
-      peak_cost.events,
-      peak.events,
-      MAX_EVENTS_PER_QUERY.to_double(),
-    )
-    |> check_cost(QueryCalls, peak_cost.calls, peak.calls, work_limit)
-    |> check_cost(
-      EmittedRows,
-      peak_cost.emitted,
-      peak.emitted,
-      SCORE_ROWS.to_double(),
-    )
-    |> check_cost(
-      BlockReads,
-      peak_cost.reads,
-      peak.reads,
-      @build.READ_LIMIT.to_double(),
-      extra=follower_total.to_double(),
-    )
-    |> check_cost(QueryPasses, peak_cost.passes, peak.passes, work_limit)
-  if worst is Some({ detail, context: snapshot, .. }) {
-    let cycle_window = if image_view.is_arrangement() &&
-      !snapshot.active.is_empty() {
-      let spans = Array::makei(self.parts.length(), i => {
-        image_view.occurrence(i).cycle_span(image_view)
-      })
-      Some(
-        peak_cycle_window(
-          spans,
-          snapshot.active[:],
-          snapshot.at,
-          peak.eff_width,
-        ),
-      )
-    } else {
-      None
-    }
-    let heaviest = self.attribute_budget(
-      detail.budget,
-      snapshot,
-      window,
-      ticks,
-      target,
-      pools,
-      maxima,
-    )
+  let audited = self.audit_peak(window, pools, target)
+  if refusal(audited.spendings) is Some(over) {
     raise OverLimit(
-      PlaybackBudget({ ..detail, window: cycle_window, heaviest, }),
+      PlaybackBudget(self.explain(audited, over, window, ticks, pools, target)),
     )
   }
+  let peak_cost = audited.peak.cost.admitted()
+  let maxima = audited.maxima
   if image_view.kind() is SinglePattern {
     let rank_table = image_view.rank_table(self.used)
     for i in 0..<rank_table.entry_count(image_view) {
@@ -765,6 +783,59 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
     Finished => abort("score job already consumed")
   }
   None
+}
+
+///|
+fn BudgetUse::counted(
+  budget : PlaybackBudget,
+  used : Int32,
+  limit : Int32,
+) -> BudgetUse {
+  BudgetUse(budget~, usage=Measured(used.to_double()), limit=limit.to_double())
+}
+
+///|
+fn ScoreAudit::rank_words(self : ScoreAudit, image : ScoreImage) -> Int32 {
+  let table = image.rank_table(self.used)
+  for i in 0..<table.entry_count(image); sum = 0 {
+    continue sum + table.row(image, i).comparison_words(image)
+  } nobreak {
+    sum
+  }
+}
+
+///|
+/// What the score spends on each budget that compiling decides, explained.
+fn ScoreJob::budget_uses(
+  self : ScoreJob,
+) -> Array[BudgetUse] raise SourceProblem {
+  while !(self.stage is Seal(_)) {
+    ignore(self.advance())
+  }
+  guard self.stage is Seal(audit) else { abort("unreachable") }
+  let { window, ticks, pools, target, .. } = self
+  let audited = audit.audit_peak(window, pools, target)
+  let image = ScoreImage(audit.costing.words)
+  let members = for i in 0..<image.part_count(); sum = 0 {
+    continue sum + image.material_for_part(i).member_count(image)
+  } nobreak {
+    sum
+  }
+  let compared = audit.comparison +
+    (if image.kind() is SinglePattern { audit.rank_words(image) } else { 0 })
+  [
+    ..audited.spendings.map(s => {
+      audit.explain(audited, s, window, ticks, pools, target)
+    }),
+    BudgetUse::counted(CompiledSize, members, SLOT_MEMBER_LIMIT),
+    BudgetUse::counted(CompiledSize, audit.used, SCORE_WORDS),
+    BudgetUse::counted(
+      Construction,
+      CONSTRUCTION_LIMIT - audit.costing.remaining,
+      CONSTRUCTION_LIMIT,
+    ),
+    BudgetUse::counted(Construction, compared, SCORE_COMPARE_WORDS),
+  ]
 }
 
 ///|

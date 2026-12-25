@@ -153,45 +153,6 @@ test "prop: two tones' brightness is their frequencies weighted by their levels"
 }
 
 ///|
-test "layer_notes_per_second covers only the sections where the layer plays" {
-  let level = (seconds : Int32, onsets : Int32) => {
-    let level : Level = {
-      frames: seconds * RATE,
-      peak: 0.5,
-      rms: 0.1,
-      leading_silence: 0,
-      onsets,
-    }
-    level
-  }
-  let layer = (whole : Level, sections : Array[Level]) => {
-    let layer : Layer = {
-      definition: None,
-      level: whole,
-      brightness: None,
-      room: None,
-      delay: None,
-      sections: sections[:],
-      silent: [],
-    }
-    layer
-  }
-  // 12 notes in the 4 seconds where it plays, of 9.
-  let sparse = layer(level(9, 12), [
-    level(2, 0),
-    level(2, 8),
-    level(2, 0),
-    level(2, 4),
-  ])
-  assert_eq(layer_notes_per_second(sparse), 3.0)
-  assert_eq(
-    layer_notes_per_second(layer(level(4, 0), [level(2, 0), level(2, 0)])),
-    0.0,
-  )
-  assert_eq(layer_notes_per_second(layer(level(2, 8), [])), 4.0)
-}
-
-///|
 test "prop: levels of stretches cut anywhere add up to the level of the whole" {
   @qc.quick_check(
     @qc.forall(gen_stereo().zip(@cqc.int_range(0, 40, inclusive=false)), t => {

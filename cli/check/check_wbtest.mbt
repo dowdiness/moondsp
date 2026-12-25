@@ -72,12 +72,12 @@ fn gen_report() -> @cqc.Generator[Report] {
       )
     }),
     @cqc.int_range(1, 64, inclusive=false).flat_map(depth => {
-      let pat_detail = @mini.BudgetExceeded(
+      let pat_detail = @mini.BudgetUse(
         budget=EventsPerBlock,
         usage=Measured(512.0),
         limit=256.0,
       )
-      let arr_detail = @mini.BudgetExceeded(
+      let arr_detail = @mini.BudgetUse(
         budget=BlockReads,
         usage=Measured(8212.0),
         limit=8192.0,
@@ -93,7 +93,7 @@ fn gen_report() -> @cqc.Generator[Report] {
           ),
         ],
       )
-      let overflow_detail = @mini.BudgetExceeded(
+      let overflow_detail = @mini.BudgetUse(
         budget=TimePrecision,
         usage=Overflow,
         limit=1.0e7,
@@ -151,30 +151,36 @@ fn gen_report() -> @cqc.Generator[Report] {
 }
 
 ///|
-test "prop: a report names the path and the position of a mistake, a line for each fact" {
+test "prop: a report names the path only to refuse a score, and the position of each problem" {
   @qc.quick_check(
     @qc.forall(gen_report(), report => {
       let text = report.to_lines(path="p")
       match report.verdict {
         Accepted(accepted) => {
           let cue = accepted.cue
-          let expected = [
-            "p: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)",
-          ]
-          for w in accepted.warnings {
-            expected.push(
-              "p:\{w.position.line}:\{w.position.column}: warning: \{w.message}",
-            )
+          let kind = match cue.score().kind() {
+            Pattern => "pattern"
+            Song => "song"
           }
-          text == expected
+          let head = [
+            "A \{kind} at \{cue.score().bpm()} bpm.",
+            ..accepted.warnings.map(w => {
+              "Warning at \{w.position.line}:\{w.position.column}: \{w.message}"
+            }),
+            "",
+          ]
+          text[:head.length()] == head &&
+          text[head.length()].has_prefix("It can be played live") &&
+          text[head.length()].contains(". The nearest limit is ") &&
+          !text.join("\n").contains("p:")
         }
         Refused(Unready(Mistake(position, message))) =>
           text == ["p:\{position.line}:\{position.column}: \{message}"]
         Refused(refusal) =>
-          text.join("\n") == "p: \{refusal.message()}" &&
+          text.join("\n").has_prefix("p: \{refusal.message()}") &&
           (
             text.length() == 1 ||
-            refusal is Unready(OverLimit(PlaybackBudget(_)))
+            (refusal is Unready(OverLimit(limit)) && limit.budget() is Some(_))
           )
       }
     }),

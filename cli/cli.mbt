@@ -97,7 +97,7 @@ fn root_command() -> @argparse.Command {
           @argparse.FlagArg(
             "layers",
             long="layers",
-            about="Report each used let's level before the mix, its sends, and where it is silent.",
+            about="Report the level of each used let and each line of a pattern before the mix, its sends, and where it is silent.",
           ),
         ],
         positionals=[file_argument()],
@@ -113,10 +113,16 @@ fn body(lines : Array[String]) -> String {
 
 ///|
 priv enum Exit {
-  /// `written` names the output files that already hold this run's result.
-  Printed(Array[String], written~ : Array[String])
+  Printed(Array[String], saved~ : Saved?)
   Refused(Array[String])
   Failed(Array[String])
+}
+
+///|
+/// The output files that already hold this run's result.
+priv struct Saved {
+  score : String
+  files : Array[String]
 }
 
 ///|
@@ -128,7 +134,7 @@ fn failure(message : String) -> Exit {
 fn reported(report : @check.Report, path : String) -> Exit {
   let lines = report.to_lines(path~)
   match report.verdict {
-    Accepted(_) => Printed(lines, written=[])
+    Accepted(_) => Printed(lines, saved=None)
     Refused(_) => Refused(lines)
   }
 }
@@ -137,25 +143,38 @@ fn reported(report : @check.Report, path : String) -> Exit {
 /// Returns the exit status, so a lost report cannot pass for a printed one.
 async fn print_report(
   lines : Array[String],
-  written~ : Array[String],
+  saved~ : Saved?,
   status~ : Int32,
 ) -> Int32 noraise {
   try @stdio.stdout.text.write("\{body(lines)}\n") catch {
     error => {
       let message = describe("cannot write the report", error)
-      print_failure(["error: \{message}\{already_written(written)}"])
+      let written = saved.map(s => already_written(s.files)).unwrap_or("")
+      print_failure(["error: \{message}\{written}"])
     }
   } noraise {
-    _ => status
+    _ => {
+      // Not in the report, so that two renders of one score read the same.
+      if saved is Some({ score, files, }) && !files.is_empty() {
+        let score = if score == "-" { "standard input" } else { score }
+        print_error(["\{score} -> \{files.join(", ")}"])
+      }
+      status
+    }
+  }
+}
+
+///|
+/// With standard error gone, only the exit status is left to tell.
+async fn print_error(lines : Array[String]) -> Unit noraise {
+  @stdio.stderr.text.write("\{body(lines)}\n") catch {
+    _ => ()
   }
 }
 
 ///|
 async fn print_failure(lines : Array[String]) -> Int32 noraise {
-  // With standard error gone too, only the status is left to tell.
-  @stdio.stderr.text.write("\{body(lines)}\n") catch {
-    _ => ()
-  }
+  print_error(lines)
   FAILED
 }
 
@@ -166,8 +185,8 @@ pub async fn run_cli() -> Unit noraise {
     error => failure("\{error}")
   }
   let status = match exit {
-    Printed(lines, written~) => print_report(lines, written~, status=0)
-    Refused(lines) => print_report(lines, written=[], status=REFUSED)
+    Printed(lines, saved~) => print_report(lines, saved~, status=0)
+    Refused(lines) => print_report(lines, saved=None, status=REFUSED)
     Failed(lines) => print_failure(lines)
   }
   if status != 0 {
@@ -186,7 +205,7 @@ async fn dispatch() -> Exit {
   let matches = match
     root_command().parse_outcome(argv=@env.args()[1:], env=@env.get_env_vars()) {
     Parsed(matches) => matches
-    Help(text) | Version(text) => return Printed(parser_lines(text), written=[])
+    Help(text) | Version(text) => return Printed(parser_lines(text), saved=None)
     Failed(error) => return Failed(parser_lines("\{error}"))
   }
   match matches.subcommand {
@@ -354,12 +373,12 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     let encoded = rendering.encode_wav(target_peak?)
     let (_, file) = audio.stage(file => file.write(encoded.bytes))
     staged.push(file)
-    Some(encoded.report_for(audio.name))
+    Some(encoded)
   } else {
     None
   }
-  let written = publish(staged)
-  Printed(rendering.to_lines(path=score_path, wav~), written~)
+  let files = publish(staged)
+  Printed(rendering.to_lines(wav?), saved=Some({ score: score_path, files, }))
 }
 
 ///|

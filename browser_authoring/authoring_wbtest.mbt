@@ -511,9 +511,9 @@ test "browser score ABI forwards per-pool voice counts and rejects BlockReads wi
     )
   }
   assert_true(
-    message.contains("exceeds block reads (") &&
-    message.contains(" / 8192") &&
-    message.contains("followers"),
+    message.contains("over the limit for control reads (") &&
+    message.contains(" of 8192") &&
+    message.contains("signals on held "),
   )
   // Control: the same score publishes cleanly when each pool has 1 voice,
   // proving rejection above comes from ABI-supplied pool_voices.

@@ -10,9 +10,15 @@ import {
 }
 
 // Values
+pub fn budget_lines(Array[@mini.BudgetUse], sample_rate~ : Int32, block_size~ : Int32) -> Array[String]
+
 pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
 
 pub fn player(sample_rate~ : Int32, block_size~ : Int32, sounds? : @player.Sounds, catalog? : @sound.Catalog) -> @player.Player raise PlayerSetupError
+
+pub fn position(String, Int32) -> Position
+
+pub fn score_text(@player.ScoreKind, Double) -> String
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -33,6 +39,7 @@ pub struct AcceptedScore {
   player : @player.Player
   cue : @player.Cue
   warnings : Array[Warning]
+  budgets : Array[@mini.BudgetUse]
 }
 
 #derive(Eq, @debug.Debug)
@@ -76,7 +83,7 @@ pub(all) struct Warning {
   position : Position
   message : String
 }
-pub fn Warning::to_text(Self, path~ : String) -> String
+pub fn Warning::to_text(Self) -> String
 
 // Type aliases
 

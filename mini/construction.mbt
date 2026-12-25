@@ -94,8 +94,11 @@ fn Parser::resolve_material(self : Parser) -> ExprId raise SourceProblem {
 
 ///|
 /// Each layer may optionally start with `$:`.
-fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
+fn Parser::resolve_layers(
+  self : Parser,
+) -> (ExprId, Array[TopLine]) raise SourceProblem {
   let roots : Array[ExprId] = []
+  let lines : Array[TopLine] = []
   while true {
     self.skip_whitespace()
     if self.at_dollar_prefix() {
@@ -106,8 +109,10 @@ fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
         raise Mistake(dollar_at, "$: requires an expression")
       }
     }
+    let start = self.pos
     let root = self.resolve_material()
     roots.push(root)
+    lines.push({ root, span: { start, end: self.pos, }, })
     let saw_newline = self.skip_whitespace_saw_newline()
     if self.at_end() {
       break
@@ -119,10 +124,11 @@ fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
       )
     }
   }
-  if roots.length() == 1 {
+  let root = if roots.length() == 1 {
     roots[0]
   } else {
     let start = self.expressions[roots[0].0].span.start
     self.append_expression({ start, end: self.pos, }, Stack(roots))
   }
+  (root, lines)
 }

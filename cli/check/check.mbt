@@ -67,6 +67,7 @@ pub struct AcceptedScore {
   player : @player.Player
   cue : @player.Cue
   warnings : Array[Warning]
+  budgets : Array[@mini.BudgetUse]
 }
 
 ///|
@@ -169,11 +170,14 @@ pub fn check(
       position: position(text, warning.at()),
       message: warning.message(),
     })
-  Accepted({ player, cue, warnings, })
+  let budgets = player.budget_uses(draft) catch {
+    error => return Refused(Refusal::unready(text, error))
+  }
+  Accepted({ player, cue, warnings, budgets, })
 }
 
 ///|
-fn position(text : String, at : Int32) -> Position {
+pub fn position(text : String, at : Int32) -> Position {
   let mut line = 1
   let mut line_start = 0
   for i in 0..<@cmp.minimum(at, text.length()) {

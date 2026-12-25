@@ -11,9 +11,9 @@ pub(all) suberror SourceProblem {
 }
 
 ///|
-/// Which playback resource budget was exceeded.
+/// A limit that a score spends some of, before it is refused.
 #non_exhaustive
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub(all) enum PlaybackBudget {
   /// Events emitted in a single audio-block query.
   EventsPerBlock
@@ -31,16 +31,26 @@ pub(all) enum PlaybackBudget {
   QueryDepth
   /// Exact rational time denominator/numerator growth.
   TimePrecision
+  /// UTF-16 code units of the source.
+  TextLength
+  /// Occurrences and gaps of a song.
+  SongParts
+  /// Visits when lowering and measuring the score.
+  Construction
+  /// Members and words of the compiled score.
+  CompiledSize
 }
 
 ///|
-/// Structured origin of one contribution to an exceeded playback budget.
+/// What in the score spends some of a budget.
 #derive(Eq, Compare, Hash, Debug)
 pub(all) enum BudgetSource {
   /// Whole song section contribution (when no single layer is attributed).
   Section(name~ : String)
   /// Named `let` binding layer, optionally inside a song section.
   Layer(section~ : String?, name~ : String)
+  /// A line of a pattern, by its number in the source.
+  Line(Int32)
   /// Unnamed top-level stack branch (1-based `index`), optionally inside a section.
   StackBranch(section~ : String?, index~ : Int32)
   /// Continuous-control follower reads reserved for a voice pool.
@@ -48,16 +58,23 @@ pub(all) enum BudgetSource {
 }
 
 ///|
+/// Named as a report's tables name them, such as `arp in chorus`.
 pub impl Show for BudgetSource with fn output(self, logger) {
   match self {
-    Section(name~) => logger <+ "section \"\{name}\""
-    Layer(section=Some(section), name~) =>
-      logger <+ "section \"\{section}\" (layer \"\{name}\")"
-    Layer(section=None, name~) => logger <+ "layer \"\{name}\""
-    StackBranch(section=Some(section), index~) =>
-      logger <+ "section \"\{section}\" (layer #\{index})"
-    StackBranch(section=None, index~) => logger <+ "layer #\{index}"
-    PoolFollowers(pool~) => logger <+ "pool \"\{pool}\" followers"
+    Section(name~) => logger <+ "section \{name}"
+    Layer(section~, name~) => logger <+ "\{name}\{within(section)}"
+    Line(number) => logger <+ "line \{number}"
+    StackBranch(section~, index~) =>
+      logger <+ "stack item \{index}\{within(section)}"
+    PoolFollowers(pool~) => logger <+ "signals on held \{pool} notes"
+  }
+}
+
+///|
+fn within(section : String?) -> String {
+  match section {
+    Some(name) => " in \{name}"
+    None => ""
   }
 }
 
@@ -99,7 +116,7 @@ pub impl Add for BudgetUsage with fn add(self, other) {
 }
 
 ///|
-/// One structured source's contribution to an exceeded playback budget.
+/// How much of a budget one source spends.
 #derive(Eq, Debug)
 pub struct BudgetShare {
   source : BudgetSource
@@ -115,9 +132,10 @@ pub fn BudgetShare::BudgetShare(
 }
 
 ///|
-/// Diagnostic detail when a pattern or arrangement exceeds a playback budget.
+/// What a score spends of one budget at its most demanding, whether that
+/// refuses it or not.
 #derive(Eq, Debug)
-pub struct BudgetExceeded {
+pub struct BudgetUse {
   budget : PlaybackBudget
   usage : BudgetUsage
   /// Maximum allowed value for `budget`.
@@ -129,13 +147,19 @@ pub struct BudgetExceeded {
 }
 
 ///|
-pub fn BudgetExceeded::BudgetExceeded(
+/// How much of the budget is used, 1 at the limit.
+pub fn BudgetUse::ratio(self : BudgetUse) -> Double {
+  self.usage.ratio(self.limit)
+}
+
+///|
+pub fn BudgetUse::BudgetUse(
   budget~ : PlaybackBudget,
   usage~ : BudgetUsage,
   limit~ : Double,
   window? : @time.Span,
   heaviest~ : ReadOnlyArray[BudgetShare] = [],
-) -> BudgetExceeded {
+) -> BudgetUse {
   { budget, usage, limit, window, heaviest, }
 }
 
@@ -151,7 +175,7 @@ pub(all) enum SourceLimit {
   /// UTF-16 position of the first record that did not fit in the score slot.
   ScoreCapacity(Int32)
   /// A pattern or arrangement could make one query exceed a playback budget.
-  PlaybackBudget(BudgetExceeded)
+  PlaybackBudget(BudgetUse)
   EntryPeriod
   /// More than 128 song occurrences and gaps.
   Occurrences
@@ -162,16 +186,54 @@ pub(all) enum SourceLimit {
 }
 
 ///|
+/// The budget it bounds. The rest are rules that a score keeps or breaks.
+pub fn SourceLimit::budget(self : SourceLimit) -> PlaybackBudget? {
+  match self {
+    PlaybackBudget(detail) => Some(detail.budget)
+    Length => Some(TextLength)
+    ConstructionWork(_) => Some(Construction)
+    ScoreCapacity(_) => Some(CompiledSize)
+    Occurrences => Some(SongParts)
+    Nesting(_) | EntryPeriod | EuclideanSteps | NotationNodes => None
+  }
+}
+
+///|
+/// What the author would call it.
 pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
   match self {
-    EventsPerBlock => "events per block"
-    QueryWork => "query work"
-    QueryCalls => "query calls"
-    EmittedRows => "emitted rows"
-    BlockReads => "block reads"
-    QueryPasses => "query passes"
-    QueryDepth => "query depth"
+    EventsPerBlock => "notes at once"
+    QueryWork => "pattern work"
+    QueryCalls => "pattern lookups"
+    EmittedRows => "note copies"
+    BlockReads => "control reads"
+    QueryPasses => "pattern steps"
+    QueryDepth => "nesting"
     TimePrecision => "time precision"
+    TextLength => "text"
+    SongParts => "parts"
+    Construction => "notation"
+    CompiledSize => "compiled size"
+  }
+}
+
+///|
+/// How the author can spend less of it.
+pub fn PlaybackBudget::advice(self : PlaybackBudget) -> String {
+  match self {
+    EventsPerBlock => "let fewer notes start together"
+    BlockReads =>
+      "use fewer controls such as .gain and .lpf, or fewer notes at once"
+    QueryWork | QueryCalls | QueryPasses =>
+      "play fewer layers together, or transform them less"
+    EmittedRows => "let fewer notes start together, or lower .ply"
+    QueryDepth => "put fewer transforms and lets inside one another"
+    TimePrecision => "divide time into simpler fractions"
+    TextLength => "shorten the source"
+    SongParts => "use fewer parts"
+    Construction =>
+      "write fewer notes and transforms, counting each use of a let"
+    CompiledSize => "use fewer parts, or fewer layers in each"
   }
 }
 
@@ -190,78 +252,115 @@ fn format_bound_number(value : Double) -> String {
 }
 
 ///|
-fn format_ratio(used : Double, limit : Double) -> String? {
-  if used.is_nan() ||
-    used.is_inf() ||
-    limit.is_nan() ||
-    limit.is_inf() ||
-    limit <= 0.0 {
-    return None
-  }
-  let ratio = used / limit
-  if !(ratio >= 1.0 && ratio < 1000.0) {
-    return None
-  }
-  let tenths = (ratio * 10.0).round().to_int64()
-  let whole = tenths / 10L
-  let frac = tenths % 10L
-  Some("\{whole}.\{frac}x")
-}
-
-///|
+/// Where most of it is spent. A window far shorter than a cycle is a moment,
+/// mostly one where two parts meet.
 fn format_cycle_window(window : @time.Span) -> String {
-  let last = if window.end.denominator == 1L {
-    window.end.numerator
+  let (start, end) = (window.start.to_double(), window.end.to_double())
+  if end - start < 0.1 {
+    let hundredths = ((start + end) * 50.0).round() / 100.0
+    "around cycle \{hundredths}"
   } else {
-    window.end.floor() + 1L
+    "in cycles \{window.start.floor()}..\{window.end.ceil()}"
   }
-  "in cycles \{window.start.floor()}..\{last}"
 }
 
 ///|
-/// What was exceeded, then a line for each contributor when there are several.
-pub fn BudgetExceeded::to_lines(self : BudgetExceeded) -> Array[String] {
-  let subject = match (self.heaviest[:], self.window) {
-    ([only], _) => "\{only.source}"
-    (_, Some(_)) => "playback arrangement"
-    (_, None) => "playback source"
+/// The most demanding stretch, such as `in cycles 12..20`. A pattern has none.
+pub fn BudgetUse::place(self : BudgetUse) -> String? {
+  self.window.map(format_cycle_window)
+}
+
+///|
+/// The share of the limit that `figures` shows.
+pub fn BudgetUse::percent(self : BudgetUse) -> String {
+  let shown = match self.usage {
+    Measured(used) => Measured(used.ceil())
+    Overflow => Overflow
   }
-  let limit = format_bound_number(self.limit)
-  let usage = match self.usage {
+  shown.percent(self.limit)
+}
+
+///|
+/// Rounded down, so that nothing reads 100% before it is.
+fn BudgetUsage::percent(self : BudgetUsage, limit : Double) -> String {
+  match self {
     Measured(used) => {
-      let ratio = match format_ratio(used, self.limit) {
-        Some(ratio) => ", \{ratio}"
-        None => ""
+      let percent = (used * 100.0 / limit).floor()
+      if percent == 0.0 {
+        "under 1%"
+      } else {
+        "\{format_bound_number(percent)}%"
       }
-      "\{format_bound_number(used)} / \{limit}\{ratio}"
     }
+    Overflow => "overflow"
+  }
+}
+
+///|
+/// The figures, such as `7116 of 8192`.
+pub fn BudgetUse::figures(self : BudgetUse) -> String {
+  let limit = format_bound_number(self.limit)
+  match self.usage {
+    Measured(used) => "\{format_bound_number(used)} of \{limit}"
     Overflow => "overflow, limit \{limit}"
   }
-  let window = match self.window {
-    Some(window) => " \{format_cycle_window(window)}"
+}
+
+///|
+/// A line for each of the `most` heaviest sources, with its share of the limit.
+pub fn BudgetUse::contributors(
+  self : BudgetUse,
+  most~ : Int32,
+) -> Array[String] {
+  let shares = [
+    for share in self.heaviest.iter().take(most) => {
+      ("\{share.source}", share.usage.percent(self.limit))
+    }
+  ]
+  let widest = column => {
+    shares.iter().map(column).map(String::length).fold(init=0, Int32::max)
+  }
+  let (names, figures) = (widest(s => s.0), widest(s => s.1))
+  [
+    for share in shares => {
+      "    \{share.0.pad_end(names, ' ')}  \{share.1.pad_start(figures, ' ')}"
+    }
+  ]
+}
+
+///|
+/// What is over its limit, then each source when there are several.
+pub fn BudgetUse::refusal_lines(self : BudgetUse) -> Array[String] {
+  let subject = match self.heaviest[:] {
+    [only] => "\{only.source}"
+    _ => "the score"
+  }
+  let percent = if self.usage is Measured(_) {
+    ", \{self.percent()}"
+  } else {
+    ""
+  }
+  let place = match self.place() {
+    Some(place) => " \{place}"
     None => ""
   }
-  let lines = ["\{subject} exceeds \{self.budget} (\{usage})\{window}"]
+  let lines = [
+    "\{subject} is over the limit for \{self.budget} (\{self.figures()}\{percent})\{place}",
+  ]
   if self.heaviest.length() > 1 {
-    lines.push("  heaviest contributors:")
-    for share in self.heaviest {
-      let used = match share.usage {
-        Measured(used) => format_bound_number(used)
-        Overflow => "overflow"
-      }
-      lines.push("    - \{share.source}: \{used}")
-    }
+    lines.push("  The largest shares come from:")
+    lines.append(self.contributors(most=MAX_HEAVIEST_SHARES))
   }
   lines
 }
 
 ///|
-pub impl Show for BudgetExceeded with fn output(self, logger) {
-  logger.write_string(self.to_lines().join("\n"))
+pub impl Show for BudgetUse with fn output(self, logger) {
+  logger.write_string(self.refusal_lines().join("\n"))
 }
 
 ///|
-pub extend BudgetExceeded with Show::{to_string}
+pub extend BudgetUse with Show::{to_string}
 
 ///|
 /// What the author reads; a mistake's position is reported separately.
@@ -270,17 +369,18 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
     Mistake(_, message) | Internal(message) => message
     OverLimit(limit) =>
       match limit {
-        Length => "playback source exceeds 8192 characters"
+        Length =>
+          "the score is over the limit for text (\{MAX_SOURCE_LENGTH} characters)"
         Nesting(depth) => "source exceeds nesting depth \{depth}"
         ConstructionWork(at) =>
-          "position \{at}: score construction exceeds \{CONSTRUCTION_LIMIT} work units"
+          "position \{at}: the score is over the limit for notation (\{CONSTRUCTION_LIMIT} steps to build)"
         ScoreCapacity(at) =>
-          "position \{at}: compiled score exceeds slot capacity"
+          "position \{at}: the score is over the limit for compiled size"
         PlaybackBudget(detail) => detail.to_string()
         EntryPeriod =>
           "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
         Occurrences =>
-          "playback arrangement exceeds \{PLAYBACK_OCCURRENCE_LIMIT} occurrences"
+          "the score is over the limit for parts (\{PLAYBACK_OCCURRENCE_LIMIT}, counting gaps)"
         EuclideanSteps => "Euclidean rhythm exceeds \{@rhythm.MAX_STEPS} steps"
         NotationNodes => "notation projection exceeds 256 source nodes"
       }

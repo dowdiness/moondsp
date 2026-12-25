@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### One report to read
+
+- `moondsp check` and `render` report in sentences, with tables for what is worth
+  comparing (#742,
+  [ADR-0054](docs/decisions/0054-one-report-to-read.md)).
+- An accepted score says how near it is to each playback limit, what spends the
+  most of the nearest one, in which cycles, and how to make room.
+- Levels, brightness and notes per second leave out the ring. The peak and the
+  clipping cover the whole sound.
+- `--layers` also measures each line of a pattern, with or without `$:`, and
+  gives each layer's line. A layer is averaged over the parts that use it.
+- Parts are given in cycles instead of seconds.
+- The report names no file, so reports of two versions can be compared with
+  `diff`. The files written go to standard error.
+- **Breaking:** removed `--format` and the JSON reports. The onset log of
+  `--events` stays. Removed `to_json` from `Report`, `Warning` and `Rendering`,
+  `ToJson` from `PlaybackBudget` and `BudgetShare`, and `PlaybackBudget::slug`.
+- **Breaking:** a refusal uses the report's words, such as `keys in bloom is over
+  the limit for control reads (8566 of 8192, 104%) around cycle 12`.
+- **Breaking:** in `mini`, `BudgetExceeded` is `BudgetUse`, and also describes a
+  score within its limits. `refusal_lines` replaces `to_lines`.
+  `PlaybackBudget` has four more cases, `BudgetSource` has `Line`, and
+  `SourceLimit::budget` and `PlaybackBudget::advice` are new.
+- **Breaking:** `ScoreLayer` can be a line of a pattern. `encloses`, `used_in`
+  and `at` replace `definition`, and `name` always gives a name.
+- **Breaking:** in `cli/render`, `Rendering::stats` covers the score without its
+  ring, and `whole` the rest. A part counts every note that starts during it.
+  `Layer::sections` has `None` where a part does not use the layer.
+- Added `Player::budget_uses` and `Draft::budget_uses`, and
+  `Onset::outermost_serial`, which finds the line a note was written on.
+
 ### Write instruments above a score
 
 - A score can define its own instruments
@@ -71,9 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `moondsp render` no longer needs `--cycles` (#741). A song plays once and a
   loop plays one pass. The sound then rings until it is silent, for at most a
   minute. When no repeat is found, or a pass takes too long, it plays 8 cycles.
-  The report says what was chosen, for example
-  `one pass of the loop, 4 cycles; rings 1.7 s`. The JSON report adds `length`
-  and `cut_ringing`.
+  The report says what was chosen.
 - **Breaking:** without `--cycles`, a finite song now also rings. Pass
   `--cycles` for an exact cut.
 - **Breaking:** removed `--tail` and `--play-on`, and `ending` from
@@ -92,9 +121,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the time.
 - **Breaking:** layer levels are measured before the reverb, the delay and the
   master, and include ducking and voice stealing by other layers. New `room`
-  and `delay` columns show each layer's sends. In the JSON report, which is now
-  `schema: 2`, `layers[].before_mix` replaces `layers[].stats` and
-  `layers[].sections`. Layers no longer report clipping, or brightness by part.
+  and `delay` columns show each layer's sends. Layers no longer report clipping,
+  or brightness by part.
 - A layer is reported silent in a part when none of the notes it starts there
   exceeds -75 dBFS. In a score that uses a `let`, sounds outside every `let`
   are checked too.
@@ -240,7 +268,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `moondsp render` now stops at the requested length or song end by
   default. `--tail N` records N seconds of decay without new onsets.
   Use `--play-on N` for the old `--tail N` behavior or `--play-on 2`
-  for the old default. The JSON report adds `frames` and `tail_frames`.
+  for the old default.
   The `cli/render` package replaces `tail` with `ending`. Its section
   and layer lists are read-only views. A rejected note now surfaces
   directly as `RejectedNotes(count)`.
@@ -869,8 +897,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ReadOnlyArray[Float]`. `Stats::of` accepts `ArrayView[Float]`. CLI WAV
   output remains IEEE float32; decoding external files retains its precision.
 - `cli/render`'s `Rendering::encode_wav()` replaces `Rendering::wav()` and
-  returns `EncodedWav`. After writing its `bytes`, pass `report_for(path)`
-  as the `wav` argument to `Rendering::to_text` or `Rendering::to_json` (#517).
+  returns `EncodedWav`. After writing its `bytes`, pass it as the `wav`
+  argument of `Rendering::to_lines` (#517).
 - `Player::left_sample`, `Player::right_sample`, `Performance::left_sample`,
   and `Performance::right_sample` now return the stored `Float` instead of
   widening it to `Double`. Use `.to_double()` when a caller needs a `Double`.
@@ -1105,9 +1133,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `moondsp render --layers` reports levels for referenced `let` layers and
   warns when a layer is silent in an isolated part, even if another part
   plays at the same time (#517).
-- Text render tables label song parts as `part_id#repetition`. JSON section
-  rows and song warnings include `part_id` and `repetition`. Every successful
-  JSON render report includes a `warnings` array, even when empty (#517).
 - Shared tempo-synced stereo delay (`.delay(send)` and `delay(left_beats, right_beats?, feedback?, damping?)`): `dsp.StereoDelay` (preallocated `FractionalDelayLine` ping-pong delay locked to BPM with damped cross-feedback and validated `#valtype` `StereoDelayConfig` / `Bpm` and total zero-allocation `configure` / `set_bpm`), `Control::Delay`, `VoiceParam::DelaySend`, `VoicePool::process_with_sends`, `PatternScheduler::render_block_with_sends`, top-level `delay(...);` declaration (`mini.DelayConfig`) wired through `Player`, and `.delay(send)` (0–1, with number/pattern/signal support) in Mini notation and syntax reference (#514).
 - Mini notation now supports implicit newline overlay for top-level pattern
   lines (#219): newline-separated top-level pattern expressions stack

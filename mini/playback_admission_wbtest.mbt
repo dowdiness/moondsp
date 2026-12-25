@@ -210,9 +210,9 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   assert_true(measured_events > MAX_EVENTS_PER_QUERY.to_double())
   let event_msg = event_problem.message()
   assert_true(
-    event_msg.contains("playback source exceeds events per block (") &&
-    event_msg.contains(" / 256, ") &&
-    event_msg.contains("x)"),
+    event_msg.contains("the score is over the limit for notes at once (") &&
+    event_msg.contains(" of 256, ") &&
+    event_msg.contains("%)"),
   )
 
   // Deep let chain hits query depth budget without exhausting the stack.
@@ -230,8 +230,8 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   assert_eq(depth_detail.limit, PLAYBACK_DEPTH_LIMIT.to_double())
   assert_eq(depth_detail.heaviest[0].source, Layer(section=None, name="a419"))
   assert_true(
-    depth_problem.message().contains("exceeds query depth (") &&
-    depth_problem.message().contains(" / 64, "),
+    depth_problem.message().contains("is over the limit for nesting (") &&
+    depth_problem.message().contains(" of 64, "),
   )
 
   // Exact-time magnitude budget (huge slow factor vs modest slow factor).
@@ -246,8 +246,8 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   assert_eq(mag_detail.limit, playback_magnitude_limit)
   assert_true(mag_detail.heaviest.is_empty())
   assert_true(
-    mag_problem.message().contains("exceeds time precision (") &&
-    mag_problem.message().contains(" / 10000000"),
+    mag_problem.message().contains("is over the limit for time precision (") &&
+    mag_problem.message().contains(" of 10000000"),
   )
   assert_true(
     parse_play_source("note(\"60\").every(2, slow(1000))", query_window=window)
@@ -401,10 +401,10 @@ test "multi-section song expansion refusal names the heaviest section and bound"
   assert_true(measured > detail.limit)
   let msg = problem.message()
   assert_true(
-    msg.contains("playback arrangement exceeds ") &&
+    msg.contains("the score is over the limit for ") &&
     msg.contains(" in cycles 0..4") &&
-    msg.contains("heaviest contributors:") &&
-    msg.contains("section \"aurora\""),
+    msg.contains("The largest shares come from:") &&
+    msg.contains("    section aurora "),
   )
 
   // A single section or fill exceeding a block names that section.
@@ -416,8 +416,8 @@ test "multi-section song expansion refusal names the heaviest section and bound"
   assert_eq(solo_detail.heaviest[0].source, Section(name="solo"))
   assert_eq(solo_detail.budget, EventsPerBlock)
   assert_true(
-    solo_problem.message().contains("exceeds events per block (") &&
-    solo_problem.message().contains("section \"solo\""),
+    solo_problem.message().contains("is over the limit for notes at once (") &&
+    solo_problem.message().contains("\n    section solo "),
   )
   let fill_song = "song(section(\"a\", 4, s(\"bd\")), section(\"fill.heavy\", 2, s(\"bd*10000\")), part(\"p1\", \"a\", 0), part(\"p2\", \"a\", 8), fill(\"gap\", \"fill.heavy\"))"
   guard parse_play_source(fill_song, query_window=window)
@@ -428,27 +428,16 @@ test "multi-section song expansion refusal names the heaviest section and bound"
 }
 
 ///|
-test "ExpansionDetail formatting handles NaN, Inf, zero limits, and extreme bounds safely" {
+test "a refusal shows a figure that is not a number, or too large for one" {
   let nan = 0.0 / 0.0
-  let inf = 1.0 / 0.0
-  assert_eq(format_ratio(nan, 256.0), None)
-  assert_eq(format_ratio(512.0, nan), None)
-  assert_eq(format_ratio(512.0, inf), None)
-  assert_eq(format_ratio(inf, 256.0), None)
-  assert_eq(format_ratio(512.0, 0.0), None)
-  assert_eq(format_ratio(512.0, -10.0), None)
-  assert_eq(format_ratio(128.0, 256.0), None)
-  assert_eq(format_ratio(256.0, 256.0), Some("1.0x"))
-  assert_eq(format_ratio(256000.0, 256.0), None)
   assert_eq(format_bound_number(nan), nan.to_string())
   assert_eq(format_bound_number(-1.0e20), (-1.0e20).to_string())
   assert_eq(format_bound_number(1.0e20), 1.0e20.to_string())
   let nan_problem = SourceProblem::OverLimit(
     PlaybackBudget(
-      BudgetExceeded(budget=EventsPerBlock, usage=Measured(nan), limit=256.0),
+      BudgetUse(budget=EventsPerBlock, usage=Measured(nan), limit=256.0),
     ),
   )
-  assert_true(!nan_problem.message().contains("0.0x"))
   assert_true(nan_problem.message().contains("NaN"))
 }
 
@@ -644,9 +633,7 @@ test "time-precision and expansion refusals identify the offending layer" {
   assert_true(
     problem
     .message()
-    .contains(
-      "section \"glitch_bloom\" (layer \"melody\") exceeds time precision (",
-    ),
+    .contains("melody in glitch_bloom is over the limit for time precision ("),
   )
 
   // 2. Mix wrapper delegates to inner offending layer.
@@ -687,9 +674,11 @@ test "time-precision and expansion refusals identify the offending layer" {
     is Err(OverLimit(PlaybackBudget(stack_detail)) as stack_problem) else {
     fail("expected PatternBudget for unnamed stack")
   }
-  assert_eq(stack_detail.heaviest[0].source, StackBranch(section=None, index=2))
+  assert_eq(stack_detail.heaviest[0].source, Line(2))
   assert_true(
-    stack_problem.message().contains("layer #2 exceeds time precision ("),
+    stack_problem
+    .message()
+    .contains("line 2 is over the limit for time precision ("),
   )
 
   // 5. Standalone chord leaves heaviest empty; named chord reports its binding name.
@@ -781,7 +770,7 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
     e => Err(e)
   }
   guard outcome is Err(OverLimit(PlaybackBudget(detail)) as problem) else {
-    fail("expected BudgetExceeded(BlockReads) from ScoreAudit::seal")
+    fail("expected BudgetUse(BlockReads) from ScoreAudit::seal")
   }
   assert_eq(detail.budget, BlockReads)
   assert_eq(detail.limit, @build.READ_LIMIT.to_double())
@@ -793,8 +782,8 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
   assert_true(!detail.heaviest.is_empty())
   let msg = problem.message()
   assert_true(
-    msg.contains("exceeds block reads (") &&
-    msg.contains(" / 8192") &&
+    msg.contains("is over the limit for control reads (") &&
+    msg.contains(" of 8192") &&
     msg.contains("in cycles 0..16"),
   )
 }
@@ -913,5 +902,5 @@ test "a budget error names a host's own instrument" {
   } catch {
     problem => problem.message()
   }
-  assert_true(message.contains("pool \"tick\" followers"), msg=message)
+  assert_true(message.contains("signals on held tick notes"), msg=message)
 }

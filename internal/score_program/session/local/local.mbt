@@ -2,6 +2,33 @@
 struct Score(@model.BoundScore[@scheduler.PatternScheduler])
 
 ///|
+fn request(
+  owner : @scheduler.PatternScheduler,
+  window : @pattern.QueryWindow?,
+) -> @compiled.Request {
+  let p = @model.profile(@scheduler.destination(@port.key, owner).0)
+  @compiled.Request(
+    window=window.unwrap_or(p.window),
+    hz=p.hz,
+    pools=ReadOnlyArray::from_array(
+      [
+        for pool in p.pools => {
+          @compiled.PoolProfile(keys=pool.keys, max_voices=pool.max_voices)
+        }
+      ],
+    ),
+  )
+}
+
+///|
+pub fn budget_uses(
+  owner : @scheduler.PatternScheduler,
+  draft : @mini.Draft,
+) -> Array[@mini.BudgetUse] raise @mini.SourceProblem {
+  draft.budget_uses(request(owner, None))
+}
+
+///|
 fn bind_compiled(
   owner : @scheduler.PatternScheduler,
   prepared : @mini.PreparedScore,
@@ -9,21 +36,7 @@ fn bind_compiled(
   export_until? : @time.Rational,
 ) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
   let target = @scheduler.destination(@port.key, owner).0
-  let p = @model.profile(target)
-  let (out, settings) = prepared.compile(
-    @compiled.Request(
-      window=window.unwrap_or(p.window),
-      hz=p.hz,
-      pools=ReadOnlyArray::from_array(
-        [
-          for pool in p.pools => {
-            @compiled.PoolProfile(keys=pool.keys, max_voices=pool.max_voices)
-          }
-        ],
-      ),
-    ),
-    export_until?,
-  )
+  let (out, settings) = prepared.compile(request(owner, window), export_until?)
   let (program, catalog) = @compiled.unpack(out)
   (Score(@model.bind(target, program, catalog)), settings)
 }

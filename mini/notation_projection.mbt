@@ -341,8 +341,9 @@ fn[W] project_notation_full(
     raise OverLimit(EntryPeriod)
   }
   let cost = expr.query_cost(span_value, from_cycle_start=true)
-  if query_excess(cost, work_limit=PLAYBACK_WORK_LIMIT) is Some(detail) {
-    raise OverLimit(PlaybackBudget(detail))
+  if refusal(query_spendings(cost, work_limit=PLAYBACK_WORK_LIMIT))
+    is Some(over) {
+    raise OverLimit(PlaybackBudget(over.explain([])))
   }
   let span = span_value.to_int()
   let events = query_projected_events(expr, anchors, span, rests_only=false)
@@ -363,8 +364,9 @@ fn[W] project_notation_full(
       combine=(s, _) => @score.PatternExpr(Combine(s)),
     )
     let rest_cost = rest_expr.query_cost(span_value, from_cycle_start=true)
-    if query_excess(rest_cost, work_limit=PLAYBACK_WORK_LIMIT) is Some(detail) {
-      raise OverLimit(PlaybackBudget(detail))
+    if refusal(query_spendings(rest_cost, work_limit=PLAYBACK_WORK_LIMIT))
+      is Some(over) {
+      raise OverLimit(PlaybackBudget(over.explain([])))
     }
     let rest_result = query_projected_events(
       rest_expr,

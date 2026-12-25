@@ -1,0 +1,96 @@
+///|
+fn request() -> @compiled.Request {
+  @compiled.Request(window=calibrated_window(), hz=48000, pools=[])
+}
+
+///|
+/// Compile as a player does, first checking the draft.
+fn admit(draft : Draft) -> Unit raise {
+  let request = request()
+  if draft.check_playback_within(request.window) is Err(diagnostic) {
+    raise diagnostic.problem()
+  }
+  let input = draft.prepare_playback().unwrap()
+  ignore(finish_score(input, hz=48000))
+}
+
+///|
+/// What the source spends, or `None` when it is refused.
+fn uses_of(text : String) -> Array[BudgetUse]? raise {
+  let draft = Draft(text)
+  admit(draft) catch {
+    SourceProblem::OverLimit(PlaybackBudget(_)) => return None
+    error => raise error
+  }
+  Some(draft.budget_uses(request()))
+}
+
+///|
+test "prop: an accepted score is within every budget it reports" {
+  let gen_layer = @cqc.elements([
+    "s(\"bd\")", "s(\"hh*16\").lpf(sine.range(300, 3000))", "note(\"C4 [E4 G4]\").s(\"pad\").ply(8)",
+    "chord(\"Dm9 G13\").slow(3.5).gain(saw)", "s(\"bd*64\").every(3, rev())",
+  ])
+  let gen = @cqc.int_range(1, 24, inclusive=false)
+    .flat_map(n => gen_layer.array_with_size(n))
+    .zip(@cqc.elements([false, true]))
+  @qc.quick_check(
+    @qc.forall(gen, t => {
+      let (layers, as_song) = t
+      let text = if as_song {
+        "song(section(\"a\", 4, stack(\{layers.join(",")})), section(\"b\", 1/3, \{layers[0]}), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"a\"))"
+      } else {
+        layers.map(layer => "$: \{layer}\n").join("")
+      }
+      match (uses_of(text) catch { _ => return false }) {
+        None => true
+        Some(uses) => {
+          let budgets = Set(uses.map(use_ => use_.budget))
+          budgets.length() == uses.length() &&
+          uses.length() == 12 &&
+          uses.iter().all(use_ => use_.ratio() <= 1.0) &&
+          uses.map(use_ => -use_.ratio()).is_sorted()
+        }
+      }
+    }),
+    max_success=60,
+  )
+}
+
+///|
+test "the nearest budget is the one that refuses the next larger score" {
+  let pads = (n : Int32) => {
+    "stack(\{Array::make(n, "note(\"C4\").s(\"pad\").lpf(900).gain(0.1).ply(16)").join(",")})"
+  }
+  let mut nearest = None
+  let mut size = 1
+  while uses_of(pads(size)) is Some(uses) {
+    nearest = Some(uses[0].budget)
+    size += 1
+  }
+  let over = try admit(Draft(pads(size))) catch {
+    SourceProblem::OverLimit(PlaybackBudget(over)) => over
+    error => raise error
+  } noraise {
+    _ => fail("expected a refusal")
+  }
+  assert_eq(Some(over.budget), nearest)
+  assert_true(size > 2)
+}
+
+///|
+test "the lines of a pattern are named by their number in the source" {
+  let uses = uses_of("// a comment\n$: s(\"bd\")\n\n$: s(\"hh*64\").ply(2)").unwrap()
+  let events = uses.iter().find_first(u => u.budget == EventsPerBlock).unwrap()
+  assert_eq(events.heaviest[0].source, Line(4))
+}
+
+///|
+test "a song names the stretch where it spends the most" {
+  let uses = uses_of(
+    "song(section(\"a\", 4, s(\"bd\")), section(\"b\", 4, stack(s(\"hh*64\"), s(\"bd*64\"))), part(\"p\", \"a\"), part(\"q\", \"b\"))",
+  ).unwrap()
+  let events = uses.iter().find_first(u => u.budget == EventsPerBlock).unwrap()
+  // One block holds the last note of the first part and the first of the next.
+  assert_eq(events.place(), Some("around cycle 4"))
+}

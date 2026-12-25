@@ -16,7 +16,7 @@ def render(directory, score, *options, body):
         [sys.argv[1], "render", "-", "--out", audio, "--events", events, *options],
         input=score, text=True,
     )
-    assert "not over" not in text
+    assert "still not over" not in text
     rows = [json.loads(line) for line in events.read_text().splitlines()]
     assert all(0 <= row["sample"] < body for row in rows)
     wav = audio.read_bytes()
@@ -60,13 +60,13 @@ assert [(r["sample"], r["pitch"]) for r in played[39:44]] == [
 ]
 
 # The cycles in one pass of each example that repeats. The others are songs.
-passes = {"iter-and-ply": 4, "loop-cycle": 4, "overlay-groove": 2, "rests-and-gates": 1,
-          "sidechain-pulse": 4, "sliced-mbira": 4}
+passes = {"iter-and-ply": "4 cycles", "loop-cycle": "4 cycles", "overlay-groove": "2 cycles", "rests-and-gates": "cycle",
+          "sidechain-pulse": "4 cycles", "sliced-mbira": "4 cycles"}
 
 
 def length(score):
     report = subprocess.check_output([sys.argv[1], "render", score], text=True)
-    return report.splitlines()[1]
+    return report.splitlines()[0]
 
 
 examples = sorted((Path(__file__).parents[1] / "examples").glob("*.mini"))
@@ -75,6 +75,6 @@ with ThreadPoolExecutor(4) as pool:
     for score, chosen in zip(examples, pool.map(length, examples)):
         print(score.stem, chosen)
         if score.stem in passes:
-            assert chosen.startswith(f"one pass of the loop, {passes[score.stem]} cycle")
+            assert f" repeats every {passes[score.stem]}, played once. " in chosen
         else:
-            assert ("no repeat was found" if score.stem == "scramble" else "the whole song") in chosen
+            assert ("no repeat found" if score.stem == "scramble" else "A song of ") in chosen

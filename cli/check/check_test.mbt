@@ -195,10 +195,11 @@ test "check accepts out-of-range control values and reports positioned warnings"
     },
   ])
   let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
-  assert_eq(
-    report.to_lines(path="mix.mini").join("\n"),
-    "mix.mini: ok (pattern, 120 bpm)\nmix.mini:2:16: warning: gain 1.5 is above unity (1) and may clip\nmix.mini:3:35: warning: pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
-  )
+  assert_eq(report.to_lines(path="mix.mini")[:4], [
+    "A pattern at 120 bpm.", "Warning at 2:16: gain 1.5 is above unity (1) and may clip",
+    "Warning at 3:35: pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
+    "",
+  ])
 }
 
 ///|
@@ -217,9 +218,11 @@ test "check reports detailed expansion limit diagnostics" {
   }
   let pat_text = pat_report.to_lines(path="dense.mini").join("\n")
   assert_true(
-    pat_text.contains("dense.mini: playback source exceeds events per block ("),
+    pat_text.contains(
+      "dense.mini: the score is over the limit for notes at once (",
+    ),
   )
-  assert_true(pat_text.contains(" / 256, "))
+  assert_true(pat_text.contains(" of 256, "))
 
   // Multi-section song budget refusal names the heaviest section and cycle window.
   let song_verdict = live(layered_song())
@@ -238,7 +241,9 @@ test "check reports detailed expansion limit diagnostics" {
   }
   let song_text = song_report.to_lines(path="song.mini").join("\n")
   assert_true(
-    song_text.contains("song.mini: section \"a\" exceeds events per block (") &&
+    song_text.contains(
+      "song.mini: section a is over the limit for notes at once (",
+    ) &&
     song_text.contains(" in cycles 0..4"),
   )
 }
@@ -265,7 +270,7 @@ test "check reports offending let layer for time-precision refusals" {
   let text = report.to_lines(path="bloom.mini").join("\n")
   assert_true(
     text.contains(
-      "bloom.mini: section \"glitch_bloom\" (layer \"melody\") exceeds time precision (",
+      "bloom.mini: melody in glitch_bloom is over the limit for time precision (",
     ),
   )
 }
@@ -409,10 +414,10 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
   let text = report.to_lines(path="song.mini").join("\n")
   assert_true(
     text.contains("in cycles 0..16") &&
-    text.contains("heaviest contributors:") &&
-    text.contains("section \"prism_lift\" (layer \"lead_a\")") &&
-    text.contains("section \"euclidean_pulse\" (layer \"mbira_slice\")") &&
-    text.contains("section \"orbit_seed\" (layer \"kal_motif\")"),
+    text.contains("The largest shares come from:") &&
+    text.contains("lead_a in prism_lift") &&
+    text.contains("mbira_slice in euclidean_pulse") &&
+    text.contains("kal_motif in orbit_seed"),
   )
 }
 
@@ -718,7 +723,7 @@ fn two_pad_sections(first : Int32, second : Int32) -> String {
 ///|
 fn block_read_refusal(
   source : String,
-) -> (@check.Report, @mini.BudgetExceeded) raise {
+) -> (@check.Report, @mini.BudgetUse) raise {
   let verdict = live(source)
   guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
     fail("expected a playback budget refusal")
@@ -735,12 +740,12 @@ test "check blames the heavier of two sections far over the read budget" {
   let (_, control_second) = block_read_refusal(two_pad_sections(6, 8))
   for
     row in [
-      (8, 6, "first", "13680", "1.7x"),
-      (6, 8, "second", "13680", "1.7x"),
-      (10, 14, "second", "23940", "2.9x"),
-      (14, 10, "first", "23940", "2.9x"),
+      (8, 6, "first", "13680", "166%"),
+      (6, 8, "second", "13680", "166%"),
+      (10, 14, "second", "23940", "292%"),
+      (14, 10, "first", "23940", "292%"),
     ] {
-    let (first, second, heavier, used, ratio) = row
+    let (first, second, heavier, used, percent) = row
     let (report, detail) = block_read_refusal(two_pad_sections(first, second))
     let text = report.to_lines(path="two.mini").join("\n")
     let label = "\{first}/\{second}: \{text}"
@@ -758,7 +763,7 @@ test "check blames the heavier of two sections far over the read budget" {
         msg=label,
       )
     }
-    assert_true(text.contains("(\{used} / 8192, \{ratio})"), msg=text)
+    assert_true(text.contains("(\{used} of 8192, \{percent})"), msg=text)
   }
 }
 
@@ -788,7 +793,7 @@ test "check counts every lap of a very short repeating song" {
       verdict,
     }
     let text = report.to_lines(path="short.mini").join("\n")
-    assert_true(text.contains("(\{used} / 256, "), msg=text)
+    assert_true(text.contains("(\{used} of 256, "), msg=text)
     assert_eq(detail.budget, EventsPerBlock)
     assert_eq(detail.heaviest[0].usage, detail.usage)
   }

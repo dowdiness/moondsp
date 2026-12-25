@@ -11,6 +11,8 @@ import {
 }
 
 // Values
+pub fn budget_uses(@scheduler.PatternScheduler, @mini.Draft) -> Array[@mini.BudgetUse] raise @mini.SourceProblem
+
 pub fn catalog(Score) -> @sound.Catalog
 
 pub fn compile(@scheduler.PatternScheduler, @mini.PreparedScore) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem

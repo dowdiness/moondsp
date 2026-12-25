@@ -945,6 +945,47 @@ pub fn Draft::reset(
 }
 
 ///|
+/// What the checked text spends on each playback budget, nearest its limit
+/// first. Compiles the text again, so ask only for a report.
+pub fn Draft::budget_uses(
+  self : Draft,
+  request : @compiled.Request,
+) -> Array[BudgetUse] raise SourceProblem {
+  guard self.analysis is Checked(_, Affordable(source)) else {
+    abort("budgets belong to a checked draft")
+  }
+  let input = PlaybackInput(self.input, self.at, self.sources, self.catalog)
+  let { window, hz, pools, } = request
+  let uses : Map[PlaybackBudget, BudgetUse] = Map([])
+  for
+    use_ in [
+      BudgetUse::counted(TextLength, self.input.length(), MAX_SOURCE_LENGTH),
+      BudgetUse::counted(
+        SongParts,
+        source.info.outline.length(),
+        PLAYBACK_OCCURRENCE_LIMIT,
+      ),
+      BudgetUse::counted(
+        Construction,
+        source.construction.roots.fold(init=0, (sum, root) => sum + root.1),
+        CONSTRUCTION_LIMIT,
+      ),
+      ..source.budget_uses(window.span()),
+      ..compile_score(input, window, hz, pools).budget_uses(),
+    ] {
+    uses.update(use_.budget, prev => {
+      match prev {
+        Some(prev) if prev.ratio() >= use_.ratio() => Some(prev)
+        _ => Some(use_)
+      }
+    })
+  }
+  let uses = [ for _, use_ in uses => use_ ]
+  uses.sort_by((a, b) => b.ratio().compare(a.ratio()))
+  uses
+}
+
+///|
 pub fn Draft::prepare_playback(
   self : Draft,
 ) -> Result[PlaybackInput, DraftDiagnostic] {

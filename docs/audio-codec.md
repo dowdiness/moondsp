@@ -228,15 +228,15 @@ only the WAV samples.
 The report says how much of the score was played and why, how long it rang
 after the score stopped (never with `--cycles`), and whether the sound was cut
 before it was silent. Every onset comes before the score stops, including notes
-rounded to the first frame of a new block. Section ranges stop at that same boundary, and
-silence checks cover only the parts that end by it. A checked note is still
-measured for as long as it sounds. The mix's levels include the decay, and
-layer levels do not. The overall `notes_per_second` uses the full file duration.
+rounded to the first frame of a new block. Part ranges stop at that same
+boundary, and silence checks cover only the parts that end by it. A checked note
+is still measured for as long as it sounds. Levels, brightness and notes per
+second leave out the ring. The peak and the clipping include it.
 
 ## Measure each layer
 
-`--layers` measures every used `let` while the score plays once. The WAV and
-the mix's stats are the same with and without it. `Player::observe_voices`
+`--layers` measures every used `let`, and every line of a pattern, while the
+score plays once. The WAV and the mix's levels are the same with and without it. `Player::observe_voices`
 gives a host the same audio: what each voice adds to the mix, after its gain,
 pan and ducking.
 

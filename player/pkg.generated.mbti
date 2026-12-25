@@ -207,6 +207,7 @@ pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader,
 pub fn Player::apply_controls(Self, InstrumentControlBatch) -> @graph.ControlStatus
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
+pub fn Player::budget_uses(Self, @mini.Draft) -> Array[@mini.BudgetUse] raise @mini.SourceProblem
 pub fn Player::catalog(Self) -> @sound.Catalog
 pub fn[S : Source] Player::compile(Self, S) -> Cue raise CompileError
 pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @transport.Tempo, @time.Rational) -> Cue raise CompileError

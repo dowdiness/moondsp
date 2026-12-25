@@ -30,30 +30,37 @@ fn assert_no_forged_line(source : String, path : String) -> Unit raise {
   let text = report_text(source, path)
   assert_false(text.contains("\u{1b}"), msg=text)
   assert_false(
-    text.split("\n").any(line => line.has_prefix("x.mini:1:1: warning")),
+    text
+    .split("\n")
+    .any(line => {
+      line.has_prefix("x.mini:1:1:") ||
+      line.has_prefix("Warning at 1:1: forged")
+    }),
     msg=text,
   )
 }
 
 ///|
 test "paths, names and quoted source cannot forge a report line" {
-  let forged = "a\u{1b}[31m\nx.mini:1:1: warning: forged"
-  assert_no_forged_line("s(\"bd\").gain(2)", forged)
-  // An error that quotes the source.
-  assert_no_forged_line("note(\"60\").voiceLead(\"\{forged}\")", "-")
-  // An over-limit report writes real line breaks around the section names.
-  let sections = [
-    for i in 1..<3 => "section(\"\{forged}\{i}\", 4, s(\"bd*256\"))"
-  ].join(", ")
-  let parts = [
-    for i in 0..<120 => "part(\"p\{i}\", \"\{forged}\{i % 2 + 1}\", 0)"
-  ].join(", ")
-  let source = "song(\{sections}, \{parts})"
-  assert_true(
-    report_text(source, "-").contains(
-      "\n  heaviest contributors:\n    - section ",
-    ),
-  )
-  assert_no_forged_line(source, "-")
-  assert_no_forged_line(source, forged)
+  for line in ["x.mini:1:1: forged", "Warning at 1:1: forged"] {
+    let forged = "a\u{1b}[31m\n\{line}"
+    assert_no_forged_line("s(\"bd\").gain(2)", forged)
+    // An error that quotes the source.
+    assert_no_forged_line("note(\"60\").voiceLead(\"\{forged}\")", "-")
+    // An over-limit report writes real line breaks around the section names.
+    let sections = [
+      for i in 1..<3 => "section(\"\{forged}\{i}\", 4, s(\"bd*256\"))"
+    ].join(", ")
+    let parts = [
+      for i in 0..<120 => "part(\"p\{i}\", \"\{forged}\{i % 2 + 1}\", 0)"
+    ].join(", ")
+    let source = "song(\{sections}, \{parts})"
+    assert_true(
+      report_text(source, "-").contains(
+        "\n  The largest shares come from:\n    ",
+      ),
+    )
+    assert_no_forged_line(source, "-")
+    assert_no_forged_line(source, forged)
+  }
 }

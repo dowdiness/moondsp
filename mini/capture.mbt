@@ -53,10 +53,10 @@ pub fn capture_pattern(
   // A fractional endpoint contributes both its numerator and denominator
   // to the exact times computed inside the query.
   let time_scale = span.numerator.max(span.denominator).to_double()
-  if query_excess(cost, work_limit=CAPTURE_WORK_LIMIT, time_scale~)
-    is Some(detail) {
+  if refusal(query_spendings(cost, work_limit=CAPTURE_WORK_LIMIT, time_scale~))
+    is Some(over) {
     raise InvalidSource(
-      OverLimit(PlaybackBudget(with_expr_attribution(detail, expr, width))),
+      OverLimit(PlaybackBudget(over.explain_expr(expr, width))),
     )
   }
   source.construction.require_lowerable() catch {
