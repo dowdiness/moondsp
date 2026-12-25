@@ -592,7 +592,8 @@ pub fn ControlTrace::change_end(self : ControlTrace) -> @time.Rational? {
 /// The cycles after which the trace repeats once any one-shot change has
 /// ended. `None` when the trace settles to a constant or is unbounded.
 pub fn ControlTrace::tail_period(self : ControlTrace) -> Period? {
-  guard self.signal.repeat().bounded().then is Repeats(period) else {
+  guard self.signal.repeat().bounded()
+    is { settles: Already | At(_), then: Repeats(period), } else {
     return None
   }
   Some(period)

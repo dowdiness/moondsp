@@ -1095,6 +1095,10 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     delayed_snap.control_traces(atom)[0].change_end(),
     Some(@time.Rational::from_int(6)),
   )
+  assert_true(
+    delayed_snap.repeat().settles is At(end) &&
+    end == @time.Rational::from_int(6),
+  )
 
   // Combined with a periodic signal: change_end + tail_period.
   let periodic_ctrl = @pattern.PatternDoc::continuous(
@@ -1125,6 +1129,20 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     mixed.tail_period(),
     Some(@pattern.Period(@time.Rational::from_int(2))),
   )
+
+  // A one-shot that never ends leaves no tail to repeat.
+  let endless_doc = try! @pattern.PatternDoc::merge_control(
+    id=id("outer"),
+    left=try! @pattern.PatternDoc::merge_control(
+      id=id("inner"),
+      left=note,
+      right=periodic_ctrl,
+    ),
+    right=once(None),
+  )
+  let endless = (try! endless_doc.lower_tracked()).control_traces(atom)[1]
+  @debug.assert_eq(endless.change_end(), None)
+  @debug.assert_eq(endless.tail_period(), None)
 
   // Purely periodic signal has no change_end.
   let pure_periodic = trace_of(

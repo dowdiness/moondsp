@@ -127,6 +127,11 @@ fn TimeMap::repeat(self : TimeMap, inner : Repeat) -> Repeat {
 
 ///|
 /// How the events and the controls they carry go on, from the pattern's start.
+/// The one-shots end where the signals say, since `entered` moves only those.
 pub fn[A, O] PatternSnapshot::repeat(self : PatternSnapshot[A, O]) -> Repeat {
-  self.compiled.pat.metadata.repeat
+  let settles = self.compiled.buses
+    .iter()
+    .map(bus => bus.signal.repeat().settles)
+    .fold(init=Already, (a, b) => @cmp.maximum(a, b))
+  { ..self.compiled.pat.metadata.repeat, settles, }
 }
