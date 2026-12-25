@@ -81,6 +81,7 @@ pub struct EvaluatedEvent {
   whole : @time.Span
   part : @time.Span
   value : ScoreEvent
+  bound_controls : Array[@control.Control]
   reversed : Bool
   atom : @identity.SourceAtomId?
   references : Array[ReferenceAnchor]
@@ -117,6 +118,8 @@ pub struct PatternExpr {
 }
 pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
 pub fn PatternExpr::can_loop(Self) -> Bool
+pub fn PatternExpr::control_buses(Self, anchors? : SourceAnchors) -> Array[@pattern.ControlBus]
+pub fn PatternExpr::control_traces(Self, @identity.SourceAtomId, anchors? : SourceAnchors) -> Array[@pattern.ControlTrace]
 pub fn PatternExpr::cost_shares(Self, @pattern.QueryCostMetric, Double, from_cycle_start? : Bool, anchors? : SourceAnchors) -> ReadOnlyArray[(@pattern.CostCulprit, Double)]
 pub fn PatternExpr::each_heard_sample(Self, (@sound.Sound) -> Unit raise?) -> Unit raise?
 pub fn PatternExpr::each_heard_sample_at(Self, expr_pos~ : (Self) -> Int32, voice_pos~ : (Self) -> ArrayView[Int32], (@sound.Sound, Int32) -> Unit raise?) -> Unit raise?
@@ -225,8 +228,6 @@ pub struct SignalBus {
   low : Double
   high : Double
   rate : @pattern.TimeScale
-  control : @control.Control
-  source : @identity.SourceAtomId?
 }
 pub fn SignalBus::sample_at(Self, @time.Rational, before? : Bool) -> Double raise VmQueryError
 

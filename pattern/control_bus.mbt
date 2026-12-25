@@ -100,10 +100,11 @@ fn bus_binding_for(
 ///|
 /// One bus of a compiled subtree: the signal one `MergeControl` gives `key`,
 /// and the authored signal the merge's provider compiles, when it is one.
-priv struct ControlBus {
-  key : @control.Control
-  signal : BusSignal
-  source : @identity.SourceAtomId?
+#internal(score_compilation)
+pub struct ControlBus {
+  priv key : @control.Control
+  priv signal : BusSignal
+  priv source : @identity.SourceAtomId?
 }
 
 ///|
@@ -785,4 +786,239 @@ fn[A : WithControls] compile_signal(
     | RetriggerControl(_, _, _)
     | MergeValues(_, _) => raise UnsupportedControl(id)
   }
+}
+
+///|
+/// Opaque handle to a `BusSignal` for `score` compilation without exposing
+/// `pattern`'s internal `TimeMap` representation.
+#valtype
+#internal(score_compilation)
+pub struct ControlSignal {
+  priv signal : BusSignal
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::absent() -> ControlSignal {
+  { signal: Absent, }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::of_value(value : Double) -> ControlSignal {
+  { signal: BusSignal::of_value(value), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::continuous(
+  f : (SignalTime) -> Double,
+  period : Period?,
+) -> ControlSignal {
+  { signal: Continuous(f, period), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::once(
+  f : (SignalTime) -> Double,
+  duration~ : @time.Rational = @time.Rational::from_int(1),
+) -> ControlSignal {
+  { signal: Once(f, Some(duration)), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::fast(
+  self : ControlSignal,
+  scale : TimeScale,
+) -> ControlSignal {
+  { signal: self.signal.through(TimeTransform::Fast(scale).time_map()), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::slow(
+  self : ControlSignal,
+  scale : TimeScale,
+) -> ControlSignal {
+  { signal: self.signal.through(TimeTransform::Slow(scale).time_map()), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::reverse(self : ControlSignal) -> ControlSignal {
+  { signal: self.signal.through(MirrorCycles), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::iter(
+  self : ControlSignal,
+  cycles : @time.CycleCount,
+) -> ControlSignal {
+  match TimeMap::rotate(cycles) {
+    Some(map) => { signal: self.signal.through(map), }
+    None => self
+  }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::loop_cycle(
+  self : ControlSignal,
+  span : @time.CycleLoop,
+) -> ControlSignal {
+  { signal: self.signal.through(LoopCycles(span)), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::scramble(
+  self : ControlSignal,
+  scramble : Scramble,
+) -> ControlSignal {
+  { signal: self.signal.through(ScrambleSlots(scramble)), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::euclid(
+  self : ControlSignal,
+  rhythm : @rhythm.Rhythm,
+) -> ControlSignal {
+  { signal: euclid_slots(rhythm, self.signal), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::every(
+  cycles : @time.CycleCount,
+  plain : ControlSignal,
+  transformed : ControlSignal,
+) -> ControlSignal {
+  { signal: Every(cycles, plain.signal, transformed.signal), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::sequence(
+  children : ArrayView[ControlSignal],
+) -> ControlSignal {
+  {
+    signal: Mapped(
+      TimeMap::sequence(children.length()),
+      Array::makei(children.length(), i => children[i].signal),
+    ),
+  }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::weighted(
+  children : Array[ControlSignal],
+  weights : Array[Int32],
+) -> ControlSignal {
+  { signal: Mapped(TimeMap::weighted(weights), children.map(c => c.signal)), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::stack(
+  children : ArrayView[ControlSignal],
+) -> ControlSignal {
+  { signal: Stack(Array::makei(children.length(), i => children[i].signal)), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::sequence_slot(
+  count : Int32,
+  index : Int32,
+  signal : ControlSignal,
+) -> ControlSignal {
+  {
+    signal: Mapped(
+      TimeMap::sequence(count),
+      slot_signals(count, index, signal.signal),
+    ),
+  }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlSignal::weighted_slot(
+  weights : Array[Int32],
+  index : Int32,
+  signal : ControlSignal,
+) -> ControlSignal {
+  {
+    signal: Mapped(
+      TimeMap::weighted(weights),
+      slot_signals(weights.length(), index, signal.signal),
+    ),
+  }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlBus::ControlBus(
+  key~ : @control.Control,
+  signal~ : ControlSignal,
+  source? : @identity.SourceAtomId,
+) -> ControlBus {
+  { key, signal: signal.signal, source, }
+}
+
+///|
+#internal(score_compilation)
+pub fn ControlBus::map_control_signal(
+  self : ControlBus,
+  f : (ControlSignal) -> ControlSignal,
+) -> ControlBus {
+  { ..self, signal: f({ signal: self.signal, }).signal, }
+}
+
+///|
+/// Merge outer control buses over inner buses using each key's nesting rule.
+#internal(score_compilation)
+pub fn ControlBus::merge(
+  inner : ArrayView[ControlBus],
+  outer : ArrayView[ControlBus],
+) -> Array[ControlBus] {
+  let buses : Array[ControlBus] = []
+  for bus in inner {
+    if !outer.any(control => control.key == bus.key) {
+      buses.push(bus)
+    }
+  }
+  for { key, signal, source, } in outer {
+    buses.push({ key, signal, source, })
+    for bus in inner {
+      if bus.key == key {
+        buses.push({
+          key,
+          signal: nested_signal(key.nesting(), bus.signal, signal),
+          source,
+        })
+      }
+    }
+  }
+  buses
+}
+
+///|
+/// Extract all `ControlTrace`s authored by `source`, preserving bus order.
+#internal(score_compilation)
+pub fn ControlBus::traces_for(
+  buses : ArrayView[ControlBus],
+  source : @identity.SourceAtomId,
+) -> Array[ControlTrace] {
+  let out : Array[ControlTrace] = []
+  for bus in buses {
+    if bus.source == Some(source) {
+      out.push(ControlTrace(bus.signal))
+    }
+  }
+  out
 }

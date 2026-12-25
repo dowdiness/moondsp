@@ -5,13 +5,24 @@
 const CAPTURE_WORK_LIMIT : Double = 65536.0
 
 ///|
+/// One captured onset within a `PatternSlice`, carrying its exact onset time,
+/// sounding note, resolved onset control values, and every control key bound
+/// to the event (even when a control pattern is silent at the onset).
+pub struct CapturedOnset {
+  at : @time.Rational
+  note : @sound.Note
+  controls : @pattern.ControlMap
+  bound_controls : ArrayView[@control.Control]
+}
+
+///|
 /// The tempo, shared delay, and exact onsets of a finite pattern prefix.
 /// Each onset carries its note and controls; no editor identity is created.
 pub struct PatternSlice {
   bpm : Double
   delay : DelayConfig
   master : MasterConfig
-  onsets : ArrayView[(@time.Rational, @sound.Note, @pattern.Controls)]
+  onsets : ArrayView[CapturedOnset]
 }
 
 ///|
@@ -26,7 +37,7 @@ pub(all) suberror CaptureError {
 /// Capture onsets in `[0, window.span())` without imposing the live player's
 /// audio-block or repeat-period limits. Song sources are refused explicitly.
 /// Reject a query whose work, nesting, or exact-time growth is unsafe before
-/// lowering the document. An event already sounding at zero is not an onset.
+/// compiling. An event already sounding at zero is not an onset.
 pub fn capture_pattern(
   input : String,
   window : @pattern.QueryWindow,
@@ -51,27 +62,28 @@ pub fn capture_pattern(
   source.construction.require_lowerable() catch {
     problem => raise InvalidSource(problem)
   }
-  let doc = expr.to_doc() catch {
-    error => raise InvalidSource(lowering(error))
-  }
-  let snapshot = doc.lower() catch {
-    error => raise InvalidSource(lowering(error))
+  let program = @score.ScoreProgram::compile_expr(expr) catch {
+    error => raise InvalidSource(Internal("score VM compile: \{error}"))
   }
   let arc = @time.Span(@time.Rational::from_int(0), span)
-  let onsets = []
-  for entry in snapshot.entries() {
-    entry.query_into(
-      arc,
-      onsets=arc,
-      item => {
-        let event = item.event()
-        // The onset window is the query itself. A retained attack starts
-        // at its first visible instant, with no left-clipped continuations.
-        (event.part.start, event.value.note, item.controls())
-      },
-      onsets,
-    ) catch {
-      error => raise QueryFailed(error)
+  let events = @score.ScoreVM().events(program, during=arc) catch {
+    TimeOverflow => raise QueryFailed(@pattern.QueryError::TimeOverflow)
+    BudgetExceeded =>
+      raise InvalidSource(Internal("score VM capture event budget exceeded"))
+  }
+  let onsets : Array[CapturedOnset] = []
+  for event in events {
+    // The onset window is the query itself. A retained attack starts at its
+    // first visible instant, with no left-clipped continuations.
+    if event.part.start == event.whole.start &&
+      event.whole.start >= arc.start &&
+      event.whole.start < arc.end {
+      onsets.push({
+        at: event.part.start,
+        note: event.value.note,
+        controls: event.value.controls,
+        bound_controls: event.bound_controls[:],
+      })
     }
   }
   {

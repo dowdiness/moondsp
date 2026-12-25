@@ -167,7 +167,7 @@ test "mini voicing: methods_after reflects chord voicing availability" {
 
 ///|
 test "mini voicing: live projection preserves authored harmony tokens" {
-  let projected = @mini.project_notation_nodes("chord", "Cm9 Bmaj9").stringify()
+  let projected = @mini.project_notation("chord", "Cm9 Bmaj9").stringify()
   assert_true(projected.contains("Cm9"))
   assert_true(projected.contains("Bmaj9"))
 }

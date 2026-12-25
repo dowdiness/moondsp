@@ -77,17 +77,6 @@ fn[W, L] lower_notation_to_pattern_tree(
 }
 
 ///|
-fn[W] lower_notation_to_pattern_expr(
-  syntax : NotationSyntax[W],
-  word : (W, MiniSpan) -> @score.PatternExpr raise?,
-) -> @score.PatternExpr raise? {
-  fold_notation(syntax, rest=_ => @score.PatternExpr(Combine(Silence)), word~, combine=(
-    s,
-    _,
-  ) => @score.PatternExpr(Combine(s)))
-}
-
-///|
 fn semantic_atom_name(kind : String, value : String) -> String {
   "s:\{kind}:\{@identity.encode_name(value)}"
 }

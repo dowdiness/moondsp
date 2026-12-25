@@ -10,13 +10,13 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
-  "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/json",
 }
 
 import {
   "dowdiness/moondsp/score",
+  "dowdiness/moondsp/time",
 } for "wbtest"
 
 supported_targets = "-all+js"

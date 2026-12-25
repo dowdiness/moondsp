@@ -1517,7 +1517,7 @@ test "direct fast and slow transforms preserve exact decimal factors" {
 
 ///|
 test "notation projection retains nested source spans and postfix order" {
-  let projection = @mini.project_notation_nodes("note", "[60 64]*2/3?@2,~")
+  let projection = @mini.project_notation("note", "[60 64]*2/3?@2,~")
   guard projection is Object(fields) &&
     fields.get("nodes") is Some(Array(nodes)) else {
     fail("expected notation source projection")
@@ -1554,7 +1554,7 @@ test "notation projection retains nested source spans and postfix order" {
 
 ///|
 test "invalid notation reports its content-relative source position" {
-  try @mini.project_notation_nodes("note", "60 😀") catch {
+  try @mini.project_notation("note", "60 😀") catch {
     problem => assert_true(problem.to_string().contains("position 3"))
   } noraise {
     _ => fail("expected invalid token after astral character")

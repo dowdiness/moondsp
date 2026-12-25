@@ -105,7 +105,7 @@ test "a slowed drum triggers only once across capture query partitions" {
     }
   }
   assert_eq(partitioned, [@time.Rational(1L, 2L)])
-  assert_eq(wide.onsets.map(hit => hit.0), partitioned)
+  assert_eq(wide.onsets.map(hit => hit.at), partitioned)
   assert_eq(drum_names(@mini.lower_steps(source, shape~)), [
     None,
     Some("bd"),

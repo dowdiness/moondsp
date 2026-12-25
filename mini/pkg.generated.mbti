@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/mini"
 
 import {
+  "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/compiled_score",
@@ -40,7 +41,7 @@ pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourcePr
 
 pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
 
-pub fn project_notation_nodes(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
+pub fn project_notation(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
 
 pub fn sample_root(String) -> @pitch.RootPitch?
 
@@ -144,6 +145,13 @@ pub struct Call {
 }
 pub impl @json.ToJson for Call
 
+pub struct CapturedOnset {
+  at : @time.Rational
+  note : @sound.Note
+  controls : @pattern.ControlMap
+  bound_controls : ArrayView[@control.Control]
+}
+
 pub enum CompiledMaterial[O] {
   Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O])
   Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], Bool)
@@ -236,7 +244,7 @@ pub struct PatternSlice {
   bpm : Double
   delay : DelayConfig
   master : MasterConfig
-  onsets : ArrayView[(@time.Rational, @sound.Note, @pattern.Controls)]
+  onsets : ArrayView[CapturedOnset]
 }
 
 #non_exhaustive

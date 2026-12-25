@@ -481,7 +481,6 @@ test "ScoreVM parity: SetControl and ModulateControl (all 7 SignalShapes + discr
 test "ScoreVM: SourceAnchors, Reference, and Song placement" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let atom = @identity.SourceAtomId::SourceAtomId(epoch, 10L)
-  let signal_atom = @identity.SourceAtomId::SourceAtomId(epoch, 20L)
   let def_id = @identity.DefinitionId::DefinitionId(epoch, 40L)
   let ref_id = @identity.ReferenceId::ReferenceId(epoch, 50L)
   let bind_id = @identity.ReferenceBindingId::ReferenceBindingId(epoch, 60L)
@@ -505,7 +504,6 @@ test "ScoreVM: SourceAnchors, Reference, and Song placement" {
     ref_expr,
     ReferenceBinding(definition_id=def_id, reference=ref_id, binding=bind_id),
   )
-  anchors.attach_signal(modulated, signal_atom)
 
   let prog = ScoreProgram::compile_expr(modulated, anchors~)
   let vm = ScoreVM()
@@ -519,7 +517,7 @@ test "ScoreVM: SourceAnchors, Reference, and Song placement" {
     assert_true(ev.references[0].binding is Some(_))
   }
   assert_eq(prog.buses.length(), 1)
-  assert_eq(prog.buses[0].source, Some(signal_atom))
+  assert_true(prog.buses[0].shape is Sine)
 
   // Song placement (2 sections with rate, repeating)
   let sec_a = play_expr("bd")

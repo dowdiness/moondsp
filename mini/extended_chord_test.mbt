@@ -137,7 +137,7 @@ test "malformed extended chords, disallowed syntax and invalid slashes are rejec
 
 ///|
 test "notation projection retains exact source spans for extended, slash and named-pitch chords" {
-  let proj = @mini.project_notation_nodes(
+  let proj = @mini.project_notation(
     "chord", "Cm9/G/2 Abmaj7#11@2 {C3,Eb3,G3,Bb3,D4}*2",
   )
   guard proj is Object(fields) && fields.get("nodes") is Some(Array(nodes)) else {
@@ -161,7 +161,7 @@ test "notation projection retains exact source spans for extended, slash and nam
   ])
 
   // Euclidean extended chord projects cleanly on its own
-  let euclid_proj = @mini.project_notation_nodes("chord", "G7b9#5(3,8)")
+  let euclid_proj = @mini.project_notation("chord", "G7b9#5(3,8)")
   guard euclid_proj is Object(ef) && ef.get("nodes") is Some(Array(enodes)) else {
     fail("expected euclid projection nodes")
   }
@@ -179,7 +179,7 @@ test "notation projection retains exact source spans for extended, slash and nam
   assert_true(found)
 
   // Dense multi-voice extended chords remain bounded by the query expansion limit
-  let over_limit = @mini.project_notation_nodes(
+  let over_limit = @mini.project_notation(
     "chord", "Cm9/G/2 Abmaj7#11@2 {C3,Eb3,G3,Bb3,D4}(3,8)",
   ) catch {
     _ => Json::null()
