@@ -1028,6 +1028,7 @@ pub struct ScoreVM {
   priv body_control_pool : Trail[ControlLayer]
   priv body_reference_pool : Trail[AnchorId]
   priv mut slice_index_hits : Int32
+  priv mut events_buffer : EventBuffer?
 }
 
 ///|
@@ -1074,5 +1075,6 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
       AnchorId::none(),
     ),
     slice_index_hits: 0,
+    events_buffer: None,
   }
 }

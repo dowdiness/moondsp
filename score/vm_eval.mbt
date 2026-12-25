@@ -1402,30 +1402,39 @@ pub fn ScoreVM::query(
 }
 
 ///|
-/// Convenience query returning materialized `EvaluatedEvent`s, automatically
-/// growing the output buffer when needed.
+/// Convenience query returning materialized `EvaluatedEvent`s, reusing an
+/// internal `EventBuffer` and automatically growing it when needed.
 pub fn ScoreVM::events(
   self : ScoreVM,
   program : ScoreProgram,
   during~ : @time.Span = @time.Span::cycles(0, 1),
 ) -> Array[EvaluatedEvent] raise VmQueryError {
-  let mut buffer_capacity = 256
   let max_capacity = 65536
+  let mut buffer = match self.events_buffer {
+    Some(existing) => existing
+    None => {
+      let created = EventBuffer(capacity=256)
+      self.events_buffer = Some(created)
+      created
+    }
+  }
   for ;; {
-    let buffer = EventBuffer(capacity=buffer_capacity)
     self.query(program, during~, into=buffer)
     if !buffer.is_truncated() {
       return Array::makei(buffer.length(), index => {
         buffer[index].to_event(program)
       })
     }
-    if buffer_capacity >= max_capacity {
+    let current_capacity = buffer.capacity()
+    if current_capacity >= max_capacity {
       raise BudgetExceeded
     }
-    buffer_capacity = if buffer_capacity * 2 <= max_capacity {
-      buffer_capacity * 2
+    let next_capacity = if current_capacity * 2 <= max_capacity {
+      current_capacity * 2
     } else {
       max_capacity
     }
+    buffer = EventBuffer(capacity=next_capacity)
+    self.events_buffer = Some(buffer)
   }
 }
