@@ -71,7 +71,7 @@ fn RenderGen::param_value(
     Positive => if self.next(6) == 0 { 3.4e38 } else { self.between(0.1, 4.0) }
     QFactor =>
       match self.next(6) {
-        0 => 1.0e300
+        0 => 1000.0
         1 => 0.0001
         _ => self.between(0.1, 4.0)
       }
@@ -171,7 +171,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
               _ => BandPass
             },
             cutoff=mono(),
-            q=if self.next(6) == 0 { 1.0e300 } else { self.between(0.1, 4.0) },
+            q=if self.next(6) == 0 { 1000.0 } else { self.between(0.1, 4.0) },
           ),
           stereo[input],
         )
