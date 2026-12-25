@@ -150,3 +150,22 @@ test "an excerpt does not blame a layer whose turn may still come" {
   assert_true(warned("s(\"~ bd\").slow(1000)", random) is (NoRepeat, 0))
   assert_true(warned("s(\"bd\").gain(0)", random) is (NoRepeat, 1))
 }
+
+///|
+test "a layer is measured over the score, not over a ring the file may not keep" {
+  // `late` swells in the ring, too quiet beside `loud` to keep the ring going.
+  let r = rendered(
+    (
+      #|bpm(480);
+      #|let loud = stack(s("bd"), s("bd"), s("bd"), s("bd")).room(0.01);
+      #|let late = note("C4").s("pad").attack(1.5).hold(5).gain(0.002);
+      #|loud + late
+    ),
+    layers=true,
+  )
+  assert_true(r.tail_frames > 0)
+  for layer in r.layers {
+    assert_eq(layer.level.frames, r.stats.level.frames - r.tail_frames)
+    assert_true(layer.level.rms <= layer.level.peak)
+  }
+}

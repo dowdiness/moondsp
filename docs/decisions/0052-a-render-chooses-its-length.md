@@ -39,7 +39,7 @@ patterns that do repeat, it was wrong for 3,443.
 ## Consequences
 
 - The report states the choice and the ring. `tail_frames` still separates the
-  score from its ring, and layers are measured with a cut at that frame.
+  score from its ring. Layers are measured over the score alone.
 - A render reserves its score and the longest ring before it starts, about 23 MB
   more, and trims what it did not need.
 - Browser and live playback do no extra work. The repeat is asked for only by

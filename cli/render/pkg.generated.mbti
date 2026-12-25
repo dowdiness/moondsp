@@ -119,6 +119,8 @@ pub struct WavExportReport {
 // Type aliases
 pub using @limits {type Cycles}
 
+pub using @plan {type Extent}
+
 pub using @limits {type NotPositive}
 
 pub using @limits {type PeakTarget}

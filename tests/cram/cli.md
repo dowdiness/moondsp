@@ -415,8 +415,8 @@ p1#1 a                 0.00     2.00   -18.7   -37.7        0     0.00    1746  
 p2#1 b                 2.00     4.00   -14.3   -32.7        0     0.00    1086      2.0
 
 RMS before the mix  bright  notes/s  room  delay     all    p1#1    p2#1
-kick                  1780      1.0  0.00   0.00   -38.6   -37.7   -37.7
-keys                   921      1.0  0.30   0.00   -38.4       -   -34.6
+kick                  1780      1.0  0.00   0.00   -37.7   -37.7   -37.7
+keys                   932      1.0  0.30   0.00   -37.6       -   -34.6
 Layer levels include gain, pan and ducking, but not room, delay or master.
 ```
 
@@ -427,9 +427,9 @@ master belong to no layer. `room` and `delay` show how much the layer sends,
 weighted by the energy of its notes, or `-` when it makes no sound.
 The level table measures each part's first time window, including overlaps and
 decay from earlier notes.
-It shows only the first repetition of a repeating song. The `all` row and
-column cover the whole render, including the decay after the score
-stops. Text table labels use `part_id#repetition`, with the display name
+It shows only the first repetition of a repeating song. The `all` row
+covers the whole render, including the decay after the score stops. The
+layers' `all` column stops with the score. Text table labels use `part_id#repetition`, with the display name
 alongside it when different. JSON `sections` rows and song warnings share
 the canonical `part_id` and one-based `repetition` fields.
 Silence warnings instead follow the notes that a part starts, for as long as

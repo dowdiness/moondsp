@@ -88,13 +88,21 @@ fn assert_level(level : Level, expected : Level) -> Unit raise {
 }
 
 ///|
+/// The score without its ring, which is what layers measure.
+fn Rendering::body(self : Rendering) -> Stats {
+  let end = self.samples.length() - self.tail_frames * 2
+  Stats::analyze(self.samples[:end], onsets=self.stats.level.onsets)
+}
+
+///|
 fn assert_layer(layer : Layer, reference : Rendering) -> Unit raise {
-  assert_level(layer.level, reference.stats.level)
+  let body = reference.body()
+  assert_level(layer.level, body.level)
   assert_eq(layer.sections.length(), reference.sections.length())
   for i, section in reference.sections {
     assert_level(layer.sections[i], section.stats.level)
   }
-  match (layer.brightness, reference.stats.brightness) {
+  match (layer.brightness, body.brightness) {
     (Some(a), Some(b)) => assert_true((a / b - 1.0).abs() < 1.0e-3)
     (a, b) => assert_eq(a, b)
   }

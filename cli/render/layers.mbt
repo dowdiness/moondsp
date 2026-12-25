@@ -81,12 +81,12 @@ fn LayerMeter::encloses(self : LayerMeter, onset : @player.Onset) -> Bool {
 }
 
 ///|
-/// Measures every layer while the score plays once. Bounded by the score, and
-/// allocated before the first block.
+/// Measures every layer while the score plays once, without its ring. Bounded by
+/// the score, and allocated before the first block.
 priv struct Meter {
   spec : @plan.RenderSpec
   layers : FixedArray[LayerMeter]
-  /// The frames where a section starts or ends, with both ends of the render.
+  /// The frames where a section starts or ends, with both ends of the score.
   cuts : FixedArray[Int32]
   mut stretch : Int32
   mut position : Int32
@@ -97,7 +97,6 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
   let cuts = [
     0,
     spec.window.onsets_until,
-    spec.window.frames,
     ..spec.first_pass.map(run => run.window.start),
     ..spec.first_pass.map(run => run.window.end),
   ]
@@ -157,6 +156,13 @@ fn Meter::voice(
   let delay = energy * slice.delay_send * slice.delay_send
   for layer in self.layers {
     guard layer.encloses(onset) else { continue }
+    if audible {
+      layer.heard.mark(
+        part_index=onset.part_index(),
+        repetition=onset.repetition(),
+      )
+    }
+    guard !self.is_ringing() else { continue }
     for i in 0..<slice.frames {
       layer.left[offset + i] += slice.left(i).to_double() * LOOP_GAIN
       layer.right[offset + i] += slice.right(i).to_double() * LOOP_GAIN
@@ -165,18 +171,20 @@ fn Meter::voice(
     layer.energy += energy
     layer.room += room
     layer.delay += delay
-    if audible {
-      layer.heard.mark(
-        part_index=onset.part_index(),
-        repetition=onset.repetition(),
-      )
-    }
   }
+}
+
+///|
+/// Whether the score has stopped. Notes can still be heard, but no longer count
+/// towards the levels.
+fn Meter::is_ringing(self : Meter) -> Bool {
+  self.position >= self.spec.window.onsets_until
 }
 
 ///|
 /// Measure the first `frames` of the block the voices were added to.
 fn Meter::end_block(self : Meter, frames : Int32) -> Unit {
+  guard !self.is_ringing() else { return }
   for done = 0; done < frames; {
     let start = self.position + done
     let phase = start % WINDOW
@@ -239,7 +247,7 @@ fn Meter::level(
   onsets~ : Int32,
 ) -> Level {
   let tally = for i, tally in layer.tallies; sum = no_sound {
-    continue if self.cuts[i] >= start && self.cuts[i] < end {
+    continue if self.cuts[i] >= start && self.cuts[i + 1] <= end {
         sum + tally
       } else {
         sum
@@ -261,14 +269,16 @@ fn LayerMeter::share(self : LayerMeter, sent : Double) -> Double? {
 }
 
 ///|
-fn Meter::finish(self : Meter, frames : Int32) -> Array[Layer] {
-  for layer in self.layers {
-    layer.spectrum.end_window()
-  }
+fn Meter::finish(self : Meter) -> Array[Layer] {
   let spec = self.spec
   spec.layers.mapi((i, source) => {
     let layer = self.layers[i]
-    let level = self.level(layer, 0, frames, onsets=layer.onsets.total)
+    let level = self.level(
+      layer,
+      0,
+      spec.window.onsets_until,
+      onsets=layer.onsets.total,
+    )
     {
       definition: source.name(),
       level,

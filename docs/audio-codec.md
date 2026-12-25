@@ -232,8 +232,8 @@ whether the sound was cut before it was silent. Every onset satisfies
 `0 <= sample < frames - tail_frames`, including notes rounded to the
 first frame of a new block. Section ranges stop at that same boundary, and
 silence checks cover only the parts that end by it. A checked note is still
-measured for as long as the file records it. Overall mix and layer levels include the decay, and
-overall `notes_per_second` uses the full file duration.
+measured for as long as it sounds. The mix's levels include the decay, and
+layer levels do not. The overall `notes_per_second` uses the full file duration.
 
 ## Measure each layer
 

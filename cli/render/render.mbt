@@ -8,6 +8,9 @@ pub using @limits {
 }
 
 ///|
+pub using @plan {type Extent}
+
+///|
 pub const BLOCK : Int32 = 128
 
 ///|
@@ -289,7 +292,7 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
     cut_ringing,
     stats: Stats::analyze(samples, onsets=self.onsets.total),
     sections: sections[:],
-    layers: self.meter.finish(frames)[:],
+    layers: self.meter.finish()[:],
     warnings,
     repeats: spec.repeats(),
   }
