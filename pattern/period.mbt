@@ -36,6 +36,12 @@ pub fn Period::cycles(self : Period) -> @time.Rational {
 }
 
 ///|
+/// The fewest whole cycles that hold whole periods: `p` for `p/q`.
+pub fn Period::whole_cycles(self : Period) -> @time.Rational {
+  @time.Rational::from_int64(self.cycles.numerator)
+}
+
+///|
 pub fn Period::scale(self : Period) -> TimeScale {
   { factor: self.cycles, }
 }

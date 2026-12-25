@@ -2471,11 +2471,19 @@ test "signal graphs size one-shot signals to where their change ends" {
   )
   assert_eq(graph.window(), @time.Rational::from_int(4))
 
-  // rev mirrors whole cycles, so ramp.fast(2).rev() falls in [1/2, 1).
-  let (graph, _) = signal_curve_at(
+  // rev does not mirror the age a one-shot reads, so the ramp still rises.
+  let (graph, curve) = signal_curve_at(
     "note(\"C2\").gain(ramp.fast(2)).rev()", "ramp",
   )
-  assert_eq(graph.window(), @time.Rational::from_int(1))
+  assert_eq(graph.window(), @time.Rational(1L, 2L))
+  assert_eq((curve.first().get(), curve.last().get()), (Some(0.0), Some(1.0)))
+
+  // loopCycle repeats positions, and the fade still runs to its own end.
+  let (graph, curve) = signal_curve_at(
+    "note(\"C2\").gain(ramp.slow(4)).loopCycle(1)", "ramp",
+  )
+  assert_eq(graph.window(), @time.Rational::from_int(4))
+  assert_eq((curve.first().get(), curve.last().get()), (Some(0.0), Some(1.0)))
 
   // jux copies with a slower right channel: window covers the longer curve.
   let (graph, _) = signal_curve_at(

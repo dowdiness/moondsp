@@ -293,7 +293,7 @@ test "an onset's source start is its time within the pattern's period, or its ow
 }
 
 ///|
-test "a control signal repeats on whole cycles within MAX_PERIOD" {
+test "a control signal's period follows its time transforms within MAX_PERIOD" {
   let max = BigRatio::one().lcm(
     big_ratio(
       @bigint.BigInt::from_int64(@pattern.MAX_PERIOD),
@@ -310,11 +310,9 @@ test "a control signal repeats on whole cycles within MAX_PERIOD" {
     }
   }
   fn mapped(child : BigRatio?, map : (BigRatio) -> BigRatio) -> BigRatio? {
-    child
-    .bind(p => bounded(p.lcm(BigRatio::one())))
-    .bind(p => {
+    child.bind(p => {
       let next = map(p)
-      next.rational().bind(_ => bounded(next))
+      next.rational().map(_ => next)
     })
   }
   let source = atom_id(900)
@@ -366,7 +364,7 @@ test "a control signal repeats on whole cycles within MAX_PERIOD" {
         )
         .lower_tracked()
         .control_traces(source)
-      let expected = model.bind(p => p.rational())
+      let expected = model.bind(bounded).bind(p => p.rational())
       !traces.is_empty() &&
       traces
       .iter()

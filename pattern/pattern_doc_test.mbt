@@ -1046,7 +1046,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   @debug.assert_eq(unbounded.change_end(), None)
   @debug.assert_eq(unbounded.tail_period(), None)
 
-  // rev mirrors whole cycles, so fractional ends round up to whole cycles.
+  // A one-shot reads its age, which rev does not mirror.
   let rev_fast = trace_of(
     with_ctrl(
       once(Some(@time.Rational::from_int(1))).fast(
@@ -1055,12 +1055,12 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
       ),
     ).rev(id=id("rev")),
   )
-  @debug.assert_eq(rev_fast.change_end(), Some(@time.Rational::from_int(1)))
+  @debug.assert_eq(rev_fast.change_end(), Some(@time.Rational(1L, 2L)))
 
   let rev_frac = trace_of(
     with_ctrl(once(Some(@time.Rational(5L, 2L)))).rev(id=id("rev")),
   )
-  @debug.assert_eq(rev_frac.change_end(), Some(@time.Rational::from_int(3)))
+  @debug.assert_eq(rev_frac.change_end(), Some(@time.Rational(5L, 2L)))
 
   // Placement shifts: late, early, early past end, and composed shifts.
   let late = slowed.placed(
@@ -1168,10 +1168,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   .control_traces(atom)[0].placed(
     @pattern.Placement(origin=@time.Rational::from_int(3)),
   )
-  @debug.assert_eq(
-    rev_frac_neg_late.change_end(),
-    Some(@time.Rational::from_int(2)),
-  )
+  @debug.assert_eq(rev_frac_neg_late.change_end(), Some(@time.Rational(3L, 2L)))
 
   let note2 = @pattern.PatternDoc::atom(
     id=id("note2"),

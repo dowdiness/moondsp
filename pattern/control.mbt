@@ -125,7 +125,7 @@ pub fn continuous(
     Opaque([]),
     Anonymous,
     "",
-    repeat_period=None,
+    repeat=Repeat::steady().varying(),
   )
 }
 
@@ -216,7 +216,7 @@ fn[A] jux_branch(
         "jux:" + signature
       },
     ),
-    repeat_period=combined.metadata.repeat_period,
+    repeat=combined.metadata.repeat,
   )
 }
 
@@ -263,10 +263,7 @@ fn[A, B] merge_control_kernel(
     Opaque(children),
     a.metadata.scope,
     merged_signature(a, b.entry_signature()),
-    repeat_period=periods_lcm([|
-      a.metadata.repeat_period,
-      b.metadata.repeat_period,
-    |]),
+    repeat=a.metadata.repeat & b.metadata.repeat,
   )
 }
 
@@ -356,10 +353,7 @@ fn[A, B] merge_at_onset_kernel(
         "onset:" + provider
       },
     ),
-    repeat_period=periods_lcm([|
-      a.metadata.repeat_period,
-      b.metadata.repeat_period,
-    |]),
+    repeat=a.metadata.repeat & b.metadata.repeat,
   )
 }
 
@@ -438,10 +432,7 @@ fn[A, B] retrigger_with_controls_kernel(
         "right:" + provider
       },
     ),
-    repeat_period=periods_lcm([|
-      source.metadata.repeat_period,
-      structure.metadata.repeat_period,
-    |]),
+    repeat=source.metadata.repeat & structure.metadata.repeat,
   )
 }
 
@@ -480,7 +471,7 @@ fn[A] map_at_onset_kernel(
         "onset:" + provider
       },
     ),
-    repeat_period=a.metadata.repeat_period,
+    repeat=a.metadata.repeat,
   )
 }
 
@@ -498,14 +489,14 @@ fn[A] merged_signature(a : Pat[A], provider : String) -> String {
 fn[A] bind_control_kernel(
   a : Pat[A],
   provider : String,
-  provider_repeat_period : Period?,
+  provider_repeat : Repeat,
   bind : (A) -> A,
 ) -> Pat[A] {
   if a.body is Silence {
     return a
   }
   let children = a.transform_children(p => {
-    bind_control_kernel(p, provider, provider_repeat_period, bind)
+    bind_control_kernel(p, provider, provider_repeat, bind)
   })
   make_pat(
     (arc, out) => {
@@ -520,10 +511,7 @@ fn[A] bind_control_kernel(
     Opaque(children),
     a.metadata.scope,
     merged_signature(a, provider),
-    repeat_period=periods_lcm([|
-      a.metadata.repeat_period,
-      provider_repeat_period,
-    |]),
+    repeat=a.metadata.repeat & provider_repeat,
   )
 }
 
@@ -560,7 +548,7 @@ pub fn controls(values : ControlMap) -> Pat[ControlMap] {
     pat.body,
     pat.metadata.scope,
     parts.join("+"),
-    repeat_period=pat.metadata.repeat_period,
+    repeat=pat.metadata.repeat,
   )
 }
 

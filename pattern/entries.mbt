@@ -15,7 +15,7 @@ fn[A] Pat::with_scope(self : Pat[A], scope : EntryScope) -> Pat[A] {
     self.body,
     scope,
     self.metadata.content,
-    repeat_period=self.metadata.repeat_period,
+    repeat=self.metadata.repeat,
   )
 }
 
@@ -91,14 +91,6 @@ fn[A] overlay_signature(pats : Array[Pat[A]]) -> String {
 }
 
 ///|
-fn period_divides_one(period : Period?) -> Bool {
-  match period {
-    Some(p) => p.cycles().numerator == 1L
-    None => false
-  }
-}
-
-///|
 pub fn[A] Pat::entry_period(self : Pat[A]) -> Period? {
   self.metadata.period
 }
@@ -115,7 +107,7 @@ pub fn[A] Pat::has_bounded_period(self : Pat[A]) -> Bool {
 /// `every(n, ...)` for `n > 1`, `degrade_by` with `0 < p < 1`, or an opaque
 /// `Pat::from_query`).
 pub fn[A] Pat::repeats_every_cycle(self : Pat[A]) -> Bool {
-  period_divides_one(self.metadata.repeat_period)
+  self.metadata.repeat.from_start() is Some(p) && p.cycles().numerator == 1L
 }
 
 ///|
@@ -183,7 +175,7 @@ fn[A] Pat::address_entries(self : Pat[A], keys : Array[String]) -> Pat[A] {
               Overlay(children.map(address)),
               Anonymous,
               pat.metadata.content,
-              repeat_period=pat.metadata.repeat_period,
+              repeat=pat.metadata.repeat,
             )
           Opaque(children) =>
             make_pat(
@@ -192,7 +184,7 @@ fn[A] Pat::address_entries(self : Pat[A], keys : Array[String]) -> Pat[A] {
               Opaque(children.map(address)),
               Anonymous,
               pat.metadata.content,
-              repeat_period=pat.metadata.repeat_period,
+              repeat=pat.metadata.repeat,
             )
           Silence => pat
         }

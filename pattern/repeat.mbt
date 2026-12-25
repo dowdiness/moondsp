@@ -1,0 +1,132 @@
+///|
+/// When the last one-shot change has finished. The cases are in time order.
+#derive(Eq, Compare, Debug)
+pub enum Settling {
+  /// Nothing changes only once.
+  Already
+  At(@time.Rational)
+  Never
+}
+
+///|
+/// How values continue after every one-shot change has finished.
+#derive(Eq, Debug)
+pub enum Continuation {
+  Steady
+  Repeats(Period)
+  Varies
+}
+
+///|
+/// From `settles` on, values continue as `then` says.
+#derive(Eq, Debug)
+pub struct Repeat {
+  settles : Settling
+  then : Continuation
+}
+
+///|
+/// Finite unless the time is unknown or past what a `Rational` holds.
+fn Settling::from(
+  at : () -> @time.Rational raise @time.RationalError,
+) -> Settling {
+  At(at()) catch {
+    _ => Never
+  }
+}
+
+///|
+fn Continuation::of(period : Period?) -> Continuation {
+  period.map_or(Varies, p => Repeats(p))
+}
+
+///|
+/// What two things sounding together do: a commutative monoid whose identity
+/// is `Repeat::steady()`.
+impl BitAnd for Repeat with fn land(a : Repeat, b : Repeat) -> Repeat {
+  {
+    settles: @cmp.maximum(a.settles, b.settles),
+    then: match (a.then, b.then) {
+      (Varies, _) | (_, Varies) => Varies
+      (Steady, x) | (x, Steady) => x
+      (Repeats(p), Repeats(q)) => Continuation::of(p.lcm(q))
+    },
+  }
+}
+
+///|
+fn Repeat::steady() -> Repeat {
+  { settles: Already, then: Steady, }
+}
+
+///|
+fn Repeat::every(period : Period) -> Repeat {
+  { settles: Already, then: Repeats(period), }
+}
+
+///|
+fn Repeat::varying(self : Repeat) -> Repeat {
+  { ..self, then: Varies, }
+}
+
+///|
+fn Repeat::all(parts : Iter[Repeat]) -> Repeat {
+  parts.fold(init=Repeat::steady(), (a, b) => a & b)
+}
+
+///|
+fn Repeat::has_once(self : Repeat) -> Bool {
+  self.settles > Already
+}
+
+///|
+/// A period past `MAX_PERIOD` counts as none.
+fn Repeat::bounded(self : Repeat) -> Repeat {
+  guard self.then is Repeats(period) else { return self }
+  { ..self, then: Continuation::of(bounded_period(period)), }
+}
+
+///|
+/// The period when it holds from the first cycle.
+fn Repeat::from_start(self : Repeat) -> Period? {
+  match self {
+    { settles: At(end), .. } if end.is_positive() => None
+    { settles: Already | At(_), then: Repeats(p), } => Some(p)
+    { settles: Already | At(_), then: Steady, } => Some(Period::one())
+    { settles: Never, .. } | { then: Varies, .. } => None
+  }
+}
+
+///|
+fn Repeat::entered(self : Repeat, entry : @time.Rational) -> Repeat {
+  guard self.settles is At(end) else { return self }
+  { ..self, settles: Settling::from(() => end.add_checked(entry)), }
+}
+
+///|
+/// A one-shot reads its age, which only an affine map scales. Everything else
+/// reads its position, which every map moves.
+fn TimeMap::repeat(self : TimeMap, inner : Repeat) -> Repeat {
+  let settles = match (self, inner.settles) {
+    (Affine(at), At(end)) =>
+      Settling::from(() => {
+        end.div_checked(at.rate.factor).add_checked(at.origin)
+      })
+    (_, settles) => settles
+  }
+  let then = match (self, inner.then) {
+    (Slots(_), Steady) => Repeats(Period::one())
+    (_, Steady) => Steady
+    (LoopCycles(_), _) => Continuation::of(self.period(None))
+    (ScrambleSlots(scramble), Repeats(_)) if !scramble.is_identity() => Varies
+    (_, Repeats(p)) => Continuation::of(self.period(Some(p)))
+    (_, Varies) => Varies
+  }
+  { settles, then, }
+}
+
+///|
+/// How the events and the controls they carry go on, from the pattern's start.
+pub fn[A, O] PatternSnapshot::repeat(self : PatternSnapshot[A, O]) -> Repeat {
+  self.compiled.pat.metadata.repeat
+}
