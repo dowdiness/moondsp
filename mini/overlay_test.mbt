@@ -1,8 +1,17 @@
 ///|
 fn overlay_event_signatures(
-  events : Array[@pattern.Event[@score.ScoreEvent]],
-) -> Array[(@time.Span?, @time.Span, Map[@control.Control, Double])] {
+  events : Array[@score.EvaluatedEvent],
+) -> Array[(@time.Span, @time.Span, Map[@control.Control, Double])] {
   events.map(event => (event.whole, event.part, event.value.controls.entries()))
+}
+
+///|
+fn snapshot_event_signatures(
+  events : Array[@pattern.Event[@score.ScoreEvent]],
+) -> Array[(@time.Span, @time.Span, Map[@control.Control, Double])] {
+  events.map(event => {
+    (event.whole.unwrap(), event.part, event.value.controls.entries())
+  })
 }
 
 ///|
@@ -102,8 +111,8 @@ test "parentheses preserve document events and source paths" {
     "stack(s(\"bd\").gain(0.25), s(\"sd\").pan(-0.5))",
   )
   @debug.assert_eq(
-    overlay_event_signatures(actual.pat().query(arc)),
-    overlay_event_signatures(expected.pat().query(arc)),
+    snapshot_event_signatures(actual.pat().query(arc)),
+    snapshot_event_signatures(expected.pat().query(arc)),
   )
   @debug.assert_eq(
     actual.query(arc).map(event => event.pattern_nodes()),
@@ -180,8 +189,8 @@ test "implicit newline overlay matches dollar stack, plus, and explicit stack" {
     ] {
     let actual = overlay_draft_snapshot(source)
     @debug.assert_eq(
-      overlay_event_signatures(actual.pat().query(arc)),
-      overlay_event_signatures(expected.pat().query(arc)),
+      snapshot_event_signatures(actual.pat().query(arc)),
+      snapshot_event_signatures(expected.pat().query(arc)),
     )
     @debug.assert_eq(
       actual.query(arc).map(event => event.pattern_nodes()),
@@ -214,7 +223,7 @@ test "implicit newline overlay preserves multiline chains, multiline plus, comme
   let draft = @mini.Draft(source)
   let events = draft_snapshot(draft).query(draft_arc())
   @debug.assert_eq(
-    overlay_event_signatures(events.map(e => e.event())),
+    snapshot_event_signatures(events.map(e => e.event())),
     overlay_event_signatures(explicit.events()),
   )
 }
@@ -231,7 +240,7 @@ test "mixed dollar and bare top-level layers work in both orders" {
     let draft = @mini.Draft(source)
     let events = draft_snapshot(draft).query(draft_arc())
     @debug.assert_eq(
-      overlay_event_signatures(events.map(e => e.event())),
+      snapshot_event_signatures(events.map(e => e.event())),
       overlay_event_signatures(explicit.events()),
     )
   }
@@ -251,7 +260,7 @@ test "let and bpm declarations compose with implicit newline layers" {
   let events = draft_snapshot(draft).query(draft_arc())
   let explicit = @mini.parse("stack(s(\"bd\"), s(\"hh\").fast(2))")
   @debug.assert_eq(
-    overlay_event_signatures(events.map(e => e.event())),
+    snapshot_event_signatures(events.map(e => e.event())),
     overlay_event_signatures(explicit.events()),
   )
 }

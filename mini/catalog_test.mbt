@@ -116,7 +116,7 @@ test "song bindings and section notation share the text input catalog" {
   for input in [@mini.PlaybackInput::text(text, catalog~), decoded] {
     guard input.lower() is Song(song, _) else { fail("expected a song") }
     inspect(
-      sound_names(snapshot_song_events(song, cycle_span(0, 1))),
+      snapshot_sound_names(snapshot_song_events(song, cycle_span(0, 1))),
       content="rain_1:53 rain_1:69",
     )
   }
@@ -174,8 +174,7 @@ test "waveform requirements agree with attacks over two complete cycles" {
         }
         let expected : Set[String] = Set([])
         for event in @mini.parse(source).events(during=arc) {
-          if event.whole is Some(whole) &&
-            event.part.contains(whole.start) &&
+          if event.part.contains(event.whole.start) &&
             event.value.note.sound.kind is Sample {
             expected.insert(event.value.note.sound.name())
           }
@@ -261,7 +260,11 @@ test "s plays an instrument at its root pitch, as the note form does" {
       ),
     ] {
     let query = (text : String) => {
-      @mini.parse(text, catalog~).snapshot().pat().query(cycle_span(0, 4))
+      @mini.parse(text, catalog~)
+      .expr()
+      .to_snapshot()
+      .pat()
+      .query(cycle_span(0, 4))
     }
     let written = query(case.0)
     let expected = query(case.1)
@@ -285,7 +288,11 @@ test "a dropped hit is dropped wherever the score is read" {
   let catalog = host_catalog()
   let text = "s(\"tick?*8\")"
   let span = cycle_span(0, 4)
-  let parsed = @mini.parse(text, catalog~).snapshot().pat().query(span)
+  let parsed = @mini.parse(text, catalog~)
+    .expr()
+    .to_snapshot()
+    .pat()
+    .query(span)
   assert_true(parsed.length() > 0 && parsed.length() < 32)
   guard @mini.Draft(text, catalog~).prepare_playback() is Ok(input) else {
     fail("should play")
@@ -304,7 +311,7 @@ test "song sections play an instrument by name" {
   guard @mini.PlaybackInput::text(text, catalog~).lower() is Song(song, _) else {
     fail("expected a song")
   }
-  let names = sound_names(snapshot_song_events(song, cycle_span(0, 1)))
+  let names = snapshot_sound_names(snapshot_song_events(song, cycle_span(0, 1)))
   assert_eq(names.split(" ").filter(n => n == "tick:60").count(), 2)
 }
 

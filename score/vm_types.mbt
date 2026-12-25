@@ -447,6 +447,7 @@ pub fn SignalBus::sample_at(
 
 ///|
 /// Reference provenance entry recorded for `PatternExprKind::Reference`.
+#derive(Eq, Debug)
 pub struct ReferenceAnchor {
   node_id : @identity.PatternNodeId
   label : String?
@@ -774,6 +775,7 @@ pub fn BufferedEvent::reference(
 
 ///|
 /// Materialized event returned by `BufferedEvent::to_event` / `ScoreVM::events`.
+#derive(Eq, Debug)
 pub struct EvaluatedEvent {
   whole : @time.Span
   part : @time.Span

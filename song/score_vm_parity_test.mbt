@@ -22,7 +22,7 @@ fn query_song_reference(
   during : @time.Span,
   repeat~ : Bool = false,
 ) -> Array[String] raise {
-  let entries = song.entries_from(@score.Pattern::snapshot)
+  let entries = song.entries_from(p => try! p.expr().to_snapshot())
   let duration = song.duration()
   let first_pass = if repeat { (during.start / duration).floor() } else { 0L }
   let last_pass = if repeat { (during.end / duration).floor() } else { 0L }
@@ -62,35 +62,13 @@ fn query_song_reference(
 }
 
 ///|
-fn compile_song_for_vm(
-  song : @song.Song[@score.Pattern],
-  repeat~ : Bool = false,
-) -> @score.ScoreProgram raise {
-  let sections : Array[@score.SongSection] = []
-  for occurrence in song.occurrences() {
-    let section = occurrence.section()
-    for layer in section.layers() {
-      sections.push(
-        @score.SongSection(
-          start=occurrence.start(),
-          end=occurrence.end(),
-          rate=section.rate(),
-          pattern=layer.content(),
-        ),
-      )
-    }
-  }
-  @score.ScoreProgram::compile_song(sections, duration=song.duration(), repeat~)
-}
-
-///|
 fn assert_song_vm_parity(
   song : @song.Song[@score.Pattern],
   during : @time.Span,
   repeat~ : Bool = false,
 ) -> Unit raise {
   let expected = query_song_reference(song, during, repeat~)
-  let program = compile_song_for_vm(song, repeat~)
+  let program = if repeat { song.repeat().compile() } else { song.compile() }
   let actual = @score.ScoreVM()
     .events(program, during~)
     .map(ev => canonical_song_event_row(ev.whole, ev.part, ev.value))

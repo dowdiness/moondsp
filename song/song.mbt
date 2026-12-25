@@ -195,6 +195,77 @@ pub fn[C] Song::repeat(self : Song[C]) -> RepeatingSong[C] {
 }
 
 ///|
+fn compile_song_program(
+  song : Song[@score.Pattern],
+  repeat~ : Bool,
+) -> @score.ScoreProgram raise @score.VmCompileError {
+  let sections : Array[@score.SongSection] = []
+  for occurrence in song.occurrences {
+    let section = occurrence.section
+    let rate = section.rate
+    for layer in section.layers {
+      sections.push(
+        @score.SongSection(
+          start=occurrence.span.start,
+          end=occurrence.span.end,
+          rate~,
+          pattern=layer.content,
+        ),
+      )
+    }
+  }
+  @score.ScoreProgram::compile_song(sections, duration=song.duration, repeat~)
+}
+
+///|
+/// Compile this song arrangement into a single flat `ScoreProgram` for `ScoreVM`.
+pub fn Song::compile(
+  self : Song[@score.Pattern],
+) -> @score.ScoreProgram raise @score.VmCompileError {
+  compile_song_program(self, repeat=false)
+}
+
+///|
+/// Compile this repeating song arrangement into a single flat `ScoreProgram` for `ScoreVM`.
+pub fn RepeatingSong::compile(
+  self : RepeatingSong[@score.Pattern],
+) -> @score.ScoreProgram raise @score.VmCompileError {
+  let RepeatingSong(song) = self
+  compile_song_program(song, repeat=true)
+}
+
+///|
+/// Read the full song, or a chosen span, with each control sampled at the
+/// event's onset. For repeated queries, compile once with `Song::compile()`
+/// and reuse a `ScoreVM`.
+pub fn Song::events(
+  self : Song[@score.Pattern],
+  during? : @time.Span,
+) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError {
+  let span = during.unwrap_or(
+    @time.Span(@time.Rational::from_int(0), self.duration),
+  )
+  let program = self.compile() catch { err => raise Compile(err) }
+  @score.ScoreVM().events(program, during=span) catch {
+    err => raise Query(err)
+  }
+}
+
+///|
+/// Read events from this repeating song over `during`, with each control
+/// sampled at the event's onset. For repeated queries, compile once with
+/// `RepeatingSong::compile()` and reuse a `ScoreVM`.
+pub fn RepeatingSong::events(
+  self : RepeatingSong[@score.Pattern],
+  during~ : @time.Span,
+) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError {
+  let program = self.compile() catch { err => raise Compile(err) }
+  @score.ScoreVM().events(program, during~) catch {
+    err => raise Query(err)
+  }
+}
+
+///|
 /// The occurrences in the order their parts were written.
 pub fn[C] Song::occurrences(self : Song[C]) -> ArrayView[SectionOccurrence[C]] {
   self.occurrences[:]

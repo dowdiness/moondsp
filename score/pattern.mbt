@@ -334,6 +334,7 @@ pub impl Hash for PatternExpr with fn hash_combine(self, hasher) {
 /// at construction so all three IDs share the same source epoch.
 #internal(score_compilation)
 #valtype
+#derive(Eq, Debug)
 pub struct ReferenceBinding {
   priv definition_id : @identity.DefinitionId
   priv reference : @identity.ReferenceId
@@ -449,40 +450,21 @@ pub fn SourceAnchors::signal_for(
 }
 
 ///|
-/// A playable phrase. Its layers keep their own periods and changing controls.
+/// A playable phrase. Pure immutable value backed by `PatternExpr`.
 struct Pattern {
   expr : PatternExpr
-  mut snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit]?
 }
 
 ///|
 /// Build a playable pattern from a lowered `PatternExpr`.
 #internal(score_compilation)
 pub fn Pattern::from_expr(expr : PatternExpr) -> Pattern {
-  { expr, snapshot: None, }
+  { expr, }
 }
 
 ///|
 fn Pattern::from_kind(kind : PatternExprKind) -> Pattern {
   Pattern::from_expr(PatternExpr(kind))
-}
-
-///|
-/// Inspect individual layers and their control signals.
-pub fn Pattern::snapshot(
-  self : Pattern,
-) -> @pattern.PatternSnapshot[ScoreEvent, Unit] {
-  if self.snapshot is Some(cached) {
-    return cached
-  }
-  let snap = self.expr.to_snapshot() catch {
-    err =>
-      abort(
-        "PatternExpr::to_snapshot failed on valid Pattern: \{@debug.to_string(err)}",
-      )
-  }
-  self.snapshot = Some(snap)
-  snap
 }
 
 ///|
@@ -499,13 +481,25 @@ let first_cycle : @time.Span = @time.Span(
 )
 
 ///|
+/// Error raised when compiling or querying a score via `events()`.
+#derive(Eq, Debug)
+pub(all) suberror ScoreQueryError {
+  Compile(VmCompileError)
+  Query(VmQueryError)
+}
+
+///|
 /// Read the first cycle, or a chosen span, with each control sampled
-/// at the event's onset. The pattern and its changing signals stay intact.
+/// at the event's onset. For repeated queries over the same pattern,
+/// compile once with `Pattern::compile()` and reuse a `ScoreVM`.
 pub fn Pattern::events(
   self : Pattern,
   during~ : @time.Span = first_cycle,
-) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError {
-  self.snapshot().pat().query(during)
+) -> Array[EvaluatedEvent] raise ScoreQueryError {
+  let program = self.compile() catch { err => raise Compile(err) }
+  ScoreVM().events(program, during~) catch {
+    err => raise Query(err)
+  }
 }
 
 ///|

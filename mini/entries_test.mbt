@@ -16,8 +16,8 @@ test "section names and the main layer have the same identity in either notation
 test "adding layers preserves addresses and only numbers repeated entries" {
   let lead = @mini.parse("let lead = note(\"60\").slow(3); lead")
   let beat = @score.sound("bd")
-  fn addresses(music : @score.Pattern) -> Array[String] {
-    music.snapshot().pat().entries().map(entry => entry.entry_key())
+  fn addresses(music : @score.Pattern) -> Array[String] raise {
+    music.expr().to_snapshot().pat().entries().map(entry => entry.entry_key())
   }
   let lead_key = addresses(lead)[0]
   assert_eq(addresses(@score.stack([])), [])
@@ -36,7 +36,7 @@ test "adding layers preserves addresses and only numbers repeated entries" {
   assert_eq(keys, addresses(layers.reverse()))
   assert_eq(
     keys,
-    layers.snapshot().entries().map(entry => entry.pat().entry_key()),
+    layers.expr().to_snapshot().entries().map(entry => entry.pat().entry_key()),
   )
 }
 
@@ -45,13 +45,15 @@ test "named entry identities survive reordering and unchanged material stays unc
   let a = @mini.parse(
       "let a = note(\"60\").slow(3); let b = note(\"72\").slow(4); stack(a,b)",
     )
-    .snapshot()
+    .expr()
+    .to_snapshot()
     .pat()
     .entries()
   let b = @mini.parse(
       "let a = note(\"60\").slow(3); let b = note(\"74\").slow(4); stack(b,a)",
     )
-    .snapshot()
+    .expr()
+    .to_snapshot()
     .pat()
     .entries()
   assert_eq(a[0].entry_key(), b[1].entry_key())
@@ -71,7 +73,8 @@ test "named entry identities survive reordering and unchanged material stays unc
 ///|
 test "silent, filtered and transformed materials retain their entry period" {
   let pat = @mini.parse("note(\"60\").slow(8).degradeBy(1).gain(0.2)")
-    .snapshot()
+    .expr()
+    .to_snapshot()
     .pat()
   assert_true(
     pat.entry_period().map(p => p.cycles()) == Some(@time.Rational::from_int(8)),
@@ -81,10 +84,12 @@ test "silent, filtered and transformed materials retain their entry period" {
     pat.entry_period().map(p => p.cycles()),
   )
   let a = @mini.parse("stack(note(\"60\"),note(\"72\")).jux(rev())")
-    .snapshot()
+    .expr()
+    .to_snapshot()
     .pat()
   let b = @mini.parse("stack(note(\"61\"),note(\"72\")).jux(rev())")
-    .snapshot()
+    .expr()
+    .to_snapshot()
     .pat()
   assert_eq(a.entries().length(), 1)
   assert_false(a.same_content(b))
@@ -101,9 +106,9 @@ test "compiled transforms keep stable identities and distinguish their parameter
   ]
   for (first, second) in pairs {
     let text = "stack(note(\"60\"), note(\"72\"))"
-    let a = @mini.parse(text + first).snapshot().pat()
-    let same = @mini.parse(text + first).snapshot().pat()
-    let changed = @mini.parse(text + second).snapshot().pat()
+    let a = @mini.parse(text + first).expr().to_snapshot().pat()
+    let same = @mini.parse(text + first).expr().to_snapshot().pat()
+    let changed = @mini.parse(text + second).expr().to_snapshot().pat()
     assert_true(a.same_content(same))
     assert_false(a.same_content(changed))
   }
@@ -112,9 +117,10 @@ test "compiled transforms keep stable identities and distinguish their parameter
 ///|
 test "envelope seconds change content without stretching the source period" {
   let text = "note(\"60 64\").slow(3)"
-  let base = @mini.parse(text).snapshot().pat()
+  let base = @mini.parse(text).expr().to_snapshot().pat()
   let shaped = @mini.parse(text + ".attack(2).hold(3).release(8)")
-    .snapshot()
+    .expr()
+    .to_snapshot()
     .pat()
   assert_true(
     base.entry_period().map(p => p.cycles()) ==
@@ -152,7 +158,9 @@ test "song section entries keep their binding addresses across reordering" {
       body +
       "),part(\"p\",\"s\"))",
     )
-    song.entries_from(@score.Pattern::snapshot).map(e => e.body().entry_key())
+    song
+    .entries_from(p => try! p.expr().to_snapshot())
+    .map(e => e.body().entry_key())
   }
 
   let forward = keys("stack(a,b)")
@@ -194,7 +202,7 @@ test "a transformed silent layer leaves its stacked sibling playing" {
       let phrase = @mini.parse(
         "stack(s(\"~\")" + c.silent_transform + ", " + c.sibling + ")",
       )
-      let snapshot = phrase.snapshot()
+      let snapshot = phrase.expr().to_snapshot()
       let entries = snapshot.pat().entries()
       let per_entry = Array::makei(entries.length(), index => {
         snapshot.entry(index).unwrap().query(arc).length()

@@ -7,6 +7,9 @@ import {
   "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/time",
-  "moonbitlang/core/debug",
   "moonbitlang/core/math",
 }
+
+import {
+  "moonbitlang/core/debug",
+} for "test"

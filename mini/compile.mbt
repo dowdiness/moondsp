@@ -173,7 +173,5 @@ pub fn ScoreInfo::repeat(self : ScoreInfo) -> @pattern.Repeat? {
     sources.roots.get(None) is Some(root) else {
     return None
   }
-  Some(root.to_snapshot().repeat()) catch {
-    _ => None
-  }
+  Some(root.repeat())
 }
