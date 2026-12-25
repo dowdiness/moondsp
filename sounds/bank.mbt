@@ -1,6 +1,6 @@
 ///|
 fn ping_length(rate : Double) -> Int32 {
-  (rate * @sample_bank.PING_SECONDS).round().to_int()
+  @sample_bank.frames(@sample_bank.PING_SECONDS, rate)
 }
 
 ///|
@@ -14,7 +14,7 @@ fn ping_at(i : Int32, rate : Double) -> Float {
 
 ///|
 fn burst_length(rate : Double) -> Int32 {
-  (rate * @sample_bank.BURST_SECONDS).round().to_int()
+  @sample_bank.frames(@sample_bank.BURST_SECONDS, rate)
 }
 
 ///|

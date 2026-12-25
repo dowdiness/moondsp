@@ -30,7 +30,7 @@ fn pool_templates() -> Array[@graph.Patch[@control.Control]] raise {
         p.param(@control.Control::Note, default=220.0, unit=MidiToHz),
         waveform=Saw,
       )
-      let filter = osc.biquad(
+      let filter = osc.filter(
         mode=LowPass,
         cutoff_hz=p.bind(LowpassCutoff, default=3000.0),
         q=0.9,
@@ -49,7 +49,7 @@ fn pool_templates() -> Array[@graph.Patch[@control.Control]] raise {
         p.param(@control.Control::Note, default=220.0, unit=MidiToHz),
         waveform=Square,
       )
-      let filter = osc.biquad(mode=LowPass, cutoff_hz=3000.0, q=0.9)
+      let filter = osc.filter(mode=LowPass, cutoff_hz=3000.0, q=0.9)
       let env = p.adsr(
         attack=0.0005,
         decay=0.001,
@@ -64,7 +64,7 @@ fn pool_templates() -> Array[@graph.Patch[@control.Control]] raise {
         p.param(@control.Control::Note, default=220.0, unit=MidiToHz),
         waveform=Saw,
       )
-      let filter = osc.biquad(
+      let filter = osc.filter(
         mode=LowPass,
         cutoff_hz=p.bind(LowpassCutoff, default=3000.0, scale=0.5),
         q=0.9,
@@ -511,7 +511,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       p.param(Note, default=220.0, unit=MidiToHz),
       waveform=Saw,
     )
-    let filter = osc.biquad(mode=LowPass, cutoff_hz=3000.0, q=0.9)
+    let filter = osc.filter(mode=LowPass, cutoff_hz=3000.0, q=0.9)
     let env = p.adsr(
       attack=0.0005,
       decay=0.001,
@@ -655,7 +655,7 @@ fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
       p.param(Note, default=220.0, unit=MidiToHz),
       waveform=Saw,
     )
-    let filter = osc.biquad(mode=LowPass, cutoff_hz=3000.0, q=0.9)
+    let filter = osc.filter(mode=LowPass, cutoff_hz=3000.0, q=0.9)
     let env = p.adsr(
       attack=0.0005,
       decay=0.001,

@@ -15,6 +15,21 @@ test "prewarp_cutoff_gain matches math::tan across audible cutoffs" {
 }
 
 ///|
+/// A double from all of `bits`' patterns, or one of `edges`, by `pick`.
+fn filter_case_value(
+  bits : UInt64,
+  pick : UInt64,
+  edges : FixedArray[Double],
+) -> Double {
+  let index = (pick % (edges.length() + 1).to_uint64()).to_int()
+  if index == edges.length() {
+    bits.reinterpret_as_double().abs()
+  } else {
+    edges[index]
+  }
+}
+
+///|
 fn svf_coefficients_are_finite(bits : Array[UInt64]) -> Bool {
   let at = (index : Int32) => {
     if index < bits.length() {
@@ -24,22 +39,24 @@ fn svf_coefficients_are_finite(bits : Array[UInt64]) -> Bool {
     }
   }
   let pick = at(3)
-  let hz = biquad_case_value(at(0), pick, [48000.0, 1.0, 1.0e308])
+  let hz = filter_case_value(at(0), pick, [48000.0, 1.0, 1.0e308])
   let rate = SampleRate(hz) catch { _ => return true }
-  let cutoff_hz = biquad_case_value(at(1), pick >> 4, [
-    hz * 0.4999999999999999,
+  let cutoff_hz = filter_case_value(at(1), pick >> 4, [
+    hz * 0.49,
     5.0e-324,
     hz * 0.25,
   ])
   let cutoff = CutoffFrequency::hz(cutoff_hz, rate) catch { _ => return true }
-  let q_value = biquad_case_value(at(2), pick >> 8, [
-    5.0e-324, 1.0e-308, 1.0e-10, 0.707, 10.0, 1.7976931348623157e308,
+  let q_value = filter_case_value(at(2), pick >> 8, [
+    5.0e-324, 0.0001, 0.001, 0.707, 10.0, 1.7976931348623157e308,
   ])
   let q = QFactor(q_value) catch { _ => return true }
-  let svf = Svf(cutoff~, q~)
+  let svf = Svf(q~)
+  svf.set_cutoff(cutoff)
   svf.warp.is_finite() &&
   svf.damping.is_finite() &&
   svf.a1.is_finite() &&
+  svf.a1 > 0.0 &&
   svf.a2.is_finite() &&
   svf.a3.is_finite()
 }
@@ -47,4 +64,19 @@ fn svf_coefficients_are_finite(bits : Array[UInt64]) -> Bool {
 ///|
 test "prop: every accepted sample rate, cutoff, and Q gives finite Svf coefficients" {
   @qc.quick_check_fn(svf_coefficients_are_finite, max_success=5000)
+}
+
+///|
+test "a filter left in silence comes to exact zeros, not denormals" {
+  let cutoff = CutoffFrequency::nearest_hz(4800.0, SampleRate(48000.0))
+  let svf = Svf(q=QFactor(0.707))
+  ignore(svf.tick(1.0, cutoff~))
+  for _ in 0..<2000 {
+    ignore(svf.tick(0.0, cutoff~))
+    for state in [svf.band_state, svf.low_state] {
+      assert_true(state == 0.0 || state.abs() >= DENORMAL_FLUSH_THRESHOLD)
+    }
+  }
+  assert_eq(svf.band_state, 0.0)
+  assert_eq(svf.low_state, 0.0)
 }

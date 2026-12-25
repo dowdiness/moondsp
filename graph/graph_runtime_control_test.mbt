@@ -315,7 +315,7 @@ fn filtered_unit(stereo : Bool) -> @graph.PatchRuntime[Ctl] raise {
       .constant(UNIT_SAMPLE)
       .pan(0.5)
       .lowpass(
-        cutoff_hz=p.bind(Ctl::Param("filter", Cutoff), default=LOWPASS_CUTOFF),
+        cutoff_hz=p.bind(Ctl::Param("filter", Value), default=LOWPASS_CUTOFF),
         q=p.bind(Ctl::Param("filter", Q), default=LOWPASS_Q),
       )
       .mixdown()
@@ -325,7 +325,7 @@ fn filtered_unit(stereo : Bool) -> @graph.PatchRuntime[Ctl] raise {
       p
       .constant(UNIT_SAMPLE)
       .lowpass(
-        cutoff_hz=p.bind(Ctl::Param("filter", Cutoff), default=LOWPASS_CUTOFF),
+        cutoff_hz=p.bind(Ctl::Param("filter", Value), default=LOWPASS_CUTOFF),
         q=p.bind(Ctl::Param("filter", Q), default=LOWPASS_Q),
       )
     })
@@ -357,7 +357,7 @@ test "prop: a reset filter graph plays as a fresh compile after any writes" {
         match kind % 3U {
           0U =>
             ignore(
-              played.set(Ctl::Param("filter", @graph.NodeParam::Cutoff), value),
+              played.set(Ctl::Param("filter", @graph.NodeParam::Value), value),
             )
           1U =>
             ignore(played.set(Ctl::Param("filter", @graph.NodeParam::Q), value))

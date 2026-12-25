@@ -1,114 +1,73 @@
 ///|
-/// Supported biquad response shapes for the Phase 1 filter primitive.
+/// Which part of the sound an `Svf` lets through. A band-pass is 1 at its cutoff,
+/// whatever the resonance.
 #derive(Eq)
-pub(all) enum BiquadMode {
+pub(all) enum FilterMode {
   LowPass
   HighPass
   BandPass
 }
 
 ///|
-/// Stateful biquad filter using Direct Form II Transposed processing.
-pub struct Biquad {
-  priv mut mode : BiquadMode
-  priv mut cutoff : CutoffFrequency
-  priv mut q : QFactor
-  priv mut b0 : Double
-  priv mut b1 : Double
-  priv mut b2 : Double
-  priv mut a1 : Double
-  priv mut a2 : Double
-  priv mut z1 : Double
-  priv mut z2 : Double
-}
-
-///|
-/// Create a configured biquad filter with zeroed delay state.
-pub fn Biquad::Biquad(
-  mode~ : BiquadMode,
-  cutoff~ : CutoffFrequency,
-  q~ : QFactor,
-) -> Biquad {
-  let filter = {
-    mode,
-    cutoff,
-    q,
-    b0: 0.0,
-    b1: 0.0,
-    b2: 0.0,
-    a1: 0.0,
-    a2: 0.0,
-    z1: 0.0,
-    z2: 0.0,
-  }
-  filter.recompute_coefficients()
-  filter
-}
-
-///|
-/// Clear the filter delay state without changing the current coefficients.
-pub fn Biquad::reset(self : Biquad) -> Unit {
-  self.z1 = 0.0
-  self.z2 = 0.0
-}
-
-///|
-/// Copy the filter delay state while retaining destination coefficients.
-pub fn Biquad::copy_state_from(self : Biquad, source : Biquad) -> Unit {
-  self.z1 = source.z1
-  self.z2 = source.z2
-}
-
-///|
-/// A biquad cutoff frequency at a sample rate: above 0 and below the
-/// Nyquist frequency, held as cycles per sample.
+/// A filter cutoff frequency at a sample rate, held as cycles per sample, at
+/// most `MAX_CUTOFF_TURNS`.
 #valtype
 pub struct CutoffFrequency {
-  priv turns : Double
+  priv turns : Float
 }
 
 ///|
+/// The highest cutoff, as a fraction of the sample rate: so far below the
+/// Nyquist frequency that `tan(pi * turns)` is accurate in `Float`.
+const MAX_CUTOFF_TURNS : Float = 0.49
+
+///|
+/// The lowest cutoff, in Hz, that a signal gives. At 0 a filter would hold its
+/// state for ever, and a voice with it.
+const MIN_SIGNAL_CUTOFF_HZ : Float = 10.0
+
+///|
+/// The cutoff at `hz`, above 0 and at most 0.49 of the sample rate.
 pub fn CutoffFrequency::hz(
   hz : Double,
   sample_rate : SampleRate,
 ) -> CutoffFrequency raise DspValueError {
-  guard CutoffFrequency::is_valid(hz, sample_rate) else {
+  let turns = Float::from_double(hz / sample_rate.hz())
+  guard turns > 0.0 && turns <= MAX_CUTOFF_TURNS else {
     raise InvalidCutoffFrequency(hz)
   }
-  { turns: hz / sample_rate.hz(), }
+  { turns, }
 }
 
 ///|
-/// `CutoffFrequency::hz(hz, sample_rate)` for `hz` known to be in range,
-/// without raising; aborts otherwise.
-pub fn CutoffFrequency::assume_valid_hz(
-  hz : Double,
+/// The nearest cutoff to `hz` from 10 Hz to 0.49 of the sample rate, for one
+/// that a signal gives every sample. NaN gives the lowest.
+pub fn CutoffFrequency::nearest_hz(
+  hz : Float,
   sample_rate : SampleRate,
 ) -> CutoffFrequency {
-  guard CutoffFrequency::is_valid(hz, sample_rate) else {
-    abort("not a cutoff frequency")
-  }
-  { turns: hz / sample_rate.hz(), }
+  let hz = if hz > MIN_SIGNAL_CUTOFF_HZ { hz } else { MIN_SIGNAL_CUTOFF_HZ }
+  let turns = Float::from_double(hz.to_double() / sample_rate.hz())
+  { turns: if turns < MAX_CUTOFF_TURNS { turns } else { MAX_CUTOFF_TURNS }, }
 }
 
 ///|
-/// Whether `CutoffFrequency::hz(hz, sample_rate)` accepts `hz`.
-pub fn CutoffFrequency::is_valid(hz : Double, sample_rate : SampleRate) -> Bool {
-  hz > 0.0 && hz < sample_rate.hz() * 0.5
-}
+/// The least resonance: so little that a lower one sounds the same, and far
+/// from where `Float` could no longer hold what a filter computes with it.
+const MIN_Q : Double = 0.0001
 
 ///|
-/// A biquad resonance: finite and above 0, with a finite reciprocal, so
-/// every coefficient `Biquad::configure` derives from it is finite.
+/// A filter resonance: finite and at least 0.0001. It is held as its
+/// reciprocal, the damping.
 #valtype
 pub struct QFactor {
-  priv q : Double
+  priv damping : Float
 }
 
 ///|
 pub fn QFactor::QFactor(q : Double) -> QFactor raise DspValueError {
   guard QFactor::is_valid(q) else { raise InvalidQFactor(q) }
-  { q, }
+  { damping: Float::from_double(1.0 / q), }
 }
 
 ///|
@@ -116,117 +75,11 @@ pub fn QFactor::QFactor(q : Double) -> QFactor raise DspValueError {
 /// otherwise.
 pub fn QFactor::assume_valid(q : Double) -> QFactor {
   guard QFactor::is_valid(q) else { abort("not a Q factor") }
-  { q, }
+  { damping: Float::from_double(1.0 / q), }
 }
 
 ///|
 /// Whether `QFactor(q)` accepts `q`.
 pub fn QFactor::is_valid(q : Double) -> Bool {
-  is_finite_positive(q) && is_finite(1.0 / q)
-}
-
-///|
-fn Biquad::recompute_coefficients(self : Biquad) -> Unit {
-  // The cutoff is below Nyquist, so w0 < π.
-  let w0 = 2.0 * @math.PI * self.cutoff.turns
-  let cos_w0 = @trig.cos(w0)
-  let alpha = @trig.sin(w0) / (2.0 * self.q.q)
-  let a0 = 1.0 + alpha
-
-  let (b0, b1, b2) = match self.mode {
-    LowPass => {
-      let half = (1.0 - cos_w0) * 0.5
-      (half, 1.0 - cos_w0, half)
-    }
-    HighPass => {
-      let half = (1.0 + cos_w0) * 0.5
-      (half, -(1.0 + cos_w0), half)
-    }
-    BandPass => (alpha, 0.0, -alpha)
-  }
-  let a1 = -2.0 * cos_w0
-  let a2 = 1.0 - alpha
-  let inv_a0 = 1.0 / a0
-
-  self.b0 = b0 * inv_a0
-  self.b1 = b1 * inv_a0
-  self.b2 = b2 * inv_a0
-  self.a1 = a1 * inv_a0
-  self.a2 = a2 * inv_a0
-}
-
-///|
-/// Update response mode, cutoff, and resonance together, recomputing
-/// coefficients once.
-pub fn Biquad::configure(
-  self : Biquad,
-  mode~ : BiquadMode,
-  cutoff~ : CutoffFrequency,
-  q~ : QFactor,
-) -> Unit {
-  if self.mode == mode && self.cutoff.turns == cutoff.turns && self.q.q == q.q {
-    return
-  }
-  self.mode = mode
-  self.cutoff = cutoff
-  self.q = q
-  self.recompute_coefficients()
-}
-
-///|
-/// Update the filter response mode, preserving cutoff, resonance, and delay
-/// state.
-pub fn Biquad::set_mode(self : Biquad, mode : BiquadMode) -> Unit {
-  if self.mode == mode {
-    return
-  }
-  self.mode = mode
-  self.recompute_coefficients()
-}
-
-///|
-/// Update the filter cutoff frequency, preserving mode, resonance, and delay
-/// state.
-pub fn Biquad::set_cutoff(self : Biquad, cutoff : CutoffFrequency) -> Unit {
-  if self.cutoff.turns == cutoff.turns {
-    return
-  }
-  self.cutoff = cutoff
-  self.recompute_coefficients()
-}
-
-///|
-/// Update the filter resonance, preserving mode, cutoff, and delay state.
-pub fn Biquad::set_q(self : Biquad, q : QFactor) -> Unit {
-  if self.q.q == q.q {
-    return
-  }
-  self.q = q
-  self.recompute_coefficients()
-}
-
-///|
-/// Filter one input sample and advance the internal delay state.
-pub fn Biquad::tick(self : Biquad, sample : Float) -> Float {
-  let input = sample.to_double()
-  let output = self.b0 * input + self.z1
-  let result = Float::from_double(output)
-  if result.is_nan() || result.is_inf() {
-    self.reset()
-    return result
-  }
-  self.z1 = self.b1 * input - self.a1 * output + self.z2
-  self.z2 = self.b2 * input - self.a2 * output
-  result
-}
-
-///|
-/// Filter one block of samples in place.
-pub fn Biquad::process_in_place(
-  self : Biquad,
-  buffer : MutArrayView[Float],
-) -> Unit {
-  for index in 0..<buffer.length() {
-    buffer[index] = self.tick(buffer[index])
-  }
+  is_finite(q) && q >= MIN_Q
 }

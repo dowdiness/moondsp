@@ -80,7 +80,7 @@ test "fold constants: pure arithmetic folds beneath retained Gain" {
 ///|
 test "fold constants: stateful nodes not folded" {
   let nodes : Array[@model.DspNode[Int32]] = [
-    @model.DspNode::oscillator(@dsp.Waveform::Sine, 440.0),
+    @model.DspNode::noise(1U),
     @model.DspNode::output(0),
   ]
   let (optimized, _) = analyzed_optimized_graph(nodes)

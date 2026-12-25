@@ -188,27 +188,29 @@ test "offline rendering plays a finite song to its end and keeps its tails" {
 }
 
 ///|
-test "a bound value outside its parameter's range drops the note" {
-  // 30 kHz is above the Nyquist frequency at 48 kHz: the filter refuses
-  // the cutoff, so the note does not start.
-  let player = test_player()
-  tracked(player, "bpm(240); note(\"60\").lpf(30000)").start()
-  let mut energy = 0.0
-  for _ in 0..<64 {
-    render_blocks(player, 1)
-    energy += output_energy()
+test "a cutoff above what the sample rate has leaves the sound open" {
+  let energy = text => {
+    let player = test_player()
+    tracked(player, text).start()
+    let mut energy = 0.0
+    for _ in 0..<64 {
+      render_blocks(player, 1)
+      energy += output_energy()
+    }
+    energy
   }
-  assert_eq(energy, 0.0)
-  assert_eq(player.scheduler.active_note_count(), 0)
+  let open = energy("bpm(240); note(\"60\").lpf(30000)")
+  assert_true(open > 0.0)
+  assert_eq(open, energy("bpm(240); note(\"60\").lpf(23900)"))
 }
 
 ///|
 test "notes dropped for an out-of-range value are counted during this Play" {
-  // At 48 kHz the first half-cycle's 30 kHz cutoff is above the Nyquist
-  // frequency, so its two notes are dropped; the other two play.
+  // The first half-cycle's attack is longer than 2^31 - 1 samples at 48 kHz, so
+  // its two notes are dropped; the other two play.
   let player = test_player()
   let score = tracked(
-    player, "bpm(240); note(\"60 64 67 72\").lpf(\"30000 1000\")",
+    player, "bpm(240); note(\"60 64 67 72\").attack(\"80000 0.01\")",
   )
   score.start()
   assert_eq(player.rejected_notes(), 0)
@@ -563,13 +565,13 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
         release=b.bind(Release, default=0.3),
         gate=b.gate(Gate),
       )
-      let lpf = osc.biquad(
-        mode=@moondsp.BiquadMode::LowPass,
+      let lpf = osc.filter(
+        mode=@moondsp.FilterMode::LowPass,
         cutoff_hz=b.bind(LowpassCutoff, default=8000.0),
         q=b.bind(LowpassResonance, default=2.0),
       )
-      let hpf = lpf.biquad(
-        mode=@moondsp.BiquadMode::HighPass,
+      let hpf = lpf.filter(
+        mode=@moondsp.FilterMode::HighPass,
         cutoff_hz=b.bind(HighpassCutoff, default=20.0),
         q=b.bind(HighpassResonance, default=0.707),
       )

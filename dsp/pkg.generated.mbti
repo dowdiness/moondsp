@@ -131,26 +131,6 @@ pub(all) enum BandLimitedWaveform {
   Pulse
 }
 
-pub struct Biquad {
-  // private fields
-}
-pub fn Biquad::Biquad(mode~ : BiquadMode, cutoff~ : CutoffFrequency, q~ : QFactor) -> Self
-pub fn Biquad::configure(Self, mode~ : BiquadMode, cutoff~ : CutoffFrequency, q~ : QFactor) -> Unit
-pub fn Biquad::copy_state_from(Self, Self) -> Unit
-pub fn Biquad::process_in_place(Self, MutArrayView[Float]) -> Unit
-pub fn Biquad::reset(Self) -> Unit
-pub fn Biquad::set_cutoff(Self, CutoffFrequency) -> Unit
-pub fn Biquad::set_mode(Self, BiquadMode) -> Unit
-pub fn Biquad::set_q(Self, QFactor) -> Unit
-pub fn Biquad::tick(Self, Float) -> Float
-
-#derive(Eq)
-pub(all) enum BiquadMode {
-  LowPass
-  HighPass
-  BandPass
-}
-
 #derive(Eq, @debug.Debug)
 pub struct Bpm {
   // private fields
@@ -163,9 +143,8 @@ pub fn Bpm::value(Self) -> Double
 pub struct CutoffFrequency {
   // private fields
 }
-pub fn CutoffFrequency::assume_valid_hz(Double, SampleRate) -> Self
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
-pub fn CutoffFrequency::is_valid(Double, SampleRate) -> Bool
+pub fn CutoffFrequency::nearest_hz(Float, SampleRate) -> Self
 pub impl OnePoleRate for CutoffFrequency
 
 pub struct DcBlocker {
@@ -178,6 +157,16 @@ pub fn DcBlocker::process_in_place(Self, MutArrayView[Float]) -> Unit
 pub fn DcBlocker::reset(Self) -> Unit
 pub fn DcBlocker::set_cutoff(Self, CutoffFrequency) -> Unit
 pub fn DcBlocker::tick(Self, Float) -> Float
+
+pub struct Decay {
+  // private fields
+}
+pub fn Decay::Decay(time~ : StageTime) -> Self
+pub fn Decay::is_idle(Self) -> Bool
+pub fn Decay::reset(Self) -> Unit
+pub fn Decay::set_time(Self, StageTime) -> Unit
+pub fn Decay::start(Self) -> Unit
+pub fn Decay::tick(Self) -> Float
 
 pub struct Decimator {
   // private fields
@@ -248,6 +237,13 @@ pub fn FeedbackAmount::FeedbackAmount(Double) -> Self raise DspValueError
 pub fn FeedbackAmount::assume_valid(Double) -> Self
 pub fn FeedbackAmount::is_valid(Double) -> Bool
 pub fn FeedbackAmount::max() -> Double
+
+#derive(Eq)
+pub(all) enum FilterMode {
+  LowPass
+  HighPass
+  BandPass
+}
 
 pub struct FractionalDelayLine {
   // private fields
@@ -603,16 +599,13 @@ pub fn SustainLevel::is_valid(Double) -> Bool
 pub struct Svf {
   // private fields
 }
-pub fn Svf::Svf(cutoff~ : CutoffFrequency, q~ : QFactor) -> Self
-pub fn Svf::configure(Self, cutoff~ : CutoffFrequency, q~ : QFactor) -> Unit
+pub fn Svf::Svf(q~ : QFactor) -> Self
 pub fn Svf::copy_state_from(Self, Self) -> Unit
-pub fn Svf::process_band_pass(Self, MutArrayView[Float]) -> Unit
-pub fn Svf::process_high_pass(Self, MutArrayView[Float]) -> Unit
-pub fn Svf::process_low_pass(Self, MutArrayView[Float]) -> Unit
+pub fn Svf::process_in_place(Self, MutArrayView[Float], cutoff~ : CutoffFrequency, mode~ : FilterMode) -> Unit
 pub fn Svf::reset(Self) -> Unit
-pub fn Svf::set_cutoff(Self, CutoffFrequency) -> Unit
 pub fn Svf::set_q(Self, QFactor) -> Unit
-pub fn Svf::tick(Self, Float) -> SvfOutputs
+pub fn Svf::tick(Self, Float, cutoff~ : CutoffFrequency) -> SvfOutputs
+pub fn Svf::tick_mode(Self, Float, cutoff~ : CutoffFrequency, mode~ : FilterMode) -> Float
 
 #derive(Eq, @debug.Debug)
 pub struct SvfOutputs {
@@ -652,7 +645,7 @@ pub(open) trait DspSym : ArithSym {
 }
 
 pub(open) trait FilterSym : DspSym {
-  fn biquad(Self, BiquadMode, Double, Double) -> Self
+  fn filter(Self, FilterMode, Self, Double) -> Self
 }
 
 pub trait OnePoleRate {

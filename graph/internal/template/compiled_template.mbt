@@ -135,11 +135,14 @@ pub fn AnalyzedGraph::live_position(
 }
 
 ///|
-/// Positions of ADSR nodes that survived optimize_graph, ascending.
-pub fn AnalyzedGraph::adsr_positions(self : AnalyzedGraph) -> FixedArray[Int32] {
+/// Positions of `Adsr` and `Decay` nodes that survived optimize_graph, ascending.
+pub fn AnalyzedGraph::envelope_positions(
+  self : AnalyzedGraph,
+) -> FixedArray[Int32] {
   let positions : Array[Int32] = []
   for i, node in self.template {
-    if node.kind() is @vocab.NodeKind::Adsr && self.index_map[i] is Some(_) {
+    if node.kind() is (@vocab.NodeKind::Adsr | Decay) &&
+      self.index_map[i] is Some(_) {
       positions.push(i)
     }
   }

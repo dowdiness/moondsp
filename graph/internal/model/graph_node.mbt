@@ -2,11 +2,9 @@
 /// Every `NodeParam`, in declaration order.
 pub let all_graph_params : FixedArray[NodeParam] = [
   Value,
-  Frequency,
   Gain,
   Position,
   Threshold,
-  Cutoff,
   Q,
   Feedback,
   DelayTime,
@@ -27,12 +25,15 @@ pub let all_graph_params : FixedArray[NodeParam] = [
 pub(all) enum DspNode[I] {
   Constant(value~ : Double)
   Param(default~ : Double)
-  Oscillator(waveform~ : Waveform, frequency~ : Double)
-  OscillatorFrom(input~ : I, waveform~ : Waveform, phase~ : I?)
+  /// An oscillator at the frequency, in Hz, that node `input` gives.
+  Oscillator(input~ : I, waveform~ : Waveform, phase~ : I?)
   Noise(seed~ : UInt32)
   ExternalInput(channels~ : Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
-  Biquad(input~ : I, mode~ : BiquadMode, cutoff~ : Double, q~ : Double)
+  /// A level that falls from 1, whatever the length of the note.
+  Decay(time~ : Double)
+  /// A filter at the cutoff, in Hz, that node `cutoff` gives.
+  Filter(input~ : I, mode~ : FilterMode, cutoff~ : I, q~ : Double)
   Delay(
     input~ : I,
     max_delay~ : Double,
@@ -76,16 +77,8 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
     (Param(default~), Param(default=other_default)) =>
       same_value(default, other_default)
     (
-      Oscillator(waveform~, frequency~),
-      Oscillator(waveform=other_waveform, frequency=other_frequency),
-    ) => waveform == other_waveform && same_value(frequency, other_frequency)
-    (
-      OscillatorFrom(input~, waveform~, phase~),
-      OscillatorFrom(
-        input=other_input,
-        waveform=other_waveform,
-        phase=other_phase,
-      ),
+      Oscillator(input~, waveform~, phase~),
+      Oscillator(input=other_input, waveform=other_waveform, phase=other_phase),
     ) =>
       input == other_input && waveform == other_waveform && phase == other_phase
     (Noise(seed~), Noise(seed=other_seed)) => seed == other_seed
@@ -104,13 +97,14 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       same_value(decay, other_decay) &&
       same_value(sustain, other_sustain) &&
       same_value(release, other_release)
+    (Decay(time~), Decay(time=other_time)) => same_value(time, other_time)
     (
-      Biquad(input~, mode~, cutoff~, q~),
-      Biquad(input=other_input, mode=other_mode, cutoff=other_cutoff, q=other_q),
+      Filter(input~, mode~, cutoff~, q~),
+      Filter(input=other_input, mode=other_mode, cutoff=other_cutoff, q=other_q),
     ) =>
       input == other_input &&
       mode == other_mode &&
-      same_value(cutoff, other_cutoff) &&
+      cutoff == other_cutoff &&
       same_value(q, other_q)
     (
       Delay(input~, max_delay~, delay_time~, feedback~),
@@ -170,11 +164,12 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
   match self {
     Constant(_) => Constant
     Param(_) => Param
-    Oscillator(_) | OscillatorFrom(_) => Oscillator
+    Oscillator(_) => Oscillator
     Noise(_) => Noise
     ExternalInput(_) => ExternalInput
     Adsr(_) => Adsr
-    Biquad(_) => Biquad
+    Decay(_) => Decay
+    Filter(_) => Filter
     Delay(_) => Delay
     Gain(_) => Gain
     Mul(_) => Mul
@@ -204,24 +199,26 @@ pub fn[I] DspNode::each_input(
   match self {
     Constant(_)
     | Param(_)
-    | Oscillator(_)
     | Noise(_)
     | ExternalInput(_)
     | Adsr(_)
+    | Decay(_)
     | SamplePlayer(_) => ()
-    OscillatorFrom(input~, phase=second, ..)
-    | Gain(input~, envelope=second, ..) => {
+    Oscillator(input~, phase=second, ..) | Gain(input~, envelope=second, ..) => {
       f(Input0, input)
       if second is Some(second) {
         f(Input1, second)
       }
     }
+    Filter(input~, cutoff~, ..) => {
+      f(Input0, input)
+      f(Input1, cutoff)
+    }
     Mul(left~, right~) | Mix(left~, right~) => {
       f(Input0, left)
       f(Input1, right)
     }
-    Biquad(input~, ..)
-    | Delay(input~, ..)
+    Delay(input~, ..)
     | Clip(input~, ..)
     | Output(input~)
     | Pan(input~, ..)
@@ -236,19 +233,21 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
   match node {
     Constant(value~) => Constant(value~)
     Param(default~) => Param(default~)
-    Oscillator(waveform~, frequency~) => Oscillator(waveform~, frequency~)
     Noise(seed~) => Noise(seed~)
     ExternalInput(channels~) => ExternalInput(channels~)
     Adsr(attack~, decay~, sustain~, release~) =>
       Adsr(attack~, decay~, sustain~, release~)
     SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
       SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~)
-    OscillatorFrom(input~, waveform~, phase~) => {
+    Decay(time~) => Decay(time~)
+    Filter(input~, mode~, cutoff~, q~) => {
       let input = f(input)
-      OscillatorFrom(input~, waveform~, phase=phase.map(f))
+      Filter(input~, mode~, cutoff=f(cutoff), q~)
     }
-    Biquad(input~, mode~, cutoff~, q~) =>
-      Biquad(input=f(input), mode~, cutoff~, q~)
+    Oscillator(input~, waveform~, phase~) => {
+      let input = f(input)
+      Oscillator(input~, waveform~, phase=phase.map(f))
+    }
     Delay(input~, max_delay~, delay_time~, feedback~) =>
       Delay(input=f(input), max_delay~, delay_time~, feedback~)
     Gain(input~, envelope~, amount~) => {
@@ -282,20 +281,14 @@ pub fn[I] DspNode::param(default : Double) -> DspNode[I] {
 }
 
 ///|
-/// Create an oscillator node with a fixed frequency.
-pub fn[I] DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode[I] {
-  Oscillator(waveform~, frequency=freq)
-}
-
-///|
 /// Create an oscillator node that reads its frequency from node `input` and,
 /// when given, its phase offset from node `phase`.
-pub fn[I] DspNode::oscillator_from(
+pub fn[I] DspNode::oscillator(
   input : I,
   waveform : Waveform,
   phase? : I,
 ) -> DspNode[I] {
-  OscillatorFrom(input~, waveform~, phase~)
+  Oscillator(input~, waveform~, phase~)
 }
 
 ///|
@@ -334,14 +327,20 @@ pub fn[I] DspNode::adsr(
 }
 
 ///|
-/// Create a fixed-parameter biquad node from one upstream node.
-pub fn[I] DspNode::biquad(
+/// Create a decay source node that falls 60 dB in `time` seconds.
+pub fn[I] DspNode::decay(time~ : Double) -> DspNode[I] {
+  Decay(time~)
+}
+
+///|
+/// Create a filter node that reads its cutoff in Hz from node `cutoff`.
+pub fn[I] DspNode::filter(
   input~ : I,
-  mode~ : BiquadMode,
-  cutoff_hz~ : Double,
+  mode~ : FilterMode,
+  cutoff~ : I,
   q~ : Double,
 ) -> DspNode[I] {
-  Biquad(input~, mode~, cutoff=cutoff_hz, q~)
+  Filter(input~, mode~, cutoff~, q~)
 }
 
 ///|
@@ -436,7 +435,6 @@ pub(all) enum ParamDomain {
   Positive
   /// Filter Q.
   QFactor
-  Cutoff
   Feedback
   /// Delay time in seconds, up to the node's maximum delay, whose line holds
   /// at most `MAX_DELAY_SAMPLES` at the sample rate.
@@ -454,13 +452,12 @@ pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
   match (node, param) {
     (Constant(value~), Value) => Some(value)
     (Param(default~), Value) => Some(default)
-    (Oscillator(frequency~, ..), Frequency) => Some(frequency)
     (Adsr(attack~, ..), Attack) => Some(attack)
     (Adsr(decay~, ..), Decay) => Some(decay)
     (Adsr(sustain~, ..), Sustain) => Some(sustain)
     (Adsr(release~, ..), Release) => Some(release)
-    (Biquad(cutoff~, ..), Cutoff) => Some(cutoff)
-    (Biquad(q~, ..), Q) => Some(q)
+    (Decay(time~), Decay) => Some(time)
+    (Filter(q~, ..), Q) => Some(q)
     (Delay(delay_time~, ..), DelayTime) => Some(delay_time)
     (Delay(feedback~, ..), Feedback) => Some(feedback)
     (Gain(amount~, ..), Gain) => Some(amount)
@@ -486,8 +483,6 @@ pub fn[I] with_param(
   match (node, param) {
     (Constant(_), Value) => Constant(value~)
     (Param(_), Value) => Param(default=value)
-    (Oscillator(waveform~, ..), Frequency) =>
-      Oscillator(waveform~, frequency=value)
     (Adsr(decay~, sustain~, release~, ..), Attack) =>
       Adsr(attack=value, decay~, sustain~, release~)
     (Adsr(attack~, sustain~, release~, ..), Decay) =>
@@ -496,10 +491,9 @@ pub fn[I] with_param(
       Adsr(attack~, decay~, sustain=value, release~)
     (Adsr(attack~, decay~, sustain~, ..), Release) =>
       Adsr(attack~, decay~, sustain~, release=value)
-    (Biquad(input~, mode~, q~, ..), Cutoff) =>
-      Biquad(input~, mode~, cutoff=value, q~)
-    (Biquad(input~, mode~, cutoff~, ..), Q) =>
-      Biquad(input~, mode~, cutoff~, q=value)
+    (Decay(_), Decay) => Decay(time=value)
+    (Filter(input~, mode~, cutoff~, ..), Q) =>
+      Filter(input~, mode~, cutoff~, q=value)
     (Delay(input~, max_delay~, feedback~, ..), DelayTime) =>
       Delay(input~, max_delay~, delay_time=value, feedback~)
     (Delay(input~, max_delay~, delay_time~, ..), Feedback) =>
@@ -529,7 +523,7 @@ pub fn[I] param_domain(node : DspNode[I], param : NodeParam) -> ParamDomain? {
   guard param_value(node, param) is Some(_) else { return None }
   Some(
     match param {
-      Value | Frequency | Pitch | Speed => Finite
+      Value | Pitch | Speed => Finite
       Gain => FiniteSignal
       Sample => ParamDomain::SampleNumber
       Begin | End => ParamDomain::SliceFraction
@@ -539,7 +533,6 @@ pub fn[I] param_domain(node : DspNode[I], param : NodeParam) -> ParamDomain? {
       Sustain => UnitInterval
       Threshold => Positive
       Q => ParamDomain::QFactor
-      Cutoff => ParamDomain::Cutoff
       Feedback => ParamDomain::Feedback
       DelayTime => {
         guard node is Delay(max_delay~, ..) else { return None }
@@ -579,7 +572,6 @@ pub fn ParamDomain::contains_at_some_rate(
     StageTime => @dsp.StageTime::is_valid_at_some_rate(value)
     UnitInterval => @dsp.SustainLevel::is_valid(value)
     Positive => @dsp.is_finite_positive(Float::from_double(value).to_double())
-    Cutoff => @dsp.is_finite_positive(value)
     QFactor => @dsp.QFactor::is_valid(value)
     SampleNumber => @dsp.SampleNumber::is_valid(value)
     SliceFraction => @dsp.SliceFraction::is_valid(value)
@@ -598,7 +590,6 @@ pub fn ParamDomain::admits_at(
   sample_rate : @dsp.SampleRate,
 ) -> Bool {
   match self {
-    Cutoff => @dsp.CutoffFrequency::is_valid(value, sample_rate)
     StageTime => @dsp.StageTime::is_valid(value, sample_rate)
     DelayTime(max) => (max * sample_rate.hz()).round() <= MAX_DELAY_SAMPLES
     _ => true
@@ -649,8 +640,8 @@ pub fn mark_reachable(
 ///|
 /// Statically classify the evaluation rate of each node in `nodes`.
 /// Nodes participating in a feedback cycle (reading an input at index >= self)
-/// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`,
-/// `SamplePlayer`, `Biquad`, `Delay`) are `AudioRate`; `Param` is `ControlRate`;
+/// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`, `Decay`,
+/// `SamplePlayer`, `Filter`, `Delay`) are `AudioRate`; `Param` is `ControlRate`;
 /// `Constant` is `Constant`; stateless combinators inherit the join of their
 /// inputs' rates.
 pub fn classify_rates(
@@ -670,12 +661,12 @@ pub fn classify_rates(
       Constant(_) => SignalRate::Constant
       Param(_) => SignalRate::ControlRate
       Oscillator(_)
-      | OscillatorFrom(_)
       | Noise(_)
       | ExternalInput(_)
       | Adsr(_)
+      | Decay(_)
       | SamplePlayer(_)
-      | Biquad(_)
+      | Filter(_)
       | Delay(_) => SignalRate::AudioRate
       Gain(input~, envelope=None, ..)
       | Clip(input~, ..)

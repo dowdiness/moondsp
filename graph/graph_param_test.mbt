@@ -1,22 +1,23 @@
 ///|
 priv enum ParamNodeShape {
   PConstant
-  POscillatorFrom
+  POscillator
   PNoise
   PEnvelopeGain
   PPan
   PAdsr
+  PDecay
   PSamplePlayer
   PMix
   PMul
   PStereoMixDown
   PMonoGain
   PMonoClip
-  PMonoBiquad
+  PMonoFilter
   PMonoDelay(Double)
   PStereoGain
   PStereoClip
-  PStereoBiquad
+  PStereoFilter
   PStereoDelay(Double)
 }
 
@@ -78,14 +79,14 @@ fn keeping_cases(stereo : Bool) -> Array[ParamCase] {
       },
     },
     {
-      kind: Biquad,
+      kind: Filter,
       stereo,
       gated: false,
-      params: [(Cutoff, 50.0, 10000.0), (Q, 0.3, 5.0)],
+      params: [(Q, 0.3, 5.0)],
       shape: if stereo {
-        PStereoBiquad
+        PStereoFilter
       } else {
-        PMonoBiquad
+        PMonoFilter
       },
     },
     delay_case(stereo, 0.01),
@@ -107,7 +108,7 @@ fn param_cases() -> Array[ParamCase] {
       stereo: false,
       gated: false,
       params: [],
-      shape: POscillatorFrom,
+      shape: POscillator,
     },
     { kind: Noise, stereo: false, gated: false, params: [], shape: PNoise, },
     {
@@ -123,6 +124,13 @@ fn param_cases() -> Array[ParamCase] {
       gated: false,
       params: [(Position, -1.0, 1.0)],
       shape: PPan,
+    },
+    {
+      kind: Decay,
+      stereo: false,
+      gated: true,
+      params: [(Decay, 0.0, 0.05)],
+      shape: PDecay,
     },
     {
       kind: Adsr,
@@ -255,7 +263,7 @@ fn[K] build_mono_param_node(
           p.param(key, default=value(Value), unit~, scale~)
         None => p.constant(value(Value))
       }
-    POscillatorFrom => p.oscillator(src, waveform=Sine)
+    POscillator => p.oscillator(src, waveform=Sine)
     PNoise => p.noise(seed=3U)
     PEnvelopeGain => src.shaped_by(src, level=s(Gain))
     PAdsr =>
@@ -271,7 +279,8 @@ fn[K] build_mono_param_node(
     PStereoMixDown => wide.mixdown()
     PMonoGain => src.gain(s(Gain))
     PMonoClip => src.clip(s(Threshold))
-    PMonoBiquad => src.lowpass(cutoff_hz=s(Cutoff), q=s(Q))
+    PMonoFilter => src.lowpass(cutoff_hz=1000.0, q=s(Q))
+    PDecay => p.decay(gate?, time=s(Decay))
     PMonoDelay(max_delay) =>
       src.delay(
         max_delay_s=max_delay,
@@ -305,7 +314,7 @@ fn[K] build_stereo_param_node(
       )
     PStereoGain => wide.gain(s(Gain))
     PStereoClip => wide.clip(s(Threshold))
-    PStereoBiquad => wide.lowpass(cutoff_hz=s(Cutoff), q=s(Q))
+    PStereoFilter => wide.lowpass(cutoff_hz=1000.0, q=s(Q))
     PStereoDelay(max_delay) =>
       wide.delay(
         max_delay_s=max_delay,

@@ -1,6 +1,5 @@
 ///|
 fn standard_rate(hz : Int32) -> @transport.SampleRate raise RenderError {
-  guard hz >= @sounds.MIN_SAMPLE_RATE else { raise InvalidSampleRate(hz) }
   @transport.SampleRate(hz.to_double()) catch {
     _ => raise InvalidSampleRate(hz)
   }
@@ -22,8 +21,8 @@ fn standard_context(
   let rate = @moondsp.SampleRate(hz) catch {
     _ => raise InvalidSampleRate(hz.to_int())
   }
-  let generated = (hz * @sample_bank.PING_SECONDS).round().to_int() +
-    (hz * @sample_bank.BURST_SECONDS).round().to_int()
+  let generated = @sample_bank.frames(@sample_bank.PING_SECONDS, hz) +
+    @sample_bank.frames(@sample_bank.BURST_SECONDS, hz)
   let capacity = @recordings.capacity(hz) + generated
   let store = @moondsp.SampleStore(
     max_entries=@sound.Catalog::standard().samples().length(),

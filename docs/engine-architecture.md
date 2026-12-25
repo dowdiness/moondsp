@@ -70,7 +70,7 @@ engine.close()
 
 Operations raise the checked `PatchEngineError` type. Mount compiles the patch and prepares its buffers before `process()` renders it.
 
-For browser use, `web/graph-engine.js` adapts this engine to AudioWorklet and Promise-based methods. Its JSON subset accepts oscillator, gain, output, ADSR, biquad, and multiply nodes; `update` exposes atomic named parameter and gate updates. See [the browser contract](browser-api-contract.md).
+For browser use, `web/graph-engine.js` adapts this engine to AudioWorklet and Promise-based methods. Its JSON subset accepts oscillator, gain, output, ADSR, filter, and multiply nodes; `update` exposes atomic named parameter and gate updates. See [the browser contract](browser-api-contract.md).
 
 The native facade and browser adapter share lifecycle and mixing through
 `engine/lifecycle`. This is an implementation package, not compiler-enforced
@@ -104,18 +104,23 @@ fn[T : FilterSym] fm_synth() -> T {
   let lfo = DspSym::oscillator(ArithSym::constant(2.0), Waveform::Sine)
   let freq = range(lfo, 200.0, 400.0)
   let carrier = DspSym::oscillator(freq, Waveform::Sine)
-  let filtered = T::biquad(carrier, BiquadMode::LowPass, 800.0, 1.0)
+  let filtered = FilterSym::filter(
+    carrier,
+    FilterMode::LowPass,
+    ArithSym::constant(800.0),
+    1.0,
+  )
   DspSym::output(DspSym::gain(filtered, 0.3))
 }
 ```
 
-- **DSP Primitives**: Sine/saw/square/triangle oscillators, white noise, ADSR envelopes, biquad filters (LPF/HPF/BPF), delay lines with feedback, gain, mix, hard clip, and equal-power pan.
+- **DSP Primitives**: Sine/saw/square/triangle oscillators, white noise, ADSR envelopes, filters (LPF/HPF/BPF), delay lines with feedback, gain, mix, hard clip, and equal-power pan.
 - **Runtime Graph Hot-Swap & Topology Editing**: Equal-power crossfades between different graphs on the fly; insert, replace, and remove nodes without audio dropouts.
 
 ### 3. Polyphonic Voice Pool (`voice/`)
 - 32+ simultaneous voices with deterministic priority stealing (`idle` > `oldest releasing` > `oldest active`).
 - Generation-tagged handles prevent stale note control across voice reuse.
-- Two-stage silence detection (ADSR idle AND output buffer silent).
+- Two-stage silence detection (every envelope idle AND output buffer silent).
 - Per-voice equal-power stereo panning.
 
 ---
@@ -139,7 +144,7 @@ Shared authoring identity:
 
 | Package | Role & Responsibility | Key Types / Entry Points |
 |---|---|---|
-| [`dsp/`](../dsp/README.mbt.md) | Sample buffers, oscillators, envelopes, biquad filters, delay lines, equal-power pan gains, and tagless DSP traits | `DspContext`, `AudioBuffer`, `Oscillator`, `Adsr`, `Biquad`, `DelayLine`, `PanPosition`, `ArithSym`, `DspSym` |
+| [`dsp/`](../dsp/README.mbt.md) | Sample buffers, oscillators, envelopes, filters, delay lines, equal-power pan gains, and tagless DSP traits | `DspContext`, `AudioBuffer`, `Oscillator`, `Adsr`, `Svf`, `DelayLine`, `PanPosition`, `ArithSym`, `DspSym` |
 | [`graph/`](../graph/README.mbt.md) | DAG compilation, topological sorting, keyed runtime controls, block-boundary hot-swap, and topology editing | `Patch`, `PatchBuilder`, `Signal`, `Node`, `AudioPatch`, `LivePatch` |
 | [`engine/`](../engine/README.mbt.md) | Host-independent patch lifecycle management, typed mount handles, and multi-patch mono buffer mixing | `PatchEngine`, `MountedPatch`, `PatchEngineError` |
 | [`voice/`](../voice/README.mbt.md) | Polyphonic voice pool with priority voice stealing, generation handles, ADSR lifecycle, and equal-power stereo panning | `VoicePool`, `VoiceHandle`, `VoiceState`, `VoiceStatus`, `NoteGate` |

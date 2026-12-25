@@ -37,7 +37,9 @@ pub using @dsp {
   type Adsr,
   type StageTime,
   type SustainLevel,
-  type Biquad,
+  type Svf,
+  type SvfOutputs,
+  type Decay,
   type CutoffFrequency,
   type QFactor,
   type DelayLine,
@@ -64,7 +66,7 @@ pub using @dsp {
   // Enums
   type Waveform,
   type BandLimitedWaveform,
-  type BiquadMode,
+  type FilterMode,
   type EnvStage,
 
   // Tagless algebra traits

@@ -8,7 +8,7 @@ This example contains two UI adapters for the same monophonic instrument:
 Both consume the framework-independent implementation in [`core/`](core/) and only import the public `@moondsp/browser` package. The graph is:
 
 ```text
-triangle oscillator → low-pass biquad → ADSR × signal → gain → output
+triangle oscillator → low-pass filter → ADSR × signal → gain → output
 ```
 
 The keyboard uses last-held-note priority. Its 13 notes run from C4 through C5 and use `A W S E D F T G Y H U J K`.

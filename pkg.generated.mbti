@@ -37,10 +37,6 @@ pub using @dsp {type BandLimitedWaveform}
 
 pub using @graph {type BindingMap}
 
-pub using @dsp {type Biquad}
-
-pub using @dsp {type BiquadMode}
-
 pub using @graph {type BoundParam}
 
 pub using @graph {type BoundTarget}
@@ -63,6 +59,8 @@ pub using @value {type ControlValue}
 
 pub using @dsp {type CutoffFrequency}
 
+pub using @dsp {type Decay}
+
 pub using @dsp {type DelayLine}
 
 pub using @dsp {type DelaySamples}
@@ -76,6 +74,8 @@ pub using @dsp {type DuckEnvelope}
 pub using @dsp {type EnvStage}
 
 pub using @dsp {type FeedbackAmount}
+
+pub using @dsp {type FilterMode}
 
 pub using @voice {type FollowSource}
 
@@ -204,6 +204,10 @@ pub using @dsp {type StereoView}
 pub using @dsp {type StoreConfigError}
 
 pub using @dsp {type SustainLevel}
+
+pub using @dsp {type Svf}
+
+pub using @dsp {type SvfOutputs}
 
 pub using @voice {type VoiceControlBatch}
 

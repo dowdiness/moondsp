@@ -9,7 +9,7 @@ export interface ParamRef<Name extends string> {
 
 type Scalar<Name extends string> = [Name] extends [never] ? number : number | ParamRef<Name>;
 
-/** Parameters for biquad filter nodes (`lowpass`, `highpass`, `bandpass`). */
+/** Parameters for filter nodes (`lowpass`, `highpass`, `bandpass`). */
 export interface FilterOptions<Name extends string = never> {
   readonly cutoffHz: Scalar<Name>;
   readonly q: Scalar<Name>;

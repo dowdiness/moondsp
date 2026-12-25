@@ -10,6 +10,8 @@ pub const PING_SECONDS : Double = 1.5
 
 pub const STORE_SCALARS : Int32 = 8_388_608
 
+pub fn frames(Double, Double) -> Int32
+
 // Errors
 
 // Types and methods

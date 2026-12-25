@@ -172,8 +172,10 @@ dsp/
 ├── context.mbt      DspContext (sample rate + block size)
 ├── osc.mbt          Sine, Saw, Square, Triangle (phase accumulator)
 ├── noise.mbt        Seeded white-noise source
-├── filter.mbt       Biquad (LPF, HPF, BPF) — Bristow-Johnson cookbook
+├── filter.mbt       Filter mode, cutoff and Q values
+├── svf.mbt          Svf (LPF, HPF, BPF) — state-variable filter
 ├── env.mbt          ADSR envelope
+├── decay.mbt        Decay that ignores the note's length
 ├── delay.mbt        Delay line (circular buffer, FixedArray)
 ├── gain.mbt         Scalar gain processor
 ├── mix.mbt          In-place mono buffer mixing
@@ -209,7 +211,7 @@ Current implemented surface:
 - Explicit `Mono -> Stereo -> Mono` graph segments via `Pan` and
   `StereoMixDown` inside `AudioPatch`
 - One `AudioPatch` for every output channel count; a signal's channel count is
-  inferred, and `Gain`, `Clip`, `Biquad`, `Delay` and `Output` take mono or
+  inferred, and `Gain`, `Clip`, `Filter`, `Delay` and `Output` take mono or
   stereo input
 - `Delay` supports internal recirculating feedback coefficients
 - Graph feedback via implicit `z^-1` back-edges, mono, stereo and
@@ -259,7 +261,7 @@ Implemented:
 - `VoicePool` managing 32+ mono `AudioPatch` instances with stereo mixdown
 - Priority-based stealing: idle → oldest releasing → oldest active
 - Generation-tagged `VoiceHandle` preventing stale-handle bugs
-- Two-stage silence detection: ADSR idle AND output buffer silent (catches delay tails)
+- Two-stage silence detection: every envelope idle AND output buffer silent (catches delay tails)
 - Transactional `start_note` with param validation via `apply`
 - Per-voice equal-power pan cached at control rate (no trig in audio thread)
 - Recompile-on-steal template changes (no N-voice recompile spike)

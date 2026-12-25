@@ -295,7 +295,7 @@ pub fn[K] ControlBatch::set_gate(
 }
 
 ///|
-/// Stage a gate-on event (`true`) for an ADSR gate `handle`. Writing past
+/// Stage a gate-on event (`true`) for the gate `handle`. Writing past
 /// capacity poisons the batch until `clear`.
 pub fn[K] ControlBatch::gate_on(
   self : ControlBatch[K],
@@ -305,7 +305,7 @@ pub fn[K] ControlBatch::gate_on(
 }
 
 ///|
-/// Stage a gate-off event (`false`) for an ADSR gate `handle`. Writing past
+/// Stage a gate-off event (`false`) for the gate `handle`. Writing past
 /// capacity poisons the batch until `clear`.
 pub fn[K] ControlBatch::gate_off(
   self : ControlBatch[K],

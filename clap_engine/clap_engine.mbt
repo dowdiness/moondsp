@@ -84,7 +84,6 @@ pub extend ClapSynthError with Show::{to_string, output}
 /// call note/parameter methods from CLAP events, call `process` for each audio
 /// block, then copy `left_sample`/`right_sample` into the host's output ports.
 pub struct ClapSynth {
-  priv sample_rate : Double
   priv max_block_size : Int32
   priv pool : @moondsp.VoicePool[ClapControl]
   priv output : @moondsp.StereoBuffer
@@ -363,7 +362,6 @@ pub fn ClapSynth::ClapSynth(
   params[PARAM_RESONANCE] = DEFAULT_RESONANCE
   params[PARAM_PAN] = DEFAULT_PAN
   {
-    sample_rate,
     max_block_size,
     pool,
     output: @moondsp.StereoBuffer::filled(max_block_size),
@@ -550,7 +548,6 @@ pub fn ClapSynth::set_voice_gain(self : ClapSynth, value : Double) -> Bool {
 
 ///|
 pub fn ClapSynth::set_cutoff_hz(self : ClapSynth, value : Double) -> Bool {
-  value < self.sample_rate * 0.5 &&
   self.store_param(PARAM_CUTOFF_HZ, value, MIN_CUTOFF_HZ, MAX_CUTOFF_HZ)
 }
 

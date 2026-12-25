@@ -4,7 +4,6 @@ import {
 }
 
 import {
-  "dowdiness/moondsp/dsp",
   "moonbitlang/core/debug",
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"

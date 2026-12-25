@@ -262,16 +262,21 @@ test "parse lpf and hpf methods merges cutoff and optional resonance controls" {
 }
 
 ///|
-test "filter resonance accepts any finite positive value" {
+test "filter resonance accepts any finite value from 0.0001" {
   let high_q = @mini.parse("note(\"C4\").lpf(800, 64).hpf(80, 128)").events()
   assert_eq(high_q[0].value.controls.get(LowpassResonance), Some(64.0))
   assert_eq(high_q[0].value.controls.get(HighpassResonance), Some(128.0))
-  for source in ["note(\"C4\").lpf(800, 0)", "note(\"C4\").hpf(80, -1)"] {
+  for
+    source in [
+      "note(\"C4\").lpf(800, 0)", "note(\"C4\").hpf(80, -1)", "note(\"C4\").lpf(800, 0.00009)",
+    ] {
     match try_parse(source) {
       Ok(_) => abort("expected invalid filter resonance to fail")
       Err(problem) =>
         assert_true(
-          problem.to_string().contains("expects finite resonance above 0"),
+          problem
+          .to_string()
+          .contains("expects a finite resonance of at least 0.0001"),
         )
     }
   }

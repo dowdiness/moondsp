@@ -35,7 +35,7 @@ and low-level sample processing:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `StereoSignal`, `GateSignal`, `NodeKind` | `Patch::build`, `Patch::build_stereo`, `PatchBuilder::param/bind/gate/oscillator/sine/saw/square/triangle/adsr/noise/constant/sample_player/feedback`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/shaped_by`, `StereoSignal::mixdown` |
+| **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `StereoSignal`, `GateSignal`, `NodeKind` | `Patch::build`, `Patch::build_stereo`, `PatchBuilder::param/bind/gate/oscillator/sine/saw/square/triangle/adsr/decay/noise/constant/sample_player/feedback`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/shaped_by`, `StereoSignal::mixdown` |
 | **Audio Runtime & Hot-Swap** | `PatchRuntime`, `Channels` | `PatchRuntime(patch, context, channels?)`, `channels`, `process`, `process_frames`, `output`, `swap`, `is_switching`, `reset`, `has_finished`, `rebind` |
 | **Runtime Control** | `NodeParam`, `BindingMap`, `ParamHandle`, `GateHandle`, `ControlBatch`, `ControlStatus` | `Patch::control`, `Patch::gate_control`, `set`, `set_handle`, `set_gate`, `apply`, `check`, `restart`, `last_rejection` |
 | **Diagnostics & Errors** | `PatchError`, `PatchCompileError`, `PatchSwapError`, `PatchRejection` | Structured rejection reporting using `Int32` authoring node indices; rejected audio-thread controls return a flat `ControlStatus` and `last_rejection()` names the offending key, node index, parameter, and value |
@@ -81,22 +81,22 @@ test "compile and process a mono graph" {
 `Patch::build` (`PatchError`) validates bindings, cross-builder signal usage,
 remap ranges, and sample-rate-independent parameter domains up front.
 `PatchRuntime(...)` (`PatchCompileError`) rejects rate-dependent failures such as
-a filter cutoff at or above the Nyquist frequency, a delay line longer than
+an envelope stage longer than 2^31 − 1 samples or a delay line longer than
 2^24 samples at the compile rate, or an explicit channel count mismatch.
 
 ```mbt check
 ///|
-test "compile reports a cutoff above Nyquist" {
+test "compile reports an attack too long at the sample rate" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
   let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
-    p.noise(seed=1U).lowpass(cutoff_hz=30000.0, q=0.707)
+    p.noise(seed=1U) * p.adsr(attack=1.0e5)
   })
 
   try @graph.PatchRuntime(patch, context) catch {
-    InvalidParamValue(value~, ..) => assert_eq(value, 30000.0)
+    InvalidParamValue(value~, ..) => assert_eq(value, 1.0e5)
     _ => assert_true(false)
   } noraise {
     _ => assert_true(false)

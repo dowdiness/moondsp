@@ -22,7 +22,7 @@ fn rendered_peak(engine : @clap_engine.ClapSynth, frames : Int32) -> Float {
 ///|
 test "default synth template has the expected node count and compiles" {
   let template = @clap_engine.default_patch()
-  @debug.assert_eq(template.length(), 6)
+  @debug.assert_eq(template.length(), 7)
   ignore(
     @moondsp.PatchRuntime(
       template,
@@ -180,7 +180,7 @@ let declared_params : Array[
 ]
 
 ///|
-test "prop: a parameter takes exactly the values in its declared range below Nyquist" {
+test "prop: a parameter takes exactly the values in its declared range" {
   let gen_rate = @cqc.elements([
     8000.0, 22050.0, 39999.0, 40000.0, 44100.0, 48000.0, 96000.0,
   ])
@@ -212,13 +212,7 @@ test "prop: a parameter takes exactly the values in its declared range below Nyq
       .all(step => {
         let (index, value) = step
         let (id, accepted) = match declared_params.get(index) {
-          Some((id, min, max, _)) =>
-            (
-              id,
-              value >= min &&
-              value <= max &&
-              (id != @clap_engine.PARAM_CUTOFF_HZ || value < rate * 0.5),
-            )
+          Some((id, min, max, _)) => (id, value >= min && value <= max)
           None => (index, false)
         }
         if accepted {

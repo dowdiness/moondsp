@@ -14,9 +14,9 @@ import {
 pub struct AnalyzedGraph {
   // private fields
 }
-pub fn AnalyzedGraph::adsr_positions(Self) -> FixedArray[Int32]
 pub fn AnalyzedGraph::analyze(Array[@model.DspNode[Int32]]) -> (Self, FixedArray[Int32])
 pub fn AnalyzedGraph::authoring_index(Self, Int32) -> Int32
+pub fn AnalyzedGraph::envelope_positions(Self) -> FixedArray[Int32]
 pub fn AnalyzedGraph::length(Self) -> Int32
 pub fn AnalyzedGraph::live_position(Self, Int32) -> Int32?
 pub fn AnalyzedGraph::node_at(Self, Int32) -> @model.DspNode[Int32]

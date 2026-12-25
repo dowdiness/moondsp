@@ -92,8 +92,6 @@ fn CompiledNode::run(
     Constant(value~) => constant_run(lanes[out], from, until, value)
     Param(value~) =>
       constant_run(lanes[out], from, until, Float::from_double(value))
-    Oscillator(step~, waveform~, osc~) =>
-      oscillator_run(osc, waveform, step, lanes[out], from, until)
     ControlFrequencyOscillator(input~, freq_node~, phase~, waveform~, osc~, ..) as node => {
       // Every block runs its nodes from sample 0, all at once or, in a
       // feedback span, one sample at a time; a block-rate frequency holds
@@ -181,21 +179,34 @@ fn CompiledNode::run(
       }
     }
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
-    Biquad(input~, filters~, ..) as node => {
+    Decay(decay~) => decay_run(decay, lanes[out], from, until)
+    Filter(input~, cutoff~, sample_rate~, mode~, filters~, ..) as node => {
       let next = node.history.observe(active[input])
       if node.history is Shared && next is Independent {
         filters[1].copy_state_from(filters[0])
       }
       node.history = next
       active[out] = next.width()
-      biquad_run(filters[0], lanes[input], lanes[out], from, until)
+      filter_run(
+        filters[0],
+        mode,
+        lanes[input],
+        lanes[cutoff],
+        lanes[out],
+        from,
+        until,
+        sample_rate,
+      )
       if next is Independent {
-        biquad_run(
+        filter_run(
           filters[1],
+          mode,
           lanes[right_lane(active, input)],
+          lanes[cutoff],
           lanes[out + 1],
           from,
           until,
+          sample_rate,
         )
       }
     }
@@ -405,15 +416,31 @@ fn adsr_run(
 }
 
 ///|
-fn biquad_run(
-  filter : Biquad,
-  input : AudioBuffer,
+fn decay_run(
+  decay : @dsp.Decay,
   output : AudioBuffer,
   from : Int32,
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, filter.tick(input.get(i)))
+    output.set(i, decay.tick())
+  }
+}
+
+///|
+fn filter_run(
+  filter : @dsp.Svf,
+  mode : @dsp.FilterMode,
+  input : AudioBuffer,
+  cutoff_hz : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  sample_rate : @dsp.SampleRate,
+) -> Unit {
+  for i in from..<until {
+    let cutoff = @dsp.CutoffFrequency::nearest_hz(cutoff_hz.get(i), sample_rate)
+    output.set(i, filter.tick_mode(input.get(i), cutoff~, mode~))
   }
 }
 

@@ -33,7 +33,7 @@ fn delay_reset_voice_patch(
       gate=p.gate(Gate),
     )
     let amp = mix * env
-    let filter = amp.biquad(
+    let filter = amp.filter(
       mode=LowPass,
       cutoff_hz=p.bind(Cutoff, default=1200.0),
       q=0.707,

@@ -226,77 +226,42 @@ fn wrap01(x : Double) -> Double {
 //        - poly_blep(wrap01(phase - 0.5), phase_inc)
 ```
 
-### 2.2 Biquad Filter (Robert Bristow-Johnson's Audio EQ Cookbook)
+### 2.2 State-Variable Filter
 
-The biquad is the workhorse of audio DSP. One filter handles LPF, HPF, BPF, notch, peaking EQ, low/high shelf — only the coefficient calculation differs.
+One filter gives low-pass, band-pass and high-pass at once, and the three add up to its input. `@dsp.Svf` is the trapezoidal (TPT) form of Andrew Simper, *Solving the continuous SVF equations using trapezoidal integration and equivalent currents*. Its state does not depend on the cutoff, so the cutoff can move every sample, and it is accurate in `Float` down to a few Hz.
 
-#### Transfer Function
-
-```
-H(z) = (b0 + b1*z⁻¹ + b2*z⁻²) / (a0 + a1*z⁻¹ + a2*z⁻²)
-```
-
-Normalize by a0 (divide all coefficients by a0) so the denominator leading coefficient is 1.
-
-#### Direct Form II Transposed (Recommended)
+#### Coefficients
 
 ```
-y[n] = b0*x[n] + z1
-z1   = b1*x[n] - a1*y[n] + z2
-z2   = b2*x[n] - a2*y[n]
+g  = tan(π * cutoff_freq / sample_rate)
+k  = 1 / Q
+a1 = 1 / (1 + g * (g + k))
+a2 = g * a1
+a3 = g * a2
 ```
 
-State: `z1`, `z2` (two Doubles). This form has better numerical stability than Direct Form I.
+A cutoff is at most 0.49 of the sample rate, and `g` is a rational approximation of the tangent within 10⁻⁵. A cutoff that stays as it was is not computed again.
 
-#### Coefficient Calculation
+#### One sample
 
-Common intermediate values:
 ```
-w0    = 2π * cutoff_freq / sample_rate
-alpha = sin(w0) / (2 * Q)
-cos_w0 = cos(w0)
-```
-
-**Low-Pass Filter (LPF):**
-```
-b0 = (1 - cos_w0) / 2
-b1 = 1 - cos_w0
-b2 = (1 - cos_w0) / 2
-a0 = 1 + alpha
-a1 = -2 * cos_w0
-a2 = 1 - alpha
+v3   = x - s2
+v1   = a1*s1 + a2*v3
+low  = s2 + a2*s1 + a3*v3
+band = k * v1
+high = x - band - low
+s1   = 2*v1 - s1
+s2   = 2*low - s2
 ```
 
-**High-Pass Filter (HPF):**
-```
-b0 = (1 + cos_w0) / 2
-b1 = -(1 + cos_w0)
-b2 = (1 + cos_w0) / 2
-a0 = 1 + alpha
-a1 = -2 * cos_w0
-a2 = 1 - alpha
-```
-
-**Band-Pass Filter (BPF, constant skirt gain):**
-```
-b0 = alpha
-b1 = 0
-b2 = -alpha
-a0 = 1 + alpha
-a1 = -2 * cos_w0
-a2 = 1 - alpha
-```
-
-After computing, normalize: `b0/=a0, b1/=a0, b2/=a0, a1/=a0, a2/=a0`.
-
-**Important**: Recalculate coefficients only when cutoff or Q changes, not every sample.
+State: the two integrators `s1` and `s2`. The response is that of the second-order filters of Robert Bristow-Johnson's *Audio EQ Cookbook*, with a band-pass of 1 at the cutoff.
 
 #### Q (Resonance) Values
 
 - `Q = 0.707` (1/√2): Butterworth (maximally flat, no resonance)
 - `Q = 1.0`: Slight resonance
 - `Q = 10.0`: Strong resonance (careful — can blow up levels)
-- `Q` must be positive because the RBJ formulas divide by `Q`
+- `Q` is at least 0.0001
 - Smaller `Q` means a broader, less resonant response; use a practical lower
   bound in UI code (for example `0.1`) to avoid degenerate parameter values
 
@@ -575,7 +540,7 @@ fn run_sample(
         let input = slots[nodes[i].ins[0]]
         let cutoff = slots[nodes[i].ins[1]]
         let q = slots[nodes[i].ins[2]]
-        process_biquad(state[i], input, cutoff, q, sample_rate)
+        process_filter(state[i], input, cutoff, q, sample_rate)
       }
       // ... etc
     }
@@ -686,7 +651,7 @@ The current repository already implements:
   - unreachable nodes
   - a node given the wrong channel count (`WrongChannels`)
   - a feedback edge into or out of the output node (`InvalidFeedbackEdge`)
-  - a `Biquad` cutoff at or above the Nyquist frequency of the compile rate,
+  - an `Adsr` or `Decay` time longer than 2³¹ − 1 samples at the compile rate,
     or a `Delay` whose line would hold more than 2^24 samples at the compile
     rate (`InvalidParamValue`); `Patch::build` / `Patch::build_stereo`
     already reject every other value outside its domain (the table below),
@@ -708,12 +673,12 @@ Current graph node support:
 
 - `Constant`
 - `Param`: live-controllable control-rate scalar (never constant-folded)
-- `Oscillator`
-- `Oscillator` (signal-driven): `PatchBuilder::oscillator(waveform~, freq~, phase?)` and shorthands (`sine`, `saw`, `square`, `triangle`) accept any `Signal[K]` for frequency and optional phase; static rate analysis prepares their phase step once per block, in `Double`, for `Constant` / `ControlRate` frequency inputs, with or without `phase` and also inside a feedback loop, and per sample, in `Float` (`freq · (1 / sample_rate)`, then `PhaseStep::from_float_turns`), for `AudioRate` frequency inputs; a phase input is read every sample
+- `Oscillator`: `PatchBuilder::oscillator(waveform~, freq~, phase?)` and shorthands (`sine`, `saw`, `square`, `triangle`) accept any `Signal[K]` for frequency and optional phase; static rate analysis prepares their phase step once per block, in `Double`, for `Constant` / `ControlRate` frequency inputs, with or without `phase` and also inside a feedback loop, and per sample, in `Float` (`freq · (1 / sample_rate)`, then `PhaseStep::from_float_turns`), for `AudioRate` frequency inputs; a phase input is read every sample
 - `Noise`
 - `SamplePlayer`
 - `Adsr`
-- `Biquad`
+- `Decay`: `PatchBuilder::decay(gate?, time~)` starts at 1 when its gate opens, falls 60 dB in `time` seconds and is 0 from there on. Closing the gate does not change it. A voice is finished only once it has ended
+- `Filter`: `lowpass`, `highpass`, `bandpass` and `filter` take their `cutoff_hz` as an oscillator takes its frequency: a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Svf`, which stays stable while its cutoff moves. A cutoff outside 10 Hz to 0.49 of the sample rate (23,520 Hz at 48 kHz) plays at the nearest end
 - `Delay`
 - `Gain`
 - `Mul`
@@ -728,8 +693,8 @@ Current runtime control support:
 - Controls are addressed by key during `Patch::build` / `Patch::build_stereo`:
   `PatchBuilder::param(key, default~, unit?, scale?)` creates a controllable
   scalar signal, `PatchBuilder::gate(key)` creates a typed `GateSignal[K]` for
-  `PatchBuilder::adsr`, and typed `ParamBind[K]` optional arguments on node
-  constructors bind individual node parameters. Patch construction validates
+  `PatchBuilder::adsr` and `PatchBuilder::decay`, and `PatchBuilder::bind(key, default?)` arguments
+  bind individual node parameters. Patch construction validates
   bindings in order and raises `PatchError` for invalid declarations:
   `OrphanBinding` (a bound node was eliminated as dead code), `InvalidScale`, or
   `MixedGateAndParamBinding` (a single key bound to both gate and numeric param
@@ -791,19 +756,19 @@ Current runtime control support:
   remaining transport allocation limits.
 - `Delay` exposes a node-local feedback coefficient:
   `Feedback` and `DelayTime = delay time in seconds`
-- integration coverage now includes successful runtime `Biquad` retunes in
+- integration coverage now includes successful runtime `Filter` retunes in
   compiled mono graphs for `LowPass`, `HighPass`, and `BandPass`
 - the current graph tests also include directional runtime-retune assertions for
   `HighPass` and `BandPass`, not just output-difference checks
 - accepted mono feedback graphs keep the existing supported runtime-control
   surface; coverage now includes direct `Gain` retunes and transactional
   `apply(...)` updates inside a compiled `z^-1` loop, plus direct
-  `Delay` and `Biquad` runtime-update equivalence checks against fixed feedback
+  `Delay` and `Filter` runtime-update equivalence checks against fixed feedback
   graph compiles
 - stereo graph coverage now includes:
   - graph-unit checks for channel-count enforcement at the output
-  - stereo post-processing through `Gain`, `Clip`, `Biquad` and `Delay`
-  - direct runtime updates for `Pan` and stereo `Gain`, `Clip`, `Biquad` and
+  - stereo post-processing through `Gain`, `Clip`, `Filter` and `Delay`
+  - direct runtime updates for `Pan` and stereo `Gain`, `Clip`, `Filter` and
     `Delay`
   - accepted mono `z^-1` feedback loops before `Pan`, including graph-unit
     gain-retune coverage and bounded block-persistence plus batched
@@ -811,11 +776,11 @@ Current runtime control support:
   - end-to-end compiled stereo voice-path and batched-control integration tests
 - mono graph coverage now includes explicit stereo fold-down through
   `StereoMixDown`, including stereo-filtered and stereo-delayed paths through
-  stereo `Biquad` and `Delay`
+  stereo `Filter` and `Delay`
 - mono graph coverage now also includes a bounded `z^-1` feedback recurrence in
   `PatchRuntime`, direct self-feedback acceptance with zero-initialized state,
   a direct multi-back-edge fanout regression, runtime
-  gain/delay/biquad/control-batch retunes on accepted loops, and rejection
+  gain/delay/filter/control-batch retunes on accepted loops, and rejection
   coverage for unsupported output/stereo cycles
 - browser automation now also exercises the mono `PatchRuntime` feedback path
   through the wasm-side stereo-init-failure fallback route, checking both the
@@ -831,13 +796,13 @@ Current settable-parameter matrix:
 | Node kind | Settable params | Notes |
 |-----------|-----------------|-------|
 | `Constant` | `Value` | Finite values only |
-| `Oscillator` | `Frequency` | Finite frequency values only |
-| `Oscillator` (FM mode) | none | FM mode: frequency comes from input buffer, no runtime freq param |
+| `Oscillator` | none | The frequency is an input: a bound one is the `Value` of its `Param` node |
 | `Noise` | none | No runtime seed update yet |
 | `SamplePlayer` | `Sample`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite, nonnegative and at most 2³¹ − 1 samples at the compile-time sample rate (rounded up to whole samples); sustain is in `[0, 1]`. Parameter changes preserve the level and go on at the new lengths for the share of the stage left (a sustain level that leaves a decay nothing to cover is taken at once); note-on applies settings before opening the gate. |
-| `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite with a finite reciprocal |
-| `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
+| `Decay` | `Decay` | Seconds, with the domain of an `Adsr` stage time. A change keeps the level and falls at the new pace |
+| `Filter` | `Q` | Finite and at least 0.0001. The cutoff is an input: a bound one is the `Value` of its `Param` node, finite and in no other range |
+| `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Filter` and `Delay` |
 | `Gain` (with or without envelope) | `Gain` | Must remain finite when rounded to binary32 |
 | `Mul` | none | No runtime params |
 | `Mix` | none | No runtime params |
@@ -849,18 +814,17 @@ Current settable-parameter matrix:
 The table is the parameter domains' only statement in code
 (`@model.param_domain`, using the parse rules of the `@dsp` parameter types).
 `Patch(...)` rejects a value outside it at every sample rate
-(`PatchError::InvalidParamValue`), `Patch::edit` with the edit's index
-(`PatchError::Edit(index, InvalidParamValue(..))`), compile rejects a cutoff not below
-the compile rate's Nyquist frequency and a delay line longer than 2^24 samples
-at the compile rate, and `set_handle` / `set` / `apply` reject
+(`PatchError::InvalidParamValue`), compile rejects a stage time longer
+than 2³¹ − 1 samples and a delay line longer than 2^24 samples at the compile
+rate, and `set_handle` / `set` / `apply` reject
 a slot whose converted value lies outside it. A voice applies the same
 domains: a note whose onset value puts a target outside its domain is
-rejected whole, so `note("60").lpf(30000)` at 48 kHz plays nothing, and a
+rejected whole, so `note("60").attack(80000)` at 48 kHz plays nothing, and a
 follower's out-of-range read leaves its targets at their last value.
 
 Current limits:
 
-- stereo processing remains intentionally small: `Gain`, `Clip`, `Biquad` and
+- stereo processing remains intentionally small: `Gain`, `Clip`, `Filter` and
   `Delay` apply to stereo signals, with no broader stereo mix/effect set yet
 - stereo and mixed-channel feedback are accepted; every graph runs each node's
   arithmetic from one definition, and only the nodes inside a cycle run sample
@@ -902,9 +866,9 @@ let patch = Patch::build(fn(b) {
   let osc = b.saw(b.constant(220.0))
   let env = b.adsr(attack=0.01, decay=0.08, sustain=0.7, release=0.2, gate=b.gate("gate"))
   osc
-  .lowpass(cutoff_hz=1200.0, q=0.7, cutoff_bind=ParamBind("cutoff"))
-  .apply_envelope(env)
-  .gain(0.5, bind=ParamBind("level"))
+  .lowpass(cutoff_hz=b.bind("cutoff", default=1200.0), q=0.7)
+  .shaped_by(env)
+  .gain(b.bind("level", default=0.5))
 })
 let runtime = PatchRuntime(patch, context)
 let gate = patch.gate_control("gate").unwrap()
@@ -1026,8 +990,8 @@ Current semantics:
   pan (about 0.707 per side at center) through mono-preserving stages.
   See [ADR-0046](decisions/0046-stereo-samples.md).
 - The mono `shape_voice` and stereo sampler strip bind Mini `lpf` and `hpf`
-  controls to each biquad's `Cutoff` and optional second arguments
-  (`lpf_resonance`, `hpf_resonance`) to `Q` (default `0.707`), alongside the
+  controls to each filter's cutoff and optional second arguments
+  (`lpf_resonance`, `hpf_resonance`) to its `Q` (default `0.707`), alongside the
   voice frame and envelope controls (`attack`, `decay`, `sustain`, `release`,
   `gate`).
 - Quoted Mini notation lowers `~` to a silent sequence member: it emits no event
@@ -1122,7 +1086,7 @@ runtime name.)
   engine API. Live graph replacement, timestamped parameter automation, and
   scheduler integration are not added by this layer.
 
-The browser adapter decodes its oscillator/gain/output/ADSR/biquad/multiply
+The browser adapter decodes its oscillator/gain/output/ADSR/filter/multiply
 JSON subset into canonical nodes in MoonBit, maps typed errors to primitive code/message/node fields, and
 keeps integer handles only at the WASM boundary. JavaScript owns browser
 resources, serialization, pending promises, and creation cancellation; it
@@ -1328,9 +1292,9 @@ Minimum set needed for a useful synthesizer:
 ### Filters (1 input + params)
 | Node | Params | State | Description |
 |------|--------|-------|-------------|
-| `LPF` | cutoff, Q | z1, z2 | Biquad low-pass |
-| `HPF` | cutoff, Q | z1, z2 | Biquad high-pass |
-| `BPF` | cutoff, Q | z1, z2 | Biquad band-pass |
+| `LPF` | cutoff, Q | two integrators | State-variable low-pass |
+| `HPF` | cutoff, Q | two integrators | State-variable high-pass |
+| `BPF` | cutoff, Q | two integrators | State-variable band-pass |
 
 ### Envelopes (1 input + params)
 | Node | Params | State | Description |
@@ -1371,7 +1335,7 @@ Minimum set needed for a useful synthesizer:
 |------|-----------|
 | **Render quantum** | 128 audio samples — the fixed block size of WebAudio's AudioWorkletProcessor |
 | **Phase accumulator** | A counter that increments by `freq/sampleRate` each sample, wrapping at 1.0 |
-| **Biquad** | A second-order IIR filter with 5 coefficients (b0, b1, b2, a1, a2) |
+| **State-variable filter** | A second-order filter whose low, band and high outputs come from the same two states |
 | **z⁻¹** | One-sample delay, the fundamental building block of digital filters |
 | **Topological sort** | Ordering nodes so that every dependency is computed before the node that uses it |
 | **PolyBLEP** | Polynomial correction applied near waveform discontinuities to reduce aliasing |

@@ -19,10 +19,9 @@ fn in_domain(
     Threshold =>
       value > @math.pow(2.0, -150.0) &&
       value < 340282356779733661637539395458142568448.0
-    Q => finite && value > 0.0 && @dsp.is_finite(1.0 / value)
+    Q => finite && value >= 0.0001
     Sample => value >= 0.0 && value <= 2147483647.0 && value == value.floor()
     Begin | End => value >= 0.0 && value <= 1.0
-    Cutoff => finite && value > 0.0 && (rate_free || value < 24000.0)
     Feedback => value >= -0.99 && value <= 0.99
     Position => value >= -1.0 && value <= 1.0
     DelayTime =>
@@ -60,7 +59,8 @@ fn domain_values(
     1.0 / 0.0,
     -1.0 / 0.0,
     5.0e-324,
-    1.0e-308,
+    0.0001,
+    0.000099,
     2147483647.0,
     2147483648.0,
     2147483647.0 / 48000.0,

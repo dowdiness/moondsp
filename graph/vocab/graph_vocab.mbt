@@ -6,7 +6,8 @@ pub(all) enum NodeKind {
   Oscillator
   Noise
   Adsr
-  Biquad
+  Decay
+  Filter
   Delay
   Gain
   Mul
@@ -48,11 +49,9 @@ pub(all) enum InputSlot {
 #derive(Eq, Debug)
 pub(all) enum NodeParam {
   Value
-  Frequency
   Gain
   Position
   Threshold
-  Cutoff
   Q
   Feedback
   DelayTime

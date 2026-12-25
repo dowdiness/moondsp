@@ -131,8 +131,7 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
   for entry in case.params {
     if gen.next(3) != 0 {
       let (param, _, _) = entry
-      let unit : @graph.ControlUnit = if (param is Frequency || param is Cutoff) &&
-        gen.next(2) == 0 {
+      let unit : @graph.ControlUnit = if param is Value && gen.next(2) == 0 {
         MidiToHz
       } else {
         Linear

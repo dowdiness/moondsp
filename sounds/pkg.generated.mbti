@@ -9,8 +9,6 @@ import {
 }
 
 // Values
-pub const MIN_SAMPLE_RATE : Int32 = 36001
-
 pub fn load_generated(@dsp.SampleStore, @dsp.SampleRate, samples? : ArrayView[@sound.Sample]) -> Unit raise SampleRefused
 
 pub fn recorded() -> Array[@sound.Sample]

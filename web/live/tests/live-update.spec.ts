@@ -50,7 +50,7 @@ test("Ended accepts a different song without starting; Play begins its latest ve
 
 test("notes dropped for an out-of-range value are reported while playing", async ({ page }) => {
   await page.goto("/");
-  await replaceCode(page, 'note("60 64").lpf("30000 1000")');
+  await replaceCode(page, 'note("60 64").attack("80000 0.01")');
   await page.locator("#start").click();
   await expect(page.locator("#status")).toHaveText("Playing");
   await expect(page.locator("#change-timing")).toBeVisible();
@@ -59,7 +59,7 @@ test("notes dropped for an out-of-range value are reported while playing", async
 
 test("a dropped note stays visible after the song ends until the next run", async ({ page }) => {
   await page.goto("/");
-  await replaceCode(page, 'bpm(1000); song(section("a",1,note("60").lpf(30000)),part("first","a"))');
+  await replaceCode(page, 'bpm(1000); song(section("a",1,note("60").attack(80000)),part("first","a"))');
   const play = page.locator("#start");
   const status = page.locator("#status");
   const notice = page.locator("#change-timing");

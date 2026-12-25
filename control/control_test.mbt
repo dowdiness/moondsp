@@ -11,8 +11,8 @@ test "all lists every control once, in declaration order" {
 ///|
 /// Whether `value` lies in `control`'s domain: seconds from 0 to
 /// `MAX_SECONDS`, a unit range from 0 to 1, a gate 0 or 1, a sample number a
-/// whole number from 0, a frequency or resonance above 0, anything else any
-/// finite value. `NaN` lies in none.
+/// whole number from 0, a frequency above 0, a resonance from `MIN_RESONANCE`,
+/// anything else any finite value. `NaN` lies in none.
 fn modelled_domain(control : @control.Control, value : Double) -> Bool {
   let finite = value == value && value != 1.0 / 0.0 && value != -1.0 / 0.0
   match control {
@@ -28,11 +28,9 @@ fn modelled_domain(control : @control.Control, value : Double) -> Bool {
     | GateRatio => value >= 0.0 && value <= 1.0
     Gate => value == 0.0 || value == 1.0
     SampleNumber => finite && value >= 0.0 && value == value.floor()
-    LowpassCutoff
-    | HighpassCutoff
-    | LowpassResonance
-    | HighpassResonance
-    | LoopCycles => finite && value > 0.0
+    LowpassCutoff | HighpassCutoff | LoopCycles => finite && value > 0.0
+    LowpassResonance | HighpassResonance =>
+      finite && value >= @control.MIN_RESONANCE
     Note | Gain | Pan | Speed | OnsetParam(_, ..) | FollowParam(_, ..) => finite
   }
 }
@@ -52,6 +50,8 @@ test "prop: admits holds exactly each control's domain" {
     2.0,
     -3.0,
     4.9406564584124654e-324,
+    @control.MIN_RESONANCE,
+    @control.MIN_RESONANCE * 0.99,
     @control.MAX_SECONDS,
     @control.MAX_SECONDS + 0.001,
     max_finite,

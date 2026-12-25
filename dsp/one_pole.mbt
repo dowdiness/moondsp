@@ -30,7 +30,7 @@ pub impl OnePoleRate for SmoothingTime with fn one_pole_share(self) {
 
 ///|
 pub impl OnePoleRate for CutoffFrequency with fn one_pole_share(self) {
-  one_pole_share_from_turns(Float::from_double(self.turns))
+  one_pole_share_from_turns(self.turns)
 }
 
 ///|

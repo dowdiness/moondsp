@@ -43,7 +43,7 @@ test('invalid graphs return reasons without damaging a mounted graph', async ({ 
       g => ({ output: g.oscillator('unknown', 440) }),
       g => ({ output: g.oscillator('sine', NaN) }),
       g => { g.oscillator('sine', 440); return {}; },
-      g => ({ output: g.lowpass(g.sine(440), { cutoffHz: -1, q: 0.7 }) }),
+      g => ({ output: g.lowpass(g.sine(440), { cutoffHz: 1000, q: -1 }) }),
       g => ({ output: g.lowpass(g.sine(440), null) }),
       g => ({ output: g.adsr(null) }),
       g => ({ output: g.adsr([]) }),

@@ -2,7 +2,7 @@
 /// The input whose channel count `node` passes on, if it passes one on.
 fn passed_input(node : DspNode[Int32]) -> Int32? {
   match node {
-    Biquad(input~, ..)
+    Filter(input~, ..)
     | Delay(input~, ..)
     | Clip(input~, ..)
     | Output(input~)

@@ -36,7 +36,7 @@ pub struct DcBlocker {
 /// Create a DC blocker with an explicit validated `CutoffFrequency`.
 pub fn DcBlocker::DcBlocker(cutoff : CutoffFrequency) -> DcBlocker {
   {
-    pole: dc_blocker_pole_from_turns(Float::from_double(cutoff.turns)),
+    pole: dc_blocker_pole_from_turns(cutoff.turns),
     prev_input: 0.0,
     prev_output: 0.0,
   }
@@ -66,7 +66,7 @@ pub fn DcBlocker::set_cutoff(
   self : DcBlocker,
   cutoff : CutoffFrequency,
 ) -> Unit {
-  self.pole = dc_blocker_pole_from_turns(Float::from_double(cutoff.turns))
+  self.pole = dc_blocker_pole_from_turns(cutoff.turns)
 }
 
 ///|

@@ -14,11 +14,6 @@ priv enum ChannelHistory {
 priv enum CompiledNode {
   Constant(mut value~ : Float)
   Param(mut value~ : Double)
-  Oscillator(
-    mut step~ : @dsp.PhaseStep,
-    waveform~ : @dsp.Waveform,
-    osc~ : Oscillator,
-  )
   /// An oscillator whose frequency is a block-rate signal, a constant, a
   /// parameter or a control-rate node: its step is prepared at the block's
   /// first sample and kept in `step`, with `sounding` false while the
@@ -54,12 +49,16 @@ priv enum CompiledNode {
     player~ : @dsp.SamplePlayer,
   )
   Adsr(env~ : Adsr)
+  Decay(decay~ : @dsp.Decay)
   /// One filter per channel.
-  Biquad(
+  Filter(
     input~ : Int32,
+    cutoff~ : Int32,
+    sample_rate~ : @dsp.SampleRate,
+    mode~ : @dsp.FilterMode,
     channels~ : Channels,
     mut history~ : ChannelHistory,
-    filters~ : FixedArray[Biquad],
+    filters~ : FixedArray[@dsp.Svf],
   )
   /// One line per channel.
   Delay(
@@ -99,7 +98,7 @@ fn compile_node(
   match node {
     Constant(value~) => Constant(value=Float::from_double(value))
     Param(default~) => Param(value=default)
-    OscillatorFrom(input~, waveform~, phase~) =>
+    Oscillator(input~, waveform~, phase~) =>
       if rates[input] is AudioRate {
         SignalFrequencyOscillator(
           input=lanes[0],
@@ -119,12 +118,6 @@ fn compile_node(
           osc=Oscillator(),
         )
       }
-    Oscillator(waveform~, frequency~) =>
-      Oscillator(
-        step=@dsp.PhaseStep::assume_valid_hz(frequency, sample_rate),
-        waveform~,
-        osc=Oscillator(),
-      )
     Noise(seed~) => Noise(noise=Noise(seed), seed~)
     ExternalInput(channels~) =>
       ExternalInput(channels~, left=ext_left, right=ext_right)
@@ -148,14 +141,22 @@ fn compile_node(
           release=@dsp.StageTime::assume_valid_seconds(release, sample_rate),
         ),
       )
-    Biquad(mode~, cutoff~, q~, ..) => {
-      let cutoff = @dsp.CutoffFrequency::assume_valid_hz(cutoff, sample_rate)
+    Decay(time~) =>
+      Decay(
+        decay=@dsp.Decay(
+          time=@dsp.StageTime::assume_valid_seconds(time, sample_rate),
+        ),
+      )
+    Filter(mode~, q~, ..) => {
       let q = @dsp.QFactor::assume_valid(q)
-      Biquad(
+      Filter(
         input=lanes[0],
+        cutoff=lanes[1],
+        sample_rate~,
+        mode~,
         channels~,
         history=Shared,
-        filters=FixedArray::makei(width, _ => Biquad(mode~, cutoff~, q~)),
+        filters=FixedArray::makei(width, _ => @dsp.Svf(q~)),
       )
     }
     Delay(max_delay~, delay_time~, feedback~, ..) =>
@@ -239,8 +240,6 @@ fn CompiledNode::assign(
   match (self, param) {
     (Constant(_) as node, Value) => node.value = Float::from_double(value)
     (Param(_) as node, Value) => node.value = value
-    (Oscillator(_) as node, Frequency) =>
-      node.step = @dsp.PhaseStep::assume_valid_hz(value, sample_rate)
     (SamplePlayer(_) as node, Sample) =>
       node.number = @dsp.SampleNumber::assume_valid(value)
     (SamplePlayer(_) as node, Pitch) => node.pitch = value
@@ -258,14 +257,9 @@ fn CompiledNode::assign(
       env.set_sustain(@dsp.SustainLevel::assume_valid(value))
     (Adsr(env~), Release) =>
       env.set_release(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
-    (Biquad(channels~, filters~, ..), Cutoff) => {
-      let cutoff = @dsp.CutoffFrequency::assume_valid_hz(value, sample_rate)
-      filters[0].set_cutoff(cutoff)
-      if channels is Stereo {
-        filters[1].set_cutoff(cutoff)
-      }
-    }
-    (Biquad(channels~, filters~, ..), Q) => {
+    (Decay(decay~), Decay) =>
+      decay.set_time(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
+    (Filter(channels~, filters~, ..), Q) => {
       let q = @dsp.QFactor::assume_valid(value)
       filters[0].set_q(q)
       if channels is Stereo {
@@ -342,18 +336,16 @@ fn CompiledNode::reset(
     self.assign(initial.params[at], initial.values[at], sample_rate)
   }
   match self {
-    Oscillator(osc~, ..)
-    | ControlFrequencyOscillator(osc~, ..)
+    ControlFrequencyOscillator(osc~, ..)
     | SignalFrequencyOscillator(osc~, ..) => osc.reset()
     Noise(noise~, seed~) => noise.reset(seed)
     SamplePlayer(player~, ..) => player.reset()
     Adsr(env~) => env.reset()
-    Biquad(channels~, filters~, ..) as node => {
+    Decay(decay~) => decay.reset()
+    Filter(filters~, ..) as node => {
+      // The right filter takes the left one's state when it starts.
       node.history = Shared
       filters[0].reset()
-      if channels is Stereo {
-        filters[1].reset()
-      }
     }
     Delay(channels~, lines~, ..) as node => {
       node.history = Shared

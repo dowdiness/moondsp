@@ -66,17 +66,15 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     context,
   )
   let template : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
-    p
-    .oscillator(p.constant(440.0), waveform=Sine)
-    .biquad(mode=LowPass, cutoff_hz=30000.0, q=0.707)
+    p.oscillator(p.constant(440.0), waveform=Sine) * p.adsr(attack=1.0e5)
   })
   match (Ok(@moondsp.PatchRuntime(template, context)) catch { e => Err(e) }) {
     Err(
       @moondsp.PatchCompileError::InvalidParamValue(kind~, param~, value~, ..),
     ) => {
-      @debug.assert_eq(kind, @moondsp.NodeKind::Biquad)
-      @debug.assert_eq(param, @moondsp.NodeParam::Cutoff)
-      @debug.assert_eq(value, 30000.0)
+      @debug.assert_eq(kind, @moondsp.NodeKind::Adsr)
+      @debug.assert_eq(param, @moondsp.NodeParam::Attack)
+      @debug.assert_eq(value, 1.0e5)
     }
     _ => fail("expected invalid generated graph to report InvalidParamValue")
   }

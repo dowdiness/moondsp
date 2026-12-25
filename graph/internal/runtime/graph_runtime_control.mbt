@@ -23,18 +23,17 @@ pub fn CompiledGraph::assign(
 }
 
 ///|
-/// Open or close the envelope at optimized position `live`, an `Adsr`.
+/// Open or close the gate of the envelope at optimized position `live`.
+/// Closing it releases an `Adsr` and leaves a `Decay` falling.
 pub fn CompiledGraph::gate(
   self : CompiledGraph,
   live : Int32,
   open : Bool,
 ) -> Unit {
-  if self.nodes[self.compiled_of[live]] is Adsr(env~) {
-    if open {
-      env.gate_on()
-    } else {
-      env.gate_off()
-    }
+  match self.nodes[self.compiled_of[live]] {
+    Adsr(env~) => if open { env.gate_on() } else { env.gate_off() }
+    Decay(decay~) => if open { decay.start() }
+    _ => ()
   }
 }
 
@@ -47,8 +46,10 @@ pub fn CompiledGraph::is_voice_finished(self : CompiledGraph) -> Bool {
     return false
   }
   for node in self.nodes {
-    if node is Adsr(env~) && !(env.stage() is EnvStage::Idle) {
-      return false
+    match node {
+      Adsr(env~) if !(env.stage() is EnvStage::Idle) => return false
+      Decay(decay~) if !decay.is_idle() => return false
+      _ => ()
     }
   }
   true

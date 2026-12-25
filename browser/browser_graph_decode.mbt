@@ -38,9 +38,9 @@ priv enum ParsedBrowserNode {
     sustain~ : ParsedParam,
     release~ : ParsedParam,
   )
-  Biquad(
+  Filter(
     input~ : Int32,
-    mode~ : @moondsp.BiquadMode,
+    mode~ : @moondsp.FilterMode,
     cutoff~ : ParsedParam,
     q~ : ParsedParam,
   )
@@ -148,6 +148,17 @@ fn setting_of(
 }
 
 ///|
+fn signal_of(
+  b : @graph.PatchBuilder[Int32],
+  p : ParsedParam,
+) -> @graph.Signal[Int32] {
+  match p {
+    Bound(key~, default~) => b.param(key, default~)
+    Constant(value) => b.constant(value)
+  }
+}
+
+///|
 fn parse_params(
   json : Json,
   ctx : BrowserDecodeContext,
@@ -218,17 +229,17 @@ fn parse_nodes(
           ),
           output_index,
         )
-      { "type": String("biquad"), .. } => {
-        let mode : @moondsp.BiquadMode = match node {
+      { "type": String("filter"), .. } => {
+        let mode : @moondsp.FilterMode = match node {
           { "mode": String("lowpass"), .. } => LowPass
           { "mode": String("highpass"), .. } => HighPass
           { "mode": String("bandpass"), .. } => BandPass
           { "mode": String(_), .. } =>
-            raise InvalidDescription("Unknown biquad mode", Some(index))
-          _ => raise InvalidDescription("Expected biquad mode", Some(index))
+            raise InvalidDescription("Unknown filter mode", Some(index))
+          _ => raise InvalidDescription("Expected filter mode", Some(index))
         }
         (
-          ParsedBrowserNode::Biquad(
+          ParsedBrowserNode::Filter(
             input=graph_json_input_field(node, "input", count, index),
             mode~,
             cutoff=ctx.param(node, "cutoff", index),
@@ -335,7 +346,7 @@ fn verify_acyclic_reachability(
     state[idx] = Visiting
     match parsed[idx] {
       Oscillator(_) | Adsr(_) => ()
-      Biquad(input~, ..) | Gain(input~, ..) => visit(input)
+      Filter(input~, ..) | Gain(input~, ..) => visit(input)
       Mul(input0~, input1~) => {
         visit(input0)
         visit(input1)
@@ -374,13 +385,8 @@ fn emit_browser_patch(
         return sig
       }
       let sig = match parsed[idx] {
-        Oscillator(waveform~, freq~) => {
-          let freq_sig = match freq {
-            Bound(key~, default~) => b.param(key, default~)
-            Constant(value) => b.constant(value)
-          }
-          b.oscillator(freq_sig, waveform~)
-        }
+        Oscillator(waveform~, freq~) =>
+          b.oscillator(signal_of(b, freq), waveform~)
         Adsr(attack~, decay~, sustain~, release~) =>
           b.adsr(
             gate?=gate_keys[idx].map(k => b.gate(k)),
@@ -389,10 +395,10 @@ fn emit_browser_patch(
             sustain=setting_of(b, sustain),
             release=setting_of(b, release),
           )
-        Biquad(input~, mode~, cutoff~, q~) =>
-          emit(input).biquad(
+        Filter(input~, mode~, cutoff~, q~) =>
+          emit(input).filter(
             mode~,
-            cutoff_hz=setting_of(b, cutoff),
+            cutoff_hz=signal_of(b, cutoff),
             q=setting_of(b, q),
           )
         Gain(input~, gain~) => emit(input).gain(setting_of(b, gain))
