@@ -318,6 +318,10 @@ pub const MAX_SECONDS : Double = 86400.0
 pub const MIN_RESONANCE : Double = 0.0001
 
 ///|
+/// The greatest resonance (Q) a filter control takes, as a filter does.
+pub const MAX_RESONANCE : Double = 1000.0
+
+///|
 const MAX_FINITE : Double = 1.7976931348623157e308
 
 ///|
@@ -364,10 +368,9 @@ fn Control::greatest(self : Control) -> Double {
     | Gate
     | Velocity
     | GateRatio => 1.0
+    LowpassResonance | HighpassResonance => MAX_RESONANCE
     LowpassCutoff
     | HighpassCutoff
-    | LowpassResonance
-    | HighpassResonance
     | SampleNumber
     | Note
     | Gain

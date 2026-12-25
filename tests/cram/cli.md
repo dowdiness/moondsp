@@ -24,7 +24,7 @@ Usage: moondsp <command>
 Check and render Mini scores without a browser.
 
 Commands:
-  check   Report whether the live editor and a player accept a score.
+  check   Report whether a player accepts a score.
   render  Render at 48000 Hz and report levels. Plays a song once, or one pass of a loop, and lets it ring until silent.
   help    Print help for the subcommand(s).
 
@@ -37,7 +37,7 @@ Options:
 $ moondsp check --help
 Usage: moondsp check [options] <file>
 
-Report whether the live editor and a player accept a score.
+Report whether a player accepts a score.
 
 Arguments:
   file  Score file, or - for standard input.
@@ -552,6 +552,36 @@ $ echo '{"samples":[{"name":"pluck2","file":"bank/piano_c6.flac","root":"C6"}]}'
 ```mooncram
 $ echo 's("piano_c4 breath air pluck2")' | moondsp check --sample-bank "$localbank" --sample-bank "$extra" -
 -: ok (pattern, 120 bpm)
+```
+
+A score can define its own instruments, also beside local samples.
+
+```mooncram
+$ moondsp render examples/instruments/five.mini | head -n 2
+examples/instruments/five.mini: pattern, 96 bpm, 3.99 s
+one pass of the loop, 1 cycle; rings 1.5 s
+```
+
+```mooncram
+$ echo 'instrument it { output sine(note.pitch) * decay(1s); } s("it breath")' | moondsp check --sample-bank "$localbank" -
+-: ok (pattern, 120 bpm)
+```
+
+```mooncram
+$ printf 'instrument it {\n  output sine(note.pich) * decay(1s);\n}\ns("it")\n' | moondsp check -
+-:2:20: a note has 'pitch' and 'held', found 'pich'
+[2]
+```
+
+```mooncram
+$ printf 'instrument it {\n  output decay(1s);\n}\ns("it ti")\n' | moondsp render -
+-:4:7: unknown sound name 'ti'
+[2]
+```
+
+```mooncram
+$ echo 'instrument breath { output decay(1s); } s("breath")' | moondsp check --sample-bank "$localbank" - 2>&1 | sed "s|$localbank|local.json|"
+error: local.json: duplicate sound name 'breath'
 ```
 
 An unknown name lists the sounds it could mean, local ones included.

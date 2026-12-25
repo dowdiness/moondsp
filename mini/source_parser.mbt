@@ -369,7 +369,7 @@ fn resolve_score(
   catalog~ : @sound.Catalog,
 ) -> ResolvedScore raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
+  guard input.length() <= MAX_SOURCE_LENGTH else { raise OverLimit(Length) }
   let parser = Parser(input, catalog~)
   let {
     song_at,

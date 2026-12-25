@@ -268,54 +268,47 @@ pub fn CompiledGraph::compiled_buffer_capacity(self : CompiledGraph) -> Int32 {
 }
 
 ///|
+/// A node whose inputs are being visited, and which one comes next.
+priv struct VisitedNode {
+  index : Int32
+  inputs : Array[(InputSlot, Int32)]
+  mut next : Int32
+}
+
+///|
+/// Append the nodes that `root` reads to `order`, each after its inputs, then
+/// `root`. The path is kept in an array: a graph can be deeper than the stack
+/// of a browser.
 fn visit_graph_node_with_feedback(
-  index : Int32,
+  root : Int32,
   nodes : Array[DspNode[Int32]],
   marks : FixedArray[Int32],
   order : Array[Int32],
   feedback_edges : Array[(Int32, Int32, InputSlot)],
 ) -> Unit {
-  if marks[index] != 0 {
-    return
+  guard marks[root] == 0 else { return }
+  let path : Array[VisitedNode] = []
+  let enter = index => {
+    marks[index] = 1
+    let inputs = []
+    nodes[index].each_input((slot, input) => inputs.push((slot, input)))
+    path.push({ index, inputs, next: 0, })
   }
-  marks[index] = 1
-  visit_graph_dependencies_with_feedback(
-    index, nodes, marks, order, feedback_edges,
-  )
-  marks[index] = 2
-  order.push(index)
-}
-
-///|
-fn visit_graph_dependencies_with_feedback(
-  index : Int32,
-  nodes : Array[DspNode[Int32]],
-  marks : FixedArray[Int32],
-  order : Array[Int32],
-  feedback_edges : Array[(Int32, Int32, InputSlot)],
-) -> Unit {
-  nodes[index].each_input((slot, input) => {
-    visit_graph_input_with_feedback(
-      input, index, slot, nodes, marks, order, feedback_edges,
-    )
-  })
-}
-
-///|
-fn visit_graph_input_with_feedback(
-  input : Int32,
-  target_index : Int32,
-  target_slot : InputSlot,
-  nodes : Array[DspNode[Int32]],
-  marks : FixedArray[Int32],
-  order : Array[Int32],
-  feedback_edges : Array[(Int32, Int32, InputSlot)],
-) -> Unit {
-  match marks[input] {
-    0 =>
-      visit_graph_node_with_feedback(input, nodes, marks, order, feedback_edges)
-    1 => feedback_edges.push((input, target_index, target_slot))
-    _ => ()
+  enter(root)
+  while path.last() is Some(node) {
+    if node.next < node.inputs.length() {
+      let (slot, input) = node.inputs[node.next]
+      node.next += 1
+      match marks[input] {
+        0 => enter(input)
+        1 => feedback_edges.push((input, node.index, slot))
+        _ => ()
+      }
+    } else {
+      marks[node.index] = 2
+      order.push(node.index)
+      ignore(path.pop())
+    }
   }
 }
 

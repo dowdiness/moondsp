@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Write instruments above a score
+
+- A score can define its own instruments
+  ([guide](docs/instrument-notation.md)). `moondsp check` and `moondsp render`
+  read them, and the score plays them by name:
+
+  ```text
+  instrument beep { output 0.4 * sine(note.pitch) * decay(400ms); }
+  note("a4 ~ e5 a5").s("beep")
+  ```
+
+- Added the `instrument` package. `@instrument.read(text, sounds)` gives the
+  sounds with the instruments of the text, and the score.
+- Added `@player.score_filters`, the filters that `.lpf` and `.hpf` set.
+- `@cli/check.player` and `@cli/render.render` take `sounds~`.
+- Added `@mini.MAX_SOURCE_LENGTH`, the longest text that is read.
+- **Breaking:** a filter's resonance is at most 1000. Far above it, rounding kept
+  a filter ringing for ever, or made it grow.
+- A patch with thousands of nodes in a row compiles in a browser, where it
+  overflowed the stack.
+
 ### Sounds that open, close and ring on
 
 - A filter's `cutoff_hz` also takes a `Signal`, so an envelope or an oscillator
@@ -28,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     only `q~`, and `Svf::configure` is `set_q`.
   - `CutoffFrequency::hz` refuses a cutoff above 0.49 of the sample rate, where
     it took any below 0.5. `CutoffFrequency::is_valid` is gone.
-  - A resonance is at least 0.0001: `QFactor` and the second argument of `lpf`
+  - A resonance is from 0.0001 to 1000: `QFactor` and the second argument of `lpf`
     and `hpf` refuse a lower one, which a filter raised to 0.0001 before.
   - `SvfOutputs::band` is 1 at the cutoff whatever the resonance, so that `low`,
     `band` and `high` together are the input.

@@ -60,6 +60,19 @@ pub fn shape_voice(
   level~ : Double = 1.0,
 ) -> @moondsp.Signal[@moondsp.Control] {
   let env = voice_envelope(patch, envelope)
+  score_filters(patch, source, lowpass~, highpass~).shaped_by(env, level~)
+}
+
+///|
+/// The filters that `.lpf` and `.hpf` of a score set (`LowpassCutoff`,
+/// `LowpassResonance`, `HighpassCutoff`, `HighpassResonance`), at `lowpass` and
+/// `highpass` until it does.
+pub fn score_filters(
+  patch : @moondsp.PatchBuilder[@moondsp.Control],
+  source : @moondsp.Signal[@moondsp.Control],
+  lowpass~ : Filter = Filter::open_lowpass(),
+  highpass~ : Filter = Filter::open_highpass(),
+) -> @moondsp.Signal[@moondsp.Control] {
   source
   .lowpass(
     cutoff_hz=patch.bind(LowpassCutoff, default=lowpass.cutoff_hz),
@@ -69,7 +82,6 @@ pub fn shape_voice(
     cutoff_hz=patch.bind(HighpassCutoff, default=highpass.cutoff_hz),
     q=patch.bind(HighpassResonance, default=highpass.q),
   )
-  .shaped_by(env, level~)
 }
 
 ///|

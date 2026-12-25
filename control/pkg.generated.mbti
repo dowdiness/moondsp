@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const MAX_RESONANCE : Double = 1000.0
+
 pub const MAX_SECONDS : Double = 86400.0
 
 pub const MIN_RESONANCE : Double = 0.0001

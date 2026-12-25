@@ -177,6 +177,12 @@ check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identit
 # ADR-0045: sounds installs PCM. Only the offline asset adapter decodes recordings.
 check_manifest "internal/sample_bank/moon.pkg" '^$'
 check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/sample_bank|score/sound|player))$'
+# Instruments written above a score (ADR-0053). It gives the player patches, and
+# names Mini only for its errors and `control` for the range of a resonance.
+check_manifest \
+  "instrument/moon.pkg" \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|mini|player))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|mini|player|render|sounds))$'
 check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|mini|score/sound|sounds))$'
 check_manifest \
   "render/moon.pkg" \
@@ -211,7 +217,7 @@ check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
-check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render|render/limits)|internal/(recordings|sample_assets)|render|score/sound|sounds))$'
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render|render/limits)|instrument|internal/(recordings|sample_assets)|render|score/sound|sounds))$'
 check_manifest "internal/recordings/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \
