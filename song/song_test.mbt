@@ -44,33 +44,8 @@ fn lid(value : String) -> @identity.SectionLayerId {
 }
 
 ///|
-fn untracked(
-  name : String,
-  midi : Double,
-) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] {
-  let note = @sound.Note(@sound.default_sound, pitch=midi)
-  @pattern.PatternDoc::atom(
-    id=@identity.PatternNodeId::from_string(name),
-    value=@score.ScoreEvent(note),
-    content=note.content(),
-  ).lower() catch {
-    _ => abort("pattern snapshot creation failed")
-  }
-}
-
-///|
-fn tracked(
-  name : String,
-  midi : Double,
-) -> @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin] {
-  @pattern.PatternDoc::atom(
-    id=@identity.PatternNodeId::from_string(name),
-    source_atom=@identity.SourceAtomId(@identity.SourceEpoch(7000L), 1L),
-    value=@score.ScoreEvent(Note(@sound.default_sound, pitch=midi)),
-    content="note:\{midi}",
-  ).lower_tracked() catch {
-    _ => abort("pattern lowering failed")
-  }
+fn pat(midi : Double) -> @score.Pattern {
+  @score.note(midi)
 }
 
 ///|
@@ -109,8 +84,8 @@ fn[C] layout(song : Song[C]) -> Array[(String, @time.Span)] {
 
 ///|
 test "parts without a start follow the latest end, in written order" {
-  let one = section("one", cycles(1), untracked("one", 60.0))
-  let two = section("two", cycles(2), untracked("two", 62.0))
+  let one = section("one", cycles(1), pat(60.0))
+  let two = section("two", cycles(2), pat(62.0))
   let laid_out = song([
     SongPart(id=oid("intro"), section=one),
     SongPart(id=oid("verse"), section=two),
@@ -129,7 +104,7 @@ test "parts without a start follow the latest end, in written order" {
 
 ///|
 test "an explicit start leaves a gap, and the song lasts to its latest end" {
-  let one = section("one", cycles(1), untracked("one", 60.0))
+  let one = section("one", cycles(1), pat(60.0))
   let laid_out = song([
     SongPart(id=oid("first"), section=one),
     at("late", cycles(5), one),
@@ -151,8 +126,8 @@ test "an explicit start leaves a gap, and the song lasts to its latest end" {
 
 ///|
 test "a song needs a part, and its parts distinct ids" {
-  let one = section("one", cycles(1), untracked("one", 60.0))
-  let none : Array[SongPart[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]]] = []
+  let one = section("one", cycles(1), pat(60.0))
+  let none : Array[SongPart[@score.Pattern]] = []
   let empty = try Song(parts=none) catch {
     error => Some(error)
   } noraise {
@@ -224,7 +199,7 @@ priv struct PartStartCase {
 
 ///|
 test "a part cannot start before the song begins" {
-  let one = section("one", cycles(1), untracked("one", 60.0))
+  let one = section("one", cycles(1), pat(60.0))
   @cqc.check(
     (c : PartStartCase) => {
       let den = c.den.0.to_int64()
@@ -267,9 +242,7 @@ test "a section lasts, plays at a positive rate, and has distinct layers" {
         id=sid("checked"),
         duration=length,
         rate~,
-        layers=layers.map(id => {
-          SectionLayer(id=lid(id), content=untracked(id, 60.0))
-        }),
+        layers=layers.map(id => SectionLayer(id=lid(id), content=pat(60.0))),
       )
     catch {
       error => Some(error)
@@ -301,157 +274,58 @@ test "a section lasts, plays at a positive rate, and has distinct layers" {
 }
 
 ///|
-/// A song event as a consumer sees it: the content's own event placed back on
-/// the song clock, tagged with its song origin.
-priv struct SongTestEvent {
-  origin : @song.SongEventOrigin
-  source : @pattern.EventOrigin
-  event : @pattern.Event[@score.ScoreEvent]
-  controls : @pattern.Controls
-}
-
-///|
-fn query(
-  entries : ArrayView[@song.SongEntry[@pattern.EventOrigin]],
-  arc : @time.Span,
-) -> Array[SongTestEvent] raise @pattern.QueryError {
-  let result : Array[SongTestEvent] = []
-  for entry in entries {
-    guard entry.span().overlap(arc) is Some(arc) else { continue }
-    let placement = entry.placement()
-    for event in entry.content().query(placement.to_local_time(arc)) {
-      result.push({
-        origin: entry.origin(),
-        source: event.origin(),
-        event: event.event().placed(placement),
-        controls: event.controls().placed(placement),
-      })
-    }
-  }
-  result
-}
-
-///|
-test "entries tag each event with its occurrence, section and layer, in layer order" {
+test "Song::events evaluates layered sections in layer order" {
   let layered = Section(id=sid("section:layered"), duration=cycles(1), layers=[
-    SectionLayer(id=lid("layer:lead"), content=tracked("lead", 60.0)),
-    SectionLayer(id=lid("layer:pad"), content=tracked("pad", 67.0)),
+    SectionLayer(id=lid("layer:lead"), content=pat(60.0)),
+    SectionLayer(id=lid("layer:pad"), content=pat(67.0)),
   ])
-  let events = query(
-    song([SongPart(id=oid("occurrence:layered"), section=layered)]).entries(),
-    span(cycles(0), rat(1L, 100L)),
+  let events = song([SongPart(id=oid("occurrence:layered"), section=layered)]).events(
+    during=span(cycles(0), rat(1L, 100L)),
   )
-  @debug.assert_eq(
-    events.map(event => {
-      let origin = event.origin
-      (
-        origin.occurrence().value(),
-        origin.section().value(),
-        origin.layer().value(),
-        event.event.value.note.pitch == 60.0,
-      )
-    }),
-    [
-      ("occurrence:layered", "section:layered", "layer:lead", true),
-      ("occurrence:layered", "section:layered", "layer:pad", false),
-    ],
-  )
+  @debug.assert_eq(events.map(e => e.value.note.pitch), [60.0, 67.0])
 }
 
 ///|
-test "exact entry origins survive a placed, rated section" {
-  let epoch = @identity.SourceEpoch(7001L)
-  let c = @identity.SourceAtomId(epoch, 1L)
-  let g = @identity.SourceAtomId(epoch, 2L)
-  let exact = @pattern.PatternDoc::stack(
-    id=@identity.PatternNodeId::from_string("source:stack"),
-    docs=[
-      @pattern.PatternDoc::atom(
-        id=@identity.PatternNodeId::from_string("source:c"),
-        source_atom=c,
-        value=@score.ScoreEvent(Note(@sound.default_sound, pitch=60.0)),
-      ),
-      @pattern.PatternDoc::atom(
-        id=@identity.PatternNodeId::from_string("source:g"),
-        source_atom=g,
-        value=@score.ScoreEvent(Note(@sound.default_sound, pitch=67.0)),
-      ),
-    ],
-  ).lower_tracked()
+test "placed and rated sections map local events onto the song clock" {
+  let stacked = @score.stack([@score.note(60.0), @score.note(67.0)])
   let fast = Section(
     id=sid("section:exact"),
     duration=cycles(1),
     rate=TimeScale(cycles(2)),
-    layers=[SectionLayer(id=lid("layer:exact"), content=exact)],
+    layers=[SectionLayer(id=lid("layer:exact"), content=stacked)],
   )
-  let entries = song([at("occurrence:exact", cycles(3), fast)]).entries()
   let arc = span(rat(13L, 4L), rat(15L, 4L))
-  for index, atom in [c, g] {
-    let events = query(entries[index:index + 1], arc)
-    @debug.assert_eq(events.length(), 2)
-    for event in events {
-      assert_true(event.source.atom() == atom)
-      assert_true(
-        event.event.value.note.pitch == (if index == 0 { 60.0 } else { 67.0 }),
-      )
-    }
-    @debug.assert_eq(events[0].event.whole, Some(span(cycles(3), rat(7L, 2L))))
-    @debug.assert_eq(events[1].event.whole, Some(span(rat(7L, 2L), cycles(4))))
-    @debug.assert_eq(events[0].event.part.start, arc.start)
-    @debug.assert_eq(events[1].event.part.end, arc.end)
+  let events = song([at("occurrence:exact", cycles(3), fast)]).events(
+    during=arc,
+  )
+  @debug.assert_eq(events.length(), 4)
+  let c_events = events.filter(e => e.value.note.pitch == 60.0)
+  let g_events = events.filter(e => e.value.note.pitch == 67.0)
+  for group in [c_events, g_events] {
+    @debug.assert_eq(group.length(), 2)
+    @debug.assert_eq(group[0].whole, span(cycles(3), rat(7L, 2L)))
+    @debug.assert_eq(group[1].whole, span(rat(7L, 2L), cycles(4)))
+    @debug.assert_eq(group[0].part.start, arc.start)
+    @debug.assert_eq(group[1].part.end, arc.end)
   }
 }
 
 ///|
-test "song events read their buses on the song clock" {
-  let id = (name : String) => {
-    @identity.PatternNodeId::from_string("song-bus:" + name) catch {
-      _ => abort("bad id")
-    }
-  }
-  let pattern = @pattern.PatternDoc::merge_control(
-    id=id("merge"),
-    left=@pattern.PatternDoc::atom(
-      id=id("note"),
-      source_atom=@identity.SourceAtomId(@identity.SourceEpoch(7002L), 1L),
-      value=@score.ScoreEvent(Note(@sound.default_sound, pitch=60.0)),
-    ),
-    right=@pattern.PatternDoc::continuous(
-      id=id("ramp"),
-      key=LowpassCutoff,
-      f=t => 100.0 * t.to_double(),
-      signature="100t",
-    ),
-  ).lower_tracked()
-  // Placed at cycle 3 and played twice as fast: local = (t - 3) × 2.
+test "song events evaluate controls on the song clock" {
+  let pattern = @score.note(60.0).gain(0.75).pan(-0.25)
   let fast = Section(
     id=sid("section:bus"),
     duration=cycles(1),
     rate=TimeScale(cycles(2)),
     layers=[SectionLayer(id=lid("layer:bus"), content=pattern)],
   )
-  let events = query(
-    song([at("occurrence:bus", cycles(3), fast)]).entries(),
-    span(rat(13L, 4L), rat(7L, 2L)),
+  let events = song([at("occurrence:bus", cycles(3), fast)]).events(
+    during=span(rat(13L, 4L), rat(7L, 2L)),
   )
   @debug.assert_eq(events.length(), 1)
-  let reader = events[0].controls.trace(LowpassCutoff).unwrap()
-  // (3.25 - 3) × 2 = 0.5 and (3.4 - 3) × 2 = 0.8.
-  @debug.assert_eq(
-    "\{reader.value_at(@time.Rational(13L, 4L))} \{reader.value_at(@time.Rational(17L, 5L))}",
-    "50 80",
-  )
-  // An entry that starts the song at playback time 1 adds 1, after the rate.
-  let entry = @pattern.Placement(origin=cycles(1))
-  let placed = events[0].controls.placed(entry).trace(LowpassCutoff).unwrap()
-  @debug.assert_eq(
-    "\{placed.value_at(@time.Rational(17L, 4L))} \{placed.value_at(@time.Rational(22L, 5L))}",
-    "50 80",
-  )
-  @debug.assert_eq(
-    events[0].event.placed(entry).part,
-    span(rat(17L, 4L), rat(9L, 2L)),
-  )
+  @debug.assert_eq(events[0].whole, span(cycles(3), rat(7L, 2L)))
+  @debug.assert_eq(events[0].value.controls.get(Gain), Some(0.75))
+  @debug.assert_eq(events[0].value.controls.get(Pan), Some(-0.25))
 }
 
 ///|
@@ -536,11 +410,7 @@ test "Song rejects parts whose start + length overflows Int64" {
     (c : DurationOverflowCase) => {
       let backoff = c.backoff.0.to_int64()
       let start_cycles = backoff + c.extra.0.to_int64()
-      let huge = section(
-        "huge",
-        cycles(max_val - backoff),
-        untracked("huge", 60.0),
-      )
+      let huge = section("huge", cycles(max_val - backoff), pat(60.0))
       let overflow = try
         Song(parts=[at("p1", cycles(start_cycles), huge)])
       catch {

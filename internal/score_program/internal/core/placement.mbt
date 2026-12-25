@@ -8,6 +8,13 @@ fn subtract(position : Position, n : Int64, d : Int64) -> Unit {
 }
 
 ///|
+fn add_shift(position : Position, n : Int64, d : Int64) -> Unit {
+  guard position.try_shift(n, d, subtract=false) else {
+    abort("score shift proof violated")
+  }
+}
+
+///|
 /// For period n/d, floor(t / period) = floor(floor(t*d) / n).
 /// Only the fractional tick remainder is multiplied by d.
 fn repetition(

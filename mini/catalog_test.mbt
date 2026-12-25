@@ -260,11 +260,7 @@ test "s plays an instrument at its root pitch, as the note form does" {
       ),
     ] {
     let query = (text : String) => {
-      @mini.parse(text, catalog~)
-      .expr()
-      .to_snapshot()
-      .pat()
-      .query(cycle_span(0, 4))
+      @mini.parse(text, catalog~).events(during=cycle_span(0, 4))
     }
     let written = query(case.0)
     let expected = query(case.1)
@@ -288,11 +284,7 @@ test "a dropped hit is dropped wherever the score is read" {
   let catalog = host_catalog()
   let text = "s(\"tick?*8\")"
   let span = cycle_span(0, 4)
-  let parsed = @mini.parse(text, catalog~)
-    .expr()
-    .to_snapshot()
-    .pat()
-    .query(span)
+  let parsed = @mini.parse(text, catalog~).events(during=span)
   assert_true(parsed.length() > 0 && parsed.length() < 32)
   guard @mini.Draft(text, catalog~).prepare_playback() is Ok(input) else {
     fail("should play")

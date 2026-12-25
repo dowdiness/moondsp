@@ -188,6 +188,8 @@ extend ArrangementMethod with Vocab::{all, name}
 priv enum TransformMethod {
   Fast
   Slow
+  Late
+  Early
   FadeIn
   FadeOut
   Gate
@@ -217,6 +219,8 @@ priv enum TransformMethod {
   LoopAt
   Every
   Jux
+  Off
+  Superimpose
 }
 
 ///|
@@ -229,6 +233,8 @@ impl Vocab for TransformMethod with fn all() {
   [
     Fast,
     Slow,
+    Late,
+    Early,
     FadeIn,
     FadeOut,
     Gate,
@@ -257,6 +263,8 @@ impl Vocab for TransformMethod with fn all() {
     LoopAt,
     Every,
     Jux,
+    Off,
+    Superimpose,
   ]
 }
 
@@ -265,6 +273,8 @@ impl Vocab for TransformMethod with fn name(self) {
   match self {
     Fast => "fast"
     Slow => "slow"
+    Late => "late"
+    Early => "early"
     FadeIn => "fadeIn"
     FadeOut => "fadeOut"
     Gate => "gate"
@@ -293,6 +303,8 @@ impl Vocab for TransformMethod with fn name(self) {
     LoopAt => "loopAt"
     Every => "every"
     Jux => "jux"
+    Off => "off"
+    Superimpose => "superimpose"
   }
 }
 
@@ -817,6 +829,14 @@ impl Vocab for TransformMethod with fn signature(self) {
   match self {
     Fast => signature("n× faster", required=[argument("factor", Number)])
     Slow => signature("n× slower", required=[argument("factor", Number)])
+    Late =>
+      signature("delay by offset cycles (decimal or fraction)", required=[
+        argument("offset", Number),
+      ])
+    Early =>
+      signature("advance by offset cycles (decimal or fraction)", required=[
+        argument("offset", Number),
+      ])
     FadeIn =>
       signature("fade up from silence over n cycles", required=[
         argument("cycles", Number),
@@ -892,6 +912,15 @@ impl Vocab for TransformMethod with fn signature(self) {
       ])
     Jux =>
       signature("split stereo, apply f to right", required=[
+        argument("f", Callback),
+      ])
+    Off =>
+      signature("layer f delayed by offset cycles", required=[
+        argument("offset", Number),
+        argument("f", Callback),
+      ])
+    Superimpose =>
+      signature("layer f on top of the original", required=[
         argument("f", Callback),
       ])
   }

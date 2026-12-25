@@ -35,6 +35,7 @@ priv enum ResolvedMiniExprNode {
 priv enum Timing {
   Fast(@pattern.TimeScale)
   Slow(@pattern.TimeScale)
+  Shift(@time.Rational)
   Rev
   Iter(@time.CycleCount)
   LoopCycle(@time.CycleLoop)
@@ -431,6 +432,7 @@ fn Parser::resolve_transform(
   let step : ResolvedTransform = match transform {
     Fast(n) => Timing(Fast(n))
     Slow(n) => Timing(Slow(n))
+    Shift(delta) => Timing(Shift(delta))
     Rev => Timing(Rev)
     Iter(cycles) => Timing(Iter(cycles))
     LoopCycle(span) => Timing(LoopCycle(span))
@@ -490,6 +492,23 @@ fn Parser::resolve_transform(
           self.resolve_transform(span, base, op)
         }),
       )
+    Off(offset, chain) => {
+      let branch = chain.fold(init=child, (base, op) => {
+        self.resolve_transform(span, base, op)
+      })
+      let shifted = if offset.is_zero() {
+        branch
+      } else {
+        self.append_expression(span, Apply(branch, Timing(Shift(offset))))
+      }
+      return self.append_expression(span, Stack([child, shifted]))
+    }
+    Superimpose(chain) => {
+      let branch = chain.fold(init=child, (base, op) => {
+        self.resolve_transform(span, base, op)
+      })
+      return self.append_expression(span, Stack([child, branch]))
+    }
   }
   self.append_expression(span, Apply(child, step))
 }

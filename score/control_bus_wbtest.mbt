@@ -1,115 +1,46 @@
 ///|
-fn assert_traces_match(
-  expr : PatternExpr,
-  anchors : SourceAnchors,
-  source : @identity.SourceAtomId,
-) -> Unit raise {
-  let doc = expr.to_doc(anchors~)
-  let snapshot = doc.lower_tracked()
-  let expected = snapshot.control_traces(source)
-  let actual = expr.control_traces(source, anchors~)
-  assert_eq(actual.length(), expected.length())
-  let sample_times : Array[@time.Rational] = [
-    @time.Rational::from_int(0),
-    @time.Rational(1L, 4L),
-    @time.Rational(1L, 3L),
-    @time.Rational(1L, 2L),
-    @time.Rational(3L, 4L),
-    @time.Rational::from_int(1),
-    @time.Rational(5L, 4L),
-    @time.Rational(3L, 2L),
-    @time.Rational::from_int(2),
-    @time.Rational(5L, 2L),
-    @time.Rational::from_int(3),
-  ]
-  for i in 0..<expected.length() {
-    assert_eq(actual[i].period(), expected[i].period())
-    assert_eq(actual[i].change_end(), expected[i].change_end())
-    assert_eq(actual[i].tail_period(), expected[i].tail_period())
-    for t in sample_times {
-      assert_eq(actual[i].value_at(t).get(), expected[i].value_at(t).get())
-      assert_eq(
-        actual[i].value_before(t).get(),
-        expected[i].value_before(t).get(),
-      )
-    }
-  }
-}
-
-///|
-test "PatternExpr::control_traces matches PatternDoc::lower_tracked across combinators" {
+test "PatternExpr::control_traces extracts transformed signal traces per source atom" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let sig_a = @identity.SourceAtomId(epoch, 1)
   let sig_b = @identity.SourceAtomId(epoch, 2)
   let kick = PatternExpr(Play(@sound.Note(@sound.default_sound)))
   let two = @pattern.TimeScale(@time.Rational::from_int(2))
-  let sine_lpf = Leaf(
+  let sine_pan = Leaf(
     ControlInput::Signal(
       Sine,
-      low=200.0,
-      high=1200.0,
-      rate=@pattern.TimeScale::unit(),
-    ),
-  )
-  let ramp_gain = Leaf(ControlInput::Signal(Ramp, low=0.2, high=0.9, rate=two))
-  let tri_gain = Leaf(
-    ControlInput::Signal(
-      Triangle,
-      low=0.5,
+      low=-1.0,
       high=1.0,
       rate=@pattern.TimeScale::unit(),
     ),
   )
+  let ramp_gain = Leaf(ControlInput::Signal(Ramp, low=0.2, high=0.9, rate=two))
 
   let inner_gain = PatternExpr(ModulateControl(kick, ramp_gain, Common(Gain)))
-  let outer_gain = PatternExpr(
-    ModulateControl(inner_gain, tri_gain, Common(Gain)),
-  )
-  let filtered = PatternExpr(ModulateControl(outer_gain, sine_lpf, Common(Pan)))
+  let filtered = PatternExpr(ModulateControl(inner_gain, sine_pan, Common(Pan)))
   let juxed = PatternExpr(
     Jux(filtered, PatternExpr(Combine(Fast(filtered, two)))),
-  )
-  let sequenced = PatternExpr(
-    Combine(
-      Sequence([
-        juxed,
-        PatternExpr(
-          Combine(
-            Iter(PatternExpr(Combine(Reverse(filtered))), @time.CycleCount(3)),
-          ),
-        ),
-      ]),
-    ),
-  )
-  let every_expr = PatternExpr(
-    Combine(
-      Every(
-        sequenced,
-        PatternExpr(Combine(Slow(sequenced, two))),
-        @time.CycleCount(2),
-      ),
-    ),
-  )
-  let root = PatternExpr(
-    Combine(
-      Stack([
-        every_expr,
-        PatternExpr(
-          Combine(Euclid(filtered, @rhythm.Rhythm::euclid(pulses=3, steps=8))),
-        ),
-      ]),
-    ),
   )
   let anchors = SourceAnchors()
   anchors.attach_atom(kick, @identity.SourceAtomId(epoch, 10))
   anchors.attach_signal(inner_gain, sig_a)
   anchors.attach_signal(filtered, sig_b)
-  assert_traces_match(root, anchors, sig_a)
-  assert_traces_match(root, anchors, sig_b)
+
+  let gain_traces = juxed.control_traces(sig_a, anchors~)
+  let pan_traces = juxed.control_traces(sig_b, anchors~)
+  assert_eq(gain_traces.length(), 2)
+  assert_eq(pan_traces.length(), 2)
+  assert_eq(gain_traces[0].value_at(@time.Rational::zero()).get(), Some(0.2))
+  assert_eq(gain_traces[0].value_at(@time.Rational(1L, 4L)).get(), Some(0.55))
+  assert_eq(gain_traces[1].value_at(@time.Rational(1L, 4L)).get(), Some(0.9))
+  assert_eq(pan_traces[0].period(), Some(@pattern.Period::one()))
+  assert_eq(
+    pan_traces[1].period(),
+    Some(@pattern.Period(@time.Rational(1L, 2L))),
+  )
 }
 
 ///|
-test "PatternExpr::control_traces matches on silent every and weighted slots" {
+test "PatternExpr::control_traces resolves signal bus on silent every and weighted slots" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let sig = @identity.SourceAtomId(epoch, 3)
   let two = @pattern.TimeScale(@time.Rational::from_int(2))
@@ -141,6 +72,6 @@ test "PatternExpr::control_traces matches on silent every and weighted slots" {
   let anchors = SourceAnchors()
   anchors.attach_atom(note_leaf, @identity.SourceAtomId(epoch, 11))
   anchors.attach_signal(modulated_silent, sig)
-  assert_traces_match(silent_every, anchors, sig)
-  assert_traces_match(weighted, anchors, sig)
+  assert_eq(silent_every.control_traces(sig, anchors~).length(), 1)
+  assert_eq(weighted.control_traces(sig, anchors~).length(), 1)
 }

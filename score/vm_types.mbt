@@ -423,10 +423,11 @@ priv enum Instruction {
     total_weight~ : Int32,
   )
   Stack(start~ : Int32, count~ : Int32)
-  Scale(
+  Affine(
     child~ : InstructionId,
     factor~ : @time.Rational,
     inverse~ : @time.Rational,
+    offset~ : @time.Rational,
   )
   Reverse(child~ : InstructionId)
   Iter(child~ : InstructionId, cycles~ : Int64)

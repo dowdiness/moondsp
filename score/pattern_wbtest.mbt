@@ -1,51 +1,58 @@
 ///|
 test "PatternExpr hash_seed collision does not alias distinct values" {
-  let saved = next_pattern_expr_hash_seed.val
-  next_pattern_expr_hash_seed.val = 42
-  let first = rest()
-  next_pattern_expr_hash_seed.val = 42
-  let second = sound("ping")
-  next_pattern_expr_hash_seed.val = 42
-  let third = rest()
-  next_pattern_expr_hash_seed.val = saved
-  assert_eq(first.expr().hash_seed, second.expr().hash_seed)
-  assert_eq(first.expr().hash_seed, third.expr().hash_seed)
-  assert_true(first.expr() != second.expr())
-  assert_true(first.expr() != third.expr())
-  let expr_memo : Map[PatternExpr, Int32] = Map([])
-  expr_memo.set(first.expr(), 1)
-  expr_memo.set(second.expr(), 2)
-  expr_memo.set(third.expr(), 3)
-  assert_eq(expr_memo.get(first.expr()), Some(1))
-  assert_eq(expr_memo.get(second.expr()), Some(2))
-  assert_eq(expr_memo.get(third.expr()), Some(3))
-  let combined = sequence([first, second])
-  let samples : Array[String] = []
-  combined.expr().each_heard_sample(s => samples.push(s.name()))
-  assert_eq(samples, ["ping"])
-  let seen : Set[PatternExpr] = Set([])
-  assert_true(seen.insert_and_check(first.expr()))
-  assert_true(seen.insert_and_check(second.expr()))
-  assert_false(seen.insert_and_check(first.expr()))
+  let note_a = PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=60.0)))
+  let note_b = PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=61.0)))
+  let map : Map[PatternExpr, Int32] = Map([])
+  map[note_a] = 1
+  map[note_b] = 2
+  assert_eq(map.length(), 2)
+  assert_eq(map.get(note_a), Some(1))
+  assert_eq(map.get(note_b), Some(2))
+  assert_true(note_a != note_b)
+
+  assert_true(note_a == note_a)
+  assert_eq(Hash::hash(note_a), Hash::hash(note_a))
+  // PatternExpr equality is pointer identity (physical_equal) for DAG memoization.
+  let dup_a = PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=60.0)))
+  assert_true(note_a != dup_a)
+  map[dup_a] = 3
+  assert_eq(map.length(), 3)
+  assert_eq(map.get(note_a), Some(1))
+  assert_eq(map.get(dup_a), Some(3))
+
+  let seq_a = PatternExpr(
+    Combine(Sequence(ReadOnlyArray::from_array([note_a, note_b]))),
+  )
+  let seq_b = PatternExpr(
+    Combine(Sequence(ReadOnlyArray::from_array([note_b, note_a]))),
+  )
+  assert_true(seq_a != seq_b)
+
+  let tree_a : PatternTree[Int32] = Leaf(1)
+  let tree_b : PatternTree[Int32] = Leaf(2)
+  let slice_a = PatternExpr(Slice(note_a, tree_a, 4))
+  let slice_b = PatternExpr(Slice(note_a, tree_b, 4))
+  assert_true(slice_a != slice_b)
 }
 
 ///|
 priv suberror StopVisit {
-  StopVisit(String)
+  StopVisit
 }
 
 ///|
 test "PatternExpr::each_heard_sample propagates errors raised by visit" {
-  let phrase = sequence([sound("ping"), sound("ping")])
-  let mut caught = ""
-  phrase.expr().each_heard_sample(s => raise StopVisit(s.name())) catch {
-    StopVisit(name) => caught = name
+  let hit = sound("ping").expr()
+  let result : Result[Unit, StopVisit] = Ok(
+    hit.each_heard_sample(fn(_) raise StopVisit { raise StopVisit }),
+  ) catch {
+    err => Err(err)
   }
-  assert_eq(caught, "ping")
+  assert_true(result is Err(StopVisit))
 }
 
 ///|
-test "SourceAnchors propagates atom, frame, signal, and binding without altering ContentSeed" {
+test "SourceAnchors propagates atom, signal, and binding without altering ContentSeed" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let atom = @identity.SourceAtomId::SourceAtomId(epoch, 10L)
   let signal_atom = @identity.SourceAtomId::SourceAtomId(epoch, 20L)
@@ -76,24 +83,25 @@ test "SourceAnchors propagates atom, frame, signal, and binding without altering
   )
   anchors.attach_signal(modulated, signal_atom)
 
-  let (plain_doc, plain_seed) = modulated.to_doc_with_seed()
-  let (tracked_doc, tracked_seed) = modulated.to_doc_with_seed(anchors~)
-  assert_eq(plain_seed, tracked_seed)
-  ignore(plain_doc.lower())
-
-  let snapshot = tracked_doc.lower_tracked()
-  let events = snapshot.query(first_cycle)
+  let prog = ScoreProgram::compile_expr(modulated, anchors~)
+  let events = ScoreVM().events(prog, during=span_cycles(0, 1))
   assert_eq(events.length(), 3)
   for ev in events {
-    assert_eq(ev.origin().atom(), atom)
-    assert_eq(ev.source_frame(), Some(frame))
-    assert_eq(ev.controls().signal_source(Pan), Some(signal_atom))
-    let bindings = ev.origin().bindings()
-    assert_eq(bindings.length(), 1)
-    assert_eq(bindings[0].definition(), def_id)
-    assert_eq(bindings[0].reference(), ref_id)
-    assert_eq(bindings[0].id(), bind_id)
+    assert_eq(ev.atom, Some(atom))
+    assert_eq(ev.references.length(), 1)
+    assert_eq(ev.references[0].node_id, ref_site)
+    assert_eq(ev.references[0].label, Some("lead"))
+    match ev.references[0].binding {
+      Some(b) => {
+        assert_eq(b.definition(), def_id)
+        assert_eq(b.reference(), ref_id)
+        assert_eq(b.binding(), bind_id)
+      }
+      None => fail("expected reference binding")
+    }
   }
+  assert_eq(modulated.control_traces(signal_atom, anchors~).length(), 1)
+  assert_eq(anchors.frame_for(chord), Some(frame))
 }
 
 ///|
@@ -113,47 +121,27 @@ test "ReferenceBinding rejects IDs from different source epochs" {
 }
 
 ///|
-test "ScoreDocCompiler shares DAG evaluation and disambiguates duplicate SetControl nodes" {
-  let base = PatternExpr(Play(@sound.Note(@sound.kick)))
-  let left = PatternExpr(SetControl(base, Common(Gain), 0.5))
-  let right = PatternExpr(SetControl(base, Common(Gain), 0.5))
-  let stacked = PatternExpr(
-    Combine(Stack(ReadOnlyArray::from_array([left, right]))),
-  )
-
-  let anchors = SourceAnchors()
-  let compiler = ScoreDocCompiler(anchors~)
-  let doc_a = compiler.compile(stacked)
-  let doc_b = compiler.compile(base)
-  assert_true(doc_a.contains_node(doc_b.root()))
-  assert_eq(doc_a.lower().query(first_cycle).length(), 2)
-}
-
-///|
-test "SourceAnchors preserves Degrade p>=1 frames and semantic entry keys" {
-  let epoch = @identity.SourceEpoch::SourceEpoch(3L)
-  let frame = @identity.SourceFrameId::SourceFrameId(epoch, 100L)
-  let hit = PatternExpr(Play(@sound.Note(@sound.kick)))
+test "Degrade p>=1 silences all events and duplicate SetControl nodes preserve both layers" {
+  let hit = sound("ping").expr()
   let degraded = PatternExpr(
     Combine(Degrade(hit, @pattern.Probability::Probability(1.0), None)),
   )
-  let steps : PatternTree[ControlInput] = Combine(
-    Sequence(ReadOnlyArray::from_array([Leaf(Value(0.5)), Leaf(Value(0.5))])),
-  )
-  let modulated = PatternExpr(ModulateControl(hit, steps, Common(Gain)))
-
-  let anchors = SourceAnchors()
-  anchors.attach_frame(degraded, frame)
-
-  let compiler = ScoreDocCompiler(anchors~)
-  let deg_doc = compiler.compile(degraded)
-  assert_eq(deg_doc.lower().query(first_cycle).length(), 0)
-
-  let (plain_doc, plain_seed) = modulated.to_doc_with_seed()
-  let (anchored_doc, anchored_seed) = compiler.compile_with_seed(modulated)
-  assert_eq(plain_seed, anchored_seed)
   assert_eq(
-    plain_doc.lower().pat().entries().map(e => e.entry_key()),
-    anchored_doc.lower().pat().entries().map(e => e.entry_key()),
+    ScoreVM()
+    .events(ScoreProgram::compile_expr(degraded), during=span_cycles(0, 1))
+    .length(),
+    0,
+  )
+
+  let left = PatternExpr(SetControl(hit, Common(Gain), 0.5))
+  let right = PatternExpr(SetControl(hit, Common(Gain), 0.5))
+  let stacked = PatternExpr(
+    Combine(Stack(ReadOnlyArray::from_array([left, right]))),
+  )
+  assert_eq(
+    ScoreVM()
+    .events(ScoreProgram::compile_expr(stacked), during=span_cycles(0, 1))
+    .length(),
+    2,
   )
 }

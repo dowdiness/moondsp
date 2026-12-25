@@ -119,6 +119,7 @@ fn structure_entry_period(
     Reverse(child) => child.aligned_to(@pattern.Period::one())
     Fast(child, scale) => child.scaled_by(scale)
     Slow(child, scale) => child.scaled_by(scale.inverse())
+    Shift(child, _) => child
     Iter(child, cycles) =>
       if cycles.count <= 1 {
         child
@@ -149,7 +150,7 @@ fn structure_entry_period(
 
 ///|
 /// Structural entry period of this `PatternExpr`, computed directly on the IR
-/// DAG in O(V + E) time without lowering to `PatternDoc` or `PatternSnapshot`.
+/// DAG in O(V + E) time.
 #internal(score_compilation)
 pub fn PatternExpr::entry_period(self : PatternExpr) -> @pattern.Period? {
   self
@@ -242,6 +243,7 @@ fn structure_repetition(structure : PatternStructure[Repetition]) -> Repetition 
     Reverse(child) => child.map(r => r.aligned_to(@pattern.Period::one()))
     Fast(child, scale) => child.map(r => r.scaled_by(scale))
     Slow(child, scale) => child.map(r => r.scaled_by(scale.inverse()))
+    Shift(child, delta) => child.map(r => r.shifted(delta))
     Iter(child, cycles) =>
       if cycles.count <= 1 {
         child
@@ -484,6 +486,7 @@ fn structure_loop_summary(
       }
     Fast(child, rate) => child.map_clock(Scale(rate))
     Slow(child, rate) => child.map_clock(Scale(rate.inverse()))
+    Shift(child, _) => child
     Iter(child, cycles) =>
       if cycles.count <= 1 {
         child

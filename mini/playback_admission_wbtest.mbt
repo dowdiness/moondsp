@@ -183,11 +183,14 @@ test "MergeControl admission rejects provider magnitude overflow and lowers chai
   let chained = "note(\"60\")" + Array::make(25, ".gain(0.5)").join("")
   let playable = parse_play_source(chained, query_window=window).unwrap()
   guard playable.body() is Pattern(expr) else { fail("expected pattern") }
-  let events = expr
-    .to_doc(anchors?=playable.anchors)
-    .lower()
-    .pat()
-    .query(@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)))
+  let program = @score.ScoreProgram::compile_expr(
+    expr,
+    anchors?=playable.anchors,
+  )
+  let events = @score.ScoreVM().events(
+    program,
+    during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+  )
   assert_eq(events.length(), 1)
   guard events[0].value.controls.get(@control.Gain) is Some(gain) else {
     fail("expected gain control")
@@ -791,7 +794,7 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
 }
 
 ///|
-test "parse and parse_song attribute lowerability failures via PatternExpr::to_doc" {
+test "parse and parse_song attribute lowerability failures via PatternExpr::query_cost" {
   // 1. Standalone chord uses attributable=false, so heaviest stays empty.
   let chord_result : Result[@score.Pattern, SourceProblem] = Ok(
     parse("chord(\"Cmaj7\").slow(100000000)"),
@@ -803,7 +806,7 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::to_d
   }
   assert_true(chord_detail.heaviest.is_empty())
 
-  // 2. Named chord binding carries its label through PatternExpr::to_doc.
+  // 2. Named chord binding carries its label through PatternExpr::query_cost.
   let named_chord =
     #|let beat = s("bd");
     #|let pad = chord("Cmaj7").slow(100000000);
@@ -829,7 +832,7 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::to_d
   }
   assert_eq(stack_detail.heaviest[0].source, StackBranch(section=None, index=2))
 
-  // 4. parse_song preserves named binding attribution via PatternExpr::to_doc.
+  // 4. parse_song preserves named binding attribution via PatternExpr::query_cost.
   let song_source =
     #|let beat = s("bd");
     #|let pad = chord("Cmaj7").slow(100000000);

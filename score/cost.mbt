@@ -1,7 +1,7 @@
 ///|
 /// Direct O(V + E) query-cost and culprit-attribution analysis over `PatternExpr`
 /// DAGs, sharing the pure `@pattern.NodeCost` / `SignalCost` / `CostShares`
-/// algebra without lowering to `PatternDoc`.
+/// algebra directly on `PatternExpr`.
 
 ///|
 fn structure_node_cost(
@@ -20,6 +20,7 @@ fn structure_node_cost(
     Reverse(child) => child.mirrored()
     Fast(child, scale) => child.scaled(scale)
     Slow(child, scale) => child.slowed(scale)
+    Shift(child, delta) => child.shifted(delta)
     Iter(child, cycles) => child.rotated(cycles)
     LoopCycle(child, span) => child.looped(span)
     Scramble(child, scramble) => child.scrambled(scramble)
@@ -47,6 +48,7 @@ fn structure_signal_cost(
     Reverse(child) => child.mirrored()
     Fast(child, scale) => child.scaled(scale)
     Slow(child, scale) => child.slowed(scale)
+    Shift(child, delta) => child.shifted(delta)
     Iter(child, cycles) => child.rotated(cycles)
     LoopCycle(child, span) => child.looped(span)
     Scramble(child, scramble) => child.scrambled(scramble)
@@ -314,6 +316,10 @@ pub fn PatternExpr::cost_shares(
         })
       Combine(Reverse(child)) =>
         walk(child, w, delegate).map_costs(cost => cost.mirrored())
+      Combine(Shift(child, delta)) =>
+        walk(child, w, delegate && delta.is_integer()).map_costs(cost => {
+          cost.shifted(delta)
+        })
       Combine(Iter(child, cycles)) =>
         walk(child, w, delegate).map_costs(cost => cost.rotated(cycles))
       Combine(LoopCycle(child, span)) =>

@@ -11,16 +11,3 @@ pub(all) struct ScoreEvent {
 pub fn ScoreEvent::ScoreEvent(note : @sound.Note) -> ScoreEvent {
   { note, controls: @pattern.ControlMap::empty(), }
 }
-
-///|
-pub impl @pattern.WithControls for ScoreEvent with fn controls(self) {
-  self.controls
-}
-
-///|
-pub impl @pattern.WithControls for ScoreEvent with fn with_controls(
-  self,
-  controls,
-) {
-  { ..self, controls: self.controls.merge(controls), }
-}

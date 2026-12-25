@@ -1,6 +1,6 @@
 ///|
-/// Control-bus compilation directly on `PatternExpr` (without lowering to
-/// `PatternDoc` or `PatternSnapshot`), sharing `pattern`'s `BusSignal` algebra.
+/// Control-bus compilation on `PatternExpr`, sharing `pattern`'s `BusSignal`
+/// algebra.
 
 ///|
 priv struct BusSummary {
@@ -42,6 +42,7 @@ fn control_tree_has_uniform_signal(tree : PatternTree[ControlInput]) -> Bool {
       Fast(child, _)
       | Slow(child, _)
       | Reverse(child)
+      | Shift(child, _)
       | Iter(child, _)
       | LoopCycle(child, _)
       | Scramble(child, _)
@@ -96,6 +97,7 @@ fn compile_control_structure(
     Fast(child, scale) => child.fast(scale)
     Slow(child, scale) => child.slow(scale)
     Reverse(child) => child.reverse()
+    Shift(child, delta) => child.shift(delta)
     Iter(child, cycles) => child.iter(cycles)
     LoopCycle(child, span) => child.loop_cycle(span)
     Scramble(child, scramble) => child.scramble(scramble)
@@ -126,6 +128,7 @@ fn structure_is_silence(structure : PatternStructure[Bool]) -> Bool {
     Fast(child, _)
     | Slow(child, _)
     | Reverse(child)
+    | Shift(child, _)
     | Iter(child, _)
     | LoopCycle(child, _)
     | Scramble(child, _)
@@ -171,6 +174,7 @@ fn[A] map_structure_signals(
     Fast(child, scale) => Fast(map_signal(child, s => s.fast(scale)), scale)
     Slow(child, scale) => Slow(map_signal(child, s => s.slow(scale)), scale)
     Reverse(child) => Reverse(map_signal(child, s => s.reverse()))
+    Shift(child, delta) => Shift(map_signal(child, s => s.shift(delta)), delta)
     Iter(child, cycles) => Iter(map_signal(child, s => s.iter(cycles)), cycles)
     LoopCycle(child, span) =>
       LoopCycle(map_signal(child, s => s.loop_cycle(span)), span)
@@ -222,6 +226,7 @@ fn structure_buses(structure : PatternStructure[BusSummary]) -> BusSummary {
     Fast(child, _)
     | Slow(child, _)
     | Reverse(child)
+    | Shift(child, _)
     | Iter(child, _)
     | LoopCycle(child, _)
     | Scramble(child, _)
@@ -235,8 +240,7 @@ fn structure_buses(structure : PatternStructure[BusSummary]) -> BusSummary {
 }
 
 ///|
-/// Compile all control buses of this `PatternExpr` in root time, without
-/// lowering to `PatternDoc` or `PatternSnapshot`.
+/// Compile all control buses of this `PatternExpr` in root time.
 #internal(score_compilation)
 pub fn PatternExpr::control_buses(
   self : PatternExpr,

@@ -303,6 +303,50 @@ pub fn[A] Pat::iter(self : Pat[A], cycles : @time.CycleCount) -> Pat[A] {
 }
 
 ///|
+/// Shift `self` later by `delta` cycles (`child_t = t - delta`).
+/// A negative `delta` shifts earlier; `0` returns `self` unchanged.
+pub fn[A] Pat::late(self : Pat[A], delta : @time.Rational) -> Pat[A] {
+  if delta.is_zero() {
+    return self
+  }
+  let map = TimeMap::shifted(delta)
+  let period = map.period(self.metadata.period)
+  let repeat = map.repeat(self.metadata.repeat)
+  if self.body is Silence {
+    return make_pat(
+      self.append,
+      period,
+      Silence,
+      self.metadata.scope,
+      self.metadata.content,
+      repeat~,
+    )
+  }
+  let inner = [self]
+  let children = self.transform_children(p => p.late(delta))
+  make_pat(
+    (arc, out) => map.query_into(inner, arc, out),
+    period,
+    Opaque(children),
+    self.metadata.scope,
+    transformed_signature(
+      self.entry_signature(),
+      "shift:\{delta.numerator}/\{delta.denominator}",
+    ),
+    repeat~,
+  )
+}
+
+///|
+/// Shift `self` earlier by `delta` cycles (`child_t = t + delta`).
+pub fn[A] Pat::early(
+  self : Pat[A],
+  delta : @time.Rational,
+) -> Pat[A] raise @time.RationalError {
+  self.late(delta.neg_checked())
+}
+
+///|
 /// Repeat the contiguous cycle window `[start, start + cycles)` of `self`.
 /// On output cycle `c`, queries child cycle `start + (c mod cycles)`.
 pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {

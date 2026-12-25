@@ -11,11 +11,12 @@ test "compiled score and pattern evaluation agree on timing, onsets, sounds, and
   ]
   for text in cases {
     let score = finish_score(PlaybackInput::text(text))
-    let pat = parse(text).expr().to_snapshot().pat()
+    let prog = parse(text).compile()
+    let vm = @score.ScoreVM()
     for c in 0..<8 {
       let lo = @time.Rational::from_int(c)
       let hi = @time.Rational::from_int(c + 1)
-      let expected = pat.query(@time.Span(lo, hi))
+      let expected = vm.events(prog, during=@time.Span(lo, hi))
       query_window(q, score, 0, 0, lo, hi)
       assert_eq(@build.row_count(q), expected.length(), msg="\{text} @ c=\{c}")
       for i in 0..<expected.length() {
@@ -34,18 +35,16 @@ test "compiled score and pattern evaluation agree on timing, onsets, sounds, and
           ev.part.end,
           msg="part.end \{text} @ c=\{c}",
         )
-        if ev.whole is Some(w) {
-          assert_eq(
-            rational_of_pos(@build.row_start(row)),
-            w.start,
-            msg="whole.start \{text} @ c=\{c}",
-          )
-          assert_eq(
-            rational_of_pos(@build.row_finish(row)),
-            w.end,
-            msg="whole.end \{text} @ c=\{c}",
-          )
-        }
+        assert_eq(
+          rational_of_pos(@build.row_start(row)),
+          ev.whole.start,
+          msg="whole.start \{text} @ c=\{c}",
+        )
+        assert_eq(
+          rational_of_pos(@build.row_finish(row)),
+          ev.whole.end,
+          msg="whole.end \{text} @ c=\{c}",
+        )
         assert_eq(
           row_note(row, score.words),
           ev.value.note,
@@ -74,14 +73,12 @@ test "song section with scramble uses section local time in both pattern and com
     #|  part("p2", "b")
     #|)
   let score = finish_score(PlaybackInput::text(source))
-  let section_b = parse("note(\"C4 E4 G4 A4\").scramble(4)")
-    .expr()
-    .to_snapshot()
-    .pat()
+  let section_b = parse("note(\"C4 E4 G4 A4\").scramble(4)").compile()
   let q = @build.query_buffer()
   // Section b starts at song cycle 3, using local cycles 0..3 for its scramble RNG.
-  let expected = section_b.query(
-    @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(3)),
+  let expected = @score.ScoreVM().events(
+    section_b,
+    during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(3)),
   )
   query_window(
     q,
@@ -126,10 +123,11 @@ test "property: compiled score matches pattern evaluation across random scramble
       let text = "note(\"C4 E4 G4 A4\").scramble(\{tc.slots}, \{p}, \{tc.seed})"
       let ok = try {
         let score = finish_score(PlaybackInput::text(text))
-        let pat = parse(text).expr().to_snapshot().pat()
+        let prog = parse(text).compile()
+        let vm = @score.ScoreVM()
         let lo = @time.Rational::from_int(tc.cycle)
         let hi = @time.Rational::from_int(tc.cycle + 1)
-        let expected = pat.query(@time.Span(lo, hi))
+        let expected = vm.events(prog, during=@time.Span(lo, hi))
         query_window(q, score, 0, 0, lo, hi)
         if @build.row_count(q) != expected.length() {
           false

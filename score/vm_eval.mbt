@@ -105,6 +105,17 @@ fn Affine::shifted_by(
 }
 
 ///|
+fn Affine::delayed_by(
+  self : Affine,
+  delay : @time.Rational,
+) -> Affine raise VmQueryError {
+  {
+    scale: self.scale,
+    offset: checked_add(self.offset, checked_mul(self.scale, delay)),
+  }
+}
+
+///|
 fn Affine::reflected_around(
   self : Affine,
   anchor : @time.Rational,
@@ -649,9 +660,15 @@ fn ScoreVM::resolve_control_clock(
   for idx in layer.clock.base..<layer.clock.end {
     let step = self.body_clock_pool[idx]
     match program.instructions[step.node.0] {
-      Scale(inverse~, ..) => {
-        time = time.scaled_by(inverse)
-        age = age.scaled_by(inverse)
+      Affine(factor~, inverse~, offset~, ..) => {
+        if factor != @time.Rational::one() {
+          time = time.scaled_by(inverse)
+          age = age.scaled_by(inverse)
+        }
+        if !offset.is_zero() {
+          time = time.delayed_by(offset)
+          age = age.delayed_by(offset)
+        }
       }
       Reverse(..) => {
         let point = time.to_local(at)
@@ -1133,22 +1150,53 @@ fn ScoreVM::apply_environment_modifier(
   frame : EvalFrame,
 ) -> Bool raise VmQueryError {
   match program.instructions[frame.node.0] {
-    Scale(child~, factor~, inverse~) => {
+    Affine(child~, factor~, inverse~, offset~) => {
       let next_clocks = if frame.kind.is_point() && !frame.clocks.is_empty() {
         self.clock_trail.push({ node: frame.node, branch: 0, })
         frame.clocks.with_end(self.clock_trail.length)
       } else {
         frame.clocks
       }
+      let has_scale = factor != @time.Rational::one()
+      let has_offset = !offset.is_zero()
+      let next_query = if frame.kind.is_point() {
+        let mut pt = frame.query.start
+        if has_scale {
+          pt = checked_mul(pt, factor)
+        }
+        if has_offset {
+          pt = checked_sub(pt, offset)
+        }
+        @time.Span(pt, pt)
+      } else {
+        let mut s = frame.query.start
+        let mut e = frame.query.end
+        if has_scale {
+          s = checked_mul(s, factor)
+          e = checked_mul(e, factor)
+        }
+        if has_offset {
+          s = checked_sub(s, offset)
+          e = checked_sub(e, offset)
+        }
+        @time.Span(s, e)
+      }
+      let mut next_time = frame.time
+      let mut next_age = frame.age
+      if has_scale {
+        next_time = next_time.scaled_by(inverse)
+        next_age = next_age.scaled_by(inverse)
+      }
+      if has_offset {
+        next_time = next_time.delayed_by(offset)
+        next_age = next_age.delayed_by(offset)
+      }
       self.frames[top] = {
         ..frame,
         node: child,
-        query: @time.Span(
-          checked_mul(frame.query.start, factor),
-          checked_mul(frame.query.end, factor),
-        ),
-        time: frame.time.scaled_by(inverse),
-        age: frame.age.scaled_by(inverse),
+        query: next_query,
+        time: next_time,
+        age: next_age,
         clocks: next_clocks,
       }
       true
@@ -1768,7 +1816,7 @@ fn ScoreVM::step_instruction(
       }
       self.slice_index_wholes.rewind(index_base)
     }
-    Scale(..)
+    Affine(..)
     | Ply(..)
     | Degrade(..)
     | Instruments(..)

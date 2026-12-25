@@ -24,7 +24,7 @@ pub const WEIGHTED_SLOTS_TOTAL_LIMIT : Int32 = 256
 
 pub fn chord_notes(String, octave? : Int32) -> Array[Double]?
 
-pub fn continuous(@control.Control, (SignalTime) -> Double) -> Pat[ControlMap]
+pub fn continuous(@control.Control, (SignalTime) -> Double, period? : Period) -> Pat[ControlMap]
 
 pub fn control(@control.Control, Double) -> Pat[ControlMap]
 
@@ -189,6 +189,7 @@ pub fn ControlSignal::reverse(Self) -> Self
 pub fn ControlSignal::scramble(Self, Scramble) -> Self
 pub fn ControlSignal::sequence(ArrayView[Self]) -> Self
 pub fn ControlSignal::sequence_slot(Int32, Int32, Self) -> Self
+pub fn ControlSignal::shift(Self, @time.Rational) -> Self
 pub fn ControlSignal::slow(Self, TimeScale) -> Self
 pub fn ControlSignal::stack(ArrayView[Self]) -> Self
 pub fn ControlSignal::value_at(Self, @time.Rational) -> @value.ControlValue raise QueryError
@@ -279,6 +280,7 @@ pub fn NodeCost::rotated(Self, @time.CycleCount) -> Self
 pub fn NodeCost::scaled(Self, TimeScale) -> Self
 pub fn NodeCost::scrambled(Self, Scramble) -> Self
 pub fn NodeCost::sequenced(Array[Self]) -> Self
+pub fn NodeCost::shifted(Self, @time.Rational) -> Self
 pub fn NodeCost::shifted_if(Self, Bool) -> Self
 pub fn NodeCost::silent() -> Self
 pub fn NodeCost::slot_of_sequence(Int32, Int32, Self) -> Self
@@ -295,6 +297,7 @@ pub struct Pat[A] {
 }
 pub fn[A] Pat::add(Self[A], Self[A]) -> Self[A]
 pub fn[A] Pat::degrade_by(Self[A], Probability, seed? : Int32) -> Self[A]
+pub fn[A] Pat::early(Self[A], @time.Rational) -> Self[A] raise @time.RationalError
 pub fn[A] Pat::entries(Self[A]) -> Array[Self[A]]
 pub fn[A] Pat::entry_key(Self[A]) -> String
 pub fn[A] Pat::entry_period(Self[A]) -> Period?
@@ -305,6 +308,7 @@ pub fn[A] Pat::from_query((@time.Span) -> Array[Event[A]] raise QueryError) -> S
 pub fn[A] Pat::has_bounded_period(Self[A]) -> Bool
 pub fn[A] Pat::iter(Self[A], @time.CycleCount) -> Self[A]
 pub fn[A : WithControls] Pat::jux(Self[A], (Self[A]) -> Self[A]) -> Self[A]
+pub fn[A] Pat::late(Self[A], @time.Rational) -> Self[A]
 pub fn[A] Pat::loop_cycle(Self[A], @time.CycleLoop) -> Self[A]
 pub fn[A] Pat::map_with_repeat(Self[A], Repeat, (A) -> A) -> Self[A]
 pub fn[A] Pat::material(Self[A]) -> Self[A]
@@ -342,6 +346,7 @@ pub fn[A] PatternDoc::fast(Self[A], id~ : @identity.PatternNodeId, factor~ : Tim
 pub fn[A : WithControls] PatternDoc::filter_map(Self[A], id~ : @identity.PatternNodeId, f~ : (A) -> A?) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::iter(Self[A], id~ : @identity.PatternNodeId, cycles~ : @time.CycleCount) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::jux(Self[A], id~ : @identity.PatternNodeId, transformed~ : Self[A], entry_key? : String) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::late(Self[A], id~ : @identity.PatternNodeId, delta~ : @time.Rational) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::loop_cycle(Self[A], id~ : @identity.PatternNodeId, span~ : @time.CycleLoop) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower(Self[A]) -> PatternSnapshot[A, Unit] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower_tracked(Self[A], cache? : PatternLoweringCache[A]) -> PatternSnapshot[A, EventOrigin] raise PatternDocError
@@ -500,6 +505,7 @@ pub fn Repeat::every_cycle() -> Self
 pub fn Repeat::looped(Self, @time.CycleCount) -> Self
 pub fn Repeat::once_until(@time.Rational) -> Self
 pub fn Repeat::scaled_by(Self, TimeScale) -> Self
+pub fn Repeat::shifted(Self, @time.Rational) -> Self
 pub fn Repeat::steady() -> Self
 pub fn Repeat::varying(Self) -> Self
 pub impl BitAnd for Repeat
@@ -538,6 +544,7 @@ pub fn SignalCost::rotated(Self, @time.CycleCount) -> Self
 pub fn SignalCost::scaled(Self, TimeScale) -> Self
 pub fn SignalCost::scrambled(Self, Scramble) -> Self
 pub fn SignalCost::sequenced(Array[Self]) -> Self
+pub fn SignalCost::shifted(Self, @time.Rational) -> Self
 pub fn SignalCost::slowed(Self, TimeScale) -> Self
 pub fn SignalCost::stacked(Array[Self]) -> Self
 pub fn SignalCost::weighted(Array[Self], Array[Int32]) -> Self

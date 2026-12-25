@@ -594,6 +594,16 @@ pub fn NodeCost::rotated(
 
 ///|
 #internal(score_compilation)
+pub fn NodeCost::shifted(self : NodeCost, delta : @time.Rational) -> NodeCost {
+  if delta.is_zero() {
+    self
+  } else {
+    TimeMap::shifted(delta).cost([self]).layers(2)
+  }
+}
+
+///|
+#internal(score_compilation)
 pub fn NodeCost::looped(self : NodeCost, span : @time.CycleLoop) -> NodeCost {
   TimeMap::LoopCycles(span).cost([self]).layers(2)
 }
@@ -705,6 +715,19 @@ pub fn SignalCost::rotated(
   match TimeMap::rotate(cycles) {
     Some(map) => self.mapped(map)
     None => self
+  }
+}
+
+///|
+#internal(score_compilation)
+pub fn SignalCost::shifted(
+  self : SignalCost,
+  delta : @time.Rational,
+) -> SignalCost {
+  if delta.is_zero() {
+    self
+  } else {
+    self.mapped(TimeMap::shifted(delta))
   }
 }
 

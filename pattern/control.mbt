@@ -126,7 +126,12 @@ pub fn SignalTime::to_double(self : SignalTime) -> Double {
 pub fn continuous(
   key : @control.Control,
   f : (SignalTime) -> Double,
+  period? : Period,
 ) -> Pat[ControlMap] {
+  let repeat = match period {
+    Some(p) => Repeat::every(p)
+    None => Repeat::steady().varying()
+  }
   make_pat(
     (arc, out) => {
       out.push({
@@ -142,7 +147,7 @@ pub fn continuous(
     Opaque([]),
     Anonymous,
     "",
-    repeat=Repeat::steady().varying(),
+    repeat~,
   )
 }
 

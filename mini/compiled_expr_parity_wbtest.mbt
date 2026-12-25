@@ -19,6 +19,7 @@ priv enum CompiledExprKind {
   KRev
   KFast
   KSlow
+  KShift
   KIter
   KLoopCycle
   KScramble
@@ -50,6 +51,7 @@ let all_compiled_expr_kinds : Array[CompiledExprKind] = [
   KRev,
   KFast,
   KSlow,
+  KShift,
   KIter,
   KLoopCycle,
   KScramble,
@@ -78,6 +80,7 @@ fn[N] record_pattern_structure_kinds(
     Reverse(_) => KRev
     Fast(_, _) => KFast
     Slow(_, _) => KSlow
+    Shift(_, _) => KShift
     Iter(_, _) => KIter
     LoopCycle(_, _) => KLoopCycle
     Scramble(_, _) => KScramble
@@ -250,6 +253,8 @@ priv enum ParityLeaf {
 priv enum ParityOp {
   Fast(SmallFactor)
   Slow(SmallFactor)
+  Late(String)
+  Early(String)
   Rev
   Iter(SmallFactor)
   LoopCycle(Int32, Int32)
@@ -259,6 +264,8 @@ priv enum ParityOp {
   EveryRev(SmallFactor)
   EveryFast(SmallFactor)
   JuxRev
+  OffRev(String)
+  SuperimposeRev
   DegradeBy
   VoiceSamples(String)
   VoiceInstrument(String)
@@ -371,6 +378,23 @@ impl @cqc.Arbitrary for ParityOp with fn arbitrary(size, rs) {
   @cqc.frequency([
     (1, factor.map(n => ParityOp::Fast(n))),
     (1, factor.map(n => ParityOp::Slow(n))),
+    (
+      1,
+      @cqc.elements([
+        ParityOp::Late("1/8"),
+        ParityOp::Late("0.25"),
+        ParityOp::Late("-1/4"),
+        ParityOp::Late("1/3"),
+      ]),
+    ),
+    (
+      1,
+      @cqc.elements([
+        ParityOp::Early("1/8"),
+        ParityOp::Early("0.25"),
+        ParityOp::Early("-1/3"),
+      ]),
+    ),
     (1, @cqc.pure(ParityOp::Rev)),
     (1, factor.map(n => ParityOp::Iter(n))),
     (
@@ -394,6 +418,14 @@ impl @cqc.Arbitrary for ParityOp with fn arbitrary(size, rs) {
     (1, factor.map(n => ParityOp::EveryRev(n))),
     (1, factor.map(n => ParityOp::EveryFast(n))),
     (1, @cqc.pure(ParityOp::JuxRev)),
+    (
+      1,
+      @cqc.elements([
+        ParityOp::OffRev("1/8"),
+        ParityOp::OffRev("0.25"),
+      ]),
+    ),
+    (1, @cqc.pure(ParityOp::SuperimposeRev)),
     (1, @cqc.pure(ParityOp::DegradeBy)),
     (3, @cqc.elements(voice_sample_patterns).map(v => VoiceSamples(v))),
     (2, @cqc.elements(voice_instruments).map(v => VoiceInstrument(v))),
@@ -479,6 +511,8 @@ fn apply_parity_op(
   match op {
     Fast(n) => "\{expr}.fast(\{n.0})"
     Slow(n) => "\{expr}.slow(\{n.0})"
+    Late(offset) => "\{expr}.late(\{offset})"
+    Early(offset) => "\{expr}.early(\{offset})"
     Rev => "\{expr}.rev()"
     Iter(n) => "\{expr}.iter(\{n.0})"
     LoopCycle(start, cycles) =>
@@ -500,6 +534,8 @@ fn apply_parity_op(
     EveryRev(n) => "\{expr}.every(\{n.0}, rev())"
     EveryFast(n) => "\{expr}.every(\{n.0}, fast(2))"
     JuxRev => "\{expr}.jux(rev())"
+    OffRev(offset) => "\{expr}.off(\{offset}, rev())"
+    SuperimposeRev => "\{expr}.superimpose(rev())"
     DegradeBy => "\{expr}.degradeBy(0.35)"
     VoiceSamples(voices) =>
       if is_pitched {

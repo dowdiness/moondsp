@@ -259,6 +259,12 @@ fn build_pattern_expr_graph(
             match timing {
               Fast(scale) => @score.PatternExpr(Combine(Fast(base, scale)))
               Slow(scale) => @score.PatternExpr(Combine(Slow(base, scale)))
+              Shift(delta) =>
+                if delta.is_zero() {
+                  base
+                } else {
+                  @score.PatternExpr(Combine(Shift(base, delta)))
+                }
               Rev => @score.PatternExpr(Combine(Reverse(base)))
               Iter(n) =>
                 if n.count == 1 {
@@ -677,6 +683,7 @@ fn ScoreWriter::write_pattern_structure(
     Reverse(child) => self.emit(Rev(child), at)
     Fast(child, scale) => self.emit(Fast(child, scale), at)
     Slow(child, scale) => self.emit(Slow(child, scale), at)
+    Shift(child, delta) => self.emit(Shift(child, delta), at)
     Iter(child, cycles) => self.emit(Iter(child, cycles), at)
     LoopCycle(child, span) => self.emit(LoopCycle(child, span), at)
     Scramble(child, scramble) => self.emit(Scramble(child, scramble), at)
