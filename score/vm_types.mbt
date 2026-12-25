@@ -3,37 +3,50 @@
 ///
 /// - One unified `eval_stack` handles interval queries, `Instruments` voice
 ///   point-lookups, discrete `ModulateControl` point-lookups, and `Slice`
-///   body point-lookups via `is_point` + `before` on the shared SoA stack.
-/// - `Sequence` and `Weighted` compile to one instruction (`OpWeighted`).
-/// - `Chord` compiles to `OpStack` of `OpPlay`; `Jux` compiles to `OpStack`
-///   of `OpSetCtrl(..., Pan, -1.0 / 1.0)`.
-/// - All fixed stack/nesting budgets are statically verified at compile time
-///   (`VmCompileError`).
+///   body/index point-lookups via `is_point` + `before` on the shared SoA stack.
+/// - All controls (`SetControl`, `Follow` continuous/one-shot buses, and
+///   `ModulateControl` pattern trees) are recorded in exact outer-to-inner
+///   nesting order in a unified `VmCtrlLayer` chain and evaluated at each
+///   event's `part.start`, preserving ADR-0019/ADR-0024 nesting and multi-bus
+///   multiplication semantics.
+/// - `Sequence` and `Weighted` compile to `OpWeighted`; `Fast` and `Slow`
+///   compile to `OpScale`; `Chord` compiles to `OpStack(OpPlay)`; `Jux`
+///   compiles to `OpStack(OpSetCtrl(Pan))`.
+/// - All fixed stack/nesting budgets are statically verified in O(V + E) time
+///   over the compiled DAG (`VmCompileError`).
 /// - Zero call-stack recursion and zero Native C heap allocations in
 ///   `TransformVM::query`.
 
 ///|
-pub const MAX_VM_FRAMES : Int32 = 128
+#internal(score_compilation)
+pub const MAX_VM_FRAMES : Int32 = 256
 
 ///|
+#internal(score_compilation)
 pub const MAX_VM_CONTROLS : Int32 = 24
 
 ///|
-pub const MAX_VM_DEGRADES : Int32 = 8
+#internal(score_compilation)
+pub const MAX_VM_DEGRADES : Int32 = 16
 
 ///|
-pub const MAX_VM_VOICE_LAYERS : Int32 = 4
+#internal(score_compilation)
+pub const MAX_VM_VOICE_LAYERS : Int32 = 16
 
 ///|
-pub const MAX_VM_CTRL_LAYERS : Int32 = 8
+#internal(score_compilation)
+pub const MAX_VM_CTRL_LAYERS : Int32 = 32
 
 ///|
+#internal(score_compilation)
 pub const MAX_VM_REFS : Int32 = 8
 
 ///|
-pub const MAX_VM_POINT_MATCHES : Int32 = 8
+#internal(score_compilation)
+pub const MAX_VM_POINT_MATCHES : Int32 = 64
 
 ///|
+#internal(score_compilation)
 #derive(Eq, Debug)
 pub(all) suberror VmCompileError {
   ControlLimitExceeded(Int32)
@@ -99,6 +112,7 @@ priv enum VmOp {
 
 ///|
 /// A continuous or one-shot modulation bus attached to an event control slot.
+#internal(score_compilation)
 pub struct VmBus {
   shape : SignalShape
   low : Double
@@ -110,12 +124,15 @@ pub struct VmBus {
 
 ///|
 /// Evaluate this modulation bus at exact musical time `time`.
+#internal(score_compilation)
 pub fn VmBus::eval(
   self : VmBus,
   time : @time.Rational,
   before~ : Bool = false,
-) -> Double {
-  let scaled = time * self.rate.factor()
+) -> Double raise @pattern.QueryError {
+  let scaled = time.mul_checked(self.rate.factor()) catch {
+    _ => raise @pattern.TimeOverflow
+  }
   let is_int = scaled.is_integer()
   let cycle = if before && is_int {
     scaled.floor() - 1L
@@ -132,6 +149,7 @@ pub fn VmBus::eval(
 /// (`out = scale * local + offset`), preserving exact onset and continuous
 /// sampling under enclosing `Fast`, `Slow`, `Reverse`, `Sequence`, and `Song`
 /// transforms.
+#internal(score_compilation)
 #valtype
 pub struct VmBusBinding {
   bus_id : Int32
@@ -147,17 +165,24 @@ fn VmBusBinding::empty() -> VmBusBinding {
 ///|
 /// Map an output time `t_out` back into this bus's local coordinate frame and
 /// sample it (matching ADR-0024 `ControlSignal::through` semantics).
+#internal(score_compilation)
 pub fn VmBusBinding::eval_at(
   self : VmBusBinding,
   prog : VmProgram,
   t_out : @time.Rational,
-) -> Double {
-  let t_local = (t_out - self.offset) / self.scale
+) -> Double raise @pattern.QueryError {
+  let diff = t_out.sub_checked(self.offset) catch {
+    _ => raise @pattern.TimeOverflow
+  }
+  let t_local = diff.div_checked(self.scale) catch {
+    _ => raise @pattern.TimeOverflow
+  }
   prog.buses[self.bus_id].eval(t_local, before=self.scale.is_negative())
 }
 
 ///|
 /// Reference provenance entry recorded for `PatternExprKind::Reference`.
+#internal(score_compilation)
 pub struct VmRef {
   node_id : @identity.PatternNodeId
   label : String?
@@ -166,6 +191,7 @@ pub struct VmRef {
 
 ///|
 /// A single section placement for `VmProgram::compile_song`.
+#internal(score_compilation)
 pub struct VmSongSection {
   start : @time.Rational
   end : @time.Rational
@@ -174,6 +200,7 @@ pub struct VmSongSection {
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmSongSection::VmSongSection(
   start~ : @time.Rational,
   end~ : @time.Rational,
@@ -200,6 +227,7 @@ priv enum VmMode {
 
 ///|
 /// Immutable compiled bytecode program executed by `TransformVM`.
+#internal(score_compilation)
 pub struct VmProgram {
   priv ops : ReadOnlyArray[VmOp]
   priv children : ReadOnlyArray[Int32]
@@ -218,6 +246,7 @@ pub struct VmProgram {
 ///|
 /// Pre-allocated event row written by `TransformVM::query` with zero heap
 /// allocations on the hot path.
+#internal(score_compilation)
 pub struct VmEventRow {
   priv mut whole : @time.Span
   priv mut part : @time.Span
@@ -234,61 +263,73 @@ pub struct VmEventRow {
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::whole(self : VmEventRow) -> @time.Span {
   self.whole
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::part(self : VmEventRow) -> @time.Span {
   self.part
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::sound_idx(self : VmEventRow) -> Int32 {
   self.sound_idx
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::pitch(self : VmEventRow) -> Double {
   self.pitch
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::ctrl_mask(self : VmEventRow) -> UInt32 {
   self.ctrl_mask
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::ctrl_val(self : VmEventRow, slot : Int32) -> Double {
   self.ctrl_vals[slot]
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::bus_mask(self : VmEventRow) -> UInt32 {
   self.bus_mask
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::bus_binding(self : VmEventRow, slot : Int32) -> VmBusBinding {
   self.bus_bindings[slot]
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::is_reversed(self : VmEventRow) -> Bool {
   self.reversed
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::atom_idx(self : VmEventRow) -> Int32 {
   self.atom_idx
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::ref_len(self : VmEventRow) -> Int32 {
   self.ref_len
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmEventRow::ref_id(self : VmEventRow, index : Int32) -> Int32 {
   self.refs[index]
 }
@@ -314,6 +355,7 @@ fn VmEventRow::empty() -> VmEventRow {
 
 ///|
 /// Materialized event returned by `VmEventRow::to_event` / `TransformVM::query_events`.
+#internal(score_compilation)
 pub struct VmEvent {
   whole : @time.Span
   part : @time.Span
@@ -324,8 +366,9 @@ pub struct VmEvent {
 }
 
 ///|
-/// Materialize this row into a `VmEvent`, sampling any attached modulation
-/// buses at the event onset.
+/// Materialize this row into a `VmEvent`. All controls (including continuous
+/// buses and discrete control patterns) are already resolved at `self.part.start`.
+#internal(score_compilation)
 pub fn VmEventRow::to_event(self : VmEventRow, prog : VmProgram) -> VmEvent {
   let mut controls = @pattern.ControlMap::empty()
   let mut m = self.ctrl_mask
@@ -336,25 +379,6 @@ pub fn VmEventRow::to_event(self : VmEventRow, prog : VmProgram) -> VmEvent {
     }
     m = m >> 1
     slot += 1
-  }
-  let mut bm = self.bus_mask
-  let mut bslot = 0
-  while bm != 0U {
-    if (bm & 1U) != 0U {
-      let binding = self.bus_bindings[bslot]
-      let key = prog.control_keys[bslot]
-      let sampled = binding.eval_at(prog, self.part.start)
-      let bit = 1U << bslot
-      let final_val = if (self.ctrl_mask & bit) != 0U &&
-        key.nesting() is Multiply {
-        self.ctrl_vals[bslot] * sampled
-      } else {
-        sampled
-      }
-      controls = controls.set(key, final_val)
-    }
-    bm = bm >> 1
-    bslot += 1
   }
   let note = @sound.Note(prog.sounds[self.sound_idx], pitch=self.pitch)
   let atom = if self.atom_idx >= 0 {
@@ -375,6 +399,7 @@ pub fn VmEventRow::to_event(self : VmEventRow, prog : VmProgram) -> VmEvent {
 
 ///|
 /// Reusable output buffer for `TransformVM::query`.
+#internal(score_compilation)
 pub struct VmOutBuf {
   priv rows : FixedArray[VmEventRow]
   priv mut count : Int32
@@ -382,6 +407,7 @@ pub struct VmOutBuf {
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmOutBuf::VmOutBuf(capacity~ : Int32 = 256) -> VmOutBuf {
   {
     rows: FixedArray::makei(capacity, _ => VmEventRow::empty()),
@@ -391,24 +417,77 @@ pub fn VmOutBuf::VmOutBuf(capacity~ : Int32 = 256) -> VmOutBuf {
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmOutBuf::len(self : VmOutBuf) -> Int32 {
   self.count
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmOutBuf::capacity(self : VmOutBuf) -> Int32 {
   self.rows.length()
 }
 
 ///|
+#internal(score_compilation)
 pub fn VmOutBuf::is_truncated(self : VmOutBuf) -> Bool {
   self.truncated
 }
 
 ///|
+#internal(score_compilation)
 #alias("_[_]")
 pub fn VmOutBuf::at(self : VmOutBuf, index : Int32) -> VmEventRow {
   self.rows[index]
+}
+
+///|
+/// Unified control operation recorded in exact outer-to-inner nesting order:
+/// `kind == 0` (Static: `slot`, `value`),
+/// `kind == 1` (Bus: `slot`, `id = bus_id`, affine coords),
+/// `kind == 2` (Tree: `id = ctrl_root`, affine coords).
+#valtype
+priv struct VmCtrlLayer {
+  kind : Int32
+  slot : Int32
+  id : Int32
+  value : Double
+  scale : @time.Rational
+  offset : @time.Rational
+  age_scale : @time.Rational
+  age_offset : @time.Rational
+}
+
+///|
+fn VmCtrlLayer::empty() -> VmCtrlLayer {
+  let one = @time.Rational::one()
+  let zero = @time.Rational::zero()
+  {
+    kind: 0,
+    slot: -1,
+    id: -1,
+    value: 0.0,
+    scale: one,
+    offset: zero,
+    age_scale: one,
+    age_offset: zero,
+  }
+}
+
+///|
+fn VmCtrlLayer::static_val(slot : Int32, value : Double) -> VmCtrlLayer {
+  let one = @time.Rational::one()
+  let zero = @time.Rational::zero()
+  {
+    kind: 0,
+    slot,
+    id: -1,
+    value,
+    scale: one,
+    offset: zero,
+    age_scale: one,
+    age_offset: zero,
+  }
 }
 
 ///|
@@ -421,15 +500,16 @@ priv struct FrameHdr {
   age_scale : @time.Rational
   age_offset : @time.Rational
   ply : Int32
-  ctrl_mask : UInt32
-  bus_mask : UInt32
+  ply_rev : Bool
+  ctrl_len : Int32
   ref_len : Int32
   degrade_len : Int32
   voice_len : Int32
-  ctrl_layer_len : Int32
   slice_body : Int32
   slice_scale : @time.Rational
   slice_offset : @time.Rational
+  slice_age_scale : @time.Rational
+  slice_age_offset : @time.Rational
   slice_begin_slot : Int32
   slice_end_slot : Int32
   is_point : Bool
@@ -447,6 +527,8 @@ fn FrameHdr::root(
   is_point~ : Bool = false,
   before~ : Bool = false,
 ) -> FrameHdr {
+  let one = @time.Rational::one()
+  let zero = @time.Rational::zero()
   {
     node,
     query,
@@ -455,15 +537,16 @@ fn FrameHdr::root(
     age_scale,
     age_offset,
     ply: 1,
-    ctrl_mask: 0U,
-    bus_mask: 0U,
+    ply_rev: false,
+    ctrl_len: 0,
     ref_len: 0,
     degrade_len: 0,
     voice_len: 0,
-    ctrl_layer_len: 0,
     slice_body: -1,
-    slice_scale: @time.Rational::one(),
-    slice_offset: @time.Rational::zero(),
+    slice_scale: one,
+    slice_offset: zero,
+    slice_age_scale: one,
+    slice_age_offset: zero,
     slice_begin_slot: -1,
     slice_end_slot: -1,
     is_point,
@@ -478,16 +561,16 @@ priv struct DegradeEntry {
   threshold : UInt64
   scale : @time.Rational
   offset : @time.Rational
+  outer_ply : Int32
 }
 
 ///|
 #valtype
-priv struct LayerEntry {
+priv struct VoiceLayer {
   root : Int32
   scale : @time.Rational
   offset : @time.Rational
-  age_scale : @time.Rational
-  age_offset : @time.Rational
+  outer_ply : Int32
 }
 
 ///|
@@ -497,6 +580,10 @@ priv struct CtrlMatch {
   is_bus : Bool
   val : Double
   bus_id : Int32
+  scale : @time.Rational
+  offset : @time.Rational
+  age_scale : @time.Rational
+  age_offset : @time.Rational
 }
 
 ///|
@@ -505,27 +592,26 @@ priv struct BodyMatch {
   sound_idx : Int32
   pitch : Double
   atom_idx : Int32
-  ctrl_mask : UInt32
-  bus_mask : UInt32
+  ctrl_len : Int32
   ref_len : Int32
 }
 
 ///|
 /// Reusable zero-allocation iterative stack VM for executing `VmProgram`.
+#internal(score_compilation)
 pub struct TransformVM {
   priv frames : FixedArray[FrameHdr]
-  priv ctrl_vals : FixedArray[Double]
-  priv bus_bindings : FixedArray[VmBusBinding]
+  priv ctrl_ops : FixedArray[VmCtrlLayer]
   priv ref_ids : FixedArray[Int32]
   priv degrades : FixedArray[DegradeEntry]
-  priv voices : FixedArray[LayerEntry]
-  priv ctrl_layers : FixedArray[LayerEntry]
+  priv voices : FixedArray[VoiceLayer]
   priv mut resolved_voice : Int32
   priv ctrl_matches : FixedArray[CtrlMatch]
   priv mut ctrl_match_count : Int32
+  priv tree_vals : FixedArray[Double]
+  priv tree_bus_bindings : FixedArray[VmBusBinding]
   priv body_matches : FixedArray[BodyMatch]
-  priv body_ctrl_vals : FixedArray[Double]
-  priv body_bus_bindings : FixedArray[VmBusBinding]
+  priv body_ctrl_ops : FixedArray[VmCtrlLayer]
   priv body_ref_ids : FixedArray[Int32]
   priv mut body_match_count : Int32
   priv mut slice_idx_hits : Int32
@@ -533,6 +619,7 @@ pub struct TransformVM {
 }
 
 ///|
+#internal(score_compilation)
 pub fn TransformVM::TransformVM() -> TransformVM {
   let zero_rat = @time.Rational::zero()
   let one_rat = @time.Rational::one()
@@ -542,50 +629,49 @@ pub fn TransformVM::TransformVM() -> TransformVM {
     threshold: 0UL,
     scale: one_rat,
     offset: zero_rat,
+    outer_ply: 1,
   }
-  let empty_layer : LayerEntry = {
+  let empty_voice : VoiceLayer = {
     root: 0,
+    scale: one_rat,
+    offset: zero_rat,
+    outer_ply: 1,
+  }
+  let empty_cm : CtrlMatch = {
+    slot: 0,
+    is_bus: false,
+    val: 0.0,
+    bus_id: -1,
     scale: one_rat,
     offset: zero_rat,
     age_scale: one_rat,
     age_offset: zero_rat,
   }
-  let empty_cm : CtrlMatch = { slot: 0, is_bus: false, val: 0.0, bus_id: -1, }
   let empty_bm : BodyMatch = {
     sound_idx: -1,
     pitch: 0.0,
     atom_idx: -1,
-    ctrl_mask: 0U,
-    bus_mask: 0U,
+    ctrl_len: 0,
     ref_len: 0,
   }
   // Slots 0..MAX_VM_FRAMES-1: active stack;
-  // MAX_VM_FRAMES: interval scratch; MAX_VM_FRAMES+1: point scratch;
-  // MAX_VM_FRAMES+2: per-leaf resolved controls scratch.
+  // MAX_VM_FRAMES: interval scratch; MAX_VM_FRAMES+1: point scratch.
   let slots = MAX_VM_FRAMES + 2
-  let ctrl_slots = MAX_VM_FRAMES + 3
   {
     frames: FixedArray::make(MAX_VM_FRAMES, empty_hdr),
-    ctrl_vals: FixedArray::make(ctrl_slots * MAX_VM_CONTROLS, 0.0),
-    bus_bindings: FixedArray::make(
-      ctrl_slots * MAX_VM_CONTROLS,
-      VmBusBinding::empty(),
-    ),
+    ctrl_ops: FixedArray::make(slots * MAX_VM_CTRL_LAYERS, VmCtrlLayer::empty()),
     ref_ids: FixedArray::make(slots * MAX_VM_REFS, -1),
     degrades: FixedArray::make(slots * MAX_VM_DEGRADES, empty_deg),
-    voices: FixedArray::make(slots * MAX_VM_VOICE_LAYERS, empty_layer),
-    ctrl_layers: FixedArray::make(slots * MAX_VM_CTRL_LAYERS, empty_layer),
+    voices: FixedArray::make(slots * MAX_VM_VOICE_LAYERS, empty_voice),
     resolved_voice: -1,
     ctrl_matches: FixedArray::make(MAX_VM_POINT_MATCHES, empty_cm),
     ctrl_match_count: 0,
+    tree_vals: FixedArray::make(MAX_VM_CONTROLS, 0.0),
+    tree_bus_bindings: FixedArray::make(MAX_VM_CONTROLS, VmBusBinding::empty()),
     body_matches: FixedArray::make(MAX_VM_POINT_MATCHES, empty_bm),
-    body_ctrl_vals: FixedArray::make(
-      MAX_VM_POINT_MATCHES * MAX_VM_CONTROLS,
-      0.0,
-    ),
-    body_bus_bindings: FixedArray::make(
-      MAX_VM_POINT_MATCHES * MAX_VM_CONTROLS,
-      VmBusBinding::empty(),
+    body_ctrl_ops: FixedArray::make(
+      MAX_VM_POINT_MATCHES * MAX_VM_CTRL_LAYERS,
+      VmCtrlLayer::empty(),
     ),
     body_ref_ids: FixedArray::make(MAX_VM_POINT_MATCHES * MAX_VM_REFS, -1),
     body_match_count: 0,

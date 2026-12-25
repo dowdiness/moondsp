@@ -777,3 +777,417 @@ test "TransformVM parity: nested Slice respects inner index silence" {
   )
   assert_vm_parity(nested, span_cycles(0, 2), label="nested_slice_with_silence")
 }
+
+///|
+/// Deterministic PRNG for randomized PatternExpr parity testing.
+priv struct ParityRng {
+  mut state : UInt64
+}
+
+///|
+fn ParityRng::next_u64(self : ParityRng) -> UInt64 {
+  let mut x = self.state
+  x = x ^ (x << 13)
+  x = x ^ (x >> 7)
+  x = x ^ (x << 17)
+  self.state = x
+  x
+}
+
+///|
+fn ParityRng::next_int(self : ParityRng, bound : Int32) -> Int32 {
+  (self.next_u64() % bound.to_uint64()).to_int()
+}
+
+///|
+fn rand_sound(rng : ParityRng) -> @sound.Sound raise {
+  let names = ["bd", "sd", "hh", "cp", "ping"]
+  sound_by_name(names[rng.next_int(names.length())])
+}
+
+///|
+fn rand_signal_shape(rng : ParityRng) -> SignalShape {
+  match rng.next_int(5) {
+    0 => Sine
+    1 => Saw
+    2 => Triangle
+    3 => Square
+    _ => Ramp
+  }
+}
+
+///|
+fn rand_ctrl_tree(
+  rng : ParityRng,
+  depth : Int32,
+) -> PatternTree[ControlInput] raise {
+  if depth <= 0 || rng.next_int(3) == 0 {
+    if rng.next_int(3) == 0 {
+      let rate = match rng.next_int(3) {
+        0 => ts(1L, 1L)
+        1 => ts(2L, 1L)
+        _ => ts(1L, 2L)
+      }
+      Leaf(Signal(rand_signal_shape(rng), low=0.1, high=0.9, rate~))
+    } else {
+      let vals = [0.2, 0.4, 0.6, 0.8]
+      Leaf(Value(vals[rng.next_int(vals.length())]))
+    }
+  } else {
+    match rng.next_int(5) {
+      0 => {
+        let n = 2 + rng.next_int(3)
+        let items = Array::makei(n, _ => rand_ctrl_tree(rng, depth - 1))
+        Combine(Sequence(ReadOnlyArray::from_array(items)))
+      }
+      1 => {
+        let items = [
+          rand_ctrl_tree(rng, depth - 1),
+          rand_ctrl_tree(rng, depth - 1),
+        ]
+        Combine(Stack(ReadOnlyArray::from_array(items)))
+      }
+      2 => Combine(Reverse(rand_ctrl_tree(rng, depth - 1)))
+      3 => Combine(Fast(rand_ctrl_tree(rng, depth - 1), ts(2L, 1L)))
+      _ => Combine(Silence)
+    }
+  }
+}
+
+///|
+fn rand_voice_tree(
+  rng : ParityRng,
+  depth : Int32,
+) -> PatternTree[@sound.Sound] raise {
+  if depth <= 0 || rng.next_int(2) == 0 {
+    Leaf(rand_sound(rng))
+  } else {
+    match rng.next_int(4) {
+      0 => {
+        let items = [
+          rand_voice_tree(rng, depth - 1),
+          rand_voice_tree(rng, depth - 1),
+        ]
+        Combine(Sequence(ReadOnlyArray::from_array(items)))
+      }
+      1 => {
+        let items = [
+          rand_voice_tree(rng, depth - 1),
+          rand_voice_tree(rng, depth - 1),
+        ]
+        Combine(Stack(ReadOnlyArray::from_array(items)))
+      }
+      2 => Combine(Reverse(rand_voice_tree(rng, depth - 1)))
+      _ => Combine(Silence)
+    }
+  }
+}
+
+///|
+fn rand_slice_tree(
+  rng : ParityRng,
+  count : Int32,
+  depth : Int32,
+) -> PatternTree[Int32] {
+  if depth <= 0 || rng.next_int(3) == 0 {
+    Leaf(rng.next_int(count))
+  } else {
+    match rng.next_int(4) {
+      0 => {
+        let n = 2 + rng.next_int(3)
+        let items = Array::makei(n, _ => rand_slice_tree(rng, count, depth - 1))
+        Combine(Sequence(ReadOnlyArray::from_array(items)))
+      }
+      1 => {
+        let items = [
+          rand_slice_tree(rng, count, depth - 1),
+          rand_slice_tree(rng, count, depth - 1),
+        ]
+        Combine(Stack(ReadOnlyArray::from_array(items)))
+      }
+      2 => Combine(Reverse(rand_slice_tree(rng, count, depth - 1)))
+      _ => Combine(Silence)
+    }
+  }
+}
+
+///|
+fn rand_expr(rng : ParityRng, depth : Int32) -> PatternExpr raise {
+  if depth <= 0 {
+    match rng.next_int(4) {
+      0 => PatternExpr(Combine(Silence))
+      1 => {
+        let pitches = [48.0, 55.0, 60.0, 64.0, 67.0]
+        PatternExpr(
+          Play(
+            @sound.Note(
+              rand_sound(rng),
+              pitch=pitches[rng.next_int(pitches.length())],
+            ),
+          ),
+        )
+      }
+      2 =>
+        PatternExpr(
+          Chord(rand_sound(rng), ReadOnlyArray::from_array([60, 64, 67])),
+        )
+      _ => play_expr("bd", pitch=60.0)
+    }
+  } else {
+    match rng.next_int(17) {
+      0 => {
+        let n = 1 + rng.next_int(3)
+        let items = Array::makei(n, _ => rand_expr(rng, depth - 1))
+        seq_expr(items)
+      }
+      1 => {
+        let n = 1 + rng.next_int(2)
+        let items = Array::makei(n, _ => rand_expr(rng, depth - 1))
+        stack_expr(items)
+      }
+      2 => PatternExpr(Combine(Reverse(rand_expr(rng, depth - 1))))
+      3 => {
+        let f = match rng.next_int(3) {
+          0 => ts(2L, 1L)
+          1 => ts(3L, 2L)
+          _ => ts(1L, 1L)
+        }
+        PatternExpr(Combine(Fast(rand_expr(rng, depth - 1), f)))
+      }
+      4 => {
+        let f = match rng.next_int(2) {
+          0 => ts(2L, 1L)
+          _ => ts(3L, 2L)
+        }
+        PatternExpr(Combine(Slow(rand_expr(rng, depth - 1), f)))
+      }
+      5 => {
+        let c = @time.CycleCount::CycleCount(1 + rng.next_int(4))
+        PatternExpr(Combine(Iter(rand_expr(rng, depth - 1), c)))
+      }
+      6 => {
+        let start = rng.next_int(2)
+        let count = @time.CycleCount::CycleCount(1 + rng.next_int(2))
+        PatternExpr(
+          Combine(
+            LoopCycle(
+              rand_expr(rng, depth - 1),
+              @time.CycleLoop(start, cycles=count),
+            ),
+          ),
+        )
+      }
+      7 => {
+        let sc = @pattern.Scramble(
+          2 + rng.next_int(3),
+          probability=@pattern.Probability(0.5),
+          seed=1 + rng.next_int(10),
+        )
+        PatternExpr(Combine(Scramble(rand_expr(rng, depth - 1), sc)))
+      }
+      8 => {
+        let n = @pattern.PlyCount::PlyCount(1 + rng.next_int(3))
+        PatternExpr(Combine(Ply(rand_expr(rng, depth - 1), n)))
+      }
+      9 => {
+        let r = @rhythm.Rhythm::euclid(pulses=3, steps=8)
+        PatternExpr(Combine(Euclid(rand_expr(rng, depth - 1), r)))
+      }
+      10 =>
+        PatternExpr(
+          Combine(
+            Degrade(
+              rand_expr(rng, depth - 1),
+              @pattern.Probability(0.5),
+              Some(rng.next_int(3)),
+            ),
+          ),
+        )
+      11 => {
+        let c = @time.CycleCount::CycleCount(1 + rng.next_int(3))
+        PatternExpr(
+          Combine(
+            Every(rand_expr(rng, depth - 1), rand_expr(rng, depth - 1), c),
+          ),
+        )
+      }
+      12 =>
+        PatternExpr(Jux(rand_expr(rng, depth - 1), rand_expr(rng, depth - 1)))
+      13 =>
+        PatternExpr(
+          Instruments(rand_expr(rng, depth - 1), rand_voice_tree(rng, 1)),
+        )
+      14 => {
+        let count = 2 + rng.next_int(3)
+        PatternExpr(
+          Slice(
+            rand_expr(rng, depth - 1),
+            rand_slice_tree(rng, count, 1),
+            count,
+          ),
+        )
+      }
+      15 => {
+        let ctrl : ScoreControl = match rng.next_int(3) {
+          0 => Common(Gain)
+          1 => Common(Pan)
+          _ => Common(LowpassCutoff)
+        }
+        PatternExpr(SetControl(rand_expr(rng, depth - 1), ctrl, 0.5))
+      }
+      _ => {
+        let ctrl : ScoreControl = match rng.next_int(3) {
+          0 => Common(Gain)
+          1 => Common(Pan)
+          _ => Common(LowpassCutoff)
+        }
+        PatternExpr(
+          ModulateControl(
+            rand_expr(rng, depth - 1),
+            rand_ctrl_tree(rng, 1),
+            ctrl,
+          ),
+        )
+      }
+    }
+  }
+}
+
+///|
+fn canonical_event_row(
+  whole : @time.Span,
+  part : @time.Span,
+  value : ScoreEvent,
+) -> String {
+  let ctrls = value.controls
+    .entries()
+    .iter()
+    .map(entry => {
+      let rounded = (entry.1 * 1.0e9).round() / 1.0e9
+      "\{entry.0.name()}=\{rounded}"
+    })
+    .collect()
+  ctrls.sort()
+  "\{part.start.numerator}/\{part.start.denominator}|\{part.end.numerator}/\{part.end.denominator}|\{whole.start.numerator}/\{whole.start.denominator}|\{whole.end.numerator}/\{whole.end.denominator}|\{value.note.sound.name()}@\{value.note.pitch}|\{ctrls.join(",")}"
+}
+
+///|
+fn assert_vm_parity_multiset(
+  expr : PatternExpr,
+  span : @time.Span,
+  label~ : String = "",
+) -> Unit raise {
+  let expected = expr
+    .to_snapshot()
+    .query(span)
+    .map(item => {
+      let ev = item.event()
+      canonical_event_row(ev.whole.unwrap(), ev.part, ev.value)
+    })
+  let prog = VmProgram::compile(expr)
+  let actual = TransformVM()
+    .query_events(prog, span)
+    .map(ev => canonical_event_row(ev.whole, ev.part, ev.value))
+  expected.sort()
+  actual.sort()
+  if actual != expected {
+    fail(
+      "\{label}: multiset mismatch (actual=\{actual.length()}, expected=\{expected.length()})",
+    )
+  }
+}
+
+///|
+test "TransformVM parity: randomized 1000 PatternExpr across full and partial spans" {
+  let rng : ParityRng = { state: 0x9E3779B97F4A7C15UL, }
+  let spans = [
+    span_cycles(0, 2),
+    @time.Span(@time.Rational(5L, 8L), @time.Rational(3L, 4L)),
+    @time.Span(@time.Rational(1L, 3L), @time.Rational(5L, 3L)),
+  ]
+  for i in 0..<1000 {
+    let expr = rand_expr(rng, 3)
+    for si in 0..<spans.length() {
+      assert_vm_parity_multiset(expr, spans[si], label="rand_\{i}_s\{si}")
+    }
+  }
+}
+
+///|
+test "TransformVM: DAG memoization, extended budgets, and worst-case static cost" {
+  // 1. DAG sharing: 10 nested `every(2, rev())` sharing subexpressions must
+  //    compile in linear op count (not 2^10 exponential blowup).
+  let mut shared = play_expr("bd")
+  for _ in 0..<10 {
+    let revd = PatternExpr(Combine(Reverse(shared)))
+    shared = PatternExpr(
+      Combine(Every(shared, revd, @time.CycleCount::CycleCount(2))),
+    )
+  }
+  let dag_prog = VmProgram::compile(shared)
+  assert_true(dag_prog.op_count < 64)
+
+  // 2. Extended budgets: scramble(128), 9x degradeBy, 5x Instruments, 9x ModulateControl
+  let sc128 = PatternExpr(
+    Combine(
+      Scramble(
+        play_expr("bd"),
+        @pattern.Scramble(128, probability=@pattern.Probability(0.5), seed=1),
+      ),
+    ),
+  )
+  let sc_prog = VmProgram::compile(sc128)
+  assert_eq(sc_prog.static_cost_per_cycle, 128)
+
+  let mut deg9 = play_expr("bd")
+  for i in 0..<9 {
+    deg9 = PatternExpr(
+      Combine(Degrade(deg9, @pattern.Probability(0.25), Some(i))),
+    )
+  }
+  ignore(VmProgram::compile(deg9))
+
+  let mut inst5 = play_expr("bd")
+  for _ in 0..<5 {
+    inst5 = PatternExpr(Instruments(inst5, Leaf(sound_by_name("cp"))))
+  }
+  ignore(VmProgram::compile(inst5))
+
+  let mut mod9 = play_expr("bd")
+  let pair : PatternTree[ControlInput] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(Value(0.9)), Leaf(Value(0.8))])),
+  )
+  for _ in 0..<9 {
+    mod9 = PatternExpr(ModulateControl(mod9, pair, Common(Gain)))
+  }
+  ignore(VmProgram::compile(mod9))
+
+  // 3. static_cost_per_cycle accounts for Scramble slots and Song section rate
+  let sc4 = PatternExpr(
+    Combine(
+      Scramble(
+        play_expr("bd"),
+        @pattern.Scramble(4, probability=@pattern.Probability(0.5), seed=1),
+      ),
+    ),
+  )
+  assert_eq(VmProgram::compile(sc4).static_cost_per_cycle, 4)
+
+  let song_rate4 = VmProgram::compile_song(
+    [
+      VmSongSection(
+        start=@time.Rational::zero(),
+        end=@time.Rational::from_int(1),
+        rate=ts(4L, 1L),
+        root=seq_expr([
+          play_expr("bd"),
+          play_expr("sd"),
+          play_expr("hh"),
+          play_expr("cp"),
+        ]),
+      ),
+    ],
+    @time.Rational::from_int(1),
+  )
+  assert_eq(song_rate4.static_cost_per_cycle, 16)
+}

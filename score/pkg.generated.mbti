@@ -14,17 +14,17 @@ import {
 // Values
 pub const MAX_VM_CONTROLS : Int32 = 24
 
-pub const MAX_VM_CTRL_LAYERS : Int32 = 8
+pub const MAX_VM_CTRL_LAYERS : Int32 = 32
 
-pub const MAX_VM_DEGRADES : Int32 = 8
+pub const MAX_VM_DEGRADES : Int32 = 16
 
-pub const MAX_VM_FRAMES : Int32 = 128
+pub const MAX_VM_FRAMES : Int32 = 256
 
-pub const MAX_VM_POINT_MATCHES : Int32 = 8
+pub const MAX_VM_POINT_MATCHES : Int32 = 64
 
 pub const MAX_VM_REFS : Int32 = 8
 
-pub const MAX_VM_VOICE_LAYERS : Int32 = 4
+pub const MAX_VM_VOICE_LAYERS : Int32 = 16
 
 pub fn note(Double) -> Pattern
 
@@ -197,14 +197,14 @@ pub struct VmBus {
   control : @control.Control
   source : @identity.SourceAtomId?
 }
-pub fn VmBus::eval(Self, @time.Rational, before? : Bool) -> Double
+pub fn VmBus::eval(Self, @time.Rational, before? : Bool) -> Double raise @pattern.QueryError
 
 pub struct VmBusBinding {
   bus_id : Int32
   scale : @time.Rational
   offset : @time.Rational
 }
-pub fn VmBusBinding::eval_at(Self, VmProgram, @time.Rational) -> Double
+pub fn VmBusBinding::eval_at(Self, VmProgram, @time.Rational) -> Double raise @pattern.QueryError
 
 pub struct VmEvent {
   whole : @time.Span

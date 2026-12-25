@@ -802,7 +802,10 @@ fn probe_transform_vm() -> Double {
         let mut slot = 0
         while bm != 0U {
           if (bm & 1U) != 0U {
-            sum = sum + row.bus_binding(slot).eval_at(prog, row.part().start)
+            sum = sum +
+              (row.bus_binding(slot).eval_at(prog, row.part().start) catch {
+                _ => 0.0
+              })
           }
           bm = bm >> 1
           slot += 1

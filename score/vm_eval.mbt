@@ -120,6 +120,30 @@ fn FrameHdr::map_span(
 }
 
 ///|
+/// Compute the event `whole` span visible to a layer (`Degrade` or
+/// `Instruments`) that was entered when `cur.ply == outer_ply`.
+/// Layers inside `Ply` see the pre-ply span; layers outside `Ply` see the
+/// post-ply subdivided span.
+fn ply_sub_span(
+  w_out : @time.Span,
+  total_ply : Int32,
+  kk : Int32,
+  outer_ply : Int32,
+) -> @time.Span raise @pattern.QueryError {
+  if outer_ply >= total_ply {
+    return w_out
+  }
+  let inner_ply = total_ply / outer_ply
+  let idx = kk / outer_ply
+  let step = rat_div(
+    rat_sub(w_out.end, w_out.start),
+    @time.Rational::from_int(inner_ply),
+  )
+  let lo = rat_add(w_out.start, rat_mul(step, @time.Rational::from_int(idx)))
+  @time.Span(lo, rat_add(lo, step))
+}
+
+///|
 fn DegradeEntry::survives(
   self : DegradeEntry,
   out_whole : @time.Span,
@@ -139,15 +163,19 @@ fn DegradeEntry::survives(
 }
 
 ///|
-fn TransformVM::degrades_survive(
+fn TransformVM::degrades_survive_ply(
   self : TransformVM,
   slot : Int32,
   degrade_len : Int32,
-  out_whole : @time.Span,
+  w_out : @time.Span,
+  total_ply : Int32,
+  kk : Int32,
 ) -> Bool raise @pattern.QueryError {
   let base = slot * MAX_VM_DEGRADES
   for d in 0..<degrade_len {
-    if !self.degrades[base + d].survives(out_whole) {
+    let entry = self.degrades[base + d]
+    let span = ply_sub_span(w_out, total_ply, kk, entry.outer_ply)
+    if !entry.survives(span) {
       return false
     }
   }
@@ -170,7 +198,7 @@ fn TransformVM::point_survives_degrades(
       @time.Rational::from_int64(c + 1L),
     ),
   )
-  self.degrades_survive(scratch, cur.degrade_len, w_out)
+  self.degrades_survive_ply(scratch, cur.degrade_len, w_out, 1, 0)
 }
 
 ///|
@@ -180,30 +208,11 @@ fn TransformVM::copy_env(
   src_slot : Int32,
   hdr : FrameHdr,
 ) -> Unit {
-  if hdr.ctrl_mask != 0U {
-    let dst_c = dst_slot * MAX_VM_CONTROLS
-    let src_c = src_slot * MAX_VM_CONTROLS
-    let mut m = hdr.ctrl_mask
-    let mut s = 0
-    while m != 0U {
-      if (m & 1U) != 0U {
-        self.ctrl_vals[dst_c + s] = self.ctrl_vals[src_c + s]
-      }
-      m = m >> 1
-      s += 1
-    }
-  }
-  if hdr.bus_mask != 0U {
-    let dst_c = dst_slot * MAX_VM_CONTROLS
-    let src_c = src_slot * MAX_VM_CONTROLS
-    let mut bm = hdr.bus_mask
-    let mut bs = 0
-    while bm != 0U {
-      if (bm & 1U) != 0U {
-        self.bus_bindings[dst_c + bs] = self.bus_bindings[src_c + bs]
-      }
-      bm = bm >> 1
-      bs += 1
+  if hdr.ctrl_len > 0 {
+    let dst_c = dst_slot * MAX_VM_CTRL_LAYERS
+    let src_c = src_slot * MAX_VM_CTRL_LAYERS
+    for i in 0..<hdr.ctrl_len {
+      self.ctrl_ops[dst_c + i] = self.ctrl_ops[src_c + i]
     }
   }
   if hdr.ref_len > 0 {
@@ -225,13 +234,6 @@ fn TransformVM::copy_env(
     let src_v = src_slot * MAX_VM_VOICE_LAYERS
     for i in 0..<hdr.voice_len {
       self.voices[dst_v + i] = self.voices[src_v + i]
-    }
-  }
-  if hdr.ctrl_layer_len > 0 {
-    let dst_l = dst_slot * MAX_VM_CTRL_LAYERS
-    let src_l = src_slot * MAX_VM_CTRL_LAYERS
-    for i in 0..<hdr.ctrl_layer_len {
-      self.ctrl_layers[dst_l + i] = self.ctrl_layers[src_l + i]
     }
   }
 }
@@ -361,62 +363,6 @@ fn TransformVM::push_shifted(
 }
 
 ///|
-fn TransformVM::write_row(
-  self : TransformVM,
-  f : FrameHdr,
-  ref_slot : Int32,
-  ctrl_slot : Int32,
-  sub_w : @time.Span,
-  part : @time.Span,
-  sound_idx : Int32,
-  pitch : Double,
-  atom_idx : Int32,
-  reversed : Bool,
-  ctrl_mask : UInt32,
-  bus_mask : UInt32,
-  out : VmOutBuf,
-) -> Unit {
-  guard out.count < out.rows.length() else {
-    out.truncated = true
-    return
-  }
-  let cur_c = ctrl_slot * MAX_VM_CONTROLS
-  let cur_r = ref_slot * MAX_VM_REFS
-  let row = out.rows[out.count]
-  row.whole = sub_w
-  row.part = part
-  row.sound_idx = sound_idx
-  row.pitch = pitch
-  row.ctrl_mask = ctrl_mask
-  let mut m = ctrl_mask
-  let mut s = 0
-  while m != 0U {
-    if (m & 1U) != 0U {
-      row.ctrl_vals[s] = self.ctrl_vals[cur_c + s]
-    }
-    m = m >> 1
-    s += 1
-  }
-  row.bus_mask = bus_mask
-  let mut bm = bus_mask
-  let mut bs = 0
-  while bm != 0U {
-    if (bm & 1U) != 0U {
-      row.bus_bindings[bs] = self.bus_bindings[cur_c + bs]
-    }
-    bm = bm >> 1
-    bs += 1
-  }
-  row.reversed = reversed
-  row.atom_idx = atom_idx
-  row.ref_len = f.ref_len
-  for i in 0..<f.ref_len {
-    row.refs[i] = self.ref_ids[cur_r + i]
-  }
-  out.count += 1
-}
-
-///|
 fn TransformVM::run_point_query(
   self : TransformVM,
   prog : VmProgram,
@@ -424,6 +370,10 @@ fn TransformVM::run_point_query(
   t_local : @time.Rational,
   before : Bool,
   out : VmOutBuf,
+  scale~ : @time.Rational = @time.Rational::one(),
+  offset~ : @time.Rational = @time.Rational::zero(),
+  age_scale~ : @time.Rational = @time.Rational::one(),
+  age_offset~ : @time.Rational = @time.Rational::zero(),
 ) -> Unit raise @pattern.QueryError {
   let saved_sp = self.sp
   guard saved_sp < MAX_VM_FRAMES else {
@@ -433,6 +383,10 @@ fn TransformVM::run_point_query(
   self.frames[saved_sp] = FrameHdr::root(
     root,
     @time.Span(t_local, t_local),
+    scale~,
+    offset~,
+    age_scale~,
+    age_offset~,
     is_point=true,
     before~,
   )
@@ -441,89 +395,118 @@ fn TransformVM::run_point_query(
 }
 
 ///|
-#valtype
-priv struct ResolvedMasks {
-  ctrl_mask : UInt32
-  bus_mask : UInt32
+/// Apply a single resolved control value to `row` in outer-to-inner nesting
+/// order (`Override`: outermost wins; `Multiply`: product of all layers).
+fn apply_resolved_ctrl(
+  prog : VmProgram,
+  slot : Int32,
+  val : Double,
+  has_bus : Bool,
+  binding : VmBusBinding,
+  row : VmEventRow,
+) -> Unit {
+  let bit = 1U << slot
+  if prog.control_keys[slot].nesting() is Multiply {
+    if (row.ctrl_mask & bit) != 0U {
+      row.ctrl_vals[slot] = row.ctrl_vals[slot] * val
+    } else {
+      row.ctrl_vals[slot] = val
+      row.ctrl_mask = row.ctrl_mask | bit
+    }
+  } else if (row.ctrl_mask & bit) == 0U {
+    row.ctrl_vals[slot] = val
+    row.ctrl_mask = row.ctrl_mask | bit
+  }
+  if has_bus && (row.bus_mask & bit) == 0U {
+    row.bus_bindings[slot] = binding
+    row.bus_mask = row.bus_mask | bit
+  }
 }
 
 ///|
-fn TransformVM::resolve_ctrl_layers(
+/// Evaluate one `VmCtrlLayer` at exact time `t` and fold it into `row`.
+fn TransformVM::eval_ctrl_layer(
   self : TransformVM,
   prog : VmProgram,
-  f : FrameHdr,
-  src_slot : Int32,
-  dst_slot : Int32,
-  sub_w : @time.Span,
+  cl : VmCtrlLayer,
+  t : @time.Rational,
+  row : VmEventRow,
   out : VmOutBuf,
-) -> ResolvedMasks raise @pattern.QueryError {
-  let mut ctrl_mask = f.ctrl_mask
-  let mut bus_mask = f.bus_mask
-  // Copy base controls and buses into dst_slot so src_slot stays immutable
-  // across multi-cycle / ply iterations.
-  let src_c = src_slot * MAX_VM_CONTROLS
-  let dst_c = dst_slot * MAX_VM_CONTROLS
-  let mut m = ctrl_mask
-  let mut s = 0
-  while m != 0U {
-    if (m & 1U) != 0U {
-      self.ctrl_vals[dst_c + s] = self.ctrl_vals[src_c + s]
+) -> Unit raise @pattern.QueryError {
+  if cl.kind == 0 {
+    apply_resolved_ctrl(
+      prog,
+      cl.slot,
+      cl.value,
+      false,
+      VmBusBinding::empty(),
+      row,
+    )
+  } else if cl.kind == 1 {
+    let binding : VmBusBinding = if prog.buses[cl.id].shape is Ramp {
+      { bus_id: cl.id, scale: cl.age_scale, offset: cl.age_offset, }
+    } else {
+      { bus_id: cl.id, scale: cl.scale, offset: cl.offset, }
     }
-    m = m >> 1
-    s += 1
-  }
-  let mut bm = bus_mask
-  let mut bs = 0
-  while bm != 0U {
-    if (bm & 1U) != 0U {
-      self.bus_bindings[dst_c + bs] = self.bus_bindings[src_c + bs]
-    }
-    bm = bm >> 1
-    bs += 1
-  }
-  let cur_l = src_slot * MAX_VM_CTRL_LAYERS
-  // Evaluate layers outer-to-inner; outer controls win on Override and
-  // multiply on Multiply (matching `merge_control` nesting semantics).
-  for li in 0..<f.ctrl_layer_len {
-    let cl = self.ctrl_layers[cur_l + li]
-    let t_edge = if cl.scale.is_negative() { sub_w.end } else { sub_w.start }
-    let t_local = rat_div(rat_sub(t_edge, cl.offset), cl.scale)
+    let val = binding.eval_at(prog, t)
+    apply_resolved_ctrl(prog, cl.slot, val, true, binding, row)
+  } else {
+    let before = cl.scale.is_negative()
+    let t_local = rat_div(rat_sub(t, cl.offset), cl.scale)
     self.ctrl_match_count = 0
-    self.run_point_query(prog, cl.root, t_local, false, out)
+    self.run_point_query(
+      prog,
+      cl.id,
+      t_local,
+      before,
+      out,
+      scale=cl.scale,
+      offset=cl.offset,
+      age_scale=cl.age_scale,
+      age_offset=cl.age_offset,
+    )
+    // Within a single ModulateControl layer, simultaneous matches on the same
+    // control slot resolve last-wins (matching `merge_control` semantics).
+    let mut tree_mask = 0U
+    let mut tree_bus_mask = 0U
     for mi in 0..<self.ctrl_match_count {
       let cm = self.ctrl_matches[mi]
       let bit = 1U << cm.slot
-      let is_mul = prog.control_keys[cm.slot].nesting() is Multiply
       if cm.is_bus {
-        let blocked = if is_mul {
-          (bus_mask & bit) != 0U
+        let binding : VmBusBinding = if prog.buses[cm.bus_id].shape is Ramp {
+          { bus_id: cm.bus_id, scale: cm.age_scale, offset: cm.age_offset, }
         } else {
-          ((ctrl_mask | bus_mask) & bit) != 0U
+          { bus_id: cm.bus_id, scale: cm.scale, offset: cm.offset, }
         }
-        if !blocked {
-          self.bus_bindings[dst_c + cm.slot] = if prog.buses[cm.bus_id].shape
-            is Ramp {
-            { bus_id: cm.bus_id, scale: cl.age_scale, offset: cl.age_offset, }
-          } else {
-            { bus_id: cm.bus_id, scale: cl.scale, offset: cl.offset, }
-          }
-          bus_mask = bus_mask | bit
-        }
-      } else if is_mul {
-        if (ctrl_mask & bit) != 0U {
-          self.ctrl_vals[dst_c + cm.slot] = self.ctrl_vals[dst_c + cm.slot] *
-            cm.val
-        } else {
-          self.ctrl_vals[dst_c + cm.slot] = cm.val
-          ctrl_mask = ctrl_mask | bit
-        }
-      } else if ((ctrl_mask | bus_mask) & bit) == 0U {
-        self.ctrl_vals[dst_c + cm.slot] = cm.val
-        ctrl_mask = ctrl_mask | bit
+        self.tree_vals[cm.slot] = binding.eval_at(prog, t)
+        self.tree_bus_bindings[cm.slot] = binding
+        tree_mask = tree_mask | bit
+        tree_bus_mask = tree_bus_mask | bit
+      } else {
+        self.tree_vals[cm.slot] = cm.val
+        tree_mask = tree_mask | bit
+        tree_bus_mask = tree_bus_mask & bit.lnot()
       }
     }
+    let mut tm = tree_mask
+    let mut s = 0
+    while tm != 0U {
+      if (tm & 1U) != 0U {
+        let bit = 1U << s
+        let has_bus = (tree_bus_mask & bit) != 0U
+        apply_resolved_ctrl(
+          prog,
+          s,
+          self.tree_vals[s],
+          has_bus,
+          self.tree_bus_bindings[s],
+          row,
+        )
+      }
+      tm = tm >> 1
+      s += 1
+    }
   }
-  { ctrl_mask, bus_mask, }
 }
 
 ///|
@@ -532,14 +515,17 @@ fn TransformVM::resolve_voice_layers(
   prog : VmProgram,
   voice_slot : Int32,
   voice_len : Int32,
-  sub_w : @time.Span,
+  w_out : @time.Span,
+  total_ply : Int32,
+  kk : Int32,
   fallback_sid : Int32,
   out : VmOutBuf,
 ) -> Int32 raise @pattern.QueryError {
   let cur_v = voice_slot * MAX_VM_VOICE_LAYERS
   for vi in 0..<voice_len {
     let vl = self.voices[cur_v + vi]
-    let t_edge = if vl.scale.is_negative() { sub_w.end } else { sub_w.start }
+    let span = ply_sub_span(w_out, total_ply, kk, vl.outer_ply)
+    let t_edge = if vl.scale.is_negative() { span.end } else { span.start }
     let t_local = rat_div(rat_sub(t_edge, vl.offset), vl.scale)
     self.resolved_voice = -1
     self.run_point_query(prog, vl.root, t_local, false, out)
@@ -562,7 +548,8 @@ fn TransformVM::emit_leaf(
 ) -> Unit raise @pattern.QueryError {
   let reversed = f.scale.is_negative()
   let scratch = MAX_VM_FRAMES
-  let leaf_ctrl_scratch = MAX_VM_FRAMES + 2
+  let cur_c = scratch * MAX_VM_CTRL_LAYERS
+  let cur_r = scratch * MAX_VM_REFS
 
   let lo_c = f.query.start.floor()
   let hi_c = f.query.end.floor()
@@ -581,44 +568,58 @@ fn TransformVM::emit_leaf(
       @time.Rational::from_int(n),
     )
     for k in 0..<n {
-      let kk = if reversed { n - 1 - k } else { k }
+      let kk = if f.ply_rev { n - 1 - k } else { k }
       let sub_lo = rat_add(
         w_out.start,
         rat_mul(step, @time.Rational::from_int(kk)),
       )
       let sub_w = @time.Span(sub_lo, rat_add(sub_lo, step))
       guard span_overlaps(sub_w, p_out) else { continue }
-      guard self.degrades_survive(scratch, f.degrade_len, sub_w) else {
+      guard self.degrades_survive_ply(scratch, f.degrade_len, w_out, n, kk) else {
         continue
       }
       let part = span_clip(sub_w, p_out)
-      let mut ctrl_slot = scratch
-      let mut final_ctrl = f.ctrl_mask
-      let mut final_bus = f.bus_mask
-      if f.ctrl_layer_len > 0 {
-        let masks = self.resolve_ctrl_layers(
-          prog, f, scratch, leaf_ctrl_scratch, sub_w, out,
-        )
-        ctrl_slot = leaf_ctrl_scratch
-        final_ctrl = masks.ctrl_mask
-        final_bus = masks.bus_mask
-      }
       let final_sid = if f.voice_len > 0 {
         self.resolve_voice_layers(
           prog,
           scratch,
           f.voice_len,
-          sub_w,
+          w_out,
+          n,
+          kk,
           sound_idx,
           out,
         )
       } else {
         sound_idx
       }
-      self.write_row(
-        f, scratch, ctrl_slot, sub_w, part, final_sid, pitch, atom_idx, reversed,
-        final_ctrl, final_bus, out,
-      )
+      guard out.count < out.rows.length() else {
+        out.truncated = true
+        return
+      }
+      let row = out.rows[out.count]
+      row.whole = sub_w
+      row.part = part
+      row.sound_idx = final_sid
+      row.pitch = pitch
+      row.ctrl_mask = 0U
+      row.bus_mask = 0U
+      for ci in 0..<f.ctrl_len {
+        self.eval_ctrl_layer(
+          prog,
+          self.ctrl_ops[cur_c + ci],
+          part.start,
+          row,
+          out,
+        )
+      }
+      row.reversed = reversed
+      row.atom_idx = atom_idx
+      row.ref_len = f.ref_len
+      for ri in 0..<f.ref_len {
+        row.refs[ri] = self.ref_ids[cur_r + ri]
+      }
+      out.count += 1
     }
   }
 }
@@ -635,7 +636,8 @@ fn TransformVM::emit_slice_leaf(
   guard f.slice_body >= 0 else { return }
   let reversed = f.scale.is_negative()
   let scratch = MAX_VM_FRAMES
-  let leaf_ctrl_scratch = MAX_VM_FRAMES + 2
+  let cur_c = scratch * MAX_VM_CTRL_LAYERS
+  let cur_r = scratch * MAX_VM_REFS
   let begin_slot = f.slice_begin_slot
   let end_slot = f.slice_end_slot
   let lo_c = f.query.start.floor()
@@ -655,14 +657,14 @@ fn TransformVM::emit_slice_leaf(
       @time.Rational::from_int(n),
     )
     for k in 0..<n {
-      let kk = if reversed { n - 1 - k } else { k }
+      let kk = if f.ply_rev { n - 1 - k } else { k }
       let sub_lo = rat_add(
         w_out.start,
         rat_mul(step, @time.Rational::from_int(kk)),
       )
       let sub_w = @time.Span(sub_lo, rat_add(sub_lo, step))
       guard span_overlaps(sub_w, p_out) else { continue }
-      guard self.degrades_survive(scratch, f.degrade_len, sub_w) else {
+      guard self.degrades_survive_ply(scratch, f.degrade_len, w_out, n, kk) else {
         continue
       }
       let part = span_clip(sub_w, p_out)
@@ -672,36 +674,42 @@ fn TransformVM::emit_slice_leaf(
         sub_w.start
       }
       let t_local = rat_div(rat_sub(t_edge, f.slice_offset), f.slice_scale)
-      // 1. Resolve slice body first so inner voice/ctrl queries do not clobber
-      //    outer voice/ctrl scratch buffers.
+      // Resolve slice body with outer affine coordinates inherited so signals
+      // and control patterns inside `body` track outer time transforms.
       self.body_match_count = 0
-      self.run_point_query(prog, f.slice_body, t_local, false, out)
+      self.run_point_query(
+        prog,
+        f.slice_body,
+        t_local,
+        false,
+        out,
+        scale=f.slice_scale,
+        offset=f.slice_offset,
+        age_scale=f.slice_age_scale,
+        age_offset=f.slice_age_offset,
+      )
       guard self.body_match_count > 0 else { continue }
-      // 2. Resolve any discrete ModulateControl / Instruments wrapping the Slice.
-      let mut outer_ctrl_slot = scratch
-      let mut outer_ctrl_mask = f.ctrl_mask
-      let mut outer_bus_mask = f.bus_mask
-      if f.ctrl_layer_len > 0 {
-        let masks = self.resolve_ctrl_layers(
-          prog, f, scratch, leaf_ctrl_scratch, sub_w, out,
-        )
-        outer_ctrl_slot = leaf_ctrl_scratch
-        outer_ctrl_mask = masks.ctrl_mask
-        outer_bus_mask = masks.bus_mask
-      }
       let outer_voice = if f.voice_len > 0 {
-        self.resolve_voice_layers(prog, scratch, f.voice_len, sub_w, -1, out)
+        self.resolve_voice_layers(
+          prog,
+          scratch,
+          f.voice_len,
+          w_out,
+          n,
+          kk,
+          -1,
+          out,
+        )
       } else {
         -1
       }
-      let outer_c = outer_ctrl_slot * MAX_VM_CONTROLS
       for mi in 0..<self.body_match_count {
         guard out.count < out.rows.length() else {
           out.truncated = true
           break
         }
         let bm = self.body_matches[mi]
-        let bm_c = mi * MAX_VM_CONTROLS
+        let bm_c = mi * MAX_VM_CTRL_LAYERS
         let bm_r = mi * MAX_VM_REFS
         let row = out.rows[out.count]
         row.whole = sub_w
@@ -714,74 +722,49 @@ fn TransformVM::emit_slice_leaf(
         row.pitch = bm.pitch
         row.reversed = reversed
         row.atom_idx = bm.atom_idx
-        let mut mask = bm.ctrl_mask
-        let mut m = mask
-        let mut s = 0
-        while m != 0U {
-          if (m & 1U) != 0U {
-            row.ctrl_vals[s] = self.body_ctrl_vals[bm_c + s]
-          }
-          m = m >> 1
-          s += 1
+        row.ctrl_mask = 0U
+        row.bus_mask = 0U
+        // Evaluate outer controls -> Slice Begin/End -> inner body controls
+        // in exact outer-to-inner nesting order at `part.start`.
+        for ci in 0..<f.ctrl_len {
+          self.eval_ctrl_layer(
+            prog,
+            self.ctrl_ops[cur_c + ci],
+            part.start,
+            row,
+            out,
+          )
         }
         if begin_slot >= 0 {
-          row.ctrl_vals[begin_slot] = slice_begin
-          mask = mask | (1U << begin_slot)
+          apply_resolved_ctrl(
+            prog,
+            begin_slot,
+            slice_begin,
+            false,
+            VmBusBinding::empty(),
+            row,
+          )
         }
         if end_slot >= 0 {
-          row.ctrl_vals[end_slot] = slice_end
-          mask = mask | (1U << end_slot)
+          apply_resolved_ctrl(
+            prog,
+            end_slot,
+            slice_end,
+            false,
+            VmBusBinding::empty(),
+            row,
+          )
         }
-        let mut bmask = bm.bus_mask
-        let mut bmm = bmask
-        let mut bs = 0
-        while bmm != 0U {
-          if (bmm & 1U) != 0U {
-            row.bus_bindings[bs] = self.body_bus_bindings[bm_c + bs]
-          }
-          bmm = bmm >> 1
-          bs += 1
+        for ci in 0..<bm.ctrl_len {
+          self.eval_ctrl_layer(
+            prog,
+            self.body_ctrl_ops[bm_c + ci],
+            part.start,
+            row,
+            out,
+          )
         }
-        let mut fm = outer_ctrl_mask
-        let mut fs = 0
-        while fm != 0U {
-          if (fm & 1U) != 0U {
-            let bit = 1U << fs
-            if prog.control_keys[fs].nesting() is Multiply {
-              if (mask & bit) != 0U {
-                row.ctrl_vals[fs] = row.ctrl_vals[fs] *
-                  self.ctrl_vals[outer_c + fs]
-              } else {
-                row.ctrl_vals[fs] = self.ctrl_vals[outer_c + fs]
-                mask = mask | bit
-              }
-            } else {
-              row.ctrl_vals[fs] = self.ctrl_vals[outer_c + fs]
-              mask = mask | bit
-              bmask = bmask & bit.lnot()
-            }
-          }
-          fm = fm >> 1
-          fs += 1
-        }
-        let mut fbm = outer_bus_mask
-        let mut fbs = 0
-        while fbm != 0U {
-          if (fbm & 1U) != 0U {
-            let bit = 1U << fbs
-            row.bus_bindings[fbs] = self.bus_bindings[outer_c + fbs]
-            bmask = bmask | bit
-            if !(prog.control_keys[fbs].nesting() is Multiply) {
-              mask = mask & bit.lnot()
-            }
-          }
-          fbm = fbm >> 1
-          fbs += 1
-        }
-        row.ctrl_mask = mask
-        row.bus_mask = bmask
         let mut rlen = 0
-        let cur_r = scratch * MAX_VM_REFS
         for ri in 0..<f.ref_len {
           if rlen < MAX_VM_REFS {
             row.refs[rlen] = self.ref_ids[cur_r + ri]
@@ -804,7 +787,7 @@ fn TransformVM::emit_slice_leaf(
 ///|
 /// Single unified stack-VM interpreter for interval queries (`!is_point`)
 /// and point-lookups (`is_point`: `Instruments`, discrete `ModulateControl`,
-/// and `Slice` body lookup). Runs until `self.sp == sp_base`.
+/// and `Slice` body/index lookup). Runs until `self.sp == sp_base`.
 fn TransformVM::eval_stack(
   self : TransformVM,
   prog : VmProgram,
@@ -844,6 +827,13 @@ fn TransformVM::eval_stack(
           } else {
             cur.ply * n
           },
+          ply_rev: if cur.is_point {
+            cur.ply_rev
+          } else if cur.ply == 1 {
+            cur.scale.is_negative()
+          } else {
+            cur.ply_rev
+          },
         }
         continue
       }
@@ -853,6 +843,7 @@ fn TransformVM::eval_stack(
           threshold,
           scale: cur.scale,
           offset: cur.offset,
+          outer_ply: cur.ply,
         }
         self.frames[top] = {
           ..cur,
@@ -866,8 +857,7 @@ fn TransformVM::eval_stack(
           root: voice_root,
           scale: cur.scale,
           offset: cur.offset,
-          age_scale: cur.age_scale,
-          age_offset: cur.age_offset,
+          outer_ply: cur.ply,
         }
         self.frames[top] = { ..cur, node: child, voice_len: cur.voice_len + 1, }
         continue
@@ -878,58 +868,38 @@ fn TransformVM::eval_stack(
         continue
       }
       OpSetCtrl(child, slot, v) => {
-        let bit = 1U << slot
-        let cur_idx = top * MAX_VM_CONTROLS + slot
-        let is_mul = prog.control_keys[slot].nesting() is Multiply
-        let mut next_mask = cur.ctrl_mask
-        if is_mul {
-          if (cur.ctrl_mask & bit) != 0U {
-            self.ctrl_vals[cur_idx] = self.ctrl_vals[cur_idx] * v
-          } else {
-            self.ctrl_vals[cur_idx] = v
-            next_mask = cur.ctrl_mask | bit
-          }
-        } else if ((cur.ctrl_mask | cur.bus_mask) & bit) == 0U {
-          self.ctrl_vals[cur_idx] = v
-          next_mask = cur.ctrl_mask | bit
-        }
-        self.frames[top] = { ..cur, node: child, ctrl_mask: next_mask, }
+        self.ctrl_ops[top * MAX_VM_CTRL_LAYERS + cur.ctrl_len] = VmCtrlLayer::static_val(
+          slot, v,
+        )
+        self.frames[top] = { ..cur, node: child, ctrl_len: cur.ctrl_len + 1, }
         continue
       }
       OpFollow(child, slot, bus_id) => {
-        let bit = 1U << slot
-        let is_mul = prog.control_keys[slot].nesting() is Multiply
-        let blocked = if is_mul {
-          (cur.bus_mask & bit) != 0U
-        } else {
-          ((cur.ctrl_mask | cur.bus_mask) & bit) != 0U
-        }
-        let mut next_mask = cur.bus_mask
-        if !blocked {
-          self.bus_bindings[top * MAX_VM_CONTROLS + slot] = if prog.buses[bus_id].shape
-            is Ramp {
-            { bus_id, scale: cur.age_scale, offset: cur.age_offset, }
-          } else {
-            { bus_id, scale: cur.scale, offset: cur.offset, }
-          }
-          next_mask = cur.bus_mask | bit
-        }
-        self.frames[top] = { ..cur, node: child, bus_mask: next_mask, }
-        continue
-      }
-      OpModCtrl(child, ctrl_root) => {
-        self.ctrl_layers[top * MAX_VM_CTRL_LAYERS + cur.ctrl_layer_len] = {
-          root: ctrl_root,
+        self.ctrl_ops[top * MAX_VM_CTRL_LAYERS + cur.ctrl_len] = {
+          kind: 1,
+          slot,
+          id: bus_id,
+          value: 0.0,
           scale: cur.scale,
           offset: cur.offset,
           age_scale: cur.age_scale,
           age_offset: cur.age_offset,
         }
-        self.frames[top] = {
-          ..cur,
-          node: child,
-          ctrl_layer_len: cur.ctrl_layer_len + 1,
+        self.frames[top] = { ..cur, node: child, ctrl_len: cur.ctrl_len + 1, }
+        continue
+      }
+      OpModCtrl(child, ctrl_root) => {
+        self.ctrl_ops[top * MAX_VM_CTRL_LAYERS + cur.ctrl_len] = {
+          kind: 2,
+          slot: -1,
+          id: ctrl_root,
+          value: 0.0,
+          scale: cur.scale,
+          offset: cur.offset,
+          age_scale: cur.age_scale,
+          age_offset: cur.age_offset,
         }
+        self.frames[top] = { ..cur, node: child, ctrl_len: cur.ctrl_len + 1, }
         continue
       }
       _ => ()
@@ -948,11 +918,8 @@ fn TransformVM::eval_stack(
             continue
           }
           let own_slot = self.sp
-          let mut resolved_ctrl_slot = own_slot
-          let mut final_cm = cur.ctrl_mask
-          let mut final_bm = cur.bus_mask
           let mut final_sid = sid
-          if cur.ctrl_layer_len > 0 || cur.voice_len > 0 {
+          if cur.voice_len > 0 {
             let c = cycle_of_point(cur.query.start, cur.before)
             let w_out = cur.map_span(
               @time.Span(
@@ -961,60 +928,31 @@ fn TransformVM::eval_stack(
               ),
             )
             self.sp = own_slot + 1
-            if cur.ctrl_layer_len > 0 {
-              let masks = self.resolve_ctrl_layers(
-                prog,
-                cur,
-                own_slot,
-                MAX_VM_FRAMES + 2,
-                w_out,
-                out,
-              )
-              resolved_ctrl_slot = MAX_VM_FRAMES + 2
-              final_cm = masks.ctrl_mask
-              final_bm = masks.bus_mask
-            }
-            if cur.voice_len > 0 {
-              final_sid = self.resolve_voice_layers(
-                prog,
-                own_slot,
-                cur.voice_len,
-                w_out,
-                sid,
-                out,
-              )
-            }
+            final_sid = self.resolve_voice_layers(
+              prog,
+              own_slot,
+              cur.voice_len,
+              w_out,
+              1,
+              0,
+              sid,
+              out,
+            )
             self.sp = own_slot
           }
-          let src_c = resolved_ctrl_slot * MAX_VM_CONTROLS
+          let src_c = own_slot * MAX_VM_CTRL_LAYERS
           let src_r = own_slot * MAX_VM_REFS
           let mi = self.body_match_count
           self.body_matches[mi] = {
             sound_idx: final_sid,
             pitch,
             atom_idx,
-            ctrl_mask: final_cm,
-            bus_mask: final_bm,
+            ctrl_len: cur.ctrl_len,
             ref_len: cur.ref_len,
           }
-          let dst_c = mi * MAX_VM_CONTROLS
-          let mut m = final_cm
-          let mut s = 0
-          while m != 0U {
-            if (m & 1U) != 0U {
-              self.body_ctrl_vals[dst_c + s] = self.ctrl_vals[src_c + s]
-            }
-            m = m >> 1
-            s += 1
-          }
-          let mut bm = final_bm
-          let mut bs = 0
-          while bm != 0U {
-            if (bm & 1U) != 0U {
-              self.body_bus_bindings[dst_c + bs] = self.bus_bindings[src_c + bs]
-            }
-            bm = bm >> 1
-            bs += 1
+          let dst_c = mi * MAX_VM_CTRL_LAYERS
+          for ci in 0..<cur.ctrl_len {
+            self.body_ctrl_ops[dst_c + ci] = self.ctrl_ops[src_c + ci]
           }
           let dst_r = mi * MAX_VM_REFS
           for ri in 0..<cur.ref_len {
@@ -1034,6 +972,10 @@ fn TransformVM::eval_stack(
               is_bus: false,
               val,
               bus_id: -1,
+              scale: cur.scale,
+              offset: cur.offset,
+              age_scale: cur.age_scale,
+              age_offset: cur.age_offset,
             }
             self.ctrl_match_count += 1
           } else {
@@ -1048,6 +990,10 @@ fn TransformVM::eval_stack(
               is_bus: true,
               val: 0.0,
               bus_id,
+              scale: cur.scale,
+              offset: cur.offset,
+              age_scale: cur.age_scale,
+              age_offset: cur.age_offset,
             }
             self.ctrl_match_count += 1
           } else {
@@ -1380,18 +1326,47 @@ fn TransformVM::eval_stack(
       }
       OpSlice(body, idx_root, begin_slot, end_slot) =>
         if cur.is_point {
-          // Verify that the inner slice's index driver has an active event at
-          // this point before forwarding into `body` (outer slice overrides
-          // `begin`/`end`, while silence/degraded inner indices suppress it).
+          // Count active hits in the inner slice's index driver; duplicate the
+          // resolved `body` matches for each simultaneous inner index hit.
           let own_slot = self.sp
           self.sp = own_slot + 1
           self.slice_idx_hits = 0
           self.run_point_query(prog, idx_root, cur.query.start, cur.before, out)
-          self.sp = own_slot
-          if self.slice_idx_hits > 0 {
+          let hits = self.slice_idx_hits
+          if hits > 0 {
+            let start_bm = self.body_match_count
             self.frames[own_slot] = { ..cur, node: body, }
             self.sp = own_slot + 1
+            self.eval_stack(prog, own_slot, out)
+            let added = self.body_match_count - start_bm
+            if hits > 1 && added > 0 {
+              for _ in 1..<hits {
+                for j in 0..<added {
+                  guard self.body_match_count < MAX_VM_POINT_MATCHES else {
+                    out.truncated = true
+                    break
+                  }
+                  let src = start_bm + j
+                  let dst = self.body_match_count
+                  let bm = self.body_matches[src]
+                  self.body_matches[dst] = bm
+                  let src_c = src * MAX_VM_CTRL_LAYERS
+                  let dst_c = dst * MAX_VM_CTRL_LAYERS
+                  for ci in 0..<bm.ctrl_len {
+                    self.body_ctrl_ops[dst_c + ci] = self.body_ctrl_ops[src_c +
+                      ci]
+                  }
+                  let src_r = src * MAX_VM_REFS
+                  let dst_r = dst * MAX_VM_REFS
+                  for ri in 0..<bm.ref_len {
+                    self.body_ref_ids[dst_r + ri] = self.body_ref_ids[src_r + ri]
+                  }
+                  self.body_match_count = dst + 1
+                }
+              }
+            }
           }
+          self.sp = own_slot
         } else {
           self.push_from(
             scratch,
@@ -1401,6 +1376,8 @@ fn TransformVM::eval_stack(
               slice_body: body,
               slice_scale: cur.scale,
               slice_offset: cur.offset,
+              slice_age_scale: cur.age_scale,
+              slice_age_offset: cur.age_offset,
               slice_begin_slot: begin_slot,
               slice_end_slot: end_slot,
             },
@@ -1422,6 +1399,7 @@ fn TransformVM::eval_stack(
 ///|
 /// Hot-path query into a pre-allocated `VmOutBuf`: zero recursion, zero
 /// bottom-up rewrites, and zero Native C heap allocations.
+#internal(score_compilation)
 pub fn TransformVM::query(
   self : TransformVM,
   prog : VmProgram,
@@ -1478,6 +1456,7 @@ pub fn TransformVM::query(
 ///|
 /// Convenience query returning materialized `VmEvent`s, automatically growing
 /// the output buffer if `capacity` is exceeded.
+#internal(score_compilation)
 pub fn TransformVM::query_events(
   self : TransformVM,
   prog : VmProgram,
