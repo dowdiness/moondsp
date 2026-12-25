@@ -18,7 +18,7 @@
 
 set -euo pipefail
 
-NEW_MOON_MOD=0 moon build --target wasm-gc --release --quiet >/dev/null
+NEW_MOON_MOD=0 moon build scripts/render_allocations scripts/player_allocations scripts/score_admission browser --target wasm-gc --release --quiet >/dev/null
 NEW_MOON_MOD=0 moon build browser_authoring --target js --release --quiet >/dev/null
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

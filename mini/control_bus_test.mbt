@@ -95,7 +95,7 @@ fn bus_first_onset(
   let phrase = @mini.parse(source) catch {
     problem => abort(problem.to_string())
   }
-  let onset = phrase.snapshot().query(@time.Span(bus_r(0L, 1L), end))[0]
+  let onset = phrase.expr().to_snapshot().query(@time.Span(bus_r(0L, 1L), end))[0]
   let read = match onset.controls().trace(key) {
     Some(read) => read
     None => abort("no bus for \{key}")
@@ -350,7 +350,10 @@ fn mini_control_at(
   at : @time.Rational,
 ) -> (Double?, Double) raise {
   let phrase = @mini.parse(source)
-  let onset = phrase.snapshot().query(@time.Span(bus_r(0L, 1L), bus_r(1L, 64L)))[0]
+  let onset = phrase
+    .expr()
+    .to_snapshot()
+    .query(@time.Span(bus_r(0L, 1L), bus_r(1L, 64L)))[0]
   guard onset.controls().trace(key) is Some(read) else { fail("no \{key} bus") }
   (onset.event().value.controls.get(key), read.value_at(at).get().unwrap())
 }
@@ -646,7 +649,10 @@ test "a provider that merges gain into gain multiplies them" {
 ///|
 test "a voice follows only the keys whose bus varies" {
   let phrase = @mini.parse("note(\"60\").lpf(1200).gain(saw)")
-  let onset = phrase.snapshot().query(@time.Span(bus_r(0L, 1L), bus_r(1L, 4L)))[0]
+  let onset = phrase
+    .expr()
+    .to_snapshot()
+    .query(@time.Span(bus_r(0L, 1L), bus_r(1L, 4L)))[0]
   let controls = onset.controls()
   let keys : Array[@control.Control] = [LowpassCutoff, Gain, Pan]
   let followed = keys.filter_map(key => {

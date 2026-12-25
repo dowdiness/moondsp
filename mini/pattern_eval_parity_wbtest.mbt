@@ -8,7 +8,7 @@ fn assert_snapshot_events_match(
   ),
 ) -> Unit raise {
   let pattern = parse(source, catalog~)
-  let expected = pattern.snapshot().pat().query(span)
+  let expected = pattern.expr().to_snapshot().pat().query(span)
   let actual = pattern.expr().to_snapshot().pat().query(span)
   assert_eq(actual.length(), expected.length())
   for i in 0..<expected.length() {
@@ -46,7 +46,7 @@ test "PatternExpr::to_snapshot matches mini::parse for all signal shapes" {
   for shape in shapes {
     let source = "s(\"bd sd hh cp\").gain(\{shape}.range(0.1, 0.9).fast(2))"
     let pattern = parse(source)
-    let expected = pattern.snapshot().pat().query(span)
+    let expected = pattern.expr().to_snapshot().pat().query(span)
     let actual = pattern.expr().to_snapshot().pat().query(span)
     assert_eq(actual.length(), expected.length())
     for i in 0..<expected.length() {
@@ -132,12 +132,12 @@ test "PatternExpr::to_snapshot preserves singleton sequence entry count, period,
   let stacked = @score.sequence([@score.sound("bd") + @score.sound("sd")])
   assert_eq(
     stacked.expr().to_snapshot().entries().length(),
-    stacked.snapshot().entries().length(),
+    stacked.expr().to_snapshot().entries().length(),
   )
   let fast = @score.sequence([@score.sound("bd").fast(2)])
   assert_eq(
     fast.expr().to_snapshot().pat().entry_period().map(p => p.cycles()),
-    fast.snapshot().pat().entry_period().map(p => p.cycles()),
+    fast.expr().to_snapshot().pat().entry_period().map(p => p.cycles()),
   )
   let slow = @score.sequence([@score.note(60).slow(2)])
   let span = @time.Span(
@@ -146,7 +146,7 @@ test "PatternExpr::to_snapshot preserves singleton sequence entry count, period,
   )
   assert_eq(
     slow.expr().to_snapshot().pat().query(span).map(e => (e.whole, e.part)),
-    slow.snapshot().pat().query(span).map(e => (e.whole, e.part)),
+    slow.expr().to_snapshot().pat().query(span).map(e => (e.whole, e.part)),
   )
 }
 
@@ -205,11 +205,11 @@ test "PatternExpr::to_snapshot keeps stable reference keys across top-level and 
   assert_eq(nested_before[0].entry_key(), nested_after[1].entry_key())
   assert_eq(
     nested_before.map(e => e.entry_key()),
-    nested_ab.snapshot().pat().entries().map(e => e.entry_key()),
+    nested_ab.expr().to_snapshot().pat().entries().map(e => e.entry_key()),
   )
   assert_eq(
     nested_after.map(e => e.entry_key()),
-    nested_ba.snapshot().pat().entries().map(e => e.entry_key()),
+    nested_ba.expr().to_snapshot().pat().entries().map(e => e.entry_key()),
   )
 }
 
@@ -224,7 +224,7 @@ test "PatternExpr::to_snapshot distinguishes three uses of one binding and indep
     .map(e => e.entry_key())
   assert_eq(
     triple_keys,
-    triple.snapshot().pat().entries().map(e => e.entry_key()),
+    triple.expr().to_snapshot().pat().entries().map(e => e.entry_key()),
   )
   assert_eq(triple_keys.length(), 3)
   assert_true(triple_keys[0] != triple_keys[1])

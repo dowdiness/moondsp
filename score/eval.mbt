@@ -223,20 +223,11 @@ fn[A] EvalContext::claim_reference_key(
 }
 
 ///|
-fn[A] compose_seed(
-  kind : String,
-  children : Array[Evaluated[A]],
-  params~ : String = "",
-) -> @identity.ContentSeed {
-  @identity.ContentSeed::compose(kind, children, child => child.seed, params~)
-}
-
-///|
 fn[A, B] EvalContext::make_silence_doc(self : EvalContext[A]) -> Evaluated[B] {
   let key = "s:silence"
   Evaluated::Evaluated(
     @pattern.PatternDoc::silence(id=self.fresh_id(), entry_key=key),
-    @identity.ContentSeed::from_text("silence"),
+    seed_silence(),
     key~,
   )
 }
@@ -281,7 +272,7 @@ fn[A : ScoreValue, B] EvalContext::fast_doc(
   let factor = scale.factor()
   let params = "\{factor.numerator}:\{factor.denominator}"
   let seed = if A::is_exact() {
-    compose_seed("fast", [item], params~)
+    seed_fast(item.seed, scale)
   } else {
     unused_seed
   }
@@ -320,17 +311,17 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
   self : EvalContext[A],
   structure : PatternStructure[Evaluated[B]],
 ) -> Evaluated[B] raise @pattern.PatternDocError {
+  let seed = if A::is_exact() {
+    seed_structure(structure.map(item => item.seed))
+  } else {
+    unused_seed
+  }
   match structure {
     Silence => self.make_silence_doc()
     Sequence(items) => {
       let docs = items.iter().map(item => item.doc).collect()
       let keys = items.iter().map(item => item.key).collect()
       let key = structural_key("seq", keys)
-      let seed = if A::is_exact() {
-        compose_seed("seq", items.iter().collect())
-      } else {
-        unused_seed
-      }
       Evaluated::Evaluated(
         @pattern.PatternDoc::sequence(id=self.fresh_id(), docs~, entry_key=key),
         seed,
@@ -342,11 +333,6 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       let docs = items.iter().map(item => item.doc).collect()
       let keys = items.iter().map(item => item.key).collect()
       let key = structural_key("stack", keys)
-      let seed = if A::is_exact() {
-        compose_seed("stack", items.iter().collect())
-      } else {
-        unused_seed
-      }
       Evaluated::Evaluated(
         @pattern.PatternDoc::stack(id=self.fresh_id(), docs~),
         seed,
@@ -355,11 +341,6 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
     }
     Weighted(items) => {
       let params = items.weights().map(w => "\{w}").join(":")
-      let seed = if A::is_exact() {
-        compose_seed("weighted_seq", items.members(), params~)
-      } else {
-        unused_seed
-      }
       let slots = items.map(item => item.doc)
       let keys = items.members().map(item => item.key)
       let key = structural_key("weighted_seq", keys, params~)
@@ -374,11 +355,6 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       )
     }
     Reverse(item) => {
-      let seed = if A::is_exact() {
-        compose_seed("rev", [item])
-      } else {
-        unused_seed
-      }
       let key = structural_key("rev", [item.key])
       Evaluated::Evaluated(item.doc.rev(id=self.fresh_id()), seed, key~)
     }
@@ -386,11 +362,6 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
     Slow(item, scale) => {
       let factor = scale.factor()
       let params = "\{factor.numerator}:\{factor.denominator}"
-      let seed = if A::is_exact() {
-        compose_seed("slow", [item], params~)
-      } else {
-        unused_seed
-      }
       let key = structural_key("slow", [item.key], params~)
       Evaluated::Evaluated(
         item.doc.slow(id=self.fresh_id(), factor=scale),
@@ -400,11 +371,6 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
     }
     Iter(item, cycles) => {
       let params = "\{cycles.count}"
-      let seed = if A::is_exact() {
-        compose_seed("iter", [item], params~)
-      } else {
-        unused_seed
-      }
       let key = structural_key("iter", [item.key], params~)
       Evaluated::Evaluated(
         item.doc.iter(id=self.fresh_id(), cycles~),
@@ -414,11 +380,6 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
     }
     LoopCycle(item, span) => {
       let params = "\{span.start}:\{span.cycles.count}"
-      let seed = if A::is_exact() {
-        compose_seed("loopCycle", [item], params~)
-      } else {
-        unused_seed
-      }
       let key = structural_key("loopCycle", [item.key], params~)
       Evaluated::Evaluated(
         item.doc.loop_cycle(id=self.fresh_id(), span~),
@@ -428,11 +389,6 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
     }
     Scramble(item, scramble) => {
       let params = "\{scramble.slots}:\{scramble.probability.value()}:\{scramble.seed}"
-      let seed = if A::is_exact() {
-        compose_seed("scramble", [item], params~)
-      } else {
-        unused_seed
-      }
       let key = structural_key("scramble", [item.key], params~)
       Evaluated::Evaluated(
         item.doc.scramble(id=self.fresh_id(), scramble~),
@@ -442,21 +398,11 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
     }
     Ply(item, count) => {
       let params = "\{count.value()}"
-      let seed = if A::is_exact() {
-        compose_seed("ply", [item], params~)
-      } else {
-        unused_seed
-      }
       let key = structural_key("ply", [item.key], params~)
       Evaluated::Evaluated(item.doc.ply(id=self.fresh_id(), count~), seed, key~)
     }
     Euclid(item, rhythm) => {
       let params = "\{rhythm}"
-      let seed = if A::is_exact() {
-        compose_seed("euclid", [item], params~)
-      } else {
-        unused_seed
-      }
       let key = structural_key("euclid", [item.key], params~)
       Evaluated::Evaluated(
         item.doc.euclid(id=self.fresh_id(), rhythm~, entry_key=key),
@@ -468,10 +414,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       if A::is_exact() {
         let salt = degrade_salt(step)
         let params = "\{probability.value()}\{salt}"
-        let rng_seed = item.seed
-          .then(@identity.ContentSeed::from_text(salt))
-          .rng_seed()
-        let seed = compose_seed("degrade", [item], params~)
+        let rng_seed = degrade_rng_seed(item.seed, step)
         let key = structural_key("degrade", [item.key], params~)
         Evaluated::Evaluated(
           item.doc.degrade_by(id=self.fresh_id(), p=probability, seed=rng_seed),
@@ -493,11 +436,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
           transformed=right.doc,
           entry_key=key,
         ),
-        if A::is_exact() {
-          compose_seed("every", [left, right], params~)
-        } else {
-          unused_seed
-        },
+        seed,
         key~,
       )
     }
@@ -514,7 +453,7 @@ fn EvalContext::eval_voice(
     let key = semantic_atom_key("instrument", voice.name())
     Evaluated::Evaluated(
       @pattern.PatternDoc::atom(id=self.fresh_id(), value=voice, content~),
-      @identity.ContentSeed::from_text(content),
+      seed_voice_leaf(voice),
       key~,
     )
   })
@@ -674,7 +613,7 @@ fn[A : ScoreValue] EvalContext::eval_slice(
     Evaluated::Evaluated(
       @pattern.PatternDoc::atom(id=self.fresh_id(), value=controls, content~),
       if A::is_exact() {
-        @identity.ContentSeed::from_text(content)
+        seed_slice_leaf(count, index)
       } else {
         unused_seed
       },
@@ -808,11 +747,7 @@ impl ScoreValue for ScoreEvent with fn eval_instruments(
   voices,
 ) {
   let right = ctx.eval_voice(voices)
-  let seed = @identity.ContentSeed::compose(
-    "instruments",
-    [left.seed, right.seed],
-    s => s,
-  )
+  let seed = seed_instruments(left.seed, right.seed)
   ctx.merge_values_doc(
     left,
     right,
@@ -830,7 +765,7 @@ impl ScoreValue for ScoreEvent with fn eval_set_control(
 ) {
   let params = "\{control.name()}:\{value}"
   let right = ctx.eval_control_value(control, value)
-  let seed = compose_seed("merge_control", [left], params~)
+  let seed = seed_set_control(left.seed, control, value)
   let key = structural_key("merge_control", [left.key], params~)
   Evaluated::Evaluated(
     @pattern.PatternDoc::merge_control(
@@ -852,12 +787,7 @@ impl ScoreValue for ScoreEvent with fn eval_modulate_control(
   signal_source,
 ) {
   let right = ctx.eval_control(values, control, signal_source)
-  let seed = @identity.ContentSeed::compose(
-    "merge_control",
-    [left.seed, right.seed],
-    s => s,
-    params=control.name(),
-  )
+  let seed = seed_modulate_control(left.seed, right.seed, control)
   let key = structural_key(
     "merge_control",
     [left.key, right.key],
@@ -1066,13 +996,7 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
           ).doc,
         )
       }
-      let seed = if A::is_exact() {
-        @identity.ContentSeed::from_text(
-          "chord:\{notes.map(n => n.to_string()).join(":")}",
-        )
-      } else {
-        unused_seed
-      }
+      let seed = if A::is_exact() { seed_chord(notes) } else { unused_seed }
       Evaluated::Evaluated(
         @pattern.PatternDoc::stack(
           id=self.fresh_id(),
@@ -1090,7 +1014,7 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
       Evaluated::Evaluated(
         left.doc.jux(id=self.fresh_id(), transformed=right.doc, entry_key=key),
         if A::is_exact() {
-          compose_seed("jux", [left, right])
+          seed_jux(left.seed, right.seed)
         } else {
           unused_seed
         },
@@ -1103,12 +1027,7 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
       let left = self.score_memo[base]
       let right = self.eval_slice(indices, count)
       let seed = if A::is_exact() {
-        @identity.ContentSeed::compose(
-          "slice",
-          [left.seed, right.seed],
-          s => s,
-          params="\{count}",
-        )
+        seed_slice(left.seed, right.seed, count)
       } else {
         unused_seed
       }

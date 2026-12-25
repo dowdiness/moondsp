@@ -145,6 +145,7 @@ pub struct ControlMap {
 pub fn ControlMap::each(Self, (@control.Control, Double) -> Unit) -> Unit
 pub fn ControlMap::empty() -> Self
 pub fn ControlMap::entries(Self) -> Map[@control.Control, Double]
+pub fn ControlMap::from_iter(Iter[(@control.Control, Double)]) -> Self
 pub fn ControlMap::get(Self, @control.Control) -> Double?
 pub fn ControlMap::merge(Self, Self) -> Self
 pub fn ControlMap::output(Self, &Logger) -> Unit
@@ -326,8 +327,10 @@ pub struct Period {
 }
 pub fn Period::Period(@time.Rational) -> Self raise InvalidPeriod
 pub fn Period::cycles(Self) -> @time.Rational
+pub fn Period::lcm(Self, Self) -> Self?
 pub fn Period::one() -> Self
 pub fn Period::scale(Self) -> TimeScale
+pub fn Period::scaled_by(Self, TimeScale) -> Self?
 pub fn Period::whole(@time.CycleCount) -> Self
 pub fn Period::whole_cycles(Self) -> @time.Rational
 
@@ -398,6 +401,15 @@ pub struct Repeat {
   settles : Settling
   then : Continuation
 }
+pub fn Repeat::aligned_to(Self, Period) -> Self
+pub fn Repeat::every(Period) -> Self
+pub fn Repeat::every_cycle() -> Self
+pub fn Repeat::looped(Self, @time.CycleCount) -> Self
+pub fn Repeat::once_until(@time.Rational) -> Self
+pub fn Repeat::scaled_by(Self, TimeScale) -> Self
+pub fn Repeat::steady() -> Self
+pub fn Repeat::varying(Self) -> Self
+pub impl BitAnd for Repeat
 
 pub struct ResolvedReference[A] {
   // private fields

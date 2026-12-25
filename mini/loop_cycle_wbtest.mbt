@@ -72,7 +72,7 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
   for text in cases {
     let input = PlaybackInput::text(text)
     let score = finish_score(input)
-    let pat = parse(text).snapshot().pat()
+    let pat = parse(text).expr().to_snapshot().pat()
     for c in 0..<4 {
       let lo = @time.Rational::from_int(c)
       let hi = @time.Rational::from_int(c + 1)

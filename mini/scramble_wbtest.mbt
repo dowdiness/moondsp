@@ -11,7 +11,7 @@ test "compiled score and pattern evaluation agree on timing, onsets, sounds, and
   ]
   for text in cases {
     let score = finish_score(PlaybackInput::text(text))
-    let pat = parse(text).snapshot().pat()
+    let pat = parse(text).expr().to_snapshot().pat()
     for c in 0..<8 {
       let lo = @time.Rational::from_int(c)
       let hi = @time.Rational::from_int(c + 1)
@@ -74,7 +74,10 @@ test "song section with scramble uses section local time in both pattern and com
     #|  part("p2", "b")
     #|)
   let score = finish_score(PlaybackInput::text(source))
-  let section_b = parse("note(\"C4 E4 G4 A4\").scramble(4)").snapshot().pat()
+  let section_b = parse("note(\"C4 E4 G4 A4\").scramble(4)")
+    .expr()
+    .to_snapshot()
+    .pat()
   let q = @build.query_buffer()
   // Section b starts at song cycle 3, using local cycles 0..3 for its scramble RNG.
   let expected = section_b.query(
@@ -123,7 +126,7 @@ test "property: compiled score matches pattern evaluation across random scramble
       let text = "note(\"C4 E4 G4 A4\").scramble(\{tc.slots}, \{p}, \{tc.seed})"
       let ok = try {
         let score = finish_score(PlaybackInput::text(text))
-        let pat = parse(text).snapshot().pat()
+        let pat = parse(text).expr().to_snapshot().pat()
         let lo = @time.Rational::from_int(tc.cycle)
         let hi = @time.Rational::from_int(tc.cycle + 1)
         let expected = pat.query(@time.Span(lo, hi))

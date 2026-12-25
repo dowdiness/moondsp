@@ -23,3 +23,5 @@ import {
   "moonbitlang/core/set",
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
+
+supported_targets = "-all+native+wasm"

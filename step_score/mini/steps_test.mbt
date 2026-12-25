@@ -98,13 +98,10 @@ test "a slowed drum triggers only once across capture query partitions" {
       @time.Rational(begin, 4L),
       @time.Rational(begin + 1L, 4L),
     )
-    for entry in playback.snapshot().entries() {
-      entry.query_into(
-        arc,
-        onsets=arc,
-        item => item.event().whole.unwrap().start,
-        partitioned,
-      )
+    for event in playback.events(during=arc) {
+      if event.whole.start >= arc.start && event.whole.start < arc.end {
+        partitioned.push(event.whole.start)
+      }
     }
   }
   assert_eq(partitioned, [@time.Rational(1L, 2L)])

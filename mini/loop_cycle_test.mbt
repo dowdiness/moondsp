@@ -188,7 +188,7 @@ test "loopCycle works inside every, jux, and counts from section start in song" 
   assert_eq(song.duration(), @time.Rational::from_int(6))
   // Section b is the second entry (starts at song cycle 3); its local cycles
   // 0, 1, 2 map through loopCycle(1, 2) to source cycles 1, 2, 1 -> A4, B4, A4.
-  let entries = song.entries_from(@score.Pattern::snapshot)
+  let entries = song.entries_from(p => try! p.expr().to_snapshot())
   assert_eq(entries.length(), 2)
   let part_b_events = entries[1]
     .body()

@@ -48,41 +48,51 @@ pub fn SignalShape::parse(name : String) -> SignalShape? {
 /// Sample this waveform at `time`, returning a normalized value in `[0, 1]`.
 /// Jumps on `Square`, `Saw`, and `InverseSaw` resolve on the exact phase grid,
 /// including the left-hand limit (`time.before`) of a mirrored query.
+fn SignalShape::value_at_parts(
+  self : SignalShape,
+  cycle : Int64,
+  phase : @time.Rational,
+  before : Bool,
+) -> Double {
+  if self is Ramp {
+    return if cycle < 0L {
+      0.0
+    } else if cycle > 0L {
+      1.0
+    } else {
+      phase.to_double()
+    }
+  }
+  let num = phase.numerator
+  let den = phase.denominator
+  if self is Square {
+    if before && num == 0L {
+      return 1.0
+    }
+    return if num < den - num || (before && num == den - num) {
+      0.0
+    } else {
+      1.0
+    }
+  }
+  let p = num.to_double() / den.to_double()
+  match self {
+    Saw => if before && num == 0L { 1.0 } else { p }
+    InverseSaw => if before && num == 0L { 0.0 } else { 1.0 - p }
+    Sine => 0.5 + 0.5 * @math.sin(p * 2.0 * @math.PI)
+    Cosine => 0.5 + 0.5 * @math.cos(p * 2.0 * @math.PI)
+    Triangle => if p < 0.5 { 2.0 * p } else { 2.0 - 2.0 * p }
+    Ramp | Square => 0.0
+  }
+}
+
+///|
 #internal(score_compilation)
 pub fn SignalShape::value_at(
   self : SignalShape,
   time : @pattern.SignalTime,
 ) -> Double {
-  if self is Ramp {
-    return if time.cycle < 0L {
-      0.0
-    } else if time.cycle > 0L {
-      1.0
-    } else {
-      time.phase.to_double()
-    }
-  }
-  let num = time.phase.numerator
-  let den = time.phase.denominator
-  if self is Square {
-    if time.before && num == 0L {
-      return 1.0
-    }
-    return if num < den - num || (time.before && num == den - num) {
-      0.0
-    } else {
-      1.0
-    }
-  }
-  let phase = num.to_double() / den.to_double()
-  match self {
-    Saw => if time.before && num == 0L { 1.0 } else { phase }
-    InverseSaw => if time.before && num == 0L { 0.0 } else { 1.0 - phase }
-    Sine => 0.5 + 0.5 * @math.sin(phase * 2.0 * @math.PI)
-    Cosine => 0.5 + 0.5 * @math.cos(phase * 2.0 * @math.PI)
-    Triangle => if phase < 0.5 { 2.0 * phase } else { 2.0 - 2.0 * phase }
-    Ramp | Square => 0.0
-  }
+  self.value_at_parts(time.cycle, time.phase, time.before)
 }
 
 ///|
@@ -324,6 +334,7 @@ pub impl Hash for PatternExpr with fn hash_combine(self, hasher) {
 /// at construction so all three IDs share the same source epoch.
 #internal(score_compilation)
 #valtype
+#derive(Eq, Debug)
 pub struct ReferenceBinding {
   priv definition_id : @identity.DefinitionId
   priv reference : @identity.ReferenceId
@@ -439,40 +450,21 @@ pub fn SourceAnchors::signal_for(
 }
 
 ///|
-/// A playable phrase. Its layers keep their own periods and changing controls.
+/// A playable phrase. Pure immutable value backed by `PatternExpr`.
 struct Pattern {
   expr : PatternExpr
-  mut snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit]?
 }
 
 ///|
 /// Build a playable pattern from a lowered `PatternExpr`.
 #internal(score_compilation)
 pub fn Pattern::from_expr(expr : PatternExpr) -> Pattern {
-  { expr, snapshot: None, }
+  { expr, }
 }
 
 ///|
 fn Pattern::from_kind(kind : PatternExprKind) -> Pattern {
   Pattern::from_expr(PatternExpr(kind))
-}
-
-///|
-/// Inspect individual layers and their control signals.
-pub fn Pattern::snapshot(
-  self : Pattern,
-) -> @pattern.PatternSnapshot[ScoreEvent, Unit] {
-  if self.snapshot is Some(cached) {
-    return cached
-  }
-  let snap = self.expr.to_snapshot() catch {
-    err =>
-      abort(
-        "PatternExpr::to_snapshot failed on valid Pattern: \{@debug.to_string(err)}",
-      )
-  }
-  self.snapshot = Some(snap)
-  snap
 }
 
 ///|
@@ -489,13 +481,25 @@ let first_cycle : @time.Span = @time.Span(
 )
 
 ///|
+/// Error raised when compiling or querying a score via `events()`.
+#derive(Eq, Debug)
+pub(all) suberror ScoreQueryError {
+  Compile(VmCompileError)
+  Query(VmQueryError)
+}
+
+///|
 /// Read the first cycle, or a chosen span, with each control sampled
-/// at the event's onset. The pattern and its changing signals stay intact.
+/// at the event's onset. For repeated queries over the same pattern,
+/// compile once with `Pattern::compile()` and reuse a `ScoreVM`.
 pub fn Pattern::events(
   self : Pattern,
   during~ : @time.Span = first_cycle,
-) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError {
-  self.snapshot().pat().query(during)
+) -> Array[EvaluatedEvent] raise ScoreQueryError {
+  let program = self.compile() catch { err => raise Compile(err) }
+  ScoreVM().events(program, during~) catch {
+    err => raise Query(err)
+  }
 }
 
 ///|

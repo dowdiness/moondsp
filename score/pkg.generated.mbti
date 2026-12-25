@@ -25,21 +25,82 @@ pub fn sound(String, pitch? : Double) -> Pattern raise UnknownSound
 pub fn stack(Array[Pattern]) -> Pattern
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ScoreQueryError {
+  Compile(VmCompileError)
+  Query(VmQueryError)
+}
+
 pub(all) suberror UnknownSound {
   UnknownSound(String)
 }
 pub impl Show for UnknownSound
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror VmCompileError {
+  ControlLimitExceeded(Int32)
+  DegradeDepthExceeded(Int32)
+  VoiceDepthExceeded(Int32)
+  ControlDepthExceeded(Int32)
+  ReferenceDepthExceeded(Int32)
+  StackDepthExceeded(Int32)
+}
+pub impl Show for VmCompileError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror VmQueryError {
+  TimeOverflow
+  BudgetExceeded
+}
+pub impl Show for VmQueryError
+
 // Types and methods
+pub struct BufferedEvent {
+  // private fields
+}
+pub fn BufferedEvent::atom(Self, ScoreProgram) -> @identity.SourceAtomId?
+pub fn BufferedEvent::control_count(Self) -> Int32
+pub fn BufferedEvent::control_key(Self, ScoreProgram, Int32) -> @control.Control
+pub fn BufferedEvent::control_value(Self, Int32) -> Double
+pub fn BufferedEvent::is_reversed(Self) -> Bool
+pub fn BufferedEvent::part(Self) -> @time.Span
+pub fn BufferedEvent::pitch(Self) -> Double
+pub fn BufferedEvent::reference(Self, ScoreProgram, Int32) -> ReferenceAnchor
+pub fn BufferedEvent::reference_count(Self) -> Int32
+pub fn BufferedEvent::sound(Self, ScoreProgram) -> @sound.Sound
+pub fn BufferedEvent::to_event(Self, ScoreProgram) -> EvaluatedEvent
+pub fn BufferedEvent::whole(Self) -> @time.Span
+
 pub(all) enum ControlInput {
   Value(Double)
   Signal(SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
 }
 
+#derive(Eq, @debug.Debug)
+pub struct EvaluatedEvent {
+  whole : @time.Span
+  part : @time.Span
+  value : ScoreEvent
+  reversed : Bool
+  atom : @identity.SourceAtomId?
+  references : Array[ReferenceAnchor]
+}
+
+pub struct EventBuffer {
+  // private fields
+}
+pub fn EventBuffer::EventBuffer(capacity? : Int32) -> Self
+#alias("_[_]")
+pub fn EventBuffer::at(Self, Int32) -> BufferedEvent
+pub fn EventBuffer::capacity(Self) -> Int32
+pub fn EventBuffer::is_truncated(Self) -> Bool
+pub fn EventBuffer::length(Self) -> Int32
+
 type Pattern
+pub fn Pattern::compile(Self) -> ScoreProgram raise VmCompileError
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
-pub fn Pattern::events(Self, during? : @time.Span) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
+pub fn Pattern::events(Self, during? : @time.Span) -> Array[EvaluatedEvent] raise ScoreQueryError
 pub fn Pattern::expr(Self) -> PatternExpr
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
 pub fn Pattern::from_expr(PatternExpr) -> Self
@@ -48,7 +109,6 @@ pub fn Pattern::pan(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::reverse(Self) -> Self
 pub fn Pattern::room(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn[F : TimeFactor] Pattern::slow(Self, F) -> Self raise @pattern.InvalidTimeScale
-pub fn Pattern::snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit]
 pub impl Add for Pattern
 
 pub struct PatternExpr {
@@ -58,6 +118,8 @@ pub struct PatternExpr {
 pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
 pub fn PatternExpr::each_heard_sample(Self, (@sound.Sound) -> Unit raise?) -> Unit raise?
 pub fn PatternExpr::each_heard_sample_at(Self, expr_pos~ : (Self) -> Int32, voice_pos~ : (Self) -> ArrayView[Int32], (@sound.Sound, Int32) -> Unit raise?) -> Unit raise?
+pub fn PatternExpr::entry_period(Self) -> @pattern.Period?
+pub fn PatternExpr::repeat(Self) -> @pattern.Repeat
 pub fn PatternExpr::to_doc(Self, anchors? : SourceAnchors) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError
 pub fn PatternExpr::to_doc_with_seed(Self, anchors? : SourceAnchors) -> (@pattern.PatternDoc[ScoreEvent], @identity.ContentSeed) raise @pattern.PatternDocError
 pub fn PatternExpr::to_snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError
@@ -103,6 +165,14 @@ pub(all) enum PatternTree[L] {
 pub fn[L, R] PatternTree::fold(Self[L], combine~ : (PatternStructure[R]) -> R raise?, leaf~ : (L) -> R raise?) -> R raise?
 pub fn[A] PatternTree::to_doc(Self[A], next_id~ : () -> @identity.PatternNodeId) -> @pattern.PatternDoc[A] raise @pattern.PatternDocError
 
+#derive(Eq, @debug.Debug)
+pub struct ReferenceAnchor {
+  node_id : @identity.PatternNodeId
+  label : String?
+  binding : ReferenceBinding?
+}
+
+#derive(Eq, @debug.Debug)
 pub struct ReferenceBinding {
   // private fields
 }
@@ -130,6 +200,33 @@ pub(all) struct ScoreEvent {
 pub fn ScoreEvent::ScoreEvent(@sound.Note) -> Self
 pub impl @pattern.WithControls for ScoreEvent
 
+pub struct ScoreProgram {
+  buses : ReadOnlyArray[SignalBus]
+  instruction_count : Int32
+  static_cost_per_cycle : Int64
+  // private fields
+}
+pub fn ScoreProgram::compile(Pattern) -> Self raise VmCompileError
+pub fn ScoreProgram::compile_expr(PatternExpr, anchors? : SourceAnchors) -> Self raise VmCompileError
+pub fn ScoreProgram::compile_song(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self raise VmCompileError
+
+pub struct ScoreVM {
+  // private fields
+}
+pub fn ScoreVM::ScoreVM() -> Self
+pub fn ScoreVM::events(Self, ScoreProgram, during? : @time.Span) -> Array[EvaluatedEvent] raise VmQueryError
+pub fn ScoreVM::query(Self, ScoreProgram, during~ : @time.Span, into~ : EventBuffer) -> Unit raise VmQueryError
+
+pub struct SignalBus {
+  shape : SignalShape
+  low : Double
+  high : Double
+  rate : @pattern.TimeScale
+  control : @control.Control
+  source : @identity.SourceAtomId?
+}
+pub fn SignalBus::sample_at(Self, @time.Rational, before? : Bool) -> Double raise VmQueryError
+
 pub(all) enum SignalShape {
   Ramp
   Sine
@@ -143,6 +240,15 @@ pub fn SignalShape::all() -> Array[Self]
 pub fn SignalShape::name(Self) -> String
 pub fn SignalShape::parse(String) -> Self?
 pub fn SignalShape::value_at(Self, @pattern.SignalTime) -> Double
+
+pub struct SongSection {
+  start : @time.Rational
+  end : @time.Rational
+  rate : @pattern.TimeScale
+  // private fields
+}
+pub fn SongSection::SongSection(start~ : @time.Rational, end~ : @time.Rational, rate? : @pattern.TimeScale, pattern~ : Pattern) -> Self
+pub fn SongSection::from_expr(start~ : @time.Rational, end~ : @time.Rational, rate? : @pattern.TimeScale, root~ : PatternExpr) -> Self
 
 pub struct SourceAnchors {
   // private fields

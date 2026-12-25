@@ -14,7 +14,7 @@ test "arranging the same section twice preserves its content and names both uses
   let shorter = @song.arrange([verse, verse])
   assert_eq(parts[0].id(), shorter.occurrences()[0].id())
   assert_eq(parts[2].id(), shorter.occurrences()[1].id())
-  let entries = song.entries_from(@score.Pattern::snapshot)
+  let entries = song.entries_from(p => try! p.expr().to_snapshot())
   assert_eq(entries.length(), 3)
   for index, entry in entries {
     assert_eq(entry.origin().occurrence(), parts[index].id())
@@ -76,4 +76,23 @@ test "a tempo marking must be positive and finite" {
     }
   }
   assert_eq(@song.arrange([verse]).bpm(), None)
+}
+
+///|
+test "Song::events reads the full arrangement by default and RepeatingSong::events wraps across passes" {
+  let verse = @song.section("verse", @score.note(60.0), cycles=2)
+  let chorus = @song.section("chorus", @score.note(67.0))
+  let song = @song.arrange([verse, chorus])
+  let all = song.events()
+  assert_eq(all.length(), 3)
+  assert_eq(all.map(e => e.value.note.pitch), [60.0, 60.0, 67.0])
+  let two_passes = @time.Span(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(6),
+  )
+  let looped = song.repeat().events(during=two_passes)
+  assert_eq(looped.length(), 6)
+  assert_eq(looped.map(e => e.value.note.pitch), [
+    60.0, 60.0, 67.0, 60.0, 60.0, 67.0,
+  ])
 }
