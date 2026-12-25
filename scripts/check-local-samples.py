@@ -26,7 +26,7 @@ def render(cli, folder, score):
     wav = folder / "out.wav"
     subprocess.run(
         [cli, "render", "--sample-bank", folder / "samples.json", "--cycles", "1",
-         "--tail", "0", "--out", wav, "-"],
+         "--out", wav, "-"],
         input=f"bpm(120); {score}\n", text=True, stdout=subprocess.DEVNULL, check=True,
     )
     return read_audio(wav)
@@ -70,7 +70,7 @@ def check_root_and_reopen(cli, folder):
     wav = folder / "song.wav"
     events = folder / "song.jsonl"
     command = [cli, "render", score, "--sample-bank", bank, "--cycles", "1",
-               "--tail", "0", "--out", wav, "--events", events]
+               "--out", wav, "--events", events]
     subprocess.run(command, cwd=folder, stdout=subprocess.DEVNULL, check=True)
     original = wav.read_bytes(), events.read_bytes()
     wav.unlink()

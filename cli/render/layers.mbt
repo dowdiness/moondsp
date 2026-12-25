@@ -96,6 +96,7 @@ priv struct Meter {
 fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
   let cuts = [
     0,
+    spec.window.onsets_until,
     spec.window.frames,
     ..spec.first_pass.map(run => run.window.start),
     ..spec.first_pass.map(run => run.window.end),
@@ -238,7 +239,7 @@ fn Meter::level(
   onsets~ : Int32,
 ) -> Level {
   let tally = for i, tally in layer.tallies; sum = no_sound {
-    continue if self.cuts[i] >= start && self.cuts[i + 1] <= end {
+    continue if self.cuts[i] >= start && self.cuts[i] < end {
         sum + tally
       } else {
         sum
@@ -260,16 +261,14 @@ fn LayerMeter::share(self : LayerMeter, sent : Double) -> Double? {
 }
 
 ///|
-fn Meter::finish(self : Meter) -> Array[Layer] {
+fn Meter::finish(self : Meter, frames : Int32) -> Array[Layer] {
+  for layer in self.layers {
+    layer.spectrum.end_window()
+  }
   let spec = self.spec
   spec.layers.mapi((i, source) => {
     let layer = self.layers[i]
-    let level = self.level(
-      layer,
-      0,
-      spec.window.frames,
-      onsets=layer.onsets.total,
-    )
+    let level = self.level(layer, 0, frames, onsets=layer.onsets.total)
     {
       definition: source.name(),
       level,
@@ -288,7 +287,12 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
           onsets=layer.onsets.first_pass[run.part_index],
         )
       })[:],
-      silent: layer.heard.silent(),
+      // A layer whose turn may still come is not judged.
+      silent: match spec.extent {
+        LongPass(..) => []
+        NoRepeat if layer.onsets.total == 0 => []
+        _ => layer.heard.silent()
+      },
     }
   })
 }

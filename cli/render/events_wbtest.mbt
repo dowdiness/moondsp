@@ -86,17 +86,13 @@ async test "stream only frames copied from the last block" {
   })
   assert_eq(mix.stats.level.onsets, 512)
   assert_eq(rows.length(), 512)
-  // One more frame admits the downbeat, but not the following hit.
+  // The second cycle starts with the downbeat.
   let more = []
-  let extended = render(
-    source,
-    name => bank.get(name),
-    cycles=Cycles(1),
-    ending=KeepPlaying(Frames(1)),
-    on_onset_json=line => more.push(line),
-  )
-  assert_eq(extended.stats.level.onsets, 513)
-  assert_eq(more.length(), 513)
+  let extended = render(source, name => bank.get(name), cycles=Cycles(2), on_onset_json=line => {
+    more.push(line)
+  })
+  assert_eq(extended.stats.level.onsets, 1024)
+  assert_eq(more.length(), 1024)
   assert_eq(more[:512], rows[:])
   assert_true(more[512].contains("\"sample\":24000,"))
 }
@@ -113,26 +109,22 @@ async test "the mix, layers, sections and event stream share the same last onset
     #|  part("at", "a", 1),
     #|  part("after", "a", 24001/24000))
   let bank = factory_sources()
-  for
-    (ending, count, tail) in (
-      [(LetRing(Frames(2)), 1, 2), (KeepPlaying(Frames(2)), 3, 0)] :
-      Array[(@offline.Ending, Int32, Int32)]) {
+  for (cycles, count) in ([(Some(1), 1), (None, 3)] : Array[(Int32?, Int32)]) {
     let rows = []
     let mix = render(
       source,
       name => bank.get(name),
-      cycles=Cycles(1),
-      ending~,
+      cycles?=cycles.map(n => Cycles(n)),
       layers=true,
       on_onset_json=line => rows.push(line),
     )
-    assert_eq(mix.stats.level.frames, 24002)
-    assert_eq(mix.tail_frames, tail)
+    let body = mix.stats.level.frames - mix.tail_frames
+    assert_eq(body, if cycles is Some(_) { 24000 } else { 48001 })
     assert_eq(mix.stats.level.onsets, count)
     assert_level(mix.layers[0].level, mix.stats.level)
     assert_eq(mix.layers[0].sections.length(), count)
     assert_eq(mix.sections.length(), count)
-    assert_eq(mix.sections[0].end, 24002 - tail)
+    assert_eq(mix.sections[count - 1].end, body)
     assert_eq(rows.length(), count)
     for i, line in rows {
       assert_true(line.contains("\"sample\":\{23999 + i},"))
@@ -142,35 +134,28 @@ async test "the mix, layers, sections and event stream share the same last onset
 
 ///|
 #cfg(target="native")
-async test "the rounded downbeat carried from the last block cannot start a release" {
+async test "the rounded downbeat carried from the last block cannot start the ring" {
   // The next cycle begins at 94426.229... and dispatches on frame 94427.
-  let source = "bpm(122); s(\"bd\")"
+  let source = "bpm(122); s(\"bd\").room(0.6)"
   let bank = factory_sources()
   let rows = []
-  let ring = render(
-    source,
-    name => bank.get(name),
-    cycles=Cycles(1),
-    ending=LetRing(Cycles(1)),
-    on_onset_json=line => rows.push(line),
-  )
-  assert_eq(ring.stats.level.frames, 188853)
-  assert_eq(ring.tail_frames, 94426)
+  let ring = render(source, name => bank.get(name), on_onset_json=line => {
+    rows.push(line)
+  })
+  assert_eq(ring.stats.level.frames - ring.tail_frames, 94427)
+  assert_true(ring.tail_frames > 0)
   assert_eq(rows.length(), 1)
   let more = []
-  let next = render(
-    source,
-    name => bank.get(name),
-    cycles=Cycles(1),
-    ending=KeepPlaying(Cycles(1)),
-    on_onset_json=line => more.push(line),
-  )
-  assert_eq(next.stats.level.frames, ring.stats.level.frames)
+  let next = render(source, name => bank.get(name), cycles=Cycles(2), on_onset_json=line => {
+    more.push(line)
+  })
   assert_eq(more.length(), 2)
   assert_eq(rows[0], more[0])
   assert_true(more[1].contains("\"sample\":94427,"))
   assert_true(ring.samples[:188854] == next.samples[:188854])
-  assert_true(ring.samples[188854:] != next.samples[188854:])
+  assert_true(
+    ring.samples[188854:] != next.samples[188854:ring.samples.length()],
+  )
 }
 
 ///|

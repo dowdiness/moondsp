@@ -8,9 +8,6 @@ const FAILED : Int32 = 1
 const REFUSED : Int32 = 2
 
 ///|
-const MAX_EXTRA_SECONDS : Int32 = 3600
-
-///|
 priv suberror UsageError {
   UsageError(String)
 }
@@ -75,8 +72,7 @@ fn root_command() -> @argparse.Command {
       ),
       @argparse.Command(
         "render",
-        about="Render at 48000 Hz and report levels. By default, stop at --cycles or the end of the song.",
-        groups=[ArgGroup("ending", args=["tail", "play-on"], multiple=false)],
+        about="Render at 48000 Hz and report levels. Plays a song once, or one pass of a loop, and lets it ring until silent.",
         options=[
           format_option(),
           @argparse.OptionArg(
@@ -99,15 +95,7 @@ fn root_command() -> @argparse.Command {
           @argparse.OptionArg(
             "cycles",
             long="cycles",
-            about="Length in cycles. Required for patterns and repeating songs.",
-          ),
-          @argparse.OptionArg(
-            "tail",
-            about="Let notes, room and delay ring for 0 to \{MAX_EXTRA_SECONDS} extra seconds without starting new notes.",
-          ),
-          @argparse.OptionArg(
-            "play-on",
-            about="Keep playing the score for 0 to \{MAX_EXTRA_SECONDS} extra seconds, including new notes.",
+            about="Stop after exactly this many cycles, without letting the sound ring.",
           ),
           @argparse.OptionArg(
             "samples",
@@ -287,26 +275,6 @@ fn parse_normalization(
 }
 
 ///|
-fn parse_ending(
-  matches : @argparse.Matches,
-) -> @offline.Ending raise UsageError {
-  fn duration(name : String) -> @offline.Length raise UsageError {
-    parsed(matches, name, "expected seconds from 0 to \{MAX_EXTRA_SECONDS}", text => {
-      let seconds = @string.parse_double(text)
-      guard seconds >= 0.0 && seconds <= MAX_EXTRA_SECONDS.to_double() else {
-        fail("")
-      }
-      Seconds(seconds)
-    })
-  }
-  match matches.values {
-    { "tail": _, .. } => LetRing(duration("tail"))
-    { "play-on": _, .. } => KeepPlaying(duration("play-on"))
-    { "tail"? : None, "play-on"? : None, .. } => Cut
-  }
-}
-
-///|
 async fn run_render(matches : @argparse.Matches) -> Exit {
   let format = format(matches)
   let cycles = match matches.values.get("cycles") {
@@ -318,7 +286,6 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       )
     None => None
   }
-  let ending = parse_ending(matches)
   let target_peak = parse_normalization(matches)
   let inputs : Set[String] = Set([])
   let manifest = read_manifests(matches, inputs)
@@ -381,7 +348,6 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       },
       catalog=manifest.catalog,
       cycles?,
-      ending~,
       layers=matches.flags.get("layers").unwrap_or(false),
       on_onset_json?,
     )

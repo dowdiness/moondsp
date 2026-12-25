@@ -45,9 +45,7 @@ pub struct PartRun {
 
 ///|
 pub(all) suberror BoundsError {
-  Endless
   PastTransport(@time.Rational)
-  InvalidEnding(@offline.Ending)
   TooLong
 }
 
@@ -56,6 +54,8 @@ pub(all) suberror BoundsError {
 pub struct RenderSpec {
   priv timeline : Timeline
   tempo : @transport.Tempo
+  extent : Extent
+  /// Its frames are the most the render may take, its tail the most it may ring.
   window : @cuts.Window
   first_pass : ArrayView[PartRun]
   layers : ArrayView[@mini.ScoreLayer]
@@ -67,13 +67,10 @@ pub fn RenderSpec::RenderSpec(
   tempo : @transport.Tempo,
   sample_rate : @transport.SampleRate,
   cycles? : @limits.Cycles,
-  ending~ : @offline.Ending,
   layers~ : Bool,
 ) -> RenderSpec raise BoundsError {
-  let end = match cycles {
-    Some(cycles) => @time.Rational::from_int(cycles.count())
-    None => info.end().unwrap_or_else(() => raise Endless)
-  }
+  let extent = Extent(info, tempo, cycles)
+  let end = extent.cycles()
   let clock = @transport.Clock::at_start(tempo, sample_rate)
   let sample_at = position => {
     @transport.reachable(position).map(pos => clock.sample_at(pos))
@@ -82,9 +79,13 @@ pub fn RenderSpec::RenderSpec(
     Unreachable => raise PastTransport(end)
     TooLong => raise TooLong
   }
-  let window = @cuts.Ending::window(ending, body, sample_rate, tempo) catch {
-    InvalidExtension => raise InvalidEnding(ending)
-    TooLong => raise TooLong
+  let score = body.window().onsets_until.to_int64()
+  let ring = match extent {
+    Requested(_) => 0L
+    _ => (sample_rate.hz() * LONGEST_RING).to_int64()
+  }
+  let window = @cuts.Window(frames=score + ring, onsets_until=score) catch {
+    _ => raise TooLong
   }
   let timeline = {
     layout: info.layout(),
@@ -95,6 +96,7 @@ pub fn RenderSpec::RenderSpec(
   {
     timeline,
     tempo,
+    extent,
     window,
     first_pass: timeline.first_pass()[:],
     layers: if layers {

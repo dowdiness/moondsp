@@ -3,6 +3,7 @@ package "dowdiness/moondsp/cli/render"
 
 import {
   "dowdiness/moondsp/cli/check",
+  "dowdiness/moondsp/cli/render/internal/plan",
   "dowdiness/moondsp/cli/render/limits",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
@@ -23,7 +24,7 @@ pub const RATE : Int32 = 48000
 
 pub fn dbfs(Double) -> Double?
 
-pub async fn render(String, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?, catalog? : @sound.Catalog, cycles? : @limits.Cycles, ending? : @dowdiness/moondsp/render.Ending, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
+pub async fn render(String, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?, catalog? : @sound.Catalog, cycles? : @limits.Cycles, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
 
 // Errors
 #derive(@debug.Debug)
@@ -31,9 +32,7 @@ pub(all) suberror RenderFailure {
   Refused(@check.Refusal)
   Unreadable(@check.UnreadableSource)
   IncompatibleCatalog
-  Endless
   PastTransport(@time.Rational)
-  InvalidEnding(@dowdiness/moondsp/render.Ending)
   MissingSample(@sound.Sample)
   UndecodableSample(@sound.Sample, @flac.FlacError)
   UnusableSample(@sound.Sample, @sounds.SampleRefused)
@@ -83,6 +82,8 @@ pub struct Rendering {
   bpm : Double
   samples : ArrayView[Float]
   tail_frames : Int32
+  extent : @plan.Extent
+  cut_ringing : Bool
   stats : Stats
   sections : ArrayView[Section]
   layers : ArrayView[Layer]

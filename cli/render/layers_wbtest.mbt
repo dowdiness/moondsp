@@ -30,12 +30,7 @@ fn gen_whole_layer() -> @cqc.Generator[String] {
 test "prop: a layer around the whole of a dry song measures what the mix does" {
   let bank = @bank.files()
   let measures_the_mix = (source : String) => {
-    let render = rendered(
-      source,
-      bank,
-      ending=LetRing(Frames(777)),
-      layers=true,
-    )
+    let render = rendered(source, bank, layers=true)
     assert_eq(render.layers.length(), 1)
     assert_layer(render.layers[0], render)
   }
@@ -222,7 +217,6 @@ test "a stopped performance counts nothing more" {
     "bpm(480); let hat = s(\"hh*64\"); hat",
     sample_store(@bank.files()),
     cycles=Cycles(1),
-    ending=Cut,
     layers=true,
   )
   let performance = job.start()
