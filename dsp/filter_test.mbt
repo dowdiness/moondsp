@@ -101,7 +101,7 @@ test "prop: a filter has the response of the cookbook formulas" {
       let input = Array::makei(2000, _ => noise.tick())
       let rate = @dsp.SampleRate(48000.0)
       let hz = 10.0 * @math.pow(2350.0, (seed % 1000).to_double() / 999.0)
-      let q = [1.0e-6, 0.3, 0.707, 2.0, 12.0][(seed / 1000 % 5).reinterpret_as_int()]
+      let q = [0.0001, 0.3, 0.707, 2.0, 12.0][(seed / 1000 % 5).reinterpret_as_int()]
       for mode in [@dsp.LowPass, @dsp.HighPass, @dsp.BandPass] {
         let cutoff = @dsp.CutoffFrequency::hz(hz, rate)
         let filter = @dsp.Svf(q=@dsp.QFactor(q))
@@ -117,20 +117,20 @@ test "prop: a filter has the response of the cookbook formulas" {
 }
 
 ///|
-test "QFactor refuses a q whose reciprocal is not finite in Float" {
+test "QFactor takes a finite q from 0.0001" {
   let refused = (q : Double) => {
     (Ok(@dsp.QFactor(q)) catch { e => Err(e) })
     is Err(@dsp.DspValueError::InvalidQFactor(got)) &&
     (got == q || (got.is_nan() && q.is_nan()))
   }
   assert_true(refused(5.0e-324))
-  assert_true(refused(1.0e-39))
+  assert_true(refused(0.000099))
   assert_true(refused(0.0))
   assert_true(refused(0.0 / 0.0))
   assert_true(refused(1.0 / 0.0))
-  assert_true(@dsp.QFactor::is_valid(1.0e-38))
-  assert_true(!@dsp.QFactor::is_valid(1.0e-39))
-  ignore(@dsp.QFactor(1.0e-38))
+  assert_true(@dsp.QFactor::is_valid(0.0001))
+  assert_true(!@dsp.QFactor::is_valid(0.000099))
+  ignore(@dsp.QFactor(0.0001))
   ignore(@dsp.QFactor(1.7976931348623157e308))
 }
 
@@ -146,7 +146,7 @@ test "CutoffFrequency::hz refuses what a filter cannot play as asked" {
     assert_true(!refused(0.0001 * rate_hz))
     for
       hz in [
-        0.4901 * rate_hz,
+        0.49001 * rate_hz,
         0.5 * rate_hz,
         1.0e300,
         @double.infinity,
@@ -316,12 +316,7 @@ test "a cutoff that a signal gives is from 10 Hz to 0.49 of any sample rate" {
       Array::makei(8, _ => filter.tick_mode(1.0, cutoff~, mode=LowPass))
     }
     let nearest = (hz : Float) => {
-      play(
-        @dsp.CutoffFrequency::nearest_hz(
-          hz,
-          period=Float::from_double(1.0 / rate_hz),
-        ),
-      )
+      play(@dsp.CutoffFrequency::nearest_hz(hz, rate))
     }
     for low in [(10.0 : Float), 0.0, -1.0, -inf, nan] {
       for i, y in nearest(low) {
@@ -340,7 +335,10 @@ test "a cutoff that a signal gives is from 10 Hz to 0.49 of any sample rate" {
 
 ///|
 test "every output of a filter near the largest Float is finite" {
-  let cutoff = @dsp.CutoffFrequency::nearest_hz(4800.0, period=1.0 / 48000.0)
+  let cutoff = @dsp.CutoffFrequency::nearest_hz(
+    4800.0,
+    @dsp.SampleRate(48000.0),
+  )
   let noise = @dsp.Noise(3U)
   let loud = Array::makei(4000, _ => {
     let x = noise.tick()

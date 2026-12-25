@@ -50,11 +50,11 @@ priv enum CompiledNode {
   )
   Adsr(env~ : Adsr)
   Decay(decay~ : @dsp.Decay)
-  /// One filter per channel. `period` is the length of a sample in seconds.
+  /// One filter per channel.
   Filter(
     input~ : Int32,
     cutoff~ : Int32,
-    period~ : Float,
+    sample_rate~ : @dsp.SampleRate,
     mode~ : @dsp.FilterMode,
     channels~ : Channels,
     mut history~ : ChannelHistory,
@@ -152,7 +152,7 @@ fn compile_node(
       Filter(
         input=lanes[0],
         cutoff=lanes[1],
-        period=Float::from_double(1.0 / sample_rate.hz()),
+        sample_rate~,
         mode~,
         channels~,
         history=Shared,

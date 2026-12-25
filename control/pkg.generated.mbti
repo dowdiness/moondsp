@@ -9,6 +9,8 @@ import {
 // Values
 pub const MAX_SECONDS : Double = 86400.0
 
+pub const MIN_RESONANCE : Double = 0.0001
+
 pub fn interpolate(Double, Double, Double) -> Double
 
 // Errors

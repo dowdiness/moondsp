@@ -28,8 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     only `q~`, and `Svf::configure` is `set_q`.
   - `CutoffFrequency::hz` refuses a cutoff above 0.49 of the sample rate, where
     it took any below 0.5. `CutoffFrequency::is_valid` is gone.
-  - `QFactor` refuses a q whose reciprocal is not finite in `Float`, below about
-    3e-39, and `Svf` plays any other as asked; it raised one below 0.0001.
+  - A resonance is at least 0.0001: `QFactor` and the second argument of `lpf`
+    and `hpf` refuse a lower one, which a filter raised to 0.0001 before.
   - `SvfOutputs::band` is 1 at the cutoff whatever the resonance, so that `low`,
     `band` and `high` together are the input.
   - `BiquadMode` is `FilterMode`; `Signal::biquad` and `StereoSignal::biquad`

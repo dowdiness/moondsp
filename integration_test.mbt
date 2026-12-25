@@ -1772,3 +1772,17 @@ fn keep_block(
     block.set(i, rendered[i])
   }
 }
+
+///|
+test "a score takes exactly the resonances a filter does" {
+  for q in [0.0, 0.00009, @control.MIN_RESONANCE, 0.707, 1.0e300, 1.0 / 0.0] {
+    assert_eq(
+      @control.Control::LowpassResonance.admits(q),
+      @moondsp.QFactor::is_valid(q),
+    )
+    assert_eq(
+      @control.Control::HighpassResonance.admits(q),
+      @moondsp.QFactor::is_valid(q),
+    )
+  }
+}

@@ -18,3 +18,9 @@ A block lasts 2,667 µs, so a filter takes about 0.05% of it.
 Against the cookbook formulas in `Double`, noise through 200 random filters
 (10 Hz to 23,500 Hz, Q 0.3 to 12) differs by less than 5·10⁻⁵ in every mode.
 An impulse at 1 Hz and Q 32 differs by 4·10⁻⁴ of its peak.
+
+The cutoff is divided by the sample rate in `Double` every sample. Multiplying
+by a sample period in `Float` instead, measured side by side on a slower run of
+the same machine, is about 0.2 µs less per filter and block on native and no
+different on wasm-gc. The division stays, so that a cutoff can only be made with
+a `SampleRate`.

@@ -180,7 +180,7 @@ fn CompiledNode::run(
     }
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
     Decay(decay~) => decay_run(decay, lanes[out], from, until)
-    Filter(input~, cutoff~, period~, mode~, filters~, ..) as node => {
+    Filter(input~, cutoff~, sample_rate~, mode~, filters~, ..) as node => {
       let next = node.history.observe(active[input])
       if node.history is Shared && next is Independent {
         filters[1].copy_state_from(filters[0])
@@ -195,7 +195,7 @@ fn CompiledNode::run(
         lanes[out],
         from,
         until,
-        period,
+        sample_rate,
       )
       if next is Independent {
         filter_run(
@@ -206,7 +206,7 @@ fn CompiledNode::run(
           lanes[out + 1],
           from,
           until,
-          period,
+          sample_rate,
         )
       }
     }
@@ -436,10 +436,10 @@ fn filter_run(
   output : AudioBuffer,
   from : Int32,
   until : Int32,
-  period : Float,
+  sample_rate : @dsp.SampleRate,
 ) -> Unit {
   for i in from..<until {
-    let cutoff = @dsp.CutoffFrequency::nearest_hz(cutoff_hz.get(i), period~)
+    let cutoff = @dsp.CutoffFrequency::nearest_hz(cutoff_hz.get(i), sample_rate)
     output.set(i, filter.tick_mode(input.get(i), cutoff~, mode~))
   }
 }

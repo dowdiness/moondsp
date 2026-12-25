@@ -527,7 +527,7 @@ fn probe_voice_parts() -> Double {
       let level = struck.tick()
       let cutoff = @dsp.CutoffFrequency::nearest_hz(
         480.0 + 14400.0 * level,
-        period=1.0 / 48000.0,
+        rate,
       )
       sum = sum +
         swept.tick_mode(level, cutoff~, mode=filter_modes[b % 3]).to_double()

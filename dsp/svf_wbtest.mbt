@@ -48,7 +48,7 @@ fn svf_coefficients_are_finite(bits : Array[UInt64]) -> Bool {
   ])
   let cutoff = CutoffFrequency::hz(cutoff_hz, rate) catch { _ => return true }
   let q_value = filter_case_value(at(2), pick >> 8, [
-    5.0e-324, 1.0e-38, 1.0e-10, 0.707, 10.0, 1.7976931348623157e308,
+    5.0e-324, 0.0001, 0.001, 0.707, 10.0, 1.7976931348623157e308,
   ])
   let q = QFactor(q_value) catch { _ => return true }
   let svf = Svf(q~)
@@ -56,6 +56,7 @@ fn svf_coefficients_are_finite(bits : Array[UInt64]) -> Bool {
   svf.warp.is_finite() &&
   svf.damping.is_finite() &&
   svf.a1.is_finite() &&
+  svf.a1 > 0.0 &&
   svf.a2.is_finite() &&
   svf.a3.is_finite()
 }
@@ -67,7 +68,7 @@ test "prop: every accepted sample rate, cutoff, and Q gives finite Svf coefficie
 
 ///|
 test "a filter left in silence comes to exact zeros, not denormals" {
-  let cutoff = CutoffFrequency::nearest_hz(4800.0, period=1.0 / 48000.0)
+  let cutoff = CutoffFrequency::nearest_hz(4800.0, SampleRate(48000.0))
   let svf = Svf(q=QFactor(0.707))
   ignore(svf.tick(1.0, cutoff~))
   for _ in 0..<2000 {

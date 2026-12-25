@@ -94,8 +94,7 @@ fn Svf::update_coefficients(self : Svf) -> Unit {
 ///|
 /// A filter with the resonance `q` and nothing in it yet.
 pub fn Svf::Svf(q~ : QFactor) -> Svf {
-  // The coefficients at `turns`, 0. The first cutoff, which is above it,
-  // replaces them.
+  // The coefficients of a cutoff of 0, until the first sample brings its own.
   {
     turns: 0.0,
     warp: 0.0,
@@ -112,14 +111,14 @@ pub fn Svf::Svf(q~ : QFactor) -> Svf {
 }
 
 ///|
-/// Clear the filter integrator state without changing the current coefficients.
+/// Clear the filter integrator state without changing the resonance.
 pub fn Svf::reset(self : Svf) -> Unit {
   self.band_state = 0.0
   self.low_state = 0.0
 }
 
 ///|
-/// Copy the filter integrator state while retaining destination coefficients.
+/// Copy the filter integrator state while keeping the resonance.
 pub fn Svf::copy_state_from(self : Svf, source : Svf) -> Unit {
   self.band_state = source.band_state
   self.low_state = source.low_state

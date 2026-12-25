@@ -314,6 +314,10 @@ pub fn Control::follows(self : Control) -> Bool {
 pub const MAX_SECONDS : Double = 86400.0
 
 ///|
+/// The least resonance (Q) a filter control takes, as a filter does.
+pub const MIN_RESONANCE : Double = 0.0001
+
+///|
 const MAX_FINITE : Double = 1.7976931348623157e308
 
 ///|
@@ -339,11 +343,8 @@ fn Control::least(self : Control) -> Double {
     | Gate
     | Velocity
     | GateRatio => 0.0
-    LowpassCutoff
-    | HighpassCutoff
-    | LowpassResonance
-    | HighpassResonance
-    | LoopCycles => MIN_POSITIVE
+    LowpassCutoff | HighpassCutoff | LoopCycles => MIN_POSITIVE
+    LowpassResonance | HighpassResonance => MIN_RESONANCE
     Note | Gain | Pan | Speed | OnsetParam(_, ..) | FollowParam(_, ..) =>
       -MAX_FINITE
   }

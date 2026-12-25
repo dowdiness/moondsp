@@ -144,7 +144,7 @@ pub struct CutoffFrequency {
   // private fields
 }
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
-pub fn CutoffFrequency::nearest_hz(Float, period~ : Float) -> Self
+pub fn CutoffFrequency::nearest_hz(Float, SampleRate) -> Self
 pub impl OnePoleRate for CutoffFrequency
 
 pub struct DcBlocker {

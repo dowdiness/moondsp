@@ -24,9 +24,9 @@ pub suberror DspValueError {
   InvalidDelaySamples(Int32, Int32)
   /// The fractional delay, non-finite or outside 0 to the capacity, or the capacity, below 1.
   InvalidFractionalDelaySamples(Double, Int32)
-  /// Not above 0 and below the Nyquist frequency of the sample rate.
+  /// Not above 0 and at most 0.49 of the sample rate.
   InvalidCutoffFrequency(Double)
-  /// Not finite, not above 0, or with a reciprocal that is not finite.
+  /// Not finite, or below 0.0001.
   InvalidQFactor(Double)
   /// Outside -1 to 1.
   InvalidPanPosition(Double)
@@ -98,8 +98,7 @@ pub impl Show for DspValueError with fn output(self, logger) {
       logger <+
         "cutoff frequency \{hz} Hz is not above 0 and at most 0.49 of the sample rate"
     InvalidQFactor(q) =>
-      logger <+
-        "Q factor \{q} is not finite, not above 0, or has a reciprocal too large for Float"
+      logger <+ "Q factor \{q} is not finite or is below 0.0001"
     InvalidPanPosition(position) =>
       logger <+ "pan position \{position} is outside -1 to 1"
     InvalidDecayTime(seconds) =>

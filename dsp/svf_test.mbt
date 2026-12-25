@@ -181,6 +181,18 @@ test "Svf cutoff and Q changes, reset, copy_state_from, and slice bounds" {
 }
 
 ///|
+test "a new resonance takes effect at the cutoff the filter already has" {
+  let cutoff = @dsp.CutoffFrequency::hz(900.0, @dsp.SampleRate(48000.0))
+  let changed = @dsp.Svf(q=@dsp.QFactor(0.707))
+  ignore(changed.tick(0.0, cutoff~))
+  changed.set_q(@dsp.QFactor(3.0))
+  let fresh = @dsp.Svf(q=@dsp.QFactor(3.0))
+  for x in ([0.6, -0.2, 0.1] : Array[Float]) {
+    @debug.assert_eq(changed.tick(x, cutoff~), fresh.tick(x, cutoff~))
+  }
+}
+
+///|
 test "Svf resets safely on non-finite input and does not poison subsequent samples" {
   let rate = @dsp.SampleRate(48000.0)
   let cutoff = @dsp.CutoffFrequency::hz(1200.0, rate)

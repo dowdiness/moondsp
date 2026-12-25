@@ -9,8 +9,8 @@ pub(all) enum FilterMode {
 }
 
 ///|
-/// A filter cutoff frequency at a sample rate, held as cycles per sample. It is
-/// above 0 and at most `MAX_CUTOFF_TURNS`.
+/// A filter cutoff frequency at a sample rate, held as cycles per sample, at
+/// most `MAX_CUTOFF_TURNS`.
 #valtype
 pub struct CutoffFrequency {
   priv turns : Float
@@ -41,20 +41,24 @@ pub fn CutoffFrequency::hz(
 
 ///|
 /// The nearest cutoff to `hz` from 10 Hz to 0.49 of the sample rate, for one
-/// that a signal gives every sample. `period` is the length of a sample in
-/// seconds. NaN gives the lowest.
+/// that a signal gives every sample. NaN gives the lowest.
 pub fn CutoffFrequency::nearest_hz(
   hz : Float,
-  period~ : Float,
+  sample_rate : SampleRate,
 ) -> CutoffFrequency {
   let hz = if hz > MIN_SIGNAL_CUTOFF_HZ { hz } else { MIN_SIGNAL_CUTOFF_HZ }
-  let turns = hz * period
+  let turns = Float::from_double(hz.to_double() / sample_rate.hz())
   { turns: if turns < MAX_CUTOFF_TURNS { turns } else { MAX_CUTOFF_TURNS }, }
 }
 
 ///|
-/// A filter resonance: finite and above 0, with a reciprocal that is finite in
-/// `Float`. It is held as that reciprocal, the damping.
+/// The least resonance: so little that a lower one sounds the same, and far
+/// from where `Float` could no longer hold what a filter computes with it.
+const MIN_Q : Double = 0.0001
+
+///|
+/// A filter resonance: finite and at least 0.0001. It is held as its
+/// reciprocal, the damping.
 #valtype
 pub struct QFactor {
   priv damping : Float
@@ -77,5 +81,5 @@ pub fn QFactor::assume_valid(q : Double) -> QFactor {
 ///|
 /// Whether `QFactor(q)` accepts `q`.
 pub fn QFactor::is_valid(q : Double) -> Bool {
-  is_finite_positive(q) && Float::from_double(1.0 / q).is_finite()
+  is_finite(q) && q >= MIN_Q
 }
