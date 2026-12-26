@@ -1,0 +1,10 @@
+import {
+  "dowdiness/moondsp/time",
+}
+
+options(
+  targets: {
+    "metrics_debug.mbt": [ "debug" ],
+    "metrics_release.mbt": [ "release" ],
+  },
+)

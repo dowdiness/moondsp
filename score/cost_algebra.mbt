@@ -1,8 +1,19 @@
 ///|
+/// Pure algebraic upper bounds on pattern query cost (ADR-0039):
+/// - `WidthBound`: quadratic/linear width bound `q·w² + d·w + r` with `+` (sum)
+///   and `|` (pointwise max).
+/// - `TimeGeom`: time-map geometry transforms shared by `NodeCost` and
+///   `SignalCost`, with zero coupling to `@pattern.TimeMap` internals.
+/// - `NodeCost` / `SignalCost` / `CostShares`: private package-internal algebra.
+/// - `QueryCost` / `QueryCostMetric` / `CostCulprit`: `#internal(score_compilation)`
+///   outputs consumed by playback admission and onset-budget checks.
+
+///|
 /// What one query of a document's lowered pattern may cost (ADR-0039): an
 /// upper bound on the query calls and returned events it counts, the events
 /// it returns, how deep its calls nest, and how large its exact times grow.
 /// The bound holds for `pat()` and both per-entry playback paths.
+#internal(score_compilation)
 #derive(Debug)
 pub struct QueryCost {
   /// Events one query returns.
@@ -18,11 +29,34 @@ pub struct QueryCost {
 }
 
 ///|
+/// Which query-cost dimension to attribute to a sub-document.
+#internal(score_compilation)
+#derive(Eq, Debug)
+pub(all) enum QueryCostMetric {
+  Events
+  Work
+  Depth
+  Magnitude
+}
+
+///|
+/// The dominant contributor to one `QueryCost` dimension of a score:
+/// either a referenced definition (by its reference node ID and optional display
+/// `label`) or a 1-based member index within an attributable `Stack`.
+#internal(score_compilation)
+#derive(Eq, Hash)
+pub(all) enum CostCulprit {
+  Reference(@identity.PatternNodeId, label~ : String?)
+  StackBranch(stack~ : PatternExpr, branch~ : Int32)
+}
+
+///|
 /// An upper bound on one query `w` cycles wide, in a pattern's own cycles:
 /// `q·w² + d·w + r`, where `r` depends on how the query lies on those
 /// cycles. Each case holds for every query of its shape; `anywhere` holds for
 /// all of them. Event bounds are linear; only a merge's fold makes work
 /// quadratic.
+#valtype
 priv struct WidthBound {
   q : Double
   d : Double
@@ -51,7 +85,7 @@ fn WidthBound::constant(r : Double) -> WidthBound {
 }
 
 ///|
-fn WidthBound::plus(self : WidthBound, other : WidthBound) -> WidthBound {
+impl Add for WidthBound with fn add(self, other) {
   {
     q: self.q + other.q,
     d: self.d + other.d,
@@ -64,7 +98,7 @@ fn WidthBound::plus(self : WidthBound, other : WidthBound) -> WidthBound {
 }
 
 ///|
-fn WidthBound::max_of(self : WidthBound, other : WidthBound) -> WidthBound {
+impl BitOr for WidthBound with fn lor(self, other) {
   {
     q: self.q.max(other.q),
     d: self.d.max(other.d),
@@ -186,9 +220,7 @@ fn WidthBound::pieces(
 }
 
 ///|
-
-///|
-/// A `n`-slot scramble queries `n` pieces of width at most `1/n` per cycle.
+/// An `n`-slot scramble queries `n` pieces of width at most `1/n` per cycle.
 fn WidthBound::scrambled(self : WidthBound, n : Double) -> WidthBound {
   let piece = self.inside.max(self.cycle)
   let slot = (self.q / (n * n) + self.d / n + piece).min(
@@ -216,20 +248,210 @@ fn WidthBound::at(
 }
 
 ///|
+/// Time-map geometry used purely by cost derivation (both `NodeCost` and
+/// `SignalCost`), keeping `@pattern.TimeMap` free of cost logic.
+priv enum TimeGeom {
+  Affine(scale~ : @time.Rational, origin~ : @time.Rational)
+  MirrorCycles
+  LoopCycles(span~ : @time.CycleLoop)
+  RotateCycles(count~ : Int32)
+  ScrambleSlots(slots~ : Int32)
+  UniformSlots(count~ : Int32)
+  WeightedSlots(weights~ : Array[Int32])
+}
+
+///|
+fn TimeGeom::for_scale(scale : @pattern.TimeScale) -> TimeGeom {
+  TimeGeom::Affine(scale=scale.factor(), origin=@time.Rational::zero())
+}
+
+///|
+/// Map a unary time-transform `PatternStructure` variant to its `TimeGeom`,
+/// returning `None` for identity transforms (`Shift(0)`, `Iter(1)`).
+fn[A] unary_time_geom(structure : PatternStructure[A]) -> TimeGeom? {
+  match structure {
+    Reverse(_) => Some(MirrorCycles)
+    Fast(_, scale) => Some(TimeGeom::for_scale(scale))
+    Slow(_, scale) => Some(TimeGeom::for_scale(scale.inverse()))
+    Shift(_, delta) =>
+      if delta.is_zero() {
+        None
+      } else {
+        Some(TimeGeom::Affine(scale=@time.Rational::from_int(1), origin=delta))
+      }
+    Iter(_, cycles) =>
+      if cycles.count <= 1 {
+        None
+      } else {
+        Some(RotateCycles(count=cycles.count))
+      }
+    LoopCycle(_, span) => Some(LoopCycles(span~))
+    Scramble(_, scramble) => Some(ScrambleSlots(slots=scramble.slots))
+    _ => None
+  }
+}
+
+///|
+fn sum_weights(weights : Array[Int32]) -> Double {
+  let mut total = 0.0
+  for w in weights {
+    total += w.to_double()
+  }
+  total
+}
+
+///|
+/// How much one evaluation of `self` on a point time may grow its rational
+/// numerator or denominator.
+fn TimeGeom::magnitude_growth(self : TimeGeom) -> Double {
+  match self {
+    Affine(scale~, origin~) =>
+      scale.numerator.max(scale.denominator).max(origin.denominator).to_double()
+    MirrorCycles => 1.0
+    LoopCycles(span~) => span.end().max(1L).to_double()
+    RotateCycles(count~) => count.to_double()
+    ScrambleSlots(slots~) => slots.to_double()
+    UniformSlots(count~) => count.to_double()
+    WeightedSlots(weights~) => sum_weights(weights)
+  }
+}
+
+///|
+/// What a time-mapped query costs, given what one query of each child costs in
+/// the child's own cycles (ADR-0039).
+fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
+  let mut depth = 0
+  let mut magnitude = 1.0
+  let mut has_buses = false
+  for child in children {
+    depth = depth.max(child.depth)
+    magnitude = magnitude.max(child.magnitude)
+    if child.has_buses {
+      has_buses = true
+    }
+  }
+  let growth = self.magnitude_growth()
+  fn pieces(
+    items : Array[(NodeCost, Double)],
+    per_cycle : Bool,
+    mirror : Bool,
+  ) -> NodeCost {
+    {
+      events: WidthBound::pieces(
+        items.map(item => (item.0.events, item.1)),
+        per_cycle~,
+        mirror~,
+      ),
+      work: WidthBound::pieces(
+        items.map(item => (item.0.work, item.1)),
+        per_cycle~,
+        mirror~,
+      ),
+      depth,
+      magnitude: magnitude * growth,
+      has_buses,
+    }
+  }
+  match self {
+    Affine(scale~, origin~) => {
+      let child = children[0]
+      {
+        events: child.events.mapped(scale, origin),
+        work: child.work.mapped(scale, origin),
+        depth,
+        magnitude: magnitude * growth,
+        has_buses,
+      }
+    }
+    MirrorCycles => pieces([(children[0], 1.0)], true, true)
+    LoopCycles(_) => pieces([(children[0], 1.0)], true, false)
+    ScrambleSlots(slots~) => {
+      let n = slots.to_double()
+      let child = children[0]
+      {
+        events: child.events.scrambled(n),
+        work: child.work.scrambled(n),
+        depth,
+        magnitude: magnitude * growth,
+        has_buses,
+      }
+    }
+    RotateCycles(count~) => {
+      let unit = @time.Rational::from_int(1)
+      let shift = @time.Rational(1L, count.to_int64())
+      let child = children[0]
+      let shifted : NodeCost = {
+        ..child,
+        events: child.events.mapped(unit, shift),
+        work: child.work.mapped(unit, shift),
+      }
+      pieces([(shifted, 1.0)], true, false)
+    }
+    UniformSlots(count~) => {
+      let scale = count.to_double()
+      pieces(children.map(child => (child, scale)), false, false)
+    }
+    WeightedSlots(weights~) => {
+      let total = growth
+      pieces(
+        children.mapi((k, child) => (child, total / weights[k].to_double())),
+        false,
+        false,
+      )
+    }
+  }
+}
+
+///|
+/// What a query costs for a single slot `index` of a `Slots` geometry, without
+/// allocating placeholder `NodeCost::silent()` entries for sibling slots.
+fn TimeGeom::slot_cost(
+  self : TimeGeom,
+  index : Int32,
+  child : NodeCost,
+) -> NodeCost {
+  let (total, scale) = match self {
+    UniformSlots(count~) => {
+      let n = count.to_double()
+      (n, n)
+    }
+    WeightedSlots(weights~) => {
+      let total = sum_weights(weights)
+      (total, total / weights[index].to_double())
+    }
+    _ => return self.cost([child])
+  }
+  {
+    events: WidthBound::pieces(
+      [(child.events, scale)],
+      per_cycle=false,
+      mirror=false,
+    ),
+    work: WidthBound::pieces(
+      [(child.work, scale)],
+      per_cycle=false,
+      mirror=false,
+    ),
+    depth: child.depth.max(1),
+    magnitude: child.magnitude.max(1.0) * total,
+    has_buses: child.has_buses,
+  }
+}
+
+///|
 /// The cost of one query of a lowered node, in its own cycles.
-#internal(score_compilation)
-pub struct NodeCost {
-  priv events : WidthBound
-  priv work : WidthBound
-  priv depth : Int32
-  priv magnitude : Double
-  priv has_buses : Bool
+#valtype
+priv struct NodeCost {
+  events : WidthBound
+  work : WidthBound
+  depth : Int32
+  magnitude : Double
+  has_buses : Bool
 }
 
 ///|
 /// `Pat::silence`: its call, and no event.
-#internal(score_compilation)
-pub fn NodeCost::silent() -> NodeCost {
+fn NodeCost::silent() -> NodeCost {
   {
     events: WidthBound::constant(0.0),
     work: WidthBound::constant(1.0),
@@ -241,8 +463,7 @@ pub fn NodeCost::silent() -> NodeCost {
 
 ///|
 /// `Pat::pure`: one event per cycle it touches.
-#internal(score_compilation)
-pub fn NodeCost::pure() -> NodeCost {
+fn NodeCost::pure() -> NodeCost {
   let events = {
     q: 0.0,
     d: 1.0,
@@ -254,7 +475,7 @@ pub fn NodeCost::pure() -> NodeCost {
   }
   {
     events,
-    work: events.plus(WidthBound::constant(1.0)),
+    work: events + WidthBound::constant(1.0),
     depth: 1,
     magnitude: 1.0,
     has_buses: false,
@@ -265,13 +486,12 @@ pub fn NodeCost::pure() -> NodeCost {
 /// One `Pat::ply(count)` layer: subdivides each returned event into up to
 /// `count` equal rational subspans, multiplying events and exact-time
 /// denominators by `count`.
-#internal(score_compilation)
-pub fn NodeCost::plied(self : NodeCost, count : PlyCount) -> NodeCost {
-  let n = count.value.to_double()
+fn NodeCost::plied(self : NodeCost, count : @pattern.PlyCount) -> NodeCost {
+  let n = count.value().to_double()
   let events = self.events.times(n)
   {
     events,
-    work: self.work.plus(events).plus(WidthBound::constant(1.0)),
+    work: self.work + events + WidthBound::constant(1.0),
     depth: self.depth + 1,
     magnitude: self.magnitude * n,
     has_buses: self.has_buses,
@@ -280,20 +500,18 @@ pub fn NodeCost::plied(self : NodeCost, count : PlyCount) -> NodeCost {
 
 ///|
 /// `count` more query layers, each returning every event it receives.
-#internal(score_compilation)
-pub fn NodeCost::layers(self : NodeCost, count : Int32) -> NodeCost {
+fn NodeCost::layers(self : NodeCost, count : Int32) -> NodeCost {
   let n = count.to_double()
   {
     ..self,
-    work: self.work.plus(self.events.times(n)).plus(WidthBound::constant(n)),
+    work: self.work + self.events.times(n) + WidthBound::constant(n),
     depth: self.depth + count,
   }
 }
 
 ///|
 /// Apply one extra bus-renumbering layer when `shift` holds.
-#internal(score_compilation)
-pub fn NodeCost::shifted_if(self : NodeCost, shift : Bool) -> NodeCost {
+fn NodeCost::shifted_if(self : NodeCost, shift : Bool) -> NodeCost {
   if shift {
     self.layers(1)
   } else {
@@ -302,12 +520,11 @@ pub fn NodeCost::shifted_if(self : NodeCost, shift : Bool) -> NodeCost {
 }
 
 ///|
-/// Pointwise upper bound of two alternative branches (e.g. `Every`).
-#internal(score_compilation)
-pub fn NodeCost::max_of(self : NodeCost, other : NodeCost) -> NodeCost {
+/// Combine two stacked members queried over the same arc.
+impl Add for NodeCost with fn add(self, other) {
   {
-    events: self.events.max_of(other.events),
-    work: self.work.max_of(other.work),
+    events: self.events + other.events,
+    work: self.work + other.work,
     depth: self.depth.max(other.depth),
     magnitude: self.magnitude.max(other.magnitude),
     has_buses: self.has_buses || other.has_buses,
@@ -315,11 +532,11 @@ pub fn NodeCost::max_of(self : NodeCost, other : NodeCost) -> NodeCost {
 }
 
 ///|
-/// Combine two stacked members queried over the same arc.
-pub impl Add for NodeCost with fn add(self, other) {
+/// Pointwise upper bound of two alternative branches (e.g. `Every`).
+impl BitOr for NodeCost with fn lor(self, other) {
   {
-    events: self.events.plus(other.events),
-    work: self.work.plus(other.work),
+    events: self.events | other.events,
+    work: self.work | other.work,
     depth: self.depth.max(other.depth),
     magnitude: self.magnitude.max(other.magnitude),
     has_buses: self.has_buses || other.has_buses,
@@ -328,8 +545,7 @@ pub impl Add for NodeCost with fn add(self, other) {
 
 ///|
 /// Members queried over the same arc, their events concatenated.
-#internal(score_compilation)
-pub fn NodeCost::stacked(members : Array[NodeCost]) -> NodeCost {
+fn NodeCost::stacked(members : Array[NodeCost]) -> NodeCost {
   for
     part in members
     acc = NodeCost::{
@@ -348,15 +564,14 @@ pub fn NodeCost::stacked(members : Array[NodeCost]) -> NodeCost {
 ///|
 /// One layer that queries `provider` over the same arc and folds its events
 /// into each of this node's.
-#internal(score_compilation)
-pub fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
+fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
   {
     events: self.events,
-    work: self.work
-    .plus(provider.work)
-    .plus(self.events.fold(provider.events))
-    .plus(self.events)
-    .plus(WidthBound::constant(1.0)),
+    work: self.work +
+    provider.work +
+    self.events.fold(provider.events) +
+    self.events +
+    WidthBound::constant(1.0),
     depth: self.depth.max(provider.depth) + 1,
     magnitude: self.magnitude.max(provider.magnitude),
     has_buses: self.has_buses || provider.has_buses,
@@ -364,63 +579,15 @@ pub fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
 }
 
 ///|
-/// The cost of evaluating a control-provider document compiled as a `BusSignal`
-/// at a single rational point (`BusSignal::eval`).
-#internal(score_compilation)
-pub struct SignalCost {
-  priv work : Double
-  priv depth : Int32
-  priv magnitude : Double
-}
-
-///|
-#internal(score_compilation)
-pub fn SignalCost::leaf() -> SignalCost {
-  { work: 1.0, depth: 1, magnitude: 1.0, }
-}
-
-///|
-fn SignalCost::mapped(self : SignalCost, map : TimeMap) -> SignalCost {
-  {
-    work: self.work + 1.0,
-    depth: self.depth + 1,
-    magnitude: self.magnitude * map.signal_magnitude_growth(),
-  }
-}
-
-///|
-fn SignalCost::slots(children : Array[SignalCost], map : TimeMap) -> SignalCost {
-  let mut work = 0.0
-  let mut depth = 0
-  let mut magnitude = 1.0
-  for part in children {
-    work = work.max(part.work)
-    depth = depth.max(part.depth)
-    magnitude = magnitude.max(part.magnitude)
-  }
-  {
-    work: work + 1.0,
-    depth: depth + 1,
-    magnitude: magnitude * map.signal_magnitude_growth(),
-  }
-}
-
-///|
 /// One layer that binds `provider` as a bus, evaluated at each event's onset
 /// (`bind_control_kernel` and `project_controls`). The provider's signal is
 /// evaluated at a single point per event, on times `self` computed.
-#internal(score_compilation)
-pub fn NodeCost::merged_control(
-  self : NodeCost,
-  provider : SignalCost,
-) -> NodeCost {
+fn NodeCost::merged_control(self : NodeCost, provider : SignalCost) -> NodeCost {
   let base = self.layers(1)
   let point = provider.work
   {
     events: base.events,
-    work: base.work
-    .plus(self.events.times(point))
-    .plus(WidthBound::constant(point)),
+    work: base.work + self.events.times(point) + WidthBound::constant(point),
     depth: self.depth.max(provider.depth) + 1,
     magnitude: self.magnitude * provider.magnitude,
     has_buses: true,
@@ -430,19 +597,13 @@ pub fn NodeCost::merged_control(
 ///|
 /// `merged_with`, where each fragment that starts after its onset also
 /// queries `provider` from the onset, over at most the query's width
-/// (`merge_at_onset_kernel`). Those fragments are the events that hold
-/// across the query's start. A requery starts at a time this node computed,
-/// which the provider's maps grow again.
-#internal(score_compilation)
-pub fn NodeCost::merged_at_onset(
-  self : NodeCost,
-  provider : NodeCost,
-) -> NodeCost {
+/// (`merge_at_onset_kernel`).
+fn NodeCost::merged_at_onset(self : NodeCost, provider : NodeCost) -> NodeCost {
   let merged = self.merged_with(provider)
-  let requery = provider.work.plus(provider.events).placed_anywhere()
+  let requery = (provider.work + provider.events).placed_anywhere()
   {
     ..merged,
-    work: merged.work.plus(requery.times(self.events.anywhere)),
+    work: merged.work + requery.times(self.events.anywhere),
     magnitude: self.magnitude * provider.magnitude,
     has_buses: self.has_buses,
   }
@@ -452,16 +613,12 @@ pub fn NodeCost::merged_at_onset(
 /// Right-structure control merge (`retrigger_with_controls_kernel`): `structure`
 /// drives events, querying `self` at each onset and emitting up to
 /// `self.events.anywhere` simultaneous source events per structure event.
-#internal(score_compilation)
-pub fn NodeCost::retriggered_by(
-  self : NodeCost,
-  structure : NodeCost,
-) -> NodeCost {
+fn NodeCost::retriggered_by(self : NodeCost, structure : NodeCost) -> NodeCost {
   let merged = structure.merged_at_onset(self)
   let events = structure.events.times(self.events.anywhere)
   {
     events,
-    work: merged.work.plus(events),
+    work: merged.work + events,
     depth: merged.depth,
     magnitude: merged.magnitude,
     has_buses: self.has_buses,
@@ -471,8 +628,7 @@ pub fn NodeCost::retriggered_by(
 ///|
 /// The same node in every cycle: `bound` for the pieces, which are cut at
 /// cycle boundaries (`every`).
-#internal(score_compilation)
-pub fn NodeCost::per_cycle(self : NodeCost) -> NodeCost {
+fn NodeCost::per_cycle(self : NodeCost) -> NodeCost {
   {
     ..self,
     events: WidthBound::pieces(
@@ -485,29 +641,7 @@ pub fn NodeCost::per_cycle(self : NodeCost) -> NodeCost {
 }
 
 ///|
-/// Which query-cost dimension to attribute to a sub-document.
-#derive(Eq, Debug)
-pub(all) enum QueryCostMetric {
-  Events
-  Work
-  Depth
-  Magnitude
-}
-
-///|
-/// The dominant contributor to one `QueryCost` dimension of a score:
-/// either a referenced definition (by its reference node ID and optional display
-/// `label`) or a 1-based member index within an attributable `Stack`, with that
-/// stack as its document names it.
-#derive(Eq, Hash, Debug)
-pub(all) enum CostCulprit[S] {
-  Reference(@identity.PatternNodeId, label~ : String?)
-  StackBranch(S, Int32)
-}
-
-///|
-#internal(score_compilation)
-pub fn NodeCost::metric_value(
+fn NodeCost::metric_value(
   self : NodeCost,
   metric : QueryCostMetric,
   width : Double,
@@ -522,140 +656,67 @@ pub fn NodeCost::metric_value(
 }
 
 ///|
-pub impl BitOr for NodeCost with fn lor(self, other) {
-  self.max_of(other)
+fn NodeCost::map_time(self : NodeCost, geom : TimeGeom) -> NodeCost {
+  geom.cost([self]).layers(2)
 }
 
 ///|
-#internal(score_compilation)
-pub fn NodeCost::has_buses(self : NodeCost) -> Bool {
-  self.has_buses
-}
-
-///|
-#internal(score_compilation)
-pub fn NodeCost::continuous() -> NodeCost {
-  {
-    events: WidthBound::constant(1.0),
-    work: WidthBound::constant(2.0),
-    depth: 1,
-    magnitude: 1.0,
-    has_buses: false,
-  }.layers(1)
-}
-
-///|
-#internal(score_compilation)
-pub fn NodeCost::scaled(self : NodeCost, scale : TimeScale) -> NodeCost {
-  TimeMap::scaled(scale).cost([self]).layers(2)
-}
-
-///|
-#internal(score_compilation)
-pub fn NodeCost::slowed(self : NodeCost, scale : TimeScale) -> NodeCost {
-  TimeMap::scaled(scale.inverse()).cost([self]).layers(2)
-}
-
-///|
-#internal(score_compilation)
-pub fn NodeCost::mirrored(self : NodeCost) -> NodeCost {
-  MirrorCycles.cost([self]).layers(2)
-}
-
-///|
-#internal(score_compilation)
-pub fn NodeCost::rotated(
-  self : NodeCost,
-  cycles : @time.CycleCount,
-) -> NodeCost {
-  match TimeMap::rotate(cycles) {
-    Some(map) => map.cost([self]).layers(2)
+fn NodeCost::map_time_opt(self : NodeCost, geom : TimeGeom?) -> NodeCost {
+  match geom {
+    Some(g) => self.map_time(g)
     None => self
   }
 }
 
 ///|
-#internal(score_compilation)
-pub fn NodeCost::shifted(self : NodeCost, delta : @time.Rational) -> NodeCost {
-  if delta.is_zero() {
-    self
-  } else {
-    TimeMap::shifted(delta).cost([self]).layers(2)
-  }
-}
-
-///|
-#internal(score_compilation)
-pub fn NodeCost::looped(self : NodeCost, span : @time.CycleLoop) -> NodeCost {
-  TimeMap::LoopCycles(span).cost([self]).layers(2)
-}
-
-///|
-#internal(score_compilation)
-pub fn NodeCost::scrambled(self : NodeCost, scramble : Scramble) -> NodeCost {
-  TimeMap::ScrambleSlots(scramble).cost([self]).layers(2)
-}
-
-///|
-#internal(score_compilation)
-pub fn NodeCost::euclid(self : NodeCost, rhythm : @rhythm.Rhythm) -> NodeCost {
+fn NodeCost::euclid(self : NodeCost, rhythm : @rhythm.Rhythm) -> NodeCost {
   if rhythm.is_silent() {
     NodeCost::silent()
   } else {
-    TimeMap::sequence(rhythm.steps())
+    let steps = rhythm.steps()
+    UniformSlots(count=steps)
     .cost(
-      Array::makei(rhythm.steps(), i => {
-        if rhythm[i] {
-          self
-        } else {
-          NodeCost::silent()
-        }
-      }),
+      Array::makei(steps, i => if rhythm[i] { self } else { NodeCost::silent() }),
     )
     .layers(2)
   }
 }
 
 ///|
-#internal(score_compilation)
-pub fn NodeCost::sequenced(children : Array[NodeCost]) -> NodeCost {
-  TimeMap::sequence(children.length())
+fn NodeCost::sequenced(children : Array[NodeCost]) -> NodeCost {
+  UniformSlots(count=children.length())
   .cost(shift_sibling_costs(children))
   .layers(2)
 }
 
 ///|
-#internal(score_compilation)
-pub fn NodeCost::weighted(
+fn NodeCost::weighted(
   children : Array[NodeCost],
   weights : Array[Int32],
 ) -> NodeCost {
-  TimeMap::weighted(weights).cost(shift_sibling_costs(children)).layers(2)
+  WeightedSlots(weights~).cost(shift_sibling_costs(children)).layers(2)
 }
 
 ///|
-#internal(score_compilation)
-pub fn NodeCost::slot_of_sequence(
+fn NodeCost::slot_of_sequence(
   count : Int32,
   index : Int32,
   child : NodeCost,
 ) -> NodeCost {
-  TimeMap::sequence(count).slot_cost(index, child).layers(2)
+  UniformSlots(count~).slot_cost(index, child).layers(2)
 }
 
 ///|
-#internal(score_compilation)
-pub fn NodeCost::slot_of_weighted(
+fn NodeCost::slot_of_weighted(
   weights : Array[Int32],
   index : Int32,
   child : NodeCost,
 ) -> NodeCost {
-  TimeMap::weighted(weights).slot_cost(index, child).layers(2)
+  WeightedSlots(weights~).slot_cost(index, child).layers(2)
 }
 
 ///|
-#internal(score_compilation)
-pub fn NodeCost::to_query_cost(
+fn NodeCost::to_query_cost(
   self : NodeCost,
   width : Double,
   from_cycle_start~ : Bool = false,
@@ -671,82 +732,73 @@ pub fn NodeCost::to_query_cost(
 }
 
 ///|
-#internal(score_compilation)
-pub fn SignalCost::scaled(self : SignalCost, scale : TimeScale) -> SignalCost {
-  self.mapped(TimeMap::scaled(scale))
+/// The cost of evaluating a control-provider document compiled as a `BusSignal`
+/// at a single rational point (`BusSignal::eval`).
+#valtype
+priv struct SignalCost {
+  work : Double
+  depth : Int32
+  magnitude : Double
 }
 
 ///|
-#internal(score_compilation)
-pub fn SignalCost::slowed(self : SignalCost, scale : TimeScale) -> SignalCost {
-  self.mapped(TimeMap::scaled(scale.inverse()))
+fn SignalCost::leaf() -> SignalCost {
+  { work: 1.0, depth: 1, magnitude: 1.0, }
 }
 
 ///|
-#internal(score_compilation)
-pub fn SignalCost::mirrored(self : SignalCost) -> SignalCost {
-  self.mapped(MirrorCycles)
+fn SignalCost::layer(self : SignalCost) -> SignalCost {
+  { ..self, work: self.work + 1.0, depth: self.depth + 1, }
 }
 
 ///|
-#internal(score_compilation)
-pub fn SignalCost::rotated(
-  self : SignalCost,
-  cycles : @time.CycleCount,
-) -> SignalCost {
-  match TimeMap::rotate(cycles) {
-    Some(map) => self.mapped(map)
+fn SignalCost::map_time(self : SignalCost, geom : TimeGeom) -> SignalCost {
+  {
+    work: self.work + 1.0,
+    depth: self.depth + 1,
+    magnitude: self.magnitude * geom.magnitude_growth(),
+  }
+}
+
+///|
+fn SignalCost::map_time_opt(self : SignalCost, geom : TimeGeom?) -> SignalCost {
+  match geom {
+    Some(g) => self.map_time(g)
     None => self
   }
 }
 
 ///|
-#internal(score_compilation)
-pub fn SignalCost::shifted(
-  self : SignalCost,
-  delta : @time.Rational,
+fn SignalCost::slots(
+  children : Array[SignalCost],
+  geom : TimeGeom,
 ) -> SignalCost {
-  if delta.is_zero() {
-    self
-  } else {
-    self.mapped(TimeMap::shifted(delta))
+  let mut work = 0.0
+  let mut depth = 0
+  let mut magnitude = 1.0
+  for part in children {
+    work = work.max(part.work)
+    depth = depth.max(part.depth)
+    magnitude = magnitude.max(part.magnitude)
+  }
+  {
+    work: work + 1.0,
+    depth: depth + 1,
+    magnitude: magnitude * geom.magnitude_growth(),
   }
 }
 
 ///|
-#internal(score_compilation)
-pub fn SignalCost::looped(
-  self : SignalCost,
-  span : @time.CycleLoop,
-) -> SignalCost {
-  self.mapped(LoopCycles(span))
-}
-
-///|
-#internal(score_compilation)
-pub fn SignalCost::scrambled(
-  self : SignalCost,
-  scramble : Scramble,
-) -> SignalCost {
-  self.mapped(ScrambleSlots(scramble))
-}
-
-///|
-#internal(score_compilation)
-pub fn SignalCost::euclid(
-  self : SignalCost,
-  rhythm : @rhythm.Rhythm,
-) -> SignalCost {
+fn SignalCost::euclid(self : SignalCost, rhythm : @rhythm.Rhythm) -> SignalCost {
   if rhythm.is_silent() {
     SignalCost::leaf()
   } else {
-    self.mapped(TimeMap::sequence(rhythm.steps()))
+    self.map_time(UniformSlots(count=rhythm.steps()))
   }
 }
 
 ///|
-#internal(score_compilation)
-pub fn SignalCost::every(self : SignalCost, other : SignalCost) -> SignalCost {
+fn SignalCost::every(self : SignalCost, other : SignalCost) -> SignalCost {
   {
     work: self.work.max(other.work) + 1.0,
     depth: self.depth.max(other.depth) + 1,
@@ -755,23 +807,7 @@ pub fn SignalCost::every(self : SignalCost, other : SignalCost) -> SignalCost {
 }
 
 ///|
-#internal(score_compilation)
-pub fn SignalCost::sequenced(children : Array[SignalCost]) -> SignalCost {
-  SignalCost::slots(children, TimeMap::sequence(children.length()))
-}
-
-///|
-#internal(score_compilation)
-pub fn SignalCost::weighted(
-  children : Array[SignalCost],
-  weights : Array[Int32],
-) -> SignalCost {
-  SignalCost::slots(children, TimeMap::weighted(weights))
-}
-
-///|
-#internal(score_compilation)
-pub fn SignalCost::stacked(children : Array[SignalCost]) -> SignalCost {
+fn SignalCost::stacked(children : Array[SignalCost]) -> SignalCost {
   let mut work = 1.0
   let mut depth = 0
   let mut magnitude = 1.0
@@ -787,8 +823,7 @@ pub fn SignalCost::stacked(children : Array[SignalCost]) -> SignalCost {
 /// A child after siblings with buses renumbers its bindings in one more layer
 /// (`concat_child_buses` / `CompiledPattern::shift_buses`), only when both an
 /// earlier sibling and the child itself carry buses.
-#internal(score_compilation)
-pub fn shift_sibling_costs(costs : Array[NodeCost]) -> Array[NodeCost] {
+fn shift_sibling_costs(costs : Array[NodeCost]) -> Array[NodeCost] {
   let mut earlier_buses = false
   costs.map(cost => {
     let shifted = cost.shifted_if(earlier_buses && cost.has_buses)
@@ -800,75 +835,56 @@ pub fn shift_sibling_costs(costs : Array[NodeCost]) -> Array[NodeCost] {
 }
 
 ///|
-#internal(score_compilation)
-pub fn every_branch_costs(
-  base : NodeCost,
-  raw_changed : NodeCost,
-) -> (Bool, NodeCost, NodeCost) {
-  let shift_changed = base.has_buses && raw_changed.has_buses
-  (
-    shift_changed,
-    base.layers(1),
-    raw_changed.shifted_if(shift_changed).layers(2),
-  )
+/// Pair of branch costs for `Every` or `Jux`, with whether the `changed`
+/// branch requires a bus-renumbering layer.
+#valtype
+priv struct BranchCosts {
+  shift_changed : Bool
+  base : NodeCost
+  changed : NodeCost
 }
 
 ///|
-#internal(score_compilation)
-pub fn jux_branch_costs(
-  base : NodeCost,
-  raw_changed : NodeCost,
-) -> (Bool, NodeCost, NodeCost) {
+fn every_branch_costs(base : NodeCost, raw_changed : NodeCost) -> BranchCosts {
+  let shift_changed = base.has_buses && raw_changed.has_buses
+  {
+    shift_changed,
+    base: base.layers(1),
+    changed: raw_changed.shifted_if(shift_changed).layers(2),
+  }
+}
+
+///|
+fn jux_branch_costs(base : NodeCost, raw_changed : NodeCost) -> BranchCosts {
   let pan = NodeCost::pure()
   let shift_changed = base.has_buses && raw_changed.has_buses
-  (
+  {
     shift_changed,
-    base.merged_with(pan),
-    raw_changed.shifted_if(shift_changed).merged_with(pan),
-  )
+    base: base.merged_with(pan),
+    changed: raw_changed.shifted_if(shift_changed).merged_with(pan),
+  }
 }
 
 ///|
-#internal(score_compilation)
-pub struct CostShares[S] {
-  priv entries : ReadOnlyArray[(CostCulprit[S], NodeCost)]
+priv struct CostShares {
+  entries : ReadOnlyArray[(CostCulprit, NodeCost)]
 }
 
 ///|
-#internal(score_compilation)
-pub fn[S] CostShares::empty() -> CostShares[S] {
+fn CostShares::empty() -> CostShares {
   { entries: [], }
 }
 
 ///|
-#internal(score_compilation)
-pub fn[S] CostShares::single(
-  culprit : CostCulprit[S],
-  cost : NodeCost,
-) -> CostShares[S] {
+fn CostShares::single(culprit : CostCulprit, cost : NodeCost) -> CostShares {
   { entries: [(culprit, cost)], }
 }
 
 ///|
-#internal(score_compilation)
-pub fn[S] CostShares::is_empty(self : CostShares[S]) -> Bool {
-  self.entries.is_empty()
-}
-
-///|
-#internal(score_compilation)
-pub fn[S] CostShares::entries(
-  self : CostShares[S],
-) -> ReadOnlyArray[(CostCulprit[S], NodeCost)] {
-  self.entries
-}
-
-///|
-#internal(score_compilation)
-pub fn[S] CostShares::map_costs(
-  self : CostShares[S],
+fn CostShares::map_costs(
+  self : CostShares,
   f : (NodeCost) -> NodeCost,
-) -> CostShares[S] {
+) -> CostShares {
   {
     entries: ReadOnlyArray::from_array(
       [
@@ -879,26 +895,18 @@ pub fn[S] CostShares::map_costs(
 }
 
 ///|
-#internal(score_compilation)
-pub fn[S] CostShares::layers(
-  self : CostShares[S],
-  count : Int32,
-) -> CostShares[S] {
+fn CostShares::layers(self : CostShares, count : Int32) -> CostShares {
   self.map_costs(c => c.layers(count))
 }
 
 ///|
-#internal(score_compilation)
-pub fn[S] CostShares::has_named_reference(self : CostShares[S]) -> Bool {
+fn CostShares::has_named_reference(self : CostShares) -> Bool {
   self.entries.iter().any(item => item.0 is Reference(_, ..))
 }
 
 ///|
-#internal(score_compilation)
-pub fn[S : Eq + Hash] CostShares::merge(
-  entries : Array[(CostCulprit[S], NodeCost)],
-) -> CostShares[S] {
-  let merged : Map[CostCulprit[S], NodeCost] = Map([])
+fn CostShares::merge(entries : Array[(CostCulprit, NodeCost)]) -> CostShares {
+  let merged : Map[CostCulprit, NodeCost] = Map([])
   for (culprit, cost) in entries {
     merged.update(culprit, prev => {
       match prev {
@@ -917,12 +925,8 @@ pub fn[S : Eq + Hash] CostShares::merge(
 }
 
 ///|
-#internal(score_compilation)
-pub fn[S : Eq + Hash] CostShares::max_of(
-  self : CostShares[S],
-  other : CostShares[S],
-) -> CostShares[S] {
-  let merged : Map[CostCulprit[S], NodeCost] = Map([])
+fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
+  let merged : Map[CostCulprit, NodeCost] = Map([])
   for (culprit, cost) in self.entries {
     merged[culprit] = cost
   }
@@ -946,16 +950,15 @@ pub fn[S : Eq + Hash] CostShares::max_of(
 ///|
 /// Reattribute anonymous `StackBranch` shares to `parent` while preserving
 /// named `Reference` shares, so sibling stacks never collide on branch indices.
-#internal(score_compilation)
-pub fn[S : Eq + Hash] CostShares::reattribute_anonymous(
-  self : CostShares[S],
-  parent : CostCulprit[S],
-) -> CostShares[S] {
-  let entries : Array[(CostCulprit[S], NodeCost)] = [
+fn CostShares::reattribute_anonymous(
+  self : CostShares,
+  parent : CostCulprit,
+) -> CostShares {
+  let entries : Array[(CostCulprit, NodeCost)] = [
     for (culprit, cost) in self.entries => {
       match culprit {
         Reference(_, ..) => (culprit, cost)
-        StackBranch(_, _) => (parent, cost)
+        StackBranch(..) => (parent, cost)
       }
     }
   ]
@@ -963,14 +966,13 @@ pub fn[S : Eq + Hash] CostShares::reattribute_anonymous(
 }
 
 ///|
-#internal(score_compilation)
-pub fn[S] CostShares::evaluate(
-  self : CostShares[S],
+fn CostShares::evaluate(
+  self : CostShares,
   metric : QueryCostMetric,
   width : Double,
   from_cycle_start : Bool,
-) -> ReadOnlyArray[(CostCulprit[S], Double)] {
-  let out : Array[(CostCulprit[S], Double)] = []
+) -> ReadOnlyArray[(CostCulprit, Double)] {
+  let out : Array[(CostCulprit, Double)] = []
   for (culprit, cost) in self.entries {
     // Wrap root cost in `.layers(1)` for the top-level query dispatch layer.
     let value = cost.layers(1).metric_value(metric, width, from_cycle_start)
@@ -982,8 +984,7 @@ pub fn[S] CostShares::evaluate(
 }
 
 ///|
-#internal(score_compilation)
-pub fn heaviest_index(len : Int32, score_at : (Int32) -> Double?) -> Int32? {
+fn heaviest_index(len : Int32, score_at : (Int32) -> Double?) -> Int32? {
   for i in 0..<len; best = (None : (Int32, Double)?) {
     guard score_at(i) is Some(score) else { continue best }
     match best {
@@ -993,10 +994,4 @@ pub fn heaviest_index(len : Int32, score_at : (Int32) -> Double?) -> Int32? {
   } nobreak {
     best.map(pair => pair.0)
   }
-}
-
-///|
-#internal(score_compilation)
-pub fn SignalCost::layer(self : SignalCost) -> SignalCost {
-  { ..self, work: self.work + 1.0, depth: self.depth + 1, }
 }

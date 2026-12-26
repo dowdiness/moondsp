@@ -447,7 +447,7 @@ fn OuterContext::push(self : OuterContext, op : OuterOp) -> OuterContext {
 }
 
 ///|
-fn within_onset_budget(cost : @pattern.QueryCost) -> Bool {
+fn within_onset_budget(cost : QueryCost) -> Bool {
   cost.work <= ONSET_WORK_LIMIT &&
   cost.events <= ONSET_WORK_LIMIT &&
   cost.depth <= 64

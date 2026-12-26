@@ -38,6 +38,7 @@ pub fn MidiNote::MidiNote(Int32) -> Self raise InvalidMidiNote
 pub fn MidiNote::assume_valid(Int32) -> Self
 pub fn MidiNote::interval_to(Self, Self) -> Interval
 pub fn MidiNote::number(Self) -> Int32
+pub fn MidiNote::parse(StringView, default_octave? : Int32) -> Self?
 pub fn MidiNote::transpose(Self, Interval) -> Self raise InvalidMidiNote
 
 #derive(Compare, Eq, Hash, @debug.Debug)

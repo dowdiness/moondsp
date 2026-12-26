@@ -128,8 +128,8 @@ test "malformed extended chords, disallowed syntax and invalid slashes are rejec
       "chord(\"Abmaj7(#11)\")", "chord(\"G7(b9,#5)\")", "chord(\"Abmaj7:#11\")",
       "chord(\"G7:b9:#5\")", "chord(\"Cm9/\")", "chord(\"Cm9/X\")", "chord(\"Cm9/G/A\")",
       "chord(\"Cm9/G2\")", "chord(\"G7#5no5\")", "chord(\"G7b9b9\")", "chord(\"Cm7#9\")",
-      "chord(\"{C,E,G}\")", "chord(\"{48,Eb3}\")", "chord(\"{C3,C3}\")", "chord(\"{C#3,Db3}\")",
-      "chord(\"{G3,C3}\")", "chord(\"{C-2,C4}\")",
+      "chord(\"{C,E,G}\")", "chord(\"Dm3\")", "chord(\"C07\")", "chord(\"{C3,C3}\")",
+      "chord(\"{C#3,Db3}\")", "chord(\"{G3,C3}\")", "chord(\"{C-2,C4}\")",
     ] {
     assert_true(try_parse(source) is Err(_))
   }

@@ -24,9 +24,7 @@ const MAX_HEAVIEST_SHARES : Int32 = 5
 let playback_magnitude_limit : Double = SCORE_GROWTH.to_double()
 
 ///|
-fn query_metric_for_budget(
-  budget : PlaybackBudget,
-) -> @pattern.QueryCostMetric? {
+fn query_metric_for_budget(budget : PlaybackBudget) -> @score.QueryCostMetric? {
   match budget {
     EventsPerBlock => Some(Events)
     QueryWork => Some(Work)
@@ -84,13 +82,13 @@ fn top_heaviest(
 /// What an author would call the culprit, if it has a name of its own.
 fn ScoreSources::culprit_source(
   self : ScoreSources,
-  culprit : @pattern.CostCulprit[@score.PatternExpr],
+  culprit : @score.CostCulprit,
   section? : String,
 ) -> BudgetSource? {
   match culprit {
     Reference(_, label=Some(name)) => Some(Layer(section~, name~))
     Reference(_, label=None) => None
-    StackBranch(stack, index) => {
+    StackBranch(stack~, branch=index) => {
       let written_as = match self {
         Mini(sources) => sources.stacks.get(stack)
         Composed(_) => None
@@ -164,7 +162,7 @@ fn blame_expr(
 ///|
 /// What one query spends, apart from its events.
 fn query_spendings(
-  cost : @pattern.QueryCost,
+  cost : @score.QueryCost,
   work_limit~ : Double,
   time_scale~ : Double = 1.0,
   blame~ : Blamer = blame_nothing,

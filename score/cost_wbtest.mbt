@@ -1,5 +1,5 @@
 ///|
-fn cost_tuple(c : @pattern.QueryCost) -> (Double, Double, Int32, Double) {
+fn cost_tuple(c : QueryCost) -> (Double, Double, Int32, Double) {
   (c.events, c.work, c.depth, c.magnitude)
 }
 
@@ -38,7 +38,7 @@ test "PatternExpr::query_cost and cost_shares satisfy algebraic bounds across co
 
   let stacked = vm_stack([bd, chord])
   assert_eq(stacked.query_cost(1.0).events, bd_cost.events + chord_cost.events)
-  let shares = stacked.cost_shares(@pattern.QueryCostMetric::Events, 1.0)
+  let shares = stacked.cost_shares(QueryCostMetric::Events, 1.0)
   assert_eq(shares.length(), 2)
   assert_eq(shares[0].1, bd_cost.events)
   assert_eq(shares[1].1, chord_cost.events)
@@ -46,11 +46,9 @@ test "PatternExpr::query_cost and cost_shares satisfy algebraic bounds across co
   let ref_id = @identity.PatternNodeId::from_string("cost_ref_a")
   let ref_a = PatternExpr(Reference(ref_id, chord, label=Some("a")))
   let mix = vm_stack([ref_a, bd])
-  let ref_shares = mix.cost_shares(@pattern.QueryCostMetric::Events, 1.0)
+  let ref_shares = mix.cost_shares(QueryCostMetric::Events, 1.0)
   assert_eq(ref_shares.length(), 2)
-  assert_true(
-    ref_shares[0].0 is @pattern.CostCulprit::Reference(_, label=Some("a")),
-  )
+  assert_true(ref_shares[0].0 is CostCulprit::Reference(_, label=Some("a")))
 }
 
 ///|
@@ -132,40 +130,26 @@ test "cost_shares distinguishes base and changed branches in Every and Jux" {
   )
   let every_depth = every_expr.cost_shares(Depth, 1.0)
   assert_eq(every_depth.length(), 2)
-  assert_true(
-    every_depth[0].0 is @pattern.CostCulprit::Reference(_, label=Some("a")),
-  )
-  assert_true(
-    every_depth[1].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
-  )
+  assert_true(every_depth[0].0 is CostCulprit::Reference(_, label=Some("a")))
+  assert_true(every_depth[1].0 is CostCulprit::Reference(_, label=Some("b")))
   assert_true(every_depth[1].1 > every_depth[0].1)
 
   let every_work = every_expr.cost_shares(Work, 1.0)
   assert_eq(every_work.length(), 2)
-  assert_true(
-    every_work[0].0 is @pattern.CostCulprit::Reference(_, label=Some("a")),
-  )
-  assert_true(
-    every_work[1].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
-  )
+  assert_true(every_work[0].0 is CostCulprit::Reference(_, label=Some("a")))
+  assert_true(every_work[1].0 is CostCulprit::Reference(_, label=Some("b")))
   assert_true(every_work[1].1 > every_work[0].1)
 
   let jux_expr = PatternExpr(Jux(base, changed))
   let jux_work = jux_expr.cost_shares(Work, 1.0)
   assert_eq(jux_work.length(), 2)
-  assert_true(
-    jux_work[0].0 is @pattern.CostCulprit::Reference(_, label=Some("a")),
-  )
-  assert_true(
-    jux_work[1].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
-  )
+  assert_true(jux_work[0].0 is CostCulprit::Reference(_, label=Some("a")))
+  assert_true(jux_work[1].0 is CostCulprit::Reference(_, label=Some("b")))
   assert_true(jux_work[1].1 > jux_work[0].1)
 
   let jux_depth = jux_expr.cost_shares(Depth, 1.0)
   assert_eq(jux_depth.length(), 1)
-  assert_true(
-    jux_depth[0].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
-  )
+  assert_true(jux_depth[0].0 is CostCulprit::Reference(_, label=Some("b")))
 }
 
 ///|
@@ -200,9 +184,9 @@ test "cost_shares does not reuse width-1 share_memo inside Fast" {
   let mut a_events = 0.0
   for item in shares {
     match item.0 {
-      @pattern.CostCulprit::Reference(_, label=Some("x")) => has_x = true
-      @pattern.CostCulprit::Reference(_, label=Some("y")) => has_y = true
-      @pattern.CostCulprit::Reference(_, label=Some("a")) => a_events = item.1
+      CostCulprit::Reference(_, label=Some("x")) => has_x = true
+      CostCulprit::Reference(_, label=Some("y")) => has_y = true
+      CostCulprit::Reference(_, label=Some("a")) => a_events = item.1
       _ => ()
     }
   }

@@ -11,6 +11,13 @@ pub fn plan_progression(ArrayView[HarmonicStep], VoicingConstraints, VoiceLeadin
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub(all) suberror ChordParseError {
+  InvalidHarmony(InvalidChord)
+  InvalidSyntax(String)
+}
+pub impl Show for ChordParseError
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror InvalidChord {
   DuplicateModifier(ChordModifier)
   ConflictingModifier(ChordModifier)
@@ -76,6 +83,7 @@ pub struct Chord {
 pub fn Chord::Chord(PitchClass, ChordQuality, modifiers? : ArrayView[ChordModifier], bass? : PitchClass) -> Self raise InvalidChord
 pub fn Chord::intervals(Self) -> Array[@pitch.Interval]
 pub fn Chord::modifiers(Self) -> Array[ChordModifier]
+pub fn Chord::parse(StringView) -> Self raise ChordParseError
 pub fn Chord::pitch_set(Self) -> PitchSet
 pub fn Chord::root_position(Self, octave~ : Int32) -> Voicing raise InvalidVoicing
 pub fn Chord::transpose(Self, @pitch.Interval) -> Self
@@ -153,6 +161,7 @@ pub fn PitchClass::PitchClass(Int32) -> Self
 pub fn PitchClass::distance_up(Self, Self) -> @pitch.Interval
 pub fn PitchClass::in_octave(Self, Int32) -> @pitch.MidiNote raise @pitch.InvalidMidiNote
 pub fn PitchClass::of_note(@pitch.MidiNote) -> Self
+pub fn PitchClass::parse(StringView) -> Self?
 pub fn PitchClass::semitone(Self) -> Int32
 pub fn PitchClass::transpose(Self, @pitch.Interval) -> Self
 

@@ -734,10 +734,10 @@ fn Parser::parse_chord_op_body(
           at, "range() expects two pitches separated by a space (e.g. \"C3 D5\")",
         )
       }
-      guard @pattern.parse_midi_pitch(low_str) is Some(low) else {
+      guard @pitch.MidiNote::parse(low_str) is Some(low) else {
         raise Mistake(at, "invalid lower pitch '\{low_str}' in range()")
       }
-      guard @pattern.parse_midi_pitch(high_str) is Some(high) else {
+      guard @pitch.MidiNote::parse(high_str) is Some(high) else {
         raise Mistake(at, "invalid upper pitch '\{high_str}' in range()")
       }
       let range = @harmony.PitchRange(low, high) catch {
@@ -763,10 +763,7 @@ fn Parser::parse_chord_op_body(
     Top => {
       let (text, trimmed, at) = read_arg()
       match
-        (
-          @pattern.parse_midi_pitch(trimmed),
-          @pattern.parse_pitch_class(trimmed),
-        ) {
+        (@pitch.MidiNote::parse(trimmed), @harmony.PitchClass::parse(trimmed)) {
         (Some(note), _) => Top(Pitch(note))
         (None, Some(pc)) => Top(Class(pc))
         (None, None) =>
@@ -781,7 +778,7 @@ fn Parser::parse_chord_op_body(
       match trimmed {
         "root" => Bass(Root)
         _ =>
-          match @pattern.parse_pitch_class(trimmed) {
+          match @harmony.PitchClass::parse(trimmed) {
             Some(pc) => Bass(Class(pc))
             None =>
               raise Mistake(

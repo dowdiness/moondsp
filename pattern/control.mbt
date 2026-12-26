@@ -173,7 +173,7 @@ fn[A, B] merge_at_onset_kernel(
           b.query_into(onset_window(arc, onset), onset_scratch)
           let onset_end = onset_scratch.length()
           // Each step of the fold below is work admission bounds (ADR-0039).
-          probe_fold_steps((onset_end - onset_base).to_int64())
+          @query_metrics.count_fold_steps((onset_end - onset_base).to_int64())
           for j in onset_base..<onset_end {
             let be = onset_scratch[j]
             if be.part.contains(onset) {
@@ -183,7 +183,7 @@ fn[A, B] merge_at_onset_kernel(
           onset_scratch.truncate(onset_base)
         } else {
           // Each step of the fold below is work admission bounds (ADR-0039).
-          probe_fold_steps((in_arc_end - in_arc_base).to_int64())
+          @query_metrics.count_fold_steps((in_arc_end - in_arc_base).to_int64())
           for j in in_arc_base..<in_arc_end {
             let be = in_arc_scratch[j]
             if be.part.contains(onset) {
@@ -236,7 +236,7 @@ fn[A, B] retrigger_with_controls_kernel(
           let onset_base = onset_scratch.length()
           source.query_into(onset_window(arc, onset), onset_scratch)
           let onset_end = onset_scratch.length()
-          probe_fold_steps((onset_end - onset_base).to_int64())
+          @query_metrics.count_fold_steps((onset_end - onset_base).to_int64())
           for j in onset_base..<onset_end {
             let be = onset_scratch[j]
             if be.part.contains(onset) {
@@ -249,7 +249,7 @@ fn[A, B] retrigger_with_controls_kernel(
           }
           onset_scratch.truncate(onset_base)
         } else {
-          probe_fold_steps((in_arc_end - in_arc_base).to_int64())
+          @query_metrics.count_fold_steps((in_arc_end - in_arc_base).to_int64())
           for j in in_arc_base..<in_arc_end {
             let be = in_arc_scratch[j]
             if be.part.contains(onset) {
@@ -324,9 +324,9 @@ pub fn[A] Pat::map_with_repeat(
 ///|
 /// Retrigger `self`'s values on `structure`'s event timing without time-squeezing.
 #internal(score_compilation)
-pub fn[A] Pat::retrigger_structure(
+pub fn[A, B] Pat::retrigger_structure(
   self : Pat[A],
-  structure : Pat[Unit],
+  structure : Pat[B],
 ) -> Pat[A] {
   retrigger_with_controls_kernel(structure, self, (a, _) => a)
 }

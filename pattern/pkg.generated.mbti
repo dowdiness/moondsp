@@ -4,9 +4,7 @@ package "dowdiness/moondsp/pattern"
 import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
-  "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
-  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
@@ -21,41 +19,15 @@ pub const SLOT_WEIGHT_LIMIT : Int32 = 16
 
 pub const WEIGHTED_SLOTS_TOTAL_LIMIT : Int32 = 256
 
-pub fn chord_notes(String, octave? : Int32) -> Array[Double]?
-
 pub fn[A] every(@time.CycleCount, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
-
-pub fn every_branch_costs(NodeCost, NodeCost) -> (Bool, NodeCost, NodeCost)
-
-pub fn heaviest_index(Int32, (Int32) -> Double?) -> Int32?
-
-pub fn jux_branch_costs(NodeCost, NodeCost) -> (Bool, NodeCost, NodeCost)
-
-pub fn note_name_to_midi(String) -> Double?
-
-pub fn parse_chord_atom(String) -> ChordAtom raise ChordParseError
-
-pub fn parse_midi_pitch(StringView) -> @pitch.MidiNote?
-
-pub fn parse_pitch_class(StringView) -> @harmony.PitchClass?
 
 pub fn[A] sequence(Array[Pat[A]]) -> Pat[A]
 
 pub fn[A] sequence_weighted(WeightedSlots[Pat[A]]) -> Pat[A]
 
-pub fn shift_sibling_costs(Array[NodeCost]) -> Array[NodeCost]
-
 pub fn[A] stack(Array[Pat[A]]) -> Pat[A]
 
 // Errors
-#derive(Eq, @debug.Debug)
-pub(all) suberror ChordParseError {
-  InvalidHarmony(@harmony.InvalidChord)
-  InvalidVoicing
-  InvalidSyntax(String)
-}
-pub impl Show for ChordParseError
-
 #derive(Eq, @debug.Debug)
 pub(all) suberror InvalidControl {
   InvalidControl(@control.Control, Double)
@@ -107,13 +79,6 @@ pub(all) suberror ScrambleError {
 }
 
 // Types and methods
-#derive(Eq, @debug.Debug)
-pub(all) enum ChordAtom {
-  Named(chord~ : @harmony.Chord, root~ : @pitch.MidiNote?)
-  Explicit(@harmony.Voicing)
-}
-pub fn ChordAtom::voicing(Self, default_octave? : Int32) -> @harmony.Voicing raise @harmony.InvalidVoicing
-
 #derive(Eq, @debug.Debug)
 pub enum Continuation {
   Steady
@@ -180,27 +145,6 @@ pub fn ControlTrace::tail_period(Self) -> Period?
 pub fn ControlTrace::value_at(Self, @time.Rational) -> @value.ControlValue raise QueryError
 pub fn ControlTrace::value_before(Self, @time.Rational) -> @value.ControlValue raise QueryError
 
-#derive(Eq, Hash, @debug.Debug)
-pub(all) enum CostCulprit[S] {
-  Reference(@identity.PatternNodeId, label~ : String?)
-  StackBranch(S, Int32)
-}
-
-pub struct CostShares[S] {
-  // private fields
-}
-pub fn[S] CostShares::empty() -> Self[S]
-pub fn[S] CostShares::entries(Self[S]) -> ReadOnlyArray[(CostCulprit[S], NodeCost)]
-pub fn[S] CostShares::evaluate(Self[S], QueryCostMetric, Double, Bool) -> ReadOnlyArray[(CostCulprit[S], Double)]
-pub fn[S] CostShares::has_named_reference(Self[S]) -> Bool
-pub fn[S] CostShares::is_empty(Self[S]) -> Bool
-pub fn[S] CostShares::layers(Self[S], Int32) -> Self[S]
-pub fn[S] CostShares::map_costs(Self[S], (NodeCost) -> NodeCost) -> Self[S]
-pub fn[S : Eq + Hash] CostShares::max_of(Self[S], Self[S]) -> Self[S]
-pub fn[S : Eq + Hash] CostShares::merge(Array[(CostCulprit[S], NodeCost)]) -> Self[S]
-pub fn[S : Eq + Hash] CostShares::reattribute_anonymous(Self[S], CostCulprit[S]) -> Self[S]
-pub fn[S] CostShares::single(CostCulprit[S], NodeCost) -> Self[S]
-
 #derive(@debug.Debug)
 pub struct Event[A] {
   whole : @time.Span?
@@ -212,40 +156,6 @@ pub fn[A] Event::placed(Self[A], Placement) -> Self[A] raise QueryError
 pub fn[A] Event::shift(Self[A], @time.Rational) -> Self[A] raise QueryError
 pub fn[A : @debug.Debug] Event::to_string(Self[A]) -> String
 pub impl[A : @debug.Debug] Show for Event[A]
-
-pub struct NodeCost {
-  // private fields
-}
-pub fn NodeCost::continuous() -> Self
-pub fn NodeCost::euclid(Self, @rhythm.Rhythm) -> Self
-pub fn NodeCost::has_buses(Self) -> Bool
-pub fn NodeCost::layers(Self, Int32) -> Self
-pub fn NodeCost::looped(Self, @time.CycleLoop) -> Self
-pub fn NodeCost::max_of(Self, Self) -> Self
-pub fn NodeCost::merged_at_onset(Self, Self) -> Self
-pub fn NodeCost::merged_control(Self, SignalCost) -> Self
-pub fn NodeCost::merged_with(Self, Self) -> Self
-pub fn NodeCost::metric_value(Self, QueryCostMetric, Double, Bool) -> Double
-pub fn NodeCost::mirrored(Self) -> Self
-pub fn NodeCost::per_cycle(Self) -> Self
-pub fn NodeCost::plied(Self, PlyCount) -> Self
-pub fn NodeCost::pure() -> Self
-pub fn NodeCost::retriggered_by(Self, Self) -> Self
-pub fn NodeCost::rotated(Self, @time.CycleCount) -> Self
-pub fn NodeCost::scaled(Self, TimeScale) -> Self
-pub fn NodeCost::scrambled(Self, Scramble) -> Self
-pub fn NodeCost::sequenced(Array[Self]) -> Self
-pub fn NodeCost::shifted(Self, @time.Rational) -> Self
-pub fn NodeCost::shifted_if(Self, Bool) -> Self
-pub fn NodeCost::silent() -> Self
-pub fn NodeCost::slot_of_sequence(Int32, Int32, Self) -> Self
-pub fn NodeCost::slot_of_weighted(Array[Int32], Int32, Self) -> Self
-pub fn NodeCost::slowed(Self, TimeScale) -> Self
-pub fn NodeCost::stacked(Array[Self]) -> Self
-pub fn NodeCost::to_query_cost(Self, Double, from_cycle_start? : Bool) -> QueryCost
-pub fn NodeCost::weighted(Array[Self], Array[Int32]) -> Self
-pub impl Add for NodeCost
-pub impl BitOr for NodeCost
 
 pub struct Pat[A] {
   // private fields
@@ -271,7 +181,7 @@ pub fn[A] Pat::query(Self[A], @time.Span) -> Array[Event[A]] raise QueryError
 pub fn[A] Pat::query_into(Self[A], @time.Span, Array[Event[A]]) -> Unit raise QueryError
 pub fn[A] Pat::repeat_from_start(Self[A]) -> Period?
 pub fn[A] Pat::repeats_every_cycle(Self[A]) -> Bool
-pub fn[A] Pat::retrigger_structure(Self[A], Self[Unit]) -> Self[A]
+pub fn[A, B] Pat::retrigger_structure(Self[A], Self[B]) -> Self[A]
 pub fn[A] Pat::rev(Self[A]) -> Self[A]
 pub fn[A] Pat::scramble(Self[A], Scramble) -> Self[A]
 pub fn[A] Pat::silence() -> Self[A]
@@ -315,22 +225,6 @@ pub fn Probability::one() -> Self
 pub fn Probability::u53_threshold(Self) -> UInt64
 pub fn Probability::value(Self) -> Double
 
-#derive(@debug.Debug)
-pub struct QueryCost {
-  events : Double
-  work : Double
-  depth : Int32
-  magnitude : Double
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum QueryCostMetric {
-  Events
-  Work
-  Depth
-  Magnitude
-}
-
 pub struct QueryWindow {
   // private fields
 }
@@ -369,24 +263,6 @@ pub enum Settling {
   At(@time.Rational)
   Never
 }
-
-pub struct SignalCost {
-  // private fields
-}
-pub fn SignalCost::euclid(Self, @rhythm.Rhythm) -> Self
-pub fn SignalCost::every(Self, Self) -> Self
-pub fn SignalCost::layer(Self) -> Self
-pub fn SignalCost::leaf() -> Self
-pub fn SignalCost::looped(Self, @time.CycleLoop) -> Self
-pub fn SignalCost::mirrored(Self) -> Self
-pub fn SignalCost::rotated(Self, @time.CycleCount) -> Self
-pub fn SignalCost::scaled(Self, TimeScale) -> Self
-pub fn SignalCost::scrambled(Self, Scramble) -> Self
-pub fn SignalCost::sequenced(Array[Self]) -> Self
-pub fn SignalCost::shifted(Self, @time.Rational) -> Self
-pub fn SignalCost::slowed(Self, TimeScale) -> Self
-pub fn SignalCost::stacked(Array[Self]) -> Self
-pub fn SignalCost::weighted(Array[Self], Array[Int32]) -> Self
 
 pub struct SignalTime {
   cycle : Int64
