@@ -1,7 +1,6 @@
 ///|
 /// Direct O(V + E) query-cost and culprit-attribution analysis over `PatternExpr`
-/// DAGs, sharing the pure `@pattern.NodeCost` / `SignalCost` / `CostShares`
-/// algebra directly on `PatternExpr`.
+/// DAGs, on the pure `@pattern.NodeCost` / `SignalCost` algebra.
 
 ///|
 fn structure_node_cost(
@@ -227,20 +226,17 @@ pub fn PatternExpr::cost_shares(
   width : Double,
   from_cycle_start~ : Bool = false,
   anchors? : SourceAnchors,
-) -> ReadOnlyArray[(@pattern.CostCulprit[PatternExpr], Double)] {
+) -> ReadOnlyArray[(CostCulprit, Double)] {
   let memo = expr_node_cost_table(self, anchors)
   // By the bits of the width: a pattern that is read faster has other costs.
-  let share_memo : Map[
-    (PatternExpr, Int64, Bool),
-    @pattern.CostShares[PatternExpr],
-  ] = Map([])
+  let share_memo : Map[(PatternExpr, Int64, Bool), CostShares] = Map([])
   let frames : Array[CostShareFrame] = [Eval(self, width, true)]
-  let results : Array[@pattern.CostShares[PatternExpr]] = []
+  let results : Array[CostShares] = []
   fn finish(
     expr : PatternExpr,
     w : Double,
     delegate : Bool,
-    raw : @pattern.CostShares[PatternExpr],
+    raw : CostShares,
   ) -> Unit {
     let has_frame = anchors.bind(a => a.frame_for(expr)) is Some(_)
     let result = if has_frame { raw.layers(1) } else { raw }
@@ -251,16 +247,16 @@ pub fn PatternExpr::cost_shares(
     stack_expr : PatternExpr,
     idx : Int32,
     child : PatternExpr,
-    child_shares : @pattern.CostShares[PatternExpr],
+    child_shares : CostShares,
     w : Double,
-  ) -> @pattern.CostShares[PatternExpr] {
+  ) -> CostShares {
     if child_shares.has_named_reference() {
       child_shares.reattribute_anonymous(StackBranch(stack_expr, idx + 1))
     } else if memo.get(child) is Some(cost) &&
       cost.metric_value(metric, w, from_cycle_start) > 0.0 {
-      @pattern.CostShares::single(StackBranch(stack_expr, idx + 1), cost)
+      CostShares::single(StackBranch(stack_expr, idx + 1), cost)
     } else {
-      @pattern.CostShares::empty()
+      CostShares::empty()
     }
   }
   while frames.pop() is Some(frame) {
@@ -273,7 +269,7 @@ pub fn PatternExpr::cost_shares(
         }
         match expr.kind {
           Play(_) | Chord(_, _) | Combine(Silence) =>
-            finish(expr, w, delegate, @pattern.CostShares::empty())
+            finish(expr, w, delegate, CostShares::empty())
           Reference(site, target, label~) =>
             if delegate && target.is_delegatable_wrapper() {
               frames.push(
@@ -286,9 +282,9 @@ pub fn PatternExpr::cost_shares(
                   metric, w, from_cycle_start,
                 ) >
                 0.0 {
-                @pattern.CostShares::single(Reference(site, label~), ref_cost)
+                CostShares::single(Reference(site, label~), ref_cost)
               } else {
-                @pattern.CostShares::empty()
+                CostShares::empty()
               }
               finish(expr, w, delegate, resolved)
             }
@@ -444,7 +440,7 @@ pub fn PatternExpr::cost_shares(
           }
           Combine(Euclid(child, rhythm)) =>
             if rhythm.is_silent() {
-              finish(expr, w, delegate, @pattern.CostShares::empty())
+              finish(expr, w, delegate, CostShares::empty())
             } else {
               frames.push(
                 Apply(expr, w, delegate, MapCost(cost => cost.euclid(rhythm))),
@@ -490,7 +486,7 @@ pub fn PatternExpr::cost_shares(
                 )
                 frames.push(Eval(children[idx], w, delegate))
               }
-              None => finish(expr, w, delegate, @pattern.CostShares::empty())
+              None => finish(expr, w, delegate, CostShares::empty())
             }
           }
           Combine(Weighted(slots)) => {
@@ -527,7 +523,7 @@ pub fn PatternExpr::cost_shares(
                 )
                 frames.push(Eval(children[idx], w, delegate))
               }
-              None => finish(expr, w, delegate, @pattern.CostShares::empty())
+              None => finish(expr, w, delegate, CostShares::empty())
             }
           }
           Combine(Stack([only])) => {
@@ -567,8 +563,7 @@ pub fn PatternExpr::cost_shares(
                     )
                     frames.push(Eval(children[idx], w, delegate))
                   }
-                  None =>
-                    finish(expr, w, delegate, @pattern.CostShares::empty())
+                  None => finish(expr, w, delegate, CostShares::empty())
                 }
             }
           }
@@ -586,9 +581,9 @@ pub fn PatternExpr::cost_shares(
             } else {
               let ref_cost = memo[target].layers(1)
               if ref_cost.metric_value(metric, w, from_cycle_start) > 0.0 {
-                @pattern.CostShares::single(Reference(site, label~), ref_cost)
+                CostShares::single(Reference(site, label~), ref_cost)
               } else {
-                @pattern.CostShares::empty()
+                CostShares::empty()
               }
             }
           }
@@ -596,18 +591,16 @@ pub fn PatternExpr::cost_shares(
             let pan = @pattern.NodeCost::pure()
             let changed_shares = results.unsafe_pop()
             let base_shares = results.unsafe_pop()
-            let combined : Array[
-              (@pattern.CostCulprit[PatternExpr], @pattern.NodeCost),
-            ] = []
-            for item in base_shares.entries() {
+            let combined : Array[(CostCulprit, @pattern.NodeCost)] = []
+            for item in base_shares.entries {
               combined.push((item.0, item.1.merged_with(pan)))
             }
-            for item in changed_shares.entries() {
+            for item in changed_shares.entries {
               combined.push(
                 (item.0, item.1.shifted_if(shift_changed).merged_with(pan)),
               )
             }
-            @pattern.CostShares::merge(combined).layers(2)
+            CostShares::merge(combined).layers(2)
           }
           EveryMax(shift_changed) => {
             let changed_shares = results.unsafe_pop()
@@ -624,9 +617,7 @@ pub fn PatternExpr::cost_shares(
           StackSum(children, shifts) => {
             let count = children.length()
             let base = results.length() - count
-            let combined : Array[
-              (@pattern.CostCulprit[PatternExpr], @pattern.NodeCost),
-            ] = []
+            let combined : Array[(CostCulprit, @pattern.NodeCost)] = []
             for i in 0..<count {
               let branch = stack_branch_shares(
                 expr,
@@ -635,12 +626,12 @@ pub fn PatternExpr::cost_shares(
                 results[base + i],
                 w,
               )
-              for item in branch.entries() {
+              for item in branch.entries {
                 combined.push((item.0, item.1.shifted_if(shifts[i])))
               }
             }
             results.truncate(base)
-            @pattern.CostShares::merge(combined).layers(2)
+            CostShares::merge(combined).layers(2)
           }
           StackMax(idx, child, shift) =>
             stack_branch_shares(expr, idx, child, results.unsafe_pop(), w).map_costs(cost => {

@@ -76,9 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Layer::sections` has `None` where a part does not use the layer, and
   `Layer::level` where no part played does. `Section` has `cycles` instead of
   `start`, `end` and `repetition`.
-- **Breaking:** in `pattern`, `CostCulprit` and `CostShares` take the type that a
-  document names its stacks with. `PatternExpr::cost_shares` gives the stack
-  itself.
+- **Breaking:** `CostCulprit` moved from `pattern` to `score`, and `CostShares` is
+  no longer public. `CostCulprit::StackBranch` holds the stack itself.
 - `@mini.parse` and `parse_song` name a branch that is over a limit by its code
   and line, not by its number. As in a report, a stack inside a notation or a
   transform has no name.
