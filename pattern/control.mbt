@@ -122,34 +122,6 @@ pub fn SignalTime::to_double(self : SignalTime) -> Double {
 }
 
 ///|
-/// A continuous control sampled at the start of the queried part.
-pub fn continuous(
-  key : @control.Control,
-  f : (SignalTime) -> Double,
-  period? : Period,
-) -> Pat[ControlMap] {
-  let repeat = match period {
-    Some(p) => Repeat::every(p)
-    None => Repeat::steady().varying()
-  }
-  make_pat(
-    (arc, out) => {
-      out.push({
-        whole: None,
-        part: arc,
-        value: ControlMap::single(
-          key,
-          f(signal_time(position(arc.start), false)),
-        ),
-      })
-    },
-    Some(Period::one()),
-    Query,
-    repeat~,
-  )
-}
-
-///|
 /// Query no farther than the current fragment or the distance back to
 /// its onset, whichever is shorter.
 fn onset_window(
@@ -321,12 +293,6 @@ fn[A] bind_control_kernel(
     Query,
     repeat=a.repeat & provider_repeat,
   )
-}
-
-///|
-/// A scalar control source.
-pub fn control(key : @control.Control, value : Double) -> Pat[ControlMap] {
-  Pat::pure(ControlMap::single(key, value))
 }
 
 ///|

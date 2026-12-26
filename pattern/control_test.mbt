@@ -19,9 +19,9 @@ test "ControlMap set and merge return new immutable maps" {
 ///|
 test "sequence c3 e3 g3 fast 2 produces 6 events" {
   let pat = @pattern.sequence([
-    @pattern.control(Note, 48.0),
-    @pattern.control(Note, 52.0),
-    @pattern.control(Note, 55.0),
+    @pattern.Pat::pure(@pattern.ControlMap::single(Note, 48.0)),
+    @pattern.Pat::pure(@pattern.ControlMap::single(Note, 52.0)),
+    @pattern.Pat::pure(@pattern.ControlMap::single(Note, 55.0)),
   ]).fast(times(2))
   let events = pat.query(span(0, 1, 1, 1))
   @debug.assert_eq(events.length(), 6)

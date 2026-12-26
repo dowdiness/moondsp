@@ -227,7 +227,7 @@ priv enum CostShareOp {
   JuxSum(Bool)
   EveryMax(Bool)
   StackSum(ReadOnlyArray[PatternExpr], Array[Bool], Double)
-  StackMax(Int32, Int32, PatternExpr, Bool, Double)
+  StackMax(Int32, PatternExpr, Bool, Double)
 }
 
 ///|
@@ -262,6 +262,22 @@ pub fn PatternExpr::cost_shares(
       share_memo[expr] = result
     }
     results.push(result)
+  }
+  fn stack_branch_shares(
+    stack_expr : PatternExpr,
+    idx : Int32,
+    child : PatternExpr,
+    child_shares : @pattern.CostShares[PatternExpr],
+    w : Double,
+  ) -> @pattern.CostShares[PatternExpr] {
+    if child_shares.has_named_reference() {
+      child_shares.reattribute_anonymous(StackBranch(stack_expr, idx + 1))
+    } else if memo.get(child) is Some(cost) &&
+      cost.metric_value(metric, w, from_cycle_start) > 0.0 {
+      @pattern.CostShares::single(StackBranch(stack_expr, idx + 1), cost)
+    } else {
+      @pattern.CostShares::empty()
+    }
   }
   while frames.pop() is Some(frame) {
     match frame {
@@ -537,13 +553,7 @@ pub fn PatternExpr::cost_shares(
                       Apply(
                         expr,
                         delegate,
-                        StackMax(
-                          children.length(),
-                          idx,
-                          children[idx],
-                          shifts[idx],
-                          w,
-                        ),
+                        StackMax(idx, children[idx], shifts[idx], w),
                       ),
                     )
                     frames.push(Eval(children[idx], w, delegate))
@@ -608,53 +618,25 @@ pub fn PatternExpr::cost_shares(
               (@pattern.CostCulprit[PatternExpr], @pattern.NodeCost),
             ] = []
             for i in 0..<count {
-              let child = children[i]
-              let child_shares = results[base + i]
-              let keep_inner = child_shares.has_named_reference() ||
-                (count == 1 && !child_shares.is_empty())
-              if keep_inner {
-                let normalized = if count > 1 {
-                  child_shares.reattribute_anonymous(StackBranch(expr, i + 1))
-                } else {
-                  child_shares
-                }
-                for item in normalized.entries() {
-                  combined.push((item.0, item.1.shifted_if(shifts[i])))
-                }
-              } else if count > 1 {
-                if memo.get(child) is Some(cost) &&
-                  cost.metric_value(metric, w, from_cycle_start) > 0.0 {
-                  combined.push(
-                    (StackBranch(expr, i + 1), cost.shifted_if(shifts[i])),
-                  )
-                }
+              let branch = stack_branch_shares(
+                expr,
+                i,
+                children[i],
+                results[base + i],
+                w,
+              )
+              for item in branch.entries() {
+                combined.push((item.0, item.1.shifted_if(shifts[i])))
               }
             }
             results.truncate(base)
             @pattern.CostShares::merge(combined).layers(2)
           }
-          StackMax(count, idx, child, shift, w) => {
-            let child_shares = results.unsafe_pop()
-            let keep_inner = child_shares.has_named_reference() ||
-              (count == 1 && !child_shares.is_empty())
-            if keep_inner {
-              let normalized = if count > 1 {
-                child_shares.reattribute_anonymous(StackBranch(expr, idx + 1))
-              } else {
-                child_shares
-              }
-              normalized.map_costs(cost => cost.shifted_if(shift).layers(2))
-            } else if count > 1 &&
-              memo.get(child) is Some(cost) &&
-              cost.metric_value(metric, w, from_cycle_start) > 0.0 {
-              @pattern.CostShares::single(
-                StackBranch(expr, idx + 1),
-                cost.shifted_if(shift).layers(2),
-              )
-            } else {
-              @pattern.CostShares::empty()
-            }
-          }
+          StackMax(idx, child, shift, w) =>
+            stack_branch_shares(expr, idx, child, results.unsafe_pop(), w).map_costs(cost => {
+                cost.shifted_if(shift).layers(2)
+              },
+            )
         }
         finish(expr, delegate, raw)
       }

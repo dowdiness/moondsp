@@ -23,10 +23,6 @@ pub const WEIGHTED_SLOTS_TOTAL_LIMIT : Int32 = 256
 
 pub fn chord_notes(String, octave? : Int32) -> Array[Double]?
 
-pub fn continuous(@control.Control, (SignalTime) -> Double, period? : Period) -> Pat[ControlMap]
-
-pub fn control(@control.Control, Double) -> Pat[ControlMap]
-
 pub fn[A] every(@time.CycleCount, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
 
 pub fn every_branch_costs(NodeCost, NodeCost) -> (Bool, NodeCost, NodeCost)
@@ -255,12 +251,13 @@ pub struct Pat[A] {
   // private fields
 }
 pub fn[A] Pat::add(Self[A], Self[A]) -> Self[A]
+pub fn[A] Pat::continuous((SignalTime) -> A, period? : Period) -> Self[A]
 pub fn[A] Pat::degrade_by(Self[A], Probability, seed? : Int32) -> Self[A]
 pub fn[A] Pat::early(Self[A], @time.Rational) -> Self[A] raise @time.RationalError
 pub fn[A] Pat::euclid(Self[A], @rhythm.Rhythm) -> Self[A]
 pub fn[A] Pat::fast(Self[A], TimeScale) -> Self[A]
 pub fn[A] Pat::filter_map(Self[A], (A) -> A?) -> Self[A]
-pub fn[A] Pat::from_query((@time.Span) -> Array[Event[A]] raise QueryError) -> Self[A]
+pub fn[A] Pat::from_query((@time.Span) -> Array[Event[A]] raise QueryError, period? : Period) -> Self[A]
 pub fn[A] Pat::iter(Self[A], @time.CycleCount) -> Self[A]
 pub fn[A] Pat::late(Self[A], @time.Rational) -> Self[A]
 pub fn[A] Pat::loop_cycle(Self[A], @time.CycleLoop) -> Self[A]

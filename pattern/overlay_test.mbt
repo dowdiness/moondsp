@@ -1,8 +1,8 @@
 ///|
 test "stack associativity preserves ordered events" {
-  let a = @pattern.control(Note, 48.0)
-  let b = @pattern.control(Note, 60.0)
-  let c = @pattern.control(Note, 72.0)
+  let a = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 48.0))
+  let b = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 60.0))
+  let c = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 72.0))
   let flat = @pattern.stack([a, b, c])
   let arc = span(0, 1, 2, 1)
   assert_eq(flat.query(arc).map(e => e.value.get(Note)), [
@@ -28,7 +28,9 @@ test "stack associativity preserves ordered events" {
 
 ///|
 test "stack removes silence, owns inputs, and preserves duplicates" {
-  let a = @pattern.control(Note, 60.0).slow(times(3))
+  let a = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 60.0)).slow(
+    times(3),
+  )
   let silent = @pattern.Pat::silence()
   let arc = span(0, 1, 1, 1)
   assert_eq(
@@ -39,7 +41,7 @@ test "stack removes silence, owns inputs, and preserves duplicates" {
   assert_true(empty.query(arc).is_empty())
   let inputs = [a, silent, a]
   let combined = @pattern.stack(inputs)
-  inputs[0] = @pattern.control(Note, 72.0)
+  inputs[0] = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 72.0))
   assert_eq(combined.query(arc).map(e => e.value.get(Note)), [
     Some(60.0),
     Some(60.0),
@@ -48,9 +50,9 @@ test "stack removes silence, owns inputs, and preserves duplicates" {
 
 ///|
 test "stacking a reversed overlay preserves its query order" {
-  let a = @pattern.control(Note, 60.0)
-  let b = @pattern.control(Note, 72.0)
-  let c = @pattern.control(Note, 84.0)
+  let a = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 60.0))
+  let b = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 72.0))
+  let c = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 84.0))
   let reversed = (a + b).rev()
   let arc = span(0, 1, 2, 1)
   let actual = @pattern.stack([reversed, c]).query(arc)

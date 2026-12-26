@@ -44,16 +44,42 @@ fn[A] make_pat(
 /// an exact event boundary cannot be represented.
 pub fn[A] Pat::from_query(
   query : (@time.Span) -> Array[Event[A]] raise QueryError,
+  period? : Period,
 ) -> Pat[A] {
+  let repeat = match period {
+    Some(p) => Repeat::every(p)
+    None => Repeat::steady().varying()
+  }
   make_pat(
     (arc, out) => {
       for ev in query(arc) {
         out.push(ev)
       }
     },
-    Some(Period::one()),
+    Some(period.unwrap_or(Period::one())),
     Query,
-    repeat=Repeat::steady().varying(),
+    repeat~,
+  )
+}
+
+///|
+/// A continuous pattern sampled at the start of the queried part (`whole: None`).
+pub fn[A] Pat::continuous(f : (SignalTime) -> A, period? : Period) -> Pat[A] {
+  let repeat = match period {
+    Some(p) => Repeat::every(p)
+    None => Repeat::steady().varying()
+  }
+  make_pat(
+    (arc, out) => {
+      out.push({
+        whole: None,
+        part: arc,
+        value: f(signal_time(position(arc.start), false)),
+      })
+    },
+    Some(period.unwrap_or(Period::one())),
+    Query,
+    repeat~,
   )
 }
 

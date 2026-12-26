@@ -19,16 +19,33 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
   let deg35 = @pattern.Probability(0.35)
   let every2 = @time.CycleCount(2)
   let weighted_slots = @pattern.WeightedSlots([
-    (@pattern.control(@control.Control::Note, 60.0), 1),
-    (@pattern.control(@control.Control::Note, 64.0), 2),
-    (@pattern.control(@control.Control::Note, 67.0), 1),
+    (
+      @pattern.Pat::pure(
+        @pattern.ControlMap::single(@control.Control::Note, 60.0),
+      ),
+      1,
+    ),
+    (
+      @pattern.Pat::pure(
+        @pattern.ControlMap::single(@control.Control::Note, 64.0),
+      ),
+      2,
+    ),
+    (
+      @pattern.Pat::pure(
+        @pattern.ControlMap::single(@control.Control::Note, 67.0),
+      ),
+      1,
+    ),
   ])
 
   let melody = @pattern.sequence_weighted(weighted_slots).merge_values(
-    @pattern.control(@control.Control::Pan, -1.0),
+    @pattern.Pat::pure(@pattern.ControlMap::single(@control.Control::Pan, -1.0)),
     (a, b) => a.merge(b),
   )
-  let pulse = @pattern.control(@control.Control::Note, 36.0)
+  let pulse = @pattern.Pat::pure(
+      @pattern.ControlMap::single(@control.Control::Note, 36.0),
+    )
     .euclid(euclid38)
     .degrade_by(deg35, seed=7)
     .fast(fast2)
@@ -36,13 +53,17 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
     every2,
     p => p.fast(fast2),
     @pattern.sequence([
-      @pattern.control(@control.Control::Note, 72.0),
-      @pattern.control(@control.Control::Note, 76.0),
+      @pattern.Pat::pure(
+        @pattern.ControlMap::single(@control.Control::Note, 72.0),
+      ),
+      @pattern.Pat::pure(
+        @pattern.ControlMap::single(@control.Control::Note, 76.0),
+      ),
     ]),
   ).slow(slow3)
   let filtered = @pattern.sequence([
-    @pattern.control(@control.Control::Gain, 0.2),
-    @pattern.control(@control.Control::Gain, 0.8),
+    @pattern.Pat::pure(@pattern.ControlMap::single(@control.Control::Gain, 0.2)),
+    @pattern.Pat::pure(@pattern.ControlMap::single(@control.Control::Gain, 0.8)),
   ]).filter_map(cm => {
     match cm.get(@control.Control::Gain) {
       Some(g) if g >= 0.5 => Some(cm.set(@control.Control::Pan, 0.25))
@@ -50,8 +71,10 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
     }
   })
   let selected = @pattern.stack([
-    @pattern.control(@control.Control::Note, 48.0),
-    @pattern.control(@control.Control::Gain, 0.9),
+    @pattern.Pat::pure(
+      @pattern.ControlMap::single(@control.Control::Note, 48.0),
+    ),
+    @pattern.Pat::pure(@pattern.ControlMap::single(@control.Control::Gain, 0.9)),
   ]).filter_map(cm => {
     if cm.get(@control.Control::Note) == Some(48.0) {
       Some(cm)
@@ -59,8 +82,11 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
       None
     }
   })
-  let cont = @pattern.continuous(@control.Control::LowpassCutoff, t => {
-    200.0 + t.to_double() * 100.0
+  let cont = @pattern.Pat::continuous(t => {
+    @pattern.ControlMap::single(
+      @control.Control::LowpassCutoff,
+      200.0 + t.to_double() * 100.0,
+    )
   })
 
   let complex = @pattern.stack([
@@ -85,9 +111,9 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
   }
 
   // 2. Append onto a non-empty buffer to verify in-place compaction preserves prefix.
-  let sentinel = @pattern.control(@control.Control::Gain, 0.123).query(
-      @time.Span(@time.Rational(-99L, 1L), @time.Rational(-98L, 1L)),
-    )[0]
+  let sentinel = @pattern.Pat::pure(
+      @pattern.ControlMap::single(@control.Control::Gain, 0.123),
+    ).query(@time.Span(@time.Rational(-99L, 1L), @time.Rational(-98L, 1L)))[0]
   for arc in arcs {
     reused.clear()
     reused.push(sentinel)
@@ -111,11 +137,16 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   let fast2 = @pattern.TimeScale(@time.Rational(2L, 1L))
   let every2 = @time.CycleCount(2)
   let shared = @pattern.sequence([
-    @pattern.control(@control.Control::Note, 60.0),
-    @pattern.control(@control.Control::Note, 64.0),
-  ]).merge_values(@pattern.control(@control.Control::Pan, 1.0), (a, b) => {
-    a.merge(b)
-  })
+    @pattern.Pat::pure(
+      @pattern.ControlMap::single(@control.Control::Note, 60.0),
+    ),
+    @pattern.Pat::pure(
+      @pattern.ControlMap::single(@control.Control::Note, 64.0),
+    ),
+  ]).merge_values(
+    @pattern.Pat::pure(@pattern.ControlMap::single(@control.Control::Pan, 1.0)),
+    (a, b) => a.merge(b),
+  )
   let dag = @pattern.stack([
     shared,
     shared,
@@ -137,7 +168,9 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   // 2. True re-entrancy into merge_at_onset_kernel (via Pat::from_query).
   let outer_ref : Ref[@pattern.Pat[@pattern.ControlMap]?] = { val: None, }
   let half = @time.Rational(1L, 2L)
-  let base_note = @pattern.control(@control.Control::Note, 60.0)
+  let base_note = @pattern.Pat::pure(
+    @pattern.ControlMap::single(@control.Control::Note, 60.0),
+  )
   let recursive_leaf = @pattern.Pat::from_query(arc => {
     let evs = base_note.query(arc)
     // Re-enter the enclosing `merge_values` pattern once when querying the full cycle.
@@ -152,7 +185,7 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
     evs
   })
   let wrapped = recursive_leaf.merge_values(
-    @pattern.control(@control.Control::Pan, 1.0),
+    @pattern.Pat::pure(@pattern.ControlMap::single(@control.Control::Pan, 1.0)),
     (a, b) => a.merge(b),
   )
   outer_ref.val = Some(wrapped)

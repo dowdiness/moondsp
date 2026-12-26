@@ -537,7 +537,7 @@ test "Pat::ply validates PlyCount, preserves rests and continuous events" {
   ])
 
   // Continuous event (whole == None) passes through unchanged
-  let cont_plied = @pattern.continuous(Gain, _ => 0.5).ply(three).query(arc)
+  let cont_plied = @pattern.Pat::continuous(_ => 0.5).ply(three).query(arc)
   assert_eq(cont_plied.length(), 1)
   assert_eq(cont_plied[0].whole, None)
 }

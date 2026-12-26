@@ -184,8 +184,8 @@ Use `+` to play patterns together:
 ```mbt check
 ///|
 test "overlay keeps separate events" {
-  let notes = @pattern.control(Note, 60.0)
-  let drums = @pattern.control(Note, 36.0)
+  let notes = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 60.0))
+  let drums = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 36.0))
   let cycle = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
