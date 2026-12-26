@@ -18,10 +18,10 @@ priv struct Part {
 }
 
 ///|
-type Wires = @moondsp.PatchBuilder[@moondsp.Control]
+type Wires = @moondsp.PatchBuilder[@moondsp.PatchControl]
 
 ///|
-type Wire = @moondsp.Signal[@moondsp.Control]
+type Wire = @moondsp.Signal[@moondsp.PatchControl]
 
 ///|
 /// For one text, with every process written out. A few lines can call each other

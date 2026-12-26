@@ -56,7 +56,8 @@ fn CompiledPlayback::collect(
     self.keys[row.pool]
   }
   @read.bind_follower(row.binding, q, i, keys)
-  for key in keys {
+  for k_idx in 0..<keys.length() {
+    let key = keys[k_idx]
     if !@read.follows(row.binding, key) {
       continue
     }

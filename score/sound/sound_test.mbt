@@ -236,12 +236,12 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
 }
 
 ///|
-test "a control numbered beyond what a score can hold is refused" {
+test "a follow control numbered beyond the follower mask is refused" {
   let result : Result[@sound.ControlSpec, @sound.ControlSpecError] = Ok(
     @sound.ControlSpec(
       "level",
-      key=OnsetParam(1 << 20, instrument=None),
-      ownership=VoiceOnset,
+      key=@control.LocalParam::follow(41).unwrap(),
+      ownership=VoiceFollow,
       min=0.0,
       max=1.0,
       default=0.5,

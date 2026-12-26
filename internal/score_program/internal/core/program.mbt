@@ -37,7 +37,7 @@ pub const TRI = 5
 pub const SQUARE = 6
 
 ///|
-let score_controls : FixedArray[@control.Control] = @control.Control::all()
+let score_controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
 pub fn member_count(m : Material) -> Int32 {

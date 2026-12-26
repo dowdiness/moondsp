@@ -25,7 +25,7 @@ pub suberror ControlSpecError {
   InvalidRange(String, Double, Double)
   DefaultOutOfRange(String, Double)
   TooManyFollowControls(Int32)
-  IncompatibleControlKey(String, @control.Control, ControlOwnership)
+  IncompatibleControlKey(String, @control.LocalParam, ControlOwnership)
 }
 
 ///|
@@ -59,7 +59,7 @@ pub impl Show for ControlSpecError with fn output(self, logger) {
 #derive(Eq, Debug)
 struct ControlSpec {
   name : String
-  key : @control.Control
+  key : @control.LocalParam
   ownership : ControlOwnership
   min : Double
   max : Double
@@ -67,24 +67,16 @@ struct ControlSpec {
 }
 
 ///|
-/// How many indices `Control::encode` can number.
-const ONSET_INDICES : Int32 = 1 << 20
-
-///|
 fn key_matches_ownership(
-  key : @control.Control,
+  key : @control.LocalParam,
   ownership : ControlOwnership,
 ) -> Bool {
   match ownership {
-    VoiceOnset | SharedLive =>
-      match key {
-        OnsetParam(id, ..) => id >= 0 && id < ONSET_INDICES
-        _ => false
-      }
+    VoiceOnset | SharedLive => key is Onset(_)
     VoiceFollow =>
       match key {
-        FollowParam(id, ..) => id >= 0 && id < MAX_FOLLOW_CONTROLS
-        _ => false
+        Follow(id) => id < MAX_FOLLOW_CONTROLS
+        Onset(_) => false
       }
   }
 }
@@ -92,7 +84,7 @@ fn key_matches_ownership(
 ///|
 pub fn ControlSpec::ControlSpec(
   name : String,
-  key~ : @control.Control,
+  key~ : @control.LocalParam,
   ownership~ : ControlOwnership,
   min~ : Double,
   max~ : Double,
@@ -117,7 +109,7 @@ pub fn ControlSpec::name(self : ControlSpec) -> String {
 }
 
 ///|
-pub fn ControlSpec::key(self : ControlSpec) -> @control.Control {
+pub fn ControlSpec::key(self : ControlSpec) -> @control.LocalParam {
   self.key
 }
 
@@ -147,18 +139,9 @@ pub fn ControlSpec::admits(self : ControlSpec, value : Double) -> Bool {
 }
 
 ///|
-/// `controls` as instrument `number` declares them.
-fn controls_of(
-  number : Int32,
-  controls : ReadOnlyArray[ControlSpec],
-) -> ReadOnlyArray[ControlSpec] {
-  controls.map(spec => { ..spec, key: spec.key.on_instrument(Some(number)), })
-}
-
-///|
 /// Single-source-of-truth builder for one instrument's control table.
-/// Assigns instrument-local `OnsetParam(id)` / `FollowParam(id)` keys and
-/// validates names, duplicates, ranges, and defaults fail-fast.
+/// Assigns instrument-local `LocalParam::Onset(id)` / `LocalParam::Follow(id)`
+/// keys and validates names, duplicates, ranges, and defaults fail-fast.
 pub struct ControlTableBuilder {
   priv mut next_onset : Int32
   priv mut next_follow : Int32
@@ -178,19 +161,23 @@ pub fn ControlTableBuilder::add(
   min~ : Double = 0.0,
   max~ : Double = 1.0,
   default~ : Double = 0.0,
-) -> @control.Control raise ControlSpecError {
+) -> @control.LocalParam raise ControlSpecError {
   for existing in self.specs {
     if existing.name == name {
       raise DuplicateControlName(name)
     }
   }
-  let key : @control.Control = match ownership {
-    VoiceOnset | SharedLive => OnsetParam(self.next_onset, instrument=None)
+  let key : @control.LocalParam = match ownership {
+    VoiceOnset | SharedLive =>
+      match @control.LocalParam::onset(self.next_onset) {
+        Some(key) => key
+        None => abort("parameter index out of range")
+      }
     VoiceFollow => {
       guard self.next_follow < MAX_FOLLOW_CONTROLS else {
         raise TooManyFollowControls(MAX_FOLLOW_CONTROLS)
       }
-      FollowParam(self.next_follow, instrument=None)
+      @control.LocalParam::follow(self.next_follow).unwrap()
     }
   }
   let spec = ControlSpec(name, key~, ownership~, min~, max~, default~)

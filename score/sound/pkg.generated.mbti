@@ -47,7 +47,7 @@ pub suberror ControlSpecError {
   InvalidRange(String, Double, Double)
   DefaultOutOfRange(String, Double)
   TooManyFollowControls(Int32)
-  IncompatibleControlKey(String, @control.Control, ControlOwnership)
+  IncompatibleControlKey(String, @control.LocalParam, ControlOwnership)
 }
 pub impl Show for ControlSpecError
 
@@ -97,10 +97,10 @@ pub(all) enum ControlOwnership {
 
 #derive(Eq, @debug.Debug)
 type ControlSpec
-pub fn ControlSpec::ControlSpec(String, key~ : @control.Control, ownership~ : ControlOwnership, min~ : Double, max~ : Double, default~ : Double) -> Self raise ControlSpecError
+pub fn ControlSpec::ControlSpec(String, key~ : @control.LocalParam, ownership~ : ControlOwnership, min~ : Double, max~ : Double, default~ : Double) -> Self raise ControlSpecError
 pub fn ControlSpec::admits(Self, Double) -> Bool
 pub fn ControlSpec::default(Self) -> Double
-pub fn ControlSpec::key(Self) -> @control.Control
+pub fn ControlSpec::key(Self) -> @control.LocalParam
 pub fn ControlSpec::max(Self) -> Double
 pub fn ControlSpec::min(Self) -> Double
 pub fn ControlSpec::name(Self) -> String
@@ -110,7 +110,7 @@ pub struct ControlTableBuilder {
   // private fields
 }
 pub fn ControlTableBuilder::ControlTableBuilder() -> Self
-pub fn ControlTableBuilder::add(Self, String, ownership~ : ControlOwnership, min? : Double, max? : Double, default? : Double) -> @control.Control raise ControlSpecError
+pub fn ControlTableBuilder::add(Self, String, ownership~ : ControlOwnership, min? : Double, max? : Double, default? : Double) -> @control.LocalParam raise ControlSpecError
 pub fn ControlTableBuilder::finish(Self) -> ReadOnlyArray[ControlSpec]
 
 #derive(Eq, @debug.Debug)

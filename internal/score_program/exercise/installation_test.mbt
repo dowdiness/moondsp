@@ -9,7 +9,7 @@ fn finish_score(
   ).unwrap(),
 ) -> @core.Program raise @mini.SourceProblem {
   let n = 1 + @sound.standard_instruments.length()
-  let all_keys = ReadOnlyArray::from_array(@control.Control::all()[:])
+  let all_keys = @control.Control::all()
   let pools = ReadOnlyArray::from_array(
     [
       for _ in 0..<n => @compiled.PoolProfile(keys=all_keys, max_voices=1)

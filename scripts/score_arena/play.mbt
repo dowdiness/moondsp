@@ -25,7 +25,7 @@ let run : @read.Performance = @arena.performance(
 let bus : @read.BusReader = @read.bus_reader()
 
 ///|
-let keys : FixedArray[@control.Control] = [Gain, Pan]
+let keys : ReadOnlyArray[@control.Control] = [Gain, Pan]
 
 ///|
 #export_name("rate")

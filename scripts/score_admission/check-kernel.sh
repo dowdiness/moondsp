@@ -99,7 +99,7 @@ let span : @read.Span = @read.span()
 let bus : @read.BusReader = @read.bus_reader()
 let carry : @read.Follower = @read.follower()
 let voice : @read.Follower = @read.follower()
-let keys : FixedArray[@control.Control] = [Gain,Pan]
+let keys : ReadOnlyArray[@control.Control] = [Gain,Pan]
 let pool : @read.Reservation = @read.reservation(128)
 
 #export_name("exercise")

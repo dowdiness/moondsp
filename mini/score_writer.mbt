@@ -110,7 +110,7 @@ priv enum ControlSource {
 }
 
 ///|
-let score_controls : FixedArray[@control.Control] = @control.Control::all()
+let score_controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
 /// Header: operation, arity, value words, metadata words. Ordered backward
@@ -145,7 +145,7 @@ fn ScoreWriter::emit(
           self.pair(set.0.reinterpret_as_int64(), at)
         }
         for owner in owners {
-          word(owner.1.key().encode())
+          word(owner.1.key().in_bank(owner.0.code()).encode())
         }
       }
     }

@@ -97,6 +97,8 @@ pub using @vocab {type InputSlot}
 
 pub using @pitch {type InvalidRootPitch}
 
+pub using @control {type LocalParam}
+
 pub using @dsp {type MasterDynamics}
 
 pub using @dsp {type MasterDynamicsConfig}
@@ -126,6 +128,8 @@ pub using @graph {type Patch}
 pub using @graph {type PatchBuilder}
 
 pub using @vocab {type PatchCompileError}
+
+pub using @control {type PatchControl}
 
 pub using @graph {type PatchError}
 

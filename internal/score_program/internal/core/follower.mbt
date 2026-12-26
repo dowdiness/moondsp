@@ -109,11 +109,12 @@ fn plan_follows(
   out : Follower,
   w : Image,
   route : Int32,
-  keys : FixedArray[@control.Control],
+  keys : ReadOnlyArray[@control.Control],
 ) -> Unit {
   let mut mask = 0UL
   let mut work = 0
-  for key in keys {
+  for i in 0..<keys.length() {
+    let key = keys[i]
     if !key.follows() || (mask & key_bit(key)) != 0UL {
       continue
     }
@@ -135,7 +136,8 @@ pub fn route_work(
 ) -> Int32 {
   let mut mask = 0UL
   let mut work = 0
-  for key in keys {
+  for i in 0..<keys.length() {
+    let key = keys[i]
     if !key.follows() || (mask & key_bit(key)) != 0UL {
       continue
     }
@@ -153,7 +155,7 @@ pub fn bind_follower(
   f : Follower,
   q : ScoreQuery,
   i : Int32,
-  keys : FixedArray[@control.Control],
+  keys : ReadOnlyArray[@control.Control],
 ) -> Unit {
   let route = q.rows[i].route
   plan_follows(f, q.image, route, keys)

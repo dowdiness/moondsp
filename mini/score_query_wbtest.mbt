@@ -30,18 +30,13 @@ fn finish_score(
   input : PlaybackInput,
   window~ : @pattern.QueryWindow = calibrated_window(),
   hz~ : Int32 = 48000,
-  keys~ : FixedArray[FixedArray[@control.Control]] = FixedArray::make(
+  keys~ : FixedArray[ReadOnlyArray[@control.Control]] = FixedArray::make(
     pool_count, score_controls,
   ),
 ) -> CompiledScore raise SourceProblem {
   let pools = ReadOnlyArray::from_array(
     [
-      for ks in keys => {
-        @compiled.PoolProfile(
-          keys=ReadOnlyArray::from_array(ks[:]),
-          max_voices=1,
-        )
-      }
+      for ks in keys => @compiled.PoolProfile(keys=ks, max_voices=1)
     ],
   )
   let job = compile_score(input, window, hz, pools)

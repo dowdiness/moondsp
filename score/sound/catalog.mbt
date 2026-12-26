@@ -310,7 +310,7 @@ pub fn Catalog::add_instrument(
   let created : Instrument = {
     sound: { codes: name_codes(name), root, kind: Instrument, slot, },
     description,
-    controls: controls_of(slot, controls),
+    controls,
   }
   {
     ..self,
@@ -328,7 +328,7 @@ pub fn Catalog::with_controls(
 ) -> Catalog {
   let instruments = ReadOnlyArray::makei(self.instruments.length(), slot => Instrument::{
     ..self.instruments[slot],
-    controls: controls_of(slot, declared(slot)),
+    controls: declared(slot),
   })
   { ..self, instruments, }
 }

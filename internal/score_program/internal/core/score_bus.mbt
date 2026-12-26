@@ -272,8 +272,7 @@ fn sets_key(w : Image, op : Int32, key : @control.Control) -> Bool {
     return w[keys] == key.encode()
   }
   guard key
-    is (OnsetParam(_, instrument=Some(slot))
-    | FollowParam(_, instrument=Some(slot))) else {
+    is (OnsetParam(_, instrument=slot) | FollowParam(_, instrument=slot)) else {
     return false
   }
   let high = slot >= 32

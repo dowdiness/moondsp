@@ -2,8 +2,223 @@
 pub using @value {type ControlValue}
 
 ///|
-/// A control the engine applies to a voice (ADR-0020 Decision 1). The set is
-/// closed: text names a control only where it enters, in Mini's method names.
+/// Number of instrument-local parameter indices that `Control::encode` can
+/// represent (`0 ..< MAX_PARAM_INDICES`).
+pub const MAX_PARAM_INDICES : Int32 = 1 << 20
+
+///|
+/// An instrument's own declared parameter before it belongs to any sound bank.
+/// Readonly enum: callers can pattern-match on `Onset` / `Follow`, while
+/// construction goes through the range-checked constructors `LocalParam::onset`
+/// and `LocalParam::follow` (`0 <= id < MAX_PARAM_INDICES`).
+#derive(Eq, Debug)
+pub enum LocalParam {
+  /// An onset-only (or shared-body live) instrument parameter index
+  /// (`0 <= id < MAX_PARAM_INDICES`).
+  Onset(Int32)
+  /// A continuously-followed per-voice instrument parameter index
+  /// (`0 <= id < MAX_PARAM_INDICES`).
+  Follow(Int32)
+}
+
+///|
+/// Constructs an onset-only (or shared-body live) instrument parameter, or
+/// `None` if `id` is outside `0 ..< MAX_PARAM_INDICES`.
+pub fn LocalParam::onset(id : Int32) -> LocalParam? {
+  if id >= 0 && id < MAX_PARAM_INDICES {
+    Some(Onset(id))
+  } else {
+    None
+  }
+}
+
+///|
+/// Constructs a continuously-followed per-voice instrument parameter, or
+/// `None` if `id` is outside `0 ..< MAX_PARAM_INDICES`.
+pub fn LocalParam::follow(id : Int32) -> LocalParam? {
+  if id >= 0 && id < MAX_PARAM_INDICES {
+    Some(Follow(id))
+  } else {
+    None
+  }
+}
+
+///|
+/// The name text uses for this instrument-local parameter.
+pub fn LocalParam::name(self : LocalParam) -> String {
+  match self {
+    Onset(id) => "onset_param_\{id}"
+    Follow(id) => "follow_param_\{id}"
+  }
+}
+
+///|
+pub impl Show for LocalParam with fn output(self, logger) {
+  logger.write_string(self.name())
+}
+
+///|
+/// This parameter as a key inside an instrument's own patch.
+pub fn LocalParam::to_patch(self : LocalParam) -> PatchControl {
+  match self {
+    Onset(id) => OnsetParam(id)
+    Follow(id) => FollowParam(id)
+  }
+}
+
+///|
+/// This parameter as instrument number `instrument` has it in a sound bank.
+pub fn LocalParam::in_bank(self : LocalParam, instrument : Int32) -> Control {
+  match self {
+    Onset(id) => OnsetParam(id, instrument~)
+    Follow(id) => FollowParam(id, instrument~)
+  }
+}
+
+///|
+fn local_param_hash(param : LocalParam) -> Int32 {
+  match param {
+    Onset(id) => 1024 + id * 2
+    Follow(id) => 1024 + id * 2 + 1
+  }
+}
+
+///|
+pub impl Hash for LocalParam with fn hash(self) {
+  local_param_hash(self)
+}
+
+///|
+pub impl Hash for LocalParam with fn hash_combine(self, hasher) {
+  hasher.combine_int(Hash::hash(self))
+}
+
+///|
+/// A control bound inside a voice patch before it belongs to any instrument in
+/// a sound bank: one of the 23 built-in universal controls, or an instrument-
+/// local parameter without a bank slot.
+#derive(Eq, Debug)
+pub(all) enum PatchControl {
+  Note
+  Gain
+  Pan
+  ReverbSend
+  DelaySend
+  Duck
+  LowpassCutoff
+  LowpassResonance
+  HighpassCutoff
+  HighpassResonance
+  Attack
+  Decay
+  Sustain
+  Hold
+  Begin
+  End
+  Speed
+  LoopCycles
+  SampleNumber
+  Gate
+  Velocity
+  GateRatio
+  Release
+  /// An instrument's own onset-only (or shared-body live) parameter index.
+  OnsetParam(Int32)
+  /// An instrument's own continuously-followed per-voice parameter index.
+  FollowParam(Int32)
+}
+
+///|
+/// Whether this patch control is an instrument-local parameter rather than one
+/// of the 23 built-in universal controls.
+pub fn PatchControl::is_instrument_param(self : PatchControl) -> Bool {
+  self is (OnsetParam(_) | FollowParam(_))
+}
+
+///|
+/// This patch control as a bank control if it is one of the 23 built-in
+/// universal controls, or `None` for an instrument-local parameter.
+pub fn PatchControl::as_common(self : PatchControl) -> Control? {
+  match self {
+    OnsetParam(_) | FollowParam(_) => None
+    _ => Some(self.in_bank(0))
+  }
+}
+
+///|
+/// The name text uses for this patch control.
+pub fn PatchControl::name(self : PatchControl) -> String {
+  self.in_bank(0).name()
+}
+
+///|
+pub impl Show for PatchControl with fn output(self, logger) {
+  logger.write_string(self.name())
+}
+
+///|
+/// This patch control as instrument number `instrument` has it in a sound bank.
+/// Built-in controls mean the same everywhere.
+pub fn PatchControl::in_bank(
+  self : PatchControl,
+  instrument : Int32,
+) -> Control {
+  match self {
+    Note => Note
+    Gain => Gain
+    Pan => Pan
+    ReverbSend => ReverbSend
+    DelaySend => DelaySend
+    Duck => Duck
+    LowpassCutoff => LowpassCutoff
+    LowpassResonance => LowpassResonance
+    HighpassCutoff => HighpassCutoff
+    HighpassResonance => HighpassResonance
+    Attack => Attack
+    Decay => Decay
+    Sustain => Sustain
+    Hold => Hold
+    Begin => Begin
+    End => End
+    Speed => Speed
+    LoopCycles => LoopCycles
+    SampleNumber => SampleNumber
+    Gate => Gate
+    Velocity => Velocity
+    GateRatio => GateRatio
+    Release => Release
+    OnsetParam(id) => OnsetParam(id, instrument~)
+    FollowParam(id) => FollowParam(id, instrument~)
+  }
+}
+
+///|
+/// Internal hash code for `PatchControl`. Intentionally not exposed as
+/// `encode()` so compiled score bytecode can only ever encode bank-scoped
+/// `Control` keys.
+fn PatchControl::hash_code(self : PatchControl) -> Int32 {
+  match self {
+    OnsetParam(id) => 1024 + id * 2
+    FollowParam(id) => 1024 + id * 2 + 1
+    _ => self.in_bank(0).encode()
+  }
+}
+
+///|
+pub impl Hash for PatchControl with fn hash(self) {
+  self.hash_code()
+}
+
+///|
+pub impl Hash for PatchControl with fn hash_combine(self, hasher) {
+  hasher.combine_int(Hash::hash(self))
+}
+
+///|
+/// A control the engine applies to a voice in a sound bank (ADR-0020 Decision 1,
+/// ADR-0049). The set of built-ins is closed: text names a control only where
+/// it enters, in Mini's method names. Instrument-local parameters always carry
+/// the bank slot number of their owning instrument.
 #derive(Eq, Debug)
 pub(all) enum Control {
   /// MIDI note number. The scheduler sets it from a note's pitch at note-on;
@@ -58,13 +273,12 @@ pub(all) enum Control {
   GateRatio
   /// Seconds.
   Release
-  /// An instrument's own onset-only parameter: its non-negative index there,
-  /// and the number of the instrument. A patch outside a sound bank belongs to
-  /// no instrument yet, so a score cannot address its parameters.
-  OnsetParam(Int32, instrument~ : Int32?)
+  /// An instrument's own onset-only (or shared-body live) parameter: its
+  /// non-negative index and the bank slot number of its owning instrument.
+  OnsetParam(Int32, instrument~ : Int32)
   /// An instrument's own continuously-followed per-voice parameter, identified
   /// as `OnsetParam` is.
-  FollowParam(Int32, instrument~ : Int32?)
+  FollowParam(Int32, instrument~ : Int32)
 }
 
 ///|
@@ -72,18 +286,6 @@ pub(all) enum Control {
 /// the 23 built-in universal controls.
 pub fn Control::is_instrument_param(self : Control) -> Bool {
   self is (OnsetParam(_, ..) | FollowParam(_, ..))
-}
-
-///|
-/// This control as instrument number `instrument` has it, or as a sound that is
-/// no instrument has it. The built-in controls mean the same everywhere and
-/// stay as they are.
-pub fn Control::on_instrument(self : Control, instrument : Int32?) -> Control {
-  match self {
-    OnsetParam(id, ..) => OnsetParam(id, instrument~)
-    FollowParam(id, ..) => FollowParam(id, instrument~)
-    _ => self
-  }
 }
 
 ///|
@@ -129,20 +331,18 @@ pub impl Show for Control with fn output(self, logger) {
 /// ones on the pattern query path.
 
 ///|
-/// More than any sound bank's instruments, and one for no instrument.
+/// More than any sound bank's instruments (`0..60`).
 const INSTRUMENT_POSITIONS : Int32 = 64
 
 ///|
-fn param_position(id : Int32, instrument : Int32?) -> Int32 {
-  let position = match instrument {
-    None => 0
-    Some(number) => number + 1
-  }
-  guard instrument.unwrap_or(0) >= 0 && position < INSTRUMENT_POSITIONS else {
+fn param_position(id : Int32, instrument : Int32) -> Int32 {
+  guard instrument >= 0 && instrument < INSTRUMENT_POSITIONS else {
     abort("instrument number out of range")
   }
-  guard id >= 0 && id < 1 << 20 else { abort("parameter index out of range") }
-  id * INSTRUMENT_POSITIONS + position
+  guard id >= 0 && id < MAX_PARAM_INDICES else {
+    abort("parameter index out of range")
+  }
+  id * INSTRUMENT_POSITIONS + instrument
 }
 
 ///|
@@ -192,34 +392,37 @@ pub impl Hash for Control with fn hash_combine(self, hasher) {
 }
 
 ///|
-/// Every control, in declaration order. `Release` stays the last variant,
-/// so its hash bounds this list (see the test).
-pub fn Control::all() -> FixedArray[Control] {
-  [
-    Note,
-    Gain,
-    Pan,
-    ReverbSend,
-    DelaySend,
-    Duck,
-    LowpassCutoff,
-    LowpassResonance,
-    HighpassCutoff,
-    HighpassResonance,
-    Attack,
-    Decay,
-    Sustain,
-    Hold,
-    Begin,
-    End,
-    Speed,
-    LoopCycles,
-    SampleNumber,
-    Gate,
-    Velocity,
-    GateRatio,
-    Release,
-  ]
+let all_controls : ReadOnlyArray[Control] = [
+  Note,
+  Gain,
+  Pan,
+  ReverbSend,
+  DelaySend,
+  Duck,
+  LowpassCutoff,
+  LowpassResonance,
+  HighpassCutoff,
+  HighpassResonance,
+  Attack,
+  Decay,
+  Sustain,
+  Hold,
+  Begin,
+  End,
+  Speed,
+  LoopCycles,
+  SampleNumber,
+  Gate,
+  Velocity,
+  GateRatio,
+  Release,
+]
+
+///|
+/// Every built-in control, in declaration order. `Release` stays the last
+/// variant, so its hash bounds this list (see the test).
+pub fn Control::all() -> ReadOnlyArray[Control] {
+  all_controls
 }
 
 ///|
