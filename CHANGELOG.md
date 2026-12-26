@@ -11,21 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** Removed `PatternDoc`, `PatternDocError`, `PatternLoweringCache`,
   `ResolvedReference`, `PatternSnapshot`, `SnapshotEvent`, `EventOrigin`,
-  `PatternNodePath`, `PlaybackEntry`, `Controls`, `TimeTransform`, and legacy
-  `Pat` live-edit entry metadata (`Pat::entries`, `Pat::entry_key`,
+  `PatternNodePath`, `PlaybackEntry`, `Controls`, `TimeTransform`,
+  `WithControls`, legacy `Pat[ControlMap]` authoring helpers (`Pat::jux`,
+  `Pat::select_control`, `controls`, `gain`, `pan`, `lowpass`, `highpass`), and
+  legacy `Pat` live-edit entry metadata (`Pat::entries`, `Pat::entry_key`,
   `Pat::material`, `Pat::same_content`, `Pat::has_bounded_period`, and the
   `content?` parameter on `Pat::pure`) from `dowdiness/moondsp/pattern`
   (`pattern/pattern_doc.mbt`, `pattern/composition.mbt`,
   `pattern/playback_pattern.mbt`, `pattern/time_transform.mbt`,
   `pattern/entries.mbt`, and `PatternDoc` compilation paths in
   `pattern/control_bus.mbt`, `pattern/query_cost.mbt`, `pattern/control.mbt`,
-  and `pattern/repeat.mbt`). Score compilation and evaluation live exclusively
-  in `score` (`PatternExpr` / `ScoreProgram` / `ScoreVM`).
+  and `pattern/repeat.mbt`). Renamed `Pat::entry_period` to `Pat::period`.
+  Score compilation and evaluation live exclusively in `score` (`PatternExpr` /
+  `ScoreProgram` / `ScoreVM`).
 - Normalized `ControlSignal::continuous` to accept an optional `period? : Period`
   parameter matching `ControlSignal::once` and `@pattern.continuous`.
-- Made `PatternExpr::fold_memo` / `fold_memo_table` iterative in `score` so
-  deeply chained expressions never overflow the JavaScript call stack during
-  cost analysis.
+- Made `PatternExpr::fold_memo` / `fold_memo_table` and `PatternExpr::cost_shares`
+  iterative in `score` so deeply chained expressions never overflow the
+  JavaScript call stack during cost analysis or blame attribution.
 - Removed `"dowdiness/incr/types"` from `pattern/moon.pkg` and its carve-out
   from `scripts/check-incr-import-boundaries.sh`.
 

@@ -24,7 +24,10 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
     (@pattern.control(@control.Control::Note, 67.0), 1),
   ])
 
-  let melody = @pattern.sequence_weighted(weighted_slots).jux(p => p.rev())
+  let melody = @pattern.sequence_weighted(weighted_slots).merge_values(
+    @pattern.control(@control.Control::Pan, -1.0),
+    (a, b) => a.merge(b),
+  )
   let pulse = @pattern.control(@control.Control::Note, 36.0)
     .euclid(euclid38)
     .degrade_by(deg35, seed=7)
@@ -49,7 +52,13 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
   let selected = @pattern.stack([
     @pattern.control(@control.Control::Note, 48.0),
     @pattern.control(@control.Control::Gain, 0.9),
-  ]).select_control(@control.Control::Note, value=48.0)
+  ]).filter_map(cm => {
+    if cm.get(@control.Control::Note) == Some(48.0) {
+      Some(cm)
+    } else {
+      None
+    }
+  })
   let cont = @pattern.continuous(@control.Control::LowpassCutoff, t => {
     200.0 + t.to_double() * 100.0
   })
@@ -98,13 +107,15 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
 
 ///|
 test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" {
-  // 1. Shared DAG reuse across stack, fast, every, and jux (merge_control_kernel).
+  // 1. Shared DAG reuse across stack, fast, every, and merge_values (merge_at_onset_kernel).
   let fast2 = @pattern.TimeScale(@time.Rational(2L, 1L))
   let every2 = @time.CycleCount(2)
   let shared = @pattern.sequence([
     @pattern.control(@control.Control::Note, 60.0),
     @pattern.control(@control.Control::Note, 64.0),
-  ]).jux(q => q.rev())
+  ]).merge_values(@pattern.control(@control.Control::Pan, 1.0), (a, b) => {
+    a.merge(b)
+  })
   let dag = @pattern.stack([
     shared,
     shared,
@@ -123,13 +134,13 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
     assert_events_eq(buf, dag.query(arc))
   }
 
-  // 2. True re-entrancy into merge_control_kernel (via Pat::from_query).
+  // 2. True re-entrancy into merge_at_onset_kernel (via Pat::from_query).
   let outer_ref : Ref[@pattern.Pat[@pattern.ControlMap]?] = { val: None, }
   let half = @time.Rational(1L, 2L)
   let base_note = @pattern.control(@control.Control::Note, 60.0)
   let recursive_leaf = @pattern.Pat::from_query(arc => {
     let evs = base_note.query(arc)
-    // Re-enter the enclosing `jux` pattern once when querying the full cycle.
+    // Re-enter the enclosing `merge_values` pattern once when querying the full cycle.
     if arc.start == @time.Rational(0L, 1L) && arc.end == @time.Rational(1L, 1L) {
       if outer_ref.val is Some(outer_pat) {
         let nested = outer_pat.query(@time.Span(@time.Rational(0L, 1L), half))
@@ -140,28 +151,18 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
     }
     evs
   })
-  let wrapped = recursive_leaf.jux(q => q)
+  let wrapped = recursive_leaf.merge_values(
+    @pattern.control(@control.Control::Pan, 1.0),
+    (a, b) => a.merge(b),
+  )
   outer_ref.val = Some(wrapped)
   let out : Array[@pattern.Event[@pattern.ControlMap]] = []
   wrapped.query_into(
     @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
     out,
   )
-  // Left + right each emit 1 own event + 2 nested events from the re-entrant query.
-  assert_eq(out.length(), 6)
-  // Both left (pan -1.0) and right (pan 1.0) outer events must preserve their pan values.
-  let mut saw_left = false
-  let mut saw_right = false
-  for ev in out {
-    if ev.part == @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 1L)) {
-      if ev.value.get(@control.Control::Pan) == Some(-1.0) {
-        saw_left = true
-      }
-      if ev.value.get(@control.Control::Pan) == Some(1.0) {
-        saw_right = true
-      }
-    }
-  }
-  assert_true(saw_left)
-  assert_true(saw_right)
+  // 1 own event + 1 nested event from the re-entrant query.
+  assert_eq(out.length(), 2)
+  assert_eq(out[0].value.get(@control.Control::Pan), Some(1.0))
+  assert_eq(out[1].value.get(@control.Control::Pan), Some(1.0))
 }

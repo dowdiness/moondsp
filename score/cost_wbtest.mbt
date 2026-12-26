@@ -90,3 +90,17 @@ test "PatternExpr::query_cost and cost_shares fold single-element Stack in expr,
     )
   }
 }
+
+///|
+test "query_cost and cost_shares handle deep anonymous chains iteratively" {
+  let mut deep = vm_play("bd")
+  for _ in 0..<1500 {
+    deep = PatternExpr(Combine(Reverse(deep)))
+  }
+  let stacked = PatternExpr(Combine(Stack([deep, vm_play("sd")])))
+  let cost = stacked.query_cost(1.0)
+  assert_true(cost.depth > 1500)
+  let shares = stacked.cost_shares(Depth, 1.0)
+  assert_eq(shares.length(), 1)
+  assert_true(shares[0].1 > 1500.0)
+}

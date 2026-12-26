@@ -93,7 +93,7 @@ pub fn[A] Pat::pure(value : A) -> Pat[A] {
 
 ///|
 /// The structural cycle period of this pattern, when known.
-pub fn[A] Pat::entry_period(self : Pat[A]) -> Period? {
+pub fn[A] Pat::period(self : Pat[A]) -> Period? {
   self.period
 }
 

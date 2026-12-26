@@ -50,9 +50,9 @@ streams, situated between text notation and audio-rate scheduling:
 | **Musical Time** | `TimeSpan` (over `@time.Rational`) | `TimeSpan::duration`, `TimeSpan::contains`, `TimeSpan::intersect`, `TimeSpan::shift` |
 | **Clock conversion** | `Placement` | `to_local_time`, `to_parent_time`, `then` |
 | **Core Query & Events** | `Pat[A]`, `Event[A]` | `Pat::pure`, `Pat::silence`, `Pat::from_query`, `Pat::query`, `Event::shift` |
-| **Combinators** | `sequence`, `stack`, `controls`, `+` | `sequence`, `stack`, `controls`, `Pat::select_control` |
-| **Time Transforms** | `Pat[A]` methods | `Pat::fast`, `Pat::slow`, `Pat::rev`, `Pat::euclid`, `Pat::degrade_by`, `every`, `Pat::jux`, `Pat::filter_map` |
-| **Control Helpers** | `ControlMap`, helper functions | `control`, `gain`, `pan`, `lowpass`, `highpass`, `ControlMap::get`, `ControlMap::set`, `ControlMap::merge` |
+| **Combinators** | `sequence`, `stack`, `+` | `sequence`, `sequence_weighted`, `stack` |
+| **Time Transforms** | `Pat[A]` methods | `Pat::fast`, `Pat::slow`, `Pat::rev`, `Pat::iter`, `Pat::late`, `Pat::early`, `Pat::loop_cycle`, `Pat::scramble`, `Pat::ply`, `Pat::euclid`, `Pat::degrade_by`, `every`, `Pat::filter_map` |
+| **Control Helpers** | `ControlMap`, helper functions | `control`, `continuous`, `ControlMap::get`, `ControlMap::set`, `ControlMap::merge` |
 | **Control Traces** | `ControlTrace` | `ControlTrace::placed`, `ControlTrace::value_at`, `ControlTrace::value_before`, `ControlTrace::period` |
 
 A pattern is a query:
@@ -207,12 +207,12 @@ in [`score/`](../score/) using `pattern`'s control-signal algebra (ADR-0019).
 
 ```mbt check
 ///|
-test "controls shapes one event" {
+test "Pat::pure carries a ControlMap on one event" {
   let cycle = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  let events = @pattern.controls(
+  let events = @pattern.Pat::pure(
     @pattern.ControlMap::single(Note, 60.0).set(Pan, -0.5),
   ).query(cycle)
 
@@ -257,13 +257,10 @@ Audio-facing helpers produce `Pat[ControlMap]` values:
 
 - `control` creates any scalar control.
 - `continuous` passes `SignalTime` to a function producing a control value.
-- `gain`, `pan`, `lowpass`, and `highpass` create common control patterns.
 
 The pattern package only carries these values. Which sound an event plays is
 not a control: score events (`@score.ScoreEvent`) carry it beside their
-controls. Operations that touch controls work on any payload that implements
-`WithControls`. A scheduler or host decides how a control maps to a DSP
-parameter.
+controls. A scheduler or host decides how a control maps to a DSP parameter.
 
 ## Continuous signals and control traces
 

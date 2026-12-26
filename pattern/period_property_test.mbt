@@ -164,7 +164,7 @@ test "a pattern's period is how long it takes to repeat, when Int64 holds it" {
   @qc.quick_check_fn(
     fn(ops : Array[Int32]) {
       let tree = period_tree(ops)
-      tree.pat().entry_period().map(p => p.cycles()) ==
+      tree.pat().period().map(p => p.cycles()) ==
       tree.period().bind(p => p.rational())
     },
     max_success=1000,

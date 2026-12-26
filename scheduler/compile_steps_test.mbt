@@ -666,19 +666,22 @@ test "compiled Steps play in lockstep on shared Clock via Track" {
 }
 
 ///|
-test "repeats_every_cycle and compile_steps soundness across jux, every, merge_values, and merge_control" {
+test "repeats_every_cycle and compile_steps soundness across stack, every, merge_values, and merge_control" {
   let two = compile_test_scale(2L, 1L)
 
-  // 1. jux(slow(2)) on a 1/2-cycle pattern has true repeat period 1, so outer slow(2)
-  //    has true period 2 (right channel fires only on even cycles) -> NotOneCycle.
+  // 1. stack([p, p.slow(2)]) on a 1/2-cycle pattern has true repeat period 1, so outer slow(2)
+  //    has true period 2 -> NotOneCycle.
   let half_cycle_ctrl = @pattern.sequence([
     @pattern.Pat::silence(),
     @pattern.Pat::pure(@pattern.ControlMap::empty()),
   ]).fast(two)
-  let jux_slowed = half_cycle_ctrl.jux(p => p.slow(two)).slow(two)
-  assert_false(jux_slowed.repeats_every_cycle())
+  let stacked_slowed = @pattern.stack([
+    half_cycle_ctrl,
+    half_cycle_ctrl.slow(two),
+  ]).slow(two)
+  assert_false(stacked_slowed.repeats_every_cycle())
   assert_eq(
-    compile_steps_err(jux_slowed, steps=2),
+    compile_steps_err(stacked_slowed, steps=2),
     Some(@scheduler.StepCompileError::NotOneCycle),
   )
 

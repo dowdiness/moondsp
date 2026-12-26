@@ -315,19 +315,16 @@ test "rev and sequences repeat after a whole number of cycles" {
       let period = r(sc.num, sc.den)
       // rev and sequence lift fractional periods to whole cycles (lcm(period, 1)).
       let expected_whole = Some(period.lcm(r(1, 1))) catch { _ => None }
-      @debug.assert_eq(
-        p.rev().entry_period().map(x => x.cycles()),
-        expected_whole,
-      )
+      @debug.assert_eq(p.rev().period().map(x => x.cycles()), expected_whole)
       @debug.assert_eq(
         @pattern.sequence([p, @pattern.Pat::pure(2)])
-        .entry_period()
+        .period()
         .map(x => x.cycles()),
         expected_whole,
       )
       @debug.assert_eq(
         @pattern.sequence_weighted(weighted([(p, 2)]))
-        .entry_period()
+        .period()
         .map(x => x.cycles()),
         expected_whole,
       )
@@ -336,7 +333,7 @@ test "rev and sequences repeat after a whole number of cycles" {
         scale(sc.num.to_int64(), (sc.den * 2).to_int64()),
       )
       @debug.assert_eq(
-        @pattern.stack([p, half_p]).entry_period().map(x => x.cycles()),
+        @pattern.stack([p, half_p]).period().map(x => x.cycles()),
         Some(period),
       )
     },
