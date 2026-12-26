@@ -84,7 +84,7 @@ fn top_heaviest(
 /// What an author would call the culprit, if it has a name of its own.
 fn ScoreSources::culprit_source(
   self : ScoreSources,
-  culprit : @pattern.CostCulprit[@score.PatternExpr],
+  culprit : @score.CostCulprit,
   section? : String,
 ) -> BudgetSource? {
   match culprit {

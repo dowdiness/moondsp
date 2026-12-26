@@ -1,8 +1,7 @@
 ///|
-/// What one query of a document's lowered pattern may cost (ADR-0039): an
+/// What one query of a compiled pattern may cost (ADR-0039): an
 /// upper bound on the query calls and returned events it counts, the events
 /// it returns, how deep its calls nest, and how large its exact times grow.
-/// The bound holds for `pat()` and both per-entry playback paths.
 #derive(Debug)
 pub struct QueryCost {
   /// Events one query returns.
@@ -302,19 +301,6 @@ pub fn NodeCost::shifted_if(self : NodeCost, shift : Bool) -> NodeCost {
 }
 
 ///|
-/// Pointwise upper bound of two alternative branches (e.g. `Every`).
-#internal(score_compilation)
-pub fn NodeCost::max_of(self : NodeCost, other : NodeCost) -> NodeCost {
-  {
-    events: self.events.max_of(other.events),
-    work: self.work.max_of(other.work),
-    depth: self.depth.max(other.depth),
-    magnitude: self.magnitude.max(other.magnitude),
-    has_buses: self.has_buses || other.has_buses,
-  }
-}
-
-///|
 /// Combine two stacked members queried over the same arc.
 pub impl Add for NodeCost with fn add(self, other) {
   {
@@ -364,7 +350,7 @@ pub fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
 }
 
 ///|
-/// The cost of evaluating a control-provider document compiled as a `BusSignal`
+/// The cost of evaluating a control provider compiled as a `BusSignal`
 /// at a single rational point (`BusSignal::eval`).
 #internal(score_compilation)
 pub struct SignalCost {
@@ -485,24 +471,13 @@ pub fn NodeCost::per_cycle(self : NodeCost) -> NodeCost {
 }
 
 ///|
-/// Which query-cost dimension to attribute to a sub-document.
+/// Which query-cost dimension to attribute to the parts of a score.
 #derive(Eq, Debug)
 pub(all) enum QueryCostMetric {
   Events
   Work
   Depth
   Magnitude
-}
-
-///|
-/// The dominant contributor to one `QueryCost` dimension of a score:
-/// either a referenced definition (by its reference node ID and optional display
-/// `label`) or a 1-based member index within an attributable `Stack`, with that
-/// stack as its document names it.
-#derive(Eq, Hash, Debug)
-pub(all) enum CostCulprit[S] {
-  Reference(@identity.PatternNodeId, label~ : String?)
-  StackBranch(S, Int32)
 }
 
 ///|
@@ -522,8 +497,15 @@ pub fn NodeCost::metric_value(
 }
 
 ///|
+/// Pointwise upper bound of two alternative branches (e.g. `Every`).
 pub impl BitOr for NodeCost with fn lor(self, other) {
-  self.max_of(other)
+  {
+    events: self.events.max_of(other.events),
+    work: self.work.max_of(other.work),
+    depth: self.depth.max(other.depth),
+    magnitude: self.magnitude.max(other.magnitude),
+    has_buses: self.has_buses || other.has_buses,
+  }
 }
 
 ///|
@@ -826,159 +808,6 @@ pub fn jux_branch_costs(
     base.merged_with(pan),
     raw_changed.shifted_if(shift_changed).merged_with(pan),
   )
-}
-
-///|
-#internal(score_compilation)
-pub struct CostShares[S] {
-  priv entries : ReadOnlyArray[(CostCulprit[S], NodeCost)]
-}
-
-///|
-#internal(score_compilation)
-pub fn[S] CostShares::empty() -> CostShares[S] {
-  { entries: [], }
-}
-
-///|
-#internal(score_compilation)
-pub fn[S] CostShares::single(
-  culprit : CostCulprit[S],
-  cost : NodeCost,
-) -> CostShares[S] {
-  { entries: [(culprit, cost)], }
-}
-
-///|
-#internal(score_compilation)
-pub fn[S] CostShares::is_empty(self : CostShares[S]) -> Bool {
-  self.entries.is_empty()
-}
-
-///|
-#internal(score_compilation)
-pub fn[S] CostShares::entries(
-  self : CostShares[S],
-) -> ReadOnlyArray[(CostCulprit[S], NodeCost)] {
-  self.entries
-}
-
-///|
-#internal(score_compilation)
-pub fn[S] CostShares::map_costs(
-  self : CostShares[S],
-  f : (NodeCost) -> NodeCost,
-) -> CostShares[S] {
-  {
-    entries: ReadOnlyArray::from_array(
-      [
-        for (culprit, cost) in self.entries => (culprit, f(cost))
-      ],
-    ),
-  }
-}
-
-///|
-#internal(score_compilation)
-pub fn[S] CostShares::layers(
-  self : CostShares[S],
-  count : Int32,
-) -> CostShares[S] {
-  self.map_costs(c => c.layers(count))
-}
-
-///|
-#internal(score_compilation)
-pub fn[S] CostShares::has_named_reference(self : CostShares[S]) -> Bool {
-  self.entries.iter().any(item => item.0 is Reference(_, ..))
-}
-
-///|
-#internal(score_compilation)
-pub fn[S : Eq + Hash] CostShares::merge(
-  entries : Array[(CostCulprit[S], NodeCost)],
-) -> CostShares[S] {
-  let merged : Map[CostCulprit[S], NodeCost] = Map([])
-  for (culprit, cost) in entries {
-    merged.update(culprit, prev => {
-      match prev {
-        Some(existing) => Some(existing + cost)
-        None => Some(cost)
-      }
-    })
-  }
-  {
-    entries: ReadOnlyArray::from_array(
-      [
-        for culprit, cost in merged => (culprit, cost)
-      ],
-    ),
-  }
-}
-
-///|
-#internal(score_compilation)
-pub fn[S : Eq + Hash] CostShares::max_of(
-  self : CostShares[S],
-  other : CostShares[S],
-) -> CostShares[S] {
-  let merged : Map[CostCulprit[S], NodeCost] = Map([])
-  for (culprit, cost) in self.entries {
-    merged[culprit] = cost
-  }
-  for (culprit, cost) in other.entries {
-    merged.update(culprit, prev => {
-      match prev {
-        Some(existing) => Some(existing | cost)
-        None => Some(cost)
-      }
-    })
-  }
-  {
-    entries: ReadOnlyArray::from_array(
-      [
-        for culprit, cost in merged => (culprit, cost)
-      ],
-    ),
-  }
-}
-
-///|
-/// Reattribute anonymous `StackBranch` shares to `parent` while preserving
-/// named `Reference` shares, so sibling stacks never collide on branch indices.
-#internal(score_compilation)
-pub fn[S : Eq + Hash] CostShares::reattribute_anonymous(
-  self : CostShares[S],
-  parent : CostCulprit[S],
-) -> CostShares[S] {
-  let entries : Array[(CostCulprit[S], NodeCost)] = [
-    for (culprit, cost) in self.entries => {
-      match culprit {
-        Reference(_, ..) => (culprit, cost)
-        StackBranch(_, _) => (parent, cost)
-      }
-    }
-  ]
-  CostShares::merge(entries)
-}
-
-///|
-#internal(score_compilation)
-pub fn[S] CostShares::evaluate(
-  self : CostShares[S],
-  metric : QueryCostMetric,
-  width : Double,
-  from_cycle_start : Bool,
-) -> ReadOnlyArray[(CostCulprit[S], Double)] {
-  let out : Array[(CostCulprit[S], Double)] = []
-  for (culprit, cost) in self.entries {
-    // Wrap root cost in `.layers(1)` for the top-level query dispatch layer.
-    let value = cost.layers(1).metric_value(metric, width, from_cycle_start)
-    if value > 0.0 {
-      out.push((culprit, value))
-    }
-  }
-  ReadOnlyArray::from_array(out)
 }
 
 ///|

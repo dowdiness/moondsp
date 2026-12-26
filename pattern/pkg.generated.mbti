@@ -180,27 +180,6 @@ pub fn ControlTrace::tail_period(Self) -> Period?
 pub fn ControlTrace::value_at(Self, @time.Rational) -> @value.ControlValue raise QueryError
 pub fn ControlTrace::value_before(Self, @time.Rational) -> @value.ControlValue raise QueryError
 
-#derive(Eq, Hash, @debug.Debug)
-pub(all) enum CostCulprit[S] {
-  Reference(@identity.PatternNodeId, label~ : String?)
-  StackBranch(S, Int32)
-}
-
-pub struct CostShares[S] {
-  // private fields
-}
-pub fn[S] CostShares::empty() -> Self[S]
-pub fn[S] CostShares::entries(Self[S]) -> ReadOnlyArray[(CostCulprit[S], NodeCost)]
-pub fn[S] CostShares::evaluate(Self[S], QueryCostMetric, Double, Bool) -> ReadOnlyArray[(CostCulprit[S], Double)]
-pub fn[S] CostShares::has_named_reference(Self[S]) -> Bool
-pub fn[S] CostShares::is_empty(Self[S]) -> Bool
-pub fn[S] CostShares::layers(Self[S], Int32) -> Self[S]
-pub fn[S] CostShares::map_costs(Self[S], (NodeCost) -> NodeCost) -> Self[S]
-pub fn[S : Eq + Hash] CostShares::max_of(Self[S], Self[S]) -> Self[S]
-pub fn[S : Eq + Hash] CostShares::merge(Array[(CostCulprit[S], NodeCost)]) -> Self[S]
-pub fn[S : Eq + Hash] CostShares::reattribute_anonymous(Self[S], CostCulprit[S]) -> Self[S]
-pub fn[S] CostShares::single(CostCulprit[S], NodeCost) -> Self[S]
-
 #derive(@debug.Debug)
 pub struct Event[A] {
   whole : @time.Span?
@@ -221,7 +200,6 @@ pub fn NodeCost::euclid(Self, @rhythm.Rhythm) -> Self
 pub fn NodeCost::has_buses(Self) -> Bool
 pub fn NodeCost::layers(Self, Int32) -> Self
 pub fn NodeCost::looped(Self, @time.CycleLoop) -> Self
-pub fn NodeCost::max_of(Self, Self) -> Self
 pub fn NodeCost::merged_at_onset(Self, Self) -> Self
 pub fn NodeCost::merged_control(Self, SignalCost) -> Self
 pub fn NodeCost::merged_with(Self, Self) -> Self
