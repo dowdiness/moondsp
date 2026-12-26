@@ -45,7 +45,7 @@ fn problem_json(problem : @mini.SourceProblem) -> Json {
   let message = Json(problem.message())
   match problem {
     Mistake(at, _) => { "kind": "mistake", "at": Json(at), "message": message }
-    OverLimit(_) => { "kind": "over-limit", "message": message }
+    OverLimit(_) => { "kind": "over-limit", "message": Json("\{problem}") }
     Internal(_) => { "kind": "internal", "message": message }
   }
 }

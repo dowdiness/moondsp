@@ -209,6 +209,7 @@ pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @sound.Catalog
 pub fn[S : Source] Player::compile(Self, S) -> Cue raise CompileError
+pub fn[S : Source] Player::compile_measured(Self, S) -> (Cue, Array[@mini.Spending]) raise CompileError
 pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @transport.Tempo, @time.Rational) -> Cue raise CompileError
 pub fn Player::control(Self, instrument~ : StringView, name~ : StringView) -> InstrumentControlHandle raise ControlLookupError
 pub fn Player::cycle_position(Self) -> Double

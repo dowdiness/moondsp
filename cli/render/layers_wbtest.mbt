@@ -57,14 +57,14 @@ test "a score may have any number of layers" {
     layers=true,
   )
   assert_eq(render.layers.length(), count)
-  let unit = render.layers[0].level.peak / 0.1
+  let unit = render.layers[0].whole.peak / 0.1
   assert_true(unit > 0.01)
   for i, layer in render.layers {
-    assert_eq(layer.name(), "v\{i}")
-    assert_eq(layer.level.onsets, 1)
-    assert_eq(layer.sections[i].onsets, 1)
+    assert_eq(layer.name, "v\{i}")
+    assert_eq(layer.whole.onsets, 1)
+    assert_eq(layer.sections[i].unwrap().onsets, 1)
     let gain = (i + 10).to_double() / 100.0
-    assert_true((layer.level.peak / (unit * gain) - 1.0).abs() < 1.0e-5)
+    assert_true((layer.whole.peak / (unit * gain) - 1.0).abs() < 1.0e-5)
   }
 }
 
@@ -74,9 +74,9 @@ test "sounds outside every let are warned about like any layer" {
     "let hat = s(\"hh\"); song(section(\"a\", 1, stack(hat, s(\"bd\").gain(0))), part(\"p\", \"a\"))",
     layers=true,
   )
-  assert_eq(render.layers.map(Layer::name), ["hat", "(rest)"])
+  assert_eq(render.layers.map(layer => layer.name), ["hat", "(rest)"])
   assert_eq(silent_warnings(render), [
-    "warning: layer '(rest)' is silent in part 'p' (section 'a', repeat 1, 0.000 s)",
+    "Warning: (rest) makes no sound in part p",
   ])
 }
 
@@ -86,11 +86,11 @@ test "a layer is silent below -75 dBFS, however quiet the rest of the score" {
     rendered("let kick = s(\"bd\").gain(\{gain}); kick", cycles=1, layers=true)
   }
   let quiet = with_gain("0.0001")
-  let peak = dbfs(quiet.layers[0].level.peak * 1000.0).unwrap() - 60.0
+  let peak = dbfs(quiet.layers[0].whole.peak * 1000.0).unwrap() - 60.0
   assert_true(peak < -80.0)
-  assert_eq(silent_warnings(quiet), ["warning: layer 'kick' is silent"])
+  assert_eq(silent_warnings(quiet), ["Warning at 1:5: kick makes no sound"])
   let soft = with_gain("0.001")
-  assert_true(dbfs(soft.layers[0].level.peak).unwrap() > INAUDIBLE_DBFS)
+  assert_true(dbfs(soft.layers[0].whole.peak).unwrap() > INAUDIBLE_DBFS)
   assert_true(silent_warnings(soft).is_empty())
 }
 
@@ -107,8 +107,8 @@ test "a note is heard for as long as it sounds, past the part that started it" {
   )
   let swell = render.layers[0]
   let audible = @math.pow(10.0, INAUDIBLE_DBFS / 20.0)
-  assert_true(swell.sections[0].peak < audible)
-  assert_true(swell.sections[1].peak > audible)
+  assert_true(swell.sections[0].unwrap().peak < audible)
+  assert_true(swell.whole.peak > audible)
   assert_eq(silent_warnings(render), [])
 }
 
@@ -126,11 +126,11 @@ test "layer levels include ducking, but not the reverb, the delay or the master"
   let (wet, wet_mix) = bass(
     "master(0.8); ", ".room(0.9).delay(0.8)", "s(\"~\")",
   )
-  assert_eq(wet.level, dry.level)
+  assert_eq(wet.whole, dry.whole)
   assert_eq(wet.brightness, dry.brightness)
   assert_true((wet_mix.rms / dry_mix.rms - 1.0).abs() > 0.01)
   let (ducked, _) = bass("", ".duck(1)", "s(\"bd*4\")")
-  assert_true(ducked.level.rms < dry.level.rms * 0.95)
+  assert_true(ducked.whole.rms < dry.whole.rms * 0.95)
 }
 
 ///|
@@ -151,21 +151,13 @@ test "sends are weighted by the energy of the notes, and absent without any" {
   let muted = render.layers[1]
   assert_true(muted.room is None && muted.delay is None)
   let row = render
-    .to_lines(path="test.mini", wav=None)
+    .to_lines()
     .iter()
-    .find_first(line => line.has_prefix("muted"))
+    .find_first(line => line.contains("  muted "))
     .unwrap()
   assert_eq(row.split(" ").filter(cell => cell != "").collect(), [
-    "muted", "-", "0.3", "-", "-", "-",
+    "3", "muted", "silent", "-", "0.3", "-", "-",
   ])
-  assert_true(
-    render.to_json(path="test.mini", wav=None)
-    is {
-      "schema": Number(2.0, ..),
-      "layers": [_, { "before_mix": { "room": Null, "delay": Null, .. }, .. }],
-      ..
-    },
-  )
 }
 
 ///|
@@ -189,11 +181,11 @@ test "a let inside itself twice, or stolen from, counts only its own notes" {
   }
   for channel in [0, 1] {
     let alone = Stats::analyze(side(channel)[:], onsets=0).level
-    let level = render.layers[channel].level
+    let level = render.layers[channel].whole
     assert_true((level.rms - alone.rms).abs() < 1.0e-6)
     assert_true((level.peak - alone.peak).abs() < 1.0e-6)
   }
-  assert_eq(render.layers.map(layer => layer.level.onsets), [128, 60, 188])
+  assert_eq(render.layers.map(layer => layer.whole.onsets), [128, 60, 188])
 }
 
 ///|
@@ -208,12 +200,12 @@ test "a stopped performance counts nothing more" {
   assert_true(performance.next_block())
   let layer = performance.meter.layers[0]
   performance.stop()
-  let (onsets, energy) = (performance.onsets.total, layer.energy)
+  let (onsets, energy) = (performance.onsets.total(), layer.energy)
   assert_true(onsets > 0 && energy > 0.0)
   for _ in 0..<20 {
     assert_true(job.player.process() is None)
   }
-  assert_eq(performance.onsets.total, onsets)
-  assert_eq(layer.onsets.total, onsets)
+  assert_eq(performance.onsets.total(), onsets)
+  assert_eq(layer.onsets.total(), onsets)
   assert_eq(layer.energy, energy)
 }

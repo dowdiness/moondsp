@@ -29,6 +29,8 @@ priv struct Parser {
   bindings : Map[String, MiniDefinition[AuthoringValue]]
   planner : ScorePlanner
   expressions : Array[ResolvedMiniExpr]
+  /// The code of each chord progression, with its voicing methods.
+  harmonies : Map[ExprId, MiniSpan]
   construction : Construction
   warnings : Array[SourceWarning]
   recognition : RecognitionState?
@@ -49,6 +51,7 @@ fn Parser::Parser(
     bindings: Map([]),
     planner: { plans: 0, evaluations: 0, },
     expressions: [],
+    harmonies: Map([]),
     construction: { roots: [], },
     warnings: [],
     recognition,

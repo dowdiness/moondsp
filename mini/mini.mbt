@@ -27,13 +27,17 @@ pub fn parse(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> @score.Pattern raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
+  check_length(input)
   let p = Parser(input, catalog~)
   p.parse_bindings()
   let root = p.resolve_layers()
   let live = reachable_expressions(p.expressions, Pattern(root))
-  let (nodes, _) = lower_to_pattern_expr(p.expressions, live)
-  let expr = nodes[root.0]
-  check_expr_compilable(expr)
+  let graph = build_pattern_expr_graph(p.expressions[:], live)
+  let expr = graph.nodes[root.0]
+  check_expr_compilable(
+    expr,
+    Mini(MiniSources(catalog, None, p, graph, Pattern(root), [])),
+  )
   p.construction.require_compilable()
   @score.Pattern::from_expr(expr)
 }

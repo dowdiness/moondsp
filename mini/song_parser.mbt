@@ -56,7 +56,7 @@ pub fn parse_song(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> @song.Song[@score.Pattern] raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
+  check_length(input)
   let p = Parser(input, catalog~)
   let header = p.parse_header()
   match (header.delay, header.master) {
@@ -73,17 +73,17 @@ pub fn parse_song(
       at, "remove .repeat() and call song.repeat() on the parsed song",
     )
   }
-  let live = reachable_expressions(
-    p.expressions,
-    Arrangement(parsed.song, false),
-  )
-  let (nodes, _) = lower_to_pattern_expr(p.expressions, live)
+  let body = PlayBody::Arrangement(parsed.song, false)
+  let live = reachable_expressions(p.expressions, body)
+  let graph = build_pattern_expr_graph(p.expressions[:], live)
+  let nodes = graph.nodes
+  let sources = Mini(MiniSources(catalog, None, p, graph, body, parsed.outline))
   let checked : Set[@score.PatternExpr] = Set([])
   for occurrence in parsed.song.occurrences() {
     for layer in occurrence.section().layers() {
       let expr = nodes[layer.content().0]
       if !checked.contains(expr) {
-        check_expr_compilable(expr)
+        check_expr_compilable(expr, sources)
         checked.insert(expr)
       }
     }

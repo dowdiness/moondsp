@@ -18,7 +18,8 @@ test "in-range gain, pan, and other controls produce no warnings" {
     assert_eq(draft.state().diagnostic(), None, msg=source)
     assert_eq(draft.warnings(), [], msg=source)
     assert_eq(draft.state().warnings(), [], msg=source)
-    guard draft.check_playback_within(check_window()) is Ok(playable) else {
+    guard draft.check_playback_within(check_window())
+      is Ok({ info: playable, .. }) else {
       fail("expected playable: \{source}")
     }
     assert_eq(playable.warnings(), [], msg=source)
@@ -50,7 +51,8 @@ test "out-of-range scalar gain and pan produce positioned warnings and stay acce
     assert_eq(warnings[0].at(), expected_at, msg=source)
     assert_eq(warnings[0].message(), expected_msg, msg=source)
     assert_eq(draft.state().warnings(), warnings, msg=source)
-    guard draft.check_playback_within(check_window()) is Ok(playable) else {
+    guard draft.check_playback_within(check_window())
+      is Ok({ info: playable, .. }) else {
       fail("expected accepted score: \{source}")
     }
     assert_eq(playable.warnings(), warnings, msg=source)

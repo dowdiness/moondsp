@@ -103,6 +103,8 @@ priv struct LoweredGraph {
   frame_spans : Map[@score.PatternExpr, MiniSpan]
   ref_spans : Map[@score.PatternExpr, MiniSpan]
   signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)]
+  /// The expression that each stack of patterns is written as.
+  stacks : Map[@score.PatternExpr, ExprId]
 }
 
 ///|
@@ -146,6 +148,7 @@ fn build_pattern_expr_graph(
   let frame_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let ref_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)] = Map([])
+  let stacks : Map[@score.PatternExpr, ExprId] = Map([])
 
   fn record_leaf(
     expr : @score.PatternExpr,
@@ -216,8 +219,8 @@ fn build_pattern_expr_graph(
       }
       Stack([]) => @score.PatternExpr(Combine(Silence))
       Stack([only]) => lower(only, delta)
-      Stack(children) =>
-        @score.PatternExpr(
+      Stack(children) => {
+        let node = @score.PatternExpr(
           Combine(
             Stack(
               ReadOnlyArray::from_array(
@@ -226,6 +229,9 @@ fn build_pattern_expr_graph(
             ),
           ),
         )
+        stacks[node] = id
+        node
+      }
       Reference(name, definition) => {
         let site = ref_ids.get_or_init(id, () => {
           binding_node_id(binding_counters, name)
@@ -346,6 +352,7 @@ fn build_pattern_expr_graph(
     frame_spans,
     ref_spans,
     signal_spans,
+    stacks,
   }
 }
 
@@ -394,23 +401,6 @@ fn LoweredGraph::attach_origins(
 }
 
 ///|
-/// Lower resolved Mini expressions directly into the unified `@score.PatternExpr`
-/// DAG, optionally populating `@score.SourceAnchors` with exact source atoms,
-/// literal frames, signal origins, and reference bindings.
-fn lower_to_pattern_expr(
-  expressions : Array[ResolvedMiniExpr],
-  live : FixedArray[Bool],
-  origins? : ScoreOrigins,
-) -> (Map[Int32, @score.PatternExpr], @score.SourceAnchors?) raise SourceProblem {
-  let graph = build_pattern_expr_graph(expressions, live)
-  let anchors = match origins {
-    None => None
-    Some(o) => Some(graph.attach_origins(o))
-  }
-  (graph.nodes, anchors)
-}
-
-///|
 fn[L] validate_pattern_tree(
   tree : @score.PatternTree[L],
   validate_leaf : (L) -> Unit raise SourceProblem,
@@ -420,7 +410,7 @@ fn[L] validate_pattern_tree(
   guard depth <= PATTERN_EXPR_MAX_DEPTH else { raise OverLimit(Nesting(0)) }
   visits.val = add_visits(visits.val, 1)
   guard visits.val <= CONSTRUCTION_LIMIT else {
-    raise OverLimit(ConstructionWork(0))
+    raise OverLimit(Exhausted(Construction, 0))
   }
   match tree {
     Leaf(leaf) => validate_leaf(leaf)
@@ -489,7 +479,7 @@ fn validate_pattern_expr(
   guard depth <= PATTERN_EXPR_MAX_DEPTH else { raise OverLimit(Nesting(0)) }
   visits.val = add_visits(visits.val, 1)
   guard visits.val <= CONSTRUCTION_LIMIT else {
-    raise OverLimit(ConstructionWork(0))
+    raise OverLimit(Exhausted(Construction, 0))
   }
   fn visit_child(child : @score.PatternExpr) -> Unit raise SourceProblem {
     validate_pattern_expr(child, catalog, visits, depth + 1)
@@ -675,7 +665,7 @@ fn ScoreWriter::write_pattern_structure(
   match structure {
     Silence => self.write_shared_silence(memo, at)
     Sequence(children) => self.emit(Sequence(children.iter().collect()), at)
-    Stack(children) => self.emit(Stack(children.iter().collect()), at)
+    Stack(children) => self.emit(Stack(children.iter().collect(), None), at)
     Weighted(slots) => self.emit(Weighted(slots), at)
     Reverse(child) => self.emit(Rev(child), at)
     Fast(child, scale) => self.emit(Fast(child, scale), at)
@@ -739,6 +729,11 @@ fn ScoreWriter::write_pattern_expr(
   }
   let raw = match expr.kind {
     Combine(Silence) => self.write_shared_silence(memo, at)
+    Combine(Stack(children)) => {
+      let written_as = text.bind(ctx => ctx.graph.stacks.get(expr))
+      let nodes = children.iter().collect().map(write_child)
+      self.emit(Stack(nodes, written_as), at)
+    }
     Combine(structure) =>
       self.write_pattern_structure(structure.map(write_child), memo, at)
     Reference(id, target, ..) =>
@@ -879,6 +874,7 @@ fn ScoreWriter::write_composed(
                 layers.map(layer => {
                   self.write_pattern_expr(layer.content(), memo)
                 }),
+                None,
               ),
               0,
             )

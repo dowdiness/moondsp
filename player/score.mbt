@@ -126,11 +126,20 @@ pub fn[S : Source] Player::compile(
   self : Player,
   source : S,
 ) -> Cue raise CompileError {
+  self.compile_measured(source).0
+}
+
+///|
+/// The same, with what the score spends of the budgets that compiling decides.
+pub fn[S : Source] Player::compile_measured(
+  self : Player,
+  source : S,
+) -> (Cue, Array[@mini.Spending]) raise CompileError {
   let prepared = S::prepare(source, self.catalog())
-  let (proposal, compiled) = @local.compile(self.scheduler, prepared) catch {
+  let (proposal, compiled, spendings) = @local.compile(self.scheduler, prepared) catch {
     e => raise Source(e)
   }
-  self.bind_score(proposal, compiled)
+  (self.bind_score(proposal, compiled), spendings)
 }
 
 ///|
@@ -145,7 +154,7 @@ pub fn Player::compile_prepared_for_export(
   until : @time.Rational,
 ) -> Cue raise CompileError {
   let window = self.export_window(tempo)
-  let (proposal, compiled) = @local.compile_for_export(
+  let (proposal, compiled, _) = @local.compile_for_export(
     self.scheduler,
     prepared,
     window,

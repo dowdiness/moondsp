@@ -23,7 +23,7 @@ test "layout stores bus values, exact spans and source order separately from the
     let tracked = input.resolve()
     let playable = Draft(text)
       .check_playback_within(calibrated_window())
-      .unwrap()
+      .unwrap().info
     let words = FixedArray::make(256, -1)
     let writer : ScoreWriter = { words, used: 0, }
     writer.write_layout(tracked)
@@ -107,7 +107,7 @@ test "layout capacity charges one shared section and exactly one row per occurre
         let writer : ScoreWriter = { words, used: 0, }
         let result = Ok(writer.write_layout(tracked)) catch { e => Err(e) }
         if delta < 0 {
-          guard result is Err(OverLimit(ScoreCapacity(at))) &&
+          guard result is Err(OverLimit(Exhausted(CompiledSize, at))) &&
             at == prefix.length() else {
             return false
           }

@@ -1,5 +1,6 @@
 ///|
-const DRAFT_SOURCE_LIMIT : Int32 = 8192
+/// The longest text that is read, in UTF-16 code units.
+const MAX_SOURCE_LENGTH : Int32 = 8192
 
 ///|
 const DRAFT_IDENTITY_MAX : Int64 = 9007199254740991L
@@ -537,7 +538,7 @@ fn ParsedSource::compile_program(
   let anchors = self.anchors
   match self.body() {
     Pattern(expr) => {
-      check_expr_compilable(expr, anchors?)
+      check_expr_compilable(expr, self.info.sources, anchors?)
       self.construction.require_compilable()
       @score.ScoreProgram::compile_expr(expr, anchors?) catch {
         error => raise OverLimit(VmBudget(error))
@@ -546,7 +547,7 @@ fn ParsedSource::compile_program(
     Arrangement(song, repeat) => {
       for occurrence in song.occurrences() {
         for layer in occurrence.section().layers() {
-          check_expr_compilable(layer.content(), anchors?)
+          check_expr_compilable(layer.content(), self.info.sources, anchors?)
         }
       }
       self.construction.require_compilable()
@@ -611,8 +612,8 @@ priv enum DraftVerdict {
   Unparsable(DraftDiagnostic)
   /// It parses, but the player cannot afford it.
   TooCostly(ParsedSource, DraftDiagnostic)
-  /// It parses and the player can afford it.
-  Affordable(ParsedSource)
+  /// It parses and the player can afford what it spends.
+  Affordable(ParsedSource, Array[Spending])
 }
 
 ///|
@@ -621,7 +622,7 @@ fn DraftAnalysis::diagnostic(self : DraftAnalysis) -> DraftDiagnostic? {
     Unchecked(Unparsable(diagnostic))
     | Checked(_, Unparsable(diagnostic))
     | Checked(_, TooCostly(_, diagnostic)) => Some(diagnostic)
-    Unchecked(Parsed(_)) | Checked(_, Affordable(_)) => None
+    Unchecked(Parsed(_)) | Checked(_, Affordable(_, _)) => None
   }
 }
 
@@ -639,7 +640,7 @@ fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
   match self {
     Unchecked(parse) => parse
     Checked(_, Unparsable(diagnostic)) => Unparsable(diagnostic)
-    Checked(_, TooCostly(source, _)) | Checked(_, Affordable(source)) =>
+    Checked(_, TooCostly(source, _)) | Checked(_, Affordable(source, _)) =>
       Parsed(source)
   }
 }
@@ -649,7 +650,7 @@ fn draft_recognize(
   input : String,
   catalog : @sound.Catalog,
 ) -> SourceRecognition? {
-  if input.length() > DRAFT_SOURCE_LIMIT {
+  if input.length() > MAX_SOURCE_LENGTH {
     None
   } else {
     Some(recognize_mini_source(input, catalog~))
@@ -717,7 +718,7 @@ fn draft_verdict(
       try source.admit(window) catch {
         problem => TooCostly(source, DraftDiagnostic(at, problem))
       } noraise {
-        _ => Affordable(source)
+        spendings => Affordable(source, spendings)
       }
   }
 }
@@ -780,18 +781,33 @@ pub fn Draft::warnings(self : Draft) -> Array[SourceWarning] {
 }
 
 ///|
+/// A score that a player can afford, as far as its text decides.
+pub struct Playable {
+  info : ScoreInfo
+  /// What the text spends of the budgets that decided it.
+  spendings : Array[Spending]
+}
+
+///|
 /// Check the document's costs and entry periods for this query window.
 /// Future edits keep that window. Only compiling for a concrete player
 /// can verify its exact phase grid and voice bindings.
 pub fn Draft::check_playback_within(
   self : Draft,
   window : @pattern.QueryWindow,
-) -> Result[ScoreInfo, DraftDiagnostic] {
+) -> Result[Playable, DraftDiagnostic] {
   let verdict = draft_verdict(self.analysis.parse(), self.at, window)
   self.analysis = Checked(window, verdict)
   match verdict {
     Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
-    Affordable(source) => Ok(source.info)
+    Affordable(source, spendings) =>
+      Ok({
+        info: source.info,
+        spendings: [
+          Spending::counted(TextLength, self.input.length(), MAX_SOURCE_LENGTH),
+          ..spendings,
+        ],
+      })
   }
 }
 

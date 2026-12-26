@@ -295,26 +295,6 @@ pub(all) enum PatternExprKind {
 }
 
 ///|
-fn PatternExprKind::each_child(
-  self : PatternExprKind,
-  visit : (PatternExpr) -> Unit,
-) -> Unit {
-  match self {
-    Play(_) | Chord(_, _) => ()
-    Combine(structure) => structure.each_child(visit)
-    Reference(_, child, ..)
-    | Instruments(child, _)
-    | Slice(child, _, _)
-    | SetControl(child, _, _)
-    | ModulateControl(child, _, _) => visit(child)
-    Jux(base, changed) => {
-      visit(base)
-      visit(changed)
-    }
-  }
-}
-
-///|
 let next_pattern_expr_hash_seed : Ref[Int32] = Ref(0)
 
 ///|
@@ -341,6 +321,28 @@ pub struct PatternExpr {
 #internal(score_compilation)
 pub fn PatternExpr::PatternExpr(kind : PatternExprKind) -> PatternExpr {
   { kind, hash_seed: next_hash_seed(), }
+}
+
+///|
+/// Visit the patterns that this one plays, in the order they are written.
+#internal(score_compilation)
+pub fn PatternExpr::each_child(
+  self : PatternExpr,
+  visit : (PatternExpr) -> Unit,
+) -> Unit {
+  match self.kind {
+    Play(_) | Chord(_, _) => ()
+    Combine(structure) => structure.each_child(visit)
+    Jux(base, changed) => {
+      visit(base)
+      visit(changed)
+    }
+    Reference(_, child, ..)
+    | Instruments(child, _)
+    | Slice(child, _, _)
+    | SetControl(child, _, _)
+    | ModulateControl(child, _, _) => visit(child)
+  }
 }
 
 ///|

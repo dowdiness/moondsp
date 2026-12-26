@@ -66,7 +66,7 @@ fn Instruction::heard(self : Instruction) -> Heard {
       { instruments: InstrumentSet::of(sound), coverage: Continuous, }
     Number(_, _) | SliceIndex(_, _, _) | Signal(_, _, _) =>
       { instruments: no_instrument, coverage: Continuous, }
-    Stack(nodes) => all(nodes, Coverage::together)
+    Stack(nodes, _) => all(nodes, Coverage::together)
     Jux(base, changed) => all([base, changed], Coverage::together)
     Sequence(nodes) => all(nodes, Coverage::in_turn)
     Weighted(slots) => all(slots.members(), Coverage::in_turn)

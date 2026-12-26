@@ -181,7 +181,9 @@ test "a control pattern's steps move even when each stays the same" {
 ///|
 test "a score tells the repeat of its pattern, and leaves a song to its layout" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
-  let info = text => @mini.Draft(text).check_playback_within(window).unwrap()
+  let info = text => {
+    @mini.Draft(text).check_playback_within(window).unwrap().info
+  }
   let fade = "s(\"bd*4\").slow(3).fadeIn(4)"
   assert_eq(info(fade).repeat(), Some(@mini.parse(fade).expr().repeat()))
   assert_true(

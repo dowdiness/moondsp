@@ -218,25 +218,25 @@ pub fn Controls::value(Self, @control.Control) -> @value.ControlValue
 pub fn Controls::values(Self) -> ControlMap
 
 #derive(Eq, Hash, @debug.Debug)
-pub(all) enum CostCulprit {
+pub(all) enum CostCulprit[S] {
   Reference(@identity.PatternNodeId, label~ : String?)
-  StackBranch(@identity.PatternNodeId, Int32)
+  StackBranch(S, Int32)
 }
 
-pub struct CostShares {
+pub struct CostShares[S] {
   // private fields
 }
-pub fn CostShares::empty() -> Self
-pub fn CostShares::entries(Self) -> ReadOnlyArray[(CostCulprit, NodeCost)]
-pub fn CostShares::evaluate(Self, QueryCostMetric, Double, Bool) -> ReadOnlyArray[(CostCulprit, Double)]
-pub fn CostShares::has_named_reference(Self) -> Bool
-pub fn CostShares::is_empty(Self) -> Bool
-pub fn CostShares::layers(Self, Int32) -> Self
-pub fn CostShares::map_costs(Self, (NodeCost) -> NodeCost) -> Self
-pub fn CostShares::max_of(Self, Self) -> Self
-pub fn CostShares::merge(Array[(CostCulprit, NodeCost)]) -> Self
-pub fn CostShares::reattribute_anonymous(Self, CostCulprit) -> Self
-pub fn CostShares::single(CostCulprit, NodeCost) -> Self
+pub fn[S] CostShares::empty() -> Self[S]
+pub fn[S] CostShares::entries(Self[S]) -> ReadOnlyArray[(CostCulprit[S], NodeCost)]
+pub fn[S] CostShares::evaluate(Self[S], QueryCostMetric, Double, Bool) -> ReadOnlyArray[(CostCulprit[S], Double)]
+pub fn[S] CostShares::has_named_reference(Self[S]) -> Bool
+pub fn[S] CostShares::is_empty(Self[S]) -> Bool
+pub fn[S] CostShares::layers(Self[S], Int32) -> Self[S]
+pub fn[S] CostShares::map_costs(Self[S], (NodeCost) -> NodeCost) -> Self[S]
+pub fn[S : Eq + Hash] CostShares::max_of(Self[S], Self[S]) -> Self[S]
+pub fn[S : Eq + Hash] CostShares::merge(Array[(CostCulprit[S], NodeCost)]) -> Self[S]
+pub fn[S : Eq + Hash] CostShares::reattribute_anonymous(Self[S], CostCulprit[S]) -> Self[S]
+pub fn[S] CostShares::single(CostCulprit[S], NodeCost) -> Self[S]
 
 #derive(@debug.Debug)
 pub struct Event[A] {
@@ -338,7 +338,7 @@ pub fn[A] PatternDoc::changed_at(Self[A]) -> @types.Revision
 pub fn[A] PatternDoc::contains_node(Self[A], @identity.PatternNodeId) -> Bool
 pub fn PatternDoc::continuous(id~ : @identity.PatternNodeId, key~ : @control.Control, f~ : (SignalTime) -> Double, signature~ : String, period? : Period?, source? : @identity.SourceAtomId?) -> Self[ControlMap]
 pub fn PatternDoc::control_atom(id~ : @identity.PatternNodeId, source_atom? : @identity.SourceAtomId, key~ : @control.Control, value~ : Double) -> Self[ControlMap]
-pub fn[A] PatternDoc::cost_shares(Self[A], QueryCostMetric, Double, from_cycle_start? : Bool) -> ReadOnlyArray[(CostCulprit, Double)]
+pub fn[A] PatternDoc::cost_shares(Self[A], QueryCostMetric, Double, from_cycle_start? : Bool) -> ReadOnlyArray[(CostCulprit[@identity.PatternNodeId], Double)]
 pub fn[A] PatternDoc::degrade_by(Self[A], id~ : @identity.PatternNodeId, p~ : Probability, seed? : Int32) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : @rhythm.Rhythm, entry_key? : String) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : @time.CycleCount, transformed~ : Self[A], entry_key? : String) -> Self[A] raise PatternDocError

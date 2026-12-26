@@ -82,10 +82,8 @@ test "every and jux share the base with their transformed branch" {
     fail("alias")
   }
   assert_eq(a.body.0, 0)
-  let (exprs, _) = lower_to_pattern_expr(
-    nodes,
-    reachable_expressions(nodes, Pattern(root)),
-  )
+  let live = reachable_expressions(nodes, Pattern(root))
+  let exprs = build_pattern_expr_graph(nodes[:], live).nodes
   assert_eq(exprs.length(), nodes.length())
 }
 
@@ -121,7 +119,7 @@ test "only dependencies of played roots build documents, once in source order" {
           defs + body,
           catalog=@sound.Catalog::standard(),
         )
-        let (exprs, _) = lower_to_pattern_expr(score.expressions, score.live)
+        let exprs = score.graph.nodes
         // One literal, three nodes per step (reference, rev, jux), one use.
         guard exprs.length() == 2 + 3 * ancestors &&
           score.construction.roots.length() == 1 else {

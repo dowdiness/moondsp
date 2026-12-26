@@ -551,7 +551,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   assert_true(
     match draft.check_playback_within(window) {
       Ok(_) => false
-      Err(diagnostic) => diagnostic.problem() is OverLimit(PlaybackBudget(_))
+      Err(diagnostic) => diagnostic.problem() is OverLimit(Budget(_))
     },
   )
   // The player stays known while an edit leaves the text unparsable, so
@@ -562,7 +562,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   edit_draft(draft, end - 1, end - 1, ")")
   assert_true(
     draft.state().diagnostic().map(d => d.problem())
-    is Some(OverLimit(PlaybackBudget(_))),
+    is Some(OverLimit(Budget(_))),
   )
   // A Euclidean rhythm over 128 steps breaks a notation rule, so the Draft
   // refuses it before any player is known.
@@ -997,6 +997,27 @@ test "Draft invalid transactions are atomic including UTF-16 boundaries" {
 }
 
 ///|
+test "parse and parse_song refuse a text that is too long to read" {
+  let padding = " ".repeat(8192)
+  let pattern : Result[Unit, @mini.SourceProblem] = Ok(
+    ignore(@mini.parse("s(\"bd\")" + padding)),
+  ) catch {
+    problem => Err(problem)
+  }
+  let song : Result[Unit, @mini.SourceProblem] = Ok(
+    ignore(
+      @mini.parse_song(
+        "song(section(\"a\", 1, s(\"bd\")), part(\"p\", \"a\"))" + padding,
+      ),
+    ),
+  ) catch {
+    problem => Err(problem)
+  }
+  assert_true(pattern is Err(OverLimit(Budget({ budget: TextLength, .. }))))
+  assert_true(song is Err(OverLimit(Budget({ budget: TextLength, .. }))))
+}
+
+///|
 test "Draft tracking limit and reset each establish fresh source epochs" {
   let draft = @mini.Draft("note(\"60\")")
   let old = TestOrigin::from_event(draft_events(draft)[0])
@@ -1004,7 +1025,7 @@ test "Draft tracking limit and reset each establish fresh source epochs" {
   edit_draft(draft, 0, 0, padding)
   assert_true(
     draft.state().diagnostic().map(diagnostic => diagnostic.problem())
-    is Some(OverLimit(Length)),
+    is Some(OverLimit(Budget({ budget: TextLength, .. }))),
   )
   assert_true(draft.prepare_playback() is Err(_))
   assert_true(old.locate_in(draft) is Unavailable(SourceReset))
@@ -1039,7 +1060,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
     fail("valid song preparation failed")
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
-  assert_eq(draft.check_playback_within(window).unwrap().bpm(), 72.0)
+  assert_eq(draft.check_playback_within(window).unwrap().info.bpm(), 72.0)
   let song_program = input.compile_program()
   let song_events = query_program(song_program, draft_arc())
   let song_origin = TestOrigin::from_event(song_events[0])
@@ -2244,10 +2265,9 @@ test ".s keeps exact origins; default instruments keep chord tone paths" {
 test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
     "fast", "slow", "late", "early", "fadeIn", "fadeOut", "gate", "rev", "iter",
-    "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf",
-    "attack", "hold", "release", "gain", "pan", "room", "delay", "duck",
-    "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux", "off",
-    "superimpose", "s",
+    "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "attack",
+    "hold", "release", "gain", "pan", "room", "delay", "duck", "param", "begin",
+    "end", "speed", "slice", "loopAt", "every", "jux", "off", "superimpose", "s",
   ]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
   for
@@ -2771,7 +2791,7 @@ fn check_declaration(
   window : @pattern.QueryWindow,
 ) -> @mini.ScoreInfo raise {
   match @mini.Draft(text).check_playback_within(window) {
-    Ok(playable) => playable
+    Ok({ info, .. }) => info
     Err(diagnostic) => raise diagnostic.problem()
   }
 }
@@ -3105,7 +3125,9 @@ test "playback admission still enforces query cost limits on nested general .eve
 fn shift_event_sigs(
   events : Array[@score.EvaluatedEvent],
 ) -> Array[(@time.Span, @time.Span, Double, Double?)] {
-  events.map(e => (e.whole, e.part, e.value.note.pitch, e.value.controls.get(Gain)))
+  events.map(e => {
+    (e.whole, e.part, e.value.note.pitch, e.value.controls.get(Gain))
+  })
 }
 
 ///|
@@ -3133,7 +3155,9 @@ test ".late() and .early() shift events with decimals, fractions, and algebraic 
   assert_eq(shift_event_sigs(early_zero), shift_event_sigs(base))
   assert_eq(shift_event_sigs(cancel), shift_event_sigs(base))
 
-  let composed = draft_events(@mini.Draft("note(\"C4 E4\").late(1/8).late(1/4)"))
+  let composed = draft_events(
+    @mini.Draft("note(\"C4 E4\").late(1/8).late(1/4)"),
+  )
   let summed = draft_events(@mini.Draft("note(\"C4 E4\").late(3/8)"))
   assert_eq(shift_event_sigs(composed), shift_event_sigs(summed))
 
@@ -3151,25 +3175,30 @@ test ".late() and .early() shift events with decimals, fractions, and algebraic 
   assert_eq(third_events[1].whole.end, @time.Rational(4L, 3L))
 
   // Division by zero and invalid offsets fail
-  for invalid in [
-    "note(\"C4\").late(1/0)",
-    "note(\"C4\").early(1/0)",
-    "note(\"C4\").late()",
-    "note(\"C4\").off(1/0, rev())",
-  ] {
+  for
+    invalid in [
+      "note(\"C4\").late(1/0)", "note(\"C4\").early(1/0)", "note(\"C4\").late()",
+      "note(\"C4\").off(1/0, rev())",
+    ] {
     assert_true(compile_text(invalid) is Err(_), msg=invalid)
   }
 }
 
 ///|
 test ".off() and .superimpose() desugar cleanly and preserve transpose/sound checks" {
-  let off_events = draft_events(@mini.Draft("note(\"C4 E4\").off(1/4, transpose(7))"))
+  let off_events = draft_events(
+    @mini.Draft("note(\"C4 E4\").off(1/4, transpose(7))"),
+  )
   let manual_events = draft_events(
-    @mini.Draft("stack(note(\"C4 E4\"), note(\"C4 E4\").transpose(7).late(1/4))"),
+    @mini.Draft(
+      "stack(note(\"C4 E4\"), note(\"C4 E4\").transpose(7).late(1/4))",
+    ),
   )
   assert_eq(shift_event_sigs(off_events), shift_event_sigs(manual_events))
 
-  let sup_events = draft_events(@mini.Draft("note(\"C4 E4\").superimpose(rev())"))
+  let sup_events = draft_events(
+    @mini.Draft("note(\"C4 E4\").superimpose(rev())"),
+  )
   let manual_sup = draft_events(
     @mini.Draft("stack(note(\"C4 E4\"), note(\"C4 E4\").rev())"),
   )
@@ -3188,7 +3217,9 @@ test ".off() and .superimpose() desugar cleanly and preserve transpose/sound che
 
   // Out-of-range transpose inside .off() and .superimpose() is rejected at compile time
   assert_true(compile_text("note(\"C4\").off(1/4, transpose(100))") is Err(_))
-  assert_true(compile_text("note(\"C4\").superimpose(transpose(100))") is Err(_))
+  assert_true(
+    compile_text("note(\"C4\").superimpose(transpose(100))") is Err(_),
+  )
 }
 
 ///|

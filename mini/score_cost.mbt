@@ -50,8 +50,8 @@ fn Cost::usage(self : Cost) -> BudgetUsage {
 }
 
 ///|
-/// The figure admission decides on and a score image records. It stops just
-/// above `CONSTRUCTION_LIMIT`, which is below the work limit of an export.
+/// The figure a score image records. It stops just above `CONSTRUCTION_LIMIT`,
+/// which is above every limit that a compiled score has to keep.
 fn Cost::admitted(self : Cost) -> Int32 {
   self.0.min(CONSTRUCTION_LIMIT + 1)
 }
@@ -148,7 +148,9 @@ priv struct Costing {
 
 ///|
 fn Costing::charge(self : Costing, n : Int32) -> Unit raise SourceProblem {
-  guard n <= self.remaining else { raise OverLimit(ConstructionWork(self.at)) }
+  guard n <= self.remaining else {
+    raise OverLimit(Exhausted(Construction, self.at))
+  }
   self.remaining -= n
 }
 

@@ -219,7 +219,7 @@ test "let and bpm declarations compose with implicit newline layers" {
   let draft = @mini.Draft(source)
   guard draft.prepare_playback() is Ok(_) else { fail("expected valid draft") }
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
-  assert_eq(draft.check_playback_within(window).unwrap().bpm(), 108.0)
+  assert_eq(draft.check_playback_within(window).unwrap().info.bpm(), 108.0)
   let events = draft_events(draft)
   let explicit = @mini.parse("stack(s(\"bd\"), s(\"hh\").fast(2))")
   @debug.assert_eq(
@@ -242,7 +242,7 @@ test "multiline song mode is never treated as an implicit pattern stack" {
     fail("expected valid multiline song")
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
-  assert_eq(draft.check_playback_within(window).unwrap().bpm(), 104.0)
+  assert_eq(draft.check_playback_within(window).unwrap().info.bpm(), 104.0)
   ignore(prepared.compile_program())
   // A trailing pattern line after song(...) must still be rejected.
   let trailing = source + "\ns(\"sd\")"

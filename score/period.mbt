@@ -11,7 +11,7 @@ fn PatternExpr::children_first(self : PatternExpr) -> Array[PatternExpr] {
       order.push(expr)
     } else if seen.insert_and_check(expr) {
       pending.push((expr, true))
-      expr.kind.each_child(child => pending.push((child, false)))
+      expr.each_child(child => pending.push((child, false)))
     }
   }
   order

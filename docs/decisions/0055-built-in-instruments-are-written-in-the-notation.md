@@ -1,4 +1,4 @@
-# ADR-0054: Built-in instruments are written in the notation
+# ADR-0055: Built-in instruments are written in the notation
 
 - **Status:** Accepted
 - **Date:** 2026-12-25

@@ -7,13 +7,16 @@ import {
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
-  "moonbitlang/core/json",
 }
 
 // Values
+pub fn budget_lines(Array[@mini.Spending], sample_rate~ : Int32, block_size~ : Int32) -> Array[String]
+
 pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
 
 pub fn player(sample_rate~ : Int32, block_size~ : Int32, sounds? : @player.Sounds, catalog? : @sound.Catalog) -> @player.Player raise PlayerSetupError
+
+pub fn score_text(@player.ScoreKind, Double) -> String
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -34,26 +37,12 @@ pub struct AcceptedScore {
   player : @player.Player
   cue : @player.Cue
   warnings : Array[Warning]
+  budgets : Array[@mini.Spending]
 }
-
-#derive(Eq, @debug.Debug)
-pub(all) struct Position {
-  at : Int32
-  line : Int32
-  column : Int32
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum Problem {
-  Mistake(Position, String)
-  OverLimit(@mini.SourceLimit)
-  Internal(String)
-}
-pub fn Problem::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
-  Unready(Problem)
+  Unready(@mini.SourceProblem, @mini.TextPosition?)
   OffTempo(@transport.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
@@ -65,7 +54,6 @@ pub(all) struct Report {
   block_size : Int32
   verdict : Verdict
 }
-pub fn Report::to_json(Self, path~ : String) -> @json.Json
 pub fn Report::to_lines(Self, path~ : String) -> Array[String]
 
 pub(all) enum Verdict {
@@ -75,11 +63,10 @@ pub(all) enum Verdict {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Warning {
-  position : Position
+  position : @mini.TextPosition
   message : String
 }
-pub fn Warning::to_json(Self) -> @json.Json
-pub fn Warning::to_text(Self, path~ : String) -> String
+pub fn Warning::to_text(Self) -> String
 
 // Type aliases
 

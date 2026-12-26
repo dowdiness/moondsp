@@ -370,6 +370,17 @@ pub fn Onset::definition_count(self : Onset) -> Int32 {
 }
 
 ///|
+/// Serial of what the body of the score writes to start this note: the
+/// outermost reference, or the note's own atom outside every `let`.
+pub fn Onset::outermost_serial(self : Onset) -> Int64 {
+  if self.count > 0 {
+    self.bindings[0]
+  } else {
+    self.atom
+  }
+}
+
+///|
 /// Serial of the `index`-th enclosing `let` definition (outer-to-inner).
 pub fn Onset::definition_serial(self : Onset, index : Int32) -> Int64 {
   self.bindings[index * 3 + 2]

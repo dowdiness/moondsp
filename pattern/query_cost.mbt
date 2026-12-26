@@ -515,12 +515,12 @@ pub(all) enum QueryCostMetric {
 ///|
 /// The dominant contributor to one `QueryCost` dimension of a `PatternDoc`:
 /// either a referenced definition (by its reference node ID and optional display
-/// `label`) or a 1-based member index within an attributable `Stack` (with that
-/// stack's node ID).
+/// `label`) or a 1-based member index within an attributable `Stack`, with that
+/// stack as its document names it.
 #derive(Eq, Hash, Debug)
-pub(all) enum CostCulprit {
+pub(all) enum CostCulprit[S] {
   Reference(@identity.PatternNodeId, label~ : String?)
-  StackBranch(@identity.PatternNodeId, Int32)
+  StackBranch(S, Int32)
 }
 
 ///|
@@ -848,42 +848,45 @@ pub fn jux_branch_costs(
 
 ///|
 #internal(score_compilation)
-pub struct CostShares {
-  priv entries : ReadOnlyArray[(CostCulprit, NodeCost)]
+pub struct CostShares[S] {
+  priv entries : ReadOnlyArray[(CostCulprit[S], NodeCost)]
 }
 
 ///|
 #internal(score_compilation)
-pub fn CostShares::empty() -> CostShares {
+pub fn[S] CostShares::empty() -> CostShares[S] {
   { entries: [], }
 }
 
 ///|
 #internal(score_compilation)
-pub fn CostShares::single(culprit : CostCulprit, cost : NodeCost) -> CostShares {
+pub fn[S] CostShares::single(
+  culprit : CostCulprit[S],
+  cost : NodeCost,
+) -> CostShares[S] {
   { entries: [(culprit, cost)], }
 }
 
 ///|
 #internal(score_compilation)
-pub fn CostShares::is_empty(self : CostShares) -> Bool {
+pub fn[S] CostShares::is_empty(self : CostShares[S]) -> Bool {
   self.entries.is_empty()
 }
 
 ///|
 #internal(score_compilation)
-pub fn CostShares::entries(
-  self : CostShares,
-) -> ReadOnlyArray[(CostCulprit, NodeCost)] {
+pub fn[S] CostShares::entries(
+  self : CostShares[S],
+) -> ReadOnlyArray[(CostCulprit[S], NodeCost)] {
   self.entries
 }
 
 ///|
 #internal(score_compilation)
-pub fn CostShares::map_costs(
-  self : CostShares,
+pub fn[S] CostShares::map_costs(
+  self : CostShares[S],
   f : (NodeCost) -> NodeCost,
-) -> CostShares {
+) -> CostShares[S] {
   {
     entries: ReadOnlyArray::from_array(
       [
@@ -895,22 +898,25 @@ pub fn CostShares::map_costs(
 
 ///|
 #internal(score_compilation)
-pub fn CostShares::layers(self : CostShares, count : Int32) -> CostShares {
+pub fn[S] CostShares::layers(
+  self : CostShares[S],
+  count : Int32,
+) -> CostShares[S] {
   self.map_costs(c => c.layers(count))
 }
 
 ///|
 #internal(score_compilation)
-pub fn CostShares::has_named_reference(self : CostShares) -> Bool {
+pub fn[S] CostShares::has_named_reference(self : CostShares[S]) -> Bool {
   self.entries.iter().any(item => item.0 is Reference(_, ..))
 }
 
 ///|
 #internal(score_compilation)
-pub fn CostShares::merge(
-  entries : Array[(CostCulprit, NodeCost)],
-) -> CostShares {
-  let merged : Map[CostCulprit, NodeCost] = Map([])
+pub fn[S : Eq + Hash] CostShares::merge(
+  entries : Array[(CostCulprit[S], NodeCost)],
+) -> CostShares[S] {
+  let merged : Map[CostCulprit[S], NodeCost] = Map([])
   for (culprit, cost) in entries {
     merged.update(culprit, prev => {
       match prev {
@@ -930,8 +936,11 @@ pub fn CostShares::merge(
 
 ///|
 #internal(score_compilation)
-pub fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
-  let merged : Map[CostCulprit, NodeCost] = Map([])
+pub fn[S : Eq + Hash] CostShares::max_of(
+  self : CostShares[S],
+  other : CostShares[S],
+) -> CostShares[S] {
+  let merged : Map[CostCulprit[S], NodeCost] = Map([])
   for (culprit, cost) in self.entries {
     merged[culprit] = cost
   }
@@ -956,11 +965,11 @@ pub fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
 /// Reattribute anonymous `StackBranch` shares to `parent` while preserving
 /// named `Reference` shares, so sibling stacks never collide on branch indices.
 #internal(score_compilation)
-pub fn CostShares::reattribute_anonymous(
-  self : CostShares,
-  parent : CostCulprit,
-) -> CostShares {
-  let entries : Array[(CostCulprit, NodeCost)] = [
+pub fn[S : Eq + Hash] CostShares::reattribute_anonymous(
+  self : CostShares[S],
+  parent : CostCulprit[S],
+) -> CostShares[S] {
+  let entries : Array[(CostCulprit[S], NodeCost)] = [
     for (culprit, cost) in self.entries => {
       match culprit {
         Reference(_, ..) => (culprit, cost)
@@ -973,13 +982,13 @@ pub fn CostShares::reattribute_anonymous(
 
 ///|
 #internal(score_compilation)
-pub fn CostShares::evaluate(
-  self : CostShares,
+pub fn[S] CostShares::evaluate(
+  self : CostShares[S],
   metric : QueryCostMetric,
   width : Double,
   from_cycle_start : Bool,
-) -> ReadOnlyArray[(CostCulprit, Double)] {
-  let out : Array[(CostCulprit, Double)] = []
+) -> ReadOnlyArray[(CostCulprit[S], Double)] {
+  let out : Array[(CostCulprit[S], Double)] = []
   for (culprit, cost) in self.entries {
     // Match `PatternDoc::query_cost`, which wraps `root_cost()` in `.layers(1)`.
     let value = cost.layers(1).metric_value(metric, width, from_cycle_start)

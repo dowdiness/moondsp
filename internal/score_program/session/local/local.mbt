@@ -2,37 +2,45 @@
 struct Score(@model.BoundScore[@scheduler.PatternScheduler])
 
 ///|
+fn request(
+  owner : @scheduler.PatternScheduler,
+  window : @pattern.QueryWindow?,
+) -> @compiled.Request {
+  let p = @model.profile(@scheduler.destination(@port.key, owner).0)
+  @compiled.Request(
+    window=window.unwrap_or(p.window),
+    hz=p.hz,
+    pools=ReadOnlyArray::from_array(
+      [
+        for pool in p.pools => {
+          @compiled.PoolProfile(keys=pool.keys, max_voices=pool.max_voices)
+        }
+      ],
+    ),
+  )
+}
+
+///|
 fn bind_compiled(
   owner : @scheduler.PatternScheduler,
   prepared : @mini.PreparedScore,
   window? : @pattern.QueryWindow,
   export_until? : @time.Rational,
-) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
+) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
   let target = @scheduler.destination(@port.key, owner).0
-  let p = @model.profile(target)
-  let (out, settings) = prepared.compile(
-    @compiled.Request(
-      window=window.unwrap_or(p.window),
-      hz=p.hz,
-      pools=ReadOnlyArray::from_array(
-        [
-          for pool in p.pools => {
-            @compiled.PoolProfile(keys=pool.keys, max_voices=pool.max_voices)
-          }
-        ],
-      ),
-    ),
+  let (out, settings, spendings) = prepared.compile(
+    request(owner, window),
     export_until?,
   )
   let (program, catalog) = @compiled.unpack(out)
-  (Score(@model.bind(target, program, catalog)), settings)
+  (Score(@model.bind(target, program, catalog)), settings, spendings)
 }
 
 ///|
 pub fn compile(
   owner : @scheduler.PatternScheduler,
   prepared : @mini.PreparedScore,
-) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
+) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
   bind_compiled(owner, prepared)
 }
 
@@ -42,7 +50,7 @@ pub fn compile_for_export(
   prepared : @mini.PreparedScore,
   window : @pattern.QueryWindow,
   until : @time.Rational,
-) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
+) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
   bind_compiled(owner, prepared, window~, export_until=until)
 }
 

@@ -4,7 +4,7 @@
 The types of a sound and their lookup are superseded by
 [ADR-0050](0050-every-sound-has-a-root-pitch.md). A sample can take the name of a
 built-in sound since
-[ADR-0054](0054-built-in-instruments-are-written-in-the-notation.md).
+[ADR-0055](0055-built-in-instruments-are-written-in-the-notation.md).
 
 At `2e90d6c0`, `--samples` with only `upright_a4.flac` failed on missing
 `piano_c2`. Separately, `check` rejected `breath` before accessing any audio.

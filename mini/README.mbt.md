@@ -50,7 +50,7 @@ surface:
 | **Text Parsing** | `parse`, `parse_song` | Parse text into a `@score.Pattern` or a `@song.Song[@score.Pattern]` |
 | **Documents** | `parse_doc` | Parse a document for structural editing |
 | **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
-| **Frozen Playback Input** | `PlaybackInput`, `ScoreInfo` | `PlaybackInput::text`, `compile_program`, `encode_wire`, `decode_wire`; a tracked pattern or song |
+| **Frozen Playback Input** | `PlaybackInput`, `Playable`, `ScoreInfo` | `PlaybackInput::text`, `compile_program`, `encode_wire`, `decode_wire`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
 | **Song & Utilities** | `@song.Song[C]` | `bpm`, `duration`, `occurrences`, `repeat` |
 
@@ -142,9 +142,10 @@ does not revive it.
 `DraftDiagnostic`. The input owns the captured text, version and source
 witnesses. Later edits leave that input intact.
 
-`Draft::check_playback_within(window)` returns `Result[ScoreInfo, DraftDiagnostic]`.
-The successful result describes the tempo, loop or song layout, part outline,
-warnings, layers and effects. A song's identities follow its declared
+`Draft::check_playback_within(window)` returns `Result[Playable, DraftDiagnostic]`.
+On success, `info` describes the tempo, loop or song layout, part outline,
+warnings, layers and effects, and `spendings` says how much the text spends of
+each budget that decided it. A song's identities follow its declared
 part IDs and section names (ADR-0032). `PlaybackInput::compile_program()`
 produces a `@score.ScoreProgram` for inspecting or querying a tracked pattern
 or song via `@score.ScoreVM`.

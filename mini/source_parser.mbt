@@ -365,7 +365,7 @@ fn resolve_score(
   catalog~ : @sound.Catalog,
 ) -> ResolvedScore raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
+  check_length(input)
   let parser = Parser(input, catalog~)
   let {
     song_at,
@@ -382,7 +382,8 @@ fn resolve_score(
   } else {
     guard !parser.at_end() else { raise Mistake(body_at, "empty input") }
     let bpm = authored_bpm.unwrap_or(DEFAULT_BPM)
-    (PlayBody::Pattern(parser.resolve_layers()), bpm, [])
+    let root = parser.resolve_layers()
+    (PlayBody::Pattern(root), bpm, [])
   }
   let live = reachable_expressions(parser.expressions, body)
   let graph = build_pattern_expr_graph(parser.expressions[:], live)
@@ -396,15 +397,7 @@ fn resolve_score(
     info: {
       bpm,
       outline,
-      sources: Mini(
-        MiniSources(
-          catalog,
-          origins.map(map => map.definitions).unwrap_or([]),
-          graph,
-          body,
-          outline,
-        ),
-      ),
+      sources: Mini(MiniSources(catalog, origins, parser, graph, body, outline)),
       layout: match body {
         Pattern(_) => Loop
         Arrangement(song, repeat) => Song(song.duration(), repeat~)
