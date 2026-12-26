@@ -13,20 +13,20 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
   w[5] = 2
   w[6] = 1
   w[9] = 1
-  w[10] = @control.Gain.encode()
+  w[10] = @control.Control::Gain.encode()
   w[11] = 3
   // op_pan @ 14
   w[14] = 25
   w[15] = 2
   w[16] = 1
   w[19] = 1
-  w[20] = @control.Pan.encode()
+  w[20] = @control.Control::Pan.encode()
   w[21] = 5
   // op_static @ 24 (1-edge inline fixed Pan override resets dynamic=false)
   w[24] = 25
   w[25] = 1
   w[26] = 3
-  w[31] = @control.Pan.encode()
+  w[31] = @control.Control::Pan.encode()
   // route chain starting at -34
   w[34] = 38
   w[35] = 4

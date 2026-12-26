@@ -555,7 +555,7 @@ fn levels(
     let level = catalog
       .instrument(sound)
       .bind(instrument => instrument.control("level"))
-      .bind(spec => onset.controls.get(spec.key()))
+      .bind(spec => onset.controls.get(spec.key().in_bank(sound.code())))
     (sound.name(), level)
   })
   .collect()
@@ -768,7 +768,10 @@ test "a declared control may have the name of a control of every sound" {
       .unwrap()
       .control("gain")
       .unwrap()
-    (event.value.controls.get(Gain), event.value.controls.get(own.key()))
+    (
+      event.value.controls.get(Gain),
+      event.value.controls.get(own.key().in_bank(@sound.triangle.code())),
+    )
   }
   assert_eq(controls("note(\"60\").gain(0.5)"), (Some(0.5), None))
   assert_eq(controls("note(\"60\").param(\"gain\", 0.5)"), (None, Some(0.5)))

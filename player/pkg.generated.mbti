@@ -24,9 +24,9 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub fn score_filters(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], lowpass? : Filter, highpass? : Filter) -> @graph.Signal[@control.Control]
+pub fn score_filters(@graph.PatchBuilder[@control.PatchControl], @graph.Signal[@control.PatchControl], lowpass? : Filter, highpass? : Filter) -> @graph.Signal[@control.PatchControl]
 
-pub fn shape_voice(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], envelope~ : Envelope, lowpass? : Filter, highpass? : Filter, level? : Double) -> @graph.Signal[@control.Control]
+pub fn shape_voice(@graph.PatchBuilder[@control.PatchControl], @graph.Signal[@control.PatchControl], envelope~ : Envelope, lowpass? : Filter, highpass? : Filter, level? : Double) -> @graph.Signal[@control.PatchControl]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -85,6 +85,7 @@ pub impl Show for SetupError
 pub suberror SoundsError {
   InvalidInstrumentVoice(@sound.Sound, VoicePatchError)
   InvalidSamplerVoice(VoicePatchError)
+  SamplerInstrumentControl(@control.PatchControl)
   InvalidInstrumentName(@sound.SoundNameError)
   UnknownInstrument(@sound.Sound)
 }
@@ -105,7 +106,6 @@ pub suberror VoicePatchError {
   InvalidPatch(@graph.PatchError)
   InvalidControl(@sound.ControlSpecError)
   UnboundControl(String)
-  AmbiguousControl(@control.Control)
 }
 pub impl Show for VoicePatchError
 
@@ -152,17 +152,17 @@ pub struct InstrumentBuilder {
   // private fields
 }
 pub fn InstrumentBuilder::follow(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
-pub fn InstrumentBuilder::gate(Self) -> @graph.GateSignal[@control.Control]
+pub fn InstrumentBuilder::gate(Self) -> @graph.GateSignal[@control.PatchControl]
 pub fn InstrumentBuilder::onset(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
-pub fn InstrumentBuilder::pitch(Self, default? : Double) -> @graph.Signal[@control.Control]
+pub fn InstrumentBuilder::pitch(Self, default? : Double) -> @graph.Signal[@control.PatchControl]
 
 pub struct InstrumentControl {
   // private fields
 }
 pub fn InstrumentControl::bind(Self, scale? : Double, unit? : @graph.ControlUnit) -> @graph.BoundParam
-pub fn InstrumentControl::key(Self) -> @control.Control
-pub fn InstrumentControl::range(Self, low~ : Double, high~ : Double) -> @graph.Signal[@control.Control]
-pub fn InstrumentControl::signal(Self, scale? : Double, offset? : Double, unit? : @graph.ControlUnit) -> @graph.Signal[@control.Control]
+pub fn InstrumentControl::key(Self) -> @control.PatchControl
+pub fn InstrumentControl::range(Self, low~ : Double, high~ : Double) -> @graph.Signal[@control.PatchControl]
+pub fn InstrumentControl::signal(Self, scale? : Double, offset? : Double, unit? : @graph.ControlUnit) -> @graph.Signal[@control.PatchControl]
 
 pub struct InstrumentControlBatch {
   // private fields
@@ -292,12 +292,12 @@ pub(all) enum SwitchMode {
 pub struct VoicePatch {
   // private fields
 }
-pub fn VoicePatch::VoicePatch(@graph.Patch[@control.Control], voices~ : Int32) -> Self raise VoicePatchError
-pub fn VoicePatch::body(Self) -> @graph.Patch[@control.Control]?
-pub fn VoicePatch::build(voices~ : Int32, (@graph.PatchBuilder[@control.Control]) -> @graph.Signal[@control.Control]) -> Self raise VoicePatchError
+pub fn VoicePatch::VoicePatch(@graph.Patch[@control.PatchControl], voices~ : Int32) -> Self raise VoicePatchError
+pub fn VoicePatch::body(Self) -> @graph.Patch[@control.PatchControl]?
+pub fn VoicePatch::build(voices~ : Int32, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise VoicePatchError
 pub fn VoicePatch::controls(Self) -> ReadOnlyArray[@sound.ControlSpec]
-pub fn VoicePatch::instrument(voices~ : Int32, voice~ : (@graph.PatchBuilder[@control.Control], InstrumentBuilder) -> @graph.Signal[@control.Control] raise @sound.ControlSpecError, body? : (@graph.PatchBuilder[@control.Control], BodyBuilder) -> @graph.StereoSignal[@control.Control] raise @sound.ControlSpecError) -> Self raise VoicePatchError
-pub fn VoicePatch::patch(Self) -> @graph.Patch[@control.Control]
+pub fn VoicePatch::instrument(voices~ : Int32, voice~ : (@graph.PatchBuilder[@control.PatchControl], InstrumentBuilder) -> @graph.Signal[@control.PatchControl] raise @sound.ControlSpecError, body? : (@graph.PatchBuilder[@control.PatchControl], BodyBuilder) -> @graph.StereoSignal[@control.PatchControl] raise @sound.ControlSpecError) -> Self raise VoicePatchError
+pub fn VoicePatch::patch(Self) -> @graph.Patch[@control.PatchControl]
 pub fn VoicePatch::voices(Self) -> Int32
 
 // Type aliases

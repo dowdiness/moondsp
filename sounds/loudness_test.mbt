@@ -6,7 +6,7 @@ struct LevelStats {
 
 ///|
 fn measure_template_levels(
-  template : @moondsp.Patch[@moondsp.Control],
+  template : @moondsp.Patch[@moondsp.PatchControl],
   midi : Double?,
 ) -> LevelStats raise {
   let ctx = @moondsp.DspContext(
@@ -14,7 +14,7 @@ fn measure_template_levels(
     block_size=128,
   )
   let pool = @moondsp.VoicePool(
-    template,
+    template.rename_keys(k => k.in_bank(0)),
     ctx,
     max_voices=2,
     gate_key=@moondsp.Control::Gate,
@@ -158,7 +158,7 @@ test "generated samples ping and burst are calibrated in peak and active RMS" {
 
 ///|
 fn measure_template_with_controls(
-  template : @moondsp.Patch[@moondsp.Control],
+  template : @moondsp.Patch[@moondsp.PatchControl],
   extra : Array[(@moondsp.Control, Double)],
 ) -> LevelStats raise {
   let ctx = @moondsp.DspContext(
@@ -166,7 +166,7 @@ fn measure_template_with_controls(
     block_size=128,
   )
   let pool = @moondsp.VoicePool(
-    template,
+    template.rename_keys(k => k.in_bank(0)),
     ctx,
     max_voices=2,
     gate_key=@moondsp.Control::Gate,

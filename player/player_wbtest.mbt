@@ -406,19 +406,7 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
       level: 1.0,
       voices: 4,
     } : SamplerVoice).to_patch()
-  let pool = @moondsp.VoicePool(
-    sampler.patch,
-    ctx,
-    max_voices=sampler.voices,
-    gate_key=@moondsp.Control::Gate,
-    mix=@moondsp.VoiceMixKeys(
-      gain=@moondsp.Control::Gain,
-      pan=@moondsp.Control::Pan,
-      reverb_send=@moondsp.Control::ReverbSend,
-      delay_send=@moondsp.Control::DelaySend,
-      duck=@moondsp.Control::Duck,
-    ),
-  )
+  let pool = sampler.sampler_pool(ctx)
   assert_eq(pool.bindings(LowpassCutoff).map(b => b.length()), Some(1))
   // The sample's pitch; the envelope's gate is under `Gate`.
   assert_eq(pool.bindings(Note).map(b => b.length()), Some(1))
@@ -770,8 +758,8 @@ test "a note's sustain sets its level after the decay, and its decay how long it
 ///|
 /// A voice patch whose signal feeds a full-sustain envelope at level 0.4.
 fn enveloped_voice(
-  build : (@moondsp.PatchBuilder[@moondsp.Control]) -> @moondsp.Signal[
-    @moondsp.Control,
+  build : (@moondsp.PatchBuilder[@moondsp.PatchControl]) -> @moondsp.Signal[
+    @moondsp.PatchControl,
   ],
 ) -> VoicePatch {
   try! VoicePatch::build(voices=4, b => {

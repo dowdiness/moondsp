@@ -517,7 +517,7 @@ fn NoteRow::NoteRow(
     signals: FixedArray::make(controls.length(), None),
     param_keys: FixedArray::make(
       max_params,
-      @control.Control::OnsetParam(0, instrument=None),
+      @control.Control::OnsetParam(0, instrument=0),
     ),
     param_values: FixedArray::make(max_params, @control.ControlValue::absent()),
     param_signals: FixedArray::make(max_params, None),

@@ -897,7 +897,9 @@ pub fn Player::control(
   guard spec.ownership() is SharedLive else {
     raise NotLiveControl(inst_name, name.to_owned())
   }
-  guard self.instrument_pools[sound.slot].body_control(spec.key())
+  guard self.instrument_pools[sound.slot].body_control(
+      spec.key().in_bank(sound.code()),
+    )
     is Some(param) else {
     raise NotLiveControl(inst_name, name.to_owned())
   }

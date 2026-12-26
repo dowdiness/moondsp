@@ -414,7 +414,7 @@ test "a control that an instrument declares is refused, not dropped" {
       )
     catch {
       @mini.UnsupportedControl(found, at) => {
-        assert_eq(found, control.on_instrument(slot))
+        assert_eq(found, control.in_bank(slot.unwrap()))
         assert_eq(at, @time.Rational(0L, 1L))
       }
       other => fail("expected an unsupported control, got \{Repr(other)}")

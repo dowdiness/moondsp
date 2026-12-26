@@ -3,8 +3,8 @@
 /// made by hand: the same note, held for 200 ms of 1 s, sample by sample.
 fn plays_like(
   written : String,
-  by_hand : (@moondsp.PatchBuilder[@moondsp.Control]) -> @moondsp.Signal[
-    @moondsp.Control,
+  by_hand : (@moondsp.PatchBuilder[@moondsp.PatchControl]) -> @moondsp.Signal[
+    @moondsp.PatchControl,
   ],
 ) -> Unit raise {
   let run = (patch : @player.VoicePatch) => {
@@ -54,14 +54,14 @@ fn it(output : String) -> String {
 
 ///|
 fn pitch(
-  p : @moondsp.PatchBuilder[@moondsp.Control],
-) -> @moondsp.Signal[@moondsp.Control] {
+  p : @moondsp.PatchBuilder[@moondsp.PatchControl],
+) -> @moondsp.Signal[@moondsp.PatchControl] {
   p.param(Note, default=440.0, unit=MidiToHz)
 }
 
 ///|
 test "every ready part is the part of the engine" {
-  let decay = (p : @moondsp.PatchBuilder[@moondsp.Control]) => {
+  let decay = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
     p.decay(gate=p.gate(Gate), time=0.4)
   }
   plays_like(it("sine(note.pitch) * decay(400ms)"), p => {
@@ -127,7 +127,7 @@ test "every ready part is the part of the engine" {
 
 ///|
 test "names, processes and numbers say what they stand for" {
-  let two = (p : @moondsp.PatchBuilder[@moondsp.Control]) => {
+  let two = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
     let level = p.decay(gate=p.gate(Gate), time=0.25)
     (p.sine(220.0) * level + p.sine(440.0).gain(0.25) * level).gain(0.5)
   }

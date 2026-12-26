@@ -258,7 +258,8 @@ pub fn ScoreControl::keys(
 ) -> ReadOnlyArray[@control.Control] {
   match self {
     Common(key) => [key]
-    Declared(control) => control.owners.map(owner => owner.1.key())
+    Declared(control) =>
+      control.owners.map(owner => owner.1.key().in_bank(owner.0.code()))
   }
 }
 

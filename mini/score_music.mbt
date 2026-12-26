@@ -46,7 +46,7 @@ fn MusicGraph::operation(
       Declared({ owners, .. }) =>
         [
           for owner in owners if playing.contains(owner.0) => {
-            owner.1.key().encode()
+            owner.1.key().in_bank(owner.0.code()).encode()
           }
         ]
     }

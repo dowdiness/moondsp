@@ -2382,7 +2382,7 @@ test "song and the pattern transforms name their positions" {
 test "every vocabulary call parses as it describes its arguments" {
   let param_spec = @sound.ControlSpec(
     "x",
-    key=OnsetParam(0, instrument=None),
+    key=Onset(0),
     ownership=VoiceOnset,
     min=0.0,
     max=1.0,

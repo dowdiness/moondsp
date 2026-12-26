@@ -145,7 +145,7 @@ fn ScoreWriter::emit(
           self.pair(set.0.reinterpret_as_int64(), at)
         }
         for owner in owners {
-          word(owner.1.key().encode())
+          word(owner.1.key().in_bank(owner.0.code()).encode())
         }
       }
     }

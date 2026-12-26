@@ -731,7 +731,7 @@ test "a control reaches only the instrument it was written for" {
 test "an instrument that uses a control key without declaring it takes no value" {
   let undeclared = @player.VoicePatch::build(voices=4, b => {
     b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
-    b.param(OnsetParam(0, instrument=None), default=0.25) *
+    b.param(OnsetParam(0), default=0.25) *
     b.adsr(gate=b.gate(Gate))
   })
   assert_same_audio(
@@ -828,9 +828,8 @@ test "a param reaches the default instrument where .s leaves it" {
 test "a drum whose patch declares a control takes a value of its own" {
   let tones = two_tones()
   let patch = tones.instrument(tones.catalog().find("first").unwrap())
-  let sounds = @player.Sounds(sampler=() => patch, instrument=_ => patch).add_instrument(
-    "first", patch,
-  )
+  let sounds = @player.Sounds(sampler=() => @sounds.standard().sampler(), instrument=_ =>
+    patch).add_instrument("first", patch)
   assert_same_audio(
     sounds, "let both = stack(note(\"C4\").s(\"first\"), s(\"bd\")); both.param(\"level\", 0.9)",
     "stack(note(\"C4\").s(\"first\").param(\"level\", 0.9), s(\"bd\").param(\"level\", 0.9))",
@@ -842,16 +841,12 @@ test "a drum whose patch declares a control takes a value of its own" {
 }
 
 ///|
-test "a patch that names one control for two instruments is refused" {
-  let result : Result[@player.VoicePatch, @player.VoicePatchError] = Ok(
-    @player.VoicePatch::build(voices=1, b => {
-      b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
-      b.param(OnsetParam(0, instrument=Some(1)), default=0.25) *
-      b.param(OnsetParam(0, instrument=Some(2)), default=0.5) *
-      b.adsr(gate=b.gate(Gate))
-    }),
+test "a sampler patch binding an instrument-local control is refused" {
+  let patch = declared_tone_patch("level", "cutoff")
+  let result : Result[@player.Sounds, @player.SoundsError] = Ok(
+    @player.Sounds(sampler=() => patch, instrument=_ => patch),
   ) catch {
     error => Err(error)
   }
-  assert_true(result is Err(AmbiguousControl(OnsetParam(0, ..))))
+  assert_true(result is Err(SamplerInstrumentControl(OnsetParam(0))))
 }

@@ -43,8 +43,8 @@ pub(all) enum Control {
   Velocity
   GateRatio
   Release
-  OnsetParam(Int32, instrument~ : Int32?)
-  FollowParam(Int32, instrument~ : Int32?)
+  OnsetParam(Int32, instrument~ : Int32)
+  FollowParam(Int32, instrument~ : Int32)
 }
 pub fn Control::admits(Self, Double) -> Bool
 pub fn Control::all() -> FixedArray[Self]
@@ -54,9 +54,19 @@ pub fn Control::follows(Self) -> Bool
 pub fn Control::is_instrument_param(Self) -> Bool
 pub fn Control::name(Self) -> String
 pub fn Control::nesting(Self) -> Nesting
-pub fn Control::on_instrument(Self, Int32?) -> Self
 pub impl Hash for Control
 pub impl Show for Control
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LocalParam {
+  Onset(Int32)
+  Follow(Int32)
+}
+pub fn LocalParam::in_bank(Self, Int32) -> Control
+pub fn LocalParam::name(Self) -> String
+pub fn LocalParam::to_patch(Self) -> PatchControl
+pub impl Hash for LocalParam
+pub impl Show for LocalParam
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Nesting {
@@ -64,6 +74,41 @@ pub(all) enum Nesting {
   Multiply
 }
 pub fn Nesting::name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PatchControl {
+  Note
+  Gain
+  Pan
+  ReverbSend
+  DelaySend
+  Duck
+  LowpassCutoff
+  LowpassResonance
+  HighpassCutoff
+  HighpassResonance
+  Attack
+  Decay
+  Sustain
+  Hold
+  Begin
+  End
+  Speed
+  LoopCycles
+  SampleNumber
+  Gate
+  Velocity
+  GateRatio
+  Release
+  OnsetParam(Int32)
+  FollowParam(Int32)
+}
+pub fn PatchControl::as_common(Self) -> Control?
+pub fn PatchControl::in_bank(Self, Int32) -> Control
+pub fn PatchControl::is_instrument_param(Self) -> Bool
+pub fn PatchControl::name(Self) -> String
+pub impl Hash for PatchControl
+pub impl Show for PatchControl
 
 // Type aliases
 pub using @value {type ControlValue}

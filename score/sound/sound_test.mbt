@@ -240,7 +240,7 @@ test "a control numbered beyond what a score can hold is refused" {
   let result : Result[@sound.ControlSpec, @sound.ControlSpecError] = Ok(
     @sound.ControlSpec(
       "level",
-      key=OnsetParam(1 << 20, instrument=None),
+      key=Onset(1 << 20),
       ownership=VoiceOnset,
       min=0.0,
       max=1.0,

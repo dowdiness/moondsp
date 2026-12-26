@@ -108,9 +108,9 @@ test "documented_range is narrower than domain only for Gain and Pan" {
 ///|
 test "instrument-local OnsetParam and FollowParam keep Control::all at 23 built-ins" {
   assert_eq(@control.Control::all().length(), 23)
-  let o0 = @control.Control::OnsetParam(0, instrument=None)
-  let o5 = @control.Control::OnsetParam(5, instrument=None)
-  let f0 = @control.Control::FollowParam(0, instrument=None)
+  let o0 = @control.Control::OnsetParam(0, instrument=0)
+  let o5 = @control.Control::OnsetParam(5, instrument=0)
+  let f0 = @control.Control::FollowParam(0, instrument=0)
   assert_true(o0.is_instrument_param())
   assert_true(f0.is_instrument_param())
   assert_false(@control.Control::Gain.is_instrument_param())
@@ -126,7 +126,7 @@ test "instrument-local OnsetParam and FollowParam keep Control::all at 23 built-
 test "each instrument has its own parameters, and all share the built-in controls" {
   let keys : Array[@control.Control] = []
   for id in [0, 1, 40] {
-    for instrument in [None, Some(0), Some(1), Some(55)] {
+    for instrument in [0, 1, 55, 60] {
       keys.push(OnsetParam(id, instrument~))
       keys.push(FollowParam(id, instrument~))
     }
@@ -138,14 +138,52 @@ test "each instrument has its own parameters, and all share the built-in control
       assert_true(keys[j].encode() != key.encode())
     }
   }
-  let onset = @control.Control::OnsetParam(2, instrument=None)
-  assert_eq(onset.on_instrument(Some(3)), OnsetParam(2, instrument=Some(3)))
-  // A patch registered again belongs to its new instrument.
-  assert_eq(
-    onset.on_instrument(Some(3)).on_instrument(Some(4)),
-    OnsetParam(2, instrument=Some(4)),
-  )
-  assert_eq(@control.Control::Gain.on_instrument(Some(3)), Gain)
+  let local_onset = @control.LocalParam::Onset(2)
+  assert_eq(local_onset.to_patch(), OnsetParam(2))
+  assert_eq(local_onset.in_bank(3), OnsetParam(2, instrument=3))
+  assert_eq(local_onset.to_patch().in_bank(3), OnsetParam(2, instrument=3))
+  assert_eq(local_onset.to_patch().in_bank(4), OnsetParam(2, instrument=4))
+  assert_true(local_onset.to_patch().is_instrument_param())
+  assert_eq(local_onset.to_patch().as_common(), None)
+  assert_eq(@control.PatchControl::Gain.in_bank(3), Gain)
+  assert_eq(@control.PatchControl::Gain.as_common(), Some(Gain))
+  assert_false(@control.PatchControl::Gain.is_instrument_param())
+}
+
+///|
+test "PatchControl built-ins map 1-to-1 to Control::all" {
+  let patch_builtins : FixedArray[@control.PatchControl] = [
+    Note,
+    Gain,
+    Pan,
+    ReverbSend,
+    DelaySend,
+    Duck,
+    LowpassCutoff,
+    LowpassResonance,
+    HighpassCutoff,
+    HighpassResonance,
+    Attack,
+    Decay,
+    Sustain,
+    Hold,
+    Begin,
+    End,
+    Speed,
+    LoopCycles,
+    SampleNumber,
+    Gate,
+    Velocity,
+    GateRatio,
+    Release,
+  ]
+  let bank_builtins = @control.Control::all()
+  assert_eq(patch_builtins.length(), bank_builtins.length())
+  for i, patch_key in patch_builtins {
+    assert_eq(patch_key.in_bank(7), bank_builtins[i])
+    assert_eq(patch_key.as_common(), Some(bank_builtins[i]))
+    assert_eq(patch_key.name(), bank_builtins[i].name())
+  }
 }
 
 ///|
