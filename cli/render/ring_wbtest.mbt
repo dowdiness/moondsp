@@ -158,7 +158,7 @@ test "a layer is measured over the score, not over a ring the file may not keep"
   )
   assert_true(r.tail_frames > 0)
   for layer in r.layers {
-    assert_eq(layer.whole.frames, r.stats.level.frames)
-    assert_true(layer.whole.rms <= layer.whole.peak)
+    assert_eq(layer.level.unwrap().frames, r.stats.level.frames)
+    assert_true(layer.level.unwrap().rms <= layer.level.unwrap().peak)
   }
 }
