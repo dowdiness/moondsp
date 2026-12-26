@@ -394,6 +394,34 @@ pub fn VoicePatch::controls(
 }
 
 ///|
+/// What a score can do to its level. A whole shape goes to a patch that binds all
+/// of its parts, `Hold` among them, and declares a `level` that a signal can move
+/// from 0 to 1.
+fn VoicePatch::shaping(self : VoicePatch) -> @sound.Shaping {
+  let keys = self.patch.bindings().keys()
+  let parts : Array[@moondsp.PatchControl] = [
+    Attack,
+    Hold,
+    Decay,
+    Sustain,
+    Release,
+  ]
+  if parts.all(part => keys.contains(part)) &&
+    self.controls.any(spec => {
+      spec.name() == "level" &&
+      spec.ownership() is VoiceFollow &&
+      spec.admits(0.0) &&
+      spec.admits(1.0)
+    }) {
+    Whole
+  } else if keys.contains(Attack) || keys.contains(Release) {
+    Parts
+  } else {
+    Fixed
+  }
+}
+
+///|
 pub fn VoicePatch::voices(self : VoicePatch) -> Int32 {
   self.voices
 }
@@ -531,7 +559,9 @@ fn Sounds::of(
   sampler : VoicePatch,
 ) -> Sounds {
   {
-    catalog: catalog.with_controls(slot => voices[slot].controls()),
+    catalog: catalog.with_controls(slot => {
+      (voices[slot].controls(), voices[slot].shaping())
+    }),
     voices: ReadOnlyArray::from_array(voices),
     sampler,
   }
@@ -578,19 +608,24 @@ pub fn Sounds::instrument(
 /// Add an instrument. A score that names it gets this one, also where a built-in
 /// sound has that name. An invalid identifier and the name of another added sound
 /// raise `InvalidInstrumentName`.
-/// `s("name")` plays it at `root`, C4 if omitted.
+/// `s("name")` plays it at `root`, C4 if omitted. `is_of_text` is for an
+/// instrument that the text of a score defines: the names of its controls then
+/// come before the methods of Mini.
 pub fn Sounds::add_instrument(
   self : Sounds,
   name : String,
   patch : VoicePatch,
   description? : String,
   root? : @moondsp.RootPitch,
+  is_of_text? : Bool,
 ) -> Sounds raise SoundsError {
   let catalog = self.catalog.add_instrument(
     name[:],
     description?,
     controls=patch.controls(),
+    shaping=patch.shaping(),
     root?,
+    is_of_text?,
   ) catch {
     error => raise InvalidInstrumentName(error)
   }
@@ -599,6 +634,17 @@ pub fn Sounds::add_instrument(
     catalog,
     voices: ReadOnlyArray::from_array([..self.voices, patch]),
   }
+}
+
+///|
+/// Say of a sound of the text why a note cannot play it, as `Catalog::add_part`.
+#internal(sound_bank)
+pub fn Sounds::add_part(
+  self : Sounds,
+  name : String,
+  input~ : String,
+) -> Sounds {
+  { ..self, catalog: self.catalog.add_part(name, input~), }
 }
 
 ///|
@@ -710,11 +756,15 @@ fn scheduler_with_sounds(
   ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]],
 ) raise SetupError {
   let { sampler, instruments, } = sounds.voices(ctx)
+  let takes_shape = sounds.catalog
+    .instruments()
+    .map(instrument => instrument.shaping is Whole)
   let scheduler = @scheduler.PatternScheduler::PatternScheduler(
     @port.key,
     tempo=default_tempo,
     ctx~,
     pools=[sampler] + instruments,
+    takes_shape=ReadOnlyArray::from_array([false, ..takes_shape]),
   ) catch {
     error => raise Scheduler(error)
   }

@@ -205,6 +205,7 @@ priv enum TransformMethod {
   Attack
   Hold
   Release
+  Level
   Gain
   Pan
   Room
@@ -250,6 +251,7 @@ impl Vocab for TransformMethod with fn all() {
     Attack,
     Hold,
     Release,
+    Level,
     Gain,
     Pan,
     Room,
@@ -290,6 +292,7 @@ impl Vocab for TransformMethod with fn name(self) {
     Attack => "attack"
     Hold => "hold"
     Release => "release"
+    Level => "level"
     Gain => "gain"
     Pan => "pan"
     Room => "room"
@@ -902,6 +905,10 @@ impl Vocab for TransformMethod with fn signature(self) {
     Attack => control("note fade-in, seconds")
     Hold => control("hold after attack, seconds")
     Release => control("note fade-out, seconds")
+    Level =>
+      control(
+        "how the level of each note moves: a shape such as attack(0.01).release(0.2), its name, or a number",
+      )
     Gain => control("voice level")
     Pan => control("stereo position (0 left, 1 right)")
     Room => control("send to shared room (0–1)")

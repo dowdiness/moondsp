@@ -1,39 +1,37 @@
-// Five instruments, and a score that plays them.
+// Five sounds, and a score that plays them.
 
 // The pitch falls fast and the level slowly: a skin that was just struck.
-instrument drum {
-  let bend = 0.2 * decay(45ms) * sine(note.pitch * 0.8);
+sound drum(pitch) {
+  let bend = 0.2 * decay(0.045) * sine(pitch * 0.8);
 
-  output 0.8 * sine(52hz + 170hz * decay(110ms), bend) * decay(420ms);
+  output 0.8 * sine(52 + 170 * decay(0.11), bend) * decay(0.42);
 }
 
-instrument tick {
-  output 0.5 * highpass(noise(), 7000hz) * decay(70ms);
+sound tick() {
+  output 0.5 * noise().hpf(7000) * decay(0.07);
 }
 
 // Two saws a little apart, through a filter that opens with the level.
-process wide_saw(pitch, apart = 0.004) {
+sound wide_saw(pitch, apart = 0.004) {
   output 0.5 * (saw(pitch) + saw(pitch * (1 + apart)));
 }
 
-instrument reed {
-  let level = adsr(attack: 40ms, decay: 200ms, sustain: 0.7, release: 250ms);
-
-  output 0.4 * lowpass(wide_saw(note.pitch), 400hz + 1800hz * level, q: 1.2) * level;
+sound reed(pitch, level = attack(0.04).decay(0.2).sustain(0.7).release(0.25)) {
+  output 0.4 * wide_saw(pitch).lpf(400 + 1800 * level, 1.2) * level;
 }
 
 // One sine bends another. The bend fades first, so the bell starts bright.
-instrument bell {
-  let shine = 0.35 * sine(note.pitch * 3.5) * decay(600ms);
+sound bell(pitch) {
+  let shine = 0.35 * sine(pitch * 3.5) * decay(0.6);
 
-  output 0.3 * sine(note.pitch, bend: shine) * decay(2s);
+  output 0.3 * sine(pitch, shine) * decay(2);
 }
 
 // It breathes for as long as the note is held.
-instrument wind {
-  let sway = 900hz + 500hz * sine(0.4hz);
+sound wind(level = attack(0.3).release(0.8)) {
+  let sway = 900 + 500 * sine(0.4);
 
-  output 0.6 * bandpass(noise(), sway, q: 4) * adsr(300ms, 100ms, 1, 800ms);
+  output 0.6 * noise().bpf(sway, 4) * level;
 }
 
 bpm(96);

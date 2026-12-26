@@ -1,12 +1,13 @@
 ///|
 fn NoteRow::retime(self : NoteRow, clock : @transport.Clock) -> Unit {
   let end = clock.sample_at_tick(@read.finish_tick(self.span))
-  self.deadline = if self.ratio == 1.0 {
+  let deadline = if self.ratio == 1.0 {
     end
   } else {
     let start = clock.sample_at_tick(@read.start_tick(self.span))
     start + ((end - start).to_double() * self.ratio).round().to_int64()
   }
+  self.deadline = deadline.max(self.earliest)
 }
 
 ///|
@@ -95,25 +96,42 @@ fn PatternScheduler::dispatch(
   let c = self.compiled
   let row = c.rows[index]
   let pool = self.mix.pools[row.pool]
-  let hold = row.value(Hold)
-  row.ratio = row.value(GateRatio).unwrap_or(1.0)
-  if row.ratio == 0.0 {
-    if hold.is_absent() {
-      @read.retire(row.binding)
-      return
+  let takes_shape = c.takes_shape[row.pool]
+  let hold = if takes_shape {
+    // One that never ends is a shape without a hold.
+    let own = pool.default_value(Hold).unwrap_or(@control.MAX_SECONDS)
+    let seconds = row.value(Hold).unwrap_or(own)
+    if seconds < @control.MAX_SECONDS {
+      @control.ControlValue(seconds)
+    } else {
+      @control.ControlValue::absent()
     }
-    row.ratio = 1.0
+  } else {
+    row.value(Hold)
   }
-  row.held = !hold.is_absent() && pool_supports_hold(pool)
-  if row.held {
+  row.ratio = row.value(GateRatio).unwrap_or(1.0)
+  if row.ratio == 0.0 && hold.is_absent() {
+    @read.retire(row.binding)
+    return
+  }
+  let held = if hold.is_absent() {
+    0L
+  } else {
     let attack = row
       .value(Attack)
       .unwrap_or(pool.default_value(Attack).unwrap_or(0.0))
-    row.deadline = at +
-      physical_samples(attack + hold.unwrap_or(0.0), self.sample_rate.hz())
+    at + physical_samples(attack + hold.unwrap_or(0.0), self.sample_rate.hz())
+  }
+  row.held = !hold.is_absent() && !takes_shape && pool_supports_hold(pool)
+  row.earliest = if takes_shape { held } else { 0L }
+  if row.held {
+    row.deadline = held
     row.values[control_index(Decay)] = @control.ControlValue(0.0)
     row.values[control_index(Sustain)] = @control.ControlValue(1.0)
   } else {
+    if row.ratio == 0.0 && !takes_shape {
+      row.ratio = 1.0
+    }
     row.retime(self.clock)
   }
   let cycles = row.value(LoopCycles)

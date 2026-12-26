@@ -29,6 +29,7 @@ priv struct CompiledPlayback {
   trigger_keys : FixedArray[ReadOnlyArray[@control.Control]]
   pool_params : FixedArray[FixedArray[@control.Control]]
   pool_defaults : FixedArray[PoolDefaults]
+  takes_shape : ReadOnlyArray[Bool]
   session : @session.Session
   bus : @read.BusReader
   rows : FixedArray[NoteRow]
@@ -44,13 +45,15 @@ priv struct CompiledPlayback {
 ///|
 fn CompiledPlayback::CompiledPlayback(
   pools : Array[@moondsp.VoicePool[@control.Control]],
+  takes_shape : ReadOnlyArray[Bool],
   clock : @transport.Clock,
   frames : @transport.BlockFrames,
 ) -> CompiledPlayback {
   let keys = FixedArray::makei(pools.length(), i => {
     let selected = [
       for k in pools[i].bound_keys() if k.follows() &&
-      pools[i].control(k) is Some(_) => k
+      pools[i].control(k) is Some(_) &&
+      !(takes_shape[i] && k is (Attack | Hold | Decay | Sustain | Release)) => k
     ]
     ReadOnlyArray::from_array(selected)
   })
@@ -104,6 +107,7 @@ fn CompiledPlayback::CompiledPlayback(
     session,
     pool_params,
     pool_defaults,
+    takes_shape,
     bus,
     rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_params)),
     voices: FixedArray::makei(pools.length(), i => {
@@ -485,6 +489,8 @@ priv struct NoteRow {
   mut pool : Int32
   mut handle : @moondsp.VoiceHandle
   mut deadline : Int64
+  /// The note does not end before this, as its hold goes on until then.
+  mut earliest : Int64
   mut gated : Bool
   mut held : Bool
   mut ratio : Double
@@ -525,6 +531,7 @@ fn NoteRow::NoteRow(
     pool: 0,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
     deadline: 0L,
+    earliest: 0L,
     gated: false,
     held: false,
     ratio: 1.0,

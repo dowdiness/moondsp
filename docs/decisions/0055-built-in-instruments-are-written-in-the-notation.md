@@ -1,6 +1,7 @@
 # ADR-0055: Built-in instruments are written in the notation
 
-- **Status:** Accepted
+- **Status:** Accepted. Since [ADR-0056](0056-sounds-are-written-as-mini-is.md),
+  `.attack`, `.hold` and `.release` change the sounds that have a `level`
 - **Date:** 2026-12-25
 - **Related:** issue [#651](https://github.com/dowdiness/moondsp/issues/651),
   [ADR-0053](0053-instruments-are-written-above-the-score.md)

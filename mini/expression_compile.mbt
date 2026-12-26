@@ -15,6 +15,10 @@ priv struct ResolvedMiniExpr {
   visits : Int32
   /// The sounds written in it, for `.param`.
   sounds : ReadOnlyArray[@sound.Sound]
+  /// Whether a `.level` in it gives a sound another shape, or moves its level.
+  has_level : Bool
+  /// The most seconds that an envelope in it is given.
+  longest : Double
 }
 
 ///|
@@ -60,11 +64,28 @@ priv enum ResolvedTransform {
 type ControlValue = MiniValue[NotationSyntax[ControlNumber]]
 
 ///|
+/// The greatest value that it takes, or 0.
+fn ControlValue::greatest(self : ControlValue) -> Double {
+  match self {
+    Number(number) => number
+    Signal(signal) => signal.low.max(signal.high)
+    Steps(steps) => {
+      let mut greatest = 0.0
+      steps.each_word((number, _) => greatest = greatest.max(number.value))
+      greatest
+    }
+  }
+}
+
+///|
 /// What an author reads when a control value is outside its domain.
-fn control_domain_message(key : @control.Control) -> String {
+fn control_domain_message(
+  key : @control.Control,
+  most~ : Double = @control.MAX_SECONDS,
+) -> String {
   match key {
     Attack | Decay | Hold | Release =>
-      "\{key}() expects seconds between 0 and \{@control.MAX_SECONDS}"
+      "\{key}() expects seconds between 0 and \{most}"
     ReverbSend => "room() expects a send between 0 and 1"
     DelaySend => "delay() expects a send between 0 and 1"
     Duck => "duck() expects a depth between 0 and 1"
@@ -202,28 +223,33 @@ fn QuotedNotation::control_numbers(
 
 ///|
 /// Reads the argument as a value of `key`. A signal stays between its two
-/// range endpoints. Values admitted by the control's domain but outside its
-/// documented range record advisory warnings without refusing the score.
+/// range endpoints. None may be more than `most`, if given. Values admitted by the control's
+/// domain but outside its documented range record advisory warnings without refusing
+/// the score.
 fn ControlArgument::read(
   self : ControlArgument,
   key : @control.Control,
   warnings : Array[SourceWarning],
+  most? : Double,
 ) -> ControlValue raise SourceProblem {
+  let admits = value => {
+    key.admits(value) && most.map_or(true, most => value <= most)
+  }
   let (value, admitted) : (ControlValue, Bool) = match self.value {
-    Number(number) => (Number(number), key.admits(number))
+    Number(number) => (Number(number), admits(number))
     Signal(signal) =>
-      (Signal(signal), key.admits(signal.low) && key.admits(signal.high))
+      (Signal(signal), admits(signal.low) && admits(signal.high))
     Steps(quoted) => {
-      let notation = quoted.control_numbers(key.name(), v => key.admits(v))
+      let notation = quoted.control_numbers(key.name(), admits)
       let mut admitted = true
       notation.each_word((number, _) => {
-        admitted = admitted && key.admits(number.value)
+        admitted = admitted && admits(number.value)
       })
       (Steps(notation), admitted)
     }
   }
   guard admitted else {
-    raise Mistake(self.method_at, control_domain_message(key))
+    raise Mistake(self.method_at, control_domain_message(key, most?))
   }
   match value {
     Number(number) =>
@@ -249,12 +275,38 @@ fn Parser::append_expression(
   self : Parser,
   span : MiniSpan,
   node : ResolvedMiniExprNode,
+  sets_level~ : Bool = false,
 ) -> ExprId {
   let visits = self.expanded_visits(node)
   let id = ExprId(self.expressions.length())
   let sounds = self.written_sounds(node)
-  self.expressions.push({ span, node, visits, sounds, })
+  let mut has_level = sets_level
+  let mut longest = match node {
+    Apply(_, Control(Common(Attack | Hold | Release), value)) if !sets_level =>
+      value.greatest()
+    _ => 0.0
+  }
+  node.each_child(child => {
+    let child = self.expressions[child.0]
+    has_level = has_level || child.has_level
+    longest = longest.max(child.longest)
+  })
+  self.expressions.push({ span, node, visits, sounds, has_level, longest, })
   id
+}
+
+///|
+fn @sound.DeclaredControl::admit(
+  self : @sound.DeclaredControl,
+  value : Double,
+  at : Int32,
+) -> Unit raise SourceProblem {
+  if self.refusing(value) is Some((sound, spec)) {
+    raise Mistake(
+      at,
+      "control '\{self.name}' on instrument '\{sound.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
+    )
+  }
 }
 
 ///|
@@ -262,30 +314,23 @@ fn ControlArgument::read_declared(
   self : ControlArgument,
   control : @sound.DeclaredControl,
 ) -> ControlValue raise SourceProblem {
-  fn admit(value : Double, at : Int32) -> Unit raise SourceProblem {
-    if control.refusing(value) is Some((sound, spec)) {
-      raise Mistake(
-        at,
-        "control '\{control.name}' on instrument '\{sound.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
-      )
-    }
-  }
-
   match self.value {
     Number(number) => {
-      admit(number, self.method_at)
+      control.admit(number, self.method_at)
       Number(number)
     }
     Signal(signal) => {
-      admit(signal.low, self.method_at)
-      admit(signal.high, self.method_at)
+      control.admit(signal.low, self.method_at)
+      control.admit(signal.high, self.method_at)
       Signal(signal)
     }
     Steps(quoted) => {
       let notation = quoted.control_numbers(control.name, value => {
         control.refusing(value) is None
       })
-      notation.each_word((number, span) => admit(number.value, span.start))
+      notation.each_word((number, span) => {
+        control.admit(number.value, span.start)
+      })
       Steps(notation)
     }
   }
@@ -351,11 +396,24 @@ fn Parser::named_control(
   raise Mistake(
     name_at,
     if sounds.is_empty() {
-      "param(\"\{name}\", ...) follows a pattern that plays no sound"
+      "'\{name}' follows a pattern that plays no sound"
     } else {
       "no control named '\{name}' on \{names}"
     },
   )
+}
+
+///|
+/// Whether `sound` is of the text and has an input `name`, which then comes before
+/// the method of Mini.
+fn Parser::names_input(
+  self : Parser,
+  sound : @sound.Sound,
+  name : String,
+) -> Bool {
+  self.catalog.instrument(sound) is Some(entry) &&
+  entry.is_of_text &&
+  entry.control(name) is Some(_)
 }
 
 ///|
@@ -443,8 +501,30 @@ fn Parser::resolve_transform(
       Transpose(semitones)
     }
     Degrade(p) => Degrade(p)
-    Control(key, argument) =>
-      Control(Common(key), argument.read(key, self.warnings))
+    Control(key, argument) => {
+      let most = self.check_level_part(child, key, argument.method_at)
+      Control(Common(key), argument.read(key, self.warnings, most?))
+    }
+    Level(method_at, argument) =>
+      return self.resolve_level(span, child, method_at, argument)
+    InputOr(name, name_at, input, other) => {
+      let sounds = self.expressions[child.0].sounds
+      let own = sounds.iter().filter(sound => self.names_input(sound, name))
+      let chosen = match own.next() {
+        None => other.unwrap_or_error()
+        Some(sound) => {
+          let others = sounds.iter().filter(s => !self.names_input(s, name))
+          if others.next() is Some(another) {
+            raise Mistake(
+              name_at,
+              "'\{name}' is an input of '\{sound.name()}' and a method of Mini for '\{another.name()}'; write it on each of them before you put them together",
+            )
+          }
+          input
+        }
+      }
+      return self.resolve_transform(span, child, chosen)
+    }
     NamedControl(name, name_at, argument) => {
       let control = self.named_control(child, name, name_at)
       Control(Declared(control), argument.read_declared(control))
@@ -530,7 +610,18 @@ fn Parser::resolve(
   self : Parser,
   expr : MiniExpr,
 ) -> ExprId raise SourceProblem {
-  match self.resolve_value(expr) {
+  let value = self.resolve_value(expr)
+  self.realize(value, expr.span)
+}
+
+///|
+/// `value`, which is written at `span`, as an expression that plays.
+fn Parser::realize(
+  self : Parser,
+  value : AuthoringValue,
+  span : MiniSpan,
+) -> ExprId raise SourceProblem {
+  match value {
     Compiled(id) => id
     Harmony(prog) => {
       let mut id = match prog.realized.val {
@@ -550,7 +641,7 @@ fn Parser::resolve(
           Reference(binding.name, { body: id, name_span: binding.def_span, }),
         )
       }
-      self.harmonies[id] = expr.span
+      self.harmonies[id] = span
       id
     }
   }
@@ -572,15 +663,24 @@ fn Parser::resolve_value(
         binding_refs: @list.List([]),
         realized: Ref(None),
       })
-    ChordOp(child, op, at) => {
-      guard self.resolve_value(child) is Harmony(prog) else {
+    ChordOp(child, op, at, input~) => {
+      let value = self.resolve_value(child)
+      if input is Some((name, input)) {
+        let of_chord = value is Harmony(_) &&
+          !self.names_input(self.catalog.default_sound(), name)
+        if !of_chord {
+          let child = self.realize(value, child.span)
+          return Compiled(self.resolve_transform(expr.span, child, input))
+        }
+      }
+      guard value is Harmony(prog) else {
         raise Mistake(
           at, "a chord voicing method must come right after chord(...) or another voicing method",
         )
       }
       return Harmony({
         ..prog,
-        config: prog.config.with_op(op, at),
+        config: prog.config.with_op(op.unwrap_or_error(), at),
         realized: Ref(None),
       })
     }
@@ -592,7 +692,24 @@ fn Parser::resolve_value(
       )
     Instruments(child, quoted) => {
       let child = self.resolve(child)
-      Instruments(child, quoted.parse(sounds_of(self.catalog)))
+      guard !self.expressions[child.0].has_level else {
+        raise Mistake(
+          quoted.at,
+          ".level(...) belongs to the sound before it; choose the sound first, as in .s(\"\{quoted.text}\").level(...)",
+        )
+      }
+      let chosen = quoted.parse(sounds_of(self.catalog))
+      if self.expressions[child.0].longest > @control.MAX_SHAPE_SECONDS {
+        chosen.each_word((sound, span) => {
+          if self.catalog.shaping(sound) is Whole {
+            raise Mistake(
+              span.start,
+              "'\{sound.name()}' takes an attack, a hold and a release of at most \{@control.MAX_SHAPE_SECONDS} seconds",
+            )
+          }
+        })
+      }
+      Instruments(child, chosen)
     }
     Reference(name) =>
       match unique_definition(self.bindings.get(name).iter(), false) {
@@ -612,7 +729,11 @@ fn Parser::resolve_value(
         Err(_) =>
           raise Mistake(
             expr.span.start,
-            "undefined pattern '\{name}'; define it before use",
+            if self.shapes.contains(name) {
+              "'\{name}' is a shape and does not sound; give it to a pattern with .level(\{name})"
+            } else {
+              "undefined pattern '\{name}'; define it before use"
+            },
           )
       }
   }

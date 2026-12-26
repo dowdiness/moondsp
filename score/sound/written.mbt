@@ -1,11 +1,12 @@
 ///|
-/// A built-in instrument that is written in the instrument notation.
+/// A built-in instrument that is written in the sound notation.
 priv struct Written {
   name : String
   description : String
   root : @pitch.RootPitch
-  /// What follows `instrument` and the name.
-  body : String
+  /// Whether it has an input `level` that is a shape.
+  has_level : Bool
+  text : String
 }
 
 ///|
@@ -13,44 +14,47 @@ fn written(
   name : String,
   description : String,
   root~ : Double = 60.0,
-  body : String,
+  has_level~ : Bool = false,
+  text : String,
 ) -> Written {
-  { name, description, root: root_of(root), body, }
+  { name, description, root: root_of(root), has_level, text, }
 }
 
 ///|
-/// The process that several of them call.
-let written_process : String =
+/// The sound that several of them call.
+let wide_saw : String =
   #|// Two saws, one a little above the note and one a little below.
-  #|process wide_saw(pitch, apart = 0.003) {
+  #|sound wide_saw(pitch, apart = 0.003) {
   #|  output 0.5 * (saw(pitch * (1 - apart)) + saw(pitch * (1 + apart)));
   #|}
 
 ///|
-/// A score can take a copy of one, with `instrument` and a name before it.
+/// A score can take a copy of one.
 let written_instruments : ReadOnlyArray[Written] = [
   // Keys and mallets
   written(
     "epiano",
     "electric piano",
+    has_level=true,
     (
-      #|{
-      #|  let body = sine(note.pitch, bend: 0.2 * sine(note.pitch) * decay(1500ms));
-      #|  let tine = 0.12 * sine(note.pitch * 7) * decay(250ms);
+      #|sound epiano(pitch, level = attack(0.002).release(0.15)) {
+      #|  let body = sine(pitch, 0.2 * sine(pitch) * decay(1.5));
+      #|  let tine = 0.12 * sine(pitch * 7) * decay(0.25);
       #|
-      #|  output 0.5 * (body + tine) * decay(4s) * adsr(2ms, 0, 1, 150ms);
+      #|  output 0.5 * (body + tine) * decay(4) * level;
       #|}
     ),
   ),
   written(
     "organ",
     "drawbar organ",
+    has_level=true,
     (
-      #|{
-      #|  let low = 0.8 * sine(note.pitch / 2) + sine(note.pitch);
-      #|  let high = 0.6 * sine(note.pitch * 2) + 0.4 * sine(note.pitch * 3) + 0.25 * sine(note.pitch * 4);
+      #|sound organ(pitch, level = attack(0.005).release(0.05)) {
+      #|  let low = 0.8 * sine(pitch / 2) + sine(pitch);
+      #|  let high = 0.6 * sine(pitch * 2) + 0.4 * sine(pitch * 3) + 0.25 * sine(pitch * 4);
       #|
-      #|  output 0.17 * (low + high) * adsr(5ms, 0, 1, 50ms);
+      #|  output 0.17 * (low + high) * level;
       #|}
     ),
   ),
@@ -58,9 +62,9 @@ let written_instruments : ReadOnlyArray[Written] = [
     "marimba",
     "wooden bars",
     (
-      #|{
-      #|  let bar = sine(note.pitch) * decay(900ms);
-      #|  let knock = 0.4 * sine(note.pitch * 4) * decay(180ms) + 0.12 * sine(note.pitch * 10) * decay(60ms);
+      #|sound marimba(pitch) {
+      #|  let bar = sine(pitch) * decay(0.9);
+      #|  let knock = 0.4 * sine(pitch * 4) * decay(0.18) + 0.12 * sine(pitch * 10) * decay(0.06);
       #|
       #|  output 0.6 * (bar + knock);
       #|}
@@ -71,10 +75,10 @@ let written_instruments : ReadOnlyArray[Written] = [
     "bell",
     "bright bell that rings",
     (
-      #|{
-      #|  let shine = 0.35 * sine(note.pitch * 3.5) * decay(900ms);
+      #|sound bell(pitch) {
+      #|  let shine = 0.35 * sine(pitch * 3.5) * decay(0.9);
       #|
-      #|  output 0.45 * sine(note.pitch, bend: shine) * decay(3s);
+      #|  output 0.45 * sine(pitch, shine) * decay(3);
       #|}
     ),
   ),
@@ -82,10 +86,10 @@ let written_instruments : ReadOnlyArray[Written] = [
     "glass",
     "struck glass",
     (
-      #|{
-      #|  let low = sine(note.pitch) * decay(2500ms);
-      #|  let middle = 0.4 * sine(note.pitch * 2.76) * decay(1400ms);
-      #|  let high = 0.2 * sine(note.pitch * 5.4) * decay(600ms);
+      #|sound glass(pitch) {
+      #|  let low = sine(pitch) * decay(2.5);
+      #|  let middle = 0.4 * sine(pitch * 2.76) * decay(1.4);
+      #|  let high = 0.2 * sine(pitch * 5.4) * decay(0.6);
       #|
       #|  output 0.4 * (low + middle + high);
       #|}
@@ -96,10 +100,10 @@ let written_instruments : ReadOnlyArray[Written] = [
     "harp",
     "plucked string that rings",
     (
-      #|{
-      #|  let string = lowpass(saw(note.pitch), 300hz + 5000hz * decay(400ms));
+      #|sound harp(pitch) {
+      #|  let string = saw(pitch).lpf(300 + 5000 * decay(0.4));
       #|
-      #|  output 0.6 * string * decay(1800ms);
+      #|  output 0.6 * string * decay(1.8);
       #|}
     ),
   ),
@@ -107,11 +111,12 @@ let written_instruments : ReadOnlyArray[Written] = [
   written(
     "strings",
     "slow string section",
+    has_level=true,
     (
-      #|{
-      #|  let players = wide_saw(note.pitch) + wide_saw(note.pitch, apart: 0.007);
+      #|sound strings(pitch, level = attack(0.25).release(0.5)) {
+      #|  let players = wide_saw(pitch) + wide_saw(pitch, 0.007);
       #|
-      #|  output 0.35 * lowpass(players, 2400hz) * adsr(250ms, 0, 1, 500ms);
+      #|  output 0.35 * players.lpf(2400) * level;
       #|}
     ),
   ),
@@ -119,35 +124,36 @@ let written_instruments : ReadOnlyArray[Written] = [
   written(
     "brass",
     "brass section",
+    has_level=true,
     (
-      #|{
-      #|  let level = adsr(60ms, 200ms, 0.7, 150ms);
-      #|
-      #|  output 0.7 * lowpass(wide_saw(note.pitch), 300hz + 3500hz * level, q: 1) * level;
+      #|sound brass(pitch, level = attack(0.06).decay(0.2).sustain(0.7).release(0.15)) {
+      #|  output 0.7 * wide_saw(pitch).lpf(300 + 3500 * level, 1) * level;
       #|}
     ),
   ),
   written(
     "flute",
     "breathy flute",
+    has_level=true,
     (
-      #|{
-      #|  let sway = 1 + 0.004 * sine(5hz);
-      #|  let tone = sine(note.pitch * sway) + 0.15 * sine(note.pitch * 2 * sway);
-      #|  let breath = 0.3 * bandpass(noise(), note.pitch * 2, q: 3);
+      #|sound flute(pitch, level = attack(0.07).decay(0.1).sustain(0.85).release(0.12)) {
+      #|  let sway = 1 + 0.004 * sine(5);
+      #|  let tone = sine(pitch * sway) + 0.15 * sine(pitch * 2 * sway);
+      #|  let breath = 0.3 * noise().bpf(pitch * 2, 3);
       #|
-      #|  output 0.4 * (tone + breath) * adsr(70ms, 100ms, 0.85, 120ms);
+      #|  output 0.4 * (tone + breath) * level;
       #|}
     ),
   ),
   written(
     "lead",
     "bright square lead",
+    has_level=true,
     (
-      #|{
-      #|  let two = 0.5 * (square(note.pitch) + square(note.pitch * 1.006));
+      #|sound lead(pitch, level = attack(0.005).decay(0.2).sustain(0.7).release(0.12)) {
+      #|  let two = 0.5 * (square(pitch) + square(pitch * 1.006));
       #|
-      #|  output 0.4 * lowpass(two, 3500hz) * adsr(5ms, 200ms, 0.7, 120ms);
+      #|  output 0.4 * two.lpf(3500) * level;
       #|}
     ),
   ),
@@ -156,9 +162,10 @@ let written_instruments : ReadOnlyArray[Written] = [
     "sub",
     "deep, pure bass",
     root=36,
+    has_level=true,
     (
-      #|{
-      #|  output 0.35 * (sine(note.pitch) + 0.12 * sine(note.pitch * 2)) * adsr(5ms, 0, 1, 70ms);
+      #|sound sub(pitch, level = attack(0.005).release(0.07)) {
+      #|  output 0.35 * (sine(pitch) + 0.12 * sine(pitch * 2)) * level;
       #|}
     ),
   ),
@@ -166,11 +173,12 @@ let written_instruments : ReadOnlyArray[Written] = [
     "acid",
     "squelching bass",
     root=36,
+    has_level=true,
     (
-      #|{
-      #|  let open = 250hz + 2500hz * decay(300ms);
+      #|sound acid(pitch, level = attack(0.003).release(0.04)) {
+      #|  let open = 250 + 2500 * decay(0.3);
       #|
-      #|  output 0.28 * lowpass(saw(note.pitch), open, q: 7) * adsr(3ms, 0, 1, 40ms);
+      #|  output 0.28 * saw(pitch).lpf(open, 7) * level;
       #|}
     ),
   ),
@@ -181,8 +189,8 @@ let written_instruments : ReadOnlyArray[Written] = [
     "long, deep kick that plays notes",
     root=36,
     (
-      #|{
-      #|  output 0.8 * sine(note.pitch + 150hz * decay(80ms)) * decay(1500ms);
+      #|sound boom(pitch) {
+      #|  output 0.8 * sine(pitch + 150 * decay(0.08)) * decay(1.5);
       #|}
     ),
   ),
@@ -191,10 +199,10 @@ let written_instruments : ReadOnlyArray[Written] = [
     "tom drum that plays notes",
     root=45,
     (
-      #|{
-      #|  let skin = sine(note.pitch * (1 + 0.8 * decay(150ms))) * decay(600ms);
+      #|sound tom(pitch) {
+      #|  let skin = sine(pitch * (1 + 0.8 * decay(0.15))) * decay(0.6);
       #|
-      #|  output 0.7 * (skin + 0.2 * noise() * decay(40ms));
+      #|  output 0.7 * (skin + 0.2 * noise() * decay(0.04));
       #|}
     ),
   ),
@@ -202,10 +210,10 @@ let written_instruments : ReadOnlyArray[Written] = [
     "rim",
     "rim shot",
     (
-      #|{
-      #|  let wood = 0.5 * triangle(480hz) + 0.35 * triangle(1720hz);
+      #|sound rim() {
+      #|  let wood = 0.5 * tri(480) + 0.35 * tri(1720);
       #|
-      #|  output wood * decay(60ms) + 0.4 * highpass(noise(), 3000hz) * decay(20ms);
+      #|  output wood * decay(0.06) + 0.4 * noise().hpf(3000) * decay(0.02);
       #|}
     ),
   ),
@@ -213,10 +221,10 @@ let written_instruments : ReadOnlyArray[Written] = [
     "cowbell",
     "cowbell",
     (
-      #|{
-      #|  let metal = 0.5 * (square(540hz) + square(800hz));
+      #|sound cowbell() {
+      #|  let metal = 0.5 * (square(540) + square(800));
       #|
-      #|  output bandpass(metal, 1500hz, q: 1) * (0.6 * decay(60ms) + 0.6 * decay(450ms));
+      #|  output metal.bpf(1500, 1) * (0.6 * decay(0.06) + 0.6 * decay(0.45));
       #|}
     ),
   ),
@@ -224,8 +232,8 @@ let written_instruments : ReadOnlyArray[Written] = [
     "shaker",
     "shaker",
     (
-      #|{
-      #|  output 0.9 * bandpass(noise(), 6500hz, q: 1.5) * adsr(20ms, 90ms, 0, 30ms);
+      #|sound shaker() {
+      #|  output 0.9 * noise().bpf(6500, 1.5) * attack(0.02).decay(0.2);
       #|}
     ),
   ),
@@ -233,10 +241,10 @@ let written_instruments : ReadOnlyArray[Written] = [
     "crash",
     "crash cymbal",
     (
-      #|{
-      #|  let metal = 0.3 * square(note.pitch * 1.34) * square(note.pitch * 2.07) + noise();
+      #|sound crash(pitch) {
+      #|  let metal = 0.3 * square(pitch * 1.34) * square(pitch * 2.07) + noise();
       #|
-      #|  output 0.6 * highpass(metal, 4500hz) * decay(2500ms);
+      #|  output 0.6 * metal.hpf(4500) * decay(2.5);
       #|}
     ),
   ),
@@ -247,9 +255,9 @@ let written_instruments : ReadOnlyArray[Written] = [
 #internal(sound_bank)
 pub fn written_text() -> String {
   let text = StringBuilder()
-  text <+ "\{written_process}"
+  text <+ "\{wide_saw}"
   for each in written_instruments {
-    text <+ "\ninstrument \{each.name} \{each.body}"
+    text <+ "\n\{each.text}"
   }
   text.to_string()
 }

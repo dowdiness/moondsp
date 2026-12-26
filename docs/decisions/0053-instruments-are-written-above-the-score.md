@@ -1,6 +1,7 @@
 # ADR-0053: Instruments are written above the score and compiled to patches
 
-- **Status:** Accepted
+- **Status:** Accepted. [ADR-0056](0056-sounds-are-written-as-mini-is.md) replaces points
+  1, 3 and 4: the text is still one, but the score uses more than a name
 - **Date:** 2026-12-25
 - **Related:** issue [#651](https://github.com/dowdiness/moondsp/issues/651),
   [ADR-0010](0010-compiled-template-runtime-boundary.md),

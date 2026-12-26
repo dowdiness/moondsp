@@ -468,7 +468,7 @@ test "param is for the sounds that declare the control, and one of them must" {
   inspect(
     refusal("silence().param(\"level\", 0.9)"),
     content=(
-      #|position 17: param("level", ...) follows a pattern that plays no sound
+      #|position 17: 'level' follows a pattern that plays no sound
     ),
   )
 }

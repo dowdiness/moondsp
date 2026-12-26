@@ -212,6 +212,32 @@ fn[W] NotationSyntax::each_word(
 }
 
 ///|
+/// The same notation with other words.
+fn[W, V] NotationSyntax::map(
+  self : NotationSyntax[W],
+  f : (W) -> V,
+) -> NotationSyntax[V] {
+  letrec step = fn(step : NotationStep[W]) -> NotationStep[V] {
+    let { body, modifiers, weight, } = step
+    let body : NotationBody[V] = match body {
+      Rest(span) => Rest(span)
+      Word(word, span) => Word(f(word), span)
+      Group(inner, span) => Group(inner.map(layer), span)
+    }
+    { body, modifiers, weight, }
+  }
+  and layer = fn(layer : NotationLayer[W]) -> NotationLayer[V] {
+    let steps : LayerSteps[V] = match layer.steps {
+      EqualSlots(steps) => EqualSlots(steps.map(step))
+      RelativeDurations(slots) => RelativeDurations(slots.map(step))
+    }
+    { steps, span: layer.span, }
+  }
+
+  { content: self.content, layers: self.layers.map(layer), }
+}
+
+///|
 /// What reading quoted notation finds.
 priv enum NotationReading[W] {
   Parsed(NotationSyntax[W])

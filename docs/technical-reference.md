@@ -800,6 +800,7 @@ Current settable-parameter matrix:
 | `Noise` | none | No runtime seed update yet |
 | `SamplePlayer` | `Sample`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite, nonnegative and at most 2³¹ − 1 samples at the compile-time sample rate (rounded up to whole samples); sustain is in `[0, 1]`. Parameter changes preserve the level and go on at the new lengths for the share of the stage left (a sustain level that leaves a decay nothing to cover is taken at once); note-on applies settings before opening the gate. |
+| `Shape` | `Attack`, `Hold`, `Decay`, `Sustain`, `Release` | `Attack` and `Sustain` as in `Adsr`. The other times are in seconds, finite and nonnegative. From 86400 on, or with more than 2³¹ − 1 samples, such a time never ends, which means that the shape does not have that part. A change keeps the level, and a time that has passed counts |
 | `Decay` | `Decay` | Seconds, with the domain of an `Adsr` stage time. A change keeps the level and falls at the new pace |
 | `Filter` | `Q` | From 0.0001 to 1000. The cutoff is an input: a bound one is the `Value` of its `Param` node, finite and in no other range |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Filter` and `Delay` |
@@ -1002,7 +1003,10 @@ Current semantics:
   overrides) and scales the event's `end_sample` by `GateRatio` (retaining
   tempo-following retiming on live BPM edits). An explicit `.hold(s)` remains a
   physical-duration envelope override and does not use the event-derived gate
-  endpoint.
+  endpoint. On an instrument that takes a shape (`Shaping::Whole`), the five parts of
+  the shape are read at note-on and not followed. A hold is one of them, also when it
+  is that of the patch, and the gate does not close before the attack and the hold are
+  over. Without a decay the shape itself then ends the note.
 - `Player` (used for both live playback and `@render.audio`) accepts Mini
   text, `PlaybackInput`, `@score.Pattern`, `@song.Song`, and `RepeatingSong`
   via `@player.Source`, selecting a sealed score at a block boundary. One score owns all

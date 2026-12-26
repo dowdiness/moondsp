@@ -39,9 +39,7 @@ pub fn Player::Player(
     None => (sounds.catalog() : &@sound.CatalogReader)
     Some(reader) => {
       // Every instrument needs a voice, so the catalog can add only samples.
-      let (given, own) = (reader.snapshot(), sounds.catalog())
-      guard given.extends_layout(own) &&
-        given.instruments().length() == own.instruments().length() else {
+      guard reader.snapshot().is_played_by(sounds.catalog()) else {
         raise IncompatibleCatalog
       }
       reader

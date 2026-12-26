@@ -1,0 +1,208 @@
+# Sound notation
+
+A score can define its own sounds. They are written above it, in the same text,
+and in the way that Mini is written. Then the score plays them by name:
+
+```text
+sound beep(pitch) {
+  output 0.4 * sine(pitch) * decay(0.4);
+}
+
+note("a4 ~ e5 a5").s("beep").gain("0.6 0.3")
+```
+
+`moondsp check` and `moondsp render` read this:
+
+```sh
+moondsp render examples/instruments/five.mini --out five.wav
+```
+
+The browser editor does not read it yet.
+
+## A sound
+
+A `sound` has a name, inputs in brackets, and lines between `{` and `}`. `let`
+names a value, and `output` comes last and is what is heard. A name can be used
+only below the line that defines it. `//` and `/* */` are comments. All times are in seconds and
+all pitches in hertz.
+
+A sound is computed for each note apart, so notes can overlap. `s("beep")` plays C4,
+and `note("...")` chooses the pitch.
+
+A sound needs a name that no other sound of the text and no sample of your own
+has. With the name of a built-in sound, the score plays yours. That includes
+`bd`, which turns down what has `.duck`, and `triangle`, which a `note` without
+`.s` plays, unless yours is only a part for other sounds.
+
+Most of the built-in sounds are written this way too. Copy one from
+[`written.mbt`](../score/sound/written.mbt), without the `#|`, and change it.
+`strings` and `brass` also need `wide_saw`, from the same file, above them.
+
+## Inputs
+
+An input has a name, and may have a value of its own. The score gives another one
+with a method of that name, as a number, a pattern or a signal:
+
+```text
+sound pluck_bass(pitch, open = 900, fall = 0.3) {
+  output 0.4 * saw(pitch).lpf(open) * decay(fall);
+}
+
+note("c2 c2 eb2 g1").s("pluck_bass").open("400 2000").fall(0.2)
+```
+
+Three names are special:
+
+| Input | |
+|---|---|
+| `pitch` | the pitch of the note. `pitch = 65` also says what `s("...")` plays |
+| `level` | may be a shape, which the score can change (below) |
+| `signal` | what stands before the dot, for a sound that is a part of others |
+
+On your sound, its inputs come before the methods of Mini. A sound with an input
+`room` takes `.room(0.4)` for itself, and on all others `.room` is what it always
+is. If a pattern has both, as in `s("mine organ").room(0.4)`, the score is refused:
+write it on each of them. An input cannot be called `s`, `sound`, `let`, `output` or
+like a part of a shape.
+
+It follows the score while the note sounds. If an input is given twice, the later
+one holds.
+
+The value that an input has by itself is a number or a shape, and a shape can use
+the inputs before it: `sound hit(pitch, fall = 0.3, swell = decay(fall))`. The score
+sets the numbers, here `.fall(0.1)`, and only one shape, that of `level`.
+
+A score can play a sound when each of its inputs, except `pitch`, has a value of
+its own. The others are parts for other sounds.
+
+## Shapes
+
+A shape says how a value moves within a note. Its parts are written one after
+another, each at most once:
+
+| Part | |
+|---|---|
+| `attack(seconds)` | the time in which it rises to 1. Without it, it starts at 1 |
+| `hold(seconds)` | how long it stays at 1 |
+| `decay(seconds)` | the time of the fall, fast and then slower, as of a struck thing |
+| `sustain(level)` | where the fall ends, from 0 to 1. Without it, that is 0. Without a `decay`, where it rises to |
+| `release(seconds)` | the time in which it goes to 0 when the note is over |
+
+```text
+attack(0.01).decay(0.2).sustain(0.5).release(0.6)   // keys
+decay(0.4)                                          // struck: the length of the note changes nothing
+attack(0.3).release(0.8)                            // breath: held as long as the note
+attack(0.01).hold(0.1).release(0.2)                 // always 0.31 seconds
+```
+
+In a sound, a shape stands where a value stands: `sine(pitch) * decay(0.4)`.
+
+A sound that nothing brings to an end stops with its note. `output sine(pitch);`
+is let go within 5 ms, so that it does not click. That is also so for
+`decay(1).sustain(rest)` with an input `rest`, whatever its value is: give it a
+`release`.
+
+## The level
+
+With an input `level`, a sound says what shape it has by itself, and the score can
+change it:
+
+```text
+sound keys(pitch, level = attack(0.005).decay(0.3).sustain(0.4).release(0.2)) {
+  output 0.3 * saw(pitch).lpf(300 + 3000 * level) * level;
+}
+
+let short = attack(0.002).decay(0.09);
+let long = attack(0.08).release(1);
+
+note("e4 g4 a4 b4").s("keys").level("short short long 0.5")
+```
+
+- `.level(attack(0.1).release(1))` gives another shape, and nothing of the first one
+  stays. `let` names a shape, and `.level(long)` or a pattern of names uses it.
+- With a number from 0 to 1, the note stays at that level until it ends.
+- A signal such as `.level(tri)` moves the level, whatever its shape is. The shape
+  stays, and `.level(decay(0.4)).level(tri)` uses both.
+- `.attack`, `.hold` and `.release` change that part and keep the others.
+
+The shape or number is chosen when a note starts, and the note keeps it. A note with
+a `hold` lasts at least for its `attack` and `hold`, also under `.gate(0)`, which is
+silent without one. Choose the sound
+first: `.s("keys").level(short)`, not the other way round. The shape of `level`
+in a sound is made of numbers, without inputs.
+
+These do the same on `epiano`, `organ`, `strings`, `brass`, `flute`, `lead`, `sub`
+and `acid`. Sounds without a level that a score can change, such as `marimba`,
+refuse them.
+
+Mini's `.gain`, `.pan`, `.lpf`, `.hpf`, `.room`, `.delay`, `.duck`, `.transpose`
+and `.gate` work on every sound, and none of them is written in it. `.speed` and
+the other methods for samples do nothing.
+
+## Ready parts
+
+| Part | Gives |
+|---|---|
+| `sine(pitch, bend = 0)`, also `saw`, `square` and `tri` | a wave from -1 to 1. `bend` shifts its place, in turns, so another wave can bend it |
+| `noise()` | noise from -1 to 1. Every note has the same, and two in one sound differ |
+| `.lpf(cutoff, q = 0.707)`, also `.hpf` and `.bpf` | what stands before the dot, through a filter |
+| `.gain(amount)` | what stands before the dot, times `amount` |
+
+`sawtooth` and `triangle` are other names of `saw` and `tri`.
+
+Any pitch, `bend`, `cutoff` and `amount` can move. Each part of a shape and `q`
+is a number or an input as it is, not something that is calculated from one. Times
+are from 0 to an hour and `q` from 0.0001 to 1000. A cutoff outside 10 Hz to 0.49 of the sample rate plays at the nearest end. A filter
+goes on after the shapes have ended, for longer the higher its `q` is, and the
+voice stays in use until it is quiet.
+
+Each time a part is written it is a separate one. Use `let` to use one twice.
+
+Numbers are written as in Mini, also `.5`. `+ - * /` and brackets calculate. Nothing can be divided by a value that moves.
+
+## Parts of your own
+
+A sound can use the sounds above it. An input `signal` is what stands before the
+dot, as with the ready parts:
+
+```text
+sound wide_saw(pitch, apart = 0.004) {
+  output 0.5 * (saw(pitch) + saw(pitch * (1 + apart)));
+}
+
+sound soften(signal, amount = 0.5) {
+  output signal.lpf(8000 - 7000 * amount);
+}
+
+sound reed(pitch, level = attack(0.04).release(0.25)) {
+  output 0.4 * wide_saw(pitch, 0.006).soften(0.8) * level;
+}
+```
+
+The values in the brackets are in the order of the inputs. A sound may take the
+name of a ready part and replaces it below that line. A score cannot put a sound
+after another one yet: `soften` works in sounds only.
+
+## Limits
+
+- A sound plays 12 notes at once. One more takes the voice of an older one.
+- A text defines at most 33 sounds that a score can play, and a sound has at most
+  41 inputs that the score can give a value.
+- A score has at most 8192 characters, and its sounds count.
+- The sounds of a text take at most 4096 steps to write out. Each number, name,
+  call and calculation is one, again each time its sound is used. A few lines that
+  use each other in doubles would otherwise take for ever to read.
+- Values are nested less than 128 deep, counted in the same way.
+
+## From MoonBit
+
+```moonbit nocheck
+let { score, sounds } = @instrument.read(text, @sounds.standard())
+let input = @mini.PlaybackInput::text(score, catalog=sounds.catalog())
+let audio = @render.audio(input, sounds~)
+```
+
+`read` replaces the sounds with spaces, so a mistake in the score is reported where
+it is in the text. Why it is built this way is in
+[ADR-0053](decisions/0053-instruments-are-written-above-the-score.md) and
+[ADR-0056](decisions/0056-sounds-are-written-as-mini-is.md).

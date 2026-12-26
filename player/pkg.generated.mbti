@@ -278,7 +278,8 @@ pub struct Sounds {
   // private fields
 }
 pub fn Sounds::Sounds(instrument~ : (@sound.Sound) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
-pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String, root? : @pitch.RootPitch) -> Self raise SoundsError
+pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String, root? : @pitch.RootPitch, is_of_text? : Bool) -> Self raise SoundsError
+pub fn Sounds::add_part(Self, String, input~ : String) -> Self
 pub fn Sounds::catalog(Self) -> @sound.Catalog
 pub fn Sounds::instrument(Self, @sound.Sound) -> VoicePatch raise SoundsError
 pub fn Sounds::sampler(Self) -> VoicePatch

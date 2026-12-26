@@ -147,7 +147,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `epiano`, `organ`, `marimba`, `bell`, `glass`, `harp`, `strings`, `brass`,
   `flute`, `lead`, `sub`, `acid`, `boom`, `tom`, `rim`, `cowbell`, `shaker` and
-  `crash` are built in. They are written in the instrument notation, in
+  `crash` are built in. They are written in the sound notation, in
   [`score/sound/written.mbt`](score/sound/written.mbt).
 - An instrument above a score, a sample of your own and one of
   `Sounds::add_instrument` come before a built-in sound with their name. They were
@@ -168,19 +168,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `@instrument.read_instruments(text)` for instruments without a score.
 - A browser player can have more than 128 voices.
 
-### Write instruments above a score
+### Write sounds above a score
 
-- A score can define its own instruments
-  ([guide](docs/instrument-notation.md)). `moondsp check` and `moondsp render`
-  read them, and the score plays them by name:
+- A score can define its own sounds ([guide](docs/sound-notation.md),
+  [ADR-0056](docs/decisions/0056-sounds-are-written-as-mini-is.md)). `moondsp check`
+  and `moondsp render` read them, and the score plays them by name and uses their
+  inputs:
 
   ```text
-  instrument beep { output 0.4 * sine(note.pitch) * decay(400ms); }
-  note("a4 ~ e5 a5").s("beep")
+  sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }
+  note("a4 ~ e5 a5").s("beep").open("500 4000")
   ```
 
+- `.level(...)` gives each note another shape, by its name also from a pattern. It works on
+  written sounds with a `level` and on `epiano`, `organ`, `strings`, `brass`,
+  `flute`, `lead`, `sub` and `acid`:
+
+  ```text
+  let short = attack(0.002).decay(0.09);
+  let long = attack(0.08).release(1);
+  note("e4 g4 a4 b4").s("organ").level("short short long 0.5")
+  ```
+
+- A control that a host declares is also a method, `.name(value)`, if Mini has none of that name.
+- `.attack`, `.hold` and `.release` where none of the sounds has a level to change
+  are refused.
+- On the eight sounds above, `.hold(s)` is a part of their shape, a note keeps the
+  attack, hold and release that it starts with, and these are at most an hour.
+- Added `@dsp.Shape` and `PatchBuilder::shape`: attack, hold, decay, sustain and
+  release, each of which may be left out.
+- **Breaking:** the standard catalog declares `level` for eight built-in
+  instruments. A player whose bank has other patches for them needs scores that were
+  read with `player.catalog()`.
+- **Breaking:** `NodeKind` and `NodeParam` have the cases `Shape` and `Hold`.
+
 - Added the `instrument` package. `@instrument.read(text, sounds)` gives the
-  sounds with the instruments of the text, and the score.
+  bank with the sounds of the text, and the score.
 - Added `@player.score_filters`, the filters that `.lpf` and `.hpf` set.
 - `@cli/check.player` and `@cli/render.render` take `sounds~`.
 - **Breaking:** a filter's resonance is at most 1000. Far above it, rounding kept

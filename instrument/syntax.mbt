@@ -1,6 +1,6 @@
 ///|
-/// An instrument, or a process once its params have values. Every name in it has
-/// been found, so what is left to go wrong is what the numbers are.
+/// What a sound does with its inputs. Every name in it has been found, so what
+/// is left to go wrong is what the numbers are.
 priv struct Body {
   lets : Array[Expr]
   output : Expr
@@ -8,17 +8,24 @@ priv struct Body {
 
 ///|
 /// A calculation with a name. Each written call is a separate one.
-priv struct Process {
-  params : Array[Param]
+priv struct Sound {
+  name : String
+  at : Int32
+  inputs : Array[Input]
   body : Body
 }
 
 ///|
-priv struct Param {
+priv struct Input {
   name : String
-  /// Its value when a call gives none.
-  usual : Double?
+  /// What it is when nothing is given: a number or a shape, which can read the
+  /// inputs before it.
+  usual : Expr?
 }
+
+///|
+/// The input that stands before the dot.
+const SIGNAL : String = "signal"
 
 ///|
 priv struct Expr {
@@ -29,15 +36,25 @@ priv struct Expr {
 ///|
 priv enum ExprKind {
   Number(Double)
-  /// A param of the body, or after them one of its `let`s.
+  /// An input of the body, or after them one of its `let`s.
   Local(Int32)
-  Note(NoteValue)
-  /// A value for each param. A process can only call one above it, so none can
-  /// reach itself.
-  Process(Process, Array[Expr])
-  Ready(Ready, Array[Expr])
+  /// A value for each input, `None` for what it has by itself. A sound can only
+  /// call one above it, so none can reach itself.
+  Call(Sound, Array[Expr?])
+  Ready(Ready, Array[Expr?])
+  Shape(ShapeText)
   /// Taken from left to right.
   Chain(Expr, Array[(Op, Expr)])
+}
+
+///|
+/// `attack(0.01).release(0.2)`: the parts that are written.
+priv struct ShapeText {
+  mut attack : Expr?
+  mut hold : Expr?
+  mut decay : Expr?
+  mut sustain : Expr?
+  mut release : Expr?
 }
 
 ///|
@@ -49,23 +66,6 @@ priv enum Op {
 }
 
 ///|
-/// What an instrument can know about the note it plays.
-priv enum NoteValue {
-  /// In hertz.
-  Pitch
-  /// 1 for the length of the note, then 0.
-  Held
-}
-
-///|
-priv struct Arg {
-  /// `None` when the param is known by its place.
-  name : String?
-  at : Int32
-  value : Expr
-}
-
-///|
 /// A stack has an end, and the one of a browser is short.
 const MAX_NESTING : Int32 = 128
 
@@ -74,25 +74,15 @@ priv struct Reader {
   text : String
   mut at : Int32
   mut nesting : Int32
-  /// The processes above this place.
-  processes : Map[String, Process]
-  /// The params and `let`s of the body being read.
+  /// The sounds above this place.
+  sounds : Map[String, Sound]
+  /// The inputs and `let`s of the body being read.
   mut names : Map[String, Int32]
-  /// Only an instrument knows its note. What a process depends on is in its
-  /// params.
-  mut has_note : Bool
 }
 
 ///|
 fn Reader::Reader(text : String) -> Reader {
-  {
-    text,
-    at: 0,
-    nesting: 0,
-    processes: Map([]),
-    names: Map([]),
-    has_note: false,
-  }
+  { text, at: 0, nesting: 0, sounds: Map([]), names: Map([]), }
 }
 
 ///|
@@ -161,7 +151,12 @@ fn Reader::symbol(self : Reader, symbol : String) -> Unit raise Mistake {
 ///|
 /// Words with a meaning of their own. Nothing else can be called one of them.
 fn is_reserved(word : String) -> Bool {
-  word is ("instrument" | "process" | "let" | "output" | "note")
+  word is ("sound" | "let" | "output") || is_shape_part(word)
+}
+
+///|
+fn is_shape_part(word : String) -> Bool {
+  word is ("attack" | "hold" | "decay" | "sustain" | "release")
 }
 
 ///|
@@ -189,7 +184,7 @@ fn Reader::expr(self : Reader) -> Expr raise Mistake {
 
 ///|
 fn Reader::product(self : Reader) -> Expr raise Mistake {
-  self.chain(() => self.atom(), "*", Multiply, "/", Divide)
+  self.chain(() => self.dotted(), "*", Multiply, "/", Divide)
 }
 
 ///|
@@ -221,19 +216,23 @@ fn Reader::chain(
 }
 
 ///|
-fn Reader::atom(self : Reader) -> Expr raise Mistake {
+/// `item` one level deeper.
+fn Reader::nested(
+  self : Reader,
+  item : () -> Expr raise Mistake,
+) -> Expr raise Mistake {
   self.skip_space()
   guard self.nesting < MAX_NESTING else {
     self.fail("this is nested deeper than \{MAX_NESTING}")
   }
   self.nesting += 1
-  let atom = self.nested_atom()
+  let value = item()
   self.nesting -= 1
-  atom
+  value
 }
 
 ///|
-fn Reader::nested_atom(self : Reader) -> Expr raise Mistake {
+fn Reader::atom(self : Reader) -> Expr raise Mistake {
   let at = self.at
   if self.take_symbol("(") {
     let inner = self.expr()
@@ -242,82 +241,175 @@ fn Reader::nested_atom(self : Reader) -> Expr raise Mistake {
   }
   if self.take_symbol("-") {
     let below : Expr = { kind: Number(-1.0), at, }
-    return { kind: Chain(below, [(Multiply, self.atom())]), at, }
+    return { kind: Chain(below, [(Multiply, self.dotted())]), at, }
   }
   if self.number() is Some(value) {
     return { kind: Number(value), at, }
   }
   let word = self.word()
-  guard word != "" && (word == "note" || !is_reserved(word)) else {
+  if is_shape_part(word) {
+    return { kind: Shape(self.shape()), at, }
+  }
+  guard word != "" && !is_reserved(word) else {
     self.fail("expected a value, found \{self.found()}")
   }
   self.at += word.length()
-  if word == "note" {
-    guard self.has_note else {
-      raise Mistake(at, "a process cannot read a note; give it a param")
-    }
-    return { kind: Note(self.note_value()), at, }
-  }
   if !self.take_symbol("(") {
     guard self.names.get(word) is Some(index) else {
       raise Mistake(at, "there is no value '\{word}' above this line")
     }
     return { kind: Local(index), at, }
   }
-  let kind : ExprKind = if self.processes.get(word) is Some(process) {
-    let args = self.list(() => self.arg())
-    Process(process, arguments(word, process.params, args, at~))
-  } else if ready(word) is Some(ready) {
-    let args = self.list(() => self.arg())
-    Ready(ready, arguments(word, ready.params, args, at~))
-  } else {
-    raise Mistake(at, "there is no process or part '\{word}' above this line")
-  }
-  { kind, at, }
+  self.call(word, at, None)
 }
 
 ///|
-/// The value of each param.
-fn arguments(
+/// A value and what is done to it: `saw(pitch).lpf(2000)`.
+fn Reader::dotted(self : Reader) -> Expr raise Mistake {
+  let mut value = self.nested(() => self.atom())
+  while self.take_symbol(".") {
+    let word = self.word()
+    let at = self.at
+    guard word != "" && !is_reserved(word) else {
+      self.fail("expected the name of a sound, found \{self.found()}")
+    }
+    self.at += word.length()
+    self.symbol("(")
+    let before = value
+    value = self.nested(() => self.call(word, at, Some(before)))
+  }
+  value
+}
+
+///|
+/// The rest of a call of the sound `name`, after its `(`.
+fn Reader::call(
+  self : Reader,
   name : String,
-  params : Array[Param],
-  args : Array[Arg],
-  at~ : Int32,
-) -> Array[Expr] raise Mistake {
-  let given : Array[Expr?] = Array::make(params.length(), None)
-  for i, arg in args {
-    let place = match arg.name {
-      Some(word) =>
-        params
-        .search_by(param => param.name == word)
-        .unwrap_or_error(Mistake(arg.at, "'\{name}' has no '\{word}'"))
-      None => {
-        guard i < params.length() else {
-          raise Mistake(
-            arg.at,
-            "'\{name}' takes no more than \{params.length()} values",
-          )
-        }
-        guard i == 0 || args[i - 1].name is None else {
-          raise Mistake(
-            arg.at,
-            "a value without a name comes before the named ones",
-          )
-        }
-        i
+  at : Int32,
+  before : Expr?,
+) -> Expr raise Mistake {
+  if self.sounds.get(name) is Some(sound) {
+    let args = self.list(() => self.arg())
+    { kind: Call(sound, given(name, sound.inputs, before, args, at~)), at, }
+  } else if ready(name) is Some(ready) {
+    let args = self.list(() => self.arg())
+    { kind: Ready(ready, given(name, ready.inputs, before, args, at~)), at, }
+  } else {
+    raise Mistake(at, "there is no sound '\{name}' above this line")
+  }
+}
+
+///|
+/// One value, which has no name before it, as in Mini.
+fn Reader::arg(self : Reader) -> Expr raise Mistake {
+  let word = self.word()
+  let at = self.at
+  self.at += word.length()
+  guard word == "" || !self.take_symbol(":") else {
+    raise Mistake(
+      at, "values have no names here; write them in the order of the inputs",
+    )
+  }
+  self.at = at
+  self.expr()
+}
+
+///|
+/// `attack(0.01).release(0.2)`, each part once.
+fn Reader::shape(self : Reader) -> ShapeText raise Mistake {
+  let shape = ShapeText::{
+    attack: None,
+    hold: None,
+    decay: None,
+    sustain: None,
+    release: None,
+  }
+  for ;; {
+    let part = self.word()
+    let at = self.at
+    self.at += part.length()
+    self.symbol("(")
+    let values = self.list(() => self.arg())
+    guard values is [value] else {
+      raise Mistake(at, "'\{part}' takes one number")
+    }
+    let before = match part {
+      "attack" => {
+        let before = shape.attack
+        shape.attack = Some(value)
+        before
+      }
+      "hold" => {
+        let before = shape.hold
+        shape.hold = Some(value)
+        before
+      }
+      "decay" => {
+        let before = shape.decay
+        shape.decay = Some(value)
+        before
+      }
+      "sustain" => {
+        let before = shape.sustain
+        shape.sustain = Some(value)
+        before
+      }
+      _ => {
+        let before = shape.release
+        shape.release = Some(value)
+        before
       }
     }
-    guard given[place] is None else {
-      raise Mistake(arg.at, "'\{params[place].name}' is given twice")
+    guard before is None else { raise Mistake(at, "'\{part}' is given twice") }
+    let end = self.at
+    if !(self.take_symbol(".") && is_shape_part(self.word())) {
+      self.at = end
+      break shape
     }
-    given[place] = Some(arg.value)
   }
+}
+
+///|
+/// A value for each input: the one before the dot, then those in brackets, and
+/// `None` for what an input has by itself.
+fn given(
+  name : String,
+  inputs : Array[Input],
+  before : Expr?,
+  args : Array[Expr],
+  at~ : Int32,
+) -> Array[Expr?] raise Mistake {
+  let in_brackets = inputs.filter(input => input.name != SIGNAL)
+  let is_after_dot = in_brackets.length() < inputs.length()
+  guard before is None || is_after_dot else {
+    raise Mistake(at, "'\{name}' does not work on a sound: it has no 'signal'")
+  }
+  guard before is Some(_) || !is_after_dot else {
+    let names = in_brackets.map(input => input.name).join(", ")
+    raise Mistake(
+      at,
+      "'\{name}' works on a sound, which is written before it: x.\{name}(\{names})",
+    )
+  }
+  guard args.length() <= in_brackets.length() else {
+    raise Mistake(
+      args[in_brackets.length()].at,
+      "'\{name}' takes no more than \{in_brackets.length()} values",
+    )
+  }
+  let mut next = 0
   [
-    for i, param in params => {
-      match (given[i], param.usual) {
-        (Some(value), _) => value
-        (None, Some(usual)) => { kind: Number(usual), at, }
-        (None, None) => raise Mistake(at, "'\{name}' needs '\{param.name}'")
+    for input in inputs => {
+      if input.name == SIGNAL {
+        before
+      } else {
+        next += 1
+        let value = args.get(next - 1)
+        guard value is Some(_) || input.usual is Some(_) else {
+          raise Mistake(at, "'\{name}' needs '\{input.name}'")
+        }
+        value
       }
     }
   ]
@@ -343,65 +435,37 @@ fn[T] Reader::list(
 }
 
 ///|
-/// `value` or `name: value`.
-fn Reader::arg(self : Reader) -> Arg raise Mistake {
-  let word = self.word()
-  let at = self.at
-  if word != "" {
-    self.at += word.length()
-    if self.take_symbol(":") {
-      return { name: Some(word), at, value: self.expr(), }
-    }
-    self.at = at
-  }
-  { name: None, at, value: self.expr(), }
-}
-
-///|
-/// Times are kept in seconds and frequencies in hertz.
+/// A time is in seconds and a pitch in hertz, as in Mini.
 fn Reader::number(self : Reader) -> Double? raise Mistake {
   lexmatch self.text[self.at:] {
-    (re"^[0-9]+(\.[0-9]+)?" as digits, after=rest) => {
+    (re"^([0-9]+(\.[0-9]+)?|\.[0-9]+)" as digits, after=rest) => {
       let number = @string.parse_double(digits) catch {
         _ => self.fail("this number is too large")
       }
-      let unit = lexmatch rest {
-        (re"^[A-Za-z_]+" as unit, after=_) => unit.to_owned()
-        _ => ""
+      lexmatch rest {
+        (re"^[A-Za-z_]+" as unit, after=_) =>
+          self.fail(
+            "write '\{digits}\{unit}' as a plain number; a time is in seconds and a pitch in hertz",
+          )
+        _ => ()
       }
-      let scale = match unit {
-        "" | "hz" | "s" => 1.0
-        "ms" => 0.001
-        _ => {
-          self.at += digits.length()
-          self.fail("unknown unit '\{unit}'; use 'hz', 's' or 'ms'")
-        }
+      guard fits(number) else { self.fail("this number is too large") }
+      self.at += digits.length()
+      if !digits.contains(".") && rest is ['.', ..] {
+        let dot = self.at
+        self.at += 1
+        // The dot of `1.` is not the one of `1.gain(2)`.
+        self.at = if self.word().is_empty() { dot + 1 } else { dot }
       }
-      guard fits(number * scale) else { self.fail("this number is too large") }
-      self.at += digits.length() + unit.length()
-      Some(number * scale)
+      Some(number)
     }
     _ => None
   }
 }
 
 ///|
-fn Reader::note_value(self : Reader) -> NoteValue raise Mistake {
-  self.symbol(".")
-  if self.take_word("pitch") {
-    Pitch
-  } else if self.take_word("held") {
-    Held
-  } else {
-    self.fail("a note has 'pitch' and 'held', found \{self.found()}")
-  }
-}
-
-///|
-/// `{ let a = ...; output ...; }`, which can read the names above it and, for
-/// an instrument, its note.
-fn Reader::body(self : Reader, has_note~ : Bool) -> Body raise Mistake {
-  self.has_note = has_note
+/// `{ let a = ...; output ...; }`, which can read the names above it.
+fn Reader::body(self : Reader) -> Body raise Mistake {
   self.symbol("{")
   let lets = []
   while self.take_word("let") {
@@ -424,45 +488,55 @@ fn Reader::body(self : Reader, has_note~ : Bool) -> Body raise Mistake {
 }
 
 ///|
-fn Reader::param(self : Reader) -> Param raise Mistake {
-  let (name, at) = self.name("a param name")
+fn Reader::input(self : Reader) -> Input raise Mistake {
+  let (name, at) = self.name("the name of an input")
   guard !self.names.contains(name) else {
     raise Mistake(at, "'\{name}' is already defined")
   }
-  self.names[name] = self.names.length()
-  guard self.take_symbol("=") else { return { name, usual: None, } }
-  let below = self.take_symbol("-")
-  self.skip_space()
-  guard self.number() is Some(value) else {
-    self.fail("expected a number, found \{self.found()}")
+  guard name != "s" else {
+    raise Mistake(
+      at, "'s' chooses the sound of a note in a score; choose another name",
+    )
   }
-  { name, usual: Some(if below { -value } else { value }), }
+  let index = self.names.length()
+  guard self.take_symbol("=") else {
+    self.names[name] = index
+    return { name, usual: None, }
+  }
+  let word = self.word()
+  let at = self.at
+  let kind : ExprKind = if is_shape_part(word) {
+    Shape(self.shape())
+  } else {
+    let below = self.take_symbol("-")
+    self.skip_space()
+    guard self.number() is Some(value) else {
+      self.fail("expected a number or a shape, found \{self.found()}")
+    }
+    Number(if below { -value } else { value })
+  }
+  self.names[name] = index
+  { name, usual: Some({ kind, at, }), }
 }
 
 ///|
-/// Take the next instrument with the processes above it. `None` at the score.
-fn Reader::instrument(self : Reader) -> (String, Int32, Body)? raise Mistake {
-  let mut has_process = false
-  while self.take_word("process") {
-    has_process = true
-    let (name, at) = self.name("a process name")
-    guard !self.processes.contains(name) else {
-      raise Mistake(at, "'\{name}' is already defined")
-    }
-    self.symbol("(")
-    self.names = Map([])
-    let params = self.list(() => self.param())
-    self.processes[name] = { params, body: self.body(has_note=false), }
-  }
-  guard self.take_word("instrument") else {
-    guard !has_process else {
-      self.fail(
-        "expected an instrument below the process, found \{self.found()}",
-      )
-    }
+/// Take the next sound. `None` at the score, which can have a name `sound` but
+/// not two words in a row.
+fn Reader::sound(self : Reader) -> Sound? raise Mistake {
+  let start = self.at
+  guard self.take_word("sound") else { return None }
+  guard self.word() != "" else {
+    self.at = start
     return None
   }
-  let (name, at) = self.name("an instrument name")
+  let (name, at) = self.name("the name of a sound")
+  guard !self.sounds.contains(name) else {
+    raise Mistake(at, "'\{name}' is already defined")
+  }
+  self.symbol("(")
   self.names = Map([])
-  Some((name, at, self.body(has_note=true)))
+  let inputs = self.list(() => self.input())
+  let sound = { name, at, inputs, body: self.body(), }
+  self.sounds[name] = sound
+  Some(sound)
 }

@@ -2266,8 +2266,9 @@ test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
     "fast", "slow", "late", "early", "fadeIn", "fadeOut", "gate", "rev", "iter",
     "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "attack",
-    "hold", "release", "gain", "pan", "room", "delay", "duck", "param", "begin",
-    "end", "speed", "slice", "loopAt", "every", "jux", "off", "superimpose", "s",
+    "hold", "release", "level", "gain", "pan", "room", "delay", "duck", "param",
+    "begin", "end", "speed", "slice", "loopAt", "every", "jux", "off", "superimpose",
+    "s",
   ]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
   for
@@ -2406,11 +2407,13 @@ test "every vocabulary call parses as it describes its arguments" {
         [..required, ..optional],
         [..required, ..optional, ..repeated],
       ] {
-      if call.name == "param" {
+      // They need a sound that has what they change.
+      if call.name is ("param" | "level") {
+        let sound = if call.name == "param" { "plate" } else { "organ" }
         let written = "\{call.name}(\{arguments.join(", ")})"
         let source = match call.position {
-          AfterPattern => "note(\"C4\").s(\"plate\").\{written}"
-          Callback => "note(\"C4\").s(\"plate\").jux(\{written})"
+          AfterPattern => "note(\"C4\").s(\"\{sound}\").\{written}"
+          Callback => "note(\"C4\").s(\"\{sound}\").jux(\{written})"
           _ => written_in_position(call, arguments)
         }
         let input = @mini.PlaybackInput::text(source, catalog=param_catalog)

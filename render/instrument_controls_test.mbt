@@ -850,3 +850,110 @@ test "a sampler patch binding an instrument-local control is refused" {
   }
   assert_true(result is Err(SamplerInstrumentControl(OnsetParam(0))))
 }
+
+///|
+/// A sine whose level a score can shape, up to `most`.
+fn shaped_tone(
+  most : Double,
+) -> @player.VoicePatch raise @player.VoicePatchError {
+  @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
+    let level = inst.follow("level", max=most, default=most)
+    b.sine(inst.pitch()) *
+    level.signal() *
+    b.shape(
+      gate=inst.gate(),
+      attack=b.bind(Attack, default=0.0),
+      hold=b.bind(Hold, default=@moondsp.FOREVER),
+      decay=b.bind(Decay, default=@moondsp.FOREVER),
+      sustain=b.bind(Sustain, default=1.0),
+      release=b.bind(Release, default=0.01),
+      ends_with_note=true,
+    )
+  })
+}
+
+///|
+test "a control called hold is no shape by itself" {
+  let patch = @player.VoicePatch::build(voices=2, b => {
+    b.sine(440.0) *
+    b.param(Hold, default=1.0) *
+    b.adsr(
+      gate=b.gate(Gate),
+      attack=b.bind(Attack, default=0.0),
+      sustain=1.0,
+      release=0.01,
+    )
+  })
+  let sounds = @sounds.standard().add_instrument("host", patch)
+  let play = more => play_text(sounds, "bpm(480); s(\"host\")\{more}")
+  let steady = play(".hold(1)")
+  // It moves while the note sounds, and lets a note without a length sound.
+  assert_true(audio_max_diff(play(".hold(\"1 0\")"), steady) > 0.3)
+  assert_eq(audio_max_diff(play(".hold(1).gate(0)"), steady), 0.0)
+}
+
+///|
+test "a score shapes only a level that can be all of 0 to 1" {
+  let play = (most, more) => {
+    let sounds = @sounds.standard().add_instrument("host", shaped_tone(most))
+    let score = @mini.PlaybackInput::text(
+      "bpm(480); s(\"host\")\{more}",
+      catalog=sounds.catalog(),
+    )
+    let cue = @render.player(sounds~).compile(score) catch {
+      error => return "\{error}"
+    }
+    cue.start()
+    "plays"
+  }
+  assert_eq(play(1.0, ".level(decay(0.1))"), "plays")
+  assert_true(play(2.0, ".level(saw.range(1, 2))") != "plays")
+  assert_eq(play(0.5, ".level(0.5)"), "plays")
+  inspect(
+    play(0.5, ".level(decay(0.1))"),
+    content=(
+      #|position 20: the input 'level' of 'host' is a number and takes no shape
+    ),
+  )
+}
+
+///|
+test "a player that cannot shape a sound refuses a score that may" {
+  let bank = patch => @sounds.standard().add_instrument("host", patch)
+  let shaped = bank(shaped_tone(1.0))
+  let plain = bank(
+    @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
+      let level = inst.follow("level", max=1.0, default=1.0)
+      b.sine(inst.pitch()) * level.signal() * b.adsr(gate=inst.gate())
+    }),
+  )
+  assert_true(shaped.catalog().extends_layout(plain.catalog()))
+  assert_false(plain.catalog().extends_layout(shaped.catalog()))
+  let compile = (sounds : @player.Sounds, catalog) => {
+    ignore(
+      @render.player(sounds~).compile(
+        @mini.PlaybackInput::text("s(\"host\")", catalog~),
+      ),
+    ) catch {
+      error => return "\{error}"
+    }
+    "plays"
+  }
+  assert_eq(compile(shaped, plain.catalog()), "plays")
+  inspect(
+    compile(plain, shaped.catalog()),
+    content=(
+      #|the score was read with a catalog that does not match this player's sounds; read it with player.catalog()
+    ),
+  )
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  let setup = @player.Player(ctx, plain, catalog=shaped.catalog()) catch {
+    IncompatibleCatalog => return
+    error => raise error
+  }
+  ignore(setup)
+  fail("a bank took a catalog that says more than it can do")
+}
