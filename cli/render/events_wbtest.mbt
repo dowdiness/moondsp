@@ -75,6 +75,26 @@ async test "render reads every recording once, skipping generators even for an u
 
 ///|
 #cfg(target="native")
+async test "a project sample with the name of a built-in recording is read once" {
+  let root = @moondsp.RootPitch(60.0)
+  let catalog = @sound.Catalog::standard().add_sample("piano_c4", root~)
+  let bank = factory_sources()
+  let reads = []
+  let mix = render(
+    "s(\"piano_c4\")",
+    key => {
+      reads.push(key)
+      bank.get(key)
+    },
+    catalog~,
+    cycles=Cycles(1),
+  )
+  assert_eq(reads.filter(key => key == "piano_c4").length(), 1)
+  assert_eq(mix.stats.level.onsets, 1)
+}
+
+///|
+#cfg(target="native")
 async test "stream only frames copied from the last block" {
   // A cycle ends at frame 24000 inside a block. Neither the next
   // downbeat nor the hit at 24047 belongs to the first cycle.
@@ -121,7 +141,8 @@ async test "the mix, layers, sections and event stream share the same last onset
     let body = mix.stats.level.frames
     assert_eq(body, if cycles is Some(_) { 24000 } else { 48001 })
     assert_eq(mix.stats.level.onsets, count)
-    assert_level(mix.layers[0].whole, mix.stats.level)
+    let (_, wholes) = rendered_with_wholes(source, cycles?)
+    assert_level(wholes[0], mix.stats.level)
     assert_eq(mix.layers[0].sections.length(), count)
     assert_eq(mix.sections.length(), count)
     assert_eq(frames(mix, mix.sections[count - 1]).1, body)

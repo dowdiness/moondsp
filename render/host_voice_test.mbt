@@ -56,7 +56,7 @@ fn audio_max_diff(a : @render.Audio, b : @render.Audio) -> Float raise {
 }
 
 ///|
-test "#648 check 1: replace pluck with 2-partial struck voice preserves onsets and changes timbre" {
+test "#648 check 1: own pluck with 2-partial struck voice preserves onsets and changes timbre" {
   let score =
     #|bpm(96);
     #|let lead = note("A5 F5 C5 ~").s("pluck").gain(0.22);
@@ -64,7 +64,7 @@ test "#648 check 1: replace pluck with 2-partial struck voice preserves onsets a
     #|lead + bed
 
   let base = @sounds.standard()
-  let replaced = base.replace_instrument(@sound.pluck, struck_stone_patch())
+  let replaced = base.add_instrument("pluck", struck_stone_patch())
 
   let p1 = @render.player(sounds=base)
   let onsets1 : Array[(Int64, String)] = []
@@ -241,7 +241,7 @@ test "#648 check 2: 4-note simultaneous chord exercises release tail and determi
 test "#648 regression: foreign-bank instrument at the same slot is rejected, never misrouted or OOB" {
   let bank_a = @sounds.standard().add_instrument("stone", struck_stone_patch())
   let bank_b = @sounds.standard().add_instrument(
-    "glass",
+    "crystal",
     @sounds.standard().instrument(@sound.pad),
   )
   let stone = bank_a.catalog().find("stone").unwrap()
@@ -259,7 +259,7 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
   }
   assert_true(rejected_lookup)
 
-  // Offline render with Bank B (same slot 5, different name "glass") rejects the note instead of playing glass
+  // Offline render with Bank B (same slot 5, different name "crystal") rejects the note instead of playing crystal
   let mut rejected_bank_b = false
   try {
     let _ = @render.audio(
@@ -285,7 +285,7 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
 }
 
 ///|
-test "#648 check 2: add_instrument never silently overwrites; collisions and mismatched catalogs fail closed" {
+test "#648 check 2: add_instrument needs a name that no other added sound has; collisions and mismatched catalogs fail closed" {
   let base = @sounds.standard()
   let patch = struck_stone_patch()
 
@@ -304,9 +304,6 @@ test "#648 check 2: add_instrument never silently overwrites; collisions and mis
     assert_true(matched)
   }
 
-  expect_name_err(base, "bd", e => e is DuplicateName("bd"))
-  expect_name_err(base, "piano_c4", e => e is DuplicateName("piano_c4"))
-  expect_name_err(base, "pluck", e => e is DuplicateName("pluck"))
   expect_name_err(base, "9stone", e => e is InvalidIdentifier("9stone"))
   expect_name_err(base, "", e => e is InvalidIdentifier(""))
 
@@ -477,18 +474,36 @@ test "param is for the sounds that declare the control, and one of them must" {
 }
 
 ///|
-test "a score read before a patch was replaced still plays" {
+test "a score keeps the built-in sound it was read with" {
   let sounds = @sounds.standard()
-  let noisy = @player.VoicePatch::build(voices=1, b => {
-    b.noise().shaped_by(b.adsr(gate=b.gate(Gate)), level=0.5)
-  })
-  let replaced = sounds.replace_instrument(@sound.bass, noisy)
-  assert_eq(replaced.catalog().find("bass"), Some(@sound.bass))
-  for
-    score in [@mini.parse("note(\"c2\").s(\"bass\")"), @score.play(@sound.bass)] {
-    let play = sounds => @render.audio(score, length=Cycles(1), sounds~)
-    assert_true(audio_max_diff(play(sounds), play(replaced)) > 0.01)
+  let own = sounds.add_instrument("bass", struck_stone_patch())
+  let play = (score, sounds) => @render.audio(score, length=Cycles(1), sounds~)
+  let before = @mini.parse("note(\"c2\").s(\"bass\")")
+  assert_eq(audio_max_diff(play(before, sounds), play(before, own)), 0.0)
+  let named = @mini.parse("note(\"c2\").s(\"bass\")", catalog=own.catalog())
+  assert_true(audio_max_diff(play(before, own), play(named, own)) > 0.01)
+}
+
+///|
+test "an instrument called bd ducks others and not itself, also once it replaces the built-in one" {
+  let sounds = @sounds.standard().add_instrument("bd", struck_stone_patch())
+  let play = (first : @mini.PlaybackInput, text : String) => {
+    let player = @render.player(sounds~)
+    player.compile(first).start()
+    ignore(@render.capture(player, Cycles(1)))
+    player
+    .compile(@mini.PlaybackInput::text(text, catalog=sounds.catalog()))
+    .replace()
+    @render.capture(player, Cycles(1))
   }
+  let built_in = @mini.PlaybackInput::text("s(\"bd*4\")")
+  let kick = "s(\"bd*4\")"
+  let pad = "note(\"c3\").s(\"pad\")"
+  let plain = play(built_in, "stack(\{kick}, \{pad})")
+  let one = play(built_in, "stack(\{kick}, \{pad}.duck(0.9))")
+  let both = play(built_in, "stack(\{kick}, \{pad}).duck(0.9)")
+  assert_true(audio_max_diff(plain, one) > 0.01)
+  assert_eq(audio_max_diff(one, both), 0.0)
 }
 
 ///|
@@ -500,7 +515,6 @@ test "a description can change without touching scores or patches" {
     description="a tick",
   )
   let tick = plain.catalog().find("tick").unwrap()
-  ignore(described.replace_instrument(tick, tick_patch()))
   let play = sounds => {
     @render.audio(@score.play(tick), length=Cycles(1), sounds~)
   }
@@ -515,9 +529,9 @@ test "a description can change without touching scores or patches" {
 }
 
 ///|
-test "a sample has no patch to replace" {
+test "a sample has no patch" {
   let ping = @sound.Catalog::standard().find("ping").unwrap()
-  let result = Ok(@sounds.standard().replace_instrument(ping, tick_patch())) catch {
+  let result = Ok(@sounds.standard().instrument(ping)) catch {
     error => Err(error)
   }
   guard result is Err(@player.SoundsError::UnknownInstrument(sound)) else {

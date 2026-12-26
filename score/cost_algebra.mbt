@@ -4,15 +4,14 @@
 ///   and `|` (pointwise max).
 /// - `TimeGeom`: time-map geometry transforms shared by `NodeCost` and
 ///   `SignalCost`, with zero coupling to `@pattern.TimeMap` internals.
-/// - `NodeCost` / `SignalCost` / `CostShares`: private package-internal algebra.
-/// - `QueryCost` / `QueryCostMetric` / `CostCulprit`: `#internal(score_compilation)`
-///   outputs consumed by playback admission and onset-budget checks.
+/// - `NodeCost` / `SignalCost`: private package-internal algebra.
+/// - `QueryCost` / `QueryCostMetric`: `#internal(score_compilation)` outputs
+///   consumed by playback admission and onset-budget checks.
 
 ///|
-/// What one query of a document's lowered pattern may cost (ADR-0039): an
-/// upper bound on the query calls and returned events it counts, the events
-/// it returns, how deep its calls nest, and how large its exact times grow.
-/// The bound holds for `pat()` and both per-entry playback paths.
+/// What one query of a score's pattern may cost (ADR-0039): an upper bound on
+/// the query calls and returned events it counts, the events it returns, how
+/// deep its calls nest, and how large its exact times grow.
 #internal(score_compilation)
 #derive(Debug)
 pub struct QueryCost {
@@ -37,17 +36,6 @@ pub(all) enum QueryCostMetric {
   Work
   Depth
   Magnitude
-}
-
-///|
-/// The dominant contributor to one `QueryCost` dimension of a score:
-/// either a referenced definition (by its reference node ID and optional display
-/// `label`) or a 1-based member index within an attributable `Stack`.
-#internal(score_compilation)
-#derive(Eq, Hash)
-pub(all) enum CostCulprit {
-  Reference(@identity.PatternNodeId, label~ : String?)
-  StackBranch(stack~ : PatternExpr, branch~ : Int32)
 }
 
 ///|
@@ -846,124 +834,6 @@ fn jux_branch_costs(base : NodeCost, raw_changed : NodeCost) -> BranchCosts {
     base: base.merged_with(pan),
     changed: raw_changed.shifted_if(shift_changed).merged_with(pan),
   }
-}
-
-///|
-priv struct CostShares {
-  entries : ReadOnlyArray[(CostCulprit, NodeCost)]
-}
-
-///|
-fn CostShares::empty() -> CostShares {
-  { entries: [], }
-}
-
-///|
-fn CostShares::single(culprit : CostCulprit, cost : NodeCost) -> CostShares {
-  { entries: [(culprit, cost)], }
-}
-
-///|
-fn CostShares::map_costs(
-  self : CostShares,
-  f : (NodeCost) -> NodeCost,
-) -> CostShares {
-  {
-    entries: ReadOnlyArray::from_array(
-      [
-        for (culprit, cost) in self.entries => (culprit, f(cost))
-      ],
-    ),
-  }
-}
-
-///|
-fn CostShares::layers(self : CostShares, count : Int32) -> CostShares {
-  self.map_costs(c => c.layers(count))
-}
-
-///|
-fn CostShares::has_named_reference(self : CostShares) -> Bool {
-  self.entries.iter().any(item => item.0 is Reference(_, ..))
-}
-
-///|
-fn CostShares::merge(entries : Array[(CostCulprit, NodeCost)]) -> CostShares {
-  let merged : Map[CostCulprit, NodeCost] = Map([])
-  for (culprit, cost) in entries {
-    merged.update(culprit, prev => {
-      match prev {
-        Some(existing) => Some(existing + cost)
-        None => Some(cost)
-      }
-    })
-  }
-  {
-    entries: ReadOnlyArray::from_array(
-      [
-        for culprit, cost in merged => (culprit, cost)
-      ],
-    ),
-  }
-}
-
-///|
-fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
-  let merged : Map[CostCulprit, NodeCost] = Map([])
-  for (culprit, cost) in self.entries {
-    merged[culprit] = cost
-  }
-  for (culprit, cost) in other.entries {
-    merged.update(culprit, prev => {
-      match prev {
-        Some(existing) => Some(existing | cost)
-        None => Some(cost)
-      }
-    })
-  }
-  {
-    entries: ReadOnlyArray::from_array(
-      [
-        for culprit, cost in merged => (culprit, cost)
-      ],
-    ),
-  }
-}
-
-///|
-/// Reattribute anonymous `StackBranch` shares to `parent` while preserving
-/// named `Reference` shares, so sibling stacks never collide on branch indices.
-fn CostShares::reattribute_anonymous(
-  self : CostShares,
-  parent : CostCulprit,
-) -> CostShares {
-  let entries : Array[(CostCulprit, NodeCost)] = [
-    for (culprit, cost) in self.entries => {
-      match culprit {
-        Reference(_, ..) => (culprit, cost)
-        StackBranch(..) => (parent, cost)
-      }
-    }
-  ]
-  CostShares::merge(entries)
-}
-
-///|
-fn CostShares::evaluate(
-  self : CostShares,
-  metric : QueryCostMetric,
-  width : Double,
-  from_cycle_start : Bool,
-) -> ReadOnlyArray[(CostCulprit, Double)] {
-  let out : Array[(CostCulprit, Double)] = []
-  for (culprit, cost) in self.entries {
-    // Wrap root cost in `.layers(1)` for the top-level query dispatch layer.
-    let value = cost.layers(1).metric_value(metric, width, from_cycle_start)
-    if value > 0.0 {
-      out.push((culprit, value))
-    }
-  }
-  ReadOnlyArray::from_array(out)
 }
 
 ///|

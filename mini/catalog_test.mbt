@@ -560,14 +560,14 @@ fn levels(
 ///|
 test "param reaches every sound that plays, whatever happens to it later" {
   let catalog = @sound.Catalog::standard()
-    .add_instrument("bell", controls=level_up_to(1.0))
+    .add_instrument("chime", controls=level_up_to(1.0))
     .add_instrument("gong", controls=level_up_to(1.0))
   let earlier = [
     "note(\"60\")", "note(\"60?\")", "note(\"60 62\")", "note(\"[60 ~ 62]/3\")",
     "note(\"60\").slice(2, \"0 1\")", "s(\"gong\")", "s(\"gong(3,8)\")",
   ]
   let chosen = [
-    "bell", "bell gong", "bell ~", "bell?", "[bell gong]/2", "bell/3",
+    "chime", "chime gong", "chime ~", "chime?", "[chime gong]/2", "chime/3",
   ]
   let changes = [
     "", ".rev()", ".iter(2)", ".ply(2)", ".fast(3)", ".slow(2)", ".loopCycle(1)",
@@ -587,7 +587,7 @@ test "param reaches every sound that plays, whatever happens to it later" {
       }
     }
   }
-  assert_true(heard["bell"] > 1000 && heard["gong"] > 1000)
+  assert_true(heard["chime"] > 1000 && heard["gong"] > 1000)
 }
 
 ///|
@@ -644,12 +644,12 @@ test "param goes by the sounds that are written" {
 
 ///|
 test "param reads a shared phrase once" {
-  let catalog = catalog_with("bell", [("level", 1.0)])
+  let catalog = catalog_with("chime", [("level", 1.0)])
   // Each `.every` writes the phrase before it twice. Followed one by one, the
   // copies would never end.
   let doubled = ".every(2, rev())".repeat(30)
   assert_eq(
-    problem_in("s(\"bell\")\{doubled}.param(\"level\", 0.9)", catalog),
+    problem_in("s(\"chime\")\{doubled}.param(\"level\", 0.9)", catalog),
     None,
   )
 }
@@ -691,11 +691,11 @@ test "a declared control belongs to one sound" {
 ///|
 test "param is one step of a pattern, however many instruments it sets" {
   let mut catalog = @sound.Catalog::standard()
-  let names = Array::makei(48, i => "a\{i}")
+  let names = Array::makei(33, i => "a\{i}")
   for name in names {
     catalog = catalog.add_instrument(name, controls=level_up_to(1.0))
   }
-  // Counted once for each instrument, these would be 11,520 nested steps.
+  // Counted once for each instrument, these would be 7,920 nested steps.
   let steps = ".param(\"level\", 0)".repeat(20)
   let chained = Array::makei(12, i => "let p\{i + 1} = p\{i}\{steps};").join("")
   let source = "let p0 = note(\"60\").s(\"\{names.join(" ")}\"); \{chained}"
@@ -706,13 +706,13 @@ test "param is one step of a pattern, however many instruments it sets" {
   assert_true(levels(played, catalog).all(onset => onset.1 == Some(0.5)))
   // Those between the first and the last one it sets are left alone.
   let some = levels(
-    "s(\"a3*2 a40*2\").param(\"level\", 0.5).s(\"~ a20 ~ a41\")", catalog,
+    "s(\"a3*2 a30*2\").param(\"level\", 0.5).s(\"~ a20 ~ a31\")", catalog,
   )
   assert_eq(some[:4].to_owned(), [
     ("a3", Some(0.5)),
     ("a20", None),
-    ("a40", Some(0.5)),
-    ("a41", None),
+    ("a30", Some(0.5)),
+    ("a31", None),
   ])
 }
 
@@ -829,5 +829,49 @@ test "muted earlier occurrences do not reorder sample loads (#751)" {
       ["burst", "ping"],
       msg=text,
     )
+  }
+}
+
+///|
+test "the vocabulary has the sound of a project in place of a built-in one" {
+  let root = @mini.sample_root("A4").unwrap()
+  let catalog = @sound.Catalog::standard()
+    .add_sample("crash", root~)
+    .add_sample("piano_c4", root~)
+    .add_instrument("bd", description="my kick")
+  let sounds = @mini.vocabulary(catalog~).sounds
+  assert_eq(sounds.length(), @mini.vocabulary().sounds.length())
+  let described = name => {
+    sounds
+    .filter(term => term.name == name)
+    .map(term => ToJson::to_json(term).stringify())
+    .join(" ")
+  }
+  inspect(
+    ["crash", "piano_c4", "bd", "piano_c2"].map(described).join("\n"),
+    content=(
+      #|{"name":"crash","description":"local recording, MIDI 69","source":"local"}
+      #|{"name":"piano_c4","description":"local recording, MIDI 69","source":"local"}
+      #|{"name":"bd","description":"my kick","source":"instrument"}
+      #|{"name":"piano_c2","description":"grand piano, C2","source":"recorded"}
+    ),
+  )
+  assert_true(
+    @mini.parse("s(\"crash\")").events() !=
+    @mini.parse("s(\"crash\")", catalog~).events(),
+  )
+}
+
+///|
+test "a draft plays the sounds of a project once it has them" {
+  let draft = @mini.Draft("s(\"bd\") + note(\"60\") + chord(\"C\")")
+  let own = @sound.Catalog::standard()
+    .add_instrument("bd")
+    .add_sample("triangle", root=@mini.sample_root("A4").unwrap())
+  guard draft.extend_catalog(own) is Ok(_) else { fail("refused") }
+  let events = draft_events(draft)
+  assert_eq(events.length(), 5)
+  for event in events {
+    assert_true(own.names(event.value.note.sound))
   }
 }

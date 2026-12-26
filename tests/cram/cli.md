@@ -717,6 +717,29 @@ error: --events must differ from the input file: 'TMP/local.json'
 [1]
 ```
 
+A sample comes before a built-in sound with its name, also with `--samples`.
+
+```mooncram
+$ manifest() { echo "{\"samples\":[{\"name\":\"$1\",\"file\":\"voice.flac\",\"root\":\"A4\"},{\"name\":\"$2\",\"file\":\"voice.flac\",\"root\":\"A4\"}]}"; }
+```
+
+```mooncram
+$ manifest one two > "$localbank"; echo 's("one two")' | moondsp render --samples "$TMPDIR/bank" --sample-bank "$localbank" --out "$TMPDIR/other-names.wav" - > /dev/null
+```
+
+```mooncram
+$ manifest crash piano_c6 > "$localbank"; echo 's("crash piano_c6")' | moondsp render --samples "$TMPDIR/bank" --sample-bank "$localbank" --out "$TMPDIR/own.wav" - > /dev/null
+```
+
+```mooncram
+$ echo 's("crash piano_c6")' | moondsp render --samples "$TMPDIR/bank" --out "$TMPDIR/built-in.wav" - > /dev/null
+```
+
+```mooncram
+$ cmp "$TMPDIR/own.wav" "$TMPDIR/other-names.wav" && ! cmp -s "$TMPDIR/own.wav" "$TMPDIR/built-in.wav" && echo own
+own
+```
+
 ## Playback onsets
 
 At 480 bpm a cycle lasts 24,000 frames. Three cycles play A, B, A.

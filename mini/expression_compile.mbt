@@ -314,7 +314,7 @@ fn Parser::written_sounds(
   let of = (id : ExprId) => self.expressions[id.0].sounds
   match node {
     Silence => ()
-    Notes(_) | Chords(_) => sounds.push(@sound.default_sound)
+    Notes(_) | Chords(_) => sounds.push(self.catalog.default_sound())
     Sounds(words) => ignore(words.coverage((sound, _) => add([sound])))
     Instruments(base, words) =>
       if !(words.coverage((sound, _) => add([sound])) is Continuous) {

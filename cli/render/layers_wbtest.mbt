@@ -29,9 +29,9 @@ fn gen_whole_layer() -> @cqc.Generator[String] {
 ///|
 test "prop: a layer around the whole of a dry song measures what the mix does" {
   let measures_the_mix = (source : String) => {
-    let render = rendered(source, layers=true)
+    let (render, wholes) = rendered_with_wholes(source)
     assert_eq(render.layers.length(), 1)
-    assert_layer(render.layers[0], render)
+    assert_layer(render.layers[0], wholes[0], render)
   }
   @qc.quick_check(
     @qc.forall(gen_whole_layer(), source => {
@@ -52,19 +52,20 @@ test "a score may have any number of layers" {
     .join("")
   let sections = indices.map(i => "section(\"s\{i}\",1/16,v\{i})").join(",")
   let parts = indices.map(i => "part(\"p\{i}\",\"s\{i}\")").join(",")
-  let render = rendered(
+  let (render, wholes) = rendered_with_wholes(
     "\{lets}song(bpm(480),\{sections},\{parts})",
-    layers=true,
   )
   assert_eq(render.layers.length(), count)
-  let unit = render.layers[0].whole.peak / 0.1
+  let unit = render.layers[0].level.unwrap().peak / 0.1
   assert_true(unit > 0.01)
   for i, layer in render.layers {
     assert_eq(layer.name, "v\{i}")
-    assert_eq(layer.whole.onsets, 1)
+    assert_eq(wholes[i].onsets, 1)
     assert_eq(layer.sections[i].unwrap().onsets, 1)
     let gain = (i + 10).to_double() / 100.0
-    assert_true((layer.whole.peak / (unit * gain) - 1.0).abs() < 1.0e-5)
+    assert_true(
+      (layer.level.unwrap().peak / (unit * gain) - 1.0).abs() < 1.0e-5,
+    )
   }
 }
 
@@ -86,30 +87,51 @@ test "a layer is silent below -75 dBFS, however quiet the rest of the score" {
     rendered("let kick = s(\"bd\").gain(\{gain}); kick", cycles=1, layers=true)
   }
   let quiet = with_gain("0.0001")
-  let peak = dbfs(quiet.layers[0].whole.peak * 1000.0).unwrap() - 60.0
+  let peak = dbfs(quiet.layers[0].level.unwrap().peak * 1000.0).unwrap() - 60.0
   assert_true(peak < -80.0)
   assert_eq(silent_warnings(quiet), ["Warning at 1:5: kick makes no sound"])
   let soft = with_gain("0.001")
-  assert_true(dbfs(soft.layers[0].whole.peak).unwrap() > INAUDIBLE_DBFS)
+  assert_true(
+    dbfs(soft.layers[0].level.unwrap().peak).unwrap() > INAUDIBLE_DBFS,
+  )
   assert_true(silent_warnings(soft).is_empty())
 }
 
 ///|
 test "a note is heard for as long as it sounds, past the part that started it" {
-  let render = rendered(
+  let (render, wholes) = rendered_with_wholes(
     (
       #|let swell = note("~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ C4").s("pad")
       #|  .gain(0.004).attack(3).hold(3).release(1);
       #|song(bpm(120), section("a", 1, swell), section("b", 3, s("bd")),
       #|  part("first", "a"), part("second", "b"))
     ),
-    layers=true,
   )
   let swell = render.layers[0]
   let audible = @math.pow(10.0, INAUDIBLE_DBFS / 20.0)
   assert_true(swell.sections[0].unwrap().peak < audible)
-  assert_true(swell.whole.peak > audible)
+  assert_true(wholes[0].peak > audible)
   assert_eq(silent_warnings(render), [])
+}
+
+///|
+test "a layer's level joins the parts that use it" {
+  // At 480 bpm a cycle is 24000 frames.
+  let render = rendered(
+    (
+      #|let hit = s("bd");
+      #|song(bpm(480), section("quiet", 1, hit.gain(0)), section("rest", 2, silence()),
+      #|  section("loud", 1, hit),
+      #|  part("p", "quiet"), part("q", "rest"), part("r", "loud"))
+    ),
+    layers=true,
+  )
+  let level = render.layers[0].level.unwrap()
+  assert_eq((level.frames, level.onsets), (48000, 2))
+  let loud = render.layers[0].sections[2].unwrap()
+  // The part without the layer counts neither as time nor as silence.
+  assert_eq(level.leading_silence, 24000 + loud.leading_silence)
+  assert_eq(level.peak, loud.peak)
 }
 
 ///|
@@ -126,11 +148,11 @@ test "layer levels include ducking, but not the reverb, the delay or the master"
   let (wet, wet_mix) = bass(
     "master(0.8); ", ".room(0.9).delay(0.8)", "s(\"~\")",
   )
-  assert_eq(wet.whole, dry.whole)
+  assert_eq(wet.level.unwrap(), dry.level.unwrap())
   assert_eq(wet.brightness, dry.brightness)
   assert_true((wet_mix.rms / dry_mix.rms - 1.0).abs() > 0.01)
   let (ducked, _) = bass("", ".duck(1)", "s(\"bd*4\")")
-  assert_true(ducked.whole.rms < dry.whole.rms * 0.95)
+  assert_true(ducked.level.unwrap().rms < dry.level.unwrap().rms * 0.95)
 }
 
 ///|
@@ -181,11 +203,13 @@ test "a let inside itself twice, or stolen from, counts only its own notes" {
   }
   for channel in [0, 1] {
     let alone = Stats::analyze(side(channel)[:], onsets=0).level
-    let level = render.layers[channel].whole
+    let level = render.layers[channel].level.unwrap()
     assert_true((level.rms - alone.rms).abs() < 1.0e-6)
     assert_true((level.peak - alone.peak).abs() < 1.0e-6)
   }
-  assert_eq(render.layers.map(layer => layer.whole.onsets), [128, 60, 188])
+  assert_eq(render.layers.map(layer => layer.level.unwrap().onsets), [
+    128, 60, 188,
+  ])
 }
 
 ///|

@@ -62,6 +62,16 @@ impl Add for Tally with fn add(self, other) {
 }
 
 ///|
+/// The same sound, `frames` later.
+fn Tally::later(self : Tally, frames : Int32) -> Tally {
+  if self.first == @int.MAX_VALUE {
+    self
+  } else {
+    { ..self, first: self.first + frames, }
+  }
+}
+
+///|
 /// One channel's sample at `frame`.
 fn Tally::sample(frame : Int32, value : Double) -> Tally {
   let peak = value.abs()

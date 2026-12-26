@@ -192,7 +192,7 @@ fn build_pattern_expr_graph(
         ) => {
           let pitch = pitch.midi + delta.to_double()
           record_leaf(
-            @score.PatternExpr(Play({ sound: @sound.default_sound, pitch, })),
+            @score.PatternExpr(Play({ sound: expr.sounds[0], pitch, })),
             span,
           )
         })
@@ -212,10 +212,7 @@ fn build_pattern_expr_graph(
               chord.notes[j] + shift
             })
           }
-          record_leaf(
-            @score.PatternExpr(Chord(@sound.default_sound, notes)),
-            span,
-          )
+          record_leaf(@score.PatternExpr(Chord(expr.sounds[0], notes)), span)
         })
         record_frame(literal, syntax.content)
         literal
@@ -840,15 +837,11 @@ fn ScoreWriter::write_expressions(
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let { score, origins, } = tracked
   self.pair(origins.epoch.serial(), 0)
-  let graph = build_pattern_expr_graph(score.expressions, score.live)
-  let ctx : TextWriteContext = { origins, graph, }
+  let ctx : TextWriteContext = { origins, graph: score.graph, }
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let nodes : Map[Int32, WrittenNode] = Map([])
-  for i, _ in score.expressions {
-    if !score.live[i] {
-      continue
-    }
-    nodes[i] = self.write_pattern_expr(graph.nodes[i], memo, text=ctx)
+  for i, expr in score.graph.nodes {
+    nodes[i] = self.write_pattern_expr(expr, memo, text=ctx)
   }
   nodes
 }

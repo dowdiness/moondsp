@@ -1,6 +1,6 @@
 ///|
 /// The longest text that is read, in UTF-16 code units.
-pub const MAX_SOURCE_LENGTH : Int32 = 8192
+const MAX_SOURCE_LENGTH : Int32 = 8192
 
 ///|
 const DRAFT_IDENTITY_MAX : Int64 = 9007199254740991L

@@ -300,7 +300,7 @@ test "local samples are scoped to the store, and release keeps its own PCM" {
   }
   let slot = sample_bank_count()
   assert_true(stage(0, "breath"))
-  assert_false(stage(1, "bd"))
+  assert_false(stage(1, "breath"))
   assert_false(sample_layout_commit(1))
   assert_eq(sample_load_begin(slot, 10, 1), 1)
   assert_eq(submit_for_test("s(\"breath\")"), 1)

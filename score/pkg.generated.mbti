@@ -79,7 +79,7 @@ pub(all) enum ControlInput {
 #derive(Eq, Hash)
 pub(all) enum CostCulprit {
   Reference(@identity.PatternNodeId, label~ : String?)
-  StackBranch(stack~ : PatternExpr, branch~ : Int32)
+  StackBranch(PatternExpr, Int32)
 }
 
 #derive(Eq, @debug.Debug)

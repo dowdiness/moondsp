@@ -76,16 +76,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Layer::sections` has `None` where a part does not use the layer, and
   `Layer::level` where no part played does. `Section` has `cycles` instead of
   `start`, `end` and `repetition`.
-- **Breaking:** in `pattern`, `CostCulprit` and `CostShares` take the type that a
-  document names its stacks with. `PatternExpr::cost_shares` gives the stack
-  itself.
+- **Breaking:** `CostCulprit` moved from `pattern` to `score`, and `CostShares` is
+  no longer public. `CostCulprit::StackBranch` holds the stack itself.
 - `@mini.parse` and `parse_song` name a branch that is over a limit by its code
   and line, not by its number. As in a report, a stack inside a notation or a
   transform has no name.
 - **Breaking:** `@mini.parse` refuses a text over 8192 UTF-16 code units, as
   every other reader of a score does.
-- Added `@mini.check_length`, and `Onset::outermost_serial`, which finds the
-  branch a note was written in.
+- Added `Onset::outermost_serial`, which finds the branch a note was written in.
 
 ### Remove `score/eval.mbt` and downstream `PatternDoc` / `PatternSnapshot` bridges
 
@@ -122,6 +120,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Slice` body controls under non-linear time transforms (`scramble`, `rev`,
   `iter`, `every`, `loop_cycle`).
 
+### Eighteen new instruments
+
+- `epiano`, `organ`, `marimba`, `bell`, `glass`, `harp`, `strings`, `brass`,
+  `flute`, `lead`, `sub`, `acid`, `boom`, `tom`, `rim`, `cowbell`, `shaker` and
+  `crash` are built in. They are written in the instrument notation, in
+  [`score/sound/written.mbt`](score/sound/written.mbt).
+- An instrument above a score, a sample of your own and one of
+  `Sounds::add_instrument` come before a built-in sound with their name. They were
+  refused.
+- `Catalog::sounds` gives only the sounds that a score can name, and
+  `Catalog::names` tells whether it can name one.
+- `.duck` listens to any sound called `bd`, also a sample of your own. The
+  signal of a `.duck` that reaches a `bd` is no longer observed, as it never
+  changed that sound.
+- **Breaking:** removed `Sounds::replace_instrument`. `Sounds::add_instrument` with
+  the name of a built-in instrument takes its place in every score that is read
+  with the new catalog. A score read before, and `@score.play(@sound.bass)`, keep
+  the built-in one. An added instrument cannot be swapped: make the bank with
+  the other patch.
+- **Breaking:** `PatternScheduler` no longer takes `duck_trigger`.
+- **Breaking:** the vocabulary of Mini has `source` in place of `waveform`, and
+  marks a recording of the project as `local`.
+- Added `@instrument.read_instruments(text)` for instruments without a score.
+- A browser player can have more than 128 voices.
+
 ### Write instruments above a score
 
 - A score can define its own instruments
@@ -137,7 +160,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sounds with the instruments of the text, and the score.
 - Added `@player.score_filters`, the filters that `.lpf` and `.hpf` set.
 - `@cli/check.player` and `@cli/render.render` take `sounds~`.
-- Added `@mini.MAX_SOURCE_LENGTH`, the longest text that is read.
 - **Breaking:** a filter's resonance is at most 1000. Far above it, rounding kept
   a filter ringing for ever, or made it grow.
 - A patch with thousands of nodes in a row compiles in a browser, where it
@@ -390,8 +412,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `@sounds.load_generated(store, rate, samples=cue.samples())` installs
   the generators in a cue. For a whole bank, pass `samples=catalog.samples()`.
   Match a generated sample with `Generated(generator)`.
-- Scheduler construction raises a typed `SetupError`. A ducking trigger
-  from another set of voice pools raises `InvalidDuckTrigger`.
+- Scheduler construction raises a typed `SetupError`.
 - `cue.start()` returns `Unit`. `@render.capture(player, length)`
   and `capture_with_blocks` record from the current position, replacing
   the helpers that restarted a cue. Consecutive calls join at the exact

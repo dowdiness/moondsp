@@ -63,14 +63,23 @@ struct Arena {
   mut base : Int32
   mut grant : Int32
   live : FixedArray[Bool]
+  /// Everything that can read a score, for as long as the arena exists.
+  readers : FixedArray[Follower]
 }
 
 ///|
-pub fn arena(read : Region) -> Arena {
+pub fn arena(read : Region, readers : FixedArray[Follower]) -> Arena {
   let slots = FixedArray::makei(SLOTS, i => {
     slot(HEADER_WORDS + i * SLOT_WORDS, read)
   })
-  { slots, read, base: 0, grant: 1, live: FixedArray::make(SLOTS, false), }
+  {
+    slots,
+    read,
+    base: 0,
+    grant: 1,
+    live: FixedArray::make(SLOTS, false),
+    readers,
+  }
 }
 
 ///|
@@ -172,30 +181,44 @@ pub fn continue_selected(a : Arena, run : Performance) -> Unit {
 }
 
 ///|
-/// Mark once per reader, not once per (slot, reader) pair. A retired
-/// follower has the empty local image and retains no arena storage.
-pub fn begin_census(a : Arena) -> Unit {
+fn slot_read_by(f : Follower) -> Int32? {
+  match f.image {
+    Shared(offset, _) => Some((offset - HEADER_WORDS) / SLOT_WORDS)
+    _ => None
+  }
+}
+
+///|
+/// The slot for the next score: the next one in turn that nothing reads. When
+/// every slot is read it is the next but the base, and its readers are retired.
+pub fn next_grant(a : Arena) -> Int32 {
+  // Mark once per reader, not once per (slot, reader) pair. A retired follower
+  // has the empty local image and retains no arena storage.
   a.live.fill(false)
   if a.base != 0 {
     a.live[a.base - 1] = true
   }
-}
-
-///|
-pub fn mark_reader(a : Arena, f : Follower) -> Unit {
-  if f.image is Shared(offset, _) {
-    a.live[(offset - HEADER_WORDS) / SLOT_WORDS] = true
-  }
-}
-
-///|
-pub fn next_grant(a : Arena) -> Int32 {
-  for n in 0..<SLOTS {
-    let index = (a.grant + n) % SLOTS
-    if !a.live[index] {
-      a.grant = index + 1
-      return a.grant
+  for f in a.readers {
+    if slot_read_by(f) is Some(index) {
+      a.live[index] = true
     }
   }
-  abort("no writable score slot")
+  let index = for n in 0..<SLOTS {
+    let index = (a.grant + n) % SLOTS
+    if !a.live[index] {
+      break index
+    }
+  } nobreak {
+    let next = a.grant % SLOTS
+    let taken = if next + 1 == a.base { a.base % SLOTS } else { next }
+    for f in a.readers {
+      if slot_read_by(f) is Some(index) && index == taken {
+        retire(f)
+      }
+    }
+    a.live[taken] = false
+    taken
+  }
+  a.grant = index + 1
+  a.grant
 }

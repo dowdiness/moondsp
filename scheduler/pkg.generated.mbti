@@ -69,7 +69,6 @@ pub impl Show for SampleError
 pub suberror SetupError {
   UnsupportedSampleRate
   UnsupportedBlockSize
-  InvalidDuckTrigger
 }
 pub fn SetupError::message(Self) -> String
 pub impl Show for SetupError
@@ -129,7 +128,7 @@ pub fn OnsetPlayback::slice(Self) -> SampleSlice?
 pub struct PatternScheduler {
   // private fields
 }
-pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]], duck_trigger~ : Int32) -> Self raise SetupError
+pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]]) -> Self raise SetupError
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::cycle_position(Self) -> Double

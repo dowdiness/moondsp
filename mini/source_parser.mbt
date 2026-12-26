@@ -9,7 +9,6 @@ priv enum PlayBody[A] {
 ///|
 priv struct ResolvedScore {
   expressions : Array[ResolvedMiniExpr]
-  live : FixedArray[Bool]
   graph : LoweredGraph
   body : PlayBody[ExprId]
   body_at : Int32
@@ -389,7 +388,6 @@ fn resolve_score(
   let graph = build_pattern_expr_graph(parser.expressions[:], live)
   {
     expressions: parser.expressions,
-    live,
     graph,
     body,
     body_at: song_at.unwrap_or(body_at),

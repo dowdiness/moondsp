@@ -88,7 +88,7 @@ fn ScoreSources::culprit_source(
   match culprit {
     Reference(_, label=Some(name)) => Some(Layer(section~, name~))
     Reference(_, label=None) => None
-    StackBranch(stack~, branch=index) => {
+    StackBranch(stack, index) => {
       let written_as = match self {
         Mini(sources) => sources.stacks.get(stack)
         Composed(_) => None

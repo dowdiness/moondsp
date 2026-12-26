@@ -1,7 +1,7 @@
 ///|
 /// Direct O(V + E) query-cost and culprit-attribution analysis over `PatternExpr`
-/// DAGs, using the local `NodeCost` / `SignalCost` / `CostShares` algebra in
-/// `cost_algebra.mbt`.
+/// DAGs, using the local `NodeCost` / `SignalCost` algebra in `cost_algebra.mbt`
+/// and `CostShares` in `cost_shares.mbt`.
 
 ///|
 fn structure_node_cost(structure : PatternStructure[NodeCost]) -> NodeCost {
@@ -98,59 +98,38 @@ fn[A] atom_tree_node_cost(tree : PatternTree[A]) -> NodeCost {
 }
 
 ///|
-/// `root` and all that it plays, each once, with what a node plays before it.
-/// It takes no call stack, so a long chain of `let`s is fine.
-fn PatternExpr::children_first(root : PatternExpr) -> Array[PatternExpr] {
-  let order : Array[PatternExpr] = []
-  let seen : Set[PatternExpr] = Set([])
-  let pending = [(root, false)]
-  while pending.pop() is Some((expr, children_done)) {
-    if children_done {
-      order.push(expr)
-    } else if seen.insert_and_check(expr) {
-      pending.push((expr, true))
-      expr.each_child(child => pending.push((child, false)))
-    }
-  }
-  order
-}
-
-///|
 fn expr_node_cost_table(
   root : PatternExpr,
   anchors : SourceAnchors?,
-) -> (Map[PatternExpr, NodeCost], NodeCost) {
-  let costs : Map[PatternExpr, NodeCost] = Map([])
-  for expr in root.children_first() {
+) -> Map[PatternExpr, NodeCost] {
+  root.fold_table((expr, eval) => {
     let raw = match expr.kind {
       Play(_) => NodeCost::pure().layers(1)
       Chord(_, notes) =>
         NodeCost::stacked(
           Array::make(notes.length(), NodeCost::pure().layers(1)),
         ).layers(2)
-      Reference(_, target, ..) => costs[target].layers(1)
-      Combine(structure) =>
-        structure_node_cost(structure.map(child => costs[child]))
+      Reference(_, target, ..) => eval(target).layers(1)
+      Combine(structure) => structure_node_cost(structure.map(eval))
       Jux(base, changed) => {
-        let branches = jux_branch_costs(costs[base], costs[changed])
+        let branches = jux_branch_costs(eval(base), eval(changed))
         (branches.base + branches.changed).layers(2)
       }
       Instruments(base, voices) =>
         if is_single_leaf_tree(voices) {
-          costs[base].layers(1)
+          eval(base).layers(1)
         } else {
-          costs[base].merged_at_onset(atom_tree_node_cost(voices).layers(2))
+          eval(base).merged_at_onset(atom_tree_node_cost(voices).layers(2))
         }
       Slice(base, indices, _) =>
-        costs[base].retriggered_by(atom_tree_node_cost(indices).layers(1))
-      SetControl(base, _, _) => costs[base].merged_control(SignalCost::leaf())
+        eval(base).retriggered_by(atom_tree_node_cost(indices).layers(1))
+      SetControl(base, _, _) => eval(base).merged_control(SignalCost::leaf())
       ModulateControl(base, values, control) =>
-        costs[base].merged_control(control_tree_signal_cost(values, control))
+        eval(base).merged_control(control_tree_signal_cost(values, control))
     }
     let has_frame = anchors.bind(a => a.frame_for(expr)) is Some(_)
-    costs[expr] = raw.shifted_if(has_frame)
-  }
-  (costs, costs[root])
+    raw.shifted_if(has_frame)
+  })
 }
 
 ///|
@@ -252,8 +231,10 @@ pub fn PatternExpr::query_cost(
   from_cycle_start~ : Bool = false,
   anchors? : SourceAnchors,
 ) -> QueryCost {
-  let (_, root_cost) = expr_node_cost_table(self, anchors)
-  root_cost.to_query_cost(width, from_cycle_start~)
+  expr_node_cost_table(self, anchors)[self].to_query_cost(
+    width,
+    from_cycle_start~,
+  )
 }
 
 ///|
@@ -269,22 +250,22 @@ priv enum CostShareOp {
     site~ : @identity.PatternNodeId,
     label~ : String?,
     target~ : PatternExpr,
-    width~ : Double,
   )
   JuxSum(shift_changed~ : Bool)
   EveryMax(shift_changed~ : Bool)
-  StackSum(
-    children~ : ReadOnlyArray[PatternExpr],
-    shifts~ : Array[Bool],
-    width~ : Double,
-  )
-  StackMax(index~ : Int32, child~ : PatternExpr, shift~ : Bool, width~ : Double)
+  StackSum(children~ : ReadOnlyArray[PatternExpr], shifts~ : Array[Bool])
+  StackMax(index~ : Int32, child~ : PatternExpr, shift~ : Bool)
 }
 
 ///|
 priv enum CostShareFrame {
   Eval(expr~ : PatternExpr, width~ : Double, delegate~ : Bool)
-  Apply(expr~ : PatternExpr, delegate~ : Bool, op~ : CostShareOp)
+  Apply(
+    expr~ : PatternExpr,
+    width~ : Double,
+    delegate~ : Bool,
+    op~ : CostShareOp,
+  )
 }
 
 ///|
@@ -298,16 +279,20 @@ pub fn PatternExpr::cost_shares(
   from_cycle_start~ : Bool = false,
   anchors? : SourceAnchors,
 ) -> ReadOnlyArray[(CostCulprit, Double)] {
-  let (memo, _) = expr_node_cost_table(self, anchors)
-  let share_memo : Map[PatternExpr, CostShares] = Map([])
+  let memo = expr_node_cost_table(self, anchors)
+  // By the bits of the width: a pattern that is read faster has other costs.
+  let share_memo : Map[(PatternExpr, Int64, Bool), CostShares] = Map([])
   let frames : Array[CostShareFrame] = [Eval(expr=self, width~, delegate=true)]
   let results : Array[CostShares] = []
-  fn finish(expr : PatternExpr, delegate : Bool, raw : CostShares) -> Unit {
+  fn finish(
+    expr : PatternExpr,
+    w : Double,
+    delegate : Bool,
+    raw : CostShares,
+  ) -> Unit {
     let has_frame = anchors.bind(a => a.frame_for(expr)) is Some(_)
     let result = if has_frame { raw.layers(1) } else { raw }
-    if delegate {
-      share_memo[expr] = result
-    }
+    share_memo[(expr, w.reinterpret_as_int64(), delegate)] = result
     results.push(result)
   }
   fn stack_branch_shares(
@@ -317,7 +302,7 @@ pub fn PatternExpr::cost_shares(
     child_shares : CostShares,
     w : Double,
   ) -> CostShares {
-    let culprit = CostCulprit::StackBranch(stack=stack_expr, branch=idx + 1)
+    let culprit = CostCulprit::StackBranch(stack_expr, idx + 1)
     if child_shares.has_named_reference() {
       child_shares.reattribute_anonymous(culprit)
     } else if memo.get(child) is Some(cost) &&
@@ -330,20 +315,22 @@ pub fn PatternExpr::cost_shares(
   while frames.pop() is Some(frame) {
     match frame {
       Eval(expr~, width=w, delegate~) => {
-        if delegate && share_memo.get(expr) is Some(cached) {
+        if share_memo.get((expr, w.reinterpret_as_int64(), delegate))
+          is Some(cached) {
           results.push(cached)
           continue
         }
         match expr.kind {
           Play(_) | Chord(_, _) | Combine(Silence) =>
-            finish(expr, delegate, CostShares::empty())
+            finish(expr, w, delegate, CostShares::empty())
           Reference(site, target, label~) =>
             if delegate && target.is_delegatable_wrapper() {
               frames.push(
                 Apply(
                   expr~,
+                  width=w,
                   delegate~,
-                  op=RefDelegate(site~, label~, target~, width=w),
+                  op=RefDelegate(site~, label~, target~),
                 ),
               )
               frames.push(Eval(expr=target, width=w, delegate=true))
@@ -357,7 +344,7 @@ pub fn PatternExpr::cost_shares(
               } else {
                 CostShares::empty()
               }
-              finish(expr, delegate, resolved)
+              finish(expr, w, delegate, resolved)
             }
           SetControl(child, _, _)
           | ModulateControl(child, _, _)
@@ -371,11 +358,11 @@ pub fn PatternExpr::cost_shares(
             | Ply(child, _)
             | Degrade(child, _, _),
           ) => {
-            frames.push(Apply(expr~, delegate~, op=WrapUnary))
+            frames.push(Apply(expr~, width=w, delegate~, op=WrapUnary))
             frames.push(Eval(expr=child, width=w, delegate~))
           }
           Combine(Fast(child, scale)) => {
-            frames.push(Apply(expr~, delegate~, op=WrapUnary))
+            frames.push(Apply(expr~, width=w, delegate~, op=WrapUnary))
             frames.push(
               Eval(
                 expr=child,
@@ -385,7 +372,7 @@ pub fn PatternExpr::cost_shares(
             )
           }
           Combine(Slow(child, scale)) => {
-            frames.push(Apply(expr~, delegate~, op=WrapUnary))
+            frames.push(Apply(expr~, width=w, delegate~, op=WrapUnary))
             frames.push(
               Eval(
                 expr=child,
@@ -395,16 +382,16 @@ pub fn PatternExpr::cost_shares(
             )
           }
           Combine(Shift(child, delta)) => {
-            frames.push(Apply(expr~, delegate~, op=WrapUnary))
+            frames.push(Apply(expr~, width=w, delegate~, op=WrapUnary))
             frames.push(
               Eval(expr=child, width=w, delegate=delegate && delta.is_integer()),
             )
           }
           Combine(Euclid(child, rhythm)) =>
             if rhythm.is_silent() {
-              finish(expr, delegate, CostShares::empty())
+              finish(expr, w, delegate, CostShares::empty())
             } else {
-              frames.push(Apply(expr~, delegate~, op=WrapUnary))
+              frames.push(Apply(expr~, width=w, delegate~, op=WrapUnary))
               frames.push(Eval(expr=child, width=w, delegate~))
             }
           Jux(base, changed) => {
@@ -414,6 +401,7 @@ pub fn PatternExpr::cost_shares(
                 frames.push(
                   Apply(
                     expr~,
+                    width=w,
                     delegate~,
                     op=JuxSum(shift_changed=branches.shift_changed),
                   ),
@@ -427,6 +415,7 @@ pub fn PatternExpr::cost_shares(
                   frames.push(
                     Apply(
                       expr~,
+                      width=w,
                       delegate~,
                       op=JuxBranch(shift=branches.shift_changed),
                     ),
@@ -434,7 +423,7 @@ pub fn PatternExpr::cost_shares(
                   frames.push(Eval(expr=changed, width=w, delegate~))
                 } else {
                   frames.push(
-                    Apply(expr~, delegate~, op=JuxBranch(shift=false)),
+                    Apply(expr~, width=w, delegate~, op=JuxBranch(shift=false)),
                   )
                   frames.push(Eval(expr=base, width=w, delegate~))
                 }
@@ -442,7 +431,9 @@ pub fn PatternExpr::cost_shares(
           }
           Combine(Every(base, changed, _)) => {
             let shift_changed = memo[base].has_buses && memo[changed].has_buses
-            frames.push(Apply(expr~, delegate~, op=EveryMax(shift_changed~)))
+            frames.push(
+              Apply(expr~, width=w, delegate~, op=EveryMax(shift_changed~)),
+            )
             frames.push(Eval(expr=changed, width=w, delegate~))
             frames.push(Eval(expr=base, width=w, delegate~))
           }
@@ -461,11 +452,16 @@ pub fn PatternExpr::cost_shares(
               }) {
               Some(idx) => {
                 frames.push(
-                  Apply(expr~, delegate~, op=Slot(index=idx, shift=shifts[idx])),
+                  Apply(
+                    expr~,
+                    width=w,
+                    delegate~,
+                    op=Slot(index=idx, shift=shifts[idx]),
+                  ),
                 )
                 frames.push(Eval(expr=children[idx], width=w, delegate~))
               }
-              None => finish(expr, delegate, CostShares::empty())
+              None => finish(expr, w, delegate, CostShares::empty())
             }
           }
           Combine(Weighted(slots)) => {
@@ -486,15 +482,20 @@ pub fn PatternExpr::cost_shares(
               }) {
               Some(idx) => {
                 frames.push(
-                  Apply(expr~, delegate~, op=Slot(index=idx, shift=shifts[idx])),
+                  Apply(
+                    expr~,
+                    width=w,
+                    delegate~,
+                    op=Slot(index=idx, shift=shifts[idx]),
+                  ),
                 )
                 frames.push(Eval(expr=children[idx], width=w, delegate~))
               }
-              None => finish(expr, delegate, CostShares::empty())
+              None => finish(expr, w, delegate, CostShares::empty())
             }
           }
           Combine(Stack([only])) => {
-            frames.push(Apply(expr~, delegate~, op=Identity))
+            frames.push(Apply(expr~, width=w, delegate~, op=Identity))
             frames.push(Eval(expr=only, width=w, delegate~))
           }
           Combine(Stack(children)) => {
@@ -504,8 +505,9 @@ pub fn PatternExpr::cost_shares(
                 frames.push(
                   Apply(
                     expr~,
+                    width=w,
                     delegate~,
-                    op=StackSum(children~, shifts~, width=w),
+                    op=StackSum(children~, shifts~),
                   ),
                 )
                 for i = children.length() - 1; i >= 0; i = i - 1 {
@@ -527,24 +529,24 @@ pub fn PatternExpr::cost_shares(
                     frames.push(
                       Apply(
                         expr~,
+                        width=w,
                         delegate~,
                         op=StackMax(
                           index=idx,
                           child=children[idx],
                           shift=shifts[idx],
-                          width=w,
                         ),
                       ),
                     )
                     frames.push(Eval(expr=children[idx], width=w, delegate~))
                   }
-                  None => finish(expr, delegate, CostShares::empty())
+                  None => finish(expr, w, delegate, CostShares::empty())
                 }
             }
           }
         }
       }
-      Apply(expr~, delegate~, op~) => {
+      Apply(expr~, width=w, delegate~, op~) => {
         let raw = match op {
           Identity => results.unsafe_pop()
           WrapUnary => apply_unary_share_wrapper(expr, results.unsafe_pop())
@@ -576,7 +578,7 @@ pub fn PatternExpr::cost_shares(
             .unsafe_pop()
             .map_costs(cost => cost.shifted_if(shift).merged_with(pan).layers(2))
           }
-          RefDelegate(site~, label~, target~, width=w) => {
+          RefDelegate(site~, label~, target~) => {
             let inner = results.unsafe_pop()
             if inner.has_named_reference() {
               inner.reattribute_anonymous(Reference(site, label~)).layers(1)
@@ -616,7 +618,7 @@ pub fn PatternExpr::cost_shares(
             )
             .map_costs(cost => cost.per_cycle().layers(1))
           }
-          StackSum(children~, shifts~, width=w) => {
+          StackSum(children~, shifts~) => {
             let count = children.length()
             let base = results.length() - count
             let combined : Array[(CostCulprit, NodeCost)] = []
@@ -635,13 +637,13 @@ pub fn PatternExpr::cost_shares(
             results.truncate(base)
             CostShares::merge(combined).layers(2)
           }
-          StackMax(index~, child~, shift~, width=w) =>
+          StackMax(index~, child~, shift~) =>
             stack_branch_shares(expr, index, child, results.unsafe_pop(), w).map_costs(cost => {
                 cost.shifted_if(shift).layers(2)
               },
             )
         }
-        finish(expr, delegate, raw)
+        finish(expr, w, delegate, raw)
       }
     }
   }

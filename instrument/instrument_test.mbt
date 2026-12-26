@@ -189,7 +189,6 @@ fn mistake(text : String) -> String {
       let rest = text[at:].to_owned()
       "\{message} | \{rest[:rest.length().min(12)]}"
     }
-    problem => problem.message()
   } noraise {
     _ => "accepted"
   }
@@ -238,8 +237,7 @@ test "a mistake is reported at the word that makes it" {
     "instrument let { output 0; }",
     "process note() { output 0; }",
     "instrument instrument { output 0; }",
-    "instrument bd { output 0; }",
-    Array::makei(52, i => "instrument i\{i} { output 0; }").join("\r\n"),
+    Array::makei(34, i => "instrument i\{i} { output 0; }").join("\r\n"),
     it("0") + " process p() { output 0; } s(\"it\")",
     it("0") + " process p() { output note.pitch; } ",
     "instrument it { output 0; } instrument it { output 0; }",
@@ -303,11 +301,10 @@ test "a mistake is reported at the word that makes it" {
       #|'let' is a word of the notation; choose another name | let { output
       #|'note' is a word of the notation; choose another name | note() { out
       #|'instrument' is a word of the notation; choose another name | instrument {
-      #|duplicate sound name 'bd' | bd { output 
-      #|cannot register more than 61 entries in one catalog | i51 { output
+      #|cannot register more than 61 entries in one catalog | i33 { output
       #|expected an instrument below the process, found 's' | s("it")
       #|a process cannot read a note; give it a param | note.pitch; 
-      #|duplicate sound name 'it' | it { output 
+      #|'it' is already defined | it { output 
       #|'p' is already defined | p(b) { outpu
       #|expected a number, found 'b' | b) { output 
       #|'a' is already defined | a) { output 
@@ -350,7 +347,9 @@ test "a text that would take for ever or fill the stack is refused" {
     tower(200, 1),
     it("(".repeat(8000)),
     it("-".repeat(8000) + "1"),
-    it("decay(1s)" + " ".repeat(8192)),
+    "instrument it { " +
+    Array::makei(100000, i => "let a\{i} = 0; ").join("") +
+    "output 0; }",
     // Together too much, though each of them is not.
     tower(11, 2) + it("p10()*decay(1)").replace(old="it", new="other"),
   ]
@@ -361,7 +360,7 @@ test "a text that would take for ever or fill the stack is refused" {
       #|this is nested deeper than 128 with every process written out | p72(); } pro
       #|this is nested deeper than 128 | ((((((((((((
       #|this is nested deeper than 128 | ------------
-      #|the score is over the limit for text (8227 of 8192, 100%)
+      #|the instruments have more than 4096 calculations with every process written out | 0; let a4097
       #|the instruments have more than 4096 calculations with every process written out | 1s); }instru
     ),
   )
@@ -376,9 +375,6 @@ test "a text that would take for ever or fill the stack is refused" {
     block_size=128,
   )
   ignore(@player.Player(context, sounds))
-  let full = it("decay(1s)")
-  let full = full + " ".repeat(@mini.MAX_SOURCE_LENGTH - full.length())
-  inspect(mistake(full), content="accepted")
 }
 
 ///|
@@ -443,4 +439,39 @@ test "a score plays a written instrument and shapes it as any other sound" {
 test "an instrument takes nothing from a score that does not play it" {
   let score = "bpm(120); s(\"bd sd\").room(0.3)"
   assert_eq(render(it("noise() * decay(1s)") + score), render(score))
+}
+
+///|
+test "an instrument comes before a built-in sound with its name" {
+  let own = "sine(note.pitch) * decay(50ms)"
+  for name in ["bell", "tom", "bass", "bd", "piano_c4"] {
+    let score = "bpm(120); s(\"\{name} sd\")"
+    let text = "instrument \{name} { output \{own}; }"
+    assert_eq(
+      render(text + score),
+      render(it(own) + score.replace(old=name, new="it")),
+    )
+    assert_true(render(text + score) != render(score))
+  }
+}
+
+///|
+test "an instrument called bd turns the others down" {
+  let score = "bpm(120); s(\"bd\") + note(\"60\").s(\"organ\")"
+  let own = "instrument bd { output 0.001 * sine(50hz) * decay(200ms); }"
+  assert_true(render(own + score + ".duck(1)") != render(own + score))
+}
+
+///|
+test "instruments can be read without a score" {
+  let read = text => @instrument.read_instruments(text).keys().collect()
+  assert_eq(read(it("0") + it("0").replace(old="it", new="other") + "\n"), [
+    "it", "other",
+  ])
+  let at = try read(it("0") + " s(\"it\")") catch {
+    @instrument.Mistake::Mistake(at, _) => at
+  } noraise {
+    _ => -1
+  }
+  assert_eq(at, it("0").length())
 }

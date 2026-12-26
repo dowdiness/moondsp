@@ -98,7 +98,8 @@ pub let pluck : Sound = built_in_instrument(8, "pluck")
 pub let sawtooth : Sound = built_in_instrument(9, "sawtooth")
 
 ///|
-/// What a note plays where the score chooses no sound.
+/// What a note plays where the score chooses no sound. A text gets
+/// `Catalog::default_sound`.
 pub let default_sound : Sound = triangle
 
 ///|
@@ -108,18 +109,25 @@ fn undeclared(sound : Sound, description : String) -> Instrument {
 
 ///|
 /// Every built-in instrument in slot order, before a bank gives it a patch.
-let built_in_instruments : ReadOnlyArray[Instrument] = [
-  undeclared(kick, "kick drum"),
-  undeclared(snare, "snare drum"),
-  undeclared(clap, "hand clap"),
-  undeclared(closed_hat, "closed hi-hat"),
-  undeclared(open_hat, "open hi-hat"),
-  undeclared(triangle, "soft triangle tone"),
-  undeclared(bass, "bass line"),
-  undeclared(pad, "slow-swelling pad"),
-  undeclared(pluck, "short plucked note"),
-  undeclared(sawtooth, "bright sawtooth lead"),
-]
+let built_in_instruments : ReadOnlyArray[Instrument] = {
+  let entries = [
+    undeclared(kick, "kick drum"),
+    undeclared(snare, "snare drum"),
+    undeclared(clap, "hand clap"),
+    undeclared(closed_hat, "closed hi-hat"),
+    undeclared(open_hat, "open hi-hat"),
+    undeclared(triangle, "soft triangle tone"),
+    undeclared(bass, "bass line"),
+    undeclared(pad, "slow-swelling pad"),
+    undeclared(pluck, "short plucked note"),
+    undeclared(sawtooth, "bright sawtooth lead"),
+  ]
+  for each in written_instruments {
+    let sound = built_in_instrument(entries.length(), each.name, root=each.root)
+    entries.push(undeclared(sound, each.description))
+  }
+  ReadOnlyArray::from_array(entries)
+}
 
 ///|
 /// Every built-in instrument in slot order, so a host can give each one a voice.
@@ -179,6 +187,14 @@ pub fn Sound::name(self : Sound) -> String {
     }
   }
   text.to_string()
+}
+
+///|
+/// Whether its onsets turn down the notes with `.duck`: any sound called `bd`
+/// does, an instrument or a sample. Allocates nothing.
+#internal(score_compilation)
+pub fn Sound::triggers_duck(self : Sound) -> Bool {
+  self.codes == kick.codes
 }
 
 ///|

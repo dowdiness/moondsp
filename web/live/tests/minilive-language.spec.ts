@@ -213,7 +213,7 @@ test("MiniLive completes the same sounds in s and .s, and offers .s after any pa
   await expect(labels.filter({ hasText: /^s$/ })).toHaveCount(1);
   await expect(labels.filter({ hasText: /^repeat$/ })).toHaveCount(0);
   await editor.press("Escape");
-  const sounds = ["bass", "bd", "burst", "cp", "hh", "kalimba_cs5", "kalimba_g5", "mbira_b4", "mbira_e3", "mbira_fs5", "oh", "pad", "piano_c2", "piano_c4", "piano_c6", "ping", "pluck", "sawtooth", "sd", "triangle", "upright_a4"];
+  const sounds = ["acid", "bass", "bd", "bell", "boom", "brass", "burst", "cowbell", "cp", "crash", "epiano", "flute", "glass", "harp", "hh", "kalimba_cs5", "kalimba_g5", "lead", "marimba", "mbira_b4", "mbira_e3", "mbira_fs5", "oh", "organ", "pad", "piano_c2", "piano_c4", "piano_c6", "ping", "pluck", "rim", "sawtooth", "sd", "shaker", "strings", "sub", "tom", "triangle", "upright_a4"];
   await replaceCode(page, 'note("C4").s("');
   await editor.press("Control+Space");
   await expect(labels).toHaveText(sounds);
@@ -227,7 +227,7 @@ test("MiniLive completes the same sounds in s and .s, and offers .s after any pa
 });
 
 const miniliveLanguage = LRLanguage.define({ parser });
-const SOUNDS = ["bd", "sd", "cp", "hh", "oh", "triangle", "bass", "pad", "pluck", "sawtooth", "ping", "burst", "piano_c2", "piano_c4", "piano_c6", "upright_a4", "mbira_e3", "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5"];
+const SOUNDS = ["bd", "sd", "cp", "hh", "oh", "triangle", "bass", "pad", "pluck", "sawtooth", "epiano", "organ", "marimba", "bell", "glass", "harp", "strings", "brass", "flute", "lead", "sub", "acid", "boom", "tom", "rim", "cowbell", "shaker", "crash", "ping", "burst", "piano_c2", "piano_c4", "piano_c6", "upright_a4", "mbira_e3", "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5"];
 
 // `text` parsed to its end. `ensureSyntaxTree` finishes the parse but leaves the
 // state's own tree as creation had time for; the next state takes the whole one.

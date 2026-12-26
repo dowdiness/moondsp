@@ -14,12 +14,14 @@ fn sound_problem(
 test "an unknown name lists the sounds it could mean" {
   for
     case in [
-      ("kick", "; did you mean 'bd' (kick drum)?"),
+      (
+        "kick", "; did you mean 'bd' (kick drum) or 'boom' (long, deep kick that plays notes)?",
+      ),
       ("snare", "; did you mean 'sd' (snare drum)?"),
       ("hihat", "; did you mean 'hh' (closed hi-hat) or 'oh' (open hi-hat)?"),
       ("hat", "; did you mean 'hh' (closed hi-hat) or 'oh' (open hi-hat)?"),
       (
-        "piano", "; did you mean 'piano_c2', 'piano_c4', 'piano_c6', or 'upright_a4' (upright piano, A4)?",
+        "piano", "; did you mean 'epiano' (electric piano), 'piano_c2', 'piano_c4', 'piano_c6', or 1 more?",
       ),
       ("kalmiba", "; did you mean 'kalimba_cs5' or 'kalimba_g5'?"),
       ("mbira", "; did you mean 'mbira_e3', 'mbira_b4', or 'mbira_fs5'?"),
@@ -27,7 +29,7 @@ test "an unknown name lists the sounds it could mean" {
       ("piano_c5", "; did you mean 'piano_c2', 'piano_c4', or 'piano_c6'?"),
       ("BD", "; did you mean 'bd'?"),
       // Nothing is close, and every two-letter name is a typo of another.
-      ("cowbell", ""),
+      ("vibraslap", ""),
       ("bx", ""),
     ] {
     let (name, hint) = case
@@ -43,8 +45,10 @@ test "a voice is looked up among the same sounds" {
   for
     case in [
       ("sawtoth", "; did you mean 'sawtooth'?"),
-      ("kick", "; did you mean 'bd' (kick drum)?"),
-      ("cowbell", ""),
+      (
+        "kick", "; did you mean 'bd' (kick drum) or 'boom' (long, deep kick that plays notes)?",
+      ),
+      ("vibraslap", ""),
     ] {
     let (name, hint) = case
     assert_eq(

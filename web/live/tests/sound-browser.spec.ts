@@ -85,7 +85,7 @@ test("a sound written by name is replaced in place, and a rhythm of names keeps 
 test("parseSoundCatalog resolves audition plans from vocabulary", () => {
   const catalog = parseSoundCatalog({
     ...TEST_VOCAB,
-    sounds: [...TEST_VOCAB.sounds, { name: "breath", source: "recorded", description: "local" }],
+    sounds: [...TEST_VOCAB.sounds, { name: "breath", source: "local", description: "local" }],
   });
 
   expect(catalog.defaultSound).toBe("triangle");
