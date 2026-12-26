@@ -1,0 +1,31 @@
+// The built-in instruments that are written in the instrument notation.
+bpm(104);
+
+song(
+  section("mallets", 4, stack(
+    note("a4 c5 e5 g5 e5 c5 b4 e4").s("marimba").gain(0.6),
+    note("[a2 ~ ~ a2] [f2 ~ ~ f2]").slow(2).s("sub").gain(0.7),
+    s("shaker*8").gain("0.5 0.2 0.3 0.2").pan(0.3),
+    note("~ ~ ~ e6").s("glass").gain(0.4).room(0.4)
+  )),
+  section("band", 4, stack(
+    chord("Am9 Fmaj7 C Gsus4").slow(4).s("epiano").gain(0.35),
+    note("[a2 a2 ~ a2] [f2 ~ f2 ~] [c3 c3 ~ c3] [g2 ~ g2 a2]").slow(4).s("acid").gain(0.5),
+    note("[~ e5] [g5 a5] ~ [e5 d5]").s("flute").gain(0.4).room(0.3),
+    s("bd ~ bd ~"), s("~ rim ~ rim").gain(0.6), s("~ cowbell? ~ ~").gain(0.3)
+  )),
+  section("wide", 4, stack(
+    chord("Am9 Fmaj7 C Gsus4").slow(4).s("strings").gain(0.3).room(0.3),
+    note("[a4 ~ c5 e5] [d5 ~ c5 ~]").slow(2).s("brass").gain(0.4),
+    note("a4 e5 a5 c6 b5 e5 c5 e5").s("harp").gain(0.4).pan(-0.3),
+    note("a1 ~ ~ [~ a1]").s("boom").gain(0.7), s("~ sd ~ sd").gain(0.6),
+    s("crash").slow(4).gain(0.4)
+  )),
+  section("end", 4, stack(
+    chord("Am9 Fmaj7 C Gsus4").slow(4).s("organ").gain(0.35),
+    note("a5 ~ e5 [g5 a5]").s("lead").gain(0.3).delay(0.3),
+    note("[a2 d3] ~ [e2 a2] ~").s("tom").gain(0.6),
+    note("a5 ~ ~ ~").slow(2).s("bell").gain(0.5).room(0.4)
+  )),
+  part("one", "mallets"), part("two", "band"), part("three", "wide"), part("four", "end")
+)

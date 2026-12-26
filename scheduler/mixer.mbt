@@ -7,7 +7,6 @@ priv struct Mixer {
   scratch_delay_send : @moondsp.StereoBuffer
   scratch_duck : @moondsp.AudioBuffer
   duck_envelope : @moondsp.DuckEnvelope
-  duck_trigger_pool : Int32?
   mut last_sanitized_count : Int32
   /// Where the slice being rendered starts in the host's block.
   mut offset : Int32
@@ -17,11 +16,7 @@ priv struct Mixer {
 fn Mixer::Mixer(
   ctx : @moondsp.DspContext,
   pools : Array[@moondsp.VoicePool[@control.Control]],
-  duck_trigger_pool : Int32?,
-) -> Mixer raise SetupError {
-  if duck_trigger_pool is Some(index) && (index < 0 || index >= pools.length()) {
-    raise InvalidDuckTrigger
-  }
+) -> Mixer {
   {
     pools,
     scratch_output: ctx.make_stereo_buffer(),
@@ -29,15 +24,9 @@ fn Mixer::Mixer(
     scratch_delay_send: ctx.make_stereo_buffer(),
     scratch_duck: ctx.make_buffer(),
     duck_envelope: @moondsp.DuckEnvelope::default(ctx.sample_rate()),
-    duck_trigger_pool,
     last_sanitized_count: 0,
     offset: 0,
   }
-}
-
-///|
-fn Mixer::is_trigger(self : Mixer, pool : Int32) -> Bool {
-  self.duck_trigger_pool is Some(index) && pool == index
 }
 
 ///|
@@ -118,7 +107,7 @@ fn Mixer::render_pools_slice(
   }
   // WHY per-instrument scratch: each pool sanitizes its own output, so one
   // instrument's non-finite sample cannot erase another's contribution.
-  for pool_index, pool in self.pools {
+  for pool in self.pools {
     guard pool.may_sound() else { continue }
     scratch_out.fill(0.0)
     if has_reverb {
@@ -127,18 +116,11 @@ fn Mixer::render_pools_slice(
     if has_delay {
       scratch_delay.fill(0.0)
     }
-    // The trigger pool itself never self-ducks, so applying .duck(...) to a
-    // stack containing the kick leaves the kick full-scale.
-    let pool_duck_envelope = if self.is_trigger(pool_index) {
-      empty_duck_array[:]
-    } else {
-      active_duck_envelope
-    }
     pool.process(
       output=scratch_out,
       reverb_send=scratch_reverb,
       delay_send=scratch_delay,
-      duck_envelope=pool_duck_envelope,
+      duck_envelope=active_duck_envelope,
     )
     self.last_sanitized_count += pool.last_sanitized_count()
     accumulate_stereo_slice(output, offset, self.scratch_output, count)

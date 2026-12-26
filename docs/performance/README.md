@@ -4,6 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [Built-in instruments written in the notation](2026-12-26-built-in-instruments.md) | Start-up time, block time and Wasm size with 28 built-in instruments instead of 10 (#651). |
 | [Instruments written in a score](2026-12-25-written-instruments.md) | Cost of a written voice beside a built-in one, of an unused instrument, and of reading them (#651). |
 | [Layers in one performance](2026-12-24-layers-in-one-performance.md) | Native `--layers` time before and after measuring every layer in one performance, and the cost of voice observation when nobody observes (#740). |
 | [Silent pools and zero-level sends](2026-12-24-silent-pools.md) | Native, Node and Chromium cost of rendering before and after skipping pools that cannot sound, the allocation ceilings, and the rejected per-bus skip (#739). |

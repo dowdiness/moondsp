@@ -211,3 +211,29 @@ test "cost_shares does not reuse width-1 share_memo inside Fast" {
   // Two voices at 4x speed over 1 cycle -> 8 events attributed to `a`.
   assert_true(a_events >= 8.0)
 }
+
+///|
+test "cost_shares walks a shared pattern once for each width, also inside Fast" {
+  let mut expr = PatternExpr(
+    Reference(
+      @identity.PatternNodeId::from_string("shared"),
+      vm_play("bd"),
+      label=Some("shared"),
+    ),
+  )
+  // 2^40 ways to the reference, but only 41 widths.
+  for _ in 0..<40 {
+    expr = PatternExpr(
+      Combine(
+        Every(
+          expr,
+          PatternExpr(Combine(Fast(expr, vm_ts(2L, 1L)))),
+          @time.CycleCount(2),
+        ),
+      ),
+    )
+  }
+  let shares = expr.cost_shares(Work, 0.125)
+  assert_eq(shares.length(), 1)
+  assert_true(shares[0].0 is Reference(_, label=Some("shared")))
+}

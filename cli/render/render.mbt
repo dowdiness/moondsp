@@ -133,7 +133,9 @@ pub async fn render(
 ) -> Rendering {
   let store = generated_store(catalog)
   for sample in catalog.samples() {
-    guard sample.waveform is Recorded else { continue }
+    guard sample.waveform is Recorded && catalog.names(sample.sound) else {
+      continue
+    }
     load(store, sample, read_sample(sample.sound.name()))
   }
   let job = prepare(text, store, sounds~, catalog~, cycles?, layers~)

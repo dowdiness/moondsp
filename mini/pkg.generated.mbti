@@ -33,11 +33,7 @@ pub const DEFAULT_MASTER_DRIVE : Double = 0.0
 
 pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
-pub const MAX_SOURCE_LENGTH : Int32 = 8192
-
 pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @sound.Catalog) -> PatternSlice raise CaptureError
-
-pub fn check_length(String) -> Unit raise SourceProblem
 
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
@@ -353,10 +349,17 @@ pub fn SignalGraph::is_song(Self) -> Bool
 pub fn SignalGraph::range(Self) -> SourceRange
 pub fn SignalGraph::window(Self) -> @time.Rational
 
+pub enum SoundSource {
+  Instrument
+  Generated
+  Recorded
+  Local
+}
+
 pub struct SoundTerm {
   name : String
   description : String
-  waveform : @sound.SampleSource?
+  source : SoundSource
 }
 pub impl @json.ToJson for SoundTerm
 

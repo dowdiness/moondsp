@@ -53,12 +53,12 @@ below, skipping inline fragments in explanatory text.
 <dl>
   <dt>note("E4 G4")</dt><dd>note names or MIDI numbers</dd>
   <dt>chord("Am G")</dt><dd>chords</dd>
-  <dt>s("bd hh sd hh")</dt><dd>sounds by name, each at its own pitch. Drums: bd kick, sd snare, hh closed hat, oh open hat, cp clap</dd>
-  <dt>.s("bass pad")</dt><dd>what plays each note, per step: triangle (the default), bass, pad, pluck, sawtooth, or any other sound</dd>
+  <dt>s("bd hh sd hh")</dt><dd>sounds by name, each at its own pitch. Drums: bd kick, sd snare, hh closed hat, oh open hat, cp clap, boom long kick, tom, rim, cowbell, shaker, crash</dd>
+  <dt>.s("bass pad")</dt><dd>what plays each note, per step: triangle (the default), bass, pad, pluck, sawtooth, epiano, organ, marimba, bell, glass, harp, strings, brass, flute, lead, sub, acid, or any other sound</dd>
   <dt>.transpose(n)</dt><dd>shift notes, finished chord voicings, and sounds played by name by n integer semitones (also inside <code>.every()</code> and <code>.jux()</code>)</dd>
 </dl>
 <p><code>let hook = note("B4 D5 A5@4 F#5 G5"); let harmony = chord("Gmaj7 Aadd9").range("F#3 B4").voiceLead().slow(2); hook.transpose(3).s("piano_c6") + harmony.transpose(3).s("pad")</code></p>
-<p class="cheat-note">Each note takes the instrument at its onset and keeps it while it sounds. <code>s("bass")</code> plays C2, a sample plays the pitch it was recorded at, and every other instrument plays C4. <code>.s("…")</code> after it keeps that pitch and replaces the sound. The built-in drums sound the same at any pitch.</p>
+<p class="cheat-note">Each note takes the instrument at its onset and keeps it while it sounds. <code>s("bass")</code>, <code>s("sub")</code>, <code>s("acid")</code> and <code>s("boom")</code> play C2, <code>s("tom")</code> plays A2, a sample plays the pitch it was recorded at, and every other instrument plays C4. <code>.s("…")</code> after it keeps that pitch and replaces the sound. The built-in drums sound the same at any pitch, except <code>boom</code>, <code>tom</code> and <code>crash</code>.</p>
 <p class="cheat-note">Notes: <code>C4</code> = MIDI 60 (<code>C-1</code> = 0 through <code>G9</code> = 127). Use <code>#</code> or <code>b</code> for accidentals; octave defaults to 4.</p>
 <p class="cheat-note">Chords: <code>C</code> major, <code>Cm</code> minor; also <code>7</code>, <code>maj7</code>, <code>m7</code>, <code>dim</code>, <code>aug</code>, <code>sus2</code>, <code>sus4</code>, <code>6</code>, <code>m6</code>, <code>add9</code>, <code>9</code>, <code>maj9</code>, <code>m9</code>, <code>mMaj9</code>, <code>11</code>, <code>m11</code>, <code>13</code>, <code>maj13</code>, <code>m13</code>. Append compact modifiers (<code>b5</code>, <code>#5</code>, <code>b9</code>, <code>#9</code>, <code>#11</code>, <code>b13</code>, <code>add9</code>, <code>add11</code>, <code>add13</code>, <code>no3</code>, <code>no5</code>) and slash bass (<code>Fmaj7/C</code>, <code>Cm9/G/2</code>) without parentheses or colons. Write exact voicings as note names with octaves (<code>{C3,Eb3,G3,Bb3,D4}</code>) or MIDI integers (<code>{48,51,55,58,62}</code>), strictly ascending with no spaces, and mix all three freely in one pattern. In <code>chord("C+7")</code>, the quoted <code>+</code> is part of the chord name, not an overlay.</p>
 
@@ -113,7 +113,7 @@ below, skipping inline fragments in explanatory text.
   <dt>.pan(n)</dt><dd>left −1, center 0, right 1</dd>
   <dt>.room(n)</dt><dd>send 0–1 into the shared room reverb</dd>
   <dt>.delay(n)</dt><dd>send 0–1 into the shared tempo-synced stereo delay</dd>
-  <dt>.duck(n)</dt><dd>sidechain ducking depth triggered by kick (<code>bd</code>) onsets, 0–1</dd>
+  <dt>.duck(n)</dt><dd>sidechain ducking depth triggered by kick (<code>bd</code>) onsets, 0–1. An instrument or a sample of your own called <code>bd</code> triggers it too</dd>
   <dt>.attack(s)</dt><dd>fade in over s seconds</dd>
   <dt>.hold(s)</dt><dd>stay at peak volume for s seconds</dd>
   <dt>.release(s)</dt><dd>fade out over s seconds</dd>
@@ -126,7 +126,7 @@ below, skipping inline fragments in explanatory text.
 <p><code>s("bd hh*4").lpf(4000).slow(2) +<br>note("E4").slow(4).gain(0.6).lpf(1800, 2).hpf(80).room(0.35)</code></p>
 <p class="cheat-note">Resonance is the filter Q: it defaults to <code>0.707</code> when omitted and must be from 0.0001 to 1000. Higher values create a stronger peak around the cutoff frequency.</p>
 <p class="cheat-note"><code>.room(0)</code> is dry and is the default; <code>.room(1)</code> is the maximum send. Here the drums stay dry and the note sends at 0.35. Both keep their dry signal.</p>
-<p class="cheat-note">Envelopes apply to every sound, including drums and samples. Each time is in seconds, from 0 to 86400.</p>
+<p class="cheat-note">Envelopes apply to samples and to bd, sd, cp, hh, oh, triangle, bass, pad, pluck and sawtooth. The other instruments have a shape of their own. Each time is in seconds, from 0 to 86400.</p>
 <p><code>note("E4")<br>&nbsp;&nbsp;.attack(0.01).hold(0.1)<br>&nbsp;&nbsp;.release(0.2)</code></p>
 <p class="cheat-note">0.31 seconds total, independent of tempo. Omit hold to follow the pattern's note length. Omitted attack/release use the sound's defaults; release starts from the current level.</p>
 <p class="cheat-note"><code>.gate(0.4)</code> keeps every onset in place and scales each note's sounding duration to 40% of its step, leaving the rest silent. <code>.gate(0)</code> is silent; <code>.gate(1)</code> keeps the full step. The gate follows tempo and accepts any decimal from 0 to 1 without affecting exact-time precision. An explicit <code>.hold(s)</code> instead uses physical seconds and overrides the event-derived ending.</p>

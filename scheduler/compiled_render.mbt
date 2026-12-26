@@ -48,7 +48,13 @@ fn CompiledPlayback::collect(
     row.param_values[p_idx] = @read.control(q, i, self.bus, key)
     row.param_signals[p_idx] = None
   }
-  let keys = self.keys[row.pool]
+  // Under `.duck`, what turns the others down keeps its own level.
+  let keys = if onset.sound.triggers_duck() {
+    row.values[control_index(Duck)] = @control.ControlValue(0.0)
+    self.trigger_keys[row.pool]
+  } else {
+    self.keys[row.pool]
+  }
   @read.bind_follower(row.binding, q, i, keys)
   for key in keys {
     if !@read.follows(row.binding, key) {
@@ -130,7 +136,7 @@ fn PatternScheduler::dispatch(
   row.handle = handle
   row.gated = true
   row.observing = self.signal_observer is Some(_)
-  if self.mix.is_trigger(row.pool) {
+  if row.onset.sound.triggers_duck() {
     self.mix.duck_envelope.trigger()
   }
   self.describe_playback(row, at)

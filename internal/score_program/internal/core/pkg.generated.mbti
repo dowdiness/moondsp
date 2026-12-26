@@ -170,13 +170,11 @@ pub const TRI : Int32 = 5
 
 pub fn age(BusReader) -> @clock_grid.Position
 
-pub fn arena((Int32) -> Int32) -> Arena
+pub fn arena((Int32) -> Int32, FixedArray[Follower]) -> Arena
 
 pub fn arena_base(Arena) -> Int32
 
 pub fn arena_words(Int32) -> FixedArray[Int32]
-
-pub fn begin_census(Arena) -> Unit
 
 pub fn begin_window(Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
@@ -251,8 +249,6 @@ pub fn is_song(Program) -> Bool
 pub fn joint_ranks(RankCursor, RankCursor) -> Unit
 
 pub fn loop_predecessors(ScoreMatch) -> Predecessors?
-
-pub fn mark_reader(Arena, Follower) -> Unit
 
 pub fn matches_candidate(ScoreMatch, Program) -> Bool
 

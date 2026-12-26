@@ -394,7 +394,7 @@ test "a control that an instrument declares is refused, not dropped" {
     default=0.0,
   )
   let catalog = @sound.Catalog::standard().add_instrument(
-    "bell",
+    "chime",
     controls=table.finish(),
   )
   let slot = Some(catalog.instruments().length() - 1)
@@ -408,7 +408,7 @@ test "a control that an instrument declares is refused, not dropped" {
     let (call, control) = row
     try
       @mini.lower_steps(
-        "s(\"bell\").\{call}",
+        "s(\"chime\").\{call}",
         shape=@step_score.GridShape(steps_per_cycle=1, cycles=1),
         catalog~,
       )

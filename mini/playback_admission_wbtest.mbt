@@ -887,6 +887,44 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
 }
 
 ///|
+test "a budget error finds its layer below hundreds of nested stacks" {
+  let text = StringBuilder()
+  text <+ "let a0=note(\"60\");"
+  for i in 1..<=27 {
+    text <+ "let a\{i}=\{"stack(".repeat(28)}a\{i - 1}\{",a0)".repeat(28)};"
+  }
+  text <+ "a27"
+  let message = try {
+    ignore(parse(text.to_string()))
+    ""
+  } catch {
+    problem => "\{problem}"
+  }
+  assert_eq(message, "a0 is over the limit for nesting (1543 of 64, 2410%)")
+}
+
+///|
+test "a budget error comes at once when every method doubles the work" {
+  for tail in [".jux(rev())", ".every(2, rev())"] {
+    let doubled = "s(\"bd\")" + tail.repeat(28)
+    for
+      text in [
+        "\{doubled}.fast(2)",
+        "let a = stack(\{doubled}.fast(2), s(\"hh\")); a.fast(2)",
+      ] {
+      let refused = try {
+        ignore(parse(text))
+        false
+      } catch {
+        OverLimit(Budget(_)) => true
+        _ => false
+      }
+      assert_true(refused, msg=text)
+    }
+  }
+}
+
+///|
 test "a budget error names a host's own instrument" {
   let catalog = @sound.Catalog::standard().add_instrument("tick")
   let source = "note(\"C4 E4 G4\").s(\"tick\").lpf(sine.range(400, 2400).slow(4))"

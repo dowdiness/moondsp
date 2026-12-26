@@ -7,7 +7,7 @@ struct LevelStats {
 ///|
 fn measure_template_levels(
   template : @moondsp.Patch[@moondsp.Control],
-  note_hz : Double?,
+  midi : Double?,
 ) -> LevelStats raise {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
@@ -31,8 +31,8 @@ fn measure_template_levels(
     (@moondsp.Control::Gain, 1.0),
     (@moondsp.Control::Pan, 0.0),
   ])
-  match note_hz {
-    Some(hz) => controls[@moondsp.Control::Note] = hz
+  match midi {
+    Some(note) => controls[@moondsp.Control::Note] = note
     None => ()
   }
   assert_true(pool.note_on(controls, value=map_control_value).is_started())
@@ -101,23 +101,23 @@ test "instrument templates and sampler voice are calibrated in peak and RMS" {
   let sounds = @sounds.standard()
   let tri = measure_template_levels(
     sounds.instrument(@sound.triangle).patch(),
-    Some(261.63),
+    Some(60.0),
   )
   let bass = measure_template_levels(
     sounds.instrument(@sound.bass).patch(),
-    Some(65.41),
+    Some(36.0),
   )
   let pad = measure_template_levels(
     sounds.instrument(@sound.pad).patch(),
-    Some(261.63),
+    Some(60.0),
   )
   let pluck = measure_template_levels(
     sounds.instrument(@sound.pluck).patch(),
-    Some(261.63),
+    Some(60.0),
   )
   let saw = measure_template_levels(
     sounds.instrument(@sound.sawtooth).patch(),
-    Some(261.63),
+    Some(60.0),
   )
   for s in [tri, bass, pad, pluck, saw] {
     assert_true(s.peak <= 1.0)
@@ -249,5 +249,20 @@ fn map_control_value(
   match controls.get(key) {
     Some(v) => @moondsp.ControlValue(v)
     None => @moondsp.ControlValue::absent()
+  }
+}
+
+///|
+test "every built-in instrument is about as loud as the others" {
+  let sounds = @sounds.standard()
+  for sound in @sound.standard_instruments {
+    let level = measure_template_levels(
+      sounds.instrument(sound).patch(),
+      Some(sound.root.midi()),
+    )
+    let name = sound.name()
+    assert_true(level.peak <= 1.0, msg="\{name}: \{level.peak}")
+    let rms = to_db(level.rms)
+    assert_true(rms >= -40.0 && rms <= -10.0, msg="\{name}: \{rms}")
   }
 }

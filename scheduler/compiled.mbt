@@ -25,6 +25,8 @@ fn pool_default(
 ///|
 priv struct CompiledPlayback {
   keys : FixedArray[FixedArray[@control.Control]]
+  /// `keys` without `Duck`, for the notes that turn the others down.
+  trigger_keys : FixedArray[FixedArray[@control.Control]]
   pool_params : FixedArray[FixedArray[@control.Control]]
   pool_defaults : FixedArray[PoolDefaults]
   session : @session.Session
@@ -51,6 +53,10 @@ fn CompiledPlayback::CompiledPlayback(
       pools[i].control(k) is Some(_) => k
     ]
     FixedArray::from_array(selected[:])
+  })
+  let trigger_keys = keys.map(keys => {
+    let others = [ for k in keys if !(k is Duck) => k ]
+    FixedArray::from_array(others[:])
   })
   let mut max_params = 0
   let pool_params = FixedArray::makei(pools.length(), i => {
@@ -94,6 +100,7 @@ fn CompiledPlayback::CompiledPlayback(
   let session = @session.create(clock, frames, pool_profiles)
   {
     keys,
+    trigger_keys,
     session,
     pool_params,
     pool_defaults,
@@ -113,6 +120,20 @@ fn CompiledPlayback::CompiledPlayback(
     carried: 0,
     observer: None,
   }
+}
+
+///|
+/// What keeps a score that it plays: the notes that sound and those to start.
+fn CompiledPlayback::readers(
+  self : CompiledPlayback,
+) -> FixedArray[@read.Follower] {
+  let readers = self.rows.iter().map(row => row.binding).to_array()
+  for pool in self.voices {
+    for voice in pool {
+      readers.push(voice.binding)
+    }
+  }
+  FixedArray::from_array(readers[:])
 }
 
 ///|
@@ -484,7 +505,14 @@ fn NoteRow::NoteRow(
     source: @moondsp.FollowSource::bind(binding, tracks=@read.follows, sample=(
       f,
       k,
-    ) => @read.sample(f, bus, k, clock)),
+    ) => {
+      // The arena can take the score back while the note still sounds.
+      if @read.follows(f, k) {
+        @read.sample(f, bus, k, clock)
+      } else {
+        @control.ControlValue::absent()
+      }
+    }),
     values: FixedArray::make(controls.length(), @control.ControlValue::absent()),
     signals: FixedArray::make(controls.length(), None),
     param_keys: FixedArray::make(

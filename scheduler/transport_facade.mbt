@@ -3,15 +3,13 @@
 const FASTEST_BPM : Double = 1000.0
 
 ///|
-/// Why the scheduler cannot use this audio context or mixer.
+/// Why the scheduler cannot use this audio context.
 #derive(Eq, Debug)
 pub suberror SetupError {
   /// Not a whole number of hertz from 1 through 384000.
   UnsupportedSampleRate
   /// Not from 1 through 65536 frames.
   UnsupportedBlockSize
-  /// The ducking trigger must identify a pool in this mixer.
-  InvalidDuckTrigger
 }
 
 ///|
@@ -20,8 +18,6 @@ pub fn SetupError::message(self : SetupError) -> String {
     UnsupportedSampleRate =>
       "the scheduler needs a whole sample rate from 1 to 384000 Hz"
     UnsupportedBlockSize => "the scheduler needs a block of 1 to 65536 frames"
-    InvalidDuckTrigger =>
-      "the ducking trigger must belong to this mixer's voice pools"
   }
 }
 

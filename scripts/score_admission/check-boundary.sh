@@ -20,7 +20,7 @@ mkdir -p .amp/in/orb-backup
 root=$(mktemp -d "$PWD/.amp/in/orb-backup/score-boundary.XXXXXXXX")
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/client/probe"
-cp -R moon.mod moon.pkg ./*.mbt internal control dsp engine rhythm graph identity mini pattern pitch player random scheduler score song sounds time transport trig voice harmony codec render step_score "$root/client/"
+cp -R moon.mod moon.pkg ./*.mbt internal control dsp engine rhythm graph identity instrument mini pattern pitch player random scheduler score song sounds time transport trig voice harmony codec render step_score "$root/client/"
 ln -s "$PWD/.mooncakes" "$root/client/.mooncakes"
 cat > "$root/client/probe/moon.pkg" <<'PKG'
 import {

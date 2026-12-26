@@ -56,8 +56,9 @@ and leaves a gap in the notes. For a different span, pass
 `melody.events(during=span)`.
 
 `@score.sound("piano_c4", pitch=67)` plays a recording at another pitch.
-Without `pitch`, a sound plays at its root pitch: C2 for `bass`, the recorded
-pitch for a recording, and C4 for the rest. An unknown name raises
+Without `pitch`, a sound plays at its root pitch: the recorded pitch for a
+recording, a low one for `bass`, `sub`, `acid`, `boom` and `tom`, and C4 for the
+rest. An unknown name raises
 `UnknownSound`. `@score.play(@sound.pluck)` plays the sound itself, which
 is how to play one of your own.
 

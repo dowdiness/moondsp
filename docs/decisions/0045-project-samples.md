@@ -2,7 +2,9 @@
 
 2026-12-12 · [#539](https://github.com/dowdiness/moondsp/issues/539) · Refines [ADR-0026](0026-sample-playback.md).
 The types of a sound and their lookup are superseded by
-[ADR-0050](0050-every-sound-has-a-root-pitch.md).
+[ADR-0050](0050-every-sound-has-a-root-pitch.md). A sample can take the name of a
+built-in sound since
+[ADR-0055](0055-built-in-instruments-are-written-in-the-notation.md).
 
 At `2e90d6c0`, `--samples` with only `upright_a4.flac` failed on missing
 `piano_c2`. Separately, `check` rejected `breath` before accessing any audio.

@@ -2,14 +2,18 @@
 package "dowdiness/moondsp/instrument"
 
 import {
-  "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
 }
 
 // Values
-pub fn read(String, @player.Sounds) -> Document raise @mini.SourceProblem
+pub fn read(String, @player.Sounds) -> Document raise Mistake
+
+pub fn read_instruments(String) -> Map[String, @player.VoicePatch] raise Mistake
 
 // Errors
+pub(all) suberror Mistake {
+  Mistake(Int32, String)
+}
 
 // Types and methods
 pub struct Document {

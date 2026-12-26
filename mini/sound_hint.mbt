@@ -29,8 +29,14 @@ fn sound_words(text : String) -> Array[String] {
 fn sound_hint(name : String, catalog : @sound.Catalog) -> String? {
   let query = name.to_lower()
   let sounds = [
-    ..catalog.instruments().map(each => (each.sound.name(), each.description)),
-    ..catalog.samples().map(each => (each.sound.name(), each.description)),
+    ..catalog
+    .instruments()
+    .filter(each => catalog.names(each.sound))
+    .map(each => (each.sound.name(), each.description)),
+    ..catalog
+    .samples()
+    .filter(each => catalog.names(each.sound))
+    .map(each => (each.sound.name(), each.description)),
   ]
   let mut close = [
     for (sound, _) in sounds if sound.to_lower() == query => "'\{sound}'"

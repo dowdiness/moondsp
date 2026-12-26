@@ -75,6 +75,26 @@ async test "render reads every recording once, skipping generators even for an u
 
 ///|
 #cfg(target="native")
+async test "a project sample with the name of a built-in recording is read once" {
+  let root = @moondsp.RootPitch(60.0)
+  let catalog = @sound.Catalog::standard().add_sample("piano_c4", root~)
+  let bank = factory_sources()
+  let reads = []
+  let mix = render(
+    "s(\"piano_c4\")",
+    key => {
+      reads.push(key)
+      bank.get(key)
+    },
+    catalog~,
+    cycles=Cycles(1),
+  )
+  assert_eq(reads.filter(key => key == "piano_c4").length(), 1)
+  assert_eq(mix.stats.level.onsets, 1)
+}
+
+///|
+#cfg(target="native")
 async test "stream only frames copied from the last block" {
   // A cycle ends at frame 24000 inside a block. Neither the next
   // downbeat nor the hit at 24047 belongs to the first cycle.

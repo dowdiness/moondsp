@@ -1506,6 +1506,48 @@ test ".duck() applied to a stack does not self-duck the kick trigger" {
 }
 
 ///|
+/// The left output of `text`, with the samples `bd` and `tone` added.
+fn play_with_own_bd(text : String) -> Array[Float] raise {
+  let root = @moondsp.RootPitch(60.0)
+  let catalog = @sound.Catalog::standard()
+    .add_sample("bd", root~)
+    .add_sample("tone", root~)
+  let store = @moondsp.SampleStore(
+    max_entries=@sound.SAMPLE_ENTRIES,
+    max_frames=FrameCount(8192),
+    capacity=ScalarCount(16384),
+  )
+  for name in ["bd", "tone"] {
+    let id = catalog.find(name).unwrap().slot
+    let wave : FixedArray[Float] = FixedArray::make(8192, 0.5)
+    assert_true(store.register(id~, wave, layout=Mono, root_pitch=root) is None)
+  }
+  let player = test_player(catalog~, samples=store)
+  player.compile(@mini.PlaybackInput::text(text, catalog~)).start()
+  let heard = []
+  for _ in 0..<40 {
+    assert_true(player.process() is None)
+    for i in 0..<player.block_size() {
+      heard.push(player.output().left()[i])
+    }
+  }
+  heard
+}
+
+///|
+test "a sample called bd ducks another sample, and not itself" {
+  let plain = play_with_own_bd("stack(s(\"bd\"), s(\"tone\"))")
+  for depth in ["0.85", "saw.range(0.5, 1)"] {
+    let one = play_with_own_bd("stack(s(\"bd\"), s(\"tone\").duck(\{depth}))")
+    let both = play_with_own_bd("stack(s(\"bd\"), s(\"tone\")).duck(\{depth})")
+    assert_true(one != plain)
+    assert_true(one == both)
+  }
+  let alone = play_with_own_bd("s(\"tone\")")
+  assert_true(alone == play_with_own_bd("s(\"tone\").duck(0.85)"))
+}
+
+///|
 fn map_control_value(
   controls : Map[@moondsp.Control, Double],
   key : @moondsp.Control,

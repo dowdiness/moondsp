@@ -137,7 +137,7 @@ test "an edit to one layer leaves the declared controls of the others playing" {
 
 ///|
 test "a step takes no room for the instruments between those it sets" {
-  let catalog = catalog_of_levels(48)
+  let catalog = catalog_of_levels(33)
   let steps = ".param(\"level\", 0.5)".repeat(4)
   // Every copy that sounds at another pitch has the steps again.
   let copies = Array::makei(6, i => ".every(\{i + 2}, transpose(\{1 << i}))").join(
@@ -149,12 +149,12 @@ test "a step takes no room for the instruments between those it sets" {
     let score = finish_score(PlaybackInput::text(text, catalog~))
     score.words.length()
   }
-  assert_eq(used(47), used(1))
+  assert_eq(used(32), used(1))
 }
 
 ///|
 test "following a declared control costs the same for the last of many instruments" {
-  let count = 48
+  let count = 33
   let catalog = catalog_of_levels(count)
   let layers = Array::makei(count, i => "note(\"60\").s(\"a\{i}\")").join(",")
   let score = finish_score(

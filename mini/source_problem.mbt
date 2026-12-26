@@ -30,7 +30,7 @@ pub(all) enum SourceLimit {
 
 ///|
 /// Refuse a text that is too long to read.
-pub fn check_length(text : String) -> Unit raise SourceProblem {
+fn check_length(text : String) -> Unit raise SourceProblem {
   refuse_over([Spending::counted(TextLength, text.length(), MAX_SOURCE_LENGTH)])
 }
 
