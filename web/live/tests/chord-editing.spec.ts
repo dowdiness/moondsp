@@ -32,31 +32,31 @@ test("chord edits retain weighted repeated source and restore the target through
   await expect(page.locator("#status")).toHaveText("Ready");
 });
 
-test("root editing preserves quality aliases and registers without confusing sus or octave digits", async ({ page }) => {
+test("root editing preserves quality aliases without confusing sus or numeric qualities", async ({ page }) => {
   await page.goto("/");
-  const source = 'chord("Dbmin73@2 Csus4 C+7 Cmaj77")';
+  const source = 'chord("Dbmin7@2 Csus4 C+7 Cmaj7")';
   await replaceCode(page, source);
   await page.locator(".step-pad").first().click();
   await expect(quality(page)).toHaveValue("min7");
   await choose(page, "quality", "m7");
   await expect.poll(() => readCode(page)).toBe(source);
   await choose(page, "root", "F");
-  await expect.poll(() => readCode(page)).toBe(source.replace("Dbmin73", "Fmin73"));
-  await expect(page.locator(".chord-controls__tones")).toHaveText("F3 · G#3 · C4 · D#4");
+  await expect.poll(() => readCode(page)).toBe(source.replace("Dbmin7", "Fmin7"));
+  await expect(page.locator(".chord-controls__tones")).toHaveText("F4 · G#4 · C5 · D#5");
   await page.locator(".step-pad").nth(1).click();
   await expect(root(page)).toHaveValue("C");
   await expect(quality(page)).toHaveValue("sus4");
   await choose(page, "root", "Db");
-  await expect.poll(() => readCode(page)).toBe(source.replace("Dbmin73", "Fmin73").replace("Csus4", "Dbsus4"));
+  await expect.poll(() => readCode(page)).toBe(source.replace("Dbmin7", "Fmin7").replace("Csus4", "Dbsus4"));
   await page.locator(".step-pad").nth(2).click();
   await choose(page, "root", "G");
   await expect.poll(() => readCode(page)).toContain("G+7");
   await page.locator(".step-pad").nth(3).click();
   await choose(page, "quality", "");
-  await expect.poll(() => readCode(page)).toContain("C07");
-  await expect(page.locator(".chord-controls__tones")).toHaveText("C7 · E7 · G7");
+  await expect.poll(() => readCode(page)).toBe('chord("Fmin7@2 Dbsus4 G+7 C")');
+  await expect(page.locator(".chord-controls__tones")).toHaveText("C4 · E4 · G4");
   await choose(page, "quality", "m7");
-  await expect(page.locator(".chord-controls__tones")).toHaveText("C7 · D#7 · G7 · A#7");
+  await expect(page.locator(".chord-controls__tones")).toHaveText("C4 · D#4 · G4 · A#4");
 });
 
 test("code edits refresh chord controls and partial source selections cannot change an unrelated chord", async ({ page }) => {

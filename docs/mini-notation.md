@@ -302,14 +302,14 @@ Named chords use compact, unparenthesized, colon-free syntax:
   slash followed by a pitch letter is parsed as a slash bass; a slash followed
   by digits remains the `/n` step slowdown, so `Cm9/2` slows `Cm9` and
   `Cm9/G/2` slows `Cm9/G`.
-- **Octave specification**: follows the quality and modifiers (`Cm3`, `Cmaj73`,
-  `Cm93`, `G7b93`, `Cm93/G`). For a bare major chord, a zero-prefixed octave
-  distinguishes register from numeric qualities (`C07` is C major at C7; `C7`
-  is C dominant 7 at C4; `C13` is C dominant 13 at C4). Octaves are one digit
-  (`0`–`9`), optionally zero-prefixed. Accidentals precede the quality
-  (`C#sus4`, `Dbsus4`, double accidentals); the `s` in `sus2`/`sus4` is not
-  consumed as a sharp.
-- **Deliberately unsupported**: parenthesized modifiers (`Abmaj7(#11)`,
+- **Register and accidentals**: named chords use standard chord symbols only
+  and voice in octave 4 by default (`C` starts at C4 = MIDI 60); use explicit
+  brace voicings (`{C3,Eb3,G3}`, `{48,51,55}`, or mixed `{48,Eb3,G3}`) or
+  voicing/octave transforms to choose another register. Accidentals precede
+  the quality (`C#sus4`, `Dbsus4`, double accidentals); the `s` in
+  `sus2`/`sus4` is not consumed as a sharp.
+- **Deliberately unsupported**: trailing octave suffixes on named chords
+  (`Dm3`, `C07`, `Cm93/G`), parenthesized modifiers (`Abmaj7(#11)`,
   `G7(b9,#5)` — parentheses belong to Euclidean rhythms), colon modifiers
   (`Abmaj7:#11`), bass octaves (`Cm9/G2`), and arbitrary jazz dialects (`alt`,
   polychords) are rejected as parse errors. Note that `C6/9` is parsed in Mini
