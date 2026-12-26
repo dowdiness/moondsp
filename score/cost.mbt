@@ -245,8 +245,7 @@ fn NodeCost::is_nonzero_for(self : NodeCost, metric : QueryCostMetric) -> Bool {
 priv enum CostShareOp {
   Identity
   WrapUnary
-  SequenceMax(shifts~ : Array[Bool])
-  WeightedMax(weights~ : Array[Int32], shifts~ : Array[Bool])
+  Slot(total_weight~ : Double, weight~ : Double, shift~ : Bool)
   JuxBranch(shift~ : Bool)
   RefDelegate(
     site~ : @identity.PatternNodeId,
@@ -269,10 +268,9 @@ priv enum CostShareFrame {
 /// Attribute `metric` at query width `width` across named `Reference` nodes and
 /// unnamed `Stack` branches in this `PatternExpr`.
 ///
-/// Shares are computed algebraically as width-independent `NodeCost` bounds
-/// keyed only by `(expr, delegate)` — so every DAG node is visited at most
-/// twice even under distinct `Fast`/`Slow` factors — and evaluated at `width`
-/// once at the root.
+/// Shares are memoized by `(expr, delegate)` without local query width — so
+/// every DAG node is visited at most twice even under distinct `Fast`/`Slow`
+/// factors — and evaluated at `width` once at the root.
 #internal(score_compilation)
 pub fn PatternExpr::cost_shares(
   self : PatternExpr,
@@ -410,33 +408,66 @@ pub fn PatternExpr::cost_shares(
           }
           Combine(Sequence(children)) => {
             let count = children.length()
-            if count == 0 {
-              finish(expr, delegate, CostShares::empty())
-            } else {
-              let shifts = expr_shift_flags(children[:], memo)
-              frames.push(Apply(expr~, delegate~, op=SequenceMax(shifts~)))
-              for i = count - 1; i >= 0; i = i - 1 {
-                frames.push(Eval(expr=children[i], delegate~))
+            let shifts = expr_shift_flags(children[:], memo)
+            match
+              heaviest_index(count, i => {
+                memo
+                .get(children[i])
+                .map(cost => {
+                  NodeCost::slot_of_sequence(count, cost.shifted_if(shifts[i])).metric_value(
+                    metric, width, from_cycle_start,
+                  )
+                })
+              }) {
+              Some(idx) => {
+                frames.push(
+                  Apply(
+                    expr~,
+                    delegate~,
+                    op=Slot(
+                      total_weight=count.to_double(),
+                      weight=1.0,
+                      shift=shifts[idx],
+                    ),
+                  ),
+                )
+                frames.push(Eval(expr=children[idx], delegate~))
               }
+              None => finish(expr, delegate, CostShares::empty())
             }
           }
           Combine(Weighted(slots)) => {
             let children = slots.members()
-            let count = children.length()
-            if count == 0 {
-              finish(expr, delegate, CostShares::empty())
-            } else {
-              let shifts = expr_shift_flags(children[:], memo)
-              frames.push(
-                Apply(
-                  expr~,
-                  delegate~,
-                  op=WeightedMax(weights=slots.weights(), shifts~),
-                ),
-              )
-              for i = count - 1; i >= 0; i = i - 1 {
-                frames.push(Eval(expr=children[i], delegate~))
+            let weights = slots.weights()
+            let total_weight = sum_weights(weights)
+            let shifts = expr_shift_flags(children[:], memo)
+            match
+              heaviest_index(children.length(), i => {
+                memo
+                .get(children[i])
+                .map(cost => {
+                  NodeCost::slot_of_weighted(
+                    total_weight,
+                    weights[i].to_double(),
+                    cost.shifted_if(shifts[i]),
+                  ).metric_value(metric, width, from_cycle_start)
+                })
+              }) {
+              Some(idx) => {
+                frames.push(
+                  Apply(
+                    expr~,
+                    delegate~,
+                    op=Slot(
+                      total_weight~,
+                      weight=weights[idx].to_double(),
+                      shift=shifts[idx],
+                    ),
+                  ),
+                )
+                frames.push(Eval(expr=children[idx], delegate~))
               }
+              None => finish(expr, delegate, CostShares::empty())
             }
           }
           Combine(Stack([only])) => {
@@ -485,47 +516,16 @@ pub fn PatternExpr::cost_shares(
         let raw = match op {
           Identity => results.unsafe_pop()
           WrapUnary => apply_unary_share_wrapper(expr, results.unsafe_pop())
-          SequenceMax(shifts~) => {
-            let count = shifts.length()
-            let base = results.length() - count
-            let combined : Array[(CostCulprit, NodeCost)] = []
-            for i in 0..<count {
-              for item in results[base + i].entries {
-                combined.push(
-                  (
-                    item.0,
-                    NodeCost::slot_of_sequence(
-                      count,
-                      item.1.shifted_if(shifts[i]),
-                    ),
-                  ),
-                )
-              }
-            }
-            results.truncate(base)
-            CostShares::merge_max(combined)
-          }
-          WeightedMax(weights~, shifts~) => {
-            let count = shifts.length()
-            let base = results.length() - count
-            let combined : Array[(CostCulprit, NodeCost)] = []
-            for i in 0..<count {
-              for item in results[base + i].entries {
-                combined.push(
-                  (
-                    item.0,
-                    NodeCost::slot_of_weighted(
-                      weights,
-                      i,
-                      item.1.shifted_if(shifts[i]),
-                    ),
-                  ),
-                )
-              }
-            }
-            results.truncate(base)
-            CostShares::merge_max(combined)
-          }
+          Slot(total_weight~, weight~, shift~) =>
+            results
+            .unsafe_pop()
+            .map_costs(cost => {
+              NodeCost::slot_of_weighted(
+                total_weight,
+                weight,
+                cost.shifted_if(shift),
+              )
+            })
           JuxBranch(shift~) => {
             let pan = NodeCost::pure()
             results

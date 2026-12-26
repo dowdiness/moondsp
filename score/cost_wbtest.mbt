@@ -251,3 +251,13 @@ test "cost_shares handles 24 distinct Fast factors inside Every in linear time" 
   assert_eq(shares.length(), 1)
   assert_true(shares[0].0 is Reference(_, label=Some("shared_primes")))
 }
+
+///|
+test "cost_shares avoids quadratic expansion on shared Stack inside Sequence" {
+  let n = 512
+  let x = vm_play("bd")
+  let layer = PatternExpr(Combine(Stack(ReadOnlyArray::makei(n, _ => x))))
+  let expr = PatternExpr(Combine(Sequence(ReadOnlyArray::makei(n, _ => layer))))
+  let shares = expr.cost_shares(Events, 2.0 / 45.0)
+  assert_eq(shares.length(), n)
+}
