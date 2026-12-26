@@ -65,7 +65,7 @@ pub fn[K] VoicePool::holds(self : VoicePool[K], source : FollowSource[K]) -> Boo
 `);
   hook('scheduler/compiled', 'priv struct CompiledPlayback {', `priv struct CompiledPlayback {
   pools : Array[@moondsp.VoicePool[@control.Control]]`);
-  hook('scheduler/compiled', '    keys,\n    session,', '    pools,\n    keys,\n    session,');
+  hook('scheduler/compiled', '    session,\n    pool_params,', '    pools,\n    session,\n    pool_params,');
   for (const [file, owner] of [['compiled', 'self'], ['compiled_render', 'self.compiled']]) {
     const path = join(root, `scheduler/${file}.mbt`);
     const source = readFileSync(path, 'utf8');
