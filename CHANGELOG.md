@@ -53,7 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   document names its stacks with. `PatternExpr::cost_shares` gives the stack
   itself.
 - `@mini.parse` and `parse_song` name a branch that is over a limit by its code
-  and line, not by its number.
+  and line, not by its number. As in a report, a stack inside a notation or a
+  transform has no name.
+- **Breaking:** `@mini.parse` refuses a text over 8192 UTF-16 code units, as
+  every other reader of a score does.
 - Added `@mini.check_length`, and `Onset::outermost_serial`, which finds the
   branch a note was written in.
 
@@ -408,8 +411,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Continuous callbacks take `SignalTime`. Read a varying control with
   `Controls::trace` and `ControlTrace::value_at` or `value_before`.
   Signal previews report sampling errors separately from empty graphs.
-- `Draft::check_playback_within` returns `ScoreInfo` on success.
-  `PlaybackInput::lower` provides tracked material for inspection.
+- `PlaybackInput::lower` provides tracked material for inspection.
 
 ### Breaking changes for recorded samples
 

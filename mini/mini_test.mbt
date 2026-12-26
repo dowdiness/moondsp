@@ -997,6 +997,27 @@ test "Draft invalid transactions are atomic including UTF-16 boundaries" {
 }
 
 ///|
+test "parse and parse_song refuse a text that is too long to read" {
+  let padding = " ".repeat(8192)
+  let pattern : Result[Unit, @mini.SourceProblem] = Ok(
+    ignore(@mini.parse("s(\"bd\")" + padding)),
+  ) catch {
+    problem => Err(problem)
+  }
+  let song : Result[Unit, @mini.SourceProblem] = Ok(
+    ignore(
+      @mini.parse_song(
+        "song(section(\"a\", 1, s(\"bd\")), part(\"p\", \"a\"))" + padding,
+      ),
+    ),
+  ) catch {
+    problem => Err(problem)
+  }
+  assert_true(pattern is Err(OverLimit(Budget({ budget: TextLength, .. }))))
+  assert_true(song is Err(OverLimit(Budget({ budget: TextLength, .. }))))
+}
+
+///|
 test "Draft tracking limit and reset each establish fresh source epochs" {
   let draft = @mini.Draft("note(\"60\")")
   let old = TestOrigin::from_event(draft_events(draft)[0])

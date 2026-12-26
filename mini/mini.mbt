@@ -27,6 +27,7 @@ pub fn parse(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> @score.Pattern raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
+  check_length(input)
   let p = Parser(input, catalog~)
   p.parse_bindings()
   let root = p.resolve_layers()
