@@ -113,7 +113,8 @@ fn plan_follows(
 ) -> Unit {
   let mut mask = 0UL
   let mut work = 0
-  for key in keys {
+  for i in 0..<keys.length() {
+    let key = keys[i]
     if !key.follows() || (mask & key_bit(key)) != 0UL {
       continue
     }
@@ -135,7 +136,8 @@ pub fn route_work(
 ) -> Int32 {
   let mut mask = 0UL
   let mut work = 0
-  for key in keys {
+  for i in 0..<keys.length() {
+    let key = keys[i]
     if !key.follows() || (mask & key_bit(key)) != 0UL {
       continue
     }
