@@ -103,75 +103,63 @@ fn[A] atom_tree_node_cost(tree : PatternTree[A]) -> @pattern.NodeCost {
 }
 
 ///|
+/// `root` and all that it plays, each once, with what a node plays before it.
+/// It takes no call stack, so a long chain of `let`s is fine.
+fn PatternExpr::children_first(root : PatternExpr) -> Array[PatternExpr] {
+  let order : Array[PatternExpr] = []
+  let seen : Set[PatternExpr] = Set([])
+  let pending = [(root, false)]
+  while pending.pop() is Some((expr, children_done)) {
+    if children_done {
+      order.push(expr)
+    } else if seen.insert_and_check(expr) {
+      pending.push((expr, true))
+      expr.each_child(child => pending.push((child, false)))
+    }
+  }
+  order
+}
+
+///|
 fn expr_node_cost_table(
   root : PatternExpr,
   anchors : SourceAnchors?,
 ) -> (Map[PatternExpr, @pattern.NodeCost], @pattern.NodeCost) {
-  let memo : Map[PatternExpr, @pattern.NodeCost] = Map([])
-  letrec eval = (expr : PatternExpr) => {
-    if memo.get(expr) is Some(cached) {
-      return cached
-    }
+  let costs : Map[PatternExpr, @pattern.NodeCost] = Map([])
+  for expr in root.children_first() {
     let raw = match expr.kind {
       Play(_) => @pattern.NodeCost::pure().layers(1)
       Chord(_, notes) =>
         @pattern.NodeCost::stacked(
           Array::make(notes.length(), @pattern.NodeCost::pure().layers(1)),
         ).layers(2)
-      Reference(_, target, ..) => eval(target).layers(1)
-      Combine(structure) => structure_node_cost(structure.map(eval))
+      Reference(_, target, ..) => costs[target].layers(1)
+      Combine(structure) =>
+        structure_node_cost(structure.map(child => costs[child]))
       Jux(base, changed) => {
         let (_, base_panned, changed_panned) = @pattern.jux_branch_costs(
-          eval(base),
-          eval(changed),
+          costs[base],
+          costs[changed],
         )
         (base_panned + changed_panned).layers(2)
       }
       Instruments(base, voices) =>
         if is_single_leaf_tree(voices) {
-          eval(base).layers(1)
+          costs[base].layers(1)
         } else {
-          eval(base).merged_at_onset(atom_tree_node_cost(voices).layers(2))
+          costs[base].merged_at_onset(atom_tree_node_cost(voices).layers(2))
         }
       Slice(base, indices, _) =>
-        eval(base).retriggered_by(atom_tree_node_cost(indices).layers(1))
+        costs[base].retriggered_by(atom_tree_node_cost(indices).layers(1))
       SetControl(base, _, _) =>
-        eval(base).merged_control(@pattern.SignalCost::leaf())
+        costs[base].merged_control(@pattern.SignalCost::leaf())
       ModulateControl(base, values, control) =>
-        eval(base).merged_control(control_tree_signal_cost(values, control))
+        costs[base].merged_control(control_tree_signal_cost(values, control))
     }
     let has_frame = anchors.bind(a => a.frame_for(expr)) is Some(_)
-    let cost = raw.shifted_if(has_frame)
-    memo[expr] = cost
-    cost
+    costs[expr] = raw.shifted_if(has_frame)
   }
-  // Children first, so that a long chain of `let`s does not fill the call stack.
-  let pending = [(root, false)]
-  while pending.pop() is Some((expr, children_done)) {
-    if memo.contains(expr) {
-      continue
-    }
-    if children_done {
-      ignore(eval(expr))
-      continue
-    }
-    pending.push((expr, true))
-    match expr.kind {
-      Play(_) | Chord(_, _) => ()
-      Combine(structure) =>
-        structure.each_child(child => pending.push((child, false)))
-      Jux(base, changed) => {
-        pending.push((base, false))
-        pending.push((changed, false))
-      }
-      Reference(_, child, ..)
-      | Instruments(child, _)
-      | Slice(child, _, _)
-      | SetControl(child, _, _)
-      | ModulateControl(child, _, _) => pending.push((child, false))
-    }
-  }
-  (memo, memo[root])
+  (costs, costs[root])
 }
 
 ///|

@@ -287,18 +287,8 @@ pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
           sites.update(name, count => Some(count.unwrap_or(0) + 1))
           pending.push((child, false))
         }
-        Reference(_, child, label=None) => pending.push((child, inline))
         Play(_) | Chord(_, _) => if inline { inline_uses.insert(section) }
-        Combine(structure) =>
-          structure.each_child(child => pending.push((child, inline)))
-        Jux(base, changed) => {
-          pending.push((base, inline))
-          pending.push((changed, inline))
-        }
-        Instruments(base, _)
-        | Slice(base, _, _)
-        | SetControl(base, _, _)
-        | ModulateControl(base, _, _) => pending.push((base, inline))
+        _ => expr.each_child(child => pending.push((child, inline)))
       }
     }
   }

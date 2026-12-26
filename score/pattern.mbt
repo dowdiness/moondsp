@@ -324,6 +324,28 @@ pub fn PatternExpr::PatternExpr(kind : PatternExprKind) -> PatternExpr {
 }
 
 ///|
+/// Visit the patterns that this one plays, in the order they are written.
+#internal(score_compilation)
+pub fn PatternExpr::each_child(
+  self : PatternExpr,
+  visit : (PatternExpr) -> Unit,
+) -> Unit {
+  match self.kind {
+    Play(_) | Chord(_, _) => ()
+    Combine(structure) => structure.each_child(visit)
+    Jux(base, changed) => {
+      visit(base)
+      visit(changed)
+    }
+    Reference(_, child, ..)
+    | Instruments(child, _)
+    | Slice(child, _, _)
+    | SetControl(child, _, _)
+    | ModulateControl(child, _, _) => visit(child)
+  }
+}
+
+///|
 pub impl Eq for PatternExpr with fn equal(self, other) {
   physical_equal(self, other)
 }
