@@ -33,7 +33,8 @@ a `note` without `.s` plays, and `bd`, which turns down what has `.duck`.
 
 Most of the built-in instruments are written this way too. Copy one from
 [`written.mbt`](../score/sound/written.mbt), from `{` to `}` and without the `#|`.
-Put `instrument` and a name before it, and change it.
+Put `instrument` and a name before it, and change it. `strings` and `brass` also
+need the process `wide_saw`, copied from the same file to a place above them.
 
 Mini's `.gain`, `.pan`, `.lpf`, `.hpf`, `.room`, `.delay`, `.duck` and
 `.transpose` work on every instrument, and none of them is written in it.

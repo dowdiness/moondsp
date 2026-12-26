@@ -57,8 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transform has no name.
 - **Breaking:** `@mini.parse` refuses a text over 8192 UTF-16 code units, as
   every other reader of a score does.
-- Added `@mini.check_length`, and `Onset::outermost_serial`, which finds the
-  branch a note was written in.
+- Added `Onset::outermost_serial`, which finds the branch a note was written in.
 
 ### Remove `score/eval.mbt` and downstream `PatternDoc` / `PatternSnapshot` bridges
 

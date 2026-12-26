@@ -216,6 +216,7 @@ pub fn next_grant(a : Arena) -> Int32 {
         retire(f)
       }
     }
+    a.live[taken] = false
     taken
   }
   a.grant = index + 1

@@ -162,11 +162,14 @@ pub fn Catalog::sounds(self : Catalog) -> Iter[Sound] {
 }
 
 ///|
+fn Catalog::all_added(self : Catalog) -> Iter[Sound] {
+  self.all().filter(sound => !sound.is_built_in())
+}
+
+///|
 /// The added sound called `name`.
 fn Catalog::added(self : Catalog, name : StringView) -> Sound? {
-  self
-  .all()
-  .find_first(sound => !sound.is_built_in() && matches(sound.codes, name))
+  self.all_added().find_first(sound => matches(sound.codes, name))
 }
 
 ///|
@@ -174,7 +177,8 @@ fn Catalog::added(self : Catalog, name : StringView) -> Sound? {
 pub fn Catalog::find(self : Catalog, name : StringView) -> Sound? {
   match self.added(name) {
     Some(sound) => Some(sound)
-    None => self.all().find_first(sound => matches(sound.codes, name))
+    None =>
+      standard_catalog.all().find_first(sound => matches(sound.codes, name))
   }
 }
 
@@ -188,7 +192,9 @@ pub fn Catalog::default_sound(self : Catalog) -> Sound {
 ///|
 /// Whether a score can name `sound`: no added one has taken its name.
 pub fn Catalog::names(self : Catalog, sound : Sound) -> Bool {
-  self.find(sound.name()) == Some(sound)
+  self.contains(sound) &&
+  !(sound.is_built_in() &&
+  self.all_added().any(added => added.codes == sound.codes))
 }
 
 ///|

@@ -497,3 +497,60 @@ test "notes of more scores than the arena holds keep sounding" {
   }
   assert_true(energy > 0.0)
 }
+
+///|
+test "a note whose score made room keeps the last value of its signal" {
+  assert_true(player_init_for_test(sounds=@sounds.standard()))
+  fn peak() -> Double raise {
+    let mut peak = 0.0
+    for _ in 0..<4 {
+      render_for_test(1)
+      for i in 0..<128 {
+        peak = peak.max(player_left_sample(i).abs())
+      }
+    }
+    peak
+  }
+
+  fn spread(peaks : Array[Double]) -> Double {
+    peaks.iter().maximum().unwrap() - peaks.iter().minimum().unwrap()
+  }
+
+  // Only the first note is heard. The others hold their scores without a sound.
+  let play = (sound, gain, first) => {
+    let text = "bpm(1000); note(\"60\").s(\"\{sound}\").fast(90).hold(60).gain(\{gain})"
+    assert_eq(submit_for_test(text, restart=first), 0)
+    render_for_test(1)
+  }
+  play("triangle", "saw.range(0.2, 1)", true)
+  play("sd", "saw.range(0, 0)", false)
+  let moving = Array::makei(10, _ => peak())
+  assert_true(spread(moving) > 0.05)
+  let mut edits = 2
+  for
+    voice in [
+      ("bass", 12),
+      ("pad", 12),
+      ("sawtooth", 12),
+      ("pluck", 12),
+      ("bd", 8),
+      ("cp", 8),
+      ("hh", 8),
+      ("oh", 8),
+      ("bell", 12),
+      ("glass", 12),
+      ("boom", 12),
+      ("strings", 12),
+      ("lead", 12),
+      ("organ", 12),
+    ] {
+    for _ in 0..<voice.1 {
+      play(voice.0, "saw.range(0, 0)", false)
+      edits += 1
+    }
+  }
+  assert_true(edits > @build.SLOTS)
+  let held = Array::makei(10, _ => peak())
+  assert_true(held[0] > 0.01)
+  assert_true(spread(held) < 0.001)
+}
