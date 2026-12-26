@@ -12,12 +12,6 @@ pub struct Placement {
 let rational_zero : @time.Rational = @time.Rational::zero()
 
 ///|
-let identity_placement : Placement = {
-  origin: rational_zero,
-  rate: TimeScale::unit(),
-}
-
-///|
 pub fn Placement::Placement(
   origin~ : @time.Rational = rational_zero,
   rate~ : TimeScale = TimeScale::unit(),

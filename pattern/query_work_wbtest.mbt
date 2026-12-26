@@ -32,7 +32,7 @@ test "query work counts each query call, each event it returns and each fold ste
   // A merge's call and its event, both sides' queries, and one fold step
   // per pair of events.
   ignore(
-    merge_control_kernel(Pat::pure(1), stack([Pat::pure(2), Pat::pure(3)]), (
+    merge_at_onset_kernel(Pat::pure(1), stack([Pat::pure(2), Pat::pure(3)]), (
       a,
       _,
     ) => a).query(whole),

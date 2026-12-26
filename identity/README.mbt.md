@@ -17,13 +17,14 @@ providing identity types for structural live editing:
 [ graph ] (Patch)
    ↓ uses PatchNodeId, Revision
 [ identity ] ← (stable node identities & revision tokens)
-   ↑ uses PatternNodeId, Revision
-[ pattern ] (PatternDoc, PatternSnapshot[A, O])
+   ↑ uses PatternNodeId
+[ pattern / score ] (CostCulprit, PatternExpr)
 ```
 
 - **Upstream consumers**: [`graph/`](../graph/) uses `PatchNodeId` and
   `Revision` for template document editing and hot-swap; [`pattern/`](../pattern/)
-  uses `PatternNodeId` and `Revision` for incremental pattern tree lowering;
+  and [`score/`](../score/) use `PatternNodeId` for pattern reference sites and
+  cost-blame attribution;
   [`song/`](../song/) uses `SectionId`, `SectionLayerId`, and `OccurrenceId`.
 - **Downstream dependencies**: None. `identity` is a pure leaf package with no
   external dependencies.

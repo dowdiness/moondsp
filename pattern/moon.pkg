@@ -1,6 +1,5 @@
 import {
   "moonbitlang/core/cmp",
-  "dowdiness/incr/types",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
@@ -17,17 +16,14 @@ import {
   "dowdiness/moondsp/rhythm",
   "moonbitlang/core/bigint",
   "moonbitlang/core/list",
-  "moonbitlang/core/math",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
   "moonbitlang/quickcheck/feat",
 } for "test"
 
 import {
-  "moonbitlang/core/list",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
-  "moonbitlang/quickcheck/feat",
 } for "wbtest"
 
 options(
@@ -36,6 +32,6 @@ options(
     "query_probe_release.mbt": [ "release" ],
     // These tests read the probe, which only debug builds have.
     "query_work_wbtest.mbt": [ "debug" ],
-    "query_cost_wbtest.mbt": [ "debug" ],
+    "query_cost_property_wbtest.mbt": [ "debug" ],
   },
 )

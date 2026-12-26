@@ -8,11 +8,9 @@ pub fn[A] sequence(pats : Array[Pat[A]]) -> Pat[A] {
   let map = TimeMap::sequence(n)
   make_pat(
     (arc, out) => map.query_into(pats, arc, out),
-    map.period(periods_lcm(pats.iter().map(pat => pat.metadata.period))),
-    Opaque([]),
-    Anonymous,
-    combine_signature("sequence", pats),
-    repeat=map.repeat(Repeat::all(pats.iter().map(pat => pat.metadata.repeat))),
+    map.period(periods_lcm(pats.iter().map(pat => pat.period))),
+    Query,
+    repeat=map.repeat(Repeat::all(pats.iter().map(pat => pat.repeat))),
   )
 }
 
@@ -31,37 +29,23 @@ fn[A] sequence_weighted_known(
 ) -> Pat[A] {
   let pats = pats.copy()
   let map = TimeMap::weighted(weights)
-  let signature = combine_signature(
-    "weighted_sequence:\{weights.map(weight => "\{weight}").join(",")}",
-    pats,
-  )
   make_pat(
     (arc, out) => map.query_into(pats, arc, out),
-    map.period(periods_lcm(pats.iter().map(pat => pat.metadata.period))),
-    Opaque([]),
-    Anonymous,
-    signature,
-    repeat=map.repeat(Repeat::all(pats.iter().map(pat => pat.metadata.repeat))),
+    map.period(periods_lcm(pats.iter().map(pat => pat.period))),
+    Query,
+    repeat=map.repeat(Repeat::all(pats.iter().map(pat => pat.repeat))),
   )
 }
 
 ///|
-fn[A] append_overlay(pat : Pat[A], result : Array[Pat[A]]) -> Unit {
-  match pat.body {
-    Silence =>
-      match pat.metadata.scope {
-        Anonymous => ()
-        Material | Addressed(_) => result.push(pat)
+fn[A] append_stack(pat : Pat[A], result : Array[Pat[A]]) -> Unit {
+  match pat.shape {
+    Silence => ()
+    Stack(children) =>
+      for child in children {
+        append_stack(child, result)
       }
-    Overlay(children) =>
-      match pat.metadata.scope {
-        Anonymous =>
-          for child in children {
-            append_overlay(child, result)
-          }
-        Material | Addressed(_) => result.push(pat)
-      }
-    Opaque(_) => result.push(pat)
+    Query => result.push(pat)
   }
 }
 
@@ -69,7 +53,7 @@ fn[A] append_overlay(pat : Pat[A], result : Array[Pat[A]]) -> Unit {
 pub fn[A] stack(pats : Array[Pat[A]]) -> Pat[A] {
   let normalized : Array[Pat[A]] = []
   for pat in pats {
-    append_overlay(pat, normalized)
+    append_stack(pat, normalized)
   }
   if normalized.is_empty() {
     return Pat::silence()
@@ -83,11 +67,9 @@ pub fn[A] stack(pats : Array[Pat[A]]) -> Pat[A] {
         pat.query_into(arc, out)
       }
     },
-    periods_lcm(normalized.iter().map(pat => pat.metadata.period)),
-    Overlay(normalized),
-    Anonymous,
-    overlay_signature(normalized),
-    repeat=Repeat::all(normalized.iter().map(pat => pat.metadata.repeat)),
+    periods_lcm(normalized.iter().map(pat => pat.period)),
+    Stack(normalized),
+    repeat=Repeat::all(normalized.iter().map(pat => pat.repeat)),
   )
 }
 
@@ -99,23 +81,11 @@ pub impl[A] Add for Pat[A] with fn add(self : Pat[A], other : Pat[A]) -> Pat[A] 
 ///|
 /// Keep events where `f(value)` returns `Some(new_value)`, discard the rest.
 /// Preserves event timing (whole and part spans unchanged).
-/// Callback content is unknown, so live edits are never skipped.
 pub fn[A] Pat::filter_map(self : Pat[A], f : (A) -> A?) -> Pat[A] {
-  self.filter_map_known(f, "")
-}
-
-///|
-fn[A] Pat::filter_map_known(
-  self : Pat[A],
-  f : (A) -> A?,
-  signature : String,
-) -> Pat[A] {
-  if self.body is Silence {
+  if self.shape is Silence {
     return self
   }
   let inner = self
-  let children = self.transform_children(p => p.filter_map_known(f, signature))
-  let change = if signature == "" { "" } else { "filter:" + signature }
   make_pat(
     (arc, out) => {
       let base = out.length()
@@ -130,52 +100,9 @@ fn[A] Pat::filter_map_known(
       }
       out.truncate(write)
     },
-    self.metadata.period,
-    Opaque(children),
-    self.metadata.scope,
-    transformed_signature(self.entry_signature(), change),
-    repeat=self.metadata.repeat,
-  )
-}
-
-///|
-fn[A, B] Pat::filter_map_payload(
-  self : Pat[A],
-  f : (A) -> B?,
-  signature : String,
-) -> Pat[B] {
-  if self.body is Silence {
-    return make_pat(
-      fn(_arc, _out) { () },
-      self.metadata.period,
-      Silence,
-      self.metadata.scope,
-      self.metadata.content,
-      repeat=self.metadata.repeat,
-    )
-  }
-  let inner = self
-  let children = self.transform_children(p => p.filter_map_payload(f, signature))
-  let change = if signature == "" { "" } else { "filter:" + signature }
-  let scratch : Array[Event[A]] = []
-  make_pat(
-    (arc, out) => {
-      let base = scratch.length()
-      inner.query_into(arc, scratch)
-      let end = scratch.length()
-      for i in base..<end {
-        let ev = scratch[i]
-        if f(ev.value) is Some(new_value) {
-          out.push({ whole: ev.whole, part: ev.part, value: new_value, })
-        }
-      }
-      scratch.truncate(base)
-    },
-    self.metadata.period,
-    Opaque(children),
-    self.metadata.scope,
-    transformed_signature(self.entry_signature(), change),
-    repeat=self.metadata.repeat,
+    self.period,
+    Query,
+    repeat=self.repeat,
   )
 }
 
@@ -186,10 +113,9 @@ fn[A, B] Pat::filter_map_payload(
 /// events (`whole == None`).
 pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
   let n = count.value
-  guard n > 1 && !(self.body is Silence) else { return self }
+  guard n > 1 && !(self.shape is Silence) else { return self }
   let inner = self
   let n_rat = @time.Rational::from_int(n)
-  let children = self.transform_children(p => p.ply(count))
   let scratch : Array[Event[A]] = []
   make_pat(
     (arc, out) => {
@@ -243,11 +169,9 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
         }
       }
     },
-    self.metadata.period,
-    Opaque(children),
-    self.metadata.scope,
-    transformed_signature(self.entry_signature(), "ply:\{n}"),
-    repeat=self.metadata.repeat,
+    self.period,
+    Query,
+    repeat=self.repeat,
   )
 }
 
@@ -281,13 +205,10 @@ pub fn[A] Pat::degrade_by(
   p : Probability,
   seed~ : Int32 = 42,
 ) -> Pat[A] {
-  guard !(self.body is Silence) else { return self }
+  guard !(self.shape is Silence) else { return self }
   let prob = p.value
   let threshold = (prob * 9007199254740992.0).ceil().to_uint64()
   let inner = self
-  let children = self.transform_children(pattern_member => {
-    pattern_member.degrade_by(p, seed~)
-  })
   make_pat(
     (arc, out) => {
       let base = out.length()
@@ -313,37 +234,26 @@ pub fn[A] Pat::degrade_by(
       }
       out.truncate(write)
     },
-    self.metadata.period,
-    Opaque(children),
-    self.metadata.scope,
-    transformed_signature(self.entry_signature(), "degrade:\{prob}:\{seed}"),
+    self.period,
+    Query,
     repeat=if prob == 0.0 || prob == 1.0 {
-      self.metadata.repeat
+      self.repeat
     } else {
-      self.metadata.repeat.varying()
+      self.repeat.varying()
     },
   )
 }
 
 ///|
-/// Apply an arbitrary callback every n source cycles. Its content is unknown.
+/// Apply `f` every `n` cycles.
 pub fn[A] every(
   n : @time.CycleCount,
   f : (Pat[A]) -> Pat[A],
   pat : Pat[A],
 ) -> Pat[A] {
-  every_branch(n, pat, f(pat), "")
-}
-
-///|
-fn[A] every_branch(
-  n : @time.CycleCount,
-  inner : Pat[A],
-  transformed : Pat[A],
-  signature : String,
-) -> Pat[A] {
-  if signature != "" && inner.body is Silence && transformed.body is Silence {
-    return inner
+  let transformed = f(pat)
+  if pat.shape is Silence && transformed.shape is Silence {
+    return pat
   }
   let n64 = n.count.to_int64()
   make_pat(
@@ -361,29 +271,18 @@ fn[A] every_branch(
           if rem == 0L {
             transformed.query_into(piece, out)
           } else {
-            inner.query_into(piece, out)
+            pat.query_into(piece, out)
           }
         }
         cycle = next_cycle
       }
     },
-    inner.metadata.period,
-    Opaque([]),
-    inner.metadata.scope,
-    transformed_signature(
-      inner.entry_signature(),
-      if signature == "" {
-        ""
-      } else {
-        "every:\{n.count}:" + signature
-      },
-    ),
+    pat.period,
+    Query,
     repeat=if n.count == 1 {
-      Repeat::every(Period::one()) & transformed.metadata.repeat
+      Repeat::every(Period::one()) & transformed.repeat
     } else {
-      Repeat::every(Period::whole(n)) &
-      inner.metadata.repeat &
-      transformed.metadata.repeat
+      Repeat::every(Period::whole(n)) & pat.repeat & transformed.repeat
     },
   )
 }

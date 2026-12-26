@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Remove internal `PatternDoc` and `PatternSnapshot` layer from `pattern`
+
+- **Breaking:** Removed `PatternDoc`, `PatternDocError`, `PatternLoweringCache`,
+  `ResolvedReference`, `PatternSnapshot`, `SnapshotEvent`, `EventOrigin`,
+  `PatternNodePath`, `PlaybackEntry`, `Controls`, `TimeTransform`,
+  `WithControls`, legacy `Pat[ControlMap]` authoring helpers (`Pat::jux`,
+  `Pat::select_control`, `control`, `controls`, `continuous`, `gain`, `pan`, `lowpass`, `highpass`), and
+  legacy `Pat` live-edit entry metadata (`Pat::entries`, `Pat::entry_key`,
+  `Pat::material`, `Pat::same_content`, `Pat::has_bounded_period`, and the
+  `content?` parameter on `Pat::pure`) from `dowdiness/moondsp/pattern`
+  (`pattern/pattern_doc.mbt`, `pattern/composition.mbt`,
+  `pattern/playback_pattern.mbt`, `pattern/time_transform.mbt`,
+  `pattern/entries.mbt`, and `PatternDoc` compilation paths in
+  `pattern/control_bus.mbt`, `pattern/query_cost.mbt`, `pattern/control.mbt`,
+  and `pattern/repeat.mbt`). Renamed `Pat::entry_period` to `Pat::period`.
+  Score compilation and evaluation live exclusively in `score` (`PatternExpr` /
+  `ScoreProgram` / `ScoreVM`).
+- Replaced `ControlMap`-specific `continuous(key, f, period?)` with polymorphic
+  `Pat::continuous(f, period?)`, and normalized `ControlSignal::continuous` and
+  `Pat::from_query` to accept an optional `period? : Period` parameter.
+- Made `PatternExpr::fold_memo` (reusing `PatternExpr::children_first`) and
+  `PatternExpr::cost_shares` iterative in `score` so deeply chained
+  expressions never overflow the JavaScript call stack during cost analysis or
+  blame attribution.
+- Removed `"dowdiness/incr/types"` from `pattern/moon.pkg` and its carve-out
+  from `scripts/check-incr-import-boundaries.sh`.
+
 ### One report to read
 
 - `moondsp check` and `render` report in sentences, with tables for what is worth

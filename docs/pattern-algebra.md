@@ -88,11 +88,9 @@ These are separate contracts:
   own their member slots independently of their definition's content IDs.
   Anonymous silence has no playback entry; material silence retains a
   placeholder for playback transitions.
-- `PatternDoc` retains the authored source tree. Lowering addresses each
-  entry of the snapshot's `Pat` by its document node path; that entry's
-  `entry_key` identifies the playback occurrence, and sourced queries still
-  report its source ancestry. Regrouping unchanged known content preserves the material clock
-  while publishing the latest source view.
+- `score`'s `PatternExpr` retains the authored score tree and compiles directly
+  to `ScoreProgram` / `ScoreVM` without an intermediate `PatternDoc` snapshot
+  layer in `pattern`.
 
 ### Mini-notation consequences
 
@@ -162,16 +160,17 @@ rule, do not expose a generic Applicative-like API.
 
 ## `ControlMap` merging is a special operation
 
-`PatternDoc::merge_control(left~, right~)` is specific to control patterns;
-`PatternDoc` holds only `ControlMap` events. It keeps events from `left` and lowers `right` to
-control buses that those events follow (ADR-0019). There is one merge
-semantics; the `Pat` API has no `merge_control`. Put several controls on one
-event with `controls(map)`.
+Control modulation in `score` (`SetControl` / `ModulateControl` on
+`PatternExpr`) is specific to control patterns. It keeps events from the left
+pattern and lowers the right control tree to `ControlSignal` / `ControlTrace`
+buses that those events follow (ADR-0019). There is one merge semantics; the
+`Pat` API has no `merge_control`. Put several controls on one event with
+`Pat::pure(ControlMap::single(...).set(...))`.
 
 That is intentionally not generic overlay:
 
 - `stack([a, b])` preserves both events as separate layers;
-- `PatternDoc::merge_control` shapes `left` with the controls of `right`;
+- `score` control modulation shapes `left` with the controls of `right`;
 - a key set at both levels combines by its nesting rule: the outer value
   overrides, except `gain`, which multiplies (ADR-0019, decision 8).
 

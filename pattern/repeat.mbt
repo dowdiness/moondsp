@@ -130,11 +130,6 @@ fn Repeat::all(parts : Iter[Repeat]) -> Repeat {
 }
 
 ///|
-fn Repeat::has_once(self : Repeat) -> Bool {
-  self.settles > Already
-}
-
-///|
 /// A period past `MAX_PERIOD` counts as none.
 fn Repeat::bounded(self : Repeat) -> Repeat {
   guard self.then is Repeats(period) else { return self }
@@ -150,12 +145,6 @@ fn Repeat::from_start(self : Repeat) -> Period? {
     { settles: Already | At(_), then: Steady, } => Some(Period::one())
     { settles: Never, .. } | { then: Varies, .. } => None
   }
-}
-
-///|
-fn Repeat::entered(self : Repeat, entry : @time.Rational) -> Repeat {
-  guard self.settles is At(end) else { return self }
-  { ..self, settles: Settling::from(() => end.add_checked(entry)), }
 }
 
 ///|
@@ -178,15 +167,4 @@ fn TimeMap::repeat(self : TimeMap, inner : Repeat) -> Repeat {
     (_, Varies) => Varies
   }
   { settles, then, }
-}
-
-///|
-/// How the events and the controls they carry go on, from the pattern's start.
-/// The one-shots end where the signals say, since `entered` moves only those.
-pub fn[A, O] PatternSnapshot::repeat(self : PatternSnapshot[A, O]) -> Repeat {
-  let settles = self.compiled.buses
-    .iter()
-    .map(bus => bus.signal.repeat().settles)
-    .fold(init=Already, (a, b) => @cmp.maximum(a, b))
-  { ..self.compiled.pat.metadata.repeat, settles, }
 }
