@@ -58,16 +58,6 @@ fn TimeMap::weighted(weights : Array[Int32]) -> TimeMap {
 }
 
 ///|
-/// The map of a known transform.
-fn TimeTransform::time_map(self : TimeTransform) -> TimeMap {
-  match self {
-    Fast(scale) => TimeMap::scaled(scale)
-    Slow(scale) => TimeMap::scaled(scale.inverse())
-    Reverse => MirrorCycles
-  }
-}
-
-///|
 fn position(t : @time.Rational) -> @clock_grid.Position {
   let result = @clock_grid.Position()
   result.set(t.numerator, t.denominator)

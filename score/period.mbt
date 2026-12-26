@@ -1,19 +1,15 @@
 ///|
-/// Memoized O(V + E) bottom-up fold over a `PatternExpr` DAG.
+/// Iterative memoized O(V + E) bottom-up fold over a `PatternExpr` DAG.
 fn[R] PatternExpr::fold_memo(
   self : PatternExpr,
   step : (PatternExpr, (PatternExpr) -> R) -> R,
 ) -> R {
   let memo : Map[PatternExpr, R] = Map([])
-  letrec eval = (expr : PatternExpr) => {
-    if memo.get(expr) is Some(cached) {
-      return cached
-    }
-    let result = step(expr, eval)
-    memo[expr] = result
-    result
+  let lookup = (child : PatternExpr) => memo[child]
+  for expr in self.children_first() {
+    memo[expr] = step(expr, lookup)
   }
-  eval(self)
+  memo[self]
 }
 
 ///|

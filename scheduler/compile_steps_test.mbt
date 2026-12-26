@@ -364,8 +364,10 @@ test "compile_steps refuses invalid step counts, off-grid, simultaneous, continu
     Some(@scheduler.StepCompileError::NotOneCycle),
   )
 
-  // Unbounded continuous(key, f) has unknown periodicity -> NotOneCycle.
-  let cont_unbounded = @pattern.continuous(@control.Gain, t => t.to_double())
+  // Unbounded Pat::continuous has unknown periodicity -> NotOneCycle.
+  let cont_unbounded = @pattern.Pat::continuous(t => {
+    @pattern.ControlMap::single(@control.Gain, t.to_double())
+  })
   assert_false(cont_unbounded.repeats_every_cycle())
   assert_eq(
     compile_steps_err(cont_unbounded, steps=4),
@@ -377,9 +379,8 @@ test "compile_steps refuses invalid step counts, off-grid, simultaneous, continu
   )
 
   // ContinuousEvent: a 1-cycle-periodic continuous signal still has whole=None.
-  let cont_periodic = @pattern.continuous(
-    @control.Gain,
-    t => t.phase.to_double(),
+  let cont_periodic = @pattern.Pat::continuous(
+    t => @pattern.ControlMap::single(@control.Gain, t.phase.to_double()),
     period=@pattern.Period::one(),
   )
   assert_true(cont_periodic.repeats_every_cycle())
@@ -666,19 +667,22 @@ test "compiled Steps play in lockstep on shared Clock via Track" {
 }
 
 ///|
-test "repeats_every_cycle and compile_steps soundness across jux, every, merge_values, and merge_control" {
+test "repeats_every_cycle and compile_steps soundness across stack, every, merge_values, and merge_control" {
   let two = compile_test_scale(2L, 1L)
 
-  // 1. jux(slow(2)) on a 1/2-cycle pattern has true repeat period 1, so outer slow(2)
-  //    has true period 2 (right channel fires only on even cycles) -> NotOneCycle.
+  // 1. stack([p, p.slow(2)]) on a 1/2-cycle pattern has true repeat period 1, so outer slow(2)
+  //    has true period 2 -> NotOneCycle.
   let half_cycle_ctrl = @pattern.sequence([
     @pattern.Pat::silence(),
     @pattern.Pat::pure(@pattern.ControlMap::empty()),
   ]).fast(two)
-  let jux_slowed = half_cycle_ctrl.jux(p => p.slow(two)).slow(two)
-  assert_false(jux_slowed.repeats_every_cycle())
+  let stacked_slowed = @pattern.stack([
+    half_cycle_ctrl,
+    half_cycle_ctrl.slow(two),
+  ]).slow(two)
+  assert_false(stacked_slowed.repeats_every_cycle())
   assert_eq(
-    compile_steps_err(jux_slowed, steps=2),
+    compile_steps_err(stacked_slowed, steps=2),
     Some(@scheduler.StepCompileError::NotOneCycle),
   )
 
@@ -733,8 +737,8 @@ test "repeats_every_cycle and compile_steps soundness across jux, every, merge_v
   // 5. Pat::merge_values with multi-cycle, unbounded continuous, or one-shot provider -> NotOneCycle.
   let mc_base = @pattern.Pat::pure(@pattern.ControlMap::empty())
   let mc_ctrl_seq = @pattern.sequence([
-    @pattern.control(@control.Gain, 0.25),
-    @pattern.control(@control.Gain, 0.75),
+    @pattern.Pat::pure(@pattern.ControlMap::single(@control.Gain, 0.25)),
+    @pattern.Pat::pure(@pattern.ControlMap::single(@control.Gain, 0.75)),
   ])
   let merge_ctrl = (c : @pattern.ControlMap, ctrl : @pattern.ControlMap) => {
     c.merge(ctrl)
@@ -747,7 +751,9 @@ test "repeats_every_cycle and compile_steps soundness across jux, every, merge_v
   )
 
   let mc_ramp_provider = mc_base.merge_values(
-    @pattern.continuous(@control.Gain, t => t.to_double()),
+    @pattern.Pat::continuous(t => {
+      @pattern.ControlMap::single(@control.Gain, t.to_double())
+    }),
     merge_ctrl,
   )
   assert_false(mc_ramp_provider.repeats_every_cycle())
@@ -757,7 +763,9 @@ test "repeats_every_cycle and compile_steps soundness across jux, every, merge_v
   )
 
   let mc_once_provider = mc_base.merge_values(
-    @pattern.continuous(@control.Gain, t => t.to_double()).map_with_repeat(
+    @pattern.Pat::continuous(t => {
+      @pattern.ControlMap::single(@control.Gain, t.to_double())
+    }).map_with_repeat(
       @pattern.Repeat::once_until(@time.Rational::from_int(1)),
       x => x,
     ),

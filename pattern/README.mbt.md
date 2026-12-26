@@ -7,9 +7,7 @@ To make a recording from notes and drums, start with
 [MoonBit score patterns](../render/README.mbt.md#write-music-in-moonbit).
 `@score.Pattern` keeps each layer's clock and changing controls. Call
 `phrase.events()` to inspect the first cycle, or `phrase.events(during=span)`
-for a different interval. For individual layers, source
-paths or control signals, `phrase.snapshot()` gives you a
-`PatternSnapshot[ScoreEvent, Unit]` for the query API below.
+for a different interval.
 
 On a score pattern, use `fast(2)`, `slow(2)` or `rev()` to change the
 timing of both notes and signals. Set a layer's sound with `gain`, `pan`,
@@ -25,7 +23,7 @@ streams, situated between text notation and audio-rate scheduling:
 ```text
 [ mini ] (text notation & document parsing)
    ↓
-[ pattern ] ← (exact rational time, event queries, combinators, docs)
+[ pattern ] ← (exact rational time, event queries, combinators, control traces)
    ↓
 [ song ] (structural section layout & arrangement)
    ↓
@@ -38,25 +36,24 @@ streams, situated between text notation and audio-rate scheduling:
 [ dsp ] (primitives: buffers, oscillators, filters, envelopes)
 ```
 
-- [`mini/`](../mini/) parses text into a playable `@score.Pattern` or an
-  editable `PatternDoc[ScoreEvent]`.
-- **Downstream dependencies**: [`identity/`](../identity/) provides stable node
-  identifiers and revisions for `PatternDoc`. [`song/`](../song/) and
-  [`scheduler/`](../scheduler/) consume patterns over time spans. `pattern` has
-  zero dependencies on DSP, audio buffers, voices, or host runtimes.
+- [`mini/`](../mini/) parses text into `@score.Pattern` / `@score.PatternExpr`.
+- **Downstream dependencies**: [`identity/`](../identity/) provides source atom
+  and culprit identifiers for control traces and query-cost attribution.
+  [`score/`](../score/), [`song/`](../song/), and [`scheduler/`](../scheduler/)
+  consume `pattern`'s timing, control-signal, and query-cost primitives.
+  `pattern` has zero dependencies on DSP, audio buffers, voices, or host runtimes.
 
 ## API quick reference
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Musical Time** | `TimeSpan`, `TimeTransform` (over `@time.Rational`) | `TimeSpan::duration`, `TimeSpan::contains`, `TimeSpan::intersect`, `TimeSpan::shift`, `TimeTransform::apply` |
+| **Musical Time** | `TimeSpan` (over `@time.Rational`) | `TimeSpan::duration`, `TimeSpan::contains`, `TimeSpan::intersect`, `TimeSpan::shift` |
 | **Clock conversion** | `Placement` | `to_local_time`, `to_parent_time`, `then` |
-| **Core Query & Events** | `Pat[A]`, `Event[A]` | `Pat::pure`, `Pat::silence`, `Pat::from_query`, `Pat::query`, `Pat::same_content`, `Event::shift` |
-| **Combinators** | `sequence`, `stack`, `controls`, `+` | `sequence`, `stack`, `controls`, `Pat::entries`, `Pat::material`, `Pat::select_control` |
-| **Time Transforms** | `Pat[A]` methods | `Pat::fast`, `Pat::slow`, `Pat::rev`, `Pat::euclid`, `Pat::degrade_by`, `every`, `Pat::jux`, `Pat::filter_map` |
-| **Control Helpers** | `ControlMap`, helper functions | `control`, `gain`, `pan`, `lowpass`, `highpass`, `ControlMap::get`, `ControlMap::set`, `ControlMap::merge` |
-| **Document & Identity** | `PatternDoc`, `PatternSnapshot[A, Unit]`, `PatternLoweringCache` | `PatternDoc::atom`, `PatternDoc::pure`, `PatternDoc::sequence`, `PatternDoc::stack`, `PatternDoc::lower`, `PatternDoc::lower_with_cache`, `PatternSnapshot::query` |
-| **Tracked material** | `PatternSnapshot[A, EventOrigin]`, `SnapshotEvent[A, O]`, `EventOrigin`, `ResolvedReference` | `PatternDoc::atom`, `PatternDoc::control_atom`, `PatternDoc::reference_with_binding`, `PatternDoc::lower_tracked` |
+| **Core Query & Events** | `Pat[A]`, `Event[A]` | `Pat::pure`, `Pat::continuous`, `Pat::silence`, `Pat::from_query`, `Pat::query`, `Event::shift` |
+| **Combinators** | `sequence`, `stack`, `+` | `sequence`, `sequence_weighted`, `stack` |
+| **Time Transforms** | `Pat[A]` methods | `Pat::fast`, `Pat::slow`, `Pat::rev`, `Pat::iter`, `Pat::late`, `Pat::early`, `Pat::loop_cycle`, `Pat::scramble`, `Pat::ply`, `Pat::euclid`, `Pat::degrade_by`, `every`, `Pat::filter_map` |
+| **Control Maps** | `ControlMap` | `ControlMap::single`, `ControlMap::from_iter`, `ControlMap::get`, `ControlMap::set`, `ControlMap::merge` |
+| **Control Traces** | `ControlTrace` | `ControlTrace::placed`, `ControlTrace::value_at`, `ControlTrace::value_before`, `ControlTrace::period` |
 
 A pattern is a query:
 
@@ -67,7 +64,7 @@ Pat[A] + TimeSpan -> Array[Event[A]] raise QueryError
 The caller asks for a half-open time span such as `[0, 1)`. The pattern returns
 all events that overlap that span. A successful empty result means silence.
 If a time transform or event boundary exceeds the rational range, the query
-raises `QueryError::TimeOverflow`. This also applies to snapshot queries.
+raises `QueryError::TimeOverflow`.
 `query_into` leaves the original contents of the destination array intact on
 failure, including when an earlier layer has already emitted events.
 
@@ -187,8 +184,8 @@ Use `+` to play patterns together:
 ```mbt check
 ///|
 test "overlay keeps separate events" {
-  let notes = @pattern.control(Note, 60.0)
-  let drums = @pattern.control(Note, 36.0)
+  let notes = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 60.0))
+  let drums = @pattern.Pat::pure(@pattern.ControlMap::single(Note, 36.0))
   let cycle = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
@@ -204,18 +201,19 @@ test "overlay keeps separate events" {
 `p + q` is the concise form of `stack([p, q])`. Overlay preserves both events;
 it does not merge their values.
 
-Use `controls` to put several controls on one event. Controls that follow
-their own timing over another pattern, such as `.gain("0.3 0.6")`, belong to
-`PatternDoc::merge_control`, which lowers them to control buses (ADR-0019).
+Use `Pat::pure(ControlMap::single(...).set(...))` to put several controls on
+one event. Controls that follow their own timing over a score pattern, such as
+`.gain("0.3 0.6")`, are compiled in [`score/`](../score/) using `pattern`'s
+control-signal algebra (ADR-0019).
 
 ```mbt check
 ///|
-test "controls shapes one event" {
+test "Pat::pure carries a ControlMap on one event" {
   let cycle = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  let events = @pattern.controls(
+  let events = @pattern.Pat::pure(
     @pattern.ControlMap::single(Note, 60.0).set(Pan, -0.5),
   ).query(cycle)
 
@@ -256,105 +254,31 @@ let twice = pat.fast(@pattern.TimeScale(@time.Rational::from_int(2)))
 
 ## Control patterns
 
-Audio-facing helpers produce `Pat[ControlMap]` values:
+Build `Pat[ControlMap]` values from the generic `Pat` constructors and `ControlMap`:
 
-- `control` creates any scalar control.
-- `continuous` passes `SignalTime` to a function producing a control value.
-- `gain`, `pan`, `lowpass`, and `highpass` create common control patterns.
+- `Pat::pure(ControlMap::single(key, value))` creates a discrete scalar control.
+- `Pat::continuous(f, period?)` passes `SignalTime` to a function producing any continuous value (including a `ControlMap`).
 
 The pattern package only carries these values. Which sound an event plays is
 not a control: score events (`@score.ScoreEvent`) carry it beside their
-controls. Operations that touch controls work on any payload that implements
-`WithControls`. A scheduler or host decides how a control maps to a DSP
-parameter.
+controls. A scheduler or host decides how a control maps to a DSP parameter.
 
-## Live-editing identity
+## Continuous signals and control traces
 
-`PatternDoc[A]` adds stable `PatternNodeId` values and revisions to an
-authored pattern tree. Untracked lowering produces a `PatternSnapshot[A, Unit]` with voice-scope
-paths. A scope may contain several leaves; its last node is not an exact source
-atom. Use `pattern_node_path()` for scope operations, not source highlighting.
+Continuous callbacks receive a `SignalTime` with an integer `cycle`, a rational
+`phase` in `[0,1)`, and a `before` flag for the left limit. Read `phase`
+directly for periodic waveforms. At a boundary, `before` with zero phase
+denotes the end of the preceding cycle. `to_double()` approximates elapsed time
+for controls that depend on the entire position.
 
-Use `PatternLoweringCache` when repeatedly lowering edited documents. Unchanged
-subtrees can reuse their previous lowered patterns. Identity, content equality,
-and playback entry addresses are separate concepts; changing one does not imply
-that the others changed.
-
-Mini notation builds general documents through `mini.parse_doc`; `mini.Draft`
-adds causal source witnesses. Direct `Pat` users do not need `PatternDoc`.
-
-### Origin-preserving snapshots
-
-`PatternDoc::atom(id~, source_atom~, value~)` associates a value with an explicit
-`identity.SourceAtomId`. `control_atom(id~, source_atom~, key~, value~)` additionally
-retains the canonical `control` content signature. A generic atom's musical
-content remains unknown.
-
-For named uses, construct `ResolvedReference::ResolvedReference` with
-`definition~`, `definition_id~`, `reference~`, and `binding~`, then pass it to
-`PatternDoc::reference_with_binding(id~, resolved_reference~)`. Reference,
-definition, and binding IDs must share a source epoch. Identity constructors
-check positive JavaScript-safe `Int64` components; `mini.Draft`, not this compiler,
-allocates non-reused epochs and serials for edited text.
-
-`doc.lower_tracked(cache?)` returns `PatternSnapshot[A, EventOrigin]` or raises
-`PatternDocError`. It rejects unattributed primary leaves with `MissingAtomOrigin`
-and ordinary references with `MissingReferenceBinding` during lowering. A merge's
-right-hand control provider needs no primary origin. `pure`, ordinary
-`reference`, and `lower` remain valid general APIs.
-
-`snapshot.query(arc)` returns `SnapshotEvent[A, O]` values. The type `O`
-is `Unit` for `lower()` and `EventOrigin` for `lower_tracked()`. An exact
-`origin()` carries the atom and outer-to-inner reference bindings. Each event
-also exposes its `event()`, `controls()` and `pattern_node_path()`. Use
-`snapshot.pat().query(arc)` for plain events or `without_origins()` for a
-snapshot with `Unit` origins. Entry keys, periods, musical signatures and
-degradation seeds are independent of source IDs.
-
-`snapshot.entries()` lists the canonical members. `entry(index)` returns
-`None` for an unknown member. A present member may yield an empty query.
-`snapshot.can_loop()` checks whether every member has a bounded period.
-A finite query or recording can read a phrase of any period.
-`PlaybackEntry::query(arc, at~, onsets~)` reads a
-local arc, optionally restricts attacks to a local window, and places events
-and controls together. `placement.then(outer)` composes the two clocks.
-
-Lowering derives a [control bus](../docs/decisions/0019-automatic-control-buses.md)
-per `PatternDoc::merge_control` and key. `controls.value(key)` gives the
-onset value. `controls.trace(key)` returns a `ControlTrace` for a varying
-key. Its `value_at(t)` and `value_before(t)` can raise `TimeOverflow`.
-An absent value is a valid result when no provider covers that instant.
-A provider built from atoms, `pure`, `continuous` and structure or time
-nodes can be lowered. A provider that selects or maps events raises
-`UnsupportedControl`.
-
-Continuous callbacks receive a `SignalTime` with an integer `cycle`, a
-rational `phase` in `[0,1)` and a `before` flag for the left limit. Read
-`phase` directly for periodic waveforms. At a boundary, `before` with zero
-phase denotes the end of the preceding cycle. `to_double()` approximates
-elapsed time for controls that depend on the entire position.
-
-`doc.with_source_frame(frame~)` captures literal-local onset coordinates before
-enclosing transforms. It annotates the root without adding a musical graph node
-or changing node paths. Exact events expose `source_frame()` and `source_start()`;
-the pitch belongs to the event payload. Local time wraps over the notation's whole-cycle repeat span.
-`EventOrigin::write_binding_serials(storage, offset, limit)` writes complete
-reference/binding/definition triples into caller-owned storage. It returns the
-binding count, or `-1` without writing if capacity, epoch, or scalar bounds fail.
-
-Document `every(id~, n~, transform~)` and `jux(id~, transform~)` accept
-`TimeTransform::Fast`, `Slow`, or `Reverse`, not pattern callbacks. Arbitrary
-callbacks remain available on raw `Pat`. Document every/jux keep their previous
-unknown-content policy and broad branch scopes.
-
-`mini.Draft::prepare_playback` captures these witnesses in immutable input.
-Tracked Pattern input and tracked Song sections preserve them through scheduler
-dispatch. The browser maps observations back through the current Draft; this
-package owns neither DOM highlighting nor a browser clock.
+`ControlTrace` evaluates a compiled control bus at exact rational time via
+`value_at(t)` and `value_before(t)` (raising `TimeOverflow` when exact time
+cannot be represented), and reports periodicity via `period()`, `change_end()`,
+and `tail_period()`.
 
 ## Package boundary
 
-`pattern` depends on `identity` and incremental value traits, but remains
+`pattern` depends on `identity` for source/culprit IDs, but remains
 independent of the DSP layers. It can be used as a standalone timing and event
 library.
 

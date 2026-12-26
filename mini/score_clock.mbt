@@ -120,7 +120,8 @@ fn ClockPath::child(
       let next_grid = common_grid(self.grid, shift_den)
       let abs_num = shift_num.abs()
       guard abs_num >= 0L else { raise magnitude_limit_error() }
-      let whole = abs_num / shift_den + (if abs_num % shift_den != 0L { 1L } else { 0L })
+      let whole = abs_num / shift_den +
+        (if abs_num % shift_den != 0L { 1L } else { 0L })
       guard self.offset <= @build.BUS_MAX - whole else {
         raise magnitude_limit_error()
       }

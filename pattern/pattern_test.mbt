@@ -1,4 +1,38 @@
 ///|
+fn scale(num : Int64, den : Int64) -> @pattern.TimeScale {
+  try! @pattern.TimeScale(@time.Rational(num, den))
+}
+
+///|
+fn times(count : Int64) -> @pattern.TimeScale {
+  scale(count, 1L)
+}
+
+///|
+fn cycle_count(count : Int32) -> @time.CycleCount {
+  try! @time.CycleCount(count)
+}
+
+///|
+fn rhythm(
+  pulses : Int32,
+  steps : Int32,
+  rotation~ : Int32 = 0,
+) -> @rhythm.Rhythm {
+  try! @rhythm.Rhythm::euclid(pulses~, steps~, rotation~)
+}
+
+///|
+fn chance(value : Double) -> @pattern.Probability {
+  try! @pattern.Probability(value)
+}
+
+///|
+fn[A] weighted(slots : Array[(A, Int32)]) -> @pattern.WeightedSlots[A] {
+  try! @pattern.WeightedSlots(slots)
+}
+
+///|
 test "silence produces 0 events" {
   let p : @pattern.Pat[Int32] = @pattern.Pat::silence()
   let events = p.query(span(0, 1, 1, 1))
@@ -281,19 +315,16 @@ test "rev and sequences repeat after a whole number of cycles" {
       let period = r(sc.num, sc.den)
       // rev and sequence lift fractional periods to whole cycles (lcm(period, 1)).
       let expected_whole = Some(period.lcm(r(1, 1))) catch { _ => None }
-      @debug.assert_eq(
-        p.rev().entry_period().map(x => x.cycles()),
-        expected_whole,
-      )
+      @debug.assert_eq(p.rev().period().map(x => x.cycles()), expected_whole)
       @debug.assert_eq(
         @pattern.sequence([p, @pattern.Pat::pure(2)])
-        .entry_period()
+        .period()
         .map(x => x.cycles()),
         expected_whole,
       )
       @debug.assert_eq(
         @pattern.sequence_weighted(weighted([(p, 2)]))
-        .entry_period()
+        .period()
         .map(x => x.cycles()),
         expected_whole,
       )
@@ -302,7 +333,7 @@ test "rev and sequences repeat after a whole number of cycles" {
         scale(sc.num.to_int64(), (sc.den * 2).to_int64()),
       )
       @debug.assert_eq(
-        @pattern.stack([p, half_p]).entry_period().map(x => x.cycles()),
+        @pattern.stack([p, half_p]).period().map(x => x.cycles()),
         Some(period),
       )
     },
@@ -421,4 +452,35 @@ test "WeightedSlots rejects empty, out-of-range, and oversized weights" {
     (Ok(@pattern.WeightedSlots(Array::make(16, (p, 16)))) catch { e => Err(e) })
     is Ok(_),
   )
+}
+
+///|
+test "Pat::from_query and Pat::continuous propagate optional period" {
+  let one = @pattern.Period::one()
+  let two = @pattern.Period::whole(@time.CycleCount(2))
+  let base = @pattern.Pat::pure(1)
+
+  let fq_unbounded = @pattern.Pat::from_query(arc => base.query(arc))
+  assert_false(fq_unbounded.repeats_every_cycle())
+  assert_eq(fq_unbounded.period(), Some(one))
+
+  let fq_one = @pattern.Pat::from_query(arc => base.query(arc), period=one)
+  assert_true(fq_one.repeats_every_cycle())
+  assert_eq(fq_one.period(), Some(one))
+
+  let fq_two = @pattern.Pat::from_query(arc => base.query(arc), period=two)
+  assert_false(fq_two.repeats_every_cycle())
+  assert_eq(fq_two.period(), Some(two))
+
+  let cont_unbounded = @pattern.Pat::continuous(t => t.to_double())
+  assert_false(cont_unbounded.repeats_every_cycle())
+  assert_eq(cont_unbounded.period(), Some(one))
+
+  let cont_one = @pattern.Pat::continuous(t => t.phase.to_double(), period=one)
+  assert_true(cont_one.repeats_every_cycle())
+  assert_eq(cont_one.period(), Some(one))
+
+  let cont_two = @pattern.Pat::continuous(t => t.phase.to_double(), period=two)
+  assert_false(cont_two.repeats_every_cycle())
+  assert_eq(cont_two.period(), Some(two))
 }

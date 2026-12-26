@@ -21,8 +21,8 @@ test "Pat::iter(1) is identity and preserves period" {
     base.query(span).map(ev => (ev.whole, ev.part, ev.value)),
   )
   assert_eq(
-    rotated.entry_period().map(p => p.cycles()),
-    base.entry_period().map(p => p.cycles()),
+    rotated.period().map(p => p.cycles()),
+    base.period().map(p => p.cycles()),
   )
 }
 
@@ -34,7 +34,7 @@ test "Pat::iter rotates left by (k mod n)/n on cycle k, including negative cycle
     @pattern.Pat::pure("c"),
   ]).iter(@time.CycleCount(3))
   assert_eq(
-    pat.entry_period().map(p => p.cycles()),
+    pat.period().map(p => p.cycles()),
     Some(@time.Rational::from_int(3)),
   )
 
@@ -63,11 +63,11 @@ test "Pat::iter period is lcm(child_period, n)" {
     @pattern.Pat::pure("b"),
   ]).slow(@pattern.TimeScale(@time.Rational::from_int(2)))
   assert_eq(
-    slow2.iter(@time.CycleCount(3)).entry_period().map(p => p.cycles()),
+    slow2.iter(@time.CycleCount(3)).period().map(p => p.cycles()),
     Some(@time.Rational::from_int(6)),
   )
   assert_eq(
-    slow2.iter(@time.CycleCount(4)).entry_period().map(p => p.cycles()),
+    slow2.iter(@time.CycleCount(4)).period().map(p => p.cycles()),
     Some(@time.Rational::from_int(4)),
   )
 }
@@ -198,47 +198,14 @@ test "Pat::iter whole vs partitioned queries match onset order without duplicate
 }
 
 ///|
-test "PatternDoc::iter shifts continuous control buses consistently with events" {
-  let id = s => @identity.PatternNodeId::from_string(s)
-  let step = (n : Int32) => {
-    @pattern.PatternDoc::pure(
-      id=id("note_\{n}"),
-      value=@pattern.ControlMap::single(Note, n.to_double()),
-    )
-  }
-  let base = @pattern.PatternDoc::sequence(id=id("seq"), docs=[
-    step(0),
-    step(1),
-    step(2),
-    step(3),
-  ])
-  // Ramp signal: value(t) = frac(t) in [0, 1).
-  let ramp = @pattern.PatternDoc::continuous(
-    id=id("ramp"),
-    key=Gain,
-    f=t => t.phase.to_double(),
-    signature="ramp",
+test "ControlSignal::iter shifts continuous signals consistently with events" {
+  let ramp = @pattern.ControlSignal::continuous(
+    t => t.phase.to_double(),
+    period=@pattern.Period::one(),
   )
-  let merged = @pattern.PatternDoc::merge_control(
-    id=id("merge"),
-    left=base,
-    right=ramp,
-  )
-  let rotated = merged.iter(id=id("iter"), cycles=@time.CycleCount(4))
-  let snap = rotated.lower()
-  // On cycle c, the first onset at t = c maps to child time c + (c mod 4)/4,
-  // so the continuous ramp bus shifts in lockstep with the rotated events.
+  let rotated = ramp.iter(@time.CycleCount(4))
   for (cycle, expected) in [(0, 0.0), (1, 0.25), (2, 0.5), (3, 0.75), (4, 0.0)] {
-    let evs = snap
-      .pat()
-      .query(
-        @time.Span(
-          @time.Rational::from_int(cycle),
-          @time.Rational::from_int(cycle + 1),
-        ),
-      )
-    assert_eq(evs.length(), 4)
-    let gain = evs[0].value.get(Gain).unwrap()
+    let gain = rotated.value_at(@time.Rational::from_int(cycle)).get().unwrap()
     assert_true((gain - expected).abs() < 1.0e-12)
   }
 }

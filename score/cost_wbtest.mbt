@@ -90,3 +90,124 @@ test "PatternExpr::query_cost and cost_shares fold single-element Stack in expr,
     )
   }
 }
+
+///|
+test "query_cost and cost_shares handle deep anonymous chains iteratively" {
+  let mut deep = vm_play("bd")
+  for _ in 0..<1500 {
+    deep = PatternExpr(Combine(Reverse(deep)))
+  }
+  let stacked = PatternExpr(Combine(Stack([deep, vm_play("sd")])))
+  let cost = stacked.query_cost(1.0)
+  assert_true(cost.depth > 1500)
+  let shares = stacked.cost_shares(Depth, 1.0)
+  assert_eq(shares.length(), 1)
+  assert_true(shares[0].1 > 1500.0)
+}
+
+///|
+test "cost_shares distinguishes base and changed branches in Every and Jux" {
+  let bd = vm_play("bd")
+  let ref_a = PatternExpr(
+    Reference(
+      @identity.PatternNodeId::from_string("branch_a"),
+      bd,
+      label=Some("a"),
+    ),
+  )
+  let ref_b = PatternExpr(
+    Reference(
+      @identity.PatternNodeId::from_string("branch_b"),
+      bd,
+      label=Some("b"),
+    ),
+  )
+  // Both branches carry a control bus so `shift_changed` is true and the
+  // changed branch carries extra shift/layer cost compared to the base branch.
+  let base = PatternExpr(SetControl(ref_a, Common(Gain), 0.5))
+  let changed = PatternExpr(SetControl(ref_b, Common(Pan), 0.25))
+
+  let every_expr = PatternExpr(
+    Combine(Every(base, changed, @time.CycleCount(2))),
+  )
+  let every_depth = every_expr.cost_shares(Depth, 1.0)
+  assert_eq(every_depth.length(), 2)
+  assert_true(
+    every_depth[0].0 is @pattern.CostCulprit::Reference(_, label=Some("a")),
+  )
+  assert_true(
+    every_depth[1].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
+  )
+  assert_true(every_depth[1].1 > every_depth[0].1)
+
+  let every_work = every_expr.cost_shares(Work, 1.0)
+  assert_eq(every_work.length(), 2)
+  assert_true(
+    every_work[0].0 is @pattern.CostCulprit::Reference(_, label=Some("a")),
+  )
+  assert_true(
+    every_work[1].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
+  )
+  assert_true(every_work[1].1 > every_work[0].1)
+
+  let jux_expr = PatternExpr(Jux(base, changed))
+  let jux_work = jux_expr.cost_shares(Work, 1.0)
+  assert_eq(jux_work.length(), 2)
+  assert_true(
+    jux_work[0].0 is @pattern.CostCulprit::Reference(_, label=Some("a")),
+  )
+  assert_true(
+    jux_work[1].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
+  )
+  assert_true(jux_work[1].1 > jux_work[0].1)
+
+  let jux_depth = jux_expr.cost_shares(Depth, 1.0)
+  assert_eq(jux_depth.length(), 1)
+  assert_true(
+    jux_depth[0].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
+  )
+}
+
+///|
+test "cost_shares does not reuse width-1 share_memo inside Fast" {
+  let bd = vm_play("bd")
+  let ref_x = PatternExpr(
+    Reference(@identity.PatternNodeId::from_string("x"), bd, label=Some("x")),
+  )
+  let ref_y = PatternExpr(
+    Reference(@identity.PatternNodeId::from_string("y"), bd, label=Some("y")),
+  )
+  let inner_stack = vm_stack([ref_x, ref_y])
+  let ref_a = PatternExpr(
+    Reference(
+      @identity.PatternNodeId::from_string("a"),
+      inner_stack,
+      label=Some("a"),
+    ),
+  )
+  let fast_a = PatternExpr(
+    Combine(Fast(ref_a, @pattern.TimeScale(@time.Rational::from_int(4)))),
+  )
+  // First branch evaluates `ref_a` at width 1.0 with delegate=true (delegating
+  // to x and y and populating `share_memo[ref_a]`). Second branch evaluates the
+  // same `ref_a` under `Fast(4)` with delegate=false and width 4.0, which must
+  // attribute directly to `a` rather than reusing the cached width-1 entry.
+  let mix = vm_stack([ref_a, fast_a])
+  let shares = mix.cost_shares(Events, 1.0)
+  assert_eq(shares.length(), 3)
+  let mut has_x = false
+  let mut has_y = false
+  let mut a_events = 0.0
+  for item in shares {
+    match item.0 {
+      @pattern.CostCulprit::Reference(_, label=Some("x")) => has_x = true
+      @pattern.CostCulprit::Reference(_, label=Some("y")) => has_y = true
+      @pattern.CostCulprit::Reference(_, label=Some("a")) => a_events = item.1
+      _ => ()
+    }
+  }
+  assert_true(has_x)
+  assert_true(has_y)
+  // Two voices at 4x speed over 1 cycle -> 8 events attributed to `a`.
+  assert_true(a_events >= 8.0)
+}

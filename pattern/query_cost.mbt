@@ -347,7 +347,7 @@ pub fn NodeCost::stacked(members : Array[NodeCost]) -> NodeCost {
 
 ///|
 /// One layer that queries `provider` over the same arc and folds its events
-/// into each of this node's (`merge_control_kernel`).
+/// into each of this node's.
 #internal(score_compilation)
 pub fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
   {
@@ -485,24 +485,6 @@ pub fn NodeCost::per_cycle(self : NodeCost) -> NodeCost {
 }
 
 ///|
-/// What one query `width` cycles wide of this document's lowered pattern may
-/// cost; with `from_cycle_start`, a query that begins on a cycle boundary.
-pub fn[A] PatternDoc::query_cost(
-  self : PatternDoc[A],
-  width : Double,
-  from_cycle_start~ : Bool = false,
-) -> QueryCost {
-  // `pat()` projects controls in one more layer.
-  let cost = self.root_cost().layers(1)
-  {
-    events: cost.events.at(width, from_cycle_start),
-    work: cost.work.at(width, from_cycle_start),
-    depth: cost.depth,
-    magnitude: cost.magnitude,
-  }
-}
-
-///|
 /// Which query-cost dimension to attribute to a sub-document.
 #derive(Eq, Debug)
 pub(all) enum QueryCostMetric {
@@ -513,7 +495,7 @@ pub(all) enum QueryCostMetric {
 }
 
 ///|
-/// The dominant contributor to one `QueryCost` dimension of a `PatternDoc`:
+/// The dominant contributor to one `QueryCost` dimension of a score:
 /// either a referenced definition (by its reference node ID and optional display
 /// `label`) or a 1-based member index within an attributable `Stack`, with that
 /// stack as its document names it.
@@ -678,7 +660,7 @@ pub fn NodeCost::to_query_cost(
   width : Double,
   from_cycle_start~ : Bool = false,
 ) -> QueryCost {
-  // Match `PatternDoc::query_cost`, which wraps `root_cost()` in `.layers(1)`.
+  // Wrap root cost in `.layers(1)` for the top-level query dispatch layer.
   let cost = self.layers(1)
   {
     events: cost.events.at(width, from_cycle_start),
@@ -691,13 +673,13 @@ pub fn NodeCost::to_query_cost(
 ///|
 #internal(score_compilation)
 pub fn SignalCost::scaled(self : SignalCost, scale : TimeScale) -> SignalCost {
-  self.mapped(TimeTransform::Fast(scale).time_map())
+  self.mapped(TimeMap::scaled(scale))
 }
 
 ///|
 #internal(score_compilation)
 pub fn SignalCost::slowed(self : SignalCost, scale : TimeScale) -> SignalCost {
-  self.mapped(TimeTransform::Slow(scale).time_map())
+  self.mapped(TimeMap::scaled(scale.inverse()))
 }
 
 ///|
@@ -990,7 +972,7 @@ pub fn[S] CostShares::evaluate(
 ) -> ReadOnlyArray[(CostCulprit[S], Double)] {
   let out : Array[(CostCulprit[S], Double)] = []
   for (culprit, cost) in self.entries {
-    // Match `PatternDoc::query_cost`, which wraps `root_cost()` in `.layers(1)`.
+    // Wrap root cost in `.layers(1)` for the top-level query dispatch layer.
     let value = cost.layers(1).metric_value(metric, width, from_cycle_start)
     if value > 0.0 {
       out.push((culprit, value))
