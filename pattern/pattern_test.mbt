@@ -453,3 +453,34 @@ test "WeightedSlots rejects empty, out-of-range, and oversized weights" {
     is Ok(_),
   )
 }
+
+///|
+test "Pat::from_query and Pat::continuous propagate optional period" {
+  let one = @pattern.Period::one()
+  let two = @pattern.Period::whole(@time.CycleCount(2))
+  let base = @pattern.Pat::pure(1)
+
+  let fq_unbounded = @pattern.Pat::from_query(arc => base.query(arc))
+  assert_false(fq_unbounded.repeats_every_cycle())
+  assert_eq(fq_unbounded.period(), Some(one))
+
+  let fq_one = @pattern.Pat::from_query(arc => base.query(arc), period=one)
+  assert_true(fq_one.repeats_every_cycle())
+  assert_eq(fq_one.period(), Some(one))
+
+  let fq_two = @pattern.Pat::from_query(arc => base.query(arc), period=two)
+  assert_false(fq_two.repeats_every_cycle())
+  assert_eq(fq_two.period(), Some(two))
+
+  let cont_unbounded = @pattern.Pat::continuous(t => t.to_double())
+  assert_false(cont_unbounded.repeats_every_cycle())
+  assert_eq(cont_unbounded.period(), Some(one))
+
+  let cont_one = @pattern.Pat::continuous(t => t.phase.to_double(), period=one)
+  assert_true(cont_one.repeats_every_cycle())
+  assert_eq(cont_one.period(), Some(one))
+
+  let cont_two = @pattern.Pat::continuous(t => t.phase.to_double(), period=two)
+  assert_false(cont_two.repeats_every_cycle())
+  assert_eq(cont_two.period(), Some(two))
+}

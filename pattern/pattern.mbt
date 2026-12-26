@@ -39,9 +39,13 @@ fn[A] make_pat(
 }
 
 ///|
-/// Construct a custom musical-time source with a one-cycle period. The query
-/// must be deterministic for a given span. Propagate `TimeOverflow` when
-/// an exact event boundary cannot be represented.
+/// Construct a custom musical-time source. The query must be deterministic for
+/// a given span and propagate `TimeOverflow` when an exact event boundary
+/// cannot be represented.
+///
+/// When `period` is omitted, the pattern is treated as non-repeating across
+/// cycles; when `period` is provided, the caller is responsible for ensuring
+/// that `query` actually repeats with that cycle period.
 pub fn[A] Pat::from_query(
   query : (@time.Span) -> Array[Event[A]] raise QueryError,
   period? : Period,
@@ -64,6 +68,10 @@ pub fn[A] Pat::from_query(
 
 ///|
 /// A continuous pattern sampled at the start of the queried part (`whole: None`).
+///
+/// When `period` is omitted, the pattern is treated as non-repeating across
+/// cycles; when `period` is provided, the caller is responsible for ensuring
+/// that `f` actually repeats with that cycle period.
 pub fn[A] Pat::continuous(f : (SignalTime) -> A, period? : Period) -> Pat[A] {
   let repeat = match period {
     Some(p) => Repeat::every(p)

@@ -167,3 +167,47 @@ test "cost_shares distinguishes base and changed branches in Every and Jux" {
     jux_depth[0].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
   )
 }
+
+///|
+test "cost_shares does not reuse width-1 share_memo inside Fast" {
+  let bd = vm_play("bd")
+  let ref_x = PatternExpr(
+    Reference(@identity.PatternNodeId::from_string("x"), bd, label=Some("x")),
+  )
+  let ref_y = PatternExpr(
+    Reference(@identity.PatternNodeId::from_string("y"), bd, label=Some("y")),
+  )
+  let inner_stack = vm_stack([ref_x, ref_y])
+  let ref_a = PatternExpr(
+    Reference(
+      @identity.PatternNodeId::from_string("a"),
+      inner_stack,
+      label=Some("a"),
+    ),
+  )
+  let fast_a = PatternExpr(
+    Combine(Fast(ref_a, @pattern.TimeScale(@time.Rational::from_int(4)))),
+  )
+  // First branch evaluates `ref_a` at width 1.0 with delegate=true (delegating
+  // to x and y and populating `share_memo[ref_a]`). Second branch evaluates the
+  // same `ref_a` under `Fast(4)` with delegate=false and width 4.0, which must
+  // attribute directly to `a` rather than reusing the cached width-1 entry.
+  let mix = vm_stack([ref_a, fast_a])
+  let shares = mix.cost_shares(Events, 1.0)
+  assert_eq(shares.length(), 3)
+  let mut has_x = false
+  let mut has_y = false
+  let mut a_events = 0.0
+  for item in shares {
+    match item.0 {
+      @pattern.CostCulprit::Reference(_, label=Some("x")) => has_x = true
+      @pattern.CostCulprit::Reference(_, label=Some("y")) => has_y = true
+      @pattern.CostCulprit::Reference(_, label=Some("a")) => a_events = item.1
+      _ => ()
+    }
+  }
+  assert_true(has_x)
+  assert_true(has_y)
+  // Two voices at 4x speed over 1 cycle -> 8 events attributed to `a`.
+  assert_true(a_events >= 8.0)
+}

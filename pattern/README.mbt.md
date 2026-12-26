@@ -49,10 +49,10 @@ streams, situated between text notation and audio-rate scheduling:
 |---|---|---|
 | **Musical Time** | `TimeSpan` (over `@time.Rational`) | `TimeSpan::duration`, `TimeSpan::contains`, `TimeSpan::intersect`, `TimeSpan::shift` |
 | **Clock conversion** | `Placement` | `to_local_time`, `to_parent_time`, `then` |
-| **Core Query & Events** | `Pat[A]`, `Event[A]` | `Pat::pure`, `Pat::silence`, `Pat::from_query`, `Pat::query`, `Event::shift` |
+| **Core Query & Events** | `Pat[A]`, `Event[A]` | `Pat::pure`, `Pat::continuous`, `Pat::silence`, `Pat::from_query`, `Pat::query`, `Event::shift` |
 | **Combinators** | `sequence`, `stack`, `+` | `sequence`, `sequence_weighted`, `stack` |
 | **Time Transforms** | `Pat[A]` methods | `Pat::fast`, `Pat::slow`, `Pat::rev`, `Pat::iter`, `Pat::late`, `Pat::early`, `Pat::loop_cycle`, `Pat::scramble`, `Pat::ply`, `Pat::euclid`, `Pat::degrade_by`, `every`, `Pat::filter_map` |
-| **Control Helpers** | `ControlMap`, helper functions | `control`, `continuous`, `ControlMap::get`, `ControlMap::set`, `ControlMap::merge` |
+| **Control Maps** | `ControlMap` | `ControlMap::single`, `ControlMap::from_iter`, `ControlMap::get`, `ControlMap::set`, `ControlMap::merge` |
 | **Control Traces** | `ControlTrace` | `ControlTrace::placed`, `ControlTrace::value_at`, `ControlTrace::value_before`, `ControlTrace::period` |
 
 A pattern is a query:
@@ -254,10 +254,10 @@ let twice = pat.fast(@pattern.TimeScale(@time.Rational::from_int(2)))
 
 ## Control patterns
 
-Audio-facing helpers produce `Pat[ControlMap]` values:
+Build `Pat[ControlMap]` values from the generic `Pat` constructors and `ControlMap`:
 
-- `control` creates any scalar control.
-- `continuous` passes `SignalTime` to a function producing a control value.
+- `Pat::pure(ControlMap::single(key, value))` creates a discrete scalar control.
+- `Pat::continuous(f, period?)` passes `SignalTime` to a function producing any continuous value (including a `ControlMap`).
 
 The pattern package only carries these values. Which sound an event plays is
 not a control: score events (`@score.ScoreEvent`) carry it beside their
