@@ -280,6 +280,64 @@ fn[A] unary_time_geom(structure : PatternStructure[A]) -> TimeGeom? {
 }
 
 ///|
+/// Upper bound on exact rational time magnitudes produced inside a subtree.
+/// For any incoming query time `n / d` (`|n| <= own`, `d <= own`), every
+/// internal query `n_k / d_k` satisfies `d_k <= den * d` and
+/// `|n_k| <= max(num * |n|, abs * d)`.
+/// Separating numerator scaling (`num`), denominator scaling (`den`), and
+/// loop-reset absolute ceilings (`abs`) keeps `loopCycle` sound without
+/// compounding nested loops or multiplying `slow(k)` denominators into
+/// loop endpoints.
+#valtype
+priv struct TimeMagnitude {
+  num : Double
+  den : Double
+  abs : Double
+}
+
+///|
+fn TimeMagnitude::unit() -> TimeMagnitude {
+  { num: 1.0, den: 1.0, abs: 0.0, }
+}
+
+///|
+fn TimeMagnitude::max(
+  self : TimeMagnitude,
+  other : TimeMagnitude,
+) -> TimeMagnitude {
+  {
+    num: self.num.max(other.num),
+    den: self.den.max(other.den),
+    abs: self.abs.max(other.abs),
+  }
+}
+
+///|
+fn TimeMagnitude::bound(self : TimeMagnitude) -> Double {
+  self.num.max(self.den).max(self.abs)
+}
+
+///|
+fn TimeMagnitude::scale_uniform(
+  self : TimeMagnitude,
+  factor : Double,
+) -> TimeMagnitude {
+  { num: self.num * factor, den: self.den * factor, abs: self.abs * factor, }
+}
+
+///|
+fn TimeMagnitude::compose(
+  self : TimeMagnitude,
+  provider : TimeMagnitude,
+) -> TimeMagnitude {
+  {
+    num: self.num * provider.num,
+    den: self.den * provider.den,
+    abs: (self.abs * provider.num).max(provider.abs * self.den),
+  }
+}
+
+///|
 fn sum_weights(weights : Array[Int32]) -> Double {
   let mut total = 0.0
   for w in weights {
@@ -289,18 +347,49 @@ fn sum_weights(weights : Array[Int32]) -> Double {
 }
 
 ///|
-/// How much one evaluation of `self` on a point time may grow its rational
-/// numerator or denominator.
-fn TimeGeom::magnitude_growth(self : TimeGeom) -> Double {
+fn max_weight_of(weights : Array[Int32]) -> Double {
+  let mut best = 1.0
+  for w in weights {
+    best = best.max(w.to_double())
+  }
+  best
+}
+
+///|
+/// Transform `child`'s rational time-magnitude bound through `self`.
+fn TimeGeom::transform_magnitude(
+  self : TimeGeom,
+  child : TimeMagnitude,
+) -> TimeMagnitude {
   match self {
-    Affine(scale~, origin~) =>
-      scale.numerator.max(scale.denominator).max(origin.denominator).to_double()
-    MirrorCycles => 1.0
-    LoopCycles(span~) => span.end().max(1L).to_double()
-    RotateCycles(count~) => count.to_double()
-    ScrambleSlots(slots~) => slots.to_double()
-    UniformSlots(count~) => count.to_double()
-    WeightedSlots(weights~) => sum_weights(weights)
+    Affine(scale~, origin~) => {
+      let p = scale.numerator.abs().to_double()
+      let q = scale.denominator.to_double()
+      let r = origin.numerator.abs().to_double()
+      let s = origin.denominator.to_double()
+      {
+        num: child.num * p * s,
+        den: child.den * q * s,
+        abs: (child.abs * q * s).max(child.num * p * r),
+      }
+    }
+    MirrorCycles => child
+    LoopCycles(span~) => {
+      let end = span.end().max(1L).to_double()
+      { num: 1.0, den: child.den, abs: child.abs.max(child.num * end), }
+    }
+    RotateCycles(count~) => child.scale_uniform(count.to_double())
+    ScrambleSlots(slots~) => child.scale_uniform(slots.to_double())
+    UniformSlots(count~) => { ..child, num: child.num * count.to_double(), }
+    WeightedSlots(weights~) => {
+      let total = sum_weights(weights)
+      let max_weight = max_weight_of(weights)
+      {
+        num: child.num * total,
+        den: child.den * max_weight,
+        abs: child.abs * max_weight,
+      }
+    }
   }
 }
 
@@ -309,16 +398,16 @@ fn TimeGeom::magnitude_growth(self : TimeGeom) -> Double {
 /// the child's own cycles (ADR-0039).
 fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
   let mut depth = 0
-  let mut magnitude = 1.0
+  let mut child_magnitude = TimeMagnitude::unit()
   let mut has_buses = false
   for child in children {
     depth = depth.max(child.depth)
-    magnitude = magnitude.max(child.magnitude)
+    child_magnitude = child_magnitude.max(child.magnitude)
     if child.has_buses {
       has_buses = true
     }
   }
-  let growth = self.magnitude_growth()
+  let magnitude = self.transform_magnitude(child_magnitude)
   fn pieces(
     items : Array[(NodeCost, Double)],
     per_cycle : Bool,
@@ -336,7 +425,7 @@ fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
         mirror~,
       ),
       depth,
-      magnitude: magnitude * growth,
+      magnitude,
       has_buses,
     }
   }
@@ -347,7 +436,7 @@ fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
         events: child.events.mapped(scale, origin),
         work: child.work.mapped(scale, origin),
         depth,
-        magnitude: magnitude * growth,
+        magnitude,
         has_buses,
       }
     }
@@ -360,7 +449,7 @@ fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
         events: child.events.scrambled(n),
         work: child.work.scrambled(n),
         depth,
-        magnitude: magnitude * growth,
+        magnitude,
         has_buses,
       }
     }
@@ -380,7 +469,7 @@ fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
       pieces(children.map(child => (child, scale)), false, false)
     }
     WeightedSlots(weights~) => {
-      let total = growth
+      let total = sum_weights(weights)
       pieces(
         children.mapi((k, child) => (child, total / weights[k].to_double())),
         false,
@@ -393,7 +482,12 @@ fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
 ///|
 /// What a query costs for a single slot of a sequence or weighted pattern,
 /// without allocating placeholder `NodeCost::silent()` entries for sibling slots.
-fn slot_node_cost(total : Double, scale : Double, child : NodeCost) -> NodeCost {
+fn slot_node_cost(
+  num_factor : Double,
+  den_factor : Double,
+  scale : Double,
+  child : NodeCost,
+) -> NodeCost {
   {
     events: WidthBound::pieces(
       [(child.events, scale)],
@@ -406,7 +500,11 @@ fn slot_node_cost(total : Double, scale : Double, child : NodeCost) -> NodeCost 
       mirror=false,
     ),
     depth: child.depth.max(1),
-    magnitude: child.magnitude.max(1.0) * total,
+    magnitude: {
+      num: child.magnitude.num * num_factor,
+      den: child.magnitude.den * den_factor,
+      abs: child.magnitude.abs * den_factor,
+    },
     has_buses: child.has_buses,
   }
 }
@@ -418,7 +516,7 @@ priv struct NodeCost {
   events : WidthBound
   work : WidthBound
   depth : Int32
-  magnitude : Double
+  magnitude : TimeMagnitude
   has_buses : Bool
 }
 
@@ -429,7 +527,7 @@ fn NodeCost::silent() -> NodeCost {
     events: WidthBound::constant(0.0),
     work: WidthBound::constant(1.0),
     depth: 1,
-    magnitude: 1.0,
+    magnitude: TimeMagnitude::unit(),
     has_buses: false,
   }
 }
@@ -450,7 +548,7 @@ fn NodeCost::pure() -> NodeCost {
     events,
     work: events + WidthBound::constant(1.0),
     depth: 1,
-    magnitude: 1.0,
+    magnitude: TimeMagnitude::unit(),
     has_buses: false,
   }
 }
@@ -466,7 +564,7 @@ fn NodeCost::plied(self : NodeCost, count : @pattern.PlyCount) -> NodeCost {
     events,
     work: self.work + events + WidthBound::constant(1.0),
     depth: self.depth + 1,
-    magnitude: self.magnitude * n,
+    magnitude: self.magnitude.scale_uniform(n),
     has_buses: self.has_buses,
   }
 }
@@ -525,7 +623,7 @@ fn NodeCost::stacked(members : Array[NodeCost]) -> NodeCost {
       events: WidthBound::constant(0.0),
       work: WidthBound::constant(0.0),
       depth: 0,
-      magnitude: 1.0,
+      magnitude: TimeMagnitude::unit(),
       has_buses: false,
     } {
     continue acc + part
@@ -562,7 +660,7 @@ fn NodeCost::merged_control(self : NodeCost, provider : SignalCost) -> NodeCost 
     events: base.events,
     work: base.work + self.events.times(point) + WidthBound::constant(point),
     depth: self.depth.max(provider.depth) + 1,
-    magnitude: self.magnitude * provider.magnitude,
+    magnitude: self.magnitude.compose(provider.magnitude),
     has_buses: true,
   }
 }
@@ -577,7 +675,7 @@ fn NodeCost::merged_at_onset(self : NodeCost, provider : NodeCost) -> NodeCost {
   {
     ..merged,
     work: merged.work + requery.times(self.events.anywhere),
-    magnitude: self.magnitude * provider.magnitude,
+    magnitude: self.magnitude.compose(provider.magnitude),
     has_buses: self.has_buses,
   }
 }
@@ -624,7 +722,7 @@ fn NodeCost::metric_value(
     Events => self.events.at(width, from_cycle_start)
     Work => self.work.at(width, from_cycle_start)
     Depth => self.depth.to_double()
-    Magnitude => self.magnitude
+    Magnitude => self.magnitude.bound()
   }
 }
 
@@ -673,7 +771,7 @@ fn NodeCost::weighted(
 ///|
 fn NodeCost::slot_of_sequence(count : Int32, child : NodeCost) -> NodeCost {
   let n = count.to_double()
-  slot_node_cost(n, n, child).layers(2)
+  slot_node_cost(n, 1.0, n, child).layers(2)
 }
 
 ///|
@@ -683,7 +781,8 @@ fn NodeCost::slot_of_weighted(
   child : NodeCost,
 ) -> NodeCost {
   let total = sum_weights(weights)
-  slot_node_cost(total, total / weights[index].to_double(), child).layers(2)
+  let weight = weights[index].to_double()
+  slot_node_cost(total, weight, total / weight, child).layers(2)
 }
 
 ///|
@@ -698,7 +797,7 @@ fn NodeCost::to_query_cost(
     events: cost.events.at(width, from_cycle_start),
     work: cost.work.at(width, from_cycle_start),
     depth: cost.depth,
-    magnitude: cost.magnitude,
+    magnitude: cost.magnitude.bound(),
   }
 }
 
@@ -709,12 +808,12 @@ fn NodeCost::to_query_cost(
 priv struct SignalCost {
   work : Double
   depth : Int32
-  magnitude : Double
+  magnitude : TimeMagnitude
 }
 
 ///|
 fn SignalCost::leaf() -> SignalCost {
-  { work: 1.0, depth: 1, magnitude: 1.0, }
+  { work: 1.0, depth: 1, magnitude: TimeMagnitude::unit(), }
 }
 
 ///|
@@ -727,7 +826,7 @@ fn SignalCost::map_time(self : SignalCost, geom : TimeGeom) -> SignalCost {
   {
     work: self.work + 1.0,
     depth: self.depth + 1,
-    magnitude: self.magnitude * geom.magnitude_growth(),
+    magnitude: geom.transform_magnitude(self.magnitude),
   }
 }
 
@@ -746,7 +845,7 @@ fn SignalCost::slots(
 ) -> SignalCost {
   let mut work = 0.0
   let mut depth = 0
-  let mut magnitude = 1.0
+  let mut magnitude = TimeMagnitude::unit()
   for part in children {
     work = work.max(part.work)
     depth = depth.max(part.depth)
@@ -755,7 +854,7 @@ fn SignalCost::slots(
   {
     work: work + 1.0,
     depth: depth + 1,
-    magnitude: magnitude * geom.magnitude_growth(),
+    magnitude: geom.transform_magnitude(magnitude),
   }
 }
 
@@ -781,7 +880,7 @@ fn SignalCost::every(self : SignalCost, other : SignalCost) -> SignalCost {
 fn SignalCost::stacked(children : Array[SignalCost]) -> SignalCost {
   let mut work = 1.0
   let mut depth = 0
-  let mut magnitude = 1.0
+  let mut magnitude = TimeMagnitude::unit()
   for part in children {
     work += part.work
     depth = depth.max(part.depth)

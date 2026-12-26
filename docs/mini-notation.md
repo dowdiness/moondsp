@@ -248,8 +248,8 @@ note("C2").slow(4).lpf(saw.range(200, 4000).slow(4)).pan(sine.slow(2))
 ```
 
 `note(...)` accepts names such as `C4`, `F#3`, `Bb`, and `C-1` (MIDI 0 through
-`G9` = MIDI 127; octaves are `-1` or one digit `0`–`9`, optionally
-zero-prefixed, defaulting to `4`). Note names whose MIDI pitch leaves 0–127,
+`G9` = MIDI 127; octaves are `-1` or one digit `0`–`9`, defaulting to `4`, with
+no zero-prefixed octaves such as `C04` or `C07`). Note names whose MIDI pitch leaves 0–127,
 such as `C10`, `C-2`, or `B#9`, are parse errors. `chord(...)` supports three first-class chord representations that can be mixed
 freely in the same pattern:
 
@@ -265,14 +265,14 @@ freely in the same pattern:
 Named-pitch and numeric brace atoms representing the same pitches emit identical
 MIDI notes and exact rational event spans, without inferring a harmonic root.
 Braces must contain one or more unique pitches from MIDI 0 through 127 in
-strictly ascending order with no spaces, and entries within a single brace atom
-must be all note names or all integers (mixing `{48,Eb3}` or omitting octaves
-like `{C,E,G}` is a parse error; the parser never sorts or repairs sets). An
+strictly ascending order with no spaces, and entries may freely mix explicit
+note names and MIDI integers (`{48,Eb3,G3}`), while omitting octaves like
+`{C,E,G}` is a parse error (the parser never sorts or repairs sets). An
 explicit set is one chord atom, so weights, repeats, Euclidean rhythms, `/n`
 stretches, and grouping apply to all its voices together.
 
 Named chords use compact, unparenthesized, colon-free syntax:
-`<root><accidental?><quality?><modifier*><octave?></bass?>`.
+`<root><accidental?><quality?><modifier*></bass?>`.
 
 - **Base qualities**: plain triad (`C`), `m` (`min`), `dim`, `aug` (`+`),
   `sus2`, `sus4`, `6`, `m6`, `7`, `maj7` (`M7`), `m7` (`min7`), `mMaj7`
