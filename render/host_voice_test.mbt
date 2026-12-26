@@ -56,7 +56,7 @@ fn audio_max_diff(a : @render.Audio, b : @render.Audio) -> Float raise {
 }
 
 ///|
-test "#648 check 1: replace pluck with 2-partial struck voice preserves onsets and changes timbre" {
+test "#648 check 1: own pluck with 2-partial struck voice preserves onsets and changes timbre" {
   let score =
     #|bpm(96);
     #|let lead = note("A5 F5 C5 ~").s("pluck").gain(0.22);
@@ -64,7 +64,7 @@ test "#648 check 1: replace pluck with 2-partial struck voice preserves onsets a
     #|lead + bed
 
   let base = @sounds.standard()
-  let replaced = base.replace_instrument(@sound.pluck, struck_stone_patch())
+  let replaced = base.add_instrument("pluck", struck_stone_patch())
 
   let p1 = @render.player(sounds=base)
   let onsets1 : Array[(Int64, String)] = []
@@ -474,21 +474,6 @@ test "param is for the sounds that declare the control, and one of them must" {
 }
 
 ///|
-test "a score read before a patch was replaced still plays" {
-  let sounds = @sounds.standard()
-  let noisy = @player.VoicePatch::build(voices=1, b => {
-    b.noise().shaped_by(b.adsr(gate=b.gate(Gate)), level=0.5)
-  })
-  let replaced = sounds.replace_instrument(@sound.bass, noisy)
-  assert_eq(replaced.catalog().find("bass"), Some(@sound.bass))
-  for
-    score in [@mini.parse("note(\"c2\").s(\"bass\")"), @score.play(@sound.bass)] {
-    let play = sounds => @render.audio(score, length=Cycles(1), sounds~)
-    assert_true(audio_max_diff(play(sounds), play(replaced)) > 0.01)
-  }
-}
-
-///|
 test "a description can change without touching scores or patches" {
   let plain = @sounds.standard().add_instrument("tick", tick_patch())
   let described = @sounds.standard().add_instrument(
@@ -497,7 +482,6 @@ test "a description can change without touching scores or patches" {
     description="a tick",
   )
   let tick = plain.catalog().find("tick").unwrap()
-  ignore(described.replace_instrument(tick, tick_patch()))
   let play = sounds => {
     @render.audio(@score.play(tick), length=Cycles(1), sounds~)
   }
@@ -512,9 +496,9 @@ test "a description can change without touching scores or patches" {
 }
 
 ///|
-test "a sample has no patch to replace" {
+test "a sample has no patch" {
   let ping = @sound.Catalog::standard().find("ping").unwrap()
-  let result = Ok(@sounds.standard().replace_instrument(ping, tick_patch())) catch {
+  let result = Ok(@sounds.standard().instrument(ping)) catch {
     error => Err(error)
   }
   guard result is Err(@player.SoundsError::UnknownInstrument(sound)) else {

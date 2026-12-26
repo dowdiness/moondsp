@@ -489,7 +489,7 @@ test "#650 check 7: stack().param() distributes across different local param ind
 }
 
 ///|
-test "#650 check 8: follow_control continuous signal, replace_instrument, UnboundControl, EventOutOfRange" {
+test "#650 check 8: follow_control continuous signal, own triangle, UnboundControl, EventOutOfRange" {
   // 1. VoiceFollow continuously modulates a sounding voice via Mini signal.
   let bowed_patch = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
     let pressure = inst.follow("pressure", default=0.5)
@@ -530,9 +530,9 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
   assert_true(audio_peak(audio_sweep) > 0.05)
   assert_true(audio_max_diff(audio_const, audio_sweep) > 0.05)
 
-  // 2. Sounds::replace_instrument preserves the replacement patch's controls.
-  let replaced_sounds = @sounds.standard().replace_instrument(
-    @sound.triangle,
+  // 2. An instrument with a built-in name brings its own controls.
+  let replaced_sounds = @sounds.standard().add_instrument(
+    "triangle",
     struck_plate_patch(),
   )
   let replaced_player = @render.player(sounds=replaced_sounds)
@@ -768,21 +768,17 @@ test "naming a stack keeps the events that drop after a param" {
 }
 
 ///|
-test "a replaced instrument keeps its controls to itself" {
-  let sounds = two_tones()
-  guard sounds.catalog().find("second") is Some(second) else {
-    fail("second is registered")
-  }
-  let replaced = sounds.replace_instrument(
-    second,
+test "an instrument with a built-in name keeps its controls to itself" {
+  let replaced = two_tones().add_instrument(
+    "pluck",
     declared_tone_patch("force", "edge"),
   )
   assert_same_audio(
-    replaced, "note(\"C4\").s(\"first\").param(\"level\", 0.9).s(\"second\")", "note(\"C4\").s(\"second\")",
+    replaced, "note(\"C4\").s(\"first\").param(\"level\", 0.9).s(\"pluck\")", "note(\"C4\").s(\"pluck\")",
   )
-  let plain = play_text(replaced, "note(\"C4\").s(\"second\")")
+  let plain = play_text(replaced, "note(\"C4\").s(\"pluck\")")
   let forced = play_text(
-    replaced, "note(\"C4\").s(\"second\").param(\"force\", 0.9)",
+    replaced, "note(\"C4\").s(\"pluck\").param(\"force\", 0.9)",
   )
   assert_true(audio_max_diff(plain, forced) > 0.01)
 }
@@ -819,8 +815,8 @@ test "a param reaches only instruments that can play where it is written" {
 
 ///|
 test "a param reaches the default instrument where .s leaves it" {
-  let sounds = two_tones().replace_instrument(
-    @sound.default_sound,
+  let sounds = two_tones().add_instrument(
+    "triangle",
     declared_tone_patch("level", "cutoff"),
   )
   assert_same_audio(

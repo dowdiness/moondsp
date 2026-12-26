@@ -495,7 +495,7 @@ pub suberror SoundsError {
   InvalidSamplerVoice(VoicePatchError)
   /// Registering a host instrument name failed validation.
   InvalidInstrumentName(@sound.SoundNameError)
-  /// Replacing an instrument that does not belong to this sound bank.
+  /// The sound is not an instrument of this sound bank.
   UnknownInstrument(@sound.Sound)
 }
 
@@ -559,39 +559,16 @@ pub fn Sounds::Sounds(
 }
 
 ///|
-fn Sounds::slot(
-  self : Sounds,
-  instrument : @sound.Sound,
-) -> Int32 raise SoundsError {
-  guard instrument.kind is Instrument && self.catalog.contains(instrument) else {
-    raise UnknownInstrument(instrument)
-  }
-  instrument.slot
-}
-
-///|
 /// The patch that plays `instrument`. Raises `UnknownInstrument` for a sound
 /// that is not an instrument of this bank.
 pub fn Sounds::instrument(
   self : Sounds,
   instrument : @sound.Sound,
 ) -> VoicePatch raise SoundsError {
-  self.voices[self.slot(instrument)]
-}
-
-///|
-/// Play `instrument` with another patch. A pattern that names it stays valid,
-/// unless it sets a control that `patch` does not declare the same. Text has to
-/// be read again with the new `catalog()` if the declared controls changed.
-/// Raises `UnknownInstrument` for a sound that is not an instrument of this bank.
-pub fn Sounds::replace_instrument(
-  self : Sounds,
-  instrument : @sound.Sound,
-  patch : VoicePatch,
-) -> Sounds raise SoundsError {
-  let voices = self.voices.iter().to_array()
-  voices[self.slot(instrument)] = patch
-  Sounds::of(self.catalog, voices, self.sampler)
+  guard self.catalog.instrument(instrument) is Some(_) else {
+    raise UnknownInstrument(instrument)
+  }
+  self.voices[instrument.slot]
 }
 
 ///|
@@ -701,16 +678,11 @@ fn scheduler_with_sounds(
   ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]],
 ) raise SetupError {
   let { sampler, instruments, } = sounds.voices(ctx)
-  let kick = match sounds.catalog.find(@sound.kick.name()) {
-    Some(sound) if sound.kind is Instrument => sound
-    _ => @sound.kick
-  }
   let scheduler = @scheduler.PatternScheduler::PatternScheduler(
     @port.key,
     tempo=default_tempo,
     ctx~,
     pools=[sampler] + instruments,
-    duck_trigger=1 + kick.code(),
   ) catch {
     error => raise Scheduler(error)
   }

@@ -162,20 +162,27 @@ pub fn Catalog::sounds(self : Catalog) -> Iter[Sound] {
 }
 
 ///|
+/// The added sound called `name`.
+fn Catalog::added(self : Catalog, name : StringView) -> Sound? {
+  self
+  .all()
+  .find_first(sound => !sound.is_built_in() && matches(sound.codes, name))
+}
+
+///|
 /// The sound that a score means by `name`.
 pub fn Catalog::find(self : Catalog, name : StringView) -> Sound? {
-  let named = self.all().filter(sound => matches(sound.codes, name)).collect()
-  match named.iter().find_first(sound => !sound.is_built_in()) {
-    Some(added) => Some(added)
-    None => named.get(0)
+  match self.added(name) {
+    Some(sound) => Some(sound)
+    None => self.all().find_first(sound => matches(sound.codes, name))
   }
 }
 
 ///|
-/// What a note of a text plays without `.s`: the sound called like the
-/// built-in one.
+/// What a note of a text plays without `.s`: the built-in one, or the added
+/// sound with its name.
 pub fn Catalog::default_sound(self : Catalog) -> Sound {
-  self.find(default_sound.name()).unwrap_or(default_sound)
+  self.added(default_sound.name()).unwrap_or(default_sound)
 }
 
 ///|
@@ -259,7 +266,7 @@ fn Catalog::check_new_name(
   guard is_valid_identifier(name) else {
     raise InvalidIdentifier(name.to_owned())
   }
-  if self.find(name) is Some(sound) && !sound.is_built_in() {
+  if self.added(name) is Some(_) {
     raise DuplicateName(name.to_owned())
   }
 }
