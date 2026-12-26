@@ -52,16 +52,15 @@ test "a score may have any number of layers" {
     .join("")
   let sections = indices.map(i => "section(\"s\{i}\",1/16,v\{i})").join(",")
   let parts = indices.map(i => "part(\"p\{i}\",\"s\{i}\")").join(",")
-  let render = rendered(
+  let (render, wholes) = rendered_with_wholes(
     "\{lets}song(bpm(480),\{sections},\{parts})",
-    layers=true,
   )
   assert_eq(render.layers.length(), count)
   let unit = render.layers[0].level.unwrap().peak / 0.1
   assert_true(unit > 0.01)
   for i, layer in render.layers {
     assert_eq(layer.name, "v\{i}")
-    assert_eq(layer.level.unwrap().onsets, 1)
+    assert_eq(wholes[i].onsets, 1)
     assert_eq(layer.sections[i].unwrap().onsets, 1)
     let gain = (i + 10).to_double() / 100.0
     assert_true(
@@ -113,6 +112,26 @@ test "a note is heard for as long as it sounds, past the part that started it" {
   assert_true(swell.sections[0].unwrap().peak < audible)
   assert_true(wholes[0].peak > audible)
   assert_eq(silent_warnings(render), [])
+}
+
+///|
+test "a layer's level joins the parts that use it" {
+  // At 480 bpm a cycle is 24000 frames.
+  let render = rendered(
+    (
+      #|let hit = s("bd");
+      #|song(bpm(480), section("quiet", 1, hit.gain(0)), section("rest", 2, silence()),
+      #|  section("loud", 1, hit),
+      #|  part("p", "quiet"), part("q", "rest"), part("r", "loud"))
+    ),
+    layers=true,
+  )
+  let level = render.layers[0].level.unwrap()
+  assert_eq((level.frames, level.onsets), (48000, 2))
+  let loud = render.layers[0].sections[2].unwrap()
+  // The part without the layer counts neither as time nor as silence.
+  assert_eq(level.leading_silence, 24000 + loud.leading_silence)
+  assert_eq(level.peak, loud.peak)
 }
 
 ///|

@@ -264,7 +264,8 @@ fn LayerMeter::measure(
 }
 
 ///|
-/// The layer in `windows`, which start and end at cuts, one after the other.
+/// The layer in the time that `windows` cover, without the gaps between them.
+/// They start and end at cuts.
 fn Meter::level(
   self : Meter,
   layer : LayerMeter,
