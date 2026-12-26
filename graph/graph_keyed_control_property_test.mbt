@@ -181,7 +181,13 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
       }
       for target in of_key {
         let converted = target.unit.convert(value) * target.scale
-        if !in_domain(target.param, converted, false, case_max_delay(case)) {
+        if !in_domain(
+            case.kind,
+            target.param,
+            converted,
+            false,
+            case_max_delay(case),
+          ) {
           expected = Some(
             InvalidParamValue(
               key~,

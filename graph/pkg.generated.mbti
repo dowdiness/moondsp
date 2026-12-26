@@ -166,6 +166,7 @@ pub fn[K] PatchBuilder::oscillator(Self[K], &FreqInput, waveform~ : @dsp.Wavefor
 pub fn[K] PatchBuilder::param(Self[K], K, default~ : Double, unit? : ControlUnit, scale? : Double) -> Signal[K]
 pub fn[K] PatchBuilder::sample_player(Self[K], number? : &SettingInput, pitch? : &SettingInput, speed? : &SettingInput, begin? : &SettingInput, end? : &SettingInput, loop_samples? : &SettingInput) -> StereoSignal[K]
 pub fn[K] PatchBuilder::saw(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::shape(Self[K], gate? : GateSignal[K], attack? : &SettingInput, hold? : &SettingInput, decay? : &SettingInput, sustain? : &SettingInput, release? : &SettingInput, ends_with_note? : Bool) -> Signal[K]
 pub fn[K] PatchBuilder::sine(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::square(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::stereo_input(Self[K]) -> StereoSignal[K]

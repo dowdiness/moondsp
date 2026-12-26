@@ -7,6 +7,7 @@ pub(all) enum NodeKind {
   Noise
   Adsr
   Decay
+  Shape
   Filter
   Delay
   Gain
@@ -56,6 +57,7 @@ pub(all) enum NodeParam {
   Feedback
   DelayTime
   Attack
+  Hold
   Decay
   Sustain
   Release

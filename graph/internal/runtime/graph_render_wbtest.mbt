@@ -67,6 +67,7 @@ fn RenderGen::param_value(
       }
     PanPosition => self.pan_position()
     NonNegative | StageTime => self.stage_time()
+    ShapeTime => self.shape_time()
     UnitInterval => self.between(0.0, 1.0)
     Positive => if self.next(6) == 0 { 3.4e38 } else { self.between(0.1, 4.0) }
     QFactor =>
@@ -103,9 +104,19 @@ fn RenderGen::waveform(self : RenderGen) -> @dsp.Waveform {
 }
 
 ///|
+/// One in four goes on for ever.
+fn RenderGen::shape_time(self : RenderGen) -> Double {
+  if self.next(4) == 0 {
+    @dsp.FOREVER
+  } else {
+    self.stage_time()
+  }
+}
+
+///|
 /// A node reading no input.
 fn RenderGen::source(self : RenderGen) -> DspNode[Int32] {
-  match self.next(5) {
+  match self.next(6) {
     0 => DspNode::constant(self.level())
     1 =>
       DspNode::Param(
@@ -123,6 +134,15 @@ fn RenderGen::source(self : RenderGen) -> DspNode[Int32] {
         speed=self.between(-2.0, 2.0),
         begin=self.between(0.0, 0.5),
         end=self.between(0.5, 1.0),
+      )
+    4 =>
+      Shape(
+        attack=self.stage_time(),
+        hold=self.shape_time(),
+        decay=self.shape_time(),
+        sustain=self.between(0.0, 1.0),
+        release=self.shape_time(),
+        ends_with_note=self.next(2) == 0,
       )
     _ =>
       DspNode::adsr(
@@ -335,7 +355,7 @@ fn RenderGen::retune_and_gate(
     }
   }
   for position, node in nodes {
-    if node is Adsr(_) && self.next(2) == 0 {
+    if node is (Adsr(_) | Shape(_)) && self.next(2) == 0 {
       let open = self.next(2) == 0
       for graph in graphs {
         graph.gate(position, open)
@@ -608,7 +628,7 @@ fn renders_alike(
   context : DspContext,
 ) -> Bool {
   for position, node in nodes {
-    if node is Adsr(_) {
+    if node is (Adsr(_) | Shape(_)) {
       x.gate(position, true)
       y.gate(position, true)
     }

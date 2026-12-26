@@ -180,6 +180,7 @@ fn CompiledNode::run(
     }
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
     Decay(decay~) => decay_run(decay, lanes[out], from, until)
+    Shape(shape~) => shape_run(shape, lanes[out], from, until)
     Filter(input~, cutoff~, sample_rate~, mode~, filters~, ..) as node => {
       let next = node.history.observe(active[input])
       if node.history is Shared && next is Independent {
@@ -424,6 +425,18 @@ fn decay_run(
 ) -> Unit {
   for i in from..<until {
     output.set(i, decay.tick())
+  }
+}
+
+///|
+fn shape_run(
+  shape : @dsp.Shape,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    output.set(i, shape.tick())
   }
 }
 
