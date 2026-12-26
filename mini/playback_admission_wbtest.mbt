@@ -973,3 +973,21 @@ test "loopCycle admission separates denominator scaling and nested loop resets f
     assert_eq(detail.budget, TimePrecision)
   }
 }
+
+///|
+test "refusing 24 distinct every(2, fast(p)) factors with a non-zero window stays fast" {
+  let primes : ReadOnlyArray[Int32] = [
+    2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73,
+    79, 83, 89,
+  ]
+  let buf = StringBuilder()
+  buf.write_string("let x = s(\"bd\"); x")
+  for p in primes {
+    buf.write_string(".every(2, fast(\{p}))")
+  }
+  let window = @pattern.QueryWindow::from_span(@time.Rational(2L, 45L)).unwrap()
+  guard Draft(buf.to_string()).check_playback_within(window) is Err(diagnostic) &&
+    diagnostic.problem() is OverLimit(Budget(_)) else {
+    fail("expected Budget refusal for 24 distinct every(2, fast(p)) factors")
+  }
+}

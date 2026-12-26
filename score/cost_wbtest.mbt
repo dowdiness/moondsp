@@ -153,7 +153,7 @@ test "cost_shares distinguishes base and changed branches in Every and Jux" {
 }
 
 ///|
-test "cost_shares does not reuse width-1 share_memo inside Fast" {
+test "cost_shares does not reuse delegated share_memo inside Fast" {
   let bd = vm_play("bd")
   let ref_x = PatternExpr(
     Reference(@identity.PatternNodeId::from_string("x"), bd, label=Some("x")),
@@ -172,10 +172,10 @@ test "cost_shares does not reuse width-1 share_memo inside Fast" {
   let fast_a = PatternExpr(
     Combine(Fast(ref_a, @pattern.TimeScale(@time.Rational::from_int(4)))),
   )
-  // First branch evaluates `ref_a` at width 1.0 with delegate=true (delegating
-  // to x and y and populating `share_memo[ref_a]`). Second branch evaluates the
-  // same `ref_a` under `Fast(4)` with delegate=false and width 4.0, which must
-  // attribute directly to `a` rather than reusing the cached width-1 entry.
+  // First branch evaluates `ref_a` with delegate=true (delegating to x and y).
+  // Second branch evaluates the same `ref_a` under `Fast(4)` with
+  // delegate=false, which must attribute directly to `a` rather than reusing
+  // the cached delegate=true entry.
   let mix = vm_stack([ref_a, fast_a])
   let shares = mix.cost_shares(Events, 1.0)
   assert_eq(shares.length(), 3)
@@ -197,7 +197,7 @@ test "cost_shares does not reuse width-1 share_memo inside Fast" {
 }
 
 ///|
-test "cost_shares walks a shared pattern once for each width, also inside Fast" {
+test "cost_shares walks a shared pattern once per delegate mode, also inside Fast" {
   let mut expr = PatternExpr(
     Reference(
       @identity.PatternNodeId::from_string("shared"),
@@ -220,4 +220,44 @@ test "cost_shares walks a shared pattern once for each width, also inside Fast" 
   let shares = expr.cost_shares(Work, 0.125)
   assert_eq(shares.length(), 1)
   assert_true(shares[0].0 is Reference(_, label=Some("shared")))
+}
+
+///|
+test "cost_shares handles 24 distinct Fast factors inside Every in linear time" {
+  let primes : ReadOnlyArray[Int64] = [
+    2L, 3L, 5L, 7L, 11L, 13L, 17L, 19L, 23L, 29L, 31L, 37L, 41L, 43L, 47L, 53L, 59L,
+    61L, 67L, 71L, 73L, 79L, 83L, 89L,
+  ]
+  let mut expr = PatternExpr(
+    Reference(
+      @identity.PatternNodeId::from_string("shared_primes"),
+      vm_play("bd"),
+      label=Some("shared_primes"),
+    ),
+  )
+  for p in primes {
+    expr = PatternExpr(
+      Combine(
+        Every(
+          expr,
+          PatternExpr(Combine(Fast(expr, vm_ts(p, 1L)))),
+          @time.CycleCount(2),
+        ),
+      ),
+    )
+  }
+  let width = 2.0 / 45.0
+  let shares = expr.cost_shares(Work, width)
+  assert_eq(shares.length(), 1)
+  assert_true(shares[0].0 is Reference(_, label=Some("shared_primes")))
+}
+
+///|
+test "cost_shares avoids quadratic expansion on shared Stack inside Sequence" {
+  let n = 512
+  let x = vm_play("bd")
+  let layer = PatternExpr(Combine(Stack(ReadOnlyArray::makei(n, _ => x))))
+  let expr = PatternExpr(Combine(Sequence(ReadOnlyArray::makei(n, _ => layer))))
+  let shares = expr.cost_shares(Events, 2.0 / 45.0)
+  assert_eq(shares.length(), n)
 }

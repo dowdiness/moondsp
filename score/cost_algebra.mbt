@@ -769,20 +769,12 @@ fn NodeCost::weighted(
 }
 
 ///|
-fn NodeCost::slot_of_sequence(count : Int32, child : NodeCost) -> NodeCost {
-  let n = count.to_double()
-  slot_node_cost(n, 1.0, n, child).layers(2)
-}
-
-///|
-fn NodeCost::slot_of_weighted(
-  weights : Array[Int32],
-  index : Int32,
+fn NodeCost::slot(
+  total_weight : Double,
+  weight : Double,
   child : NodeCost,
 ) -> NodeCost {
-  let total = sum_weights(weights)
-  let weight = weights[index].to_double()
-  slot_node_cost(total, weight, total / weight, child).layers(2)
+  slot_node_cost(total_weight, weight, total_weight / weight, child).layers(2)
 }
 
 ///|
