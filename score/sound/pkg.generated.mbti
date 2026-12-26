@@ -182,6 +182,7 @@ pub struct Sound {
 }
 pub fn Sound::code(Self) -> Int32
 pub fn Sound::name(Self) -> String
+pub fn Sound::triggers_duck(Self) -> Bool
 
 // Type aliases
 

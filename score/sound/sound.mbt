@@ -190,6 +190,14 @@ pub fn Sound::name(self : Sound) -> String {
 }
 
 ///|
+/// Whether its onsets turn down the notes with `.duck`: any sound called `bd`
+/// does, an instrument or a sample. Allocates nothing.
+#internal(score_compilation)
+pub fn Sound::triggers_duck(self : Sound) -> Bool {
+  self.codes == kick.codes
+}
+
+///|
 /// One number for any sound of a catalog: an instrument's slot, or `-1 - slot`
 /// for a sample. `Catalog::sound_at` reads it back.
 #internal(score_compilation)

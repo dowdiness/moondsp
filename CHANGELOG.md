@@ -53,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refused.
 - `Catalog::sounds` gives only the sounds that a score can name, and
   `Catalog::names` tells whether it can name one.
+- `.duck` listens to any sound called `bd`, also a sample of your own.
+- **Breaking:** removed `Sounds::replace_instrument`. `Sounds::add_instrument` with
+  the name of a built-in instrument takes its place in every score that is read
+  with the new catalog. `PatternScheduler` no longer takes `duck_trigger`, and
+  `SetupError::InvalidDuckTrigger` is gone.
 - **Breaking:** the vocabulary of Mini has `source` in place of `waveform`, and
   marks a recording of the project as `local`.
 - Added `@instrument.read_instruments(text)` for instruments without a score.

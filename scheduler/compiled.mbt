@@ -25,6 +25,8 @@ fn pool_default(
 ///|
 priv struct CompiledPlayback {
   keys : FixedArray[FixedArray[@control.Control]]
+  /// `keys` without `Duck`, for the notes that turn the others down.
+  trigger_keys : FixedArray[FixedArray[@control.Control]]
   pool_params : FixedArray[FixedArray[@control.Control]]
   pool_defaults : FixedArray[PoolDefaults]
   session : @session.Session
@@ -51,6 +53,10 @@ fn CompiledPlayback::CompiledPlayback(
       pools[i].control(k) is Some(_) => k
     ]
     FixedArray::from_array(selected[:])
+  })
+  let trigger_keys = keys.map(keys => {
+    let others = [ for k in keys if !(k is Duck) => k ]
+    FixedArray::from_array(others[:])
   })
   let mut max_params = 0
   let pool_params = FixedArray::makei(pools.length(), i => {
@@ -94,6 +100,7 @@ fn CompiledPlayback::CompiledPlayback(
   let session = @session.create(clock, frames, pool_profiles)
   {
     keys,
+    trigger_keys,
     session,
     pool_params,
     pool_defaults,
