@@ -71,12 +71,11 @@ fn CostShares::merge(entries : Array[(CostCulprit, NodeCost)]) -> CostShares {
 }
 
 ///|
-fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
+fn CostShares::merge_max(
+  entries : Array[(CostCulprit, NodeCost)],
+) -> CostShares {
   let merged : Map[CostCulprit, NodeCost] = Map([])
-  for (culprit, cost) in self.entries {
-    merged[culprit] = cost
-  }
-  for (culprit, cost) in other.entries {
+  for (culprit, cost) in entries {
     merged.update(culprit, prev => {
       match prev {
         Some(existing) => Some(existing | cost)
@@ -91,6 +90,15 @@ fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
       ],
     ),
   }
+}
+
+///|
+fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
+  let combined : Array[(CostCulprit, NodeCost)] = [
+    ..self.entries,
+    ..other.entries,
+  ]
+  CostShares::merge_max(combined)
 }
 
 ///|
