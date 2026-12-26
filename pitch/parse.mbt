@@ -103,7 +103,7 @@ fn parse_scientific_pitch(
     }
     explicit
   }
-  guard octave >= -1 && octave <= 10 else { return None }
+  guard octave >= -1 && octave <= 9 else { return None }
   let midi_number = (octave + 1) * 12 + letter_semitone + accidental_offset
   try MidiNote(midi_number) catch {
     _ => None

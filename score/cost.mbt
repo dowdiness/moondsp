@@ -454,11 +454,9 @@ pub fn PatternExpr::cost_shares(
                 memo
                 .get(children[i])
                 .map(cost => {
-                  NodeCost::slot_of_sequence(
-                    count,
-                    i,
-                    cost.shifted_if(shifts[i]),
-                  ).metric_value(metric, w, from_cycle_start)
+                  NodeCost::slot_of_sequence(count, cost.shifted_if(shifts[i])).metric_value(
+                    metric, w, from_cycle_start,
+                  )
                 })
               }) {
               Some(idx) => {
@@ -556,11 +554,7 @@ pub fn PatternExpr::cost_shares(
               Combine(Sequence(children)) => {
                 let count = children.length()
                 shares.map_costs(cost => {
-                  NodeCost::slot_of_sequence(
-                    count,
-                    index,
-                    cost.shifted_if(shift),
-                  )
+                  NodeCost::slot_of_sequence(count, cost.shifted_if(shift))
                 })
               }
               Combine(Weighted(slots)) => {

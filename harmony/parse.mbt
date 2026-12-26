@@ -3,8 +3,7 @@
 ///
 /// Supports standard chord symbols (`C`, `Dm`, `Cm9`, `Abmaj7#11`, `G7b9#5`,
 /// `Cm6add9`, `Cmaj7no5`, `Fmaj7/C`, `Cø7`, etc.) using `#` and `b` accidentals
-/// exclusively. Mini-notation dialect rules (brace voicings `{...}` and
-/// embedded trailing octaves such as `Cm93/G`) live in `mini/`.
+/// exclusively. Mini-notation brace voicings (`{...}`) live in `mini/`.
 
 ///|
 /// Why a chord symbol could not be parsed or validated.

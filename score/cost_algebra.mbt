@@ -403,24 +403,9 @@ fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
 }
 
 ///|
-/// What a query costs for a single slot `index` of a `Slots` geometry, without
-/// allocating placeholder `NodeCost::silent()` entries for sibling slots.
-fn TimeGeom::slot_cost(
-  self : TimeGeom,
-  index : Int32,
-  child : NodeCost,
-) -> NodeCost {
-  let (total, scale) = match self {
-    UniformSlots(count~) => {
-      let n = count.to_double()
-      (n, n)
-    }
-    WeightedSlots(weights~) => {
-      let total = sum_weights(weights)
-      (total, total / weights[index].to_double())
-    }
-    _ => return self.cost([child])
-  }
+/// What a query costs for a single slot of a sequence or weighted pattern,
+/// without allocating placeholder `NodeCost::silent()` entries for sibling slots.
+fn slot_node_cost(total : Double, scale : Double, child : NodeCost) -> NodeCost {
   {
     events: WidthBound::pieces(
       [(child.events, scale)],
@@ -698,12 +683,9 @@ fn NodeCost::weighted(
 }
 
 ///|
-fn NodeCost::slot_of_sequence(
-  count : Int32,
-  index : Int32,
-  child : NodeCost,
-) -> NodeCost {
-  UniformSlots(count~).slot_cost(index, child).layers(2)
+fn NodeCost::slot_of_sequence(count : Int32, child : NodeCost) -> NodeCost {
+  let n = count.to_double()
+  slot_node_cost(n, n, child).layers(2)
 }
 
 ///|
@@ -712,7 +694,8 @@ fn NodeCost::slot_of_weighted(
   index : Int32,
   child : NodeCost,
 ) -> NodeCost {
-  WeightedSlots(weights~).slot_cost(index, child).layers(2)
+  let total = sum_weights(weights)
+  slot_node_cost(total, total / weights[index].to_double(), child).layers(2)
 }
 
 ///|
