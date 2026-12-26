@@ -24,29 +24,53 @@ fn CompiledPlayback::collect(
   onset.part_index = @read.occurrence(q)
   onset.repetition = @read.part_repetition(q)
   onset.count = @read.copy_bindings(q, i, onset.bindings)
-  for j, key in controls {
-    row.values[j] = @read.control(q, i, self.bus, key)
-  }
   onset.sound = self.catalog.sound_at(@read.sound(q, i))
   onset.pitch = @read.pitch(q, i)
-  row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
   let slot = onset.sound.slot
-  match onset.sound.kind {
-    Instrument => row.pool = 1 + slot
+  let instrument_slot = match onset.sound.kind {
+    Instrument => {
+      row.pool = 1 + slot
+      slot
+    }
     Sample => {
       row.pool = 0
-      row.values[control_index(SampleNumber)] = @control.ControlValue(
-        slot.to_double(),
-      )
+      -1
     }
+  }
+  let absent = @control.ControlValue::absent()
+  for j in 0..<controls.length() {
+    row.values[j] = absent
   }
   let params = self.pool_params[row.pool]
   row.param_count = params.length()
   for p_idx in 0..<params.length() {
-    let key = params[p_idx]
-    row.param_keys[p_idx] = key
-    row.param_values[p_idx] = @read.control(q, i, self.bus, key)
+    row.param_keys[p_idx] = params[p_idx]
+    row.param_values[p_idx] = absent
     row.param_signals[p_idx] = None
+  }
+  let lut = self.pool_param_luts[row.pool]
+  @read.begin_controls(self.cursor, q, i, instrument_slot~)
+  while @read.next_control(self.cursor, q) {
+    let code = @read.control_key_code(self.cursor)
+    let outer = @read.control_value(self.cursor)
+    if code < controls.length() {
+      row.values[code] = @control.Control::apply_encoded(
+        code,
+        current=row.values[code],
+        outer~,
+      )
+    } else {
+      let p_idx = lut.lookup(code)
+      if p_idx >= 0 {
+        row.param_values[p_idx] = outer
+      }
+    }
+  }
+  row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
+  if onset.sound.kind is Sample {
+    row.values[control_index(SampleNumber)] = @control.ControlValue(
+      slot.to_double(),
+    )
   }
   // Under `.duck`, what turns the others down keeps its own level.
   let keys = if onset.sound.triggers_duck() {

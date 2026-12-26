@@ -174,6 +174,8 @@ pub fn arena_base(Arena) -> Int32
 
 pub fn arena_words(Int32) -> FixedArray[Int32]
 
+pub fn begin_controls(ControlCursor, ScoreQuery, Int32, instrument_slot~ : Int32) -> Unit
+
 pub fn begin_window(Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
 pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control]) -> Unit
@@ -198,7 +200,13 @@ pub fn continue_selected(Arena, Performance) -> Unit
 
 pub fn control(ScoreQuery, Int32, BusReader, @control.Control) -> @value.ControlValue
 
+pub fn control_cursor(BusReader) -> ControlCursor
+
 pub fn control_has_provider(Int32) -> Bool
+
+pub fn control_key_code(ControlCursor) -> Int32
+
+pub fn control_value(ControlCursor) -> @value.ControlValue
 
 pub fn control_work(Int32, Int32) -> Int32
 
@@ -267,6 +275,8 @@ pub fn member_choices(FixedArray[Int32], Int32) -> Int32
 pub fn member_count(Material) -> Int32
 
 pub fn mixed(Int64, Int64, Int64) -> @clock_grid.Position
+
+pub fn next_control(ControlCursor, ScoreQuery) -> Bool
 
 pub fn next_entry(Performance) -> Bool
 
@@ -408,6 +418,8 @@ pub fn write_score(FixedArray[Int32], Int32, Program, base? : Program) -> Unit
 type Arena
 
 type BusReader
+
+type ControlCursor
 
 type Follower
 
