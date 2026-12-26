@@ -305,14 +305,14 @@ fn build_pattern_expr_graph(
             @score.PatternExpr(Slice(lower(child, delta), indices, count))
           }
           Control(control, Number(value)) =>
-            @score.PatternExpr(SetControl(lower(child, delta), control, value))
+            @score.PatternExpr(
+              Control(lower(child, delta), control, Leaf(Value(value))),
+            )
           Control(control, Steps(syntax)) => {
             let values = lower_notation_to_pattern_tree(syntax, (n, _) => {
               @score.ControlInput::Value(n.value)
             })
-            @score.PatternExpr(
-              ModulateControl(lower(child, delta), values, control),
-            )
+            @score.PatternExpr(Control(lower(child, delta), control, values))
           }
           Control(control, Signal(signal)) => {
             let provider : @score.PatternTree[@score.ControlInput] = Leaf(
@@ -324,7 +324,7 @@ fn build_pattern_expr_graph(
               ),
             )
             let node = @score.PatternExpr(
-              ModulateControl(lower(child, delta), provider, control),
+              Control(lower(child, delta), control, provider),
             )
             let sig_pos = signal.span.map(s => s.start).unwrap_or(at)
             signal_spans[node] = (signal.span, sig_pos)
@@ -494,10 +494,6 @@ fn validate_pattern_expr(
     }
     Combine(structure) => structure.each_child(visit_child)
     Reference(_, child, ..) => visit_child(child)
-    SetControl(child, control, value) => {
-      visit_child(child)
-      require_control(catalog, control, [value])
-    }
     Jux(left, right) => {
       visit_child(left)
       visit_child(right)
@@ -515,7 +511,11 @@ fn validate_pattern_expr(
       visit_child(base)
       validate_pattern_tree(indices, _ => (), visits, depth + 1)
     }
-    ModulateControl(base, values, control) => {
+    Control(base, control, Leaf(Value(value))) => {
+      visit_child(base)
+      require_control(catalog, control, [value])
+    }
+    Control(base, control, values) => {
       visit_child(base)
       require_control(catalog, control, [])
       validate_pattern_tree(
@@ -786,35 +786,39 @@ fn ScoreWriter::write_pattern_expr(
       })
       self.emit(Slice(base_node, indices_node, count), at)
     }
-    SetControl(child, control, value) =>
-      self.emit(Scalar(write_child(child), control, value), at)
-    ModulateControl(base, values, control) => {
-      let name = control.name()
+    Control(base, control, values) => {
       let base_node = write_child(base)
-      let (sig_span, sig_at) = match text {
-        Some(ctx) => ctx.graph.signal_spans.get(expr).unwrap_or((None, at))
-        None => (None, at)
-      }
-      let sig_atom = match text {
-        Some(ctx) => sig_span.map(span => ctx.origins.atoms[span.start])
-        None => None
-      }
-      let values_node = self.write_pattern_tree(values, memo, at, leaf => {
-        match leaf {
-          Value(value) => self.emit(Number(name, value), at)
-          Signal(shape, low~, high~, rate~) => {
-            let signal : MiniSignal = {
-              shape,
-              low,
-              high,
-              rate,
-              span: sig_span,
-            }
-            self.emit(Signal(name, signal, sig_atom), sig_at)
+      match values {
+        Leaf(Value(value)) =>
+          self.emit(Control(base_node, control, Fixed(value)), at)
+        _ => {
+          let name = control.name()
+          let (sig_span, sig_at) = match text {
+            Some(ctx) => ctx.graph.signal_spans.get(expr).unwrap_or((None, at))
+            None => (None, at)
           }
+          let sig_atom = match text {
+            Some(ctx) => sig_span.map(span => ctx.origins.atoms[span.start])
+            None => None
+          }
+          let values_node = self.write_pattern_tree(values, memo, at, leaf => {
+            match leaf {
+              Value(value) => self.emit(Number(name, value), at)
+              Signal(shape, low~, high~, rate~) => {
+                let signal : MiniSignal = {
+                  shape,
+                  low,
+                  high,
+                  rate,
+                  span: sig_span,
+                }
+                self.emit(Signal(name, signal, sig_atom), sig_at)
+              }
+            }
+          })
+          self.emit(Control(base_node, control, Provider(values_node)), at)
         }
-      })
-      self.emit(Control(base_node, values_node, control), at)
+      }
     }
   }
   let written = match text {

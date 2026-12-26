@@ -375,7 +375,7 @@ fn Costing::query(
         },
       }
     }
-    @build.TAG_SCALAR | @build.TAG_CONTROL => {
+    @build.TAG_CONTROL => {
       let base = self.query(
         w[p + 4],
         choice,
@@ -386,13 +386,17 @@ fn Costing::query(
       )
       // Every occurrence of the same provider has identical lookup work.
       // Its clock proof, unlike the cost, depends on the enclosing path.
-      let provider = if tag == @build.TAG_SCALAR {
-        Cost(1)
-      } else {
+      let provider = if @build.control_has_provider(w[p + 1]) {
         let visits = self.provider(w[p + @build.CONTROL_PROVIDER], 1, growth)
-        // The image keeps the capped figure that it has always recorded.
-        w[@build.control_work(p, w[p + 2])] = visits.admitted()
+        // The image keeps the capped figure plus the compile-time ramp bit.
+        let work_slot = @build.control_work(p, w[p + 2])
+        w[work_slot] = @build.encode_control_work(
+          visits.admitted(),
+          has_ramp=@build.control_work_has_ramp(w[work_slot]),
+        )
         visits
+      } else {
+        Cost(1)
       }
       let cost = {
         ..empty_cost,

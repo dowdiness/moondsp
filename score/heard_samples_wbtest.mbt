@@ -15,10 +15,10 @@ test "each_heard_sample: gate multiplication, hold override, and downstream tran
 
   // gate(0) * gate(1) == 0 -> pruned
   let regated = PatternExpr(
-    SetControl(
-      PatternExpr(SetControl(play_burst, Common(GateRatio), 0.0)),
+    Control(
+      PatternExpr(Control(play_burst, Common(GateRatio), Leaf(Value(0.0)))),
       Common(GateRatio),
-      1.0,
+      Leaf(Value(1.0)),
     ),
   )
   assert_eq(collect_heard_names(regated), [])
@@ -28,10 +28,10 @@ test "each_heard_sample: gate multiplication, hold override, and downstream tran
     Sequence(ReadOnlyArray::from_array([Combine(Silence), Leaf(Value(0.2))])),
   )
   let gated_held = PatternExpr(
-    ModulateControl(
-      PatternExpr(SetControl(play_burst, Common(GateRatio), 0.0)),
-      hold_tree,
+    Control(
+      PatternExpr(Control(play_burst, Common(GateRatio), Leaf(Value(0.0)))),
       Common(Hold),
+      hold_tree,
     ),
   )
   let ply2 = PatternExpr(Combine(Ply(gated_held, @pattern.PlyCount(2))))
@@ -39,18 +39,18 @@ test "each_heard_sample: gate multiplication, hold override, and downstream tran
 
   // Ramp(0, 0) closes gate; Ramp(0, 1) leaves gate open
   let closed_ramp = PatternExpr(
-    ModulateControl(
+    Control(
       play_ping,
-      Leaf(Signal(Ramp, low=0.0, high=0.0, rate=@pattern.TimeScale::unit())),
       Common(GateRatio),
+      Leaf(Signal(Ramp, low=0.0, high=0.0, rate=@pattern.TimeScale::unit())),
     ),
   )
   assert_eq(collect_heard_names(closed_ramp), [])
   let open_ramp = PatternExpr(
-    ModulateControl(
+    Control(
       play_ping,
-      Leaf(Signal(Ramp, low=0.0, high=1.0, rate=@pattern.TimeScale::unit())),
       Common(GateRatio),
+      Leaf(Signal(Ramp, low=0.0, high=1.0, rate=@pattern.TimeScale::unit())),
     ),
   )
   assert_eq(collect_heard_names(open_ramp), ["ping"])
@@ -62,7 +62,11 @@ test "each_heard_sample_at: reports earliest audible offset across voices and mu
   let ping = catalog.find("ping").unwrap()
   let burst = catalog.find("burst").unwrap()
   let muted_early = PatternExpr(
-    SetControl(PatternExpr(Play(@sound.Note(ping))), Common(GateRatio), 0.0),
+    Control(
+      PatternExpr(Play(@sound.Note(ping))),
+      Common(GateRatio),
+      Leaf(Value(0.0)),
+    ),
   )
   let late_ping = PatternExpr(Play(@sound.Note(ping)))
   let early_burst = PatternExpr(Play(@sound.Note(burst)))
@@ -102,10 +106,10 @@ test "each_heard_sample: sound upper bound against ScoreVM over 8 cycles" {
         ReadOnlyArray::from_array([
           PatternExpr(Play(@sound.Note(samples[0]))),
           PatternExpr(
-            SetControl(
+            Control(
               PatternExpr(Play(@sound.Note(samples[1]))),
               Common(GateRatio),
-              0.0,
+              Leaf(Value(0.0)),
             ),
           ),
           PatternExpr(

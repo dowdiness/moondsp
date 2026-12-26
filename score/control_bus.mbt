@@ -270,18 +270,7 @@ pub fn PatternExpr::control_buses(
         })
         { is_silence: left.is_silence || selector_silent, buses: left.buses, }
       }
-      SetControl(base, control, value) => {
-        let inner = eval(base)
-        let signal = @pattern.ControlSignal::of_value(value)
-        let outer = control
-          .keys()
-          .map(key => @pattern.ControlBus(key~, signal~))
-        {
-          is_silence: inner.is_silence,
-          buses: @pattern.ControlBus::merge(inner.buses[:], outer[:]),
-        }
-      }
-      ModulateControl(base, values, control) => {
+      Control(base, control, values) => {
         let inner = eval(base)
         if !control_tree_has_keys(values) {
           return inner

@@ -33,6 +33,7 @@ priv struct WrittenNode {
   summary : MemberSummary
   buses : BusPlan
   heard : Heard
+  has_ramp : Bool
 }
 
 ///|
@@ -99,8 +100,13 @@ priv enum Instruction {
   Jux(WrittenNode, WrittenNode)
   Instruments(WrittenNode, WrittenNode)
   Slice(WrittenNode, WrittenNode, Int32)
-  Scalar(WrittenNode, @score.ScoreControl, Double)
-  Control(WrittenNode, WrittenNode, @score.ScoreControl)
+  Control(WrittenNode, @score.ScoreControl, ControlSource)
+}
+
+///|
+priv enum ControlSource {
+  Fixed(Double)
+  Provider(WrittenNode)
 }
 
 ///|
@@ -365,13 +371,26 @@ fn ScoreWriter::emit(
       word(count)
       (@build.TAG_SLICE, seed)
     }
-    Scalar(base, control, value) => {
-      let seed = branch("merge_control", [base], "\{control.name()}:\{value}")
+    Control(base, control, Fixed(value)) => {
+      let name = control.name()
+      edges([base])
       number(value)
       keys(control)
-      (@build.TAG_SCALAR, seed)
+      let value_seed = @identity.ContentSeed::from_text(
+        "control:\{name}:\{value}",
+      )
+      let seed = (
+        @identity.ContentSeed::compose(
+          "merge_control",
+          [base.content, value_seed],
+          s => s,
+          params=name,
+        ),
+        Address::Branch("merge_control:\{name}:\{value}", [base]),
+      )
+      (@build.TAG_CONTROL, seed)
     }
-    Control(base, provider, control) => {
+    Control(base, control, Provider(provider)) => {
       let seed = branch("merge_control", [base, provider], control.name())
       keys(control)
       (@build.TAG_CONTROL, seed)
@@ -381,7 +400,8 @@ fn ScoreWriter::emit(
   let start = self.used
   self.words[offset + 2] = start - offset - 4 - self.words[offset + 1]
   match op {
-    Control(_, _, _) => word(0)
+    Control(_, _, Provider(provider)) =>
+      word(@build.encode_control_work(0, has_ramp=provider.has_ramp))
     Note(_, atom, _) | Chord(_, _, atom, _) =>
       self.pair(atom.map(id => id.serial()).unwrap_or(0L), at)
     Signal(_, _, Some(atom)) => self.pair(atom.serial(), at)
@@ -403,7 +423,14 @@ fn ScoreWriter::emit(
   self.words[offset + 3] = self.used - start
   let summary = op.summary()
   let buses = if summary.shape is Empty { NoBuses } else { op.bus_plan(offset) }
-  { offset, content, address, op, summary, buses, heard: op.heard(), }
+  let has_ramp = match op {
+    Signal(_, signal, _) => signal.shape is Ramp
+    Fast(c, _) | Slow(c, _) | Rev(c) | Euclid(c, _) => c.has_ramp
+    Stack(cs, _) | Sequence(cs) => cs.iter().any(c => c.has_ramp)
+    Weighted(slots) => slots.members().iter().any(c => c.has_ramp)
+    _ => false
+  }
+  { offset, content, address, op, summary, buses, heard: op.heard(), has_ramp, }
 }
 
 ///|

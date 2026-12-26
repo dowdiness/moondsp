@@ -82,11 +82,11 @@ fn key_work(w : Image, route : Int32, key : @control.Control) -> Int32 {
         gated = true
       }
     }
-    if w[op] == TAG_CONTROL {
-      work += w[control_work(op, w[op + 2])]
+    let has_provider = w[op] == TAG_CONTROL && control_has_provider(w[op + 1])
+    if has_provider {
+      work += control_work_cost(w[control_work(op, w[op + 2])])
     }
-    if gated ||
-      (w[op] == TAG_CONTROL && w[w[op + CONTROL_PROVIDER]] != TAG_NUMBER) {
+    if gated || has_provider {
       dynamic = true
     } else if key.nesting() is Override {
       dynamic = false

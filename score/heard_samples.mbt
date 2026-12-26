@@ -338,24 +338,15 @@ fn eval_upper_expr(
       }
       Slice(base, indices, _) =>
         child(base).retrigger_structure(eval_upper_slice(indices))
-      SetControl(inner, Common(GateRatio), value) => {
-        let signal = @pattern.ControlSignal::of_value(value)
-        child(inner).map_with_repeat(signal.repeat(), e => e.with_gate(signal))
-      }
-      SetControl(inner, Common(Hold), value) => {
-        let signal = @pattern.ControlSignal::of_value(value)
-        child(inner).map_with_repeat(signal.repeat(), e => e.with_hold(signal))
-      }
-      SetControl(inner, _, _) => child(inner)
-      ModulateControl(inner, values, Common(GateRatio)) => {
+      Control(inner, Common(GateRatio), values) => {
         let signal = eval_upper_gate(values)
         child(inner).map_with_repeat(signal.repeat(), e => e.with_gate(signal))
       }
-      ModulateControl(inner, values, Common(Hold)) => {
+      Control(inner, Common(Hold), values) => {
         let signal = eval_upper_hold(values)
         child(inner).map_with_repeat(signal.repeat(), e => e.with_hold(signal))
       }
-      ModulateControl(inner, _, _) => child(inner)
+      Control(inner, _, _) => child(inner)
     }
   })
 }
@@ -388,8 +379,9 @@ fn OuterOp::wrap_expr(self : OuterOp, expr : PatternExpr) -> PatternExpr {
     LoopCycle(span) => PatternExpr(Combine(LoopCycle(expr, span)))
     Ply(count) => PatternExpr(Combine(Ply(expr, count)))
     Euclid(rhythm) => PatternExpr(Combine(Euclid(expr, rhythm)))
-    ClosedGate => PatternExpr(SetControl(expr, Common(GateRatio), 0.0))
-    Held => PatternExpr(SetControl(expr, Common(Hold), 1.0))
+    ClosedGate =>
+      PatternExpr(Control(expr, Common(GateRatio), Leaf(Value(0.0))))
+    Held => PatternExpr(Control(expr, Common(Hold), Leaf(Value(1.0))))
   }
 }
 
@@ -501,7 +493,7 @@ pub fn PatternExpr::each_heard_sample_at(
         Reference(_, child, ..) | Slice(child, _, _) | Instruments(child, _) =>
           may_set_hold(child)
         Jux(base, changed) => may_set_hold(base) || may_set_hold(changed)
-        SetControl(child, control, _) | ModulateControl(child, _, control) =>
+        Control(child, control, _) =>
           control is Common(Hold) || may_set_hold(child)
       }
     })
@@ -516,16 +508,14 @@ pub fn PatternExpr::each_heard_sample_at(
         structure.each_child(child => collect_reachable(child, outer_held))
       Reference(_, child, ..) | Slice(child, _, _) =>
         collect_reachable(child, outer_held)
-      SetControl(child, control, value) =>
-        match control {
-          Common(Hold) => collect_reachable(child, true)
-          Common(GateRatio) if value == 0.0 &&
+      Control(child, control, values) =>
+        match (control, values) {
+          (Common(Hold), _) => collect_reachable(child, true)
+          (Common(GateRatio), Leaf(Value(value))) if value == 0.0 &&
             !outer_held &&
             !may_set_hold(child) => ()
           _ => collect_reachable(child, outer_held)
         }
-      ModulateControl(child, _, control) =>
-        collect_reachable(child, outer_held || control is Common(Hold))
       Jux(base, changed) => {
         collect_reachable(base, outer_held)
         collect_reachable(changed, outer_held)
@@ -614,7 +604,7 @@ pub fn PatternExpr::each_heard_sample_at(
             collect_heard(base, outer)
             collect_heard(changed, outer)
           }
-          SetControl(child, control, value) => {
+          Control(child, control, Leaf(Value(value))) => {
             let next_outer = match control {
               Common(Hold) => outer.push(Held)
               Common(GateRatio) if value == 0.0 => outer.push(ClosedGate)
@@ -622,8 +612,8 @@ pub fn PatternExpr::each_heard_sample_at(
             }
             collect_heard(child, next_outer)
           }
-          ModulateControl(child, _, control) if !(control
-            is Common(GateRatio | Hold)) => collect_heard(child, outer)
+          Control(child, control, _) if !(control is Common(GateRatio | Hold)) =>
+            collect_heard(child, outer)
           _ => collect_reachable(expr, outer.gate is Held)
         }
     }

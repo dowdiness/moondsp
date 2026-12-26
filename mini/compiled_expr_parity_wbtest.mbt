@@ -147,19 +147,20 @@ fn record_pattern_node_kinds(
       record_pattern_node_kinds(left, seen)
       record_pattern_tree_kinds(right, seen, _ => seen.insert(KSliceIndex))
     }
-    SetControl(child, _, _) => {
-      seen.insert(KScalar)
-      record_pattern_node_kinds(child, seen)
-    }
-    ModulateControl(left, right, _) => {
-      seen.insert(KControlPattern)
-      record_pattern_node_kinds(left, seen)
-      record_pattern_tree_kinds(right, seen, leaf => {
-        match leaf {
-          Value(_) => seen.insert(KNumber)
-          Signal(_, ..) => seen.insert(KSignal)
+    Control(left, _, right) => {
+      match right {
+        Leaf(Value(_)) => seen.insert(KScalar)
+        _ => {
+          seen.insert(KControlPattern)
+          record_pattern_tree_kinds(right, seen, leaf => {
+            match leaf {
+              Value(_) => seen.insert(KNumber)
+              Signal(_, ..) => seen.insert(KSignal)
+            }
+          })
         }
-      })
+      }
+      record_pattern_node_kinds(left, seen)
     }
   }
 }

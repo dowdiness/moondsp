@@ -12,17 +12,6 @@ import {
 }
 
 // Values
-pub fn note(Double) -> Pattern
-
-pub fn play(@sound.Sound, pitch? : Double) -> Pattern
-
-pub fn rest() -> Pattern
-
-pub fn sequence(Array[Pattern]) -> Pattern
-
-pub fn sound(String, pitch? : Double) -> Pattern raise UnknownSound
-
-pub fn stack(Array[Pattern]) -> Pattern
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -76,6 +65,30 @@ pub(all) enum ControlInput {
   Signal(SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
 }
 
+type ControlPattern
+#as_free_fn
+pub fn ControlPattern::cosine(low? : Double, high? : Double) -> Self
+pub fn[F : TimeFactor] ControlPattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
+#as_free_fn
+pub fn ControlPattern::inverse_saw(low? : Double, high? : Double) -> Self
+#as_free_fn
+pub fn ControlPattern::ramp(low? : Double, high? : Double) -> Self
+pub fn ControlPattern::reverse(Self) -> Self
+#as_free_fn
+pub fn ControlPattern::saw(low? : Double, high? : Double) -> Self
+#as_free_fn
+pub fn ControlPattern::signal(SignalShape, low? : Double, high? : Double) -> Self
+#as_free_fn
+pub fn ControlPattern::sine(low? : Double, high? : Double) -> Self
+pub fn[F : TimeFactor] ControlPattern::slow(Self, F) -> Self raise @pattern.InvalidTimeScale
+#as_free_fn
+pub fn ControlPattern::square(low? : Double, high? : Double) -> Self
+#as_free_fn
+pub fn ControlPattern::steps(ArrayView[Double]) -> Self
+#as_free_fn
+pub fn ControlPattern::triangle(low? : Double, high? : Double) -> Self
+pub impl ControlValue for ControlPattern
+
 #derive(Eq, Hash)
 pub(all) enum CostCulprit {
   Reference(@identity.PatternNodeId, label~ : String?)
@@ -105,17 +118,30 @@ pub fn EventBuffer::length(Self) -> Int32
 
 type Pattern
 pub fn Pattern::compile(Self) -> ScoreProgram raise VmCompileError
-pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
-pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
+pub fn[V : ControlValue] Pattern::control(Self, @control.Control, V) -> Self raise @pattern.InvalidControl
+pub fn[V : ControlValue] Pattern::delay(Self, V) -> Self raise @pattern.InvalidControl
+pub fn[V : ControlValue] Pattern::duck(Self, V) -> Self raise @pattern.InvalidControl
 pub fn Pattern::events(Self, during? : @time.Span) -> Array[EvaluatedEvent] raise ScoreQueryError
 pub fn Pattern::expr(Self) -> PatternExpr
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
 pub fn Pattern::from_expr(PatternExpr) -> Self
-pub fn Pattern::gain(Self, Double) -> Self raise @pattern.InvalidControl
-pub fn Pattern::pan(Self, Double) -> Self raise @pattern.InvalidControl
+pub fn[V : ControlValue] Pattern::gain(Self, V) -> Self raise @pattern.InvalidControl
+#as_free_fn
+pub fn Pattern::note(Double) -> Self
+pub fn[V : ControlValue] Pattern::pan(Self, V) -> Self raise @pattern.InvalidControl
+#as_free_fn
+pub fn Pattern::play(@sound.Sound, pitch? : Double) -> Self
+#as_free_fn
+pub fn Pattern::rest() -> Self
 pub fn Pattern::reverse(Self) -> Self
-pub fn Pattern::room(Self, Double) -> Self raise @pattern.InvalidControl
+pub fn[V : ControlValue] Pattern::room(Self, V) -> Self raise @pattern.InvalidControl
+#as_free_fn
+pub fn Pattern::sequence(ArrayView[Self]) -> Self
 pub fn[F : TimeFactor] Pattern::slow(Self, F) -> Self raise @pattern.InvalidTimeScale
+#as_free_fn
+pub fn Pattern::sound(String, pitch? : Double) -> Self raise UnknownSound
+#as_free_fn
+pub fn Pattern::stack(ArrayView[Self]) -> Self
 pub impl Add for Pattern
 
 pub struct PatternExpr {
@@ -145,8 +171,7 @@ pub(all) enum PatternExprKind {
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[@sound.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
-  SetControl(PatternExpr, ScoreControl, Double)
-  ModulateControl(PatternExpr, PatternTree[ControlInput], ScoreControl)
+  Control(PatternExpr, ScoreControl, PatternTree[ControlInput])
 }
 
 pub(all) enum PatternStructure[Node] {
@@ -286,6 +311,10 @@ pub fn SourceAnchors::signal_for(Self, PatternExpr) -> @identity.SourceAtomId?
 // Type aliases
 
 // Traits
+trait ControlValue
+pub impl ControlValue for Int32
+pub impl ControlValue for Double
+
 trait TimeFactor
 pub impl TimeFactor for Int32
 pub impl TimeFactor for @pattern.TimeScale

@@ -183,8 +183,12 @@ test "each expression has the document's musical seed and only backward edges" {
     }
   }
   for tag in 0..<=25 {
-    // The numbers 1, 2 and 6 name no operation.
-    assert_eq(seen.contains(tag), !(tag is (1 | 2 | 6)), msg=tag.to_string())
+    // The numbers 1, 2, 6 and 24 name no operation.
+    assert_eq(
+      seen.contains(tag),
+      !(tag is (1 | 2 | 6 | 24)),
+      msg=tag.to_string(),
+    )
   }
 }
 
@@ -256,4 +260,174 @@ test "weighted ends, signed values and drop thresholds survive packing" {
     },
     max_success=50,
   )
+}
+
+///|
+test "fixed control and single-value control pattern emit identical image, seed, and drops (#758)" {
+  let fixed_text = "note(\"60*8\").gain(0.5).degradeBy(0.5)"
+  let pattern_text = "note(\"60*8\").gain(\"0.5\").degradeBy(0.5)"
+
+  let fixed_tracked = PlaybackInput::text(fixed_text).resolve()
+  let pattern_tracked = PlaybackInput::text(pattern_text).resolve()
+  guard fixed_tracked.score.body is Pattern(fixed_root) else {
+    abort("expected pattern")
+  }
+  guard pattern_tracked.score.body is Pattern(pattern_root) else {
+    abort("expected pattern")
+  }
+
+  let fixed_words = FixedArray::make(256, -1)
+  let fixed_writer : ScoreWriter = { words: fixed_words, used: 0, }
+  let fixed_nodes = fixed_writer.write_expressions(fixed_tracked)
+
+  let pattern_words = FixedArray::make(256, -1)
+  let pattern_writer : ScoreWriter = { words: pattern_words, used: 0, }
+  let pattern_nodes = pattern_writer.write_expressions(pattern_tracked)
+
+  // Exact same binary image size and non-metadata node words (1-edge inline TAG_CONTROL, 0 provider nodes)
+  assert_eq(pattern_writer.used, fixed_writer.used)
+  let mut pos = 2
+  while pos < fixed_writer.used {
+    let header_and_body = 4 + fixed_words[pos + 1] + fixed_words[pos + 2]
+    for i in 0..<header_and_body {
+      assert_eq(pattern_words[pos + i], fixed_words[pos + i])
+    }
+    assert_eq(pattern_words[pos + 3], fixed_words[pos + 3])
+    pos += header_and_body + fixed_words[pos + 3]
+  }
+  assert_eq(pos, fixed_writer.used)
+
+  // Verify the control node uses TAG_CONTROL with arity=1 (no provider node, no control_work)
+  let drop_off = fixed_nodes[fixed_root.0].offset
+  let ctrl_off = fixed_words[drop_off + 4]
+  assert_eq(fixed_words[ctrl_off], @build.TAG_CONTROL)
+  assert_eq(fixed_words[ctrl_off + 1], 1)
+  assert_eq(fixed_words[ctrl_off + 3], 0)
+
+  // Identical musical seed and identical kept event count under the unified Control seed
+  assert_eq(
+    pattern_nodes[pattern_root.0].content,
+    fixed_nodes[fixed_root.0].content,
+  )
+  let fixed_events = @score.ScoreVM().events(
+    @score.ScoreProgram::compile_expr(
+      fixed_tracked.score.graph.nodes[fixed_root.0],
+    ),
+    during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+  )
+  let pattern_events = @score.ScoreVM().events(
+    @score.ScoreProgram::compile_expr(
+      pattern_tracked.score.graph.nodes[pattern_root.0],
+    ),
+    during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+  )
+  assert_eq(fixed_events.length(), 2)
+  assert_eq(pattern_events.length(), 2)
+  assert_eq(pattern_events, fixed_events)
+}
+
+///|
+test "reversed ControlPattern variants match ScoreVM in compiled score (#797)" {
+  let q = @build.query_buffer()
+  let bus = @build.bus_reader()
+  let during = @time.Span(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(2),
+  )
+  let cases : Array[(String, @score.ControlPattern)] = [
+    ("steps_rev", @score.steps([0.25, 0.75]).reverse()),
+    ("saw_rev", @score.saw().reverse()),
+    ("steps_fast_rev", @score.steps([0.25, 0.75]).fast(2).reverse()),
+    ("steps_rev_slow", @score.steps([0.25, 0.75]).reverse().slow(2)),
+    ("ramp_rev", @score.ramp().reverse()),
+    ("ramp_rev_slow", @score.ramp().reverse().slow(2)),
+  ]
+  for entry in cases {
+    let (label, ctl) = entry
+    let p = @score.note(60.0).fast(4).gain(ctl)
+    let vm_events = p.events(during~)
+    let (score, _) = compile_prepared_to_score(PreparedScore::from_pattern(p))
+    query_window(
+      q,
+      score,
+      0,
+      0,
+      @time.Rational::from_int(0),
+      @time.Rational::from_int(2),
+    )
+    assert_eq(@build.row_count(q), vm_events.length(), msg=label)
+    for i in 0..<vm_events.length() {
+      let expected = vm_events[i].value.controls.get(Gain)
+      let actual = @build.control(q, i, bus, Gain).get()
+      match (expected, actual) {
+        (Some(e), Some(a)) =>
+          assert_true(
+            (e - a).abs() < 1.0e-9,
+            msg="\{label}[i=\{i}]: expected \{e}, got \{a}",
+          )
+        _ => assert_eq(actual, expected, msg="\{label}[i=\{i}]")
+      }
+    }
+  }
+}
+
+///|
+test "fixed control does not add construction visits in PreparedScore::from_pattern (#797)" {
+  let step = @score.note(60.0).gain(0.5)
+  let phrase = @score.sequence(Array::make(32, step))
+  for n in [168, 169, 175] {
+    let p = @score.sequence(Array::make(n, phrase)).slow(128)
+    let prep = PreparedScore::from_pattern(p)
+    let (score, _) = compile_prepared_to_score(prep)
+    let q = @build.query_buffer()
+    query_window(
+      q,
+      score,
+      0,
+      0,
+      @time.Rational::from_int(0),
+      @time.Rational(1L, 6000L),
+    )
+    assert_eq(@build.row_count(q), 1, msg="n=\{n}")
+  }
+}
+
+///|
+test "compile-time ramp bit keeps follower_work non-negative and avoids linear scans (#797)" {
+  let q = @build.query_buffer()
+  let bus = @build.bus_reader()
+
+  // 1024-step pattern has no ramp and reads cleanly in O(log N)
+  let vals = Array::makei(1024, i => if i % 2 == 0 { 0.25 } else { 0.75 })
+  let stepped = @score.note(60.0).gain(@score.steps(vals))
+  let (score_step, _) = compile_prepared_to_score(
+    PreparedScore::from_pattern(stepped),
+  )
+  query_window(
+    q,
+    score_step,
+    0,
+    0,
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  assert_eq(@build.row_count(q), 1)
+  assert_eq(@build.control(q, 0, bus, Gain).get(), Some(0.25))
+
+  // Reversed ramp sets the compile-time ramp bit without corrupting follower_work
+  let ramped = @score.note(60.0).fast(2).gain(@score.ramp().reverse())
+  let (score_ramp, _) = compile_prepared_to_score(
+    PreparedScore::from_pattern(ramped),
+  )
+  query_window(
+    q,
+    score_ramp,
+    0,
+    0,
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  assert_eq(@build.row_count(q), 2)
+  assert_eq(@build.control(q, 0, bus, Gain).get(), Some(0.0))
+  assert_eq(@build.control(q, 1, bus, Gain).get(), Some(0.5))
 }

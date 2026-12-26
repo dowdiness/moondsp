@@ -15,8 +15,8 @@ test "PatternExpr::control_traces extracts transformed signal traces per source 
   )
   let ramp_gain = Leaf(ControlInput::Signal(Ramp, low=0.2, high=0.9, rate=two))
 
-  let inner_gain = PatternExpr(ModulateControl(kick, ramp_gain, Common(Gain)))
-  let filtered = PatternExpr(ModulateControl(inner_gain, sine_pan, Common(Pan)))
+  let inner_gain = PatternExpr(Control(kick, Common(Gain), ramp_gain))
+  let filtered = PatternExpr(Control(inner_gain, Common(Pan), sine_pan))
   let juxed = PatternExpr(
     Jux(filtered, PatternExpr(Combine(Fast(filtered, two)))),
   )
@@ -53,7 +53,7 @@ test "PatternExpr::control_traces resolves signal bus on silent every and weight
       rate=@pattern.TimeScale::unit(),
     ),
   )
-  let modulated_silent = PatternExpr(ModulateControl(silent, sine, Common(Pan)))
+  let modulated_silent = PatternExpr(Control(silent, Common(Pan), sine))
   let silent_every = PatternExpr(
     Combine(
       Every(

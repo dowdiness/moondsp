@@ -93,11 +93,11 @@ test "PatternExpr::repeat tracks steady, periodic, and varying patterns" {
     @pattern.Repeat::every(@pattern.Period(@time.Rational::from_int(2))),
   )
   assert_eq(
-    PatternExpr(ModulateControl(bd, ramp_input, Common(Gain))).repeat(),
+    PatternExpr(Control(bd, Common(Gain), ramp_input)).repeat(),
     bd.repeat() & @pattern.Repeat::once_until(@time.Rational::from_int(1)),
   )
   assert_eq(
-    PatternExpr(ModulateControl(bd, sine_input, Common(Gain))).repeat(),
+    PatternExpr(Control(bd, Common(Gain), sine_input)).repeat(),
     @pattern.Repeat::every(@pattern.Period::one()),
   )
 }
@@ -171,7 +171,7 @@ test "PatternExpr::can_loop enforces MAX_PERIOD boundary per layer" {
   let over_stack = PatternExpr(Combine(Stack([slow_33, slow_1025])))
   let coprime_stack = PatternExpr(Combine(Stack([slow_33, slow_37])))
   let controlled_coprime = PatternExpr(
-    SetControl(coprime_stack, Common(Gain), 0.5),
+    Control(coprime_stack, Common(Gain), Leaf(Value(0.5))),
   )
   let jux_over = PatternExpr(Jux(slow_1025, slow_33))
   let jux_ok = PatternExpr(Jux(slow_33, slow_1024))
@@ -222,4 +222,27 @@ test "PatternExpr::can_loop applies transforms per Stack layer and matches silen
     ),
   )
   assert_false(PatternExpr(Combine(Stack([bd, slow_silent_seq]))).can_loop())
+}
+
+///|
+test "fixed control and constant control pattern do not extend repetition period (#797)" {
+  let fast8 = note(60.0).fast(8)
+  assert_eq(fast8.slow(8).expr().repeat(), @pattern.Repeat::every_cycle())
+  assert_eq(
+    fast8.gain(0.5).slow(8).expr().repeat(),
+    @pattern.Repeat::every_cycle(),
+  )
+  assert_eq(
+    fast8.gain(steps([0.5])).slow(8).expr().repeat(),
+    @pattern.Repeat::every_cycle(),
+  )
+  assert_eq(
+    fast8.pan(0).slow(8).expr().repeat(),
+    @pattern.Repeat::every_cycle(),
+  )
+  assert_eq(fast8.pan(0).slow(4).expr().repeat(), fast8.slow(4).expr().repeat())
+  assert_eq(
+    fast8.gain(steps([0.5, 0.8])).slow(8).expr().repeat(),
+    @pattern.Repeat::every(@pattern.Period::whole(@time.CycleCount(8))),
+  )
 }

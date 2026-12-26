@@ -91,9 +91,6 @@ pub const TAG_INSTRUMENTS : Int32 = 22
 pub const TAG_SLICE : Int32 = 23
 
 ///|
-pub const TAG_SCALAR : Int32 = 24
-
-///|
 pub const TAG_CONTROL : Int32 = 25
 
 ///|
@@ -135,22 +132,86 @@ pub const SIGNAL_RATE_DEN : Int32 = 11
 pub const SIGNAL_ATOM : Int32 = 13
 
 ///|
-pub const SCALAR_VALUE : Int32 = 5
+/// Inline fixed value of a 1-edge `TAG_CONTROL` node (no provider in the image).
+pub const CONTROL_VALUE : Int32 = 5
 
 ///|
-/// What a scalar sets, up to its last value word. See `sets_key`.
-pub const SCALAR_KEYS : Int32 = 7
+/// What a 1-edge fixed `TAG_CONTROL` sets, up to its last value word. See `sets_key`.
+pub const CONTROL_FIXED_KEYS : Int32 = 7
 
 ///|
+/// Provider edge of a 2-edge `TAG_CONTROL` node.
 pub const CONTROL_PROVIDER : Int32 = 5
 
 ///|
-/// What a control sets. `control_work` follows it. See `sets_key`.
+/// What a 2-edge `TAG_CONTROL` sets. `control_work` follows it. See `sets_key`.
 pub const CONTROL_KEYS : Int32 = 6
 
 ///|
-/// Where the control at `op` keeps the cost of reading its provider, after its
-/// `size` value words.
+/// Whether a `TAG_CONTROL` node with `arity` edges reads a provider node
+/// (2 edges) rather than an inline fixed value (1 edge).
+#inline
+pub fn control_has_provider(arity : Int32) -> Bool {
+  arity == 2
+}
+
+///|
+/// Start of the key table for the `TAG_CONTROL` at `op`.
+#inline
+fn control_keys(w : Image, op : Int32) -> Int32 {
+  op +
+  (if control_has_provider(w[op + 1]) {
+    CONTROL_KEYS
+  } else {
+    CONTROL_FIXED_KEYS
+  })
+}
+
+///|
+/// Inline constant value of a 1-edge `TAG_CONTROL` at `op`.
+#inline
+fn control_fixed_value(w : Image, op : Int32) -> Double {
+  image_score_i64(w, op + CONTROL_VALUE).reinterpret_as_double()
+}
+
+///|
+/// Sign bit of the 2-edge `TAG_CONTROL` metadata word, set at compile time when
+/// the provider tree contains any one-shot `RAMP` signal.
+const CONTROL_WORK_RAMP_BIT : Int32 = -2147483648
+
+///|
+/// Where a 2-edge `TAG_CONTROL` at `op` keeps the cost of reading its provider
+/// (and the compile-time `has_ramp` flag in the sign bit), after its `size`
+/// value words.
+#inline
 pub fn control_work(op : Int32, size : Int32) -> Int32 {
   op + CONTROL_KEYS + size
+}
+
+///|
+/// Pack a 2-edge `TAG_CONTROL` provider lookup cost and compile-time `has_ramp`
+/// flag into its single metadata word without growing the image.
+#inline
+pub fn encode_control_work(work : Int32, has_ramp~ : Bool) -> Int32 {
+  let masked = work & 0x7fffffff
+  if has_ramp {
+    masked | CONTROL_WORK_RAMP_BIT
+  } else {
+    masked
+  }
+}
+
+///|
+/// Provider lookup cost stored in a 2-edge `TAG_CONTROL` metadata word.
+#inline
+pub fn control_work_cost(word : Int32) -> Int32 {
+  word & 0x7fffffff
+}
+
+///|
+/// Whether a 2-edge `TAG_CONTROL` provider tree contains a one-shot `RAMP`
+/// signal, precomputed at compile time in the metadata word's sign bit.
+#inline
+pub fn control_work_has_ramp(word : Int32) -> Bool {
+  word < 0
 }
