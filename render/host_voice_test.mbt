@@ -474,6 +474,39 @@ test "param is for the sounds that declare the control, and one of them must" {
 }
 
 ///|
+test "a score keeps the built-in sound it was read with" {
+  let sounds = @sounds.standard()
+  let own = sounds.add_instrument("bass", struck_stone_patch())
+  let play = (score, sounds) => @render.audio(score, length=Cycles(1), sounds~)
+  let before = @mini.parse("note(\"c2\").s(\"bass\")")
+  assert_eq(audio_max_diff(play(before, sounds), play(before, own)), 0.0)
+  let named = @mini.parse("note(\"c2\").s(\"bass\")", catalog=own.catalog())
+  assert_true(audio_max_diff(play(before, own), play(named, own)) > 0.01)
+}
+
+///|
+test "an instrument called bd ducks others and not itself, also once it replaces the built-in one" {
+  let sounds = @sounds.standard().add_instrument("bd", struck_stone_patch())
+  let play = (first : @mini.PlaybackInput, text : String) => {
+    let player = @render.player(sounds~)
+    player.compile(first).start()
+    ignore(@render.capture(player, Cycles(1)))
+    player
+    .compile(@mini.PlaybackInput::text(text, catalog=sounds.catalog()))
+    .replace()
+    @render.capture(player, Cycles(1))
+  }
+  let built_in = @mini.PlaybackInput::text("s(\"bd*4\")")
+  let kick = "s(\"bd*4\")"
+  let pad = "note(\"c3\").s(\"pad\")"
+  let plain = play(built_in, "stack(\{kick}, \{pad})")
+  let one = play(built_in, "stack(\{kick}, \{pad}.duck(0.9))")
+  let both = play(built_in, "stack(\{kick}, \{pad}).duck(0.9)")
+  assert_true(audio_max_diff(plain, one) > 0.01)
+  assert_eq(audio_max_diff(one, both), 0.0)
+}
+
+///|
 test "a description can change without touching scores or patches" {
   let plain = @sounds.standard().add_instrument("tick", tick_patch())
   let described = @sounds.standard().add_instrument(

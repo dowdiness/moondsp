@@ -53,11 +53,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refused.
 - `Catalog::sounds` gives only the sounds that a score can name, and
   `Catalog::names` tells whether it can name one.
-- `.duck` listens to any sound called `bd`, also a sample of your own.
+- `.duck` listens to any sound called `bd`, also a sample of your own. The
+  signal of a `.duck` that reaches a `bd` is no longer observed, as it never
+  changed that sound.
 - **Breaking:** removed `Sounds::replace_instrument`. `Sounds::add_instrument` with
   the name of a built-in instrument takes its place in every score that is read
-  with the new catalog. `PatternScheduler` no longer takes `duck_trigger`, and
-  `SetupError::InvalidDuckTrigger` is gone.
+  with the new catalog. A score read before, and `@score.play(@sound.bass)`, keep
+  the built-in one. An added instrument cannot be swapped: make the bank with
+  the other patch.
+- **Breaking:** `PatternScheduler` no longer takes `duck_trigger`.
 - **Breaking:** the vocabulary of Mini has `source` in place of `waveform`, and
   marks a recording of the project as `local`.
 - Added `@instrument.read_instruments(text)` for instruments without a score.
@@ -333,8 +337,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `@sounds.load_generated(store, rate, samples=cue.samples())` installs
   the generators in a cue. For a whole bank, pass `samples=catalog.samples()`.
   Match a generated sample with `Generated(generator)`.
-- Scheduler construction raises a typed `SetupError`. A ducking trigger
-  from another set of voice pools raises `InvalidDuckTrigger`.
+- Scheduler construction raises a typed `SetupError`.
 - `cue.start()` returns `Unit`. `@render.capture(player, length)`
   and `capture_with_blocks` record from the current position, replacing
   the helpers that restarted a cue. Consecutive calls join at the exact
