@@ -346,7 +346,7 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
         }
         let draft = Draft(text) catch { _ => return false }
         match (draft.check_playback_within(window), wire) {
-          (Ok(a), Ok(b)) =>
+          (Ok({ info: a, .. }), Ok(b)) =>
             a.outline().to_owned() == b.outline().to_owned() &&
             a.bpm() == b.bpm() &&
             repeats(a) == repeats(b)
@@ -821,7 +821,7 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
   }
   assert_eq(pad_detail.heaviest[0].source, Layer(section=None, name="pad"))
 
-  // 3. Unnamed user stack emits 1-based StackBranch index.
+  // 3. A branch without a name is known by its code.
   let stack_result : Result[@score.Pattern, SourceProblem] = Ok(
     parse("s(\"bd\") + s(\"sd\").slow(100000000)"),
   ) catch {
@@ -830,7 +830,10 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
   guard stack_result is Err(OverLimit(Budget(stack_detail))) else {
     fail("expected PlaybackBudget for anonymous stack via parse")
   }
-  assert_eq(stack_detail.heaviest[0].source, StackBranch(section=None, index=2))
+  assert_eq(
+    "\{stack_detail.heaviest[0].source}",
+    "s(\"sd\").slow(100000000) (line 1)",
+  )
 
   // 4. parse_song preserves named binding attribution via PatternExpr::query_cost.
   let song_source =

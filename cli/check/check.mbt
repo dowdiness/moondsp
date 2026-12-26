@@ -1,16 +1,8 @@
 ///|
 #derive(Eq, @debug.Debug)
-pub(all) struct Position {
-  at : Int32
-  line : Int32
-  column : Int32
-}
-
-///|
-#derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
   /// With its place in the text, if it has one.
-  Unready(@mini.SourceProblem, Position?)
+  Unready(@mini.SourceProblem, @mini.TextPosition?)
   OffTempo(@transport.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
@@ -30,13 +22,13 @@ pub fn Refusal::unready(
   text : String,
   problem : @mini.SourceProblem,
 ) -> Refusal {
-  Unready(problem, problem.at().map(at => position(text, at)))
+  Unready(problem, problem.at().map(at => @mini.TextPosition(text, at)))
 }
 
 ///|
 #derive(Eq, @debug.Debug)
 pub(all) struct Warning {
-  position : Position
+  position : @mini.TextPosition
   message : String
 }
 
@@ -46,7 +38,7 @@ pub struct AcceptedScore {
   player : @player.Player
   cue : @player.Cue
   warnings : Array[Warning]
-  /// Nearest its limit first.
+  /// Nearest its limit first. There is always one, for the text.
   budgets : Array[@mini.Spending]
 }
 
@@ -124,8 +116,9 @@ pub fn check(
   let draft = @mini.Draft(text, catalog=player.catalog()) catch {
     error => raise UnreadableSource(error)
   }
-  let info = match draft.check_playback_within(player.query_window()) {
-    Ok(info) => info
+  let { info, spendings, } = match
+    draft.check_playback_within(player.query_window()) {
+    Ok(playable) => playable
     Err(diagnostic) =>
       return Refused(Refusal::unready(text, diagnostic.problem()))
   }
@@ -147,22 +140,9 @@ pub fn check(
   let warnings = cue.score().info
     .warnings()
     .map(warning => {
-      position: position(text, warning.at()),
+      position: @mini.TextPosition(text, warning.at()),
       message: warning.message(),
     })
-  let budgets = @mini.nearest_limits([..draft.spendings(), ..compiled])
+  let budgets = @mini.nearest_limits([..spendings, ..compiled])
   Accepted({ player, cue, warnings, budgets, })
-}
-
-///|
-pub fn position(text : String, at : Int32) -> Position {
-  let mut line = 1
-  let mut line_start = 0
-  for i in 0..<@cmp.minimum(at, text.length()) {
-    if text[i] == '\n'.to_int().to_uint16() {
-      line += 1
-      line_start = i + 1
-    }
-  }
-  { at, line, column: at - line_start + 1, }
 }

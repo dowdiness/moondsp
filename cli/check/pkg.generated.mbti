@@ -16,8 +16,6 @@ pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
 
 pub fn player(sample_rate~ : Int32, block_size~ : Int32, sounds? : @player.Sounds, catalog? : @sound.Catalog) -> @player.Player raise PlayerSetupError
 
-pub fn position(String, Int32) -> Position
-
 pub fn score_text(@player.ScoreKind, Double) -> String
 
 // Errors
@@ -43,15 +41,8 @@ pub struct AcceptedScore {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct Position {
-  at : Int32
-  line : Int32
-  column : Int32
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
-  Unready(@mini.SourceProblem, Position?)
+  Unready(@mini.SourceProblem, @mini.TextPosition?)
   OffTempo(@transport.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
@@ -72,7 +63,7 @@ pub(all) enum Verdict {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Warning {
-  position : Position
+  position : @mini.TextPosition
   message : String
 }
 pub fn Warning::to_text(Self) -> String

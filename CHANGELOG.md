@@ -35,10 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ConstructionWork`, `ScoreCapacity`, `PlaybackBudget` and `Occurrences`.
   `SourceProblem::at` gives the place of a problem, and `message` leaves it out.
 - **Breaking:** `PreparedScore::compile` also returns what the score spends, as
-  `Spending`s. `Player::compile_measured` and `Draft::spendings` give them too,
-  and `@mini.nearest_limits` sorts them.
+  `Spending`s, and so does `Player::compile_measured`. `@mini.nearest_limits`
+  sorts them.
+- **Breaking:** `Draft::check_playback_within` returns a `Playable` on success:
+  the `ScoreInfo` as `info`, and the `spendings` that decided it.
 - **Breaking:** in `cli/check`, `Refusal::Unready` holds a `SourceProblem` and its
-  `Position`, and `Problem` is gone.
+  place, and `Problem` is gone. `@mini.TextPosition(text, at)` replaces
+  `Position` and `position`.
 - **Breaking:** `ScoreLayer` can be a branch of a pattern. `encloses`, `used_in`
   and `at` replace `definition`, and `name` always gives a name.
 - **Breaking:** in `cli/render`, `Rendering::stats` covers the score without its
@@ -46,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Layer::sections` has `None` where a part does not use the layer, and
   `Layer::level` where no part played does. `Section` has `cycles` instead of
   `start`, `end` and `repetition`.
+- **Breaking:** in `pattern`, `CostCulprit` and `CostShares` take the type that a
+  document names its stacks with. `PatternExpr::cost_shares` gives the stack
+  itself.
+- `@mini.parse` and `parse_song` name a branch that is over a limit by its code
+  and line, not by its number.
 - Added `@mini.check_length`, and `Onset::outermost_serial`, which finds the
   branch a note was written in.
 

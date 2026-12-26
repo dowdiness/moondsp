@@ -36,10 +36,7 @@ fn gen_source() -> @cqc.Generator[String] {
     @cqc.int_range(0, seed.length(), inclusive=false).flat_map(at => {
       @cqc.frequency([
         (1, @cqc.pure(seed)),
-        (
-          2,
-          @cqc.pure("\{seed[:at]}\{seed[@cmp.minimum(at + 1, seed.length()):]}"),
-        ),
+        (2, @cqc.pure("\{seed[:at]}\{seed[(at + 1).min(seed.length()):]}")),
         (2, inserted.map(c => "\{seed[:at]}\{c}\{seed[at:]}")),
       ])
     })
@@ -745,11 +742,11 @@ test "check blames the heavier of two sections far over the read budget" {
     assert_eq(detail.heaviest.length(), 5, msg=label)
     let places : Set[Int32] = Set([])
     for share in detail.heaviest {
-      guard share.source is Branch(section=Some(section), at~, ..) else {
+      guard share.source is Branch(section=Some(section), position~, ..) else {
         fail(label)
       }
       assert_eq(section, heavier, msg=label)
-      places.insert(at)
+      places.insert(position.at)
     }
     assert_eq(places.length(), 5, msg=label)
     assert_true(text.contains("(\{used} of 8192, \{percent})"), msg=text)

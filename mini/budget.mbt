@@ -37,8 +37,8 @@ pub(all) enum BudgetSource {
   Section(name~ : String)
   /// Named `let` binding layer, optionally inside a song section.
   Layer(section~ : String?, name~ : String)
-  /// A branch of a stack, as written at `at` on `line`.
-  Branch(section~ : String?, at~ : Int32, line~ : Int32, name~ : String)
+  /// A branch of a stack, named by the start of its code.
+  Branch(section~ : String?, position~ : TextPosition, name~ : String)
   /// A branch of a stack whose text is not known, counted from 1.
   StackBranch(section~ : String?, index~ : Int32)
   /// Continuous-control follower reads reserved for a voice pool.

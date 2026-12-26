@@ -82,19 +82,21 @@ fn top_heaviest(
 
 ///|
 /// What an author would call the culprit, if it has a name of its own.
-fn resolve_culprit(
-  culprit : @pattern.CostCulprit,
-  info : ScoreInfo?,
+fn ScoreSources::culprit_source(
+  self : ScoreSources,
+  culprit : @pattern.CostCulprit[@score.PatternExpr],
   section? : String,
 ) -> BudgetSource? {
   match culprit {
     Reference(_, label=Some(name)) => Some(Layer(section~, name~))
     Reference(_, label=None) => None
-    StackBranch(_, index) =>
-      match info {
-        Some(info) => info.branch_source(section?, index)
-        None => Some(StackBranch(section~, index~))
+    StackBranch(stack, index) => {
+      let written_as = match self {
+        Mini(sources) => sources.stacks.get(stack)
+        Composed(_) => None
       }
+      self.branch_source(written_as, index, section?)
+    }
   }
 }
 
@@ -107,17 +109,17 @@ fn append_expr_shares(
   budget : PlaybackBudget,
   width : Double,
   whole : BudgetUsage,
+  sources~ : ScoreSources,
   scale~ : Double = 1.0,
   section? : String,
   anchors? : @score.SourceAnchors,
-  info? : ScoreInfo,
 ) -> Unit {
   let mut named = false
   let mut unnamed = BudgetUsage::Measured(0.0)
   if query_metric_for_budget(budget) is Some(metric) {
     for (culprit, value) in expr.cost_shares(metric, width, anchors?) {
       let usage = BudgetUsage::from_double(scale * value)
-      match resolve_culprit(culprit, info, section?) {
+      match sources.culprit_source(culprit, section?) {
         Some(source) => {
           out.push(BudgetShare(source~, usage~))
           named = true
@@ -138,10 +140,10 @@ fn append_expr_shares(
 fn blame_expr(
   expr : @score.PatternExpr,
   width : Double,
+  sources : ScoreSources,
   section? : String,
   window? : @time.Span,
   anchors? : @score.SourceAnchors,
-  info? : ScoreInfo,
 ) -> Blamer {
   (budget, usage) => {
     let shares : Array[BudgetShare] = []
@@ -151,9 +153,9 @@ fn blame_expr(
       budget,
       width,
       usage,
+      sources~,
       section?,
       anchors?,
-      info?,
     )
     { heaviest: top_heaviest(shares), window, }
   }
@@ -192,14 +194,14 @@ fn query_spendings(
 /// lowering. Only a live query has to fit the audio callback's deadline.
 fn check_expr_compilable(
   expr : @score.PatternExpr,
+  sources : ScoreSources,
   anchors? : @score.SourceAnchors,
-  info? : ScoreInfo,
 ) -> Unit raise SourceProblem {
   refuse_over(
     query_spendings(
       expr.query_cost(0.0, anchors?),
       work_limit=CAPTURE_WORK_LIMIT,
-      blame=blame_expr(expr, 0.0, anchors?, info?),
+      blame=blame_expr(expr, 0.0, sources, anchors?),
     ),
   )
 }
@@ -256,7 +258,7 @@ fn ParsedSource::admit_queries(
   match self.body {
     Pattern(expr) => {
       let cost = expr.query_cost(width, anchors?)
-      let blame = blame_expr(expr, width, anchors?, info=self.info)
+      let blame = blame_expr(expr, width, self.info.sources, anchors?)
       let spendings = [
         Spending::of(
           EventsPerBlock,
@@ -433,10 +435,10 @@ fn measure_section(
     let blame = blame_expr(
       expr,
       local_width,
+      info.sources,
       section=name,
       window~,
       anchors?,
-      info~,
     )
     peak = {
       depth: Spending::nearer(
@@ -487,10 +489,10 @@ fn arrangement_shares(
         budget,
         section.width,
         BudgetUsage::from_double(repeated_cost(count, weight)),
+        sources=info.sources,
         scale=count,
         section=name,
         anchors?,
-        info~,
       )
     }
   }

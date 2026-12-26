@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/transport",
-  "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
 }
 

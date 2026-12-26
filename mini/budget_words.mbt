@@ -4,8 +4,8 @@ pub impl Show for BudgetSource with fn output(self, logger) {
   match self {
     Section(name~) => logger <+ "section \{name}"
     Layer(section~, name~) => logger <+ "\{excerpt(name[:])}\{within(section)}"
-    Branch(section~, at=_, line~, name~) =>
-      logger <+ "\{name}\{within(section)} (line \{line})"
+    Branch(section~, position~, name~) =>
+      logger <+ "\{name}\{within(section)} (line \{position.line})"
     StackBranch(section~, index~) =>
       logger <+ "stack item \{index}\{within(section)}"
     PoolFollowers(pool~) => logger <+ "signals on held \{pool} notes"

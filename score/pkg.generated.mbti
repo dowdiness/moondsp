@@ -120,7 +120,7 @@ pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
 pub fn PatternExpr::can_loop(Self) -> Bool
 pub fn PatternExpr::control_buses(Self, anchors? : SourceAnchors) -> Array[@pattern.ControlBus]
 pub fn PatternExpr::control_traces(Self, @identity.SourceAtomId, anchors? : SourceAnchors) -> Array[@pattern.ControlTrace]
-pub fn PatternExpr::cost_shares(Self, @pattern.QueryCostMetric, Double, from_cycle_start? : Bool, anchors? : SourceAnchors) -> ReadOnlyArray[(@pattern.CostCulprit, Double)]
+pub fn PatternExpr::cost_shares(Self, @pattern.QueryCostMetric, Double, from_cycle_start? : Bool, anchors? : SourceAnchors) -> ReadOnlyArray[(@pattern.CostCulprit[Self], Double)]
 pub fn PatternExpr::each_child(Self, (Self) -> Unit) -> Unit
 pub fn PatternExpr::each_heard_sample(Self, (@sound.Sound) -> Unit raise?) -> Unit raise?
 pub fn PatternExpr::each_heard_sample_at(Self, expr_pos~ : (Self) -> Int32, voice_pos~ : (Self) -> ArrayView[Int32], (@sound.Sound, Int32) -> Unit raise?) -> Unit raise?

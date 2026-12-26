@@ -59,7 +59,7 @@ pub fn capture_pattern(
         cost,
         work_limit=CAPTURE_WORK_LIMIT,
         time_scale~,
-        blame=blame_expr(expr, width, info=source.info),
+        blame=blame_expr(expr, width, source.info.sources),
       ),
     )
     source.construction.require_compilable()

@@ -105,7 +105,7 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
     Chord(_, notes, _, _) => { ..unit_summary, shape: Uniform(notes.length()), }
     Signal(_, signal, _) =>
       { ..unit_summary, whole: Some(signal.rate.inverse().factor()), }
-    Stack(nodes) => {
+    Stack(nodes, _) => {
       let mut result = silent_summary
       for node in nodes {
         let child = node.summary
@@ -230,7 +230,8 @@ priv enum MemberClock {
 /// post-hoc reconstruction from the compiled word image on refusal paths.
 priv enum MemberOrigin {
   Definition(Int64)
-  StackBranch(Int32)
+  /// Branch, from 1, of a stack, with the expression that is written as.
+  StackBranch(ExprId?, Int32)
   Anonymous
 }
 
@@ -338,13 +339,13 @@ fn ScoreWriter::write_material(
       ignore(path.pop())
     }
     match node.op {
-      Stack(children) =>
+      Stack(children, stack) =>
         for i, child in children {
           if child.summary.shape is Empty {
             continue
           }
           let branch_origin = match origin {
-            Anonymous => MemberOrigin::StackBranch(i + 1)
+            Anonymous => MemberOrigin::StackBranch(stack, i + 1)
             _ => origin
           }
           choices.push(i)

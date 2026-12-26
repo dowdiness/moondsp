@@ -7,12 +7,13 @@ fn request() -> @compiled.Request {
 /// What a player measures when it checks the draft and then compiles it.
 fn admit(draft : Draft) -> Array[Spending] raise {
   let request = request()
-  if draft.check_playback_within(request.window) is Err(diagnostic) {
-    raise diagnostic.problem()
+  let { spendings, .. } = match draft.check_playback_within(request.window) {
+    Ok(playable) => playable
+    Err(diagnostic) => raise diagnostic.problem()
   }
   let input = draft.prepare_playback().unwrap()
   let (_, _, compiled) = PreparedScore::from_input(input).compile(request)
-  [..draft.spendings(), ..compiled]
+  [..spendings, ..compiled]
 }
 
 ///|
@@ -108,7 +109,7 @@ test "a budget names what spends it as the layers are named" {
     ),
   )
   for text in named {
-    let layers = Draft(text).check_playback_within(calibrated_window()).unwrap()
+    let layers = Draft(text).check_playback_within(calibrated_window()).unwrap().info
     let source = heaviest_of(text)
     assert_true(
       layers.layers().iter().any(layer => source.has_prefix(layer.name())),
@@ -117,9 +118,60 @@ test "a budget names what spends it as the layers are named" {
 }
 
 ///|
+test "prop: a limit never names another branch than the heavy one" {
+  let around = @cqc.elements([
+    "", ".transpose(12)", ".every(2, rev())", ".every(3, transpose(7))", ".jux(fast(2))",
+    ".jux(rev()).transpose(-5)", ".gain(sine)", ".room(0.2).slow(2)", ".s(\"pad\")",
+  ])
+  let gen = @cqc.int_range(2, 7, inclusive=false)
+    .flat_map(n => {
+      @cqc.int_range(0, n, inclusive=false).map(heavy => (n, heavy))
+    })
+    .zip(around)
+    .zip(@cqc.elements([false, true]))
+  @qc.quick_check(
+    @qc.forall(gen, t => {
+      let (((n, heavy), around), as_song) = t
+      let branches = Array::makei(n, i => {
+        if i == heavy {
+          "note(\"C4*32\").ply(2)"
+        } else {
+          "note(\"C\{i}\")"
+        }
+      })
+      let stack = "stack(\n\{branches.join(",\n")})\{around}"
+      let (text, place) = if as_song {
+        ("song(section(\"a\", 4, \{stack}), part(\"p\", \"a\"))", " in a")
+      } else {
+        (stack, "")
+      }
+      guard (spendings_of(text) catch { _ => return false }) is Some(uses) else {
+        return false
+      }
+      let events = uses.iter().find_first(u => u.budget == EventsPerBlock)
+      // What is compiled inside `.every` or `.jux` counts as one.
+      let merged = around.has_prefix(".every") || around.has_prefix(".jux")
+      match events.unwrap().explain().heaviest[:] {
+        [] => merged
+        [{ source: Section(_), .. }, ..] => merged && as_song
+        [{ source, .. }, ..] =>
+          "\{source}" == "note(\"C4*32\").ply(2)\{place} (line \{heavy + 2})"
+      }
+    }),
+    max_success=150,
+  )
+}
+
+///|
+test "a stack that a transform makes has no branches to name" {
+  let uses = spendings_of("stack(s(\"bd\"), s(\"hh*64\")).superimpose(fast(2))").unwrap()
+  assert_true(uses.iter().all(use_ => use_.explain().heaviest.is_empty()))
+}
+
+///|
 test "only what is written apart is a branch" {
   let names = (text : String) => {
-    let info = Draft(text).check_playback_within(calibrated_window()).unwrap()
+    let info = Draft(text).check_playback_within(calibrated_window()).unwrap().info
     info.layers().map(layer => layer.name())
   }
   assert_eq(names("s(\"bd\").off(1/8, fast(2))"), [

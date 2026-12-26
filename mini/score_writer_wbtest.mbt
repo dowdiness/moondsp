@@ -160,11 +160,7 @@ test "each expression has the document's musical seed and only backward edges" {
     ] {
     let tracked = PlaybackInput::text(text).resolve()
     let score = tracked.score
-    let (exprs, _) = lower_to_pattern_expr(
-      score.expressions,
-      score.live,
-      origins=tracked.origins,
-    )
+    let exprs = score.graph.nodes
     let words = FixedArray::make(1024, -1)
     let writer : ScoreWriter = { words, used: 0, }
     let nodes = writer.write_expressions(tracked)

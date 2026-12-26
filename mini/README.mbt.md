@@ -142,7 +142,7 @@ does not revive it.
 `DraftDiagnostic`. The input owns the captured text, version and source
 witnesses. Later edits leave that input intact.
 
-`Draft::check_playback_within(window)` returns `Result[ScoreInfo, DraftDiagnostic]`.
+`Draft::check_playback_within(window)` returns `Result[Playable, DraftDiagnostic]`.
 The successful result describes the tempo, loop or song layout, part outline,
 warnings, layers and effects. A song's identities follow its declared
 part IDs and section names (ADR-0032). `PlaybackInput::compile_program()`

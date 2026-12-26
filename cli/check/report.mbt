@@ -22,12 +22,13 @@ fn advice_line(budget : @mini.PlaybackBudget) -> String {
 ///|
 /// How near a score that a player accepts is to each limit. Only the nearest
 /// one is explained, since the next is easy to ask for after a change.
+/// `budgets` are those of an `AcceptedScore`.
 pub fn budget_lines(
   budgets : Array[@mini.Spending],
   sample_rate~ : Int32,
   block_size~ : Int32,
 ) -> Array[String] {
-  guard budgets is [nearest, .. others] else { return [] }
+  guard! budgets is [nearest, .. others]
   let format = if (sample_rate, block_size) == (48000, 128) {
     ""
   } else {

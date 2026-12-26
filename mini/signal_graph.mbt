@@ -126,7 +126,7 @@ pub fn Draft::signal_graphs(
   match source.body() {
     Pattern(expr) => {
       try {
-        check_expr_compilable(expr, anchors?, info=source.info)
+        check_expr_compilable(expr, source.info.sources, anchors?)
         source.construction.require_compilable()
       } catch {
         e => raise Source(e)
@@ -153,7 +153,11 @@ pub fn Draft::signal_graphs(
       try {
         for occurrence in song.occurrences() {
           for layer in occurrence.section().layers() {
-            check_expr_compilable(layer.content(), anchors?, info=source.info)
+            check_expr_compilable(
+              layer.content(),
+              source.info.sources,
+              anchors?,
+            )
           }
         }
         source.construction.require_compilable()

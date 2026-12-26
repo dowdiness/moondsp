@@ -23,7 +23,7 @@ test "layout stores bus values, exact spans and source order separately from the
     let tracked = input.resolve()
     let playable = Draft(text)
       .check_playback_within(calibrated_window())
-      .unwrap()
+      .unwrap().info
     let words = FixedArray::make(256, -1)
     let writer : ScoreWriter = { words, used: 0, }
     writer.write_layout(tracked)

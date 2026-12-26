@@ -538,7 +538,7 @@ fn ParsedSource::compile_program(
   let anchors = self.anchors
   match self.body() {
     Pattern(expr) => {
-      check_expr_compilable(expr, anchors?, info=self.info)
+      check_expr_compilable(expr, self.info.sources, anchors?)
       self.construction.require_compilable()
       @score.ScoreProgram::compile_expr(expr, anchors?) catch {
         error => raise OverLimit(VmBudget(error))
@@ -547,7 +547,7 @@ fn ParsedSource::compile_program(
     Arrangement(song, repeat) => {
       for occurrence in song.occurrences() {
         for layer in occurrence.section().layers() {
-          check_expr_compilable(layer.content(), anchors?, info=self.info)
+          check_expr_compilable(layer.content(), self.info.sources, anchors?)
         }
       }
       self.construction.require_compilable()
@@ -781,18 +781,33 @@ pub fn Draft::warnings(self : Draft) -> Array[SourceWarning] {
 }
 
 ///|
+/// A score that a player can afford, as far as its text decides.
+pub struct Playable {
+  info : ScoreInfo
+  /// What the text spends of the budgets that decided it.
+  spendings : Array[Spending]
+}
+
+///|
 /// Check the document's costs and entry periods for this query window.
 /// Future edits keep that window. Only compiling for a concrete player
 /// can verify its exact phase grid and voice bindings.
 pub fn Draft::check_playback_within(
   self : Draft,
   window : @pattern.QueryWindow,
-) -> Result[ScoreInfo, DraftDiagnostic] {
+) -> Result[Playable, DraftDiagnostic] {
   let verdict = draft_verdict(self.analysis.parse(), self.at, window)
   self.analysis = Checked(window, verdict)
   match verdict {
     Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
-    Affordable(source, _) => Ok(source.info)
+    Affordable(source, spendings) =>
+      Ok({
+        info: source.info,
+        spendings: [
+          Spending::counted(TextLength, self.input.length(), MAX_SOURCE_LENGTH),
+          ..spendings,
+        ],
+      })
   }
 }
 
@@ -945,17 +960,6 @@ pub fn Draft::reset(
       Ok(self.state())
     }
   }
-}
-
-///|
-/// What the text spends of the budgets that checking it decides. Nothing until
-/// a player is known that can afford it.
-pub fn Draft::spendings(self : Draft) -> Array[Spending] {
-  guard self.analysis is Checked(_, Affordable(_, spendings)) else { return [] }
-  [
-    Spending::counted(TextLength, self.input.length(), MAX_SOURCE_LENGTH),
-    ..spendings,
-  ]
 }
 
 ///|

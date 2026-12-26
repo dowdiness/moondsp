@@ -271,7 +271,8 @@ fn MemberOrigin::to_budget_source(
   match self {
     Definition(serial) =>
       definitions.get(serial).map(name => Layer(section~, name~))
-    StackBranch(index) => info.branch_source(section?, index)
+    StackBranch(stack, index) =>
+      info.sources.branch_source(stack, index, section?)
     Anonymous => None
   }
 }
@@ -484,7 +485,7 @@ fn[N] ScoreCost::spent(self : ScoreCost[N], budget : PlaybackBudget) -> N? {
 fn ScoreAudit::definition_names(self : ScoreAudit) -> Map[Int64, String] {
   let names : Map[Int64, String] = Map([])
   if self.info.sources is Mini(sources) {
-    for def in sources.definitions {
+    for def in sources.definitions() {
       names[def.id.serial()] = def.name
     }
   }

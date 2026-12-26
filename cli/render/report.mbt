@@ -140,7 +140,7 @@ fn Rendering::silence_lines(self : Rendering) -> Array[String] {
     for layer in self.layers if !layer.silent.is_empty() => {
       let place = match layer.at {
         Some(at) => {
-          let { line, column, .. } = @check.position(self.text, at)
+          let { line, column, .. } = @mini.TextPosition(self.text, at)
           " at \{line}:\{column}"
         }
         None => ""
@@ -288,7 +288,7 @@ fn Rendering::layer_table(self : Rendering) -> Array[String] {
       }
       [
         layer.at
-        .map(at => "\{@check.position(self.text, at).line}")
+        .map(at => "\{@mini.TextPosition(self.text, at).line}")
         .unwrap_or("-"),
         layer.name,
         level,

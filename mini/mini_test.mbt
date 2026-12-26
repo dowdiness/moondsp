@@ -1039,7 +1039,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
     fail("valid song preparation failed")
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
-  assert_eq(draft.check_playback_within(window).unwrap().bpm(), 72.0)
+  assert_eq(draft.check_playback_within(window).unwrap().info.bpm(), 72.0)
   let song_program = input.compile_program()
   let song_events = query_program(song_program, draft_arc())
   let song_origin = TestOrigin::from_event(song_events[0])
@@ -2770,7 +2770,7 @@ fn check_declaration(
   window : @pattern.QueryWindow,
 ) -> @mini.ScoreInfo raise {
   match @mini.Draft(text).check_playback_within(window) {
-    Ok(playable) => playable
+    Ok({ info, .. }) => info
     Err(diagnostic) => raise diagnostic.problem()
   }
 }
