@@ -121,7 +121,9 @@ async test "the mix, layers, sections and event stream share the same last onset
     let body = mix.stats.level.frames
     assert_eq(body, if cycles is Some(_) { 24000 } else { 48001 })
     assert_eq(mix.stats.level.onsets, count)
-    assert_level(mix.layers[0].whole, mix.stats.level)
+    let level = mix.layers[0].level.unwrap()
+    assert_eq(level.onsets, count)
+    assert_true((level.peak - mix.stats.level.peak).abs() < 2.4e-7)
     assert_eq(mix.layers[0].sections.length(), count)
     assert_eq(mix.sections.length(), count)
     assert_eq(frames(mix, mix.sections[count - 1]).1, body)

@@ -16,8 +16,6 @@ pub struct Layer {
   /// Over the time of the parts that use it, `None` when no such part is
   /// played, or over all of a pattern.
   level : Level?
-  /// Over all of the score, as the mix is measured.
-  priv whole : Level
   brightness : Double?
   /// The share of its sound the layer sends to the reverb and the delay, over
   /// its notes weighted by energy. `None` when it makes no sound.
@@ -266,24 +264,26 @@ fn LayerMeter::measure(
 }
 
 ///|
-/// The layer from one cut to another.
+/// The layer in `windows`, which start and end at cuts, one after the other.
 fn Meter::level(
   self : Meter,
   layer : LayerMeter,
-  start : Int32,
-  end : Int32,
-  onsets~ : Int32,
+  windows : ArrayView[(Int32, Int32)],
 ) -> Level {
-  let tally = for i, tally in layer.tallies; sum = no_sound {
-    continue if self.cuts[i] >= start && self.cuts[i + 1] <= end {
-        sum + tally
-      } else {
-        sum
-      }
+  let (tally, frames, onsets) = for
+    i, tally in layer.tallies
+    sum = no_sound, frames = 0, onsets = 0 {
+    let (start, end) = (self.cuts[i], self.cuts[i + 1])
+    if windows.iter().any(w => w.0 <= start && end <= w.1) {
+      continue sum + tally.later(frames - start),
+        frames + end - start,
+        onsets + layer.onsets.counts[i]
+    }
+    continue sum, frames, onsets
   } nobreak {
-    sum
+    (sum, frames, onsets)
   }
-  tally.level(start, end, onsets~)
+  tally.level(0, frames, onsets~)
 }
 
 ///|
@@ -297,49 +297,30 @@ fn LayerMeter::share(self : LayerMeter, sent : Double) -> Double? {
 }
 
 ///|
-/// The layer over the parts that use it, or over all of a pattern.
-fn Meter::played(self : Meter, layer : LayerMeter, whole : Level) -> Level? {
-  let spec = self.spec
-  guard spec.part_count() > 0 else { return Some(whole) }
-  let windows = [
-    for run in spec.first_pass if layer.source.used_in(section=run.part.section) => {
-      run.window
-    }
-  ]
-  guard !windows.is_empty() else { return None }
-  let (tally, frames, onsets) = for
-    i, tally in layer.tallies
-    sum = no_sound, frames = 0, onsets = 0 {
-    let (start, end) = (self.cuts[i], self.cuts[i + 1])
-    if windows.iter().any(w => w.start <= start && end <= w.end) {
-      continue sum + tally,
-        frames + end - start,
-        onsets + layer.onsets.counts[i]
-    }
-    continue sum, frames, onsets
-  } nobreak {
-    (sum, frames, onsets)
-  }
-  Some({ ..tally.level(0, frames, onsets~), leading_silence: 0, })
-}
-
-///|
 fn Meter::finish(self : Meter) -> Array[Layer] {
   let spec = self.spec
   spec.layers.mapi((i, source) => {
     let layer = self.layers[i]
-    let whole = self.level(
-      layer,
-      0,
-      spec.window.onsets_until,
-      onsets=layer.onsets.total(),
-    )
+    let whole = (0, spec.window.onsets_until)
+    let windows = if spec.part_count() == 0 {
+      [whole]
+    } else {
+      [
+        for run in spec.first_pass if source.used_in(section=run.part.section) => {
+          (run.window.start, run.window.end)
+        }
+      ]
+    }
     {
       name: source.name(),
       at: source.at(),
-      level: self.played(layer, whole),
-      whole,
-      brightness: if whole.is_audible() {
+      level: if windows.is_empty() {
+        None
+      } else {
+        Some(self.level(layer, windows))
+      },
+      // A note can still sound after the last part that uses it.
+      brightness: if self.level(layer, [whole]).is_audible() {
         layer.spectrum.centroid()
       } else {
         None
@@ -348,14 +329,7 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
       delay: layer.share(layer.delay),
       sections: spec.first_pass.map(run => {
         guard source.used_in(section=run.part.section) else { return None }
-        Some(
-          self.level(
-            layer,
-            run.window.start,
-            run.window.end,
-            onsets=layer.onsets.between(run.window.start, run.window.end),
-          ),
-        )
+        Some(self.level(layer, [(run.window.start, run.window.end)]))
       })[:],
       // A layer whose turn may still come is not judged.
       silent: match spec.extent {

@@ -77,7 +77,7 @@ test "each branch of a pattern is a layer, shown by its line and code" {
     ),
     layers=true,
   )
-  assert_eq(r.layers.map(layer => layer.whole.onsets), [2, 4, 3, 1])
+  assert_eq(r.layers.map(layer => layer.level.unwrap().onsets), [2, 4, 3, 1])
   assert_eq(row(r, "bass")[0], "2")
   assert_eq(row(r, "s(\"bd*4\").gain(0.95)")[0], "4")
   let lines = r.to_lines()

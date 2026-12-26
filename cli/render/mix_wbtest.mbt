@@ -66,6 +66,15 @@ fn rendered(
   cycles? : Int32,
   layers~ : Bool = false,
 ) -> Rendering raise {
+  performed(text, cycles?, layers~).finish()
+}
+
+///|
+fn performed(
+  text : String,
+  cycles? : Int32,
+  layers~ : Bool,
+) -> Performance raise {
   let cycles = cycles.map(n => Cycles(n))
   let job = prepare(text, factory_store.force(), cycles?, layers~)
   let performance = job.start()
@@ -73,7 +82,20 @@ fn rendered(
   while performance.next_block() {
     ()
   }
-  performance.finish()
+  performance
+}
+
+///|
+/// With each layer over all of the score, also where no part uses it.
+fn rendered_with_wholes(
+  text : String,
+  cycles? : Int32,
+) -> (Rendering, Array[Level]) raise {
+  let performance = performed(text, cycles?, layers=true)
+  let meter = performance.meter
+  let whole = (0, meter.spec.window.onsets_until)
+  let wholes = [ for layer in meter.layers => meter.level(layer, [whole]) ]
+  (performance.finish(), wholes)
 }
 
 ///|
@@ -88,9 +110,13 @@ fn assert_level(level : Level, expected : Level) -> Unit raise {
 }
 
 ///|
-fn assert_layer(layer : Layer, reference : Rendering) -> Unit raise {
+fn assert_layer(
+  layer : Layer,
+  whole : Level,
+  reference : Rendering,
+) -> Unit raise {
   let body = reference.stats
-  assert_level(layer.whole, body.level)
+  assert_level(whole, body.level)
   assert_eq(layer.sections.length(), reference.sections.length())
   for i, section in reference.sections {
     if layer.sections[i] is Some(level) {
@@ -150,7 +176,7 @@ test "the ring keeps the compiled gate, controls and effects without ducking on 
   assert_true(ring.samples[body:].any(s => s.abs() > 0.001))
   assert_true(ring.samples[:body] == next.samples[:body])
   assert_true(ring.samples[body:] != next.samples[body:ring.samples.length()])
-  assert_eq(ring.layers.map(layer => layer.whole.onsets), [1, 1, 2])
+  assert_eq(ring.layers.map(layer => layer.level.unwrap().onsets), [1, 1, 2])
   assert_eq(ring.stats.level.onsets, 2)
   assert_eq(next.stats.level.onsets, 4)
 }
@@ -553,7 +579,7 @@ test "prop: layer reports match independent solo songs without changing the mix"
             "stack(beat.gain(0.25),beat.gain(0.125))",
             "stack(kick,muted,\{extra})",
           )
-        let report = rendered(mix, cycles=2, layers=true)
+        let (report, wholes) = rendered_with_wholes(mix, cycles=2)
         let plain = rendered(mix, cycles=2)
         assert_eq(report.samples, plain.samples)
         @debug.assert_eq(report.stats, plain.stats)
@@ -575,7 +601,7 @@ test "prop: layer reports match independent solo songs without changing the mix"
           let expected = rendered(source, cycles=2)
           let layer = report.layers[i]
           assert_eq(layer.name, name)
-          assert_layer(layer, expected)
+          assert_layer(layer, wholes[i], expected)
         }
       }
     },
@@ -603,7 +629,7 @@ test "render with layers reports group let declarations and active-part layer de
   let beat = r.layers[2]
   let keys = r.layers[3]
   assert_eq(beat.sections.length(), 2)
-  assert_true(beat.whole.onsets > 0)
+  assert_true(beat.level.unwrap().onsets > 0)
   assert_true(keys.sections[0] is None)
   assert_eq(keys.sections[1].unwrap().onsets, 2)
   // Two notes over the second that part p2 lasts, not over both parts.
@@ -719,12 +745,11 @@ test "a layer keeps only its reference route, with enclosing transforms and repe
     #|let hit = s("~ bd");
     #|let local = hit.slow(2);
     #|let group = stack(local, s("hh").slow(3)).gain(0.25).pan(-1);
-  let mix = rendered(
+  let (mix, wholes) = rendered_with_wholes(
     source +
     "\n" +
     arrangement.replace(old="BODY", new="stack(group, hit.fast(2).pan(1))"),
     cycles=8,
-    layers=true,
   )
   let reference = rendered(
     arrangement.replace(
@@ -733,12 +758,11 @@ test "a layer keeps only its reference route, with enclosing transforms and repe
     ),
     cycles=8,
   )
-  guard mix.layers.iter().find_first(layer => layer.name == "local")
-    is Some(isolated) else {
+  guard mix.layers.search_by(layer => layer.name == "local") is Some(found) else {
     fail("expected local layer")
   }
-  assert_eq(isolated.whole.onsets, 3)
-  assert_layer(isolated, reference)
+  assert_eq(wholes[found].onsets, 3)
+  assert_layer(mix.layers[found], wholes[found], reference)
 }
 
 ///|
