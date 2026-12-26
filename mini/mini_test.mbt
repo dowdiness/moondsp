@@ -2887,7 +2887,7 @@ test "delay() declaration rejects duplicates, out-of-range values, and extra arg
       "delay(0.5); song(delay(0.75), section(\"a\", 1, s(\"bd\")), part(\"a1\", \"a\"))",
       "expected bpm(...), section(...), part(...), part_id(...), or fill(...)",
     ),
-    ("delay(0.5, 0.5, 0.5, 0.5, 0.5); note(\"C4\")", "expected ')'"),
+    ("delay(0.5, 0.5, 0.5, 0.5, 0.5); note(\"C4\")", "expected ')', got ','"),
   ]
   for (source, expected) in cases {
     let res : Result[@mini.ScoreInfo, String] = Ok(
@@ -2943,7 +2943,7 @@ test "master() declaration rejects duplicates, out-of-range values, and extra ar
       "master(0.3, 1.5); note(\"C4\")", "master() requires compression between 0 and 1",
     ),
     ("master(0.2); master(0.4); note(\"C4\")", "duplicate master(...)"),
-    ("master(0.2, 0.3, 0.4); note(\"C4\")", "expected ')'"),
+    ("master(0.2, 0.3, 0.4); note(\"C4\")", "expected ')', got ','"),
   ]
   for (source, expected) in cases {
     let res : Result[@mini.ScoreInfo, String] = Ok(

@@ -126,13 +126,19 @@ fn Parser::skip_whitespace(self : Parser) -> Unit {
 }
 
 ///|
+/// The character here, which is not the end of the text.
+fn Parser::present_char(self : Parser) -> Char {
+  self.input[self.pos:].iter().head().unwrap()
+}
+
+///|
 fn Parser::expect_char(self : Parser, c : Char) -> Unit raise SourceProblem {
   if self.at_end() {
     raise Mistake(self.pos, "expected '\{c}', got end of input")
   }
   let code = c.to_int().to_uint16()
   if self.input[self.pos] != code {
-    raise Mistake(self.pos, "expected '\{c}', got '\{self.input[self.pos]}'")
+    raise Mistake(self.pos, "expected '\{c}', got '\{self.present_char()}'")
   }
   self.pos += 1
 }
@@ -159,7 +165,7 @@ fn Parser::expect_close_paren(
     raise Mistake(open_at, "unclosed '('")
   }
   self.pos = at
-  raise Mistake(self.pos, "expected ')', got '\{self.input[self.pos]}'")
+  raise Mistake(self.pos, "expected ')', got '\{self.present_char()}'")
 }
 
 ///|
