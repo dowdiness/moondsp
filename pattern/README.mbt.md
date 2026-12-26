@@ -47,10 +47,10 @@ streams, situated between text notation and audio-rate scheduling:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Musical Time** | `TimeSpan`, `TimeTransform` (over `@time.Rational`) | `TimeSpan::duration`, `TimeSpan::contains`, `TimeSpan::intersect`, `TimeSpan::shift`, `TimeTransform::apply` |
+| **Musical Time** | `TimeSpan` (over `@time.Rational`) | `TimeSpan::duration`, `TimeSpan::contains`, `TimeSpan::intersect`, `TimeSpan::shift` |
 | **Clock conversion** | `Placement` | `to_local_time`, `to_parent_time`, `then` |
-| **Core Query & Events** | `Pat[A]`, `Event[A]` | `Pat::pure`, `Pat::silence`, `Pat::from_query`, `Pat::query`, `Pat::same_content`, `Event::shift` |
-| **Combinators** | `sequence`, `stack`, `controls`, `+` | `sequence`, `stack`, `controls`, `Pat::entries`, `Pat::material`, `Pat::select_control` |
+| **Core Query & Events** | `Pat[A]`, `Event[A]` | `Pat::pure`, `Pat::silence`, `Pat::from_query`, `Pat::query`, `Event::shift` |
+| **Combinators** | `sequence`, `stack`, `controls`, `+` | `sequence`, `stack`, `controls`, `Pat::select_control` |
 | **Time Transforms** | `Pat[A]` methods | `Pat::fast`, `Pat::slow`, `Pat::rev`, `Pat::euclid`, `Pat::degrade_by`, `every`, `Pat::jux`, `Pat::filter_map` |
 | **Control Helpers** | `ControlMap`, helper functions | `control`, `gain`, `pan`, `lowpass`, `highpass`, `ControlMap::get`, `ControlMap::set`, `ControlMap::merge` |
 | **Control Traces** | `ControlTrace` | `ControlTrace::placed`, `ControlTrace::value_at`, `ControlTrace::value_before`, `ControlTrace::period` |
@@ -64,7 +64,7 @@ Pat[A] + TimeSpan -> Array[Event[A]] raise QueryError
 The caller asks for a half-open time span such as `[0, 1)`. The pattern returns
 all events that overlap that span. A successful empty result means silence.
 If a time transform or event boundary exceeds the rational range, the query
-raises `QueryError::TimeOverflow`. This also applies to snapshot queries.
+raises `QueryError::TimeOverflow`.
 `query_into` leaves the original contents of the destination array intact on
 failure, including when an earlier layer has already emitted events.
 

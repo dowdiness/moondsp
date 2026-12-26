@@ -673,13 +673,13 @@ pub fn NodeCost::to_query_cost(
 ///|
 #internal(score_compilation)
 pub fn SignalCost::scaled(self : SignalCost, scale : TimeScale) -> SignalCost {
-  self.mapped(TimeTransform::Fast(scale).time_map())
+  self.mapped(TimeMap::scaled(scale))
 }
 
 ///|
 #internal(score_compilation)
 pub fn SignalCost::slowed(self : SignalCost, scale : TimeScale) -> SignalCost {
-  self.mapped(TimeTransform::Slow(scale).time_map())
+  self.mapped(TimeMap::scaled(scale.inverse()))
 }
 
 ///|

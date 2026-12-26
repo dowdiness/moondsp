@@ -99,7 +99,7 @@ test "ControlTrace distinguishes an impossible reflection from a valid late slot
   let min_val = -9223372036854775808L
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let source = @identity.SourceAtomId::SourceAtomId(epoch, 1L)
-  let ramp = @pattern.ControlSignal::continuous(t => t.to_double(), None)
+  let ramp = @pattern.ControlSignal::continuous(t => t.to_double())
   let rev_bus = @pattern.ControlBus(
     key=LowpassCutoff,
     signal=ramp.reverse(),
@@ -132,7 +132,7 @@ test "ControlTrace distinguishes an impossible reflection from a valid late slot
 
 ///|
 test "a scaled control stays bound across the #569 window" {
-  let source = @pattern.ControlSignal::continuous(_ => 440.0, None)
+  let source = @pattern.ControlSignal::continuous(_ => 440.0)
   let fast = source.fast(scale(9999997L, 10000000L))
   for block in [7686688L, 7686689L, 7686690L] {
     let start = block * 128L

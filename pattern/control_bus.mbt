@@ -1,21 +1,15 @@
 ///|
 /// Automatic control buses (ADR-0019).
 ///
-/// A sounding voice follows a control by reading a bus, instead of the
-/// scheduler re-matching each block's event fragments to voices. Lowering
-/// derives one bus per `MergeControl` occurrence and control key: the control
-/// with every enclosing time transform applied, so it is in root time. Each
-/// event records which bus each control key reads.
+/// A sounding voice follows a control by reading a `ControlBus` in root time
+/// (with every enclosing time transform applied), rather than re-matching
+/// event fragments to voices per audio block.
 ///
-/// An event's payload holds only its own values: lowering never writes a bus
-/// value into it. A bound key reads its bus nested over its own value by the
-/// key's `Control::nesting`, so the event's own value is the innermost
-/// occurrence of that key. Bus values enter a payload only where controls
-/// leave lowering (`project_controls`).
-///
-/// Compiled subtrees keep their buses in their own local time, and every
-/// enclosing node wraps them with its transform, so the lowering cache can
-/// share a subtree's buses wherever the subtree is reused.
+/// `ControlSignal` builds and transforms exact-time control signals during
+/// `score` compilation without exposing `pattern`'s internal `TimeMap`.
+/// `ControlBus` pairs a control key with its root-time signal and optional
+/// authored source atom, and `ControlTrace` exposes read-only evaluation and
+/// repetition queries for voice playback.
 
 ///|
 /// Combine an outer signal over an inner one by `nesting`.
@@ -31,8 +25,8 @@ fn nested_signal(
 }
 
 ///|
-/// One bus of a compiled subtree: the signal one `MergeControl` gives `key`,
-/// and the authored signal the merge's provider compiles, when it is one.
+/// One compiled control bus: the root-time signal for `key` together with the
+/// authored source atom that produced it, when present.
 #internal(score_compilation)
 pub struct ControlBus {
   priv key : @control.Control
@@ -304,7 +298,7 @@ pub fn ControlSignal::of_value(value : Double) -> ControlSignal {
 #internal(score_compilation)
 pub fn ControlSignal::continuous(
   f : (SignalTime) -> Double,
-  period : Period?,
+  period? : Period,
 ) -> ControlSignal {
   { signal: Continuous(f, period), }
 }
@@ -324,7 +318,7 @@ pub fn ControlSignal::fast(
   self : ControlSignal,
   scale : TimeScale,
 ) -> ControlSignal {
-  { signal: self.signal.through(TimeTransform::Fast(scale).time_map()), }
+  { signal: self.signal.through(TimeMap::scaled(scale)), }
 }
 
 ///|
@@ -333,7 +327,7 @@ pub fn ControlSignal::slow(
   self : ControlSignal,
   scale : TimeScale,
 ) -> ControlSignal {
-  { signal: self.signal.through(TimeTransform::Slow(scale).time_map()), }
+  { signal: self.signal.through(TimeMap::scaled(scale.inverse())), }
 }
 
 ///|

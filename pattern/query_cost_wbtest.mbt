@@ -50,9 +50,9 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
       let big_scale = TimeScale(@time.Rational(s1, 1L))
       let extra_scale = TimeScale(@time.Rational(s2, 1L))
       let provider = g_seq
-        .through(TimeTransform::Slow(big_scale).time_map())
-        .through(TimeTransform::Slow(big_scale).time_map())
-        .through(TimeTransform::Slow(extra_scale).time_map())
+        .through(TimeMap::scaled(big_scale.inverse()))
+        .through(TimeMap::scaled(big_scale.inverse()))
+        .through(TimeMap::scaled(extra_scale.inverse()))
       let result = Ok(provider.eval(@time.Rational(1L, 2L), false)) catch {
         e => Err(e)
       }

@@ -72,7 +72,8 @@ fn compile_control_input(input : ControlInput) -> @pattern.ControlSignal {
       let f = scaled_signal(shape, low, high)
       let base = match shape {
         Ramp => @pattern.ControlSignal::once(f)
-        _ => @pattern.ControlSignal::continuous(f, Some(@pattern.Period::one()))
+        _ =>
+          @pattern.ControlSignal::continuous(f, period=@pattern.Period::one())
       }
       if rate == @pattern.TimeScale::unit() {
         base

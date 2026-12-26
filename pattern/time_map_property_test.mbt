@@ -315,7 +315,7 @@ test "time transforms move bus signals where the reference map does" {
   for round in 0..<400 {
     let ops = random.ops()
     let placed = round / 2 % 2 == 1
-    let mut sig = @pattern.ControlSignal::continuous(tm_time, None)
+    let mut sig = @pattern.ControlSignal::continuous(tm_time)
     for op in ops {
       sig = tm_apply_signal(sig, op)
     }

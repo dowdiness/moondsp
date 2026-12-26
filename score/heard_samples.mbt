@@ -275,7 +275,7 @@ fn eval_upper_gate(tree : PatternTree[ControlInput]) -> @pattern.ControlSignal {
         _ =>
           @pattern.ControlSignal::continuous(
             scaled_signal(shape, low, high),
-            Some(@pattern.Period::one()),
+            period=@pattern.Period::one(),
           )
       }
       if rate == @pattern.TimeScale::unit() {

@@ -107,11 +107,7 @@ fn expr_node_cost_table(
   root : PatternExpr,
   anchors : SourceAnchors?,
 ) -> (Map[PatternExpr, @pattern.NodeCost], @pattern.NodeCost) {
-  let memo : Map[PatternExpr, @pattern.NodeCost] = Map([])
-  letrec eval = (expr : PatternExpr) => {
-    if memo.get(expr) is Some(cached) {
-      return cached
-    }
+  root.fold_memo_table((expr, eval) => {
     let raw = match expr.kind {
       Play(_) => @pattern.NodeCost::pure().layers(1)
       Chord(_, notes) =>
@@ -141,12 +137,8 @@ fn expr_node_cost_table(
         eval(base).merged_control(control_tree_signal_cost(values, control))
     }
     let has_frame = anchors.bind(a => a.frame_for(expr)) is Some(_)
-    let cost = raw.shifted_if(has_frame)
-    memo[expr] = cost
-    cost
-  }
-  let root_cost = eval(root)
-  (memo, root_cost)
+    raw.shifted_if(has_frame)
+  })
 }
 
 ///|

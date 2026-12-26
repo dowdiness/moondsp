@@ -144,9 +144,7 @@ pub fn continuous(
       })
     },
     Some(Period::one()),
-    Opaque([]),
-    Anonymous,
-    "",
+    Query,
     repeat~,
   )
 }
@@ -195,51 +193,18 @@ pub fn pan(position : Double) -> Pat[ControlMap] {
 /// slot t and right's hh at slot 1-t). For sparse multi-sound
 /// patterns like `s("bd sd hh sd").jux(rev)` the per-pool pressure
 /// stays at 1.
-/// Arbitrary callback content is unknown. Use TimeTransform for known operations.
 pub fn[A : WithControls] Pat::jux(
   self : Pat[A],
   f : (Pat[A]) -> Pat[A],
 ) -> Pat[A] {
-  self.jux_known(f, "")
-}
-
-///|
-fn[A : WithControls] Pat::jux_known(
-  self : Pat[A],
-  f : (Pat[A]) -> Pat[A],
-  signature : String,
-) -> Pat[A] {
-  jux_branch(self, f(self), A::with_controls, signature)
-}
-
-///|
-fn[A] jux_branch(
-  pat : Pat[A],
-  transformed : Pat[A],
-  merge : (A, ControlMap) -> A,
-  signature : String,
-) -> Pat[A] {
-  if signature != "" && pat.body is Silence && transformed.body is Silence {
-    return pat
+  let transformed = f(self)
+  if self.shape is Silence && transformed.shape is Silence {
+    return self
   }
-  let left = merge_control_kernel(pat, pan(-1.0), merge)
-  let right = merge_control_kernel(transformed, pan(1.0), merge)
+  let left = merge_control_kernel(self, pan(-1.0), A::with_controls)
+  let right = merge_control_kernel(transformed, pan(1.0), A::with_controls)
   let combined = stack([left, right])
-  make_pat(
-    combined.append,
-    pat.metadata.period,
-    Opaque([]),
-    pat.metadata.scope,
-    transformed_signature(
-      pat.entry_signature(),
-      if signature == "" {
-        ""
-      } else {
-        "jux:" + signature
-      },
-    ),
-    repeat=combined.metadata.repeat,
-  )
+  make_pat(combined.append, self.period, Query, repeat=combined.repeat)
 }
 
 ///|
@@ -249,11 +214,10 @@ fn[A, B] merge_control_kernel(
   b : Pat[B],
   merge : (A, B) -> A,
 ) -> Pat[A] {
-  if a.body is Silence {
+  if a.shape is Silence {
     return a
   }
   let left = a
-  let children = a.transform_children(p => merge_control_kernel(p, b, merge))
   let b_scratch : Array[Event[B]] = []
   make_pat(
     (arc, out) => {
@@ -281,11 +245,9 @@ fn[A, B] merge_control_kernel(
         out[i] = { whole: ae.whole, part: ae.part, value: merged, }
       }
     },
-    a.metadata.period,
-    Opaque(children),
-    a.metadata.scope,
-    merged_signature(a, b.entry_signature()),
-    repeat=a.metadata.repeat & b.metadata.repeat,
+    a.period,
+    Query,
+    repeat=a.repeat & b.repeat,
   )
 }
 
@@ -313,11 +275,9 @@ fn[A, B] merge_at_onset_kernel(
   b : Pat[B],
   merge : (A, B) -> A,
 ) -> Pat[A] {
-  if a.body is Silence {
+  if a.shape is Silence {
     return a
   }
-  let children = a.transform_children(p => merge_at_onset_kernel(p, b, merge))
-  let provider = b.entry_signature()
   let in_arc_scratch : Array[Event[B]] = []
   let onset_scratch : Array[Event[B]] = []
   make_pat(
@@ -364,18 +324,9 @@ fn[A, B] merge_at_onset_kernel(
         out[i] = { whole: ae.whole, part: ae.part, value: merged, }
       }
     },
-    a.metadata.period,
-    Opaque(children),
-    a.metadata.scope,
-    transformed_signature(
-      a.entry_signature(),
-      if provider == "" {
-        ""
-      } else {
-        "onset:" + provider
-      },
-    ),
-    repeat=a.metadata.repeat & b.metadata.repeat,
+    a.period,
+    Query,
+    repeat=a.repeat & b.repeat,
   )
 }
 
@@ -389,13 +340,12 @@ fn[A, B] retrigger_with_controls_kernel(
   source : Pat[A],
   merge : (A, B) -> A,
 ) -> Pat[A] {
-  if structure.body is Silence || source.body is Silence {
+  if structure.shape is Silence || source.shape is Silence {
     return Pat::silence()
   }
   let struct_scratch : Array[Event[B]] = []
   let in_arc_scratch : Array[Event[A]] = []
   let onset_scratch : Array[Event[A]] = []
-  let provider = structure.entry_signature()
   make_pat(
     (arc, out) => {
       let struct_base = struct_scratch.length()
@@ -443,26 +393,10 @@ fn[A, B] retrigger_with_controls_kernel(
         }
       }
     },
-    structure.metadata.period,
-    Opaque([]),
-    source.metadata.scope,
-    transformed_signature(
-      source.entry_signature(),
-      if provider == "" {
-        ""
-      } else {
-        "right:" + provider
-      },
-    ),
-    repeat=source.metadata.repeat & structure.metadata.repeat,
+    structure.period,
+    Query,
+    repeat=source.repeat & structure.repeat,
   )
-}
-
-///|
-/// The content of `a` with controls whose content is `provider` merged in.
-fn[A] merged_signature(a : Pat[A], provider : String) -> String {
-  let change = if provider == "" { "" } else { "merge:" + provider }
-  transformed_signature(a.entry_signature(), change)
 }
 
 ///|
@@ -473,12 +407,9 @@ fn[A] bind_control_kernel(
   provider_repeat : Repeat,
   bind : (A) -> A,
 ) -> Pat[A] {
-  if a.body is Silence {
+  if a.shape is Silence {
     return a
   }
-  let children = a.transform_children(p => {
-    bind_control_kernel(p, provider_repeat, bind)
-  })
   make_pat(
     (arc, out) => {
       let base = out.length()
@@ -488,48 +419,22 @@ fn[A] bind_control_kernel(
         out[i] = { whole: ae.whole, part: ae.part, value: bind(ae.value), }
       }
     },
-    a.metadata.period,
-    Opaque(children),
-    a.metadata.scope,
-    merged_signature(a, ""),
-    repeat=a.metadata.repeat & provider_repeat,
+    a.period,
+    Query,
+    repeat=a.repeat & provider_repeat,
   )
 }
 
 ///|
-/// A control's name as content, telling one instrument's from another's.
-fn content_name(key : @control.Control) -> String {
-  match key {
-    OnsetParam(_, instrument=Some(number))
-    | FollowParam(_, instrument=Some(number)) => "\{key}@\{number}"
-    _ => key.name()
-  }
-}
-
-///|
-/// A scalar control source whose content is tracked automatically.
+/// A scalar control source.
 pub fn control(key : @control.Control, value : Double) -> Pat[ControlMap] {
   controls(ControlMap::single(key, value))
 }
 
 ///|
-/// A source carrying several controls on one event, whose content is tracked
-/// automatically. Combine controls on one event here.
+/// A source carrying several controls on one event.
 pub fn controls(values : ControlMap) -> Pat[ControlMap] {
-  let pat = Pat::pure(values)
-  let parts : Array[String] = []
-  values.values.each((key, value) => {
-    let name = content_name(key)
-    parts.push("control:\{name.length()}:\{name}:\{value}")
-  })
-  make_pat(
-    pat.append,
-    pat.metadata.period,
-    pat.body,
-    pat.metadata.scope,
-    parts.join("+"),
-    repeat=pat.metadata.repeat,
-  )
+  Pat::pure(values)
 }
 
 ///|
@@ -539,35 +444,17 @@ pub fn[A : WithControls] Pat::select_control(
   key : @control.Control,
   value? : Double,
 ) -> Pat[A] {
-  select_control_kernel(self, A::controls, key, value)
-}
-
-///|
-fn[A] select_control_kernel(
-  pat : Pat[A],
-  controls : (A) -> ControlMap,
-  key : @control.Control,
-  value : Double?,
-) -> Pat[A] {
-  let name = content_name(key)
-  let condition = match value {
-    Some(v) => "equals:\{v}"
-    None => "present"
-  }
-  pat.filter_map_known(
-    payload => {
-      match controls(payload).get(key) {
-        None => None
-        Some(v) =>
-          if value is Some(expected) && v != expected {
-            None
-          } else {
-            Some(payload)
-          }
-      }
-    },
-    "select:\{name.length()}:\{name}:" + condition,
-  )
+  self.filter_map(payload => {
+    match A::controls(payload).get(key) {
+      None => None
+      Some(v) =>
+        if value is Some(expected) && v != expected {
+          None
+        } else {
+          Some(payload)
+        }
+    }
+  })
 }
 
 ///|
@@ -629,7 +516,7 @@ pub fn[A] Pat::retrigger_structure(
 /// The repeating period from cycle 0 when this pattern repeats from the start.
 #internal(score_compilation)
 pub fn[A] Pat::repeat_from_start(self : Pat[A]) -> Period? {
-  self.metadata.repeat.from_start()
+  self.repeat.from_start()
 }
 
 ///|

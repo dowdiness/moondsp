@@ -201,7 +201,7 @@ test "Pat::iter whole vs partitioned queries match onset order without duplicate
 test "ControlSignal::iter shifts continuous signals consistently with events" {
   let ramp = @pattern.ControlSignal::continuous(
     t => t.phase.to_double(),
-    Some(@pattern.Period::one()),
+    period=@pattern.Period::one(),
   )
   let rotated = ramp.iter(@time.CycleCount(4))
   for (cycle, expected) in [(0, 0.0), (1, 0.25), (2, 0.5), (3, 0.75), (4, 0.0)] {

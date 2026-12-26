@@ -205,7 +205,7 @@ test "a control signal's period follows its time transforms within MAX_PERIOD" {
         period_factors.length()]
       let mut sig = @pattern.ControlSignal::continuous(
         _ => 0.0,
-        Some(@pattern.Period(@time.Rational(num, den))),
+        period=@pattern.Period(@time.Rational(num, den)),
       )
       let mut model = Some(
         big_ratio(

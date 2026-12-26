@@ -146,21 +146,6 @@ test "deliverable: sequence c3 e3 g3 fast 2 produces 6 events" {
 }
 
 ///|
-test "controls of different instruments are different content" {
-  let on = (instrument : Int32) => {
-    @control.Control::OnsetParam(0, instrument=Some(instrument))
-  }
-  let set = instrument => @pattern.control(on(instrument), 0.5)
-  assert_true(set(1).same_content(set(1)))
-  assert_false(set(1).same_content(set(2)))
-  let select = instrument => {
-    @pattern.control(Gain, 0.5).select_control(on(instrument))
-  }
-  assert_true(select(1).same_content(select(1)))
-  assert_false(select(1).same_content(select(2)))
-}
-
-///|
 test "ControlMap::from_iter handles empty, multi-key, and last-wins overrides" {
   let empty = @pattern.ControlMap::from_iter([].iter())
   @debug.assert_eq(empty, @pattern.ControlMap::empty())
