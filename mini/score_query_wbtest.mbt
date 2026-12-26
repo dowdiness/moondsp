@@ -516,7 +516,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
       e => Err(e)
     }
     if delta > 0 {
-      assert_true(result is Err(OverLimit(ScoreCapacity(17))))
+      assert_true(result is Err(OverLimit(Exhausted(CompiledSize, 17))))
     } else {
       let finished = result.unwrap()
       assert_eq(@read.image_words(finished.program), @build.SLOT_WORDS + delta)
@@ -665,7 +665,7 @@ test "a saturated cost is refused as an overflow, not as a measured total" {
   ) catch {
     e => Err(e)
   }
-  guard outcome is Err(OverLimit(PlaybackBudget(detail))) else {
+  guard outcome is Err(OverLimit(Budget(detail))) else {
     fail("expected a playback budget refusal")
   }
   assert_eq(detail.usage, Overflow)

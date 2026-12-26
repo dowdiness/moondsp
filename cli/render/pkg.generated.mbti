@@ -14,7 +14,6 @@ import {
   "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
-  "moonbitlang/core/json",
 }
 
 // Values
@@ -54,18 +53,18 @@ pub struct EncodedWav {
   bytes : Bytes
   // private fields
 }
-pub fn EncodedWav::report_for(Self, String) -> WavExportReport
 
 #derive(Eq, @debug.Debug)
 pub struct Layer {
-  level : Level
+  name : String
+  at : Int32?
+  level : Level?
   brightness : Double?
   room : Double?
   delay : Double?
-  sections : ArrayView[Level]
+  sections : ArrayView[Level?]
   // private fields
 }
-pub fn Layer::name(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Level {
@@ -85,22 +84,20 @@ pub struct Rendering {
   extent : @plan.Extent
   cut_ringing : Bool
   stats : Stats
+  whole : Written
   sections : ArrayView[Section]
   layers : ArrayView[Layer]
   // private fields
 }
 pub fn Rendering::encode_wav(Self, target_peak? : @limits.PeakTarget) -> EncodedWav raise RenderFailure
-pub fn Rendering::to_json(Self, path~ : String, wav~ : WavExportReport?) -> @json.Json
-pub fn Rendering::to_lines(Self, path~ : String, wav~ : WavExportReport?) -> Array[String]
+pub fn Rendering::to_lines(Self, wav? : EncodedWav) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Section {
   part : String
   part_id : @identity.OccurrenceId
   name : String
-  repetition : Int64
-  start : Int32
-  end : Int32
+  cycles : @time.Span
   stats : Stats
 }
 
@@ -112,8 +109,11 @@ pub(all) struct Stats {
 }
 pub fn Stats::analyze(ArrayView[Float], onsets~ : Int32) -> Self
 
-pub struct WavExportReport {
-  // private fields
+#derive(Eq, @debug.Debug)
+pub struct Written {
+  frames : Int32
+  peak : Double
+  clipped : Int32
 }
 
 // Type aliases

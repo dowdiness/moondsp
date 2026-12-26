@@ -105,7 +105,7 @@ pub fn connect_publisher(
         return ({ "kind": "internal", "message": Json(message) } : Json).stringify()
       Ok(input) => input
     }
-    let (output, _) = @mini.PreparedScore::from_input(input).compile(request) catch {
+    let (output, _, _) = @mini.PreparedScore::from_input(input).compile(request) catch {
       problem => return problem_json(problem).stringify()
     }
     let (program, _) = @compiled.unpack(output)

@@ -34,27 +34,17 @@ test "normalizing a nonzero Float32 subnormal does not overflow the gain" {
 }
 
 ///|
-test "report distinguishes requested peak from the Float32 peak written" {
+test "normalization keeps the Float32 peak that is written, not the one requested" {
   let encoded = encode_normalized_wav([0.0, 0.5], -900.0)
   let written = @wav.decode(encoded.bytes).samples()[1]
-  guard encoded.normalization is Some(normalization) &&
-    normalization.to_json()
-    is {
-      "target_dbfs": Number(target_dbfs, ..),
-      "peak_dbfs": Number(peak_dbfs, ..),
-      "gain_db": Number(gain_db, ..),
-      ..
-    } else {
-    fail("expected export-only normalization facts")
+  guard encoded.normalization is Some({ gain, encoded_peak, }) else {
+    fail("expected the normalization")
   }
-  assert_eq(target_dbfs, -900.0)
+  // Float32 cannot hold -900 dBFS exactly this close to zero.
+  let peak_dbfs = amplitude_in_db(encoded_peak.to_double())
   assert_true(peak_dbfs > -898.0 && peak_dbfs < -896.0)
-  assert_true(
-    (@math.pow(10.0, peak_dbfs / 20.0) / written - 1.0).abs() < 1.0e-12,
-  )
-  assert_true(
-    (0.5 * @math.pow(10.0, gain_db / 20.0) / written - 1.0).abs() < 1.0e-12,
-  )
+  assert_eq(encoded_peak.to_double(), written)
+  assert_true((0.5 * gain / written - 1.0).abs() < 1.0e-12)
 }
 
 ///|

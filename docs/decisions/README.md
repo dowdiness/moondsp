@@ -71,3 +71,4 @@ shipped plan or spec.
 - [ADR-0051 — Layers are measured from the voices of one performance](0051-layers-are-measured-from-one-performance.md) (Accepted)
 - [ADR-0052 — A render chooses its own length](0052-a-render-chooses-its-length.md) (Accepted)
 - [ADR-0053 — Instruments are written above the score and compiled to patches](0053-instruments-are-written-above-the-score.md) (Accepted)
+- [ADR-0054 — The command line writes one report, to be read](0054-one-report-to-read.md) (Accepted)

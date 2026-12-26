@@ -115,7 +115,7 @@ pub fn Draft::signal_graphs(
     raise InvalidBucketCount
   }
   let source = match self.analysis {
-    Unchecked(Parsed(source)) | Checked(_, Affordable(source)) => source
+    Unchecked(Parsed(source)) | Checked(_, Affordable(source, _)) => source
     Unchecked(Unparsable(error))
     | Checked(_, Unparsable(error))
     | Checked(_, TooCostly(_, error)) => raise Source(error.problem())
@@ -126,7 +126,7 @@ pub fn Draft::signal_graphs(
   match source.body() {
     Pattern(expr) => {
       try {
-        check_expr_compilable(expr, anchors?)
+        check_expr_compilable(expr, source.info.sources, anchors?)
         source.construction.require_compilable()
       } catch {
         e => raise Source(e)
@@ -153,7 +153,11 @@ pub fn Draft::signal_graphs(
       try {
         for occurrence in song.occurrences() {
           for layer in occurrence.section().layers() {
-            check_expr_compilable(layer.content(), anchors?)
+            check_expr_compilable(
+              layer.content(),
+              source.info.sources,
+              anchors?,
+            )
           }
         }
         source.construction.require_compilable()

@@ -194,7 +194,7 @@ test "logical overlay width is bounded before reading shared operands" {
     graph.members.push((0, root))
     let result = Ok(graph.write_index(writer, 42)) catch { e => Err(e) }
     if extra > 0 {
-      assert_eq(result, Err(OverLimit(ConstructionWork(42))))
+      assert_eq(result, Err(OverLimit(Exhausted(Construction, 42))))
       assert_eq(writer.used, 1)
     } else {
       assert_true(result is Ok(_))

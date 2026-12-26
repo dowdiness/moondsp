@@ -1735,11 +1735,11 @@ fn child_shift_flags(
 ///|
 fn[A] PatternDoc::cost_shares_memo(
   self : PatternDoc[A],
-  share_memo : Map[Int64, CostShares],
+  share_memo : Map[Int64, CostShares[@identity.PatternNodeId]],
   metric : QueryCostMetric,
   width : Double,
   from_cycle_start : Bool,
-) -> CostShares {
+) -> CostShares[@identity.PatternNodeId] {
   let nodes = self.nodes
   guard nodes.get(self.root.value()) is Some(root_entry) else {
     return CostShares::empty()
@@ -1753,7 +1753,7 @@ fn[A] PatternDoc::cost_shares_memo(
     id : @identity.PatternNodeId,
     w : Double,
     delegate : Bool,
-  ) -> CostShares {
+  ) -> CostShares[@identity.PatternNodeId] {
     guard nodes.get(id.value()) is Some(entry) else {
       return CostShares::empty()
     }
@@ -1816,13 +1816,17 @@ fn[A] PatternDoc::cost_shares_memo(
         // Propagate inner shares only when they carry named references (or for
         // a single-child stack); nested anonymous stacks collapse onto the
         // outer branch index so sibling anonymous stacks never collide.
-        fn keep_inner(child_shares : CostShares) -> Bool {
+        fn keep_inner(
+          child_shares : CostShares[@identity.PatternNodeId],
+        ) -> Bool {
           child_shares.has_named_reference() ||
           (children.length() == 1 && !child_shares.is_empty())
         }
         match metric {
           Events | Work => {
-            let combined : Array[(CostCulprit, NodeCost)] = []
+            let combined : Array[
+              (CostCulprit[@identity.PatternNodeId], NodeCost),
+            ] = []
             for i, child_id in children {
               let child_shares = walk(child_id, w, delegate)
               if keep_inner(child_shares) {
@@ -1900,7 +1904,9 @@ fn[A] PatternDoc::cost_shares_memo(
         )
         match metric {
           Events | Work => {
-            let combined : Array[(CostCulprit, NodeCost)] = []
+            let combined : Array[
+              (CostCulprit[@identity.PatternNodeId], NodeCost),
+            ] = []
             for (culprit, cost) in walk(plain, w, delegate).entries() {
               combined.push((culprit, cost.merged_with(pan)))
             }
@@ -1944,7 +1950,7 @@ pub fn[A] PatternDoc::cost_shares(
   metric : QueryCostMetric,
   width : Double,
   from_cycle_start~ : Bool = false,
-) -> ReadOnlyArray[(CostCulprit, Double)] {
+) -> ReadOnlyArray[(CostCulprit[@identity.PatternNodeId], Double)] {
   self
   .cost_shares_memo(Map([]), metric, width, from_cycle_start)
   .evaluate(metric, width, from_cycle_start)

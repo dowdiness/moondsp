@@ -3,8 +3,15 @@
 /// with no parser state or mutable caches.
 priv struct MiniSources {
   catalog : @sound.Catalog
-  definitions : ArrayView[LiveDefinition]
+  /// Where the author wrote what sounds, for finding the line of an onset.
+  origins : SourceMap?
   roots : Map[String?, @score.PatternExpr]
+  /// A pattern as the branches it is written in, or as one. Empty for a song.
+  pattern : Array[Branch]
+  /// The branches of the outermost stack of the pattern, or of each section.
+  branches : Map[ExprId, Array[Branch]]
+  /// The expression that each stack is written as.
+  stacks : Map[@score.PatternExpr, ExprId]
   leaf_pos : Map[@score.PatternExpr, Int32]
   voice_pos : Map[@score.PatternExpr, Array[Int32]]
 }
@@ -12,20 +19,41 @@ priv struct MiniSources {
 ///|
 fn MiniSources::MiniSources(
   catalog : @sound.Catalog,
-  definitions : Array[LiveDefinition],
+  origins : SourceMap?,
+  parser : Parser,
   graph : LoweredGraph,
   body : PlayBody[ExprId],
   outline : Array[PartOutline],
 ) -> MiniSources {
   let roots : Map[String?, @score.PatternExpr] = Map([])
-  match body {
-    Pattern(id) => roots[None] = graph.nodes[id.0]
-    Arrangement(song, _) =>
+  let branches : Map[ExprId, Array[Branch]] = Map([])
+  fn written_in(root : ExprId) -> Array[Branch] {
+    match outermost_stack(parser.expressions, root) {
+      Some((stack, children)) =>
+        branches.get_or_init(stack, () => {
+          children.map(child => parser.branch(child))
+        })
+      None => [parser.branch(root)]
+    }
+  }
+
+  let pattern = match body {
+    Pattern(id) => {
+      roots[None] = graph.nodes[id.0]
+      written_in(id)
+    }
+    Arrangement(song, _) => {
       for i, part in song.occurrences() {
         // Each Mini section has one root, including all its stacked layers.
         let id = part.section().layers()[0].content()
-        roots[Some(outline[i].section)] = graph.nodes[id.0]
+        let section = Some(outline[i].section)
+        if !roots.contains(section) {
+          roots[section] = graph.nodes[id.0]
+          ignore(written_in(id))
+        }
       }
+      []
+    }
   }
   let leaf_pos : Map[@score.PatternExpr, Int32] = Map([])
   for expr, span in graph.leaf_spans {
@@ -33,35 +61,204 @@ fn MiniSources::MiniSources(
   }
   {
     catalog,
-    definitions: definitions[:],
+    origins,
     roots,
+    pattern,
+    branches,
+    stacks: graph.stacks,
     leaf_pos,
     voice_pos: graph.voice_spans,
   }
 }
 
 ///|
-/// One layer of a prepared Mini score. A named layer includes its descendants
-/// wherever that name is used, but not siblings at the use sites. The unnamed
-/// layer holds only events outside all named definitions.
+fn MiniSources::definitions(self : MiniSources) -> ArrayView[LiveDefinition] {
+  match self.origins {
+    Some(origins) => origins.definitions[:]
+    None => []
+  }
+}
+
+///|
+/// One branch of a stack that an author wrote, such as a `$:` line.
+priv struct Branch {
+  span : MiniSpan
+  /// The whole source.
+  text : String
+  /// The `let` that it names and nothing else.
+  definition : String?
+}
+
+///|
+/// The start of its code.
+fn Branch::name(self : Branch) -> String {
+  excerpt(self.text[self.span.start:self.span.end])
+}
+
+///|
+/// The outermost stack that an author wrote around all that `root` plays, and
+/// its branches.
+fn outermost_stack(
+  expressions : Array[ResolvedMiniExpr],
+  root : ExprId,
+) -> (ExprId, Array[ExprId])? {
+  let found : Map[ExprId, ExprId?] = Map([])
+  fn find(id : ExprId) -> ExprId? {
+    found.get_or_init(id, () => {
+      match expressions[id.0].node {
+        Stack([only]) => find(only)
+        // `.off` and `.superimpose` stack a sound on itself, in one place.
+        Stack([first, second, ..]) if expressions[first.0].span.end <=
+          expressions[second.0].span.start => Some(id)
+        // Both sides play the same stack, unless one stacks it on itself.
+        Apply(child, Every(_, other) | Jux(other)) => {
+          let stack = find(child)
+          if find(other) == stack {
+            stack
+          } else {
+            None
+          }
+        }
+        Instruments(child, _)
+        | Apply(
+          child,
+          Timing(_)
+          | Transpose(_)
+          | Degrade(_)
+          | Control(_, _)
+          | Slice(_, _),
+        ) => find(child)
+        Stack(_) | Sounds(_) | Notes(_) | Chords(_) | Silence | Reference(_) =>
+          None
+      }
+    })
+  }
+  guard find(root) is Some(id) && expressions[id.0].node is Stack(branches) else {
+    return None
+  }
+  Some((id, branches))
+}
+
+///|
+/// The code of an expression, as a branch.
+fn Parser::branch(self : Parser, id : ExprId) -> Branch {
+  let { span: named, node, .. } = self.expressions[id.0]
+  let span = self.harmonies.get(id).unwrap_or(named)
+  let definition = match node {
+    Reference(name, _) if span.end == named.end => Some(name)
+    _ => None
+  }
+  { span, text: self.input, definition, }
+}
+
+///|
+const EXCERPT : Int32 = 28
+
+///|
+/// The start of `code`, on one line.
+fn excerpt(code : StringView) -> String {
+  let text = code
+    .split(" ")
+    .flat_map(word => word.split("\n"))
+    .flat_map(word => word.split("\t"))
+    .map(word => word.trim())
+    .filter(word => !word.is_empty())
+    .collect()
+    .join(" ")
+  let chars = text.to_array()
+  if chars.length() <= EXCERPT {
+    text
+  } else {
+    "\{String::from_array(chars[:EXCERPT - 1]).trim_end()}…"
+  }
+}
+
+///|
+/// Branch `index`, from 1, of the stack written as `stack`. A stack inside a
+/// branch, a sequence or a notation has no name of its own.
+fn ScoreSources::branch_source(
+  self : ScoreSources,
+  stack : ExprId?,
+  index : Int32,
+  section? : String,
+) -> BudgetSource? {
+  match self {
+    Composed(_) => Some(StackBranch(section~, index~))
+    Mini(sources) => {
+      guard stack.bind(id => sources.branches.get(id)) is Some(branches) else {
+        return None
+      }
+      let branch = branches[index - 1]
+      let position = TextPosition(branch.text, branch.span.start)
+      Some(Branch(section~, position~, name=branch.name()))
+    }
+  }
+}
+
+///|
+priv enum LayerScope {
+  Definition(LiveDefinition)
+  /// With the serials of what is written in it.
+  Branch(Branch, Set[Int64])
+  Rest
+}
+
+///|
+/// A part of the score that the author can hear and change on its own: a used
+/// `let`, wherever it is used, or a branch of a pattern's stack, such as a `$:`
+/// line, with the `let`s it uses. So layers overlap. The one without a place
+/// holds a song's notes outside every `let`.
 pub struct ScoreLayer {
-  priv definition : LiveDefinition?
+  priv scope : LayerScope
   priv uses : Set[String?]
 }
 
 ///|
-pub fn ScoreLayer::name(self : ScoreLayer) -> String? {
-  self.definition.map(definition => definition.name)
+/// The name of a `let` or the code of a branch, cut to fit in a table.
+pub fn ScoreLayer::name(self : ScoreLayer) -> String {
+  match self.scope {
+    Definition(definition) => excerpt(definition.name[:])
+    Branch(branch, _) => branch.name()
+    Rest => "(rest)"
+  }
 }
 
 ///|
-pub fn ScoreLayer::definition(self : ScoreLayer) -> @identity.DefinitionId? {
-  self.definition.map(definition => definition.id)
+/// Where it is written, a UTF-16 offset.
+pub fn ScoreLayer::at(self : ScoreLayer) -> Int32? {
+  match self.scope {
+    Definition(definition) => Some(definition.span.start)
+    Branch(branch, _) => Some(branch.span.start)
+    Rest => None
+  }
 }
 
 ///|
-/// Whether this `let` is referenced in the named section or standalone body,
-/// irrespective of whether it generates onsets or sound there.
+/// Whether a note belongs to the layer. `definitions` are the serials of the
+/// `let`s around it, and `outermost` of the reference or atom written in the
+/// body of the score.
+pub fn ScoreLayer::encloses(
+  self : ScoreLayer,
+  outermost~ : Int64,
+  depth~ : Int32,
+  definition : (Int32) -> Int64,
+) -> Bool {
+  match self.scope {
+    Rest => depth == 0
+    Branch(_, serials) => serials.contains(outermost)
+    Definition({ id, .. }) =>
+      for i in 0..<depth {
+        if definition(i) == id.serial() {
+          break true
+        }
+      } nobreak {
+        false
+      }
+  }
+}
+
+///|
+/// Whether the named section, or the pattern, uses the layer, sounding or not.
 pub fn ScoreLayer::used_in(self : ScoreLayer, section? : String) -> Bool {
   self.uses.contains(section)
 }
@@ -72,22 +269,20 @@ pub fn ScoreInfo::definitions(self : ScoreInfo) -> Array[(Int64, String)] {
   match self.sources {
     Mini(sources) =>
       [
-        for def in sources.definitions => (def.id.serial(), def.name)
+        for def in sources.definitions() => (def.id.serial(), def.name)
       ]
     Composed(_) => []
   }
 }
 
 ///|
-/// Layers for the `let` definitions used by the prepared score, in source order,
-/// then the unnamed layer if the score also contains inline sounds.
+/// The used `let`s and the branches of a pattern in source order, then the notes
+/// of a song outside every `let`, if it has any. Together they hold every note.
 pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
   guard self.sources is Mini(sources) else { return [] }
-  if sources.definitions.is_empty() {
-    return []
-  }
   let uses : Map[String, Set[String?]] = Map([])
   let inline_uses : Set[String?] = Set([])
+  let sites : Map[String, Int32] = Map([])
   for section, root in sources.roots {
     let seen : Set[(@score.PatternExpr, Bool)] = Set([])
     let pending = [(root, true)]
@@ -98,33 +293,54 @@ pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
           ignore(
             uses.get_or_init(name, () => Set([])).insert_and_check(section),
           )
+          sites.update(name, count => Some(count.unwrap_or(0) + 1))
           pending.push((child, false))
         }
-        Reference(_, child, label=None) => pending.push((child, inline))
         Play(_) | Chord(_, _) => if inline { inline_uses.insert(section) }
-        Combine(structure) =>
-          structure.each_child(child => pending.push((child, inline)))
-        Jux(base, changed) => {
-          pending.push((base, inline))
-          pending.push((changed, inline))
-        }
-        Instruments(base, _)
-        | Slice(base, _, _)
-        | SetControl(base, _, _)
-        | ModulateControl(base, _, _) => pending.push((base, inline))
+        _ => expr.each_child(child => pending.push((child, inline)))
       }
     }
   }
-  let layers : Array[ScoreLayer] = []
-  for definition in sources.definitions {
-    if uses.get(definition.name) is Some(used) {
-      layers.push({ definition: Some(definition), uses: used, })
+  let layers : Array[ScoreLayer] = [
+    for d in sources.definitions() if uses.get(d.name) is Some(used) => {
+      { scope: Definition(d), uses: used, }
+    }
+  ]
+  if sources.origins is Some(origins) {
+    for branch in sources.pattern {
+      // The only use of a `let`, as a branch of its own, is that `let`.
+      if branch.definition is Some(name) && sites.get(name) == Some(1) {
+        continue
+      }
+      layers.push({
+        scope: Branch(branch, origins.serials_in(branch.span)),
+        uses: Set([None]),
+      })
     }
   }
-  if !layers.is_empty() && !inline_uses.is_empty() {
-    layers.push({ definition: None, uses: inline_uses, })
+  layers.sort_by_key(layer => layer.at().unwrap())
+  // The branches of a pattern hold all its notes.
+  if self.layout is Song(_) && !inline_uses.is_empty() {
+    layers.push({ scope: Rest, uses: inline_uses, })
   }
   layers
+}
+
+///|
+/// The atoms and references written inside `span`.
+fn SourceMap::serials_in(self : SourceMap, span : MiniSpan) -> Set[Int64] {
+  let within = (inner : MiniSpan) => {
+    inner.start >= span.start && inner.end <= span.end
+  }
+  Set(
+    [
+      ..self.atoms.iter().filter(a => within(a.span)).map(a => a.id.serial()),
+      ..self.references
+      .iter()
+      .filter(r => within(r.span))
+      .map(r => r.id.serial()),
+    ],
+  )
 }
 
 ///|

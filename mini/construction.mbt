@@ -15,9 +15,16 @@ fn Construction::require_compilable(
 ) -> Unit raise SourceProblem {
   let mut remaining = limit
   for (at, visits) in self.roots {
-    guard visits <= remaining else { raise OverLimit(ConstructionWork(at)) }
+    guard visits <= remaining else {
+      raise OverLimit(Exhausted(Construction, at))
+    }
     remaining -= visits
   }
+}
+
+///|
+fn Construction::visits(self : Construction) -> Int32 {
+  self.roots.fold(init=0, (sum, root) => sum + root.1)
 }
 
 ///|
@@ -106,8 +113,7 @@ fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
         raise Mistake(dollar_at, "$: requires an expression")
       }
     }
-    let root = self.resolve_material()
-    roots.push(root)
+    roots.push(self.resolve_material())
     let saw_newline = self.skip_whitespace_saw_newline()
     if self.at_end() {
       break

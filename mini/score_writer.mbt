@@ -43,7 +43,7 @@ fn ScoreWriter::reserve(
 ) -> Int32 raise SourceProblem {
   let start = self.used
   guard count <= self.words.length() - start else {
-    raise OverLimit(ScoreCapacity(at))
+    raise OverLimit(Exhausted(CompiledSize, at))
   }
   self.used += count
   start
@@ -81,7 +81,8 @@ priv enum Instruction {
   Signal(String, MiniSignal, @identity.SourceAtomId?)
   Frame(WrittenNode, @identity.SourceFrameId)
   Reference(WrittenNode, ReferenceOrigin, String)
-  Stack(Array[WrittenNode])
+  /// With the expression it is written as, if that is a stack of patterns.
+  Stack(Array[WrittenNode], ExprId?)
   Sequence(Array[WrittenNode])
   Weighted(@pattern.WeightedSlots[WrittenNode])
   Fast(WrittenNode, @pattern.TimeScale)
@@ -264,7 +265,7 @@ fn ScoreWriter::emit(
       edges([child])
       (@build.TAG_REFERENCE, (child.content, Atom(name)))
     }
-    Stack(nodes) => (@build.TAG_STACK, branch("stack", nodes, ""))
+    Stack(nodes, _) => (@build.TAG_STACK, branch("stack", nodes, ""))
     Sequence(nodes) => (@build.TAG_SEQUENCE, branch("seq", nodes, ""))
     Weighted(slots) => {
       let nodes = slots.members()

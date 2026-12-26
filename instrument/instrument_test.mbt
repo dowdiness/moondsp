@@ -361,7 +361,7 @@ test "a text that would take for ever or fill the stack is refused" {
       #|this is nested deeper than 128 with every process written out | p72(); } pro
       #|this is nested deeper than 128 | ((((((((((((
       #|this is nested deeper than 128 | ------------
-      #|playback source exceeds 8192 characters
+      #|the score is over the limit for text (8227 of 8192, 100%)
       #|the instruments have more than 4096 calculations with every process written out | 1s); }instru
     ),
   )

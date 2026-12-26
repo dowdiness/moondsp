@@ -22,9 +22,7 @@ pub(all) struct Section {
   part : String
   part_id : @identity.OccurrenceId
   name : String
-  repetition : Int64
-  start : Int32
-  end : Int32
+  cycles : @time.Span
   stats : Stats
 }
 
@@ -38,7 +36,12 @@ pub struct Rendering {
   /// Whether a sound, or a voice that may sound again, was left at the longest
   /// ring allowed.
   cut_ringing : Bool
+  /// Over the score, without its ring.
   stats : Stats
+  /// Over everything written.
+  whole : Written
+  priv budgets : Array[@mini.Spending]
+  priv text : String
   sections : ArrayView[Section]
   layers : ArrayView[Layer]
   priv warnings : Array[@check.Warning]
@@ -109,7 +112,8 @@ priv struct OfflineRender {
   player : @player.Player
   cue : @player.Cue
   spec : @plan.RenderSpec
-  warnings : Array[@check.Warning]
+  accepted : @check.AcceptedScore
+  text : String
 }
 
 ///|
@@ -138,7 +142,7 @@ pub async fn render(
   defer performance.stop()
   while performance.next_block() {
     if on_onset_json is Some(emit) && events is Some(block) && block.used > 0 {
-      block.drain(performance.onsets.total, emit)
+      block.drain(performance.onsets.total(), emit)
     }
   }
   performance.finish()
@@ -161,16 +165,17 @@ fn prepare(
     Accepted(accepted) => accepted
     Refused(refusal) => raise Refused(refusal)
   }
-  OfflineRender(accepted, cycles?, layers~)
+  OfflineRender(accepted, text, cycles?, layers~)
 }
 
 ///|
 fn OfflineRender::OfflineRender(
   accepted : @check.AcceptedScore,
+  text : String,
   cycles? : Cycles,
   layers~ : Bool,
 ) -> OfflineRender raise RenderFailure {
-  let { player, cue, warnings, } = accepted
+  let { player, cue, .. } = accepted
   let score = cue.score()
   let rate = @transport.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
@@ -179,7 +184,7 @@ fn OfflineRender::OfflineRender(
     @plan.PastTransport(cycle) => raise PastTransport(cycle)
     @plan.TooLong => raise TooLong
   }
-  { player, cue, spec, warnings, }
+  { player, cue, spec, accepted, text, }
 }
 
 ///|
@@ -199,7 +204,7 @@ fn OfflineRender::start(
   events? : OnsetBlock,
 ) -> Performance raise RenderFailure {
   let { player, cue, spec, .. } = self
-  let onsets = OnsetCounts(spec)
+  let onsets = OnsetCounts(cuts(spec))
   let meter = Meter(spec)
   cue.start() catch {
     error => raise RenderFailure::Start(error)
@@ -209,8 +214,8 @@ fn OfflineRender::start(
       if events is Some(block) {
         block.record(at.to_int(), onset)
       }
-      onsets.add(onset)
-      meter.onset(onset)
+      onsets.add(at.to_int())
+      meter.onset(at.to_int(), onset)
     }),
   )
   let ring = Ring(spec.window.onsets_until)
@@ -262,7 +267,7 @@ fn Performance::stop(self : Performance) -> Unit {
 
 ///|
 fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
-  let { cue, spec, warnings, .. } = self.job
+  let { cue, spec, accepted, text, .. } = self.job
   let ring = self.ring
   let cut_ringing = spec.window.tail_frames() > 0 &&
     !ring.is_over(self.take.written())
@@ -276,12 +281,13 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
       part: run.part.name,
       part_id: run.part.id,
       name: run.part.section,
-      repetition: run.repetition,
-      start,
-      end,
+      cycles: @time.Span(
+        run.part.span.start,
+        @cmp.minimum(run.part.span.end, spec.extent.cycles()),
+      ),
       stats: Stats::analyze(
         samples[start * 2:end * 2],
-        onsets=self.onsets.first_pass[run.part_index],
+        onsets=self.onsets.between(start, end),
       ),
     }
   })
@@ -292,10 +298,13 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
     tail_frames: frames - ring.body,
     extent: spec.extent,
     cut_ringing,
-    stats: Stats::analyze(samples, onsets=self.onsets.total),
+    stats: Stats::analyze(samples[:ring.body * 2], onsets=self.onsets.total()),
+    whole: Written::measure(samples),
+    budgets: accepted.budgets,
+    text,
     sections: sections[:],
     layers: self.meter.finish()[:],
-    warnings,
+    warnings: accepted.warnings,
     repeats: spec.repeats(),
   }
 }
@@ -365,4 +374,24 @@ fn player_with(
   }
   guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }
   player
+}
+
+///|
+/// The whole file, with its ring.
+#derive(Eq, @debug.Debug)
+pub struct Written {
+  frames : Int32
+  peak : Double
+  clipped : Int32
+}
+
+///|
+fn Written::measure(samples : ArrayView[Float]) -> Written {
+  let (peak, clipped) = for sample in samples; peak = 0.0, clipped = 0 {
+    let x = sample.to_double().abs()
+    continue peak.max(x), if x > 1.0 { clipped + 1 } else { clipped }
+  } nobreak {
+    (peak, clipped)
+  }
+  { frames: samples.length() / 2, peak, clipped, }
 }

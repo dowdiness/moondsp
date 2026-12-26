@@ -108,6 +108,7 @@ pub fn Onset::definition_count(Self) -> Int32
 pub fn Onset::definition_serial(Self, Int32) -> Int64
 pub fn Onset::epoch(Self) -> Int64
 pub fn Onset::frame(Self) -> Int64
+pub fn Onset::outermost_serial(Self) -> Int64
 pub fn Onset::part_index(Self) -> Int32
 pub fn Onset::pitch(Self) -> Double
 pub fn Onset::playback(Self) -> OnsetPlayback

@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/transport",
-  "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
 }
 
@@ -18,9 +17,7 @@ import {
 
 import {
   "dowdiness/moondsp/time",
-  "moonbitlang/core/json",
   "moonbitlang/core/quickcheck" @cqc,
-  "moonbitlang/core/set",
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
 

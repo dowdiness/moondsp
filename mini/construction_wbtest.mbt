@@ -19,7 +19,7 @@ test "expansion counts each use independently of unused storage" {
       ignore(parser.resolve_material())
       for delta in [-1, 0, 1] {
         let expected = if delta < 0 {
-          Err(OverLimit(ConstructionWork(defs.length())))
+          Err(OverLimit(Exhausted(Construction, defs.length())))
         } else {
           Ok(())
         }
@@ -50,7 +50,7 @@ test "construction saturates without expanding unused bindings" {
   let used = parse_source(defs + "a70", catalog~)
   assert_true(
     (Ok(used.construction.require_compilable()) catch { e => Err(e) })
-    is Err(OverLimit(ConstructionWork(at))) &&
+    is Err(OverLimit(Exhausted(Construction, at))) &&
     at == defs.length(),
   )
 }
@@ -69,7 +69,9 @@ test "shared construction allowance covers layers and sections in source order" 
       (song, "),part(\"p\",\"s\"),part(\"q\",\"t\"))"),
     ] {
     let text = prefix + body + suffix
-    let expected = SourceProblem::OverLimit(ConstructionWork(prefix.length()))
+    let expected = SourceProblem::OverLimit(
+      Exhausted(Construction, prefix.length()),
+    )
     let input = PlaybackInput::text(text)
     let draft = Draft(text)
     let window = calibrated_window()

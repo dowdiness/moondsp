@@ -550,6 +550,7 @@ fn Parser::resolve(
           Reference(binding.name, { body: id, name_span: binding.def_span, }),
         )
       }
+      self.harmonies[id] = expr.span
       id
     }
   }

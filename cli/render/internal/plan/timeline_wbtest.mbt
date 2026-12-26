@@ -14,7 +14,7 @@ test "planning derives repeated diagnostics and clipped limits from values alone
     #|  part("head", "a"), part("tail", "b")
     #|).repeat()
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
-  let playable = @mini.Draft(source).check_playback_within(window).unwrap()
+  let playable = @mini.Draft(source).check_playback_within(window).unwrap().info
   let tempo = @transport.Tempo(480.0)
   let cycles = @limits.Cycles(1)
   for rate in [24000, 48000] {
@@ -61,7 +61,7 @@ test "planning derives repeated diagnostics and clipped limits from values alone
 ///|
 test "the render plan distinguishes a time past the transport from an oversized recording" {
   let block = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
-  let info = @mini.Draft("silence()").check_playback_within(block).unwrap()
+  let info = @mini.Draft("silence()").check_playback_within(block).unwrap().info
   let tempo = @transport.Tempo(120)
   let rate = @transport.SampleRate(48000)
   try
@@ -85,7 +85,7 @@ test "the render plan distinguishes a time past the transport from an oversized 
       "song(section(\"a\", \{cycles}, silence()), part(\"p\", \"a\"))",
     )
     .check_playback_within(block)
-    .unwrap()
+    .unwrap().info
   }
   assert_eq(
     RenderSpec(song(11150), tempo, rate, layers=false).window.tail_frames(),
@@ -109,7 +109,7 @@ test "a part with no first-pass frames can have complete later runs" {
     #|  part("pad", "pad", 0), part("short", "quiet", 1/96000)
     #|).repeat()
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
-  let playable = @mini.Draft(source).check_playback_within(window).unwrap()
+  let playable = @mini.Draft(source).check_playback_within(window).unwrap().info
   let spec = RenderSpec(
     playable,
     @transport.Tempo(480.0),
@@ -141,7 +141,7 @@ test "a pattern is one run without a part" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   let info = @mini.Draft("let kick = s(\"bd\"); kick")
     .check_playback_within(window)
-    .unwrap()
+    .unwrap().info
   let spec = RenderSpec(
     info,
     @transport.Tempo(120),
@@ -163,7 +163,7 @@ test "every repetition is remembered by itself" {
       "let kick = s(\"bd\"); song(bpm(480), section(\"a\", 1/4, kick), part(\"p\", \"a\")).repeat()",
     )
     .check_playback_within(window)
-    .unwrap()
+    .unwrap().info
   let spec = RenderSpec(
     info,
     @transport.Tempo(480),
@@ -187,7 +187,7 @@ test "every repetition is remembered by itself" {
 ///|
 fn planned(text : String, bpm : Double) -> Extent raise {
   let block = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
-  let info = @mini.Draft(text).check_playback_within(block).unwrap()
+  let info = @mini.Draft(text).check_playback_within(block).unwrap().info
   Extent(info, @transport.Tempo(bpm), None)
 }
 
