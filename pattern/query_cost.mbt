@@ -1,5 +1,5 @@
 ///|
-/// What one query of a document's lowered pattern may cost (ADR-0039): an
+/// What one query of a compiled pattern may cost (ADR-0039): an
 /// upper bound on the query calls and returned events it counts, the events
 /// it returns, how deep its calls nest, and how large its exact times grow.
 /// The bound holds for `pat()` and both per-entry playback paths.
@@ -302,19 +302,6 @@ pub fn NodeCost::shifted_if(self : NodeCost, shift : Bool) -> NodeCost {
 }
 
 ///|
-/// Pointwise upper bound of two alternative branches (e.g. `Every`).
-#internal(score_compilation)
-pub fn NodeCost::max_of(self : NodeCost, other : NodeCost) -> NodeCost {
-  {
-    events: self.events.max_of(other.events),
-    work: self.work.max_of(other.work),
-    depth: self.depth.max(other.depth),
-    magnitude: self.magnitude.max(other.magnitude),
-    has_buses: self.has_buses || other.has_buses,
-  }
-}
-
-///|
 /// Combine two stacked members queried over the same arc.
 pub impl Add for NodeCost with fn add(self, other) {
   {
@@ -364,7 +351,7 @@ pub fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
 }
 
 ///|
-/// The cost of evaluating a control-provider document compiled as a `BusSignal`
+/// The cost of evaluating a control provider compiled as a `BusSignal`
 /// at a single rational point (`BusSignal::eval`).
 #internal(score_compilation)
 pub struct SignalCost {
@@ -485,7 +472,7 @@ pub fn NodeCost::per_cycle(self : NodeCost) -> NodeCost {
 }
 
 ///|
-/// Which query-cost dimension to attribute to a sub-document.
+/// Which query-cost dimension to attribute to the parts of a score.
 #derive(Eq, Debug)
 pub(all) enum QueryCostMetric {
   Events
@@ -511,8 +498,15 @@ pub fn NodeCost::metric_value(
 }
 
 ///|
+/// Pointwise upper bound of two alternative branches (e.g. `Every`).
 pub impl BitOr for NodeCost with fn lor(self, other) {
-  self.max_of(other)
+  {
+    events: self.events.max_of(other.events),
+    work: self.work.max_of(other.work),
+    depth: self.depth.max(other.depth),
+    magnitude: self.magnitude.max(other.magnitude),
+    has_buses: self.has_buses || other.has_buses,
+  }
 }
 
 ///|

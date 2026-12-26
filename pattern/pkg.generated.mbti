@@ -200,7 +200,6 @@ pub fn NodeCost::euclid(Self, @rhythm.Rhythm) -> Self
 pub fn NodeCost::has_buses(Self) -> Bool
 pub fn NodeCost::layers(Self, Int32) -> Self
 pub fn NodeCost::looped(Self, @time.CycleLoop) -> Self
-pub fn NodeCost::max_of(Self, Self) -> Self
 pub fn NodeCost::merged_at_onset(Self, Self) -> Self
 pub fn NodeCost::merged_control(Self, SignalCost) -> Self
 pub fn NodeCost::merged_with(Self, Self) -> Self
