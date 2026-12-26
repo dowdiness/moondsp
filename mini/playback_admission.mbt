@@ -24,9 +24,7 @@ const MAX_HEAVIEST_SHARES : Int32 = 5
 let playback_magnitude_limit : Double = SCORE_GROWTH.to_double()
 
 ///|
-fn query_metric_for_budget(
-  budget : PlaybackBudget,
-) -> @pattern.QueryCostMetric? {
+fn query_metric_for_budget(budget : PlaybackBudget) -> @score.QueryCostMetric? {
   match budget {
     EventsPerBlock => Some(Events)
     QueryWork => Some(Work)
@@ -164,7 +162,7 @@ fn blame_expr(
 ///|
 /// What one query spends, apart from its events.
 fn query_spendings(
-  cost : @pattern.QueryCost,
+  cost : @score.QueryCost,
   work_limit~ : Double,
   time_scale~ : Double = 1.0,
   blame~ : Blamer = blame_nothing,

@@ -121,15 +121,7 @@ fn collect_chord_steps(
       match step.body {
         Rest(_) => ()
         Word(chord, span) => {
-          match chord.atom {
-            Named(chord=h_chord, root=None) => steps.push(Named(h_chord))
-            Named(root=Some(_), ..) =>
-              raise Mistake(
-                span.start,
-                "explicit octave on '\{chord.name}' cannot be combined with chord voicing constraints; omit the octave or use {...}",
-              )
-            Explicit(voicing) => steps.push(Explicit(voicing))
-          }
+          steps.push(chord.step)
           spans.push(span)
         }
         Group(inner, group_span) => {

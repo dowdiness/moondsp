@@ -9,7 +9,7 @@ priv struct Pitch {
 /// A chord name or brace pitch set as written, as in `chord("C G7")`.
 priv struct ChordName {
   name : String
-  atom : @pattern.ChordAtom
+  step : @harmony.HarmonicStep
 }
 
 ///|
@@ -23,7 +23,7 @@ fn ChordName::default_voiced(
   self : ChordName,
   span : MiniSpan,
 ) -> VoicedChord raise SourceProblem {
-  let voicing = self.atom.voicing() catch {
+  let voicing = default_voicing(self.step) catch {
     _ =>
       raise Mistake(
         span.start,
@@ -297,7 +297,7 @@ fn NotationCursor::reject_pitch_signal(
       (
         split == word_start ||
         split == self.pos ||
-        @pattern.note_name_to_midi(self.input[word_start:split].to_owned())
+        @pitch.MidiNote::parse(self.input[word_start:split], default_octave=4)
         is Some(_)
       ) {
       raise self.mistake(
@@ -680,11 +680,11 @@ fn NotationCursor::read_pitch(
       self.reject_pitch_signal(start)
       raise self.mistake(start, "expected note name or number")
     }
-    guard @pattern.note_name_to_midi(name) is Some(midi) else {
+    guard @pitch.MidiNote::parse(name, default_octave=4) is Some(note) else {
       self.reject_pitch_signal(start)
       raise self.mistake(start, "unknown note name '\{name}'")
     }
-    { text: name, midi, }
+    { text: name, midi: note.number().to_double(), }
   }
   if !self.ends_word() {
     self.reject_pitch_signal(start)
@@ -692,7 +692,8 @@ fn NotationCursor::read_pitch(
     let notes = [pitch.text]
     while !probe.ends_word() {
       let name = probe.read_note_name_text()
-      guard !name.is_empty() && @pattern.note_name_to_midi(name) is Some(_) else {
+      guard !name.is_empty() &&
+        @pitch.MidiNote::parse(name, default_octave=4) is Some(_) else {
         return pitch
       }
       notes.push(name)
@@ -714,10 +715,10 @@ fn NotationCursor::read_chord_name(
   guard !name.is_empty() else {
     raise self.mistake(start, "expected chord name")
   }
-  let atom = @pattern.parse_chord_atom(name) catch {
+  let step = parse_chord_step(name) catch {
     err => raise self.mistake(start, "invalid chord '\{name}': \{err}")
   }
-  { name, atom, }
+  { name, step, }
 }
 
 ///|
@@ -849,7 +850,7 @@ fn NotationCursor::read_explicit_chord_text(self : NotationCursor) -> String {
 }
 
 ///|
-/// Read a note name text: letter (A-G) + optional accidental (#/s/b/f) + optional signed octave digits.
+/// Read a note name text: letter (A-G) + optional accidental (#/b) + optional signed octave digits.
 /// Unlike read_ident(), this includes accidentals which are not alphanumeric.
 fn NotationCursor::read_note_name_text(self : NotationCursor) -> String {
   let start = self.pos
@@ -887,8 +888,8 @@ fn NotationCursor::read_note_name_text(self : NotationCursor) -> String {
 }
 
 ///|
-/// Read a named chord (including alterations, additions, omissions, optional
-/// octave, and slash bass) or a complete brace-delimited explicit voicing.
+/// Read a named chord (including alterations, additions, omissions, and slash
+/// bass) or a complete brace-delimited explicit voicing.
 fn NotationCursor::read_chord_name_text(self : NotationCursor) -> String {
   if !self.at_end() && self.input[self.pos] == '{' {
     return self.read_explicit_chord_text()
@@ -906,13 +907,13 @@ fn NotationCursor::read_chord_name_text(self : NotationCursor) -> String {
   // Read optional accidental(s)
   while !self.at_end() {
     let c = self.input[self.pos]
-    if c == '#' || c == 's' || c == 'b' || c == 'f' {
+    if c == '#' || c == 'b' {
       self.pos += 1
     } else {
       break
     }
   }
-  // Read quality suffix, modifiers (including `#` alterations), and octave
+  // Read quality suffix and modifiers (including `#` alterations)
   while !self.at_end() {
     let c = self.input[self.pos]
     if (c >= 'a' && c <= 'z') ||

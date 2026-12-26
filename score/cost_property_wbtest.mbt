@@ -1,7 +1,7 @@
 ///|
 /// A pattern and the cost `score` derives for it, built by the same rule.
 priv struct Costed {
-  pat : Pat[Int32]
+  pat : @pattern.Pat[Int32]
   cost : NodeCost
 }
 
@@ -19,31 +19,46 @@ let costed_scales : ReadOnlyArray[(Int64, Int64)] = [
 /// pattern in `items`, or combine the two newest.
 fn apply_costed(items : Array[Costed], raw : Int32) -> Unit raise {
   let code = raw & 0x3FFFFFFF
-  let op = code % 17
-  let k = code / 17
+  let op = code % 18
+  let k = code / 18
   guard items.pop() is Some(top) else {
-    items.push({ pat: Pat::pure(k), cost: NodeCost::pure().layers(1), })
+    items.push({ pat: @pattern.Pat::pure(k), cost: NodeCost::pure().layers(1), })
     return
   }
   let count = @time.CycleCount(k % 4 + 2)
   let next : Costed = match op {
     0 | 1 => {
       let (n, d) = costed_scales[k % costed_scales.length()]
-      let scale = TimeScale(@time.Rational(n, d))
-      { pat: top.pat.fast(scale), cost: top.cost.scaled(scale), }
+      let scale = @pattern.TimeScale(@time.Rational(n, d))
+      {
+        pat: top.pat.fast(scale),
+        cost: top.cost.map_time(TimeGeom::for_scale(scale)),
+      }
     }
-    2 => { pat: top.pat.rev(), cost: top.cost.mirrored(), }
-    3 => { pat: top.pat.iter(count), cost: top.cost.rotated(count), }
+    2 => { pat: top.pat.rev(), cost: top.cost.map_time(MirrorCycles), }
+    3 =>
+      {
+        pat: top.pat.iter(count),
+        cost: top.cost.map_time(RotateCycles(count=count.count)),
+      }
     4 => {
       let delta = @time.Rational((k % 5 + 1).to_int64(), 8L)
-      { pat: top.pat.late(delta), cost: top.cost.shifted(delta), }
+      {
+        pat: top.pat.late(delta),
+        cost: top.cost.map_time(
+          TimeGeom::Affine(scale=@time.Rational::from_int(1), origin=delta),
+        ),
+      }
     }
     5 => {
-      let scramble = Scramble::Scramble(k % 4 + 2)
-      { pat: top.pat.scramble(scramble), cost: top.cost.scrambled(scramble), }
+      let scramble = @pattern.Scramble(k % 4 + 2)
+      {
+        pat: top.pat.scramble(scramble),
+        cost: top.cost.map_time(ScrambleSlots(slots=scramble.slots)),
+      }
     }
     6 => {
-      let ply = PlyCount(k % 3 + 2)
+      let ply = @pattern.PlyCount(k % 3 + 2)
       { pat: top.pat.ply(ply), cost: top.cost.plied(ply).layers(1), }
     }
     7 => {
@@ -52,68 +67,67 @@ fn apply_costed(items : Array[Costed], raw : Int32) -> Unit raise {
     }
     8 =>
       {
-        pat: top.pat.degrade_by(Probability(0.5), seed=k % 7),
+        pat: top.pat.degrade_by(@pattern.Probability(0.5), seed=k % 7),
         cost: top.cost.layers(2),
       }
+    9 => {
+      let span = @time.CycleLoop(k % 3, cycles=@time.CycleCount(k % 2 + 1))
+      {
+        pat: top.pat.loop_cycle(span),
+        cost: top.cost.map_time(LoopCycles(span~)),
+      }
+    }
     _ => {
       let other = items
         .pop()
-        .unwrap_or({ pat: Pat::pure(k), cost: NodeCost::pure().layers(1), })
+        .unwrap_or({
+          pat: @pattern.Pat::pure(k),
+          cost: NodeCost::pure().layers(1),
+        })
       match op {
-        9 | 10 =>
+        10 | 11 =>
           {
-            pat: sequence([top.pat, other.pat, Pat::silence()]),
+            pat: @pattern.sequence([top.pat, other.pat, @pattern.Pat::silence()]),
             cost: NodeCost::sequenced([top.cost, other.cost, NodeCost::silent()]),
           }
-        11 => {
+        12 => {
           let weights = [k % 3 + 1, k % 5 + 1]
           {
-            pat: sequence_weighted(
-              WeightedSlots([(top.pat, weights[0]), (other.pat, weights[1])]),
+            pat: @pattern.sequence_weighted(
+              @pattern.WeightedSlots([
+                (top.pat, weights[0]),
+                (other.pat, weights[1]),
+              ]),
             ),
             cost: NodeCost::weighted([top.cost, other.cost], weights),
           }
         }
-        12 | 13 =>
+        13 | 14 =>
           {
-            pat: stack([top.pat, other.pat]),
+            pat: @pattern.stack([top.pat, other.pat]),
             cost: NodeCost::stacked([top.cost, other.cost]).layers(2),
           }
-        14 => {
-          let (_, base, changed) = every_branch_costs(top.cost, other.cost)
+        15 => {
+          let branches = every_branch_costs(top.cost, other.cost)
           {
-            pat: every(count, _ => other.pat, top.pat),
-            cost: (base | changed).per_cycle().layers(1),
+            pat: @pattern.every(count, _ => other.pat, top.pat),
+            cost: (branches.base | branches.changed).per_cycle().layers(1),
           }
         }
-        15 =>
+        16 =>
           {
             pat: top.pat.merge_values(other.pat, (a, _) => a),
             cost: top.cost.merged_at_onset(other.cost.layers(1)),
           }
         _ =>
           {
-            pat: top.pat.retrigger_structure(other.pat.as_unit()),
-            cost: top.cost.retriggered_by(other.cost.layers(1)),
+            pat: top.pat.retrigger_structure(other.pat),
+            cost: top.cost.retriggered_by(other.cost),
           }
       }
     }
   }
   items.push(next)
-}
-
-///|
-fn Pat::as_unit(self : Pat[Int32]) -> Pat[Unit] {
-  make_pat(
-    (arc, out) => {
-      for event in self.query(arc) {
-        out.push({ whole: event.whole, part: event.part, value: (), })
-      }
-    },
-    self.period,
-    Query,
-    repeat=self.repeat,
-  )
 }
 
 ///|
@@ -148,22 +162,20 @@ fn cost_holds(item : Costed) -> Bool {
         // `iter` also moves a time by less than one cycle.
         let own = (arc.end.numerator * (common / arc.end.denominator) +
         2L * common).to_double()
-        ignore(take_query_work())
-        ignore(take_query_reach())
-        let events = item.pat.query(arc).length() catch {
-            TimeOverflow => continue
-          }
-        let work = take_query_work()
-        let (depth, largest) = take_query_reach()
+        let (events, metrics) = @query_metrics.measure(() => {
+          item.pat.query(arc).length()
+        }) catch {
+          @pattern.TimeOverflow => continue
+        }
         if events.to_double() > bound.events ||
-          work.to_double() > bound.work ||
-          depth > bound.depth ||
-          largest.to_double() / own > bound.magnitude {
+          metrics.work.to_double() > bound.work ||
+          metrics.max_depth > bound.depth ||
+          metrics.max_time_magnitude.to_double() / own > bound.magnitude {
           println(
             "over bound at \{arc.start.numerator}/\{arc.start.denominator} width \{w}: " +
-            "events \{events} > \{bound.events} or work \{work} > \{bound.work} " +
-            "or depth \{depth} > \{bound.depth} " +
-            "or growth \{largest.to_double() / own} > \{bound.magnitude}",
+            "events \{events} > \{bound.events} or work \{metrics.work} > \{bound.work} " +
+            "or depth \{metrics.max_depth} > \{bound.depth} " +
+            "or growth \{metrics.max_time_magnitude.to_double() / own} > \{bound.magnitude}",
           )
           return false
         }
@@ -180,7 +192,10 @@ fn cost_holds_for(ops : Array[Int32]) -> Bool raise {
   for raw in ops[:ops.length().min(12)] {
     apply_costed(items, raw)
     if raw % 5 == 0 {
-      items.push({ pat: Pat::pure(raw), cost: NodeCost::pure().layers(1), })
+      items.push({
+        pat: @pattern.Pat::pure(raw),
+        cost: NodeCost::pure().layers(1),
+      })
     }
   }
   for item in items {
@@ -200,53 +215,63 @@ test "no query costs more than the cost its operations derive" {
 test "a slice of a chord and a scrambled uneven sequence stay within their cost" {
   let leaf = NodeCost::pure().layers(1)
   let chord : Costed = {
-    pat: stack([Pat::pure(1), Pat::pure(2), Pat::pure(3)]),
+    pat: @pattern.stack([
+      @pattern.Pat::pure(1),
+      @pattern.Pat::pure(2),
+      @pattern.Pat::pure(3),
+    ]),
     cost: NodeCost::stacked([leaf, leaf, leaf]).layers(2),
   }
   assert_true(
     cost_holds({
       pat: chord.pat.retrigger_structure(
-        sequence([Pat::pure(()), Pat::pure(())]),
+        @pattern.sequence([@pattern.Pat::pure(()), @pattern.Pat::pure(())]),
       ),
       cost: chord.cost.retriggered_by(NodeCost::sequenced([leaf, leaf])),
     }),
   )
-  let scramble = Scramble::Scramble(3)
+  let scramble = @pattern.Scramble(3)
   let weights = [5, 6, 5]
   assert_true(
     cost_holds({
-      pat: sequence_weighted(
-        WeightedSlots([(Pat::pure(1), 5), (Pat::pure(2), 6), (Pat::pure(3), 5)]),
+      pat: @pattern.sequence_weighted(
+        @pattern.WeightedSlots([
+          (@pattern.Pat::pure(1), 5),
+          (@pattern.Pat::pure(2), 6),
+          (@pattern.Pat::pure(3), 5),
+        ]),
       ).scramble(scramble),
-      cost: NodeCost::weighted([leaf, leaf, leaf], weights).scrambled(scramble),
+      cost: NodeCost::weighted([leaf, leaf, leaf], weights).map_time(
+        ScrambleSlots(slots=scramble.slots),
+      ),
     }),
   )
 }
 
 ///|
 test "merging a dense provider stays within its cost, whole or cut" {
-  let voices = Array::makei(12, i => Pat::pure(i))
+  let voices = Array::makei(12, i => @pattern.Pat::pure(i))
   let voice_costs = Array::make(12, NodeCost::pure())
-  let provider = stack(voices)
+  let provider = @pattern.stack(voices)
   // `stack` is one query layer over its members.
   let provider_cost = NodeCost::stacked(voice_costs).layers(1)
   assert_true(
     cost_holds({
-      pat: Pat::pure(1).merge_values(provider, (a, _) => a),
+      pat: @pattern.Pat::pure(1).merge_values(provider, (a, _) => a),
       cost: NodeCost::pure().merged_at_onset(provider_cost),
     }),
   )
   // Each repeat's onset is a finer time, which the provider queries again.
-  let four = PlyCount(4)
-  let seventh = TimeScale(@time.Rational(7L, 5L))
+  let four = @pattern.PlyCount(4)
+  let seventh = @pattern.TimeScale(@time.Rational(7L, 5L))
   assert_true(
     cost_holds({
-      pat: Pat::pure(1)
+      pat: @pattern.Pat::pure(1)
       .ply(four)
-      .merge_values(Pat::pure(2).fast(seventh), (a, _) => a),
+      .merge_values(@pattern.Pat::pure(2).fast(seventh), (a, _) => a),
       cost: NodeCost::pure()
       .plied(four)
-      .merged_at_onset(NodeCost::pure().scaled(seventh)),
+      .merged_at_onset(NodeCost::pure().map_time(TimeGeom::for_scale(seventh))),
     }),
   )
 }

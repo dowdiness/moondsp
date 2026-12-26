@@ -1,5 +1,5 @@
 ///|
-fn cost_tuple(c : @pattern.QueryCost) -> (Double, Double, Int32, Double) {
+fn cost_tuple(c : QueryCost) -> (Double, Double, Int32, Double) {
   (c.events, c.work, c.depth, c.magnitude)
 }
 
@@ -38,7 +38,7 @@ test "PatternExpr::query_cost and cost_shares satisfy algebraic bounds across co
 
   let stacked = vm_stack([bd, chord])
   assert_eq(stacked.query_cost(1.0).events, bd_cost.events + chord_cost.events)
-  let shares = stacked.cost_shares(@pattern.QueryCostMetric::Events, 1.0)
+  let shares = stacked.cost_shares(QueryCostMetric::Events, 1.0)
   assert_eq(shares.length(), 2)
   assert_eq(shares[0].1, bd_cost.events)
   assert_eq(shares[1].1, chord_cost.events)
@@ -46,7 +46,7 @@ test "PatternExpr::query_cost and cost_shares satisfy algebraic bounds across co
   let ref_id = @identity.PatternNodeId::from_string("cost_ref_a")
   let ref_a = PatternExpr(Reference(ref_id, chord, label=Some("a")))
   let mix = vm_stack([ref_a, bd])
-  let ref_shares = mix.cost_shares(@pattern.QueryCostMetric::Events, 1.0)
+  let ref_shares = mix.cost_shares(QueryCostMetric::Events, 1.0)
   assert_eq(ref_shares.length(), 2)
   assert_true(ref_shares[0].0 is CostCulprit::Reference(_, label=Some("a")))
 }

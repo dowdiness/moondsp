@@ -36,7 +36,7 @@ export const QUALITIES: ChordQuality[] = [
 const QUALITY_SPELLINGS = QUALITIES.flatMap(quality => [quality.value, ...quality.aliases])
   .sort((a, b) => b.length - a.length);
 export const ROOTS = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"];
-export type ChordParts = { root: string; quality: string; octave: string };
+export type ChordParts = { root: string; quality: string };
 
 export function chordParts(value: string): ChordParts | null {
   if (value.startsWith("{")) return null;
@@ -44,12 +44,7 @@ export function chordParts(value: string): ChordParts | null {
   if (!rootMatch) return null;
   const root = rootMatch[1];
   const suffix = value.slice(root.length);
-  for (const quality of QUALITY_SPELLINGS) {
-    if (!suffix.startsWith(quality)) continue;
-    const octave = suffix.slice(quality.length);
-    if (/^\d*$/.test(octave)) return { root, quality, octave };
-  }
-  return null;
+  return QUALITY_SPELLINGS.includes(suffix) ? { root, quality: suffix } : null;
 }
 
 /** Return the exact unique MIDI pitches projected for one chord atom. */
@@ -89,22 +84,21 @@ export function spellChord(pitches: readonly number[], original: string): string
     if (originalPitches.every((pitch, index) => sorted[index] === pitch + shift)) {
       const originalRootPitch = chordRootPitch(parts);
       const shiftedRoot = originalRootPitch === null ? null : originalRootPitch + shift;
-      if (shiftedRoot !== null && shiftedRoot >= 12 && isMidiPitch(shiftedRoot)) {
-        const retained = spellRoot(parts.root, shiftedRoot, flatPreference) + parts.quality +
-          octaveSuffix(parts.quality, shiftedRoot, parts.octave === "");
+      if (shiftedRoot !== null && isDefaultRegister(shiftedRoot)) {
+        const retained = spellRoot(parts.root, shiftedRoot, flatPreference) + parts.quality;
         if (templateMatches(parts.quality, shiftedRoot, sorted)) return retained;
       }
     }
   }
 
   for (const rootPitch of sorted) {
+    if (!isDefaultRegister(rootPitch)) continue;
     const pc = rootPitch % 12;
     for (const root of rootSpellings(pc, flatPreference)) {
       for (const quality of QUALITIES) {
         const template = qualityTemplate(quality.value);
         if (!template || !samePitches(sorted, template.map(interval => rootPitch + interval))) continue;
-        const octave = octaveSuffix(quality.value, rootPitch, parts?.octave === "");
-        return rootPitch < 12 ? bracePitches(sorted) : `${root}${quality.value}${octave}`;
+        return `${root}${quality.value}`;
       }
     }
   }
@@ -132,7 +126,6 @@ function templateMatches(quality: string, rootPitch: number, pitches: readonly n
 }
 
 function chordRootPitch(parts: ChordParts): number | null {
-  if (parts.octave !== "" && !/^0?[0-9]$/.test(parts.octave)) return null;
   const match = /^([A-Ga-g])(#{1,2}|b{1,2}|)$/.exec(parts.root);
   if (!match) return null;
   const naturalPitchClasses: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -140,8 +133,7 @@ function chordRootPitch(parts: ChordParts): number | null {
   const alteration = [...match[2].toLowerCase()].reduce(
     (sum, accidental) => sum + (accidental === "#" ? 1 : -1), 0,
   );
-  const octave = parts.octave === "" ? 4 : Number(parts.octave);
-  const pitch = (octave + 1) * 12 + naturalPitchClasses[root] + alteration;
+  const pitch = 60 + naturalPitchClasses[root] + alteration;
   return isMidiPitch(pitch) ? pitch : null;
 }
 
@@ -159,10 +151,8 @@ function spellRoot(originalRoot: string, pitch: number, flatPreference: boolean)
   return rootSpellings(pitch % 12, originalFlat || flatPreference)[0];
 }
 
-function octaveSuffix(quality: string, rootPitch: number, omitDefaultRegister: boolean): string {
-  const octave = String(Math.floor(rootPitch / 12) - 1);
-  if (omitDefaultRegister && octave === "4") return "";
-  return quality === "" && /^[679]$/.test(octave) ? `0${octave}` : octave;
+function isDefaultRegister(rootPitch: number): boolean {
+  return rootPitch >= 60 && rootPitch <= 71;
 }
 
 function bracePitches(pitches: readonly number[]): string {

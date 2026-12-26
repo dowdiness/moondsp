@@ -13,7 +13,7 @@ pub(all) enum CostCulprit {
 ///|
 /// What each culprit spends, one entry a culprit.
 priv struct CostShares {
-  entries : ReadOnlyArray[(CostCulprit, @pattern.NodeCost)]
+  entries : ReadOnlyArray[(CostCulprit, NodeCost)]
 }
 
 ///|
@@ -22,17 +22,14 @@ fn CostShares::empty() -> CostShares {
 }
 
 ///|
-fn CostShares::single(
-  culprit : CostCulprit,
-  cost : @pattern.NodeCost,
-) -> CostShares {
+fn CostShares::single(culprit : CostCulprit, cost : NodeCost) -> CostShares {
   { entries: [(culprit, cost)], }
 }
 
 ///|
 fn CostShares::map_costs(
   self : CostShares,
-  f : (@pattern.NodeCost) -> @pattern.NodeCost,
+  f : (NodeCost) -> NodeCost,
 ) -> CostShares {
   {
     entries: ReadOnlyArray::from_array(
@@ -54,10 +51,8 @@ fn CostShares::has_named_reference(self : CostShares) -> Bool {
 }
 
 ///|
-fn CostShares::merge(
-  entries : Array[(CostCulprit, @pattern.NodeCost)],
-) -> CostShares {
-  let merged : Map[CostCulprit, @pattern.NodeCost] = Map([])
+fn CostShares::merge(entries : Array[(CostCulprit, NodeCost)]) -> CostShares {
+  let merged : Map[CostCulprit, NodeCost] = Map([])
   for (culprit, cost) in entries {
     merged.update(culprit, prev => {
       match prev {
@@ -77,7 +72,7 @@ fn CostShares::merge(
 
 ///|
 fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
-  let merged : Map[CostCulprit, @pattern.NodeCost] = Map([])
+  let merged : Map[CostCulprit, NodeCost] = Map([])
   for (culprit, cost) in self.entries {
     merged[culprit] = cost
   }
@@ -105,7 +100,7 @@ fn CostShares::reattribute_anonymous(
   self : CostShares,
   parent : CostCulprit,
 ) -> CostShares {
-  let entries : Array[(CostCulprit, @pattern.NodeCost)] = [
+  let entries : Array[(CostCulprit, NodeCost)] = [
     for (culprit, cost) in self.entries => {
       match culprit {
         Reference(_, ..) => (culprit, cost)
@@ -119,7 +114,7 @@ fn CostShares::reattribute_anonymous(
 ///|
 fn CostShares::evaluate(
   self : CostShares,
-  metric : @pattern.QueryCostMetric,
+  metric : QueryCostMetric,
   width : Double,
   from_cycle_start : Bool,
 ) -> ReadOnlyArray[(CostCulprit, Double)] {

@@ -148,9 +148,9 @@ pub fn[A] Pat::query_into(
   arc : @time.Span,
   out : Array[Event[A]],
 ) -> Unit raise QueryError {
-  probe_query_opened(arc)
+  @query_metrics.enter_query(arc)
   let before = out.length()
-  defer probe_query_closed(out.length() - before)
+  defer @query_metrics.leave_query(out.length() - before)
   errdefer out.truncate(before)
   (self.append)(arc, out)
 }

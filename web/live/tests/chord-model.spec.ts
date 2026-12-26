@@ -19,24 +19,24 @@ test("unmatched inversions and spreads remain explicit pitch sets", () => {
 });
 
 test("no-op edits retain the original quality alias and spelling", () => {
-  const pitches = chordPitches("Dbmin73");
+  const pitches = chordPitches("Dbmin7");
   expect(pitches).not.toBeNull();
-  expect(spellChord(pitches!, "Dbmin73")).toBe("Dbmin73");
+  expect(spellChord(pitches!, "Dbmin7")).toBe("Dbmin7");
 });
 
 test("whole-chord transposition preserves a quality alias and prefers original flats", () => {
-  const pitches = chordPitches("Dbmin73");
+  const pitches = chordPitches("Dbmin7");
   expect(pitches).not.toBeNull();
-  expect(spellChord(pitches!.map(pitch => pitch + 2), "Dbmin73")).toBe("Ebmin73");
-  expect(spellChord([63, 66, 70, 73], "Dbmin704")).toBe("Ebmin74");
+  expect(spellChord(pitches!.map(pitch => pitch + 2), "Dbmin7")).toBe("Ebmin7");
+  expect(spellChord(pitches!.map(pitch => pitch - 12), "Dbmin7")).toBe("{49,52,56,59}");
 });
 
-test("register spelling includes octave zero and the upper MIDI boundary", () => {
-  expect(spellChord([12, 16, 19], "C4")).toBe("C0");
-  expect(spellChord([120, 124, 127], "C4")).toBe("C09");
-  expect(spellChord([0, 4, 7], "C4")).toBe("{0,4,7}");
-  expect(spellChord([0], "C4")).toBe("{0}");
-  expect(spellChord([127], "C4")).toBe("{127}");
+test("voicings outside octave 4 spell as explicit pitch sets", () => {
+  expect(spellChord([12, 16, 19], "C")).toBe("{12,16,19}");
+  expect(spellChord([120, 124, 127], "C")).toBe("{120,124,127}");
+  expect(spellChord([0, 4, 7], "C")).toBe("{0,4,7}");
+  expect(spellChord([0], "C")).toBe("{0}");
+  expect(spellChord([127], "C")).toBe("{127}");
 });
 
 test("removing the final chord tone yields a rest", () => {
@@ -83,8 +83,8 @@ test("extended, modified, slash, and named-pitch chords project exact pitches an
   }
 
   // New base extended qualities expose Root/Type parts cleanly.
-  expect(chordParts("CmMaj9")).toEqual({ root: "C", quality: "mMaj9", octave: "" });
-  expect(chordParts("Cm11")).toEqual({ root: "C", quality: "m11", octave: "" });
-  expect(chordParts("F13")).toEqual({ root: "F", quality: "13", octave: "" });
-  expect(chordParts("Cmaj13")).toEqual({ root: "C", quality: "maj13", octave: "" });
+  expect(chordParts("CmMaj9")).toEqual({ root: "C", quality: "mMaj9" });
+  expect(chordParts("Cm11")).toEqual({ root: "C", quality: "m11" });
+  expect(chordParts("F13")).toEqual({ root: "F", quality: "13" });
+  expect(chordParts("Cmaj13")).toEqual({ root: "C", quality: "maj13" });
 });

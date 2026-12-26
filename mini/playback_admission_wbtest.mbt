@@ -950,3 +950,26 @@ test "a budget error names a host's own instrument" {
   }
   assert_true(message.contains("signals on held tick notes"), msg=message)
 }
+
+///|
+test "loopCycle admission separates denominator scaling and nested loop resets from genuine overflow" {
+  let window = calibrated_window()
+  for
+    admitted in [
+      "s(\"bd*16\").slow(1024).loopCycle(1023)", "s(\"bd*16\").slow(1024).loopCycle(0, 1024)",
+      "s(\"bd*16\").slow(256).loopCycle(0, 256).loopCycle(0, 16)", "s(\"bd sd\").loopCycle(0, 256).loopCycle(0, 256).loopCycle(0, 256)",
+      "s(\"bd sd\").loopCycle(0, 1024).loopCycle(0, 1024).loopCycle(0, 1024)", "s(\"bd sd\").loopCycle(4096).loopCycle(4096)",
+    ] {
+    assert_true(Draft(admitted).check_playback_within(window) is Ok(_))
+  }
+  for
+    rejected in [
+      "note(\"C4\").loopCycle(2147483647)", "note(\"C4\").loopCycle(4096).slow(4096)",
+    ] {
+    guard Draft(rejected).check_playback_within(window) is Err(diagnostic) &&
+      diagnostic.problem() is OverLimit(Budget(detail)) else {
+      fail("expected TimePrecision refusal for " + rejected)
+    }
+    assert_eq(detail.budget, TimePrecision)
+  }
+}

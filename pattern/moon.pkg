@@ -1,10 +1,9 @@
 import {
   "moonbitlang/core/cmp",
   "dowdiness/moondsp/control",
-  "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/clock_grid",
-  "dowdiness/moondsp/pitch",
+  "dowdiness/moondsp/internal/query_metrics",
   "dowdiness/moondsp/random",
   "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/time",
@@ -28,10 +27,7 @@ import {
 
 options(
   targets: {
-    "query_probe_debug.mbt": [ "debug" ],
-    "query_probe_release.mbt": [ "release" ],
-    // These tests read the probe, which only debug builds have.
+    // This test reads `@query_metrics`, which only debug builds populate.
     "query_work_wbtest.mbt": [ "debug" ],
-    "query_cost_property_wbtest.mbt": [ "debug" ],
   },
 )

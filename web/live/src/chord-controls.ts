@@ -71,8 +71,7 @@ export function mountChordControls(
     }
     const nextRoot = part === "root" ? value : current.root;
     const nextQuality = part === "quality" ? value : current.quality;
-    const octave = !nextQuality && /^[679]/.test(current.octave) ? `0${current.octave}` : current.octave;
-    const next = `${nextRoot}${nextQuality}${octave}`;
+    const next = `${nextRoot}${nextQuality}`;
     root.value = current.root;
     quality.value = current.quality;
     if (next === atom) return;

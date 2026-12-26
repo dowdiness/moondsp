@@ -248,8 +248,8 @@ note("C2").slow(4).lpf(saw.range(200, 4000).slow(4)).pan(sine.slow(2))
 ```
 
 `note(...)` accepts names such as `C4`, `F#3`, `Bb`, and `C-1` (MIDI 0 through
-`G9` = MIDI 127; octaves are `-1` or one digit `0`–`9`, optionally
-zero-prefixed, defaulting to `4`). Note names whose MIDI pitch leaves 0–127,
+`G9` = MIDI 127; octaves are `-1` or one digit `0`–`9`, defaulting to `4`, with
+no zero-prefixed octaves such as `C04` or `C07`). Note names whose MIDI pitch leaves 0–127,
 such as `C10`, `C-2`, or `B#9`, are parse errors. `chord(...)` supports three first-class chord representations that can be mixed
 freely in the same pattern:
 
@@ -265,14 +265,14 @@ freely in the same pattern:
 Named-pitch and numeric brace atoms representing the same pitches emit identical
 MIDI notes and exact rational event spans, without inferring a harmonic root.
 Braces must contain one or more unique pitches from MIDI 0 through 127 in
-strictly ascending order with no spaces, and entries within a single brace atom
-must be all note names or all integers (mixing `{48,Eb3}` or omitting octaves
-like `{C,E,G}` is a parse error; the parser never sorts or repairs sets). An
+strictly ascending order with no spaces, and entries may freely mix explicit
+note names and MIDI integers (`{48,Eb3,G3}`), while omitting octaves like
+`{C,E,G}` is a parse error (the parser never sorts or repairs sets). An
 explicit set is one chord atom, so weights, repeats, Euclidean rhythms, `/n`
 stretches, and grouping apply to all its voices together.
 
 Named chords use compact, unparenthesized, colon-free syntax:
-`<root><accidental?><quality?><modifier*><octave?></bass?>`.
+`<root><accidental?><quality?><modifier*></bass?>`.
 
 - **Base qualities**: plain triad (`C`), `m` (`min`), `dim`, `aug` (`+`),
   `sus2`, `sus4`, `6`, `m6`, `7`, `maj7` (`M7`), `m7` (`min7`), `mMaj7`
@@ -302,14 +302,14 @@ Named chords use compact, unparenthesized, colon-free syntax:
   slash followed by a pitch letter is parsed as a slash bass; a slash followed
   by digits remains the `/n` step slowdown, so `Cm9/2` slows `Cm9` and
   `Cm9/G/2` slows `Cm9/G`.
-- **Octave specification**: follows the quality and modifiers (`Cm3`, `Cmaj73`,
-  `Cm93`, `G7b93`, `Cm93/G`). For a bare major chord, a zero-prefixed octave
-  distinguishes register from numeric qualities (`C07` is C major at C7; `C7`
-  is C dominant 7 at C4; `C13` is C dominant 13 at C4). Octaves are one digit
-  (`0`–`9`), optionally zero-prefixed. Accidentals precede the quality
-  (`C#sus4`, `Dbsus4`, double accidentals); the `s` in `sus2`/`sus4` is not
-  consumed as a sharp.
-- **Deliberately unsupported**: parenthesized modifiers (`Abmaj7(#11)`,
+- **Register and accidentals**: named chords use standard chord symbols only
+  and voice in octave 4 by default (`C` starts at C4 = MIDI 60); use explicit
+  brace voicings (`{C3,Eb3,G3}`, `{48,51,55}`, or mixed `{48,Eb3,G3}`) or
+  voicing/octave transforms to choose another register. Accidentals precede
+  the quality (`C#sus4`, `Dbsus4`, double accidentals); the `s` in
+  `sus2`/`sus4` is not consumed as a sharp.
+- **Deliberately unsupported**: trailing octave suffixes on named chords
+  (`Dm3`, `C07`, `Cm93/G`), parenthesized modifiers (`Abmaj7(#11)`,
   `G7(b9,#5)` — parentheses belong to Euclidean rhythms), colon modifiers
   (`Abmaj7:#11`), bass octaves (`Cm9/G2`), and arbitrary jazz dialects (`alt`,
   polychords) are rejected as parse errors. Note that `C6/9` is parsed in Mini

@@ -128,6 +128,7 @@ check_manifest "control/moon.pkg" '^(dowdiness/moondsp/control/value)$'
 # `transport` so `transport` does not depend on `pattern`.
 check_manifest "time/moon.pkg" '^$'
 check_manifest "internal/clock_grid/moon.pkg" '^$'
+check_manifest "internal/query_metrics/moon.pkg" '^(dowdiness/moondsp/time)$'
 check_manifest "rhythm/moon.pkg" '^$'
 check_manifest "random/moon.pkg" '^$'
 check_manifest "internal/score_program/internal/core/moon.pkg" '^dowdiness/moondsp/(control|internal/clock_grid|random|time|transport|trig)$'
@@ -136,11 +137,11 @@ for facade in build read; do
 done
 check_manifest \
   "pattern/moon.pkg" \
-  '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|pitch|random|rhythm|time))$'
+  '^(dowdiness/moondsp/(control|identity|internal/clock_grid|internal/query_metrics|random|rhythm|time))$'
 check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/(control|pitch))$'
 # `score` imports leaf `rhythm` for `PatternExprKind::Euclid` and leaf `identity`
 # so `PatternExpr` compiles and evaluates via `ScoreVM` without `mini`.
-check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(control|identity|internal/clock_grid|pattern|random|rhythm|score/sound|time))$'
+check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(control|identity|internal/clock_grid|pattern|random|rhythm|score/sound|time))$' '' '^(dowdiness/moondsp/internal/query_metrics)$'
 check_manifest \
   "song/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
