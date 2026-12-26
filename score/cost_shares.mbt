@@ -3,6 +3,7 @@
 /// either a referenced definition (by its reference node ID and optional display
 /// `label`) or a 1-based member index within an attributable `Stack`, with that
 /// stack itself.
+#internal(score_compilation)
 #derive(Eq, Hash)
 pub(all) enum CostCulprit {
   Reference(@identity.PatternNodeId, label~ : String?)

@@ -2,7 +2,6 @@
 /// What one query of a compiled pattern may cost (ADR-0039): an
 /// upper bound on the query calls and returned events it counts, the events
 /// it returns, how deep its calls nest, and how large its exact times grow.
-/// The bound holds for `pat()` and both per-entry playback paths.
 #derive(Debug)
 pub struct QueryCost {
   /// Events one query returns.
