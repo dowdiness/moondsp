@@ -350,6 +350,7 @@ pub fn PatternExpr::repeat(self : PatternExpr) -> @pattern.Repeat {
           (sounding, selector) => sounding & selector
         }
       }
+      Control(base, _, Leaf(Value(_))) => eval(base)
       Control(base, _, values) => {
         let modulation = values.fold(
           combine=structure_repetition,

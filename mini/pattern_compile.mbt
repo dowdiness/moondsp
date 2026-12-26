@@ -511,6 +511,10 @@ fn validate_pattern_expr(
       visit_child(base)
       validate_pattern_tree(indices, _ => (), visits, depth + 1)
     }
+    Control(base, control, Leaf(Value(value))) => {
+      visit_child(base)
+      require_control(catalog, control, [value])
+    }
     Control(base, control, values) => {
       visit_child(base)
       require_control(catalog, control, [])

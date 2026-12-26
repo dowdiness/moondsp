@@ -223,3 +223,26 @@ test "PatternExpr::can_loop applies transforms per Stack layer and matches silen
   )
   assert_false(PatternExpr(Combine(Stack([bd, slow_silent_seq]))).can_loop())
 }
+
+///|
+test "fixed control and constant control pattern do not extend repetition period (#797)" {
+  let fast8 = note(60.0).fast(8)
+  assert_eq(fast8.slow(8).expr().repeat(), @pattern.Repeat::every_cycle())
+  assert_eq(
+    fast8.gain(0.5).slow(8).expr().repeat(),
+    @pattern.Repeat::every_cycle(),
+  )
+  assert_eq(
+    fast8.gain(steps([0.5])).slow(8).expr().repeat(),
+    @pattern.Repeat::every_cycle(),
+  )
+  assert_eq(
+    fast8.pan(0).slow(8).expr().repeat(),
+    @pattern.Repeat::every_cycle(),
+  )
+  assert_eq(fast8.pan(0).slow(4).expr().repeat(), fast8.slow(4).expr().repeat())
+  assert_eq(
+    fast8.gain(steps([0.5, 0.8])).slow(8).expr().repeat(),
+    @pattern.Repeat::every(@pattern.Period::whole(@time.CycleCount(8))),
+  )
+}

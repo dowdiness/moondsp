@@ -180,6 +180,7 @@ fn BusReader::provider(
   self : BusReader,
   w : Image,
   root : Int32,
+  once : Bool,
 ) -> @control.ControlValue {
   let t = self.time
   for p = root {
@@ -213,9 +214,15 @@ fn BusReader::provider(
         let c = t.c
         let num = t.num
         let den = t.den
+        let before = self.before
+        let speed = self.speed
+        let span = self.span
         for i = w[p + 1] - 1; i >= 0; i = i - 1 {
           t.mixed(c, num, den)
-          let v = self.provider(w, w[p + 4 + i])
+          self.before = before
+          self.speed = speed
+          self.span = span
+          let v = self.provider(w, w[p + 4 + i], once)
           if !v.is_absent() {
             return v
           }
@@ -234,11 +241,19 @@ fn BusReader::provider(
         }
       }
       15 | 16 => {
-        retime(
-          t,
-          rate_num=rate_numerator(w, p),
-          rate_den=rate_denominator(w, p),
-        )
+        let rate_num = rate_numerator(w, p)
+        let rate_den = rate_denominator(w, p)
+        retime(t, rate_num~, rate_den~)
+        if once {
+          self.speed *= rate_num
+          self.span *= rate_den
+        }
+        continue w[p + 4]
+      }
+      17 => {
+        let c = t.cycle(self.before)
+        reflect_time(t, anchor=c)
+        self.before = !self.before
         continue w[p + 4]
       }
       _ => abort("not a Mini control provider")
@@ -248,7 +263,19 @@ fn BusReader::provider(
 
 ///|
 fn is_ramp(w : Image, provider : Int32) -> Bool {
-  w[provider] == TAG_SIGNAL && w[provider + SIGNAL_SHAPE] == RAMP
+  match w[provider] {
+    TAG_SIGNAL => w[provider + SIGNAL_SHAPE] == RAMP
+    TAG_FAST | TAG_SLOW | TAG_REV | TAG_EUCLID => is_ramp(w, w[provider + 4])
+    TAG_STACK | TAG_SEQUENCE | TAG_WEIGHTED => {
+      for i in 0..<w[provider + 1] {
+        if is_ramp(w, w[provider + 4 + i]) {
+          return true
+        }
+      }
+      false
+    }
+    _ => false
+  }
 }
 
 ///|
@@ -310,7 +337,7 @@ fn image_read_mixed(
       continue
     }
     let outer = if has_provider {
-      reader.provider(w, w[op + CONTROL_PROVIDER])
+      reader.provider(w, w[op + CONTROL_PROVIDER], once)
     } else {
       @control.ControlValue(control_fixed_value(w, op))
     }

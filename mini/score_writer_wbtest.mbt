@@ -325,3 +325,69 @@ test "fixed control and single-value control pattern emit identical image, seed,
   assert_eq(pattern_events.length(), 2)
   assert_eq(pattern_events, fixed_events)
 }
+
+///|
+test "reversed ControlPattern variants match ScoreVM in compiled score (#797)" {
+  let q = @build.query_buffer()
+  let bus = @build.bus_reader()
+  let during = @time.Span(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(2),
+  )
+  let cases : Array[(String, @score.ControlPattern)] = [
+    ("steps_rev", @score.steps([0.25, 0.75]).reverse()),
+    ("saw_rev", @score.saw().reverse()),
+    ("steps_fast_rev", @score.steps([0.25, 0.75]).fast(2).reverse()),
+    ("steps_rev_slow", @score.steps([0.25, 0.75]).reverse().slow(2)),
+    ("ramp_rev", @score.ramp().reverse()),
+    ("ramp_rev_slow", @score.ramp().reverse().slow(2)),
+  ]
+  for entry in cases {
+    let (label, ctl) = entry
+    let p = @score.note(60.0).fast(4).gain(ctl)
+    let vm_events = p.events(during~)
+    let (score, _) = compile_prepared_to_score(PreparedScore::from_pattern(p))
+    query_window(
+      q,
+      score,
+      0,
+      0,
+      @time.Rational::from_int(0),
+      @time.Rational::from_int(2),
+    )
+    assert_eq(@build.row_count(q), vm_events.length(), msg=label)
+    for i in 0..<vm_events.length() {
+      let expected = vm_events[i].value.controls.get(Gain)
+      let actual = @build.control(q, i, bus, Gain).get()
+      match (expected, actual) {
+        (Some(e), Some(a)) =>
+          assert_true(
+            (e - a).abs() < 1.0e-9,
+            msg="\{label}[i=\{i}]: expected \{e}, got \{a}",
+          )
+        _ => assert_eq(actual, expected, msg="\{label}[i=\{i}]")
+      }
+    }
+  }
+}
+
+///|
+test "fixed control does not add construction visits in PreparedScore::from_pattern (#797)" {
+  let step = @score.note(60.0).gain(0.5)
+  let phrase = @score.sequence(Array::make(32, step))
+  for n in [168, 169, 175] {
+    let p = @score.sequence(Array::make(n, phrase)).slow(128)
+    let prep = PreparedScore::from_pattern(p)
+    let (score, _) = compile_prepared_to_score(prep)
+    let q = @build.query_buffer()
+    query_window(
+      q,
+      score,
+      0,
+      0,
+      @time.Rational::from_int(0),
+      @time.Rational(1L, 6000L),
+    )
+    assert_eq(@build.row_count(q), 1, msg="n=\{n}")
+  }
+}
