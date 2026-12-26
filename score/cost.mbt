@@ -283,12 +283,10 @@ pub fn PatternExpr::cost_shares(
   let share_memo : Map[(PatternExpr, Bool), CostShares] = Map([])
   let frames : Array[CostShareFrame] = [Eval(expr=self, delegate=true)]
   let results : Array[CostShares] = []
-  fn static_metric(cost : NodeCost) -> Double {
-    match metric {
-      Depth => cost.depth.to_double()
-      Magnitude => cost.magnitude.bound()
-      Events | Work => abort("width-dependent metric in static branch selector")
-    }
+  let static_metric : ((NodeCost) -> Double)? = match metric {
+    Depth => Some(cost => cost.depth.to_double())
+    Magnitude => Some(cost => cost.magnitude.bound())
+    Events | Work => None
   }
   fn finish(expr : PatternExpr, delegate : Bool, raw : CostShares) -> Unit {
     let has_frame = anchors.bind(a => a.frame_for(expr)) is Some(_)
@@ -369,8 +367,8 @@ pub fn PatternExpr::cost_shares(
             }
           Jux(base, changed) => {
             let branches = jux_branch_costs(memo[base], memo[changed])
-            match metric {
-              Events | Work => {
+            match static_metric {
+              None => {
                 frames.push(
                   Apply(
                     expr~,
@@ -381,9 +379,8 @@ pub fn PatternExpr::cost_shares(
                 frames.push(Eval(expr=changed, delegate~))
                 frames.push(Eval(expr=base, delegate~))
               }
-              Depth | Magnitude =>
-                if static_metric(branches.changed) >
-                  static_metric(branches.base) {
+              Some(score) =>
+                if score(branches.changed) > score(branches.base) {
                   frames.push(
                     Apply(
                       expr~,
@@ -408,13 +405,14 @@ pub fn PatternExpr::cost_shares(
           }
           Combine(Sequence(children)) => {
             let count = children.length()
+            let total_weight = count.to_double()
             let shifts = expr_shift_flags(children[:], memo)
             match
               heaviest_index(count, i => {
                 memo
                 .get(children[i])
                 .map(cost => {
-                  NodeCost::slot_of_sequence(count, cost.shifted_if(shifts[i])).metric_value(
+                  NodeCost::slot(total_weight, 1.0, cost.shifted_if(shifts[i])).metric_value(
                     metric, width, from_cycle_start,
                   )
                 })
@@ -424,11 +422,7 @@ pub fn PatternExpr::cost_shares(
                   Apply(
                     expr~,
                     delegate~,
-                    op=Slot(
-                      total_weight=count.to_double(),
-                      weight=1.0,
-                      shift=shifts[idx],
-                    ),
+                    op=Slot(total_weight~, weight=1.0, shift=shifts[idx]),
                   ),
                 )
                 frames.push(Eval(expr=children[idx], delegate~))
@@ -446,7 +440,7 @@ pub fn PatternExpr::cost_shares(
                 memo
                 .get(children[i])
                 .map(cost => {
-                  NodeCost::slot_of_weighted(
+                  NodeCost::slot(
                     total_weight,
                     weights[i].to_double(),
                     cost.shifted_if(shifts[i]),
@@ -476,8 +470,8 @@ pub fn PatternExpr::cost_shares(
           }
           Combine(Stack(children)) => {
             let shifts = expr_shift_flags(children[:], memo)
-            match metric {
-              Events | Work => {
+            match static_metric {
+              None => {
                 frames.push(
                   Apply(expr~, delegate~, op=StackSum(children~, shifts~)),
                 )
@@ -485,12 +479,12 @@ pub fn PatternExpr::cost_shares(
                   frames.push(Eval(expr=children[i], delegate~))
                 }
               }
-              Depth | Magnitude =>
+              Some(score) =>
                 match
                   heaviest_index(children.length(), i => {
                     memo
                     .get(children[i])
-                    .map(cost => static_metric(cost.shifted_if(shifts[i])))
+                    .map(cost => score(cost.shifted_if(shifts[i])))
                   }) {
                   Some(idx) => {
                     frames.push(
@@ -520,11 +514,7 @@ pub fn PatternExpr::cost_shares(
             results
             .unsafe_pop()
             .map_costs(cost => {
-              NodeCost::slot_of_weighted(
-                total_weight,
-                weight,
-                cost.shifted_if(shift),
-              )
+              NodeCost::slot(total_weight, weight, cost.shifted_if(shift))
             })
           JuxBranch(shift~) => {
             let pan = NodeCost::pure()
