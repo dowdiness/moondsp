@@ -1,85 +1,15 @@
 ///|
-fn PatternExpr::for_each_child(
-  self : PatternExpr,
-  visit : (PatternExpr) -> Unit,
-) -> Unit {
-  match self.kind {
-    Play(_) | Chord(_, _) => ()
-    Reference(_, target, ..)
-    | Instruments(target, _)
-    | Slice(target, _, _)
-    | SetControl(target, _, _)
-    | ModulateControl(target, _, _) => visit(target)
-    Jux(base, changed) => {
-      visit(base)
-      visit(changed)
-    }
-    Combine(structure) =>
-      match structure {
-        Silence => ()
-        Sequence(children) | Stack(children) =>
-          for child in children {
-            visit(child)
-          }
-        Weighted(slots) =>
-          for child in slots.members() {
-            visit(child)
-          }
-        Reverse(child)
-        | Fast(child, _)
-        | Slow(child, _)
-        | Shift(child, _)
-        | Iter(child, _)
-        | LoopCycle(child, _)
-        | Scramble(child, _)
-        | Ply(child, _)
-        | Euclid(child, _)
-        | Degrade(child, _, _) => visit(child)
-        Every(base, changed, _) => {
-          visit(base)
-          visit(changed)
-        }
-      }
-  }
-}
-
-///|
-/// Iterative O(V + E) bottom-up fold over a `PatternExpr` DAG, returning both
-/// the per-node memo table and the root result without consuming call stack.
-fn[R] PatternExpr::fold_memo_table(
-  self : PatternExpr,
-  step : (PatternExpr, (PatternExpr) -> R) -> R,
-) -> (Map[PatternExpr, R], R) {
-  let memo : Map[PatternExpr, R] = Map([])
-  let visited : Map[PatternExpr, Bool] = Map([])
-  let stack : Array[(PatternExpr, Bool)] = [(self, false)]
-  let lookup = (child : PatternExpr) => memo[child]
-  while stack.pop() is Some((expr, ready)) {
-    if memo.contains(expr) {
-      continue
-    }
-    if ready {
-      memo[expr] = step(expr, lookup)
-    } else if !visited.contains(expr) {
-      visited[expr] = true
-      stack.push((expr, true))
-      expr.for_each_child(child => {
-        if !visited.contains(child) {
-          stack.push((child, false))
-        }
-      })
-    }
-  }
-  (memo, memo[self])
-}
-
-///|
 /// Iterative memoized O(V + E) bottom-up fold over a `PatternExpr` DAG.
 fn[R] PatternExpr::fold_memo(
   self : PatternExpr,
   step : (PatternExpr, (PatternExpr) -> R) -> R,
 ) -> R {
-  self.fold_memo_table(step).1
+  let memo : Map[PatternExpr, R] = Map([])
+  let lookup = (child : PatternExpr) => memo[child]
+  for expr in self.children_first() {
+    memo[expr] = step(expr, lookup)
+  }
+  memo[self]
 }
 
 ///|

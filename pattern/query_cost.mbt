@@ -347,7 +347,7 @@ pub fn NodeCost::stacked(members : Array[NodeCost]) -> NodeCost {
 
 ///|
 /// One layer that queries `provider` over the same arc and folds its events
-/// into each of this node's (`merge_control_kernel`).
+/// into each of this node's.
 #internal(score_compilation)
 pub fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
   {

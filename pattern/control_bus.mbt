@@ -55,7 +55,6 @@ priv enum BusSignal {
   /// counts as absent.
   Continuous((SignalTime) -> Double, Period?)
   Once((SignalTime) -> Double, @time.Rational?)
-  /// Subtract entry before the route scales age. Position is unchanged.
   /// Each piece of the map reads its child (one per slot) at the mapped
   /// time; a silent slot's child is `Absent`.
   Mapped(TimeMap, Array[BusSignal])
@@ -66,9 +65,6 @@ priv enum BusSignal {
   /// The product where both have a value, else whichever has one: nested
   /// `gain` merges.
   Product(BusSignal, BusSignal)
-  /// `(presence, left, right)`: right-hand values override left where the
-  /// left has an event. `presence` is present exactly there, so a left
-  /// event that does not set this key still takes the right-hand value.
 }
 
 ///|

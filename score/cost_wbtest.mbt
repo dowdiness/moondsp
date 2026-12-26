@@ -104,3 +104,66 @@ test "query_cost and cost_shares handle deep anonymous chains iteratively" {
   assert_eq(shares.length(), 1)
   assert_true(shares[0].1 > 1500.0)
 }
+
+///|
+test "cost_shares distinguishes base and changed branches in Every and Jux" {
+  let bd = vm_play("bd")
+  let ref_a = PatternExpr(
+    Reference(
+      @identity.PatternNodeId::from_string("branch_a"),
+      bd,
+      label=Some("a"),
+    ),
+  )
+  let ref_b = PatternExpr(
+    Reference(
+      @identity.PatternNodeId::from_string("branch_b"),
+      bd,
+      label=Some("b"),
+    ),
+  )
+  // Both branches carry a control bus so `shift_changed` is true and the
+  // changed branch carries extra shift/layer cost compared to the base branch.
+  let base = PatternExpr(SetControl(ref_a, Common(Gain), 0.5))
+  let changed = PatternExpr(SetControl(ref_b, Common(Pan), 0.25))
+
+  let every_expr = PatternExpr(
+    Combine(Every(base, changed, @time.CycleCount(2))),
+  )
+  let every_depth = every_expr.cost_shares(Depth, 1.0)
+  assert_eq(every_depth.length(), 2)
+  assert_true(
+    every_depth[0].0 is @pattern.CostCulprit::Reference(_, label=Some("a")),
+  )
+  assert_true(
+    every_depth[1].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
+  )
+  assert_true(every_depth[1].1 > every_depth[0].1)
+
+  let every_work = every_expr.cost_shares(Work, 1.0)
+  assert_eq(every_work.length(), 2)
+  assert_true(
+    every_work[0].0 is @pattern.CostCulprit::Reference(_, label=Some("a")),
+  )
+  assert_true(
+    every_work[1].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
+  )
+  assert_true(every_work[1].1 > every_work[0].1)
+
+  let jux_expr = PatternExpr(Jux(base, changed))
+  let jux_work = jux_expr.cost_shares(Work, 1.0)
+  assert_eq(jux_work.length(), 2)
+  assert_true(
+    jux_work[0].0 is @pattern.CostCulprit::Reference(_, label=Some("a")),
+  )
+  assert_true(
+    jux_work[1].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
+  )
+  assert_true(jux_work[1].1 > jux_work[0].1)
+
+  let jux_depth = jux_expr.cost_shares(Depth, 1.0)
+  assert_eq(jux_depth.length(), 1)
+  assert_true(
+    jux_depth[0].0 is @pattern.CostCulprit::Reference(_, label=Some("b")),
+  )
+}

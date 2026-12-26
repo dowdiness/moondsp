@@ -9,7 +9,7 @@ behind `graph/internal/` and validates control bindings on the control side).
 ## Intended flow
 
 ```text
-Mini PatternDoc / PatternSnapshot[ScoreEvent, Unit]
+Mini PatternExpr / CompiledScore (score)
   -> scheduler events: ScoreEvent (Sound + ControlMap)
   -> template registry
   -> Patch[Control] for the selected sound (targets and units)

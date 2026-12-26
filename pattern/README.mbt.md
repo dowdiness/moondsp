@@ -201,9 +201,10 @@ test "overlay keeps separate events" {
 `p + q` is the concise form of `stack([p, q])`. Overlay preserves both events;
 it does not merge their values.
 
-Use `controls` to put several controls on one event. Controls that follow
-their own timing over a score pattern, such as `.gain("0.3 0.6")`, are compiled
-in [`score/`](../score/) using `pattern`'s control-signal algebra (ADR-0019).
+Use `Pat::pure(ControlMap::single(...).set(...))` to put several controls on
+one event. Controls that follow their own timing over a score pattern, such as
+`.gain("0.3 0.6")`, are compiled in [`score/`](../score/) using `pattern`'s
+control-signal algebra (ADR-0019).
 
 ```mbt check
 ///|
