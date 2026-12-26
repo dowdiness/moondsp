@@ -551,7 +551,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   assert_true(
     match draft.check_playback_within(window) {
       Ok(_) => false
-      Err(diagnostic) => diagnostic.problem() is OverLimit(PlaybackBudget(_))
+      Err(diagnostic) => diagnostic.problem() is OverLimit(Budget(_))
     },
   )
   // The player stays known while an edit leaves the text unparsable, so
@@ -562,7 +562,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   edit_draft(draft, end - 1, end - 1, ")")
   assert_true(
     draft.state().diagnostic().map(d => d.problem())
-    is Some(OverLimit(PlaybackBudget(_))),
+    is Some(OverLimit(Budget(_))),
   )
   // A Euclidean rhythm over 128 steps breaks a notation rule, so the Draft
   // refuses it before any player is known.
@@ -997,6 +997,27 @@ test "Draft invalid transactions are atomic including UTF-16 boundaries" {
 }
 
 ///|
+test "parse and parse_song refuse a text that is too long to read" {
+  let padding = " ".repeat(8192)
+  let pattern : Result[Unit, @mini.SourceProblem] = Ok(
+    ignore(@mini.parse("s(\"bd\")" + padding)),
+  ) catch {
+    problem => Err(problem)
+  }
+  let song : Result[Unit, @mini.SourceProblem] = Ok(
+    ignore(
+      @mini.parse_song(
+        "song(section(\"a\", 1, s(\"bd\")), part(\"p\", \"a\"))" + padding,
+      ),
+    ),
+  ) catch {
+    problem => Err(problem)
+  }
+  assert_true(pattern is Err(OverLimit(Budget({ budget: TextLength, .. }))))
+  assert_true(song is Err(OverLimit(Budget({ budget: TextLength, .. }))))
+}
+
+///|
 test "Draft tracking limit and reset each establish fresh source epochs" {
   let draft = @mini.Draft("note(\"60\")")
   let old = TestOrigin::from_event(draft_events(draft)[0])
@@ -1004,7 +1025,7 @@ test "Draft tracking limit and reset each establish fresh source epochs" {
   edit_draft(draft, 0, 0, padding)
   assert_true(
     draft.state().diagnostic().map(diagnostic => diagnostic.problem())
-    is Some(OverLimit(Length)),
+    is Some(OverLimit(Budget({ budget: TextLength, .. }))),
   )
   assert_true(draft.prepare_playback() is Err(_))
   assert_true(old.locate_in(draft) is Unavailable(SourceReset))
@@ -1039,7 +1060,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
     fail("valid song preparation failed")
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
-  assert_eq(draft.check_playback_within(window).unwrap().bpm(), 72.0)
+  assert_eq(draft.check_playback_within(window).unwrap().info.bpm(), 72.0)
   let song_program = input.compile_program()
   let song_events = query_program(song_program, draft_arc())
   let song_origin = TestOrigin::from_event(song_events[0])
@@ -2770,7 +2791,7 @@ fn check_declaration(
   window : @pattern.QueryWindow,
 ) -> @mini.ScoreInfo raise {
   match @mini.Draft(text).check_playback_within(window) {
-    Ok(playable) => playable
+    Ok({ info, .. }) => info
     Err(diagnostic) => raise diagnostic.problem()
   }
 }

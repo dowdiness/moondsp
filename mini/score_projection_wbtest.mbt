@@ -165,7 +165,10 @@ test "member capacity counts shared sections per occurrence before writing the d
     let writer : ScoreWriter = { words: FixedArray::make(2048, -1), used: 0, }
     let result = Ok(writer.write_layout(tracked)) catch { e => Err(e) }
     if extra == 2 {
-      assert_eq(result, Err(OverLimit(ScoreCapacity(prefix.length()))))
+      assert_eq(
+        result,
+        Err(OverLimit(Exhausted(CompiledSize, prefix.length()))),
+      )
       let expr : ScoreWriter = { words: FixedArray::make(2048, -1), used: 16, }
       ignore(expr.write_expressions(tracked))
       assert_eq(writer.used, expr.used)
@@ -233,7 +236,7 @@ test "projection keeps raw stack positions, duplicates, and individual chord ton
         used: 0,
       }
       (Ok(short.write_layout(tracked)) catch { e => Err(e) })
-      is Err(OverLimit(ScoreCapacity(_)))
+      is Err(OverLimit(Exhausted(CompiledSize, _)))
     },
     max_success=40,
   )

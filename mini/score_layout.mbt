@@ -182,7 +182,7 @@ fn ScoreWriter::write_header(
   live~ : Bool = true,
 ) -> Unit raise SourceProblem {
   if live {
-    info.check_playback_layout()
+    ignore(info.admit_parts())
   }
   let header = self.reserve(2, at)
   self.words[header] = @build.encode_tempo(info.bpm) catch {

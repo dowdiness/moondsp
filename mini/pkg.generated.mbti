@@ -37,7 +37,11 @@ pub const MAX_SOURCE_LENGTH : Int32 = 8192
 
 pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @sound.Catalog) -> PatternSlice raise CaptureError
 
+pub fn check_length(String) -> Unit raise SourceProblem
+
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
+
+pub fn nearest_limits(Array[Spending]) -> Array[Spending]
 
 pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem
 
@@ -77,6 +81,7 @@ pub(all) suberror SourceProblem {
   OverLimit(SourceLimit)
   Internal(String)
 }
+pub fn SourceProblem::at(Self) -> Int32?
 pub fn SourceProblem::message(Self) -> String
 pub fn SourceProblem::to_string(Self) -> String
 pub impl Show for SourceProblem
@@ -100,30 +105,17 @@ pub enum ArgumentKind {
 pub impl @json.ToJson for ArgumentKind
 
 #derive(Eq, @debug.Debug)
-pub struct BudgetExceeded {
-  budget : PlaybackBudget
-  usage : BudgetUsage
-  limit : Double
-  window : @time.Span?
-  heaviest : ReadOnlyArray[BudgetShare]
-}
-pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : @time.Span, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
-pub fn BudgetExceeded::to_lines(Self) -> Array[String]
-pub fn BudgetExceeded::to_string(Self) -> String
-pub impl Show for BudgetExceeded
-
-#derive(Eq, @debug.Debug)
 pub struct BudgetShare {
   source : BudgetSource
   usage : BudgetUsage
 }
 pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) -> Self
-pub impl @json.ToJson for BudgetShare
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum BudgetSource {
   Section(name~ : String)
   Layer(section~ : String?, name~ : String)
+  Branch(section~ : String?, position~ : TextPosition, name~ : String)
   StackBranch(section~ : String?, index~ : Int32)
   PoolFollowers(pool~ : String)
 }
@@ -136,6 +128,23 @@ pub(all) enum BudgetUsage {
 }
 pub impl Add for BudgetUsage
 pub impl Compare for BudgetUsage
+
+#derive(Eq, @debug.Debug)
+pub struct BudgetUse {
+  budget : PlaybackBudget
+  usage : BudgetUsage
+  limit : Double
+  window : @time.Span?
+  heaviest : ReadOnlyArray[BudgetShare]
+}
+pub fn BudgetUse::BudgetUse(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : @time.Span, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
+pub fn BudgetUse::figures(Self) -> String
+pub fn BudgetUse::percent(Self) -> String
+pub fn BudgetUse::place(Self) -> String?
+pub fn BudgetUse::refusal_lines(Self) -> Array[String]
+pub fn BudgetUse::share_lines(Self) -> Array[String]
+pub fn BudgetUse::to_string(Self) -> String
+pub impl Show for BudgetUse
 
 pub struct Call {
   name : String
@@ -169,7 +178,7 @@ pub struct Draft {
 }
 pub fn Draft::Draft(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
 pub fn Draft::catalog(Self) -> @sound.Catalog
-pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[ScoreInfo, DraftDiagnostic]
+pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[Playable, DraftDiagnostic]
 pub fn Draft::edit(Self, EditTransaction) -> Result[DraftState, DraftEditError]
 pub fn Draft::extend_catalog(Self, @sound.Catalog) -> Result[DraftState, DraftEditError]
 pub fn Draft::locate_origin(Self, @score.EvaluatedEvent) -> OriginLocation
@@ -245,8 +254,13 @@ pub struct PatternSlice {
   onsets : ArrayView[CapturedOnset]
 }
 
+pub struct Playable {
+  info : ScoreInfo
+  spendings : Array[Spending]
+}
+
 #non_exhaustive
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub(all) enum PlaybackBudget {
   EventsPerBlock
   QueryWork
@@ -256,11 +270,14 @@ pub(all) enum PlaybackBudget {
   QueryPasses
   QueryDepth
   TimePrecision
+  TextLength
+  SongParts
+  Construction
+  CompiledSize
 }
+pub fn PlaybackBudget::advice(Self) -> String
 pub fn PlaybackBudget::label(Self) -> String
-pub fn PlaybackBudget::slug(Self) -> String
 pub impl Show for PlaybackBudget
-pub impl @json.ToJson for PlaybackBudget
 
 pub struct PlaybackInput {
   // private fields
@@ -285,7 +302,7 @@ pub impl @json.ToJson for Position
 pub struct PreparedScore {
   // private fields
 }
-pub fn PreparedScore::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
+pub fn PreparedScore::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, ScoreInfo, Array[Spending]) raise SourceProblem
 pub fn PreparedScore::from_input(PlaybackInput) -> Self raise SourceProblem
 pub fn PreparedScore::from_pattern(@score.Pattern, catalog? : @sound.Catalog) -> Self raise SourceProblem
 pub fn PreparedScore::from_song(@song.Song[@score.Pattern], repeat? : Bool, catalog? : @sound.Catalog) -> Self raise SourceProblem
@@ -309,8 +326,9 @@ pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
 pub struct ScoreLayer {
   // private fields
 }
-pub fn ScoreLayer::definition(Self) -> @identity.DefinitionId?
-pub fn ScoreLayer::name(Self) -> String?
+pub fn ScoreLayer::at(Self) -> Int32?
+pub fn ScoreLayer::encloses(Self, outermost~ : Int64, depth~ : Int32, (Int32) -> Int64) -> Bool
+pub fn ScoreLayer::name(Self) -> String
 pub fn ScoreLayer::used_in(Self, section? : String) -> Bool
 
 pub enum ScoreLayout {
@@ -344,13 +362,10 @@ pub impl @json.ToJson for SoundTerm
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourceLimit {
-  Length
+  Budget(BudgetUse)
+  Exhausted(PlaybackBudget, Int32)
   Nesting(Int32)
-  ConstructionWork(Int32)
-  ScoreCapacity(Int32)
-  PlaybackBudget(BudgetExceeded)
   EntryPeriod
-  Occurrences
   EuclideanSteps
   NotationNodes
   VmBudget(@score.VmCompileError)
@@ -372,6 +387,14 @@ pub fn SourceWarning::message(Self) -> String
 pub fn SourceWarning::to_string(Self) -> String
 pub impl Show for SourceWarning
 
+pub struct Spending {
+  budget : PlaybackBudget
+  // private fields
+}
+pub fn Spending::explain(Self) -> BudgetUse
+pub fn Spending::percent(Self) -> String
+pub fn Spending::ratio(Self) -> Double
+
 pub struct Term {
   name : String
   description : String
@@ -382,6 +405,14 @@ pub struct TextEdit {
   // private fields
 }
 pub fn TextEdit::TextEdit(from~ : Int32, to~ : Int32, inserted~ : String) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct TextPosition {
+  at : Int32
+  line : Int32
+  column : Int32
+}
+pub fn TextPosition::TextPosition(String, Int32) -> Self
 
 pub struct Vocabulary {
   sounds : Array[SoundTerm]

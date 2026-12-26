@@ -11,7 +11,7 @@ test "sample requirements follow only the played definitions and reuse shared sa
     #|song(section("a",1,phrase),part("a1","a"),part("a2","a"))
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
   let draft = @mini.Draft(source, catalog=rain_catalog())
-  guard draft.check_playback_within(window) is Ok(info) else {
+  guard draft.check_playback_within(window) is Ok({ info, .. }) else {
     fail("the score should be playable")
   }
   assert_eq(info.samples().map(sample => sample.sound.name()), [
@@ -169,7 +169,8 @@ test "waveform requirements agree with attacks over two complete cycles" {
     for change in ["", ".fast(2)", ".iter(2)", ".slow(2).every(2,rev())"] {
       for choices in ["ping ~", "ping piano_c4", "[ping burst]/2", "bass(4,4)"] {
         let source = "let a = note(\"\{notes}\").s(\"burst\"); a\{change}.s(\"\{choices}\")"
-        guard @mini.Draft(source).check_playback_within(window) is Ok(info) else {
+        guard @mini.Draft(source).check_playback_within(window)
+          is Ok({ info, .. }) else {
           fail("could not check \{source}")
         }
         let expected : Set[String] = Set([])
@@ -777,7 +778,7 @@ test "ScoreInfo::samples covers degrade+loopCycle, slow+loopCycle+ply, slice, ch
     "note(\"60\").slice(2, \"0 1\").s(\"bass ping\")",
   ]
   for text in must_include_ping {
-    guard @mini.Draft(text).check_playback_within(window) is Ok(info) else {
+    guard @mini.Draft(text).check_playback_within(window) is Ok({ info, .. }) else {
       fail("expected playable: " + text)
     }
     assert_eq(
@@ -803,7 +804,8 @@ test "ScoreInfo::samples covers degrade+loopCycle, slow+loopCycle+ply, slice, ch
     #|let a = note("60");
     #|let b = note("64").s("piano_c4");
     #|stack(b, a.slice(2, "0 1").s("burst ping"))
-  guard @mini.Draft(referenced).check_playback_within(window) is Ok(info) else {
+  guard @mini.Draft(referenced).check_playback_within(window)
+    is Ok({ info, .. }) else {
     fail("expected playable score with references")
   }
   assert_eq(info.samples().map(sample => sample.sound.name()), [
@@ -819,7 +821,7 @@ test "muted earlier occurrences do not reorder sample loads (#751)" {
       "s(\"ping\").gate(0) + s(\"burst ping\")", "s(\"ping\").degradeBy(1) + s(\"burst ping\")",
       "note(\"60\").s(\"bass ping\") + s(\"burst ping\")", "let x = s(\"ping\").gate(0) + s(\"burst ping\"); x",
     ] {
-    guard @mini.Draft(text).check_playback_within(window) is Ok(info) else {
+    guard @mini.Draft(text).check_playback_within(window) is Ok({ info, .. }) else {
       fail("expected playable: " + text)
     }
     assert_eq(

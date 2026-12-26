@@ -89,7 +89,7 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
 test("the draft reports what the player would refuse as soon as the player's format is known", async () => {
   const layered = (parts: number) =>
     `song(section("a",4,s("bd*256")),${Array.from({ length: parts }, (_, i) => `part("p${i}","a",0)`).join(",")})`;
-  const limit = 'section "a" exceeds events per block (466 / 256, 1.8x) in cycles 0..4';
+  const limit = 'section a is over the limit for notes at once (466 of 256, 182%) in cycles 0..4';
   // A configured sample rate is known before audio starts.
   const configured = harness(false, false, false, { plannedFormat: PLAYER_FORMAT, text: layered(96) });
   expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", message: limit });

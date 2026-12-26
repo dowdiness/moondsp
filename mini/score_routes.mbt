@@ -15,7 +15,7 @@ priv enum BusPlan {
 fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
   match self {
     Scalar(c, key, _) | Control(c, _, key) => Bind(offset, key, c.buses)
-    Stack(children) =>
+    Stack(children, _) =>
       if children.any(c => !(c.buses is NoBuses)) {
         Layers(offset, children)
       } else {

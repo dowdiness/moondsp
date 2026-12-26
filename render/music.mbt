@@ -126,7 +126,8 @@ fn map_compile_error(error : @player.CompileError) -> RenderError {
   match error {
     Input(InvalidEdit(message)) => InvalidSource(Mistake(0, message))
     Input(WrongBase) => InvalidSource(Mistake(0, "wrong draft base"))
-    Input(IdentityExhausted) => InvalidSource(OverLimit(Length))
+    Input(IdentityExhausted) =>
+      InvalidSource(Internal("the draft has run out of identities"))
     Source(problem) => InvalidSource(problem)
     Refused(Unfit(error)) => InvalidMusic(error)
     Refused(IncompatibleCatalog as error) =>

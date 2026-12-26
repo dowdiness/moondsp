@@ -111,7 +111,7 @@ test "a shared route costs one table per fork, not one binding per leaf" {
     }
     let result = Ok(writer.write_routes(root, 0, 42)) catch { e => Err(e) }
     if capacity < 18 {
-      assert_eq(result, Err(OverLimit(ScoreCapacity(42))))
+      assert_eq(result, Err(OverLimit(Exhausted(CompiledSize, 42))))
       continue
     }
     assert_eq(result, Ok(()))

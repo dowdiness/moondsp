@@ -1,31 +1,8 @@
 ///|
 #derive(Eq, @debug.Debug)
-pub(all) struct Position {
-  at : Int32
-  line : Int32
-  column : Int32
-}
-
-///|
-#derive(Eq, @debug.Debug)
-pub(all) enum Problem {
-  Mistake(Position, String)
-  OverLimit(@mini.SourceLimit)
-  Internal(String)
-}
-
-///|
-pub fn Problem::message(self : Problem) -> String {
-  match self {
-    Mistake(_, message) | Internal(message) => message
-    OverLimit(limit) => @mini.SourceProblem::OverLimit(limit).message()
-  }
-}
-
-///|
-#derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
-  Unready(Problem)
+  /// With its place in the text, if it has one.
+  Unready(@mini.SourceProblem, @mini.TextPosition?)
   OffTempo(@transport.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
@@ -33,7 +10,7 @@ pub(all) enum Refusal {
 ///|
 pub fn Refusal::message(self : Refusal) -> String {
   match self {
-    Unready(problem) => problem.message()
+    Unready(problem, _) => problem.message()
     OffTempo(error) => error.message()
     Uncued(error) => "\{error}"
   }
@@ -45,19 +22,13 @@ pub fn Refusal::unready(
   text : String,
   problem : @mini.SourceProblem,
 ) -> Refusal {
-  Unready(
-    match problem {
-      Mistake(at, message) => Mistake(position(text, at), message)
-      OverLimit(limit) => OverLimit(limit)
-      Internal(message) => Internal(message)
-    },
-  )
+  Unready(problem, problem.at().map(at => @mini.TextPosition(text, at)))
 }
 
 ///|
 #derive(Eq, @debug.Debug)
 pub(all) struct Warning {
-  position : Position
+  position : @mini.TextPosition
   message : String
 }
 
@@ -67,6 +38,8 @@ pub struct AcceptedScore {
   player : @player.Player
   cue : @player.Cue
   warnings : Array[Warning]
+  /// Nearest its limit first. There is always one, for the text.
+  budgets : Array[@mini.Spending]
 }
 
 ///|
@@ -143,8 +116,9 @@ pub fn check(
   let draft = @mini.Draft(text, catalog=player.catalog()) catch {
     error => raise UnreadableSource(error)
   }
-  let info = match draft.check_playback_within(player.query_window()) {
-    Ok(info) => info
+  let { info, spendings, } = match
+    draft.check_playback_within(player.query_window()) {
+    Ok(playable) => playable
     Err(diagnostic) =>
       return Refused(Refusal::unready(text, diagnostic.problem()))
   }
@@ -158,7 +132,7 @@ pub fn check(
     Err(diagnostic) =>
       return Refused(Refusal::unready(text, diagnostic.problem()))
   }
-  let cue = player.compile(input) catch {
+  let (cue, compiled) = player.compile_measured(input) catch {
     Input(error) => raise UnreadableSource(error)
     Source(error) => return Refused(Refusal::unready(text, error))
     Refused(error) => return Refused(Uncued(error))
@@ -166,21 +140,9 @@ pub fn check(
   let warnings = cue.score().info
     .warnings()
     .map(warning => {
-      position: position(text, warning.at()),
+      position: @mini.TextPosition(text, warning.at()),
       message: warning.message(),
     })
-  Accepted({ player, cue, warnings, })
-}
-
-///|
-fn position(text : String, at : Int32) -> Position {
-  let mut line = 1
-  let mut line_start = 0
-  for i in 0..<@cmp.minimum(at, text.length()) {
-    if text[i] == '\n'.to_int().to_uint16() {
-      line += 1
-      line_start = i + 1
-    }
-  }
-  { at, line, column: at - line_start + 1, }
+  let budgets = @mini.nearest_limits([..spendings, ..compiled])
+  Accepted({ player, cue, warnings, budgets, })
 }

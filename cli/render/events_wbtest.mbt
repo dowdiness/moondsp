@@ -118,13 +118,13 @@ async test "the mix, layers, sections and event stream share the same last onset
       layers=true,
       on_onset_json=line => rows.push(line),
     )
-    let body = mix.stats.level.frames - mix.tail_frames
+    let body = mix.stats.level.frames
     assert_eq(body, if cycles is Some(_) { 24000 } else { 48001 })
     assert_eq(mix.stats.level.onsets, count)
-    assert_level(mix.layers[0].level, mix.body().level)
+    assert_level(mix.layers[0].whole, mix.stats.level)
     assert_eq(mix.layers[0].sections.length(), count)
     assert_eq(mix.sections.length(), count)
-    assert_eq(mix.sections[count - 1].end, body)
+    assert_eq(frames(mix, mix.sections[count - 1]).1, body)
     assert_eq(rows.length(), count)
     for i, line in rows {
       assert_true(line.contains("\"sample\":\{23999 + i},"))
@@ -142,7 +142,7 @@ async test "the rounded downbeat carried from the last block cannot start the ri
   let ring = render(source, name => bank.get(name), on_onset_json=line => {
     rows.push(line)
   })
-  assert_eq(ring.stats.level.frames - ring.tail_frames, 94427)
+  assert_eq(ring.stats.level.frames, 94427)
   assert_true(ring.tail_frames > 0)
   assert_eq(rows.length(), 1)
   let more = []
@@ -772,10 +772,11 @@ async test "onset events and section stats distinguish overlapping song parts" {
   assert_eq(mix.sections.length(), 2)
   assert_eq(mix.sections[0].part, "intro")
   assert_eq(mix.sections[0].name, "s1")
-  assert_eq(mix.sections[0].stats.level.onsets, 2)
+  // A part counts every note that starts during it, as its level does.
+  assert_eq(mix.sections[0].stats.level.onsets, 3)
   assert_eq(mix.sections[1].part, "bridge")
   assert_eq(mix.sections[1].name, "s2")
-  assert_eq(mix.sections[1].stats.level.onsets, 1)
+  assert_eq(mix.sections[1].stats.level.onsets, 2)
   guard @json.parse(rows[0])
     is {
       "sample": Number(0.0, ..),
@@ -881,8 +882,8 @@ async test "onset events distinguishes part_id entries that share the same displ
   })
   assert_eq(rows.length(), 2)
   assert_eq(mix.sections.length(), 2)
-  assert_eq(mix.sections[0].stats.level.onsets, 1)
-  assert_eq(mix.sections[1].stats.level.onsets, 1)
+  assert_eq(mix.sections[0].stats.level.onsets, 2)
+  assert_eq(mix.sections[1].stats.level.onsets, 2)
   guard @json.parse(rows[0])
     is {
       "part": {

@@ -1,60 +1,54 @@
 ///|
 fn length_line(rendering : Rendering) -> String {
-  rendering.to_lines(path="test.mini", wav=None)[1]
+  rendering.to_lines()[0]
 }
 
 ///|
-test "the text and JSON reports say how much was played, why, and how long it rang" {
-  let reported = (text, cycles : Int32?, line, choice : Json) => {
+test "the report says how much was played, why, and how long it rang" {
+  for
+    row in [
+      (
+        "bpm(480); s(\"hh\")",
+        Some(2),
+        "A pattern at 480 bpm, cut after exactly 2 cycles. It lasts 1.0 s.",
+      ),
+      (
+        "song(bpm(480), section(\"a\", 3/2, s(\"hh\")), part(\"p\", \"a\"))",
+        None,
+        "A song of 3/2 cycles at 480 bpm. It lasts ",
+      ),
+      (
+        "bpm(480); s(\"hh\").every(2, rev())",
+        None,
+        "A pattern at 480 bpm that repeats every 2 cycles, played once. It lasts ",
+      ),
+      (
+        "bpm(480); s(\"hh\").fadeIn(4)",
+        None,
+        "A pattern at 480 bpm that repeats every cycle, played once after 4 cycles of one-shot changes. ",
+      ),
+      (
+        "bpm(480); s(\"hh*2\").degradeBy(0.5)",
+        None,
+        "A pattern at 480 bpm with no repeat found, so only its first 8 cycles are played. ",
+      ),
+      (
+        "bpm(480); s(\"hh\").every(1000, rev())",
+        None,
+        "A pattern at 480 bpm that repeats every 1000 cycles, so only its first 8 cycles are played. ",
+      ),
+      (
+        "bpm(480); s(\"hh\").fadeIn(1000)",
+        None,
+        "A pattern at 480 bpm that repeats every cycle after 1000 cycles of one-shot changes, so only its first 8 cycles are played. ",
+      ),
+    ] {
+    let (text, cycles, line) = row
     let r = rendered(text, cycles?)
     let said = length_line(r)
     assert_true(said.has_prefix(line), msg=said)
-    guard r.to_json(path="test.mini", wav=None)
-      is { "length": length, "cut_ringing": False, .. } else {
-      fail("expected the choice in the JSON report")
-    }
-    assert_eq(length, choice)
+    assert_false(r.cut_ringing)
   }
-  reported("bpm(480); s(\"hh\")", Some(2), "exactly 2 cycles", {
-    "cycles": 2,
-    "choice": "requested",
-  })
-  reported(
-    "song(bpm(480), section(\"a\", 3/2, s(\"hh\")), part(\"p\", \"a\"))",
-    None,
-    "the whole song, 3/2 cycles; rings ",
-    { "cycles": 1.5, "choice": "whole-song" },
-  )
-  reported(
-    "bpm(480); s(\"hh\").every(2, rev())",
-    None,
-    "one pass of the loop, 2 cycles; rings ",
-    { "cycles": 2, "lead_in": 0, "pass": 2, "choice": "one-pass" },
-  )
-  reported(
-    "bpm(480); s(\"hh\").fadeIn(4)",
-    None,
-    "4 cycles of one-shot changes, then one pass of the loop, 1 cycle; rings ",
-    { "cycles": 5, "lead_in": 4, "pass": 1, "choice": "one-pass" },
-  )
-  reported(
-    "bpm(480); s(\"hh*2\").degradeBy(0.5)",
-    None,
-    "the first 8 cycles: no repeat was found; rings ",
-    { "cycles": 8, "choice": "no-repeat" },
-  )
-  reported(
-    "bpm(480); s(\"hh\").every(1000, rev())",
-    None,
-    "the first 8 cycles: one full pass takes 1000 cycles; rings ",
-    { "cycles": 8, "settles": 0, "pass": 1000, "choice": "long-pass" },
-  )
-  reported(
-    "bpm(480); s(\"hh\").fadeIn(1000)",
-    None,
-    "the first 8 cycles: one-shot changes take 1000 cycles, and one full pass 1 cycle; rings ",
-    { "cycles": 8, "settles": 1000, "pass": 1, "choice": "long-pass" },
-  )
 }
 
 ///|
@@ -70,7 +64,7 @@ test "a chosen length starts with exactly what the same length requested gives" 
       let exact = rendered(text, cycles=numerator.to_int()) catch {
         _ => return false
       }
-      let body = chosen.stats.level.frames - chosen.tail_frames
+      let body = chosen.stats.level.frames
       exact.stats.level.frames == body &&
       chosen.samples[:body * 2] == exact.samples &&
       chosen.stats.level.onsets == exact.stats.level.onsets
@@ -97,9 +91,8 @@ test "the sound stops ringing at an upper bound, and the report says so" {
   assert_true(endless.cut_ringing)
   assert_true(endless.tail_frames <= 60 * RATE)
   assert_true(endless.tail_frames > 58 * RATE)
-  assert_true(length_line(endless).contains(", not over after 60 s"))
   assert_true(
-    endless.to_json(path="test.mini", wav=None) is { "cut_ringing": True, .. },
+    length_line(endless).contains(" of ringing that was still not over."),
   )
 }
 
@@ -165,7 +158,7 @@ test "a layer is measured over the score, not over a ring the file may not keep"
   )
   assert_true(r.tail_frames > 0)
   for layer in r.layers {
-    assert_eq(layer.level.frames, r.stats.level.frames - r.tail_frames)
-    assert_true(layer.level.rms <= layer.level.peak)
+    assert_eq(layer.whole.frames, r.stats.level.frames)
+    assert_true(layer.whole.rms <= layer.whole.peak)
   }
 }
