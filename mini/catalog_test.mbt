@@ -480,7 +480,11 @@ test "a sound means the same in every bank, whatever its patch declares" {
   let cutoff = bank.declared("cutoff", on=[@sound.bass]).unwrap()
   let score = @score.Pattern::from_expr(
     @score.PatternExpr(
-      SetControl(@score.play(@sound.bass).expr(), Declared(cutoff), 0.9),
+      Control(
+        @score.play(@sound.bass).expr(),
+        Declared(cutoff),
+        Leaf(Value(0.9)),
+      ),
     ),
   )
   let refusal = catalog => {
@@ -671,7 +675,7 @@ test "a declared control belongs to one sound" {
     let level = bank.declared("level", on=[sound]).unwrap()
     let score = @score.Pattern::from_expr(
       @score.PatternExpr(
-        SetControl(@score.play(other).expr(), Declared(level), 0.9),
+        Control(@score.play(other).expr(), Declared(level), Leaf(Value(0.9))),
       ),
     )
     try @mini.PreparedScore::from_pattern(score, catalog=other_bank) catch {

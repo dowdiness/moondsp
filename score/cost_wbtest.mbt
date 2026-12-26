@@ -65,9 +65,9 @@ test "PatternExpr::query_cost and cost_shares fold single-element Stack in expr,
   let sine_leaf : PatternTree[ControlInput] = Leaf(
     Signal(Sine, low=200.0, high=900.0, rate=@pattern.TimeScale::unit()),
   )
-  let plain_ctrl = PatternExpr(ModulateControl(bd, sine_leaf, Common(Gain)))
+  let plain_ctrl = PatternExpr(Control(bd, Common(Gain), sine_leaf))
   let wrapped_ctrl = PatternExpr(
-    ModulateControl(bd, Combine(Stack([sine_leaf])), Common(Gain)),
+    Control(bd, Common(Gain), Combine(Stack([sine_leaf]))),
   )
   for width in [0.0, 0.125, 1.0] {
     assert_eq(
@@ -122,8 +122,8 @@ test "cost_shares distinguishes base and changed branches in Every and Jux" {
   )
   // Both branches carry a control bus so `shift_changed` is true and the
   // changed branch carries extra shift/layer cost compared to the base branch.
-  let base = PatternExpr(SetControl(ref_a, Common(Gain), 0.5))
-  let changed = PatternExpr(SetControl(ref_b, Common(Pan), 0.25))
+  let base = PatternExpr(Control(ref_a, Common(Gain), Leaf(Value(0.5))))
+  let changed = PatternExpr(Control(ref_b, Common(Pan), Leaf(Value(0.25))))
 
   let every_expr = PatternExpr(
     Combine(Every(base, changed, @time.CycleCount(2))),

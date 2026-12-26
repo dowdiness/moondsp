@@ -694,9 +694,9 @@ fn probe_score_vm() -> Double {
     ),
   )
   let rich = @score.PatternExpr(
-    ModulateControl(
+    Control(
       @score.PatternExpr(
-        ModulateControl(
+        Control(
           @score.PatternExpr(
             Instruments(
               @score.PatternExpr(
@@ -755,12 +755,12 @@ fn probe_score_vm() -> Double {
               voices,
             ),
           ),
-          ctrl_tree,
           Common(Gain),
+          ctrl_tree,
         ),
       ),
-      Leaf(Signal(Ramp, low=200.0, high=2000.0, rate=ts2)),
       Common(LowpassCutoff),
+      Leaf(Signal(Ramp, low=200.0, high=2000.0, rate=ts2)),
     ),
   )
   let slice_indices : @score.PatternTree[Int32] = Combine(

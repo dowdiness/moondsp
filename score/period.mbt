@@ -188,10 +188,7 @@ pub fn PatternExpr::entry_period(self : PatternExpr) -> @pattern.Period? {
         }
       Reference(_, target, ..) => eval(target)
       Combine(structure) => structure_entry_period(structure.map(eval))
-      Jux(base, _)
-      | Instruments(base, _)
-      | SetControl(base, _, _)
-      | ModulateControl(base, _, _) => eval(base)
+      Jux(base, _) | Instruments(base, _) | Control(base, _, _) => eval(base)
       Slice(base, indices, _) => {
         let base_period = eval(base)
         let selector_period = indices.fold(combine=structure_entry_period, leaf=_ => {
@@ -353,8 +350,7 @@ pub fn PatternExpr::repeat(self : PatternExpr) -> @pattern.Repeat {
           (sounding, selector) => sounding & selector
         }
       }
-      SetControl(base, _, _) => eval(base)
-      ModulateControl(base, values, _) => {
+      Control(base, _, values) => {
         let modulation = values.fold(
           combine=structure_repetition,
           leaf=control_input_repetition,
@@ -548,8 +544,7 @@ pub fn PatternExpr::can_loop(self : PatternExpr) -> Bool {
       Combine(structure) => structure_loop_summary(structure.map(eval))
       Reference(_, target, ..)
       | Instruments(target, _)
-      | SetControl(target, _, _)
-      | ModulateControl(target, _, _) => eval(target)
+      | Control(target, _, _) => eval(target)
       Jux(base, changed) => {
         let b = eval(base)
         let ch = eval(changed)

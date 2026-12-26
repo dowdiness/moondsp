@@ -42,10 +42,10 @@ test "ScoreVM: SourceAnchors, Reference, and Song placement" {
   let ref_site = @identity.PatternNodeId::from_string("ref:lead:0")
   let ref_expr = PatternExpr(Reference(ref_site, chord, label=Some("lead")))
   let modulated = PatternExpr(
-    ModulateControl(
+    Control(
       ref_expr,
-      Leaf(Signal(Sine, low=-1.0, high=1.0, rate=@pattern.TimeScale::unit())),
       Common(Pan),
+      Leaf(Signal(Sine, low=-1.0, high=1.0, rate=@pattern.TimeScale::unit())),
     ),
   )
 
@@ -205,7 +205,7 @@ test "ScoreVM: DAG memoization, extended budgets, and worst-case static cost" {
     Sequence(ReadOnlyArray::from_array([Leaf(Value(0.9)), Leaf(Value(0.8))])),
   )
   for _ in 0..<9 {
-    mod9 = PatternExpr(ModulateControl(mod9, pair, Common(Gain)))
+    mod9 = PatternExpr(Control(mod9, Common(Gain), pair))
   }
   ignore(ScoreProgram::compile_expr(mod9))
 

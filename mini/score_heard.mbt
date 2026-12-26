@@ -89,7 +89,6 @@ fn Instruction::heard(self : Instruction) -> Heard {
     | Iter(child, _)
     | LoopCycle(child, _)
     | Ply(child, _)
-    | Scalar(child, _, _)
     | Control(child, _, _) => child.heard
   }
 }

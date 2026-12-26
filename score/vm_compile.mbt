@@ -544,55 +544,40 @@ fn ScoreCompiler::compile_expr(
         self.emit(Slice(body=left, indices=right, begin_slot~, end_slot~))
       }
     }
-    SetControl(child, control, value) => {
-      let inner = self.compile_expr(child)
-      if self.is_silence(inner) {
+    Control(base, control, values) => {
+      let left = self.compile_expr(base)
+      if self.is_silence(left) {
         self.silence_id
       } else {
         let keys = control.keys()
         if keys.is_empty() {
-          inner
+          left
         } else {
-          let mut slots = ControlMask::empty()
-          for key in keys {
-            slots = slots.insert(self.intern_control(key))
-          }
-          self.emit(SetControl(child=inner, slots~, value~))
-        }
-      }
-    }
-    ModulateControl(base, values, control) => {
-      let left = self.compile_expr(base)
-      let keys = control.keys()
-      if keys.is_empty() {
-        left
-      } else {
-        match values {
-          Leaf(Value(val)) => {
+          fn intern_keys() -> ControlMask raise VmCompileError {
             let mut slots = ControlMask::empty()
             for key in keys {
               slots = slots.insert(self.intern_control(key))
             }
-            self.emit(SetControl(child=left, slots~, value=val))
+            slots
           }
-          Leaf(Signal(shape, low~, high~, rate~)) => {
-            let mut slots = ControlMask::empty()
-            for key in keys {
-              slots = slots.insert(self.intern_control(key))
+          match values {
+            Leaf(Value(val)) =>
+              self.emit(SetControl(child=left, slots=intern_keys(), value=val))
+            Leaf(Signal(shape, low~, high~, rate~)) => {
+              let slots = intern_keys()
+              let bus = BusId(self.buses.length())
+              self.buses.push({ shape, low, high, rate, })
+              self.emit(FollowSignal(child=left, slots~, bus~))
             }
-            let bus = BusId(self.buses.length())
-            self.buses.push({ shape, low, high, rate, })
-            self.emit(FollowSignal(child=left, slots~, bus~))
-          }
-          Combine(_) => {
-            let right = self.compile_control_tree(values, control)
-            let mut bound_mask = ControlMask::empty()
-            if control_tree_has_keys(values) {
-              for key in keys {
-                bound_mask = bound_mask.insert(self.intern_control(key))
+            Combine(_) => {
+              let right = self.compile_control_tree(values, control)
+              let bound_mask = if control_tree_has_keys(values) {
+                intern_keys()
+              } else {
+                ControlMask::empty()
               }
+              self.emit(ModulateControl(child=left, control=right, bound_mask~))
             }
-            self.emit(ModulateControl(child=left, control=right, bound_mask~))
           }
         }
       }

@@ -782,12 +782,7 @@ fn ScoreQuery::visit(
       }
       self.used -= end - base
     }
-    TAG_FRAME
-    | TAG_REFERENCE
-    | TAG_DEGRADE
-    | TAG_INSTRUMENTS
-    | TAG_SCALAR
-    | TAG_CONTROL => {
+    TAG_FRAME | TAG_REFERENCE | TAG_DEGRADE | TAG_INSTRUMENTS | TAG_CONTROL => {
       self.visit(
         image,
         child,
@@ -802,7 +797,7 @@ fn ScoreQuery::visit(
         choice,
         depth + 1,
       )
-      if tag == TAG_SCALAR || tag == TAG_CONTROL {
+      if tag == TAG_CONTROL {
         return
       }
       let mut dst = base

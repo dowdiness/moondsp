@@ -7,7 +7,6 @@
 /// Continuous control signal waveform shapes in `[0, 1]`. Every shape except
 /// `Ramp` repeats each cycle; `Ramp` rises once over the first cycle after its
 /// material enters and holds 0 before and 1 after.
-#internal(score_compilation)
 pub(all) enum SignalShape {
   Ramp
   Sine
@@ -19,13 +18,11 @@ pub(all) enum SignalShape {
 }
 
 ///|
-#internal(score_compilation)
 pub fn SignalShape::all() -> Array[SignalShape] {
   [Ramp, Sine, Cosine, Saw, InverseSaw, Triangle, Square]
 }
 
 ///|
-#internal(score_compilation)
 pub fn SignalShape::name(self : SignalShape) -> String {
   match self {
     Ramp => "ramp"
@@ -39,7 +36,6 @@ pub fn SignalShape::name(self : SignalShape) -> String {
 }
 
 ///|
-#internal(score_compilation)
 pub fn SignalShape::parse(name : String) -> SignalShape? {
   SignalShape::all().iter().find_first(shape => shape.name() == name)
 }
@@ -237,8 +233,8 @@ pub fn[L, R] PatternTree::fold(
 }
 
 ///|
-/// Leaf payload for a control modulation sub-pattern (`ModulateControl`).
-/// The target control lives once on `ModulateControl`.
+/// Leaf payload for a control sub-pattern (`Control`).
+/// The target control lives once on `Control`.
 #internal(score_compilation)
 pub(all) enum ControlInput {
   Value(Double)
@@ -290,8 +286,7 @@ pub(all) enum PatternExprKind {
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[@sound.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
-  SetControl(PatternExpr, ScoreControl, Double)
-  ModulateControl(PatternExpr, PatternTree[ControlInput], ScoreControl)
+  Control(PatternExpr, ScoreControl, PatternTree[ControlInput])
 }
 
 ///|
@@ -340,8 +335,7 @@ pub fn PatternExpr::each_child(
     Reference(_, child, ..)
     | Instruments(child, _)
     | Slice(child, _, _)
-    | SetControl(child, _, _)
-    | ModulateControl(child, _, _) => visit(child)
+    | Control(child, _, _) => visit(child)
   }
 }
 
@@ -498,15 +492,13 @@ pub fn SourceAnchors::signal_for(
 
 ///|
 /// A playable phrase. Pure immutable value backed by `PatternExpr`.
-struct Pattern {
-  expr : PatternExpr
-}
+struct Pattern(PatternExpr)
 
 ///|
 /// Build a playable pattern from a lowered `PatternExpr`.
 #internal(score_compilation)
 pub fn Pattern::from_expr(expr : PatternExpr) -> Pattern {
-  { expr, }
+  Pattern(expr)
 }
 
 ///|
@@ -518,7 +510,7 @@ fn Pattern::from_kind(kind : PatternExprKind) -> Pattern {
 /// Root expression backing this playable pattern.
 #internal(score_compilation)
 pub fn Pattern::expr(self : Pattern) -> PatternExpr {
-  self.expr
+  self.0
 }
 
 ///|
@@ -551,13 +543,15 @@ pub fn Pattern::events(
 
 ///|
 /// One note per cycle on the default sound, pitched in MIDI note numbers.
-pub fn note(pitch : Double) -> Pattern {
-  play(@sound.default_sound, pitch~)
+#as_free_fn
+pub fn Pattern::note(pitch : Double) -> Pattern {
+  Pattern::play(@sound.default_sound, pitch~)
 }
 
 ///|
 /// Play a sound of any catalog once per cycle, at its root pitch without `pitch`.
-pub fn play(sound : @sound.Sound, pitch? : Double) -> Pattern {
+#as_free_fn
+pub fn Pattern::play(sound : @sound.Sound, pitch? : Double) -> Pattern {
   Pattern::from_kind(Play(@sound.Note(sound, pitch?)))
 }
 
@@ -574,56 +568,63 @@ pub impl Show for UnknownSound with fn output(self, logger) {
 
 ///|
 /// Play a sound of the standard bank by name, as `s("name")` does in Mini.
-pub fn sound(name : String, pitch? : Double) -> Pattern raise UnknownSound {
+#as_free_fn
+pub fn Pattern::sound(
+  name : String,
+  pitch? : Double,
+) -> Pattern raise UnknownSound {
   guard @sound.Catalog::standard().find(name[:]) is Some(sound) else {
     raise UnknownSound(name)
   }
-  play(sound, pitch?)
+  Pattern::play(sound, pitch?)
 }
 
 ///|
 /// Reserve a silent slot in a sequence.
-pub fn rest() -> Pattern {
+#as_free_fn
+pub fn Pattern::rest() -> Pattern {
   Pattern::from_kind(Combine(Silence))
 }
 
 ///|
 fn combine_parts(
-  parts : Array[Pattern],
+  parts : ArrayView[Pattern],
   unwrap_single : Bool,
   wrap_expr : (ReadOnlyArray[PatternExpr]) -> PatternExpr,
 ) -> Pattern {
   match parts {
-    [] => rest()
+    [] => Pattern::rest()
     [only] if unwrap_single => only
     _ =>
       Pattern::from_expr(
-        wrap_expr(ReadOnlyArray::makei(parts.length(), i => parts[i].expr)),
+        wrap_expr(ReadOnlyArray::makei(parts.length(), i => parts[i].0)),
       )
   }
 }
 
 ///|
 /// Give each part an equal share of each cycle.
-pub fn sequence(parts : Array[Pattern]) -> Pattern {
+#as_free_fn
+pub fn Pattern::sequence(parts : ArrayView[Pattern]) -> Pattern {
   combine_parts(parts, false, exprs => PatternExpr(Combine(Sequence(exprs))))
 }
 
 ///|
 /// Play all parts together, in order. Equivalent to combining them with +.
-pub fn stack(parts : Array[Pattern]) -> Pattern {
+#as_free_fn
+pub fn Pattern::stack(parts : ArrayView[Pattern]) -> Pattern {
   combine_parts(parts, true, exprs => PatternExpr(Combine(Stack(exprs))))
 }
 
 ///|
 pub impl Add for Pattern with fn add(self, other) {
-  stack([self, other])
+  Pattern::stack([self, other])
 }
 
 ///|
 /// Reverse each cycle.
 pub fn Pattern::reverse(self : Pattern) -> Pattern {
-  Pattern::from_kind(Combine(Reverse(self.expr)))
+  Pattern::from_kind(Combine(Reverse(self.0)))
 }
 
 ///|
@@ -653,7 +654,7 @@ pub fn[F : TimeFactor] Pattern::fast(
   self : Pattern,
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
-  Pattern::from_kind(Combine(Fast(self.expr, F::scale(factor))))
+  Pattern::from_kind(Combine(Fast(self.0, F::scale(factor))))
 }
 
 ///|
@@ -662,60 +663,276 @@ pub fn[F : TimeFactor] Pattern::slow(
   self : Pattern,
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
-  Pattern::from_kind(Combine(Slow(self.expr, F::scale(factor))))
+  Pattern::from_kind(Combine(Slow(self.0, F::scale(factor))))
 }
 
 ///|
-fn Pattern::with_control_expr(
+/// A control value that stays fixed or varies across each cycle.
+/// Smart constructors fold constant expressions into a single inline value.
+struct ControlPattern(PatternTree[ControlInput])
+
+///|
+/// A fixed number (`Double` or `Int32`) or varying `ControlPattern` accepted
+/// by `Pattern` control methods.
+trait ControlValue {
+  fn to_control_tree(Self) -> PatternTree[ControlInput]
+}
+
+///|
+pub impl ControlValue for Double with fn to_control_tree(self) {
+  Leaf(Value(self))
+}
+
+///|
+pub impl ControlValue for Int32 with fn to_control_tree(self) {
+  Leaf(Value(self.to_double()))
+}
+
+///|
+pub impl ControlValue for ControlPattern with fn to_control_tree(self) {
+  self.0
+}
+
+///|
+/// Step through `values` evenly across each cycle.
+/// Single-element and all-equal views fold to a fixed value.
+#as_free_fn
+pub fn ControlPattern::steps(values : ArrayView[Double]) -> ControlPattern {
+  match values {
+    [] => ControlPattern(Combine(Silence))
+    [only] => ControlPattern(Leaf(Value(only)))
+    [first, .. rest] => {
+      let bits = first.reinterpret_as_int64()
+      let mut all_equal = true
+      for v in rest {
+        if v.reinterpret_as_int64() != bits {
+          all_equal = false
+          break
+        }
+      }
+      if all_equal {
+        ControlPattern(Leaf(Value(first)))
+      } else {
+        ControlPattern(
+          Combine(
+            Sequence(
+              ReadOnlyArray::makei(values.length(), i => Leaf(Value(values[i]))),
+            ),
+          ),
+        )
+      }
+    }
+  }
+}
+
+///|
+/// Continuous signal sweeping between `low` and `high` (default `[0.0, 1.0]`)
+/// once per cycle. Chain `.fast(...)` or `.slow(...)` to adjust its rate.
+/// When `low` and `high` are bitwise-identical, folds to a fixed value.
+#as_free_fn
+pub fn ControlPattern::signal(
+  shape : SignalShape,
+  low~ : Double = 0.0,
+  high~ : Double = 1.0,
+) -> ControlPattern {
+  if low.reinterpret_as_int64() == high.reinterpret_as_int64() {
+    ControlPattern(Leaf(Value(low)))
+  } else {
+    ControlPattern(
+      Leaf(Signal(shape, low~, high~, rate=@pattern.TimeScale::unit())),
+    )
+  }
+}
+
+///|
+/// Sine LFO sweeping between `low` and `high` (default `[0.0, 1.0]`).
+#as_free_fn
+pub fn ControlPattern::sine(
+  low~ : Double = 0.0,
+  high~ : Double = 1.0,
+) -> ControlPattern {
+  ControlPattern::signal(Sine, low~, high~)
+}
+
+///|
+/// Cosine LFO sweeping between `low` and `high` (default `[0.0, 1.0]`).
+#as_free_fn
+pub fn ControlPattern::cosine(
+  low~ : Double = 0.0,
+  high~ : Double = 1.0,
+) -> ControlPattern {
+  ControlPattern::signal(Cosine, low~, high~)
+}
+
+///|
+/// Triangle LFO sweeping between `low` and `high` (default `[0.0, 1.0]`).
+#as_free_fn
+pub fn ControlPattern::triangle(
+  low~ : Double = 0.0,
+  high~ : Double = 1.0,
+) -> ControlPattern {
+  ControlPattern::signal(Triangle, low~, high~)
+}
+
+///|
+/// Sawtooth LFO sweeping between `low` and `high` (default `[0.0, 1.0]`).
+#as_free_fn
+pub fn ControlPattern::saw(
+  low~ : Double = 0.0,
+  high~ : Double = 1.0,
+) -> ControlPattern {
+  ControlPattern::signal(Saw, low~, high~)
+}
+
+///|
+/// Inverse sawtooth LFO sweeping between `low` and `high` (default `[0.0, 1.0]`).
+#as_free_fn
+pub fn ControlPattern::inverse_saw(
+  low~ : Double = 0.0,
+  high~ : Double = 1.0,
+) -> ControlPattern {
+  ControlPattern::signal(InverseSaw, low~, high~)
+}
+
+///|
+/// Square LFO alternating between `low` and `high` (default `[0.0, 1.0]`).
+#as_free_fn
+pub fn ControlPattern::square(
+  low~ : Double = 0.0,
+  high~ : Double = 1.0,
+) -> ControlPattern {
+  ControlPattern::signal(Square, low~, high~)
+}
+
+///|
+/// One-shot linear ramp from `low` to `high` (default `[0.0, 1.0]`).
+#as_free_fn
+pub fn ControlPattern::ramp(
+  low~ : Double = 0.0,
+  high~ : Double = 1.0,
+) -> ControlPattern {
+  ControlPattern::signal(Ramp, low~, high~)
+}
+
+///|
+/// Run a `ControlPattern` faster by a positive factor.
+pub fn[F : TimeFactor] ControlPattern::fast(
+  self : ControlPattern,
+  factor : F,
+) -> ControlPattern raise @pattern.InvalidTimeScale {
+  let scale = F::scale(factor)
+  match self.0 {
+    Leaf(Value(_)) => self
+    Leaf(Signal(shape, low~, high~, rate~)) =>
+      match rate.checked_times(scale) {
+        Some(combined) =>
+          ControlPattern(Leaf(Signal(shape, low~, high~, rate=combined)))
+        None => ControlPattern(Combine(Fast(self.0, scale)))
+      }
+    _ => ControlPattern(Combine(Fast(self.0, scale)))
+  }
+}
+
+///|
+/// Stretch a `ControlPattern` by a positive factor.
+pub fn[F : TimeFactor] ControlPattern::slow(
+  self : ControlPattern,
+  factor : F,
+) -> ControlPattern raise @pattern.InvalidTimeScale {
+  let scale = F::scale(factor)
+  match self.0 {
+    Leaf(Value(_)) => self
+    Leaf(Signal(shape, low~, high~, rate~)) =>
+      match rate.checked_times(scale.inverse()) {
+        Some(combined) =>
+          ControlPattern(Leaf(Signal(shape, low~, high~, rate=combined)))
+        None => ControlPattern(Combine(Slow(self.0, scale)))
+      }
+    _ => ControlPattern(Combine(Slow(self.0, scale)))
+  }
+}
+
+///|
+/// Reverse each cycle of a `ControlPattern`.
+pub fn ControlPattern::reverse(self : ControlPattern) -> ControlPattern {
+  match self.0 {
+    Leaf(Value(_)) => self
+    _ => ControlPattern(Combine(Reverse(self.0)))
+  }
+}
+
+///|
+fn validate_control_tree(
+  key : @control.Control,
+  tree : PatternTree[ControlInput],
+) -> Unit raise @pattern.InvalidControl {
+  match tree {
+    Leaf(Value(v)) =>
+      if !key.admits(v) {
+        raise @pattern.InvalidControl(key, v)
+      }
+    Leaf(Signal(_, low~, high~, ..)) => {
+      guard key.admits(low) else { raise @pattern.InvalidControl(key, low) }
+      guard key.admits(high) else { raise @pattern.InvalidControl(key, high) }
+    }
+    Combine(structure) =>
+      structure.each_child(child => validate_control_tree(key, child))
+  }
+}
+
+///|
+/// Apply a fixed value (`Double` or `Int32`) or `ControlPattern` to `key`.
+pub fn[V : ControlValue] Pattern::control(
   self : Pattern,
   key : @control.Control,
-  value : Double,
+  value : V,
 ) -> Pattern raise @pattern.InvalidControl {
-  guard key.admits(value) else { raise InvalidControl(key, value) }
-  Pattern::from_kind(SetControl(self.expr, Common(key), value))
+  let tree = V::to_control_tree(value)
+  validate_control_tree(key, tree)
+  Pattern::from_kind(Control(self.0, Common(key), tree))
 }
 
 ///|
 /// Multiply the level of every layer, keeping changes in dynamics.
-pub fn Pattern::gain(
+pub fn[V : ControlValue] Pattern::gain(
   self : Pattern,
-  level : Double,
+  level : V,
 ) -> Pattern raise @pattern.InvalidControl {
-  self.with_control_expr(Gain, level)
+  self.control(Gain, level)
 }
 
 ///|
 /// Pan from left (-1) through center (0) to right (1).
-pub fn Pattern::pan(
+pub fn[V : ControlValue] Pattern::pan(
   self : Pattern,
-  position : Double,
+  position : V,
 ) -> Pattern raise @pattern.InvalidControl {
-  self.with_control_expr(Pan, position)
+  self.control(Pan, position)
 }
 
 ///|
 /// Send a fraction of the sound to the shared room reverb (0 to 1).
-pub fn Pattern::room(
+pub fn[V : ControlValue] Pattern::room(
   self : Pattern,
-  amount : Double,
+  amount : V,
 ) -> Pattern raise @pattern.InvalidControl {
-  self.with_control_expr(ReverbSend, amount)
+  self.control(ReverbSend, amount)
 }
 
 ///|
 /// Send a fraction of the sound to the tempo-synced delay (0 to 1).
-pub fn Pattern::delay(
+pub fn[V : ControlValue] Pattern::delay(
   self : Pattern,
-  amount : Double,
+  amount : V,
 ) -> Pattern raise @pattern.InvalidControl {
-  self.with_control_expr(DelaySend, amount)
+  self.control(DelaySend, amount)
 }
 
 ///|
 /// Turn the music down on kick hits, by a fraction from 0 to 1.
-pub fn Pattern::duck(
+pub fn[V : ControlValue] Pattern::duck(
   self : Pattern,
-  depth : Double,
+  depth : V,
 ) -> Pattern raise @pattern.InvalidControl {
-  self.with_control_expr(Duck, depth)
+  self.control(Duck, depth)
 }

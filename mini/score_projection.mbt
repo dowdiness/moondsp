@@ -138,7 +138,6 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
     Frame(c, _)
     | Reference(c, _, _)
     | Instruments(c, _)
-    | Scalar(c, _, _)
     | Control(c, _, _)
     | Ply(c, _)
     | Shift(c, _)
@@ -384,7 +383,6 @@ fn ScoreWriter::write_material(
       Instruments(c, _)
       | Ply(c, _)
       | Shift(c, _)
-      | Scalar(c, _, _)
       | Control(c, _, _)
       | Degrade(c, _, _) => through(c, None)
       Silence(_) => return

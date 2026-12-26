@@ -123,8 +123,7 @@ fn expr_node_cost_table(
         }
       Slice(base, indices, _) =>
         eval(base).retriggered_by(atom_tree_node_cost(indices).layers(1))
-      SetControl(base, _, _) => eval(base).merged_control(SignalCost::leaf())
-      ModulateControl(base, values, control) =>
+      Control(base, control, values) =>
         eval(base).merged_control(control_tree_signal_cost(values, control))
     }
     let has_frame = anchors.bind(a => a.frame_for(expr)) is Some(_)
@@ -141,10 +140,7 @@ fn PatternExpr::is_delegatable_wrapper(self : PatternExpr) -> Bool {
       Reference(_, _, ..) => return at_root
       Combine(Stack([only])) => cursor = only
       Combine(Stack(_)) => return true
-      SetControl(child, _, _)
-      | ModulateControl(child, _, _)
-      | Slice(child, _, _)
-      | Instruments(child, _) => {
+      Control(child, _, _) | Slice(child, _, _) | Instruments(child, _) => {
         cursor = child
         at_root = false
       }
@@ -181,11 +177,7 @@ fn apply_unary_share_wrapper(
   shares : CostShares,
 ) -> CostShares {
   match expr.kind {
-    SetControl(_, _, _) => {
-      let signal = SignalCost::leaf()
-      shares.map_costs(cost => cost.merged_control(signal))
-    }
-    ModulateControl(_, values, control) => {
+    Control(_, control, values) => {
       let signal = control_tree_signal_cost(values, control)
       shares.map_costs(cost => cost.merged_control(signal))
     }
@@ -346,8 +338,7 @@ pub fn PatternExpr::cost_shares(
               }
               finish(expr, w, delegate, resolved)
             }
-          SetControl(child, _, _)
-          | ModulateControl(child, _, _)
+          Control(child, _, _)
           | Instruments(child, _)
           | Slice(child, _, _)
           | Combine(

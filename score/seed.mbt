@@ -116,17 +116,7 @@ fn seed_slice(
 }
 
 ///|
-fn seed_set_control(
-  left : @identity.ContentSeed,
-  control : ScoreControl,
-  value : Double,
-) -> @identity.ContentSeed {
-  let params = "\{control.name()}:\{value}"
-  @identity.ContentSeed::compose("merge_control", [left], s => s, params~)
-}
-
-///|
-fn seed_modulate_control(
+fn seed_control(
   left : @identity.ContentSeed,
   right : @identity.ContentSeed,
   control : ScoreControl,
@@ -262,10 +252,8 @@ fn PatternExpr::content_seed(
         }),
         slice_count,
       )
-    SetControl(child, control, value) =>
-      seed_set_control(child.content_seed(memo), control, value)
-    ModulateControl(base, values, control) =>
-      seed_modulate_control(
+    Control(base, control, values) =>
+      seed_control(
         base.content_seed(memo),
         values.fold(combine=seed_structure, leaf=input => {
           seed_control_input(control, input)

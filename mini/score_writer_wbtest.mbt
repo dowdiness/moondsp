@@ -183,8 +183,12 @@ test "each expression has the document's musical seed and only backward edges" {
     }
   }
   for tag in 0..<=25 {
-    // The numbers 1, 2 and 6 name no operation.
-    assert_eq(seen.contains(tag), !(tag is (1 | 2 | 6)), msg=tag.to_string())
+    // The numbers 1, 2, 6 and 24 name no operation.
+    assert_eq(
+      seen.contains(tag),
+      !(tag is (1 | 2 | 6 | 24)),
+      msg=tag.to_string(),
+    )
   }
 }
 
@@ -256,4 +260,68 @@ test "weighted ends, signed values and drop thresholds survive packing" {
     },
     max_success=50,
   )
+}
+
+///|
+test "fixed control and single-value control pattern emit identical image, seed, and drops (#758)" {
+  let fixed_text = "note(\"60*8\").gain(0.5).degradeBy(0.5)"
+  let pattern_text = "note(\"60*8\").gain(\"0.5\").degradeBy(0.5)"
+
+  let fixed_tracked = PlaybackInput::text(fixed_text).resolve()
+  let pattern_tracked = PlaybackInput::text(pattern_text).resolve()
+  guard fixed_tracked.score.body is Pattern(fixed_root) else {
+    abort("expected pattern")
+  }
+  guard pattern_tracked.score.body is Pattern(pattern_root) else {
+    abort("expected pattern")
+  }
+
+  let fixed_words = FixedArray::make(256, -1)
+  let fixed_writer : ScoreWriter = { words: fixed_words, used: 0, }
+  let fixed_nodes = fixed_writer.write_expressions(fixed_tracked)
+
+  let pattern_words = FixedArray::make(256, -1)
+  let pattern_writer : ScoreWriter = { words: pattern_words, used: 0, }
+  let pattern_nodes = pattern_writer.write_expressions(pattern_tracked)
+
+  // Exact same binary image size and non-metadata node words (1-edge inline TAG_CONTROL, 0 provider nodes)
+  assert_eq(pattern_writer.used, fixed_writer.used)
+  let mut pos = 2
+  while pos < fixed_writer.used {
+    let header_and_body = 4 + fixed_words[pos + 1] + fixed_words[pos + 2]
+    for i in 0..<header_and_body {
+      assert_eq(pattern_words[pos + i], fixed_words[pos + i])
+    }
+    assert_eq(pattern_words[pos + 3], fixed_words[pos + 3])
+    pos += header_and_body + fixed_words[pos + 3]
+  }
+  assert_eq(pos, fixed_writer.used)
+
+  // Verify the control node uses TAG_CONTROL with arity=1 (no provider node, no control_work)
+  let drop_off = fixed_nodes[fixed_root.0].offset
+  let ctrl_off = fixed_words[drop_off + 4]
+  assert_eq(fixed_words[ctrl_off], @build.TAG_CONTROL)
+  assert_eq(fixed_words[ctrl_off + 1], 1)
+  assert_eq(fixed_words[ctrl_off + 3], 0)
+
+  // Identical musical seed and identical kept event count under the unified Control seed
+  assert_eq(
+    pattern_nodes[pattern_root.0].content,
+    fixed_nodes[fixed_root.0].content,
+  )
+  let fixed_events = @score.ScoreVM().events(
+    @score.ScoreProgram::compile_expr(
+      fixed_tracked.score.graph.nodes[fixed_root.0],
+    ),
+    during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+  )
+  let pattern_events = @score.ScoreVM().events(
+    @score.ScoreProgram::compile_expr(
+      pattern_tracked.score.graph.nodes[pattern_root.0],
+    ),
+    during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+  )
+  assert_eq(fixed_events.length(), 2)
+  assert_eq(pattern_events.length(), 2)
+  assert_eq(pattern_events, fixed_events)
 }

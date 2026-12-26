@@ -67,10 +67,10 @@ test "SourceAnchors propagates atom, signal, and binding without altering Conten
   let ref_site = @identity.PatternNodeId::from_string("ref:lead:0")
   let ref_expr = PatternExpr(Reference(ref_site, chord, label=Some("lead")))
   let modulated = PatternExpr(
-    ModulateControl(
+    Control(
       ref_expr,
-      Leaf(Signal(Sine, low=-1.0, high=1.0, rate=@pattern.TimeScale::unit())),
       Common(Pan),
+      Leaf(Signal(Sine, low=-1.0, high=1.0, rate=@pattern.TimeScale::unit())),
     ),
   )
 
@@ -121,7 +121,7 @@ test "ReferenceBinding rejects IDs from different source epochs" {
 }
 
 ///|
-test "Degrade p>=1 silences all events and duplicate SetControl nodes preserve both layers" {
+test "Degrade p>=1 silences all events and duplicate Control nodes preserve both layers" {
   let hit = sound("ping").expr()
   let degraded = PatternExpr(
     Combine(Degrade(hit, @pattern.Probability::Probability(1.0), None)),
@@ -133,8 +133,8 @@ test "Degrade p>=1 silences all events and duplicate SetControl nodes preserve b
     0,
   )
 
-  let left = PatternExpr(SetControl(hit, Common(Gain), 0.5))
-  let right = PatternExpr(SetControl(hit, Common(Gain), 0.5))
+  let left = PatternExpr(Control(hit, Common(Gain), Leaf(Value(0.5))))
+  let right = PatternExpr(Control(hit, Common(Gain), Leaf(Value(0.5))))
   let stacked = PatternExpr(
     Combine(Stack(ReadOnlyArray::from_array([left, right]))),
   )
@@ -144,4 +144,96 @@ test "Degrade p>=1 silences all events and duplicate SetControl nodes preserve b
     .length(),
     2,
   )
+}
+
+///|
+test "ControlValue accepts Double, Int32, and ControlPattern with eager constant folding" {
+  let base = note(60.0)
+  // Double and Int32 literals both compile and produce identical seeds for equal values
+  let gain_double = base.gain(1.0)
+  let gain_int = base.gain(1)
+  assert_eq(gain_double.expr().seed(), gain_int.expr().seed())
+  assert_eq(base.pan(0).expr().seed(), base.pan(0.0).expr().seed())
+
+  // Constant folding: single-step, all-equal steps, degenerate signal, and transformed constants
+  let fixed_half = base.gain(0.5)
+  let one_step = base.gain(steps([0.5]))
+  let equal_steps = base.gain(steps([0.5, 0.5, 0.5]))
+  let flat_sine = base.gain(sine(low=0.5, high=0.5))
+  let transformed_const = base.gain(steps([0.5]).fast(2).slow(3).reverse())
+  assert_eq(one_step.expr().seed(), fixed_half.expr().seed())
+  assert_eq(equal_steps.expr().seed(), fixed_half.expr().seed())
+  assert_eq(flat_sine.expr().seed(), fixed_half.expr().seed())
+  assert_eq(transformed_const.expr().seed(), fixed_half.expr().seed())
+
+  // Varying ControlPattern: step sequence and continuous signals
+  let stepped = base.fast(2).gain(steps([0.25, 0.75]))
+  let events = stepped.events(during=span_cycles(0, 1))
+  assert_eq(events.length(), 2)
+  assert_eq(events[0].value.controls.get(Gain), Some(0.25))
+  assert_eq(events[1].value.controls.get(Gain), Some(0.75))
+
+  // Generic Pattern::control works for any common control and LFO signal,
+  // and .slow/.fast folds directly into Signal.rate for the fast FollowSignal bus.
+  let lfo = sine(low=200.0, high=2000.0).slow(2)
+  let filtered = base.control(LowpassCutoff, lfo)
+  let program = filtered.compile()
+  assert_eq(program.buses.length(), 1)
+  assert_eq(program.buses[0].rate.factor(), @time.Rational(1L, 2L))
+
+  // Control on rest() compiles directly to silence with 0 buses
+  let silent_ctrl = rest().gain(cosine(low=0.1, high=0.9).fast(2))
+  assert_eq(silent_ctrl.compile().buses.length(), 0)
+  assert_eq(silent_ctrl.events(during=span_cycles(0, 1)).length(), 0)
+}
+
+///|
+test "ControlValue validates fixed values, step sequences, and both signal endpoints" {
+  let base = note(60.0)
+  let bad_scalar = Ok(base.room(-0.5)) catch { e => Err(e) }
+  assert_true(bad_scalar is Err(@pattern.InvalidControl(ReverbSend, _)))
+
+  let bad_nan = Ok(base.gain(0.0 / 0.0)) catch { e => Err(e) }
+  assert_true(bad_nan is Err(@pattern.InvalidControl(Gain, _)))
+
+  let bad_step = Ok(base.room(steps([0.5, -0.1]))) catch { e => Err(e) }
+  assert_true(bad_step is Err(@pattern.InvalidControl(ReverbSend, _)))
+
+  let bad_signal_low = Ok(base.room(sine(low=-0.2, high=0.5))) catch {
+    e => Err(e)
+  }
+  assert_true(bad_signal_low is Err(@pattern.InvalidControl(ReverbSend, _)))
+
+  // Inverted range (low > high) is allowed when both endpoints are valid
+  let inverted = base.pan(ramp(low=1.0, high=-1.0))
+  assert_eq(inverted.compile().buses.length(), 1)
+
+  let bad_signal_high = Ok(base.room(triangle(low=0.5, high=2.0))) catch {
+    e => Err(e)
+  }
+  assert_true(bad_signal_high is Err(@pattern.InvalidControl(ReverbSend, _)))
+}
+
+///|
+test "ControlPattern supports default signal ranges, ArrayView slices, and namespaced constructors" {
+  let base = note(60.0)
+
+  // Default [0.0, 1.0] range and partial override
+  let unit_sine = base.gain(sine())
+  let explicit_unit_sine = base.gain(ControlPattern::sine(low=0.0, high=1.0))
+  assert_eq(unit_sine.expr().seed(), explicit_unit_sine.expr().seed())
+
+  let partial_sine = base.gain(sine(low=0.2))
+  let explicit_partial = base.gain(signal(Sine, low=0.2, high=1.0))
+  assert_eq(partial_sine.expr().seed(), explicit_partial.expr().seed())
+
+  // ArrayView slice and FixedArray accepted without copying
+  let arr : Array[Double] = [0.1, 0.25, 0.75, 0.9]
+  let from_slice = base.fast(2).gain(ControlPattern::steps(arr[1:3]))
+  let from_array = base.fast(2).gain(steps([0.25, 0.75]))
+  assert_eq(from_slice.expr().seed(), from_array.expr().seed())
+
+  let fixed : FixedArray[Double] = [0.5, 0.5]
+  let from_fixed = base.gain(steps(fixed))
+  assert_eq(from_fixed.expr().seed(), base.gain(0.5).expr().seed())
 }

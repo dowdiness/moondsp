@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Unified fixed and patterned controls (#758)
+
+- Unified fixed control values (`.gain(0.5)`) and patterned/signal controls
+  (`.gain("0.5 0.8")`, `.gain(sine(...))`) onto one mechanism across all three
+  layers: `PatternExprKind::Control` in `score/`, `Instruction::Control` in
+  `mini/score_writer.mbt`, and a single `TAG_CONTROL` opcode in
+  `internal/score_program/` (retiring `TAG_SCALAR`, with 1-edge inline `f64`
+  encoding so fixed controls allocate no provider node and perform zero follower
+  work).
+- **Sound change (`degradeBy` seed unification):** Fixed controls (`.gain(0.5)`)
+  and control patterns (`.gain("0.5")`) now share one structural content-seed
+  rule (`seed_control` / `merge_control` over `[base, value]`), removing the
+  separate scalar seed path. As a result, `.gain(0.5)` and `.gain("0.5")` now
+  produce identical `degradeBy` drops (for example, both
+  `note("60*8").gain(0.5).degradeBy(0.5)` and
+  `note("60*8").gain("0.5").degradeBy(0.5)` now keep the same 2 events).
+- Added a composable `ControlPattern` value algebra (`steps`, `signal`, `sine`,
+  `cosine`, `triangle`, `saw`, `inverse_saw`, `square`, `ramp`, with `.fast`,
+  `.slow`, `.reverse`, signal rate folding, and eager constant folding) and sealed `ControlValue` trait (implemented for
+  `Double`, `Int32`, and `ControlPattern`) in `score/`, so `Pattern::gain`,
+  `pan`, `room`, `delay`, `duck`, and `Pattern::control` accept fixed numbers
+  and varying control patterns uniformly.
+
 ### Remove internal `PatternDoc` and `PatternSnapshot` layer from `pattern`
 
 - **Breaking:** Removed `PatternDoc`, `PatternDocError`, `PatternLoweringCache`,

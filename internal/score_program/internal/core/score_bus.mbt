@@ -252,12 +252,12 @@ fn is_ramp(w : Image, provider : Int32) -> Bool {
 }
 
 ///|
-/// Whether the scalar or control at `op` sets `key`. It has either its one key,
+/// Whether the control at `op` sets `key`. It has either its one key,
 /// or two words with a bit for each instrument it sets and then their keys in
 /// slot order. So the cost does not depend on how many it sets, and it has no
 /// words for the others.
 fn sets_key(w : Image, op : Int32, key : @control.Control) -> Bool {
-  let keys = op + (if w[op] == TAG_SCALAR { SCALAR_KEYS } else { CONTROL_KEYS })
+  let keys = control_keys(w, op)
   if op + 4 + w[op + 1] + w[op + 2] == keys + 1 {
     return w[keys] == key.encode()
   }
@@ -297,8 +297,8 @@ fn image_read_mixed(
     if !sets_key(w, op, key) {
       continue
     }
-    let scalar = w[op] == TAG_SCALAR
-    let once = !scalar && is_ramp(w, w[op + CONTROL_PROVIDER])
+    let has_provider = control_has_provider(w[op + 1])
+    let once = has_provider && is_ramp(w, w[op + CONTROL_PROVIDER])
     reader.time.mixed(c, num, den)
     if once {
       since(reader.age, reader.time, entry_tick, ticks)
@@ -309,12 +309,10 @@ fn image_read_mixed(
     if !reader.map_clock(w, link, once) {
       continue
     }
-    let outer = if scalar {
-      @control.ControlValue(
-        image_score_i64(w, op + SCALAR_VALUE).reinterpret_as_double(),
-      )
-    } else {
+    let outer = if has_provider {
       reader.provider(w, w[op + CONTROL_PROVIDER])
+    } else {
+      @control.ControlValue(control_fixed_value(w, op))
     }
     value = match key.nesting() {
       Override => outer.or_else(value)

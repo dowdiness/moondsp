@@ -1,15 +1,13 @@
 ///|
 test "route_work and plan_follows agree across dynamic, static, duplicate, and non-following keys" {
   // Minimal score image with three linked route entries:
-  //   signal_node @ 1: tag=9 (non-scalar signal, != 7)
-  //   scalar_node @ 2: tag=7 (scalar, non-dynamic)
+  //   signal_node @ 1: tag=9 (dynamic signal provider)
   //   op_gain     @ 4:  tag=25, arity=2, signal=1, key=Gain,   cost=3
   //   op_pan      @ 14: tag=25, arity=2, signal=1, key=Pan,    cost=5
-  //   op_static   @ 24: tag=25, arity=2, signal=2, key=Pan,    cost=2 (static override)
+  //   op_static   @ 24: tag=25, arity=1, inline f64, key=Pan (static override)
   //   route chain @ -34 -> 38 -> 42 -> 0
   let w = FixedArray::make(48, 0)
   w[1] = 9
-  w[2] = 7
   // op_gain @ 4
   w[4] = 25
   w[5] = 2
@@ -24,13 +22,11 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
   w[19] = 1
   w[20] = @control.Pan.encode()
   w[21] = 5
-  // op_static @ 24 (static Pan override resets dynamic=false)
+  // op_static @ 24 (1-edge inline fixed Pan override resets dynamic=false)
   w[24] = 25
-  w[25] = 2
-  w[26] = 1
-  w[29] = 2
-  w[30] = @control.Pan.encode()
-  w[31] = 2
+  w[25] = 1
+  w[26] = 3
+  w[31] = @control.Pan.encode()
   // route chain starting at -34
   w[34] = 38
   w[35] = 4

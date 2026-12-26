@@ -76,12 +76,12 @@ fn MusicGraph::operation(
       })
       self.add(13, [], steps)
     }
-    Scalar(_, key, value) =>
+    Control(_, key, Fixed(value)) =>
       control(
         key,
         self.add(@build.TAG_NUMBER, music_pair(value.reinterpret_as_int64()), []),
       )
-    Control(_, _, key) => control(key, children[1])
+    Control(_, key, Provider(_)) => control(key, children[1])
     Degrade(_, p, _) =>
       self.add(
         19,
@@ -159,7 +159,7 @@ fn MusicGraph::project(
   for i = path.length() - 1; i >= 0; i = i - 1 {
     let node = path[i]
     let children = match node.op {
-      Control(_, provider, _) | Instruments(_, provider) =>
+      Control(_, _, Provider(provider)) | Instruments(_, provider) =>
         [id, self.complete(words, provider)]
       _ => [id]
     }
