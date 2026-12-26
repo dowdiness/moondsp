@@ -176,7 +176,7 @@ pub fn arena_words(Int32) -> FixedArray[Int32]
 
 pub fn begin_window(Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
-pub fn bind_follower(Follower, ScoreQuery, Int32, FixedArray[@control.Control]) -> Unit
+pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control]) -> Unit
 
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
 

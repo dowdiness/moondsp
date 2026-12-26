@@ -110,7 +110,7 @@ priv enum ControlSource {
 }
 
 ///|
-let score_controls : FixedArray[@control.Control] = @control.Control::all()
+let score_controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
 /// Header: operation, arity, value words, metadata words. Ordered backward

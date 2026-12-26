@@ -67,23 +67,15 @@ struct ControlSpec {
 }
 
 ///|
-/// How many indices `Control::encode` can number.
-const ONSET_INDICES : Int32 = 1 << 20
-
-///|
 fn key_matches_ownership(
   key : @control.LocalParam,
   ownership : ControlOwnership,
 ) -> Bool {
   match ownership {
-    VoiceOnset | SharedLive =>
-      match key {
-        Onset(id) => id >= 0 && id < ONSET_INDICES
-        Follow(_) => false
-      }
+    VoiceOnset | SharedLive => key is Onset(_)
     VoiceFollow =>
       match key {
-        Follow(id) => id >= 0 && id < MAX_FOLLOW_CONTROLS
+        Follow(id) => id < MAX_FOLLOW_CONTROLS
         Onset(_) => false
       }
   }
@@ -176,12 +168,16 @@ pub fn ControlTableBuilder::add(
     }
   }
   let key : @control.LocalParam = match ownership {
-    VoiceOnset | SharedLive => Onset(self.next_onset)
+    VoiceOnset | SharedLive =>
+      match @control.LocalParam::onset(self.next_onset) {
+        Some(key) => key
+        None => abort("parameter index out of range")
+      }
     VoiceFollow => {
       guard self.next_follow < MAX_FOLLOW_CONTROLS else {
         raise TooManyFollowControls(MAX_FOLLOW_CONTROLS)
       }
-      Follow(self.next_follow)
+      @control.LocalParam::follow(self.next_follow).unwrap()
     }
   }
   let spec = ControlSpec(name, key~, ownership~, min~, max~, default~)

@@ -1,5 +1,5 @@
 ///|
-let controls : FixedArray[@control.Control] = @control.Control::all()
+let controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
 #valtype
@@ -24,9 +24,9 @@ fn pool_default(
 
 ///|
 priv struct CompiledPlayback {
-  keys : FixedArray[FixedArray[@control.Control]]
+  keys : FixedArray[ReadOnlyArray[@control.Control]]
   /// `keys` without `Duck`, for the notes that turn the others down.
-  trigger_keys : FixedArray[FixedArray[@control.Control]]
+  trigger_keys : FixedArray[ReadOnlyArray[@control.Control]]
   pool_params : FixedArray[FixedArray[@control.Control]]
   pool_defaults : FixedArray[PoolDefaults]
   session : @session.Session
@@ -52,11 +52,11 @@ fn CompiledPlayback::CompiledPlayback(
       for k in pools[i].bound_keys() if k.follows() &&
       pools[i].control(k) is Some(_) => k
     ]
-    FixedArray::from_array(selected[:])
+    ReadOnlyArray::from_array(selected)
   })
   let trigger_keys = keys.map(keys => {
     let others = [ for k in keys if !(k is Duck) => k ]
-    FixedArray::from_array(others[:])
+    ReadOnlyArray::from_array(others)
   })
   let mut max_params = 0
   let pool_params = FixedArray::makei(pools.length(), i => {

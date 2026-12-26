@@ -2,13 +2,45 @@
 pub using @value {type ControlValue}
 
 ///|
+/// Number of instrument-local parameter indices that `Control::encode` can
+/// represent (`0 ..< MAX_PARAM_INDICES`).
+pub const MAX_PARAM_INDICES : Int32 = 1 << 20
+
+///|
 /// An instrument's own declared parameter before it belongs to any sound bank.
+/// Readonly enum: callers can pattern-match on `Onset` / `Follow`, while
+/// construction goes through the range-checked constructors `LocalParam::onset`
+/// and `LocalParam::follow` (`0 <= id < MAX_PARAM_INDICES`).
 #derive(Eq, Debug)
-pub(all) enum LocalParam {
-  /// An onset-only (or shared-body live) instrument parameter index (`>= 0`).
+pub enum LocalParam {
+  /// An onset-only (or shared-body live) instrument parameter index
+  /// (`0 <= id < MAX_PARAM_INDICES`).
   Onset(Int32)
-  /// A continuously-followed per-voice instrument parameter index (`>= 0`).
+  /// A continuously-followed per-voice instrument parameter index
+  /// (`0 <= id < MAX_PARAM_INDICES`).
   Follow(Int32)
+}
+
+///|
+/// Constructs an onset-only (or shared-body live) instrument parameter, or
+/// `None` if `id` is outside `0 ..< MAX_PARAM_INDICES`.
+pub fn LocalParam::onset(id : Int32) -> LocalParam? {
+  if id >= 0 && id < MAX_PARAM_INDICES {
+    Some(Onset(id))
+  } else {
+    None
+  }
+}
+
+///|
+/// Constructs a continuously-followed per-voice instrument parameter, or
+/// `None` if `id` is outside `0 ..< MAX_PARAM_INDICES`.
+pub fn LocalParam::follow(id : Int32) -> LocalParam? {
+  if id >= 0 && id < MAX_PARAM_INDICES {
+    Some(Follow(id))
+  } else {
+    None
+  }
 }
 
 ///|
@@ -307,7 +339,9 @@ fn param_position(id : Int32, instrument : Int32) -> Int32 {
   guard instrument >= 0 && instrument < INSTRUMENT_POSITIONS else {
     abort("instrument number out of range")
   }
-  guard id >= 0 && id < 1 << 20 else { abort("parameter index out of range") }
+  guard id >= 0 && id < MAX_PARAM_INDICES else {
+    abort("parameter index out of range")
+  }
   id * INSTRUMENT_POSITIONS + instrument
 }
 
@@ -358,34 +392,37 @@ pub impl Hash for Control with fn hash_combine(self, hasher) {
 }
 
 ///|
+let all_controls : ReadOnlyArray[Control] = [
+  Note,
+  Gain,
+  Pan,
+  ReverbSend,
+  DelaySend,
+  Duck,
+  LowpassCutoff,
+  LowpassResonance,
+  HighpassCutoff,
+  HighpassResonance,
+  Attack,
+  Decay,
+  Sustain,
+  Hold,
+  Begin,
+  End,
+  Speed,
+  LoopCycles,
+  SampleNumber,
+  Gate,
+  Velocity,
+  GateRatio,
+  Release,
+]
+
+///|
 /// Every built-in control, in declaration order. `Release` stays the last
 /// variant, so its hash bounds this list (see the test).
-pub fn Control::all() -> FixedArray[Control] {
-  [
-    Note,
-    Gain,
-    Pan,
-    ReverbSend,
-    DelaySend,
-    Duck,
-    LowpassCutoff,
-    LowpassResonance,
-    HighpassCutoff,
-    HighpassResonance,
-    Attack,
-    Decay,
-    Sustain,
-    Hold,
-    Begin,
-    End,
-    Speed,
-    LoopCycles,
-    SampleNumber,
-    Gate,
-    Velocity,
-    GateRatio,
-    Release,
-  ]
+pub fn Control::all() -> ReadOnlyArray[Control] {
+  all_controls
 }
 
 ///|

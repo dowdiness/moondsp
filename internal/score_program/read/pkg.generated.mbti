@@ -20,7 +20,7 @@ pub const READ_LIMIT : Int32 = 8192
 
 pub fn begin_window(@core.Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
-pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, FixedArray[@control.Control]) -> Unit
+pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control]) -> Unit
 
 pub fn bus_reader() -> @core.BusReader
 

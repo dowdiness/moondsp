@@ -38,21 +38,18 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
   w[43] = 24
   w[44] = 0
   let route = -34
-  let all = [ for k in @control.Control::all() => k ]
-  let key_sets : Array[Array[@control.Control]] = [
+  let key_sets : Array[ReadOnlyArray[@control.Control]] = [
     [],
     [@control.Gain],
     [@control.Pan],
     [@control.Gain, @control.Pan],
     [@control.Gain, @control.Gain, @control.Pan, @control.Pan],
-    all,
+    @control.Control::all(),
   ]
   for keys in key_sets {
-    let fixed = FixedArray::from_array(keys[:])
-    let ro = ReadOnlyArray::from_array(keys[:])
     let f = follower()
-    plan_follows(f, Local(w), route, fixed)
-    assert_eq(route_work(w, route, ro), f.work)
+    plan_follows(f, Local(w), route, keys)
+    assert_eq(route_work(w, route, keys), f.work)
   }
   // Sanity: dynamic Gain contributes positive work; static-overridden Pan contributes 0.
   assert_true(route_work(w, route, [@control.Gain]) > 0)

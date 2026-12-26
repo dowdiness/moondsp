@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const MAX_PARAM_INDICES : Int32 = 1048576
+
 pub const MAX_RESONANCE : Double = 1000.0
 
 pub const MAX_SECONDS : Double = 86400.0
@@ -47,7 +49,7 @@ pub(all) enum Control {
   FollowParam(Int32, instrument~ : Int32)
 }
 pub fn Control::admits(Self, Double) -> Bool
-pub fn Control::all() -> FixedArray[Self]
+pub fn Control::all() -> ReadOnlyArray[Self]
 pub fn Control::documented_range(Self) -> (Double, Double)?
 pub fn Control::encode(Self) -> Int32
 pub fn Control::follows(Self) -> Bool
@@ -58,12 +60,14 @@ pub impl Hash for Control
 pub impl Show for Control
 
 #derive(Eq, @debug.Debug)
-pub(all) enum LocalParam {
+pub enum LocalParam {
   Onset(Int32)
   Follow(Int32)
 }
+pub fn LocalParam::follow(Int32) -> Self?
 pub fn LocalParam::in_bank(Self, Int32) -> Control
 pub fn LocalParam::name(Self) -> String
+pub fn LocalParam::onset(Int32) -> Self?
 pub fn LocalParam::to_patch(Self) -> PatchControl
 pub impl Hash for LocalParam
 pub impl Show for LocalParam

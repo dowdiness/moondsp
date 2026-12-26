@@ -131,14 +131,25 @@ test "each instrument has its own parameters, and all share the built-in control
       keys.push(FollowParam(id, instrument~))
     }
   }
-  keys.append(@control.Control::all())
+  for key in @control.Control::all() {
+    keys.push(key)
+  }
   for i, key in keys {
     for j in 0..<i {
       assert_true(keys[j] != key)
       assert_true(keys[j].encode() != key.encode())
     }
   }
-  let local_onset = @control.LocalParam::Onset(2)
+  assert_eq(@control.LocalParam::onset(-1), None)
+  assert_eq(@control.LocalParam::onset(@control.MAX_PARAM_INDICES), None)
+  assert_eq(@control.LocalParam::follow(-1), None)
+  assert_eq(@control.LocalParam::follow(@control.MAX_PARAM_INDICES), None)
+  let local_onset = @control.LocalParam::onset(2).unwrap()
+  assert_true(local_onset is Onset(2))
+  assert_true(
+    @control.LocalParam::follow(@control.MAX_PARAM_INDICES - 1)
+    is Some(Follow(_)),
+  )
   assert_eq(local_onset.to_patch(), OnsetParam(2))
   assert_eq(local_onset.in_bank(3), OnsetParam(2, instrument=3))
   assert_eq(local_onset.to_patch().in_bank(3), OnsetParam(2, instrument=3))

@@ -1,6 +1,6 @@
 ///|
 test "whole-score follower maxima respect patch keys, route forks and selector rests" {
-  let keys : FixedArray[FixedArray[@control.Control]] = FixedArray::make(
+  let keys : FixedArray[ReadOnlyArray[@control.Control]] = FixedArray::make(
     pool_count,
     [Gain],
   )

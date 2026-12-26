@@ -109,7 +109,7 @@ fn plan_follows(
   out : Follower,
   w : Image,
   route : Int32,
-  keys : FixedArray[@control.Control],
+  keys : ReadOnlyArray[@control.Control],
 ) -> Unit {
   let mut mask = 0UL
   let mut work = 0
@@ -153,7 +153,7 @@ pub fn bind_follower(
   f : Follower,
   q : ScoreQuery,
   i : Int32,
-  keys : FixedArray[@control.Control],
+  keys : ReadOnlyArray[@control.Control],
 ) -> Unit {
   let route = q.rows[i].route
   plan_follows(f, q.image, route, keys)
