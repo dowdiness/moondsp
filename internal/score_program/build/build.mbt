@@ -97,6 +97,8 @@ pub using @core {
   CONTROL_PROVIDER,
   control_has_provider,
   control_work,
+  encode_control_work,
+  control_work_has_ramp,
   BASE,
   REQUEST,
   RESTART,

@@ -262,23 +262,6 @@ fn BusReader::provider(
 }
 
 ///|
-fn is_ramp(w : Image, provider : Int32) -> Bool {
-  match w[provider] {
-    TAG_SIGNAL => w[provider + SIGNAL_SHAPE] == RAMP
-    TAG_FAST | TAG_SLOW | TAG_REV | TAG_EUCLID => is_ramp(w, w[provider + 4])
-    TAG_STACK | TAG_SEQUENCE | TAG_WEIGHTED => {
-      for i in 0..<w[provider + 1] {
-        if is_ramp(w, w[provider + 4 + i]) {
-          return true
-        }
-      }
-      false
-    }
-    _ => false
-  }
-}
-
-///|
 /// Whether the control at `op` sets `key`. It has either its one key,
 /// or two words with a bit for each instrument it sets and then their keys in
 /// slot order. So the cost does not depend on how many it sets, and it has no
@@ -325,7 +308,8 @@ fn image_read_mixed(
       continue
     }
     let has_provider = control_has_provider(w[op + 1])
-    let once = has_provider && is_ramp(w, w[op + CONTROL_PROVIDER])
+    let once = has_provider &&
+      control_work_has_ramp(w[control_work(op, w[op + 2])])
     reader.time.mixed(c, num, den)
     if once {
       since(reader.age, reader.time, entry_tick, ticks)

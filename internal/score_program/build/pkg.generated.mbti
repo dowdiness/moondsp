@@ -168,9 +168,13 @@ pub fn control_has_provider(Int32) -> Bool
 
 pub fn control_work(Int32, Int32) -> Int32
 
+pub fn control_work_has_ramp(Int32) -> Bool
+
 pub fn deepest(@core.ScoreQuery) -> Int32
 
 pub fn emitted(@core.ScoreQuery) -> Int32
+
+pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
 
 pub fn encode_tempo(Double) -> Int32 raise @transport.TempoOutOfRange
 

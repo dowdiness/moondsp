@@ -202,6 +202,10 @@ pub fn control_has_provider(Int32) -> Bool
 
 pub fn control_work(Int32, Int32) -> Int32
 
+pub fn control_work_cost(Int32) -> Int32
+
+pub fn control_work_has_ramp(Int32) -> Bool
+
 pub fn copy_bindings(ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn current(Performance) -> Program?
@@ -211,6 +215,8 @@ pub fn deepest(ScoreQuery) -> Int32
 pub fn detach(Performance) -> Unit
 
 pub fn emitted(ScoreQuery) -> Int32
+
+pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
 
 pub fn encode_tempo(Double) -> Int32 raise @transport.TempoOutOfRange
 

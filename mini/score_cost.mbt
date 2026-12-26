@@ -388,8 +388,12 @@ fn Costing::query(
       // Its clock proof, unlike the cost, depends on the enclosing path.
       let provider = if @build.control_has_provider(w[p + 1]) {
         let visits = self.provider(w[p + @build.CONTROL_PROVIDER], 1, growth)
-        // The image keeps the capped figure that it has always recorded.
-        w[@build.control_work(p, w[p + 2])] = visits.admitted()
+        // The image keeps the capped figure plus the compile-time ramp bit.
+        let work_slot = @build.control_work(p, w[p + 2])
+        w[work_slot] = @build.encode_control_work(
+          visits.admitted(),
+          has_ramp=@build.control_work_has_ramp(w[work_slot]),
+        )
         visits
       } else {
         Cost(1)

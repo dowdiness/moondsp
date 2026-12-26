@@ -391,3 +391,43 @@ test "fixed control does not add construction visits in PreparedScore::from_patt
     assert_eq(@build.row_count(q), 1, msg="n=\{n}")
   }
 }
+
+///|
+test "compile-time ramp bit keeps follower_work non-negative and avoids linear scans (#797)" {
+  let q = @build.query_buffer()
+  let bus = @build.bus_reader()
+
+  // 1024-step pattern has no ramp and reads cleanly in O(log N)
+  let vals = Array::makei(1024, i => if i % 2 == 0 { 0.25 } else { 0.75 })
+  let stepped = @score.note(60.0).gain(@score.steps(vals))
+  let (score_step, _) = compile_prepared_to_score(
+    PreparedScore::from_pattern(stepped),
+  )
+  query_window(
+    q,
+    score_step,
+    0,
+    0,
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  assert_eq(@build.row_count(q), 1)
+  assert_eq(@build.control(q, 0, bus, Gain).get(), Some(0.25))
+
+  // Reversed ramp sets the compile-time ramp bit without corrupting follower_work
+  let ramped = @score.note(60.0).fast(2).gain(@score.ramp().reverse())
+  let (score_ramp, _) = compile_prepared_to_score(
+    PreparedScore::from_pattern(ramped),
+  )
+  query_window(
+    q,
+    score_ramp,
+    0,
+    0,
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  assert_eq(@build.row_count(q), 2)
+  assert_eq(@build.control(q, 0, bus, Gain).get(), Some(0.0))
+  assert_eq(@build.control(q, 1, bus, Gain).get(), Some(0.5))
+}

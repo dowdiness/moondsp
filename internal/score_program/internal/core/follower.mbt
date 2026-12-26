@@ -84,7 +84,7 @@ fn key_work(w : Image, route : Int32, key : @control.Control) -> Int32 {
     }
     let has_provider = w[op] == TAG_CONTROL && control_has_provider(w[op + 1])
     if has_provider {
-      work += w[control_work(op, w[op + 2])]
+      work += control_work_cost(w[control_work(op, w[op + 2])])
     }
     if gated || has_provider {
       dynamic = true
