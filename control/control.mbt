@@ -4,7 +4,7 @@ pub using @value {type ControlValue}
 ///|
 /// Number of instrument-local parameter indices that `Control::encode` can
 /// represent (`0 ..< MAX_PARAM_INDICES`).
-pub const MAX_PARAM_INDICES : Int32 = 1 << 20
+pub const MAX_PARAM_INDICES : Int32 = 64
 
 ///|
 /// An instrument's own declared parameter before it belongs to any sound bank.
@@ -390,6 +390,20 @@ pub fn Control::encoded_instrument(code : Int32) -> Int32 {
     -1
   } else {
     ((code - 1024) >> 1) & (INSTRUMENT_POSITIONS - 1)
+  }
+}
+
+///|
+/// Return the instrument-local dense slot (`0 ..< MAX_PARAM_INDICES * 2`) for
+/// an encoded instrument parameter key (`code >= 1024`), or `-1` for a built-in
+/// common control. `OnsetParam(id, ..)` maps to `id * 2` and
+/// `FollowParam(id, ..)` maps to `id * 2 + 1`.
+pub fn Control::encoded_local_slot(code : Int32) -> Int32 {
+  if code < 1024 {
+    -1
+  } else {
+    let off = code - 1024
+    (off >> 7 << 1) | (off & 1)
   }
 }
 

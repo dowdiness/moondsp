@@ -23,64 +23,26 @@ fn pool_default(
 }
 
 ///|
-/// 32-bit integer hash multiplier (Mueller) for `ParamLut` open addressing.
-const PARAM_LUT_HASH_MUL : Int32 = 0x45d9f3b
-
-///|
-/// Open-addressing hash table mapping `Control::encode()` to a pool's
-/// `param_values` slot in O(1) without hot-path allocations.
-priv struct ParamLut {
-  codes : FixedArray[Int32]
-  slots : FixedArray[Int32]
-  mask : Int32
-}
-
-///|
-fn ParamLut::build(params : FixedArray[@control.Control]) -> ParamLut {
-  let n = params.length()
-  if n == 0 {
-    return {
-      codes: FixedArray::make(0, -1),
-      slots: FixedArray::make(0, -1),
-      mask: 0,
+/// Build a dense direct-indexed table mapping `Control::encoded_local_slot()`
+/// (`0 ..< MAX_PARAM_INDICES * 2`) to a pool's `param_values` index (or `-1`).
+fn build_param_slots(
+  params : FixedArray[@control.Control],
+) -> FixedArray[Int32] {
+  let mut max_slot = -1
+  for p in params {
+    let slot = @control.Control::encoded_local_slot(p.encode())
+    if slot > max_slot {
+      max_slot = slot
     }
   }
-  let mut cap = 4
-  while cap < n * 2 {
-    cap = cap << 1
+  if max_slot < 0 {
+    return FixedArray::make(0, -1)
   }
-  let mask = cap - 1
-  let codes = FixedArray::make(cap, -1)
-  let slots = FixedArray::make(cap, -1)
-  for i in 0..<n {
-    let code = params[i].encode()
-    let mut idx = (code * PARAM_LUT_HASH_MUL) & mask
-    while codes[idx] != -1 {
-      idx = (idx + 1) & mask
-    }
-    codes[idx] = code
-    slots[idx] = i
+  let table = FixedArray::make(max_slot + 1, -1)
+  for i, p in params {
+    table[@control.Control::encoded_local_slot(p.encode())] = i
   }
-  { codes, slots, mask, }
-}
-
-///|
-fn ParamLut::lookup(self : ParamLut, code : Int32) -> Int32 {
-  if self.codes.length() == 0 {
-    return -1
-  }
-  let mut idx = (code * PARAM_LUT_HASH_MUL) & self.mask
-  while true {
-    let entry = self.codes[idx]
-    if entry == code {
-      return self.slots[idx]
-    }
-    if entry == -1 {
-      return -1
-    }
-    idx = (idx + 1) & self.mask
-  }
-  -1
+  table
 }
 
 ///|
@@ -89,7 +51,7 @@ priv struct CompiledPlayback {
   /// `keys` without `Duck`, for the notes that turn the others down.
   trigger_keys : FixedArray[ReadOnlyArray[@control.Control]]
   pool_params : FixedArray[FixedArray[@control.Control]]
-  pool_param_luts : FixedArray[ParamLut]
+  pool_param_slots : FixedArray[FixedArray[Int32]]
   pool_defaults : FixedArray[PoolDefaults]
   session : @session.Session
   bus : @read.BusReader
@@ -139,8 +101,8 @@ fn CompiledPlayback::CompiledPlayback(
     }
     FixedArray::from_array(params[:])
   })
-  let pool_param_luts = FixedArray::makei(pools.length(), i => {
-    ParamLut::build(pool_params[i])
+  let pool_param_slots = FixedArray::makei(pools.length(), i => {
+    build_param_slots(pool_params[i])
   })
   let bus = @read.bus_reader()
   let cursor = @read.control_cursor(bus)
@@ -170,7 +132,7 @@ fn CompiledPlayback::CompiledPlayback(
     trigger_keys,
     session,
     pool_params,
-    pool_param_luts,
+    pool_param_slots,
     pool_defaults,
     bus,
     cursor,

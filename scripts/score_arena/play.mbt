@@ -25,6 +25,9 @@ let run : @read.Performance = @arena.performance(
 let bus : @read.BusReader = @read.bus_reader()
 
 ///|
+let cursor : @read.ControlCursor = @read.control_cursor(bus)
+
+///|
 let keys : ReadOnlyArray[@control.Control] = [Gain, Pan]
 
 ///|
@@ -111,7 +114,19 @@ pub fn window(voice : Int32) -> Double {
       guard @read.project_span(q, i, span) is Completed else {
         abort("bad span")
       }
-      sum += @read.control(q, i, bus, Gain).unwrap_or(1.0)
+      @read.begin_controls(cursor, q, i, instrument_slot=-1)
+      let mut gain = @control.ControlValue::absent()
+      while @read.next_control(cursor, q) {
+        let code = @read.control_key_code(cursor)
+        if code == @control.Control::Gain.encode() {
+          gain = @control.Control::apply_encoded(
+            code,
+            current=gain,
+            outer=@read.control_value(cursor),
+          )
+        }
+      }
+      sum += gain.unwrap_or(1.0)
       @read.bind_follower(voices[voice], q, i, keys)
     }
   }

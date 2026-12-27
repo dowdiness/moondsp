@@ -48,7 +48,7 @@ fn CompiledPlayback::collect(
     row.param_values[p_idx] = absent
     row.param_signals[p_idx] = None
   }
-  let lut = self.pool_param_luts[row.pool]
+  let param_slots = self.pool_param_slots[row.pool]
   @read.begin_controls(self.cursor, q, i, instrument_slot~)
   while @read.next_control(self.cursor, q) {
     let code = @read.control_key_code(self.cursor)
@@ -60,11 +60,23 @@ fn CompiledPlayback::collect(
         outer~,
       )
     } else {
-      let p_idx = lut.lookup(code)
-      if p_idx >= 0 {
-        row.param_values[p_idx] = outer
+      let local_slot = @control.Control::encoded_local_slot(code)
+      if local_slot >= 0 && local_slot < param_slots.length() {
+        let p_idx = param_slots[local_slot]
+        if p_idx >= 0 {
+          row.param_values[p_idx] = outer
+        }
       }
     }
+  }
+  if row.values[control_index(Pan)].is_absent() {
+    row.values[control_index(Pan)] = @read.default_pan(q, i)
+  }
+  if row.values[control_index(Begin)].is_absent() {
+    row.values[control_index(Begin)] = @read.default_begin(q, i)
+  }
+  if row.values[control_index(End)].is_absent() {
+    row.values[control_index(End)] = @read.default_end(q, i)
   }
   row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
   if onset.sound.kind is Sample {

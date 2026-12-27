@@ -81,7 +81,20 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   assert_false(@read.is_onset(q, 0))
   assert_true(@read.next_entry(run))
   assert_true(@read.is_onset(q, 0))
-  assert_eq(@read.control(q, 0, b, Gain).get(), Some(0.0))
+  let cursor = @read.control_cursor(b)
+  @read.begin_controls(cursor, q, 0, instrument_slot=-1)
+  let mut gain = @control.ControlValue::absent()
+  while @read.next_control(cursor, q) {
+    let code = @read.control_key_code(cursor)
+    if code == @control.Control::Gain.encode() {
+      gain = @control.Control::apply_encoded(
+        code,
+        current=gain,
+        outer=@read.control_value(cursor),
+      )
+    }
+  }
+  assert_eq(gain.get(), Some(0.0))
   @read.bind_follower(carry, q, 0, [Gain, Pan])
   assert_true(@read.retains(carry, p))
   assert_false(@read.follows(carry, Pan))

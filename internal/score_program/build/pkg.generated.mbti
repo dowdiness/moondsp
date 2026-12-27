@@ -164,8 +164,6 @@ pub fn compare_scores(@core.Program, @core.Program) -> @core.ScoreMatch
 
 pub fn components(@clock_grid.Position) -> (Int64, Int64, Int64)
 
-pub fn control(@core.ScoreQuery, Int32, @core.BusReader, @control.Control) -> @value.ControlValue
-
 pub fn control_cursor(@core.BusReader) -> @core.ControlCursor
 
 pub fn control_has_provider(Int32) -> Bool
@@ -179,6 +177,12 @@ pub fn control_work(Int32, Int32) -> Int32
 pub fn control_work_has_ramp(Int32) -> Bool
 
 pub fn deepest(@core.ScoreQuery) -> Int32
+
+pub fn default_begin(@core.ScoreQuery, Int32) -> @value.ControlValue
+
+pub fn default_end(@core.ScoreQuery, Int32) -> @value.ControlValue
+
+pub fn default_pan(@core.ScoreQuery, Int32) -> @value.ControlValue
 
 pub fn emitted(@core.ScoreQuery) -> Int32
 

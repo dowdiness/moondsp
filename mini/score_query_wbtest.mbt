@@ -222,6 +222,18 @@ fn check_window(
           )
         }
       }
+      let pan_i = @control.Control::Pan.encode()
+      if raw_controls[pan_i].is_absent() {
+        raw_controls[pan_i] = @build.default_pan(q, i)
+      }
+      let begin_i = @control.Control::Begin.encode()
+      if raw_controls[begin_i].is_absent() {
+        raw_controls[begin_i] = @build.default_begin(q, i)
+      }
+      let end_i = @control.Control::End.encode()
+      if raw_controls[end_i].is_absent() {
+        raw_controls[end_i] = @build.default_end(q, i)
+      }
       let controls : Array[Double?] = [
         for j in 0..<score_controls.length() => raw_controls[j].get()
       ]

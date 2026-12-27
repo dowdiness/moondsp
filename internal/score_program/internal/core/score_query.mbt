@@ -19,38 +19,43 @@ struct ScoreRow {
 }
 
 ///|
-pub fn control(
+/// Default `Pan` from `jux` for row `index`, or `absent` when none applies.
+pub fn default_pan(query : ScoreQuery, index : Int32) -> @control.ControlValue {
+  let pan = query.rows[index].pan
+  if pan != 0 {
+    @control.ControlValue(pan.to_double())
+  } else {
+    @control.ControlValue::absent()
+  }
+}
+
+///|
+/// Default `Begin` from `slice`/`splice` for row `index`, or `absent`.
+pub fn default_begin(
   query : ScoreQuery,
   index : Int32,
-  bus : BusReader,
-  key : @control.Control,
 ) -> @control.ControlValue {
-  let row = query.rows[index]
-  let image = query.image
-  let value = image_read_mixed(
-    bus,
-    image,
-    row.route,
-    key,
-    row.lo.c,
-    row.lo.num,
-    row.lo.den,
-    query.entry_tick,
-    query.ticks,
-  )
-  if !value.is_absent() {
-    return value
+  let slice = query.rows[index].slice
+  if slice != 0 {
+    let w = query.image
+    @control.ControlValue(w[slice + 5].to_double() / w[slice + 4].to_double())
+  } else {
+    @control.ControlValue::absent()
   }
-  if key == Pan && row.pan != 0 {
-    return @control.ControlValue(row.pan.to_double())
-  }
-  if row.slice != 0 && (key == Begin || key == End) {
-    let slice_step = image[row.slice + 5] + (if key == End { 1 } else { 0 })
-    return @control.ControlValue(
-      slice_step.to_double() / image[row.slice + 4].to_double(),
+}
+
+///|
+/// Default `End` from `slice`/`splice` for row `index`, or `absent`.
+pub fn default_end(query : ScoreQuery, index : Int32) -> @control.ControlValue {
+  let slice = query.rows[index].slice
+  if slice != 0 {
+    let w = query.image
+    @control.ControlValue(
+      (w[slice + 5] + 1).to_double() / w[slice + 4].to_double(),
     )
+  } else {
+    @control.ControlValue::absent()
   }
-  value
 }
 
 ///|

@@ -27,9 +27,12 @@ test "iter rotates periodic signals but ply retriggers without resetting fade ag
   for i in 0..<16 {
     let t = @time.Rational(i.to_int64(), 4L)
     query_window(q, s, 0, 0, t, t + @time.Rational(1L, 10000L))
-    assert_eq(@build.control(q, 0, b, Gain).get(), Some(i.to_double() / 16.0))
     assert_eq(
-      @build.control(q, 0, b, Pan).get(),
+      test_read_control(q, 0, b, Gain).get(),
+      Some(i.to_double() / 16.0),
+    )
+    assert_eq(
+      test_read_control(q, 0, b, Pan).get(),
       Some(((i + i / 4) % 4).to_double() / 4.0),
     )
   }
@@ -50,7 +53,7 @@ test "song: section age remains local even when read through a reversed route" {
     assert_eq(@build.row_count(q), 1)
     let row = @build.row(q, 0)
     assert_eq(
-      @build.control(q, 0, b, Gain).get(),
+      test_read_control(q, 0, b, Gain).get(),
       Some((i.to_double() / 4.0).min(1.0)),
     )
     assert_eq(
@@ -88,7 +91,7 @@ test "an admitted onset has a scaled age denominator larger than UInt64" {
     let e = @build.row(q, i)
     if @build.components(@build.row_start(e)).1 == 1L &&
       @build.components(@build.row_start(e)).2 == 101L {
-      let g = @build.control(q, i, b, Gain).get().unwrap()
+      let g = test_read_control(q, i, b, Gain).get().unwrap()
       assert_true((g / 5.69393389241729e-19 - 1.0).abs() < 5.0e-16)
       assert_eq(@build.components(@build.age(b)).1, 53L)
       assert_eq(@build.components(@build.age(b)).2, 9308160000000L)
@@ -168,7 +171,7 @@ test "every is gated by position, while the fade uses route-local age" {
       let expected = ((i.to_double() - 0.75) *
       (if inside && i % 2L == 0L { 0.5 } else { 0.25 })).min(1.0)
       let row = @build.row(q, 0)
-      assert_eq(@build.control(q, 0, b, Gain).get(), Some(expected))
+      assert_eq(test_read_control(q, 0, b, Gain).get(), Some(expected))
       assert_eq(
         sample_bus(b, w, @build.row_route(row), Gain, i, 1L, entry).get(),
         Some(expected),

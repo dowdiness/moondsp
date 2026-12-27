@@ -370,34 +370,13 @@ fn image_read_mixed(
 }
 
 ///|
-const SEEN_PAN : Int32 = 1
-
-///|
-const SEEN_BEGIN : Int32 = 2
-
-///|
-const SEEN_END : Int32 = 4
-
-///|
-let code_pan : Int32 = @control.Control::Pan.encode()
-
-///|
-let code_begin : Int32 = @control.Control::Begin.encode()
-
-///|
-let code_end : Int32 = @control.Control::End.encode()
-
-///|
 /// Reusable pull-based cursor that walks an onset's route chain once, yielding
-/// each non-absent `(key_code, value)` relevant to `instrument_slot` followed
-/// by any unseen `Pan` / `Begin` / `End` fallbacks.
+/// each non-absent `(key_code, value)` relevant to `instrument_slot`.
 struct ControlCursor {
   bus : BusReader
   mut row_index : Int32
   mut cursor : Int32
   mut instrument_slot : Int32
-  mut seen_mask : Int32
-  mut fallback_phase : Int32
   mut key_code : Int32
   mut value : @control.ControlValue
 }
@@ -409,8 +388,6 @@ pub fn control_cursor(bus : BusReader) -> ControlCursor {
     row_index: 0,
     cursor: 0,
     instrument_slot: -1,
-    seen_mask: 0,
-    fallback_phase: 3,
     key_code: -1,
     value: @control.ControlValue::absent(),
   }
@@ -426,8 +403,6 @@ pub fn begin_controls(
   cursor.row_index = index
   cursor.cursor = -query.rows[index].route
   cursor.instrument_slot = instrument_slot
-  cursor.seen_mask = 0
-  cursor.fallback_phase = 0
   cursor.key_code = -1
   cursor.value = @control.ControlValue::absent()
 }
@@ -461,43 +436,9 @@ pub fn next_control(cursor : ControlCursor, query : ScoreQuery) -> Bool {
     if outer.is_absent() {
       continue
     }
-    if code == code_pan {
-      cursor.seen_mask = cursor.seen_mask | SEEN_PAN
-    } else if code == code_begin {
-      cursor.seen_mask = cursor.seen_mask | SEEN_BEGIN
-    } else if code == code_end {
-      cursor.seen_mask = cursor.seen_mask | SEEN_END
-    }
     cursor.key_code = code
     cursor.value = outer
     return true
-  }
-  while cursor.fallback_phase < 3 {
-    let phase = cursor.fallback_phase
-    cursor.fallback_phase = phase + 1
-    if phase == 0 {
-      if row.pan != 0 && (cursor.seen_mask & SEEN_PAN) == 0 {
-        cursor.key_code = code_pan
-        cursor.value = @control.ControlValue(row.pan.to_double())
-        return true
-      }
-    } else if phase == 1 {
-      if row.slice != 0 && (cursor.seen_mask & SEEN_BEGIN) == 0 {
-        let step = w[row.slice + 5]
-        cursor.key_code = code_begin
-        cursor.value = @control.ControlValue(
-          step.to_double() / w[row.slice + 4].to_double(),
-        )
-        return true
-      }
-    } else if row.slice != 0 && (cursor.seen_mask & SEEN_END) == 0 {
-      let step = w[row.slice + 5] + 1
-      cursor.key_code = code_end
-      cursor.value = @control.ControlValue(
-        step.to_double() / w[row.slice + 4].to_double(),
-      )
-      return true
-    }
   }
   false
 }
