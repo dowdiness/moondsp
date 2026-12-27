@@ -367,3 +367,39 @@ test "a note without a sample is silent" {
     assert_eq((moving.tick(), moving.is_idle()), (0.0, true))
   }
 }
+
+///|
+test "a sustain that is set again changes nothing" {
+  let never = @dsp.ShapeTime::assume_valid_seconds(
+    @dsp.FOREVER,
+    @dsp.SampleRate(shape_rate),
+  )
+  for ends_with_note in [true, false] {
+    for sustain in [0.0, 0.25] {
+      // At every stage, with and without its decay.
+      for at in [5, 20, 120, 200] {
+        for takes_decay in [true, false] {
+          let play = sets_again => {
+            let moving = shape(
+              attack=10,
+              hold=100,
+              decay=50,
+              sustain~,
+              release=20,
+              ends_with_note~,
+            )
+            ignore(heard(moving, 1000, at))
+            if takes_decay {
+              moving.set_decay(never)
+            }
+            if sets_again {
+              moving.set_sustain(@dsp.SustainLevel(sustain))
+            }
+            Array::makei(200, _ => moving.tick())
+          }
+          assert_eq(play(true), play(false))
+        }
+      }
+    }
+  }
+}

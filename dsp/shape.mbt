@@ -374,6 +374,7 @@ pub fn Shape::set_decay(self : Shape, decay : ShapeTime) -> Unit {
 ///|
 /// Fall to, or rest at, `sustain`.
 pub fn Shape::set_sustain(self : Shape, sustain : SustainLevel) -> Unit {
+  guard sustain.level != self.sustain.level else { return }
   self.sustain = sustain
   if !self.decay.ends() {
     match self.stage {
