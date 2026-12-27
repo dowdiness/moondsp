@@ -21,14 +21,24 @@ fn test_drum(
 }
 
 ///|
-/// The test drums, and `voice` for every other instrument.
+/// The test drums, and `voice` for every other instrument, except those that the
+/// standard catalog says take a shape.
 fn drums_and(
   voice : (@sound.Sound) -> @player.VoicePatch raise @player.VoicePatchError,
 ) -> (@sound.Sound) -> @player.VoicePatch raise @player.VoicePatchError {
   let drums = [
     @sound.kick, @sound.snare, @sound.clap, @sound.closed_hat, @sound.open_hat,
   ]
-  i => if drums.contains(i) { test_drum(i) } else { voice(i) }
+  let standard = @sounds.standard()
+  i => {
+    if drums.contains(i) {
+      test_drum(i)
+    } else if standard.catalog().shaping(i) is Whole {
+      try! standard.instrument(i)
+    } else {
+      voice(i)
+    }
+  }
 }
 
 ///|
@@ -458,6 +468,17 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
 }
 
 ///|
+/// What makes a note of `sound` go on for seconds after its step. The struck ones do
+/// by themselves, and refuse a hold.
+fn long_note(sound : String) -> String {
+  if sound is ("bell" | "glass" | "boom") {
+    ""
+  } else {
+    ".hold(60)"
+  }
+}
+
+///|
 test "notes of more scores than the arena holds keep sounding" {
   assert_true(player_init_for_test(sounds=@sounds.standard()))
   // All the notes that these can sound at once, and they go on for seconds.
@@ -481,7 +502,7 @@ test "notes of more scores than the arena holds keep sounding" {
     let (sound, count) = voice
     for _ in 0..<count {
       // One note in a block, with a gain that moves, from a score of its own.
-      let text = "bpm(1000); note(\"\{40 + edits % 40}\").s(\"\{sound}\").fast(90).hold(60).gain(saw.range(0.1, 0.2))"
+      let text = "bpm(1000); note(\"\{40 + edits % 40}\").s(\"\{sound}\").fast(90)\{long_note(sound)}.gain(saw.range(0.1, 0.2))"
       assert_eq(submit_for_test(text, restart=edits == 0), 0)
       render_for_test(1)
       edits += 1
@@ -518,7 +539,7 @@ test "a note whose score made room keeps the last value of its signal" {
 
   // Only the first note is heard. The others hold their scores without a sound.
   let play = (sound, gain, first) => {
-    let text = "bpm(1000); note(\"60\").s(\"\{sound}\").fast(90).hold(60).gain(\{gain})"
+    let text = "bpm(1000); note(\"60\").s(\"\{sound}\").fast(90)\{long_note(sound)}.gain(\{gain})"
     assert_eq(submit_for_test(text, restart=first), 0)
     render_for_test(1)
   }
