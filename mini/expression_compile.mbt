@@ -233,23 +233,22 @@ fn QuotedNotation::control_numbers(
 
 ///|
 /// Reads the argument as a value of `key`. A signal stays between its two
-/// range endpoints. Values admitted by the control's domain but outside its documented
-/// range record advisory warnings without refusing the score.
+/// range endpoints. Values admitted by the control's domain but outside its
+/// documented range record advisory warnings without refusing the score.
 fn ControlArgument::read(
   self : ControlArgument,
   key : @control.Control,
   warnings : Array[SourceWarning],
 ) -> ControlValue raise SourceProblem {
-  let admits = value => key.admits(value)
   let (value, admitted) : (ControlValue, Bool) = match self.value {
-    Number(number) => (Number(number), admits(number))
+    Number(number) => (Number(number), key.admits(number))
     Signal(signal) =>
-      (Signal(signal), admits(signal.low) && admits(signal.high))
+      (Signal(signal), key.admits(signal.low) && key.admits(signal.high))
     Steps(quoted) => {
-      let notation = quoted.control_numbers(key.name(), admits)
+      let notation = quoted.control_numbers(key.name(), v => key.admits(v))
       let mut admitted = true
       notation.each_word((number, _) => {
-        admitted = admitted && admits(number.value)
+        admitted = admitted && key.admits(number.value)
       })
       (Steps(notation), admitted)
     }
