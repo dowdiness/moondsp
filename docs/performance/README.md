@@ -4,7 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
-| [Sounds with inputs and levels](2026-12-27-sounds-with-levels.md) | Block time, start-up time and Wasm size after the new sound notation (#651). |
+| [Sounds written as Mini is](2026-12-27-sounds-written-as-mini.md) | Block time, start-up time and Wasm size after the new sound notation (#651). |
 | [Built-in instruments written in the notation](2026-12-26-built-in-instruments.md) | Start-up time, block time and Wasm size with 28 built-in instruments instead of 10 (#651). |
 | [Instruments written in a score](2026-12-25-written-instruments.md) | Cost of a written voice beside a built-in one, of an unused instrument, and of reading them (#651). |
 | [Layers in one performance](2026-12-24-layers-in-one-performance.md) | Native `--layers` time before and after measuring every layer in one performance, and the cost of voice observation when nobody observes (#740). |
