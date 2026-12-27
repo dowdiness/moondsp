@@ -62,7 +62,19 @@ test "relocated rows and retained routes match local images" {
           assert_eq(source_atom(x,k), source_atom(y,k))
           assert_eq(source_frame(x,k), source_frame(y,k))
           assert_eq(source_start(x,k), source_start(y,k))
-          assert_eq(control(x,k,bus,Gain).unwrap_or(-1.0), control(y,k,bus,Gain).unwrap_or(-1.0))
+          let read_gain = (q : ScoreQuery) => {
+            let cur = control_cursor(bus)
+            begin_controls(cur, q, k, instrument_slot=-1)
+            let mut v = @control.ControlValue::absent()
+            while next_control(cur, q) {
+              let code = control_key_code(cur)
+              if code == @control.Control::Gain.encode() {
+                v = @control.Control::apply_encoded(code, current=v, outer=control_value(cur))
+              }
+            }
+            v.unwrap_or(-1.0)
+          }
+          assert_eq(read_gain(x), read_gain(y))
           if j == 0 {
             bind_follower(f,x,k,[Gain])
             bind_follower(g,y,k,[Gain])
