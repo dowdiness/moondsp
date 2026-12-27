@@ -1001,12 +1001,14 @@ Current semantics:
   boundaries or inflating rational denominators. At note-on, the scheduler
   skips the note when `GateRatio == 0.0` (unless an explicit `.hold(s)`
   overrides) and scales the event's `end_sample` by `GateRatio` (retaining
-  tempo-following retiming on live BPM edits). An explicit `.hold(s)` remains a
-  physical-duration envelope override and does not use the event-derived gate
-  endpoint. On an instrument that takes a shape (`Shaping::Whole`), the five parts of
-  the shape are read at note-on and not followed. A hold is one of them, also when it
-  is that of the patch, and the gate does not close before the attack and the hold are
-  over. Without a decay the shape itself then ends the note.
+  tempo-following retiming on live BPM edits). An explicit `.hold(s)` is a
+  physical-duration envelope override. On most instruments and on samples it replaces
+  the event-derived gate endpoint. On an instrument that takes a shape
+  (`Shaping::Whole`), the five parts of the shape are read at note-on and not followed.
+  A hold is one of them, also when it is that of the patch, and the gate closes at the
+  later of the event-derived endpoint and the end of the attack and the hold. Without a
+  decay the shape itself ends the note after its hold. A note whose gate closes at the
+  sample of its onset is skipped there.
 - `Player` (used for both live playback and `@render.audio`) accepts Mini
   text, `PlaybackInput`, `@score.Pattern`, `@song.Song`, and `RepeatingSong`
   via `@player.Source`, selecting a sealed score at a block boundary. One score owns all

@@ -1153,7 +1153,9 @@ test "a time that is too long for a shape is refused, also before the sound is c
     [
       "note(\"c4\").attack(3601).s(\"organ\")", "note(\"c4\").hold(\"0.1 5000\").s(\"~ organ\")",
       "note(\"c4\").every(2, release(sine.range(5000, 0))).s(\"organ\")", "let a = note(\"c4\").attack(5000); a.s(\"bass organ\")",
-      "note(\"c4\").attack(3601).s(\"bass\")", "note(\"c4\").attack(3600).s(\"organ\")",
+      "note(\"c4\").attack(3601).s(\"organ\").attack(\"0.1 ~\")", "note(\"c4\").attack(3601).s(\"organ\").s(\"bass ~\")",
+      "note(\"c4\").attack(3601).attack(0.1).s(\"organ\").release(3601)", "note(\"c4\").s(\"organ\").hold(3601).every(2, hold(1))",
+      "note(\"c4\").s(\"organ\").release(\"1 3601\").level(\"0.5 ~\")", "song(section(\"a\", 1, s(\"organ\").attack(3601)), part(\"1\", \"a\"))",
     ]
     .map(refusal)
     .join("\n"),
@@ -1162,9 +1164,52 @@ test "a time that is too long for a shape is refused, also before the sound is c
       #|position 33: 'organ' takes an attack, a hold and a release of at most 3600 seconds
       #|position 53: 'organ' takes an attack, a hold and a release of at most 3600 seconds
       #|position 43: 'organ' takes an attack, a hold and a release of at most 3600 seconds
-      #|accepted
-      #|accepted
+      #|position 27: 'organ' takes an attack, a hold and a release of at most 3600 seconds
+      #|position 27: 'organ' takes an attack, a hold and a release of at most 3600 seconds
+      #|position 47: release() expects seconds between 0 and 3600
+      #|position 22: hold() expects seconds between 0 and 3600
+      #|position 22: release() expects seconds between 0 and 3600
+      #|position 32: attack() expects seconds between 0 and 3600
     ),
+  )
+}
+
+///|
+test "a time that is too long for a shape is no mistake where it is not heard" {
+  let note = "bpm(480); note(\"c4\")"
+  for part in ["attack", "hold", "release"] {
+    let long = ".\{part}(3601)"
+    for
+      (written, heard) in [
+        ("\{long}.\{part}(0.01).s(\"organ\")", ".\{part}(0.01).s(\"organ\")"),
+        (
+          ".s(\"organ\")\{long}.\{part}(\"0.01 0.02\")",
+          ".s(\"organ\").\{part}(\"0.01 0.02\")",
+        ),
+        ("\{long}.s(\"organ(0,8)\")", long),
+        ("\{long}.s(\"organ\").s(\"bass\")", "\{long}.s(\"bass\")"),
+        (
+          ".s(\"organ\")\{long}.level(decay(0.1))",
+          ".s(\"organ\").level(decay(0.1))",
+        ),
+        (
+          ".s(\"organ\").\{part}(\"0.01 3601(0,8)\")",
+          ".s(\"organ\").\{part}(\"0.01 ~\")",
+        ),
+        (
+          ".s(\"organ\") + s(\"bass\")\{long}",
+          ".s(\"organ\") + s(\"bass\")\{long}",
+        ),
+      ] {
+      assert_eq(render(note + written), render(note + heard), msg=written)
+    }
+  }
+  // Nothing plays it.
+  assert_eq(
+    render("let a = s(\"organ\").attack(3601); bpm(480); s(\"bd\")") catch {
+      error => fail("\{error}")
+    },
+    render("bpm(480); s(\"bd\")"),
   )
 }
 
@@ -1199,4 +1244,22 @@ test "a short note lasts as long as its hold" {
     ),
     0.0,
   )
+  for shape in ["decay(0.4)", "attack(0.05).decay(0.4)", "0.5"] {
+    assert_eq(
+      power(render("bpm(480); s(\"organ\").level(\{shape}).gate(0.000001)")),
+      0.0,
+      msg=shape,
+    )
+  }
+}
+
+///|
+test "a hold is over at the same sample as in the shape" {
+  let sound = "sound it(level = attack(0.01001).hold(0.00101).decay(0.1).sustain(0.5).release(0)) { output level; } "
+  let play = gate => render(sound + "bpm(480); s(\"it\").gate(\{gate})")
+  // At 48 kHz they are 481 and 49 samples, and this gate is 530.
+  let held = play("0.0220833")
+  assert_eq(play("0"), held)
+  assert_eq(play("0.000001"), held)
+  assert_true(play("0.03") != held)
 }

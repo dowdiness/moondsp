@@ -852,12 +852,13 @@ test "a sampler patch binding an instrument-local control is refused" {
 }
 
 ///|
-/// A sine whose level a score can shape, up to `most`.
+/// A sine whose level a score can shape if it is 1 by itself and can be 0 to 1.
 fn shaped_tone(
   most : Double,
+  default~ : Double = most.min(1.0),
 ) -> @player.VoicePatch raise @player.VoicePatchError {
   @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
-    let level = inst.follow("level", max=most, default=most)
+    let level = inst.follow("level", max=most, default~)
     b.sine(inst.pitch()) *
     level.signal() *
     b.shape(
@@ -915,6 +916,32 @@ test "a score shapes only a level that can be all of 0 to 1" {
       #|position 20: the input 'level' of 'host' is a number and takes no shape
     ),
   )
+}
+
+///|
+test "a level that a score writes is heard as it is written" {
+  let play = (default, more) => {
+    let sounds = @sounds.standard().add_instrument(
+      "host",
+      shaped_tone(2.0, default~),
+    )
+    play_text(sounds, "bpm(480); s(\"host\")\{more}") catch {
+      error => fail("\{error}")
+    }
+  }
+  let steady = play(1.0, "")
+  assert_true(audio_max_diff(steady, play(1.0, ".level(0)")) > 0.3)
+  for default in [0.0, 2.0] {
+    // It takes no shape, so a number is the amount itself.
+    assert_eq(audio_max_diff(play(default, ".level(1)"), steady), 0.0)
+    let sounds = @sounds.standard().add_instrument(
+      "host",
+      shaped_tone(2.0, default~),
+    )
+    assert_false(
+      sounds.catalog().shaping(sounds.catalog().find("host").unwrap()) is Whole,
+    )
+  }
 }
 
 ///|

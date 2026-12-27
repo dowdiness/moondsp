@@ -396,7 +396,7 @@ pub fn VoicePatch::controls(
 ///|
 /// What a score can do to its level. A whole shape goes to a patch that binds all
 /// of its parts, `Hold` among them, and declares a `level` that a signal can move
-/// from 0 to 1.
+/// from 0 to 1. It is 1 by itself, so that a shape is heard as it is written.
 fn VoicePatch::shaping(self : VoicePatch) -> @sound.Shaping {
   let keys = self.patch.bindings().keys()
   let parts : Array[@moondsp.PatchControl] = [
@@ -410,8 +410,8 @@ fn VoicePatch::shaping(self : VoicePatch) -> @sound.Shaping {
     self.controls.any(spec => {
       spec.name() == "level" &&
       spec.ownership() is VoiceFollow &&
-      spec.admits(0.0) &&
-      spec.admits(1.0)
+      spec.default() == 1.0 &&
+      spec.admits(0.0)
     }) {
     Whole
   } else if keys.contains(Attack) || keys.contains(Release) {

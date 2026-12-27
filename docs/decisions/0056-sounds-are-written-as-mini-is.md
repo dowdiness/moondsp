@@ -54,8 +54,8 @@ A calculation was a `process` or an `instrument`, though a bell can be both.
 - The catalog says what a score can do to the level of a sound (`Shaping`), and
   the standard one declares `level` for eight built-in sounds. A bank with other
   patches for them plays only scores that were read with its own catalog. A patch of
-  a host takes a shape if it binds all five parts and has a `level` that can be 0
-  and 1.
+  a host takes a shape if it binds all five parts and has a `level` that a note
+  follows, that can be 0 to 1 and that is 1 by itself.
 - `adsr` falls in a straight line and `decay` as a struck thing does, so `brass`,
   `flute`, `lead` and `shaker` sound a little different.
 - A pattern of `.level` cannot name a signal, and only `level` takes a shape from

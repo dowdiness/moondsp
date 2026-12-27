@@ -117,10 +117,17 @@ fn PatternScheduler::dispatch(
   let held = if hold.is_absent() {
     0L
   } else {
+    let hz = self.sample_rate.hz()
+    let hold = hold.unwrap_or(0.0)
     let attack = row
       .value(Attack)
       .unwrap_or(pool.default_value(Attack).unwrap_or(0.0))
-    at + physical_samples(attack + hold.unwrap_or(0.0), self.sample_rate.hz())
+    if takes_shape {
+      // A shape rounds each of its parts.
+      at + physical_samples(attack, hz) + physical_samples(hold, hz)
+    } else {
+      at + physical_samples(attack + hold, hz)
+    }
   }
   row.held = !hold.is_absent() && !takes_shape && pool_supports_hold(pool)
   row.earliest = if takes_shape { held } else { 0L }
@@ -133,6 +140,11 @@ fn PatternScheduler::dispatch(
       row.ratio = 1.0
     }
     row.retime(self.clock)
+    // What is struck would sound in full, though the note has no length.
+    if takes_shape && row.deadline <= at {
+      @read.retire(row.binding)
+      return
+    }
   }
   let cycles = row.value(LoopCycles)
   if !cycles.is_absent() {
