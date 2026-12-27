@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub const MAX_PARAM_INDICES : Int32 = 64
+pub const MAX_PARAM_INDICES : Int32 = 1048576
 
 pub const MAX_RESONANCE : Double = 1000.0
 

@@ -60,12 +60,9 @@ fn CompiledPlayback::collect(
         outer~,
       )
     } else {
-      let local_slot = @control.Control::encoded_local_slot(code)
-      if local_slot >= 0 && local_slot < param_slots.length() {
-        let p_idx = param_slots[local_slot]
-        if p_idx >= 0 {
-          row.param_values[p_idx] = outer
-        }
+      let p_idx = lookup_param_slot(param_slots, params, code)
+      if p_idx >= 0 {
+        row.param_values[p_idx] = outer
       }
     }
   }

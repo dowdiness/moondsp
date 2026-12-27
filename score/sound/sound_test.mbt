@@ -387,3 +387,14 @@ test "an added sound comes before a built-in one with its name" {
     }
   }
 }
+
+///|
+test "ControlTableBuilder accepts 64 and 65 onset controls without aborting" {
+  for count in [64, 65] {
+    let builder = @sound.ControlTableBuilder()
+    for i in 0..<count {
+      ignore(builder.add("c\{i}", ownership=VoiceOnset))
+    }
+    assert_eq(builder.finish().length(), count)
+  }
+}

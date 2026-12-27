@@ -4,7 +4,7 @@ pub using @value {type ControlValue}
 ///|
 /// Number of instrument-local parameter indices that `Control::encode` can
 /// represent (`0 ..< MAX_PARAM_INDICES`).
-pub const MAX_PARAM_INDICES : Int32 = 64
+pub const MAX_PARAM_INDICES : Int32 = 1 << 20
 
 ///|
 /// An instrument's own declared parameter before it belongs to any sound bank.
