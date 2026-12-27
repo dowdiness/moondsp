@@ -106,27 +106,15 @@ pub let default_sound : Sound = triangle
 fn undeclared(
   sound : Sound,
   description : String,
-  controls~ : ReadOnlyArray[ControlSpec] = [],
   shaping~ : Shaping = Parts,
 ) -> Instrument {
   {
     sound,
     description: Some(description),
-    controls,
+    controls: [],
     shaping,
     is_of_text: false,
   }
-}
-
-///|
-/// What a signal in a score moves: how much of its shape the level has.
-let level_amount : ControlSpec = {
-  name: "level",
-  key: @control.LocalParam::follow(0).unwrap(),
-  ownership: VoiceFollow,
-  min: 0.0,
-  max: 1.0,
-  default: 1.0,
 }
 
 ///|
@@ -146,14 +134,8 @@ let built_in_instruments : ReadOnlyArray[Instrument] = {
   ]
   for each in written_instruments {
     let sound = built_in_instrument(entries.length(), each.name, root=each.root)
-    let description = each.description
-    entries.push(
-      if each.has_level {
-        undeclared(sound, description, controls=[level_amount], shaping=Whole)
-      } else {
-        undeclared(sound, description, shaping=Fixed)
-      },
-    )
+    let shaping : Shaping = if each.has_envelope { Whole } else { Fixed }
+    entries.push(undeclared(sound, each.description, shaping~))
   }
   ReadOnlyArray::from_array(entries)
 }

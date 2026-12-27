@@ -21,24 +21,14 @@ fn test_drum(
 }
 
 ///|
-/// The test drums, and `voice` for every other instrument, except those that the
-/// standard catalog says take a shape.
+/// The test drums, and `voice` for every other instrument.
 fn drums_and(
   voice : (@sound.Sound) -> @player.VoicePatch raise @player.VoicePatchError,
 ) -> (@sound.Sound) -> @player.VoicePatch raise @player.VoicePatchError {
   let drums = [
     @sound.kick, @sound.snare, @sound.clap, @sound.closed_hat, @sound.open_hat,
   ]
-  let standard = @sounds.standard()
-  i => {
-    if drums.contains(i) {
-      test_drum(i)
-    } else if standard.catalog().shaping(i) is Whole {
-      try! standard.instrument(i)
-    } else {
-      voice(i)
-    }
-  }
+  i => if drums.contains(i) { test_drum(i) } else { voice(i) }
 }
 
 ///|

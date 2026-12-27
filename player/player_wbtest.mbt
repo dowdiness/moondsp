@@ -100,38 +100,11 @@ fn test_drum(drum : @sound.Sound) -> VoicePatch raise VoicePatchError {
 }
 
 ///|
-/// The least that takes a shape from a score.
-fn whole_voice() -> VoicePatch raise VoicePatchError {
-  VoicePatch::instrument(voices=2, voice=(b, inputs) => {
-    let level = inputs.follow("level", min=0.0, max=1.0, default=1.0)
-    b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
-    level.signal() *
-    b.shape(
-      gate=b.gate(Gate),
-      attack=b.bind(Attack, default=0.01),
-      hold=b.bind(Hold, default=@moondsp.FOREVER),
-      decay=b.bind(Decay, default=@moondsp.FOREVER),
-      sustain=b.bind(Sustain, default=1.0),
-      release=b.bind(Release, default=0.3),
-      ends_with_note=true,
-    )
-  })
-}
-
-///|
-/// The test drums, and `voice` for every other instrument, except those that the
-/// standard catalog says take a shape.
+/// The test drums, and `voice` for every other instrument.
 fn drums_and(
   voice : (@sound.Sound) -> VoicePatch raise VoicePatchError,
 ) -> (@sound.Sound) -> VoicePatch raise VoicePatchError {
-  i => {
-    guard i.code() > @sound.open_hat.code() else { return test_drum(i) }
-    if @sound.Catalog::standard().shaping(i) is Whole {
-      whole_voice()
-    } else {
-      voice(i)
-    }
-  }
+  i => if i.code() <= @sound.open_hat.code() { test_drum(i) } else { voice(i) }
 }
 
 ///|

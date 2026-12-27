@@ -204,8 +204,9 @@ priv enum TransformMethod {
   Hpf
   Attack
   Hold
+  Decay
+  Sustain
   Release
-  Level
   Gain
   Pan
   Room
@@ -250,8 +251,9 @@ impl Vocab for TransformMethod with fn all() {
     Hpf,
     Attack,
     Hold,
+    Decay,
+    Sustain,
     Release,
-    Level,
     Gain,
     Pan,
     Room,
@@ -291,8 +293,9 @@ impl Vocab for TransformMethod with fn name(self) {
     Hpf => "hpf"
     Attack => "attack"
     Hold => "hold"
+    Decay => "decay"
+    Sustain => "sustain"
     Release => "release"
-    Level => "level"
     Gain => "gain"
     Pan => "pan"
     Room => "room"
@@ -904,11 +907,9 @@ impl Vocab for TransformMethod with fn signature(self) {
     Hpf => filter("high-pass cutoff and optional resonance (Q)")
     Attack => control("note fade-in, seconds")
     Hold => control("hold after attack, seconds")
+    Decay => control("fall after attack and hold, seconds")
+    Sustain => control("level after the fall (0–1)")
     Release => control("note fade-out, seconds")
-    Level =>
-      control(
-        "how the level of each note moves: a shape such as attack(0.01).release(0.2), its name, or a number",
-      )
     Gain => control("voice level")
     Pan => control("stereo position (0 left, 1 right)")
     Room => control("send to shared room (0–1)")

@@ -114,7 +114,6 @@ priv enum MiniTransform {
   Degrade(@pattern.Probability)
   Control(@control.Control, ControlArgument)
   NamedControl(String, Int32, ControlArgument)
-  Level(Int32, LevelArgument)
   /// The first where a sound of the text has an input of that name, and the
   /// method of Mini elsewhere, or why it cannot be that.
   InputOr(String, Int32, MiniTransform, Result[MiniTransform, SourceProblem])
@@ -384,7 +383,7 @@ fn Parser::read_input(
   depth : Int32,
 ) -> InputCall? raise SourceProblem {
   let called : Method? = parse_vocab(name)
-  guard !(called is Some(Instrument | Transform(Level))) &&
+  guard !(called is Some(Instrument)) &&
     self.catalog.has_control(name, of_text=called is Some(_)) else {
     return None
   }
@@ -696,8 +695,9 @@ fn Parser::parse_transform_body(
     Hpf => self.read_filter(HighPass, method_start)
     Attack => Control(Attack, self.read_method_control_argument(method_start))
     Hold => Control(Hold, self.read_method_control_argument(method_start))
+    Decay => Control(Decay, self.read_method_control_argument(method_start))
+    Sustain => Control(Sustain, self.read_method_control_argument(method_start))
     Release => Control(Release, self.read_method_control_argument(method_start))
-    Level => Level(method_start, self.read_level_argument(method_start))
     Gain => Control(Gain, self.read_method_control_argument(method_start))
     Pan => Control(Pan, self.read_method_control_argument(method_start))
     Room => Control(ReverbSend, self.read_method_control_argument(method_start))

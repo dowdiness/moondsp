@@ -180,26 +180,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   note("a4 ~ e5 a5").s("beep").open("500 4000")
   ```
 
-- `.level(...)` gives each note another shape, by its name also from a pattern. It works on
-  written sounds with a `level` and on `epiano`, `organ`, `strings`, `brass`,
-  `flute`, `lead`, `sub` and `acid`:
+- Added `.decay(s)` and `.sustain(n)`. With `.attack`, `.hold` and `.release` they
+  change the envelope of a sound part by part, on samples, on most built-in sounds and on
+  written sounds with an `envelope`:
 
   ```text
-  let short = attack(0.002).decay(0.09);
-  let long = attack(0.08).release(1);
-  note("e4 g4 a4 b4").s("organ").level("short short long 0.5")
+  note("e4 g4 a4 b4").s("organ").decay("0.1 0.1 0.1 0.6")
   ```
 
+- They are refused where a score cannot change the envelope of any of the sounds, such
+  as `marimba` and `bell`. `.attack`, `.hold` and `.release` did nothing there.
+- On `epiano`, `organ`, `strings`, `brass`, `flute`, `lead`, `sub` and `acid`, a
+  `.decay` can follow a `.hold`, a note keeps the parts that it starts with, and its
+  times are at most an hour.
 - A control that a host declares is also a method, `.name(value)`, if Mini has none of that name.
-- `.attack`, `.hold` and `.release` where none of the sounds has a level to change
-  are refused.
-- On the eight sounds above, `.hold(s)` is a part of their shape, a note keeps the
-  attack, hold and release that it starts with, and these are at most an hour.
 - Added `@dsp.Shape` and `PatchBuilder::shape`: attack, hold, decay, sustain and
   release, each of which may be left out.
-- **Breaking:** the standard catalog declares `level` for eight built-in
-  instruments. A player whose bank has other patches for them needs scores that were
-  read with `player.catalog()`.
 - **Breaking:** `NodeKind` and `NodeParam` have the cases `Shape` and `Hold`.
 
 - Added the `instrument` package. `@instrument.read(text, sounds)` gives the

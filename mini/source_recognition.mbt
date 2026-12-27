@@ -370,18 +370,6 @@ fn recognize_mini_source(
     parser.pos = body_start
     match header {
       Ok(Some(name)) => {
-        parser.limit = boundary
-        parser.skip_whitespace()
-        if parser.at_shape() {
-          // No pattern can refer to it. Damaged, it gives `.level` nothing.
-          if (Some(parser.read_shape()) catch { _ => None }) is Some(shape) {
-            parser.shapes[name] = shape
-          }
-          rec.scope_opaque = rec.scope_opaque || hides_declaration
-          guard boundary < input.length() else { break }
-          parser.pos = boundary + 1
-          continue
-        }
         // A complete declaration name remains itself while its body is invalid.
         // Without a certain terminator it cannot be a preceding visible target.
         definitions.push({
@@ -393,6 +381,7 @@ fn recognize_mini_source(
             input.length() + 1
           },
         })
+        parser.limit = boundary
         try parser.parse_syntax_expr() catch {
           _ => ()
         } noraise {

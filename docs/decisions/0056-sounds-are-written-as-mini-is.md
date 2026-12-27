@@ -11,7 +11,7 @@
 ## Context
 
 A score could define instruments, but it was joined to them by the name alone. It
-could not say how open a filter is or what shape the level of one note has. The two
+could not say how open a filter is or how long the fall of one note takes. The two
 notations also said the same things in two ways: `400ms` and `0.4`,
 `lowpass(saw(note.pitch), 2000hz)` and `.lpf(2000)`, `adsr(...)` and `.attack(...)`.
 A calculation was a `process` or an `instrument`, though a bell can be both.
@@ -29,14 +29,12 @@ A calculation was a `process` or an `instrument`, though a bell can be both.
    method of Mini with its name, so a new method breaks no text. A pattern on which a
    name would say both is refused.
 4. **A shape is a value**, `attack(0.01).decay(0.2)`. It replaces `adsr`, whose four
-   numbers did not say what they are. A sound uses it in calculations, and a score
-   gives it to `level`, by its name also from a pattern.
-5. **`level` is where the two meet.** The score changes a part of its shape
-   (`.release(2)`) or gives another one (`.level(...)`). Where no sound has such a
-   level, both are refused. They did nothing and did not say so. A note keeps the
-   shape that it starts with, as a shape that changes on the way is none of the two.
-   A number, from 0 to 1, is a shape that stays there. A signal is no shape. It moves
-   the level on top of one.
+   numbers did not say what they are. A sound uses it in calculations.
+5. **`envelope` is the shape that a score can change, one part at a time.** The parts
+   are methods, `.decay("0.1 0.6")`, and take what `.gain(...)` takes. What the score
+   does not write stays as in the sound. A fall ends at the sustain, and at 0 where
+   neither has one. A note keeps the parts that it starts with. Where no sound has
+   such an envelope, they are refused. They did nothing and did not say so.
 6. **A sound that nothing ends stops with its note**, in 5 ms. It was refused.
 
 ## Alternatives considered
@@ -46,18 +44,20 @@ A calculation was a `process` or an `instrument`, though a bell can be both.
 - **Units, and names in the brackets**: `decay(400ms)`, `q: 7`. They say more by themselves,
   but Mini has neither, and an author writes both in one text.
 - **Shapes as steps in quotes**, `"0>1@10ms 1>0.5"`. Short, and hard to read.
+- **Give a sound a whole shape**, `.level("short long")` with `let short = decay(0.1);`.
+  One word changes everything, but a reader has to look for what it means, a name in
+  quotes looks like a word of the language, and `.level(0.5)` looks like `.gain(0.5)`.
 - **Leave `.param("open", 400)` as the only way.** It is still there for a name that a method of Mini has.
 
 ## Consequences
 
 - Texts with `instrument` have to be rewritten. The notation was not in a release.
-- The catalog says what a score can do to the level of a sound (`Shaping`), and
-  the standard one declares `level` for eight built-in sounds. A bank with other
-  patches for them plays only scores that were read with its own catalog. A patch of
-  a host takes a shape if it binds all five parts and has a `level` that a note
-  follows, that can be 0 to 1 and that is 1 by itself.
+- The catalog says what a score can do to the envelope of a sound (`Shaping`). A patch
+  of a host takes all of it if it binds the five parts, `Hold` to that of a `Shape`.
+- `Adsr` has no hold, so on samples and the ten older instruments `.hold` still takes
+  the place of the decay and the sustain.
 - `adsr` falls in a straight line and `decay` as a struck thing does, so `brass`,
   `flute`, `lead` and `shaker` sound a little different.
-- A pattern of `.level` cannot name a signal, and only `level` takes a shape from
-  the score.
+- To give each note another envelope, a score writes a pattern for each part that
+  differs.
 - A calculation with its own memory still cannot be written.

@@ -140,6 +140,12 @@ fn PatternScheduler::dispatch(
       row.ratio = 1.0
     }
     row.retime(self.clock)
+    // Without a level of its own to stay at, what falls goes on to 0.
+    if !row.value(Decay).is_absent() &&
+      row.value(Sustain).is_absent() &&
+      pool.default_value(Sustain) is Some(1.0) {
+      row.values[control_index(Sustain)] = @control.ControlValue(0.0)
+    }
     // What is struck would sound in full, though the note has no length.
     if takes_shape && row.deadline <= at {
       @read.retire(row.binding)

@@ -74,7 +74,6 @@ pub fn Catalog::find(Self, StringView) -> Sound?
 pub fn Catalog::has_control(Self, StringView, of_text~ : Bool) -> Bool
 pub fn Catalog::instrument(Self, Sound) -> Instrument?
 pub fn Catalog::instruments(Self) -> ReadOnlyArray[Instrument]
-pub fn Catalog::is_played_by(Self, Self) -> Bool
 pub fn Catalog::missing_input(Self, StringView) -> String?
 pub fn Catalog::names(Self, Sound) -> Bool
 pub fn Catalog::sample(Self, Sound) -> Sample?

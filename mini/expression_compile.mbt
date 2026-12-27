@@ -15,8 +15,6 @@ priv struct ResolvedMiniExpr {
   visits : Int32
   /// The sounds written in it, for `.param`.
   sounds : ReadOnlyArray[@sound.Sound]
-  /// Whether a `.level` in it gives a sound another shape, or moves its level.
-  has_level : Bool
   /// The parts of an envelope that last too long for a shape.
   too_long : Map[@control.Control, TooLong]
 }
@@ -283,17 +281,14 @@ fn Parser::append_expression(
   self : Parser,
   span : MiniSpan,
   node : ResolvedMiniExprNode,
-  sets_level~ : Bool = false,
   too_long? : Map[@control.Control, TooLong],
 ) -> ExprId {
   let visits = self.expanded_visits(node)
   let id = ExprId(self.expressions.length())
   let sounds = self.written_sounds(node)
-  let mut has_level = sets_level
   let all_too_long : Map[@control.Control, TooLong] = Map([])
   node.each_child(child => {
     let child = self.expressions[child.0]
-    has_level = has_level || child.has_level
     for part, found in child.too_long {
       if !(all_too_long.get(part) is Some(Heard(_))) {
         all_too_long[part] = found
@@ -301,19 +296,19 @@ fn Parser::append_expression(
     }
   })
   let too_long = too_long.unwrap_or(all_too_long)
-  self.expressions.push({ span, node, visits, sounds, has_level, too_long, })
+  self.expressions.push({ span, node, visits, sounds, too_long, })
   id
 }
 
 ///|
 /// What is too long in `child` once `part` is `value`, as a method at `method_at`
-/// writes it. A `level` has no such time, only parts that never end.
+/// writes it.
 fn Parser::too_long_after(
   self : Parser,
   child : ExprId,
   part : @control.Control,
   value : ControlValue,
-  method_at? : Int32,
+  method_at : Int32,
 ) -> Map[@control.Control, TooLong] {
   let { sounds, too_long, .. } = self.expressions[child.0]
   let (greatest, coverage) = value.extent()
@@ -321,8 +316,7 @@ fn Parser::too_long_after(
   if coverage is Continuous {
     too_long.remove(part)
   }
-  if method_at is Some(method_at) &&
-    part is (Attack | Hold | Release) &&
+  if part is (Attack | Hold | Decay | Release) &&
     greatest > @control.MAX_SHAPE_SECONDS {
     if sounds.any(sound => self.catalog.shaping(sound) is Whole) {
       too_long[part] = Heard(
@@ -353,7 +347,7 @@ fn Parser::too_long_on(
       shaped = Heard(
         Mistake(
           span.start,
-          "'\{sound.name()}' takes an attack, a hold and a release of at most \{@control.MAX_SHAPE_SECONDS} seconds",
+          "'\{sound.name()}' takes an attack, a hold, a decay and a release of at most \{@control.MAX_SHAPE_SECONDS} seconds",
         ),
       )
     }
@@ -553,6 +547,27 @@ fn Parser::validate_transpose(
 }
 
 ///|
+/// The parts of an envelope are for sounds that have one that a score can change.
+fn Parser::check_envelope_part(
+  self : Parser,
+  child : ExprId,
+  part : @control.Control,
+  method_at : Int32,
+) -> Unit raise SourceProblem {
+  let sounds = self.expressions[child.0].sounds
+  guard part is (Attack | Hold | Decay | Sustain | Release) &&
+    !sounds.is_empty() &&
+    sounds.all(sound => self.catalog.shaping(sound) is Fixed) else {
+    return
+  }
+  let names = or_list(sounds.iter().map(sound => "'\{sound.name()}'").collect())
+  raise Mistake(
+    method_at,
+    ".\{part}(...) changes nothing here: a score cannot change the envelope of \{names}",
+  )
+}
+
+///|
 fn Parser::resolve_transform(
   self : Parser,
   span : MiniSpan,
@@ -575,16 +590,14 @@ fn Parser::resolve_transform(
     Degrade(p) => Degrade(p)
     Control(key, argument) => {
       let method_at = argument.method_at
-      self.check_level_part(child, key, method_at)
+      self.check_envelope_part(child, key, method_at)
       let value = argument.read(key, self.warnings)
       return self.append_expression(
         span,
         Apply(child, Control(Common(key), value)),
-        too_long=self.too_long_after(child, key, value, method_at~),
+        too_long=self.too_long_after(child, key, value, method_at),
       )
     }
-    Level(method_at, argument) =>
-      return self.resolve_level(span, child, method_at, argument)
     InputOr(name, name_at, input, other) => {
       let sounds = self.expressions[child.0].sounds
       let own = sounds.iter().filter(sound => self.names_input(sound, name))
@@ -770,12 +783,6 @@ fn Parser::resolve_value(
       )
     Instruments(child, quoted) => {
       let child = self.resolve(child)
-      guard !self.expressions[child.0].has_level else {
-        raise Mistake(
-          quoted.at,
-          ".level(...) belongs to the sound before it; choose the sound first, as in .s(\"\{quoted.text}\").level(...)",
-        )
-      }
       let chosen = quoted.parse(sounds_of(self.catalog))
       return Compiled(
         self.append_expression(
@@ -803,8 +810,8 @@ fn Parser::resolve_value(
         Err(_) =>
           raise Mistake(
             expr.span.start,
-            if self.shapes.contains(name) {
-              "'\{name}' is a shape and does not sound; give it to a pattern with .level(\{name})"
+            if (parse_vocab(name) : Method?) is Some(_) {
+              "'\{name}' is a method; write it after a pattern, as in s(\"bd\").\{name}(...)"
             } else {
               "undefined pattern '\{name}'; define it before use"
             },

@@ -27,8 +27,6 @@ priv struct Parser {
   catalog : @sound.Catalog
   mut pos : Int32
   bindings : Map[String, MiniDefinition[AuthoringValue]]
-  /// Named with `let` too, for `.level`.
-  shapes : Map[String, LevelShape]
   planner : ScorePlanner
   expressions : Array[ResolvedMiniExpr]
   /// The code of each chord progression, with its voicing methods.
@@ -51,7 +49,6 @@ fn Parser::Parser(
     catalog,
     pos: 0,
     bindings: Map([]),
-    shapes: Map([]),
     planner: { plans: 0, evaluations: 0, },
     expressions: [],
     harmonies: Map([]),
@@ -475,7 +472,7 @@ fn Parser::read_binding_name(self : Parser) -> String? raise SourceProblem {
   if is_reserved_name(name) {
     raise Mistake(name_start, "reserved pattern name '\{name}'")
   }
-  if self.bindings.contains(name) || self.shapes.contains(name) {
+  if self.bindings.contains(name) {
     raise Mistake(name_start, "duplicate pattern '\{name}'")
   }
   self.skip_whitespace()
@@ -493,13 +490,6 @@ fn Parser::parse_bindings(self : Parser) -> Unit raise SourceProblem {
     self.skip_whitespace()
     guard self.read_binding_name() is Some(name) else { break }
     self.skip_whitespace()
-    if self.at_shape() {
-      let shape = self.read_shape()
-      self.skip_whitespace()
-      self.expect_char(';')
-      self.shapes[name] = shape
-      continue
-    }
     // Resolve before checking the terminator to preserve diagnostic precedence.
     let expr = self.parse_syntax_expr()
     let body = self.resolve_value(expr)

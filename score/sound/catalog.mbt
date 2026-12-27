@@ -79,13 +79,15 @@ pub struct Instrument {
 }
 
 ///|
-/// What a score can do to the level of a sound within a note.
+/// What a score can do to the envelope of a sound, how its level moves within a note.
 #derive(Eq, Debug)
 pub(all) enum Shaping {
+  /// Nothing.
   Fixed
-  /// Change its attack, hold and release.
+  /// Change its attack, decay, sustain and release. A hold takes the place of its
+  /// decay and sustain.
   Parts
-  /// Also give it another shape, with `.level`.
+  /// Change them and its hold, each by itself. A note keeps those it starts with.
   Whole
 }
 
@@ -391,44 +393,22 @@ pub fn Catalog::with_controls(
 
 ///|
 /// Whether every score read with `base` plays the same here: each slot has the
-/// same sound with the same controls or waveform, and takes a shape where it did.
-/// Compared at admission, never during rendering.
+/// same sound with the same controls or waveform. Compared at admission, never
+/// during rendering.
 pub fn Catalog::extends_layout(self : Catalog, base : Catalog) -> Bool {
-  self.has_samples_of(base) && self.plays_instruments_of(base)
-}
-
-///|
-/// Whether a bank with the catalog `bank` plays every score read with this one,
-/// which can have more samples, as a host adds them later.
-#internal(sound_bank)
-pub fn Catalog::is_played_by(self : Catalog, bank : Catalog) -> Bool {
-  self.has_samples_of(bank) &&
-  self.instruments.length() == bank.instruments.length() &&
-  bank.plays_instruments_of(self)
-}
-
-///|
-fn Catalog::has_samples_of(self : Catalog, base : Catalog) -> Bool {
-  guard self.samples.length() >= base.samples.length() else { return false }
+  guard self.samples.length() >= base.samples.length() &&
+    self.instruments.length() >= base.instruments.length() else {
+    return false
+  }
   for i, sample in base.samples {
     let own = self.samples[i]
     guard own.sound == sample.sound && own.waveform == sample.waveform else {
       return false
     }
   }
-  true
-}
-
-///|
-fn Catalog::plays_instruments_of(self : Catalog, base : Catalog) -> Bool {
-  guard self.instruments.length() >= base.instruments.length() else {
-    return false
-  }
-  for i, instrument in base.instruments {
-    let own = self.instruments[i]
-    guard own.sound == instrument.sound &&
-      own.controls == instrument.controls &&
-      (own.shaping is Whole || !(instrument.shaping is Whole)) else {
+  for i in 0..<base.instruments.length() {
+    let (own, instrument) = (self.instruments[i], base.instruments[i])
+    guard own.sound == instrument.sound && own.controls == instrument.controls else {
       return false
     }
   }
@@ -436,7 +416,7 @@ fn Catalog::plays_instruments_of(self : Catalog, base : Catalog) -> Bool {
 }
 
 ///|
-/// What a score can do to the level of `sound`.
+/// What a score can do to the envelope of `sound`.
 pub fn Catalog::shaping(self : Catalog, sound : Sound) -> Shaping {
   match self.instrument(sound) {
     Some(instrument) => instrument.shaping

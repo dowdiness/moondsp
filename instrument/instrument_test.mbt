@@ -570,34 +570,126 @@ test "sounds can be read without a score" {
 }
 
 ///|
-test "attack, hold and release of a score change the level of a sound" {
-  let sound = level => {
-    "sound it(pitch, level = \{level}) { output 0.3 * saw(pitch) * level; } "
-  }
-  let play = (level, more) => {
-    render(sound(level) + "bpm(240); note(\"c3 ~\").s(\"it\")\{more}")
-  }
-  let changed = [
-    (".attack(0.05)", "attack(0.05).release(0.1)"),
-    (".release(0.3)", "attack(0.01).release(0.3)"),
-    (
-      ".attack(0.0625).hold(0.125).release(0.3)", "attack(0.0625).hold(0.125).release(0.3)",
-    ),
+/// `it` with this envelope, or none.
+fn with_envelope(envelope : String) -> String {
+  "sound it(pitch, envelope = \{envelope}) { output 0.3 * saw(pitch) * envelope; } bpm(240); "
+}
+
+///|
+/// The parts of an envelope, by their places in `attack(…).hold(…)…`.
+let parts : ReadOnlyArray[String] = [
+  "attack", "hold", "decay", "sustain", "release",
+]
+
+///|
+/// The envelope with these parts, of which some are missing.
+fn envelope_of(values : ReadOnlyArray[String?]) -> String {
+  [
+    for i, value in values if value is Some(value) => "\{parts[i]}(\{value})"
+  ].join(".")
+}
+
+///|
+test "a score changes the parts that it writes, and the sound keeps the others" {
+  // Each part is missing, or has one of two values.
+  let values = [
+    ["0.02", "0.0625"],
+    ["0.05", "0.125"],
+    ["0.1", "0.04"],
+    ["0.5", "0.25"],
+    ["0.1", "0.3"],
   ]
-  for each in changed {
-    let (more, level) = each
-    let got = play("attack(0.01).release(0.1)", more)
-    assert_eq(got, play(level, ""), msg=more)
-    assert_true(got != play("attack(0.01).release(0.1)", ""), msg=more)
+  let mut state = 7
+  let next = n => {
+    state = (state * 1103515245 + 12345) & 0x7fffffff
+    (state >> 8) % n
   }
+  let some = () => {
+    ReadOnlyArray::makei(5, i => {
+      if next(2) == 0 {
+        None
+      } else {
+        Some(values[i][next(2)])
+      }
+    })
+  }
+  let mut tried = 0
+  while tried < 60 {
+    let own = some()
+    let written = some()
+    guard own.any(part => part is Some(_)) &&
+      written.any(part => part is Some(_)) else {
+      continue
+    }
+    tried += 1
+    let both = ReadOnlyArray::makei(5, i => {
+      if written[i] is Some(_) {
+        written[i]
+      } else {
+        own[i]
+      }
+    })
+    for each in ["", ".gate(0.3)", ".gate(0)", ".every(2, rev())"] {
+      let phrase = "note(\"c3 [e3,g3] ~ c4*2\").s(\"it\")"
+      let methods = ".\{envelope_of(written)}"
+      let expected = render(with_envelope(envelope_of(both)) + phrase + each)
+      let play = score => render(with_envelope(envelope_of(own)) + score)
+      let msg = "\{envelope_of(own)} | \{methods}\{each}"
+      assert_eq(play(phrase + methods + each), expected, msg~)
+      // The order of the methods, and their place, make no difference.
+      let parts_in_front = "note(\"c3 [e3,g3] ~ c4*2\")\{methods}.s(\"it\")\{each}"
+      assert_eq(play(parts_in_front), expected, msg~)
+    }
+  }
+}
+
+///|
+test "each note can have a part of its own" {
+  let one = "decay(0.05).release(0.1)"
+  let play = (envelope, score) => render(with_envelope(envelope) + score)
   assert_eq(
-    play("attack(0.01).hold(0.05).release(0.1)", ".hold(0.2)"),
-    play("attack(0.01).hold(0.2).release(0.1)", ""),
+    play(
+      one, "note(\"c3 e3\").s(\"it\").attack(\"0.002 0.05\").decay(\"0.1 0.3\")",
+    ),
+    render(
+      with_envelope("attack(0.002).decay(0.1).release(0.1)") +
+      "note(\"c3 ~\").s(\"it\") + note(\"~ e3\").s(\"it\").attack(0.05).decay(0.3)",
+    ),
+  )
+  // A gap leaves what the sound has.
+  assert_eq(
+    play(one, "note(\"c3 e3\").s(\"it\").decay(\"~ 0.3\")"),
+    play(one, "note(\"c3 ~\").s(\"it\") + note(\"~ e3\").s(\"it\").decay(0.3)"),
   )
   assert_eq(
-    play("attack(0.01).decay(0.1).sustain(0.5).release(0.1)", ".attack(0.1)"),
-    play("attack(0.1).decay(0.1).sustain(0.5).release(0.1)", ""),
+    play(one, "note(\"c3*4\").s(\"it\").decay(\"0.3(0,8)\")"),
+    play(one, "note(\"c3*4\").s(\"it\")"),
   )
+  assert_eq(
+    play(one, "note(\"c3*4\").s(\"it\").every(1, decay(0.3))"),
+    play(one, "note(\"c3*4\").s(\"it\").decay(0.3)"),
+  )
+}
+
+///|
+test "a fall goes on to 0 unless the sound or the score says where it ends" {
+  // The last tenth of a note that lasts for a second.
+  let ends_at = (sound, more) => {
+    let heard = render("bpm(240); note(\"c4\").s(\"\{sound}\")\{more}")
+    power(heard[heard.length() * 8 / 10:heard.length() * 9 / 10].to_owned())
+  }
+  for sound in ["organ", "strings", "sub", "acid"] {
+    assert_true(ends_at(sound, "") > 1.0e-3, msg=sound)
+    assert_true(ends_at(sound, ".decay(0.1)") < 1.0e-8, msg=sound)
+    for more in [".decay(0.1).sustain(0.5)", ".sustain(0.5).decay(0.1)"] {
+      assert_true(ends_at(sound, more) > 1.0e-4, msg="\{sound}\{more}")
+    }
+  }
+  // These have a sustain of their own.
+  for sound in ["brass", "lead", "bass", "pad"] {
+    assert_true(ends_at(sound, ".decay(0.1)") > 1.0e-4, msg=sound)
+    assert_true(ends_at(sound, ".decay(0.1).sustain(0)") < 1.0e-8, msg=sound)
+  }
 }
 
 ///|
@@ -638,75 +730,6 @@ test "an input of a sound is a method of the score" {
 }
 
 ///|
-test "a score gives a sound another level" {
-  let first = "attack(0.01).hold(0.05).release(0.1)"
-  let sound = level => {
-    "sound it(pitch, level = \{level}) { output 0.3 * saw(pitch) * level; } "
-  }
-  let play = (level, score) => render(sound(level) + "bpm(240); " + score)
-  let one = "note(\"c3 ~\").s(\"it\")"
-  // Nothing is left of the shape that it had, also of a part that is not written.
-  let shapes = [
-    "attack(0.0625).release(0.3)", "release(0.3)", "attack(0.02).decay(0.1)", "decay(0.2).sustain(0.5).release(0.1)",
-    "sustain(0.25)", "hold(0.125).decay(0.2)",
-  ]
-  for shape in shapes {
-    let expected = play(shape, one)
-    assert_true(expected != play(first, one), msg=shape)
-    assert_eq(play(first, "\{one}.level(\{shape})"), expected, msg=shape)
-    assert_eq(
-      play(first, "let own = \{shape}; \{one}.level(own)"),
-      expected,
-      msg=shape,
-    )
-    assert_eq(
-      play(first, "let own = \{shape}; \{one}.level(\"own\")"),
-      expected,
-      msg=shape,
-    )
-    assert_eq(
-      play(first, "\{one}.every(1, level(\{shape}))"),
-      expected,
-      msg=shape,
-    )
-  }
-  // One for each note, and a number for a level that stays.
-  let two = "note(\"c3 e3\").s(\"it\")"
-  assert_eq(
-    play(
-      first,
-      "let short = decay(0.05); let long = release(0.2); \{two}.level(\"short long\")",
-    ),
-    play(
-      first, "note(\"c3 ~\").s(\"it\").level(decay(0.05)) + note(\"~ e3\").s(\"it\").level(release(0.2))",
-    ),
-  )
-  assert_eq(
-    play(first, "let short = decay(0.05); \{two}.level(\"short 0.5\")"),
-    play(
-      first, "note(\"c3 ~\").s(\"it\").level(decay(0.05)) + note(\"~ e3\").s(\"it\").level(0.5)",
-    ),
-  )
-  let loud = play(first, "\{one}.level(1)")
-  let half = play(first, "\{one}.level(0.5)")
-  assert_true((power(half) / power(loud) - 0.25).abs() < 0.001)
-  assert_eq(play(first, "\{one}.level(\"1 1\")"), loud)
-  assert_true(play(first, "\{one}.level(tri.range(0, 1))") != loud)
-  // The methods of the score go on changing what `.level` gave.
-  assert_eq(
-    play(first, "\{one}.level(release(0.3)).attack(0.0625)"),
-    play("attack(0.0625).release(0.3)", one),
-  )
-  // The built-in sounds are written the same way.
-  let organ = "bpm(240); note(\"c3 ~\").s(\"organ\")"
-  assert_eq(
-    render("\{organ}.level(attack(0.005).release(0.05))"),
-    render(organ),
-  )
-  assert_true(render("\{organ}.level(decay(0.05))") != render(organ))
-}
-
-///|
 test "a score that plays a part of other sounds hears why it cannot" {
   let texts = [
     "sound deep(pitch, open) { output saw(pitch).lpf(open); } s(\"deep\")", "sound soft(signal) { output signal.lpf(900); } s(\"soft\")",
@@ -735,14 +758,14 @@ test "what an input is by itself can use the inputs before it" {
   }
   inspect(
     [
-      "sound it(pitch, t = 0.2, level = decay(t)) { output sine(pitch) * level; }",
+      "sound it(pitch, t = 0.2, envelope = decay(t)) { output sine(pitch) * envelope; }",
       "sound it(pitch, env = decay(env)) { output sine(pitch) * env; }", "sound it(pitch, env = decay(t), t = 1) { output sine(pitch) * env; }",
       "sound it(pitch, s = 1) { output sine(pitch); }",
     ]
     .map(mistake)
     .join("\n"),
     content=(
-      #|the shape of 'level' is made of numbers, as the score can replace it; to use an input, write the shape in the output | t)) { output
+      #|'envelope' is made of numbers, as the score can change them; to use an input, write the shape in the output | t)) { output
       #|there is no value 'env' above this line | env)) { outp
       #|there is no value 't' above this line | t), t = 1) {
       #|'s' chooses the sound of a note in a score; choose another name | s = 1) { out
@@ -792,94 +815,34 @@ test "numbers are written as in Mini" {
 }
 
 ///|
-test "a named shape does not hide what comes after it" {
-  let first = "let a = decay(0.1); s(\"organ\").level(a)"
+test "a note keeps the envelope that it starts with" {
+  // The second value comes over a rest, while the first note still sounds.
   for
-    more in [
-      " + s(\"bd\")", ".gain(sine)", ".every(2, gain(\"0.5 1\")) + note(\"c3\")",
+    each in [
+      ("decay", "1", "0.02"),
+      ("release", "0.5", "0.01"),
+      ("attack", "0.2", "0"),
+      ("sustain", "0.2", "1"),
+      ("sustain", "0", "1"),
+      ("hold", "0.3", "0.01"),
     ] {
-    assert_eq(
-      render(first + more),
-      render(first.replace(old="level(a)", new="level(decay(0.1))") + more),
-      msg=more,
-    )
-  }
-}
-
-///|
-test "a shape is chosen when its note starts, and stays" {
-  let sound = level => {
-    "sound it(pitch, level = \{level}) { output 0.3 * saw(pitch) * level; } bpm(480); "
-  }
-  // The second name comes over a rest, while the first note still sounds.
-  for
-    pair in [
-      ("decay(1)", "release(0.05)"),
-      ("release(0.5)", "release(0.01)"),
-      ("attack(0.2).release(0.4)", "sustain(0.1)"),
-      // A number in quotes is a shape too.
-      ("decay(1)", "0"),
-      ("0", "1"),
-      ("0.5", "release(0.3)"),
-    ] {
-    let shape = (text : String) => {
-      if text.length() < 4 {
-        "sustain(\{text})"
-      } else {
-        text
-      }
-    }
-    let (a, b) = pair
-    let word = (name, text : String) => {
-      if text.length() < 4 {
-        text
-      } else {
-        name
-      }
+    let (part, first, second) = each
+    let score = value => {
+      with_envelope("release(0.1)").replace(old="240", new="480") +
+      "note(\"c3 ~\").s(\"it\").\{part}(\{value})"
     }
     assert_eq(
-      render(
-        sound("release(0.1)") +
-        "let a = \{shape(a)}; let b = \{shape(b)}; note(\"c3 ~\").s(\"it\").level(\"\{word("a", a)} \{word("b", b)}\")",
-      ),
-      render(sound(shape(a)) + "note(\"c3 ~\").s(\"it\")"),
-      msg=a,
+      render(score("\"\{first} \{second}\"")),
+      render(score(first)),
+      msg=part,
     )
-  }
-}
-
-///|
-test "a level from the score is as one of the sound, also where notes are cut or changed" {
-  let sound = level => {
-    "sound it(pitch, level = \{level}) { output 0.3 * saw(pitch) * level; } bpm(240); "
-  }
-  let shapes = [
-    "decay(0.4)", "release(0.2)", "attack(0.02).release(0.1)", "sustain(0.5).release(0.1)",
-    "hold(0.05).release(0.1)", "attack(0.01).hold(0.02).decay(0.1)",
-  ]
-  let more = [
-    ".gate(0)", ".gate(0.3)", ".every(2, rev())", ".every(1, rev())", ".off(1/8, transpose(7))",
-    ".jux(fast(2))", ".attack(0.03)", ".release(0.05)", ".hold(0.04)", ".superimpose(late(0.1))",
-  ]
-  for shape in shapes {
-    for each in more {
-      let phrase = "note(\"c3 [e3,g3] ~ c4*2\").s(\"it\")"
-      assert_eq(
-        render(sound("release(1)") + "\{phrase}.level(\{shape})\{each}"),
-        render(sound(shape) + phrase + each),
-        msg="\{shape} \{each}",
-      )
-    }
   }
 }
 
 ///|
 test "a note without a length lasts as long as its hold" {
-  let sound = level => {
-    "sound it(pitch, level = \{level}) { output 0.3 * saw(pitch) * level; } bpm(240); "
-  }
-  let play = (level, more) => {
-    render(sound(level) + "note(\"c3 ~\").s(\"it\")\{more}")
+  let play = (envelope, more) => {
+    render(with_envelope(envelope) + "note(\"c3 ~\").s(\"it\")\{more}")
   }
   let is_silent = samples => power(samples) == 0.0
   for
@@ -887,44 +850,26 @@ test "a note without a length lasts as long as its hold" {
       "decay(0.4)", "release(0.2)", "sustain(0.5)", "attack(0.1).decay(0.1).sustain(0.5).release(0.1)",
     ] {
     assert_true(is_silent(play(shape, ".gate(0)")), msg=shape)
-    assert_true(
-      is_silent(play("release(1)", ".level(\{shape}).gate(0)")),
-      msg=shape,
-    )
-    assert_true(
-      is_silent(play("release(1)", ".hold(0.1).level(\{shape}).gate(0)")),
-      msg=shape,
-    )
-    // Written on the score, in the shape or in the sound, a hold is one hold.
+    // Written on the score or in the sound, a hold is one hold.
     let held = play("hold(0.05).\{shape}", ".gate(0)")
     assert_false(is_silent(held), msg=shape)
     assert_eq(play(shape, ".hold(0.05).gate(0)"), held, msg=shape)
     assert_eq(play(shape, ".gate(0).hold(0.05)"), held, msg=shape)
-    assert_eq(
-      play("release(1)", ".level(\{shape}).hold(0.05).gate(0)"),
-      held,
-      msg=shape,
-    )
-    assert_eq(
-      play("release(1)", ".level(hold(0.05).\{shape}).gate(0)"),
-      held,
-      msg=shape,
-    )
   }
   // Without a fall, the length of the step makes no difference.
-  for sound in ["organ", "epiano", "brass", "flute"] {
-    let score = "bpm(240); note(\"c3 ~\").s(\"\{sound}\").level(attack(0.01).release(0.1)).hold(0.05)"
+  for sound in ["organ", "epiano", "strings", "sub"] {
+    let score = "bpm(240); note(\"c3 ~\").s(\"\{sound}\").attack(0.01).release(0.1).hold(0.05)"
     assert_eq(render(score + ".gate(0)"), render(score), msg=sound)
   }
 }
 
 ///|
-test "without a fall, a shape rises to its sustain" {
-  let play = more => render("bpm(240); note(\"c3 ~\").s(\"organ\")\{more}")
-  let half = play(".level(attack(0.1).sustain(0.5))")
-  assert_eq(play(".level(0.5).attack(0.1)"), half)
-  assert_eq(play(".level(\"0.5\").attack(0.1)"), half)
-  let whole = play(".level(attack(0.1))")
+test "without a fall, a note rises to its sustain" {
+  let play = more => {
+    render("bpm(240); note(\"c3 ~\").s(\"organ\").attack(0.1)\{more}")
+  }
+  let half = play(".sustain(0.5)")
+  let whole = play("")
   for i, y in half {
     assert_true((y + y - whole[i]).abs() < 1.0e-4)
   }
@@ -975,15 +920,6 @@ test "a name that says two things on one pattern is refused" {
 }
 
 ///|
-test "a gap in the pattern of a level leaves the note as it is" {
-  let score = more => "let a = decay(0.04); bpm(240); s(\"organ*4\")\{more}"
-  assert_eq(render(score(".level(\"a(0,8)\")")), render(score("")))
-  let some = render(score(".level(\"a(1,4)\")"))
-  assert_true(some != render(score("")) && some != render(score(".level(a)")))
-  assert_eq(render(score(".level(\"a(4,4)\")")), render(score(".level(a)")))
-}
-
-///|
 test "a method of Mini stays what it is on the other sounds" {
   let own = "sound it(pitch, room = 0, slow = 1) { output (0.1 + room) * sine(pitch) * decay(0.2 * 1) + 0 * slow; } bpm(240); "
   for
@@ -1000,21 +936,20 @@ test "a method of Mini stays what it is on the other sounds" {
 }
 
 ///|
-test "a level that a sound cannot take is refused" {
-  let sounds = "sound it(pitch, level = release(0.1)) { output sine(pitch) * level; } " +
-    "sound flat(pitch, level = 0.5) { output sine(pitch) * level; } " +
+test "a part of an envelope that a sound cannot take is refused" {
+  let sounds = "sound it(pitch, envelope = release(0.1)) { output sine(pitch) * envelope; } " +
+    "sound flat(pitch, envelope = 0.5) { output sine(pitch) * envelope; } " +
     "sound hit(pitch) { output sine(pitch) * decay(0.2); } "
-  assert_eq(refusal(sounds + "s(\"flat\").level(\"0.2 1\")"), "accepted")
+  // Without a shape, it is an input as any other.
+  assert_eq(refusal(sounds + "s(\"flat\").envelope(\"0.2 1\")"), "accepted")
+  // Where one of the sounds takes it, the others stay as they are.
+  assert_eq(refusal(sounds + "s(\"it hit\").decay(0.1)"), "accepted")
   let refused = [
-    "s(\"flat\").level(decay(0.1))", "s(\"hit\").level(0.5)", "s(\"bd\").level(0.5)",
-    "s(\"it bd\").level(decay(0.1))", "s(\"it bd\").level(0.5)", "s(\"hit\").release(0.1)",
-    "s(\"hit marimba\").attack(0.1)", "s(\"it\").level(decay(0.1).decay(0.2))", "s(\"it\").level(decay(-1))",
-    "s(\"it\").level(decay(0.1).lpf(200))", "s(\"it\").level(\"short\")", "s(\"it\").level(\"decay\")",
-    "s(\"it\").level(\"tri\")", "let short = decay(0.1); short", "let short = decay(0.1); let short = s(\"it\"); short",
-    "let short = decay(0.1); s(\"it\").open(short)", "s(\"it\").level(0.5).s(\"triangle\")",
-    "s(\"it\").level(\"0.5 1.5\")", "s(\"it\").level(attack(86400))", "s(\"it\").level(2)",
-    "s(\"it\").level(tri.range(0, 2))", "s(\"it\").attack(3601)", "s(\"it\").hold(\"0.1 3601\")",
-    "s(\"it bd\").release(sine.range(0, 3601))",
+    "s(\"flat\").decay(0.1)", "s(\"hit\").release(0.1)", "s(\"hit marimba\").attack(0.1)",
+    "s(\"bell\").sustain(0.1)", "s(\"it\").envelope(0.5)", "s(\"it\").decay(-1)",
+    "s(\"it\").sustain(2)", "s(\"it\").sustain(\"0.5 1.5\")", "s(\"it\").attack(3601)",
+    "s(\"it\").hold(\"0.1 3601\")", "s(\"it\").decay(3601)", "s(\"it bd\").release(sine.range(0, 3601))",
+    "let short = decay(0.1); s(\"it\")",
   ]
   let start = sounds.length()
   let lines = refused.map(score => {
@@ -1023,31 +958,20 @@ test "a level that a sound cannot take is refused" {
   inspect(
     lines.join("\n") + "\n\{start}",
     content=(
-      #|197: the input 'level' of 'flat' is a number and takes no shape
-      #|196: no control named 'level' on 'hit'
-      #|195: no control named 'level' on 'bd'
-      #|198: 'bd' has no level that a score can shape; give .level(...) only to sounds that have one
-      #|198: 'bd' has no level that a score can shape; give .level(...) only to sounds that have one
-      #|196: .release(...) changes nothing here: there is no level to shape in 'hit'
-      #|204: .attack(...) changes nothing here: there is no level to shape in 'hit' or 'marimba'
-      #|212: 'decay' is given twice
-      #|201: decay() in a shape expects seconds between 0 and 3600
-      #|212: a shape is made of attack, hold, decay, sustain and release, got 'lpf'
-      #|202: there is no shape 'short'; name one with let short = attack(0.1);
-      #|202: a shape in a pattern needs a name: let short = decay(0.1);
-      #|202: a step cannot be a signal; write .level(tri) without quotes
-      #|211: 'short' is a shape and does not sound; give it to a pattern with .level(short)
-      #|215: duplicate pattern 'short'
-      #|219: unknown method 'open'
-      #|209: .level(...) belongs to the sound before it; choose the sound first, as in .s("triangle").level(...)
-      #|206: .level(...) expects a level between 0 and 1, or a shape
-      #|201: attack() in a shape expects seconds between 0 and 3600
-      #|195: .level(...) expects a level between 0 and 1, or a shape
-      #|195: .level(...) expects a level between 0 and 1, or a shape
-      #|195: attack() expects seconds between 0 and 3600
-      #|195: hold() expects seconds between 0 and 3600
-      #|198: release() expects seconds between 0 and 3600
-      #|187
+      #|209: .decay(...) changes nothing here: a score cannot change the envelope of 'flat'
+      #|208: .release(...) changes nothing here: a score cannot change the envelope of 'hit'
+      #|216: .attack(...) changes nothing here: a score cannot change the envelope of 'hit' or 'marimba'
+      #|209: .sustain(...) changes nothing here: a score cannot change the envelope of 'bell'
+      #|207: no control named 'envelope' on 'it'
+      #|207: decay() expects seconds between 0 and 86400
+      #|207: sustain() expects a level between 0 and 1
+      #|207: sustain() expects a level between 0 and 1
+      #|207: attack() expects seconds between 0 and 3600
+      #|207: hold() expects seconds between 0 and 3600
+      #|207: decay() expects seconds between 0 and 3600
+      #|210: release() expects seconds between 0 and 3600
+      #|211: 'decay' is a method; write it after a pattern, as in s("bd").decay(...)
+      #|199
     ),
   )
 }
@@ -1117,37 +1041,6 @@ test "what an input cannot be is refused" {
 }
 
 ///|
-test "a signal moves the level whatever its shape is" {
-  let sound = "sound it(pitch, level = attack(0.05).release(0.2)) { output 0.3 * saw(pitch) * level; } bpm(480); "
-  let play = score => render(sound + "note(\"c3 ~ e3 g3\").s(\"it\")\{score}")
-  let is_silent = score => power(play(score)) == 0.0
-  // What is always 0 is never heard.
-  for
-    score in [
-      ".level(saw.range(0, 0)).level(\"~ 0\")", ".level(\"~ 0\").level(saw.range(0, 0))",
-      ".level(saw.range(0, 0)).every(2, level(\"0 ~\"))", ".level(saw.range(0, 0)).level(decay(0.4))",
-    ] {
-    assert_true(is_silent(score), msg=score)
-  }
-  // A signal that stays at 1 changes nothing, and the order makes no difference.
-  for shape in [".level(decay(0.4))", ".level(\"0.5 ~\")", ".release(0.4)", ""] {
-    assert_eq(play(shape + ".level(tri.range(1, 1))"), play(shape), msg=shape)
-    assert_eq(
-      play(shape + ".level(tri)"),
-      play(".level(tri)" + shape),
-      msg=shape,
-    )
-  }
-  assert_true(play(".level(tri)") != play(""))
-  assert_eq(
-    refusal(sound + "s(\"it\").level(tri).s(\"organ\")").contains(
-      "choose the sound first",
-    ),
-    true,
-  )
-}
-
-///|
 test "a time that is too long for a shape is refused, also before the sound is chosen" {
   inspect(
     [
@@ -1155,20 +1048,20 @@ test "a time that is too long for a shape is refused, also before the sound is c
       "note(\"c4\").every(2, release(sine.range(5000, 0))).s(\"organ\")", "let a = note(\"c4\").attack(5000); a.s(\"bass organ\")",
       "note(\"c4\").attack(3601).s(\"organ\").attack(\"0.1 ~\")", "note(\"c4\").attack(3601).s(\"organ\").s(\"bass ~\")",
       "note(\"c4\").attack(3601).attack(0.1).s(\"organ\").release(3601)", "note(\"c4\").s(\"organ\").hold(3601).every(2, hold(1))",
-      "note(\"c4\").s(\"organ\").release(\"1 3601\").level(\"0.5 ~\")", "song(section(\"a\", 1, s(\"organ\").attack(3601)), part(\"1\", \"a\"))",
+      "note(\"c4\").decay(3601).s(\"organ\")", "song(section(\"a\", 1, s(\"organ\").attack(3601)), part(\"1\", \"a\"))",
     ]
     .map(refusal)
     .join("\n"),
     content=(
-      #|position 27: 'organ' takes an attack, a hold and a release of at most 3600 seconds
-      #|position 33: 'organ' takes an attack, a hold and a release of at most 3600 seconds
-      #|position 53: 'organ' takes an attack, a hold and a release of at most 3600 seconds
-      #|position 43: 'organ' takes an attack, a hold and a release of at most 3600 seconds
-      #|position 27: 'organ' takes an attack, a hold and a release of at most 3600 seconds
-      #|position 27: 'organ' takes an attack, a hold and a release of at most 3600 seconds
+      #|position 27: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
+      #|position 33: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
+      #|position 53: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
+      #|position 43: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
+      #|position 27: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
+      #|position 27: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
       #|position 47: release() expects seconds between 0 and 3600
       #|position 22: hold() expects seconds between 0 and 3600
-      #|position 22: release() expects seconds between 0 and 3600
+      #|position 26: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
       #|position 32: attack() expects seconds between 0 and 3600
     ),
   )
@@ -1177,7 +1070,7 @@ test "a time that is too long for a shape is refused, also before the sound is c
 ///|
 test "a time that is too long for a shape is no mistake where it is not heard" {
   let note = "bpm(480); note(\"c4\")"
-  for part in ["attack", "hold", "release"] {
+  for part in ["attack", "hold", "decay", "release"] {
     let long = ".\{part}(3601)"
     for
       (written, heard) in [
@@ -1188,10 +1081,6 @@ test "a time that is too long for a shape is no mistake where it is not heard" {
         ),
         ("\{long}.s(\"organ(0,8)\")", long),
         ("\{long}.s(\"organ\").s(\"bass\")", "\{long}.s(\"bass\")"),
-        (
-          ".s(\"organ\")\{long}.level(decay(0.1))",
-          ".s(\"organ\").level(decay(0.1))",
-        ),
         (
           ".s(\"organ\").\{part}(\"0.01 3601(0,8)\")",
           ".s(\"organ\").\{part}(\"0.01 ~\")",
@@ -1244,9 +1133,9 @@ test "a short note lasts as long as its hold" {
     ),
     0.0,
   )
-  for shape in ["decay(0.4)", "attack(0.05).decay(0.4)", "0.5"] {
+  for shape in ["decay(0.4)", "attack(0.05).decay(0.4)", "sustain(0.5)"] {
     assert_eq(
-      power(render("bpm(480); s(\"organ\").level(\{shape}).gate(0.000001)")),
+      power(render("bpm(480); s(\"organ\").\{shape}.gate(0.000001)")),
       0.0,
       msg=shape,
     )
@@ -1255,7 +1144,7 @@ test "a short note lasts as long as its hold" {
 
 ///|
 test "a hold is over at the same sample as in the shape" {
-  let sound = "sound it(level = attack(0.01001).hold(0.00101).decay(0.1).sustain(0.5).release(0)) { output level; } "
+  let sound = "sound it(envelope = attack(0.01001).hold(0.00101).decay(0.1).sustain(0.5).release(0)) { output envelope; } "
   let play = gate => render(sound + "bpm(480); s(\"it\").gate(\{gate})")
   // At 48 kHz they are 481 and 49 samples, and this gate is 530.
   let held = play("0.0220833")

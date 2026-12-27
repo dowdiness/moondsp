@@ -4,8 +4,8 @@ priv struct Written {
   name : String
   description : String
   root : @pitch.RootPitch
-  /// Whether it has an input `level` that is a shape.
-  has_level : Bool
+  /// Whether it has an input `envelope`, which a score can change.
+  has_envelope : Bool
   text : String
 }
 
@@ -14,10 +14,10 @@ fn written(
   name : String,
   description : String,
   root~ : Double = 60.0,
-  has_level~ : Bool = false,
+  has_envelope~ : Bool = false,
   text : String,
 ) -> Written {
-  { name, description, root: root_of(root), has_level, text, }
+  { name, description, root: root_of(root), has_envelope, text, }
 }
 
 ///|
@@ -35,26 +35,26 @@ let written_instruments : ReadOnlyArray[Written] = [
   written(
     "epiano",
     "electric piano",
-    has_level=true,
+    has_envelope=true,
     (
-      #|sound epiano(pitch, level = attack(0.002).release(0.15)) {
+      #|sound epiano(pitch, envelope = attack(0.002).release(0.15)) {
       #|  let body = sine(pitch, 0.2 * sine(pitch) * decay(1.5));
       #|  let tine = 0.12 * sine(pitch * 7) * decay(0.25);
       #|
-      #|  output 0.5 * (body + tine) * decay(4) * level;
+      #|  output 0.5 * (body + tine) * decay(4) * envelope;
       #|}
     ),
   ),
   written(
     "organ",
     "drawbar organ",
-    has_level=true,
+    has_envelope=true,
     (
-      #|sound organ(pitch, level = attack(0.005).release(0.05)) {
+      #|sound organ(pitch, envelope = attack(0.005).release(0.05)) {
       #|  let low = 0.8 * sine(pitch / 2) + sine(pitch);
       #|  let high = 0.6 * sine(pitch * 2) + 0.4 * sine(pitch * 3) + 0.25 * sine(pitch * 4);
       #|
-      #|  output 0.17 * (low + high) * level;
+      #|  output 0.17 * (low + high) * envelope;
       #|}
     ),
   ),
@@ -111,12 +111,12 @@ let written_instruments : ReadOnlyArray[Written] = [
   written(
     "strings",
     "slow string section",
-    has_level=true,
+    has_envelope=true,
     (
-      #|sound strings(pitch, level = attack(0.25).release(0.5)) {
+      #|sound strings(pitch, envelope = attack(0.25).release(0.5)) {
       #|  let players = wide_saw(pitch) + wide_saw(pitch, 0.007);
       #|
-      #|  output 0.35 * players.lpf(2400) * level;
+      #|  output 0.35 * players.lpf(2400) * envelope;
       #|}
     ),
   ),
@@ -124,36 +124,36 @@ let written_instruments : ReadOnlyArray[Written] = [
   written(
     "brass",
     "brass section",
-    has_level=true,
+    has_envelope=true,
     (
-      #|sound brass(pitch, level = attack(0.06).decay(0.2).sustain(0.7).release(0.15)) {
-      #|  output 0.7 * wide_saw(pitch).lpf(300 + 3500 * level, 1) * level;
+      #|sound brass(pitch, envelope = attack(0.06).decay(0.2).sustain(0.7).release(0.15)) {
+      #|  output 0.7 * wide_saw(pitch).lpf(300 + 3500 * envelope, 1) * envelope;
       #|}
     ),
   ),
   written(
     "flute",
     "breathy flute",
-    has_level=true,
+    has_envelope=true,
     (
-      #|sound flute(pitch, level = attack(0.07).decay(0.1).sustain(0.85).release(0.12)) {
+      #|sound flute(pitch, envelope = attack(0.07).decay(0.1).sustain(0.85).release(0.12)) {
       #|  let sway = 1 + 0.004 * sine(5);
       #|  let tone = sine(pitch * sway) + 0.15 * sine(pitch * 2 * sway);
       #|  let breath = 0.3 * noise().bpf(pitch * 2, 3);
       #|
-      #|  output 0.4 * (tone + breath) * level;
+      #|  output 0.4 * (tone + breath) * envelope;
       #|}
     ),
   ),
   written(
     "lead",
     "bright square lead",
-    has_level=true,
+    has_envelope=true,
     (
-      #|sound lead(pitch, level = attack(0.005).decay(0.2).sustain(0.7).release(0.12)) {
+      #|sound lead(pitch, envelope = attack(0.005).decay(0.2).sustain(0.7).release(0.12)) {
       #|  let two = 0.5 * (square(pitch) + square(pitch * 1.006));
       #|
-      #|  output 0.4 * two.lpf(3500) * level;
+      #|  output 0.4 * two.lpf(3500) * envelope;
       #|}
     ),
   ),
@@ -162,10 +162,10 @@ let written_instruments : ReadOnlyArray[Written] = [
     "sub",
     "deep, pure bass",
     root=36,
-    has_level=true,
+    has_envelope=true,
     (
-      #|sound sub(pitch, level = attack(0.005).release(0.07)) {
-      #|  output 0.35 * (sine(pitch) + 0.12 * sine(pitch * 2)) * level;
+      #|sound sub(pitch, envelope = attack(0.005).release(0.07)) {
+      #|  output 0.35 * (sine(pitch) + 0.12 * sine(pitch * 2)) * envelope;
       #|}
     ),
   ),
@@ -173,12 +173,12 @@ let written_instruments : ReadOnlyArray[Written] = [
     "acid",
     "squelching bass",
     root=36,
-    has_level=true,
+    has_envelope=true,
     (
-      #|sound acid(pitch, level = attack(0.003).release(0.04)) {
+      #|sound acid(pitch, envelope = attack(0.003).release(0.04)) {
       #|  let open = 250 + 2500 * decay(0.3);
       #|
-      #|  output 0.28 * saw(pitch).lpf(open, 7) * level;
+      #|  output 0.28 * saw(pitch).lpf(open, 7) * envelope;
       #|}
     ),
   ),

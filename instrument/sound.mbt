@@ -131,8 +131,8 @@ priv enum Played {
 
 ///|
 /// The patch a player performs when a note plays this sound: `pitch` is the
-/// pitch of the note, and `.attack` and `.release` of the score change the shape
-/// of `level`.
+/// pitch of the note, and `.attack`, `.release` and the like of the score change the
+/// parts of `envelope`.
 ///
 /// The player applies the gain and pan of a score, and its filters come last
 /// here, open until the score sets them.
@@ -143,13 +143,8 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
     inputs.push(
       match input {
         { name: "pitch", .. } => { value: builder.note_pitch(), at: FROM_NOTE, }
-        { name: "level", usual: Some({ kind: Shape(shape), at, }), } => {
-          // The amount is what a score gives instead of a shape.
-          builder.inputs.push({ name: "level", usual: 1.0, min: 0.0, max: 1.0, })
-          let amount = Value::Input(builder.inputs.length() - 1)
-          let shape = builder.shape(shape, inputs, 0, from_score=true)
-          { value: builder.apply(Multiply, shape, { value: amount, at, }), at, }
-        }
+        { name: "envelope", usual: Some({ kind: Shape(shape), at, }), } =>
+          { value: builder.shape(shape, inputs, 0, from_score=true), at, }
         { name, usual: Some({ kind: Number(usual), at, }), } => {
           builder.inputs.push({ name, usual, min: -FAR, max: FAR, })
           { value: Input(builder.inputs.length() - 1), at, }
@@ -184,8 +179,8 @@ fn Builder::note_pitch(self : Builder) -> Value {
 }
 
 ///|
-/// `from_score` lets the score change its parts, or give another shape, so that
-/// it ends with its note whatever it is.
+/// `from_score` lets the score change its parts, so that it ends with its note
+/// whatever they are.
 fn Builder::shape(
   self : Builder,
   shape : ShapeText,
@@ -207,7 +202,7 @@ fn Builder::shape(
         guard !from_score || setting is Number(_) else {
           raise Mistake(
             value.at,
-            "the shape of 'level' is made of numbers, as the score can replace it; to use an input, write the shape in the output",
+            "'envelope' is made of numbers, as the score can change them; to use an input, write the shape in the output",
           )
         }
         Some(setting)

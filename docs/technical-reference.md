@@ -1003,7 +1003,9 @@ Current semantics:
   overrides) and scales the event's `end_sample` by `GateRatio` (retaining
   tempo-following retiming on live BPM edits). An explicit `.hold(s)` is a
   physical-duration envelope override. On most instruments and on samples it replaces
-  the event-derived gate endpoint. On an instrument that takes a shape
+  the event-derived gate endpoint, the decay and the sustain. Otherwise a note with a
+  decay from the score and no sustain falls to that of the patch, or to 0 if that is
+  1. On an instrument that takes a shape
   (`Shaping::Whole`), the five parts of the shape are read at note-on and not followed.
   A hold is one of them, also when it is that of the patch, and the gate closes at the
   later of the event-derived endpoint and the end of the attack and the hold. Without a

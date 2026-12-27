@@ -56,7 +56,7 @@ Three names are special:
 | Input | |
 |---|---|
 | `pitch` | the pitch of the note. `pitch = 65` also says what `s("...")` plays |
-| `level` | may be a shape, which the score can change (below) |
+| `envelope` | may be a shape, which the score can change (below) |
 | `signal` | what stands before the dot, for a sound that is a part of others |
 
 On your sound, its inputs come before the methods of Mini. A sound with an input
@@ -70,7 +70,7 @@ one holds.
 
 The value that an input has by itself is a number or a shape, and a shape can use
 the inputs before it: `sound hit(pitch, fall = 0.3, swell = decay(fall))`. The score
-sets the numbers, here `.fall(0.1)`, and only one shape, that of `level`.
+sets the numbers, here `.fall(0.1)`, and the parts of one shape, that of `envelope`.
 
 A score can play a sound when each of its inputs, except `pitch`, has a value of
 its own. The others are parts for other sounds.
@@ -102,38 +102,35 @@ is let go within 5 ms, so that it does not click. That is also so for
 `decay(1).sustain(rest)` with an input `rest`, whatever its value is: give it a
 `release`.
 
-## The level
+## The envelope
 
-With an input `level`, a sound says what shape it has by itself, and the score can
-change it:
+With an input `envelope`, a sound says what shape it has by itself, and the score can
+change each part of it, with the same words:
 
 ```text
-sound keys(pitch, level = attack(0.005).decay(0.3).sustain(0.4).release(0.2)) {
-  output 0.3 * saw(pitch).lpf(300 + 3000 * level) * level;
+sound keys(pitch, envelope = attack(0.005).decay(0.3).sustain(0.4).release(0.2)) {
+  output 0.3 * saw(pitch).lpf(300 + 3000 * envelope) * envelope;
 }
 
-let short = attack(0.002).decay(0.09);
-let long = attack(0.08).release(1);
-
-note("e4 g4 a4 b4").s("keys").level("short short long 0.5")
+note("e4 g4 a4 b4").s("keys").decay("0.1 0.1 0.1 0.6").release(1)
 ```
 
-- `.level(attack(0.1).release(1))` gives another shape, and nothing of the first one
-  stays. `let` names a shape, and `.level(long)` or a pattern of names uses it.
-- With a number from 0 to 1, the note stays at that level until it ends.
-- A signal such as `.level(tri)` moves the level, whatever its shape is. The shape
-  stays, and `.level(decay(0.4)).level(tri)` uses both.
-- `.attack`, `.hold` and `.release` change that part and keep the others.
+- `.attack`, `.hold`, `.decay`, `.sustain` and `.release` take a number, a pattern or
+  a signal, as `.gain` does. The sound keeps the parts that the score does not write.
+- `.decay` falls to the `sustain` of the score, or else to that of the sound, or else
+  to 0. So `.decay(0.1)` makes a short, struck note of a held one. A sustain of 1 in
+  the sound counts as none.
+- They are chosen when a note starts, and the note keeps them. For a loudness that
+  moves, use `.gain(tri)`.
+- A note with a `hold` lasts at least for its `attack` and `hold`, also under
+  `.gate(0)`, which is silent without one.
 
-The shape or number is chosen when a note starts, and the note keeps it. A note with
-a `hold` lasts at least for its `attack` and `hold`, also under `.gate(0)`, which is
-silent without one. Choose the sound
-first: `.s("keys").level(short)`, not the other way round. The shape of `level`
-in a sound is made of numbers, without inputs.
+The `envelope` of a sound is made of numbers, without inputs.
 
-These do the same on `epiano`, `organ`, `strings`, `brass`, `flute`, `lead`, `sub`
-and `acid`. Sounds without a level that a score can change, such as `marimba`,
-refuse them.
+They do the same on `epiano`, `organ`, `strings`, `brass`, `flute`, `lead`, `sub`
+and `acid`. On samples and on the other built-in sounds that have an envelope, `.hold`
+takes the place of `decay` and `sustain`. Sounds without one that a score can change,
+such as `marimba`, refuse all five.
 
 Mini's `.gain`, `.pan`, `.lpf`, `.hpf`, `.room`, `.delay`, `.duck`, `.transpose`
 and `.gate` work on every sound, and none of them is written in it. `.speed` and
@@ -174,8 +171,8 @@ sound soften(signal, amount = 0.5) {
   output signal.lpf(8000 - 7000 * amount);
 }
 
-sound reed(pitch, level = attack(0.04).release(0.25)) {
-  output 0.4 * wide_saw(pitch, 0.006).soften(0.8) * level;
+sound reed(pitch, envelope = attack(0.04).release(0.25)) {
+  output 0.4 * wide_saw(pitch, 0.006).soften(0.8) * envelope;
 }
 ```
 
