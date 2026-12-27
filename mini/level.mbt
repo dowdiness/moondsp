@@ -276,32 +276,29 @@ fn Parser::resolve_level(
     }
   }
   shape_parts.fold(init=child, (shaped, part) => {
+    let value = parts(part)
     self.append_expression(
       span,
-      Apply(shaped, Control(Common(part), parts(part))),
+      Apply(shaped, Control(Common(part), value)),
       sets_level=true,
+      too_long=self.too_long_after(shaped, part, value),
     )
   })
 }
 
 ///|
 /// `.attack`, `.hold` and `.release` are for sounds that have a level to change.
-/// Gives the most that `key` can be if that is less than usual: in a shape, no time
-/// is longer than an hour.
 fn Parser::check_level_part(
   self : Parser,
   child : ExprId,
   key : @control.Control,
   method_at : Int32,
-) -> Double? raise SourceProblem {
+) -> Unit raise SourceProblem {
   let sounds = self.expressions[child.0].sounds
-  guard key is (Attack | Hold | Release) else { return None }
-  if sounds.any(sound => self.catalog.shaping(sound) is Whole) {
-    return Some(@control.MAX_SHAPE_SECONDS)
-  }
-  guard !sounds.is_empty() &&
+  guard key is (Attack | Hold | Release) &&
+    !sounds.is_empty() &&
     sounds.all(sound => self.catalog.shaping(sound) is Fixed) else {
-    return None
+    return
   }
   let names = or_list(sounds.iter().map(sound => "'\{sound.name()}'").collect())
   raise Mistake(

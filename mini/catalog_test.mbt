@@ -887,7 +887,8 @@ test "a draft plays the sounds of a project once it has them" {
 test "a broken edit keeps the signal of a sound whose input is called as a method" {
   for
     name in [
-      "range", "top", "bass", "spacing", "voiceLead", "gain", "every", "open",
+      "range", "top", "bass", "spacing", "voiceLead", "gain", "every", "open", "jux",
+      "superimpose",
     ] {
     let table = @sound.ControlTableBuilder()
     ignore(

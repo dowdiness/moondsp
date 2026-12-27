@@ -17,8 +17,17 @@ priv struct ResolvedMiniExpr {
   sounds : ReadOnlyArray[@sound.Sound]
   /// Whether a `.level` in it gives a sound another shape, or moves its level.
   has_level : Bool
-  /// The most seconds that an envelope in it is given.
-  longest : Double
+  /// The parts of an envelope that last too long for a shape.
+  too_long : Map[@control.Control, TooLong]
+}
+
+///|
+/// A time that no shape can have, on a pattern. It is a mistake only if it stays:
+/// another time or another sound can still take its place.
+priv enum TooLong {
+  /// No sound here takes a shape.
+  Unheard
+  Heard(SourceProblem)
 }
 
 ///|
@@ -64,15 +73,18 @@ priv enum ResolvedTransform {
 type ControlValue = MiniValue[NotationSyntax[ControlNumber]]
 
 ///|
-/// The greatest value that it takes, or 0.
-fn ControlValue::greatest(self : ControlValue) -> Double {
+/// The greatest value that it takes, or 0, and whether nothing is left of an earlier
+/// value of the control.
+fn ControlValue::extent(self : ControlValue) -> (Double, Coverage) {
   match self {
-    Number(number) => number
-    Signal(signal) => signal.low.max(signal.high)
+    Number(number) => (number, Continuous)
+    Signal(signal) => (signal.low.max(signal.high), Continuous)
     Steps(steps) => {
       let mut greatest = 0.0
-      steps.each_word((number, _) => greatest = greatest.max(number.value))
-      greatest
+      let coverage = steps.coverage((number, _) => {
+        greatest = greatest.max(number.value)
+      })
+      (greatest, coverage)
     }
   }
 }
@@ -223,18 +235,14 @@ fn QuotedNotation::control_numbers(
 
 ///|
 /// Reads the argument as a value of `key`. A signal stays between its two
-/// range endpoints. None may be more than `most`, if given. Values admitted by the control's
-/// domain but outside its documented range record advisory warnings without refusing
-/// the score.
+/// range endpoints. Values admitted by the control's domain but outside its documented
+/// range record advisory warnings without refusing the score.
 fn ControlArgument::read(
   self : ControlArgument,
   key : @control.Control,
   warnings : Array[SourceWarning],
-  most? : Double,
 ) -> ControlValue raise SourceProblem {
-  let admits = value => {
-    key.admits(value) && most.map_or(true, most => value <= most)
-  }
+  let admits = value => key.admits(value)
   let (value, admitted) : (ControlValue, Bool) = match self.value {
     Number(number) => (Number(number), admits(number))
     Signal(signal) =>
@@ -249,7 +257,7 @@ fn ControlArgument::read(
     }
   }
   guard admitted else {
-    raise Mistake(self.method_at, control_domain_message(key, most?))
+    raise Mistake(self.method_at, control_domain_message(key))
   }
   match value {
     Number(number) =>
@@ -276,23 +284,87 @@ fn Parser::append_expression(
   span : MiniSpan,
   node : ResolvedMiniExprNode,
   sets_level~ : Bool = false,
+  too_long? : Map[@control.Control, TooLong],
 ) -> ExprId {
   let visits = self.expanded_visits(node)
   let id = ExprId(self.expressions.length())
   let sounds = self.written_sounds(node)
   let mut has_level = sets_level
-  let mut longest = match node {
-    Apply(_, Control(Common(Attack | Hold | Release), value)) if !sets_level =>
-      value.greatest()
-    _ => 0.0
-  }
+  let all_too_long : Map[@control.Control, TooLong] = Map([])
   node.each_child(child => {
     let child = self.expressions[child.0]
     has_level = has_level || child.has_level
-    longest = longest.max(child.longest)
+    for part, found in child.too_long {
+      if !(all_too_long.get(part) is Some(Heard(_))) {
+        all_too_long[part] = found
+      }
+    }
   })
-  self.expressions.push({ span, node, visits, sounds, has_level, longest, })
+  let too_long = too_long.unwrap_or(all_too_long)
+  self.expressions.push({ span, node, visits, sounds, has_level, too_long, })
   id
+}
+
+///|
+/// What is too long in `child` once `part` is `value`, as a method at `method_at`
+/// writes it. A `level` has no such time, only parts that never end.
+fn Parser::too_long_after(
+  self : Parser,
+  child : ExprId,
+  part : @control.Control,
+  value : ControlValue,
+  method_at? : Int32,
+) -> Map[@control.Control, TooLong] {
+  let { sounds, too_long, .. } = self.expressions[child.0]
+  let (greatest, coverage) = value.extent()
+  let too_long = too_long.copy()
+  if coverage is Continuous {
+    too_long.remove(part)
+  }
+  if method_at is Some(method_at) &&
+    part is (Attack | Hold | Release) &&
+    greatest > @control.MAX_SHAPE_SECONDS {
+    if sounds.any(sound => self.catalog.shaping(sound) is Whole) {
+      too_long[part] = Heard(
+        Mistake(
+          method_at,
+          control_domain_message(part, most=@control.MAX_SHAPE_SECONDS),
+        ),
+      )
+    } else if !too_long.contains(part) {
+      too_long[part] = Unheard
+    }
+  }
+  too_long
+}
+
+///|
+/// What is too long in `child` once `.s(…)` chooses the sounds of `words`.
+fn Parser::too_long_on(
+  self : Parser,
+  child : ExprId,
+  words : NotationSyntax[@sound.Sound],
+) -> Map[@control.Control, TooLong] {
+  let too_long = self.expressions[child.0].too_long
+  guard !too_long.is_empty() else { return too_long }
+  let mut shaped : TooLong = Unheard
+  let coverage = words.coverage((sound, span) => {
+    if shaped is Unheard && self.catalog.shaping(sound) is Whole {
+      shaped = Heard(
+        Mistake(
+          span.start,
+          "'\{sound.name()}' takes an attack, a hold and a release of at most \{@control.MAX_SHAPE_SECONDS} seconds",
+        ),
+      )
+    }
+  })
+  too_long.map((_, found) => {
+    if found is Heard(_) && !(coverage is Continuous) {
+      found
+    } else {
+      shaped
+    }
+  })
 }
 
 ///|
@@ -502,8 +574,14 @@ fn Parser::resolve_transform(
     }
     Degrade(p) => Degrade(p)
     Control(key, argument) => {
-      let most = self.check_level_part(child, key, argument.method_at)
-      Control(Common(key), argument.read(key, self.warnings, most?))
+      let method_at = argument.method_at
+      self.check_level_part(child, key, method_at)
+      let value = argument.read(key, self.warnings)
+      return self.append_expression(
+        span,
+        Apply(child, Control(Common(key), value)),
+        too_long=self.too_long_after(child, key, value, method_at~),
+      )
     }
     Level(method_at, argument) =>
       return self.resolve_level(span, child, method_at, argument)
@@ -699,17 +777,13 @@ fn Parser::resolve_value(
         )
       }
       let chosen = quoted.parse(sounds_of(self.catalog))
-      if self.expressions[child.0].longest > @control.MAX_SHAPE_SECONDS {
-        chosen.each_word((sound, span) => {
-          if self.catalog.shaping(sound) is Whole {
-            raise Mistake(
-              span.start,
-              "'\{sound.name()}' takes an attack, a hold and a release of at most \{@control.MAX_SHAPE_SECONDS} seconds",
-            )
-          }
-        })
-      }
-      Instruments(child, chosen)
+      return Compiled(
+        self.append_expression(
+          expr.span,
+          Instruments(child, chosen),
+          too_long=self.too_long_on(child, chosen),
+        ),
+      )
     }
     Reference(name) =>
       match unique_definition(self.bindings.get(name).iter(), false) {
@@ -766,19 +840,29 @@ fn ResolvedMiniExprNode::each_child(
 }
 
 ///|
+/// The expressions that `body` plays, which is refused if a time in it is too long
+/// for its sound.
 /// Children precede parents. One reverse pass marks every dependency, even
 /// when two branches use the same definition or the song repeats a section.
 fn reachable_expressions(
   expressions : Array[ResolvedMiniExpr],
   body : PlayBody[ExprId],
-) -> FixedArray[Bool] {
+) -> FixedArray[Bool] raise SourceProblem {
   let live = FixedArray::make(expressions.length(), false)
+  let play = (root : ExprId) => {
+    for _, found in expressions[root.0].too_long {
+      if found is Heard(problem) {
+        raise problem
+      }
+    }
+    live[root.0] = true
+  }
   match body {
-    Pattern(root) => live[root.0] = true
+    Pattern(root) => play(root)
     Arrangement(song, _) =>
       for occurrence in song.occurrences() {
         for layer in occurrence.section().layers() {
-          live[layer.content().0] = true
+          play(layer.content())
         }
       }
   }

@@ -420,9 +420,10 @@ fn Parser::read_input(
 }
 
 ///|
-/// Read the same text as the value of an input, and as something else. What the
-/// source recognition learns is of the one that reads further, and so is the mistake
-/// if neither can read it: then the second is it.
+/// Read the same text as the value of an input, and as something else. If neither
+/// can read it, the mistake and what the source recognition learns are of the one
+/// that reads further. An input whose bracket is only not closed read all that there
+/// is. Otherwise it is the second, if they stop at one place.
 fn[A, B] Parser::read_either(
   self : Parser,
   input : () -> A raise SourceProblem,
@@ -438,6 +439,7 @@ fn[A, B] Parser::read_either(
   }
   let a = Ok(input()) catch { problem => Err(problem) }
   let end = self.pos
+  let is_unclosed = a is Err(problem) && problem.at() == Some(start)
   again()
   let b = Ok(other()) catch { problem => Err(problem) }
   match (a, b) {
@@ -446,7 +448,7 @@ fn[A, B] Parser::read_either(
       again()
       (Some(input()), b)
     }
-    (Err(_), Err(_)) if self.pos < end => {
+    (Err(_), Err(_)) if self.pos < end || (self.pos == end && is_unclosed) => {
       again()
       ignore(input())
       (None, b)
