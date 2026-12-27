@@ -694,7 +694,7 @@ test "check reattributes anonymous branches inside mixed named stacks to their p
 
 ///|
 fn pad_stack(layers : Int32) -> String {
-  let layer = "chord(\"Cmaj9\").s(\"pad\").attack(0.1).release(0.6).hpf(180).lpf(2400).gain(0.3).room(0.4)"
+  let layer = "note(\"C4\").s(\"pad\")" + ".pan(0)".repeat(29)
   Array::make(layers, layer).join(" + ")
 }
 
@@ -718,16 +718,16 @@ fn block_read_refusal(
 
 ///|
 test "check blames the heavier of two sections far over the read budget" {
-  // One pad layer costs 1710 block reads. The 6/8 pair is the control: both
+  // One pad layer costs 1044 block reads. The 10/12 pair is the control: both
   // of its sections stay below the 16385 at which admission stops counting.
-  let (_, control_first) = block_read_refusal(two_pad_sections(8, 6))
-  let (_, control_second) = block_read_refusal(two_pad_sections(6, 8))
+  let (_, control_first) = block_read_refusal(two_pad_sections(12, 10))
+  let (_, control_second) = block_read_refusal(two_pad_sections(10, 12))
   for
     row in [
-      (8, 6, "first", "13680", "166%"),
-      (6, 8, "second", "13680", "166%"),
-      (10, 14, "second", "23940", "292%"),
-      (14, 10, "first", "23940", "292%"),
+      (12, 10, "first", "12528", "152%"),
+      (10, 12, "second", "12528", "152%"),
+      (14, 17, "second", "17748", "216%"),
+      (17, 14, "first", "17748", "216%"),
     ] {
     let (first, second, heavier, used, percent) = row
     let (report, detail) = block_read_refusal(two_pad_sections(first, second))
@@ -755,9 +755,9 @@ test "check blames the heavier of two sections far over the read budget" {
 
 ///|
 test "check's block-read total follows every layer of a dense stack" {
-  for layers in [6, 8, 10, 12, 14] {
+  for layers in [10, 12, 14, 16, 17] {
     let (_, detail) = block_read_refusal(pad_stack(layers))
-    assert_eq(detail.usage, Measured(1710.0 * layers.to_double()))
+    assert_eq(detail.usage, Measured(1044.0 * layers.to_double()))
   }
 }
 

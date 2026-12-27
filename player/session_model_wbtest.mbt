@@ -301,12 +301,15 @@ test "live evaluation refusal preserves the old render and the same cue can rest
     tracked(player, source).start()
     render_blocks(player, 90)
   }
-  // 29 × 280 = 8120 onset reads fit alone. Two old routes at 48
+  // 65 × 120 + 260 + 60 = 8120 onset reads fit alone. Two old routes at 48
   // reads each already exceed the remaining 72, even during release.
-  let layer = "note(\"67\")" + Array::make(5, ".gain(0.9)").join("")
-  let candidate = "bpm(120);delay(0.5);stack(" +
-    Array::make(29, layer).join(",") +
-    ")"
+  let layer = (count : Int32) => {
+    "note(\"67\")" + Array::make(count, ".gain(0.9)").join("")
+  }
+  let layers = Array::make(65, layer(8))
+  layers.push(layer(13))
+  layers.push(layer(5))
+  let candidate = "bpm(120);delay(0.5);stack(" + layers.join(",") + ")"
   let cue = tracked(p, candidate)
   assert_true(
     raised(() => cue.replace()) is Some(ReplaceError::EvaluationLimit),
@@ -359,11 +362,13 @@ test "prop: distinct releasing scores put a replacement one read either side of 
       if seed.2 {
         p.pause()
       }
-      let layers = Array::makei(29, i => {
+      let layers = Array::makei(67, i => {
         let count = match i {
-          0 => 5 - shift
-          1 => 5 + shift
-          _ => 5
+          0 => 8 - shift
+          1 => 8 + shift
+          65 => 13
+          66 => 5
+          _ => 8
         }
         "note(\"67\")" + Array::make(count, ".gain(0.9)").join("")
       })
