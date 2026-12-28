@@ -1,12 +1,10 @@
 import {
   "moonbitlang/core/cmp",
-  "dowdiness/moondsp/cli/render/limits",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
-  "moonbitlang/core/int",
 }
 
 import {

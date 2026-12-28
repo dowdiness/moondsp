@@ -1,17 +1,9 @@
 ///|
-impl @debug.Debug for Report with fn to_repr(self) {
-  @debug.Repr(self.to_lines(path="report").join("\n"))
-}
-
-///|
 fn score_refusals() -> Array[Refusal] {
   [
     "bpm(5000);\ns(\"bd\")", "bpm(1000); song(section(\"a\",1/100000,silence()),part(\"p\",\"a\")).repeat()",
   ].map(text => {
-    let player = player(sample_rate=48000, block_size=128) catch {
-      _ => abort("48000 Hz in 128-frame blocks")
-    }
-    guard (Some(check(text, player)) catch { _ => None })
+    guard (Some(check(text).verdict) catch { _ => None })
       is Some(Refused(refusal)) else {
       abort("refused")
     }
@@ -29,7 +21,7 @@ test "the score stages refuse an off-tempo score and an inadmissible one" {
 }
 
 ///|
-fn gen_report() -> @cqc.Generator[Report] {
+fn gen_refusal() -> @cqc.Generator[Refusal] {
   let gen_text = @cqc.elements(["", "a", "\"", "\\", "😀", ":", " "])
     .array_with_size(4)
     .map(parts => parts.join(""))
@@ -83,78 +75,25 @@ fn gen_report() -> @cqc.Generator[Report] {
     }),
     gen_text.map(message => Refusal::Unready(Internal(message), None)),
   ])
-  let gen_refusal = @cqc.one_of([gen_problem, @cqc.elements(score_refusals())])
-  let gen_verdict = @cqc.one_of([
-    @cqc.elements([false, true]).zip_with3(
-      @cqc.elements([false, true]),
-      @cqc.int_range(1, 1000000, inclusive=false),
-      (as_song, with_warning, n) => {
-        let leaf = if with_warning {
-          "s(\"bd\").gain(1.5)"
-        } else {
-          "s(\"bd\")"
-        }
-        let body = if as_song {
-          "song(section(\"a\",1,\{leaf}),part(\"p\",\"a\"))"
-        } else {
-          leaf
-        }
-        let bpm = "\{n / 1000}.\{(n % 1000 + 1000).to_string()[1:]}"
-        check(
-          "bpm(\{bpm});\n\{body}",
-          player(sample_rate=48000, block_size=128),
-        ) catch {
-          _ => abort("a valid score")
-        }
-      },
-    ),
-    gen_refusal.map(refusal => Verdict::Refused(refusal)),
-  ])
-  @cqc.int_range(1, 200000, inclusive=false).zip_with3(
-    @cqc.int_range(1, 65536, inclusive=false),
-    gen_verdict,
-    (sample_rate, block_size, verdict) => { sample_rate, block_size, verdict, },
-  )
+  @cqc.one_of([gen_problem, @cqc.elements(score_refusals())])
 }
 
 ///|
-test "prop: a report names the path only to refuse a score, and the position of each problem" {
+test "prop: a refusal names the path, and the position of its problem" {
   @qc.quick_check(
-    @qc.forall(gen_report(), report => {
-      let text = report.to_lines(path="p")
-      match report.verdict {
-        Accepted(accepted) => {
-          let cue = accepted.cue
-          let kind = match cue.score().kind() {
-            Pattern => "pattern"
-            Song => "song"
-          }
-          let head = [
-            "A \{kind} at \{cue.score().bpm()} bpm.",
-            ..accepted.warnings.map(w => {
-              "Warning at \{w.position.line}:\{w.position.column}: \{w.message}"
-            }),
-            "",
-          ]
-          text[:head.length()] == head &&
-          text[head.length()].has_prefix("It can be played live") &&
-          text[head.length()].contains(". The nearest limit is ") &&
-          !text.join("\n").contains("p:")
-        }
-        Refused(refusal) => {
-          let place = match refusal {
-            Unready(_, Some(at)) => "p:\{at.line}:\{at.column}"
-            _ => "p"
-          }
-          let refused = "\{place}: \{refusal.message()}"
-          if refusal is Unready(OverLimit(Budget(_) | Exhausted(_, _)), _) {
-            text.length() > 1 &&
-            text[:text.length() - 1].join("\n") == refused &&
-            text[text.length() - 1].has_prefix("  To make room, ")
-          } else {
-            text == [refused]
-          }
-        }
+    @qc.forall(gen_refusal(), refusal => {
+      let text = refusal.to_lines(path="p")
+      let place = match refusal {
+        Unready(_, Some(at)) => "p:\{at.line}:\{at.column}"
+        _ => "p"
+      }
+      let refused = "\{place}: \{refusal.message()}"
+      if refusal is Unready(OverLimit(Budget(_) | Exhausted(_, _)), _) {
+        text.length() > 1 &&
+        text[:text.length() - 1].join("\n") == refused &&
+        text[text.length() - 1].has_prefix("  To make room, ")
+      } else {
+        text == [refused]
       }
     }),
     max_success=300,

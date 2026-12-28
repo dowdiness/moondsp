@@ -4,7 +4,6 @@ package "dowdiness/moondsp/cli/render"
 import {
   "dowdiness/moondsp/cli/check",
   "dowdiness/moondsp/cli/render/internal/plan",
-  "dowdiness/moondsp/cli/render/limits",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/identity",
@@ -17,20 +16,16 @@ import {
 }
 
 // Values
-pub const BLOCK : Int32 = 128
-
-pub const RATE : Int32 = 48000
-
 pub fn dbfs(Double) -> Double?
 
-pub async fn render(String, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?, sounds? : @player.Sounds, catalog? : @sound.Catalog, cycles? : @limits.Cycles, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
-
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PeakTargetOutOfRange {
+  PeakTargetOutOfRange
+}
+
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
-  Refused(@check.Refusal)
-  Unreadable(@check.UnreadableSource)
-  IncompatibleCatalog
   PastTransport(@time.Rational)
   MissingSample(@sound.Sample)
   UndecodableSample(@sound.Sample, @flac.FlacError)
@@ -43,16 +38,22 @@ pub(all) suberror RenderFailure {
   TooLong
   TooManyOnsets(Int32)
   InvalidOnset(Int32)
+  NothingRepeats
+  LoopTooLong
+  AboveFullScale(Double)
   NoNormalizablePeak
   Unencodable(@wav.WavError)
 }
 pub impl Show for RenderFailure
 
 // Types and methods
-pub struct EncodedWav {
-  bytes : Bytes
-  // private fields
-}
+type Job
+pub fn Job::Job(@check.AcceptedScore) -> Self raise RenderFailure
+pub async fn Job::load(Self, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Unit
+pub fn Job::play(Self, log? : Bool) -> Rendering raise RenderFailure
+pub fn Job::play_loop(Self, Rendering, log? : Bool) -> Loop raise RenderFailure
+pub fn Job::repeats(Self) -> Bool
+pub fn Job::to_lines(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub struct Layer {
@@ -76,21 +77,29 @@ pub(all) struct Level {
 }
 pub fn Level::notes_per_second(Self, Int32) -> Double
 
+pub struct Loop {
+  sound : Sound
+  settling : Int32
+}
+pub fn Loop::to_lines(Self, Rendering) -> Array[String]
+
+pub struct PeakTarget {
+  db : Double
+}
+pub fn PeakTarget::PeakTarget(Double) -> Self raise PeakTargetOutOfRange
+pub fn PeakTarget::gain(Self, Sound) -> Double raise RenderFailure
+
 pub struct Rendering {
-  kind : @player.ScoreKind
-  bpm : Double
-  samples : ArrayView[Float]
   tail_frames : Int32
   extent : @plan.Extent
   cut_ringing : Bool
   stats : Stats
-  whole : Written
+  whole : Sound
   sections : ArrayView[Section]
   layers : ArrayView[Layer]
   // private fields
 }
-pub fn Rendering::encode_wav(Self, target_peak? : @limits.PeakTarget) -> EncodedWav raise RenderFailure
-pub fn Rendering::to_lines(Self, wav? : EncodedWav) -> Array[String]
+pub fn Rendering::to_lines(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Section {
@@ -101,6 +110,15 @@ pub(all) struct Section {
   stats : Stats
 }
 
+pub struct Sound {
+  samples : ArrayView[Float]
+  peak : Double
+  clipped : Int32
+  onsets : String
+}
+pub fn Sound::encode_wav(Self, gain? : Double) -> Bytes raise RenderFailure
+pub fn Sound::frames(Self) -> Int32
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Stats {
   level : Level
@@ -109,22 +127,7 @@ pub(all) struct Stats {
 }
 pub fn Stats::analyze(ArrayView[Float], onsets~ : Int32) -> Self
 
-#derive(Eq, @debug.Debug)
-pub struct Written {
-  frames : Int32
-  peak : Double
-  clipped : Int32
-}
-
 // Type aliases
-pub using @limits {type Cycles}
-
 pub using @plan {type Extent}
-
-pub using @limits {type NotPositive}
-
-pub using @limits {type PeakTarget}
-
-pub using @limits {type PeakTargetOutOfRange}
 
 // Traits

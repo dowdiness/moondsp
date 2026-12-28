@@ -101,27 +101,65 @@ fn part_text(name : String, id : @identity.OccurrenceId) -> String {
 }
 
 ///|
+/// Some parts by name. A score can have a hundred.
+fn some_of(parts : Array[String]) -> String {
+  if parts.length() <= 8 {
+    parts.join(", ")
+  } else {
+    "\{parts[:6].join(", ")} and \{parts.length() - 6} more"
+  }
+}
+
+///|
 fn Section::part_text(self : Section) -> String {
   part_text(self.part, self.part_id)
 }
 
 ///|
-/// What was played, why that much, and how long it lasts.
+/// The score and how it repeats, as in `A pattern at 120 bpm that repeats every
+/// 2 cycles`.
+fn Job::score_text(self : Job) -> String {
+  let { extent, tempo, .. } = self.spec
+  let score = match self.accepted.cue.score().kind() {
+    Pattern => "A pattern"
+    Song => "A song"
+  }
+  let bpm = "at \{tempo.bpm()} bpm"
+  let repeats = (pass, settles : @time.Rational) => {
+    let changes = if settles.is_zero() {
+      ""
+    } else {
+      " after \{cycles_text(settles)} of one-shot changes"
+    }
+    "\{score} \{bpm} that repeats every \{every_text(pass)}\{changes}"
+  }
+  match extent {
+    WholeSong(n) => "\{score} of \{cycles_text(n)} \{bpm}"
+    OnePass(lead_in=settles, pass~) | LongPass(settles~, pass~) =>
+      repeats(pass, settles)
+    NoRepeat => "\{score} \{bpm} with no repeat found"
+  }
+}
+
+///|
+/// What is known before anything is played: the score, what may be wrong with
+/// it, and how near it is to the limits of live playback.
+pub fn Job::to_lines(self : Job) -> Array[String] {
+  [
+    "\{self.score_text()}.",
+    ..self.accepted.warnings.map(@check.Warning::to_text),
+    "",
+    ..self.accepted.budget_lines(),
+  ]
+}
+
+///|
+/// How much was played, and how long it lasts.
 fn Rendering::length_text(self : Rendering) -> String {
-  let score = @check.score_text(self.kind, self.bpm)
-  let first = "so only its first \{cycles_text(self.extent.cycles())} are played"
   let played = match self.extent {
-    Requested(n) => "\{score}, cut after exactly \{cycles_text(n)}"
-    WholeSong(n) => "A song of \{cycles_text(n)} at \{self.bpm} bpm"
-    OnePass(lead_in~, pass~) if lead_in.is_zero() =>
-      "\{score} that repeats every \{every_text(pass)}, played once"
-    OnePass(lead_in~, pass~) =>
-      "\{score} that repeats every \{every_text(pass)}, played once after \{cycles_text(lead_in)} of one-shot changes"
-    NoRepeat => "\{score} with no repeat found, \{first}"
-    LongPass(settles~, pass~) if settles.is_zero() =>
-      "\{score} that repeats every \{every_text(pass)}, \{first}"
-    LongPass(settles~, pass~) =>
-      "\{score} that repeats every \{every_text(pass)} after \{cycles_text(settles)} of one-shot changes, \{first}"
+    WholeSong(_) | OnePass(..) => "Played once, it lasts"
+    NoRepeat | LongPass(..) =>
+      "Only its first \{cycles_text(self.extent.cycles())} were played, which last"
   }
   let ringing = if !is_noticeable(self.tail_frames) {
     ""
@@ -130,7 +168,7 @@ fn Rendering::length_text(self : Rendering) -> String {
   } else {
     ", including \{seconds_text(self.tail_frames)} of ringing"
   }
-  "\{played}. It lasts \{seconds_text(self.whole.frames)}\{ringing}."
+  "\{played} \{seconds_text(self.whole.frames())}\{ringing}."
 }
 
 ///|
@@ -140,25 +178,20 @@ fn Rendering::silence_lines(self : Rendering) -> Array[String] {
     for layer in self.layers if !layer.silent.is_empty() => {
       let place = match layer.at {
         Some(at) => {
-          let { line, column, .. } = @mini.TextPosition(self.text, at)
+          let { line, column, .. } = @mini.TextPosition(self.accepted.text, at)
           " at \{line}:\{column}"
         }
         None => ""
       }
       let parts = [
         for run in layer.silent if run is Some(run) => {
-          let part = part_text(run.part.name, run.part.id)
-          if run.repetition == 1L {
-            part
-          } else {
-            "\{part} (repeat \{run.repetition})"
-          }
+          part_text(run.part.name, run.part.id)
         }
       ]
       let parts = match parts {
         [] => ""
         [only] => " in part \{only}"
-        parts => " in parts \{parts.join(", ")}"
+        parts => " in parts \{some_of(parts)}"
       }
       "Warning\{place}: \{layer.name} makes no sound\{parts}"
     }
@@ -166,33 +199,34 @@ fn Rendering::silence_lines(self : Rendering) -> Array[String] {
 }
 
 ///|
-/// The peak, the clipping and the silence before the first sound.
+fn Rendering::too_loud_lines(self : Rendering) -> Array[String] {
+  let { peak, clipped, .. } = self.whole
+  guard clipped > 0 else { return [] }
+  let parts = [
+    for section in self.sections if section.stats.clipped > 0 => {
+      section.part_text()
+    }
+  ]
+  let place = if parts.is_empty() { "" } else { " in \{some_of(parts)}" }
+  [
+    "Warning: the sound goes \{fixed(amplitude_in_db(peak), 1)} dB above full scale\{place}, in \{clipped} samples. Lower the gains.",
+  ]
+}
+
+///|
+/// The peak and the silence before the first sound.
 fn Rendering::sound_lines(self : Rendering) -> Array[String] {
   let { peak, clipped, .. } = self.whole
   guard dbfs(peak) is Some(db) else { return ["There is no sound."] }
-  let clipping = if clipped == 0 {
-    "never clips"
-  } else {
-    let parts = [
-      for section in self.sections if section.stats.clipped > 0 => {
-        section.part_text()
-      }
-    ]
-    let parts = if parts.is_empty() {
-      ""
-    } else {
-      ", during \{parts.join(", ")}"
-    }
-    "clips in \{clipped} samples\{parts}"
-  }
-  let lines = ["The sound peaks at \{fixed(db, 1)} dB and \{clipping}."]
+  let clipping = if clipped == 0 { " and never clips" } else { "" }
+  let lines = ["The sound peaks at \{fixed(db, 1)} dB\{clipping}."]
   let late = [
     for section in self.sections if section.stats.starts_late() => {
       "\{section.part_text()} (\{seconds_text(section.stats.level.leading_silence)})"
     }
   ]
   if !late.is_empty() {
-    lines.push("Parts that start with silence: \{late.join(", ")}.")
+    lines.push("Parts that start with silence: \{some_of(late)}.")
   } else if self.stats.starts_late() {
     lines.push(
       "It starts after \{seconds_text(self.stats.level.leading_silence)} of silence.",
@@ -204,13 +238,6 @@ fn Rendering::sound_lines(self : Rendering) -> Array[String] {
 ///|
 fn Stats::starts_late(self : Stats) -> Bool {
   self.level.is_audible() && is_noticeable(self.level.leading_silence)
-}
-
-///|
-fn PeakNormalization::to_text(self : PeakNormalization) -> String {
-  let peak = amplitude_in_db(self.encoded_peak.to_double())
-  let gain = amplitude_in_db(self.gain)
-  "The WAV is changed by \{fixed(gain, 2)} dB to peak at \{fixed(peak, 2)} dB. Every level here is from before that."
 }
 
 ///|
@@ -231,7 +258,7 @@ fn Stats::row(
 
 ///|
 fn Rendering::part_table(self : Rendering) -> Array[String] {
-  let whole = match (self.extent, self.kind) {
+  let whole = match (self.extent, self.accepted.cue.score().kind()) {
     (WholeSong(_) | OnePass(..), Song) => "whole song"
     (WholeSong(_) | OnePass(..), Pattern) => "whole pattern"
     _ => "all played"
@@ -288,7 +315,7 @@ fn Rendering::layer_table(self : Rendering) -> Array[String] {
       }
       [
         layer.at
-        .map(at => "\{@mini.TextPosition(self.text, at).line}")
+        .map(at => "\{@mini.TextPosition(self.accepted.text, at).line}")
         .unwrap_or("-"),
         layer.name,
         level,
@@ -316,29 +343,17 @@ fn Rendering::layer_table(self : Rendering) -> Array[String] {
 }
 
 ///|
-/// The report's lines, raw as in `@check.Report::to_lines`. The same score and
-/// length give the same lines, whatever the files are called.
-pub fn Rendering::to_lines(
-  self : Rendering,
-  wav? : EncodedWav,
-) -> Array[String] {
+/// How the score sounds, which follows `Job::to_lines` in the report. The same
+/// score gives the same lines, whatever is written of it.
+pub fn Rendering::to_lines(self : Rendering) -> Array[String] {
   let lines = [
     self.length_text(),
-    ..self.warnings.map(@check.Warning::to_text),
+    ..self.too_loud_lines(),
     ..self.silence_lines(),
-    "",
-    ..@check.budget_lines(self.budgets, sample_rate=RATE, block_size=BLOCK),
-    "",
     ..self.sound_lines(),
+    "",
+    ..self.part_table(),
   ]
-  if wav is Some({ normalization: Some(normalization), .. }) {
-    lines.push(normalization.to_text())
-  }
-  lines.push("")
-  lines.append(self.part_table())
-  if self.repeats && !self.sections.is_empty() {
-    lines.push("Each part is measured the first time it plays.")
-  }
   lines.push("")
   if !self.layers.is_empty() {
     lines.append(self.layer_table())

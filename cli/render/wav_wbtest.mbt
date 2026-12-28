@@ -1,81 +1,92 @@
 ///|
-fn encode_normalized_wav(
+fn normalized(
   samples : ArrayView[Float],
-  target_dbfs : Double,
-) -> EncodedWav raise {
-  encode_stereo_wav(
-    samples,
-    Stats::analyze(samples, onsets=0).level.peak,
-    Some(PeakTarget(target_dbfs)),
-  )
+  target : Double,
+) -> Array[Double] raise {
+  let sound = Sound(samples, None)
+  let wav = @wav.decode(sound.encode_wav(gain=PeakTarget(target).gain(sound)))
+  wav.samples().iter().collect()
 }
 
 ///|
-test "export normalization applies one gain across both stereo channels" {
+test "normalization applies one gain across both stereo channels" {
   let samples : Array[Float] = [0.125, -0.25, -0.0625, 0.125]
-  let cases : Array[(Double, Array[Double])] = [
-    (0.0, [0.5, -1.0, -0.25, 0.5]),
-    (-18.06179973983887, [0.0625, -0.125, -0.03125, 0.0625]),
-  ]
-  for (target_dbfs, expected) in cases {
-    let encoded = encode_normalized_wav(samples[:], target_dbfs)
-    let decoded = @wav.decode(encoded.bytes)
-    assert_eq(decoded.channels(), 2)
-    assert_eq(decoded.frame_count(), 2)
-    assert_eq(decoded.samples().iter().collect(), expected)
-  }
+  assert_eq(normalized(samples, 0.0), [0.5, -1.0, -0.25, 0.5])
+  assert_eq(normalized(samples, -18.06179973983887), [
+    0.0625, -0.125, -0.03125, 0.0625,
+  ])
 }
 
 ///|
-test "normalizing a nonzero Float32 subnormal does not overflow the gain" {
-  let tiny = Float::from_double(1.0e-40)
-  let encoded = encode_normalized_wav([tiny, -tiny], 0.0)
-  assert_eq(@wav.decode(encoded.bytes).samples().iter().collect(), [1.0, -1.0])
-}
-
-///|
-test "normalization keeps the Float32 peak that is written, not the one requested" {
-  let encoded = encode_normalized_wav([0.0, 0.5], -900.0)
-  let written = @wav.decode(encoded.bytes).samples()[1]
-  guard encoded.normalization is Some({ gain, encoded_peak, }) else {
-    fail("expected the normalization")
-  }
-  // Float32 cannot hold -900 dBFS exactly this close to zero.
-  let peak_dbfs = amplitude_in_db(encoded_peak.to_double())
-  assert_true(peak_dbfs > -898.0 && peak_dbfs < -896.0)
-  assert_eq(encoded_peak.to_double(), written)
-  assert_true((0.5 * gain / written - 1.0).abs() < 1.0e-12)
-}
-
-///|
-test "silent and empty PCM can be exported only without a normalization target" {
-  let cases : Array[Array[Float]] = [[], [0.0, -0.0]]
-  for samples in cases {
-    let original = @wav.decode(encode_stereo_wav(samples[:], 0.0, None).bytes)
-    assert_eq(
-      original.samples().iter().collect(),
-      samples.map(Float::to_double),
-    )
-    try encode_normalized_wav(samples[:], -1.0) catch {
+test "silence can be written, but not normalized" {
+  for samples in ([[], [0.0, -0.0]] : Array[Array[Float]]) {
+    let wav = @wav.decode(Sound(samples, None).encode_wav())
+    assert_eq(wav.samples().iter().collect(), samples.map(Float::to_double))
+    assert_eq(wav.channels(), 2)
+    try normalized(samples, -1.0) catch {
       NoNormalizablePeak => ()
-      _ => fail("expected the missing peak to be reported")
+      error => raise error
     } noraise {
-      _ => fail("expected silent PCM to be refused for normalization")
+      _ => fail("normalized silence")
     }
   }
 }
 
 ///|
-test "WAV normalization rejects nonfinite PCM" {
+test "a sample that is not finite is never written" {
   let finite : Array[Float] = [0.0, 0.5]
   for sample in [Float::from_double(0.0 / 0.0), Float::from_double(1.0 / 0.0)] {
     for other in finite {
-      try encode_normalized_wav([other, sample], -1.0) catch {
-        NoNormalizablePeak | Unencodable(NonFiniteSample(..)) => ()
-        _ => fail("expected a nonfinite sample or unusable peak error")
-      } noraise {
-        _ => fail("expected a nonfinite render to be refused")
+      for
+        run in (
+          [
+            () => ignore(normalized([other, sample], -1.0)),
+            () => ignore(Sound([other, sample], None).encode_wav()),
+          ] : Array[() -> Unit raise]) {
+        try run() catch {
+          NoNormalizablePeak
+          | AboveFullScale(_)
+          | Unencodable(NonFiniteSample(..)) => ()
+          error => raise error
+        } noraise {
+          _ => fail("wrote \{sample}")
+        }
       }
+    }
+  }
+}
+
+///|
+test "a sound above full scale is refused by how far it is over, and one at it is not" {
+  let full = @wav.decode(Sound([1.0, -1.0], None).encode_wav())
+  assert_eq(full.samples().iter().collect(), [32767.0 / 32768.0, -1.0])
+  try Sound([0.0, -2.0], None).encode_wav() catch {
+    AboveFullScale(over) => assert_true((over - 6.0206).abs() < 1.0e-4)
+    error => raise error
+  } noraise {
+    _ => fail("clipped the sound")
+  }
+  // One step of a Float above it is a clipped sample in the report as well.
+  let over = Float::from_double(1.0 + 1.2e-7)
+  assert_eq(Sound([over, 0.0], None).clipped, 1)
+  try Sound([over, 0.0], None).encode_wav() catch {
+    AboveFullScale(_) => ()
+    error => raise error
+  } noraise {
+    _ => fail("clipped the sound")
+  }
+  // Too loud to write as it is, but not when it is normalized.
+  assert_eq(normalized([1.5, -2.0], 0.0), [0.75, -1.0])
+}
+
+///|
+test "a peak target is from the quietest step to full scale" {
+  assert_eq(normalized([0.0, 0.5], -90.0), [0.0, 1.0 / 32768.0])
+  for db in [-90.1, 0.1, 0.0 / 0.0, -1.0 / 0.0] {
+    try PeakTarget(db) catch {
+      PeakTargetOutOfRange => ()
+    } noraise {
+      _ => fail("accepted \{db}")
     }
   }
 }

@@ -1,62 +1,55 @@
 ///|
-priv struct PeakNormalization {
-  gain : Double
-  encoded_peak : Float
+/// The sample peak that an export is scaled to, in dB below full scale.
+pub struct PeakTarget {
+  db : Double
 }
 
 ///|
-/// Encoded WAV data and the normalization result, if requested.
-pub struct EncodedWav {
-  bytes : Bytes
-  priv normalization : PeakNormalization?
+#derive(Eq, @debug.Debug)
+pub(all) suberror PeakTargetOutOfRange {
+  PeakTargetOutOfRange
 }
 
 ///|
-fn PeakNormalization::PeakNormalization(
-  target : @limits.PeakTarget,
-  source_peak : Double,
-) -> PeakNormalization raise RenderFailure {
-  guard source_peak > 0.0 && !source_peak.is_inf() else {
+/// Below -90 dB, a peak is less than one step of a 16-bit sample.
+pub fn PeakTarget::PeakTarget(
+  db : Double,
+) -> PeakTarget raise PeakTargetOutOfRange {
+  guard db >= -90.0 && db <= 0.0 else { raise PeakTargetOutOfRange }
+  { db, }
+}
+
+///|
+/// The gain that gives the loudest sample the target.
+pub fn PeakTarget::gain(
+  self : PeakTarget,
+  sound : Sound,
+) -> Double raise RenderFailure {
+  guard sound.peak > 0.0 && !sound.peak.is_inf() else {
     raise NoNormalizablePeak
   }
-  let gain = target.amplitude().to_double() / source_peak
-  // The absolute input peak occurs at a sample. Scaling and Float32 rounding
-  // are monotone, so that sample still gives the written absolute peak.
-  let encoded_peak = Float::from_double(source_peak * gain)
-  { gain, encoded_peak, }
+  @math.pow(10.0, self.db / 20.0) / sound.peak
 }
 
 ///|
-/// Encode Float32 stereo WAV, optionally scaling both channels and the tail
-/// by one gain. The render's samples and statistics are unchanged.
-pub fn Rendering::encode_wav(
-  self : Rendering,
-  target_peak? : @limits.PeakTarget,
-) -> EncodedWav raise RenderFailure {
-  encode_stereo_wav(self.samples, self.whole.peak, target_peak)
-}
-
-///|
-fn encode_stereo_wav(
-  samples : ArrayView[Float],
-  source_peak : Double,
-  target_peak : @limits.PeakTarget?,
-) -> EncodedWav raise RenderFailure {
-  let normalization = target_peak.map(target => {
-    PeakNormalization(target, source_peak)
-  })
-  let map_sample = normalization.map(applied => {
-    let gain = applied.gain
-    (sample : Float) => sample.to_double() * gain
-  })
-  let bytes = @wav.encode_from_float(
-    format=IeeeF32,
+/// A WAV of 16-bit stereo, with every sample times `gain`. A sound that does not
+/// fit is refused, since clipping would damage it.
+pub fn Sound::encode_wav(
+  self : Sound,
+  gain~ : Double = 1.0,
+) -> Bytes raise RenderFailure {
+  let peak = self.peak * gain
+  // A gain to 0 dB can round to just above it.
+  guard peak <= 1.0 + 1.0e-9 else {
+    raise AboveFullScale(amplitude_in_db(peak))
+  }
+  @wav.encode_from_float(
+    format=PcmI16,
     sample_rate=RATE,
     channels=2,
-    samples~,
-    map_sample?,
+    samples=self.samples,
+    map_sample=sample => sample.to_double() * gain,
   ) catch {
     error => raise Unencodable(error)
   }
-  { bytes, normalization, }
 }

@@ -1,0 +1,85 @@
+///|
+/// One pass of a score that repeats, as it sounds in the middle of playing on.
+/// The end of a file with it goes on where the file begins.
+pub struct Loop {
+  sound : Sound
+  /// The passes played before it, for what they leave ringing in it.
+  settling : Int32
+}
+
+///|
+pub fn Job::repeats(self : Job) -> Bool {
+  self.spec.extent is (OnePass(..) | LongPass(..))
+}
+
+///|
+/// Play the score again, up to the end of the pass that `rendering` shows to be
+/// the first one like all later ones. With `log`, write down the notes that
+/// start in that pass. A note may last beyond it, and one from before may sound
+/// at its start.
+pub fn Job::play_loop(
+  self : Job,
+  rendering : Rendering,
+  log~ : Bool = false,
+) -> Loop raise RenderFailure {
+  let { start, end, settling, } = self.spec.loop_span(
+    ring=rendering.tail_frames,
+  ) catch {
+    @plan.NothingRepeats => raise NothingRepeats
+    @plan.LoopTooLong => raise LoopTooLong
+  }
+  let { player, cue, .. } = self.accepted
+  let log = if log {
+    Some(OnsetLog(cue.score().info, from=start, until=end))
+  } else {
+    None
+  }
+  self.start_cue()
+  let rejected = player.rejected_notes()
+  player.observe_onsets(
+    log.map(log => (at, onset) => log.record(at.to_int(), onset)),
+  )
+  defer self.stop()
+  // What only settles is not kept: a long loop would need it several times over.
+  let samples : FixedArray[Float] = FixedArray::make((end - start) * 2, 0.0)
+  for at = 0; at < end; {
+    let size = (end - at).min(BLOCK)
+    if player.process(up_to=size) is Some(reason) {
+      raise Unplayable(reason)
+    }
+    if log is Some(log) {
+      log.end_block()
+    }
+    let block = player.output()
+    let (left, right) = (block.left(), block.right())
+    for i in (start - at).clamp(min=0, max=size)..<size {
+      samples[(at + i - start) * 2] = left[i]
+      samples[(at + i - start) * 2 + 1] = right[i]
+    }
+    continue at + size
+  }
+  let dropped = player.rejected_notes() - rejected
+  guard dropped == 0 else { raise RejectedNotes(dropped) }
+  { sound: Sound(samples[:], log), settling, }
+}
+
+///|
+/// What the file holds, which is not what the report describes: `rendering`
+/// starts from silence, and this does not.
+pub fn Loop::to_lines(self : Loop, rendering : Rendering) -> Array[String] {
+  let { sound, settling, } = self
+  let passes = if settling == 1 { "pass" } else { "passes" }
+  let peak = match dbfs(sound.peak) {
+    Some(db) => "peaks at \{fixed(db, 1)} dB"
+    None => "is silent"
+  }
+  let lines = [
+    "The loop is one pass of \{fixed(sound.frames().to_double() / RATE.to_double(), 3)} s, after \{settling} \{passes} to settle. It \{peak}.",
+  ]
+  if rendering.cut_ringing {
+    lines.push(
+      "Warning: the sound rings for over \{@plan.LONGEST_RING.to_int()} s, so the loop may not join exactly.",
+    )
+  }
+  lines
+}

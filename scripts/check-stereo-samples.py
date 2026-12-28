@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render #599 fixtures with a release CLI. Pass --baseline for pre-599 builds."""
+"""Check how stereo recordings are played (#599), with a release CLI."""
 import argparse
 import json
 import math
@@ -8,8 +8,6 @@ import shutil
 import struct
 import subprocess
 import wave
-
-from write_flac import write_flac_s16
 
 
 def fixtures():
@@ -30,30 +28,31 @@ def bell(i, hz):
     return 0 if i < 0 else math.exp(-i / 8000) * (tone(i, hz) + .4 * tone(i, hz * 2.71))
 
 
-def render(name, source, policy, score='s("forest")', pan='0', count=1):
-    path = args.folder / name
-    entry = dict(name='forest', file=source.name, root='C4')
+def render(name, source, policy, score='s("forest")', pan='0', count=1, sample='forest'):
+    folder = args.folder / name
+    folder.mkdir(exist_ok=True)
+    shutil.copy(source, folder)
+    entry = dict(name=sample, file=source.name, root='C4')
     if policy:
         entry['channels'] = policy
-    bank = path.with_suffix('.json')
-    bank.write_text(json.dumps(dict(samples=[entry])))
-    wav = path.with_suffix('.wav')
-    events = path.with_suffix('.jsonl')
-    subprocess.run([args.cli, 'render', '--sample-bank', bank, '--cycles', '1',
-                    '--out', wav, '--events', events, '-'],
+    (folder / 'samples.json').write_text(json.dumps(dict(samples=[entry])))
+    subprocess.run([args.cli.resolve(), '-', '-o', 'out.wav', '-o', 'out.jsonl'], cwd=folder,
                    input=f'bpm(120); {score}.pan({pan})\n', text=True,
                    check=True, stdout=subprocess.DEVNULL)
-    onsets = [json.loads(line) for line in events.read_text().splitlines()]
+    onsets = [json.loads(line) for line in (folder / 'out.jsonl').read_text().splitlines()]
     assert [e['sample'] for e in onsets] == [i * 96000 // count for i in range(count)]
-    assert all(e['sound'] == 'forest' for e in onsets)
-    return channels(wav)
+    assert all(e['sound'] == sample for e in onsets)
+    return channels(folder / 'out.wav')
 
 
 def channels(wav):
     data = wav.read_bytes()
-    assert struct.unpack_from('<HHI', data, 20) == (3, 2, 48000)
-    frames = list(struct.iter_unpack('<ff', data[data.index(b'data') + 8:]))
-    return list(zip(*frames))
+    assert struct.unpack_from('<HHI', data, 20) == (1, 2, 48000)
+    frames = struct.iter_unpack('<hh', data[data.index(b'data') + 8:])
+    # One cycle, without what rings after it.
+    lanes = [[x / 32768 for x in lane][:96000] for lane in zip(*frames)]
+    assert len(lanes[0]) == 96000
+    return lanes
 
 
 def stats(name, left, right):
@@ -82,14 +81,11 @@ def check():
         with wave.open(str(source), 'wb') as f:
             f.setparams((2, 2, 48000, 0, 'NONE', ''))
             f.writeframes(b''.join(struct.pack('<hh', l, r) for l, r in pcm))
-        mono_name = label + ('-default' if args.baseline else '-mono')
-        mono = render(mono_name, source, None if args.baseline else 'mono')
-        stats(mono_name, *mono)
+        mono = render(label + '-mono', source, 'mono')
+        stats(label + '-mono', *mono)
         assert mono[0] == mono[1]
         if label == 'C':
             assert not any(mono[0])
-        if args.baseline:
-            continue
         stereo = render(label + '-default', source, None)
         assert stereo == render(label + '-stereo', source, 'preserve')
         left, right = stereo
@@ -103,20 +99,8 @@ def check():
             if label == 'C':
                 assert all(l == -r for l, r in zip(left, right))
                 # The same opposite-polarity hit must survive a factory override.
-                factory = Path(__file__).resolve().parents[1] / 'web/live/public/samples/vcsl'
-                bank = args.folder / 'factory'
-                shutil.copytree(factory, bank, dirs_exist_ok=True)
-                write_flac_s16(
-                    bank / 'piano_c4.flac',
-                    48000,
-                    [[l for l, _ in pcm], [r for _, r in pcm]],
-                )
-                wav = args.folder / 'C-factory.wav'
-                subprocess.run([args.cli, 'render', '--samples', bank, '--cycles', '1',
-                                '--out', wav, '-'],
-                               input='bpm(120); s("piano_c4").pan(0)\n', text=True,
-                               check=True, stdout=subprocess.DEVNULL)
-                assert channels(wav) == stereo
+                assert render('C-factory', source, None, 's("piano_c4")',
+                              sample='piano_c4') == stereo
                 for pan in (-1, 1):
                     a, b = render(f'pan{pan}', source, 'preserve', pan=pan)
                     assert (a == left and not any(b)) if pan < 0 else (b == right and not any(a))
@@ -146,13 +130,12 @@ def check():
             assert abs(max(range(24000), key=lambda i: abs(a[i])) - 1199*20) < 5
             # The previous voice's high-pass history rings into the empty cut.
             for channel in (a, b):
-                assert max(map(abs, channel[72000:])) < 1e-8
+                assert not any(channel[72000:])
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('cli')
+    parser.add_argument('cli', type=Path)
     parser.add_argument('folder', type=Path)
-    parser.add_argument('--baseline', action='store_true')
     args = parser.parse_args()
     check()
