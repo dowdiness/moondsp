@@ -96,11 +96,12 @@ npm --prefix web/live run dev
 ### Command line
 
 ```bash
-moon run cmd/main -- check examples/kalimba-garden.mini
-moon run cmd/main --target native --release -- render examples/kalimba-garden.mini --out song.wav
+moon run cmd/main --target native --release -- examples/kalimba-garden.mini -o song.wav
 ```
 
-Options, output and exit status: [`tests/cram/cli.md`](tests/cram/cli.md).
+This says what is wrong with the score, how near it is to the limits of live
+playback and how it sounds, and writes the sound. Without a score, it lists every
+option and sound. Output and exit status: [`tests/cram/cli.md`](tests/cram/cli.md).
 
 ---
 
