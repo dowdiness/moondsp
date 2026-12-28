@@ -18,7 +18,3 @@ import {
   "dowdiness/moondsp/internal/query_metrics",
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
-
-options(
-  targets: { "cost_property_wbtest.mbt": [ "debug" ] },
-)

@@ -133,7 +133,8 @@ fn apply_costed(items : Array[Costed], raw : Int32) -> Unit raise {
 ///|
 /// Whether every query of `item` returns no more events, does no more work,
 /// nests no deeper and grows exact times no further than its cost bounds
-/// (ADR-0039). A query whose exact time overflows has nothing to compare.
+/// (ADR-0039). Only debug builds measure more than the event count. A query
+/// whose exact time overflows has nothing to compare.
 fn cost_holds(item : Costed) -> Bool {
   for
     width in [
@@ -167,13 +168,22 @@ fn cost_holds(item : Costed) -> Bool {
         }) catch {
           @pattern.TimeOverflow => continue
         }
-        if events.to_double() > bound.events ||
-          metrics.work.to_double() > bound.work ||
-          metrics.max_depth > bound.depth ||
-          metrics.max_time_magnitude.to_double() / own > bound.magnitude {
+        if events.to_double() > bound.events {
           println(
             "over bound at \{arc.start.numerator}/\{arc.start.denominator} width \{w}: " +
-            "events \{events} > \{bound.events} or work \{metrics.work} > \{bound.work} " +
+            "events \{events} > \{bound.events}",
+          )
+          return false
+        }
+        if metrics is Some(metrics) &&
+          (
+            metrics.work.to_double() > bound.work ||
+            metrics.max_depth > bound.depth ||
+            metrics.max_time_magnitude.to_double() / own > bound.magnitude
+          ) {
+          println(
+            "over bound at \{arc.start.numerator}/\{arc.start.denominator} width \{w}: " +
+            "work \{metrics.work} > \{bound.work} " +
             "or depth \{metrics.max_depth} > \{bound.depth} " +
             "or growth \{metrics.max_time_magnitude.to_double() / own} > \{bound.magnitude}",
           )

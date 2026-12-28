@@ -13,7 +13,7 @@ pub fn enter_query(@time.Span) -> Unit
 
 pub fn leave_query(Int32) -> Unit
 
-pub fn[A, E : Error] measure(() -> A raise E) -> (A, QueryMetrics) raise E
+pub fn[A, E : Error] measure(() -> A raise E) -> (A, QueryMetrics?) raise E
 
 // Errors
 
