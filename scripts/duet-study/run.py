@@ -52,7 +52,7 @@ def prepare(module):
 
 
 def run(module, target, index, stream, source="duet_export_test.mbt"):
-    result = subprocess.run(["env", "NEW_MOON_MOD=0", "moon", "test", "dsp/" + source,
+    result = subprocess.run(["moon", "test", "dsp/" + source,
                              "--target", target, "--index", str(index)], cwd=module, stdout=stream)
     stream.seek(0)
     if result.returncode:
@@ -277,7 +277,7 @@ def main():
                     normalization=False, fade=False, seed=None, cue_cell=16,
                     phase_initial=48000, phase_units_per_cell=48000, read_hz=1000,
                     source=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                    compiler=subprocess.check_output(["env", "NEW_MOON_MOD=0", "moon", "version", "--all"],
+                    compiler=subprocess.check_output(["moon", "version", "--all"],
                                                      cwd=ROOT, text=True).splitlines())
     (out / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
     files = sorted(out.iterdir())

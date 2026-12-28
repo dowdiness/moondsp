@@ -77,12 +77,13 @@ initialization failure to its existing `Err(String)` boundary.
 
 ### 4. Smoke-check status
 
-With the sibling checkout in place, run the supported source-compatibility
-checks from this directory:
+MoonBit 1.0.0-rc2 rejects this module's `moon.mod.json`, so these checks no
+longer run with the pinned toolchain. With an older toolchain and the sibling
+checkout in place, they were run from this directory:
 
 ```bash
-NEW_MOON_MOD=0 moon check
-NEW_MOON_MOD=0 moon test src
+moon check
+moon test src
 ```
 
 The scoped test command runs only this spike's tests. A bare `moon test` also

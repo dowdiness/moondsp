@@ -263,7 +263,7 @@ def main():
         analyse(out, cases, pairs)
     meta = dict(target=args.target, fs=FS, suite=args.suite, gain=0.90, fade_frames=4800,
                 source=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                compiler=subprocess.check_output(["env", "NEW_MOON_MOD=0", "moon", "version", "--all"],
+                compiler=subprocess.check_output(["moon", "version", "--all"],
                                                  cwd=ROOT, text=True).splitlines())
     (out / "run.json").write_text(json.dumps(meta, indent=2) + "\n")
     (out / "SHA256SUMS").write_text("".join(

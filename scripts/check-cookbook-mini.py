@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from html import unescape
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -162,8 +161,6 @@ def main() -> int:
             test_path = Path(test_file.name)
             test_file.write("\n".join(tests))
 
-        environment = os.environ.copy()
-        environment.setdefault("NEW_MOON_MOD", "0")
         result = subprocess.run(
             [
                 "moon",
@@ -174,7 +171,6 @@ def main() -> int:
                 "--deny-warn",
             ],
             cwd=repo_root,
-            env=environment,
             check=False,
         )
         if result.returncode != 0:

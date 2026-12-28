@@ -96,7 +96,7 @@ def main():
         (module / ".mooncakes").symlink_to(root / ".mooncakes", target_is_directory=True)
         (module / "dsp/drum_export_test.mbt").write_text(READER)
         with tempfile.TemporaryFile(mode="w+") as log:
-            subprocess.run(["env", "NEW_MOON_MOD=0", "moon", "test", "dsp/drum_export_test.mbt",
+            subprocess.run(["moon", "test", "dsp/drum_export_test.mbt",
                             "--target", "native"], cwd=module, stdout=log, check=True)
             log.seek(0)
             rows = [export(log, out, name) for name in ["fixed", "coupled", "matched"]]

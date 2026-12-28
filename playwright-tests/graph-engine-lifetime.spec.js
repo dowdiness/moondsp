@@ -10,7 +10,7 @@ test.use({ launchOptions: { args: ['--disable-audio-output'] } });
 test.beforeAll(() => {
   test.setTimeout(120_000);
   execFileSync('moon', ['build', '--target', 'js'], {
-    cwd: host, env: { ...process.env, NEW_MOON_MOD: '0' }, stdio: 'inherit', timeout: 120_000,
+    cwd: host, stdio: 'inherit', timeout: 120_000,
   });
 });
 

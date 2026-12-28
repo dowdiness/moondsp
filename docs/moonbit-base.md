@@ -34,11 +34,11 @@ Use this reference when writing or reviewing MoonBit. Verification scope and com
 Prefer `moon ide` over grep/glob for MoonBit-specific code search. These commands use compiler semantics instead of text matching.
 
 ```bash
-NEW_MOON_MOD=0 moon ide peek-def SampleStore::commit     # Go-to-definition with context
-NEW_MOON_MOD=0 moon ide peek-def --loc dsp/sample_player.mbt:5:12  # File:line:column
-NEW_MOON_MOD=0 moon ide find-references SampleStore::commit   # All usages across codebase
-NEW_MOON_MOD=0 moon ide outline player/                  # Package structure overview
-NEW_MOON_MOD=0 moon ide doc "String::*rev*"              # API discovery with wildcards
+moon ide peek-def SampleStore::commit     # Go-to-definition with context
+moon ide peek-def --loc dsp/sample_player.mbt:5:12  # File:line:column
+moon ide find-references SampleStore::commit   # All usages across codebase
+moon ide outline player/                  # Package structure overview
+moon ide doc "String::*rev*"              # API discovery with wildcards
 ```
 
 Common symbol forms:
@@ -58,12 +58,12 @@ When to use: finding definitions, tracing usages, understanding package APIs, di
 
 ```bash
 # Semantic audits (moon ide)
-NEW_MOON_MOD=0 moon ide analyze <pkg> | grep "can be removed"       # Over-exposed pub(all)
-NEW_MOON_MOD=0 moon ide analyze <pkg> | grep "usage: 0"             # Unused public APIs
-NEW_MOON_MOD=0 moon ide outline <pkg> | grep ' | let '              # Top-level let → review if should be const
-NEW_MOON_MOD=0 moon ide outline <pkg> | grep 'const'                # Verify const usage exists
-NEW_MOON_MOD=0 moon ide find-references abort --loc <file:line>      # abort sites → potential guard candidates
-NEW_MOON_MOD=0 moon ide doc --dump /tmp/symbols.jsonl                # Full symbol dump (NEVER pass a source file path — it overwrites!)
+moon ide analyze <pkg> | grep "can be removed"       # Over-exposed pub(all)
+moon ide analyze <pkg> | grep "usage: 0"             # Unused public APIs
+moon ide outline <pkg> | grep ' | let '              # Top-level let → review if should be const
+moon ide outline <pkg> | grep 'const'                # Verify const usage exists
+moon ide find-references abort --loc <file:line>      # abort sites → potential guard candidates
+moon ide doc --dump /tmp/symbols.jsonl                # Full symbol dump (NEVER pass a source file path — it overwrites!)
 
 # Stylistic audits (grep — moon ide can't see keywords like return/if/guard)
 grep -rn 'if .* { return' <pkg>/*.mbt                # guard candidates (early return)
@@ -247,9 +247,9 @@ Start with the invalid operation you want to rule out. Keep the rule in the smal
 - **Panic tests:** name starts with `"panic "` — test runner expects `abort()`
 - **Blackbox tests** cannot construct internal structs — use whitebox tests or expose constructors
 - **Block-style:** Code organized in `///|` separated blocks
-- **File-scoped tests:** Pass the positional file path, for example `NEW_MOON_MOD=0 moon test mini/mini_test.mbt`. The `-f/--filter` option matches test names, not filenames. A filename used as a filter can report `Total tests: 0` with exit 0; that is not successful verification. Check that the intended tests actually ran.
-- **Snapshots:** Use `NEW_MOON_MOD=0 moon test --update` only for intentional behavior changes, and review the updated expectations rather than accepting failures automatically.
-- **Proof-enabled packages:** Run `NEW_MOON_MOD=0 moon prove` when changing `proof_ensure` properties in a package with `proof-enabled: true`.
+- **File-scoped tests:** Pass the positional file path, for example `moon test mini/mini_test.mbt`. The `-f/--filter` option matches test names, not filenames. A filename used as a filter can report `Total tests: 0` with exit 0; that is not successful verification. Check that the intended tests actually ran.
+- **Snapshots:** Use `moon test --update` only for intentional behavior changes, and review the updated expectations rather than accepting failures automatically.
+- **Proof-enabled packages:** Run `moon prove` when changing `proof_ensure` properties in a package with `proof-enabled: true`.
 
 ## Pitfalls
 
@@ -277,19 +277,19 @@ Follow [Commands and verification](../CLAUDE.md#commands-and-verification) for c
 
 ### Workspace Commands
 
-For multi-project workspaces (monorepos with multiple `moon.mod.json`):
-- `NEW_MOON_MOD=0 moon work init` — Initialize a workspace
-- `NEW_MOON_MOD=0 moon work use <path>` — Add a project to a workspace
-- `NEW_MOON_MOD=0 moon work sync` — Sync dependencies across workspace members
+For multi-project workspaces (monorepos with multiple `moon.mod`):
+- `moon work init` — Initialize a workspace
+- `moon work use <path>` — Add a project to a workspace
+- `moon work sync` — Sync dependencies across workspace members
 
 ### v0.9.2 Toolchain Updates
 
 - **Per-member preferred-target:** Workspace builds (`moon build`, `moon test`) now respect each member's declared `preferred-target`, so mixed frontend/backend projects can build in a single command.
-- **`NEW_MOON_MOD=0 moon run -c '<script>'`:** Execute a snippet without creating a file. Useful for one-off probes inside a project.
-- **Path-based `NEW_MOON_MOD=0 moon run`:** Execute a project by path without changing directories or passing `--manifest-path`.
-- **Native LSP:** `NEW_MOON_MOD=0 moon lsp` ships an OCaml-based LSP binary. Enable in VS Code with `"moonbit.nativeLsp": true`.
+- **`moon run -c '<script>'`:** Execute a snippet without creating a file. Useful for one-off probes inside a project.
+- **Path-based `moon run`:** Execute a project by path without changing directories or passing `--manifest-path`.
+- **Native LSP:** `moon lsp` ships an OCaml-based LSP binary. Enable in VS Code with `"moonbit.nativeLsp": true`.
 - **`MOON_WORK` env var:** Override the `moon.work` location, or set `MOON_WORK=off` to disable workspace behavior for a single invocation.
-- **Manifest migration:** This repository already maintains `moon.mod` by hand. Do not enable automatic manifest migration; follow the `NEW_MOON_MOD=0` policy in [the project guide](../CLAUDE.md#commands-and-verification).
+- **Manifest migration:** This repository already maintains `moon.mod` by hand. The toolchain rejects `moon.mod.json`; `moon fmt` converts one to `moon.mod`.
 
 ### Toolchain 0.10.21 idioms
 

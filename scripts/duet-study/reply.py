@@ -194,7 +194,7 @@ def main():
                     lag_ticks=0, initial_rate=8, initial_phase=48000, phase_units_per_cell=48000,
                     dry_monitor_gain=0.62, room_tail_fade_ms=100, normalization=False, seed=None,
                     source=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                    compiler=subprocess.check_output(["env", "NEW_MOON_MOD=0", "moon", "version", "--all"],
+                    compiler=subprocess.check_output(["moon", "version", "--all"],
                                                      cwd=ROOT, text=True).splitlines())
     if cases:
         metadata.update(edit_cell=16, velocities=[0.1, 1])

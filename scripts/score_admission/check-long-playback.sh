@@ -38,4 +38,4 @@ test "continuous playback through onset 10259 at fractional tempo" {
   assert_eq(player.rejected_notes(), 0)
 }
 MBT
-NEW_MOON_MOD=0 moon test "$test_file" --target native --release --deny-warn
+moon test "$test_file" --target native --release --deny-warn

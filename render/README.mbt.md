@@ -154,7 +154,7 @@ for an id absent from the song.
 
 For a complete piece written in MoonBit, try the
 [piano and kalimba example](../examples/compose/main.mbt).
-From the repository root, run `NEW_MOON_MOD=0 moon run examples/compose --target native --release`.
+From the repository root, run `moon run examples/compose --target native --release`.
 Open `phrase.wav` to hear the four sections. An optional argument after
 `--` sets the output path.
 

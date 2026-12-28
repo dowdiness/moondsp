@@ -25,11 +25,11 @@ if ! grep -Fqx "$profile_line" "$HOME/.bash_profile" 2>/dev/null; then
   printf '\n%s\n' "$profile_line" >> "$HOME/.bash_profile"
 fi
 
-step 'Refresh MoonBit registry' env NEW_MOON_MOD=0 moon update
-step 'Fetch and check MoonBit dependencies' env NEW_MOON_MOD=0 moon check
+step 'Refresh MoonBit registry' moon update
+step 'Fetch and check MoonBit dependencies' moon check
 step 'Install root npm dependencies' npm ci --no-audit --no-fund
 step 'Install live editor npm dependencies' npm --prefix web/live ci --no-audit --no-fund
-step 'Pack browser library for the synth example' env NEW_MOON_MOD=0 npm run pack:browser
+step 'Pack browser library for the synth example' npm run pack:browser
 # The generated tarball changes integrity with the local MoonBit toolchain;
 # read the committed lockfile for registry packages without rewriting it.
 step 'Install synth example npm dependencies' bash -c 'cd examples/basic-synth && npm install ../../packages/browser/moondsp-browser-0.6.0.tgz --no-save --no-audit --no-fund'

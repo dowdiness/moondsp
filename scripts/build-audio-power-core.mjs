@@ -7,7 +7,6 @@ if (process.argv.length !== 3) throw new Error('Usage: node scripts/build-audio-
 const root = new URL('../', import.meta.url);
 const build = spawnSync('moon', ['-C', 'packages/browser/host', 'build', 'audio_power', '--target', 'js', '--release'], {
   cwd: fileURLToPath(root),
-  env: { ...process.env, NEW_MOON_MOD: '0' },
   stdio: 'inherit',
 });
 if (build.error) throw build.error;

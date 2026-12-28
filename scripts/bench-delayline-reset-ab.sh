@@ -45,13 +45,13 @@ run_bench() {
   printf '\n===== %s =====\n' "$label"
   printf 'directory: %s\n' "$directory"
   printf 'source delay.mbt: %s\n' "$label"
-  (cd "$directory" && NEW_MOON_MOD=0 moon bench --release --target "$TARGET" dsp/delay_benchmark.mbt)
+  (cd "$directory" && moon bench --release --target "$TARGET" dsp/delay_benchmark.mbt)
 }
 
 {
   printf 'DelayLine focused candidate/baseline comparison\n'
   printf 'target: %s\n' "$TARGET"
-  printf 'command: NEW_MOON_MOD=0 moon bench --release --target %s dsp/delay_benchmark.mbt\n' "$TARGET"
+  printf 'command: moon bench --release --target %s dsp/delay_benchmark.mbt\n' "$TARGET"
   printf 'candidate: HEAD %s (shared archive)\n' "$HEAD_COMMIT"
   printf 'baseline: %s (physical buffer reset, shared archive)\n' "$BASE_COMMIT"
   printf 'benchmark: identical HEAD archive; baseline replaces only dsp/delay.mbt\n'

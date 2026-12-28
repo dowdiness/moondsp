@@ -15,7 +15,6 @@ payload so that inlined step edits and view accessors are checked too.
 Other probes only cover methods with a body in the generated program.
 """
 
-import os
 import re
 import subprocess
 import sys
@@ -255,7 +254,6 @@ def generated_c():
         check=True,
         capture_output=True,
         text=True,
-        env={**os.environ, "NEW_MOON_MOD": "0"},
     ).stdout
     match = re.search(r" native +([^\n]+)\.exe", output)
     if match is None:

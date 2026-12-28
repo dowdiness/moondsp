@@ -284,7 +284,7 @@ EXTENSIBLE, float32 with a fact chunk, and 16-bit with LIST metadata), embedded 
 return exactly the samples ffmpeg was given. Regenerate it with ffmpeg on PATH:
 
 ```sh
-NEW_MOON_MOD=0 moon run scripts/gen_wav_fixtures --target native
+moon run scripts/gen_wav_fixtures --target native
 ```
 
 The contract of `codec/flac` is defined the same way, in
@@ -296,7 +296,7 @@ they return exactly the samples each encoder was given. Regenerate it with flac,
 ffmpeg on PATH:
 
 ```sh
-NEW_MOON_MOD=0 moon run scripts/gen_flac_fixtures --target native
+moon run scripts/gen_flac_fixtures --target native
 ```
 
 ## License and sources

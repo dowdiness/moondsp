@@ -197,8 +197,6 @@ def main():
         with tempfile.TemporaryFile(mode="w+") as log:
             subprocess.run(
                 [
-                    "env",
-                    "NEW_MOON_MOD=0",
                     "moon",
                     "test",
                     "dsp/plate_export_test.mbt",

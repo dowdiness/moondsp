@@ -89,7 +89,7 @@ if [[ $mode == return ]]; then ccflags+=(-DOUTPUT_CHANNELS=2); fi
   uname -srm
   grep -m1 'model name' /proc/cpuinfo
   grep 'Cpus_allowed_list' /proc/self/status
-  NEW_MOON_MOD=0 moon version --all
+  moon version --all
   node -v
   cc --version
   moon-wasm-opt --version
@@ -105,10 +105,10 @@ while IFS='|' read -r key type value; do
   echo "Building $key"
   # Each size measurement links a single path. Other stages are unused.
   {
-    NEW_MOON_MOD=0 MOONBIT_NEW_NATIVE=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target native probe
-    NEW_MOON_MOD=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target wasm-gc probe
+    MOONBIT_NEW_NATIVE=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target native probe
+    moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target wasm-gc probe
     if [[ $mode =~ ^(detectors|stereo|attack|music|return)$ ]]; then
-      NEW_MOON_MOD=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target js probe
+      moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target js probe
       cp "$work/_build/js/release/build/probe/probe.js" "$d/probe.mjs"
     fi
     cp "$work/_build/native/release/build/probe/probe.c" "$d/"
