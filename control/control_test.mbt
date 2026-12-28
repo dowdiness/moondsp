@@ -224,3 +224,21 @@ test "interpolation goes on past both ends, and a flat line stays flat" {
   assert_true(@control.interpolate(1.0, 2.0, nan).is_nan())
   assert_true(@control.interpolate(nan, 0.25, 0.5).is_nan())
 }
+
+///|
+test "Control::encoded_local_slot maps instrument params densely and built-ins to -1" {
+  for key in @control.Control::all() {
+    assert_eq(@control.Control::encoded_local_slot(key.encode()), -1)
+    assert_eq(@control.Control::encoded_instrument(key.encode()), -1)
+  }
+  for inst in [0, 1, 31, 32, 63] {
+    for id in [0, 1, 31, @control.MAX_PARAM_INDICES - 1] {
+      let o = @control.Control::OnsetParam(id, instrument=inst).encode()
+      let f = @control.Control::FollowParam(id, instrument=inst).encode()
+      assert_eq(@control.Control::encoded_instrument(o), inst)
+      assert_eq(@control.Control::encoded_instrument(f), inst)
+      assert_eq(@control.Control::encoded_local_slot(o), id * 2)
+      assert_eq(@control.Control::encoded_local_slot(f), id * 2 + 1)
+    }
+  }
+}

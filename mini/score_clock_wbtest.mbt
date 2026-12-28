@@ -68,7 +68,7 @@ test "a split at a late onset dispatches it only on the right at all five rates"
     let den = grid * 1000000L
     let expected = @time.Rational(den - 9999997L, den)
     assert_eq(
-      @build.control(q, 0, bus, Gain).get(),
+      test_read_control(q, 0, bus, Gain).get(),
       Some(expected.numerator.to_double() / expected.denominator.to_double()),
     )
     query_window(q, score, 0, 0, cut, hi)
@@ -78,7 +78,7 @@ test "a split at a late onset dispatches it only on the right at all five rates"
       cut.numerator,
     )
     assert_eq(@build.components(@build.row_start(@build.row(q, 0))).1, 0L)
-    assert_eq(@build.control(q, 0, bus, Gain).get(), Some(0.0))
+    assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(0.0))
   }
 }
 
@@ -136,7 +136,7 @@ test "mixed endpoints survive a mirror, a rate and a continuous read without fla
   let row = @build.row(q, 0)
   assert_eq(@build.components(@build.row_lo(row)), @build.components(lo))
   assert_eq(
-    @build.control(q, 0, @build.bus_reader(), Gain).get(),
+    test_read_control(q, 0, @build.bus_reader(), Gain).get(),
     Some(1.0 / 30720000000.0),
   )
 }
@@ -303,15 +303,15 @@ test "every inside a fractional rate uses the exact child cycle at a late cut" {
       let hi = @time.Rational(tick + 1L, grid)
       query_window(q, score, 0, 0, lo, hi)
       assert_eq(@read.row_count(q), 2)
-      assert_eq(@read.control(q, 0, bus, Gain).get(), Some(expected_left))
-      assert_eq(@read.control(q, 1, bus, Gain).get(), Some(expected_right))
+      assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(expected_left))
+      assert_eq(test_read_control(q, 1, bus, Gain).get(), Some(expected_right))
       query_window(q, score, 0, 0, lo, cut)
       assert_eq(@read.row_count(q), 1)
       assert_false(@read.is_onset(q, 0))
       query_window(q, score, 0, 0, cut, hi)
       assert_eq(@read.row_count(q), 1)
       assert_true(@read.is_onset(q, 0))
-      assert_eq(@read.control(q, 0, bus, Gain).get(), Some(expected_right))
+      assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(expected_right))
     },
     max_size=10,
   )

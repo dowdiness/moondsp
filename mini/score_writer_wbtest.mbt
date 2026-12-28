@@ -358,7 +358,7 @@ test "reversed ControlPattern variants match ScoreVM in compiled score (#797)" {
     assert_eq(@build.row_count(q), vm_events.length(), msg=label)
     for i in 0..<vm_events.length() {
       let expected = vm_events[i].value.controls.get(Gain)
-      let actual = @build.control(q, i, bus, Gain).get()
+      let actual = test_read_control(q, i, bus, Gain).get()
       match (expected, actual) {
         (Some(e), Some(a)) =>
           assert_true(
@@ -412,7 +412,7 @@ test "compile-time ramp bit keeps follower_work non-negative and avoids linear s
     @time.Rational::from_int(1),
   )
   assert_eq(@build.row_count(q), 1)
-  assert_eq(@build.control(q, 0, bus, Gain).get(), Some(0.25))
+  assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(0.25))
 
   // Reversed ramp sets the compile-time ramp bit without corrupting follower_work
   let ramped = @score.note(60.0).fast(2).gain(@score.ramp().reverse())
@@ -428,6 +428,6 @@ test "compile-time ramp bit keeps follower_work non-negative and avoids linear s
     @time.Rational::from_int(1),
   )
   assert_eq(@build.row_count(q), 2)
-  assert_eq(@build.control(q, 0, bus, Gain).get(), Some(0.0))
-  assert_eq(@build.control(q, 1, bus, Gain).get(), Some(0.5))
+  assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(0.0))
+  assert_eq(test_read_control(q, 1, bus, Gain).get(), Some(0.5))
 }

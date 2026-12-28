@@ -18,6 +18,8 @@ pub const OPEN_END : Int64 = -1
 
 pub const READ_LIMIT : Int32 = 8192
 
+pub fn begin_controls(@core.ControlCursor, @core.ScoreQuery, Int32, instrument_slot~ : Int32) -> Unit
+
 pub fn begin_window(@core.Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
 pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control]) -> Unit
@@ -26,11 +28,21 @@ pub fn bus_reader() -> @core.BusReader
 
 pub fn compatible(@core.ScoreMatch) -> Bool
 
-pub fn control(@core.ScoreQuery, Int32, @core.BusReader, @control.Control) -> @value.ControlValue
+pub fn control_cursor(@core.BusReader) -> @core.ControlCursor
+
+pub fn control_key_code(@core.ControlCursor) -> Int32
+
+pub fn control_value(@core.ControlCursor) -> @value.ControlValue
 
 pub fn copy_bindings(@core.ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn current(@core.Performance) -> @core.Program?
+
+pub fn default_begin(@core.ScoreQuery, Int32) -> @value.ControlValue
+
+pub fn default_end(@core.ScoreQuery, Int32) -> @value.ControlValue
+
+pub fn default_pan(@core.ScoreQuery, Int32) -> @value.ControlValue
 
 pub fn end_cycle(@core.Program) -> Double
 
@@ -63,6 +75,8 @@ pub fn material(@core.Program, Int32) -> @core.Material
 pub fn material_time(@core.Follower, @core.BusReader, @transport.Clock) -> Double
 
 pub fn member_count(@core.Material) -> Int32
+
+pub fn next_control(@core.ControlCursor, @core.ScoreQuery) -> Bool
 
 pub fn next_entry(@core.Performance) -> Bool
 
@@ -124,6 +138,8 @@ pub fn transfer(@core.Follower, @core.Follower) -> Unit
 
 // Type aliases
 pub using @core {type BusReader}
+
+pub using @core {type ControlCursor}
 
 pub using @core {type Follower}
 

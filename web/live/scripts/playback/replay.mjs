@@ -20,15 +20,15 @@ const local = new WebAssembly.Module(readFileSync('_build/wasm-gc/release/build/
 const reader = new WebAssembly.Module(execFileSync('moon-wasm-opt', ['--all-features', 'web/score-reader.wat', '-o', '-']));
 const pattern = 'note("C4 E4 A4 F4").fast(2)';
 const orbit = 'bpm(120);\n' + readFileSync('examples/light-orbit.mini', 'utf8');
-const fan = n => `bpm(1000);let a=note("60").pan(tri).release(2);stack(${Array(n).fill('a').join(',')})`;
-// Static pan has 0 follower reads, so staticFan(74) compiles alone (8140 <= 8192)
-// but exceeds READ_LIMIT on LiveReplace while fan(73) voices still hold 72 follower reads.
-const staticFan = n => `bpm(1000);let a=note("60").pan(0.25).release(2);stack(${Array(n).fill('a').join(',')})`;
+const fan = n => `bpm(1000);let a=note("60")${'.gain(0.9)'.repeat(10)}.pan(tri).release(2);stack(${Array(n).fill('a').join(',')})`;
+// Static pan has 0 follower reads, so staticFan(32) compiles alone (8064 <= 8192)
+// but exceeds READ_LIMIT on LiveReplace while fan(31) voices still hold 312 follower reads.
+const staticFan = n => `bpm(1000);let a=note("60")${'.gain(0.9)'.repeat(10)}.pan(0.25).release(2);stack(${Array(n).fill('a').join(',')})`;
 const schedule = new Map([
   [1, [pattern, true]], [95, [pattern.replace('E4', 'G4'), false]],
   [207, [orbit, false, 'restart-required']], [220, [orbit, true]], [319, [orbit.replace('E4', 'F4'), false]], [501, [pattern, true]],
-  [512, [fan(73), true]], [544, [staticFan(74), false, 'evaluation-limit']],
-  [576, [orbit, true, 'expired']], [608, [fan(72), false]],
+  [512, [fan(31), true]], [544, [staticFan(32), false, 'evaluation-limit']],
+  [576, [orbit, true, 'expired']], [608, [fan(30), false]],
   [624, ['note("63").room(0.7).delay(0.4).release(1)', true]],
   [704, ['note("64 ~ 64 ~").attack(0.001).hold(0.005).release(0.002).pan(0.25)', true]],
   [800, ['note("60").slow(4).pan(saw)', true]],
@@ -137,7 +137,7 @@ async function replay(Type, wasmModule, rate, trial) {
     const expected = change?.[2] ?? 'accepted';
     const onsets = processor.onsets.statistics().written;
     if (block === 513) {
-      const problem = writer.publish(++id, header[13], false, JSON.stringify({ schema: 2, text: fan(75) }));
+      const problem = writer.publish(++id, header[13], false, JSON.stringify({ schema: 2, text: fan(32) }));
       assert.match(problem.message, /over the limit for control reads/);
       assert.equal(header[1], base);
       assert(header[0] > 0, 'failed compilation must not publish');
@@ -188,7 +188,7 @@ async function replay(Type, wasmModule, rate, trial) {
     if (block === 512) {
       assert.equal(processor.samples.queued, 0);
       assert(processor.wasm.sample_loaded(piano));
-      assert.equal(processor.onsets.statistics().written - onsets, 73);
+      assert.equal(processor.onsets.statistics().written - onsets, 31);
       assert.equal(processor.statuses.at(-1).samplePosition, 128);
       assert.equal(processor.statuses.length, 17);
     }

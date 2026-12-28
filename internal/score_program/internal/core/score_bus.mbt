@@ -262,26 +262,75 @@ fn BusReader::provider(
 }
 
 ///|
-/// Whether the control at `op` sets `key`. It has either its one key,
-/// or two words with a bit for each instrument it sets and then their keys in
-/// slot order. So the cost does not depend on how many it sets, and it has no
-/// words for the others.
-fn sets_key(w : Image, op : Int32, key : @control.Control) -> Bool {
+/// Return the encoded control key set by `op` for `instrument_slot` (or `-1`
+/// when `op` does not apply to this onset). It has either its one key, or two
+/// words with a bit for each instrument it sets and then their keys in slot
+/// order. So the cost does not depend on how many it sets, and it has no words
+/// for the others.
+fn op_key_for_instrument(
+  w : Image,
+  op : Int32,
+  instrument_slot : Int32,
+) -> Int32 {
   let keys = control_keys(w, op)
   if op + 4 + w[op + 1] + w[op + 2] == keys + 1 {
-    return w[keys] == key.encode()
+    let code = w[keys]
+    let inst = @control.Control::encoded_instrument(code)
+    return if inst < 0 || inst == instrument_slot { code } else { -1 }
   }
-  guard key
-    is (OnsetParam(_, instrument=slot) | FollowParam(_, instrument=slot)) else {
-    return false
+  if instrument_slot < 0 || instrument_slot >= 64 {
+    return -1
   }
-  let high = slot >= 32
+  let high = instrument_slot >= 32
   let set = if high { w[keys + 1] } else { w[keys] }
-  let bit = 1 << (slot & 31)
-  guard (set & bit) != 0 else { return false }
+  let bit = 1 << (instrument_slot & 31)
+  if (set & bit) == 0 {
+    return -1
+  }
   let before = (set & (bit - 1)).popcnt() +
     (if high { w[keys].popcnt() } else { 0 })
-  w[keys + 2 + before] == key.encode()
+  w[keys + 2 + before]
+}
+
+///|
+fn sets_key(w : Image, op : Int32, key : @control.Control) -> Bool {
+  let slot = match key {
+    OnsetParam(_, instrument=s) | FollowParam(_, instrument=s) => s
+    _ => -1
+  }
+  op_key_for_instrument(w, op, slot) == key.encode()
+}
+
+///|
+fn eval_control_op(
+  reader : BusReader,
+  w : Image,
+  op : Int32,
+  link : Int32,
+  c : Int64,
+  num : Int64,
+  den : Int64,
+  entry_tick : Int64,
+  ticks : Int64,
+) -> @control.ControlValue {
+  let has_provider = control_has_provider(w[op + 1])
+  let once = has_provider &&
+    control_work_has_ramp(w[control_work(op, w[op + 2])])
+  reader.time.mixed(c, num, den)
+  if once {
+    since(reader.age, reader.time, entry_tick, ticks)
+    reader.speed = 1L
+    reader.span = 1L
+  }
+  reader.before = false
+  if !reader.map_clock(w, link, once) {
+    return @control.ControlValue::absent()
+  }
+  if has_provider {
+    reader.provider(w, w[op + CONTROL_PROVIDER], once)
+  } else {
+    @control.ControlValue(control_fixed_value(w, op))
+  }
 }
 
 ///|
@@ -306,23 +355,11 @@ fn image_read_mixed(
     if !sets_key(w, op, key) {
       continue
     }
-    let has_provider = control_has_provider(w[op + 1])
-    let once = has_provider &&
-      control_work_has_ramp(w[control_work(op, w[op + 2])])
-    reader.time.mixed(c, num, den)
-    if once {
-      since(reader.age, reader.time, entry_tick, ticks)
-      reader.speed = 1L
-      reader.span = 1L
-    }
-    reader.before = false
-    if !reader.map_clock(w, link, once) {
+    let outer = eval_control_op(
+      reader, w, op, link, c, num, den, entry_tick, ticks,
+    )
+    if outer.is_absent() {
       continue
-    }
-    let outer = if has_provider {
-      reader.provider(w, w[op + CONTROL_PROVIDER], once)
-    } else {
-      @control.ControlValue(control_fixed_value(w, op))
     }
     value = match key.nesting() {
       Override => outer.or_else(value)
@@ -330,4 +367,88 @@ fn image_read_mixed(
     }
   }
   value
+}
+
+///|
+/// Reusable pull-based cursor that walks an onset's route chain once, yielding
+/// each non-absent `(key_code, value)` relevant to `instrument_slot`.
+struct ControlCursor {
+  bus : BusReader
+  mut row_index : Int32
+  mut cursor : Int32
+  mut instrument_slot : Int32
+  mut key_code : Int32
+  mut value : @control.ControlValue
+}
+
+///|
+pub fn control_cursor(bus : BusReader) -> ControlCursor {
+  {
+    bus,
+    row_index: 0,
+    cursor: 0,
+    instrument_slot: -1,
+    key_code: -1,
+    value: @control.ControlValue::absent(),
+  }
+}
+
+///|
+pub fn begin_controls(
+  cursor : ControlCursor,
+  query : ScoreQuery,
+  index : Int32,
+  instrument_slot~ : Int32,
+) -> Unit {
+  cursor.row_index = index
+  cursor.cursor = -query.rows[index].route
+  cursor.instrument_slot = instrument_slot
+  cursor.key_code = -1
+  cursor.value = @control.ControlValue::absent()
+}
+
+///|
+pub fn next_control(cursor : ControlCursor, query : ScoreQuery) -> Bool {
+  let w = query.image
+  let row = query.rows[cursor.row_index]
+  let reader = cursor.bus
+  while cursor.cursor != 0 {
+    reader.visits += 1
+    let p = cursor.cursor
+    let op = w[p + 1]
+    let link = w[p + 2]
+    cursor.cursor = w[p]
+    let code = op_key_for_instrument(w, op, cursor.instrument_slot)
+    if code < 0 {
+      continue
+    }
+    let outer = eval_control_op(
+      reader,
+      w,
+      op,
+      link,
+      row.lo.c,
+      row.lo.num,
+      row.lo.den,
+      query.entry_tick,
+      query.ticks,
+    )
+    if outer.is_absent() {
+      continue
+    }
+    cursor.key_code = code
+    cursor.value = outer
+    return true
+  }
+  false
+}
+
+///|
+pub fn control_key_code(cursor : ControlCursor) -> Int32 {
+  cursor.key_code
+}
+
+///|
+pub fn control_value(cursor : ControlCursor) -> @control.ControlValue {
+  cursor.value
 }

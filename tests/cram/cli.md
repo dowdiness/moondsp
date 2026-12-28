@@ -67,8 +67,8 @@ It can be played live. The nearest limit is pattern work, at 30% (1056 of 3500),
     mbira in bloom  3%
     beat in bloom   3%
     beat in chops   3%
-  Other limits: control reads 29%, nesting 28%, notes at once 17%, text 16%, note copies 13%, compiled size 12%.
-  Under 10%: pattern lookups, pattern steps, notation, parts, time precision.
+  Other limits: nesting 28%, notes at once 17%, text 16%, note copies 13%, compiled size 12%.
+  Under 10%: control reads, pattern lookups, pattern steps, notation, parts, time precision.
 ```
 
 ```mooncram
@@ -89,7 +89,7 @@ A pattern at 120 bpm.
 Warning at 1:16: gain 1.5 is above unity (1) and may clip
 
 It can be played live. The nearest limit is nesting, at 10% (7 of 64).
-  Under 10%: compiled size, notes at once, pattern work, control reads, note copies, text, pattern lookups, notation, pattern steps, time precision, parts.
+  Under 10%: compiled size, notes at once, pattern work, note copies, text, pattern lookups, notation, pattern steps, control reads, time precision, parts.
 ```
 
 The report tells how near the score is to each playback limit, even though it
@@ -406,7 +406,7 @@ A song of 2 cycles at 120 bpm. It lasts 4.8 s, including 0.8 s of ringing.
 
 It can be played live. The nearest limit is nesting, at 18% (12 of 64), in cycles 1..2.
   The largest share comes from keys in b.
-  Under 10%: pattern work, notes at once, text, control reads, parts, note copies, compiled size, pattern lookups, pattern steps, notation, time precision.
+  Under 10%: pattern work, notes at once, text, parts, note copies, compiled size, pattern lookups, pattern steps, control reads, notation, time precision.
 
 The sound peaks at -14.3 dB and never clips.
 
@@ -424,7 +424,7 @@ A song of 2 cycles at 120 bpm. It lasts 4.8 s, including 0.8 s of ringing.
 
 It can be played live. The nearest limit is nesting, at 18% (12 of 64), in cycles 1..2.
   The largest share comes from keys in b.
-  Under 10%: pattern work, notes at once, text, control reads, parts, note copies, compiled size, pattern lookups, pattern steps, notation, time precision.
+  Under 10%: pattern work, notes at once, text, parts, note copies, compiled size, pattern lookups, pattern steps, control reads, notation, time precision.
 
 The sound peaks at -14.3 dB and never clips.
 

@@ -115,7 +115,7 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
           msg="\{text} @ \{c} sound",
         )
         let exp_gain = expected[i].value.controls.get(Gain)
-        let act_gain = @build.control(q, i, bus, Gain).get()
+        let act_gain = test_read_control(q, i, bus, Gain).get()
         match (exp_gain, act_gain) {
           (Some(e), Some(a)) =>
             assert_true((e - a).abs() < 1.0e-9, msg="\{text} @ \{c} gain")

@@ -31,7 +31,7 @@ test "bench/score_writer/compiled window" (b : @bench.T) {
     let mut sum = 0.0
     for i in 0..<@build.row_count(q) {
       let e = @build.row(q, i)
-      let gain = @build.control(q, i, bus, Gain)
+      let gain = test_read_control(q, i, bus, Gain)
       sum += gain.unwrap_or(1.0) +
         @build.row_source_start(e) +
         (@build.row_tone(e) +

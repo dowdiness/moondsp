@@ -398,10 +398,9 @@ fn Costing::query(
       } else {
         Cost(1)
       }
-      let cost = {
-        ..empty_cost,
-        reads: Cost(score_controls.length() + depth) + provider,
-      }
+      // Single-pass onset collection visits each route link once regardless
+      // of common control count or host-declared instrument parameters.
+      let cost = { ..empty_cost, reads: Cost(1 + depth) + provider, }
       base + cost.times(base.events)
     }
     _ => abort("not a score expression")

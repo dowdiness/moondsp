@@ -23,14 +23,75 @@ fn pool_default(
 }
 
 ///|
+/// Cap on direct-indexed local parameter slots (`0 ..< 1024`, covering up to
+/// 512 onset + 512 follow parameters per instrument without allocating a huge
+/// table for sparse high IDs up to `MAX_PARAM_INDICES`).
+const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
+
+///|
+/// Build a bounded direct-indexed table mapping `Control::encoded_local_slot()`
+/// (`0 ..< DIRECT_PARAM_SLOT_CAP`) to a pool's `param_values` index (or `-1`).
+fn build_param_slots(
+  params : FixedArray[@control.Control],
+) -> FixedArray[Int32] {
+  let mut max_slot = -1
+  for p in params {
+    let slot = @control.Control::encoded_local_slot(p.encode())
+    if slot >= 0 && slot < DIRECT_PARAM_SLOT_CAP && slot > max_slot {
+      max_slot = slot
+    }
+  }
+  if max_slot < 0 {
+    return FixedArray::make(0, -1)
+  }
+  let table = FixedArray::make(max_slot + 1, -1)
+  for i, p in params {
+    let slot = @control.Control::encoded_local_slot(p.encode())
+    if slot >= 0 && slot < DIRECT_PARAM_SLOT_CAP {
+      table[slot] = i
+    }
+  }
+  table
+}
+
+///|
+/// Resolve an encoded instrument parameter key to its `param_values` index in
+/// O(1) for dense slots `< DIRECT_PARAM_SLOT_CAP`, falling back to scanning
+/// `params` only for sparse IDs above the direct-table cap.
+fn lookup_param_slot(
+  slots : FixedArray[Int32],
+  params : FixedArray[@control.Control],
+  code : Int32,
+) -> Int32 {
+  let local_slot = @control.Control::encoded_local_slot(code)
+  if local_slot < 0 {
+    return -1
+  }
+  if local_slot < slots.length() {
+    return slots[local_slot]
+  }
+  if local_slot < DIRECT_PARAM_SLOT_CAP {
+    return -1
+  }
+  for i, p in params {
+    if p.encode() == code {
+      return i
+    }
+  }
+  -1
+}
+
+///|
 priv struct CompiledPlayback {
   keys : FixedArray[ReadOnlyArray[@control.Control]]
   /// `keys` without `Duck`, for the notes that turn the others down.
   trigger_keys : FixedArray[ReadOnlyArray[@control.Control]]
   pool_params : FixedArray[FixedArray[@control.Control]]
+  pool_param_slots : FixedArray[FixedArray[Int32]]
   pool_defaults : FixedArray[PoolDefaults]
   session : @session.Session
   bus : @read.BusReader
+  cursor : @read.ControlCursor
   rows : FixedArray[NoteRow]
   voices : FixedArray[FixedArray[NoteRow]]
   reservations : FixedArray[@read.Reservation]
@@ -76,7 +137,11 @@ fn CompiledPlayback::CompiledPlayback(
     }
     FixedArray::from_array(params[:])
   })
+  let pool_param_slots = FixedArray::makei(pools.length(), i => {
+    build_param_slots(pool_params[i])
+  })
   let bus = @read.bus_reader()
+  let cursor = @read.control_cursor(bus)
   let pool_profiles = ReadOnlyArray::from_array(
     [
       for i, pool in pools => {
@@ -103,8 +168,10 @@ fn CompiledPlayback::CompiledPlayback(
     trigger_keys,
     session,
     pool_params,
+    pool_param_slots,
     pool_defaults,
     bus,
+    cursor,
     rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_params)),
     voices: FixedArray::makei(pools.length(), i => {
       FixedArray::makei(pools[i].max_voices(), _ => {
