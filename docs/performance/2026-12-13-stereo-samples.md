@@ -105,7 +105,8 @@ Times below are µs per 128 frames at 48 kHz. Brackets show p25–p75.
 | Stereo ×1.5 | 5.758 [5.683–6.165] | 83.887 | 5.854 [5.786–5.977] | 86.771 |
 | Stereo ×−1 | 5.062 [5.059–5.255] | 77.913 | 5.796 [5.788–5.806] | 84.766 |
 
-Run [the probe](../../scripts/bench-stereo/run.sh) from the checkout with
+The probe was removed on 2026-12-29. To repeat these runs, check out a
+version that has [it](https://github.com/dowdiness/moondsp/blob/d3e030db/scripts/bench-stereo/run.sh) and run
 `bash scripts/bench-stereo/run.sh baseline /path/to/baseline`, then `mono` and
 `stereo` without the last argument. Use the same dependencies and compiler
 (moon 0.1.20261207, GCC 14, Node 26.13.1). Each release trial builds a patch,

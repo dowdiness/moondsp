@@ -80,8 +80,7 @@ case "$mode" in
     ;;
   *) echo "expected stages, derived, meters, detectors, stereo, duet, attack, music or return" >&2; exit 2 ;;
 esac
-sed '/^int main(/,$d' scripts/bench-stereo/native.c > "$work/bench.h"
-ccflags=(-O3 -ffp-contract=off -fwrapv -fno-strict-aliasing -I"$home/include" -I"$work")
+ccflags=(-O3 -ffp-contract=off -fwrapv -fno-strict-aliasing -I"$home/include")
 ccflags+=(-DBENCH_FRAMES="$frames")
 if [[ $mode == return ]]; then ccflags+=(-DOUTPUT_CHANNELS=2); fi
 {
