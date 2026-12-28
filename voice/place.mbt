@@ -41,8 +41,20 @@ pub fn PlaceInput::feed(self : PlaceInput) -> MutStereoView {
 ///|
 /// Replace the samples before `count` that are not finite with 0, and count them.
 pub fn PlaceInput::sanitize(self : PlaceInput, count : Int32) -> Int32 {
-  @dsp.sanitize_buffer(self.bus.left().mut_view(end=count)) +
-  @dsp.sanitize_buffer(self.bus.right().mut_view(end=count))
+  sanitize_lane(self.left(), count) + sanitize_lane(self.right(), count)
+}
+
+///|
+/// A view of `count` samples would be one more construction on Wasm-GC.
+fn sanitize_lane(lane : @dsp.AudioBuffer, count : Int32) -> Int32 {
+  let mut sanitized = 0
+  for i in 0..<count {
+    if !lane.get(i).is_finite() {
+      lane.set(i, 0.0)
+      sanitized += 1
+    }
+  }
+  sanitized
 }
 
 ///|
