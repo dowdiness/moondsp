@@ -2,6 +2,8 @@
 package "dowdiness/moondsp/cli/check"
 
 import {
+  "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/internal/sample_assets",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/score/sound",
@@ -10,34 +12,38 @@ import {
 }
 
 // Values
-pub fn budget_lines(Array[@mini.Spending], sample_rate~ : Int32, block_size~ : Int32) -> Array[String]
+pub const BLOCK : Int32 = 128
 
-pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
+pub const RATE : Int32 = 48000
 
-pub fn player(sample_rate~ : Int32, block_size~ : Int32, sounds? : @player.Sounds, catalog? : @sound.Catalog) -> @player.Player raise PlayerSetupError
+pub fn add_samples(@sound.Catalog, ArrayView[@sample_assets.Entry]) -> @sound.Catalog raise CheckError
 
-pub fn score_text(@player.ScoreKind, Double) -> String
+pub fn check(String, samples? : ArrayView[@sample_assets.Entry]) -> Checked raise CheckError
+
+pub fn sound_names(@sound.Catalog) -> Array[String]
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub(all) suberror PlayerSetupError {
-  UnsupportedFormat(sample_rate~ : Int32, block_size~ : Int32)
-  IncompatibleCatalog
-}
-pub fn PlayerSetupError::message(Self) -> String
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror UnreadableSource {
+pub(all) suberror CheckError {
+  UnusableSample(String)
   UnreadableSource(@mini.DraftEditError)
 }
-pub fn UnreadableSource::message(Self) -> String
+pub fn CheckError::message(Self) -> String
 
 // Types and methods
 pub struct AcceptedScore {
   player : @player.Player
+  store : @dsp.SampleStore
   cue : @player.Cue
+  text : String
   warnings : Array[Warning]
   budgets : Array[@mini.Spending]
+}
+pub fn AcceptedScore::budget_lines(Self) -> Array[String]
+
+pub struct Checked {
+  verdict : Verdict
+  catalog : @sound.Catalog?
 }
 
 #derive(Eq, @debug.Debug)
@@ -47,14 +53,8 @@ pub(all) enum Refusal {
   Uncued(@player.AdmissionError)
 }
 pub fn Refusal::message(Self) -> String
+pub fn Refusal::to_lines(Self, path~ : String) -> Array[String]
 pub fn Refusal::unready(String, @mini.SourceProblem) -> Self
-
-pub(all) struct Report {
-  sample_rate : Int32
-  block_size : Int32
-  verdict : Verdict
-}
-pub fn Report::to_lines(Self, path~ : String) -> Array[String]
 
 pub(all) enum Verdict {
   Accepted(AcceptedScore)

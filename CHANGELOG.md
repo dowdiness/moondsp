@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### One command
+
+- **Breaking:** `moondsp <score>` replaces `check` and `render` (#743,
+  [ADR-0057](docs/decisions/0057-one-command-plays-a-score.md)). It says whether
+  the score can be played live, then plays it and says how it sounds, layers
+  included. Without a score, it shows examples and every sound a score can name.
+- **Breaking:** `-o song.wav` and `-o notes.jsonl` replace `--out` and `--events`.
+- **Breaking:** a WAV is 16-bit instead of 32-bit float. A sound above 0 dB is no
+  longer written: lower the gains, or add `--normalize`.
+- `--loop` writes one pass of a score that repeats, with what rings into it, so
+  that it can be played over and over.
+- **Breaking:** removed `--cycles`, `--layers`, `--sample-bank`, `--samples`,
+  `MOONDSP_SAMPLES`, `--sample-rate` and `--block-size`. Samples of your own come
+  from the `samples.json` beside the score, or in the current directory when the
+  score is standard input. Only the recordings that the score plays are opened.
+- An unknown sound name is followed by the names that the score can use.
+- **Breaking:** a row of the note log has no `repetition` in its `part`, since a
+  part is played once.
+- **Breaking:** `cli/render` plays an accepted score in steps: `Job`, `Job::load`,
+  `Job::play` and `Job::play_loop` replace `render`. `cli/render/limits` is gone.
+- `SourceProblem` has a new case, `UnknownSound`.
+
 ### MoonBit 1.0.0-rc3
 
 - Building moondsp now requires MoonBit 1.0.0-rc3 or later: rc2 rejects the
@@ -37,7 +59,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `MasterConfig`
   - `player` and `render`: `Score` (`tempo`), `VoicePatch`, `Audio`
   - `codec`: `WaveFile`, `FlacFile`
-  - `cli/render/limits`: `Cycles`, `PeakTarget`
   - the JavaScript host: `RuntimeFailure` (`native`)
 - The string IDs `PatternNodeId`, `SectionId`, `SectionLayerId`,
   `OccurrenceId` and `PatchNodeId` drop `value()`; read `id.0`.

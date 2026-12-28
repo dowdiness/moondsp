@@ -73,7 +73,6 @@ test "a score may have any number of layers" {
 test "sounds outside every let are warned about like any layer" {
   let render = rendered(
     "let hat = s(\"hh\"); song(section(\"a\", 1, stack(hat, s(\"bd\").gain(0))), part(\"p\", \"a\"))",
-    layers=true,
   )
   assert_eq(render.layers.map(layer => layer.name), ["hat", "(rest)"])
   assert_eq(silent_warnings(render), [
@@ -84,7 +83,7 @@ test "sounds outside every let are warned about like any layer" {
 ///|
 test "a layer is silent below -75 dBFS, however quiet the rest of the score" {
   let with_gain = (gain : String) => {
-    rendered("let kick = s(\"bd\").gain(\{gain}); kick", cycles=1, layers=true)
+    rendered("let kick = s(\"bd\").gain(\{gain}); kick")
   }
   let quiet = with_gain("0.0001")
   let peak = dbfs(quiet.layers[0].level.unwrap().peak * 1000.0).unwrap() - 60.0
@@ -124,7 +123,6 @@ test "a layer's level joins the parts that use it" {
       #|  section("loud", 1, hit),
       #|  part("p", "quiet"), part("q", "rest"), part("r", "loud"))
     ),
-    layers=true,
   )
   let level = render.layers[0].level.unwrap()
   assert_eq((level.frames, level.onsets), (48000, 2))
@@ -139,8 +137,6 @@ test "layer levels include ducking, but not the reverb, the delay or the master"
   let bass = (header : String, controls : String, kick : String) => {
     let render = rendered(
       "bpm(120);\{header}let bass = note(\"C2\").s(\"bass\")\{controls}; let kick = \{kick}; stack(bass, kick)",
-      cycles=1,
-      layers=true,
     )
     (render.layers[0], render.stats.level)
   }
@@ -164,8 +160,6 @@ test "sends are weighted by the energy of the notes, and absent without any" {
       #|let muted = s("bd").gain(0).room(0.5);
       #|stack(even, muted)
     ),
-    cycles=1,
-    layers=true,
   )
   let even = render.layers[0]
   assert_true((even.room.unwrap() - 0.5.sqrt()).abs() < 1.0e-3)
@@ -186,17 +180,14 @@ test "sends are weighted by the energy of the notes, and absent without any" {
 test "a let inside itself twice, or stolen from, counts only its own notes" {
   let render = rendered(
     (
-      #|bpm(240);
       #|let left = note("C2*16").s("pad").gain(0.5).release(8).pan(-1);
       #|let right = note("C4*15").s("pad").gain(0.5).release(8).pan(1);
       #|let both = stack(left, right, left.gain(0));
-      #|both
+      #|song(bpm(240), section("a", 4, both), part("p", "a"))
     ),
-    cycles=4,
-    layers=true,
   )
   let side = (offset : Int32) => {
-    let samples = render.samples
+    let samples = render.whole.samples[:render.stats.level.frames * 2]
     [
       for i, _ in samples => if i % 2 == offset { samples[i] } else { 0.0 }
     ]
@@ -214,20 +205,15 @@ test "a let inside itself twice, or stolen from, counts only its own notes" {
 
 ///|
 test "a stopped performance counts nothing more" {
-  let job = prepare(
-    "bpm(480); let hat = s(\"hh*64\"); hat",
-    sample_store(@bank.files()),
-    cycles=Cycles(1),
-    layers=true,
-  )
-  let performance = job.start()
+  let job = Job(loaded("bpm(480); let hat = s(\"hh*64\"); hat"))
+  let performance = job.start(log=false)
   assert_true(performance.next_block())
   let layer = performance.meter.layers[0]
-  performance.stop()
+  job.stop()
   let (onsets, energy) = (performance.onsets.total(), layer.energy)
   assert_true(onsets > 0 && energy > 0.0)
   for _ in 0..<20 {
-    assert_true(job.player.process() is None)
+    assert_true(job.accepted.player.process() is None)
   }
   assert_eq(performance.onsets.total(), onsets)
   assert_eq(layer.onsets.total(), onsets)

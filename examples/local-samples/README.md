@@ -11,14 +11,16 @@ python3 generate.py
 sed 's/lead\.begin.*;/lead;/' song.mini > B.mini
 sed 's/"breath"/"upright_a4"/' B.mini > A.mini
 
-moondsp render --out A.wav A.mini
-moondsp render --sample-bank samples.json --out B.wav B.mini
-moondsp render --sample-bank samples.json --out C.wav song.mini
+moondsp A.mini -o A.wav
+moondsp B.mini -o B.wav
+moondsp song.mini -o C.wav
 ```
 
+The scores find `breath` in the `samples.json` beside them.
+
 The generator overwrites `voice.flac` beside `samples.json` with one second
-of mono 48 kHz audio: A4 harmonics, light vibrato and seeded noise. The bank
-names that file `breath`. Both lead samples have the same root, and all three
+of mono 48 kHz audio: A4 harmonics, light vibrato and seeded noise. That
+file is the sample `breath`. Both lead samples have the same root, and all three
 renders use the same gain, room and delay. The commands derive A and B from
 [song.mini](song.mini) so edits to the hook carry through to all three.
 

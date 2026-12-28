@@ -9,7 +9,6 @@ let unrepeated_cycles : @time.Rational = @time.Rational::from_int(8)
 /// Why the score is played for as long as it is.
 #derive(Eq, @debug.Debug)
 pub enum Extent {
-  Requested(@time.Rational)
   WholeSong(@time.Rational)
   /// One `pass` of what repeats, after `lead_in` cycles of one-shot changes.
   OnePass(lead_in~ : @time.Rational, pass~ : @time.Rational)
@@ -20,17 +19,12 @@ pub enum Extent {
 }
 
 ///|
-fn Extent::Extent(
-  info : @mini.ScoreInfo,
-  tempo : @transport.Tempo,
-  cycles : @limits.Cycles?,
-) -> Extent {
+fn Extent::Extent(info : @mini.ScoreInfo, tempo : @transport.Tempo) -> Extent {
   let zero = @time.Rational::zero()
-  match (cycles, info.layout()) {
-    (Some(cycles), _) => Requested(@time.Rational::from_int(cycles.count))
-    (None, Song(duration, repeat=false)) => WholeSong(duration)
-    (None, Song(duration, repeat=true)) => OnePass(lead_in=zero, pass=duration)
-    (None, Loop) =>
+  match info.layout() {
+    Song(duration, repeat=false) => WholeSong(duration)
+    Song(duration, repeat=true) => OnePass(lead_in=zero, pass=duration)
+    Loop =>
       match info.repeat() {
         Some({ settles: At(end) | (Already with end = zero), then: Steady, }) =>
           Extent::one_pass(end, @time.Rational::one(), tempo)
@@ -51,8 +45,7 @@ fn Extent::one_pass(
 ) -> Extent {
   let settles = @cmp.maximum(settles, @time.Rational::zero())
   try {
-    let passes = @time.Rational::from_int64(settles.div_checked(pass).ceil())
-    let lead_in = passes.mul_checked(pass)
+    let lead_in = whole_passes(settles, pass)
     let cycles = lead_in.add_checked(pass)
     // An excerpt that is longer than all of it would be no shortcut.
     guard cycles <= unrepeated_cycles ||
@@ -66,9 +59,19 @@ fn Extent::one_pass(
 }
 
 ///|
+/// The cycles of the fewest whole passes that last until `settles`.
+fn whole_passes(
+  settles : @time.Rational,
+  pass : @time.Rational,
+) -> @time.Rational raise @time.RationalError {
+  let passes = @time.Rational::from_int64(settles.div_checked(pass).ceil())
+  passes.mul_checked(pass)
+}
+
+///|
 pub fn Extent::cycles(self : Extent) -> @time.Rational {
   match self {
-    Requested(n) | WholeSong(n) => n
+    WholeSong(n) => n
     OnePass(lead_in~, pass~) => lead_in + pass
     NoRepeat | LongPass(..) => unrepeated_cycles
   }

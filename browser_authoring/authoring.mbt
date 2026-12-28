@@ -44,7 +44,8 @@ fn state_json(state : @mini.DraftState) -> Json {
 fn problem_json(problem : @mini.SourceProblem) -> Json {
   let message = Json(problem.message())
   match problem {
-    Mistake(at, _) => { "kind": "mistake", "at": Json(at), "message": message }
+    Mistake(at, _) | UnknownSound(at, _) =>
+      { "kind": "mistake", "at": Json(at), "message": message }
     OverLimit(_) => { "kind": "over-limit", "message": Json("\{problem}") }
     Internal(_) => { "kind": "internal", "message": message }
   }

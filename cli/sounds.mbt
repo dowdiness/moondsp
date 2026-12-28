@@ -1,0 +1,47 @@
+///|
+let examples : Array[String] = [
+  "Examples:", "  echo 'bpm(96); s(\"bd hh sd hh\").room(0.3) + note(\"c2 ~ g2 ~\").s(\"bass\").gain(0.4)' | moondsp -",
+  "  moondsp song.mini -o song.wav -o notes.jsonl", "  moondsp loop.mini --loop --normalize -1 -o loop.wav",
+  "", "How to write a score: docs/mini-notation.md and docs/sound-notation.md in",
+  "https://github.com/dowdiness/moondsp", "", "The exit status is 2 for a refused score and 1 for any other failure.",
+]
+
+///|
+/// Every sound a score can name without samples or sounds of its own.
+fn standard_sounds() -> Array[String] {
+  let catalog = @sound.Catalog::standard()
+  [
+    "Drums and instruments, as in s(\"bd\") or note(\"c4 e4\").s(\"epiano\"):",
+    ..catalog
+    .instruments()
+    .iter()
+    .map(each => sound_line(each.sound.name(), each.description.unwrap_or(""))),
+    "",
+    "Samples, as in s(\"piano_c4\") or note(\"c4 e4\").s(\"piano_c4\"):",
+    ..catalog
+    .samples()
+    .iter()
+    .map(each => sound_line(each.sound.name(), each.description.unwrap_or(""))),
+  ]
+}
+
+///|
+fn sound_line(name : String, description : String) -> String {
+  "  \{name.pad_end(13, ' ')}\{description}".trim_end().to_owned()
+}
+
+///|
+/// The author's samples, unless some of them cannot be used.
+fn Project::sound_lines(self : Project) -> Array[String] raise UsageError {
+  guard self.manifest is Some({ path, entries, }) else { return [] }
+  ignore(
+    @check.add_samples(@sound.Catalog::standard(), entries) catch {
+      error => raise self.explain(error)
+    },
+  )
+  [
+    "",
+    "Your samples, from \{path}:",
+    ..entries.map(entry => sound_line(entry.name, "recorded at \{entry.root}")),
+  ]
+}

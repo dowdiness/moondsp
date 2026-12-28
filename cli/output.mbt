@@ -1,44 +1,69 @@
 ///|
+/// What a file holds, by its extension.
+priv enum Format {
+  Wav
+  Onsets
+}
+
+///|
+fn Format::of_name(name : String) -> Format raise UsageError {
+  match @path.Path(name).basename().to_owned().to_lower() {
+    [.., .. ".wav"] => Wav
+    [.., .. ".jsonl"] => Onsets
+    _ =>
+      raise UsageError(
+        "-o '\{name}' must end in .wav (the sound) or .jsonl (its notes)",
+      )
+  }
+}
+
+///|
 priv struct Output {
   /// As the user wrote it.
   name : String
   path : String
   replace : Bool
+  format : Format
 }
 
 ///|
-async fn output(
-  matches : @argparse.Matches,
-  option : String,
+/// Where each file goes, if it may be written at all.
+async fn outputs(
+  names : Array[(String, Format)],
   inputs : Set[String],
-) -> Output? raise UsageError {
-  guard matches.values.get(option) is Some([.., name]) else { return None }
-  guard !name.is_empty() && !name.has_suffix(@path.sep.to_string()) else {
-    raise UsageError("--\{option} requires a file name")
+) -> Array[Output] raise UsageError {
+  let outputs : Array[Output] = []
+  for entry in names {
+    let (name, format) = entry
+    let (path, replace) = destination(name)
+    guard !inputs.contains(path) else {
+      raise UsageError("-o must differ from the input file: '\{name}'")
+    }
+    guard !outputs.any(other => other.path == path) else {
+      raise UsageError("-o names one file twice: '\{name}'")
+    }
+    outputs.push({ name, path, replace, format, })
   }
+  outputs
+}
+
+///|
+/// The resolved path, and whether a file is there now.
+async fn destination(name : String) -> (String, Bool) raise UsageError {
   during("cannot write '\{name}'", () => {
     // Inspect the entry itself: a dangling link is not a free output name.
-    let destination = try @fs.kind(name, follow_symlink=false) catch {
+    try @fs.kind(name, follow_symlink=false) catch {
       @os_error.OsError(NotFound, ..) => {
         let path = @path.Path(name)
         let dir = @path.Path(@fs.realpath(path.dirname().to_string()))
-        let path = dir.join(@path.Path(path.basename().to_owned())).to_string()
-        return Some({ name, path, replace: false, })
+        (dir.join(@path.Path(path.basename().to_owned())).to_string(), false)
       }
       error => raise error
     } noraise {
-      Regular if @fs.can_write(name) => @fs.realpath(name)
-      SymLink =>
-        raise UsageError("--\{option} cannot be a symbolic link: '\{name}'")
-      _ =>
-        raise UsageError(
-          "--\{option} requires a writable regular file: '\{name}'",
-        )
+      Regular if @fs.can_write(name) => (@fs.realpath(name), true)
+      SymLink => raise UsageError("-o cannot be a symbolic link: '\{name}'")
+      _ => raise UsageError("-o requires a writable regular file: '\{name}'")
     }
-    if inputs.contains(destination) {
-      raise UsageError("--\{option} must differ from the input file: '\{name}'")
-    }
-    Some({ name, path: destination, replace: true, })
   })
 }
 
@@ -50,24 +75,20 @@ priv struct StagedOutput {
 }
 
 ///|
-async fn[T] Output::stage(
+async fn Output::stage(
   self : Output,
-  write : async (@fs.File) -> T,
-) -> (T, StagedOutput) {
-  let action = "cannot write '\{self.name}'"
+  bytes : Bytes,
+) -> StagedOutput raise UsageError {
   let dir = @path.Path(self.path).dirname()
   let temp = dir.join(@path.Path(".moondsp-\{@random.uint64()}")).to_string()
-  let file = during(action, () => {
-    @fs.create(temp, allow_existing=false, permission=0o600)
+  during("cannot write '\{self.name}'", () => {
+    let file = @fs.create(temp, allow_existing=false, permission=0o666)
+    errdefer (@fs.remove(temp) catch { _ => () })
+    defer file.close()
+    file.write(bytes)
+    file.sync(only_data=true)
   })
-  errdefer (@fs.remove(temp) catch { _ => () })
-  defer file.close()
-  let result = write(file) catch {
-    @io.WriterError::_ as error => raise UsageError(describe(action, error))
-    error => raise error
-  }
-  during(action, () => file.sync(only_data=true))
-  (result, { output: self, temp, })
+  { output: self, temp, }
 }
 
 ///|

@@ -5,9 +5,10 @@ async test "a failed publish keeps what it published and removes only its own te
     name,
     path: "\{dir}/\{name}",
     replace: false,
+    format: Wav,
   }
-  let (_, events) = output("mix.jsonl").stage(file => file.write(b"events"))
-  let (_, wav) = output("mix.wav").stage(file => file.write(b"audio"))
+  let events = output("mix.jsonl").stage(b"events")
+  let wav = output("mix.wav").stage(b"audio")
   // Another program takes the second name after it was found free.
   @fs.write_text("\{dir}/mix.wav", "other")
   let staged = [events, wav]

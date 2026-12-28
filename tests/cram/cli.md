@@ -17,36 +17,54 @@ $ shown() { "$@" >"$TMPDIR/shown" 2>&1; code=$?; sed "s|$TMPDIR|TMP|g" "$TMPDIR/
 
 ## Help and version
 
+Without a score, the command says how it is used and what a score can play.
+
 ```mooncram
-$ moondsp --help
-Usage: moondsp <command>
+$ moondsp --help | head -n 40
+Usage: moondsp [options] <score>
 
-Check and render Mini scores without a browser.
+Say what is wrong with a score, how near it is to the limits of live playback, and how it sounds. Nothing is played aloud.
 
-Commands:
-  check   Report whether a player accepts a score.
-  render  Render at 48000 Hz and report levels. Plays a song once, or one pass of a loop, and lets it ring until silent.
-  help    Print help for the subcommand(s).
+Arguments:
+  score  A file, or - for standard input. A samples.json beside it (for -, in the current directory) adds your own samples.
 
 Options:
-  -h, --help     Show help information.
-  -V, --version  Show version information.
+  -h, --help        Show help information.
+  -V, --version     Show version information.
+  --loop            Write one pass of a score that repeats, to be played over and over: what rings past its end is heard at its start. Without it, files hold what the report describes, with its ring.
+  -o <file>         Write the sound (.wav, 16-bit stereo at 48 kHz) or its notes (.jsonl). Repeatable.
+  --normalize <dB>  Scale the WAV to this peak, from -90 to 0. Without it, a sound above 0 dB is not written.
+
+Examples:
+  echo 'bpm(96); s("bd hh sd hh").room(0.3) + note("c2 ~ g2 ~").s("bass").gain(0.4)' | moondsp -
+  moondsp song.mini -o song.wav -o notes.jsonl
+  moondsp loop.mini --loop --normalize -1 -o loop.wav
+
+How to write a score: docs/mini-notation.md and docs/sound-notation.md in
+https://github.com/dowdiness/moondsp
+
+The exit status is 2 for a refused score and 1 for any other failure.
+
+Drums and instruments, as in s("bd") or note("c4 e4").s("epiano"):
+  bd           kick drum
+  sd           snare drum
+  cp           hand clap
+  hh           closed hi-hat
+  oh           open hi-hat
+  triangle     soft triangle tone
+  bass         bass line
+  pad          slow-swelling pad
+  pluck        short plucked note
+  sawtooth     bright sawtooth lead
+  epiano       electric piano
+  organ        drawbar organ
+  marimba      wooden bars
+  bell         bright bell that rings
+  glass        struck glass
 ```
 
 ```mooncram
-$ moondsp check --help
-Usage: moondsp check [options] <file>
-
-Report whether a player accepts a score.
-
-Arguments:
-  file  Score file, or - for standard input.
-
-Options:
-  -h, --help                   Show help information.
-  --sample-rate <sample-rate>  Sample rate of the player, in Hz. [default: 48000]
-  --block-size <block-size>    Frames the player renders per block. [default: 128]
-  --sample-bank <sample-bank>  Add a JSON sample manifest (repeatable); files are relative to the manifest.
+$ moondsp | cmp - <(moondsp -h) && moondsp | cmp - <(moondsp --help)
 ```
 
 ```mooncram
@@ -54,11 +72,23 @@ $ moondsp --version
 moondsp 0.6.0
 ```
 
-## Accepted scores
+## The report
+
+The first part is known before anything is played: what the score is, warnings
+about its text, and how near it is to each limit of live playback. The nearest
+limit is explained: where the score spends the most, and on what. From half of
+the limit on, the report also says how to make room.
+
+A limit counts what the score spends in its most demanding audio block, but
+`text`, `parts`, `notation` and `compiled size` count the whole score. Some
+rules have no share to report, such as a pattern that repeats only after more
+than 1024 cycles.
+
+The rest is measured from playing the score.
 
 ```mooncram
-$ moondsp check examples/kalimba-garden.mini
-A song at 84 bpm.
+$ moondsp examples/kalimba-garden.mini
+A song of 40 cycles at 84 bpm.
 
 It can be played live. The nearest limit is pattern work, at 30% (1056 of 3500), around cycle 28.
   The largest shares come from:
@@ -69,363 +99,44 @@ It can be played live. The nearest limit is pattern work, at 30% (1056 of 3500),
     beat in chops   3%
   Other limits: nesting 28%, notes at once 17%, text 16%, note copies 13%, compiled size 12%.
   Under 10%: control reads, pattern lookups, pattern steps, notation, parts, time precision.
-```
 
-```mooncram
-$ for score in examples/*.mini; do moondsp check "$score" > /dev/null || echo "refused: $score"; done
-```
-
-```mooncram
-$ echo 's("bd sd")' | moondsp check -
-A pattern at 120 bpm.
-
-It can be played live. The nearest limit is nesting, at 9% (6 of 64).
-  Under 10%: notes at once, compiled size, pattern work, note copies, pattern lookups, text, notation, pattern steps, time precision, parts, control reads.
-```
-
-```mooncram
-$ echo 's("bd ~ sd ~").gain(1.5)' | moondsp check -
-A pattern at 120 bpm.
-Warning at 1:16: gain 1.5 is above unity (1) and may clip
-
-It can be played live. The nearest limit is nesting, at 10% (7 of 64).
-  Under 10%: compiled size, notes at once, pattern work, note copies, text, pattern lookups, notation, pattern steps, control reads, time precision, parts.
-```
-
-The report tells how near the score is to each playback limit, even though it
-fits. The nearest limit is explained: where the score spends the most, and on
-what. From half of the limit on, the report also says how to make room. Every
-percentage is a share of the limit.
-
-A limit counts what the score spends in its most demanding audio block, but
-`text`, `parts`, `notation` and `compiled size` count the whole score. Some
-rules have no share to report, such as a pattern that repeats only after more
-than 1024 cycles.
-
-Another sample rate or block size spends other shares.
-
-```mooncram
-$ echo 's("bd sd")' | moondsp check --sample-rate 44100 --block-size 512 - | sed -n 3p
-It can be played live at 44100 Hz with 512-frame blocks. The nearest limit is nesting, at 9% (6 of 64).
-```
-
-A refusal uses the same words, and names the file for an editor to open.
-
-## Refused scores
-
-```mooncram
-$ echo 'note("csaw.range(0,1)")' | moondsp check -
--:1:8: The saw signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(saw.range(500, 3200))
-[2]
-```
-
-```mooncram
-$ echo 'note("cosine.range(0,1)")' | moondsp check -
--:1:7: The cosine signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(cosine.range(500, 3200))
-[2]
-```
-
-```mooncram
-$ echo 's("bd").gain("sine")' | moondsp check -
--:1:15: Remove the quotes around 'sine' to use it as a control signal.
-[2]
-```
-
-```mooncram
-$ echo 's("bd").gain(" sine.range(0,1).slow(2) ")' | moondsp check -
--:1:16: Remove the quotes around 'sine.range(0,1).slow(2)' to use it as a control signal.
-[2]
-```
-
-```mooncram
-$ echo 's("bd").gain("sine.range(0,1) 0.5")' | moondsp check -
--:1:15: expected number
-[2]
-```
-
-```mooncram
-$ echo 'note("C4").gain(sine.ragne(0,1))' | moondsp check -
--:1:22: unknown signal method 'ragne'; did you mean '.range'?
-[2]
-```
-
-```mooncram
-$ echo 'song(section("a",1,s("bd")),part("p","a")).repaet()' | moondsp check -
--:1:44: unknown song method 'repaet'; did you mean '.repeat'?
-[2]
-```
-
-```mooncram
-$ echo 'song(section("a",1,s("bd")),part("p","a")).wobble()' | moondsp check -
--:1:44: unknown song method 'wobble'
-[2]
-```
-
-```mooncram
-$ echo 'note("C4").gian(0.5)' | moondsp check -
--:1:12: unknown method 'gian'; did you mean '.gain'?
-[2]
-```
-
-```mooncram
-$ echo 'note("C4").pf(500)' | moondsp check -
--:1:12: unknown method 'pf'
-[2]
-```
-
-```mooncram
-$ echo 'note("[C4 [D4 E4]")' | moondsp check -
--:1:7: This '[' starts a group. Add ']' after its last step.
-[2]
-```
-
-```mooncram
-$ for modifier in '*' '/' '@'; do echo "s(\"bd${modifier} sd\")" | moondsp check -; done
--:1:6: Write the repeat count after '*'. Use *2 to play the step twice.
--:1:6: Write the slowdown factor after '/'. Use /2 to play the step at half speed.
--:1:6: Write the relative duration after '@'. Use @2 for twice the length of an unweighted step.
-[2]
-```
-
-```mooncram
-$ echo 'note("~ C#4Bb3D5")' | moondsp check -
--:1:12: Separate these notes with spaces: C#4 Bb3 D5
-[2]
-```
-
-```mooncram
-$ moondsp check tests/cram/fixtures/mistake.mini
-tests/cram/fixtures/mistake.mini:2:33: The saw signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(saw.range(500, 3200))
-[2]
-```
-
-```mooncram
-$ moondsp check tests/cram/fixtures/over-limit.mini
-tests/cram/fixtures/over-limit.mini: section a is over the limit for notes at once (466 of 256, 182%) in cycles 0..4
-  To make room, let fewer notes start together.
-[2]
-```
-
-```mooncram
-$ python3 -c "print('s(\"bd\")' + ' ' * 9000)" | moondsp check -
--: the score is over the limit for text (9008 of 8192, 109%)
-  To make room, shorten the source.
-[2]
-```
-
-## Errors
-
-An unknown option is named, not read as the score file. `-` still reads
-standard input, and `--` lets a file name start with a hyphen.
-
-```mooncram
-$ moondsp render --cycels 1 song.mini 2>&1 | head -n 3
-error: unexpected argument '--cycels' found
-
-  tip: a similar argument exists: '--cycles'
-```
-
-```mooncram
-$ moondsp check --bogus 2>&1 | head -n 1
-error: unexpected argument '--bogus' found
-```
-
-```mooncram
-$ cp examples/kalimba-garden.mini "$TMPDIR/-x.mini" && (cd "$TMPDIR" && main.exe check -- -x.mini) | head -n 1
-A song at 84 bpm.
-```
-
-A file error names the path and the reason.
-
-```mooncram
-$ moondsp check missing.mini 2>&1 >/dev/null
-error: cannot read 'missing.mini': No such file or directory
-[1]
-```
-
-```mooncram
-$ moondsp check tests 2>&1
-error: cannot read 'tests': Is a directory
-[1]
-```
-
-```mooncram
-$ moondsp check web/live/public/samples/vcsl/piano_c4.flac 2>&1
-error: cannot read 'web/live/public/samples/vcsl/piano_c4.flac': not UTF-8 text
-[1]
-```
-
-```mooncram
-$ printf '\377' | moondsp check - 2>&1
-error: cannot read standard input: not UTF-8 text
-[1]
-```
-
-```mooncram
-$ moondsp check --sample-bank missing.json examples/kalimba-garden.mini 2>&1
-error: cannot read sample manifest 'missing.json': No such file or directory
-[1]
-```
-
-```mooncram
-$ moondsp render --out missing/song.wav examples/kalimba-garden.mini 2>&1
-error: cannot write 'missing/song.wav': No such file or directory
-[1]
-```
-
-A control character in a path shows as an escape, in reports and in errors.
-
-```mooncram
-$ odd="$(printf 'a\033[31m\nb.mini')" && echo 's("bd")' > "$TMPDIR/$odd" && (cd "$TMPDIR" && main.exe render --out "$odd.wav" --cycles 1 "$odd" 2>&1 >/dev/null; main.exe check "no-$odd" 2>&1)
-a\u{1b}[31m\nb.mini -> a\u{1b}[31m\nb.mini.wav
-error: cannot read 'no-a\u{1b}[31m\nb.mini': No such file or directory
-[1]
-```
-
-A report that cannot be written fails, and names the files already written.
-
-```mooncram
-$ moondsp check examples/kalimba-garden.mini 2>&1 >/dev/full
-error: cannot write the report: No space left on device
-[1]
-```
-
-```mooncram
-$ moondsp check tests/cram/fixtures/mistake.mini 2>&1 >/dev/full
-error: cannot write the report: No space left on device
-[1]
-```
-
-```mooncram
-$ moondsp render --cycles 1 --out "$TMPDIR/kept.wav" --events "$TMPDIR/kept.jsonl" tests/cram/fixtures/two-layers.mini 2>"$TMPDIR/lost" >/dev/full
-[1]
-```
-
-```mooncram
-$ sed "s|$TMPDIR/||g" "$TMPDIR/lost"
-error: cannot write the report: No space left on device; already written: 'kept.jsonl', 'kept.wav'
-```
-
-```mooncram
-$ head -c 4 "$TMPDIR/kept.wav" && echo && wc -l < "$TMPDIR/kept.jsonl"
-RIFF
-2
-```
-
-```mooncram
-$ moondsp check missing.mini 2>/dev/null
-[1]
-```
-
-```mooncram
-$ moondsp check --block-size 0 examples/kalimba-garden.mini 2>&1
-error: the player cannot run 0-frame blocks at 48000 Hz
-[1]
-```
-
-```mooncram
-$ moondsp chek examples/kalimba-garden.mini 2>&1 | head -n 1
-error: unexpected value 'chek' found; no more were expected
-```
-
-```mooncram
-$ moondsp chek examples/kalimba-garden.mini 2>/dev/null
-[1]
-```
-
-## Render
-
-A render repeats the warnings that `check` gives for the score.
-
-```mooncram
-$ echo 's("bd").gain(1.5)' > "$TMPDIR/loud.mini" && moondsp check "$TMPDIR/loud.mini" | grep ^Warning > "$TMPDIR/checked"
-```
-
-```mooncram
-$ moondsp render --cycles 1 "$TMPDIR/loud.mini" | grep ^Warning | diff - "$TMPDIR/checked" && cat "$TMPDIR/checked"
-Warning at 1:9: gain 1.5 is above unity (1) and may clip
-```
-
-Without a length, a song plays once and a loop plays one pass. Then the sound
-rings until it is silent, for at most a minute, and no new note starts. The
-first line of the report says what was chosen.
-
-```mooncram
-$ moondsp render examples/iter-and-ply.mini | head -n 1
-A pattern at 108 bpm that repeats every 4 cycles, played once. It lasts 10.5 s, including 1.6 s of ringing.
-```
-
-Changes that happen only once, such as a fade, come before the pass. They take
-whole passes, so the last one starts where the loop does.
-
-```mooncram
-$ echo 'bpm(480); s("hh").slow(3).fadeIn(4)' | moondsp render - | head -n 1
-A pattern at 480 bpm that repeats every 3 cycles, played once after 6 cycles of one-shot changes. It lasts 4.5 s.
-```
-
-When no repeat is found, or one pass with what comes before it is more than 8
-cycles and three minutes, the render plays 8 cycles.
-
-```mooncram
-$ echo 's("hh*8").degradeBy(0.5)' | moondsp render - | head -n 1
-A pattern at 120 bpm with no repeat found, so only its first 8 cycles are played. It lasts 16.0 s.
-```
-
-```mooncram
-$ echo 'stack(s("bd").slow(33), s("hh").slow(35))' | moondsp render - | head -n 1
-A pattern at 120 bpm that repeats every 1155 cycles, so only its first 8 cycles are played. It lasts 16.0 s.
-```
-
-A sound that would ring longer than a minute is cut there.
-
-```mooncram
-$ echo 'delay(4, 4, 0.95, 0); s("bd").delay(1)' | moondsp render - | head -n 1
-A pattern at 120 bpm that repeats every cycle, played once. It lasts 60.1 s, including 58.1 s of ringing that was still not over.
-```
-
-`--cycles` stops after exactly that many cycles, as a loop file needs.
-
-```mooncram
-$ echo 's("bd sd")' | moondsp render --cycles 1 -
-A pattern at 120 bpm, cut after exactly 1 cycle. It lasts 2.0 s.
-
-It can be played live. The nearest limit is nesting, at 9% (6 of 64).
-  Under 10%: notes at once, compiled size, pattern work, note copies, pattern lookups, text, notation, pattern steps, time precision, parts, control reads.
-
-The sound peaks at -12.7 dB and never clips.
+Played once, it lasts 114.3 s.
+The sound peaks at -15.1 dB and never clips.
 
 Part        Cycles  Level   Peak  Brightness  Notes/s
-all played    0..1  -31.7  -12.7     1746 Hz      1.0
+whole song   0..40  -37.3  -15.1     3854 Hz      8.0
+p1  seed      0..4  -41.8  -21.8     5287 Hz      3.1
+p2  grove    4..12  -37.8  -18.3     4755 Hz      5.8
+p3  ground  12..20  -35.4  -15.5     3666 Hz      7.7
+p4  chops   20..28  -38.0  -17.5     2350 Hz      9.5
+p5  bloom   28..36  -35.4  -15.1     3618 Hz     13.3
+p6  fade    36..40  -48.4  -20.7     4222 Hz      4.7
+
+Line  Layer     Level  Brightness  Notes/s  Room  Delay  Plays in
+   3  kal       -43.1     5000 Hz      2.6  0.30      -  p1 (-42.6), p2 (-42.6), p3 (-42.6), p5 (-42.6), p6 (-49.8)
+   4  mbira     -40.2     4414 Hz      2.1  0.25      -  p2, p3, p5
+   5  low       -49.7     5989 Hz      0.3     -      -  p1, p2
+   6  keys      -54.0     1338 Hz      0.5  0.40      -  p2 (-53.7), p3 (-53.7), p4 (-53.7), p5 (-53.7), p6 (-56.7)
+   7  bassline  -47.5      846 Hz      0.2     -      -  p3, p4, p5
+   8  sparkle   -54.2     2096 Hz      2.8  0.50      -  p4 (-53.6), p5 (-53.6), p6 (-58.2)
+   9  chop      -55.3      731 Hz      2.8     -      -  p4 (-52.3), p5 (-70.7)
+  10  rewind    -50.0     4474 Hz      1.1     -      -  p4
+  11  beat      -39.4     2102 Hz      2.1     -      -  p3, p4, p5
 
 Levels are average (RMS) dB, where 0 is full scale.
+Layers are measured only while their parts play, before room, delay and master.
+A layer includes any lets it uses, so layers can overlap.
 ```
 
 ```mooncram
-$ moondsp render tests/cram/fixtures/two-layers.mini
-A song of 2 cycles at 120 bpm. It lasts 4.8 s, including 0.8 s of ringing.
+$ moondsp tests/cram/fixtures/two-layers.mini
+A song of 2 cycles at 120 bpm.
 
 It can be played live. The nearest limit is nesting, at 18% (12 of 64), in cycles 1..2.
   The largest share comes from keys in b.
   Under 10%: pattern work, notes at once, text, parts, note copies, compiled size, pattern lookups, pattern steps, control reads, notation, time precision.
 
-The sound peaks at -14.3 dB and never clips.
-
-Part        Cycles  Level   Peak  Brightness  Notes/s
-whole song    0..2  -34.5  -14.3     1213 Hz      1.5
-p1  a         0..1  -37.7  -18.7     1746 Hz      1.0
-p2  b         1..2  -32.7  -14.3     1086 Hz      2.0
-
-Levels are average (RMS) dB, where 0 is full scale.
-```
-
-```mooncram
-$ moondsp render --layers tests/cram/fixtures/two-layers.mini
-A song of 2 cycles at 120 bpm. It lasts 4.8 s, including 0.8 s of ringing.
-
-It can be played live. The nearest limit is nesting, at 18% (12 of 64), in cycles 1..2.
-  The largest share comes from keys in b.
-  Under 10%: pattern work, notes at once, text, parts, note copies, compiled size, pattern lookups, pattern steps, control reads, notation, time precision.
-
+Played once, it lasts 4.8 s, including 0.8 s of ringing.
 The sound peaks at -14.3 dB and never clips.
 
 Part        Cycles  Level   Peak  Brightness  Notes/s
@@ -442,14 +153,35 @@ Layers are measured only while their parts play, before room, delay and master.
 A layer includes any lets it uses, so layers can overlap.
 ```
 
-The averages, the brightness and the notes per second cover the cycles in the
-table, without the ring. The peak and the clipping in the text above it cover
-the whole sound. A part's row holds everything heard during it, including notes
-of overlapping parts and the decay of earlier ones. A repeating song shows each
-part the first time it plays. A part is named by its display name, with its
-`part_id` in brackets when that is another.
+```mooncram
+$ echo 's("bd ~ sd ~").gain(1.5)' | moondsp -
+A pattern at 120 bpm that repeats every cycle.
+Warning at 1:16: gain 1.5 is above unity (1) and may clip
 
-With `--layers`, a layer is a used `let`, or a branch of a pattern, such as a `$:` line. One that
+It can be played live. The nearest limit is nesting, at 10% (7 of 64).
+  Under 10%: compiled size, notes at once, pattern work, note copies, text, pattern lookups, notation, pattern steps, control reads, time precision, parts.
+
+Played once, it lasts 2.0 s.
+The sound peaks at -9.2 dB and never clips.
+
+Part           Cycles  Level  Peak  Brightness  Notes/s
+whole pattern    0..1  -28.2  -9.2     1746 Hz      1.0
+
+Line  Layer                     Level  Brightness  Notes/s  Room  Delay
+   1  s("bd ~ sd ~").gain(1.5)  -28.2     1746 Hz      1.0     -      -
+
+Levels are average (RMS) dB, where 0 is full scale.
+Layers are measured before room, delay and master.
+A layer includes any lets it uses, so layers can overlap.
+```
+
+The averages, the brightness and the notes per second cover the cycles in the
+table, without the ring. The peak in the text above it covers the whole sound.
+A part's row holds everything heard during it, including notes of overlapping
+parts and the decay of earlier ones. A part is named by its display name, with
+its `part_id` in brackets when that is another.
+
+A layer is a used `let`, or a branch of a pattern, such as a `$:` line. One that
 is the only use of a `let` is that `let`. In a song, `(rest)` holds the notes
 outside every `let`. Each layer adds up its notes as the mix plays them, after
 gain, pan, ducking and voice stealing, over the parts that use it. A part shows
@@ -457,131 +189,10 @@ the layer's level there only when it differs from another part's. Reverb, delay
 and master belong to no layer. `Room` and `Delay` show how much the layer sends,
 weighted by the energy of its notes.
 
-A layer that makes no sound gives a warning. It follows the notes that a part
-starts, for as long as they sound: a layer used in a part warns if none of
-those notes exceeds -75 dBFS there. Only parts with a nonempty frame range
-completely inside the played score are diagnosed. Indirect references and
-all-rest layers count as used. A pattern is judged as one part. When only the
-first 8 cycles of a longer pass are played, its layers are not judged. When no
-repeat was found, a layer that has not started a note by then is not judged.
-
-```mooncram
-$ echo 'let muted = s("bd").gain(0); let unused = silence(); song(bpm(480), section("a", 1, muted), part("p", "a"))' | moondsp render --layers - | grep ^Warning
-Warning at 1:5: muted makes no sound in part p
-```
-
-```mooncram
-$ moondsp render --cycles 1 --out "$TMPDIR/bd.wav" tests/cram/fixtures/two-layers.mini > /dev/null && head -c 4 "$TMPDIR/bd.wav" && echo
-RIFF
-```
-
-`--normalize <dBFS>` requires `--out`. It scales both channels and the tail
-by one gain to set the exported WAV's sample peak. The report's levels and
-warnings still describe the original render. A silent render cannot be
-normalized, and the command fails without writing or replacing the destination.
-
-```mooncram
-$ echo 'bpm(480); s("bd")' | moondsp render --cycles 1 --out "$TMPDIR/peak.wav" --normalize -1 - | grep '^The WAV'
-The WAV is changed by 11.96 dB to peak at -1.00 dB. Every level here is from before that.
-```
-
-```mooncram
-$ printf 'preserve' >"$TMPDIR/silent.wav" && echo 'bpm(480); silence()' | moondsp render --cycles 1 --out "$TMPDIR/silent.wav" --normalize=-1 - >"$TMPDIR/silent-report" 2>"$TMPDIR/silent-error"
-[1]
-```
-
-```mooncram
-$ test ! -s "$TMPDIR/silent-report" && cat "$TMPDIR/silent-error" && cat "$TMPDIR/silent.wav" && echo
-error: cannot normalize a render without a finite nonzero sample peak
-preserve
-```
-
-```mooncram
-$ moondsp render --normalize=-1 missing-score.mini >"$TMPDIR/missing-out.log" 2>&1
-[1]
-```
-
-```mooncram
-$ grep -qi 'requir.*out' "$TMPDIR/missing-out.log" && echo 'requires --out'
-requires --out
-```
-
-```mooncram
-$ printf 'preserve' >"$TMPDIR/rejected.wav" && moondsp render --normalize=1 --out "$TMPDIR/rejected.wav" missing-score.mini 2>&1
-error: invalid value '1' for '--normalize': expected a finite dBFS target at most 0 with a nonzero Float32 peak
-[1]
-```
-
-```mooncram
-$ cat "$TMPDIR/rejected.wav" && echo
-preserve
-```
-
-```mooncram
-$ moondsp render --normalize=-10000 --out "$TMPDIR/rejected.wav" missing-score.mini 2>&1
-error: invalid value '-10000' for '--normalize': expected a finite dBFS target at most 0 with a nonzero Float32 peak
-[1]
-```
-
-```mooncram
-$ mkdir "$TMPDIR/unwritable.wav" && echo 'bpm(480); s("bd")' | moondsp render --cycles 1 --normalize=-1 --out "$TMPDIR/unwritable.wav" - >"$TMPDIR/rejected-report" 2>/dev/null
-[1]
-```
-
-```mooncram
-$ test ! -s "$TMPDIR/rejected-report"
-```
-
-```mooncram
-$ moondsp render tests/cram/fixtures/mistake.mini
-tests/cram/fixtures/mistake.mini:2:33: The saw signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(saw.range(500, 3200))
-[2]
-```
-
-```mooncram
-$ shown moondsp render --samples "$TMPDIR" tests/cram/fixtures/two-layers.mini
-error: missing sample 'piano_c2': no file 'TMP/piano_c2.flac'
-[1]
-```
-
-```mooncram
-$ cp -r web/live/public/samples/vcsl "$TMPDIR/bank" && moondsp render --samples "$TMPDIR/bank" --cycles 1 tests/cram/fixtures/two-layers.mini | head -n 1
-A song at 120 bpm, cut after exactly 1 cycle. It lasts 2.0 s.
-```
-
-## Local sample manifests
-
-Checking validates metadata, without requiring the recordings. Names are
-additive, including when multiple manifests are given.
-
-```mooncram
-$ localbank="$TMPDIR/local.json"; extra="$TMPDIR/extra.json"
-```
-
-```mooncram
-$ echo '{"samples":[{"name":"breath","file":"voice.flac","root":"A4"},{"name":"air","file":"bank/piano_c2.flac","root":"C2"}]}' > "$localbank"
-```
-
-```mooncram
-$ echo '{"samples":[{"name":"pluck2","file":"bank/piano_c6.flac","root":"C6"}]}' > "$extra"
-```
-
-```mooncram
-$ echo 's("piano_c4 breath air pluck2")' | moondsp check --sample-bank "$localbank" --sample-bank "$extra" - | head -n 1
-A pattern at 120 bpm.
-```
-
-A score can define its own instruments, also beside local samples.
-
-```mooncram
-$ moondsp render examples/instruments/five.mini | head -n 1
-A pattern at 96 bpm that repeats every cycle, played once. It lasts 4.0 s, including 1.5 s of ringing.
-```
-
 Each argument of `stack` is a layer, and a limit names it as the table does.
 
 ```mooncram
-$ printf 'stack(\n  s("bd"),\n  s("hh*64").ply(2)\n)\n' | moondsp render --layers - | grep -E 'share|^ +[23] ' | cut -c 1-50
+$ printf 'stack(\n  s("bd"),\n  s("hh*64").ply(2)\n)\n' | moondsp - | grep -E 'share|^ +[23] ' | cut -c 1-50
   The largest share comes from s("hh*64").ply(2) (
    2  s("bd")            -33.5      123 Hz      0.
    3  s("hh*64").ply(2)  -23.6    11354 Hz     64.
@@ -590,323 +201,627 @@ $ printf 'stack(\n  s("bd"),\n  s("hh*64").ply(2)\n)\n' | moondsp render --layer
 A layer's line counts the lines of the sounds above it.
 
 ```mooncram
-$ printf 'sound it() {\n  output decay(1);\n}\n$: s("it")\n$: s("bd")\n' | moondsp render --layers - | grep -A 2 '^Line' | cut -c 1-15
+$ printf 'sound it() {\n  output decay(1);\n}\n$: s("it")\n$: s("bd")\n' | moondsp - | grep -A 2 '^Line' | cut -c 1-15
 Line  Layer    
    4  s("it")  
    5  s("bd")  
 ```
 
+A layer that makes no sound gives a warning. It follows the notes that a part
+starts, for as long as they sound: a layer used in a part warns if none of
+those notes exceeds -75 dBFS there. Indirect references and all-rest layers
+count as used. A pattern is judged as one part. When only the first 8 cycles of
+a longer pass are played, its layers are not judged. When no repeat was found, a
+layer that has not started a note by then is not judged.
+
 ```mooncram
-$ echo 'sound it(pitch) { output sine(pitch) * decay(1); } s("it breath")' | moondsp check --sample-bank "$localbank" - | head -n 1
-A pattern at 120 bpm.
+$ echo 'let muted = s("bd").gain(0); let unused = silence(); song(bpm(480), section("a", 1, muted), part("p", "a"))' | moondsp - | grep ^Warning
+Warning at 1:5: muted makes no sound in part p
+```
+
+### How much is played
+
+A song is played once, and a score that repeats for one pass. Then the sound
+rings until it is silent, for at most a minute, and no new note starts.
+
+```mooncram
+$ moondsp examples/iter-and-ply.mini | grep -E 'repeats|^Played'
+A pattern at 108 bpm that repeats every 4 cycles.
+Played once, it lasts 10.5 s, including 1.6 s of ringing.
+```
+
+Changes that happen only once, such as a fade, come before the pass. They take
+whole passes, so the last one starts where the loop does.
+
+```mooncram
+$ echo 'bpm(480); s("hh").slow(3).fadeIn(4)' | moondsp - | grep -E 'repeats|^Played|^whole' 
+A pattern at 480 bpm that repeats every 3 cycles after 6 cycles of one-shot changes.
+Played once, it lasts 4.5 s.
+whole pattern    0..9  -46.3  -13.1    11393 Hz      0.7
+```
+
+When no repeat is found, or one pass with what comes before it is more than 8
+cycles and three minutes, only 8 cycles are played.
+
+```mooncram
+$ echo 's("hh*8").degradeBy(0.5)' | moondsp - | grep -E 'repeat|^Only|^all' 
+A pattern at 120 bpm with no repeat found.
+Only its first 8 cycles were played, which last 16.0 s.
+all played    0..8  -38.9  -13.1    11359 Hz      1.9
 ```
 
 ```mooncram
-$ printf 'sound it(pitch) {\n  output sine(pich) * decay(1);\n}\ns("it")\n' | moondsp check -
--:2:15: there is no value 'pich' above this line
+$ echo 'stack(s("bd").slow(33), s("hh").slow(35))' | moondsp - | grep -E 'repeat|^Only' 
+A pattern at 120 bpm that repeats every 1155 cycles.
+Only its first 8 cycles were played, which last 16.0 s.
+```
+
+A sound that would ring longer than a minute is cut there.
+
+```mooncram
+$ echo 'delay(4, 4, 0.95, 0); s("bd").delay(1)' | moondsp - | grep ^Played
+Played once, it lasts 60.1 s, including 58.1 s of ringing that was still not over.
+```
+
+### The same score gives the same report
+
+The report names no file, and says nothing of what was written, so two versions
+of a score can be compared with `diff`. What was read and written goes to
+standard error.
+
+```mooncram
+$ mkdir "$TMPDIR/copy" && cp tests/cram/fixtures/two-layers.mini "$TMPDIR/copy/song.mini"
+```
+
+```mooncram
+$ moondsp tests/cram/fixtures/two-layers.mini > "$TMPDIR/one" && (cd "$TMPDIR/copy" && main.exe song.mini -o song.wav -o song.jsonl) | diff "$TMPDIR/one" -
+```
+
+```mooncram
+$ (cd "$TMPDIR/copy" && main.exe song.mini -o song.wav -o song.jsonl 2>&1 >/dev/null)
+song.mini -> song.wav, song.jsonl
+```
+
+A refusal names the file, for an editor to open.
+
+## Refused scores
+
+```mooncram
+$ echo 'note("csaw.range(0,1)")' | moondsp -
+-:1:8: The saw signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(saw.range(500, 3200))
 [2]
 ```
 
 ```mooncram
-$ printf 'sound it() {\n  output decay(1);\n}\ns("it ti")\n' | moondsp render -
--:4:7: unknown sound name 'ti'
+$ echo 'note("cosine.range(0,1)")' | moondsp -
+-:1:7: The cosine signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(cosine.range(500, 3200))
 [2]
 ```
 
 ```mooncram
-$ echo 'sound breath() { output decay(1); } s("breath")' | moondsp check --sample-bank "$localbank" - 2>&1 | sed "s|$localbank|local.json|"
-error: local.json: duplicate sound name 'breath'
-```
-
-An unknown name lists the sounds it could mean, local ones included.
-
-```mooncram
-$ echo 's("breaht")' | moondsp check --sample-bank "$localbank" -
--:1:4: unknown sound name 'breaht'; did you mean 'breath'?
+$ echo 's("bd").gain("sine")' | moondsp -
+-:1:15: Remove the quotes around 'sine' to use it as a control signal.
 [2]
 ```
 
 ```mooncram
-$ moondsp check --sample-bank "$localbank" --sample-bank "$localbank" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$localbank|local.json|"
-error: local.json: duplicate sound name 'breath'
+$ echo 's("bd").gain(" sine.range(0,1).slow(2) ")' | moondsp -
+-:1:16: Remove the quotes around 'sine.range(0,1).slow(2)' to use it as a control signal.
+[2]
 ```
 
 ```mooncram
-$ sed 's/A4/not-a-note/' "$localbank" > "$extra" && moondsp check --sample-bank "$extra" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$extra|extra.json|"
-error: extra.json: sample 'breath' needs a root note such as A4
+$ echo 's("bd").gain("sine.range(0,1) 0.5")' | moondsp -
+-:1:15: expected number
+[2]
 ```
 
 ```mooncram
-$ printf '{"samples":[{"name":"rain","file":"x\377.wav","root":"A4"}]}' > "$extra" && moondsp check --sample-bank "$extra" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$extra|extra.json|"
-error: extra.json: sample manifest must be UTF-8
+$ echo 'note("C4").gain(sine.ragne(0,1))' | moondsp -
+-:1:22: unknown signal method 'ragne'; did you mean '.range'?
+[2]
 ```
 
 ```mooncram
-$ echo '{"samples":[{"name":"rain","file":"x.wav","root":"\u00a0A4"}]}' > "$extra" && moondsp check --sample-bank "$extra" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$extra|extra.json|"
-error: extra.json: sample 'rain' needs a root note such as A4
+$ echo 'song(section("a",1,s("bd")),part("p","a")).repaet()' | moondsp -
+-:1:44: unknown song method 'repaet'; did you mean '.repeat'?
+[2]
 ```
 
 ```mooncram
-$ python3 -c 'import sys; open(sys.argv[1], "w").write("{\"samples\":[]}".ljust(1048577))' "$extra"
+$ echo 'song(section("a",1,s("bd")),part("p","a")).wobble()' | moondsp -
+-:1:44: unknown song method 'wobble'
+[2]
 ```
 
 ```mooncram
-$ moondsp check --sample-bank "$extra" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$extra|extra.json|"
-error: sample manifest 'extra.json' exceeds the 1 MiB file limit
+$ echo 'note("C4").gian(0.5)' | moondsp -
+-:1:12: unknown method 'gian'; did you mean '.gain'?
+[2]
 ```
 
 ```mooncram
-$ moondsp render --sample-bank "$TMPDIR/bank" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$TMPDIR/bank|bank|g"
-error: sample manifest 'bank' needs a regular file
+$ echo 'note("C4").pf(500)' | moondsp -
+-:1:12: unknown method 'pf'
+[2]
 ```
 
 ```mooncram
-$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 -
-error: missing sample 'breath': no file 'TMP/voice.flac'
+$ echo 'note("[C4 [D4 E4]")' | moondsp -
+-:1:7: This '[' starts a group. Add ']' after its last step.
+[2]
+```
+
+```mooncram
+$ for modifier in '*' '/' '@'; do echo "s(\"bd${modifier} sd\")" | moondsp -; done
+-:1:6: Write the repeat count after '*'. Use *2 to play the step twice.
+-:1:6: Write the slowdown factor after '/'. Use /2 to play the step at half speed.
+-:1:6: Write the relative duration after '@'. Use @2 for twice the length of an unweighted step.
+[2]
+```
+
+```mooncram
+$ echo 'note("~ C#4Bb3D5")' | moondsp -
+-:1:12: Separate these notes with spaces: C#4 Bb3 D5
+[2]
+```
+
+```mooncram
+$ moondsp tests/cram/fixtures/mistake.mini
+tests/cram/fixtures/mistake.mini:2:33: The saw signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(saw.range(500, 3200))
+[2]
+```
+
+```mooncram
+$ moondsp tests/cram/fixtures/over-limit.mini
+tests/cram/fixtures/over-limit.mini: section a is over the limit for notes at once (466 of 256, 182%) in cycles 0..4
+  To make room, let fewer notes start together.
+[2]
+```
+
+```mooncram
+$ python3 -c "print('s(\"bd\")' + ' ' * 9000)" | moondsp -
+-: the score is over the limit for text (9008 of 8192, 109%)
+  To make room, shorten the source.
+[2]
+```
+
+An unknown name also lists the sounds that would do.
+
+```mooncram
+$ echo 'sound it() { output decay(1); } s("it ti")' | moondsp - | cut -c 1-70 | head -n 12
+-:1:39: unknown sound name 'ti'
+This score can use:
+  Written above it: it
+  Drums and instruments: bd, sd, cp, hh, oh, triangle, bass, pad, pluc
+  Samples: ping, burst, piano_c2, piano_c4, piano_c6, upright_a4, mbir
+```
+
+## Files
+
+`-o` writes the sound (`.wav`) or its notes (`.jsonl`), and can be repeated.
+Without `--loop`, a file holds all that the report describes, with its ring. A
+WAV is 16-bit stereo at 48000 Hz.
+
+At 480 bpm a cycle lasts 24,000 frames. Two cycles play A and B. The muted kick,
+the chord and a separate unison note all start together.
+
+```mooncram
+$ score=tests/cram/fixtures/onsets.mini; notes="$TMPDIR/notes.jsonl"; wav="$TMPDIR/mix.wav"
+```
+
+```mooncram
+$ moondsp "$score" -o "$wav" -o "$notes" 2>/dev/null >"$TMPDIR/report" && python3 tests/cram/check-onsets.py "$notes" "$wav"
+```
+
+```mooncram
+$ echo 's("piano_c4")' | moondsp - -o "$notes" >/dev/null 2>&1; cat "$notes"
+{"seq":0,"sample":0,"seconds":0,"kind":"play","sound":"piano_c4","pitch":60,"note":"C4","part":null,"layers":[],"playback":{"duration_samples":96000,"duration_seconds":2,"gain":1,"pan":0,"slice":{"start":0,"end":1,"rate":1}}}
+```
+
+```mooncram
+$ echo 'song(bpm(480), section("a", 2, s("bd*256")), part("p", "a"))' | moondsp - -o "$notes" -o "$TMPDIR/dense.wav" >/dev/null 2>&1 && python3 tests/cram/check-onsets.py "$notes" "$TMPDIR/dense.wav" dense
+```
+
+```mooncram
+$ echo 'silence()' | moondsp - -o "$notes" >/dev/null 2>&1 && test -f "$notes" && test ! -s "$notes"
+```
+
+One file can be written without the other, and is the same.
+
+```mooncram
+$ cp "$wav" "$TMPDIR/both.wav" && moondsp "$score" -o "$wav" 2>/dev/null >/dev/null && cmp "$wav" "$TMPDIR/both.wav"
+```
+
+### A loop
+
+`--loop` writes one pass of what repeats, as it sounds when the score has been
+playing: what rings from the pass before is in it, and its end goes on where it
+begins. The report is still that of the score played once, so what the file
+holds is told on standard error.
+
+```mooncram
+$ echo 'bpm(480); s("bd hh").room(0.6)' > "$TMPDIR/loop.mini" && (cd "$TMPDIR" && main.exe loop.mini --loop -o loop.wav -o loop.jsonl 2>&1 >report-of-loop) && moondsp "$TMPDIR/loop.mini" | cmp - "$TMPDIR/report-of-loop"
+The loop is one pass of 0.500 s, after 4 passes to settle. It peaks at -12.9 dB.
+loop.mini -> loop.wav, loop.jsonl
+```
+
+One pass is 24,000 frames of 4 bytes, and holds the notes that start in it.
+
+```mooncram
+$ python3 -c 'import sys, wave; print(wave.open(sys.argv[1]).getparams()[:4])' "$TMPDIR/loop.wav"; wc -l < "$TMPDIR/loop.jsonl"
+(2, 2, 48000, 24000)
+2
+```
+
+```mooncram
+$ echo 's("hh*8").degradeBy(0.5)' | moondsp - --loop -o "$TMPDIR/none.wav" 2>&1 >/dev/null
+error: this score has no loop: no pass of it is played again the same way
 [1]
 ```
 
 ```mooncram
-$ echo 'not a recording' > "$TMPDIR/voice.flac"
+$ echo 'song(section("a", 1, s("bd")), part("p", "a"))' | moondsp - --loop -o "$TMPDIR/none.wav" 2>&1 >/dev/null; test ! -e "$TMPDIR/none.wav"
+error: this score has no loop: no pass of it is played again the same way
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
+$ echo 's("bd")' | moondsp - --loop 2>&1
+error: --loop says what a file holds: add -o with its name
+[1]
+```
+
+### How loud
+
+A 16-bit file cannot hold a sound above 0 dB, so none is written. The report
+says which parts are too loud, and the error how to go on.
+
+```mooncram
+$ echo 'song(bpm(480), section("a", 1, s("bd").gain(9)), section("b", 1, s("hh")), part("p", "a"), part("q", "b"))' > "$TMPDIR/hot.mini"; echo keep > "$TMPDIR/hot.wav"; moondsp "$TMPDIR/hot.mini" -o "$TMPDIR/hot.wav" -o "$TMPDIR/hot.jsonl" 2>&1 | grep -vE '^(It can| |$)' 
+A song of 2 cycles at 480 bpm.
+Warning at 1:40: gain 9 is above unity (1) and may clip
+Played once, it lasts 1.0 s.
+Warning: the sound goes 6.1 dB above full scale in p, in 2544 samples. Lower the gains.
+The sound peaks at 6.1 dB.
+Part        Cycles  Level   Peak  Brightness  Notes/s
+whole song    0..2  -11.4    6.1     1360 Hz      2.0
+p  a          0..1   -8.4    6.1      123 Hz      2.0
+q  b          1..2  -38.7  -13.1    11469 Hz      2.0
+Line  Layer   Level  Brightness  Notes/s  Room  Delay  Plays in
+Levels are average (RMS) dB, where 0 is full scale.
+Layers are measured only while their parts play, before room, delay and master.
+A layer includes any lets it uses, so layers can overlap.
+(rest) is what sounds outside every let.
+error: the WAV would go 6.1 dB above full scale, so nothing is written: lower the gains, or add --normalize -1
+```
+
+```mooncram
+$ cat "$TMPDIR/hot.wav"; test ! -e "$TMPDIR/hot.jsonl"
+keep
+```
+
+Its notes can be written, and so can the sound with `--normalize`. That scales
+the WAV to a peak, and leaves the report as it is.
+
+```mooncram
+$ moondsp "$TMPDIR/hot.mini" -o "$TMPDIR/hot.jsonl" 2>/dev/null >"$TMPDIR/hot-report"; wc -l < "$TMPDIR/hot.jsonl"
+2
+```
+
+```mooncram
+$ moondsp "$TMPDIR/hot.mini" --normalize -6 -o "$TMPDIR/hot.wav" 2>/dev/null | cmp - "$TMPDIR/hot-report"
+```
+
+```mooncram
+$ python3 -c 'import array, sys, wave; f = wave.open(sys.argv[1]); print(max(map(abs, array.array("h", f.readframes(f.getnframes())))))' "$TMPDIR/hot.wav"
+16423
+```
+
+```mooncram
+$ echo 'silence()' | moondsp - --normalize=-1 -o "$TMPDIR/hot.wav" 2>&1 >/dev/null
+error: there is no sound to normalize
+[1]
+```
+
+```mooncram
+$ for db in 1 -90.5 loud; do moondsp missing.mini --normalize "$db" -o "$TMPDIR/hot.wav" 2>&1; done
+error: invalid value '1' for '--normalize': expected a number of dB from -90 to 0
+error: invalid value '-90.5' for '--normalize': expected a number of dB from -90 to 0
+error: invalid value 'loud' for '--normalize': expected a number of dB from -90 to 0
+[1]
+```
+
+```mooncram
+$ moondsp missing.mini --normalize -1 -o notes.jsonl 2>&1
+error: --normalize scales a WAV: add -o with a .wav file
+[1]
+```
+
+### What may be replaced
+
+A second run replaces both files. A run that fails before that leaves them as
+they are.
+
+```mooncram
+$ moondsp "$score" -o "$wav" -o "$notes" >/dev/null 2>&1 && wc -l < "$notes" && cp "$notes" "$TMPDIR/kept.jsonl"
+6
+```
+
+```mooncram
+$ moondsp tests/cram/fixtures/mistake.mini -o "$notes" -o "$wav" >/dev/null; echo "$?" && cmp "$notes" "$TMPDIR/kept.jsonl" && cmp "$wav" "$TMPDIR/both.wav"
+2
+```
+
+```mooncram
+$ moondsp "$score" -o "$wav" -o "$notes" 2>/dev/null >/dev/full; echo "$?" && cmp "$notes" "$TMPDIR/kept.jsonl"
+1
+```
+
+```mooncram
+$ echo 's("bd*256")' | (trap '' XFSZ; ulimit -f 1; main.exe - -o "$TMPDIR/mix.wav" -o "$notes") 2>&1 >/dev/null | sed "s|$TMPDIR|TMP|"
+error: cannot write 'TMP/mix.wav': File too large
+```
+
+```mooncram
+$ cmp "$notes" "$TMPDIR/kept.jsonl" && cmp "$wav" "$TMPDIR/both.wav" && test -z "$(find "$TMPDIR" -name ".moondsp-*")"
+```
+
+Nothing that is read is ever replaced, and neither is a link or a directory.
+
+```mooncram
+$ cp "$score" "$TMPDIR/input.wav" && shown moondsp "$TMPDIR/input.wav" -o "$TMPDIR/input.wav"; cmp "$score" "$TMPDIR/input.wav"
+error: -o must differ from the input file: 'TMP/input.wav'
+```
+
+```mooncram
+$ ln -s "$TMPDIR/input.wav" "$TMPDIR/link.wav" && shown moondsp "$score" -o "$TMPDIR/link.wav"
+error: -o cannot be a symbolic link: 'TMP/link.wav'
+[1]
+```
+
+```mooncram
+$ ln -s missing.jsonl "$TMPDIR/broken.jsonl" && shown moondsp "$score" -o "$TMPDIR/broken.jsonl"; test ! -e "$TMPDIR/missing.jsonl"
+error: -o cannot be a symbolic link: 'TMP/broken.jsonl'
+```
+
+```mooncram
+$ mkdir "$TMPDIR/folder.wav" && shown moondsp "$score" -o "$TMPDIR/folder.wav"
+error: -o requires a writable regular file: 'TMP/folder.wav'
+[1]
+```
+
+```mooncram
+$ shown moondsp "$score" -o "$wav" -o "$TMPDIR/./mix.wav"
+error: -o names one file twice: 'TMP/./mix.wav'
+[1]
+```
+
+```mooncram
+$ moondsp "$score" -o missing/song.wav 2>&1
+error: cannot write 'missing/song.wav': No such file or directory
+[1]
+```
+
+```mooncram
+$ moondsp "$score" -o song.mp3 2>&1
+error: -o 'song.mp3' must end in .wav (the sound) or .jsonl (its notes)
+[1]
+```
+
+## Samples of your own
+
+A `samples.json` beside the score names them, and the files are relative to it.
+It is looked for in the current directory when the score is standard input.
+
+```mooncram
+$ mkdir "$TMPDIR/own" && cd "$TMPDIR/own" && cp "$TESTDIR/../../web/live/public/samples/vcsl/piano_c4.flac" voice.flac
+```
+
+```mooncram
+$ echo '{"samples":[{"name":"breath","file":"voice.flac","root":"A4"},{"name":"air","file":"gone.flac","root":"C2"}]}' > samples.json && echo 's("breath")' > song.mini
+```
+
+```mooncram
+$ moondsp song.mini -o notes.jsonl 2>&1 >/dev/null; cat notes.jsonl
+samples: samples.json
+song.mini -> notes.jsonl
+{"seq":0,"sample":0,"seconds":0,"kind":"play","sound":"breath","pitch":69,"note":"A4","part":null,"layers":[],"playback":{"duration_samples":96000,"duration_seconds":2,"gain":1,"pan":0,"slice":{"start":0,"end":1,"rate":1}}}
+```
+
+```mooncram
+$ (cd / && shown main.exe "$TMPDIR/own/song.mini" | tail -n 1); echo 's("breath piano_c4")' | moondsp - 2>&1 | head -n 2
+A layer includes any lets it uses, so layers can overlap.
+samples: samples.json
+A pattern at 120 bpm that repeats every cycle.
+```
+
+The help lists them after the standard sounds.
+
+```mooncram
+$ moondsp | tail -n 4
+
+Your samples, from samples.json:
+  breath       recorded at A4
+  air          recorded at C2
+```
+
+A recording that is not there fails only a score that plays it.
+
+```mooncram
+$ echo 's("air")' | moondsp - 2>&1 >/dev/null
+samples: samples.json
+error: cannot read sample 'air' ('gone.flac'): No such file or directory
+[1]
+```
+
+No listed file can be replaced, whether the score plays it or not.
+
+```mooncram
+$ cp voice.flac voice.wav && echo '{"samples":[{"name":"breath","file":"voice.flac","root":"A4"},{"name":"other","file":"voice.wav","root":"A4"}]}' > samples.json && moondsp song.mini -o voice.wav 2>&1 >/dev/null; cmp voice.wav voice.flac
+samples: samples.json
+error: -o must differ from the input file: 'voice.wav'
+```
+
+Your sample comes before a standard one with its name, and a name can be used once.
+
+```mooncram
+$ sample() { echo "{\"name\":\"$1\",\"file\":\"voice.flac\",\"root\":\"A4\"}"; }
+```
+
+```mooncram
+$ echo "{\"samples\":[$(sample crash)]}" > samples.json; echo 's("crash")' | moondsp - -o own.wav >/dev/null 2>&1; echo "{\"samples\":[$(sample one)]}" > samples.json; echo 's("one")' | moondsp - -o one.wav >/dev/null 2>&1; echo 's("crash")' | moondsp - -o standard.wav >/dev/null 2>&1; cmp own.wav one.wav && ! cmp -s own.wav standard.wav
+```
+
+```mooncram
+$ echo "{\"samples\":[$(sample breath),$(sample breath)]}" > samples.json; moondsp song.mini 2>&1
+samples: samples.json
+error: samples.json: duplicate sound name 'breath'
+[1]
+```
+
+```mooncram
+$ echo "{\"samples\":[$(sample breath)]}" > samples.json; echo 'sound breath() { output decay(1); } s("breath")' | moondsp - 2>&1
+samples: samples.json
+error: samples.json: duplicate sound name 'breath'
+[1]
+```
+
+```mooncram
+$ echo 's("breaht")' | moondsp - 2>/dev/null | sed -n "1p;3p"
+-:1:4: unknown sound name 'breaht'; did you mean 'breath'?
+  From samples.json: breath
+```
+
+What is wrong with the samples is said with their file.
+
+```mooncram
+$ echo '{"samples":[{"name":"rain","file":"x.wav","root":"not-a-note"}]}' > samples.json; moondsp song.mini 2>&1; moondsp 2>&1 | tail -n 1
+samples: samples.json
+error: samples.json: sample 'rain' needs a root note such as A4
+error: samples.json: sample 'rain' needs a root note such as A4
+```
+
+```mooncram
+$ printf '{"samples":[{"name":"rain","file":"x\377.wav","root":"A4"}]}' > samples.json; moondsp song.mini 2>&1
+error: samples.json: sample manifest must be UTF-8
+[1]
+```
+
+```mooncram
+$ python3 -c 'open("samples.json", "w").write("{\"samples\":[]}".ljust(1048577))'; moondsp song.mini 2>&1
+error: 'samples.json' exceeds the 1 MiB file limit
+[1]
+```
+
+```mooncram
+$ rm samples.json && mkdir samples.json && moondsp song.mini 2>&1; rmdir samples.json
+error: 'samples.json' needs a regular file
+```
+
+```mooncram
+$ echo "{\"samples\":[$(sample breath)]}" > samples.json; echo 'not a recording' > voice.flac; moondsp song.mini 2>&1 >/dev/null
+samples: samples.json
 error: cannot use sample 'breath': expected WAV or FLAC
 [1]
 ```
 
 ```mooncram
-$ python3 -c 'import sys; open(sys.argv[1], "wb").truncate(32*1024*1024+1)' "$TMPDIR/voice.flac"
-```
-
-```mooncram
-$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 -
-error: sample 'breath' ('TMP/voice.flac') exceeds the 32 MiB file limit
+$ python3 -c 'open("voice.flac", "wb").truncate(32*1024*1024+1)'; moondsp song.mini 2>&1 >/dev/null
+samples: samples.json
+error: sample 'breath' ('voice.flac') exceeds the 32 MiB file limit
 [1]
 ```
 
 ```mooncram
-$ cp "$TMPDIR/bank/piano_c4.flac" "$TMPDIR/voice.flac"
+$ cd "$TESTDIR/../.."
+```
+
+A score can define its own instruments, too.
+
+```mooncram
+$ moondsp examples/instruments/five.mini | grep -E 'repeats|^Played'
+A pattern at 96 bpm that repeats every cycle.
+Played once, it lasts 4.0 s, including 1.5 s of ringing.
+```
+
+## Errors
+
+An unknown option is named, not read as the score file. `-` still reads
+standard input, and `--` lets a file name start with a hyphen.
+
+```mooncram
+$ moondsp --normalise 1 song.mini 2>&1 | head -n 3
+error: unexpected argument '--normalise' found
+
+  tip: a similar argument exists: '--normalize'
 ```
 
 ```mooncram
-$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --events "$TMPDIR/local.jsonl" --out "$TMPDIR/local.wav" --normalize -6 - > /dev/null
+$ moondsp --bogus 2>&1 | head -n 1
+error: unexpected argument '--bogus' found
 ```
 
 ```mooncram
-$ cat "$TMPDIR/local.jsonl"
-{"seq":0,"sample":0,"seconds":0,"kind":"play","sound":"breath","pitch":69,"note":"A4","part":null,"layers":[],"playback":{"duration_samples":96000,"duration_seconds":2,"gain":1,"pan":0,"slice":{"start":0,"end":1,"rate":1}}}
+$ cp examples/kalimba-garden.mini "$TMPDIR/-x.mini" && (cd "$TMPDIR" && main.exe -- -x.mini) | head -n 40 | sed -n 1p
+A song of 40 cycles at 84 bpm.
 ```
 
 ```mooncram
-$ echo 's("breath")' | MOONDSP_SAMPLES="$TMPDIR" shown moondsp render --sample-bank "$localbank" --cycles 1 -
-error: missing sample 'piano_c2': no file 'TMP/piano_c2.flac'
+$ moondsp one.mini two.mini 2>&1 | head -n 1; moondsp one.mini two.mini 2>/dev/null
+error: unexpected value 'two.mini' for '<score>' found; no more were expected
+[1]
+```
+
+A file error names the path and the reason.
+
+```mooncram
+$ moondsp missing.mini 2>&1 >/dev/null
+error: cannot read 'missing.mini': No such file or directory
 [1]
 ```
 
 ```mooncram
-$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 --out "$TMPDIR/voice.flac" -
-error: --out must differ from the input file: 'TMP/voice.flac'
+$ moondsp tests 2>&1
+error: cannot read 'tests': Is a directory
 [1]
 ```
 
 ```mooncram
-$ echo 's("breath")' | shown moondsp render --sample-bank "$localbank" --cycles 1 --events "$localbank" -
-error: --events must differ from the input file: 'TMP/local.json'
-[1]
-```
-
-A sample comes before a built-in sound with its name, also with `--samples`.
-
-```mooncram
-$ manifest() { echo "{\"samples\":[{\"name\":\"$1\",\"file\":\"voice.flac\",\"root\":\"A4\"},{\"name\":\"$2\",\"file\":\"voice.flac\",\"root\":\"A4\"}]}"; }
-```
-
-```mooncram
-$ manifest one two > "$localbank"; echo 's("one two")' | moondsp render --samples "$TMPDIR/bank" --sample-bank "$localbank" --out "$TMPDIR/other-names.wav" - > /dev/null
-```
-
-```mooncram
-$ manifest crash piano_c6 > "$localbank"; echo 's("crash piano_c6")' | moondsp render --samples "$TMPDIR/bank" --sample-bank "$localbank" --out "$TMPDIR/own.wav" - > /dev/null
-```
-
-```mooncram
-$ echo 's("crash piano_c6")' | moondsp render --samples "$TMPDIR/bank" --out "$TMPDIR/built-in.wav" - > /dev/null
-```
-
-```mooncram
-$ cmp "$TMPDIR/own.wav" "$TMPDIR/other-names.wav" && ! cmp -s "$TMPDIR/own.wav" "$TMPDIR/built-in.wav" && echo own
-own
-```
-
-## Playback onsets
-
-At 480 bpm a cycle lasts 24,000 frames. Three cycles play A, B, A.
-The muted kick, the chord and a separate unison note all dispatch together.
-
-```mooncram
-$ score=tests/cram/fixtures/onsets.mini; events="$TMPDIR/events.jsonl"; wav="$TMPDIR/mix.wav"
-```
-
-Both outputs must protect every recording loaded from the external bank.
-
-```mooncram
-$ ln -s "$TMPDIR/bank/piano_c4.flac" "$TMPDIR/alias.wav" && shown moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --out "$TMPDIR/alias.wav"
-error: --out cannot be a symbolic link: 'TMP/alias.wav'
+$ moondsp web/live/public/samples/vcsl/piano_c4.flac 2>&1
+error: cannot read 'web/live/public/samples/vcsl/piano_c4.flac': not UTF-8 text
 [1]
 ```
 
 ```mooncram
-$ shown moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --events "$TMPDIR/bank/piano_c2.flac"
-error: --events must differ from the input file: 'TMP/bank/piano_c2.flac'
+$ printf '\377' | moondsp - 2>&1
+error: cannot read standard input: not UTF-8 text
 [1]
 ```
 
 ```mooncram
-$ diff -r web/live/public/samples/vcsl "$TMPDIR/bank"
-```
-
-```mooncram
-$ mix() { moondsp render "$score" --cycles 3 --out "$wav" "$@"; }
-```
-
-```mooncram
-$ mix > "$TMPDIR/plain" && cp "$wav" "$TMPDIR/plain.wav"
-```
-
-```mooncram
-$ mix --events "$events" > "$TMPDIR/report" && cmp "$wav" "$TMPDIR/plain.wav" && cmp "$TMPDIR/report" "$TMPDIR/plain"
-```
-
-```mooncram
-$ python3 tests/cram/check-onsets.py "$events" "$wav"
-```
-
-The report names no file, so two versions of a score can be compared with
-`diff`. What was written goes to standard error.
-
-```mooncram
-$ cp tests/cram/fixtures/two-layers.mini "$TMPDIR/copy.mini" && moondsp render tests/cram/fixtures/two-layers.mini > "$TMPDIR/one" && moondsp render "$TMPDIR/copy.mini" | diff "$TMPDIR/one" -
-```
-
-```mooncram
-$ (cd "$TMPDIR" && main.exe render copy.mini --cycles 1 --out copy.wav --events copy.jsonl 2>&1 >/dev/null)
-copy.mini -> copy.jsonl, copy.wav
-```
-
-Re-rendering to the same pair replaces both outputs, without appending old events.
-
-```mooncram
-$ moondsp render "$score" --cycles 1 --out "$wav" --events "$events" >/dev/null && test "$(wc -c < "$wav")" -lt "$(wc -c < "$TMPDIR/plain.wav")" && wc -l < "$events"
-5
-```
-
-```mooncram
-$ mix --events "$events" >/dev/null && cmp "$wav" "$TMPDIR/plain.wav" && python3 tests/cram/check-onsets.py "$events" "$wav"
-```
-
-```mooncram
-$ mix --events "$TMPDIR/solo" --layers --normalize=-1 >/dev/null && cmp "$events" "$TMPDIR/solo"
-```
-
-```mooncram
-$ moondsp render "$score" --events "$TMPDIR/ring" >/dev/null && moondsp render "$score" --cycles 2 --events "$TMPDIR/pass" >/dev/null && cmp "$TMPDIR/ring" "$TMPDIR/pass"
-```
-
-```mooncram
-$ echo 'bpm(480); s("bd*256")' | moondsp render - --cycles 2 --events "$events" --out "$TMPDIR/dense.wav" >/dev/null
-```
-
-```mooncram
-$ python3 tests/cram/check-onsets.py "$events" "$TMPDIR/dense.wav" dense
-```
-
-```mooncram
-$ echo 'silence()' | moondsp render - --cycles 1 --events "$events" >/dev/null && test -f "$events" && test ! -s "$events"
-```
-
-```mooncram
-$ cp "$wav" "$TMPDIR/normalized.wav" && echo preserve > "$events"
-```
-
-```mooncram
-$ moondsp render tests/cram/fixtures/mistake.mini --events "$events" >/dev/null
-[2]
-```
-
-```mooncram
-$ echo 'silence()' | moondsp render - --cycles 1 --out "$wav" --normalize=-1 --events "$events" >/dev/null 2>&1
+$ moondsp missing.mini 2>/dev/null
 [1]
 ```
 
+A control character in a path shows as an escape, in reports and in errors.
+
 ```mooncram
-$ moondsp render "$score" --cycles 1 --out "$events" --events "$TMPDIR/./events.jsonl" 2>&1
-error: --out and --events must name different files
+$ odd="$(printf 'a\033[31m\nb.mini')" && echo 's("bd")' > "$TMPDIR/$odd" && (cd "$TMPDIR" && main.exe "$odd" -o "$odd.wav" 2>&1 >/dev/null; main.exe "no-$odd" 2>&1)
+a\u{1b}[31m\nb.mini -> a\u{1b}[31m\nb.mini.wav
+error: cannot read 'no-a\u{1b}[31m\nb.mini': No such file or directory
 [1]
 ```
 
+A report that cannot be written fails before any file is.
+
 ```mooncram
-$ cp "$score" "$TMPDIR/input" && ln -s "$TMPDIR/input" "$TMPDIR/link"
+$ rm -f "$TMPDIR/late.wav"; moondsp "$score" -o "$TMPDIR/late.wav" 2>&1 >/dev/full; code=$?; test ! -e "$TMPDIR/late.wav" && echo "$code"
+error: cannot write the report: No space left on device
+1
 ```
 
 ```mooncram
-$ shown moondsp render "$TMPDIR/input" --cycles 1 --events "$TMPDIR/link"
-error: --events cannot be a symbolic link: 'TMP/link'
+$ moondsp tests/cram/fixtures/mistake.mini 2>&1 >/dev/full
+error: cannot write the report: No space left on device
 [1]
-```
-
-```mooncram
-$ shown moondsp render "$TMPDIR/input" --cycles 1 --out "$TMPDIR/input" --events "$events"
-error: --out must differ from the input file: 'TMP/input'
-[1]
-```
-
-```mooncram
-$ moondsp render "$score" --cycles 1 --out "$TMPDIR" --events "$events" >/dev/null 2>&1
-[1]
-```
-
-```mooncram
-$ moondsp render "$score" --cycles 1 --events "$TMPDIR" >"$TMPDIR/failed" 2>/dev/null
-[1]
-```
-
-```mooncram
-$ test ! -s "$TMPDIR/failed" && cmp "$score" "$TMPDIR/input" && cat "$events"
-preserve
-```
-
-Do not replace a broken link with a new output file.
-
-```mooncram
-$ ln -s missing.jsonl "$TMPDIR/broken" && mix --events "$TMPDIR/broken" >/dev/null 2>&1
-[1]
-```
-
-```mooncram
-$ test -L "$TMPDIR/broken" && test ! -e "$TMPDIR/missing.jsonl" && cmp "$wav" "$TMPDIR/normalized.wav"
-```
-
-Output names do not reserve the corresponding `.tmp` names.
-
-```mooncram
-$ moondsp render "$score" --cycles 1 --out "$events.tmp" --events "$events" >/dev/null && head -c 4 "$events.tmp" && echo && wc -l < "$events"
-RIFF
-5
-```
-
-```mooncram
-$ echo preserve > "$events" && echo 's("bd*256")' | (trap '' XFSZ; ulimit -f 1; moondsp render - --cycles 2 --events "$events") >"$TMPDIR/failed" 2>"$TMPDIR/io-error"
-[1]
-```
-
-```mooncram
-$ test ! -s "$TMPDIR/failed" && test -s "$TMPDIR/io-error" && cat "$events" && test -z "$(find "$TMPDIR" -name '.moondsp-*')"
-preserve
-```
-
-```mooncram
-$ sed "s|$TMPDIR/||" "$TMPDIR/io-error"
-error: cannot write 'events.jsonl': File too large
 ```

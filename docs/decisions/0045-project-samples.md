@@ -72,11 +72,10 @@ applies to a file, not a project. Live writes the compact UTF-8 bytes that
 `internal/sample_assets` checked against the same path and byte limits.
 Combining valid imports may exceed 1 MiB. In that case Live keeps the
 project intact and explains why it cannot download a single manifest.
-`--sample-bank` adds one or more lists in argument
-order. Resolve relative paths beside each manifest. `check` reads metadata;
-`render` opens every recording, including unused declarations, and fails on
-missing or bad audio. `--samples` or `MOONDSP_SAMPLES` still replaces all
-nine factory recordings. No directory scan or implicit factory fallback.
+The command line reads the `samples.json` beside the score, and only the
+recordings that the score plays
+([ADR-0057](0057-one-command-plays-a-score.md)). Resolve relative paths beside
+the manifest.
 
 Live imports metadata without fetching paths. Reconnect the original files
 explicitly rather than storing recordings in browser storage or share links.

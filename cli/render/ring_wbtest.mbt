@@ -4,73 +4,52 @@ fn length_line(rendering : Rendering) -> String {
 }
 
 ///|
-test "the report says how much was played, why, and how long it rang" {
+test "the report says how the score repeats, and how much of it was played" {
+  let once = "Played once, it lasts "
+  let excerpt = "Only its first 8 cycles were played, which last "
   for
     row in [
       (
-        "bpm(480); s(\"hh\")",
-        Some(2),
-        "A pattern at 480 bpm, cut after exactly 2 cycles. It lasts 1.0 s.",
+        "song(bpm(480), section(\"a\", 3/2, s(\"hh\")), part(\"p\", \"a\"))", "A song of 3/2 cycles at 480 bpm.",
+        once,
       ),
       (
-        "song(bpm(480), section(\"a\", 3/2, s(\"hh\")), part(\"p\", \"a\"))",
-        None,
-        "A song of 3/2 cycles at 480 bpm. It lasts ",
+        "song(bpm(480), section(\"a\", 2, s(\"hh\")), part(\"p\", \"a\")).repeat()",
+        "A song at 480 bpm that repeats every 2 cycles.", once,
       ),
       (
-        "bpm(480); s(\"hh\").every(2, rev())",
-        None,
-        "A pattern at 480 bpm that repeats every 2 cycles, played once. It lasts ",
+        "bpm(480); s(\"hh\")", "A pattern at 480 bpm that repeats every cycle.",
+        once,
       ),
       (
-        "bpm(480); s(\"hh\").fadeIn(4)",
-        None,
-        "A pattern at 480 bpm that repeats every cycle, played once after 4 cycles of one-shot changes. ",
+        "bpm(480); s(\"hh\").every(2, rev())", "A pattern at 480 bpm that repeats every 2 cycles.",
+        once,
       ),
       (
-        "bpm(480); s(\"hh*2\").degradeBy(0.5)",
-        None,
-        "A pattern at 480 bpm with no repeat found, so only its first 8 cycles are played. ",
+        "bpm(480); s(\"hh\").fadeIn(4)", "A pattern at 480 bpm that repeats every cycle after 4 cycles of one-shot changes.",
+        once,
       ),
       (
-        "bpm(480); s(\"hh\").every(1000, rev())",
-        None,
-        "A pattern at 480 bpm that repeats every 1000 cycles, so only its first 8 cycles are played. ",
+        "bpm(480); s(\"hh*2\").degradeBy(0.5)", "A pattern at 480 bpm with no repeat found.",
+        excerpt,
       ),
       (
-        "bpm(480); s(\"hh\").fadeIn(1000)",
-        None,
-        "A pattern at 480 bpm that repeats every cycle after 1000 cycles of one-shot changes, so only its first 8 cycles are played. ",
+        "bpm(480); s(\"hh\").every(1000, rev())", "A pattern at 480 bpm that repeats every 1000 cycles.",
+        excerpt,
+      ),
+      (
+        "bpm(480); s(\"hh\").fadeIn(1000)", "A pattern at 480 bpm that repeats every cycle after 1000 cycles of one-shot changes.",
+        excerpt,
       ),
     ] {
-    let (text, cycles, line) = row
-    let r = rendered(text, cycles?)
-    let said = length_line(r)
-    assert_true(said.has_prefix(line), msg=said)
-    assert_false(r.cut_ringing)
+    let (text, score, played) = row
+    let job = Job(loaded(text))
+    assert_eq(job.to_lines()[0], score)
+    let rendering = job.play()
+    let said = length_line(rendering)
+    assert_true(said.has_prefix(played), msg=said)
+    assert_false(rendering.cut_ringing)
   }
-}
-
-///|
-test "a chosen length starts with exactly what the same length requested gives" {
-  @qc.quick_check(
-    @qc.forall(gen_pattern().zip(gen_bpm()), t => {
-      let (pattern, bpm) = t
-      let text = "bpm(\{bpm});\n\{pattern}"
-      let chosen = rendered(text) catch { _ => return false }
-      guard chosen.extent.cycles() is { numerator, denominator: 1L, } else {
-        return false
-      }
-      let exact = rendered(text, cycles=numerator.to_int()) catch {
-        _ => return false
-      }
-      let body = chosen.stats.level.frames
-      exact.stats.level.frames == body &&
-      chosen.samples[:body * 2] == exact.samples &&
-      chosen.stats.level.onsets == exact.stats.level.onsets
-    }),
-    max_success=3,
-  )
 }
 
 ///|
@@ -129,10 +108,7 @@ test "the ring is judged by the score's own peak, so a quiet score keeps it" {
 ///|
 test "an excerpt does not blame a layer whose turn may still come" {
   let warned = (first, second) => {
-    let r = rendered(
-      "bpm(480); let a = \{first}; let b = \{second}; a + b",
-      layers=true,
-    )
+    let r = rendered("bpm(480); let a = \{first}; let b = \{second}; a + b")
     (r.extent, silent_warnings(r).length())
   }
   // Too long to play in full: the gain opens in cycle 500, after the excerpt.
@@ -154,11 +130,145 @@ test "a layer is measured over the score, not over a ring the file may not keep"
       #|let late = note("C4").s("pad").attack(1.5).hold(5).gain(0.002);
       #|loud + late
     ),
-    layers=true,
   )
   assert_true(r.tail_frames > 0)
   for layer in r.layers {
     assert_eq(layer.level.unwrap().frames, r.stats.level.frames)
     assert_true(layer.level.unwrap().rms <= layer.level.unwrap().peak)
+  }
+}
+
+///|
+/// The largest difference between the samples of a loop and of the pass after
+/// it, in dB below the loop's peak.
+fn seam(text : String) -> (Rendering, Loop, Double) raise {
+  let job = Job(loaded(text))
+  let rendering = job.play()
+  let loop_ = job.looping().play(rendering)
+  let span = job.spec.repeating().unwrap().loop_span(ring=rendering.tail_frames)
+  let samples = loop_.sound.samples
+  assert_eq(loop_.sound.frames(), span.end - span.start)
+  // What a player would hear next, had it played on.
+  let next = job.stretch(span.end, span.end + loop_.sound.frames())
+  let worst = for i, sample in samples; worst = 0.0 {
+    continue worst.max((sample - next[i]).to_double().abs())
+  } nobreak {
+    worst
+  }
+  (rendering, loop_, 20.0 * @math.log10(worst.max(1.0e-12) / loop_.sound.peak))
+}
+
+///|
+/// The samples of a performance from one frame to another.
+fn Job::stretch(self : Job, from : Int32, to : Int32) -> Array[Float] raise {
+  let player = self.accepted.player
+  self.start_cue()
+  let samples = []
+  for at = 0; at < to; {
+    let size = (to - at).min(BLOCK)
+    assert_true(player.process(up_to=size) is None)
+    let block = player.output()
+    for i in 0..<size {
+      if at + i >= from {
+        samples.push(block.left[i])
+        samples.push(block.right[i])
+      }
+    }
+    continue at + size
+  }
+  samples
+}
+
+///|
+test "a loop is a pass like the one after it" {
+  // At these tempi a pass is whole blocks, so notes start at the same places
+  // in them. The reverb and the delay outlast a pass.
+  let cases = [
+    ("bpm(468.75); s(\"bd hh sd hh\").room(0.8)", -60.0),
+    ("bpm(468.75); s(\"bd ~ sd ~\").delay(0.6)", -60.0),
+    ("bpm(468.75); note(\"C4 E4\").s(\"pad\").release(1).fadeIn(2)", -60.0),
+    (
+      "song(bpm(468.75), section(\"a\", 1, s(\"bd\").room(0.5)), section(\"b\", 1, note(\"C4\").s(\"pad\")), part(\"p\", \"a\"), part(\"q\", \"b\")).repeat()",
+      -60.0,
+    ),
+  ]
+  for case in cases {
+    let (text, limit) = case
+    let (_, loop_, difference) = seam(text)
+    assert_true(loop_.sound.peak > 0.01, msg=text)
+    assert_true(difference < limit, msg="\{difference} dB: \{text}")
+  }
+}
+
+///|
+test "a loop is settled even when nothing rings" {
+  // A silent kick leaves no ring, and still ducks the start of the next pass.
+  let (rendering, loop_, difference) = seam(
+    (
+      #|bpm(937.5);
+      #|$: s("~ ~ ~ bd").gain(0)
+      #|$: note("c3*8").s("sawtooth").gate(0.3).release(0.005).gain(0.6).duck(0.9)
+    ),
+  )
+  assert_eq((rendering.tail_frames, loop_.settling), (0, 1))
+  assert_true(difference < -90.0, msg="\{difference} dB")
+}
+
+///|
+test "a loop logs the notes that start in it, at their places in it" {
+  let job = Job(loaded("bpm(480); note(\"C4 E4\").s(\"pad\").release(1)"))
+  let rendering = job.play(log=true)
+  let loop_ = job.looping().play(rendering, log=true)
+  assert_true(loop_.settling > 1)
+  // A pass starts as the score does, so the notes are the same.
+  assert_eq(loop_.sound.onsets, rendering.whole.onsets)
+  assert_eq(lines_of(loop_.sound.onsets).length(), 2)
+}
+
+///|
+test "a loop is measured by itself, and a fade-out leaves it silent" {
+  let (rendering, loop_, _) = seam(
+    "bpm(468.75); note(\"C2*4\").s(\"bass\").delay(0.8).gain(0.5)",
+  )
+  assert_false(loop_.sound.peak == rendering.whole.peak)
+  let faded = Job(loaded("bpm(480); s(\"bd*4\").fadeOut(2)"))
+  let rendering = faded.play()
+  let loop_ = faded.looping().play(rendering)
+  assert_true(loop_.sound.peak < SILENCE)
+  assert_true(loop_.to_lines(rendering)[0].contains("It is silent."))
+}
+
+///|
+test "only a score that repeats has a loop" {
+  for
+    case in [
+      ("bpm(480); s(\"hh\")", true),
+      ("bpm(480); s(\"hh\").every(1000, rev())", true),
+      ("bpm(480); s(\"hh*2\").degradeBy(0.5)", false),
+      (
+        "song(bpm(480), section(\"a\", 1, s(\"hh\")), part(\"p\", \"a\"))", false,
+      ),
+    ] {
+    let (text, repeats) = case
+    let job = Job(loaded(text))
+    let found = try job.looping() catch {
+      NothingRepeats => false
+      error => raise error
+    } noraise {
+      _ => true
+    }
+    assert_eq(found, repeats, msg=text)
+  }
+}
+
+///|
+test "a note rejected in the loop fails it" {
+  let looping = Job(loaded("bpm(480); s(\"bd\") + note(\"60\").gain(-1)")).looping()
+  // The report's performance fails first, so this takes that of another score.
+  try looping.play(rendered("bpm(480); s(\"bd\")")) catch {
+    RejectedNotes(2) => ()
+    error => raise error
+  } noraise {
+    _ => fail("wrote a loop with a missing note")
   }
 }

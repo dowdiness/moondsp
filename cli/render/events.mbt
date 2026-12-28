@@ -4,38 +4,21 @@ let note_names : ReadOnlyArray[String] = [
 ]
 
 ///|
-/// Resolved song-part placement for a single onset, or `Pattern` when outside a song.
-priv enum OnsetPart {
-  Pattern
-  SongPart(@mini.PartOutline, repetition~ : Int64)
-}
-
-///|
-impl ToJson for OnsetPart with fn to_json(self) {
-  match self {
-    Pattern => Json::null()
-    SongPart(outline, repetition~) =>
-      {
-        "id": outline.id.0,
-        "name": outline.name,
-        "section": outline.section,
-        "repetition": Json::number(repetition.to_double()),
-      }
-  }
-}
-
-///|
-/// Reused after each process(). `used` counts this block only, including
-/// overflow. The main report owns the only running total.
-priv struct OnsetBlock {
-  mut used : Int32
+/// The notes that start in one stretch of a performance, a JSON object on each
+/// line, with their places in that stretch.
+priv struct OnsetLog {
+  from : Int32
+  until : Int32
+  rows : StringBuilder
+  mut written : Int32
   mut previous : Int32
+  /// The notes of the block being rendered, also those that do not fit.
+  mut used : Int32
   frames : FixedArray[Int32]
   sounds : FixedArray[@sound.Sound]
   pitches : FixedArray[Double]
   playbacks : FixedArray[@player.OnsetPlayback]
   part_indices : FixedArray[Int32]
-  repetitions : FixedArray[Int64]
   layer_counts : FixedArray[Int32]
   layer_serials : FixedArray[Int64]
   outline : ArrayView[@mini.PartOutline]
@@ -43,7 +26,11 @@ priv struct OnsetBlock {
 }
 
 ///|
-fn OnsetBlock::OnsetBlock(info : @mini.ScoreInfo) -> OnsetBlock {
+fn OnsetLog::OnsetLog(
+  info : @mini.ScoreInfo,
+  from~ : Int32,
+  until~ : Int32,
+) -> OnsetLog {
   // PatternScheduler drains and clears the previous query's carried notes
   // before querying once more. Each result can dispatch at most once.
   let capacity = 2 * @mini.MAX_EVENTS_PER_QUERY
@@ -53,14 +40,17 @@ fn OnsetBlock::OnsetBlock(info : @mini.ScoreInfo) -> OnsetBlock {
     definitions[serial] = name
   }
   {
-    used: 0,
+    from,
+    until,
+    rows: StringBuilder(),
+    written: 0,
     previous: 0,
+    used: 0,
     frames: FixedArray::make(capacity, 0),
     sounds: FixedArray::make(capacity, @sound.default_sound),
     pitches: FixedArray::make(capacity, 0.0 / 0.0),
     playbacks: FixedArray::make(capacity, @player.OnsetPlayback::empty()),
     part_indices: FixedArray::make(capacity, -1),
-    repetitions: FixedArray::make(capacity, 0L),
     layer_counts: FixedArray::make(capacity, 0),
     layer_serials: FixedArray::make(capacity * @player.MAX_BINDING_DEPTH, 0L),
     outline: info.outline(),
@@ -69,21 +59,21 @@ fn OnsetBlock::OnsetBlock(info : @mini.ScoreInfo) -> OnsetBlock {
 }
 
 ///|
-/// Records one onset without allocating.
-fn OnsetBlock::record(
-  self : OnsetBlock,
+/// Take a note at a frame of the performance. Allocates nothing.
+fn OnsetLog::record(
+  self : OnsetLog,
   frame : Int32,
   event : @player.Onset,
 ) -> Unit {
+  guard self.from <= frame && frame < self.until else { return }
   let i = self.used
   self.used += 1
   if i < self.frames.length() {
-    self.frames[i] = frame
+    self.frames[i] = frame - self.from
     self.sounds[i] = event.sound()
     self.pitches[i] = event.pitch()
     self.playbacks[i] = event.playback()
     self.part_indices[i] = event.part_index()
-    self.repetitions[i] = event.repetition()
     let depth = event.definition_count().min(@player.MAX_BINDING_DEPTH)
     self.layer_counts[i] = depth
     let base = i * @player.MAX_BINDING_DEPTH
@@ -94,54 +84,40 @@ fn OnsetBlock::record(
 }
 
 ///|
-/// Emits every recorded onset in dispatch order after checking capacity
-/// and monotonicity against earlier blocks.
-async fn OnsetBlock::drain(
-  self : OnsetBlock,
-  total : Int32,
-  emit : async (String) -> Unit,
-) -> Unit {
-  let count = self.used
-  guard count <= self.frames.length() else {
+/// Write the block's notes, in the order they were played.
+fn OnsetLog::end_block(self : OnsetLog) -> Unit raise RenderFailure {
+  guard self.used <= self.frames.length() else {
     raise TooManyOnsets(self.frames.length())
   }
-  let first = total - count
-  for i in 0..<count {
-    let seq = first + i
+  for i in 0..<self.used {
+    let seq = self.written
     let frame = self.frames[i]
     guard frame >= self.previous else { raise InvalidOnset(seq) }
-    let part = resolve_part(
-      seq,
-      self.outline,
-      self.part_indices[i],
-      self.repetitions[i],
-    )
+    let part = part_json(seq, self.outline, self.part_indices[i])
     let base = i * @player.MAX_BINDING_DEPTH
     let serials = self.layer_serials[base:base + self.layer_counts[i]]
     let layers = resolve_layers(seq, self.definitions, serials)
     let note = @sound.Note::{ sound: self.sounds[i], pitch: self.pitches[i], }
-    emit(onset_line(seq, frame, note, part, layers, self.playbacks[i]))
+    self.rows <+
+      "\{onset_line(seq, frame, note, part, layers, self.playbacks[i])}\n"
     self.previous = frame
+    self.written += 1
   }
   self.used = 0
 }
 
 ///|
-fn resolve_part(
+/// The part of the song that a note belongs to. A pattern has none.
+fn part_json(
   seq : Int32,
   outline : ArrayView[@mini.PartOutline],
   part_index : Int32,
-  repetition : Int64,
-) -> OnsetPart raise RenderFailure {
-  if part_index == -1 {
-    guard repetition == 0L else { raise InvalidOnset(seq) }
-    Pattern
-  } else {
-    guard part_index >= 0 && part_index < outline.length() && repetition > 0L else {
-      raise InvalidOnset(seq)
-    }
-    SongPart(outline[part_index], repetition~)
+) -> Json raise RenderFailure {
+  guard part_index != -1 else { return Json::null() }
+  guard outline.get(part_index) is Some({ id, name, section, .. }) else {
+    raise InvalidOnset(seq)
   }
+  { "id": id.0, "name": name, "section": section }
 }
 
 ///|
@@ -163,7 +139,7 @@ fn onset_line(
   seq : Int32,
   frame : Int32,
   dispatched : @sound.Note,
-  part : OnsetPart,
+  part : Json,
   layers : Array[String],
   playback : @player.OnsetPlayback,
 ) -> String raise RenderFailure {

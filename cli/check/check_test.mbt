@@ -1,6 +1,12 @@
 ///|
 fn live(text : String) -> @check.Verdict raise {
-  @check.check(text, @check.player(sample_rate=48000, block_size=128))
+  @check.check(text).verdict
+}
+
+///|
+fn report(verdict : @check.Verdict, path : String) -> String raise {
+  guard verdict is Refused(refusal) else { fail("expected a refusal") }
+  refusal.to_lines(path~).join("\n")
 }
 
 ///|
@@ -74,32 +80,6 @@ test "prop: the draft stage refuses exactly what the editor's draft refuses, wit
 }
 
 ///|
-test "prop: a format is refused naming its rate and block size, or plays blocks of that size" {
-  let gen = @cqc.frequency([
-    (3, @cqc.elements([44100, 48000, 96000, 8000, 22050])),
-    (1, @cqc.int_range(-10, 200000, inclusive=false)),
-  ]).zip(
-    @cqc.frequency([
-      (3, @cqc.elements([1, 64, 128, 512, 65536])),
-      (1, @cqc.int_range(-10, 70000, inclusive=false)),
-    ]),
-  )
-  @qc.quick_check(
-    @qc.forall(gen, t => {
-      let (sample_rate, block_size) = t
-      try
-        @check.player(sample_rate~, block_size~).block_size() == block_size
-      catch {
-        UnsupportedFormat(sample_rate=rate, block_size=block) =>
-          rate == sample_rate && block == block_size
-        IncompatibleCatalog => false
-      }
-    }),
-    max_success=150,
-  )
-}
-
-///|
 fn thousandths(n : Int32) -> String {
   let sign = if n < 0 { "-" } else { "" }
   let fraction = (n.abs() % 1000 + 1000).to_string()
@@ -149,8 +129,7 @@ test "check reports unclosed parenthesis at its opening line and column" {
   }
   assert_eq(problem, Mistake(37, "unclosed '('"))
   assert_eq(place, Some({ at: 37, line: 1, column: 38, }))
-  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
-  assert_eq(report.to_lines(path="-").join("\n"), "-:1:38: unclosed '('")
+  assert_eq(report(verdict, "-"), "-:1:38: unclosed '('")
 
   // Multiline nested unclosed parenthesis points at the unclosed `(` line.
   let multiline = "bpm(120);\nsong(\n  section(\"a\", 4, note(\"c4\")),\n  part(\"p\", \"a\")\n"
@@ -159,12 +138,7 @@ test "check reports unclosed parenthesis at its opening line and column" {
     fail("expected unready refusal")
   }
   assert_eq(nested_problem, Mistake(14, "unclosed '('"))
-  let nested_report : @check.Report = {
-    sample_rate: 48000,
-    block_size: 128,
-    verdict: nested_verdict,
-  }
-  assert_eq(nested_report.to_lines(path="-").join("\n"), "-:2:5: unclosed '('")
+  assert_eq(report(nested_verdict, "-"), "-:2:5: unclosed '('")
 }
 
 ///|
@@ -184,12 +158,6 @@ test "check accepts out-of-range control values and reports positioned warnings"
       message: "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
     },
   ])
-  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
-  assert_eq(report.to_lines(path="mix.mini")[:4], [
-    "A pattern at 120 bpm.", "Warning at 2:16: gain 1.5 is above unity (1) and may clip",
-    "Warning at 3:35: pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
-    "",
-  ])
 }
 
 ///|
@@ -201,12 +169,7 @@ test "check reports detailed expansion limit diagnostics" {
   }
   assert_eq(pat_detail.budget, EventsPerBlock)
   assert_true(pat_detail.heaviest.is_empty())
-  let pat_report : @check.Report = {
-    sample_rate: 48000,
-    block_size: 128,
-    verdict: pat_verdict,
-  }
-  let pat_text = pat_report.to_lines(path="dense.mini").join("\n")
+  let pat_text = report(pat_verdict, "dense.mini")
   assert_true(
     pat_text.contains(
       "dense.mini: the score is over the limit for notes at once (",
@@ -224,12 +187,7 @@ test "check reports detailed expansion limit diagnostics" {
     @mini.BudgetSource::Section(name="a"),
   )
   assert_eq(song_detail.budget, EventsPerBlock)
-  let song_report : @check.Report = {
-    sample_rate: 48000,
-    block_size: 128,
-    verdict: song_verdict,
-  }
-  let song_text = song_report.to_lines(path="song.mini").join("\n")
+  let song_text = report(song_verdict, "song.mini")
   assert_true(
     song_text.contains(
       "song.mini: section a is over the limit for notes at once (",
@@ -256,8 +214,7 @@ test "check reports offending let layer for time-precision refusals" {
     detail.heaviest[0].source,
     @mini.BudgetSource::Layer(section=Some("glitch_bloom"), name="melody"),
   )
-  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
-  let text = report.to_lines(path="bloom.mini").join("\n")
+  let text = report(verdict, "bloom.mini")
   assert_true(
     text.contains(
       "bloom.mini: melody in glitch_bloom is over the limit for time precision (",
@@ -293,19 +250,6 @@ test "check accepts valid .delay() sends and delay() declarations and rejects in
   assert_true(live("delay(0.5, 0.5, 0.98); note(\"C4\")") is Refused(_))
   assert_true(live("delay(0.5, 0.5, 0.5, 0.98); note(\"C4\")") is Refused(_))
   assert_true(live("delay(0.5); delay(0.75); note(\"C4\")") is Refused(_))
-}
-
-///|
-test "player rejects a catalog with host-defined instruments as IncompatibleCatalog" {
-  let custom = @sound.Catalog::standard().add_instrument("stone")
-  let mut incompatible = false
-  try {
-    let _ = @check.player(sample_rate=48000, block_size=128, catalog=custom)
-  } catch {
-    IncompatibleCatalog => incompatible = true
-    UnsupportedFormat(..) => ()
-  }
-  assert_true(incompatible)
 }
 
 ///|
@@ -400,8 +344,7 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
     detail.heaviest[2].source,
     @mini.BudgetSource::Layer(section=Some("orbit_seed"), name="kal_motif"),
   )
-  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
-  let text = report.to_lines(path="song.mini").join("\n")
+  let text = report(verdict, "song.mini")
   assert_true(
     text.contains("in cycles 0..16") &&
     text.contains("The largest shares come from:") &&
@@ -707,13 +650,13 @@ fn two_pad_sections(first : Int32, second : Int32) -> String {
 ///|
 fn block_read_refusal(
   source : String,
-) -> (@check.Report, @mini.BudgetUse) raise {
+) -> (@check.Verdict, @mini.BudgetUse) raise {
   let verdict = live(source)
   guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected a playback budget refusal")
   }
   assert_eq(detail.budget, BlockReads)
-  ({ sample_rate: 48000, block_size: 128, verdict, }, detail)
+  (verdict, detail)
 }
 
 ///|
@@ -730,8 +673,8 @@ test "check blames the heavier of two sections far over the read budget" {
       (17, 14, "first", "17748", "216%"),
     ] {
     let (first, second, heavier, used, percent) = row
-    let (report, detail) = block_read_refusal(two_pad_sections(first, second))
-    let text = report.to_lines(path="two.mini").join("\n")
+    let (verdict, detail) = block_read_refusal(two_pad_sections(first, second))
+    let text = report(verdict, "two.mini")
     let label = "\{first}/\{second}: \{text}"
     let window = if heavier == "first" {
       control_first.window
@@ -773,12 +716,7 @@ test "check counts every lap of a very short repeating song" {
     guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
       fail("expected a playback budget refusal")
     }
-    let report : @check.Report = {
-      sample_rate: 48000,
-      block_size: 128,
-      verdict,
-    }
-    let text = report.to_lines(path="short.mini").join("\n")
+    let text = report(verdict, "short.mini")
     assert_true(text.contains("(\{used} of 256, "), msg=text)
     assert_eq(detail.budget, EventsPerBlock)
     assert_eq(detail.heaviest[0].usage, detail.usage)
