@@ -281,6 +281,11 @@ test "playing again starts with nothing of the past" {
   let first = play(player, 1.0)
   cue.start()
   assert_true(play(player, 1.0) == first)
+  let between = player.compile("note(\"60\")")
+  between.start()
+  ignore(play(player, 0.1))
+  cue.start()
+  assert_true(play(player, 1.0) == first)
   // One that sounds cannot go on as another.
   let other = player.compile("note(\"60\")")
   let result = try other.replace() catch {
@@ -377,4 +382,21 @@ test "why a sound cannot stand after a phrase" {
       #|21: unknown method 'drop' | drop()
     ),
   )
+}
+
+///|
+test "an effect that gives no numbers harms nothing beside or behind it" {
+  let x = "note(\"60 ~ ~ ~\").s(\"drop\")"
+  let y = "note(\"~ ~ 72 ~\").s(\"drop\")"
+  let text = "stack(\{x}.more(1000000000000000000000000000000).more(1000000000000000000000000000000).more(1000000000000000000000000000000), \{y}).echo(0.05).thru()"
+  let samples = heard(text, 2.0)
+  let alone = heard("\{y}.echo(0.05).thru()", 2.0)
+  assert_true(samples.all(y => y.is_finite()))
+  // What is no number is left out, and the other notes and their echoes are heard.
+  let late = samples[8000:].to_owned()
+  assert_true(loudest_between(late, 0.0, 0.5) > 0.1)
+  let most = farthest(late, alone[8000:].to_owned())
+  if most > 0.00002 {
+    fail("\{most}")
+  }
 }
