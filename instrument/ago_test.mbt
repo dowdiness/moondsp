@@ -138,7 +138,7 @@ fn rings_at(text : String) -> Double raise {
 }
 
 ///|
-test "a loop is only turned down if it can get louder and louder" {
+test "a loop is only turned down if it could get louder and louder" {
   let parts =
     #|sound echo(signal, time, level) { output signal + level * self.ago(time); }
     #|sound ring(signal) { output signal.echo(0.1, 0.5); }
@@ -158,8 +158,7 @@ test "a loop is only turned down if it can get louder and louder" {
       "0.6 * self.ago(0.1)", "0.9 * self.ago(0.05).lpf(1500)", "self.ago(0.1).hpf(100).gain(-0.9)",
       "0.5 * self.ago(0.1) + 0.4 * self.ago(0.03)", "self.ago(0.1) * (0.5 + 0.4 * sine(2))",
       "self.ago(0.1 + 0.01 * sine(2)) * 0.8", "0.3 * self.ago(0.1).lpf(900, 2)",
-      "0.4 * self.ago(0.05).echo(0.1, 0.5)", "0.9 * self.ago(0.05).lpf(900 + 500 * sine(3))",
-      "self.ago(0.1) * decay(5) * 0.9",
+      "0.4 * self.ago(0.05).echo(0.1, 0.5)", "self.ago(0.1) * decay(5) * 0.9",
     ] {
     if is_turned_down(weaker) {
       fail(weaker)
@@ -171,9 +170,36 @@ test "a loop is only turned down if it can get louder and louder" {
       "self.ago(0.1) * (0.8 + 0.4 * sine(2))", "0.7 * self.ago(0.1).lpf(440, 2)",
       "0.6 * self.ago(0.05).echo(0.1, 0.5)", "more * self.ago(0.1)", "self.ago(0.1) * self.ago(0.05)",
       "0.9 * self.ago(0.1).echo(0.1, 1.1)", "0.5 * self.ago(0.1 + 0.01 * self.ago(0.2))",
+      "0.9 * self.ago(0.05).lpf(900 + 500 * sine(3))", "0.9 * self.ago(0.05 + 0.01 * sine(2)).lpf(900)",
     ] {
     if !is_turned_down(louder) {
       fail(louder)
     }
   }
+}
+
+///|
+/// A filter keeps more than it gives, and gives it when its cutoff falls. So the loop
+/// gets louder though every number in it is below 1.
+test "a loop with a filter that moves does not grow without end" {
+  let patch = @instrument.read_instruments(
+      "sound it(pitch) { output 0.001 * sine(19200) + 0.9 * (self.ago(0.0019791667) * sine(19200)).lpf(11760 + 12000 * square(252.6316)); }",
+    )["it"]
+  let runtime = @moondsp.PatchRuntime(
+    patch.patch(),
+    @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(48000.0),
+      block_size=480,
+    ),
+  )
+  ignore(runtime.set_gate(Gate, true))
+  let mut loudest : Float = 0.0
+  for _ in 0..<100 {
+    ignore(runtime.process())
+    for y in runtime.output().left() {
+      loudest = loudest.max(y.abs())
+    }
+  }
+  // Twice full scale, through the filter once more.
+  assert_true(loudest < 20.0, msg="\{loudest}")
 }

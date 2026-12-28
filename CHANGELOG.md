@@ -253,9 +253,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changes a whole line, cannot be used in the score then.
 - **Breaking:** `self` and `ago` are words of the notation. No sound, input or `let`
   can have these names.
-- Added `@dsp.Ago`, and `Signal::ago` for patches. A `PatchBuilder::feedback` that is closed by it
+- Added `@dsp.Ago` with `@dsp.AgoLoop`, and `Signal::ago` for patches. A `PatchBuilder::feedback` that is closed by it
   is exact to the sample, and runs in pieces, not sample by sample.
 - **Breaking:** `NodeKind` has the case `Ago`.
+- Added `@sound.Effect`, with `Catalog::effect` and `Catalog::effects`, for the sounds that can
+  stand after a phrase. `VoicePool::process` takes the inputs of effects as `places`.
 - **Breaking:** `FreqInput` is `SignalInput`, as it takes the time of an `ago` as well as a
   frequency.
 - **Breaking:** `ReplaceError` has the case `HasEffects`. A score with sounds after its

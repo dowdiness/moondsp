@@ -99,21 +99,18 @@ fn LoopGrowth::most_of(self : LoopGrowth, index : Int32) -> Double {
 }
 
 ///|
-/// Compute the levels of the nodes in `before`, those that a group hears, if each `Ago`
-/// of the group gives what `given` says. `stands` is whether nothing in its loops moves.
+/// Compute the levels of the nodes at `around`, in this order, if each `Ago` of a group
+/// gives what `given` says. `stands` is whether nothing in its loops moves.
 fn LoopGrowth::turn(
   self : LoopGrowth,
   given : Map[Int32, Double],
-  before : FixedArray[Bool],
+  around : Array[Int32],
   stands~ : Bool,
 ) -> Unit {
-  for index in self.order {
-    self.levels[index] = if given.get(index) is Some(level) {
-      level
-    } else if before[index] && !self.loops.closes(index) {
-      self.level_of(index, stands~)
-    } else {
-      0.0
+  for index in around {
+    self.levels[index] = match given.get(index) {
+      Some(level) => level
+      None => self.level_of(index, stands~)
     }
   }
 }
@@ -149,17 +146,10 @@ fn LoopGrowth::level_of(
     Gain(input~, envelope=Some(envelope), amount~) =>
       times(product(input, envelope), amount.abs())
     Clip(input~, ..) => levels[input]
-    Filter(input~, cutoff~, mode~, q~) if levels[cutoff] == 0.0 =>
-      times(
-        levels[input],
-        if stands {
-          resonance_peak(q)
-        } else if mode is LowPass {
-          low_pass_overshoot(q)
-        } else {
-          @double.infinity
-        },
-      )
+    // What moves can shift a pitch, or let out what the filter has kept. A single
+    // sample can then be far louder than those that went in.
+    Filter(input~, cutoff~, q~, ..) if stands && levels[cutoff] == 0.0 =>
+      times(levels[input], resonance_peak(q))
     _ => @double.infinity
   }
 }
@@ -176,23 +166,28 @@ fn LoopGrowth::grows(
     input
   }
   let mut given = Map::from_array(group.map(index => (index, 1.0)))
-  self.turn(given, before, stands=true)
+  self.levels.fill(0.0)
+  let heard = self.order.filter(index => {
+    given.contains(index) || (before[index] && !self.loops.closes(index))
+  })
+  self.turn(given, heard, stands=true)
+  // Later turns need only what is in the loops.
+  let around = heard.filter(index => self.levels[index] > 0.0)
   for edge in self.feedback_edges {
     // A loop of the other kind takes part.
     if self.levels[edge.0] > 0.0 {
       return true
     }
   }
-  let stands = self.order.all(index => {
-    self.levels[index] == 0.0 ||
-    (match self.nodes[index] {
+  let stands = around.all(index => {
+    match self.nodes[index] {
       Filter(cutoff=pace, ..) | Ago(time=pace, ..) =>
         self.nodes[pace] is Constant(_) && !(self.is_set)(pace)
       _ => true
-    })
+    }
   })
   for _ in 0..<MOST_TURNS {
-    self.turn(given, before, stands~)
+    self.turn(given, around, stands~)
     let next = group.map(index => (index, self.levels[input_of(index)]))
     if next.all(each => each.1 < 1.0) {
       return false
@@ -213,19 +208,5 @@ fn resonance_peak(q : Double) -> Double {
     1.0
   } else {
     q / (1.0 - 1.0 / (4.0 * q * q)).sqrt()
-  }
-}
-
-///|
-/// How far above its input the output of a low-pass filter can get at a moment, also
-/// while the cutoff moves. A cutoff only sets how fast time passes in the filter, so this
-/// is the area under its impulse response, all of it counted as above 0.
-fn low_pass_overshoot(q : Double) -> Double {
-  let damping = 1.0 / (2.0 * q)
-  if damping >= 1.0 {
-    1.0
-  } else {
-    let swing = @math.PI * damping / (2.0 * (1.0 - damping * damping).sqrt())
-    1.0 / @math.tanh(swing)
   }
 }
