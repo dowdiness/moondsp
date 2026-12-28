@@ -219,6 +219,10 @@ that have a value of their own can be left out from the end.
 - **An echo rings on after its section and after the score**, as after a note. A sound that never ends
   by itself, as one with `noise()`, stops with its section.
 
+A sound with the name of a method, such as `gain`, comes before the method. Only the
+methods about time, `.every`, `.jux`, `.off`, `.superimpose`, `.s` and `.param` keep their names: a
+score that uses one of them cannot have a sound with a `signal` that is called so.
+
 What is not possible yet is refused, with the reason:
 
 - `.gain`, `.pan`, `.lpf`, `.hpf`, `.room`, `.delay`, `.duck`, `.fadeIn`, `.fadeOut` and

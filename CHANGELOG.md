@@ -247,6 +247,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   note("e4 ~ b4 g4 ~ ~ ~ ~").s("marimba").echo(0.3)
   ```
 
+- **Breaking:** in the score, the name of a sound with a `signal` now means that sound and
+  not the method of Mini with that name. With a `sound gain(signal, amount)` above it,
+  `.gain(0.5)` after a phrase is an effect. A name such as `late` or `every`, which moves or
+  changes a whole line, cannot be used in the score then.
 - **Breaking:** `self` and `ago` are words of the notation. No sound, input or `let`
   can have these names.
 - Added `@dsp.Ago`, and `Signal::ago` for patches. A `PatchBuilder::feedback` that is closed by it
