@@ -38,10 +38,10 @@ test "catalog revisions retain accepted origins, reference paths, frames and sig
     assert_true(draft.locate_origin(origin) is Located(_, [_]))
     let lookup = draft.wire_lookup()
     assert_true(
-      lookup.locate_frame(frame.epoch().serial(), frame.serial()) is Some(_),
+      lookup.locate_frame(frame.epoch.serial(), frame.serial) is Some(_),
     )
     assert_true(
-      lookup.locate_signal(signal.epoch().serial(), signal.serial()) is Some(_),
+      lookup.locate_signal(signal.epoch.serial(), signal.serial) is Some(_),
     )
   }
   assert_eq(draft.at.revision, before.revision + 2L)
@@ -142,25 +142,19 @@ test "literal frame identities survive offsets but retire on content edits" {
   }
   assert_true(changed.id != original)
   assert_true(
-    draft
-    .wire_lookup()
-    .locate_frame(original.epoch().serial(), original.serial())
+    draft.wire_lookup().locate_frame(original.epoch.serial(), original.serial)
     is None,
   )
   assert_true(
     draft
     .wire_lookup()
-    .locate_origin(
-      untouched_atom_id.epoch().serial(),
-      untouched_atom_id.serial(),
-      [],
-    )
+    .locate_origin(untouched_atom_id.epoch.serial(), untouched_atom_id.serial, [])
     is Located(_, _),
   )
   assert_true(
     draft
     .wire_lookup()
-    .locate_frame(changed.id.epoch().serial(), changed.id.serial())
+    .locate_frame(changed.id.epoch.serial(), changed.id.serial)
     is Some(_),
   )
 }

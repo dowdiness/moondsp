@@ -82,10 +82,11 @@ pub fn SectionLayerId::main() -> Self
 pub fn SectionLayerId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
-type SourceAtomId
+pub struct SourceAtomId {
+  epoch : SourceEpoch
+  serial : Int64
+}
 pub fn SourceAtomId::SourceAtomId(SourceEpoch, Int64) -> Self raise StableIdError
-pub fn SourceAtomId::epoch(Self) -> SourceEpoch
-pub fn SourceAtomId::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 type SourceEpoch
@@ -93,10 +94,11 @@ pub fn SourceEpoch::SourceEpoch(Int64) -> Self raise StableIdError
 pub fn SourceEpoch::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
-type SourceFrameId
+pub struct SourceFrameId {
+  epoch : SourceEpoch
+  serial : Int64
+}
 pub fn SourceFrameId::SourceFrameId(SourceEpoch, Int64) -> Self raise StableIdError
-pub fn SourceFrameId::epoch(Self) -> SourceEpoch
-pub fn SourceFrameId::serial(Self) -> Int64
 
 // Type aliases
 

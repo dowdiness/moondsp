@@ -8,7 +8,7 @@ struct SourceEpoch {
 ///|
 /// A validated source atom identity qualified by its source epoch.
 #derive(Eq, Debug)
-struct SourceAtomId {
+pub struct SourceAtomId {
   epoch : SourceEpoch
   serial : Int64
 }
@@ -40,7 +40,7 @@ pub struct ReferenceBindingId {
 ///|
 /// A stable exact identity for one complete quoted notation literal.
 #derive(Eq, Debug)
-struct SourceFrameId {
+pub struct SourceFrameId {
   epoch : SourceEpoch
   serial : Int64
 }
@@ -83,33 +83,11 @@ pub fn SourceAtomId::SourceAtomId(
 }
 
 ///|
-/// Return the source epoch of this atom identity.
-pub fn SourceAtomId::epoch(self : SourceAtomId) -> SourceEpoch {
-  self.epoch
-}
-
-///|
-/// Return the serial number of this atom identity.
-pub fn SourceAtomId::serial(self : SourceAtomId) -> Int64 {
-  self.serial
-}
-
-///|
 pub fn SourceFrameId::SourceFrameId(
   epoch : SourceEpoch,
   serial : Int64,
 ) -> SourceFrameId raise StableIdError {
   { epoch, serial: validate_source_identity_component(serial), }
-}
-
-///|
-pub fn SourceFrameId::epoch(self : SourceFrameId) -> SourceEpoch {
-  self.epoch
-}
-
-///|
-pub fn SourceFrameId::serial(self : SourceFrameId) -> Int64 {
-  self.serial
 }
 
 ///|

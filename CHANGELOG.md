@@ -15,10 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`struct T`), except `ControlValue`, `Tempo` and `ExecutableScore`. Callers
   could not read those fields before, but another package can no longer store
   an abstract type in its own `#valtype`.
-- `MidiNote`, `DefinitionId`, `ReferenceId` and `ReferenceBindingId` expose
-  read-only fields in place of accessor methods: `note.number()` is now
-  `note.number`, and `id.epoch()` and `id.serial()` are `id.epoch` and
-  `id.serial`.
+- `MidiNote`, `SourceAtomId`, `SourceFrameId`, `DefinitionId`, `ReferenceId`
+  and `ReferenceBindingId` expose read-only fields in place of accessor
+  methods: `note.number()` is now `note.number`, and `id.epoch()` and
+  `id.serial()` are `id.epoch` and `id.serial`.
 
 ### Unified fixed and patterned controls (#758)
 

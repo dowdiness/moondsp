@@ -1031,7 +1031,7 @@ test "Draft tracking limit and reset each establish fresh source epochs" {
   assert_true(old.locate_in(draft) is Unavailable(SourceReset))
   edit_draft(draft, 0, padding.length(), "")
   let recovered = TestOrigin::from_event(draft_events(draft)[0])
-  assert_true(old.atom().epoch() != recovered.atom().epoch())
+  assert_true(old.atom().epoch != recovered.atom().epoch)
   assert_true(draft.reset("note(\"60\")") is Ok(_))
   assert_true(recovered.locate_in(draft) is Unavailable(SourceReset))
 }
@@ -1064,7 +1064,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   let song_program = input.compile_program()
   let song_events = query_program(song_program, draft_arc())
   let song_origin = TestOrigin::from_event(song_events[0])
-  assert_true(song_origin.atom().epoch() != old.atom().epoch())
+  assert_true(song_origin.atom().epoch != old.atom().epoch)
   assert_true(song_origin.locate_in(draft) is Located(_, _))
   assert_eq(name_of(song_events[0].value), "bd")
   assert_true(old.locate_in(draft) is Unavailable(SourceReset))
@@ -1074,15 +1074,15 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   assert_true(draft.prepare_playback() is Err(_))
   edit_draft(draft, 0, 2, "note(\"60\")")
   assert_true(song_origin.locate_in(draft) is Unavailable(SourceReset))
-  let recovered_epoch = draft_events(draft)[0].atom.unwrap().epoch()
-  assert_true(recovered_epoch != old.atom().epoch())
-  assert_true(recovered_epoch != song_origin.atom().epoch())
+  let recovered_epoch = draft_events(draft)[0].atom.unwrap().epoch
+  assert_true(recovered_epoch != old.atom().epoch)
+  assert_true(recovered_epoch != song_origin.atom().epoch)
   let text = @mini.PlaybackInput::text("note(\"62\")")
   let snapshot = text.compile_program()
   let event = query_program(snapshot, draft_arc())[0]
   assert_eq(pitch_of(event.value), 62.0)
   // Its origins are its own, in a source epoch of its own.
-  assert_true(event.atom.unwrap().epoch() != old.atom().epoch())
+  assert_true(event.atom.unwrap().epoch != old.atom().epoch)
 }
 
 ///|

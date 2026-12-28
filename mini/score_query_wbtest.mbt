@@ -278,7 +278,7 @@ fn check_window(
       part_start: rational_components(item.part.start),
       part_end: rational_components(item.part.end),
       note: item.value.note,
-      atom_serial: item.atom.unwrap().serial(),
+      atom_serial: item.atom.unwrap().serial,
       refs,
       controls,
     })
