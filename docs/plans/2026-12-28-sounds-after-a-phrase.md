@@ -1,6 +1,6 @@
 # Sounds after a phrase
 
-- **Status:** Design. Reviewed twice and changed. Step 1 is built
+- **Status:** Design. Reviewed twice and changed. Steps 1 and 2 are built
 - **Date:** 2026-12-28
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sound notation](../sound-notation.md)
@@ -203,8 +203,8 @@ adds itself there and not to the mix, and keeps that place until it is silent or
 checked for samples that are not finite before it is added. A voice that plays into no
 place takes today's path, and a text without places must give the same samples as today, bit for bit.
 
-An instrument whose voices ring in one shared body cannot be divided among places. If it
-plays both into a place and elsewhere, the score is refused. No sound that an author can write has such a body;
+An instrument whose voices ring in one shared body cannot be divided among places, since the body is
+behind the voices and plays into the mix. Before an effect the score is refused. No sound that an author can write has such a body;
 hosts can make one.
 
 **Order.** In each slice: voices, then places from the inside out, then the mix. The order is
@@ -218,7 +218,7 @@ but it is what the text says, and it costs only where it is written (about 16 µ
 
 **Sleep.** A place sleeps when its input, its output and its lines are silent. It is reset then, and wakes with the first
 input. While asleep it costs a comparison. An effect with a wave or noise of its own does not sleep, since it would go on
-from another moment.
+from another moment. It starts and stops with its section, on a grid of 128 samples, and fades in 5 ms.
 
 ### How the score speaks to a place
 

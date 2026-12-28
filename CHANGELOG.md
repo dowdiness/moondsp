@@ -236,6 +236,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   }
   ```
 
+- A sound with an input `signal` can stand after a phrase
+  ([guide](docs/sound-notation.md#after-a-phrase)). All notes of the phrase go through it
+  together, and an echo rings on after the notes, the section and the score:
+
+  ```text
+  sound echo(signal, time, level = 0.6) {
+    output signal + level * self.ago(time).lpf(1500);
+  }
+  note("e4 ~ b4 g4 ~ ~ ~ ~").s("marimba").echo(0.3)
+  ```
+
 - **Breaking:** `self` and `ago` are words of the notation. No sound, input or `let`
   can have these names.
 - Added `@dsp.Ago`, and `Signal::ago` for patches. A `PatchBuilder::feedback` that is closed by it
