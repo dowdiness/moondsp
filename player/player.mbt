@@ -736,11 +736,13 @@ pub fn Player::observe_voices(
 
 ///|
 /// Report to `observer`, at each block start, what every sounding voice reads
-/// from each authored signal it follows: the block's first sample, the
-/// signal's source atom, the time in cycles of the material that dispatched
-/// the voice's note, and the value. `None`, the default, reports nothing and
-/// forgets the voices followed. The observer runs on the render path and must
-/// not allocate.
+/// from each authored signal it follows, passing five unboxed arguments
+/// `(sample, epoch, serial, material, value)`: the block's first sample, the
+/// source epoch and signal atom serial (matching `Onset::epoch` / `Onset::atom`
+/// so observation does not allocate a boxed `SourceAtomId`), the time in cycles
+/// of the material that dispatched the voice's note, and the value. `None`, the
+/// default, reports nothing and forgets the voices followed. The observer runs
+/// on the render path and must not allocate.
 pub fn Player::observe_signals(
   self : Player,
   observer : ((Int64, Int64, Int64, Double, Double) -> Unit)?,
