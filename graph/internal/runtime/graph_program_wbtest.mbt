@@ -6,7 +6,7 @@ fn compile_raw(
   context : DspContext,
   channels : Channels,
 ) -> CompiledGraph raise PatchCompileError {
-  build_graph_program(nodes, context, channels~).instantiate()
+  build_graph_program(nodes, context, is_set=_ => false, channels~).instantiate()
 }
 
 ///|
@@ -29,6 +29,7 @@ test "program instances own parameters reset and oscillator history" {
       DspNode::output(1),
     ],
     context,
+    is_set=_ => false,
     channels=Mono,
   )
   let changed = program.instantiate()
@@ -132,7 +133,7 @@ fn RenderGen::cyclic_graph(self : RenderGen) -> Array[DspNode[Int32]] {
 fn cyclic_program(nodes : Array[DspNode[Int32]]) -> GraphProgram? {
   try {
     let context = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-    build_graph_program(nodes, context)
+    build_graph_program(nodes, context, is_set=_ => false)
   } catch {
     _ => None
   } noraise {

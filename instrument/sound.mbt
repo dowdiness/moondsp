@@ -40,15 +40,8 @@ priv struct Part {
   mut left : Float?
   /// The numbers between which it stays, where the text says so.
   range : (Double, Double)?
-  /// The most that it can be when each of `inputs` is at most what is given. `None`:
-  /// nothing is known unless all of them are 0, and then it is 0.
-  reaches : ((Array[Double]) -> Double)?
   /// The part that a sound gives in which this one is `self`.
   mut closed_by : Int32?
-  /// Of `self`: by how much the sound can be louder at each turn. Of an `ago`: whether
-  /// it is in a loop where that is 1 or more.
-  mut growth : Double
-  mut can_grow : Bool
   /// Add it to a patch, with a signal for each of `inputs`.
   wire : (Wires, Array[Wire]) -> Wire
   settings : Array[Setting]
@@ -103,21 +96,10 @@ fn Builder::push(
   inputs : Array[Value],
   left~ : Float? = None,
   range? : (Double, Double),
-  reaches? : (Array[Double]) -> Double,
   settings~ : Array[Setting] = [],
   wire : (Wires, Array[Wire]) -> Wire,
 ) -> Value {
-  self.parts.push({
-    inputs,
-    left,
-    range,
-    reaches,
-    closed_by: None,
-    growth: 0.0,
-    can_grow: false,
-    wire,
-    settings,
-  })
+  self.parts.push({ inputs, left, range, closed_by: None, wire, settings, })
   Moving(self.parts.length() - 1)
 }
 
@@ -470,78 +452,27 @@ fn Builder::body(
   locals : Array[Placed],
   depth : Int32,
 ) -> Value raise Mistake {
-  if !body.hears_itself {
-    // Nothing asks for it, but it has its place.
-    locals.push({ value: Fixed(0.0), at: body.output.at, })
-  } else {
+  let itself = if body.hears_itself {
     // It comes to an end if the rest does.
-    let itself = self.push([], left=Some(0.0), (_, _) => {
+    self.push([], left=Some(0.0), (_, _) => {
       abort("the way back of a loop is no part")
     })
-    locals.push({ value: itself, at: body.output.at, })
+  } else {
+    // Nothing asks for it, but it has its place.
+    Fixed(0.0)
   }
+  locals.push({ value: itself, at: body.output.at, })
   for value in body.lets {
     locals.push(self.expr(value, locals, depth))
   }
   let output = self.expr(body.output, locals, depth).value
-  if body.hears_itself &&
-    locals[locals.length() - body.lets.length() - 1].value is Moving(itself) &&
-    output is Moving(end) {
+  if itself is Moving(itself) && output is Moving(end) {
     self.parts[itself].closed_by = Some(end)
-    self.judge(itself, end)
     if !(self.parts[end].left is Some(0.0)) {
       self.parts[end].left = None
     }
   }
   output
-}
-
-///|
-/// Whether the loop from `self` to what the sound gives can get louder and louder.
-fn Builder::judge(self : Builder, itself : Int32, end : Int32) -> Unit {
-  // How loud each part can be if `self` is 1 and there is nothing else.
-  let levels = Array::make(end - itself + 1, 0.0)
-  levels[0] = 1.0
-  let inner : Map[Int32, Double] = Map([])
-  for i in (itself + 1)..<=end {
-    let part = self.parts[i]
-    if part.closed_by is Some(inner_end) {
-      inner[inner_end] = part.growth
-    }
-    let given = part.inputs.map(value => {
-      if value is Moving(from) && from >= itself {
-        levels[from - itself]
-      } else {
-        0.0
-      }
-    })
-    let level = if given.all(level => level == 0.0) {
-      0.0
-    } else if part.reaches is Some(reaches) {
-      reaches(given)
-    } else {
-      @double.infinity
-    }
-    levels[i - itself] = match inner.get(i) {
-      // All turns of the loop in it together.
-      Some(growth) if level > 0.0 =>
-        if growth < 1.0 {
-          level / (1.0 - growth)
-        } else {
-          @double.infinity
-        }
-      _ => level
-    }
-  }
-  let growth = levels[end - itself]
-  self.parts[itself].growth = growth
-  if !(growth < 1.0) {
-    for i, level in levels {
-      if level > 0.0 {
-        self.parts[itself + i].can_grow = true
-      }
-    }
-  }
 }
 
 ///|
@@ -607,23 +538,9 @@ fn Builder::ago(
     Some((least, most)) => Some((least.min(0.0), most.max(0.0)))
     None => None
   }
-  let at = self.parts.length()
-  self.push(
-    [signal, time.value],
-    left=self.left(signal),
-    range?,
-    // What a time does that follows the loop, nobody knows.
-    reaches=levels => {
-      if levels[1] == 0.0 {
-        levels[0]
-      } else {
-        @double.infinity
-      }
-    },
-    (_, inputs) => {
-      inputs[0].ago(inputs[1], longest_s~, can_grow=self.parts[at].can_grow)
-    },
-  )
+  self.push([signal, time.value], left=self.left(signal), range?, (_, inputs) => {
+    inputs[0].ago(inputs[1], longest_s~)
+  })
 }
 
 ///|
@@ -733,13 +650,7 @@ fn Builder::apply(
         (Some((a, b)), Some((c, d))) => Some((a + c, b + d))
         _ => None
       }
-      self.push(
-        [a, b],
-        left~,
-        range?,
-        reaches=levels => levels[0] + levels[1],
-        (_, inputs) => inputs[0] + inputs[1],
-      )
+      self.push([a, b], left~, range?, (_, inputs) => inputs[0] + inputs[1])
     }
     (Subtract, _, _) =>
       self.apply(Add, a, {
@@ -767,37 +678,11 @@ fn Builder::apply(
       }
       match (a, b) {
         (signal, Fixed(level)) | (Fixed(level), signal) =>
-          self.push(
-            [signal],
-            left~,
-            range?,
-            reaches=levels => levels[0] * level.abs(),
-            (_, inputs) => inputs[0].gain(level),
-          )
-        _ => {
-          let most = value => {
-            match self.range(value) {
-              Some((least, most)) => least.abs().max(most.abs())
-              None => @double.infinity
-            }
-          }
-          let (most_a, most_b) = (most(a), most(b))
-          self.push(
-            [a, b],
-            left~,
-            range?,
-            reaches=levels => {
-              if levels[1] == 0.0 {
-                levels[0] * most_b
-              } else if levels[0] == 0.0 {
-                levels[1] * most_a
-              } else {
-                @double.infinity
-              }
-            },
-            (_, inputs) => inputs[0] * inputs[1],
-          )
-        }
+          self.push([signal], left~, range?, (_, inputs) => {
+            inputs[0].gain(level)
+          })
+        _ =>
+          self.push([a, b], left~, range?, (_, inputs) => inputs[0] * inputs[1])
       }
     }
     (Divide, _, Fixed(0.0)) => raise Mistake(at, "nothing can be divided by 0")

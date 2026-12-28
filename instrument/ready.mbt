@@ -68,17 +68,6 @@ fn oscillator(waveform : @moondsp.Waveform) -> Ready {
 }
 
 ///|
-/// How much louder a filter makes the pitch that it makes loudest, at least 1.
-fn resonance_peak(q : Double) -> Double {
-  // Up to here nothing is louder than what goes in.
-  if q * q <= 0.5 {
-    1.0
-  } else {
-    q / (1.0 - 1.0 / (4.0 * q * q)).sqrt()
-  }
-}
-
-///|
 fn filter(mode : @moondsp.FilterMode) -> Ready {
   {
     inputs: [need(SIGNAL), need("cutoff"), usual("q", 0.707)],
@@ -96,25 +85,9 @@ fn filter(mode : @moondsp.FilterMode) -> Ready {
       } else {
         None
       }
-      let loudest = match q {
-        Number(q) => resonance_peak(q)
-        Input(_) => @double.infinity
-      }
-      builder.push(
-        [signal, args[1].value],
-        left~,
-        reaches=levels => {
-          if levels[1] == 0.0 {
-            levels[0] * loudest
-          } else {
-            @double.infinity
-          }
-        },
-        settings=[q],
-        (wires, inputs) => {
-          inputs[0].filter(mode~, cutoff_hz=inputs[1], q=wires.set(q))
-        },
-      )
+      builder.push([signal, args[1].value], left~, settings=[q], (wires, inputs) => {
+        inputs[0].filter(mode~, cutoff_hz=inputs[1], q=wires.set(q))
+      })
     },
   }
 }

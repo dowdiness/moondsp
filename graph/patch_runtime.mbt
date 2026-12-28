@@ -35,6 +35,7 @@ fn[K] CompiledInstance::compile(
   let raw = @runtime.CompiledGraph::compile(
     template.graph.raw(),
     context,
+    is_set=template.bindings.settable(),
     channels?,
   )
   { raw, bindings: template.bindings, slots: template.bindings.slots, }

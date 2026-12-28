@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/dsp"
 
 import {
@@ -99,7 +99,7 @@ pub fn Adsr::tick(Self) -> Float
 pub struct Ago {
   // private fields
 }
-pub fn Ago::Ago(longest_s~ : Double, loops~ : Bool, can_grow? : Bool, block_size~ : Int32, sample_rate~ : SampleRate) -> Self
+pub fn Ago::Ago(longest_s~ : Double, turns~ : AgoLoop, block_size~ : Int32, sample_rate~ : SampleRate) -> Self
 pub fn Ago::aim(Self, AudioBuffer, Int32, Int32) -> Unit
 pub fn Ago::hold(Self) -> Unit
 pub fn Ago::is_silent(Self) -> Bool
@@ -110,6 +110,12 @@ pub fn Ago::release(Self) -> Unit
 pub fn Ago::reset(Self) -> Unit
 pub fn Ago::samples(Self) -> Double
 pub fn Ago::write(Self, AudioBuffer, Int32, Int32) -> Unit
+
+pub(all) enum AgoLoop {
+  NoLoop
+  Weaker
+  CanGrow
+}
 
 pub struct AudioBuffer {
   // private fields

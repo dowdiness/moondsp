@@ -369,7 +369,7 @@ fn probe_ago() -> Double {
   let input = ctx.make_buffer()
   let past = ctx.make_buffer()
   let seconds = ctx.make_buffer()
-  let ago = @dsp.Ago(longest_s=0.1, loops=true, block_size=128, sample_rate~)
+  let ago = @dsp.Ago(longest_s=0.1, turns=CanGrow, block_size=128, sample_rate~)
   let mut sum = 0.0
   for block in 0..<240 {
     for i in 0..<seconds.length() {

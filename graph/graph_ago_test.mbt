@@ -244,3 +244,27 @@ test "a longest time has to be one" {
   }
   assert_false(made)
 }
+
+///|
+test "a loop of the other kind in a graph leaves the time of an echo alone" {
+  // The sample before, twice halved, beside the echo and not in it, then in it.
+  let beside = @graph.Patch::build(p => {
+    let on = click_of(p)
+    let smooth = p.feedback(last => on.gain(0.0) + last.gain(0.5))
+    p.feedback(past => on + past.ago(0.01, longest_s=0.01).gain(0.5)) + smooth
+  })
+  debug_inspect(
+    clicks(render_ago(beside, 35)),
+    content="[(0, 1), (10, 0.5), (20, 0.25), (30, 0.125)]",
+  )
+  let within = @graph.Patch::build(p => {
+    p.feedback(past => {
+      let sum = click_of(p) + past.ago(0.01, longest_s=0.01).gain(0.5)
+      p.feedback(last => sum + last.gain(0.0))
+    })
+  })
+  debug_inspect(
+    clicks(render_ago(within, 35)),
+    content="[(0, 1), (10, 0.5), (20, 0.25), (30, 0.125)]",
+  )
+}

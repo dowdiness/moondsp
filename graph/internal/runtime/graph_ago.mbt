@@ -4,19 +4,20 @@ priv enum TimeRole {
   Nothing
   /// A parameter that such a time is calculated from.
   SetsTime
-  /// An `Ago` that hears itself, and one that does so in a loop where not every time
-  /// is known before the loop is computed.
+  /// An `Ago` that hears itself.
   Loops
-  LoopsByItsTime
 }
 
 ///|
 /// The loops that go through an `Ago`.
 priv struct AgoLoops {
-  /// `Loops` or `LoopsByItsTime` for each `Ago` whose output reaches its input.
   roles : FixedArray[TimeRole]
-  /// Those, in the order of the nodes.
+  /// Every `Ago` whose output reaches its input, in the order of the nodes.
   closing : Array[Int32]
+  /// For each of them, the nodes that reach its input.
+  heard : Array[FixedArray[Bool]]
+  /// Whether all their times are known before the loops are computed.
+  times_are_known : Bool
 }
 
 ///|
@@ -25,6 +26,7 @@ fn AgoLoops::AgoLoops(nodes : Array[DspNode[Int32]]) -> AgoLoops {
   let count = nodes.length()
   let roles = FixedArray::make(count, TimeRole::Nothing)
   let closing = []
+  let heard = []
   let reached_from = (start : Int32) => {
     let reached = FixedArray::make(count, false)
     @model.mark_reachable(nodes, reached, start)
@@ -39,21 +41,21 @@ fn AgoLoops::AgoLoops(nodes : Array[DspNode[Int32]]) -> AgoLoops {
         roles[each] = SetsTime
       }
     }
-    if reached_from(input)[index] {
+    let from_input = reached_from(input)
+    if from_input[index] {
+      roles[index] = Loops
       closing.push(index)
+      heard.push(from_input)
       time_reaches.push(from_time)
     }
   }
-  let known_before = closing.all(ago => !time_reaches.any(time => time[ago]))
-  for index in closing {
-    roles[index] = if known_before { Loops } else { LoopsByItsTime }
-  }
-  { roles, closing, }
+  let times_are_known = closing.all(ago => !time_reaches.any(time => time[ago]))
+  { roles, closing, heard, times_are_known, }
 }
 
 ///|
 fn AgoLoops::closes(self : AgoLoops, index : Int32) -> Bool {
-  self.roles[index] is (Loops | LoopsByItsTime)
+  self.roles[index] is Loops
 }
 
 ///|

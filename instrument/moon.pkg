@@ -1,5 +1,4 @@
 import {
-  "moonbitlang/core/double",
   "dowdiness/moondsp",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",

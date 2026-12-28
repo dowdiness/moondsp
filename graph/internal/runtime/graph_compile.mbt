@@ -153,12 +153,15 @@ pub fn CompiledGraph::has_feedback_edges(self : CompiledGraph) -> Bool {
 /// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
 /// ADR-0010). Produce the input via `AnalyzedGraph::analyze(entries)`,
 /// which positions a document's named nodes.
+///
+/// `is_set` says of an optimized node whether a host can change a value of it.
 pub fn CompiledGraph::compile(
   compiled_template : AnalyzedGraph,
   context : DspContext,
+  is_set~ : (Int32) -> Bool,
   channels? : Channels,
 ) -> CompiledGraph raise PatchCompileError {
-  build_template_program(compiled_template, context, channels?).instantiate()
+  build_template_program(compiled_template, context, is_set~, channels?).instantiate()
 }
 
 ///|
@@ -189,6 +192,9 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let ext_len = if has_ext_input { block_size } else { 0 }
   let ext_left = AudioBuffer::filled(ext_len)
   let ext_right = AudioBuffer::filled(ext_len)
+  let runs = self.taps.is_empty() &&
+    self.times_are_known &&
+    self.time_roles.any(role => role is Loops)
   let nodes = FixedArray::makei(node_count, index => {
     compile_node(
       self.nodes[index],
@@ -203,6 +209,8 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
       ext_right,
       block_size,
       self.time_roles[index],
+      runs~,
+      can_grow=self.can_grow[index],
     )
   })
   let loops = FixedArray::from_array(
@@ -231,7 +239,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     cycle_from,
     cycle_until,
     loops,
-    runs: self.taps.is_empty() && self.time_roles.any(role => role is Loops),
+    runs,
     tap_history: FixedArray::make(self.taps.length(), ChannelHistory::Shared),
     held: FixedArray::make(lane_count - tap_lanes, 0.0),
     left,
@@ -293,8 +301,7 @@ fn GraphProgram::cycle_span(self : GraphProgram) -> (Int32, Int32) {
     until = until.max(edge.0 + 1)
   }
   for index, node in self.nodes {
-    if self.time_roles[index] is (Loops | LoopsByItsTime) &&
-      node is Ago(input~, ..) {
+    if self.time_roles[index] is Loops && node is Ago(input~, ..) {
       from = from.min(index)
       until = until.max(input + 1)
     }

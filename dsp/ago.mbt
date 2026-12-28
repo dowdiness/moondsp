@@ -69,14 +69,23 @@ pub fn Ago::is_valid_longest(
 const AGO_LONGEST_LINE : Double = 16777216.0
 
 ///|
+/// What becomes of a sound that comes back to the same `Ago`.
+pub(all) enum AgoLoop {
+  /// None does.
+  NoLoop
+  /// It gets weaker at every turn, and is left as it is.
+  Weaker
+  /// It could get louder and louder, and is kept at full scale.
+  CanGrow
+}
+
+///|
 /// `longest_s` is the longest time that can be asked for, in seconds. Longer ones
-/// count as that. A loop that `can_grow` is kept at full scale. One that cannot, as
-/// it gets weaker at each turn, stays as it is. Aborts unless
+/// count as that. Aborts unless
 /// `Ago::is_valid_longest(longest_s, sample_rate)`.
 pub fn Ago::Ago(
   longest_s~ : Double,
-  loops~ : Bool,
-  can_grow~ : Bool = true,
+  turns~ : AgoLoop,
   block_size~ : Int32,
   sample_rate~ : SampleRate,
 ) -> Ago {
@@ -92,7 +101,7 @@ pub fn Ago::Ago(
     line: FractionalDelayLine(
       FractionalDelaySamples::assume_valid(samples=0.0, capacity~),
     ),
-    loops,
+    loops: !(turns is NoLoop),
     hz,
     longest,
     places: FixedArray::make(block_size, 0.0),
@@ -105,7 +114,7 @@ pub fn Ago::Ago(
     fading: 0,
     fade: (AGO_FADE_SECONDS * hz).round().to_int().max(1),
     ahead: 0,
-    loudness: LoopLoudness(hz, can_grow~),
+    loudness: LoopLoudness(hz, can_grow=turns is CanGrow),
     audible: 0,
   }
 }
@@ -313,11 +322,6 @@ pub fn Ago::reset(self : Ago) -> Unit {
 const LOOP_LOUDEST : Double = 2.0
 
 ///|
-/// For a loop that gets weaker at each turn. It is never reached unless the turns were
-/// judged wrong.
-const LOOP_FAR : Double = 200.0
-
-///|
 /// How fast a released loop falls at least, in decibels a second. One that can grow has
 /// no end of its own. The other would come to one, but maybe after hours.
 const GROWING_FALL : Double = 10.0
@@ -371,7 +375,7 @@ fn LoopLoudness::LoopLoudness(hz : Double, can_grow~ : Bool) -> LoopLoudness {
   let (most, fall) = if can_grow {
     (LOOP_LOUDEST, GROWING_FALL)
   } else {
-    (LOOP_FAR, WEAKER_FALL)
+    (@double.infinity, WEAKER_FALL)
   }
   let shortest = (LOOP_WINDOW_SECONDS * hz).to_int().max(1)
   {

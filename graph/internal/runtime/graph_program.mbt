@@ -17,6 +17,10 @@ priv struct GraphProgram {
   taps : FixedArray[Int32]
   /// What each node has to do with the times of `Ago`s.
   time_roles : FixedArray[TimeRole]
+  /// Whether the times of all loops are known before the loops are computed.
+  times_are_known : Bool
+  /// Whether each node is an `Ago` in a loop that could get louder and louder.
+  can_grow : FixedArray[Bool]
   /// The first lane of each node, then of each tap, then the lane count:
   /// node `k`'s channel `c` is lane `lane_of[k] + c`.
   lane_of : FixedArray[Int32]

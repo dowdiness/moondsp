@@ -459,9 +459,12 @@ test "a sound of the text with the name of a method" {
     "\{gain} \{x}.gain(0.5).pan(0.3)",
     "sound late(signal) { output signal; } sound a(pitch) { output sine(pitch).late() * decay(1); } note(\"60\").s(\"a\").late(1/8)",
   ].map(problem)
-  inspect(problems.join("\n"), content=(
-    #|plays
-    #|position 463: .pan after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound
-    #|position 480: 'late' is a method of Mini, and also a sound of this text; give the sound another name
-  ))
+  inspect(
+    problems.join("\n"),
+    content=(
+      #|plays
+      #|position 463: .pan after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound
+      #|position 480: 'late' is a method of Mini, and also a sound of this text; give the sound another name
+    ),
+  )
 }

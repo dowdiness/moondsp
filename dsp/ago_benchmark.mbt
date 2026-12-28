@@ -2,7 +2,7 @@
 test "bench/ago" (b : @bench.T) {
   let ago = Ago(
     longest_s=0.3,
-    loops=true,
+    turns=CanGrow,
     block_size=128,
     sample_rate=SampleRate(48000.0),
   )

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/graph"
 
 import {
@@ -223,7 +223,7 @@ pub struct SettingSpec {
 pub struct Signal[K] {
   // private fields
 }
-pub fn[K] Signal::ago(Self[K], &FreqInput, longest_s~ : Double, can_grow? : Bool) -> Self[K]
+pub fn[K] Signal::ago(Self[K], &FreqInput, longest_s~ : Double) -> Self[K]
 pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
 pub fn[K] Signal::clip(Self[K], &SettingInput) -> Self[K]
 pub fn[K] Signal::delay(Self[K], max_delay_s~ : Double, delay_s? : &SettingInput, feedback? : &SettingInput) -> Self[K]

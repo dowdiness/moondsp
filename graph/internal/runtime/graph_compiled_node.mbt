@@ -106,6 +106,8 @@ fn compile_node(
   ext_right : AudioBuffer,
   block_size : Int32,
   role : TimeRole,
+  runs~ : Bool,
+  can_grow~ : Bool,
 ) -> CompiledNode {
   let width = channels.width()
   match node {
@@ -116,17 +118,20 @@ fn compile_node(
       } else {
         Param(value=default)
       }
-    Ago(longest~, can_grow~, ..) => {
-      let loops = role is (Loops | LoopsByItsTime)
+    Ago(longest~, ..) => {
+      let loops = role is Loops
       Ago(
         input=lanes[0],
         time=lanes[1],
         loops~,
-        aims=!(role is Loops),
+        aims=!(loops && runs),
         ago=@dsp.Ago(
           longest_s=longest,
-          loops~,
-          can_grow~,
+          turns=match loops {
+            false => NoLoop
+            true if can_grow => CanGrow
+            true => Weaker
+          },
           block_size~,
           sample_rate~,
         ),

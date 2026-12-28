@@ -50,9 +50,8 @@ pub(all) enum DspNode[I] {
     delay_time~ : Double,
     feedback~ : Double,
   )
-  /// What `input` was as many seconds ago as `time` gives, up to `longest`. A loop
-  /// that `can_grow` is kept at full scale.
-  Ago(input~ : I, time~ : I, longest~ : Double, can_grow~ : Bool)
+  /// What `input` was as many seconds ago as `time` gives, up to `longest`.
+  Ago(input~ : I, time~ : I, longest~ : Double)
   Gain(input~ : I, envelope~ : I?, amount~ : Double)
   Mul(left~ : I, right~ : I)
   Mix(left~ : I, right~ : I)
@@ -150,18 +149,12 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       same_value(delay_time, other_delay_time) &&
       same_value(feedback, other_feedback)
     (
-      Ago(input~, time~, longest~, can_grow~),
-      Ago(
-        input=other_input,
-        time=other_time,
-        longest=other_longest,
-        can_grow=other_can_grow,
-      ),
+      Ago(input~, time~, longest~),
+      Ago(input=other_input, time=other_time, longest=other_longest),
     ) =>
       input == other_input &&
       time == other_time &&
-      same_value(longest, other_longest) &&
-      can_grow == other_can_grow
+      same_value(longest, other_longest)
     (
       Gain(input~, envelope~, amount~),
       Gain(input=other_input, envelope=other_envelope, amount=other_amount),
@@ -302,9 +295,9 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     }
     Delay(input~, max_delay~, delay_time~, feedback~) =>
       Delay(input=f(input), max_delay~, delay_time~, feedback~)
-    Ago(input~, time~, longest~, can_grow~) => {
+    Ago(input~, time~, longest~) => {
       let input = f(input)
-      Ago(input~, time=f(time), longest~, can_grow~)
+      Ago(input~, time=f(time), longest~)
     }
     Gain(input~, envelope~, amount~) => {
       let input = f(input)
@@ -425,15 +418,9 @@ pub fn[I] DspNode::delay(
 
 ///|
 /// Create a node that gives what node `input` was as many seconds ago as node
-/// `time` says, at most `longest`. Say `can_grow=false` only of loops that get weaker
-/// at each turn.
-pub fn[I] DspNode::ago(
-  input~ : I,
-  time~ : I,
-  longest~ : Double,
-  can_grow~ : Bool = true,
-) -> DspNode[I] {
-  Ago(input~, time~, longest~, can_grow~)
+/// `time` says, at most `longest`.
+pub fn[I] DspNode::ago(input~ : I, time~ : I, longest~ : Double) -> DspNode[I] {
+  Ago(input~, time~, longest~)
 }
 
 ///|

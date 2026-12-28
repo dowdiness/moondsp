@@ -13,13 +13,12 @@ fn SelfEcho::SelfEcho(
   longest_s~ : Double,
   level~ : Float,
   block~ : Int32 = 128,
-  can_grow~ : Bool = true,
+  turns~ : @dsp.AgoLoop = CanGrow,
 ) -> SelfEcho raise {
   {
     ago: @dsp.Ago(
       longest_s~,
-      loops=true,
-      can_grow~,
+      turns~,
       block_size=block,
       sample_rate=SampleRate(hz),
     ),
@@ -96,7 +95,7 @@ fn read_past(
   let block = 128
   let ago = @dsp.Ago(
     longest_s~,
-    loops=false,
+    turns=NoLoop,
     block_size=block,
     sample_rate=SampleRate(hz),
   )
@@ -137,7 +136,7 @@ test "every hundredth of a second that is a whole sample is that sample" {
       let samples = hundredth * hz.to_int() / 100
       let ago = @dsp.Ago(
         longest_s=2.0,
-        loops=false,
+        turns=NoLoop,
         block_size=4,
         sample_rate=SampleRate(hz),
       )
@@ -361,7 +360,7 @@ test "a loop that gets weaker is not turned down, however loud it is" {
       },
     )
   }
-  let echo = SelfEcho(hz~, longest_s=0.3, level=0.5, can_grow=false)
+  let echo = SelfEcho(hz~, longest_s=0.3, level=0.5, turns=Weaker)
   let heard = echo.play(3000, loud, _ => 0.3)
   // The same, calculated from what was heard.
   for at, sample in heard {
@@ -380,7 +379,7 @@ fn ring_out(
   level : Float,
   seconds : Float,
   release~ : Bool,
-  can_grow~ : Bool,
+  turns~ : @dsp.AgoLoop,
   note_at~ : Int32 = 0,
   release_at~ : Int32 = 600,
   lasts~ : Int32 = 20,
@@ -390,7 +389,7 @@ fn ring_out(
     hz=hz.to_double(),
     longest_s=seconds.to_double(),
     level~,
-    can_grow~,
+    turns~,
   )
   let note = (at : Int32) => {
     let at = at % hz - note_at
@@ -424,9 +423,9 @@ test "a released loop fades out evenly" {
       [(1.2, 0.3), (1.2, 0.005), (1.0, 0.3), (0.98, 0.5), (1.2, 1.9)] :
       Array[(Float, Float)]) {
     let (level, seconds) = each
-    let held = ring_out(level, seconds, release=false, can_grow=true)
+    let held = ring_out(level, seconds, release=false, turns=CanGrow)
     assert_true(decibels(held, 19) > -25.0)
-    let heard = ring_out(level, seconds, release=true, can_grow=true)
+    let heard = ring_out(level, seconds, release=true, turns=CanGrow)
     assert_true(decibels(heard, 0) > -20.0)
     assert_true(decibels(heard, 16) < -100.0)
     for second in 4..<10 {
@@ -438,7 +437,7 @@ test "a released loop fades out evenly" {
   for
     each in ([(0.99, 0.3), (0.999, 0.01), (0.97, 0.4)] : Array[(Float, Float)]) {
     let (level, seconds) = each
-    let heard = ring_out(level, seconds, release=true, can_grow=false, lasts=60)
+    let heard = ring_out(level, seconds, release=true, turns=Weaker, lasts=60)
     for second in [5, 20, 45] {
       let fall = decibels(heard, second) - decibels(heard, second + 10)
       assert_true(fall > 9.0 && fall < 11.0)
@@ -453,11 +452,11 @@ test "a loop that falls fast enough by itself is left alone" {
     let (note_at, release_at) = each
     for
       each in (
-        [(0.6, 0.3, true), (0.6, 0.3, false), (0.9, 0.5, false)] :
-        Array[(Float, Float, Bool)]) {
-      let (level, seconds, can_grow) = each
+        [(0.6, 0.3, CanGrow), (0.6, 0.3, Weaker), (0.9, 0.5, Weaker)] :
+        Array[(Float, Float, @dsp.AgoLoop)]) {
+      let (level, seconds, turns) = each
       let play = (release : Bool) => {
-        ring_out(level, seconds, release~, can_grow~, note_at~, release_at~)
+        ring_out(level, seconds, release~, turns~, note_at~, release_at~)
       }
       assert_eq(play(true), play(false))
     }
