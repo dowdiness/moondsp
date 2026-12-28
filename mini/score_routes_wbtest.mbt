@@ -109,7 +109,7 @@ test "a shared route costs one table per fork, not one binding per leaf" {
       words: FixedArray::make(capacity, -1),
       used: 1,
     }
-    let result = Ok(writer.write_routes(root, 0, 42)) catch { e => Err(e) }
+    let result = Ok(writer.write_routes(root, 0, 42, places=PlaceTable(), section=0)) catch { e => Err(e) }
     if capacity < 18 {
       assert_eq(result, Err(OverLimit(Exhausted(CompiledSize, 42))))
       continue

@@ -59,7 +59,7 @@ fn CompiledPlayback::collect(
       )
     }
   }
-  row.place = @read.control_place(self.cursor)
+  row.place = @read.place(q, i)
   if row.values[control_index(Pan)].is_absent() {
     row.values[control_index(Pan)] = @read.default_pan(q, i)
   }
@@ -366,7 +366,6 @@ fn PatternScheduler::render_window(
       pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
     }
     self.refresh_bindings(true)
-    self.mix.places.look()
   }
   for i in 0..<c.carried {
     self.dispatch(i, begin)

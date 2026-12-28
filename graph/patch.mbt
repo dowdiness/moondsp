@@ -40,6 +40,20 @@ pub fn[K] Patch::length(self : Patch[K]) -> Int32 {
 }
 
 ///|
+/// How many seconds of the past it keeps while it plays: the longest times of all its
+/// `Signal::ago`.
+#internal(sound_bank)
+pub fn[K] Patch::past(self : Patch[K]) -> Double {
+  let mut seconds = 0.0
+  for node in self.template.graph().raw().optimized_nodes() {
+    if node is Ago(longest~, ..) {
+      seconds += longest
+    }
+  }
+  seconds
+}
+
+///|
 /// Resolve the numeric control handle for `key`, or `None` if `key` is unbound
 /// or is a gate key.
 pub fn[K : Eq] Patch::control(self : Patch[K], key : K) -> ParamHandle[K]? {

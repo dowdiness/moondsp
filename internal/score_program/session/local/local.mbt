@@ -39,10 +39,10 @@ fn bind_compiled(
     request(owner, window),
     export_until?,
   )
-  let (program, catalog) = @compiled.unpack(out)
+  let (program, catalog, places) = @compiled.unpack(out)
   let score : Score = {
     bound: @model.bind(target, program, catalog),
-    places: @compiled.places(out),
+    places,
   }
   (score, settings, spendings)
 }
@@ -69,13 +69,16 @@ pub fn compile_for_export(
 pub fn Score::at(
   self : Score,
   tempo : @transport.Tempo,
-  places? : @scheduler.Places,
+  places~ : @scheduler.Places,
 ) -> @scheduler.ExecutableScore raise @scheduler.FitError {
-  @scheduler.at(@port.Candidate(self.bound), tempo, places?)
+  guard places.length() == self.places.written.length() else {
+    abort("not the effects of this score")
+  }
+  @scheduler.at(@port.Candidate(self.bound), tempo, places~)
 }
 
 ///|
-/// The effects that stand after its phrases, to be made for `Score::at`.
+/// The effects that stand after its phrases, to be made for `Score::at` in this order.
 pub fn places(s : Score) -> @compiled.Places {
   s.places
 }

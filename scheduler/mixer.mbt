@@ -21,7 +21,7 @@ fn Mixer::Mixer(
 ) -> Mixer {
   {
     pools,
-    places: Places::none(ctx),
+    places: no_places,
     scratch_output: ctx.make_stereo_buffer(),
     scratch_reverb_send: ctx.make_stereo_buffer(),
     scratch_delay_send: ctx.make_stereo_buffer(),
@@ -146,7 +146,7 @@ fn Mixer::render_pools_slice(
       )
     }
   }
-  self.places.render(offset, count, output)
+  self.last_sanitized_count += self.places.render(offset, count, output)
 }
 
 ///|

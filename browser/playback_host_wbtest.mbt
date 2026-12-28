@@ -424,7 +424,7 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
               key
           ],
         )
-        @compiled.PoolProfile(keys~, max_voices=stream.pool_voices(i))
+        @compiled.PoolProfile(keys~, max_voices=stream.pool_voices(i), has_body=false)
       }
     ],
   )
@@ -437,7 +437,7 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
   ) catch {
     problem => return fail_submission(problem.to_string())
   }
-  let (program, _) = @compiled.unpack(output)
+  let (program, _, _) = @compiled.unpack(output)
   let slot = if stream.base() == 0 { 1 } else { stream.grant() }
   words[@build.BASE] = stream.base()
   let base : @build.Program? = if restart {

@@ -12,21 +12,19 @@ pub(all) suberror EffectMistake {
 struct EffectPatch {
   patch : @moondsp.Patch[@moondsp.PatchControl]
   hums : Bool
-  past : Double
 }
 
 ///|
 /// `build` reads the notes from `PatchBuilder::input`. An effect that sounds without
-/// them `hums`. `past` is how many seconds it remembers.
+/// them `hums`.
 #internal(sound_bank)
 pub fn EffectPatch::EffectPatch(
   hums~ : Bool,
-  past~ : Double,
   build : (@moondsp.PatchBuilder[@moondsp.PatchControl]) -> @moondsp.Signal[
     @moondsp.PatchControl,
   ],
 ) -> EffectPatch raise @moondsp.PatchError {
-  { patch: @moondsp.Patch::build(build), hums, past, }
+  { patch: @moondsp.Patch::build(build), hums, }
 }
 
 ///|
@@ -50,26 +48,33 @@ pub fn Sounds::add_effect(
 }
 
 ///|
-/// This remembers `seconds` of the past in each voice.
-#internal(sound_bank)
-pub fn VoicePatch::with_past(self : VoicePatch, seconds : Double) -> VoicePatch {
-  { ..self, past: seconds, }
-}
-
-///|
-/// What a text can remember, in seconds of one ear or one voice. At 48 kHz that is 64
-/// MB.
+/// Seconds of one ear or one voice. At 48 kHz that is 64 MB.
 const MAX_PAST : Double = 348.0
 
 ///|
-fn Sounds::past(self : Sounds) -> Double {
-  let mut seconds = 0.0
-  for i, instrument in self.catalog.instruments() {
-    if instrument.is_of_text {
-      seconds += self.voices[i].past * self.voices[i].voices.to_double()
-    }
+/// How much the sounds of a text remember, each after those before it, or why that is
+/// too much.
+#internal(sound_bank)
+pub fn add_past(
+  before : Double,
+  name : String,
+  seconds : Double,
+) -> Result[Double, String] {
+  let past = before + seconds
+  if past <= MAX_PAST {
+    Ok(past)
+  } else {
+    Err(
+      "with '\{name}', the times ago of the text add up to more than \{MAX_PAST} seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears",
+    )
   }
-  seconds
+}
+
+///|
+/// What all its voices remember, in seconds of one.
+#internal(sound_bank)
+pub fn VoicePatch::past(self : VoicePatch) -> Double {
+  self.patch.past() * self.voices.to_double()
 }
 
 ///|
@@ -77,9 +82,8 @@ fn Sounds::past(self : Sounds) -> Double {
 fn Player::places(
   self : Player,
   proposal : @local.Score,
-) -> @scheduler.Places? raise CompileError {
+) -> @scheduler.Places raise CompileError {
   let { written, sections, } = @local.places(proposal)
-  guard !written.is_empty() else { return None }
   let names = @local.catalog(proposal).effects()
   let mut past = self.past
   let patches = []
@@ -89,14 +93,9 @@ fn Player::places(
       EffectMistake(at, why) =>
         raise Source(Mistake(at, "in '\{names[effect].name}': \{why}"))
     }
-    past += patch.past * 2.0
-    guard past <= MAX_PAST else {
-      raise Source(
-        Mistake(
-          at,
-          "the times ago of the text add up to more than \{MAX_PAST} seconds; those of '\{names[effect].name}' count twice, for two ears, and those of a note once for each of its voices",
-        ),
-      )
+    past = match add_past(past, names[effect].name, patch.patch.past() * 2.0) {
+      Ok(past) => past
+      Err(why) => raise Source(Mistake(at, why))
     }
     patches.push(patch)
   }
@@ -118,5 +117,5 @@ fn Player::places(
       },
     )
   }
-  Some(@scheduler.Places(self.context, places, sections))
+  @scheduler.Places(self.context, places, sections)
 }

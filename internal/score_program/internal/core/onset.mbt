@@ -81,10 +81,9 @@ pub fn signal_serial(f : Follower, key : @control.Control) -> Int64 {
   let mut result = 0L
   for p = -f.route; p != 0; p = w[p] {
     let op = w[p + 1]
-    if place_of(op) < 0 &&
+    if sets_key(w, op, key) &&
       w[op] == TAG_CONTROL &&
-      control_has_provider(w[op + 1]) &&
-      sets_key(w, op, key) {
+      control_has_provider(w[op + 1]) {
       let provider = w[op + CONTROL_PROVIDER]
       if w[provider] == TAG_SIGNAL && w[provider + 3] != 0 {
         result = image_score_i64(w, provider + SIGNAL_ATOM)

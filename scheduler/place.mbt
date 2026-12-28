@@ -13,11 +13,10 @@ struct Place {
   input : @moondsp.PlaceInput
   /// Otherwise it is silent, inside too, until something plays into it.
   mut is_awake : Bool
-  /// Whether its section plays, or something still sounds in it.
+  /// Whether its section plays, or notes still sound in it. Otherwise its loops fade out.
   mut is_held : Bool
-  // What happened since that was last decided.
-  mut is_played : Bool
-  mut is_fed : Bool
+  /// Whether that was so at any time since it was last decided.
+  mut is_called : Bool
   /// How much of one that hums is heard, in samples of its fade.
   mut level : Int32
 }
@@ -40,8 +39,7 @@ pub fn Place::Place(
     input: @moondsp.PlaceInput(ctx),
     is_awake: false,
     is_held: true,
-    is_played: false,
-    is_fed: false,
+    is_called: false,
     level: 0,
   }
 }
@@ -62,47 +60,46 @@ fn Place::reset(self : Place) -> Unit {
   }
   self.input.empty()
   self.is_held = true
-  self.is_played = false
-  self.is_fed = false
+  self.is_called = false
 }
 
 ///|
 /// Decide whether it goes on, by what happened since this was last asked.
 fn Place::look(self : Place) -> Unit {
-  let is_held = self.is_played || self.is_fed
-  if self.hums {
-    if is_held {
-      self.is_awake = true
-    } else if self.is_awake && self.level == 0 {
-      self.sleep()
-    }
-  } else if self.is_awake &&
-    !self.is_fed &&
-    self.left.has_finished() &&
-    self.right.has_finished() {
+  self.is_held = self.is_called
+  self.is_called = false
+  if self.hums && self.is_held {
+    self.is_awake = true
+  }
+  guard self.is_awake else { return }
+  let is_over = if self.hums {
+    !self.is_held && self.level == 0
+  } else {
+    self.left.has_finished() && self.right.has_finished()
+  }
+  if is_over {
     self.sleep()
+  } else {
+    self.left.release_loops(!self.is_held)
+    self.right.release_loops(!self.is_held)
   }
-  if is_held != self.is_held {
-    self.is_held = is_held
-    self.left.release_loops(!is_held)
-    self.right.release_loops(!is_held)
-  }
-  self.is_played = false
-  self.is_fed = false
 }
 
 ///|
-/// Add `count` samples to `output`, starting at `offset`.
+/// Add `count` samples to `output`, starting at `offset`, and count what was not finite.
 fn Place::render(
   self : Place,
   output : @moondsp.MutStereoView,
   offset : Int32,
   count : Int32,
   fade : Int32,
-) -> Unit {
+) -> Int32 {
   let { input, .. } = self
+  let mut sanitized = if input.is_fed() { input.sanitize(count) } else { 0 }
   ignore(self.left.feed_buffers(input.left(), input.left(), count))
   ignore(self.right.feed_buffers(input.right(), input.right(), count))
+  sanitized += self.left.last_sanitized_count() +
+    self.right.last_sanitized_count()
   let left = self.left.output().left()
   let right = self.right.output().right()
   let out_l = output.left()
@@ -121,6 +118,7 @@ fn Place::render(
       out_r[offset + i] += right[i]
     }
   }
+  sanitized
 }
 
 ///|
@@ -132,7 +130,8 @@ struct Places {
   /// The section that each part of the score plays.
   sections : ReadOnlyArray[Int32]
   fade : Int32
-  /// How often they are looked at, in samples.
+  /// How often they are looked at, in samples. So nothing depends on the blocks of a
+  /// host.
   period : Int32
   /// Samples since then.
   mut age : Int32
@@ -164,8 +163,19 @@ pub fn Places::Places(
 }
 
 ///|
-fn Places::none(ctx : @moondsp.DspContext) -> Places {
-  Places(ctx, [], [])
+/// Those of a score without effects.
+pub let no_places : Places = {
+  places: [],
+  inputs: [],
+  sections: [],
+  fade: 1,
+  period: 1,
+  age: 0,
+}
+
+///|
+pub fn Places::length(self : Places) -> Int32 {
+  self.places.length()
 }
 
 ///|
@@ -188,17 +198,12 @@ fn Places::may_sound(self : Places) -> Bool {
 }
 
 ///|
-/// How many samples there are until the places are looked at.
-fn Places::until_look(self : Places) -> Int32 {
-  self.period - self.age
-}
-
-///|
-/// At fixed samples, so that nothing depends on the blocks of a host.
-fn Places::look(self : Places) -> Unit {
-  self.age = 0
-  for place in self.places {
-    place.look()
+/// How many of `frames` can be rendered at once. All others end where they are looked at.
+fn Places::slice(self : Places, frames : Int32) -> Int32 {
+  if self.is_empty() {
+    frames
+  } else {
+    frames.min(self.period - self.age)
   }
 }
 
@@ -209,28 +214,30 @@ fn Places::play(self : Places, part : Int32) -> Unit {
   let section = self.sections[part.max(0)]
   for place in self.places {
     if place.section == section {
-      place.is_played = true
+      place.is_called = true
     }
   }
 }
 
 ///|
 /// What voices added to their inputs goes through the places, from the inside out, and
-/// is added to `output`.
+/// is added to `output`. At most `slice` samples. Counts what was not finite.
 fn Places::render(
   self : Places,
   offset : Int32,
   count : Int32,
   output : @moondsp.MutStereoView,
-) -> Unit {
+) -> Int32 {
+  guard !self.is_empty() else { return 0 }
+  let mut sanitized = 0
   for i in self.places.length()>..0 {
     let place = self.places[i]
     if place.input.is_fed() {
-      place.is_fed = true
+      place.is_called = true
       place.is_awake = true
     }
     guard place.is_awake else { continue }
-    if place.into < 0 {
+    sanitized += if place.into < 0 {
       place.render(output, offset, count, self.fade)
     } else {
       place.render(self.inputs[place.into].feed(), 0, count, self.fade)
@@ -238,4 +245,11 @@ fn Places::render(
     place.input.empty()
   }
   self.age += count
+  if self.age >= self.period {
+    self.age = 0
+    for place in self.places {
+      place.look()
+    }
+  }
+  sanitized
 }

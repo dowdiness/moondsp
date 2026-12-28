@@ -21,7 +21,7 @@ fn pool_of(code : Int32) -> Int32 {
 fn Costing::follower_maxima(
   self : Costing,
   pools : ReadOnlyArray[@compiled.PoolProfile],
-  places~ : @compiled.Places = @compiled.no_places,
+  places~ : @compiled.Places,
   catalog~ : @sound.Catalog,
 ) -> FixedArray[Int32] raise SourceProblem {
   let w = self.words

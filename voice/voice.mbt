@@ -1892,17 +1892,12 @@ pub fn[K] VoicePool::process(
     let left_gain = gain * gains.left
     let right_gain = gain * gains.right
     let duck_depth = Float::from_double(frame.duck)
-    let is_in_place = slot.into >= 0 && slot.into < places.length()
-    if is_in_place {
-      sanitized += places[slot.into].add_voice(
-        input, sample_count, left_gain, right_gain, duck_envelope, duck_depth,
-      )
-    } else {
-      mix_voice_into_bus(
-        input, sample_count, output, left_gain, right_gain, 1.0, duck_envelope, duck_depth,
-      )
-    }
-    if has_reverb && !is_in_place {
+    let is_in_mix = slot.into < 0
+    let bus = if is_in_mix { output } else { places[slot.into].feed() }
+    mix_voice_into_bus(
+      input, sample_count, bus, left_gain, right_gain, 1.0, duck_envelope, duck_depth,
+    )
+    if has_reverb && is_in_mix {
       mix_voice_into_bus(
         input,
         sample_count,
@@ -1914,7 +1909,7 @@ pub fn[K] VoicePool::process(
         duck_depth,
       )
     }
-    if has_delay && !is_in_place {
+    if has_delay && is_in_mix {
       mix_voice_into_bus(
         input,
         sample_count,

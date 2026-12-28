@@ -13,7 +13,7 @@ pub struct PoolProfile {
 pub fn PoolProfile::PoolProfile(
   keys~ : ReadOnlyArray[@control.Control],
   max_voices~ : Int32,
-  has_body~ : Bool = false,
+  has_body~ : Bool,
 ) -> PoolProfile {
   guard max_voices >= 1 else { abort("pool max_voices must be positive") }
   { keys, max_voices, has_body, }
@@ -63,9 +63,6 @@ pub(all) struct Places {
 }
 
 ///|
-pub let no_places : Places = { written: [], sections: [], }
-
-///|
 struct Output {
   program : @read.Program
   catalog : @sound.Catalog
@@ -76,17 +73,12 @@ struct Output {
 pub fn pack(
   program : @read.Program,
   catalog : @sound.Catalog,
-  places~ : Places = no_places,
+  places : Places,
 ) -> Output {
   { program, catalog, places, }
 }
 
 ///|
-pub fn places(output : Output) -> Places {
-  output.places
-}
-
-///|
-pub fn unpack(output : Output) -> (@read.Program, @sound.Catalog) {
-  (output.program, output.catalog)
+pub fn unpack(output : Output) -> (@read.Program, @sound.Catalog, Places) {
+  (output.program, output.catalog, output.places)
 }

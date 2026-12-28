@@ -12,7 +12,7 @@ fn finish_score(
   let all_keys = @control.Control::all()
   let pools = ReadOnlyArray::from_array(
     [
-      for _ in 0..<n => @compiled.PoolProfile(keys=all_keys, max_voices=1)
+      for _ in 0..<n => @compiled.PoolProfile(keys=all_keys, max_voices=1, has_body=false)
     ],
   )
   @compiled.unpack(

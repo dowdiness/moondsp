@@ -151,8 +151,10 @@ pub fn PatternScheduler::set_tempo(
 
 ///|
 pub suberror ReplaceError {
-  /// A different arrangement requires a new run, and so do effects after phrases.
+  /// A different arrangement requires a new run.
   ArrangementChanged
+  /// What rings in the effects would be lost.
+  HasEffects
   EvaluationLimit
 }
 
@@ -227,7 +229,7 @@ pub fn destination(
 pub fn at(
   input : @port.Candidate[PatternScheduler],
   tempo : @transport.Tempo,
-  places? : Places,
+  places~ : Places,
 ) -> ExecutableScore raise FitError {
   let candidate = input.0
   let owner = @session.owner(candidate)
@@ -239,7 +241,6 @@ pub fn at(
     @read.READ_LIMIT.to_int64() {
     raise FitError::EvaluationLimit
   }
-  let places = places.unwrap_or_else(() => Places::none(owner.ctx))
   { source: candidate, tempo, stop, places, }
 }
 
@@ -311,9 +312,8 @@ pub fn replacement(
 ) -> Replacement raise ReplaceError {
   guard @read.compatible(change.0) else { raise ArrangementChanged }
   let owner = @session.owner(score.source)
-  // What rings in a place is lost with it.
   guard owner.mix.places.is_empty() && score.places.is_empty() else {
-    raise ArrangementChanged
+    raise HasEffects
   }
   if owner.compiled.required_block_reads(
       @session.program(score.source),

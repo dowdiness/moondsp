@@ -62,14 +62,7 @@ pub fn PatternScheduler::process(
     !mix.has_followers() {
     let mut offset = 0
     while offset < frames {
-      if mix.places.until_look() == 0 {
-        mix.places.look()
-      }
-      let count = if mix.places.is_empty() {
-        frames
-      } else {
-        mix.places.until_look().min(frames - offset)
-      }
+      let count = mix.places.slice(frames - offset)
       mix.render_pools_slice(offset, count, output, reverb_send, delay_send)
       offset += count
     }

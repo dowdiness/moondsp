@@ -136,8 +136,6 @@ pub struct VoicePatch {
   body : @moondsp.Patch[@moondsp.PatchControl]?
   controls : ReadOnlyArray[@sound.ControlSpec]
   voices : Int32
-  /// The seconds that each voice remembers.
-  past : Double
 }
 
 ///|
@@ -300,7 +298,7 @@ pub fn VoicePatch::VoicePatch(
   if voices <= 0 {
     raise NonPositiveVoices(voices)
   }
-  { patch, body: None, controls: [], voices, past: 0.0, }
+  { patch, body: None, controls: [], voices, }
 }
 
 ///|
@@ -371,7 +369,7 @@ pub fn VoicePatch::instrument(
       raise UnboundControl(spec.name)
     }
   }
-  { patch, body: body_patch, controls, voices, past: 0.0, }
+  { patch, body: body_patch, controls, voices, }
 }
 
 ///|

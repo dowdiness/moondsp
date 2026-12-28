@@ -565,7 +565,7 @@ test "header_fits_pools rejects non-positive, oversized, and overflowing pool co
 
 ///|
 test "panic PoolProfile rejects zero max_voices" {
-  ignore(@compiled.PoolProfile(keys=[], max_voices=0))
+  ignore(@compiled.PoolProfile(keys=[], max_voices=0, has_body=false))
 }
 
 ///|

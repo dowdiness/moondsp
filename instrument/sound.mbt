@@ -75,8 +75,6 @@ const MAX_STEPS : Int32 = 4096
 /// What one text has cost to write out so far.
 priv struct Budget {
   mut steps : Int32
-  /// The seconds of the past that a note of each sound keeps.
-  mut past : Double
 }
 
 ///|
@@ -146,7 +144,6 @@ priv enum Played {
 /// The player applies the gain and pan of a score, and its filters come last
 /// here, open until the score sets them.
 fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
-  let past = budget.past
   let builder = Builder::{
     is_effect: false,
     parts: [],
@@ -184,7 +181,7 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
     @player.VoicePatch::instrument(voices=VOICES, voice=(patch, inputs) => {
       let controls = builder.controls(output, inputs)
       @player.score_filters(patch, builder.wire(output, patch, controls))
-    }).with_past(budget.past - past),
+    }),
   )
 }
 
@@ -196,13 +193,12 @@ fn Sound::effect(
   values : ReadOnlyArray[(Double, Int32)],
   at : Int32,
 ) -> @player.EffectPatch raise Mistake {
-  let budget = Budget::{ steps: 0, past: 0.0, }
   let builder = Builder::{
     is_effect: true,
     parts: [],
     inputs: [],
     noises: 0,
-    budget,
+    budget: { steps: 0, },
   }
   let inputs : Array[Placed] = []
   let mut given = 0
@@ -227,7 +223,7 @@ fn Sound::effect(
   }
   let output = builder.body(self.body, inputs, 0)
   let hums = !(builder.left(output) is Some(0.0))
-  @player.EffectPatch(hums~, past=budget.past, patch => {
+  @player.EffectPatch(hums~, patch => {
     builder.wire(output, patch, [])
   }) catch {
     error => raise Mistake(at, "\{error}")
@@ -480,11 +476,6 @@ fn Builder::body(
 const LONGEST_IN_NOTE : Double = 2.0
 
 ///|
-/// What a text remembers, in seconds of one note of each sound. With `VOICES` of
-/// each that is 64 MB at 48 kHz.
-const MAX_PAST : Double = 29.0
-
-///|
 /// `signal` as it was `time` ago.
 fn Builder::ago(
   self : Builder,
@@ -523,14 +514,6 @@ fn Builder::ago(
           )
         None => LONGEST_IN_NOTE
       }
-  }
-  self.budget.past += longest
-  // The player counts what effects remember, with that of the notes.
-  guard self.is_effect || self.budget.past <= MAX_PAST else {
-    raise Mistake(
-      time.at,
-      "the times ago of all sounds add up to more than \{MAX_PAST} seconds",
-    )
   }
   // A line has some length.
   let longest_s = longest.max(0.001)

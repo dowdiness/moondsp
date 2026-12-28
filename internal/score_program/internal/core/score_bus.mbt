@@ -263,7 +263,7 @@ fn BusReader::provider(
 
 ///|
 /// Return the encoded control key set by `op` for `instrument_slot` (or `-1`
-/// when `op` does not apply to this onset). It has either its one key, or two
+/// when `op` does not apply to this onset, or stands for an effect). It has either its one key, or two
 /// words with a bit for each instrument it sets and then their keys in slot
 /// order. So the cost does not depend on how many it sets, and it has no words
 /// for the others.
@@ -272,6 +272,7 @@ fn op_key_for_instrument(
   op : Int32,
   instrument_slot : Int32,
 ) -> Int32 {
+  guard place_of(op) < 0 else { return -1 }
   let keys = control_keys(w, op)
   if op + 4 + w[op + 1] + w[op + 2] == keys + 1 {
     let code = w[keys]
@@ -310,6 +311,11 @@ pub fn encode_place(place : Int32) -> Int32 {
 ///|
 /// The innermost effect on `route`, or -1. What stands there goes into it.
 pub fn route_place(w : FixedArray[Int32], route : Int32) -> Int32 {
+  image_route_place(Local(w), route)
+}
+
+///|
+fn image_route_place(w : Image, route : Int32) -> Int32 {
   for p = -route; p != 0; p = w[p] {
     let place = place_of(w[p + 1])
     if place >= 0 {
@@ -379,7 +385,7 @@ fn image_read_mixed(
     let op = w[cursor + 1]
     let link = w[cursor + 2]
     cursor = w[cursor]
-    if place_of(op) >= 0 || !sets_key(w, op, key) {
+    if !sets_key(w, op, key) {
       continue
     }
     let outer = eval_control_op(
@@ -406,7 +412,6 @@ struct ControlCursor {
   mut instrument_slot : Int32
   mut key_code : Int32
   mut value : @control.ControlValue
-  mut place : Int32
 }
 
 ///|
@@ -418,7 +423,6 @@ pub fn control_cursor(bus : BusReader) -> ControlCursor {
     instrument_slot: -1,
     key_code: -1,
     value: @control.ControlValue::absent(),
-    place: -1,
   }
 }
 
@@ -434,7 +438,6 @@ pub fn begin_controls(
   cursor.instrument_slot = instrument_slot
   cursor.key_code = -1
   cursor.value = @control.ControlValue::absent()
-  cursor.place = -1
 }
 
 ///|
@@ -448,13 +451,6 @@ pub fn next_control(cursor : ControlCursor, query : ScoreQuery) -> Bool {
     let op = w[p + 1]
     let link = w[p + 2]
     cursor.cursor = w[p]
-    let place = place_of(op)
-    if place >= 0 {
-      if cursor.place < 0 {
-        cursor.place = place
-      }
-      continue
-    }
     let code = op_key_for_instrument(w, op, cursor.instrument_slot)
     if code < 0 {
       continue
@@ -491,8 +487,7 @@ pub fn control_value(cursor : ControlCursor) -> @control.ControlValue {
 }
 
 ///|
-/// The effect that the onset goes into, or -1. Known once `next_control` has given all
-/// its controls.
-pub fn control_place(cursor : ControlCursor) -> Int32 {
-  cursor.place
+/// The effect that the onset goes into, or -1.
+pub fn place(query : ScoreQuery, index : Int32) -> Int32 {
+  image_route_place(query.image, query.rows[index].route)
 }

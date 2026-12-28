@@ -85,6 +85,7 @@ test "bench/score_writer/joint ranks" (b : @bench.T) {
             @compiled.PoolProfile(
               keys=ReadOnlyArray::from_array(score_controls[:]),
               max_voices=1,
+              has_body=false,
             )
           }
         ],
@@ -121,6 +122,7 @@ test "bench/score_writer/compiled query" (b : @bench.T) {
             @compiled.PoolProfile(
               keys=ReadOnlyArray::from_array(score_controls[:]),
               max_voices=1,
+              has_body=false,
             )
           }
         ],

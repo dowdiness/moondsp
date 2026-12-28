@@ -89,7 +89,8 @@ priv struct Written {
 ///|
 fn playable(text : String) -> Written raise Mistake {
   let reader = Reader(text)
-  let budget = Budget::{ steps: 0, past: 0.0, }
+  let budget = Budget::{ steps: 0, }
+  let mut past = 0.0
   let written = []
   let parts = []
   let effects = []
@@ -103,7 +104,13 @@ fn playable(text : String) -> Written raise Mistake {
       error => raise Mistake(at, "'\{name}' cannot be played: \{error}")
     }
     match patch {
-      Voices(patch) => written.push({ name, at, root, patch, })
+      Voices(patch) => {
+        past = match @player.add_past(past, name, patch.past()) {
+          Ok(past) => past
+          Err(why) => raise Mistake(at, why)
+        }
+        written.push({ name, at, root, patch, })
+      }
       Missing(input) =>
         if sound.as_effect() is Some(effect) {
           effects.push((effect, sound))

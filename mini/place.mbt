@@ -248,13 +248,9 @@ fn PlaceTable::finish(
   self : PlaceTable,
   sections : Array[Int32],
 ) -> @compiled.Places {
-  if self.written.is_empty() {
-    @compiled.no_places
-  } else {
-    {
-      written: ReadOnlyArray::from_array(self.written),
-      sections: ReadOnlyArray::from_array(sections),
-    }
+  {
+    written: ReadOnlyArray::from_array(self.written),
+    sections: ReadOnlyArray::from_array(sections),
   }
 }
 

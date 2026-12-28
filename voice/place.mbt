@@ -32,10 +32,17 @@ pub fn PlaceInput::is_fed(self : PlaceInput) -> Bool {
 }
 
 ///|
-/// Where to add finite samples.
+/// Where to add samples. `sanitize` them before they are read.
 pub fn PlaceInput::feed(self : PlaceInput) -> MutStereoView {
   self.is_fed = true
   self.bus
+}
+
+///|
+/// Replace the samples before `count` that are not finite with 0, and count them.
+pub fn PlaceInput::sanitize(self : PlaceInput, count : Int32) -> Int32 {
+  @dsp.sanitize_buffer(self.bus.left().mut_view(end=count)) +
+  @dsp.sanitize_buffer(self.bus.right().mut_view(end=count))
 }
 
 ///|
@@ -44,47 +51,6 @@ pub fn PlaceInput::empty(self : PlaceInput) -> Unit {
     self.buffer.fill(0.0)
     self.is_fed = false
   }
-}
-
-///|
-/// Add what a voice gives, and count its samples that are not finite, which are left
-/// out. The steps are those of `mix_voice_into_bus`.
-fn PlaceInput::add_voice(
-  self : PlaceInput,
-  input : @dsp.StereoView,
-  count : Int32,
-  left_gain : Float,
-  right_gain : Float,
-  duck_envelope : ArrayView[Float],
-  duck_depth : Float,
-) -> Int32 {
-  let bus = self.feed()
-  let out_l = bus.left()
-  let out_r = bus.right()
-  let left = input.left()
-  let right = input.right()
-  let is_ducked = duck_envelope.length() > 0 && duck_depth > 0.0
-  let mut lost = 0
-  for i in 0..<count {
-    let duck : Float = if is_ducked {
-      sample_duck_gain(duck_envelope, i, duck_depth)
-    } else {
-      1.0
-    }
-    let l = left[i] * duck * left_gain
-    let r = right[i] * duck * right_gain
-    if l.is_finite() {
-      out_l[i] += l
-    } else {
-      lost += 1
-    }
-    if r.is_finite() {
-      out_r[i] += r
-    } else {
-      lost += 1
-    }
-  }
-  lost
 }
 
 ///|

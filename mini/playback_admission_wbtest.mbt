@@ -932,6 +932,7 @@ test "a budget error names a host's own instrument" {
     @compiled.PoolProfile(
       keys=ReadOnlyArray::from_array(score_controls[:]),
       max_voices=9000,
+      has_body=false,
     )
   })
   let job = compile_score(

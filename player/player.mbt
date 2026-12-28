@@ -61,7 +61,7 @@ pub fn Player::Player(
     load_sample,
     context: ctx,
     effects: sounds.effects,
-    past: sounds.past(),
+    past: sounds.voices.fold(init=0.0, (sum, voice) => sum + voice.past()),
     bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM)),
     gain: @master.DEFAULT_GAIN,
     session: Empty,
@@ -247,6 +247,8 @@ pub impl Show for AdmissionError with fn output(self, logger) {
 #derive(Debug)
 pub suberror ReplaceError {
   RestartRequired
+  /// The score that plays or the new one has sounds after its phrases.
+  HasEffects
   PlaybackChanged
   Sample(SampleError)
   EvaluationLimit
@@ -258,6 +260,10 @@ pub impl Show for ReplaceError with fn output(self, logger) {
   match self {
     RestartRequired =>
       logger.write_string("song layout changed; restart required")
+    HasEffects =>
+      logger.write_string(
+        "a score with a sound after a phrase has to be started; it cannot replace another one while that plays, or be replaced, yet",
+      )
     PlaybackChanged =>
       logger.write_string("playback changed while loading samples")
     Sample(error) => Show::output(error, logger)
@@ -446,8 +452,8 @@ fn Player::reset_mix(self : Player, score : Score) -> Unit {
 /// Make this cue the player's score without starting or rewinding the
 /// performance. Playing and Paused continue with it; a song arranged
 /// differently (another set of occurrences, starts, lengths or repetition, or
-/// a switch between pattern and song) raises `RestartRequired`, as does a score with
-/// sounds after its phrases, before or after the change. Empty and
+/// a switch between pattern and song) raises `RestartRequired`. A score with sounds after
+/// its phrases, before or after the change, raises `HasEffects`. Empty and
 /// Ready become Ready. Ended keeps its position, and the next `play` starts
 /// this cue. The player checks the layout and evaluation limits before
 /// requesting waveforms. A loader that changes the performance cancels
@@ -463,6 +469,7 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
     Some(
       @local.replacement(self.selection.playback) catch {
         ArrangementChanged => raise RestartRequired
+        HasEffects => raise ReplaceError::HasEffects
         EvaluationLimit => raise ReplaceError::EvaluationLimit
       },
     )

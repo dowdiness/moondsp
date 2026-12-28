@@ -105,8 +105,8 @@ fn ScoreWriter::write_routes(
   root : WrittenNode,
   destination : Int32,
   at : Int32,
-  places~ : PlaceTable = PlaceTable(),
-  section~ : Int32 = 0,
+  places~ : PlaceTable,
+  section~ : Int32,
 ) -> Unit raise SourceProblem {
   let pending : Array[RouteVisit] = [
     {

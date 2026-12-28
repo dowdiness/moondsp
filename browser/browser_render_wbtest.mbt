@@ -39,7 +39,7 @@ fn browser_plays_offline_render(
               key
           ],
         )
-        @compiled.PoolProfile(keys~, max_voices=player_pool_voices(i))
+        @compiled.PoolProfile(keys~, max_voices=player_pool_voices(i), has_body=false)
       }
     ],
   )
@@ -50,7 +50,7 @@ fn browser_plays_offline_render(
   let (compiled, _, _) = @mini.PreparedScore::from_input(
     @mini.PlaybackInput::text(source),
   ).compile(@compiled.Request(hz=48000, window~, pools~))
-  let (program, _) = @compiled.unpack(compiled)
+  let (program, _, _) = @compiled.unpack(compiled)
   @build.write_score(memory, 1, program)
   assert_true(player_decide(1, false, true) is Accepted)
   let mut energy = 0.0
