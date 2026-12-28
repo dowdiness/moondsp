@@ -24,13 +24,13 @@ pub fn Stream::Stream(
 
 ///|
 pub fn Stream::pools(self : Stream) -> Int32 {
-  self.owner.compiled.keys.length()
+  self.owner.compiled.layouts.length()
 }
 
 ///|
 pub fn Stream::key_mask(self : Stream, i : Int32) -> UInt32 {
   for j, key in controls; bits = 0U {
-    continue if self.owner.compiled.keys[i].contains(key) {
+    continue if self.owner.compiled.layouts[i].keys.contains(key) {
         bits | (1U << j)
       } else {
         bits

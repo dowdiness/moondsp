@@ -23,73 +23,19 @@ fn pool_default(
 }
 
 ///|
-/// Cap on direct-indexed local parameter slots (`0 ..< 1024`, covering up to
-/// 512 onset + 512 follow parameters per instrument without allocating a huge
-/// table for sparse high IDs up to `MAX_PARAM_INDICES`).
-const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
-
-///|
-/// Build a bounded direct-indexed table mapping `Control::encoded_local_slot()`
-/// (`0 ..< DIRECT_PARAM_SLOT_CAP`) to a pool's `param_values` index (or `-1`).
-fn build_param_slots(
-  params : FixedArray[@control.Control],
-) -> FixedArray[Int32] {
-  let mut max_slot = -1
-  for p in params {
-    let slot = @control.Control::encoded_local_slot(p.encode())
-    if slot >= 0 && slot < DIRECT_PARAM_SLOT_CAP && slot > max_slot {
-      max_slot = slot
-    }
-  }
-  if max_slot < 0 {
-    return FixedArray::make(0, -1)
-  }
-  let table = FixedArray::make(max_slot + 1, -1)
-  for i, p in params {
-    let slot = @control.Control::encoded_local_slot(p.encode())
-    if slot >= 0 && slot < DIRECT_PARAM_SLOT_CAP {
-      table[slot] = i
-    }
-  }
-  table
-}
-
-///|
-/// Resolve an encoded instrument parameter key to its `param_values` index in
-/// O(1) for dense slots `< DIRECT_PARAM_SLOT_CAP`, falling back to scanning
-/// `params` only for sparse IDs above the direct-table cap.
-fn lookup_param_slot(
-  slots : FixedArray[Int32],
-  params : FixedArray[@control.Control],
-  code : Int32,
-) -> Int32 {
-  let local_slot = @control.Control::encoded_local_slot(code)
-  if local_slot < 0 {
-    return -1
-  }
-  if local_slot < slots.length() {
-    return slots[local_slot]
-  }
-  if local_slot < DIRECT_PARAM_SLOT_CAP {
-    return -1
-  }
-  for i, p in params {
-    if p.encode() == code {
-      return i
-    }
-  }
-  -1
+/// Immutable per-pool schema and follow configuration owned by `CompiledPlayback`.
+priv struct PoolLayout {
+  schema : @read.ParamSchema
+  keys : ReadOnlyArray[@control.Control]
+  /// `keys` without `Duck`, for the notes that turn the others down.
+  trigger_keys : ReadOnlyArray[@control.Control]
+  defaults : PoolDefaults
+  takes_shape : Bool
 }
 
 ///|
 priv struct CompiledPlayback {
-  keys : FixedArray[ReadOnlyArray[@control.Control]]
-  /// `keys` without `Duck`, for the notes that turn the others down.
-  trigger_keys : FixedArray[ReadOnlyArray[@control.Control]]
-  pool_params : FixedArray[FixedArray[@control.Control]]
-  pool_param_slots : FixedArray[FixedArray[Int32]]
-  pool_defaults : FixedArray[PoolDefaults]
-  takes_shape : ReadOnlyArray[Bool]
+  layouts : FixedArray[PoolLayout]
   session : @session.Session
   bus : @read.BusReader
   cursor : @read.ControlCursor
@@ -110,37 +56,42 @@ fn CompiledPlayback::CompiledPlayback(
   clock : @transport.Clock,
   frames : @transport.BlockFrames,
 ) -> CompiledPlayback {
-  let keys = FixedArray::makei(pools.length(), i => {
+  let mut max_slots = controls.length()
+  let layouts = FixedArray::makei(pools.length(), i => {
+    let pool = pools[i]
     let selected = [
-      for k in pools[i].bound_keys() if k.follows() &&
-      pools[i].control(k) is Some(_) => k
+      for k in pool.bound_keys() if k.follows() && pool.control(k) is Some(_) =>
+        k
     ]
-    ReadOnlyArray::from_array(selected)
-  })
-  let trigger_keys = keys.map(keys => {
-    let others = [ for k in keys if !(k is Duck) => k ]
-    ReadOnlyArray::from_array(others)
-  })
-  let mut max_params = 0
-  let pool_params = FixedArray::makei(pools.length(), i => {
+    let keys = ReadOnlyArray::from_array(selected)
+    let trigger_keys = ReadOnlyArray::from_array(
+      [
+        for k in selected if !(k is Duck) => k
+      ],
+    )
     let params : Array[@control.Control] = []
-    for k in pools[i].bound_keys() {
+    for k in pool.bound_keys() {
       if k.is_instrument_param() && !params.contains(k) {
         params.push(k)
       }
     }
-    for k in pools[i].body_keys() {
+    for k in pool.body_keys() {
       if k.is_instrument_param() && !params.contains(k) {
         params.push(k)
       }
     }
-    if params.length() > max_params {
-      max_params = params.length()
+    let schema = @read.param_schema(ReadOnlyArray::from_array(params))
+    if @read.schema_slot_count(schema) > max_slots {
+      max_slots = @read.schema_slot_count(schema)
     }
-    FixedArray::from_array(params[:])
-  })
-  let pool_param_slots = FixedArray::makei(pools.length(), i => {
-    build_param_slots(pool_params[i])
+    let defaults : PoolDefaults = {
+      gain: pool_default(pool, Gain),
+      pan: pool_default(pool, Pan),
+      begin: pool_default(pool, Begin),
+      end: pool_default(pool, End),
+      speed: pool_default(pool, Speed),
+    }
+    { schema, keys, trigger_keys, defaults, takes_shape: takes_shape[i], }
   })
   let bus = @read.bus_reader()
   let cursor = @read.control_cursor(bus)
@@ -148,37 +99,22 @@ fn CompiledPlayback::CompiledPlayback(
     [
       for i, pool in pools => {
         @session.pool_profile(
-          keys=ReadOnlyArray::from_array(keys[i][:]),
+          keys=layouts[i].keys,
           max_voices=pool.max_voices(),
         )
       }
     ],
   )
-  let pool_defaults = FixedArray::makei(pools.length(), i => {
-    let pool = pools[i]
-    {
-      gain: pool_default(pool, Gain),
-      pan: pool_default(pool, Pan),
-      begin: pool_default(pool, Begin),
-      end: pool_default(pool, End),
-      speed: pool_default(pool, Speed),
-    }
-  })
   let session = @session.create(clock, frames, pool_profiles)
   {
-    keys,
-    trigger_keys,
+    layouts,
     session,
-    pool_params,
-    pool_param_slots,
-    pool_defaults,
-    takes_shape,
     bus,
     cursor,
-    rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_params)),
+    rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_slots)),
     voices: FixedArray::makei(pools.length(), i => {
       FixedArray::makei(pools[i].max_voices(), _ => {
-        NoteRow(clock, bus, max_params)
+        NoteRow(clock, bus, max_slots)
       })
     }),
     reservations: FixedArray::makei(pools.length(), i => {
@@ -546,10 +482,9 @@ priv struct NoteRow {
   span : @read.Span
   binding : @read.Follower
   source : @moondsp.FollowSource[@control.Control]
+  /// Single flat control buffer `[0 ..< 23 + max_P]` indexed by `schema`.
   values : FixedArray[@control.ControlValue]
-  param_keys : FixedArray[@control.Control]
-  param_values : FixedArray[@control.ControlValue]
-  mut param_count : Int32
+  mut schema : @read.ParamSchema
   mut pool : Int32
   mut handle : @moondsp.VoiceHandle
   mut deadline : Int64
@@ -565,7 +500,7 @@ priv struct NoteRow {
 fn NoteRow::NoteRow(
   clock : @transport.Clock,
   bus : @read.BusReader,
-  max_params : Int32,
+  max_slots : Int32,
 ) -> NoteRow {
   let binding = @read.follower()
   {
@@ -575,21 +510,10 @@ fn NoteRow::NoteRow(
     source: @moondsp.FollowSource::bind(binding, tracks=@read.follows, sample=(
       f,
       k,
-    ) => {
       // The arena can take the score back while the note still sounds.
-      if @read.follows(f, k) {
-        @read.sample(f, bus, k, clock)
-      } else {
-        @control.ControlValue::absent()
-      }
-    }),
-    values: FixedArray::make(controls.length(), @control.ControlValue::absent()),
-    param_keys: FixedArray::make(
-      max_params,
-      @control.Control::OnsetParam(0, instrument=0),
-    ),
-    param_values: FixedArray::make(max_params, @control.ControlValue::absent()),
-    param_count: 0,
+    ) => @read.sample_if_followed(f, bus, k, clock)),
+    values: FixedArray::make(max_slots, @control.ControlValue::absent()),
+    schema: @read.empty_param_schema(),
     pool: 0,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
     deadline: 0L,
@@ -607,29 +531,20 @@ fn control_index(k : @control.Control) -> Int32 {
 }
 
 ///|
-fn NoteRow::param_slot(self : NoteRow, k : @control.Control) -> Int32 {
-  for i in 0..<self.param_count {
-    if self.param_keys[i] == k {
-      return i
-    }
-  }
-  -1
-}
-
-///|
 fn NoteRow::value(
   self : NoteRow,
   k : @control.Control,
 ) -> @control.ControlValue {
-  if k.is_instrument_param() {
-    let slot = self.param_slot(k)
+  let code = k.encode()
+  if code < controls.length() {
+    self.values[code]
+  } else {
+    let slot = @read.schema_slot_of_encoded(self.schema, code)
     if slot >= 0 {
-      self.param_values[slot]
+      self.values[slot]
     } else {
       @control.ControlValue::absent()
     }
-  } else {
-    self.values[control_index(k)]
   }
 }
 

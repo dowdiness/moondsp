@@ -111,7 +111,13 @@ fn verify_score_cost_invariants(
           ignore(@build.control_value(cursor))
         }
         let keys = pool_keys[pool]
-        @read.bind_follower(binding, q, i, keys)
+        @read.bind_follower(
+          binding,
+          q,
+          i,
+          keys,
+          schema=@read.param_schema(keys),
+        )
         for r_idx in 0..<req_len {
           let rk = required_followed_keys[r_idx]
           assert_true(

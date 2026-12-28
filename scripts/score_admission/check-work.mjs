@@ -65,7 +65,7 @@ pub fn[K] VoicePool::holds(self : VoicePool[K], source : FollowSource[K]) -> Boo
 `);
   hook('scheduler/compiled', 'priv struct CompiledPlayback {', `priv struct CompiledPlayback {
   pools : Array[@moondsp.VoicePool[@control.Control]]`);
-  hook('scheduler/compiled', '    session,\n    pool_params,', '    pools,\n    session,\n    pool_params,');
+  hook('scheduler/compiled', '    layouts,\n    session,', '    pools,\n    layouts,\n    session,');
   for (const [file, owner] of [['compiled', 'self'], ['compiled_render', 'self.compiled']]) {
     const path = join(root, `scheduler/${file}.mbt`);
     const source = readFileSync(path, 'utf8');
@@ -74,8 +74,8 @@ pub fn[K] VoicePool::holds(self : VoicePool[K], source : FollowSource[K]) -> Boo
     assert.equal(checked.split('.check_detached(').length, source.split('@read.retire(').length);
     writeFileSync(path, checked);
   }
-  hook('scheduler/compiled_render', '@read.bind_follower(row.binding, q, i, keys)',
-    'self.check_detached(row)\n  @read.bind_follower(row.binding, q, i, keys)');
+  hook('scheduler/compiled_render', '@read.bind_follower(row.binding, q, i, keys, schema~)',
+    'self.check_detached(row)\n  @read.bind_follower(row.binding, q, i, keys, schema~)');
   hook('scheduler/transport_facade', 'self.mix.silence()\n  self.compiled.reset()',
     `if reverse_reset() {
     self.compiled.reset()

@@ -95,7 +95,13 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
     }
   }
   assert_eq(gain.get(), Some(0.0))
-  @read.bind_follower(carry, q, 0, [Gain, Pan])
+  @read.bind_follower(
+    carry,
+    q,
+    0,
+    [Gain, Pan],
+    schema=@read.empty_param_schema(),
+  )
   assert_true(@read.retains(carry, p))
   assert_false(@read.follows(carry, Pan))
   assert_false(@read.next_entry(run))
@@ -116,7 +122,13 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   assert_true(@read.begin_window(run) is Completed)
   while @read.next_entry(run) {
     if @read.is_onset(q, 0) {
-      @read.bind_follower(voice, q, 0, [Gain])
+      @read.bind_follower(
+        voice,
+        q,
+        0,
+        [Gain],
+        schema=@read.empty_param_schema(),
+      )
     }
   }
   assert_false(@read.retains(voice, p))
@@ -190,7 +202,7 @@ test "128 separate voice generations, one carry batch and current leave one writ
     assert_true(@read.begin_window(run) is Completed)
     assert_true(@read.next_entry(run))
     for f in carry {
-      @read.bind_follower(f, q, 0, [Gain])
+      @read.bind_follower(f, q, 0, [Gain], schema=@read.empty_param_schema())
     }
     assert_false(@read.next_entry(run))
     assert_true(clock.advance(96000U) is Completed)
@@ -232,9 +244,15 @@ test "only patch reads retain a route, with one cost per key even when bindings 
   let b = @read.bus_reader()
   assert_true(@read.begin_window(run) is Completed)
   assert_true(@read.next_entry(run))
-  @read.bind_follower(f, q, 0, [Pan, Gate])
+  @read.bind_follower(f, q, 0, [Pan, Gate], schema=@read.empty_param_schema())
   assert_false(@read.retains(f, score))
-  @read.bind_follower(f, q, 0, [Gain, Gain, Pan])
+  @read.bind_follower(
+    f,
+    q,
+    0,
+    [Gain, Gain, Pan],
+    schema=@read.empty_param_schema(),
+  )
   assert_eq(@read.follower_work(f), 9)
   for i in 0..<5 {
     let before = @build.visits(b)

@@ -38,32 +38,25 @@ fn CompiledPlayback::collect(
       -1
     }
   }
+  let layout = self.layouts[row.pool]
+  let schema = layout.schema
+  row.schema = schema
   let absent = @control.ControlValue::absent()
-  for j in 0..<controls.length() {
+  let slot_count = @read.schema_slot_count(schema)
+  for j in 0..<slot_count {
     row.values[j] = absent
   }
-  let params = self.pool_params[row.pool]
-  row.param_count = params.length()
-  for p_idx in 0..<params.length() {
-    row.param_keys[p_idx] = params[p_idx]
-    row.param_values[p_idx] = absent
-  }
-  let param_slots = self.pool_param_slots[row.pool]
   @read.begin_controls(self.cursor, q, i, instrument_slot~)
   while @read.next_control(self.cursor, q) {
     let code = @read.control_key_code(self.cursor)
     let outer = @read.control_value(self.cursor)
-    if code < controls.length() {
-      row.values[code] = @control.Control::apply_encoded(
+    let slot = @read.schema_slot_of_encoded(schema, code)
+    if slot >= 0 {
+      row.values[slot] = @control.Control::apply_encoded(
         code,
-        current=row.values[code],
+        current=row.values[slot],
         outer~,
       )
-    } else {
-      let p_idx = lookup_param_slot(param_slots, params, code)
-      if p_idx >= 0 {
-        row.param_values[p_idx] = outer
-      }
     }
   }
   if row.values[control_index(Pan)].is_absent() {
@@ -84,11 +77,11 @@ fn CompiledPlayback::collect(
   // Under `.duck`, what turns the others down keeps its own level.
   let keys = if onset.sound.triggers_duck() {
     row.values[control_index(Duck)] = @control.ControlValue(0.0)
-    self.trigger_keys[row.pool]
+    layout.trigger_keys
   } else {
-    self.keys[row.pool]
+    layout.keys
   }
-  @read.bind_follower(row.binding, q, i, keys)
+  @read.bind_follower(row.binding, q, i, keys, schema~)
 }
 
 ///|
@@ -113,7 +106,7 @@ fn PatternScheduler::dispatch(
   let c = self.compiled
   let row = c.rows[index]
   let pool = self.mix.pools[row.pool]
-  let takes_shape = c.takes_shape[row.pool]
+  let takes_shape = c.layouts[row.pool].takes_shape
   let hold = if takes_shape {
     // One that never ends is a shape without a hold.
     let own = pool.default_value(Hold).unwrap_or(@moondsp.FOREVER)
@@ -213,7 +206,7 @@ fn PatternScheduler::describe_playback(
   } else {
     0L
   }
-  let defaults = self.compiled.pool_defaults[row.pool]
+  let defaults = self.compiled.layouts[row.pool].defaults
   onset.gain = resolve_onset_control(row, Gain, defaults.gain)
   onset.pan = resolve_onset_control(row, Pan, defaults.pan)
   match onset.sound.kind {

@@ -12,8 +12,8 @@ pub(all) enum ControlOwnership {
 
 ///|
 /// Maximum number of continuously-followed per-voice controls per instrument
-/// (bounded by the 64-bit follower mask minus the 23 built-in controls).
-const MAX_FOLLOW_CONTROLS : Int32 = 41
+/// (bounded by the 128-bit 2-word follower mask minus the 23 built-in controls).
+const MAX_FOLLOW_CONTROLS : Int32 = 105
 
 ///|
 /// Why a host-defined instrument control declaration was rejected.
@@ -73,11 +73,7 @@ fn key_matches_ownership(
 ) -> Bool {
   match ownership {
     VoiceOnset | SharedLive => key is Onset(_)
-    VoiceFollow =>
-      match key {
-        Follow(id) => id < MAX_FOLLOW_CONTROLS
-        Onset(_) => false
-      }
+    VoiceFollow => key is Follow(_)
   }
 }
 

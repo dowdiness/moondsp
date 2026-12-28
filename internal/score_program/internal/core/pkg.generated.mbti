@@ -178,7 +178,7 @@ pub fn begin_controls(ControlCursor, ScoreQuery, Int32, instrument_slot~ : Int32
 
 pub fn begin_window(Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
-pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control]) -> Unit
+pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema~ : ParamSchema) -> Unit
 
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
 
@@ -227,6 +227,8 @@ pub fn default_pan(ScoreQuery, Int32) -> @value.ControlValue
 pub fn detach(Performance) -> Unit
 
 pub fn emitted(ScoreQuery) -> Int32
+
+pub fn empty_param_schema() -> ParamSchema
 
 pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
 
@@ -293,6 +295,8 @@ pub fn occurrence_count(Program) -> Int32
 pub fn onset_numerator(@clock_grid.Position) -> Int64
 
 pub fn onset_work(Program) -> Int32
+
+pub fn param_schema(ReadOnlyArray[@control.Control]) -> ParamSchema
 
 pub fn part_repetition(ScoreQuery) -> Int64
 
@@ -376,6 +380,14 @@ pub fn rows(Performance) -> ScoreQuery
 
 pub fn sample(Follower, BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
 
+pub fn sample_if_followed(Follower, BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
+
+pub fn schema_slot_count(ParamSchema) -> Int32
+
+pub fn schema_slot_of(ParamSchema, @control.Control) -> Int32
+
+pub fn schema_slot_of_encoded(ParamSchema, Int32) -> Int32
+
 pub fn score_i64(FixedArray[Int32], Int32) -> Int64
 
 pub fn seal(FixedArray[Int32], Int32) -> Program
@@ -428,6 +440,10 @@ type ControlCursor
 type Follower
 
 type Material
+
+pub struct ParamSchema {
+  // private fields
+}
 
 type Performance
 

@@ -176,7 +176,13 @@ test "following a declared control costs the same for the last of many instrumen
       .unwrap()
       .key()
       .in_bank(sound.code())
-    @read.bind_follower(follower, rows, 0, [key])
+    @read.bind_follower(
+      follower,
+      rows,
+      0,
+      [key],
+      schema=@read.param_schema([key]),
+    )
     let bus = @build.bus_reader()
     assert_eq(@read.sample(follower, bus, key, clock).get(), Some(0.0))
     assert_eq(@build.visits(bus), 2)
