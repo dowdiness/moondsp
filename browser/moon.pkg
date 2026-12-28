@@ -2,7 +2,6 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/engine/lifecycle",
   "dowdiness/moondsp/graph",
-  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/player",

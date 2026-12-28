@@ -743,7 +743,7 @@ pub fn Player::observe_voices(
 /// not allocate.
 pub fn Player::observe_signals(
   self : Player,
-  observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?,
+  observer : ((Int64, Int64, Int64, Double, Double) -> Unit)?,
 ) -> Unit {
   self.scheduler.observe_signals(observer)
 }

@@ -73,8 +73,8 @@ test "Live replace with control-bus modulation and voice stealing stays determin
   let mut signals_b = 0
   a.observe_onsets(Some((_, _) => onsets_a += 1))
   b.observe_onsets(Some((_, _) => onsets_b += 1))
-  a.observe_signals(Some((_, _, _, _) => signals_a += 1))
-  b.observe_signals(Some((_, _, _, _) => signals_b += 1))
+  a.observe_signals(Some((_, _, _, _, _) => signals_a += 1))
+  b.observe_signals(Some((_, _, _, _, _) => signals_b += 1))
 
   compile_mini_score(a, v1).start()
   compile_mini_score(b, v1).start()
@@ -137,7 +137,7 @@ test "Ended song with long release still observes time-transformed control signa
   let mut signals = 0
   let mut latest = 0.0
   p.observe_signals(
-    Some((_, _, t, _) => {
+    Some((_, _, _, t, _) => {
       signals += 1
       latest = t
     }),
