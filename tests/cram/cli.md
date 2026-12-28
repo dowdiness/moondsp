@@ -23,7 +23,7 @@ Without a score, the command says how it is used and what a score can play.
 $ moondsp --help | head -n 40
 Usage: moondsp [options] <score>
 
-Play a score, and report what is wrong with it, how near it is to the limits of live playback, and how it sounds.
+Say what is wrong with a score, how near it is to the limits of live playback, and how it sounds. Nothing is played aloud.
 
 Arguments:
   score  A file, or - for standard input. A samples.json beside it (for -, in the current directory) adds your own samples.
@@ -31,12 +31,12 @@ Arguments:
 Options:
   -h, --help        Show help information.
   -V, --version     Show version information.
-  --loop            Write one pass of a score that repeats, cut to be played over and over. Without it, files hold what the report describes, with its ring.
+  --loop            Write one pass of a score that repeats, to be played over and over: what rings past its end is heard at its start. Without it, files hold what the report describes, with its ring.
   -o <file>         Write the sound (.wav, 16-bit stereo at 48 kHz) or its notes (.jsonl). Repeatable.
   --normalize <dB>  Scale the WAV to this peak, from -90 to 0. Without it, a sound above 0 dB is not written.
 
 Examples:
-  echo 's("bd hh sd hh") + note("c2 ~ g2 ~").s("bass").gain(0.4)' | moondsp -
+  echo 'bpm(96); s("bd hh sd hh").room(0.3) + note("c2 ~ g2 ~").s("bass").gain(0.4)' | moondsp -
   moondsp song.mini -o song.wav -o notes.jsonl
   moondsp loop.mini --loop --normalize -1 -o loop.wav
 

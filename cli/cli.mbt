@@ -16,7 +16,7 @@ priv suberror UsageError {
 fn root_command() -> @argparse.Command {
   @argparse.Command(
     "moondsp",
-    about="Play a score, and report what is wrong with it, how near it is to the limits of live playback, and how it sounds.",
+    about="Say what is wrong with a score, how near it is to the limits of live playback, and how it sounds. Nothing is played aloud.",
     version="moondsp \{VERSION}",
     positionals=[
       @argparse.PositionArg(
@@ -44,7 +44,7 @@ fn root_command() -> @argparse.Command {
       @argparse.FlagArg(
         "loop",
         long="loop",
-        about="Write one pass of a score that repeats, cut to be played over and over. Without it, files hold what the report describes, with its ring.",
+        about="Write one pass of a score that repeats, to be played over and over: what rings past its end is heard at its start. Without it, files hold what the report describes, with its ring.",
       ),
     ],
   )

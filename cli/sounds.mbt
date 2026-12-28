@@ -1,6 +1,6 @@
 ///|
 let examples : Array[String] = [
-  "Examples:", "  echo 's(\"bd hh sd hh\") + note(\"c2 ~ g2 ~\").s(\"bass\").gain(0.4)' | moondsp -",
+  "Examples:", "  echo 'bpm(96); s(\"bd hh sd hh\").room(0.3) + note(\"c2 ~ g2 ~\").s(\"bass\").gain(0.4)' | moondsp -",
   "  moondsp song.mini -o song.wav -o notes.jsonl", "  moondsp loop.mini --loop --normalize -1 -o loop.wav",
   "", "How to write a score: docs/mini-notation.md and docs/sound-notation.md in",
   "https://github.com/dowdiness/moondsp", "", "The exit status is 2 for a refused score and 1 for any other failure.",
