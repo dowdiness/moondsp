@@ -7,6 +7,7 @@ priv enum ParamNodeShape {
   PPan
   PAdsr
   PDecay
+  PShape
   PSamplePlayer
   PMix
   PMul
@@ -145,6 +146,19 @@ fn param_cases() -> Array[ParamCase] {
       shape: PAdsr,
     },
     {
+      kind: Shape,
+      stereo: false,
+      gated: true,
+      params: [
+        (Attack, 0.0, 0.002),
+        (Hold, 0.0, 0.002),
+        (Decay, 0.0, 0.05),
+        (Sustain, 0.0, 1.0),
+        (Release, 0.0, 0.002),
+      ],
+      shape: PShape,
+    },
+    {
       kind: SamplePlayer,
       stereo: true,
       gated: false,
@@ -273,6 +287,16 @@ fn[K] build_mono_param_node(
         decay=s(Decay),
         sustain=s(Sustain),
         release=s(Release),
+      )
+    PShape =>
+      p.shape(
+        gate?,
+        attack=s(Attack),
+        hold=s(Hold),
+        decay=s(Decay),
+        sustain=s(Sustain),
+        release=s(Release),
+        ends_with_note=true,
       )
     PMix => src + src
     PMul => src * src

@@ -35,6 +35,7 @@ pub using @dsp {
   type SampleAppendError,
   type SampleRegistrationError,
   type Adsr,
+  FOREVER,
   type StageTime,
   type SustainLevel,
   type Svf,

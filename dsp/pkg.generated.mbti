@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const FOREVER : Double = 86400.0
+
 pub fn clip_sample(Float, Float) -> Float
 
 pub fn envelope_gain_sample(Float, Float, Float) -> Float
@@ -481,6 +483,28 @@ pub fn SampleStore::scalar_capacity(Self) -> ScalarCount
 pub fn SampleStore::scan(Self, () -> Unit) -> Unit
 
 pub(all) struct ScalarCount(Int32)
+
+pub struct Shape {
+  // private fields
+}
+pub fn Shape::Shape(attack~ : StageTime, hold~ : ShapeTime, decay~ : ShapeTime, sustain~ : SustainLevel, release~ : ShapeTime, ends_with_note~ : Bool, sample_rate~ : SampleRate) -> Self
+pub fn Shape::gate_off(Self) -> Unit
+pub fn Shape::gate_on(Self) -> Unit
+pub fn Shape::is_idle(Self) -> Bool
+pub fn Shape::reset(Self) -> Unit
+pub fn Shape::set_attack(Self, StageTime) -> Unit
+pub fn Shape::set_decay(Self, ShapeTime) -> Unit
+pub fn Shape::set_hold(Self, ShapeTime) -> Unit
+pub fn Shape::set_release(Self, ShapeTime) -> Unit
+pub fn Shape::set_sustain(Self, SustainLevel) -> Unit
+pub fn Shape::tick(Self) -> Float
+
+#derive(Eq, @debug.Debug)
+pub struct ShapeTime {
+  // private fields
+}
+pub fn ShapeTime::assume_valid_seconds(Double, SampleRate) -> Self
+pub fn ShapeTime::is_valid(Double) -> Bool
 
 pub struct SliceFraction {
   // private fields

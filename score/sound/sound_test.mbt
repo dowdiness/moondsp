@@ -389,6 +389,17 @@ test "an added sound comes before a built-in one with its name" {
 }
 
 ///|
+test "a sound that the text only uses as a part takes the built-in name" {
+  let standard = @sound.Catalog::standard()
+  let organ = standard.find("organ").unwrap()
+  let catalog = standard.add_part("organ", input="x")
+  assert_true(standard.names(organ))
+  assert_false(catalog.names(organ))
+  assert_false(catalog.sounds().any(sound => sound.name() == "organ"))
+  assert_true(catalog.find("organ") is None)
+}
+
+///|
 test "ControlTableBuilder accepts 64 and 65 onset controls without aborting" {
   for count in [64, 65] {
     let builder = @sound.ControlTableBuilder()

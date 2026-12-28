@@ -68,8 +68,12 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     let sample = b.sample_player(number=0.0, pitch=60.0, speed=1.0).mixdown()
     let pm = b.sine(pitch, phase=tri)
     let struck = b.decay(gate=b.gate(()), time=0.5)
+    let held = b.shape(gate=b.gate(()), attack=0.01, decay=0.2, sustain=0.5)
     let swept = saw.lowpass(cutoff_hz=struck.gain(9000.0), q=2.0) * struck
-    (limit + voiced + sample + pm + swept).lowpass(cutoff_hz=1200.0, q=0.7)
+    (limit + voiced + sample + pm * held + swept).lowpass(
+      cutoff_hz=1200.0,
+      q=0.7,
+    )
   }) catch {
     _ => abort("build mono")
   }

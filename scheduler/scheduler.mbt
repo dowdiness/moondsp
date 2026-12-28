@@ -13,11 +13,13 @@ pub struct PatternScheduler {
 }
 
 ///|
+/// `takes_shape` says of each pool whether a score can give its notes a shape.
 pub fn PatternScheduler::PatternScheduler(
   _key : @port.Key,
   tempo~ : @transport.Tempo,
   ctx~ : @moondsp.DspContext,
   pools~ : Array[@moondsp.VoicePool[@control.Control]],
+  takes_shape~ : ReadOnlyArray[Bool],
 ) -> PatternScheduler raise SetupError {
   let (sample_rate, block_frames) = transport_format(ctx)
   let clock = @transport.Clock::at_start(tempo, sample_rate)
@@ -28,7 +30,7 @@ pub fn PatternScheduler::PatternScheduler(
     block_frames,
     ctx,
     mix: Mixer(ctx, pools),
-    compiled: CompiledPlayback(pools, clock, block_frames),
+    compiled: CompiledPlayback(pools, takes_shape, clock, block_frames),
     signal_observer: None,
     rejected_notes: 0,
   }

@@ -850,3 +850,82 @@ test "a sampler patch binding an instrument-local control is refused" {
   }
   assert_true(result is Err(SamplerInstrumentControl(OnsetParam(0))))
 }
+
+///|
+/// A sine whose envelope a score can change.
+fn shaped_tone() -> @player.VoicePatch raise @player.VoicePatchError {
+  @player.VoicePatch::build(voices=4, b => {
+    b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
+    b.shape(
+      gate=b.gate(Gate),
+      attack=b.bind(Attack, default=0.0),
+      hold=b.bind(Hold, default=@moondsp.FOREVER),
+      decay=b.bind(Decay, default=@moondsp.FOREVER),
+      sustain=b.bind(Sustain, default=1.0),
+      release=b.bind(Release, default=0.01),
+      ends_with_note=true,
+    )
+  })
+}
+
+///|
+test "a control called hold is no shape by itself" {
+  let patch = @player.VoicePatch::build(voices=2, b => {
+    b.sine(440.0) *
+    b.param(Hold, default=1.0) *
+    b.adsr(
+      gate=b.gate(Gate),
+      attack=b.bind(Attack, default=0.0),
+      sustain=1.0,
+      release=0.01,
+    )
+  })
+  let sounds = @sounds.standard().add_instrument("host", patch)
+  let play = more => play_text(sounds, "bpm(480); s(\"host\")\{more}")
+  let steady = play(".hold(1)")
+  // It sets the level, which the note keeps, and lets a note without a length sound.
+  assert_true(audio_max_diff(play(".hold(0)"), steady) > 0.3)
+  assert_eq(audio_max_diff(play(".hold(\"1 0\")"), steady), 0.0)
+  assert_eq(audio_max_diff(play(".hold(1).gate(0)"), steady), 0.0)
+}
+
+///|
+test "a score plays on a player whose sound takes less of an envelope" {
+  let bank = patch => @sounds.standard().add_instrument("host", patch)
+  let whole = bank(shaped_tone())
+  let parts = bank(
+    @player.VoicePatch::build(voices=4, b => {
+      b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
+      b.adsr(gate=b.gate(Gate), attack=b.bind(Attack, default=0.0))
+    }),
+  )
+  for each in [(whole, parts), (parts, whole)] {
+    let (reader, sounds) = each
+    let score = @mini.PlaybackInput::text(
+      "s(\"host\").attack(0.1).decay(0.1)",
+      catalog=reader.catalog(),
+    )
+    ignore(@render.player(sounds~).compile(score))
+  }
+}
+
+///|
+test "a struck note of a sound that is held falls to 0 without a hold in its envelope too" {
+  let patch = @player.VoicePatch::build(voices=4, b => {
+    b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
+    b.adsr(
+      gate=b.gate(Gate),
+      attack=b.bind(Attack, default=0.0),
+      decay=b.bind(Decay, default=0.0),
+      sustain=b.bind(Sustain, default=1.0),
+      release=b.bind(Release, default=0.01),
+    )
+  })
+  let sounds = @sounds.standard().add_instrument("held", patch)
+  let play = more => play_text(sounds, "bpm(480); s(\"held\")\{more}")
+  let struck = play(".decay(0.1).sustain(0)")
+  assert_true(audio_max_diff(struck, play("")) > 0.3)
+  assert_eq(audio_max_diff(play(".decay(0.1)"), struck), 0.0)
+  assert_eq(audio_max_diff(play(".decay(\"0.1 ~\")"), struck), 0.0)
+  assert_eq(audio_max_diff(play(".hold(1).decay(0.1)"), play(".hold(1)")), 0.0)
+}

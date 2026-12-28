@@ -1,6 +1,5 @@
 ///|
-/// The voice of the only instrument written as `output ...;` against a patch
-/// made by hand: the same note, held for 200 ms of 1 s, sample by sample.
+/// The voice of the sound `it` of a text against a patch made by hand: the same note, held for 200 ms of 1 s, sample by sample.
 fn plays_like(
   written : String,
   by_hand : (@moondsp.PatchBuilder[@moondsp.PatchControl]) -> @moondsp.Signal[
@@ -49,7 +48,7 @@ fn plays_like(
 
 ///|
 fn it(output : String) -> String {
-  "instrument it { output \{output}; }"
+  "sound it(pitch) { output \{output}; }"
 }
 
 ///|
@@ -64,69 +63,124 @@ test "every ready part is the part of the engine" {
   let decay = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
     p.decay(gate=p.gate(Gate), time=0.4)
   }
-  plays_like(it("sine(note.pitch) * decay(400ms)"), p => {
-    p.sine(pitch(p)) * decay(p)
-  })
-  plays_like(it("saw(110hz) * decay(0.4s)"), p => p.saw(110.0) * decay(p))
-  plays_like(it("square(note.pitch / 2) * decay(0.4)"), p => {
+  plays_like(it("sine(pitch) * decay(0.4)"), p => p.sine(pitch(p)) * decay(p))
+  for name in ["saw", "sawtooth"] {
+    plays_like(it("\{name}(110) * decay(0.4)"), p => p.saw(110.0) * decay(p))
+  }
+  plays_like(it("square(pitch / 2) * decay(0.4)"), p => {
     p.oscillator(pitch(p).gain(0.5), waveform=Square) * decay(p)
   })
-  plays_like(it("triangle(note.pitch) * decay(time: 400ms)"), p => {
-    p.oscillator(pitch(p), waveform=Triangle) * decay(p)
-  })
-  plays_like(it("sine(note.pitch, bend: 0.3 * sine(330)) * decay(400ms)"), p => {
+  for name in ["tri", "triangle"] {
+    plays_like(it("\{name}(pitch) * decay(0.4)"), p => {
+      p.oscillator(pitch(p), waveform=Triangle) * decay(p)
+    })
+  }
+  plays_like(it("sine(pitch, 0.3 * sine(330)) * decay(0.4)"), p => {
     p.sine(pitch(p), phase=p.sine(330.0).gain(0.3)) * decay(p)
   })
-  plays_like(it("(noise() + noise()) * decay(400ms)"), p => {
+  plays_like(it("(noise() + noise()) * decay(0.4)"), p => {
     (p.noise(seed=1) + p.noise(seed=2)) * decay(p)
   })
-  plays_like(it("sine(note.pitch) * note.held"), p => {
-    p.sine(pitch(p)) * p.adsr(gate=p.gate(Gate))
+  plays_like(it("saw(pitch).lpf(300 + 3000 * decay(0.4), 3) * decay(0.4)"), p => {
+    p
+    .saw(pitch(p))
+    .filter(
+      mode=LowPass,
+      cutoff_hz=p.constant(300.0) + decay(p).gain(3000.0),
+      q=3.0,
+    ) *
+    decay(p)
   })
-  plays_like(
-    it("saw(note.pitch) * adsr(10ms, 50ms, sustain: 0.4, release: 90ms)"),
-    p => {
-      p.saw(pitch(p)) *
-      p.adsr(
-        gate=p.gate(Gate),
-        attack=0.01,
-        decay=0.05,
-        sustain=0.4,
-        release=0.09,
-      )
-    },
-  )
-  plays_like(
-    it("lowpass(saw(note.pitch), 300 + 3000 * decay(400ms), q: 3) * note.held"),
-    p => {
-      p
-      .saw(pitch(p))
-      .filter(
-        mode=LowPass,
-        cutoff_hz=p.constant(300.0) + decay(p).gain(3000.0),
-        q=3.0,
-      ) *
-      p.adsr(gate=p.gate(Gate))
-    },
-  )
-  plays_like(it("highpass(noise() * decay(400ms), 2000hz)"), p => {
+  plays_like(it("(noise() * decay(0.4)).hpf(2000)"), p => {
     (p.noise(seed=1) * decay(p)).filter(
       mode=HighPass,
       cutoff_hz=2000.0,
       q=0.707,
     )
   })
-  plays_like(it("bandpass(noise() * decay(400ms), note.pitch, 8)"), p => {
-    (p.noise(seed=1) * decay(p)).filter(
-      mode=BandPass,
-      cutoff_hz=pitch(p),
-      q=8.0,
+  plays_like(it("noise().bpf(pitch, 8).gain(decay(0.4)).gain(0.5)"), p => {
+    (p.noise(seed=1).filter(mode=BandPass, cutoff_hz=pitch(p), q=8.0) * decay(p)).gain(
+      0.5,
     )
   })
 }
 
 ///|
-test "names, processes and numbers say what they stand for" {
+test "a shape is as long as its parts say" {
+  let shaped = (shape, by_hand) => {
+    plays_like(it("sine(pitch) * \{shape}"), p => p.sine(pitch(p)) * by_hand(p))
+  }
+  shaped("attack(0.01).release(0.09)", p => {
+    p.adsr(gate=p.gate(Gate), attack=0.01, release=0.09)
+  })
+  shaped("release(0.09).attack(0.01)", p => {
+    p.shape(gate=p.gate(Gate), attack=0.01, release=0.09)
+  })
+  shaped("attack(0.01).decay(0.05).sustain(0.4).release(0.09)", p => {
+    p.shape(
+      gate=p.gate(Gate),
+      attack=0.01,
+      decay=0.05,
+      sustain=0.4,
+      release=0.09,
+    )
+  })
+  shaped("hold(0.05).decay(0.3)", p => {
+    p.shape(gate=p.gate(Gate), hold=0.05, decay=0.3)
+  })
+  shaped("sustain(0.5).release(0.1)", p => {
+    p.shape(gate=p.gate(Gate), decay=0.0, sustain=0.5, release=0.1)
+  })
+  // It ends by itself, also in the middle of the note.
+  shaped("attack(0.01).hold(0.1)", p => {
+    p.shape(gate=p.gate(Gate), attack=0.01, hold=0.1, release=0.005)
+  })
+}
+
+///|
+test "what nothing brings to an end stops with its note" {
+  let edge = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
+    p.shape(gate=p.gate(Gate), release=0.005)
+  }
+  plays_like(it("sine(pitch)"), p => p.sine(pitch(p)) * edge(p))
+  plays_like(it("saw(pitch).lpf(100 + 900 * decay(1))"), p => {
+    p
+    .saw(pitch(p))
+    .filter(
+      mode=LowPass,
+      cutoff_hz=p.constant(100.0) +
+        p.decay(gate=p.gate(Gate), time=1.0).gain(900.0),
+      q=0.707,
+    ) *
+    edge(p)
+  })
+  plays_like(it("sine(pitch) * attack(0.1)"), p => {
+    p.sine(pitch(p)) * p.shape(gate=p.gate(Gate), attack=0.1) * edge(p)
+  })
+  // The level comes to 0.1, and not to 0.
+  plays_like(it("sine(pitch) * (0.1 + decay(0.1))"), p => {
+    p.sine(pitch(p)) *
+    (p.constant(0.1) + p.decay(gate=p.gate(Gate), time=0.1)) *
+    edge(p)
+  })
+  // These come to 0 by themselves.
+  plays_like(it("sine(pitch) * (1 - (1 - decay(0.4)))"), p => {
+    p.sine(pitch(p)) *
+    (
+      p.constant(1.0) +
+      (p.constant(1.0) + p.decay(gate=p.gate(Gate), time=0.4).gain(-1.0)).gain(
+        -1.0,
+      )
+    )
+  })
+  plays_like(it("(sine(pitch) * decay(0.4) + 0 * noise()).lpf(500)"), p => {
+    (p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.4) +
+    p.noise(seed=1).gain(0.0)).filter(mode=LowPass, cutoff_hz=500.0, q=0.707)
+  })
+}
+
+///|
+test "names, sounds and numbers say what they stand for" {
   let two = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
     let level = p.decay(gate=p.gate(Gate), time=0.25)
     (p.sine(220.0) * level + p.sine(440.0).gain(0.25) * level).gain(0.5)
@@ -134,51 +188,82 @@ test "names, processes and numbers say what they stand for" {
   plays_like(
     (
       #|// A comment, and /* another */
-      #|process partial(pitch, level = 1) { output level * sine(pitch); }
-      #|instrument it {
-      #|  let fall = decay(0.5s - 250ms);
-      #|  let never_heard = saw(note.pitch) * note.held;
+      #|sound partial(pitch, level = 1) { output level * sine(pitch); }
+      #|sound it(pitch) {
+      #|  let fall = decay(0.5 - 0.25);
+      #|  let never_heard = saw(pitch) * release(1);
       #|  output (sine(220) * fall + 0.25 * sine(-(-440)) * fall) / 2;
       #|}
     ),
     two,
   )
   // A named value is one part, also when it is used twice.
-  plays_like(it("noise() * decay(200ms)"), p => {
-    p.noise(seed=1) * p.decay(gate=p.gate(Gate), time=0.2)
-  })
   plays_like(
-    "process hiss() { output noise() * decay(200ms); } instrument it { let a = hiss(); output a + a; }",
+    "sound hiss() { output noise() * decay(0.2); } sound it() { let a = hiss(); output a + a; }",
     p => {
       let a = p.noise(seed=1) * p.decay(gate=p.gate(Gate), time=0.2)
       a + a
     },
   )
   plays_like(
-    "process at(level = -0.5) { output level * sine(220); } " +
-    it("(sine(note.pitch) - at()) * decay(200ms)"),
+    "sound at(level = -0.5) { output level * sine(220); } " +
+    it("(sine(pitch) - at()) * decay(0.2)"),
     p => {
       (p.sine(pitch(p)) + p.sine(220.0).gain(0.5)) *
       p.decay(gate=p.gate(Gate), time=0.2)
     },
   )
-  plays_like(it("(sine(note.pitch) - sine(330)) * decay(200ms)"), p => {
-    (p.sine(pitch(p)) + p.sine(330.0).gain(-1.0)) *
-    p.decay(gate=p.gate(Gate), time=0.2)
-  })
-  // The name of a param is not one of the instrument, and a process may take
-  // the name of a ready part below its line.
+  // An input of one sound is not known in another, and a sound may take the
+  // name of a ready part below its line.
   plays_like(
     (
-      #|process both(a, b) { let c = a + b; output c; }
-      #|process sine(pitch) { output both(sine(pitch), b: 0.5 * sine(2 * pitch)); }
-      #|instrument it { let c = 110hz; output sine(c) * decay(200ms); }
+      #|sound both(a, b) { let c = a + b; output c; }
+      #|sound sine(pitch) { output both(sine(pitch), 0.5 * sine(2 * pitch)); }
+      #|sound it() { let c = 110; output sine(c) * decay(0.2); }
     ),
     p => {
       (p.sine(110.0) + p.sine(220.0).gain(0.5)) *
       p.decay(gate=p.gate(Gate), time=0.2)
     },
   )
+  // What stands before the dot is `signal`, wherever it is among the inputs.
+  plays_like(
+    (
+      #|sound dark(amount, signal, q = 0.707) { output amount * signal.lpf(400, q); }
+      #|sound it(pitch) { output -saw(pitch).dark(0.5) * decay(0.2); }
+    ),
+    p => {
+      p
+      .saw(pitch(p))
+      .filter(mode=LowPass, cutoff_hz=400.0, q=0.707)
+      .gain(0.5)
+      .gain(-1.0) *
+      p.decay(gate=p.gate(Gate), time=0.2)
+    },
+  )
+}
+
+///|
+test "a sound can be played and be a part of another" {
+  let text =
+    #|sound bell(pitch = 440, level = decay(0.3)) { output sine(pitch) * level; }
+    #|sound dark(signal) { output signal.lpf(300); }
+    #|sound it(pitch) { output bell(pitch) + bell(2 * pitch, decay(0.1)).dark(); }
+  plays_like(text, p => {
+    p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.3) +
+    (p.sine(pitch(p).gain(2.0)) * p.decay(gate=p.gate(Gate), time=0.1)).filter(
+      mode=LowPass,
+      cutoff_hz=300.0,
+      q=0.707,
+    )
+  })
+  let { sounds, .. } = @instrument.read(text, @sounds.standard())
+  let catalog = sounds.catalog()
+  let bell = catalog.find("bell").unwrap()
+  assert_true((bell.root.midi() - 69.0).abs() < 1.0e-9)
+  assert_eq(catalog.find("it").unwrap().root.midi(), 60.0)
+  // No note gives it what it works on.
+  assert_true(catalog.find("dark") is None)
 }
 
 ///|
@@ -197,120 +282,128 @@ fn mistake(text : String) -> String {
 ///|
 test "a mistake is reported at the word that makes it" {
   let written = [
-    it("sine(note.pitch)"),
-    it("1 - decay(1s)"),
-    it("lowpass(noise(), 100hz) + decay(1s)"),
-    it("lowpass(noise(), 100 * decay(1s))"),
-    it("noise() * decay(1s) * level"),
-    it("chorus(1) * decay(1s)"),
-    it("sine() * decay(1s)"),
-    it("sine(1, 2, 3) * decay(1s)"),
-    it("sine(pitch: 1, 2) * decay(1s)"),
-    it("sine(1, pitch: 2) * decay(1s)"),
-    it("sine(tone: 1) * decay(1s)"),
-    it("decay(note.pitch)"),
-    it("decay(-1s)"),
-    it("adsr(2h, 0, 0, 0)"),
-    it("adsr(3601, 0, 0, 0)"),
-    it("adsr(3600, -1, 0, 0)"),
-    it("adsr(0, 0, 60ms * 100, 0)"),
-    it("adsr(0, 0, 0, 3601)"),
-    it("lowpass(noise(), 100, q: 0) * decay(1s)"),
-    it("lowpass(noise(), 100, q: 1001) * decay(1s)"),
-    it("decay(1s) / 0"),
-    it("/* decay(1s)"),
-    "process p() { output 1; } " + it("p * decay(1s)"),
-    it("note.pitch(2)").replace(old="note.pitch", new="level"),
-    it("decay(1s) / decay(2s)"),
-    it("decay(100msec)"),
-    it("decay(1s) * note.gain"),
-    it("decay(1s"),
-    it("decay(1s) * ;"),
-    it("decay(1s) * output"),
-    it("decay(1s) * あ"),
-    "instrument it { let a = 1; let a = 2; output 0; }",
-    "instrument it { let a = b; let b = 2; output 0; }",
-    "instrument it { let a = 1; }",
-    "instrument it { state a = 1; output 0; }",
-    "instrument it { output 0; output 0; }",
-    "instrument it { output 0;",
-    "instrument let { output 0; }",
-    "process note() { output 0; }",
-    "instrument instrument { output 0; }",
-    Array::makei(34, i => "instrument i\{i} { output 0; }").join("\r\n"),
-    it("0") + " process p() { output 0; } s(\"it\")",
-    it("0") + " process p() { output note.pitch; } ",
-    "instrument it { output 0; } instrument it { output 0; }",
-    "process p(a) { output a; } process p(b) { output b; }",
-    "process p(a = b) { output a; }",
-    "process p(a, b, a) { output a; }",
-    "process p() { output note.pitch; } " + it("p()"),
-    "process p(time = -1) { output decay(time); } " + it("p() * 1"),
-    "process p(time) { output decay(time); } " + it("p(2 * note.pitch)"),
-    "process p(a) { let b = a; output 1 / b; } " + it("p(1 - 1)"),
-    it("decay(1s) * \{"9".repeat(39)}"),
-    it("\{"9".repeat(20)} * \{"9".repeat(20)} * decay(1s)"),
-    it("decay(1s) / 0.\{"0".repeat(39)}1"),
-    it("decay(1s) * (\{"9".repeat(38)} + \{"9".repeat(38)} * 4)"),
-    it("decay(1s) * (3\{"0".repeat(38)} + 3\{"0".repeat(38)})"),
-    it("decay(1s) * (1 / 0.\{"0".repeat(39)}1)"),
-    it("decay(1s)").replace(old="}", new="// the end"),
-    "process p() { output p(); } " + it("p()"),
-    "process p() { output q(); } process q() { output 0; } " + it("p()"),
+    it("noise() * decay(1) * level"),
+    it("chorus(1) * decay(1)"),
+    it("sine() * decay(1)"),
+    it("sine(1, 2, 3)"),
+    it("sine(1, bend: 2)"),
+    it("sine(110hz)"),
+    it("decay(20ms)"),
+    it("lpf(2000, saw(pitch))"),
+    it("saw(pitch).lpf()"),
+    it("saw(pitch).lpf(1, 2, 3)"),
+    it("pitch.saw()"),
+    it("saw(pitch).chorus(1)"),
+    it("saw(pitch).2"),
+    it("saw(pitch).lpf * 2"),
+    it("decay(pitch)"),
+    it("decay()"),
+    it("decay * 2"),
+    it("decay(1, 2)"),
+    it("decay(1).attack(0).decay(2)"),
+    it("decay(-1)"),
+    it("attack(3601)"),
+    it("sustain(6).release(1)"),
+    it("release(3601)"),
+    it("hold(-1)"),
+    it("noise().lpf(100, 0)"),
+    it("noise().lpf(100, 1001)"),
+    it("noise().lpf(100, decay(1))"),
+    it("decay(1) / 0"),
+    it("/* decay(1)"),
+    "sound p() { output 1; } " + it("p * decay(1)"),
+    it("decay(1) / decay(2)"),
+    it("decay(1"),
+    it("decay(1) * ;"),
+    it("decay(1) * output"),
+    it("decay(1) * あ"),
+    "sound it { output 0; }",
+    "sound it() { let a = 1; let a = 2; output 0; }",
+    "sound it() { let a = b; let b = 2; output 0; }",
+    "sound it() { let a = 1; }",
+    "sound it() { state a = 1; output 0; }",
+    "sound it() { output 0; output 0; }",
+    "sound it() { output 0;",
+    "sound let() { output 0; }",
+    "sound sound() { output 0; }",
+    "sound it(attack) { output 0; }",
+    Array::makei(34, i => "sound i\{i}() { output 0; }").join("\r\n"),
+    "sound it() { output 0; } sound it() { output 0; }",
+    "sound p(a = b) { output a; }",
+    "sound p(a, b, a) { output a; }",
+    "sound p(a) { let a = 1; output a; }",
+    "sound it(pitch = 0) { output sine(pitch); }",
+    "sound it(pitch = decay(1)) { output sine(pitch); }",
+    "sound p(time = -1) { output decay(time); } " + it("p() * 1"),
+    "sound p(time) { output decay(time); } " + it("p(2 * pitch)"),
+    "sound p(a) { let b = a; output 1 / b; } " + it("p(1 - 1)"),
+    it("decay(1) * \{"9".repeat(39)}"),
+    it("\{"9".repeat(20)} * \{"9".repeat(20)} * decay(1)"),
+    it("decay(1) / 0.\{"0".repeat(39)}1"),
+    it("decay(1) * (\{"9".repeat(38)} + \{"9".repeat(38)} * 4)"),
+    it("decay(1) * (3\{"0".repeat(38)} + 3\{"0".repeat(38)})"),
+    it("decay(1) * (1 / 0.\{"0".repeat(39)}1)"),
+    it("decay(1)").replace(old="}", new="// the end"),
+    "sound p() { output p(); } " + it("p()"),
+    "sound p() { output q(); } sound q() { output 0; } " + it("p()"),
   ]
   inspect(
     written.map(mistake).join("\n"),
     content=(
-      #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | sine(note.pi
-      #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | 1 - decay(1s
-      #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | lowpass(nois
-      #|this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held' | lowpass(nois
       #|there is no value 'level' above this line | level; }
-      #|there is no process or part 'chorus' above this line | chorus(1) * 
+      #|there is no sound 'chorus' above this line | chorus(1) * 
       #|'sine' needs 'pitch' | sine() * dec
-      #|'sine' takes no more than 2 values | 3) * decay(1
-      #|a value without a name comes before the named ones | 2) * decay(1
-      #|'pitch' is given twice | pitch: 2) * 
-      #|'sine' has no 'tone' | tone: 1) * d
-      #|'time' has to be a number that stays the same | note.pitch);
-      #|'time' has to be from 0 to 3600 seconds, not -1 | -1s); }
-      #|unknown unit 'h'; use 'hz', 's' or 'ms' | h, 0, 0, 0);
-      #|'attack' has to be from 0 to 3600 seconds, not 3601 | 3601, 0, 0, 
-      #|'decay' has to be from 0 to 3600 seconds, not -1 | -1, 0, 0); }
-      #|'sustain' has to be from 0 to 1, not 6 | 60ms * 100, 
+      #|'sine' takes no more than 2 values | 3); }
+      #|values have no names here; write them in the order of the inputs | bend: 2); }
+      #|write '110hz' as a plain number; a time is in seconds and a pitch in hertz | 110hz); }
+      #|write '20ms' as a plain number; a time is in seconds and a pitch in hertz | 20ms); }
+      #|'lpf' works on a sound, which is written before it: x.lpf(cutoff, q) | lpf(2000, sa
+      #|'lpf' needs 'cutoff' | lpf(); }
+      #|'lpf' takes no more than 2 values | 3); }
+      #|'saw' does not work on a sound: it has no 'signal' | saw(); }
+      #|there is no sound 'chorus' above this line | chorus(1); }
+      #|expected the name of a sound, found '2' | 2; }
+      #|expected '(', found '*' | * 2; }
+      #|'decay' has to be a number that stays the same | pitch); }
+      #|'decay' takes one number | decay(); }
+      #|expected '(', found '*' | * 2; }
+      #|'decay' takes one number | decay(1, 2);
+      #|'decay' is given twice | decay(2); }
+      #|'decay' has to be from 0 to 3600 seconds, not -1 | -1); }
+      #|'attack' has to be from 0 to 3600 seconds, not 3601 | 3601); }
+      #|'sustain' has to be from 0 to 1, not 6 | 6).release(1
       #|'release' has to be from 0 to 3600 seconds, not 3601 | 3601); }
-      #|'q' has to be from 0.0001 to 1000, not 0 | 0) * decay(1
-      #|'q' has to be from 0.0001 to 1000, not 1001 | 1001) * deca
+      #|'hold' has to be from 0 to 3600 seconds, not -1 | -1); }
+      #|'q' has to be from 0.0001 to 1000, not 0 | 0); }
+      #|'q' has to be from 0.0001 to 1000, not 1001 | 1001); }
+      #|'q' has to be a number that stays the same | decay(1)); }
       #|nothing can be divided by 0 | 0; }
-      #|expected a value, found a comment that does not end | /* decay(1s)
-      #|there is no value 'p' above this line | p * decay(1s
-      #|there is no process or part 'level' above this line | level(2); }
-      #|nothing can be divided by a value that moves | decay(2s); }
-      #|unknown unit 'msec'; use 'hz', 's' or 'ms' | msec); }
-      #|a note has 'pitch' and 'held', found 'gain' | gain; }
+      #|expected a value, found a comment that does not end | /* decay(1);
+      #|there is no value 'p' above this line | p * decay(1)
+      #|nothing can be divided by a value that moves | decay(2); }
       #|expected ')', found ';' | ; }
       #|expected a value, found ';' | ;; }
       #|expected a value, found 'output' | output; }
       #|expected a value, found 'あ' | あ; }
+      #|expected '(', found '{' | { output 0; 
       #|'a' is already defined | a = 2; outpu
       #|there is no value 'b' above this line | b; let b = 2
       #|expected 'let' or 'output', found '}' | }
       #|expected 'let' or 'output', found 'state' | state a = 1;
       #|expected '}', found 'output' | output 0; }
       #|expected '}', found the end of the text | 
-      #|'let' is a word of the notation; choose another name | let { output
-      #|'note' is a word of the notation; choose another name | note() { out
-      #|'instrument' is a word of the notation; choose another name | instrument {
-      #|cannot register more than 61 entries in one catalog | i33 { output
-      #|expected an instrument below the process, found 's' | s("it")
-      #|a process cannot read a note; give it a param | note.pitch; 
-      #|'it' is already defined | it { output 
-      #|'p' is already defined | p(b) { outpu
-      #|expected a number, found 'b' | b) { output 
+      #|'let' is a word of the notation; choose another name | let() { outp
+      #|'sound' is a word of the notation; choose another name | sound() { ou
+      #|'attack' is a word of the notation; choose another name | attack) { ou
+      #|cannot register more than 61 entries in one catalog | i33() { outp
+      #|'it' is already defined | it() { outpu
+      #|expected a number or a shape, found 'b' | b) { output 
       #|'a' is already defined | a) { output 
-      #|a process cannot read a note; give it a param | note.pitch; 
-      #|'time' has to be from 0 to 3600 seconds, not -1 | p() * 1; }
-      #|'time' has to be a number that stays the same | 2 * note.pit
+      #|'a' is already defined | a = 1; outpu
+      #|a pitch by itself is a number of hertz above 0 | 0) { output 
+      #|a pitch by itself is a number of hertz above 0 | decay(1)) { 
+      #|'decay' has to be from 0 to 3600 seconds, not -1 | -1) { output
+      #|'decay' has to be a number that stays the same | 2 * pitch); 
       #|nothing can be divided by 0 | 1 - 1); }
       #|this number is too large | 999999999999
       #|this number is too large | 999999999999
@@ -319,24 +412,24 @@ test "a mistake is reported at the word that makes it" {
       #|this number is too large | 300000000000
       #|this number is too large | 0.0000000000
       #|expected '}', found the end of the text | 
-      #|there is no process or part 'p' above this line | p(); } instr
-      #|there is no process or part 'q' above this line | q(); } proce
+      #|there is no sound 'p' above this line | p(); } sound
+      #|there is no sound 'q' above this line | q(); } sound
     ),
   )
 }
 
 ///|
-/// Processes that call the one above them `calls` times.
+/// Sounds that call the one above them `calls` times.
 fn tower(height : Int32, calls : Int32) -> String {
   let text = StringBuilder()
-  text.write_string("process p0() { output noise(); } ")
+  text.write_string("sound p0(x) { output noise(); } ")
   for i in 1..<height {
-    let call = "p\{i - 1}()"
+    let call = "p\{i - 1}(x)"
     text.write_string(
-      "process p\{i}() { output \{Array::make(calls, call).join("+")}; } ",
+      "sound p\{i}(x) { output \{Array::make(calls, call).join("+")}; } ",
     )
   }
-  text.write_string(it("p\{height - 1}() * decay(1s)"))
+  text.write_string(it("p\{height - 1}(0) * decay(1)"))
   text.to_string()
 }
 
@@ -347,28 +440,28 @@ test "a text that would take for ever or fill the stack is refused" {
     tower(200, 1),
     it("(".repeat(8000)),
     it("-".repeat(8000) + "1"),
-    "instrument it { " +
+    "sound it() { " +
     Array::makei(100000, i => "let a\{i} = 0; ").join("") +
     "output 0; }",
     // Together too much, though each of them is not.
-    tower(11, 2) + it("p10()*decay(1)").replace(old="it", new="other"),
+    tower(11, 2) + it("p10(0)*decay(1)").replace(old="it", new="other"),
   ]
   inspect(
     texts.map(mistake).join("\n"),
     content=(
-      #|the instruments have more than 4096 calculations with every process written out | noise(); } p
-      #|this is nested deeper than 128 with every process written out | p72(); } pro
+      #|the sounds have more than 4096 calculations with every call written out | p5(x); } sou
+      #|this is nested deeper than 128 with every call written out | x); } sound 
       #|this is nested deeper than 128 | ((((((((((((
       #|this is nested deeper than 128 | ------------
-      #|the instruments have more than 4096 calculations with every process written out | 0; let a4097
-      #|the instruments have more than 4096 calculations with every process written out | 1s); }instru
+      #|the sounds have more than 4096 calculations with every call written out | 0; let a4097
+      #|the sounds have more than 4096 calculations with every call written out | p1(x)+p1(x);
     ),
   )
   // Long is not deep, for the player either.
-  let long = "process a(x) { output x\{"+x".repeat(20)}; } " +
-    "process b(x) { output a(a(a(a(a(x))))); } " +
-    "process c(x) { output b(b(b(b(x)))); } " +
-    it("c(c(c(c(c(c(noise())))))) * decay(1s)")
+  let long = "sound a(x) { output x\{"+x".repeat(20)}; } " +
+    "sound b(x) { output a(a(a(a(a(x))))); } " +
+    "sound c(x) { output b(b(b(b(x)))); } " +
+    it("c(c(c(c(c(c(noise())))))) * decay(1)")
   let { sounds, .. } = @instrument.read(long, @sounds.standard())
   let context = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
@@ -378,8 +471,8 @@ test "a text that would take for ever or fill the stack is refused" {
 }
 
 ///|
-test "the score keeps its place, and a text without instruments is all score" {
-  let above = "process p() {\n output 1; } // é🎹\ninstrument it {\n  output p() * decay(1s);\n}"
+test "the score keeps its place, and a text without sounds is all score" {
+  let above = "sound p() {\n output 1; } // é🎹\nsound it() {\n  output p() * decay(1);\n}"
   let score = "\n// 音\nbpm(90); s(\"it bd\")"
   let document = @instrument.read(above + score, @sounds.standard())
   assert_eq(document.score.length(), (above + score).length())
@@ -390,8 +483,8 @@ test "the score keeps its place, and a text without instruments is all score" {
     (above + score).split("\n").count(),
   )
   assert_true(document.sounds.catalog().find("it") is Some(_))
-  let plain = @instrument.read("s(\"instrument\")", @sounds.standard())
-  assert_eq(plain.score, "s(\"instrument\")")
+  let plain = @instrument.read("sound (1)", @sounds.standard())
+  assert_eq(plain.score, "sound (1)")
   assert_true(plain.sounds.catalog().find("it") is None)
 }
 
@@ -413,9 +506,9 @@ fn power(samples : Array[Float]) -> Double {
 }
 
 ///|
-test "a score plays a written instrument and shapes it as any other sound" {
+test "a score plays a written sound and shapes it as any other sound" {
   let text = score => {
-    it("0.3 * saw(note.pitch) * decay(400ms)") + " bpm(120); \{score}"
+    it("0.3 * saw(pitch) * decay(0.4)") + " bpm(120); \{score}"
   }
   let plain = power(render(text("note(\"[c3,g3] eb3\").s(\"it\")")))
   assert_true(plain > 1.0)
@@ -436,17 +529,17 @@ test "a score plays a written instrument and shapes it as any other sound" {
 }
 
 ///|
-test "an instrument takes nothing from a score that does not play it" {
+test "a sound takes nothing from a score that does not play it" {
   let score = "bpm(120); s(\"bd sd\").room(0.3)"
-  assert_eq(render(it("noise() * decay(1s)") + score), render(score))
+  assert_eq(render(it("noise() * decay(1)") + score), render(score))
 }
 
 ///|
-test "an instrument comes before a built-in sound with its name" {
-  let own = "sine(note.pitch) * decay(50ms)"
+test "a sound comes before a built-in sound with its name" {
+  let own = "sine(pitch) * decay(0.05)"
   for name in ["bell", "tom", "bass", "bd", "piano_c4"] {
     let score = "bpm(120); s(\"\{name} sd\")"
-    let text = "instrument \{name} { output \{own}; }"
+    let text = "sound \{name}(pitch) { output \{own}; }"
     assert_eq(
       render(text + score),
       render(it(own) + score.replace(old=name, new="it")),
@@ -456,14 +549,14 @@ test "an instrument comes before a built-in sound with its name" {
 }
 
 ///|
-test "an instrument called bd turns the others down" {
+test "a sound called bd turns the others down" {
   let score = "bpm(120); s(\"bd\") + note(\"60\").s(\"organ\")"
-  let own = "instrument bd { output 0.001 * sine(50hz) * decay(200ms); }"
+  let own = "sound bd() { output 0.001 * sine(50) * decay(0.2); }"
   assert_true(render(own + score + ".duck(1)") != render(own + score))
 }
 
 ///|
-test "instruments can be read without a score" {
+test "sounds can be read without a score" {
   let read = text => @instrument.read_instruments(text).keys().collect()
   assert_eq(read(it("0") + it("0").replace(old="it", new="other") + "\n"), [
     "it", "other",
@@ -474,4 +567,620 @@ test "instruments can be read without a score" {
     _ => -1
   }
   assert_eq(at, it("0").length())
+}
+
+///|
+/// `it` with this envelope, or none.
+fn with_envelope(envelope : String) -> String {
+  "sound it(pitch, envelope = \{envelope}) { output 0.3 * saw(pitch) * envelope; } bpm(240); "
+}
+
+///|
+/// The parts of an envelope, by their places in `attack(…).hold(…)…`.
+let parts : ReadOnlyArray[String] = [
+  "attack", "hold", "decay", "sustain", "release",
+]
+
+///|
+/// The envelope with these parts, of which some are missing.
+fn envelope_of(values : ReadOnlyArray[String?]) -> String {
+  [
+    for i, value in values if value is Some(value) => "\{parts[i]}(\{value})"
+  ].join(".")
+}
+
+///|
+test "a score changes the parts that it writes, and the sound keeps the others" {
+  // Each part is missing, or has one of two values.
+  let values = [
+    ["0.02", "0.0625"],
+    ["0.05", "0.125"],
+    ["0.1", "0.04"],
+    ["0.5", "0.25"],
+    ["0.1", "0.3"],
+  ]
+  let mut state = 7
+  let next = n => {
+    state = (state * 1103515245 + 12345) & 0x7fffffff
+    (state >> 8) % n
+  }
+  let some = () => {
+    ReadOnlyArray::makei(5, i => {
+      if next(2) == 0 {
+        None
+      } else {
+        Some(values[i][next(2)])
+      }
+    })
+  }
+  let mut tried = 0
+  while tried < 60 {
+    let own = some()
+    let written = some()
+    guard own.any(part => part is Some(_)) &&
+      written.any(part => part is Some(_)) else {
+      continue
+    }
+    tried += 1
+    let both = ReadOnlyArray::makei(5, i => {
+      if written[i] is Some(_) {
+        written[i]
+      } else {
+        own[i]
+      }
+    })
+    for each in ["", ".gate(0.3)", ".gate(0)", ".every(2, rev())"] {
+      let phrase = "note(\"c3 [e3,g3] ~ c4*2\").s(\"it\")"
+      let methods = ".\{envelope_of(written)}"
+      let expected = render(with_envelope(envelope_of(both)) + phrase + each)
+      let play = score => render(with_envelope(envelope_of(own)) + score)
+      let msg = "\{envelope_of(own)} | \{methods}\{each}"
+      assert_eq(play(phrase + methods + each), expected, msg~)
+      // The order of the methods, and their place, make no difference.
+      let parts_in_front = "note(\"c3 [e3,g3] ~ c4*2\")\{methods}.s(\"it\")\{each}"
+      assert_eq(play(parts_in_front), expected, msg~)
+    }
+  }
+}
+
+///|
+test "each note can have a part of its own" {
+  let one = "decay(0.05).release(0.1)"
+  let play = (envelope, score) => render(with_envelope(envelope) + score)
+  assert_eq(
+    play(
+      one, "note(\"c3 e3\").s(\"it\").attack(\"0.002 0.05\").decay(\"0.1 0.3\")",
+    ),
+    render(
+      with_envelope("attack(0.002).decay(0.1).release(0.1)") +
+      "note(\"c3 ~\").s(\"it\") + note(\"~ e3\").s(\"it\").attack(0.05).decay(0.3)",
+    ),
+  )
+  // A gap leaves what the sound has.
+  assert_eq(
+    play(one, "note(\"c3 e3\").s(\"it\").decay(\"~ 0.3\")"),
+    play(one, "note(\"c3 ~\").s(\"it\") + note(\"~ e3\").s(\"it\").decay(0.3)"),
+  )
+  assert_eq(
+    play(one, "note(\"c3*4\").s(\"it\").decay(\"0.3(0,8)\")"),
+    play(one, "note(\"c3*4\").s(\"it\")"),
+  )
+  assert_eq(
+    play(one, "note(\"c3*4\").s(\"it\").every(1, decay(0.3))"),
+    play(one, "note(\"c3*4\").s(\"it\").decay(0.3)"),
+  )
+}
+
+///|
+test "a fall goes on to 0 unless the sound or the score says where it ends" {
+  // The last tenth of a note that lasts for a second.
+  let ends_at = (sound, more) => {
+    let heard = render("bpm(240); note(\"c4\").s(\"\{sound}\")\{more}")
+    power(heard[heard.length() * 8 / 10:heard.length() * 9 / 10].to_owned())
+  }
+  for sound in ["organ", "strings", "sub", "acid"] {
+    assert_true(ends_at(sound, "") > 1.0e-3, msg=sound)
+    assert_true(ends_at(sound, ".decay(0.1)") < 1.0e-8, msg=sound)
+    for more in [".decay(0.1).sustain(0.5)", ".sustain(0.5).decay(0.1)"] {
+      assert_true(ends_at(sound, more) > 1.0e-4, msg="\{sound}\{more}")
+    }
+  }
+  // These have a sustain of their own.
+  for sound in ["brass", "lead", "bass", "pad"] {
+    assert_true(ends_at(sound, ".decay(0.1)") > 1.0e-4, msg=sound)
+    assert_true(ends_at(sound, ".decay(0.1).sustain(0)") < 1.0e-8, msg=sound)
+  }
+}
+
+///|
+test "an input of a sound is a method of the score" {
+  let text = more => {
+    "sound it(pitch, open = 900, fall = 0.3, width = 0.5) { " +
+    "output 0.3 * (saw(pitch) + width * saw(2 * pitch)).lpf(open) * decay(fall); } " +
+    "bpm(240); note(\"c3 e3\").s(\"it\")\{more}"
+  }
+  let fixed = (open, fall) => {
+    render(
+      text("")
+      .replace(old="open = 900", new="open = \{open}")
+      .replace(old="fall = 0.3", new="fall = \{fall}"),
+    )
+  }
+  let plain = render(text(""))
+  assert_eq(render(text(".open(400)")), fixed("400", "0.3"))
+  assert_eq(render(text(".fall(0.05)")), fixed("900", "0.05"))
+  assert_true(fixed("400", "0.3") != plain && fixed("900", "0.05") != plain)
+  assert_eq(render(text(".param(\"open\", 400)")), fixed("400", "0.3"))
+  // The later one of two holds.
+  assert_eq(render(text(".open(100).open(400)")), fixed("400", "0.3"))
+  // By a pattern, a signal, and in what is done now and then.
+  assert_eq(
+    render(text(".open(\"400 900\")")),
+    render(
+      text("").replace(old="note(\"c3 e3\").s(\"it\")", new="") +
+      "note(\"c3 ~\").s(\"it\").open(400) + note(\"~ e3\").s(\"it\")",
+    ),
+  )
+  assert_true(render(text(".open(saw.range(100, 4000))")) != plain)
+  assert_eq(render(text(".every(1, open(400))")), fixed("400", "0.3"))
+  assert_eq(
+    render(text(".every(64, rev().open(400)).open(900)")).length(),
+    plain.length(),
+  )
+}
+
+///|
+test "a score that plays a part of other sounds hears why it cannot" {
+  let texts = [
+    "sound deep(pitch, open) { output saw(pitch).lpf(open); } s(\"deep\")", "sound soft(signal) { output signal.lpf(900); } s(\"soft\")",
+    // It does not fall back to the built-in one.
+     "sound bell(pitch, open) { output saw(pitch).lpf(open); } s(\"bell\")",
+  ]
+  inspect(
+    texts.map(refusal).join("\n"),
+    content=(
+      #|position 60: a note cannot play 'deep': its input 'open' has no value of its own, as in open = 1
+      #|position 50: a note cannot play 'soft': it works on another sound, inside a sound, as in saw(pitch).soft()
+      #|position 60: a note cannot play 'bell': its input 'open' has no value of its own, as in open = 1
+    ),
+  )
+}
+
+///|
+test "what an input is by itself can use the inputs before it" {
+  let play = text => render(text + " bpm(240); note(\"c3\").s(\"it\")")
+  let expected = play("sound it(pitch) { output sine(pitch) * decay(0.2); }")
+  for
+    text in [
+      "sound it(pitch, t = 0.2, env = decay(t)) { output sine(pitch) * env; }", "sound hit(x, t = 0.2, env = decay(t)) { output sine(x) * env; } sound it(pitch, x = 5) { output hit(pitch); }",
+    ] {
+    assert_eq(play(text), expected, msg=text)
+  }
+  inspect(
+    [
+      "sound it(pitch, t = 0.2, envelope = decay(t)) { output sine(pitch) * envelope; }",
+      "sound it(pitch, env = decay(env)) { output sine(pitch) * env; }", "sound it(pitch, env = decay(t), t = 1) { output sine(pitch) * env; }",
+      "sound it(pitch, s = 1) { output sine(pitch); }",
+    ]
+    .map(mistake)
+    .join("\n"),
+    content=(
+      #|'envelope' is made of numbers, as the score can change them; to use an input, write the shape in the output | t)) { output
+      #|there is no value 'env' above this line | env)) { outp
+      #|there is no value 't' above this line | t), t = 1) {
+      #|'s' chooses the sound of a note in a score; choose another name | s = 1) { out
+    ),
+  )
+}
+
+///|
+test "methods in the brackets of methods do not overflow the stack" {
+  let deep = "sound f(signal, x) { output signal * x; } sound it() { output " +
+    "1.f(".repeat(1500) +
+    "1" +
+    ")".repeat(1500) +
+    "; }"
+  assert_true(mistake(deep).contains("nested deeper than 128"))
+  assert_eq(
+    mistake(deep.replace_all(old="1.f(", new="1 .f(")).is_empty(),
+    false,
+  )
+}
+
+///|
+test "a sound whose numbers only seem to cancel out still stops" {
+  for rest in ["16777217 - 16777216 - 1", "8000.1 + 0.2 - 8000.3", "1 - 1"] {
+    let heard = render(
+      "sound it() { output sine(440) * (decay(0.01) + \{rest}); } bpm(240); s(\"it ~ ~ ~\")",
+    )
+    // Its step is a quarter of a second, and the cycle a second.
+    let quiet = heard[heard.length() / 2:].to_owned()
+    assert_true(quiet.all(y => y.abs() < 1.0e-6), msg=rest)
+  }
+}
+
+///|
+test "numbers are written as in Mini" {
+  let play = numbers => {
+    render("sound it(pitch) { output \{numbers}; } note(\"c3\").s(\"it\")")
+  }
+  let expected = play("0.3 * sine(pitch) * decay(0.25)")
+  for
+    written in [
+      ".3 * sine(pitch) * decay(.25)", "1. * sine(pitch).gain(.3) * decay(0.25)",
+      "0.3 * (1.gain(1.) * sine(pitch)) * decay(0.25)", "0.3 * (1./* c */gain(1.) * sine(pitch)) * decay(0.25)",
+    ] {
+    assert_eq(play(written), expected, msg=written)
+  }
+}
+
+///|
+test "a note keeps the envelope that it starts with" {
+  // The second value comes over a rest, while the first note still sounds.
+  for
+    each in [
+      ("decay", "1", "0.02"),
+      ("release", "0.5", "0.01"),
+      ("attack", "0.2", "0"),
+      ("sustain", "0.2", "1"),
+      ("sustain", "0", "1"),
+      ("hold", "0.3", "0.01"),
+    ] {
+    let (part, first, second) = each
+    let score = value => {
+      with_envelope("release(0.1)").replace(old="240", new="480") +
+      "note(\"c3 ~\").s(\"it\").\{part}(\{value})"
+    }
+    assert_eq(
+      render(score("\"\{first} \{second}\"")),
+      render(score(first)),
+      msg=part,
+    )
+  }
+}
+
+///|
+test "a note without a length lasts as long as its hold" {
+  let play = (envelope, more) => {
+    render(with_envelope(envelope) + "note(\"c3 ~\").s(\"it\")\{more}")
+  }
+  let is_silent = samples => power(samples) == 0.0
+  for
+    shape in [
+      "decay(0.4)", "release(0.2)", "sustain(0.5)", "attack(0.1).decay(0.1).sustain(0.5).release(0.1)",
+    ] {
+    assert_true(is_silent(play(shape, ".gate(0)")), msg=shape)
+    // Written on the score or in the sound, a hold is one hold.
+    let held = play("hold(0.05).\{shape}", ".gate(0)")
+    assert_false(is_silent(held), msg=shape)
+    assert_eq(play(shape, ".hold(0.05).gate(0)"), held, msg=shape)
+    assert_eq(play(shape, ".gate(0).hold(0.05)"), held, msg=shape)
+  }
+  // Without a fall, the length of the step makes no difference.
+  for sound in ["organ", "epiano", "strings", "sub"] {
+    let score = "bpm(240); note(\"c3 ~\").s(\"\{sound}\").attack(0.01).release(0.1).hold(0.05)"
+    assert_eq(render(score + ".gate(0)"), render(score), msg=sound)
+  }
+}
+
+///|
+test "without a fall, a note rises to its sustain" {
+  let play = more => {
+    render("bpm(240); note(\"c3 ~\").s(\"organ\").attack(0.1)\{more}")
+  }
+  let half = play(".sustain(0.5)")
+  let whole = play("")
+  for i, y in half {
+    assert_true((y + y - whole[i]).abs() < 1.0e-4)
+  }
+}
+
+///|
+test "a method of a chord stays what it is, also when a sound has an input of its name" {
+  for
+    each in [
+      ("range", "\"C3 C5\""),
+      ("spacing", "\"drop2\""),
+      ("top", "\"C\""),
+      ("bass", "\"root\""),
+      ("voiceLead", ""),
+    ] {
+    let (name, value) = each
+    let own = "sound it(pitch, \{name} = 0.1) { output \{name} * sine(pitch) * decay(0.2); } bpm(240); "
+    let score = "chord(\"C F\").\{name}(\{value}).s(\"organ\")"
+    assert_eq(render(own + score), render("bpm(240); " + score), msg=name)
+    assert_eq(
+      render(own + "s(\"it\").\{name}(0.3)"),
+      render(own + "s(\"it\").param(\"\{name}\", 0.3)"),
+      msg=name,
+    )
+  }
+}
+
+///|
+test "a name that says two things on one pattern is refused" {
+  let own = "sound it(pitch, gain = 1, open = 1) { output gain * open * sine(pitch); } "
+  let start = own.length()
+  inspect(
+    [
+      "s(\"it organ\").gain(0)", "stack(s(\"bd\"), s(\"it\")).every(2, gain(0))",
+      "s(\"it organ\").open(0)", "s(\"it\").gain(0) + s(\"organ\").gain(0)",
+    ]
+    .map(score => refusal(own + score))
+    .join("\n") +
+    "\n\{start}",
+    content=(
+      #|position 88: 'gain' is an input of 'it' and a method of Mini for 'organ'; write it on each of them before you put them together
+      #|position 107: 'gain' is an input of 'it' and a method of Mini for 'bd'; write it on each of them before you put them together
+      #|accepted
+      #|accepted
+      #|74
+    ),
+  )
+}
+
+///|
+test "a method of Mini stays what it is on the other sounds" {
+  let own = "sound it(pitch, room = 0, slow = 1) { output (0.1 + room) * sine(pitch) * decay(0.2 * 1) + 0 * slow; } bpm(240); "
+  for
+    each in [
+      "s(\"organ\").room(0.4)", "s(\"organ bd\").slow(2)", "s(\"organ*4\").every(2, room(\"0 0.5\"))",
+      "s(\"organ\").room(sine) + s(\"bd\").gain(tri)",
+    ] {
+    assert_eq(render(own + each), render("bpm(240); " + each), msg=each)
+  }
+  assert_eq(
+    render(own + "s(\"it\").room(0.3) + s(\"organ\").room(0.3)"),
+    render(own + "s(\"it\").param(\"room\", 0.3) + s(\"organ\").room(0.3)"),
+  )
+}
+
+///|
+test "a part of an envelope that a sound cannot take is refused" {
+  let sounds = "sound it(pitch, envelope = release(0.1)) { output sine(pitch) * envelope; } " +
+    "sound flat(pitch, envelope = 0.5) { output sine(pitch) * envelope; } " +
+    "sound hit(pitch) { output sine(pitch) * decay(0.2); } "
+  // Without a shape, it is an input as any other.
+  assert_eq(refusal(sounds + "s(\"flat\").envelope(\"0.2 1\")"), "accepted")
+  // Where one of the sounds takes it, the others stay as they are.
+  assert_eq(refusal(sounds + "s(\"it hit\").decay(0.1)"), "accepted")
+  let refused = [
+    "s(\"flat\").decay(0.1)", "s(\"hit\").release(0.1)", "s(\"hit marimba\").attack(0.1)",
+    "s(\"bell\").sustain(0.1)", "s(\"it\").envelope(0.5)", "s(\"it\").decay(-1)",
+    "s(\"it\").sustain(2)", "s(\"it\").sustain(\"0.5 1.5\")", "s(\"it\").attack(3601)",
+    "s(\"it\").hold(\"0.1 3601\")", "s(\"it\").decay(3601)", "s(\"it bd\").release(sine.range(0, 3601))",
+    "let short = decay(0.1); s(\"it\")",
+  ]
+  let start = sounds.length()
+  let lines = refused.map(score => {
+    refusal(sounds + score).replace(old="position ", new="")
+  })
+  inspect(
+    lines.join("\n") + "\n\{start}",
+    content=(
+      #|209: .decay(...) changes nothing here: a score cannot change the envelope of 'flat'
+      #|208: .release(...) changes nothing here: a score cannot change the envelope of 'hit'
+      #|216: .attack(...) changes nothing here: a score cannot change the envelope of 'hit' or 'marimba'
+      #|209: .sustain(...) changes nothing here: a score cannot change the envelope of 'bell'
+      #|207: no control named 'envelope' on 'it'
+      #|207: decay() expects seconds between 0 and 3600
+      #|207: sustain() expects a level between 0 and 1
+      #|207: sustain() expects a level between 0 and 1
+      #|207: attack() expects seconds between 0 and 3600
+      #|207: hold() expects seconds between 0 and 3600
+      #|207: decay() expects seconds between 0 and 3600
+      #|210: release() expects seconds between 0 and 3600
+      #|211: 'decay' is a method; write it after a pattern, as in s("bd").decay(...)
+      #|199
+    ),
+  )
+}
+
+///|
+test "a name of the text comes before a method of Mini, and only there" {
+  let sound = "sound it(pitch, room = 0) { output (0.1 + room) * sine(pitch) * decay(0.2); } "
+  let score = "bpm(240); s(\"it\").room(0.4)"
+  assert_eq(
+    render(sound + score),
+    render(
+      sound.replace(old="room = 0", new="room = 0.4") + "bpm(240); s(\"it\")",
+    ),
+  )
+  assert_true(
+    render(
+      "sound it(pitch) { output 0.1 * sine(pitch) * decay(0.2); } " + score,
+    ) !=
+    render(
+      "sound it(pitch) { output 0.1 * sine(pitch) * decay(0.2); } bpm(240); s(\"it\")",
+    ),
+  )
+}
+
+///|
+/// Why the score of `text` is refused.
+fn refusal(text : String) -> String {
+  try render(text) catch {
+    error => "\{error}"
+  } noraise {
+    _ => "accepted"
+  }
+}
+
+///|
+test "what an input cannot be is refused" {
+  let sound = "sound it(pitch, fall = 0.3, soft = 1, never = 1) { let a = never; output soft * noise().lpf(900, soft) * decay(fall); } "
+  let scores = [
+    "s(\"it\").fall(-1)", "s(\"it\").fall(\"0.1 4000\")", "s(\"it\").soft(0)", "s(\"it\").fal(1)",
+    "s(\"bd\").fall(1)", "s(\"it\").never(1)", "s(\"it\").fall(0.1, 2)",
+  ]
+  inspect(
+    scores.map(score => refusal(sound + score)).join("\n"),
+    content=(
+      #|position 128: control 'fall' on instrument 'it' expects a value between 0 and 3600, got -1
+      #|position 138: control 'fall' on instrument 'it' expects a value between 0 and 3600, got 4000
+      #|position 128: control 'soft' on instrument 'it' expects a value between 0.0001 and 1000, got 0
+      #|position 128: unknown method 'fal'
+      #|position 128: no control named 'fall' on 'bd'
+      #|position 128: unknown method 'never'
+      #|position 136: expected ')', got ','
+    ),
+  )
+  inspect(
+    [
+      "sound it(fall = -1) { output decay(fall); }", "sound it(fall = 1) { output decay(2 * fall); }",
+      "sound it(width = 2) { output decay(1) / width; }",
+    ]
+    .map(mistake)
+    .join("\n"),
+    content=(
+      #|'decay' has to be from 0 to 3600 seconds, not -1 | -1) { output
+      #|'decay' has to be a number that stays the same | 2 * fall); }
+      #|nothing can be divided by a value that moves | 2) { output 
+    ),
+  )
+}
+
+///|
+test "a note of any sound keeps the parts of its envelope that it starts with" {
+  for sound in ["bass", "pad", "triangle", "ping", "organ", "brass"] {
+    // The value changes in the middle of the note and in the middle of its release.
+    let play = methods => {
+      render("bpm(480); note(\"c3 ~\").slow(2).s(\"\{sound}\")\{methods}")
+    }
+    for
+      (moving, first) in [
+        (".attack(\"0.6 0.01\")", ".attack(0.6)"),
+        (".decay(\"0.9 0.01\")", ".decay(0.9)"),
+        (".sustain(\"0.9 0.1\")", ".sustain(0.9)"),
+        (".release(\"0.5 0.01\")", ".release(0.5)"),
+        (".decay(0.5).sustain(\"~ 0.8\")", ".decay(0.5)"),
+        (".hold(\"0.4 0.1\")", ".hold(0.4)"),
+        (".sustain(isaw.range(0.2, 0.9))", ".sustain(0.9)"),
+      ] {
+      assert_eq(play(moving), play(first), msg="\{sound}\{moving}")
+    }
+  }
+}
+
+///|
+test "a hold takes the place of a decay and a sustain that change, too" {
+  for sound in ["bass", "bd", "ping"] {
+    let play = methods => {
+      render("bpm(240); note(\"c3 ~\").s(\"\{sound}\").hold(0.2)\{methods}")
+    }
+    for
+      each in [
+        ".sustain(\"0.1 0.1\")", ".sustain(\"0.1 0.2\")", ".sustain(sine)", ".decay(\"0.05 0.1\").sustain(\"0 0.5\")",
+      ] {
+      assert_eq(play(each), play(""), msg="\{sound}\{each}")
+    }
+  }
+}
+
+///|
+test "a hold of 0 is a hold, also under a gate of 0" {
+  let play = score => render("bpm(240); note(\"c4\").s(\"organ\")" + score)
+  let struck = play(".attack(0).hold(0).release(0.2)")
+  assert_true(struck != play(".gain(0)"))
+  assert_eq(play(".attack(0).hold(0).release(0.2).gate(0)"), struck)
+  assert_eq(play(".attack(0).release(0.2).gate(0)"), play(".gain(0)"))
+}
+
+///|
+test "a part of an envelope is judged by the sounds that play it in the end" {
+  // The same whether the sound is chosen before it or after it.
+  let marimba = "changes nothing here: a score cannot change the envelope of 'marimba'"
+  for part in ["attack", "hold", "decay", "sustain", "release"] {
+    let written = ".\{part}(0.1)"
+    for
+      score in [
+        "note(\"c4\")\{written}.s(\"marimba\")",
+        "s(\"organ\")\{written}.s(\"marimba\")",
+        "silence()\{written}.s(\"marimba\")",
+        "note(\"c4\").every(2, \{part}(0.1)).s(\"marimba*2 marimba\")",
+        "let a = note(\"c4\")\{written}; a.fast(2).s(\"marimba\")",
+        "note(\"c4\")\{written}.s(\"marimba\") + s(\"organ\")",
+        "song(section(\"a\", 1, note(\"c4\")\{written}.s(\"marimba\")), part(\"1\", \"a\"))",
+      ] {
+      let place = score.find("\{part}(").unwrap()
+      assert_eq(
+        refusal(score),
+        "position \{place}: .\{part}(...) \{marimba}",
+        msg=score,
+      )
+    }
+    for
+      score in [
+        "s(\"marimba\")\{written}.s(\"organ\")",
+        "note(\"c4*2\")\{written}.s(\"marimba organ\")",
+        "s(\"organ*2\")\{written}.s(\"marimba ~\")",
+        "s(\"marimba*2\")\{written}.s(\"organ ~\")",
+        "s(\"organ\")\{written}.s(\"marimba(0,8)\")",
+        "let a = note(\"c4\")\{written}; a.s(\"marimba\") + a.s(\"organ\")",
+        "sound triangle(pitch) { output sine(pitch) * decay(0.1); } note(\"c4\")\{written}.s(\"organ\")",
+        // Nothing plays it.
+        "let a = s(\"marimba\")\{written}; s(\"organ\")",
+      ] {
+      assert_eq(refusal(score), "accepted", msg=score)
+    }
+  }
+  inspect(
+    refusal(
+      "(s(\"organ\").release(0.1) + note(\"c4\").decay(1)).s(\"bell marimba bell\")",
+    ),
+    content=(
+      #|position 12: .release(...) changes nothing here: a score cannot change the envelope of 'bell' or 'marimba'
+    ),
+  )
+}
+
+///|
+test "a method that is no input here says what is wrong with it" {
+  let own = "sound it(range = 1, bass = 1, every = 1) { output range + bass + every; } "
+  for
+    score in [
+      "chord(\"C\").range(\"C3\")", "chord(\"C\").bass(\"H\")", "chord(\"C\").bass(3)",
+      "s(\"organ\").every(2)",
+    ] {
+    let message = refusal(score)
+    let start = message.find(":").unwrap()
+    assert_true(
+      refusal(own + score).has_suffix(message[start:].to_owned()),
+      msg="\{refusal(own + score)} | \{message}",
+    )
+  }
+}
+
+///|
+test "a short note lasts as long as its hold" {
+  let play = more => render("bpm(480); note(\"c3 ~\").s(\"brass\")\{more}")
+  let held = play(".hold(0.1).gate(0)")
+  assert_true(power(held) > 0.0)
+  assert_eq(play(".hold(0.1).gate(0.001)"), held)
+  assert_true(play(".hold(0.1).gate(0.9)") != held)
+  // It has no length at all, so it is as one of `.gate(0)`.
+  assert_eq(
+    power(
+      render("bpm(480); s(\"organ\").attack(0).release(0.2).gate(0.000001)"),
+    ),
+    0.0,
+  )
+  for shape in ["decay(0.4)", "attack(0.05).decay(0.4)", "sustain(0.5)"] {
+    assert_eq(
+      power(render("bpm(480); s(\"organ\").\{shape}.gate(0.000001)")),
+      0.0,
+      msg=shape,
+    )
+  }
+}
+
+///|
+test "a hold is over at the same sample as in the shape" {
+  let sound = "sound it(envelope = attack(0.01001).hold(0.00101).decay(0.1).sustain(0.5).release(0)) { output envelope; } "
+  let play = gate => render(sound + "bpm(480); s(\"it\").gate(\{gate})")
+  // At 48 kHz they are 481 and 49 samples, and this gate is 530.
+  let held = play("0.0220833")
+  assert_eq(play("0"), held)
+  assert_eq(play("0.000001"), held)
+  assert_true(play("0.03") != held)
 }

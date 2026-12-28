@@ -178,13 +178,15 @@ check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identit
 # ADR-0045: sounds installs PCM. Only the offline asset adapter decodes recordings.
 check_manifest "internal/sample_bank/moon.pkg" '^$'
 check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|internal/sample_bank|score/sound|player))$'
-# Instruments written above a score (ADR-0053). It gives the player patches,
-# and names `control` for the range of a resonance. Mini is not in it: a browser
+# Sounds written above a score (ADR-0053, ADR-0056). It gives the player
+# patches, and names `control` for the range of a resonance, `score/sound` for
+# the inputs that a score sets, and `dsp` for a time without an end and the note
+# number of a pitch in hertz. Mini is not in it: a browser
 # plays the built-in ones on its audio thread, where no score is compiled.
 check_manifest \
   "instrument/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|player))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|mini|player|render|sounds))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|player|score/sound))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|mini|player|render|score/sound|sounds))$'
 check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|mini|score/sound|sounds))$'
 check_manifest \
   "render/moon.pkg" \

@@ -70,6 +70,7 @@ shipped plan or spec.
 - [ADR-0050 — Every sound has a root pitch, and `s` plays it there](0050-every-sound-has-a-root-pitch.md) (Accepted)
 - [ADR-0051 — Layers are measured from the voices of one performance](0051-layers-are-measured-from-one-performance.md) (Accepted)
 - [ADR-0052 — A render chooses its own length](0052-a-render-chooses-its-length.md) (Accepted)
-- [ADR-0053 — Instruments are written above the score and compiled to patches](0053-instruments-are-written-above-the-score.md) (Accepted)
+- [ADR-0053 — Instruments are written above the score and compiled to patches](0053-instruments-are-written-above-the-score.md) (Accepted, partly replaced by ADR-0056)
 - [ADR-0054 — The command line writes one report, to be read](0054-one-report-to-read.md) (Accepted)
 - [ADR-0055 — Built-in instruments are written in the notation](0055-built-in-instruments-are-written-in-the-notation.md) (Accepted)
+- [ADR-0056 — Sounds are written as Mini is, and the score uses their inputs](0056-sounds-are-written-as-mini-is.md) (Accepted)

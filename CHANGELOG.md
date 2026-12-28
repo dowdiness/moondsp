@@ -147,7 +147,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `epiano`, `organ`, `marimba`, `bell`, `glass`, `harp`, `strings`, `brass`,
   `flute`, `lead`, `sub`, `acid`, `boom`, `tom`, `rim`, `cowbell`, `shaker` and
-  `crash` are built in. They are written in the instrument notation, in
+  `crash` are built in. They are written in the sound notation, in
   [`score/sound/written.mbt`](score/sound/written.mbt).
 - An instrument above a score, a sample of your own and one of
   `Sounds::add_instrument` come before a built-in sound with their name. They were
@@ -168,19 +168,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `@instrument.read_instruments(text)` for instruments without a score.
 - A browser player can have more than 128 voices.
 
-### Write instruments above a score
+### Write sounds above a score
 
-- A score can define its own instruments
-  ([guide](docs/instrument-notation.md)). `moondsp check` and `moondsp render`
-  read them, and the score plays them by name:
+- A score can define its own sounds ([guide](docs/sound-notation.md),
+  [ADR-0056](docs/decisions/0056-sounds-are-written-as-mini-is.md)). `moondsp check`
+  and `moondsp render` read them, and the score plays them by name and uses their
+  inputs:
 
   ```text
-  instrument beep { output 0.4 * sine(note.pitch) * decay(400ms); }
-  note("a4 ~ e5 a5").s("beep")
+  sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }
+  note("a4 ~ e5 a5").s("beep").open("500 4000")
   ```
 
+- Added `.decay(s)` and `.sustain(n)`. With `.attack`, `.hold` and `.release` they
+  change the envelope of a sound part by part, on samples, on most built-in sounds and on
+  written sounds with an `envelope`:
+
+  ```text
+  note("e4 g4 a4 b4").s("organ").decay("0.1 0.1 0.1 0.6")
+  ```
+
+- They are refused where a score cannot change the envelope of any of the sounds, such
+  as `marimba` and `bell`. `.attack`, `.hold` and `.release` did nothing there.
+- On `epiano`, `organ`, `strings`, `brass`, `flute`, `lead`, `sub` and `acid`, a
+  `.decay` can follow a `.hold`.
+- **Breaking:** a note keeps the envelope that it starts with, on every sound. A pattern
+  or a signal in `.attack`, `.hold` or `.release` changed notes that already sounded.
+  `Control::follows` is false for the envelope controls.
+- **Breaking:** the times of an envelope are at most an hour (`@control.MAX_SECONDS`).
+  From about 12 hours on, a score was accepted and its notes were dropped.
+- A control that a host declares is also a method, `.name(value)`, if Mini has none of that name.
+- Added `@dsp.Shape` and `PatchBuilder::shape`: attack, hold, decay, sustain and
+  release, each of which may be left out.
+- **Breaking:** `NodeKind` and `NodeParam` have the cases `Shape` and `Hold`.
+
 - Added the `instrument` package. `@instrument.read(text, sounds)` gives the
-  sounds with the instruments of the text, and the score.
+  bank with the sounds of the text, and the score.
 - Added `@player.score_filters`, the filters that `.lpf` and `.hpf` set.
 - `@cli/check.player` and `@cli/render.render` take `sounds~`.
 - **Breaking:** a filter's resonance is at most 1000. Far above it, rounding kept

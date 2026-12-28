@@ -114,6 +114,9 @@ priv enum MiniTransform {
   Degrade(@pattern.Probability)
   Control(@control.Control, ControlArgument)
   NamedControl(String, Int32, ControlArgument)
+  /// The first where a sound of the text has an input of that name, and the
+  /// method of Mini elsewhere, or why it cannot be that.
+  InputOr(String, Int32, MiniTransform, Result[MiniTransform, SourceProblem])
   Filter(MiniFilterKind, ControlArgument, ControlArgument?)
   Slice(Int32, QuotedNotation)
   LoopAt(@pattern.TimeScale)
@@ -158,7 +161,14 @@ priv enum MiniExprNode {
   Stack(Array[MiniExpr])
   Reference(String)
   Apply(MiniExpr, MiniTransform)
-  ChordOp(MiniExpr, MiniChordOp, Int32)
+  /// With `input`, where a sound of the text has an input of that name, which it
+  /// sets on everything but a chord.
+  ChordOp(
+    MiniExpr,
+    Result[MiniChordOp, SourceProblem],
+    Int32,
+    input~ : (String, MiniTransform)?,
+  )
   /// `.s("bass pad")`: the instrument each note plays.
   Instruments(MiniExpr, QuotedNotation)
 }
@@ -316,6 +326,14 @@ fn Parser::parse_method(
 ) -> MiniExprNode raise SourceProblem {
   let method_start = self.pos
   let name = self.read_ident()
+  match self.read_input(name, method_start, depth) {
+    Some(Input(transform)) => return Apply(receiver, transform)
+    Some(InputOrChord(transform, op)) =>
+      return ChordOp(receiver, op, method_start, input=Some((name, transform)))
+    Some(Chord(op)) =>
+      return ChordOp(receiver, Ok(op), method_start, input=None)
+    None => ()
+  }
   guard (parse_vocab(name) : Method?) is Some(called) else {
     if method_hint(name, Method::all().map(Method::name)) is Some(hint) {
       raise Mistake(method_start, "unknown method '\{name}'; \{hint}")
@@ -332,14 +350,109 @@ fn Parser::parse_method(
     Chord(chord_method) =>
       ChordOp(
         receiver,
-        self.parse_chord_op_body(chord_method, method_start),
+        Ok(self.parse_chord_op_body(chord_method, method_start)),
         method_start,
+        input=None,
       )
     Transform(transform) =>
       Apply(
         receiver,
         self.parse_transform_body(transform, name, method_start, depth),
       )
+  }
+}
+
+///|
+/// A method whose name is that of an input. Which of the two it is depends on the
+/// sound that it is written on.
+priv enum InputCall {
+  Input(MiniTransform)
+  InputOrChord(MiniTransform, Result[MiniChordOp, SourceProblem])
+  /// The value cannot be one of the input.
+  Chord(MiniChordOp)
+}
+
+///|
+/// `(value)` after `.name` where a sound has an input `name`: the same as
+/// `.param("name", value)`. `None` if there is no such input. One of the text
+/// comes before the method of Mini with its name, but only on that sound.
+fn Parser::read_input(
+  self : Parser,
+  name : String,
+  method_start : Int32,
+  depth : Int32,
+) -> InputCall? raise SourceProblem {
+  let called : Method? = parse_vocab(name)
+  guard !(called is Some(Instrument)) &&
+    self.catalog.has_control(name, of_text=called is Some(_)) else {
+    return None
+  }
+  let read = () => {
+    MiniTransform::NamedControl(
+      name,
+      method_start,
+      self.read_method_control_argument(method_start),
+    )
+  }
+  match called {
+    Some(Transform(transform)) =>
+      match
+        self.read_either(read, () => {
+          self.parse_transform_body(transform, name, method_start, depth)
+        }) {
+        (Some(input), other) =>
+          Some(Input(InputOr(name, method_start, input, other)))
+        (None, Ok(other)) => Some(Input(other))
+        (None, Err(problem)) => raise problem
+      }
+    Some(Chord(method_)) =>
+      match
+        self.read_either(read, () => {
+          self.parse_chord_op_body(method_, method_start)
+        }) {
+        (Some(input), op) => Some(InputOrChord(input, op))
+        (None, Ok(op)) => Some(Chord(op))
+        (None, Err(problem)) => raise problem
+      }
+    _ => Some(Input(read()))
+  }
+}
+
+///|
+/// Read the same text as the value of an input, and as something else. If neither
+/// can read it, the mistake and what the source recognition learns are of the one
+/// that reads further. An input whose bracket is only not closed read all that there
+/// is. Otherwise it is the second, if they stop at one place.
+fn[A, B] Parser::read_either(
+  self : Parser,
+  input : () -> A raise SourceProblem,
+  other : () -> B raise SourceProblem,
+) -> (A?, Result[B, SourceProblem]) raise SourceProblem {
+  let start = self.pos
+  let mark = self.recognition.map(rec => rec.checkpoint())
+  let again = () => {
+    self.pos = start
+    if self.recognition is Some(rec) && mark is Some(mark) {
+      rec.retain_before(mark, start)
+    }
+  }
+  let a = Ok(input()) catch { problem => Err(problem) }
+  let end = self.pos
+  let is_unclosed = a is Err(problem) && problem.at() == Some(start)
+  again()
+  let b = Ok(other()) catch { problem => Err(problem) }
+  match (a, b) {
+    (Ok(a), Ok(_)) if self.pos == end => (Some(a), b)
+    (Ok(_), _) => {
+      again()
+      (Some(input()), b)
+    }
+    (Err(_), Err(_)) if self.pos < end || (self.pos == end && is_unclosed) => {
+      again()
+      ignore(input())
+      (None, b)
+    }
+    (Err(_), _) => (None, b)
   }
 }
 
@@ -359,14 +472,18 @@ fn Parser::parse_transform_chain(
     }
     let step_start = self.pos
     let name = self.read_ident()
-    guard (parse_vocab(name) : TransformMethod?) is Some(called) else {
-      raise Mistake(
-        step_start,
-        "\{calling_method}() expects a pattern transform; got '\{name}'",
-      )
-    }
     transforms.push(
-      self.parse_transform_body(called, name, step_start, chain_depth),
+      if self.read_input(name, step_start, chain_depth)
+        is Some(Input(transform) | InputOrChord(transform, _)) {
+        transform
+      } else if (parse_vocab(name) : TransformMethod?) is Some(called) {
+        self.parse_transform_body(called, name, step_start, chain_depth)
+      } else {
+        raise Mistake(
+          step_start,
+          "\{calling_method}() expects a pattern transform; got '\{name}'",
+        )
+      },
     )
     let before_ws = self.pos
     self.skip_whitespace()
@@ -578,6 +695,8 @@ fn Parser::parse_transform_body(
     Hpf => self.read_filter(HighPass, method_start)
     Attack => Control(Attack, self.read_method_control_argument(method_start))
     Hold => Control(Hold, self.read_method_control_argument(method_start))
+    Decay => Control(Decay, self.read_method_control_argument(method_start))
+    Sustain => Control(Sustain, self.read_method_control_argument(method_start))
     Release => Control(Release, self.read_method_control_argument(method_start))
     Gain => Control(Gain, self.read_method_control_argument(method_start))
     Pan => Control(Pan, self.read_method_control_argument(method_start))

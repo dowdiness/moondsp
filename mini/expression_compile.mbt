@@ -351,11 +351,24 @@ fn Parser::named_control(
   raise Mistake(
     name_at,
     if sounds.is_empty() {
-      "param(\"\{name}\", ...) follows a pattern that plays no sound"
+      "'\{name}' follows a pattern that plays no sound"
     } else {
       "no control named '\{name}' on \{names}"
     },
   )
+}
+
+///|
+/// Whether `sound` is of the text and has an input `name`, which then comes before
+/// the method of Mini.
+fn Parser::names_input(
+  self : Parser,
+  sound : @sound.Sound,
+  name : String,
+) -> Bool {
+  self.catalog.instrument(sound) is Some(entry) &&
+  entry.is_of_text &&
+  entry.control(name) is Some(_)
 }
 
 ///|
@@ -443,8 +456,40 @@ fn Parser::resolve_transform(
       Transpose(semitones)
     }
     Degrade(p) => Degrade(p)
-    Control(key, argument) =>
-      Control(Common(key), argument.read(key, self.warnings))
+    Control(key, argument) => {
+      let value = argument.read(key, self.warnings)
+      let id = self.append_expression(
+        span,
+        Apply(child, Control(Common(key), value)),
+      )
+      if key is (Attack | Hold | Decay | Sustain | Release) {
+        self.envelope_parts.push({
+          id,
+          child,
+          part: key,
+          at: argument.method_at,
+        })
+      }
+      return id
+    }
+    InputOr(name, name_at, input, other) => {
+      let sounds = self.expressions[child.0].sounds
+      let own = sounds.iter().filter(sound => self.names_input(sound, name))
+      let chosen = match own.next() {
+        None => other.unwrap_or_error()
+        Some(sound) => {
+          let others = sounds.iter().filter(s => !self.names_input(s, name))
+          if others.next() is Some(another) {
+            raise Mistake(
+              name_at,
+              "'\{name}' is an input of '\{sound.name()}' and a method of Mini for '\{another.name()}'; write it on each of them before you put them together",
+            )
+          }
+          input
+        }
+      }
+      return self.resolve_transform(span, child, chosen)
+    }
     NamedControl(name, name_at, argument) => {
       let control = self.named_control(child, name, name_at)
       Control(Declared(control), argument.read_declared(control))
@@ -530,7 +575,18 @@ fn Parser::resolve(
   self : Parser,
   expr : MiniExpr,
 ) -> ExprId raise SourceProblem {
-  match self.resolve_value(expr) {
+  let value = self.resolve_value(expr)
+  self.realize(value, expr.span)
+}
+
+///|
+/// `value`, which is written at `span`, as an expression that plays.
+fn Parser::realize(
+  self : Parser,
+  value : AuthoringValue,
+  span : MiniSpan,
+) -> ExprId raise SourceProblem {
+  match value {
     Compiled(id) => id
     Harmony(prog) => {
       let mut id = match prog.realized.val {
@@ -550,7 +606,7 @@ fn Parser::resolve(
           Reference(binding.name, { body: id, name_span: binding.def_span, }),
         )
       }
-      self.harmonies[id] = expr.span
+      self.harmonies[id] = span
       id
     }
   }
@@ -572,15 +628,24 @@ fn Parser::resolve_value(
         binding_refs: @list.List([]),
         realized: Ref(None),
       })
-    ChordOp(child, op, at) => {
-      guard self.resolve_value(child) is Harmony(prog) else {
+    ChordOp(child, op, at, input~) => {
+      let value = self.resolve_value(child)
+      if input is Some((name, input)) {
+        let of_chord = value is Harmony(_) &&
+          !self.names_input(self.catalog.default_sound(), name)
+        if !of_chord {
+          let child = self.realize(value, child.span)
+          return Compiled(self.resolve_transform(expr.span, child, input))
+        }
+      }
+      guard value is Harmony(prog) else {
         raise Mistake(
           at, "a chord voicing method must come right after chord(...) or another voicing method",
         )
       }
       return Harmony({
         ..prog,
-        config: prog.config.with_op(op, at),
+        config: prog.config.with_op(op.unwrap_or_error(), at),
         realized: Ref(None),
       })
     }
@@ -612,7 +677,11 @@ fn Parser::resolve_value(
         Err(_) =>
           raise Mistake(
             expr.span.start,
-            "undefined pattern '\{name}'; define it before use",
+            if (parse_vocab(name) : Method?) is Some(_) {
+              "'\{name}' is a method; write it after a pattern, as in s(\"bd\").\{name}(...)"
+            } else {
+              "undefined pattern '\{name}'; define it before use"
+            },
           )
       }
   }
@@ -645,6 +714,18 @@ fn ResolvedMiniExprNode::each_child(
 }
 
 ///|
+/// The expressions that `body` plays. A part of an envelope that changes nothing in
+/// them is refused.
+fn Parser::played(
+  self : Parser,
+  body : PlayBody[ExprId],
+) -> FixedArray[Bool] raise SourceProblem {
+  let live = reachable_expressions(self.expressions, body)
+  self.check_envelope_parts(live, body)
+  live
+}
+
+///|
 /// Children precede parents. One reverse pass marks every dependency, even
 /// when two branches use the same definition or the song repeats a section.
 fn reachable_expressions(
@@ -652,15 +733,7 @@ fn reachable_expressions(
   body : PlayBody[ExprId],
 ) -> FixedArray[Bool] {
   let live = FixedArray::make(expressions.length(), false)
-  match body {
-    Pattern(root) => live[root.0] = true
-    Arrangement(song, _) =>
-      for occurrence in song.occurrences() {
-        for layer in occurrence.section().layers() {
-          live[layer.content().0] = true
-        }
-      }
-  }
+  body.each_root(root => live[root.0] = true)
   for i = expressions.length() - 1; i >= 0; i = i - 1 {
     if !live[i] {
       continue
@@ -668,4 +741,106 @@ fn reachable_expressions(
     expressions[i].node.each_child(child => live[child.0] = true)
   }
   live
+}
+
+///|
+fn PlayBody::each_root(
+  self : PlayBody[ExprId],
+  visit : (ExprId) -> Unit,
+) -> Unit {
+  match self {
+    Pattern(root) => visit(root)
+    Arrangement(song, _) =>
+      for occurrence in song.occurrences() {
+        for layer in occurrence.section().layers() {
+          visit(layer.content())
+        }
+      }
+  }
+}
+
+///|
+/// A method such as `.decay(…)` that `id` applies to `child`.
+priv struct EnvelopePart {
+  id : ExprId
+  child : ExprId
+  part : @control.Control
+  at : Int32
+}
+
+///|
+/// What an expression is played with, over all the ways in which it is used: whether
+/// its own sounds are heard, and those that a later `.s` chooses.
+priv struct PlayedWith {
+  own : Bool
+  chosen : ReadOnlyArray[@sound.Sound]
+}
+
+///|
+fn PlayedWith::or(self : PlayedWith, other : PlayedWith) -> PlayedWith {
+  let chosen = self.chosen[:].to_owned()
+  for sound in other.chosen {
+    if !chosen.contains(sound) {
+      chosen.push(sound)
+    }
+  }
+  { own: self.own || other.own, chosen: ReadOnlyArray::from_array(chosen), }
+}
+
+///|
+/// Refuse a part of an envelope if a score can change that of none of the sounds that
+/// play it. A later `.s` can still choose them, so this is known only from the whole
+/// body: parents, which have it, come after their children.
+fn Parser::check_envelope_parts(
+  self : Parser,
+  live : FixedArray[Bool],
+  body : PlayBody[ExprId],
+) -> Unit raise SourceProblem {
+  guard !self.envelope_parts.is_empty() else { return }
+  let unused : PlayedWith = { own: false, chosen: [], }
+  let played = FixedArray::make(live.length(), unused)
+  body.each_root(root => played[root.0] = { own: true, chosen: [], })
+  for i = live.length() - 1; i >= 0; i = i - 1 {
+    guard live[i] else { continue }
+    let node = self.expressions[i].node
+    let mut inside = played[i]
+    if inside.own && node is Instruments(_, words) {
+      let chosen : Array[@sound.Sound] = []
+      let coverage = words.coverage((sound, _) => chosen.push(sound))
+      inside = PlayedWith::{
+        own: !(coverage is Continuous),
+        chosen: inside.chosen,
+      }.or({ own: false, chosen: ReadOnlyArray::from_array(chosen), })
+    }
+    node.each_child(child => played[child.0] = played[child.0].or(inside))
+  }
+  let mut first : (Int32, String)? = None
+  for each in self.envelope_parts {
+    guard live[each.id.0] && !(first is Some((at, _)) && at <= each.at) else {
+      continue
+    }
+    let heard = played[each.id.0]
+    let sounds = if heard.own {
+      PlayedWith::{ own: true, chosen: self.expressions[each.child.0].sounds, }.or(
+        heard,
+      ).chosen
+    } else {
+      heard.chosen
+    }
+    if !sounds.is_empty() &&
+      sounds.all(sound => self.catalog.shaping(sound) is Fixed) {
+      let names = or_list(
+        sounds.iter().map(sound => "'\{sound.name()}'").collect(),
+      )
+      first = Some(
+        (
+          each.at,
+          ".\{each.part}(...) changes nothing here: a score cannot change the envelope of \{names}",
+        ),
+      )
+    }
+  }
+  if first is Some((at, message)) {
+    raise Mistake(at, message)
+  }
 }

@@ -208,6 +208,7 @@ priv enum BuilderNodeSpec {
   Gain(Int32, Double)
   EnvelopeGain(Int32, Int32, Double)
   Decay(Double)
+  Shape(Double, Double, Double, Double, Double, Bool)
   Filter(Int32, FilterMode, Int32, Double)
   Delay(Int32, Double, Double?, Double?)
   Clip(Int32, Double)
@@ -477,6 +478,15 @@ fn materialize_indexed_node(
         level~,
       )
     Decay(time) => @model.DspNode::decay(time~)
+    Shape(attack, hold, decay, sustain, release, ends_with_note) =>
+      @model.DspNode::shape(
+        attack~,
+        hold~,
+        decay~,
+        sustain~,
+        release~,
+        ends_with_note~,
+      )
     Filter(input, mode, cutoff, q) =>
       @model.DspNode::filter(
         input=dense[input],
@@ -836,6 +846,48 @@ pub fn[K] PatchBuilder::decay(
     self.attach_gate(signal.id, gate)
   }
   self.attach_bind(signal.id, Decay, time_b)
+  signal
+}
+
+///|
+/// How a value moves within a note, as `@dsp.Shape`: it rises to 1 in `attack`,
+/// stays for `hold`, falls 60 dB in `decay` on its way to `sustain`, and goes to
+/// 0 in `release` when `gate` closes. Times are in seconds. A part of `FOREVER`
+/// is one that the shape does not have.
+///
+/// Without `decay` it rises to `sustain`, or 1, and stays, and `hold` then says how
+/// long the note is. Without `release` the gate closing changes nothing, unless the
+/// shape `ends_with_note`: then a level that would stay is let go in 5 ms.
+pub fn[K] PatchBuilder::shape(
+  self : PatchBuilder[K],
+  gate? : GateSignal[K],
+  attack~ : &SettingInput = 0.0,
+  hold~ : &SettingInput = @dsp.FOREVER,
+  decay~ : &SettingInput = @dsp.FOREVER,
+  sustain? : &SettingInput,
+  release~ : &SettingInput = @dsp.FOREVER,
+  ends_with_note~ : Bool = false,
+) -> Signal[K] {
+  let (attack, attack_b) = self.resolve_setting(attack, 0.0)
+  let (decay, decay_b) = self.resolve_setting(decay, @dsp.FOREVER)
+  let (hold, hold_b) = self.resolve_setting(hold, @dsp.FOREVER)
+  let end = if decay < @dsp.FOREVER { 0.0 } else { 1.0 }
+  let (sustain, sustain_b) = match sustain {
+    Some(sustain) => self.resolve_setting(sustain, end)
+    None => (end, None)
+  }
+  let (release, release_b) = self.resolve_setting(release, @dsp.FOREVER)
+  let signal = self.add_node(
+    Shape(attack, hold, decay, sustain, release, ends_with_note),
+  )
+  if gate is Some(gate) {
+    self.attach_gate(signal.id, gate)
+  }
+  self.attach_bind(signal.id, Attack, attack_b)
+  self.attach_bind(signal.id, Hold, hold_b)
+  self.attach_bind(signal.id, Decay, decay_b)
+  self.attach_bind(signal.id, Sustain, sustain_b)
+  self.attach_bind(signal.id, Release, release_b)
   signal
 }
 

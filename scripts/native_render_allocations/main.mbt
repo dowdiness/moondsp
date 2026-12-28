@@ -493,10 +493,34 @@ fn probe_voice_parts() -> Double {
   ]
   let swept = @dsp.Svf(q=qs[0])
   let struck = @dsp.Decay(time=decays[0])
+  let shape_times = [
+    @dsp.ShapeTime::assume_valid_seconds(0.02, rate),
+    @dsp.ShapeTime::assume_valid_seconds(@dsp.FOREVER, rate),
+  ]
+  let shape = @dsp.Shape(
+    attack~,
+    hold=shape_times[0],
+    decay=shape_times[0],
+    sustain~,
+    release=shape_times[0],
+    ends_with_note=true,
+    sample_rate=rate,
+  )
   let mut sum = 0.0
   for b in 0..<200 {
     ramp.set_target(if b % 2 == 0 { high_turns } else { low_turns })
     smoother.set_target(if b % 2 == 0 { low } else { high })
+    // Every part ends and does not, in every stage.
+    if b % 7 == 0 {
+      shape.gate_on()
+    } else if b % 7 == 4 {
+      shape.gate_off()
+    }
+    shape.set_attack(attack)
+    shape.set_hold(shape_times[b % 2])
+    shape.set_decay(shape_times[b / 2 % 2])
+    shape.set_sustain(sustain)
+    shape.set_release(shape_times[b / 4 % 2])
     if b % 20 == 0 {
       env.gate_on()
     } else if b % 20 == 10 {
@@ -524,7 +548,7 @@ fn probe_voice_parts() -> Double {
     }
     let waveform = waveforms[b % 4]
     for _ in 0..<128 {
-      let level = struck.tick()
+      let level = struck.tick() * shape.tick()
       let cutoff = @dsp.CutoffFrequency::nearest_hz(
         480.0 + 14400.0 * level,
         rate,

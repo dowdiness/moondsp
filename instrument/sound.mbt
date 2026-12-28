@@ -1,30 +1,68 @@
 ///|
-/// A value of an instrument with every call written out.
+/// A value of a sound with every call written out.
 priv enum Value {
   /// Known before playing.
   Fixed(Double)
   /// The part at this place among the parts of the sound.
   Moving(Int32)
+  /// The input at this place among those that the score sets.
+  Input(Int32)
+}
+
+///|
+/// An input that the score sets with a method of its name.
+priv struct ScoreInput {
+  name : String
+  usual : Double
+  /// What everything takes that uses it as it is.
+  mut min : Double
+  mut max : Double
+}
+
+///|
+/// As far as a number of a score can go when nothing limits an input.
+const FAR : Double = 1000000000.0
+
+///|
+/// A number that a part keeps while it plays, or that a score sets.
+priv enum Setting {
+  Number(Double)
+  Input(Int32)
 }
 
 ///|
 /// One part of a sound. It reads only parts before it.
 priv struct Part {
   inputs : Array[Value]
-  /// Whether it is 0, or fades to it, once every envelope of the note has ended.
-  ends : Bool
+  /// What it is once the note is over and every shape that comes to 0 is there.
+  /// `None` when it goes on moving. A `Float`, computed in the same steps as the
+  /// engine does: with other rounding, 0 here could be a hum there.
+  left : Float?
   /// Add it to a patch, with a signal for each of `inputs`.
   wire : (Wires, Array[Wire]) -> Wire
+  settings : Array[Setting]
 }
 
 ///|
-type Wires = @moondsp.PatchBuilder[@moondsp.PatchControl]
+/// The patch in the making, with the control of each input that is heard.
+priv struct Wires {
+  patch : @moondsp.PatchBuilder[@moondsp.PatchControl]
+  inputs : Array[@player.InstrumentControl?]
+}
+
+///|
+fn Wires::set(self : Wires, setting : Setting) -> &@moondsp.SettingInput {
+  match setting {
+    Number(number) => number as &@moondsp.SettingInput
+    Input(index) => self.inputs[index].unwrap().bind()
+  }
+}
 
 ///|
 type Wire = @moondsp.Signal[@moondsp.PatchControl]
 
 ///|
-/// For one text, with every process written out. A few lines can call each other
+/// For one text, with every call written out. A few lines can call each other
 /// in doubles until no machine is fast enough. This is far more than one voice
 /// can play in time.
 const MAX_STEPS : Int32 = 4096
@@ -38,6 +76,8 @@ priv struct Budget {
 ///|
 priv struct Builder {
   parts : Array[Part]
+  /// Those of the sound that a note plays.
+  inputs : Array[ScoreInput]
   mut noises : UInt32
   budget : Budget
 }
@@ -46,64 +86,209 @@ priv struct Builder {
 fn Builder::push(
   self : Builder,
   inputs : Array[Value],
-  ends~ : Bool,
+  left~ : Float? = None,
+  settings~ : Array[Setting] = [],
   wire : (Wires, Array[Wire]) -> Wire,
 ) -> Value {
-  self.parts.push({ inputs, ends, wire, })
+  self.parts.push({ inputs, left, wire, settings, })
   Moving(self.parts.length() - 1)
 }
 
 ///|
-fn Builder::ends(self : Builder, value : Value) -> Bool {
+fn Builder::left(self : Builder, value : Value) -> Float? {
   match value {
-    Fixed(number) => number == 0.0
-    Moving(part) => self.parts[part].ends
+    Fixed(number) => Some(Float::from_double(number))
+    Moving(part) => self.parts[part].left
+    Input(_) => None
   }
 }
 
 ///|
-/// A value, and the place that chose it. A name stands for what it was given.
+/// A value, and the place that chose it. A name stands for what it was given,
+/// and has no place when a note gave it.
 priv struct Placed {
   value : Value
   at : Int32
 }
 
 ///|
+const FROM_NOTE : Int32 = -1
+
+///|
 /// Enough for a five-note chord in both ears, as the built-in sounds have.
 const VOICES : Int32 = 12
 
 ///|
-/// The patch a player performs. The player applies the gain and pan of a score,
-/// and its filters come last here, open until the score sets them.
-fn Body::instrument(self : Body, budget : Budget) -> @player.VoicePatch raise {
-  let builder = Builder::{ parts: [], noises: 0, budget, }
-  let output = builder.body(self, [], 0)
-  guard builder.ends(output) else {
-    raise Mistake(
-      self.output.at,
-      "this sound never stops; multiply it by 'decay(...)', 'adsr(...)' or 'note.held'",
+const FOREVER : Double = @dsp.FOREVER
+
+///|
+/// What a note can do with a sound.
+priv enum Played {
+  Voices(@player.VoicePatch)
+  /// It does not give this input.
+  Missing(String)
+}
+
+///|
+/// The patch a player performs when a note plays this sound: `pitch` is the
+/// pitch of the note, and `.attack`, `.release` and the like of the score change the
+/// parts of `envelope`.
+///
+/// The player applies the gain and pan of a score, and its filters come last
+/// here, open until the score sets them.
+fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
+  let builder = Builder::{ parts: [], inputs: [], noises: 0, budget, }
+  let inputs : Array[Placed] = []
+  for input in self.inputs {
+    inputs.push(
+      match input {
+        { name: "pitch", .. } => { value: builder.note_pitch(), at: FROM_NOTE, }
+        { name: "envelope", usual: Some({ kind: Shape(shape), at, }), } =>
+          { value: builder.shape(shape, inputs, 0, from_score=true), at, }
+        { name, usual: Some({ kind: Number(usual), at, }), } => {
+          builder.inputs.push({ name, usual, min: -FAR, max: FAR, })
+          { value: Input(builder.inputs.length() - 1), at, }
+        }
+        { usual: Some(usual), .. } => builder.expr(usual, inputs, 0)
+        { name, .. } => return Missing(name)
+      },
     )
   }
-  @player.VoicePatch::build(voices=VOICES, patch => {
-    @player.score_filters(patch, builder.wire(output, patch))
+  let written = builder.body(self.body, inputs, 0)
+  let output = if builder.left(written) is Some(0.0) {
+    written
+  } else {
+    // What nothing brings to an end stops with its note.
+    let note = builder.push([], left=Some(0.0), (wires, _) => {
+      wires.patch.shape(gate=wires.patch.gate(Gate), ends_with_note=true)
+    })
+    builder.apply(Multiply, written, { value: note, at: self.at, })
+  }
+  Voices(
+    @player.VoicePatch::instrument(voices=VOICES, voice=(patch, inputs) => {
+      @player.score_filters(patch, builder.wire(output, patch, inputs))
+    }),
+  )
+}
+
+///|
+fn Builder::note_pitch(self : Builder) -> Value {
+  self.push([], (wires, _) => {
+    wires.patch.param(Note, default=440.0, unit=MidiToHz)
   })
 }
 
 ///|
-fn Builder::wire(self : Builder, output : Value, patch : Wires) -> Wire {
-  let heard = self.heard(output)
+/// `from_score` lets the score change its parts, so that it ends with its note
+/// whatever they are.
+fn Builder::shape(
+  self : Builder,
+  shape : ShapeText,
+  locals : Array[Placed],
+  depth : Int32,
+  from_score~ : Bool,
+) -> Value raise Mistake {
+  let part = (name, value : Expr?, most, range) => {
+    match value {
+      None => None
+      Some(value) => {
+        let setting = self.setting(
+          self.expr(value, locals, depth),
+          name,
+          0.0,
+          most,
+          range,
+        )
+        guard !from_score || setting is Number(_) else {
+          raise Mistake(
+            value.at,
+            "'envelope' is made of numbers, as the score can change them; to use an input, write the shape in the output",
+          )
+        }
+        Some(setting)
+      }
+    }
+  }
+  let time = (name, value) => {
+    part(
+      name,
+      value,
+      @control.MAX_SECONDS,
+      "from 0 to \{@control.MAX_SECONDS} seconds",
+    )
+  }
+  let attack = time("attack", shape.attack).unwrap_or(Setting::Number(0.0))
+  let hold = time("hold", shape.hold)
+  let sustain = part("sustain", shape.sustain, 1.0, "from 0 to 1")
+  let decay = time("decay", shape.decay)
+  let release = time("release", shape.release)
+  let ends = from_score || (hold is Some(_) && decay is None)
+  let comes_to_0 = ends ||
+    release is Some(_) ||
+    (decay is Some(_) && sustain is (None | Some(Number(0.0))))
+  let sustain = sustain.unwrap_or(
+    Setting::Number(if decay is Some(_) { 0.0 } else { 1.0 }),
+  )
+  let settings = [attack, sustain]
+  for time in [hold, decay, release] {
+    if time is Some(time) {
+      settings.push(time)
+    }
+  }
+  let left : Float? = if comes_to_0 { Some(0.0) } else { None }
+  self.push([], left~, settings~, (wires, _) => {
+    let { patch, .. } = wires
+    let set = (control : @moondsp.PatchControl, value : Setting) => {
+      match value {
+        Number(value) if from_score =>
+          patch.bind(control, default=value) as &@moondsp.SettingInput
+        _ => wires.set(value)
+      }
+    }
+    patch.shape(
+      gate=patch.gate(Gate),
+      attack=set(Attack, attack),
+      hold=set(Hold, hold.unwrap_or(Number(FOREVER))),
+      decay=set(Decay, decay.unwrap_or(Number(FOREVER))),
+      sustain=set(Sustain, sustain),
+      release=set(Release, release.unwrap_or(Number(FOREVER))),
+      ends_with_note=ends,
+    )
+  })
+}
+
+///|
+fn Builder::wire(
+  self : Builder,
+  output : Value,
+  patch : @moondsp.PatchBuilder[@moondsp.PatchControl],
+  controls : @player.InstrumentBuilder,
+) -> Wire raise @sound.ControlSpecError {
+  let (heard, set) = self.heard(output)
+  let inputs = []
+  for i, input in self.inputs {
+    let { name, usual: default, min, max, } = input
+    inputs.push(
+      // A patch refuses a control that reaches no output.
+      if set[i] {
+        Some(controls.follow(name, min~, max~, default~))
+      } else {
+        None
+      },
+    )
+  }
   let wires : Array[Wire] = []
   let wire = value => {
     match value {
       Fixed(number) => patch.constant(number)
       Moving(part) => wires[part]
+      Input(index) => inputs[index].unwrap().signal()
     }
   }
   for i, part in self.parts {
     wires.push(
-      // A patch refuses a control that reaches no output.
       if heard[i] {
-        (part.wire)(patch, part.inputs.map(wire))
+        (part.wire)({ patch, inputs, }, part.inputs.map(wire))
       } else {
         patch.constant(0.0)
       },
@@ -113,21 +298,33 @@ fn Builder::wire(self : Builder, output : Value, patch : Wires) -> Wire {
 }
 
 ///|
-/// Which parts reach the output.
-fn Builder::heard(self : Builder, output : Value) -> Array[Bool] {
+/// Which parts reach the output, and which inputs.
+fn Builder::heard(self : Builder, output : Value) -> (Array[Bool], Array[Bool]) {
   let heard = Array::make(self.parts.length(), false)
-  let hear = value => if value is Moving(part) { heard[part] = true }
+  let set = Array::make(self.inputs.length(), false)
+  let hear = value => {
+    match value {
+      Moving(part) => heard[part] = true
+      Input(index) => set[index] = true
+      Fixed(_) => ()
+    }
+  }
   hear(output)
   for i in self.parts.length()>..0 {
     if heard[i] {
       self.parts[i].inputs.each(hear)
+      for setting in self.parts[i].settings {
+        if setting is Input(index) {
+          set[index] = true
+        }
+      }
     }
   }
-  heard
+  (heard, set)
 }
 
 ///|
-/// `locals` has the params, and gets the `let`s after them.
+/// `locals` has the inputs, and gets the `let`s after them.
 fn Builder::body(
   self : Builder,
   body : Body,
@@ -152,29 +349,27 @@ fn Builder::expr(
   guard self.budget.steps <= MAX_STEPS else {
     raise Mistake(
       at,
-      "the instruments have more than \{MAX_STEPS} calculations with every process written out",
+      "the sounds have more than \{MAX_STEPS} calculations with every call written out",
     )
   }
   guard depth < MAX_NESTING else {
     raise Mistake(
       at,
-      "this is nested deeper than \{MAX_NESTING} with every process written out",
+      "this is nested deeper than \{MAX_NESTING} with every call written out",
     )
   }
   let depth = depth + 1
   let value = match kind {
     Number(number) => Fixed(number)
-    Local(index) => return locals[index]
-    Note(Held) =>
-      self.push([], ends=true, (patch, _) => patch.adsr(gate=patch.gate(Gate)))
-    Note(Pitch) =>
-      self.push([], ends=false, (patch, _) => {
-        patch.param(Note, default=440.0, unit=MidiToHz)
-      })
-    Process({ body, .. }, args) =>
-      self.body(body, self.all(args, locals, depth), depth)
-    Ready({ params, part, }, args) =>
-      part(self, { params, values: self.all(args, locals, depth), })
+    Local(index) => {
+      let { value, at: chosen, } = locals[index]
+      return { value, at: if chosen == FROM_NOTE { at } else { chosen }, }
+    }
+    Shape(shape) => self.shape(shape, locals, depth, from_score=false)
+    Call({ inputs, body, .. }, args) =>
+      self.body(body, self.given(inputs, args, locals, depth, at~), depth)
+    Ready({ inputs, part, }, args) =>
+      part(self, self.given(inputs, args, locals, depth, at~))
     Chain(first, rest) => {
       let mut left = self.expr(first, locals, depth).value
       for item in rest {
@@ -188,15 +383,33 @@ fn Builder::expr(
 }
 
 ///|
-fn Builder::all(
+/// The value of each input: what the call gives, or what it has by itself. A
+/// number that nobody wrote here is a matter of the call.
+fn Builder::given(
   self : Builder,
-  args : Array[Expr],
+  inputs : Array[Input],
+  args : Array[Expr?],
   locals : Array[Placed],
   depth : Int32,
+  at~ : Int32,
 ) -> Array[Placed] raise Mistake {
-  [
-    for arg in args => self.expr(arg, locals, depth)
-  ]
+  let values = []
+  for i, arg in args {
+    let value = match arg {
+      Some(arg) => self.expr(arg, locals, depth)
+      None => {
+        let usual = inputs[i].usual.unwrap()
+        let value = self.expr(usual, values, depth)
+        if usual.kind is Number(_) {
+          { ..value, at, }
+        } else {
+          value
+        }
+      }
+    }
+    values.push(value)
+  }
+  values
 }
 
 ///|
@@ -210,32 +423,66 @@ fn Builder::apply(
   let { value: b, at, } = right
   match (op, a, b) {
     (Add, Fixed(x), Fixed(y)) => fixed(x + y, at~)
-    (Add, _, _) =>
-      self.push([a, b], ends=self.ends(a) && self.ends(b), (_, inputs) => {
-        inputs[0] + inputs[1]
-      })
+    (Add, _, _) => {
+      let left = match (self.left(a), self.left(b)) {
+        (Some(x), Some(y)) => Some(x + y)
+        _ => None
+      }
+      self.push([a, b], left~, (_, inputs) => inputs[0] + inputs[1])
+    }
     (Subtract, _, _) =>
       self.apply(Add, a, {
         value: self.apply(Multiply, b, { value: Fixed(-1.0), at, }),
         at,
       })
     (Multiply, Fixed(x), Fixed(y)) => fixed(x * y, at~)
-    (Multiply, Moving(_) as signal, Fixed(level))
-    | (Multiply, Fixed(level), Moving(_) as signal) =>
-      self.push([signal], ends=self.ends(signal) || level == 0.0, (_, inputs) => {
-        inputs[0].gain(level)
-      })
-    (Multiply, Moving(_), Moving(_)) =>
-      self.push([a, b], ends=self.ends(a) || self.ends(b), (_, inputs) => {
-        inputs[0] * inputs[1]
-      })
+    (Multiply, _, _) => {
+      let left = match (self.left(a), self.left(b)) {
+        (Some(0.0), _) | (_, Some(0.0)) => Some((0.0 : Float))
+        (Some(x), Some(y)) => Some(x * y)
+        _ => None
+      }
+      match (a, b) {
+        (signal, Fixed(level)) | (Fixed(level), signal) =>
+          self.push([signal], left~, (_, inputs) => inputs[0].gain(level))
+        _ => self.push([a, b], left~, (_, inputs) => inputs[0] * inputs[1])
+      }
+    }
     (Divide, _, Fixed(0.0)) => raise Mistake(at, "nothing can be divided by 0")
     (Divide, Fixed(x), Fixed(y)) => fixed(x / y, at~)
     (Divide, _, Fixed(y)) =>
       self.apply(Multiply, a, { value: fixed(1.0 / y, at~), at, })
-    (Divide, _, Moving(_)) =>
+    (Divide, _, _) =>
       raise Mistake(at, "nothing can be divided by a value that moves")
   }
+}
+
+///|
+/// `value` as the setting `name`, a number from `least` to `most` that the part
+/// keeps. An input is limited to what every setting takes that it is.
+fn Builder::setting(
+  self : Builder,
+  value : Placed,
+  name : String,
+  least : Double,
+  most : Double,
+  range : String,
+) -> Setting raise Mistake {
+  let { value, at, } = value
+  let number = match value {
+    Fixed(number) => number
+    Input(index) => self.inputs[index].usual
+    Moving(_) =>
+      raise Mistake(at, "'\{name}' has to be a number that stays the same")
+  }
+  guard number >= least && number <= most else {
+    raise Mistake(at, "'\{name}' has to be \{range}, not \{number}")
+  }
+  guard value is Input(index) else { return Number(number) }
+  let input = self.inputs[index]
+  input.min = input.min.max(least)
+  input.max = input.max.min(most)
+  Input(index)
 }
 
 ///|

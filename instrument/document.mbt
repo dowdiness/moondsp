@@ -5,25 +5,29 @@ pub(all) suberror Mistake {
 }
 
 ///|
-/// A text with instruments above its score, ready for a player.
+/// A text with sounds above its score, ready for a player.
 pub struct Document {
-  /// The given sounds and the instruments of the text.
+  /// The given sounds and those of the text.
   sounds : @player.Sounds
-  /// The score, for `sounds.catalog()`. It has spaces where the instruments
-  /// were, so a place in it is the same place in the text.
+  /// The score, for `sounds.catalog()`. It has spaces where the sounds were
+  /// written, so a place in it is the same place in the text.
   score : String
 }
 
 ///|
-/// Read the instruments written above the score in `text` and add them to
-/// `sounds`, each with C4 as its root. The score itself is not read. A text
-/// without instruments is all score.
+/// Read the sounds written above the score in `text` and add those that a note
+/// can play to `sounds`. The root of each is the value its `pitch` has by itself,
+/// or C4. The score itself is not read. A text without sounds is all score.
 pub fn read(text : String, sounds : @player.Sounds) -> Document raise Mistake {
-  let (written, score_at) = instruments(text)
+  let (written, parts, score_at) = playable(text)
   let mut sounds = sounds
-  for name, instrument in written {
-    let (patch, at) = instrument
-    sounds = sounds.add_instrument(name, patch) catch {
+  for part in parts {
+    let (name, input) = part
+    sounds = sounds.add_part(name, input~)
+  }
+  for each in written {
+    let { name, at, root, patch, } = each
+    sounds = sounds.add_instrument(name, patch, root?, is_of_text=true) catch {
       error => raise Mistake(at, "\{error}")
     }
   }
@@ -42,36 +46,65 @@ pub fn read(text : String, sounds : @player.Sounds) -> Document raise Mistake {
 }
 
 ///|
-/// The instruments of a text without a score, by name.
+/// The sounds of a text without a score that a note can play, by name.
 pub fn read_instruments(
   text : String,
 ) -> Map[String, @player.VoicePatch] raise Mistake {
-  let (written, score_at) = instruments(text)
+  let (written, _, score_at) = playable(text)
   guard text[score_at:].is_blank() else {
-    raise Mistake(score_at, "expected an instrument")
+    raise Mistake(score_at, "expected a sound")
   }
-  written.map((_, instrument) => instrument.0)
+  Map::from_iter(written.iter().map(each => (each.name, each.patch)))
 }
 
 ///|
-/// Each instrument with the place of its name, and where the score starts.
-fn instruments(
+/// A sound that a note can play.
+priv struct Playable {
+  name : String
+  at : Int32
+  root : @moondsp.RootPitch?
+  patch : @player.VoicePatch
+}
+
+///|
+/// The sounds that a note can play, each other one with the input that a note
+/// does not give, and where the score starts.
+fn playable(
   text : String,
-) -> (Map[String, (@player.VoicePatch, Int32)], Int32) raise Mistake {
+) -> (Array[Playable], Array[(String, String)], Int32) raise Mistake {
   let reader = Reader(text)
   let budget = Budget::{ steps: 0, }
-  let written = Map([])
+  let written = []
+  let parts = []
   let mut score_at = 0
-  while reader.instrument() is Some((name, at, body)) {
+  while reader.sound() is Some(sound) {
     score_at = reader.at
-    guard !written.contains(name) else {
-      raise Mistake(at, "'\{name}' is already defined")
-    }
-    let patch = body.instrument(budget) catch {
+    let { name, at, .. } = sound
+    let root = sound.root()
+    let patch = sound.instrument(budget) catch {
       Mistake(_) as mistake => raise mistake
       error => raise Mistake(at, "'\{name}' cannot be played: \{error}")
     }
-    written[name] = (patch, at)
+    match patch {
+      Voices(patch) => written.push({ name, at, root, patch, })
+      Missing(input) => parts.push((name, input))
+    }
   }
-  (written, score_at)
+  (written, parts, score_at)
+}
+
+///|
+/// The pitch it has when a note gives none.
+fn Sound::root(self : Sound) -> @moondsp.RootPitch? raise Mistake {
+  for input in self.inputs {
+    if input is { name: "pitch", usual: Some({ kind, at, }), } {
+      guard kind is Number(hertz) && hertz > 0.0 else {
+        raise Mistake(at, "a pitch by itself is a number of hertz above 0")
+      }
+      return Some(@moondsp.RootPitch(@dsp.hz_to_midi(hertz))) catch {
+        _ => raise Mistake(at, "nothing can be played at \{hertz} hertz")
+      }
+    }
+  }
+  None
 }

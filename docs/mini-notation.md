@@ -8,8 +8,8 @@ contract that bridges Mini events into graph templates. Production parsing is
 still the hand-written MoonBit parser; the loom CST work remains an evaluation
 path under `specs/loom-mini-cst/`.
 
-Instruments of your own go above the score, in the
-[instrument notation](instrument-notation.md).
+Sounds of your own go above the score, in the
+[sound notation](sound-notation.md).
 
 ## Browser live examples
 
@@ -108,7 +108,7 @@ below, skipping inline fragments in explanatory text.
 <p class="cheat-note">Try these lines separately. In the first, <code>.loopAt(2)</code> stretches the four triggers across two cycles, one per second at 120 BPM. In the second, the final <code>.slice()</code> supplies four triggers per cycle, one every half second. Both use the same fitted playback rate.</p>
 
 <h2 id="method-chains">Sound shape</h2>
-<p class="cheat-note">Shape any sound—notes, chords, samples, and drums—with filters and envelopes: LPF softens high frequencies, HPF clears low frequencies, and the optional second argument emphasizes the cutoff frequency.</p>
+<p class="cheat-note">Shape any sound—notes, chords, samples, and drums—with filters, and most of them with envelopes: LPF softens high frequencies, HPF clears low frequencies, and the optional second argument emphasizes the cutoff frequency.</p>
 <dl>
   <dt>.pan(n)</dt><dd>left −1, center 0, right 1</dd>
   <dt>.room(n)</dt><dd>send 0–1 into the shared room reverb</dd>
@@ -116,6 +116,8 @@ below, skipping inline fragments in explanatory text.
   <dt>.duck(n)</dt><dd>sidechain ducking depth triggered by kick (<code>bd</code>) onsets, 0–1. An instrument or a sample of your own called <code>bd</code> triggers it too</dd>
   <dt>.attack(s)</dt><dd>fade in over s seconds</dd>
   <dt>.hold(s)</dt><dd>stay at peak volume for s seconds</dd>
+  <dt>.decay(s)</dt><dd>fall over s seconds, after attack and hold, to the sustain</dd>
+  <dt>.sustain(n)</dt><dd>level after the fall, 0–1</dd>
   <dt>.release(s)</dt><dd>fade out over s seconds</dd>
   <dt>.gate(n)</dt><dd>sound for n of each step, from 0 to 1</dd>
   <dt>.gain(n)</dt><dd>level of any sound; 0 is silent, 1 keeps the template level</dd>
@@ -126,16 +128,18 @@ below, skipping inline fragments in explanatory text.
 <p><code>s("bd hh*4").lpf(4000).slow(2) +<br>note("E4").slow(4).gain(0.6).lpf(1800, 2).hpf(80).room(0.35)</code></p>
 <p class="cheat-note">Resonance is the filter Q: it defaults to <code>0.707</code> when omitted and must be from 0.0001 to 1000. Higher values create a stronger peak around the cutoff frequency.</p>
 <p class="cheat-note"><code>.room(0)</code> is dry and is the default; <code>.room(1)</code> is the maximum send. Here the drums stay dry and the note sends at 0.35. Both keep their dry signal.</p>
-<p class="cheat-note">Envelopes apply to samples and to bd, sd, cp, hh, oh, triangle, bass, pad, pluck and sawtooth. The other instruments have a shape of their own. Each time is in seconds, from 0 to 86400.</p>
+<p class="cheat-note">Envelopes apply to samples and to bd, sd, cp, hh, oh, triangle, bass, pad, pluck, sawtooth, epiano, organ, strings, brass, flute, lead, sub and acid. The other instruments have a shape of their own and refuse them. Each time is in seconds, from 0 to 3600. A note keeps the envelope that it starts with, also when a pattern or a signal changes it while the note sounds.</p>
 <p><code>note("E4")<br>&nbsp;&nbsp;.attack(0.01).hold(0.1)<br>&nbsp;&nbsp;.release(0.2)</code></p>
-<p class="cheat-note">0.31 seconds total, independent of tempo. Omit hold to follow the pattern's note length. Omitted attack/release use the sound's defaults; release starts from the current level.</p>
-<p class="cheat-note"><code>.gate(0.4)</code> keeps every onset in place and scales each note's sounding duration to 40% of its step, leaving the rest silent. <code>.gate(0)</code> is silent; <code>.gate(1)</code> keeps the full step. The gate follows tempo and accepts any decimal from 0 to 1 without affecting exact-time precision. An explicit <code>.hold(s)</code> instead uses physical seconds and overrides the event-derived ending.</p>
+<p class="cheat-note">0.31 seconds total, independent of tempo. Omit hold to follow the pattern's note length. Omitted parts use the sound's defaults; release starts from the current level.</p>
+<p><code>note("E4 G4 A4 B4").s("organ")<br>&nbsp;&nbsp;.decay("0.1 0.1 0.1 0.6")<br>&nbsp;&nbsp;.release(0.2)</code></p>
+<p class="cheat-note"><code>.decay</code> falls to the <code>.sustain</code> of the score, or else to that of the sound, or else to 0. So <code>.decay(0.1)</code> makes a short, struck note of a held one. Write <code>.sustain(0)</code> too on bass, pad, triangle, sawtooth, brass, flute and lead, which stay at a level of their own. Give each note its own time with a pattern, as with <code>.gain("0.8 0.4")</code>.</p>
+<p class="cheat-note"><code>.gate(0.4)</code> keeps every onset in place and scales each note's sounding duration to 40% of its step, leaving the rest silent. <code>.gate(0)</code> is silent; <code>.gate(1)</code> keeps the full step. The gate follows tempo and accepts any decimal from 0 to 1 without affecting exact-time precision. An explicit <code>.hold(s)</code> uses physical seconds instead and overrides the event-derived ending. On samples and most sounds, it also takes the place of the decay and the sustain. On epiano, organ, strings, brass, flute, lead, sub, acid and sounds of your own, the <code>.decay</code> follows it. With a decay, such a note lasts at least for its attack and hold, and longer if its gate is; without one, it ends after them, whatever its gate is.</p>
 <p class="cheat-note">Room and delay are shared stereo effects for every part. Delay locks to the active BPM (default 0.75 beats left / 1.0 beat right, feedback 0.42, damping 0.35). Configure the shared delay bus at the top level with <code>delay(left_beats, right_beats?, feedback?, damping?);</code> before a pattern or song (omitting <code>right_beats</code> defaults to <code>left_beats</code>; feedback and damping range from 0 to 0.95). The shared delay buffer has a 2-second maximum length; longer beat values at low BPM are clamped to 2 seconds. Both tails continue across note endings, section changes, <code>silence()</code>, and live edits. Pause freezes playback and effect tails; Play resumes them. Restart clears the room and delay state.</p>
 <p class="cheat-note"><code>.duck(0)</code> is off (default); <code>.duck(0.8)</code> ducks a voice by 80% on every <code>bd</code> kick onset and releases smoothly over 160 ms, leaving the kick itself full-scale even when applied to a <code>stack</code>. Shape the shared master bus at the top level with <code>master(drive, compression?);</code> (both 0–1; omitted <code>compression</code> defaults to 0; <code>master(0, 0)</code> is transparent bypass) for soft-knee saturation and bus glue without harsh clipping.</p>
-<p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, <code>.room(n)</code>, <code>.delay(n)</code>, <code>.duck(n)</code>, <code>.lpf(hz, resonance?)</code>, <code>.hpf(hz, resonance?)</code>, and envelope modifiers apply to every sound, including drums (except that the <code>bd</code> kick trigger never self-ducks).</p>
+<p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, <code>.room(n)</code>, <code>.delay(n)</code>, <code>.duck(n)</code>, <code>.lpf(hz, resonance?)</code>, and <code>.hpf(hz, resonance?)</code> apply to every sound, including drums (except that the <code>bd</code> kick trigger never self-ducks).</p>
 
 <h2 id="changing-values">Values that change over time</h2>
-<p class="cheat-note">Controls such as <code>.gain(n)</code> and <code>.pan(n)</code> take a number, a quoted pattern of numbers, or a signal. A sounding note follows these changes, including its release.</p>
+<p class="cheat-note">Controls such as <code>.gain(n)</code> and <code>.pan(n)</code> take a number, a quoted pattern of numbers, or a signal. A sounding note follows these changes, including its release. Its envelope does not: <code>.attack</code>, <code>.hold</code>, <code>.decay</code>, <code>.sustain</code> and <code>.release</code> are chosen when a note starts.</p>
 <dl>
   <dt>.gain("0.3 0.8")</dt><dd>step through values; quoted notation works as in <code>note("...")</code>, except <code>?</code></dd>
   <dt>sine cosine saw isaw tri square</dt><dd>continuous signals from 0 to 1, one period per cycle</dd>

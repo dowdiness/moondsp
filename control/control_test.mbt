@@ -84,7 +84,18 @@ test "prop: admits holds exactly each control's domain" {
 test "onset-fixed controls do not follow; the rest follow" {
   for control in @control.Control::all() {
     let fixed = control
-      is (Begin | End | LoopCycles | SampleNumber | Gate | Velocity | GateRatio)
+      is (Begin
+      | End
+      | LoopCycles
+      | SampleNumber
+      | Gate
+      | Velocity
+      | GateRatio
+      | Attack
+      | Hold
+      | Decay
+      | Sustain
+      | Release)
     assert_eq(control.follows(), !fixed, msg=control.name())
   }
 }

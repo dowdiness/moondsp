@@ -59,6 +59,7 @@ TYPES = (
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
     ("3dsp", "7Segment", ("7Segment7resting",)),
     ("3dsp", "5Decay", ("5Decay5Decay",)),
+    ("3dsp", "5Shape", ("5Shape5Shape",)),
     ("3dsp", "3Svf", ("3Svf3Svf",)),
     # The Q0.32 oscillator since #458 stage C2. `PhaseStep::from_hz(freq_hz, rate)`
     # raises on a frequency that is not finite, and `assume_valid` aborts with
@@ -189,6 +190,14 @@ REQUIRED_BY_TYPE = (
         ),
     ),
     ("3dsp", "5Decay", ("tick", "set__time")),
+    (
+        "3dsp",
+        "5Shape",
+        (
+            "tick", "gate__on", "gate__off", "set__attack", "set__hold",
+            "set__decay", "set__sustain", "set__release",
+        ),
+    ),
     ("3dsp", "3Svf", ("set__cutoff", "tick__mode", "set__q")),
     # `set_target` only stores, and is inlined into the probe.
     ("3dsp", "12StepSmoother", ("tick",)),
@@ -318,7 +327,7 @@ def main():
     audit(functions, aliases, roots, NON_ALLOCATING,
           f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
-          "BandLimitedOscillator, FractionalDelayLine, Adsr, Decay, Svf, Oscillator, PhaseStep, "
+          "BandLimitedOscillator, FractionalDelayLine, Adsr, Decay, Shape, Svf, Oscillator, PhaseStep, "
           "StepSmoother, Ramp, HitVoice, Rhythm, RandomStream and Rational functions")
 
 

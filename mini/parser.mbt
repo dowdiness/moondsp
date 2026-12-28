@@ -31,6 +31,7 @@ priv struct Parser {
   expressions : Array[ResolvedMiniExpr]
   /// The code of each chord progression, with its voicing methods.
   harmonies : Map[ExprId, MiniSpan]
+  envelope_parts : Array[EnvelopePart]
   construction : Construction
   warnings : Array[SourceWarning]
   recognition : RecognitionState?
@@ -52,6 +53,7 @@ fn Parser::Parser(
     planner: { plans: 0, evaluations: 0, },
     expressions: [],
     harmonies: Map([]),
+    envelope_parts: [],
     construction: { roots: [], },
     warnings: [],
     recognition,
@@ -126,13 +128,19 @@ fn Parser::skip_whitespace(self : Parser) -> Unit {
 }
 
 ///|
+/// The character here, which is not the end of the text.
+fn Parser::present_char(self : Parser) -> Char {
+  self.input[self.pos:].iter().head().unwrap()
+}
+
+///|
 fn Parser::expect_char(self : Parser, c : Char) -> Unit raise SourceProblem {
   if self.at_end() {
     raise Mistake(self.pos, "expected '\{c}', got end of input")
   }
   let code = c.to_int().to_uint16()
   if self.input[self.pos] != code {
-    raise Mistake(self.pos, "expected '\{c}', got '\{self.input[self.pos]}'")
+    raise Mistake(self.pos, "expected '\{c}', got '\{self.present_char()}'")
   }
   self.pos += 1
 }
@@ -159,7 +167,7 @@ fn Parser::expect_close_paren(
     raise Mistake(open_at, "unclosed '('")
   }
   self.pos = at
-  raise Mistake(self.pos, "expected ')', got '\{self.input[self.pos]}'")
+  raise Mistake(self.pos, "expected ')', got '\{self.present_char()}'")
 }
 
 ///|

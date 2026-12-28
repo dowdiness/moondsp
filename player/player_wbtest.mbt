@@ -206,12 +206,10 @@ test "a cutoff above what the sample rate has leaves the sound open" {
 
 ///|
 test "notes dropped for an out-of-range value are counted during this Play" {
-  // The first half-cycle's attack is longer than 2^31 - 1 samples at 48 kHz, so
-  // its two notes are dropped; the other two play.
+  // No voice takes a negative gain, so the two notes of the first half-cycle are
+  // dropped; the other two play.
   let player = test_player()
-  let score = tracked(
-    player, "bpm(240); note(\"60 64 67 72\").attack(\"80000 0.01\")",
-  )
+  let score = tracked(player, "bpm(240); note(\"60 64 67 72\").gain(\"-1 1\")")
   score.start()
   assert_eq(player.rejected_notes(), 0)
   // One cycle at 240 BPM is 375 blocks of 128 frames at 48 kHz.

@@ -1,7 +1,8 @@
 ///|
-/// Whether `value` is in `param`'s domain for a node whose maximum delay is
-/// `max_delay`, at 48 kHz; `rate_free` drops the rate-dependent bound.
+/// Whether `value` is in `param`'s domain for a node of `kind` whose maximum
+/// delay is `max_delay`, at 48 kHz; `rate_free` drops the rate-dependent bound.
 fn in_domain(
+  kind : @graph.NodeKind,
   param : @graph.NodeParam,
   value : Double,
   rate_free : Bool,
@@ -9,6 +10,8 @@ fn in_domain(
 ) -> Bool {
   let finite = @dsp.is_finite(value)
   match param {
+    // The longest go on for ever.
+    Hold | Decay | Release if kind is Shape => finite && value >= 0.0
     // At most 2³¹ − 1 samples at the test rate, 48 kHz, or at 1 Hz, the
     // lowest rate.
     Attack | Decay | Release =>
@@ -110,7 +113,9 @@ fn first_outside(
   let max_delay = case_max_delay(case)
   case.params
   .iter()
-  .find_first(entry => !in_domain(entry.0, value(entry.0), rate_free, max_delay))
+  .find_first(entry => {
+    !in_domain(case.kind, entry.0, value(entry.0), rate_free, max_delay)
+  })
   .map(entry => entry.0)
 }
 
@@ -196,7 +201,7 @@ fn setting_parses_domains(seed : Int32) -> Bool raise {
         gen.next(2) == 0,
         ctx,
       )
-      let inside = in_domain(param, value, false, max_delay)
+      let inside = in_domain(case.kind, param, value, false, max_delay)
       match (tried.set)(param, value) {
         Applied => if !inside { return false }
         InvalidParamValue => {

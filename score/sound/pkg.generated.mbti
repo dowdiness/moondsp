@@ -62,7 +62,8 @@ pub impl Show for SoundNameError
 
 // Types and methods
 type Catalog
-pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch) -> Self raise SoundNameError
+pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch, shaping? : Shaping, is_of_text? : Bool) -> Self raise SoundNameError
+pub fn Catalog::add_part(Self, String, input~ : String) -> Self
 pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::contains(Self, Sound) -> Bool
 pub fn Catalog::declared(Self, String, on~ : ReadOnlyArray[Sound]) -> DeclaredControl?
@@ -70,15 +71,18 @@ pub fn Catalog::declares(Self, DeclaredControl) -> Bool
 pub fn Catalog::default_sound(Self) -> Sound
 pub fn Catalog::extends_layout(Self, Self) -> Bool
 pub fn Catalog::find(Self, StringView) -> Sound?
+pub fn Catalog::has_control(Self, StringView, of_text~ : Bool) -> Bool
 pub fn Catalog::instrument(Self, Sound) -> Instrument?
 pub fn Catalog::instruments(Self) -> ReadOnlyArray[Instrument]
+pub fn Catalog::missing_input(Self, StringView) -> String?
 pub fn Catalog::names(Self, Sound) -> Bool
 pub fn Catalog::sample(Self, Sound) -> Sample?
 pub fn Catalog::samples(Self) -> ArrayView[Sample]
+pub fn Catalog::shaping(Self, Sound) -> Shaping
 pub fn Catalog::sound_at(Self, Int32) -> Sound
 pub fn Catalog::sounds(Self) -> Iter[Sound]
 pub fn Catalog::standard() -> Self
-pub fn Catalog::with_controls(Self, (Int32) -> ReadOnlyArray[ControlSpec]) -> Self
+pub fn Catalog::with_controls(Self, (Int32) -> (ReadOnlyArray[ControlSpec], Shaping)) -> Self
 pub impl CatalogReader for Catalog
 
 type CatalogBuffer
@@ -131,6 +135,8 @@ pub struct Instrument {
   sound : Sound
   description : String?
   controls : ReadOnlyArray[ControlSpec]
+  shaping : Shaping
+  is_of_text : Bool
 }
 pub fn Instrument::control(Self, StringView) -> ControlSpec?
 
@@ -171,6 +177,13 @@ pub struct Sample {
 pub enum SampleSource {
   Generated(Generator)
   Recorded
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Shaping {
+  Fixed
+  Parts
+  Whole
 }
 
 #derive(Eq, @debug.Debug)

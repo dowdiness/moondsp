@@ -227,7 +227,7 @@ fn batch_write(gen : ChannelsGen, stereo : Bool) -> (Ctl, Double, Bool) {
     _ => (Param("pan", Position), gen.between(-1.0, 1.0))
   }
   let valid = match ctl {
-    Param(_, param) => in_domain(param, value, false, 0.0)
+    Param(_, param) => in_domain(Adsr, param, value, false, 0.0)
     Gate(_) => true
   }
   (ctl, value, valid)

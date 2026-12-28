@@ -50,6 +50,7 @@ priv enum CompiledNode {
   )
   Adsr(env~ : Adsr)
   Decay(decay~ : @dsp.Decay)
+  Shape(shape~ : @dsp.Shape)
   /// One filter per channel.
   Filter(
     input~ : Int32,
@@ -147,6 +148,22 @@ fn compile_node(
           time=@dsp.StageTime::assume_valid_seconds(time, sample_rate),
         ),
       )
+    Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) => {
+      let time = seconds => {
+        @dsp.ShapeTime::assume_valid_seconds(seconds, sample_rate)
+      }
+      Shape(
+        shape=@dsp.Shape(
+          attack=@dsp.StageTime::assume_valid_seconds(attack, sample_rate),
+          hold=time(hold),
+          decay=time(decay),
+          sustain=@dsp.SustainLevel::assume_valid(sustain),
+          release=time(release),
+          ends_with_note~,
+          sample_rate~,
+        ),
+      )
+    }
     Filter(mode~, q~, ..) => {
       let q = @dsp.QFactor::assume_valid(q)
       Filter(
@@ -259,6 +276,18 @@ fn CompiledNode::assign(
       env.set_release(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
     (Decay(decay~), Decay) =>
       decay.set_time(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
+    (Shape(shape~), Attack) =>
+      shape.set_attack(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
+    (Shape(shape~), Hold) =>
+      shape.set_hold(@dsp.ShapeTime::assume_valid_seconds(value, sample_rate))
+    (Shape(shape~), Decay) =>
+      shape.set_decay(@dsp.ShapeTime::assume_valid_seconds(value, sample_rate))
+    (Shape(shape~), Sustain) =>
+      shape.set_sustain(@dsp.SustainLevel::assume_valid(value))
+    (Shape(shape~), Release) =>
+      shape.set_release(
+        @dsp.ShapeTime::assume_valid_seconds(value, sample_rate),
+      )
     (Filter(channels~, filters~, ..), Q) => {
       let q = @dsp.QFactor::assume_valid(value)
       filters[0].set_q(q)
@@ -342,6 +371,7 @@ fn CompiledNode::reset(
     SamplePlayer(player~, ..) => player.reset()
     Adsr(env~) => env.reset()
     Decay(decay~) => decay.reset()
+    Shape(shape~) => shape.reset()
     Filter(filters~, ..) as node => {
       // The right filter takes the left one's state when it starts.
       node.history = Shared

@@ -135,13 +135,13 @@ pub fn AnalyzedGraph::live_position(
 }
 
 ///|
-/// Positions of `Adsr` and `Decay` nodes that survived optimize_graph, ascending.
+/// Positions of `Adsr`, `Decay` and `Shape` nodes that survived optimize_graph, ascending.
 pub fn AnalyzedGraph::envelope_positions(
   self : AnalyzedGraph,
 ) -> FixedArray[Int32] {
   let positions : Array[Int32] = []
   for i, node in self.template {
-    if node.kind() is (@vocab.NodeKind::Adsr | Decay) &&
+    if node.kind() is (@vocab.NodeKind::Adsr | Decay | Shape) &&
       self.index_map[i] is Some(_) {
       positions.push(i)
     }

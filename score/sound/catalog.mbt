@@ -72,6 +72,23 @@ pub struct Instrument {
   /// For people choosing one; `None` when the host added it without saying.
   description : String?
   controls : ReadOnlyArray[ControlSpec]
+  shaping : Shaping
+  /// Whether the text of the score defines it. The names of its controls then
+  /// come before the methods of Mini.
+  is_of_text : Bool
+}
+
+///|
+/// What a score can do to the envelope of a sound, how its level moves within a note.
+#derive(Eq, Debug)
+pub(all) enum Shaping {
+  /// Nothing.
+  Fixed
+  /// Change its attack, decay, sustain and release. A hold takes the place of its
+  /// decay and sustain.
+  Parts
+  /// Change them and its hold, each by itself. A note keeps those it starts with.
+  Whole
 }
 
 ///|
@@ -102,6 +119,14 @@ pub struct Sample {
 struct Catalog {
   samples : ArrayView[Sample]
   instruments : ReadOnlyArray[Instrument]
+  parts : ReadOnlyArray[Part]
+}
+
+///|
+/// A sound of a text that a note cannot play: `input` has no value.
+priv struct Part {
+  name : String
+  input : String
 }
 
 ///|
@@ -119,6 +144,7 @@ pub impl CatalogReader for Catalog with fn snapshot(self) {
 let standard_catalog : Catalog = {
   samples: standard_samples[:],
   instruments: built_in_instruments,
+  parts: [],
 }
 
 ///|
@@ -177,9 +203,20 @@ fn Catalog::added(self : Catalog, name : StringView) -> Sound? {
 pub fn Catalog::find(self : Catalog, name : StringView) -> Sound? {
   match self.added(name) {
     Some(sound) => Some(sound)
+    None if self.missing_input(name) is Some(_) => None
     None =>
       standard_catalog.all().find_first(sound => matches(sound.codes, name))
   }
+}
+
+///|
+/// The input that has no value, when `name` is a sound of the text that is only
+/// a part of others.
+pub fn Catalog::missing_input(self : Catalog, name : StringView) -> String? {
+  self.parts
+  .iter()
+  .find_first(part => part.name[:] == name)
+  .map(part => part.input)
 }
 
 ///|
@@ -190,11 +227,15 @@ pub fn Catalog::default_sound(self : Catalog) -> Sound {
 }
 
 ///|
-/// Whether a score can name `sound`: no added one has taken its name.
+/// Whether a score can name `sound`: no added one, and no part of the text, has
+/// taken its name.
 pub fn Catalog::names(self : Catalog, sound : Sound) -> Bool {
   self.contains(sound) &&
   !(sound.is_built_in() &&
-  self.all_added().any(added => added.codes == sound.codes))
+  (
+    self.all_added().any(added => added.codes == sound.codes) ||
+    self.missing_input(sound.name()) is Some(_)
+  ))
 }
 
 ///|
@@ -301,6 +342,8 @@ pub fn Catalog::add_instrument(
   description? : String,
   controls~ : ReadOnlyArray[ControlSpec] = [],
   root~ : @pitch.RootPitch = default_root,
+  shaping~ : Shaping = Parts,
+  is_of_text~ : Bool = false,
 ) -> Catalog raise SoundNameError {
   self.check_new_name(name)
   guard self.instruments.length() < INSTRUMENT_ENTRIES else {
@@ -311,6 +354,8 @@ pub fn Catalog::add_instrument(
     sound: { codes: name_codes(name), root, kind: Instrument, slot, },
     description,
     controls,
+    shaping,
+    is_of_text,
   }
   {
     ..self,
@@ -319,16 +364,29 @@ pub fn Catalog::add_instrument(
 }
 
 ///|
+/// Say of a sound of the text why a note cannot play it: it does not give `input`.
+/// No score of the text means a built-in sound by `name`.
+#internal(sound_bank)
+pub fn Catalog::add_part(
+  self : Catalog,
+  name : String,
+  input~ : String,
+) -> Catalog {
+  let parts = ReadOnlyArray::from_array([..self.parts, { name, input, }])
+  { ..self, parts, }
+}
+
+///|
 /// The same sounds, each instrument with the controls that `declared` gives
-/// for its slot.
+/// for its slot, and the shaping.
 #internal(sound_bank)
 pub fn Catalog::with_controls(
   self : Catalog,
-  declared : (Int32) -> ReadOnlyArray[ControlSpec],
+  declared : (Int32) -> (ReadOnlyArray[ControlSpec], Shaping),
 ) -> Catalog {
-  let instruments = ReadOnlyArray::makei(self.instruments.length(), slot => Instrument::{
-    ..self.instruments[slot],
-    controls: declared(slot),
+  let instruments = ReadOnlyArray::makei(self.instruments.length(), slot => {
+    let (controls, shaping) = declared(slot)
+    Instrument::{ ..self.instruments[slot], controls, shaping, }
   })
   { ..self, instruments, }
 }
@@ -355,6 +413,28 @@ pub fn Catalog::extends_layout(self : Catalog, base : Catalog) -> Bool {
     }
   }
   true
+}
+
+///|
+/// What a score can do to the envelope of `sound`.
+pub fn Catalog::shaping(self : Catalog, sound : Sound) -> Shaping {
+  match self.instrument(sound) {
+    Some(instrument) => instrument.shaping
+    None => Parts
+  }
+}
+
+///|
+/// Whether an instrument has a control `name`: one of the text of the score, if
+/// `of_text`, and any otherwise.
+pub fn Catalog::has_control(
+  self : Catalog,
+  name : StringView,
+  of_text~ : Bool,
+) -> Bool {
+  self.instruments
+  .iter()
+  .any(entry => (entry.is_of_text || !of_text) && entry.control(name) is Some(_))
 }
 
 ///|

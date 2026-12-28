@@ -9,6 +9,7 @@ pub let all_graph_params : FixedArray[NodeParam] = [
   Feedback,
   DelayTime,
   Attack,
+  Hold,
   Decay,
   Sustain,
   Release,
@@ -32,6 +33,15 @@ pub(all) enum DspNode[I] {
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
   /// A level that falls from 1, whatever the length of the note.
   Decay(time~ : Double)
+  /// `@dsp.Shape`.
+  Shape(
+    attack~ : Double,
+    hold~ : Double,
+    decay~ : Double,
+    sustain~ : Double,
+    release~ : Double,
+    ends_with_note~ : Bool,
+  )
   /// A filter at the cutoff, in Hz, that node `cutoff` gives.
   Filter(input~ : I, mode~ : FilterMode, cutoff~ : I, q~ : Double)
   Delay(
@@ -98,6 +108,23 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       same_value(sustain, other_sustain) &&
       same_value(release, other_release)
     (Decay(time~), Decay(time=other_time)) => same_value(time, other_time)
+    (
+      Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~),
+      Shape(
+        attack=other_attack,
+        hold=other_hold,
+        decay=other_decay,
+        sustain=other_sustain,
+        release=other_release,
+        ends_with_note=other_ends_with_note,
+      ),
+    ) =>
+      ends_with_note == other_ends_with_note &&
+      same_value(attack, other_attack) &&
+      same_value(hold, other_hold) &&
+      same_value(decay, other_decay) &&
+      same_value(sustain, other_sustain) &&
+      same_value(release, other_release)
     (
       Filter(input~, mode~, cutoff~, q~),
       Filter(input=other_input, mode=other_mode, cutoff=other_cutoff, q=other_q),
@@ -169,6 +196,7 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     ExternalInput(_) => ExternalInput
     Adsr(_) => Adsr
     Decay(_) => Decay
+    Shape(_) => Shape
     Filter(_) => Filter
     Delay(_) => Delay
     Gain(_) => Gain
@@ -203,6 +231,7 @@ pub fn[I] DspNode::each_input(
     | ExternalInput(_)
     | Adsr(_)
     | Decay(_)
+    | Shape(_)
     | SamplePlayer(_) => ()
     Oscillator(input~, phase=second, ..) | Gain(input~, envelope=second, ..) => {
       f(Input0, input)
@@ -240,6 +269,8 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
       SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~)
     Decay(time~) => Decay(time~)
+    Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) =>
+      Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~)
     Filter(input~, mode~, cutoff~, q~) => {
       let input = f(input)
       Filter(input~, mode~, cutoff=f(cutoff), q~)
@@ -330,6 +361,19 @@ pub fn[I] DspNode::adsr(
 /// Create a decay source node that falls 60 dB in `time` seconds.
 pub fn[I] DspNode::decay(time~ : Double) -> DspNode[I] {
   Decay(time~)
+}
+
+///|
+/// Create a node for `@dsp.Shape`; times are in seconds.
+pub fn[I] DspNode::shape(
+  attack~ : Double,
+  hold~ : Double,
+  decay~ : Double,
+  sustain~ : Double,
+  release~ : Double,
+  ends_with_note~ : Bool,
+) -> DspNode[I] {
+  Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~)
 }
 
 ///|
@@ -429,6 +473,8 @@ pub(all) enum ParamDomain {
   /// Envelope stage times in seconds, of at most 2,147,483,647 samples at
   /// the sample rate.
   StageTime
+  /// Times of a `Shape` in seconds, of which the longest never end.
+  ShapeTime
   /// Envelope sustain.
   UnitInterval
   /// Clip threshold.
@@ -457,6 +503,11 @@ pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
     (Adsr(sustain~, ..), Sustain) => Some(sustain)
     (Adsr(release~, ..), Release) => Some(release)
     (Decay(time~), Decay) => Some(time)
+    (Shape(attack~, ..), Attack) => Some(attack)
+    (Shape(hold~, ..), Hold) => Some(hold)
+    (Shape(decay~, ..), Decay) => Some(decay)
+    (Shape(sustain~, ..), Sustain) => Some(sustain)
+    (Shape(release~, ..), Release) => Some(release)
     (Filter(q~, ..), Q) => Some(q)
     (Delay(delay_time~, ..), DelayTime) => Some(delay_time)
     (Delay(feedback~, ..), Feedback) => Some(feedback)
@@ -492,6 +543,16 @@ pub fn[I] with_param(
     (Adsr(attack~, decay~, sustain~, ..), Release) =>
       Adsr(attack~, decay~, sustain~, release=value)
     (Decay(_), Decay) => Decay(time=value)
+    (Shape(hold~, decay~, sustain~, release~, ends_with_note~, ..), Attack) =>
+      Shape(attack=value, hold~, decay~, sustain~, release~, ends_with_note~)
+    (Shape(attack~, decay~, sustain~, release~, ends_with_note~, ..), Hold) =>
+      Shape(attack~, hold=value, decay~, sustain~, release~, ends_with_note~)
+    (Shape(attack~, hold~, sustain~, release~, ends_with_note~, ..), Decay) =>
+      Shape(attack~, hold~, decay=value, sustain~, release~, ends_with_note~)
+    (Shape(attack~, hold~, decay~, release~, ends_with_note~, ..), Sustain) =>
+      Shape(attack~, hold~, decay~, sustain=value, release~, ends_with_note~)
+    (Shape(attack~, hold~, decay~, sustain~, ends_with_note~, ..), Release) =>
+      Shape(attack~, hold~, decay~, sustain~, release=value, ends_with_note~)
     (Filter(input~, mode~, cutoff~, ..), Q) =>
       Filter(input~, mode~, cutoff~, q=value)
     (Delay(input~, max_delay~, feedback~, ..), DelayTime) =>
@@ -528,7 +589,8 @@ pub fn[I] param_domain(node : DspNode[I], param : NodeParam) -> ParamDomain? {
       Sample => ParamDomain::SampleNumber
       Begin | End => ParamDomain::SliceFraction
       Position => PanPosition
-      Attack | Decay | Release => ParamDomain::StageTime
+      Hold | Decay | Release if node is Shape(_) => ParamDomain::ShapeTime
+      Attack | Hold | Decay | Release => ParamDomain::StageTime
       LoopSamples => NonNegative
       Sustain => UnitInterval
       Threshold => Positive
@@ -570,6 +632,7 @@ pub fn ParamDomain::contains_at_some_rate(
     PanPosition => @dsp.PanPosition::is_valid(value)
     NonNegative => @dsp.is_finite(value) && value >= 0.0
     StageTime => @dsp.StageTime::is_valid_at_some_rate(value)
+    ShapeTime => @dsp.ShapeTime::is_valid(value)
     UnitInterval => @dsp.SustainLevel::is_valid(value)
     Positive => @dsp.is_finite_positive(Float::from_double(value).to_double())
     QFactor => @dsp.QFactor::is_valid(value)
@@ -641,7 +704,7 @@ pub fn mark_reachable(
 /// Statically classify the evaluation rate of each node in `nodes`.
 /// Nodes participating in a feedback cycle (reading an input at index >= self)
 /// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`, `Decay`,
-/// `SamplePlayer`, `Filter`, `Delay`) are `AudioRate`; `Param` is `ControlRate`;
+/// `Shape`, `SamplePlayer`, `Filter`, `Delay`) are `AudioRate`; `Param` is `ControlRate`;
 /// `Constant` is `Constant`; stateless combinators inherit the join of their
 /// inputs' rates.
 pub fn classify_rates(
@@ -665,6 +728,7 @@ pub fn classify_rates(
       | ExternalInput(_)
       | Adsr(_)
       | Decay(_)
+      | Shape(_)
       | SamplePlayer(_)
       | Filter(_)
       | Delay(_) => SignalRate::AudioRate

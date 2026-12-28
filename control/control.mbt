@@ -524,7 +524,8 @@ pub fn Control::apply_encoded(
 /// varies (ADR-0026 Decision 4); the only place that states it. A control
 /// that does not follow keeps its onset value: moving where a sample starts
 /// or stops, or which sample plays, would jump within or between waveforms;
-/// the gate and the velocity belong to the note, not to a score value.
+/// the gate and the velocity belong to the note, not to a score value. An envelope
+/// is the shape of one note, which is chosen when it starts (ADR-0056 Decision 5).
 pub fn Control::follows(self : Control) -> Bool {
   match self {
     Begin
@@ -534,6 +535,11 @@ pub fn Control::follows(self : Control) -> Bool {
     | Gate
     | Velocity
     | GateRatio
+    | Attack
+    | Decay
+    | Sustain
+    | Hold
+    | Release
     | OnsetParam(_, ..) => false
     Note
     | Gain
@@ -545,20 +551,16 @@ pub fn Control::follows(self : Control) -> Bool {
     | LowpassResonance
     | HighpassCutoff
     | HighpassResonance
-    | Attack
-    | Decay
-    | Sustain
-    | Hold
     | Speed
-    | Release
     | FollowParam(_, ..) => true
   }
 }
 
 ///|
 /// The longest duration a seconds control (`attack`, `decay`, `hold`,
-/// `release`) takes.
-pub const MAX_SECONDS : Double = 86400.0
+/// `release`) takes. An envelope counts its samples, and an hour of them can be
+/// counted at any rate a player has.
+pub const MAX_SECONDS : Double = 3600.0
 
 ///|
 /// The least resonance (Q) a filter control takes, as a filter does.

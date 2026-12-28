@@ -1,82 +1,59 @@
 ///|
-/// A part that every instrument can use.
+/// A part that every sound can use.
 priv struct Ready {
-  params : Array[Param]
-  part : (Builder, Args) -> Value raise Mistake
+  inputs : Array[Input]
+  /// Given a value for each input.
+  part : (Builder, Array[Placed]) -> Value raise Mistake
 }
 
 ///|
-/// The ready part `name`. A process of the same name takes its place, so a new
-/// part here never breaks an instrument written before it.
+/// The ready part `name`. A sound of the same name takes its place, so a new
+/// part here never breaks a text written before it.
 fn ready(name : String) -> Ready? {
   match name {
     "sine" => Some(oscillator(Sine))
-    "saw" => Some(oscillator(Saw))
+    "saw" | "sawtooth" => Some(oscillator(Saw))
     "square" => Some(oscillator(Square))
-    "triangle" => Some(oscillator(Triangle))
+    "tri" | "triangle" => Some(oscillator(Triangle))
     "noise" =>
       Some({
-        params: [],
+        inputs: [],
         part: (builder, _) => {
           // Two noises of one sound differ.
           builder.noises += 1
           let seed = builder.noises
-          builder.push([], ends=false, (patch, _) => patch.noise(seed~))
+          builder.push([], (wires, _) => wires.patch.noise(seed~))
         },
       })
-    "decay" =>
+    "gain" =>
       Some({
-        params: [need("time")],
-        part: (builder, args) => {
-          let time = args.time(0)
-          builder.push([], ends=true, (patch, _) => {
-            patch.decay(gate=patch.gate(Gate), time~)
-          })
-        },
+        inputs: [need(SIGNAL), need("amount")],
+        part: (builder, args) => builder.apply(Multiply, args[0].value, args[1]),
       })
-    "adsr" =>
-      Some({
-        params: [
-          need("attack"),
-          need("decay"),
-          need("sustain"),
-          need("release"),
-        ],
-        part: (builder, args) => {
-          let attack = args.time(0)
-          let decay = args.time(1)
-          let sustain = args.level(2)
-          let release = args.time(3)
-          builder.push([], ends=true, (patch, _) => {
-            patch.adsr(
-              gate=patch.gate(Gate),
-              attack~,
-              decay~,
-              sustain~,
-              release~,
-            )
-          })
-        },
-      })
-    "lowpass" => Some(filter(LowPass))
-    "highpass" => Some(filter(HighPass))
-    "bandpass" => Some(filter(BandPass))
+    "lpf" => Some(filter(LowPass))
+    "hpf" => Some(filter(HighPass))
+    "bpf" => Some(filter(BandPass))
     _ => None
   }
 }
 
 ///|
-fn need(name : String) -> Param {
+fn need(name : String) -> Input {
   { name, usual: None, }
+}
+
+///|
+fn usual(name : String, number : Double) -> Input {
+  { name, usual: Some({ kind: Number(number), at: 0, }), }
 }
 
 ///|
 fn oscillator(waveform : @moondsp.Waveform) -> Ready {
   {
-    params: [need("pitch"), { name: "bend", usual: Some(0.0), }],
+    inputs: [need("pitch"), usual("bend", 0.0)],
     part: (builder, args) => {
-      builder.push([args.signal(0), args.signal(1)], ends=false, (patch, inputs) => {
-        patch.oscillator(inputs[0], waveform~, phase=inputs[1])
+      builder.push([args[0].value, args[1].value], (wires, inputs) => {
+        wires.patch.oscillator(inputs[0], waveform~, phase=inputs[1])
       })
     },
   }
@@ -85,74 +62,24 @@ fn oscillator(waveform : @moondsp.Waveform) -> Ready {
 ///|
 fn filter(mode : @moondsp.FilterMode) -> Ready {
   {
-    params: [need("signal"), need("cutoff"), { name: "q", usual: Some(0.707), }],
+    inputs: [need(SIGNAL), need("cutoff"), usual("q", 0.707)],
     part: (builder, args) => {
-      let signal = args.signal(0)
-      let q = args.resonance(2)
-      builder.push([signal, args.signal(1)], ends=builder.ends(signal), (
-        _,
-        inputs,
-      ) => inputs[0].filter(mode~, cutoff_hz=inputs[1], q~))
+      let signal = args[0].value
+      let q = builder.setting(
+        args[2],
+        "q",
+        @control.MIN_RESONANCE,
+        @control.MAX_RESONANCE,
+        "from \{@control.MIN_RESONANCE} to \{@control.MAX_RESONANCE}",
+      )
+      let left : Float? = if builder.left(signal) is Some(0.0) {
+        Some(0.0)
+      } else {
+        None
+      }
+      builder.push([signal, args[1].value], left~, settings=[q], (wires, inputs) => {
+        inputs[0].filter(mode~, cutoff_hz=inputs[1], q=wires.set(q))
+      })
     },
   }
-}
-
-///|
-/// A value for each of `params`.
-priv struct Args {
-  params : Array[Param]
-  values : Array[Placed]
-}
-
-///|
-/// A value that can move.
-fn Args::signal(self : Args, index : Int32) -> Value {
-  self.values[index].value
-}
-
-///|
-/// The longest time, in seconds. An envelope counts its samples, and an hour of
-/// them can be counted at any rate a player has.
-const MAX_TIME : Double = 3600.0
-
-///|
-fn Args::time(self : Args, index : Int32) -> Double raise Mistake {
-  self.number(
-    index,
-    time => time >= 0.0 && time <= MAX_TIME,
-    "from 0 to \{MAX_TIME} seconds",
-  )
-}
-
-///|
-fn Args::level(self : Args, index : Int32) -> Double raise Mistake {
-  self.number(index, level => level >= 0.0 && level <= 1.0, "from 0 to 1")
-}
-
-///|
-fn Args::resonance(self : Args, index : Int32) -> Double raise Mistake {
-  self.number(
-    index,
-    q => q >= @control.MIN_RESONANCE && q <= @control.MAX_RESONANCE,
-    "from \{@control.MIN_RESONANCE} to \{@control.MAX_RESONANCE}",
-  )
-}
-
-///|
-/// A number that stays the same, in `range`.
-fn Args::number(
-  self : Args,
-  index : Int32,
-  is_in_range : (Double) -> Bool,
-  range : String,
-) -> Double raise Mistake {
-  let { value, at, } = self.values[index]
-  let { name, .. } = self.params[index]
-  guard value is Fixed(number) else {
-    raise Mistake(at, "'\{name}' has to be a number that stays the same")
-  }
-  guard is_in_range(number) else {
-    raise Mistake(at, "'\{name}' has to be \{range}, not \{number}")
-  }
-  number
 }

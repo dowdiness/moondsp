@@ -587,34 +587,34 @@ $ printf 'stack(\n  s("bd"),\n  s("hh*64").ply(2)\n)\n' | moondsp render --layer
    3  s("hh*64").ply(2)  -23.6    11354 Hz     64.
 ```
 
-A layer's line counts the lines of the instruments above it.
+A layer's line counts the lines of the sounds above it.
 
 ```mooncram
-$ printf 'instrument it {\n  output decay(1s);\n}\n$: s("it")\n$: s("bd")\n' | moondsp render --layers - | grep -A 2 '^Line' | cut -c 1-15
+$ printf 'sound it() {\n  output decay(1);\n}\n$: s("it")\n$: s("bd")\n' | moondsp render --layers - | grep -A 2 '^Line' | cut -c 1-15
 Line  Layer    
    4  s("it")  
    5  s("bd")  
 ```
 
 ```mooncram
-$ echo 'instrument it { output sine(note.pitch) * decay(1s); } s("it breath")' | moondsp check --sample-bank "$localbank" - | head -n 1
+$ echo 'sound it(pitch) { output sine(pitch) * decay(1); } s("it breath")' | moondsp check --sample-bank "$localbank" - | head -n 1
 A pattern at 120 bpm.
 ```
 
 ```mooncram
-$ printf 'instrument it {\n  output sine(note.pich) * decay(1s);\n}\ns("it")\n' | moondsp check -
--:2:20: a note has 'pitch' and 'held', found 'pich'
+$ printf 'sound it(pitch) {\n  output sine(pich) * decay(1);\n}\ns("it")\n' | moondsp check -
+-:2:15: there is no value 'pich' above this line
 [2]
 ```
 
 ```mooncram
-$ printf 'instrument it {\n  output decay(1s);\n}\ns("it ti")\n' | moondsp render -
+$ printf 'sound it() {\n  output decay(1);\n}\ns("it ti")\n' | moondsp render -
 -:4:7: unknown sound name 'ti'
 [2]
 ```
 
 ```mooncram
-$ echo 'instrument breath { output decay(1s); } s("breath")' | moondsp check --sample-bank "$localbank" - 2>&1 | sed "s|$localbank|local.json|"
+$ echo 'sound breath() { output decay(1); } s("breath")' | moondsp check --sample-bank "$localbank" - 2>&1 | sed "s|$localbank|local.json|"
 error: local.json: duplicate sound name 'breath'
 ```
 

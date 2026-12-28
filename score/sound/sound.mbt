@@ -103,8 +103,18 @@ pub let sawtooth : Sound = built_in_instrument(9, "sawtooth")
 pub let default_sound : Sound = triangle
 
 ///|
-fn undeclared(sound : Sound, description : String) -> Instrument {
-  { sound, description: Some(description), controls: [], }
+fn undeclared(
+  sound : Sound,
+  description : String,
+  shaping~ : Shaping = Parts,
+) -> Instrument {
+  {
+    sound,
+    description: Some(description),
+    controls: [],
+    shaping,
+    is_of_text: false,
+  }
 }
 
 ///|
@@ -124,7 +134,8 @@ let built_in_instruments : ReadOnlyArray[Instrument] = {
   ]
   for each in written_instruments {
     let sound = built_in_instrument(entries.length(), each.name, root=each.root)
-    entries.push(undeclared(sound, each.description))
+    let shaping : Shaping = if each.has_envelope { Whole } else { Fixed }
+    entries.push(undeclared(sound, each.description, shaping~))
   }
   ReadOnlyArray::from_array(entries)
 }

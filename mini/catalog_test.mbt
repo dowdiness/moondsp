@@ -424,9 +424,9 @@ fn catalog_with(
   let controls = table.finish()
   standard.with_controls(slot => {
     if standard.instruments()[slot].sound == sound {
-      controls
+      (controls, Parts)
     } else {
-      []
+      ([], Parts)
     }
   })
 }
@@ -641,7 +641,7 @@ test "param goes by the sounds that are written" {
     assert_true(
       problem("\{text}.param(\"level\", 0.5)")
       .unwrap()
-      .contains("param(\"level\", ...) follows a pattern that plays no sound"),
+      .contains("'level' follows a pattern that plays no sound"),
     )
   }
 }
@@ -880,5 +880,56 @@ test "a draft plays the sounds of a project once it has them" {
   assert_eq(events.length(), 5)
   for event in events {
     assert_true(own.names(event.value.note.sound))
+  }
+}
+
+///|
+test "a broken edit keeps the signal of a sound whose input is called as a method" {
+  for
+    name in [
+      "range", "top", "bass", "spacing", "voiceLead", "gain", "every", "open", "jux",
+      "superimpose",
+    ] {
+    let table = @sound.ControlTableBuilder()
+    ignore(
+      table.add(name, ownership=VoiceFollow, min=0.0, max=1.0, default=1.0),
+    )
+    let catalog = @sound.Catalog::standard().add_instrument(
+      "mine",
+      controls=table.finish(),
+      is_of_text=true,
+    )
+    let source = "s(\"mine\").\{name}(sine)"
+    let draft = @mini.Draft(source, catalog~)
+    guard draft.state().version().to_json() is Array([Number(epoch, ..), _]) else {
+      fail("no epoch")
+    }
+    let find = () => {
+      for serial in 1L..<64L {
+        if draft.wire_lookup().locate_signal(epoch.to_int64(), serial)
+          is Some(_) {
+          return Some(serial)
+        }
+      }
+      None
+    }
+    let before = find()
+    assert_true(before is Some(_), msg=name)
+    let end = source.length()
+    let edit = change => {
+      assert_true(
+        draft.edit(
+          @mini.EditTransaction::EditTransaction(base=draft.state().version(), edits=[
+            change,
+          ]),
+        )
+        is Ok(_),
+      )
+    }
+    edit(@mini.TextEdit::TextEdit(from=end - 1, to=end, inserted=""))
+    assert_true(draft.state().diagnostic() is Some(_), msg=name)
+    edit(@mini.TextEdit::TextEdit(from=end - 1, to=end - 1, inserted=")"))
+    assert_true(draft.state().diagnostic() is None, msg=name)
+    assert_eq(find(), before, msg=name)
   }
 }
