@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/scheduler"
 
 import {
@@ -86,9 +86,7 @@ pub(all) suberror StepCompileError {
 pub fn StepCompileError::message(Self) -> String
 
 // Types and methods
-pub struct EndPosition {
-  // private fields
-}
+type EndPosition
 pub fn EndPosition::EndPosition() -> Self
 pub fn EndPosition::cycle(Self) -> Double
 pub fn EndPosition::sample(Self) -> Int64
@@ -100,9 +98,7 @@ pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
 pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
 pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 
-pub struct Onset {
-  // private fields
-}
+type Onset
 pub fn Onset::atom(Self) -> Int64
 pub fn Onset::definition_count(Self) -> Int32
 pub fn Onset::definition_serial(Self, Int32) -> Int64
@@ -126,9 +122,7 @@ pub struct OnsetPlayback {
 pub fn OnsetPlayback::empty() -> Self
 pub fn OnsetPlayback::slice(Self) -> SampleSlice?
 
-pub struct PatternScheduler {
-  // private fields
-}
+type PatternScheduler
 pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]], takes_shape~ : ReadOnlyArray[Bool]) -> Self raise SetupError
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
@@ -148,19 +142,13 @@ pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitErro
 pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
 pub impl @cuts.Performance for PatternScheduler
 
-pub struct Place {
-  // private fields
-}
+type Place
 pub fn Place::Place(@dsp.DspContext, @graph.Patch[@control.PatchControl], hums~ : Bool, into~ : Int32, section~ : Int32) -> Self raise @vocab.PatchCompileError
 
-pub struct Places {
-  // private fields
-}
+type Places
 pub fn Places::Places(@dsp.DspContext, Array[Place], ReadOnlyArray[Int32]) -> Self
 
-pub struct Replacement {
-  // private fields
-}
+type Replacement
 pub fn Replacement::commit(Self) -> Bool
 
 pub struct SampleSlice {
@@ -169,9 +157,7 @@ pub struct SampleSlice {
   rate : @value.ControlValue
 }
 
-pub struct Stream {
-  // private fields
-}
+type Stream
 pub fn Stream::Stream(@port.Key, PatternScheduler, (Int32) -> Int32) -> Self
 pub fn Stream::base(Self) -> Int32
 pub fn Stream::capture_end(Self, EndPosition) -> Bool

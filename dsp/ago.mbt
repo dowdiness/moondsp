@@ -8,31 +8,31 @@
 /// nothing is read before it is written. Elsewhere `write` comes first.
 ///
 /// Allocates only when it is made.
-pub struct Ago {
-  priv line : FractionalDelayLine
-  priv loops : Bool
-  priv hz : Double
-  priv longest : Double
+struct Ago {
+  line : FractionalDelayLine
+  loops : Bool
+  hz : Double
+  longest : Double
   /// For each sample of the slice, how many samples ago it is read, the place that
   /// fades out, and the share which that still has.
-  priv places : FixedArray[Double]
-  priv old_places : FixedArray[Double]
-  priv old_shares : FixedArray[Double]
+  places : FixedArray[Double]
+  old_places : FixedArray[Double]
+  old_shares : FixedArray[Double]
   /// Whether the slice is read at one place, `now`, all along.
-  priv mut is_steady : Bool
+  mut is_steady : Bool
   /// The time that gave `now`, as it came.
-  priv mut asked : Float
+  mut asked : Float
   /// The place of the last sample. Below 0: nothing was read yet.
-  priv mut now : Double
-  priv mut old : Double
+  mut now : Double
+  mut old : Double
   /// How many samples of the fade are left, of `fade`.
-  priv mut fading : Int32
-  priv fade : Int32
+  mut fading : Int32
+  fade : Int32
   /// How many samples were written of the slice that is read.
-  priv mut ahead : Int32
-  priv loudness : LoopLoudness
+  mut ahead : Int32
+  loudness : LoopLoudness
   /// For how many samples more something audible is in the line.
-  priv mut audible : Int32
+  mut audible : Int32
 }
 
 ///|

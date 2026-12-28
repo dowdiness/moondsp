@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/voice"
 
 import {
@@ -35,9 +35,7 @@ pub(all) enum NoteOnResult {
 }
 pub fn NoteOnResult::is_started(Self) -> Bool
 
-pub struct PlaceInput {
-  // private fields
-}
+type PlaceInput
 pub fn PlaceInput::PlaceInput(@dsp.DspContext) -> Self
 pub fn PlaceInput::empty(Self) -> Unit
 pub fn PlaceInput::feed(Self) -> @dsp.MutStereoView
@@ -45,9 +43,7 @@ pub fn PlaceInput::is_fed(Self) -> Bool
 pub fn PlaceInput::left(Self) -> @dsp.AudioBuffer
 pub fn PlaceInput::right(Self) -> @dsp.AudioBuffer
 
-pub struct VoiceControlBatch[K] {
-  // private fields
-}
+type VoiceControlBatch[K]
 pub fn[K] VoiceControlBatch::VoiceControlBatch(capacity~ : Int32) -> Self[K] raise @graph.ControlBatchError
 pub fn[K] VoiceControlBatch::capacity(Self[K]) -> Int32
 pub fn[K] VoiceControlBatch::clear(Self[K]) -> Unit
@@ -58,9 +54,7 @@ pub fn[K] VoiceControlBatch::length(Self[K]) -> Int32
 pub fn[K] VoiceControlBatch::set(Self[K], VoiceControlHandle[K], Double) -> Unit
 
 #derive(Eq, @debug.Debug)
-pub struct VoiceControlHandle[K] {
-  // private fields
-}
+type VoiceControlHandle[K]
 
 #derive(Eq, @debug.Debug)
 type VoiceHandle
@@ -93,9 +87,7 @@ pub fn VoiceMixParam::output(Self, &Logger) -> Unit
 pub fn VoiceMixParam::to_string(Self) -> String
 pub impl Show for VoiceMixParam
 
-pub struct VoicePool[K] {
-  // private fields
-}
+type VoicePool[K]
 pub fn[K : Eq] VoicePool::VoicePool(@graph.Patch[K], @dsp.DspContext, max_voices? : Int32, gate_key? : K, mix? : VoiceMixKeys[K], body? : @graph.Patch[K]) -> Self[K] raise VoicePoolError
 pub fn[K] VoicePool::active_voice_count(Self[K]) -> Int32
 pub fn[K] VoicePool::apply(Self[K], VoiceHandle, VoiceControlBatch[K]) -> VoiceStatus
@@ -140,9 +132,7 @@ pub(all) enum VoiceRejection[K] {
 }
 pub impl[K : @debug.Debug] Show for VoiceRejection[K]
 
-pub struct VoiceSelection[K] {
-  // private fields
-}
+type VoiceSelection[K]
 pub fn[K] VoiceSelection::VoiceSelection(VoicePool[K]) -> Self[K]
 pub fn[K] VoiceSelection::apply(Self[K], VoiceControlBatch[K]) -> VoiceStatus
 pub fn[K] VoiceSelection::clear(Self[K]) -> Unit

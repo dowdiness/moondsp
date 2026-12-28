@@ -9,10 +9,10 @@ pub(all) suberror EffectMistake {
 /// What an effect does to all that stands before it, with the values of one place in a
 /// score.
 #internal(sound_bank)
-pub struct EffectPatch {
-  priv patch : @moondsp.Patch[@moondsp.PatchControl]
-  priv hums : Bool
-  priv past : Double
+struct EffectPatch {
+  patch : @moondsp.Patch[@moondsp.PatchControl]
+  hums : Bool
+  past : Double
 }
 
 ///|

@@ -1,11 +1,11 @@
 ///|
 /// What voices play into when it is not the mix: the input of an effect that they
 /// share. It is silent wherever nothing was added since it was emptied.
-pub struct PlaceInput {
-  priv buffer : @dsp.StereoBuffer
+struct PlaceInput {
+  buffer : @dsp.StereoBuffer
   /// All of `buffer`, made once because a view is a construction on Wasm-GC.
-  priv bus : MutStereoView
-  priv mut is_fed : Bool
+  bus : MutStereoView
+  mut is_fed : Bool
 }
 
 ///|

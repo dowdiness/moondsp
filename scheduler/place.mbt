@@ -1,25 +1,25 @@
 ///|
 /// An effect that a score writes once after a phrase. All notes of the phrase go
 /// through it together, and its past goes on when they are over.
-pub struct Place {
+struct Place {
   /// One graph for each ear.
-  priv left : @moondsp.PatchRuntime[@moondsp.PatchControl]
-  priv right : @moondsp.PatchRuntime[@moondsp.PatchControl]
+  left : @moondsp.PatchRuntime[@moondsp.PatchControl]
+  right : @moondsp.PatchRuntime[@moondsp.PatchControl]
   /// Whether it sounds by itself, so that it never comes to an end.
-  priv hums : Bool
+  hums : Bool
   /// The place that it plays into, before this one in the score, or -1 for the mix.
-  priv into : Int32
-  priv section : Int32
-  priv input : @moondsp.PlaceInput
+  into : Int32
+  section : Int32
+  input : @moondsp.PlaceInput
   /// Otherwise it is silent, inside too, until something plays into it.
-  priv mut is_awake : Bool
+  mut is_awake : Bool
   /// Whether its section plays, or something still sounds in it.
-  priv mut is_held : Bool
+  mut is_held : Bool
   // What happened since that was last decided.
-  priv mut is_played : Bool
-  priv mut is_fed : Bool
+  mut is_played : Bool
+  mut is_fed : Bool
   /// How much of one that hums is heard, in samples of its fade.
-  priv mut level : Int32
+  mut level : Int32
 }
 
 ///|
@@ -125,17 +125,17 @@ fn Place::render(
 
 ///|
 /// The places of one score, which plays on one scheduler.
-pub struct Places {
-  priv places : FixedArray[Place]
+struct Places {
+  places : FixedArray[Place]
   /// Those of `places`, for the voices.
-  priv inputs : FixedArray[@moondsp.PlaceInput]
+  inputs : FixedArray[@moondsp.PlaceInput]
   /// The section that each part of the score plays.
-  priv sections : ReadOnlyArray[Int32]
-  priv fade : Int32
+  sections : ReadOnlyArray[Int32]
+  fade : Int32
   /// How often they are looked at, in samples.
-  priv period : Int32
+  period : Int32
   /// Samples since then.
-  priv mut age : Int32
+  mut age : Int32
 }
 
 ///|

@@ -125,9 +125,7 @@ pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
 pub fn Cue::score(Self) -> Score
 pub fn Cue::start(Self) -> Unit raise StartError
 
-pub struct EffectPatch {
-  // private fields
-}
+type EffectPatch
 pub fn EffectPatch::EffectPatch(hums~ : Bool, past~ : Double, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise @graph.PatchError
 
 #derive(Eq, @debug.Debug)
