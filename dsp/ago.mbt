@@ -40,6 +40,17 @@ struct Ago {
 const AGO_LONGEST_MOVE : Double = 2.0
 
 ///|
+/// How far a time can move during a block, in seconds. If it goes farther it jumps, and
+/// should do so at once.
+pub fn Ago::longest_move(context : DspContext) -> Double {
+  // Less than `aim` follows, as a time in `Float` is a little beside the one meant.
+  0.95 *
+  AGO_LONGEST_MOVE *
+  context.block_size.to_double() /
+  context.sample_rate.hz
+}
+
+///|
 const AGO_FADE_SECONDS : Double = 0.01
 
 ///|

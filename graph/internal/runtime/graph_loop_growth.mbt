@@ -24,19 +24,16 @@ priv struct LoopGrowth {
 const MOST_TURNS : Int32 = 64
 
 ///|
-/// For each node, whether it is an `Ago` in a loop that could grow.
-fn AgoLoops::growing(
-  self : AgoLoops,
+fn LoopGrowth::LoopGrowth(
+  loops : AgoLoops,
   nodes : Array[DspNode[Int32]],
   order : Array[Int32],
   feedback_edges : Array[(Int32, Int32, InputSlot)],
   is_set : (Int32) -> Bool,
-) -> FixedArray[Bool] {
+) -> LoopGrowth {
   let count = nodes.length()
-  let growing = FixedArray::make(count, false)
-  guard !self.closing.is_empty() else { return growing }
   let growth = LoopGrowth::{
-    loops: self,
+    loops,
     nodes,
     order,
     feedback_edges,
@@ -45,21 +42,51 @@ fn AgoLoops::growing(
     levels: FixedArray::make(count, 0.0),
   }
   for index in order {
-    growth.most[index] = if self.closes(index) {
-      @double.infinity
-    } else {
-      growth.most_of(index)
+    if !loops.closes[index] {
+      growth.most[index] = growth.most_of(index)
     }
   }
-  let judged = FixedArray::make(count, false)
-  for i, index in self.closing {
+  growth
+}
+
+///|
+/// How far the parameter at `index` can go in a block without moving a time by more
+/// than an `Ago` follows. More than that is a jump. Without limit if nobody knows how
+/// much it moves a time, as steps in what moves are worse than a line in what jumps.
+fn LoopGrowth::longest_glide(
+  self : LoopGrowth,
+  index : Int32,
+  context : DspContext,
+) -> Double {
+  self.levels.fill(0.0)
+  self.turn(Map([(index, 1.0)]), self.order, stands=true)
+  let mut seconds = 0.0
+  for node in self.nodes {
+    if node is Ago(time~, ..) {
+      seconds = seconds.max(self.levels[time])
+    }
+  }
+  if seconds.is_inf() {
+    seconds
+  } else {
+    @dsp.Ago::longest_move(context) / seconds
+  }
+}
+
+///|
+/// For each node, whether it is an `Ago` in a loop that could grow.
+fn LoopGrowth::growing(self : LoopGrowth) -> FixedArray[Bool] {
+  let { loops, .. } = self
+  let growing = FixedArray::make(self.nodes.length(), false)
+  let judged = FixedArray::make(self.nodes.length(), false)
+  for i, index in loops.closing {
     guard !judged[index] else { continue }
     // Those that hear each other.
     let group = [
-      for j, other in self.closing if self.heard[i][other] &&
-      self.heard[j][index] => other
+      for j, other in loops.closing if loops.heard[i][other] &&
+      loops.heard[j][index] => other
     ]
-    let grows = growth.grows(group, self.heard[i])
+    let grows = self.grows(group, loops.heard[i])
     for each in group {
       judged[each] = true
       growing[each] = grows
@@ -176,7 +203,7 @@ fn LoopGrowth::grows(
   let mut given = Map::from_array(group.map(index => (index, 1.0)))
   self.levels.fill(0.0)
   let heard = self.order.filter(index => {
-    given.contains(index) || (before[index] && !self.loops.closes(index))
+    given.contains(index) || (before[index] && !self.loops.closes[index])
   })
   self.turn(given, heard, stands=true)
   // Later turns need only what is in the loops.
