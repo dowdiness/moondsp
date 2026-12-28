@@ -160,9 +160,10 @@ until the fade has ended, and then the latest time counts. So there are never mo
 follows a signal goes in a straight line from the last value read to the present one during the next 128 samples. This is
 so for all inputs of an effect, and in a note for those that reach a time of `ago`. Other inputs of notes stay as they are today.
 
-**A loop that can grow is turned down.** When a text is read, it is calculated by how much a loop can be louder after a turn: a number
-counts as itself, a wave as 1, a sum as the sum, a filter as its peak. What nobody knows, such as an input that a score sets or a time that depends
-on the loop, counts as without limit. A loop below 1 gets weaker by itself. It is never turned down, however
+**A loop that can grow is turned down.** When a graph is compiled, it is calculated from its nodes by how much a loop can be louder after a turn: a number
+counts as itself, a wave as 1, a sum as the sum, a filter as its peak. Where a cutoff or a time in the loop moves, a low-pass counts as the most that its output
+can go above its input, and other filters as without limit. So does what nobody knows, such as an input that a score sets or a time that depends
+on the loop. A loop below 1 gets weaker by itself. It is never turned down, however
 loud it is, so that an echo of 0.6 is one of 0.6 also for a chord.
 
 The others are kept at 2.0, which is full scale at the usual master gain. The line knows the loudest sample
@@ -199,8 +200,8 @@ A place has:
 - where it plays into: another place, or the mix with its room and delay.
 
 **Notes.** Voices stay in the pools that they have today, and all places share them. A voice knows the place that it plays into and
-adds itself there and not to the mix, and keeps that place until it is silent or stolen. So a pool no longer has one output: each voice is
-checked for samples that are not finite before it is added. A voice that plays into no
+adds itself there and not to the mix, and keeps that place until it is silent or stolen. Samples that are not finite are
+taken out of the input of a place before its graph reads it. A voice that plays into no
 place takes today's path, and a text without places must give the same samples as today, bit for bit.
 
 An instrument whose voices ring in one shared body cannot be divided among places, since the body is
@@ -283,7 +284,7 @@ Starting again, stopping and a fault of the transport reset places, as they do v
 Nobody can change a playing score with sounds of its own today: the browser does not read them, and the command line
 renders one text. So keeping an echo through a change is not built here. `Cue::replace` in the library still has to do something
 right. If both texts have the same places, with the same effects, one in another in the same way, and the lines are long enough, it goes on and the
-places take the new values. A `.fadeOut` that is running goes on from where it is for the notes that it stands behind first. Otherwise it asks for a restart, with the error that it has for a changed arrangement.
+places take the new values. A `.fadeOut` that is running goes on from where it is for the notes that it stands behind first. Otherwise it asks for a restart. Until step 3 it always does if one of the two texts has places, with an error that says so.
 
 What must stay possible: an echo that rings on while its phrase, its values or its effect are
 rewritten. For that, a line belongs to the place, which hands it to the graph; it

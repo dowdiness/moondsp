@@ -256,6 +256,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `@dsp.Ago`, and `Signal::ago` for patches. A `PatchBuilder::feedback` that is closed by it
   is exact to the sample, and runs in pieces, not sample by sample.
 - **Breaking:** `NodeKind` has the case `Ago`.
+- **Breaking:** `FreqInput` is `SignalInput`, as it takes the time of an `ago` as well as a
+  frequency.
+- **Breaking:** `ReplaceError` has the case `HasEffects`. A score with sounds after its
+  phrases can be started, but cannot replace one that plays yet.
 
 ### Write sounds above a score
 
