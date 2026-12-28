@@ -231,7 +231,7 @@ Benchmark results depend on the graph, target, toolchain, host, and measurement 
 ## Engine Development Workflows
 
 ### Prerequisites
-- [MoonBit toolchain](https://www.moonbitlang.com/): pinned to `0.10.21+06da1ed44` across GitHub Actions, Copilot setup, `.agents/setup`, and `scripts/cloudflare-build.sh`.
+- [MoonBit toolchain](https://www.moonbitlang.com/): pinned in [`.moonbit-version`](../.moonbit-version), which CI, `.agents/setup` and the Cloudflare build read.
 - Node.js 22.12+ (22.x LTS) and npm 11.19.0+
 
 ### Core Engine Verification
