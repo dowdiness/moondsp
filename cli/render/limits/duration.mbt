@@ -2,8 +2,8 @@
 pub const RATE : Int32 = 48000
 
 ///|
-pub struct Cycles {
-  priv count : Int32
+struct Cycles {
+  count : Int32
 }
 
 ///|

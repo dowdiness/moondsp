@@ -3,9 +3,9 @@
 /// `t / rate + origin` (`rate > 0`). Events and the buses they follow are
 /// placed with the same value, so they stay on one clock.
 #valtype
-pub struct Placement {
-  priv origin : @time.Rational
-  priv rate : TimeScale
+struct Placement {
+  origin : @time.Rational
+  rate : TimeScale
 }
 
 ///|

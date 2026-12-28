@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/cli/render/internal/plan"
 
 import {
@@ -37,9 +37,7 @@ pub struct FrameWindow {
   // private fields
 }
 
-pub struct Heard {
-  // private fields
-}
+type Heard
 pub fn Heard::mark(Self, part_index~ : Int32, repetition~ : Int64) -> Unit
 pub fn Heard::silent(Self) -> Array[PartRun?]
 

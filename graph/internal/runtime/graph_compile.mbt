@@ -3,35 +3,35 @@
 /// channel of each node, then of each tap. A tap's lanes are one sample
 /// longer: tap `t` holds `taps[t]` one sample late, and an input closing a
 /// cycle reads it.
-pub struct CompiledGraph {
-  priv compile_sample_rate : @dsp.SampleRate
+struct CompiledGraph {
+  compile_sample_rate : @dsp.SampleRate
   /// The parameters `reset_runtime_state` restores.
-  priv initial : InitialParams
+  initial : InitialParams
   /// Each compiled node's channel count.
-  priv channels : FixedArray[Channels]
+  channels : FixedArray[Channels]
   /// Each optimized node's compiled position.
-  priv compiled_of : FixedArray[Int32]
-  priv lanes : FixedArray[AudioBuffer]
+  compiled_of : FixedArray[Int32]
+  lanes : FixedArray[AudioBuffer]
   /// The first lane of each node, then of each tap, then the lane count.
-  priv lane_of : FixedArray[Int32]
-  priv nodes : FixedArray[CompiledNode]
+  lane_of : FixedArray[Int32]
+  nodes : FixedArray[CompiledNode]
   /// The source of each cycle-closing input, ascending, once each.
-  priv taps : FixedArray[Int32]
+  taps : FixedArray[Int32]
   /// The nodes from the first that reads a tap lane up to the last tap
   /// source, which run sample by sample; empty without cycles.
-  priv cycle_from : Int32
-  priv cycle_until : Int32
+  cycle_from : Int32
+  cycle_until : Int32
   /// Each tap's stateful channel history, matching `Filter` and `Delay`.
-  priv tap_history : FixedArray[ChannelHistory]
+  tap_history : FixedArray[ChannelHistory]
   /// Each tap lane's last sample of the previous block.
-  priv held : FixedArray[Float]
+  held : FixedArray[Float]
   /// The output's first and last channel lanes, one lane for a mono output.
-  priv left : AudioBuffer
-  priv right : AudioBuffer
+  left : AudioBuffer
+  right : AudioBuffer
   /// Prebuilt read-only stereo view over `left` and `right` (0-alloc reads).
-  priv output_view : @dsp.StereoView
-  priv ext_left : AudioBuffer
-  priv ext_right : AudioBuffer
+  output_view : @dsp.StereoView
+  ext_left : AudioBuffer
+  ext_right : AudioBuffer
   /// Current signal width published at each first lane (indexed by lane to
   /// match `lanes`), distinct from compiled capacity (`channels`) and stateful
   /// history (`ChannelHistory` on `Filter`, `Delay`, and `tap_history`):
@@ -43,10 +43,10 @@ pub struct CompiledGraph {
   /// - Stateful history (`ChannelHistory::observe`) latches from `Shared` to
   ///   `Independent` on the first Stereo input so stereo tails survive later
   ///   Mono inputs until `reset_runtime_state()` restores `Shared` / `Mono`.
-  priv active : FixedArray[Channels]
+  active : FixedArray[Channels]
   /// Consecutive silent output frames, capped at one configured block.
-  priv mut quiet_frames : Int32
-  priv mut last_sanitized_count : Int32
+  mut quiet_frames : Int32
+  mut last_sanitized_count : Int32
 }
 
 ///|

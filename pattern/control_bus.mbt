@@ -28,10 +28,10 @@ fn nested_signal(
 /// One compiled control bus: the root-time signal for `key` together with the
 /// authored source atom that produced it, when present.
 #internal(score_compilation)
-pub struct ControlBus {
-  priv key : @control.Control
-  priv signal : BusSignal
-  priv source : @identity.SourceAtomId?
+struct ControlBus {
+  key : @control.Control
+  signal : BusSignal
+  source : @identity.SourceAtomId?
 }
 
 ///|
@@ -169,8 +169,8 @@ fn BusSignal::repeat(self : BusSignal) -> Repeat {
 /// One control signal a provider gives a snapshot, in the snapshot's root time
 /// with every enclosing transform applied: the curve the voices it controls
 /// follow.
-pub struct ControlTrace {
-  priv signal : BusSignal
+struct ControlTrace {
+  signal : BusSignal
 }
 
 ///|
@@ -274,8 +274,8 @@ fn slot_signals(
 /// `pattern`'s internal `TimeMap` representation.
 #valtype
 #internal(score_compilation)
-pub struct ControlSignal {
-  priv signal : BusSignal
+struct ControlSignal {
+  signal : BusSignal
 }
 
 ///|

@@ -9,11 +9,11 @@ test "MidiNote::parse accepts unsigned MIDI integers 0..127 and leading zeros" {
   ]
   for case in cases {
     @debug.assert_eq(
-      @pitch.MidiNote::parse(case.0).map(n => n.number()),
+      @pitch.MidiNote::parse(case.0).map(n => n.number),
       Some(case.1),
     )
     @debug.assert_eq(
-      @pitch.MidiNote::parse(case.0, default_octave=4).map(n => n.number()),
+      @pitch.MidiNote::parse(case.0, default_octave=4).map(n => n.number),
       Some(case.1),
     )
   }
@@ -42,11 +42,11 @@ test "MidiNote::parse accepts Scientific Pitch Notation with C4 = 60" {
   ]
   for case in explicit_cases {
     @debug.assert_eq(
-      @pitch.MidiNote::parse(case.0).map(n => n.number()),
+      @pitch.MidiNote::parse(case.0).map(n => n.number),
       Some(case.1),
     )
     @debug.assert_eq(
-      @pitch.MidiNote::parse(case.0, default_octave=4).map(n => n.number()),
+      @pitch.MidiNote::parse(case.0, default_octave=4).map(n => n.number),
       Some(case.1),
     )
   }
@@ -60,7 +60,7 @@ test "MidiNote::parse accepts Scientific Pitch Notation with C4 = 60" {
   for case in bare_cases {
     @debug.assert_eq(@pitch.MidiNote::parse(case.0), None)
     @debug.assert_eq(
-      @pitch.MidiNote::parse(case.0, default_octave=4).map(n => n.number()),
+      @pitch.MidiNote::parse(case.0, default_octave=4).map(n => n.number),
       Some(case.1),
     )
   }

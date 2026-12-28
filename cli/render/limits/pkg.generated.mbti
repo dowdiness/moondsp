@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/cli/render/limits"
 
 import {
@@ -22,15 +22,11 @@ pub(all) suberror PeakTargetOutOfRange {
 pub fn PeakTargetOutOfRange::message(Self) -> String
 
 // Types and methods
-pub struct Cycles {
-  // private fields
-}
+type Cycles
 pub fn Cycles::Cycles(Int32) -> Self raise NotPositive
 pub fn Cycles::count(Self) -> Int32
 
-pub struct PeakTarget {
-  // private fields
-}
+type PeakTarget
 pub fn PeakTarget::PeakTarget(Double) -> Self raise PeakTargetOutOfRange
 pub fn PeakTarget::amplitude(Self) -> Float
 pub fn PeakTarget::dbfs(Self) -> Double

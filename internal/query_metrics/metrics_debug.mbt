@@ -44,7 +44,7 @@ pub fn count_fold_steps(steps : Int64) -> Unit {
 /// counters on both normal return and raised errors.
 pub fn[A, E : Error] measure(
   action : () -> A raise E,
-) -> (A, QueryMetrics) raise E {
+) -> (A, QueryMetrics?) raise E {
   let saved_open = active_state.open_calls
   let saved_depth = active_state.max_depth
   let saved_magnitude = active_state.max_time_magnitude
@@ -65,5 +65,5 @@ pub fn[A, E : Error] measure(
     max_depth: active_state.max_depth,
     max_time_magnitude: active_state.max_time_magnitude,
   }
-  (result, metrics)
+  (result, Some(metrics))
 }

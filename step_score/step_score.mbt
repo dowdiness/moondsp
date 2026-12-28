@@ -69,10 +69,10 @@ pub fn GridShape::slot_count(self : GridShape) -> Int32 {
 /// A step grid with an effective transport tempo and the same number of
 /// subdivisions in each cycle. A slot carries one sound to play at its root
 /// pitch or a rest, not a note length or automation.
-pub struct StepScore {
-  priv tempo : @transport.Tempo
-  priv sounds : Array[@sound.Sound?]
-  priv shape : GridShape
+struct StepScore {
+  tempo : @transport.Tempo
+  sounds : Array[@sound.Sound?]
+  shape : GridShape
 }
 
 ///|

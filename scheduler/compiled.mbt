@@ -294,23 +294,23 @@ pub fn OnsetPlayback::slice(self : OnsetPlayback) -> SampleSlice? {
 
 ///|
 /// A borrowed observation. Only scalar identities are copied from the query.
-pub struct Onset {
-  priv mut epoch : Int64
-  priv mut atom : Int64
-  priv mut frame : Int64
-  priv mut position : Double
-  priv mut part_index : Int32
-  priv mut repetition : Int64
-  priv mut sound : @sound.Sound
-  priv mut pitch : Double
-  priv mut duration_samples : Int64
-  priv mut gain : @control.ControlValue
-  priv mut pan : @control.ControlValue
-  priv mut slice_start : @control.ControlValue
-  priv mut slice_end : @control.ControlValue
-  priv mut slice_rate : @control.ControlValue
-  priv mut count : Int32
-  priv bindings : FixedArray[Int64]
+struct Onset {
+  mut epoch : Int64
+  mut atom : Int64
+  mut frame : Int64
+  mut position : Double
+  mut part_index : Int32
+  mut repetition : Int64
+  mut sound : @sound.Sound
+  mut pitch : Double
+  mut duration_samples : Int64
+  mut gain : @control.ControlValue
+  mut pan : @control.ControlValue
+  mut slice_start : @control.ControlValue
+  mut slice_end : @control.ControlValue
+  mut slice_rate : @control.ControlValue
+  mut count : Int32
+  bindings : FixedArray[Int64]
 }
 
 ///|

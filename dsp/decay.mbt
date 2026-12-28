@@ -12,11 +12,11 @@ const DECAY_END : Double = 0.001000000001
 /// sample, so that it is 60 dB lower after its time and 0 from there on. It
 /// has no release: once started it takes its whole time, however short the
 /// note is.
-pub struct Decay {
+struct Decay {
   // `Double`: a share this close to 1 rounds to 1 in `Float` for long decays,
   // which then never end.
-  priv mut keep : Double
-  priv mut level : Double
+  mut keep : Double
+  mut level : Double
 }
 
 ///|

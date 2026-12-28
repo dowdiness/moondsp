@@ -14,9 +14,8 @@
 
 set -euo pipefail
 
-# Keep deployment on the toolchain tested by GitHub Actions.
 echo "── Installing MoonBit toolchain ───────────────────────"
-curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc2+ca74ebe6d
+curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$(<.moonbit-version)"
 export PATH="$HOME/.moon/bin:$PATH"
 moon version || true
 

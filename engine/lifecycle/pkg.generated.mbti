@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/engine/lifecycle"
 
 import {
@@ -20,18 +20,14 @@ pub suberror LifecycleError {
 }
 
 // Types and methods
-pub struct Engine[G] {
-  // private fields
-}
+type Engine[G]
 pub fn[G] Engine::Engine(block_size~ : Int32, (G) -> ArrayView[Float], capacity? : Int32) -> Self[G] raise LifecycleError
 pub fn[G] Engine::check_mount(Self[G]) -> Unit raise LifecycleError
 pub fn[G] Engine::close(Self[G]) -> Unit
 pub fn[G] Engine::process(Self[G], @dsp.AudioBuffer) -> LifecycleError?
 pub fn[G] Engine::register(Self[G], G) -> Mount[G] raise LifecycleError
 
-pub struct Mount[G] {
-  // private fields
-}
+type Mount[G]
 pub fn[G] Mount::graph(Self[G]) -> G raise LifecycleError
 pub fn[G] Mount::live_graph(Self[G]) -> G?
 pub fn[G] Mount::pause(Self[G]) -> Unit raise LifecycleError

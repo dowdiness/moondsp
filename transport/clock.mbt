@@ -34,8 +34,10 @@ pub fn TempoOutOfRange::message(_ : TempoOutOfRange) -> String {
 }
 
 ///|
+// `pub` keeps the layout visible to `#valtype` holders in other packages.
 #valtype
 #derive(Eq, Debug)
+#warnings("-pub_struct_all_private")
 pub struct Tempo {
   priv milli : Int64
 }
@@ -69,26 +71,26 @@ pub fn Tempo::from_valid_milli(milli : Int32) -> Tempo {
 }
 
 ///|
-pub struct Clock {
-  priv mut sample : Int64
-  priv mut ticks : Int64
-  priv scale : Int64
-  priv last_tick : Int64
-  priv mut tempo : Tempo
-  priv mut running : Bool
-  priv mut last_sample_ticks : Int64
-  priv mut block_start : Int64
-  priv mut block_prev_sample_ticks : Int64
-  priv mut block_milli : Int64
-  priv mut block_frames : Int32
-  priv mut transport_epoch : UInt64
-  priv mut block_gen : UInt64
+struct Clock {
+  mut sample : Int64
+  mut ticks : Int64
+  scale : Int64
+  last_tick : Int64
+  mut tempo : Tempo
+  mut running : Bool
+  mut last_sample_ticks : Int64
+  mut block_start : Int64
+  mut block_prev_sample_ticks : Int64
+  mut block_milli : Int64
+  mut block_frames : Int32
+  mut transport_epoch : UInt64
+  mut block_gen : UInt64
 }
 
 ///|
 #valtype
-pub struct SampleRate {
-  priv hz : Int64
+struct SampleRate {
+  hz : Int64
 }
 
 ///|
@@ -336,8 +338,8 @@ fn Clock::ticks_of(self : Clock, position : Reachable) -> Int64 {
 
 ///|
 #valtype
-pub struct TickGrid {
-  priv scale : Int64
+struct TickGrid {
+  scale : Int64
 }
 
 ///|
@@ -379,8 +381,8 @@ pub fn Clock::has_reached_position(
 
 ///|
 #valtype
-pub struct BlockFrames {
-  priv count : Int32
+struct BlockFrames {
+  count : Int32
 }
 
 ///|

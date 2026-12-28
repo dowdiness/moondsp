@@ -17,7 +17,7 @@ fn p_range(low : Int32, high : Int32) -> @harmony.PitchRange {
 
 ///|
 fn p_pitches(voicings : Array[@harmony.Voicing]) -> Array[Array[Int32]] {
-  voicings.map(v => v.pitches().map(p => p.number()))
+  voicings.map(v => v.pitches().map(p => p.number))
 }
 
 ///|
@@ -145,7 +145,7 @@ test "plan_progression: slash bass conflict and budget errors" {
     @harmony.VoicingConstraints(range=p_range(36, 84), bass=Class(p_pc(7))),
     Nearest,
   )
-  @debug.assert_eq(matched.0[0].pitches()[0].number() % 12, 7)
+  @debug.assert_eq(matched.0[0].pitches()[0].number % 12, 7)
 
   let cmaj9 = @harmony.Chord(p_pc(0), Major9)
   assert_true(

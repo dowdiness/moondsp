@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### MoonBit 1.0.0-rc3
+
+- Building moondsp now requires MoonBit 1.0.0-rc3 or later: rc2 rejects the
+  `pub_struct_all_private` warning name used in the source.
+- Public types whose fields were all private are now declared abstract
+  (`struct T`), except `ControlValue`, `Tempo` and `ExecutableScore`. Callers
+  could not read those fields before, but another package can no longer store
+  an abstract type in its own `#valtype`.
+- `MidiNote`, `DefinitionId`, `ReferenceId` and `ReferenceBindingId` expose
+  read-only fields in place of accessor methods: `note.number()` is now
+  `note.number`, and `id.epoch()` and `id.serial()` are `id.epoch` and
+  `id.serial`.
+
 ### Unified fixed and patterned controls (#758)
 
 - Unified fixed control values (`.gain(0.5)`) and patterned/signal controls

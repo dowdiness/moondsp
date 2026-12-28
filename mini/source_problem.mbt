@@ -78,9 +78,9 @@ pub extend SourceProblem with Show::{to_string}
 /// An advisory notice about a valid source, positioned at a UTF-16 offset into
 /// the whole source. Warnings do not refuse playback.
 #derive(Eq, Debug)
-pub struct SourceWarning {
-  priv at : Int32
-  priv detail : String
+struct SourceWarning {
+  at : Int32
+  detail : String
 }
 
 ///|

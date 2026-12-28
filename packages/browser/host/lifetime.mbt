@@ -54,8 +54,8 @@ extern "js" fn close_error(outcome : CloseOutcome) -> NativeError =
 ///|
 /// A retained host error. No stringification, copying, or second error taxonomy.
 /// Inspect native() when crossing back to JavaScript to retain all metadata.
-pub struct RuntimeFailure {
-  priv error : NativeError
+struct RuntimeFailure {
+  error : NativeError
 }
 
 ///|
@@ -129,8 +129,8 @@ pub enum EngineExit {
 
 ///|
 /// A lifetime view of an existing JS engine. JavaScript owns its sole terminal state.
-pub struct EngineLifetime {
-  priv native : NativeEngine
+struct EngineLifetime {
+  native : NativeEngine
 }
 
 ///|

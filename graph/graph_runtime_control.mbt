@@ -224,12 +224,12 @@ priv enum BatchEntryKind {
 /// Staging methods return `Unit` so calls cascade with `..`:
 /// `runtime.apply(batch..clear()..set(cutoff, 1200.0)..gate_on(gate))`.
 #warnings("-unused_type_variable")
-pub struct ControlBatch[K] {
-  priv slots : FixedArray[Int32]
-  priv values : FixedArray[Double]
-  priv kinds : FixedArray[BatchEntryKind]
-  priv mut len : Int32
-  priv mut overflowed : Bool
+struct ControlBatch[K] {
+  slots : FixedArray[Int32]
+  values : FixedArray[Double]
+  kinds : FixedArray[BatchEntryKind]
+  mut len : Int32
+  mut overflowed : Bool
 }
 
 ///|
@@ -770,8 +770,8 @@ pub fn[K] PatchRuntime::last_rejection(
 /// template. Every patch compiled from that template has it, so writing to
 /// it cannot fail.
 #derive(Debug, Eq)
-pub struct ParamTarget {
-  priv raw : @model.ParamTarget
+struct ParamTarget {
+  raw : @model.ParamTarget
 }
 
 ///|

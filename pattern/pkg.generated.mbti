@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/pattern"
 
 import {
@@ -86,18 +86,14 @@ pub enum Continuation {
   Varies
 }
 
-pub struct ControlBus {
-  // private fields
-}
+type ControlBus
 pub fn ControlBus::ControlBus(key~ : @control.Control, signal~ : ControlSignal, source? : @identity.SourceAtomId) -> Self
 pub fn ControlBus::map_control_signal(Self, (ControlSignal) -> ControlSignal) -> Self
 pub fn ControlBus::merge(ArrayView[Self], ArrayView[Self]) -> Array[Self]
 pub fn ControlBus::traces_for(ArrayView[Self], @identity.SourceAtomId) -> Array[ControlTrace]
 
 #derive(Eq, @debug.Debug)
-pub struct ControlMap {
-  // private fields
-}
+type ControlMap
 pub fn ControlMap::each(Self, (@control.Control, Double) -> Unit) -> Unit
 pub fn ControlMap::empty() -> Self
 pub fn ControlMap::entries(Self) -> Map[@control.Control, Double]
@@ -110,9 +106,7 @@ pub fn ControlMap::single(@control.Control, Double) -> Self
 pub fn ControlMap::to_string(Self) -> String
 pub impl Show for ControlMap
 
-pub struct ControlSignal {
-  // private fields
-}
+type ControlSignal
 pub fn ControlSignal::absent() -> Self
 pub fn ControlSignal::continuous((SignalTime) -> Double, period? : Period) -> Self
 pub fn ControlSignal::euclid(Self, @rhythm.Rhythm) -> Self
@@ -135,9 +129,7 @@ pub fn ControlSignal::value_at(Self, @time.Rational) -> @value.ControlValue rais
 pub fn ControlSignal::weighted(Array[Self], Array[Int32]) -> Self
 pub fn ControlSignal::weighted_slot(Array[Int32], Int32, Self) -> Self
 
-pub struct ControlTrace {
-  // private fields
-}
+type ControlTrace
 pub fn ControlTrace::change_end(Self) -> @time.Rational?
 pub fn ControlTrace::period(Self) -> Period?
 pub fn ControlTrace::placed(Self, Placement) -> Self
@@ -157,9 +149,7 @@ pub fn[A] Event::shift(Self[A], @time.Rational) -> Self[A] raise QueryError
 pub fn[A : @debug.Debug] Event::to_string(Self[A]) -> String
 pub impl[A : @debug.Debug] Show for Event[A]
 
-pub struct Pat[A] {
-  // private fields
-}
+type Pat[A]
 pub fn[A] Pat::add(Self[A], Self[A]) -> Self[A]
 pub fn[A] Pat::continuous((SignalTime) -> A, period? : Period) -> Self[A]
 pub fn[A] Pat::degrade_by(Self[A], Probability, seed? : Int32) -> Self[A]
@@ -189,9 +179,7 @@ pub fn[A] Pat::slow(Self[A], TimeScale) -> Self[A]
 pub impl[A] Add for Pat[A]
 
 #derive(Eq, Hash, @debug.Debug)
-pub struct Period {
-  // private fields
-}
+type Period
 pub fn Period::Period(@time.Rational) -> Self raise InvalidPeriod
 pub fn Period::cycles(Self) -> @time.Rational
 pub fn Period::lcm(Self, Self) -> Self?
@@ -201,33 +189,25 @@ pub fn Period::scaled_by(Self, TimeScale) -> Self?
 pub fn Period::whole(@time.CycleCount) -> Self
 pub fn Period::whole_cycles(Self) -> @time.Rational
 
-pub struct Placement {
-  // private fields
-}
+type Placement
 pub fn Placement::Placement(origin? : @time.Rational, rate? : TimeScale) -> Self
 pub fn Placement::then(Self, Self) -> Self raise QueryError
 pub fn Placement::to_local_time(Self, @time.Span) -> @time.Span raise QueryError
 pub fn Placement::to_parent_time(Self, @time.Span) -> @time.Span raise QueryError
 
 #derive(Eq, Hash, @debug.Debug)
-pub struct PlyCount {
-  // private fields
-}
+type PlyCount
 pub fn PlyCount::PlyCount(Int32) -> Self raise PlyCountError
 pub fn PlyCount::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
-pub struct Probability {
-  // private fields
-}
+type Probability
 pub fn Probability::Probability(Double) -> Self raise InvalidProbability
 pub fn Probability::one() -> Self
 pub fn Probability::u53_threshold(Self) -> UInt64
 pub fn Probability::value(Self) -> Double
 
-pub struct QueryWindow {
-  // private fields
-}
+type QueryWindow
 pub fn QueryWindow::for_cycles(@time.CycleCount) -> Self
 pub fn QueryWindow::from_span(@time.Rational) -> Self?
 pub fn QueryWindow::span(Self) -> @time.Rational
@@ -272,17 +252,13 @@ pub struct SignalTime {
 pub fn SignalTime::to_double(Self) -> Double
 
 #derive(Eq, @debug.Debug)
-pub struct SlotWeight {
-  // private fields
-}
+type SlotWeight
 pub fn SlotWeight::SlotWeight(Int32) -> Self raise InvalidSlotWeight
 pub fn SlotWeight::one() -> Self
 pub fn SlotWeight::value(Self) -> Int32
 
 #derive(Eq, Hash, @debug.Debug)
-pub struct TimeScale {
-  // private fields
-}
+type TimeScale
 pub fn TimeScale::TimeScale(@time.Rational) -> Self raise InvalidTimeScale
 pub fn TimeScale::checked_times(Self, Self) -> Self?
 pub fn TimeScale::factor(Self) -> @time.Rational
@@ -290,9 +266,7 @@ pub fn TimeScale::inverse(Self) -> Self
 pub fn TimeScale::unit() -> Self
 pub fn TimeScale::whole(@time.CycleCount) -> Self
 
-pub struct WeightedSlots[A] {
-  // private fields
-}
+type WeightedSlots[A]
 pub fn[A] WeightedSlots::WeightedSlots(Array[(A, Int32)]) -> Self[A] raise InvalidWeightedSlots
 pub fn[A, B] WeightedSlots::map(Self[A], (A) -> B raise?) -> Self[B] raise?
 pub fn[A] WeightedSlots::members(Self[A]) -> Array[A]

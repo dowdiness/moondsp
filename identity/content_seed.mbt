@@ -2,13 +2,13 @@
 /// Rolling content seed used to derive deterministic `Degrade` RNG seeds from
 /// pattern structure across both Mini parsing and direct `PatternExpr` evaluation.
 #derive(Eq, Debug)
-pub struct ContentSeed {
+struct ContentSeed {
   /// The seed: `17·131^n + Σ c_i·131^(n−1−i)`, mod 2^30, over the n UTF-16 units.
-  priv seed : Int64
+  seed : Int64
   /// `131^n` mod 2^30.
-  priv power : Int64
+  power : Int64
   /// The number of UTF-16 units, n.
-  priv length : Int64
+  length : Int64
 }
 
 ///|

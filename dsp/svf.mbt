@@ -63,20 +63,20 @@ pub struct SvfOutputs {
 /// Every tick computes low-pass, band-pass, and high-pass outputs simultaneously
 /// from the same integrator state, remaining stable under rapid per-sample
 /// cutoff and resonance modulation without `Double` arithmetic or trig calls.
-pub struct Svf {
-  priv mut turns : Float
-  priv mut warp : Float
-  priv mut damping : Float
-  priv mut a1 : Float
-  priv mut a2 : Float
-  priv mut a3 : Float
-  priv mut band_state : Float
-  priv mut low_state : Float
+struct Svf {
+  mut turns : Float
+  mut warp : Float
+  mut damping : Float
+  mut a1 : Float
+  mut a2 : Float
+  mut a3 : Float
+  mut band_state : Float
+  mut low_state : Float
   // What the latest sample gave. An object of the three would be allocated
   // every sample on Wasm-GC.
-  priv mut low : Float
-  priv mut band : Float
-  priv mut high : Float
+  mut low : Float
+  mut band : Float
+  mut high : Float
 }
 
 ///|

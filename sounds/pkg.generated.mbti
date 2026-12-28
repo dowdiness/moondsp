@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/sounds"
 
 import {
@@ -27,9 +27,7 @@ pub(all) suberror SampleRefused {
 pub impl Show for SampleRefused
 
 // Types and methods
-pub struct Recording {
-  // private fields
-}
+type Recording
 pub fn Recording::frames(Self) -> @dsp.FrameCount
 pub fn Recording::from_mono(FixedArray[Float], @dsp.SampleRate) -> Self
 pub fn Recording::from_stereo(FixedArray[Float], @dsp.SampleRate) -> Self?

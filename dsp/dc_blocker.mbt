@@ -26,10 +26,10 @@ fn dc_blocker_pole_from_turns(turns : Float) -> Float {
 ///|
 /// Lightweight allocation-free `Float` 1-pole DC-blocking high-pass filter:
 /// `output = sample - prev_input + pole * prev_output`.
-pub struct DcBlocker {
-  priv mut pole : Float
-  priv mut prev_input : Float
-  priv mut prev_output : Float
+struct DcBlocker {
+  mut pole : Float
+  mut prev_input : Float
+  mut prev_output : Float
 }
 
 ///|

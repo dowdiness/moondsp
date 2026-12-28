@@ -1,15 +1,15 @@
 ///|
 /// The audio scheduler owns one compiled performance and its fixed scratch.
 /// Its private construction key ties the pool layout to score compilation.
-pub struct PatternScheduler {
-  priv clock : @transport.Clock
-  priv sample_rate : @transport.SampleRate
-  priv block_frames : @transport.BlockFrames
-  priv ctx : @moondsp.DspContext
-  priv mix : Mixer
-  priv mut signal_observer : ((Int64, Int64, Int64, Double, Double) -> Unit)?
-  priv mut rejected_notes : Int32
-  priv compiled : CompiledPlayback
+struct PatternScheduler {
+  clock : @transport.Clock
+  sample_rate : @transport.SampleRate
+  block_frames : @transport.BlockFrames
+  ctx : @moondsp.DspContext
+  mix : Mixer
+  mut signal_observer : ((Int64, Int64, Int64, Double, Double) -> Unit)?
+  mut rejected_notes : Int32
+  compiled : CompiledPlayback
 }
 
 ///|

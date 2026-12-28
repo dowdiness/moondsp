@@ -373,8 +373,8 @@ fn[K] Refusal::details(self : Refusal[K], gate_key : K?) -> VoiceRejection[K]? {
 #derive(Debug, Eq)
 #valtype
 #warnings("-unused_type_variable")
-pub struct VoiceControlHandle[K] {
-  priv index : Int32
+struct VoiceControlHandle[K] {
+  index : Int32
 }
 
 ///|
@@ -386,11 +386,11 @@ pub struct VoiceControlHandle[K] {
 /// Staging methods return `Unit` so calls cascade with `..`:
 /// `pool.apply(voice, batch..clear()..set(cutoff, 1200.0)..set(pan, -0.25))`.
 #warnings("-unused_type_variable")
-pub struct VoiceControlBatch[K] {
-  priv indices : FixedArray[Int32]
-  priv values : FixedArray[Double]
-  priv mut len : Int32
-  priv mut overflowed : Bool
+struct VoiceControlBatch[K] {
+  indices : FixedArray[Int32]
+  values : FixedArray[Double]
+  mut len : Int32
+  mut overflowed : Bool
 }
 
 ///|
@@ -748,38 +748,38 @@ fn[K] VoiceSlot::is_handle_valid(
 
 ///|
 /// A polyphonic pool of voices playing one bound patch, generic over control key `K`.
-pub struct VoicePool[K] {
-  priv slots : FixedArray[VoiceSlot[K]]
-  priv mut patch : Patch[K]
+struct VoicePool[K] {
+  slots : FixedArray[VoiceSlot[K]]
+  mut patch : Patch[K]
   /// The control key reserved for opening/closing voice gates, if any.
-  priv gate_key : K?
+  gate_key : K?
   /// Optional control keys bound to the pool's mixer-strip parameters.
-  priv mix_keys : VoiceMixKeys[K]
+  mix_keys : VoiceMixKeys[K]
   /// Unified key table for the pool's current patch + mixer keys.
-  priv mut pool_keys : ReadOnlyArray[K]
-  priv mut pool_slots : FixedArray[ParamHandle[K]?]
-  priv mut pool_mix_masks : FixedArray[UInt32]
+  mut pool_keys : ReadOnlyArray[K]
+  mut pool_slots : FixedArray[ParamHandle[K]?]
+  mut pool_mix_masks : FixedArray[UInt32]
   /// A note's onset values for the graph, staged by the slots of `patch`.
-  priv mut onset : ControlBatch[K]
+  mut onset : ControlBatch[K]
   /// A note's onset values for the mixer strip (Gain, Pan, ReverbSend, DelaySend, Duck).
-  priv onset_mix_values : FixedArray[Double]
-  priv onset_mix_present : FixedArray[Bool]
-  priv context : DspContext
-  priv mut next_allocation_order : Int32
-  priv mut last_sanitized_count : Int32
+  onset_mix_values : FixedArray[Double]
+  onset_mix_present : FixedArray[Bool]
+  context : DspContext
+  mut next_allocation_order : Int32
+  mut last_sanitized_count : Int32
   /// Why the last voice control it refused was refused.
-  priv refusal : Refusal[K]
+  refusal : Refusal[K]
   /// Optional shared post-voice body (1 instance per pool, rings out across voices).
-  priv body : PatchRuntime[K]?
+  body : PatchRuntime[K]?
   /// Keys bound on `body` and their pre-resolved handles for zero-alloc onset routing.
-  priv body_keys : ReadOnlyArray[K]
-  priv body_handles : FixedArray[ParamHandle[K]]
-  priv body_onset : ControlBatch[K]
+  body_keys : ReadOnlyArray[K]
+  body_handles : FixedArray[ParamHandle[K]]
+  body_onset : ControlBatch[K]
   /// Pre-allocated scratch buffers feeding `body` without audio-thread allocations.
-  priv body_left : @dsp.AudioBuffer
-  priv body_right : @dsp.AudioBuffer
+  body_left : @dsp.AudioBuffer
+  body_right : @dsp.AudioBuffer
   /// Set while a host observes the voices.
-  priv mut tap : (VoiceSlice, (VoiceSlice) -> Unit)?
+  mut tap : (VoiceSlice, (VoiceSlice) -> Unit)?
 }
 
 ///|
@@ -1490,12 +1490,12 @@ pub fn[K] VoicePool::silence_all(self : VoicePool[K]) -> Unit {
 /// Sounding voices of one pool chosen to take one staged batch together. It
 /// has room for every voice of its pool, so filling it allocates nothing;
 /// make it off the audio thread and reuse it.
-pub struct VoiceSelection[K] {
-  priv pool : VoicePool[K]
+struct VoiceSelection[K] {
+  pool : VoicePool[K]
   /// By slot: whether its voice is chosen, and the handle naming it.
-  priv chosen : FixedArray[Bool]
-  priv handles : FixedArray[VoiceHandle]
-  priv mut count : Int32
+  chosen : FixedArray[Bool]
+  handles : FixedArray[VoiceHandle]
+  mut count : Int32
 }
 
 ///|

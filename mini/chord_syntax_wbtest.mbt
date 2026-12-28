@@ -2,7 +2,7 @@
 fn parse_chord_pitches(name : String) -> Array[Int32]? {
   let step = parse_chord_step(name) catch { _ => return None }
   let voicing = default_voicing(step) catch { _ => return None }
-  Some(voicing.pitches().map(pitch => pitch.number()))
+  Some(voicing.pitches().map(pitch => pitch.number))
 }
 
 ///|

@@ -13,11 +13,11 @@
 /// Decoded FLAC content: interleaved samples in [-1, 1), each an integer
 /// sample of `bits_per_sample` bits divided by 2^(bits_per_sample - 1).
 #derive(Debug)
-pub struct FlacFile {
-  priv sample_rate : Int32
-  priv channels : Int32
-  priv bits_per_sample : Int32
-  priv samples : ReadOnlyArray[Double]
+struct FlacFile {
+  sample_rate : Int32
+  channels : Int32
+  bits_per_sample : Int32
+  samples : ReadOnlyArray[Double]
 }
 
 ///|

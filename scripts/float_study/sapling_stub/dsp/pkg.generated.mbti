@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/scripts/float_study/sapling_stub/dsp"
 
 // Values
@@ -6,9 +6,7 @@ package "dowdiness/moondsp/scripts/float_study/sapling_stub/dsp"
 // Errors
 
 // Types and methods
-pub struct SampleRate {
-  // private fields
-}
+type SampleRate
 pub fn SampleRate::hz(Self) -> Double
 pub fn SampleRate::of(Double) -> Self
 

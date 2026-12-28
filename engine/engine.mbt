@@ -27,16 +27,16 @@ fn lifecycle_error(error : @lifecycle.LifecycleError) -> PatchMixerError {
 ///|
 /// An independent mono mixer whose mounted patches address controls by key
 /// `K`. Mounting allocates; processing reuses buffers.
-pub struct PatchMixer[K] {
-  priv context : @dsp.DspContext
-  priv raw : @lifecycle.Engine[@graph.PatchRuntime[K]]
+struct PatchMixer[K] {
+  context : @dsp.DspContext
+  raw : @lifecycle.Engine[@graph.PatchRuntime[K]]
 }
 
 ///|
 /// A typed, mixer-owned handle to a mounted `Patch[K]`, with no browser
 /// binding surface.
-pub struct MountedPatch[K] {
-  priv raw : @lifecycle.Mount[@graph.PatchRuntime[K]]
+struct MountedPatch[K] {
+  raw : @lifecycle.Mount[@graph.PatchRuntime[K]]
 }
 
 ///|

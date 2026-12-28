@@ -4,14 +4,14 @@
 /// After construction or `reset`, only samples written since that point are
 /// audible. Unwritten indices read as silence even if the physical buffer
 /// still holds older values.
-pub struct DelayLine {
-  priv buffer : FixedArray[Float]
-  priv mut write_pos : Int32
+struct DelayLine {
+  buffer : FixedArray[Float]
+  mut write_pos : Int32
   // Before the first wrap after construction/reset, only indices below
   // write_pos are valid. Once has_wrapped is true, the whole buffer is valid.
-  priv mut has_wrapped : Bool
-  priv mut delay_samples : Int32
-  priv mut feedback : Double
+  mut has_wrapped : Bool
+  mut delay_samples : Int32
+  mut feedback : Double
 }
 
 ///|
@@ -56,8 +56,8 @@ fn is_delay_samples(samples : Int32, capacity : Int32) -> Bool {
 /// A delay line's feedback amount, within the stable range of
 /// `FeedbackAmount::max()` either side of 0.
 #valtype
-pub struct FeedbackAmount {
-  priv amount : Double
+struct FeedbackAmount {
+  amount : Double
 }
 
 ///|

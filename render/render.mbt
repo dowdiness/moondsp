@@ -13,9 +13,9 @@ pub impl Show for CaptureError with fn output(self, logger) {
 
 ///|
 /// An owned stereo recording. The samples outlive the player and its buffers.
-pub struct Audio {
-  priv rate : Int32
-  priv pcm : ArrayView[Float]
+struct Audio {
+  rate : Int32
+  pcm : ArrayView[Float]
 }
 
 ///|

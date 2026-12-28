@@ -237,22 +237,22 @@ fn soft_clip_above_knee(
 /// Allocation-free stereo-linked master bus dynamics processor: an optional
 /// peak-envelope bus compressor with makeup gain followed by an optional
 /// unity-gain soft-knee `tanh` clipper.
-pub struct MasterDynamics {
-  priv sample_rate : Double
-  priv mut drive : Double
-  priv mut threshold_db : Double
-  priv mut ratio : Double
-  priv mut attack : Double
-  priv mut release : Double
-  priv mut makeup_gain_db : Double
-  priv mut threshold_linear : Float
-  priv mut reduction_exponent : Float
-  priv mut attack_coeff : Float
-  priv mut release_coeff : Float
-  priv mut makeup_gain : Float
-  priv mut clip_knee : Float
-  priv mut clip_headroom : Float
-  priv mut envelope : Float
+struct MasterDynamics {
+  sample_rate : Double
+  mut drive : Double
+  mut threshold_db : Double
+  mut ratio : Double
+  mut attack : Double
+  mut release : Double
+  mut makeup_gain_db : Double
+  mut threshold_linear : Float
+  mut reduction_exponent : Float
+  mut attack_coeff : Float
+  mut release_coeff : Float
+  mut makeup_gain : Float
+  mut clip_knee : Float
+  mut clip_headroom : Float
+  mut envelope : Float
 }
 
 ///|

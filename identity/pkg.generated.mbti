@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/identity"
 
 import {
@@ -17,9 +17,7 @@ pub(all) suberror StableIdError {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub struct ContentSeed {
-  // private fields
-}
+type ContentSeed
 pub fn[A] ContentSeed::compose(String, Array[A], (A) -> Self, params? : String) -> Self
 pub fn ContentSeed::from_text(String) -> Self
 pub fn ContentSeed::rng_seed(Self) -> Int32
@@ -27,11 +25,10 @@ pub fn ContentSeed::then(Self, Self) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct DefinitionId {
-  // private fields
+  epoch : SourceEpoch
+  serial : Int64
 }
 pub fn DefinitionId::DefinitionId(SourceEpoch, Int64) -> Self raise StableIdError
-pub fn DefinitionId::epoch(Self) -> SourceEpoch
-pub fn DefinitionId::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 pub struct OccurrenceId(String)
@@ -52,24 +49,20 @@ pub fn PatternNodeId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct ReferenceBindingId {
-  // private fields
+  epoch : SourceEpoch
+  serial : Int64
 }
 pub fn ReferenceBindingId::ReferenceBindingId(SourceEpoch, Int64) -> Self raise StableIdError
-pub fn ReferenceBindingId::epoch(Self) -> SourceEpoch
-pub fn ReferenceBindingId::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 pub struct ReferenceId {
-  // private fields
+  epoch : SourceEpoch
+  serial : Int64
 }
 pub fn ReferenceId::ReferenceId(SourceEpoch, Int64) -> Self raise StableIdError
-pub fn ReferenceId::epoch(Self) -> SourceEpoch
-pub fn ReferenceId::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
-pub struct Revision {
-  // private fields
-}
+type Revision
 pub fn Revision::combine(Self, Self) -> Self
 pub fn Revision::max(Self, Self) -> Self
 pub fn Revision::next(Self) -> Self
@@ -89,24 +82,18 @@ pub fn SectionLayerId::main() -> Self
 pub fn SectionLayerId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct SourceAtomId {
-  // private fields
-}
+type SourceAtomId
 pub fn SourceAtomId::SourceAtomId(SourceEpoch, Int64) -> Self raise StableIdError
 pub fn SourceAtomId::epoch(Self) -> SourceEpoch
 pub fn SourceAtomId::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
-pub struct SourceEpoch {
-  // private fields
-}
+type SourceEpoch
 pub fn SourceEpoch::SourceEpoch(Int64) -> Self raise StableIdError
 pub fn SourceEpoch::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
-pub struct SourceFrameId {
-  // private fields
-}
+type SourceFrameId
 pub fn SourceFrameId::SourceFrameId(SourceEpoch, Int64) -> Self raise StableIdError
 pub fn SourceFrameId::epoch(Self) -> SourceEpoch
 pub fn SourceFrameId::serial(Self) -> Int64

@@ -3,20 +3,19 @@
 /// unfolded turns per sample, so pitch ramps and drops interpolate before
 /// folding; every value is narrowed to `Float` and every length rounded up
 /// to whole samples here, once.
-pub struct HitTuning {
-  priv step : Float
-  priv modulator_step : Float
-  priv peak : Float
-  priv drive : Float
-  priv amplitude_decay : @dsp.StageTime
-  priv depth_decay : @dsp.StageTime
-  priv pitch_drop : PitchDrop
+struct HitTuning {
+  step : Float
+  modulator_step : Float
+  peak : Float
+  drive : Float
+  amplitude_decay : @dsp.StageTime
+  depth_decay : @dsp.StageTime
+  pitch_drop : PitchDrop
 }
 
 ///|
 /// Whether a hit starts above its pitch and falls to it, and if so from
 /// which steps and over how long.
-#valtype
 priv enum PitchDrop {
   NoDrop
   Drop(step~ : Float, modulator_step~ : Float, decay~ : @dsp.StageTime)
@@ -108,21 +107,21 @@ fn narrow(value : Double) -> Float {
 /// firmware image. Six `Ramp`s (four unfolded steps, drive and peak depth),
 /// three `Adsr`s that decay to 0 and are never released, two `Oscillator`
 /// sines and a `Float` drive curve; nothing in `tick` uses `Double`.
-pub struct HitVoice {
-  priv attack : @dsp.StageTime
-  priv instant : @dsp.StageTime
-  priv silent : @dsp.SustainLevel
-  priv amplitude : @dsp.Adsr
-  priv depth : @dsp.Adsr
-  priv pitch_drop : @dsp.Adsr
-  priv pitch : @dsp.Ramp
-  priv modulator_pitch : @dsp.Ramp
-  priv drop_pitch : @dsp.Ramp
-  priv drop_modulator_pitch : @dsp.Ramp
-  priv drive : @dsp.Ramp
-  priv peak : @dsp.Ramp
-  priv carrier : @dsp.Oscillator
-  priv modulator : @dsp.Oscillator
+struct HitVoice {
+  attack : @dsp.StageTime
+  instant : @dsp.StageTime
+  silent : @dsp.SustainLevel
+  amplitude : @dsp.Adsr
+  depth : @dsp.Adsr
+  pitch_drop : @dsp.Adsr
+  pitch : @dsp.Ramp
+  modulator_pitch : @dsp.Ramp
+  drop_pitch : @dsp.Ramp
+  drop_modulator_pitch : @dsp.Ramp
+  drive : @dsp.Ramp
+  peak : @dsp.Ramp
+  carrier : @dsp.Oscillator
+  modulator : @dsp.Oscillator
 }
 
 ///|

@@ -21,11 +21,11 @@ pub(all) suberror QueryError {
 /// A musical-time query with period and repetition metadata. A period does not
 /// imply that event values repeat identically: combinators like `every` or
 /// `degrade_by` can vary between cycles.
-pub struct Pat[A] {
-  priv append : (@time.Span, Array[Event[A]]) -> Unit raise QueryError
-  priv shape : PatShape[A]
-  priv period : Period?
-  priv repeat : Repeat
+struct Pat[A] {
+  append : (@time.Span, Array[Event[A]]) -> Unit raise QueryError
+  shape : PatShape[A]
+  period : Period?
+  repeat : Repeat
 }
 
 ///|

@@ -8,8 +8,8 @@ pub(all) suberror InvalidTimeScale {
 /// A positive factor by which a pattern's time runs faster or slower.
 #valtype
 #derive(Eq, Hash, Debug)
-pub struct TimeScale {
-  priv factor : @time.Rational
+struct TimeScale {
+  factor : @time.Rational
 }
 
 ///|
@@ -65,8 +65,8 @@ pub(all) suberror InvalidProbability {
 /// A probability, from 0 to 1.
 #valtype
 #derive(Eq, Debug)
-pub struct Probability {
-  priv value : Double
+struct Probability {
+  value : Double
 }
 
 ///|
@@ -152,8 +152,8 @@ pub(all) suberror PlyCountError {
 /// `PLY_COUNT_LIMIT`.
 #valtype
 #derive(Eq, Hash, Debug)
-pub struct PlyCount {
-  priv value : Int32
+struct PlyCount {
+  value : Int32
 }
 
 ///|
@@ -184,8 +184,8 @@ pub(all) suberror InvalidSlotWeight {
 /// `SLOT_WEIGHT_LIMIT`.
 #valtype
 #derive(Eq, Debug)
-pub struct SlotWeight {
-  priv value : Int32
+struct SlotWeight {
+  value : Int32
 }
 
 ///|
@@ -227,10 +227,10 @@ pub(all) suberror InvalidWeightedSlots {
 /// The slots of a weighted sequence, each with its share of the cycle: at
 /// least one slot, and weights adding up to at most
 /// `WEIGHTED_SLOTS_TOTAL_LIMIT`.
-pub struct WeightedSlots[A] {
-  priv members : Array[A]
-  priv weights : Array[Int32]
-  priv total : Int32
+struct WeightedSlots[A] {
+  members : Array[A]
+  weights : Array[Int32]
+  total : Int32
 }
 
 ///|

@@ -4,20 +4,20 @@
 /// browser's AudioWorklet and an offline renderer drive it the same way.
 
 ///|
-pub struct Player {
-  priv catalog : &@sound.CatalogReader
-  priv instrument_pools : ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]]
-  priv scheduler : @scheduler.PatternScheduler
-  priv mark_samples : () -> Unit
-  priv load_sample : ((@sound.Sample) -> Unit raise)?
-  priv context : @moondsp.DspContext
-  priv bus : @master.Bus
-  priv mut gain : Float
-  priv mut session : Session
-  priv end : @scheduler.EndPosition
-  priv mut last_sanitized_count : Int32
-  priv mut output_frames : Int32
-  priv mut cut_ticks : Int64
+struct Player {
+  catalog : &@sound.CatalogReader
+  instrument_pools : ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]]
+  scheduler : @scheduler.PatternScheduler
+  mark_samples : () -> Unit
+  load_sample : ((@sound.Sample) -> Unit raise)?
+  context : @moondsp.DspContext
+  bus : @master.Bus
+  mut gain : Float
+  mut session : Session
+  end : @scheduler.EndPosition
+  mut last_sanitized_count : Int32
+  mut output_frames : Int32
+  mut cut_ticks : Int64
 }
 
 ///|
@@ -785,11 +785,11 @@ pub impl Show for ControlLookupError with fn output(self, logger) {
 /// Opaque handle to one live shared-body control on a specific `Player`.
 /// Resolved once off the audio thread; writes through `Player::set_control`
 /// and `Player::apply_controls` perform zero string lookups and zero allocations.
-pub struct InstrumentControlHandle {
-  priv owner : Player
-  priv pool_index : Int32
-  priv spec : @sound.ControlSpec
-  priv param : @moondsp.ParamHandle[@moondsp.Control]
+struct InstrumentControlHandle {
+  owner : Player
+  pool_index : Int32
+  spec : @sound.ControlSpec
+  param : @moondsp.ParamHandle[@moondsp.Control]
 }
 
 ///|
@@ -807,11 +807,11 @@ pub fn InstrumentControlHandle::name(self : InstrumentControlHandle) -> String {
 ///|
 /// Pre-allocated batch of live instrument control writes applied atomically by
 /// `Player::apply_controls`. Construct and reuse off the audio thread.
-pub struct InstrumentControlBatch {
-  priv handles : Array[InstrumentControlHandle]
-  priv values : Array[Double]
-  priv capacity : Int32
-  priv mut overflowed : Bool
+struct InstrumentControlBatch {
+  handles : Array[InstrumentControlHandle]
+  values : Array[Double]
+  capacity : Int32
+  mut overflowed : Bool
 }
 
 ///|

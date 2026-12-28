@@ -42,10 +42,10 @@ priv struct Bits128 {
 /// ```
 #valtype
 #derive(Eq, Hash, Debug)
-pub struct Rhythm {
-  priv steps : Int32
-  priv lo : UInt64
-  priv hi : UInt64
+struct Rhythm {
+  steps : Int32
+  lo : UInt64
+  hi : UInt64
 }
 
 ///|

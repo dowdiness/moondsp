@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/harmony"
 
 import {
@@ -154,9 +154,7 @@ pub(all) enum Omission {
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-pub struct PitchClass {
-  // private fields
-}
+type PitchClass
 pub fn PitchClass::PitchClass(Int32) -> Self
 pub fn PitchClass::distance_up(Self, Self) -> @pitch.Interval
 pub fn PitchClass::in_octave(Self, Int32) -> @pitch.MidiNote raise @pitch.InvalidMidiNote
@@ -174,9 +172,7 @@ pub fn PitchRange::PitchRange(@pitch.MidiNote, @pitch.MidiNote) -> Self raise In
 pub impl Default for PitchRange
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-pub struct PitchSet {
-  // private fields
-}
+type PitchSet
 pub fn PitchSet::contains(Self, PitchClass) -> Bool
 pub fn PitchSet::count(Self) -> Int32
 pub fn PitchSet::from(ArrayView[PitchClass]) -> Self
@@ -252,9 +248,7 @@ pub(all) enum VoiceMove {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct Voicing {
-  // private fields
-}
+type Voicing
 pub fn Voicing::Voicing(ArrayView[@pitch.MidiNote]) -> Self raise InvalidVoicing
 pub fn Voicing::highest(Self) -> @pitch.MidiNote
 pub fn Voicing::lead_to(Self, Array[Self], cost? : (Transition) -> Int32) -> Transition?

@@ -159,7 +159,9 @@ pub suberror ReplaceError {
 ///|
 /// Only a compiled program admitted for this scheduler, format and tempo
 /// can start or replace a performance. Ownership is part of the binding.
+// `pub` keeps the layout visible to `#valtype` holders in other packages.
 #valtype
+#warnings("-pub_struct_all_private")
 pub struct ExecutableScore {
   priv source : @session.BoundScore[PatternScheduler]
   priv tempo : @transport.Tempo
@@ -167,9 +169,9 @@ pub struct ExecutableScore {
 }
 
 ///|
-pub struct EndPosition {
-  priv mut sample : Int64
-  priv mut cycle : Double
+struct EndPosition {
+  mut sample : Int64
+  mut cycle : Double
 }
 
 ///|
@@ -291,9 +293,9 @@ pub fn start(score : ExecutableScore) -> Unit {
 
 ///|
 /// An admitted change, bound to both the playing score and its successor.
-pub struct Replacement {
-  priv score : ExecutableScore
-  priv change : @port.Comparison
+struct Replacement {
+  score : ExecutableScore
+  change : @port.Comparison
 }
 
 ///|

@@ -164,13 +164,13 @@ test "an omitted tone is the only chord tone left out" {
   let without_fifth = c9.voicings(range(48, 72), omit=@harmony.PitchClass(7))
   guard without_fifth is [_, ..] else { fail("C9 without G should fit") }
   for v in without_fifth {
-    let classes = v.pitches().map(pitch => pitch.number() % 12)
+    let classes = v.pitches().map(pitch => pitch.number % 12)
     classes.sort()
     @debug.assert_eq(classes, [0, 2, 4, 10])
   }
   // Without an omission every tone sounds.
   for v in c9.voicings(range(36, 84)) {
-    let classes = v.pitches().map(pitch => pitch.number() % 12)
+    let classes = v.pitches().map(pitch => pitch.number % 12)
     classes.sort()
     @debug.assert_eq(classes, [0, 2, 4, 7, 10])
   }

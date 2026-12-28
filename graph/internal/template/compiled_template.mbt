@@ -3,15 +3,15 @@
 /// result. Holds the minimum needed to answer post-optimization topology
 /// questions ("is this node live?", "how many ADSRs were eliminated?")
 /// without allocating runtime buffers or per-voice state.
-pub struct AnalyzedGraph {
-  priv template : Array[@model.DspNode[Int32]]
+struct AnalyzedGraph {
+  template : Array[@model.DspNode[Int32]]
   /// Each analysis position's original authoring node index.
-  priv source_indices : FixedArray[Int32]
-  priv optimized : Array[@model.DspNode[Int32]]
+  source_indices : FixedArray[Int32]
+  optimized : Array[@model.DspNode[Int32]]
   /// Each analysis position's optimized position, `None` for an eliminated node.
-  priv index_map : FixedArray[Int32?]
+  index_map : FixedArray[Int32?]
   /// Static evaluation rate of each optimized node.
-  priv rates : FixedArray[@vocab.SignalRate]
+  rates : FixedArray[@vocab.SignalRate]
 }
 
 ///|

@@ -356,10 +356,10 @@ pub impl Hash for PatternExpr with fn hash_combine(self, hasher) {
 #internal(score_compilation)
 #valtype
 #derive(Eq, Debug)
-pub struct ReferenceBinding {
-  priv definition_id : @identity.DefinitionId
-  priv reference : @identity.ReferenceId
-  priv binding : @identity.ReferenceBindingId
+struct ReferenceBinding {
+  definition_id : @identity.DefinitionId
+  reference : @identity.ReferenceId
+  binding : @identity.ReferenceBindingId
 }
 
 ///|
@@ -369,8 +369,8 @@ pub fn ReferenceBinding::ReferenceBinding(
   reference~ : @identity.ReferenceId,
   binding~ : @identity.ReferenceBindingId,
 ) -> ReferenceBinding raise @identity.StableIdError {
-  guard definition_id.epoch() == reference.epoch() &&
-    reference.epoch() == binding.epoch() else {
+  guard definition_id.epoch == reference.epoch &&
+    reference.epoch == binding.epoch else {
     raise @identity.InvalidId("reference binding spans source epochs")
   }
   { definition_id, reference, binding, }
@@ -402,11 +402,11 @@ pub fn ReferenceBinding::binding(
 /// reference bindings, and continuous signal origins) to `PatternExpr` nodes
 /// without polluting the pure musical IR.
 #internal(score_compilation)
-pub struct SourceAnchors {
-  priv atoms : Map[PatternExpr, @identity.SourceAtomId]
-  priv frames : Map[PatternExpr, @identity.SourceFrameId]
-  priv bindings : Map[PatternExpr, ReferenceBinding]
-  priv signals : Map[PatternExpr, @identity.SourceAtomId]
+struct SourceAnchors {
+  atoms : Map[PatternExpr, @identity.SourceAtomId]
+  frames : Map[PatternExpr, @identity.SourceFrameId]
+  bindings : Map[PatternExpr, ReferenceBinding]
+  signals : Map[PatternExpr, @identity.SourceAtomId]
 }
 
 ///|

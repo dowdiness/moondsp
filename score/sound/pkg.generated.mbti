@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/score/sound"
 
 import {
@@ -110,9 +110,7 @@ pub fn ControlSpec::min(Self) -> Double
 pub fn ControlSpec::name(Self) -> String
 pub fn ControlSpec::ownership(Self) -> ControlOwnership
 
-pub struct ControlTableBuilder {
-  // private fields
-}
+type ControlTableBuilder
 pub fn ControlTableBuilder::ControlTableBuilder() -> Self
 pub fn ControlTableBuilder::add(Self, String, ownership~ : ControlOwnership, min? : Double, max? : Double, default? : Double) -> @control.LocalParam raise ControlSpecError
 pub fn ControlTableBuilder::finish(Self) -> ReadOnlyArray[ControlSpec]

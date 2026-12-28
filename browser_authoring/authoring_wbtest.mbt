@@ -274,9 +274,9 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
     Json(bindings.length()),
   ]
   for binding in bindings {
-    row.push(Json(binding.reference().serial().to_double()))
-    row.push(Json(binding.binding().serial().to_double()))
-    row.push(Json(binding.definition().serial().to_double()))
+    row.push(Json(binding.reference().serial.to_double()))
+    row.push(Json(binding.binding().serial.to_double()))
+    row.push(Json(binding.definition().serial.to_double()))
   }
   let decoded = @json.parse(
     locate_onsets(draft, Json::array([Json::array(row)]).stringify()),

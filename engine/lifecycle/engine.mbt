@@ -31,19 +31,19 @@ priv struct Instance[G] {
 }
 
 ///|
-pub struct Engine[G] {
-  priv block_size : Int32
-  priv slots : FixedArray[Instance[G]?]
+struct Engine[G] {
+  block_size : Int32
+  slots : FixedArray[Instance[G]?]
   /// Render one block of the graph and give its mono output.
-  priv render : (G) -> ArrayView[Float]
-  priv mut state : EngineState
+  render : (G) -> ArrayView[Float]
+  mut state : EngineState
 }
 
 ///|
-pub struct Mount[G] {
-  priv engine : Engine[G]
-  priv instance : Instance[G]
-  priv slot : Int32
+struct Mount[G] {
+  engine : Engine[G]
+  instance : Instance[G]
+  slot : Int32
 }
 
 ///|

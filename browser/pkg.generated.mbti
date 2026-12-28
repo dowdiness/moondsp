@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/browser"
 
 import {
@@ -44,6 +44,8 @@ pub fn graph_host_update(Int32) -> Bool
 pub fn player_base() -> Int32
 
 pub fn player_bpm() -> Double
+
+pub fn player_connect_scores(FuncRef[(Int32) -> Int32]) -> Unit
 
 pub fn player_cycle_position() -> Double
 
@@ -104,6 +106,8 @@ pub fn player_signal_field(Int32, Int32) -> Double
 pub fn player_state() -> Int32
 
 pub fn player_stop_run() -> Unit
+
+pub fn player_warm_up() -> Unit
 
 pub fn sample_bank_capacity() -> Int32
 

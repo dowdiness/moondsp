@@ -21,9 +21,9 @@ fn release_decay_coefficient(
 /// ducking. Calling `trigger()` snaps the envelope to `1.0` at the onset sample
 /// boundary, then `fill()` writes a smooth exponential release curve into
 /// a preallocated `AudioBuffer`.
-pub struct DuckEnvelope {
-  priv release_decay : Float
-  priv mut level : Float
+struct DuckEnvelope {
+  release_decay : Float
+  mut level : Float
 }
 
 ///|

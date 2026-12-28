@@ -18,9 +18,9 @@ let text_epoch_counter : Ref[Int64] = Ref(DRAFT_IDENTITY_MAX + 1L)
 ///|
 /// An opaque document epoch and revision. Only Draft issues versions.
 #derive(Eq, Debug)
-pub struct DraftVersion {
-  priv epoch : @identity.SourceEpoch
-  priv revision : Int64
+struct DraftVersion {
+  epoch : @identity.SourceEpoch
+  revision : Int64
 }
 
 ///|
@@ -35,9 +35,9 @@ fn DraftVersion::DraftVersion(
 /// Half-open UTF-16 source coordinates.
 #valtype
 #derive(Eq, Debug)
-pub struct SourceRange {
-  priv first : Int32
-  priv last : Int32
+struct SourceRange {
+  first : Int32
+  last : Int32
 }
 
 ///|
@@ -57,10 +57,10 @@ pub fn SourceRange::end(self : SourceRange) -> Int32 {
 
 ///|
 /// A replacement in the transaction's old document, not an intermediate text.
-pub struct TextEdit {
-  priv from : Int32
-  priv to : Int32
-  priv inserted : String
+struct TextEdit {
+  from : Int32
+  to : Int32
+  inserted : String
 }
 
 ///|
@@ -73,9 +73,9 @@ pub fn TextEdit::TextEdit(
 }
 
 ///|
-pub struct EditTransaction {
-  priv base : DraftVersion
-  priv edits : Array[TextEdit]
+struct EditTransaction {
+  base : DraftVersion
+  edits : Array[TextEdit]
 }
 
 ///|
@@ -96,9 +96,9 @@ pub(all) suberror DraftEditError {
 
 ///|
 #derive(Eq, Debug)
-pub struct DraftDiagnostic {
-  priv at : DraftVersion
-  priv found : SourceProblem
+struct DraftDiagnostic {
+  at : DraftVersion
+  found : SourceProblem
 }
 
 ///|
@@ -120,11 +120,11 @@ pub fn DraftDiagnostic::problem(self : DraftDiagnostic) -> SourceProblem {
 }
 
 ///|
-pub struct DraftState {
-  priv input : String
-  priv at : DraftVersion
-  priv error : DraftDiagnostic?
-  priv advisories : Array[SourceWarning]
+struct DraftState {
+  input : String
+  at : DraftVersion
+  error : DraftDiagnostic?
+  advisories : Array[SourceWarning]
 }
 
 ///|
@@ -492,11 +492,11 @@ fn SourceMap::frame_range(self : SourceMap, serial : Int64) -> SourceRange? {
 /// Frozen authoring input: text, its catalog, Draft version, and the source map its
 /// events take their origins from. It contains no runtime closure or
 /// serialized AST.
-pub struct PlaybackInput {
-  priv input : String
-  priv catalog : @sound.Catalog
-  priv at : DraftVersion
-  priv sources : SourceMap
+struct PlaybackInput {
+  input : String
+  catalog : @sound.Catalog
+  at : DraftVersion
+  sources : SourceMap
 }
 
 ///|
@@ -579,14 +579,14 @@ fn ParsedSource::compile_program(
 ///|
 /// Single owner of current text, causal source lifetimes and bounded parse state.
 /// Playback acceptance and run eligibility belong to the caller, not this owner.
-pub struct Draft {
-  priv mut input : String
-  priv mut catalog : @sound.Catalog
-  priv mut at : DraftVersion
-  priv mut mode : MiniSourceMode?
-  priv mut sources : SourceMap
+struct Draft {
+  mut input : String
+  mut catalog : @sound.Catalog
+  mut at : DraftVersion
+  mut mode : MiniSourceMode?
+  mut sources : SourceMap
   /// What the current text means, for the player once that is known.
-  priv mut analysis : DraftAnalysis
+  mut analysis : DraftAnalysis
 }
 
 ///|
@@ -999,10 +999,10 @@ fn Draft::locate_origin_serials(
     }
     let mut found = false
     for reference in self.sources.references {
-      if reference.id.serial() == reference_serial {
+      if reference.id.serial == reference_serial {
         if reference.binding is Bound(binding, definition) &&
-          binding.serial() == binding_serial &&
-          definition.serial() == definition_serial {
+          binding.serial == binding_serial &&
+          definition.serial == definition_serial {
           references.push(SourceRange(reference.span))
           found = true
         }
@@ -1027,7 +1027,7 @@ pub fn Draft::locate_origin(
     event.references.length(),
     index => {
       event.references[index].binding.map(b => {
-        (b.reference().serial(), b.binding().serial(), b.definition().serial())
+        (b.reference().serial, b.binding().serial, b.definition().serial)
       })
     },
   )
@@ -1038,8 +1038,8 @@ pub fn Draft::locate_origin(
 /// Returned by `Draft::wire_lookup()` for authoring adapters that resolve
 /// serialized epoch/serial wire identities back to source ranges.
 #valtype
-pub struct WireLookup {
-  priv draft : Draft
+struct WireLookup {
+  draft : Draft
 }
 
 ///|

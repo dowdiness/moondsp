@@ -486,7 +486,7 @@ fn ScoreAudit::definition_names(self : ScoreAudit) -> Map[Int64, String] {
   let names : Map[Int64, String] = Map([])
   if self.info.sources is Mini(sources) {
     for def in sources.definitions() {
-      names[def.id.serial()] = def.name
+      names[def.id.serial] = def.name
     }
   }
   names

@@ -166,7 +166,7 @@ fn map_chord_layer(
           if realized is Some(plan) {
             let voicing = plan[cursor]
             cursor += 1
-            Word({ notes: voicing.pitches().map(p => p.number()), }, span)
+            Word({ notes: voicing.pitches().map(p => p.number), }, span)
           } else {
             Word(chord.default_voiced(span), span)
           }

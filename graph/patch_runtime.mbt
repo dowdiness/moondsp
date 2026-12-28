@@ -86,11 +86,11 @@ priv enum PendingSwap[K] {
 /// controls addressed by key `K`. Supports optional block-boundary hot swaps
 /// (`swap`) with lazy crossfade buffer allocation; non-swapping runtimes and
 /// zero-sample cuts pay zero crossfade memory or copy overhead.
-pub struct PatchRuntime[K] {
-  priv mut active : CompiledInstance[K]
-  priv mut swap_state : PendingSwap[K]?
-  priv rejection : Rejection[K]
-  priv context : DspContext
+struct PatchRuntime[K] {
+  mut active : CompiledInstance[K]
+  mut swap_state : PendingSwap[K]?
+  rejection : Rejection[K]
+  context : DspContext
 }
 
 ///|

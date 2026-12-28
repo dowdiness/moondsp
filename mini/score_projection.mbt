@@ -367,7 +367,7 @@ fn ScoreWriter::write_material(
       Reference(c, edge, _) => {
         let ref_origin = match origin {
           Definition(_) => origin
-          _ => Definition(edge.definition.serial())
+          _ => Definition(edge.definition.serial)
         }
         walk(
           c,

@@ -414,9 +414,9 @@ fn ScoreWriter::emit(
       }
     }
     Reference(_, edge, _) => {
-      self.pair(edge.reference.serial(), at)
-      self.pair(edge.binding.serial(), at)
-      self.pair(edge.definition.serial(), at)
+      self.pair(edge.reference.serial, at)
+      self.pair(edge.binding.serial, at)
+      self.pair(edge.definition.serial, at)
     }
     _ => ()
   }

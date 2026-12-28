@@ -30,7 +30,7 @@ fn ChordName::default_voiced(
         "invalid chord '\{self.name}': out of MIDI range",
       )
   }
-  { notes: voicing.pitches().map(pitch => pitch.number()), }
+  { notes: voicing.pitches().map(pitch => pitch.number), }
 }
 
 ///|
@@ -684,7 +684,7 @@ fn NotationCursor::read_pitch(
       self.reject_pitch_signal(start)
       raise self.mistake(start, "unknown note name '\{name}'")
     }
-    { text: name, midi: note.number().to_double(), }
+    { text: name, midi: note.number.to_double(), }
   }
   if !self.ends_word() {
     self.reject_pitch_signal(start)

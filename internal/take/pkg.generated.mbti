@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/internal/take"
 
 import {
@@ -19,9 +19,7 @@ pub(all) suberror TakeError {
 }
 
 // Types and methods
-pub struct Recorder {
-  // private fields
-}
+type Recorder
 pub fn Recorder::Recorder(@cuts.Window) -> Self
 pub fn Recorder::append(Self, @dsp.StereoView) -> Unit
 pub fn Recorder::finish(Self, Int32) -> ArrayView[Float]
@@ -32,9 +30,7 @@ pub(all) enum Recording {
   Export(@cuts.Window)
 }
 
-pub struct Take {
-  // private fields
-}
+type Take
 pub fn Take::Take(@player.Player, Recording) -> Self
 pub fn Take::finish(Self, frames? : Int32) -> ArrayView[Float] raise TakeError
 pub fn Take::next_block(Self, max_frames? : Int32) -> Bool raise TakeError

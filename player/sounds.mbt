@@ -131,23 +131,23 @@ pub impl Show for VoicePatchError with fn output(self, logger) {
 ///|
 /// A parsed voice sound (drum, note instrument, or sampler): a validated bound
 /// patch paired with a strictly positive polyphony count (`voices >= 1`).
-pub struct VoicePatch {
-  priv patch : @moondsp.Patch[@moondsp.PatchControl]
-  priv body : @moondsp.Patch[@moondsp.PatchControl]?
-  priv controls : ReadOnlyArray[@sound.ControlSpec]
-  priv voices : Int32
+struct VoicePatch {
+  patch : @moondsp.Patch[@moondsp.PatchControl]
+  body : @moondsp.Patch[@moondsp.PatchControl]?
+  controls : ReadOnlyArray[@sound.ControlSpec]
+  voices : Int32
 }
 
 ///|
 /// Handle to a declared named instrument control inside `VoicePatch::instrument`.
 /// Carries its owning `PatchBuilder`, range, and default so DSP targets inherit
 /// the default automatically without passing the builder repeatedly.
-pub struct InstrumentControl {
-  priv builder : @moondsp.PatchBuilder[@moondsp.PatchControl]
-  priv key : @moondsp.LocalParam
-  priv min : Double
-  priv max : Double
-  priv default : Double
+struct InstrumentControl {
+  builder : @moondsp.PatchBuilder[@moondsp.PatchControl]
+  key : @moondsp.LocalParam
+  min : Double
+  max : Double
+  default : Double
 }
 
 ///|
@@ -215,17 +215,17 @@ pub fn InstrumentControl::bind(
 /// Declares named per-voice controls while authoring a host instrument patch.
 /// Controls declared here become the single source of truth for both Mini
 /// `.param(...)` resolution and live `Player` control lookups.
-pub struct InstrumentBuilder {
-  priv builder : @moondsp.PatchBuilder[@moondsp.PatchControl]
-  priv table : @sound.ControlTableBuilder
+struct InstrumentBuilder {
+  builder : @moondsp.PatchBuilder[@moondsp.PatchControl]
+  table : @sound.ControlTableBuilder
 }
 
 ///|
 /// Declares named shared post-voice body controls while authoring a host
 /// instrument's shared body patch.
-pub struct BodyBuilder {
-  priv builder : @moondsp.PatchBuilder[@moondsp.PatchControl]
-  priv table : @sound.ControlTableBuilder
+struct BodyBuilder {
+  builder : @moondsp.PatchBuilder[@moondsp.PatchControl]
+  table : @sound.ControlTableBuilder
 }
 
 ///|
@@ -538,10 +538,10 @@ pub impl Show for SoundsError with fn output(self, logger) {
 /// A parsed, total sound bank for a player: a catalog, a validated `VoicePatch`
 /// for each of its instruments in slot order, and one for the sampler. The
 /// browser host and offline renderer share one.
-pub struct Sounds {
-  priv catalog : @sound.Catalog
-  priv voices : ReadOnlyArray[VoicePatch]
-  priv sampler : VoicePatch
+struct Sounds {
+  catalog : @sound.Catalog
+  voices : ReadOnlyArray[VoicePatch]
+  sampler : VoicePatch
 }
 
 ///|

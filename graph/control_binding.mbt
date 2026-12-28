@@ -29,9 +29,9 @@ fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
 /// The gate of a live envelope, resolved once against an analyzed template.
 #valtype
 #derive(Debug, Eq)
-pub struct GateTarget {
-  priv live : Int32
-  priv node : Int32
+struct GateTarget {
+  live : Int32
+  node : Int32
 }
 
 ///|
@@ -145,14 +145,14 @@ priv struct BindingRef {
 /// graph target is a live node's settable param of that template. Only
 /// `BoundTemplate::of` makes one.
 #derive(Debug, Eq)
-pub struct BindingMap[K] {
+struct BindingMap[K] {
   /// Each binding, in binding order, as a reference into `slots`.
-  priv order : ReadOnlyArray[BindingRef]
+  order : ReadOnlyArray[BindingRef]
   /// Each bound key once, in the order of its first binding, with its
   /// targets in binding order: key `i` is slot `i`.
-  priv slots : SlotTable[K]
+  slots : SlotTable[K]
   /// The default each slot's first target captured, in score units.
-  priv defaults : ReadOnlyArray[Double?]
+  defaults : ReadOnlyArray[Double?]
 }
 
 ///|
@@ -186,8 +186,8 @@ pub fn[K] BindingMap::length(self : BindingMap[K]) -> Int32 {
 #derive(Debug, Eq)
 #valtype
 #warnings("-unused_type_variable")
-pub struct ParamHandle[K] {
-  priv index : Int32
+struct ParamHandle[K] {
+  index : Int32
 }
 
 ///|
@@ -197,8 +197,8 @@ pub struct ParamHandle[K] {
 #derive(Debug, Eq)
 #valtype
 #warnings("-unused_type_variable")
-pub struct GateHandle[K] {
-  priv index : Int32
+struct GateHandle[K] {
+  index : Int32
 }
 
 ///|

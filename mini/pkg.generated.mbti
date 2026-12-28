@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/mini"
 
 import {
@@ -160,18 +160,14 @@ pub struct CapturedOnset {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct DelayConfig {
-  // private fields
-}
+type DelayConfig
 pub fn DelayConfig::damping(Self) -> Double
 pub fn DelayConfig::default() -> Self
 pub fn DelayConfig::feedback(Self) -> Double
 pub fn DelayConfig::left_beats(Self) -> Double
 pub fn DelayConfig::right_beats(Self) -> Double
 
-pub struct Draft {
-  // private fields
-}
+type Draft
 pub fn Draft::Draft(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
 pub fn Draft::catalog(Self) -> @sound.Catalog
 pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[Playable, DraftDiagnostic]
@@ -186,36 +182,26 @@ pub fn Draft::warnings(Self) -> Array[SourceWarning]
 pub fn Draft::wire_lookup(Self) -> WireLookup
 
 #derive(Eq, @debug.Debug)
-pub struct DraftDiagnostic {
-  // private fields
-}
+type DraftDiagnostic
 pub fn DraftDiagnostic::problem(Self) -> SourceProblem
 pub fn DraftDiagnostic::version(Self) -> DraftVersion
 
-pub struct DraftState {
-  // private fields
-}
+type DraftState
 pub fn DraftState::diagnostic(Self) -> DraftDiagnostic?
 pub fn DraftState::text(Self) -> String
 pub fn DraftState::version(Self) -> DraftVersion
 pub fn DraftState::warnings(Self) -> Array[SourceWarning]
 
 #derive(Eq, @debug.Debug)
-pub struct DraftVersion {
-  // private fields
-}
+type DraftVersion
 pub fn DraftVersion::to_json(Self) -> @json.Json
 pub impl @json.ToJson for DraftVersion
 
-pub struct EditTransaction {
-  // private fields
-}
+type EditTransaction
 pub fn EditTransaction::EditTransaction(base~ : DraftVersion, edits~ : Array[TextEdit]) -> Self
 
 #derive(Eq, @debug.Debug)
-pub struct MasterConfig {
-  // private fields
-}
+type MasterConfig
 pub fn MasterConfig::compression(Self) -> Double
 pub fn MasterConfig::default() -> Self
 pub fn MasterConfig::drive(Self) -> Double
@@ -275,9 +261,7 @@ pub fn PlaybackBudget::advice(Self) -> String
 pub fn PlaybackBudget::label(Self) -> String
 pub impl Show for PlaybackBudget
 
-pub struct PlaybackInput {
-  // private fields
-}
+type PlaybackInput
 pub fn PlaybackInput::compile_program(Self) -> @score.ScoreProgram raise SourceProblem
 pub fn PlaybackInput::decode_wire(String, catalog? : @sound.Catalog) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
@@ -295,18 +279,14 @@ pub enum Position {
 }
 pub impl @json.ToJson for Position
 
-pub struct PreparedScore {
-  // private fields
-}
+type PreparedScore
 pub fn PreparedScore::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, ScoreInfo, Array[Spending]) raise SourceProblem
 pub fn PreparedScore::from_input(PlaybackInput) -> Self raise SourceProblem
 pub fn PreparedScore::from_pattern(@score.Pattern, catalog? : @sound.Catalog) -> Self raise SourceProblem
 pub fn PreparedScore::from_song(@song.Song[@score.Pattern], repeat? : Bool, catalog? : @sound.Catalog) -> Self raise SourceProblem
 pub fn PreparedScore::info(Self) -> ScoreInfo
 
-pub struct ScoreInfo {
-  // private fields
-}
+type ScoreInfo
 pub fn ScoreInfo::bpm(Self) -> Double
 pub fn ScoreInfo::definitions(Self) -> Array[(Int64, String)]
 pub fn ScoreInfo::delay(Self) -> DelayConfig
@@ -319,9 +299,7 @@ pub fn ScoreInfo::repeat(Self) -> @pattern.Repeat?
 pub fn ScoreInfo::samples(Self) -> ArrayView[@sound.Sample]
 pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
 
-pub struct ScoreLayer {
-  // private fields
-}
+type ScoreLayer
 pub fn ScoreLayer::at(Self) -> Int32?
 pub fn ScoreLayer::encloses(Self, outermost~ : Int64, depth~ : Int32, (Int32) -> Int64) -> Bool
 pub fn ScoreLayer::name(Self) -> String
@@ -332,18 +310,14 @@ pub enum ScoreLayout {
   Song(@time.Rational, repeat~ : Bool)
 }
 
-pub struct SignalCurve {
-  // private fields
-}
+type SignalCurve
 pub fn SignalCurve::first(Self) -> @value.ControlValue
 pub fn SignalCurve::highs(Self) -> ArrayView[@value.ControlValue]
 pub fn SignalCurve::last(Self) -> @value.ControlValue
 pub fn SignalCurve::lows(Self) -> ArrayView[@value.ControlValue]
 pub fn SignalCurve::spans(Self) -> ArrayView[@time.Span]
 
-pub struct SignalGraph {
-  // private fields
-}
+type SignalGraph
 pub fn SignalGraph::curves(Self) -> ArrayView[SignalCurve]
 pub fn SignalGraph::is_song(Self) -> Bool
 pub fn SignalGraph::range(Self) -> SourceRange
@@ -375,16 +349,12 @@ pub(all) enum SourceLimit {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct SourceRange {
-  // private fields
-}
+type SourceRange
 pub fn SourceRange::end(Self) -> Int32
 pub fn SourceRange::start(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
-pub struct SourceWarning {
-  // private fields
-}
+type SourceWarning
 pub fn SourceWarning::at(Self) -> Int32
 pub fn SourceWarning::message(Self) -> String
 pub fn SourceWarning::to_string(Self) -> String
@@ -404,9 +374,7 @@ pub struct Term {
 }
 pub impl @json.ToJson for Term
 
-pub struct TextEdit {
-  // private fields
-}
+type TextEdit
 pub fn TextEdit::TextEdit(from~ : Int32, to~ : Int32, inserted~ : String) -> Self
 
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -425,9 +393,7 @@ pub struct Vocabulary {
 }
 pub impl @json.ToJson for Vocabulary
 
-pub struct WireLookup {
-  // private fields
-}
+type WireLookup
 pub fn WireLookup::locate_frame(Self, Int64, Int64) -> SourceRange?
 pub fn WireLookup::locate_origin(Self, Int64, Int64, Array[Int64]) -> OriginLocation
 pub fn WireLookup::locate_signal(Self, Int64, Int64) -> SourceRange?

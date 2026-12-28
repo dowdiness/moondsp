@@ -1,8 +1,8 @@
 ///|
 /// Write each stereo frame once. Only a completed buffer can be read.
-pub struct Recorder {
-  priv pcm : FixedArray[Float]
-  priv mut written : Int32
+struct Recorder {
+  pcm : FixedArray[Float]
+  mut written : Int32
 }
 
 ///|

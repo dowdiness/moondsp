@@ -138,10 +138,10 @@ pub fn ControlSpec::admits(self : ControlSpec, value : Double) -> Bool {
 /// Single-source-of-truth builder for one instrument's control table.
 /// Assigns instrument-local `LocalParam::Onset(id)` / `LocalParam::Follow(id)`
 /// keys and validates names, duplicates, ranges, and defaults fail-fast.
-pub struct ControlTableBuilder {
-  priv mut next_onset : Int32
-  priv mut next_follow : Int32
-  priv specs : Array[ControlSpec]
+struct ControlTableBuilder {
+  mut next_onset : Int32
+  mut next_follow : Int32
+  specs : Array[ControlSpec]
 }
 
 ///|

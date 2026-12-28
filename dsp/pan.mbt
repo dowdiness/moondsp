@@ -11,8 +11,8 @@ pub struct StereoGains {
 /// A stereo pan position: from -1.0, hard left, through 0.0, centre, to 1.0,
 /// hard right.
 #valtype
-pub struct PanPosition {
-  priv position : Double
+struct PanPosition {
+  position : Double
 }
 
 ///|

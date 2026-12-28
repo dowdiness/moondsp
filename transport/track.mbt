@@ -80,9 +80,9 @@ pub fn[T] Track::set_timing(self : Track[T], timing : Timing) -> Unit {
 
 ///|
 /// A pattern bound to one track. Keep the cue to play it more than once.
-pub struct Cue[T] {
-  priv playhead : Playhead[T]
-  priv clip : Clip[T]
+struct Cue[T] {
+  playhead : Playhead[T]
+  clip : Clip[T]
 }
 
 ///|

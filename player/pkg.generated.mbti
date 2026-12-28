@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/player"
 
 import {
@@ -109,9 +109,7 @@ pub suberror VoicePatchError {
 pub impl Show for VoicePatchError
 
 // Types and methods
-pub struct BodyBuilder {
-  // private fields
-}
+type BodyBuilder
 pub fn BodyBuilder::live(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
 
 pub struct Cue {
@@ -147,25 +145,19 @@ pub fn Filter::Filter(cutoff_hz~ : Double, q? : Double) -> Self
 pub fn Filter::open_highpass() -> Self
 pub fn Filter::open_lowpass() -> Self
 
-pub struct InstrumentBuilder {
-  // private fields
-}
+type InstrumentBuilder
 pub fn InstrumentBuilder::follow(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
 pub fn InstrumentBuilder::gate(Self) -> @graph.GateSignal[@control.PatchControl]
 pub fn InstrumentBuilder::onset(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
 pub fn InstrumentBuilder::pitch(Self, default? : Double) -> @graph.Signal[@control.PatchControl]
 
-pub struct InstrumentControl {
-  // private fields
-}
+type InstrumentControl
 pub fn InstrumentControl::bind(Self, scale? : Double, unit? : @graph.ControlUnit) -> @graph.BoundParam
 pub fn InstrumentControl::key(Self) -> @control.PatchControl
 pub fn InstrumentControl::range(Self, low~ : Double, high~ : Double) -> @graph.Signal[@control.PatchControl]
 pub fn InstrumentControl::signal(Self, scale? : Double, offset? : Double, unit? : @graph.ControlUnit) -> @graph.Signal[@control.PatchControl]
 
-pub struct InstrumentControlBatch {
-  // private fields
-}
+type InstrumentControlBatch
 pub fn InstrumentControlBatch::InstrumentControlBatch(capacity~ : Int32) -> Self
 pub fn InstrumentControlBatch::capacity(Self) -> Int32
 pub fn InstrumentControlBatch::clear(Self) -> Unit
@@ -174,9 +166,7 @@ pub fn InstrumentControlBatch::length(Self) -> Int32
 #alias("_[_]=_")
 pub fn InstrumentControlBatch::set(Self, InstrumentControlHandle, Double) -> Unit
 
-pub struct InstrumentControlHandle {
-  // private fields
-}
+type InstrumentControlHandle
 pub fn InstrumentControlHandle::name(Self) -> String
 pub fn InstrumentControlHandle::spec(Self) -> @sound.ControlSpec
 
@@ -199,9 +189,7 @@ pub enum PlayState {
   Fault
 }
 
-pub struct Player {
-  // private fields
-}
+type Player
 pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader, load_sample? : (@sound.Sample) -> Unit raise) -> Self raise SetupError
 pub fn Player::apply_controls(Self, InstrumentControlBatch) -> @graph.ControlStatus
 pub fn Player::block_size(Self) -> Int32
@@ -255,9 +243,7 @@ pub fn Score::kind(Self) -> ScoreKind
 pub fn Score::master(Self) -> @mini.MasterConfig
 pub fn Score::tempo(Self) -> @transport.Tempo
 
-pub struct ScoreChannel {
-  // private fields
-}
+type ScoreChannel
 pub fn ScoreChannel::ScoreChannel(@port.Key, Player, (Int32) -> Int32) -> Self
 pub fn ScoreChannel::base(Self) -> Int32
 pub fn ScoreChannel::decide(Self, slot~ : Int32, mode~ : SwitchMode) -> @port.Publication
@@ -273,9 +259,7 @@ pub enum ScoreKind {
   Song
 }
 
-pub struct Sounds {
-  // private fields
-}
+type Sounds
 pub fn Sounds::Sounds(instrument~ : (@sound.Sound) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
 pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String, root? : @pitch.RootPitch, is_of_text? : Bool) -> Self raise SoundsError
 pub fn Sounds::add_part(Self, String, input~ : String) -> Self
@@ -289,9 +273,7 @@ pub(all) enum SwitchMode {
   Restart
 }
 
-pub struct VoicePatch {
-  // private fields
-}
+type VoicePatch
 pub fn VoicePatch::VoicePatch(@graph.Patch[@control.PatchControl], voices~ : Int32) -> Self raise VoicePatchError
 pub fn VoicePatch::body(Self) -> @graph.Patch[@control.PatchControl]?
 pub fn VoicePatch::build(voices~ : Int32, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise VoicePatchError

@@ -21,7 +21,7 @@ fn accepted(number : Int32) -> Bool? {
         None
       }
   } noraise {
-    note => if note.number() == number { Some(true) } else { None }
+    note => if note.number == number { Some(true) } else { None }
   }
 }
 
