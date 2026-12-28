@@ -183,7 +183,7 @@ test "wire preserves rotated source epochs independently of document versions" {
     )
     assert_eq(decoded.encode_wire(), input.encode_wire())
     assert_eq(actual, expected)
-    assert_true(actual.atom().epoch() != old_origin.atom().epoch())
+    assert_true(actual.atom().epoch != old_origin.atom().epoch)
     assert_true(actual.locate_in(draft) is Located(_, _))
     assert_true(old_origin.locate_in(draft) is Unavailable(SourceReset))
   }

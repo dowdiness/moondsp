@@ -481,7 +481,7 @@ fn SourceMap::advance(
 ///|
 fn SourceMap::frame_range(self : SourceMap, serial : Int64) -> SourceRange? {
   for literal in self.literals {
-    if literal.id.serial() == serial {
+    if literal.id.serial == serial {
       return Some(SourceRange(literal.span))
     }
   }
@@ -985,7 +985,7 @@ fn Draft::locate_origin_serials(
   }
   let mut atom_span : MiniSpan? = None
   for atom in self.sources.atoms {
-    if atom.id.serial() == atom_serial {
+    if atom.id.serial == atom_serial {
       atom_span = Some(atom.span)
       break
     }
@@ -1022,8 +1022,8 @@ pub fn Draft::locate_origin(
 ) -> OriginLocation {
   guard event.atom is Some(atom) else { return Unavailable(Untracked) }
   self.locate_origin_serials(
-    atom.epoch().serial(),
-    atom.serial(),
+    atom.epoch.serial(),
+    atom.serial,
     event.references.length(),
     index => {
       event.references[index].binding.map(b => {
@@ -1090,7 +1090,7 @@ pub fn WireLookup::locate_signal(
     return None
   }
   for atom in draft.sources.atoms {
-    if atom.kind == "signal" && atom.id.serial() == serial {
+    if atom.kind == "signal" && atom.id.serial == serial {
       return Some(SourceRange(atom.span))
     }
   }

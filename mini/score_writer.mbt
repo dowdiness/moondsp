@@ -403,10 +403,10 @@ fn ScoreWriter::emit(
     Control(_, _, Provider(provider)) =>
       word(@build.encode_control_work(0, has_ramp=provider.has_ramp))
     Note(_, atom, _) | Chord(_, _, atom, _) =>
-      self.pair(atom.map(id => id.serial()).unwrap_or(0L), at)
-    Signal(_, _, Some(atom)) => self.pair(atom.serial(), at)
+      self.pair(atom.map(id => id.serial).unwrap_or(0L), at)
+    Signal(_, _, Some(atom)) => self.pair(atom.serial, at)
     Frame(child, frame) => {
-      self.pair(frame.serial(), at)
+      self.pair(frame.serial, at)
       // Source positions wrap on the entire literal, before member selection.
       // With no representable period there is no wrap.
       if child.summary.whole is Some(period) {

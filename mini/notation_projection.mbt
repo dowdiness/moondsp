@@ -231,7 +231,7 @@ fn query_projected_events(
     if start >= 0.0 && start < span_end {
       match event.atom {
         Some(atom) => {
-          let node = atom.serial().to_int() - 1
+          let node = atom.serial.to_int() - 1
           let pitch : Json = if rests_only {
             Json::null()
           } else {

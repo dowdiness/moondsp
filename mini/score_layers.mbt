@@ -334,7 +334,7 @@ fn SourceMap::serials_in(self : SourceMap, span : MiniSpan) -> Set[Int64] {
   }
   Set(
     [
-      ..self.atoms.iter().filter(a => within(a.span)).map(a => a.id.serial()),
+      ..self.atoms.iter().filter(a => within(a.span)).map(a => a.id.serial),
       ..self.references.iter().filter(r => within(r.span)).map(r => r.id.serial),
     ],
   )

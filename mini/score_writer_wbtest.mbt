@@ -38,13 +38,13 @@ test "link capacity counts a shared literal once and each ordered reference sepa
           words[stack] == 12 &&
           words[stack + 1] == k &&
           read_serial(words, 0) == input.sources.epoch.serial() &&
-          read_serial(words, frame + 5) == input.sources.literals[1].id.serial() else {
+          read_serial(words, frame + 5) == input.sources.literals[1].id.serial else {
           return false
         }
         for i in 0..<n {
           guard read_serial(words, 7 + i * 9).reinterpret_as_double() == 60.0 &&
             read_serial(words, 9 + i * 9) ==
-            input.sources.atoms[i + 1].id.serial() else {
+            input.sources.atoms[i + 1].id.serial else {
             return false
           }
         }
@@ -102,7 +102,7 @@ test "shorter rewrite preserves only authored signals and one origin per chord" 
     if i == 2 {
       assert_eq(
         read_serial(words, signal + 13),
-        short.sources.atoms[1].id.serial(),
+        short.sources.atoms[1].id.serial,
       )
     }
   }
