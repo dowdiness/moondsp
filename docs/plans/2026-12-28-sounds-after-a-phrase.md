@@ -330,7 +330,7 @@ For a block of 128 samples at 48 kHz, native release on this machine, both ears:
 | a text without places | | no change that can be measured, and the same samples |
 
 The trials that ran loops sample by sample took 24 µs and more, those with runs 6.5 to 7 µs.
-The numbers are measured again in this repository and kept in `docs/performance/`.
+[Measured](../performance/2026-12-28-the-past-of-a-sound.md) in this repository: 7.4 to 8.4 µs on native, and too little to measure while asleep.
 
 ## Tests
 

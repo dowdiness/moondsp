@@ -4,7 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
-| [The past of a sound](2026-12-28-the-past-of-a-sound.md) | Cost of an echo inside a sound, and why loops run in pieces (#651). |
+| [The past of a sound](2026-12-28-the-past-of-a-sound.md) | Cost of an echo inside a sound and after a phrase, and why loops run in pieces (#651). |
 | [Sounds written as Mini is](2026-12-27-sounds-written-as-mini.md) | Block time, start-up time and Wasm size after the new sound notation (#651). |
 | [Built-in instruments written in the notation](2026-12-26-built-in-instruments.md) | Start-up time, block time and Wasm size with 28 built-in instruments instead of 10 (#651). |
 | [Instruments written in a score](2026-12-25-written-instruments.md) | Cost of a written voice beside a built-in one, of an unused instrument, and of reading them (#651). |
