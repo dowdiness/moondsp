@@ -162,8 +162,8 @@ test "mono source through stereo-capable feedback stays Mono, skips tap right-la
       assert_true(full.rendered_channels() is Mono)
       let out = full.output()
       for i in 0..<4 {
-        assert_eq(out.left()[i], full.left().get(i))
-        assert_eq(out.right()[i], full.left().get(i))
+        assert_eq(out.left[i], full.left().get(i))
+        assert_eq(out.right[i], full.left().get(i))
       }
       let tap = full.lane_of[full.nodes.length()]
       assert_true(full.tap_history[0] is Shared)
@@ -312,12 +312,12 @@ test "pan-law gain parity with and without feedback across pan automation and bl
       assert_eq(g_fb.left, g_no.left)
       assert_eq(g_fb.right, g_no.right)
       assert_eq(
-        with_fb.output().left()[0] * g_fb.left,
-        without_fb.output().left()[0] * g_no.left,
+        with_fb.output().left[0] * g_fb.left,
+        without_fb.output().left[0] * g_no.left,
       )
       assert_eq(
-        with_fb.output().right()[0] * g_fb.right,
-        without_fb.output().right()[0] * g_no.right,
+        with_fb.output().right[0] * g_fb.right,
+        without_fb.output().right[0] * g_no.right,
       )
 
       with_fb.nodes[with_fb.compiled_of[0]].assign(

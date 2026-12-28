@@ -68,13 +68,13 @@ pub fn StepHits::StepHits(
   tempo : @transport.Tempo,
   context~ : @dsp.DspContext,
 ) -> StepHits raise {
-  let sample_rate = context.sample_rate()
+  let sample_rate = context.sample_rate
   let zero = @dsp.StageTime::seconds(0.0, sample_rate)
   let silent = @dsp.SustainLevel(0.0)
   let sequencer = @transport.Sequencer(
     steps,
     tempo,
-    sample_rate=@transport.SampleRate(sample_rate.hz()),
+    sample_rate=@transport.SampleRate(sample_rate.hz),
   )
   {
     main: sequencer.track.main,
@@ -86,8 +86,8 @@ pub fn StepHits::StepHits(
       zero,
       silent,
     },
-    frames: @transport.BlockFrames(context.block_size()),
-    length: context.block_size(),
+    frames: @transport.BlockFrames(context.block_size),
+    length: context.block_size,
   }
 }
 

@@ -45,7 +45,7 @@ fn MiniSources::MiniSources(
     Arrangement(song, _) => {
       for i, part in song.occurrences() {
         // Each Mini section has one root, including all its stacked layers.
-        let id = part.section().layers()[0].content()
+        let id = part.section.layers()[0].content
         let section = Some(outline[i].section)
         if !roots.contains(section) {
           roots[section] = graph.nodes[id.0]

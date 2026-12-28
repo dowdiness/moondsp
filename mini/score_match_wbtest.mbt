@@ -169,13 +169,9 @@ test "following a declared control costs the same for the last of many instrumen
   for i in 0..<count {
     query_window(rows, score, 0, i, @time.Rational::from_int(0), one_cycle)
     let sound = catalog.sound_at(@read.sound(rows, 0))
-    let key = catalog
-      .instrument(sound)
-      .unwrap()
-      .control("level")
-      .unwrap()
-      .key()
-      .in_bank(sound.code())
+    let key = catalog.instrument(sound).unwrap().control("level").unwrap().key.in_bank(
+      sound.code(),
+    )
     @read.bind_follower(
       follower,
       rows,

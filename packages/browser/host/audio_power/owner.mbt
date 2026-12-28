@@ -172,7 +172,7 @@ async fn Generation::setup(
   self.state = SettingUp(engine)
   group.spawn_bg(no_wait=true, () => {
     match engine.lifetime.wait() {
-      @host.EngineExit::Failed(error) => self.retire(Some(error.native()))
+      @host.EngineExit::Failed(error) => self.retire(Some(error.native))
       @host.EngineExit::Closed => self.retire(None)
     }
   })
@@ -292,7 +292,7 @@ async fn Generation::cleanup(
       }
       ClosingEngine(engine) => {
         match engine.lifetime.close() {
-          Err(error) => retirement.record(error.native())
+          Err(error) => retirement.record(error.native)
           Ok(_) => ()
         }
         retirement.stage = ClosingContext(engine.context)

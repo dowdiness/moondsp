@@ -21,7 +21,7 @@ test "an opening phrase, an answer, then the opening again" {
   assert_eq(song.bpm(), Some(90.0))
   assert_eq(song.duration(), @time.Rational::from_int(5))
   let last = song.occurrences()[2]
-  let reprise = song.solo(last.id()).unwrap()
+  let reprise = song.solo(last.id).unwrap()
   assert_eq(reprise.duration(), song.duration())
   assert_eq(reprise.bpm(), song.bpm())
   assert_eq(reprise.occurrences()[0].start(), @time.Rational::from_int(3))
@@ -31,7 +31,7 @@ test "an opening phrase, an answer, then the opening again" {
 Pass `song` to [`@render.audio`](../render/README.mbt.md) for a recording.
 Omit `bpm` to leave the tempo to the performer. Mapping the section
 content with `song.map` or playing `song.repeat()` keeps the written tempo.
-To hear the last verse in place, `song.solo(last.id())` silences the
+To hear the last verse in place, `song.solo(last.id)` silences the
 other parts. It keeps the tempo, placement and full song duration,
 including any silence after the chosen part. It returns `None` for an
 unknown occurrence id.

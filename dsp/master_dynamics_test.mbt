@@ -72,14 +72,14 @@ test "MasterDynamics transparent default leaves stereo buffer bit-identical" {
   let stereo_buffer = @dsp.StereoBuffer::filled(8)
   for sample_index in 0..<8 {
     let signal = Float::from_double((sample_index - 3).to_double() * 0.4)
-    stereo_buffer.left().set(sample_index, signal)
-    stereo_buffer.right().set(sample_index, -signal * 0.75)
+    stereo_buffer.left.set(sample_index, signal)
+    stereo_buffer.right.set(sample_index, -signal * 0.75)
   }
   dynamics.process_in_place(stereo_buffer.mut_view())
   for sample_index in 0..<8 {
     let signal = Float::from_double((sample_index - 3).to_double() * 0.4)
-    assert_eq(stereo_buffer.left().get(sample_index), signal)
-    assert_eq(stereo_buffer.right().get(sample_index), -signal * 0.75)
+    assert_eq(stereo_buffer.left.get(sample_index), signal)
+    assert_eq(stereo_buffer.right.get(sample_index), -signal * 0.75)
   }
 }
 
@@ -90,19 +90,19 @@ test "MasterDynamics soft clipper preserves unity gain below knee and bounds pea
   let dynamics = @dsp.MasterDynamics(sample_rate, config~)
   let stereo_buffer = @dsp.StereoBuffer::filled(4)
   // Quiet signal below knee (1 - 0.5*0.65 = 0.675) stays bit-identical unity gain
-  stereo_buffer.left().set(0, 0.25)
-  stereo_buffer.right().set(0, -0.25)
+  stereo_buffer.left.set(0, 0.25)
+  stereo_buffer.right.set(0, -0.25)
   // Hot peak above knee is smoothly clipped strictly under 1.0
-  stereo_buffer.left().set(1, 2.5)
-  stereo_buffer.right().set(1, -2.5)
+  stereo_buffer.left.set(1, 2.5)
+  stereo_buffer.right.set(1, -2.5)
   dynamics.process_in_place(stereo_buffer.mut_view())
-  assert_eq(stereo_buffer.left().get(0), (0.25 : Float))
-  assert_eq(stereo_buffer.right().get(0), (-0.25 : Float))
+  assert_eq(stereo_buffer.left.get(0), (0.25 : Float))
+  assert_eq(stereo_buffer.right.get(0), (-0.25 : Float))
   assert_true(
-    (stereo_buffer.left().get(1) + stereo_buffer.right().get(1)).abs() < 1.0e-6,
+    (stereo_buffer.left.get(1) + stereo_buffer.right.get(1)).abs() < 1.0e-6,
   )
   assert_true(
-    stereo_buffer.left().get(1) > 0.9 && stereo_buffer.left().get(1) < 1.0,
+    stereo_buffer.left.get(1) > 0.9 && stereo_buffer.left.get(1) < 1.0,
   )
 }
 
@@ -119,12 +119,12 @@ test "MasterDynamics stereo-linked compressor reduces gain identically on L and 
   let stereo_buffer = @dsp.StereoBuffer::filled(256)
   // Left is hot (0.8), Right is half of Left (0.4): stereo link preserves 2:1 ratio
   for sample_index in 0..<256 {
-    stereo_buffer.left().set(sample_index, 0.8)
-    stereo_buffer.right().set(sample_index, 0.4)
+    stereo_buffer.left.set(sample_index, 0.8)
+    stereo_buffer.right.set(sample_index, 0.4)
   }
   dynamics.process_in_place(stereo_buffer.mut_view())
-  let final_left = stereo_buffer.left().get(255)
-  let final_right = stereo_buffer.right().get(255)
+  let final_left = stereo_buffer.left.get(255)
+  let final_right = stereo_buffer.right.get(255)
   assert_true(final_left < 0.6)
   assert_true((final_left / final_right - 2.0).abs() < 1.0e-4)
 }
@@ -142,16 +142,15 @@ test "MasterDynamics sanitizes non-finite input without poisoning envelope state
   let stereo_buffer = @dsp.StereoBuffer::filled(4)
   let nan = Float::from_double(0.0 / 0.0)
   let inf = Float::from_double(1.0 / 0.0)
-  stereo_buffer.left().set(0, nan)
-  stereo_buffer.right().set(0, inf)
-  stereo_buffer.left().set(1, 0.25)
-  stereo_buffer.right().set(1, 0.25)
+  stereo_buffer.left.set(0, nan)
+  stereo_buffer.right.set(0, inf)
+  stereo_buffer.left.set(1, 0.25)
+  stereo_buffer.right.set(1, 0.25)
   dynamics.process_in_place(stereo_buffer.mut_view())
-  assert_eq(stereo_buffer.left().get(0), (0.0 : Float))
-  assert_eq(stereo_buffer.right().get(0), (0.0 : Float))
+  assert_eq(stereo_buffer.left.get(0), (0.0 : Float))
+  assert_eq(stereo_buffer.right.get(0), (0.0 : Float))
   assert_true(
-    !stereo_buffer.left().get(1).is_nan() &&
-    !stereo_buffer.left().get(1).is_inf(),
+    !stereo_buffer.left.get(1).is_nan() && !stereo_buffer.left.get(1).is_inf(),
   )
-  assert_true(stereo_buffer.left().get(1) > 0.0)
+  assert_true(stereo_buffer.left.get(1) > 0.0)
 }

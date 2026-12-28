@@ -20,10 +20,11 @@ pub(all) suberror InvalidRootPitch {
 
 // Types and methods
 #derive(Compare, Eq, Hash, @debug.Debug)
-type Interval
+pub struct Interval {
+  semitones : Int32
+}
 pub fn Interval::Interval(Int32) -> Self
 pub fn Interval::abs(Self) -> Self
-pub fn Interval::semitones(Self) -> Int32
 pub impl Add for Interval
 pub impl Neg for Interval
 pub impl Sub for Interval
@@ -39,11 +40,12 @@ pub fn MidiNote::parse(StringView, default_octave? : Int32) -> Self?
 pub fn MidiNote::transpose(Self, Interval) -> Self raise InvalidMidiNote
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-type RootPitch
+pub struct RootPitch {
+  midi : Double
+}
 pub fn RootPitch::RootPitch(Double) -> Self raise InvalidRootPitch
 pub fn RootPitch::assume_valid(Double) -> Self
 pub fn RootPitch::is_valid(Double) -> Bool
-pub fn RootPitch::midi(Self) -> Double
 
 // Type aliases
 

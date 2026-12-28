@@ -72,7 +72,7 @@ fn rig_block(
   left : () -> ArrayView[Float],
   right : () -> ArrayView[Float],
 ) -> () -> Array[Double] {
-  let size = ctx.block_size()
+  let size = ctx.block_size
   let width = match channels {
     Mono => 1
     Stereo => 2
@@ -95,8 +95,8 @@ fn dsp_rig(dsp : @graph.PatchRuntime[Ctl], ctx : DspContext) -> GraphRig {
       ctx,
       dsp.channels(),
       () => dsp.process(),
-      () => dsp.output().left(),
-      () => dsp.output().right(),
+      () => dsp.output().left,
+      () => dsp.output().right,
     ),
     set: (key, value) => {
       match key {

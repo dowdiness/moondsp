@@ -89,10 +89,10 @@ fn process_blocks(pool : @voice.VoicePool[TailKey], blocks : Int32) -> Double {
   let output = @dsp.StereoBuffer::filled(128)
   let mut last_peak = 0.0
   for _ in 0..<blocks {
-    output.left().fill(0.0)
-    output.right().fill(0.0)
+    output.left.fill(0.0)
+    output.right.fill(0.0)
     pool.process(output=output.mut_view())
-    last_peak = peak_mono(output.left())
+    last_peak = peak_mono(output.left)
   }
   last_peak
 }

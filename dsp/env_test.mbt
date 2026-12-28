@@ -606,10 +606,10 @@ test "prop: a stage time is accepted exactly when finite, at least 0 and at most
       let rate = @dsp.SampleRate(any_double(input.1).abs()) catch {
         _ => return true
       }
-      let seconds = stage_seconds(input.0, rate.hz())
+      let seconds = stage_seconds(input.0, rate.hz)
       // ⌈seconds · rate⌉ in [0, 2³¹ − 1]: a product above 2³¹ − 1 cannot
       // round up to it, and one at or below cannot round past it.
-      let product = seconds * rate.hz()
+      let product = seconds * rate.hz
       let fits = seconds >= 0.0 && product <= 2147483647.0
       let accepted = @dsp.StageTime::is_valid(seconds, rate)
       match (Ok(@dsp.StageTime::seconds(seconds, rate)) catch { e => Err(e) }) {

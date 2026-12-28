@@ -137,7 +137,7 @@ pub fn[A] Pat::period(self : Pat[A]) -> Period? {
 /// `every(n, ...)` for `n > 1`, `degrade_by` with `0 < p < 1`, or an opaque
 /// `Pat::from_query`).
 pub fn[A] Pat::repeats_every_cycle(self : Pat[A]) -> Bool {
-  self.repeat.from_start() is Some(p) && p.cycles().numerator == 1L
+  self.repeat.from_start() is Some(p) && p.cycles.numerator == 1L
 }
 
 ///|

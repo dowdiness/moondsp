@@ -266,7 +266,7 @@ fn ControlArgument::read_declared(
     if control.refusing(value) is Some((sound, spec)) {
       raise Mistake(
         at,
-        "control '\{control.name}' on instrument '\{sound.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
+        "control '\{control.name}' on instrument '\{sound.name()}' expects a value between \{spec.min} and \{spec.max}, got \{value}",
       )
     }
   }
@@ -385,7 +385,7 @@ fn Parser::validate_transpose(
       Silence => ()
       Sounds(syntax) =>
         syntax.each_word((sound, _) => {
-          let shifted = sound.root.midi() + delta.to_double()
+          let shifted = sound.root.midi + delta.to_double()
           guard @pitch.RootPitch::is_valid(shifted) else {
             raise Mistake(
               method_at,
@@ -520,7 +520,7 @@ fn Parser::resolve_transform(
         span,
         Apply(
           slowed,
-          Control(Common(LoopCycles), Number(cycles.factor().to_double())),
+          Control(Common(LoopCycles), Number(cycles.factor.to_double())),
         ),
       )
     }
@@ -752,8 +752,8 @@ fn PlayBody::each_root(
     Pattern(root) => visit(root)
     Arrangement(song, _) =>
       for occurrence in song.occurrences() {
-        for layer in occurrence.section().layers() {
-          visit(layer.content())
+        for layer in occurrence.section.layers() {
+          visit(layer.content)
         }
       }
   }

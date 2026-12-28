@@ -85,7 +85,7 @@ fn check_material_clocks(text : String) -> Unit raise {
         assert_true(t > @time.Rational::from_int(0), msg=text)
       }
       if actual.length() == 1 {
-        assert_eq(actual[0], expr.entry_period().map(p => p.cycles()), msg=text)
+        assert_eq(actual[0], expr.entry_period().map(p => p.cycles), msg=text)
       }
     }
     Arrangement(song, _) => {

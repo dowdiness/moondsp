@@ -41,7 +41,7 @@ pub fn lower_steps(
   for hit in pattern.onsets {
     let onset = hit.at
     let note = hit.note
-    guard note.pitch == note.sound.root.midi() else {
+    guard note.pitch == note.sound.root.midi else {
       raise UnsupportedPitch(note, onset)
     }
     if hit.bound_controls is [key, ..] {

@@ -23,7 +23,7 @@ fn Mixer::Mixer(
     scratch_reverb_send: ctx.make_stereo_buffer(),
     scratch_delay_send: ctx.make_stereo_buffer(),
     scratch_duck: ctx.make_buffer(),
-    duck_envelope: @moondsp.DuckEnvelope::default(ctx.sample_rate()),
+    duck_envelope: @moondsp.DuckEnvelope::default(ctx.sample_rate),
     last_sanitized_count: 0,
     offset: 0,
   }
@@ -57,10 +57,10 @@ fn accumulate_stereo_slice(
   src : @moondsp.StereoBuffer,
   count : Int32,
 ) -> Unit {
-  let dl = dest.left()
-  let dr = dest.right()
-  let sl = src.left()
-  let sr = src.right()
+  let dl = dest.left
+  let dr = dest.right
+  let sl = src.left
+  let sr = src.right
   for i in 0..<count {
     dl[offset + i] += sl.get(i)
     dr[offset + i] += sr.get(i)
@@ -70,8 +70,8 @@ fn accumulate_stereo_slice(
 ///|
 fn sanitize_stereo(buf : @moondsp.MutStereoView, count : Int32) -> Int32 {
   let clamped = count.max(0).min(buf.length())
-  @moondsp.sanitize_buffer(buf.left().mut_view(end=clamped)) +
-  @moondsp.sanitize_buffer(buf.right().mut_view(end=clamped))
+  @moondsp.sanitize_buffer(buf.left.mut_view(end=clamped)) +
+  @moondsp.sanitize_buffer(buf.right.mut_view(end=clamped))
 }
 
 ///|

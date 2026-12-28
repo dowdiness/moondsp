@@ -18,9 +18,9 @@ test "a sample can include the release without the next kick" {
   assert_eq(cut.frames(), 96000)
   assert_eq(ring.frames(), 108000)
   assert_eq(next.frames(), ring.frames())
-  assert_true(ring.samples().all(v => v == 0))
-  assert_true(next.samples()[:192000] == cut.samples())
-  assert_true(energy(next.samples(), 96000, 108000) > 0.1)
+  assert_true(ring.samples.all(v => v == 0))
+  assert_true(next.samples[:192000] == cut.samples)
+  assert_true(energy(next.samples, 96000, 108000) > 0.1)
 }
 
 ///|
@@ -30,7 +30,7 @@ test "a rounded onset belongs to its dispatch frame, including block carry" {
   for (speed, hit) in [(96, 125), (95, 127), (94, 128)] {
     let phrase = @mini.parse("s(\"~ bd\").fast(\{speed})")
     let full = @render.audio(phrase, bpm=480, length=Frames(256))
-    assert_true(energy(full.samples(), hit, 256) > 0.1)
+    assert_true(energy(full.samples, hit, 256) > 0.1)
     for end_ in [hit - 1, hit, hit + 1] {
       let length : @render.Length = Frames(end_.to_int64())
       let extra : @render.Length = Frames((256 - end_).to_int64())
@@ -41,11 +41,11 @@ test "a rounded onset belongs to its dispatch frame, including block carry" {
         length~,
         ending=KeepPlaying(extra),
       )
-      assert_true(next.samples() == full.samples())
+      assert_true(next.samples == full.samples)
       if end_ > hit {
-        assert_true(ring.samples() == full.samples())
+        assert_true(ring.samples == full.samples)
       } else {
-        assert_true(ring.samples().all(v => v == 0))
+        assert_true(ring.samples.all(v => v == 0))
       }
     }
   }
@@ -65,11 +65,9 @@ test "a zero length can record silence or the start of the music" {
     ending=KeepPlaying(Frames(256)),
   )
   assert_eq(ring.frames(), 256)
-  assert_true(ring.samples().all(v => v == 0))
-  assert_true(energy(next.samples(), 0, 256) > 0.1)
-  assert_true(
-    next.samples() == @render.audio(phrase, length=Frames(256)).samples(),
-  )
+  assert_true(ring.samples.all(v => v == 0))
+  assert_true(energy(next.samples, 0, 256) > 0.1)
+  assert_true(next.samples == @render.audio(phrase, length=Frames(256)).samples)
 }
 
 ///|
@@ -79,7 +77,7 @@ test "a zero extension is a cut for either ending" {
   for extra in ([Frames(0), Seconds(0), Cycles(0)] : Array[@render.Length]) {
     for ending in ([LetRing(extra), KeepPlaying(extra)] : Array[@render.Ending]) {
       let sample = @render.audio(phrase, length=Frames(125), ending~)
-      assert_true(sample.samples() == cut.samples())
+      assert_true(sample.samples == cut.samples)
     }
   }
 }
@@ -103,13 +101,13 @@ test "a ringing note keeps its gate, moving controls and effects, without anothe
     ending=LetRing(Seconds(0.5)),
   )
   assert_eq(ring.frames(), 48000)
-  assert_true(ring.samples() == reference.samples())
-  assert_true(text.samples() == reference.samples())
-  assert_true(ring.samples()[48000:48256] != unducked.samples()[48000:48256])
-  assert_true(next.samples()[:48000] == ring.samples()[:48000])
-  assert_true(next.samples()[48000:] != ring.samples()[48000:])
-  assert_true(energy(ring.samples(), 24000, 38400) > 0.1)
-  assert_true(energy(ring.samples(), 42000, 48000) > 0.001)
+  assert_true(ring.samples == reference.samples)
+  assert_true(text.samples == reference.samples)
+  assert_true(ring.samples[48000:48256] != unducked.samples[48000:48256])
+  assert_true(next.samples[:48000] == ring.samples[:48000])
+  assert_true(next.samples[48000:] != ring.samples[48000:])
+  assert_true(energy(ring.samples, 24000, 38400) > 0.1)
+  assert_true(energy(ring.samples, 42000, 48000) > 0.001)
 }
 
 ///|
@@ -135,8 +133,8 @@ test "continuous capture keeps the rounded onset for the next take" {
     length=Frames(128),
     ending=KeepPlaying(Frames(128)),
   )
-  assert_true(before.samples() == next.samples()[:256])
-  assert_true(after.samples() == next.samples()[256:])
+  assert_true(before.samples == next.samples[:256])
+  assert_true(after.samples == next.samples[256:])
 }
 
 ///|
@@ -150,15 +148,14 @@ test "the end of a repeating song is measured once on the tempo grid" {
   assert_eq(once.frames(), 94427)
   assert_eq(ring.frames(), 188853)
   assert_eq(next.frames(), ring.frames())
-  assert_true(ring.samples()[:once.frames() * 2] == once.samples())
+  assert_true(ring.samples[:once.frames() * 2] == once.samples)
   assert_true(
-    ring.samples() ==
-    @render.audio(song, ending=KeepPlaying(Cycles(1))).samples(),
+    ring.samples == @render.audio(song, ending=KeepPlaying(Cycles(1))).samples,
   )
   assert_true(
-    next.samples() == @render.audio(song.repeat(), length=Cycles(2)).samples(),
+    next.samples == @render.audio(song.repeat(), length=Cycles(2)).samples,
   )
-  assert_true(energy(next.samples(), once.frames(), ring.frames()) > 0.1)
+  assert_true(energy(next.samples, once.frames(), ring.frames()) > 0.1)
 }
 
 ///|

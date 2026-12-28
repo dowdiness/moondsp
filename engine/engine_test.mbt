@@ -338,7 +338,7 @@ test "invalid engine configuration is rejected before allocation" {
   guard invalid is Some(@engine.PatchMixerError::InvalidConfiguration) else {
     fail("expected invalid capacity")
   }
-  @debug.assert_eq(ctx.block_size(), 128)
+  @debug.assert_eq(ctx.block_size, 128)
 }
 
 ///|

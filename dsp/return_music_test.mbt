@@ -30,8 +30,8 @@ test "Cistern responds to the delayed bar before playing it again" {
   let fixed = render_return(score, { ..p, gain: 0, }, 60001)
   assert_eq(score.bars[0], score.bars[2])
   assert_eq([score.b[0], score.b[1], score.b[2]], [0.92F, 0, 0.33])
-  assert_eq(take.log.echo.left()[9000], 0)
-  assert_not_eq(take.log.echo.left()[9001], 0)
+  assert_eq(take.log.echo.left[9000], 0)
+  assert_not_eq(take.log.echo.left[9001], 0)
   for i in 0..<9072 {
     assert_eq(take.log.rate[i], 8000)
   }
@@ -45,8 +45,8 @@ test "Cistern responds to the delayed bar before playing it again" {
   assert_eq(take.log.cell[48000 + 9000], 10)
   assert_eq(fixed.log.cell[48000 + 12000], 10)
   // Re-striking the same bar silences its old tail immediately.
-  assert_eq(take.log.dry.left()[10496], 0)
-  assert_not_eq(fixed.log.dry.left()[10496], 0)
+  assert_eq(take.log.dry.left[10496], 0)
+  assert_not_eq(fixed.log.dry.left[10496], 0)
   assert_eq(first_stereo_change(take.log.dry, fixed.log.dry), 10496)
 }
 

@@ -15,15 +15,15 @@ test "rendering a separate cut leaves the live performance sample-exact" {
     sample_rate=44100,
     length=Frames(257L),
   )
-  assert_eq(audio.sample_rate(), 44100)
+  assert_eq(audio.sample_rate, 44100)
   assert_eq(audio.frames(), 257)
-  assert_true(audio.samples().any(s => s != 0.0))
+  assert_true(audio.samples.any(s => s != 0.0))
   assert_eq(live.sample_position(), before)
   assert_true(live.state() is Playing)
   assert_eq(live.process(), None)
   assert_eq(control.process(), None)
-  assert_eq(live.output().left(), control.output().left())
-  assert_eq(live.output().right(), control.output().right())
+  assert_eq(live.output().left, control.output().left)
+  assert_eq(live.output().right, control.output().right)
 }
 
 ///|
@@ -62,11 +62,11 @@ test "a sustained note's gain keeps changing after its onset" {
   let composed = @render.audio(@mini.parse(source) + @score.rest())
   for audio in [direct, composed] {
     assert_eq(audio.frames(), 96000)
-    let early = energy(audio.samples(), 5000, 10000)
-    let late = energy(audio.samples(), 72000, 77000)
+    let early = energy(audio.samples, 5000, 10000)
+    let late = energy(audio.samples, 72000, 77000)
     assert_true(early > 0.0 && late > 3.0 * early)
   }
-  assert_true(direct.samples() == composed.samples())
+  assert_true(direct.samples == composed.samples)
 }
 
 ///|
@@ -77,9 +77,9 @@ test "a song defaults to a full pass with rests, even when it repeats" {
   let pass = @render.audio(song, bpm=480.0)
   let repeat = @render.audio(song.repeat(), bpm=480.0)
   assert_eq(pass.frames(), 96000)
-  assert_true(repeat.samples() == pass.samples())
-  assert_true(energy(pass.samples(), 0, 1000) > 0.1)
-  assert_true(energy(pass.samples(), 72000, 73000) > 0.1)
+  assert_true(repeat.samples == pass.samples)
+  assert_true(energy(pass.samples, 0, 1000) > 0.1)
+  assert_true(energy(pass.samples, 72000, 73000) > 0.1)
   let mini = @render.audio(
     "song(bpm(240),section(\"a\",1/2,note(\"60\")),part(\"p\",\"a\")).repeat()",
   )
@@ -91,8 +91,8 @@ test "MoonBit and Mini use the same drum and instrument routing" {
   for sound in @sound.standard_instruments {
     let direct = @render.audio("s(\"\{sound.name()}\")", length=Frames(513L))
     let typed = @render.audio(@score.play(sound), length=Frames(513L))
-    assert_true(typed.samples().any(s => s != 0.0))
-    assert_true(typed.samples() == direct.samples())
+    assert_true(typed.samples.any(s => s != 0.0))
+    assert_true(typed.samples == direct.samples)
   }
   for instrument in @sound.standard_instruments {
     let direct = @render.audio(
@@ -103,8 +103,8 @@ test "MoonBit and Mini use the same drum and instrument routing" {
       @score.play(instrument, pitch=60),
       length=Frames(513L),
     )
-    assert_true(typed.samples().any(s => s != 0.0))
-    assert_true(typed.samples() == direct.samples())
+    assert_true(typed.samples.any(s => s != 0.0))
+    assert_true(typed.samples == direct.samples)
   }
 }
 
@@ -115,8 +115,8 @@ test "the same built-in samples sound in Mini and typed compositions" {
     let sample = catalog.find(name).unwrap()
     let direct = @render.audio("s(\"\{name}\")", length=Frames(4096L))
     let typed = @render.audio(@score.play(sample), length=Frames(4096L))
-    assert_true(energy(typed.samples(), 0, 4096) > 0.01)
-    assert_true(typed.samples() == direct.samples())
+    assert_true(energy(typed.samples, 0, 4096) > 0.01)
+    assert_true(typed.samples == direct.samples)
   }
   let shifted = @render.audio(
     "note(\"C4\").s(\"mbira_e3\")",
@@ -128,8 +128,8 @@ test "the same built-in samples sound in Mini and typed compositions" {
     sample_rate=44100,
     length=Frames(4096L),
   )
-  assert_true(energy(shifted.samples(), 0, 4096) > 0.01)
-  assert_true(typed.samples() == shifted.samples())
+  assert_true(energy(shifted.samples, 0, 4096) > 0.01)
+  assert_true(typed.samples == shifted.samples)
   try @score.sound("imaginary") catch {
     UnknownSound("imaginary") => ()
     e => raise e
@@ -146,8 +146,8 @@ test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
   let beat = @score.sequence([@score.sound("bd"), @score.sound("sd")])
   let music = beat + @mini.parse(lead) + @mini.parse(bass)
   let composed = @render.audio(music, bpm=151)
-  assert_true(energy(composed.samples(), 40000, 60000) > 1.0)
-  assert_true(composed.samples() == direct.samples())
+  assert_true(energy(composed.samples, 40000, 60000) > 1.0)
+  assert_true(composed.samples == direct.samples)
 }
 
 ///|
@@ -180,7 +180,7 @@ test "a non-finite pitch cannot trigger a default note or sample" {
     }
   }
   let audio = @render.audio(@score.note(60.5), length=Frames(128L))
-  assert_true(audio.samples().any(sample => sample != 0.0))
+  assert_true(audio.samples.any(sample => sample != 0.0))
 }
 
 ///|
@@ -198,8 +198,8 @@ test "cycle lengths use the same endpoint as playback at a fractional tempo" {
   assert_eq(captured.frames().to_int64(), expected)
   assert_eq(direct.frames(), captured.frames())
   assert_eq(composed.frames(), captured.frames())
-  assert_true(captured.samples() == direct.samples())
-  assert_true(composed.samples() == direct.samples())
+  assert_true(captured.samples == direct.samples)
+  assert_true(composed.samples == direct.samples)
 }
 
 ///|
@@ -208,7 +208,7 @@ test "seconds round once at the output rate and frames stay exact" {
   let seconds = @render.audio(music, sample_rate=44100, length=Seconds(0.002))
   assert_eq(seconds.frames(), 88)
   let frames = @render.audio(music, sample_rate=44100, length=Frames(88))
-  assert_true(seconds.samples() == frames.samples())
+  assert_true(seconds.samples == frames.samples)
   let mini = @render.audio(
     "note(\"C4\")",
     sample_rate=44100,
@@ -289,8 +289,8 @@ test "one-shot render validates sizes and music before rendering" {
   }
   // Lower than twice the cutoff of the sampler's filter.
   let low = @render.audio("s(\"bd\")", sample_rate=8000)
-  assert_eq(low.sample_rate(), 8000)
-  assert_true(low.samples().any(x => x != 0.0))
+  assert_eq(low.sample_rate, 8000)
+  assert_true(low.samples.any(x => x != 0.0))
   for hz in [1, 2] {
     for name in ["ping", "burst"] {
       ignore(@render.audio(@score.sound(name), sample_rate=hz))
@@ -309,13 +309,10 @@ test "one-shot render validates sizes and music before rendering" {
     _ => fail("a zero-length render must still check the source")
   }
   assert_eq(
-    @render.audio("note(\"60\")", length=Frames(0L)).samples().length(),
+    @render.audio("note(\"60\")", length=Frames(0L)).samples.length(),
     0,
   )
-  assert_eq(
-    @render.audio(@score.rest(), length=Frames(0L)).samples().length(),
-    0,
-  )
+  assert_eq(@render.audio(@score.rest(), length=Frames(0L)).samples.length(), 0)
 }
 
 ///|
@@ -325,7 +322,7 @@ test "songs carry the written tempo into a recording, even after edits" {
     let song = @mini.parse_song(text)
     let once = @render.audio(song)
     assert_eq(once.frames(), 192000)
-    assert_true(once.samples() == @render.audio(text).samples())
+    assert_true(once.samples == @render.audio(text).samples)
     let edited = song.map(music => music.reverse())
     assert_eq(edited.bpm(), Some(60.0))
     assert_eq(@render.audio(edited.repeat()).frames(), 192000)
@@ -339,17 +336,17 @@ test "typing the phrase or writing Mini produces the same sound" {
   let phrase = @score.note(60).gain(0.5).fast(2).room(0.3)
   let audio = @render.audio(phrase)
   let text = "note(\"C4\").gain(0.5).fast(2).room(0.3)"
-  assert_true(audio.samples() == @render.audio(text).samples())
+  assert_true(audio.samples == @render.audio(text).samples)
   let lead = @mini.parse("note(\"C4 E4\").gain(saw).pan(-1)")
   let backing = @score.sound("bd")
   let band = (lead + backing).pan(0.4).gain(0.5).duck(0.7).delay(0.25).slow(2)
   let layer = "stack(note(\"C4 E4\").gain(saw).pan(-1),s(\"bd\"))"
   let mix = layer + ".pan(0.4).gain(0.5).duck(0.7).delay(0.25).slow(2)"
   let mixed = @render.audio(band)
-  assert_true(mixed.samples() == @render.audio(mix).samples())
+  assert_true(mixed.samples == @render.audio(mix).samples)
   let voices = (lead + lead).gain(0.25)
   let control = @render.audio(lead.gain(0.25) + lead.gain(0.25))
-  assert_true(@render.audio(voices).samples() == control.samples())
+  assert_true(@render.audio(voices).samples == control.samples)
 }
 
 ///|
@@ -358,9 +355,7 @@ test "exact fractional speeds and invalid adjustments" {
   let twice = hit.fast(2)
   let ratio = @time.Rational(3L, 2L)
   let equivalent = hit.fast(3).slow(ratio)
-  assert_true(
-    @render.audio(twice).samples() == @render.audio(equivalent).samples(),
-  )
+  assert_true(@render.audio(twice).samples == @render.audio(equivalent).samples)
   try hit.slow(0) catch {
     InvalidTimeScale(_) => ()
   } noraise {
@@ -389,15 +384,15 @@ test "recorded and generated samples follow a standard player across cues" {
     cue.start()
     let audio = @render.capture(p, Frames(4096))
     let expected = @render.audio(text, sample_rate=44100, length=Frames(4096))
-    assert_true(energy(audio.samples(), 0, 4096) > 0.01)
-    assert_true(audio.samples() == expected.samples())
+    assert_true(energy(audio.samples, 0, 4096) > 0.01)
+    assert_true(audio.samples == expected.samples)
     assert_true(
-      audio.samples() ==
+      audio.samples ==
       @render.audio(
         @score.sound(name, pitch=60),
         sample_rate=44100,
         length=Frames(4096),
-      ).samples(),
+      ).samples,
     )
   }
 }
@@ -419,7 +414,7 @@ test "a missing waveform cannot interrupt a performance or start a silent one" {
   )
   assert_eq(p.sample_position(), position)
   assert_true(p.state() is Playing)
-  assert_true(@render.capture(p, Frames(128)).samples().any(v => v != 0.0))
+  assert_true(@render.capture(p, Frames(128)).samples.any(v => v != 0.0))
 }
 
 ///|
@@ -489,24 +484,24 @@ test "a preview stops before the next onset, even inside a block" {
   )
   let preview = @render.audio(music, length=Frames(480))
   let kick_only = @render.audio(@score.sound("bd"), length=Frames(480))
-  assert_eq(preview.samples(), kick_only.samples())
+  assert_eq(preview.samples, kick_only.samples)
   let ringing = @render.audio(
     music,
     length=Frames(480),
     ending=LetRing(Frames(128)),
   )
-  assert_eq(ringing.samples()[:960], preview.samples())
+  assert_eq(ringing.samples[:960], preview.samples)
   let kick_rest = @score.sequence([@score.sound("bd"), @score.rest()]).fast(100)
   assert_eq(
-    ringing.samples(),
-    @render.audio(kick_rest, length=Frames(480), ending=LetRing(Frames(128))).samples(),
+    ringing.samples,
+    @render.audio(kick_rest, length=Frames(480), ending=LetRing(Frames(128))).samples,
   )
   let continued = @render.audio(
     music,
     length=Frames(480),
     ending=KeepPlaying(Frames(128)),
   )
-  assert_false(continued.samples() == ringing.samples())
+  assert_false(continued.samples == ringing.samples)
 }
 
 ///|
@@ -562,7 +557,7 @@ test "a failed load leaves the performance that was playing" {
   assert_eq(requested, [])
   ping.start()
   let take = @render.capture(player, Frames(1024))
-  assert_true(take.samples().any(v => v != 0.0))
+  assert_true(take.samples.any(v => v != 0.0))
   assert_eq(requested, ["ping"])
   try full.start() catch {
     Sample(LoadFailed(sample, HostOffline)) =>
@@ -584,8 +579,8 @@ test "a recording uses the score's own tempo, stereo delay and master effects" {
   player.compile(source).start()
   let expected = @render.capture(player, Frames(23107))
   let actual = @render.audio(source, length=Frames(23107))
-  assert_true(actual.samples().any(v => v != 0.0))
-  assert_true(actual.samples() == expected.samples())
+  assert_true(actual.samples.any(v => v != 0.0))
+  assert_true(actual.samples == expected.samples)
 }
 
 ///|
@@ -596,8 +591,8 @@ test "an instrument chosen at a use replaces the phrase's own instrument" {
   cue.start()
   let take = @render.capture(p, Frames(1024))
   assert_true(
-    take.samples() ==
-    @render.audio("note(\"C4\").s(\"ping\")", length=Frames(1024)).samples(),
+    take.samples ==
+    @render.audio("note(\"C4\").s(\"ping\")", length=Frames(1024)).samples,
   )
   assert_eq(cue.samples().map(s => s.sound.name()), ["ping"])
 }
@@ -621,7 +616,7 @@ test "a zero gate silences nested gates while a hold still plays the sample" {
     guard body != "track + s(\"bd\")" else { continue }
     cue.start()
     let take = @render.capture(p, Frames(1024))
-    assert_eq(take.samples().any(x => x != 0), !expected.is_empty(), msg=body)
+    assert_eq(take.samples.any(x => x != 0), !expected.is_empty(), msg=body)
   }
 }
 
@@ -633,7 +628,7 @@ test "a gap in an instrument pattern still needs the previous instrument" {
   assert_eq(cue.samples().map(sample => sample.sound.name()), ["ping", "burst"])
   let first = @render.audio("note(\"C4 E4\").s(\"ping\")", length=Frames(1024))
   cue.start()
-  assert_eq(@render.capture(player, Frames(1024)).samples(), first.samples())
+  assert_eq(@render.capture(player, Frames(1024)).samples, first.samples)
 }
 
 ///|
@@ -647,7 +642,7 @@ test "an empty rhythm never asks the host for a waveform" {
     let cue = p.compile(source)
     cue.start()
     let take = @render.capture(p, Frames(512))
-    assert_true(take.samples().all(x => x == 0), msg=source)
+    assert_true(take.samples.all(x => x == 0), msg=source)
     assert_true(cue.samples().is_empty(), msg=source)
   }
   let mixed = p.compile("s(\"ping(0,4) burst\")")
@@ -661,7 +656,7 @@ test "simultaneous chord exceeding voice limit is invariant to export length" {
   )
   let short_take = @render.audio(chord, length=Frames(64L))
   let long_take = @render.audio(chord, length=Frames(256L))
-  assert_eq(short_take.samples(), long_take.samples()[:128].to_owned())
+  assert_eq(short_take.samples, long_take.samples[:128].to_owned())
 }
 
 ///|
@@ -678,9 +673,9 @@ test "render.audio matches bit-for-bit across Mini text, @mini.parse, and @score
     length=Frames(4096L),
     bpm=120.0,
   )
-  assert_eq(from_text.samples(), from_parse.samples())
-  assert_eq(from_text.samples(), from_score.samples())
-  assert_true(from_text.samples().any(s => s != 0))
+  assert_eq(from_text.samples, from_parse.samples)
+  assert_eq(from_text.samples, from_score.samples)
+  assert_true(from_text.samples.any(s => s != 0))
 }
 
 ///|
@@ -704,7 +699,7 @@ test "parse_song preserves range modifiers, let-bound modifiers, and parenthesiz
   for text in cases {
     let from_text = @render.audio(text, length=Frames(4096L))
     let from_song = @render.audio(@mini.parse_song(text), length=Frames(4096L))
-    assert_eq(from_text.samples(), from_song.samples())
+    assert_eq(from_text.samples, from_song.samples)
   }
   // Confirm range("C2 B2") actually changed the rendered audio vs un-ranged chord("C").
   let ranged = @render.audio(
@@ -723,7 +718,7 @@ test "parse_song preserves range modifiers, let-bound modifiers, and parenthesiz
     ),
     length=Frames(4096L),
   )
-  assert_true(ranged.samples() != plain.samples())
+  assert_true(ranged.samples != plain.samples)
 }
 
 ///|
@@ -758,7 +753,7 @@ test "clamped euclidean rhythms match direct text across parse and parse_song" {
   let pat_text = "s(\"bd(5,4)\")"
   let direct_pat = @render.audio(pat_text, length=Frames(4096L))
   let parsed_pat = @render.audio(@mini.parse(pat_text), length=Frames(4096L))
-  assert_eq(parsed_pat.samples(), direct_pat.samples())
+  assert_eq(parsed_pat.samples, direct_pat.samples)
 
   let song_text =
     #|song(section("a", 1, s("bd(5,4)")), part("p", "a"))
@@ -767,7 +762,7 @@ test "clamped euclidean rhythms match direct text across parse and parse_song" {
     @mini.parse_song(song_text),
     length=Frames(4096L),
   )
-  assert_eq(parsed_song.samples(), direct_song.samples())
+  assert_eq(parsed_song.samples, direct_song.samples)
 }
 
 ///|
@@ -782,5 +777,5 @@ test "transposed phrase and hand-spelled equivalent render identical audio sampl
     sample_rate=44100,
     length=Cycles(1),
   )
-  assert_eq(transposed.samples(), spelled.samples())
+  assert_eq(transposed.samples, spelled.samples)
 }

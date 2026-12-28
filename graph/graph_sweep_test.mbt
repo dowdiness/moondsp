@@ -26,7 +26,7 @@ fn sweep_run(
     }
     ignore(runtime.process())
     for i in 0..<block {
-      out.push(runtime.output().left()[i].to_double())
+      out.push(runtime.output().left[i].to_double())
     }
   }
   out
@@ -48,7 +48,7 @@ test "a graph filters as the filter does, at its sample rate" {
       let noise = @dsp.Noise(7U)
       let cutoff = @dsp.CutoffFrequency::hz(hz, rate)
       let filter = @dsp.Svf(q=@dsp.QFactor(8.0))
-      for y in runtime.output().left() {
+      for y in runtime.output().left {
         assert_true(
           (y - filter.tick_mode(noise.tick(), cutoff~, mode~)).abs() < 1.0e-3,
           msg="\{hz} Hz",
@@ -111,7 +111,7 @@ test "each side of a stereo signal goes through its own filter, new after a rese
   for _ in 0..<2 {
     assert_true(runtime.set(Time, 6.0) is Applied)
     ignore(runtime.process())
-    for side in [(runtime.output().left(), 7U), (runtime.output().right(), 9U)] {
+    for side in [(runtime.output().left, 7U), (runtime.output().right, 9U)] {
       let noise = @dsp.Noise(side.1)
       let cutoff = @dsp.CutoffFrequency::nearest_hz(
         900.0,
@@ -170,7 +170,7 @@ test "a reset takes a decay back to silence" {
   ignore(runtime.process())
   runtime.reset()
   ignore(runtime.process())
-  assert_true(runtime.output().left().iter().all(x => x == 0.0))
+  assert_true(runtime.output().left.iter().all(x => x == 0.0))
 }
 
 ///|

@@ -80,8 +80,8 @@ pub fn parse_song(
   let sources = Mini(MiniSources(catalog, None, p, graph, body, parsed.outline))
   let checked : Set[@score.PatternExpr] = Set([])
   for occurrence in parsed.song.occurrences() {
-    for layer in occurrence.section().layers() {
-      let expr = nodes[layer.content().0]
+    for layer in occurrence.section.layers() {
+      let expr = nodes[layer.content.0]
       if !checked.contains(expr) {
         check_expr_compilable(expr, sources)
         checked.insert(expr)
@@ -194,20 +194,20 @@ fn Parser::parse_song_body(
     .occurrences()
     .iter()
     .map(occurrence => {
-      let identity = occurrence.id().value()
+      let identity = occurrence.id.0
       guard taken.get(identity) is Some(name) &&
         sections_of.get(identity) is Some(section) else {
         abort("every part of a Mini song is named")
       }
-      for layer in occurrence.section().layers() {
-        let root = layer.content().0
+      for layer in occurrence.section.layers() {
+        let root = layer.content.0
         if !used.contains(root) {
           let expr = self.expressions[root]
           self.construction.roots.push((expr.span.start, expr.visits))
           used[root] = ()
         }
       }
-      { id: occurrence.id(), name, section, span: occurrence.span(), }
+      { id: occurrence.id, name, section, span: occurrence.span, }
     })
     .collect()
   { song, outline, repeat_at: self.read_repeat(), }
@@ -565,6 +565,6 @@ fn[C] resized_section(
     rate=section.rate(),
     layers=section.layers().to_owned(),
   ) catch {
-    _ => raise Internal("fill of section '\{section.id().value()}'")
+    _ => raise Internal("fill of section '\{section.id().0}'")
   }
 }

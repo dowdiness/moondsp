@@ -4,7 +4,7 @@ fn build_template_program(
   context : DspContext,
   channels? : Channels,
 ) -> GraphProgram raise PatchCompileError {
-  let sample_rate = context.sample_rate()
+  let sample_rate = context.sample_rate
   if authoring_graph_compile_error(
       compiled_template.template_nodes(),
       index => compiled_template.authoring_index(index),
@@ -41,7 +41,7 @@ fn build_graph_program(
   channels? : Channels,
   node_id~ : (Int32) -> Int32 = index => index,
 ) -> GraphProgram raise PatchCompileError {
-  let sample_rate = context.sample_rate()
+  let sample_rate = context.sample_rate
   let output_count = count_outputs(nodes)
   if output_count == 0 {
     raise PatchCompileError::MissingOutput
@@ -86,8 +86,8 @@ fn build_graph_program(
   let rates = @model.classify_rates(fixed_nodes)
   {
     sample_rate,
-    block_size: context.block_size(),
-    samples: context.samples(),
+    block_size: context.block_size,
+    samples: context.samples,
     nodes: fixed_nodes,
     channels,
     rates,

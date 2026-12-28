@@ -5,7 +5,7 @@ test "low-pass filter smooths a step input" {
     block_size=8,
   )
   let buffer = @dsp.AudioBuffer::filled(8, init=1.0)
-  let cutoff = @dsp.CutoffFrequency::hz(1000.0, context.sample_rate())
+  let cutoff = @dsp.CutoffFrequency::hz(1000.0, context.sample_rate)
   let filter = @dsp.Svf(q=@dsp.QFactor(0.707))
 
   filter.process_in_place(buffer.mut_view(), cutoff~, mode=@dsp.LowPass)
@@ -25,7 +25,7 @@ test "high-pass filter attenuates dc across successive blocks" {
   )
   let first = @dsp.AudioBuffer::filled(64, init=1.0)
   let second = @dsp.AudioBuffer::filled(64, init=1.0)
-  let cutoff = @dsp.CutoffFrequency::hz(4000.0, context.sample_rate())
+  let cutoff = @dsp.CutoffFrequency::hz(4000.0, context.sample_rate)
   let filter = @dsp.Svf(q=@dsp.QFactor(0.707))
 
   filter.process_in_place(first.mut_view(), cutoff~, mode=@dsp.HighPass)
@@ -42,7 +42,7 @@ test "band-pass filter rejects dc input" {
   )
   let first = @dsp.AudioBuffer::filled(64, init=1.0)
   let second = @dsp.AudioBuffer::filled(64, init=1.0)
-  let cutoff = @dsp.CutoffFrequency::hz(4000.0, context.sample_rate())
+  let cutoff = @dsp.CutoffFrequency::hz(4000.0, context.sample_rate)
   let filter = @dsp.Svf(q=@dsp.QFactor(0.707))
 
   filter.process_in_place(first.mut_view(), cutoff~, mode=@dsp.BandPass)
@@ -147,7 +147,7 @@ test "a filter fades at the greatest resonance" {
       let mut before : Float = 1.0e9
       for part in 0..<4 {
         let mut peak : Float = 0.0
-        for i in 0..<(rate.hz() * 10.0).to_int() {
+        for i in 0..<(rate.hz * 10.0).to_int() {
           let x : Float = if part == 0 && i == 0 { 1.0 } else { 0.0 }
           peak = peak.max(filter.tick_mode(x, cutoff~, mode=LowPass).abs())
         }

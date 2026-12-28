@@ -304,7 +304,7 @@ test "spectral: PolyBLEP saw substantially reduces aliasing compared to naive sa
   let n = 512
   // Test two coprime bins: k0 = 19 (~1781.25 Hz) and k0 = 47 (~4406.25 Hz).
   for k0 in [19, 47] {
-    let freq = k0.to_double() * sr.hz() / n.to_double()
+    let freq = k0.to_double() * sr.hz / n.to_double()
     let step = @dsp.PhaseStep::from_hz(freq, sr)
     let naive_osc = @dsp.Oscillator()
     let blep_osc = @dsp.BandLimitedOscillator()
@@ -329,7 +329,7 @@ test "spectral: PolyBLEP square substantially reduces aliasing compared to naive
   let sr = @dsp.SampleRate(48000.0)
   let n = 512
   for k0 in [19, 47] {
-    let freq = k0.to_double() * sr.hz() / n.to_double()
+    let freq = k0.to_double() * sr.hz / n.to_double()
     let step = @dsp.PhaseStep::from_hz(freq, sr)
     let naive_osc = @dsp.Oscillator()
     let blep_osc = @dsp.BandLimitedOscillator()
@@ -356,7 +356,7 @@ test "spectral: PolyBLEP 25% pulse reduces aliasing and preserves expected DC of
   let sr = @dsp.SampleRate(48000.0)
   let n = 512
   let k0 = 37
-  let freq = k0.to_double() * sr.hz() / n.to_double()
+  let freq = k0.to_double() * sr.hz / n.to_double()
   let step = @dsp.PhaseStep::from_hz(freq, sr)
   let width = 0.25
   let pw = @dsp.PulseWidth(width)
@@ -421,7 +421,7 @@ test "spectral: negative PhaseStep achieves equivalent PolyBLEP alias suppressio
   let sr = @dsp.SampleRate(48000.0)
   let n = 512
   let k0 = 47
-  let freq = -k0.to_double() * sr.hz() / n.to_double()
+  let freq = -k0.to_double() * sr.hz / n.to_double()
   let step = @dsp.PhaseStep::from_hz(freq, sr)
   let naive_saw = @dsp.Oscillator()
   let blep_saw = @dsp.BandLimitedOscillator()

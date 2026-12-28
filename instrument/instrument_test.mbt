@@ -8,7 +8,7 @@ fn plays_like(
 ) -> Unit raise {
   let run = (patch : @player.VoicePatch) => {
     let runtime = @moondsp.PatchRuntime(
-      patch.patch(),
+      patch.patch,
       @moondsp.DspContext(
         sample_rate=@moondsp.SampleRate(48000.0),
         block_size=480,
@@ -22,7 +22,7 @@ fn plays_like(
         ignore(runtime.set_gate(Gate, false))
       }
       ignore(runtime.process())
-      for y in runtime.output().left() {
+      for y in runtime.output().left {
         heard.push(y)
       }
     }
@@ -37,7 +37,7 @@ fn plays_like(
   let sounds = @instrument.read(written, @sounds.standard()).sounds
   let sound = sounds.catalog().find("it").unwrap()
   // A five-note chord in both ears takes ten.
-  assert_eq(sounds.instrument(sound).voices(), 12)
+  assert_eq(sounds.instrument(sound).voices, 12)
   let got = run(sounds.instrument(sound))
   for i, y in got {
     guard y == expected[i] else {
@@ -260,8 +260,8 @@ test "a sound can be played and be a part of another" {
   let { sounds, .. } = @instrument.read(text, @sounds.standard())
   let catalog = sounds.catalog()
   let bell = catalog.find("bell").unwrap()
-  assert_true((bell.root.midi() - 69.0).abs() < 1.0e-9)
-  assert_eq(catalog.find("it").unwrap().root.midi(), 60.0)
+  assert_true((bell.root.midi - 69.0).abs() < 1.0e-9)
+  assert_eq(catalog.find("it").unwrap().root.midi, 60.0)
   // No note gives it what it works on.
   assert_true(catalog.find("dark") is None)
 }
@@ -495,9 +495,7 @@ fn render(text : String) -> Array[Float] raise {
     @mini.PlaybackInput::text(score, catalog=sounds.catalog()),
     length=Seconds(1.0),
     sounds~,
-  )
-  .samples()
-  .to_owned()
+  ).samples.to_owned()
 }
 
 ///|

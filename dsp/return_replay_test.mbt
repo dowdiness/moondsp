@@ -60,11 +60,11 @@ fn check_return_pair(
     ] {
     for i in 0..<x.length() {
       let j = i + offset
-      let l = x.left()[i] * gain
-      let r = x.right()[i] * gain
-      guard exact_return(l, y.left()[j]) && exact_return(r, y.right()[j]) else {
+      let l = x.left[i] * gain
+      let r = x.right[i] * gain
+      guard exact_return(l, y.left[j]) && exact_return(r, y.right[j]) else {
         fail(
-          "\{label} \{name} frame \{j} expected \{l},\{r} got \{y.left()[j]},\{y.right()[j]}",
+          "\{label} \{name} frame \{j} expected \{l},\{r} got \{y.left[j]},\{y.right[j]}",
         )
       }
     }
@@ -171,8 +171,8 @@ test "ringing room, partial control window and delay memory reset together" {
       sizes=[480],
       reset_at=offset,
     )
-    assert_not_eq(take.log.room.left()[offset - 1], 0)
-    assert_not_eq(take.log.echo.right()[offset - 1], 0)
+    assert_not_eq(take.log.room.left[offset - 1], 0)
+    assert_not_eq(take.log.echo.right[offset - 1], 0)
     check_return_pair(fresh, take, "reset at \{offset}", offset~)
   }
 }
@@ -184,13 +184,13 @@ test "the stereo monitor and the recorder cannot conduct the band" {
   let plain = render_return(score, p, 27137)
   let muted = render_return(score, p, 27137, monitor=0)
   check_return_pair(plain, muted, "mute", monitor=0)
-  assert_true(plain.out.left().any(y => y != 0))
+  assert_true(plain.out.left.any(y => y != 0))
   let player = Return64(score, p)
   let out = @dsp.StereoBuffer::filled(27137, init=@float.not_a_number)
   player.block(out, 0, 27137, None)
   for i in 0..<27137 {
-    assert_true(exact_return(out.left()[i], plain.out.left()[i]))
-    assert_true(exact_return(out.right()[i], plain.out.right()[i]))
+    assert_true(exact_return(out.left[i], plain.out.left[i]))
+    assert_true(exact_return(out.right[i], plain.out.right[i]))
   }
   assert_eq(plain.player.phase, player.phase)
   assert_eq(plain.player.clock.history, player.clock.history)
@@ -220,12 +220,12 @@ test "restoring the monitor preserves a dry return and cutting its input moves h
   let log = ReturnLog(frames)
   player.block(out, 0, restore_frame, Some(log), monitor=0)
   player.block(out, restore_frame, frames, Some(log))
-  assert_not_eq(plain.out.left()[1], out.left()[1])
-  assert_not_eq(log.room.right()[restore_frame], 0)
-  assert_not_eq(out.right()[restore_frame], 0)
+  assert_not_eq(plain.out.left[1], out.left[1])
+  assert_not_eq(log.room.right[restore_frame], 0)
+  assert_not_eq(out.right[restore_frame], 0)
   for i in 0..<restore_frame {
-    plain.out.left()[i] *= 0
-    plain.out.right()[i] *= 0
+    plain.out.left[i] *= 0
+    plain.out.right[i] *= 0
   }
   check_return_pair(
     plain,

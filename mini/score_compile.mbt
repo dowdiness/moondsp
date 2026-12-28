@@ -288,7 +288,7 @@ fn ScoreAudit::part_query_setup(
   let image = ScoreImage(self.costing.words)
   let kind = image.kind()
   let mut grid = ticks
-  let mut eff_span = window.span()
+  let mut eff_span = window.span
   if target is OfflineExport(until~) {
     if until.numerator == 0L {
       return None
@@ -602,7 +602,7 @@ fn ScoreAudit::audit_peak(
   pools : ReadOnlyArray[@compiled.PoolProfile],
   target : CompileTarget,
 ) -> AuditedPeak raise SourceProblem {
-  let peak = self.peak(window.span(), target)
+  let peak = self.peak(window.span, target)
   let maxima = self.costing.follower_maxima(pools)
   let followers = for i, maximum in maxima; sum = 0L {
     continue saturating_add_i64(
@@ -712,7 +712,7 @@ fn ScoreAudit::seal(
   }
   let writer : ScoreWriter = { words: image, used: self.used, }
   writer.pair(ticks, at)
-  writer.rational(window.span(), at)
+  writer.rational(window.span, at)
   for
     field in [
       peak_cost.calls,

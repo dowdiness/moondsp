@@ -33,19 +33,16 @@ pub fn DefinitionId::DefinitionId(SourceEpoch, Int64) -> Self raise StableIdErro
 #derive(Eq, @debug.Debug)
 pub struct OccurrenceId(String)
 pub fn OccurrenceId::from_string(String) -> Self raise StableIdError
-pub fn OccurrenceId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct PatchNodeId(String)
 pub fn PatchNodeId::from_string(String) -> Self raise StableIdError
-pub fn PatchNodeId::value(Self) -> String
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct PatternNodeId(String)
 pub fn PatternNodeId::copy(Self, Int32) -> Self
 pub fn PatternNodeId::from_string(String) -> Self raise StableIdError
 pub fn PatternNodeId::generated(Int32) -> Self
-pub fn PatternNodeId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct ReferenceBindingId {
@@ -73,13 +70,11 @@ pub fn Revision::zero() -> Self
 pub struct SectionId(String)
 pub fn SectionId::from_name(String) -> Self raise StableIdError
 pub fn SectionId::from_string(String) -> Self raise StableIdError
-pub fn SectionId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct SectionLayerId(String)
 pub fn SectionLayerId::from_string(String) -> Self raise StableIdError
 pub fn SectionLayerId::main() -> Self
-pub fn SectionLayerId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct SourceAtomId {
@@ -89,9 +84,10 @@ pub struct SourceAtomId {
 pub fn SourceAtomId::SourceAtomId(SourceEpoch, Int64) -> Self raise StableIdError
 
 #derive(Eq, @debug.Debug)
-type SourceEpoch
+pub struct SourceEpoch {
+  serial : Int64
+}
 pub fn SourceEpoch::SourceEpoch(Int64) -> Self raise StableIdError
-pub fn SourceEpoch::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 pub struct SourceFrameId {

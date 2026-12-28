@@ -31,13 +31,13 @@ async test "failure and close rejection retain structured native error identity"
   let native = failed_engine(0)
   let lifetime = @host.EngineLifetime::EngineLifetime(native)
   guard lifetime.wait() is Failed(error) else { fail("expected failure") }
-  assert_true(same_error(native, error.native()))
+  assert_true(same_error(native, error.native))
   assert_eq(error.code(), "PROCESSOR_FAILED")
   assert_eq(error.node_index(), Some(7))
   guard lifetime.close() is Err(close_error) else {
     fail("expected close failure")
   }
-  assert_true(same_error(native, close_error.native()))
+  assert_true(same_error(native, close_error.native))
 }
 
 ///|

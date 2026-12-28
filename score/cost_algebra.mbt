@@ -250,7 +250,7 @@ priv enum TimeGeom {
 
 ///|
 fn TimeGeom::for_scale(scale : @pattern.TimeScale) -> TimeGeom {
-  TimeGeom::Affine(scale=scale.factor(), origin=@time.Rational::zero())
+  TimeGeom::Affine(scale=scale.factor, origin=@time.Rational::zero())
 }
 
 ///|
@@ -558,7 +558,7 @@ fn NodeCost::pure() -> NodeCost {
 /// `count` equal rational subspans, multiplying events and exact-time
 /// denominators by `count`.
 fn NodeCost::plied(self : NodeCost, count : @pattern.PlyCount) -> NodeCost {
-  let n = count.value().to_double()
+  let n = count.value.to_double()
   let events = self.events.times(n)
   {
     events,

@@ -29,7 +29,7 @@ pub fn MidiNote::transpose(
   self : MidiNote,
   interval : Interval,
 ) -> MidiNote raise InvalidMidiNote {
-  MidiNote(self.number + interval.semitones())
+  MidiNote(self.number + interval.semitones)
 }
 
 ///|

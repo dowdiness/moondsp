@@ -68,6 +68,6 @@ async fn main {
   let audio = @render.audio(song)
   @fs.write_binary(output, audio.wav())
   println(
-    "Wrote \{audio.frames()} stereo frames at \{audio.sample_rate()} Hz to \{output}",
+    "Wrote \{audio.frames()} stereo frames at \{audio.sample_rate} Hz to \{output}",
   )
 }

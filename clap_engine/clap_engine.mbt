@@ -334,7 +334,7 @@ pub fn ClapSynth::ClapSynth(
   let rate = @moondsp.SampleRate(sample_rate) catch {
     _ => raise ClapSynthError::InvalidSampleRate
   }
-  guard rate.hz() >= MIN_SAFE_SAMPLE_RATE else {
+  guard rate.hz >= MIN_SAFE_SAMPLE_RATE else {
     raise ClapSynthError::InvalidSampleRate
   }
   if max_block_size <= 0 {
@@ -593,8 +593,8 @@ pub fn ClapSynth::process(self : ClapSynth, frame_count : Int32) -> Int32 {
   self.pool.process(output=out)
   self.rendered_frames = self.rendered_frames + frame_count.to_int64()
   let gain = Float::from_double(self.master_gain())
-  let left = self.output.left()
-  let right = self.output.right()
+  let left = self.output.left
+  let right = self.output.right
   for i = 0; i < frame_count; i = i + 1 {
     left.set(i, left.get(i) * gain)
     right.set(i, right.get(i) * gain)
@@ -617,10 +617,10 @@ fn checked_sample(
 
 ///|
 pub fn ClapSynth::left_sample(self : ClapSynth, index : Int32) -> Float {
-  checked_sample(self.output.left(), index, self.last_frame_count)
+  checked_sample(self.output.left, index, self.last_frame_count)
 }
 
 ///|
 pub fn ClapSynth::right_sample(self : ClapSynth, index : Int32) -> Float {
-  checked_sample(self.output.right(), index, self.last_frame_count)
+  checked_sample(self.output.right, index, self.last_frame_count)
 }

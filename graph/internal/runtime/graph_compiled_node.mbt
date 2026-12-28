@@ -104,7 +104,7 @@ fn compile_node(
         SignalFrequencyOscillator(
           input=lanes[0],
           phase=phase.map(_ => lanes[1]),
-          period=Float::from_double(1.0 / sample_rate.hz()),
+          period=Float::from_double(1.0 / sample_rate.hz),
           waveform~,
           osc=Oscillator(),
         )
@@ -210,7 +210,7 @@ fn compile_node(
 ///|
 /// The whole number of samples nearest `seconds` at `sample_rate`.
 fn seconds_to_samples(seconds : Double, sample_rate : @dsp.SampleRate) -> Int32 {
-  (seconds * sample_rate.hz()).round().to_int()
+  (seconds * sample_rate.hz).round().to_int()
 }
 
 ///|

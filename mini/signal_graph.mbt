@@ -118,7 +118,7 @@ pub fn Draft::signal_graphs(
     Unchecked(Parsed(source)) | Checked(_, Affordable(source, _)) => source
     Unchecked(Unparsable(error))
     | Checked(_, Unparsable(error))
-    | Checked(_, TooCostly(_, error)) => raise Source(error.problem())
+    | Checked(_, TooCostly(_, error)) => raise Source(error.problem)
   }
   let signals = self.sources.atoms.filter(atom => atom.kind == "signal")
   guard !signals.is_empty() else { return [] }
@@ -152,12 +152,8 @@ pub fn Draft::signal_graphs(
     Arrangement(song, _) => {
       try {
         for occurrence in song.occurrences() {
-          for layer in occurrence.section().layers() {
-            check_expr_compilable(
-              layer.content(),
-              source.info.sources,
-              anchors?,
-            )
+          for layer in occurrence.section.layers() {
+            check_expr_compilable(layer.content, source.info.sources, anchors?)
           }
         }
         source.construction.require_compilable()
@@ -182,7 +178,7 @@ pub fn Draft::signal_graphs(
         // playback places that occurrence's events.
         let curves : Array[Array[(@time.Span, @pattern.ControlTrace)]] = []
         for occurrence in song.occurrences() {
-          let section = occurrence.section()
+          let section = occurrence.section
           let placement = @pattern.Placement(
             origin=occurrence.start(),
             rate=section.rate(),
@@ -190,14 +186,14 @@ pub fn Draft::signal_graphs(
           let mut index = 0
           for layer in section.layers() {
             let traces = @pattern.ControlBus::traces_for(
-              buses_for(layer.content())[:],
+              buses_for(layer.content)[:],
               signal.id,
             )
             for trace in traces {
               if index == curves.length() {
                 curves.push([])
               }
-              curves[index].push((occurrence.span(), trace.placed(placement)))
+              curves[index].push((occurrence.span, trace.placed(placement)))
               index += 1
             }
           }
@@ -233,7 +229,7 @@ fn signal_pattern_window(
     match trace.period() {
       Some(period) => {
         let base = periodic.unwrap_or(one)
-        let next = base.lcm(period.cycles()) catch { _ => return max }
+        let next = base.lcm(period.cycles) catch { _ => return max }
         guard next <= max else { return max }
         periodic = Some(next)
       }
@@ -250,7 +246,7 @@ fn signal_pattern_window(
         )
         if trace.tail_period() is Some(period) {
           let base = periodic.unwrap_or(one)
-          let next = base.lcm(period.cycles()) catch { _ => return max }
+          let next = base.lcm(period.cycles) catch { _ => return max }
           guard next <= max else { return max }
           periodic = Some(next)
         }

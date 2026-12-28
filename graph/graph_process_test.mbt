@@ -11,7 +11,7 @@ test "compiled dsp renders an oscillator gain clip chain" {
     .clip(CLIP_THRESHOLD)
   })
   let compiled = @graph.PatchRuntime(patch, context)
-  let output = compiled.output().left()
+  let output = compiled.output().left
 
   compiled.process()
 
@@ -49,7 +49,7 @@ test "property: folded and live mixes round at the same signal boundaries" {
       })
       let graph = try! @graph.PatchRuntime(patch, context)
       graph.process()
-      graph.output().left()[0]
+      graph.output().left[0]
     }
     assert_eq(render(false), render(true))
   })
@@ -104,7 +104,7 @@ test "property: static, folded and live two-stage Mix round each sum to binary32
         })
         let graph = try! @graph.PatchRuntime(patch, context)
         graph.process()
-        graph.output().left()[0]
+        graph.output().left[0]
       }
       assert_eq(
         (signal.get(0), render(false), render(true)),
@@ -124,7 +124,7 @@ test "compiled dsp noise graph stays bounded and non-zero" {
     p.noise(seed=NOISE_SEED)
   })
   let compiled = @graph.PatchRuntime(patch, context)
-  let output = compiled.output().left()
+  let output = compiled.output().left
 
   compiled.process()
 
@@ -155,7 +155,7 @@ test "compiled dsp applies adsr envelope through multiply" {
     env * p.constant(UNIT_SAMPLE)
   })
   let compiled = @graph.PatchRuntime(patch, context)
-  let output = compiled.output().left()
+  let output = compiled.output().left
 
   assert_true(compiled.set_gate(Ctl::Gate("env"), true) is Applied)
   compiled.process()
@@ -184,7 +184,7 @@ test "compiled dsp applies low-pass filter in graph" {
     p.constant(UNIT_SAMPLE).lowpass(cutoff_hz=LOWPASS_CUTOFF, q=LOWPASS_Q)
   })
   let compiled = @graph.PatchRuntime(patch, context)
-  let output = compiled.output().left()
+  let output = compiled.output().left
 
   compiled.process()
 
@@ -207,12 +207,12 @@ fn block_then_zeros_holds(seed : Int32) -> Bool raise {
     (true, true) => gen_stereo_feedback_graph(graph_seed)
   }
   let ctx = channels_context()
-  let capacity = ctx.block_size()
+  let capacity = ctx.block_size
   let longer_size = capacity + 1 + gen.next(capacity)
   let dsp = @graph.PatchRuntime(patch, ctx)
   let twin = @graph.PatchRuntime(patch, ctx)
-  let left = dsp.output().left()
-  let right = dsp.output().right()
+  let left = dsp.output().left
+  let right = dsp.output().right
   for index in 0..<6 {
     let size = match gen.next(4) {
       _ if index == 0 => capacity
@@ -224,7 +224,7 @@ fn block_then_zeros_holds(seed : Int32) -> Bool raise {
     for i in 0..<capacity {
       let (want_left, want_right) = if i < size && size <= capacity {
         guard twin.process_frames(1) else { return false }
-        (twin.output().left()[0], twin.output().right()[0])
+        (twin.output().left[0], twin.output().right[0])
       } else {
         (0.0, 0.0)
       }
@@ -269,7 +269,7 @@ test "prop: a filter that overflows is silent and clears its history" {
         return false
       }
       dsp.process()
-      let sample = dsp.output().left()[0]
+      let sample = dsp.output().left[0]
       guard sample.is_finite() &&
         sample == filter.tick_mode(x, cutoff~, mode=LowPass) else {
         return false
@@ -289,7 +289,7 @@ test "compiled dsp: oscillator reads frequency from input buffer" {
     p.oscillator(p.constant(OSCILLATOR_FREQ), waveform=Sine)
   })
   let compiled = @graph.PatchRuntime(patch, context)
-  let output = compiled.output().left()
+  let output = compiled.output().left
 
   compiled.process()
 
@@ -309,7 +309,7 @@ test "compiled dsp: FM oscillator with modulated frequency" {
     p.oscillator(freq, waveform=Sine)
   })
   let compiled = @graph.PatchRuntime(patch, context)
-  let output = compiled.output().left()
+  let output = compiled.output().left
 
   compiled.process()
 
@@ -331,8 +331,8 @@ test "compiled dsp: StereoSignal Add and Sub operate channel-wise" {
   let sum_rt = @graph.PatchRuntime(sum_patch, context)
   sum_rt.process()
   for i in 0..<SMALL_BLOCK_SIZE {
-    assert_true((sum_rt.output().left()[i] - (0.25 : Float)).abs() < 1.0e-5)
-    assert_true((sum_rt.output().right()[i] - (0.5 : Float)).abs() < 1.0e-5)
+    assert_true((sum_rt.output().left[i] - (0.25 : Float)).abs() < 1.0e-5)
+    assert_true((sum_rt.output().right[i] - (0.5 : Float)).abs() < 1.0e-5)
   }
 
   let diff_patch : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
@@ -343,8 +343,8 @@ test "compiled dsp: StereoSignal Add and Sub operate channel-wise" {
   let diff_rt = @graph.PatchRuntime(diff_patch, context)
   diff_rt.process()
   for i in 0..<SMALL_BLOCK_SIZE {
-    assert_true((diff_rt.output().left()[i] - (0.25 : Float)).abs() < 1.0e-5)
-    assert_true((diff_rt.output().right()[i] - (-0.5 : Float)).abs() < 1.0e-5)
+    assert_true((diff_rt.output().left[i] - (0.25 : Float)).abs() < 1.0e-5)
+    assert_true((diff_rt.output().right[i] - (-0.5 : Float)).abs() < 1.0e-5)
   }
 }
 

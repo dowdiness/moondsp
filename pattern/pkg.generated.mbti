@@ -179,9 +179,10 @@ pub fn[A] Pat::slow(Self[A], TimeScale) -> Self[A]
 pub impl[A] Add for Pat[A]
 
 #derive(Eq, Hash, @debug.Debug)
-type Period
+pub struct Period {
+  cycles : @time.Rational
+}
 pub fn Period::Period(@time.Rational) -> Self raise InvalidPeriod
-pub fn Period::cycles(Self) -> @time.Rational
 pub fn Period::lcm(Self, Self) -> Self?
 pub fn Period::one() -> Self
 pub fn Period::scale(Self) -> TimeScale
@@ -196,21 +197,24 @@ pub fn Placement::to_local_time(Self, @time.Span) -> @time.Span raise QueryError
 pub fn Placement::to_parent_time(Self, @time.Span) -> @time.Span raise QueryError
 
 #derive(Eq, Hash, @debug.Debug)
-type PlyCount
+pub struct PlyCount {
+  value : Int32
+}
 pub fn PlyCount::PlyCount(Int32) -> Self raise PlyCountError
-pub fn PlyCount::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
-type Probability
+pub struct Probability {
+  value : Double
+}
 pub fn Probability::Probability(Double) -> Self raise InvalidProbability
 pub fn Probability::one() -> Self
 pub fn Probability::u53_threshold(Self) -> UInt64
-pub fn Probability::value(Self) -> Double
 
-type QueryWindow
+pub struct QueryWindow {
+  span : @time.Rational
+}
 pub fn QueryWindow::for_cycles(@time.CycleCount) -> Self
 pub fn QueryWindow::from_span(@time.Rational) -> Self?
-pub fn QueryWindow::span(Self) -> @time.Rational
 
 #derive(Eq, @debug.Debug)
 pub struct Repeat {
@@ -252,16 +256,18 @@ pub struct SignalTime {
 pub fn SignalTime::to_double(Self) -> Double
 
 #derive(Eq, @debug.Debug)
-type SlotWeight
+pub struct SlotWeight {
+  value : Int32
+}
 pub fn SlotWeight::SlotWeight(Int32) -> Self raise InvalidSlotWeight
 pub fn SlotWeight::one() -> Self
-pub fn SlotWeight::value(Self) -> Int32
 
 #derive(Eq, Hash, @debug.Debug)
-type TimeScale
+pub struct TimeScale {
+  factor : @time.Rational
+}
 pub fn TimeScale::TimeScale(@time.Rational) -> Self raise InvalidTimeScale
 pub fn TimeScale::checked_times(Self, Self) -> Self?
-pub fn TimeScale::factor(Self) -> @time.Rational
 pub fn TimeScale::inverse(Self) -> Self
 pub fn TimeScale::unit() -> Self
 pub fn TimeScale::whole(@time.CycleCount) -> Self

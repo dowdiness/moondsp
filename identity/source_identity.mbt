@@ -1,8 +1,8 @@
 ///|
 /// A validated namespace for one uninterrupted source-tracking lifetime.
 #derive(Eq, Debug)
-struct SourceEpoch {
-  value : Int64
+pub struct SourceEpoch {
+  serial : Int64
 }
 
 ///|
@@ -64,13 +64,7 @@ fn validate_source_identity_component(
 pub fn SourceEpoch::SourceEpoch(
   value : Int64,
 ) -> SourceEpoch raise StableIdError {
-  { value: validate_source_identity_component(value), }
-}
-
-///|
-/// Return the serialized epoch number.
-pub fn SourceEpoch::serial(self : SourceEpoch) -> Int64 {
-  self.value
+  { serial: validate_source_identity_component(value), }
 }
 
 ///|

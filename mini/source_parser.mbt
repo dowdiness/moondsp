@@ -36,7 +36,7 @@ pub const DEFAULT_DELAY_DAMPING : Double = 0.35
 ///|
 /// Shared tempo-synced stereo delay bus configuration for a score.
 #derive(Eq, Debug)
-struct DelayConfig {
+pub struct DelayConfig {
   left_beats : Double
   right_beats : Double
   feedback : Double
@@ -54,26 +54,6 @@ pub fn DelayConfig::default() -> DelayConfig {
 }
 
 ///|
-pub fn DelayConfig::left_beats(self : DelayConfig) -> Double {
-  self.left_beats
-}
-
-///|
-pub fn DelayConfig::right_beats(self : DelayConfig) -> Double {
-  self.right_beats
-}
-
-///|
-pub fn DelayConfig::feedback(self : DelayConfig) -> Double {
-  self.feedback
-}
-
-///|
-pub fn DelayConfig::damping(self : DelayConfig) -> Double {
-  self.damping
-}
-
-///|
 /// Default master bus soft-clipper drive when a score declares no `master(...)`.
 pub const DEFAULT_MASTER_DRIVE : Double = 0.0
 
@@ -85,7 +65,7 @@ pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
 /// Master bus dynamics configuration for a score (`drive` and `compression` in `0..1`).
 /// The default (`0.0, 0.0`) is transparent and leaves dry + wet output untouched.
 #derive(Eq, Debug)
-struct MasterConfig {
+pub struct MasterConfig {
   drive : Double
   compression : Double
 }
@@ -93,16 +73,6 @@ struct MasterConfig {
 ///|
 pub fn MasterConfig::default() -> MasterConfig {
   { drive: DEFAULT_MASTER_DRIVE, compression: DEFAULT_MASTER_COMPRESSION, }
-}
-
-///|
-pub fn MasterConfig::drive(self : MasterConfig) -> Double {
-  self.drive
-}
-
-///|
-pub fn MasterConfig::compression(self : MasterConfig) -> Double {
-  self.compression
 }
 
 ///|

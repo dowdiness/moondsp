@@ -122,7 +122,7 @@ fn ScoreWriter::emit(
 ) -> WrittenNode raise SourceProblem {
   match op {
     Iter(child, cycles) if cycles.count == 1 => return child
-    Ply(child, count) if count.value() == 1 => return child
+    Ply(child, count) if count.value == 1 => return child
     Shift(child, delta) if delta.is_zero() => return child
     _ => ()
   }
@@ -145,13 +145,13 @@ fn ScoreWriter::emit(
           self.pair(set.0.reinterpret_as_int64(), at)
         }
         for owner in owners {
-          word(owner.1.key().in_bank(owner.0.code()).encode())
+          word(owner.1.key.in_bank(owner.0.code()).encode())
         }
       }
     }
   }
   fn scale(rate : @pattern.TimeScale) -> Unit raise SourceProblem {
-    self.rational(rate.factor(), at)
+    self.rational(rate.factor, at)
   }
   fn edges(children : Array[WrittenNode]) -> Unit raise SourceProblem {
     let start = self.reserve(children.length(), at)
@@ -243,7 +243,7 @@ fn ScoreWriter::emit(
       number(signal.low)
       number(signal.high)
       scale(signal.rate)
-      let rate = signal.rate.factor()
+      let rate = signal.rate.factor
       let signature = signal.signature()
       let shaped = @identity.ContentSeed::from_text(
         "signal:\{control}:\{signature}",
@@ -294,7 +294,7 @@ fn ScoreWriter::emit(
       } else {
         (@build.TAG_SLOW, "slow")
       }
-      let factor = rate.factor()
+      let factor = rate.factor
       let seed = branch(
         kind,
         [child],
@@ -328,7 +328,7 @@ fn ScoreWriter::emit(
       let seed = branch(
         "scramble",
         [c],
-        "\{scramble.slots}:\{scramble.probability.value()}:\{scramble.seed}",
+        "\{scramble.slots}:\{scramble.probability.value}:\{scramble.seed}",
       )
       word(scramble.slots)
       word(scramble.seed)
@@ -336,8 +336,8 @@ fn ScoreWriter::emit(
       (@build.TAG_SCRAMBLE, seed)
     }
     Ply(c, n) => {
-      let seed = branch("ply", [c], n.value().to_string())
-      word(n.value())
+      let seed = branch("ply", [c], n.value.to_string())
+      word(n.value)
       (@build.TAG_PLY, seed)
     }
     Euclid(child, rhythm) => {
@@ -351,7 +351,7 @@ fn ScoreWriter::emit(
     }
     Degrade(child, p, step) => {
       let salt = drop_salt(step)
-      let seed = branch("degrade", [child], "\{p.value()}\{salt}")
+      let seed = branch("degrade", [child], "\{p.value}\{salt}")
       word(
         child.content.then(@identity.ContentSeed::from_text(salt)).rng_seed(),
       )

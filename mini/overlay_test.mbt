@@ -258,8 +258,8 @@ test "Draft tracks origins on implicit newline layers and preserves line 2+ acro
   let sd_origin = TestOrigin::from_event(before[1])
   match sd_origin.locate_in(draft) {
     @mini.OriginLocation::Located(range, _) => {
-      assert_eq(range.start(), 11)
-      assert_eq(range.end(), 13)
+      assert_eq(range.start, 11)
+      assert_eq(range.end, 13)
     }
     _ => fail("expected sd origin on line 2 to be located")
   }
@@ -268,8 +268,8 @@ test "Draft tracks origins on implicit newline layers and preserves line 2+ acro
   assert_true(draft.prepare_playback() is Err(_))
   match sd_origin.locate_in(draft) {
     @mini.OriginLocation::Located(range, _) => {
-      assert_eq(range.start(), 9)
-      assert_eq(range.end(), 11)
+      assert_eq(range.start, 9)
+      assert_eq(range.end, 11)
     }
     _ =>
       fail("expected sd origin on line 2 to survive unclosed quote on line 1")
@@ -283,8 +283,8 @@ test "Draft tracks origins on implicit newline layers and preserves line 2+ acro
   assert_true(draft.prepare_playback() is Err(_))
   match sd_origin.locate_in(draft) {
     @mini.OriginLocation::Located(range, _) => {
-      assert_eq(range.start(), 17)
-      assert_eq(range.end(), 19)
+      assert_eq(range.start, 17)
+      assert_eq(range.end, 19)
     }
     _ =>
       fail(

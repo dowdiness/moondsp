@@ -78,7 +78,7 @@ test "shared construction allowance covers layers and sections in source order" 
     guard draft.check_playback_within(window) is Err(diagnostic) else {
       fail("draft accepted")
     }
-    assert_true(diagnostic.problem() == expected)
+    assert_true(diagnostic.problem == expected)
     let result = Ok(finish_score(input, window~)) catch {
       problem => Err(problem)
     }
@@ -96,7 +96,7 @@ test "a resized fill reuses only its own section's expression" {
   let exprs = song
     .occurrences()
     .iter()
-    .map(o => o.section().layers()[0].content())
+    .map(o => o.section.layers()[0].content)
     .collect()
   assert_eq(exprs.length(), 4)
   assert_true(physical_equal(exprs[0], exprs[1]))

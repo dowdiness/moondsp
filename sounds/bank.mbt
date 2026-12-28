@@ -71,7 +71,7 @@ pub fn Recording::from_mono(
   waveform : FixedArray[Float],
   rate : @moondsp.SampleRate,
 ) -> Recording {
-  { rate: rate.hz(), waveform: waveform.copy(), layout: Mono, }
+  { rate: rate.hz, waveform: waveform.copy(), layout: Mono, }
 }
 
 ///|
@@ -81,7 +81,7 @@ pub fn Recording::from_stereo(
   rate : @moondsp.SampleRate,
 ) -> Recording? {
   guard waveform.length() % 2 == 0 else { return None }
-  Some({ rate: rate.hz(), waveform: waveform.copy(), layout: Stereo, })
+  Some({ rate: rate.hz, waveform: waveform.copy(), layout: Stereo, })
 }
 
 ///|
@@ -184,8 +184,8 @@ pub fn load_generated(
 ) -> Unit raise SampleRefused {
   for sample in samples {
     match sample.waveform {
-      Generated(Ping) => load_ping(store, sample, rate.hz())
-      Generated(Burst) => load_burst(store, sample, rate.hz())
+      Generated(Ping) => load_ping(store, sample, rate.hz)
+      Generated(Burst) => load_burst(store, sample, rate.hz)
       Recorded => ()
     }
   }
@@ -198,7 +198,7 @@ pub fn Recording::register(
   sample : @sound.Sample,
   rate : @moondsp.SampleRate,
 ) -> Unit raise SampleRefused {
-  guard self.rate == rate.hz() else { raise OtherRate(self.rate) }
+  guard self.rate == rate.hz else { raise OtherRate(self.rate) }
   register_pcm(store, sample, self.waveform, layout=self.layout)
 }
 

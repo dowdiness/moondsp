@@ -229,7 +229,7 @@ fn ParsedSource::admit(
   window : @pattern.QueryWindow,
 ) -> Array[Spending] raise SourceProblem {
   let parts = self.info.admit_parts()
-  let queries = self.admit_queries(window.span())
+  let queries = self.admit_queries(window.span)
   self.construction.require_compilable()
   if self.body is Pattern(expr) && !expr.can_loop() {
     raise OverLimit(EntryPeriod)
@@ -420,7 +420,7 @@ fn measure_section(
   info : ScoreInfo,
   anchors? : @score.SourceAnchors,
 ) -> (SectionCost, StructuralPeak) {
-  let rate = section.rate().factor()
+  let rate = section.rate().factor
   let growth = rate.numerator.max(rate.denominator).to_double()
   let local_width = width * rate.to_double()
   let mut events = 0.0
@@ -428,7 +428,7 @@ fn measure_section(
   let mut peak = peak
   let layer_costs : Array[LayerCost] = []
   for layer in section.layers() {
-    let expr = layer.content()
+    let expr = layer.content
     let cost = expr.query_cost(local_width, anchors?)
     let blame = blame_expr(
       expr,
@@ -549,7 +549,7 @@ fn measure_sections(
     let name = part.section
     if !by_name.contains(name) {
       let (cost, next) = measure_section(
-        occurrences[i].section(),
+        occurrences[i].section,
         name,
         part.span,
         width,

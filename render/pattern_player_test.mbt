@@ -22,7 +22,7 @@ test "Player::compile(@score.Pattern) matches @render.music bit-for-bit across c
     @score.sound("bd"),
     @score.sound("hh"),
     @score.play(sample),
-    @score.play(sample, pitch=sample.root.midi() + 5.0),
+    @score.play(sample, pitch=sample.root.midi + 5.0),
   ]).fast(2)
   let phrase = melody + low + drums
 
@@ -35,7 +35,7 @@ test "Player::compile(@score.Pattern) matches @render.music bit-for-bit across c
     length=Frames(4096L),
   )
   assert_eq(from_player.frames(), from_offline.frames())
-  assert_eq(from_player.samples(), from_offline.samples())
+  assert_eq(from_player.samples, from_offline.samples)
 }
 
 ///|
@@ -58,7 +58,7 @@ test "Player::compile(@song.Song) and RepeatingSong match @render.music across s
   p_song.compile(song).start()
   let cap_song = @render.capture(p_song, Cycles(2))
   let ref_song = @render.audio(song, sample_rate=48000, length=Cycles(2))
-  assert_eq(cap_song.samples(), ref_song.samples())
+  assert_eq(cap_song.samples, ref_song.samples)
 
   // Repeating song across wrap-around into cycle 3
   let p_rep = @render.player(sample_rate=48000, block_size=128)
@@ -69,7 +69,7 @@ test "Player::compile(@song.Song) and RepeatingSong match @render.music across s
     sample_rate=48000,
     length=Cycles(3),
   )
-  assert_eq(cap_rep.samples(), ref_rep.samples())
+  assert_eq(cap_rep.samples, ref_rep.samples)
 }
 
 ///|
@@ -82,9 +82,9 @@ test "same-named distinct sections preserve their own audio in Player::compile" 
   p.compile(song).start()
   let cap = @render.capture(p, Cycles(2))
   let offline = @render.audio(song, sample_rate=48000, length=Cycles(2))
-  assert_eq(cap.samples(), offline.samples())
+  assert_eq(cap.samples, offline.samples)
   // Section 2 begins at frame 80,000 (1 cycle at 144 BPM, 48 kHz) and must be audible
-  assert_true(energy(cap.samples(), 80000, 84096) > 0.1)
+  assert_true(energy(cap.samples, 80000, 84096) > 0.1)
 }
 
 ///|
@@ -94,7 +94,7 @@ test "single-element sequence audio matches @render.music across cycles" {
   p.compile(phrase).start()
   let cap = @render.capture(p, Cycles(2))
   let offline = @render.audio(phrase, sample_rate=48000, length=Cycles(2))
-  assert_eq(cap.samples(), offline.samples())
+  assert_eq(cap.samples, offline.samples)
 }
 
 ///|
@@ -114,7 +114,7 @@ test "Player::compile(@score.Pattern).replace() changes live audio on next cycle
   let ref_cycle2 = @render.capture(unchanged, Cycles(1))
 
   // First cycle is identical; after live replace, second cycle diverges
-  assert_eq(cycle1.samples(), ref_cycle1.samples())
-  assert_true(cycle2.samples() != ref_cycle2.samples())
-  assert_true(energy(cycle2.samples(), 0, cycle2.frames()) > 0.01)
+  assert_eq(cycle1.samples, ref_cycle1.samples)
+  assert_true(cycle2.samples != ref_cycle2.samples)
+  assert_true(energy(cycle2.samples, 0, cycle2.frames()) > 0.01)
 }

@@ -291,7 +291,7 @@ test "sequential song sections are admitted while overlapping ones reject in Dra
   guard state.diagnostic() is Some(diagnostic) else {
     fail("expected admission diagnostic")
   }
-  assert_true(diagnostic.problem() is OverLimit(Budget(_)))
+  assert_true(diagnostic.problem is OverLimit(Budget(_)))
   assert_true(draft.prepare_playback() is Err(_))
 
   // A Draft that learns its player later reports the same at the same version.
@@ -350,7 +350,7 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
             a.outline().to_owned() == b.outline().to_owned() &&
             a.bpm() == b.bpm() &&
             repeats(a) == repeats(b)
-          (Err(diagnostic), Err(problem)) => diagnostic.problem() == problem
+          (Err(diagnostic), Err(problem)) => diagnostic.problem == problem
           _ => false
         }
       },
@@ -604,12 +604,12 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
 test "arbitrary decimal .gate(...) never inflates time precision" {
   let window = calibrated_window()
   let base_mag = parse_test_expr("note(\"C4@4 D4@4 E4@4 F4@4\").slow(8)").0.query_cost(
-      window.span().to_double(),
+      window.span.to_double(),
     ).magnitude
   for ratio in ["0.88", "0.65", "0.123456"] {
     let gated_mag = parse_test_expr(
         "note(\"C4@4 D4@4 E4@4 F4@4\").slow(8).gate(\{ratio})",
-      ).0.query_cost(window.span().to_double()).magnitude
+      ).0.query_cost(window.span.to_double()).magnitude
     assert_eq(gated_mag, base_mag)
   }
 }
@@ -967,7 +967,7 @@ test "loopCycle admission separates denominator scaling and nested loop resets f
       "note(\"C4\").loopCycle(2147483647)", "note(\"C4\").loopCycle(4096).slow(4096)",
     ] {
     guard Draft(rejected).check_playback_within(window) is Err(diagnostic) &&
-      diagnostic.problem() is OverLimit(Budget(detail)) else {
+      diagnostic.problem is OverLimit(Budget(detail)) else {
       fail("expected TimePrecision refusal for " + rejected)
     }
     assert_eq(detail.budget, TimePrecision)
@@ -987,7 +987,7 @@ test "refusing 24 distinct every(2, fast(p)) factors with a non-zero window stay
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational(2L, 45L)).unwrap()
   guard Draft(buf.to_string()).check_playback_within(window) is Err(diagnostic) &&
-    diagnostic.problem() is OverLimit(Budget(_)) else {
+    diagnostic.problem is OverLimit(Budget(_)) else {
     fail("expected Budget refusal for 24 distinct every(2, fast(p)) factors")
   }
 }

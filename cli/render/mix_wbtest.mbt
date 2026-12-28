@@ -232,12 +232,11 @@ test "prop: the WAV file holds the rendered samples, each at its nearest 16-bit 
       let r = rendered("bpm(240);\n\{pattern}") catch { _ => return false }
       let bytes = r.whole.encode_wav() catch { _ => return false }
       let wav = @wav.decode(bytes) catch { _ => return false }
-      wav.channels() == 2 &&
-      wav.sample_rate() == RATE &&
-      wav.source_format() is PcmI16 &&
-      wav.samples().length() == r.whole.samples.length() &&
-      wav
-      .samples()
+      wav.channels == 2 &&
+      wav.sample_rate == RATE &&
+      wav.source_format is PcmI16 &&
+      wav.samples.length() == r.whole.samples.length() &&
+      wav.samples
       .iter()
       .zip(r.whole.samples.iter())
       .all(p => (p.0 - p.1.to_double()).abs() <= 0.5 / 32768.0)
@@ -498,9 +497,7 @@ test "warnings isolate overlapping and repeated parts by ID, not table window" {
   assert_eq(layer.sections[0].unwrap(), layer.sections[1].unwrap())
   assert_true(layer.sections[1].unwrap().peak > 1.0 / 32768.0)
   assert_true(layer.sections[2].unwrap().peak > 1.0 / 32768.0)
-  assert_eq(r.sections.map(s => s.part_id.value()), [
-    "playing", "muted-id", "tail",
-  ])
+  assert_eq(r.sections.map(s => s.part_id.0), ["playing", "muted-id", "tail"])
   assert_eq(silent_warnings(r), [
     "Warning at 1:5: hit makes no sound in parts shared [muted-id], tail",
   ])

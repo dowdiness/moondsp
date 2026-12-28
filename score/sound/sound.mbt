@@ -230,7 +230,7 @@ pub(all) struct Note {
 ///|
 /// At `pitch`, or at the root pitch of the sound.
 pub fn Note::Note(sound : Sound, pitch? : Double) -> Note {
-  { sound, pitch: pitch.unwrap_or(sound.root.midi()), }
+  { sound, pitch: pitch.unwrap_or(sound.root.midi), }
 }
 
 ///|

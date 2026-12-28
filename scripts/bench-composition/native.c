@@ -1,12 +1,15 @@
-// Reuse the bench-stereo glibc counters and monotonic clock.
-#include "bench.h"
+#include <malloc.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifndef OUTPUT_CHANNELS
 #define OUTPUT_CHANNELS 1
 #endif
 
+void moonbit_init(void);
 int32_t construct(void);
 int32_t restart(void);
 int32_t play(int, int, int);
@@ -14,6 +17,38 @@ uint32_t fingerprint(void);
 uint32_t sample_bits(int);
 
 enum { frames = BENCH_FRAMES };
+
+// GNU ld wraps references in the generated code and statically linked runtime.
+// Live bytes are glibc usable sizes, not requested sizes or process RSS.
+static long calls, live;
+#ifdef COUNT
+void *__real_malloc(size_t);
+void *__real_calloc(size_t, size_t);
+void *__real_realloc(void *, size_t);
+void __real_free(void *);
+
+static void *record(void *p) {
+  ++calls;
+  live += malloc_usable_size(p);
+  return p;
+}
+void *__wrap_malloc(size_t n) { return record(__real_malloc(n)); }
+void *__wrap_calloc(size_t n, size_t s) { return record(__real_calloc(n, s)); }
+void *__wrap_realloc(void *p, size_t n) {
+  live -= malloc_usable_size(p);
+  return record(__real_realloc(p, n));
+}
+void __wrap_free(void *p) {
+  live -= malloc_usable_size(p);
+  __real_free(p);
+}
+#endif
+
+static double us(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return t.tv_sec * 1e6 + t.tv_nsec / 1e3;
+}
 
 int main(int argc, char **argv) {
   if (argc == 2 && strcmp(argv[1], "--construct") == 0) {

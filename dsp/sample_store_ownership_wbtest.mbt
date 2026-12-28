@@ -71,8 +71,8 @@ test "reservation cannot be read as published PCM even during pending writes" {
     player.fill(out, number=SampleNumber::assume_valid(0), pitch=60, speed=1)
     is Mono,
   )
-  assert_eq(out.left().get(0), 0.0F)
-  assert_eq(out.right().get(0), 0.0F)
+  assert_eq(out.left.get(0), 0.0F)
+  assert_eq(out.right.get(0), 0.0F)
 
   // Abandoning keeps the reservation intact for a retry.
   store.abandon()
@@ -100,8 +100,8 @@ test "reservation cannot be read as published PCM even during pending writes" {
     player.fill(out, number=SampleNumber::assume_valid(0), pitch=60, speed=1)
     is Stereo,
   )
-  assert_eq(out.left().get(0), 3.0F)
-  assert_eq(out.right().get(0), -3.0F)
+  assert_eq(out.left.get(0), 3.0F)
+  assert_eq(out.right.get(0), -3.0F)
 }
 
 ///|
@@ -126,8 +126,8 @@ test "stale handle after incomplete scan never reads a newer recording and does 
   let n0 = SampleNumber::assume_valid(0)
   // Bind and read frame 0 of recording 1 (Stereo).
   assert_true(missed_player.fill(out, number=n0, pitch=60, speed=1) is Stereo)
-  assert_eq(out.left().get(0), 10.0F)
-  assert_eq(out.right().get(0), -10.0F)
+  assert_eq(out.left.get(0), 10.0F)
+  assert_eq(out.right.get(0), -10.0F)
 
   // Replace entry 0 with recording 2 (4 scalars -> takes the remaining half).
   assert_eq(
@@ -157,15 +157,15 @@ test "stale handle after incomplete scan never reads a newer recording and does 
   // A stale handle must NOT read recording 3's PCM; it fails safe to silence
   // while preserving its original Stereo layout.
   assert_true(missed_player.fill(out, number=n0, pitch=60, speed=1) is Stereo)
-  assert_eq(out.left().get(0), 0.0F)
-  assert_eq(out.right().get(0), 0.0F)
+  assert_eq(out.left.get(0), 0.0F)
+  assert_eq(out.right.get(0), 0.0F)
 
   // Now test generation check BEFORE marking:
   // Re-bind a fresh player on recording 3, replace with recording 4, omit from
   // scan so recording 3's block is reclaimed, then reuse it for recording 5.
   let stale_marker = SamplePlayer(store)
   assert_true(stale_marker.fill(out, number=n0, pitch=60, speed=1) is Mono)
-  assert_eq(out.left().get(0), 99.0F)
+  assert_eq(out.left.get(0), 99.0F)
   // Reclaim recording 2 while keeping recording 3 pinned by stale_marker.
   store.scan(() => stale_marker.mark_samples())
   assert_eq(
@@ -221,7 +221,7 @@ test "descriptor exhaustion and arena fragmentation recover cleanly after scan" 
     )
     let p = SamplePlayer(store)
     ignore(p.fill(out, number=n0, pitch=60, speed=1))
-    assert_eq(out.left().get(0), v)
+    assert_eq(out.left.get(0), v)
     players.push(p)
   }
   assert_eq(store.used, 8)
@@ -237,7 +237,7 @@ test "descriptor exhaustion and arena fragmentation recover cleanly after scan" 
   )
   // Finish player 0's tail and scan -> frees 1 descriptor; 9th succeeds.
   ignore(players[0].fill(out, number=n0, pitch=60, speed=1))
-  assert_eq(out.left().get(0), 1.5F)
+  assert_eq(out.left.get(0), 1.5F)
   store.scan(() => {
     for p in players {
       p.mark_samples()
@@ -291,7 +291,7 @@ test "descriptor exhaustion and arena fragmentation recover cleanly after scan" 
   )
   // Pin middle block B.
   ignore(p_b.fill(out, number=SampleNumber::assume_valid(1), pitch=60, speed=1))
-  assert_eq(out.left().get(0), 2.0F)
+  assert_eq(out.left.get(0), 2.0F)
   // Clear slots 0, 1, 2 and scan while B is still pinned.
   for id in 0..<3 {
     frag.clear(id~)
@@ -323,7 +323,7 @@ test "descriptor exhaustion and arena fragmentation recover cleanly after scan" 
     ignore(
       p_b.fill(out, number=SampleNumber::assume_valid(1), pitch=60, speed=1),
     )
-    assert_eq(out.left().get(0), expected)
+    assert_eq(out.left.get(0), expected)
   }
   assert_store_invariants(frag)
 }
@@ -566,8 +566,8 @@ test "randomized reserve, begin, append, abandon, commit, replace, reset, copy, 
           }
           assert_eq(layout, mp.layout)
           for j in 0..<n {
-            let l = out.left().get(j)
-            let r = out.right().get(j)
+            let l = out.left.get(j)
+            let r = out.right.get(j)
             if mp.phase == 1 && mp.pos < mp.frames {
               let exp_l = encode_sample(mp.rec_id, mp.pos, false)
               let exp_r = if mp.layout is Stereo {

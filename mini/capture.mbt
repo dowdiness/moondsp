@@ -34,7 +34,7 @@ pub(all) suberror CaptureError {
 }
 
 ///|
-/// Capture onsets in `[0, window.span())` without imposing the live player's
+/// Capture onsets in `[0, window.span)` without imposing the live player's
 /// audio-block or repeat-period limits. Song sources are refused explicitly.
 /// Reject a query whose work, nesting, or exact-time growth is unsafe before
 /// compiling. An event already sounding at zero is not an onset.
@@ -47,7 +47,7 @@ pub fn capture_pattern(
     problem => raise InvalidSource(problem)
   }
   guard source.body() is Pattern(expr) else { raise UnsupportedSong }
-  let span = window.span()
+  let span = window.span
   let width = span.to_double()
   let cost = expr.query_cost(width, from_cycle_start=true)
   // A fractional endpoint contributes both its numerator and denominator

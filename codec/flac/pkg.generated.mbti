@@ -21,12 +21,13 @@ pub suberror FlacError {
 
 // Types and methods
 #derive(@debug.Debug)
-type FlacFile
-pub fn FlacFile::bits_per_sample(Self) -> Int32
-pub fn FlacFile::channels(Self) -> Int32
+pub struct FlacFile {
+  sample_rate : Int32
+  channels : Int32
+  bits_per_sample : Int32
+  samples : ReadOnlyArray[Double]
+}
 pub fn FlacFile::frame_count(Self) -> Int32
-pub fn FlacFile::sample_rate(Self) -> Int32
-pub fn FlacFile::samples(Self) -> ReadOnlyArray[Double]
 
 // Type aliases
 

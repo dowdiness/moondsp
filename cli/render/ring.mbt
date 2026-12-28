@@ -23,8 +23,8 @@ fn Ring::Ring(body : Int32) -> Ring {
 
 ///|
 fn Ring::hear(self : Ring, start : Int32, block : @moondsp.StereoView) -> Unit {
-  let left = block.left()
-  let right = block.right()
+  let left = block.left
+  let right = block.right
   let tail = start >= self.body
   for i in 0..<block.length() {
     let level = left[i].to_double().abs().max(right[i].to_double().abs())

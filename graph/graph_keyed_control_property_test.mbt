@@ -29,8 +29,8 @@ fn keyed_dsp(
       ctx,
       dsp.channels(),
       () => dsp.process(),
-      () => dsp.output().left(),
-      () => dsp.output().right(),
+      () => dsp.output().left,
+      () => dsp.output().right,
     ),
     dsp,
   )

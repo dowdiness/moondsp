@@ -147,7 +147,7 @@ pub impl Show for DspValueError with fn output(self, logger) {
 /// frequency.
 #valtype
 #derive(Eq, Debug)
-struct SampleRate {
+pub struct SampleRate {
   hz : Double
 }
 
@@ -164,16 +164,11 @@ pub fn SampleRate::SampleRate(hz : Double) -> SampleRate raise DspValueError {
 const LOWEST_SAMPLE_RATE_HZ : Double = 1.0
 
 ///|
-/// The rate in Hz.
-pub fn SampleRate::hz(self : SampleRate) -> Double {
-  self.hz
-}
-
-///|
 /// Shared execution context for block-based DSP processing.
-struct DspContext {
+pub struct DspContext {
   sample_rate : SampleRate
   block_size : Int32
+  /// The store graphs compiled with this context read waveforms from.
   samples : SampleStore
 }
 
@@ -188,24 +183,6 @@ pub fn DspContext::DspContext(
 ) -> DspContext raise DspValueError {
   guard block_size >= 0 else { raise InvalidBlockSize(block_size) }
   { sample_rate, block_size, samples, }
-}
-
-///|
-/// The store graphs compiled with this context read waveforms from.
-pub fn DspContext::samples(self : DspContext) -> SampleStore {
-  self.samples
-}
-
-///|
-/// Return the configured sample rate for this processing context.
-pub fn DspContext::sample_rate(self : DspContext) -> SampleRate {
-  self.sample_rate
-}
-
-///|
-/// Return the configured block size for this processing context.
-pub fn DspContext::block_size(self : DspContext) -> Int32 {
-  self.block_size
 }
 
 ///|

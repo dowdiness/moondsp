@@ -32,7 +32,7 @@ pub fn CutoffFrequency::hz(
   hz : Double,
   sample_rate : SampleRate,
 ) -> CutoffFrequency raise DspValueError {
-  let turns = Float::from_double(hz / sample_rate.hz())
+  let turns = Float::from_double(hz / sample_rate.hz)
   guard turns > 0.0 && turns <= MAX_CUTOFF_TURNS else {
     raise InvalidCutoffFrequency(hz)
   }
@@ -47,7 +47,7 @@ pub fn CutoffFrequency::nearest_hz(
   sample_rate : SampleRate,
 ) -> CutoffFrequency {
   let hz = if hz > MIN_SIGNAL_CUTOFF_HZ { hz } else { MIN_SIGNAL_CUTOFF_HZ }
-  let turns = Float::from_double(hz.to_double() / sample_rate.hz())
+  let turns = Float::from_double(hz.to_double() / sample_rate.hz)
   { turns: if turns < MAX_CUTOFF_TURNS { turns } else { MAX_CUTOFF_TURNS }, }
 }
 

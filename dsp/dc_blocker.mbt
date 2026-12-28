@@ -46,7 +46,7 @@ pub fn DcBlocker::DcBlocker(cutoff : CutoffFrequency) -> DcBlocker {
 /// Create a DC blocker for `sample_rate` using the default ~15 Hz cutoff.
 pub fn DcBlocker::default(sample_rate : SampleRate) -> DcBlocker {
   let raw_turns = Float::from_double(
-    DEFAULT_DC_BLOCKER_CUTOFF_HZ / sample_rate.hz(),
+    DEFAULT_DC_BLOCKER_CUTOFF_HZ / sample_rate.hz,
   )
   let turns = if raw_turns > MAX_DEFAULT_DC_BLOCKER_TURNS {
     MAX_DEFAULT_DC_BLOCKER_TURNS

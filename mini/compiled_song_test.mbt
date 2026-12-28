@@ -65,8 +65,8 @@ test "parts of one section share its identity in the compiled song" {
   )
   let occurrences = snapshot.occurrences()
   assert_eq(occurrences.length(), 2)
-  assert_true(occurrences[0].section().id() == occurrences[1].section().id())
-  assert_true(occurrences[0].id() != occurrences[1].id())
+  assert_true(occurrences[0].section.id() == occurrences[1].section.id())
+  assert_true(occurrences[0].id != occurrences[1].id)
 }
 
 ///|
@@ -76,7 +76,7 @@ test "a section name outside the identity alphabet compiles and stays distinct" 
   )
   let occurrences = snapshot.occurrences()
   assert_eq(occurrences.length(), 2)
-  assert_true(occurrences[0].section().id() != occurrences[1].section().id())
+  assert_true(occurrences[0].section.id() != occurrences[1].section.id())
 }
 
 ///|
@@ -84,7 +84,7 @@ test "part names and fill prefixes outside the identity alphabet compile" {
   let song = @mini.parse_song(
     "song(section(\"a\",1,note(\"60\")),section(\"rest\",1,note(\"62\")),part(\"my part\",\"a\"),part(\"my.part\",\"a\",2),fill(\"gap fill\",\"rest\"))",
   )
-  let ids = song.occurrences().map(o => o.id().value())
+  let ids = song.occurrences().map(o => o.id.0)
   assert_eq(ids, ["my.20.part", "my.2e.part", "gap.20.fill:0"])
   assert_true(ids[0] != ids[1])
 }

@@ -13,7 +13,7 @@ fn ramp_length(bits : UInt64) -> (@dsp.RampTime, Int32) raise {
   let (seconds, rate) = ramp_seconds(bits)
   (
     @dsp.RampTime::seconds(seconds, rate),
-    @math.ceil(seconds * rate.hz()).to_int(),
+    @math.ceil(seconds * rate.hz).to_int(),
   )
 }
 
@@ -26,7 +26,7 @@ fn ramp_seconds(bits : UInt64) -> (Double, @dsp.SampleRate) raise {
     1UL => (bits / 16UL % 4001UL).to_double() / 1000.0
     _ => (bits / 16UL % 2000001UL).to_double() / 1000.0
   }
-  (samples / rate.hz(), rate)
+  (samples / rate.hz, rate)
 }
 
 ///|
@@ -219,7 +219,7 @@ test "prop: a ramp time is accepted exactly when at least 0 and at most 21474836
       let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
       let seconds = any_double(input.0)
       let accepted = seconds >= 0.0 &&
-        @math.ceil(seconds * rate.hz()) <= 2147483647.0
+        @math.ceil(seconds * rate.hz) <= 2147483647.0
       match (Ok(@dsp.RampTime::seconds(seconds, rate)) catch { e => Err(e) }) {
         Ok(_) => accepted
         Err(@dsp.InvalidRampTime(rejected)) =>

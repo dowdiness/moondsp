@@ -62,7 +62,7 @@ fn ClockMap::apply(
     (FixedCycles(n), _) => Some(@time.Rational::from_int(n))
     (_, None) => None
     (Scale(rate), Some(p)) =>
-      Some(p.div_checked(rate.factor())) catch {
+      Some(p.div_checked(rate.factor)) catch {
         _ => None
       }
     (WholeCycles(n), Some(p)) =>
@@ -104,7 +104,7 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
       unit_summary
     Chord(_, notes, _, _) => { ..unit_summary, shape: Uniform(notes.length()), }
     Signal(_, signal, _) =>
-      { ..unit_summary, whole: Some(signal.rate.inverse().factor()), }
+      { ..unit_summary, whole: Some(signal.rate.inverse().factor), }
     Stack(nodes, _) => {
       let mut result = silent_summary
       for node in nodes {

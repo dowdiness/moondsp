@@ -104,7 +104,7 @@ test "rest atoms reserve their notation slots without emitting events" {
 test "parse preserves rest timing and source identity" {
   let phrase = @mini.parse("note(\"C4 ~ E4 ~\")")
   assert_true(
-    phrase.expr().entry_period().map(p => p.cycles()) ==
+    phrase.expr().entry_period().map(p => p.cycles) ==
     Some(@time.Rational::from_int(1)),
   )
   let events = phrase.events()
@@ -479,7 +479,7 @@ fn TestOrigin::locate_in(
 fn draft_program(draft : @mini.Draft) -> @score.ScoreProgram raise {
   let input = match draft.prepare_playback() {
     Ok(input) => input
-    Err(diagnostic) => fail(diagnostic.problem().to_string())
+    Err(diagnostic) => fail(diagnostic.problem.to_string())
   }
   input.compile_program()
 }
@@ -551,7 +551,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   assert_true(
     match draft.check_playback_within(window) {
       Ok(_) => false
-      Err(diagnostic) => diagnostic.problem() is OverLimit(Budget(_))
+      Err(diagnostic) => diagnostic.problem is OverLimit(Budget(_))
     },
   )
   // The player stays known while an edit leaves the text unparsable, so
@@ -561,14 +561,13 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   assert_true(draft.state().diagnostic() is Some(_))
   edit_draft(draft, end - 1, end - 1, ")")
   assert_true(
-    draft.state().diagnostic().map(d => d.problem())
-    is Some(OverLimit(Budget(_))),
+    draft.state().diagnostic().map(d => d.problem) is Some(OverLimit(Budget(_))),
   )
   // A Euclidean rhythm over 128 steps breaks a notation rule, so the Draft
   // refuses it before any player is known.
   let euclid = @mini.Draft("note(\"c4(3,200) e4\")")
   assert_eq(
-    euclid.state().diagnostic().map(d => d.problem()),
+    euclid.state().diagnostic().map(d => d.problem),
     Some(OverLimit(EuclideanSteps)),
   )
 }
@@ -608,8 +607,8 @@ test "Draft preparation preserves weighted timing and note source origin" {
   assert_eq(events[2].whole.start, @time.Rational(3L, 4L))
   match locate_event(draft, events[0]) {
     @mini.OriginLocation::Located(range, _) => {
-      assert_eq(range.start(), 6)
-      assert_eq(range.end(), 8)
+      assert_eq(range.start, 6)
+      assert_eq(range.end, 8)
     }
     _ => fail("weighted note origin should remain locatable")
   }
@@ -630,8 +629,8 @@ test "Draft lowers explicit chord voices with one brace-token origin" {
   )
   match locate_event(draft, events[0]) {
     @mini.OriginLocation::Located(range, _) => {
-      assert_eq(range.start(), 7)
-      assert_eq(range.end(), 17)
+      assert_eq(range.start, 7)
+      assert_eq(range.end, 17)
     }
     _ => fail("explicit chord origin should point to its full brace atom")
   }
@@ -764,7 +763,7 @@ test "Draft missing outer delimiter retains live atoms but not deleted generatio
   guard draft.prepare_playback() is Err(diagnostic) else {
     fail("expected invalid draft")
   }
-  assert_eq(diagnostic.version(), draft.state().version())
+  assert_eq(diagnostic.version, draft.state().version())
   assert_true(locate_event(draft, old[0]) is Located(_, _))
   edit_draft(draft, 6, 9, "")
   edit_draft(draft, 6, 6, "c3 ")
@@ -774,7 +773,7 @@ test "Draft missing outer delimiter retains live atoms but not deleted generatio
     TestOrigin::from_event(old[0]) != TestOrigin::from_event(fresh[0]),
   )
   assert_eq(TestOrigin::from_event(old[1]), TestOrigin::from_event(fresh[1]))
-  assert_true(diagnostic.version() != draft.state().version())
+  assert_true(diagnostic.version != draft.state().version())
 }
 
 ///|
@@ -820,9 +819,9 @@ test "Draft duplicate target and undo end a binding even when endpoints survive"
   edit_draft(draft, prefix.length(), prefix.length() + duplicate.length(), "")
   let fresh = TestOrigin::from_event(draft_events(draft)[0])
   assert_eq(old.atom(), fresh.atom())
-  assert_eq(old.bindings()[0].reference(), fresh.bindings()[0].reference())
-  assert_eq(old.bindings()[0].definition(), fresh.bindings()[0].definition())
-  assert_true(old.bindings()[0].binding() != fresh.bindings()[0].binding())
+  assert_eq(old.bindings()[0].reference, fresh.bindings()[0].reference)
+  assert_eq(old.bindings()[0].definition, fresh.bindings()[0].definition)
+  assert_true(old.bindings()[0].binding != fresh.bindings()[0].binding)
   assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
 }
 
@@ -838,9 +837,9 @@ test "Draft missing terminators cannot hide declarations and revive bindings" {
     edit_draft(draft, prefix.length(), prefix.length() + hidden.length(), ";")
     let fresh = TestOrigin::from_event(draft_events(draft)[0])
     assert_eq(old.atom(), fresh.atom())
-    assert_eq(old.bindings()[0].reference(), fresh.bindings()[0].reference())
-    assert_eq(old.bindings()[0].definition(), fresh.bindings()[0].definition())
-    assert_true(old.bindings()[0].binding() != fresh.bindings()[0].binding())
+    assert_eq(old.bindings()[0].reference, fresh.bindings()[0].reference)
+    assert_eq(old.bindings()[0].definition, fresh.bindings()[0].definition)
+    assert_true(old.bindings()[0].binding != fresh.bindings()[0].binding)
     assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
   }
 }
@@ -889,10 +888,8 @@ test "Draft undefined target and restoration never revive an old binding" {
   edit_draft(draft, 4, 9, "tone")
   let fresh = TestOrigin::from_event(draft_events(draft)[0])
   assert_eq(old.atom(), fresh.atom())
-  assert_true(
-    old.bindings()[0].definition() != fresh.bindings()[0].definition(),
-  )
-  assert_true(old.bindings()[0].binding() != fresh.bindings()[0].binding())
+  assert_true(old.bindings()[0].definition != fresh.bindings()[0].definition)
+  assert_true(old.bindings()[0].binding != fresh.bindings()[0].binding)
 }
 
 ///|
@@ -905,16 +902,16 @@ test "Draft nested uses share primary atoms but locate every outer-to-inner refe
     TestOrigin::from_event(events[1]).atom(),
   )
   assert_true(
-    TestOrigin::from_event(events[0]).bindings()[0].binding() !=
-    TestOrigin::from_event(events[1]).bindings()[0].binding(),
+    TestOrigin::from_event(events[0]).bindings()[0].binding !=
+    TestOrigin::from_event(events[1]).bindings()[0].binding,
   )
   guard locate_event(draft, events[0]) is Located(atom, [outer, inner]) else {
     fail("expected complete two-edge location")
   }
-  assert_eq(draft.state().text()[atom.start():atom.end()].to_owned(), "60")
-  assert_eq(outer.start(), prefix.length() + 6)
-  assert_eq(draft.state().text()[inner.start():inner.end()].to_owned(), "tone")
-  edit_draft(draft, inner.start(), inner.end(), "tone")
+  assert_eq(draft.state().text()[atom.start:atom.end].to_owned(), "60")
+  assert_eq(outer.start, prefix.length() + 6)
+  assert_eq(draft.state().text()[inner.start:inner.end].to_owned(), "tone")
+  edit_draft(draft, inner.start, inner.end, "tone")
   assert_true(locate_event(draft, events[0]) is Unavailable(BrokenReference))
   assert_true(locate_event(draft, events[1]) is Unavailable(BrokenReference))
 }
@@ -1024,7 +1021,7 @@ test "Draft tracking limit and reset each establish fresh source epochs" {
   let padding = " ".repeat(8192)
   edit_draft(draft, 0, 0, padding)
   assert_true(
-    draft.state().diagnostic().map(diagnostic => diagnostic.problem())
+    draft.state().diagnostic().map(diagnostic => diagnostic.problem)
     is Some(OverLimit(Budget({ budget: TextLength, .. }))),
   )
   assert_true(draft.prepare_playback() is Err(_))
@@ -1095,9 +1092,9 @@ test "Draft opaque preceding scope retires a binding without retiring its endpoi
   edit_draft(draft, prefix.length(), prefix.length() + 9, "")
   let fresh = TestOrigin::from_event(draft_events(draft)[0])
   assert_eq(old.atom(), fresh.atom())
-  assert_eq(old.bindings()[0].reference(), fresh.bindings()[0].reference())
-  assert_eq(old.bindings()[0].definition(), fresh.bindings()[0].definition())
-  assert_true(old.bindings()[0].binding() != fresh.bindings()[0].binding())
+  assert_eq(old.bindings()[0].reference, fresh.bindings()[0].reference)
+  assert_eq(old.bindings()[0].definition, fresh.bindings()[0].definition)
+  assert_true(old.bindings()[0].binding != fresh.bindings()[0].binding)
 }
 
 ///|
@@ -1138,7 +1135,7 @@ test "Draft chord tones share one atom and retain separate voice scopes" {
   guard locate_event(draft, root) is Located(atom, []) else {
     fail("expected chord source atom")
   }
-  assert_eq(draft.state().text()[atom.start():atom.end()].to_owned(), "C")
+  assert_eq(draft.state().text()[atom.start:atom.end].to_owned(), "C")
 }
 
 ///|
@@ -1409,7 +1406,7 @@ test "a slowed step inside a sequence keeps playing its later cycles" {
       let expected_second = (64 + c.cycle % c.factor * 2).to_double()
       @debug.assert_eq(notes, [60.0, expected_second])
       @debug.assert_eq(
-        pat.expr().entry_period().map(p => p.cycles()),
+        pat.expr().entry_period().map(p => p.cycles),
         Some(@time.Rational::from_int(c.factor)),
       )
     },
@@ -2477,7 +2474,7 @@ fn signal_curve_at(
 ) -> (@mini.SignalGraph, @mini.SignalCurve) raise {
   let graphs = (try! @mini.Draft(source)).signal_graphs(buckets=16)
   let start = source.find(needle).unwrap()
-  guard graphs.search_by(graph => graph.range().start() == start) is Some(index) else {
+  guard graphs.search_by(graph => graph.range().start == start) is Some(index) else {
     abort("no signal graph at \{needle}")
   }
   (graphs[index], graphs[index].curves()[0])
@@ -2678,7 +2675,7 @@ test "a signal keeps its identity across unrelated edits and loses it when its o
   let find = () => {
     for serial in 1L..<64L {
       if draft.wire_lookup().locate_signal(epoch, serial) is Some(range) {
-        return Some((serial, range.start(), range.end()))
+        return Some((serial, range.start, range.end))
       }
     }
     None
@@ -2696,7 +2693,7 @@ test "a signal keeps its identity across unrelated edits and loses it when its o
   guard draft.wire_lookup().locate_signal(epoch, serial) is Some(moved) else {
     fail("signal identity lost after an unrelated edit")
   }
-  assert_eq((moved.start(), moved.end()), (18, 38))
+  assert_eq((moved.start, moved.end), (18, 38))
   // Editing the signal's own range retires it.
   ignore(
     draft.edit(
@@ -2793,7 +2790,7 @@ fn check_declaration(
 ) -> @mini.ScoreInfo raise {
   match @mini.Draft(text).check_playback_within(window) {
     Ok({ info, .. }) => info
-    Err(diagnostic) => raise diagnostic.problem()
+    Err(diagnostic) => raise diagnostic.problem
   }
 }
 
@@ -2804,54 +2801,54 @@ test "top-level delay() declaration configures shared delay bus" {
   // Default when omitted: (0.75, 1.0, 0.42, 0.35)
   let default_cfg = check_declaration("note(\"C4\").delay(0.4)", window).delay()
   assert_eq(default_cfg, @mini.DelayConfig::default())
-  assert_eq(default_cfg.left_beats(), 0.75)
-  assert_eq(default_cfg.right_beats(), 1.0)
-  assert_eq(default_cfg.feedback(), 0.42)
-  assert_eq(default_cfg.damping(), 0.35)
+  assert_eq(default_cfg.left_beats, 0.75)
+  assert_eq(default_cfg.right_beats, 1.0)
+  assert_eq(default_cfg.feedback, 0.42)
+  assert_eq(default_cfg.damping, 0.35)
 
   // Single arg: right_beats defaults to left_beats (no hidden 4/3 multiplier)
   let one_arg = check_declaration("delay(0.5); note(\"C4\").delay(0.4)", window).delay()
-  assert_eq(one_arg.left_beats(), 0.5)
-  assert_eq(one_arg.right_beats(), 0.5)
-  assert_eq(one_arg.feedback(), 0.42)
-  assert_eq(one_arg.damping(), 0.35)
+  assert_eq(one_arg.left_beats, 0.5)
+  assert_eq(one_arg.right_beats, 0.5)
+  assert_eq(one_arg.feedback, 0.42)
+  assert_eq(one_arg.damping, 0.35)
 
   // Two args: explicit left and right beats
   let two_args = check_declaration(
     "delay(0.75, 1); note(\"C4\").delay(0.4)", window,
   ).delay()
-  assert_true((two_args.left_beats() - 0.75).abs() < 1.0e-9)
-  assert_eq(two_args.right_beats(), 1.0)
-  assert_eq(two_args.feedback(), 0.42)
-  assert_eq(two_args.damping(), 0.35)
+  assert_true((two_args.left_beats - 0.75).abs() < 1.0e-9)
+  assert_eq(two_args.right_beats, 1.0)
+  assert_eq(two_args.feedback, 0.42)
+  assert_eq(two_args.damping, 0.35)
 
   // Four args alongside bpm() in either order
   let four_args = check_declaration(
     "bpm(108); delay(0.75, 1, 0.65, 0.5); note(\"C4\").delay(0.4)", window,
   )
   assert_eq(four_args.bpm(), 108.0)
-  assert_true((four_args.delay().left_beats() - 0.75).abs() < 1.0e-9)
-  assert_eq(four_args.delay().right_beats(), 1.0)
-  assert_true((four_args.delay().feedback() - 0.65).abs() < 1.0e-9)
-  assert_eq(four_args.delay().damping(), 0.5)
+  assert_true((four_args.delay().left_beats - 0.75).abs() < 1.0e-9)
+  assert_eq(four_args.delay().right_beats, 1.0)
+  assert_true((four_args.delay().feedback - 0.65).abs() < 1.0e-9)
+  assert_eq(four_args.delay().damping, 0.5)
 
   let reversed_order = check_declaration(
     "delay(0.5, 0.75, 0.6); bpm(96); s(\"bd\").delay(0.3)", window,
   )
   assert_eq(reversed_order.bpm(), 96.0)
-  assert_eq(reversed_order.delay().left_beats(), 0.5)
-  assert_true((reversed_order.delay().right_beats() - 0.75).abs() < 1.0e-9)
-  assert_true((reversed_order.delay().feedback() - 0.6).abs() < 1.0e-9)
-  assert_eq(reversed_order.delay().damping(), 0.35)
+  assert_eq(reversed_order.delay().left_beats, 0.5)
+  assert_true((reversed_order.delay().right_beats - 0.75).abs() < 1.0e-9)
+  assert_true((reversed_order.delay().feedback - 0.6).abs() < 1.0e-9)
+  assert_eq(reversed_order.delay().damping, 0.35)
 
   // Top-level delay() before song(...)
   let song_src = "delay(0.75, 1, 0.65, 0.5); song(bpm(108), section(\"a\", 1, s(\"bd\").delay(0.4)), part(\"a1\", \"a\"))"
   let playable_song = check_declaration(song_src, window)
   assert_eq(playable_song.bpm(), 108.0)
-  assert_true((playable_song.delay().left_beats() - 0.75).abs() < 1.0e-9)
-  assert_eq(playable_song.delay().right_beats(), 1.0)
-  assert_true((playable_song.delay().feedback() - 0.65).abs() < 1.0e-9)
-  assert_eq(playable_song.delay().damping(), 0.5)
+  assert_true((playable_song.delay().left_beats - 0.75).abs() < 1.0e-9)
+  assert_eq(playable_song.delay().right_beats, 1.0)
+  assert_true((playable_song.delay().feedback - 0.65).abs() < 1.0e-9)
+  assert_eq(playable_song.delay().damping, 0.5)
 }
 
 ///|
@@ -2909,26 +2906,26 @@ test "master() declaration parses drive and optional compression with transparen
   let default_cfg = check_declaration("note(\"C4\")", window).master()
   assert_eq(default_cfg, @mini.MasterConfig::default())
   assert_true(default_cfg.is_transparent())
-  assert_eq(default_cfg.drive(), 0.0)
-  assert_eq(default_cfg.compression(), 0.0)
+  assert_eq(default_cfg.drive, 0.0)
+  assert_eq(default_cfg.compression, 0.0)
 
   let drive_only = check_declaration("master(0.35); note(\"C4\")", window).master()
   assert_true(!drive_only.is_transparent())
-  assert_true((drive_only.drive() - 0.35).abs() < 1.0e-9)
-  assert_eq(drive_only.compression(), 0.0)
+  assert_true((drive_only.drive - 0.35).abs() < 1.0e-9)
+  assert_eq(drive_only.compression, 0.0)
 
   let full = check_declaration(
     "bpm(124); delay(0.75, 1); master(0.4, 0.5); note(\"C4\")", window,
   )
   assert_eq(full.bpm(), 124.0)
-  assert_true((full.master().drive() - 0.4).abs() < 1.0e-9)
-  assert_true((full.master().compression() - 0.5).abs() < 1.0e-9)
+  assert_true((full.master().drive - 0.4).abs() < 1.0e-9)
+  assert_true((full.master().compression - 0.5).abs() < 1.0e-9)
 
   let song_src = "master(0.25, 0.6); song(bpm(110), section(\"a\", 1, s(\"bd\")), part(\"a1\", \"a\"))"
   let playable_song = check_declaration(song_src, window)
   assert_eq(playable_song.bpm(), 110.0)
-  assert_true((playable_song.master().drive() - 0.25).abs() < 1.0e-9)
-  assert_true((playable_song.master().compression() - 0.6).abs() < 1.0e-9)
+  assert_true((playable_song.master().drive - 0.25).abs() < 1.0e-9)
+  assert_true((playable_song.master().compression - 0.6).abs() < 1.0e-9)
 }
 
 ///|

@@ -27,7 +27,7 @@ test "source identity constructors enforce positive JavaScript-safe values" {
   assert_invalid_source_identity(SOURCE_IDENTITY_MAX_TEST + 1L)
   let epoch = SourceEpoch::SourceEpoch(SOURCE_IDENTITY_MAX_TEST)
   let atom = SourceAtomId::SourceAtomId(epoch, SOURCE_IDENTITY_MAX_TEST)
-  @debug.assert_eq(epoch.serial(), SOURCE_IDENTITY_MAX_TEST)
+  @debug.assert_eq(epoch.serial, SOURCE_IDENTITY_MAX_TEST)
   @debug.assert_eq(atom.epoch, epoch)
   @debug.assert_eq(atom.serial, SOURCE_IDENTITY_MAX_TEST)
 }

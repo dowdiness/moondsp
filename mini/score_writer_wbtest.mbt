@@ -37,7 +37,7 @@ test "link capacity counts a shared literal once and each ordered reference sepa
           writer.used == required &&
           words[stack] == 12 &&
           words[stack + 1] == k &&
-          read_serial(words, 0) == input.sources.epoch.serial() &&
+          read_serial(words, 0) == input.sources.epoch.serial &&
           read_serial(words, frame + 5) == input.sources.literals[1].id.serial else {
           return false
         }

@@ -5,7 +5,7 @@ fn normalized(
 ) -> Array[Double] raise {
   let sound = Sound(samples, None)
   let wav = @wav.decode(sound.encode_wav(gain=PeakTarget(target).gain(sound)))
-  wav.samples().iter().collect()
+  wav.samples.iter().collect()
 }
 
 ///|
@@ -21,8 +21,8 @@ test "normalization applies one gain across both stereo channels" {
 test "silence can be written, but not normalized" {
   for samples in ([[], [0.0, -0.0]] : Array[Array[Float]]) {
     let wav = @wav.decode(Sound(samples, None).encode_wav())
-    assert_eq(wav.samples().iter().collect(), samples.map(Float::to_double))
-    assert_eq(wav.channels(), 2)
+    assert_eq(wav.samples.iter().collect(), samples.map(Float::to_double))
+    assert_eq(wav.channels, 2)
     try normalized(samples, -1.0) catch {
       NoNormalizablePeak => ()
       error => raise error
@@ -59,7 +59,7 @@ test "a sample that is not finite is never written" {
 ///|
 test "a sound above full scale is refused by how far it is over, and one at it is not" {
   let full = @wav.decode(Sound([1.0, -1.0], None).encode_wav())
-  assert_eq(full.samples().iter().collect(), [32767.0 / 32768.0, -1.0])
+  assert_eq(full.samples.iter().collect(), [32767.0 / 32768.0, -1.0])
   try Sound([0.0, -2.0], None).encode_wav() catch {
     AboveFullScale(over) => assert_true((over - 6.0206).abs() < 1.0e-4)
     error => raise error

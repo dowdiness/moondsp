@@ -35,7 +35,7 @@ fn[C] song_occurrence(
   id : String,
 ) -> @song.SectionOccurrence[C] {
   for occurrence in song.occurrences() {
-    if occurrence.id().value() == id {
+    if occurrence.id.0 == id {
       return occurrence
     }
   }
@@ -48,8 +48,8 @@ fn[C] song_ids_at(song : @song.Song[C], time : @time.Rational) -> Array[String] 
   song
   .occurrences()
   .iter()
-  .filter(occurrence => occurrence.span().contains(time))
-  .map(occurrence => occurrence.id().value())
+  .filter(occurrence => occurrence.span.contains(time))
+  .map(occurrence => occurrence.id.0)
   .collect()
 }
 
@@ -63,7 +63,7 @@ test "parse_song builds sections and implicit parts" {
   let occurrence = song_occurrence(song, "verse1")
   assert_true(occurrence.start() == @time.Rational::from_int(1))
   assert_true(occurrence.end() == @time.Rational::from_int(3))
-  @debug.assert_eq(occurrence.section().id().value(), "section:verse")
+  @debug.assert_eq(occurrence.section.id().0, "section:verse")
   let events = song_events(song, song_span(0L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 3)
   assert_true(name_of(events[0].value) == "bd")
@@ -178,7 +178,7 @@ test "parse_song applies boundary fill directives" {
   let occurrence = song_occurrence(song, "fill:0")
   assert_true(occurrence.start() == @time.Rational::from_int(1))
   assert_true(occurrence.end() == @time.Rational::from_int(3))
-  assert_true(occurrence.section().duration() == @time.Rational::from_int(2))
+  assert_true(occurrence.section.duration() == @time.Rational::from_int(2))
   @debug.assert_eq(song.gap_spans().length(), 0)
   let events = song_events(song, song_span(1L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 2)
@@ -192,7 +192,7 @@ test "parse_song supports explicit occurrence IDs" {
     "song(section(\"verse\",1,s(\"bd\")),part_id(\"verse:1\",\"Verse 1\",\"verse\"))",
   )
   assert_true(
-    song_occurrence(song, "verse:1").id() == song_occurrence_id("verse:1"),
+    song_occurrence(song, "verse:1").id == song_occurrence_id("verse:1"),
   )
 }
 

@@ -170,7 +170,7 @@ test "a short chain can exceed row work without exceeding calls or live storage"
       let score = result.unwrap()
       assert_eq(score.cost.passes, 250 * (n + 2))
       let q = @build.query_buffer()
-      query_window(q, score, 0, 0, @time.Rational(0L, 1L), score.window.span())
+      query_window(q, score, 0, 0, @time.Rational(0L, 1L), score.window.span)
       assert_eq(@build.passes(q), 249 * (n + 2))
     } else {
       assert_true(result is Err(OverLimit(Budget({ budget: QueryPasses, .. }))))

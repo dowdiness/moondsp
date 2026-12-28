@@ -13,9 +13,9 @@ fn render_reverb_block(
   reverb.process(input=input.view(), output=output.mut_view())
   let mut energy = 0.0
   let mut stereo_difference = 0.0
-  for i in 0..<context.block_size() {
-    let left = output.left().get(i).to_double()
-    let right = output.right().get(i).to_double()
+  for i in 0..<context.block_size {
+    let left = output.left.get(i).to_double()
+    let right = output.right.get(i).to_double()
     assert_true(@dsp.is_finite(left))
     assert_true(@dsp.is_finite(right))
     energy += left * left + right * right
@@ -34,7 +34,7 @@ test "stereo reverb keeps a decorrelated tail after input stops" {
   )
   let input = context.make_stereo_buffer()
   let output = context.make_stereo_buffer()
-  input.left().set(0, 1.0)
+  input.left.set(0, 1.0)
   let mut tail_energy = 0.0
   let mut stereo_difference = 0.0
   for block in 0..<900 {
@@ -68,8 +68,8 @@ test "longer reverb T60 retains more late energy" {
   let long_input = context.make_stereo_buffer()
   let short_output = context.make_stereo_buffer()
   let long_output = context.make_stereo_buffer()
-  short_input.left().set(0, 1.0)
-  long_input.left().set(0, 1.0)
+  short_input.left.set(0, 1.0)
+  long_input.left.set(0, 1.0)
   let mut short_late_energy = 0.0
   let mut long_late_energy = 0.0
   for block in 0..<900 {
@@ -100,23 +100,22 @@ test "a non-finite history write comes out non-finite and the reverb goes on fro
     let fresh_output = one.make_stereo_buffer()
     // A tail in every delay line.
     for i in 0..<2000 {
-      input.left().set(0, if i == 0 { 1.0 } else { 0.0 })
+      input.left.set(0, if i == 0 { 1.0 } else { 0.0 })
       reverb.process(input=input.view(), output=output.mut_view())
     }
-    input.left().set(0, Float::from_double(poison))
+    input.left.set(0, Float::from_double(poison))
     reverb.process(input=input.view(), output=output.mut_view())
-    assert_true(!output.left().get(0).is_finite(), msg="\{poison}")
-    assert_true(!output.right().get(0).is_finite(), msg="\{poison}")
+    assert_true(!output.left.get(0).is_finite(), msg="\{poison}")
+    assert_true(!output.right.get(0).is_finite(), msg="\{poison}")
     let mut energy = 0.0
     for i in 0..<4000 {
-      input.left().set(0, if i == 0 { 1.0 } else { 0.0 })
+      input.left.set(0, if i == 0 { 1.0 } else { 0.0 })
       reverb.process(input=input.view(), output=output.mut_view())
       fresh.process(input=input.view(), output=fresh_output.mut_view())
-      assert_eq(output.left().get(0), fresh_output.left().get(0))
-      assert_eq(output.right().get(0), fresh_output.right().get(0))
-      energy += output.left().get(0).to_double() *
-        output.left().get(0).to_double() +
-        output.right().get(0).to_double() * output.right().get(0).to_double()
+      assert_eq(output.left.get(0), fresh_output.left.get(0))
+      assert_eq(output.right.get(0), fresh_output.right.get(0))
+      energy += output.left.get(0).to_double() * output.left.get(0).to_double() +
+        output.right.get(0).to_double() * output.right.get(0).to_double()
     }
     assert_true(energy > 0.0)
   }
@@ -128,7 +127,7 @@ test "reset clears a reverb's tail" {
   let reverb = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
   let input = context.make_stereo_buffer()
   let output = context.make_stereo_buffer()
-  input.left().set(0, 1.0)
+  input.left.set(0, 1.0)
   for _ in 0..<20 {
     ignore(render_reverb_block(reverb, context, input, output))
     input.fill(0.0)

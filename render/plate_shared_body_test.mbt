@@ -34,7 +34,7 @@ fn shared_delay_plate(
 
 ///|
 fn window_peak(audio : @render.Audio, start : Int32, end : Int32) -> Double {
-  let samples = audio.samples()
+  let samples = audio.samples
   let mut peak = 0.0
   for i in start..<end {
     let l = samples[i * 2].to_double().abs()

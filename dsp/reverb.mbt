@@ -172,7 +172,7 @@ pub fn StereoReverb::StereoReverb(
     raise InvalidDecayTime(decay_seconds)
   }
   guard damping >= 0.0 && damping <= 0.95 else { raise InvalidDamping(damping) }
-  let rate = sample_rate.hz()
+  let rate = sample_rate.hz
   let comb_tunings = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]
   let allpass_tunings = [556, 441, 341, 225]
   let stereo_spread_i64 = reverb_scaled_delay_i64(23, rate)
@@ -245,10 +245,10 @@ pub fn StereoReverb::process(
   input~ : StereoView,
   output~ : MutStereoView,
 ) -> Unit {
-  let left_input = input.left()
-  let right_input = input.right()
-  let left_output = output.left()
-  let right_output = output.right()
+  let left_input = input.left
+  let right_input = input.right
+  let left_output = output.left
+  let right_output = output.right
   let count = if input.length() < output.length() {
     input.length()
   } else {

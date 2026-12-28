@@ -16,9 +16,9 @@ test "warmup renders exactly the first stereo block of the default note" {
   let output = actual.output()
   let mut audible = false
   for i in 0..<128 {
-    assert_eq(output.left()[i], expected.left()[i])
-    assert_eq(output.right()[i], expected.right()[i])
-    audible = audible || output.left()[i].abs() > 0.001
+    assert_eq(output.left[i], expected.left[i])
+    assert_eq(output.right[i], expected.right[i])
+    audible = audible || output.left[i].abs() > 0.001
   }
   assert_true(audible)
 }

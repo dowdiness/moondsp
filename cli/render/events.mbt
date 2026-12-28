@@ -117,7 +117,7 @@ fn part_json(
   guard outline.get(part_index) is Some({ id, name, section, .. }) else {
     raise InvalidOnset(seq)
   }
-  { "id": id.value(), "name": name, "section": section }
+  { "id": id.0, "name": name, "section": section }
 }
 
 ///|

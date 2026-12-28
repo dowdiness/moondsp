@@ -3,7 +3,7 @@
 /// Spelling is the notation's concern, so C# and Db are the same pitch class.
 #valtype
 #derive(Eq, Compare, Hash, Debug)
-struct PitchClass {
+pub struct PitchClass {
   semitone : Int32
 }
 
@@ -29,16 +29,11 @@ pub fn PitchClass::in_octave(
 }
 
 ///|
-pub fn PitchClass::semitone(self : PitchClass) -> Int32 {
-  self.semitone
-}
-
-///|
 pub fn PitchClass::transpose(
   self : PitchClass,
   interval : @pitch.Interval,
 ) -> PitchClass {
-  PitchClass(self.semitone + interval.semitones())
+  PitchClass(self.semitone + interval.semitones)
 }
 
 ///|

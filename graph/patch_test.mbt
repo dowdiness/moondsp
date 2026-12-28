@@ -14,7 +14,7 @@ test "Patch::build wires signals with + / * / - and compiles to audio" {
   audio.process()
   // ((0.5 + 0.25) - 0.1) * 0.5 = 0.325
   assert_true(
-    audio.output().left().all(sample => (sample - 0.325).abs() < 0.0001),
+    audio.output().left.all(sample => (sample - 0.325).abs() < 0.0001),
   )
 }
 
@@ -46,7 +46,7 @@ test "Patch::build supports param, gate, and ControlStatus" {
   assert_true(audio.apply(batch).is_applied())
 
   audio.process()
-  assert_true(audio.output().left().any(sample => sample != 0.0))
+  assert_true(audio.output().left.any(sample => sample != 0.0))
 
   // Invalid value returns flat ControlStatus::InvalidParamValue
   batch..clear().set(cutoff, 0.0 / 0.0)
@@ -75,7 +75,7 @@ test "Patch::build supports multi-target scaled bindings (ADR-0038)" {
   batch.set(note, 60.0)
   assert_true(audio.apply(batch) is Applied)
   audio.process()
-  assert_true(audio.output().left().any(sample => sample != 0.0))
+  assert_true(audio.output().left.any(sample => sample != 0.0))
 }
 
 ///|
@@ -90,9 +90,7 @@ test "Signal::range maps bipolar signal cleanly" {
   })
   let audio = @graph.PatchRuntime(patch, context)
   audio.process()
-  assert_true(
-    audio.output().left().all(sample => (sample - 800.0).abs() < 0.01),
-  )
+  assert_true(audio.output().left.all(sample => (sample - 800.0).abs() < 0.01))
 }
 
 ///|
@@ -202,14 +200,10 @@ test "PatchRuntime custom constructor compiles Patch directly" {
   })
   let audio = @graph.PatchRuntime(patch, context)
   audio.process()
-  assert_true(
-    audio.output().left().all(sample => (sample - 0.4).abs() < 0.0001),
-  )
+  assert_true(audio.output().left.all(sample => (sample - 0.4).abs() < 0.0001))
   assert_true(audio.set("v", 0.9) is Applied)
   audio.process()
-  assert_true(
-    audio.output().left().all(sample => (sample - 0.9).abs() < 0.0001),
-  )
+  assert_true(audio.output().left.all(sample => (sample - 0.9).abs() < 0.0001))
 }
 
 ///|
@@ -224,13 +218,11 @@ test "PatchRuntime crossfade swap preserves control handles across Patch::build 
   let live = @graph.PatchRuntime(patch, context)
   let val = live.control("val").unwrap()
   live.process()
-  assert_true(live.output().left().all(sample => (sample - 0.5).abs() < 0.0001))
+  assert_true(live.output().left.all(sample => (sample - 0.5).abs() < 0.0001))
 
   assert_true(live.set_handle(val, 0.75) is Applied)
   live.process()
-  assert_true(
-    live.output().left().all(sample => (sample - 0.75).abs() < 0.0001),
-  )
+  assert_true(live.output().left.all(sample => (sample - 0.75).abs() < 0.0001))
 
   let next_patch : @graph.Patch[String] = @graph.Patch::build(p => {
     p.param("val", default=0.8)
@@ -238,7 +230,7 @@ test "PatchRuntime crossfade swap preserves control handles across Patch::build 
   live.swap(next_patch, crossfade_samples=4)
   live.process()
   live.process()
-  assert_true(live.output().left().all(sample => (sample - 0.8).abs() < 0.0001))
+  assert_true(live.output().left.all(sample => (sample - 0.8).abs() < 0.0001))
 }
 
 ///|
@@ -254,7 +246,7 @@ test "Signal::map_unit, remap, shaped_by, and sine compose self-explanatorily" {
   let unit_audio = @graph.PatchRuntime(unit_patch, context)
   unit_audio.process()
   assert_true(
-    unit_audio.output().left().all(sample => (sample - 150.0).abs() < 0.01),
+    unit_audio.output().left.all(sample => (sample - 150.0).abs() < 0.01),
   )
 
   let remap_patch : @graph.Patch[Unit] = @graph.Patch::build(patch => {
@@ -266,7 +258,7 @@ test "Signal::map_unit, remap, shaped_by, and sine compose self-explanatorily" {
   let remap_audio = @graph.PatchRuntime(remap_patch, context)
   remap_audio.process()
   assert_true(
-    remap_audio.output().left().all(sample => (sample - 50.0).abs() < 0.01),
+    remap_audio.output().left.all(sample => (sample - 50.0).abs() < 0.01),
   )
 
   let kick : @graph.Patch[String] = @graph.Patch::build(patch => {
@@ -294,7 +286,7 @@ test "Signal::map_unit, remap, shaped_by, and sine compose self-explanatorily" {
   batch.gate_on(gate)
   assert_true(kick_audio.apply(batch) is Applied)
   kick_audio.process()
-  assert_true(kick_audio.output().left().any(sample => sample != 0.0))
+  assert_true(kick_audio.output().left.any(sample => sample != 0.0))
 }
 
 ///|
@@ -309,7 +301,7 @@ test "PatchBuilder::param is never constant-folded and updates oscillator at con
   })
   let audio = @graph.PatchRuntime(patch, context)
   audio.process()
-  let at_440 = audio.output().left().to_owned()
+  let at_440 = audio.output().left.to_owned()
 
   // Compare with fixed 440 Hz oscillator
   let ref_patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
@@ -317,12 +309,12 @@ test "PatchBuilder::param is never constant-folded and updates oscillator at con
   })
   let ref_audio = @graph.PatchRuntime(ref_patch, context)
   ref_audio.process()
-  @debug.assert_eq(at_440, ref_audio.output().left().to_owned())
+  @debug.assert_eq(at_440, ref_audio.output().left.to_owned())
 
   // Update param to 440.0 -> oscillator now runs at 880.0 Hz
   assert_true(audio.set("freq", 440.0) is Applied)
   audio.process()
-  assert_true(audio.output().left().any(sample => sample != 0.0))
+  assert_true(audio.output().left.any(sample => sample != 0.0))
 }
 
 ///|
@@ -368,8 +360,8 @@ test "Patch::build_stereo wires StereoSignal processors and compiles as Stereo" 
   let mut right_peak : Float = 0.0
   let mut left_peak : Float = 0.0
   for i in 0..<32 {
-    let l = audio.output().left()[i].abs()
-    let r = audio.output().right()[i].abs()
+    let l = audio.output().left[i].abs()
+    let r = audio.output().right[i].abs()
     if l > left_peak {
       left_peak = l
     }
@@ -384,8 +376,8 @@ test "Patch::build_stereo wires StereoSignal processors and compiles as Stereo" 
   let mut left_after : Float = 0.0
   let mut right_after : Float = 0.0
   for i in 0..<32 {
-    let l = audio.output().left()[i].abs()
-    let r = audio.output().right()[i].abs()
+    let l = audio.output().left[i].abs()
+    let r = audio.output().right[i].abs()
     if l > left_after {
       left_after = l
     }
@@ -408,9 +400,9 @@ test "StereoSignal::mixdown returns a mono Signal usable in Patch::build" {
   let audio = @graph.PatchRuntime(patch, context)
   @debug.assert_eq(audio.channels(), @graph.Channels::Mono)
   audio.process()
-  assert_true(audio.output().left().any(s => s != 0.0))
+  assert_true(audio.output().left.any(s => s != 0.0))
   for i in 0..<16 {
-    assert_eq(audio.output().left()[i], audio.output().right()[i])
+    assert_eq(audio.output().left[i], audio.output().right[i])
   }
 }
 
@@ -449,10 +441,10 @@ test "PatchBuilder::feedback wires mono feedback cycles without extra nodes" {
   // sample 1: (1.0 + 0.5) * 0.5 = 0.75
   // sample 2: (1.0 + 0.75) * 0.5 = 0.875
   // sample 3: (1.0 + 0.875) * 0.5 = 0.9375
-  assert_eq(audio.output().left()[0], (0.5 : Float))
-  assert_eq(audio.output().left()[1], (0.75 : Float))
-  assert_eq(audio.output().left()[2], (0.875 : Float))
-  assert_eq(audio.output().left()[3], (0.9375 : Float))
+  assert_eq(audio.output().left[0], (0.5 : Float))
+  assert_eq(audio.output().left[1], (0.75 : Float))
+  assert_eq(audio.output().left[2], (0.875 : Float))
+  assert_eq(audio.output().left[3], (0.9375 : Float))
 }
 
 ///|
@@ -469,7 +461,7 @@ test "PatchBuilder::feedback works inside Patch::build_stereo" {
   @debug.assert_eq(audio.channels(), @graph.Channels::Stereo)
   assert_true(audio.has_feedback_edges())
   audio.process()
-  assert_true(audio.output().left().any(s => s != 0.0))
+  assert_true(audio.output().left.any(s => s != 0.0))
 }
 
 ///|
@@ -612,7 +604,7 @@ test "oscillator accepts BoundParam directly with identical output to PatchBuild
   assert_true(param_rt.set("note", 60.0) is Applied)
   bound_rt.process()
   param_rt.process()
-  @debug.assert_eq(bound_rt.output().left(), param_rt.output().left())
+  @debug.assert_eq(bound_rt.output().left, param_rt.output().left)
 }
 
 ///|
@@ -651,7 +643,7 @@ test "oscillator accepts Double directly with identical output to constant signa
   let signal_rt = @graph.PatchRuntime(signal_patch, context)
   literal_rt.process()
   signal_rt.process()
-  @debug.assert_eq(literal_rt.output().left(), signal_rt.output().left())
+  @debug.assert_eq(literal_rt.output().left, signal_rt.output().left)
 }
 
 ///|
@@ -670,5 +662,5 @@ test "Patch::rename_keys changes only the names of its controls" {
   let audio = @graph.PatchRuntime(renamed, context)
   assert_eq(audio.set_handle(b, 1.0), Applied)
   audio.process()
-  assert_true(audio.output().left().all(sample => sample == 1.25))
+  assert_true(audio.output().left.all(sample => sample == 1.25))
 }

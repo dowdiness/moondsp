@@ -654,7 +654,7 @@ pub fn ParamDomain::admits_at(
 ) -> Bool {
   match self {
     StageTime => @dsp.StageTime::is_valid(value, sample_rate)
-    DelayTime(max) => (max * sample_rate.hz()).round() <= MAX_DELAY_SAMPLES
+    DelayTime(max) => (max * sample_rate.hz).round() <= MAX_DELAY_SAMPLES
     _ => true
   }
 }

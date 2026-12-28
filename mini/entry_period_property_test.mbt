@@ -41,7 +41,7 @@ test "the editor refuses what cannot loop, while inspection still works" {
       let (source, loops) = entry_period_score(ops)
       let edited = match @mini.Draft(source).check_playback_within(window) {
         Ok(_) => None
-        Err(diagnostic) => Some(diagnostic.problem())
+        Err(diagnostic) => Some(diagnostic.problem)
       }
       let input = @mini.PlaybackInput::text(source)
       let inspected = Some(input.compile_program()) catch { _ => None }

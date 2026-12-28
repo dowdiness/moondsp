@@ -24,8 +24,8 @@ pub fn sample_budget() -> String {
 pub fn factory_recording_info(bytes : Bytes) -> String {
   let file = @flac.decode(bytes) catch { error => abort("\{Repr(error)}") }
   let info : Json = {
-    "seconds": file.frame_count().to_double() / file.sample_rate().to_double(),
-    "channels": file.channels(),
+    "seconds": file.frame_count().to_double() / file.sample_rate.to_double(),
+    "channels": file.channels,
   }
   info.stringify()
 }
@@ -51,7 +51,7 @@ pub fn extend_draft_catalog(
 ///|
 #export_name("sample_root_matches")
 pub fn sample_root_matches(pitch : String, midi : Double) -> Bool {
-  @mini.sample_root(pitch) is Some(root) && root.midi() == midi
+  @mini.sample_root(pitch) is Some(root) && root.midi == midi
 }
 
 ///|
@@ -66,7 +66,7 @@ pub fn add_recording(
   match @sample_assets.declare_sample(catalog, name, pitch) {
     Ok(next) => {
       let sample = next.samples()[catalog.samples().length()]
-      added(next, sample.sound.root.midi(), next.samples().length() - 1)
+      added(next, sample.sound.root.midi, next.samples().length() - 1)
     }
     Err(reason) => refused(reason)
   }

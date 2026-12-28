@@ -45,10 +45,10 @@ pub fn[K] PatchMixer::PatchMixer(
   capacity~ : Int32 = 16,
 ) -> PatchMixer[K] raise PatchMixerError {
   let raw = @lifecycle.Engine::Engine(
-    block_size=context.block_size(),
+    block_size=context.block_size,
     (patch : @graph.PatchRuntime[K]) => {
       patch.process()
-      patch.output().left()
+      patch.output().left
     },
     capacity~,
   ) catch {

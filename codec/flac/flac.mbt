@@ -13,36 +13,16 @@
 /// Decoded FLAC content: interleaved samples in [-1, 1), each an integer
 /// sample of `bits_per_sample` bits divided by 2^(bits_per_sample - 1).
 #derive(Debug)
-struct FlacFile {
+pub struct FlacFile {
+  /// Sample rate in Hz.
   sample_rate : Int32
+  /// Channel count. Samples are interleaved by channel.
   channels : Int32
+  /// The stream's bit depth, 4 to 32. Every sample is a multiple of
+  /// 2^-(bits_per_sample - 1).
   bits_per_sample : Int32
+  /// Interleaved samples; length = frame count × channel count.
   samples : ReadOnlyArray[Double]
-}
-
-///|
-/// Sample rate in Hz.
-pub fn FlacFile::sample_rate(self : FlacFile) -> Int32 {
-  self.sample_rate
-}
-
-///|
-/// Channel count. Samples are interleaved by channel.
-pub fn FlacFile::channels(self : FlacFile) -> Int32 {
-  self.channels
-}
-
-///|
-/// Interleaved samples; length = frame count × channel count.
-pub fn FlacFile::samples(self : FlacFile) -> ReadOnlyArray[Double] {
-  self.samples
-}
-
-///|
-/// The stream's bit depth, 4 to 32. Every sample is a multiple of
-/// 2^-(bits_per_sample - 1).
-pub fn FlacFile::bits_per_sample(self : FlacFile) -> Int32 {
-  self.bits_per_sample
 }
 
 ///|

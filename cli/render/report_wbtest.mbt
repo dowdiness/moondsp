@@ -22,11 +22,7 @@ test "averages leave out the ring, and the peak covers it" {
   let wav = @wav.decode(
     ring.whole.encode_wav(gain=PeakTarget(0.0).gain(ring.whole)),
   )
-  let loudest = wav
-    .samples()
-    .iter()
-    .map(x => x.abs())
-    .fold(init=0.0, Double::max)
+  let loudest = wav.samples.iter().map(x => x.abs()).fold(init=0.0, Double::max)
   assert_true((loudest - 1.0).abs() <= 1.0 / 32768.0)
   assert_eq(
     ring.whole.peak,

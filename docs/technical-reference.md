@@ -364,7 +364,7 @@ monotone, never stalls and ends on its target. Its time constant is a parsed
 2⁻²⁴ (up to about 349.5 s at 48 kHz), so building a smoother cannot fail:
 
 ```moonbit
-let rate = context.sample_rate()
+let rate = context.sample_rate
 let pitch = StepSmoother(
   PhaseStep::assume_valid_hz(440.0, rate),
   smoothing=SmoothingTime::assume_valid_seconds(0.02, rate), // seconds; typically 5-20 ms
@@ -583,7 +583,7 @@ fn run_buffer(
     let out = buffers[i]
     match nodes[i].node_type {
       Num(v) => {
-        for j = 0; j < ctx.block_size(); j = j + 1 {
+        for j = 0; j < ctx.block_size; j = j + 1 {
           out[j] = v
         }
       }
@@ -594,7 +594,7 @@ fn run_buffer(
       Mul => {
         let a = buffers[nodes[i].ins[0]]
         let b = buffers[nodes[i].ins[1]]
-        for j = 0; j < ctx.block_size(); j = j + 1 {
+        for j = 0; j < ctx.block_size; j = j + 1 {
           out[j] = a[j] * b[j]
         }
       }
@@ -625,7 +625,7 @@ The current repository already implements:
 - one runtime type for every output channel count: `PatchRuntime::channels()` is the
   count compile inferred. The runtime owns its output: `process()` renders one block
   of the context's block size into it, and `output()` returns a read-only `#valtype`
-  `@dsp.StereoView` (`left()` and `right()` share the same buffer on a mono output).
+  `@dsp.StereoView` (`left` and `right` share the same buffer on a mono output).
   Non-finite samples are replaced by 0.0; `process_frames(n)` renders `n` frames up to
   the compiled capacity and fails closed to silence when `n` is out of range. Owners
   read `output()` after `process` and do not keep views across blocks: the next
@@ -880,7 +880,7 @@ let batch = ControlBatch(capacity=3)
 batch..clear()..gate_on(gate)..set(level, 0.5).set(cutoff, 1200.0)
 guard runtime.apply(batch) is Applied else { abort("controls rejected") }
 runtime.process()
-let output = runtime.output().left()
+let output = runtime.output().left
 ```
 
 `apply(...)` returns `ControlStatus`, `Applied` when the update applied;

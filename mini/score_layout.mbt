@@ -37,8 +37,7 @@ fn[C] same_section_body(a : @song.Section[C], b : @song.Section[C]) -> Bool {
     return false
   }
   for i in 0..<la.length() {
-    if la[i].id() != lb[i].id() ||
-      !physical_equal(la[i].content(), lb[i].content()) {
+    if la[i].id != lb[i].id || !physical_equal(la[i].content, lb[i].content) {
       return false
     }
   }
@@ -93,7 +92,7 @@ fn[C] collect_written_arrangement(
   let sections : Array[WrittenSection] = []
   let occurrences : Array[WrittenOccurrence] = []
   for part in song.occurrences() {
-    let section = part.section()
+    let section = part.section
     let section_index = match
       seen.search_by(existing => same_section_body(existing, section)) {
       Some(idx) => idx
@@ -101,17 +100,12 @@ fn[C] collect_written_arrangement(
         let (root, at) = emit_section(section)
         let idx = sections.length()
         seen.push(section)
-        sections.push({
-          id: section.id().value(),
-          rate: section.rate(),
-          root,
-          at,
-        })
+        sections.push({ id: section.id().0, rate: section.rate(), root, at, })
         idx
       }
     }
     occurrences.push({
-      id: part.id().value(),
+      id: part.id.0,
       section_index,
       start: part.start(),
       ends_at: part.end(),
@@ -142,7 +136,7 @@ fn ScoreWriter::write_arrangement(
         let (material, origins) = self.write_material(section.root, Section, at)
         let start = self.reserve(1, at)
         self.words[start] = material
-        self.rational(section.rate.factor(), at)
+        self.rational(section.rate.factor, at)
         ignore(self.identity(section.id, at))
         section_entries[part.section_index] = Some((start, origins))
         (start, origins)
@@ -191,12 +185,12 @@ fn ScoreWriter::write_header(
   self.words[header + 1] = 1000000
   for
     value in [
-      info.delay.left_beats(),
-      info.delay.right_beats(),
-      info.delay.feedback(),
-      info.delay.damping(),
-      info.master.drive(),
-      info.master.compression(),
+      info.delay.left_beats,
+      info.delay.right_beats,
+      info.delay.feedback,
+      info.delay.damping,
+      info.master.drive,
+      info.master.compression,
     ] {
     self.pair(value.reinterpret_as_int64(), at)
   }
@@ -252,7 +246,7 @@ fn ScoreWriter::write_text(
     Arrangement(song, repeat) =>
       Arrangement(
         collect_written_arrangement(song, repeat, section => {
-          let root = section.layers()[0].content()
+          let root = section.layers()[0].content
           (nodes[root.0], score.expressions[root.0].span.start)
         }),
       )

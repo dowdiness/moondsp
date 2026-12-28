@@ -35,7 +35,7 @@ test "a number past the range of a Double is refused where it is written" {
     ] {
     let (source, at) = case
     assert_eq(
-      @mini.Draft(source).state().diagnostic().map(d => d.problem()),
+      @mini.Draft(source).state().diagnostic().map(d => d.problem),
       Some(Mistake(at, "number is too large")),
       msg=source,
     )
@@ -54,10 +54,7 @@ test "a warning gives the written ends of a signal range" {
     let (range, text) = case
     let warnings = @mini.Draft("s(\"bd\").pan(sine.range(\{range}))").warnings()
     assert_eq(warnings.length(), 1)
-    assert_true(
-      warnings[0].message().has_prefix(text),
-      msg=warnings[0].message(),
-    )
+    assert_true(warnings[0].message.has_prefix(text), msg=warnings[0].message)
   }
 }
 
@@ -79,7 +76,7 @@ test "a composed signal range keeps its admitted ends, and a finite width" {
       @mini.Draft("s(\"bd\").gain(sine.\{range})")
       .state()
       .diagnostic()
-      .map(d => d.problem()),
+      .map(d => d.problem),
       Some(Mistake(at, "range() is too wide")),
     )
   }

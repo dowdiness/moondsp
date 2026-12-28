@@ -25,14 +25,14 @@ const STEREO_DELAY_MAX_SAMPLES : Int64 = 1048576L
 /// A finite, positive tempo in beats per minute.
 #valtype
 #derive(Eq, Debug)
-struct Bpm {
-  bpm : Double
+pub struct Bpm {
+  value : Double
 }
 
 ///|
 pub fn Bpm::Bpm(bpm : Double) -> Bpm raise DspValueError {
   guard is_finite_positive(bpm) else { raise InvalidRatio(bpm) }
-  { bpm, }
+  { value: bpm, }
 }
 
 ///|
@@ -40,19 +40,13 @@ pub fn Bpm::Bpm(bpm : Double) -> Bpm raise DspValueError {
 /// aborts otherwise.
 pub fn Bpm::assume_valid(bpm : Double) -> Bpm {
   guard is_finite_positive(bpm) else { abort("not a valid BPM") }
-  { bpm, }
+  { value: bpm, }
 }
 
 ///|
 /// Default tempo (120 BPM).
 pub fn Bpm::default() -> Bpm {
-  { bpm: STEREO_DELAY_DEFAULT_BPM, }
-}
-
-///|
-/// Return the tempo in beats per minute.
-pub fn Bpm::value(self : Bpm) -> Double {
-  self.bpm
+  { value: STEREO_DELAY_DEFAULT_BPM, }
 }
 
 ///|
@@ -141,11 +135,11 @@ fn compute_delay_tap_samples(
 ) -> DelayTapSamples {
   {
     left: clamp_stereo_delay_samples(
-      config.left_beats * 60.0 / bpm.bpm * sample_rate,
+      config.left_beats * 60.0 / bpm.value * sample_rate,
       max_delay,
     ),
     right: clamp_stereo_delay_samples(
-      config.right_beats * 60.0 / bpm.bpm * sample_rate,
+      config.right_beats * 60.0 / bpm.value * sample_rate,
       max_delay,
     ),
   }
@@ -188,7 +182,7 @@ pub fn StereoDelay::StereoDelay(
   guard is_finite_positive(max_delay_seconds) else {
     raise InvalidDelayTime(max_delay_seconds)
   }
-  let rate = sample_rate.hz()
+  let rate = sample_rate.hz
   let capacity_f = (rate * max_delay_seconds).ceil()
   guard is_finite(capacity_f) &&
     capacity_f >= 1.0 &&
@@ -225,7 +219,7 @@ pub fn StereoDelay::StereoDelay(
 ///|
 /// Return the active tempo in BPM.
 pub fn StereoDelay::bpm(self : StereoDelay) -> Double {
-  self.bpm.bpm
+  self.bpm.value
 }
 
 ///|
@@ -279,11 +273,11 @@ pub fn StereoDelay::damping(self : StereoDelay) -> Double {
 fn StereoDelay::update_delay_samples(self : StereoDelay) -> Unit {
   let max_delay = self.left_line.max_delay_samples().to_double()
   self.left_delay_samples = clamp_stereo_delay_samples(
-    self.left_beats * 60.0 / self.bpm.bpm * self.sample_rate,
+    self.left_beats * 60.0 / self.bpm.value * self.sample_rate,
     max_delay,
   )
   self.right_delay_samples = clamp_stereo_delay_samples(
-    self.right_beats * 60.0 / self.bpm.bpm * self.sample_rate,
+    self.right_beats * 60.0 / self.bpm.value * self.sample_rate,
     max_delay,
   )
 }
@@ -366,10 +360,10 @@ pub fn StereoDelay::process(
   input~ : StereoView,
   output~ : MutStereoView,
 ) -> Unit {
-  let left_input = input.left()
-  let right_input = input.right()
-  let left_output = output.left()
-  let right_output = output.right()
+  let left_input = input.left
+  let right_input = input.right
+  let left_output = output.left
+  let right_output = output.right
   let count = if input.length() < output.length() {
     input.length()
   } else {

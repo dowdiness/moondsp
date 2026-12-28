@@ -42,7 +42,7 @@ fn context() -> @moondsp.DspContext raise {
 test "numeric batches are bounded atomic and mount-local" {
   let ctx = context()
   let engine = @lifecycle.Engine::Engine(
-    block_size=ctx.block_size(),
+    block_size=ctx.block_size,
     HostGraph::process,
     capacity=1,
   )
@@ -103,7 +103,7 @@ test "numeric batches are bounded atomic and mount-local" {
 test "numeric gates retain supplied order and reject atomically" {
   let ctx = context()
   let engine = @lifecycle.Engine::Engine(
-    block_size=ctx.block_size(),
+    block_size=ctx.block_size,
     HostGraph::process,
   )
   let patch = @graph.Patch::build(b => {
@@ -142,7 +142,7 @@ test "numeric gates retain supplied order and reject atomically" {
 test "targets resolve before registration and are independent of authoring arrays" {
   let ctx = context()
   let engine = @lifecycle.Engine::Engine(
-    block_size=ctx.block_size(),
+    block_size=ctx.block_size,
     HostGraph::process,
     capacity=1,
   )

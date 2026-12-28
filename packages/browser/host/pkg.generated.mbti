@@ -22,11 +22,12 @@ pub type NativeEngine
 #external
 pub type NativeError
 
-type RuntimeFailure
+pub struct RuntimeFailure {
+  native : NativeError
+}
 pub fn RuntimeFailure::cause(Self) -> NativeError?
 pub fn RuntimeFailure::code(Self) -> String
 pub fn RuntimeFailure::message(Self) -> String
-pub fn RuntimeFailure::native(Self) -> NativeError
 pub fn RuntimeFailure::node_index(Self) -> Int32?
 
 // Type aliases

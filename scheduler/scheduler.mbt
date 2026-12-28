@@ -53,7 +53,7 @@ pub fn PatternScheduler::process(
   delay_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
 ) -> @transport.ClockStatus {
   let mix = self.mix
-  let frames = output.length().min(self.ctx.block_size())
+  let frames = output.length().min(self.ctx.block_size)
   mix.clear(output, reverb_send, delay_send)
   guard frames > 0 else { return Completed }
   if @read.current(self.compiled.run) is None &&

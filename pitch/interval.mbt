@@ -2,18 +2,13 @@
 /// A signed chromatic pitch interval measured in semitones.
 #valtype
 #derive(Eq, Compare, Hash, Debug)
-struct Interval {
+pub struct Interval {
   semitones : Int32
 }
 
 ///|
 pub fn Interval::Interval(semitones : Int32) -> Interval {
   { semitones, }
-}
-
-///|
-pub fn Interval::semitones(self : Interval) -> Int32 {
-  self.semitones
 }
 
 ///|

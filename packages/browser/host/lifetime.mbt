@@ -53,19 +53,14 @@ extern "js" fn close_error(outcome : CloseOutcome) -> NativeError =
 
 ///|
 /// A retained host error. No stringification, copying, or second error taxonomy.
-/// Inspect native() when crossing back to JavaScript to retain all metadata.
-struct RuntimeFailure {
-  error : NativeError
+/// Inspect `native` when crossing back to JavaScript to retain all metadata.
+pub struct RuntimeFailure {
+  native : NativeError
 }
 
 ///|
 fn RuntimeFailure::RuntimeFailure(error : NativeError) -> RuntimeFailure {
-  { error, }
-}
-
-///|
-pub fn RuntimeFailure::native(self : RuntimeFailure) -> NativeError {
-  self.error
+  { native: error, }
 }
 
 ///|
@@ -74,7 +69,7 @@ extern "js" fn error_code(error : NativeError) -> String =
 
 ///|
 pub fn RuntimeFailure::code(self : RuntimeFailure) -> String {
-  error_code(self.error)
+  error_code(self.native)
 }
 
 ///|
@@ -83,7 +78,7 @@ extern "js" fn error_message(error : NativeError) -> String =
 
 ///|
 pub fn RuntimeFailure::message(self : RuntimeFailure) -> String {
-  error_message(self.error)
+  error_message(self.native)
 }
 
 ///|
@@ -96,8 +91,8 @@ extern "js" fn node_index(error : NativeError) -> Int32 =
 
 ///|
 pub fn RuntimeFailure::node_index(self : RuntimeFailure) -> Int32? {
-  if has_node_index(self.error) {
-    Some(node_index(self.error))
+  if has_node_index(self.native) {
+    Some(node_index(self.native))
   } else {
     None
   }
@@ -114,8 +109,8 @@ extern "js" fn error_cause(error : NativeError) -> NativeError =
 ///|
 /// None means absent; an explicit null or undefined cause is still Some.
 pub fn RuntimeFailure::cause(self : RuntimeFailure) -> NativeError? {
-  if has_cause(self.error) {
-    Some(error_cause(self.error))
+  if has_cause(self.native) {
+    Some(error_cause(self.native))
   } else {
     None
   }

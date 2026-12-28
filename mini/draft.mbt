@@ -35,24 +35,14 @@ fn DraftVersion::DraftVersion(
 /// Half-open UTF-16 source coordinates.
 #valtype
 #derive(Eq, Debug)
-struct SourceRange {
-  first : Int32
-  last : Int32
+pub struct SourceRange {
+  start : Int32
+  end : Int32
 }
 
 ///|
 fn SourceRange::SourceRange(span : MiniSpan) -> SourceRange {
-  { first: span.start, last: span.end, }
-}
-
-///|
-pub fn SourceRange::start(self : SourceRange) -> Int32 {
-  self.first
-}
-
-///|
-pub fn SourceRange::end(self : SourceRange) -> Int32 {
-  self.last
+  { start: span.start, end: span.end, }
 }
 
 ///|
@@ -96,9 +86,9 @@ pub(all) suberror DraftEditError {
 
 ///|
 #derive(Eq, Debug)
-struct DraftDiagnostic {
-  at : DraftVersion
-  found : SourceProblem
+pub struct DraftDiagnostic {
+  version : DraftVersion
+  problem : SourceProblem
 }
 
 ///|
@@ -106,17 +96,7 @@ fn DraftDiagnostic::DraftDiagnostic(
   at : DraftVersion,
   found : SourceProblem,
 ) -> DraftDiagnostic {
-  { at, found, }
-}
-
-///|
-pub fn DraftDiagnostic::version(self : DraftDiagnostic) -> DraftVersion {
-  self.at
-}
-
-///|
-pub fn DraftDiagnostic::problem(self : DraftDiagnostic) -> SourceProblem {
-  self.found
+  { version: at, problem: found, }
 }
 
 ///|
@@ -546,20 +526,20 @@ fn ParsedSource::compile_program(
     }
     Arrangement(song, repeat) => {
       for occurrence in song.occurrences() {
-        for layer in occurrence.section().layers() {
-          check_expr_compilable(layer.content(), self.info.sources, anchors?)
+        for layer in occurrence.section.layers() {
+          check_expr_compilable(layer.content, self.info.sources, anchors?)
         }
       }
       self.construction.require_compilable()
       let sections : Array[@score.SongSection] = []
       for occurrence in song.occurrences() {
-        let span = occurrence.span()
-        for layer in occurrence.section().layers() {
+        let span = occurrence.span
+        for layer in occurrence.section.layers() {
           sections.push(
             @score.SongSection::from_expr(
               start=span.start,
               end=span.end,
-              root=layer.content(),
+              root=layer.content,
             ),
           )
         }
@@ -980,7 +960,7 @@ fn Draft::locate_origin_serials(
   edge_count : Int32,
   edge_at : (Int32) -> (Int64, Int64, Int64)?,
 ) -> OriginLocation {
-  guard self.mode is Some(_) && atom_epoch == self.sources.epoch.serial() else {
+  guard self.mode is Some(_) && atom_epoch == self.sources.epoch.serial else {
     return Unavailable(SourceReset)
   }
   let mut atom_span : MiniSpan? = None
@@ -1022,12 +1002,12 @@ pub fn Draft::locate_origin(
 ) -> OriginLocation {
   guard event.atom is Some(atom) else { return Unavailable(Untracked) }
   self.locate_origin_serials(
-    atom.epoch.serial(),
+    atom.epoch.serial,
     atom.serial,
     event.references.length(),
     index => {
       event.references[index].binding.map(b => {
-        (b.reference().serial, b.binding().serial, b.definition().serial)
+        (b.reference.serial, b.binding.serial, b.definition.serial)
       })
     },
   )
@@ -1073,7 +1053,7 @@ pub fn WireLookup::locate_frame(
 ) -> SourceRange? {
   let draft = self.draft
   guard draft.mode is Some(_) else { return None }
-  guard frame_epoch == draft.sources.epoch.serial() else { return None }
+  guard frame_epoch == draft.sources.epoch.serial else { return None }
   draft.sources.frame_range(frame_serial)
 }
 
@@ -1086,7 +1066,7 @@ pub fn WireLookup::locate_signal(
   serial : Int64,
 ) -> SourceRange? {
   let draft = self.draft
-  guard draft.mode is Some(_) && epoch == draft.sources.epoch.serial() else {
+  guard draft.mode is Some(_) && epoch == draft.sources.epoch.serial else {
     return None
   }
   for atom in draft.sources.atoms {

@@ -154,13 +154,14 @@ pub(all) enum Omission {
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-type PitchClass
+pub struct PitchClass {
+  semitone : Int32
+}
 pub fn PitchClass::PitchClass(Int32) -> Self
 pub fn PitchClass::distance_up(Self, Self) -> @pitch.Interval
 pub fn PitchClass::in_octave(Self, Int32) -> @pitch.MidiNote raise @pitch.InvalidMidiNote
 pub fn PitchClass::of_note(@pitch.MidiNote) -> Self
 pub fn PitchClass::parse(StringView) -> Self?
-pub fn PitchClass::semitone(Self) -> Int32
 pub fn PitchClass::transpose(Self, @pitch.Interval) -> Self
 
 #derive(Eq, @debug.Debug)

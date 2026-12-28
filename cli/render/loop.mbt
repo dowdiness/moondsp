@@ -59,7 +59,7 @@ pub fn Looping::play(
       log.end_block()
     }
     let block = player.output()
-    let (left, right) = (block.left(), block.right())
+    let (left, right) = (block.left, block.right)
     for i in (start - at).clamp(min=0, max=size)..<size {
       samples[(at + i - start) * 2] = left[i]
       samples[(at + i - start) * 2 + 1] = right[i]

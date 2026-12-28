@@ -93,9 +93,9 @@ test "SourceAnchors propagates atom, signal, and binding without altering Conten
     assert_eq(ev.references[0].label, Some("lead"))
     match ev.references[0].binding {
       Some(b) => {
-        assert_eq(b.definition(), def_id)
-        assert_eq(b.reference(), ref_id)
-        assert_eq(b.binding(), bind_id)
+        assert_eq(b.definition, def_id)
+        assert_eq(b.reference, ref_id)
+        assert_eq(b.binding, bind_id)
       }
       None => fail("expected reference binding")
     }
@@ -179,7 +179,7 @@ test "ControlValue accepts Double, Int32, and ControlPattern with eager constant
   let filtered = base.control(LowpassCutoff, lfo)
   let program = filtered.compile()
   assert_eq(program.buses.length(), 1)
-  assert_eq(program.buses[0].rate.factor(), @time.Rational(1L, 2L))
+  assert_eq(program.buses[0].rate.factor, @time.Rational(1L, 2L))
 
   // Control on rest() compiles directly to silence with 0 buses
   let silent_ctrl = rest().gain(cosine(low=0.1, high=0.9).fast(2))

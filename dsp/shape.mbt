@@ -80,7 +80,7 @@ pub fn ShapeTime::assume_valid_seconds(
 ) -> ShapeTime {
   guard ShapeTime::is_valid(seconds) else { abort("not a shape time") }
   if seconds < FOREVER &&
-    whole_samples(seconds, sample_rate.hz()) is Some(samples) {
+    whole_samples(seconds, sample_rate.hz) is Some(samples) {
     { samples, }
   } else {
     { samples: -1, }

@@ -258,7 +258,7 @@ test "728 recheck P1 duplicate pure-silence structures compile and match" {
     ] {
     let input = match Draft(source).prepare_playback() {
       Ok(input) => input
-      Err(diag) => fail("unexpected error for \{source}: \{diag.problem()}")
+      Err(diag) => fail("unexpected error for \{source}: \{diag.problem}")
     }
     ignore(input.compile_program())
     check_key_edit(source, source)

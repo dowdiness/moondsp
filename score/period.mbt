@@ -285,7 +285,7 @@ fn structure_repetition(structure : PatternStructure[Repetition]) -> Repetition 
         Repetition::one_cycle() & child
       }
     Degrade(child, probability, _) =>
-      if probability.value() == 0.0 || probability.value() == 1.0 {
+      if probability.value == 0.0 || probability.value == 1.0 {
         child
       } else {
         child.map(@pattern.Repeat::varying)
@@ -392,7 +392,7 @@ fn LoopClockMap::apply(
     (FixedCycles(n), _) => Some(@time.Rational::from_int(n))
     (_, None) => None
     (Scale(rate), Some(p)) =>
-      Some(p.div_checked(rate.factor())) catch {
+      Some(p.div_checked(rate.factor)) catch {
         _ => None
       }
     (WholeCycles(n), Some(p)) =>

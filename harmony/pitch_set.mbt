@@ -20,14 +20,14 @@ pub impl Default for PitchSet with fn default() -> PitchSet {
 pub fn PitchSet::from(pcs : ArrayView[PitchClass]) -> PitchSet {
   let mut bits = 0U
   for pc in pcs {
-    bits = bits | (1U << pc.semitone())
+    bits = bits | (1U << pc.semitone)
   }
   { bits, }
 }
 
 ///|
 pub fn PitchSet::contains(self : PitchSet, pc : PitchClass) -> Bool {
-  (self.bits & (1U << pc.semitone())) != 0U
+  (self.bits & (1U << pc.semitone)) != 0U
 }
 
 ///|
@@ -42,12 +42,12 @@ pub fn PitchSet::count(self : PitchSet) -> Int32 {
 
 ///|
 pub fn PitchSet::insert(self : PitchSet, pc : PitchClass) -> PitchSet {
-  { bits: self.bits | (1U << pc.semitone()), }
+  { bits: self.bits | (1U << pc.semitone), }
 }
 
 ///|
 pub fn PitchSet::remove(self : PitchSet, pc : PitchClass) -> PitchSet {
-  { bits: self.bits & (1U << pc.semitone()).lnot(), }
+  { bits: self.bits & (1U << pc.semitone).lnot(), }
 }
 
 ///|
@@ -68,7 +68,7 @@ pub fn PitchSet::transpose(
   self : PitchSet,
   interval : @pitch.Interval,
 ) -> PitchSet {
-  let shift = (interval.semitones() % 12 + 12) % 12
+  let shift = (interval.semitones % 12 + 12) % 12
   if shift == 0 {
     return self
   }

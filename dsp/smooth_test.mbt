@@ -46,12 +46,12 @@ test "prop: a smoothing time is refused when negative or not finite, and otherwi
       let share = if seconds == 0.0 {
         1.0
       } else {
-        1.0 - @math.exp(-1.0 / (seconds * rate.hz()))
+        1.0 - @math.exp(-1.0 / (seconds * rate.hz))
       }
       match made {
         // The share rounded to binary32, from `expm1`.
         Ok(time) => {
-          let held = time.share().to_double()
+          let held = time.share.to_double()
           held >= 0x1.0p-24 && (held - share).abs() <= share * 0x1.0p-23
         }
         Err(@dsp.InvalidSmoothingTime(rejected)) =>
@@ -81,8 +81,8 @@ test "prop: SmoothingTime::assume_valid_seconds builds what SmoothingTime builds
       let time = @dsp.SmoothingTime::seconds(seconds, rate) catch {
         _ => return true
       }
-      @dsp.SmoothingTime::assume_valid_seconds(seconds, rate).share() ==
-      time.share()
+      @dsp.SmoothingTime::assume_valid_seconds(seconds, rate).share ==
+      time.share
     },
     max_success=1000,
   )
@@ -155,7 +155,7 @@ test "prop: between any two steps a glide moves monotonically, stays between the
     let distance = to.to_int64().to_double() - from.to_int64().to_double()
     let first = glide.tick()
     let moved = (first.turns() - start.turns()) * 0x1.0p32
-    let expected = smoothing.share().to_double() * distance
+    let expected = smoothing.share.to_double() * distance
     guard first == target ||
       (moved - expected).abs() <= expected.abs() * 0x1.0p-22 + 1.0 else {
       return false
@@ -187,7 +187,7 @@ fn glide_matches(from : Double, to : Double, seconds : Double) -> Bool {
   glide.set_target(target)
   let start = glide.current().turns()
   let end = target.turns()
-  let keep = 1.0 - smoothing.share().to_double()
+  let keep = 1.0 - smoothing.share.to_double()
   let rising = target > glide.current()
   let mut previous = glide.current()
   let mut remaining = end - start

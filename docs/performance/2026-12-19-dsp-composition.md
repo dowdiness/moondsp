@@ -120,7 +120,7 @@ control stored one escaping `(Int32, Float)` per block. Both counters
 reported exactly 2,048, 4,096 and 1,024 per sweep at 128, 64 and 256.
 
 Native setup counts calls to the malloc family using the
-[stereo probe wrappers](../../scripts/bench-stereo/native.c). Live bytes
+[stereo probe wrappers](https://github.com/dowdiness/moondsp/blob/d315bc2e/scripts/bench-stereo/native.c). Live bytes
 are the glibc usable-size increase after constructing the stage, excluding
 already allocated input, output and runtime globals. Wasm setup counts
 executed instructions from [normalized WAT](../../scripts/instrument-wasm-allocations.py).

@@ -18,10 +18,10 @@ EXTENSIBLE for more than 2 channels.
 ```moonbit
 // Decode: interleaved finite Double samples (PCM in [-1, 1))
 let file : WaveFile = @wav.decode(bytes)
-file.sample_rate() // Int
-file.channels()    // Int
-file.samples()     // ReadOnlyArray[Double] (interleaved by channel)
-file.source_format() // WavSampleFormat
+file.sample_rate // Int
+file.channels    // Int
+file.samples     // ReadOnlyArray[Double] (interleaved by channel)
+file.source_format // WavSampleFormat
 
 // Encode: six sample formats; more than 2 channels writes EXTENSIBLE; an odd data chunk is zero-padded
 let bytes : Bytes = @wav.encode(format=PcmI16, sample_rate=48000, channels=2, samples~)
@@ -45,11 +45,11 @@ skips every other block.
 
 ```moonbit
 let file : FlacFile = @flac.decode(bytes)
-file.sample_rate()     // Int
-file.channels()        // Int
+file.sample_rate     // Int
+file.channels        // Int
 file.frame_count()     // Int, samples per channel
-file.samples()         // ReadOnlyArray[Double] (interleaved by channel)
-file.bits_per_sample() // Int, 4 to 32
+file.samples         // ReadOnlyArray[Double] (interleaved by channel)
+file.bits_per_sample // Int, 4 to 32
 ```
 
 Each sample is the stream's integer divided by 2^(bits − 1), so it lies in [-1, 1) and decoding
@@ -71,8 +71,8 @@ let take = @render.audio("note(\"60 [64 67]\").s(\"piano_c4\")")
 let wav = take.wav(format=PcmI24)
 ```
 
-`take.samples()` is a read-only view of interleaved floats, left first.
-`take.frames()` and `take.sample_rate()` describe the recording. `wav()`
+`take.samples` is a read-only view of interleaved floats, left first.
+`take.frames()` and `take.sample_rate` describe the recording. `wav()`
 defaults to `PcmI16`. See the [file example](../examples/render-to-file/README.md)
 for writing these bytes on native and Wasm.
 

@@ -42,8 +42,8 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
   let template = restart_template()
   let restarted = @graph.PatchRuntime(template, ctx)
   let model = @graph.PatchRuntime(template, ctx)
-  let out = restarted.output().left()
-  let expected = model.output().left()
+  let out = restarted.output().left
+  let expected = model.output().left
   for _ in 0..<gen.next(6) {
     let key = gen.next(5)
     let value = restart_value(gen, key)

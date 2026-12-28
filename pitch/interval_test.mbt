@@ -4,7 +4,7 @@ test "Interval forms an additive group over semitones" {
   let fifth = @pitch.Interval(7)
   let fourth = @pitch.Interval(5)
   let octave = @pitch.Interval(12)
-  assert_true(zero.semitones() == 0)
+  assert_true(zero.semitones == 0)
   assert_true(fifth + fourth == octave)
   assert_true(octave - fifth == fourth)
   assert_true(fifth + -fifth == zero)

@@ -21,8 +21,8 @@ test "Pat::iter(1) is identity and preserves period" {
     base.query(span).map(ev => (ev.whole, ev.part, ev.value)),
   )
   assert_eq(
-    rotated.period().map(p => p.cycles()),
-    base.period().map(p => p.cycles()),
+    rotated.period().map(p => p.cycles),
+    base.period().map(p => p.cycles),
   )
 }
 
@@ -33,10 +33,7 @@ test "Pat::iter rotates left by (k mod n)/n on cycle k, including negative cycle
     @pattern.Pat::pure("b"),
     @pattern.Pat::pure("c"),
   ]).iter(@time.CycleCount(3))
-  assert_eq(
-    pat.period().map(p => p.cycles()),
-    Some(@time.Rational::from_int(3)),
-  )
+  assert_eq(pat.period().map(p => p.cycles), Some(@time.Rational::from_int(3)))
 
   let values_at = cycle => {
     let span = @time.Span(
@@ -63,11 +60,11 @@ test "Pat::iter period is lcm(child_period, n)" {
     @pattern.Pat::pure("b"),
   ]).slow(@pattern.TimeScale(@time.Rational::from_int(2)))
   assert_eq(
-    slow2.iter(@time.CycleCount(3)).period().map(p => p.cycles()),
+    slow2.iter(@time.CycleCount(3)).period().map(p => p.cycles),
     Some(@time.Rational::from_int(6)),
   )
   assert_eq(
-    slow2.iter(@time.CycleCount(4)).period().map(p => p.cycles()),
+    slow2.iter(@time.CycleCount(4)).period().map(p => p.cycles),
     Some(@time.Rational::from_int(4)),
   )
 }

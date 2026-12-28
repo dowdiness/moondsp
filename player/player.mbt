@@ -62,7 +62,7 @@ pub fn Player::Player(
     session: Empty,
     end: @scheduler.EndPosition(),
     last_sanitized_count: 0,
-    output_frames: ctx.block_size(),
+    output_frames: ctx.block_size,
     cut_ticks: 0L,
   }
 }
@@ -74,7 +74,7 @@ pub fn Player::catalog(self : Player) -> @sound.Catalog {
 
 ///|
 pub fn Player::block_size(self : Player) -> Int32 {
-  self.context.block_size()
+  self.context.block_size
 }
 
 ///|
@@ -119,7 +119,7 @@ pub fn Player::sample_at(
 /// loading a waveform into this player's context store (ADR-0026). Allocates
 /// nothing; the pool stays private to the player.
 pub fn Player::reclaim_samples(self : Player) -> Unit {
-  let store = self.context.samples()
+  let store = self.context.samples
   store.scan(self.mark_samples)
 }
 
@@ -350,7 +350,7 @@ fn Player::missing_sample(
   self : Player,
   selection : Selection,
 ) -> @sound.Sample? {
-  let store = self.context.samples()
+  let store = self.context.samples
   for sample in selection.samples {
     if !store.has(id=sample.sound.slot) {
       return Some(sample)
@@ -393,10 +393,10 @@ fn apply_mix(
 ) -> Unit {
   let config = score.delay()
   let delay_config = @moondsp.StereoDelayConfig(
-    left_beats=config.left_beats(),
-    right_beats=config.right_beats(),
-    feedback=config.feedback(),
-    damping=config.damping(),
+    left_beats=config.left_beats,
+    right_beats=config.right_beats,
+    feedback=config.feedback,
+    damping=config.damping,
   ) catch {
     _ =>
       abort("mini DelayConfig invariant guarantees a valid StereoDelayConfig")
@@ -404,8 +404,8 @@ fn apply_mix(
   bus.delay.configure(delay_config, bpm=@moondsp.Bpm::assume_valid(tempo.bpm()))
   let config = score.master()
   let dynamics_config = @moondsp.MasterDynamicsConfig::glue(
-    drive=config.drive(),
-    compression=config.compression(),
+    drive=config.drive,
+    compression=config.compression,
   ) catch {
     _ =>
       abort(
@@ -801,7 +801,7 @@ pub fn InstrumentControlHandle::spec(
 
 ///|
 pub fn InstrumentControlHandle::name(self : InstrumentControlHandle) -> String {
-  self.spec.name()
+  self.spec.name
 }
 
 ///|
@@ -847,7 +847,7 @@ pub fn InstrumentControlBatch::set(
     let existing = self.handles[i]
     if physical_equal(existing.owner, handle.owner) &&
       existing.pool_index == handle.pool_index &&
-      existing.spec.key() == handle.spec.key() {
+      existing.spec.key == handle.spec.key {
       self.values[i] = value
       return
     }
@@ -896,11 +896,11 @@ pub fn Player::control(
   guard candidate.control(name) is Some(spec) else {
     raise UnknownControl(inst_name, name.to_owned())
   }
-  guard spec.ownership() is SharedLive else {
+  guard spec.ownership is SharedLive else {
     raise NotLiveControl(inst_name, name.to_owned())
   }
   guard self.instrument_pools[sound.slot].body_control(
-      spec.key().in_bank(sound.code()),
+      spec.key.in_bank(sound.code()),
     )
     is Some(param) else {
     raise NotLiveControl(inst_name, name.to_owned())

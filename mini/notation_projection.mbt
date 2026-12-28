@@ -94,7 +94,7 @@ fn[W] NotationProjection::layer(
   let steps = layer.steps.all()
   let children = steps.map(step => self.step(step))
   for index, step in steps {
-    self.nodes[children[index]].weight = step.slots().value()
+    self.nodes[children[index]].weight = step.slots().value
   }
   guard children.length() > 1 || layer.steps is RelativeDurations(_) else {
     return children[0]
@@ -134,7 +134,7 @@ fn[W] NotationProjection::step(
       kind: "weight",
       from: weight.span.start,
       to: weight.span.end,
-      value: weight.slots.value().to_double(),
+      value: weight.slots.value.to_double(),
       args: [],
     })
   }
@@ -336,7 +336,7 @@ fn[W] project_notation_full(
     combine=(s, _) => @score.PatternExpr(Combine(s)),
   )
   guard expr.entry_period() is Some(period) &&
-    period.cycles().numerator.to_double().max(1.0) is span_value &&
+    period.cycles.numerator.to_double().max(1.0) is span_value &&
     span_value <= 16.0 else {
     raise OverLimit(EntryPeriod)
   }

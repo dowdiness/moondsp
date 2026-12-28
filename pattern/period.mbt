@@ -7,7 +7,7 @@ pub(all) suberror InvalidPeriod {
 ///|
 #valtype
 #derive(Eq, Hash, Debug)
-struct Period {
+pub struct Period {
   cycles : @time.Rational
 }
 
@@ -28,11 +28,6 @@ pub fn Period::one() -> Period {
 ///|
 pub fn Period::whole(count : @time.CycleCount) -> Period {
   { cycles: count.to_rational(), }
-}
-
-///|
-pub fn Period::cycles(self : Period) -> @time.Rational {
-  self.cycles
 }
 
 ///|

@@ -161,12 +161,13 @@ pub struct CapturedOnset {
 }
 
 #derive(Eq, @debug.Debug)
-type DelayConfig
-pub fn DelayConfig::damping(Self) -> Double
+pub struct DelayConfig {
+  left_beats : Double
+  right_beats : Double
+  feedback : Double
+  damping : Double
+}
 pub fn DelayConfig::default() -> Self
-pub fn DelayConfig::feedback(Self) -> Double
-pub fn DelayConfig::left_beats(Self) -> Double
-pub fn DelayConfig::right_beats(Self) -> Double
 
 type Draft
 pub fn Draft::Draft(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
@@ -183,9 +184,10 @@ pub fn Draft::warnings(Self) -> Array[SourceWarning]
 pub fn Draft::wire_lookup(Self) -> WireLookup
 
 #derive(Eq, @debug.Debug)
-type DraftDiagnostic
-pub fn DraftDiagnostic::problem(Self) -> SourceProblem
-pub fn DraftDiagnostic::version(Self) -> DraftVersion
+pub struct DraftDiagnostic {
+  version : DraftVersion
+  problem : SourceProblem
+}
 
 type DraftState
 pub fn DraftState::diagnostic(Self) -> DraftDiagnostic?
@@ -202,10 +204,11 @@ type EditTransaction
 pub fn EditTransaction::EditTransaction(base~ : DraftVersion, edits~ : Array[TextEdit]) -> Self
 
 #derive(Eq, @debug.Debug)
-type MasterConfig
-pub fn MasterConfig::compression(Self) -> Double
+pub struct MasterConfig {
+  drive : Double
+  compression : Double
+}
 pub fn MasterConfig::default() -> Self
-pub fn MasterConfig::drive(Self) -> Double
 pub fn MasterConfig::is_transparent(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
@@ -350,14 +353,16 @@ pub(all) enum SourceLimit {
 }
 
 #derive(Eq, @debug.Debug)
-type SourceRange
-pub fn SourceRange::end(Self) -> Int32
-pub fn SourceRange::start(Self) -> Int32
+pub struct SourceRange {
+  start : Int32
+  end : Int32
+}
 
 #derive(Eq, @debug.Debug)
-type SourceWarning
-pub fn SourceWarning::at(Self) -> Int32
-pub fn SourceWarning::message(Self) -> String
+pub struct SourceWarning {
+  at : Int32
+  message : String
+}
 pub fn SourceWarning::to_string(Self) -> String
 pub impl Show for SourceWarning
 

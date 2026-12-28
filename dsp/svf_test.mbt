@@ -260,22 +260,22 @@ test "OnePoleLowPass and OnePoleHighPass step, frequency, set_rate, reset, and c
   let smooth = @dsp.SmoothingTime::seconds(0.005, rate)
   let sm_lp = @dsp.OnePoleLowPass(smooth)
   let first = sm_lp.tick(1.0)
-  assert_eq(first, smooth.share())
+  assert_eq(first, smooth.share)
 
   let sm_hp = @dsp.OnePoleHighPass(smooth)
-  assert_true((sm_hp.tick(1.0) - (1.0 - smooth.share())).abs() < 1.0e-6)
+  assert_true((sm_hp.tick(1.0) - (1.0 - smooth.share)).abs() < 1.0e-6)
 
   // copy_state_from retains destination step share while copying state.
   let fast_smooth = @dsp.SmoothingTime::seconds(0.001, rate)
   let fast = @dsp.OnePoleLowPass(fast_smooth)
   fast.copy_state_from(sm_lp)
-  let expected_next = first + fast_smooth.share() * (1.0 - first)
+  let expected_next = first + fast_smooth.share * (1.0 - first)
   assert_true((fast.tick(1.0) - expected_next).abs() < 1.0e-6)
 
   // reset clears state and set_rate accepts both SmoothingTime and CutoffFrequency.
   fast.reset()
   fast.set_rate(smooth)
-  assert_eq(fast.tick(1.0), smooth.share())
+  assert_eq(fast.tick(1.0), smooth.share)
   fast.set_rate(cutoff)
   fast.reset()
   let fresh_lp = @dsp.OnePoleLowPass(cutoff)

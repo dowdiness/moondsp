@@ -219,7 +219,7 @@ test "scramble split-arc queries match whole-cycle query onsets and preserve sou
     guard locate_event(draft, e) is Located(range, _) else {
       fail("expected located scrambled note")
     }
-    text[range.start():range.end()].to_owned()
+    text[range.start:range.end].to_owned()
   })
   assert_eq(tokens, ["A4", "G4", "C4", "A4"])
 }

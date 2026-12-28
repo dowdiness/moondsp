@@ -88,17 +88,12 @@ fn verify_return_clock(plan : ReturnPlan, t : ReturnLog) -> Unit raise {
         "frame \{n} expected cell/rate/phase \{due} \{rate} \{phase}, got \{event} \{t.rate[n]} \{t.phase[n]}",
       )
     }
-    let x = tap_sample(
-      plan.tap,
-      t.dry.left()[n],
-      t.echo.left()[n],
-      t.room.left()[n],
-    )
+    let x = tap_sample(plan.tap, t.dry.left[n], t.echo.left[n], t.room.left[n])
     let y = tap_sample(
       plan.tap,
-      t.dry.right()[n],
-      t.echo.right()[n],
-      t.room.right()[n],
+      t.dry.right[n],
+      t.echo.right[n],
+      t.room.right[n],
     )
     a.add(x, l)
     b.add(y, r)
@@ -212,9 +207,9 @@ fn verify_return_audio(
     }
     let a = drum * 0.62F + bells * 0.36F
     let b = drum * 0.56F + bells * 0.58F
-    guard exact_return(a, t.dry.left()[i]) && exact_return(b, t.dry.right()[i]) else {
+    guard exact_return(a, t.dry.left[i]) && exact_return(b, t.dry.right[i]) else {
       fail(
-        "dry frame \{i} wanted \{a},\{b} got \{t.dry.left()[i]},\{t.dry.right()[i]}",
+        "dry frame \{i} wanted \{a},\{b} got \{t.dry.left[i]},\{t.dry.right[i]}",
       )
     }
     let send = if plan.change_at == -1 ||
@@ -224,8 +219,8 @@ fn verify_return_audio(
     } else {
       plan.changed
     }
-    input.left()[i] = a * send
-    input.right()[i] = b * send
+    input.left[i] = a * send
+    input.right[i] = b * send
   }
   let fs = @dsp.SampleRate(48000)
   let config = @dsp.StereoDelayConfig(
@@ -238,8 +233,8 @@ fn verify_return_audio(
   delay.process(input=input[:], output=wet.mut_view())
   for
     (x, y, dry, echo) in [
-      (input.left(), wet.left(), t.dry.left(), t.echo.left()),
-      (input.right(), wet.right(), t.dry.right(), t.echo.right()),
+      (input.left, wet.left, t.dry.left, t.echo.left),
+      (input.right, wet.right, t.dry.right, t.echo.right),
     ] {
     for i in 0..<n {
       guard exact_return(y[i], echo[i]) else {
@@ -252,14 +247,8 @@ fn verify_return_audio(
   room.process(input=input[:], output=wet.mut_view())
   for
     (y, dry, echo, tail, mix) in [
-      (wet.left(), t.dry.left(), t.echo.left(), t.room.left(), output.left()),
-      (
-        wet.right(),
-        t.dry.right(),
-        t.echo.right(),
-        t.room.right(),
-        output.right(),
-      ),
+      (wet.left, t.dry.left, t.echo.left, t.room.left, output.left),
+      (wet.right, t.dry.right, t.echo.right, t.room.right, output.right),
     ] {
     for i in 0..<n {
       let verb = 2.65F * y[i]

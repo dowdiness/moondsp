@@ -9,7 +9,7 @@ fn signal_signature(
   high : Double,
   rate : @pattern.TimeScale,
 ) -> String {
-  let factor = rate.factor()
+  let factor = rate.factor
   "\{shape.name()}:\{low}:\{high}:\{factor.numerator}:\{factor.denominator}"
 }
 
@@ -80,7 +80,7 @@ fn seed_fast(
   child : @identity.ContentSeed,
   scale : @pattern.TimeScale,
 ) -> @identity.ContentSeed {
-  let factor = scale.factor()
+  let factor = scale.factor
   let params = "\{factor.numerator}:\{factor.denominator}"
   @identity.ContentSeed::compose("fast", [child], s => s, params~)
 }
@@ -158,7 +158,7 @@ fn seed_structure(
     Reverse(child) => @identity.ContentSeed::compose("rev", [child], s => s)
     Fast(child, scale) => seed_fast(child, scale)
     Slow(child, scale) => {
-      let factor = scale.factor()
+      let factor = scale.factor
       let params = "\{factor.numerator}:\{factor.denominator}"
       @identity.ContentSeed::compose("slow", [child], s => s, params~)
     }
@@ -178,7 +178,7 @@ fn seed_structure(
       @identity.ContentSeed::compose("loopCycle", [child], s => s, params~)
     }
     Scramble(child, scramble) => {
-      let params = "\{scramble.slots}:\{scramble.probability.value()}:\{scramble.seed}"
+      let params = "\{scramble.slots}:\{scramble.probability.value}:\{scramble.seed}"
       @identity.ContentSeed::compose("scramble", [child], s => s, params~)
     }
     Ply(child, count) =>
@@ -186,7 +186,7 @@ fn seed_structure(
         "ply",
         [child],
         s => s,
-        params="\{count.value()}",
+        params="\{count.value}",
       )
     Euclid(child, rhythm) =>
       @identity.ContentSeed::compose(
@@ -196,7 +196,7 @@ fn seed_structure(
         params="\{rhythm}",
       )
     Degrade(child, probability, step) => {
-      let params = "\{probability.value()}\{degrade_salt(step)}"
+      let params = "\{probability.value}\{degrade_salt(step)}"
       @identity.ContentSeed::compose("degrade", [child], s => s, params~)
     }
     Every(left, right, cycles) =>

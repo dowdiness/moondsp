@@ -13,25 +13,15 @@ pub impl Show for CaptureError with fn output(self, logger) {
 
 ///|
 /// An owned stereo recording. The samples outlive the player and its buffers.
-struct Audio {
-  rate : Int32
-  pcm : ArrayView[Float]
-}
-
-///|
-pub fn Audio::sample_rate(self : Audio) -> Int32 {
-  self.rate
+pub struct Audio {
+  sample_rate : Int32
+  /// Read-only, interleaved stereo samples, left channel first.
+  samples : ArrayView[Float]
 }
 
 ///|
 pub fn Audio::frames(self : Audio) -> Int32 {
-  self.pcm.length() / 2
-}
-
-///|
-/// Read-only, interleaved stereo samples, left channel first.
-pub fn Audio::samples(self : Audio) -> ArrayView[Float] {
-  self.pcm
+  self.samples.length() / 2
 }
 
 ///|
@@ -42,9 +32,9 @@ pub fn Audio::wav(
 ) -> Bytes raise @wav.WavError {
   @wav.encode_from_float(
     format~,
-    sample_rate=self.rate,
+    sample_rate=self.sample_rate,
     channels=2,
-    samples=self.samples(),
+    samples=self.samples,
   )
 }
 
@@ -82,7 +72,7 @@ pub fn capture(
   let pcm = @take.record(player, Capture(cut)) catch {
     error => raise CaptureError::from_take(error)
   }
-  { rate: player.sample_rate().hz().to_int(), pcm, }
+  { sample_rate: player.sample_rate().hz().to_int(), samples: pcm, }
 }
 
 ///|
@@ -99,7 +89,7 @@ pub async fn capture_with_blocks(
     @take.TakeError::_ as error => raise CaptureError::from_take(error)
     error => raise error
   }
-  { rate: player.sample_rate().hz().to_int(), pcm, }
+  { sample_rate: player.sample_rate().hz().to_int(), samples: pcm, }
 }
 
 ///|
@@ -189,5 +179,5 @@ pub fn replay(
   let pcm = take.finish() catch {
     error => raise Capture(CaptureError::from_take(error))
   }
-  { rate: player.sample_rate().hz().to_int(), pcm, }
+  { sample_rate: player.sample_rate().hz().to_int(), samples: pcm, }
 }

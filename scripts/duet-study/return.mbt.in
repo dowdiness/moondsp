@@ -3,7 +3,7 @@
 
 ///|
 fn send_stereo(pair : @dsp.StereoBuffer) -> Unit {
-  for side in [pair.left(), pair.right()] {
+  for side in [pair.left, pair.right] {
     send_audio(FixedArray::makei(side.length(), i => side[i]))
   }
 }

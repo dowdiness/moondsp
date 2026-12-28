@@ -170,8 +170,8 @@ fn Job::stretch(self : Job, from : Int32, to : Int32) -> Array[Float] raise {
     let block = player.output()
     for i in 0..<size {
       if at + i >= from {
-        samples.push(block.left()[i])
-        samples.push(block.right()[i])
+        samples.push(block.left[i])
+        samples.push(block.right[i])
       }
     }
     continue at + size

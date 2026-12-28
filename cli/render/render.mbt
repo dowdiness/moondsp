@@ -109,7 +109,7 @@ pub fn Job::Job(accepted : @check.AcceptedScore) -> Job raise RenderFailure {
   let rate = @transport.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
-  let spec = @plan.RenderSpec(score.info, score.tempo(), rate) catch {
+  let spec = @plan.RenderSpec(score.info, score.tempo, rate) catch {
     @plan.PastTransport(cycle) => raise PastTransport(cycle)
     @plan.TooLong => raise TooLong
   }

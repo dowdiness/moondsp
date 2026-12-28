@@ -1,7 +1,8 @@
 ///|
 /// Immutable authored metadata. The bound executable belongs to the cue.
 pub struct Score {
-  priv tempo : @transport.Tempo
+  /// The exact transport tempo carried by this score.
+  tempo : @transport.Tempo
   info : @mini.ScoreInfo
 }
 
@@ -57,10 +58,10 @@ fn Player::export_window(
   self : Player,
   tempo : @transport.Tempo,
 ) -> @pattern.QueryWindow {
-  let rate = @transport.SampleRate(self.context.sample_rate().hz()) catch {
+  let rate = @transport.SampleRate(self.context.sample_rate.hz) catch {
     _ => abort("player context has a validated sample rate")
   }
-  let frames = @transport.BlockFrames(self.context.block_size()) catch {
+  let frames = @transport.BlockFrames(self.context.block_size) catch {
     _ => abort("player context has a validated block size")
   }
   let span = @transport.Clock::at_start(tempo, rate).block_span(frames)
@@ -174,12 +175,6 @@ pub fn Score::kind(self : Score) -> ScoreKind {
 }
 
 ///|
-/// The exact transport tempo carried by this score.
-pub fn Score::tempo(self : Score) -> @transport.Tempo {
-  self.tempo
-}
-
-///|
 pub fn Score::bpm(self : Score) -> Double {
   self.tempo.bpm()
 }
@@ -221,7 +216,7 @@ fn Cue::load_samples(self : Cue) -> Bool raise SampleError {
   let tempo = player.tempo()
   player.reclaim_samples()
   for sample in self.samples() {
-    ensure_waveform(player.context.samples(), sample, player.load_sample)
+    ensure_waveform(player.context.samples, sample, player.load_sample)
     if !physical_equal(player.session, session) ||
       player.state() != state ||
       player.scheduler.sample_counter() != position ||

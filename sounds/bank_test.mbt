@@ -38,11 +38,11 @@ fn read(
     reader.fill(
       block,
       number=@moondsp.SampleNumber::assume_valid(sample.sound.slot.to_double()),
-      pitch=sample.sound.root.midi(),
+      pitch=sample.sound.root.midi,
       speed=1.0,
     ),
   )
-  Array::makei(count, i => block.left()[i].to_double())
+  Array::makei(count, i => block.left[i].to_double())
 }
 
 ///|
