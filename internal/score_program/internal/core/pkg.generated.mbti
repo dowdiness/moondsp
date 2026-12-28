@@ -204,8 +204,6 @@ pub fn control_has_provider(Int32) -> Bool
 
 pub fn control_key_code(ControlCursor) -> Int32
 
-pub fn control_place(ControlCursor) -> Int32
-
 pub fn control_value(ControlCursor) -> @value.ControlValue
 
 pub fn control_work(Int32, Int32) -> Int32
@@ -311,6 +309,8 @@ pub fn performance(@transport.Clock, @transport.BlockFrames) -> Performance
 pub fn periodic_value(Int32, Int64, Int64, Bool) -> Double
 
 pub fn pitch(ScoreQuery, Int32) -> Double
+
+pub fn place(ScoreQuery, Int32) -> Int32
 
 pub fn pool_voices_slot(Int32, Int32) -> Int32
 

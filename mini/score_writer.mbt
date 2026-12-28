@@ -97,8 +97,8 @@ priv enum Instruction {
   Signal(String, MiniSignal, @identity.SourceAtomId?)
   Frame(WrittenNode, @identity.SourceFrameId)
   Reference(WrittenNode, ReferenceOrigin, String)
-  /// With the expression it is written as, if that is a stack of patterns.
-  Stack(Array[WrittenNode], ExprId?)
+  /// With how it is written, if that is a stack of patterns.
+  Stack(Array[WrittenNode], WrittenStack?)
   Sequence(Array[WrittenNode])
   Weighted(@pattern.WeightedSlots[WrittenNode])
   Fast(WrittenNode, @pattern.TimeScale)

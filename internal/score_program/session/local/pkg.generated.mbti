@@ -28,7 +28,7 @@ pub fn tempo(Score) -> @transport.Tempo
 
 // Types and methods
 type Score
-pub fn Score::at(Self, @transport.Tempo, places? : @scheduler.Places) -> @scheduler.ExecutableScore raise @scheduler.FitError
+pub fn Score::at(Self, @transport.Tempo, places~ : @scheduler.Places) -> @scheduler.ExecutableScore raise @scheduler.FitError
 
 // Type aliases
 

@@ -80,7 +80,7 @@ priv struct Reader {
   text : String
   mut at : Int32
   mut nesting : Int32
-  /// The sounds above this place.
+  /// The sounds above this position.
   sounds : Map[String, Sound]
   /// The inputs, `self` and the `let`s of the body being read.
   mut names : Map[String, Int32]
@@ -117,7 +117,7 @@ fn Reader::skip_space(self : Reader) -> Unit {
 }
 
 ///|
-/// The word at the current place, without taking it. Empty when there is none.
+/// The word at the current position, without taking it. Empty when there is none.
 fn Reader::word(self : Reader) -> String {
   self.skip_space()
   lexmatch self.text[self.at:] {
@@ -142,7 +142,7 @@ fn Reader::take_symbol(self : Reader, symbol : String) -> Bool {
 }
 
 ///|
-/// What stands at the current place, to show it to the author.
+/// What stands at the current position, to show it to the author.
 fn Reader::found(self : Reader) -> String {
   match self.word() {
     "" if self.text[self.at:].has_prefix("/*") => "a comment that does not end"

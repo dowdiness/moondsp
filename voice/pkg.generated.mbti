@@ -42,6 +42,7 @@ pub fn PlaceInput::feed(Self) -> @dsp.MutStereoView
 pub fn PlaceInput::is_fed(Self) -> Bool
 pub fn PlaceInput::left(Self) -> @dsp.AudioBuffer
 pub fn PlaceInput::right(Self) -> @dsp.AudioBuffer
+pub fn PlaceInput::sanitize(Self, Int32) -> Int32
 
 type VoiceControlBatch[K]
 pub fn[K] VoiceControlBatch::VoiceControlBatch(capacity~ : Int32) -> Self[K] raise @graph.ControlBatchError

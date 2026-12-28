@@ -39,7 +39,11 @@ fn browser_plays_offline_render(
               key
           ],
         )
-        @compiled.PoolProfile(keys~, max_voices=player_pool_voices(i), has_body=false)
+        @compiled.PoolProfile(
+          keys~,
+          max_voices=player_pool_voices(i),
+          has_body=false,
+        )
       }
     ],
   )

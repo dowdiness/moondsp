@@ -126,7 +126,7 @@ pub using @graph {
   type BindingMap,
   type BoundParam,
   trait SettingInput,
-  trait FreqInput,
+  trait SignalInput,
   type ParamHandle,
   type GateHandle,
   type ControlBatch,

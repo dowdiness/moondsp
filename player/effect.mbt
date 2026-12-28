@@ -29,7 +29,7 @@ pub fn EffectPatch::EffectPatch(
 
 ///|
 /// Makes an effect for the values in the brackets, each with where it is written, and
-/// for the place of its name.
+/// for the position of its name.
 type EffectBuilder = (ReadOnlyArray[(Double, Int32)], Int32) -> EffectPatch raise EffectMistake
 
 ///|

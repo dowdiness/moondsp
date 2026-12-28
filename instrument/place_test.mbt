@@ -293,7 +293,12 @@ test "playing again starts with nothing of the past" {
   } noraise {
     _ => "replaced"
   }
-  inspect(result, content="song layout changed; restart required")
+  inspect(
+    result,
+    content=(
+      #|a score with a sound after a phrase has to be started; it cannot replace another one while that plays, or be replaced, yet
+    ),
+  )
   other.start()
   let plain = play(player, 1.0)
   assert_false(player.effects_sound())
@@ -367,7 +372,7 @@ test "why a sound cannot stand after a phrase" {
       #|88: 'a' cannot follow a pattern: a shape, such as decay(0.2), cannot start with the notes before it yet | a()
       #|77: 'a' cannot follow a pattern: it has a 'pitch', and the notes before it can have several | a()
       #|42: in 'a': nothing says how long this time can get; keep it between two numbers, as in 0.01 + 0.005 * sine(0.5) | 0.1 + si
-      #|21: the times ago of the text add up to more than 348 seconds; those of 'echo' count twice, for two ears, and those of a note once for each of its voices | echo(200
+      #|21: with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears | echo(200
       #|plays
       #|85: 'echo' is an input of 'a' and also a sound that can follow it; give one of them another name | echo(0.3
       #|87: 'a' needs a value for 'b' | a()

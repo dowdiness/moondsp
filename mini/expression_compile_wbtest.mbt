@@ -35,7 +35,7 @@ test "doubling definitions share bodies but keep each reference span" {
       for i in 0..<depth {
         guard parser.bindings["a\{i}"].body is Compiled(earlier) &&
           parser.bindings["a\{i+1}"].body is Compiled(later) &&
-          nodes[later.0].node is Stack([a, b]) else {
+          nodes[later.0].node is Stack([a, b], ..) else {
           return false
         }
         guard nodes[a.0].node is Reference(_, x) &&
@@ -83,7 +83,7 @@ test "every and jux share the base with their transformed branch" {
   }
   assert_eq(a.body.0, 0)
   let live = reachable_expressions(nodes, Pattern(root))
-  let exprs = build_pattern_expr_graph(nodes[:], live, joined_ids=[][:]).nodes
+  let exprs = build_pattern_expr_graph(nodes[:], live).nodes
   assert_eq(exprs.length(), nodes.length())
 }
 

@@ -230,19 +230,22 @@ fn Catalog::added(self : Catalog, name : StringView) -> Sound? {
 pub fn Catalog::find(self : Catalog, name : StringView) -> Sound? {
   match self.added(name) {
     Some(sound) => Some(sound)
-    None if self.missing_input(name) is Some(_) => None
+    None if self.takes_name(name) => None
     None =>
       standard_catalog.all().find_first(sound => matches(sound.codes, name))
   }
 }
 
 ///|
+/// Whether a sound of the text that no note can play has this name.
+fn Catalog::takes_name(self : Catalog, name : StringView) -> Bool {
+  self.effect(name) is Some(_) || self.missing_input(name) is Some(_)
+}
+
+///|
 /// The input that has no value, when `name` is a sound of the text that is only
 /// a part of others.
 pub fn Catalog::missing_input(self : Catalog, name : StringView) -> String? {
-  if self.effect(name) is Some(_) {
-    return Some("signal")
-  }
   self.parts
   .iter()
   .find_first(part => part.name[:] == name)
@@ -281,7 +284,7 @@ pub fn Catalog::names(self : Catalog, sound : Sound) -> Bool {
   !(sound.is_built_in() &&
   (
     self.all_added().any(added => added.codes == sound.codes) ||
-    self.missing_input(sound.name()) is Some(_)
+    self.takes_name(sound.name())
   ))
 }
 

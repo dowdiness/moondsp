@@ -32,8 +32,6 @@ pub fn control_cursor(@core.BusReader) -> @core.ControlCursor
 
 pub fn control_key_code(@core.ControlCursor) -> Int32
 
-pub fn control_place(@core.ControlCursor) -> Int32
-
 pub fn control_value(@core.ControlCursor) -> @value.ControlValue
 
 pub fn copy_bindings(@core.ScoreQuery, Int32, FixedArray[Int64]) -> Int32
@@ -95,6 +93,8 @@ pub fn param_schema(ReadOnlyArray[@control.Control]) -> @core.ParamSchema
 pub fn part_repetition(@core.ScoreQuery) -> Int64
 
 pub fn pitch(@core.ScoreQuery, Int32) -> Double
+
+pub fn place(@core.ScoreQuery, Int32) -> Int32
 
 pub fn project_span(@core.ScoreQuery, Int32, @core.Span) -> @transport.ClockStatus
 

@@ -355,11 +355,7 @@ fn resolve_score(
     (PlayBody::Pattern(root), bpm, [])
   }
   let live = parser.played(body)
-  let graph = build_pattern_expr_graph(
-    parser.expressions[:],
-    live,
-    joined_ids=parser.joined[:],
-  )
+  let graph = build_pattern_expr_graph(parser.expressions[:], live)
   {
     expressions: parser.expressions,
     graph,

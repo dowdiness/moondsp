@@ -40,10 +40,7 @@ fn bind_compiled(
     export_until?,
   )
   let (program, catalog, places) = @compiled.unpack(out)
-  let score : Score = {
-    bound: @model.bind(target, program, catalog),
-    places,
-  }
+  let score : Score = { bound: @model.bind(target, program, catalog), places, }
   (score, settings, spendings)
 }
 

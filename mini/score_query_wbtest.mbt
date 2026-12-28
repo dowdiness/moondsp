@@ -23,7 +23,9 @@ fn uniform_pools(
 ) -> ReadOnlyArray[@compiled.PoolProfile] {
   ReadOnlyArray::from_array(
     [
-      for _ in 0..<pool_count => @compiled.PoolProfile(keys~, max_voices~, has_body=false)
+      for _ in 0..<pool_count => {
+        @compiled.PoolProfile(keys~, max_voices~, has_body=false)
+      }
     ],
   )
 }
@@ -39,7 +41,9 @@ fn finish_score(
 ) -> CompiledScore raise SourceProblem {
   let pools = ReadOnlyArray::from_array(
     [
-      for ks in keys => @compiled.PoolProfile(keys=ks, max_voices=1, has_body=false)
+      for ks in keys => {
+        @compiled.PoolProfile(keys=ks, max_voices=1, has_body=false)
+      }
     ],
   )
   let job = compile_score(input, window, hz, pools)

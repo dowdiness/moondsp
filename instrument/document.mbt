@@ -10,7 +10,7 @@ pub struct Document {
   /// The given sounds and those of the text.
   sounds : @player.Sounds
   /// The score, for `sounds.catalog()`. It has spaces where the sounds were
-  /// written, so a place in it is the same place in the text.
+  /// written, so a position in it is the same in the text.
   score : String
 }
 

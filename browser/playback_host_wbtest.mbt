@@ -424,7 +424,11 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
               key
           ],
         )
-        @compiled.PoolProfile(keys~, max_voices=stream.pool_voices(i), has_body=false)
+        @compiled.PoolProfile(
+          keys~,
+          max_voices=stream.pool_voices(i),
+          has_body=false,
+        )
       }
     ],
   )

@@ -1,6 +1,6 @@
 ///|
 /// What a signal was some time ago. The time is a signal too: it can move, which
-/// bends the pitch as a tape does, or jump, which fades to the new place.
+/// bends the pitch as a tape does, or jump, which fades to the new time.
 ///
 /// For each slice of a block, `aim` says where every sample is read. Then `read`
 /// and `write` take the slice, in this order where the output reaches the input
@@ -13,16 +13,16 @@ struct Ago {
   loops : Bool
   hz : Double
   longest : Double
-  /// For each sample of the slice, how many samples ago it is read, the place that
+  /// For each sample of the slice, how many samples ago it is read, the delay that
   /// fades out, and the share which that still has.
-  places : FixedArray[Double]
-  old_places : FixedArray[Double]
+  delays : FixedArray[Double]
+  old_delays : FixedArray[Double]
   old_shares : FixedArray[Double]
-  /// Whether the slice is read at one place, `now`, all along.
+  /// Whether the slice is read with one delay, `now`, all along.
   mut is_steady : Bool
   /// The time that gave `now`, as it came.
   mut asked : Float
-  /// The place of the last sample. Below 0: nothing was read yet.
+  /// The delay of the last sample. Below 0: nothing was read yet.
   mut now : Double
   mut old : Double
   /// How many samples of the fade are left, of `fade`.
@@ -104,8 +104,8 @@ pub fn Ago::Ago(
     loops: !(turns is NoLoop),
     hz,
     longest,
-    places: FixedArray::make(block_size, 0.0),
-    old_places: FixedArray::make(block_size, 0.0),
+    delays: FixedArray::make(block_size, 0.0),
+    old_delays: FixedArray::make(block_size, 0.0),
     old_shares: FixedArray::make(block_size, 0.0),
     is_steady: false,
     asked: 0.0,
@@ -173,8 +173,8 @@ pub fn Ago::aim(
       self.asked = time
       self.fading = self.fade
     }
-    self.places[i] = self.now
-    self.old_places[i] = self.old
+    self.delays[i] = self.now
+    self.old_delays[i] = self.old
     self.old_shares[i] = self.fading.to_double() / self.fade.to_double()
     if self.fading > 0 {
       self.fading -= 1
@@ -191,8 +191,8 @@ pub fn Ago::reach(self : Ago, from : Int32, until : Int32) -> Int32 {
   }
   for i in (from + 1)..<until {
     let needed = (i - from + 1).to_double()
-    if self.places[i] < needed ||
-      (self.old_shares[i] > 0.0 && self.old_places[i] < needed) {
+    if self.delays[i] < needed ||
+      (self.old_shares[i] > 0.0 && self.old_delays[i] < needed) {
       return i - from
     }
   }
@@ -208,13 +208,13 @@ pub fn Ago::read(
 ) -> Unit {
   let line = self.line
   if self.is_steady {
-    let place = self.now + self.ahead.to_double()
+    let delay = self.now + self.ahead.to_double()
     self.ahead = 0
-    if place == place.floor() {
-      line.copy_past(output, from, until, place.to_int())
+    if delay == delay.floor() {
+      line.copy_past(output, from, until, delay.to_int())
     } else {
       for i in from..<until {
-        let sample = line.read_clamped(place - (i - from).to_double())
+        let sample = line.read_clamped(delay - (i - from).to_double())
         output.set(i, Float::from_double(sample))
       }
     }
@@ -222,10 +222,10 @@ pub fn Ago::read(
   }
   for i in from..<until {
     let ahead = (self.ahead - (i - from)).to_double()
-    let sample = line.read_clamped(self.places[i] + ahead)
+    let sample = line.read_clamped(self.delays[i] + ahead)
     let share = self.old_shares[i]
     let sample = if share > 0.0 {
-      let old = line.read_clamped(self.old_places[i] + ahead)
+      let old = line.read_clamped(self.old_delays[i] + ahead)
       sample + (old - sample) * share
     } else {
       sample
@@ -271,7 +271,7 @@ pub fn Ago::write(
     let sample = input.get(i)
     let sample : Float = if sample.is_finite() { sample } else { 0.0 }
     let sample = if self.loops {
-      let turn = if self.is_steady { self.now } else { self.places[i] }
+      let turn = if self.is_steady { self.now } else { self.delays[i] }
       self.loudness.limit(sample, turn)
     } else {
       sample

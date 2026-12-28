@@ -346,7 +346,8 @@ fn ScoreWriter::write_material(
             continue
           }
           let branch_origin = match origin {
-            Anonymous => MemberOrigin::StackBranch(stack, i + 1)
+            Anonymous =>
+              MemberOrigin::StackBranch(stack.map(stack => stack.id), i + 1)
             _ => origin
           }
           choices.push(i)

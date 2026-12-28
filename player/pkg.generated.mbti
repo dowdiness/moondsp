@@ -23,6 +23,8 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
+pub fn add_past(Double, String, Double) -> Result[Double, String]
+
 pub fn score_filters(@graph.PatchBuilder[@control.PatchControl], @graph.Signal[@control.PatchControl], lowpass? : Filter, highpass? : Filter) -> @graph.Signal[@control.PatchControl]
 
 pub fn shape_voice(@graph.PatchBuilder[@control.PatchControl], @graph.Signal[@control.PatchControl], envelope~ : Envelope, lowpass? : Filter, highpass? : Filter, level? : Double) -> @graph.Signal[@control.PatchControl]
@@ -66,6 +68,7 @@ pub impl Show for PlayError
 #derive(@debug.Debug)
 pub suberror ReplaceError {
   RestartRequired
+  HasEffects
   PlaybackChanged
   Sample(@scheduler.SampleError)
   EvaluationLimit
@@ -126,7 +129,7 @@ pub fn Cue::score(Self) -> Score
 pub fn Cue::start(Self) -> Unit raise StartError
 
 type EffectPatch
-pub fn EffectPatch::EffectPatch(hums~ : Bool, past~ : Double, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise @graph.PatchError
+pub fn EffectPatch::EffectPatch(hums~ : Bool, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise @graph.PatchError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Envelope {
@@ -288,9 +291,9 @@ pub fn VoicePatch::body(Self) -> @graph.Patch[@control.PatchControl]?
 pub fn VoicePatch::build(voices~ : Int32, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise VoicePatchError
 pub fn VoicePatch::controls(Self) -> ReadOnlyArray[@sound.ControlSpec]
 pub fn VoicePatch::instrument(voices~ : Int32, voice~ : (@graph.PatchBuilder[@control.PatchControl], InstrumentBuilder) -> @graph.Signal[@control.PatchControl] raise @sound.ControlSpecError, body? : (@graph.PatchBuilder[@control.PatchControl], BodyBuilder) -> @graph.StereoSignal[@control.PatchControl] raise @sound.ControlSpecError) -> Self raise VoicePatchError
+pub fn VoicePatch::past(Self) -> Double
 pub fn VoicePatch::patch(Self) -> @graph.Patch[@control.PatchControl]
 pub fn VoicePatch::voices(Self) -> Int32
-pub fn VoicePatch::with_past(Self, Double) -> Self
 
 // Type aliases
 pub using @scheduler {type FitError}

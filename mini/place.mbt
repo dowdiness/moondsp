@@ -186,43 +186,38 @@ fn Parser::check_after_effect(
 }
 
 ///|
-/// Whether `changed`, which was built from `base`, is more than notes at other times:
-/// something in between is about sound.
-fn Parser::changes_sound(
-  self : Parser,
-  base : ExprId,
-  changed : ExprId,
-) -> Bool {
+/// Whether an effect was put between `base`, which has one, and `changed`, which was
+/// built from it. Nothing else that is about sound can stand there.
+fn Parser::adds_effect(self : Parser, base : ExprId, changed : ExprId) -> Bool {
   let seen : @set.Set[ExprId] = @set.Set([])
-  fn changes(id : ExprId) -> Bool {
+  fn adds(id : ExprId) -> Bool {
     guard id != base && seen.insert_and_check(id) else { return false }
     match self.expressions[id.0].node {
-      Apply(_, Place(_) | Jux(_)) => true
-      Apply(_, Control(Common(key), _)) if is_about_sound(key) => true
-      Apply(child, Every(_, branch)) => changes(child) || changes(branch)
-      Apply(child, _) | Instruments(child, _) => changes(child)
-      Stack(children) => children.any(changes)
+      Apply(_, Place(_)) => true
+      Apply(child, Every(_, branch)) => adds(child) || adds(branch)
+      Apply(child, _) | Instruments(child, _) => adds(child)
+      Stack(children, ..) => children.any(adds)
       Reference(_) | Sounds(_) | Notes(_) | Chords(_) | Silence => false
     }
   }
-  changes(changed)
+  adds(changed)
 }
 
 ///|
-/// The pattern of a copy (`.off`, `.superimpose`) beside what it copies. If the copy is
-/// only more notes, they go to the effects that are there.
+/// The pattern of a copy (`.off`, `.superimpose`) beside what it copies.
 fn Parser::beside(
   self : Parser,
   span : MiniSpan,
   original : ExprId,
   copy : ExprId,
 ) -> ExprId {
-  let both = self.append_expression(span, Stack([original, copy]))
-  if self.expressions[original.0].contents.has_effect &&
-    !self.changes_sound(original, copy) {
-    self.joined.push(both)
+  let sides = if self.expressions[original.0].contents.has_effect &&
+    !self.adds_effect(original, copy) {
+    Sides::Joined
+  } else {
+    Apart
   }
-  both
+  self.append_expression(span, Stack([original, copy], sides~))
 }
 
 ///|

@@ -20,7 +20,7 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, places? : Places) -> ExecutableScore raise FitError
+pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, places~ : Places) -> ExecutableScore raise FitError
 
 pub fn comparison(@port.Key, ExecutableScore) -> @port.Pair raise ReplaceError
 
@@ -31,6 +31,8 @@ pub fn[T] compile_steps_auto(@pattern.Pat[T], max_steps? : Int32) -> @transport.
 pub fn destination(@port.Key, PatternScheduler) -> @port.Destination[PatternScheduler]
 
 pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @transport.BlockFrames) -> @pattern.QueryWindow
+
+pub let no_places : Places
 
 pub fn reader_count(ExecutableScore) -> Int32
 
@@ -53,6 +55,7 @@ pub impl Show for FitError
 
 pub suberror ReplaceError {
   ArrangementChanged
+  HasEffects
   EvaluationLimit
 }
 
@@ -147,6 +150,7 @@ pub fn Place::Place(@dsp.DspContext, @graph.Patch[@control.PatchControl], hums~ 
 
 type Places
 pub fn Places::Places(@dsp.DspContext, Array[Place], ReadOnlyArray[Int32]) -> Self
+pub fn Places::length(Self) -> Int32
 
 type Replacement
 pub fn Replacement::commit(Self) -> Bool

@@ -3,9 +3,9 @@
 priv enum Value {
   /// Known before playing.
   Fixed(Double)
-  /// The part at this place among the parts of the sound.
+  /// The part at this position among the parts of the sound.
   Moving(Int32)
-  /// The input at this place among those that the score sets.
+  /// The input at this position among those that the score sets.
   Input(Int32)
 }
 
@@ -111,9 +111,9 @@ fn Builder::left(self : Builder, value : Value) -> Float? {
 }
 
 ///|
-/// A value, and the place that chose it. A name stands for what it was given,
-/// and has no place when a note gave it.
-priv struct Placed {
+/// A value, and the position in the text that chose it. A name stands for what it was
+/// given, and has no position when a note gave it.
+priv struct Located {
   value : Value
   at : Int32
 }
@@ -151,7 +151,7 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
     noises: 0,
     budget,
   }
-  let inputs : Array[Placed] = []
+  let inputs : Array[Located] = []
   for input in self.inputs {
     inputs.push(
       match input {
@@ -200,7 +200,7 @@ fn Sound::effect(
     noises: 0,
     budget: { steps: 0, },
   }
-  let inputs : Array[Placed] = []
+  let inputs : Array[Located] = []
   let mut given = 0
   for input in self.inputs {
     inputs.push(
@@ -214,18 +214,15 @@ fn Sound::effect(
         let (value, at) = values[given]
         given += 1
         { value: fixed(value, at~), at, }
-      } else if input.usual is Some(usual) {
-        builder.expr(usual, inputs, 0)
       } else {
-        raise Mistake(at, "it needs a value for '\{input.name}'")
+        // The score was refused if a value is missing.
+        builder.expr(input.usual.unwrap(), inputs, 0)
       },
     )
   }
   let output = builder.body(self.body, inputs, 0)
   let hums = !(builder.left(output) is Some(0.0))
-  @player.EffectPatch(hums~, patch => {
-    builder.wire(output, patch, [])
-  }) catch {
+  @player.EffectPatch(hums~, patch => builder.wire(output, patch, [])) catch {
     error => raise Mistake(at, "\{error}")
   }
 }
@@ -277,7 +274,7 @@ fn Builder::note_pitch(self : Builder) -> Value {
 fn Builder::shape(
   self : Builder,
   shape : ShapeText,
-  locals : Array[Placed],
+  locals : Array[Located],
   depth : Int32,
   from_score~ : Bool,
 ) -> Value raise Mistake {
@@ -445,7 +442,7 @@ fn Builder::heard(self : Builder, output : Value) -> (Array[Bool], Array[Bool]) 
 fn Builder::body(
   self : Builder,
   body : Body,
-  locals : Array[Placed],
+  locals : Array[Located],
   depth : Int32,
 ) -> Value raise Mistake {
   let itself = if body.hears_itself {
@@ -454,7 +451,7 @@ fn Builder::body(
       abort("the way back of a loop is no part")
     })
   } else {
-    // Nothing asks for it, but it has its place.
+    // Nothing asks for it, but the names after it are counted from here.
     Fixed(0.0)
   }
   locals.push({ value: itself, at: body.output.at, })
@@ -480,7 +477,7 @@ const LONGEST_IN_NOTE : Double = 2.0
 fn Builder::ago(
   self : Builder,
   signal : Value,
-  time : Placed,
+  time : Located,
 ) -> Value raise Mistake {
   let longest = match time.value {
     Fixed(seconds) => {
@@ -539,9 +536,9 @@ fn Builder::range(self : Builder, value : Value) -> (Double, Double)? {
 fn Builder::expr(
   self : Builder,
   expr : Expr,
-  locals : Array[Placed],
+  locals : Array[Located],
   depth : Int32,
-) -> Placed raise Mistake {
+) -> Located raise Mistake {
   let { kind, at, } = expr
   self.budget.steps += 1
   guard self.budget.steps <= MAX_STEPS else {
@@ -590,10 +587,10 @@ fn Builder::given(
   self : Builder,
   inputs : Array[Input],
   args : Array[Expr?],
-  locals : Array[Placed],
+  locals : Array[Located],
   depth : Int32,
   at~ : Int32,
-) -> Array[Placed] raise Mistake {
+) -> Array[Located] raise Mistake {
   let values = []
   for i, arg in args {
     let value = match arg {
@@ -619,7 +616,7 @@ fn Builder::apply(
   self : Builder,
   op : Op,
   a : Value,
-  right : Placed,
+  right : Located,
 ) -> Value raise Mistake {
   let { value: b, at, } = right
   match (op, a, b) {
@@ -682,7 +679,7 @@ fn Builder::apply(
 /// keeps. An input is limited to what every setting takes that it is.
 fn Builder::setting(
   self : Builder,
-  value : Placed,
+  value : Located,
   name : String,
   least : Double,
   most : Double,

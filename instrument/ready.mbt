@@ -3,7 +3,7 @@
 priv struct Ready {
   inputs : Array[Input]
   /// Given a value for each input.
-  part : (Builder, Array[Placed]) -> Value raise Mistake
+  part : (Builder, Array[Located]) -> Value raise Mistake
 }
 
 ///|

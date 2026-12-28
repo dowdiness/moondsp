@@ -115,7 +115,7 @@ pub fn[K1, K2] Patch::same_topology(
 }
 
 // ---------------------------------------------------------------------------
-// PatchBuilder, Signal, SettingInput & FreqInput
+// PatchBuilder, Signal, SettingInput & SignalInput
 // ---------------------------------------------------------------------------
 
 ///|
@@ -160,7 +160,7 @@ pub impl SettingInput for Double with fn to_setting_spec(self) {
 
 ///|
 /// Opaque parameter binding handle created by `PatchBuilder::bind`. Pass to
-/// any node parameter accepting `&SettingInput` or `&FreqInput`.
+/// any node parameter accepting `&SettingInput` or `&SignalInput`.
 struct BoundParam {
   token : BuilderToken
   slot : Int32
@@ -172,38 +172,38 @@ pub impl SettingInput for BoundParam with fn to_setting_spec(self) {
 }
 
 ///|
-priv enum FreqKind {
-  Hz(Double)
+priv enum SignalKind {
+  Number(Double)
   Bound(token~ : BuilderToken, slot~ : Int32)
   SignalRef(token~ : BuilderToken, id~ : Int32?)
 }
 
 ///|
-/// Opaque resolved frequency payload returned by sealed `FreqInput` impls.
-struct FreqSpec {
-  kind : FreqKind
+/// Opaque resolved payload returned by sealed `SignalInput` impls.
+struct SignalSpec {
+  kind : SignalKind
 }
 
 ///|
-/// Sealed trait for oscillator frequencies and filter cutoffs: accepts a fixed
-/// frequency in Hz (`Double`), a `BoundParam` from `PatchBuilder::bind`, or a dynamic
-/// `Signal[K]`.
-pub trait FreqInput {
-  fn to_freq_spec(Self) -> FreqSpec
+/// Sealed trait for what can move at every sample, such as the frequency of an oscillator
+/// or a filter in Hz, or a time in seconds: accepts a fixed number (`Double`), a
+/// `BoundParam` from `PatchBuilder::bind`, or a dynamic `Signal[K]`.
+pub trait SignalInput {
+  fn to_signal_spec(Self) -> SignalSpec
 }
 
 ///|
-pub impl FreqInput for Double with fn to_freq_spec(self) {
-  { kind: Hz(self), }
+pub impl SignalInput for Double with fn to_signal_spec(self) {
+  { kind: Number(self), }
 }
 
 ///|
-pub impl FreqInput for BoundParam with fn to_freq_spec(self) {
+pub impl SignalInput for BoundParam with fn to_signal_spec(self) {
   { kind: Bound(token=self.token, slot=self.slot), }
 }
 
 ///|
-pub impl[K] FreqInput for Signal[K] with fn to_freq_spec(self) {
+pub impl[K] SignalInput for Signal[K] with fn to_signal_spec(self) {
   { kind: SignalRef(token=self.builder.token, id=self.id), }
 }
 
@@ -708,15 +708,15 @@ pub fn[K] PatchBuilder::feedback(
 }
 
 ///|
-/// The node that gives `freq` in Hz: a number is a constant one and a bound
+/// The node that gives `input`: a number is a constant one and a bound
 /// parameter one that its key sets. `None` once the patch has failed.
-fn[K] PatchBuilder::hertz(
+fn[K] PatchBuilder::moving_input(
   self : PatchBuilder[K],
-  freq : &FreqInput,
+  input : &SignalInput,
   argument~ : String,
 ) -> Int32? {
-  match freq.to_freq_spec().kind {
-    Hz(hz) => self.constant(hz).id
+  match input.to_signal_spec().kind {
+    Number(number) => self.constant(number).id
     Bound(token~, slot~) => {
       guard self.resolve_bound_param(token, slot) is Some(staged) else {
         return None
@@ -736,15 +736,15 @@ fn[K] PatchBuilder::hertz(
 }
 
 ///|
-/// Oscillator driven by frequency `&FreqInput` (fixed Hz `Double` or dynamic
+/// Oscillator driven by frequency `&SignalInput` (fixed Hz `Double` or dynamic
 /// `Signal[K]`) and optional phase modulation `Signal[K]`.
 pub fn[K] PatchBuilder::oscillator(
   self : PatchBuilder[K],
-  freq : &FreqInput,
+  freq : &SignalInput,
   waveform~ : Waveform,
   phase? : Signal[K],
 ) -> Signal[K] {
-  guard self.hertz(freq, argument="freq") is Some(freq_id) else {
+  guard self.moving_input(freq, argument="freq") is Some(freq_id) else {
     return { builder: self, id: None, }
   }
   let phase_id : Int32? = match phase {
@@ -759,40 +759,40 @@ pub fn[K] PatchBuilder::oscillator(
 }
 
 ///|
-/// Sine oscillator driven by frequency `&FreqInput` (fixed Hz or `Signal[K]`).
+/// Sine oscillator driven by frequency `&SignalInput` (fixed Hz or `Signal[K]`).
 pub fn[K] PatchBuilder::sine(
   self : PatchBuilder[K],
-  freq : &FreqInput,
+  freq : &SignalInput,
   phase? : Signal[K],
 ) -> Signal[K] {
   self.oscillator(freq, waveform=Sine, phase?)
 }
 
 ///|
-/// Sawtooth oscillator driven by frequency `&FreqInput` (fixed Hz or `Signal[K]`).
+/// Sawtooth oscillator driven by frequency `&SignalInput` (fixed Hz or `Signal[K]`).
 pub fn[K] PatchBuilder::saw(
   self : PatchBuilder[K],
-  freq : &FreqInput,
+  freq : &SignalInput,
   phase? : Signal[K],
 ) -> Signal[K] {
   self.oscillator(freq, waveform=Saw, phase?)
 }
 
 ///|
-/// Square oscillator driven by frequency `&FreqInput` (fixed Hz or `Signal[K]`).
+/// Square oscillator driven by frequency `&SignalInput` (fixed Hz or `Signal[K]`).
 pub fn[K] PatchBuilder::square(
   self : PatchBuilder[K],
-  freq : &FreqInput,
+  freq : &SignalInput,
   phase? : Signal[K],
 ) -> Signal[K] {
   self.oscillator(freq, waveform=Square, phase?)
 }
 
 ///|
-/// Triangle oscillator driven by frequency `&FreqInput` (fixed Hz or `Signal[K]`).
+/// Triangle oscillator driven by frequency `&SignalInput` (fixed Hz or `Signal[K]`).
 pub fn[K] PatchBuilder::triangle(
   self : PatchBuilder[K],
-  freq : &FreqInput,
+  freq : &SignalInput,
   phase? : Signal[K],
 ) -> Signal[K] {
   self.oscillator(freq, waveform=Triangle, phase?)
@@ -1049,10 +1049,10 @@ fn[K] PatchBuilder::filter(
   self : PatchBuilder[K],
   input : Int32,
   mode : FilterMode,
-  cutoff_hz : &FreqInput,
+  cutoff_hz : &SignalInput,
   q : &SettingInput,
 ) -> Int32? {
-  guard self.hertz(cutoff_hz, argument="cutoff_hz") is Some(cutoff) else {
+  guard self.moving_input(cutoff_hz, argument="cutoff_hz") is Some(cutoff) else {
     return None
   }
   let (q_v, q_b) = self.resolve_setting(q, 0.707)
@@ -1068,7 +1068,7 @@ fn[K] PatchBuilder::filter(
 pub fn[K] Signal::filter(
   self : Signal[K],
   mode~ : FilterMode,
-  cutoff_hz~ : &FreqInput,
+  cutoff_hz~ : &SignalInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
@@ -1079,7 +1079,7 @@ pub fn[K] Signal::filter(
 /// Low-pass filter (`q` defaults to `0.707`).
 pub fn[K] Signal::lowpass(
   self : Signal[K],
-  cutoff_hz~ : &FreqInput,
+  cutoff_hz~ : &SignalInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
   self.filter(mode=LowPass, cutoff_hz~, q~)
@@ -1089,7 +1089,7 @@ pub fn[K] Signal::lowpass(
 /// High-pass filter (`q` defaults to `0.707`).
 pub fn[K] Signal::highpass(
   self : Signal[K],
-  cutoff_hz~ : &FreqInput,
+  cutoff_hz~ : &SignalInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
   self.filter(mode=HighPass, cutoff_hz~, q~)
@@ -1099,7 +1099,7 @@ pub fn[K] Signal::highpass(
 /// Band-pass filter (`q` defaults to `0.707`).
 pub fn[K] Signal::bandpass(
   self : Signal[K],
-  cutoff_hz~ : &FreqInput,
+  cutoff_hz~ : &SignalInput,
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
   self.filter(mode=BandPass, cutoff_hz~, q~)
@@ -1138,11 +1138,11 @@ pub fn[K] Signal::delay(
 /// any value.
 pub fn[K] Signal::ago(
   self : Signal[K],
-  seconds : &FreqInput,
+  seconds : &SignalInput,
   longest_s~ : Double,
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  guard self.builder.hertz(seconds, argument="seconds") is Some(time) else {
+  guard self.builder.moving_input(seconds, argument="seconds") is Some(time) else {
     return { ..self, id: None, }
   }
   self.builder.add_node(Ago(id, time, longest_s))
@@ -1282,7 +1282,7 @@ pub fn[K] StereoSignal::gain(
 pub fn[K] StereoSignal::filter(
   self : StereoSignal[K],
   mode~ : FilterMode,
-  cutoff_hz~ : &FreqInput,
+  cutoff_hz~ : &SignalInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
@@ -1293,7 +1293,7 @@ pub fn[K] StereoSignal::filter(
 /// Stereo low-pass filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::lowpass(
   self : StereoSignal[K],
-  cutoff_hz~ : &FreqInput,
+  cutoff_hz~ : &SignalInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
   self.filter(mode=LowPass, cutoff_hz~, q~)
@@ -1303,7 +1303,7 @@ pub fn[K] StereoSignal::lowpass(
 /// Stereo high-pass filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::highpass(
   self : StereoSignal[K],
-  cutoff_hz~ : &FreqInput,
+  cutoff_hz~ : &SignalInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
   self.filter(mode=HighPass, cutoff_hz~, q~)
@@ -1313,7 +1313,7 @@ pub fn[K] StereoSignal::highpass(
 /// Stereo band-pass filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::bandpass(
   self : StereoSignal[K],
-  cutoff_hz~ : &FreqInput,
+  cutoff_hz~ : &SignalInput,
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
   self.filter(mode=BandPass, cutoff_hz~, q~)

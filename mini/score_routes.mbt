@@ -5,8 +5,7 @@ priv enum BusPlan {
   NoBuses
   Bind(Int32, @score.ScoreControl, BusPlan)
   Mapped(Int32, BusPlan)
-  /// With the stack that it is, unless one side only adds notes to the other. Each
-  /// side of a stack has effects of its own.
+  /// With the stack that it is, if each side has effects of its own.
   Layers(Int32, Array[WrittenNode], ExprId?)
   Gated(Int32, BusPlan, BusPlan)
   Stereo(Int32, BusPlan, BusPlan)
@@ -32,7 +31,11 @@ fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
     Control(c, key, _) => Bind(offset, key, c.buses)
     Stack(children, stack) =>
       if children.any(c => !(c.buses is NoBuses)) {
-        Layers(offset, children, stack)
+        let apart = match stack {
+          Some({ id, sides: Apart, }) => Some(id)
+          _ => None
+        }
+        Layers(offset, children, apart)
       } else {
         NoBuses
       }

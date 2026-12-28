@@ -19,12 +19,21 @@ priv struct ResolvedMiniExpr {
 }
 
 ///|
+/// Whether the effects in one side of a stack are those in the others too.
+priv enum Sides {
+  /// Each side has effects of its own.
+  Apart
+  /// One side only adds notes to the other. They go to the effects that are there.
+  Joined
+}
+
+///|
 priv enum ResolvedMiniExprNode {
   Sounds(NotationSyntax[@sound.Sound])
   Notes(NotationSyntax[Pitch])
   Chords(NotationSyntax[VoicedChord])
   Silence
-  Stack(Array[ExprId])
+  Stack(Array[ExprId], sides~ : Sides)
   Reference(String, MiniDefinition[ExprId])
   Apply(ExprId, ResolvedTransform)
   Instruments(ExprId, NotationSyntax[@sound.Sound])
@@ -323,7 +332,7 @@ fn Parser::written_sounds(
       if !(words.coverage((sound, _) => add([sound])) is Continuous) {
         add(of(base))
       }
-    Stack(children) =>
+    Stack(children, ..) =>
       for child in children {
         add(of(child))
       }
@@ -417,7 +426,7 @@ fn Parser::validate_transpose(
             }
           }
         })
-      Stack(children) =>
+      Stack(children, ..) =>
         for child in children {
           check(child, delta)
         }
@@ -662,7 +671,8 @@ fn Parser::resolve_value(
       })
     }
     Silence => Silence
-    Stack(children) => Stack(children.map(child => self.resolve(child)))
+    Stack(children) =>
+      Stack(children.map(child => self.resolve(child)), sides=Apart)
     Apply(child, transform) =>
       return Compiled(
         self.resolve_transform(expr.span, self.resolve(child), transform),
@@ -709,7 +719,7 @@ fn ResolvedMiniExprNode::each_child(
   match self {
     Sounds(_) | Notes(_) | Chords(_) | Silence => ()
     Reference(_, definition) => visit(definition.body)
-    Stack(children) =>
+    Stack(children, ..) =>
       for child in children {
         visit(child)
       }
