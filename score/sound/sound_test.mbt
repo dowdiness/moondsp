@@ -428,3 +428,45 @@ test "ControlTableBuilder accepts 64 and 65 onset controls without aborting" {
     assert_eq(builder.finish().length(), count)
   }
 }
+
+///|
+test "#803 phase 1: public API admission for sparse raw IDs vs dense ControlTableBuilder" {
+  // Public `ControlSpec` + `Catalog::add_instrument` admit sparse raw IDs
+  // directly: 40, 41, >DIRECT_PARAM_SLOT_CAP (600 -> local_slot 1201), and
+  // MAX_PARAM_INDICES - 1.
+  let sparse_ids = [40, 41, 600, @control.MAX_PARAM_INDICES - 1]
+  let specs : Array[@sound.ControlSpec] = []
+  for i, id in sparse_ids {
+    specs.push(
+      @sound.ControlSpec(
+        "sp_\{i}",
+        key=@control.LocalParam::follow(id).unwrap(),
+        ownership=VoiceFollow,
+        min=0.0,
+        max=1.0,
+        default=0.25,
+      ),
+    )
+  }
+  let catalog = @sound.Catalog::standard().add_instrument(
+    "sparse_bank",
+    controls=ReadOnlyArray::from_array(specs),
+  )
+  let sound = catalog.find("sparse_bank").unwrap()
+  let entry = catalog.instrument(sound).unwrap()
+  assert_eq(entry.controls.length(), 4)
+  for i, id in sparse_ids {
+    assert_eq(entry.controls[i].key(), @control.LocalParam::follow(id).unwrap())
+  }
+
+  // `ControlTableBuilder` (used by `VoicePatch::instrument` / `InstrumentBuilder::follow`)
+  // always assigns dense sequential IDs 0..104 and rejects the 106th with
+  // `TooManyFollowControls(105)`.
+  let builder = @sound.ControlTableBuilder()
+  for i in 0..<105 {
+    let key = builder.add("dense_\{i}", ownership=VoiceFollow)
+    assert_eq(key, @control.LocalParam::follow(i).unwrap())
+  }
+  let finished = builder.finish()
+  assert_eq(finished.length(), 105)
+}
