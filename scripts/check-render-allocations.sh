@@ -263,7 +263,7 @@ for (const [prepare, ceiling, expectObserved] of [
   ["prepare_active_pattern", 70000, false],
   ["prepare_active_song", 60000, false],
   ["prepare_active_signal_pattern", 60000, true],
-  ["prepare_active_effects", 60000, false],
+  ["prepare_active_effects", 70000, false],
 ]) {
   const off = await runPlayer(`${work}/player_allocations.counted.wasm`, prepare, blocks, 0);
   const on = await runPlayer(`${work}/player_allocations.counted.wasm`, prepare, blocks, 1);

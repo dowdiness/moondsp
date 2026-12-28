@@ -9,6 +9,7 @@ pub impl Show for BudgetSource with fn output(self, logger) {
     StackBranch(section~, index~) =>
       logger <+ "stack item \{index}\{within(section)}"
     PoolFollowers(pool~) => logger <+ "signals on held \{pool} notes"
+    SoundAfter(name~) => logger <+ "values of .\{name}"
   }
 }
 

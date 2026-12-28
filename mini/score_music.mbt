@@ -60,7 +60,7 @@ fn MusicGraph::operation(
     Array::makei(words[node.offset + 2], i => words[start + i])
   }
   match node.op {
-    Frame(_, _) | Reference(_, _, _) => children[0]
+    Frame(_, _) | Reference(_, _, _) | Given(_, _) => children[0]
     Stack(_) => self.overlay(children)
     Chord(sound, notes, _, _) =>
       self.overlay(notes.map(n => self.tone(sound, n)))
@@ -110,7 +110,7 @@ fn MusicGraph::complete(
       continue
     }
     let children = match node.op {
-      Frame(c, _) | Reference(c, _, _) => [c]
+      Frame(c, _) | Reference(c, _, _) | Given(c, _) => [c]
       _ =>
         match node.address {
           Atom(_) => []

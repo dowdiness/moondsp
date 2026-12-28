@@ -10,8 +10,9 @@ priv enum BusPlan {
   Gated(Int32, BusPlan, BusPlan)
   Stereo(Int32, BusPlan, BusPlan)
   Sliced(Int32, BusPlan)
-  /// All that is in it goes through an effect.
-  Placed(ExprId, PlaceCall, WrittenNode)
+  /// All that is in it goes through an effect. The array has what reads each value in its
+  /// brackets.
+  Placed(ExprId, PlaceCall[GivenValue], ReadOnlyArray[Int32], WrittenNode)
 }
 
 ///|
@@ -67,8 +68,11 @@ fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
       } else {
         Sliced(offset, c.buses)
       }
-    Ply(c, _) | Degrade(c, _, _) | Reference(c, _, _) | Instruments(c, _) =>
-      c.buses
+    Ply(c, _)
+    | Degrade(c, _, _)
+    | Reference(c, _, _)
+    | Instruments(c, _)
+    | Given(c, _) => c.buses
     Frame(_, _)
     | Sequence(_)
     | Weighted(_)
@@ -81,6 +85,29 @@ fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
     | SliceIndex(_, _, _)
     | Signal(_, _, _) => NoBuses
   }
+}
+
+///|
+/// The word of a control that pans to side `side` of a `.jux`.
+fn ScoreWriter::write_pan(
+  self : ScoreWriter,
+  places : PlaceTable,
+  side : Int32,
+  at : Int32,
+) -> Int32 raise SourceProblem {
+  if places.pans[side] == 0 {
+    let op = self.reserve(5, at)
+    self.words[op] = @build.TAG_CONTROL
+    // One edge, which only a query follows.
+    self.words[op + 1] = 1
+    self.words[op + 2] = 3
+    let pan = (2 * side - 1).to_double()
+    self.pair(pan.reinterpret_as_int64(), at)
+    let key = self.reserve(1, at)
+    self.words[key] = @control.Control::Pan.encode()
+    places.pans[side] = op
+  }
+  places.pans[side]
 }
 
 ///|
@@ -192,12 +219,13 @@ fn ScoreWriter::write_routes(
         self.words[link + 2] = clock
         pending.push({ ..visit, node: child, bindings: link, })
       }
-      Placed(site, call, child) => {
-        let number = places.number(site, call, context, into)
+      Placed(site, call, readers, child) => {
+        let number = places.number(site, call, readers, context, into)
         let link = self.reserve(3, at)
         self.words[link] = bindings
         self.words[link + 1] = @build.encode_place(number)
         self.words[link + 2] = clock
+        places.add_way(self.words, number, link)
         pending.push({
           ..visit,
           node: child.buses,
@@ -208,6 +236,8 @@ fn ScoreWriter::write_routes(
             0
           },
           into: number,
+          // What a `.jux` around the effect pans is the effect.
+          fixed_pan: false,
         })
       }
       Layers(_, children, stack) => {
@@ -216,7 +246,7 @@ fn ScoreWriter::write_routes(
         for i, child in children {
           let context = match stack {
             _ if !child.has_place => 0
-            Some(stack) => places.branch(context, stack, i)
+            Some(stack) => places.side(context, Branch(stack, i))
             None => context
           }
           pending.push({
@@ -230,7 +260,20 @@ fn ScoreWriter::write_routes(
       Gated(_, plain, changed) | Stereo(_, plain, changed) => {
         let table = self.reserve(2, at)
         self.words[destination] = table
+        let has_place = plain.has_place() || changed.has_place()
         for i, child in [plain, changed] {
+          let mut bindings = bindings
+          let mut context = context
+          if node is Stereo(op, _, _) && has_place {
+            let link = self.reserve(3, at)
+            self.words[link] = bindings
+            self.words[link + 1] = self.write_pan(places, i, at)
+            self.words[link + 2] = clock
+            bindings = link
+            if child.has_place() {
+              context = places.side(context, Ear(op, i))
+            }
+          }
           let path = if node is Gated(op, _, _) && !(child is NoBuses) {
             mapped(if i == 0 { -op } else { op })
           } else {
@@ -241,6 +284,8 @@ fn ScoreWriter::write_routes(
             node: child,
             destination: table + i,
             clock: path,
+            bindings,
+            context,
             depth: if path == clock {
               depth
             } else {

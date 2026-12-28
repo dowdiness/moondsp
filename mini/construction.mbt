@@ -75,20 +75,31 @@ fn Parser::expanded_visits(self : Parser, node : ResolvedMiniExprNode) -> Int32 
       let other = match transform {
         Every(_, branch) | Jux(branch) => visits(branch)
         Slice(_, syntax) => syntax.visits(_ => 1)
-        Control(_, Steps(syntax)) => syntax.visits(_ => 1)
-        Control(_, Number(_)) => 1
-        Control(_, Signal(signal)) =>
-          if signal.rate == @pattern.TimeScale::unit() {
-            1
-          } else {
-            2
-          }
-        Timing(_) | Transpose(_) | Degrade(_) | Place(_) => 0
+        Control(_, value) => value.visits()
+        Place({ values, .. }) =>
+          values.fold(init=0, (sum, given) => {
+            add_visits(sum, given.value.visits())
+          })
+        Timing(_) | Transpose(_) | Degrade(_) => 0
       }
       add_visits(visits(base), other)
     }
   }
   add_visits(1, children)
+}
+
+///|
+fn ControlValue::visits(self : ControlValue) -> Int32 {
+  match self {
+    Steps(syntax) => syntax.visits(_ => 1)
+    Number(_) => 1
+    Signal(signal) =>
+      if signal.rate == @pattern.TimeScale::unit() {
+        1
+      } else {
+        2
+      }
+  }
 }
 
 ///|

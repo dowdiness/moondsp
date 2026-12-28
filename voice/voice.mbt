@@ -1797,7 +1797,8 @@ fn clamp_unit_float(value : Float) -> Float {
 ///|
 /// Gain multiplier for one sample under sidechain ducking (`depth` in `[0.0, 1.0]`).
 /// Clamps the envelope sample to `[0.0, 1.0]` so ducking only attenuates.
-fn sample_duck_gain(
+#internal(scheduler)
+pub fn sample_duck_gain(
   envelope : ArrayView[Float],
   sample_index : Int32,
   depth : Float,

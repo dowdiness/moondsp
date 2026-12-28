@@ -108,7 +108,13 @@ fn blank() -> Material {
 fn select(m : Material, p : Program, i : Int32) -> Unit {
   m.image = p.image
   m.ticks = p.ticks
-  m.placement = if p.looped { 0 } else { p.table + 5 + p.count + 10 * i }
+  m.placement = if p.looped { 0 } else { p.placement(i) }
+}
+
+///|
+/// Where part `i` of a song is written.
+fn Program::placement(self : Program, i : Int32) -> Int32 {
+  self.table + 5 + self.count + 10 * i
 }
 
 ///|

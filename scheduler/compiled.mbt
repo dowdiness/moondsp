@@ -39,6 +39,7 @@ priv struct CompiledPlayback {
   session : @session.Session
   bus : @read.BusReader
   cursor : @read.ControlCursor
+  place_reader : @read.PlaceReader
   rows : FixedArray[NoteRow]
   voices : FixedArray[FixedArray[NoteRow]]
   reservations : FixedArray[@read.Reservation]
@@ -112,6 +113,7 @@ fn CompiledPlayback::CompiledPlayback(
     session,
     bus,
     cursor,
+    place_reader: @read.place_reader(cursor),
     rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_slots)),
     voices: FixedArray::makei(pools.length(), i => {
       FixedArray::makei(pools[i].max_voices(), _ => {

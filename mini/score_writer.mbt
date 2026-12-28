@@ -39,19 +39,6 @@ priv struct WrittenNode {
 }
 
 ///|
-/// This with an effect after it. The notes stay the same.
-fn WrittenNode::followed_by(
-  self : WrittenNode,
-  site : ExprId,
-  call : PlaceCall,
-) -> WrittenNode {
-  if self.summary.shape is Empty {
-    return self
-  }
-  { ..self, buses: Placed(site, call, self), has_place: true, }
-}
-
-///|
 fn ScoreWriter::reserve(
   self : ScoreWriter,
   count : Int32,
@@ -116,6 +103,9 @@ priv enum Instruction {
   Instruments(WrittenNode, WrittenNode)
   Slice(WrittenNode, WrittenNode, Int32)
   Control(WrittenNode, @score.ScoreControl, ControlSource)
+  /// Notes, and what gives a value in the brackets of an effect after them. Only the
+  /// effect reads it, on its own clock.
+  Given(WrittenNode, WrittenNode)
 }
 
 ///|
@@ -378,7 +368,14 @@ fn ScoreWriter::emit(
       word(n.count)
       (@build.TAG_EVERY, seed)
     }
-    Jux(base, changed) => (@build.TAG_JUX, branch("jux", [base, changed], ""))
+    Jux(base, changed) => {
+      let seed = branch("jux", [base, changed], "")
+      // The routes of effects say which side they are on.
+      if base.has_place || changed.has_place {
+        word(@build.JUX_ON_ROUTES)
+      }
+      (@build.TAG_JUX, seed)
+    }
     Instruments(base, provider) =>
       (@build.TAG_INSTRUMENTS, branch("instruments", [base, provider], ""))
     Slice(base, provider, count) => {
@@ -410,12 +407,16 @@ fn ScoreWriter::emit(
       keys(control)
       (@build.TAG_CONTROL, seed)
     }
+    Given(base, provider) => {
+      edges([base, provider])
+      (@build.TAG_CONTROL, (base.content, base.address))
+    }
   }
   self.words[offset] = tag
   let start = self.used
   self.words[offset + 2] = start - offset - 4 - self.words[offset + 1]
   match op {
-    Control(_, _, Provider(provider)) =>
+    Control(_, _, Provider(provider)) | Given(_, provider) =>
       word(@build.encode_control_work(0, has_ramp=provider.has_ramp))
     Note(_, atom, _) | Chord(_, _, atom, _) =>
       self.pair(atom.map(id => id.serial).unwrap_or(0L), at)

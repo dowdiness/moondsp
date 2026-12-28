@@ -77,6 +77,19 @@ fn[W, L] lower_notation_to_pattern_tree(
 }
 
 ///|
+fn ControlValue::as_tree(
+  self : ControlValue,
+) -> @score.PatternTree[@score.ControlInput] {
+  match self {
+    Number(value) => Leaf(Value(value))
+    Steps(syntax) =>
+      lower_notation_to_pattern_tree(syntax, (n, _) => Value(n.value))
+    Signal({ shape, low, high, rate, .. }) =>
+      Leaf(Signal(shape, low~, high~, rate~))
+  }
+}
+
+///|
 fn semantic_atom_name(kind : String, value : String) -> String {
   "s:\{kind}:\{@identity.encode_name(value)}"
 }
@@ -112,7 +125,7 @@ priv struct LoweredGraph {
   /// How each stack of patterns is written.
   stacks : Map[@score.PatternExpr, WrittenStack]
   /// The effects that stand after patterns, each with the expression that writes it.
-  places : Map[@score.PatternExpr, (ExprId, PlaceCall)]
+  places : Map[@score.PatternExpr, (ExprId, PlaceCall[GivenValue])]
 }
 
 ///|
@@ -157,7 +170,7 @@ fn build_pattern_expr_graph(
   let ref_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)] = Map([])
   let stacks : Map[@score.PatternExpr, WrittenStack] = Map([])
-  let places : Map[@score.PatternExpr, (ExprId, PlaceCall)] = Map([])
+  let places : Map[@score.PatternExpr, (ExprId, PlaceCall[GivenValue])] = Map([])
 
   fn record_leaf(
     expr : @score.PatternExpr,
@@ -313,30 +326,14 @@ fn build_pattern_expr_graph(
               index)
             @score.PatternExpr(Slice(lower(child, delta), indices, count))
           }
-          Control(control, Number(value)) =>
-            @score.PatternExpr(
-              Control(lower(child, delta), control, Leaf(Value(value))),
-            )
-          Control(control, Steps(syntax)) => {
-            let values = lower_notation_to_pattern_tree(syntax, (n, _) => {
-              @score.ControlInput::Value(n.value)
-            })
-            @score.PatternExpr(Control(lower(child, delta), control, values))
-          }
-          Control(control, Signal(signal)) => {
-            let provider : @score.PatternTree[@score.ControlInput] = Leaf(
-              Signal(
-                signal.shape,
-                low=signal.low,
-                high=signal.high,
-                rate=signal.rate,
-              ),
-            )
+          Control(control, value) => {
             let node = @score.PatternExpr(
-              Control(lower(child, delta), control, provider),
+              Control(lower(child, delta), control, value.as_tree()),
             )
-            let sig_pos = signal.span.map(s => s.start).unwrap_or(at)
-            signal_spans[node] = (signal.span, sig_pos)
+            if value is Signal(signal) {
+              let sig_pos = signal.span.map(s => s.start).unwrap_or(at)
+              signal_spans[node] = (signal.span, sig_pos)
+            }
             node
           }
           Place(call) => {
@@ -723,6 +720,69 @@ fn[L] ScoreWriter::write_pattern_tree(
 }
 
 ///|
+/// What gives the values of a control called `name`. A signal in it is at `span`.
+fn ScoreWriter::write_control_values(
+  self : ScoreWriter,
+  values : @score.PatternTree[@score.ControlInput],
+  memo : Map[@score.PatternExpr, WrittenNode],
+  at : Int32,
+  name~ : String,
+  span~ : MiniSpan?,
+  signal_at~ : Int32,
+  atom~ : @identity.SourceAtomId?,
+) -> WrittenNode raise SourceProblem {
+  self.write_pattern_tree(values, memo, at, leaf => {
+    match leaf {
+      Value(value) => self.emit(Number(name, value), at)
+      Signal(shape, low~, high~, rate~) => {
+        let signal : MiniSignal = { shape, low, high, rate, span, }
+        self.emit(Signal(name, signal, atom), signal_at)
+      }
+    }
+  })
+}
+
+///|
+/// `child` with the effect of `call` after it. The notes stay the same.
+fn ScoreWriter::write_place(
+  self : ScoreWriter,
+  child : WrittenNode,
+  site : ExprId,
+  call : PlaceCall[GivenValue],
+  memo : Map[@score.PatternExpr, WrittenNode],
+) -> WrittenNode raise SourceProblem {
+  if child.summary.shape is Empty {
+    return child
+  }
+  let mut node = child
+  let readers = []
+  for i, given in call.values {
+    readers.push(
+      if given.as_known.is_fixed() {
+        0
+      } else {
+        let at = given.as_known.at
+        let name = "\{call.name}:\{i}"
+        let values = given.value.as_tree()
+        let provider = self.write_control_values(
+          values,
+          memo,
+          at,
+          name~,
+          span=None,
+          signal_at=at,
+          atom=None,
+        )
+        node = self.emit(Given(node, provider), at)
+        node.offset
+      },
+    )
+  }
+  let readers = ReadOnlyArray::from_array(readers)
+  { ..node, buses: Placed(site, call, readers, node), has_place: true, }
+}
+
+///|
 fn ScoreWriter::write_pattern_expr(
   self : ScoreWriter,
   expr : @score.PatternExpr,
@@ -758,7 +818,7 @@ fn ScoreWriter::write_pattern_expr(
     Reference(id, target, ..) =>
       match text {
         Some(ctx) if ctx.graph.places.get(expr) is Some((site, call)) =>
-          write_child(target).followed_by(site, call)
+          self.write_place(write_child(target), site, call, memo)
         Some(ctx) => {
           let edge = match ctx.graph.ref_spans.get(expr) {
             Some(span) => ctx.origins.references[span.start]
@@ -822,21 +882,15 @@ fn ScoreWriter::write_pattern_expr(
             Some(ctx) => sig_span.map(span => ctx.origins.atoms[span.start])
             None => None
           }
-          let values_node = self.write_pattern_tree(values, memo, at, leaf => {
-            match leaf {
-              Value(value) => self.emit(Number(name, value), at)
-              Signal(shape, low~, high~, rate~) => {
-                let signal : MiniSignal = {
-                  shape,
-                  low,
-                  high,
-                  rate,
-                  span: sig_span,
-                }
-                self.emit(Signal(name, signal, sig_atom), sig_at)
-              }
-            }
-          })
+          let values_node = self.write_control_values(
+            values,
+            memo,
+            at,
+            name~,
+            span=sig_span,
+            signal_at=sig_at,
+            atom=sig_atom,
+          )
           self.emit(Control(base_node, control, Provider(values_node)), at)
         }
       }

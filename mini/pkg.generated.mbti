@@ -115,6 +115,7 @@ pub(all) enum BudgetSource {
   Branch(section~ : String?, position~ : TextPosition, name~ : String)
   StackBranch(section~ : String?, index~ : Int32)
   PoolFollowers(pool~ : String)
+  SoundAfter(name~ : String)
 }
 pub impl Show for BudgetSource
 

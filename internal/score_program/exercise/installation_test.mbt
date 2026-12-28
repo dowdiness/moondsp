@@ -86,7 +86,7 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   let cursor = @read.control_cursor(b)
   @read.begin_controls(cursor, q, 0, instrument_slot=-1)
   let mut gain = @control.ControlValue::absent()
-  while @read.next_control(cursor, q) {
+  while @read.next_control(cursor) {
     let code = @read.control_key_code(cursor)
     if code == @control.Control::Gain.encode() {
       gain = @control.Control::apply_encoded(

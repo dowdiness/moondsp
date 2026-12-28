@@ -116,7 +116,7 @@ pub fn window(voice : Int32) -> Double {
       }
       @read.begin_controls(cursor, q, i, instrument_slot=-1)
       let mut gain = @control.ControlValue::absent()
-      while @read.next_control(cursor, q) {
+      while @read.next_control(cursor) {
         let code = @read.control_key_code(cursor)
         if code == @control.Control::Gain.encode() {
           gain = @control.Control::apply_encoded(

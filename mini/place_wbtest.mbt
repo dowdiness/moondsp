@@ -1,14 +1,18 @@
 ///|
 /// The sounds of a text that can follow a phrase.
 let with_effects : @sound.Catalog = {
-  let add = (catalog : @sound.Catalog, name, inputs, needed) => {
-    catalog.add_effect(@sound.Effect(name, inputs~, needed~, refusal=None))
+  let add = (catalog : @sound.Catalog, name, inputs : Array[(String, Bool)]) => {
+    let inputs = inputs.map(input => @sound.EffectInput::{
+      name: input.0,
+      is_needed: input.1,
+    })
+    catalog.add_effect(@sound.Effect(name, inputs~, refusal=None))
   }
-  add(@sound.Catalog::standard(), "echo", ["time"], 1)
-  |> add("crunch", ["amount"], 1)
-  |> add("soften", ["cutoff", "q"], 1)
-  |> add("dull", [], 0)
-  |> add("rev", [], 0)
+  add(@sound.Catalog::standard(), "echo", [("time", true)])
+  |> add("crunch", [("amount", true)])
+  |> add("soften", [("cutoff", true), ("q", false)])
+  |> add("dull", [])
+  |> add("rev", [])
 }
 
 ///|
@@ -17,8 +21,9 @@ fn compile_places(text : String) -> CompiledScore raise {
 }
 
 ///|
-/// The effects of `text`, each with what it plays into and, for songs, its section, and
-/// then the effect of each note of the first two cycles, by pitch.
+/// The effects of `text`, each with what it plays into, how many marks it has if more than
+/// one and, for songs, its section, and then the effect of each note of the first two
+/// cycles, by pitch.
 fn places(text : String) -> String raise {
   let score = compile_places(text)
   let names = with_effects.effects()
@@ -34,7 +39,12 @@ fn places(text : String) -> String raise {
     .iter()
     .mapi((i, place) => {
       let section = if sections.length() > 1 { "@\{place.section}" } else { "" }
-      "\{name(i)}\{section}>\{name(place.into)}"
+      let ways = if place.ways.length() > 1 {
+        " by \{place.ways.length()} ways"
+      } else {
+        ""
+      }
+      "\{name(i)}\{section}>\{name(place.into)}\{ways}"
     })
     .collect()
     .join(" ")
@@ -110,22 +120,38 @@ test "what changes notes and time keeps the place, a copy with a sound of its ow
       "\{x}.echo(0.3).superimpose(every(2, crunch(2)))",
       "\{x}.echo(0.3).transpose(3).late(1/4).s(\"ping\").ply(2)",
       "stack(\{x}.echo(0.3), note(\"50\").echo(0.1)).every(2, transpose(7))",
+      "\{x}.echo(0.3).every(2, gain(0.2))",
+      "\{x}.echo(0.3).superimpose(gain(0.2))",
+      "\{x}.echo(0.3).off(1/8, transpose(7).lpf(900))",
+      "\{x}.echo(0.3).jux(transpose(7))",
+      "\{x}.jux(transpose(7).echo(0.3))",
+      "\{x}.jux(transpose(7)).echo(0.3)",
+      "\{x}.echo(0.3).jux(transpose(7)).crunch(2)",
+      "\{x}.echo(0.3).superimpose(jux(transpose(7)))",
     ]
     .map(problem)
     .join("\n"),
     content=(
       #|echo0>- | 60:- 60:echo0
-      #|echo0>- | 60:echo0 67:echo0
-      #|echo0>- | 60:echo0
-      #|echo0>- | 60:echo0 67:echo0
-      #|echo0>- | 60:echo0 67:echo0
-      #|echo0>- | 60:echo0 67:echo0
+      #|echo0>- by 2 ways | 60:echo0 67:echo0
+      #|echo0>- by 2 ways | 60:echo0
+      #|echo0>- by 2 ways | 60:echo0 67:echo0
+      #|echo0>- by 2 ways | 60:echo0 67:echo0
+      #|echo0>- by 2 ways | 60:echo0 67:echo0
       #|crunch0>- echo1>crunch0 echo2>- | 60:echo2 67:echo1
       #|echo0>- | 60:- 67:echo0
       #|echo0>- | 60:echo0 67:echo0
       #|42 'echo' would play into this only in some cycles; write this for all cycles, or before 'echo'
       #|echo0>- | 63:echo0
-      #|echo0>- echo1>- | 50:echo0 57:echo0 60:echo1 67:echo1
+      #|echo0>- by 2 ways echo1>- by 2 ways | 50:echo0 57:echo0 60:echo1 67:echo1
+      #|echo0>- by 2 ways | 60:echo0
+      #|echo0>- echo1>- | 60:echo0 60:echo1
+      #|echo0>- echo1>- | 60:echo1 67:echo0
+      #|echo0>- echo1>- | 60:echo1 67:echo0
+      #|echo0>- | 60:- 67:echo0
+      #|echo0>- | 60:echo0 67:echo0
+      #|crunch0>- echo1>crunch0 echo2>crunch0 | 60:echo2 67:echo1
+      #|echo0>- echo1>- echo2>- | 60:echo1 60:echo2 67:echo0
     ),
   )
 }
@@ -158,6 +184,65 @@ test "a note keeps its controls and its order among effects" {
 }
 
 ///|
+test "what is about sound is read by the notes up to the first effect only" {
+  let zero = @time.Rational(0L, 1L)
+  let read = (text : String, key) => {
+    let score = compile_places(text)
+    let route = @build.route_root(score.words, score.words[15])
+    let value = routed_value(score.words, route, key, zero, zero).get()
+    (value, @build.route_work(score.words, route, [key]) > 0)
+  }
+  let x = "note(\"60\")"
+  assert_eq(
+    read("\{x}.gain(0.5).echo(0.3).gain(0.25)", Gain),
+    (Some(0.5), false),
+  )
+  assert_eq(read("\{x}.echo(0.3).gain(cosine)", Gain), (None, false))
+  assert_eq(read("\{x}.gain(cosine).echo(0.3)", Gain), (Some(1.0), true))
+  assert_eq(read("\{x}.echo(0.3).speed(cosine)", Speed), (Some(1.0), true))
+}
+
+///|
+test "all values of effects are reads, and what reads most is named" {
+  let of = (text : String) => {
+    let score = compile_places(text)
+    score.cost.reads
+  }
+  let x = "note(\"60\")"
+  // The clock of the mark is one read. A pattern of two values is read on that clock
+  // again, compares once and takes one of them. A gain is a link, its clock and the same.
+  let bare = of("\{x}.echo(0.3)")
+  assert_eq(of("\{x}.echo(\"0.3 0.1\")") - bare, 4)
+  // Of two, the inner one reads up to the mark of the other.
+  assert_eq(of("\{x}.echo(0.3).echo(0.1)") - bare, 2)
+  // As many effects as there can be, with four values that move.
+  let doubled = (phrase : String) => {
+    let names = Array::makei(6, i => "let p\{i + 1} = stack(p\{i}, p\{i}); ").join(
+      "",
+    )
+    "let p0 = \{phrase}; \{names}p6"
+  }
+  ignore(
+    of(
+      doubled("\{x}.echo(sine).lpf(sine.range(200, 900)).pan(sine).gain(sine)"),
+    ),
+  )
+  let score = compile_places(
+    "\{x}.echo(0.3).gain(sine).lpf(sine.range(200, 900))",
+  )
+  let reads = score.spendings
+    .iter()
+    .find_first(spending => spending.budget is BlockReads)
+  let shares = reads.unwrap().explain().heaviest
+  inspect(
+    shares.iter().map(share => "\{share.source}").join(", "),
+    content=(
+      #|values of .echo
+    ),
+  )
+}
+
+///|
 fn problem(text : String) -> String {
   try places(text) catch {
     Mistake(at, why) => "\{at} \{why}"
@@ -176,17 +261,16 @@ test "what cannot be played yet, or never, says why" {
       "\{x}.echo(0.3, 2)",
       "\{x}.dull(1)",
       "\{x}.soften(900, 1, 2)",
-      "\{x}.echo(\"0.3 0.1\")",
-      "\{x}.soften(900, sine)",
+      "\{x}.echo(\"0.3 ~\")",
+      "\{x}.echo(\"0.3(3,8)\")",
+      "\{x}.soften(900, \"~\")",
+      "\{x}.soften(900, \"1 ~\")",
+      "\{x}.echo(\"0.3 x\")",
+      "\{x}.echo(\"sine\")",
       "\{x}.echo(0.3",
       "\{x}.rev()",
-      "\{x}.echo(0.3).gain(0.5)",
-      "\{x}.echo(0.3).fadeOut(4)",
-      "\{x}.echo(0.3).lpf(900)",
-      "\{x}.echo(0.3).every(2, room(0.5))",
-      "stack(\{x}.echo(0.3), \{x}).pan(0.1)",
       "\{x}.echo(0.3).jux(rev())",
-      "\{x}.jux(echo(0.3))",
+      "\{x}.echo(0.3).room(0.5).crunch(2)",
       "\{x}.room(0.5).echo(0.3)",
       "stack(\{x}, \{x}.delay(0.2)).crunch(2)",
       "\{x}.echo(0.3).every(2, crunch(2))",
@@ -200,17 +284,16 @@ test "what cannot be played yet, or never, says why" {
       #|21 'echo' takes one value: time
       #|16 'dull' takes no value
       #|26 'soften' takes 2 values: cutoff, q
-      #|16 'time' of 'echo' has to be one number; after a pattern, no pattern or signal can change it yet
-      #|23 'q' of 'soften' has to be one number; after a pattern, no pattern or signal can change it yet
+      #|16 'time' of 'echo' has no value while this pattern rests; give it one in every step, or give 'time' a value of its own
+      #|16 'time' of 'echo' has no value while this pattern rests; give it one in every step, or give 'time' a value of its own
+      #|23 this pattern has no value for 'q'
+      #|soften0>- | 60:soften0
+      #|21 expected number
+      #|17 Remove the quotes around 'sine' to use it as a control signal.
       #|15 unclosed '('
       #|11 'rev' is a method of Mini, and also a sound of this text; give the sound another name
-      #|21 .gain after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound
-      #|21 .fadeOut after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound
-      #|21 .lpf after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound
-      #|30 .room after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound
-      #|40 .pan after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound
       #|25 'rev' is a method of Mini, and also a sound of this text; give the sound another name
-      #|11 .jux after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound
+      #|31 'crunch' cannot follow .room or .delay yet; leave them out, or give them to a pattern of its own
       #|21 'echo' cannot follow .room or .delay yet; leave them out, or give them to a pattern of its own
       #|41 'crunch' cannot follow .room or .delay yet; leave them out, or give them to a pattern of its own
       #|30 'echo' would play into this only in some cycles; write this for all cycles, or before 'echo'

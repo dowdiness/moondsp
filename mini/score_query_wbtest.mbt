@@ -224,7 +224,7 @@ fn check_window(
         Sample => -1
       }
       @build.begin_controls(cursor, q, i, instrument_slot=inst_slot)
-      while @build.next_control(cursor, q) {
+      while @build.next_control(cursor) {
         let code = @build.control_key_code(cursor)
         let outer = @build.control_value(cursor)
         if code < score_controls.length() {

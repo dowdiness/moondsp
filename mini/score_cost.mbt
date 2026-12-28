@@ -398,6 +398,10 @@ fn Costing::query(
       } else {
         Cost(1)
       }
+      // A value of an effect, which has no key. No note reads it.
+      if w[p + 2] == 0 {
+        return unit + base
+      }
       // Single-pass onset collection visits each route link once regardless
       // of common control count or host-declared instrument parameters.
       let cost = { ..empty_cost, reads: Cost(1 + depth) + provider, }
