@@ -1,5 +1,8 @@
 import {
   "dowdiness/moondsp",
+  "dowdiness/moondsp/instrument",
+  "dowdiness/moondsp/internal/sample_assets",
+  "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/score/sound",

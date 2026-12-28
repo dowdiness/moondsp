@@ -15,24 +15,22 @@ test "averages leave out the ring, and the peak covers it" {
   let ring = rendered(
     "bpm(480); note(\"C4\").s(\"pad\").attack(1.5).hold(3).gain(0.5)",
   )
-  let cut = rendered(
-    "bpm(480); note(\"C4\").s(\"pad\").attack(1.5).hold(3).gain(0.5)",
-    cycles=1,
-  )
-  assert_eq(ring.stats, cut.stats)
+  assert_eq(ring.stats.level.frames, RATE / 2)
+  assert_eq(ring.whole.frames(), RATE / 2 + ring.tail_frames)
   assert_true(ring.whole.peak > ring.stats.level.peak * 1.5)
-  assert_eq(ring.whole.frames * 2, ring.samples.length())
   // The ring is the loudest, so it is what the WAV is scaled by.
-  let wav = @wav.decode(ring.encode_wav(target_peak=PeakTarget(0.0)).bytes)
+  let wav = @wav.decode(
+    ring.whole.encode_wav(gain=PeakTarget(0.0).gain(ring.whole)),
+  )
   let loudest = wav
     .samples()
     .iter()
     .map(x => x.abs())
     .fold(init=0.0, Double::max)
-  assert_true((loudest - 1.0).abs() < 1.0e-6)
+  assert_true((loudest - 1.0).abs() <= 1.0 / 32768.0)
   assert_eq(
     ring.whole.peak,
-    ring.samples
+    ring.whole.samples
     .iter()
     .map(x => x.to_double().abs())
     .fold(init=0.0, Double::max),
@@ -50,7 +48,6 @@ test "a layer is averaged over the parts that use it, counting an overlap once" 
       #|  part("one", "a", 0), part("two", "a", 0), part("three", "a", 1/2),
       #|  part("rest", "b", 2))
     ),
-    layers=true,
   )
   let hat = r.layers[0].level.unwrap()
   // From 0 to 3/2 cycles, of one second each.
@@ -75,7 +72,6 @@ test "each branch of a pattern is a layer, shown by its line and code" {
       #|     .gain(0.5))
       #|bass
     ),
-    layers=true,
   )
   assert_eq(r.layers.map(layer => layer.level.unwrap().onsets), [2, 4, 3, 1])
   assert_eq(row(r, "bass")[0], "2")
@@ -94,10 +90,10 @@ test "each branch of a pattern is a layer, shown by its line and code" {
 ///|
 test "a line that is the only use of a let is that let" {
   let names = (source : String) => {
-    rendered(
-      "bpm(480); let kick = s(\"bd\"); let hat = s(\"hh\");\n\{source}",
-      layers=true,
-    ).layers.map(layer => layer.name)
+    rendered("bpm(480); let kick = s(\"bd\"); let hat = s(\"hh\");\n\{source}").layers.map(layer => {
+        layer.name
+      },
+    )
   }
   assert_eq(names("$: kick\n$: (hat)"), ["kick", "hat"])
   assert_eq(names("$: kick\n$: kick"), ["kick", "kick", "kick"])
@@ -118,7 +114,12 @@ test "the report gives cycles, and names a score's faults only when it has them"
   let text = faulty.join("\n")
   assert_true(text.contains("\nx  late       0..1 "), msg=text)
   assert_true(text.contains("\ny  loud     1..5/2 "), msg=text)
-  assert_true(text.contains(" samples, during y.\n"), msg=text)
+  assert_true(
+    text.contains(
+      "\nWarning: the sound goes 19.1 dB above full scale in y, in 24600 samples. Lower the gains.\nThe sound peaks at 19.1 dB.\n",
+    ),
+    msg=text,
+  )
   assert_true(
     text.contains("\nParts that start with silence: x (0.5 s).\n"),
     msg=text,
@@ -133,10 +134,7 @@ test "the report gives cycles, and names a score's faults only when it has them"
 ///|
 test "one score gives one report" {
   let source = "bpm(480); let a = s(\"bd\"); let b = s(\"hh*3\"); a + b"
-  assert_eq(
-    rendered(source, layers=true).to_lines(),
-    rendered(source, layers=true).to_lines(),
-  )
+  assert_eq(rendered(source).to_lines(), rendered(source).to_lines())
 }
 
 ///|
@@ -149,27 +147,9 @@ test "a part lists its level only when it differs from another" {
       #|  section("a", 1, hat), section("b", 1, hat.gain(0.1) + kick),
       #|  part("p", "a"), part("q", "a"), part("r", "b"))
     ),
-    layers=true,
   )
   assert_true(row(r, "kick") is [.., "r"])
   let hat = r.to_lines().iter().find_first(l => l.contains("  hat ")).unwrap()
   assert_true(hat.contains("  0.25      -  p (-"), msg=hat)
   assert_true(hat.contains("), q (-") && hat.contains("), r (-"), msg=hat)
-}
-
-///|
-test "a report names the figures of a normalized WAV apart from the sound's" {
-  let r = rendered("bpm(480); s(\"bd\")")
-  let lines = r.to_lines(wav=r.encode_wav(target_peak=PeakTarget(-1.0)))
-  let plain = r.to_lines(wav=r.encode_wav())
-  assert_eq(plain, r.to_lines())
-  assert_eq(lines.filter(line => !plain.contains(line)).length(), 1)
-  assert_true(
-    lines
-    .iter()
-    .any(line => {
-      line.has_prefix("The WAV is changed by ") &&
-      line.contains(" to peak at -1.00 dB.")
-    }),
-  )
 }

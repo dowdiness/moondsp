@@ -25,20 +25,20 @@ def encode(folder, samples):
 def render(cli, folder, score):
     wav = folder / "out.wav"
     subprocess.run(
-        [cli, "render", "--sample-bank", folder / "samples.json", "--cycles", "1",
-         "--out", wav, "-"],
-        input=f"bpm(120); {score}\n", text=True, stdout=subprocess.DEVNULL, check=True,
+        [cli, "-", "-o", wav], cwd=folder, input=f"bpm(120); {score}\n", text=True,
+        stdout=subprocess.DEVNULL, check=True,
     )
     return read_audio(wav)
 
 
 def read_audio(wav):
     data = wav.read_bytes()
-    # CLI writes stereo IEEE float WAV, one two-second cycle.
-    assert struct.unpack_from("<HHI", data, 20) == (3, 2, RATE)
-    frames = list(struct.iter_unpack("<ff", data[data.index(b"data") + 8:]))
-    assert len(frames) == 2 * RATE
-    return frames
+    # 16-bit stereo: one two-second cycle, and what rings after it.
+    assert struct.unpack_from("<HHI", data, 20) == (1, 2, RATE)
+    frames = struct.iter_unpack("<hh", data[data.index(b"data") + 8:])
+    frames = [(left / 32768, right / 32768) for left, right in frames]
+    assert len(frames) >= 2 * RATE
+    return frames[:2 * RATE]
 
 
 def check_pitch(audio):
@@ -66,17 +66,16 @@ def marker_peaks(audio):
 def check_root_and_reopen(cli, folder):
     score = folder / "song.mini"
     score.write_text('bpm(120); s("breath")\n')
-    bank = folder / "samples.json"
     wav = folder / "song.wav"
     events = folder / "song.jsonl"
-    command = [cli, "render", score, "--sample-bank", bank, "--cycles", "1",
-               "--out", wav, "--events", events]
+    command = [cli, score, "-o", wav, "-o", events]
     subprocess.run(command, cwd=folder, stdout=subprocess.DEVNULL, check=True)
     original = wav.read_bytes(), events.read_bytes()
     wav.unlink()
     events.unlink()
 
-    # Reopen from outside the project: voice.flac is relative to the manifest.
+    # Reopen from outside the project: samples.json is found beside the score,
+    # and voice.flac beside it.
     subprocess.run(command, cwd=folder.parent, stdout=subprocess.DEVNULL, check=True)
     assert (wav.read_bytes(), events.read_bytes()) == original
     [event] = map(json.loads, events.read_text().splitlines())
@@ -113,7 +112,7 @@ def check_root_and_reopen(cli, folder):
 
     (folder / "voice.flac").unlink()
     result = subprocess.run(command, cwd=folder.parent, capture_output=True, text=True)
-    assert result.returncode == 1 and "missing sample 'breath'" in result.stderr, result
+    assert result.returncode == 1 and "cannot read sample 'breath'" in result.stderr, result
 
 
 def check_slices(audio):
@@ -163,7 +162,8 @@ def main():
         assert max(a)[0] > 0.01 and max(b)[0] > 0.01
         error = max(abs(m - x - y) for frames in zip(mix, a, b) for m, x, y in zip(*frames))
         print(f"mix vs stems: max error {error:.3g}")
-        assert error < 1e-6
+        # Each of the three is rounded to a 16-bit step.
+        assert error <= 1.51 / 32768
 
         # One off-center impulse per eighth, increasing in amplitude with position.
         markers = [0] * FRAMES

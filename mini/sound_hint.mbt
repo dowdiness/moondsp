@@ -80,18 +80,26 @@ fn is_sound_typo(query : String, name : String) -> Bool {
 }
 
 ///|
-fn unknown_sound(name : String, catalog : @sound.Catalog) -> String {
+fn NotationCursor::unknown_sound(
+  self : NotationCursor,
+  at : Int32,
+  name : String,
+  catalog : @sound.Catalog,
+) -> SourceProblem {
   if catalog.missing_input(name) is Some(input) {
     let why = if input == "signal" {
       "it works on another sound, inside a sound, as in saw(pitch).\{name}()"
     } else {
       "its input '\{input}' has no value of its own, as in \{input} = 1"
     }
-    return "a note cannot play '\{name}': \{why}"
+    return self.mistake(at, "a note cannot play '\{name}': \{why}")
   }
   let message = "unknown sound name '\{name}'"
-  match sound_hint(name, catalog) {
-    Some(hint) => "\{message}; \{hint}"
-    None => message
-  }
+  UnknownSound(
+    self.offset + at,
+    match sound_hint(name, catalog) {
+      Some(hint) => "\{message}; \{hint}"
+      None => message
+    },
+  )
 }

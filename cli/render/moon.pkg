@@ -2,7 +2,6 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/cli/check",
   "dowdiness/moondsp/cli/render/internal/plan",
-  "dowdiness/moondsp/cli/render/limits",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/identity",
@@ -26,7 +25,6 @@ import {
   "dowdiness/moondsp/internal/recordings" @bank,
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/core/json",
-  "moonbitlang/core/lazy",
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
 

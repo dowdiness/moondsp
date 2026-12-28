@@ -116,77 +116,66 @@ each copied block, including a partial final one. It propagates host errors
 and never calls the host for zero frames. Keep the player exclusive until
 the call returns.
 
-## Export a loop or a sample
+## Write a sound or a loop from the command line
 
 ```sh
-moondsp render phrase.mini --out sample.wav
-moondsp render phrase.mini --cycles 4 --out loop.wav
+moondsp phrase.mini -o sample.wav
+moondsp phrase.mini --loop -o loop.wav
 ```
 
-Without `--cycles`, a song plays once and a loop plays one pass. The sound
-then rings until it is silent, without new notes. The report says what was
-played:
+The WAV is 16-bit stereo at 48 kHz. Without `--loop`, a song plays once and a
+score that repeats plays for one pass. The sound then rings until it is silent,
+without new notes. The report says what was played:
 
 ```text
-phrase.mini: pattern, 120 bpm, 9.24 s
-one pass of the loop, 4 cycles; rings 1.2 s
+A pattern at 108 bpm that repeats every 4 cycles.
+...
+Played once, it lasts 10.5 s, including 1.6 s of ringing.
 ```
 
 - A repeating song counts as one pass of its parts.
 - A fade or another change that happens only once plays before the pass, and
   takes whole passes.
 - When no repeat is found, as with `degradeBy`, or when more than 8 cycles
-  would take over three minutes, the render plays the first 8 cycles.
-- The sound is silent when it stays 75 dB below the render's peak for two
-  seconds, the longest a delay can wait, and no voice is left. A sound that is
-  not over after a minute is cut, and the report says so.
+  would take over three minutes, only the first 8 cycles are played.
+- The sound is silent when it stays 75 dB below its peak for two seconds, the
+  longest a delay can wait, and no voice is left. A sound that is not over after
+  a minute is cut, and the report says so.
 
-`--cycles N` stops after exactly N cycles, without the ring. Use it for a file
-that loops, with the pass from the report as N. N is a whole number, so a
-repeating song of 3/2 cycles needs 3. It counts from the start of the score, so
-a fade is recorded with the loop.
+`--loop` writes one pass as it sounds when the score has been playing: what rings
+from the pass before is in it, and its end goes on where it begins. One-shot
+changes are over by then, so a score that fades out leaves a silent loop. A score
+that does not repeat, such as a song without `.repeat()`, has no loop and is
+refused.
 
-The higher-level `cli/render` package exposes one async `render` function
-that chooses in the same way, unless it is given `cycles`. For another length
-or ending, use `@render.audio`.
-Each call owns its player, so a nested render cannot replace the outer
-render's observer. Pass `on_onset_json` to receive each main-mix onset as
-a JSON string without the line ending. Omitting it skips event storage and
-serialization. The observer is removed when the render ends or fails.
-The result exposes read-only views of the samples, sections and layers.
-`RejectedNotes(count)` tells you how many notes the bank refused.
-`Unplayable(reason)` reports a playback fault.
+A 16-bit file cannot hold a sound above 0 dB. Such a sound is not written: the
+command fails, says by how much, and leaves the destination as it was. The report
+names the parts that are too loud when the score is played once. A loop can be
+louder, since it holds what rings from the pass before. `--normalize -1` scales the sound to a peak of −1 dB. One
+gain, from the loudest sample of what is written, scales the whole file and both
+channels. Targets run from −90 to 0. This is sample-peak normalization, not
+loudness or true-peak normalization. The report describes the sound before it.
+Silence can be written, but not normalized.
 
-Use `moondsp render --out mix.wav --normalize -1 score.mini` to set the sample
-peak of the exported Float32 stereo WAV to −1 dBFS. One gain scales the whole
-file, including the tail, without changing the stereo balance. Targets must
-be finite, at most 0 dBFS, and round to a nonzero Float32 amplitude. This is
-sample-peak normalization, not loudness or true-peak normalization. Silent
-renders cannot be normalized: the command fails without writing or replacing
-the destination. The report's stats and layer warnings remain pre-normalization;
-the export result is reported separately. Without `--normalize`, WAV output
-retains the default headroom, and silent renders can still be exported.
-The ring does not change the samples before it.
-A later peak can change the gain applied to the entire normalized file.
+For another length, ending or format, use `@render.audio`.
 
-## Sync visuals to a render
+## Sync visuals to a sound
 
 ```sh
-moondsp render examples/kalimba-garden.mini --out song.wav --events events.jsonl
+moondsp examples/kalimba-garden.mini -o song.wav -o notes.jsonl
 ```
 
-`--events` writes one UTF-8 JSON object per tracked main-mix dispatch, each
-terminated by LF. It works without `--out` and leaves the report
-on stdout unchanged. With no dispatches the file is empty.
-For example, `echo 's("piano_c4").slice(16, "0")' | moondsp render - --cycles 1 --events beat.jsonl`
-writes an onset row with a dispatch-time `playback` snapshot:
+A `.jsonl` file holds one UTF-8 JSON object for each note of the mix, each
+terminated by LF. It can be written without the WAV. Without notes the file is
+empty. For example, `echo 's("piano_c4").slice(16, "0")' | moondsp - -o beat.jsonl`
+writes one row, with a `playback` snapshot from when the note starts:
 
 ```json
 {"seq":0,"sample":0,"seconds":0,"kind":"play","sound":"piano_c4","pitch":60,"note":"C4","part":null,"layers":[],"playback":{"duration_samples":96000,"duration_seconds":2,"gain":1,"pan":0,"slice":{"start":0,"end":0.0625,"rate":1}}}
 ```
 
-`sample` counts stereo frames from zero at the start of the WAV at the render
-rate (48 kHz);
+`sample` counts stereo frames from the start of the WAV of the same run, at
+48 kHz. With `--loop`, only the notes that start in that pass are written.
 `seconds` is `sample / 48000`. Rows follow dispatch order with
 nondecreasing `sample`. Use the zero-based `seq` to distinguish simultaneous
 notes, even unisons or tones from one chord. `sound` is the name of the
@@ -197,8 +186,8 @@ pitches, or `null` for microtonal pitches.
 
 Each row also records its score origin (resolved outside the audio callback):
 
-- `part`: for song parts, `{"id", "name", "section", "repetition"}` with a
-  1-based `repetition` count; `null` for standalone patterns.
+- `part`: for song parts, `{"id", "name", "section"}`; `null` for standalone
+  patterns.
 - `layers`: outer-to-inner array of enclosing `let` definition names, or `[]`
   for unnamed inline events.
 
@@ -221,92 +210,35 @@ allocating inside the render callback:
   no committed recording).
 
 Muted and zero-gain dispatches count. Rests do not. An onset says nothing
-about loudness, audibility, voice lifetime or release. The rows are the
-same with or without `--layers`. `--normalize` requires `--out` and changes
-only the WAV samples.
+about loudness, audibility, voice lifetime or release.
 
-The report says how much of the score was played and why, how long it rang
-after the score stopped (never with `--cycles`), and whether the sound was cut
-before it was silent. Every onset comes before the score stops, including notes
-rounded to the first frame of a new block. Part ranges stop at that same
-boundary, and silence checks cover only the parts that end by it. A checked note
-is still measured for as long as it sounds. Levels, brightness and notes per
-second leave out the ring. The peak and the clipping include it.
+Every onset comes before the score stops, including notes rounded to the first
+frame of a new block. Part ranges stop at that same boundary. Levels, brightness
+and notes per second leave out the ring. The peak and the clipping include it.
 
 ## Measure each layer
 
-`--layers` measures every used `let`, and every branch of the stack that a
-pattern is, such as a `$:` line, while the score plays once. The WAV and the mix's levels are the same with and without it. `Player::observe_voices`
-gives a host the same audio: what each voice adds to the mix, after its gain,
-pan and ducking.
+The report measures every used `let`, and every branch of the stack that a
+pattern is, such as a `$:` line, while the score plays once.
+`Player::observe_voices` gives a host the same audio: what each voice adds to the
+mix, after its gain, pan and ducking.
 
 Layer levels exclude shared instrument bodies, the reverb, the delay and the
 master, so they do not add up to the mix's. `room` and `delay` are the layer's
 average sends, weighted by the energy of its notes, and missing for a layer
 without sound.
 
-The CLI drains events after each block of up to 128 frames. Mini admits at most 256
-events per query. The scheduler first dispatches any events that rounded up
-to this block's first frame from the previous query. It clears those before
-running the current query, so capture reserves 512 slots for both sources.
-Overflow fails the render rather than dropping events. There is no separate
-whole-song event buffer. The renderer still holds the whole stereo PCM in
-memory, even with `--events` alone.
+The CLI writes down the notes after each block of up to 128 frames. Mini admits
+at most 256 events per query. The scheduler first dispatches any events that
+rounded up to this block's first frame from the previous query. It clears those
+before running the current query, so the log reserves 512 slots for both sources.
+Overflow fails the run rather than dropping notes. The whole stereo PCM is held
+in memory.
 
-You can render again to the same WAV and JSONL paths. Each run replaces the
-previous files rather than appending events. Use distinct paths. The CLI
-rejects output symlinks, the input score and FLAC files loaded from the
-external sample bank.
+Each run replaces the files it names, and never adds to them. The CLI refuses to
+write over the score, `samples.json`, any recording that it lists, or a symbolic
+link.
 
-The CLI writes and syncs both requested files in their destination directories
-before replacing either one. It renames the JSONL first, then the WAV. If the
-last rename fails, the new event file remains, the previous WAV stays intact,
-and the error names the file already written. A refused score exits 2. Overflow, render, normalization and I/O
-errors exit 1.
-
-## Support matrix
-
-| Capability | js | wasm-gc | native | Notes |
-|---|---|---|---|---|
-| WAV decode/encode | ✅ | ✅ | ✅ | Pure MoonBit, no FFI |
-| FLAC decode | ✅ | ✅ | ✅ | Pure MoonBit, no FFI |
-| Offline render | ✅ | ✅ | ✅ | Pure MoonBit; the `moondsp` command line writes files on native and wasm |
-
-## Tests
-
-The contract of `codec/wav` is defined by the QuickCheck properties in
-[`codec/wav/wav_spec_test.mbt`](../codec/wav/wav_spec_test.mbt), each a named rule listed at the
-top of that file. Expected values come from the format itself, not from the code under test, and the
-generators favor full scale, half steps, values past ±1, non-finite input, and header
-fields at their limits. `wav_test.mbt` keeps hand-built examples, and
-`ffmpeg_crosscheck_test.mbt` decodes three small files that ffmpeg wrote (24-bit
-EXTENSIBLE, float32 with a fact chunk, and 16-bit with LIST metadata), embedded as hex, and checks that they
-return exactly the samples ffmpeg was given. Regenerate it with ffmpeg on PATH:
-
-```sh
-moon run scripts/gen_wav_fixtures --target native
-```
-
-The contract of `codec/flac` is defined the same way, in
-[`codec/flac/flac_spec_test.mbt`](../codec/flac/flac_spec_test.mbt). Its streams come from a FLAC
-writer in the test that makes each choice RFC 9639 allows at random, so the expected samples are
-the ones it encoded. `encoder_crosscheck_test.mbt` decodes six files that libFLAC's `flac` and
-ffmpeg wrote, including the first 512 samples of the sample bank's `kalimba_g5`, and checks that
-they return exactly the samples each encoder was given. Regenerate it with flac, metaflac, and
-ffmpeg on PATH:
-
-```sh
-moon run scripts/gen_flac_fixtures --target native
-```
-
-## License and sources
-
-- New code in this directory follows the repository LICENSE (Apache-2.0)
-- The WAV codec design follows the module of the same name in [yabaobao070510/moonvoice](https://github.com/yabaobao070510/moonvoice)
-  (Apache-2.0); the code is an independent implementation
-- `codec/flac` is ported from [Xcsa-ee/moonflac](https://github.com/Xcsa-ee/moonflac) (Apache-2.0,
-  Copyright Xcsa-ee) at commit `151a1ac`, by e780671166-netizen in
-  [#287](https://github.com/dowdiness/moondsp/pull/287), with moonflac's later decoder fixes, and
-  modified for moondsp; each file keeps a notice of its source
-- AI tool use: the codec code was generated with AI assistance; its correctness is backed by the tests above and
-  the external ffmpeg cross-check
+Every file is written and synced beside its destination before any of them takes
+its name, in the order given. If a later rename fails, the error names the files
+already written. A refused score exits 2, and any other failure 1.

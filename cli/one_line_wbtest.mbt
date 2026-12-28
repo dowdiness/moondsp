@@ -16,12 +16,11 @@ test "one line keeps readable text and escapes breaks and controls" {
 
 ///|
 fn report_text(source : String, path : String) -> String raise {
-  let sample_rate = 48000
-  let block_size = 128
-  let player = @check.player(sample_rate~, block_size~)
-  let verdict = @check.check(source, player)
-  let report : @check.Report = { sample_rate, block_size, verdict, }
-  body(report.to_lines(path~))
+  let lines = match @check.check(source).verdict {
+    Refused(refusal) => refusal.to_lines(path~)
+    Accepted(score) => score.warnings.map(@check.Warning::to_text)
+  }
+  body(lines)
 }
 
 ///|

@@ -178,17 +178,3 @@ test "prop: levels of stretches cut anywhere add up to the level of the whole" {
     max_success=500,
   )
 }
-
-///|
-test "player_with rejects a catalog with host-defined instruments as IncompatibleCatalog" {
-  let store = sample_store(@bank.files())
-  let custom = @sound.Catalog::standard().add_instrument("stone")
-  let mut incompatible = false
-  try {
-    let _ = player_with(store, catalog=custom)
-  } catch {
-    IncompatibleCatalog => incompatible = true
-    _ => ()
-  }
-  assert_true(incompatible)
-}

@@ -1,17 +1,11 @@
 ///|
-pub using @limits {
-  RATE,
-  type Cycles,
-  type NotPositive,
-  type PeakTarget,
-  type PeakTargetOutOfRange,
-}
+const RATE : Int32 = @check.RATE
+
+///|
+const BLOCK : Int32 = @check.BLOCK
 
 ///|
 pub using @plan {type Extent}
-
-///|
-pub const BLOCK : Int32 = 128
 
 ///|
 const LOOP_GAIN : Double = 0.3
@@ -28,9 +22,6 @@ pub(all) struct Section {
 
 ///|
 pub struct Rendering {
-  kind : @player.ScoreKind
-  bpm : Double
-  samples : ArrayView[Float]
   tail_frames : Int32
   extent : @plan.Extent
   /// Whether a sound, or a voice that may sound again, was left at the longest
@@ -38,22 +29,16 @@ pub struct Rendering {
   cut_ringing : Bool
   /// Over the score, without its ring.
   stats : Stats
-  /// Over everything written.
-  whole : Written
-  priv budgets : Array[@mini.Spending]
-  priv text : String
+  /// All that was heard, with the ring.
+  whole : Sound
+  priv accepted : @check.AcceptedScore
   sections : ArrayView[Section]
   layers : ArrayView[Layer]
-  priv warnings : Array[@check.Warning]
-  priv repeats : Bool
 }
 
 ///|
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
-  Refused(@check.Refusal)
-  Unreadable(@check.UnreadableSource)
-  IncompatibleCatalog
   PastTransport(@time.Rational)
   MissingSample(@sound.Sample)
   UndecodableSample(@sound.Sample, @flac.FlacError)
@@ -66,6 +51,10 @@ pub(all) suberror RenderFailure {
   TooLong
   TooManyOnsets(Int32)
   InvalidOnset(Int32)
+  NothingRepeats
+  LoopTooLong
+  /// How far the loudest sample is over, in dB.
+  AboveFullScale(Double)
   NoNormalizablePeak
   Unencodable(@wav.WavError)
 }
@@ -73,10 +62,6 @@ pub(all) suberror RenderFailure {
 ///|
 pub impl Show for RenderFailure with fn to_string(self) {
   match self {
-    Refused(refusal) => refusal.message()
-    Unreadable(error) => error.message()
-    IncompatibleCatalog =>
-      "the catalog contains instruments that are not in the sound bank"
     PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
     MissingSample(sample) => "missing sample '\{sample.sound.name()}'"
     UndecodableSample(sample, error) =>
@@ -90,11 +75,15 @@ pub impl Show for RenderFailure with fn to_string(self) {
     Unplayable(error) => "\{error}"
     RejectedNotes(n) => "\{@offline.RenderError::RejectedNotes(n)}"
     TooLong => "the render is longer than one array of samples holds"
-    TooManyOnsets(limit) => "event export exceeds \{limit} onsets in one block"
+    TooManyOnsets(limit) => "more than \{limit} notes start in one block"
     InvalidOnset(seq) =>
       "invalid sample order or non-finite pitch at onset \{seq}"
-    NoNormalizablePeak =>
-      "cannot normalize a render without a finite nonzero sample peak"
+    NothingRepeats =>
+      "this score has no loop: no pass of it is played again the same way"
+    LoopTooLong => "the loop is longer than one array of samples holds"
+    AboveFullScale(over) =>
+      "the WAV would go \{fixed(over, 1)} dB above full scale, so nothing is written: lower the gains, or add --normalize -1"
+    NoNormalizablePeak => "there is no sound to normalize"
     Unencodable(error) => "cannot encode WAV: \{@debug.to_string(error)}"
   }
 }
@@ -108,185 +97,155 @@ fn RenderFailure::from_take(error : @take.TakeError) -> RenderFailure {
 }
 
 ///|
-priv struct OfflineRender {
-  player : @player.Player
-  cue : @player.Cue
-  spec : @plan.RenderSpec
+/// An accepted score, and what will be played of it.
+struct Job {
   accepted : @check.AcceptedScore
-  text : String
+  spec : @plan.RenderSpec
 }
 
 ///|
-/// Each call owns its player. The optional sink receives one main-mix onset
-/// JSON object (without LF) at a time, only between completed blocks.
-/// With `cycles`, stop at exactly that length. Without, play a song once or a
-/// loop for one pass, then let the sound ring until it is silent.
-/// Discard staged output if rendering, layer analysis or writing fails.
-pub async fn render(
-  text : String,
-  read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
-  sounds~ : @player.Sounds = @sounds.standard(),
-  catalog~ : @sound.Catalog = sounds.catalog(),
-  cycles? : Cycles,
-  layers~ : Bool = false,
-  on_onset_json? : async (String) -> Unit,
-) -> Rendering {
-  let store = generated_store(catalog)
-  for sample in catalog.samples() {
-    guard sample.waveform is Recorded && catalog.names(sample.sound) else {
-      continue
-    }
-    load(store, sample, read_sample(sample.sound.name()))
+pub fn Job::Job(accepted : @check.AcceptedScore) -> Job raise RenderFailure {
+  let score = accepted.cue.score()
+  let rate = @transport.SampleRate(RATE.to_double()) catch {
+    _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
-  let job = prepare(text, store, sounds~, catalog~, cycles?, layers~)
-  let events = on_onset_json.map(_ => OnsetBlock(job.cue.score().info))
-  let performance = job.start(events?)
-  defer performance.stop()
-  while performance.next_block() {
-    if on_onset_json is Some(emit) && events is Some(block) && block.used > 0 {
-      block.drain(performance.onsets.total(), emit)
+  let spec = @plan.RenderSpec(score.info, score.tempo(), rate) catch {
+    @plan.PastTransport(cycle) => raise PastTransport(cycle)
+    @plan.TooLong => raise TooLong
+  }
+  { accepted, spec, }
+}
+
+///|
+/// Load the sounds the score plays, which every performance shares.
+/// `read_sample` gives the file of a recording by name.
+pub async fn Job::load(
+  self : Job,
+  read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
+) -> Unit {
+  let { cue, store, .. } = self.accepted
+  load_generated(store, cue.samples())
+  for sample in cue.samples() {
+    if sample.waveform is Recorded {
+      load(store, sample, read_sample(sample.sound.name()))
     }
+  }
+}
+
+///|
+/// Play a song once or a loop for one pass, let the sound ring until it is
+/// silent, and measure it. With `log`, also write down each note.
+pub fn Job::play(
+  self : Job,
+  log~ : Bool = false,
+) -> Rendering raise RenderFailure {
+  let performance = self.start(log~)
+  defer self.stop()
+  while performance.next_block() {
+    ()
   }
   performance.finish()
 }
 
 ///|
-fn prepare(
-  text : String,
-  store : @moondsp.SampleStore,
-  sounds~ : @player.Sounds = @sounds.standard(),
-  catalog~ : @sound.Catalog = sounds.catalog(),
-  cycles? : Cycles,
-  layers~ : Bool,
-) -> OfflineRender raise RenderFailure {
-  let player = player_with(store, sounds~, catalog~)
-  let verdict = @check.check(text, player) catch {
-    error => raise Unreadable(error)
-  }
-  let accepted = match verdict {
-    Accepted(accepted) => accepted
-    Refused(refusal) => raise Refused(refusal)
-  }
-  OfflineRender(accepted, text, cycles?, layers~)
-}
-
-///|
-fn OfflineRender::OfflineRender(
-  accepted : @check.AcceptedScore,
-  text : String,
-  cycles? : Cycles,
-  layers~ : Bool,
-) -> OfflineRender raise RenderFailure {
-  let { player, cue, .. } = accepted
-  let score = cue.score()
-  let rate = @transport.SampleRate(RATE.to_double()) catch {
-    _ => abort("invalid offline sample rate: \{RATE} Hz")
-  }
-  let spec = @plan.RenderSpec(score.info, score.tempo(), rate, cycles?, layers~) catch {
-    @plan.PastTransport(cycle) => raise PastTransport(cycle)
-    @plan.TooLong => raise TooLong
-  }
-  { player, cue, spec, accepted, text, }
-}
-
-///|
-/// The one time the score plays. Everything reported is measured from it.
+/// Everything reported is measured from this one time through the score.
 priv struct Performance {
-  job : OfflineRender
+  job : Job
   take : @take.Take
   onsets : OnsetCounts
+  log : OnsetLog?
   meter : Meter
   ring : Ring
 }
 
 ///|
-/// `events` receives each onset. Call `stop` when done, however it ends.
-fn OfflineRender::start(
-  self : OfflineRender,
-  events? : OnsetBlock,
-) -> Performance raise RenderFailure {
-  let { player, cue, spec, .. } = self
+/// Call `stop` when done, however it ends.
+fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
+  let { player, cue, .. } = self.accepted
+  let spec = self.spec
   let onsets = OnsetCounts(cuts(spec))
-  let meter = Meter(spec)
-  cue.start() catch {
-    error => raise RenderFailure::Start(error)
+  let log = if log {
+    Some(OnsetLog(cue.score().info, from=0, until=spec.window.onsets_until))
+  } else {
+    None
   }
+  let meter = Meter(spec)
+  self.start_cue()
   player.observe_onsets(
     Some((at, onset) => {
-      if events is Some(block) {
-        block.record(at.to_int(), onset)
+      if log is Some(log) {
+        log.record(at.to_int(), onset)
       }
       onsets.add(at.to_int())
       meter.onset(at.to_int(), onset)
     }),
   )
   let ring = Ring(spec.window.onsets_until)
-  if !meter.layers.is_empty() {
-    observe_voices(player, meter, ring)
-  }
-  {
-    job: self,
-    take: @take.Take(player, Export(spec.window)),
-    onsets,
-    meter,
-    ring,
-  }
-}
-
-///|
-/// Render one block. False once the render is complete.
-fn Performance::next_block(self : Performance) -> Bool raise RenderFailure {
-  let before = self.take.written()
-  if before == self.ring.body {
-    observe_voices(self.job.player, self.meter, self.ring)
-  }
-  let rendered = self.take.next_block() catch {
-    error => raise RenderFailure::from_take(error)
-  }
-  let written = self.take.written()
-  self.meter.end_block(written - before)
-  if rendered {
-    self.ring.hear(before, self.job.player.output())
-  }
-  rendered && !self.ring.is_over(written)
-}
-
-///|
-fn observe_voices(player : @player.Player, meter : Meter, ring : Ring) -> Unit {
   player.observe_voices(
     Some((offset, onset, slice) => {
       ring.sounding = true
       meter.voice(offset, onset, slice)
     }),
   )
+  {
+    job: self,
+    take: @take.Take(player, Export(spec.window)),
+    onsets,
+    log,
+    meter,
+    ring,
+  }
 }
 
 ///|
-fn Performance::stop(self : Performance) -> Unit {
-  self.job.player.observe_onsets(None)
-  self.job.player.observe_voices(None)
+fn Job::start_cue(self : Job) -> Unit raise RenderFailure {
+  let { player, cue, .. } = self.accepted
+  guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }
+  cue.start() catch {
+    error => raise RenderFailure::Start(error)
+  }
+}
+
+///|
+fn Job::stop(self : Job) -> Unit {
+  self.accepted.player.observe_onsets(None)
+  self.accepted.player.observe_voices(None)
+}
+
+///|
+/// Render one block. False once the render is complete.
+fn Performance::next_block(self : Performance) -> Bool raise RenderFailure {
+  let before = self.take.written()
+  let rendered = self.take.next_block() catch {
+    error => raise RenderFailure::from_take(error)
+  }
+  let written = self.take.written()
+  if self.log is Some(log) {
+    log.end_block()
+  }
+  self.meter.end_block(written - before)
+  if rendered {
+    self.ring.hear(before, self.job.accepted.player.output())
+  }
+  rendered && !self.ring.is_over(written)
 }
 
 ///|
 fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
-  let { cue, spec, accepted, text, .. } = self.job
+  let { accepted, spec, } = self.job
   let ring = self.ring
-  let cut_ringing = spec.window.tail_frames() > 0 &&
-    !ring.is_over(self.take.written())
+  let cut_ringing = !ring.is_over(self.take.written())
   let frames = ring.audible_until
   let samples = self.take.finish(frames~) catch {
     error => raise RenderFailure::from_take(error)
   }
-  let sections = spec.first_pass.map(run => {
-    let { start, end, } = run.window
+  let sections = spec.parts.map(run => {
+    let { start, end, part, .. } = run
     {
-      part: run.part.name,
-      part_id: run.part.id,
-      name: run.part.section,
-      cycles: @time.Span(
-        run.part.span.start,
-        @cmp.minimum(run.part.span.end, spec.extent.cycles()),
-      ),
+      part: part.name,
+      part_id: part.id,
+      name: part.section,
+      cycles: part.span,
       stats: Stats::analyze(
         samples[start * 2:end * 2],
         onsets=self.onsets.between(start, end),
@@ -294,36 +253,25 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
     }
   })
   {
-    kind: cue.score().kind(),
-    bpm: spec.tempo.bpm(),
-    samples,
     tail_frames: frames - ring.body,
     extent: spec.extent,
     cut_ringing,
     stats: Stats::analyze(samples[:ring.body * 2], onsets=self.onsets.total()),
-    whole: Written::measure(samples),
-    budgets: accepted.budgets,
-    text,
+    whole: Sound(samples, self.log),
+    accepted,
     sections: sections[:],
     layers: self.meter.finish()[:],
-    warnings: accepted.warnings,
-    repeats: spec.repeats(),
   }
 }
 
 ///|
-fn generated_store(
-  catalog : @sound.Catalog,
-) -> @moondsp.SampleStore raise RenderFailure {
-  let store = try! @moondsp.SampleStore(
-    max_entries=catalog.samples().length(),
-    max_frames=FrameCount(@sample_bank.MAX_FRAMES),
-    capacity=ScalarCount(@sample_bank.STORE_SCALARS),
-  )
-  @sounds.load_generated(store, offline_rate(), samples=catalog.samples()) catch {
+fn load_generated(
+  store : @moondsp.SampleStore,
+  samples : ArrayView[@sound.Sample],
+) -> Unit raise RenderFailure {
+  @sounds.load_generated(store, offline_rate(), samples~) catch {
     error => raise UnloadableBank(error)
   }
-  store
 }
 
 ///|
@@ -357,43 +305,28 @@ fn load(
 }
 
 ///|
-fn player_with(
-  store : @moondsp.SampleStore,
-  sounds~ : @player.Sounds = @sounds.standard(),
-  catalog~ : @sound.Catalog = sounds.catalog(),
-) -> @player.Player raise RenderFailure {
-  let player = try {
-    let rate = @moondsp.SampleRate(RATE.to_double())
-    let context = @moondsp.DspContext(
-      sample_rate=rate,
-      block_size=BLOCK,
-      samples=store,
-    )
-    @player.Player(context, sounds, catalog~)
-  } catch {
-    @player.SetupError::IncompatibleCatalog => raise IncompatibleCatalog
-    error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
-  }
-  guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }
-  player
-}
-
-///|
-/// The whole file, with its ring.
-#derive(Eq, @debug.Debug)
-pub struct Written {
-  frames : Int32
+/// A sound to write, with the notes that start in it if they were asked for.
+pub struct Sound {
+  samples : ArrayView[Float]
   peak : Double
   clipped : Int32
+  /// A JSON object on each line.
+  onsets : String
 }
 
 ///|
-fn Written::measure(samples : ArrayView[Float]) -> Written {
+fn Sound::Sound(samples : ArrayView[Float], log : OnsetLog?) -> Sound {
   let (peak, clipped) = for sample in samples; peak = 0.0, clipped = 0 {
     let x = sample.to_double().abs()
     continue peak.max(x), if x > 1.0 { clipped + 1 } else { clipped }
   } nobreak {
     (peak, clipped)
   }
-  { frames: samples.length() / 2, peak, clipped, }
+  let onsets = log.map(log => log.rows.to_string()).unwrap_or("")
+  { samples, peak, clipped, onsets, }
+}
+
+///|
+pub fn Sound::frames(self : Sound) -> Int32 {
+  self.samples.length() / 2
 }

@@ -8,7 +8,8 @@ python3 examples/stereo-samples/render.py /path/to/moondsp countercurrent
 ```
 
 The script writes or replaces files in `countercurrent/`, including a two-second
-48 kHz stereo FLAC, three sample manifests and three copies of the [score](song.mini).
+48 kHz stereo FLAC. Each take has its own folder, with a copy of the
+[score](song.mini) and the `samples.json` it finds beside it.
 The source is synthesized from scratch: a low wooden pluck on the left and a
 higher glassy melody on the right, sometimes answering a sixteenth note later.
 
@@ -24,7 +25,7 @@ At **8 s** the eight quarter-second slices play backwards in a new order.
 At **12 s** the beat drops out and the slices play at half speed under the
 mbira. At **16 s** both speeds play together. The slow line fades alone at **24 s**.
 
-`levels.json` measures the untouched float renders (`A.wav`, `B.wav`, `C.wav`).
+`levels.json` measures the untouched renders (`A.wav`, `B.wav`, `C.wav`).
 Peak and RMS use linear full-scale units; RMS averages power across both channels.
 Mid and side are `(L+R)/2` and `(L−R)/2`; correlation is the normalized L/R dot
 product. `mono_change_db` compares mid RMS to stereo RMS. `mono_error_vs_A`

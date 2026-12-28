@@ -2,7 +2,6 @@
 package "dowdiness/moondsp/cli/render/internal/plan"
 
 import {
-  "dowdiness/moondsp/cli/render/limits",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/time",
@@ -19,10 +18,13 @@ pub(all) suberror BoundsError {
   TooLong
 }
 
+pub(all) suberror LoopTooLong {
+  LoopTooLong
+}
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub enum Extent {
-  Requested(@time.Rational)
   WholeSong(@time.Rational)
   OnePass(lead_in~ : @time.Rational, pass~ : @time.Rational)
   NoRepeat
@@ -31,36 +33,34 @@ pub enum Extent {
 pub fn Extent::cycles(Self) -> @time.Rational
 
 #derive(Eq, @debug.Debug)
-pub struct FrameWindow {
+pub struct LoopSpan {
   start : Int32
   end : Int32
-  // private fields
+  settling : Int32
 }
-
-type Heard
-pub fn Heard::mark(Self, part_index~ : Int32, repetition~ : Int64) -> Unit
-pub fn Heard::silent(Self) -> Array[PartRun?]
 
 #derive(Eq, @debug.Debug)
 pub struct PartRun {
   part_index : Int32
   part : @mini.PartOutline
-  repetition : Int64
-  window : FrameWindow
+  start : Int32
+  end : Int32
 }
 
 pub struct RenderSpec {
   tempo : @transport.Tempo
   extent : Extent
   window : @cuts.Window
-  first_pass : ArrayView[PartRun]
+  parts : ArrayView[PartRun]
+  part_count : Int32
   layers : ArrayView[@mini.ScoreLayer]
   // private fields
 }
-pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate, cycles? : @limits.Cycles, layers~ : Bool) -> Self raise BoundsError
-pub fn RenderSpec::heard(Self) -> Array[Heard]
-pub fn RenderSpec::part_count(Self) -> Int32
-pub fn RenderSpec::repeats(Self) -> Bool
+pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate) -> Self raise BoundsError
+pub fn RenderSpec::repeating(Self) -> Repeating?
+
+type Repeating
+pub fn Repeating::loop_span(Self, ring~ : Int32) -> LoopSpan raise LoopTooLong
 
 // Type aliases
 

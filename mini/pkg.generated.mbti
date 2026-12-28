@@ -74,6 +74,7 @@ pub fn SignalGraphError::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub(all) suberror SourceProblem {
   Mistake(Int32, String)
+  UnknownSound(Int32, String)
   OverLimit(SourceLimit)
   Internal(String)
 }

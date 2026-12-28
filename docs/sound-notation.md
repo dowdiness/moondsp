@@ -11,10 +11,10 @@ sound beep(pitch) {
 note("a4 ~ e5 a5").s("beep").gain("0.6 0.3")
 ```
 
-`moondsp check` and `moondsp render` read this:
+The `moondsp` command reads this:
 
 ```sh
-moondsp render examples/instruments/five.mini --out five.wav
+moondsp examples/instruments/five.mini -o five.wav
 ```
 
 The browser editor does not read it yet.

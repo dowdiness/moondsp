@@ -34,16 +34,15 @@ def record(path):
 
 def audio(path):
     data = path.read_bytes()
-    if struct.unpack_from("<HHI", data, 20) != (3, 2, RATE):
-        raise ValueError(f"expected stereo 48 kHz float WAV: {path}")
-    return memoryview(data)[data.index(b"data") + 8:]
+    if struct.unpack_from("<HHI", data, 20) != (1, 2, RATE):
+        raise ValueError(f"expected stereo 48 kHz 16-bit WAV: {path}")
+    return [(l / 32768, r / 32768)
+            for l, r in struct.iter_unpack("<hh", memoryview(data)[data.index(b"data") + 8:])]
 
 
 def measure(data, reference):
     peak = ll = rr = lr = mid = side = error = 0.0
-    if len(data) != len(reference):
-        raise ValueError("render lengths differ")
-    for (l, r), (a, b) in zip(struct.iter_unpack("<ff", data), struct.iter_unpack("<ff", reference)):
+    for (l, r), (a, b) in zip(data, reference, strict=True):
         peak = max(peak, abs(l), abs(r))
         ll += l * l
         rr += r * r
@@ -51,7 +50,7 @@ def measure(data, reference):
         mid += ((l + r) / 2) ** 2
         side += ((l - r) / 2) ** 2
         error += ((l + r - a - b) / 2) ** 2
-    frames = len(data) // 8
+    frames = len(data)
     rms = sqrt((mid + side) / frames)
     return dict(seconds=frames / RATE, peak=peak, rms=rms, mid_rms=sqrt(mid / frames),
                 side_rms=sqrt(side / frames), correlation=lr / sqrt(ll * rr),
@@ -65,19 +64,24 @@ def main():
     args = parser.parse_args()
     out = args.destination.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    record(out / "tines.flac")
     score = Path(__file__).with_name("song.mini").read_text()
-    results = {}
+    renders = {}
     for take, channels in [("A", "mono"), ("B", "preserve"), ("C", "preserve")]:
-        bank = out / f"{take}.json"
+        # A score's samples are those of the samples.json beside it.
+        project = out / take
+        project.mkdir(exist_ok=True)
+        record(project / "tines.flac")
         sample = dict(name="tines", file="tines.flac", root="A4", channels=channels)
-        bank.write_text(json.dumps({"samples": [sample]}, indent=2) + "\n")
-        song = out / f"{take}.mini"
+        (project / "samples.json").write_text(json.dumps({"samples": [sample]}, indent=2) + "\n")
+        song = project / "song.mini"
         song.write_text(score if take != "C" else score.replace(".pan(0)", ".pan(sine.range(-0.8, 0.8).slow(2))"))
         raw = out / f"{take}.wav"
-        subprocess.run([args.cli.resolve(), "render", song, "--sample-bank", bank, "--cycles", "14",
-                        "--out", raw], check=True, stdout=subprocess.DEVNULL)
-        results[take] = measure(audio(raw), audio(out / "A.wav"))
+        subprocess.run([args.cli.resolve(), song, "-o", raw], check=True, stdout=subprocess.DEVNULL)
+        renders[take] = audio(raw)
+    # The takes may ring for different times after the song.
+    shortest = min(map(len, renders.values()))
+    renders = {take: frames[:shortest] for take, frames in renders.items()}
+    results = {take: measure(frames, renders["A"]) for take, frames in renders.items()}
 
     # Match whole-song RMS while leaving peak headroom in every take.
     target = min(0.9 * m["rms"] / m["peak"] for m in results.values())
@@ -85,8 +89,8 @@ def main():
         gain = target / stats["rms"]
         stats["listening_gain"] = gain
         pcm = bytearray()
-        for (x,) in struct.iter_unpack("<f", audio(out / f"{take}.wav")):
-            pcm.extend(struct.pack("<h", round(x * gain * 32768)))
+        for l, r in renders[take]:
+            pcm.extend(struct.pack("<hh", round(l * gain * 32768), round(r * gain * 32768)))
         with wave.open(str(out / f"{take}-matched.wav"), "wb") as wav:
             wav.setparams((2, 2, RATE, 0, "NONE", "not compressed"))
             wav.writeframes(pcm)

@@ -33,8 +33,8 @@ fn cuts(spec : @plan.RenderSpec) -> FixedArray[Int32] {
   let cuts = [
     0,
     spec.window.onsets_until,
-    ..spec.first_pass.map(run => run.window.start),
-    ..spec.first_pass.map(run => run.window.end),
+    ..spec.parts.map(run => run.start),
+    ..spec.parts.map(run => run.end),
   ]
   cuts.sort()
   cuts.dedup()
@@ -101,7 +101,8 @@ priv struct LayerMeter {
   mut energy : Double
   mut room : Double
   mut delay : Double
-  heard : @plan.Heard
+  /// By part, or once for a pattern.
+  heard : FixedArray[Bool]
 }
 
 ///|
@@ -128,7 +129,6 @@ priv struct Meter {
 ///|
 fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
   let cuts = cuts(spec)
-  let heard = spec.heard()
   {
     spec,
     layers: FixedArray::makei(spec.layers.length(), i => {
@@ -142,7 +142,7 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
       energy: 0.0,
       room: 0.0,
       delay: 0.0,
-      heard: heard[i],
+      heard: FixedArray::make(spec.part_count.max(1), false),
     }),
     cuts,
     stretch: 0,
@@ -183,10 +183,8 @@ fn Meter::voice(
   for layer in self.layers {
     guard layer.encloses(onset) else { continue }
     if audible {
-      layer.heard.mark(
-        part_index=onset.part_index(),
-        repetition=onset.repetition(),
-      )
+      // A pattern's notes are in no part, which is index -1.
+      layer.heard[onset.part_index().max(0)] = true
     }
     guard !self.is_ringing() else { continue }
     for i in 0..<slice.frames {
@@ -303,14 +301,12 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
   spec.layers.mapi((i, source) => {
     let layer = self.layers[i]
     let whole = (0, spec.window.onsets_until)
-    let windows = if spec.part_count() == 0 {
-      [whole]
+    let runs = spec.parts.filter(run => source.used_in(section=run.part.section))
+    let is_song = spec.part_count > 0
+    let windows = if is_song {
+      runs.map(run => (run.start, run.end))
     } else {
-      [
-        for run in spec.first_pass if source.used_in(section=run.part.section) => {
-          (run.window.start, run.window.end)
-        }
-      ]
+      [whole]
     }
     {
       name: source.name(),
@@ -328,15 +324,19 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
       },
       room: layer.share(layer.room),
       delay: layer.share(layer.delay),
-      sections: spec.first_pass.map(run => {
+      sections: spec.parts.map(run => {
         guard source.used_in(section=run.part.section) else { return None }
-        Some(self.level(layer, [(run.window.start, run.window.end)]))
+        Some(self.level(layer, [(run.start, run.end)]))
       })[:],
       // A layer whose turn may still come is not judged.
       silent: match spec.extent {
         LongPass(..) => []
         NoRepeat if layer.onsets.total() == 0 => []
-        _ => layer.heard.silent()
+        _ if is_song =>
+          [
+            for run in runs if !layer.heard[run.part_index] => Some(run)
+          ]
+        _ => if layer.heard[0] { [] } else { [None] }
       },
     }
   })

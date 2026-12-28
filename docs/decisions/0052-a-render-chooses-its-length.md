@@ -1,6 +1,6 @@
 # ADR-0052: A render chooses its own length
 
-- **Status:** Accepted
+- **Status:** Accepted, item 5 replaced by [ADR-0057](0057-one-command-plays-a-score.md)
 - **Date:** 2026-12-25
 - **Related:** issues #737, #741 and #594,
   [ADR-0048](0048-recording-music.md),
