@@ -123,14 +123,15 @@ note("e4 g4 a4 b4").s("keys").decay("0.1 0.1 0.1 0.6").release(1)
 - They are chosen when a note starts, and the note keeps them. For a loudness that
   moves, use `.gain(tri)`.
 - A note with a `hold` lasts at least for its `attack` and `hold`, also under
-  `.gate(0)`, which is silent without one.
+  `.gate(0)`, which is silent without one. Without a `decay` it ends after them, however
+  long its gate is.
 
 The `envelope` of a sound is made of numbers, without inputs.
 
 They do the same on `epiano`, `organ`, `strings`, `brass`, `flute`, `lead`, `sub`
 and `acid`. On samples and on the other built-in sounds that have an envelope, `.hold`
 takes the place of `decay` and `sustain`. Sounds without one that a score can change,
-such as `marimba`, refuse all five.
+such as `marimba`, refuse all five, whether `.s` is written before them or after.
 
 Mini's `.gain`, `.pan`, `.lpf`, `.hpf`, `.room`, `.delay`, `.duck`, `.transpose`
 and `.gate` work on every sound, and none of them is written in it. `.speed` and

@@ -191,8 +191,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - They are refused where a score cannot change the envelope of any of the sounds, such
   as `marimba` and `bell`. `.attack`, `.hold` and `.release` did nothing there.
 - On `epiano`, `organ`, `strings`, `brass`, `flute`, `lead`, `sub` and `acid`, a
-  `.decay` can follow a `.hold`, a note keeps the parts that it starts with, and its
-  times are at most an hour.
+  `.decay` can follow a `.hold`.
+- **Breaking:** a note keeps the envelope that it starts with, on every sound. A pattern
+  or a signal in `.attack`, `.hold` or `.release` changed notes that already sounded.
+  `Control::follows` is false for the envelope controls.
+- **Breaking:** the times of an envelope are at most an hour (`@control.MAX_SECONDS`).
+  From about 12 hours on, a score was accepted and its notes were dropped.
 - A control that a host declares is also a method, `.name(value)`, if Mini has none of that name.
 - Added `@dsp.Shape` and `PatchBuilder::shape`: attack, hold, decay, sustain and
   release, each of which may be left out.

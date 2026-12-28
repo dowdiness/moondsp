@@ -5,7 +5,8 @@
 - **Replaces:** points 1, 3 and 4 of
   [ADR-0053](0053-instruments-are-written-above-the-score.md), and what
   [ADR-0055](0055-built-in-instruments-are-written-in-the-notation.md) says about
-  `.attack` and `.release`
+  `.attack` and `.release`, and in point 4 of [ADR-0026](0026-sample-playback.md) that
+  the envelope controls are followed
 - **Related:** issue [#651](https://github.com/dowdiness/moondsp/issues/651)
 
 ## Context
@@ -33,8 +34,9 @@ A calculation was a `process` or an `instrument`, though a bell can be both.
 5. **`envelope` is the shape that a score can change, one part at a time.** The parts
    are methods, `.decay("0.1 0.6")`, and take what `.gain(...)` takes. What the score
    does not write stays as in the sound. A fall ends at the sustain, and at 0 where
-   neither has one. A note keeps the parts that it starts with. Where no sound has
-   such an envelope, they are refused. They did nothing and did not say so.
+   neither has one. A note of any sound keeps the parts that it starts with. Where none
+   of the sounds that play it has such an envelope, they are refused. They did nothing
+   and did not say so.
 6. **A sound that nothing ends stops with its note**, in 5 ms. It was refused.
 
 ## Alternatives considered

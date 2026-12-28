@@ -5,7 +5,9 @@
 - **Status:** Accepted 2026-11-24. Stages 3 to 5 are implemented; the
   built-in bank holds recordings since 2026-11-27. The names `s` and `.s`
   accept (Decision 3) are superseded by
-  [ADR-0050](0050-every-sound-has-a-root-pitch.md).
+  [ADR-0050](0050-every-sound-has-a-root-pitch.md). Since
+  [ADR-0056](0056-sounds-are-written-as-mini-is.md), the envelope controls are fixed at
+  onset too (Decision 4).
 - **Date:** 2026-11-24
 - **Source:** [Amp thread T-01a20be3](https://ampcode.com/threads/T-01a20be3-8157-751b-b637-37a8a4bda36b)
 - **Related:** [ADR-0019 automatic control buses](0019-automatic-control-buses.md),
