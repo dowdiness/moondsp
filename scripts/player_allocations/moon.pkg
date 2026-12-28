@@ -6,6 +6,6 @@ import {
   "dowdiness/moondsp/sounds",
 }
 
-supported_targets = "-all+wasm-gc"
+supported_targets = "-all+wasm-gc+native"
 
 pkgtype(kind: "foreign_library")

@@ -139,3 +139,143 @@ test "ParamSchema and 2-word Follower mask support 105 follow params and sparse 
     ),
   )
 }
+
+///|
+test "#803 phase 1: sparse raw IDs (40, 41, >DIRECT_PARAM_SLOT_CAP, MAX_PARAM_INDICES-1) match equivalent dense bank" {
+  // Four simultaneous follow controls only, comparing sparse raw IDs against an
+  // equivalent dense bank (0..3). `id = 600` has local_slot = 1201 > DIRECT_PARAM_SLOT_CAP (1024).
+  let sparse_id_beyond_cap = DIRECT_PARAM_SLOT_CAP / 2 + 88 // 600 -> local_slot 1201
+  assert_true(sparse_id_beyond_cap * 2 + 1 >= DIRECT_PARAM_SLOT_CAP)
+  let sparse_local_slots : ReadOnlyArray[@control.Control] = [
+    @control.Control::FollowParam(40, instrument=5),
+    @control.Control::FollowParam(41, instrument=5),
+    @control.Control::FollowParam(sparse_id_beyond_cap, instrument=5),
+    @control.Control::FollowParam(@control.MAX_PARAM_INDICES - 1, instrument=5),
+  ]
+  let dense_keys : ReadOnlyArray[@control.Control] = [
+    @control.Control::FollowParam(0, instrument=5),
+    @control.Control::FollowParam(1, instrument=5),
+    @control.Control::FollowParam(2, instrument=5),
+    @control.Control::FollowParam(3, instrument=5),
+  ]
+  let sparse_schema = param_schema(sparse_local_slots)
+  let dense_schema = param_schema(dense_keys)
+
+  assert_eq(sparse_schema.follow_count, 4)
+  assert_eq(dense_schema.follow_count, 4)
+  assert_eq(schema_slot_count(sparse_schema), schema_slot_count(dense_schema))
+  assert_true(sparse_schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
+  assert_eq(sparse_schema.sparse_local_slots.length(), 2)
+  assert_eq(dense_schema.sparse_local_slots.length(), 0)
+
+  let base = score_controls.length()
+  for i in 0..<4 {
+    assert_eq(schema_slot_of(sparse_schema, sparse_local_slots[i]), base + i)
+    assert_eq(schema_slot_of(dense_schema, dense_keys[i]), base + i)
+  }
+
+  fn build_image(keys : ReadOnlyArray[@control.Control]) -> FixedArray[Int32] {
+    // 1 signal provider @ 1, 4 dynamic control ops @ 4, 14, 24, 34, route chain @ -44
+    let w = FixedArray::make(64, 0)
+    w[1] = 9
+    let costs : ReadOnlyArray[Int32] = [2, 3, 5, 7]
+    for i in 0..<4 {
+      let op = 4 + i * 10
+      w[op] = 25
+      w[op + 1] = 2
+      w[op + 2] = 1
+      w[op + 5] = 1
+      w[op + 6] = keys[i].encode()
+      w[op + 7] = costs[i]
+      let node = 44 + i * 4
+      w[node] = if i < 3 { node + 4 } else { 0 }
+      w[node + 1] = op
+      w[node + 2] = 0
+    }
+    w
+  }
+
+  let w_sparse = build_image(sparse_local_slots)
+  let w_dense = build_image(dense_keys)
+  let f_sparse = follower()
+  let f_dense = follower()
+  plan_follows(
+    f_sparse,
+    Local(w_sparse),
+    -44,
+    sparse_local_slots,
+    sparse_schema,
+  )
+  plan_follows(f_dense, Local(w_dense), -44, dense_keys, dense_schema)
+
+  assert_eq(f_sparse.work, f_dense.work)
+  assert_eq(route_work(w_sparse, -44, sparse_local_slots), f_sparse.work)
+  assert_eq(route_work(w_dense, -44, dense_keys), f_dense.work)
+  assert_eq(f_sparse.keys_lo, f_dense.keys_lo)
+  assert_eq(f_sparse.keys_hi, f_dense.keys_hi)
+  for i in 0..<4 {
+    assert_true(follows(f_sparse, sparse_local_slots[i]))
+    assert_true(follows(f_dense, dense_keys[i]))
+  }
+  // Unmentioned neighboring and wrong-instrument IDs are not followed.
+  for
+    absent in [
+      @control.Control::FollowParam(39, instrument=5),
+      @control.Control::FollowParam(42, instrument=5),
+      @control.Control::FollowParam(sparse_id_beyond_cap - 1, instrument=5),
+      @control.Control::FollowParam(sparse_id_beyond_cap + 1, instrument=5),
+      @control.Control::FollowParam(40, instrument=6),
+      @control.Control::FollowParam(
+        @control.MAX_PARAM_INDICES - 1,
+        instrument=6,
+      ),
+    ] {
+    assert_false(follows(f_sparse, absent))
+  }
+}
+
+///|
+test "#803 phase 1: held Follower preserves its schema and bindings when control order changes" {
+  let k0 = @control.Control::FollowParam(0, instrument=4)
+  let k1 = @control.Control::FollowParam(1, instrument=4)
+  let k2 = @control.Control::FollowParam(2, instrument=4)
+  let order_abc : ReadOnlyArray[@control.Control] = [k0, k1, k2]
+  let order_cab : ReadOnlyArray[@control.Control] = [k2, k0, k1]
+  let schema_abc = param_schema(order_abc)
+  let schema_cab = param_schema(order_cab)
+  assert_true(schema_slot_of(schema_abc, k0) != schema_slot_of(schema_cab, k0))
+
+  // Minimal image where only k0 and k2 are dynamic.
+  let w = FixedArray::make(48, 0)
+  w[1] = 9
+  w[4] = 25
+  w[5] = 2
+  w[6] = 1
+  w[9] = 1
+  w[10] = k0.encode()
+  w[11] = 3
+  w[14] = 25
+  w[15] = 2
+  w[16] = 1
+  w[19] = 1
+  w[20] = k2.encode()
+  w[21] = 5
+  w[34] = 38
+  w[35] = 4
+  w[38] = 0
+  w[39] = 14
+
+  let held = follower()
+  plan_follows(held, Local(w), -34, order_abc, schema_abc)
+  let next = follower()
+  plan_follows(next, Local(w), -34, order_cab, schema_cab)
+
+  // Both followers resolve by their own captured schema with zero aliasing.
+  assert_true(follows(held, k0))
+  assert_false(follows(held, k1))
+  assert_true(follows(held, k2))
+  assert_true(follows(next, k0))
+  assert_false(follows(next, k1))
+  assert_true(follows(next, k2))
+  assert_eq(held.work, next.work)
+}
