@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/clap_engine"
 
 import {
@@ -33,9 +33,7 @@ pub fn ClapSynthError::to_string(Self) -> String
 pub impl Show for ClapSynthError
 
 // Types and methods
-pub struct ClapSynth {
-  // private fields
-}
+type ClapSynth
 pub fn ClapSynth::ClapSynth(sample_rate? : Double, max_block_size? : Int32, max_voices? : Int32) -> Self raise ClapSynthError
 pub fn ClapSynth::all_notes_off(Self) -> Unit
 pub fn ClapSynth::cutoff_hz(Self) -> Double

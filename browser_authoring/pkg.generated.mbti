@@ -1,7 +1,8 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moondsp/browser_authoring"
 
 import {
+  "dowdiness/moondsp/internal/score_program/internal/core",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score/sound",
@@ -11,6 +12,8 @@ import {
 pub fn add_recording(@sound.Catalog, String, String, (@sound.Catalog, Double, Int32) -> Unit, (String) -> Unit) -> Unit
 
 pub fn check_draft_within(@mini.Draft, @pattern.QueryWindow) -> String
+
+pub fn connect_publisher(@core.ArenaWords) -> (Int32, Int32, Bool, String, @sound.Catalog) -> String
 
 pub fn control_nesting() -> String
 
@@ -56,9 +59,16 @@ pub fn sample_root_matches(String, Double) -> Bool
 
 pub fn vocabulary(@sound.Catalog) -> String
 
+pub fn warmup_note(Int32, Int32, ReadOnlyArray[WarmupPool]) -> (Array[Int32], Int32)
+
 // Errors
 
 // Types and methods
+pub struct WarmupPool {
+  mask : UInt32
+  max_voices : Int32
+}
+pub fn WarmupPool::WarmupPool(mask~ : UInt32, max_voices~ : Int32) -> Self
 
 // Type aliases
 
