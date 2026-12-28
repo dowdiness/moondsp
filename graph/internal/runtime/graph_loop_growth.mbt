@@ -139,8 +139,8 @@ fn LoopGrowth::level_of(
     Output(input~) => levels[input]
     Mix(left~, right~) => levels[left] + levels[right]
     Mul(left~, right~) => product(left, right)
-    // A time that follows the loop can do anything to it.
-    Ago(input~, time~, ..) if levels[time] == 0.0 => levels[input]
+    // Whatever its time is, nothing comes out louder than it went in.
+    Ago(input~, ..) => levels[input]
     _ if (self.is_set)(index) => @double.infinity
     Gain(input~, envelope=None, amount~) => times(levels[input], amount.abs())
     Gain(input~, envelope=Some(envelope), amount~) =>
@@ -148,8 +148,16 @@ fn LoopGrowth::level_of(
     Clip(input~, ..) => levels[input]
     // What moves can shift a pitch, or let out what the filter has kept. A single
     // sample can then be far louder than those that went in.
-    Filter(input~, cutoff~, q~, ..) if stands && levels[cutoff] == 0.0 =>
-      times(levels[input], resonance_peak(q))
+    Filter(input~, cutoff~, mode~, q~) if stands && levels[cutoff] == 0.0 =>
+      times(
+        levels[input],
+        // A band-pass gives its loudest pitch as it is.
+        if mode is BandPass {
+          1.0
+        } else {
+          resonance_peak(q)
+        },
+      )
     _ => @double.infinity
   }
 }

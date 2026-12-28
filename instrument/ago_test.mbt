@@ -158,7 +158,7 @@ test "a loop is only turned down if it could get louder and louder" {
       "0.6 * self.ago(0.1)", "0.9 * self.ago(0.05).lpf(1500)", "self.ago(0.1).hpf(100).gain(-0.9)",
       "0.5 * self.ago(0.1) + 0.4 * self.ago(0.03)", "self.ago(0.1) * (0.5 + 0.4 * sine(2))",
       "self.ago(0.1 + 0.01 * sine(2)) * 0.8", "0.3 * self.ago(0.1).lpf(900, 2)",
-      "0.4 * self.ago(0.05).echo(0.1, 0.5)", "self.ago(0.1) * decay(5) * 0.9",
+      "0.4 * self.ago(0.05).echo(0.1, 0.5)", "self.ago(0.1) * decay(5) * 0.9", "0.9 * self.ago(0.05).bpf(900, 5)",
     ] {
     if is_turned_down(weaker) {
       fail(weaker)
@@ -169,8 +169,8 @@ test "a loop is only turned down if it could get louder and louder" {
       "1.1 * self.ago(0.1)", "self.ago(0.1)", "0.6 * self.ago(0.1) + 0.5 * self.ago(0.1)",
       "self.ago(0.1) * (0.8 + 0.4 * sine(2))", "0.7 * self.ago(0.1).lpf(440, 2)",
       "0.6 * self.ago(0.05).echo(0.1, 0.5)", "more * self.ago(0.1)", "self.ago(0.1) * self.ago(0.05)",
-      "0.9 * self.ago(0.1).echo(0.1, 1.1)", "0.5 * self.ago(0.1 + 0.01 * self.ago(0.2))",
-      "0.9 * self.ago(0.05).lpf(900 + 500 * sine(3))", "0.9 * self.ago(0.05 + 0.01 * sine(2)).lpf(900)",
+      "0.9 * self.ago(0.1).echo(0.1, 1.1)", "0.9 * self.ago(0.05).lpf(900 + 500 * sine(3))",
+      "0.9 * self.ago(0.05 + 0.01 * sine(2)).lpf(900)",
     ] {
     if !is_turned_down(louder) {
       fail(louder)

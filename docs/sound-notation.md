@@ -178,8 +178,8 @@ sound drop(pitch) {
 - A loop that can get louder and louder, as with `1.2 * self.ago(0.3)`, is turned down
   to stay at one level, and fades out after the note, by 10 dB a second. One that surely gets
   weaker at each turn is never turned down. Its end takes at most 100 seconds. Nobody can
-  be sure of a loop with a filter in which a cutoff or a time moves, or with an input that a
-  score sets.
+  be sure of a loop whose level a score sets, or of one with a filter in which a cutoff, a
+  `q` or a time moves or is set by a score.
 - The note rings until its past is silent. If its own sound does not end by itself, as
   `sine(pitch)` without a shape, it stops with the note, and its echoes with it.
 

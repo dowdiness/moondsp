@@ -163,7 +163,7 @@ so for all inputs of an effect, and in a note for those that reach a time of `ag
 **A loop that can grow is turned down.** When a graph is compiled, it is calculated from its nodes by how much a loop can be louder after a turn: a number
 counts as itself, a wave as 1, a sum as the sum, a filter as its peak. Where a cutoff or a time in the loop moves, a filter counts as without limit: it keeps
 more than it gives, and lets that out when its cutoff falls. A loop of 0.9 with a wave in it and a cutoff that jumped grew without end. Without limit counts also what nobody knows,
-such as an input that a score sets or a time that depends on the loop. A loop below 1 gets weaker by itself. It is never turned down, however
+such as an input that a score sets. A loop below 1 gets weaker by itself. It is never turned down, however
 loud it is, so that an echo of 0.6 is one of 0.6 also for a chord.
 
 The others are kept at 2.0, which is full scale at the usual master gain. The line knows the loudest sample
