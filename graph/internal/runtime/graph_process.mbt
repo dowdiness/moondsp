@@ -722,14 +722,29 @@ fn CompiledGraph::render_output(
 
 ///|
 /// A read can end partway through a release. Only rendered samples
-/// count toward retirement. The unused part of a lane is zero padding.
+/// count toward retirement. The unused part of a lane is zero padding. What
+/// goes in counts as well as what comes out: it may be heard later.
 fn CompiledGraph::silent_tail(self : CompiledGraph, n : Int32) -> Int32 {
+  let mut quiet = silent_end(self.left, self.right, n)
+  if self.ext_left.length() > 0 {
+    quiet = quiet.min(silent_end(self.ext_left, self.ext_right, n))
+  }
+  if quiet < n {
+    quiet
+  } else {
+    n + self.quiet_frames.min(self.patience - n)
+  }
+}
+
+///|
+/// How many of the last samples before `n` are silent.
+fn silent_end(left : AudioBuffer, right : AudioBuffer, n : Int32) -> Int32 {
   for i = n - 1; i >= 0; i = i - 1 {
-    if self.left.get(i).abs() > 0.0001 || self.right.get(i).abs() > 0.0001 {
+    if left.get(i).abs() > 0.0001 || right.get(i).abs() > 0.0001 {
       return n - 1 - i
     }
   }
-  n + self.quiet_frames.min(self.patience - n)
+  n
 }
 
 ///|

@@ -166,6 +166,32 @@ test "a voice is not finished between two echoes, and is after the last" {
 }
 
 ///|
+test "an effect is not finished when a sound just went into it after a long silence" {
+  let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
+    p.input().ago(0.3, longest_s=0.3)
+  })
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=50)
+  let dsp = @graph.PatchRuntime(patch, ctx)
+  let input = AudioBuffer::filled(50)
+  let feed = () => ignore(dsp.feed_buffers(input, input, 50))
+  // The past is 0.3 seconds long, 6 blocks.
+  for _ in 0..<20 {
+    feed()
+  }
+  assert_true(dsp.has_finished())
+  input.set(40, 1.0)
+  feed()
+  assert_false(dsp.has_finished())
+  input.set(40, 0.0)
+  for _ in 0..<5 {
+    feed()
+    assert_false(dsp.has_finished())
+  }
+  feed()
+  assert_eq(dsp.output().left()[40], 1.0)
+}
+
+///|
 test "a voice is finished though a wave goes on in the past" {
   let patch = @graph.Patch::build(p => {
     let env = p.decay(gate=p.gate(Ctl::Gate("gate")), time=1.0)
