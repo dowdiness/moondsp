@@ -54,7 +54,7 @@ TYPES = (
         ),
     ),
     # The past of a sound, and what keeps its loops from growing.
-    ("3dsp", "3Ago", ("3Ago3Ago", "3Ago18is__valid__longest")),
+    ("3dsp", "3Ago", ("3Ago3Ago", "3Ago11Ago_2einner", "3Ago18is__valid__longest")),
     ("3dsp", "12LoopLoudness", ("12LoopLoudness12LoopLoudness",)),
     # The envelope since #458 stage C1; its setters run during render when a
     # graph sets a parameter.
