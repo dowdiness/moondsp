@@ -171,8 +171,9 @@ sample for reading between samples.
 
 **Whether a line is silent.** It counts for how many samples nothing above −100 dB has been
 written. When that is its whole length, nothing audible can come out, whatever the time is.
-A graph is silent when its output is and all its lines are. Today one quiet block
-is enough, which would end a voice between two echoes.
+A graph is silent when its output is, for a block today. That would end a voice between two echoes. So its
+lines have to be silent as well, or its output for as long as all its lines together: in
+`saw(pitch).ago(0.01) * decay(0.4)` the wave goes on in the line for ever.
 
 **Reset** takes constant time: a line knows how much has been written since, and what is
 older reads as 0.

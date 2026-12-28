@@ -21,6 +21,10 @@ struct CompiledGraph {
   /// source, which run sample by sample; empty without cycles.
   cycle_from : Int32
   cycle_until : Int32
+  /// The loops that go through an `Ago`, which are not among `taps`.
+  loops : FixedArray[AgoLoop]
+  /// Whether the nodes of the cycles run in pieces longer than one sample.
+  runs : Bool
   /// Each tap's stateful channel history, matching `Filter` and `Delay`.
   tap_history : FixedArray[ChannelHistory]
   /// Each tap lane's last sample of the previous block.
@@ -44,7 +48,10 @@ struct CompiledGraph {
   ///   `Independent` on the first Stereo input so stereo tails survive later
   ///   Mono inputs until `reset_runtime_state()` restores `Shared` / `Mono`.
   active : FixedArray[Channels]
-  /// Consecutive silent output frames, capped at one configured block.
+  /// How long the output is silent at most while a sound is on its way through
+  /// `Ago`s: a block, and all their longest times one after another.
+  patience : Int32
+  /// Consecutive silent output frames, capped at `patience`.
   mut quiet_frames : Int32
   mut last_sanitized_count : Int32
 }
@@ -133,7 +140,7 @@ pub fn CompiledGraph::last_sanitized_count(self : CompiledGraph) -> Int32 {
 /// True when the compiled graph has a cycle, whose nodes render sample by
 /// sample.
 pub fn CompiledGraph::has_feedback_edges(self : CompiledGraph) -> Bool {
-  !self.taps.is_empty()
+  !self.taps.is_empty() || !self.loops.is_empty()
 }
 
 ///|
@@ -194,8 +201,17 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
       compile_sample_rate,
       ext_left,
       ext_right,
+      block_size,
+      self.time_roles[index],
     )
   })
+  let loops = FixedArray::from_array(
+    [
+      for node in nodes if node is Ago(input~, time~, loops=true, ago~, ..) => {
+        AgoLoop::{ ago, time, input, }
+      }
+    ],
+  )
   let (cycle_from, cycle_until) = self.cycle_span()
   let output = lane_of[node_count - 1]
   let left = lanes[output]
@@ -214,6 +230,8 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     taps: self.taps,
     cycle_from,
     cycle_until,
+    loops,
+    runs: self.taps.is_empty() && self.time_roles.any(role => role is Loops),
     tap_history: FixedArray::make(self.taps.length(), ChannelHistory::Shared),
     held: FixedArray::make(lane_count - tap_lanes, 0.0),
     left,
@@ -222,9 +240,21 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     ext_left,
     ext_right,
     active: FixedArray::make(lane_count, Channels::Mono),
+    patience: self.patience(),
     quiet_frames: 0,
     last_sanitized_count: 0,
   }
+}
+
+///|
+fn GraphProgram::patience(self : GraphProgram) -> Int32 {
+  let mut samples = self.block_size.to_double()
+  for node in self.nodes {
+    if node is Ago(longest~, ..) {
+      samples += (longest * self.sample_rate.hz()).ceil()
+    }
+  }
+  samples.min(2147483647.0).to_int()
 }
 
 ///|
@@ -253,13 +283,27 @@ fn GraphProgram::input_lanes(
 
 ///|
 /// The nodes from the first that reads a tap lane up to the last tap
-/// source, `(0, 0)` without cycles. A tap's readers run before its source.
+/// source, `(0, 0)` without cycles. A tap's readers run before its source, and an
+/// `Ago` that closes a loop before its input.
 fn GraphProgram::cycle_span(self : GraphProgram) -> (Int32, Int32) {
-  guard !self.taps.is_empty() else { return (0, 0) }
-  let from = self.feedback_edges.fold(init=self.nodes.length(), (from, edge) => {
-    from.min(edge.1)
-  })
-  (from, self.taps[self.taps.length() - 1] + 1)
+  let mut from = self.nodes.length()
+  let mut until = 0
+  for edge in self.feedback_edges {
+    from = from.min(edge.1)
+    until = until.max(edge.0 + 1)
+  }
+  for index, node in self.nodes {
+    if self.time_roles[index] is (Loops | LoopsByItsTime) &&
+      node is Ago(input~, ..) {
+      from = from.min(index)
+      until = until.max(input + 1)
+    }
+  }
+  if until == 0 {
+    (0, 0)
+  } else {
+    (from, until)
+  }
 }
 
 ///|
@@ -278,10 +322,11 @@ priv struct VisitedNode {
 ///|
 /// Append the nodes that `root` reads to `order`, each after its inputs, then
 /// `root`. The path is kept in an array: a graph can be deeper than the stack
-/// of a browser.
+/// of a browser. An `Ago` that closes a loop does not wait for its input.
 fn visit_graph_node_with_feedback(
   root : Int32,
   nodes : Array[DspNode[Int32]],
+  loops : AgoLoops,
   marks : FixedArray[Int32],
   order : Array[Int32],
   feedback_edges : Array[(Int32, Int32, InputSlot)],
@@ -291,7 +336,11 @@ fn visit_graph_node_with_feedback(
   let enter = index => {
     marks[index] = 1
     let inputs = []
-    nodes[index].each_input((slot, input) => inputs.push((slot, input)))
+    nodes[index].each_input((slot, input) => {
+      if !(slot is Input0 && loops.closes(index)) {
+        inputs.push((slot, input))
+      }
+    })
     path.push({ index, inputs, next: 0, })
   }
   enter(root)

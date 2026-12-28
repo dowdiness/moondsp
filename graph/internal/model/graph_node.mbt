@@ -50,6 +50,8 @@ pub(all) enum DspNode[I] {
     delay_time~ : Double,
     feedback~ : Double,
   )
+  /// What `input` was as many seconds ago as `time` gives, up to `longest`.
+  Ago(input~ : I, time~ : I, longest~ : Double)
   Gain(input~ : I, envelope~ : I?, amount~ : Double)
   Mul(left~ : I, right~ : I)
   Mix(left~ : I, right~ : I)
@@ -147,6 +149,13 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       same_value(delay_time, other_delay_time) &&
       same_value(feedback, other_feedback)
     (
+      Ago(input~, time~, longest~),
+      Ago(input=other_input, time=other_time, longest=other_longest),
+    ) =>
+      input == other_input &&
+      time == other_time &&
+      same_value(longest, other_longest)
+    (
       Gain(input~, envelope~, amount~),
       Gain(input=other_input, envelope=other_envelope, amount=other_amount),
     ) =>
@@ -199,6 +208,7 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     Shape(_) => Shape
     Filter(_) => Filter
     Delay(_) => Delay
+    Ago(_) => Ago
     Gain(_) => Gain
     Mul(_) => Mul
     Mix(_) => Mix
@@ -243,6 +253,10 @@ pub fn[I] DspNode::each_input(
       f(Input0, input)
       f(Input1, cutoff)
     }
+    Ago(input~, time~, ..) => {
+      f(Input0, input)
+      f(Input1, time)
+    }
     Mul(left~, right~) | Mix(left~, right~) => {
       f(Input0, left)
       f(Input1, right)
@@ -281,6 +295,10 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     }
     Delay(input~, max_delay~, delay_time~, feedback~) =>
       Delay(input=f(input), max_delay~, delay_time~, feedback~)
+    Ago(input~, time~, longest~) => {
+      let input = f(input)
+      Ago(input~, time=f(time), longest~)
+    }
     Gain(input~, envelope~, amount~) => {
       let input = f(input)
       Gain(input~, envelope=envelope.map(f), amount~)
@@ -396,6 +414,13 @@ pub fn[I] DspNode::delay(
   feedback~ : Double = 0.0,
 ) -> DspNode[I] {
   Delay(input~, max_delay~, delay_time=delay, feedback~)
+}
+
+///|
+/// Create a node that gives what node `input` was as many seconds ago as node
+/// `time` says, at most `longest`.
+pub fn[I] DspNode::ago(input~ : I, time~ : I, longest~ : Double) -> DspNode[I] {
+  Ago(input~, time~, longest~)
 }
 
 ///|
@@ -617,7 +642,41 @@ pub fn[I] invalid_param(node : DspNode[I]) -> (NodeParam, Double)? {
       return Some((param, value))
     }
   }
-  None
+  match node {
+    Ago(longest~, ..) if !longest_domain(longest).contains_at_some_rate(longest) =>
+      Some((DelayTime, longest))
+    _ => None
+  }
+}
+
+///|
+/// What the longest time of an `Ago` can be: that of a delay.
+fn longest_domain(longest : Double) -> ParamDomain {
+  ParamDomain::DelayTime(longest)
+}
+
+///|
+/// The first value of `node` that is outside its domain at `sample_rate`, of those
+/// that are in it at some rate.
+pub fn[I] invalid_param_at(
+  node : DspNode[I],
+  sample_rate : @dsp.SampleRate,
+) -> (NodeParam, Double)? {
+  for param in all_graph_params {
+    guard param_domain(node, param) is Some(domain) &&
+      param_value(node, param) is Some(value) else {
+      continue
+    }
+    guard domain.admits_at(value, sample_rate) else {
+      return Some((param, value))
+    }
+  }
+  match node {
+    Ago(longest~, ..) if !longest_domain(longest).admits_at(
+        longest, sample_rate,
+      ) => Some((DelayTime, longest))
+    _ => None
+  }
 }
 
 ///|
@@ -704,7 +763,7 @@ pub fn mark_reachable(
 /// Statically classify the evaluation rate of each node in `nodes`.
 /// Nodes participating in a feedback cycle (reading an input at index >= self)
 /// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`, `Decay`,
-/// `Shape`, `SamplePlayer`, `Filter`, `Delay`) are `AudioRate`; `Param` is `ControlRate`;
+/// `Shape`, `SamplePlayer`, `Filter`, `Delay`, `Ago`) are `AudioRate`; `Param` is `ControlRate`;
 /// `Constant` is `Constant`; stateless combinators inherit the join of their
 /// inputs' rates.
 pub fn classify_rates(
@@ -731,7 +790,8 @@ pub fn classify_rates(
       | Shape(_)
       | SamplePlayer(_)
       | Filter(_)
-      | Delay(_) => SignalRate::AudioRate
+      | Delay(_)
+      | Ago(_) => SignalRate::AudioRate
       Gain(input~, envelope=None, ..)
       | Clip(input~, ..)
       | Pan(input~, ..)

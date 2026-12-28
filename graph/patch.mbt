@@ -211,6 +211,7 @@ priv enum BuilderNodeSpec {
   Shape(Double, Double, Double, Double, Double, Bool)
   Filter(Int32, FilterMode, Int32, Double)
   Delay(Int32, Double, Double?, Double?)
+  Ago(Int32, Int32, Double)
   Clip(Int32, Double)
   Pan(Int32, Double)
   StereoMixdown(Int32)
@@ -496,6 +497,8 @@ fn materialize_indexed_node(
       )
     Delay(input, max_delay, delay, feedback) =>
       @model.DspNode::delay(input=dense[input], max_delay~, delay?, feedback?)
+    Ago(input, time, longest) =>
+      @model.DspNode::ago(input=dense[input], time=dense[time], longest~)
     Clip(input, threshold) => @model.DspNode::clip(dense[input], threshold)
     Pan(input, position) => @model.DspNode::pan(dense[input], position)
     StereoMixdown(input) => @model.DspNode::stereo_mixdown(dense[input])
@@ -1108,6 +1111,25 @@ pub fn[K] Signal::delay(
   self.builder.attach_bind(out.id, Feedback, feedback_b)
   self.builder.attach_bind(out.id, DelayTime, delay_b)
   out
+}
+
+///|
+/// What the signal was `seconds` ago, from 0 to `longest_s`. The time can move at every
+/// sample, which bends the pitch, or jump, which fades to the new place in 10 ms.
+///
+/// In a `PatchBuilder::feedback` this makes an echo or a string. There the time is
+/// exact too, and at least one sample. A loop that would grow stays at one level, and
+/// one that would not end is brought to an end after the note.
+pub fn[K] Signal::ago(
+  self : Signal[K],
+  seconds : &FreqInput,
+  longest_s~ : Double,
+) -> Signal[K] {
+  guard self.id is Some(id) else { return self }
+  guard self.builder.hertz(seconds, argument="seconds") is Some(time) else {
+    return { ..self, id: None, }
+  }
+  self.builder.add_node(Ago(id, time, longest_s))
 }
 
 ///|

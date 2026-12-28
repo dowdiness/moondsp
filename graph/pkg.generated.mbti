@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "dowdiness/moondsp/graph"
 
 import {
@@ -45,7 +45,9 @@ pub impl Show for PatchSwapError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-type BindingMap[K]
+pub struct BindingMap[K] {
+  // private fields
+}
 pub fn[K : Eq] BindingMap::bindings(Self[K], K) -> ReadOnlyArray[BoundTarget]?
 pub fn[K : Eq] BindingMap::default_value(Self[K], K) -> Double?
 pub fn[K] BindingMap::in_order(Self[K]) -> ReadOnlyArray[(K, BoundTarget)]
@@ -55,7 +57,9 @@ pub fn[K : @debug.Debug] BindingMap::output(Self[K], &Logger) -> Unit
 pub fn[K : @debug.Debug] BindingMap::to_string(Self[K]) -> String
 pub impl[K : @debug.Debug] Show for BindingMap[K]
 
-type BoundParam
+pub struct BoundParam {
+  // private fields
+}
 pub impl FreqInput for BoundParam
 pub impl SettingInput for BoundParam
 
@@ -65,7 +69,9 @@ pub(all) enum BoundTarget {
   Gate(GateTarget)
 }
 
-type ControlBatch[K]
+pub struct ControlBatch[K] {
+  // private fields
+}
 pub fn[K] ControlBatch::ControlBatch(capacity~ : Int32) -> Self[K] raise ControlBatchError
 pub fn[K] ControlBatch::capacity(Self[K]) -> Int32
 pub fn[K] ControlBatch::clear(Self[K]) -> Unit
@@ -98,26 +104,40 @@ pub(all) enum ControlUnit {
 }
 pub fn ControlUnit::convert(Self, Double) -> Double
 
-type FreqSpec
+pub struct FreqSpec {
+  // private fields
+}
 
 #derive(Eq, @debug.Debug)
-type GateHandle[K]
+pub struct GateHandle[K] {
+  // private fields
+}
 
-type GateSignal[K]
+pub struct GateSignal[K] {
+  // private fields
+}
 
 #derive(Eq, @debug.Debug)
-type GateTarget
+pub struct GateTarget {
+  // private fields
+}
 pub fn GateTarget::node(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
-type ParamHandle[K]
+pub struct ParamHandle[K] {
+  // private fields
+}
 
 #derive(Eq, @debug.Debug)
-type ParamTarget
+pub struct ParamTarget {
+  // private fields
+}
 pub fn ParamTarget::node(Self) -> Int32
 pub fn ParamTarget::param(Self) -> @vocab.NodeParam
 
-type Patch[K]
+pub struct Patch[K] {
+  // private fields
+}
 pub fn[K] Patch::bindings(Self[K]) -> BindingMap[K]
 pub fn[K : Eq] Patch::build((PatchBuilder[K]) -> Signal[K]) -> Self[K] raise PatchError
 pub fn[K : Eq] Patch::build_stereo((PatchBuilder[K]) -> StereoSignal[K]) -> Self[K] raise PatchError
@@ -130,7 +150,9 @@ pub fn[K] Patch::length(Self[K]) -> Int32
 pub fn[K, L : Eq] Patch::rename_keys(Self[K], (K) -> L) -> Self[L]
 pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool
 
-type PatchBuilder[K]
+pub struct PatchBuilder[K] {
+  // private fields
+}
 pub fn[K] PatchBuilder::adsr(Self[K], gate? : GateSignal[K], attack? : &SettingInput, decay? : &SettingInput, sustain? : &SettingInput, release? : &SettingInput) -> Signal[K]
 pub fn[K] PatchBuilder::bind(Self[K], K, default? : Double, unit? : ControlUnit, scale? : Double) -> BoundParam
 pub fn[K] PatchBuilder::constant(Self[K], Double) -> Signal[K]
@@ -161,7 +183,9 @@ pub fn[K : @debug.Debug] PatchRejection::output(Self[K], &Logger) -> Unit
 pub fn[K : @debug.Debug] PatchRejection::to_string(Self[K]) -> String
 pub impl[K : @debug.Debug] Show for PatchRejection[K]
 
-type PatchRuntime[K]
+pub struct PatchRuntime[K] {
+  // private fields
+}
 pub fn[K] PatchRuntime::PatchRuntime(Patch[K], @dsp.DspContext, channels? : @vocab.Channels) -> Self[K] raise @vocab.PatchCompileError
 pub fn[K] PatchRuntime::apply(Self[K], ControlBatch[K]) -> ControlStatus
 pub fn[K] PatchRuntime::channels(Self[K]) -> @vocab.Channels
@@ -191,9 +215,14 @@ pub fn[K] PatchRuntime::set_gate_handle(Self[K], GateHandle[K], Bool) -> Control
 pub fn[K] PatchRuntime::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
 pub fn[K : Eq] PatchRuntime::swap(Self[K], Patch[K], crossfade_samples? : Int32) -> Unit raise PatchSwapError
 
-type SettingSpec
+pub struct SettingSpec {
+  // private fields
+}
 
-type Signal[K]
+pub struct Signal[K] {
+  // private fields
+}
+pub fn[K] Signal::ago(Self[K], &FreqInput, longest_s~ : Double) -> Self[K]
 pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
 pub fn[K] Signal::clip(Self[K], &SettingInput) -> Self[K]
 pub fn[K] Signal::delay(Self[K], max_delay_s~ : Double, delay_s? : &SettingInput, feedback? : &SettingInput) -> Self[K]
@@ -212,7 +241,9 @@ pub impl[K] Mul for Signal[K]
 pub impl[K] Neg for Signal[K]
 pub impl[K] Sub for Signal[K]
 
-type StereoSignal[K]
+pub struct StereoSignal[K] {
+  // private fields
+}
 pub fn[K] StereoSignal::bandpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::clip(Self[K], &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::delay(Self[K], max_delay_s~ : Double, delay_s? : &SettingInput, feedback? : &SettingInput) -> Self[K]

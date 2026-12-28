@@ -18,6 +18,8 @@ pub fn fold_constant(DspNode[Int32], (Int32) -> Float?) -> Float?
 
 pub fn[I] invalid_param(DspNode[I]) -> (@vocab.NodeParam, Double)?
 
+pub fn[I] invalid_param_at(DspNode[I], @dsp.SampleRate) -> (@vocab.NodeParam, Double)?
+
 pub fn[A, B] map_node_inputs(DspNode[A], (A) -> B) -> DspNode[B]
 
 pub fn mark_reachable(Array[DspNode[Int32]], FixedArray[Bool], Int32) -> Unit
@@ -42,6 +44,7 @@ pub(all) enum DspNode[I] {
   Shape(attack~ : Double, hold~ : Double, decay~ : Double, sustain~ : Double, release~ : Double, ends_with_note~ : Bool)
   Filter(input~ : I, mode~ : @dsp.FilterMode, cutoff~ : I, q~ : Double)
   Delay(input~ : I, max_delay~ : Double, delay_time~ : Double, feedback~ : Double)
+  Ago(input~ : I, time~ : I, longest~ : Double)
   Gain(input~ : I, envelope~ : I?, amount~ : Double)
   Mul(left~ : I, right~ : I)
   Mix(left~ : I, right~ : I)
@@ -52,6 +55,7 @@ pub(all) enum DspNode[I] {
   SamplePlayer(number~ : Double, pitch~ : Double, speed~ : Double, begin~ : Double, end~ : Double, loop_samples~ : Double)
 }
 pub fn[I] DspNode::adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self[I]
+pub fn[I] DspNode::ago(input~ : I, time~ : I, longest~ : Double) -> Self[I]
 pub fn[I] DspNode::clip(I, Double) -> Self[I]
 pub fn[I] DspNode::constant(Double) -> Self[I]
 pub fn[I] DspNode::decay(time~ : Double) -> Self[I]

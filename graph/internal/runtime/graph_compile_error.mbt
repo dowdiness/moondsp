@@ -61,9 +61,27 @@ fn build_graph_program(
   let marks = FixedArray::make(nodes.length(), 0)
   let order : Array[Int32] = []
   let raw_feedback_edges : Array[(Int32, Int32, InputSlot)] = []
-  visit_graph_node_with_feedback(
-    output_index, nodes, marks, order, raw_feedback_edges,
-  )
+  let loops = AgoLoops(nodes)
+  let visit = root => {
+    visit_graph_node_with_feedback(
+      root, nodes, loops, marks, order, raw_feedback_edges,
+    )
+  }
+  let reachable = FixedArray::make(nodes.length(), false)
+  @model.mark_reachable(nodes, reachable, output_index)
+  let closing = loops.closing.filter(index => reachable[index])
+  // The times come first, so that they are known when a loop begins.
+  for index in closing {
+    if nodes[index] is Ago(time~, ..) {
+      visit(time)
+    }
+  }
+  for index in closing {
+    if nodes[index] is Ago(input~, ..) {
+      visit(input)
+    }
+  }
+  visit(output_index)
   for index in 0..<nodes.length() {
     if marks[index] == 0 {
       raise PatchCompileError::UnreachableNode(node=node_id(index))
@@ -94,6 +112,9 @@ fn build_graph_program(
     compiled_of: topo_map,
     feedback_edges,
     taps,
+    time_roles: FixedArray::makei(nodes.length(), index => {
+      loops.roles[order[index]]
+    }),
     lane_of: lane_offsets(channels, taps),
   }
 }
@@ -145,22 +166,15 @@ fn invalid_params(
   sample_rate : @dsp.SampleRate,
   node_id : (Int32) -> Int32,
 ) -> PatchCompileError? {
-  for param in @model.all_graph_params {
-    guard @model.param_domain(node, param) is Some(domain) &&
-      @model.param_value(node, param) is Some(value) else {
-      continue
-    }
-    guard !domain.admits_at(value, sample_rate) else { continue }
-    return Some(
-      PatchCompileError::InvalidParamValue(
-        node=node_id(index),
-        kind=node.kind(),
-        param~,
-        value~,
-      ),
+  @model.invalid_param_at(node, sample_rate).map(invalid => {
+    let (param, value) = invalid
+    PatchCompileError::InvalidParamValue(
+      node=node_id(index),
+      kind=node.kind(),
+      param~,
+      value~,
     )
-  }
-  None
+  })
 }
 
 ///|

@@ -354,8 +354,8 @@ fn rings_for(
   level : Float,
   seconds : Float,
   release~ : Bool,
-  note_at? : Int32 = 0,
-  release_at? : Int32 = 600,
+  note_at~ : Int32 = 0,
+  release_at~ : Int32 = 600,
 ) -> Double raise {
   let hz = 1000
   let echo = SelfEcho(hz=hz.to_double(), longest_s=seconds.to_double(), level~)
@@ -385,9 +385,10 @@ fn rings_for(
 ///|
 test "a released loop ends, and one that ends by itself is left alone" {
   // These would go on for ever, or for minutes.
-  for each in ([(1.2, 0.3), (1.2, 0.005), (1.0, 0.3), (0.98, 0.5)] : Array[
-    (Float, Float),
-  ]) {
+  for
+    each in (
+      [(1.2, 0.3), (1.2, 0.005), (1.0, 0.3), (0.98, 0.5)] :
+      Array[(Float, Float)]) {
     let (level, seconds) = each
     assert_true(rings_for(level, seconds, release=false) > 40.0)
     assert_true(rings_for(level, seconds, release=true) < 10.0)
