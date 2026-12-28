@@ -72,3 +72,20 @@ imported the scheduler, and an offline renderer got the browser's wire format.
 - **Reading the value the voice just applied instead of reading the signal
   again.** Needs per-follower state or a callback inside the voice pool's hot
   loop, for every user, to save work only while observing.
+
+## Amendment (2026-12-28): Unboxed `(epoch, serial)` in `observe_signals`
+
+`observe_onsets` subsequently moved from `EventWithOrigin[ScoreEvent]` to a
+reusable `Onset` struct exposing unboxed `epoch() -> Int64` and `atom() -> Int64`.
+`observe_signals` still required a 2-field `SourceAtomId` struct, which on WasmGC
+forces either a `struct.new` per observed signal in `refresh_bindings` (violating
+the zero-allocation render-path audit) or pre-allocated GC-traced `NoteRow.signals`
+/ `NoteRow.param_signals` arrays populated on every onset even when observation is
+disabled.
+
+To eliminate both wasted onset allocations and per-row signal arrays while keeping
+`refresh_bindings` strictly zero-allocation, `observe_signals` now reports unboxed
+`(sample : Int64, epoch : Int64, serial : Int64, material : Double, value : Double)`
+resolved on demand via `@read.signal_serial`, matching `Onset`'s unboxed identity
+representation and removing the production `identity` dependency from `scheduler`,
+`player`, and `browser`.

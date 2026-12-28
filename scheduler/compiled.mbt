@@ -544,10 +544,8 @@ priv struct NoteRow {
   binding : @read.Follower
   source : @moondsp.FollowSource[@control.Control]
   values : FixedArray[@control.ControlValue]
-  signals : FixedArray[@identity.SourceAtomId?]
   param_keys : FixedArray[@control.Control]
   param_values : FixedArray[@control.ControlValue]
-  param_signals : FixedArray[@identity.SourceAtomId?]
   mut param_count : Int32
   mut pool : Int32
   mut handle : @moondsp.VoiceHandle
@@ -581,13 +579,11 @@ fn NoteRow::NoteRow(
       }
     }),
     values: FixedArray::make(controls.length(), @control.ControlValue::absent()),
-    signals: FixedArray::make(controls.length(), None),
     param_keys: FixedArray::make(
       max_params,
       @control.Control::OnsetParam(0, instrument=0),
     ),
     param_values: FixedArray::make(max_params, @control.ControlValue::absent()),
-    param_signals: FixedArray::make(max_params, None),
     param_count: 0,
     pool: 0,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
@@ -632,48 +628,16 @@ fn NoteRow::value(
 }
 
 ///|
-fn NoteRow::signal_atom(
-  self : NoteRow,
-  k : @control.Control,
-) -> @identity.SourceAtomId? {
-  if k.is_instrument_param() {
-    let slot = self.param_slot(k)
-    if slot >= 0 {
-      self.param_signals[slot]
-    } else {
-      None
-    }
-  } else {
-    self.signals[control_index(k)]
-  }
-}
-
-///|
-fn NoteRow::set_signal_atom(
-  self : NoteRow,
-  k : @control.Control,
-  atom : @identity.SourceAtomId?,
-) -> Unit {
-  if k.is_instrument_param() {
-    let slot = self.param_slot(k)
-    if slot >= 0 {
-      self.param_signals[slot] = atom
-    }
-  } else {
-    self.signals[control_index(k)] = atom
-  }
-}
-
-///|
 fn NoteRow::source(self : NoteRow) -> @moondsp.FollowSource[@control.Control] {
   self.source
 }
 
 ///|
 /// The realtime path observes already compiled bindings.
+/// Passes `(sample, epoch, serial, material, value)` unboxed for zero-allocation observation.
 pub fn PatternScheduler::observe_signals(
   self : PatternScheduler,
-  observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?,
+  observer : ((Int64, Int64, Int64, Double, Double) -> Unit)?,
 ) -> Unit {
   self.signal_observer = observer
   if observer is None {

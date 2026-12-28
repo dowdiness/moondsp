@@ -7,7 +7,7 @@ pub struct PatternScheduler {
   priv block_frames : @transport.BlockFrames
   priv ctx : @moondsp.DspContext
   priv mix : Mixer
-  priv mut signal_observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?
+  priv mut signal_observer : ((Int64, Int64, Int64, Double, Double) -> Unit)?
   priv mut rejected_notes : Int32
   priv compiled : CompiledPlayback
 }

@@ -46,7 +46,6 @@ fn CompiledPlayback::collect(
   for p_idx in 0..<params.length() {
     row.param_keys[p_idx] = params[p_idx]
     row.param_values[p_idx] = absent
-    row.param_signals[p_idx] = None
   }
   let param_slots = self.pool_param_slots[row.pool]
   @read.begin_controls(self.cursor, q, i, instrument_slot~)
@@ -89,21 +88,6 @@ fn CompiledPlayback::collect(
     self.keys[row.pool]
   }
   @read.bind_follower(row.binding, q, i, keys)
-  for k_idx in 0..<keys.length() {
-    let key = keys[k_idx]
-    if !@read.follows(row.binding, key) {
-      continue
-    }
-    let serial = @read.signal_serial(row.binding, key)
-    let atom = if serial == 0L {
-      None
-    } else {
-      Some(
-        try! @identity.SourceAtomId(@identity.SourceEpoch(onset.epoch), serial),
-      )
-    }
-    row.set_signal_atom(key, atom)
-  }
 }
 
 ///|
@@ -240,6 +224,7 @@ fn PatternScheduler::refresh_bindings(
       }
       guard report_values &&
         row.observing &&
+        row.onset.epoch > 0L &&
         self.signal_observer is Some(report) else {
         continue
       }
@@ -251,8 +236,17 @@ fn PatternScheduler::refresh_bindings(
       for j = 0; ; j = j + 1 {
         guard pool.followed_key(row.handle, j) is Some(key) else { break }
         let value = pool.followed_value(row.handle, j)
-        if !value.is_absent() && row.signal_atom(key) is Some(id) {
-          report(self.clock.sample(), id, material, value.unwrap_or(0.0))
+        if !value.is_absent() {
+          let serial = @read.signal_serial(row.binding, key)
+          if serial > 0L {
+            report(
+              self.clock.sample(),
+              row.onset.epoch,
+              serial,
+              material,
+              value.unwrap_or(0.0),
+            )
+          }
         }
       }
     }

@@ -146,15 +146,16 @@ fn onset_field(index : Int32, field : Int32) -> Double {
 /// chord tones that follow a signal read the same value.
 fn record_signal(
   sample : Int64,
-  signal : @identity.SourceAtomId,
+  epoch_id : Int64,
+  serial_id : Int64,
   material : Double,
   value : Double,
 ) -> Unit {
-  let epoch = signal.epoch().serial().to_double()
-  let serial = signal.serial().to_double()
+  let epoch = epoch_id.to_double()
+  let serial = serial_id.to_double()
   guard is_wire_safe(sample) &&
-    is_wire_safe(signal.epoch().serial()) &&
-    is_wire_safe(signal.serial()) else {
+    is_wire_safe(epoch_id) &&
+    is_wire_safe(serial_id) else {
     signal_wire.dropped += 1
     return
   }
