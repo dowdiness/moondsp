@@ -646,7 +646,7 @@ fn NotationCursor::read_sound(
     raise self.mistake(start, "expected sound name")
   }
   guard catalog.find(name[:]) is Some(sound) else {
-    raise self.mistake(start, unknown_sound(name, catalog))
+    raise self.unknown_sound(start, name, catalog)
   }
   sound
 }

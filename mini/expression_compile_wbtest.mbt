@@ -139,7 +139,7 @@ test "unplayed declarations are still checked" {
   let result = Ok(resolve_score(text, catalog=@sound.Catalog::standard())) catch {
     e => Err(e)
   }
-  assert_true(result is Err(Mistake(at, _)) && at == prefix.length())
+  assert_true(result is Err(UnknownSound(at, _)) && at == prefix.length())
   assert_true(methods_after(text).is_empty())
 }
 
