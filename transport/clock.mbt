@@ -34,8 +34,10 @@ pub fn TempoOutOfRange::message(_ : TempoOutOfRange) -> String {
 }
 
 ///|
+// `pub` keeps the layout visible to `#valtype` holders in other packages.
 #valtype
 #derive(Eq, Debug)
+#warnings("-pub_struct_all_private")
 pub struct Tempo {
   priv milli : Int64
 }

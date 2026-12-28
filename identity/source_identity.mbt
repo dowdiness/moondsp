@@ -17,24 +17,24 @@ struct SourceAtomId {
 /// A validated definition identity qualified by its source epoch.
 #derive(Eq, Debug)
 pub struct DefinitionId {
-  priv epoch : SourceEpoch
-  priv serial : Int64
+  epoch : SourceEpoch
+  serial : Int64
 }
 
 ///|
 /// A validated reference identity qualified by its source epoch.
 #derive(Eq, Debug)
 pub struct ReferenceId {
-  priv epoch : SourceEpoch
-  priv serial : Int64
+  epoch : SourceEpoch
+  serial : Int64
 }
 
 ///|
 /// A validated reference binding identity qualified by its source epoch.
 #derive(Eq, Debug)
 pub struct ReferenceBindingId {
-  priv epoch : SourceEpoch
-  priv serial : Int64
+  epoch : SourceEpoch
+  serial : Int64
 }
 
 ///|
@@ -122,18 +122,6 @@ pub fn DefinitionId::DefinitionId(
 }
 
 ///|
-/// Return the source epoch of this definition identity.
-pub fn DefinitionId::epoch(self : DefinitionId) -> SourceEpoch {
-  self.epoch
-}
-
-///|
-/// Return the serial number of this definition identity.
-pub fn DefinitionId::serial(self : DefinitionId) -> Int64 {
-  self.serial
-}
-
-///|
 /// Construct a validated reference identity.
 pub fn ReferenceId::ReferenceId(
   epoch : SourceEpoch,
@@ -143,34 +131,10 @@ pub fn ReferenceId::ReferenceId(
 }
 
 ///|
-/// Return the source epoch of this reference identity.
-pub fn ReferenceId::epoch(self : ReferenceId) -> SourceEpoch {
-  self.epoch
-}
-
-///|
-/// Return the serial number of this reference identity.
-pub fn ReferenceId::serial(self : ReferenceId) -> Int64 {
-  self.serial
-}
-
-///|
 /// Construct a validated reference binding identity.
 pub fn ReferenceBindingId::ReferenceBindingId(
   epoch : SourceEpoch,
   serial : Int64,
 ) -> ReferenceBindingId raise StableIdError {
   { epoch, serial: validate_source_identity_component(serial), }
-}
-
-///|
-/// Return the source epoch of this reference binding identity.
-pub fn ReferenceBindingId::epoch(self : ReferenceBindingId) -> SourceEpoch {
-  self.epoch
-}
-
-///|
-/// Return the serial number of this reference binding identity.
-pub fn ReferenceBindingId::serial(self : ReferenceBindingId) -> Int64 {
-  self.serial
 }

@@ -460,9 +460,7 @@ pub fn SoftSaturator::process_in_place(Self, MutArrayView[Float]) -> Unit
 pub fn SoftSaturator::tick(Self, Float) -> Float
 pub fn SoftSaturator::updated(Self, drive? : Double, asymmetry? : Double) -> Self raise DspValueError
 
-pub struct StageTime {
-  // private fields
-}
+type StageTime
 pub fn StageTime::assume_valid_seconds(Double, SampleRate) -> Self
 pub fn StageTime::is_valid(Double, SampleRate) -> Bool
 pub fn StageTime::is_valid_at_some_rate(Double) -> Bool

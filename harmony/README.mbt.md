@@ -23,7 +23,7 @@ test "one chord, two voicings" {
   let open = @harmony.Voicing(
     [48, 55, 64, 72].map(pitch => @pitch.MidiNote(pitch)),
   )
-  @debug.assert_eq(close.pitches().map(pitch => pitch.number()), [48, 52, 55])
+  @debug.assert_eq(close.pitches().map(pitch => pitch.number), [48, 52, 55])
   @debug.assert_eq(
     open.pitches().map(pitch => @harmony.PitchClass::of_note(pitch)),
     [0, 7, 4, 0].map(semitone => @harmony.PitchClass(semitone)),
@@ -51,7 +51,7 @@ fn ChordButtons::press(self : ChordButtons, button : Int32) -> Array[Int32]? {
   try chord.root_position(octave=self.octave) catch {
     @harmony.InvalidVoicing => None
   } noraise {
-    voicing => Some(voicing.pitches().map(pitch => pitch.number()))
+    voicing => Some(voicing.pitches().map(pitch => pitch.number))
   }
 }
 
@@ -123,7 +123,7 @@ fn progression(
 fn mini(voicings : Array[@harmony.Voicing]) -> String {
   voicings
   .map(v => {
-    "{" + v.pitches().map(pitch => pitch.number().to_string()).join(",") + "}"
+    "{" + v.pitches().map(pitch => pitch.number.to_string()).join(",") + "}"
   })
   .join(" ")
 }

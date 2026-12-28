@@ -25,11 +25,10 @@ pub fn ContentSeed::then(Self, Self) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct DefinitionId {
-  // private fields
+  epoch : SourceEpoch
+  serial : Int64
 }
 pub fn DefinitionId::DefinitionId(SourceEpoch, Int64) -> Self raise StableIdError
-pub fn DefinitionId::epoch(Self) -> SourceEpoch
-pub fn DefinitionId::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 pub struct OccurrenceId(String)
@@ -50,19 +49,17 @@ pub fn PatternNodeId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct ReferenceBindingId {
-  // private fields
+  epoch : SourceEpoch
+  serial : Int64
 }
 pub fn ReferenceBindingId::ReferenceBindingId(SourceEpoch, Int64) -> Self raise StableIdError
-pub fn ReferenceBindingId::epoch(Self) -> SourceEpoch
-pub fn ReferenceBindingId::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 pub struct ReferenceId {
-  // private fields
+  epoch : SourceEpoch
+  serial : Int64
 }
 pub fn ReferenceId::ReferenceId(SourceEpoch, Int64) -> Self raise StableIdError
-pub fn ReferenceId::epoch(Self) -> SourceEpoch
-pub fn ReferenceId::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 type Revision

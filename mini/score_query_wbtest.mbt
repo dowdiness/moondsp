@@ -264,11 +264,7 @@ fn check_window(
       match r.binding {
         Some(b) =>
           refs.push(
-            (
-              b.reference().serial(),
-              b.binding().serial(),
-              b.definition().serial(),
-            ),
+            (b.reference().serial, b.binding().serial, b.definition().serial),
           )
         None => ()
       }

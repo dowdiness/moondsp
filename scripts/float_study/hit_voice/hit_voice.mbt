@@ -16,7 +16,6 @@ struct HitTuning {
 ///|
 /// Whether a hit starts above its pitch and falls to it, and if so from
 /// which steps and over how long.
-#valtype
 priv enum PitchDrop {
   NoDrop
   Drop(step~ : Float, modulator_step~ : Float, decay~ : @dsp.StageTime)

@@ -42,8 +42,8 @@ struct Adsr {
 ///|
 /// An envelope stage length in whole samples: `⌈seconds · sample_rate⌉`.
 #valtype
-pub struct StageTime {
-  priv samples : Int32
+struct StageTime {
+  samples : Int32
 }
 
 ///|

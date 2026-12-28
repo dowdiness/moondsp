@@ -49,7 +49,7 @@ test "source identity IDs compare epoch and serial" {
   assert_true(
     binding == ReferenceBindingId::ReferenceBindingId(first_epoch, 1L),
   )
-  @debug.assert_eq(definition.epoch(), first_epoch)
-  @debug.assert_eq(reference.serial(), 1L)
-  @debug.assert_eq(binding.serial(), 1L)
+  @debug.assert_eq(definition.epoch, first_epoch)
+  @debug.assert_eq(reference.serial, 1L)
+  @debug.assert_eq(binding.serial, 1L)
 }

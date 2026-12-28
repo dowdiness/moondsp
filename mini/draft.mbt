@@ -999,10 +999,10 @@ fn Draft::locate_origin_serials(
     }
     let mut found = false
     for reference in self.sources.references {
-      if reference.id.serial() == reference_serial {
+      if reference.id.serial == reference_serial {
         if reference.binding is Bound(binding, definition) &&
-          binding.serial() == binding_serial &&
-          definition.serial() == definition_serial {
+          binding.serial == binding_serial &&
+          definition.serial == definition_serial {
           references.push(SourceRange(reference.span))
           found = true
         }
@@ -1027,7 +1027,7 @@ pub fn Draft::locate_origin(
     event.references.length(),
     index => {
       event.references[index].binding.map(b => {
-        (b.reference().serial(), b.binding().serial(), b.definition().serial())
+        (b.reference().serial, b.binding().serial, b.definition().serial)
       })
     },
   )

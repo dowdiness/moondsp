@@ -16,7 +16,7 @@ pub fn PitchClass::PitchClass(semitone : Int32) -> PitchClass {
 ///|
 /// The pitch class of a concrete MIDI note.
 pub fn PitchClass::of_note(note : @pitch.MidiNote) -> PitchClass {
-  PitchClass(note.number())
+  PitchClass(note.number)
 }
 
 ///|

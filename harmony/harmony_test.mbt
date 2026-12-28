@@ -179,7 +179,7 @@ fn n(number : Int32) -> @pitch.MidiNote {
 
 ///|
 fn numbers(notes : ArrayView[@pitch.MidiNote]) -> Array[Int32] {
-  notes.map(note => note.number())
+  notes.map(note => note.number)
 }
 
 ///|

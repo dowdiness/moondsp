@@ -369,8 +369,8 @@ pub fn ReferenceBinding::ReferenceBinding(
   reference~ : @identity.ReferenceId,
   binding~ : @identity.ReferenceBindingId,
 ) -> ReferenceBinding raise @identity.StableIdError {
-  guard definition_id.epoch() == reference.epoch() &&
-    reference.epoch() == binding.epoch() else {
+  guard definition_id.epoch == reference.epoch &&
+    reference.epoch == binding.epoch else {
     raise @identity.InvalidId("reference binding spans source epochs")
   }
   { definition_id, reference, binding, }

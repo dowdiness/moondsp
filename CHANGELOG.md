@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Public types whose fields were all private are now declared abstract
   (`struct T`). Callers could not read those fields before, but another
   package can no longer store such a type in its own `#valtype`.
+- `MidiNote`, `DefinitionId`, `ReferenceId` and `ReferenceBindingId` expose
+  read-only fields in place of accessor methods: `note.number()` is now
+  `note.number`, and `id.epoch()` and `id.serial()` are `id.epoch` and
+  `id.serial`.
 
 ### Unified fixed and patterned controls (#758)
 

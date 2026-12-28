@@ -5,7 +5,7 @@ fn parse_standard_pitches(
 ) -> Array[Int32]? {
   let chord = @harmony.Chord::parse(symbol) catch { _ => return None }
   let voicing = chord.root_position(octave~) catch { _ => return None }
-  Some(voicing.pitches().map(p => p.number()))
+  Some(voicing.pitches().map(p => p.number))
 }
 
 ///|

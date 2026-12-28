@@ -248,7 +248,7 @@ pub fn ScoreLayer::encloses(
     Branch(_, serials) => serials.contains(outermost)
     Definition({ id, .. }) =>
       for i in 0..<depth {
-        if definition(i) == id.serial() {
+        if definition(i) == id.serial {
           break true
         }
       } nobreak {
@@ -269,7 +269,7 @@ pub fn ScoreInfo::definitions(self : ScoreInfo) -> Array[(Int64, String)] {
   match self.sources {
     Mini(sources) =>
       [
-        for def in sources.definitions() => (def.id.serial(), def.name)
+        for def in sources.definitions() => (def.id.serial, def.name)
       ]
     Composed(_) => []
   }
@@ -335,10 +335,7 @@ fn SourceMap::serials_in(self : SourceMap, span : MiniSpan) -> Set[Int64] {
   Set(
     [
       ..self.atoms.iter().filter(a => within(a.span)).map(a => a.id.serial()),
-      ..self.references
-      .iter()
-      .filter(r => within(r.span))
-      .map(r => r.id.serial()),
+      ..self.references.iter().filter(r => within(r.span)).map(r => r.id.serial),
     ],
   )
 }

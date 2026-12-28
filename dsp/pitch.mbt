@@ -13,5 +13,5 @@ pub fn PhaseStep::from_midi(
   note : @pitch.MidiNote,
   sample_rate : SampleRate,
 ) -> PhaseStep {
-  step_of_turns(midi_to_hz(note.number().to_double()) / sample_rate.hz())
+  step_of_turns(midi_to_hz(note.number.to_double()) / sample_rate.hz())
 }

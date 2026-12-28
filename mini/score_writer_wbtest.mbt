@@ -56,9 +56,9 @@ test "link capacity counts a shared literal once and each ordered reference sepa
             words[pos + 1] == 1 &&
             words[pos + 3] == 6 &&
             words[pos + 4] == frame &&
-            read_serial(words, pos + 5) == witness.id.serial() &&
-            read_serial(words, pos + 7) == binding.serial() &&
-            read_serial(words, pos + 9) == definition.serial() else {
+            read_serial(words, pos + 5) == witness.id.serial &&
+            read_serial(words, pos + 7) == binding.serial &&
+            read_serial(words, pos + 9) == definition.serial else {
             return false
           }
         }

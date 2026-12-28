@@ -72,7 +72,7 @@ fn SourceMap::wire_json(self : SourceMap) -> Json {
   })
   let definitions : Array[Json] = self.definitions.map(definition => {
     [
-      Json(definition.id.serial().to_double()),
+      Json(definition.id.serial.to_double()),
       Json(definition.name),
       Json(definition.span.start),
       Json(definition.span.end),
@@ -82,11 +82,11 @@ fn SourceMap::wire_json(self : SourceMap) -> Json {
   let references : Array[Json] = self.references.map(reference => {
     let (binding, target) : (Json, Json) = match reference.binding {
       Bound(binding, target) =>
-        (Json(binding.serial().to_double()), Json(target.serial().to_double()))
+        (Json(binding.serial.to_double()), Json(target.serial.to_double()))
       Unresolved(_) => (Json::null(), Json::null())
     }
     [
-      Json(reference.id.serial().to_double()),
+      Json(reference.id.serial.to_double()),
       Json(reference.name),
       Json(reference.span.start),
       Json(reference.span.end),
@@ -265,7 +265,7 @@ fn decode_source_map(
       Ok(definition) => definition
       Err(_) => raise InvalidWire("reference target is not uniquely resolved")
     }
-    guard definition.id.serial() == target else {
+    guard definition.id.serial == target else {
       raise InvalidWire("reference binding has the wrong target")
     }
     let id = @identity.ReferenceId::ReferenceId(epoch, serial) catch {

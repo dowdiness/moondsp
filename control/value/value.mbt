@@ -2,7 +2,9 @@
 /// A control's value at one time, or its absence there (ADR-0020 Decision 3).
 /// A single-field value type, so it costs no allocation on any backend; its
 /// methods are the only code that knows how absence is represented.
+// `pub` keeps the layout visible to `#valtype` holders in other packages.
 #valtype
+#warnings("-pub_struct_all_private")
 pub struct ControlValue {
   priv value : Double
 }

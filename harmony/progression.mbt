@@ -223,14 +223,14 @@ fn pick_center_voicing(
   // Compare |2 * mean(pitches) - (low + high)| = |2 * sum - len * (low + high)| / len
   // using exact scaled integer arithmetic (cross-multiplied by len) to avoid
   // floating-point ambiguity.
-  let two_mid = range.low.number() + range.high.number()
+  let two_mid = range.low.number + range.high.number
   let mut best = candidates[0]
   let mut best_num = 0
   let mut best_den = 1
   for i, candidate in candidates {
     let pitches = candidate.pitches()
     let len = pitches.length()
-    let sum = pitches.iter().fold(init=0, (acc, p) => acc + p.number())
+    let sum = pitches.iter().fold(init=0, (acc, p) => acc + p.number)
     let diff = (2 * sum - len * two_mid).abs()
     if i == 0 || diff * best_den < best_num * len {
       best = candidate
