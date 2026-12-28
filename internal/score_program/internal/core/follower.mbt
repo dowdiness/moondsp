@@ -65,9 +65,6 @@ pub fn transfer(source : Follower, target : Follower) -> Unit {
 }
 
 ///|
-const FOLLOWER_MASK_BITS : Int32 = 128
-
-///|
 fn has_mask_bit(lo : UInt64, hi : UInt64, bit : Int32) -> Bool {
   if bit < 0 || bit >= FOLLOWER_MASK_BITS {
     false
@@ -141,6 +138,8 @@ fn plan_follows(
   keys : ReadOnlyArray[@control.Control],
   schema : ParamSchema,
 ) -> Unit {
+  let mut seen_lo = 0UL
+  let mut seen_hi = 0UL
   let mut lo = 0UL
   let mut hi = 0UL
   let mut work = 0
@@ -153,8 +152,13 @@ fn plan_follows(
     guard bit >= 0 && bit < FOLLOWER_MASK_BITS else {
       abort("follow key not in schema or exceeds 128-bit follower mask")
     }
-    if has_mask_bit(lo, hi, bit) {
+    if has_mask_bit(seen_lo, seen_hi, bit) {
       continue
+    }
+    if bit < 64 {
+      seen_lo = seen_lo | (1UL << bit)
+    } else {
+      seen_hi = seen_hi | (1UL << (bit - 64))
     }
     let cost = key_work(w, route, key)
     if cost > 0 {
@@ -187,7 +191,7 @@ pub fn route_work(
     }
     if key.is_instrument_param() {
       follow_params += 1
-      guard follow_params <= MAX_FOLLOW_SLOTS else {
+      guard follow_params <= max_follow_slots else {
         abort("follow key exceeds 128-bit follower mask")
       }
     }
@@ -227,13 +231,12 @@ pub fn follows(f : Follower, key : @control.Control) -> Bool {
 }
 
 ///|
-pub fn sample(
+fn sample_unchecked(
   f : Follower,
   bus : BusReader,
   key : @control.Control,
   clock : @transport.Clock,
 ) -> @control.ControlValue {
-  guard follows(f, key) else { abort("key has no follower") }
   let t = bus.time
   f.locate(t, clock)
   image_read_mixed(
@@ -247,6 +250,30 @@ pub fn sample(
     f.entry,
     f.ticks,
   )
+}
+
+///|
+pub fn sample_if_followed(
+  f : Follower,
+  bus : BusReader,
+  key : @control.Control,
+  clock : @transport.Clock,
+) -> @control.ControlValue {
+  if !follows(f, key) {
+    return @control.ControlValue::absent()
+  }
+  sample_unchecked(f, bus, key, clock)
+}
+
+///|
+pub fn sample(
+  f : Follower,
+  bus : BusReader,
+  key : @control.Control,
+  clock : @transport.Clock,
+) -> @control.ControlValue {
+  guard follows(f, key) else { abort("key has no follower") }
+  sample_unchecked(f, bus, key, clock)
 }
 
 ///|

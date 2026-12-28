@@ -114,6 +114,8 @@ pub fn rows(@core.Performance) -> @core.ScoreQuery
 
 pub fn sample(@core.Follower, @core.BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
 
+pub fn sample_if_followed(@core.Follower, @core.BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
+
 pub fn schema_slot_count(@core.ParamSchema) -> Int32
 
 pub fn schema_slot_of(@core.ParamSchema, @control.Control) -> Int32

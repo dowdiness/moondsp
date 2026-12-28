@@ -5,14 +5,18 @@
 const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
 
 ///|
+/// Total bits in the inline 2-word (`keys_lo`, `keys_hi`) `Follower` mask.
+const FOLLOWER_MASK_BITS : Int32 = 128
+
+///|
 /// Maximum continuously-followed instrument parameters representable in the
-/// 2-word (128-bit) inline `Follower` mask alongside the 23 built-in controls.
-const MAX_FOLLOW_SLOTS : Int32 = 105
+/// 2-word (128-bit) inline `Follower` mask alongside the built-in controls.
+let max_follow_slots : Int32 = FOLLOWER_MASK_BITS - score_controls.length()
 
 ///|
 /// Immutable per-pool dense control layout mapping both the 23 built-in
-/// controls (`0 ..< 23`) and an instrument's declared parameters into one flat
-/// slot space `[0 ..< 23 + P]`:
+/// controls (`0 ..< 23`) and a single instrument's declared parameters into
+/// one flat slot space `[0 ..< 23 + P]`:
 /// - `0 ..< 23`: built-in controls (`slot == code`)
 /// - `23 ..< 23 + follow_count`: `FollowParam`s packed densely first
 /// - `23 + follow_count ..< slot_count`: `OnsetParam`s
@@ -21,6 +25,7 @@ const MAX_FOLLOW_SLOTS : Int32 = 105
 /// and O(log S) binary search on parallel primitive arrays for sparse IDs up to
 /// `MAX_PARAM_INDICES - 1` (zero allocation, zero tuple boxing).
 pub struct ParamSchema {
+  priv instrument : Int32
   priv follow_count : Int32
   priv slot_count : Int32
   priv direct : FixedArray[Int32]
@@ -30,6 +35,7 @@ pub struct ParamSchema {
 
 ///|
 let empty_schema : ParamSchema = {
+  instrument: -1,
   follow_count: 0,
   slot_count: score_controls.length(),
   direct: FixedArray::make(0, -1),
@@ -45,13 +51,20 @@ pub fn empty_param_schema() -> ParamSchema {
 ///|
 pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
   let base = score_controls.length()
+  let mut instrument = -1
   let follows : Array[Int32] = []
   let onsets : Array[Int32] = []
   for i in 0..<params.length() {
-    let key = params[i]
-    let local_slot = @control.Control::encoded_local_slot(key.encode())
+    let code = params[i].encode()
+    let local_slot = @control.Control::encoded_local_slot(code)
     if local_slot < 0 {
       continue
+    }
+    let inst = @control.Control::encoded_instrument(code)
+    if instrument < 0 {
+      instrument = inst
+    } else {
+      guard inst == instrument else { abort("param schema mixes instruments") }
     }
     if (local_slot & 1) != 0 {
       if !follows.contains(local_slot) {
@@ -62,6 +75,9 @@ pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
     }
   }
   let follow_count = follows.length()
+  guard follow_count <= max_follow_slots else {
+    abort("follow param count exceeds 128-bit follower mask")
+  }
   let param_count = follow_count + onsets.length()
   if param_count == 0 {
     return empty_schema
@@ -119,6 +135,7 @@ pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
     insert_entry(onsets[i], base + follow_count + i)
   }
   {
+    instrument,
     follow_count,
     slot_count: base + param_count,
     direct,
@@ -129,11 +146,16 @@ pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
 
 ///|
 /// Resolve an encoded control key (`Control::encode()`) to its flat slot in
-/// `0 ..< slot_count`, or `-1` if absent from this schema.
+/// `0 ..< slot_count`, or `-1` if absent from this schema or belonging to a
+/// different instrument.
 pub fn schema_slot_of_encoded(schema : ParamSchema, code : Int32) -> Int32 {
   let base = score_controls.length()
   if code >= 0 && code < base {
     return code
+  }
+  if schema.instrument < 0 ||
+    @control.Control::encoded_instrument(code) != schema.instrument {
+    return -1
   }
   let local_slot = @control.Control::encoded_local_slot(code)
   if local_slot < 0 {

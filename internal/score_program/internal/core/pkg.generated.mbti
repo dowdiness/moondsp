@@ -380,6 +380,8 @@ pub fn rows(Performance) -> ScoreQuery
 
 pub fn sample(Follower, BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
 
+pub fn sample_if_followed(Follower, BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
+
 pub fn schema_slot_count(ParamSchema) -> Int32
 
 pub fn schema_slot_of(ParamSchema, @control.Control) -> Int32

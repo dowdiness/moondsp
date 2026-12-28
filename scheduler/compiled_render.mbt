@@ -42,7 +42,8 @@ fn CompiledPlayback::collect(
   let schema = layout.schema
   row.schema = schema
   let absent = @control.ControlValue::absent()
-  for j in 0..<@read.schema_slot_count(schema) {
+  let slot_count = @read.schema_slot_count(schema)
+  for j in 0..<slot_count {
     row.values[j] = absent
   }
   @read.begin_controls(self.cursor, q, i, instrument_slot~)

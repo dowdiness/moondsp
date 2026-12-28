@@ -510,14 +510,8 @@ fn NoteRow::NoteRow(
     source: @moondsp.FollowSource::bind(binding, tracks=@read.follows, sample=(
       f,
       k,
-    ) => {
       // The arena can take the score back while the note still sounds.
-      if @read.follows(f, k) {
-        @read.sample(f, bus, k, clock)
-      } else {
-        @control.ControlValue::absent()
-      }
-    }),
+    ) => @read.sample_if_followed(f, bus, k, clock)),
     values: FixedArray::make(max_slots, @control.ControlValue::absent()),
     schema: @read.empty_param_schema(),
     pool: 0,
@@ -541,11 +535,16 @@ fn NoteRow::value(
   self : NoteRow,
   k : @control.Control,
 ) -> @control.ControlValue {
-  let slot = @read.schema_slot_of(self.schema, k)
-  if slot >= 0 {
-    self.values[slot]
+  let code = k.encode()
+  if code < controls.length() {
+    self.values[code]
   } else {
-    @control.ControlValue::absent()
+    let slot = @read.schema_slot_of_encoded(self.schema, code)
+    if slot >= 0 {
+      self.values[slot]
+    } else {
+      @control.ControlValue::absent()
+    }
   }
 }
 

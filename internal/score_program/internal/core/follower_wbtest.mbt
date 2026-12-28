@@ -128,4 +128,14 @@ test "ParamSchema and 2-word Follower mask support 105 follow params and sparse 
   assert_true(has_mask_bit(f.keys_lo, f.keys_hi, slot_sparse))
   assert_false(follows(f, @control.Control::FollowParam(0, instrument=2)))
   assert_false(follows(f, @control.Control::OnsetParam(0, instrument=2)))
+  assert_false(follows(f, @control.Control::FollowParam(41, instrument=9)))
+  assert_false(
+    follows(
+      f,
+      @control.Control::FollowParam(
+        @control.MAX_PARAM_INDICES - 1,
+        instrument=9,
+      ),
+    ),
+  )
 }

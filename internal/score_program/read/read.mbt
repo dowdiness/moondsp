@@ -23,6 +23,7 @@ pub using @core {
   bind_follower,
   follows,
   sample,
+  sample_if_followed,
   transfer,
   retire,
   retains,
