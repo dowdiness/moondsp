@@ -18,6 +18,10 @@ pub struct Ago {
   priv places : FixedArray[Double]
   priv old_places : FixedArray[Double]
   priv old_shares : FixedArray[Double]
+  /// Whether the slice is read at one place, `now`, all along.
+  priv mut is_steady : Bool
+  /// The time that gave `now`, as it came.
+  priv mut asked : Float
   /// The place of the last sample. Below 0: nothing was read yet.
   priv mut now : Double
   priv mut old : Double
@@ -91,6 +95,8 @@ pub fn Ago::Ago(
     places: FixedArray::make(block_size, 0.0),
     old_places: FixedArray::make(block_size, 0.0),
     old_shares: FixedArray::make(block_size, 0.0),
+    is_steady: false,
+    asked: 0.0,
     now: -1.0,
     old: 0.0,
     fading: 0,
@@ -126,9 +132,18 @@ pub fn Ago::aim(
   from : Int32,
   until : Int32,
 ) -> Unit {
+  self.is_steady = self.fading == 0 && self.now >= 0.0
+  for i in from..<until {
+    if seconds.get(i) != self.asked {
+      self.is_steady = false
+      break
+    }
+  }
+  guard !self.is_steady else { return }
   let least = if self.loops { 1.0 } else { 0.0 }
   for i in from..<until {
-    let asked = seconds.get(i).to_double() * self.hz
+    let time = seconds.get(i)
+    let asked = time.to_double() * self.hz
     // Not a number is none of them.
     let goal = if asked >= self.longest {
       self.longest
@@ -139,9 +154,11 @@ pub fn Ago::aim(
     }
     if self.now < 0.0 || (goal - self.now).abs() <= AGO_LONGEST_MOVE {
       self.now = goal
+      self.asked = time
     } else if self.fading == 0 {
       self.old = self.now
       self.now = goal
+      self.asked = time
       self.fading = self.fade
     }
     self.places[i] = self.now
@@ -157,6 +174,9 @@ pub fn Ago::aim(
 /// How many samples from `from` on, at least one and at most up to `until`, read only
 /// what is written before `from`. They have to be aimed.
 pub fn Ago::reach(self : Ago, from : Int32, until : Int32) -> Int32 {
+  if self.is_steady {
+    return self.now.to_int().min(until - from)
+  }
   for i in (from + 1)..<until {
     let needed = (i - from + 1).to_double()
     if self.places[i] < needed ||
@@ -175,6 +195,19 @@ pub fn Ago::read(
   until : Int32,
 ) -> Unit {
   let line = self.line
+  if self.is_steady {
+    let place = self.now + self.ahead.to_double()
+    self.ahead = 0
+    if place == place.floor() {
+      line.copy_past(output, from, until, place.to_int())
+    } else {
+      for i in from..<until {
+        let sample = line.read_clamped(place - (i - from).to_double())
+        output.set(i, Float::from_double(sample))
+      }
+    }
+    return
+  }
   for i in from..<until {
     let ahead = (self.ahead - (i - from)).to_double()
     let sample = line.read_clamped(self.places[i] + ahead)
@@ -197,6 +230,31 @@ pub fn Ago::write(
   from : Int32,
   until : Int32,
 ) -> Unit {
+  if !self.loops {
+    self.ahead = until - from
+  }
+  let mut loudest : Float = 0.0
+  for i in from..<until {
+    let level = input.get(i).abs()
+    // What is not a number is kept, as nothing is louder.
+    if level > loudest || level.is_nan() {
+      loudest = level
+    }
+  }
+  if loudest.is_finite() &&
+    (!self.loops || self.loudness.passes(loudest, until - from)) {
+    for i in from..<until {
+      let sample = input.get(i)
+      let level = sample.abs()
+      if level > AGO_AUDIBLE {
+        self.audible = self.line.max_delay_samples()
+      } else if self.audible > 0 {
+        self.audible -= 1
+      }
+      self.line.push(if level < AGO_NOTHING { 0.0 } else { sample })
+    }
+    return
+  }
   for i in from..<until {
     let sample = input.get(i)
     let sample : Float = if sample.is_finite() { sample } else { 0.0 }
@@ -207,10 +265,7 @@ pub fn Ago::write(
     } else if self.audible > 0 {
       self.audible -= 1
     }
-    self.line.write(if level < AGO_NOTHING { 0.0 } else { sample })
-  }
-  if !self.loops {
-    self.ahead = until - from
+    self.line.push(if level < AGO_NOTHING { 0.0 } else { sample })
   }
 }
 
@@ -236,6 +291,7 @@ pub fn Ago::hold(self : Ago) -> Unit {
 ///|
 pub fn Ago::reset(self : Ago) -> Unit {
   self.line.reset()
+  self.is_steady = false
   self.now = -1.0
   self.old = 0.0
   self.fading = 0
@@ -289,6 +345,26 @@ fn LoopLoudness::LoopLoudness(window : Int32, hz : Double) -> LoopLoudness {
     is_closing: false,
     halving: @math.pow(0.5, 1.0 / hz),
   }
+}
+
+///|
+/// Whether `count` samples, the loudest of them as given, go through as they are. If
+/// so they are counted.
+fn LoopLoudness::passes(
+  self : LoopLoudness,
+  loudest : Float,
+  count : Int32,
+) -> Bool {
+  let level = self.loudest.max(loudest.to_double())
+  guard self.gain == 1.0 &&
+    !self.is_closing &&
+    level.max(self.before) <= LOOP_LOUDEST &&
+    count < self.left else {
+    return false
+  }
+  self.loudest = level
+  self.left -= count
+  true
 }
 
 ///|

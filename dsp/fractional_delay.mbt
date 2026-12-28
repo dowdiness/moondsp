@@ -347,6 +347,44 @@ fn FractionalDelayLine::read_clamped(
 }
 
 ///|
+/// `write` for a sample that is finite.
+fn FractionalDelayLine::push(
+  self : FractionalDelayLine,
+  sample : Float,
+) -> Unit {
+  self.buffer[self.write_pos] = sample
+  self.advance_write_pos()
+}
+
+///|
+/// Samples `[from, until)` of `output`: the first is the one written `back` samples
+/// ago, from 1 to the capacity, and the others are those after it.
+fn FractionalDelayLine::copy_past(
+  self : FractionalDelayLine,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  back : Int32,
+) -> Unit {
+  let capacity = self.buffer.length()
+  let mut pos = delayed_read_pos(self.write_pos, back, capacity)
+  for i in from..<until {
+    output.set(
+      i,
+      if self.has_wrapped || pos < self.write_pos {
+        self.buffer[pos]
+      } else {
+        0.0
+      },
+    )
+    pos += 1
+    if pos == capacity {
+      pos = 0
+    }
+  }
+}
+
+///|
 fn FractionalDelayLine::advance_write_pos(self : FractionalDelayLine) -> Unit {
   self.write_pos = self.write_pos + 1
   if self.write_pos >= self.buffer.length() {
