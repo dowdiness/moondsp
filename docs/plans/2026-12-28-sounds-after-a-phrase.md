@@ -1,6 +1,6 @@
 # Sounds after a phrase
 
-- **Status:** Design. Reviewed twice and changed. Steps 1 and 2 are built
+- **Status:** Design. Reviewed twice and changed. Steps 1 to 3 are built
 - **Date:** 2026-12-28
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sound notation](../sound-notation.md)
@@ -156,9 +156,12 @@ one sample to the next the place may move by up to 2 samples. Moving further is 
 the old place stays where it was and fades out linearly in 10 ms, the new one fades in. A jump during a fade waits
 until the fade has ended, and then the latest time counts. So there are never more than two places to read.
 
-**A signal that sets a time is a line, not a staircase.** The score is read every 128 samples. An input that
-follows a signal goes in a straight line from the last value read to the present one during the next 128 samples. This is
-so for all inputs of an effect, and in a note for those that reach a time of `ago`. Other inputs of notes stay as they are today.
+**What sets a time is a line, not a staircase.** The score is read every 128 samples. An input of an effect
+goes in a straight line from the last value read to the present one during the next 128 samples, as a step in a level
+would click. In a note this is so for inputs that reach a time of `ago`. Other inputs of notes stay as they are today.
+Two things take a value at once: a setting such as `q`, which a filter reads once for a block, and an input that would move a time farther
+than an `ago` follows. That is a jump, and the `ago` fades to it. If nobody can calculate how far an input moves a time, as in `ago(a * b)`,
+it goes in a line.
 
 **A loop that can grow is turned down.** When a graph is compiled, it is calculated from its nodes by how much a loop can be louder after a turn: a number
 counts as itself, a wave as 1, a sum as the sum, a filter as its peak. Where a cutoff or a time in the loop moves, a filter counts as without limit: it keeps
@@ -195,8 +198,9 @@ A place has:
   are not all stereo, and a second graph is simpler than making them so. The cost below includes both;
 - an input for each ear, where notes and inner places add what they give;
 - a strip: gain, pan, the two filters, room, delay and duck, meaning what they mean for a stereo
-  sample. The gains and the balance come from the code of voices, taken out so that both use it. The filters
-  are wired behind the effect as they are behind the sound of a note;
+  sample. The balance and the ducking come from the code of voices, so that both use it. The filters
+  are wired behind the effect as they are behind the sound of a note, but only those that the score sets. A high-pass that is wide open
+  still turns the phase of low notes;
 - where it plays into: another place, or the mix with its room and delay.
 
 **Notes.** Voices stay in the pools that they have today, and all places share them. A voice knows the place that it plays into and
@@ -239,24 +243,23 @@ is marked there. What lies beyond the mark is the way of the place.
   0.25 to the note.
 - **A place's values in brackets** belong to its mark and are read there only, on the clock of the mark. In
   `x.echo(0.3).echo(0.07)` nothing has to decide which 0.3 or 0.07 is meant.
+- **`.jux` is a pan on the way.** Each side has a place of its own, so the side cannot be a pan that the note gets when it starts: for a note that goes into a place, it is
+  written on the way as `.pan(-1)` and `.pan(1)`, beyond the mark or before it, where the `.jux` stands.
 - **A place can have more than one way.** `.every`, `.off` and `.superimpose` build the changed branch from what stands before
   them, so two ways can lead from one place. In `x.echo(0.3).every(2, gain(0.2))` one has the gain and one does not,
   and in `x.echo("0.3 0.1").every(2, fast(2))` each has its own clock. The way that counts is the one whose branch plays. If
-  none does, the place keeps its values. Where two play at once, as with `.off`, the original counts.
+  none does, the place keeps its values. Where two play at once, as with `.off`, the original counts. It is written first.
 - The reads of all ways are counted with those of the notes when a score is admitted.
 - A place in a section is spoken to while the section plays.
 
 **Values are read ahead.** They are read at the start of a score, and then every 128 samples on the grid that signals have today, but
-for the moment 128 samples later. A gain goes there in a straight line: each lane with a gain, both ears of the mix, the room and the delay.
-So a step of a pattern is over when it falls due. A note that starts at a step has its exact gain from its first
+for the moment 256 samples later. All that is not a setting goes there in a straight line of 128 samples. A step falls somewhere between two readings, so
+one block of reading ahead would end the line up to a block late. With two, a step of a pattern is over when it falls due. A note that starts at a step has its exact gain from its first
 sample, what still rings does not click, and nothing has to know whether a value comes from a pattern or a signal or both. What rings changes 3 to 5 ms
-early, which nobody can tell.
+early, which nobody can tell. The first values hold at once, and so do those of a place that sleeps.
 
 An earlier version let the gain jump at the start of a note and hid the step with an offset that faded in 5 ms. For `.gain("1 0.2")` after an
 echo that offset had as much energy below 200 Hz as the note itself, and was another one for each note.
-
-An input of an effect that is not a time takes its new value at once, 128 samples early at most, as a note's inputs
-do today.
 
 ### The end
 
@@ -283,8 +286,10 @@ Starting again, stopping and a fault of the transport reset places, as they do v
 
 Nobody can change a playing score with sounds of its own today: the browser does not read them, and the command line
 renders one text. So keeping an echo through a change is not built here. `Cue::replace` in the library still has to do something
-right. If both texts have the same places, with the same effects, one in another in the same way, and the lines are long enough, it goes on and the
-places take the new values. A `.fadeOut` that is running goes on from where it is for the notes that it stands behind first. Otherwise it asks for a restart. Until step 3 it always does if one of the two texts has places, with an error that says so.
+right. If one of the two texts has places, it asks for a restart, with an error that says so.
+
+Keeping them is left out of step 3, because nobody could use it: no host that replaces a score reads sounds of a text. When one
+does, it can go on if both texts have the same places, with the same effects, one in another in the same way, and the lines are long enough.
 
 What must stay possible: an echo that rings on while its phrase, its values or its effect are
 rewritten. For that, a line belongs to the place, which hands it to the graph; it
@@ -393,9 +398,11 @@ played in another way.
 1. `ago` and `self` in the graph and in sounds that notes play: runs, jumps, turning down, silence, end.
 2. Places with numbers in their brackets, and no method about sound after them: which place is which, voices that play into them, order,
    sleep, the end, and the command line. **The first goal sounds.**
-3. Values that change, and methods about sound after a place. `Cue::replace` with the same places.
+3. Values that change, and methods about sound after a place.
 4. Room and delay before a place.
 5. Shapes restart with the notes.
+
+Not in this order, as it waits for a host that needs it: `Cue::replace` with the same places.
 
 ## What it touches
 

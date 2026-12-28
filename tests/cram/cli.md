@@ -755,7 +755,7 @@ Layers are measured before the sounds after a phrase, room, delay and master.
 
 ```mooncram
 $ moondsp examples/instruments/echoes.mini | grep lasts
-Played once, it lasts 20.3 s, including 5.3 s of ringing.
+Played once, it lasts 20.3 s, including 0.3 s of ringing.
 ```
 
 ## Errors

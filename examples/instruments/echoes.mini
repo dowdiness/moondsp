@@ -30,11 +30,16 @@ song(
     note("[e3,b3,g4]").s("pad").sway()
   )),
   section("beat", 4, stack(
-    note("e5 ~ b5 g5 ~ d5 ~ ~").s("drop").echo(0.3125, 0.7),
-    note("[e3,b3,g4] [c3,g3,e4]").s("pad").crunch().sway(),
+    // Its time and its level change with the beat, and it goes from ear to ear.
+    note("e5 ~ b5 g5 ~ d5 ~ ~").s("drop").echo("0.3125 0.15625", "0.7 0.7 0.4 0.8").pan(sine.range(-0.6, 0.6)),
+    // What is after a sound is about the whole of it.
+    note("[e3,b3,g4] [c3,g3,e4]").s("pad").crunch().sway().lpf(sine.range(400, 3000).slow(2)).duck(0.6),
     s("bd ~ [~ bd] ~"),
     s("~ sd").every(2, echo(0.15625, 0.5))
   )),
+  // The echo fades too.
+  section("end", 2, note("e5 ~ b5 g5 ~ ~ ~ ~").s("drop").echo(0.3125, 0.9).room(0.3).fadeOut(2)),
   part("one", "falls"),
-  part("two", "beat")
+  part("two", "beat"),
+  part("three", "end")
 )
