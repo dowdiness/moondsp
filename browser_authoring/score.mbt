@@ -108,6 +108,9 @@ pub fn connect_publisher(
     let (output, _, _) = @mini.PreparedScore::from_input(input).compile(request) catch {
       problem => return problem_json(problem).stringify()
     }
+    guard @compiled.places(output).written.is_empty() else {
+      abort("a published score has no effects after phrases")
+    }
     let (program, _) = @compiled.unpack(output)
     let prior_program = if restart { None } else { base.map(b => b.program) }
     @build.write_score(memory, slot, program, base?=prior_program)
