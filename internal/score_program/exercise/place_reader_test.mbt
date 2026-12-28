@@ -1,6 +1,10 @@
 ///|
-/// What a score says to its effects at a moment, without any sound.
-fn read_places(text : String, moments : Array[(Int64, Int64)]) -> String raise {
+/// What a score says to its effects at each moment, without any sound, the most reads
+/// that a moment took, and how many were counted for them when the score was admitted.
+fn follow_places(
+  text : String,
+  moments : Array[(Int64, Int64)],
+) -> (String, Int32, Double) raise {
   let effect = (name, inputs : Array[String]) => {
     let inputs = inputs.map(name => @sound.EffectInput::{
       name,
@@ -22,7 +26,7 @@ fn read_places(text : String, moments : Array[(Int64, Int64)]) -> String raise {
     ),
   )
   let window = @pattern.QueryWindow::from_span(@time.Rational(2L, 45L)).unwrap()
-  let (output, _, _) = @mini.PreparedScore::from_input(
+  let (output, _, spendings) = @mini.PreparedScore::from_input(
     @mini.PlaybackInput::text(text, catalog~),
   ).compile(@compiled.Request(window~, hz=48000, pools~))
   let (program, _, { written, sections, }) = @compiled.unpack(output)
@@ -42,7 +46,9 @@ fn read_places(text : String, moments : Array[(Int64, Int64)]) -> String raise {
     }
   }
   let lines = []
+  let mut most = 0
   for moment in moments {
+    let before = @build.visits(bus)
     let (n, d) = moment
     let said = []
     @read.read_at(reader, run, clock.ticks_per_cycle() * n / d)
@@ -71,8 +77,55 @@ fn read_places(text : String, moments : Array[(Int64, Int64)]) -> String raise {
       }
     }
     lines.push("\{n}/\{d}: \{said.join(", ")}")
+    most = most.max(@build.visits(bus) - before)
   }
-  lines.join("\n")
+  let reads = spendings
+    .iter()
+    .find_first(spending => spending.budget is BlockReads)
+    .unwrap()
+    .explain()
+  let mut counted = 0.0
+  for share in reads.heaviest {
+    if share is { source: SoundAfter(_), usage: Measured(reads), } {
+      counted += reads
+    }
+  }
+  (lines.join("\n"), most, counted)
+}
+
+///|
+fn read_places(text : String, moments : Array[(Int64, Int64)]) -> String raise {
+  let (said, _, _) = follow_places(text, moments)
+  said
+}
+
+///|
+test "effects never read more than was counted for them" {
+  let x = "note(\"60 [62,64]\")"
+  let moments = Array::makei(6 * 32, i => (i.to_int64(), 32L))
+  let reads = [
+    "\{x}.echo(0.3)",
+    "\{x}.echo(\"0.3 0.1 0.2 0.4 0.5\").gain(\"1 [0.2 0.5]\")",
+    "\{x}.echo(sine).lpf(sine.range(200, 900)).pan(\"0 1\").gain(sine)",
+    "\{x}.echo(\"0.3 0.1\").every(2, fast(2)).every(3, gain(\"0.2 0.4\"))",
+    "\{x}.every(2, echo(0.3)).gain(0.5)",
+    "\{x}.echo(\"0.3 0.1\").off(1/4, gain(0.2).echo(\"1 2\"))",
+    "\{x}.echo(\"0.3 0.1\").jux(rev().gain(0.3)).gain(0.5)",
+    "\{x}.echo(0.3).echo(\"0.1 0.2\").fast(2).rev().iter(4).late(1/8)",
+    "song(section(\"a\", 1, \{x}.echo(\"0.3 0.1\").fadeIn(1)), section(\"b\", 1, \{x}.echo(sine).fadeOut(1)), part(\"1\", \"a\"), part(\"2\", \"b\")).repeat()",
+  ].map(text => {
+    let (_, most, counted) = follow_places(text, moments)
+    guard most.to_double() <= counted else {
+      fail("\{text}: \{most} of \{counted}")
+    }
+    "\{most}/\{counted}"
+  })
+  inspect(
+    reads.join(" "),
+    content=(
+      #|0/1 6/14 8/14 19/52 2/4 13/23 11/22 15/19 4/14
+    ),
+  )
 }
 
 ///|

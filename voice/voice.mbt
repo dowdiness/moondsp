@@ -118,7 +118,10 @@ const MIX_DELAY : UInt32 = 8U
 const MIX_DUCK : UInt32 = 16U
 
 ///|
-fn VoiceMixParam::accepts(self : VoiceMixParam, value : Double) -> Bool {
+/// Whether a mix can have `value`. A note does not start with another, and one that
+/// sounds keeps its last.
+#internal(scheduler)
+pub fn VoiceMixParam::accepts(self : VoiceMixParam, value : Double) -> Bool {
   match self {
     Gain => value >= 0.0 && value <= MAX_FINITE_FLOAT_INPUT
     Pan => @dsp.PanPosition::is_valid(value)
@@ -127,7 +130,8 @@ fn VoiceMixParam::accepts(self : VoiceMixParam, value : Double) -> Bool {
 }
 
 ///|
-fn VoiceMixParam::default_value(self : VoiceMixParam) -> Double {
+#internal(scheduler)
+pub fn VoiceMixParam::default_value(self : VoiceMixParam) -> Double {
   match self {
     Gain => 1.0
     Pan | ReverbSend | DelaySend | Duck => 0.0

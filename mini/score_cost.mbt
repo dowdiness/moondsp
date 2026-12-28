@@ -403,7 +403,8 @@ fn Costing::query(
         return unit + base
       }
       // Single-pass onset collection visits each route link once regardless
-      // of common control count or host-declared instrument parameters.
+      // of common control count or host-declared instrument parameters. What is
+      // about sound after an effect is counted too, though a note only passes it.
       let cost = { ..empty_cost, reads: Cost(1 + depth) + provider, }
       base + cost.times(base.events)
     }

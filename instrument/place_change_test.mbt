@@ -104,6 +104,62 @@ test "each method about sound does to the whole what it does to a note" {
 }
 
 ///|
+test "a fade after an effect is that of the notes, wherever its section starts" {
+  // Notes take a fade in steps of 128 samples, up to 256 later than it says. In 2 cycles of
+  // 16,000 samples, 384 are 0.012 of the way. In one ear the note is as loud as the root of a half, and the master
+  // gain takes half of that.
+  let flat = "sound flat(pitch) { output sine(pitch); }"
+  let x = "note(\"60\").s(\"flat\").slow(2)"
+  let alike = (make : (String) -> String, seconds : Double) => {
+    let a = heard(flat + make("\{x}.thru()"), seconds)
+    let b = heard(flat + make(x), seconds)
+    let most = farthest(a, b)
+    if most > 0.005 {
+      fail("\{make("x")}: \{most}")
+    }
+    a
+  }
+  for fade in ["fadeOut(2)", "fadeIn(2)"] {
+    let is_out = fade == "fadeOut(2)"
+    let alone = alike(
+      x => "song(section(\"b\", 2, \{x}.\{fade}), part(\"1\", \"b\"))",
+      4.0,
+    )
+    let level = (a : Array[Float], second : Double) => {
+      loudest_between(a, second, second + 0.05) / (0.5 * 0.5.sqrt())
+    }
+    // Halfway after 2 s.
+    assert_true((level(alone, 2.0) - 0.5).abs() < 0.02)
+    assert_true(
+      (level(alone, 3.0) - (if is_out { 0.25 } else { 0.75 })).abs() < 0.02,
+    )
+    // The second section, of 2 cycles, starts at 2 s, and the song again at 6 s.
+    let song = alike(
+      x => {
+        "song(section(\"a\", 1, note(\"~\")), section(\"b\", 2, \{x}.\{fade}), part(\"1\", \"a\"), part(\"2\", \"b\")).repeat()"
+      },
+      11.0,
+    )
+    for start in [2.0, 8.0] {
+      assert_true((level(song, start + 2.0) - 0.5).abs() < 0.02)
+      assert_true(
+        (level(song, start + 3.0) - (if is_out { 0.25 } else { 0.75 })).abs() <
+        0.03,
+      )
+    }
+  }
+}
+
+///|
+test "what a mix cannot have leaves the whole as it is" {
+  // A note does not start with a pan or a gain like that, but the whole has begun.
+  let x = "note(\"60*8\").s(\"drop\").thru()"
+  assert_alike("\{x}.pan(\"-1 2\")", "\{x}.pan(-1)")
+  assert_alike("\{x}.pan(2)", x)
+  assert_alike("\{x}.gain(\"0.3 -1\")", "\{x}.gain(0.3)")
+}
+
+///|
 test "a value in the brackets can be a pattern or a signal" {
   let x = "note(\"60 64 67 72\").s(\"drop\")"
   assert_alike("\{x}.more(\"1 0.2\")", "\{x}.thru().gain(\"1 0.2\")")

@@ -224,11 +224,7 @@ fn Sound::effect(
         let { at, least, .. } = given
         ignore(fixed(least, at~))
         ignore(fixed(given.most, at~))
-        let own = if given.may_rest {
-          builder.usual_number(input, inputs, at)
-        } else {
-          least
-        }
+        let own = if given.may_rest { input.usual_number() } else { least }
         usual.push(own)
         if given.is_fixed() {
           { value: Fixed(least), at, }
@@ -271,21 +267,13 @@ fn Sound::effect(
 }
 
 ///|
-/// The number that `input` is where the pattern at `at` leaves it out.
-fn Builder::usual_number(
-  self : Builder,
-  input : Input,
-  before : Array[Located],
-  at : Int32,
-) -> Double raise Mistake {
-  // The score was refused if there is none.
-  guard self.expr(input.usual.unwrap(), before, 0).value is Fixed(number) else {
-    raise Mistake(
-      at,
-      "'\{input.name}' is no number while this pattern rests, as its own value moves; give it one in every step",
-    )
+/// What the input is where a pattern in the brackets rests.
+fn Input::usual_number(self : Input) -> Double raise Mistake {
+  match self.usual {
+    Some({ kind: Number(number), .. }) => number
+    Some({ at, .. }) => raise Mistake(at, NO_SHAPE)
+    None => abort("a score gives this input a value in every step")
   }
-  number
 }
 
 ///|

@@ -7,6 +7,7 @@ priv struct Strip {
   reverb : Line
   delay : Line
   duck : Line
+  mut gain : Float
   mut pan : Double
   mut sides : @moondsp.StereoGains
 }
@@ -19,32 +20,43 @@ fn Strip::Strip() -> Strip {
     reverb: Line(0.0),
     delay: Line(0.0),
     duck: Line(0.0),
+    gain: 1.0,
     pan: 0.0,
     sides: @moondsp.PanPosition::assume_valid(0.0).balance(),
   }
 }
 
 ///|
-/// Go to what the score says, by control, in `period` samples, or at once for 0.
+/// Go to what the score says, by control, in `period` samples, or at once for 0. Where
+/// that is nothing that a mix can have, it stays as it is, as a sounding note does.
 fn Strip::aim(
   self : Strip,
   said : FixedArray[@control.ControlValue],
   period : Int32,
 ) -> Unit {
-  let of = (key : @control.Control, usual) => {
-    said[control_index(key)].unwrap_or(usual)
-  }
-  let pan = of(Pan, 0.0)
-  if pan != self.pan {
+  let pan = said_to(said, Pan, Pan)
+  if pan != self.pan && @moondsp.VoiceMixParam::Pan.accepts(pan) {
     self.pan = pan
     self.sides = @moondsp.PanPosition::assume_valid(pan).balance()
   }
-  let gain = Float::from_double(of(Gain, 1.0))
-  self.left.go(gain * self.sides.left, period)
-  self.right.go(gain * self.sides.right, period)
-  self.reverb.go(Float::from_double(of(ReverbSend, 0.0)), period)
-  self.delay.go(Float::from_double(of(DelaySend, 0.0)), period)
-  self.duck.go(Float::from_double(of(Duck, 0.0)), period)
+  let gain = said_to(said, Gain, Gain)
+  if @moondsp.VoiceMixParam::Gain.accepts(gain) {
+    self.gain = Float::from_double(gain)
+  }
+  self.left.go(self.gain * self.sides.left, period)
+  self.right.go(self.gain * self.sides.right, period)
+  self.reverb.take(said_to(said, ReverbSend, ReverbSend), ReverbSend, period)
+  self.delay.take(said_to(said, DelaySend, DelaySend), DelaySend, period)
+  self.duck.take(said_to(said, Duck, Duck), Duck, period)
+}
+
+///|
+fn said_to(
+  said : FixedArray[@control.ControlValue],
+  key : @control.Control,
+  param : @moondsp.VoiceMixParam,
+) -> Double {
+  said[control_index(key)].unwrap_or(param.default_value())
 }
 
 ///|
@@ -87,6 +99,18 @@ fn Line::go(self : Line, goal : Float, period : Int32) -> Unit {
   } else {
     self.step = (goal - self.now) / Float::from_int(period)
     self.left = period
+  }
+}
+
+///|
+fn Line::take(
+  self : Line,
+  value : Double,
+  param : @moondsp.VoiceMixParam,
+  period : Int32,
+) -> Unit {
+  if param.accepts(value) {
+    self.go(Float::from_double(value), period)
   }
 }
 

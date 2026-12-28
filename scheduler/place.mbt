@@ -339,6 +339,9 @@ pub fn Places::Places(
 }
 
 ///|
+let no_send : @moondsp.MutStereoView = @moondsp.MutStereoView::empty()
+
+///|
 /// Those of a score without effects.
 pub let no_places : Places = {
   places: [],
@@ -445,9 +448,8 @@ fn Places::render(
       place.render(output, reverb, delay, duck, offset, count, self.fade)
     } else {
       // No effect can follow what is sent to the reverb or the delay.
-      let nothing = @moondsp.MutStereoView::empty()
       let bus = self.inputs[place.into].feed()
-      place.render(bus, nothing, nothing, duck, 0, count, self.fade)
+      place.render(bus, no_send, no_send, duck, 0, count, self.fade)
     }
     place.input.empty()
   }

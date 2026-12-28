@@ -215,18 +215,6 @@ test "all values of effects are reads, and what reads most is named" {
   assert_eq(of("\{x}.echo(\"0.3 0.1\")") - bare, 4)
   // Of two, the inner one reads up to the mark of the other.
   assert_eq(of("\{x}.echo(0.3).echo(0.1)") - bare, 2)
-  // As many effects as there can be, with four values that move.
-  let doubled = (phrase : String) => {
-    let names = Array::makei(6, i => "let p\{i + 1} = stack(p\{i}, p\{i}); ").join(
-      "",
-    )
-    "let p0 = \{phrase}; \{names}p6"
-  }
-  ignore(
-    of(
-      doubled("\{x}.echo(sine).lpf(sine.range(200, 900)).pan(sine).gain(sine)"),
-    ),
-  )
   let score = compile_places(
     "\{x}.echo(0.3).gain(sine).lpf(sine.range(200, 900))",
   )
@@ -363,6 +351,30 @@ test "an instrument whose notes ring in one body goes nowhere else" {
       #|plays
       #|position 21: 'echo' cannot follow 'sampler', whose notes all ring in one body
       #|position 33: 'echo' cannot follow 'sampler', whose notes all ring in one body
+    ),
+  )
+}
+
+///|
+test "a score whose effects read too much is refused by their name" {
+  // Each gain is read on its own clock, through all that moves it. No note reads them.
+  let gains = ".gain(sine)".repeat(12)
+  let moves = ".late(1)".repeat(12)
+  let phrase = "note(\"60\").echo(0.3)\{gains}\{moves}"
+  let text = "let p = \{phrase}; stack(\{Array::make(60, "p").join(", ")})"
+  let over = try compile_places(text) catch {
+    SourceProblem::OverLimit(Budget(over)) => over
+    error => raise error
+  } noraise {
+    score => fail("not refused: \{score.cost.reads}")
+  }
+  inspect(
+    over,
+    content=(
+      #|the score is over the limit for control reads (43980 of 8192, 536%)
+      #|  The largest shares come from:
+      #|    p                395%
+      #|    values of .echo  141%
     ),
   )
 }
