@@ -122,7 +122,7 @@ test "a part with no first-pass frames can have complete later runs" {
     .take(2)
     .map(complete => {
       let { part, repetition, window, .. } = complete
-      (part.id.value(), repetition, window.start, window.end)
+      (part.id.0, repetition, window.start, window.end)
     })
     .collect()
   assert_eq(runs, [("short", 2L, 6001, 6002), ("short", 6L, 30004, 30005)])

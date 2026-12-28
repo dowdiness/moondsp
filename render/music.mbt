@@ -194,7 +194,7 @@ pub fn[S : @player.Source] audio(
     error => raise map_compile_error(error)
   }
   guard window.frames > 0 else {
-    return { rate: request.rate.hz().to_int(), pcm: [], }
+    return { sample_rate: request.rate.hz().to_int(), samples: [], }
   }
   cue.start() catch {
     StartFaulted(TransportExhausted) => raise TransportExhausted
@@ -204,7 +204,7 @@ pub fn[S : @player.Source] audio(
   let pcm = @take.record(player, Export(window)) catch {
     error => raise RenderError::from_capture(CaptureError::from_take(error))
   }
-  { rate: request.rate.hz().to_int(), pcm, }
+  { sample_rate: request.rate.hz().to_int(), samples: pcm, }
 }
 
 ///|

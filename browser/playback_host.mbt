@@ -141,11 +141,7 @@ fn player_output_sample(index : Int32, right~ : Bool) -> Double {
     index < player.block_size() else {
     return 0.0
   }
-  let view = if right {
-    player.output().right()
-  } else {
-    player.output().left()
-  }
+  let view = if right { player.output().right } else { player.output().left }
   view[index].to_double()
 }
 

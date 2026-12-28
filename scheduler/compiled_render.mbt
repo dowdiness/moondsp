@@ -219,7 +219,7 @@ fn PatternScheduler::describe_playback(
       } else {
         @control.ControlValue(
           @moondsp.SamplePlayer::playback_rate(
-            self.ctx.samples(),
+            self.ctx.samples,
             id=onset.sound.slot,
             midi_pitch=onset.pitch,
             speed=speed.unwrap_or(1.0),
@@ -325,7 +325,7 @@ fn PatternScheduler::render_compiled(
   reverb : @moondsp.MutStereoView,
   delay : @moondsp.MutStereoView,
 ) -> @transport.ClockStatus {
-  let update = control_offset(self.clock.sample(), self.ctx.block_size())
+  let update = control_offset(self.clock.sample(), self.ctx.block_size)
   let first = if update == 0 { frames } else { frames.min(update) }
   let result = self.render_window(0, first, update == 0, output, reverb, delay)
   if result is Exhausted || first == frames {
@@ -348,7 +348,7 @@ fn PatternScheduler::render_window(
   let begin = self.clock.sample()
   let end = begin + frames.to_int64()
   // process has bounded the nonempty interval by the admitted block.
-  let window = if frames == self.ctx.block_size() {
+  let window = if frames == self.ctx.block_size {
     self.block_frames
   } else {
     try! @transport.BlockFrames(frames)

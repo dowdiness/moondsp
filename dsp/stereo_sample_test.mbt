@@ -19,14 +19,7 @@ test "the last frame releases the waveform even at a block boundary" {
       None,
     )
     ignore(player.fill(out, number~, pitch=60, speed~))
-    assert_eq(
-      out.right().get(out.length() - 1),
-      if speed > 0 {
-        -2
-      } else {
-        -1
-      },
-    )
+    assert_eq(out.right.get(out.length() - 1), if speed > 0 { -2 } else { -1 })
     assert_eq(
       store.register(
         id=0,
@@ -47,7 +40,7 @@ test "the last frame releases the waveform even at a block boundary" {
       None,
     )
     assert_true(player.fill(out, number~, pitch=60, speed=-speed) is Stereo)
-    assert_eq(out.left().get(0), 0)
+    assert_eq(out.left.get(0), 0)
   }
 }
 
@@ -205,16 +198,16 @@ test "a reserved block is inaudible until the next trigger after publication" {
   assert_eq(store.append(1), None)
   assert_false(store.has(id=0))
   ignore(player.fill(out, number~, pitch=60, speed=1))
-  assert_eq(out.left().get(0), 0)
+  assert_eq(out.left.get(0), 0)
   assert_eq(store.append(-1), None)
   assert_true(store.commit())
   ignore(player.fill(out, number~, pitch=60, speed=1))
-  assert_eq(out.right().get(0), 0)
+  assert_eq(out.right.get(0), 0)
   player.reset()
   assert_true(player.fill(out, number~, pitch=60, speed=1) is Stereo)
-  assert_eq(out.right().get(0), -1)
+  assert_eq(out.right.get(0), -1)
   assert_true(player.fill(out, number~, pitch=60, speed=1) is Stereo)
-  assert_eq(out.right().get(0), 0)
+  assert_eq(out.right.get(0), 0)
   store.clear(id=0)
   store.scan(() => player.mark_samples())
   assert_eq(
@@ -227,7 +220,7 @@ test "a reserved block is inaudible until the next trigger after publication" {
     None,
   )
   assert_true(player.fill(out, number~, pitch=60, speed=1) is Stereo)
-  assert_eq(out.left().get(0), 0)
+  assert_eq(out.left.get(0), 0)
 }
 
 ///|
@@ -364,11 +357,11 @@ test "prepared stereo impulses reproduce frame 240 at unity and exact capacity" 
   let block = @dsp.StereoBuffer::filled(4801)
   assert_true(player.fill(block, number~, pitch=60, speed=1) is Stereo)
   for i in 0..<4800 {
-    assert_eq(block.left().get(i), pcm[2 * i])
-    assert_eq(block.right().get(i), pcm[2 * i + 1])
+    assert_eq(block.left.get(i), pcm[2 * i])
+    assert_eq(block.right.get(i), pcm[2 * i + 1])
   }
-  assert_eq(block.left().get(4800), 0)
-  assert_eq(block.right().get(4800), 0)
+  assert_eq(block.left.get(4800), 0)
+  assert_eq(block.right.get(4800), 0)
 }
 
 ///|

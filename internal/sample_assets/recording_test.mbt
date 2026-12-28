@@ -41,7 +41,7 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
     let player = @moondsp.SamplePlayer(store)
     let block = @moondsp.StereoBuffer::filled(count)
     ignore(player.fill(block, number~, pitch~, speed=1.0))
-    Array::makei(count, i => block.left()[i].to_double())
+    Array::makei(count, i => block.left[i].to_double())
   }
   assert_eq(read(69.0, 5), [0.125, 0.0, 1.25, -0.5, 0.0])
   assert_eq(read(81.0, 3), [0.125, 1.25, 0.0])

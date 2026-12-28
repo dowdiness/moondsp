@@ -12,11 +12,11 @@ test "StereoDelay produces tempo-synced stereo echoes on centered impulse" {
 
   let ctx = @dsp.DspContext(sample_rate=sr, block_size=1000)
   let input = ctx.make_stereo_buffer()
-  input.left().set(0, 1.0)
-  input.right().set(0, 1.0)
+  input.left.set(0, 1.0)
+  input.right.set(0, 1.0)
   let output = ctx.make_stereo_buffer()
-  let out_l = output.left()
-  let out_r = output.right()
+  let out_l = output.left
+  let out_r = output.right
 
   delay.process(input=input.view(), output=output.mut_view())
 
@@ -42,10 +42,10 @@ test "StereoDelay preserves panned input and bounces across stereo field" {
   let ctx = @dsp.DspContext(sample_rate=sr, block_size=1000)
   let input = ctx.make_stereo_buffer()
   // Hard-left impulse only
-  input.left().set(0, 1.0)
+  input.left.set(0, 1.0)
   let output = ctx.make_stereo_buffer()
-  let out_l = output.left()
-  let out_r = output.right()
+  let out_l = output.left
+  let out_r = output.right
 
   delay.process(input=input.view(), output=output.mut_view())
 
@@ -80,9 +80,9 @@ test "StereoDelay set_bpm retimes delay lines and clamps extreme tempos" {
 
 ///|
 test "Bpm smart constructor validates finite positive values" {
-  assert_eq(@dsp.Bpm(120.0).value(), 120.0)
-  assert_eq(@dsp.Bpm::default().value(), 120.0)
-  assert_eq(@dsp.Bpm::assume_valid(96.0).value(), 96.0)
+  assert_eq(@dsp.Bpm(120.0).value, 120.0)
+  assert_eq(@dsp.Bpm::default().value, 120.0)
+  assert_eq(@dsp.Bpm::assume_valid(96.0).value, 96.0)
   assert_true((Some(@dsp.Bpm(0.0)) catch { _ => None }) is None)
   assert_true((Some(@dsp.Bpm(-60.0)) catch { _ => None }) is None)
   assert_true((Some(@dsp.Bpm(0.0 / 0.0)) catch { _ => None }) is None)
@@ -96,11 +96,11 @@ test "StereoDelay reset clears tail immediately" {
   let ctx = @dsp.DspContext(sample_rate=sr, block_size=200)
   let input = ctx.make_stereo_buffer()
   let output = ctx.make_stereo_buffer()
-  let out_l = output.left()
-  let out_r = output.right()
+  let out_l = output.left
+  let out_r = output.right
 
-  input.left().set(0, 1.0)
-  input.right().set(0, 1.0)
+  input.left.set(0, 1.0)
+  input.right.set(0, 1.0)
   delay.process(input=input.view(), output=output.mut_view())
   delay.reset()
 
@@ -119,10 +119,10 @@ test "StereoDelay clears state when given non-finite input" {
   let ctx = @dsp.DspContext(sample_rate=sr, block_size=64)
   let input = ctx.make_stereo_buffer()
   let output = ctx.make_stereo_buffer()
-  let out_l = output.left()
-  let out_r = output.right()
+  let out_l = output.left
+  let out_r = output.right
 
-  input.left().set(0, Float::from_double(0.0 / 0.0))
+  input.left.set(0, Float::from_double(0.0 / 0.0))
   delay.process(input=input.view(), output=output.mut_view())
   assert_true(!out_l.get(0).is_finite())
 

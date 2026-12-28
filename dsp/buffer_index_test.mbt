@@ -36,17 +36,17 @@ test "AudioBuffer, StereoBuffer, StereoView, and MutStereoView support slice syn
   )
   let sv = stereo[1:3]
   assert_eq(sv.length(), 2)
-  assert_eq(sv.left()[0], (2.0 : Float))
-  assert_eq(sv.right()[1], (-3.0 : Float))
+  assert_eq(sv.left[0], (2.0 : Float))
+  assert_eq(sv.right[1], (-3.0 : Float))
 
   let sub_sv = sv[1:]
   assert_eq(sub_sv.length(), 1)
-  assert_eq(sub_sv.left()[0], (3.0 : Float))
-  assert_eq(sub_sv.right()[0], (-3.0 : Float))
+  assert_eq(sub_sv.left[0], (3.0 : Float))
+  assert_eq(sub_sv.right[0], (-3.0 : Float))
 
   let msv = stereo.mut_view()
   let ro_from_mut = msv[0:2]
   assert_eq(ro_from_mut.length(), 2)
-  assert_eq(ro_from_mut.left()[0], (1.0 : Float))
-  assert_eq(ro_from_mut.right()[1], (-2.0 : Float))
+  assert_eq(ro_from_mut.left[0], (1.0 : Float))
+  assert_eq(ro_from_mut.right[1], (-2.0 : Float))
 }

@@ -71,7 +71,7 @@ test "compile and process a mono graph" {
   compiled.process()
 
   assert_true(
-    compiled.output().left().all(sample => (sample - 0.2).abs() < 0.000001),
+    compiled.output().left.all(sample => (sample - 0.2).abs() < 0.000001),
   )
 }
 ```
@@ -125,7 +125,7 @@ test "retune a compiled graph" {
   })
   let compiled = @graph.PatchRuntime(patch, context)
   let level = patch.control("level").unwrap()
-  let output = compiled.output().left()
+  let output = compiled.output().left
 
   compiled.process()
   assert_true(output.all(sample => sample == 0.25))
@@ -145,8 +145,8 @@ test "retune a compiled graph" {
 ## Channels
 
 Mono patches are built with `Patch::build` (returning a `Signal`) and stereo
-patches with `Patch::build_stereo` (returning a `StereoSignal`). `left()` and
-`right()` expose channel 0 and channel 1 as read-only `ArrayView[Float]` slices.
+patches with `Patch::build_stereo` (returning a `StereoSignal`). The output's `left` and
+`right` expose channel 0 and channel 1 as read-only `ArrayView[Float]` slices.
 An owner that requires a specific channel count states it with `channels=`, and
 compile rejects a mismatch with `WrongChannels`.
 
@@ -165,8 +165,8 @@ test "compile a stereo graph" {
 
   compiled.process()
 
-  assert_true(compiled.output().left().all(sample => sample > 0.99))
-  assert_true(compiled.output().right().all(sample => sample.abs() < 0.000001))
+  assert_true(compiled.output().left.all(sample => sample > 0.99))
+  assert_true(compiled.output().right.all(sample => sample.abs() < 0.000001))
 
   try @graph.PatchRuntime(patch, context, channels=Mono) catch {
     WrongChannels(expected=needed, actual=got, ..) =>
@@ -199,11 +199,11 @@ test "modulate a carrier's phase" {
   // The same operators, ticked directly.
   let modulator = @dsp.Oscillator()
   let carrier = @dsp.Oscillator()
-  let step = (hz : Double) => @dsp.PhaseStep::from_hz(hz, context.sample_rate())
+  let step = (hz : Double) => @dsp.PhaseStep::from_hz(hz, context.sample_rate)
   for i in 0..<64 {
     let offset = modulator.tick_sine(step=step(440.0)) * 0.5
     assert_eq(
-      compiled.output().left()[i],
+      compiled.output().left[i],
       carrier.tick_sine_offset(step=step(220.0), phase_offset_turns=offset),
     )
   }
@@ -238,7 +238,7 @@ test "replace a graph at a block boundary" {
   )
   hot_swap.process()
 
-  assert_true(hot_swap.output().left().all(sample => sample == 0.75))
+  assert_true(hot_swap.output().left.all(sample => sample == 0.75))
 }
 ```
 

@@ -57,7 +57,7 @@ pub impl Show for ControlSpecError with fn output(self, logger) {
 ///|
 /// Validated declaration of one named parameter on a host-defined instrument.
 #derive(Eq, Debug)
-struct ControlSpec {
+pub struct ControlSpec {
   name : String
   key : @control.LocalParam
   ownership : ControlOwnership
@@ -97,36 +97,6 @@ pub fn ControlSpec::ControlSpec(
     raise IncompatibleControlKey(name, key, ownership)
   }
   { name, key, ownership, min, max, default, }
-}
-
-///|
-pub fn ControlSpec::name(self : ControlSpec) -> String {
-  self.name
-}
-
-///|
-pub fn ControlSpec::key(self : ControlSpec) -> @control.LocalParam {
-  self.key
-}
-
-///|
-pub fn ControlSpec::ownership(self : ControlSpec) -> ControlOwnership {
-  self.ownership
-}
-
-///|
-pub fn ControlSpec::min(self : ControlSpec) -> Double {
-  self.min
-}
-
-///|
-pub fn ControlSpec::max(self : ControlSpec) -> Double {
-  self.max
-}
-
-///|
-pub fn ControlSpec::default(self : ControlSpec) -> Double {
-  self.default
 }
 
 ///|

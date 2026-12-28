@@ -29,7 +29,7 @@ fn[K] pm_play(
     ignore(dsp.process_frames(size))
     guard dsp.last_sanitized_count() == 0 else { return None }
     for i in 0..<size {
-      samples.push(dsp.output().left()[i].to_double())
+      samples.push(dsp.output().left[i].to_double())
     }
   }
   Some(samples)
@@ -136,7 +136,7 @@ fn audio_rate_frequency_holds(seed : Int32) -> Bool raise {
       Some(turns) => p.oscillator(freq, waveform~, phase=p.constant(turns))
     }
   })
-  let period = Float::from_double(1.0 / pm_rate().hz())
+  let period = Float::from_double(1.0 / pm_rate().hz)
   let lfo = @dsp.Oscillator()
   let osc = @dsp.Oscillator()
   let wanted = Array::makei(total, _ => {

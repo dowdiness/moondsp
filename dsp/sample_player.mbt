@@ -217,7 +217,7 @@ fn compute_playback_rate(
   } else {
     1.0
   }
-  loop_scale * @math.pow(2.0, (pitch - block.root.midi()) / 12.0) * speed
+  loop_scale * @math.pow(2.0, (pitch - block.root.midi) / 12.0) * speed
 }
 
 ///|
@@ -311,8 +311,8 @@ pub fn SamplePlayer::fill(
       self.layout = Mono
     }
   }
-  let left = output.left()
-  let right = output.right()
+  let left = output.left
+  let right = output.right
   let block = match self.phase {
     Idle => return Mono
     Finished => {
@@ -372,8 +372,8 @@ fn SamplePlayer::render(
   guard is_finite(rate) else { return start }
   let memory = self.store.memory
   let stride = block.layout.width()
-  let left = output.left()
-  let right = output.right()
+  let left = output.left
+  let right = output.right
   let mut i = start
   while i < end_frame {
     let position = self.position

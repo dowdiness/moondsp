@@ -475,7 +475,7 @@ pub fn SignalBus::sample_at(
   time : @time.Rational,
   before~ : Bool = false,
 ) -> Double raise VmQueryError {
-  let scaled = time.mul_checked(self.rate.factor()) catch {
+  let scaled = time.mul_checked(self.rate.factor) catch {
     _ => raise TimeOverflow
   }
   let is_integer = scaled.is_integer()

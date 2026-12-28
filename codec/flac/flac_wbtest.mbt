@@ -104,7 +104,7 @@ test "decode_with_limit accepts stream at exact limit and rejects repeated CONST
         total_samples=0L,
       )
       let decoded = decode_with_limit(exact, exact_samples)
-      assert_eq(decoded.samples().length(), exact_samples.to_int())
+      assert_eq(decoded.samples.length(), exact_samples.to_int())
       assert_eq(decoded.frame_count(), block_size * frame_count)
       let over = build_constant_flac(
         channels~,

@@ -182,7 +182,7 @@ fn OfflineRender::OfflineRender(
   let rate = @transport.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
-  let spec = @plan.RenderSpec(score.info, score.tempo(), rate, cycles?, layers~) catch {
+  let spec = @plan.RenderSpec(score.info, score.tempo, rate, cycles?, layers~) catch {
     @plan.PastTransport(cycle) => raise PastTransport(cycle)
     @plan.TooLong => raise TooLong
   }

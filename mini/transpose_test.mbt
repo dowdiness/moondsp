@@ -125,7 +125,7 @@ test "transpose preserves source highlighting origins on original notes" {
   for ev in events {
     let loc = locate_event(draft, ev)
     guard loc is Located(atom, refs) else { fail("expected Located origin") }
-    assert_true(atom.end() > atom.start())
+    assert_true(atom.end > atom.start)
     assert_eq(refs.length(), 1)
   }
 }

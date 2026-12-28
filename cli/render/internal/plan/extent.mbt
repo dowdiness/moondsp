@@ -27,7 +27,7 @@ fn Extent::Extent(
 ) -> Extent {
   let zero = @time.Rational::zero()
   match (cycles, info.layout()) {
-    (Some(cycles), _) => Requested(@time.Rational::from_int(cycles.count()))
+    (Some(cycles), _) => Requested(@time.Rational::from_int(cycles.count))
     (None, Song(duration, repeat=false)) => WholeSong(duration)
     (None, Song(duration, repeat=true)) => OnePass(lead_in=zero, pass=duration)
     (None, Loop) =>

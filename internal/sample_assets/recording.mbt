@@ -41,7 +41,7 @@ pub fn prepare_pcm(
       let file = @flac.decode_with_limit(bytes, budget, max_channels=2) catch {
         error => raise InvalidFlac(error)
       }
-      (file.samples(), file.channels(), file.sample_rate())
+      (file.samples, file.channels, file.sample_rate)
     }
     _ => {
       let file = @wav.decode_with_limit(bytes, budget, max_channels=2) catch {
@@ -56,7 +56,7 @@ pub fn prepare_pcm(
         DataTooLarge =>
           raise InvalidRecording("WAV exceeds \{budget} decoded samples")
       }
-      (file.samples(), file.channels(), file.sample_rate())
+      (file.samples, file.channels, file.sample_rate)
     }
   }
   let frames = samples.length() / source_channels
@@ -66,7 +66,7 @@ pub fn prepare_pcm(
     _ => Mono
   }
   let width = layout.width()
-  let ratio = rate.hz() / hz.to_double()
+  let ratio = rate.hz / hz.to_double()
   let size = (frames.to_double() * ratio).round().max(1.0)
   guard size <= (MAX_RECORDING_SAMPLES / width).to_double() else {
     raise InvalidRecording(

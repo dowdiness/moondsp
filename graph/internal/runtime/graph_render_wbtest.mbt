@@ -636,7 +636,7 @@ fn renders_alike(
   for _ in 0..<3 {
     x.process()
     y.process()
-    for i in 0..<context.block_size() {
+    for i in 0..<context.block_size {
       guard same_sample(x.left.get(i), y.left.get(i)) &&
         same_sample(x.right.get(i), y.right.get(i)) else {
         return false

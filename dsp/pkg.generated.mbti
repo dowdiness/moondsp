@@ -128,11 +128,12 @@ pub(all) enum BandLimitedWaveform {
 }
 
 #derive(Eq, @debug.Debug)
-type Bpm
+pub struct Bpm {
+  value : Double
+}
 pub fn Bpm::Bpm(Double) -> Self raise DspValueError
 pub fn Bpm::assume_valid(Double) -> Self
 pub fn Bpm::default() -> Self
-pub fn Bpm::value(Self) -> Double
 
 type CutoffFrequency
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
@@ -184,13 +185,14 @@ pub struct DelaySamples {
 pub fn DelaySamples::DelaySamples(samples~ : Int32, capacity~ : Int32) -> Self raise DspValueError
 pub fn DelaySamples::assume_valid(samples~ : Int32, capacity~ : Int32) -> Self
 
-type DspContext
+pub struct DspContext {
+  sample_rate : SampleRate
+  block_size : Int32
+  samples : SampleStore
+}
 pub fn DspContext::DspContext(sample_rate~ : SampleRate, block_size~ : Int32, samples? : SampleStore) -> Self raise DspValueError
-pub fn DspContext::block_size(Self) -> Int32
 pub fn DspContext::make_buffer(Self, init? : Float) -> AudioBuffer
 pub fn DspContext::make_stereo_buffer(Self, init? : Float) -> StereoBuffer
-pub fn DspContext::sample_rate(Self) -> SampleRate
-pub fn DspContext::samples(Self) -> SampleStore
 
 type DuckEnvelope
 pub fn DuckEnvelope::DuckEnvelope(SampleRate, release_seconds? : Double) -> Self raise DspValueError
@@ -274,14 +276,15 @@ pub fn MasterDynamicsConfig::default() -> Self
 pub fn MasterDynamicsConfig::glue(drive? : Double, compression? : Double) -> Self raise DspValueError
 pub fn MasterDynamicsConfig::is_transparent(Self) -> Bool
 
-type MutStereoView
+pub struct MutStereoView {
+  left : MutArrayView[Float]
+  right : MutArrayView[Float]
+}
 pub fn MutStereoView::MutStereoView(left~ : MutArrayView[Float], right~ : MutArrayView[Float]) -> Self raise DspValueError
 pub fn MutStereoView::empty() -> Self
 pub fn MutStereoView::fill(Self, Float) -> Unit
-pub fn MutStereoView::left(Self) -> MutArrayView[Float]
 pub fn MutStereoView::length(Self) -> Int32
 pub fn MutStereoView::mut_view(Self, start? : Int32, end? : Int32) -> Self
-pub fn MutStereoView::right(Self) -> MutArrayView[Float]
 #alias("_[_:_]")
 pub fn MutStereoView::view(Self, start? : Int32, end? : Int32) -> StereoView
 
@@ -398,9 +401,10 @@ pub fn SamplePlayer::playback_rate(SampleStore, id~ : Int32, midi_pitch~ : Doubl
 pub fn SamplePlayer::reset(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
-type SampleRate
+pub struct SampleRate {
+  hz : Double
+}
 pub fn SampleRate::SampleRate(Double) -> Self raise DspValueError
-pub fn SampleRate::hz(Self) -> Double
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SampleRegistrationError {
@@ -447,10 +451,11 @@ pub fn SliceFraction::SliceFraction(Double) -> Self raise DspValueError
 pub fn SliceFraction::assume_valid(Double) -> Self
 pub fn SliceFraction::is_valid(Double) -> Bool
 
-type SmoothingTime
+pub struct SmoothingTime {
+  share : Float
+}
 pub fn SmoothingTime::assume_valid_seconds(Double, SampleRate) -> Self
 pub fn SmoothingTime::seconds(Double, SampleRate) -> Self raise DspValueError
-pub fn SmoothingTime::share(Self) -> Float
 pub impl OnePoleRate for SmoothingTime
 
 #derive(Eq, @debug.Debug)
@@ -474,14 +479,15 @@ pub fn StepSmoother::set_target(Self, PhaseStep) -> Unit
 pub fn StepSmoother::target(Self) -> PhaseStep
 pub fn StepSmoother::tick(Self) -> PhaseStep
 
-type StereoBuffer
+pub struct StereoBuffer {
+  left : AudioBuffer
+  right : AudioBuffer
+}
 pub fn StereoBuffer::StereoBuffer(left~ : AudioBuffer, right~ : AudioBuffer) -> Self raise DspValueError
 pub fn StereoBuffer::fill(Self, Float) -> Unit
 pub fn StereoBuffer::filled(Int32, init? : Float) -> Self
-pub fn StereoBuffer::left(Self) -> AudioBuffer
 pub fn StereoBuffer::length(Self) -> Int32
 pub fn StereoBuffer::mut_view(Self, start? : Int32, end? : Int32) -> MutStereoView
-pub fn StereoBuffer::right(Self) -> AudioBuffer
 #alias("_[_:_]")
 pub fn StereoBuffer::view(Self, start? : Int32, end? : Int32) -> StereoView
 
@@ -522,12 +528,13 @@ pub fn StereoReverb::StereoReverb(SampleRate, decay_seconds? : Double, damping? 
 pub fn StereoReverb::process(Self, input~ : StereoView, output~ : MutStereoView) -> Unit
 pub fn StereoReverb::reset(Self) -> Unit
 
-type StereoView
+pub struct StereoView {
+  left : ArrayView[Float]
+  right : ArrayView[Float]
+}
 pub fn StereoView::StereoView(left~ : ArrayView[Float], right~ : ArrayView[Float]) -> Self raise DspValueError
 pub fn StereoView::empty() -> Self
-pub fn StereoView::left(Self) -> ArrayView[Float]
 pub fn StereoView::length(Self) -> Int32
-pub fn StereoView::right(Self) -> ArrayView[Float]
 #alias("_[_:_]")
 pub fn StereoView::view(Self, start? : Int32, end? : Int32) -> Self
 

@@ -266,7 +266,7 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
   }
   let row : Array[Json] = [
     Json::number(5.0),
-    Json(atom.epoch.serial().to_double()),
+    Json(atom.epoch.serial.to_double()),
     Json(atom.serial.to_double()),
     frame_serial,
     Json(source_event.whole.start.to_double()),
@@ -274,9 +274,9 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
     Json(bindings.length()),
   ]
   for binding in bindings {
-    row.push(Json(binding.reference().serial.to_double()))
-    row.push(Json(binding.binding().serial.to_double()))
-    row.push(Json(binding.definition().serial.to_double()))
+    row.push(Json(binding.reference.serial.to_double()))
+    row.push(Json(binding.binding.serial.to_double()))
+    row.push(Json(binding.definition.serial.to_double()))
   }
   let decoded = @json.parse(
     locate_onsets(draft, Json::array([Json::array(row)]).stringify()),
@@ -354,7 +354,7 @@ test "an onset is located by its pitch, negative or a root" {
     assert_true(wire_pitch == pitch)
     let row : Json = [
       0,
-      Json(atom.epoch.serial().to_double()),
+      Json(atom.epoch.serial.to_double()),
       Json(atom.serial.to_double()),
       frame_serial,
       Json(event.whole.start.to_double()),

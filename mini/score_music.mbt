@@ -23,7 +23,7 @@ fn MusicGraph::scaled(
   id : Int32,
   scale : @pattern.TimeScale,
 ) -> Int32 {
-  let rate = scale.factor()
+  let rate = scale.factor
   self.add(15, music_pair(rate.numerator) + music_pair(rate.denominator), [id])
 }
 
@@ -46,7 +46,7 @@ fn MusicGraph::operation(
       Declared({ owners, .. }) =>
         [
           for owner in owners if playing.contains(owner.0) => {
-            owner.1.key().in_bank(owner.0.code()).encode()
+            owner.1.key.in_bank(owner.0.code()).encode()
           }
         ]
     }
@@ -85,7 +85,7 @@ fn MusicGraph::operation(
     Degrade(_, p, _) =>
       self.add(
         19,
-        [words[start]] + music_pair(p.value().reinterpret_as_int64()),
+        [words[start]] + music_pair(p.value.reinterpret_as_int64()),
         children,
       )
     _ => self.add(words[node.offset], values(), children)

@@ -45,27 +45,10 @@ pub fn[C] SongPart::at(
 
 ///|
 /// Where a part landed: its section over a span of song time.
-struct SectionOccurrence[C] {
+pub struct SectionOccurrence[C] {
   id : @identity.OccurrenceId
   section : Section[C]
   span : @time.Span
-}
-
-///|
-pub fn[C] SectionOccurrence::id(
-  self : SectionOccurrence[C],
-) -> @identity.OccurrenceId {
-  self.id
-}
-
-///|
-pub fn[C] SectionOccurrence::section(self : SectionOccurrence[C]) -> Section[C] {
-  self.section
-}
-
-///|
-pub fn[C] SectionOccurrence::span(self : SectionOccurrence[C]) -> @time.Span {
-  self.span
 }
 
 ///|
@@ -100,7 +83,7 @@ pub fn[C] arrange(
 ) -> Song[C] raise SongBuildError {
   let uses : Map[String, Int32] = Map([])
   let parts = sections.map(section => {
-    let name = section.id().value()
+    let name = section.id().0
     let n = uses.get(name).unwrap_or(0) + 1
     uses[name] = n
     // The name is already an id. A colon and digits preserve that grammar.
@@ -128,7 +111,7 @@ pub fn[C] Song::Song(
   let ids : Map[String, Bool] = Map([])
   let mut cursor = @time.Rational::from_int(0)
   for part in parts {
-    let id = part.id.value()
+    let id = part.id.0
     if ids.contains(id) {
       raise DuplicateOccurrence(id)
     }

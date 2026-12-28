@@ -671,7 +671,7 @@ pub fn vocabulary(
       .map(sample => SoundTerm::{
         name: sample.sound.name(),
         description: sample.description.unwrap_or(
-          "local recording, MIDI \{sample.sound.root.midi()}",
+          "local recording, MIDI \{sample.sound.root.midi}",
         ),
         source: match sample.waveform {
           Generated(_) => Generated

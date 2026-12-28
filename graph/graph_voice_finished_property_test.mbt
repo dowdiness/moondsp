@@ -108,12 +108,12 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
       }
     }
     ignore(dsp.process_frames(length))
-    let out = dsp.output().left()
+    let out = dsp.output().left
     for i in 0..<length {
       quiet_frames = if out[i].abs() <= 0.0001 { quiet_frames + 1 } else { 0 }
     }
     let idle = gates.iter().all(gate => gate.idle_after(block))
-    guard dsp.has_finished() == (idle && quiet_frames >= ctx.block_size()) else {
+    guard dsp.has_finished() == (idle && quiet_frames >= ctx.block_size) else {
       return false
     }
   }
@@ -189,11 +189,11 @@ test "silence covers both channels, excludes padding, and starts over on reset" 
       assert_true(voice.set(level, c.amp.0) is Applied)
       assert_true(voice.process_frames(1))
       if c.pan_right {
-        assert_eq(voice.output().left()[0], 0.0)
-        assert_true(voice.output().right()[0] > 0.0)
+        assert_eq(voice.output().left[0], 0.0)
+        assert_true(voice.output().right[0] > 0.0)
       } else {
-        assert_true(voice.output().left()[0] > 0.0)
-        assert_eq(voice.output().right()[0], 0.0)
+        assert_true(voice.output().left[0] > 0.0)
+        assert_eq(voice.output().right[0], 0.0)
       }
       assert_true(voice.set(level, 0.0) is Applied)
       assert_true(voice.process_frames(block_size - 1))

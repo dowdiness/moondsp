@@ -16,7 +16,7 @@ impl ToJson for OnsetPart with fn to_json(self) {
     Pattern => Json::null()
     SongPart(outline, repetition~) =>
       {
-        "id": outline.id.value(),
+        "id": outline.id.0,
         "name": outline.name,
         "section": outline.section,
         "repetition": Json::number(repetition.to_double()),

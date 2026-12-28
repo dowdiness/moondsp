@@ -277,10 +277,10 @@ fn host_holds(
   match (playback_host.state, store, player) {
     (NoStore, None, None) => true
     (Ready(samples~, rate~, ..), Some((store, hz)), None) =>
-      physical_equal(samples, store) && rate.hz() == hz
+      physical_equal(samples, store) && rate.hz == hz
     (Playing(samples~, rate~, player=p, ..), Some((store, hz)), Some(q)) =>
       physical_equal(samples, store) &&
-      rate.hz() == hz &&
+      rate.hz == hz &&
       physical_equal(p, q) &&
       plays_at(p, hz)
     _ => false

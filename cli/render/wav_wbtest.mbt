@@ -20,9 +20,9 @@ test "export normalization applies one gain across both stereo channels" {
   for (target_dbfs, expected) in cases {
     let encoded = encode_normalized_wav(samples[:], target_dbfs)
     let decoded = @wav.decode(encoded.bytes)
-    assert_eq(decoded.channels(), 2)
+    assert_eq(decoded.channels, 2)
     assert_eq(decoded.frame_count(), 2)
-    assert_eq(decoded.samples().iter().collect(), expected)
+    assert_eq(decoded.samples.iter().collect(), expected)
   }
 }
 
@@ -30,13 +30,13 @@ test "export normalization applies one gain across both stereo channels" {
 test "normalizing a nonzero Float32 subnormal does not overflow the gain" {
   let tiny = Float::from_double(1.0e-40)
   let encoded = encode_normalized_wav([tiny, -tiny], 0.0)
-  assert_eq(@wav.decode(encoded.bytes).samples().iter().collect(), [1.0, -1.0])
+  assert_eq(@wav.decode(encoded.bytes).samples.iter().collect(), [1.0, -1.0])
 }
 
 ///|
 test "normalization keeps the Float32 peak that is written, not the one requested" {
   let encoded = encode_normalized_wav([0.0, 0.5], -900.0)
-  let written = @wav.decode(encoded.bytes).samples()[1]
+  let written = @wav.decode(encoded.bytes).samples[1]
   guard encoded.normalization is Some({ gain, encoded_peak, }) else {
     fail("expected the normalization")
   }
@@ -52,10 +52,7 @@ test "silent and empty PCM can be exported only without a normalization target" 
   let cases : Array[Array[Float]] = [[], [0.0, -0.0]]
   for samples in cases {
     let original = @wav.decode(encode_stereo_wav(samples[:], 0.0, None).bytes)
-    assert_eq(
-      original.samples().iter().collect(),
-      samples.map(Float::to_double),
-    )
+    assert_eq(original.samples.iter().collect(), samples.map(Float::to_double))
     try encode_normalized_wav(samples[:], -1.0) catch {
       NoNormalizablePeak => ()
       _ => fail("expected the missing peak to be reported")

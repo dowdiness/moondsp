@@ -201,7 +201,7 @@ test "four strategies for C Am F G7" {
     )
     @harmony.Voicing(
       [
-        @pitch.MidiNote(chord.root.semitone() + 36),
+        @pitch.MidiNote(chord.root.semitone + 36),
         ..led.unwrap().target.pitches(),
       ],
     )

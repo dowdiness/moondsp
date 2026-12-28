@@ -18,7 +18,7 @@ fn sample_frame(
   ignore(
     player.fill(block, number~, pitch~, speed~, begin~, end~, loop_samples~),
   )
-  { left: block.left().get(0), right: block.right().get(0), }
+  { left: block.left.get(0), right: block.right.get(0), }
 }
 
 ///|
@@ -71,8 +71,8 @@ fn sample_test_play(
     )
     assert_true(layout is Mono)
     for index in 0..<4 {
-      assert_eq(block.left().get(index), block.right().get(index))
-      played.push(block.left().get(index).to_double())
+      assert_eq(block.left.get(index), block.right.get(index))
+      played.push(block.left.get(index).to_double())
     }
   }
   played[:count].to_owned()
@@ -426,9 +426,9 @@ test "a sample number with no waveform plays silence" {
     assert_eq(played, [0.0, 0.0, 0.0, 0.0])
   }
   let default_store = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=4,
-  ).samples()
+      sample_rate=@dsp.SampleRate(48000.0),
+      block_size=4,
+    ).samples
   assert_eq(default_store.entries(), 0)
   let played = sample_test_play(@dsp.SamplePlayer(default_store), 4)
   assert_eq(played, [0.0, 0.0, 0.0, 0.0])
@@ -1422,7 +1422,7 @@ test "loop_samples stretches and compresses playback rate and composes with spee
     let player = @dsp.SamplePlayer(store)
     let block = @dsp.StereoBuffer::filled(frames)
     ignore(player.fill(block, number~, pitch~, speed~, loop_samples~))
-    Array::makei(frames, i => block.left().get(i).to_double())
+    Array::makei(frames, i => block.left.get(i).to_double())
   }
   // 8-sample waveform stretched to 16 samples -> rate = 0.5
   let stretched = play(6, 16.0, 1.0, 60.0)

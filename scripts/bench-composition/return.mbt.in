@@ -45,8 +45,8 @@ pub fn fingerprint() -> UInt32 {
   }
   let mut h = 2166136261U
   for i in 0..<output.length() {
-    let l = output.left()[i]
-    let r = output.right()[i]
+    let l = output.left[i]
+    let r = output.right[i]
     guard l.is_finite() && r.is_finite() else { panic() }
     h = (h ^ l.reinterpret_as_uint()) * 16777619U
     h = (h ^ r.reinterpret_as_uint()) * 16777619U
@@ -58,8 +58,8 @@ pub fn fingerprint() -> UInt32 {
 #export_name("sample_bits")
 pub fn sample_bits(n : Int32) -> UInt32 {
   if n < output.length() {
-    output.left()[n].reinterpret_as_uint()
+    output.left[n].reinterpret_as_uint()
   } else {
-    output.right()[n - output.length()].reinterpret_as_uint()
+    output.right[n - output.length()].reinterpret_as_uint()
   }
 }

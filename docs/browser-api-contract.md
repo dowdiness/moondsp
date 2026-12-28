@@ -288,7 +288,7 @@ pub async fn observe(native : @host.NativeEngine) -> @host.EngineExit {
 `wait()` uses `js_async.run_promise` to give each native wait its own cancellation
 signal. `EngineExit::Failed(RuntimeFailure)` is a returned value, not a raised
 task-group failure. `RuntimeFailure` exposes `code()`, `message()`, `node_index()`,
-`cause()`, and `native()`. The native error and its arbitrary cause retain their
+`cause()`, and the `native` field. The native error and its arbitrary cause retain their
 identity; absent, explicit `null`, and explicit `undefined` causes remain distinct.
 
 `close()` returns `Result[Unit, RuntimeFailure]` and protects the bounded native

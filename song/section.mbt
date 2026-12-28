@@ -9,7 +9,7 @@ pub(all) suberror SectionBuildError {
 
 ///|
 /// One layer of a section: content with the identity playback keys it by.
-struct SectionLayer[C] {
+pub struct SectionLayer[C] {
   id : @identity.SectionLayerId
   content : C
 }
@@ -20,16 +20,6 @@ pub fn[C] SectionLayer::SectionLayer(
   content~ : C,
 ) -> SectionLayer[C] {
   { id, content, }
-}
-
-///|
-pub fn[C] SectionLayer::id(self : SectionLayer[C]) -> @identity.SectionLayerId {
-  self.id
-}
-
-///|
-pub fn[C] SectionLayer::content(self : SectionLayer[C]) -> C {
-  self.content
 }
 
 ///|
@@ -73,7 +63,7 @@ pub fn[C] Section::Section(
   guard !layers.is_empty() else { raise EmptyLayers }
   let ids : Map[String, Bool] = Map([])
   for layer in layers {
-    let id = layer.id.value()
+    let id = layer.id.0
     if ids.contains(id) {
       raise DuplicateLayer(id)
     }

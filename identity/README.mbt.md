@@ -63,11 +63,11 @@ test "create typed stable IDs" {
   let occurrence = @identity.OccurrenceId::from_string("verse:2")
   let graph = @identity.PatchNodeId::from_string("graph.node_3")
 
-  @debug.assert_eq(pattern.value(), "pattern:intro_1")
-  @debug.assert_eq(section.value(), "section.intro")
-  @debug.assert_eq(layer.value(), "layer-main")
-  @debug.assert_eq(occurrence.value(), "verse:2")
-  @debug.assert_eq(graph.value(), "graph.node_3")
+  @debug.assert_eq(pattern.0, "pattern:intro_1")
+  @debug.assert_eq(section.0, "section.intro")
+  @debug.assert_eq(layer.0, "layer-main")
+  @debug.assert_eq(occurrence.0, "verse:2")
+  @debug.assert_eq(graph.0, "graph.node_3")
 }
 ```
 

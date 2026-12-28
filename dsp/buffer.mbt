@@ -115,7 +115,7 @@ pub fn AudioBuffer::view(
 
 ///|
 /// A pre-allocated stereo pair of equal-length audio buffers (`left` and `right`).
-struct StereoBuffer {
+pub struct StereoBuffer {
   left : AudioBuffer
   right : AudioBuffer
 }
@@ -143,18 +143,6 @@ pub fn StereoBuffer::filled(size : Int32, init~ : Float = 0.0) -> StereoBuffer {
 }
 
 ///|
-/// Return the left channel buffer.
-pub fn StereoBuffer::left(self : StereoBuffer) -> AudioBuffer {
-  self.left
-}
-
-///|
-/// Return the right channel buffer.
-pub fn StereoBuffer::right(self : StereoBuffer) -> AudioBuffer {
-  self.right
-}
-
-///|
 /// Return the number of sample frames stored in each channel.
 pub fn StereoBuffer::length(self : StereoBuffer) -> Int32 {
   self.left.length()
@@ -170,7 +158,7 @@ pub fn StereoBuffer::fill(self : StereoBuffer, value : Float) -> Unit {
 ///|
 /// A non-owning read-only stereo view pairing equal-length left and right slices.
 #valtype
-struct StereoView {
+pub struct StereoView {
   left : ArrayView[Float]
   right : ArrayView[Float]
 }
@@ -186,18 +174,6 @@ pub fn StereoView::StereoView(
     raise ChannelLengthMismatch(left.length(), right.length())
   }
   { left, right, }
-}
-
-///|
-/// Return the read-only left channel slice.
-pub fn StereoView::left(self : StereoView) -> ArrayView[Float] {
-  self.left
-}
-
-///|
-/// Return the read-only right channel slice.
-pub fn StereoView::right(self : StereoView) -> ArrayView[Float] {
-  self.right
 }
 
 ///|
@@ -234,7 +210,7 @@ pub fn StereoBuffer::view(
 ///|
 /// A non-owning mutable stereo view pairing equal-length left and right slices.
 #valtype
-struct MutStereoView {
+pub struct MutStereoView {
   left : MutArrayView[Float]
   right : MutArrayView[Float]
 }
@@ -250,18 +226,6 @@ pub fn MutStereoView::MutStereoView(
     raise ChannelLengthMismatch(left.length(), right.length())
   }
   { left, right, }
-}
-
-///|
-/// Return the mutable left channel slice.
-pub fn MutStereoView::left(self : MutStereoView) -> MutArrayView[Float] {
-  self.left
-}
-
-///|
-/// Return the mutable right channel slice.
-pub fn MutStereoView::right(self : MutStereoView) -> MutArrayView[Float] {
-  self.right
 }
 
 ///|

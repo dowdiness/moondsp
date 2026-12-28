@@ -79,7 +79,7 @@ fn[C] song(parts : Array[SongPart[C]]) -> Song[C] {
 ///|
 /// Each occurrence as its id and span, in written order.
 fn[C] layout(song : Song[C]) -> Array[(String, @time.Span)] {
-  song.occurrences().iter().map(o => (o.id().value(), o.span())).collect()
+  song.occurrences().iter().map(o => (o.id.0, o.span)).collect()
 }
 
 ///|
@@ -347,18 +347,14 @@ test "map turns every section once and keeps the layout" {
   assert_eq(mapped.duration(), cycles(5))
   let occurrences = mapped.occurrences()
   assert_eq(
-    occurrences.map(o => {
-      (o.id().value(), o.span(), o.section().layers()[0].content())
-    }),
+    occurrences.map(o => (o.id.0, o.span, o.section.layers()[0].content)),
     [
       ("v1", span(cycles(0), cycles(2)), "note 60"),
       ("c1", span(cycles(2), cycles(3)), "note 64"),
       ("v2", span(cycles(3), cycles(5)), "note 60"),
     ],
   )
-  assert_true(
-    physical_equal(occurrences[0].section(), occurrences[2].section()),
-  )
+  assert_true(physical_equal(occurrences[0].section, occurrences[2].section))
 }
 
 ///|

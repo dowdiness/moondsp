@@ -206,7 +206,7 @@ fn[A] eval_upper_tree_structure(
     Ply(item, count) => item.ply(count)
     Euclid(item, rhythm) => item.euclid(rhythm)
     Degrade(item, probability, _) =>
-      if probability.value() >= 1.0 {
+      if probability.value >= 1.0 {
         @pattern.Pat::silence()
       } else {
         item
@@ -233,7 +233,7 @@ fn eval_upper_voice(
       @pattern.Pat::pure(change)
     }
     Combine(Degrade(child, p, _)) =>
-      if p.value() >= 1.0 {
+      if p.value >= 1.0 {
         cursor.val = cursor.val + count_tree_leaves(child)
         @pattern.Pat::silence()
       } else {
@@ -241,7 +241,7 @@ fn eval_upper_voice(
           child,
           positions,
           cursor,
-          uncertain=uncertain || p.value() > 0.0,
+          uncertain=uncertain || p.value > 0.0,
         )
       }
     Combine(structure) =>
@@ -261,7 +261,7 @@ fn eval_upper_voice(
 /// endpoints are `0`) so the resulting signal remains periodic.
 fn eval_upper_gate(tree : PatternTree[ControlInput]) -> @pattern.ControlSignal {
   match tree {
-    Combine(Degrade(_, p, _)) if p.value() > 0.0 =>
+    Combine(Degrade(_, p, _)) if p.value > 0.0 =>
       @pattern.ControlSignal::absent()
     Combine(structure) =>
       compile_control_structure(structure.map(eval_upper_gate))
@@ -293,7 +293,7 @@ fn eval_upper_gate(tree : PatternTree[ControlInput]) -> @pattern.ControlSignal {
 fn eval_upper_hold(tree : PatternTree[ControlInput]) -> @pattern.ControlSignal {
   match tree {
     Combine(Degrade(child, p, _)) =>
-      if p.value() >= 1.0 {
+      if p.value >= 1.0 {
         @pattern.ControlSignal::absent()
       } else {
         eval_upper_hold(child)
@@ -535,7 +535,7 @@ pub fn PatternExpr::each_heard_sample_at(
     guard within_onset_budget(wrapped.query_cost(0.0)) else { return None }
     let pat = eval_upper_expr(wrapped, expr_pos~, voice_pos~)
     guard pat.repeat_from_start() is Some(period) else { return None }
-    let length = period.cycles()
+    let length = period.cycles
     guard within_onset_budget(
       wrapped.query_cost(length.to_double(), from_cycle_start=true),
     ) else {
@@ -561,7 +561,7 @@ pub fn PatternExpr::each_heard_sample_at(
         }
       None =>
         match expr.kind {
-          Combine(Degrade(child, p, _)) if p.value() < 1.0 =>
+          Combine(Degrade(child, p, _)) if p.value < 1.0 =>
             collect_heard(child, outer)
           Combine(Silence | Degrade(_, _, _)) => ()
           Combine(Stack(children)) =>

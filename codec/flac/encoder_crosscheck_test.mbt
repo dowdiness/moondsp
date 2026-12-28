@@ -34,12 +34,12 @@ fn check(
   let f = @flac.decode(bytes_of_hex(hex))
   let full = (1L << (bits - 1)).to_double()
   let nbytes = (bits + 7) / 8
-  let got = Bytes::makei(f.samples().length() * nbytes, i => {
-    let v = (f.samples()[i / nbytes] * full).to_int64()
+  let got = Bytes::makei(f.samples.length() * nbytes, i => {
+    let v = (f.samples[i / nbytes] * full).to_int64()
     ((v >> (8 * (i % nbytes))) & 0xFFL).to_byte()
   })
   assert_eq(
-    (f.sample_rate(), f.channels(), f.bits_per_sample(), got),
+    (f.sample_rate, f.channels, f.bits_per_sample, got),
     (sample_rate, channels, bits, bytes_of_hex(pcm)),
   )
 }

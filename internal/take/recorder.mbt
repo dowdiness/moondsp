@@ -17,8 +17,8 @@ pub fn Recorder::written(self : Recorder) -> Int32 {
 
 ///|
 pub fn Recorder::append(self : Recorder, block : @moondsp.StereoView) -> Unit {
-  let left = block.left()
-  let right = block.right()
+  let left = block.left
+  let right = block.right
   let count = block.length()
   for i in 0..<count {
     self.pcm[(self.written + i) * 2] = left[i]

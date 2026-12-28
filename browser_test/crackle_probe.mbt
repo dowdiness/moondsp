@@ -535,7 +535,7 @@ fn CrackleProbeStream::process_block(
     }
     StreamCompiled(waveform, step, graph, reference_osc) => {
       graph.process()
-      crackle_probe_copy_buffer(graph.output().left(), output, block_size)
+      crackle_probe_copy_buffer(graph.output().left, output, block_size)
       reference_osc.fill_waveform(reference.mut_view(), waveform~, step~)
       graph.last_sanitized_count()
     }

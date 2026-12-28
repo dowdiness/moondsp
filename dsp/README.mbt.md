@@ -69,7 +69,7 @@ test "render one oscillator block" {
   oscillator.fill_waveform(
     output.mut_view(),
     waveform=@dsp.Waveform::Sine,
-    step=@dsp.PhaseStep::from_hz(440.0, context.sample_rate()),
+    step=@dsp.PhaseStep::from_hz(440.0, context.sample_rate),
   )
 
   assert_eq(output.length(), 128)
@@ -141,19 +141,19 @@ test "process a mono source into stereo" {
   let right = context.make_buffer()
   let oscillator = @dsp.Oscillator()
   let filter = @dsp.Svf(q=@dsp.QFactor(0.707))
-  let cutoff = @dsp.CutoffFrequency::hz(1200.0, context.sample_rate())
+  let cutoff = @dsp.CutoffFrequency::hz(1200.0, context.sample_rate)
   let position = @dsp.PanPosition(-0.5)
 
   oscillator.fill_waveform(
     mono.mut_view(),
     waveform=@dsp.Waveform::Saw,
-    step=@dsp.PhaseStep::from_hz(220.0, context.sample_rate()),
+    step=@dsp.PhaseStep::from_hz(220.0, context.sample_rate),
   )
   filter.process_in_place(mono.mut_view(), cutoff~, mode=LowPass)
   let gains = position.gains()
   let left_gain = gains.left
   let right_gain = gains.right
-  for index in 0..<context.block_size() {
+  for index in 0..<context.block_size {
     left.set(index, mono.get(index) * left_gain)
     right.set(index, mono.get(index) * right_gain)
   }

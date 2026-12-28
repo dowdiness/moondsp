@@ -30,7 +30,7 @@ fn struck_stone_patch(
 ///|
 fn audio_peak(audio : @render.Audio) -> Float raise {
   let mut peak : Float = 0.0
-  for sample in audio.samples() {
+  for sample in audio.samples {
     assert_true(sample.is_finite())
     let a = sample.abs()
     if a > peak {
@@ -42,8 +42,8 @@ fn audio_peak(audio : @render.Audio) -> Float raise {
 
 ///|
 fn audio_max_diff(a : @render.Audio, b : @render.Audio) -> Float raise {
-  let sa = a.samples()
-  let sb = b.samples()
+  let sa = a.samples
+  let sb = b.samples
   assert_eq(sa.length(), sb.length())
   let mut diff : Float = 0.0
   for i in 0..<sa.length() {
@@ -162,7 +162,7 @@ fn audio_window_peak(
   start_frame : Int32,
   end_frame : Int32,
 ) -> Float raise {
-  let samples = audio.samples()
+  let samples = audio.samples
   let start_idx = start_frame * 2
   let end_idx = end_frame * 2
   assert_true(start_idx >= 0 && end_idx <= samples.length())
@@ -437,7 +437,7 @@ test "param is for the sounds that declare the control, and one of them must" {
       is Some(found) else {
       fail("expected \{score} to be refused")
     }
-    found.problem().to_string()
+    found.problem.to_string()
   }
   inspect(
     refusal("s(\"bd tick\").param(\"lvel\", 0.9)"),

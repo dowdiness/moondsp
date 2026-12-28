@@ -78,29 +78,19 @@ pub extend SourceProblem with Show::{to_string}
 /// An advisory notice about a valid source, positioned at a UTF-16 offset into
 /// the whole source. Warnings do not refuse playback.
 #derive(Eq, Debug)
-struct SourceWarning {
+pub struct SourceWarning {
   at : Int32
-  detail : String
+  message : String
 }
 
 ///|
 fn SourceWarning::SourceWarning(at : Int32, detail : String) -> SourceWarning {
-  { at, detail, }
-}
-
-///|
-pub fn SourceWarning::at(self : SourceWarning) -> Int32 {
-  self.at
-}
-
-///|
-pub fn SourceWarning::message(self : SourceWarning) -> String {
-  self.detail
+  { at, message: detail, }
 }
 
 ///|
 pub impl Show for SourceWarning with fn output(self, logger) {
-  logger <+ "position \{self.at}: \{self.detail}"
+  logger <+ "position \{self.at}: \{self.message}"
 }
 
 ///|

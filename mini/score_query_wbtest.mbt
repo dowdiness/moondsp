@@ -263,9 +263,7 @@ fn check_window(
     for r in item.references {
       match r.binding {
         Some(b) =>
-          refs.push(
-            (b.reference().serial, b.binding().serial, b.definition().serial),
-          )
+          refs.push((b.reference.serial, b.binding.serial, b.definition.serial))
         None => ()
       }
     }
@@ -322,7 +320,7 @@ fn check_program(text : String) -> CompiledScore raise {
         -121L, -1L, 0L, 1L, 19L, 39L, 59L, 83L, 119L, 240L, 359L, 480L, 120000001L,
       ] {
       let start = @time.Rational(n, 120L) * rate
-      check_window(q, score, i, prog, start, start + score.window.span() * rate)
+      check_window(q, score, i, prog, start, start + score.window.span * rate)
     }
   }
   let parsed = parse_source(text, origins=input.sources, catalog=input.catalog)
@@ -336,12 +334,12 @@ fn check_program(text : String) -> CompiledScore raise {
     }
     Arrangement(song, _) =>
       for i, occ in song.occurrences() {
-        let section = occ.section()
+        let section = occ.section
         let prog = @score.ScoreProgram::compile_expr(
-          section.layers()[0].content(),
+          section.layers()[0].content,
           anchors?=parsed.anchors,
         )
-        check(i, prog, section.rate().factor())
+        check(i, prog, section.rate().factor)
       }
   }
   assert_true(
@@ -383,7 +381,7 @@ test "rotation and subdivision preserve whole events across arbitrary cuts" {
       )
       let s = finish_score(input)
       let prog = input.compile_program()
-      let span = s.window.span()
+      let span = s.window.span
       let cut = lo + span * @time.Rational(v.3.to_int64() + 1L, 257L)
       check_window(q, s, 0, prog, lo, lo + span)
       check_window(q, s, 0, prog, lo, cut)
@@ -435,7 +433,7 @@ test "partitioned windows at 3x preserve integer draws and 120 exact subdivision
       let cycle = data.0.reinterpret_as_int().to_int64() % 100080000L
       let start = @time.Rational(cycle * 360L + data.1.to_int64(), 360L)
       let cut = start + @time.Rational(1L + data.2.to_int64() % 30L, 720L)
-      let end = start + score.window.span()
+      let end = start + score.window.span
       check_window(q, score, 0, prog, start, end)
       check_window(q, score, 0, prog, start, cut)
       check_window(q, score, 0, prog, cut, end)
@@ -457,7 +455,7 @@ test "depth is the maximum simultaneous evaluator path, including mapped calls" 
     } else {
       let s = result.unwrap()
       let q = @build.query_buffer()
-      query_window(q, s, 0, 0, @time.Rational::from_int(0), s.window.span())
+      query_window(q, s, 0, 0, @time.Rational::from_int(0), s.window.span)
       assert_eq(@build.deepest(q), depth)
       assert_eq(@build.deepest(q), s.cost.depth)
     }

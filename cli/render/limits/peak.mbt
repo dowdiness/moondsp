@@ -1,7 +1,7 @@
 ///|
 /// A requested dBFS level and its nearest positive Float32 amplitude.
-struct PeakTarget {
-  requested_dbfs : Double
+pub struct PeakTarget {
+  dbfs : Double
   amplitude : Float
 }
 
@@ -25,15 +25,5 @@ pub fn PeakTarget::PeakTarget(
   }
   let amplitude = Float::from_double(@math.pow(10.0, requested_dbfs / 20.0))
   guard amplitude > 0.0 else { raise PeakTargetOutOfRange }
-  { requested_dbfs, amplitude, }
-}
-
-///|
-pub fn PeakTarget::dbfs(self : PeakTarget) -> Double {
-  self.requested_dbfs
-}
-
-///|
-pub fn PeakTarget::amplitude(self : PeakTarget) -> Float {
-  self.amplitude
+  { dbfs: requested_dbfs, amplitude, }
 }

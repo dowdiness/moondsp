@@ -2,7 +2,7 @@
 /// A validated fractional MIDI root pitch in `[0.0, 127.0]`.
 #valtype
 #derive(Eq, Compare, Hash, Debug)
-struct RootPitch {
+pub struct RootPitch {
   midi : Double
 }
 
@@ -28,9 +28,4 @@ pub fn RootPitch::RootPitch(midi : Double) -> RootPitch raise InvalidRootPitch {
 pub fn RootPitch::assume_valid(midi : Double) -> RootPitch {
   guard RootPitch::is_valid(midi) else { abort("not a valid root pitch") }
   { midi: midi + 0.0, }
-}
-
-///|
-pub fn RootPitch::midi(self : RootPitch) -> Double {
-  self.midi
 }

@@ -282,7 +282,7 @@ test "step argument spelling does not change identity or degrade drops" {
     let input = match
       @mini.Draft("s(\"bd sd hh cp\").gain(\"" + steps + "\").degradeBy(0.5)").prepare_playback() {
       Ok(input) => input
-      Err(diag) => fail(diag.problem().to_string())
+      Err(diag) => fail(diag.problem.to_string())
     }
     let prog = input.compile_program()
     query_program(prog, @time.Span(bus_r(0L, 1L), bus_r(8L, 1L))).map(event => {

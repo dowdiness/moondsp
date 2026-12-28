@@ -171,8 +171,8 @@ pub fn player_process() -> Bool {
         Playing => runtime.pool.process(output=runtime.output.mut_view())
       }
       let gain = scheduler_probe.gain
-      let left = runtime.output.left()
-      let right = runtime.output.right()
+      let left = runtime.output.left
+      let right = runtime.output.right
       for i in 0..<runtime.output.length() {
         left.set(i, left.get(i) * gain)
         right.set(i, right.get(i) * gain)
@@ -200,7 +200,7 @@ fn scheduler_probe_checked_sample(
 pub fn player_left_sample(index : Int32) -> Double {
   scheduler_probe_checked_sample(
     index,
-    scheduler_probe.runtime.map(r => r.output.left()),
+    scheduler_probe.runtime.map(r => r.output.left),
   )
 }
 
@@ -209,7 +209,7 @@ pub fn player_left_sample(index : Int32) -> Double {
 pub fn player_right_sample(index : Int32) -> Double {
   scheduler_probe_checked_sample(
     index,
-    scheduler_probe.runtime.map(r => r.output.right()),
+    scheduler_probe.runtime.map(r => r.output.right),
   )
 }
 

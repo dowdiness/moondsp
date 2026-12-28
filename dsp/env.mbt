@@ -52,7 +52,7 @@ pub fn StageTime::seconds(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> StageTime raise DspValueError {
-  guard whole_samples(seconds, sample_rate.hz()) is Some(samples) else {
+  guard whole_samples(seconds, sample_rate.hz) is Some(samples) else {
     raise InvalidStageTime(seconds)
   }
   { samples, }
@@ -65,7 +65,7 @@ pub fn StageTime::assume_valid_seconds(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> StageTime {
-  guard whole_samples(seconds, sample_rate.hz()) is Some(samples) else {
+  guard whole_samples(seconds, sample_rate.hz) is Some(samples) else {
     abort("not a stage time")
   }
   { samples, }
@@ -75,7 +75,7 @@ pub fn StageTime::assume_valid_seconds(
 /// Whether `StageTime::seconds(seconds, sample_rate)` accepts `seconds`:
 /// finite, not negative, and at most 2,147,483,647 samples at `sample_rate`.
 pub fn StageTime::is_valid(seconds : Double, sample_rate : SampleRate) -> Bool {
-  whole_samples(seconds, sample_rate.hz()) is Some(_)
+  whole_samples(seconds, sample_rate.hz) is Some(_)
 }
 
 ///|

@@ -8,7 +8,7 @@ test "silence before retiring the packed binding" {
   let out = @moondsp.StereoBuffer::filled(128)
   assert_true(p.scheduler.process(output=out.mut_view()) is Completed)
   for i in 0..<128 {
-    assert_eq(out.left().get(i), 0.0)
-    assert_eq(out.right().get(i), 0.0)
+    assert_eq(out.left.get(i), 0.0)
+    assert_eq(out.right.get(i), 0.0)
   }
 }

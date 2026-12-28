@@ -19,7 +19,7 @@ test "a song cannot lose a note without reporting it, even on its last frame" {
     }
   }
   let audio = @render.audio("silence()")
-  assert_true(audio.samples().all(x => x == 0.0))
+  assert_true(audio.samples.all(x => x == 0.0))
 }
 
 ///|
@@ -49,11 +49,11 @@ test "a recording reports every refused note within the requested length" {
 test "playing only one occurrence retains the song's tempo" {
   let verse = @song.section("verse", @score.note(60))
   let song = @song.arrange([verse], bpm=60)
-  let isolated = song.solo(song.occurrences()[0].id()).unwrap()
+  let isolated = song.solo(song.occurrences()[0].id).unwrap()
   assert_eq(isolated.bpm(), song.bpm())
   let audio = @render.audio(isolated)
   assert_eq(audio.frames(), 192000)
-  assert_true(audio.samples() == @render.audio(song).samples())
+  assert_true(audio.samples == @render.audio(song).samples)
 }
 
 ///|
@@ -68,8 +68,8 @@ test "successive cycles end at the same samples as one continuous take" {
   assert_eq(whole.frames(), 188853)
   assert_eq(first.frames() + second.frames(), whole.frames())
   let cut = first.frames() * 2
-  assert_true(first.samples() == whole.samples()[:cut])
-  assert_true(second.samples() == whole.samples()[cut:])
+  assert_true(first.samples == whole.samples[:cut])
+  assert_true(second.samples == whole.samples[cut:])
   assert_eq(p.sample_position(), whole.frames().to_double())
 }
 
@@ -87,8 +87,8 @@ test "cycle cuts preserve an arbitrary starting phase near both sides of a downb
     let second = @render.capture(p, Cycles(1))
     assert_eq(first.frames() + second.frames(), whole.frames())
     let cut = first.frames() * 2
-    assert_true(first.samples() == whole.samples()[:cut])
-    assert_true(second.samples() == whole.samples()[cut:])
+    assert_true(first.samples == whole.samples[:cut])
+    assert_true(second.samples == whole.samples[cut:])
   }
 }
 
@@ -106,7 +106,7 @@ test "capture counts only notes refused in that take and the player retains the 
     } noraise {
       audio => {
         assert_eq(segment, 1)
-        assert_true(audio.samples().any(v => v != 0.0))
+        assert_true(audio.samples.any(v => v != 0.0))
       }
     }
     assert_eq(p.sample_position(), (segment + 1).to_double() * 32000)

@@ -12,16 +12,16 @@ an audio device, or a directory of samples.
 test "a piano phrase to a WAV file" {
   let audio = @render.audio("note(\"C4 E4 G4\").s(\"piano_c4\")")
   let wav = audio.wav()
-  assert_eq(audio.sample_rate(), 48000)
+  assert_eq(audio.sample_rate, 48000)
   assert_eq(audio.frames(), 96000)
   assert_eq(wav.length(), 384044)
-  assert_true(audio.samples().any(sample => sample != 0.0))
+  assert_true(audio.samples.any(sample => sample != 0.0))
 }
 ```
 
 `audio` reads the entire score, including tempo, effects and song layout.
 A source error is available as `InvalidSource(problem)`.
-`samples()` is a read-only view of interleaved stereo floats in left,
+`samples` is a read-only view of interleaved stereo floats in left,
 right order. `wav()` returns bytes in 16-bit PCM by default. Use
 `audio.wav(format=PcmI24)` for 24-bit output. See
 [render-to-file](../examples/render-to-file/README.md) for file I/O.
@@ -47,7 +47,7 @@ test "melody over a beat" {
   assert_eq(melody.events().length(), 3)
   let audio = @render.audio(melody + beat, bpm=100)
   assert_eq(audio.frames(), 115200)
-  assert_true(audio.samples().any(sample => sample != 0.0))
+  assert_true(audio.samples.any(sample => sample != 0.0))
 }
 ```
 
@@ -68,7 +68,7 @@ test "record a piano phrase with room reverb" {
   let piano = @score.sound("piano_c4")
   let lead = piano.gain(0.5).fast(2).room(0.3)
   let take = @render.audio(lead + @score.sound("bd"))
-  assert_true(take.samples().any(sample => sample != 0.0))
+  assert_true(take.samples.any(sample => sample != 0.0))
 }
 ```
 
@@ -111,7 +111,7 @@ test "a score with two instruments of its own" {
     "s(\"bd tick*2\") + note(\"C3 E3\").s(\"reed\")",
     sounds~,
   )
-  assert_true(audio.samples().any(sample => sample != 0.0))
+  assert_true(audio.samples.any(sample => sample != 0.0))
   // In MoonBit, eight hits in every cycle.
   let tick = sounds.catalog().find("tick").unwrap()
   let hats = @score.play(tick).fast(8)
@@ -141,14 +141,14 @@ test "arrange a phrase and its answer" {
   let audio = @render.audio(song, sample_rate=44100)
   assert_eq(audio.frames(), 8 * 44100)
   let part = song.occurrences()[1]
-  let solo = song.solo(part.id()).unwrap()
+  let solo = song.solo(part.id).unwrap()
   let answer_only = @render.audio(solo, sample_rate=44100)
   assert_eq(answer_only.frames(), audio.frames())
-  assert_true(answer_only.samples()[:2 * 5 * 44100].all(x => x == 0))
+  assert_true(answer_only.samples[:2 * 5 * 44100].all(x => x == 0))
 }
 ```
 
-`song.solo(part.id())` plays only that occurrence at its original time,
+`song.solo(part.id)` plays only that occurrence at its original time,
 keeping the tempo and full length so recordings line up. It returns `None`
 for an id absent from the song.
 
@@ -195,7 +195,7 @@ test "preview a slower phrase" {
   let preview = @render.audio(phrase, length=Seconds(1.5))
   assert_eq(full.frames(), 192000)
   assert_eq(preview.frames(), 72000)
-  assert_eq(preview.samples(), full.samples()[:144000])
+  assert_eq(preview.samples, full.samples[:144000])
 }
 ```
 
@@ -213,7 +213,7 @@ test "keep the last chord of a sample" {
   let loop_audio = @render.audio(@mini.parse(text))
   assert_eq(loop_audio.frames(), 96000)
   assert_eq(sample.frames(), 192000)
-  assert_true(sample.samples()[:192000] == loop_audio.samples())
+  assert_true(sample.samples[:192000] == loop_audio.samples)
 }
 ```
 
@@ -282,7 +282,7 @@ test "capture continues from the next frame" {
   let next = @render.capture(player, Frames(257))
   assert_eq(first.frames() + next.frames(), 514)
   assert_eq(player.sample_position(), 514.0)
-  assert_true(next.samples().any(v => v != 0.0))
+  assert_true(next.samples.any(v => v != 0.0))
 }
 ```
 

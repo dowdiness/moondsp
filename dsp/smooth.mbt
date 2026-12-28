@@ -4,7 +4,8 @@
 /// `1 − exp(−1 / (seconds · sample_rate))`, from 2⁻²⁴ to 1 (ADR-0044
 /// decision 5). 0 seconds moves in one sample.
 #valtype
-struct SmoothingTime {
+pub struct SmoothingTime {
+  /// The share of the remaining distance covered each sample.
   share : Float
 }
 
@@ -40,12 +41,6 @@ pub fn SmoothingTime::assume_valid_seconds(
 }
 
 ///|
-/// The share of the remaining distance covered each sample.
-pub fn SmoothingTime::share(self : SmoothingTime) -> Float {
-  self.share
-}
-
-///|
 /// `None` for a negative or non-finite time, or one whose share is below
 /// 2⁻²⁴ (a time whose product with the rate overflows has a share of 0).
 fn smoothing_time(seconds : Double, sample_rate : SampleRate) -> SmoothingTime? {
@@ -53,7 +48,7 @@ fn smoothing_time(seconds : Double, sample_rate : SampleRate) -> SmoothingTime? 
   let share = if seconds == 0.0 {
     1.0
   } else {
-    -@math.expm1(-1.0 / (seconds * sample_rate.hz()))
+    -@math.expm1(-1.0 / (seconds * sample_rate.hz))
   }
   let share = Float::from_double(share)
   guard share >= MIN_SHARE else { return None }

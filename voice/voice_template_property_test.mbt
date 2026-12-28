@@ -173,8 +173,8 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
           return false
         }
         let output = @dsp.StereoBuffer::filled(16)
-        let left = output.left()
-        let right = output.right()
+        let left = output.left
+        let right = output.right
         pool.process(output=output.mut_view())
         let centre = @dsp.PanPosition(0.0)
         let centre_gains = centre.gains()
@@ -266,15 +266,15 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   })
   let reference = @graph.PatchRuntime(ref_patch, ctx)
   reference.process()
-  let mono = reference.output().left()
+  let mono = reference.output().left
   let values = initial.copy()
   let issued : Array[@voice.VoiceHandle] = []
   let output = @dsp.StereoBuffer::filled(4)
-  let left = output.left()
-  let right = output.right()
+  let left = output.left
+  let right = output.right
   let reverb_send = @dsp.StereoBuffer::filled(4)
-  let send_left = reverb_send.left()
-  let send_right = reverb_send.right()
+  let send_left = reverb_send.left
+  let send_right = reverb_send.right
   for step in 0..<(2 + gen.next(16)) {
     let op = if step == 0 { 0 } else { gen.next(5) }
     match op {

@@ -9,7 +9,7 @@ fn admit(draft : Draft) -> Array[Spending] raise {
   let request = request()
   let { spendings, .. } = match draft.check_playback_within(request.window) {
     Ok(playable) => playable
-    Err(diagnostic) => raise diagnostic.problem()
+    Err(diagnostic) => raise diagnostic.problem
   }
   let input = draft.prepare_playback().unwrap()
   let (_, _, compiled) = PreparedScore::from_input(input).compile(request)

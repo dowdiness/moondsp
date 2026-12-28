@@ -53,9 +53,9 @@ test "ending after live tempo edit preserves tail PCM and replays at effective t
     assert_eq(a.process(), None)
     assert_eq(b.process(), None)
     for i in 0..<128 {
-      assert_eq(a.output().left()[i], b.output().left()[i])
-      assert_eq(a.output().right()[i], b.output().right()[i])
-      energy += a.output().left()[i].abs().to_double()
+      assert_eq(a.output().left[i], b.output().left[i])
+      assert_eq(a.output().right[i], b.output().right[i])
+      energy += a.output().left[i].abs().to_double()
     }
   }
   assert_true(energy > 0.0)

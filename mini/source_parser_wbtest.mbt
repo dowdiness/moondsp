@@ -290,7 +290,7 @@ test "unclosed parenthesis is reported where it opens" {
       guard draft.check_playback_within(calibrated_window()) is Err(diagnostic) else {
         fail("expected draft diagnostic for: \{source}")
       }
-      assert_eq(diagnostic.problem(), Mistake(expected_at, "unclosed '('"))
+      assert_eq(diagnostic.problem, Mistake(expected_at, "unclosed '('"))
     },
     max_size=52,
   )
@@ -346,18 +346,18 @@ test "parse_source shares let definitions across arrangement sections with intac
   guard parsed.body() is Arrangement(song, _) else {
     fail("expected arrangement")
   }
-  let sections = song.occurrences().map(o => o.section().layers())
+  let sections = song.occurrences().map(o => o.section.layers())
   assert_eq(sections.length(), 2)
   let cycle = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
   let prog_a = @score.ScoreProgram::compile_expr(
-    sections[0][0].content(),
+    sections[0][0].content,
     anchors?=parsed.anchors,
   )
   let prog_b = @score.ScoreProgram::compile_expr(
-    sections[1][0].content(),
+    sections[1][0].content,
     anchors?=parsed.anchors,
   )
   let vm = @score.ScoreVM()
@@ -367,7 +367,7 @@ test "parse_source shares let definitions across arrangement sections with intac
   assert_eq(events_b.length(), 2)
   assert_eq(events_a[0].atom, events_b[0].atom)
   assert_eq(
-    events_a[0].references[0].binding.map(b => b.definition()),
-    events_b[0].references[0].binding.map(b => b.definition()),
+    events_a[0].references[0].binding.map(b => b.definition),
+    events_b[0].references[0].binding.map(b => b.definition),
   )
 }

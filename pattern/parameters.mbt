@@ -8,7 +8,7 @@ pub(all) suberror InvalidTimeScale {
 /// A positive factor by which a pattern's time runs faster or slower.
 #valtype
 #derive(Eq, Hash, Debug)
-struct TimeScale {
+pub struct TimeScale {
   factor : @time.Rational
 }
 
@@ -25,11 +25,6 @@ pub fn TimeScale::TimeScale(
 /// The scale that leaves time as it is.
 pub fn TimeScale::unit() -> TimeScale {
   { factor: @time.Rational::one(), }
-}
-
-///|
-pub fn TimeScale::factor(self : TimeScale) -> @time.Rational {
-  self.factor
 }
 
 ///|
@@ -65,7 +60,7 @@ pub(all) suberror InvalidProbability {
 /// A probability, from 0 to 1.
 #valtype
 #derive(Eq, Debug)
-struct Probability {
+pub struct Probability {
   value : Double
 }
 
@@ -82,11 +77,6 @@ pub fn Probability::Probability(
 /// Probability 1 (always).
 pub fn Probability::one() -> Probability {
   { value: 1.0, }
-}
-
-///|
-pub fn Probability::value(self : Probability) -> Double {
-  self.value
 }
 
 ///|
@@ -132,7 +122,7 @@ pub fn Scramble::Scramble(
 /// `true` when this scramble leaves every slot unchanged (`slots == 1` or
 /// `probability == 0`).
 pub fn Scramble::is_identity(self : Scramble) -> Bool {
-  self.slots == 1 || self.probability.value() == 0.0
+  self.slots == 1 || self.probability.value == 0.0
 }
 
 ///|
@@ -152,7 +142,7 @@ pub(all) suberror PlyCountError {
 /// `PLY_COUNT_LIMIT`.
 #valtype
 #derive(Eq, Hash, Debug)
-struct PlyCount {
+pub struct PlyCount {
   value : Int32
 }
 
@@ -162,11 +152,6 @@ pub fn PlyCount::PlyCount(value : Int32) -> PlyCount raise PlyCountError {
   guard value > 0 else { raise NonPositive(value) }
   guard value <= PLY_COUNT_LIMIT else { raise ExceedsLimit(value) }
   { value, }
-}
-
-///|
-pub fn PlyCount::value(self : PlyCount) -> Int32 {
-  self.value
 }
 
 ///|
@@ -184,7 +169,7 @@ pub(all) suberror InvalidSlotWeight {
 /// `SLOT_WEIGHT_LIMIT`.
 #valtype
 #derive(Eq, Debug)
-struct SlotWeight {
+pub struct SlotWeight {
   value : Int32
 }
 
@@ -204,11 +189,6 @@ pub fn SlotWeight::SlotWeight(
 /// The weight of a slot written without one.
 pub fn SlotWeight::one() -> SlotWeight {
   { value: 1, }
-}
-
-///|
-pub fn SlotWeight::value(self : SlotWeight) -> Int32 {
-  self.value
 }
 
 ///|

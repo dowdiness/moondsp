@@ -259,7 +259,7 @@ pub fn ScoreControl::keys(
   match self {
     Common(key) => [key]
     Declared(control) =>
-      control.owners.map(owner => owner.1.key().in_bank(owner.0.code()))
+      control.owners.map(owner => owner.1.key.in_bank(owner.0.code()))
   }
 }
 
@@ -356,8 +356,8 @@ pub impl Hash for PatternExpr with fn hash_combine(self, hasher) {
 #internal(score_compilation)
 #valtype
 #derive(Eq, Debug)
-struct ReferenceBinding {
-  definition_id : @identity.DefinitionId
+pub struct ReferenceBinding {
+  definition : @identity.DefinitionId
   reference : @identity.ReferenceId
   binding : @identity.ReferenceBindingId
 }
@@ -373,28 +373,7 @@ pub fn ReferenceBinding::ReferenceBinding(
     reference.epoch == binding.epoch else {
     raise @identity.InvalidId("reference binding spans source epochs")
   }
-  { definition_id, reference, binding, }
-}
-
-///|
-pub fn ReferenceBinding::definition(
-  self : ReferenceBinding,
-) -> @identity.DefinitionId {
-  self.definition_id
-}
-
-///|
-pub fn ReferenceBinding::reference(
-  self : ReferenceBinding,
-) -> @identity.ReferenceId {
-  self.reference
-}
-
-///|
-pub fn ReferenceBinding::binding(
-  self : ReferenceBinding,
-) -> @identity.ReferenceBindingId {
-  self.binding
+  { definition: definition_id, reference, binding, }
 }
 
 ///|

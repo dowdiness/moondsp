@@ -12,7 +12,7 @@ fn release_decay_coefficient(
   sample_rate : SampleRate,
   release_seconds : Double,
 ) -> Float {
-  let release_samples = release_seconds * sample_rate.hz()
+  let release_samples = release_seconds * sample_rate.hz
   Float::from_double(@math.exp(-1.0 / release_samples))
 }
 

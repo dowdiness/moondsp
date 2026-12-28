@@ -51,7 +51,7 @@ struct CompiledGraph {
 
 ///|
 pub fn CompiledGraph::compile_sample_rate(self : CompiledGraph) -> Double {
-  self.compile_sample_rate.hz()
+  self.compile_sample_rate.hz
 }
 
 ///|
@@ -114,8 +114,8 @@ pub fn CompiledGraph::set_external_input(
   if n <= 0 || n > self.ext_left.length() {
     return
   }
-  let src_l = input.left()
-  let src_r = input.right()
+  let src_l = input.left
+  let src_r = input.right
   for i in 0..<n {
     self.ext_left.set(i, src_l[i])
     self.ext_right.set(i, src_r[i])

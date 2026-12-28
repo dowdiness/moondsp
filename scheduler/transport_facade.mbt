@@ -30,10 +30,10 @@ pub impl Show for SetupError with fn output(self, logger) {
 fn transport_format(
   ctx : @moondsp.DspContext,
 ) -> (@transport.SampleRate, @transport.BlockFrames) raise SetupError {
-  let rate = @transport.SampleRate(ctx.sample_rate().hz()) catch {
+  let rate = @transport.SampleRate(ctx.sample_rate.hz) catch {
     _ => raise UnsupportedSampleRate
   }
-  let frames = @transport.BlockFrames(ctx.block_size()) catch {
+  let frames = @transport.BlockFrames(ctx.block_size) catch {
     _ => raise UnsupportedBlockSize
   }
   (rate, frames)

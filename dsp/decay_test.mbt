@@ -1,9 +1,7 @@
 ///|
 fn decay_of(samples : Int32) -> @dsp.Decay raise {
   let rate = @dsp.SampleRate(48000.0)
-  @dsp.Decay(
-    time=@dsp.StageTime::seconds(samples.to_double() / rate.hz(), rate),
-  )
+  @dsp.Decay(time=@dsp.StageTime::seconds(samples.to_double() / rate.hz, rate))
 }
 
 ///|

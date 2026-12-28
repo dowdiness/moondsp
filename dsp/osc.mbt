@@ -69,7 +69,7 @@ pub fn PhaseStep::from_hz(
   sample_rate : SampleRate,
 ) -> PhaseStep raise DspValueError {
   guard is_finite(freq_hz) else { raise InvalidFrequency(freq_hz) }
-  step_of_turns(freq_hz / sample_rate.hz())
+  step_of_turns(freq_hz / sample_rate.hz)
 }
 
 ///|
@@ -80,7 +80,7 @@ pub fn PhaseStep::assume_valid_hz(
   sample_rate : SampleRate,
 ) -> PhaseStep {
   guard is_finite(freq_hz) else { abort("not a finite frequency") }
-  step_of_turns(freq_hz / sample_rate.hz())
+  step_of_turns(freq_hz / sample_rate.hz)
 }
 
 ///|
@@ -169,7 +169,7 @@ pub fn PhaseStep::turns(self : PhaseStep) -> Double {
 ///|
 /// The frequency this step plays at `sample_rate`, in Hz.
 pub fn PhaseStep::freq_hz(self : PhaseStep, sample_rate : SampleRate) -> Double {
-  self.turns() * sample_rate.hz()
+  self.turns() * sample_rate.hz
 }
 
 ///|

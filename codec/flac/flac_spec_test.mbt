@@ -737,7 +737,7 @@ fn decode_result(bytes : Bytes) -> Outcome {
 
 ///|
 fn samples_of(file : @flac.FlacFile) -> Array[Double] {
-  file.samples().iter().collect()
+  file.samples.iter().collect()
 }
 
 ///|
@@ -764,9 +764,9 @@ test "spec 1: decode returns exactly the samples a valid stream encodes" {
   @qc.quick_check(
     @qc.forall_shrink(gen_stream(), shrink_stream, s => {
       guard decode_result(s.encode().0) is Decoded(file) else { return false }
-      file.sample_rate() == s.sample_rate &&
-      file.channels() == s.channels &&
-      file.bits_per_sample() == s.bits &&
+      file.sample_rate == s.sample_rate &&
+      file.channels == s.channels &&
+      file.bits_per_sample == s.bits &&
       file.frame_count() == s.frame_count() &&
       samples_of(file) == s.expected()
     }),
@@ -906,15 +906,15 @@ test "spec 5: decode is total" {
       match decode_result(bytes) {
         Raised(_) => true
         Decoded(file) => {
-          let bits = file.bits_per_sample()
+          let bits = file.bits_per_sample
           let full = (1L << (bits - 1)).to_double()
           let samples = samples_of(file)
           bits >= 4 &&
           bits <= 32 &&
-          file.channels() >= 1 &&
-          file.channels() <= 8 &&
-          file.sample_rate() >= 1 &&
-          samples.length() == file.frame_count() * file.channels() &&
+          file.channels >= 1 &&
+          file.channels <= 8 &&
+          file.sample_rate >= 1 &&
+          samples.length() == file.frame_count() * file.channels &&
           samples.all(x => {
             let v = x * full
             x >= -1.0 && x < 1.0 && v == v.floor()

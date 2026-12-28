@@ -86,7 +86,7 @@ pub fn CatalogBuffer::stage(
   let slot = prefix.samples.length()
   if index < self.published {
     let sample = self.prefixes[self.published].samples[slot]
-    guard sample.sound.root.midi() == root_midi &&
+    guard sample.sound.root.midi == root_midi &&
       sample.sound.codes == name_codes else {
       return PrefixMismatch
     }

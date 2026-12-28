@@ -19,7 +19,7 @@ fn PeakNormalization::PeakNormalization(
   guard source_peak > 0.0 && !source_peak.is_inf() else {
     raise NoNormalizablePeak
   }
-  let gain = target.amplitude().to_double() / source_peak
+  let gain = target.amplitude.to_double() / source_peak
   // The absolute input peak occurs at a sample. Scaling and Float32 rounding
   // are monotone, so that sample still gives the written absolute peak.
   let encoded_peak = Float::from_double(source_peak * gain)

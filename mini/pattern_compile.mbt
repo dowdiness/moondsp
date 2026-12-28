@@ -179,7 +179,7 @@ fn build_pattern_expr_graph(
           sound,
           span,
         ) => {
-          let pitch = sound.root.midi() + delta.to_double()
+          let pitch = sound.root.midi + delta.to_double()
           record_leaf(@score.PatternExpr(Play({ sound, pitch, })), span)
         })
         record_frame(literal, syntax.content)
@@ -284,7 +284,7 @@ fn build_pattern_expr_graph(
                   @score.PatternExpr(Combine(Scramble(base, scramble)))
                 }
               Ply(n) =>
-                if n.value() == 1 {
+                if n.value == 1 {
                   base
                 } else {
                   @score.PatternExpr(Combine(Ply(base, n)))
@@ -450,7 +450,7 @@ fn require_control(
         if declared.refusing(value) is Some((_, spec)) {
           raise Mistake(
             0,
-            "control '\{declared.name}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
+            "control '\{declared.name}' expects a value between \{spec.min} and \{spec.max}, got \{value}",
           )
         }
       }
@@ -596,20 +596,20 @@ fn prepare_song(
   let visited_sections : Array[@song.Section[@score.PatternExpr]] = []
   let outline : Array[PartOutline] = []
   for occurrence in expr_song.occurrences() {
-    let section = occurrence.section()
+    let section = occurrence.section
     if !visited_sections.iter().any(s => same_section_body(s, section)) {
       visited_sections.push(section)
       for layer in section.layers() {
-        let expr = layer.content()
+        let expr = layer.content
         validate_pattern_expr(expr, catalog, visits, 0)
         collect_heard_samples(expr, catalog, seen, samples)
       }
     }
     outline.push({
-      id: occurrence.id(),
-      name: occurrence.id().value(),
-      section: section.id().value(),
-      span: occurrence.span(),
+      id: occurrence.id,
+      name: occurrence.id.0,
+      section: section.id().0,
+      span: occurrence.span,
     })
   }
   {
@@ -743,7 +743,7 @@ fn ScoreWriter::write_pattern_expr(
             Some(span) => ctx.origins.references[span.start]
             None => raise Internal("missing reference origin")
           }
-          self.emit(Reference(write_child(target), edge, id.value()), at)
+          self.emit(Reference(write_child(target), edge, id.0), at)
         }
         None => write_child(target)
       }
@@ -840,7 +840,7 @@ fn ScoreWriter::write_expressions(
   tracked : TrackedScore,
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let { score, origins, } = tracked
-  self.pair(origins.epoch.serial(), 0)
+  self.pair(origins.epoch.serial, 0)
   let ctx : TextWriteContext = { origins, graph: score.graph, }
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let nodes : Map[Int32, WrittenNode] = Map([])
@@ -867,13 +867,11 @@ fn ScoreWriter::write_composed(
         collect_written_arrangement(song, repeat, section => {
           let layers = section.layers()
           let root = if layers.length() == 1 {
-            self.write_pattern_expr(layers[0].content(), memo)
+            self.write_pattern_expr(layers[0].content, memo)
           } else {
             self.emit(
               Stack(
-                layers.map(layer => {
-                  self.write_pattern_expr(layer.content(), memo)
-                }),
+                layers.map(layer => self.write_pattern_expr(layer.content, memo)),
                 None,
               ),
               0,

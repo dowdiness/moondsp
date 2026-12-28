@@ -23,13 +23,13 @@ pub fn create_draft(
 
 ///|
 fn warning_json(warning : @mini.SourceWarning) -> Json {
-  { "at": Json(warning.at()), "message": Json(warning.message()) }
+  { "at": Json(warning.at), "message": Json(warning.message) }
 }
 
 ///|
 fn state_json(state : @mini.DraftState) -> Json {
   let problem : Json = match state.diagnostic() {
-    Some(diagnostic) => problem_json(diagnostic.problem())
+    Some(diagnostic) => problem_json(diagnostic.problem)
     None => Json::null()
   }
   {
@@ -79,8 +79,8 @@ pub fn draft_signals(draft : @mini.Draft) -> String {
   }
   let graphs = preview.map(graph => {
     let json : Json = {
-      "from": Json::number(graph.range().start().to_double()),
-      "to": Json::number(graph.range().end().to_double()),
+      "from": Json::number(graph.range().start.to_double()),
+      "to": Json::number(graph.range().end.to_double()),
       "window": Json::number(graph.window().to_double()),
       "song": Json::boolean(graph.is_song()),
       "curves": Json::array(
@@ -180,7 +180,7 @@ pub fn prepare_playback(draft : @mini.Draft) -> String {
   let result : Json = match draft.prepare_playback() {
     Ok(input) => { "ok": true, "input": Json(input.encode_wire()) }
     Err(diagnostic) =>
-      { "ok": false, "message": Json(diagnostic.problem().to_string()) }
+      { "ok": false, "message": Json(diagnostic.problem.to_string()) }
   }
   result.stringify()
 }
@@ -278,7 +278,7 @@ fn onset_wire_integer(value : Json) -> Int64? {
 
 ///|
 fn source_range_json(range : @mini.SourceRange) -> Json {
-  { "from": Json(range.start()), "to": Json(range.end()) }
+  { "from": Json(range.start), "to": Json(range.end) }
 }
 
 ///|
@@ -297,8 +297,8 @@ pub fn locate_signals(draft : @mini.Draft, wire : String) -> String {
       return Json::null()
     }
     let json : Json = {
-      "from": Json::number(range.start().to_double()),
-      "to": Json::number(range.end().to_double()),
+      "from": Json::number(range.start.to_double()),
+      "to": Json::number(range.end.to_double()),
     }
     json
   })
@@ -353,8 +353,8 @@ pub fn locate_onsets(draft : @mini.Draft, wire : String) -> String {
           match lookup.locate_frame(epoch, frame_serial) {
             Some(range) =>
               {
-                "from": Json(range.start()),
-                "to": Json(range.end()),
+                "from": Json(range.start),
+                "to": Json(range.end),
                 "start": Json(local_start),
                 "pitch": fields[5],
               }
@@ -362,8 +362,8 @@ pub fn locate_onsets(draft : @mini.Draft, wire : String) -> String {
           }
         }
         resolved.push({
-          "from": Json(atom.start()),
-          "to": Json(atom.end()),
+          "from": Json(atom.start),
+          "to": Json(atom.end),
           "references": Json::array(references.map(source_range_json)),
           "notation": notation,
         })

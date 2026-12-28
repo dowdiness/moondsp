@@ -64,7 +64,7 @@ test "prop: the draft stage refuses exactly what the editor's draft refuses, wit
         (None, None) => true
         (Some(None), Some(verdict)) => !(verdict is Refused(Unready(_, _)))
         (Some(Some(diagnostic)), Some(Refused(Unready(problem, place)))) =>
-          problem == diagnostic.problem() &&
+          problem == diagnostic.problem &&
           place.map(place => place.at) == problem.at()
         _ => false
       }

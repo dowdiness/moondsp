@@ -452,7 +452,7 @@ test "#650 check 7: stack().param() distributes across different local param ind
       p5.signal(scale=0.2)
     (b.sine(freq) * mix).shaped_by(env, level=0.5)
   })
-  assert_eq(many.controls().length(), 6)
+  assert_eq(many.controls.length(), 6)
 
   // Duplicate control name across voice and body fails fast with InvalidControl.
   let dup_failed = try {
@@ -653,8 +653,8 @@ test "replay honors Length contract including zero frames and cursor commit" {
   let b2 = @render.capture(p_capture, Cycles(1))
   assert_eq(a1.frames(), b1.frames())
   assert_eq(a2.frames(), b2.frames())
-  assert_eq(a1.samples(), b1.samples())
-  assert_eq(a2.samples(), b2.samples())
+  assert_eq(a1.samples, b1.samples)
+  assert_eq(a2.samples, b2.samples)
 }
 
 ///|
@@ -953,7 +953,7 @@ test "#803 phase 1: 105 follow controls never alias and 106th fails before audio
     }
     (b.sine(freq) * sum).shaped_by(env, level=1.0)
   })
-  assert_eq(bank105.controls().length(), 105)
+  assert_eq(bank105.controls.length(), 105)
   let sounds = @sounds.standard().add_instrument("bank105", bank105)
   let catalog = sounds.catalog()
 

@@ -105,7 +105,7 @@ test "Player::compile collects and loads samples that a pattern plays" {
   let sample = base.samples()[0]
   let phrase = @score.stack([
     @score.play(sample.sound),
-    @score.play(sample.sound, pitch=sample.sound.root.midi() + 7.0),
+    @score.play(sample.sound, pitch=sample.sound.root.midi + 7.0),
   ])
   // Without a loader, start fails with Missing(sample)
   let no_loader = test_player(catalog=base)
@@ -219,9 +219,7 @@ test "parsed Mini patterns and songs request only actually heard samples" {
       fail("unexpected sample load: " + sample.sound.name())
     }
     assert_true(
-      ctx
-      .samples()
-      .register(
+      ctx.samples.register(
         id=sample.sound.slot,
         FixedArray::make(64, (0.25 : Float)),
         layout=Mono,
@@ -273,9 +271,7 @@ test "Cue::samples requests every sample that plays under degrade, loopCycle, pl
     let player = Player(ctx, sounds, load_sample=sample => {
       loaded.push(sample.sound.name())
       assert_true(
-        ctx
-        .samples()
-        .register(
+        ctx.samples.register(
           id=sample.sound.slot,
           FixedArray::make(64, (0.25 : Float)),
           layout=Mono,
@@ -292,7 +288,7 @@ test "Cue::samples requests every sample that plays under degrade, loopCycle, pl
     for _ in 0..<750 {
       assert_eq(player.process(), None)
       for i in 0..<128 {
-        let v = player.output().left()[i].abs()
+        let v = player.output().left[i].abs()
         if v > peak {
           peak = v
         }

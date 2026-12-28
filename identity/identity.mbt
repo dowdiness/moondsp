@@ -127,11 +127,6 @@ pub fn PatternNodeId::copy(
 }
 
 ///|
-pub fn PatternNodeId::value(self : PatternNodeId) -> String {
-  self.0
-}
-
-///|
 #derive(Eq, Debug)
 pub struct SectionId(String)
 
@@ -145,11 +140,6 @@ pub fn SectionId::from_string(value : String) -> SectionId raise StableIdError {
 pub fn SectionId::from_name(name : String) -> SectionId raise StableIdError {
   guard !name.is_empty() else { raise EmptyId }
   SectionId("section:" + encode_name(name))
-}
-
-///|
-pub fn SectionId::value(self : SectionId) -> String {
-  self.0
 }
 
 ///|
@@ -170,11 +160,6 @@ pub fn SectionLayerId::from_string(
 }
 
 ///|
-pub fn SectionLayerId::value(self : SectionLayerId) -> String {
-  self.0
-}
-
-///|
 #derive(Eq, Debug)
 pub struct OccurrenceId(String)
 
@@ -186,11 +171,6 @@ pub fn OccurrenceId::from_string(
 }
 
 ///|
-pub fn OccurrenceId::value(self : OccurrenceId) -> String {
-  self.0
-}
-
-///|
 #derive(Eq, Debug)
 pub struct PatchNodeId(String)
 
@@ -199,9 +179,4 @@ pub fn PatchNodeId::from_string(
   value : String,
 ) -> PatchNodeId raise StableIdError {
   PatchNodeId(validate_id_value(value))
-}
-
-///|
-pub fn PatchNodeId::value(self : PatchNodeId) -> String {
-  self.0
 }

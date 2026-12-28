@@ -30,7 +30,7 @@ test "prop: with no store, sample_store_init makes one at a valid rate, with wha
       ignore(fail_playback("stale"))
       let rates = []
       let made = sample_store_init_with(hz, (store, rate) => {
-        rates.push(rate.hz())
+        rates.push(rate.hz)
         guard !load_fails else { fail("load refused") }
         ignore(
           store.register(

@@ -403,9 +403,9 @@ test "spec 3: decode(encode(x)) keeps the metadata and each sample as its format
     let bits = (xs : Iter[Double]) => {
       xs.map(Double::reinterpret_as_int64).to_array()
     }
-    (f.sample_rate(), f.channels(), f.frame_count(), f.source_format()) ==
+    (f.sample_rate, f.channels, f.frame_count(), f.source_format) ==
     (c.sample_rate, c.channels, c.samples.length() / c.channels, c.format) &&
-    bits(f.samples().iter()) ==
+    bits(f.samples.iter()) ==
     bits(c.samples.iter().map(x => stored_as(c.format, x)))
   })
 }
@@ -457,9 +457,9 @@ test "spec 4: byte order and unknown chunks do not change decoded samples" {
         extras=chunks.map(chunk => (chunk.0, chunk.1.map(b))),
       )
       guard decode_or_none(wav) is Some(f) else { return false }
-      f.channels() == channels &&
-      f.sample_rate() == 22050 &&
-      f.samples() ==
+      f.channels == channels &&
+      f.sample_rate == 22050 &&
+      f.samples ==
       ReadOnlyArray::from_array(values.map(v => v.to_double() / 32768.0))
     }),
     max_success=500,
@@ -470,17 +470,17 @@ test "spec 4: byte order and unknown chunks do not change decoded samples" {
 /// A decoded file that is consistent with itself, and that encode accepts.
 fn consistent(f : @wav.WaveFile) -> Bool {
   encode_case({
-    format: f.source_format(),
-    sample_rate: f.sample_rate(),
-    channels: f.channels(),
-    samples: f.samples().iter().to_array(),
+    format: f.source_format,
+    sample_rate: f.sample_rate,
+    channels: f.channels,
+    samples: f.samples.iter().to_array(),
   })
   is Some(_) &&
-  f.channels() > 0 &&
-  f.sample_rate() > 0 &&
-  f.samples().length() == f.frame_count() * f.channels() &&
-  f.samples().all(x => !x.is_nan() && !x.is_inf()) &&
-  (!is_pcm(f.source_format()) || f.samples().all(x => x >= -1.0 && x < 1.0))
+  f.channels > 0 &&
+  f.sample_rate > 0 &&
+  f.samples.length() == f.frame_count() * f.channels &&
+  f.samples.all(x => !x.is_nan() && !x.is_inf()) &&
+  (!is_pcm(f.source_format) || f.samples.all(x => x >= -1.0 && x < 1.0))
 }
 
 ///|
@@ -590,7 +590,7 @@ test "spec 5: decode raises WavError or gives a consistent file, for any bytes" 
         Some(f) =>
           finite &&
           consistent(f) &&
-          f.samples() == ReadOnlyArray::from_array(stored)
+          f.samples == ReadOnlyArray::from_array(stored)
         None => !finite
       }
     }),

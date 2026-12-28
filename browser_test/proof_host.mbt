@@ -267,7 +267,7 @@ fn build_proof(
         looped
         .pan(b.bind("pan", default=PROOF_DEFAULT_PAN))
         .delay(
-          max_delay_s=PROOF_DELAY_CAPACITY.to_double() / ctx.sample_rate().hz(),
+          max_delay_s=PROOF_DELAY_CAPACITY.to_double() / ctx.sample_rate.hz,
           delay_s=b.bind("delay", default=0.0),
         )
         .lowpass(
@@ -280,7 +280,7 @@ fn build_proof(
       StereoFeedback({
         graph,
         batch: @moondsp.ControlBatch(capacity=5),
-        sample_rate: ctx.sample_rate().hz(),
+        sample_rate: ctx.sample_rate.hz,
         freq: graph.control("osc").unwrap(),
         gain: graph.control("feedback_gain").unwrap(),
         pan: graph.control("pan").unwrap(),
@@ -547,14 +547,14 @@ fn checked_sample(index : Int32, buffer : ArrayView[Float]) -> Double {
 pub fn proof_left_sample(index : Int32) -> Double {
   match proof_host.active {
     Empty => 0.0
-    MonoFeedback(proof) => checked_sample(index, proof.graph.output().left())
-    StereoFeedback(proof) => checked_sample(index, proof.graph.output().left())
+    MonoFeedback(proof) => checked_sample(index, proof.graph.output().left)
+    StereoFeedback(proof) => checked_sample(index, proof.graph.output().left)
     MonoHotSwap(runtime) | StereoHotSwap(runtime) =>
-      checked_sample(index, runtime.output().left())
+      checked_sample(index, runtime.output().left)
     MonoTopologyEdit(proof) =>
-      checked_sample(index, proof.topology.output().left())
+      checked_sample(index, proof.topology.output().left)
     StereoTopologyEdit(proof) =>
-      checked_sample(index, proof.topology.output().left())
+      checked_sample(index, proof.topology.output().left)
   }
 }
 
@@ -563,14 +563,14 @@ pub fn proof_left_sample(index : Int32) -> Double {
 pub fn proof_right_sample(index : Int32) -> Double {
   match proof_host.active {
     Empty => 0.0
-    MonoFeedback(proof) => checked_sample(index, proof.graph.output().left())
-    StereoFeedback(proof) => checked_sample(index, proof.graph.output().right())
-    MonoHotSwap(runtime) => checked_sample(index, runtime.output().left())
-    StereoHotSwap(runtime) => checked_sample(index, runtime.output().right())
+    MonoFeedback(proof) => checked_sample(index, proof.graph.output().left)
+    StereoFeedback(proof) => checked_sample(index, proof.graph.output().right)
+    MonoHotSwap(runtime) => checked_sample(index, runtime.output().left)
+    StereoHotSwap(runtime) => checked_sample(index, runtime.output().right)
     MonoTopologyEdit(proof) =>
-      checked_sample(index, proof.topology.output().left())
+      checked_sample(index, proof.topology.output().left)
     StereoTopologyEdit(proof) =>
-      checked_sample(index, proof.topology.output().right())
+      checked_sample(index, proof.topology.output().right)
   }
 }
 

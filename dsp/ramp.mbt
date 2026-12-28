@@ -30,7 +30,7 @@ pub fn RampTime::assume_valid_seconds(
 
 ///|
 fn ramp_time(seconds : Double, sample_rate : SampleRate) -> RampTime? {
-  guard whole_samples(seconds, sample_rate.hz()) is Some(samples) else {
+  guard whole_samples(seconds, sample_rate.hz) is Some(samples) else {
     return None
   }
   Some({ samples, })

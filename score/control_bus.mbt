@@ -135,7 +135,7 @@ fn structure_is_silence(structure : PatternStructure[Bool]) -> Bool {
     | Scramble(child, _)
     | Ply(child, _) => child
     Euclid(child, rhythm) => child || rhythm.is_silent()
-    Degrade(child, p, _) => child || p.value() >= 1.0
+    Degrade(child, p, _) => child || p.value >= 1.0
     Every(plain, changed, _) => plain && changed
   }
 }
@@ -235,7 +235,7 @@ fn structure_buses(structure : PatternStructure[BusSummary]) -> BusSummary {
     Euclid(child, rhythm) =>
       { ..child, is_silence: child.is_silence || rhythm.is_silent(), }
     Degrade(child, p, _) =>
-      { ..child, is_silence: child.is_silence || p.value() >= 1.0, }
+      { ..child, is_silence: child.is_silence || p.value >= 1.0, }
     Every(plain, changed, _) => merge_bus_summaries([plain, changed][:])
   }
 }

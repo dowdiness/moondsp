@@ -80,7 +80,7 @@ extern "js" fn failed_json(error : @host.NativeError) -> JsValue =
 fn exit_json(exit : @host.EngineExit) -> JsValue {
   match exit {
     Closed => closed_json()
-    Failed(error) => failed_json(error.native())
+    Failed(error) => failed_json(error.native)
   }
 }
 
@@ -111,7 +111,7 @@ pub fn engine_lifetime_close(
   @js_async.Promise::from_async(() => {
     match lifetime.close() {
       Ok(_) => close_ok_json()
-      Err(error) => close_failed_json(error.native())
+      Err(error) => close_failed_json(error.native)
     }
   })
 }
@@ -143,7 +143,7 @@ pub fn engine_lifetime_group_probe(
       group.add_defer(() => {
         match lifetime.close() {
           Ok(_) => cleanup_ok(log)
-          Err(error) => cleanup_failed(log, error.native())
+          Err(error) => cleanup_failed(log, error.native)
         }
       })
       group.spawn_bg(no_wait=true, () => {

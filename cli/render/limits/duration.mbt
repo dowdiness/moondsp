@@ -2,7 +2,7 @@
 pub const RATE : Int32 = 48000
 
 ///|
-struct Cycles {
+pub struct Cycles {
   count : Int32
 }
 
@@ -21,9 +21,4 @@ pub fn NotPositive::message(_ : NotPositive) -> String {
 pub fn Cycles::Cycles(count : Int32) -> Cycles raise NotPositive {
   guard count > 0 else { raise NotPositive }
   { count, }
-}
-
-///|
-pub fn Cycles::count(self : Cycles) -> Int32 {
-  self.count
 }

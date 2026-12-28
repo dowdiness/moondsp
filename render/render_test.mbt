@@ -78,7 +78,7 @@ async test "a block callback runs after each copy, never for an empty or termina
       assert_eq(p.sample_position(), (calls * BLOCK).min(length).to_double())
     })
     assert_eq(calls, blocks)
-    assert_eq(pcm.samples(), expected.samples())
+    assert_eq(pcm.samples, expected.samples)
   }
 }
 
@@ -116,9 +116,9 @@ test "prop: offline PCM retains the player's stereo Float samples through the la
       let cue = compile(direct, source)
       rendering.compile(source).start()
       let samples = @render.capture(
-        rendering,
-        @render.Frames(length.to_int64()),
-      ).samples()
+          rendering,
+          @render.Frames(length.to_int64()),
+        ).samples
       assert_eq(samples.length(), length * 2)
       cue.start()
       let performance = cue.player
@@ -126,10 +126,10 @@ test "prop: offline PCM retains the player's stereo Float samples through the la
       for start = 0; start < length; start = start + size {
         assert_eq(performance.process(), None)
         for i in 0..<@cmp.minimum(size, length - start) {
-          let left : Float = direct.output().left()[i]
-          let right : Float = direct.output().right()[i]
-          assert_eq(performance.output().left()[i], left)
-          assert_eq(performance.output().right()[i], right)
+          let left : Float = direct.output().left[i]
+          let right : Float = direct.output().right[i]
+          assert_eq(performance.output().left[i], left)
+          assert_eq(performance.output().right[i], right)
           assert_eq(samples[2 * (start + i)], left)
           assert_eq(samples[2 * (start + i) + 1], right)
           if (if pan_left {
@@ -159,9 +159,9 @@ test "a song's end sample, plus a tail, renders its releases and reverb" {
   let tail = RATE / 2
   score.start()
   let samples = @render.capture(
-    rendering,
-    @render.Frames(end_sample + tail.to_int64()),
-  ).samples()
+      rendering,
+      @render.Frames(end_sample + tail.to_int64()),
+    ).samples
   assert_true(rendering.state() is Ended)
   assert_eq(rendering.sample_position(), end_sample.to_double())
   let end_frame = end_sample.to_int()
@@ -190,21 +190,21 @@ test "capture continues from the next frame and owns its samples" {
   let rest = @render.capture(p, @render.Frames(130L))
   assert_eq(p.sample_position(), 257.0)
   assert_eq(rest.frames(), 130)
-  assert_eq(rest.sample_rate(), RATE)
+  assert_eq(rest.sample_rate, RATE)
   p.compile("s(\"bd\")").start()
   assert_eq(p.process(), None)
   let control = player()
   control.compile("note(\"C4 E4\").pan(saw)").start()
   let whole = @render.capture(control, @render.Frames(257L))
-  assert_eq(whole.samples()[:254], first.samples())
-  assert_eq(whole.samples()[254:], rest.samples())
+  assert_eq(whole.samples[:254], first.samples)
+  assert_eq(whole.samples[254:], rest.samples)
   let wav = @wav.decode(whole.wav())
-  assert_eq(wav.channels(), 2)
-  assert_eq(wav.sample_rate(), RATE)
+  assert_eq(wav.channels, 2)
+  assert_eq(wav.sample_rate, RATE)
   assert_eq(wav.frame_count(), 257)
-  assert_true(wav.source_format() is PcmI16)
+  assert_true(wav.source_format is PcmI16)
   let wide = @wav.decode(whole.wav(format=PcmI24))
-  assert_true(wide.source_format() is PcmI24)
+  assert_true(wide.source_format is PcmI24)
   assert_eq(wide.frame_count(), 257)
 }
 
@@ -247,8 +247,8 @@ test "prop: a cue leaves its player untouched until started, then plays as resta
       for _ in 0..<blocks {
         assert_eq(cued.process(), restarted.process())
         for i in 0..<BLOCK {
-          assert_eq(cued.output().left()[i], restarted.output().left()[i])
-          assert_eq(cued.output().right()[i], restarted.output().right()[i])
+          assert_eq(cued.output().left[i], restarted.output().left[i])
+          assert_eq(cued.output().right[i], restarted.output().right[i])
         }
       }
       assert_eq(cued.state(), restarted.state())
@@ -300,7 +300,7 @@ test "irregular cuts keep onsets, control timing, playback and tails sample exac
     let mut pos = 0
     for n in cuts {
       let part = @render.capture(split, Frames(n.to_int64()))
-      assert_true(part.samples() == expected.samples()[pos * 2:(pos + n) * 2])
+      assert_true(part.samples == expected.samples[pos * 2:(pos + n) * 2])
       pos += n
     }
     assert_eq(split.sample_position(), whole.sample_position())
@@ -324,23 +324,23 @@ test "a partial read shares the clock with manual blocks, pause and restart" {
   assert_eq(p.sample_position(), 0.0)
   let first = @render.capture(p, Frames(23))
   assert_eq(p.output().length(), 23)
-  assert_true(first.samples() == whole.samples()[:46])
+  assert_true(first.samples == whole.samples[:46])
   p.pause()
   let silence = @render.capture(p, Frames(1))
-  assert_true(silence.samples().all(v => v == 0.0))
+  assert_true(silence.samples.all(v => v == 0.0))
   assert_eq(p.sample_position(), 23.0)
   p.play()
   assert_eq(p.process(), None)
   assert_eq(p.output().length(), 73)
   for i in 0..<73 {
-    assert_eq(p.output().left()[i], whole.samples()[(i + 23) * 2])
-    assert_eq(p.output().right()[i], whole.samples()[(i + 23) * 2 + 1])
+    assert_eq(p.output().left[i], whole.samples[(i + 23) * 2])
+    assert_eq(p.output().right[i], whole.samples[(i + 23) * 2 + 1])
   }
   let rest = @render.capture(p, Frames(104))
-  assert_true(rest.samples() == whole.samples()[192:])
+  assert_true(rest.samples == whole.samples[192:])
   assert_eq(p.sample_position(), 200.0)
   cue.start()
-  assert_true(@render.capture(p, Frames(23)).samples() == first.samples())
+  assert_true(@render.capture(p, Frames(23)).samples == first.samples)
 }
 
 ///|

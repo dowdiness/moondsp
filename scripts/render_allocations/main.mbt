@@ -98,10 +98,10 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
   }
   let mixdown_dsp = compile(mixdown_patch, context)
   guard mono_dsp.set_gate((), true) is Applied else { abort("gate") }
-  let out = mono_dsp.output().left()
-  let left = stereo_dsp.output().left()
-  let right = stereo_dsp.output().right()
-  let mixed = mixdown_dsp.output().left()
+  let out = mono_dsp.output().left
+  let left = stereo_dsp.output().left
+  let right = stereo_dsp.output().right
+  let mixed = mixdown_dsp.output().left
   let mut sum = 0.0
   for _ in 0..<blocks {
     mono_dsp.process()
@@ -129,7 +129,7 @@ pub fn render_feedback(blocks : Int32) -> Double {
   }
   let dsp = compile(patch, context)
   guard dsp.has_feedback_edges() else { abort("no feedback edge") }
-  let out = dsp.output().left()
+  let out = dsp.output().left
   let mut sum = 0.0
   for _ in 0..<blocks {
     dsp.process()
@@ -174,9 +174,9 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
   stereo_swap.swap(panned_saw, crossfade_samples=blocks * 128) catch {
     _ => abort("stereo swap")
   }
-  let out = swap.output().left()
-  let left = stereo_swap.output().left()
-  let right = stereo_swap.output().right()
+  let out = swap.output().left
+  let left = stereo_swap.output().left
+  let right = stereo_swap.output().right
   let mut sum = 0.0
   for _ in 0..<blocks {
     swap.process()
@@ -219,8 +219,8 @@ pub fn read_outputs(blocks : Int32) -> Double {
   let context = context()
   let outputs = outputs(context)
   let readers : Array[(@graph.PatchRuntime[Unit]) -> ArrayView[Float]] = [
-    dsp => dsp.output().left(),
-    dsp => dsp.output().right(),
+    dsp => dsp.output().left,
+    dsp => dsp.output().right,
   ]
   let mut sum = 0.0
   for i in 0..<blocks {
@@ -228,8 +228,8 @@ pub fn read_outputs(blocks : Int32) -> Double {
     outputs.swap.process()
     outputs.controller.process()
     let read = readers[i % 2]
-    let swap = outputs.swap.output().left()
-    let controller = outputs.controller.output().right()
+    let swap = outputs.swap.output().left
+    let controller = outputs.controller.output().right
     sum = sum +
       read(outputs.dsp)[i % 128].to_double() +
       read(outputs.dsp).length().to_double() +
@@ -314,7 +314,7 @@ pub fn keyed_set(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
   let gain = slot(dsp, 0)
-  let out = dsp.output().left()
+  let out = dsp.output().left
   let mut sum = 0.0
   for i in 0..<blocks {
     guard dsp.set_handle(gain, 0.25 + (i % 4).to_double() * 0.125) is Applied else {
@@ -347,7 +347,7 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
   let context = context()
   let dsp = filtered(context)
   let cutoff = slot(dsp, 0)
-  let out = dsp.output().left()
+  let out = dsp.output().left
   let mut sum = 0.0
   for i in 0..<blocks {
     if i % 2 == 0 {
@@ -375,7 +375,7 @@ pub fn keyed_set_all(blocks : Int32) -> Double {
   let dsp = keyed(context)
   let batch = batch(2)
   batch..set(slot(dsp, 0), 0.75).set(slot(dsp, 1), 330.0)
-  let out = dsp.output().left()
+  let out = dsp.output().left
   let mut sum = 0.0
   for _ in 0..<blocks {
     guard dsp.apply(batch) is Applied else { abort("set_all") }
@@ -394,7 +394,7 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
   let gain = slot(dsp, 0)
   let frequency = slot(dsp, 1)
   let batch = batch(2)
-  let out = dsp.output().left()
+  let out = dsp.output().left
   let mut sum = 0.0
   for i in 0..<blocks {
     batch
@@ -465,8 +465,8 @@ pub fn voice_onsets(notes : Int32) -> Double {
   let pool = onset_pool(context)
   let onset = Onset::{ values: FixedArray::make(2, 0.0), }
   let output = @dsp.StereoBuffer::filled(128)
-  let left = output.left()
-  let right = output.right()
+  let left = output.left
+  let right = output.right
   let mut sum = 0.0
   for i in 0..<notes {
     onset.values[0] = 48.0 + (i % 12).to_double()
@@ -498,8 +498,8 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
   let onset = Onset::{ values: FixedArray::make(2, 0.0), }
   let mut last_handle = @voice.VoiceHandle::from_parts(slot=-1, generation=-1)
   let output = @dsp.StereoBuffer::filled(128)
-  let left = output.left()
-  let right = output.right()
+  let left = output.left
+  let right = output.right
   let mut sum = 0.0
   for i in 0..<notes {
     onset.values[0] = 48.0 + (i % 12).to_double()
@@ -582,8 +582,8 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
   let pool = held_pool(context)
   let onset = HeldOnset::{ values: FixedArray::make(3, 0.0), }
   let output = @dsp.StereoBuffer::filled(128)
-  let left = output.left()
-  let right = output.right()
+  let left = output.left
+  let right = output.right
   let mut sum = 0.0
   for i in 0..<notes {
     onset.values[0] = 48.0 + (i % 12).to_double()
@@ -643,8 +643,8 @@ pub fn voice_controls(blocks : Int32) -> Double {
   }
   let selection = @voice.VoiceSelection(pool)
   let output = @dsp.StereoBuffer::filled(128)
-  let left = output.left()
-  let right = output.right()
+  let left = output.left
+  let right = output.right
   let mut sum = 0.0
   for i in 0..<blocks {
     batch
@@ -697,8 +697,8 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   }
   let selection = @voice.VoiceSelection(pool)
   let output = @dsp.StereoBuffer::filled(128)
-  let left = output.left()
-  let right = output.right()
+  let left = output.left
+  let right = output.right
   let mut sum = 0.0
   for i in 0..<blocks {
     batch..clear().set(note, 50.0 + (i % 12).to_double())
@@ -892,7 +892,7 @@ fn demo(
 #export_name("transport_hits")
 pub fn transport_hits(blocks : Int32) -> Double {
   let context = context()
-  let (_, _, table) = demo_hits(context.sample_rate())
+  let (_, _, table) = demo_hits(context.sample_rate)
   let hits = demo(context, steps(table))
   hits.start()
   let output = context.make_buffer()
@@ -910,7 +910,7 @@ pub fn transport_hits(blocks : Int32) -> Double {
 #export_name("transport_hits_edited")
 pub fn transport_hits_edited(blocks : Int32) -> Double {
   let context = context()
-  let (low, high, table) = demo_hits(context.sample_rate())
+  let (low, high, table) = demo_hits(context.sample_rate)
   let edited = steps(table)
   let hits = demo(context, edited)
   let options = [Some(low), None, Some(high)]

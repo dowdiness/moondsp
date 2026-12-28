@@ -37,7 +37,7 @@ test "staged sample layouts publish only complete immutable prefixes" {
   assert_true(stage(count, "extra", 69) is UnexpectedIndex)
   assert_true(initial.find("air") is None)
   assert_true(first.find("wind1") is None)
-  assert_eq(first.find("air").unwrap().root.midi(), 60.5)
+  assert_eq(first.find("air").unwrap().root.midi, 60.5)
   assert_true(buffer.snapshot().extends_layout(first))
   assert_eq(buffer.snapshot().samples().length(), @sound.SAMPLE_ENTRIES)
 }
@@ -55,7 +55,7 @@ test "standard instruments have stable slots and resolve through Catalog" {
     assert_eq(instrument.slot, i)
     assert_eq(standard.find(instrument.name()[:]), Some(instrument))
     assert_eq(
-      instrument.root.midi(),
+      instrument.root.midi,
       match instrument.name() {
         "bass" | "sub" | "acid" | "boom" => 36.0
         "tom" => 45.0
@@ -138,7 +138,7 @@ test "catalog slots never move; invalid entries consume no capacity" {
       buffer.stage(
         index=i - names.length(),
         name_codes=codes,
-        root_midi=root.midi(),
+        root_midi=root.midi,
       )
       is Accepted,
     )
@@ -163,12 +163,11 @@ test "catalog slots never move; invalid entries consume no capacity" {
     let name = "voice_\{i + names.length()}"
     let codes = Array::makei(name.length(), j => name[j].to_int())
     assert_true(
-      buffer.stage(index=i, name_codes=codes, root_midi=root.midi()) is Accepted,
+      buffer.stage(index=i, name_codes=codes, root_midi=root.midi) is Accepted,
     )
   }
   assert_true(
-    buffer.stage(index=count, name_codes=[97], root_midi=root.midi())
-    is BankFull,
+    buffer.stage(index=count, name_codes=[97], root_midi=root.midi) is BankFull,
   )
   assert_true(buffer.commit(count~) is BatchRejected)
   let mut full_rejected = false
@@ -197,9 +196,9 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
   assert_true(buffer.commit(count=3) is Accepted)
 
   let snap = buffer.snapshot()
-  assert_eq(snap.find("low").unwrap().root.midi(), 0.0)
-  assert_eq(snap.find("frac").unwrap().root.midi(), 60.25)
-  assert_eq(snap.find("high").unwrap().root.midi(), 127.0)
+  assert_eq(snap.find("low").unwrap().root.midi, 0.0)
+  assert_eq(snap.find("frac").unwrap().root.midi, 60.25)
+  assert_eq(snap.find("high").unwrap().root.midi, 127.0)
 
   for
     bad in [
@@ -232,7 +231,7 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
   // Previously published entries remain intact.
   let after = buffer.snapshot()
   assert_eq(after.find("bad"), None)
-  assert_eq(after.find("frac").unwrap().root.midi(), 60.25)
+  assert_eq(after.find("frac").unwrap().root.midi, 60.25)
 }
 
 ///|
@@ -247,7 +246,7 @@ test "follow controls accept dense and sparse IDs up to 105 per instrument" {
     max=1.0,
     default=0.5,
   )
-  assert_eq(spec41.name(), "level41")
+  assert_eq(spec41.name, "level41")
   let spec_sparse = @sound.ControlSpec(
     "level_sparse",
     key=@control.LocalParam::follow(500000).unwrap(),
@@ -256,7 +255,7 @@ test "follow controls accept dense and sparse IDs up to 105 per instrument" {
     max=1.0,
     default=0.5,
   )
-  assert_eq(spec_sparse.name(), "level_sparse")
+  assert_eq(spec_sparse.name, "level_sparse")
 
   // ControlTableBuilder enforces the 105-follow-control cap (23 built-ins + 105 = 128 bits).
   let builder = @sound.ControlTableBuilder()
@@ -279,7 +278,7 @@ test "catalogs match by the root pitch of an instrument" {
       root=@pitch.RootPitch(root),
     )
   }
-  assert_eq(add(48.0).find("reed").unwrap().root.midi(), 48.0)
+  assert_eq(add(48.0).find("reed").unwrap().root.midi, 48.0)
   assert_true(add(48.0).extends_layout(add(48.0)))
   assert_false(add(48.0).extends_layout(add(60.0)))
 }
@@ -456,7 +455,7 @@ test "#803 phase 1: public API admission for sparse raw IDs vs dense ControlTabl
   let entry = catalog.instrument(sound).unwrap()
   assert_eq(entry.controls.length(), 4)
   for i, id in sparse_ids {
-    assert_eq(entry.controls[i].key(), @control.LocalParam::follow(id).unwrap())
+    assert_eq(entry.controls[i].key, @control.LocalParam::follow(id).unwrap())
   }
 
   // `ControlTableBuilder` (used by `VoicePatch::instrument` / `InstrumentBuilder::follow`)

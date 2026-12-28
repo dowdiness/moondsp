@@ -225,7 +225,7 @@ test "loopCycle preserves source highlighting origins on sounding notes" {
   for ev in events {
     let loc = locate_event(draft, ev)
     guard loc is Located(atom, _) else { fail("expected Located origin") }
-    assert_eq(src[atom.start():atom.end()].to_owned(), "E4")
+    assert_eq(src[atom.start:atom.end].to_owned(), "E4")
   }
 }
 

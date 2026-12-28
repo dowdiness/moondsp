@@ -20,6 +20,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   methods: `note.number()` is now `note.number`, and `id.epoch()` and
   `id.serial()` are `id.epoch` and `id.serial`.
 
+### Records expose their fields
+
+- Immutable types that already published every field through a method now
+  expose the fields instead, and the methods are gone: `rate.hz()` is
+  `rate.hz`, and `view.left()` is `view.left`. Values are still built only
+  through their constructors. The types are:
+  - `dsp`: `SampleRate`, `DspContext`, `StereoBuffer`, `StereoView`,
+    `MutStereoView`, `SmoothingTime`, `Bpm`
+  - `pitch` and `harmony`: `Interval`, `RootPitch`, `PitchClass`
+  - `pattern`: `TimeScale`, `Probability`, `PlyCount`, `SlotWeight`, `Period`,
+    `QueryWindow`
+  - `identity`, `score` and `song`: `SourceEpoch`, `ReferenceBinding`,
+    `ControlSpec`, `SectionLayer`, `SectionOccurrence`
+  - `mini`: `SourceRange`, `DraftDiagnostic`, `SourceWarning`, `DelayConfig`,
+    `MasterConfig`
+  - `player` and `render`: `Score` (`tempo`), `VoicePatch`, `Audio`
+  - `codec`: `WaveFile`, `FlacFile`
+  - `cli/render/limits`: `Cycles`, `PeakTarget`
+  - the JavaScript host: `RuntimeFailure` (`native`)
+- The string IDs `PatternNodeId`, `SectionId`, `SectionLayerId`,
+  `OccurrenceId` and `PatchNodeId` drop `value()`; read `id.0`.
+
 ### Unified fixed and patterned controls (#758)
 
 - Unified fixed control values (`.gain(0.5)`) and patterned/signal controls

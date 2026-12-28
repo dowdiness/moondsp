@@ -71,9 +71,9 @@ fn knob_first_dry_change(
   b : ReturnLog,
   start~ : Int32 = 0,
 ) -> Int32 {
-  for n in start..<a.dry.left().length() {
-    if !exact_return(a.dry.left()[n], b.dry.left()[n]) ||
-      !exact_return(a.dry.right()[n], b.dry.right()[n]) {
+  for n in start..<a.dry.left.length() {
+    if !exact_return(a.dry.left[n], b.dry.left[n]) ||
+      !exact_return(a.dry.right[n], b.dry.right[n]) {
       return n
     }
   }
@@ -83,9 +83,9 @@ fn knob_first_dry_change(
 ///|
 fn knob_last_dry_change(a : ReturnLog, b : ReturnLog) -> Int32 {
   let mut last = -1
-  for n in 0..<a.dry.left().length() {
-    if !exact_return(a.dry.left()[n], b.dry.left()[n]) ||
-      !exact_return(a.dry.right()[n], b.dry.right()[n]) {
+  for n in 0..<a.dry.left.length() {
+    if !exact_return(a.dry.left[n], b.dry.left[n]) ||
+      !exact_return(a.dry.right[n], b.dry.right[n]) {
       last = n
     }
   }
@@ -276,12 +276,12 @@ test "live sensitivity knob enters and leaves the responding regime" {
   assert_eq(knob_first_dry_change(live.log, stable.log, start=480000), -1)
   assert_eq(live.log.phase[499999], stable.log.phase[499999])
   assert_not_eq(
-    live.log.echo.left()[499999].reinterpret_as_uint(),
-    stable.log.echo.left()[499999].reinterpret_as_uint(),
+    live.log.echo.left[499999].reinterpret_as_uint(),
+    stable.log.echo.left[499999].reinterpret_as_uint(),
   )
   assert_not_eq(
-    live.log.room.left()[499999].reinterpret_as_uint(),
-    stable.log.room.left()[499999].reinterpret_as_uint(),
+    live.log.room.left[499999].reinterpret_as_uint(),
+    stable.log.room.left[499999].reinterpret_as_uint(),
   )
 }
 
@@ -319,8 +319,8 @@ test "knob schedule is invariant across host blocks and passive monitoring" {
   let out = @dsp.StereoBuffer::filled(frames, init=@float.not_a_number)
   player.block(out, 0, frames, None)
   for i in 0..<frames {
-    guard exact_return(out.left()[i], single.out.left()[i]) &&
-      exact_return(out.right()[i], single.out.right()[i]) else {
+    guard exact_return(out.left[i], single.out.left[i]) &&
+      exact_return(out.right[i], single.out.right[i]) else {
       fail("unrecorded knob take differs at frame \{i}")
     }
   }

@@ -198,8 +198,8 @@ fn Return64::excite(
     s.band.play(cell)
     let l = 0.62F * s.band.drum + 0.36F * s.band.metal
     let r = 0.56F * s.band.drum + 0.58F * s.band.metal
-    s.dry.left()[i] = l
-    s.dry.right()[i] = r
+    s.dry.left[i] = l
+    s.dry.right[i] = r
     let send = if p.change_at >= 0 &&
       s.frame >= p.change_at &&
       (p.restore_at < 0 || s.frame < p.restore_at) {
@@ -207,8 +207,8 @@ fn Return64::excite(
     } else {
       p.send
     }
-    s.send.left()[i] = send * l
-    s.send.right()[i] = send * r
+    s.send.left[i] = send * l
+    s.send.right[i] = send * r
     s.phase += s.clock.rate.to_double()
     s.frame += 1
     if log is Some(t) {
@@ -220,8 +220,8 @@ fn Return64::excite(
   let span = s.spans[count - 1]
   s.delay.process(input=span.input, output=span.echo)
   for i in 0..<count {
-    s.send.left()[i] = 0.45F * s.dry.left()[i] + s.echo.left()[i]
-    s.send.right()[i] = 0.45F * s.dry.right()[i] + s.echo.right()[i]
+    s.send.left[i] = 0.45F * s.dry.left[i] + s.echo.left[i]
+    s.send.right[i] = 0.45F * s.dry.right[i] + s.echo.right[i]
   }
   s.reverb.process(input=span.input, output=span.room)
 }
@@ -239,12 +239,12 @@ fn Return64::listen(
   let m = c.meter
   for i in 0..<count {
     let n = start + i
-    let dl = s.dry.left()[i]
-    let dr = s.dry.right()[i]
-    let el = s.echo.left()[i]
-    let er = s.echo.right()[i]
-    let rl = 2.65F * s.room.left()[i]
-    let rr = 2.65F * s.room.right()[i]
+    let dl = s.dry.left[i]
+    let dr = s.dry.right[i]
+    let el = s.echo.left[i]
+    let er = s.echo.right[i]
+    let rl = 2.65F * s.room.left[i]
+    let rr = 2.65F * s.room.right[i]
     let wl = el + rl
     let wr = er + rr
     let l = dl + wl
@@ -273,15 +273,15 @@ fn Return64::listen(
         t.ticks += 1
       }
     }
-    out.left()[n] = monitor * l
-    out.right()[n] = monitor * r
+    out.left[n] = monitor * l
+    out.right[n] = monitor * r
     if log is Some(t) {
-      t.dry.left()[n] = dl
-      t.dry.right()[n] = dr
-      t.echo.left()[n] = el
-      t.echo.right()[n] = er
-      t.room.left()[n] = rl
-      t.room.right()[n] = rr
+      t.dry.left[n] = dl
+      t.dry.right[n] = dr
+      t.echo.left[n] = el
+      t.echo.right[n] = er
+      t.room.left[n] = rl
+      t.room.right[n] = rr
     }
   }
 }

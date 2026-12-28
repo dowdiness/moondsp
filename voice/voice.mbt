@@ -808,20 +808,20 @@ pub fn VoiceSlice::VoiceSlice(context : DspContext) -> VoiceSlice {
     reverb_send: 0.0,
     delay_send: 0.0,
     buffer,
-    bus: buffer.mut_view(end=context.block_size()),
+    bus: buffer.mut_view(end=context.block_size),
   }
 }
 
 ///|
 /// The left sample at `index`, below `frames`. Always finite.
 pub fn VoiceSlice::left(self : VoiceSlice, index : Int32) -> Float {
-  self.buffer.left()[index]
+  self.buffer.left[index]
 }
 
 ///|
 /// The right sample at `index`, below `frames`. Always finite.
 pub fn VoiceSlice::right(self : VoiceSlice, index : Int32) -> Float {
-  self.buffer.right()[index]
+  self.buffer.right[index]
 }
 
 ///|
@@ -950,7 +950,7 @@ pub fn[K : Eq] VoicePool::VoicePool(
       )
     }
   }
-  let body_len = if compiled_body is Some(_) { context.block_size() } else { 0 }
+  let body_len = if compiled_body is Some(_) { context.block_size } else { 0 }
   {
     slots: FixedArray::makei(max_voices, i => VoiceSlot(i, voicings[i])),
     patch,
@@ -1818,10 +1818,10 @@ fn mix_voice_into_bus(
   duck_depth : Float,
 ) -> Unit {
   guard send_gain != 0.0 else { return }
-  let left = input.left()
-  let right = input.right()
-  let out_l = bus.left()
-  let out_r = bus.right()
+  let left = input.left
+  let right = input.right
+  let out_l = bus.left
+  let out_r = bus.right
   if duck_envelope.length() > 0 && duck_depth > (0.0 : Float) {
     for i in 0..<sample_count {
       let duck = sample_duck_gain(duck_envelope, i, duck_depth)
@@ -1848,7 +1848,7 @@ pub fn[K] VoicePool::process(
   duck_envelope~ : ArrayView[Float] = empty_float_array[:],
 ) -> Unit {
   let block_size = output.length()
-  if block_size <= 0 || block_size > self.context.block_size() {
+  if block_size <= 0 || block_size > self.context.block_size {
     self.last_sanitized_count = 0
     return
   }
@@ -1915,8 +1915,8 @@ pub fn[K] VoicePool::process(
       )
     }
     if self.tap is Some((slice, report)) {
-      let left = slice.buffer.left()
-      let right = slice.buffer.right()
+      let left = slice.buffer.left
+      let right = slice.buffer.right
       for i in 0..<sample_count {
         left[i] = 0.0
         right[i] = 0.0
@@ -1932,8 +1932,8 @@ pub fn[K] VoicePool::process(
         duck_depth,
       )
       // The pool counts and replaces these samples on its own bus.
-      ignore(@dsp.sanitize_buffer(slice.bus.left()))
-      ignore(@dsp.sanitize_buffer(slice.bus.right()))
+      ignore(@dsp.sanitize_buffer(slice.bus.left))
+      ignore(@dsp.sanitize_buffer(slice.bus.right))
       slice.slot = slot.index
       slice.frames = sample_count
       slice.reverb_send = frame.reverb_send
@@ -1947,23 +1947,23 @@ pub fn[K] VoicePool::process(
       slot.retire()
     }
   }
-  sanitized += @dsp.sanitize_buffer(output.left().mut_view(end=sample_count)) +
-    @dsp.sanitize_buffer(output.right().mut_view(end=sample_count))
+  sanitized += @dsp.sanitize_buffer(output.left.mut_view(end=sample_count)) +
+    @dsp.sanitize_buffer(output.right.mut_view(end=sample_count))
   if has_reverb {
     sanitized += @dsp.sanitize_buffer(
-        reverb_send.left().mut_view(end=sample_count),
+        reverb_send.left.mut_view(end=sample_count),
       ) +
-      @dsp.sanitize_buffer(reverb_send.right().mut_view(end=sample_count))
+      @dsp.sanitize_buffer(reverb_send.right.mut_view(end=sample_count))
   }
   if has_delay {
     sanitized += @dsp.sanitize_buffer(
-        delay_send.left().mut_view(end=sample_count),
+        delay_send.left.mut_view(end=sample_count),
       ) +
-      @dsp.sanitize_buffer(delay_send.right().mut_view(end=sample_count))
+      @dsp.sanitize_buffer(delay_send.right.mut_view(end=sample_count))
   }
   if self.body is Some(body) {
-    let out_l = output.left()
-    let out_r = output.right()
+    let out_l = output.left
+    let out_r = output.right
     for i in 0..<sample_count {
       self.body_left.set(i, out_l[i])
       self.body_right.set(i, out_r[i])
@@ -1971,8 +1971,8 @@ pub fn[K] VoicePool::process(
     ignore(body.feed_buffers(self.body_left, self.body_right, sample_count))
     sanitized += body.last_sanitized_count()
     let body_out = body.output()
-    let bl = body_out.left()
-    let br = body_out.right()
+    let bl = body_out.left
+    let br = body_out.right
     for i in 0..<sample_count {
       out_l[i] = bl[i]
       out_r[i] = br[i]

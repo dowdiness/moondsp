@@ -32,12 +32,12 @@ test "layout stores bus values, exact spans and source order separately from the
     assert_eq(words[0], 96000)
     for
       i, expected in [
-        delay.left_beats(),
-        delay.right_beats(),
-        delay.feedback(),
-        delay.damping(),
-        master.drive(),
-        master.compression(),
+        delay.left_beats,
+        delay.right_beats,
+        delay.feedback,
+        delay.damping,
+        master.drive,
+        master.compression,
       ] {
       assert_eq(read_serial(words, 2 + 2 * i), expected.reinterpret_as_int64())
     }

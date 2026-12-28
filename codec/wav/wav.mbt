@@ -35,35 +35,15 @@ pub suberror WavError {
 ///|
 /// Decoded WAV content: interleaved finite samples, in [-1, 1) when the source is PCM.
 #derive(Debug)
-struct WaveFile {
+pub struct WaveFile {
+  /// Sample rate in Hz.
   sample_rate : Int32
+  /// Channel count. Samples are interleaved by channel.
   channels : Int32
+  /// Interleaved finite samples; length = frame count × channel count.
   samples : ReadOnlyArray[Double]
+  /// The original storage format declared by the fmt chunk.
   source_format : WavSampleFormat
-}
-
-///|
-/// Sample rate in Hz.
-pub fn WaveFile::sample_rate(self : WaveFile) -> Int32 {
-  self.sample_rate
-}
-
-///|
-/// Channel count. Samples are interleaved by channel.
-pub fn WaveFile::channels(self : WaveFile) -> Int32 {
-  self.channels
-}
-
-///|
-/// Interleaved finite samples; length = frame count × channel count.
-pub fn WaveFile::samples(self : WaveFile) -> ReadOnlyArray[Double] {
-  self.samples
-}
-
-///|
-/// The original storage format declared by the fmt chunk.
-pub fn WaveFile::source_format(self : WaveFile) -> WavSampleFormat {
-  self.source_format
 }
 
 ///|

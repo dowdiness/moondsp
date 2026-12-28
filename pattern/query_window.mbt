@@ -2,7 +2,7 @@
 /// The longest stretch of musical time a consumer asks a pattern for at once.
 /// It always spans a strictly positive duration.
 #valtype
-struct QueryWindow {
+pub struct QueryWindow {
   span : @time.Rational
 }
 
@@ -20,9 +20,4 @@ pub fn QueryWindow::from_span(span : @time.Rational) -> QueryWindow? {
 /// A window of an already validated number of whole cycles.
 pub fn QueryWindow::for_cycles(cycles : @time.CycleCount) -> QueryWindow {
   { span: cycles.to_rational(), }
-}
-
-///|
-pub fn QueryWindow::span(self : QueryWindow) -> @time.Rational {
-  self.span
 }

@@ -24,11 +24,7 @@ test "averages leave out the ring, and the peak covers it" {
   assert_eq(ring.whole.frames * 2, ring.samples.length())
   // The ring is the loudest, so it is what the WAV is scaled by.
   let wav = @wav.decode(ring.encode_wav(target_peak=PeakTarget(0.0)).bytes)
-  let loudest = wav
-    .samples()
-    .iter()
-    .map(x => x.abs())
-    .fold(init=0.0, Double::max)
+  let loudest = wav.samples.iter().map(x => x.abs()).fold(init=0.0, Double::max)
   assert_true((loudest - 1.0).abs() < 1.0e-6)
   assert_eq(
     ring.whole.peak,

@@ -157,9 +157,9 @@ fn tracked(player : Player, text : String) -> Cue raise {
 ///|
 fn wet_energy(player : Player) -> Double {
   let mut energy = 0.0
-  for i in 0..<player.bus.reverb_wet.left().length() {
-    energy += player.bus.reverb_wet.left().get(i).abs().to_double() +
-      player.bus.reverb_wet.right().get(i).abs().to_double()
+  for i in 0..<player.bus.reverb_wet.left.length() {
+    energy += player.bus.reverb_wet.left.get(i).abs().to_double() +
+      player.bus.reverb_wet.right.get(i).abs().to_double()
   }
   energy
 }
@@ -378,7 +378,7 @@ fn sampler_energy(
     output.fill(0.0)
     pool.process(output=output.mut_view())
     for i in 0..<128 {
-      let s = output.left().get(i).to_double()
+      let s = output.left.get(i).to_double()
       energy = energy + s * s
     }
   }
@@ -617,7 +617,7 @@ test "a player names the instrument whose template makes no pool, apart from the
     instrument=drums_and(i => {
       let template = test_voice(i).to_patch()
       if i == bass {
-        VoicePatch(ungated, voices=template.voices())
+        VoicePatch(ungated, voices=template.voices)
       } else {
         template
       }
@@ -1060,15 +1060,15 @@ fn gain_steps_hold(gains : Array[Double]) -> Bool raise {
     }
     for i in 0..<player.block_size() {
       let gain = Float::from_double(kept)
-      let left = unity.output().left()[i] * gain
-      let right = unity.output().right()[i] * gain
-      if player.output().left()[i].reinterpret_as_int() !=
+      let left = unity.output().left[i] * gain
+      let right = unity.output().right[i] * gain
+      if player.output().left[i].reinterpret_as_int() !=
         left.reinterpret_as_int() ||
-        player.output().right()[i].reinterpret_as_int() !=
+        player.output().right[i].reinterpret_as_int() !=
         right.reinterpret_as_int() {
         return false
       }
-      energy += unity.output().left()[i].abs()
+      energy += unity.output().left[i].abs()
     }
   }
   energy > 0.0
@@ -1216,9 +1216,9 @@ test "prop: every admitted song with random coprime section lengths plays to end
 ///|
 fn delay_wet_energy(player : Player) -> Double {
   let mut energy = 0.0
-  for i in 0..<player.bus.delay_wet.left().length() {
-    energy += player.bus.delay_wet.left().get(i).abs().to_double() +
-      player.bus.delay_wet.right().get(i).abs().to_double()
+  for i in 0..<player.bus.delay_wet.left.length() {
+    energy += player.bus.delay_wet.left.get(i).abs().to_double() +
+      player.bus.delay_wet.right.get(i).abs().to_double()
   }
   energy
 }
@@ -1242,9 +1242,9 @@ test "delay send leaves dry playback dry and adds tempo-synced stereo wet return
   render_blocks(wet, 50)
   let mut left_e = 0.0
   let mut right_e = 0.0
-  for i in 0..<wet.context.block_size() {
-    let l = wet.bus.delay_wet.left().get(i).to_double()
-    let r = wet.bus.delay_wet.right().get(i).to_double()
+  for i in 0..<wet.context.block_size {
+    let l = wet.bus.delay_wet.left.get(i).to_double()
+    let r = wet.bus.delay_wet.right.get(i).to_double()
     left_e += l * l
     right_e += r * r
   }
@@ -1253,8 +1253,8 @@ test "delay send leaves dry playback dry and adds tempo-synced stereo wet return
   // By block 195 (24960 samples), right quarter-note echo has arrived too.
   render_blocks(wet, 45)
   let mut right_e2 = 0.0
-  for i in 0..<wet.context.block_size() {
-    let r = wet.bus.delay_wet.right().get(i).to_double()
+  for i in 0..<wet.context.block_size {
+    let r = wet.bus.delay_wet.right.get(i).to_double()
     right_e2 += r * r
   }
   assert_true(right_e2 > 0.0)
@@ -1382,17 +1382,14 @@ test "master() default is bit-identical to transparent and live edits reconfigur
     let n = dry_player.block_size()
     for i in 0..<n {
       // Omitted master() and master(0, 0) are bit-identical.
-      assert_eq(dry_player.output().left()[i], explicit_zero.output().left()[i])
-      assert_eq(
-        dry_player.output().right()[i],
-        explicit_zero.output().right()[i],
-      )
+      assert_eq(dry_player.output().left[i], explicit_zero.output().left[i])
+      assert_eq(dry_player.output().right[i], explicit_zero.output().right[i])
       // Active master(0.5, 0.6) stays finite and bounded under 1.0.
-      let pl = processed_player.output().left()[i]
-      let pr = processed_player.output().right()[i]
+      let pl = processed_player.output().left[i]
+      let pr = processed_player.output().right[i]
       assert_true(!pl.is_nan() && !pl.is_inf() && pl.abs() < 1.0)
       assert_true(!pr.is_nan() && !pr.is_inf() && pr.abs() < 1.0)
-      let dl = (pl - dry_player.output().left()[i]).to_double()
+      let dl = (pl - dry_player.output().left[i]).to_double()
       diff_energy += dl * dl
     }
   }
@@ -1431,15 +1428,15 @@ test ".duck() attenuates voices on kick onset, recovers smoothly, and leaves und
     for sample_index in 0..<block_size {
       // Omitted .duck() and .duck(0) are bit-identical.
       assert_eq(
-        unducked.output().left()[sample_index],
-        zero_duck.output().left()[sample_index],
+        unducked.output().left[sample_index],
+        zero_duck.output().left[sample_index],
       )
       assert_eq(
-        unducked.output().right()[sample_index],
-        zero_duck.output().right()[sample_index],
+        unducked.output().right[sample_index],
+        zero_duck.output().right[sample_index],
       )
-      let ul = unducked.output().left()[sample_index].to_double()
-      let dl = ducked.output().left()[sample_index].to_double()
+      let ul = unducked.output().left[sample_index].to_double()
+      let dl = ducked.output().left[sample_index].to_double()
       assert_true(!dl.is_nan() && !dl.is_inf())
       unducked_block_energy += ul * ul
       ducked_block_energy += dl * dl
@@ -1480,12 +1477,12 @@ test ".duck() applied to a stack does not self-duck the kick trigger" {
     let block_size = stack_ducked.block_size()
     for sample_index in 0..<block_size {
       assert_eq(
-        stack_ducked.output().left()[sample_index],
-        pad_only_ducked.output().left()[sample_index],
+        stack_ducked.output().left[sample_index],
+        pad_only_ducked.output().left[sample_index],
       )
       assert_eq(
-        stack_ducked.output().right()[sample_index],
-        pad_only_ducked.output().right()[sample_index],
+        stack_ducked.output().right[sample_index],
+        pad_only_ducked.output().right[sample_index],
       )
     }
   }
@@ -1514,7 +1511,7 @@ fn play_with_own_bd(text : String) -> Array[Float] raise {
   for _ in 0..<40 {
     assert_true(player.process() is None)
     for i in 0..<player.block_size() {
-      heard.push(player.output().left()[i])
+      heard.push(player.output().left[i])
     }
   }
   heard

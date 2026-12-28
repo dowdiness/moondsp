@@ -23,7 +23,7 @@ fn played_observed(
         assert_true(player.process() is None)
         let block = player.output()
         for i in 0..<block.length() {
-          output.push((block.left()[i], block.right()[i]))
+          output.push((block.left[i], block.right[i]))
         }
         start += block.length()
       }

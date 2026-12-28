@@ -1,8 +1,8 @@
 ///|
 fn first_stereo_change(a : @dsp.StereoBuffer, b : @dsp.StereoBuffer) -> Int32 {
   for n in 0..<a.length() {
-    if !exact_return(a.left()[n], b.left()[n]) ||
-      !exact_return(a.right()[n], b.right()[n]) {
+    if !exact_return(a.left[n], b.left[n]) ||
+      !exact_return(a.right[n], b.right[n]) {
       return n
     }
   }
@@ -101,6 +101,6 @@ test "a 20 ms gain cut preserves measurement, beat recovery does not erase effec
   for i in [47999, 71999] {
     assert_eq(plain.log.phase[i], (i + 1).to_double() * 8000.0)
     assert_eq(edited.log.phase[i], plain.log.phase[i])
-    assert_not_eq(edited.log.room.left()[i], plain.log.room.left()[i])
+    assert_not_eq(edited.log.room.left[i], plain.log.room.left[i])
   }
 }

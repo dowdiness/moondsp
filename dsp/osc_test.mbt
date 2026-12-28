@@ -6,7 +6,7 @@ test "sine oscillator accumulates phase correctly" {
   osc.fill_waveform(
     buf.mut_view(),
     waveform=@dsp.Waveform::Sine,
-    step=@dsp.PhaseStep::from_hz(12000.0, ctx.sample_rate()),
+    step=@dsp.PhaseStep::from_hz(12000.0, ctx.sample_rate),
   )
   // At 12 kHz / 48 kHz, phase advances 0.25 per sample (quarter cycle)
   // Sample 0 starts at phase 0.0 (output = sin(0) = 0), advances to 0.25
@@ -55,12 +55,12 @@ test "saw oscillator produces distinct output from sine" {
   osc_sine.fill_waveform(
     buf_sine.mut_view(),
     waveform=@dsp.Waveform::Sine,
-    step=@dsp.PhaseStep::from_hz(440.0, ctx.sample_rate()),
+    step=@dsp.PhaseStep::from_hz(440.0, ctx.sample_rate),
   )
   osc_saw.fill_waveform(
     buf_saw.mut_view(),
     waveform=@dsp.Waveform::Saw,
-    step=@dsp.PhaseStep::from_hz(440.0, ctx.sample_rate()),
+    step=@dsp.PhaseStep::from_hz(440.0, ctx.sample_rate),
   )
   assert_true(buf_sine.get(0) != buf_saw.get(0))
 }
@@ -74,7 +74,7 @@ test "oscillator tick matches process output" {
   osc1.fill_waveform(
     buf.mut_view(),
     waveform=@dsp.Waveform::Sine,
-    step=@dsp.PhaseStep::from_hz(440.0, ctx.sample_rate()),
+    step=@dsp.PhaseStep::from_hz(440.0, ctx.sample_rate),
   )
   for i = 0; i < 4; i = i + 1 {
     let sample = osc2.tick_waveform(
@@ -107,7 +107,7 @@ test "oscillator with zero frequency produces zero (sine)" {
   osc.fill_waveform(
     buf.mut_view(),
     waveform=@dsp.Waveform::Sine,
-    step=@dsp.PhaseStep::from_hz(0.0, ctx.sample_rate()),
+    step=@dsp.PhaseStep::from_hz(0.0, ctx.sample_rate),
   )
   for i = 0; i < 4; i = i + 1 {
     assert_true(buf.get(i) == 0.0)
@@ -125,7 +125,7 @@ test "prop: all waveforms output in [-1, 1]" {
       // A frequency that is not finite has no phase step: nothing to play.
       let step = @dsp.PhaseStep::from_hz(
         raw_freq.abs() * 19999.0 + 1.0,
-        ctx.sample_rate(),
+        ctx.sample_rate,
       ) catch {
         _ => return true
       }
@@ -212,7 +212,7 @@ test "prop: a step is its turns truncated toward zero to whole units, modulo a t
       let step = @dsp.PhaseStep::from_hz(freq_hz, rate) catch {
         _ => return true
       }
-      let turns = freq_hz / rate.hz()
+      let turns = freq_hz / rate.hz
       // The fraction of a turn, scaled exactly; |units| < 2³².
       let units = @math.trunc((turns - @math.trunc(turns)) * 0x1.0p32)
       let folded = if units >= 0x1.0p31 {

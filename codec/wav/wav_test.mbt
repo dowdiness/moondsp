@@ -166,7 +166,7 @@ test "decode reads PCM edge values from hand-built bytes" {
   ]
   for (tag, bits, data, expected) in cases {
     let f = @wav.decode(build_wav(fmt=fmt_tag(tag, 1, 8000, bits), data~))
-    assert_eq(f.samples(), ReadOnlyArray::from_array(expected))
+    assert_eq(f.samples, ReadOnlyArray::from_array(expected))
   }
 }
 

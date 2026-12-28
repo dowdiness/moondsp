@@ -43,7 +43,7 @@ fn check(
 ) -> Unit raise {
   let f = @wav.decode(bytes_of_hex(hex))
   assert_eq(
-    (f.source_format(), f.channels(), f.sample_rate(), f.samples()),
+    (f.source_format, f.channels, f.sample_rate, f.samples),
     (format, channels, sample_rate, ReadOnlyArray::from_array(samples)),
   )
 }

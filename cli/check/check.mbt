@@ -120,7 +120,7 @@ pub fn check(
     draft.check_playback_within(player.query_window()) {
     Ok(playable) => playable
     Err(diagnostic) =>
-      return Refused(Refusal::unready(text, diagnostic.problem()))
+      return Refused(Refusal::unready(text, diagnostic.problem))
   }
   ignore(
     @transport.Tempo(info.bpm()) catch {
@@ -130,7 +130,7 @@ pub fn check(
   let input = match draft.prepare_playback() {
     Ok(input) => input
     Err(diagnostic) =>
-      return Refused(Refusal::unready(text, diagnostic.problem()))
+      return Refused(Refusal::unready(text, diagnostic.problem))
   }
   let (cue, compiled) = player.compile_measured(input) catch {
     Input(error) => raise UnreadableSource(error)
@@ -140,8 +140,8 @@ pub fn check(
   let warnings = cue.score().info
     .warnings()
     .map(warning => {
-      position: @mini.TextPosition(text, warning.at()),
-      message: warning.message(),
+      position: @mini.TextPosition(text, warning.at),
+      message: warning.message,
     })
   let budgets = @mini.nearest_limits([..spendings, ..compiled])
   Accepted({ player, cue, warnings, budgets, })

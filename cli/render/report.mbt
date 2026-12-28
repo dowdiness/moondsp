@@ -93,10 +93,10 @@ fn table(rows : Array[Array[String]], left~ : Array[Int32]) -> Array[String] {
 ///|
 /// Its name, with the ID when that is another.
 fn part_text(name : String, id : @identity.OccurrenceId) -> String {
-  if name == id.value() {
+  if name == id.0 {
     name
   } else {
-    "\{name} [\{id.value()}]"
+    "\{name} [\{id.0}]"
   }
 }
 

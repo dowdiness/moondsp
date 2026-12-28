@@ -131,7 +131,7 @@ test "named document events retain distinct references and their shared definiti
   )
   let input = match draft.prepare_playback() {
     Ok(input) => input
-    Err(diag) => fail(diag.problem().to_string())
+    Err(diag) => fail(diag.problem.to_string())
   }
   let program = input.compile_program()
   let events = query_program(program, song_span(0L, 1L, 3L, 1L))
@@ -141,8 +141,8 @@ test "named document events retain distinct references and their shared definiti
   assert_eq(o0.atom(), o1.atom())
   @debug.assert_eq(o0.bindings().length(), 1)
   @debug.assert_eq(o1.bindings().length(), 1)
-  assert_eq(o0.bindings()[0].definition(), o1.bindings()[0].definition())
-  assert_true(o0.bindings()[0].reference() != o1.bindings()[0].reference())
+  assert_eq(o0.bindings()[0].definition, o1.bindings()[0].definition)
+  assert_true(o0.bindings()[0].reference != o1.bindings()[0].reference)
 }
 
 ///|

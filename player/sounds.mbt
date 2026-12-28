@@ -131,7 +131,7 @@ pub impl Show for VoicePatchError with fn output(self, logger) {
 ///|
 /// A parsed voice sound (drum, note instrument, or sampler): a validated bound
 /// patch paired with a strictly positive polyphony count (`voices >= 1`).
-struct VoicePatch {
+pub struct VoicePatch {
   patch : @moondsp.Patch[@moondsp.PatchControl]
   body : @moondsp.Patch[@moondsp.PatchControl]?
   controls : ReadOnlyArray[@sound.ControlSpec]
@@ -360,37 +360,16 @@ pub fn VoicePatch::instrument(
     None => []
   }
   for spec in controls {
-    let key = spec.key().to_patch()
-    let bound = match spec.ownership() {
+    let key = spec.key.to_patch()
+    let bound = match spec.ownership {
       VoiceOnset | VoiceFollow => voice_keys.contains(key)
       SharedLive => body_keys.contains(key)
     }
     if !bound {
-      raise UnboundControl(spec.name())
+      raise UnboundControl(spec.name)
     }
   }
   { patch, body: body_patch, controls, voices, }
-}
-
-///|
-pub fn VoicePatch::patch(
-  self : VoicePatch,
-) -> @moondsp.Patch[@moondsp.PatchControl] {
-  self.patch
-}
-
-///|
-pub fn VoicePatch::body(
-  self : VoicePatch,
-) -> @moondsp.Patch[@moondsp.PatchControl]? {
-  self.body
-}
-
-///|
-pub fn VoicePatch::controls(
-  self : VoicePatch,
-) -> ReadOnlyArray[@sound.ControlSpec] {
-  self.controls
 }
 
 ///|
@@ -412,11 +391,6 @@ fn VoicePatch::shaping(self : VoicePatch) -> @sound.Shaping {
   } else {
     Fixed
   }
-}
-
-///|
-pub fn VoicePatch::voices(self : VoicePatch) -> Int32 {
-  self.voices
 }
 
 ///|
@@ -553,7 +527,7 @@ fn Sounds::of(
 ) -> Sounds {
   {
     catalog: catalog.with_controls(slot => {
-      (voices[slot].controls(), voices[slot].shaping())
+      (voices[slot].controls, voices[slot].shaping())
     }),
     voices: ReadOnlyArray::from_array(voices),
     sampler,
@@ -615,7 +589,7 @@ pub fn Sounds::add_instrument(
   let catalog = self.catalog.add_instrument(
     name[:],
     description?,
-    controls=patch.controls(),
+    controls=patch.controls,
     shaping=patch.shaping(),
     root?,
     is_of_text?,

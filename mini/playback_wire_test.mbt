@@ -3,7 +3,7 @@ fn wire_test_input(text : String) -> @mini.PlaybackInput raise {
   let draft = @mini.Draft(text)
   match draft.prepare_playback() {
     Ok(input) => input
-    Err(diagnostic) => fail(diagnostic.problem().to_string())
+    Err(diagnostic) => fail(diagnostic.problem.to_string())
   }
 }
 
@@ -42,8 +42,8 @@ test "wire roundtrip preserves named routes and frozen source identity" {
     TestOrigin::from_event(expected_right),
   )
   assert_true(
-    TestOrigin::from_event(left).bindings()[0].reference() !=
-    TestOrigin::from_event(right).bindings()[0].reference(),
+    TestOrigin::from_event(left).bindings()[0].reference !=
+    TestOrigin::from_event(right).bindings()[0].reference,
   )
   assert_true(locate_event(draft, left) is Located(_, _))
   assert_eq(pitch_of(left.value), 60.0)

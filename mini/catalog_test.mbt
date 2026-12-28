@@ -54,7 +54,7 @@ test "project samples mix with built-in sounds and follow note pitches" {
     guard @mini.Draft(text).state().diagnostic() is Some(diagnostic) else {
       fail("project name leaked into default catalog")
     }
-    assert_true(diagnostic.problem().to_string().contains("'rain_1'"))
+    assert_true(diagnostic.problem.to_string().contains("'rain_1'"))
   }
 }
 
@@ -142,15 +142,15 @@ test "song origins survive catalog extension but a different tuning cannot repla
     draft.extend_catalog(@sound.Catalog::standard()) is Err(InvalidEdit(_)),
   )
   assert_eq(draft.state().version(), state.version())
-  assert_eq(draft.catalog().find("rain_1").unwrap().root.midi(), 53.0)
+  assert_eq(draft.catalog().find("rain_1").unwrap().root.midi, 53.0)
 }
 
 ///|
 test "sample root accepts exactly one MIDI pitch in range" {
-  assert_eq(@mini.sample_root("C-1").unwrap().midi(), 0.0)
-  assert_eq(@mini.sample_root("G9").unwrap().midi(), 127.0)
-  assert_eq(@mini.sample_root(" Bb ").unwrap().midi(), 70.0)
-  assert_eq(@mini.sample_root("60.5").unwrap().midi(), 60.5)
+  assert_eq(@mini.sample_root("C-1").unwrap().midi, 0.0)
+  assert_eq(@mini.sample_root("G9").unwrap().midi, 127.0)
+  assert_eq(@mini.sample_root(" Bb ").unwrap().midi, 70.0)
+  assert_eq(@mini.sample_root("60.5").unwrap().midi, 60.5)
   for
     text in [
       "", "~", "C10", "-1", "127.1", "C4 D4", "C4*2", "[60]", "60x", "NaN",
@@ -335,7 +335,7 @@ test "hits of an instrument keep their place in the text" {
       guard locate_event(draft, hit) is Located(at, _) else {
         fail("every hit has a place")
       }
-      text[at.start():at.end()].to_owned()
+      text[at.start:at.end].to_owned()
     })
     assert_eq(places, ["bd", "tick", "tick"])
   }
@@ -526,7 +526,7 @@ fn problem_in(text : String, catalog : @sound.Catalog) -> String? raise {
   @mini.Draft(text, catalog~)
   .state()
   .diagnostic()
-  .map(found => found.problem().to_string())
+  .map(found => found.problem.to_string())
 }
 
 ///|
@@ -555,7 +555,7 @@ fn levels(
     let level = catalog
       .instrument(sound)
       .bind(instrument => instrument.control("level"))
-      .bind(spec => onset.controls.get(spec.key().in_bank(sound.code())))
+      .bind(spec => onset.controls.get(spec.key.in_bank(sound.code())))
     (sound.name(), level)
   })
   .collect()
@@ -770,7 +770,7 @@ test "a declared control may have the name of a control of every sound" {
       .unwrap()
     (
       event.value.controls.get(Gain),
-      event.value.controls.get(own.key().in_bank(@sound.triangle.code())),
+      event.value.controls.get(own.key.in_bank(@sound.triangle.code())),
     )
   }
   assert_eq(controls("note(\"60\").gain(0.5)"), (Some(0.5), None))

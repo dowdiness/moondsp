@@ -246,7 +246,7 @@ pub fn[K] PatchRuntime::process_frames(
   match self.swap_state {
     None => self.active.raw.process_frames(frames)
     Some(Cut(pending)) =>
-      if frames <= 0 || frames > self.context.block_size() {
+      if frames <= 0 || frames > self.context.block_size {
         self.active.raw.process_frames(frames)
       } else {
         self.active = pending

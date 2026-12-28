@@ -27,7 +27,7 @@ fn wire_integer(
 
 ///|
 fn draft_version_json(version : DraftVersion) -> Json {
-  [Json(version.epoch.serial().to_double()), Json(version.revision.to_double())]
+  [Json(version.epoch.serial.to_double()), Json(version.revision.to_double())]
 }
 
 ///|
@@ -95,7 +95,7 @@ fn SourceMap::wire_json(self : SourceMap) -> Json {
     ]
   })
   {
-    "epoch": Json(self.epoch.serial().to_double()),
+    "epoch": Json(self.epoch.serial.to_double()),
     "atoms": Json(atoms),
     "literals": Json(literals),
     "definitions": Json(definitions),

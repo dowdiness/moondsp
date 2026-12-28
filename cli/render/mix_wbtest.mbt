@@ -253,15 +253,11 @@ test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
       let bytes = encoded.bytes
       let wav = @wav.decode(bytes) catch { _ => return false }
       bytes == reference &&
-      wav.channels() == 2 &&
-      wav.sample_rate() == RATE &&
-      wav.source_format() is IeeeF32 &&
-      wav.samples().length() == r.samples.length() &&
-      wav
-      .samples()
-      .iter()
-      .zip(r.samples.iter())
-      .all(p => p.0 == p.1.to_double())
+      wav.channels == 2 &&
+      wav.sample_rate == RATE &&
+      wav.source_format is IeeeF32 &&
+      wav.samples.length() == r.samples.length() &&
+      wav.samples.iter().zip(r.samples.iter()).all(p => p.0 == p.1.to_double())
     }),
     max_success=3,
   )
@@ -705,9 +701,7 @@ test "warnings isolate overlapping and repeated parts by ID, not table window" {
   assert_eq(layer.sections[0].unwrap(), layer.sections[1].unwrap())
   assert_true(layer.sections[1].unwrap().peak > 1.0 / 32768.0)
   assert_true(layer.sections[2].unwrap().peak > 1.0 / 32768.0)
-  assert_eq(r.sections.map(s => s.part_id.value()), [
-    "playing", "muted-id", "tail",
-  ])
+  assert_eq(r.sections.map(s => s.part_id.0), ["playing", "muted-id", "tail"])
   assert_eq(silent_warnings(r), [
     "Warning at 1:5: hit makes no sound in parts shared [muted-id], tail, shared [muted-id] (repeat 2)",
   ])

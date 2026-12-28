@@ -278,13 +278,13 @@ fn[N] ScoreCompiler::compile_structure(
     Fast(child, scale) =>
       self.emit_affine(
         compile_child(child),
-        scale.factor(),
+        scale.factor,
         @time.Rational::zero(),
       )
     Slow(child, scale) =>
       self.emit_affine(
         compile_child(child),
-        scale.factor().reciprocal(),
+        scale.factor.reciprocal(),
         @time.Rational::zero(),
       )
     Shift(child, delta) =>
@@ -328,7 +328,7 @@ fn[N] ScoreCompiler::compile_structure(
     }
     Ply(child, count) => {
       let id = compile_child(child)
-      let repeats = count.value()
+      let repeats = count.value
       if self.is_silence(id) || repeats == 1 {
         id
       } else {
@@ -345,9 +345,9 @@ fn[N] ScoreCompiler::compile_structure(
     }
     Degrade(child, probability, step) => {
       let id = compile_child(child)
-      if self.is_silence(id) || probability.value() >= 1.0 {
+      if self.is_silence(id) || probability.value >= 1.0 {
         self.silence_id
-      } else if probability.value() <= 0.0 {
+      } else if probability.value <= 0.0 {
         id
       } else {
         let rng_seed = degrade_rng_seed(seed_child(child), step)
@@ -943,7 +943,7 @@ pub fn ScoreProgram::compile_song(
   let roots : Array[(InstructionId, @time.Rational)] = []
   for section in sections {
     let root = compiler.compile_expr(section.root)
-    let rate = section.rate.factor()
+    let rate = section.rate.factor
     compiled_sections.push({
       start: section.start,
       end: section.end,

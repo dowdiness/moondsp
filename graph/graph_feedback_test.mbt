@@ -158,7 +158,7 @@ test "feedback contributes one sample in addition to an explicit delay on the re
       let runtime = @graph.PatchRuntime(patch, ctx)
       for block in 0..<(expected.length() / size) {
         runtime.process()
-        let output = runtime.output().left()
+        let output = runtime.output().left
         for i in 0..<size {
           let n = block * size + i
           guard output[i].reinterpret_as_uint() ==

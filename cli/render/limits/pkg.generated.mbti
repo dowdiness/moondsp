@@ -22,14 +22,16 @@ pub(all) suberror PeakTargetOutOfRange {
 pub fn PeakTargetOutOfRange::message(Self) -> String
 
 // Types and methods
-type Cycles
+pub struct Cycles {
+  count : Int32
+}
 pub fn Cycles::Cycles(Int32) -> Self raise NotPositive
-pub fn Cycles::count(Self) -> Int32
 
-type PeakTarget
+pub struct PeakTarget {
+  dbfs : Double
+  amplitude : Float
+}
 pub fn PeakTarget::PeakTarget(Double) -> Self raise PeakTargetOutOfRange
-pub fn PeakTarget::amplitude(Self) -> Float
-pub fn PeakTarget::dbfs(Self) -> Double
 
 // Type aliases
 

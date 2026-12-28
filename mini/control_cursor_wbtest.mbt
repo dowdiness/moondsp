@@ -55,7 +55,7 @@ fn host_catalog(
     let sound = catalog.find("h\{i}").unwrap()
     let keys : Array[@control.Control] = []
     for p in 0..<table.length() {
-      keys.push(table[p].key().in_bank(sound.slot))
+      keys.push(table[p].key.in_bank(sound.slot))
     }
     all_params.push(keys)
   }

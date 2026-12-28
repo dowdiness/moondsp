@@ -31,7 +31,7 @@ fn sample_graph_render(
   blocks : Int32,
 ) -> Array[Double] raise {
   let graph = @graph.PatchRuntime(patch, context)
-  let block = graph.output().left()
+  let block = graph.output().left
   let rendered = []
   for _ in 0..<blocks {
     graph.process()
@@ -114,8 +114,8 @@ test "stereo sampler matches two reference waveforms across partitions" {
         assert_true(graph.process_frames(n))
         assert_true(graph.rendered_channels() is Stereo)
         for i in 0..<n {
-          assert_eq(output.left()[i].to_double(), l[offset + i])
-          assert_eq(output.right()[i].to_double(), r[offset + i])
+          assert_eq(output.left[i].to_double(), l[offset + i])
+          assert_eq(output.right[i].to_double(), r[offset + i])
         }
       }
     }
@@ -159,14 +159,14 @@ test "stereo addition uses the active lanes of each sampler" {
   let graph = @graph.PatchRuntime(patch, context)
   graph.process()
   assert_true(graph.rendered_channels() is Mono)
-  assert_eq(graph.output().right()[0], 1.5F)
+  assert_eq(graph.output().right[0], 1.5F)
   graph.reset()
   ignore(graph.set("id", 1))
   graph.process()
   assert_true(graph.rendered_channels() is Stereo)
-  assert_eq(graph.output().right()[0], 0.5F)
-  assert_eq(graph.output().left()[1], 0.0F)
-  assert_eq(graph.output().right()[1], 1.0F)
+  assert_eq(graph.output().right[0], 0.5F)
+  assert_eq(graph.output().left[1], 0.0F)
+  assert_eq(graph.output().right[1], 1.0F)
 }
 
 ///|
@@ -188,20 +188,20 @@ test "mono to stereo copies filter history, stereo to mono preserves independent
     let out = graph.output()
     graph.process()
     assert_true(graph.channels() is Stereo && graph.rendered_channels() is Mono)
-    assert_eq(out.left()[3], out.right()[3])
+    assert_eq(out.left[3], out.right[3])
     ignore(graph.set("id", 1))
     graph.process()
     assert_true(graph.rendered_channels() is Stereo)
-    assert_true(out.left()[0] != 0 && out.left()[0] == out.right()[0])
-    assert_true(out.left()[3] != out.right()[3])
+    assert_true(out.left[0] != 0 && out.left[0] == out.right[0])
+    assert_true(out.left[3] != out.right[3])
     ignore(graph.set("id", 0))
     graph.process()
     assert_true(graph.rendered_channels() is Stereo)
-    assert_true(out.left()[0] != out.right()[0])
+    assert_true(out.left[0] != out.right[0])
     graph.reset()
     graph.process()
     assert_true(graph.rendered_channels() is Mono)
-    assert_eq(out.left()[0], out.right()[0])
+    assert_eq(out.left[0], out.right[0])
   }
 }
 
@@ -220,18 +220,18 @@ test "a one-block delay keeps mono history on both lanes and preserves a right-o
   ignore(graph.set("id", 1))
   graph.process()
   assert_true(graph.rendered_channels() is Stereo)
-  assert_eq(out.left()[0], 1.0)
-  assert_eq(out.right()[0], 1.0)
+  assert_eq(out.left[0], 1.0)
+  assert_eq(out.right[0], 1.0)
   ignore(graph.set("id", 0))
   graph.process()
   assert_true(graph.rendered_channels() is Stereo)
-  assert_eq(out.left()[1], 0.0)
-  assert_eq(out.right()[1], 1.0)
+  assert_eq(out.left[1], 0.0)
+  assert_eq(out.right[1], 1.0)
   graph.reset()
   graph.process()
   assert_true(graph.rendered_channels() is Mono)
-  assert_eq(out.left()[0], 0.0)
-  assert_eq(out.right()[0], 0.0)
+  assert_eq(out.left[0], 0.0)
+  assert_eq(out.right[0], 0.0)
 }
 
 ///|
@@ -272,11 +272,11 @@ test "a live swap keeps the context's sample store" {
   })
   let live = @graph.PatchRuntime(patch_a, context)
   live.process()
-  assert_true(live.output().left().all(sample => sample == 0.5))
+  assert_true(live.output().left.all(sample => sample == 0.5))
   live.swap(patch_b, crossfade_samples=8)
   // Two blocks cross-fade; the third is the swapped graph alone.
   for _ in 0..<3 {
     live.process()
   }
-  assert_true(live.output().left().all(sample => sample == 1.0))
+  assert_true(live.output().left.all(sample => sample == 1.0))
 }

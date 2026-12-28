@@ -45,8 +45,8 @@ pub fn advance() -> Double {
 pub fn sample(right : Bool, i : Int32) -> Float {
   let output = reference.val.unwrap().output()
   if right {
-    output.right()[i]
+    output.right[i]
   } else {
-    output.left()[i]
+    output.left[i]
   }
 }

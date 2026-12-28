@@ -48,8 +48,8 @@ test "out-of-range scalar gain and pan produce positioned warnings and stay acce
     assert_eq(draft.state().diagnostic(), None, msg=source)
     let warnings = draft.warnings()
     assert_eq(warnings.length(), 1, msg=source)
-    assert_eq(warnings[0].at(), expected_at, msg=source)
-    assert_eq(warnings[0].message(), expected_msg, msg=source)
+    assert_eq(warnings[0].at, expected_at, msg=source)
+    assert_eq(warnings[0].message, expected_msg, msg=source)
     assert_eq(draft.state().warnings(), warnings, msg=source)
     guard draft.check_playback_within(check_window())
       is Ok({ info: playable, .. }) else {
@@ -66,11 +66,11 @@ test "quoted control patterns warn at each out-of-range step offset" {
   assert_eq(draft.state().diagnostic(), None)
   let warnings = draft.warnings()
   assert_eq(warnings.length(), 2)
-  assert_eq(warnings[0].at(), 20)
-  assert_eq(warnings[0].message(), "gain 1.5 is above unity (1) and may clip")
-  assert_eq(warnings[1].at(), 24)
+  assert_eq(warnings[0].at, 20)
+  assert_eq(warnings[0].message, "gain 1.5 is above unity (1) and may clip")
+  assert_eq(warnings[1].at, 24)
   assert_eq(
-    warnings[1].message(),
+    warnings[1].message,
     "gain -0.2 is below 0; voices reject negative gain",
   )
 
@@ -78,14 +78,14 @@ test "quoted control patterns warn at each out-of-range step offset" {
   let pan_draft = @mini.Draft(pan_source)
   let pan_warnings = pan_draft.warnings()
   assert_eq(pan_warnings.length(), 2)
-  assert_eq(pan_warnings[0].at(), 15)
+  assert_eq(pan_warnings[0].at, 15)
   assert_eq(
-    pan_warnings[0].message(),
+    pan_warnings[0].message,
     "pan -2 is past the left edge (-1); voices reject pan outside -1 to 1",
   )
-  assert_eq(pan_warnings[1].at(), 25)
+  assert_eq(pan_warnings[1].at, 25)
   assert_eq(
-    pan_warnings[1].message(),
+    pan_warnings[1].message,
     "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
   )
 }
@@ -117,8 +117,8 @@ test "out-of-range signal ranges warn regardless of endpoint order" {
     assert_eq(draft.state().diagnostic(), None, msg=source)
     let warnings = draft.warnings()
     assert_eq(warnings.length(), 1, msg=source)
-    assert_eq(warnings[0].at(), expected_at, msg=source)
-    assert_eq(warnings[0].message(), expected_msg, msg=source)
+    assert_eq(warnings[0].at, expected_at, msg=source)
+    assert_eq(warnings[0].message, expected_msg, msg=source)
   }
 }
 
@@ -127,18 +127,18 @@ test "warnings in let bindings are reported once, and work in dollar stacks and 
   let with_let = "let k = s(\"bd\").gain(1.5);\nstack(k, k)"
   let draft_let = @mini.Draft(with_let)
   assert_eq(draft_let.warnings().length(), 1)
-  assert_eq(draft_let.warnings()[0].at(), 16)
+  assert_eq(draft_let.warnings()[0].at, 16)
 
   let dollar = "$: s(\"bd\").gain(1.5)\n$: note(\"C4\").pan(2)"
   let draft_dollar = @mini.Draft(dollar)
   assert_eq(draft_dollar.warnings().length(), 2)
-  assert_eq(draft_dollar.warnings()[0].at(), 11)
-  assert_eq(draft_dollar.warnings()[1].at(), 35)
+  assert_eq(draft_dollar.warnings()[0].at, 11)
+  assert_eq(draft_dollar.warnings()[1].at, 35)
 
   let song = "song(section(\"a\", 4, s(\"bd\").gain(1.5)), part(\"p\", \"a\"))"
   let draft_song = @mini.Draft(song)
   assert_eq(draft_song.warnings().length(), 1)
-  assert_eq(draft_song.warnings()[0].at(), 29)
+  assert_eq(draft_song.warnings()[0].at, 29)
   assert_true(draft_song.check_playback_within(check_window()) is Ok(_))
 }
 

@@ -24,7 +24,7 @@ fn pitch_accepted(value : Double) -> Bool? {
         None
       }
   } noraise {
-    root => if root.midi() == value { Some(true) } else { None }
+    root => if root.midi == value { Some(true) } else { None }
   }
 }
 
@@ -89,11 +89,11 @@ test "RootPitch canonicalizes negative zero to positive zero" {
   let from_ctor = @pitch.RootPitch(-0.0)
   let from_assume = @pitch.RootPitch::assume_valid(-0.0)
   assert_eq(
-    from_ctor.midi().reinterpret_as_uint64(),
+    from_ctor.midi.reinterpret_as_uint64(),
     (0.0 : Double).reinterpret_as_uint64(),
   )
   assert_eq(
-    from_assume.midi().reinterpret_as_uint64(),
+    from_assume.midi.reinterpret_as_uint64(),
     (0.0 : Double).reinterpret_as_uint64(),
   )
   assert_eq(Hash::hash(from_ctor), Hash::hash(zero))

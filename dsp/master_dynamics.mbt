@@ -261,7 +261,7 @@ pub fn MasterDynamics::MasterDynamics(
   config~ : MasterDynamicsConfig = MasterDynamicsConfig::default(),
 ) -> MasterDynamics {
   let processor : MasterDynamics = {
-    sample_rate: sample_rate.hz(),
+    sample_rate: sample_rate.hz,
     drive: config.drive,
     threshold_db: config.threshold_db,
     ratio: config.ratio,
@@ -376,8 +376,8 @@ pub fn MasterDynamics::process_in_place(
     (self.drive == 0.0 && self.ratio == 1.0 && self.makeup_gain_db == 0.0) {
     return
   }
-  let left = buffer.left()
-  let right = buffer.right()
+  let left = buffer.left
+  let right = buffer.right
   let threshold_linear = self.threshold_linear
   let reduction_exponent = self.reduction_exponent
   let attack_coeff = self.attack_coeff

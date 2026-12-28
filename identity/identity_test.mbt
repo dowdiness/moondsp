@@ -110,11 +110,11 @@ test "stable IDs accept portable authoring strings" {
   let layer = SectionLayerId::from_string("layer-main")
   let occurrence = OccurrenceId::from_string("verse:2")
   let graph = PatchNodeId::from_string("graph.node_3")
-  @debug.assert_eq(pattern.value(), "pat:intro_1")
-  @debug.assert_eq(section.value(), "section.intro")
-  @debug.assert_eq(layer.value(), "layer-main")
-  @debug.assert_eq(occurrence.value(), "verse:2")
-  @debug.assert_eq(graph.value(), "graph.node_3")
+  @debug.assert_eq(pattern.0, "pat:intro_1")
+  @debug.assert_eq(section.0, "section.intro")
+  @debug.assert_eq(layer.0, "layer-main")
+  @debug.assert_eq(occurrence.0, "verse:2")
+  @debug.assert_eq(graph.0, "graph.node_3")
 }
 
 ///|

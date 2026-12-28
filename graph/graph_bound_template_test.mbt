@@ -42,7 +42,7 @@ test "prop: a gain default exists exactly when its authored inverse replays the 
     }
     let expected = if candidate.is_finite() && dsp.set(0, candidate) is Applied {
       dsp.process()
-      if dsp.output().left()[0].reinterpret_as_int() ==
+      if dsp.output().left[0].reinterpret_as_int() ==
         Float::from_double(amount).reinterpret_as_int() {
         Some(candidate.reinterpret_as_uint64())
       } else {
@@ -142,7 +142,7 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
         let pos = @dsp.PanPosition::assume_valid(writable)
         let expected_left = Float::from_double(writable * scale) *
           pos.gains().left
-        guard (dsp.output().left()[0] - expected_left).abs() < (1.0e-5 : Float) else {
+        guard (dsp.output().left[0] - expected_left).abs() < (1.0e-5 : Float) else {
           return false
         }
       }

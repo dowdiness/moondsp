@@ -34,7 +34,7 @@ priv struct HostGraph {
 ///|
 fn HostGraph::process(self : HostGraph) -> ArrayView[Float] {
   self.graph.process()
-  self.graph.output().left()
+  self.graph.output().left
 }
 
 ///|
@@ -291,7 +291,7 @@ fn init_host(sample_rate : Double) -> Unit raise HostError {
       )
   }
   let engine = @lifecycle.Engine::Engine(
-    block_size=context.block_size(),
+    block_size=context.block_size,
     HostGraph::process,
   ) catch {
     error => raise HostError::from_lifecycle(error)

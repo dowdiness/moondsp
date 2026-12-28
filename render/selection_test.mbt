@@ -37,8 +37,8 @@ test "only instruments selected at note onsets need a waveform" {
     assert_eq(cue.samples().map(s => s.sound.name()), ["burst"], msg=source)
     cue.start()
     let take = @render.capture(p, Cycles(1))
-    assert_eq(take.samples(), @render.audio(source).samples(), msg=source)
-    assert_true(take.samples().any(v => v != 0))
+    assert_eq(take.samples, @render.audio(source).samples, msg=source)
+    assert_true(take.samples.any(v => v != 0))
     assert_eq(requests, ["burst"])
   }
 }
@@ -72,8 +72,8 @@ test "a restart decision precedes any waveform request" {
   player.play()
   let tail = @render.capture(player, Frames(256))
   assert_eq(
-    tail.samples(),
-    @render.audio("s(\"bd\")", length=Frames(512)).samples()[512:],
+    tail.samples,
+    @render.audio("s(\"bd\")", length=Frames(512)).samples[512:],
   )
 }
 
@@ -124,8 +124,8 @@ test "instrument choices follow the notes through time and layered assignments" 
     cue.start()
     let actual = @render.capture(p, Cycles(2))
     assert_eq(
-      actual.samples(),
-      @render.audio(source, length=Cycles(2)).samples(),
+      actual.samples,
+      @render.audio(source, length=Cycles(2)).samples,
       msg=phrase,
     )
   }
@@ -173,7 +173,7 @@ test "a replacement cannot overwrite a performance started by the sample loader"
     }
     assert_eq(requests, ["burst"])
     assert_true(p.state() is Playing)
-    assert_eq(@render.capture(p, Frames(256)).samples(), expected.samples())
+    assert_eq(@render.capture(p, Frames(256)).samples, expected.samples)
   }
   check(p => assert_true(p.state() is Empty))
   check(p => {
@@ -245,8 +245,8 @@ test "starting a cue respects a pause during loading" {
   assert_eq(p.sample_position(), 128.0)
   p.play()
   assert_eq(
-    @render.capture(p, Frames(128)).samples(),
-    @render.audio(source, length=Frames(256)).samples()[256:],
+    @render.capture(p, Frames(128)).samples,
+    @render.audio(source, length=Frames(256)).samples[256:],
   )
 }
 
@@ -271,8 +271,8 @@ test "each layer chooses its own instrument from the same pattern" {
     assert_eq(cue.samples().map(s => s.sound.name()), expected)
     cue.start()
     assert_eq(
-      @render.capture(p, Cycles(1)).samples(),
-      @render.audio("bpm(960); " + score).samples(),
+      @render.capture(p, Cycles(1)).samples,
+      @render.audio("bpm(960); " + score).samples,
     )
   }
 }

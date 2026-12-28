@@ -181,7 +181,7 @@ pub fn Voicing::transition_to(self : Voicing, target : Voicing) -> Transition {
   for i in 0..<=m {
     for j in 0..<=n {
       if i > 0 && j > 0 && best[i - 1][j - 1] is Some(prev) {
-        let step = sources[i - 1].interval_to(targets[j - 1]).abs().semitones()
+        let step = sources[i - 1].interval_to(targets[j - 1]).abs().semitones
         best[i][j] = min_cost(best[i][j], prev + step)
       }
       if m > n && i > 0 && best[i - 1][j] is Some(prev) {
