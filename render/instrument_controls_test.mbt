@@ -933,7 +933,7 @@ test "a struck note of a sound that is held falls to 0 without a hold in its env
 ///|
 test "#803 phase 1: 105 follow controls never alias and 106th fails before audio processing" {
   // 1. Capacity (105): build an instrument with 105 continuously followed
-  // controls, each contributing a distinct weight `(i + 1) / 1000.0`.
+  // controls, each contributing a distinct weight `(i + 1) / 200.0`.
   let bank105 = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
     let freq = b.param(Note, default=220.0, unit=MidiToHz)
     let env = b.adsr(
@@ -958,6 +958,7 @@ test "#803 phase 1: 105 follow controls never alias and 106th fails before audio
   let catalog = sounds.catalog()
 
   // Exercise boundary slots: 0, old 40/41 cliff, 64-bit word boundary 63/64, and max 104.
+  // Each slot has a strictly larger weight, so distinct peaks prove zero aliasing.
   let probe_indices = [0, 40, 41, 63, 64, 104]
   let mut prev_peak : Float = 0.0
   for idx in probe_indices {
@@ -970,27 +971,41 @@ test "#803 phase 1: 105 follow controls never alias and 106th fails before audio
     prev_peak = peak
   }
 
-  // Continuous follow across multiple high/low slots simultaneously renders cleanly.
-  let p_live = @render.player(sounds~)
-  let live_src =
-    #|bpm(120); note("A3").s("bank105")
-    #|  .param("f_0", saw.range(0.1, 0.9))
-    #|  .param("f_40", tri.range(0.1, 0.9))
-    #|  .param("f_41", saw.range(0.2, 0.8))
-    #|  .param("f_64", isaw.range(0.1, 0.9))
-    #|  .param("f_104", saw.range(0.1, 1.0))
-  p_live.compile(@mini.PlaybackInput::text(live_src, catalog~)).start()
-  let out_live = @render.capture(p_live, Frames(4096))
-  assert_true(audio_peak(out_live) > 0.05)
+  // Verify continuous per-block follow updates across both words of the 128-bit
+  // Follower mask (keys_lo: 40; keys_hi: 41, 63, 64, 104) by comparing each
+  // sweeping signal against a static baseline at its initial value (0.1).
+  for idx in [40, 41, 63, 64, 104] {
+    let p_static = @render.player(sounds~)
+    let p_sweep = @render.player(sounds~)
+    p_static
+    .compile(
+      @mini.PlaybackInput::text(
+        "bpm(240); note(\"A3\").s(\"bank105\").param(\"f_\{idx}\", 0.1)",
+        catalog~,
+      ),
+    )
+    .start()
+    p_sweep
+    .compile(
+      @mini.PlaybackInput::text(
+        "bpm(240); note(\"A3\").s(\"bank105\").param(\"f_\{idx}\", saw.range(0.1, 1.0))",
+        catalog~,
+      ),
+    )
+    .start()
+    let out_static = @render.capture(p_static, Frames(16384))
+    let out_sweep = @render.capture(p_sweep, Frames(16384))
+    assert_true(audio_max_diff(out_sweep, out_static) > 0.01)
+  }
 
   // 2. One above capacity (106): fails fast with a diagnostic before audio processing.
   let overflow_rejected = try {
     ignore(
       @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
         let freq = b.param(Note, default=220.0, unit=MidiToHz)
-        let mut sum = inst.follow("f_0").signal(scale=0.001)
+        let mut sum = inst.follow("f_0").signal(scale=0.005)
         for i in 1..<106 {
-          sum = sum + inst.follow("f_\{i}").signal(scale=0.001)
+          sum = sum + inst.follow("f_\{i}").signal(scale=0.005)
         }
         b.sine(freq) * sum
       }),
@@ -1024,43 +1039,47 @@ test "#803 phase 1: held voice across LiveReplace with changed control order sta
   let sounds = @sounds.standard().add_instrument("morph", morph)
   let catalog = sounds.catalog()
 
+  // At bpm(240), 1 cycle = 1s (48,000 frames). After 2,048 frames the initial
+  // A3 voice is held (release=1.5s), while the replaced `note("E4*4")` fires
+  // new E4 voices every 12,000 frames during the 16,384-frame post window.
   let initial =
-    #|bpm(60); note("A3").s("morph")
+    #|bpm(240); note("A3").s("morph")
     #|  .param("a", saw.range(0.1, 0.9))
     #|  .param("b", 0.2)
     #|  .param("c", tri.range(0.2, 0.9))
+  let initial_static =
+    #|bpm(240); note("A3").s("morph")
+    #|  .param("a", 0.1)
+    #|  .param("b", 0.2)
+    #|  .param("c", 0.2)
   let replaced_same_order =
-    #|bpm(60); note("E4").s("morph")
+    #|bpm(240); note("E4*4").s("morph")
     #|  .param("a", isaw.range(0.2, 0.8))
     #|  .param("b", saw.range(0.1, 0.9))
     #|  .param("c", 0.5)
   let replaced_reordered =
-    #|bpm(60); note("E4").s("morph")
+    #|bpm(240); note("E4*4").s("morph")
     #|  .param("c", 0.5)
     #|  .param("a", isaw.range(0.2, 0.8))
     #|  .param("b", saw.range(0.1, 0.9))
 
   let p_ref = @render.player(sounds~)
   let p_reordered = @render.player(sounds~)
+  let p_static = @render.player(sounds~)
+  let p_silence = @render.player(sounds~)
   p_ref.compile(@mini.PlaybackInput::text(initial, catalog~)).start()
   p_reordered.compile(@mini.PlaybackInput::text(initial, catalog~)).start()
-
-  // Advance so the initial voice is actively held and following its signals.
-  let initial_static =
-    #|bpm(60); note("A3").s("morph")
-    #|  .param("a", 0.1)
-    #|  .param("b", 0.2)
-    #|  .param("c", 0.2)
-  let p_static = @render.player(sounds~)
   p_static.compile(@mini.PlaybackInput::text(initial_static, catalog~)).start()
+  p_silence.compile(@mini.PlaybackInput::text(initial, catalog~)).start()
 
   let pre_ref = @render.capture(p_ref, Frames(2048))
   let pre_reordered = @render.capture(p_reordered, Frames(2048))
   ignore(@render.capture(p_static, Frames(2048)))
+  ignore(@render.capture(p_silence, Frames(2048)))
   assert_true(audio_peak(pre_ref) > 0.04)
   assert_eq(audio_max_diff(pre_ref, pre_reordered), 0.0)
 
-  // LiveReplace while the voice is held, changing the control order in the score.
+  // LiveReplace while the A3 voice is held, changing the control order in cue2.
   p_ref
   .compile(@mini.PlaybackInput::text(replaced_same_order, catalog~))
   .replace()
@@ -1070,12 +1089,19 @@ test "#803 phase 1: held voice across LiveReplace with changed control order sta
   p_static
   .compile(@mini.PlaybackInput::text(replaced_same_order, catalog~))
   .replace()
+  p_silence
+  .compile(@mini.PlaybackInput::text("bpm(240); silence()", catalog~))
+  .replace()
 
-  let post_ref = @render.capture(p_ref, Frames(8192))
-  let post_reordered = @render.capture(p_reordered, Frames(8192))
-  let post_static = @render.capture(p_static, Frames(8192))
+  let post_ref = @render.capture(p_ref, Frames(16384))
+  let post_reordered = @render.capture(p_reordered, Frames(16384))
+  let post_static = @render.capture(p_static, Frames(16384))
+  let post_silence = @render.capture(p_silence, Frames(16384))
   assert_true(audio_peak(post_ref) > 0.04)
+  // Reordered cue2 controls produce bit-for-bit identical output to original order.
   assert_eq(audio_max_diff(post_ref, post_reordered), 0.0)
-  // The held voice continues following its original signals across LiveReplace.
-  assert_true(audio_max_diff(post_reordered, post_static) > 0.005)
+  // The held A3 voice continues following its original signals across LiveReplace.
+  assert_true(audio_max_diff(post_reordered, post_static) > 0.01)
+  // New E4 voices from cue2 actually fired during the post window alongside held A3.
+  assert_true(audio_max_diff(post_reordered, post_silence) > 0.05)
 }

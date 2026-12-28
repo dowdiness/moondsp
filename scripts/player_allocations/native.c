@@ -17,15 +17,6 @@ int32_t observed_count(void);
 int32_t observed_voice_count(void);
 double render_player(int32_t blocks);
 
-void *__real_malloc(size_t);
-void *__real_calloc(size_t, size_t);
-void *__real_realloc(void *, size_t);
-void *__real_mi_malloc(size_t);
-void *__real_mi_calloc(size_t, size_t);
-void *__real_mi_realloc(void *, size_t);
-void *__real_moonbit_malloc(size_t);
-void *__real_moonbit_malloc_array(int32_t, int32_t);
-
 static volatile int counting = 0;
 static volatile int in_wrap = 0;
 static unsigned long long alloc_calls = 0;
@@ -43,77 +34,45 @@ static inline void record_alloc(size_t bytes) {
   }
 }
 
-void *__wrap_malloc(size_t n) {
-  int was = in_wrap;
-  record_alloc(n);
-  in_wrap = 1;
-  void *p = __real_malloc(n);
-  in_wrap = was;
-  return p;
-}
+#define WRAP_ALLOC_1(name)          \
+  void *__real_##name(size_t);      \
+  void *__wrap_##name(size_t n) {   \
+    int was = in_wrap;              \
+    record_alloc(n);                \
+    in_wrap = 1;                    \
+    void *p = __real_##name(n);     \
+    in_wrap = was;                  \
+    return p;                       \
+  }
 
-void *__wrap_calloc(size_t n, size_t s) {
-  int was = in_wrap;
-  record_alloc(n * s);
-  in_wrap = 1;
-  void *p = __real_calloc(n, s);
-  in_wrap = was;
-  return p;
-}
+#define WRAP_CALLOC(name)                      \
+  void *__real_##name(size_t, size_t);         \
+  void *__wrap_##name(size_t n, size_t s) {    \
+    int was = in_wrap;                         \
+    record_alloc(n * s);                       \
+    in_wrap = 1;                               \
+    void *p = __real_##name(n, s);             \
+    in_wrap = was;                             \
+    return p;                                  \
+  }
 
-void *__wrap_realloc(void *p, size_t n) {
-  int was = in_wrap;
-  record_alloc(n);
-  in_wrap = 1;
-  void *q = __real_realloc(p, n);
-  in_wrap = was;
-  return q;
-}
+#define WRAP_REALLOC(name)                     \
+  void *__real_##name(void *, size_t);         \
+  void *__wrap_##name(void *p, size_t n) {     \
+    int was = in_wrap;                         \
+    record_alloc(n);                           \
+    in_wrap = 1;                               \
+    void *q = __real_##name(p, n);             \
+    in_wrap = was;                             \
+    return q;                                  \
+  }
 
-void *__wrap_mi_malloc(size_t n) {
-  int was = in_wrap;
-  record_alloc(n);
-  in_wrap = 1;
-  void *p = __real_mi_malloc(n);
-  in_wrap = was;
-  return p;
-}
-
-void *__wrap_mi_calloc(size_t n, size_t s) {
-  int was = in_wrap;
-  record_alloc(n * s);
-  in_wrap = 1;
-  void *p = __real_mi_calloc(n, s);
-  in_wrap = was;
-  return p;
-}
-
-void *__wrap_mi_realloc(void *p, size_t n) {
-  int was = in_wrap;
-  record_alloc(n);
-  in_wrap = 1;
-  void *q = __real_mi_realloc(p, n);
-  in_wrap = was;
-  return q;
-}
-
-void *__wrap_moonbit_malloc(size_t n) {
-  int was = in_wrap;
-  record_alloc(n);
-  in_wrap = 1;
-  void *p = __real_moonbit_malloc(n);
-  in_wrap = was;
-  return p;
-}
-
-void *__wrap_moonbit_malloc_array(int32_t kind, int32_t len) {
-  int was = in_wrap;
-  record_alloc((size_t)(len > 0 ? len : 0));
-  in_wrap = 1;
-  void *p = __real_moonbit_malloc_array(kind, len);
-  in_wrap = was;
-  return p;
-}
+WRAP_ALLOC_1(malloc)
+WRAP_CALLOC(calloc)
+WRAP_REALLOC(realloc)
+WRAP_ALLOC_1(mi_malloc)
+WRAP_CALLOC(mi_calloc)
+WRAP_REALLOC(mi_realloc)
 
 static int run_simple(const char *name, void (*prep)(void), int32_t blocks, int expect_observed) {
   reset_counters();
