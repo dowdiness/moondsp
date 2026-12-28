@@ -170,7 +170,7 @@ fn PatternScheduler::dispatch(
       samples_per_cycle(self.bpm(), self.sample_rate.hz()),
     )
   }
-  guard pool.note_following(row, value=NoteRow::value, signals=NoteRow::source)
+  guard pool.note_on(row, value=NoteRow::value, follows=NoteRow::follows)
     is Started(handle) else {
     @read.retire(row.binding)
     self.rejected_notes += 1
@@ -187,6 +187,9 @@ fn PatternScheduler::dispatch(
   row.handle = handle
   row.gated = true
   row.observing = self.signal_observer is Some(_)
+  if row.observing && @read.follower_work(row.binding) != 0 {
+    row.cache_serials(c.layouts[row.pool].keys)
+  }
   if row.onset.sound.triggers_duck() {
     self.mix.duck_envelope.trigger()
   }
@@ -242,45 +245,50 @@ fn PatternScheduler::describe_playback(
 }
 
 ///|
-fn PatternScheduler::refresh_bindings(
+fn PatternScheduler::push_pool_follows(
   self : PatternScheduler,
-  report_values : Bool,
+  pool_index : Int32,
+  pool : @moondsp.VoicePool[@control.Control],
 ) -> Unit {
+  let c = self.compiled
+  let live = c.live_feed
+  let obs = c.obs_feed
+  let sample = self.clock.sample()
+  for row in c.voices[pool_index] {
+    if @read.follower_work(row.binding) == 0 {
+      continue
+    }
+    let sounding = match self.signal_observer {
+      Some(_) if row.observing && row.onset.epoch > 0L =>
+        if pool.voice_state(row.handle) is Idle {
+          false
+        } else {
+          obs.row = row
+          obs.sample = sample
+          obs.material = @read.material_time(row.binding, c.bus, self.clock)
+          obs.report = self.signal_observer
+          pool.push_follows(row.handle, obs, value=ObservingFollowFeed::value)
+        }
+      _ => {
+        live.binding = row.binding
+        pool.push_follows(row.handle, live, value=LiveFollowFeed::value)
+      }
+    }
+    if !sounding {
+      @read.retire(row.binding)
+    }
+  }
+}
+
+///|
+fn PatternScheduler::retire_idle_rows(self : PatternScheduler) -> Unit {
   for i, pool in self.mix.pools {
     for row in self.compiled.voices[i] {
       if @read.follower_work(row.binding) == 0 {
         continue
       }
-      if pool.followed_key(row.handle, 0) is None {
+      if pool.voice_state(row.handle) is Idle {
         @read.retire(row.binding)
-        continue
-      }
-      guard report_values &&
-        row.observing &&
-        row.onset.epoch > 0L &&
-        self.signal_observer is Some(report) else {
-        continue
-      }
-      let material = @read.material_time(
-        row.binding,
-        self.compiled.bus,
-        self.clock,
-      )
-      for j = 0; ; j = j + 1 {
-        guard pool.followed_key(row.handle, j) is Some(key) else { break }
-        let value = pool.followed_value(row.handle, j)
-        if !value.is_absent() {
-          let serial = @read.signal_serial(row.binding, key)
-          if serial > 0L {
-            report(
-              self.clock.sample(),
-              row.onset.epoch,
-              serial,
-              material,
-              value.unwrap_or(0.0),
-            )
-          }
-        }
       }
     }
   }
@@ -362,10 +370,9 @@ fn PatternScheduler::render_window(
   }
   ignore(self.next_deadline(begin, end))
   if update_controls {
-    for pool in self.mix.pools {
-      pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
+    for i, pool in self.mix.pools {
+      self.push_pool_follows(i, pool)
     }
-    self.refresh_bindings(true)
   }
   for i in 0..<c.carried {
     self.dispatch(i, begin)
@@ -421,7 +428,7 @@ fn PatternScheduler::render_window(
     }
     self.dispatch(i, stop)
   }
-  self.refresh_bindings(false)
+  self.retire_idle_rows()
   let status = self.clock.advance(frames.reinterpret_as_uint())
   if c.stop >= 0L && self.clock.tick() >= c.stop {
     @session.detach(c.session)

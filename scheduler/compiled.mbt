@@ -39,6 +39,8 @@ priv struct CompiledPlayback {
   session : @session.Session
   bus : @read.BusReader
   cursor : @read.ControlCursor
+  live_feed : LiveFollowFeed
+  obs_feed : ObservingFollowFeed
   rows : FixedArray[NoteRow]
   voices : FixedArray[FixedArray[NoteRow]]
   reservations : FixedArray[@read.Reservation]
@@ -107,16 +109,24 @@ fn CompiledPlayback::CompiledPlayback(
     ],
   )
   let session = @session.create(clock, frames, pool_profiles)
+  let rows = FixedArray::makei(256, _ => NoteRow(max_slots))
   {
     layouts,
     session,
     bus,
     cursor,
-    rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_slots)),
+    live_feed: { binding: rows[0].binding, bus, clock, },
+    obs_feed: {
+      row: rows[0],
+      bus,
+      clock,
+      sample: 0L,
+      material: 0.0,
+      report: None,
+    },
+    rows,
     voices: FixedArray::makei(pools.length(), i => {
-      FixedArray::makei(pools[i].max_voices(), _ => {
-        NoteRow(clock, bus, max_slots)
-      })
+      FixedArray::makei(pools[i].max_voices(), _ => NoteRow(max_slots))
     }),
     reservations: FixedArray::makei(pools.length(), i => {
       @read.reservation(pools[i].max_voices())
@@ -482,9 +492,10 @@ priv struct NoteRow {
   onset : Onset
   span : @read.Span
   binding : @read.Follower
-  source : @moondsp.FollowSource[@control.Control]
   /// Single flat control buffer `[0 ..< 23 + max_P]` indexed by `schema`.
   values : FixedArray[@control.ControlValue]
+  /// Cached signal serial per `schema` slot, populated at onset when observing.
+  serials : FixedArray[Int64]
   mut schema : @read.ParamSchema
   mut pool : Int32
   /// The place that it plays into, or -1.
@@ -500,22 +511,13 @@ priv struct NoteRow {
 }
 
 ///|
-fn NoteRow::NoteRow(
-  clock : @transport.Clock,
-  bus : @read.BusReader,
-  max_slots : Int32,
-) -> NoteRow {
-  let binding = @read.follower()
+fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
   {
     onset: Onset(),
     span: @read.span(),
-    binding,
-    source: @moondsp.FollowSource::bind(binding, tracks=@read.follows, sample=(
-      f,
-      k,
-      // The arena can take the score back while the note still sounds.
-    ) => @read.sample_if_followed(f, bus, k, clock)),
+    binding: @read.follower(),
     values: FixedArray::make(max_slots, @control.ControlValue::absent()),
+    serials: FixedArray::make(max_slots, 0L),
     schema: @read.empty_param_schema(),
     pool: 0,
     place: -1,
@@ -535,26 +537,111 @@ fn control_index(k : @control.Control) -> Int32 {
 }
 
 ///|
+fn NoteRow::slot_of(self : NoteRow, k : @control.Control) -> Int32 {
+  let code = k.encode()
+  if code < controls.length() {
+    code
+  } else {
+    @read.schema_slot_of_encoded(self.schema, code)
+  }
+}
+
+///|
 fn NoteRow::value(
   self : NoteRow,
   k : @control.Control,
 ) -> @control.ControlValue {
-  let code = k.encode()
-  if code < controls.length() {
-    self.values[code]
+  let slot = self.slot_of(k)
+  if slot >= 0 {
+    self.values[slot]
   } else {
-    let slot = @read.schema_slot_of_encoded(self.schema, code)
-    if slot >= 0 {
-      self.values[slot]
-    } else {
-      @control.ControlValue::absent()
+    @control.ControlValue::absent()
+  }
+}
+
+///|
+fn NoteRow::serial_of(self : NoteRow, k : @control.Control) -> Int64 {
+  let slot = self.slot_of(k)
+  if slot >= 0 {
+    self.serials[slot]
+  } else {
+    0L
+  }
+}
+
+///|
+fn NoteRow::cache_serials(
+  self : NoteRow,
+  keys : ReadOnlyArray[@control.Control],
+) -> Unit {
+  self.serials.fill(0L)
+  for k in keys {
+    if @read.follows(self.binding, k) {
+      let slot = self.slot_of(k)
+      if slot >= 0 {
+        self.serials[slot] = @read.signal_serial(self.binding, k)
+      }
     }
   }
 }
 
 ///|
-fn NoteRow::source(self : NoteRow) -> @moondsp.FollowSource[@control.Control] {
-  self.source
+fn NoteRow::follows(self : NoteRow, key : @control.Control) -> Bool {
+  @read.follows(self.binding, key)
+}
+
+///|
+/// Reusable feed for steady-state follow pushes without signal observation.
+priv struct LiveFollowFeed {
+  mut binding : @read.Follower
+  bus : @read.BusReader
+  clock : @transport.Clock
+}
+
+///|
+fn LiveFollowFeed::value(
+  self : LiveFollowFeed,
+  key : @control.Control,
+) -> @control.ControlValue {
+  @read.sample_if_followed(self.binding, self.bus, key, self.clock)
+}
+
+///|
+/// Reusable feed for follow pushes with ADR-0037 signal observation using
+/// onset-cached serials (zero per-block route walks).
+priv struct ObservingFollowFeed {
+  mut row : NoteRow
+  bus : @read.BusReader
+  clock : @transport.Clock
+  mut sample : Int64
+  mut material : Double
+  mut report : ((Int64, Int64, Int64, Double, Double) -> Unit)?
+}
+
+///|
+fn ObservingFollowFeed::value(
+  self : ObservingFollowFeed,
+  key : @control.Control,
+) -> @control.ControlValue {
+  let value = @read.sample_if_followed(
+    self.row.binding,
+    self.bus,
+    key,
+    self.clock,
+  )
+  if !value.is_absent() && self.report is Some(report) {
+    let serial = self.row.serial_of(key)
+    if serial > 0L {
+      report(
+        self.sample,
+        self.row.onset.epoch,
+        serial,
+        self.material,
+        value.unwrap_or(0.0),
+      )
+    }
+  }
+  value
 }
 
 ///|

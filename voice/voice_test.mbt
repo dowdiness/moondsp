@@ -337,13 +337,10 @@ test "followed values reach a releasing voice and end with the voice's slot" {
     pool.process(output=output.mut_view())
     left.get(3)
   }
-  // gain follows t = num / den (`GainRamp`).
+  // gain follows pushed values from `GainRamp`.
+  let ramp = GainRamp::{ onset: 1.0, current: 1.0, }
   let first = match
-    pool.note_on(
-      GainRamp::{ onset: 1.0, },
-      value=GainRamp::value,
-      reader=GainRamp::reader,
-    ) {
+    pool.note_on(ramp, value=GainRamp::value, follows=GainRamp::follows) {
     Started(h) => h
     PatchRejected => abort("expected Started")
   }
@@ -352,17 +349,20 @@ test "followed values reach a releasing voice and end with the voice's slot" {
   }
   let full = level()
   assert_true(pool.note_off(first) is Applied)
-  pool.update_follows(1L, 4L)
+  ramp.current = 0.25
+  assert_true(pool.push_follows(first, ramp, value=GainRamp::follow_value))
   let released = level()
   assert_true(pool.voice_state(first) is Releasing)
   // A quarter of the level, less the first samples of a 1 s release.
   assert_true((released / full - 0.25).abs() < 0.001)
-  // Stealing the slot starts a voice without the old follower.
+  // Stealing the slot starts a voice without the old follower; stale handle returns false.
   ignore(start(pool, fixed([(Gain, 1.0)])).unwrap())
   for _ in 0..<100 {
     ignore(level())
   }
-  pool.update_follows(1L, 2L)
+  ramp.current = 0.5
+  assert_false(pool.push_follows(first, ramp, value=GainRamp::follow_value))
+  pool.push_follows_all(ramp, value=GainRamp::follow_value)
   assert_true((level() / full - 1.0).abs() < 0.000001)
 }
 
@@ -374,9 +374,10 @@ fn fixed(
 }
 
 ///|
-/// Gain `onset` at the onset, then t = num / den while the note sounds.
+/// Gain `onset` at the onset, then pushed `current` values while the note sounds.
 struct GainRamp {
   onset : Double
+  mut current : Double
 }
 
 ///|
@@ -391,16 +392,18 @@ fn GainRamp::value(
 }
 
 ///|
-fn GainRamp::reader(
-  _ : GainRamp,
+fn GainRamp::follows(_ : GainRamp, key : @control.Control) -> Bool {
+  key is Gain
+}
+
+///|
+fn GainRamp::follow_value(
+  self : GainRamp,
   key : @control.Control,
-) -> ((Int64, Int64) -> @control.ControlValue)? {
+) -> @control.ControlValue {
   match key {
-    Gain =>
-      Some((num, den) => {
-        @control.ControlValue(num.to_double() / den.to_double())
-      })
-    _ => None
+    Gain => @control.ControlValue(self.current)
+    _ => @control.ControlValue::absent()
   }
 }
 
@@ -620,8 +623,9 @@ test "one follower sets every target its key binds, each at its scale" {
     pool.process(output=output.mut_view())
     left.get(3)
   }
+  let lpf = LpfBus::{ reads: 0, }
   let handle = match
-    pool.note_on(LpfBus::{ }, value=LpfBus::value, reader=LpfBus::reader) {
+    pool.note_on(lpf, value=LpfBus::value, follows=LpfBus::follows) {
     Started(h) => h
     PatchRejected => abort("expected Started")
   }
@@ -630,24 +634,23 @@ test "one follower sets every target its key binds, each at its scale" {
   }
   let full = level()
   // One follower for the key, however many targets it binds.
-  assert_eq(pool.followed_key(handle, 0), Some(@control.Control::LowpassCutoff))
-  assert_true(pool.followed_key(handle, 1) is None)
-  assert_true(pool.followed_key(handle, -1) is None)
-  assert_true(pool.followed_value(handle, 1).is_absent())
-  assert_true(pool.followed_value(handle, -1).is_absent())
-  pool.update_follows(0L, 1L)
-  assert_false(pool.followed_value(handle, 0).is_absent())
+  assert_true(pool.has_followers())
+  assert_true(pool.push_follows(handle, lpf, value=LpfBus::follow_value))
+  assert_eq(lpf.reads, 1)
   // 0.25 × 0.5: only the first target would give 0.25, only the second 0.5.
   assert_true((level() / full - 0.125).abs() < 0.000001)
   // A killed voice follows nothing.
   assert_true(pool.silence_voice(handle) is Applied)
-  assert_true(pool.followed_key(handle, 0) is None)
-  assert_true(pool.followed_value(handle, 0).is_absent())
+  assert_false(pool.has_followers())
+  assert_false(pool.push_follows(handle, lpf, value=LpfBus::follow_value))
+  assert_eq(lpf.reads, 1)
 }
 
 ///|
 /// No value at the onset, then LowpassCutoff 0.25 while the note sounds.
-struct LpfBus {}
+struct LpfBus {
+  mut reads : Int32
+}
 
 ///|
 fn LpfBus::value(_ : LpfBus, _ : @control.Control) -> @control.ControlValue {
@@ -655,13 +658,21 @@ fn LpfBus::value(_ : LpfBus, _ : @control.Control) -> @control.ControlValue {
 }
 
 ///|
-fn LpfBus::reader(
-  _ : LpfBus,
+fn LpfBus::follows(_ : LpfBus, key : @control.Control) -> Bool {
+  key is LowpassCutoff
+}
+
+///|
+fn LpfBus::follow_value(
+  self : LpfBus,
   key : @control.Control,
-) -> ((Int64, Int64) -> @control.ControlValue)? {
+) -> @control.ControlValue {
   match key {
-    LowpassCutoff => Some((_, _) => @control.ControlValue(0.25))
-    _ => None
+    LowpassCutoff => {
+      self.reads += 1
+      @control.ControlValue(0.25)
+    }
+    _ => @control.ControlValue::absent()
   }
 }
 
@@ -751,7 +762,13 @@ test "a note start no note has written names no voice of any pool" {
   assert_true(pool.note_off(unstarted) is InvalidVoiceHandle)
   assert_true(pool.silence_voice(unstarted) is InvalidVoiceHandle)
   assert_true(@voice.VoiceSelection(pool).push(unstarted) is InvalidVoiceHandle)
-  assert_true(pool.followed_key(unstarted, 0) is None)
+  assert_false(
+    pool.push_follows(
+      unstarted,
+      LpfBus::{ reads: 0, },
+      value=LpfBus::follow_value,
+    ),
+  )
   @debug.assert_eq(pool.active_voice_count(), 1)
 }
 

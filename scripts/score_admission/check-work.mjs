@@ -53,46 +53,8 @@ fn census(count : Int, words : Int, collision : Bool) -> Unit = "work" "census"`
     let i = enter_slot(t, w, p, self.before)
     self.visits += comparisons.val`);
   hook('internal/score_program/read/read', '  onset_work,', '  onset_work, visits, report_limits,');
-  // Compare physical sources, not handles: two pools can have the same
-  // slot and generation. This full scan belongs only in the structural build.
-  writeFileSync(join(root, 'voice/probe.mbt'), `
-pub fn[K] VoicePool::holds(self : VoicePool[K], source : FollowSource[K]) -> Bool {
-  for slot in self.slots {
-    if physical_equal(slot.playing.source, source) { return true }
-  }
-  false
-}
-`);
-  hook('scheduler/compiled', 'priv struct CompiledPlayback {', `priv struct CompiledPlayback {
-  pools : Array[@moondsp.VoicePool[@control.Control]]`);
-  hook('scheduler/compiled', '    layouts,\n    session,', '    pools,\n    layouts,\n    session,');
-  for (const [file, owner] of [['compiled', 'self'], ['compiled_render', 'self.compiled']]) {
-    const path = join(root, `scheduler/${file}.mbt`);
-    const source = readFileSync(path, 'utf8');
-    const checked = source.replace(/@read\.retire\((\w+)\.binding\)/g,
-      (call, row) => `${owner}.check_detached(${row})\n    ${call}`);
-    assert.equal(checked.split('.check_detached(').length, source.split('@read.retire(').length);
-    writeFileSync(path, checked);
-  }
-  hook('scheduler/compiled_render', '@read.bind_follower(row.binding, q, i, keys, schema~)',
-    'self.check_detached(row)\n  @read.bind_follower(row.binding, q, i, keys, schema~)');
-  hook('scheduler/transport_facade', 'self.mix.silence()\n  self.compiled.reset()',
-    `if reverse_reset() {
-    self.compiled.reset()
-    self.mix.silence()
-  } else {
-    self.mix.silence()
-    self.compiled.reset()
-  }`);
+  // VoicePool is push-only and retains no follower references by construction.
   writeFileSync(join(root, 'scheduler/probe.mbt'), `
-fn reverse_reset() -> Bool = "work" "reverseReset"
-fn detached(ok : Bool) -> Unit = "work" "detached"
-fn CompiledPlayback::check_detached(self : CompiledPlayback, row : NoteRow) -> Unit {
-  for pool in self.pools {
-    if pool.holds(row.source) { return detached(false) }
-  }
-  detached(true)
-}
 fn reserve(i : Int, work : Int64) -> Unit = "work" "reserve"
 fn selected() -> Unit = "work" "selected"
 fn installed(restart : Bool) -> Unit = "work" "installed"
@@ -110,17 +72,17 @@ fn end_block(fresh : Int, carry : Int, reads : Int) -> Unit = "work" "end"
   hook(render, 'let row = c.rows[index]', 'dispatch_attempt()\n  let row = c.rows[index]');
   hook(render, 'if update_controls {', `begin_block(c.carried)
   if update_controls {`);
-  hook(render, `for pool in self.mix.pools {
-      pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
+  hook(render, `for i, pool in self.mix.pools {
+      self.push_pool_follows(i, pool)
     }`, `for i, pool in self.mix.pools {
       let before = @read.visits(c.bus)
-      pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
+      self.push_pool_follows(i, pool)
       followers(i, @read.visits(c.bus) - before)
     }`);
   hook(render, 'for i in 0..<c.carried {', `let onset_start = @read.visits(c.bus)
   for i in 0..<c.carried {`);
-  hook(render, 'self.refresh_bindings(false)', `end_block(count, c.carried, @read.visits(c.bus) - onset_start)
-  self.refresh_bindings(false)`);
+  hook(render, 'self.retire_idle_rows()', `end_block(count, c.carried, @read.visits(c.bus) - onset_start)
+  self.retire_idle_rows()`);
   execFileSync('moon', ['build', 'browser', '--target', 'wasm-gc', '--release', '--deny-warn'],
     { cwd: root, stdio: 'inherit' });
   return new WebAssembly.Module(readFileSync(join(root, wasm)));
@@ -133,7 +95,7 @@ let carry = 0, windows = 0, mixed = 0, peakDispatch = 0;
 const saturated = [];
 const cuts = [];
 const sum = values => values.reduce((a, b) => a + b, 0);
-let checked = 0, reverseReset = false;
+// Push-only VoicePool holds no follower references, so no reverseReset probe is needed.
 let peakImages = 0, peakBytes = 0;
 const work = {
   census(count, words, collision) {
@@ -141,11 +103,7 @@ const work = {
     peakImages = Math.max(peakImages, count);
     peakBytes = Math.max(peakBytes, words * 4);
   },
-  reverseReset: () => reverseReset,
-  detached(ok) {
-    assert(ok, 'voice still holds a retiring or reused source');
-    checked++;
-  },
+
   limits(calls, passes, emitted, events, reads, depth) {
     candidate = { calls, passes, emitted, events, reads, depth, pools: [] };
   },
@@ -264,11 +222,7 @@ try {
     [8191, 'accepted'], [8120, 'accepted'], [8192, 'accepted'],
     [8120, 'accepted'], [8193, 'evaluation-limit'], [8120, 'accepted']]);
   console.log(`ok ${windows} measured windows, ${mixed} with carry + fresh dispatch, reservations 8191/8192/8193`);
-  assert(checked > 0);
-  console.log(`ok ${checked} source lifetime checks`);
   assert(peakImages > 1 && peakBytes > 0);
   console.log(`ok live image peaks: ${peakImages} slots, ${peakBytes} bytes`);
   checkRetention(measured);
-  reverseReset = true;
-  assert.throws(() => run(measured), /voice still holds a retiring or reused source/);
 } finally { rmSync(root, { recursive: true }); }

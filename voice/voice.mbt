@@ -667,11 +667,7 @@ priv struct Voicing[K] {
   /// The slot of the pool's gate key, or `None` when the graph has no envelope to gate.
   gate : GateHandle[K]?
   frame : VoiceFrame
-  /// By index in `keys`: the bus the voice follows for that key, if any,
-  /// a function of exact time `num / den` in the caller's clock (ADR-0019
-  /// Decisions 1 and 9).
-  readers : FixedArray[((Int64, Int64) -> ControlValue)?]
-  mut source : FollowSource[K]
+  /// Indices into `keys` of keys this voice tracks for pushed follow updates.
   tracked : FixedArray[Int32]
   mut count : Int32
   /// By index in `keys`: the value last applied from that key's bus, absent
@@ -700,8 +696,6 @@ fn[K : Eq] Voicing::Voicing(
     mix_masks,
     gate,
     frame: VoiceFrame::default(),
-    readers: FixedArray::make(keys.length(), None),
-    source: PerKey,
     tracked: FixedArray::make(keys.length(), 0),
     count: 0,
     lasts: FixedArray::make(keys.length(), ControlValue::absent()),
@@ -1093,48 +1087,8 @@ pub fn[K] VoicePool::mark_samples(self : VoicePool[K]) -> Unit {
 }
 
 ///|
-/// The index of the `index`-th bus the voice behind `handle` follows, among
-/// the keys of the voicing it plays.
-fn[K] VoicePool::followed(
-  self : VoicePool[K],
-  handle : VoiceHandle,
-  index : Int32,
-) -> Int32? {
-  guard self.sounding_slot(handle) is Some(slot) else { return None }
-  guard index >= 0 && index < slot.playing.count else { return None }
-  Some(slot.playing.tracked[index])
-}
-
-///|
-/// The key of the `index`-th bus the voice behind `handle` follows, in the
-/// order the voicing binds their keys, while it sounds, release included;
-/// `None` past the last, once the voice is idle, or for a stale handle.
-pub fn[K] VoicePool::followed_key(
-  self : VoicePool[K],
-  handle : VoiceHandle,
-  index : Int32,
-) -> K? {
-  guard self.followed(handle, index) is Some(followed) else { return None }
-  Some(self.slots[handle.slot()].playing.keys[followed])
-}
-
-///|
-/// The last sample of the bus named by `followed_key`, including gaps.
-/// Observing it never calls the reader a second time.
-pub fn[K] VoicePool::followed_value(
-  self : VoicePool[K],
-  handle : VoiceHandle,
-  index : Int32,
-) -> ControlValue {
-  guard self.followed(handle, index) is Some(followed) else {
-    return ControlValue::absent()
-  }
-  self.slots[handle.slot()].playing.lasts[followed]
-}
-
-///|
-fn[S, K] no_reader(_ : S, _ : K) -> ((Int64, Int64) -> ControlValue)? {
-  None
+fn[S, K] no_follows(_ : S, _ : K) -> Bool {
+  false
 }
 
 ///|
@@ -1269,57 +1223,13 @@ pub fn[K : Eq, S] VoicePool::check_note_on(
 /// key = 1 last; keys this pool does not bind are ignored, and no onset value
 /// writes the gate key. The voice's graph restarts from them
 /// (`PatchRuntime::restart`) and its mixer frame resets to defaults plus any
-/// staged mixer onset values.
-///
-/// Each non-gate key for which `reader(source, key)` returns `Some(fn)` keeps
-/// following it while the voice sounds; `update_follows` applies it. Allocates
-/// nothing when `value` and `reader` read without allocating.
+/// staged mixer onset values. Allocates nothing when `value` reads without
+/// allocating.
 pub fn[K : Eq, S] VoicePool::note_on(
   self : VoicePool[K],
   source : S,
   value~ : (S, K) -> ControlValue,
-  reader~ : (S, K) -> ((Int64, Int64) -> ControlValue)? = no_reader,
-) -> NoteOnResult {
-  self.start(source, value, reader, PerKey)
-}
-
-///|
-/// A note's signal provider, shared by all the keys it follows.
-enum FollowSource[K] {
-  PerKey
-  Bound((K) -> Bool, (K) -> ControlValue)
-}
-
-///|
-/// Bind once at setup. `tracks` runs at onset and `sample` reads the same
-/// source with its own clock through the end of release.
-pub fn[K, S] FollowSource::bind(
-  source : S,
-  tracks~ : (S, K) -> Bool,
-  sample~ : (S, K) -> ControlValue,
-) -> FollowSource[K] {
-  Bound(k => tracks(source, k), k => sample(source, k))
-}
-
-///|
-/// Start as in `note_on`, selecting a prebuilt source from the note instead
-/// of individual time-indexed readers. Refusal leaves the old voice intact.
-pub fn[K : Eq, S] VoicePool::note_following(
-  self : VoicePool[K],
-  source : S,
-  value~ : (S, K) -> ControlValue,
-  signals~ : (S) -> FollowSource[K],
-) -> NoteOnResult {
-  self.start(source, value, no_reader, signals(source))
-}
-
-///|
-fn[K : Eq, S] VoicePool::start(
-  self : VoicePool[K],
-  source : S,
-  value : (S, K) -> ControlValue,
-  reader : (S, K) -> ((Int64, Int64) -> ControlValue)?,
-  signals : FollowSource[K],
+  follows~ : (S, K) -> Bool = no_follows,
 ) -> NoteOnResult {
   guard self.stage_note_on(source, value) else { return PatchRejected }
   let slot = self.slots[self.find_slot()]
@@ -1336,47 +1246,58 @@ fn[K : Eq, S] VoicePool::start(
   slot.begin()
   for index in 0..<keys.length() {
     let key = keys[index]
-    if !self.is_gate_key(key) {
-      let follows = match signals {
-        Bound(track, _) => track(key)
-        PerKey => {
-          voicing.readers[index] = reader(source, key)
-          voicing.readers[index] is Some(_)
-        }
-      }
-      if follows {
-        voicing.tracked[voicing.count] = index
-        voicing.count += 1
-      }
+    if !self.is_gate_key(key) && follows(source, key) {
+      voicing.tracked[voicing.count] = index
+      voicing.count += 1
       voicing.lasts[index] = value(source, key)
     }
   }
-  voicing.source = if voicing.count == 0 { PerKey } else { signals }
   self.activate(slot)
   Started(VoiceHandle::from_parts(slot=slot.index, generation=slot.generation))
 }
 
 ///|
-/// Apply each sounding voice's followed values at exact time `num / den`
-/// (`den > 0`), only where they changed. A value some target of its key
-/// refuses is not applied: the targets keep their last value. Allocates
-/// nothing.
-pub fn[K] VoicePool::update_follows(
+/// Push followed values from `source` into the sounding voice behind `handle`,
+/// applying only keys whose value changed. Returns `true` while the voice
+/// still sounds (including release), and `false` once idle or for a stale
+/// handle. A value some target of its key refuses is not applied: the targets
+/// keep their last value. Allocates nothing when `value` reads without
+/// allocating.
+fn[K, S] Voicing::push(
+  self : Voicing[K],
+  source : S,
+  value : (S, K) -> ControlValue,
+) -> Unit {
+  for j in 0..<self.count {
+    let index = self.tracked[j]
+    self.apply(index, value(source, self.keys[index]))
+  }
+}
+
+///|
+pub fn[K, S] VoicePool::push_follows(
   self : VoicePool[K],
-  num : Int64,
-  den : Int64,
+  handle : VoiceHandle,
+  source : S,
+  value~ : (S, K) -> ControlValue,
+) -> Bool {
+  guard self.sounding_slot(handle) is Some(slot) else { return false }
+  slot.playing.push(source, value)
+  true
+}
+
+///|
+/// Push followed values from a shared `source` into every sounding voice in
+/// the pool (including releasing voices), applying only keys whose value
+/// changed. Allocates nothing when `value` reads without allocating.
+pub fn[K, S] VoicePool::push_follows_all(
+  self : VoicePool[K],
+  source : S,
+  value~ : (S, K) -> ControlValue,
 ) -> Unit {
   for slot in self.slots {
     guard !(slot.state is VoiceState::Idle) else { continue }
-    let voicing = slot.playing
-    for j in 0..<voicing.count {
-      let index = voicing.tracked[j]
-      let value = match voicing.source {
-        Bound(_, sample) => sample(voicing.keys[index])
-        PerKey => voicing.readers[index].unwrap()(num, den)
-      }
-      voicing.apply(index, value)
-    }
+    slot.playing.push(source, value)
   }
 }
 
@@ -1446,8 +1367,6 @@ pub fn[K] VoicePool::silence_voice(
 
 ///|
 fn[K] VoiceSlot::retire(self : VoiceSlot[K]) -> Unit {
-  self.playing.source = PerKey
-  self.playing.readers.fill(None)
   self.playing.count = 0
   self.state = VoiceState::Idle
 }
@@ -2091,8 +2010,6 @@ fn[K] VoiceSlot::begin(self : VoiceSlot[K]) -> Unit {
   self.playing = voicing
   self.addressed = voicing.graph
   self.into = -1
-  voicing.source = PerKey
-  voicing.readers.fill(None)
   voicing.count = 0
   voicing.lasts.fill(ControlValue::absent())
 }
