@@ -11,7 +11,7 @@ priv struct MiniSources {
   /// The branches of the outermost stack of the pattern, or of each section.
   branches : Map[ExprId, Array[Branch]]
   /// The expression that each stack is written as.
-  stacks : Map[@score.PatternExpr, ExprId]
+  stacks : Map[@score.PatternExpr, WrittenStack]
   leaf_pos : Map[@score.PatternExpr, Int32]
   voice_pos : Map[@score.PatternExpr, Array[Int32]]
 }
@@ -106,9 +106,9 @@ fn outermost_stack(
   fn find(id : ExprId) -> ExprId? {
     found.get_or_init(id, () => {
       match expressions[id.0].node {
-        Stack([only]) => find(only)
+        Stack([only], ..) => find(only)
         // `.off` and `.superimpose` stack a sound on itself, in one place.
-        Stack([first, second, ..]) if expressions[first.0].span.end <=
+        Stack([first, second, ..], ..) if expressions[first.0].span.end <=
           expressions[second.0].span.start => Some(id)
         // Both sides play the same stack, unless one stacks it on itself.
         Apply(child, Every(_, other) | Jux(other)) => {
@@ -126,14 +126,15 @@ fn outermost_stack(
           | Transpose(_)
           | Degrade(_)
           | Control(_, _)
-          | Slice(_, _),
+          | Slice(_, _)
+          | Place(_),
         ) => find(child)
         Stack(_) | Sounds(_) | Notes(_) | Chords(_) | Silence | Reference(_) =>
           None
       }
     })
   }
-  guard find(root) is Some(id) && expressions[id.0].node is Stack(branches) else {
+  guard find(root) is Some(id) && expressions[id.0].node is Stack(branches, ..) else {
     return None
   }
   Some((id, branches))

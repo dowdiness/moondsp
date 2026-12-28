@@ -95,6 +95,12 @@ fn binding_node_id(
 }
 
 ///|
+priv struct WrittenStack {
+  id : ExprId
+  sides : Sides
+}
+
+///|
 priv struct LoweredGraph {
   nodes : Map[Int32, @score.PatternExpr]
   expr_pos : Map[@score.PatternExpr, Int32]
@@ -103,8 +109,10 @@ priv struct LoweredGraph {
   frame_spans : Map[@score.PatternExpr, MiniSpan]
   ref_spans : Map[@score.PatternExpr, MiniSpan]
   signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)]
-  /// The expression that each stack of patterns is written as.
-  stacks : Map[@score.PatternExpr, ExprId]
+  /// How each stack of patterns is written.
+  stacks : Map[@score.PatternExpr, WrittenStack]
+  /// The effects that stand after patterns, each with the expression that writes it.
+  places : Map[@score.PatternExpr, (ExprId, PlaceCall)]
 }
 
 ///|
@@ -148,7 +156,8 @@ fn build_pattern_expr_graph(
   let frame_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let ref_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)] = Map([])
-  let stacks : Map[@score.PatternExpr, ExprId] = Map([])
+  let stacks : Map[@score.PatternExpr, WrittenStack] = Map([])
+  let places : Map[@score.PatternExpr, (ExprId, PlaceCall)] = Map([])
 
   fn record_leaf(
     expr : @score.PatternExpr,
@@ -217,9 +226,9 @@ fn build_pattern_expr_graph(
         record_frame(literal, syntax.content)
         literal
       }
-      Stack([]) => @score.PatternExpr(Combine(Silence))
-      Stack([only]) => lower(only, delta)
-      Stack(children) => {
+      Stack([], ..) => @score.PatternExpr(Combine(Silence))
+      Stack([only], ..) => lower(only, delta)
+      Stack(children, sides~) => {
         let node = @score.PatternExpr(
           Combine(
             Stack(
@@ -229,7 +238,7 @@ fn build_pattern_expr_graph(
             ),
           ),
         )
-        stacks[node] = id
+        stacks[node] = { id, sides, }
         node
       }
       Reference(name, definition) => {
@@ -330,6 +339,15 @@ fn build_pattern_expr_graph(
             signal_spans[node] = (signal.span, sig_pos)
             node
           }
+          Place(call) => {
+            // To the notes it is no more than a name for what stands before it.
+            let site = binding_node_id(binding_counters, "after:\{call.name}")
+            let node = @score.PatternExpr(
+              Reference(site, lower(child, delta), label=None),
+            )
+            places[node] = (id, call)
+            node
+          }
         }
     }
     if !expr_pos.contains(lowered) {
@@ -353,6 +371,7 @@ fn build_pattern_expr_graph(
     ref_spans,
     signal_spans,
     stacks,
+    places,
   }
 }
 
@@ -738,6 +757,8 @@ fn ScoreWriter::write_pattern_expr(
       self.write_pattern_structure(structure.map(write_child), memo, at)
     Reference(id, target, ..) =>
       match text {
+        Some(ctx) if ctx.graph.places.get(expr) is Some((site, call)) =>
+          write_child(target).followed_by(site, call)
         Some(ctx) => {
           let edge = match ctx.graph.ref_spans.get(expr) {
             Some(span) => ctx.origins.references[span.start]

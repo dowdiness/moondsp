@@ -69,7 +69,7 @@ fn Parser::expanded_visits(self : Parser, node : ResolvedMiniExprNode) -> Int32 
     Chords(syntax) => syntax.visits(chord => 1 + chord.notes.length())
     Silence => 0
     Reference(_, definition) => visits(definition.body)
-    Stack(ids) => ids.fold(init=0, (sum, id) => add_visits(sum, visits(id)))
+    Stack(ids, ..) => ids.fold(init=0, (sum, id) => add_visits(sum, visits(id)))
     Instruments(base, syntax) => add_visits(visits(base), syntax.visits(_ => 1))
     Apply(base, transform) => {
       let other = match transform {
@@ -83,7 +83,7 @@ fn Parser::expanded_visits(self : Parser, node : ResolvedMiniExprNode) -> Int32 
           } else {
             2
           }
-        Timing(_) | Transpose(_) | Degrade(_) => 0
+        Timing(_) | Transpose(_) | Degrade(_) | Place(_) => 0
       }
       add_visits(visits(base), other)
     }
@@ -129,6 +129,6 @@ fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
     roots[0]
   } else {
     let start = self.expressions[roots[0].0].span.start
-    self.append_expression({ start, end: self.pos, }, Stack(roots))
+    self.append_expression({ start, end: self.pos, }, Stack(roots, sides=Apart))
   }
 }

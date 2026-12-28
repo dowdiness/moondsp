@@ -101,6 +101,7 @@ fn CompiledPlayback::CompiledPlayback(
         @session.pool_profile(
           keys=layouts[i].keys,
           max_voices=pool.max_voices(),
+          has_body=pool.has_body(),
         )
       }
     ],
@@ -486,6 +487,8 @@ priv struct NoteRow {
   values : FixedArray[@control.ControlValue]
   mut schema : @read.ParamSchema
   mut pool : Int32
+  /// The place that it plays into, or -1.
+  mut place : Int32
   mut handle : @moondsp.VoiceHandle
   mut deadline : Int64
   /// The note does not end before this, as its hold goes on until then.
@@ -515,6 +518,7 @@ fn NoteRow::NoteRow(
     values: FixedArray::make(max_slots, @control.ControlValue::absent()),
     schema: @read.empty_param_schema(),
     pool: 0,
+    place: -1,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
     deadline: 0L,
     earliest: 0L,

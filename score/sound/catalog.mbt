@@ -120,6 +120,7 @@ struct Catalog {
   samples : ArrayView[Sample]
   instruments : ReadOnlyArray[Instrument]
   parts : ReadOnlyArray[Part]
+  effects : ReadOnlyArray[Effect]
 }
 
 ///|
@@ -127,6 +128,31 @@ struct Catalog {
 priv struct Part {
   name : String
   input : String
+}
+
+///|
+/// A sound of a text that works on what stands before it. A score writes it after a
+/// phrase, as a method.
+#derive(Eq, Debug)
+pub struct Effect {
+  name : String
+  /// Without what stands before it, in the order in which a score gives them.
+  inputs : ReadOnlyArray[String]
+  /// How many of them a score has to give. The others have a value by themselves.
+  needed : Int32
+  /// Why it cannot stand after a phrase, though other sounds can use it.
+  refusal : String?
+}
+
+///|
+#internal(sound_bank)
+pub fn Effect::Effect(
+  name : String,
+  inputs~ : Array[String],
+  needed~ : Int32,
+  refusal~ : String?,
+) -> Effect {
+  { name, inputs: ReadOnlyArray::from_array(inputs), needed, refusal, }
 }
 
 ///|
@@ -145,6 +171,7 @@ let standard_catalog : Catalog = {
   samples: standard_samples[:],
   instruments: built_in_instruments,
   parts: [],
+  effects: [],
 }
 
 ///|
@@ -203,10 +230,16 @@ fn Catalog::added(self : Catalog, name : StringView) -> Sound? {
 pub fn Catalog::find(self : Catalog, name : StringView) -> Sound? {
   match self.added(name) {
     Some(sound) => Some(sound)
-    None if self.missing_input(name) is Some(_) => None
+    None if self.takes_name(name) => None
     None =>
       standard_catalog.all().find_first(sound => matches(sound.codes, name))
   }
+}
+
+///|
+/// Whether a sound of the text that no note can play has this name.
+fn Catalog::takes_name(self : Catalog, name : StringView) -> Bool {
+  self.effect(name) is Some(_) || self.missing_input(name) is Some(_)
 }
 
 ///|
@@ -217,6 +250,23 @@ pub fn Catalog::missing_input(self : Catalog, name : StringView) -> String? {
   .iter()
   .find_first(part => part.name[:] == name)
   .map(part => part.input)
+}
+
+///|
+/// The effects of the text, in the order in which they are written.
+pub fn Catalog::effects(self : Catalog) -> ReadOnlyArray[Effect] {
+  self.effects
+}
+
+///|
+/// The effect that a score means by `.name(…)`, and its place among `effects`.
+pub fn Catalog::effect(self : Catalog, name : StringView) -> (Int32, Effect)? {
+  for i, effect in self.effects {
+    if effect.name[:] == name {
+      return Some((i, effect))
+    }
+  }
+  None
 }
 
 ///|
@@ -234,7 +284,7 @@ pub fn Catalog::names(self : Catalog, sound : Sound) -> Bool {
   !(sound.is_built_in() &&
   (
     self.all_added().any(added => added.codes == sound.codes) ||
-    self.missing_input(sound.name()) is Some(_)
+    self.takes_name(sound.name())
   ))
 }
 
@@ -377,6 +427,13 @@ pub fn Catalog::add_part(
 }
 
 ///|
+/// Add a sound of the text that a score can write after a phrase.
+#internal(sound_bank)
+pub fn Catalog::add_effect(self : Catalog, effect : Effect) -> Catalog {
+  { ..self, effects: ReadOnlyArray::from_array([..self.effects, effect]), }
+}
+
+///|
 /// The same sounds, each instrument with the controls that `declared` gives
 /// for its slot, and the shaping.
 #internal(sound_bank)
@@ -397,8 +454,12 @@ pub fn Catalog::with_controls(
 /// during rendering.
 pub fn Catalog::extends_layout(self : Catalog, base : Catalog) -> Bool {
   guard self.samples.length() >= base.samples.length() &&
-    self.instruments.length() >= base.instruments.length() else {
+    self.instruments.length() >= base.instruments.length() &&
+    self.effects.length() >= base.effects.length() else {
     return false
+  }
+  for i, effect in base.effects {
+    guard self.effects[i] == effect else { return false }
   }
   for i, sample in base.samples {
     let own = self.samples[i]

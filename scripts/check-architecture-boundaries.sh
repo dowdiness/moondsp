@@ -219,7 +219,7 @@ check_manifest \
   '^(dowdiness/moondsp/(dsp|scripts/float_study/(hit_voice|sapling_stub/(dsp|strike_voice))))$'
 check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
-check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
+check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|instrument|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
 check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|internal/(recordings|sample_assets)|score/sound))$'
 check_manifest "internal/recordings/moon.pkg" '^$'

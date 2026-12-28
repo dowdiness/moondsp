@@ -10,6 +10,7 @@ pub(all) enum NodeKind {
   Shape
   Filter
   Delay
+  Ago
   Gain
   Mul
   Mix

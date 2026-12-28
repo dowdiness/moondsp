@@ -14,6 +14,8 @@ priv enum ChannelHistory {
 priv enum CompiledNode {
   Constant(mut value~ : Float)
   Param(mut value~ : Double)
+  /// A parameter that sets a time of an `Ago`.
+  TimeParam(line~ : TimeLine)
   /// An oscillator whose frequency is a block-rate signal, a constant, a
   /// parameter or a control-rate node: its step is prepared at the block's
   /// first sample and kept in `step`, with `sounding` false while the
@@ -68,6 +70,14 @@ priv enum CompiledNode {
     mut history~ : ChannelHistory,
     lines~ : FixedArray[DelayLine],
   )
+  /// In a loop, what it reads is computed after it.
+  Ago(
+    input~ : Int32,
+    time~ : Int32,
+    loops~ : Bool,
+    aims~ : Bool,
+    ago~ : @dsp.Ago,
+  )
   Gain(input~ : Int32, mut amount~ : Float)
   EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Float)
   Mul(left~ : Int32, right~ : Int32)
@@ -94,11 +104,39 @@ fn compile_node(
   sample_rate : @dsp.SampleRate,
   ext_left : AudioBuffer,
   ext_right : AudioBuffer,
+  block_size : Int32,
+  role : TimeRole,
+  runs~ : Bool,
+  can_grow~ : Bool,
 ) -> CompiledNode {
   let width = channels.width()
   match node {
     Constant(value~) => Constant(value=Float::from_double(value))
-    Param(default~) => Param(value=default)
+    Param(default~) =>
+      if role is SetsTime {
+        TimeParam(line=TimeLine(default, block_size))
+      } else {
+        Param(value=default)
+      }
+    Ago(longest~, ..) => {
+      let loops = role is Loops
+      Ago(
+        input=lanes[0],
+        time=lanes[1],
+        loops~,
+        aims=!(loops && runs),
+        ago=@dsp.Ago(
+          longest_s=longest,
+          turns=match loops {
+            false => NoLoop
+            true if can_grow => CanGrow
+            true => Weaker
+          },
+          block_size~,
+          sample_rate~,
+        ),
+      )
+    }
     Oscillator(input~, waveform~, phase~) =>
       if rates[input] is AudioRate {
         SignalFrequencyOscillator(
@@ -257,6 +295,7 @@ fn CompiledNode::assign(
   match (self, param) {
     (Constant(_) as node, Value) => node.value = Float::from_double(value)
     (Param(_) as node, Value) => node.value = value
+    (TimeParam(line~), Value) => line.set(value)
     (SamplePlayer(_) as node, Sample) =>
       node.number = @dsp.SampleNumber::assume_valid(value)
     (SamplePlayer(_) as node, Pitch) => node.pitch = value
@@ -372,6 +411,8 @@ fn CompiledNode::reset(
     Adsr(env~) => env.reset()
     Decay(decay~) => decay.reset()
     Shape(shape~) => shape.reset()
+    TimeParam(line~) => line.arrive()
+    Ago(ago~, ..) => ago.reset()
     Filter(filters~, ..) as node => {
       // The right filter takes the left one's state when it starts.
       node.history = Shared

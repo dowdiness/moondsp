@@ -99,6 +99,8 @@ pub fn Stream::install(
     s.retime(self.tempo)
   }
   s.compiled.install(self.stop, catalog)
+  // A score with effects does not come as numbers.
+  s.mix.places = no_places
 }
 
 ///|

@@ -53,6 +53,9 @@ TYPES = (
             "19FractionalDelayLine19set__delay__samples",
         ),
     ),
+    # The past of a sound, and what keeps its loops from growing.
+    ("3dsp", "3Ago", ("3Ago3Ago", "3Ago11Ago_2einner", "3Ago18is__valid__longest")),
+    ("3dsp", "12LoopLoudness", ("12LoopLoudness12LoopLoudness",)),
     # The envelope since #458 stage C1; its setters run during render when a
     # graph sets a parameter.
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
@@ -152,6 +155,11 @@ METHODS = (
     "unit__float",
     "bipolar__float",
     "passes",
+    "aim",
+    "reach",
+    "limit",
+    "release",
+    "hold",
 )
 REQUIRED = (
     "begin__block",
@@ -188,6 +196,8 @@ REQUIRED_BY_TYPE = (
             "set__attack", "set__decay", "set__sustain", "set__release",
         ),
     ),
+    ("3dsp", "3Ago", ("aim", "reach", "read", "write", "reset")),
+    ("3dsp", "12LoopLoudness", ("limit",)),
     ("3dsp", "5Decay", ("tick", "set__time")),
     (
         "3dsp",

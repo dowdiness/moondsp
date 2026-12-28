@@ -175,6 +175,20 @@ pub fn[K] BindingMap::in_order(
 }
 
 ///|
+/// Of each live node, whether a key sets a value of it.
+fn[K] BindingMap::settable(self : BindingMap[K]) -> (Int32) -> Bool {
+  let live = @set.Set([])
+  for row in self.slots.rows {
+    if row is Some(Numeric(targets)) {
+      for binding in targets {
+        live.insert(binding.target.raw.live)
+      }
+    }
+  }
+  index => live.contains(index)
+}
+
+///|
 /// Number of validated bindings in this map.
 pub fn[K] BindingMap::length(self : BindingMap[K]) -> Int32 {
   self.order.length()

@@ -62,6 +62,7 @@ pub impl Show for SoundNameError
 
 // Types and methods
 type Catalog
+pub fn Catalog::add_effect(Self, Effect) -> Self
 pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch, shaping? : Shaping, is_of_text? : Bool) -> Self raise SoundNameError
 pub fn Catalog::add_part(Self, String, input~ : String) -> Self
 pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
@@ -69,6 +70,8 @@ pub fn Catalog::contains(Self, Sound) -> Bool
 pub fn Catalog::declared(Self, String, on~ : ReadOnlyArray[Sound]) -> DeclaredControl?
 pub fn Catalog::declares(Self, DeclaredControl) -> Bool
 pub fn Catalog::default_sound(Self) -> Sound
+pub fn Catalog::effect(Self, StringView) -> (Int32, Effect)?
+pub fn Catalog::effects(Self) -> ReadOnlyArray[Effect]
 pub fn Catalog::extends_layout(Self, Self) -> Bool
 pub fn Catalog::find(Self, StringView) -> Sound?
 pub fn Catalog::has_control(Self, StringView, of_text~ : Bool) -> Bool
@@ -122,6 +125,15 @@ pub struct DeclaredControl {
   owners : ReadOnlyArray[(Sound, ControlSpec)]
 }
 pub fn DeclaredControl::refusing(Self, Double) -> (Sound, ControlSpec)?
+
+#derive(Eq, @debug.Debug)
+pub struct Effect {
+  name : String
+  inputs : ReadOnlyArray[String]
+  needed : Int32
+  refusal : String?
+}
+pub fn Effect::Effect(String, inputs~ : Array[String], needed~ : Int32, refusal~ : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub enum Generator {

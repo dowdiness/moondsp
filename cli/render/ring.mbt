@@ -12,7 +12,7 @@ priv struct Ring {
   mut audible_until : Int32
   /// Where the last voice stopped.
   mut voices_until : Int32
-  /// Whether a voice sounded in the block being rendered.
+  /// Whether a voice or an effect of the text sounded in the block being rendered.
   mut sounding : Bool
 }
 

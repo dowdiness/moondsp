@@ -36,7 +36,10 @@ fn Player::bind_score_at(
   guard self.catalog().extends_layout(@local.catalog(proposal)) else {
     raise Refused(IncompatibleCatalog)
   }
-  let playback = proposal.at(tempo) catch { e => raise Refused(Unfit(e)) }
+  let places = self.places(proposal)
+  let playback = proposal.at(tempo, places~) catch {
+    e => raise Refused(Unfit(e))
+  }
   let score : Score = { tempo, info: compiled, }
   {
     player: self,

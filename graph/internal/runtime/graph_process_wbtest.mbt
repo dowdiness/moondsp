@@ -88,7 +88,7 @@ fn compile_stereo_feedback_sampler(
     ]
   }
   let (analyzed, _) = @template.AnalyzedGraph::analyze(nodes)
-  CompiledGraph::compile(analyzed, context, channels=Stereo)
+  CompiledGraph::compile(analyzed, context, is_set=_ => false, channels=Stereo)
 }
 
 ///|

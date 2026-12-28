@@ -151,6 +151,8 @@ pub using @dsp {type PcmLayout}
 
 pub using @dsp {type PhaseStep}
 
+pub using @voice {type PlaceInput}
+
 pub using @dsp {type PulseWidth}
 
 pub using @dsp {type QFactor}
@@ -249,9 +251,9 @@ pub using @dsp {trait DspSym}
 
 pub using @dsp {trait FilterSym}
 
-pub using @graph {trait FreqInput}
-
 pub using @graph {trait SettingInput}
+
+pub using @graph {trait SignalInput}
 
 pub using @dsp {trait StereoSym}
 

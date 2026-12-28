@@ -5,19 +5,37 @@ priv enum BusPlan {
   NoBuses
   Bind(Int32, @score.ScoreControl, BusPlan)
   Mapped(Int32, BusPlan)
-  Layers(Int32, Array[WrittenNode])
+  /// With the stack that it is, if each side has effects of its own.
+  Layers(Int32, Array[WrittenNode], ExprId?)
   Gated(Int32, BusPlan, BusPlan)
   Stereo(Int32, BusPlan, BusPlan)
   Sliced(Int32, BusPlan)
+  /// All that is in it goes through an effect.
+  Placed(ExprId, PlaceCall, WrittenNode)
+}
+
+///|
+fn BusPlan::has_place(self : BusPlan) -> Bool {
+  match self {
+    NoBuses => false
+    Placed(_) => true
+    Layers(_, children, _) => children.any(child => child.has_place)
+    Bind(_, _, child) | Mapped(_, child) | Sliced(_, child) => child.has_place()
+    Gated(_, a, b) | Stereo(_, a, b) => a.has_place() || b.has_place()
+  }
 }
 
 ///|
 fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
   match self {
     Control(c, key, _) => Bind(offset, key, c.buses)
-    Stack(children, _) =>
+    Stack(children, stack) =>
       if children.any(c => !(c.buses is NoBuses)) {
-        Layers(offset, children)
+        let apart = match stack {
+          Some({ id, sides: Apart, }) => Some(id)
+          _ => None
+        }
+        Layers(offset, children, apart)
       } else {
         NoBuses
       }
@@ -74,6 +92,10 @@ priv struct RouteVisit {
   bindings : Int32
   fixed_pan : Bool
   fixed_slice : Bool
+  /// What the effects in it stand in, as `PlaceTable` numbers it, or 0 without any.
+  context : Int32
+  /// The effect that it goes into, or -1.
+  into : Int32
 }
 
 ///|
@@ -86,6 +108,8 @@ fn ScoreWriter::write_routes(
   root : WrittenNode,
   destination : Int32,
   at : Int32,
+  places~ : PlaceTable,
+  section~ : Int32,
 ) -> Unit raise SourceProblem {
   let pending : Array[RouteVisit] = [
     {
@@ -96,26 +120,43 @@ fn ScoreWriter::write_routes(
       bindings: 0,
       fixed_pan: false,
       fixed_slice: false,
+      context: if root.has_place {
+        places.enter(section)
+      } else {
+        0
+      },
+      into: -1,
     },
   ]
-  let seen : Map[(Int32, Int32, Int32, Bool, Bool), Int32] = Map([])
+  let seen : Map[(Int32, Int32, Int32, Bool, Bool, Int32), Int32] = Map([])
   while pending.pop() is Some(visit) {
-    let { node, destination, clock, bindings, fixed_pan, fixed_slice, depth, } = visit
+    let {
+      node,
+      destination,
+      clock,
+      bindings,
+      fixed_pan,
+      fixed_slice,
+      depth,
+      context,
+      into,
+    } = visit
     // Depth-first order finishes a destination before a sibling can reuse it:
     // every child instruction precedes its parent, so no ancestor can match.
     if node
       is (Bind(op, _, _)
       | Mapped(op, _)
-      | Layers(op, _)
+      | Layers(op, _, _)
       | Sliced(op, _)
       | Gated(op, _, _)
       | Stereo(op, _, _)) {
-      let context = (op, clock, bindings, fixed_pan, fixed_slice)
-      if seen.get(context) is Some(previous) {
+      // What it goes into is in the bindings.
+      let state = (op, clock, bindings, fixed_pan, fixed_slice, context)
+      if seen.get(state) is Some(previous) {
         self.words[destination] = self.words[previous]
         continue
       }
-      seen[context] = destination
+      seen[state] = destination
     }
     // Map instructions are shared with event dispatch. A negative every
     // offset selects the plain branch; a positive one selects the changed one.
@@ -151,11 +192,39 @@ fn ScoreWriter::write_routes(
         self.words[link + 2] = clock
         pending.push({ ..visit, node: child, bindings: link, })
       }
-      Layers(_, children) => {
+      Placed(site, call, child) => {
+        let number = places.number(site, call, context, into)
+        let link = self.reserve(3, at)
+        self.words[link] = bindings
+        self.words[link + 1] = @build.encode_place(number)
+        self.words[link + 2] = clock
+        pending.push({
+          ..visit,
+          node: child.buses,
+          bindings: link,
+          context: if child.has_place {
+            context
+          } else {
+            0
+          },
+          into: number,
+        })
+      }
+      Layers(_, children, stack) => {
         let table = self.reserve(children.length(), at)
         self.words[destination] = table
         for i, child in children {
-          pending.push({ ..visit, node: child.buses, destination: table + i, })
+          let context = match stack {
+            _ if !child.has_place => 0
+            Some(stack) => places.branch(context, stack, i)
+            None => context
+          }
+          pending.push({
+            ..visit,
+            node: child.buses,
+            destination: table + i,
+            context,
+          })
         }
       }
       Gated(_, plain, changed) | Stereo(_, plain, changed) => {

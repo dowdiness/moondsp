@@ -232,6 +232,8 @@ pub fn empty_param_schema() -> ParamSchema
 
 pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
 
+pub fn encode_place(Int32) -> Int32
+
 pub fn encode_tempo(Double) -> Int32 raise @transport.TempoOutOfRange
 
 pub fn end_cycle(Program) -> Double
@@ -308,6 +310,8 @@ pub fn periodic_value(Int32, Int64, Int64, Bool) -> Double
 
 pub fn pitch(ScoreQuery, Int32) -> Double
 
+pub fn place(ScoreQuery, Int32) -> Int32
+
 pub fn pool_voices_slot(Int32, Int32) -> Int32
 
 pub fn position(Int64, Int64) -> @clock_grid.Position
@@ -339,6 +343,8 @@ pub fn restart(Performance, Program) -> Unit
 pub fn retains(Follower, Program) -> Bool
 
 pub fn retire(Follower) -> Unit
+
+pub fn route_place(FixedArray[Int32], Int32) -> Int32
 
 pub fn route_root(FixedArray[Int32], Int32) -> Int32
 

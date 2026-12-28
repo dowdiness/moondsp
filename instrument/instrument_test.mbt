@@ -738,7 +738,7 @@ test "a score that plays a part of other sounds hears why it cannot" {
     texts.map(refusal).join("\n"),
     content=(
       #|position 60: a note cannot play 'deep': its input 'open' has no value of its own, as in open = 1
-      #|position 50: a note cannot play 'soft': it works on another sound, inside a sound, as in saw(pitch).soft()
+      #|position 50: a note cannot play 'soft': it works on what stands before it, as in note("c4").soft()
       #|position 60: a note cannot play 'bell': its input 'open' has no value of its own, as in open = 1
     ),
   )

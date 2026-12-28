@@ -56,8 +56,8 @@ pub fn[K : @debug.Debug] BindingMap::to_string(Self[K]) -> String
 pub impl[K : @debug.Debug] Show for BindingMap[K]
 
 type BoundParam
-pub impl FreqInput for BoundParam
 pub impl SettingInput for BoundParam
+pub impl SignalInput for BoundParam
 
 #derive(Eq, @debug.Debug)
 pub(all) enum BoundTarget {
@@ -98,8 +98,6 @@ pub(all) enum ControlUnit {
 }
 pub fn ControlUnit::convert(Self, Double) -> Double
 
-type FreqSpec
-
 #derive(Eq, @debug.Debug)
 type GateHandle[K]
 
@@ -127,6 +125,7 @@ pub fn[K : Eq] Patch::control(Self[K], K) -> ParamHandle[K]?
 pub fn[K] Patch::envelope_nodes(Self[K]) -> ReadOnlyArray[Int32]
 pub fn[K : Eq] Patch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] Patch::length(Self[K]) -> Int32
+pub fn[K] Patch::past(Self[K]) -> Double
 pub fn[K, L : Eq] Patch::rename_keys(Self[K], (K) -> L) -> Self[L]
 pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool
 
@@ -140,15 +139,15 @@ pub fn[K] PatchBuilder::gate(Self[K], K) -> GateSignal[K]
 pub fn[K] PatchBuilder::input(Self[K]) -> Signal[K]
 pub fn[K] PatchBuilder::node_count(Self[K]) -> Int32
 pub fn[K] PatchBuilder::noise(Self[K], seed? : UInt32) -> Signal[K]
-pub fn[K] PatchBuilder::oscillator(Self[K], &FreqInput, waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::oscillator(Self[K], &SignalInput, waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::param(Self[K], K, default~ : Double, unit? : ControlUnit, scale? : Double) -> Signal[K]
 pub fn[K] PatchBuilder::sample_player(Self[K], number? : &SettingInput, pitch? : &SettingInput, speed? : &SettingInput, begin? : &SettingInput, end? : &SettingInput, loop_samples? : &SettingInput) -> StereoSignal[K]
-pub fn[K] PatchBuilder::saw(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::saw(Self[K], &SignalInput, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::shape(Self[K], gate? : GateSignal[K], attack? : &SettingInput, hold? : &SettingInput, decay? : &SettingInput, sustain? : &SettingInput, release? : &SettingInput, ends_with_note? : Bool) -> Signal[K]
-pub fn[K] PatchBuilder::sine(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
-pub fn[K] PatchBuilder::square(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::sine(Self[K], &SignalInput, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::square(Self[K], &SignalInput, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::stereo_input(Self[K]) -> StereoSignal[K]
-pub fn[K] PatchBuilder::triangle(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::triangle(Self[K], &SignalInput, phase? : Signal[K]) -> Signal[K]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PatchRejection[K] {
@@ -182,6 +181,7 @@ pub fn[K] PatchRuntime::process(Self[K]) -> Unit
 pub fn[K] PatchRuntime::process_frames(Self[K], Int32) -> Bool
 pub fn[K : Eq] PatchRuntime::rebind(Self[K], Patch[K]) -> Self[K]
 pub fn[K] PatchRuntime::refused_entry(Self[K]) -> Int32?
+pub fn[K] PatchRuntime::release_loops(Self[K], Bool) -> Unit
 pub fn[K] PatchRuntime::rendered_channels(Self[K]) -> @vocab.Channels
 pub fn[K] PatchRuntime::reset(Self[K]) -> Unit
 pub fn[K] PatchRuntime::restart(Self[K], ControlBatch[K]) -> ControlStatus
@@ -194,32 +194,35 @@ pub fn[K : Eq] PatchRuntime::swap(Self[K], Patch[K], crossfade_samples? : Int32)
 type SettingSpec
 
 type Signal[K]
-pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
+pub fn[K] Signal::ago(Self[K], &SignalInput, longest_s~ : Double) -> Self[K]
+pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : &SignalInput, q? : &SettingInput) -> Self[K]
 pub fn[K] Signal::clip(Self[K], &SettingInput) -> Self[K]
 pub fn[K] Signal::delay(Self[K], max_delay_s~ : Double, delay_s? : &SettingInput, feedback? : &SettingInput) -> Self[K]
-pub fn[K] Signal::filter(Self[K], mode~ : @dsp.FilterMode, cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
+pub fn[K] Signal::filter(Self[K], mode~ : @dsp.FilterMode, cutoff_hz~ : &SignalInput, q? : &SettingInput) -> Self[K]
 pub fn[K] Signal::gain(Self[K], &SettingInput) -> Self[K]
-pub fn[K] Signal::highpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
-pub fn[K] Signal::lowpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
+pub fn[K] Signal::highpass(Self[K], cutoff_hz~ : &SignalInput, q? : &SettingInput) -> Self[K]
+pub fn[K] Signal::lowpass(Self[K], cutoff_hz~ : &SignalInput, q? : &SettingInput) -> Self[K]
 pub fn[K] Signal::map_bipolar(Self[K], min~ : Double, max~ : Double) -> Self[K]
 pub fn[K] Signal::map_unit(Self[K], min~ : Double, max~ : Double) -> Self[K]
 pub fn[K] Signal::pan(Self[K], &SettingInput) -> StereoSignal[K]
 pub fn[K] Signal::remap(Self[K], from_min~ : Double, from_max~ : Double, to_min~ : Double, to_max~ : Double) -> Self[K]
 pub fn[K] Signal::shaped_by(Self[K], Self[K], level? : &SettingInput) -> Self[K]
-pub impl[K] FreqInput for Signal[K]
+pub impl[K] SignalInput for Signal[K]
 pub impl[K] Add for Signal[K]
 pub impl[K] Mul for Signal[K]
 pub impl[K] Neg for Signal[K]
 pub impl[K] Sub for Signal[K]
 
+type SignalSpec
+
 type StereoSignal[K]
-pub fn[K] StereoSignal::bandpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
+pub fn[K] StereoSignal::bandpass(Self[K], cutoff_hz~ : &SignalInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::clip(Self[K], &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::delay(Self[K], max_delay_s~ : Double, delay_s? : &SettingInput, feedback? : &SettingInput) -> Self[K]
-pub fn[K] StereoSignal::filter(Self[K], mode~ : @dsp.FilterMode, cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
+pub fn[K] StereoSignal::filter(Self[K], mode~ : @dsp.FilterMode, cutoff_hz~ : &SignalInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::gain(Self[K], &SettingInput) -> Self[K]
-pub fn[K] StereoSignal::highpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
-pub fn[K] StereoSignal::lowpass(Self[K], cutoff_hz~ : &FreqInput, q? : &SettingInput) -> Self[K]
+pub fn[K] StereoSignal::highpass(Self[K], cutoff_hz~ : &SignalInput, q? : &SettingInput) -> Self[K]
+pub fn[K] StereoSignal::lowpass(Self[K], cutoff_hz~ : &SignalInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::mixdown(Self[K]) -> Signal[K]
 pub fn[K] StereoSignal::shaped_by(Self[K], Signal[K], level? : &SettingInput) -> Self[K]
 pub impl[K] Add for StereoSignal[K]
@@ -240,12 +243,12 @@ pub using @vocab {type PatchCompileError}
 pub using @vocab {type SignalRate}
 
 // Traits
-pub trait FreqInput {
-  fn to_freq_spec(Self) -> FreqSpec
-}
-pub impl FreqInput for Double
-
 pub trait SettingInput {
   fn to_setting_spec(Self) -> SettingSpec
 }
 pub impl SettingInput for Double
+
+pub trait SignalInput {
+  fn to_signal_spec(Self) -> SignalSpec
+}
+pub impl SignalInput for Double

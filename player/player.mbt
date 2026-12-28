@@ -11,6 +11,9 @@ struct Player {
   mark_samples : () -> Unit
   load_sample : ((@sound.Sample) -> Unit raise)?
   context : @moondsp.DspContext
+  effects : ReadOnlyArray[EffectBuilder]
+  /// The seconds that the voices of the text remember.
+  past : Double
   bus : @master.Bus
   mut gain : Float
   mut session : Session
@@ -57,6 +60,8 @@ pub fn Player::Player(
     mark_samples: () => sampler_pool.mark_samples(),
     load_sample,
     context: ctx,
+    effects: sounds.effects,
+    past: sounds.voices.fold(init=0.0, (sum, voice) => sum + voice.past()),
     bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM)),
     gain: @master.DEFAULT_GAIN,
     session: Empty,
@@ -242,6 +247,8 @@ pub impl Show for AdmissionError with fn output(self, logger) {
 #derive(Debug)
 pub suberror ReplaceError {
   RestartRequired
+  /// The score that plays or the new one has sounds after its phrases.
+  HasEffects
   PlaybackChanged
   Sample(SampleError)
   EvaluationLimit
@@ -253,6 +260,10 @@ pub impl Show for ReplaceError with fn output(self, logger) {
   match self {
     RestartRequired =>
       logger.write_string("song layout changed; restart required")
+    HasEffects =>
+      logger.write_string(
+        "a score with a sound after a phrase has to be started; it cannot replace another one while that plays, or be replaced, yet",
+      )
     PlaybackChanged =>
       logger.write_string("playback changed while loading samples")
     Sample(error) => Show::output(error, logger)
@@ -441,7 +452,8 @@ fn Player::reset_mix(self : Player, score : Score) -> Unit {
 /// Make this cue the player's score without starting or rewinding the
 /// performance. Playing and Paused continue with it; a song arranged
 /// differently (another set of occurrences, starts, lengths or repetition, or
-/// a switch between pattern and song) raises `RestartRequired`. Empty and
+/// a switch between pattern and song) raises `RestartRequired`. A score with sounds after
+/// its phrases, before or after the change, raises `HasEffects`. Empty and
 /// Ready become Ready. Ended keeps its position, and the next `play` starts
 /// this cue. The player checks the layout and evaluation limits before
 /// requesting waveforms. A loader that changes the performance cancels
@@ -457,6 +469,7 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
     Some(
       @local.replacement(self.selection.playback) catch {
         ArrangementChanged => raise RestartRequired
+        HasEffects => raise ReplaceError::HasEffects
         EvaluationLimit => raise ReplaceError::EvaluationLimit
       },
     )
@@ -573,6 +586,14 @@ pub fn Player::process(
     }
   }
   None
+}
+
+///|
+/// Whether an effect of the text still sounds, or something of the past is on its way in
+/// it, whatever the voices do.
+#internal(offline_rendering)
+pub fn Player::effects_sound(self : Player) -> Bool {
+  self.scheduler.places_sound()
 }
 
 ///|

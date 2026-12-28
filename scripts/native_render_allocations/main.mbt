@@ -359,6 +359,58 @@ fn probe_fractional_delay() -> Double {
 }
 
 ///|
+/// The past of a sound: a loop in runs whose time stands still, moves and jumps, which
+/// gets too loud, holds a sample that is no number, is released and is played again.
+fn probe_ago() -> Double {
+  let sample_rate = @dsp.SampleRate(48000.0) catch { _ => abort("rate") }
+  let ctx = @dsp.DspContext(sample_rate~, block_size=128) catch {
+    _ => abort("ctx")
+  }
+  let input = ctx.make_buffer()
+  let past = ctx.make_buffer()
+  let seconds = ctx.make_buffer()
+  let ago = @dsp.Ago(longest_s=0.1, turns=CanGrow, block_size=128, sample_rate~)
+  let mut sum = 0.0
+  for block in 0..<240 {
+    for i in 0..<seconds.length() {
+      let moving : Float = if block % 3 == 0 {
+        Float::from_int(i) * 0.00001
+      } else {
+        0.0
+      }
+      seconds.set(i, (if block % 40 < 20 { 0.001 } else { 0.05 }) + moving)
+    }
+    if block % 80 == 50 {
+      ago.release()
+    } else if block % 80 == 79 {
+      ago.hold()
+    }
+    ago.aim(seconds, 0, 128)
+    let mut from = 0
+    while from < 128 {
+      let until = from + ago.reach(from, 128)
+      ago.read(past, from, until)
+      for i in from..<until {
+        let new : Float = if block % 60 == 59 && i == 3 {
+          (1.0 : Float) / 0.0
+        } else {
+          0.5
+        }
+        input.set(i, new + past.get(i) * 1.2)
+        sum = sum + past.get(i).to_double()
+      }
+      ago.write(input, from, until)
+      from = until
+    }
+    sum = sum + ago.samples()
+    if block == 200 && !ago.is_silent() {
+      ago.reset()
+    }
+  }
+  sum
+}
+
+///|
 fn main {
   let ints : Array[Int32?] = [
     for i in 0..<16 => if i % 3 == 0 { Some(i) } else { None }
@@ -400,6 +452,7 @@ fn main {
     play_shared(accents, accent_groove, a => a.level) +
     probe_bandlimited_osc() +
     probe_fractional_delay() +
+    probe_ago() +
     (probe_hit_voice() catch { _ => abort("a probe setting was refused") }) +
     probe_voice_parts() +
     probe_euclid_random() +

@@ -90,7 +90,7 @@ fn ScoreSources::culprit_source(
     Reference(_, label=None) => None
     StackBranch(stack, index) => {
       let written_as = match self {
-        Mini(sources) => sources.stacks.get(stack)
+        Mini(sources) => sources.stacks.get(stack).map(stack => stack.id)
         Composed(_) => None
       }
       self.branch_source(written_as, index, section?)

@@ -92,6 +92,16 @@ fn CompiledNode::run(
     Constant(value~) => constant_run(lanes[out], from, until, value)
     Param(value~) =>
       constant_run(lanes[out], from, until, Float::from_double(value))
+    TimeParam(line~) => line.run(lanes[out], from, until)
+    Ago(input~, time~, loops~, aims~, ago~) => {
+      if !loops {
+        ago.write(lanes[input], from, until)
+      }
+      if aims {
+        ago.aim(lanes[time], from, until)
+      }
+      ago.read(lanes[out], from, until)
+    }
     ControlFrequencyOscillator(input~, freq_node~, phase~, waveform~, osc~, ..) as node => {
       // Every block runs its nodes from sample 0, all at once or, in a
       // feedback span, one sample at a time; a block-rate frequency holds
@@ -99,6 +109,7 @@ fn CompiledNode::run(
       if from == 0 {
         let freq = match nodes[freq_node] {
           Param(value~) => value
+          TimeParam(line~) => line.goal
           _ => lanes[input].get(0).to_double()
         }
         node.sounding = @dsp.is_finite(freq)
@@ -571,7 +582,8 @@ fn copy_run(
 /// then the rest each over all of them. Every node that reads a tap lane
 /// and every tap source runs sample by sample: a tap lane holds its source
 /// one sample late, so it starts each block with the source's last sample
-/// of the one before.
+/// of the one before. Where only `Ago` closes loops, those between run in
+/// pieces that are as long as the loops allow.
 fn CompiledGraph::render(
   self : CompiledGraph,
   n : Int32,
@@ -592,7 +604,27 @@ fn CompiledGraph::render(
   for c in 0..<held.length() {
     lanes[first_tap_lane + c].set(0, held[c])
   }
-  if per_sample_from < per_sample_until {
+  if self.runs {
+    // Every loop goes through an `Ago` whose times are computed by now.
+    let loops = self.loops
+    for each in loops {
+      each.ago.aim(lanes[each.time], 0, n)
+    }
+    let mut from = 0
+    while from < n {
+      let mut until = n
+      for each in loops {
+        until = from + each.ago.reach(from, until)
+      }
+      for k in per_sample_from..<per_sample_until {
+        nodes[k].run(nodes, lanes, active, lane_of[k], from, until, rate)
+      }
+      for each in loops {
+        each.ago.write(lanes[each.input], from, until)
+      }
+      from = until
+    }
+  } else if per_sample_from < per_sample_until {
     let taps = self.taps
     let tap_history = self.tap_history
     let channels = self.channels
@@ -620,6 +652,9 @@ fn CompiledGraph::render(
       while k < per_sample_until {
         nodes[k].run(nodes, lanes, active, lane_of[k], i, i + 1, rate)
         k += 1
+      }
+      for each in self.loops {
+        each.ago.write(lanes[each.input], i, i + 1)
       }
     }
   }
@@ -687,14 +722,29 @@ fn CompiledGraph::render_output(
 
 ///|
 /// A read can end partway through a release. Only rendered samples
-/// count toward retirement. The unused part of a lane is zero padding.
+/// count toward retirement. The unused part of a lane is zero padding. What
+/// goes in counts as well as what comes out: it may be heard later.
 fn CompiledGraph::silent_tail(self : CompiledGraph, n : Int32) -> Int32 {
+  let mut quiet = silent_end(self.left, self.right, n)
+  if self.ext_left.length() > 0 {
+    quiet = quiet.min(silent_end(self.ext_left, self.ext_right, n))
+  }
+  if quiet < n {
+    quiet
+  } else {
+    n + self.quiet_frames.min(self.patience - n)
+  }
+}
+
+///|
+/// How many of the last samples before `n` are silent.
+fn silent_end(left : AudioBuffer, right : AudioBuffer, n : Int32) -> Int32 {
   for i = n - 1; i >= 0; i = i - 1 {
-    if self.left.get(i).abs() > 0.0001 || self.right.get(i).abs() > 0.0001 {
+    if left.get(i).abs() > 0.0001 || right.get(i).abs() > 0.0001 {
       return n - 1 - i
     }
   }
-  n + self.quiet_frames.min(self.compiled_buffer_capacity() - n)
+  n
 }
 
 ///|

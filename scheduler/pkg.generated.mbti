@@ -5,6 +5,8 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/graph",
+  "dowdiness/moondsp/graph/vocab",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/pattern",
@@ -18,7 +20,7 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo) -> ExecutableScore raise FitError
+pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, places~ : Places) -> ExecutableScore raise FitError
 
 pub fn comparison(@port.Key, ExecutableScore) -> @port.Pair raise ReplaceError
 
@@ -29,6 +31,8 @@ pub fn[T] compile_steps_auto(@pattern.Pat[T], max_steps? : Int32) -> @transport.
 pub fn destination(@port.Key, PatternScheduler) -> @port.Destination[PatternScheduler]
 
 pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @transport.BlockFrames) -> @pattern.QueryWindow
+
+pub let no_places : Places
 
 pub fn reader_count(ExecutableScore) -> Int32
 
@@ -51,6 +55,7 @@ pub impl Show for FitError
 
 pub suberror ReplaceError {
   ArrangementChanged
+  HasEffects
   EvaluationLimit
 }
 
@@ -130,6 +135,7 @@ pub fn PatternScheduler::max_query_window(Self) -> @pattern.QueryWindow
 pub fn PatternScheduler::observe_dispatch(Self, ((Int64, Onset) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_signals(Self, ((Int64, Int64, Int64, Double, Double) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_voices(Self, ((Int32, Onset, @voice.VoiceSlice) -> Unit)?) -> Unit
+pub fn PatternScheduler::places_sound(Self) -> Bool
 pub fn PatternScheduler::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus
 pub fn PatternScheduler::rejected_note_count(Self) -> Int32
 pub fn PatternScheduler::reset_transport(Self) -> Unit
@@ -138,6 +144,13 @@ pub fn PatternScheduler::sample_rate(Self) -> @transport.SampleRate
 pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitError
 pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
 pub impl @cuts.Performance for PatternScheduler
+
+type Place
+pub fn Place::Place(@dsp.DspContext, @graph.Patch[@control.PatchControl], hums~ : Bool, into~ : Int32, section~ : Int32) -> Self raise @vocab.PatchCompileError
+
+type Places
+pub fn Places::Places(@dsp.DspContext, Array[Place], ReadOnlyArray[Int32]) -> Self
+pub fn Places::length(Self) -> Int32
 
 type Replacement
 pub fn Replacement::commit(Self) -> Bool

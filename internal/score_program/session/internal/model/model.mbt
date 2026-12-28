@@ -34,15 +34,18 @@ pub fn rewind(a : Arena, run : @core.Performance) -> Unit {
 pub struct PoolProfile {
   keys : ReadOnlyArray[@control.Control]
   max_voices : Int32
+  /// Whether all its voices ring in one body.
+  has_body : Bool
 }
 
 ///|
 pub fn pool_profile(
   keys~ : ReadOnlyArray[@control.Control],
   max_voices~ : Int32,
+  has_body~ : Bool,
 ) -> PoolProfile {
   guard max_voices >= 1 else { abort("pool max_voices must be positive") }
-  { keys, max_voices, }
+  { keys, max_voices, has_body, }
 }
 
 ///|

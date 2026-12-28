@@ -13,7 +13,7 @@ test "rejected proposal preserves running player and clock" {
       @mini.PreparedScore::from_input(input),
     ).0
   let refused = try {
-    ignore(proposal.at(@transport.Tempo(1000.0)))
+    ignore(proposal.at(@transport.Tempo(1000.0), places=@scheduler.no_places))
     false
   } catch {
     @scheduler.FitError::RepeatShorterThanBlock => true

@@ -516,6 +516,8 @@ struct Sounds {
   catalog : @sound.Catalog
   voices : ReadOnlyArray[VoicePatch]
   sampler : VoicePatch
+  /// In the order of the effects of the catalog.
+  effects : ReadOnlyArray[EffectBuilder]
 }
 
 ///|
@@ -531,6 +533,7 @@ fn Sounds::of(
     }),
     voices: ReadOnlyArray::from_array(voices),
     sampler,
+    effects: [],
   }
 }
 

@@ -44,6 +44,8 @@ fn profile(a : FixedArray[Int32]) -> @compiled.Request {
         @compiled.PoolProfile(
           keys~,
           max_voices=a[@build.pool_voices_slot(count, i)],
+          // Only an effect asks, and a published score has none.
+          has_body=false,
         )
       }
     ],
@@ -108,7 +110,10 @@ pub fn connect_publisher(
     let (output, _, _) = @mini.PreparedScore::from_input(input).compile(request) catch {
       problem => return problem_json(problem).stringify()
     }
-    let (program, _) = @compiled.unpack(output)
+    let (program, _, places) = @compiled.unpack(output)
+    guard places.written.is_empty() else {
+      abort("a published score has no effects after phrases")
+    }
     let prior_program = if restart { None } else { base.map(b => b.program) }
     @build.write_score(memory, slot, program, base?=prior_program)
     a[@build.REQUEST] = id

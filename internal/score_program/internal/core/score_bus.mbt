@@ -263,7 +263,7 @@ fn BusReader::provider(
 
 ///|
 /// Return the encoded control key set by `op` for `instrument_slot` (or `-1`
-/// when `op` does not apply to this onset). It has either its one key, or two
+/// when `op` does not apply to this onset, or stands for an effect). It has either its one key, or two
 /// words with a bit for each instrument it sets and then their keys in slot
 /// order. So the cost does not depend on how many it sets, and it has no words
 /// for the others.
@@ -272,6 +272,7 @@ fn op_key_for_instrument(
   op : Int32,
   instrument_slot : Int32,
 ) -> Int32 {
+  guard place_of(op) < 0 else { return -1 }
   let keys = control_keys(w, op)
   if op + 4 + w[op + 1] + w[op + 2] == keys + 1 {
     let code = w[keys]
@@ -290,6 +291,38 @@ fn op_key_for_instrument(
   let before = (set & (bit - 1)).popcnt() +
     (if high { w[keys].popcnt() } else { 0 })
   w[keys + 2 + before]
+}
+
+///|
+/// A route is a chain of words by three: the next one outward, the control that is set
+/// there, and the clock on which its value is read. An effect that stands after a phrase
+/// is a mark in the chain. Instead of a control it has the number of the effect, as
+/// `encode_place` writes it. Below 0: the word is that of a control.
+fn place_of(op : Int32) -> Int32 {
+  -op - 1
+}
+
+///|
+/// The word of effect number `place`, from 0, in a route.
+pub fn encode_place(place : Int32) -> Int32 {
+  -place - 1
+}
+
+///|
+/// The innermost effect on `route`, or -1. What stands there goes into it.
+pub fn route_place(w : FixedArray[Int32], route : Int32) -> Int32 {
+  image_route_place(Local(w), route)
+}
+
+///|
+fn image_route_place(w : Image, route : Int32) -> Int32 {
+  for p = -route; p != 0; p = w[p] {
+    let place = place_of(w[p + 1])
+    if place >= 0 {
+      return place
+    }
+  }
+  -1
 }
 
 ///|
@@ -451,4 +484,10 @@ pub fn control_key_code(cursor : ControlCursor) -> Int32 {
 ///|
 pub fn control_value(cursor : ControlCursor) -> @control.ControlValue {
   cursor.value
+}
+
+///|
+/// The effect that the onset goes into, or -1.
+pub fn place(query : ScoreQuery, index : Int32) -> Int32 {
+  image_route_place(query.image, query.rows[index].route)
 }

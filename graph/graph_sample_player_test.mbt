@@ -172,7 +172,7 @@ test "stereo addition uses the active lanes of each sampler" {
 ///|
 test "mono to stereo copies filter history, stereo to mono preserves independent tails until reset" {
   let context = switching_sample_context()
-  let cutoffs : Array[(@graph.PatchBuilder[String]) -> &@graph.FreqInput] = [
+  let cutoffs : Array[(@graph.PatchBuilder[String]) -> &@graph.SignalInput] = [
     _ => 2000.0,
     p => p.constant(2000.0),
   ]

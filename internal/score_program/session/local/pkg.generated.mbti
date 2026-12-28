@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/internal/score_program/session/local"
 
 import {
+  "dowdiness/moondsp/internal/compiled_score",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
@@ -17,6 +18,8 @@ pub fn compile(@scheduler.PatternScheduler, @mini.PreparedScore) -> (Score, @min
 
 pub fn compile_for_export(@scheduler.PatternScheduler, @mini.PreparedScore, @pattern.QueryWindow, @time.Rational) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem
 
+pub fn places(Score) -> @compiled_score.Places
+
 pub fn replacement(@scheduler.ExecutableScore) -> @scheduler.Replacement raise @scheduler.ReplaceError
 
 pub fn tempo(Score) -> @transport.Tempo
@@ -25,7 +28,7 @@ pub fn tempo(Score) -> @transport.Tempo
 
 // Types and methods
 type Score
-pub fn Score::at(Self, @transport.Tempo) -> @scheduler.ExecutableScore raise @scheduler.FitError
+pub fn Score::at(Self, @transport.Tempo, places~ : @scheduler.Places) -> @scheduler.ExecutableScore raise @scheduler.FitError
 
 // Type aliases
 

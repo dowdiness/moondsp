@@ -63,13 +63,14 @@ fn prepare(
   expected : (@player.PlayState) -> Bool,
   warm_up~ : Int32 = 64,
   observe~ : Bool = true,
+  sounds~ : @player.Sounds = @sounds.standard(),
 ) -> Unit {
   let player = @player.Player(
     @moondsp.DspContext(
       sample_rate=@moondsp.SampleRate(48000.0),
       block_size=128,
     ),
-    @sounds.standard(),
+    sounds,
   ) catch {
     _ => abort("player")
   }
@@ -203,6 +204,35 @@ pub fn prepare_active_signal_pattern(observe : Int32) -> Unit {
     state => state is Playing,
     warm_up=375,
     observe=observe != 0,
+  )
+}
+
+///|
+/// Sounds after a phrase: loops whose time moves, one that grows, one that sounds by
+/// itself, and effects that fall asleep and wake where the sections change.
+#export_name("prepare_active_effects")
+pub fn prepare_active_effects(observe : Int32) -> Unit {
+  let text =
+    #|sound echo(signal, time, level = 0.6) {
+    #|  output signal + level * self.ago(time + 0.002 * sine(0.5)).lpf(1500);
+    #|}
+    #|sound hiss(signal) { output signal + 0.01 * noise(); }
+    #|bpm(240); song(section("a", 2, note("C2*4").echo(0.05, 0.2).hiss()),
+    #|  section("b", 4, stack(s("bd*4").echo(0.07, 1.4), s("hh*8")).echo(0.3)),
+    #|  part("p1", "a"), part("p2", "b"))
+  let { score: source, sounds, } = @instrument.read(text, @sounds.standard()) catch {
+    _ => abort("text")
+  }
+  prepare(
+    player => {
+      player
+      .compile(@mini.PlaybackInput::text(source, catalog=sounds.catalog()))
+      .start()
+    },
+    state => state is Playing,
+    warm_up=375,
+    observe=observe != 0,
+    sounds~,
   )
 }
 

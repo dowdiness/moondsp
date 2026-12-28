@@ -4,6 +4,8 @@
 priv struct Body {
   lets : Array[Expr]
   output : Expr
+  /// Whether it uses `self`.
+  hears_itself : Bool
 }
 
 ///|
@@ -24,6 +26,10 @@ priv struct Input {
 }
 
 ///|
+/// What the sound gives in which it is written.
+const SELF : String = "self"
+
+///|
 /// The input that stands before the dot.
 const SIGNAL : String = "signal"
 
@@ -36,7 +42,7 @@ priv struct Expr {
 ///|
 priv enum ExprKind {
   Number(Double)
-  /// An input of the body, or after them one of its `let`s.
+  /// An input of the body, or after them `self` and then one of its `let`s.
   Local(Int32)
   /// A value for each input, `None` for what it has by itself. A sound can only
   /// call one above it, so none can reach itself.
@@ -74,15 +80,23 @@ priv struct Reader {
   text : String
   mut at : Int32
   mut nesting : Int32
-  /// The sounds above this place.
+  /// The sounds above this position.
   sounds : Map[String, Sound]
-  /// The inputs and `let`s of the body being read.
+  /// The inputs, `self` and the `let`s of the body being read.
   mut names : Map[String, Int32]
+  mut hears_itself : Bool
 }
 
 ///|
 fn Reader::Reader(text : String) -> Reader {
-  { text, at: 0, nesting: 0, sounds: Map([]), names: Map([]), }
+  {
+    text,
+    at: 0,
+    nesting: 0,
+    sounds: Map([]),
+    names: Map([]),
+    hears_itself: false,
+  }
 }
 
 ///|
@@ -103,7 +117,7 @@ fn Reader::skip_space(self : Reader) -> Unit {
 }
 
 ///|
-/// The word at the current place, without taking it. Empty when there is none.
+/// The word at the current position, without taking it. Empty when there is none.
 fn Reader::word(self : Reader) -> String {
   self.skip_space()
   lexmatch self.text[self.at:] {
@@ -128,7 +142,7 @@ fn Reader::take_symbol(self : Reader, symbol : String) -> Bool {
 }
 
 ///|
-/// What stands at the current place, to show it to the author.
+/// What stands at the current position, to show it to the author.
 fn Reader::found(self : Reader) -> String {
   match self.word() {
     "" if self.text[self.at:].has_prefix("/*") => "a comment that does not end"
@@ -151,7 +165,7 @@ fn Reader::symbol(self : Reader, symbol : String) -> Unit raise Mistake {
 ///|
 /// Words with a meaning of their own. Nothing else can be called one of them.
 fn is_reserved(word : String) -> Bool {
-  word is ("sound" | "let" | "output") || is_shape_part(word)
+  word is ("sound" | "let" | "output" | SELF | "ago") || is_shape_part(word)
 }
 
 ///|
@@ -250,6 +264,9 @@ fn Reader::atom(self : Reader) -> Expr raise Mistake {
   if is_shape_part(word) {
     return { kind: Shape(self.shape()), at, }
   }
+  if word == SELF {
+    return self.itself()
+  }
   guard word != "" && !is_reserved(word) else {
     self.fail("expected a value, found \{self.found()}")
   }
@@ -264,13 +281,30 @@ fn Reader::atom(self : Reader) -> Expr raise Mistake {
 }
 
 ///|
+/// `self`, which has a value only in the past: it takes part in its own making.
+fn Reader::itself(self : Reader) -> Expr raise Mistake {
+  let at = self.at
+  guard self.names.get(SELF) is Some(index) else {
+    raise Mistake(at, "'self' is what a sound gives; it has none here")
+  }
+  self.at += SELF.length()
+  let end = self.at
+  guard self.take_symbol(".") && self.word() == "ago" else {
+    raise Mistake(at, "say when: self.ago(seconds)")
+  }
+  self.at = end
+  self.hears_itself = true
+  { kind: Local(index), at, }
+}
+
+///|
 /// A value and what is done to it: `saw(pitch).lpf(2000)`.
 fn Reader::dotted(self : Reader) -> Expr raise Mistake {
   let mut value = self.nested(() => self.atom())
   while self.take_symbol(".") {
     let word = self.word()
     let at = self.at
-    guard word != "" && !is_reserved(word) else {
+    guard word != "" && (!is_reserved(word) || word == "ago") else {
       self.fail("expected the name of a sound, found \{self.found()}")
     }
     self.at += word.length()
@@ -467,6 +501,8 @@ fn Reader::number(self : Reader) -> Double? raise Mistake {
 /// `{ let a = ...; output ...; }`, which can read the names above it.
 fn Reader::body(self : Reader) -> Body raise Mistake {
   self.symbol("{")
+  self.names[SELF] = self.names.length()
+  self.hears_itself = false
   let lets = []
   while self.take_word("let") {
     let (name, at) = self.name("a name")
@@ -484,7 +520,7 @@ fn Reader::body(self : Reader) -> Body raise Mistake {
   let output = self.expr()
   self.symbol(";")
   self.symbol("}")
-  { lets, output, }
+  { lets, output, hears_itself: self.hears_itself, }
 }
 
 ///|

@@ -1,5 +1,8 @@
 ///|
-struct Score(@model.BoundScore[@scheduler.PatternScheduler])
+struct Score {
+  bound : @model.BoundScore[@scheduler.PatternScheduler]
+  places : @compiled.Places
+}
 
 ///|
 fn request(
@@ -13,7 +16,11 @@ fn request(
     pools=ReadOnlyArray::from_array(
       [
         for pool in p.pools => {
-          @compiled.PoolProfile(keys=pool.keys, max_voices=pool.max_voices)
+          @compiled.PoolProfile(
+            keys=pool.keys,
+            max_voices=pool.max_voices,
+            has_body=pool.has_body,
+          )
         }
       ],
     ),
@@ -32,8 +39,9 @@ fn bind_compiled(
     request(owner, window),
     export_until?,
   )
-  let (program, catalog) = @compiled.unpack(out)
-  (Score(@model.bind(target, program, catalog)), settings, spendings)
+  let (program, catalog, places) = @compiled.unpack(out)
+  let score : Score = { bound: @model.bind(target, program, catalog), places, }
+  (score, settings, spendings)
 }
 
 ///|
@@ -58,18 +66,28 @@ pub fn compile_for_export(
 pub fn Score::at(
   self : Score,
   tempo : @transport.Tempo,
+  places~ : @scheduler.Places,
 ) -> @scheduler.ExecutableScore raise @scheduler.FitError {
-  @scheduler.at(@port.Candidate(self.0), tempo)
+  guard places.length() == self.places.written.length() else {
+    abort("not the effects of this score")
+  }
+  @scheduler.at(@port.Candidate(self.bound), tempo, places~)
+}
+
+///|
+/// The effects that stand after its phrases, to be made for `Score::at` in this order.
+pub fn places(s : Score) -> @compiled.Places {
+  s.places
 }
 
 ///|
 pub fn tempo(s : Score) -> @transport.Tempo {
-  @read.tempo(s.0.program)
+  @read.tempo(s.bound.program)
 }
 
 ///|
 pub fn catalog(s : Score) -> @sound.Catalog {
-  s.0.catalog
+  s.bound.catalog
 }
 
 ///|

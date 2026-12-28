@@ -366,7 +366,14 @@ pub fn Rendering::to_lines(self : Rendering) -> Array[String] {
     } else {
       " only while their parts play,"
     }
-    lines.push("Layers are measured\{place} before room, delay and master.")
+    let behind = if self.has_effects {
+      "the sounds after a phrase, "
+    } else {
+      ""
+    }
+    lines.push(
+      "Layers are measured\{place} before \{behind}room, delay and master.",
+    )
     lines.push("A layer includes any lets it uses, so layers can overlap.")
     if self.layers.iter().any(layer => layer.at is None) {
       lines.push("(rest) is what sounds outside every let.")

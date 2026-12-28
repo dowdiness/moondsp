@@ -3,9 +3,9 @@
 priv enum Value {
   /// Known before playing.
   Fixed(Double)
-  /// The part at this place among the parts of the sound.
+  /// The part at this position among the parts of the sound.
   Moving(Int32)
-  /// The input at this place among those that the score sets.
+  /// The input at this position among those that the score sets.
   Input(Int32)
 }
 
@@ -37,7 +37,11 @@ priv struct Part {
   /// What it is once the note is over and every shape that comes to 0 is there.
   /// `None` when it goes on moving. A `Float`, computed in the same steps as the
   /// engine does: with other rounding, 0 here could be a hum there.
-  left : Float?
+  mut left : Float?
+  /// The numbers between which it stays, where the text says so.
+  range : (Double, Double)?
+  /// The part that a sound gives in which this one is `self`.
+  mut closed_by : Int32?
   /// Add it to a patch, with a signal for each of `inputs`.
   wire : (Wires, Array[Wire]) -> Wire
   settings : Array[Setting]
@@ -75,6 +79,8 @@ priv struct Budget {
 
 ///|
 priv struct Builder {
+  /// Whether it stands after a phrase, where nothing says when a note starts.
+  is_effect : Bool
   parts : Array[Part]
   /// Those of the sound that a note plays.
   inputs : Array[ScoreInput]
@@ -87,10 +93,11 @@ fn Builder::push(
   self : Builder,
   inputs : Array[Value],
   left~ : Float? = None,
+  range? : (Double, Double),
   settings~ : Array[Setting] = [],
   wire : (Wires, Array[Wire]) -> Wire,
 ) -> Value {
-  self.parts.push({ inputs, left, wire, settings, })
+  self.parts.push({ inputs, left, range, closed_by: None, wire, settings, })
   Moving(self.parts.length() - 1)
 }
 
@@ -104,9 +111,9 @@ fn Builder::left(self : Builder, value : Value) -> Float? {
 }
 
 ///|
-/// A value, and the place that chose it. A name stands for what it was given,
-/// and has no place when a note gave it.
-priv struct Placed {
+/// A value, and the position in the text that chose it. A name stands for what it was
+/// given, and has no position when a note gave it.
+priv struct Located {
   value : Value
   at : Int32
 }
@@ -137,8 +144,14 @@ priv enum Played {
 /// The player applies the gain and pan of a score, and its filters come last
 /// here, open until the score sets them.
 fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
-  let builder = Builder::{ parts: [], inputs: [], noises: 0, budget, }
-  let inputs : Array[Placed] = []
+  let builder = Builder::{
+    is_effect: false,
+    parts: [],
+    inputs: [],
+    noises: 0,
+    budget,
+  }
+  let inputs : Array[Located] = []
   for input in self.inputs {
     inputs.push(
       match input {
@@ -166,10 +179,87 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
   }
   Voices(
     @player.VoicePatch::instrument(voices=VOICES, voice=(patch, inputs) => {
-      @player.score_filters(patch, builder.wire(output, patch, inputs))
+      let controls = builder.controls(output, inputs)
+      @player.score_filters(patch, builder.wire(output, patch, controls))
     }),
   )
 }
+
+///|
+/// The patch that a player performs when a score writes this sound after a phrase, with
+/// `values` in its brackets. `at` is where its name stands there.
+fn Sound::effect(
+  self : Sound,
+  values : ReadOnlyArray[(Double, Int32)],
+  at : Int32,
+) -> @player.EffectPatch raise Mistake {
+  let builder = Builder::{
+    is_effect: true,
+    parts: [],
+    inputs: [],
+    noises: 0,
+    budget: { steps: 0, },
+  }
+  let inputs : Array[Located] = []
+  let mut given = 0
+  for input in self.inputs {
+    inputs.push(
+      if input.name == SIGNAL {
+        // It is over when the notes are.
+        let phrase = builder.push([], left=Some(0.0), (wires, _) => {
+          wires.patch.input()
+        })
+        { value: phrase, at, }
+      } else if given < values.length() {
+        let (value, at) = values[given]
+        given += 1
+        { value: fixed(value, at~), at, }
+      } else {
+        // The score was refused if a value is missing.
+        builder.expr(input.usual.unwrap(), inputs, 0)
+      },
+    )
+  }
+  let output = builder.body(self.body, inputs, 0)
+  let hums = !(builder.left(output) is Some(0.0))
+  @player.EffectPatch(hums~, patch => builder.wire(output, patch, [])) catch {
+    error => raise Mistake(at, "\{error}")
+  }
+}
+
+///|
+/// What a score has to know of it to write it after a phrase, if it works on what stands
+/// before it.
+fn Sound::as_effect(self : Sound) -> @sound.Effect? {
+  guard self.inputs.any(input => input.name == SIGNAL) else { return None }
+  let inputs = self.inputs.filter(input => {
+    !(input.name is (SIGNAL | "envelope" | "pitch"))
+  })
+  let mut needed = 0
+  for i, input in inputs {
+    if input.usual is None {
+      needed = i + 1
+    }
+  }
+  let refusal = if self.inputs.any(input => input.name == "pitch") {
+    Some("it has a 'pitch', and the notes before it can have several")
+  } else if self.inputs.any(input => input.name == "envelope") {
+    Some(NO_SHAPE)
+  } else {
+    None
+  }
+  Some(
+    @sound.Effect(
+      self.name,
+      inputs=inputs.map(input => input.name),
+      needed~,
+      refusal~,
+    ),
+  )
+}
+
+///|
+const NO_SHAPE : String = "a shape, such as decay(0.2), cannot start with the notes before it yet"
 
 ///|
 fn Builder::note_pitch(self : Builder) -> Value {
@@ -184,7 +274,7 @@ fn Builder::note_pitch(self : Builder) -> Value {
 fn Builder::shape(
   self : Builder,
   shape : ShapeText,
-  locals : Array[Placed],
+  locals : Array[Located],
   depth : Int32,
   from_score~ : Bool,
 ) -> Value raise Mistake {
@@ -236,7 +326,7 @@ fn Builder::shape(
     }
   }
   let left : Float? = if comes_to_0 { Some(0.0) } else { None }
-  self.push([], left~, settings~, (wires, _) => {
+  self.push([], left~, range=(0.0, 1.0), settings~, (wires, _) => {
     let { patch, .. } = wires
     let set = (control : @moondsp.PatchControl, value : Setting) => {
       match value {
@@ -258,13 +348,13 @@ fn Builder::shape(
 }
 
 ///|
-fn Builder::wire(
+/// The controls of the inputs that are heard.
+fn Builder::controls(
   self : Builder,
   output : Value,
-  patch : @moondsp.PatchBuilder[@moondsp.PatchControl],
   controls : @player.InstrumentBuilder,
-) -> Wire raise @sound.ControlSpecError {
-  let (heard, set) = self.heard(output)
+) -> Array[@player.InstrumentControl?] raise @sound.ControlSpecError {
+  let (_, set) = self.heard(output)
   let inputs = []
   for i, input in self.inputs {
     let { name, usual: default, min, max, } = input
@@ -277,6 +367,17 @@ fn Builder::wire(
       },
     )
   }
+  inputs
+}
+
+///|
+fn Builder::wire(
+  self : Builder,
+  output : Value,
+  patch : @moondsp.PatchBuilder[@moondsp.PatchControl],
+  inputs : Array[@player.InstrumentControl?],
+) -> Wire {
+  let (heard, _) = self.heard(output)
   let wires : Array[Wire] = []
   let wire = value => {
     match value {
@@ -285,15 +386,28 @@ fn Builder::wire(
       Input(index) => inputs[index].unwrap().signal()
     }
   }
-  for i, part in self.parts {
-    wires.push(
-      if heard[i] {
-        (part.wire)({ patch, inputs, }, part.inputs.map(wire))
+  /// Up to part `until`, without it.
+  fn add(until : Int32) -> Unit {
+    while wires.length() < until {
+      let i = wires.length()
+      let part = self.parts[i]
+      if !heard[i] {
+        wires.push(patch.constant(0.0))
+      } else if part.closed_by is Some(end) {
+        ignore(
+          patch.feedback(itself => {
+            wires.push(itself)
+            add(end + 1)
+            wires[end]
+          }),
+        )
       } else {
-        patch.constant(0.0)
-      },
-    )
+        wires.push((part.wire)({ patch, inputs, }, part.inputs.map(wire)))
+      }
+    }
   }
+
+  add(self.parts.length())
   wire(output)
 }
 
@@ -324,26 +438,107 @@ fn Builder::heard(self : Builder, output : Value) -> (Array[Bool], Array[Bool]) 
 }
 
 ///|
-/// `locals` has the inputs, and gets the `let`s after them.
+/// `locals` has the inputs, and gets `self` and the `let`s after them.
 fn Builder::body(
   self : Builder,
   body : Body,
-  locals : Array[Placed],
+  locals : Array[Located],
   depth : Int32,
 ) -> Value raise Mistake {
+  let itself = if body.hears_itself {
+    // It comes to an end if the rest does.
+    self.push([], left=Some(0.0), (_, _) => {
+      abort("the way back of a loop is no part")
+    })
+  } else {
+    // Nothing asks for it, but the names after it are counted from here.
+    Fixed(0.0)
+  }
+  locals.push({ value: itself, at: body.output.at, })
   for value in body.lets {
     locals.push(self.expr(value, locals, depth))
   }
-  self.expr(body.output, locals, depth).value
+  let output = self.expr(body.output, locals, depth).value
+  if itself is Moving(itself) && output is Moving(end) {
+    self.parts[itself].closed_by = Some(end)
+    if !(self.parts[end].left is Some(0.0)) {
+      self.parts[end].left = None
+    }
+  }
+  output
+}
+
+///|
+/// The longest time of a note's past where the text does not say how long it is.
+const LONGEST_IN_NOTE : Double = 2.0
+
+///|
+/// `signal` as it was `time` ago.
+fn Builder::ago(
+  self : Builder,
+  signal : Value,
+  time : Located,
+) -> Value raise Mistake {
+  let longest = match time.value {
+    Fixed(seconds) => {
+      guard seconds >= 0.0 else {
+        raise Mistake(
+          time.at,
+          "a time ago is 0 seconds or more, not \{seconds}",
+        )
+      }
+      seconds
+    }
+    Input(_) => {
+      ignore(
+        self.setting(
+          time,
+          "ago",
+          0.0,
+          LONGEST_IN_NOTE,
+          "from 0 to \{LONGEST_IN_NOTE} seconds",
+        ),
+      )
+      LONGEST_IN_NOTE
+    }
+    Moving(_) =>
+      match self.range(time.value) {
+        Some((_, most)) => most
+        None if self.is_effect =>
+          raise Mistake(
+            time.at,
+            "nothing says how long this time can get; keep it between two numbers, as in 0.01 + 0.005 * sine(0.5)",
+          )
+        None => LONGEST_IN_NOTE
+      }
+  }
+  // A line has some length.
+  let longest_s = longest.max(0.001)
+  let range = match self.range(signal) {
+    Some((least, most)) => Some((least.min(0.0), most.max(0.0)))
+    None => None
+  }
+  self.push([signal, time.value], left=self.left(signal), range?, (_, inputs) => {
+    inputs[0].ago(inputs[1], longest_s~)
+  })
+}
+
+///|
+fn Builder::range(self : Builder, value : Value) -> (Double, Double)? {
+  match value {
+    Fixed(number) => Some((number, number))
+    Moving(part) => self.parts[part].range
+    Input(_) => None
+  }
 }
 
 ///|
 fn Builder::expr(
   self : Builder,
   expr : Expr,
-  locals : Array[Placed],
+  locals : Array[Located],
   depth : Int32,
-) -> Placed raise Mistake {
+) -> Located raise Mistake {
   let { kind, at, } = expr
   self.budget.steps += 1
   guard self.budget.steps <= MAX_STEPS else {
@@ -365,7 +560,10 @@ fn Builder::expr(
       let { value, at: chosen, } = locals[index]
       return { value, at: if chosen == FROM_NOTE { at } else { chosen }, }
     }
-    Shape(shape) => self.shape(shape, locals, depth, from_score=false)
+    Shape(shape) => {
+      guard !self.is_effect else { raise Mistake(at, NO_SHAPE) }
+      self.shape(shape, locals, depth, from_score=false)
+    }
     Call({ inputs, body, .. }, args) =>
       self.body(body, self.given(inputs, args, locals, depth, at~), depth)
     Ready({ inputs, part, }, args) =>
@@ -389,10 +587,10 @@ fn Builder::given(
   self : Builder,
   inputs : Array[Input],
   args : Array[Expr?],
-  locals : Array[Placed],
+  locals : Array[Located],
   depth : Int32,
   at~ : Int32,
-) -> Array[Placed] raise Mistake {
+) -> Array[Located] raise Mistake {
   let values = []
   for i, arg in args {
     let value = match arg {
@@ -418,7 +616,7 @@ fn Builder::apply(
   self : Builder,
   op : Op,
   a : Value,
-  right : Placed,
+  right : Located,
 ) -> Value raise Mistake {
   let { value: b, at, } = right
   match (op, a, b) {
@@ -428,7 +626,11 @@ fn Builder::apply(
         (Some(x), Some(y)) => Some(x + y)
         _ => None
       }
-      self.push([a, b], left~, (_, inputs) => inputs[0] + inputs[1])
+      let range = match (self.range(a), self.range(b)) {
+        (Some((a, b)), Some((c, d))) => Some((a + c, b + d))
+        _ => None
+      }
+      self.push([a, b], left~, range?, (_, inputs) => inputs[0] + inputs[1])
     }
     (Subtract, _, _) =>
       self.apply(Add, a, {
@@ -442,10 +644,25 @@ fn Builder::apply(
         (Some(x), Some(y)) => Some(x * y)
         _ => None
       }
+      let range = match (self.range(a), self.range(b)) {
+        (Some((a, b)), Some((c, d))) => {
+          let ends = [a * c, a * d, b * c, b * d]
+          Some(
+            (
+              ends.fold(init=ends[0], (x, y) => x.min(y)),
+              ends.fold(init=ends[0], (x, y) => x.max(y)),
+            ),
+          )
+        }
+        _ => None
+      }
       match (a, b) {
         (signal, Fixed(level)) | (Fixed(level), signal) =>
-          self.push([signal], left~, (_, inputs) => inputs[0].gain(level))
-        _ => self.push([a, b], left~, (_, inputs) => inputs[0] * inputs[1])
+          self.push([signal], left~, range?, (_, inputs) => {
+            inputs[0].gain(level)
+          })
+        _ =>
+          self.push([a, b], left~, range?, (_, inputs) => inputs[0] * inputs[1])
       }
     }
     (Divide, _, Fixed(0.0)) => raise Mistake(at, "nothing can be divided by 0")
@@ -462,7 +679,7 @@ fn Builder::apply(
 /// keeps. An input is limited to what every setting takes that it is.
 fn Builder::setting(
   self : Builder,
-  value : Placed,
+  value : Located,
   name : String,
   least : Double,
   most : Double,

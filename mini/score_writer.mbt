@@ -34,6 +34,21 @@ priv struct WrittenNode {
   buses : BusPlan
   heard : Heard
   has_ramp : Bool
+  /// Whether an effect stands in it.
+  has_place : Bool
+}
+
+///|
+/// This with an effect after it. The notes stay the same.
+fn WrittenNode::followed_by(
+  self : WrittenNode,
+  site : ExprId,
+  call : PlaceCall,
+) -> WrittenNode {
+  if self.summary.shape is Empty {
+    return self
+  }
+  { ..self, buses: Placed(site, call, self), has_place: true, }
 }
 
 ///|
@@ -82,8 +97,8 @@ priv enum Instruction {
   Signal(String, MiniSignal, @identity.SourceAtomId?)
   Frame(WrittenNode, @identity.SourceFrameId)
   Reference(WrittenNode, ReferenceOrigin, String)
-  /// With the expression it is written as, if that is a stack of patterns.
-  Stack(Array[WrittenNode], ExprId?)
+  /// With how it is written, if that is a stack of patterns.
+  Stack(Array[WrittenNode], WrittenStack?)
   Sequence(Array[WrittenNode])
   Weighted(@pattern.WeightedSlots[WrittenNode])
   Fast(WrittenNode, @pattern.TimeScale)
@@ -430,7 +445,18 @@ fn ScoreWriter::emit(
     Weighted(slots) => slots.members().iter().any(c => c.has_ramp)
     _ => false
   }
-  { offset, content, address, op, summary, buses, heard: op.heard(), has_ramp, }
+  let has_place = buses.has_place()
+  {
+    offset,
+    content,
+    address,
+    op,
+    summary,
+    buses,
+    heard: op.heard(),
+    has_ramp,
+    has_place,
+  }
 }
 
 ///|

@@ -35,6 +35,7 @@ fn[K] CompiledInstance::compile(
   let raw = @runtime.CompiledGraph::compile(
     template.graph.raw(),
     context,
+    is_set=template.bindings.settable(),
     channels?,
   )
   { raw, bindings: template.bindings, slots: template.bindings.slots, }
@@ -321,6 +322,23 @@ pub fn[K] PatchRuntime::has_finished(self : PatchRuntime[K]) -> Bool {
       } else {
         pending.raw.is_voice_finished()
       }
+  }
+}
+
+///|
+/// Say whether what plays into it is over, for a patch that no gate tells. Loops of
+/// `Signal::ago` then fade out, unless they do so fast enough by themselves. Allocates
+/// nothing.
+#internal(places)
+pub fn[K] PatchRuntime::release_loops(
+  self : PatchRuntime[K],
+  is_released : Bool,
+) -> Unit {
+  self.active.raw.release_loops(is_released)
+  match self.swap_state {
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) =>
+      pending.raw.release_loops(is_released)
+    None => ()
   }
 }
 

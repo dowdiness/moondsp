@@ -224,6 +224,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `@instrument.read_instruments(text)` for instruments without a score.
 - A browser player can have more than 128 voices.
 
+### A sound that hears its past
+
+- In a sound, `x.ago(0.3)` is `x` as it was 0.3 seconds ago, and `self.ago(0.3)` is
+  the sound itself ([guide](docs/sound-notation.md#the-past)). So echoes, flangers and
+  strings can be written:
+
+  ```text
+  sound drop(pitch) {
+    output 0.5 * sine(pitch) * decay(0.15) + 0.6 * self.ago(0.3).lpf(1500);
+  }
+  ```
+
+- A sound with an input `signal` can stand after a phrase
+  ([guide](docs/sound-notation.md#after-a-phrase)). All notes of the phrase go through it
+  together, and an echo rings on after the notes, the section and the score:
+
+  ```text
+  sound echo(signal, time, level = 0.6) {
+    output signal + level * self.ago(time).lpf(1500);
+  }
+  note("e4 ~ b4 g4 ~ ~ ~ ~").s("marimba").echo(0.3)
+  ```
+
+- **Breaking:** in the score, the name of a sound with a `signal` now means that sound and
+  not the method of Mini with that name. With a `sound gain(signal, amount)` above it,
+  `.gain(0.5)` after a phrase is an effect. A name such as `late` or `every`, which moves or
+  changes a whole line, cannot be used in the score then.
+- **Breaking:** `self` and `ago` are words of the notation. No sound, input or `let`
+  can have these names.
+- Added `@dsp.Ago` with `@dsp.AgoLoop`, and `Signal::ago` for patches. A `PatchBuilder::feedback` that is closed by it
+  is exact to the sample, and runs in pieces, not sample by sample.
+- **Breaking:** `NodeKind` has the case `Ago`.
+- Added `@sound.Effect`, with `Catalog::effect` and `Catalog::effects`, for the sounds that can
+  stand after a phrase. `VoicePool::process` takes the inputs of effects as `places`.
+- **Breaking:** `FreqInput` is `SignalInput`, as it takes the time of an `ago` as well as a
+  frequency.
+- **Breaking:** `ReplaceError` has the case `HasEffects`. A score with sounds after its
+  phrases can be started, but cannot replace one that plays yet.
+
 ### Write sounds above a score
 
 - A score can define its own sounds ([guide](docs/sound-notation.md),

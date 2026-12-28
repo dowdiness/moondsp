@@ -145,6 +145,7 @@ the other methods for samples do nothing.
 | `noise()` | noise from -1 to 1. Every note has the same, and two in one sound differ |
 | `.lpf(cutoff, q = 0.707)`, also `.hpf` and `.bpf` | what stands before the dot, through a filter |
 | `.gain(amount)` | what stands before the dot, times `amount` |
+| `.ago(time)` | what stands before the dot, as it was `time` seconds ago |
 
 `sawtooth` and `triangle` are other names of `saw` and `tri`.
 
@@ -157,6 +158,81 @@ voice stays in use until it is quiet.
 Each time a part is written it is a separate one. Use `let` to use one twice.
 
 Numbers are written as in Mini, also `.5`. `+ - * /` and brackets calculate. Nothing can be divided by a value that moves.
+
+## The past
+
+`x.ago(0.3)` is `x` as it was 0.3 seconds ago. `self` is all that the sound gives in
+which it is written, so `self.ago(0.3)` hears itself, again and again. This is an echo:
+
+```text
+sound drop(pitch) {
+  output 0.5 * sine(pitch) * decay(0.15) + 0.6 * self.ago(0.3).lpf(1500);
+}
+```
+
+- The times are exact to the sample, and one that falls between two is read between them.
+- A time can move, which bends the pitch: `saw(pitch).ago(0.01 + 0.004 * sine(0.5))`. One
+  that jumps fades to its new place in 10 ms.
+- `self` always needs a time, since a sound cannot be made of what it is just now.
+  The shortest is one sample.
+- A loop that can get louder and louder, as with `1.2 * self.ago(0.3)`, is turned down
+  to stay at one level, and fades out after the note, by 10 dB a second. One that surely gets
+  weaker at each turn is never turned down. Its end takes at most 100 seconds. Nobody can
+  be sure of a loop whose level a score sets, or of one with a filter in which a cutoff, a
+  `q` or a time moves or is set by a score.
+- The note rings until its past is silent. If its own sound does not end by itself, as
+  `sine(pitch)` without a shape, it stops with the note, and its echoes with it.
+
+Each note has its own past. For one echo that all notes of a phrase share, write it
+after the phrase.
+
+## After a phrase
+
+A sound with an input `signal` can stand after a phrase, as a method. All notes of
+the phrase, chords too, go through it together:
+
+```text
+sound echo(signal, time, level = 0.6) {
+  output signal + level * self.ago(time).lpf(1500);
+}
+
+sound crunch(signal, amount = 0.8) {
+  output signal - amount * signal * signal * signal;
+}
+
+note("e4 ~ b4 g4 ~ ~ ~ ~").s("marimba").crunch().echo(0.3)
+```
+
+[`echoes.mini`](../examples/instruments/echoes.mini) has more of them. The values in the
+brackets are in the order of the inputs, without `signal`. Those
+that have a value of their own can be left out from the end.
+
+- **Each time it is written it is one effect**, with a past of its own.
+  `stack(a, b).echo(0.3)` is one echo, and `stack(a.echo(0.3), b.echo(0.3))` are two.
+- **Effects are heard in the order in which they are written.** `.crunch().echo(0.3)`
+  echoes what is bent, and `.echo(0.3).crunch()` bends the echo.
+- **A method about notes reaches the notes, wherever it stands.** These are `.s`,
+  `.transpose`, the parts of the envelope, `.gate`, the methods for samples and the inputs of
+  the sound that plays. `x.echo(0.3).transpose(3)` is `x.transpose(3).echo(0.3)`.
+- **A method about time moves the notes and not the seconds.** `x.echo(0.3).fast(2)`
+  plays twice as many notes, and the echo stays at 0.3 seconds.
+- **In `.every`, an echo rings on.** `x.every(2, echo(0.3))` gives it the notes of every
+  other cycle, and the others hear its end.
+- **An echo rings on after its section and after the score**, as after a note. A sound that never ends
+  by itself, as one with `noise()`, stops with its section.
+
+A sound with the name of a method, such as `gain`, comes before the method. Only the
+methods about time, `.every`, `.jux`, `.off`, `.superimpose`, `.s` and `.param` keep their names: a
+score that uses one of them cannot have a sound with a `signal` that is called so.
+
+What is not possible yet is refused, with the reason:
+
+- `.gain`, `.pan`, `.lpf`, `.hpf`, `.room`, `.delay`, `.duck`, `.fadeIn`, `.fadeOut` and
+  `.jux` after such a sound. They would be about the whole, tail included. Before it they are about each
+  note, as always: `.gain("1 0.2").echo(0.3)`.
+- `.room` and `.delay` before it.
+- A pattern or a signal in the brackets. Each value is one number.
+- A shape or an input `pitch` in a sound that stands after a phrase.
 
 ## Parts of your own
 
@@ -178,8 +254,8 @@ sound reed(pitch, envelope = attack(0.04).release(0.25)) {
 ```
 
 The values in the brackets are in the order of the inputs. A sound may take the
-name of a ready part and replaces it below that line. A score cannot put a sound
-after another one yet: `soften` works in sounds only.
+name of a ready part and replaces it below that line. `soften` can also stand
+[after a phrase](#after-a-phrase).
 
 ## Limits
 
@@ -190,6 +266,12 @@ after another one yet: `soften` works in sounds only.
 - The sounds of a text take at most 4096 steps to write out. Each number, name,
   call and calculation is one, again each time its sound is used. A few lines that
   use each other in doubles would otherwise take for ever to read.
+- A time ago that a score can set is at most 2 seconds, and one that is calculated
+  from such an input stays at 2. There is no such limit after a phrase.
+- All times ago of a text add up to at most 348 seconds, which take 64 MB. One in a sound
+  that notes play counts 12 times, as each of 12 notes keeps its own past. One after a phrase
+  counts twice, for two ears.
+- At most 64 sounds stand after phrases, counted after the names of the score are written out.
 - Values are nested less than 128 deep, counted in the same way.
 
 ## From MoonBit

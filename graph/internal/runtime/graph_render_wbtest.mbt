@@ -382,6 +382,7 @@ fn render_orders_agree(seed : Int32) -> Bool raise {
   let program = build_graph_program(
     nodes,
     context,
+    is_set=_ => false,
     channels=if out_stereo { Stereo } else { Mono },
   )
   let by_node = program.instantiate()
@@ -523,7 +524,12 @@ fn optimized_renders_like_unoptimized(seed : Int32) -> Bool raise {
     samples=render_store(gen),
   )
   let channels : Channels = if out_stereo { Stereo } else { Mono }
-  let unoptimized = build_graph_program(nodes, context, channels~).instantiate()
+  let unoptimized = build_graph_program(
+    nodes,
+    context,
+    is_set=_ => false,
+    channels~,
+  ).instantiate()
   let (analyzed, _) = AnalyzedGraph::analyze(nodes)
   guard analyzed
     .optimized_nodes()
@@ -531,7 +537,9 @@ fn optimized_renders_like_unoptimized(seed : Int32) -> Bool raise {
     .all(node => @model.invalid_param(node) is None) else {
     return false
   }
-  let optimized = build_template_program(analyzed, context, channels~).instantiate()
+  let optimized = build_template_program(analyzed, context, channels~, is_set=_ => {
+    false
+  }).instantiate()
   for _ in 0..<3 {
     unoptimized.process()
     optimized.process()
@@ -584,6 +592,7 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
       DspNode::output(1),
     ],
     context,
+    is_set=_ => false,
   ).instantiate()
   let target : @model.ParamTarget = {
     live: 0,
@@ -662,7 +671,7 @@ fn params_agree_with_compile(seed : Int32) -> Bool raise {
   )
   let channels : Channels = if out_stereo { Stereo } else { Mono }
   let compile = (nodes : Array[DspNode[Int32]]) => {
-    build_graph_program(nodes, context, channels~).instantiate()
+    build_graph_program(nodes, context, is_set=_ => false, channels~).instantiate()
   }
   let position = gen.next(nodes.length())
   let node = nodes[position]

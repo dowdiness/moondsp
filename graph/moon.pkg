@@ -7,6 +7,7 @@ import {
   "dowdiness/moondsp/graph/internal/staging",
   "moonbitlang/core/bench",
   "moonbitlang/core/debug",
+  "moonbitlang/core/set",
 }
 
 import {

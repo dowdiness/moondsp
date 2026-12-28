@@ -30,7 +30,7 @@ pub fn next_grant(@core.Arena) -> Int32
 
 pub fn[T] owner(@model.BoundScore[T]) -> T
 
-pub fn pool_profile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32) -> @model.PoolProfile
+pub fn pool_profile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32, has_body~ : Bool) -> @model.PoolProfile
 
 pub fn[T] program(@model.BoundScore[T]) -> @core.Program
 
