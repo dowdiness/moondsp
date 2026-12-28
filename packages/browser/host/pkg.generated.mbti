@@ -11,9 +11,7 @@ pub enum EngineExit {
   Failed(RuntimeFailure)
 }
 
-pub struct EngineLifetime {
-  // private fields
-}
+type EngineLifetime
 pub fn EngineLifetime::EngineLifetime(NativeEngine) -> Self
 pub async fn EngineLifetime::close(Self) -> Result[Unit, RuntimeFailure] nocancel
 pub async fn EngineLifetime::wait(Self) -> EngineExit
@@ -24,9 +22,7 @@ pub type NativeEngine
 #external
 pub type NativeError
 
-pub struct RuntimeFailure {
-  // private fields
-}
+type RuntimeFailure
 pub fn RuntimeFailure::cause(Self) -> NativeError?
 pub fn RuntimeFailure::code(Self) -> String
 pub fn RuntimeFailure::message(Self) -> String

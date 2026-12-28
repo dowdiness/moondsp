@@ -1,7 +1,7 @@
 ///|
-pub struct Hit {
-  priv step : @dsp.PhaseStep
-  priv decay : @dsp.StageTime
+struct Hit {
+  step : @dsp.PhaseStep
+  decay : @dsp.StageTime
 }
 
 ///|

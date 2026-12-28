@@ -12,8 +12,8 @@ pub(all) enum FilterMode {
 /// A filter cutoff frequency at a sample rate, held as cycles per sample, at
 /// most `MAX_CUTOFF_TURNS`.
 #valtype
-pub struct CutoffFrequency {
-  priv turns : Float
+struct CutoffFrequency {
+  turns : Float
 }
 
 ///|
@@ -65,8 +65,8 @@ const MAX_Q : Double = 1000.0
 /// A filter resonance, from 0.0001 to 1000. It is held as its
 /// reciprocal, the damping.
 #valtype
-pub struct QFactor {
-  priv damping : Float
+struct QFactor {
+  damping : Float
 }
 
 ///|

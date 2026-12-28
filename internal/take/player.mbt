@@ -21,11 +21,11 @@ pub(all) suberror TakeError {
 }
 
 ///|
-pub struct Take {
-  priv player : @player.Player
-  priv recording : Recording
-  priv recorder : Recorder
-  priv initial_rejections : Int32
+struct Take {
+  player : @player.Player
+  recording : Recording
+  recorder : Recorder
+  initial_rejections : Int32
 }
 
 ///|

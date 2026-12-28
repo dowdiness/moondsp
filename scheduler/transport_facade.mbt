@@ -167,9 +167,9 @@ pub struct ExecutableScore {
 }
 
 ///|
-pub struct EndPosition {
-  priv mut sample : Int64
-  priv mut cycle : Double
+struct EndPosition {
+  mut sample : Int64
+  mut cycle : Double
 }
 
 ///|
@@ -291,9 +291,9 @@ pub fn start(score : ExecutableScore) -> Unit {
 
 ///|
 /// An admitted change, bound to both the playing score and its successor.
-pub struct Replacement {
-  priv score : ExecutableScore
-  priv change : @port.Comparison
+struct Replacement {
+  score : ExecutableScore
+  change : @port.Comparison
 }
 
 ///|

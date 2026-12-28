@@ -44,9 +44,7 @@ pub(all) suberror VmQueryError {
 pub impl Show for VmQueryError
 
 // Types and methods
-pub struct BufferedEvent {
-  // private fields
-}
+type BufferedEvent
 pub fn BufferedEvent::atom(Self, ScoreProgram) -> @identity.SourceAtomId?
 pub fn BufferedEvent::control_count(Self) -> Int32
 pub fn BufferedEvent::control_key(Self, ScoreProgram, Int32) -> @control.Control
@@ -106,9 +104,7 @@ pub struct EvaluatedEvent {
   references : Array[ReferenceAnchor]
 }
 
-pub struct EventBuffer {
-  // private fields
-}
+type EventBuffer
 pub fn EventBuffer::EventBuffer(capacity? : Int32) -> Self
 #alias("_[_]")
 pub fn EventBuffer::at(Self, Int32) -> BufferedEvent
@@ -225,9 +221,7 @@ pub struct ReferenceAnchor {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct ReferenceBinding {
-  // private fields
-}
+type ReferenceBinding
 pub fn ReferenceBinding::ReferenceBinding(definition_id~ : @identity.DefinitionId, reference~ : @identity.ReferenceId, binding~ : @identity.ReferenceBindingId) -> Self raise @identity.StableIdError
 pub fn ReferenceBinding::binding(Self) -> @identity.ReferenceBindingId
 pub fn ReferenceBinding::definition(Self) -> @identity.DefinitionId
@@ -257,9 +251,7 @@ pub fn ScoreProgram::compile(Pattern) -> Self raise VmCompileError
 pub fn ScoreProgram::compile_expr(PatternExpr, anchors? : SourceAnchors) -> Self raise VmCompileError
 pub fn ScoreProgram::compile_song(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self raise VmCompileError
 
-pub struct ScoreVM {
-  // private fields
-}
+type ScoreVM
 pub fn ScoreVM::ScoreVM() -> Self
 pub fn ScoreVM::events(Self, ScoreProgram, during? : @time.Span) -> Array[EvaluatedEvent] raise VmQueryError
 pub fn ScoreVM::query(Self, ScoreProgram, during~ : @time.Span, into~ : EventBuffer) -> Unit raise VmQueryError
@@ -295,9 +287,7 @@ pub struct SongSection {
 pub fn SongSection::SongSection(start~ : @time.Rational, end~ : @time.Rational, rate? : @pattern.TimeScale, pattern~ : Pattern) -> Self
 pub fn SongSection::from_expr(start~ : @time.Rational, end~ : @time.Rational, rate? : @pattern.TimeScale, root~ : PatternExpr) -> Self
 
-pub struct SourceAnchors {
-  // private fields
-}
+type SourceAnchors
 pub fn SourceAnchors::SourceAnchors() -> Self
 pub fn SourceAnchors::atom_for(Self, PatternExpr) -> @identity.SourceAtomId?
 pub fn SourceAnchors::attach_atom(Self, PatternExpr, @identity.SourceAtomId) -> Unit

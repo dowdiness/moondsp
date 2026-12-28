@@ -13,9 +13,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct CompiledGraph {
-  // private fields
-}
+type CompiledGraph
 pub fn CompiledGraph::assign(Self, @model.ParamTarget, Double) -> Unit
 pub fn CompiledGraph::channels(Self) -> @vocab.Channels
 pub fn CompiledGraph::compile(@template.AnalyzedGraph, @dsp.DspContext, channels? : @vocab.Channels) -> Self raise @vocab.PatchCompileError

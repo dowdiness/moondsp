@@ -24,13 +24,13 @@ let max_follow_slots : Int32 = FOLLOWER_MASK_BITS - score_controls.length()
 /// Lookup is O(1) for built-ins and dense local slots `< DIRECT_PARAM_SLOT_CAP`,
 /// and O(log S) binary search on parallel primitive arrays for sparse IDs up to
 /// `MAX_PARAM_INDICES - 1` (zero allocation, zero tuple boxing).
-pub struct ParamSchema {
-  priv instrument : Int32
-  priv follow_count : Int32
-  priv slot_count : Int32
-  priv direct : FixedArray[Int32]
-  priv sparse_local_slots : FixedArray[Int32]
-  priv sparse_slots : FixedArray[Int32]
+struct ParamSchema {
+  instrument : Int32
+  follow_count : Int32
+  slot_count : Int32
+  direct : FixedArray[Int32]
+  sparse_local_slots : FixedArray[Int32]
+  sparse_slots : FixedArray[Int32]
 }
 
 ///|

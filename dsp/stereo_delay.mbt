@@ -25,8 +25,8 @@ const STEREO_DELAY_MAX_SAMPLES : Int64 = 1048576L
 /// A finite, positive tempo in beats per minute.
 #valtype
 #derive(Eq, Debug)
-pub struct Bpm {
-  priv bpm : Double
+struct Bpm {
+  bpm : Double
 }
 
 ///|
@@ -157,19 +157,19 @@ fn compute_delay_tap_samples(
 /// Left taps at `left_beats` (default `0.75`, dotted eighth) and right taps at
 /// `right_beats` (default `1.0`, quarter note), with damped cross-feedback so
 /// both centered and panned inputs produce wide tempo-locked stereo echoes.
-pub struct StereoDelay {
-  priv sample_rate : Double
-  priv left_line : FractionalDelayLine
-  priv right_line : FractionalDelayLine
-  priv mut left_beats : Double
-  priv mut right_beats : Double
-  priv mut feedback : Double
-  priv mut damping : Double
-  priv mut bpm : Bpm
-  priv mut left_delay_samples : Double
-  priv mut right_delay_samples : Double
-  priv mut left_filter_state : Double
-  priv mut right_filter_state : Double
+struct StereoDelay {
+  sample_rate : Double
+  left_line : FractionalDelayLine
+  right_line : FractionalDelayLine
+  mut left_beats : Double
+  mut right_beats : Double
+  mut feedback : Double
+  mut damping : Double
+  mut bpm : Bpm
+  mut left_delay_samples : Double
+  mut right_delay_samples : Double
+  mut left_filter_state : Double
+  mut right_filter_state : Double
 }
 
 ///|

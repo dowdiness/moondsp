@@ -2,8 +2,8 @@
 /// A signed chromatic pitch interval measured in semitones.
 #valtype
 #derive(Eq, Compare, Hash, Debug)
-pub struct Interval {
-  priv semitones : Int32
+struct Interval {
+  semitones : Int32
 }
 
 ///|

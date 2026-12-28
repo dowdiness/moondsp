@@ -11,13 +11,13 @@ pub(all) enum LoopLengthChange {
 /// An editable loop. Each track takes its own snapshot at the block boundary.
 /// Keep payloads immutable. Replacing a slot is an edit, mutating an object
 /// stored in the slot is visible to everyone holding that object.
-pub struct Steps[T] {
-  priv authored : FixedArray[T?]
-  priv mut loop_length : Int32
-  priv mut step_rate : StepRate
-  priv edits : FixedArray[Int32]
-  priv mut next_edit : Int32
-  priv mut revision : UInt64
+struct Steps[T] {
+  authored : FixedArray[T?]
+  mut loop_length : Int32
+  mut step_rate : StepRate
+  edits : FixedArray[Int32]
+  mut next_edit : Int32
+  mut revision : UInt64
 }
 
 ///|

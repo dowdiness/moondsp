@@ -89,13 +89,13 @@ fn quantize_mid_tread(
 /// Mid-tread quantization preserves exact `0.0` with `2^(bits - 1)` steps per
 /// side (`2 * 2^(bits - 1) + 1` distinct output values; e.g. `bit_depth = 1`
 /// outputs `{-1.0, 0.0, +1.0}`).
-pub struct Decimator {
-  priv mut phase_step : UInt32
-  priv mut phase : UInt32
-  priv mut quant_levels : Float
-  priv mut inv_quant_levels : Float
-  priv mut held : Float
-  priv mut armed : Bool
+struct Decimator {
+  mut phase_step : UInt32
+  mut phase : UInt32
+  mut quant_levels : Float
+  mut inv_quant_levels : Float
+  mut held : Float
+  mut armed : Bool
 }
 
 ///|

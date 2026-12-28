@@ -35,11 +35,11 @@ pub suberror WavError {
 ///|
 /// Decoded WAV content: interleaved finite samples, in [-1, 1) when the source is PCM.
 #derive(Debug)
-pub struct WaveFile {
-  priv sample_rate : Int32
-  priv channels : Int32
-  priv samples : ReadOnlyArray[Double]
-  priv source_format : WavSampleFormat
+struct WaveFile {
+  sample_rate : Int32
+  channels : Int32
+  samples : ReadOnlyArray[Double]
+  source_format : WavSampleFormat
 }
 
 ///|

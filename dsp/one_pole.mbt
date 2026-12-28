@@ -35,9 +35,9 @@ pub impl OnePoleRate for CutoffFrequency with fn one_pole_share(self) {
 
 ///|
 /// Lightweight allocation-free `Float` 1-pole low-pass filter.
-pub struct OnePoleLowPass {
-  priv mut share : Float
-  priv mut smoothed : Float
+struct OnePoleLowPass {
+  mut share : Float
+  mut smoothed : Float
 }
 
 ///|
@@ -103,9 +103,9 @@ pub fn OnePoleLowPass::process_in_place(
 
 ///|
 /// Lightweight allocation-free `Float` 1-pole high-pass filter.
-pub struct OnePoleHighPass {
-  priv mut share : Float
-  priv mut smoothed : Float
+struct OnePoleHighPass {
+  mut share : Float
+  mut smoothed : Float
 }
 
 ///|

@@ -4,8 +4,8 @@
 /// `1 − exp(−1 / (seconds · sample_rate))`, from 2⁻²⁴ to 1 (ADR-0044
 /// decision 5). 0 seconds moves in one sample.
 #valtype
-pub struct SmoothingTime {
-  priv share : Float
+struct SmoothingTime {
+  share : Float
 }
 
 ///|
@@ -70,11 +70,11 @@ fn smoothing_time(seconds : Double, sample_rate : SampleRate) -> SmoothingTime? 
 /// binary32 distance takes the target, which also covers a distance that
 /// rounds short: every step lies between the start and the target, the
 /// glide is monotone, and it ends on the target.
-pub struct StepSmoother {
-  priv mut current : Int32
-  priv mut target : Int32
-  priv mut carry : Float
-  priv share : Float
+struct StepSmoother {
+  mut current : Int32
+  mut target : Int32
+  mut carry : Float
+  share : Float
 }
 
 ///|

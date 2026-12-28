@@ -1,7 +1,7 @@
 ///|
 /// Sapling's sample rate; its constructor raises, this one does not.
-pub struct SampleRate {
-  priv hz : Double
+struct SampleRate {
+  hz : Double
 }
 
 ///|

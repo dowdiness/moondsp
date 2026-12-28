@@ -2,8 +2,8 @@
 /// A sample number of a `SampleStore`: a whole number from 0 to
 /// 2,147,483,647. A store with fewer entries has no waveform for it.
 #valtype
-pub struct SampleNumber {
-  priv entry : Int32
+struct SampleNumber {
+  entry : Int32
 }
 
 ///|
@@ -34,8 +34,8 @@ pub fn SampleNumber::is_valid(number : Double) -> Bool {
 /// Where a slice of a waveform starts or ends, as a fraction of it: from 0
 /// to 1.
 #valtype
-pub struct SliceFraction {
-  priv fraction : Double
+struct SliceFraction {
+  fraction : Double
 }
 
 ///|
@@ -91,22 +91,22 @@ priv enum PlaybackPhase {
 /// of its waveform and stays silent until it takes one again. Until then,
 /// `mark_samples` marks its waveform in a store scan, so the store keeps a
 /// replaced waveform's memory while the player reads it.
-pub struct SamplePlayer {
-  priv store : SampleStore
-  priv mut phase : PlaybackPhase
-  priv mut block_id : BlockId
-  priv mut block_generation : Int32
-  priv mut layout : PcmLayout
-  priv mut number : Int32
+struct SamplePlayer {
+  store : SampleStore
+  mut phase : PlaybackPhase
+  mut block_id : BlockId
+  mut block_generation : Int32
+  mut layout : PcmLayout
+  mut number : Int32
   /// The `begin` and `end` fractions the slice was computed from.
-  priv mut begin : Double
-  priv mut end : Double
+  mut begin : Double
+  mut end : Double
   /// The slice that plays: waveform samples `first` to `last`, inclusive.
   /// Empty when `last < first`.
-  priv mut first : Int32
-  priv mut last : Int32
-  priv mut position : Double
-  priv cache : PlaybackRate
+  mut first : Int32
+  mut last : Int32
+  mut position : Double
+  cache : PlaybackRate
 }
 
 ///|

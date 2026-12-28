@@ -83,20 +83,20 @@ pub extend ClapSynthError with Show::{to_string, output}
 /// The CLAP C shim should allocate one instance during plugin activation,
 /// call note/parameter methods from CLAP events, call `process` for each audio
 /// block, then copy `left_sample`/`right_sample` into the host's output ports.
-pub struct ClapSynth {
-  priv max_block_size : Int32
-  priv pool : @moondsp.VoicePool[ClapControl]
-  priv output : @moondsp.StereoBuffer
-  priv active_notes : ActiveNoteTable
-  priv mut last_frame_count : Int32
+struct ClapSynth {
+  max_block_size : Int32
+  pool : @moondsp.VoicePool[ClapControl]
+  output : @moondsp.StereoBuffer
+  active_notes : ActiveNoteTable
+  mut last_frame_count : Int32
   /// Each host parameter's value, indexed by parameter id. The voice
   /// parameters are buses: every sounding voice follows them, including its
   /// release tail (ADR-0019 Decision 1). Master gain scales the output.
-  priv params : FixedArray[Double]
+  params : FixedArray[Double]
   /// The controls of the next note, over `params`.
-  priv note : ClapNote
+  note : ClapNote
   /// Frames rendered since activation: the time voices read their buses at.
-  priv mut rendered_frames : Int64
+  mut rendered_frames : Int64
 }
 
 ///|

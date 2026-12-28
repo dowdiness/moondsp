@@ -47,14 +47,14 @@
 /// - **Precision**: Signals and history are binary32. Delay positions,
 ///   interpolation and feedback sums use `Double`; the returned tap and the
 ///   history write round independently.
-pub struct FractionalDelayLine {
-  priv buffer : FixedArray[Float]
-  priv mut write_pos : Int32
+struct FractionalDelayLine {
+  buffer : FixedArray[Float]
+  mut write_pos : Int32
   // Before the first wrap after construction/reset, only indices below
   // write_pos are valid. Once has_wrapped is true, the whole buffer is valid.
-  priv mut has_wrapped : Bool
-  priv mut delay_samples : Double
-  priv mut feedback : Double
+  mut has_wrapped : Bool
+  mut delay_samples : Double
+  mut feedback : Double
 }
 
 ///|

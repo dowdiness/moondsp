@@ -21,9 +21,7 @@ pub suberror FlacError {
 
 // Types and methods
 #derive(@debug.Debug)
-pub struct FlacFile {
-  // private fields
-}
+type FlacFile
 pub fn FlacFile::bits_per_sample(Self) -> Int32
 pub fn FlacFile::channels(Self) -> Int32
 pub fn FlacFile::frame_count(Self) -> Int32

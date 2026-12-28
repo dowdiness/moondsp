@@ -41,9 +41,7 @@ pub(all) suberror TimingError {
 }
 
 // Types and methods
-pub struct BlockFrames {
-  // private fields
-}
+type BlockFrames
 pub fn BlockFrames::BlockFrames(Int32) -> Self raise InvalidBlockSize
 
 #derive(Eq, @debug.Debug)
@@ -54,9 +52,7 @@ pub(all) enum BlockStatus {
 }
 pub fn BlockStatus::is_ready(Self) -> Bool
 
-pub struct Clock {
-  // private fields
-}
+type Clock
 pub fn Clock::advance(Self, UInt32) -> ClockStatus
 pub fn Clock::at_start(Tempo, SampleRate) -> Self
 pub fn Clock::begin_block(Self, BlockFrames) -> ClockStatus
@@ -87,9 +83,7 @@ pub(all) enum ClockStatus {
 }
 pub fn ClockStatus::is_completed(Self) -> Bool
 
-pub struct Cue[T] {
-  // private fields
-}
+type Cue[T]
 pub fn[T] Cue::play(Self[T]) -> Unit
 
 #derive(Eq, @debug.Debug)
@@ -109,9 +103,7 @@ pub enum NextStep[T] {
   End
 }
 
-pub struct Playhead[T] {
-  // private fields
-}
+type Playhead[T]
 pub fn[T] Playhead::index(Self[T]) -> Int32
 pub fn[T] Playhead::length(Self[T]) -> Int32
 pub fn[T] Playhead::payload(Self[T]) -> T?
@@ -120,9 +112,7 @@ pub fn[T] Playhead::step_rate(Self[T]) -> StepRate
 
 pub struct Reachable(@time.Rational)
 
-pub struct SampleRate {
-  // private fields
-}
+type SampleRate
 pub fn SampleRate::SampleRate(Double) -> Self raise InvalidSampleRate
 pub fn SampleRate::hz(Self) -> Double
 
@@ -157,9 +147,7 @@ pub struct StepView[T] {
   mut payload : T?
 }
 
-pub struct Steps[T] {
-  // private fields
-}
+type Steps[T]
 pub fn[T] Steps::Steps(ArrayView[T?], StepRate, max_steps? : Int32) -> Self[T] raise StepLayoutError
 #alias("_[_]")
 pub fn[T] Steps::at(Self[T], Int32) -> T?
@@ -185,15 +173,11 @@ pub fn Tempo::milli_bpm(Self) -> Int32
 
 pub struct Tick(Reachable)
 
-pub struct TickGrid {
-  // private fields
-}
+type TickGrid
 pub fn TickGrid::at_or_after(Self, @time.Rational) -> Tick?
 
 #derive(Eq, Hash, @debug.Debug)
-pub struct Timing {
-  // private fields
-}
+type Timing
 pub fn Timing::Timing(swing? : Double, delay? : Double) -> Self raise TimingError
 pub fn Timing::delay(Self) -> Double
 pub fn Timing::is_straight(Self) -> Bool

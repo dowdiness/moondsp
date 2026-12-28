@@ -19,9 +19,7 @@ pub(all) suberror RhythmError {
 
 // Types and methods
 #derive(Eq, Hash, @debug.Debug)
-pub struct Rhythm {
-  // private fields
-}
+type Rhythm
 #alias("_[_]")
 pub fn Rhythm::at(Self, Int32) -> Bool
 pub fn Rhythm::euclid(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self raise RhythmError

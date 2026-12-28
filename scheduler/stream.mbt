@@ -1,11 +1,11 @@
 ///|
 /// The selected image can outlive the query (Ready and Ended). Only the
 /// scheduler's own clock, voices and carry are used when it plays.
-pub struct Stream {
-  priv owner : PatternScheduler
-  priv arena : @session.Arena
-  priv mut tempo : @transport.Tempo
-  priv mut stop : Int64
+struct Stream {
+  owner : PatternScheduler
+  arena : @session.Arena
+  mut tempo : @transport.Tempo
+  mut stop : Int64
 }
 
 ///|

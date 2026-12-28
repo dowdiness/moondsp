@@ -59,10 +59,10 @@ pub impl Show for SampleRefused with fn output(self, logger) {
 }
 
 ///|
-pub struct Recording {
-  priv rate : Double
-  priv waveform : FixedArray[Float]
-  priv layout : @moondsp.PcmLayout
+struct Recording {
+  rate : Double
+  waveform : FixedArray[Float]
+  layout : @moondsp.PcmLayout
 }
 
 ///|

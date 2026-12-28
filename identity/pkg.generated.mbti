@@ -17,9 +17,7 @@ pub(all) suberror StableIdError {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub struct ContentSeed {
-  // private fields
-}
+type ContentSeed
 pub fn[A] ContentSeed::compose(String, Array[A], (A) -> Self, params? : String) -> Self
 pub fn ContentSeed::from_text(String) -> Self
 pub fn ContentSeed::rng_seed(Self) -> Int32
@@ -67,9 +65,7 @@ pub fn ReferenceId::epoch(Self) -> SourceEpoch
 pub fn ReferenceId::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
-pub struct Revision {
-  // private fields
-}
+type Revision
 pub fn Revision::combine(Self, Self) -> Self
 pub fn Revision::max(Self, Self) -> Self
 pub fn Revision::next(Self) -> Self
@@ -89,24 +85,18 @@ pub fn SectionLayerId::main() -> Self
 pub fn SectionLayerId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct SourceAtomId {
-  // private fields
-}
+type SourceAtomId
 pub fn SourceAtomId::SourceAtomId(SourceEpoch, Int64) -> Self raise StableIdError
 pub fn SourceAtomId::epoch(Self) -> SourceEpoch
 pub fn SourceAtomId::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
-pub struct SourceEpoch {
-  // private fields
-}
+type SourceEpoch
 pub fn SourceEpoch::SourceEpoch(Int64) -> Self raise StableIdError
 pub fn SourceEpoch::serial(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
-pub struct SourceFrameId {
-  // private fields
-}
+type SourceFrameId
 pub fn SourceFrameId::SourceFrameId(SourceEpoch, Int64) -> Self raise StableIdError
 pub fn SourceFrameId::epoch(Self) -> SourceEpoch
 pub fn SourceFrameId::serial(Self) -> Int64

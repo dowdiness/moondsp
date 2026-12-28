@@ -1,10 +1,10 @@
 ///|
 /// Remembers in which parts, and in which repetitions of them, a layer was
 /// heard. A pattern counts as one part played once.
-pub struct Heard {
-  priv timeline : Timeline
+struct Heard {
+  timeline : Timeline
   /// A bit for each lap, by part. `None` for a part the layer does not play.
-  priv laps : FixedArray[FixedArray[UInt32]?]
+  laps : FixedArray[FixedArray[UInt32]?]
 }
 
 ///|

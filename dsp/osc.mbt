@@ -12,8 +12,8 @@ pub(all) enum Waveform {
 /// Stateful oscillator whose phase is a Q0.32 fraction of a turn that wraps
 /// by overflow (ADR-0044 decision 1): a nonzero step always moves it, and
 /// nothing folds, calls `floor` or uses `Double` per sample.
-pub struct Oscillator {
-  priv mut phase : UInt32
+struct Oscillator {
+  mut phase : UInt32
 }
 
 ///|
@@ -57,8 +57,8 @@ pub fn Oscillator::copy_state_from(
 /// truncate to the same unit are equal.
 #valtype
 #derive(Eq, Compare, Debug)
-pub struct PhaseStep {
-  priv units : Int32
+struct PhaseStep {
+  units : Int32
 }
 
 ///|
@@ -185,8 +185,8 @@ pub fn PhaseStep::scale(self : PhaseStep, ratio : FrequencyRatio) -> PhaseStep {
 /// is finite.
 #valtype
 #derive(Eq, Compare, Debug)
-pub struct FrequencyRatio {
-  priv value : Double
+struct FrequencyRatio {
+  value : Double
 }
 
 ///|

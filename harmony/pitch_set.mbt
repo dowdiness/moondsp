@@ -3,8 +3,8 @@
 /// allocations for membership, set operations, and transposition.
 #valtype
 #derive(Eq, Compare, Hash, Debug)
-pub struct PitchSet {
-  priv bits : UInt32
+struct PitchSet {
+  bits : UInt32
 }
 
 ///|

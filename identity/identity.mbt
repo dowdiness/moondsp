@@ -7,9 +7,9 @@ pub(all) suberror StableIdError {
 
 ///|
 #derive(Eq, Debug)
-pub struct Revision {
-  priv value : Int64
-  priv fingerprint : Int64
+struct Revision {
+  value : Int64
+  fingerprint : Int64
 }
 
 ///|

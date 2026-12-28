@@ -1,8 +1,8 @@
 ///|
 /// A requested dBFS level and its nearest positive Float32 amplitude.
-pub struct PeakTarget {
-  priv requested_dbfs : Double
-  priv amplitude : Float
+struct PeakTarget {
+  requested_dbfs : Double
+  amplitude : Float
 }
 
 ///|

@@ -29,14 +29,14 @@ pub enum EnvStage {
 /// `set_release`), in the order given: a stage that one change ends is not
 /// revived by the next. `tick` uses no `Double`, and neither do the gates
 /// and the setters, which check nothing.
-pub struct Adsr {
-  priv mut attack : StageTime
-  priv mut decay : StageTime
-  priv mut sustain : SustainLevel
-  priv mut release : StageTime
-  priv mut stage : EnvStage
-  priv mut level_at_release : Float
-  priv segment : Segment
+struct Adsr {
+  mut attack : StageTime
+  mut decay : StageTime
+  mut sustain : SustainLevel
+  mut release : StageTime
+  mut stage : EnvStage
+  mut level_at_release : Float
+  segment : Segment
 }
 
 ///|
@@ -98,8 +98,8 @@ fn whole_samples(seconds : Double, hz : Double) -> Int32? {
 ///|
 /// An envelope sustain level, from 0 to 1.
 #valtype
-pub struct SustainLevel {
-  priv level : Float
+struct SustainLevel {
+  level : Float
 }
 
 ///|

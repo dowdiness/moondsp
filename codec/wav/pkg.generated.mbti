@@ -38,9 +38,7 @@ pub(all) enum WavSampleFormat {
 }
 
 #derive(@debug.Debug)
-pub struct WaveFile {
-  // private fields
-}
+type WaveFile
 pub fn WaveFile::channels(Self) -> Int32
 pub fn WaveFile::frame_count(Self) -> Int32
 pub fn WaveFile::sample_rate(Self) -> Int32

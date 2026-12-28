@@ -70,10 +70,10 @@ fn parse_saturation_asymmetry(asymmetry : Double) -> Float raise DspValueError {
 /// signal-induced dynamic DC offset.
 #valtype
 #derive(Eq, Debug)
-pub struct SoftSaturator {
-  priv gain : Float
-  priv bias : Float
-  priv zero_offset : Float
+struct SoftSaturator {
+  gain : Float
+  bias : Float
+  zero_offset : Float
 }
 
 ///|

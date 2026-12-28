@@ -11,9 +11,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct Hit {
-  // private fields
-}
+type Hit
 pub fn Hit::Hit(Double, decay_seconds~ : Double, sample_rate~ : @dsp.SampleRate) -> Self raise @dsp.DspValueError
 
 pub struct StepHits {

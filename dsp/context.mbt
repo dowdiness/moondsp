@@ -147,8 +147,8 @@ pub impl Show for DspValueError with fn output(self, logger) {
 /// frequency.
 #valtype
 #derive(Eq, Debug)
-pub struct SampleRate {
-  priv hz : Double
+struct SampleRate {
+  hz : Double
 }
 
 ///|
@@ -171,10 +171,10 @@ pub fn SampleRate::hz(self : SampleRate) -> Double {
 
 ///|
 /// Shared execution context for block-based DSP processing.
-pub struct DspContext {
-  priv sample_rate : SampleRate
-  priv block_size : Int32
-  priv samples : SampleStore
+struct DspContext {
+  sample_rate : SampleRate
+  block_size : Int32
+  samples : SampleStore
 }
 
 ///|

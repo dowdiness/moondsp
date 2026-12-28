@@ -10,11 +10,11 @@ const SIGNAL_GRAPH_MAX_CYCLES : Int32 = 64
 /// A signal argument written in the draft and the values the music gives it:
 /// the curves the voices it controls follow, with every transform around it
 /// and the song's placement of its sections applied.
-pub struct SignalGraph {
-  priv range : SourceRange
-  priv window : @time.Rational
-  priv song : Bool
-  priv curves : Array[SignalCurve]
+struct SignalGraph {
+  range : SourceRange
+  window : @time.Rational
+  song : Bool
+  curves : Array[SignalCurve]
 }
 
 ///|
@@ -45,12 +45,12 @@ pub fn SignalGraph::curves(self : SignalGraph) -> ArrayView[SignalCurve] {
 
 ///|
 /// One use of a signal over a graph's window, split into equal buckets.
-pub struct SignalCurve {
-  priv lows : Array[@control.ControlValue]
-  priv highs : Array[@control.ControlValue]
-  priv spans : Array[@time.Span]
-  priv first : @control.ControlValue
-  priv last : @control.ControlValue
+struct SignalCurve {
+  lows : Array[@control.ControlValue]
+  highs : Array[@control.ControlValue]
+  spans : Array[@time.Span]
+  first : @control.ControlValue
+  last : @control.ControlValue
 }
 
 ///|

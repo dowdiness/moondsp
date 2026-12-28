@@ -597,13 +597,13 @@ fn EventHeader::empty() -> EventHeader {
 /// Reusable Structure-of-Arrays output buffer for `ScoreVM::query`.
 /// Uses 4 flat contiguous arrays regardless of capacity (zero per-event heap
 /// objects). `truncated` is set exclusively when `capacity` is exceeded.
-pub struct EventBuffer {
-  priv headers : FixedArray[EventHeader]
-  priv control_slots : FixedArray[ControlSlot]
-  priv control_values : FixedArray[Double]
-  priv references : FixedArray[AnchorId]
-  priv mut count : Int32
-  priv mut truncated : Bool
+struct EventBuffer {
+  headers : FixedArray[EventHeader]
+  control_slots : FixedArray[ControlSlot]
+  control_values : FixedArray[Double]
+  references : FixedArray[AnchorId]
+  mut count : Int32
+  mut truncated : Bool
 }
 
 ///|
@@ -637,9 +637,9 @@ pub fn EventBuffer::is_truncated(self : EventBuffer) -> Bool {
 ///|
 /// Zero-cost unboxed handle into one event stored inside an `EventBuffer`.
 #valtype
-pub struct BufferedEvent {
-  priv buffer : EventBuffer
-  priv index : Int32
+struct BufferedEvent {
+  buffer : EventBuffer
+  index : Int32
 }
 
 ///|
@@ -1114,23 +1114,23 @@ priv struct SliceBodyEvent {
 ///|
 /// Reusable zero-allocation iterative stack VM for executing `ScoreProgram`.
 /// All lexical environments and scratch arenas are uniform `Trail[T]` stacks.
-pub struct ScoreVM {
-  priv frames : Trail[EvalFrame]
-  priv control_trail : Trail[ControlLayer]
-  priv degrade_trail : Trail[DegradeLayer]
-  priv voice_trail : Trail[VoiceLayer]
-  priv reference_trail : Trail[AnchorId]
-  priv clock_trail : Trail[ClockStep]
-  priv slice_trail : Trail[SliceContext]
-  priv mut resolved_voice : SoundId
-  priv control_matches : Trail[ControlLayer]
-  priv pattern_control_values : FixedArray[Double]
-  priv slice_body_events : Trail[SliceBodyEvent]
-  priv body_control_pool : Trail[ControlLayer]
-  priv body_reference_pool : Trail[AnchorId]
-  priv body_clock_pool : Trail[ClockStep]
-  priv slice_index_wholes : Trail[@time.Span]
-  priv mut events_buffer : EventBuffer?
+struct ScoreVM {
+  frames : Trail[EvalFrame]
+  control_trail : Trail[ControlLayer]
+  degrade_trail : Trail[DegradeLayer]
+  voice_trail : Trail[VoiceLayer]
+  reference_trail : Trail[AnchorId]
+  clock_trail : Trail[ClockStep]
+  slice_trail : Trail[SliceContext]
+  mut resolved_voice : SoundId
+  control_matches : Trail[ControlLayer]
+  pattern_control_values : FixedArray[Double]
+  slice_body_events : Trail[SliceBodyEvent]
+  body_control_pool : Trail[ControlLayer]
+  body_reference_pool : Trail[AnchorId]
+  body_clock_pool : Trail[ClockStep]
+  slice_index_wholes : Trail[@time.Span]
+  mut events_buffer : EventBuffer?
 }
 
 ///|

@@ -1,9 +1,9 @@
 ///|
 #internal(realtime_transport)
-pub struct ScoreChannel {
-  priv player : Player
-  priv stream : @scheduler.Stream
-  priv selected : Session
+struct ScoreChannel {
+  player : Player
+  stream : @scheduler.Stream
+  selected : Session
 }
 
 ///|

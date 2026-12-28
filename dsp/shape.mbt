@@ -14,26 +14,26 @@
 ///   `ends_with_note` and would stay above 0 is let go in 5 ms.
 ///
 /// A struck `Decay` is a shape with only a `decay`.
-pub struct Shape {
-  priv mut attack : StageTime
-  priv mut hold : ShapeTime
-  priv mut decay : ShapeTime
-  priv mut sustain : SustainLevel
-  priv mut release : ShapeTime
-  priv ends_with_note : Bool
-  priv edge : ShapeTime
-  priv mut stage : ShapeStage
-  priv mut is_open : Bool
+struct Shape {
+  mut attack : StageTime
+  mut hold : ShapeTime
+  mut decay : ShapeTime
+  mut sustain : SustainLevel
+  mut release : ShapeTime
+  ends_with_note : Bool
+  edge : ShapeTime
+  mut stage : ShapeStage
+  mut is_open : Bool
   /// The straight lines of the attack and the release.
-  priv line : Segment
-  priv mut held : Int32
+  line : Segment
+  mut held : Int32
   /// The level that it is held at.
-  priv mut peak : Float
+  mut peak : Float
   /// What is left of the fall, from 1. `Double`: see `Decay`.
-  priv mut left : Double
-  priv mut keep : Double
-  priv mut level : Float
-  priv mut level_at_release : Float
+  mut left : Double
+  mut keep : Double
+  mut level : Float
+  mut level_at_release : Float
 }
 
 ///|
@@ -61,9 +61,9 @@ const EDGE_SECONDS : Double = 0.005
 /// The length of a part of a `Shape`, in whole samples, or for ever.
 #valtype
 #derive(Eq, Debug)
-pub struct ShapeTime {
+struct ShapeTime {
   /// Below 0: for ever.
-  priv samples : Int32
+  samples : Int32
 }
 
 ///|

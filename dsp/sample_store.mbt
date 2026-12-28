@@ -112,16 +112,16 @@ priv struct SampleTransaction {
 ///
 /// Only occupied intervals have descriptors. A registration needs both a
 /// spare descriptor and a contiguous gap large enough for all its scalars.
-pub struct SampleStore {
-  priv memory : FixedArray[Float]
-  priv max_frames : FrameCount
-  priv slot_kind : FixedArray[SlotKind]
-  priv slot_block : FixedArray[BlockId]
-  priv blocks : FixedArray[SampleBlock]
+struct SampleStore {
+  memory : FixedArray[Float]
+  max_frames : FrameCount
+  slot_kind : FixedArray[SlotKind]
+  slot_block : FixedArray[BlockId]
+  blocks : FixedArray[SampleBlock]
   /// A permutation of all IDs: occupied blocks sorted by start, then spare IDs.
-  priv order : FixedArray[BlockId]
-  priv mut used : Int32
-  priv transaction : SampleTransaction
+  order : FixedArray[BlockId]
+  mut used : Int32
+  transaction : SampleTransaction
 }
 
 ///|

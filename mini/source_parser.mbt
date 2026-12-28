@@ -36,11 +36,11 @@ pub const DEFAULT_DELAY_DAMPING : Double = 0.35
 ///|
 /// Shared tempo-synced stereo delay bus configuration for a score.
 #derive(Eq, Debug)
-pub struct DelayConfig {
-  priv left_beats : Double
-  priv right_beats : Double
-  priv feedback : Double
-  priv damping : Double
+struct DelayConfig {
+  left_beats : Double
+  right_beats : Double
+  feedback : Double
+  damping : Double
 }
 
 ///|
@@ -85,9 +85,9 @@ pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
 /// Master bus dynamics configuration for a score (`drive` and `compression` in `0..1`).
 /// The default (`0.0, 0.0`) is transparent and leaves dry + wet output untouched.
 #derive(Eq, Debug)
-pub struct MasterConfig {
-  priv drive : Double
-  priv compression : Double
+struct MasterConfig {
+  drive : Double
+  compression : Double
 }
 
 ///|

@@ -2,8 +2,8 @@
 /// A ramp's length in whole samples, `⌈seconds · sample_rate⌉`, from 0 (a
 /// jump) to 2,147,483,647.
 #valtype
-pub struct RampTime {
-  priv samples : Int32
+struct RampTime {
+  samples : Int32
 }
 
 ///|
@@ -45,9 +45,9 @@ fn ramp_time(seconds : Double, sample_rate : SampleRate) -> RampTime? {
 /// target exactly and the values are monotone. Up to 5,592,405 samples
 /// (about 116 s at 48 kHz) they stay between the line's ends; a longer line
 /// can pass its start by less than 2⁻²⁰ of its span in its first samples.
-pub struct Ramp {
-  priv segment : Segment
-  priv length : Int32
+struct Ramp {
+  segment : Segment
+  length : Int32
 }
 
 ///|

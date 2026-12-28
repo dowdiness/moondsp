@@ -124,11 +124,11 @@ fn ReverbAllpass::tick(self : ReverbAllpass, input : Double) -> Double {
 /// scaled once for the requested sample rate. `decay_seconds` is the low-
 /// frequency T60, from 0.2 to 20 seconds; `damping` is a normalized
 /// high-frequency loss coefficient, from 0 to 0.95.
-pub struct StereoReverb {
-  priv left_combs : Array[ReverbComb]
-  priv right_combs : Array[ReverbComb]
-  priv left_allpasses : Array[ReverbAllpass]
-  priv right_allpasses : Array[ReverbAllpass]
+struct StereoReverb {
+  left_combs : Array[ReverbComb]
+  right_combs : Array[ReverbComb]
+  left_allpasses : Array[ReverbAllpass]
+  right_allpasses : Array[ReverbAllpass]
 }
 
 ///|

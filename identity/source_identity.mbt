@@ -1,16 +1,16 @@
 ///|
 /// A validated namespace for one uninterrupted source-tracking lifetime.
 #derive(Eq, Debug)
-pub struct SourceEpoch {
-  priv value : Int64
+struct SourceEpoch {
+  value : Int64
 }
 
 ///|
 /// A validated source atom identity qualified by its source epoch.
 #derive(Eq, Debug)
-pub struct SourceAtomId {
-  priv epoch : SourceEpoch
-  priv serial : Int64
+struct SourceAtomId {
+  epoch : SourceEpoch
+  serial : Int64
 }
 
 ///|
@@ -40,9 +40,9 @@ pub struct ReferenceBindingId {
 ///|
 /// A stable exact identity for one complete quoted notation literal.
 #derive(Eq, Debug)
-pub struct SourceFrameId {
-  priv epoch : SourceEpoch
-  priv serial : Int64
+struct SourceFrameId {
+  epoch : SourceEpoch
+  serial : Int64
 }
 
 ///|

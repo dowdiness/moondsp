@@ -39,9 +39,9 @@ pub(all) suberror TimingError {
 /// ```
 #valtype
 #derive(Eq, Hash, Debug)
-pub struct Timing {
-  priv swing_units : Int32
-  priv delay_units : Int32
+struct Timing {
+  swing_units : Int32
+  delay_units : Int32
 }
 
 ///|

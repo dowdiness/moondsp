@@ -58,7 +58,7 @@ probe 'ignore({ ..play, tempo: fast })' 'Cannot create values|private field'
 probe 'ignore(play.source)' 'no field source|private field|not accessible|not visible'
 probe '@scheduler.start(play, fast)' 'requires 1 argument'
 probe '@scheduler.start(cue.score())' 'Type Mismatch'
-probe 'ignore(player.scheduler)' 'no field scheduler|private field|not accessible|not visible'
+probe 'ignore(player.scheduler)' 'abstract type'
 probe 'ignore(@player.Selected(playback=play))' 'not found|private|cannot be created|not visible|read-only'
 mkdir -p "$root/internal" "$root/scheduler"
 cp -R internal/score_program "$root/internal/"

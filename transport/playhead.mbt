@@ -1,20 +1,20 @@
 ///|
 /// The clock position in the playing loop. The index and payload always
 /// refer to the same block, even while the editable pattern is changing.
-pub struct Playhead[T] {
-  priv clock : Clock
-  priv mut selected : Clip[T]
-  priv mut pending_timing : Timing
-  priv mut slots : FixedArray[T?]
-  priv mut length : Int32
-  priv mut rate : StepRate
-  priv mut period_ticks : Int64
-  priv mut swing_scaled : Int64
-  priv mut delay_scaled : Int64
-  priv mut has_min_step : Bool
-  priv mut min_epoch : UInt64
-  priv mut min_period_index : Int64
-  priv mut min_local_k : Int64
+struct Playhead[T] {
+  clock : Clock
+  mut selected : Clip[T]
+  mut pending_timing : Timing
+  mut slots : FixedArray[T?]
+  mut length : Int32
+  mut rate : StepRate
+  mut period_ticks : Int64
+  mut swing_scaled : Int64
+  mut delay_scaled : Int64
+  mut has_min_step : Bool
+  mut min_epoch : UInt64
+  mut min_period_index : Int64
+  mut min_local_k : Int64
 }
 
 ///|

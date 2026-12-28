@@ -9,9 +9,9 @@ pub(all) suberror SectionBuildError {
 
 ///|
 /// One layer of a section: content with the identity playback keys it by.
-pub struct SectionLayer[C] {
-  priv id : @identity.SectionLayerId
-  priv content : C
+struct SectionLayer[C] {
+  id : @identity.SectionLayerId
+  content : C
 }
 
 ///|
@@ -38,11 +38,11 @@ pub fn[C] SectionLayer::content(self : SectionLayer[C]) -> C {
 /// `rate` is content cycles per section cycle: at `2` the layers play twice
 /// as fast inside the same section length, at `1/2` half as fast. Layers play
 /// together, in order.
-pub struct Section[C] {
-  priv id : @identity.SectionId
-  priv duration : @time.Rational
-  priv rate : @pattern.TimeScale
-  priv layers : Array[SectionLayer[C]]
+struct Section[C] {
+  id : @identity.SectionId
+  duration : @time.Rational
+  rate : @pattern.TimeScale
+  layers : Array[SectionLayer[C]]
 }
 
 ///|

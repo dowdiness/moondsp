@@ -10,14 +10,10 @@ import {
 // Errors
 
 // Types and methods
-pub struct HitTuning {
-  // private fields
-}
+type HitTuning
 pub fn HitTuning::HitTuning(step_turns~ : Double, ratio~ : Double, peak_turns~ : Double, decay_s~ : Double, depth_decay_share~ : Double, pitch_drop_ratio~ : Double, pitch_drop_decay_s~ : Double, drive~ : Double, sample_rate~ : @dsp.SampleRate) -> Self raise @dsp.DspValueError
 
-pub struct HitVoice {
-  // private fields
-}
+type HitVoice
 pub fn HitVoice::HitVoice(attack_s~ : Double, sample_rate~ : @dsp.SampleRate, tuning~ : HitTuning) -> Self raise @dsp.DspValueError
 pub fn HitVoice::render(Self, FixedArray[Float]) -> Unit
 pub fn HitVoice::strike(Self, HitTuning) -> Unit

@@ -208,9 +208,9 @@ priv enum LayerScope {
 /// `let`, wherever it is used, or a branch of a pattern's stack, such as a `$:`
 /// line, with the `let`s it uses. So layers overlap. The one without a place
 /// holds a song's notes outside every `let`.
-pub struct ScoreLayer {
-  priv scope : LayerScope
-  priv uses : Set[String?]
+struct ScoreLayer {
+  scope : LayerScope
+  uses : Set[String?]
 }
 
 ///|

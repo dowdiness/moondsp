@@ -1,7 +1,7 @@
 ///|
 /// Deterministic white-noise source with explicit RNG state.
-pub struct Noise {
-  priv mut state : UInt32
+struct Noise {
+  mut state : UInt32
 }
 
 ///|

@@ -441,9 +441,7 @@ type Follower
 
 type Material
 
-pub struct ParamSchema {
-  // private fields
-}
+type ParamSchema
 
 type Performance
 

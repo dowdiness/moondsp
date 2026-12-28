@@ -29,9 +29,7 @@ pub struct GridShape {
 pub fn GridShape::GridShape(steps_per_cycle~ : Int32, cycles~ : Int32) -> Self raise GridError
 pub fn GridShape::slot_count(Self) -> Int32
 
-pub struct StepScore {
-  // private fields
-}
+type StepScore
 pub fn StepScore::StepScore(@transport.Tempo, ArrayView[@sound.Sound?], cycles~ : Int32) -> Self raise GridError
 pub fn StepScore::from_grid(@transport.Tempo, GridShape, (Int32) -> @sound.Sound? raise?) -> Self raise?
 pub fn StepScore::shape(Self) -> GridShape

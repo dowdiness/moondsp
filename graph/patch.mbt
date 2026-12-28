@@ -29,8 +29,8 @@ pub extend PatchError with Show::{to_string, output}
 ///|
 /// Reusable, immutable audio patch blueprint pairing analyzed DSP topology
 /// with validated control bindings.
-pub struct Patch[K] {
-  priv template : BoundTemplate[K]
+struct Patch[K] {
+  template : BoundTemplate[K]
 }
 
 ///|
@@ -128,8 +128,8 @@ priv enum SettingKind {
 
 ///|
 /// Opaque resolved setting payload returned by sealed `SettingInput` impls.
-pub struct SettingSpec {
-  priv kind : SettingKind
+struct SettingSpec {
+  kind : SettingKind
 }
 
 ///|
@@ -147,9 +147,9 @@ pub impl SettingInput for Double with fn to_setting_spec(self) {
 ///|
 /// Opaque parameter binding handle created by `PatchBuilder::bind`. Pass to
 /// any node parameter accepting `&SettingInput` or `&FreqInput`.
-pub struct BoundParam {
-  priv token : BuilderToken
-  priv slot : Int32
+struct BoundParam {
+  token : BuilderToken
+  slot : Int32
 }
 
 ///|
@@ -166,8 +166,8 @@ priv enum FreqKind {
 
 ///|
 /// Opaque resolved frequency payload returned by sealed `FreqInput` impls.
-pub struct FreqSpec {
-  priv kind : FreqKind
+struct FreqSpec {
+  kind : FreqKind
 }
 
 ///|
@@ -227,13 +227,13 @@ priv enum PendingBinding[K] {
 /// are wired by `Signal[K]` variable reference; control-rate parameters are
 /// introduced via `p.param(...)`, typed gate sources via `p.gate(...)`, and
 /// node parameter bindings via `p.bind(...)`.
-pub struct PatchBuilder[K] {
-  priv token : BuilderToken
-  priv nodes : Array[BuilderNodeSpec]
-  priv mut materialized_count : Int32
-  priv staged_binds : Array[StagedBind[K]]
-  priv bindings : Array[PendingBinding[K]]
-  priv mut error : PatchError?
+struct PatchBuilder[K] {
+  token : BuilderToken
+  nodes : Array[BuilderNodeSpec]
+  mut materialized_count : Int32
+  staged_binds : Array[StagedBind[K]]
+  bindings : Array[PendingBinding[K]]
+  mut error : PatchError?
 }
 
 ///|
@@ -241,9 +241,9 @@ pub struct PatchBuilder[K] {
 /// `Patch::build_stereo`. Supports `+` (mix), `*` (multiply),
 /// `-` (invert / subtract), fluent mono processing methods, and `pan` into a
 /// `StereoSignal[K]`.
-pub struct Signal[K] {
-  priv builder : PatchBuilder[K]
-  priv id : Int32?
+struct Signal[K] {
+  builder : PatchBuilder[K]
+  id : Int32?
 }
 
 ///|
@@ -251,17 +251,17 @@ pub struct Signal[K] {
 /// Produced by `Signal::pan` and accepted by channel-preserving processors
 /// (`gain`, `filter`/`lowpass`/`highpass`/`bandpass`, `delay`, `clip`), or
 /// summed back to mono via `mixdown`.
-pub struct StereoSignal[K] {
-  priv builder : PatchBuilder[K]
-  priv id : Int32?
+struct StereoSignal[K] {
+  builder : PatchBuilder[K]
+  id : Int32?
 }
 
 ///|
 /// A typed gate control source inside `Patch::build`. Pass to
 /// `PatchBuilder::adsr` or `PatchBuilder::decay`, so only envelopes can be gated.
-pub struct GateSignal[K] {
-  priv builder : PatchBuilder[K]
-  priv key : K
+struct GateSignal[K] {
+  builder : PatchBuilder[K]
+  key : K
 }
 
 ///|

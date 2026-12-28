@@ -3,8 +3,8 @@
 /// Spelling is the notation's concern, so C# and Db are the same pitch class.
 #valtype
 #derive(Eq, Compare, Hash, Debug)
-pub struct PitchClass {
-  priv semitone : Int32
+struct PitchClass {
+  semitone : Int32
 }
 
 ///|
@@ -575,8 +575,8 @@ pub fn Key::seventh(self : Key, degree : Int32) -> Chord? {
 /// Actual pitches to play. A voicing does not remember which chord it came
 /// from.
 #derive(Eq, Debug)
-pub struct Voicing {
-  priv pitches : Array[@pitch.MidiNote]
+struct Voicing {
+  pitches : Array[@pitch.MidiNote]
 }
 
 ///|

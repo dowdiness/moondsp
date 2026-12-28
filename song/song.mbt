@@ -18,10 +18,10 @@ pub(all) suberror NegativeStart
 ///|
 /// One placement of a section in a song. A part without a start begins where
 /// the parts before it end; one with a start may leave a gap or overlap.
-pub struct SongPart[C] {
-  priv id : @identity.OccurrenceId
-  priv start : @time.Rational?
-  priv section : Section[C]
+struct SongPart[C] {
+  id : @identity.OccurrenceId
+  start : @time.Rational?
+  section : Section[C]
 }
 
 ///|
@@ -45,10 +45,10 @@ pub fn[C] SongPart::at(
 
 ///|
 /// Where a part landed: its section over a span of song time.
-pub struct SectionOccurrence[C] {
-  priv id : @identity.OccurrenceId
-  priv section : Section[C]
-  priv span : @time.Span
+struct SectionOccurrence[C] {
+  id : @identity.OccurrenceId
+  section : Section[C]
+  span : @time.Span
 }
 
 ///|
@@ -85,10 +85,10 @@ pub fn[C] SectionOccurrence::end(self : SectionOccurrence[C]) -> @time.Rational 
 ///
 /// `Song` is generic over the section content `C` (ADR-0021); only
 /// compilation via `Song::compile` looks inside it.
-pub struct Song[C] {
-  priv occurrences : Array[SectionOccurrence[C]]
-  priv duration : @time.Rational
-  priv bpm : Double?
+struct Song[C] {
+  occurrences : Array[SectionOccurrence[C]]
+  duration : @time.Rational
+  bpm : Double?
 }
 
 ///|

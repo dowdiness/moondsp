@@ -23,9 +23,7 @@ pub suberror PatchMixerError {
 }
 
 // Types and methods
-pub struct MountedPatch[K] {
-  // private fields
-}
+type MountedPatch[K]
 pub fn[K] MountedPatch::apply(Self[K], @graph.ControlBatch[K]) -> @graph.ControlStatus raise PatchMixerError
 pub fn[K] MountedPatch::last_rejection(Self[K]) -> @graph.PatchRejection[K]? raise PatchMixerError
 pub fn[K] MountedPatch::pause(Self[K]) -> Unit raise PatchMixerError
@@ -33,9 +31,7 @@ pub fn[K] MountedPatch::play(Self[K]) -> Unit raise PatchMixerError
 pub fn[K : Eq] MountedPatch::set(Self[K], K, Double) -> @graph.ControlStatus raise PatchMixerError
 pub fn[K] MountedPatch::unmount(Self[K]) -> Unit raise PatchMixerError
 
-pub struct PatchMixer[K] {
-  // private fields
-}
+type PatchMixer[K]
 pub fn[K] PatchMixer::PatchMixer(@dsp.DspContext, capacity? : Int32) -> Self[K] raise PatchMixerError
 pub fn[K] PatchMixer::close(Self[K]) -> Unit
 pub fn[K] PatchMixer::mount(Self[K], @graph.Patch[K]) -> MountedPatch[K] raise PatchMixerError

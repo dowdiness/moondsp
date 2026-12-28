@@ -25,8 +25,8 @@ pub fn PulseWidth::max() -> Double {
 /// whose DC average is `2 * width - 1`.
 #valtype
 #derive(Eq, Compare, Debug)
-pub struct PulseWidth {
-  priv units : UInt32
+struct PulseWidth {
+  units : UInt32
 }
 
 ///|
@@ -130,8 +130,8 @@ pub(all) enum BandLimitedWaveform {
 ///   arbitrary audio-rate phase modulation of discontinuous waveforms or PM
 ///   sideband aliasing; those require oversampling or dedicated PM
 ///   techniques.
-pub struct BandLimitedOscillator {
-  priv mut phase : UInt32
+struct BandLimitedOscillator {
+  mut phase : UInt32
 }
 
 ///|

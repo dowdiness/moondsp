@@ -2,8 +2,8 @@
 /// The longest stretch of musical time a consumer asks a pattern for at once.
 /// It always spans a strictly positive duration.
 #valtype
-pub struct QueryWindow {
-  priv span : @time.Rational
+struct QueryWindow {
+  span : @time.Rational
 }
 
 ///|

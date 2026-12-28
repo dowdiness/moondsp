@@ -1,7 +1,7 @@
 ///|
 /// Thin wrapper around `FixedArray[Float]` for DSP block processing.
-pub struct AudioBuffer {
-  priv data : FixedArray[Float]
+struct AudioBuffer {
+  data : FixedArray[Float]
 }
 
 ///|
@@ -115,9 +115,9 @@ pub fn AudioBuffer::view(
 
 ///|
 /// A pre-allocated stereo pair of equal-length audio buffers (`left` and `right`).
-pub struct StereoBuffer {
-  priv left : AudioBuffer
-  priv right : AudioBuffer
+struct StereoBuffer {
+  left : AudioBuffer
+  right : AudioBuffer
 }
 
 ///|
@@ -170,9 +170,9 @@ pub fn StereoBuffer::fill(self : StereoBuffer, value : Float) -> Unit {
 ///|
 /// A non-owning read-only stereo view pairing equal-length left and right slices.
 #valtype
-pub struct StereoView {
-  priv left : ArrayView[Float]
-  priv right : ArrayView[Float]
+struct StereoView {
+  left : ArrayView[Float]
+  right : ArrayView[Float]
 }
 
 ///|
@@ -234,9 +234,9 @@ pub fn StereoBuffer::view(
 ///|
 /// A non-owning mutable stereo view pairing equal-length left and right slices.
 #valtype
-pub struct MutStereoView {
-  priv left : MutArrayView[Float]
-  priv right : MutArrayView[Float]
+struct MutStereoView {
+  left : MutArrayView[Float]
+  right : MutArrayView[Float]
 }
 
 ///|

@@ -14,14 +14,14 @@ priv enum ScoreSources {
 ///|
 /// Immutable authoring information shared by the document checker and the
 /// score compiler. Only the latter produces an executable.
-pub struct ScoreInfo {
-  priv layout : ScoreLayout
-  priv bpm : Double
-  priv delay : DelayConfig
-  priv master : MasterConfig
-  priv outline : Array[PartOutline]
-  priv sources : ScoreSources
-  priv warnings : Array[SourceWarning]
+struct ScoreInfo {
+  layout : ScoreLayout
+  bpm : Double
+  delay : DelayConfig
+  master : MasterConfig
+  outline : Array[PartOutline]
+  sources : ScoreSources
+  warnings : Array[SourceWarning]
 }
 
 ///|
@@ -83,9 +83,9 @@ priv enum PendingScore {
 ///|
 /// A parsed, catalog-validated score ready for inspection and compilation
 /// into either a live cue or a finite offline export without re-parsing.
-pub struct PreparedScore {
-  priv pending : PendingScore
-  priv catalog : @sound.Catalog
+struct PreparedScore {
+  pending : PendingScore
+  catalog : @sound.Catalog
 }
 
 ///|
