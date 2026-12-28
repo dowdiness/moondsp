@@ -13,11 +13,13 @@ fn SelfEcho::SelfEcho(
   longest_s~ : Double,
   level~ : Float,
   block~ : Int32 = 128,
+  can_grow~ : Bool = true,
 ) -> SelfEcho raise {
   {
     ago: @dsp.Ago(
       longest_s~,
       loops=true,
+      can_grow~,
       block_size=block,
       sample_rate=SampleRate(hz),
     ),
@@ -348,17 +350,48 @@ test "a reset forgets the past, the place and the level" {
 }
 
 ///|
-/// How long, in seconds, an echo is audible that was played a note in every second,
-/// `note_at` in it, and is released `release_at` in the fifth.
-fn rings_for(
+test "a loop that gets weaker is not turned down, however loud it is" {
+  let hz = 1000.0
+  let loud = (at : Int32) => {
+    Float::from_double(
+      if at < 600 {
+        3.0 * @math.sin(at.to_double() * 0.7)
+      } else {
+        0.0
+      },
+    )
+  }
+  let echo = SelfEcho(hz~, longest_s=0.3, level=0.5, can_grow=false)
+  let heard = echo.play(3000, loud, _ => 0.3)
+  // The same, calculated from what was heard.
+  for at, sample in heard {
+    let past : Float = if at < 300 { 0.0 } else { heard[at - 300] }
+    assert_eq(sample, loud(at) + 0.5 * past)
+  }
+  // As loud as this, a loop that can grow is.
+  let other = SelfEcho(hz~, longest_s=0.3, level=0.5)
+  assert_true(other.play(3000, loud, _ => 0.3) != heard)
+}
+
+///|
+/// An echo that was played a note in every second, from `release_at` in the fifth on,
+/// and is released there.
+fn ring_out(
   level : Float,
   seconds : Float,
   release~ : Bool,
+  can_grow~ : Bool,
   note_at~ : Int32 = 0,
   release_at~ : Int32 = 600,
-) -> Double raise {
+  lasts~ : Int32 = 20,
+) -> Array[Float] raise {
   let hz = 1000
-  let echo = SelfEcho(hz=hz.to_double(), longest_s=seconds.to_double(), level~)
+  let echo = SelfEcho(
+    hz=hz.to_double(),
+    longest_s=seconds.to_double(),
+    level~,
+    can_grow~,
+  )
   let note = (at : Int32) => {
     let at = at % hz - note_at
     if at >= 0 && at < 40 {
@@ -371,39 +404,82 @@ fn rings_for(
   if release {
     echo.ago.release()
   }
-  let heard = echo.play(90 * hz, _ => 0.0, _ => seconds)
-  let last = for i = heard.length() - 1; i > 0; i = i - 1 {
-    if heard[i].abs() > 0.00001 {
-      break i
-    }
-  } nobreak {
-    0
-  }
-  last.to_double() / hz.to_double()
+  echo.play(lasts * hz, _ => 0.0, _ => seconds)
 }
 
 ///|
-test "a released loop ends, and one that ends by itself is left alone" {
-  // These would go on for ever, or for minutes.
+/// The loudest sample of second `second` in decibels.
+fn decibels(heard : Array[Float], second : Int32) -> Double {
+  let loudest = heard[second * 1000:(second + 1) * 1000]
+    .iter()
+    .fold(init=0.0, (most, sample) => most.max(sample.to_double().abs()))
+  20.0 * @math.log10(loudest.max(1.0e-12))
+}
+
+///|
+test "a released loop fades out evenly" {
+  // One that can grow stays at one level until then, and falls by at least 10 dB a second, however short a turn is.
   for
     each in (
-      [(1.2, 0.3), (1.2, 0.005), (1.0, 0.3), (0.98, 0.5)] :
+      [(1.2, 0.3), (1.2, 0.005), (1.0, 0.3), (0.98, 0.5), (1.2, 1.9)] :
       Array[(Float, Float)]) {
     let (level, seconds) = each
-    assert_true(rings_for(level, seconds, release=false) > 40.0)
-    assert_true(rings_for(level, seconds, release=true) < 10.0)
+    let held = ring_out(level, seconds, release=false, can_grow=true)
+    assert_true(decibels(held, 19) > -25.0)
+    let heard = ring_out(level, seconds, release=true, can_grow=true)
+    assert_true(decibels(heard, 0) > -20.0)
+    assert_true(decibels(heard, 16) < -100.0)
+    for second in 4..<10 {
+      let fall = decibels(heard, second) - decibels(heard, second + 4)
+      assert_true(fall > 35.0 && fall < 48.0)
+    }
   }
+  // One that gets weaker by itself falls by at least 1 dB a second.
+  for
+    each in ([(0.99, 0.3), (0.999, 0.01), (0.97, 0.4)] : Array[(Float, Float)]) {
+    let (level, seconds) = each
+    let heard = ring_out(level, seconds, release=true, can_grow=false, lasts=60)
+    for second in [5, 20, 45] {
+      let fall = decibels(heard, second) - decibels(heard, second + 10)
+      assert_true(fall > 9.0 && fall < 11.0)
+    }
+  }
+}
+
+///|
+test "a loop that falls fast enough by itself is left alone" {
   // The last note stands early in a window of the loop, and right at its end.
   for each in [(0, 600), (900, 950)] {
     let (note_at, release_at) = each
-    for each in ([(0.6, 0.3), (0.9, 0.5)] : Array[(Float, Float)]) {
-      let (level, seconds) = each
-      assert_eq(
-        rings_for(level, seconds, release=true, note_at~, release_at~),
-        rings_for(level, seconds, release=false, note_at~, release_at~),
-      )
+    for
+      each in (
+        [(0.6, 0.3, true), (0.6, 0.3, false), (0.9, 0.5, false)] :
+        Array[(Float, Float, Bool)]) {
+      let (level, seconds, can_grow) = each
+      let play = (release : Bool) => {
+        ring_out(level, seconds, release~, can_grow~, note_at~, release_at~)
+      }
+      assert_eq(play(true), play(false))
     }
   }
+}
+
+///|
+test "what sounds on after a short gate keeps its echoes" {
+  let play = (release : Bool) => {
+    let echo = SelfEcho(hz=1000.0, longest_s=0.3, level=0.6)
+    let note = (at : Int32) => {
+      Float::from_double(
+        @math.exp(-at.to_double() / 100.0) * @math.sin(at.to_double() * 0.5),
+      )
+    }
+    let start = echo.play(5, note, _ => 0.3)
+    if release {
+      echo.ago.release()
+    }
+    start + echo.play(3000, at => note(at + 5), _ => 0.3)
+  }
+  assert_eq(play(true), play(false))
 }
 
 ///|

@@ -238,7 +238,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** `self` and `ago` are words of the notation. No sound, input or `let`
   can have these names.
-- Added `Signal::ago`, for patches. A `PatchBuilder::feedback` that is closed by it
+- Added `@dsp.Ago`, and `Signal::ago` for patches. A `PatchBuilder::feedback` that is closed by it
   is exact to the sample, and runs in pieces, not sample by sample.
 - **Breaking:** `NodeKind` has the case `Ago`.
 

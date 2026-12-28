@@ -211,7 +211,7 @@ priv enum BuilderNodeSpec {
   Shape(Double, Double, Double, Double, Double, Bool)
   Filter(Int32, FilterMode, Int32, Double)
   Delay(Int32, Double, Double?, Double?)
-  Ago(Int32, Int32, Double)
+  Ago(Int32, Int32, Double, Bool)
   Clip(Int32, Double)
   Pan(Int32, Double)
   StereoMixdown(Int32)
@@ -497,8 +497,13 @@ fn materialize_indexed_node(
       )
     Delay(input, max_delay, delay, feedback) =>
       @model.DspNode::delay(input=dense[input], max_delay~, delay?, feedback?)
-    Ago(input, time, longest) =>
-      @model.DspNode::ago(input=dense[input], time=dense[time], longest~)
+    Ago(input, time, longest, can_grow) =>
+      @model.DspNode::ago(
+        input=dense[input],
+        time=dense[time],
+        longest~,
+        can_grow~,
+      )
     Clip(input, threshold) => @model.DspNode::clip(dense[input], threshold)
     Pan(input, position) => @model.DspNode::pan(dense[input], position)
     StereoMixdown(input) => @model.DspNode::stereo_mixdown(dense[input])
@@ -1118,18 +1123,20 @@ pub fn[K] Signal::delay(
 /// sample, which bends the pitch, or jump, which fades to the new place in 10 ms.
 ///
 /// In a `PatchBuilder::feedback` this makes an echo or a string. There the time is
-/// exact too, and at least one sample. A loop that would grow stays at one level, and
-/// one that would not end is brought to an end after the note.
+/// exact too, and at least one sample. A loop that would grow is kept at full scale, and
+/// fades out after the note. If you know that the loops through it get weaker at each
+/// turn, say `can_grow=false`. They are then never turned down.
 pub fn[K] Signal::ago(
   self : Signal[K],
   seconds : &FreqInput,
   longest_s~ : Double,
+  can_grow~ : Bool = true,
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
   guard self.builder.hertz(seconds, argument="seconds") is Some(time) else {
     return { ..self, id: None, }
   }
-  self.builder.add_node(Ago(id, time, longest_s))
+  self.builder.add_node(Ago(id, time, longest_s, can_grow))
 }
 
 ///|

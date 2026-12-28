@@ -114,3 +114,66 @@ test "a score sets a time, as any input" {
     ),
   )
 }
+
+///|
+/// How loud a note is from 0.5 to 1 s after its start.
+fn rings_at(text : String) -> Double raise {
+  let patch = @instrument.read_instruments(text)["it"]
+  let runtime = @moondsp.PatchRuntime(
+    patch.patch(),
+    @moondsp.DspContext(sample_rate=@moondsp.SampleRate(8000.0), block_size=400),
+  )
+  ignore(runtime.set(Note, 57.0))
+  ignore(runtime.set_gate(Gate, true))
+  let mut sum = 0.0
+  for block in 0..<20 {
+    ignore(runtime.process())
+    if block >= 10 {
+      for y in runtime.output().left() {
+        sum += y.to_double() * y.to_double()
+      }
+    }
+  }
+  sum.sqrt()
+}
+
+///|
+test "a loop is only turned down if it can get louder and louder" {
+  let parts =
+    #|sound echo(signal, time, level) { output signal + level * self.ago(time); }
+    #|sound ring(signal) { output signal.echo(0.1, 0.5); }
+  let parts = parts + "\n"
+  let is_turned_down = loop_ => {
+    // What is a thousand times as loud then is not a thousand times as loud.
+    let at = level => {
+      rings_at(
+        parts +
+        "sound it(pitch, more = 0.5) { output \{level} * sine(pitch) * decay(0.2) + \{loop_}; }",
+      )
+    }
+    (at("4") / at("0.004") / 1000.0 - 1.0).abs() > 0.001
+  }
+  for
+    weaker in [
+      "0.6 * self.ago(0.1)", "0.9 * self.ago(0.05).lpf(1500)", "self.ago(0.1).hpf(100).gain(-0.9)",
+      "0.5 * self.ago(0.1) + 0.4 * self.ago(0.03)", "self.ago(0.1) * (0.5 + 0.4 * sine(2))",
+      "self.ago(0.1 + 0.01 * sine(2)) * 0.8", "0.3 * self.ago(0.1).lpf(900, 2)",
+      "0.4 * self.ago(0.05).echo(0.1, 0.5)", "0.9 * self.ago(0.05).lpf(900 + 500 * sine(3))",
+      "self.ago(0.1) * decay(5) * 0.9",
+    ] {
+    if is_turned_down(weaker) {
+      fail(weaker)
+    }
+  }
+  for
+    louder in [
+      "1.1 * self.ago(0.1)", "self.ago(0.1)", "0.6 * self.ago(0.1) + 0.5 * self.ago(0.1)",
+      "self.ago(0.1) * (0.8 + 0.4 * sine(2))", "0.7 * self.ago(0.1).lpf(440, 2)",
+      "0.6 * self.ago(0.05).echo(0.1, 0.5)", "more * self.ago(0.1)", "self.ago(0.1) * self.ago(0.05)",
+      "0.9 * self.ago(0.1).echo(0.1, 1.1)", "0.5 * self.ago(0.1 + 0.01 * self.ago(0.2))",
+    ] {
+    if !is_turned_down(louder) {
+      fail(louder)
+    }
+  }
+}

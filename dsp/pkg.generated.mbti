@@ -99,7 +99,7 @@ pub fn Adsr::tick(Self) -> Float
 pub struct Ago {
   // private fields
 }
-pub fn Ago::Ago(longest_s~ : Double, loops~ : Bool, block_size~ : Int32, sample_rate~ : SampleRate) -> Self
+pub fn Ago::Ago(longest_s~ : Double, loops~ : Bool, can_grow? : Bool, block_size~ : Int32, sample_rate~ : SampleRate) -> Self
 pub fn Ago::aim(Self, AudioBuffer, Int32, Int32) -> Unit
 pub fn Ago::hold(Self) -> Unit
 pub fn Ago::is_silent(Self) -> Bool

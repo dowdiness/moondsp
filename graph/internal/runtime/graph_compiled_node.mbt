@@ -116,14 +116,20 @@ fn compile_node(
       } else {
         Param(value=default)
       }
-    Ago(longest~, ..) => {
+    Ago(longest~, can_grow~, ..) => {
       let loops = role is (Loops | LoopsByItsTime)
       Ago(
         input=lanes[0],
         time=lanes[1],
         loops~,
         aims=!(role is Loops),
-        ago=@dsp.Ago(longest_s=longest, loops~, block_size~, sample_rate~),
+        ago=@dsp.Ago(
+          longest_s=longest,
+          loops~,
+          can_grow~,
+          block_size~,
+          sample_rate~,
+        ),
       )
     }
     Oscillator(input~, waveform~, phase~) =>

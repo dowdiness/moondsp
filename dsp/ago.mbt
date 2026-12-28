@@ -70,10 +70,13 @@ const AGO_LONGEST_LINE : Double = 16777216.0
 
 ///|
 /// `longest_s` is the longest time that can be asked for, in seconds. Longer ones
-/// count as that. Aborts unless `Ago::is_valid_longest(longest_s, sample_rate)`.
+/// count as that. A loop that `can_grow` is kept at full scale. One that cannot, as
+/// it gets weaker at each turn, stays as it is. Aborts unless
+/// `Ago::is_valid_longest(longest_s, sample_rate)`.
 pub fn Ago::Ago(
   longest_s~ : Double,
   loops~ : Bool,
+  can_grow~ : Bool = true,
   block_size~ : Int32,
   sample_rate~ : SampleRate,
 ) -> Ago {
@@ -102,7 +105,7 @@ pub fn Ago::Ago(
     fading: 0,
     fade: (AGO_FADE_SECONDS * hz).round().to_int().max(1),
     ahead: 0,
-    loudness: LoopLoudness(capacity.max(hz.to_int()), hz),
+    loudness: LoopLoudness(hz, can_grow~),
     audible: 0,
   }
 }
@@ -258,7 +261,12 @@ pub fn Ago::write(
   for i in from..<until {
     let sample = input.get(i)
     let sample : Float = if sample.is_finite() { sample } else { 0.0 }
-    let sample = if self.loops { self.loudness.limit(sample) } else { sample }
+    let sample = if self.loops {
+      let turn = if self.is_steady { self.now } else { self.places[i] }
+      self.loudness.limit(sample, turn)
+    } else {
+      sample
+    }
     let level = sample.abs()
     if level > AGO_AUDIBLE {
       self.audible = self.line.max_delay_samples()
@@ -276,8 +284,8 @@ pub fn Ago::is_silent(self : Ago) -> Bool {
 }
 
 ///|
-/// Nothing more is played into it. From now on a loop that would not end by itself
-/// is brought to an end.
+/// What played into it is over. From now on a loop fades out, unless it does so
+/// fast enough by itself.
 pub fn Ago::release(self : Ago) -> Unit {
   self.loudness.release()
 }
@@ -305,45 +313,80 @@ pub fn Ago::reset(self : Ago) -> Unit {
 const LOOP_LOUDEST : Double = 2.0
 
 ///|
+/// For a loop that gets weaker at each turn. It is never reached unless the turns were
+/// judged wrong.
+const LOOP_FAR : Double = 200.0
+
+///|
+/// How fast a released loop falls at least, in decibels a second. One that can grow has
+/// no end of its own. The other would come to one, but maybe after hours.
+const GROWING_FALL : Double = 10.0
+
+///|
+const WEAKER_FALL : Double = 1.0
+
+///|
 /// Keeps a loop from growing for ever. It is turned down by its loudest sample of
 /// the last turn, so that all of a turn is turned down alike: a level that fell
 /// between two loud moments would lift what is between them, turn by turn, until
-/// the wave is flat.
+/// the wave is flat. One that stayed much longer than a turn would turn it down again
+/// and again, until nothing is left.
+///
+/// Once released, it is held below a level that falls. Every sample is compared with
+/// the level at its own moment. So a loop falls evenly, however long a turn is, and
+/// one that falls faster by itself never touches it.
 priv struct LoopLoudness {
-  /// A turn of the loop or more, and at least a second.
-  window : Int32
+  /// How many samples are left of this window, which is a turn of the loop or more.
   mut left : Int32
-  /// The loudest sample of this window, and of the one before.
+  shortest : Int32
+  /// The loudest sample of this window, and of the one before, over `scale`.
   mut loudest : Double
   mut before : Double
+  /// What they may be.
+  mut most : Double
+  usual_most : Double
   mut gain : Double
   /// How much louder it can get from one sample to the next.
   rise : Double
-  /// Whole windows since the release. Below 0: it is not released.
-  mut released : Int32
-  /// How much a window has to be softer than the one before to end by itself.
+  /// 1 until it falls.
+  mut scale : Double
   fall : Double
-  /// What closes a loop. It stays 1 until then.
-  mut closing : Double
-  mut is_closing : Bool
-  halving : Double
+  /// Samples from the release until it falls. Below 0: it is held.
+  wait : Int32
+  mut waiting : Int32
 }
 
 ///|
-fn LoopLoudness::LoopLoudness(window : Int32, hz : Double) -> LoopLoudness {
-  let seconds = window.to_double() / hz
+/// Half a period of the lowest note that is heard as one. In a shorter window, the
+/// wave itself would be loud and quiet.
+const LOOP_WINDOW_SECONDS : Double = 0.01
+
+///|
+/// What was struck just before the release can still sound for so long.
+const RELEASE_WAIT_SECONDS : Double = 1.0
+
+///|
+fn LoopLoudness::LoopLoudness(hz : Double, can_grow~ : Bool) -> LoopLoudness {
+  let per_sample = (decibels : Double) => @math.pow(10.0, decibels / 20.0 / hz)
+  let (most, fall) = if can_grow {
+    (LOOP_LOUDEST, GROWING_FALL)
+  } else {
+    (LOOP_FAR, WEAKER_FALL)
+  }
+  let shortest = (LOOP_WINDOW_SECONDS * hz).to_int().max(1)
   {
-    window,
-    left: window,
+    left: shortest,
+    shortest,
+    wait: (RELEASE_WAIT_SECONDS * hz).to_int().max(1),
     loudest: 0.0,
     before: 0.0,
+    most,
+    usual_most: most,
     gain: 1.0,
-    rise: @math.pow(10.0, 3.0 / 20.0 / hz),
-    released: -1,
-    fall: @math.pow(10.0, -seconds / 20.0),
-    closing: 1.0,
-    is_closing: false,
-    halving: @math.pow(0.5, 1.0 / hz),
+    rise: per_sample(3.0),
+    scale: 1.0,
+    fall: per_sample(-fall),
+    waiting: -1,
   }
 }
 
@@ -357,8 +400,8 @@ fn LoopLoudness::passes(
 ) -> Bool {
   let level = self.loudest.max(loudest.to_double())
   guard self.gain == 1.0 &&
-    !self.is_closing &&
-    level.max(self.before) <= LOOP_LOUDEST &&
+    self.waiting < 0 &&
+    level.max(self.before) <= self.most &&
     count < self.left else {
     return false
   }
@@ -368,57 +411,61 @@ fn LoopLoudness::passes(
 }
 
 ///|
-fn LoopLoudness::limit(self : LoopLoudness, sample : Float) -> Float {
+/// `sample`, turned down if need be. `turn` is how many samples ago it was heard last.
+fn LoopLoudness::limit(
+  self : LoopLoudness,
+  sample : Float,
+  turn : Double,
+) -> Float {
   let input = sample.to_double()
-  self.loudest = self.loudest.max(input.abs())
+  if self.waiting > 0 {
+    self.waiting -= 1
+    if self.waiting == 0 {
+      self.most = self.loudest.max(self.before).min(self.most)
+    }
+  } else if self.waiting == 0 {
+    self.scale = (self.scale * self.fall).max(LOOP_NOTHING)
+  }
+  self.loudest = self.loudest.max(input.abs() / self.scale)
   let level = self.loudest.max(self.before)
-  let goal = if level > LOOP_LOUDEST { LOOP_LOUDEST / level } else { 1.0 }
+  let goal = if level > self.most { self.most / level } else { 1.0 }
   self.gain = goal.min(self.gain * self.rise)
   self.left -= 1
   if self.left == 0 {
-    self.end_window()
+    self.before = self.loudest
+    self.loudest = 0.0
+    self.left = turn.ceil().to_int().max(self.shortest)
   }
-  if self.is_closing {
-    self.closing *= self.halving
-  }
-  if self.gain == 1.0 && !self.is_closing {
+  if self.gain == 1.0 {
     sample
   } else {
-    Float::from_double(input * self.gain * self.closing)
+    Float::from_double(input * self.gain)
   }
 }
 
 ///|
-fn LoopLoudness::end_window(self : LoopLoudness) -> Unit {
-  if self.released >= 0 {
-    self.released += 1
-    // The first is not whole, and two whole ones are compared.
-    if self.released > 2 && self.loudest > self.before * self.fall {
-      self.is_closing = true
-    }
-  }
-  self.before = self.loudest
-  self.loudest = 0.0
-  self.left = self.window
-}
+/// Far below what can be heard, and far from 0, by which nothing can be divided.
+const LOOP_NOTHING : Double = 1.0e-12
 
 ///|
 fn LoopLoudness::release(self : LoopLoudness) -> Unit {
-  if self.released < 0 {
-    self.released = 0
+  if self.waiting < 0 {
+    self.waiting = self.wait
   }
 }
 
 ///|
 fn LoopLoudness::hold(self : LoopLoudness) -> Unit {
-  self.released = -1
-  self.is_closing = false
-  self.closing = 1.0
+  self.waiting = -1
+  self.most = self.usual_most
+  self.loudest *= self.scale
+  self.before *= self.scale
+  self.scale = 1.0
 }
 
 ///|
 fn LoopLoudness::reset(self : LoopLoudness) -> Unit {
-  self.left = self.window
+  self.left = self.shortest
   self.loudest = 0.0
   self.before = 0.0
   self.gain = 1.0

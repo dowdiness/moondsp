@@ -175,8 +175,9 @@ sound drop(pitch) {
   that jumps fades to its new place in 10 ms.
 - `self` always needs a time, since a sound cannot be made of what it is just now.
   The shortest is one sample.
-- A loop that gets louder and louder, as with `1.2 * self.ago(0.3)`, is turned down to
-  stay at one level. One that would sound for ever comes to its end after the note.
+- A loop that can get louder and louder, as with `1.2 * self.ago(0.3)`, is turned down
+  to stay at one level, and fades out after the note, by 10 dB a second. One that gets
+  weaker at each turn is never turned down. Its end takes at most 100 seconds.
 - The note rings until its past is silent. If its own sound does not end by itself, as
   `sine(pitch)` without a shape, it stops with the note, and its echoes with it.
 
