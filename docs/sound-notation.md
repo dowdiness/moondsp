@@ -220,7 +220,8 @@ be left out from the end, and has that value while a pattern rests.
   each note, and after it about the whole, tail included. `.gain("1 0.2").echo(0.3)` makes the
   second note quiet, and the first goes on in its echo. `.echo(0.3).gain("1 0.2")` makes all quiet
   while the second step lasts, the echo of the first note too. `.fadeOut(4)` after an echo
-  fades the echo as well.
+  fades the echo as well. `.pan` and `.jux` after an effect turn down the far ear and leave the near
+  one as it is. Before it they move each note from ear to ear, which is up to 3 dB louder at a side.
 - **A method about time moves patterns and not the seconds.** `x.echo(0.3).fast(2)`
   plays twice as many notes, and the echo stays at 0.3 seconds. The steps of a pattern in the
   brackets move as those of a `.gain` do.

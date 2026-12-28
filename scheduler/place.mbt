@@ -173,10 +173,16 @@ fn Place::sleep(self : Place) -> Unit {
 }
 
 ///|
+/// Forget what the score said too.
 fn Place::reset(self : Place) -> Unit {
-  if self.is_awake {
-    self.sleep()
+  for control in self.inputs {
+    control.value = control.usual
   }
+  for control in self.filters {
+    control.value = control.usual
+  }
+  self.strip.reset()
+  self.sleep()
   self.input.empty()
   self.is_told = false
   self.is_held = true

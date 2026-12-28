@@ -51,7 +51,8 @@ fn LoopGrowth::LoopGrowth(
 
 ///|
 /// How far the parameter at `index` can go in a block without moving a time by more
-/// than an `Ago` follows. More than that is a jump. Without limit if nobody knows how
+/// than an `Ago` follows. More than that is a jump. Each is judged as if no other moved: two
+/// that move one time together can go too far in a line, and the `Ago` fades then. Without limit if nobody knows how
 /// much it moves a time, as steps in what moves are worse than a line in what jumps.
 fn LoopGrowth::longest_glide(
   self : LoopGrowth,

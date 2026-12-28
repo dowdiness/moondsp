@@ -160,6 +160,56 @@ test "what a mix cannot have leaves the whole as it is" {
 }
 
 ///|
+test "playing again starts with nothing of the values before" {
+  // No mix can have the first gain or pan, so nothing tells the whole to leave the last.
+  for
+    each in [
+      "gain(\"-1 0.3\")", "pan(\"2 -0.5\")", "gain(\"0.2 1\").pan(\"0 1\")",
+    ] {
+    let (player, cue) = player_of("note(\"60*8\").s(\"drop\").thru().\{each}")
+    let both = () => {
+      let samples : Array[Float] = []
+      for _ in 0..<94 {
+        ignore(player.process(up_to=128))
+        let { left, right, } = player.output()
+        for i in 0..<left.length() {
+          samples.push(left[i])
+          samples.push(right[i])
+        }
+      }
+      samples
+    }
+    cue.start()
+    let first = both()
+    cue.start()
+    assert_true(both() == first)
+  }
+}
+
+///|
+test "a pan of the whole is a balance, as of a stereo sample" {
+  // Halfway to the right, the right ear stays as it is and the left is halved. A note
+  // moves instead from one ear to the other, and is louder at the side.
+  let (player, cue) = player_of("\{held}.thru().pan(0.5)")
+  cue.start()
+  let dry = heard("\{held}.thru()", 0.5)
+  let mut at = 0
+  while at < dry.length() {
+    ignore(player.process(up_to=128))
+    let { left, right, } = player.output()
+    for i in 0..<left.length() {
+      if at + i < dry.length() {
+        // Both ears of the dry one are the same.
+        let y = dry[at + i].to_double()
+        assert_true((left[i].to_double() - 0.5 * y).abs() < 0.000001)
+        assert_true((right[i].to_double() - y).abs() < 0.000001)
+      }
+    }
+    at += left.length()
+  }
+}
+
+///|
 test "a value in the brackets can be a pattern or a signal" {
   let x = "note(\"60 64 67 72\").s(\"drop\")"
   assert_alike("\{x}.more(\"1 0.2\")", "\{x}.thru().gain(\"1 0.2\")")
@@ -169,15 +219,17 @@ test "a value in the brackets can be a pattern or a signal" {
   )
   // While it rests, the input has its own value, which is 2.
   assert_alike("\{x}.more(\"1 ~\")", "\{x}.thru().gain(\"1 2\")")
-  // Time methods do to it what they do to a gain.
+  // Time methods do to it what they do to a gain of the notes. These are over before the
+  // next step.
+  let short = "\{x}.decay(0.03)"
   for
     each in [
       "fast(2)", "slow(2)", "late(1/8)", "rev()", "iter(4)", "every(2, fast(2))",
       "loopCycle(1, 1)", "every(2, rev())",
     ] {
     assert_alike(
-      "\{x}.more(\"1 0.2 0.5\").\{each}",
-      "\{x}.thru().gain(\"1 0.2 0.5\").\{each}",
+      "\{short}.more(\"1 0.2 0.5 0.8\").\{each}",
+      "\{short}.gain(\"1 0.2 0.5 0.8\").thru().\{each}",
     )
   }
 }
@@ -188,28 +240,30 @@ test "a time that jumps goes on with what is there, and one that moves bends it"
   assert_alike(
     "note(\"60 64\").s(\"drop\").decay(0.05).echo(\"0.05 0.1\", 0.2)", "stack(note(\"60 ~\").s(\"drop\").decay(0.05).echo(0.05, 0.2), note(\"~ 64\").s(\"drop\").decay(0.05).echo(0.1, 0.2))",
   )
-  // The line of the time gets longer by 0.01 s in 1 s, so a wave of 100 Hz comes out
-  // with 99 Hz. In a beat with 99 Hz it stays, in one with 100 Hz it turns once.
+  // The time gets longer by 0.01 s in 1 s, so a wave of 100 Hz comes out with 99 Hz. In
+  // half a second one of 99 Hz turns 49.5 times and one of 100 Hz 50 times.
   let wave = "sound flat(pitch) { output sine(100) * hold(100); } sound past(signal, time) { output signal.ago(time); }"
-  let moved = heard(
-    "\{wave} note(\"60\").s(\"flat\").slow(8).past(saw.range(0.1, 0.18).slow(4))",
-    4.0,
-  )
-  let turns = (hertz : Double) => {
+  let turned = (time : String) => {
+    let samples = heard(
+      "\{wave} note(\"60\").s(\"flat\").slow(8).past(\{time})",
+      4.0,
+    )
     let part = (from : Int32) => {
       let mut re = 0.0
       let mut im = 0.0
       for i in from..<(from + 2000) {
-        let angle = 2.0 * @math.PI * hertz * i.to_double() / 8000.0
-        re += moved[i].to_double() * @math.cos(angle)
-        im += moved[i].to_double() * @math.sin(angle)
+        let angle = 2.0 * @math.PI * 100.0 * i.to_double() / 8000.0
+        re += samples[i].to_double() * @math.cos(angle)
+        im += samples[i].to_double() * @math.sin(angle)
       }
+      assert_true(re * re + im * im > 1000.0)
       @math.atan2(im, re)
     }
-    let turn = part(16000) - part(8000)
-    (turn / (2.0 * @math.PI)).abs()
+    let turns = (part(20000) - part(16000)).abs() / (2.0 * @math.PI)
+    turns.min(1.0 - turns)
   }
-  assert_true(turns(99.0) < 0.01)
+  assert_true((turned("saw.range(0.1, 0.18).slow(4)") - 0.5).abs() < 0.01)
+  assert_true(turned("0.1") < 0.01)
 }
 
 ///|
@@ -234,6 +288,16 @@ test "a copy that sounds different has an effect of its own" {
   assert_alike(
     "\{x}.bend().off(1/4, transpose(7).lpf(900))",
     "stack(\{x}.bend(), \{x}.transpose(7).late(1/4).bend().lpf(900))",
+  )
+  // Patterns in the brackets go with the copy, and in every effect of several.
+  let short = "note(\"60 64 67 72\").s(\"drop\").decay(0.03)"
+  assert_alike(
+    "\{short}.more(\"1 0.5 0.8 0.3\").off(1/8, gain(0.2))",
+    "stack(\{short}.gain(\"1 0.5 0.8 0.3\"), \{short}.gain(\"1 0.5 0.8 0.3\").late(1/8).gain(0.2)).thru()",
+  )
+  assert_alike(
+    "\{short}.more(\"1 0.5\").bend().more(\"1 0.25 0.5 1\").fast(2).rev()",
+    "\{short}.gain(\"1 0.5\").bend().gain(\"1 0.25 0.5 1\").fast(2).rev()",
   )
   // The left ear has the pattern as it is.
   assert_alike("\{x}.bend().jux(transpose(7))", "\{x}.bend().pan(-1)")
@@ -283,6 +347,13 @@ test "a loop whose level a score sets is kept at full scale, others are left alo
   let loud = heard("\{x}.echo(0.25, \"1 1.1\")", 8.0)
   assert_true(loudest_between(loud, 6.0, 8.0) > 1.0)
   assert_true(loudest_between(loud, 0.0, 8.0) < 6.0)
+  // One that gets weaker by itself is only louder if its notes are.
+  let quiet = heard("note(\"60*8\").s(\"drop\").gain(0.3).echo(0.25, 0.9)", 8.0)
+  let sum = heard("\{x}.echo(0.25, 0.9)", 8.0)
+  assert_true(loudest_between(sum, 6.0, 8.0) > 1.0)
+  for i, y in sum {
+    assert_true((y - 10.0 * quiet[i]).abs() < 0.0001)
+  }
 }
 
 ///|

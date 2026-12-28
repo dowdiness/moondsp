@@ -27,6 +27,12 @@ fn Strip::Strip() -> Strip {
 }
 
 ///|
+/// As before the score said anything.
+fn Strip::reset(self : Strip) -> Unit {
+  self.aim(nothing_said, 0)
+}
+
+///|
 /// Go to what the score says, by control, in `period` samples, or at once for 0. Where
 /// that is nothing that a mix can have, it stays as it is, as a sounding note does.
 fn Strip::aim(
@@ -49,6 +55,12 @@ fn Strip::aim(
   self.delay.take(said_to(said, DelaySend, DelaySend), DelaySend, period)
   self.duck.take(said_to(said, Duck, Duck), Duck, period)
 }
+
+///|
+let nothing_said : FixedArray[@control.ControlValue] = FixedArray::make(
+  controls.length(),
+  @control.ControlValue::absent(),
+)
 
 ///|
 fn said_to(
