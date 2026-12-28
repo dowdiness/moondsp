@@ -1,0 +1,40 @@
+// Sounds that stand after a phrase. All its notes go through them together.
+
+sound drop(pitch, envelope = decay(0.15)) {
+  output 0.5 * sine(pitch) * envelope;
+}
+
+sound pad(pitch, envelope = attack(0.4).release(1.2)) {
+  output 0.2 * (saw(pitch * 0.998) + saw(pitch * 1.002)).lpf(900) * envelope;
+}
+
+// It hears itself, a little darker each time.
+sound echo(signal, time, level = 0.6) {
+  output signal + level * self.ago(time).lpf(1500);
+}
+
+// The time sways, so the two copies move against each other.
+sound sway(signal, depth = 0.003) {
+  output 0.7 * (signal + signal.ago(0.004 + depth * sine(0.3)));
+}
+
+// Bends what is loud more than what is quiet. A chord sounds rougher than its notes.
+sound crunch(signal, amount = 0.8) {
+  output signal - amount * signal * signal * signal;
+}
+
+bpm(96);
+song(
+  section("falls", 2, stack(
+    note("e5 ~ b5 g5 ~ ~ ~ ~").s("drop").echo(0.3125, 0.7),
+    note("[e3,b3,g4]").s("pad").sway()
+  )),
+  section("beat", 4, stack(
+    note("e5 ~ b5 g5 ~ d5 ~ ~").s("drop").echo(0.3125, 0.7),
+    note("[e3,b3,g4] [c3,g3,e4]").s("pad").crunch().sway(),
+    s("bd ~ [~ bd] ~"),
+    s("~ sd").every(2, echo(0.15625, 0.5))
+  )),
+  part("one", "falls"),
+  part("two", "beat")
+)

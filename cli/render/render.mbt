@@ -34,6 +34,8 @@ pub struct Rendering {
   priv accepted : @check.AcceptedScore
   sections : ArrayView[Section]
   layers : ArrayView[Layer]
+  /// Whether sounds after a phrase were heard.
+  priv has_effects : Bool
 }
 
 ///|
@@ -156,6 +158,7 @@ priv struct Performance {
   log : OnsetLog?
   meter : Meter
   ring : Ring
+  mut has_effects : Bool
 }
 
 ///|
@@ -194,6 +197,7 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
     log,
     meter,
     ring,
+    has_effects: false,
   }
 }
 
@@ -225,6 +229,9 @@ fn Performance::next_block(self : Performance) -> Bool raise RenderFailure {
   }
   self.meter.end_block(written - before)
   if rendered {
+    let effects_sound = self.job.accepted.player.effects_sound()
+    self.has_effects = self.has_effects || effects_sound
+    self.ring.sounding = self.ring.sounding || effects_sound
     self.ring.hear(before, self.job.accepted.player.output())
   }
   rendered && !self.ring.is_over(written)
@@ -261,6 +268,7 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
     accepted,
     sections: sections[:],
     layers: self.meter.finish()[:],
+    has_effects: self.has_effects,
   }
 }
 
