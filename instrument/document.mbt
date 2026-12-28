@@ -73,7 +73,7 @@ fn playable(
   text : String,
 ) -> (Array[Playable], Array[(String, String)], Int32) raise Mistake {
   let reader = Reader(text)
-  let budget = Budget::{ steps: 0, }
+  let budget = Budget::{ steps: 0, past: 0.0, }
   let written = []
   let parts = []
   let mut score_at = 0

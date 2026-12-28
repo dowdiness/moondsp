@@ -22,13 +22,20 @@ fn ready(name : String) -> Ready? {
           // Two noises of one sound differ.
           builder.noises += 1
           let seed = builder.noises
-          builder.push([], (wires, _) => wires.patch.noise(seed~))
+          builder.push([], range=(-1.0, 1.0), (wires, _) => {
+            wires.patch.noise(seed~)
+          })
         },
       })
     "gain" =>
       Some({
         inputs: [need(SIGNAL), need("amount")],
         part: (builder, args) => builder.apply(Multiply, args[0].value, args[1]),
+      })
+    "ago" =>
+      Some({
+        inputs: [need(SIGNAL), need("time")],
+        part: (builder, args) => builder.ago(args[0].value, args[1]),
       })
     "lpf" => Some(filter(LowPass))
     "hpf" => Some(filter(HighPass))
@@ -52,9 +59,10 @@ fn oscillator(waveform : @moondsp.Waveform) -> Ready {
   {
     inputs: [need("pitch"), usual("bend", 0.0)],
     part: (builder, args) => {
-      builder.push([args[0].value, args[1].value], (wires, inputs) => {
-        wires.patch.oscillator(inputs[0], waveform~, phase=inputs[1])
-      })
+      builder.push([args[0].value, args[1].value], range=(-1.0, 1.0), (
+        wires,
+        inputs,
+      ) => wires.patch.oscillator(inputs[0], waveform~, phase=inputs[1]))
     },
   }
 }

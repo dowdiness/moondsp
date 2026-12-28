@@ -1,0 +1,116 @@
+///|
+test "self is what the sound gives, and ago when it was" {
+  let time = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
+    p.decay(gate=p.gate(Gate), time=0.05)
+  }
+  plays_like(it("sine(pitch) * decay(0.05) + 0.6 * self.ago(0.1).lpf(1500)"), p => {
+    let struck = p.sine(pitch(p)) * time(p)
+    p.feedback(past => {
+      struck + past.ago(0.1, longest_s=0.1).lowpass(cutoff_hz=1500.0).gain(0.6)
+    })
+  })
+  // Of what is not itself. There it is one place in the past and no loop.
+  plays_like(it("(sine(pitch) * decay(0.05)).ago(0.1)"), p => {
+    (p.sine(pitch(p)) * time(p)).ago(0.1, longest_s=0.1)
+  })
+  // A time that moves.
+  plays_like(it("saw(pitch).ago(0.01 + 0.004 * sine(3)) * decay(0.05)"), p => {
+    p
+    .saw(pitch(p))
+    .ago(p.constant(0.01) + p.sine(3.0).gain(0.004), longest_s=0.014) *
+    time(p)
+  })
+}
+
+///|
+test "each sound has its own self, wherever it is used" {
+  let echo = "sound echo(signal, time) { output signal + 0.5 * self.ago(time); } "
+  let struck = "sine(pitch) * decay(0.05)"
+  plays_like(
+    echo + it("(\{struck}).echo(0.1).echo(0.03) + 0.3 * self.ago(0.07)"),
+    p => {
+      let struck = p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.05)
+      p.feedback(outer => {
+        let first = p.feedback(past => {
+          struck + past.ago(0.1, longest_s=0.1).gain(0.5)
+        })
+        let second = p.feedback(past => {
+          first + past.ago(0.03, longest_s=0.03).gain(0.5)
+        })
+        second + outer.ago(0.07, longest_s=0.07).gain(0.3)
+      })
+    },
+  )
+  // What stands in the brackets of another sound still is about this one.
+  plays_like(echo + it("(\{struck} + 0.4 * self.ago(0.05)).echo(0.1)"), p => {
+    let struck = p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.05)
+    p.feedback(past => {
+      struck +
+      past.ago(0.05, longest_s=0.05).gain(0.4) +
+      past.ago(0.1, longest_s=0.1).gain(0.5)
+    })
+  })
+  // In a `let`, also one that is not heard.
+  plays_like(
+    "sound it(pitch) { let late = 0.5 * self.ago(0.1); let idle = self.ago(1); output \{struck} + late; }",
+    p => {
+      let struck = p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.05)
+      p.feedback(past => struck + past.ago(0.1, longest_s=0.1).gain(0.5))
+    },
+  )
+}
+
+///|
+test "a mistake about the past is told at its place" {
+  let written = [
+    it("self"),
+    it("self * decay(1)"),
+    it("self.lpf(100).ago(1)"),
+    it("self(1)"),
+    it("sine(pitch).ago()"),
+    it("sine(pitch).ago(1, 2)"),
+    it("sine(pitch).ago(-1)"),
+    it("ago(sine(pitch), 1)"),
+    "sound self(pitch) { output pitch; }",
+    "sound it(ago = 1) { output ago; }",
+    "sound it(pitch) { let self = 1; output pitch; }",
+    "sound it(late = decay(self.ago(1))) { output late; }",
+    it("sine(pitch) * decay(1) + self.ago(40)"),
+  ]
+  inspect(
+    written.map(mistake).join("\n"),
+    content=(
+      #|say when: self.ago(seconds) | self; }
+      #|say when: self.ago(seconds) | self * decay
+      #|say when: self.ago(seconds) | self.lpf(100
+      #|say when: self.ago(seconds) | self(1); }
+      #|'ago' needs 'time' | ago(); }
+      #|'ago' takes no more than 1 values | 2); }
+      #|a time ago is 0 seconds or more, not -1 | -1); }
+      #|expected a value, found 'ago' | ago(sine(pit
+      #|'self' is a word of the notation; choose another name | self(pitch) 
+      #|'ago' is a word of the notation; choose another name | ago = 1) { o
+      #|'self' is a word of the notation; choose another name | self = 1; ou
+      #|'self' is what a sound gives; it has none here | self.ago(1))
+      #|the times ago of all sounds add up to more than 29 seconds | 40); }
+    ),
+  )
+}
+
+///|
+test "a score sets a time, as any input" {
+  let sound = "sound it(pitch, time = 0.05) { output 0.3 * sine(pitch) * decay(0.05) + 0.5 * self.ago(time); } bpm(240); "
+  let own = "sound it(pitch, time = 0.02) { output 0.3 * sine(pitch) * decay(0.05) + 0.5 * self.ago(time); } bpm(240); "
+  assert_eq(render(sound + "s(\"it\").time(0.02)"), render(own + "s(\"it\")"))
+  assert_true(render(sound + "s(\"it\")") != render(own + "s(\"it\")"))
+  inspect(
+    [
+      refusal(sound + "s(\"it\").time(3)"),
+      refusal(sound + "s(\"it\").time(-0.1)"),
+    ].join("\n"),
+    content=(
+      #|position 114: control 'time' on instrument 'it' expects a value between 0 and 2, got 3
+      #|position 114: control 'time' on instrument 'it' expects a value between 0 and 2, got -0.1
+    ),
+  )
+}

@@ -37,7 +37,11 @@ priv struct Part {
   /// What it is once the note is over and every shape that comes to 0 is there.
   /// `None` when it goes on moving. A `Float`, computed in the same steps as the
   /// engine does: with other rounding, 0 here could be a hum there.
-  left : Float?
+  mut left : Float?
+  /// The numbers between which it stays, where the text says so.
+  range : (Double, Double)?
+  /// The part that a sound gives in which this one is `self`.
+  mut closed_by : Int32?
   /// Add it to a patch, with a signal for each of `inputs`.
   wire : (Wires, Array[Wire]) -> Wire
   settings : Array[Setting]
@@ -71,6 +75,8 @@ const MAX_STEPS : Int32 = 4096
 /// What one text has cost to write out so far.
 priv struct Budget {
   mut steps : Int32
+  /// The seconds of the past that a note of each sound keeps.
+  mut past : Double
 }
 
 ///|
@@ -87,10 +93,11 @@ fn Builder::push(
   self : Builder,
   inputs : Array[Value],
   left~ : Float? = None,
+  range? : (Double, Double),
   settings~ : Array[Setting] = [],
   wire : (Wires, Array[Wire]) -> Wire,
 ) -> Value {
-  self.parts.push({ inputs, left, wire, settings, })
+  self.parts.push({ inputs, left, range, closed_by: None, wire, settings, })
   Moving(self.parts.length() - 1)
 }
 
@@ -236,7 +243,7 @@ fn Builder::shape(
     }
   }
   let left : Float? = if comes_to_0 { Some(0.0) } else { None }
-  self.push([], left~, settings~, (wires, _) => {
+  self.push([], left~, range=(0.0, 1.0), settings~, (wires, _) => {
     let { patch, .. } = wires
     let set = (control : @moondsp.PatchControl, value : Setting) => {
       match value {
@@ -285,15 +292,28 @@ fn Builder::wire(
       Input(index) => inputs[index].unwrap().signal()
     }
   }
-  for i, part in self.parts {
-    wires.push(
-      if heard[i] {
-        (part.wire)({ patch, inputs, }, part.inputs.map(wire))
+  /// Up to part `until`, without it.
+  fn add(until : Int32) -> Unit {
+    while wires.length() < until {
+      let i = wires.length()
+      let part = self.parts[i]
+      if !heard[i] {
+        wires.push(patch.constant(0.0))
+      } else if part.closed_by is Some(end) {
+        ignore(
+          patch.feedback(itself => {
+            wires.push(itself)
+            add(end + 1)
+            wires[end]
+          }),
+        )
       } else {
-        patch.constant(0.0)
-      },
-    )
+        wires.push((part.wire)({ patch, inputs, }, part.inputs.map(wire)))
+      }
+    }
   }
+
+  add(self.parts.length())
   wire(output)
 }
 
@@ -324,17 +344,107 @@ fn Builder::heard(self : Builder, output : Value) -> (Array[Bool], Array[Bool]) 
 }
 
 ///|
-/// `locals` has the inputs, and gets the `let`s after them.
+/// `locals` has the inputs, and gets `self` and the `let`s after them.
 fn Builder::body(
   self : Builder,
   body : Body,
   locals : Array[Placed],
   depth : Int32,
 ) -> Value raise Mistake {
+  if !body.hears_itself {
+    // Nothing asks for it, but it has its place.
+    locals.push({ value: Fixed(0.0), at: body.output.at, })
+  } else {
+    // It comes to an end if the rest does.
+    let itself = self.push([], left=Some(0.0), (_, _) => {
+      abort("the way back of a loop is no part")
+    })
+    locals.push({ value: itself, at: body.output.at, })
+  }
   for value in body.lets {
     locals.push(self.expr(value, locals, depth))
   }
-  self.expr(body.output, locals, depth).value
+  let output = self.expr(body.output, locals, depth).value
+  if body.hears_itself &&
+    locals[locals.length() - body.lets.length() - 1].value is Moving(itself) &&
+    output is Moving(end) {
+    self.parts[itself].closed_by = Some(end)
+    if !(self.parts[end].left is Some(0.0)) {
+      self.parts[end].left = None
+    }
+  }
+  output
+}
+
+///|
+/// The longest time of a note's past where the text does not say how long it is.
+const LONGEST_IN_NOTE : Double = 2.0
+
+///|
+/// What a text remembers, in seconds of one note of each sound. With `VOICES` of
+/// each that is 64 MB at 48 kHz.
+const MAX_PAST : Double = 29.0
+
+///|
+/// `signal` as it was `time` ago.
+fn Builder::ago(
+  self : Builder,
+  signal : Value,
+  time : Placed,
+) -> Value raise Mistake {
+  let longest = match time.value {
+    Fixed(seconds) => {
+      guard seconds >= 0.0 else {
+        raise Mistake(
+          time.at,
+          "a time ago is 0 seconds or more, not \{seconds}",
+        )
+      }
+      seconds
+    }
+    Input(_) => {
+      ignore(
+        self.setting(
+          time,
+          "ago",
+          0.0,
+          LONGEST_IN_NOTE,
+          "from 0 to \{LONGEST_IN_NOTE} seconds",
+        ),
+      )
+      LONGEST_IN_NOTE
+    }
+    Moving(_) =>
+      match self.range(time.value) {
+        Some((_, most)) => most
+        None => LONGEST_IN_NOTE
+      }
+  }
+  self.budget.past += longest
+  guard self.budget.past <= MAX_PAST else {
+    raise Mistake(
+      time.at,
+      "the times ago of all sounds add up to more than \{MAX_PAST} seconds",
+    )
+  }
+  // A line has some length.
+  let longest_s = longest.max(0.001)
+  let range = match self.range(signal) {
+    Some((least, most)) => Some((least.min(0.0), most.max(0.0)))
+    None => None
+  }
+  self.push([signal, time.value], left=self.left(signal), range?, (_, inputs) => {
+    inputs[0].ago(inputs[1], longest_s~)
+  })
+}
+
+///|
+fn Builder::range(self : Builder, value : Value) -> (Double, Double)? {
+  match value {
+    Fixed(number) => Some((number, number))
+    Moving(part) => self.parts[part].range
+    Input(_) => None
+  }
 }
 
 ///|
@@ -428,7 +538,11 @@ fn Builder::apply(
         (Some(x), Some(y)) => Some(x + y)
         _ => None
       }
-      self.push([a, b], left~, (_, inputs) => inputs[0] + inputs[1])
+      let range = match (self.range(a), self.range(b)) {
+        (Some((a, b)), Some((c, d))) => Some((a + c, b + d))
+        _ => None
+      }
+      self.push([a, b], left~, range?, (_, inputs) => inputs[0] + inputs[1])
     }
     (Subtract, _, _) =>
       self.apply(Add, a, {
@@ -442,10 +556,25 @@ fn Builder::apply(
         (Some(x), Some(y)) => Some(x * y)
         _ => None
       }
+      let range = match (self.range(a), self.range(b)) {
+        (Some((a, b)), Some((c, d))) => {
+          let ends = [a * c, a * d, b * c, b * d]
+          Some(
+            (
+              ends.fold(init=ends[0], (x, y) => x.min(y)),
+              ends.fold(init=ends[0], (x, y) => x.max(y)),
+            ),
+          )
+        }
+        _ => None
+      }
       match (a, b) {
         (signal, Fixed(level)) | (Fixed(level), signal) =>
-          self.push([signal], left~, (_, inputs) => inputs[0].gain(level))
-        _ => self.push([a, b], left~, (_, inputs) => inputs[0] * inputs[1])
+          self.push([signal], left~, range?, (_, inputs) => {
+            inputs[0].gain(level)
+          })
+        _ =>
+          self.push([a, b], left~, range?, (_, inputs) => inputs[0] * inputs[1])
       }
     }
     (Divide, _, Fixed(0.0)) => raise Mistake(at, "nothing can be divided by 0")

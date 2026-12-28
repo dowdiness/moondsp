@@ -145,6 +145,7 @@ the other methods for samples do nothing.
 | `noise()` | noise from -1 to 1. Every note has the same, and two in one sound differ |
 | `.lpf(cutoff, q = 0.707)`, also `.hpf` and `.bpf` | what stands before the dot, through a filter |
 | `.gain(amount)` | what stands before the dot, times `amount` |
+| `.ago(time)` | what stands before the dot, as it was `time` seconds ago |
 
 `sawtooth` and `triangle` are other names of `saw` and `tri`.
 
@@ -157,6 +158,30 @@ voice stays in use until it is quiet.
 Each time a part is written it is a separate one. Use `let` to use one twice.
 
 Numbers are written as in Mini, also `.5`. `+ - * /` and brackets calculate. Nothing can be divided by a value that moves.
+
+## The past
+
+`x.ago(0.3)` is `x` as it was 0.3 seconds ago. `self` is all that the sound gives in
+which it is written, so `self.ago(0.3)` hears itself, again and again. This is an echo:
+
+```text
+sound drop(pitch) {
+  output 0.5 * sine(pitch) * decay(0.15) + 0.6 * self.ago(0.3).lpf(1500);
+}
+```
+
+- The times are exact to the sample, and one that falls between two is read between them.
+- A time can move, which bends the pitch: `saw(pitch).ago(0.01 + 0.004 * sine(0.5))`. One
+  that jumps fades to its new place in 10 ms.
+- `self` always needs a time, since a sound cannot be made of what it is just now.
+  The shortest is one sample.
+- A loop that gets louder and louder, as with `1.2 * self.ago(0.3)`, is turned down to
+  stay at one level. One that would sound for ever comes to its end after the note.
+- The note rings until its past is silent. If its own sound does not end by itself, as
+  `sine(pitch)` without a shape, it stops with the note, and its echoes with it.
+
+Each note has its own past. An echo that all notes of a phrase share cannot be written
+yet.
 
 ## Parts of your own
 
@@ -190,6 +215,9 @@ after another one yet: `soften` works in sounds only.
 - The sounds of a text take at most 4096 steps to write out. Each number, name,
   call and calculation is one, again each time its sound is used. A few lines that
   use each other in doubles would otherwise take for ever to read.
+- A time ago that a score can set is at most 2 seconds, and one that is calculated
+  from such an input stays at 2. All times ago in the sounds of a text add up to at
+  most 29 seconds, since each of 12 notes keeps its own past.
 - Values are nested less than 128 deep, counted in the same way.
 
 ## From MoonBit

@@ -224,6 +224,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `@instrument.read_instruments(text)` for instruments without a score.
 - A browser player can have more than 128 voices.
 
+### A sound that hears its past
+
+- In a sound, `x.ago(0.3)` is `x` as it was 0.3 seconds ago, and `self.ago(0.3)` is
+  the sound itself ([guide](docs/sound-notation.md#the-past)). So echoes, flangers and
+  strings can be written:
+
+  ```text
+  sound drop(pitch) {
+    output 0.5 * sine(pitch) * decay(0.15) + 0.6 * self.ago(0.3).lpf(1500);
+  }
+  ```
+
+- **Breaking:** `self` and `ago` are words of the notation. No sound, input or `let`
+  can have these names.
+- Added `Signal::ago`, for patches. A `PatchBuilder::feedback` that is closed by it
+  is exact to the sample, and runs in pieces, not sample by sample.
+- **Breaking:** `NodeKind` has the case `Ago`.
+
 ### Write sounds above a score
 
 - A score can define its own sounds ([guide](docs/sound-notation.md),

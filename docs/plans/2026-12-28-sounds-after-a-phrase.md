@@ -296,8 +296,9 @@ A line cannot grow on the audio thread, so its length is decided with the text.
 - **After a phrase**, all values of an input are in the text: numbers, steps, the ends of a signal. The
   largest time follows by calculating with ranges. A time whose range has no end is refused.
 - **In a note**, an input can be set by a score that is not known yet. A time that depends on one may be at
-  most 2 seconds, and a larger value in the score is refused, as for the parts of a shape. A time of
-  numbers only may be as long as it is.
+  most 2 seconds. An input that is itself such a time takes no more than that from a score, which refuses a larger value, as for
+  the parts of a shape. A time that is calculated from inputs stays at 2 seconds where it would be longer. A time of
+  numbers only may be as long as it is. All times ago in one sound together are at most 29 seconds, which are 64 MB with 12 voices.
 
 ### Limits, and why
 
