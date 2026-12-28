@@ -1,6 +1,6 @@
 # Sounds after a phrase
 
-- **Status:** Design, before implementation. Reviewed once and changed
+- **Status:** Design. Reviewed twice and changed. Step 1 is built
 - **Date:** 2026-12-28
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sound notation](../sound-notation.md)
@@ -64,7 +64,7 @@ read it. Nothing here is for playing by hand.
    note too. After an effect, `.duck` turns the whole down, also a `bd` that is part of it. To
    keep the drum, write `stack(s("bd*4"), bass.echo(0.3).duck(0.8))`.
 5. **A method about time moves patterns, never seconds.** These are `.fast`, `.slow`, `.early`,
-   `.late`, `.rev`, `.ply`, `.iter`, `.loopCycle` and `.scramble`. They move notes and the steps of patterns in
+   `.late`, `.rev`, `.ply`, `.iter`, `.loopCycle`, `.scramble` and `.loopAt`, which also is about notes. They move notes and the steps of patterns in
    brackets, and do to a pattern of values what they do to one of `.gain`.
    `x.echo(0.3).fast(2)` plays twice as many notes, and the echo stays at 0.3 seconds.
 6. **Effects are heard in the order in which they are written.** `.echo(0.3).crunch(2)`
@@ -118,7 +118,9 @@ that rings into the next step.
 - The time is exact: 0.3 seconds at 48 kHz is 14,400 samples. A time that falls between
   samples is read between them.
 - A time that **moves** bends the pitch as a tape does. One that **jumps** fades from the
-  old place to the new in 10 ms. Neither clicks. Signals move, steps of a pattern jump.
+  old place to the new in 10 ms. Neither clicks. Which of the two it is depends only on how far it goes
+  from one reading of the score to the next: more than about 5 ms is a jump. So the steps of a pattern
+  jump unless they are tiny, and signals move unless they are very fast.
 - Before the sound began there is silence.
 - In a loop the shortest time is one sample. Shorter times, also below 0, count as that.
 - The longest time follows from the text (see "How long a past is").
@@ -158,12 +160,18 @@ until the fade has ended, and then the latest time counts. So there are never mo
 follows a signal goes in a straight line from the last value read to the present one during the next 128 samples. This is
 so for all inputs of an effect, and in a note for those that reach a time of `ago`. Other inputs of notes stay as they are today.
 
-**A loop that grows is turned down.** The line knows the loudest sample that it was given in the present
-window and in the one before. A window is as long as the line, and at least one second. Above 2.0, which is full scale at the usual master
-gain, what is written is divided by the louder of the two, times 2.0. Turning down gets stronger at once and weaker by at most 3 dB a second.
-Clipping makes the wave square, and so does a level that falls between two loud moments, as in the first version of
-this design. With two windows, 1.2 times a struck note and 1.2 times a single period both keep the ratio of peak to RMS that they had,
-over 50 seconds. Only what is remembered is held to 2.0. What is heard is that and the input.
+**A loop that can grow is turned down.** When a text is read, it is calculated by how much a loop can be louder after a turn: a number
+counts as itself, a wave as 1, a sum as the sum, a filter as its peak. What nobody knows, such as an input that a score sets or a time that depends
+on the loop, counts as without limit. A loop below 1 gets weaker by itself. It is never turned down, however
+loud it is, so that an echo of 0.6 is one of 0.6 also for a chord.
+
+The others are kept at 2.0, which is full scale at the usual master gain. The line knows the loudest sample
+that it was given in the present window and in the one before. A window is one turn, and at least 10 ms. Above 2.0,
+what is written is divided by the louder of the two, times 2.0. Turning down gets stronger at once and weaker by at most 3 dB a second.
+Clipping makes the wave square, and so does a level that falls between two loud moments. With two windows of a turn, 1.2 times a struck note
+and 1.2 times a single period both keep the ratio of peak to RMS that they had, over 50 seconds. Windows much
+longer than a turn do harm as well: what was once too loud is then turned down at every turn until nothing is left. A loop of 5 ms with
+windows of a second fell by 60 dB whenever a note was added. Only what is remembered is held to 2.0. What is heard is that and the input.
 Samples that are not finite are written as 0 and do not count. Outside a loop nothing is turned down.
 
 **The length of a line** is the longest time, one block more, as outside a loop the block is written before it is read, and one
@@ -220,44 +228,46 @@ Values in brackets and methods about sound after a place change at times that th
 
 A compiled score already knows for each note the way that leads from it outward to the whole score: every control, every
 change of time and every branch that it stands in. A follower reads a control along that way at any
-moment, with steps, rests, `.every` and signals. A place gets such a way of its own, which starts at the place. Its values are what
-that way says now. There are no events for them, so they need no part of the 256 events of a block.
+moment, with steps, rests, `.every` and signals. A place stands on the way of each note that goes through it, and
+is marked there. What lies beyond the mark is the way of the place.
 
-Rules 3 and 4 then follow from the way of a note: it passes the places that the note goes through. Reading
-a control about sound stops at the first place, reading one about notes goes on to the end.
-
-- The first place on the way of a note is where the note plays into. That is a field of the row, as the pan of
-  `.jux` is, and not one more `Control`, which every reader of controls would have to know. Several of the
-  trials did that, and their authors advise against it.
-- When copied notes share a place, its values are read on the way of the original.
-- Values are read at the start of a score, every 128 samples on the grid that signals have today, and again
-  when a note starts that goes through the place, so that the note finds the values written for it. A step of a pattern without a note is
-  heard up to 2.7 ms late, which nobody can tell.
-- What these reads cost is counted with those of the notes when a score is admitted.
+- **Where a note plays into** is the first mark on its way. That is not one more `Control`, which every reader
+  of controls would have to know. Several of the trials did that, and their authors advise against it.
+- **Where reading stops.** Rules 3 and 4 follow from the marks. A control about sound is read up to the next mark, one about notes to the
+  end. This holds for notes and places alike: `x.gain(0.5).echo(0.3).gain(0.5)` gives a note 0.5 and the whole 0.5, not
+  0.25 to the note.
+- **A place's values in brackets** belong to its mark and are read there only, on the clock of the mark. In
+  `x.echo(0.3).echo(0.07)` nothing has to decide which 0.3 or 0.07 is meant.
+- **A place can have more than one way.** `.every`, `.off` and `.superimpose` build the changed branch from what stands before
+  them, so two ways can lead from one place. In `x.echo(0.3).every(2, gain(0.2))` one has the gain and one does not,
+  and in `x.echo("0.3 0.1").every(2, fast(2))` each has its own clock. The way that counts is the one whose branch plays. If
+  none does, the place keeps its values. Where two play at once, as with `.off`, the original counts.
+- The reads of all ways are counted with those of the notes when a score is admitted.
 - A place in a section is spoken to while the section plays.
 
-**A gain that changes does not click and does not soften an attack.** This holds for each lane with
-a gain: both ears of the mix, the room and the delay.
+**Values are read ahead.** They are read at the start of a score, and then every 128 samples on the grid that signals have today, but
+for the moment 128 samples later. A gain goes there in a straight line: each lane with a gain, both ears of the mix, the room and the delay.
+So a step of a pattern is over when it falls due. A note that starts at a step has its exact gain from its first
+sample, what still rings does not click, and nothing has to know whether a value comes from a pattern or a signal or both. What rings changes 3 to 5 ms
+early, which nobody can tell.
 
-- Between two reads on the grid, a gain goes in a straight line. That hides the steps of signals and of patterns.
-- When a note starts at a step of a pattern, the gain jumps, and the note has its exact gain from its first
-  sample. The jump would make a step in what still rings. Its height is known from the last sample, and it is
-  added to the output and fades to 0 in 5 ms. This leaves a soft low bump, under the attack of a
-  note only. Signals keep to their line there and do not jump.
+An earlier version let the gain jump at the start of a note and hid the step with an offset that faded in 5 ms. For `.gain("1 0.2")` after an
+echo that offset had as much energy below 200 Hz as the note itself, and was another one for each note.
 
-An input of an effect that jumps with a note is a step in its calculation, as in a note today. Only the
-time of an `ago` does more.
+An input of an effect that is not a time takes its new value at once, 128 samples early at most, as a note's inputs
+do today.
 
 ### The end
 
-A place is **released** when the score no longer speaks to it: its section is over, or the song has ended.
-The silent cycles of an `.every` do not release it.
+A place is **released** when the score no longer speaks to it, as its section is over or the song has ended, and
+no note plays into it any more. The silent cycles of an `.every` do not release it.
 
 - It rings on with its last values.
-- A loop that would not end by itself is closed. That is one whose loudest sample falls by less than 1 dB a second from one window
-  after the release to the next. From then on, what is written is multiplied by a number that halves each second. As that counts
-  again at every turn, 1.2 at 0.3 s is silent 6 seconds after the music, and 1.2 at 2 s after 11. An echo of 0.6, or of 0.9 at 0.5 s, falls
-  faster than that and keeps its whole tail.
+- From a second after that on, a loop is held below a level that starts at its own loudness and falls evenly: by 1 dB a second if the loop gets weaker by itself, by 10 dB
+  a second if it can grow. A loop that falls faster is not touched at all, so an echo of 0.6, or of 0.9 at 0.5 s, keeps every sample of its
+  tail. 0.99 at 0.3 s ends after 100 seconds and not after 6 minutes, and 1.2 fades out in 11.
+- The level is compared with each sample at its own moment, not turn by turn. So nothing depends on how long a turn is, and there is no point at
+  which a slightly longer tail is suddenly cut.
 - An effect that sounds without any input, such as one that adds noise, would never end. As a note without an
   end stops with its note, it stops with its section, in 5 ms. Whether an effect is one can be seen in its text, by
   the same analysis that notes have; `self.ago` counts as something that comes to an end.
@@ -273,7 +283,7 @@ Starting again, stopping and a fault of the transport reset places, as they do v
 Nobody can change a playing score with sounds of its own today: the browser does not read them, and the command line
 renders one text. So keeping an echo through a change is not built here. `Cue::replace` in the library still has to do something
 right. If both texts have the same places, with the same effects, one in another in the same way, and the lines are long enough, it goes on and the
-places take the new values. Otherwise it asks for a restart, with the error that it has for a changed arrangement.
+places take the new values. A `.fadeOut` that is running goes on from where it is for the notes that it stands behind first. Otherwise it asks for a restart, with the error that it has for a changed arrangement.
 
 What must stay possible: an echo that rings on while its phrase, its values or its effect are
 rewritten. For that, a line belongs to the place, which hands it to the graph; it
@@ -298,14 +308,14 @@ A line cannot grow on the audio thread, so its length is decided with the text.
 - **In a note**, an input can be set by a score that is not known yet. A time that depends on one may be at
   most 2 seconds. An input that is itself such a time takes no more than that from a score, which refuses a larger value, as for
   the parts of a shape. A time that is calculated from inputs stays at 2 seconds where it would be longer. A time of
-  numbers only may be as long as it is. All times ago in one sound together are at most 29 seconds, which are 64 MB with 12 voices.
+  numbers only may be as long as it is.
 
 ### Limits, and why
 
 | Limit | Reason |
 |---|---|
 | 64 places in a text, counted after names are written out | every place can run all the time: 64 are about 0.5 ms of a block of 2.67 ms at the cost aimed for, and names can double each other |
-| 64 MB for all lines of a text, voices counted | a browser tab. 0.3 s after a phrase takes 0.12 MB, 2 s in a note of 12 voices 4.6 MB |
+| 348 seconds for all lines of a text, which are 64 MB | a browser tab. A time after a phrase counts twice, for two ears, and one in a note 12 times, for its voices: 0.3 s after a phrase takes 0.12 MB, 2 s in a note 4.6 MB |
 
 There is no other limit on a time after a phrase.
 
@@ -338,6 +348,8 @@ Expected values are worked out by hand. Rates are round where that makes countin
   100 to 1000: at half of the fade, the mean of both places. Two jumps 3 ms apart: the second waits.
 - A time that becomes shorter than the run, within one block, reads nothing unwritten: compared with a
   reference that computes sample by sample. A time that is computed in the sound, `0.005 + 0.004 * sine(0.5)`.
+- 0.6 in a loop with an input of 3.6: the exact sum, nothing turned down. Which loops count as able to grow: a list of each kind.
+- A loop of 5 ms that grows, with a note in every second: it stays loud.
 - 1.2 in a loop for 50 s: never above 2.0 in the line. For a note struck once (0.3 s) and for a single period (time of one period), the ratio
   of peak to RMS at 48 s is that at 6 s to within 5%. One sample that is not finite does not silence it.
 - Reset: nothing of the past is heard, and the cost does not depend on the length.
@@ -351,11 +363,13 @@ Expected values are worked out by hand. Rates are round where that makes countin
 - Each of rules 3 to 6 as a pair of texts that must be equal, and a pair that must differ.
 - `.echo()` with all values its own.
 - `.gain("1 0.2")` before and after an echo, with levels by hand. With a note at the step, the first sample of
-  the note has its exact gain, and what rings makes no larger step from sample to sample than it does by itself. Without one, a tail at 5 kHz leaves
-  less than −70 dB below 300 Hz.
+  the note has its exact gain. With and without a note, a tail at 5 kHz leaves
+  less than −70 dB below 300 Hz. The same with `.fadeOut(8)` after it.
+- `x.gain(0.5).echo(0.3).gain(0.5)`: a note is 0.25 times as loud.
 - `.gain("1 ~")`, `.echo("0.3 ~")` with and without a value of its own, `.every(2, gain(0.2))`, `x.every(2, echo(0.3)).gain(0.5)`, a value of 3 steps against one of 4, `.fadeOut(4)`,
   and each method about time on a pattern of values against the same on `.gain` of notes.
-- 64 places with four values each: admitted, with as many notes as without them.
+- 64 places with four numbers each: admitted, with as many notes as without them. With patterns in all of them the reads are counted, and
+  a score that has too many is refused with what costs most.
 - Blocks of a host of 1, 64, 100 and 128 samples: the same samples.
 - Sleep: a place that wakes and one that never slept differ by less than 2e-5. An effect with a wave of its own does not sleep.
 - A voice that is stolen while it plays into a place, and an instrument that plays into two.
@@ -363,8 +377,10 @@ Expected values are worked out by hand. Rates are round where that makes countin
 
 **The end**
 
-- The growing loop is silent within 10 s after the music ends. Echoes of 0.6 at 0.3 s and 0.9 at 0.5 s keep the samples they have without a
-  release. Noise in an effect stops with its section and comes back with it.
+- 1.2 at 0.3 s, at 5 ms and at 1.9 s, and 1 at 0.3 s: silent within 16 s, falling evenly. 0.99 at 0.3 s falls by 1 dB a second. Echoes of 0.6 at 0.3 s and 0.9 at
+  0.5 s keep the samples they have without a release, also if the gate was shorter than the note.
+- A note of 8 cycles that is held when its section ends: its echoes keep their level while it sounds.
+- Noise in an effect stops with its section and comes back with it.
 - A render that ends on `.echo(3)`. Playing again after the end starts with empty places.
 - The audio thread allocates and frees nothing.
 
@@ -384,7 +400,9 @@ played in another way.
 
 - **Graph:** the node, runs, when a graph is silent, and the end of loops. The public builder of patches gets `ago`.
 - **Sounds:** a sound whose `signal` is missing is dropped by the reader today, with only its name kept for a message. It has to be compiled
-  as an effect, and the catalog has to say so, as it says what the envelope of a sound can do.
+  as an effect, and the catalog has to say so, as it says what the envelope of a sound can do. How long its lines are depends on the values
+  in the brackets, so it is compiled once for each place, after the score was read and before anything plays. The bank of sounds keeps what compiles
+  it. The catalog has only its name and its inputs, so Mini needs to know nothing about graphs.
 - **Mini:** an effect as a method, the table of places, the limits.
 - **Score program:** the place on the way of a note, the way of a place, and the reads that are counted.
 - **Voices and scheduler:** a destination for each voice, the strip shared with places, the order in a slice, reset.
@@ -414,6 +432,8 @@ Eleven trials were built, by different authors from the same task, and 28 texts 
 - **Echo as more notes in the score.** Cheap for simple echoes. A filter in the loop, `crunch` and moving times cannot be said that way.
 - **Rendering ahead.** Nothing to do while playing, but no signal and no change can be heard at once.
 - **Silent notes as carrier of values.** Works with what is there. It needs a second kind of pool whose notes do not sound, and steps fall on a grid of 240 in a cycle.
+- **One way for each place.** The second version of this design. Read on the way of the changed branch, the 0.3 of `x.echo(0.3).every(2, gain(0.2))` is missing in every
+  other cycle. Read on the other, the gain is never seen.
 - **Events for values**, one for each step. This was the first version of this design. Every value of every place would take one of the
   256 events of each block, 64 places with four values all of them, and a place without values would not be there at all.
 

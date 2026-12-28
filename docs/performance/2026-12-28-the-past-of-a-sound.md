@@ -12,8 +12,9 @@ Other programs ran at the same time (load 13), so small differences mean nothing
 | 0.0005 s, in runs of 24 samples | 3.97 µs | 3.20 µs |
 | one sample | 11.35 µs | 12.04 µs |
 
-A block lasts 2,667 µs. Two ears of an echo take about 7 µs, below the 8 µs that the design
-aims for. Two things make it so:
+A block lasts 2,667 µs. The design aims for at most 8 µs for an echo after a phrase, both
+ears and all around it included. Two ears of the bare loop take about 7. Two things make
+it so:
 
 - A loop runs in pieces as long as its shortest time, not sample by sample.
 - While the time stands still, a piece of the past is copied, without asking for each
