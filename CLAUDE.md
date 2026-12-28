@@ -23,22 +23,20 @@
 
 ## Commands and verification
 
-Prefix every direct Moon command with `NEW_MOON_MOD=0`; this prevents the experimental manifest migration from modifying the hand-maintained manifests. Wrapper scripts already handle their own invocation.
-
 Choose checks by the changed surface instead of running every command for every task:
 
 ```bash
-NEW_MOON_MOD=0 moon check
-NEW_MOON_MOD=0 moon test path/to/affected_test.mbt
-NEW_MOON_MOD=0 moon test
-NEW_MOON_MOD=0 moon info && NEW_MOON_MOD=0 moon fmt
-NEW_MOON_MOD=0 moon build --target wasm-gc
+moon check
+moon test path/to/affected_test.mbt
+moon test
+moon info && moon fmt
+moon build --target wasm-gc
 scripts/smoke-clap-prototype.sh
 ```
 
-- Before every push: always run the Boundary Check job's steps, whatever the change touches: `NEW_MOON_MOD=0 moon check --target all --deny-warn`, `scripts/check-cookbook-mini.py`, `scripts/check-public-boundary.sh`, `scripts/check-architecture-boundaries.sh`, `scripts/check-incr-import-boundaries.sh`, `scripts/check-browser-abi.sh`, and `scripts/check-native-render-allocations.py`. Run the other `.github/workflows/` jobs for the surfaces the change touches.
-- MoonBit behavior changes: check coherent changes with `NEW_MOON_MOD=0 moon check` and run the affected test file or package, including sibling tests; use the full suite when shared behavior or public APIs change. Fix failures before building on the change, not by running checks after every individual file edit.
-- Public API changes: run `NEW_MOON_MOD=0 moon info` and inspect `.mbti` diffs. Before committing MoonBit source changes, run `NEW_MOON_MOD=0 moon info && NEW_MOON_MOD=0 moon fmt`; investigate unexpected generated changes.
+- Before every push: always run the Boundary Check job's steps, whatever the change touches: `moon check --target all --deny-warn`, `scripts/check-cookbook-mini.py`, `scripts/check-public-boundary.sh`, `scripts/check-architecture-boundaries.sh`, `scripts/check-incr-import-boundaries.sh`, `scripts/check-browser-abi.sh`, and `scripts/check-native-render-allocations.py`. Run the other `.github/workflows/` jobs for the surfaces the change touches.
+- MoonBit behavior changes: check coherent changes with `moon check` and run the affected test file or package, including sibling tests; use the full suite when shared behavior or public APIs change. Fix failures before building on the change, not by running checks after every individual file edit.
+- Public API changes: run `moon info` and inspect `.mbti` diffs. Before committing MoonBit source changes, run `moon info && moon fmt`; investigate unexpected generated changes.
 - Browser changes: build the relevant target and exercise the actual browser surface when available.
 - CLAP/native changes: use the relevant build, smoke, validator, host-load, and allocation evidence; validator success alone is insufficient.
 - Performance changes: reproduce the claimed bottleneck with an isolated benchmark before changing the implementation, then save a dated record under `docs/performance/`.

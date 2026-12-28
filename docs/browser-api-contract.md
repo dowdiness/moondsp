@@ -713,7 +713,7 @@ Then build and serve matching artifacts:
 ./playwright-serve.sh 8090
 # Open http://127.0.0.1:8090/graph-example.html
 # In a second terminal:
-NEW_MOON_MOD=0 npx --no-install playwright test \
+npx --no-install playwright test \
   playwright-tests/graph-engine.spec.js \
   playwright-tests/graph-engine-lifetime.spec.js --workers=1 --retries=0
 ```

@@ -20,7 +20,6 @@ const releaseBuildDir = (target) => resolve(repoDir, "_build", target, "release/
 function moonBuild(pkg, target) {
   execFileSync("moon", ["build", pkg, "--target", target, "--release"], {
     cwd: repoDir,
-    env: { ...process.env, NEW_MOON_MOD: "0" },
     stdio: "inherit",
   });
 }

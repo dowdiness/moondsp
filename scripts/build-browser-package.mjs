@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 const build = spawnSync('moon', ['build', 'browser', '--target', 'wasm-gc', '--release'], {
   cwd: fileURLToPath(root),
-  env: { ...process.env, NEW_MOON_MOD: '0' },
   stdio: 'inherit',
 });
 if (build.error) throw build.error;

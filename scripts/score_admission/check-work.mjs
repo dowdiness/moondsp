@@ -122,7 +122,7 @@ fn end_block(fresh : Int, carry : Int, reads : Int) -> Unit = "work" "end"
   hook(render, 'self.refresh_bindings(false)', `end_block(count, c.carried, @read.visits(c.bus) - onset_start)
   self.refresh_bindings(false)`);
   execFileSync('moon', ['build', 'browser', '--target', 'wasm-gc', '--release', '--deny-warn'],
-    { cwd: root, env: { ...process.env, NEW_MOON_MOD: '0' }, stdio: 'inherit' });
+    { cwd: root, stdio: 'inherit' });
   return new WebAssembly.Module(readFileSync(join(root, wasm)));
 }
 

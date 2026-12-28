@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export NEW_MOON_MOD=0
 
 moon run browser/warmup_note --target js --release | moonfmt - |
   diff -u internal/score_program/internal/core/warmup_note.generated.mbt -

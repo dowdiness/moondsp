@@ -32,7 +32,7 @@ if [[ ! -f "$clap_include/clap/entry.h" ]]; then
   exit 1
 fi
 
-NEW_MOON_MOD=0 MOONBIT_NEW_NATIVE=0 moon -C "$repo_root" build --target native --release clap_plugin
+MOONBIT_NEW_NATIVE=0 moon -C "$repo_root" build --target native --release clap_plugin
 mkdir -p "$out_dir"
 
 runtime_objects=()

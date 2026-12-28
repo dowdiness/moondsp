@@ -45,7 +45,8 @@ on `main` (or otherwise contain `518305d`, the diamond-dependency
 `push_reachable_count` fix #233). Run `moon clean` after any sibling branch
 switch.
 
-All `moon` commands in this module must be prefixed with `NEW_MOON_MOD=0`.
+MoonBit 1.0.0-rc2 rejects this module's `moon.mod.json`, so the probe no longer
+builds with the pinned toolchain. Its results are historical.
 
 Logs and the GO/NO-GO report live under
 `docs/superpowers/specs/2026-06-09-loom-parser-replacement-phase0/`.

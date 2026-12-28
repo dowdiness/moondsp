@@ -9,9 +9,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-env:
-  NEW_MOON_MOD: '0'
-
 jobs:
   check-and-allocations:
     name: check-and-allocations

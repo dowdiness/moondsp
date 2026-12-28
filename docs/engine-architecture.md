@@ -234,25 +234,23 @@ Benchmark results depend on the graph, target, toolchain, host, and measurement 
 - [MoonBit toolchain](https://www.moonbitlang.com/): pinned to `0.10.21+06da1ed44` across GitHub Actions, Copilot setup, `.agents/setup`, and `scripts/cloudflare-build.sh`.
 - Node.js 22.12+ (22.x LTS) and npm 11.19.0+
 
-Prefix direct Moon commands with `NEW_MOON_MOD=0` to preserve the repository's hand-maintained manifests.
-
 ### Core Engine Verification
 ```bash
 # Check types and compilation across all targets
-NEW_MOON_MOD=0 moon check --target all --deny-warn
+moon check --target all --deny-warn
 
 # Run the test suite on all targets
-NEW_MOON_MOD=0 moon test --target all --deny-warn
+moon test --target all --deny-warn
 
 # Test specific packages
-NEW_MOON_MOD=0 moon test .
-NEW_MOON_MOD=0 moon test pattern
+moon test .
+moon test pattern
 
 # Format code and update interfaces
-NEW_MOON_MOD=0 moon info && NEW_MOON_MOD=0 moon fmt
+moon info && moon fmt
 
 # Check a score from the command line (also --target wasm)
-NEW_MOON_MOD=0 moon run cmd/main -- check examples/kalimba-garden.mini
+moon run cmd/main -- check examples/kalimba-garden.mini
 ```
 
 ### Live Application Development (`web/live`)
@@ -282,7 +280,7 @@ npm --prefix web/live run preview
 # Pack and test the @moondsp/browser distribution
 npm run pack:browser
 npm run typecheck:browser
-NEW_MOON_MOD=0 npm run test:browser
+npm run test:browser
 ```
 
 ### Native CLAP Plugin Prototype

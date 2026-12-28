@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export NEW_MOON_MOD=0
 mkdir -p .amp/in/orb-backup
 work=$(mktemp -d "$PWD/.amp/in/orb-backup/score-arena.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT

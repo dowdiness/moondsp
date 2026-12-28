@@ -275,7 +275,7 @@ message promises, and cancellation remain JavaScript responsibilities.
 Build the browser package as wasm-gc:
 
 ```sh
-NEW_MOON_MOD=0 moon build browser --target wasm-gc --release
+moon build browser --target wasm-gc --release
 ```
 
 Deploy the matching WASM, JavaScript module, and processor together. A stale

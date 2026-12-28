@@ -77,7 +77,7 @@ the command below and open `phrase.wav`. Edit the notes or change
 `bpm=96` to try a different tempo.
 
 ```sh
-NEW_MOON_MOD=0 moon run examples/compose --target native --release
+moon run examples/compose --target native --release
 ```
 
 See the [checked examples](render/README.mbt.md) or
@@ -96,8 +96,8 @@ npm --prefix web/live run dev
 ### Command line
 
 ```bash
-NEW_MOON_MOD=0 moon run cmd/main -- check examples/kalimba-garden.mini
-NEW_MOON_MOD=0 moon run cmd/main --target native --release -- render examples/kalimba-garden.mini --out song.wav
+moon run cmd/main -- check examples/kalimba-garden.mini
+moon run cmd/main --target native --release -- render examples/kalimba-garden.mini --out song.wav
 ```
 
 Options, output and exit status: [`tests/cram/cli.md`](tests/cram/cli.md).

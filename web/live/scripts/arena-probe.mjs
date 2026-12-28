@@ -5,7 +5,7 @@ import { build } from "vite";
 
 const root = new URL("../../../", import.meta.url);
 execFileSync("moon", ["build", "scripts/score_arena", "scripts/score_admission", "--target", "wasm-gc", "--release"], {
-  cwd: root, env: { ...process.env, NEW_MOON_MOD: "0" }, stdio: "inherit",
+  cwd: root, stdio: "inherit",
 });
 cpSync("tests/arena", "dist-e2e/arena", { recursive: true });
 copyFileSync(new URL("_build/wasm-gc/release/build/scripts/score_admission/score_admission.wasm", root),

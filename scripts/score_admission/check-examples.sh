@@ -19,4 +19,4 @@ test "$file" {
 }
 EOF
 done > "$test_file"
-NEW_MOON_MOD=0 moon test "$test_file" --deny-warn "$@"
+moon test "$test_file" --deny-warn "$@"

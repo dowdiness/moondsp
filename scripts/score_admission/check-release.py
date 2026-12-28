@@ -11,8 +11,7 @@ work = Path(sys.argv[1])
 
 def functions(package):
     commands = subprocess.check_output(
-        ['moon', 'build', package, '--target', 'wasm-gc', '--release', '--dry-run'],
-        env={**os.environ, 'NEW_MOON_MOD': '0'}, text=True)
+        ['moon', 'build', package, '--target', 'wasm-gc', '--release', '--dry-run'], text=True)
     command, = (line for line in commands.splitlines() if line.startswith('moonc link-core '))
     home = os.environ.get('MOON_HOME', str(Path.home() / '.moon'))
     args = [s.replace('$MOON_HOME', home) for s in shlex.split(command)]

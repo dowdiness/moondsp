@@ -6,13 +6,13 @@ the native and Wasm targets. The executable includes the standard sounds.
 
 ```sh
 # A two-cycle song in out.wav
-NEW_MOON_MOD=0 moon run examples/render-to-file --target native
+moon run examples/render-to-file --target native
 
 # The first 1.5 seconds of a phrase
-NEW_MOON_MOD=0 moon run examples/render-to-file --target wasm -- 'note("60 [64 67]")' loop.wav 1500
+moon run examples/render-to-file --target wasm -- 'note("60 [64 67]")' loop.wav 1500
 
 # One cycle of recorded piano
-NEW_MOON_MOD=0 moon run examples/render-to-file --target native -- 'note("C4 E4 G4").s("piano_c4")' piano.wav
+moon run examples/render-to-file --target native -- 'note("C4 E4 G4").s("piano_c4")' piano.wav
 ```
 
 Without a duration, the [render API](../../render/README.mbt.md) plays

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export NEW_MOON_MOD=0
 mkdir -p .amp/in/orb-backup
 work=$(mktemp -d "$PWD/.amp/in/orb-backup/score-kernel.XXXXXXXX")
 fixture=$(mktemp --suffix=_wbtest.mbt mini/score_kernel_XXXXXXXX)
@@ -176,7 +175,7 @@ JS
 sed -i 's/foreign_library/executable/' "$work/internal/score_program/play/moon.pkg"
 sed -i '/^#export_name/d' "$work/internal/score_program/play/probe.mbt"
 echo 'fn main { println(exercise(1000)) }' >> "$work/internal/score_program/play/probe.mbt"
-NEW_MOON_MOD=0 moon -C "$work" build internal/score_program/play --target native --release
+moon -C "$work" build internal/score_program/play --target native --release
 native="$work/_build/native/release/build/internal/score_program/play/play"
 test "$("$native.exe")" = 4375
 scripts/check-native-render-allocations.py --score-kernel "$native.c"

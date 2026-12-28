@@ -44,8 +44,8 @@ open(sys.argv[2], "w").write(s)
     "$here/main.mbt.in" > "$work/probe/main.mbt" ;;
   *) echo 'expected baseline, mono or stereo' >&2; exit 2 ;;
 esac
-NEW_MOON_MOD=0 MOONBIT_NEW_NATIVE=0 moon -C "$work" build --release --target native probe >&2
-NEW_MOON_MOD=0 moon -C "$work" build --release --target wasm-gc probe >&2
+MOONBIT_NEW_NATIVE=0 moon -C "$work" build --release --target native probe >&2
+moon -C "$work" build --release --target wasm-gc probe >&2
 wasm="$work/_build/wasm-gc/release/build/probe/probe.wasm"
 moon-wasm-opt --all-features -S "$wasm" -o "$work/plain.wat"
 python3 "$src/scripts/instrument-wasm-allocations.py" "$work/plain.wat" "$work/count.wat" >&2
