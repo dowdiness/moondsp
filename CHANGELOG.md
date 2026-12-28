@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### MoonBit 1.0.0-rc3
+
+- Building moondsp now requires MoonBit 1.0.0-rc3 or later: rc2 rejects the
+  `pub_struct_all_private` warning name used in the source.
+
 ### Unified fixed and patterned controls (#758)
 
 - Unified fixed control values (`.gain(0.5)`) and patterned/signal controls
