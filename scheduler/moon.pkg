@@ -4,7 +4,6 @@ import {
   "dowdiness/moondsp/internal/score_program/session",
   "dowdiness/moondsp",
   "dowdiness/moondsp/control",
-  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/score_program/read",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score/sound",

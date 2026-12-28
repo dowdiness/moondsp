@@ -148,6 +148,8 @@ pub fn age(@core.BusReader) -> @clock_grid.Position
 
 pub fn arena_words(Int32) -> FixedArray[Int32]
 
+pub fn begin_controls(@core.ControlCursor, @core.ScoreQuery, Int32, instrument_slot~ : Int32) -> Unit
+
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
 
 pub fn bus_reader() -> @core.BusReader
@@ -162,15 +164,25 @@ pub fn compare_scores(@core.Program, @core.Program) -> @core.ScoreMatch
 
 pub fn components(@clock_grid.Position) -> (Int64, Int64, Int64)
 
-pub fn control(@core.ScoreQuery, Int32, @core.BusReader, @control.Control) -> @value.ControlValue
+pub fn control_cursor(@core.BusReader) -> @core.ControlCursor
 
 pub fn control_has_provider(Int32) -> Bool
+
+pub fn control_key_code(@core.ControlCursor) -> Int32
+
+pub fn control_value(@core.ControlCursor) -> @value.ControlValue
 
 pub fn control_work(Int32, Int32) -> Int32
 
 pub fn control_work_has_ramp(Int32) -> Bool
 
 pub fn deepest(@core.ScoreQuery) -> Int32
+
+pub fn default_begin(@core.ScoreQuery, Int32) -> @value.ControlValue
+
+pub fn default_end(@core.ScoreQuery, Int32) -> @value.ControlValue
+
+pub fn default_pan(@core.ScoreQuery, Int32) -> @value.ControlValue
 
 pub fn emitted(@core.ScoreQuery) -> Int32
 
@@ -191,6 +203,8 @@ pub fn material(@core.Program, Int32) -> @core.Material
 pub fn member_choices(FixedArray[Int32], Int32) -> Int32
 
 pub fn mixed(Int64, Int64, Int64) -> @clock_grid.Position
+
+pub fn next_control(@core.ControlCursor, @core.ScoreQuery) -> Bool
 
 pub fn onset_numerator(@clock_grid.Position) -> Int64
 
@@ -264,6 +278,8 @@ pub fn write_score(FixedArray[Int32], Int32, @core.Program, base? : @core.Progra
 pub type ArenaWords = FixedArray[Int32]
 
 pub using @core {type BusReader}
+
+pub using @core {type ControlCursor}
 
 pub using @core {type Material}
 

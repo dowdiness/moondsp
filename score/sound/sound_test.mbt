@@ -398,3 +398,14 @@ test "a sound that the text only uses as a part takes the built-in name" {
   assert_false(catalog.sounds().any(sound => sound.name() == "organ"))
   assert_true(catalog.find("organ") is None)
 }
+
+///|
+test "ControlTableBuilder accepts 64 and 65 onset controls without aborting" {
+  for count in [64, 65] {
+    let builder = @sound.ControlTableBuilder()
+    for i in 0..<count {
+      ignore(builder.add("c\{i}", ownership=VoiceOnset))
+    }
+    assert_eq(builder.finish().length(), count)
+  }
+}

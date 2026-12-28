@@ -93,21 +93,15 @@ test "chord tones that follow one signal give one signal row per block" {
 ///|
 test "signal rows merge only one signal at one material time in one block" {
   signal_wire.reset()
-  let atom = (epoch : Int64) => {
-    @identity.SourceAtomId::SourceAtomId(
-      @identity.SourceEpoch::SourceEpoch(epoch),
-      7L,
-    )
-  }
-  record_signal(128L, atom(3L), 0.5, 0.25)
+  record_signal(128L, 3L, 7L, 0.5, 0.25)
   // The same signal at the same material time in the same block: merged.
-  record_signal(128L, atom(3L), 0.5, 0.25)
+  record_signal(128L, 3L, 7L, 0.5, 0.25)
   // Same serial, another epoch: another signal.
-  record_signal(128L, atom(4L), 0.5, 0.25)
+  record_signal(128L, 4L, 7L, 0.5, 0.25)
   // Same signal, another material time: a voice of other material.
-  record_signal(128L, atom(3L), 1.5, 0.75)
+  record_signal(128L, 3L, 7L, 1.5, 0.75)
   // The next block reports it again.
-  record_signal(256L, atom(3L), 0.5, 0.25)
+  record_signal(256L, 3L, 7L, 0.5, 0.25)
   let rows = Array::makei(signal_wire.count, index => {
     (signal_field(index, 0), signal_field(index, 1), signal_field(index, 3))
   })

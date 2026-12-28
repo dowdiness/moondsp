@@ -753,8 +753,8 @@ fn check_compiled_parity(
             raise SoundMismatch(source~, part~, entry~, row=i)
           }
           for key in score_controls {
-            let vd = @build.control(q_direct, i, bus_direct, key).get()
-            let vp = @build.control(q_parsed, i, bus_parsed, key).get()
+            let vd = test_read_control(q_direct, i, bus_direct, key).get()
+            let vp = test_read_control(q_parsed, i, bus_parsed, key).get()
             guard vd == vp else {
               raise ControlMismatch(source~, key~, direct=vd, parsed=vp)
             }

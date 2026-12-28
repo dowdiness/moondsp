@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
-  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/mini",
@@ -215,7 +214,7 @@ pub fn Player::control(Self, instrument~ : StringView, name~ : StringView) -> In
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
 pub fn Player::observe_onsets(Self, ((Int64, @scheduler.Onset) -> Unit)?) -> Unit
-pub fn Player::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
+pub fn Player::observe_signals(Self, ((Int64, Int64, Int64, Double, Double) -> Unit)?) -> Unit
 pub fn Player::observe_voices(Self, ((Int32, @scheduler.Onset, @voice.VoiceSlice) -> Unit)?) -> Unit
 pub fn Player::output(Self) -> @dsp.StereoView
 pub fn Player::pause(Self) -> Unit raise PlayError

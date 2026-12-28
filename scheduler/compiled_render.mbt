@@ -25,29 +25,61 @@ fn CompiledPlayback::collect(
   onset.part_index = @read.occurrence(q)
   onset.repetition = @read.part_repetition(q)
   onset.count = @read.copy_bindings(q, i, onset.bindings)
-  for j, key in controls {
-    row.values[j] = @read.control(q, i, self.bus, key)
-  }
   onset.sound = self.catalog.sound_at(@read.sound(q, i))
   onset.pitch = @read.pitch(q, i)
-  row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
   let slot = onset.sound.slot
-  match onset.sound.kind {
-    Instrument => row.pool = 1 + slot
+  let instrument_slot = match onset.sound.kind {
+    Instrument => {
+      row.pool = 1 + slot
+      slot
+    }
     Sample => {
       row.pool = 0
-      row.values[control_index(SampleNumber)] = @control.ControlValue(
-        slot.to_double(),
-      )
+      -1
     }
+  }
+  let absent = @control.ControlValue::absent()
+  for j in 0..<controls.length() {
+    row.values[j] = absent
   }
   let params = self.pool_params[row.pool]
   row.param_count = params.length()
   for p_idx in 0..<params.length() {
-    let key = params[p_idx]
-    row.param_keys[p_idx] = key
-    row.param_values[p_idx] = @read.control(q, i, self.bus, key)
-    row.param_signals[p_idx] = None
+    row.param_keys[p_idx] = params[p_idx]
+    row.param_values[p_idx] = absent
+  }
+  let param_slots = self.pool_param_slots[row.pool]
+  @read.begin_controls(self.cursor, q, i, instrument_slot~)
+  while @read.next_control(self.cursor, q) {
+    let code = @read.control_key_code(self.cursor)
+    let outer = @read.control_value(self.cursor)
+    if code < controls.length() {
+      row.values[code] = @control.Control::apply_encoded(
+        code,
+        current=row.values[code],
+        outer~,
+      )
+    } else {
+      let p_idx = lookup_param_slot(param_slots, params, code)
+      if p_idx >= 0 {
+        row.param_values[p_idx] = outer
+      }
+    }
+  }
+  if row.values[control_index(Pan)].is_absent() {
+    row.values[control_index(Pan)] = @read.default_pan(q, i)
+  }
+  if row.values[control_index(Begin)].is_absent() {
+    row.values[control_index(Begin)] = @read.default_begin(q, i)
+  }
+  if row.values[control_index(End)].is_absent() {
+    row.values[control_index(End)] = @read.default_end(q, i)
+  }
+  row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
+  if onset.sound.kind is Sample {
+    row.values[control_index(SampleNumber)] = @control.ControlValue(
+      slot.to_double(),
+    )
   }
   // Under `.duck`, what turns the others down keeps its own level.
   let keys = if onset.sound.triggers_duck() {
@@ -57,21 +89,6 @@ fn CompiledPlayback::collect(
     self.keys[row.pool]
   }
   @read.bind_follower(row.binding, q, i, keys)
-  for k_idx in 0..<keys.length() {
-    let key = keys[k_idx]
-    if !@read.follows(row.binding, key) {
-      continue
-    }
-    let serial = @read.signal_serial(row.binding, key)
-    let atom = if serial == 0L {
-      None
-    } else {
-      Some(
-        try! @identity.SourceAtomId(@identity.SourceEpoch(onset.epoch), serial),
-      )
-    }
-    row.set_signal_atom(key, atom)
-  }
 }
 
 ///|
@@ -243,6 +260,7 @@ fn PatternScheduler::refresh_bindings(
       }
       guard report_values &&
         row.observing &&
+        row.onset.epoch > 0L &&
         self.signal_observer is Some(report) else {
         continue
       }
@@ -254,8 +272,17 @@ fn PatternScheduler::refresh_bindings(
       for j = 0; ; j = j + 1 {
         guard pool.followed_key(row.handle, j) is Some(key) else { break }
         let value = pool.followed_value(row.handle, j)
-        if !value.is_absent() && row.signal_atom(key) is Some(id) {
-          report(self.clock.sample(), id, material, value.unwrap_or(0.0))
+        if !value.is_absent() {
+          let serial = @read.signal_serial(row.binding, key)
+          if serial > 0L {
+            report(
+              self.clock.sample(),
+              row.onset.epoch,
+              serial,
+              material,
+              value.unwrap_or(0.0),
+            )
+          }
         }
       }
     }

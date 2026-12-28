@@ -62,7 +62,19 @@ test "relocated rows and retained routes match local images" {
           assert_eq(source_atom(x,k), source_atom(y,k))
           assert_eq(source_frame(x,k), source_frame(y,k))
           assert_eq(source_start(x,k), source_start(y,k))
-          assert_eq(control(x,k,bus,Gain).unwrap_or(-1.0), control(y,k,bus,Gain).unwrap_or(-1.0))
+          let read_gain = (q : ScoreQuery) => {
+            let cur = control_cursor(bus)
+            begin_controls(cur, q, k, instrument_slot=-1)
+            let mut v = @control.ControlValue::absent()
+            while next_control(cur, q) {
+              let code = control_key_code(cur)
+              if code == @control.Control::Gain.encode() {
+                v = @control.Control::apply_encoded(code, current=v, outer=control_value(cur))
+              }
+            }
+            v.unwrap_or(-1.0)
+          }
+          assert_eq(read_gain(x), read_gain(y))
           if j == 0 {
             bind_follower(f,x,k,[Gain])
             bind_follower(g,y,k,[Gain])
@@ -97,6 +109,7 @@ let ba : @read.ScoreMatch = @build.compare_scores(b,a)
 let q : @read.ScoreQuery = @read.rows(run)
 let span : @read.Span = @read.span()
 let bus : @read.BusReader = @read.bus_reader()
+let cur : @read.ControlCursor = @read.control_cursor(bus)
 let carry : @read.Follower = @read.follower()
 let voice : @read.Follower = @read.follower()
 let keys : ReadOnlyArray[@control.Control] = [Gain,Pan]
@@ -115,7 +128,15 @@ pub fn exercise(n : Int) -> Double {
       if !@read.is_onset(q,0) { abort("missing onset") }
       if @read.project_span(q,0,span) is Exhausted || @read.start_tick(span) != 11520000000L || @read.finish_tick(span) != 23040000000L { abort("incorrect span") }
       @read.bind_follower(carry,q,0,keys)
-      total += @read.control(q,0,bus,Gain).unwrap_or(-1.0)
+      @read.begin_controls(cur,q,0,instrument_slot=-1)
+      let mut g = @control.ControlValue::absent()
+      while @read.next_control(cur,q) {
+        let code = @read.control_key_code(cur)
+        if code == @control.Control::Gain.encode() {
+          g = @control.Control::apply_encoded(code, current=g, outer=@read.control_value(cur))
+        }
+      }
+      total += g.unwrap_or(-1.0)
     }
     @read.transfer(carry,voice)
     @read.reserve_future(pool,0)

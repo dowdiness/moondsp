@@ -91,12 +91,12 @@ export function transitions(h, check) {
   assert(h.player_process());
   assert.equal(epochs().size, 4);
   // The old images cost 3 visits per gain plus one release link each.
-  // The candidate reserves 29 × 280 reads with no future followers.
+  // The candidate reserves 65 × 120 + 260 + 60 = 8120 reads with no future followers.
   const layer = count => 'note("67")' + '.gain(0.9)'.repeat(count);
-  const candidate = `bpm(120);delay(0.5);stack(${Array(29).fill(layer(5)).join(',')})`;
+  const candidate = `bpm(120);delay(0.5);stack(${[...Array(65).fill(layer(8)), layer(13), layer(5)].join(',')})`;
   // QuickCheck seed 570, ([], 0x27, false, false): moving a control
   // one level deeper adds two reads despite the same control count.
-  const shifted = [layer(4), layer(6), ...Array(27).fill(layer(5))];
+  const shifted = [layer(7), layer(9), ...Array(63).fill(layer(8)), layer(13), layer(5)];
   for (const [n, text, outcome] of [
     [5, `bpm(120);stack(${shifted.join(',')})`, 'evaluation-limit'],
     [5, candidate, 'accepted'], [6, candidate, 'accepted'], [7, candidate, 'evaluation-limit'],

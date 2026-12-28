@@ -18,7 +18,8 @@ fn count_onset(_sample : Int64, _event : @player.Onset) -> Unit {
 ///|
 fn count_signal(
   _sample : Int64,
-  _signal : @identity.SourceAtomId,
+  _epoch : Int64,
+  _serial : Int64,
   _time : Double,
   _value : Double,
 ) -> Unit {

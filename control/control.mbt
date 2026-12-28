@@ -382,6 +382,32 @@ pub fn Control::encode(self : Control) -> Int32 {
 }
 
 ///|
+/// Return the instrument slot (`0..63`) carried by an integer produced by
+/// `Control::encode()`, or `-1` for a built-in common control (avoiding
+/// `Option` allocation on the audio hot path).
+pub fn Control::encoded_instrument(code : Int32) -> Int32 {
+  if code < 1024 {
+    -1
+  } else {
+    ((code - 1024) >> 1) & (INSTRUMENT_POSITIONS - 1)
+  }
+}
+
+///|
+/// Return the instrument-local dense slot (`0 ..< MAX_PARAM_INDICES * 2`) for
+/// an encoded instrument parameter key (`code >= 1024`), or `-1` for a built-in
+/// common control. `OnsetParam(id, ..)` maps to `id * 2` and
+/// `FollowParam(id, ..)` maps to `id * 2 + 1`.
+pub fn Control::encoded_local_slot(code : Int32) -> Int32 {
+  if code < 1024 {
+    -1
+  } else {
+    let off = code - 1024
+    (off >> 7 << 1) | (off & 1)
+  }
+}
+
+///|
 pub impl Hash for Control with fn hash(self) {
   self.encode()
 }
@@ -472,6 +498,24 @@ pub fn Control::nesting(self : Control) -> Nesting {
     | Release
     | OnsetParam(_, ..)
     | FollowParam(_, ..) => Override
+  }
+}
+
+///|
+/// Combine an outer value onto `current` using the nesting rule of an encoded
+/// control key.
+pub fn Control::apply_encoded(
+  code : Int32,
+  current~ : ControlValue,
+  outer~ : ControlValue,
+) -> ControlValue {
+  if code >= 0 && code < all_controls.length() {
+    match all_controls[code].nesting() {
+      Multiply => current.times(outer)
+      Override => outer.or_else(current)
+    }
+  } else {
+    outer.or_else(current)
   }
 }
 
