@@ -149,8 +149,9 @@ that does not repeat, such as a song without `.repeat()`, has no loop and is
 refused.
 
 A 16-bit file cannot hold a sound above 0 dB. Such a sound is not written: the
-report says which parts are too loud, and the command fails and leaves the
-destination as it was. `--normalize -1` scales the sound to a peak of −1 dB. One
+command fails, says by how much, and leaves the destination as it was. The report
+names the parts that are too loud when the score is played once. A loop can be
+louder, since it holds what rings from the pass before. `--normalize -1` scales the sound to a peak of −1 dB. One
 gain, from the loudest sample of what is written, scales the whole file and both
 channels. Targets run from −90 to 0. This is sample-peak normalization, not
 loudness or true-peak normalization. The report describes the sound before it.

@@ -10,10 +10,27 @@ pub struct LoopSpan {
 }
 
 ///|
-pub(all) suberror LoopError {
-  /// The score, or what it repeats, is never the same again.
-  NothingRepeats
+pub(all) suberror LoopTooLong {
   LoopTooLong
+}
+
+///|
+/// What a score repeats.
+struct Repeating {
+  spec : RenderSpec
+  /// When the one-shot changes are over.
+  settles : @time.Rational
+  pass : @time.Rational
+}
+
+///|
+/// Nothing when the score is never played again the same way.
+pub fn RenderSpec::repeating(self : RenderSpec) -> Repeating? {
+  match self.extent {
+    OnePass(lead_in=settles, pass~) | LongPass(settles~, pass~) =>
+      Some({ spec: self, settles, pass, })
+    WholeSong(_) | NoRepeat => None
+  }
 }
 
 ///|
@@ -26,18 +43,19 @@ pub(all) suberror LoopError {
 ///
 /// A pass need not be a whole number of frames. Its frames are those the score
 /// gives it when it plays on, so none belongs to two passes.
-pub fn RenderSpec::loop_span(
-  self : RenderSpec,
+pub fn Repeating::loop_span(
+  self : Repeating,
   ring~ : Int32,
-) -> LoopSpan raise LoopError {
-  let (settles, pass, ring) = match self.extent {
-    OnePass(lead_in~, pass~) => (lead_in, pass, ring)
-    // An excerpt does not tell how long the pass rings.
-    LongPass(settles~, pass~) => (settles, pass, self.window.tail_frames())
-    WholeSong(_) | NoRepeat => raise NothingRepeats
+) -> LoopSpan raise LoopTooLong {
+  let { spec, settles, pass, } = self
+  // An excerpt does not tell how long the pass rings.
+  let ring = if spec.extent is LongPass(..) {
+    spec.window.tail_frames()
+  } else {
+    ring
   }
-  fn frame_at(cycle : @time.Rational) -> Int32 raise LoopError {
-    match (self.frame_at)(cycle) {
+  fn frame_at(cycle : @time.Rational) -> Int32 raise LoopTooLong {
+    match (spec.frame_at)(cycle) {
       Some(frame) if frame <= @cuts.MAX_FRAMES => frame.to_int()
       _ => raise LoopTooLong
     }

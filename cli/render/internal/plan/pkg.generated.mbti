@@ -18,8 +18,7 @@ pub(all) suberror BoundsError {
   TooLong
 }
 
-pub(all) suberror LoopError {
-  NothingRepeats
+pub(all) suberror LoopTooLong {
   LoopTooLong
 }
 
@@ -58,7 +57,10 @@ pub struct RenderSpec {
   // private fields
 }
 pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate) -> Self raise BoundsError
-pub fn RenderSpec::loop_span(Self, ring~ : Int32) -> LoopSpan raise LoopError
+pub fn RenderSpec::repeating(Self) -> Repeating?
+
+type Repeating
+pub fn Repeating::loop_span(Self, ring~ : Int32) -> LoopSpan raise LoopTooLong
 
 // Type aliases
 

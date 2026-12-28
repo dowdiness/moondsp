@@ -144,8 +144,8 @@ test "a layer is measured over the score, not over a ring the file may not keep"
 fn seam(text : String) -> (Rendering, Loop, Double) raise {
   let job = Job(loaded(text))
   let rendering = job.play()
-  let loop_ = job.play_loop(rendering)
-  let span = job.spec.loop_span(ring=rendering.tail_frames)
+  let loop_ = job.looping().play(rendering)
+  let span = job.spec.repeating().unwrap().loop_span(ring=rendering.tail_frames)
   let samples = loop_.sound.samples
   assert_eq(loop_.sound.frames(), span.end - span.start)
   // What a player would hear next, had it played on.
@@ -218,7 +218,7 @@ test "a loop is settled even when nothing rings" {
 test "a loop logs the notes that start in it, at their places in it" {
   let job = Job(loaded("bpm(480); note(\"C4 E4\").s(\"pad\").release(1)"))
   let rendering = job.play(log=true)
-  let loop_ = job.play_loop(rendering, log=true)
+  let loop_ = job.looping().play(rendering, log=true)
   assert_true(loop_.settling > 1)
   // A pass starts as the score does, so the notes are the same.
   assert_eq(loop_.sound.onsets, rendering.whole.onsets)
@@ -233,7 +233,7 @@ test "a loop is measured by itself, and a fade-out leaves it silent" {
   assert_false(loop_.sound.peak == rendering.whole.peak)
   let faded = Job(loaded("bpm(480); s(\"bd*4\").fadeOut(2)"))
   let rendering = faded.play()
-  let loop_ = faded.play_loop(rendering)
+  let loop_ = faded.looping().play(rendering)
   assert_true(loop_.sound.peak < SILENCE)
   assert_true(loop_.to_lines(rendering)[0].contains("It is silent."))
 }
@@ -251,6 +251,24 @@ test "only a score that repeats has a loop" {
     ] {
     let (text, repeats) = case
     let job = Job(loaded(text))
-    assert_eq(job.repeats(), repeats, msg=text)
+    let found = try job.looping() catch {
+      NothingRepeats => false
+      error => raise error
+    } noraise {
+      _ => true
+    }
+    assert_eq(found, repeats, msg=text)
+  }
+}
+
+///|
+test "a note rejected in the loop fails it" {
+  let looping = Job(loaded("bpm(480); s(\"bd\") + note(\"60\").gain(-1)")).looping()
+  // The report's performance fails first, so this takes that of another score.
+  try looping.play(rendered("bpm(480); s(\"bd\")")) catch {
+    RejectedNotes(2) => ()
+    error => raise error
+  } noraise {
+    _ => fail("wrote a loop with a missing note")
   }
 }

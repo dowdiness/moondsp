@@ -82,7 +82,7 @@ async fn Output::stage(
   let dir = @path.Path(self.path).dirname()
   let temp = dir.join(@path.Path(".moondsp-\{@random.uint64()}")).to_string()
   during("cannot write '\{self.name}'", () => {
-    let file = @fs.create(temp, allow_existing=false, permission=0o600)
+    let file = @fs.create(temp, allow_existing=false, permission=0o666)
     errdefer (@fs.remove(temp) catch { _ => () })
     defer file.close()
     file.write(bytes)

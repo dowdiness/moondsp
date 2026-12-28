@@ -24,7 +24,8 @@ its end, so the join could be heard.
    anything is played, then plays the score and says how it sounds. Without a
    score it shows its use, examples and every sound a score can name.
 2. **`-o` writes a file, and its extension says what.** `.wav` is the sound,
-   `.jsonl` its notes. Every file is written or none.
+   `.jsonl` its notes. No file takes its name
+   before all are complete.
 3. **The report is the same whatever is written.** What was read, written or cut
    goes to standard error.
 4. **Samples come from the `samples.json` beside the score.** Only the recordings

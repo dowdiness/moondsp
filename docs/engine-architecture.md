@@ -250,7 +250,7 @@ moon test pattern
 moon info && moon fmt
 
 # Check a score from the command line (also --target wasm)
-moon run cmd/main -- check examples/kalimba-garden.mini
+moon run cmd/main -- examples/kalimba-garden.mini
 ```
 
 ### Live Application Development (`web/live`)

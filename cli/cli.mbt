@@ -182,22 +182,19 @@ async fn run_score(request : Request) -> Int32 {
   }
   let job = @render.Job(score)
   say(job.to_lines())
-  if request.loop_ && !job.repeats() {
-    raise @render.NothingRepeats
-  }
+  let looping = if request.loop_ { Some(job.looping()) } else { None }
   job.load(name => project.read_sample(name))
   let log = outputs.any(output => output.format is Onsets)
-  let rendering = job.play(log=log && !request.loop_)
+  let rendering = job.play(log=log && looping is None)
   say(["", ..rendering.to_lines()])
   guard !outputs.is_empty() else { return 0 }
-  let sound = if request.loop_ {
-    let loop_ = job.play_loop(rendering, log~)
-    note(loop_.to_lines(rendering))
-    loop_.sound
-  } else {
-    rendering.whole
+  let loop_ = looping.map(looping => looping.play(rendering, log~))
+  let sound = loop_.map(loop_ => loop_.sound).unwrap_or(rendering.whole)
+  let gain = request.target_peak.map(target => target.gain(sound))
+  if loop_ is Some(loop_) {
+    note(loop_.to_lines(rendering, gain?))
   }
-  let written = write(sound, outputs, request.target_peak)
+  let written = write(sound, outputs, gain)
   let from = if request.score == "-" { "standard input" } else { request.score }
   // Not in the report, so that two renders of one score read the same.
   note(["\{from} -> \{written.join(", ")}"])
@@ -205,13 +202,13 @@ async fn run_score(request : Request) -> Int32 {
 }
 
 ///|
-/// Write every file or none, and return their names.
+/// Write the files and return their names. None is written unless all can be
+/// made. Only a rename that fails after another can leave some of them.
 async fn write(
   sound : @render.Sound,
   outputs : Array[Output],
-  target_peak : @render.PeakTarget?,
+  gain : Double?,
 ) -> Array[String] {
-  let gain = target_peak.map(target => target.gain(sound))
   let staged = []
   errdefer @async.protect_from_cancel(() => discard(staged))
   // A sound that is too loud stops the run before any file takes its name.

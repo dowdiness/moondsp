@@ -54,6 +54,19 @@ with tempfile.TemporaryDirectory() as tmp:
     thrice, played = render(dest, song(24), body=2880000)
     loop, looped = render(dest, pattern, "--loop", body=960000)
 
+    # Passes of 94426.23 frames. The fade takes three and settling one, so the
+    # loop is the frames from 377705 to 472132.
+    odd = 's("bd hh").room(0.6).fadeIn(2.5)'
+    odd_loop, odd_looped = render(dest, f"bpm(122); {odd}", "--loop", body=94427)
+    on, _ = render(
+        dest, f'song(bpm(122), section("a", 12, {odd}), part("p", "a"))', body=1133115,
+    )
+
+# The first frame of each pass: it starts at or after 48000 * 240 / 122 * n.
+starts = [-(-48000 * 240 * n // 122) for n in range(12)]
+assert [n for n in range(11) if on[starts[n] * FRAME:starts[n + 1] * FRAME] == odd_loop][0] == 4
+assert len(odd_looped) == 2 and odd_looped[0]["sample"] == 0
+
 one = 960000 * FRAME
 assert once == ended
 # A pattern played once rings on, without the chord that would come next.

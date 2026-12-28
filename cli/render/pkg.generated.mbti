@@ -50,9 +50,8 @@ pub impl Show for RenderFailure
 type Job
 pub fn Job::Job(@check.AcceptedScore) -> Self raise RenderFailure
 pub async fn Job::load(Self, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Unit
+pub fn Job::looping(Self) -> Looping raise RenderFailure
 pub fn Job::play(Self, log? : Bool) -> Rendering raise RenderFailure
-pub fn Job::play_loop(Self, Rendering, log? : Bool) -> Loop raise RenderFailure
-pub fn Job::repeats(Self) -> Bool
 pub fn Job::to_lines(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
@@ -81,7 +80,10 @@ pub struct Loop {
   sound : Sound
   settling : Int32
 }
-pub fn Loop::to_lines(Self, Rendering) -> Array[String]
+pub fn Loop::to_lines(Self, Rendering, gain? : Double) -> Array[String]
+
+type Looping
+pub fn Looping::play(Self, Rendering, log? : Bool) -> Loop raise RenderFailure
 
 pub struct PeakTarget {
   db : Double

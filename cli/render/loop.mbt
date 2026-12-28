@@ -8,8 +8,17 @@ pub struct Loop {
 }
 
 ///|
-pub fn Job::repeats(self : Job) -> Bool {
-  self.spec.extent is (OnePass(..) | LongPass(..))
+/// A score that can be looped.
+struct Looping {
+  job : Job
+  repeating : @plan.Repeating
+}
+
+///|
+/// Known without playing the score.
+pub fn Job::looping(self : Job) -> Looping raise RenderFailure {
+  guard self.spec.repeating() is Some(repeating) else { raise NothingRepeats }
+  { job: self, repeating, }
 }
 
 ///|
@@ -17,29 +26,28 @@ pub fn Job::repeats(self : Job) -> Bool {
 /// the first one like all later ones. With `log`, write down the notes that
 /// start in that pass. A note may last beyond it, and one from before may sound
 /// at its start.
-pub fn Job::play_loop(
-  self : Job,
+pub fn Looping::play(
+  self : Looping,
   rendering : Rendering,
   log~ : Bool = false,
 ) -> Loop raise RenderFailure {
-  let { start, end, settling, } = self.spec.loop_span(
+  let { start, end, settling, } = self.repeating.loop_span(
     ring=rendering.tail_frames,
   ) catch {
-    @plan.NothingRepeats => raise NothingRepeats
     @plan.LoopTooLong => raise LoopTooLong
   }
-  let { player, cue, .. } = self.accepted
+  let { player, cue, .. } = self.job.accepted
   let log = if log {
     Some(OnsetLog(cue.score().info, from=start, until=end))
   } else {
     None
   }
-  self.start_cue()
+  self.job.start_cue()
   let rejected = player.rejected_notes()
   player.observe_onsets(
     log.map(log => (at, onset) => log.record(at.to_int(), onset)),
   )
-  defer self.stop()
+  defer self.job.stop()
   // What only settles is not kept: a long loop would need it several times over.
   let samples : FixedArray[Float] = FixedArray::make((end - start) * 2, 0.0)
   for at = 0; at < end; {
@@ -65,11 +73,16 @@ pub fn Job::play_loop(
 
 ///|
 /// What the file holds, which is not what the report describes: `rendering`
-/// starts from silence, and this does not.
-pub fn Loop::to_lines(self : Loop, rendering : Rendering) -> Array[String] {
+/// starts from silence, and this does not. The file has every sample times
+/// `gain`.
+pub fn Loop::to_lines(
+  self : Loop,
+  rendering : Rendering,
+  gain~ : Double = 1.0,
+) -> Array[String] {
   let { sound, settling, } = self
   let passes = if settling == 1 { "pass" } else { "passes" }
-  let peak = match dbfs(sound.peak) {
+  let peak = match dbfs(sound.peak * gain) {
     Some(db) => "peaks at \{fixed(db, 1)} dB"
     None => "is silent"
   }

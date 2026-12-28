@@ -73,7 +73,10 @@ test "a loop is the pass after what rings from before it is over" {
   ]
   for case in cases {
     let (text, ring, expected) = case
-    let { start, end, settling, } = spec(text).loop_span(ring~)
+    let { start, end, settling, } = spec(text)
+      .repeating()
+      .unwrap()
+      .loop_span(ring~)
     assert_eq((start, end, settling), expected, msg=text)
   }
 }
@@ -81,7 +84,7 @@ test "a loop is the pass after what rings from before it is over" {
 ///|
 test "a pass of a fraction of a frame leaves no frame out, and has none twice" {
   // 94426.229... frames: the passes start at 94427, 188853 and 283279.
-  let spec = spec("s(\"bd\")", bpm=122)
+  let spec = spec("s(\"bd\")", bpm=122).repeating().unwrap()
   let first = spec.loop_span(ring=0)
   let second = spec.loop_span(ring=94428)
   assert_eq((first.start, first.end), (94427, 188853))
@@ -94,16 +97,11 @@ test "a score without a repeat has no loop, and a loop must fit one array" {
     text in [
       "s(\"hh*8\").degradeBy(0.5)", "song(section(\"a\", 1, s(\"bd\")), part(\"p\", \"a\"))",
     ] {
-    try spec(text).loop_span(ring=0) catch {
-      NothingRepeats => ()
-      error => raise error
-    } noraise {
-      _ => fail(text)
-    }
+    assert_true(spec(text).repeating() is None, msg=text)
   }
-  try spec("s(\"bd\").slow(1000)", bpm=20).loop_span(ring=0) catch {
+  let repeating = spec("s(\"bd\").slow(1000)", bpm=20).repeating().unwrap()
+  try repeating.loop_span(ring=0) catch {
     LoopTooLong => ()
-    error => raise error
   } noraise {
     _ => fail("no array holds the frames before the loop's end")
   }
