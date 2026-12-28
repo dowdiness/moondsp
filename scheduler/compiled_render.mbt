@@ -59,6 +59,7 @@ fn CompiledPlayback::collect(
       )
     }
   }
+  row.place = @read.control_place(self.cursor)
   if row.values[control_index(Pan)].is_absent() {
     row.values[control_index(Pan)] = @read.default_pan(q, i)
   }
@@ -174,6 +175,9 @@ fn PatternScheduler::dispatch(
     @read.retire(row.binding)
     self.rejected_notes += 1
     return
+  }
+  if row.place >= 0 {
+    pool.send_to(handle, row.place)
   }
   let slots = c.voices[row.pool]
   let previous = slots[handle.slot()]
@@ -362,6 +366,7 @@ fn PatternScheduler::render_window(
       pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
     }
     self.refresh_bindings(true)
+    self.mix.places.look()
   }
   for i in 0..<c.carried {
     self.dispatch(i, begin)
@@ -369,6 +374,7 @@ fn PatternScheduler::render_window(
   c.carried = 0
   let mut count = 0
   while @read.next_entry(c.run) {
+    self.mix.places.play(@read.occurrence(@read.rows(c.run)))
     for i in 0..<@read.row_count(@read.rows(c.run)) {
       if !@read.is_onset(@read.rows(c.run), i) {
         continue

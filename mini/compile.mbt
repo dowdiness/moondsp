@@ -146,7 +146,11 @@ fn run_score_job(
     }
     continue job.advance()
   }
-  (@compiled.pack(compiled.program, catalog), info, compiled.spendings)
+  (
+    @compiled.pack(compiled.program, catalog, places=compiled.places),
+    info,
+    compiled.spendings,
+  )
 }
 
 ///|

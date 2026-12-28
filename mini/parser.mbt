@@ -32,6 +32,8 @@ priv struct Parser {
   /// The code of each chord progression, with its voicing methods.
   harmonies : Map[ExprId, MiniSpan]
   envelope_parts : Array[EnvelopePart]
+  /// The stacks of which one side only adds notes to the other.
+  joined : Array[ExprId]
   construction : Construction
   warnings : Array[SourceWarning]
   recognition : RecognitionState?
@@ -54,6 +56,7 @@ fn Parser::Parser(
     expressions: [],
     harmonies: Map([]),
     envelope_parts: [],
+    joined: [],
     construction: { roots: [], },
     warnings: [],
     recognition,

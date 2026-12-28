@@ -10,6 +10,7 @@ priv struct CompiledScore {
   comparison : Int32
   /// Of the budgets that compiling decides.
   spendings : Array[Spending]
+  places : @compiled.Places
 }
 
 ///|
@@ -28,6 +29,7 @@ priv struct ScoreAudit {
   mut comparison : Int32
   info : ScoreInfo
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
+  places : @compiled.Places
 }
 
 ///|
@@ -603,7 +605,11 @@ fn ScoreAudit::audit_peak(
   target : CompileTarget,
 ) -> AuditedPeak raise SourceProblem {
   let peak = self.peak(window.span, target)
-  let maxima = self.costing.follower_maxima(pools)
+  let maxima = self.costing.follower_maxima(
+    pools,
+    places=self.places,
+    catalog=self.catalog,
+  )
   let followers = for i, maximum in maxima; sum = 0L {
     continue saturating_add_i64(
         sum,
@@ -752,6 +758,7 @@ fn ScoreAudit::seal(
       ),
       Spending::counted(Construction, self.comparison, SCORE_COMPARE_WORDS),
     ],
+    places: self.places,
   }
 }
 
@@ -789,6 +796,7 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
         comparison: 0,
         info,
         member_origins: projected.member_origins,
+        places: projected.places,
       }
       if ScoreImage(self.buffer).has_empty_arrangement() {
         Seal(audit)

@@ -32,7 +32,11 @@ pub fn parse(
   p.parse_bindings()
   let root = p.resolve_layers()
   let live = p.played(Pattern(root))
-  let graph = build_pattern_expr_graph(p.expressions[:], live)
+  let graph = build_pattern_expr_graph(
+    p.expressions[:],
+    live,
+    joined_ids=p.joined[:],
+  )
   let expr = graph.nodes[root.0]
   check_expr_compilable(
     expr,

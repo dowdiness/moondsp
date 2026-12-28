@@ -19,8 +19,16 @@ pub struct Document {
 /// can play to `sounds`. The root of each is the value its `pitch` has by itself,
 /// or C4. The score itself is not read. A text without sounds is all score.
 pub fn read(text : String, sounds : @player.Sounds) -> Document raise Mistake {
-  let (written, parts, score_at) = playable(text)
+  let { written, parts, effects, score_at, } = playable(text)
   let mut sounds = sounds
+  for each in effects {
+    let (effect, sound) = each
+    sounds = sounds.add_effect(effect, (values, at) => {
+      sound.effect(values, at) catch {
+        Mistake(at, why) => raise EffectMistake(at, why)
+      }
+    })
+  }
   for part in parts {
     let (name, input) = part
     sounds = sounds.add_part(name, input~)
@@ -50,7 +58,7 @@ pub fn read(text : String, sounds : @player.Sounds) -> Document raise Mistake {
 pub fn read_instruments(
   text : String,
 ) -> Map[String, @player.VoicePatch] raise Mistake {
-  let (written, _, score_at) = playable(text)
+  let { written, score_at, .. } = playable(text)
   guard text[score_at:].is_blank() else {
     raise Mistake(score_at, "expected a sound")
   }
@@ -67,15 +75,24 @@ priv struct Playable {
 }
 
 ///|
-/// The sounds that a note can play, each other one with the input that a note
-/// does not give, and where the score starts.
-fn playable(
-  text : String,
-) -> (Array[Playable], Array[(String, String)], Int32) raise Mistake {
+/// The sounds of a text, by what a score can do with them.
+priv struct Written {
+  /// What a note can play.
+  written : Array[Playable]
+  /// What neither a note nor a phrase can use, with the input that a note does not give.
+  parts : Array[(String, String)]
+  /// What can follow a phrase.
+  effects : Array[(@sound.Effect, Sound)]
+  score_at : Int32
+}
+
+///|
+fn playable(text : String) -> Written raise Mistake {
   let reader = Reader(text)
   let budget = Budget::{ steps: 0, past: 0.0, }
   let written = []
   let parts = []
+  let effects = []
   let mut score_at = 0
   while reader.sound() is Some(sound) {
     score_at = reader.at
@@ -87,10 +104,15 @@ fn playable(
     }
     match patch {
       Voices(patch) => written.push({ name, at, root, patch, })
-      Missing(input) => parts.push((name, input))
+      Missing(input) =>
+        if sound.as_effect() is Some(effect) {
+          effects.push((effect, sound))
+        } else {
+          parts.push((name, input))
+        }
     }
   }
-  (written, parts, score_at)
+  { written, parts, effects, score_at, }
 }
 
 ///|

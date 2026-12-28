@@ -75,7 +75,11 @@ pub fn parse_song(
   }
   let body = PlayBody::Arrangement(parsed.song, false)
   let live = p.played(body)
-  let graph = build_pattern_expr_graph(p.expressions[:], live)
+  let graph = build_pattern_expr_graph(
+    p.expressions[:],
+    live,
+    joined_ids=p.joined[:],
+  )
   let nodes = graph.nodes
   let sources = Mini(MiniSources(catalog, None, p, graph, body, parsed.outline))
   let checked : Set[@score.PatternExpr] = Set([])

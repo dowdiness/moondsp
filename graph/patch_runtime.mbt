@@ -325,6 +325,23 @@ pub fn[K] PatchRuntime::has_finished(self : PatchRuntime[K]) -> Bool {
 }
 
 ///|
+/// Say whether what plays into it is over, for a patch that no gate tells. Loops of
+/// `Signal::ago` then fade out, unless they do so fast enough by themselves. Allocates
+/// nothing.
+#internal(places)
+pub fn[K] PatchRuntime::release_loops(
+  self : PatchRuntime[K],
+  is_released : Bool,
+) -> Unit {
+  self.active.raw.release_loops(is_released)
+  match self.swap_state {
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) =>
+      pending.raw.release_loops(is_released)
+    None => ()
+  }
+}
+
+///|
 /// Reset mutable runtime state and restore compile-time node parameters.
 /// If a swap is queued or in flight, promotes the pending patch and resets it.
 pub fn[K] PatchRuntime::reset(self : PatchRuntime[K]) -> Unit {

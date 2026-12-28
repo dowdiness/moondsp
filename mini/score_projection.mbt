@@ -244,6 +244,8 @@ fn ScoreWriter::write_material(
   placement : MaterialPlacement,
   at : Int32,
   live~ : Bool = true,
+  places~ : PlaceTable,
+  section~ : Int32 = 0,
 ) -> (Int32, ReadOnlyArray[MemberOrigin]) raise SourceProblem {
   let count = root.summary.shape.count()
   let start = self.reserve(
@@ -431,6 +433,6 @@ fn ScoreWriter::write_material(
     cursor += 1
     self.words[cursor] = row
   }
-  self.write_routes(root, cursor + 1, at)
+  self.write_routes(root, cursor + 1, at, places~, section~)
   (start, ReadOnlyArray::from_array(origins))
 }

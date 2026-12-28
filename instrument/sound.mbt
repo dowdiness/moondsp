@@ -88,6 +88,8 @@ priv struct Budget {
 
 ///|
 priv struct Builder {
+  /// Whether it stands after a phrase, where nothing says when a note starts.
+  is_effect : Bool
   parts : Array[Part]
   /// Those of the sound that a note plays.
   inputs : Array[ScoreInput]
@@ -162,7 +164,14 @@ priv enum Played {
 /// The player applies the gain and pan of a score, and its filters come last
 /// here, open until the score sets them.
 fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
-  let builder = Builder::{ parts: [], inputs: [], noises: 0, budget, }
+  let past = budget.past
+  let builder = Builder::{
+    is_effect: false,
+    parts: [],
+    inputs: [],
+    noises: 0,
+    budget,
+  }
   let inputs : Array[Placed] = []
   for input in self.inputs {
     inputs.push(
@@ -191,10 +200,91 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
   }
   Voices(
     @player.VoicePatch::instrument(voices=VOICES, voice=(patch, inputs) => {
-      @player.score_filters(patch, builder.wire(output, patch, inputs))
-    }),
+      let controls = builder.controls(output, inputs)
+      @player.score_filters(patch, builder.wire(output, patch, controls))
+    }).with_past(budget.past - past),
   )
 }
+
+///|
+/// The patch that a player performs when a score writes this sound after a phrase, with
+/// `values` in its brackets. `at` is where its name stands there.
+fn Sound::effect(
+  self : Sound,
+  values : ReadOnlyArray[(Double, Int32)],
+  at : Int32,
+) -> @player.EffectPatch raise Mistake {
+  let budget = Budget::{ steps: 0, past: 0.0, }
+  let builder = Builder::{
+    is_effect: true,
+    parts: [],
+    inputs: [],
+    noises: 0,
+    budget,
+  }
+  let inputs : Array[Placed] = []
+  let mut given = 0
+  for input in self.inputs {
+    inputs.push(
+      if input.name == SIGNAL {
+        // It is over when the notes are.
+        let phrase = builder.push([], left=Some(0.0), (wires, _) => {
+          wires.patch.input()
+        })
+        { value: phrase, at, }
+      } else if given < values.length() {
+        let (value, at) = values[given]
+        given += 1
+        { value: fixed(value, at~), at, }
+      } else if input.usual is Some(usual) {
+        builder.expr(usual, inputs, 0)
+      } else {
+        raise Mistake(at, "it needs a value for '\{input.name}'")
+      },
+    )
+  }
+  let output = builder.body(self.body, inputs, 0)
+  let hums = !(builder.left(output) is Some(0.0))
+  @player.EffectPatch(hums~, past=budget.past, patch => {
+    builder.wire(output, patch, [])
+  }) catch {
+    error => raise Mistake(at, "\{error}")
+  }
+}
+
+///|
+/// What a score has to know of it to write it after a phrase, if it works on what stands
+/// before it.
+fn Sound::as_effect(self : Sound) -> @sound.Effect? {
+  guard self.inputs.any(input => input.name == SIGNAL) else { return None }
+  let inputs = self.inputs.filter(input => {
+    !(input.name is (SIGNAL | "envelope" | "pitch"))
+  })
+  let mut needed = 0
+  for i, input in inputs {
+    if input.usual is None {
+      needed = i + 1
+    }
+  }
+  let refusal = if self.inputs.any(input => input.name == "pitch") {
+    Some("it has a 'pitch', and the notes before it can have several")
+  } else if self.inputs.any(input => input.name == "envelope") {
+    Some(NO_SHAPE)
+  } else {
+    None
+  }
+  Some(
+    @sound.Effect(
+      self.name,
+      inputs=inputs.map(input => input.name),
+      needed~,
+      refusal~,
+    ),
+  )
+}
+
+///|
+const NO_SHAPE : String = "a shape, such as decay(0.2), cannot start with the notes before it yet"
 
 ///|
 fn Builder::note_pitch(self : Builder) -> Value {
@@ -283,13 +373,13 @@ fn Builder::shape(
 }
 
 ///|
-fn Builder::wire(
+/// The controls of the inputs that are heard.
+fn Builder::controls(
   self : Builder,
   output : Value,
-  patch : @moondsp.PatchBuilder[@moondsp.PatchControl],
   controls : @player.InstrumentBuilder,
-) -> Wire raise @sound.ControlSpecError {
-  let (heard, set) = self.heard(output)
+) -> Array[@player.InstrumentControl?] raise @sound.ControlSpecError {
+  let (_, set) = self.heard(output)
   let inputs = []
   for i, input in self.inputs {
     let { name, usual: default, min, max, } = input
@@ -302,6 +392,17 @@ fn Builder::wire(
       },
     )
   }
+  inputs
+}
+
+///|
+fn Builder::wire(
+  self : Builder,
+  output : Value,
+  patch : @moondsp.PatchBuilder[@moondsp.PatchControl],
+  inputs : Array[@player.InstrumentControl?],
+) -> Wire {
+  let (heard, _) = self.heard(output)
   let wires : Array[Wire] = []
   let wire = value => {
     match value {
@@ -484,11 +585,17 @@ fn Builder::ago(
     Moving(_) =>
       match self.range(time.value) {
         Some((_, most)) => most
+        None if self.is_effect =>
+          raise Mistake(
+            time.at,
+            "nothing says how long this time can get; keep it between two numbers, as in 0.01 + 0.005 * sine(0.5)",
+          )
         None => LONGEST_IN_NOTE
       }
   }
   self.budget.past += longest
-  guard self.budget.past <= MAX_PAST else {
+  // The player counts what effects remember, with that of the notes.
+  guard self.is_effect || self.budget.past <= MAX_PAST else {
     raise Mistake(
       time.at,
       "the times ago of all sounds add up to more than \{MAX_PAST} seconds",
@@ -556,7 +663,10 @@ fn Builder::expr(
       let { value, at: chosen, } = locals[index]
       return { value, at: if chosen == FROM_NOTE { at } else { chosen }, }
     }
-    Shape(shape) => self.shape(shape, locals, depth, from_score=false)
+    Shape(shape) => {
+      guard !self.is_effect else { raise Mistake(at, NO_SHAPE) }
+      self.shape(shape, locals, depth, from_score=false)
+    }
     Call({ inputs, body, .. }, args) =>
       self.body(body, self.given(inputs, args, locals, depth, at~), depth)
     Ready({ inputs, part, }, args) =>

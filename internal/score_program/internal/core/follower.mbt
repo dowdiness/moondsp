@@ -98,7 +98,7 @@ fn key_work(w : Image, route : Int32, key : @control.Control) -> Int32 {
   for p = -route; p != 0; p = w[p] {
     work += 1
     let op = w[p + 1]
-    if !sets_key(w, op, key) {
+    if place_of(op) >= 0 || !sets_key(w, op, key) {
       continue
     }
     let mut gated = false

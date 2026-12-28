@@ -293,6 +293,33 @@ fn op_key_for_instrument(
 }
 
 ///|
+/// A route is a chain of words by three: the next one outward, the control that is set
+/// there, and the clock on which its value is read. An effect that stands after a phrase
+/// is a mark in the chain. Instead of a control it has the number of the effect, as
+/// `encode_place` writes it. Below 0: the word is that of a control.
+fn place_of(op : Int32) -> Int32 {
+  -op - 1
+}
+
+///|
+/// The word of effect number `place`, from 0, in a route.
+pub fn encode_place(place : Int32) -> Int32 {
+  -place - 1
+}
+
+///|
+/// The innermost effect on `route`, or -1. What stands there goes into it.
+pub fn route_place(w : FixedArray[Int32], route : Int32) -> Int32 {
+  for p = -route; p != 0; p = w[p] {
+    let place = place_of(w[p + 1])
+    if place >= 0 {
+      return place
+    }
+  }
+  -1
+}
+
+///|
 fn sets_key(w : Image, op : Int32, key : @control.Control) -> Bool {
   let slot = match key {
     OnsetParam(_, instrument=s) | FollowParam(_, instrument=s) => s
@@ -352,7 +379,7 @@ fn image_read_mixed(
     let op = w[cursor + 1]
     let link = w[cursor + 2]
     cursor = w[cursor]
-    if !sets_key(w, op, key) {
+    if place_of(op) >= 0 || !sets_key(w, op, key) {
       continue
     }
     let outer = eval_control_op(
@@ -379,6 +406,7 @@ struct ControlCursor {
   mut instrument_slot : Int32
   mut key_code : Int32
   mut value : @control.ControlValue
+  mut place : Int32
 }
 
 ///|
@@ -390,6 +418,7 @@ pub fn control_cursor(bus : BusReader) -> ControlCursor {
     instrument_slot: -1,
     key_code: -1,
     value: @control.ControlValue::absent(),
+    place: -1,
   }
 }
 
@@ -405,6 +434,7 @@ pub fn begin_controls(
   cursor.instrument_slot = instrument_slot
   cursor.key_code = -1
   cursor.value = @control.ControlValue::absent()
+  cursor.place = -1
 }
 
 ///|
@@ -418,6 +448,13 @@ pub fn next_control(cursor : ControlCursor, query : ScoreQuery) -> Bool {
     let op = w[p + 1]
     let link = w[p + 2]
     cursor.cursor = w[p]
+    let place = place_of(op)
+    if place >= 0 {
+      if cursor.place < 0 {
+        cursor.place = place
+      }
+      continue
+    }
     let code = op_key_for_instrument(w, op, cursor.instrument_slot)
     if code < 0 {
       continue
@@ -451,4 +488,11 @@ pub fn control_key_code(cursor : ControlCursor) -> Int32 {
 ///|
 pub fn control_value(cursor : ControlCursor) -> @control.ControlValue {
   cursor.value
+}
+
+///|
+/// The effect that the onset goes into, or -1. Known once `next_control` has given all
+/// its controls.
+pub fn control_place(cursor : ControlCursor) -> Int32 {
+  cursor.place
 }

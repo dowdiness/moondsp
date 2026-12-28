@@ -121,9 +121,11 @@ priv enum MiniTransform {
   Slice(Int32, QuotedNotation)
   LoopAt(@pattern.TimeScale)
   Every(@time.CycleCount, Array[MiniTransform])
-  Jux(Array[MiniTransform])
+  Jux(Array[MiniTransform], at~ : Int32)
   Off(@time.Rational, Array[MiniTransform])
   Superimpose(Array[MiniTransform])
+  /// A sound of the text that works on all that stands before it.
+  Place(PlaceCall)
 }
 
 ///|
@@ -335,7 +337,9 @@ fn Parser::parse_method(
     None => ()
   }
   guard (parse_vocab(name) : Method?) is Some(called) else {
-    if method_hint(name, Method::all().map(Method::name)) is Some(hint) {
+    let known = Method::all().map(Method::name)
+    known.append(self.catalog.effects().iter().map(it => it.name).collect())
+    if method_hint(name, known) is Some(hint) {
       raise Mistake(method_start, "unknown method '\{name}'; \{hint}")
     }
     raise Mistake(method_start, "unknown method '\{name}'")
@@ -375,13 +379,17 @@ priv enum InputCall {
 ///|
 /// `(value)` after `.name` where a sound has an input `name`: the same as
 /// `.param("name", value)`. `None` if there is no such input. One of the text
-/// comes before the method of Mini with its name, but only on that sound.
+/// comes before the method of Mini with its name, but only on that sound. A sound of
+/// the text that can follow a pattern comes before both.
 fn Parser::read_input(
   self : Parser,
   name : String,
   method_start : Int32,
   depth : Int32,
 ) -> InputCall? raise SourceProblem {
+  if self.read_effect(name, method_start) is Some(call) {
+    return Some(Input(Place(call)))
+  }
   let called : Method? = parse_vocab(name)
   guard !(called is Some(Instrument)) &&
     self.catalog.has_control(name, of_text=called is Some(_)) else {
@@ -763,7 +771,7 @@ fn Parser::parse_transform_body(
       let f = self.parse_transform_chain(calling_method="jux", depth~)
       self.skip_whitespace()
       self.expect_close_paren(open_at)
-      Jux(f)
+      Jux(f, at=method_start)
     }
     Off => {
       let open_at = self.expect_open_paren()

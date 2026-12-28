@@ -121,6 +121,7 @@ fn ScoreWriter::write_arrangement(
   self : ScoreWriter,
   arrangement : WrittenArrangement,
   at : Int32,
+  places~ : PlaceTable,
 ) -> (Int32, ReadOnlyArray[ReadOnlyArray[MemberOrigin]]) raise SourceProblem {
   let section_entries : Array[(Int32, ReadOnlyArray[MemberOrigin])?] = Array::make(
     arrangement.sections.length(),
@@ -133,7 +134,13 @@ fn ScoreWriter::write_arrangement(
       Some(entry) => entry
       None => {
         let section = arrangement.sections[part.section_index]
-        let (material, origins) = self.write_material(section.root, Section, at)
+        let (material, origins) = self.write_material(
+          section.root,
+          Section,
+          at,
+          places~,
+          section=part.section_index,
+        )
         let start = self.reserve(1, at)
         self.words[start] = material
         self.rational(section.rate.factor, at)
@@ -201,6 +208,7 @@ fn ScoreWriter::write_header(
 priv struct ProjectedScore {
   music : MusicGraph?
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
+  places : @compiled.Places
 }
 
 ///|
@@ -213,9 +221,16 @@ fn ScoreWriter::project_loop(
   let body = 14
   let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
   self.words[body] = 0
-  let (material, origins) = self.write_material(root, Loop(music), at, live~)
+  let places = PlaceTable()
+  let (material, origins) = self.write_material(
+    root,
+    Loop(music),
+    at,
+    live~,
+    places~,
+  )
   self.words[body + 1] = material
-  { music: Some(music), member_origins: [origins], }
+  { music: Some(music), member_origins: [origins], places: places.finish([0]), }
 }
 
 ///|
@@ -266,13 +281,21 @@ fn ScoreWriter::project(
     Loop(root, _) => self.project_loop(root, written.at, live~)
     Arrangement(arrangement) => {
       let body = 14
+      let places = PlaceTable()
       let (table, member_origins) = self.write_arrangement(
         arrangement,
         written.at,
+        places~,
       )
       self.words[body] = if arrangement.repeat { 2 } else { 1 }
       self.words[body + 1] = table
-      { music: None, member_origins, }
+      {
+        music: None,
+        member_origins,
+        places: places.finish(
+          arrangement.occurrences.map(part => part.section_index),
+        ),
+      }
     }
   }
 }

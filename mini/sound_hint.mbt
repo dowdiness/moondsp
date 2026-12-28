@@ -88,7 +88,7 @@ fn NotationCursor::unknown_sound(
 ) -> SourceProblem {
   if catalog.missing_input(name) is Some(input) {
     let why = if input == "signal" {
-      "it works on another sound, inside a sound, as in saw(pitch).\{name}()"
+      "it works on what stands before it, as in note(\"c4\").\{name}()"
     } else {
       "its input '\{input}' has no value of its own, as in \{input} = 1"
     }

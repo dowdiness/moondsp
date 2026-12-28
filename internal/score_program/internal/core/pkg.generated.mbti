@@ -204,6 +204,8 @@ pub fn control_has_provider(Int32) -> Bool
 
 pub fn control_key_code(ControlCursor) -> Int32
 
+pub fn control_place(ControlCursor) -> Int32
+
 pub fn control_value(ControlCursor) -> @value.ControlValue
 
 pub fn control_work(Int32, Int32) -> Int32
@@ -231,6 +233,8 @@ pub fn emitted(ScoreQuery) -> Int32
 pub fn empty_param_schema() -> ParamSchema
 
 pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
+
+pub fn encode_place(Int32) -> Int32
 
 pub fn encode_tempo(Double) -> Int32 raise @transport.TempoOutOfRange
 
@@ -339,6 +343,8 @@ pub fn restart(Performance, Program) -> Unit
 pub fn retains(Follower, Program) -> Bool
 
 pub fn retire(Follower) -> Unit
+
+pub fn route_place(FixedArray[Int32], Int32) -> Int32
 
 pub fn route_root(FixedArray[Int32], Int32) -> Int32
 

@@ -531,6 +531,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
       comparison: 0,
       info: blank_score_info(),
       member_origins: [],
+      places: @compiled.no_places,
     }
     assert_true(audit.measure(score.window, score.ticks, LivePlayback))
     let result = Ok(
@@ -574,6 +575,7 @@ test "separate image, comparison, window and event limits are inclusive" {
       comparison: SCORE_COMPARE_WORDS - 7,
       info: blank_score_info(),
       member_origins: [],
+      places: @compiled.no_places,
     }
     let fit = Ok(audit.compare_words(7 + delta)) catch { e => Err(e) }
     assert_eq(fit is Ok(_), delta <= 0)
@@ -621,6 +623,7 @@ test "query budgets saturate independently before multiplication can wrap" {
         comparison: 0,
         info: blank_score_info(),
         member_origins: [],
+        places: @compiled.no_places,
       }
       assert_true(audit.measure(score.window, score.ticks, LivePlayback))
       audit.parts[0] = cost
@@ -660,6 +663,7 @@ test "an export over the counting cap keeps its verdict and its image" {
       comparison: 0,
       info: blank_score_info(),
       member_origins: [],
+      places: @compiled.no_places,
     }
     let compiled = audit.seal(
       score.window,
@@ -687,6 +691,7 @@ test "a saturated cost is refused as an overflow, not as a measured total" {
     comparison: 0,
     info: blank_score_info(),
     member_origins: [],
+    places: @compiled.no_places,
   }
   let outcome = Ok(
     audit.seal(score.window, score.ticks, uniform_pools(), LivePlayback),

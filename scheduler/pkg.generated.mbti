@@ -1,10 +1,12 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "dowdiness/moondsp/scheduler"
 
 import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/graph",
+  "dowdiness/moondsp/graph/vocab",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/pattern",
@@ -18,7 +20,7 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo) -> ExecutableScore raise FitError
+pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, places? : Places) -> ExecutableScore raise FitError
 
 pub fn comparison(@port.Key, ExecutableScore) -> @port.Pair raise ReplaceError
 
@@ -84,7 +86,9 @@ pub(all) suberror StepCompileError {
 pub fn StepCompileError::message(Self) -> String
 
 // Types and methods
-type EndPosition
+pub struct EndPosition {
+  // private fields
+}
 pub fn EndPosition::EndPosition() -> Self
 pub fn EndPosition::cycle(Self) -> Double
 pub fn EndPosition::sample(Self) -> Int64
@@ -96,7 +100,9 @@ pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
 pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
 pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 
-type Onset
+pub struct Onset {
+  // private fields
+}
 pub fn Onset::atom(Self) -> Int64
 pub fn Onset::definition_count(Self) -> Int32
 pub fn Onset::definition_serial(Self, Int32) -> Int64
@@ -120,7 +126,9 @@ pub struct OnsetPlayback {
 pub fn OnsetPlayback::empty() -> Self
 pub fn OnsetPlayback::slice(Self) -> SampleSlice?
 
-type PatternScheduler
+pub struct PatternScheduler {
+  // private fields
+}
 pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]], takes_shape~ : ReadOnlyArray[Bool]) -> Self raise SetupError
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
@@ -130,6 +138,7 @@ pub fn PatternScheduler::max_query_window(Self) -> @pattern.QueryWindow
 pub fn PatternScheduler::observe_dispatch(Self, ((Int64, Onset) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_signals(Self, ((Int64, Int64, Int64, Double, Double) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_voices(Self, ((Int32, Onset, @voice.VoiceSlice) -> Unit)?) -> Unit
+pub fn PatternScheduler::places_sound(Self) -> Bool
 pub fn PatternScheduler::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus
 pub fn PatternScheduler::rejected_note_count(Self) -> Int32
 pub fn PatternScheduler::reset_transport(Self) -> Unit
@@ -139,7 +148,19 @@ pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitErro
 pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
 pub impl @cuts.Performance for PatternScheduler
 
-type Replacement
+pub struct Place {
+  // private fields
+}
+pub fn Place::Place(@dsp.DspContext, @graph.Patch[@control.PatchControl], hums~ : Bool, into~ : Int32, section~ : Int32) -> Self raise @vocab.PatchCompileError
+
+pub struct Places {
+  // private fields
+}
+pub fn Places::Places(@dsp.DspContext, Array[Place], ReadOnlyArray[Int32]) -> Self
+
+pub struct Replacement {
+  // private fields
+}
 pub fn Replacement::commit(Self) -> Bool
 
 pub struct SampleSlice {
@@ -148,7 +169,9 @@ pub struct SampleSlice {
   rate : @value.ControlValue
 }
 
-type Stream
+pub struct Stream {
+  // private fields
+}
 pub fn Stream::Stream(@port.Key, PatternScheduler, (Int32) -> Int32) -> Self
 pub fn Stream::base(Self) -> Int32
 pub fn Stream::capture_end(Self, EndPosition) -> Bool

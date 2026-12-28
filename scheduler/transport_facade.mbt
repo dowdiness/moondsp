@@ -151,7 +151,7 @@ pub fn PatternScheduler::set_tempo(
 
 ///|
 pub suberror ReplaceError {
-  /// A different arrangement requires a new run.
+  /// A different arrangement requires a new run, and so do effects after phrases.
   ArrangementChanged
   EvaluationLimit
 }
@@ -166,6 +166,7 @@ pub struct ExecutableScore {
   priv source : @session.BoundScore[PatternScheduler]
   priv tempo : @transport.Tempo
   priv stop : Int64
+  priv places : Places
 }
 
 ///|
@@ -226,6 +227,7 @@ pub fn destination(
 pub fn at(
   input : @port.Candidate[PatternScheduler],
   tempo : @transport.Tempo,
+  places? : Places,
 ) -> ExecutableScore raise FitError {
   let candidate = input.0
   let owner = @session.owner(candidate)
@@ -237,7 +239,8 @@ pub fn at(
     @read.READ_LIMIT.to_int64() {
     raise FitError::EvaluationLimit
   }
-  { source: candidate, tempo, stop, }
+  let places = places.unwrap_or_else(() => Places::none(owner.ctx))
+  { source: candidate, tempo, stop, places, }
 }
 
 ///|
@@ -282,6 +285,7 @@ fn ExecutableScore::install(
   owner : PatternScheduler,
 ) -> Unit {
   owner.compiled.install(self.stop, @session.catalog(self.source))
+  owner.mix.places = self.places
 }
 
 ///|
@@ -307,6 +311,10 @@ pub fn replacement(
 ) -> Replacement raise ReplaceError {
   guard @read.compatible(change.0) else { raise ArrangementChanged }
   let owner = @session.owner(score.source)
+  // What rings in a place is lost with it.
+  guard owner.mix.places.is_empty() && score.places.is_empty() else {
+    raise ArrangementChanged
+  }
   if owner.compiled.required_block_reads(
       @session.program(score.source),
       mode=LiveReplace,

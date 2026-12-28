@@ -60,7 +60,19 @@ pub fn PatternScheduler::process(
     self.compiled.carried == 0 &&
     self.active_note_count() == 0 &&
     !mix.has_followers() {
-    mix.render_pools_slice(0, frames, output, reverb_send, delay_send)
+    let mut offset = 0
+    while offset < frames {
+      if mix.places.until_look() == 0 {
+        mix.places.look()
+      }
+      let count = if mix.places.is_empty() {
+        frames
+      } else {
+        mix.places.until_look().min(frames - offset)
+      }
+      mix.render_pools_slice(offset, count, output, reverb_send, delay_send)
+      offset += count
+    }
   } else if self.render_compiled(frames, output, reverb_send, delay_send)
     is Exhausted {
     mix.clear(output, reverb_send, delay_send)
@@ -89,6 +101,12 @@ pub fn PatternScheduler::active_note_count(self : PatternScheduler) -> Int32 {
   } nobreak {
     total
   }
+}
+
+///|
+/// Whether an effect still sounds, or something of the past is on its way in it.
+pub fn PatternScheduler::places_sound(self : PatternScheduler) -> Bool {
+  self.mix.places.may_sound()
 }
 
 ///|

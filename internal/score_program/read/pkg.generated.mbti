@@ -32,6 +32,8 @@ pub fn control_cursor(@core.BusReader) -> @core.ControlCursor
 
 pub fn control_key_code(@core.ControlCursor) -> Int32
 
+pub fn control_place(@core.ControlCursor) -> Int32
+
 pub fn control_value(@core.ControlCursor) -> @value.ControlValue
 
 pub fn copy_bindings(@core.ScoreQuery, Int32, FixedArray[Int64]) -> Int32

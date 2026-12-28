@@ -51,6 +51,10 @@ pub suberror ControlLookupError {
 }
 pub impl Show for ControlLookupError
 
+pub(all) suberror EffectMistake {
+  EffectMistake(Int32, String)
+}
+
 #derive(Eq, @debug.Debug)
 pub suberror PlayError {
   NoSong
@@ -120,6 +124,11 @@ pub fn Cue::replace(Self) -> Unit raise ReplaceError
 pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
 pub fn Cue::score(Self) -> Score
 pub fn Cue::start(Self) -> Unit raise StartError
+
+pub struct EffectPatch {
+  // private fields
+}
+pub fn EffectPatch::EffectPatch(hums~ : Bool, past~ : Double, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise @graph.PatchError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Envelope {
@@ -200,6 +209,7 @@ pub fn[S : Source] Player::compile_measured(Self, S) -> (Cue, Array[@mini.Spendi
 pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @transport.Tempo, @time.Rational) -> Cue raise CompileError
 pub fn Player::control(Self, instrument~ : StringView, name~ : StringView) -> InstrumentControlHandle raise ControlLookupError
 pub fn Player::cycle_position(Self) -> Double
+pub fn Player::effects_sound(Self) -> Bool
 pub fn Player::last_sanitized_count(Self) -> Int32
 pub fn Player::observe_onsets(Self, ((Int64, @scheduler.Onset) -> Unit)?) -> Unit
 pub fn Player::observe_signals(Self, ((Int64, Int64, Int64, Double, Double) -> Unit)?) -> Unit
@@ -233,14 +243,15 @@ pub(all) struct SamplerVoice {
 pub fn SamplerVoice::to_patch(Self) -> VoicePatch raise VoicePatchError
 
 pub struct Score {
-  tempo : @transport.Tempo
   info : @mini.ScoreInfo
+  // private fields
 }
 pub fn Score::bpm(Self) -> Double
 pub fn Score::delay(Self) -> @mini.DelayConfig
 pub fn Score::end(Self) -> @time.Rational?
 pub fn Score::kind(Self) -> ScoreKind
 pub fn Score::master(Self) -> @mini.MasterConfig
+pub fn Score::tempo(Self) -> @transport.Tempo
 
 type ScoreChannel
 pub fn ScoreChannel::ScoreChannel(@port.Key, Player, (Int32) -> Int32) -> Self
@@ -260,6 +271,7 @@ pub enum ScoreKind {
 
 type Sounds
 pub fn Sounds::Sounds(instrument~ : (@sound.Sound) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
+pub fn Sounds::add_effect(Self, @sound.Effect, (ReadOnlyArray[(Double, Int32)], Int32) -> EffectPatch raise EffectMistake) -> Self
 pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String, root? : @pitch.RootPitch, is_of_text? : Bool) -> Self raise SoundsError
 pub fn Sounds::add_part(Self, String, input~ : String) -> Self
 pub fn Sounds::catalog(Self) -> @sound.Catalog
@@ -272,15 +284,15 @@ pub(all) enum SwitchMode {
   Restart
 }
 
-pub struct VoicePatch {
-  patch : @graph.Patch[@control.PatchControl]
-  body : @graph.Patch[@control.PatchControl]?
-  controls : ReadOnlyArray[@sound.ControlSpec]
-  voices : Int32
-}
+type VoicePatch
 pub fn VoicePatch::VoicePatch(@graph.Patch[@control.PatchControl], voices~ : Int32) -> Self raise VoicePatchError
+pub fn VoicePatch::body(Self) -> @graph.Patch[@control.PatchControl]?
 pub fn VoicePatch::build(voices~ : Int32, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise VoicePatchError
+pub fn VoicePatch::controls(Self) -> ReadOnlyArray[@sound.ControlSpec]
 pub fn VoicePatch::instrument(voices~ : Int32, voice~ : (@graph.PatchBuilder[@control.PatchControl], InstrumentBuilder) -> @graph.Signal[@control.PatchControl] raise @sound.ControlSpecError, body? : (@graph.PatchBuilder[@control.PatchControl], BodyBuilder) -> @graph.StereoSignal[@control.PatchControl] raise @sound.ControlSpecError) -> Self raise VoicePatchError
+pub fn VoicePatch::patch(Self) -> @graph.Patch[@control.PatchControl]
+pub fn VoicePatch::voices(Self) -> Int32
+pub fn VoicePatch::with_past(Self, Double) -> Self
 
 // Type aliases
 pub using @scheduler {type FitError}

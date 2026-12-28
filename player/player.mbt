@@ -11,6 +11,9 @@ struct Player {
   mark_samples : () -> Unit
   load_sample : ((@sound.Sample) -> Unit raise)?
   context : @moondsp.DspContext
+  effects : ReadOnlyArray[EffectBuilder]
+  /// The seconds that the voices of the text remember.
+  past : Double
   bus : @master.Bus
   mut gain : Float
   mut session : Session
@@ -57,6 +60,8 @@ pub fn Player::Player(
     mark_samples: () => sampler_pool.mark_samples(),
     load_sample,
     context: ctx,
+    effects: sounds.effects,
+    past: sounds.past(),
     bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM)),
     gain: @master.DEFAULT_GAIN,
     session: Empty,
@@ -441,7 +446,8 @@ fn Player::reset_mix(self : Player, score : Score) -> Unit {
 /// Make this cue the player's score without starting or rewinding the
 /// performance. Playing and Paused continue with it; a song arranged
 /// differently (another set of occurrences, starts, lengths or repetition, or
-/// a switch between pattern and song) raises `RestartRequired`. Empty and
+/// a switch between pattern and song) raises `RestartRequired`, as does a score with
+/// sounds after its phrases, before or after the change. Empty and
 /// Ready become Ready. Ended keeps its position, and the next `play` starts
 /// this cue. The player checks the layout and evaluation limits before
 /// requesting waveforms. A loader that changes the performance cancels
@@ -573,6 +579,14 @@ pub fn Player::process(
     }
   }
   None
+}
+
+///|
+/// Whether an effect of the text still sounds, or something of the past is on its way in
+/// it, whatever the voices do.
+#internal(offline_rendering)
+pub fn Player::effects_sound(self : Player) -> Bool {
+  self.scheduler.places_sound()
 }
 
 ///|

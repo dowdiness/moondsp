@@ -83,7 +83,7 @@ test "every and jux share the base with their transformed branch" {
   }
   assert_eq(a.body.0, 0)
   let live = reachable_expressions(nodes, Pattern(root))
-  let exprs = build_pattern_expr_graph(nodes[:], live).nodes
+  let exprs = build_pattern_expr_graph(nodes[:], live, joined_ids=[][:]).nodes
   assert_eq(exprs.length(), nodes.length())
 }
 

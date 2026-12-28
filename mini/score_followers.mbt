@@ -21,6 +21,8 @@ fn pool_of(code : Int32) -> Int32 {
 fn Costing::follower_maxima(
   self : Costing,
   pools : ReadOnlyArray[@compiled.PoolProfile],
+  places~ : @compiled.Places = @compiled.no_places,
+  catalog~ : @sound.Catalog,
 ) -> FixedArray[Int32] raise SourceProblem {
   let w = self.words
   let pool_count = pools.length()
@@ -77,6 +79,14 @@ fn Costing::follower_maxima(
         }
         for pool in 0..<pool_count {
           if (mask & (1UL << pool)) != 0UL {
+            let n = @build.route_place(w, route)
+            if n >= 0 && pools[pool].has_body {
+              let { effect, at, .. } = places.written[n]
+              raise Mistake(
+                at,
+                "'\{catalog.effects()[effect].name}' cannot follow '\{pool_label(catalog, pool)}', whose notes all ring in one body",
+              )
+            }
             let cost = @build.route_work(w, route, pools[pool].keys)
             peaks[pool] = peaks[pool].max(cost)
           }

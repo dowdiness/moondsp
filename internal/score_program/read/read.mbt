@@ -58,6 +58,7 @@ pub using @core {
   next_control,
   control_key_code,
   control_value,
+  control_place,
   material,
   occurrence_count,
   member_count,

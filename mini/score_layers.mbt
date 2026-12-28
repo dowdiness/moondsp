@@ -126,7 +126,8 @@ fn outermost_stack(
           | Transpose(_)
           | Degrade(_)
           | Control(_, _)
-          | Slice(_, _),
+          | Slice(_, _)
+          | Place(_),
         ) => find(child)
         Stack(_) | Sounds(_) | Notes(_) | Chords(_) | Silence | Reference(_) =>
           None

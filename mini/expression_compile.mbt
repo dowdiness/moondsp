@@ -15,6 +15,7 @@ priv struct ResolvedMiniExpr {
   visits : Int32
   /// The sounds written in it, for `.param`.
   sounds : ReadOnlyArray[@sound.Sound]
+  contents : Contents
 }
 
 ///|
@@ -52,6 +53,7 @@ priv enum ResolvedTransform {
   Slice(Int32, NotationSyntax[Int32])
   Every(@time.CycleCount, ExprId)
   Jux(ExprId)
+  Place(PlaceCall)
 }
 
 ///|
@@ -253,7 +255,8 @@ fn Parser::append_expression(
   let visits = self.expanded_visits(node)
   let id = ExprId(self.expressions.length())
   let sounds = self.written_sounds(node)
-  self.expressions.push({ span, node, visits, sounds, })
+  let contents = self.contents(node)
+  self.expressions.push({ span, node, visits, sounds, contents, })
   id
 }
 
@@ -427,7 +430,7 @@ fn Parser::validate_transpose(
             check(child, delta)
             check(branch, delta)
           }
-          Timing(_) | Degrade(_) | Control(_, _) | Slice(_, _) =>
+          Timing(_) | Degrade(_) | Control(_, _) | Slice(_, _) | Place(_) =>
             check(child, delta)
         }
     }
@@ -457,6 +460,9 @@ fn Parser::resolve_transform(
     }
     Degrade(p) => Degrade(p)
     Control(key, argument) => {
+      if is_about_sound(key) {
+        self.check_after_effect(child, argument.method_at)
+      }
       let value = argument.read(key, self.warnings)
       let id = self.append_expression(
         span,
@@ -531,12 +537,18 @@ fn Parser::resolve_transform(
           self.resolve_transform(span, base, op)
         }),
       )
-    Jux(chain) =>
-      Jux(
-        chain.fold(init=child, (base, op) => {
-          self.resolve_transform(span, base, op)
-        }),
-      )
+    Jux(chain, at~) => {
+      let other = chain.fold(init=child, (base, op) => {
+        self.resolve_transform(span, base, op)
+      })
+      self.check_after_effect(child, at)
+      self.check_after_effect(other, at)
+      Jux(other)
+    }
+    Place(call) => {
+      self.check_effect(child, call)
+      Place(call)
+    }
     Off(offset, chain) => {
       let branch = chain.fold(init=child, (base, op) => {
         self.resolve_transform(span, base, op)
@@ -546,13 +558,13 @@ fn Parser::resolve_transform(
       } else {
         self.append_expression(span, Apply(branch, Timing(Shift(offset))))
       }
-      return self.append_expression(span, Stack([child, shifted]))
+      return self.beside(span, child, shifted)
     }
     Superimpose(chain) => {
       let branch = chain.fold(init=child, (base, op) => {
         self.resolve_transform(span, base, op)
       })
-      return self.append_expression(span, Stack([child, branch]))
+      return self.beside(span, child, branch)
     }
   }
   self.append_expression(span, Apply(child, step))
@@ -706,8 +718,12 @@ fn ResolvedMiniExprNode::each_child(
       visit(child)
       match transform {
         Every(_, branch) | Jux(branch) => visit(branch)
-        Timing(_) | Transpose(_) | Degrade(_) | Control(_, _) | Slice(_, _) =>
-          ()
+        Timing(_)
+        | Transpose(_)
+        | Degrade(_)
+        | Control(_, _)
+        | Slice(_, _)
+        | Place(_) => ()
       }
     }
   }

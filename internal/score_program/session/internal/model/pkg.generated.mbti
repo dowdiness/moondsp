@@ -32,7 +32,7 @@ pub fn next_grant(@core.Arena) -> Int32
 
 pub fn[T] owner(BoundScore[T]) -> T
 
-pub fn pool_profile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32) -> PoolProfile
+pub fn pool_profile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32, has_body~ : Bool) -> PoolProfile
 
 pub fn[T] profile(Destination[T]) -> Profile
 
@@ -68,6 +68,7 @@ type Destination[T]
 pub struct PoolProfile {
   keys : ReadOnlyArray[@control.Control]
   max_voices : Int32
+  has_body : Bool
 }
 
 pub struct Profile {

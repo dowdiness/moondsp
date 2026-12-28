@@ -5,6 +5,8 @@ pub using @core {
   READ_LIMIT,
   type Material,
   route_work,
+  encode_place,
+  route_place,
   branch_route,
   type BusReader,
   type ScoreQuery,

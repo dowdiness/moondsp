@@ -206,6 +206,7 @@ pub fn[K] PatchRuntime::process(Self[K]) -> Unit
 pub fn[K] PatchRuntime::process_frames(Self[K], Int32) -> Bool
 pub fn[K : Eq] PatchRuntime::rebind(Self[K], Patch[K]) -> Self[K]
 pub fn[K] PatchRuntime::refused_entry(Self[K]) -> Int32?
+pub fn[K] PatchRuntime::release_loops(Self[K], Bool) -> Unit
 pub fn[K] PatchRuntime::rendered_channels(Self[K]) -> @vocab.Channels
 pub fn[K] PatchRuntime::reset(Self[K]) -> Unit
 pub fn[K] PatchRuntime::restart(Self[K], ControlBatch[K]) -> ControlStatus

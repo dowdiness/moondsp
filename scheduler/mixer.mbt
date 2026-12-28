@@ -2,6 +2,8 @@
 /// Dry mix, sends and ducking are independent of how onsets are produced.
 priv struct Mixer {
   pools : Array[@moondsp.VoicePool[@control.Control]]
+  /// Those of the score that plays.
+  mut places : Places
   scratch_output : @moondsp.StereoBuffer
   scratch_reverb_send : @moondsp.StereoBuffer
   scratch_delay_send : @moondsp.StereoBuffer
@@ -19,6 +21,7 @@ fn Mixer::Mixer(
 ) -> Mixer {
   {
     pools,
+    places: Places::none(ctx),
     scratch_output: ctx.make_stereo_buffer(),
     scratch_reverb_send: ctx.make_stereo_buffer(),
     scratch_delay_send: ctx.make_stereo_buffer(),
@@ -75,8 +78,9 @@ fn sanitize_stereo(buf : @moondsp.MutStereoView, count : Int32) -> Int32 {
 }
 
 ///|
-/// Render the voice pools that may sound for `count` samples and accumulate into `output`
-/// (starting at `offset`) and any active send buses.
+/// Render the voice pools that may sound for `count` samples, and the places that they
+/// play into, and accumulate into `output` (starting at `offset`) and any active send
+/// buses.
 fn Mixer::render_pools_slice(
   self : Mixer,
   offset : Int32,
@@ -121,6 +125,7 @@ fn Mixer::render_pools_slice(
       reverb_send=scratch_reverb,
       delay_send=scratch_delay,
       duck_envelope=active_duck_envelope,
+      places=self.places.inputs,
     )
     self.last_sanitized_count += pool.last_sanitized_count()
     accumulate_stereo_slice(output, offset, self.scratch_output, count)
@@ -141,6 +146,7 @@ fn Mixer::render_pools_slice(
       )
     }
   }
+  self.places.render(offset, count, output)
 }
 
 ///|
@@ -174,6 +180,7 @@ fn Mixer::silence(self : Mixer) -> Unit {
   for pool in self.pools {
     pool.silence_all()
   }
+  self.places.reset()
   self.duck_envelope.reset()
 }
 

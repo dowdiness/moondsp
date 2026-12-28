@@ -11,7 +11,11 @@ import {
 // Values
 pub const MAX_SAMPLE_RATE : Int32 = 384000
 
-pub fn pack(@core.Program, @sound.Catalog) -> Output
+pub let no_places : Places
+
+pub fn pack(@core.Program, @sound.Catalog, places? : Places) -> Output
+
+pub fn places(Output) -> Places
 
 pub fn unpack(Output) -> (@core.Program, @sound.Catalog)
 
@@ -20,11 +24,25 @@ pub fn unpack(Output) -> (@core.Program, @sound.Catalog)
 // Types and methods
 type Output
 
+pub(all) struct Place {
+  effect : Int32
+  values : ReadOnlyArray[(Double, Int32)]
+  at : Int32
+  into : Int32
+  section : Int32
+}
+
+pub(all) struct Places {
+  written : ReadOnlyArray[Place]
+  sections : ReadOnlyArray[Int32]
+}
+
 pub struct PoolProfile {
   keys : ReadOnlyArray[@control.Control]
   max_voices : Int32
+  has_body : Bool
 }
-pub fn PoolProfile::PoolProfile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32) -> Self
+pub fn PoolProfile::PoolProfile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32, has_body? : Bool) -> Self
 
 pub struct Request {
   window : @pattern.QueryWindow

@@ -25,8 +25,7 @@ pub fn CompiledGraph::assign(
 ///|
 /// Open or close the gate of the envelope at optimized position `live`.
 /// Closing it releases an `Adsr`, or a `Shape` that has a release, and leaves a
-/// `Decay` falling. From then on, loops that would not end by themselves are
-/// brought to an end.
+/// `Decay` falling. It also releases the loops.
 pub fn CompiledGraph::gate(
   self : CompiledGraph,
   live : Int32,
@@ -38,11 +37,21 @@ pub fn CompiledGraph::gate(
     Shape(shape~) => if open { shape.gate_on() } else { shape.gate_off() }
     _ => ()
   }
+  self.release_loops(!open)
+}
+
+///|
+/// Whether what plays into the loops is over. They then fade out, unless they do so fast
+/// enough by themselves.
+pub fn CompiledGraph::release_loops(
+  self : CompiledGraph,
+  is_released : Bool,
+) -> Unit {
   for each in self.loops {
-    if open {
-      each.ago.hold()
-    } else {
+    if is_released {
       each.ago.release()
+    } else {
+      each.ago.hold()
     }
   }
 }

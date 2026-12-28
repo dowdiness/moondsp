@@ -6,6 +6,8 @@ struct Stream {
   arena : @session.Arena
   mut tempo : @transport.Tempo
   mut stop : Int64
+  /// A score of numbers has none.
+  places : Places
 }
 
 ///|
@@ -19,6 +21,7 @@ pub fn Stream::Stream(
     arena: @session.arena(read, owner.compiled.readers()),
     tempo: owner.tempo(),
     stop: @read.OPEN_END,
+    places: Places::none(owner.ctx),
   }
 }
 
@@ -99,6 +102,7 @@ pub fn Stream::install(
     s.retime(self.tempo)
   }
   s.compiled.install(self.stop, catalog)
+  s.mix.places = self.places
 }
 
 ///|
