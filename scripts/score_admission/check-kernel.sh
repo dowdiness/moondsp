@@ -75,8 +75,8 @@ test "relocated rows and retained routes match local images" {
           }
           assert_eq(read_gain(x), read_gain(y))
           if j == 0 {
-            bind_follower(f,x,k,[Gain])
-            bind_follower(g,y,k,[Gain])
+            bind_follower(f,x,k,[Gain],schema=empty_param_schema())
+            bind_follower(g,y,k,[Gain],schema=empty_param_schema())
           }
         }
       }
@@ -126,7 +126,7 @@ pub fn exercise(n : Int) -> Double {
     while @read.next_entry(run) {
       if !@read.is_onset(q,0) { abort("missing onset") }
       if @read.project_span(q,0,span) is Exhausted || @read.start_tick(span) != 11520000000L || @read.finish_tick(span) != 23040000000L { abort("incorrect span") }
-      @read.bind_follower(carry,q,0,keys)
+      @read.bind_follower(carry,q,0,keys,schema=@read.empty_param_schema())
       @read.begin_controls(cur,q,0,instrument_slot=-1)
       let mut g = @control.ControlValue::absent()
       while @read.next_control(cur,q) {
