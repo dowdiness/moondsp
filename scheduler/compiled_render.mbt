@@ -38,31 +38,27 @@ fn CompiledPlayback::collect(
       -1
     }
   }
+  let layout = self.layouts[row.pool]
+  let schema = layout.schema
+  row.schema = schema
   let absent = @control.ControlValue::absent()
-  for j in 0..<controls.length() {
+  for j in 0..<@read.schema_slot_count(schema) {
     row.values[j] = absent
   }
-  let params = self.pool_params[row.pool]
-  row.param_count = params.length()
-  for p_idx in 0..<params.length() {
-    row.param_keys[p_idx] = params[p_idx]
-    row.param_values[p_idx] = absent
-  }
-  let param_slots = self.pool_param_slots[row.pool]
   @read.begin_controls(self.cursor, q, i, instrument_slot~)
   while @read.next_control(self.cursor, q) {
     let code = @read.control_key_code(self.cursor)
     let outer = @read.control_value(self.cursor)
-    if code < controls.length() {
-      row.values[code] = @control.Control::apply_encoded(
-        code,
-        current=row.values[code],
-        outer~,
-      )
-    } else {
-      let p_idx = lookup_param_slot(param_slots, params, code)
-      if p_idx >= 0 {
-        row.param_values[p_idx] = outer
+    let slot = @read.schema_slot_of_encoded(schema, code)
+    if slot >= 0 {
+      if slot < controls.length() {
+        row.values[slot] = @control.Control::apply_encoded(
+          code,
+          current=row.values[slot],
+          outer~,
+        )
+      } else {
+        row.values[slot] = outer
       }
     }
   }
@@ -84,11 +80,11 @@ fn CompiledPlayback::collect(
   // Under `.duck`, what turns the others down keeps its own level.
   let keys = if onset.sound.triggers_duck() {
     row.values[control_index(Duck)] = @control.ControlValue(0.0)
-    self.trigger_keys[row.pool]
+    layout.trigger_keys
   } else {
-    self.keys[row.pool]
+    layout.keys
   }
-  @read.bind_follower(row.binding, q, i, keys)
+  @read.bind_follower(row.binding, q, i, keys, schema~)
 }
 
 ///|
@@ -213,7 +209,7 @@ fn PatternScheduler::describe_playback(
   } else {
     0L
   }
-  let defaults = self.compiled.pool_defaults[row.pool]
+  let defaults = self.compiled.layouts[row.pool].defaults
   onset.gain = resolve_onset_control(row, Gain, defaults.gain)
   onset.pan = resolve_onset_control(row, Pan, defaults.pan)
   match onset.sound.kind {

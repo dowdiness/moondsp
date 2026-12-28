@@ -236,20 +236,39 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
 }
 
 ///|
-test "a follow control numbered beyond the follower mask is refused" {
-  let result : Result[@sound.ControlSpec, @sound.ControlSpecError] = Ok(
-    @sound.ControlSpec(
-      "level",
-      key=@control.LocalParam::follow(41).unwrap(),
-      ownership=VoiceFollow,
-      min=0.0,
-      max=1.0,
-      default=0.5,
-    ),
+test "follow controls accept dense and sparse IDs up to 105 per instrument" {
+  // Dense IDs >= 41 and sparse high IDs are valid ControlSpecs since Follower
+  // indexes its 2-word mask by dense follow_slot rather than raw ID.
+  let spec41 = @sound.ControlSpec(
+    "level41",
+    key=@control.LocalParam::follow(41).unwrap(),
+    ownership=VoiceFollow,
+    min=0.0,
+    max=1.0,
+    default=0.5,
+  )
+  assert_eq(spec41.name(), "level41")
+  let spec_sparse = @sound.ControlSpec(
+    "level_sparse",
+    key=@control.LocalParam::follow(500000).unwrap(),
+    ownership=VoiceFollow,
+    min=0.0,
+    max=1.0,
+    default=0.5,
+  )
+  assert_eq(spec_sparse.name(), "level_sparse")
+
+  // ControlTableBuilder enforces the 105-follow-control cap (23 built-ins + 105 = 128 bits).
+  let builder = @sound.ControlTableBuilder()
+  for i in 0..<105 {
+    ignore(builder.add("f_\{i}", ownership=VoiceFollow))
+  }
+  let overflow : Result[@control.LocalParam, @sound.ControlSpecError] = Ok(
+    builder.add("f_105", ownership=VoiceFollow),
   ) catch {
     error => Err(error)
   }
-  assert_true(result is Err(IncompatibleControlKey("level", _, _)))
+  assert_true(overflow is Err(TooManyFollowControls(105)))
 }
 
 ///|
