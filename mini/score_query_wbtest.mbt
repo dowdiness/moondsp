@@ -185,7 +185,13 @@ fn check_window(
         Instrument => INSTRUMENT_BASE + note.sound.slot
         Sample => 0
       }
-      @read.bind_follower(binding, q, i, score_controls)
+      @read.bind_follower(
+        binding,
+        q,
+        i,
+        score_controls,
+        schema=@read.empty_param_schema(),
+      )
       assert_true(
         @read.follower_work(binding) <=
         @read.follower_maximum(score.program, pool),

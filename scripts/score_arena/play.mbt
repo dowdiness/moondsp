@@ -127,7 +127,13 @@ pub fn window(voice : Int32) -> Double {
         }
       }
       sum += gain.unwrap_or(1.0)
-      @read.bind_follower(voices[voice], q, i, keys)
+      @read.bind_follower(
+        voices[voice],
+        q,
+        i,
+        keys,
+        schema=@read.empty_param_schema(),
+      )
     }
   }
   ignore(clock.advance(128U))

@@ -12,11 +12,7 @@ import {
 // Values
 pub const DEPTH_LIMIT : Int32 = 64
 
-pub const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
-
 pub const END_OUT_OF_RANGE : Int64 = -2
-
-pub const MAX_FOLLOW_SLOTS : Int32 = 105
 
 pub const OPEN_END : Int64 = -1
 
@@ -26,7 +22,7 @@ pub fn begin_controls(@core.ControlCursor, @core.ScoreQuery, Int32, instrument_s
 
 pub fn begin_window(@core.Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
-pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : @core.ParamSchema) -> Unit
+pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema~ : @core.ParamSchema) -> Unit
 
 pub fn bus_reader() -> @core.BusReader
 
@@ -67,8 +63,6 @@ pub fn follower_maximum(@core.Program, Int32) -> Int32
 pub fn follower_work(@core.Follower) -> Int32
 
 pub fn follows(@core.Follower, @control.Control) -> Bool
-
-pub fn follows_slot(@core.Follower, Int32) -> Bool
 
 pub fn image_words(@core.Program) -> Int32
 
@@ -119,14 +113,6 @@ pub fn row_count(@core.ScoreQuery) -> Int32
 pub fn rows(@core.Performance) -> @core.ScoreQuery
 
 pub fn sample(@core.Follower, @core.BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
-
-pub fn schema_direct_table_length(@core.ParamSchema) -> Int32
-
-pub fn schema_follow_bit(@core.ParamSchema, @control.Control) -> Int32
-
-pub fn schema_follow_count(@core.ParamSchema) -> Int32
-
-pub fn schema_param_count(@core.ParamSchema) -> Int32
 
 pub fn schema_slot_count(@core.ParamSchema) -> Int32
 

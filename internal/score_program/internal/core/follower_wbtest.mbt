@@ -48,7 +48,7 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
   ]
   for keys in key_sets {
     let f = follower()
-    plan_follows(f, Local(w), route, keys, schema_for_keys(keys))
+    plan_follows(f, Local(w), route, keys, param_schema(keys))
     assert_eq(route_work(w, route, keys), f.work)
   }
   // Sanity: dynamic Gain contributes positive work; static-overridden Pan contributes 0.
@@ -102,10 +102,10 @@ test "ParamSchema and 2-word Follower mask support 105 follow params and sparse 
   }
   let ro_params = ReadOnlyArray::from_array(all_params)
   let schema = param_schema(ro_params)
-  assert_eq(schema_follow_count(schema), 105)
-  assert_eq(schema_param_count(schema), 115)
+  assert_eq(schema.follow_count, 105)
+  assert_eq(schema_slot_count(schema) - score_controls.length(), 115)
   assert_eq(schema_slot_count(schema), score_controls.length() + 115)
-  assert_true(schema_direct_table_length(schema) <= DIRECT_PARAM_SLOT_CAP)
+  assert_true(schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
 
   // FollowParams packed in 23 ..< 128; OnsetParams in 128 ..< 138
   let slot_41 = schema_slot_of(schema, key_41)
@@ -124,8 +124,8 @@ test "ParamSchema and 2-word Follower mask support 105 follow params and sparse 
   assert_true(f.work > 0)
   assert_true(follows(f, key_41))
   assert_true(follows(f, key_sparse))
-  assert_true(follows_slot(f, slot_41))
-  assert_true(follows_slot(f, slot_sparse))
+  assert_true(has_mask_bit(f.keys_lo, f.keys_hi, slot_41))
+  assert_true(has_mask_bit(f.keys_lo, f.keys_hi, slot_sparse))
   assert_false(follows(f, @control.Control::FollowParam(0, instrument=2)))
   assert_false(follows(f, @control.Control::OnsetParam(0, instrument=2)))
 }

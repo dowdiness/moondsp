@@ -51,15 +51,11 @@ fn CompiledPlayback::collect(
     let outer = @read.control_value(self.cursor)
     let slot = @read.schema_slot_of_encoded(schema, code)
     if slot >= 0 {
-      if slot < controls.length() {
-        row.values[slot] = @control.Control::apply_encoded(
-          code,
-          current=row.values[slot],
-          outer~,
-        )
-      } else {
-        row.values[slot] = outer
-      }
+      row.values[slot] = @control.Control::apply_encoded(
+        code,
+        current=row.values[slot],
+        outer~,
+      )
     }
   }
   if row.values[control_index(Pan)].is_absent() {
@@ -109,7 +105,7 @@ fn PatternScheduler::dispatch(
   let c = self.compiled
   let row = c.rows[index]
   let pool = self.mix.pools[row.pool]
-  let takes_shape = c.takes_shape[row.pool]
+  let takes_shape = c.layouts[row.pool].takes_shape
   let hold = if takes_shape {
     // One that never ends is a shape without a hold.
     let own = pool.default_value(Hold).unwrap_or(@moondsp.FOREVER)

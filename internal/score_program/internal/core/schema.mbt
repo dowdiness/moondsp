@@ -2,12 +2,12 @@
 /// Cap on direct-indexed local parameter slots (`0 ..< 1024`, covering up to
 /// 512 onset + 512 follow parameters per instrument without allocating a huge
 /// table for sparse high IDs up to `MAX_PARAM_INDICES`).
-pub const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
+const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
 
 ///|
 /// Maximum continuously-followed instrument parameters representable in the
 /// 2-word (128-bit) inline `Follower` mask alongside the 23 built-in controls.
-pub const MAX_FOLLOW_SLOTS : Int32 = 105
+const MAX_FOLLOW_SLOTS : Int32 = 105
 
 ///|
 /// Immutable per-pool dense control layout mapping both the 23 built-in
@@ -169,7 +169,7 @@ pub fn schema_slot_of(schema : ParamSchema, key : @control.Control) -> Int32 {
 ///|
 /// Returns the dense bit index (`0 ..< 128`) for a followed control, or `-1`
 /// if `key` is not followable or not present in this schema's follow range.
-pub fn schema_follow_bit(schema : ParamSchema, key : @control.Control) -> Int32 {
+fn schema_follow_bit(schema : ParamSchema, key : @control.Control) -> Int32 {
   if !key.follows() {
     return -1
   }
@@ -184,19 +184,4 @@ pub fn schema_follow_bit(schema : ParamSchema, key : @control.Control) -> Int32 
 ///|
 pub fn schema_slot_count(schema : ParamSchema) -> Int32 {
   schema.slot_count
-}
-
-///|
-pub fn schema_param_count(schema : ParamSchema) -> Int32 {
-  schema.slot_count - score_controls.length()
-}
-
-///|
-pub fn schema_follow_count(schema : ParamSchema) -> Int32 {
-  schema.follow_count
-}
-
-///|
-pub fn schema_direct_table_length(schema : ParamSchema) -> Int32 {
-  schema.direct.length()
 }

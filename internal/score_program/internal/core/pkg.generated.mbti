@@ -32,8 +32,6 @@ pub const DECISION : Int32 = 9
 
 pub const DEPTH_LIMIT : Int32 = 64
 
-pub const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
-
 pub const END_OUT_OF_RANGE : Int64 = -2
 
 pub const FRAMES : Int32 = 11
@@ -55,8 +53,6 @@ pub const KIND_LOOP : Int32 = 0
 pub const KIND_REPEATING_SONG : Int32 = 2
 
 pub const MASKS : Int32 = 272
-
-pub const MAX_FOLLOW_SLOTS : Int32 = 105
 
 pub const MEMBER_LIMIT : Int32 = 256
 
@@ -182,7 +178,7 @@ pub fn begin_controls(ControlCursor, ScoreQuery, Int32, instrument_slot~ : Int32
 
 pub fn begin_window(Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
-pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : ParamSchema) -> Unit
+pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema~ : ParamSchema) -> Unit
 
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
 
@@ -257,8 +253,6 @@ pub fn follower_maximum(Program, Int32) -> Int32
 pub fn follower_work(Follower) -> Int32
 
 pub fn follows(Follower, @control.Control) -> Bool
-
-pub fn follows_slot(Follower, Int32) -> Bool
 
 pub fn header_fits_pools(Int32) -> Bool
 
@@ -385,14 +379,6 @@ pub fn row_voice(ScoreRow) -> Int32
 pub fn rows(Performance) -> ScoreQuery
 
 pub fn sample(Follower, BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
-
-pub fn schema_direct_table_length(ParamSchema) -> Int32
-
-pub fn schema_follow_bit(ParamSchema, @control.Control) -> Int32
-
-pub fn schema_follow_count(ParamSchema) -> Int32
-
-pub fn schema_param_count(ParamSchema) -> Int32
 
 pub fn schema_slot_count(ParamSchema) -> Int32
 

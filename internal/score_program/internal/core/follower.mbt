@@ -79,13 +79,17 @@ fn has_mask_bit(lo : UInt64, hi : UInt64, bit : Int32) -> Bool {
 }
 
 ///|
-fn schema_for_keys(keys : ReadOnlyArray[@control.Control]) -> ParamSchema {
-  for i in 0..<keys.length() {
-    if keys[i].is_instrument_param() {
-      return param_schema(keys)
+fn has_earlier_key(
+  keys : ReadOnlyArray[@control.Control],
+  limit : Int32,
+  key : @control.Control,
+) -> Bool {
+  for i in 0..<limit {
+    if keys[i] == key {
+      return true
     }
   }
-  empty_schema
+  false
 }
 
 ///|
@@ -174,31 +178,20 @@ pub fn route_work(
   route : Int32,
   keys : ReadOnlyArray[@control.Control],
 ) -> Int32 {
-  let schema = schema_for_keys(keys)
-  let mut lo = 0UL
-  let mut hi = 0UL
+  let mut follow_params = 0
   let mut work = 0
   for i in 0..<keys.length() {
     let key = keys[i]
-    if !key.follows() {
+    if !key.follows() || has_earlier_key(keys, i, key) {
       continue
     }
-    let bit = schema_follow_bit(schema, key)
-    guard bit >= 0 && bit < FOLLOWER_MASK_BITS else {
-      abort("follow key exceeds 128-bit follower mask")
-    }
-    if has_mask_bit(lo, hi, bit) {
-      continue
-    }
-    let cost = key_work(Local(w), route, key)
-    if cost > 0 {
-      if bit < 64 {
-        lo = lo | (1UL << bit)
-      } else {
-        hi = hi | (1UL << (bit - 64))
+    if key.is_instrument_param() {
+      follow_params += 1
+      guard follow_params <= MAX_FOLLOW_SLOTS else {
+        abort("follow key exceeds 128-bit follower mask")
       }
-      work += cost
     }
+    work += key_work(Local(w), route, key)
   }
   work
 }
@@ -209,7 +202,7 @@ pub fn bind_follower(
   q : ScoreQuery,
   i : Int32,
   keys : ReadOnlyArray[@control.Control],
-  schema~ : ParamSchema = empty_schema,
+  schema~ : ParamSchema,
 ) -> Unit {
   let route = q.rows[i].route
   plan_follows(f, q.image, route, keys, schema)
@@ -223,11 +216,6 @@ pub fn bind_follower(
   f.lap = q.lap
   f.entry = q.entry_tick
   f.ticks = q.ticks
-}
-
-///|
-pub fn follows_slot(f : Follower, slot : Int32) -> Bool {
-  has_mask_bit(f.keys_lo, f.keys_hi, slot)
 }
 
 ///|

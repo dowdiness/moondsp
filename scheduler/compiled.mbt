@@ -30,13 +30,13 @@ priv struct PoolLayout {
   /// `keys` without `Duck`, for the notes that turn the others down.
   trigger_keys : ReadOnlyArray[@control.Control]
   defaults : PoolDefaults
+  takes_shape : Bool
 }
 
 ///|
 priv struct CompiledPlayback {
   layouts : FixedArray[PoolLayout]
   session : @session.Session
-  takes_shape : ReadOnlyArray[Bool]
   bus : @read.BusReader
   cursor : @read.ControlCursor
   rows : FixedArray[NoteRow]
@@ -91,7 +91,7 @@ fn CompiledPlayback::CompiledPlayback(
       end: pool_default(pool, End),
       speed: pool_default(pool, Speed),
     }
-    { schema, keys, trigger_keys, defaults, }
+    { schema, keys, trigger_keys, defaults, takes_shape: takes_shape[i], }
   })
   let bus = @read.bus_reader()
   let cursor = @read.control_cursor(bus)
@@ -109,7 +109,6 @@ fn CompiledPlayback::CompiledPlayback(
   {
     layouts,
     session,
-    takes_shape,
     bus,
     cursor,
     rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_slots)),

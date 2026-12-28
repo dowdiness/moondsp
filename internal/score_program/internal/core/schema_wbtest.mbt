@@ -1,19 +1,19 @@
 ///|
 test "ParamSchema handles empty, 65 onset + 41 follow controls, and sparse high IDs without huge allocation" {
-  let base = controls.length()
-  let empty_schema = @read.param_schema([])
-  assert_eq(@read.schema_direct_table_length(empty_schema), 0)
-  assert_eq(@read.schema_param_count(empty_schema), 0)
-  assert_eq(@read.schema_slot_count(empty_schema), base)
+  let base = score_controls.length()
+  let empty_schema = param_schema([])
+  assert_eq(empty_schema.direct.length(), 0)
+  assert_eq(empty_schema.follow_count, 0)
+  assert_eq(schema_slot_count(empty_schema), base)
   assert_eq(
-    @read.schema_slot_of_encoded(
+    schema_slot_of_encoded(
       empty_schema,
       @control.Control::OnsetParam(0, instrument=0).encode(),
     ),
     -1,
   )
   assert_eq(
-    @read.schema_slot_of(empty_schema, @control.Control::Gain),
+    schema_slot_of(empty_schema, @control.Control::Gain),
     @control.Control::Gain.encode(),
   )
 
@@ -25,16 +25,13 @@ test "ParamSchema handles empty, 65 onset + 41 follow controls, and sparse high 
   for i in 0..<41 {
     dense_arr.push(@control.Control::FollowParam(i, instrument=3))
   }
-  let dense_schema = @read.param_schema(ReadOnlyArray::from_array(dense_arr))
-  assert_true(
-    @read.schema_direct_table_length(dense_schema) <=
-    @read.DIRECT_PARAM_SLOT_CAP,
-  )
-  assert_eq(@read.schema_follow_count(dense_schema), 41)
-  assert_eq(@read.schema_param_count(dense_schema), 106)
+  let dense_schema = param_schema(ReadOnlyArray::from_array(dense_arr))
+  assert_true(dense_schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
+  assert_eq(dense_schema.follow_count, 41)
+  assert_eq(schema_slot_count(dense_schema) - base, 106)
   for i in 0..<41 {
     assert_eq(
-      @read.schema_slot_of(
+      schema_slot_of(
         dense_schema,
         @control.Control::FollowParam(i, instrument=3),
       ),
@@ -43,7 +40,7 @@ test "ParamSchema handles empty, 65 onset + 41 follow controls, and sparse high 
   }
   for i in 0..<65 {
     assert_eq(
-      @read.schema_slot_of(
+      schema_slot_of(
         dense_schema,
         @control.Control::OnsetParam(i, instrument=3),
       ),
@@ -51,10 +48,7 @@ test "ParamSchema handles empty, 65 onset + 41 follow controls, and sparse high 
     )
   }
   assert_eq(
-    @read.schema_slot_of(
-      dense_schema,
-      @control.Control::OnsetParam(65, instrument=3),
-    ),
+    schema_slot_of(dense_schema, @control.Control::OnsetParam(65, instrument=3)),
     -1,
   )
 
@@ -64,12 +58,12 @@ test "ParamSchema handles empty, 65 onset + 41 follow controls, and sparse high 
     @control.Control::OnsetParam(500000, instrument=12),
     @control.Control::FollowParam(@control.MAX_PARAM_INDICES - 1, instrument=12),
   ]
-  let sparse_schema = @read.param_schema(sparse_params)
-  assert_eq(@read.schema_direct_table_length(sparse_schema), 1)
-  assert_eq(@read.schema_follow_count(sparse_schema), 1)
-  assert_eq(@read.schema_param_count(sparse_schema), 3)
+  let sparse_schema = param_schema(sparse_params)
+  assert_eq(sparse_schema.direct.length(), 1)
+  assert_eq(sparse_schema.follow_count, 1)
+  assert_eq(schema_slot_count(sparse_schema) - base, 3)
   assert_eq(
-    @read.schema_slot_of(
+    schema_slot_of(
       sparse_schema,
       @control.Control::FollowParam(
         @control.MAX_PARAM_INDICES - 1,
@@ -79,21 +73,21 @@ test "ParamSchema handles empty, 65 onset + 41 follow controls, and sparse high 
     base,
   )
   assert_eq(
-    @read.schema_slot_of(
+    schema_slot_of(
       sparse_schema,
       @control.Control::OnsetParam(0, instrument=12),
     ),
     base + 1,
   )
   assert_eq(
-    @read.schema_slot_of(
+    schema_slot_of(
       sparse_schema,
       @control.Control::OnsetParam(500000, instrument=12),
     ),
     base + 2,
   )
   assert_eq(
-    @read.schema_slot_of(
+    schema_slot_of(
       sparse_schema,
       @control.Control::OnsetParam(500001, instrument=12),
     ),
