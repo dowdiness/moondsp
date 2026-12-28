@@ -113,8 +113,7 @@ fn CompiledPlayback::CompiledPlayback(
   let keys = FixedArray::makei(pools.length(), i => {
     let selected = [
       for k in pools[i].bound_keys() if k.follows() &&
-      pools[i].control(k) is Some(_) &&
-      !(takes_shape[i] && k is (Attack | Hold | Decay | Sustain | Release)) => k
+      pools[i].control(k) is Some(_) => k
     ]
     ReadOnlyArray::from_array(selected)
   })

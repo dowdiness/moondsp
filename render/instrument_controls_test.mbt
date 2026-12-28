@@ -883,8 +883,9 @@ test "a control called hold is no shape by itself" {
   let sounds = @sounds.standard().add_instrument("host", patch)
   let play = more => play_text(sounds, "bpm(480); s(\"host\")\{more}")
   let steady = play(".hold(1)")
-  // It moves while the note sounds, and lets a note without a length sound.
-  assert_true(audio_max_diff(play(".hold(\"1 0\")"), steady) > 0.3)
+  // It sets the level, which the note keeps, and lets a note without a length sound.
+  assert_true(audio_max_diff(play(".hold(0)"), steady) > 0.3)
+  assert_eq(audio_max_diff(play(".hold(\"1 0\")"), steady), 0.0)
   assert_eq(audio_max_diff(play(".hold(1).gate(0)"), steady), 0.0)
 }
 

@@ -1041,6 +1041,52 @@ test "what an input cannot be is refused" {
 }
 
 ///|
+test "a note of any sound keeps the parts of its envelope that it starts with" {
+  for sound in ["bass", "pad", "triangle", "ping", "organ", "brass"] {
+    // The value changes in the middle of the note and in the middle of its release.
+    let play = methods => {
+      render("bpm(480); note(\"c3 ~\").slow(2).s(\"\{sound}\")\{methods}")
+    }
+    for
+      (moving, first) in [
+        (".attack(\"0.6 0.01\")", ".attack(0.6)"),
+        (".decay(\"0.9 0.01\")", ".decay(0.9)"),
+        (".sustain(\"0.9 0.1\")", ".sustain(0.9)"),
+        (".release(\"0.5 0.01\")", ".release(0.5)"),
+        (".decay(0.5).sustain(\"~ 0.8\")", ".decay(0.5)"),
+        (".hold(\"0.4 0.1\")", ".hold(0.4)"),
+        (".sustain(isaw.range(0.2, 0.9))", ".sustain(0.9)"),
+      ] {
+      assert_eq(play(moving), play(first), msg="\{sound}\{moving}")
+    }
+  }
+}
+
+///|
+test "a hold takes the place of a decay and a sustain that change, too" {
+  for sound in ["bass", "bd", "ping"] {
+    let play = methods => {
+      render("bpm(240); note(\"c3 ~\").s(\"\{sound}\").hold(0.2)\{methods}")
+    }
+    for
+      each in [
+        ".sustain(\"0.1 0.1\")", ".sustain(\"0.1 0.2\")", ".sustain(sine)", ".decay(\"0.05 0.1\").sustain(\"0 0.5\")",
+      ] {
+      assert_eq(play(each), play(""), msg="\{sound}\{each}")
+    }
+  }
+}
+
+///|
+test "a hold of 0 is a hold, also under a gate of 0" {
+  let play = score => render("bpm(240); note(\"c4\").s(\"organ\")" + score)
+  let struck = play(".attack(0).hold(0).release(0.2)")
+  assert_true(struck != play(".gain(0)"))
+  assert_eq(play(".attack(0).hold(0).release(0.2).gate(0)"), struck)
+  assert_eq(play(".attack(0).release(0.2).gate(0)"), play(".gain(0)"))
+}
+
+///|
 test "a time that is too long for a shape is refused, also before the sound is chosen" {
   inspect(
     [

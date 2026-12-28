@@ -524,7 +524,8 @@ pub fn Control::apply_encoded(
 /// varies (ADR-0026 Decision 4); the only place that states it. A control
 /// that does not follow keeps its onset value: moving where a sample starts
 /// or stops, or which sample plays, would jump within or between waveforms;
-/// the gate and the velocity belong to the note, not to a score value.
+/// the gate and the velocity belong to the note, not to a score value. An envelope
+/// is the shape of one note, which is chosen when it starts (ADR-0056 Decision 5).
 pub fn Control::follows(self : Control) -> Bool {
   match self {
     Begin
@@ -534,6 +535,11 @@ pub fn Control::follows(self : Control) -> Bool {
     | Gate
     | Velocity
     | GateRatio
+    | Attack
+    | Decay
+    | Sustain
+    | Hold
+    | Release
     | OnsetParam(_, ..) => false
     Note
     | Gain
@@ -545,12 +551,7 @@ pub fn Control::follows(self : Control) -> Bool {
     | LowpassResonance
     | HighpassCutoff
     | HighpassResonance
-    | Attack
-    | Decay
-    | Sustain
-    | Hold
     | Speed
-    | Release
     | FollowParam(_, ..) => true
   }
 }

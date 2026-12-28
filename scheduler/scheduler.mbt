@@ -13,8 +13,7 @@ pub struct PatternScheduler {
 }
 
 ///|
-/// `takes_shape` says of each pool whether a score can give its notes a shape. The
-/// parts of one are chosen at the onset and do not change while the note sounds.
+/// `takes_shape` says of each pool whether a score can give its notes a shape.
 pub fn PatternScheduler::PatternScheduler(
   _key : @port.Key,
   tempo~ : @transport.Tempo,

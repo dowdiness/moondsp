@@ -116,9 +116,9 @@ fn PatternScheduler::dispatch(
   let takes_shape = c.takes_shape[row.pool]
   let hold = if takes_shape {
     // One that never ends is a shape without a hold.
-    let own = pool.default_value(Hold).unwrap_or(@control.MAX_SECONDS)
+    let own = pool.default_value(Hold).unwrap_or(@moondsp.FOREVER)
     let seconds = row.value(Hold).unwrap_or(own)
-    if seconds < @control.MAX_SECONDS {
+    if seconds < @moondsp.FOREVER {
       @control.ControlValue(seconds)
     } else {
       @control.ControlValue::absent()
@@ -163,8 +163,8 @@ fn PatternScheduler::dispatch(
       pool.default_value(Sustain) is Some(1.0) {
       row.values[control_index(Sustain)] = @control.ControlValue(0.0)
     }
-    // What is struck would sound in full, though the note has no length.
-    if takes_shape && row.deadline <= at {
+    // Without a hold, what is struck would sound in full, though the note has no length.
+    if takes_shape && hold.is_absent() && row.deadline <= at {
       @read.retire(row.binding)
       return
     }
