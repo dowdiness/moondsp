@@ -400,3 +400,68 @@ test "an effect that gives no numbers harms nothing beside or behind it" {
     fail("\{most}")
   }
 }
+
+///|
+test "a loop that faded out after the score is whole when it is played again" {
+  let (player, cue) = player_of(
+    "bpm(240); song(section(\"a\", 2, note(\"60 ~ ~ ~\").s(\"drop\").echo(0.05, 1.3)), part(\"1\", \"a\"))",
+  )
+  cue.start()
+  let first = play(player, 2.0)
+  ignore(play(player, 16.0))
+  assert_false(player.effects_sound())
+  cue.start()
+  assert_true(play(player, 2.0) == first)
+  // Also while it still fades.
+  ignore(play(player, 3.0))
+  cue.start()
+  assert_true(play(player, 2.0) == first)
+}
+
+///|
+test "an effect is not over while its section is silent" {
+  // One short note, then more than ten seconds without any.
+  let x = "note(\"60 ~ ~ ~\").s(\"drop\").slow(8)"
+  let growing = heard("\{x}.echo(0.05, 1.3)", 14.0)
+  let level = second => loudest_between(growing, second, second + 1.0)
+  assert_true(level(3.0) > 0.1)
+  assert_true(level(13.0) > 0.9 * level(3.0))
+  let seldom = heard(
+    "note(\"60 ~ ~ ~\").s(\"drop\").every(6, echo(0.05, 1.3))", 11.9,
+  )
+  assert_true(loudest_between(seldom, 11.0, 11.8) > 0.1)
+  let hiss = heard("\{x}.hiss()", 14.0)
+  assert_true(loudest_between(hiss, 13.0, 14.0) > 0.05)
+}
+
+///|
+test "a score has at most 64 effects" {
+  let of = count => {
+    let phrases = Array::make(count, "note(\"60\").thru()").join(", ")
+    "stack(\{phrases})"
+  }
+  inspect(problem(of(64)), content="plays")
+  inspect(
+    problem(of(65)).contains("a score can have 64 sounds after patterns"),
+    content="true",
+  )
+}
+
+///|
+test "a sound of the text with the name of a method" {
+  let x = "note(\"60\").s(\"triangle\")"
+  // Half as loud as the method makes it.
+  let gain = "sound gain(signal, amount) { output 0.5 * amount * signal; }"
+  let own = heard("\{gain} \{x}.gain(0.5)", 1.0)
+  assert_true(farthest(own, heard("\{x}.gain(0.25)", 1.0)) < 0.00002)
+  let problems = [
+    "\{gain} \{x}.gain(0.5)",
+    "\{gain} \{x}.gain(0.5).pan(0.3)",
+    "sound late(signal) { output signal; } sound a(pitch) { output sine(pitch).late() * decay(1); } note(\"60\").s(\"a\").late(1/8)",
+  ].map(problem)
+  inspect(problems.join("\n"), content=(
+    #|plays
+    #|position 463: .pan after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound
+    #|position 480: 'late' is a method of Mini, and also a sound of this text; give the sound another name
+  ))
+}
