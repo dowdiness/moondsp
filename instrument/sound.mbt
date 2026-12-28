@@ -213,8 +213,8 @@ fn Builder::shape(
     part(
       name,
       value,
-      @control.MAX_SHAPE_SECONDS,
-      "from 0 to \{@control.MAX_SHAPE_SECONDS} seconds",
+      @control.MAX_SECONDS,
+      "from 0 to \{@control.MAX_SECONDS} seconds",
     )
   }
   let attack = time("attack", shape.attack).unwrap_or(Setting::Number(0.0))

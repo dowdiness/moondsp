@@ -31,7 +31,7 @@ pub fn parse(
   let p = Parser(input, catalog~)
   p.parse_bindings()
   let root = p.resolve_layers()
-  let live = reachable_expressions(p.expressions, Pattern(root))
+  let live = p.played(Pattern(root))
   let graph = build_pattern_expr_graph(p.expressions[:], live)
   let expr = graph.nodes[root.0]
   check_expr_compilable(

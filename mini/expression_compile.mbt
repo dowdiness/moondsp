@@ -15,17 +15,6 @@ priv struct ResolvedMiniExpr {
   visits : Int32
   /// The sounds written in it, for `.param`.
   sounds : ReadOnlyArray[@sound.Sound]
-  /// The parts of an envelope that last too long for a shape.
-  too_long : Map[@control.Control, TooLong]
-}
-
-///|
-/// A time that no shape can have, on a pattern. It is a mistake only if it stays:
-/// another time or another sound can still take its place.
-priv enum TooLong {
-  /// No sound here takes a shape.
-  Unheard
-  Heard(SourceProblem)
 }
 
 ///|
@@ -71,31 +60,11 @@ priv enum ResolvedTransform {
 type ControlValue = MiniValue[NotationSyntax[ControlNumber]]
 
 ///|
-/// The greatest value that it takes, or 0, and whether nothing is left of an earlier
-/// value of the control.
-fn ControlValue::extent(self : ControlValue) -> (Double, Coverage) {
-  match self {
-    Number(number) => (number, Continuous)
-    Signal(signal) => (signal.low.max(signal.high), Continuous)
-    Steps(steps) => {
-      let mut greatest = 0.0
-      let coverage = steps.coverage((number, _) => {
-        greatest = greatest.max(number.value)
-      })
-      (greatest, coverage)
-    }
-  }
-}
-
-///|
 /// What an author reads when a control value is outside its domain.
-fn control_domain_message(
-  key : @control.Control,
-  most~ : Double = @control.MAX_SECONDS,
-) -> String {
+fn control_domain_message(key : @control.Control) -> String {
   match key {
     Attack | Decay | Hold | Release =>
-      "\{key}() expects seconds between 0 and \{most}"
+      "\{key}() expects seconds between 0 and \{@control.MAX_SECONDS}"
     ReverbSend => "room() expects a send between 0 and 1"
     DelaySend => "delay() expects a send between 0 and 1"
     Duck => "duck() expects a depth between 0 and 1"
@@ -280,98 +249,12 @@ fn Parser::append_expression(
   self : Parser,
   span : MiniSpan,
   node : ResolvedMiniExprNode,
-  too_long? : Map[@control.Control, TooLong],
 ) -> ExprId {
   let visits = self.expanded_visits(node)
   let id = ExprId(self.expressions.length())
   let sounds = self.written_sounds(node)
-  let all_too_long : Map[@control.Control, TooLong] = Map([])
-  node.each_child(child => {
-    let child = self.expressions[child.0]
-    for part, found in child.too_long {
-      if !(all_too_long.get(part) is Some(Heard(_))) {
-        all_too_long[part] = found
-      }
-    }
-  })
-  let too_long = too_long.unwrap_or(all_too_long)
-  self.expressions.push({ span, node, visits, sounds, too_long, })
+  self.expressions.push({ span, node, visits, sounds, })
   id
-}
-
-///|
-/// What is too long in `child` once `part` is `value`, as a method at `method_at`
-/// writes it.
-fn Parser::too_long_after(
-  self : Parser,
-  child : ExprId,
-  part : @control.Control,
-  value : ControlValue,
-  method_at : Int32,
-) -> Map[@control.Control, TooLong] {
-  let { sounds, too_long, .. } = self.expressions[child.0]
-  let (greatest, coverage) = value.extent()
-  let too_long = too_long.copy()
-  if coverage is Continuous {
-    too_long.remove(part)
-  }
-  if part is (Attack | Hold | Decay | Release) &&
-    greatest > @control.MAX_SHAPE_SECONDS {
-    if sounds.any(sound => self.catalog.shaping(sound) is Whole) {
-      too_long[part] = Heard(
-        Mistake(
-          method_at,
-          control_domain_message(part, most=@control.MAX_SHAPE_SECONDS),
-        ),
-      )
-    } else if !too_long.contains(part) {
-      too_long[part] = Unheard
-    }
-  }
-  too_long
-}
-
-///|
-/// What is too long in `child` once `.s(…)` chooses the sounds of `words`.
-fn Parser::too_long_on(
-  self : Parser,
-  child : ExprId,
-  words : NotationSyntax[@sound.Sound],
-) -> Map[@control.Control, TooLong] {
-  let too_long = self.expressions[child.0].too_long
-  guard !too_long.is_empty() else { return too_long }
-  let mut shaped : TooLong = Unheard
-  let coverage = words.coverage((sound, span) => {
-    if shaped is Unheard && self.catalog.shaping(sound) is Whole {
-      shaped = Heard(
-        Mistake(
-          span.start,
-          "'\{sound.name()}' takes an attack, a hold, a decay and a release of at most \{@control.MAX_SHAPE_SECONDS} seconds",
-        ),
-      )
-    }
-  })
-  too_long.map((_, found) => {
-    if found is Heard(_) && !(coverage is Continuous) {
-      found
-    } else {
-      shaped
-    }
-  })
-}
-
-///|
-fn @sound.DeclaredControl::admit(
-  self : @sound.DeclaredControl,
-  value : Double,
-  at : Int32,
-) -> Unit raise SourceProblem {
-  if self.refusing(value) is Some((sound, spec)) {
-    raise Mistake(
-      at,
-      "control '\{self.name}' on instrument '\{sound.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
-    )
-  }
 }
 
 ///|
@@ -379,23 +262,30 @@ fn ControlArgument::read_declared(
   self : ControlArgument,
   control : @sound.DeclaredControl,
 ) -> ControlValue raise SourceProblem {
+  fn admit(value : Double, at : Int32) -> Unit raise SourceProblem {
+    if control.refusing(value) is Some((sound, spec)) {
+      raise Mistake(
+        at,
+        "control '\{control.name}' on instrument '\{sound.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
+      )
+    }
+  }
+
   match self.value {
     Number(number) => {
-      control.admit(number, self.method_at)
+      admit(number, self.method_at)
       Number(number)
     }
     Signal(signal) => {
-      control.admit(signal.low, self.method_at)
-      control.admit(signal.high, self.method_at)
+      admit(signal.low, self.method_at)
+      admit(signal.high, self.method_at)
       Signal(signal)
     }
     Steps(quoted) => {
       let notation = quoted.control_numbers(control.name, value => {
         control.refusing(value) is None
       })
-      notation.each_word((number, span) => {
-        control.admit(number.value, span.start)
-      })
+      notation.each_word((number, span) => admit(number.value, span.start))
       Steps(notation)
     }
   }
@@ -546,27 +436,6 @@ fn Parser::validate_transpose(
 }
 
 ///|
-/// The parts of an envelope are for sounds that have one that a score can change.
-fn Parser::check_envelope_part(
-  self : Parser,
-  child : ExprId,
-  part : @control.Control,
-  method_at : Int32,
-) -> Unit raise SourceProblem {
-  let sounds = self.expressions[child.0].sounds
-  guard part is (Attack | Hold | Decay | Sustain | Release) &&
-    !sounds.is_empty() &&
-    sounds.all(sound => self.catalog.shaping(sound) is Fixed) else {
-    return
-  }
-  let names = or_list(sounds.iter().map(sound => "'\{sound.name()}'").collect())
-  raise Mistake(
-    method_at,
-    ".\{part}(...) changes nothing here: a score cannot change the envelope of \{names}",
-  )
-}
-
-///|
 fn Parser::resolve_transform(
   self : Parser,
   span : MiniSpan,
@@ -588,14 +457,20 @@ fn Parser::resolve_transform(
     }
     Degrade(p) => Degrade(p)
     Control(key, argument) => {
-      let method_at = argument.method_at
-      self.check_envelope_part(child, key, method_at)
       let value = argument.read(key, self.warnings)
-      return self.append_expression(
+      let id = self.append_expression(
         span,
         Apply(child, Control(Common(key), value)),
-        too_long=self.too_long_after(child, key, value, method_at),
       )
+      if key is (Attack | Hold | Decay | Sustain | Release) {
+        self.envelope_parts.push({
+          id,
+          child,
+          part: key,
+          at: argument.method_at,
+        })
+      }
+      return id
     }
     InputOr(name, name_at, input, other) => {
       let sounds = self.expressions[child.0].sounds
@@ -782,14 +657,7 @@ fn Parser::resolve_value(
       )
     Instruments(child, quoted) => {
       let child = self.resolve(child)
-      let chosen = quoted.parse(sounds_of(self.catalog))
-      return Compiled(
-        self.append_expression(
-          expr.span,
-          Instruments(child, chosen),
-          too_long=self.too_long_on(child, chosen),
-        ),
-      )
+      Instruments(child, quoted.parse(sounds_of(self.catalog)))
     }
     Reference(name) =>
       match unique_definition(self.bindings.get(name).iter(), false) {
@@ -846,32 +714,26 @@ fn ResolvedMiniExprNode::each_child(
 }
 
 ///|
-/// The expressions that `body` plays, which is refused if a time in it is too long
-/// for its sound.
+/// The expressions that `body` plays. A part of an envelope that changes nothing in
+/// them is refused.
+fn Parser::played(
+  self : Parser,
+  body : PlayBody[ExprId],
+) -> FixedArray[Bool] raise SourceProblem {
+  let live = reachable_expressions(self.expressions, body)
+  self.check_envelope_parts(live, body)
+  live
+}
+
+///|
 /// Children precede parents. One reverse pass marks every dependency, even
 /// when two branches use the same definition or the song repeats a section.
 fn reachable_expressions(
   expressions : Array[ResolvedMiniExpr],
   body : PlayBody[ExprId],
-) -> FixedArray[Bool] raise SourceProblem {
+) -> FixedArray[Bool] {
   let live = FixedArray::make(expressions.length(), false)
-  let play = (root : ExprId) => {
-    for _, found in expressions[root.0].too_long {
-      if found is Heard(problem) {
-        raise problem
-      }
-    }
-    live[root.0] = true
-  }
-  match body {
-    Pattern(root) => play(root)
-    Arrangement(song, _) =>
-      for occurrence in song.occurrences() {
-        for layer in occurrence.section().layers() {
-          play(layer.content())
-        }
-      }
-  }
+  body.each_root(root => live[root.0] = true)
   for i = expressions.length() - 1; i >= 0; i = i - 1 {
     if !live[i] {
       continue
@@ -879,4 +741,106 @@ fn reachable_expressions(
     expressions[i].node.each_child(child => live[child.0] = true)
   }
   live
+}
+
+///|
+fn PlayBody::each_root(
+  self : PlayBody[ExprId],
+  visit : (ExprId) -> Unit,
+) -> Unit {
+  match self {
+    Pattern(root) => visit(root)
+    Arrangement(song, _) =>
+      for occurrence in song.occurrences() {
+        for layer in occurrence.section().layers() {
+          visit(layer.content())
+        }
+      }
+  }
+}
+
+///|
+/// A method such as `.decay(…)` that `id` applies to `child`.
+priv struct EnvelopePart {
+  id : ExprId
+  child : ExprId
+  part : @control.Control
+  at : Int32
+}
+
+///|
+/// What an expression is played with, over all the ways in which it is used: whether
+/// its own sounds are heard, and those that a later `.s` chooses.
+priv struct PlayedWith {
+  own : Bool
+  chosen : ReadOnlyArray[@sound.Sound]
+}
+
+///|
+fn PlayedWith::or(self : PlayedWith, other : PlayedWith) -> PlayedWith {
+  let chosen = self.chosen[:].to_owned()
+  for sound in other.chosen {
+    if !chosen.contains(sound) {
+      chosen.push(sound)
+    }
+  }
+  { own: self.own || other.own, chosen: ReadOnlyArray::from_array(chosen), }
+}
+
+///|
+/// Refuse a part of an envelope if a score can change that of none of the sounds that
+/// play it. A later `.s` can still choose them, so this is known only from the whole
+/// body: parents, which have it, come after their children.
+fn Parser::check_envelope_parts(
+  self : Parser,
+  live : FixedArray[Bool],
+  body : PlayBody[ExprId],
+) -> Unit raise SourceProblem {
+  guard !self.envelope_parts.is_empty() else { return }
+  let unused : PlayedWith = { own: false, chosen: [], }
+  let played = FixedArray::make(live.length(), unused)
+  body.each_root(root => played[root.0] = { own: true, chosen: [], })
+  for i = live.length() - 1; i >= 0; i = i - 1 {
+    guard live[i] else { continue }
+    let node = self.expressions[i].node
+    let mut inside = played[i]
+    if inside.own && node is Instruments(_, words) {
+      let chosen : Array[@sound.Sound] = []
+      let coverage = words.coverage((sound, _) => chosen.push(sound))
+      inside = PlayedWith::{
+        own: !(coverage is Continuous),
+        chosen: inside.chosen,
+      }.or({ own: false, chosen: ReadOnlyArray::from_array(chosen), })
+    }
+    node.each_child(child => played[child.0] = played[child.0].or(inside))
+  }
+  let mut first : (Int32, String)? = None
+  for each in self.envelope_parts {
+    guard live[each.id.0] && !(first is Some((at, _)) && at <= each.at) else {
+      continue
+    }
+    let heard = played[each.id.0]
+    let sounds = if heard.own {
+      PlayedWith::{ own: true, chosen: self.expressions[each.child.0].sounds, }.or(
+        heard,
+      ).chosen
+    } else {
+      heard.chosen
+    }
+    if !sounds.is_empty() &&
+      sounds.all(sound => self.catalog.shaping(sound) is Fixed) {
+      let names = or_list(
+        sounds.iter().map(sound => "'\{sound.name()}'").collect(),
+      )
+      first = Some(
+        (
+          each.at,
+          ".\{each.part}(...) changes nothing here: a score cannot change the envelope of \{names}",
+        ),
+      )
+    }
+  }
+  if first is Some((at, message)) {
+    raise Mistake(at, message)
+  }
 }

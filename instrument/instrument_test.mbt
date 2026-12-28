@@ -963,7 +963,7 @@ test "a part of an envelope that a sound cannot take is refused" {
       #|216: .attack(...) changes nothing here: a score cannot change the envelope of 'hit' or 'marimba'
       #|209: .sustain(...) changes nothing here: a score cannot change the envelope of 'bell'
       #|207: no control named 'envelope' on 'it'
-      #|207: decay() expects seconds between 0 and 86400
+      #|207: decay() expects seconds between 0 and 3600
       #|207: sustain() expects a level between 0 and 1
       #|207: sustain() expects a level between 0 and 1
       #|207: attack() expects seconds between 0 and 3600
@@ -1087,64 +1087,50 @@ test "a hold of 0 is a hold, also under a gate of 0" {
 }
 
 ///|
-test "a time that is too long for a shape is refused, also before the sound is chosen" {
-  inspect(
-    [
-      "note(\"c4\").attack(3601).s(\"organ\")", "note(\"c4\").hold(\"0.1 5000\").s(\"~ organ\")",
-      "note(\"c4\").every(2, release(sine.range(5000, 0))).s(\"organ\")", "let a = note(\"c4\").attack(5000); a.s(\"bass organ\")",
-      "note(\"c4\").attack(3601).s(\"organ\").attack(\"0.1 ~\")", "note(\"c4\").attack(3601).s(\"organ\").s(\"bass ~\")",
-      "note(\"c4\").attack(3601).attack(0.1).s(\"organ\").release(3601)", "note(\"c4\").s(\"organ\").hold(3601).every(2, hold(1))",
-      "note(\"c4\").decay(3601).s(\"organ\")", "song(section(\"a\", 1, s(\"organ\").attack(3601)), part(\"1\", \"a\"))",
-    ]
-    .map(refusal)
-    .join("\n"),
-    content=(
-      #|position 27: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
-      #|position 33: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
-      #|position 53: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
-      #|position 43: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
-      #|position 27: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
-      #|position 27: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
-      #|position 47: release() expects seconds between 0 and 3600
-      #|position 22: hold() expects seconds between 0 and 3600
-      #|position 26: 'organ' takes an attack, a hold, a decay and a release of at most 3600 seconds
-      #|position 32: attack() expects seconds between 0 and 3600
-    ),
-  )
-}
-
-///|
-test "a time that is too long for a shape is no mistake where it is not heard" {
-  let note = "bpm(480); note(\"c4\")"
-  for part in ["attack", "hold", "decay", "release"] {
-    let long = ".\{part}(3601)"
+test "a part of an envelope is judged by the sounds that play it in the end" {
+  // The same whether the sound is chosen before it or after it.
+  let marimba = "changes nothing here: a score cannot change the envelope of 'marimba'"
+  for part in ["attack", "hold", "decay", "sustain", "release"] {
+    let written = ".\{part}(0.1)"
     for
-      (written, heard) in [
-        ("\{long}.\{part}(0.01).s(\"organ\")", ".\{part}(0.01).s(\"organ\")"),
-        (
-          ".s(\"organ\")\{long}.\{part}(\"0.01 0.02\")",
-          ".s(\"organ\").\{part}(\"0.01 0.02\")",
-        ),
-        ("\{long}.s(\"organ(0,8)\")", long),
-        ("\{long}.s(\"organ\").s(\"bass\")", "\{long}.s(\"bass\")"),
-        (
-          ".s(\"organ\").\{part}(\"0.01 3601(0,8)\")",
-          ".s(\"organ\").\{part}(\"0.01 ~\")",
-        ),
-        (
-          ".s(\"organ\") + s(\"bass\")\{long}",
-          ".s(\"organ\") + s(\"bass\")\{long}",
-        ),
+      score in [
+        "note(\"c4\")\{written}.s(\"marimba\")",
+        "s(\"organ\")\{written}.s(\"marimba\")",
+        "silence()\{written}.s(\"marimba\")",
+        "note(\"c4\").every(2, \{part}(0.1)).s(\"marimba*2 marimba\")",
+        "let a = note(\"c4\")\{written}; a.fast(2).s(\"marimba\")",
+        "note(\"c4\")\{written}.s(\"marimba\") + s(\"organ\")",
+        "song(section(\"a\", 1, note(\"c4\")\{written}.s(\"marimba\")), part(\"1\", \"a\"))",
       ] {
-      assert_eq(render(note + written), render(note + heard), msg=written)
+      let place = score.find("\{part}(").unwrap()
+      assert_eq(
+        refusal(score),
+        "position \{place}: .\{part}(...) \{marimba}",
+        msg=score,
+      )
+    }
+    for
+      score in [
+        "s(\"marimba\")\{written}.s(\"organ\")",
+        "note(\"c4*2\")\{written}.s(\"marimba organ\")",
+        "s(\"organ*2\")\{written}.s(\"marimba ~\")",
+        "s(\"marimba*2\")\{written}.s(\"organ ~\")",
+        "s(\"organ\")\{written}.s(\"marimba(0,8)\")",
+        "let a = note(\"c4\")\{written}; a.s(\"marimba\") + a.s(\"organ\")",
+        "sound triangle(pitch) { output sine(pitch) * decay(0.1); } note(\"c4\")\{written}.s(\"organ\")",
+        // Nothing plays it.
+        "let a = s(\"marimba\")\{written}; s(\"organ\")",
+      ] {
+      assert_eq(refusal(score), "accepted", msg=score)
     }
   }
-  // Nothing plays it.
-  assert_eq(
-    render("let a = s(\"organ\").attack(3601); bpm(480); s(\"bd\")") catch {
-      error => fail("\{error}")
-    },
-    render("bpm(480); s(\"bd\")"),
+  inspect(
+    refusal(
+      "(s(\"organ\").release(0.1) + note(\"c4\").decay(1)).s(\"bell marimba bell\")",
+    ),
+    content=(
+      #|position 12: .release(...) changes nothing here: a score cannot change the envelope of 'bell' or 'marimba'
+    ),
   )
 }
 

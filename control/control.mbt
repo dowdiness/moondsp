@@ -558,13 +558,9 @@ pub fn Control::follows(self : Control) -> Bool {
 
 ///|
 /// The longest duration a seconds control (`attack`, `decay`, `hold`,
-/// `release`) takes.
-pub const MAX_SECONDS : Double = 86400.0
-
-///|
-/// The longest time in a written shape, `attack(…).release(…)`. A shape counts
-/// its samples, and an hour of them can be counted at any rate a player has.
-pub const MAX_SHAPE_SECONDS : Double = 3600.0
+/// `release`) takes. An envelope counts its samples, and an hour of them can be
+/// counted at any rate a player has.
+pub const MAX_SECONDS : Double = 3600.0
 
 ///|
 /// The least resonance (Q) a filter control takes, as a filter does.
