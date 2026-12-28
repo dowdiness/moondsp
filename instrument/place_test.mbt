@@ -48,7 +48,7 @@ fn play(
   while samples.length() < (seconds * RATE.to_double()).to_int() {
     ignore(player.process(up_to=blocks[block % blocks.length()]))
     block += 1
-    for y in player.output().left() {
+    for y in player.output().left {
       samples.push(y)
     }
   }

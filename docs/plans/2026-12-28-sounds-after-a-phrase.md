@@ -392,7 +392,7 @@ played in another way.
 
 1. `ago` and `self` in the graph and in sounds that notes play: runs, jumps, turning down, silence, end.
 2. Places with numbers in their brackets, and no method about sound after them: which place is which, voices that play into them, order,
-   sleep, the end, `check` and `render`. **The first goal sounds.**
+   sleep, the end, and the command line. **The first goal sounds.**
 3. Values that change, and methods about sound after a place. `Cue::replace` with the same places.
 4. Room and delay before a place.
 5. Shapes restart with the notes.

@@ -62,7 +62,7 @@ pub fn Ago::is_valid_longest(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> Bool {
-  is_finite_positive(seconds) && seconds * sample_rate.hz() <= AGO_LONGEST_LINE
+  is_finite_positive(seconds) && seconds * sample_rate.hz <= AGO_LONGEST_LINE
 }
 
 ///|
@@ -92,7 +92,7 @@ pub fn Ago::Ago(
   guard Ago::is_valid_longest(longest_s, sample_rate) else {
     abort("not a longest time")
   }
-  let hz = sample_rate.hz()
+  let hz = sample_rate.hz
   let longest = whole_if_near(longest_s * hz).max(1.0)
   // One block, as it can be written before it is read, and one sample to read
   // between samples.

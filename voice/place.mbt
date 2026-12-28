@@ -12,17 +12,17 @@ struct PlaceInput {
 #internal(scheduler)
 pub fn PlaceInput::PlaceInput(context : DspContext) -> PlaceInput {
   let buffer = context.make_stereo_buffer()
-  { buffer, bus: buffer.mut_view(end=context.block_size()), is_fed: false, }
+  { buffer, bus: buffer.mut_view(end=context.block_size), is_fed: false, }
 }
 
 ///|
 pub fn PlaceInput::left(self : PlaceInput) -> @dsp.AudioBuffer {
-  self.buffer.left()
+  self.buffer.left
 }
 
 ///|
 pub fn PlaceInput::right(self : PlaceInput) -> @dsp.AudioBuffer {
-  self.buffer.right()
+  self.buffer.right
 }
 
 ///|

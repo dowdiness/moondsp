@@ -100,10 +100,10 @@ fn Place::render(
   ignore(self.right.feed_buffers(input.right(), input.right(), count))
   sanitized += self.left.last_sanitized_count() +
     self.right.last_sanitized_count()
-  let left = self.left.output().left()
-  let right = self.right.output().right()
-  let out_l = output.left()
-  let out_r = output.right()
+  let left = self.left.output().left
+  let right = self.right.output().right
+  let out_l = output.left
+  let out_r = output.right
   if self.hums && (!self.is_held || self.level < fade) {
     let step = if self.is_held { 1 } else { -1 }
     for i in 0..<count {
@@ -156,8 +156,8 @@ pub fn Places::Places(
     places: FixedArray::from_array(places[:]),
     inputs: FixedArray::from_array(places.map(place => place.input)[:]),
     sections,
-    fade: (HUM_FADE_SECONDS * ctx.sample_rate().hz()).to_int().max(1),
-    period: ctx.block_size(),
+    fade: (HUM_FADE_SECONDS * ctx.sample_rate.hz).to_int().max(1),
+    period: ctx.block_size,
     age: 0,
   }
 }

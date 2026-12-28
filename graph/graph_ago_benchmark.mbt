@@ -22,7 +22,7 @@ test "bench/process/echo" (b : @bench.T) {
     let compiled = PatchRuntime(build_bench_echo(seconds), ctx)
     b.bench(name="echo/\{seconds}", fn() {
       compiled.process()
-      b.keep(compiled.output().left()[0])
+      b.keep(compiled.output().left[0])
     })
   }
 }

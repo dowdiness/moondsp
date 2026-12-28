@@ -23,7 +23,7 @@ fn render_ago(
     turn += 1
     assert_true(dsp.process_frames(n))
     for i in 0..<n {
-      heard.push(dsp.output().left()[i])
+      heard.push(dsp.output().left[i])
     }
   }
   heard
@@ -188,7 +188,7 @@ test "an effect is not finished when a sound just went into it after a long sile
     assert_false(dsp.has_finished())
   }
   feed()
-  assert_eq(dsp.output().left()[40], 1.0)
+  assert_eq(dsp.output().left[40], 1.0)
 }
 
 ///|
@@ -233,10 +233,10 @@ test "a loop that would not end does so after the note" {
   }
   assert_true(dsp.set_gate(Ctl::Gate("gate"), true) is Applied)
   blocks(600)
-  assert_true(dsp.output().left().iter().any(sample => sample.abs() > 1.0))
+  assert_true(dsp.output().left.iter().any(sample => sample.abs() > 1.0))
   assert_true(dsp.set_gate(Ctl::Gate("gate"), false) is Applied)
   blocks(4)
-  assert_true(dsp.output().left().iter().any(sample => sample.abs() > 1.0))
+  assert_true(dsp.output().left.iter().any(sample => sample.abs() > 1.0))
   blocks(200)
   assert_true(dsp.has_finished())
 }

@@ -88,12 +88,14 @@ fn NotationCursor::unknown_sound(
 ) -> SourceProblem {
   if catalog.effect(name) is Some(_) {
     return self.mistake(
-      at, "a note cannot play '\{name}': it works on what stands before it, as in note(\"c4\").\{name}()",
+      at,
+      "a note cannot play '\{name}': it works on what stands before it, as in note(\"c4\").\{name}()",
     )
   }
   if catalog.missing_input(name) is Some(input) {
     return self.mistake(
-      at, "a note cannot play '\{name}': its input '\{input}' has no value of its own, as in \{input} = 1",
+      at,
+      "a note cannot play '\{name}': its input '\{input}' has no value of its own, as in \{input} = 1",
     )
   }
   let message = "unknown sound name '\{name}'"

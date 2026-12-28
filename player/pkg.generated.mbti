@@ -244,15 +244,14 @@ pub(all) struct SamplerVoice {
 pub fn SamplerVoice::to_patch(Self) -> VoicePatch raise VoicePatchError
 
 pub struct Score {
+  tempo : @transport.Tempo
   info : @mini.ScoreInfo
-  // private fields
 }
 pub fn Score::bpm(Self) -> Double
 pub fn Score::delay(Self) -> @mini.DelayConfig
 pub fn Score::end(Self) -> @time.Rational?
 pub fn Score::kind(Self) -> ScoreKind
 pub fn Score::master(Self) -> @mini.MasterConfig
-pub fn Score::tempo(Self) -> @transport.Tempo
 
 type ScoreChannel
 pub fn ScoreChannel::ScoreChannel(@port.Key, Player, (Int32) -> Int32) -> Self
@@ -285,15 +284,16 @@ pub(all) enum SwitchMode {
   Restart
 }
 
-type VoicePatch
+pub struct VoicePatch {
+  patch : @graph.Patch[@control.PatchControl]
+  body : @graph.Patch[@control.PatchControl]?
+  controls : ReadOnlyArray[@sound.ControlSpec]
+  voices : Int32
+}
 pub fn VoicePatch::VoicePatch(@graph.Patch[@control.PatchControl], voices~ : Int32) -> Self raise VoicePatchError
-pub fn VoicePatch::body(Self) -> @graph.Patch[@control.PatchControl]?
 pub fn VoicePatch::build(voices~ : Int32, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise VoicePatchError
-pub fn VoicePatch::controls(Self) -> ReadOnlyArray[@sound.ControlSpec]
 pub fn VoicePatch::instrument(voices~ : Int32, voice~ : (@graph.PatchBuilder[@control.PatchControl], InstrumentBuilder) -> @graph.Signal[@control.PatchControl] raise @sound.ControlSpecError, body? : (@graph.PatchBuilder[@control.PatchControl], BodyBuilder) -> @graph.StereoSignal[@control.PatchControl] raise @sound.ControlSpecError) -> Self raise VoicePatchError
 pub fn VoicePatch::past(Self) -> Double
-pub fn VoicePatch::patch(Self) -> @graph.Patch[@control.PatchControl]
-pub fn VoicePatch::voices(Self) -> Int32
 
 // Type aliases
 pub using @scheduler {type FitError}

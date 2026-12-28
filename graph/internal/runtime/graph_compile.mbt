@@ -259,7 +259,7 @@ fn GraphProgram::patience(self : GraphProgram) -> Int32 {
   let mut samples = self.block_size.to_double()
   for node in self.nodes {
     if node is Ago(longest~, ..) {
-      samples += (longest * self.sample_rate.hz()).ceil()
+      samples += (longest * self.sample_rate.hz).ceil()
     }
   }
   samples.min(2147483647.0).to_int()

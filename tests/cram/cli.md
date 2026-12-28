@@ -749,10 +749,13 @@ before it.
 
 ```mooncram
 $ printf 'sound echo(signal, time) {\n  output signal + 0.6 * self.ago(time);\n}\nbpm(120); $: note("c4 ~ ~ ~").s("marimba").echo(3)\n$: s("hh*4")\n' | moondsp - | grep -E 'lasts|measured'
+Played once, it lasts 45.0 s, including 43.0 s of ringing.
+Layers are measured before the sounds after a phrase, room, delay and master.
 ```
 
 ```mooncram
 $ moondsp examples/instruments/echoes.mini | grep lasts
+Played once, it lasts 20.3 s, including 5.3 s of ringing.
 ```
 
 ## Errors
