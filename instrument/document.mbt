@@ -8,7 +8,7 @@ pub(all) suberror Mistake {
 /// A text with sounds above its score, ready for a player.
 pub struct Document {
   /// The given sounds and those of the text.
-  sounds : @player.Sounds
+  sounds : @sound_bank.Sounds
   /// The score, for `sounds.catalog()`. It has spaces where the sounds were
   /// written, so a position in it is the same in the text.
   score : String
@@ -18,24 +18,27 @@ pub struct Document {
 /// Read the sounds written above the score in `text` and add those that a note
 /// can play to `sounds`. The root of each is the value its `pitch` has by itself,
 /// or C4. The score itself is not read. A text without sounds is all score.
-pub fn read(text : String, sounds : @player.Sounds) -> Document raise Mistake {
+pub fn read(
+  text : String,
+  sounds : @sound_bank.Sounds,
+) -> Document raise Mistake {
   let { written, parts, effects, score_at, } = playable(text)
   let mut sounds = sounds
   for each in effects {
     let (effect, sound) = each
-    sounds = sounds.add_effect(effect, (values, at) => {
+    sounds = @bank_internal.add_effect(sounds, effect, (values, at) => {
       sound.effect(values, at) catch {
-        Mistake(at, why) => raise EffectMistake(at, why)
+        Mistake(at, why) => raise @bank_internal.EffectMistake(at, why)
       }
     })
   }
   for part in parts {
     let (name, input) = part
-    sounds = sounds.add_part(name, input~)
+    sounds = @bank_internal.add_part(sounds, name, input~)
   }
   for each in written {
     let { name, at, root, patch, } = each
-    sounds = sounds.add_instrument(name, patch, root?, is_of_text=true) catch {
+    sounds = @bank_internal.add_text_instrument(sounds, name, patch, root?) catch {
       error => raise Mistake(at, "\{error}")
     }
   }
@@ -57,7 +60,7 @@ pub fn read(text : String, sounds : @player.Sounds) -> Document raise Mistake {
 /// The sounds of a text without a score that a note can play, by name.
 pub fn read_instruments(
   text : String,
-) -> Map[String, @player.VoicePatch] raise Mistake {
+) -> Map[String, @sound_bank.VoicePatch] raise Mistake {
   let { written, score_at, .. } = playable(text)
   guard text[score_at:].is_blank() else {
     raise Mistake(score_at, "expected a sound")
@@ -71,7 +74,7 @@ priv struct Playable {
   name : String
   at : Int32
   root : @moondsp.RootPitch?
-  patch : @player.VoicePatch
+  patch : @sound_bank.VoicePatch
 }
 
 ///|
@@ -105,7 +108,12 @@ fn playable(text : String) -> Written raise Mistake {
     }
     match patch {
       Voices(patch) => {
-        past = match @player.add_past(past, name, patch.past()) {
+        past = match
+          @bank_internal.check_past(
+            past,
+            name,
+            @bank_internal.voice_past(patch),
+          ) {
           Ok(past) => past
           Err(why) => raise Mistake(at, why)
         }

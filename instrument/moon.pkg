@@ -2,8 +2,9 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
-  "dowdiness/moondsp/player",
+  "dowdiness/moondsp/internal/sound_bank" @bank_internal,
   "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/sound_bank",
   "moonbitlang/core/string",
 }
 
@@ -11,6 +12,7 @@ import {
   "moonbitlang/core/bench",
   "moonbitlang/core/math",
   "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/player",
   "dowdiness/moondsp/render",
   "dowdiness/moondsp/sounds",
 } for "test"

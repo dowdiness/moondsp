@@ -5,7 +5,7 @@ fn played_observed(
   source : String,
   blocks : Int32,
   observe : (Int32, @player.Onset, @moondsp.VoiceSlice) -> Unit,
-  sounds~ : @player.Sounds = @sounds.standard(),
+  sounds~ : @sound_bank.Sounds = @sounds.standard(),
 ) -> Array[(Float, Float)] raise {
   let outputs = [
     for observed in [false, true] => {

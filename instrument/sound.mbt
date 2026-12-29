@@ -176,7 +176,7 @@ const FOREVER : Double = @dsp.FOREVER
 ///|
 /// What a note can do with a sound.
 priv enum Played {
-  Voices(@player.VoicePatch)
+  Voices(@sound_bank.VoicePatch)
   /// It does not give this input.
   Missing(String)
 }
@@ -223,9 +223,9 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
     builder.apply(Multiply, written, { value: note, at: self.at, })
   }
   Voices(
-    @player.VoicePatch::instrument(voices=VOICES, voice=(patch, inputs) => {
+    @sound_bank.VoicePatch::instrument(voices=VOICES, voice=(patch, inputs) => {
       let controls = builder.controls(output, inputs)
-      @player.score_filters(patch, builder.wire(output, patch, controls))
+      @sound_bank.score_filters(patch, builder.wire(output, patch, controls))
     }),
   )
 }
@@ -237,7 +237,7 @@ fn Sound::effect(
   self : Sound,
   values : ReadOnlyArray[@sound.EffectValue],
   at : Int32,
-) -> @player.EffectPatch raise Mistake {
+) -> @bank_internal.EffectPatch raise Mistake {
   let builder = Builder::{
     is_effect: true,
     parts: [],
@@ -280,7 +280,7 @@ fn Sound::effect(
             min: -FAR,
             max: FAR,
           })
-          controls.push(@player.effect_input(usual.length() - 1))
+          controls.push(@bank_internal.effect_input(usual.length() - 1))
           { value: Input(builder.inputs.length() - 1), at, }
         }
       } else {
@@ -299,7 +299,7 @@ fn Sound::effect(
       None
     }
   })
-  @player.EffectPatch(hums~, usual=ReadOnlyArray::from_array(usual), patch => {
+  @bank_internal.EffectPatch(hums~, usual=ReadOnlyArray::from_array(usual), patch => {
     builder.wire(output, patch, inputs)
   })
 }
@@ -435,7 +435,7 @@ fn Builder::shape(
 fn Builder::controls(
   self : Builder,
   output : Value,
-  controls : @player.InstrumentBuilder,
+  controls : @sound_bank.InstrumentBuilder,
 ) -> Array[(@moondsp.PatchControl, Double)?] raise @sound.ControlSpecError {
   let (_, set) = self.heard(output)
   let inputs = []

@@ -1,0 +1,26 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp/examples/synth_only"
+
+import {
+  "dowdiness/moondsp/graph",
+  "dowdiness/moondsp/internal/sound_bank",
+}
+
+// Values
+pub fn direct_synth_patch() -> @graph.Patch[SynthKey] raise @graph.PatchError
+
+pub fn warm_lead() -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) enum SynthKey {
+  Gate
+  Note
+  Brightness
+}
+
+// Type aliases
+
+// Traits

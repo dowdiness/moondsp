@@ -63,7 +63,7 @@ fn prepare(
   expected : (@player.PlayState) -> Bool,
   warm_up~ : Int32 = 64,
   observe~ : Bool = true,
-  sounds~ : @player.Sounds = @sounds.standard(),
+  sounds~ : @sound_bank.Sounds = @sounds.standard(),
 ) -> Unit {
   let player = @player.Player(
     @moondsp.DspContext(

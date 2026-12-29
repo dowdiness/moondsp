@@ -120,7 +120,7 @@ test "a score sets a time, as any input" {
 fn rings_at(text : String) -> Double raise {
   let patch = @instrument.read_instruments(text)["it"]
   let runtime = @moondsp.PatchRuntime(
-    patch.patch,
+    patch.patch(),
     @moondsp.DspContext(sample_rate=@moondsp.SampleRate(8000.0), block_size=400),
   )
   ignore(runtime.set(Note, 57.0))
@@ -186,7 +186,7 @@ test "a loop with a filter that moves does not grow without end" {
       "sound it(pitch) { output 0.001 * sine(19200) + 0.9 * (self.ago(0.0019791667) * sine(19200)).lpf(11760 + 12000 * square(252.6316)); }",
     )["it"]
   let runtime = @moondsp.PatchRuntime(
-    patch.patch,
+    patch.patch(),
     @moondsp.DspContext(
       sample_rate=@moondsp.SampleRate(48000.0),
       block_size=480,

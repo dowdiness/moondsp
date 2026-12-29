@@ -211,9 +211,10 @@ test "parsed Mini patterns and songs request only actually heard samples" {
     block_size=128,
     samples=store,
   )
-  let sounds = Sounds(instrument=drums_and(i => test_voice(i).to_patch()), sampler=() => {
-    default_test_sampler.to_patch()
-  })
+  let sounds = @sound_bank.Sounds(
+    instrument=drums_and(i => test_voice(i).to_patch()),
+    sampler=() => default_test_sampler.to_patch(),
+  )
   let player = Player(ctx, sounds, load_sample=sample => {
     guard sample == burst else {
       fail("unexpected sample load: " + sample.sound.name())
@@ -263,7 +264,7 @@ test "Cue::samples requests every sample that plays under degrade, loopCycle, pl
       samples=store,
     )
     // Silence synth instruments so peak > 0.0 strictly proves the loaded sample sounded.
-    let sounds = Sounds(
+    let sounds = @sound_bank.Sounds(
       instrument=drums_and(i => { ..test_voice(i), level: 0.0, }.to_patch()),
       sampler=() => default_test_sampler.to_patch(),
     )

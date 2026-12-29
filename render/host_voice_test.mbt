@@ -3,8 +3,8 @@
 /// Pitch binds both partials; Gain and Pan stay on the voice mixer once.
 fn struck_stone_patch(
   voices~ : Int32 = 8,
-) -> @player.VoicePatch raise @player.VoicePatchError {
-  @player.VoicePatch::build(voices~, p => {
+) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
+  @sound_bank.VoicePatch::build(voices~, p => {
     let freq = p.param(Note, default=440.0, unit=MidiToHz)
     let upper_env = p.adsr(
       gate=p.gate(Gate),
@@ -17,11 +17,11 @@ fn struck_stone_patch(
     let overtone = p
       .sine(freq * p.constant(2.76))
       .shaped_by(upper_env, level=0.35)
-    @player.shape_voice(
+    @sound_bank.shape_voice(
       p,
       fundamental + overtone,
-      envelope=@player.Envelope(attack=0.002, decay=0.45, release=0.25),
-      lowpass=@player.Filter(cutoff_hz=6000.0),
+      envelope=@sound_bank.Envelope(attack=0.002, decay=0.45, release=0.25),
+      lowpass=@sound_bank.Filter(cutoff_hz=6000.0),
       level=0.75,
     )
   })
@@ -251,7 +251,7 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
   try {
     let _ = bank_b.instrument(stone)
   } catch {
-    @player.SoundsError::UnknownInstrument(inst) => {
+    @sound_bank.SoundsError::UnknownInstrument(inst) => {
       assert_eq(inst, stone)
       rejected_lookup = true
     }
@@ -290,7 +290,7 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
   let patch = struck_stone_patch()
 
   fn expect_name_err(
-    sounds : @player.Sounds,
+    sounds : @sound_bank.Sounds,
     name : String,
     check : (@sound.SoundNameError) -> Bool,
   ) -> Unit raise {
@@ -298,7 +298,8 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
     try {
       let _ = sounds.add_instrument(name, patch)
     } catch {
-      @player.SoundsError::InvalidInstrumentName(err) => matched = check(err)
+      @sound_bank.SoundsError::InvalidInstrumentName(err) =>
+        matched = check(err)
       _ => ()
     }
     assert_true(matched)
@@ -362,8 +363,8 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
 
 ///|
 /// Noise with a decay, loud by `level` and deaf to the pitch of its notes.
-fn tick_patch() -> @player.VoicePatch raise @player.VoicePatchError {
-  @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
+fn tick_patch() -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
+  @sound_bank.VoicePatch::instrument(voices=4, voice=(b, inst) => {
     let level = inst.onset("level", default=0.3)
     let env = b.adsr(
       gate=b.gate(Gate),
@@ -534,7 +535,7 @@ test "a sample has no patch" {
   let result = Ok(@sounds.standard().instrument(ping)) catch {
     error => Err(error)
   }
-  guard result is Err(@player.SoundsError::UnknownInstrument(sound)) else {
+  guard result is Err(@sound_bank.SoundsError::UnknownInstrument(sound)) else {
     fail("a sample is not an instrument")
   }
   assert_eq(sound, ping)
@@ -572,7 +573,7 @@ test "a catalog built by hand plays when it matches, and the refusal says what t
 ///|
 /// The pitches the first four onsets report.
 fn[S : @player.Source] onset_pitches(
-  sounds : @player.Sounds,
+  sounds : @sound_bank.Sounds,
   score : S,
 ) -> String raise {
   let seen : Array[Double] = []

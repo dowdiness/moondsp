@@ -6,9 +6,9 @@ fn plays_like(
     @moondsp.PatchControl,
   ],
 ) -> Unit raise {
-  let run = (patch : @player.VoicePatch) => {
+  let run = (patch : @sound_bank.VoicePatch) => {
     let runtime = @moondsp.PatchRuntime(
-      patch.patch,
+      patch.patch(),
       @moondsp.DspContext(
         sample_rate=@moondsp.SampleRate(48000.0),
         block_size=480,
@@ -29,15 +29,15 @@ fn plays_like(
     heard
   }
   let expected = run(
-    @player.VoicePatch::build(voices=12, p => {
-      @player.score_filters(p, by_hand(p))
+    @sound_bank.VoicePatch::build(voices=12, p => {
+      @sound_bank.score_filters(p, by_hand(p))
     }),
   )
   assert_true(expected.iter().any(y => y.abs() > 0.01), msg=written)
   let sounds = @instrument.read(written, @sounds.standard()).sounds
   let sound = sounds.catalog().find("it").unwrap()
   // A five-note chord in both ears takes ten.
-  assert_eq(sounds.instrument(sound).voices, 12)
+  assert_eq(sounds.instrument(sound).voices(), 12)
   let got = run(sounds.instrument(sound))
   for i, y in got {
     guard y == expected[i] else {

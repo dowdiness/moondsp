@@ -1,0 +1,41 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp/sound_bank"
+
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/graph",
+}
+
+// Values
+pub fn score_filters(@graph.PatchBuilder[@control.PatchControl], @graph.Signal[@control.PatchControl], lowpass? : @dowdiness/moondsp/internal/sound_bank.Filter, highpass? : @dowdiness/moondsp/internal/sound_bank.Filter) -> @graph.Signal[@control.PatchControl]
+
+pub fn shape_voice(@graph.PatchBuilder[@control.PatchControl], @graph.Signal[@control.PatchControl], envelope~ : @dowdiness/moondsp/internal/sound_bank.Envelope, lowpass? : @dowdiness/moondsp/internal/sound_bank.Filter, highpass? : @dowdiness/moondsp/internal/sound_bank.Filter, level? : Double) -> @graph.Signal[@control.PatchControl]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @dowdiness/moondsp/internal/sound_bank {type BodyBuilder}
+
+pub using @dowdiness/moondsp/internal/sound_bank {type Envelope}
+
+pub using @dowdiness/moondsp/internal/sound_bank {type Filter}
+
+pub using @dowdiness/moondsp/internal/sound_bank {type InstrumentBuilder}
+
+pub using @dowdiness/moondsp/internal/sound_bank {type InstrumentControl}
+
+pub using @dowdiness/moondsp/internal/sound_bank {type NoteVoice}
+
+pub using @dowdiness/moondsp/internal/sound_bank {type SamplerVoice}
+
+pub using @dowdiness/moondsp/internal/sound_bank {type Sounds}
+
+pub using @dowdiness/moondsp/internal/sound_bank {type SoundsError}
+
+pub using @dowdiness/moondsp/internal/sound_bank {type VoicePatch}
+
+pub using @dowdiness/moondsp/internal/sound_bank {type VoicePatchError}
+
+// Traits

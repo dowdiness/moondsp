@@ -1,5 +1,6 @@
 // Run by scripts/check-render-allocations.sh.
 import {
+  "dowdiness/moondsp/sound_bank",
   "dowdiness/moondsp",
   "dowdiness/moondsp/instrument",
   "dowdiness/moondsp/mini",

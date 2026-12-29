@@ -48,6 +48,12 @@ pub fn[K] Patch::length(self : Patch[K]) -> Int32 {
 }
 
 ///|
+/// Total delay-memory ceiling ("times ago") across a score's voices and effects,
+/// in seconds.
+#internal(sound_bank)
+pub const MAX_PAST : Double = 348.0
+
+///|
 /// How many seconds of the past it keeps while it plays: the longest times of all its
 /// `Signal::ago`.
 #internal(sound_bank)
@@ -79,6 +85,21 @@ pub fn[K : Eq] Patch::gate_control(self : Patch[K], key : K) -> GateHandle[K]? {
 /// Inspect the validated control bindings of this patch.
 pub fn[K] Patch::bindings(self : Patch[K]) -> BindingMap[K] {
   self.template.bindings()
+}
+
+///|
+/// Whether a score can give the notes of `self` a shape, each part of it by itself:
+/// `parts` are bound, and `hold` is that of a `Shape`.
+pub fn[K : Eq] Patch::takes_shape(
+  self : Patch[K],
+  hold~ : K,
+  parts~ : ArrayView[K],
+) -> Bool {
+  let bindings = self.bindings()
+  let keys = bindings.keys()
+  parts.all(part => keys.contains(part)) &&
+  bindings.bindings(hold) is Some(targets) &&
+  targets.any(each => each is Param(target, ..) && target.param() is Hold)
 }
 
 ///|

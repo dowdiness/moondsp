@@ -3,6 +3,7 @@ import {
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/internal/score_program/session/local",
+  "dowdiness/moondsp/internal/sound_bank" @bank_internal,
   "dowdiness/moondsp",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
@@ -10,6 +11,7 @@ import {
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/sound_bank",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
 }
