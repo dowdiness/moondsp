@@ -15,7 +15,7 @@ struct Follower {
   mut ticks : Int64
   mut keys_lo : UInt64
   mut keys_hi : UInt64
-  mut schema : ParamSchema
+  mut schema : Schema
   mut work : Int32
 }
 
@@ -217,7 +217,7 @@ fn plan_follows(
   image : Image,
   route : Int32,
   keys : ReadOnlyArray[@control.Control],
-  schema : ParamSchema,
+  schema : Schema,
 ) -> Unit {
   let mut candidate_lo = 0UL
   let mut candidate_hi = 0UL
@@ -292,7 +292,7 @@ pub fn route_work(
   route : Int32,
   keys : ReadOnlyArray[@control.Control],
 ) -> Int32 {
-  let schema = ParamSchema(keys)
+  let schema = Schema(keys)
   let f = follower()
   plan_follows(f, Local(w), route, keys, schema)
   f.work
@@ -304,7 +304,7 @@ pub fn bind_follower(
   q : ScoreQuery,
   i : Int32,
   keys : ReadOnlyArray[@control.Control],
-  schema~ : ParamSchema = builtin_schema,
+  schema~ : Schema = builtin_schema,
 ) -> Unit {
   let route = q.rows[i].route
   plan_follows(f, q.image, route, keys, schema)

@@ -1,14 +1,14 @@
 ///|
 /// Test helper reading a single control key from a compiled `ScoreQuery` row
-/// via `ControlFrame::read_onset` (including `Pan`/`Begin`/`End` row defaults).
+/// via `Controls::read_onset` (including `Pan`/`Begin`/`End` row defaults).
 fn test_read_control(
   q : @build.ScoreQuery,
   index : Int32,
   bus : @build.BusReader,
   key : @control.Control,
 ) -> @control.ControlValue {
-  let schema = @read.ParamSchema([key])
-  let controls = @read.ControlFrame::for_schema(schema)
+  let schema = @read.Schema([key])
+  let controls = @read.Controls(slots=schema.length())
   controls.read_onset(bus, q, index, schema~)
   controls[key]
 }
@@ -82,8 +82,8 @@ fn collect_cursor_rows(
         Some(idx) => inst_params[idx]
         None => []
       }
-      let schema = @read.ParamSchema(ReadOnlyArray::from_array(param_keys))
-      let controls = @read.ControlFrame::for_schema(schema)
+      let schema = @read.Schema(ReadOnlyArray::from_array(param_keys))
+      let controls = @read.Controls(slots=schema.length())
       controls.read_onset(bus_cursor, q, i, schema~)
       let common = FixedArray::makei(score_controls.length(), j => {
         controls[score_controls[j]]

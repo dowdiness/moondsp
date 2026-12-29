@@ -5,7 +5,7 @@
 ///
 /// `read_at` takes the moment, `next_part` goes through the parts that play then, and
 /// `find_way` finds the way that counts. Then `place_value` and
-/// `ControlFrame::read_place` read it. No score is kept after the last part.
+/// `Controls::read_place` read it. No score is kept after the last part.
 struct PlaceReader {
   bus : BusReader
   mut program : Program

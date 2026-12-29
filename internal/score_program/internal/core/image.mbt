@@ -114,7 +114,7 @@ pub fn read_mixed(
 ) -> @control.ControlValue {
   let code = key.encode()
   let schema = if key.is_instrument_param() {
-    ParamSchema([key])
+    Schema([key])
   } else {
     builtin_schema
   }

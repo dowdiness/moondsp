@@ -35,7 +35,7 @@ fn Strip::reset(self : Strip) -> Unit {
 ///|
 /// Go to what the score says, by control, in `period` samples, or at once for 0. Where
 /// that is nothing that a mix can have, it stays as it is, as a sounding note does.
-fn Strip::aim(self : Strip, said : @read.ControlFrame, period : Int32) -> Unit {
+fn Strip::aim(self : Strip, said : @read.Controls, period : Int32) -> Unit {
   let pan = said_to(said, Pan, Pan)
   if pan != self.pan && @moondsp.VoiceMixParam::Pan.accepts(pan) {
     self.pan = pan
@@ -53,11 +53,11 @@ fn Strip::aim(self : Strip, said : @read.ControlFrame, period : Int32) -> Unit {
 }
 
 ///|
-let nothing_said : @read.ControlFrame = @read.ControlFrame()
+let nothing_said : @read.Controls = @read.Controls()
 
 ///|
 fn said_to(
-  said : @read.ControlFrame,
+  said : @read.Controls,
   key : @control.Control,
   param : @moondsp.VoiceMixParam,
 ) -> Double {

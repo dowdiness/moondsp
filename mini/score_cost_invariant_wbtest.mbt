@@ -54,16 +54,16 @@ fn verify_score_cost_invariants(
   let bus_follow = @build.bus_reader()
   let binding = @read.follower()
   let schemas = FixedArray::makei(pool_keys.length(), p => {
-    @read.ParamSchema(pool_keys[p])
+    @read.Schema(pool_keys[p])
   })
   let mut max_slots = score_controls.length()
   for s in schemas {
-    if s.slot_count() > max_slots {
-      max_slots = s.slot_count()
+    if s.length() > max_slots {
+      max_slots = s.length()
     }
   }
-  let onset_controls = @read.ControlFrame(capacity=max_slots)
-  let follow_controls = @read.ControlFrame::for_follows()
+  let onset_controls = @read.Controls(slots=max_slots)
+  let follow_controls = @read.Controls()
   let clock = @transport.Clock::at_start(
     @transport.Tempo(120.0),
     @transport.SampleRate(48000.0),
@@ -127,7 +127,7 @@ fn verify_score_cost_invariants(
           )
         }
         let follow_before = @build.visits(bus_follow)
-        if follow_controls.read_follows(binding, bus_follow, clock) {
+        if follow_controls.read_follow(binding, bus_follow, clock) {
           for k in keys {
             if @read.follows(binding, k) {
               let sampled = follow_controls[k]

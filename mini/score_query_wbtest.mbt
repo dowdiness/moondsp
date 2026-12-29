@@ -208,7 +208,7 @@ fn check_window(
           (score_i64(w, pos), score_i64(w, pos + 2), score_i64(w, pos + 4)),
         )
       }
-      let onset_controls = @read.ControlFrame()
+      let onset_controls = @read.Controls()
       onset_controls.read_onset(bus, q, i)
       let controls : Array[Double?] = [
         for key in score_controls => onset_controls[key].get()

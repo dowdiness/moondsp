@@ -39,7 +39,7 @@ fn follow_places(
   let bus = @read.bus_reader()
   let reader = @read.place_reader(bus)
   let controls = @control.Control::all()
-  let place_said = @read.ControlFrame()
+  let place_said = @read.Controls()
   let number = (value : @control.ControlValue) => {
     match value.get() {
       Some(value) => "\{(value * 1000.0).round() / 1000.0}"

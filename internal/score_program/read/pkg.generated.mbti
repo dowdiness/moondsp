@@ -20,7 +20,7 @@ pub const READ_LIMIT : Int32 = 8192
 
 pub fn begin_window(@core.Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
-pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : ParamSchema) -> Unit
+pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : Schema) -> Unit
 
 pub fn bus_reader() -> @core.BusReader
 
@@ -127,25 +127,22 @@ pub fn transfer(@core.Follower, @core.Follower) -> Unit
 // Errors
 
 // Types and methods
-type ControlFrame
-pub fn ControlFrame::ControlFrame(capacity? : Int32) -> Self
-pub fn ControlFrame::for_follows() -> Self
-pub fn ControlFrame::for_schema(ParamSchema) -> Self
+type Controls
+pub fn Controls::Controls(slots? : Int32) -> Self
 #alias("_[_]")
-pub fn ControlFrame::get(Self, @control.Control) -> @value.ControlValue
-pub fn ControlFrame::material_time(Self) -> Double
-pub fn ControlFrame::read_follows(Self, @core.Follower, @core.BusReader, @transport.Clock) -> Bool
-pub fn ControlFrame::read_onset(Self, @core.BusReader, @core.ScoreQuery, Int32, schema? : ParamSchema) -> Unit
-pub fn ControlFrame::read_place(Self, @core.PlaceReader, Int32) -> Unit
-pub fn ControlFrame::schema(Self) -> ParamSchema
+pub fn Controls::get(Self, @control.Control) -> @value.ControlValue
+pub fn Controls::read_follow(Self, @core.Follower, @core.BusReader, @transport.Clock) -> Bool
+pub fn Controls::read_onset(Self, @core.BusReader, @core.ScoreQuery, Int32, schema? : Schema) -> Unit
+pub fn Controls::read_place(Self, @core.PlaceReader, Int32) -> Unit
+pub fn Controls::schema(Self) -> Schema
 #alias("_[_]=_")
-pub fn ControlFrame::set(Self, @control.Control, @value.ControlValue) -> Unit
+pub fn Controls::set(Self, @control.Control, @value.ControlValue) -> Unit
+pub fn Controls::time(Self) -> Double
 
-type ParamSchema
-pub fn ParamSchema::ParamSchema(ReadOnlyArray[@control.Control]) -> Self
-pub fn ParamSchema::builtins() -> Self
-pub fn ParamSchema::slot_count(Self) -> Int32
-pub fn ParamSchema::slot_of(Self, @control.Control) -> Int32
+type Schema
+pub fn Schema::Schema(ReadOnlyArray[@control.Control]) -> Self
+pub fn Schema::length(Self) -> Int32
+pub fn Schema::slot(Self, @control.Control) -> Int32
 
 // Type aliases
 pub using @core {type BusReader}

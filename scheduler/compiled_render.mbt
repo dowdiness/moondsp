@@ -226,7 +226,7 @@ fn PatternScheduler::push_pool_follows(
       @read.retire(row.binding)
       continue
     }
-    ignore(feed.controls.read_follows(row.binding, c.bus, self.clock))
+    ignore(feed.controls.read_follow(row.binding, c.bus, self.clock))
     feed.row = row
     if observing && row.observing && row.onset.epoch > 0L {
       feed.sample = sample

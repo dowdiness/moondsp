@@ -41,8 +41,8 @@ test "relocated rows and retained routes match local images" {
   let f = follower()
   let g = follower()
   let bus = bus_reader()
-  let onset_controls = ControlFrame()
-  let follow_controls = ControlFrame::for_follows()
+  let onset_controls = Controls()
+  let follow_controls = Controls()
   for i in 0..<6 {
     let p = if i % 3 == 0 { b } else { a }
     let dest = slots[i % 2]
@@ -76,8 +76,8 @@ test "relocated rows and retained routes match local images" {
       }
       assert_false(next_entry(shared))
       ignore(clock.advance(8192U))
-      let f_gain = if follow_controls.read_follows(f, bus, clock) { follow_controls[Gain].unwrap_or(-1.0) } else { -1.0 }
-      let g_gain = if follow_controls.read_follows(g, bus, clock) { follow_controls[Gain].unwrap_or(-1.0) } else { -1.0 }
+      let f_gain = if follow_controls.read_follow(f, bus, clock) { follow_controls[Gain].unwrap_or(-1.0) } else { -1.0 }
+      let g_gain = if follow_controls.read_follow(g, bus, clock) { follow_controls[Gain].unwrap_or(-1.0) } else { -1.0 }
       assert_eq(f_gain, g_gain)
     }
     retire(f)
@@ -104,8 +104,8 @@ let ba : @read.ScoreMatch = @build.compare_scores(b,a)
 let q : @read.ScoreQuery = @read.rows(run)
 let span : @read.Span = @read.span()
 let bus : @read.BusReader = @read.bus_reader()
-let onset_controls : @read.ControlFrame = @read.ControlFrame()
-let follow_controls : @read.ControlFrame = @read.ControlFrame::for_follows()
+let onset_controls : @read.Controls = @read.Controls()
+let follow_controls : @read.Controls = @read.Controls()
 let carry : @read.Follower = @read.follower()
 let voice : @read.Follower = @read.follower()
 let keys : ReadOnlyArray[@control.Control] = [Gain,Pan]
@@ -132,7 +132,7 @@ pub fn exercise(n : Int) -> Double {
     @read.reserve_follower(pool,voice)
     total += @read.reserved_work(pool).to_double()
     ignore(clock.advance(48000U))
-    ignore(follow_controls.read_follows(voice,bus,clock))
+    ignore(follow_controls.read_follow(voice,bus,clock))
     total += follow_vals[@control.Control::Gain.encode()].unwrap_or(-1.0)
     @read.retire(voice)
   }

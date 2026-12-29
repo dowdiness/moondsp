@@ -48,7 +48,7 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
   ]
   for keys in key_sets {
     let f = follower()
-    plan_follows(f, Local(w), route, keys, ParamSchema(keys))
+    plan_follows(f, Local(w), route, keys, Schema(keys))
     assert_eq(route_work(w, route, keys), f.work)
   }
   // Sanity: dynamic Gain contributes positive work; static-overridden Pan contributes 0.
@@ -57,7 +57,7 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
 }
 
 ///|
-test "ParamSchema and 2-word Follower mask support 105 follow params and sparse high IDs" {
+test "Schema and 2-word Follower mask support 105 follow params and sparse high IDs" {
   // Build a minimal score image with two dynamic FollowParams:
   //   - id=41 (previously aborted at id >= 41)
   //   - id=MAX_PARAM_INDICES - 1 (sparse high ID)
@@ -101,20 +101,20 @@ test "ParamSchema and 2-word Follower mask support 105 follow params and sparse 
     all_params.push(@control.Control::OnsetParam(i, instrument=2))
   }
   let ro_params = ReadOnlyArray::from_array(all_params)
-  let schema = ParamSchema(ro_params)
+  let schema = Schema(ro_params)
   assert_eq(schema.follow_count, 105)
-  assert_eq(schema.slot_count() - score_controls.length(), 115)
-  assert_eq(schema.slot_count(), score_controls.length() + 115)
+  assert_eq(schema.length() - score_controls.length(), 115)
+  assert_eq(schema.length(), score_controls.length() + 115)
   assert_true(schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
 
   // FollowParams packed in 23 ..< 128; OnsetParams in 128 ..< 138
-  let slot_41 = schema.slot_of(key_41)
-  let slot_sparse = schema.slot_of(key_sparse)
+  let slot_41 = schema.slot(key_41)
+  let slot_sparse = schema.slot(key_sparse)
   assert_eq(slot_41, score_controls.length() + 41)
   assert_eq(slot_sparse, score_controls.length() + 104)
   assert_eq(slot_sparse, 127)
   assert_eq(
-    schema.slot_of(@control.Control::OnsetParam(0, instrument=2)),
+    schema.slot(@control.Control::OnsetParam(0, instrument=2)),
     score_controls.length() + 105,
   )
 
@@ -158,20 +158,20 @@ test "#803 phase 1: sparse raw IDs (40, 41, >DIRECT_PARAM_SLOT_CAP, MAX_PARAM_IN
     @control.Control::FollowParam(2, instrument=5),
     @control.Control::FollowParam(3, instrument=5),
   ]
-  let sparse_schema = ParamSchema(sparse_local_slots)
-  let dense_schema = ParamSchema(dense_keys)
+  let sparse_schema = Schema(sparse_local_slots)
+  let dense_schema = Schema(dense_keys)
 
   assert_eq(sparse_schema.follow_count, 4)
   assert_eq(dense_schema.follow_count, 4)
-  assert_eq(sparse_schema.slot_count(), dense_schema.slot_count())
+  assert_eq(sparse_schema.length(), dense_schema.length())
   assert_true(sparse_schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
   assert_eq(sparse_schema.sparse_local_slots.length(), 2)
   assert_eq(dense_schema.sparse_local_slots.length(), 0)
 
   let base = score_controls.length()
   for i in 0..<4 {
-    assert_eq(sparse_schema.slot_of(sparse_local_slots[i]), base + i)
-    assert_eq(dense_schema.slot_of(dense_keys[i]), base + i)
+    assert_eq(sparse_schema.slot(sparse_local_slots[i]), base + i)
+    assert_eq(dense_schema.slot(dense_keys[i]), base + i)
   }
 
   fn build_image(keys : ReadOnlyArray[@control.Control]) -> FixedArray[Int32] {
@@ -241,9 +241,9 @@ test "#803 phase 1: held Follower preserves its schema and bindings when control
   let k2 = @control.Control::FollowParam(2, instrument=4)
   let order_abc : ReadOnlyArray[@control.Control] = [k0, k1, k2]
   let order_cab : ReadOnlyArray[@control.Control] = [k2, k0, k1]
-  let schema_abc = ParamSchema(order_abc)
-  let schema_cab = ParamSchema(order_cab)
-  assert_true(schema_abc.slot_of(k0) != schema_cab.slot_of(k0))
+  let schema_abc = Schema(order_abc)
+  let schema_cab = Schema(order_cab)
+  assert_true(schema_abc.slot(k0) != schema_cab.slot(k0))
 
   // Minimal image where only k0 and k2 are dynamic.
   let w = FixedArray::make(48, 0)
@@ -343,7 +343,7 @@ test "#803 phase 3: single-pass route_work is O(R + K), excludes shadowed overri
     @control.LowpassCutoff,
   ]
   let f = follower()
-  plan_follows(f, Local(w), -54, keys, ParamSchema(keys))
+  plan_follows(f, Local(w), -54, keys, Schema(keys))
   assert_true(follows(f, @control.Gain))
   assert_false(follows(f, @control.Pan))
   assert_true(follows(f, @control.LowpassCutoff))
@@ -354,21 +354,21 @@ test "#803 phase 3: single-pass route_work is O(R + K), excludes shadowed overri
 }
 
 ///|
-test "#803 phase 3: ControlFrame::read_follows O(K) ctz clear isolates reused buffer across voices" {
+test "#803 phase 3: Controls::read_follow O(K) ctz clear isolates reused buffer across voices" {
   let k0 = @control.Control::FollowParam(0, instrument=3)
   let k1 = @control.Control::FollowParam(65, instrument=3)
-  let schema = ParamSchema([k0, k1])
-  let s0 = schema.slot_of(k0)
-  let s1 = schema.slot_of(k1)
+  let schema = Schema([k0, k1])
+  let s0 = schema.slot(k0)
+  let s1 = schema.slot(k1)
   assert_true(s0 >= 23 && s0 < 64)
   assert_true(s1 >= 23)
 
   // Pre-seed the backing buffer with stale sentinel values in every slot.
-  let frame = ControlFrame::for_follows()
+  let frame = Controls()
   frame.values.fill(@control.ControlValue(999.0))
   let w = FixedArray::make(32, 0)
   // Static-only route with no ops: route = 0, manually mark only k0 active to
-  // verify ctz clears only bit s0 while ControlFrame::get masks out stale k1.
+  // verify ctz clears only bit s0 while Controls::get masks out stale k1.
   let f = follower()
   f.image = Local(w)
   f.route = 0
@@ -380,9 +380,9 @@ test "#803 phase 3: ControlFrame::read_follows O(K) ctz clear isolates reused bu
     try! @transport.Tempo(120.0),
     try! @transport.SampleRate(48000.0),
   )
-  assert_true(frame.read_follows(f, bus, clock))
+  assert_true(frame.read_follow(f, bus, clock))
   assert_true(frame[k0].is_absent())
-  // Stale backing slot is untouched (O(K) clear), yet ControlFrame::get hides it!
+  // Stale backing slot is untouched (O(K) clear), yet Controls::get hides it!
   assert_eq(frame.values[s1].get(), Some(999.0))
   assert_true(frame[k1].is_absent())
 }

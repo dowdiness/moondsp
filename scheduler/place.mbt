@@ -143,7 +143,7 @@ fn[S] Place::set(
 fn Place::follow(
   self : Place,
   reader : @read.PlaceReader,
-  said : @read.ControlFrame,
+  said : @read.Controls,
   period : Int32,
 ) -> Unit {
   let way = @read.find_way(reader, self.ways)
@@ -316,7 +316,7 @@ struct Places {
   sections : ReadOnlyArray[Int32]
   fade : Int32
   /// What the score says to the place that is read, by control.
-  said : @read.ControlFrame
+  said : @read.Controls
   /// How often they are looked at, in samples. So nothing depends on the blocks of a
   /// host.
   period : Int32
@@ -344,7 +344,7 @@ pub fn Places::Places(
     inputs: FixedArray::from_array(places.map(place => place.input)[:]),
     sections,
     fade: (HUM_FADE_SECONDS * ctx.sample_rate.hz).to_int().max(1),
-    said: @read.ControlFrame(),
+    said: @read.Controls(),
     period: ctx.block_size,
     age: 0,
   }
@@ -360,7 +360,7 @@ pub let no_places : Places = {
   inputs: [],
   sections: [],
   fade: 1,
-  said: @read.ControlFrame(),
+  said: @read.Controls(),
   period: 1,
   age: 0,
 }

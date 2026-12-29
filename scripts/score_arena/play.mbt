@@ -25,10 +25,10 @@ let run : @read.Performance = @arena.performance(
 let bus : @read.BusReader = @read.bus_reader()
 
 ///|
-let onset_controls : @read.ControlFrame = @read.ControlFrame()
+let onset_controls : @read.Controls = @read.Controls()
 
 ///|
-let follow_controls : @read.ControlFrame = @read.ControlFrame::for_follows()
+let follow_controls : @read.Controls = @read.Controls()
 
 ///|
 let keys : ReadOnlyArray[@control.Control] = [Gain, Pan]
@@ -129,7 +129,7 @@ pub fn window(voice : Int32) -> Double {
 ///|
 #export_name("follow")
 pub fn follow(i : Int32) -> Double {
-  if follow_controls.read_follows(voices[i], bus, clock) {
+  if follow_controls.read_follow(voices[i], bus, clock) {
     follow_controls[Gain].unwrap_or(-1.0)
   } else {
     -1.0

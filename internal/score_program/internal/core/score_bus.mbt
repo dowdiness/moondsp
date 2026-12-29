@@ -386,7 +386,7 @@ priv enum WalkMode {
 /// if this route step should be skipped.
 fn resolve_walk_slot(
   mode : WalkMode,
-  schema : ParamSchema,
+  schema : Schema,
   mask_lo : UInt64,
   mask_hi : UInt64,
   encoded_key : Int32,
@@ -433,7 +433,7 @@ fn walk_route(
   entry_tick : Int64,
   ticks : Int64,
   instrument_slot : Int32,
-  schema : ParamSchema,
+  schema : Schema,
   mask_lo : UInt64,
   mask_hi : UInt64,
   values : FixedArray[@control.ControlValue],

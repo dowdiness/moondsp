@@ -83,7 +83,7 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   assert_false(@read.is_onset(q, 0))
   assert_true(@read.next_entry(run))
   assert_true(@read.is_onset(q, 0))
-  let controls = @read.ControlFrame()
+  let controls = @read.Controls()
   controls.read_onset(b, q, 0)
   assert_eq(controls[Gain].get(), Some(0.0))
   @read.bind_follower(carry, q, 0, [Gain, Pan])
@@ -101,8 +101,8 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   assert_true(@core.replace(run, @build.compare_scores(p, next)))
   clock.set_tempo(@transport.Tempo(240.0))
   assert_true(clock.advance(72000U) is Completed)
-  let followed = @read.ControlFrame::for_follows()
-  assert_true(followed.read_follows(voice, b, clock))
+  let followed = @read.Controls()
+  assert_true(followed.read_follow(voice, b, clock))
   let v = followed[Gain].get().unwrap()
   assert_true((v - 143999.0 / 384000.0).abs() < 1.0e-15)
   assert_true(clock.advance(24000U) is Completed)
@@ -223,7 +223,7 @@ test "only patch reads retain a route, with one cost per key even when bindings 
   let q = @read.rows(run)
   let f = @read.follower()
   let b = @read.bus_reader()
-  let followed = @read.ControlFrame::for_follows()
+  let followed = @read.Controls()
   assert_true(@read.begin_window(run) is Completed)
   assert_true(@read.next_entry(run))
   @read.bind_follower(f, q, 0, [Pan, Gate])
@@ -232,7 +232,7 @@ test "only patch reads retain a route, with one cost per key even when bindings 
   assert_eq(@read.follower_work(f), 9)
   for i in 0..<5 {
     let before = @build.visits(b)
-    assert_true(followed.read_follows(f, b, clock))
+    assert_true(followed.read_follow(f, b, clock))
     assert_true(
       (followed[Gain].get().unwrap() - (5 - i).to_double() / 10.0).abs() <
       1.0e-15,
