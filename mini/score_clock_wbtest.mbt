@@ -149,7 +149,7 @@ test "grid proof uses cancellation and rejects the first unsafe phase sum" {
       growth: 1L,
       offset: 0L,
     }
-    let result = Ok(path.scaled(1L, 2L)) catch { e => Err(e) }
+    let result = Ok(clock_path_scaled(path, 1L, 2L)) catch { e => Err(e) }
     assert_eq(result is Ok(_), delta <= 0L)
   }
   let path : ClockPath = {
@@ -157,7 +157,7 @@ test "grid proof uses cancellation and rejects the first unsafe phase sum" {
     growth: 1L,
     offset: 0L,
   }
-  assert_eq(path.scaled(4L, 1L).grid, path.grid / 4L)
+  assert_eq(clock_path_scaled(path, 4L, 1L).grid, path.grid / 4L)
 }
 
 ///|

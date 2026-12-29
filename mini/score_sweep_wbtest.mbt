@@ -15,13 +15,29 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
         (if repeat { ".repeat()" } else { "" })
       let s = finish_score(PlaybackInput::text(text))
       let costs = [
-        { ..empty_cost, events: Cost(5), reads: Cost(1), depth: 2, },
-        { ..empty_cost, events: Cost(1), reads: Cost(8), depth: 4, },
-        { ..empty_cost, events: Cost(2), reads: Cost(2), depth: 1, },
+        {
+          ..empty_cost,
+          events: @build.Cost(5),
+          reads: @build.Cost(1),
+          depth: 2,
+        },
+        {
+          ..empty_cost,
+          events: @build.Cost(1),
+          reads: @build.Cost(8),
+          depth: 4,
+        },
+        {
+          ..empty_cost,
+          events: @build.Cost(2),
+          reads: @build.Cost(2),
+          depth: 1,
+        },
       ]
       let audit : ScoreAudit = {
         catalog: @sound.Catalog::standard(),
-        costing: { words: s.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
+        witness: new_witness(s.words),
+        at: 0,
         used: s.words.length(),
         parts: costs,
         comparison: 0,

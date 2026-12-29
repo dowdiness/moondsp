@@ -495,7 +495,8 @@ test "the final pool word must fit even when reusing a dirty writer" {
     words[used - 1] = score.words[prefix - 1]
     let audit : ScoreAudit = {
       catalog: @sound.Catalog::standard(),
-      costing: { words, at: 17, remaining: CONSTRUCTION_LIMIT, },
+      witness: new_witness(words),
+      at: 17,
       used,
       parts: [],
       comparison: 0,
@@ -539,7 +540,8 @@ test "separate image, comparison, window and event limits are inclusive" {
     assert_eq(result is Ok(_), delta >= 0)
     let audit : ScoreAudit = {
       catalog: @sound.Catalog::standard(),
-      costing: { words: score.words, at: 12, remaining: CONSTRUCTION_LIMIT, },
+      witness: new_witness(score.words),
+      at: 12,
       used: @read.executable_words(score.program),
       parts: [],
       comparison: SCORE_COMPARE_WORDS - 7,
@@ -580,14 +582,15 @@ test "query budgets saturate independently before multiplication can wrap" {
   for delta in [-1, 0, 1] {
     for
       cost in [
-        { ..empty_cost, calls: Cost(3500 + delta), },
-        { ..empty_cost, passes: Cost(3500 + delta), },
-        { ..empty_cost, emitted: Cost(512 + delta), },
-        { ..empty_cost, reads: Cost(8192 + delta), },
+        { ..empty_cost, calls: @build.Cost(3500 + delta), },
+        { ..empty_cost, passes: @build.Cost(3500 + delta), },
+        { ..empty_cost, emitted: @build.Cost(512 + delta), },
+        { ..empty_cost, reads: @build.Cost(8192 + delta), },
       ] {
       let audit : ScoreAudit = {
         catalog: @sound.Catalog::standard(),
-        costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
+        witness: new_witness(score.words),
+        at: 0,
         parts: [],
         used: @read.executable_words(score.program),
         comparison: 0,
@@ -604,12 +607,26 @@ test "query budgets saturate independently before multiplication can wrap" {
       }
       assert_eq(accepted is Ok(_), delta <= 0)
       let cap = COST_LIMIT
-      let large = cost.times(Cost(cap))
-      for c in [large, large.times(Cost(cap)), large + cost] {
-        assert_eq(c.calls.0, if cost.calls > Cost(0) { cap } else { 0 })
-        assert_eq(c.passes.0, if cost.passes > Cost(0) { cap } else { 0 })
-        assert_eq(c.emitted.0, if cost.emitted > Cost(0) { cap } else { 0 })
-        assert_eq(c.reads.0, if cost.reads > Cost(0) { cap } else { 0 })
+      let large = cost.times(@build.Cost(cap))
+      for c in [large, large.times(@build.Cost(cap)), large + cost] {
+        assert_eq(c.calls.0, if cost.calls > @build.Cost(0) { cap } else { 0 })
+        assert_eq(
+          c.passes.0,
+          if cost.passes > @build.Cost(0) {
+            cap
+          } else {
+            0
+          },
+        )
+        assert_eq(
+          c.emitted.0,
+          if cost.emitted > @build.Cost(0) {
+            cap
+          } else {
+            0
+          },
+        )
+        assert_eq(c.reads.0, if cost.reads > @build.Cost(0) { cap } else { 0 })
       }
     }
   }
@@ -622,13 +639,14 @@ test "an export over the counting cap keeps its verdict and its image" {
   let score = finish_score(PlaybackInput::text("note(\"60\")"))
   for
     cost in [
-      { ..empty_cost, calls: Cost(3500), },
-      { ..empty_cost, passes: Cost(3500), },
+      { ..empty_cost, calls: @build.Cost(3500), },
+      { ..empty_cost, passes: @build.Cost(3500), },
     ] {
     let audit : ScoreAudit = {
       catalog: @sound.Catalog::standard(),
-      costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
-      parts: [cost.times(Cost(20))],
+      witness: new_witness(score.words),
+      at: 0,
+      parts: [cost.times(@build.Cost(20))],
       used: @read.executable_words(score.program),
       comparison: 0,
       info: blank_score_info(),
@@ -642,8 +660,22 @@ test "an export over the counting cap keeps its verdict and its image" {
       OfflineExport(until=one_cycle),
     )
     let cap = CONSTRUCTION_LIMIT + 1
-    assert_eq(compiled.cost.calls, if cost.calls > Cost(0) { cap } else { 0 })
-    assert_eq(compiled.cost.passes, if cost.passes > Cost(0) { cap } else { 0 })
+    assert_eq(
+      compiled.cost.calls,
+      if cost.calls > @build.Cost(0) {
+        cap
+      } else {
+        0
+      },
+    )
+    assert_eq(
+      compiled.cost.passes,
+      if cost.passes > @build.Cost(0) {
+        cap
+      } else {
+        0
+      },
+    )
     let at = audit.used + 6
     assert_eq(compiled.words[at], compiled.cost.calls)
     assert_eq(compiled.words[at + 1], compiled.cost.passes)
@@ -655,8 +687,11 @@ test "a saturated cost is refused as an overflow, not as a measured total" {
   let score = finish_score(PlaybackInput::text("note(\"60\")"))
   let audit : ScoreAudit = {
     catalog: @sound.Catalog::standard(),
-    costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
-    parts: [{ ..empty_cost, reads: Cost(8193), }.times(Cost(COST_LIMIT))],
+    witness: new_witness(score.words),
+    at: 0,
+    parts: [
+      { ..empty_cost, reads: @build.Cost(8193), }.times(@build.Cost(COST_LIMIT)),
+    ],
     used: @read.executable_words(score.program),
     comparison: 0,
     info: blank_score_info(),
@@ -687,12 +722,19 @@ test "prop: capping a cost commutes with adding, scaling and choosing" {
   @qc.quick_check(
     @qc.forall(near.zip(near), pair => {
       let (a, b) = pair
-      let (x, y) = (Cost(a), Cost(b))
-      let (p, q) = (Cost(x.admitted()), Cost(y.admitted()))
-      (x + y).admitted() == (p + q).admitted() &&
-      (x * y).admitted() == (p * q).admitted() &&
-      x.min(y).admitted() == p.min(q).admitted() &&
-      x.max(y).admitted() == p.max(q).admitted()
+      let (x, y) = (@build.Cost(a), @build.Cost(b))
+      let (p, q) = (
+        @build.Cost(x.admitted(CONSTRUCTION_LIMIT)),
+        @build.Cost(y.admitted(CONSTRUCTION_LIMIT)),
+      )
+      (x + y).admitted(CONSTRUCTION_LIMIT) ==
+      (p + q).admitted(CONSTRUCTION_LIMIT) &&
+      (x * y).admitted(CONSTRUCTION_LIMIT) ==
+      (p * q).admitted(CONSTRUCTION_LIMIT) &&
+      x.min(y).admitted(CONSTRUCTION_LIMIT) ==
+      p.min(q).admitted(CONSTRUCTION_LIMIT) &&
+      x.max(y).admitted(CONSTRUCTION_LIMIT) ==
+      p.max(q).admitted(CONSTRUCTION_LIMIT)
     }),
     max_success=1000,
   )

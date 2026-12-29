@@ -1,31 +1,11 @@
 ///|
-fn routed_value(
-  w : FixedArray[Int32],
-  route : Int32,
-  key : @control.Control,
-  time : @time.Rational,
-  entered : @time.Rational,
-) -> @control.ControlValue raise {
-  guard route <= 0 else { fail("branch not selected") }
-  sample_bus(
-    @build.bus_reader(),
-    w,
-    route,
-    key,
-    time.numerator,
-    time.denominator,
-    entered,
-  )
-}
-
-///|
 test "live entry shifts ramps only; shared aliases preserve their own clocks" {
   let text = "let a=note(\"60\").fadeOut(4).pan(saw.slow(3));stack(a.fast(2),a.rev(),a.slow(2)).gain(0.5)"
+  let score = finish_score(PlaybackInput::text(text))
   let program = PlaybackInput::text(text).compile_program()
   let vm = @score.ScoreVM()
-  let zero = @time.Rational(0L, 1L)
   let eps = @time.Rational(1L, 1000000L)
-  let w = rank_score(text).words
+  let w = score.words
   let routes = @build.route_root(w, w[15])
   assert_true(routes > 0)
   for i in 0..<3 {
@@ -33,26 +13,36 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
     assert_eq(w[inner + 1], w[-w[routes] + 1])
     assert_eq(w[w[inner]], w[w[-w[routes]]])
   }
+  let q = @build.query_buffer()
+  let b = @build.bus_reader()
+  let mat = @build.material(score.program, 0)
   @qc.quick_check_fn_error(
     fn(pair : (Byte, Byte)) raise {
-      let delay = @time.Rational(2L * (pair.0.to_int64() % 12L), 1L)
+      let delay_cycles = 2L * (pair.0.to_int64() % 12L)
+      let delay = @time.Rational(delay_cycles, 1L)
+      let delay_ticks = delay_cycles * score.ticks
       let dt = @time.Rational(pair.1.to_int64() % 49L, 8L)
       let t = delay + dt
+      let pos_t = @build.position(t.numerator, t.denominator)
+      let pos_dt = @build.position(dt.numerator, dt.denominator)
       let vm_events = vm.events(program, during=@time.Span(dt, dt + eps))
       guard vm_events.length() == 3 else { return false }
       for i in 0..<3 {
         // Gain includes fadeOut(4): live entry at `delay` shifts the ramp by `delay`.
-        let gain_at_t = routed_value(w, w[routes + i], Gain, t, delay).get()
-        let gain_at_dt = routed_value(w, w[routes + i], Gain, dt, zero).get()
+        @fixture.query_entry(q, mat, i, pos_t, pos_t, delay_ticks)
+        let gain_at_t = test_read_control(q, 0, b, Gain).get()
+        let pan_delayed = test_read_control(q, 0, b, Pan).get()
+        @fixture.query_entry(q, mat, i, pos_t, pos_t, 0L)
+        let pan_unshifted = test_read_control(q, 0, b, Pan).get()
+        @fixture.query_entry(q, mat, i, pos_dt, pos_dt, 0L)
+        let gain_at_dt = test_read_control(q, 0, b, Gain).get()
+        let pan_at_dt = test_read_control(q, 0, b, Pan).get()
         guard gain_at_t == gain_at_dt else { return false }
         guard gain_at_dt == vm_events[i].value.controls.get(Gain) else {
           return false
         }
         // Pan is periodic `saw.slow(3)`: live entry does NOT shift it.
-        let pan_delayed = routed_value(w, w[routes + i], Pan, t, delay).get()
-        let pan_unshifted = routed_value(w, w[routes + i], Pan, t, zero).get()
         guard pan_delayed == pan_unshifted else { return false }
-        let pan_at_dt = routed_value(w, w[routes + i], Pan, dt, zero).get()
         guard pan_at_dt == vm_events[i].value.controls.get(Pan) else {
           return false
         }
@@ -65,33 +55,40 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
 
 ///|
 test "every gates its own branch on rhythm time and jux clears inner pan only" {
-  let zero = @time.Rational(0L, 1L)
-  let w = rank_score("note(\"60\").gain(saw).every(3,rev()).gain(0.5)").words
-  let root = @build.route_root(w, w[15])
+  let q = @build.query_buffer()
+  let b = @build.bus_reader()
+  let score = finish_score(
+    PlaybackInput::text("note(\"60\").gain(saw).every(3,rev()).gain(0.5)"),
+  )
+  let mat = @build.material(score.program, 0)
   for cycle in -3..<5 {
     let t = @time.Rational::from_int(cycle) + @time.Rational(1L, 4L)
-    for i in 0..<2 {
-      let value = routed_value(w, w[root + i], Gain, t, one_cycle)
-      let expected = if (cycle % 3 == 0) != (i == 1) {
-        0.5
-      } else if i == 1 {
-        0.375
-      } else {
-        0.125
-      }
-      assert_eq(value.get(), Some(expected))
-    }
+    let pos = @build.position(t.numerator, t.denominator)
+    @fixture.query_entry(q, mat, 0, pos, pos, score.ticks)
+    assert_eq(@build.row_count(q), 1)
+    let expected = if cycle % 3 == 0 { 0.375 } else { 0.125 }
+    assert_eq(test_read_control(q, 0, b, Gain).get(), Some(expected))
   }
-  let jux = rank_score("note(\"60\").pan(saw).gain(saw).jux(rev()).pan(0.25)").words
-  let table = @build.route_root(jux, jux[15])
+  let jux = finish_score(
+    PlaybackInput::text("note(\"60\").pan(saw).gain(saw).jux(rev()).pan(0.25)"),
+  )
+  let jux_words = jux.words
+  let table = @build.route_root(jux_words, jux_words[15])
+  let zero_pos = @build.position(0L, 1L)
+  @fixture.query_entry(
+    q,
+    @build.material(jux.program, 0),
+    0,
+    zero_pos,
+    zero_pos,
+    0L,
+  )
+  assert_eq(@build.row_count(q), 2)
   for i in 0..<2 {
-    let route = jux[table + i]
-    assert_eq(routed_value(jux, route, Pan, zero, zero).get(), Some(0.25))
-    assert_eq(
-      routed_value(jux, route, Gain, zero, zero).get(),
-      Some(i.to_double()),
-    )
-    assert_eq(jux[jux[-route]], 0)
+    let route = jux_words[table + i]
+    assert_eq(test_read_control(q, i, b, Pan).get(), Some(0.25))
+    assert_eq(test_read_control(q, i, b, Gain).get(), Some(i.to_double()))
+    assert_eq(jux_words[jux_words[-route]], 0)
   }
 }
 
@@ -131,21 +128,28 @@ test "a shared route costs one table per fork, not one binding per leaf" {
 
 ///|
 test "song occurrences reuse the route but each fade starts in its own section" {
-  let w = rank_score(
+  let score = finish_score(
+    PlaybackInput::text(
       "song(section(\"v\",4,note(\"60\").fadeIn(2)),part(\"a\",\"v\"),part(\"b\",\"v\"))",
-    ).words
+    ),
+  )
+  let w = score.words
   let first = w[15] + 7
   assert_eq(w[first + 1], w[first + 11])
-  for row in [first, first + 10] {
-    let section = w[row + 1]
-    let route = @build.route_root(w, w[section])
-    let start = packed_time(w, row + 2)
-    let now = if row == first { one_cycle } else { @time.Rational(5L, 1L) }
-    let section_time = (now - start) * packed_time(w, section + 1)
-    assert_eq(
-      routed_value(w, route, Gain, section_time, @time.Rational(0L, 1L)).get(),
-      Some(0.5),
+  let q = @build.query_buffer()
+  let b = @build.bus_reader()
+  for part in [0, 1] {
+    let pos = @build.position(1L, 1L)
+    @fixture.query_entry(
+      q,
+      @build.material(score.program, part),
+      0,
+      pos,
+      pos,
+      0L,
     )
+    assert_eq(@build.row_count(q), 1)
+    assert_eq(test_read_control(q, 0, b, Gain).get(), Some(0.5))
   }
 }
 

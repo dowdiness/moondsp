@@ -1,32 +1,4 @@
 ///|
-test "bench/score_writer/bus" (b : @bench.T) {
-  let text = "note(\"60\").gain(\"0.25@2 [~ 1] 0.5(2,5)\").rev().fadeOut(4).fast(3)"
-  let words = FixedArray::make(1024, 0)
-  let writer : ScoreWriter = { words, used: 0, }
-  writer.write_layout(PlaybackInput::text(text).resolve())
-  let reader = @build.bus_reader()
-  let route = words[words[15] + 5]
-  b.bench(name="120 weighted, mirrored fade reads", fn() {
-    let mut sum = 0.0
-    for i in 0..<120 {
-      let g = @clock_grid.gcd(i.to_int64(), 120L)
-      sum += @build.read_mixed(
-        reader,
-        words,
-        route,
-        Gain,
-        1L,
-        i.to_int64() / g,
-        120L / g,
-        1L,
-        1L,
-      ).unwrap_or(0.0)
-    }
-    b.keep(sum)
-  })
-}
-
-///|
 test "bench/score_writer/shared expressions" (b : @bench.T) {
   let notes = Array::make(3966, "0").join(" ")
   let uses = Array::make(114, "a").join(",")
