@@ -139,6 +139,24 @@ pub fn[K] PatchRuntime::PatchRuntime(
 }
 
 ///|
+/// Another runtime of the patch that this one plays, as the constructor makes it: with
+/// the values of the patch and nothing of what this one was told or played. Much quicker
+/// than the constructor.
+#internal(voice_body)
+pub fn[K] PatchRuntime::another(self : PatchRuntime[K]) -> PatchRuntime[K] {
+  let { context, glides, .. } = self
+  let current = self.current_instance()
+  let active = { ..current, raw: current.raw.another(), }
+  {
+    active,
+    swap_state: None,
+    rejection: Rejection(active.slots),
+    context,
+    glides,
+  }
+}
+
+///|
 /// Promote the pending patch once its crossfade has finished. Allocates
 /// nothing.
 fn[K] PatchRuntime::settle(self : PatchRuntime[K]) -> Unit {

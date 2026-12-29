@@ -14,6 +14,7 @@ import {
 
 // Types and methods
 type CompiledGraph
+pub fn CompiledGraph::another(Self) -> Self
 pub fn CompiledGraph::assign(Self, @model.ParamTarget, Double) -> Unit
 pub fn CompiledGraph::channels(Self) -> @vocab.Channels
 pub fn CompiledGraph::check(@template.AnalyzedGraph, @dsp.DspContext, is_set~ : (Int32) -> Bool) -> Unit raise @vocab.PatchCompileError

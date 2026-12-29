@@ -165,6 +165,7 @@ pub impl[K : @debug.Debug] Show for PatchRejection[K]
 
 type PatchRuntime[K]
 pub fn[K] PatchRuntime::PatchRuntime(Patch[K], @dsp.DspContext, glides? : Bool, channels? : @vocab.Channels) -> Self[K] raise @vocab.PatchCompileError
+pub fn[K] PatchRuntime::another(Self[K]) -> Self[K]
 pub fn[K] PatchRuntime::apply(Self[K], ControlBatch[K]) -> ControlStatus
 pub fn[K] PatchRuntime::channels(Self[K]) -> @vocab.Channels
 pub fn[K] PatchRuntime::check(Self[K], ControlBatch[K]) -> ControlStatus

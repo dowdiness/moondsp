@@ -56,6 +56,8 @@ struct CompiledGraph {
   /// Consecutive silent output frames, capped at `patience`.
   mut quiet_frames : Int32
   mut last_sanitized_count : Int32
+  /// What `another` is made from.
+  program : GraphProgram
 }
 
 ///|
@@ -284,7 +286,15 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     patience: self.patience(),
     quiet_frames: 0,
     last_sanitized_count: 0,
+    program: self,
   }
+}
+
+///|
+/// Another graph as `compile` gave this one, without working it out again. It starts from
+/// the parameters of the template, and the two share no state.
+pub fn CompiledGraph::another(self : CompiledGraph) -> CompiledGraph {
+  self.program.instantiate()
 }
 
 ///|

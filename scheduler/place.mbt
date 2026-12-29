@@ -91,12 +91,10 @@ fn Place::Place(
   fades : Fades,
 ) -> Place {
   let { patch, inputs, .. } = spec
-  let runtime = () => {
-    @moondsp.PatchRuntime(patch, ctx, glides=true) catch {
-      error => abort("an effect was not checked: \{error}")
-    }
+  let left = @moondsp.PatchRuntime(patch, ctx, glides=true) catch {
+    error => abort("an effect was not checked: \{error}")
   }
-  let (left, right) = (runtime(), runtime())
+  let right = left.another()
   let control = (key, value) => {
     guard (left.control(key), right.control(key)) is (Some(left), Some(right)) else {
       abort("the patch of an effect has no control for a value")
