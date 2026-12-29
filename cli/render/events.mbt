@@ -10,7 +10,7 @@ priv struct OnsetLog {
   /// The notes of the block being rendered, also those that do not fit.
   mut used : Int32
   frames : FixedArray[Int32]
-  sounds : FixedArray[@sound.Sound]
+  sounds : FixedArray[@palette.Sound]
   pitches : FixedArray[Double]
   playbacks : FixedArray[@player.OnsetPlayback]
   part_indices : FixedArray[Int32]
@@ -42,7 +42,7 @@ fn OnsetLog::OnsetLog(
     previous: 0,
     used: 0,
     frames: FixedArray::make(capacity, 0),
-    sounds: FixedArray::make(capacity, @sound.default_sound),
+    sounds: FixedArray::make(capacity, @palette.default_sound),
     pitches: FixedArray::make(capacity, 0.0 / 0.0),
     playbacks: FixedArray::make(capacity, @player.OnsetPlayback::empty()),
     part_indices: FixedArray::make(capacity, -1),
@@ -92,7 +92,7 @@ fn OnsetLog::end_block(self : OnsetLog) -> Unit raise RenderFailure {
     let base = i * @player.MAX_BINDING_DEPTH
     let serials = self.layer_serials[base:base + self.layer_counts[i]]
     let layers = resolve_layers(seq, self.definitions, serials)
-    let note = @sound.Note::{ sound: self.sounds[i], pitch: self.pitches[i], }
+    let note = @palette.Note::{ sound: self.sounds[i], pitch: self.pitches[i], }
     self.rows <+
       "\{onset_line(seq, frame, note, part, layers, self.playbacks[i])}\n"
     self.previous = frame
@@ -133,7 +133,7 @@ fn resolve_layers(
 fn onset_line(
   seq : Int32,
   frame : Int32,
-  dispatched : @sound.Note,
+  dispatched : @palette.Note,
   part : Json,
   layers : Array[String],
   playback : @player.OnsetPlayback,

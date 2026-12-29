@@ -60,7 +60,7 @@ pub fn project_span(
   q : ScoreQuery,
   i : Int32,
   out : Span,
-) -> @transport.ClockStatus {
+) -> @meter.ClockStatus {
   let r = q.rows[i]
   let start = q.project(r.start)
   let finish = q.project(r.finish)

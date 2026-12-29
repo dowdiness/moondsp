@@ -53,7 +53,7 @@ pub(all) struct PartOutline {
 /// with untracked section patterns. Use `song.repeat()` to loop it.
 pub fn parse_song(
   input : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> @song.Song[@score.Pattern] raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   check_length(input)

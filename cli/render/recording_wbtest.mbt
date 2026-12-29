@@ -68,7 +68,7 @@ test "seconds are as long as people say them" {
 
 ///|
 test "a sample that cannot be read is listed with the others" {
-  let catalog = @sound.Catalog::standard().add_sample(
+  let catalog = @palette.Catalog::standard().add_sample(
     "air",
     root=@moondsp.RootPitch(69.0),
   )

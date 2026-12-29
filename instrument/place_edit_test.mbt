@@ -26,7 +26,7 @@ fn Performance::Performance(
   score : String,
   sounds~ : String = effects_that_change,
 ) -> Performance raise {
-  let { sounds, .. } = @instrument.read(sounds, @sounds.standard())
+  let { sounds, .. } = @instrument.read(sounds, @presets.standard())
   {
     player: player_for_changes(),
     draft: @mini.Draft(score, catalog=sounds.catalog()),
@@ -281,7 +281,10 @@ test "an effect that is touched, or gone, rings out as it was" {
 ///|
 test "a text without a history has other effects, even if it is the same" {
   let x = drops("c4 ~ g4 ~") + ".echo(0.5, 0.9).bend()"
-  let { sounds, .. } = @instrument.read(effects_that_change, @sounds.standard())
+  let { sounds, .. } = @instrument.read(
+    effects_that_change,
+    @presets.standard(),
+  )
   let player = player_for_changes()
   let input = () => @mini.PlaybackInput::text(x, catalog=sounds.catalog())
   player.compile(input(), sounds~).start()
@@ -303,7 +306,7 @@ test "a changed sound behind an effect makes it another one" {
   performance.cue().start()
   performance.until(40)
   let louder = effects_that_change.replace(old="level = 0.6", new="level = 0.8")
-  performance.sounds = @instrument.read(louder, @sounds.standard()).sounds
+  performance.sounds = @instrument.read(louder, @presets.standard()).sounds
   performance.cue().replace()
   performance.until(248)
   let slow = (notes, end) => drops_of_two(notes) + end

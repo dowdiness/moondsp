@@ -2,11 +2,11 @@
 test "a legal transport tick crossing a fast onset survives absolute numerator overflow" {
   let input = PlaybackInput::text("bpm(120.001);note(\"60\").fast(9.999997)")
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.001),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.001),
+    @meter.SampleRate(48000.0),
   )
-  let block = @transport.BlockFrames(128)
-  let max_span = clock.block_span(block, tempo=@transport.Tempo(1000.0))
+  let block = @meter.BlockFrames(128)
+  let max_span = clock.grid().block_span(block, @meter.Tempo(1000.0))
   let score = finish_score(
     input,
     window=@pattern.QueryWindow::from_span(max_span).unwrap(),
@@ -30,7 +30,7 @@ test "a legal transport tick crossing a fast onset survives absolute numerator o
     onset.denominator,
   )
   assert_eq(
-    clock.sample_at(@transport.reachable(onset).unwrap()) - 7686163L * 128L,
+    clock.sample_at(@meter.reachable(onset).unwrap()) - 7686163L * 128L,
     33L,
   )
 }
@@ -176,12 +176,12 @@ test "a short chain can exceed row work without exceeding calls or live storage"
 /// first lost onset (10249) and ten more, through the scheduler's cursor.
 test "a fractional tempo and maximal denominator preserve late onsets" {
   let input = PlaybackInput::text("bpm(120.001); note(\"0\").fast(0.9999997)")
-  let frames = @transport.BlockFrames(128)
+  let frames = @meter.BlockFrames(128)
   let base_clock = @transport.Clock::at_start(
-    @transport.Tempo(120.001),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.001),
+    @meter.SampleRate(48000.0),
   )
-  let width = base_clock.block_span(frames, tempo=@transport.Tempo(1000.0))
+  let width = base_clock.grid().block_span(frames, @meter.Tempo(1000.0))
   let score = finish_score(
     input,
     window=@pattern.QueryWindow::from_span(width).unwrap(),
@@ -193,10 +193,10 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
   }
   // Deterministic continuous regression check for #569 across onsets 10248..=10259.
   let reg_clock = @transport.Clock::at_start(
-    @transport.Tempo(120.001),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.001),
+    @meter.SampleRate(48000.0),
   )
-  let reg_run = @fixture.performance(reg_clock, frames)
+  let reg_run = @fixture.performance(reg_clock.grid(), frames)
   @fixture.restart(reg_run, score.program)
   let reg_q = @read.rows(reg_run)
   let reg_span = @read.span()
@@ -205,7 +205,10 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
   assert_eq((onset_tick(10249L) + 120000L) / 120001L, 983896097L)
   let mut next = 10248L
   while reg_clock.tick() <= onset_tick(10259L) {
-    assert_true(@read.begin_window(reg_run) is Completed)
+    assert_true(
+      @read.begin_window(reg_run, reg_clock.tick(), reg_clock.tempo())
+      is Completed,
+    )
     while @read.next_entry(reg_run) {
       for i in 0..<@read.row_count(reg_q) {
         if @read.is_onset(reg_q, i) {
@@ -230,10 +233,10 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
     (onset : LateOnsetIndex) => {
       let target_k = onset.0
       let clock = @transport.Clock::at_start(
-        @transport.Tempo(120.001),
-        @transport.SampleRate(48000.0),
+        @meter.Tempo(120.001),
+        @meter.SampleRate(48000.0),
       )
-      let run = @fixture.performance(clock, frames)
+      let run = @fixture.performance(clock.grid(), frames)
       @fixture.restart(run, score.program)
       let q = @read.rows(run)
       let span = @read.span()
@@ -244,7 +247,9 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
       assert_true(clock.advance(start_block * 128U) is Completed)
       let mut matches = 0
       for _ in 0..<8 {
-        assert_true(@read.begin_window(run) is Completed)
+        assert_true(
+          @read.begin_window(run, clock.tick(), clock.tempo()) is Completed,
+        )
         while @read.next_entry(run) {
           for i in 0..<@read.row_count(q) {
             if @read.is_onset(q, i) {

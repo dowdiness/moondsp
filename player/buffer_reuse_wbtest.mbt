@@ -150,7 +150,7 @@ test "Ended song with long release still observes time-transformed control signa
   ignore(render_pcm_blocks(p, 10))
   let before = latest
   compile_mini_score(p, "bpm(90);note(\"62\")").replace()
-  p.set_tempo(@transport.Tempo(60.0))
+  p.set_tempo(@meter.Tempo(60.0))
   signals = 0
   let pcm = render_pcm_blocks(p, 375)
   assert_eq(p.state(), Ended)

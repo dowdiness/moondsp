@@ -4,10 +4,10 @@ package "dowdiness/moondsp/cli/check"
 import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/internal/sample_assets",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/player",
-  "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
 }
 
@@ -16,7 +16,7 @@ pub const BLOCK : Int32 = 128
 
 pub const RATE : Int32 = 48000
 
-pub fn add_samples(@sound.Catalog, ArrayView[@sample_assets.Entry]) -> @sound.Catalog raise CheckError
+pub fn add_samples(@palette.Catalog, ArrayView[@sample_assets.Entry]) -> @palette.Catalog raise CheckError
 
 pub fn check(String, samples? : ArrayView[@sample_assets.Entry]) -> Verdict raise CheckError
 
@@ -48,7 +48,7 @@ pub fn AcceptedScore::budget_lines(Self) -> Array[String]
 #derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
   Unready(@mini.SourceProblem, @mini.TextPosition?)
-  OffTempo(@transport.TempoOutOfRange)
+  OffTempo(@meter.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
 pub fn Refusal::message(Self) -> String

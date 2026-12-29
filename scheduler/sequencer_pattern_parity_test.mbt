@@ -13,16 +13,13 @@ fn parity_bench_steps(dense : Bool) -> Array[Int32?] {
 }
 
 ///|
-fn parity_at_start(
-  tempo : @transport.Tempo,
-  hz : Double,
-) -> @transport.Clock raise {
-  @transport.Clock::at_start(tempo, @transport.SampleRate(hz))
+fn parity_at_start(tempo : @meter.Tempo, hz : Double) -> @transport.Clock raise {
+  @transport.Clock::at_start(tempo, @meter.SampleRate(hz))
 }
 
 ///|
-fn parity_millibeats(milli : Int32) -> @transport.Tempo raise {
-  @transport.Tempo(milli.to_double() / 1000.0)
+fn parity_millibeats(milli : Int32) -> @meter.Tempo raise {
+  @meter.Tempo(milli.to_double() / 1000.0)
 }
 
 ///|
@@ -35,7 +32,7 @@ fn parity_sample_of(
   clock : @transport.Clock,
   position : @time.Rational,
 ) -> Int64 raise {
-  guard @transport.reachable(position) is Some(reachable) else {
+  guard @meter.reachable(position) is Some(reachable) else {
     fail("\{position} is out of the clock's range")
   }
   clock.sample_at(reachable)
@@ -57,7 +54,7 @@ fn parity_query_pattern(steps : Array[Int32?]) -> @pattern.Pat[Int32] {
 
 ///|
 fn parity_query_second(pattern : @pattern.Pat[Int32]) -> Int64 raise {
-  let clock = parity_at_start(@transport.Tempo(120.0), 48000.0)
+  let clock = parity_at_start(@meter.Tempo(120.0), 48000.0)
   let mut sum = 0L
   for _ in 0..<PARITY_BENCH_BLOCKS {
     let begin = parity_now(clock)
@@ -105,7 +102,7 @@ fn parity_played(
   while sample < until {
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
-    let frames = @transport.BlockFrames::BlockFrames(length.to_int())
+    let frames = @meter.BlockFrames::BlockFrames(length.to_int())
     guard sequencer.begin_block(frames) is Ready else { fail("block") }
     while sequencer.track.next_onset()
           is Step(offset~, payload=Some(payload), ..) {
@@ -175,7 +172,7 @@ test "prop: the sequencer plays the onsets the pattern query finds" {
     let sequencer = @transport.Sequencer(
       @transport.Steps::over(pattern_steps[:], cycles=1),
       parity_millibeats(milli.to_int()),
-      sample_rate=@transport.SampleRate(rate.to_double()),
+      sample_rate=@meter.SampleRate(rate.to_double()),
     )
     sequencer.start()
     let played = parity_played(sequencer, partition, until)

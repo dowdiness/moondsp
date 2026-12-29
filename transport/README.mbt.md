@@ -15,8 +15,8 @@ two. Both return to zero together after 112 steps.
 ///|
 test "the hi-hat crosses the bar line" {
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    @meter.SampleRate(48000.0),
   )
   let sixteenths = @transport.StepRate(steps=16)
   let four_on_the_floor = [
@@ -30,7 +30,7 @@ test "the hi-hat crosses the bar line" {
   let kick = @transport.Track(kick_steps, clock)
   let hi_hat = @transport.Track(hat_steps, clock)
   let band = [kick, hi_hat]
-  let beat = @transport.BlockFrames(24000)
+  let beat = @meter.BlockFrames(24000)
   let mut hits = 0
   clock.start()
   for _ in 0..<4 {
@@ -102,11 +102,11 @@ test "the editor sees the change before the player" {
   let display = @transport.LoopView(notes)
   let player = @transport.Sequencer(
     notes,
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   let track = player.track
-  let block = @transport.BlockFrames(12001)
+  let block = @meter.BlockFrames(12001)
   player.start()
   assert_eq(player.begin_block(block), Ready)
   assert_eq(notes.set_loop_length(5), Accepted)
@@ -153,12 +153,12 @@ test "a fill follows the beat already in progress" {
   let beat = @transport.Steps([Some("kick"), None, Some("snare")], rate)
   let player = @transport.Sequencer(
     beat,
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   let track = player.track
   let fill = track.cue(@transport.Steps([Some("high"), Some("low")], rate))
-  let frames = @transport.BlockFrames(6000)
+  let frames = @meter.BlockFrames(6000)
   player.start()
   assert_eq(player.begin_block(frames), Ready)
   assert_true(track.next_step() is Step(index=0, payload=Some("kick"), ..))

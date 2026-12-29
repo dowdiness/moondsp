@@ -3,8 +3,8 @@ package "dowdiness/moondsp/step_score/mini"
 
 import {
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
-  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/step_score",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
@@ -13,7 +13,7 @@ import {
 // Values
 pub fn emit_steps(@step_score.StepScore) -> String
 
-pub fn lower_steps(String, shape~ : @step_score.GridShape, catalog? : @sound.Catalog) -> @step_score.StepScore raise LoweringError
+pub fn lower_steps(String, shape~ : @step_score.GridShape, catalog? : @palette.Catalog) -> @step_score.StepScore raise LoweringError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -23,7 +23,7 @@ pub(all) suberror LoweringError {
   UnsupportedSong
   QueryFailed(@pattern.QueryError)
   UnsupportedDelay
-  UnsupportedPitch(@sound.Note, @time.Rational)
+  UnsupportedPitch(@palette.Note, @time.Rational)
   UnsupportedControl(@control.Control, @time.Rational)
   OffGridOnset(@time.Rational)
   StepCollision(Int32)

@@ -253,7 +253,7 @@ fn Parser::parse_master_statement(
 fn parse_source(
   input : String,
   origins? : SourceMap,
-  catalog~ : @sound.Catalog,
+  catalog~ : @palette.Catalog,
 ) -> ParsedSource raise SourceProblem {
   let score = resolve_score(input, origins?, catalog~)
   let resolved_origins = origins.map(map => {
@@ -331,7 +331,7 @@ fn Parser::parse_header(self : Parser) -> Header raise SourceProblem {
 fn resolve_score(
   input : String,
   origins? : SourceMap,
-  catalog~ : @sound.Catalog,
+  catalog~ : @palette.Catalog,
 ) -> ResolvedScore raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   check_length(input)

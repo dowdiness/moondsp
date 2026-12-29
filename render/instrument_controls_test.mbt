@@ -84,7 +84,7 @@ fn struck_bell_patch() -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchErr
 
 ///|
 test "#650 check 1: per-voice onset hardness (ADR-0038 2 targets) via Mini .param" {
-  let sounds = @sounds.standard().add_instrument("plate", struck_plate_patch())
+  let sounds = @presets.standard().add_instrument("plate", struck_plate_patch())
   let catalog = sounds.catalog()
 
   let soft_player = @render.player(sounds~)
@@ -128,7 +128,7 @@ test "#650 check 1: per-voice onset hardness (ADR-0038 2 targets) via Mini .para
 
 ///|
 test "#650 check 2: shared post-voice body live damping + Mini driving same declaration" {
-  let sounds = @sounds.standard().add_instrument("plate", struck_plate_patch())
+  let sounds = @presets.standard().add_instrument("plate", struck_plate_patch())
   let catalog = sounds.catalog()
 
   let p_open = @render.player(sounds~)
@@ -180,11 +180,11 @@ test "#650 check 2: shared post-voice body live damping + Mini driving same decl
 
 ///|
 test "#650 check 3: pickup stepped vs smoothed on shared body from same declaration" {
-  let stepped_sounds = @sounds.standard().add_instrument(
+  let stepped_sounds = @presets.standard().add_instrument(
     "plate",
     struck_plate_patch(smooth_pickup=false),
   )
-  let smooth_sounds = @sounds.standard().add_instrument(
+  let smooth_sounds = @presets.standard().add_instrument(
     "plate",
     struck_plate_patch(smooth_pickup=true),
   )
@@ -215,7 +215,7 @@ test "#650 check 3: pickup stepped vs smoothed on shared body from same declarat
 
 ///|
 test "#650 check 4: same-name controls on two instruments without collision" {
-  let sounds = @sounds.standard()
+  let sounds = @presets.standard()
     .add_instrument("plate", struck_plate_patch())
     .add_instrument("chime", struck_bell_patch())
   let catalog = sounds.catalog()
@@ -240,7 +240,7 @@ test "#650 check 4: same-name controls on two instruments without collision" {
 
 ///|
 test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic batch" {
-  let sounds = @sounds.standard().add_instrument("plate", struck_plate_patch())
+  let sounds = @presets.standard().add_instrument("plate", struck_plate_patch())
   let catalog = sounds.catalog()
 
   // 1. Unknown control names the selected instrument and points at the control name.
@@ -346,7 +346,7 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
 
 ///|
 test "#650 check 6: ORBIT 3 exact-frame replay (0, 49, 50, 127, 128) is block-size invariant" {
-  let sounds = @sounds.standard().add_instrument("plate", struck_plate_patch())
+  let sounds = @presets.standard().add_instrument("plate", struck_plate_patch())
   let catalog = sounds.catalog()
   let score = "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.9)"
 
@@ -410,7 +410,7 @@ test "#650 check 6: ORBIT 3 exact-frame replay (0, 49, 50, 127, 128) is block-si
 
 ///|
 test "#650 check 7: stack().param() distributes across different local param indices and >4 onset controls work" {
-  let sounds = @sounds.standard()
+  let sounds = @presets.standard()
     .add_instrument("plate", struck_plate_patch())
     .add_instrument("chime", struck_bell_patch())
   let catalog = sounds.catalog()
@@ -482,7 +482,7 @@ test "#650 check 7: stack().param() distributes across different local param ind
     false
   } catch {
     @sound_bank.VoicePatchError::InvalidControl(
-      @sound.DuplicateControlName(name),
+      @palette.DuplicateControlName(name),
     ) => name == "hardness"
     _ => false
   }
@@ -504,7 +504,7 @@ test "#650 check 8: follow_control continuous signal, own triangle, UnboundContr
     )
     (b.sine(freq) * pressure.range(low=0.1, high=1.0)).shaped_by(env, level=0.7)
   })
-  let bowed_sounds = @sounds.standard().add_instrument("bowed", bowed_patch)
+  let bowed_sounds = @presets.standard().add_instrument("bowed", bowed_patch)
   let bowed_catalog = bowed_sounds.catalog()
 
   let p_const = @render.player(sounds=bowed_sounds)
@@ -532,7 +532,7 @@ test "#650 check 8: follow_control continuous signal, own triangle, UnboundContr
   assert_true(audio_max_diff(audio_const, audio_sweep) > 0.05)
 
   // 2. An instrument with a built-in name brings its own controls.
-  let replaced_sounds = @sounds.standard().add_instrument(
+  let replaced_sounds = @presets.standard().add_instrument(
     "triangle",
     struck_plate_patch(),
   )
@@ -675,7 +675,7 @@ fn declared_tone_patch(
 
 ///|
 fn two_tones() -> @sound_bank.Sounds raise {
-  @sounds.standard()
+  @presets.standard()
   .add_instrument("first", declared_tone_patch("level", "cutoff"))
   .add_instrument("second", declared_tone_patch("loudness", "edge"))
 }
@@ -744,7 +744,7 @@ test "an instrument that uses a control key without declaring it takes no value"
 
 ///|
 test "one param sets a control of the same name on every instrument" {
-  let sounds = @sounds.standard()
+  let sounds = @presets.standard()
     .add_instrument("plate", struck_plate_patch())
     .add_instrument("chime", struck_bell_patch())
   // `hardness` is numbered 0 on plate and 1 on chime.
@@ -829,7 +829,7 @@ test "a param reaches the default instrument where .s leaves it" {
 test "a drum whose patch declares a control takes a value of its own" {
   let tones = two_tones()
   let patch = tones.instrument(tones.catalog().find("first").unwrap())
-  let sounds = @sound_bank.Sounds(sampler=() => @sounds.standard().sampler(), instrument=_ =>
+  let sounds = @sound_bank.Sounds(sampler=() => @presets.standard().sampler(), instrument=_ =>
     patch).add_instrument("first", patch)
   assert_same_audio(
     sounds, "let both = stack(note(\"C4\").s(\"first\"), s(\"bd\")); both.param(\"level\", 0.9)",
@@ -881,7 +881,7 @@ test "a control called hold is no shape by itself" {
       release=0.01,
     )
   })
-  let sounds = @sounds.standard().add_instrument("host", patch)
+  let sounds = @presets.standard().add_instrument("host", patch)
   let play = more => play_text(sounds, "bpm(480); s(\"host\")\{more}")
   let steady = play(".hold(1)")
   // It sets the level, which the note keeps, and lets a note without a length sound.
@@ -892,7 +892,7 @@ test "a control called hold is no shape by itself" {
 
 ///|
 test "a score plays on a player whose sound takes less of an envelope" {
-  let bank = patch => @sounds.standard().add_instrument("host", patch)
+  let bank = patch => @presets.standard().add_instrument("host", patch)
   let whole = bank(shaped_tone())
   let parts = bank(
     @sound_bank.VoicePatch::build(voices=4, b => {
@@ -922,7 +922,7 @@ test "a struck note of a sound that is held falls to 0 without a hold in its env
       release=b.bind(Release, default=0.01),
     )
   })
-  let sounds = @sounds.standard().add_instrument("held", patch)
+  let sounds = @presets.standard().add_instrument("held", patch)
   let play = more => play_text(sounds, "bpm(480); s(\"held\")\{more}")
   let struck = play(".decay(0.1).sustain(0)")
   assert_true(audio_max_diff(struck, play("")) > 0.3)
@@ -955,7 +955,7 @@ test "#803 phase 1: 103 follow controls never alias and 104th fails before audio
     (b.sine(freq) * sum).shaped_by(env, level=1.0)
   })
   assert_eq(bank103.controls().length(), 103)
-  let sounds = @sounds.standard().add_instrument("bank103", bank103)
+  let sounds = @presets.standard().add_instrument("bank103", bank103)
   let catalog = sounds.catalog()
 
   // Exercise boundary slots: 0, old 40/41 cliff, 64-bit word boundary 63/64, and max 102.
@@ -1014,7 +1014,7 @@ test "#803 phase 1: 103 follow controls never alias and 104th fails before audio
     false
   } catch {
     @sound_bank.VoicePatchError::InvalidControl(
-      @sound.TooManyFollowControls(103),
+      @palette.TooManyFollowControls(103),
     ) => true
     _ => false
   }
@@ -1046,7 +1046,7 @@ test "#803 phase 3: 103 follow params plus onset param (>128 total schema slots)
     (b.sine(freq) * sum * amp).shaped_by(env, level=1.0)
   })
   assert_eq(mixed.controls().length(), 104)
-  let sounds = @sounds.standard().add_instrument("mixed129", mixed)
+  let sounds = @presets.standard().add_instrument("mixed129", mixed)
   let catalog = sounds.catalog()
   let p_static = @render.player(sounds~)
   let p_sweep = @render.player(sounds~)
@@ -1089,7 +1089,7 @@ test "#803 phase 1: held voice across LiveReplace with changed control order sta
     let amp = a.signal(scale=0.1) + c_b.signal(scale=0.3) + c.signal(scale=0.6)
     (b.sine(freq) * amp).shaped_by(env, level=1.0)
   })
-  let sounds = @sounds.standard().add_instrument("morph", morph)
+  let sounds = @presets.standard().add_instrument("morph", morph)
   let catalog = sounds.catalog()
 
   // At bpm(240), 1 cycle = 1s (48,000 frames). After 2,048 frames the initial

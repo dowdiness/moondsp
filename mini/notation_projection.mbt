@@ -260,7 +260,7 @@ fn query_projected_events(
 pub fn project_notation(
   kind : String,
   content : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> Json raise SourceProblem {
   check_length(content)
   match kind {
@@ -268,7 +268,7 @@ pub fn project_notation(
       project_notation_full(
         content,
         sounds_of(catalog),
-        (sound, _) => @score.PatternExpr(Play(@sound.Note(sound))),
+        (sound, _) => @score.PatternExpr(Play(@palette.Note(sound))),
         project_rests=false,
       )
     "note" =>
@@ -277,7 +277,7 @@ pub fn project_notation(
         pitches(),
         (pitch, _) => {
           @score.PatternExpr(
-            Play({ sound: @sound.default_sound, pitch: pitch.midi, }),
+            Play({ sound: @palette.default_sound, pitch: pitch.midi, }),
           )
         },
         project_rests=true,
@@ -289,7 +289,7 @@ pub fn project_notation(
         (chord, span) => {
           @score.PatternExpr(
             Chord(
-              @sound.default_sound,
+              @palette.default_sound,
               ReadOnlyArray::from_array(chord.default_voiced(span).notes),
             ),
           )
@@ -350,7 +350,7 @@ fn[W] project_notation_full(
       syntax,
       rest=span => {
         let leaf = @score.PatternExpr(
-          Play({ sound: @sound.default_sound, pitch: 0.0, }),
+          Play({ sound: @palette.default_sound, pitch: 0.0, }),
         )
         if atom_ids.get((span.start, span.end)) is Some(atom_id) {
           rest_anchors.attach_atom(leaf, atom_id)

@@ -63,7 +63,7 @@ test "#648 check 1: own pluck with 2-partial struck voice preserves onsets and c
     #|let bed = chord("Bbmaj9 Am7 Dm9 Fmaj9").slow(4).s("pad").gain(0.08);
     #|lead + bed
 
-  let base = @sounds.standard()
+  let base = @presets.standard()
   let replaced = base.add_instrument("pluck", struck_stone_patch())
 
   let p1 = @render.player(sounds=base)
@@ -91,7 +91,7 @@ test "#648 check 1: own pluck with 2-partial struck voice preserves onsets and c
 
 ///|
 test "#648 check 2: host voice coexists with built-in pluck, pad, and samples via render::mini and Player" {
-  let sounds = @sounds.standard().add_instrument(
+  let sounds = @presets.standard().add_instrument(
     "stone",
     struck_stone_patch(),
     description="two-partial struck stone",
@@ -180,11 +180,11 @@ fn audio_window_peak(
 ///|
 test "#648 check 2: 4-note simultaneous chord exercises release tail and deterministic 2-voice stealing" {
   // Intentionally tiny polyphony (2 voices) vs 4 voices on a 4-note simultaneous chord.
-  let sounds_2 = @sounds.standard().add_instrument(
+  let sounds_2 = @presets.standard().add_instrument(
     "stone",
     struck_stone_patch(voices=2),
   )
-  let sounds_4 = @sounds.standard().add_instrument(
+  let sounds_4 = @presets.standard().add_instrument(
     "stone",
     struck_stone_patch(voices=4),
   )
@@ -239,10 +239,10 @@ test "#648 check 2: 4-note simultaneous chord exercises release tail and determi
 
 ///|
 test "#648 regression: foreign-bank instrument at the same slot is rejected, never misrouted or OOB" {
-  let bank_a = @sounds.standard().add_instrument("stone", struck_stone_patch())
-  let bank_b = @sounds.standard().add_instrument(
+  let bank_a = @presets.standard().add_instrument("stone", struck_stone_patch())
+  let bank_b = @presets.standard().add_instrument(
     "crystal",
-    @sounds.standard().instrument(@sound.pad),
+    @presets.standard().instrument(@palette.pad),
   )
   let stone = bank_a.catalog().find("stone").unwrap()
 
@@ -286,13 +286,13 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
 
 ///|
 test "#648 check 2: add_instrument needs a name that no other added sound has; collisions and mismatched catalogs fail closed" {
-  let base = @sounds.standard()
+  let base = @presets.standard()
   let patch = struck_stone_patch()
 
   fn expect_name_err(
     sounds : @sound_bank.Sounds,
     name : String,
-    check : (@sound.SoundNameError) -> Bool,
+    check : (@palette.SoundNameError) -> Bool,
   ) -> Unit raise {
     let mut matched = false
     try {
@@ -318,7 +318,7 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
       .catalog()
       .add_sample("stone", root=@mini.sample_root("C4").unwrap())
   } catch {
-    @sound.DuplicateName("stone") => conflicted = true
+    @palette.DuplicateName("stone") => conflicted = true
     _ => ()
   }
   assert_true(conflicted)
@@ -330,7 +330,7 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
   )
   let mut incompatible = false
   try {
-    let _ = @player.Player(ctx, sounds, catalog=@sound.Catalog::standard())
+    let _ = @player.Player(ctx, sounds, catalog=@palette.Catalog::standard())
   } catch {
     @player.SetupError::IncompatibleCatalog => incompatible = true
     _ => ()
@@ -339,7 +339,7 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
 
   // So does one that differs only in a declared control.
   let declared = base.add_instrument("tick", tick_patch())
-  let undeclared = @sound.Catalog::standard().add_instrument("tick")
+  let undeclared = @palette.Catalog::standard().add_instrument("tick")
   assert_eq(declared.catalog().find("tick"), undeclared.find("tick"))
   incompatible = false
   try {
@@ -351,7 +351,7 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
   assert_true(incompatible)
 
   // A live CatalogBuffer of this bank enforces the shared namespace at stage()
-  let buffer = @sound.CatalogBuffer(catalog=sounds.catalog())
+  let buffer = @palette.CatalogBuffer(catalog=sounds.catalog())
   let stone_codes = Array::makei(5, i => "stone"[i].to_int())
   assert_true(
     buffer.stage(index=0, name_codes=stone_codes, root_midi=60.0)
@@ -379,7 +379,7 @@ fn tick_patch() -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
 
 ///|
 test "a score plays an instrument of the host by its name alone" {
-  let sounds = @sounds.standard()
+  let sounds = @presets.standard()
     .add_instrument("tick", tick_patch())
     .add_instrument("stone", struck_stone_patch())
   let play = (score : String) => @render.audio(score, length=Cycles(1), sounds~)
@@ -410,7 +410,7 @@ test "a score plays an instrument of the host by its name alone" {
 
 ///|
 test "param is for the sounds that declare the control, and one of them must" {
-  let sounds = @sounds.standard()
+  let sounds = @presets.standard()
     .add_instrument("tick", tick_patch())
     .add_instrument("stone", struck_stone_patch())
   let play = (score : String) => @render.audio(score, length=Cycles(1), sounds~)
@@ -476,7 +476,7 @@ test "param is for the sounds that declare the control, and one of them must" {
 
 ///|
 test "a score keeps the built-in sound it was read with" {
-  let sounds = @sounds.standard()
+  let sounds = @presets.standard()
   let own = sounds.add_instrument("bass", struck_stone_patch())
   let play = (score, sounds) => @render.audio(score, length=Cycles(1), sounds~)
   let before = @mini.parse("note(\"c2\").s(\"bass\")")
@@ -487,7 +487,7 @@ test "a score keeps the built-in sound it was read with" {
 
 ///|
 test "an instrument called bd ducks others and not itself, also once it replaces the built-in one" {
-  let sounds = @sounds.standard().add_instrument("bd", struck_stone_patch())
+  let sounds = @presets.standard().add_instrument("bd", struck_stone_patch())
   let play = (first : @mini.PlaybackInput, text : String) => {
     let player = @render.player(sounds~)
     player.compile(first).start()
@@ -509,8 +509,8 @@ test "an instrument called bd ducks others and not itself, also once it replaces
 
 ///|
 test "a description can change without touching scores or patches" {
-  let plain = @sounds.standard().add_instrument("tick", tick_patch())
-  let described = @sounds.standard().add_instrument(
+  let plain = @presets.standard().add_instrument("tick", tick_patch())
+  let described = @presets.standard().add_instrument(
     "tick",
     tick_patch(),
     description="a tick",
@@ -531,8 +531,8 @@ test "a description can change without touching scores or patches" {
 
 ///|
 test "a sample has no patch" {
-  let ping = @sound.Catalog::standard().find("ping").unwrap()
-  let result = Ok(@sounds.standard().instrument(ping)) catch {
+  let ping = @palette.Catalog::standard().find("ping").unwrap()
+  let result = Ok(@presets.standard().instrument(ping)) catch {
     error => Err(error)
   }
   guard result is Err(@sound_bank.SoundsError::UnknownInstrument(sound)) else {
@@ -543,8 +543,8 @@ test "a sample has no patch" {
 
 ///|
 test "a catalog built by hand plays when it matches, and the refusal says what to do" {
-  let sounds = @sounds.standard().add_instrument("tick", tick_patch())
-  let play = (catalog : @sound.Catalog) => {
+  let sounds = @presets.standard().add_instrument("tick", tick_patch())
+  let play = (catalog : @palette.Catalog) => {
     let score = @mini.PlaybackInput::text("note(\"c4\").s(\"tick\")", catalog~)
     let cue = @render.player(sounds~).compile(score) catch {
       error => return "\{error}"
@@ -552,7 +552,7 @@ test "a catalog built by hand plays when it matches, and the refusal says what t
     cue.start()
     "plays"
   }
-  let standard = @sound.Catalog::standard()
+  let standard = @palette.Catalog::standard()
   assert_eq(play(sounds.catalog()), "plays")
   let tick = sounds.catalog().find("tick").unwrap()
   let controls = sounds.catalog().instrument(tick).unwrap().controls
@@ -591,7 +591,7 @@ fn[S : @player.Source] onset_pitches(
 
 ///|
 test "an onset reports the pitch the score wrote, also where the sound ignores it" {
-  let sounds = @sounds.standard()
+  let sounds = @presets.standard()
     .add_instrument("tick", tick_patch())
     .add_instrument("reed", struck_stone_patch(), root=@moondsp.RootPitch(48.0))
   let text = (score : String) => {
@@ -612,7 +612,7 @@ test "an onset reports the pitch the score wrote, also where the sound ignores i
 
 ///|
 test "sound plays what s plays, at the pitch it is given" {
-  let sounds = @sounds.standard().add_instrument("tick", tick_patch())
+  let sounds = @presets.standard().add_instrument("tick", tick_patch())
   let tick = sounds.catalog().find("tick").unwrap()
   let same = (written : @score.Pattern, text : String) => {
     let written = @render.audio(written, length=Cycles(1), sounds~)
@@ -630,8 +630,8 @@ test "sound plays what s plays, at the pitch it is given" {
   // Another voice takes the pitch it was written at.
   let revoiced = @score.PatternExpr(
     Instruments(
-      @score.PatternExpr(Play(@sound.Note(@sound.kick))),
-      Leaf(@sound.bass),
+      @score.PatternExpr(Play(@palette.Note(@palette.kick))),
+      Leaf(@palette.bass),
     ),
   )
   same(@score.Pattern::from_expr(revoiced), "note(\"c4\").s(\"bass\")")
@@ -645,8 +645,9 @@ test "sound plays what s plays, at the pitch it is given" {
 
 ///|
 test "one param on a stack costs no more than the instruments it sets" {
-  let mut sounds = @sounds.standard()
-  let count = @sound.INSTRUMENT_ENTRIES - @sound.standard_instruments.length()
+  let mut sounds = @presets.standard()
+  let count = @palette.INSTRUMENT_ENTRIES -
+    @palette.standard_instruments.length()
   for i in 0..<count {
     sounds = sounds.add_instrument("a\{i}", tick_patch())
   }

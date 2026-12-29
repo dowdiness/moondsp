@@ -179,12 +179,12 @@ test "two boundaries at the same sample still consume musical time" {
 test "a tempo edit applies to the ticks left to the next musical cut" {
   let p = @render.player()
   p.compile("bpm(122); s(\"bd\")").start()
-  let clock = @transport.Clock::at_start(@transport.Tempo(122), p.sample_rate())
+  let clock = @transport.Clock::at_start(@meter.Tempo(122), p.sample_rate())
   for index, bpm in [122.0, 60, 151.625, 94, 300.25] {
-    let tempo = @transport.Tempo(bpm)
+    let tempo = @meter.Tempo(bpm)
     clock.set_tempo(tempo)
     p.set_tempo(tempo)
-    let end_ = @transport.reachable(@time.Rational::from_int(index + 1)).unwrap()
+    let end_ = @meter.reachable(@time.Rational::from_int(index + 1)).unwrap()
     let expected = clock.sample_at(end_)
     let take = @render.capture(p, Cycles(1))
     assert_eq(take.frames().to_int64(), expected - clock.sample())

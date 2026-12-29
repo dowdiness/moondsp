@@ -52,8 +52,8 @@ fn gen_source() -> @cqc.Generator[String] {
 ///|
 test "prop: the draft stage refuses exactly what the editor's draft refuses, with its problem" {
   let window = @scheduler.max_query_window_for(
-    sample_rate=@transport.SampleRate(48000.0),
-    frames=@transport.BlockFrames(128),
+    sample_rate=@meter.SampleRate(48000.0),
+    frames=@meter.BlockFrames(128),
   )
   @qc.quick_check(
     @qc.forall(gen_source(), text => {

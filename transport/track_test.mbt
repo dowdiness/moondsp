@@ -1,8 +1,8 @@
 ///|
 test "two tracks can start independent blocks from the same editable steps" {
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    @meter.SampleRate(48000.0),
   )
   let notes = @transport.Steps(
     [Some(1), Some(2), Some(3)],
@@ -11,7 +11,7 @@ test "two tracks can start independent blocks from the same editable steps" {
   let lead = @transport.Track(notes, clock)
   let echo = @transport.Track(notes, clock)
   clock.start()
-  assert_eq(clock.begin_block(@transport.BlockFrames(12001)), Completed)
+  assert_eq(clock.begin_block(@meter.BlockFrames(12001)), Completed)
   assert_eq(lead.begin_block(), Ready)
   assert_true(lead.next_step() is Step(payload=Some(1), ..))
   notes[1] = Some(99)
@@ -30,8 +30,8 @@ test "two tracks can start independent blocks from the same editable steps" {
 ///|
 test "a cue changes only its own track, at the next fresh block" {
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    @meter.SampleRate(48000.0),
   )
   let rate = @transport.StepRate(steps=16)
   let verse = @transport.Steps([Some(1), Some(2), Some(3)], rate)
@@ -42,7 +42,7 @@ test "a cue changes only its own track, at the next fresh block" {
   let drums = @transport.Track(verse, clock)
   let bass = @transport.Track(verse, clock)
   let drum_fill = drums.cue(fill)
-  let beat = @transport.BlockFrames(6000)
+  let beat = @meter.BlockFrames(6000)
   clock.start()
   let block = (drum_hit : Int32, bass_hit : Int32) => {
     assert_eq(clock.begin_block(beat), Completed)
@@ -91,11 +91,11 @@ test "prop: independent snapshots catch up to arbitrary bursts of edits" {
     let count = 1 + (size % 31U).reinterpret_as_int()
     let pattern = [ for i in 0..<count => Some(i) ]
     let steps = @transport.Steps::over(pattern[:], cycles=1)
-    let rate = @transport.SampleRate(100.0)
-    let tempo = @transport.Tempo(120.0)
+    let rate = @meter.SampleRate(100.0)
+    let tempo = @meter.Tempo(120.0)
     let a = @transport.Sequencer(steps, tempo, sample_rate=rate)
     let b = @transport.Sequencer(steps, tempo, sample_rate=rate)
-    let bar = @transport.BlockFrames(200)
+    let bar = @meter.BlockFrames(200)
     a.start()
     b.start()
     let check = (player : @transport.Sequencer[Int32]) => {

@@ -5,15 +5,13 @@ test "edits wait for the next block and the old loop returns in time with the cl
   let pattern = [ for step in 0..<16 => Some(step) ]
   for split in [false, true] {
     let clock = @transport.Clock::at_start(
-      @transport.Tempo(120.0),
-      @transport.SampleRate(48000.0),
+      @meter.Tempo(120.0),
+      @meter.SampleRate(48000.0),
     )
     let steps = @transport.Steps(pattern[:], sixteenths)
     let track = @transport.Track(steps, clock)
     let begin = (frames : Int32) => {
-      assert_true(
-        clock.begin_block(@transport.BlockFrames(frames)) is Completed,
-      )
+      assert_true(clock.begin_block(@meter.BlockFrames(frames)) is Completed)
       assert_true(track.begin_block() is Ready)
     }
     clock.start()
@@ -88,11 +86,11 @@ test "a replacement loop brings its own hits, length and subdivision on restart"
   )
   let sequencer = @transport.Sequencer(
     original,
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   let cue = sequencer.track.cue(fill)
-  let frames = @transport.BlockFrames(50000)
+  let frames = @meter.BlockFrames(50000)
   sequencer.start()
   assert_eq(sequencer.begin_block(frames), Ready)
   assert_true(sequencer.track.next_step() is Step(payload=Some(1), ..))
@@ -130,11 +128,11 @@ test "a borrowed rest, a hit and a retained step all advance the same reader" {
   )
   let sequencer = @transport.Sequencer(
     notes,
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   sequencer.start()
-  assert_eq(sequencer.begin_block(@transport.BlockFrames(24001)), Ready)
+  assert_eq(sequencer.begin_block(@meter.BlockFrames(24001)), Ready)
   let saved = sequencer.track.next_step()
   guard sequencer.track.borrow_next_step() is Some(rest) else {
     fail("missing rest")
@@ -160,11 +158,11 @@ test "all 66 sixteenths crossed at a single sample play in order" {
   let pattern = [ for step in 0..<7 => Some(step) ]
   let steps = @transport.Steps(pattern[:], @transport.StepRate(steps=16))
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(1000.0),
-    @transport.SampleRate(1.0),
+    @meter.Tempo(1000.0),
+    @meter.SampleRate(1.0),
   )
   let track = @transport.Track(steps, clock)
-  let sample = @transport.BlockFrames(1)
+  let sample = @meter.BlockFrames(1)
   clock.start()
   assert_true(clock.begin_block(sample) is Completed)
   assert_eq(track.begin_block(), Ready)

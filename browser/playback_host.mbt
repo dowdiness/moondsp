@@ -12,7 +12,7 @@ pub(all) enum PlaybackMode {
 ///|
 #export_name("player_init")
 pub fn player_init(block_size : Int32) -> Bool {
-  player_init_with_sounds(block_size, @sounds.standard())
+  player_init_with_sounds(block_size, @presets.standard())
 }
 
 ///|
@@ -21,7 +21,7 @@ priv enum HostState {
   Ready(
     samples~ : @moondsp.SampleStore,
     rate~ : @moondsp.SampleRate,
-    layout~ : @sound.CatalogBuffer,
+    layout~ : @palette.CatalogBuffer,
   )
   Playing(
     samples~ : @moondsp.SampleStore,
@@ -29,7 +29,7 @@ priv enum HostState {
     player~ : @player.Player,
     /// The score that was taken last.
     mut cue~ : @player.Cue?,
-    layout~ : @sound.CatalogBuffer,
+    layout~ : @palette.CatalogBuffer,
   )
 }
 
@@ -50,7 +50,7 @@ fn HostState::store(self : HostState) -> @moondsp.SampleStore? {
 }
 
 ///|
-fn HostState::layout(self : HostState) -> @sound.CatalogBuffer? {
+fn HostState::layout(self : HostState) -> @palette.CatalogBuffer? {
   match self {
     NoStore => None
     Ready(layout~, ..) | Playing(layout~, ..) => Some(layout)

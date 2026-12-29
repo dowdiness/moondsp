@@ -7,6 +7,7 @@ import {
   "dowdiness/moondsp/random",
   "dowdiness/moondsp/examples/step_hits",
   "dowdiness/moondsp/graph",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/transport",
   "dowdiness/moondsp/voice",
 }

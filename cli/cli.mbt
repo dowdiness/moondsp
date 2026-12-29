@@ -120,7 +120,7 @@ async fn run() -> Int32 {
           "",
           ..{ manifest: None, }.listed(
             "Samples, as in s(\"piano_c4\") or note(\"c4 e4\").s(\"piano_c4\").",
-            @sound.Catalog::standard().samples().iter(),
+            @palette.Catalog::standard().samples().iter(),
           ),
         ],
       )

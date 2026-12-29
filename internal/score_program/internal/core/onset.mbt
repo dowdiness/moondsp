@@ -1,5 +1,5 @@
 ///|
-/// The sound of row `i`, by `@sound.Sound::code`.
+/// The sound of row `i`, by `@palette.Sound::code`.
 pub fn sound(q : ScoreQuery, i : Int32) -> Int32 {
   let r = q.rows[i]
   let p = if r.voice == 0 { r.atom } else { r.voice }

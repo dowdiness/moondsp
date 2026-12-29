@@ -3,7 +3,7 @@ import {
   "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/random",
   "dowdiness/moondsp/time",
-  "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/trig",
 }
 

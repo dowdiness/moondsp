@@ -21,7 +21,7 @@ test "bench/sounds after a phrase" (b : @bench.T) {
     let (name, score) = each
     let { score, sounds, } = @instrument.read(
       sounds_of_the_tests + "\n" + score,
-      @sounds.standard(),
+      @presets.standard(),
     )
     let player = @render.player(sample_rate=48000, block_size=128, sounds~)
     player

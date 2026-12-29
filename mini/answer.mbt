@@ -8,7 +8,7 @@ pub(all) enum Answer {
   Among(Array[Call])
   /// No sound has the name: the message suggests those that are near, and a score
   /// can name every one of these.
-  AmongSounds(@sound.Catalog)
+  AmongSounds(@palette.Catalog)
 }
 
 ///|

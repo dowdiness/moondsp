@@ -1,6 +1,6 @@
 ///|
-fn rain_catalog(root~ : Double = 53.0) -> @sound.Catalog raise {
-  @sound.Catalog::standard().add_sample("rain_1", root=@pitch.RootPitch(root))
+fn rain_catalog(root~ : Double = 53.0) -> @palette.Catalog raise {
+  @palette.Catalog::standard().add_sample("rain_1", root=@pitch.RootPitch(root))
 }
 
 ///|
@@ -139,7 +139,7 @@ test "song origins survive catalog extension but a different tuning cannot repla
     draft.extend_catalog(rain_catalog(root=70.0)) is Err(InvalidEdit(_)),
   )
   assert_true(
-    draft.extend_catalog(@sound.Catalog::standard()) is Err(InvalidEdit(_)),
+    draft.extend_catalog(@palette.Catalog::standard()) is Err(InvalidEdit(_)),
   )
   assert_eq(draft.state().version(), state.version())
   assert_eq(draft.catalog().find("rain_1").unwrap().root.midi, 53.0)
@@ -192,11 +192,11 @@ test "waveform requirements agree with attacks over two complete cycles" {
 
 ///|
 test "parsed Mini pattern rejects foreign catalog sample with same name and slot but different root pitch" {
-  let foreign_catalog = @sound.Catalog::standard().add_sample(
+  let foreign_catalog = @palette.Catalog::standard().add_sample(
     "reviewclip",
     root=@pitch.RootPitch(12.0),
   )
-  let playback_catalog = @sound.Catalog::standard().add_sample(
+  let playback_catalog = @palette.Catalog::standard().add_sample(
     "reviewclip",
     root=@pitch.RootPitch(60.0),
   )
@@ -237,8 +237,8 @@ test "parsed Mini pattern rejects foreign catalog sample with same name and slot
 
 ///|
 /// Two host instruments. `reed` is rooted at C3.
-fn host_catalog() -> @sound.Catalog raise {
-  @sound.Catalog::standard()
+fn host_catalog() -> @palette.Catalog raise {
+  @palette.Catalog::standard()
   .add_instrument("tick")
   .add_instrument("reed", root=@pitch.RootPitch(48.0))
 }
@@ -343,7 +343,7 @@ test "hits of an instrument keep their place in the text" {
 
 ///|
 test "a draft learns instruments added after it was written" {
-  let catalog = @sound.Catalog::standard().add_instrument("reed")
+  let catalog = @palette.Catalog::standard().add_instrument("reed")
   let draft = @mini.Draft("note(\"c4\").s(\"reed\")")
   assert_true(draft.state().diagnostic() is Some(_))
   guard draft.extend_catalog(catalog) is Ok(state) else {
@@ -359,13 +359,13 @@ test "a draft learns instruments added after it was written" {
 
 ///|
 test "a score cannot name a sound of another catalog" {
-  let reed = @sound.Catalog::standard()
+  let reed = @palette.Catalog::standard()
     .add_instrument("reed")
     .find("reed")
     .unwrap()
   // The same slot, another waveform.
   let rain = rain_catalog().find("rain_1").unwrap()
-  let hail = @sound.Catalog::standard().add_sample(
+  let hail = @palette.Catalog::standard().add_sample(
     "hail",
     root=@pitch.RootPitch(53.0),
   )
@@ -379,9 +379,9 @@ test "a score cannot name a sound of another catalog" {
   }
   for
     catalog in [
-      @sound.Catalog::standard(),
-      @sound.Catalog::standard().add_instrument("tick"),
-      @sound.Catalog::standard().add_instrument(
+      @palette.Catalog::standard(),
+      @palette.Catalog::standard().add_instrument("tick"),
+      @palette.Catalog::standard().add_instrument(
         "reed",
         root=@pitch.RootPitch(48.0),
       ),
@@ -410,14 +410,14 @@ test "a score cannot name a sound of another catalog" {
 fn catalog_with(
   name : String,
   controls : Array[(String, Double)],
-) -> @sound.Catalog raise {
-  let table = @sound.ControlTableBuilder()
+) -> @palette.Catalog raise {
+  let table = @palette.ControlTableBuilder()
   for control in controls {
     ignore(
       table.add(control.0, ownership=VoiceOnset, max=control.1, default=0.0),
     )
   }
-  let standard = @sound.Catalog::standard()
+  let standard = @palette.Catalog::standard()
   guard standard.find(name) is Some(sound) else {
     return standard.add_instrument(name, controls=table.finish())
   }
@@ -466,10 +466,10 @@ test "a control is never read as another one of the same number" {
 
 ///|
 test "a sound means the same in every bank, whatever its patch declares" {
-  let standard = @sound.Catalog::standard()
+  let standard = @palette.Catalog::standard()
   let bank = catalog_with("bass", [("cutoff", 1.0)])
-  assert_eq(bank.find("bass"), Some(@sound.bass))
-  assert_true(bank.contains(@sound.bass) && standard.contains(@sound.bass))
+  assert_eq(bank.find("bass"), Some(@palette.bass))
+  assert_true(bank.contains(@palette.bass) && standard.contains(@palette.bass))
   // The layouts differ all the same: a score read with one may set `cutoff`.
   assert_false(standard.extends_layout(bank))
   assert_false(bank.extends_layout(standard))
@@ -477,11 +477,11 @@ test "a sound means the same in every bank, whatever its patch declares" {
     @mini.Draft("s(\"bass\")", catalog=standard).extend_catalog(bank) is Err(_),
   )
   // Taking the sound from elsewhere does not let its control through.
-  let cutoff = bank.declared("cutoff", on=[@sound.bass]).unwrap()
+  let cutoff = bank.declared("cutoff", on=[@palette.bass]).unwrap()
   let score = @score.Pattern::from_expr(
     @score.PatternExpr(
       Control(
-        @score.play(@sound.bass).expr(),
+        @score.play(@palette.bass).expr(),
         Declared(cutoff),
         Leaf(Value(0.9)),
       ),
@@ -515,14 +515,14 @@ test "notes and chords take the controls of the default sound" {
   for source in ["note(\"60\")", "chord(\"C\")", "s(\"triangle\")"] {
     let score = @mini.parse("\{source}.param(\"hardness\", 0.9)", catalog~)
     for event in score.events() {
-      assert_eq(event.value.note.sound, @sound.triangle)
+      assert_eq(event.value.note.sound, @palette.triangle)
     }
     ignore(@mini.PreparedScore::from_pattern(score, catalog~))
   }
 }
 
 ///|
-fn problem_in(text : String, catalog : @sound.Catalog) -> String? raise {
+fn problem_in(text : String, catalog : @palette.Catalog) -> String? raise {
   @mini.Draft(text, catalog~)
   .state()
   .diagnostic()
@@ -530,8 +530,8 @@ fn problem_in(text : String, catalog : @sound.Catalog) -> String? raise {
 }
 
 ///|
-fn level_up_to(max : Double) -> ReadOnlyArray[@sound.ControlSpec] raise {
-  let table = @sound.ControlTableBuilder()
+fn level_up_to(max : Double) -> ReadOnlyArray[@palette.ControlSpec] raise {
+  let table = @palette.ControlTableBuilder()
   ignore(table.add("level", ownership=VoiceOnset, max~, default=0.0))
   table.finish()
 }
@@ -541,7 +541,7 @@ fn level_up_to(max : Double) -> ReadOnlyArray[@sound.ControlSpec] raise {
 /// sound that plays.
 fn levels(
   text : String,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> Array[(String, Double?)] raise {
   let slice = @mini.capture_pattern(
     text,
@@ -563,7 +563,7 @@ fn levels(
 
 ///|
 test "param reaches every sound that plays, whatever happens to it later" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
     .add_instrument("chime", controls=level_up_to(1.0))
     .add_instrument("gong", controls=level_up_to(1.0))
   let earlier = [
@@ -596,7 +596,7 @@ test "param reaches every sound that plays, whatever happens to it later" {
 
 ///|
 test "param goes by the sounds that are written" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
     .add_instrument("soft", controls=level_up_to(0.5))
     .add_instrument("loud", controls=level_up_to(1.0))
   let problem = text => problem_in(text, catalog)
@@ -661,7 +661,7 @@ test "param reads a shared phrase once" {
 ///|
 test "a declared control belongs to one sound" {
   let declared = level_up_to(1.0)
-  let standard = @sound.Catalog::standard()
+  let standard = @palette.Catalog::standard()
   let plate_bank = standard.add_instrument("plate", controls=declared)
   let other_bank = standard.add_instrument("other", controls=declared)
   let plate = plate_bank.find("plate").unwrap()
@@ -671,7 +671,7 @@ test "a declared control belongs to one sound" {
     plate_bank.instrument(plate).unwrap().control("level"),
     other_bank.instrument(other).unwrap().control("level"),
   )
-  let refusal = (bank : @sound.Catalog, sound : @sound.Sound) => {
+  let refusal = (bank : @palette.Catalog, sound : @palette.Sound) => {
     let level = bank.declared("level", on=[sound]).unwrap()
     let score = @score.Pattern::from_expr(
       @score.PatternExpr(
@@ -694,7 +694,7 @@ test "a declared control belongs to one sound" {
 
 ///|
 test "param is one step of a pattern, however many instruments it sets" {
-  let mut catalog = @sound.Catalog::standard()
+  let mut catalog = @palette.Catalog::standard()
   let names = Array::makei(33, i => "a\{i}")
   for name in names {
     catalog = catalog.add_instrument(name, controls=level_up_to(1.0))
@@ -722,7 +722,7 @@ test "param is one step of a pattern, however many instruments it sets" {
 
 ///|
 test "param on a stack goes by the sounds of the whole stack, named or not" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
     .add_instrument("a", controls=level_up_to(1.0))
     .add_instrument("b", controls=level_up_to(1.0))
   let layers = "stack(s(\"a\"), s(\"b\"))"
@@ -764,13 +764,13 @@ test "a declared control may have the name of a control of every sound" {
     let events = @mini.parse(text, catalog~).events()
     let event = events[0]
     let own = catalog
-      .instrument(@sound.triangle)
+      .instrument(@palette.triangle)
       .unwrap()
       .control("gain")
       .unwrap()
     (
       event.value.controls.get(Gain),
-      event.value.controls.get(own.key.in_bank(@sound.triangle.code())),
+      event.value.controls.get(own.key.in_bank(@palette.triangle.code())),
     )
   }
   assert_eq(controls("note(\"60\").gain(0.5)"), (Some(0.5), None))
@@ -842,7 +842,7 @@ test "muted earlier occurrences do not reorder sample loads (#751)" {
 ///|
 test "the vocabulary has the sound of a project in place of a built-in one" {
   let root = @mini.sample_root("A4").unwrap()
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
     .add_sample("crash", root~)
     .add_sample("piano_c4", root~)
     .add_instrument("bd", description="my kick")
@@ -872,7 +872,7 @@ test "the vocabulary has the sound of a project in place of a built-in one" {
 ///|
 test "a draft plays the sounds of a project once it has them" {
   let draft = @mini.Draft("s(\"bd\") + note(\"60\") + chord(\"C\")")
-  let own = @sound.Catalog::standard()
+  let own = @palette.Catalog::standard()
     .add_instrument("bd")
     .add_sample("triangle", root=@mini.sample_root("A4").unwrap())
   guard draft.extend_catalog(own) is Ok(_) else { fail("refused") }
@@ -890,11 +890,11 @@ test "a broken edit keeps the signal of a sound whose input is called as a metho
       "range", "top", "bass", "spacing", "voiceLead", "gain", "every", "open", "jux",
       "superimpose",
     ] {
-    let table = @sound.ControlTableBuilder()
+    let table = @palette.ControlTableBuilder()
     ignore(
       table.add(name, ownership=VoiceFollow, min=0.0, max=1.0, default=1.0),
     )
-    let catalog = @sound.Catalog::standard().add_instrument(
+    let catalog = @palette.Catalog::standard().add_instrument(
       "mine",
       controls=table.finish(),
       is_of_text=true,

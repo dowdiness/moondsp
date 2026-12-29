@@ -1,9 +1,9 @@
 ///|
 test "extending a musical cut spends the fraction of a frame already rendered" {
   for hz in [1.0, 36001, 44100, 48000, 96000, 192000] {
-    let rate = @transport.SampleRate(hz)
+    let rate = @meter.SampleRate(hz)
     for bpm in [60.0, 99.5, 122, 136.777, 999.999, 1000] {
-      let tempo = @transport.Tempo(bpm)
+      let tempo = @meter.Tempo(bpm)
       for (num, den) in [(0L, 1L), (1L, 1L), (1L, 7L), (29L, 8L), (64L, 1L)] {
         let body = @cuts.measure(@time.Rational(num, den), rate, tempo)
         for n in [0, 1, 2, 5] {
@@ -33,8 +33,8 @@ test "extending a musical cut spends the fraction of a frame already rendered" {
 
 ///|
 test "seconds and frame extensions are independent of the musical remainder" {
-  let rate = @transport.SampleRate(48000)
-  let tempo = @transport.Tempo(122)
+  let rate = @meter.SampleRate(48000)
+  let tempo = @meter.Tempo(122)
   let body = @cuts.measure(@time.Rational(1L, 1L), rate, tempo)
   for
     (seconds, frames) in [

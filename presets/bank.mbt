@@ -35,9 +35,9 @@ fn burst_at(i : Int32, state : UInt32, rate : Double) -> Float {
 #derive(Debug)
 pub(all) suberror SampleRefused {
   OtherRate(Double)
-  Limit(@sound.Sample, @moondsp.SampleLimit)
+  Limit(@palette.Sample, @moondsp.SampleLimit)
   /// A sample of the waveform is NaN or infinite.
-  NotFinite(@sound.Sample)
+  NotFinite(@palette.Sample)
 }
 
 ///|
@@ -106,9 +106,9 @@ pub fn Recording::samples(self : Recording) -> ArrayView[Float] {
 }
 
 ///|
-pub fn recorded() -> Array[@sound.Sample] {
+pub fn recorded() -> Array[@palette.Sample] {
   [
-    for sample in @sound.Catalog::standard().samples() if sample.waveform
+    for sample in @palette.Catalog::standard().samples() if sample.waveform
     is Recorded => sample
   ]
 }
@@ -116,7 +116,7 @@ pub fn recorded() -> Array[@sound.Sample] {
 ///|
 /// The mono waveform of a generator.
 pub fn generate(
-  generator : @sound.Generator,
+  generator : @palette.Generator,
   rate : @moondsp.SampleRate,
 ) -> FixedArray[Float] {
   match generator {
@@ -137,7 +137,7 @@ pub fn generate(
 pub fn load_generated(
   store : @moondsp.SampleStore,
   rate : @moondsp.SampleRate,
-  samples~ : ArrayView[@sound.Sample] = @sound.Catalog::standard().samples(),
+  samples~ : ArrayView[@palette.Sample] = @palette.Catalog::standard().samples(),
 ) -> Unit raise SampleRefused {
   for sample in samples {
     if sample.waveform is Generated(generator) {
@@ -150,7 +150,7 @@ pub fn load_generated(
 pub fn Recording::register(
   self : Recording,
   store : @moondsp.SampleStore,
-  sample : @sound.Sample,
+  sample : @palette.Sample,
   rate : @moondsp.SampleRate,
 ) -> Unit raise SampleRefused {
   guard self.rate == rate.hz else { raise OtherRate(self.rate) }
@@ -162,7 +162,7 @@ pub fn Recording::register(
 /// a copy; use Recording instead when retaining PCM for later registration.
 pub fn register_pcm(
   store : @moondsp.SampleStore,
-  sample : @sound.Sample,
+  sample : @palette.Sample,
   pcm : FixedArray[Float],
   layout~ : @moondsp.PcmLayout,
 ) -> Unit raise SampleRefused {

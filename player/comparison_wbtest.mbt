@@ -2,7 +2,7 @@
 test "the current repeating score owns both tempo entry points" {
   for paused in [false, true] {
     let p = test_player(block_size=128)
-    let fast = @transport.Tempo(1000.0)
+    let fast = @meter.Tempo(1000.0)
     let held = tracked(p, "bpm(1000);note(\"72\")")
     let short = tracked(
       p, "bpm(120);song(section(\"a\",1/256,note(\"60\")),part(\"p\",\"a\")).repeat()",
@@ -39,7 +39,7 @@ test "ending after live tempo edit preserves tail PCM and replays at effective t
   for p in [a, b] {
     tracked(p, src).start()
     assert_eq(p.process(), None)
-    p.set_tempo(@transport.Tempo(240.0))
+    p.set_tempo(@meter.Tempo(240.0))
     for _ in 0..<4 {
       assert_eq(p.process(), None)
     }
@@ -47,7 +47,7 @@ test "ending after live tempo edit preserves tail PCM and replays at effective t
     assert_eq(p.sample_position(), 544.0)
   }
   tracked(b, "bpm(150);note(\"72\")").replace()
-  b.set_tempo(@transport.Tempo(300.0))
+  b.set_tempo(@meter.Tempo(300.0))
   let mut energy = 0.0
   for _ in 0..<24 {
     assert_eq(a.process(), None)

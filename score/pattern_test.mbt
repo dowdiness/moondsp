@@ -36,7 +36,9 @@ test "a sound plays at its root pitch or at the one written" {
   @debug.assert_eq(played(@score.sound("bd")), [("bd", 60.0)])
   @debug.assert_eq(played(@score.sound("ping")), [("ping", 69.0)])
   @debug.assert_eq(played(@score.sound("ping", pitch=72)), [("ping", 72.0)])
-  @debug.assert_eq(played(@score.play(@sound.bass)), [("bass", 36.0)])
-  @debug.assert_eq(played(@score.play(@sound.bass, pitch=48)), [("bass", 48.0)])
+  @debug.assert_eq(played(@score.play(@palette.bass)), [("bass", 36.0)])
+  @debug.assert_eq(played(@score.play(@palette.bass, pitch=48)), [
+    ("bass", 48.0),
+  ])
   @debug.assert_eq(played(@score.note(64)), [("triangle", 64.0)])
 }

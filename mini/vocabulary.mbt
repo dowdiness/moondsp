@@ -721,9 +721,9 @@ pub impl ToJson for Vocabulary with fn to_json(self) {
 
 ///|
 pub fn vocabulary(
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> Vocabulary {
-  let standard = @sound.Catalog::standard()
+  let standard = @palette.Catalog::standard()
   {
     sounds: [
       ..catalog

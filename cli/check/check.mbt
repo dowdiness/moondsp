@@ -10,7 +10,7 @@ pub const BLOCK : Int32 = 128
 pub(all) enum Refusal {
   /// With its place in the text, if it has one.
   Unready(@mini.SourceProblem, @mini.TextPosition?)
-  OffTempo(@transport.TempoOutOfRange)
+  OffTempo(@meter.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
 
@@ -83,9 +83,9 @@ pub fn CheckError::message(self : CheckError) -> String {
 ///|
 /// Add the samples of a project to `catalog`.
 pub fn add_samples(
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   samples : ArrayView[@sample_assets.Entry],
-) -> @sound.Catalog raise CheckError {
+) -> @palette.Catalog raise CheckError {
   for entry in samples; catalog = catalog {
     match @sample_assets.declare_sample(catalog, entry.name, entry.root) {
       Ok(next) => continue next
@@ -103,7 +103,7 @@ pub fn check(
   text : String,
   samples~ : ArrayView[@sample_assets.Entry] = [],
 ) -> Verdict raise CheckError {
-  let { score, sounds, } = @instrument.read(text, @sounds.standard()) catch {
+  let { score, sounds, } = @instrument.read(text, @presets.standard()) catch {
     Mistake(at, message) =>
       return Refused(Refusal::unready(text, Mistake(at, message)))
   }
@@ -114,7 +114,7 @@ pub fn check(
 fn player_with(
   store : @moondsp.SampleStore,
   sounds : @sound_bank.Sounds,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> @player.Player {
   try {
     let context = @moondsp.DspContext(
@@ -132,7 +132,7 @@ fn player_with(
 fn admit(
   text : String,
   sounds : @sound_bank.Sounds,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> Verdict raise CheckError {
   let draft = @mini.Draft(text, catalog~) catch {
     error => raise UnreadableSource(error)
@@ -150,7 +150,7 @@ fn admit(
       return Refused(Refusal::unready(text, diagnostic.problem))
   }
   ignore(
-    @transport.Tempo(info.bpm()) catch {
+    @meter.Tempo(info.bpm()) catch {
       error => return Refused(OffTempo(error))
     },
   )

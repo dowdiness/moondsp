@@ -59,10 +59,10 @@ fn check_match(before : String, after : String, same : Bool) -> Unit raise {
 
 ///|
 /// Instruments `a0`, `a1`, … that each declare the followed control `level`.
-fn catalog_of_levels(count : Int32) -> @sound.Catalog raise {
-  let mut catalog = @sound.Catalog::standard()
+fn catalog_of_levels(count : Int32) -> @palette.Catalog raise {
+  let mut catalog = @palette.Catalog::standard()
   for i in 0..<count {
-    let controls = @sound.ControlTableBuilder()
+    let controls = @palette.ControlTableBuilder()
     ignore(controls.add("level", ownership=VoiceFollow))
     catalog = catalog.add_instrument("a\{i}", controls=controls.finish())
   }
@@ -163,8 +163,8 @@ test "following a declared control costs the same for the last of many instrumen
   let rows = @build.query_buffer()
   let follower = @read.follower()
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(48000),
+    @meter.Tempo(120.0),
+    @meter.SampleRate(48000),
   )
   for i in 0..<count {
     query_window(rows, score, 0, i, @time.Rational::from_int(0), one_cycle)
@@ -176,7 +176,7 @@ test "following a declared control costs the same for the last of many instrumen
     @read.bind_follower(follower, rows, 0, [key], schema~)
     let bus = @build.bus_reader()
     let followed = @read.Controls()
-    assert_true(followed.read_follow(follower, bus, clock))
+    assert_true(followed.read_follow(follower, bus, clock.tick()))
     assert_eq(followed[key].get(), Some(0.0))
     assert_eq(@build.visits(bus), 2)
     assert_eq(@read.follower_work(follower), 2)

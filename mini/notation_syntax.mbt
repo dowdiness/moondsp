@@ -57,7 +57,7 @@ priv struct NotationVocabulary[W] {
 
 ///|
 /// The names `s("…")` and `.s("…")` accept (ADR-0050).
-fn sounds_of(catalog : @sound.Catalog) -> NotationVocabulary[@sound.Sound] {
+fn sounds_of(catalog : @palette.Catalog) -> NotationVocabulary[@palette.Sound] {
   { read_word: cursor => cursor.read_sound(catalog), random_drop: Allowed, }
 }
 
@@ -638,8 +638,8 @@ fn NotationCursor::read_euclid_arguments(
 ///|
 fn NotationCursor::read_sound(
   self : NotationCursor,
-  catalog : @sound.Catalog,
-) -> @sound.Sound raise SourceProblem {
+  catalog : @palette.Catalog,
+) -> @palette.Sound raise SourceProblem {
   let start = self.pos
   let name = self.read_ident()
   guard !name.is_empty() else {

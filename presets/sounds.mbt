@@ -101,15 +101,18 @@ fn sampler_voice() -> @sound_bank.SamplerVoice {
 /// chord × 4 layers of jux/stereo, so fewer steals click; the others have 12, a
 /// 5-note chord under `.jux`.
 let instrument_patches : ReadOnlyArray[
-  (@sound.Sound, () -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError),
-] = [
-  (@sound.kick, kick_patch),
-  (@sound.snare, snare_patch),
-  (@sound.clap, clap_patch),
-  (@sound.closed_hat, closed_hihat_patch),
-  (@sound.open_hat, open_hihat_patch),
   (
-    @sound.triangle,
+    @palette.Sound,
+    () -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError,
+  ),
+] = [
+  (@palette.kick, kick_patch),
+  (@palette.snare, snare_patch),
+  (@palette.clap, clap_patch),
+  (@palette.closed_hat, closed_hihat_patch),
+  (@palette.open_hat, open_hihat_patch),
+  (
+    @palette.triangle,
     note_voice(
       Triangle,
       @sound_bank.Envelope(attack=0.002, decay=0.8, sustain=0.08, release=0.02),
@@ -119,7 +122,7 @@ let instrument_patches : ReadOnlyArray[
     ),
   ),
   (
-    @sound.bass,
+    @palette.bass,
     note_voice(
       Saw,
       @sound_bank.Envelope(attack=0.003, decay=0.3, sustain=0.6, release=0.08),
@@ -128,7 +131,7 @@ let instrument_patches : ReadOnlyArray[
     ),
   ),
   (
-    @sound.pad,
+    @palette.pad,
     note_voice(
       Saw,
       @sound_bank.Envelope(attack=0.4, decay=1.2, sustain=0.7, release=0.9),
@@ -137,7 +140,7 @@ let instrument_patches : ReadOnlyArray[
     ),
   ),
   (
-    @sound.pluck,
+    @palette.pluck,
     note_voice(
       Square,
       @sound_bank.Envelope(attack=0.001, decay=0.18, release=0.12),
@@ -146,7 +149,7 @@ let instrument_patches : ReadOnlyArray[
     ),
   ),
   (
-    @sound.sawtooth,
+    @palette.sawtooth,
     note_voice(
       Saw,
       @sound_bank.Envelope(attack=0.005, decay=0.2, sustain=0.7, release=0.12),
@@ -171,7 +174,7 @@ fn note_voice(
 
 ///|
 pub fn standard() -> @sound_bank.Sounds {
-  let patches = try! @instrument.read_instruments(@sound.written_text())
+  let patches = try! @instrument.read_instruments(@palette.written_text())
   for entry in instrument_patches {
     let (sound, build) = entry
     patches[sound.name()] = try! build()

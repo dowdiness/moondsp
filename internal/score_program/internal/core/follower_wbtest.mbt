@@ -370,11 +370,7 @@ test "#803 phase 3: Controls::read_follow O(K) ctz clear isolates reused buffer 
   f.keys_lo = 1UL << s0
   f.keys_hi = 0UL
   let bus = bus_reader()
-  let clock = @transport.Clock::at_start(
-    try! @transport.Tempo(120.0),
-    try! @transport.SampleRate(48000.0),
-  )
-  assert_true(frame.read_follow(f, bus, clock))
+  assert_true(frame.read_follow(f, bus, 0L))
   assert_true(frame[k0].is_absent())
   // Stale backing slot is untouched (O(K) clear), yet Controls::get hides it!
   assert_eq(frame.values[s1].get(), Some(999.0))

@@ -1,8 +1,8 @@
 ///|
 fn compile_test_query_trace(
   pattern : @pattern.Pat[Int32],
-  tempo : @transport.Tempo,
-  sample_rate : @transport.SampleRate,
+  tempo : @meter.Tempo,
+  sample_rate : @meter.SampleRate,
   partition : Array[Int32],
   until : Int64,
 ) -> Array[(Int64, Int32)] raise {
@@ -24,7 +24,7 @@ fn compile_test_query_trace(
       guard event.whole is Some(whole) && span.contains(whole.start) else {
         continue
       }
-      guard @transport.reachable(whole.start) is Some(reachable) else {
+      guard @meter.reachable(whole.start) is Some(reachable) else {
         fail("unreachable onset")
       }
       let at = clock.sample_at(reachable)
@@ -39,8 +39,8 @@ fn compile_test_query_trace(
 ///|
 fn compile_test_sequencer_trace(
   steps : @transport.Steps[Int32],
-  tempo : @transport.Tempo,
-  sample_rate : @transport.SampleRate,
+  tempo : @meter.Tempo,
+  sample_rate : @meter.SampleRate,
   partition : Array[Int32],
   until : Int64,
 ) -> Array[(Int64, Int32)] raise {
@@ -52,7 +52,7 @@ fn compile_test_sequencer_trace(
   while sample < until {
     let wanted = partition[i % partition.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
-    let frames = @transport.BlockFrames::BlockFrames(length.to_int())
+    let frames = @meter.BlockFrames::BlockFrames(length.to_int())
     guard sequencer.begin_block(frames) is Ready else { fail("begin_block") }
     while sequencer.track.next_onset()
           is Step(offset~, payload=Some(payload), ..) {
@@ -156,8 +156,8 @@ test "compile_steps handles euclid with rotation, fast, rev, weighted, and non-c
   let euclid_steps = @scheduler.compile_steps(euclid_pat, steps=8)
   assert_eq(euclid_steps.length(), 8)
 
-  let tempo = @transport.Tempo(120.0)
-  let rate = @transport.SampleRate(48000.0)
+  let tempo = @meter.Tempo(120.0)
+  let rate = @meter.SampleRate(48000.0)
   // 3 full cycles at 120 BPM (2 s/cycle at 4 beats/cycle -> 288000 samples).
   let until = 288000L
   for partition in [[1], [17], [64], [128], [256], [1, 17, 64, 128, 256]] {
@@ -497,8 +497,8 @@ test "prop: compiled sequencer trace equals pattern query trace for sequence, eu
     let rate = (rate_raw.to_uint64() % 96000UL).reinterpret_as_int64() + 1000L
     let milli = (milli_raw.to_uint64() % 400000UL).reinterpret_as_int64() +
       20000L
-    let tempo = @transport.Tempo(milli.to_double() / 1000.0)
-    let sample_rate = @transport.SampleRate(rate.to_double())
+    let tempo = @meter.Tempo(milli.to_double() / 1000.0)
+    let sample_rate = @meter.SampleRate(rate.to_double())
     let partition = [
       for l in raw_blocks => {
         if l % 2U == 0U {
@@ -628,8 +628,8 @@ test "compiled Steps play in lockstep on shared Clock via Track" {
   )
   let kick_steps = @scheduler.compile_steps(kick_pat, steps=8)
   let hat_steps = @scheduler.compile_steps(hat_pat, steps=8)
-  let tempo = @transport.Tempo(125.0)
-  let rate = @transport.SampleRate(48000.0)
+  let tempo = @meter.Tempo(125.0)
+  let rate = @meter.SampleRate(48000.0)
   let clock = @transport.Clock::at_start(tempo, rate)
   let kick_track = @transport.Track(kick_steps, clock)
   let hat_track = @transport.Track(hat_steps, clock)
@@ -643,7 +643,7 @@ test "compiled Steps play in lockstep on shared Clock via Track" {
   while sample < until {
     let wanted = partition[i % partition.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
-    let frames = @transport.BlockFrames::BlockFrames(length.to_int())
+    let frames = @meter.BlockFrames::BlockFrames(length.to_int())
     assert_true(clock.begin_block(frames) is Completed)
     assert_true(kick_track.begin_block() is Ready)
     assert_true(hat_track.begin_block() is Ready)
@@ -712,8 +712,8 @@ test "repeats_every_cycle and compile_steps soundness across stack, every, merge
     Some(1),
     None,
   ])
-  let tempo = @transport.Tempo(120.0)
-  let rate = @transport.SampleRate(48000.0)
+  let tempo = @meter.Tempo(120.0)
+  let rate = @meter.SampleRate(48000.0)
   assert_eq(
     compile_test_sequencer_trace(every2_steps, tempo, rate, [17, 128], 200000L),
     compile_test_query_trace(every2_fast2, tempo, rate, [17, 128], 200000L),

@@ -34,7 +34,7 @@ fn plays_like(
     }),
   )
   assert_true(expected.iter().any(y => y.abs() > 0.01), msg=written)
-  let sounds = @instrument.read(written, @sounds.standard()).sounds
+  let sounds = @instrument.read(written, @presets.standard()).sounds
   let sound = sounds.catalog().find("it").unwrap()
   // A five-note chord in both ears takes ten.
   assert_eq(sounds.instrument(sound).voices(), 12)
@@ -257,7 +257,7 @@ test "a sound can be played and be a part of another" {
       q=0.707,
     )
   })
-  let { sounds, .. } = @instrument.read(text, @sounds.standard())
+  let { sounds, .. } = @instrument.read(text, @presets.standard())
   let catalog = sounds.catalog()
   let bell = catalog.find("bell").unwrap()
   assert_true((bell.root.midi - 69.0).abs() < 1.0e-9)
@@ -269,7 +269,7 @@ test "a sound can be played and be a part of another" {
 ///|
 /// Where and why `text` is refused.
 fn mistake(text : String) -> String {
-  try @instrument.read(text, @sounds.standard()) catch {
+  try @instrument.read(text, @presets.standard()) catch {
     Mistake(at, message) => {
       let rest = text[at:].to_owned()
       "\{message} | \{rest[:rest.length().min(12)]}"
@@ -462,7 +462,7 @@ test "a text that would take for ever or fill the stack is refused" {
     "sound b(x) { output a(a(a(a(a(x))))); } " +
     "sound c(x) { output b(b(b(b(x)))); } " +
     it("c(c(c(c(c(c(noise())))))) * decay(1)")
-  let { sounds, .. } = @instrument.read(long, @sounds.standard())
+  let { sounds, .. } = @instrument.read(long, @presets.standard())
   let context = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
@@ -474,7 +474,7 @@ test "a text that would take for ever or fill the stack is refused" {
 test "the score keeps its place, and a text without sounds is all score" {
   let above = "sound p() {\n output 1; } // é🎹\nsound it() {\n  output p() * decay(1);\n}"
   let score = "\n// 音\nbpm(90); s(\"it bd\")"
-  let document = @instrument.read(above + score, @sounds.standard())
+  let document = @instrument.read(above + score, @presets.standard())
   assert_eq(document.score.length(), (above + score).length())
   assert_true(document.score.has_suffix(score))
   assert_eq(document.score.trim_start(), score.trim_start())
@@ -483,14 +483,14 @@ test "the score keeps its place, and a text without sounds is all score" {
     (above + score).split("\n").count(),
   )
   assert_true(document.sounds.catalog().find("it") is Some(_))
-  let plain = @instrument.read("sound (1)", @sounds.standard())
+  let plain = @instrument.read("sound (1)", @presets.standard())
   assert_eq(plain.score, "sound (1)")
   assert_true(plain.sounds.catalog().find("it") is None)
 }
 
 ///|
 fn render(text : String) -> Array[Float] raise {
-  let { score, sounds, } = @instrument.read(text, @sounds.standard())
+  let { score, sounds, } = @instrument.read(text, @presets.standard())
   @render.audio(
     @mini.PlaybackInput::text(score, catalog=sounds.catalog()),
     length=Seconds(1.0),

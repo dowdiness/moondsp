@@ -24,7 +24,7 @@
 ///|
 priv struct Parser {
   input : String
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
   mut pos : Int32
   bindings : Map[String, MiniDefinition[AuthoringValue]]
   planner : ScorePlanner
@@ -43,7 +43,7 @@ priv struct Parser {
 fn Parser::Parser(
   input : String,
   recognition? : RecognitionState,
-  catalog~ : @sound.Catalog,
+  catalog~ : @palette.Catalog,
 ) -> Parser {
   {
     input,

@@ -1,7 +1,7 @@
 ///|
 fn parse_test_expr(
   input : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> (@score.PatternExpr, @score.SourceAnchors?) raise SourceProblem {
   let (_, _, sources) = try! fresh_sources(
     input,
@@ -27,7 +27,7 @@ test "doubling definitions share bodies but keep each reference span" {
       }
       let parser = Parser(
         source.to_string(),
-        catalog=@sound.Catalog::standard(),
+        catalog=@palette.Catalog::standard(),
       )
       parser.parse_bindings()
       let nodes = parser.expressions
@@ -59,7 +59,7 @@ test "doubling definitions share bodies but keep each reference span" {
 test "every and jux share the base with their transformed branch" {
   let parser = Parser(
     "let a=note(\"60\");let b=a; b.every(3, rev()).jux(fast(2))",
-    catalog=@sound.Catalog::standard(),
+    catalog=@palette.Catalog::standard(),
   )
   parser.parse_bindings()
   let root = parser.resolve(parser.parse_syntax_expr())
@@ -117,7 +117,7 @@ test "only dependencies of played roots build documents, once in source order" {
       for body in ["a\{picked}", song] {
         let score = resolve_score(
           defs + body,
-          catalog=@sound.Catalog::standard(),
+          catalog=@palette.Catalog::standard(),
         )
         let exprs = score.graph.nodes
         // One literal, three nodes per step (reference, rev, jux), one use.
@@ -136,7 +136,7 @@ test "only dependencies of played roots build documents, once in source order" {
 test "unplayed declarations are still checked" {
   let prefix = "let d=s(\"bd\");let mix=stack(note(\"60\"),d.rev());let bad=mix.s(\""
   let text = prefix + "bas\");silence()"
-  let result = Ok(resolve_score(text, catalog=@sound.Catalog::standard())) catch {
+  let result = Ok(resolve_score(text, catalog=@palette.Catalog::standard())) catch {
     e => Err(e)
   }
   assert_true(

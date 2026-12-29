@@ -259,7 +259,7 @@ fn[T] Track::read_step(self : Track[T]) -> Bool {
   let offset = if self.distance_to_next_step <= 0L {
     0L
   } else {
-    ceil_div(self.distance_to_next_step, self.distance_per_sample)
+    @clock_grid.ceil_div(self.distance_to_next_step, self.distance_per_sample)
   }
   // Several boundaries can land on one sample. Advance one at a time.
   let index = self.next_step_index

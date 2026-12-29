@@ -3,6 +3,7 @@ import {
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/time",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
 }

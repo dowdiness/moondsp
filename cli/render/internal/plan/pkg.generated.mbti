@@ -3,9 +3,9 @@ package "dowdiness/moondsp/cli/render/internal/plan"
 
 import {
   "dowdiness/moondsp/internal/cuts",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/time",
-  "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
 }
 
@@ -48,7 +48,7 @@ pub struct PartRun {
 }
 
 pub struct RenderSpec {
-  tempo : @transport.Tempo
+  tempo : @meter.Tempo
   extent : Extent
   window : @cuts.Window
   parts : ArrayView[PartRun]
@@ -56,7 +56,7 @@ pub struct RenderSpec {
   layers : ArrayView[@mini.ScoreLayer]
   // private fields
 }
-pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate) -> Self raise BoundsError
+pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @meter.Tempo, @meter.SampleRate) -> Self raise BoundsError
 pub fn RenderSpec::repeating(Self) -> Repeating?
 
 type Repeating

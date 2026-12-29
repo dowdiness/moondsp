@@ -151,11 +151,12 @@ Shared authoring identity:
 | [`identity/`](../identity/README.mbt.md) | Type-safe stable node identifiers and monotonic revision tokens for structural live-editing trees | `PatchNodeId`, `PatternNodeId`, `SectionId`, `SectionLayerId`, `OccurrenceId`, `Revision` |
 | `time/` | Exact `Rational` musical time (leaf package below both `pattern` and `transport`) | `Rational` |
 | [`pattern/`](../pattern/README.mbt.md) | Queryable musical pattern algebra with exact `@time.Rational` time, polyrhythmic combinators, and `ControlMap` events | `Pat[A]`, `TimeSpan`, `Event[A]`, `ControlMap`, `sequence`, `stack`, `controls`, `PatternDoc` |
-| [`score/sound/`](../score/sound/) | Built-in sound vocabulary for score events and consumers that do not need the pattern engine, such as embedded sequencers | `Sound`, `Kind`, `Note`, `Catalog` |
+| [`palette/`](../palette/) | Built-in sound vocabulary for score events and consumers that do not need the pattern engine, such as embedded sequencers | `Sound`, `Kind`, `Note`, `Catalog` |
 | [`score/`](../score/) | Composes playable patterns from notes, sounds played by name, and rests | `Pattern`, `note`, `sound`, `play`, `rest`, `sequence`, `stack`, `ScoreEvent` |
 | [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `Draft`, `PlaybackInput` |
 | [`song/`](../song/README.mbt.md) | Places layered sections on a timeline and lists their playback entries | `section`, `arrange`, `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[O]` |
-| [`transport/`](../transport/README.mbt.md) | One musical clock, exact sample and position conversions, and independent step loops with live edits | `Clock`, `SampleRate`, `Tempo`, `BlockFrames`, `Reachable`, `StepRate`, `StepLayout`, `Steps[T]`, `Track[T]`, `Playhead[T]`, `Cue[T]`, `StepView[T]`, `NextStep[T]`, `LoopView[T]`, `Sequencer[T]`, `InvalidSampleRate`, `InvalidBlockSize`, `StepLayoutError`, `LoopLengthChange`, `ClockExhausted`, `ClockStatus`, `BlockStatus`, `TempoOutOfRange` |
+| [`meter/`](../meter/) | Pure immutable musical time coordinates and exact sample/cycle grid conversions (zero mutable clock state) | `SampleRate`, `Tempo`, `BlockFrames`, `TickGrid`, `InvalidSampleRate`, `InvalidBlockSize`, `TempoOutOfRange` |
+| [`transport/`](../transport/README.mbt.md) | One musical clock, exact sample and position conversions, and independent step loops with live edits | `Clock`, `Reachable`, `StepRate`, `StepLayout`, `Steps[T]`, `Track[T]`, `Playhead[T]`, `Cue[T]`, `StepView[T]`, `NextStep[T]`, `LoopView[T]`, `Sequencer[T]`, `StepLayoutError`, `LoopLengthChange`, `ClockStatus`, `BlockStatus` |
 | [`step_score/`](../step_score/) | Step grids of up to 64 slots, each a sound or a rest, with equal subdivisions in each cycle, for embedded playback | `GridShape`, `GridError`, `StepScore` |
 | [`step_score/mini/`](../step_score/mini/) | Strict offline conversion: capture the Mini prefix described by a checked `GridShape` and repeat it as a step grid, without a live player or parameter locks | `lower_steps`, `emit_steps` |
 | [`scheduler/`](../scheduler/README.mbt.md) | Audio block quantization on the transport clock, note lifecycle tracking, and voice-scope reconciliation | `PatternScheduler`, `PatternVoiceScope`, `SongVoiceScope` |
@@ -191,7 +192,8 @@ Shared authoring identity:
 │   ├── identity/       Stable ID wrappers and revision tokens for incremental editing
 │   ├── time/           Exact Rational musical time (leaf below pattern and transport)
 │   ├── pattern/        Pattern engine: spans, combinators, and control maps (zero DSP dep)
-│   ├── score/sound/    Built-in sound vocabulary without a pattern dependency
+│   ├── palette/        Built-in sound vocabulary without a pattern dependency
+│   ├── meter/          Pure musical time coordinates (SampleRate, Tempo, BlockFrames, TickGrid)
 │   ├── score/          Score events with pattern controls
 │   ├── mini/           Mini-notation parser: text expressions to Pat[ControlMap]
 │   ├── song/           Long-form song layout: sections, layers, parts, playback entries

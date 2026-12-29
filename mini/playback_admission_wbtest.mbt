@@ -50,7 +50,7 @@ test "bounded parser nesting, silent rhythm masking, and comment safety" {
   let deep_parens = Array::make(2000, "(").join("") +
     "note(\"60\")" +
     Array::make(2000, ")").join("")
-  let parser = Parser(deep_parens, catalog=@sound.Catalog::standard())
+  let parser = Parser(deep_parens, catalog=@palette.Catalog::standard())
   let rejected = try parser.parse_syntax_expr() catch {
     problem => problem == OverLimit(Nesting(32))
   } noraise {
@@ -738,17 +738,17 @@ test "a late start does not spend the material's time precision budget" {
   let score = finish_score(input, hz=48000)
   assert_true(draft.check_playback_within(score.window) is Ok(_))
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.001),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.001),
+    @meter.SampleRate(48000.0),
   )
-  let run = @fixture.performance(clock, @transport.BlockFrames(128))
+  let run = @fixture.performance(clock.grid(), @meter.BlockFrames(128))
   @fixture.restart(run, score.program)
   let start = @time.Rational(20497L, 2L)
-  let expected = clock.sample_at(@transport.reachable(start).unwrap())
+  let expected = clock.sample_at(@meter.reachable(start).unwrap())
   assert_true(
     clock.advance(((expected - 1L) / 128L * 128L).to_uint()) is Completed,
   )
-  assert_true(@read.begin_window(run) is Completed)
+  assert_true(@read.begin_window(run, clock.tick(), clock.tempo()) is Completed)
   assert_true(@read.next_entry(run))
   let rows = @read.rows(run)
   assert_true(@read.is_onset(rows, 0))
@@ -948,7 +948,7 @@ test "a budget error comes at once when every method doubles the work" {
 
 ///|
 test "a budget error names a host's own instrument" {
-  let catalog = @sound.Catalog::standard().add_instrument("tick")
+  let catalog = @palette.Catalog::standard().add_instrument("tick")
   let source = "note(\"C4 E4 G4\").s(\"tick\").lpf(sine.range(400, 2400).slow(4))"
   let pools = ReadOnlyArray::makei(pool_count + 1, _ => {
     @compiled.PoolProfile(

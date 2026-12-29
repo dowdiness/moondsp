@@ -40,7 +40,7 @@ fn Config::playing(
   let sequencer = @transport.Sequencer(
     steps,
     millibeats(self.milli.to_int()),
-    sample_rate=@transport.SampleRate(self.rate.to_double()),
+    sample_rate=@meter.SampleRate(self.rate.to_double()),
   )
   sequencer.start()
   sequencer
@@ -109,7 +109,7 @@ fn lengths(raw : Array[UInt32]) -> Array[Int32] {
 priv enum Change[T] {
   Edit(Int32, T?)
   Play(Array[T?])
-  SetTempo(@transport.Tempo)
+  SetTempo(@meter.Tempo)
 }
 
 ///|
@@ -150,7 +150,7 @@ fn[T] played(
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
     i += 1
-    assert_true(sequencer.begin_block(@transport.BlockFrames(length)) is Ready)
+    assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
     while sequencer.track.next_onset()
           is Step(offset~, payload=Some(payload), ..) {
       assert_true(offset >= 0 && offset < length)
@@ -166,8 +166,8 @@ test "four on the floor at 48 kHz and 120 BPM plays every 24000 samples" {
   let steps = [ for i in 0..<16 => if i % 4 == 0 { Some(i) } else { None } ]
   let sequencer = @transport.Sequencer(
     @transport.Steps::over(steps[:], cycles=1),
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   sequencer.start()
   assert_eq(
@@ -219,9 +219,7 @@ test "prop: block boundaries on onset samples change nothing" {
     let mut sample = 0L
     for length in lengths {
       guard sample < until else { break }
-      assert_true(
-        sequencer.begin_block(@transport.BlockFrames(length)) is Ready,
-      )
+      assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
       while sequencer.track.next_onset()
             is Step(offset~, payload=Some(payload), ..) {
         let at = sample + offset.to_int64()
@@ -315,9 +313,7 @@ test "prop: a tempo change while a block is read takes effect from the next bloc
       let mut sample = 0L
       for i = 0; sample < until; i = i + 1 {
         let length = lengths[i % lengths.length()]
-        assert_true(
-          sequencer.begin_block(@transport.BlockFrames(length)) is Ready,
-        )
+        assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
         let mut read = 0
         while sequencer.track.next_onset()
               is Step(offset~, payload=Some(payload), ..) {
@@ -351,7 +347,7 @@ test "prop: a restart plays what a fresh sequencer plays; a stopped one plays no
     let sequencer = config.started()
     let last = (before % 8U).reinterpret_as_int()
     for i in 0..<=last {
-      let frames = @transport.BlockFrames(lengths[i % lengths.length()])
+      let frames = @meter.BlockFrames(lengths[i % lengths.length()])
       assert_true(sequencer.begin_block(frames) is Ready)
       if i < last {
         while sequencer.track.next_onset() is Step(..) {
@@ -395,7 +391,7 @@ test "prop: a block is refused until the last one is read to its end, and no ons
       } else {
         until - sample
       }).to_int()
-      let frames = @transport.BlockFrames(length)
+      let frames = @meter.BlockFrames(length)
       assert_true(sequencer.begin_block(frames) is Ready)
       let mut ended = false
       for _ in 0..<(limits[i % limits.length()] % 4U).reinterpret_as_int() {

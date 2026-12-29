@@ -6,10 +6,10 @@ import {
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/compiled_score",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/score",
-  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
@@ -33,23 +33,23 @@ pub const DEFAULT_MASTER_DRIVE : Double = 0.0
 
 pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
-pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @sound.Catalog) -> PatternSlice raise CaptureError
+pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @palette.Catalog) -> PatternSlice raise CaptureError
 
-pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
+pub fn methods_after(String, catalog? : @palette.Catalog) -> Array[Call]
 
 pub fn nearest_limits(Array[Spending]) -> Array[Spending]
 
 pub fn notation_marks() -> Array[Term]
 
-pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem
+pub fn parse(String, catalog? : @palette.Catalog) -> @score.Pattern raise SourceProblem
 
-pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
+pub fn parse_song(String, catalog? : @palette.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
 
-pub fn project_notation(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
+pub fn project_notation(String, String, catalog? : @palette.Catalog) -> @json.Json raise SourceProblem
 
 pub fn sample_root(String) -> @pitch.RootPitch?
 
-pub fn vocabulary(catalog? : @sound.Catalog) -> Vocabulary
+pub fn vocabulary(catalog? : @palette.Catalog) -> Vocabulary
 
 // Errors
 #derive(@debug.Debug)
@@ -91,7 +91,7 @@ pub impl Show for SourceProblem
 pub(all) enum Answer {
   Meant(Array[Call])
   Among(Array[Call])
-  AmongSounds(@sound.Catalog)
+  AmongSounds(@palette.Catalog)
 }
 
 #derive(Eq, @debug.Debug)
@@ -172,7 +172,7 @@ pub impl @json.ToJson for Call
 
 pub struct CapturedOnset {
   at : @time.Rational
-  note : @sound.Note
+  note : @palette.Note
   controls : @pattern.ControlMap
   bound_controls : ArrayView[@control.Control]
 }
@@ -187,11 +187,11 @@ pub struct DelayConfig {
 pub fn DelayConfig::default() -> Self
 
 type Draft
-pub fn Draft::Draft(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
-pub fn Draft::catalog(Self) -> @sound.Catalog
+pub fn Draft::Draft(String, catalog? : @palette.Catalog) -> Self raise DraftEditError
+pub fn Draft::catalog(Self) -> @palette.Catalog
 pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[Playable, DraftDiagnostic]
 pub fn Draft::edit(Self, EditTransaction) -> Result[DraftState, DraftEditError]
-pub fn Draft::extend_catalog(Self, @sound.Catalog) -> Result[DraftState, DraftEditError]
+pub fn Draft::extend_catalog(Self, @palette.Catalog) -> Result[DraftState, DraftEditError]
 pub fn Draft::locate_origin(Self, @score.EvaluatedEvent) -> OriginLocation
 pub fn Draft::prepare_playback(Self) -> Result[PlaybackInput, DraftDiagnostic]
 pub fn Draft::reset(Self, String) -> Result[DraftState, DraftEditError]
@@ -284,9 +284,9 @@ pub impl Show for PlaybackBudget
 
 type PlaybackInput
 pub fn PlaybackInput::compile_program(Self) -> @score.ScoreProgram raise SourceProblem
-pub fn PlaybackInput::decode_wire(String, catalog? : @sound.Catalog) -> Result[Self, String]
+pub fn PlaybackInput::decode_wire(String, catalog? : @palette.Catalog) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
-pub fn PlaybackInput::text(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
+pub fn PlaybackInput::text(String, catalog? : @palette.Catalog) -> Self raise DraftEditError
 
 #derive(Eq, @debug.Debug)
 pub enum Position {
@@ -304,8 +304,8 @@ pub impl @json.ToJson for Position
 type PreparedScore
 pub fn PreparedScore::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, ScoreInfo, Array[Spending]) raise SourceProblem
 pub fn PreparedScore::from_input(PlaybackInput) -> Self raise SourceProblem
-pub fn PreparedScore::from_pattern(@score.Pattern, catalog? : @sound.Catalog) -> Self raise SourceProblem
-pub fn PreparedScore::from_song(@song.Song[@score.Pattern], repeat? : Bool, catalog? : @sound.Catalog) -> Self raise SourceProblem
+pub fn PreparedScore::from_pattern(@score.Pattern, catalog? : @palette.Catalog) -> Self raise SourceProblem
+pub fn PreparedScore::from_song(@song.Song[@score.Pattern], repeat? : Bool, catalog? : @palette.Catalog) -> Self raise SourceProblem
 pub fn PreparedScore::info(Self) -> ScoreInfo
 
 type ScoreInfo
@@ -316,10 +316,10 @@ pub fn ScoreInfo::end(Self) -> @time.Rational?
 pub fn ScoreInfo::layers(Self) -> Array[ScoreLayer]
 pub fn ScoreInfo::layout(Self) -> ScoreLayout
 pub fn ScoreInfo::master(Self) -> MasterConfig
-pub fn ScoreInfo::of_output(@compiled_score.Output, Array[@sound.Sample]) -> Self
+pub fn ScoreInfo::of_output(@compiled_score.Output, Array[@palette.Sample]) -> Self
 pub fn ScoreInfo::outline(Self) -> ArrayView[PartOutline]
 pub fn ScoreInfo::repeat(Self) -> @pattern.Repeat?
-pub fn ScoreInfo::samples(Self) -> ArrayView[@sound.Sample]
+pub fn ScoreInfo::samples(Self) -> ArrayView[@palette.Sample]
 pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
 
 type ScoreLayer

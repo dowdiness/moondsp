@@ -71,7 +71,7 @@ test "a sustained note's gain keeps changing after its onset" {
 
 ///|
 test "a song defaults to a full pass with rests, even when it repeats" {
-  let verse = @song.section("verse", @score.play(@sound.pluck, pitch=60.0))
+  let verse = @song.section("verse", @score.play(@palette.pluck, pitch=60.0))
   let bridge = @song.section("bridge", @score.rest(), cycles=2)
   let song = @song.arrange([verse, bridge, verse])
   let pass = @render.audio(song, bpm=480.0)
@@ -88,13 +88,13 @@ test "a song defaults to a full pass with rests, even when it repeats" {
 
 ///|
 test "MoonBit and Mini use the same drum and instrument routing" {
-  for sound in @sound.standard_instruments {
+  for sound in @palette.standard_instruments {
     let direct = @render.audio("s(\"\{sound.name()}\")", length=Frames(513L))
     let typed = @render.audio(@score.play(sound), length=Frames(513L))
     assert_true(typed.samples.any(s => s != 0.0))
     assert_true(typed.samples == direct.samples)
   }
-  for instrument in @sound.standard_instruments {
+  for instrument in @palette.standard_instruments {
     let direct = @render.audio(
       "note(\"C4\").s(\"\{instrument.name()}\")",
       length=Frames(513L),
@@ -110,7 +110,7 @@ test "MoonBit and Mini use the same drum and instrument routing" {
 
 ///|
 test "the same built-in samples sound in Mini and typed compositions" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   for name in ["ping", "burst", "piano_c4", "kalimba_g5"] {
     let sample = catalog.find(name).unwrap()
     let direct = @render.audio("s(\"\{name}\")", length=Frames(4096L))
@@ -152,8 +152,8 @@ test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
 
 ///|
 test "a sample of another catalog does not play" {
-  let standard = @sound.Catalog::standard().samples()[0].sound
-  let other = @sound.Catalog::standard()
+  let standard = @palette.Catalog::standard().samples()[0].sound
+  let other = @palette.Catalog::standard()
     .add_sample("outside", root=@moondsp.RootPitch(69.0))
     .find("outside")
     .unwrap()
@@ -168,7 +168,7 @@ test "a sample of another catalog does not play" {
 
 ///|
 test "a non-finite pitch cannot trigger a default note or sample" {
-  let sample = @sound.Catalog::standard().find("ping").unwrap()
+  let sample = @palette.Catalog::standard().find("ping").unwrap()
   for pitch in [@double.not_a_number, @double.neg_infinity, @double.infinity] {
     for music in [@score.note(pitch), @score.play(sample, pitch~)] {
       try @render.audio(music, length=Frames(128L)) catch {
@@ -221,7 +221,7 @@ test "seconds round once at the output rate and frames stay exact" {
   assert_eq(@render.capture(p, Cycles(0)).frames(), 0)
   assert_eq(p.sample_position(), 0.0)
   assert_eq(@render.capture(p, Seconds(0.125)).frames(), 6000)
-  p.set_tempo(@transport.Tempo(240.0))
+  p.set_tempo(@meter.Tempo(240.0))
   assert_eq(@render.capture(p, Cycles(1)).frames(), 48000)
 }
 
@@ -432,13 +432,13 @@ test "a host can load the needed samples once, outside audio processing" {
   let requested = []
   let p = @player.Player(
     ctx,
-    @sounds.standard(),
+    @presets.standard(),
     missing_samples=Loaded(sample => {
       requested.push(sample.sound.name())
       if sample.waveform is Recorded {
         raise HostOffline
       }
-      @sounds.load_generated(store, rate, samples=[sample])
+      @presets.load_generated(store, rate, samples=[sample])
     }),
   )
   let cue = p.compile("s(\"ping ping\")")
@@ -472,7 +472,7 @@ test "a loader that skips the requested waveform fails before playback" {
   )
   let p = @player.Player(
     ctx,
-    @sounds.standard(),
+    @presets.standard(),
     missing_samples=Loaded(_ => ()),
   )
   let cue = p.compile("s(\"ping\")")
@@ -518,7 +518,7 @@ test "a missing waveform leaves a paused and resumed performance playing" {
     sample_rate=@moondsp.SampleRate(48000),
     block_size=128,
   )
-  let player = @player.Player(ctx, @sounds.standard())
+  let player = @player.Player(ctx, @presets.standard())
   let kick = player.compile("s(\"bd\")")
   let full = player.compile("let kick = s(\"bd\"); stack(kick, s(\"ping\"))")
   kick.start()
@@ -546,13 +546,13 @@ test "a failed load leaves the performance that was playing" {
   let requested = []
   let player = @player.Player(
     ctx,
-    @sounds.standard(),
+    @presets.standard(),
     missing_samples=Loaded(sample => {
       requested.push(sample.sound.name())
       if sample.waveform is Recorded {
         raise HostOffline
       }
-      @sounds.load_generated(store, rate, samples=[sample])
+      @presets.load_generated(store, rate, samples=[sample])
     }),
   )
   let source =

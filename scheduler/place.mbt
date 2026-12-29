@@ -764,5 +764,10 @@ fn PatternScheduler::tell_new_places(self : PatternScheduler) -> Unit {
   let new = FixedArray::from_iter(
     playing.places.iter().filter(place => !place.is_told),
   )
-  places.follow_score({ ..playing, places: new, }, place_reader, run, 0L)
+  places.follow_score(
+    { ..playing, places: new, },
+    place_reader,
+    run,
+    self.clock.tick(),
+  )
 }

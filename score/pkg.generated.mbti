@@ -4,9 +4,9 @@ package "dowdiness/moondsp/score"
 import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/rhythm",
-  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }
@@ -54,7 +54,7 @@ pub fn BufferedEvent::part(Self) -> @time.Span
 pub fn BufferedEvent::pitch(Self) -> Double
 pub fn BufferedEvent::reference(Self, ScoreProgram, Int32) -> ReferenceAnchor
 pub fn BufferedEvent::reference_count(Self) -> Int32
-pub fn BufferedEvent::sound(Self, ScoreProgram) -> @sound.Sound
+pub fn BufferedEvent::sound(Self, ScoreProgram) -> @palette.Sound
 pub fn BufferedEvent::to_event(Self, ScoreProgram) -> EvaluatedEvent
 pub fn BufferedEvent::whole(Self) -> @time.Span
 
@@ -126,7 +126,7 @@ pub fn[V : ControlValue] Pattern::gain(Self, V) -> Self raise @pattern.InvalidCo
 pub fn Pattern::note(Double) -> Self
 pub fn[V : ControlValue] Pattern::pan(Self, V) -> Self raise @pattern.InvalidControl
 #as_free_fn
-pub fn Pattern::play(@sound.Sound, pitch? : Double) -> Self
+pub fn Pattern::play(@palette.Sound, pitch? : Double) -> Self
 #as_free_fn
 pub fn Pattern::rest() -> Self
 pub fn Pattern::reverse(Self) -> Self
@@ -150,8 +150,8 @@ pub fn PatternExpr::control_buses(Self, anchors? : SourceAnchors) -> Array[@patt
 pub fn PatternExpr::control_traces(Self, @identity.SourceAtomId, anchors? : SourceAnchors) -> Array[@pattern.ControlTrace]
 pub fn PatternExpr::cost_shares(Self, QueryCostMetric, Double, from_cycle_start? : Bool, anchors? : SourceAnchors) -> ReadOnlyArray[(CostCulprit, Double)]
 pub fn PatternExpr::each_child(Self, (Self) -> Unit) -> Unit
-pub fn PatternExpr::each_heard_sample(Self, (@sound.Sound) -> Unit raise?) -> Unit raise?
-pub fn PatternExpr::each_heard_sample_at(Self, expr_pos~ : (Self) -> Int32, voice_pos~ : (Self) -> ArrayView[Int32], (@sound.Sound, Int32) -> Unit raise?) -> Unit raise?
+pub fn PatternExpr::each_heard_sample(Self, (@palette.Sound) -> Unit raise?) -> Unit raise?
+pub fn PatternExpr::each_heard_sample_at(Self, expr_pos~ : (Self) -> Int32, voice_pos~ : (Self) -> ArrayView[Int32], (@palette.Sound, Int32) -> Unit raise?) -> Unit raise?
 pub fn PatternExpr::entry_period(Self) -> @pattern.Period?
 pub fn PatternExpr::query_cost(Self, Double, from_cycle_start? : Bool, anchors? : SourceAnchors) -> QueryCost
 pub fn PatternExpr::repeat(Self) -> @pattern.Repeat
@@ -161,11 +161,11 @@ pub impl Hash for PatternExpr
 
 pub(all) enum PatternExprKind {
   Combine(PatternStructure[PatternExpr])
-  Play(@sound.Note)
-  Chord(@sound.Sound, ReadOnlyArray[Int32])
+  Play(@palette.Note)
+  Chord(@palette.Sound, ReadOnlyArray[Int32])
   Reference(@identity.PatternNodeId, PatternExpr, label~ : String?)
   Jux(PatternExpr, PatternExpr)
-  Instruments(PatternExpr, PatternTree[@sound.Sound])
+  Instruments(PatternExpr, PatternTree[@palette.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
   Control(PatternExpr, ScoreControl, PatternTree[ControlInput])
 }
@@ -232,17 +232,17 @@ pub fn ReferenceBinding::ReferenceBinding(definition_id~ : @identity.DefinitionI
 
 pub(all) enum ScoreControl {
   Common(@control.Control)
-  Declared(@sound.DeclaredControl)
+  Declared(@palette.DeclaredControl)
 }
 pub fn ScoreControl::keys(Self) -> ReadOnlyArray[@control.Control]
 pub fn ScoreControl::name(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {
-  note : @sound.Note
+  note : @palette.Note
   controls : @pattern.ControlMap
 }
-pub fn ScoreEvent::ScoreEvent(@sound.Note) -> Self
+pub fn ScoreEvent::ScoreEvent(@palette.Note) -> Self
 
 pub struct ScoreProgram {
   buses : ReadOnlyArray[SignalBus]
@@ -252,7 +252,8 @@ pub struct ScoreProgram {
 }
 pub fn ScoreProgram::compile(Pattern) -> Self raise VmCompileError
 pub fn ScoreProgram::compile_expr(PatternExpr, anchors? : SourceAnchors) -> Self raise VmCompileError
-pub fn ScoreProgram::compile_song(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self raise VmCompileError
+pub fn ScoreProgram::compile_song(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool) -> Self raise VmCompileError
+pub fn ScoreProgram::compile_song_anchored(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self raise VmCompileError
 
 type ScoreVM
 pub fn ScoreVM::ScoreVM() -> Self

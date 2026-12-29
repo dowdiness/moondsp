@@ -1,7 +1,7 @@
 ///|
 /// The sounds an unknown `name` could mean, as `did you mean ...?`. `None` when
 /// nothing is close.
-fn sound_hint(name : String, catalog : @sound.Catalog) -> String? {
+fn sound_hint(name : String, catalog : @palette.Catalog) -> String? {
   let sounds = [
     ..catalog
     .instruments()
@@ -36,7 +36,7 @@ fn NotationCursor::unknown_sound(
   self : NotationCursor,
   at : Int32,
   name : String,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> SourceProblem {
   if catalog.effect(name) is Some(_) {
     return self.mistake(

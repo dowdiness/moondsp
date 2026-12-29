@@ -11,14 +11,14 @@ fn sequenced_drums(
   through_frame : Int32,
 ) -> Array[(Int32, String)] raise {
   let sequencer = @transport.Sequencer(
-    grid.to_steps(),
+    try! @transport.Steps::over(grid.sounds(), cycles=grid.shape().cycles.count),
     grid.tempo(),
-    sample_rate=@transport.SampleRate(48000.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   sequencer.start()
   let onsets = []
   for frame = 0; frame <= through_frame; frame = frame + 127 {
-    let block = @transport.BlockFrames((through_frame - frame + 1).min(127))
+    let block = @meter.BlockFrames((through_frame - frame + 1).min(127))
     assert_true(sequencer.begin_block(block) is Ready)
     while sequencer.track.next_onset() is Step(offset~, payload=Some(drum), ..) {
       onsets.push((frame + offset, drum.name()))
@@ -55,10 +55,10 @@ test "a two-cycle Mini drum grid survives emission and plays across both cycles"
 
 ///|
 test "every sound of a catalog survives a round trip" {
-  let catalog = @sound.Catalog::standard().add_instrument("tick")
+  let catalog = @palette.Catalog::standard().add_instrument("tick")
   let sounds = catalog.sounds().to_array()
   let grid = @step_score.StepScore(
-    @transport.Tempo(120.0),
+    @meter.Tempo(120.0),
     sounds.map(sound => Some(sound))[:],
     cycles=1,
   )
@@ -254,8 +254,8 @@ test "capturing rests succeeds while capturing a Song is refused explicitly" {
 
 ///|
 test "a hardware drum table cannot be split into unequal cycles" {
-  let table : Array[@sound.Sound?] = [None, None, None]
-  let tempo = @transport.Tempo(120.0)
+  let table : Array[@palette.Sound?] = [None, None, None]
+  let tempo = @meter.Tempo(120.0)
   try @step_score.StepScore(tempo, table[:], cycles=2) catch {
     @step_score.UnevenSlotCount(slots, cycles) =>
       assert_eq((slots, cycles), (3, 2))
@@ -267,11 +267,14 @@ test "a hardware drum table cannot be split into unequal cycles" {
 
 ///|
 test "an editable two-cycle table does not alter the original captured grid" {
-  let bd = @sound.Catalog::standard().find("bd").unwrap()
+  let bd = @palette.Catalog::standard().find("bd").unwrap()
   let table = [Some(bd), None, Some(bd), None]
-  let grid = @step_score.StepScore(@transport.Tempo(120.0), table[:], cycles=2)
+  let grid = @step_score.StepScore(@meter.Tempo(120.0), table[:], cycles=2)
   table[0] = None
-  let editable = grid.to_steps()
+  let editable = try! @transport.Steps::over(
+    grid.sounds(),
+    cycles=grid.shape().cycles.count,
+  )
   editable[2] = None
   assert_eq(grid.shape().steps_per_cycle, 2)
   assert_eq(sequenced_drums(grid, 192000), [
@@ -311,16 +314,12 @@ test "all-rest percussion keeps grid length and effective decimal tempo" {
 
 ///|
 test "the densest supported grid can be emitted and lowered again" {
-  let bd = @sound.Catalog::standard().find("bd").unwrap()
-  let sd = @sound.Catalog::standard().find("sd").unwrap()
+  let bd = @palette.Catalog::standard().find("bd").unwrap()
+  let sd = @palette.Catalog::standard().find("sd").unwrap()
   let drums = [
     for i in 0..<@step_score.MAX_STEPS => Some(if i % 2 == 0 { bd } else { sd })
   ]
-  let grid = @step_score.StepScore(
-    @transport.Tempo(137.125),
-    drums[:],
-    cycles=1,
-  )
+  let grid = @step_score.StepScore(@meter.Tempo(137.125), drums[:], cycles=1)
   let round_trip = @mini.lower_steps(@mini.emit_steps(grid), shape=grid.shape())
   assert_eq(round_trip.tempo().bpm(), 137.125)
   assert_eq(drum_names(round_trip), drum_names(grid))
@@ -380,7 +379,7 @@ test "drum controls are refused even when an automation starts without a value" 
 
 ///|
 test "a control that an instrument declares is refused, not dropped" {
-  let table = @sound.ControlTableBuilder()
+  let table = @palette.ControlTableBuilder()
   let hardness = table.add(
     "hardness",
     ownership=VoiceOnset,
@@ -393,7 +392,7 @@ test "a control that an instrument declares is refused, not dropped" {
     max=1.0,
     default=0.0,
   )
-  let catalog = @sound.Catalog::standard().add_instrument(
+  let catalog = @palette.Catalog::standard().add_instrument(
     "chime",
     controls=table.finish(),
   )
@@ -433,7 +432,7 @@ test "unsupported score material is refused" {
     (
       "note(\"D4\")",
       UnsupportedPitch(
-        @sound.Note(@sound.default_sound, pitch=62.0),
+        @palette.Note(@palette.default_sound, pitch=62.0),
         @time.Rational(0L, 1L),
       ),
     ),

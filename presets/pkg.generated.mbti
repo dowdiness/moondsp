@@ -1,21 +1,21 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/sounds"
+package "dowdiness/moondsp/presets"
 
 import {
   "dowdiness/moondsp/dsp",
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/sound_bank",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn generate(@sound.Generator, @dsp.SampleRate) -> FixedArray[Float]
+pub fn generate(@palette.Generator, @dsp.SampleRate) -> FixedArray[Float]
 
-pub fn load_generated(@dsp.SampleStore, @dsp.SampleRate, samples? : ArrayView[@sound.Sample]) -> Unit raise SampleRefused
+pub fn load_generated(@dsp.SampleStore, @dsp.SampleRate, samples? : ArrayView[@palette.Sample]) -> Unit raise SampleRefused
 
-pub fn recorded() -> Array[@sound.Sample]
+pub fn recorded() -> Array[@palette.Sample]
 
-pub fn register_pcm(@dsp.SampleStore, @sound.Sample, FixedArray[Float], layout~ : @dsp.PcmLayout) -> Unit raise SampleRefused
+pub fn register_pcm(@dsp.SampleStore, @palette.Sample, FixedArray[Float], layout~ : @dsp.PcmLayout) -> Unit raise SampleRefused
 
 pub fn standard() -> @sound_bank.Sounds
 
@@ -23,8 +23,8 @@ pub fn standard() -> @sound_bank.Sounds
 #derive(@debug.Debug)
 pub(all) suberror SampleRefused {
   OtherRate(Double)
-  Limit(@sound.Sample, @dsp.SampleLimit)
-  NotFinite(@sound.Sample)
+  Limit(@palette.Sample, @dsp.SampleLimit)
+  NotFinite(@palette.Sample)
 }
 pub impl Show for SampleRefused
 
@@ -34,7 +34,7 @@ pub fn Recording::frames(Self) -> @dsp.FrameCount
 pub fn Recording::from_mono(FixedArray[Float], @dsp.SampleRate) -> Self
 pub fn Recording::from_stereo(FixedArray[Float], @dsp.SampleRate) -> Self?
 pub fn Recording::layout(Self) -> @dsp.PcmLayout
-pub fn Recording::register(Self, @dsp.SampleStore, @sound.Sample, @dsp.SampleRate) -> Unit raise SampleRefused
+pub fn Recording::register(Self, @dsp.SampleStore, @palette.Sample, @dsp.SampleRate) -> Unit raise SampleRefused
 pub fn Recording::samples(Self) -> ArrayView[Float]
 pub fn Recording::scalar_count(Self) -> @dsp.ScalarCount
 
