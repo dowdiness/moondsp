@@ -95,8 +95,8 @@ struct ClapSynth {
   params : FixedArray[Double]
   /// The controls of the next note, over `params`.
   note : ClapNote
-  /// Frames rendered since activation: the time voices read their buses at.
-  mut rendered_frames : Int64
+  /// Set when any voice parameter changes, cleared after pushing into sounding voices.
+  mut params_dirty : Bool
 }
 
 ///|
@@ -112,34 +112,19 @@ priv enum ClapControl {
 }
 
 ///|
-/// A note's controls: its MIDI key and velocity, and the voice buses at their
-/// current host values, each with a reader made once at activation, so
-/// starting a note allocates nothing.
+/// A note's controls: its MIDI key and velocity, plus a view over the synth's
+/// shared host parameters so starting or updating voices allocates nothing and
+/// needs no per-parameter closures.
 priv struct ClapNote {
   mut key : Double
   /// The note's velocity, from 0 to 1, which sets its voice-frame gain.
   mut velocity : Double
   params : FixedArray[Double]
-  gain : ((Int64, Int64) -> @moondsp.ControlValue)?
-  cutoff : ((Int64, Int64) -> @moondsp.ControlValue)?
-  resonance : ((Int64, Int64) -> @moondsp.ControlValue)?
-  pan : ((Int64, Int64) -> @moondsp.ControlValue)?
 }
 
 ///|
 fn ClapNote::ClapNote(params : FixedArray[Double]) -> ClapNote {
-  let bus = (id : Int32) => {
-    Some((_ : Int64, _ : Int64) => @moondsp.ControlValue(params[id]))
-  }
-  {
-    key: 0.0,
-    velocity: 0.0,
-    params,
-    gain: bus(PARAM_VOICE_GAIN),
-    cutoff: bus(PARAM_CUTOFF_HZ),
-    resonance: bus(PARAM_RESONANCE),
-    pan: bus(PARAM_PAN),
-  }
+  { key: 0.0, velocity: 0.0, params, }
 }
 
 ///|
@@ -156,16 +141,10 @@ fn ClapNote::value(self : ClapNote, key : ClapControl) -> @moondsp.ControlValue 
 }
 
 ///|
-fn ClapNote::reader(
-  self : ClapNote,
-  key : ClapControl,
-) -> ((Int64, Int64) -> @moondsp.ControlValue)? {
+fn ClapNote::follows(_ : ClapNote, key : ClapControl) -> Bool {
   match key {
-    Gain => self.gain
-    Cutoff => self.cutoff
-    Resonance => self.resonance
-    Pan => self.pan
-    Note | Velocity | Gate => None
+    Gain | Cutoff | Resonance | Pan => true
+    Note | Velocity | Gate => false
   }
 }
 
@@ -369,7 +348,7 @@ pub fn ClapSynth::ClapSynth(
     last_frame_count: 0,
     params,
     note: ClapNote(params),
-    rendered_frames: 0L,
+    params_dirty: false,
   }
 }
 
@@ -486,7 +465,7 @@ pub fn ClapSynth::note_on(
   guard self.pool.note_on(
       self.note,
       value=ClapNote::value,
-      reader=ClapNote::reader,
+      follows=ClapNote::follows,
     )
     is Started(handle) else {
     return false
@@ -532,7 +511,12 @@ fn ClapSynth::store_param(
   max : Double,
 ) -> Bool {
   guard value >= min && value <= max else { return false }
-  self.params[id] = value
+  if self.params[id].reinterpret_as_int64() != value.reinterpret_as_int64() {
+    self.params[id] = value
+    if id != PARAM_MASTER_GAIN {
+      self.params_dirty = true
+    }
+  }
   true
 }
 
@@ -589,9 +573,11 @@ pub fn ClapSynth::process(self : ClapSynth, frame_count : Int32) -> Int32 {
   self.last_frame_count = frame_count
   let out = self.output.mut_view(end=frame_count)
   out.fill(0.0)
-  self.pool.update_follows(self.rendered_frames, 1L)
+  if self.params_dirty {
+    self.pool.push_follows_all(self.note, value=ClapNote::value)
+    self.params_dirty = false
+  }
   self.pool.process(output=out)
-  self.rendered_frames = self.rendered_frames + frame_count.to_int64()
   let gain = Float::from_double(self.master_gain())
   let left = self.output.left
   let right = self.output.right
