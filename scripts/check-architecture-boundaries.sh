@@ -177,10 +177,10 @@ check_manifest "internal/master/moon.pkg" '^dowdiness/moondsp$'
 check_manifest "internal/cuts/moon.pkg" '^dowdiness/moondsp/(time|transport)$'
 check_manifest "internal/take/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/cuts|player))$'
 # Pure sound/patch authoring extracted from `player/` (#825 Phase 0A).
-# Implementation body + module-internal score-text/player protocol live in
 # `sound_bank` owns the public sound/patch authoring types directly and marks
-# score-text / player plumbing `#internal(sound_bank)` so external modules can
-# import and use `sound_bank` types directly without `internal/` alias errors.
+# score-text / player plumbing `#internal(sound_bank)` (warning externally,
+# error under `--deny-warn`) so external modules can import and use `sound_bank`
+# types directly without `internal/` alias errors.
 check_manifest "sound_bank/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(graph|score/sound))$'
 check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/cuts|internal/master|internal/port|internal/score_program/session/local|mini|pattern|scheduler|score(/sound)?|song|sound_bank|time|transport))$'
 # ADR-0045: sounds installs PCM. Only the offline asset adapter decodes recordings.

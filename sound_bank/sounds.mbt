@@ -679,8 +679,9 @@ fn first_instrument_param(
 }
 
 // ---------------------------------------------------------------------------
-// Module-internal plumbing for `instrument/` and `player/` (guarded by
-// `#internal(sound_bank)` so external modules cannot depend on them).
+// Module-internal plumbing for `instrument/` and `player/` (marked
+// `#internal(sound_bank)`, emitting `alert_sound_bank` warnings externally
+// and failing under `--deny-warn`).
 // ---------------------------------------------------------------------------
 
 ///|
