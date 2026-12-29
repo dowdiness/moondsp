@@ -35,8 +35,11 @@ test "a number past the range of a Double is refused where it is written" {
     ] {
     let (source, at) = case
     assert_eq(
-      @mini.Draft(source).state().diagnostic().map(d => d.problem),
-      Some(Mistake(at, "number is too large")),
+      @mini.Draft(source)
+      .state()
+      .diagnostic()
+      .map(d => (d.problem.at(), d.problem.message())),
+      Some((Some(at), "number is too large")),
       msg=source,
     )
   }
@@ -76,8 +79,8 @@ test "a composed signal range keeps its admitted ends, and a finite width" {
       @mini.Draft("s(\"bd\").gain(sine.\{range})")
       .state()
       .diagnostic()
-      .map(d => d.problem),
-      Some(Mistake(at, "range() is too wide")),
+      .map(d => (d.problem.at(), d.problem.message())),
+      Some((Some(at), "range() is too wide")),
     )
   }
 }

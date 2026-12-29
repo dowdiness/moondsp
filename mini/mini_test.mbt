@@ -1649,8 +1649,8 @@ test "parse jux(rev) produces 4 events from 2-element pattern" {
 }
 
 ///|
-test "parse jux(weird) errors with jux() in the message" {
-  match try_parse("s(\"bd\").jux(weird)") {
+test "a method with its dot inside jux errors with jux() in the message" {
+  match try_parse("s(\"bd\").jux(.rev())") {
     Err(problem) => {
       // Lock in error-message threading: must say jux(), not every()
       let msg = problem.to_string()
@@ -1659,7 +1659,7 @@ test "parse jux(weird) errors with jux() in the message" {
       assert_true(has_jux)
       assert_true(!has_every)
     }
-    Ok(_) => fail("expected Err for jux(weird)")
+    Ok(_) => fail("expected Err for jux(.rev())")
   }
 }
 
@@ -2441,11 +2441,9 @@ test "unknown names are errors that list their position's names" {
   for
     case in [
       ("note(\"60\").wobble(1)", "position 11: unknown method 'wobble'"),
+      ("note(\"60\").jux(spin)", "unknown method 'spin'"),
       (
-        "note(\"60\").jux(spin)", "jux() expects a pattern transform; got 'spin'",
-      ),
-      (
-        "note(\"60\").gain(sine.wobble(2))", "unknown signal method 'wobble'; use range, fast, or slow",
+        "note(\"60\").gain(sine.wobble(2))", "unknown signal method 'wobble'; use '.range', '.fast', or '.slow'",
       ),
       (
         "song(verse(\"a\"))", "expected bpm(...), section(...), part(...), part_id(...), or fill(...)",
@@ -2659,7 +2657,7 @@ test "signal previews distinguish a valid empty graph from invalid input" {
   }
   let invalid = @mini.Draft("note(\"C2\").lpf(saw.range(1, 0)")
   let result = Ok(invalid.signal_graphs(buckets=16)) catch { e => Err(e) }
-  assert_true(result is Err(Source(Mistake(_, _))))
+  assert_true(result is Err(Source(Answered(_, _, _))))
 }
 
 ///|

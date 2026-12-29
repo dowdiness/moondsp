@@ -144,7 +144,7 @@ test "transpose rejects out-of-range MIDI, and non-integers with positioned diag
   for case in bad_cases {
     let (src, expected_msg) = case
     try @mini.parse(src) catch {
-      Mistake(pos, msg) => {
+      Mistake(pos, msg) | Answered(pos, msg, _) => {
         assert_true(pos >= 0, msg="expected non-negative pos for \{src}")
         assert_true(
           msg.contains(expected_msg),

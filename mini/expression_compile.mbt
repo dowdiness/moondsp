@@ -131,6 +131,19 @@ fn ControlArgument::read(
   key : @control.Control,
   warnings : Array[SourceWarning],
 ) -> ControlValue raise SourceProblem {
+  match TransformMethod::setting(key) {
+    Some(called) =>
+      reading(Method::Transform(called), () => self.read_value(key, warnings))
+    None => self.read_value(key, warnings)
+  }
+}
+
+///|
+fn ControlArgument::read_value(
+  self : ControlArgument,
+  key : @control.Control,
+  warnings : Array[SourceWarning],
+) -> ControlValue raise SourceProblem {
   let (value, admitted) : (ControlValue, Bool) = match self.value {
     Number(number) => (Number(number), key.admits(number))
     Signal(signal) =>
@@ -564,15 +577,18 @@ fn Parser::resolve_value(
           return Compiled(self.resolve_transform(expr.span, child, input))
         }
       }
-      guard value is Harmony(prog) else {
-        raise Mistake(
-          at, "a chord voicing method must come right after chord(...) or another voicing method",
-        )
-      }
-      return Harmony({
-        ..prog,
-        config: prog.config.with_op(op.unwrap_or_error(), at),
-        realized: Ref(None),
+      let op = op.unwrap_or_error()
+      return reading(Method::Chord(op.called()), () => {
+        guard value is Harmony(prog) else {
+          raise Mistake(
+            at, "a chord voicing method must come right after chord(...) or another voicing method",
+          )
+        }
+        Harmony({
+          ..prog,
+          config: prog.config.with_op(op, at),
+          realized: Ref(None),
+        })
       })
     }
     Silence => Silence
@@ -601,15 +617,7 @@ fn Parser::resolve_value(
             binding_refs: @list.cons(binding, prog.binding_refs),
           })
         }
-        Err(_) =>
-          raise Mistake(
-            expr.span.start,
-            if (parse_vocab(name) : Method?) is Some(_) {
-              "'\{name}' is a method; write it after a pattern, as in s(\"bd\").\{name}(...)"
-            } else {
-              "undefined pattern '\{name}'; define it before use"
-            },
-          )
+        Err(_) => raise self.undefined(name, expr.span.start)
       }
   }
   Compiled(self.append_expression(expr.span, node))
@@ -773,5 +781,35 @@ fn Parser::check_envelope_parts(
   }
   if first is Some((at, message)) {
     raise Mistake(at, message)
+  }
+}
+
+///|
+/// A name where a pattern stands that no `let` has given: a typo of one that is
+/// given, a method, or what the language has instead.
+fn Parser::undefined(self : Parser, name : String, at : Int32) -> SourceProblem {
+  if (parse_vocab(name) : Method?) is Some(called) {
+    return Answered(
+      at,
+      "'\{name}' is a method; write it after a pattern, as in s(\"bd\").\{name}(...)",
+      Meant([call_of(called)]),
+    )
+  }
+  let what = "undefined pattern"
+  let given = [
+    for given in self.bindings.keys() if is_typo(name, given) => "'\{given}'"
+  ]
+  if !given.is_empty() {
+    return Mistake(at, "\{what} '\{name}'; did you mean \{or_list(given)}?")
+  }
+  let calls = [
+    ..calls_for(PatternCall::all()),
+    ..calls_for(Arrangement::all()),
+    ..calls_for(Declaration::all()),
+  ]
+  match unknown_call(at, what, name, calls) {
+    Answered(_, _, Among(_)) =>
+      Mistake(at, "\{what} '\{name}'; define it before use")
+    problem => problem
   }
 }

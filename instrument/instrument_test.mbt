@@ -1017,7 +1017,7 @@ test "what an input cannot be is refused" {
       #|position 128: control 'fall' on instrument 'it' expects a value between 0 and 3600, got -1
       #|position 138: control 'fall' on instrument 'it' expects a value between 0 and 3600, got 4000
       #|position 128: control 'soft' on instrument 'it' expects a value between 0.0001 and 1000, got 0
-      #|position 128: unknown method 'fal'
+      #|position 128: unknown method 'fal'; did you mean '.fall'?
       #|position 128: no control named 'fall' on 'bd'
       #|position 128: unknown method 'never'
       #|position 136: expected ')', got ','

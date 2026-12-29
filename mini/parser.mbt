@@ -260,57 +260,63 @@ fn Parser::read_control_value(
     let method_start = self.pos
     let name = self.read_ident()
     guard (parse_vocab(name) : SignalMethod?) is Some(signal_method) else {
-      let candidates = SignalMethod::all().map(SignalMethod::name)
-      let hint = method_hint(name, candidates).unwrap_or_else(() => {
-        "use " + or_list(candidates)
-      })
-      raise Mistake(method_start, "unknown signal method '\{name}'; \{hint}")
+      raise unknown_call(
+        method_start,
+        "unknown signal method",
+        name,
+        calls_for(SignalMethod::all()),
+      )
     }
-    match signal_method {
-      Range => {
-        let open_at = self.expect_open_paren()
-        self.skip_whitespace()
-        let from = self.read_number()
-        self.skip_whitespace()
-        self.expect_char(',')
-        self.skip_whitespace()
-        let to = self.read_number()
-        self.skip_whitespace()
-        self.expect_close_paren(open_at)
-        // Interpolation needs a finite width, here and when it plays.
-        fn check_width(from : Double, to : Double) -> Unit raise SourceProblem {
-          let width = to - from
-          guard !width.is_nan() && !width.is_inf() else {
-            raise Mistake(method_start, "range() is too wide")
+    reading(signal_method, () => {
+      match signal_method {
+        Range => {
+          let open_at = self.expect_open_paren()
+          self.skip_whitespace()
+          let from = self.read_number()
+          self.skip_whitespace()
+          self.expect_char(',')
+          self.skip_whitespace()
+          let to = self.read_number()
+          self.skip_whitespace()
+          self.expect_close_paren(open_at)
+          // Interpolation needs a finite width, here and when it plays.
+          fn check_width(
+            from : Double,
+            to : Double,
+          ) -> Unit raise SourceProblem {
+            let width = to - from
+            guard !width.is_nan() && !width.is_inf() else {
+              raise Mistake(method_start, "range() is too wide")
+            }
           }
-        }
 
-        check_width(from, to)
-        // Ranges compose: the new range maps the current one.
-        low = @control.interpolate(from, to, low)
-        high = @control.interpolate(from, to, high)
-        check_width(low, high)
-      }
-      Fast => {
-        let factor = self.read_positive_factor(
-          method_start,
-          signal_method.name(),
-        )
-        guard rate.checked_times(factor) is Some(next_rate) else {
-          raise Mistake(method_start, "signal rate overflow")
+          check_width(from, to)
+          // Ranges compose: the new range maps the current one.
+          low = @control.interpolate(from, to, low)
+          high = @control.interpolate(from, to, high)
+          check_width(low, high)
         }
-        rate = next_rate
-      }
-      Slow => {
-        let factor = self
-          .read_positive_factor(method_start, signal_method.name())
-          .inverse()
-        guard rate.checked_times(factor) is Some(next_rate) else {
-          raise Mistake(method_start, "signal rate overflow")
+        Fast => {
+          let factor = self.read_positive_factor(
+            method_start,
+            signal_method.name(),
+          )
+          guard rate.checked_times(factor) is Some(next_rate) else {
+            raise Mistake(method_start, "signal rate overflow")
+          }
+          rate = next_rate
         }
-        rate = next_rate
+        Slow => {
+          let factor = self
+            .read_positive_factor(method_start, signal_method.name())
+            .inverse()
+          guard rate.checked_times(factor) is Some(next_rate) else {
+            raise Mistake(method_start, "signal rate overflow")
+          }
+          rate = next_rate
+        }
       }
-    }
+    })
   }
   let span : MiniSpan = { start, end: self.pos, }
   // A signal has its own source identity, as an atom does, so playback can

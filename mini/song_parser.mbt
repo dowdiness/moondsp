@@ -221,15 +221,12 @@ fn Parser::read_repeat(self : Parser) -> Int32? raise SourceProblem {
     let method_at = self.pos
     let name = self.read_ident()
     guard (parse_vocab(name) : ArrangementMethod?) is Some(Repeat) else {
-      let message = "unknown song method '\{name}'"
-      if method_hint(
-          name,
-          ArrangementMethod::all().map(ArrangementMethod::name),
-        )
-        is Some(hint) {
-        raise Mistake(method_at, "\{message}; \{hint}")
-      }
-      raise Mistake(method_at, message)
+      raise unknown_call(
+        method_at,
+        "unknown song method",
+        name,
+        calls_for(ArrangementMethod::all()),
+      )
     }
     let open_at = self.expect_open_paren()
     self.expect_close_paren(open_at)

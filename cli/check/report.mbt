@@ -57,7 +57,30 @@ pub fn Refusal::to_lines(self : Refusal, path~ : String) -> Array[String] {
     is Unready(OverLimit(Budget({ budget, .. }) | Exhausted(budget, _)), _) {
     lines.push(advice_line(budget))
   }
+  if self is Unready(Answered(_, _, answer), _) {
+    lines.append(answer_lines(answer))
+  }
   lines
+}
+
+///|
+/// What is right where a call is wrong.
+fn answer_lines(answer : @mini.Answer) -> Array[String] {
+  let lines = match answer {
+    Meant(calls) => {
+      let rows = []
+      for call in calls {
+        rows.push((form(call), call.description))
+        if call.example is Some(example) {
+          rows.push(("", "as in \{example}"))
+        }
+      }
+      entries(rows)
+    }
+    Among(calls) =>
+      ["What can stand here: \{calls.map(call => call.name).join(", ")}."]
+  }
+  [..lines, "moondsp without a score says what each of them does."]
 }
 
 ///|

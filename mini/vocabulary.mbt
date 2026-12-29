@@ -180,7 +180,7 @@ impl Vocab for ArrangementMethod with fn name(self) {
 }
 
 ///|
-extend ArrangementMethod with Vocab::{all, name}
+extend ArrangementMethod with Vocab::{all}
 
 ///|
 /// A pattern-to-pattern transform method, valid both after a pattern and as a
@@ -427,7 +427,7 @@ impl Vocab for Method with fn name(self) {
 }
 
 ///|
-extend Method with Vocab::{all, name}
+extend Method with Vocab::{all}
 
 ///|
 /// A method after a signal.
@@ -488,21 +488,6 @@ fn one_typo_apart(a : String, b : String) -> Bool {
 }
 
 ///|
-fn method_hint(name : String, candidates : Array[String]) -> String? {
-  guard !name.is_empty() else { return None }
-  let mut hint = None
-  for candidate in candidates {
-    if one_typo_apart(name, candidate) {
-      if hint is Some(_) {
-        return None
-      }
-      hint = Some("did you mean '.\{candidate}'?")
-    }
-  }
-  hint
-}
-
-///|
 /// Whether a `let` binding may not take `name`: `let` and every call that can
 /// stand where a binding's name is read.
 fn is_reserved_name(name : String) -> Bool {
@@ -543,6 +528,7 @@ fn[C : Vocab] Parser::read_call(self : Parser) -> C? {
 
 ///|
 /// Where a call is written.
+#derive(Eq, Debug)
 pub enum Position {
   Declaration
   Arrangement
@@ -572,6 +558,7 @@ pub impl ToJson for Position with fn to_json(self) {
 ///|
 /// What completion offers in an argument. `Number` and `Text` offer nothing:
 /// a number or length, and a quoted name or notation.
+#derive(Eq, Debug)
 pub enum ArgumentKind {
   Sounds
   Callback
@@ -597,6 +584,7 @@ pub impl ToJson for ArgumentKind with fn to_json(self) {
 }
 
 ///|
+#derive(Eq, Debug)
 pub struct Argument {
   name : String
   kind : ArgumentKind
@@ -610,6 +598,7 @@ pub impl ToJson for Argument with fn to_json(self) {
 ///|
 /// A name written with arguments: its required arguments, then its optional
 /// ones, then any number of `repeated` ones.
+#derive(Eq, Debug)
 pub struct Call {
   name : String
   position : Position
@@ -1038,12 +1027,12 @@ impl Vocab for TransformMethod with fn signature(self) {
       )
     Lpf =>
       filter(
-        "low-pass filter: cut the highs above a frequency in Hz (darker, muffled); resonance, or Q, peaks there",
+        "low-pass filter: cut the highs above a cutoff frequency in Hz (darker, muffled); resonance, or Q, peaks there",
         "note(\"c2 g2\").s(\"sawtooth\").lpf(800, 4)",
       )
     Hpf =>
       filter(
-        "high-pass filter: cut the lows below a frequency in Hz (thinner, brighter); resonance, or Q, peaks there",
+        "high-pass filter: cut the lows below a cutoff frequency in Hz (thinner, brighter); resonance, or Q, peaks there",
         "s(\"bd hh sd hh\").hpf(400)",
       )
     Attack =>

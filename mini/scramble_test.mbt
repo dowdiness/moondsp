@@ -122,7 +122,7 @@ test "scramble() diagnostics match exact Issue #725 messages and positions" {
   for entry in cases {
     let (source, expected) = entry
     try @mini.parse(source) catch {
-      Mistake(pos, msg) => {
+      Mistake(pos, msg) | Answered(pos, msg, _) => {
         assert_true(pos > 0, msg="expected positioned error for \{source}")
         assert_true(
           msg.contains(expected),

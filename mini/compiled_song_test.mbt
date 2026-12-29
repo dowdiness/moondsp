@@ -122,10 +122,11 @@ fn song_mistake_of(source : String) -> (String, String) raise {
   } noraise {
     _ => None
   }
-  guard problem is Some(Mistake(at, message)) else {
+  guard problem is Some(Mistake(_) | Answered(_)) else {
     fail("expected a mistake")
   }
-  (message, source[at:].to_owned())
+  guard! problem is Some(problem) && problem.at() is Some(at)
+  (problem.message(), source[at:].to_owned())
 }
 
 ///|

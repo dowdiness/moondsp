@@ -153,6 +153,17 @@ priv enum MiniChordOp {
 }
 
 ///|
+fn MiniChordOp::called(self : MiniChordOp) -> ChordMethod {
+  match self {
+    Range(_) => Range
+    Spacing(_) => Spacing
+    Top(_) => Top
+    Bass(_) => Bass
+    VoiceLead(_) => VoiceLead
+  }
+}
+
+///|
 priv enum MiniExprNode {
   /// A quoted pattern literal such as `note("c4 e4")`. Its notation is a
   /// language of its own, read when the expression is resolved, so a mistake
@@ -337,13 +348,27 @@ fn Parser::parse_method(
     None => ()
   }
   guard (parse_vocab(name) : Method?) is Some(called) else {
-    let known = Method::all().map(Method::name)
-    known.append(self.catalog.effects().iter().map(it => it.name).collect())
-    if method_hint(name, known) is Some(hint) {
-      raise Mistake(method_start, "unknown method '\{name}'; \{hint}")
-    }
-    raise Mistake(method_start, "unknown method '\{name}'")
+    raise unknown_call(
+      method_start,
+      "unknown method",
+      name,
+      self.calls_with_own(Method::all()),
+    )
   }
+  reading(called, () => {
+    self.parse_method_body(called, receiver, method_start, depth)
+  })
+}
+
+///|
+/// What follows the name of a method, applied to `receiver`.
+fn Parser::parse_method_body(
+  self : Parser,
+  called : Method,
+  receiver : MiniExpr,
+  method_start : Int32,
+  depth : Int32,
+) -> MiniExprNode raise SourceProblem {
   match called {
     Instrument => {
       let open_at = self.expect_open_paren()
@@ -361,7 +386,12 @@ fn Parser::parse_method(
     Transform(transform) =>
       Apply(
         receiver,
-        self.parse_transform_body(transform, name, method_start, depth),
+        self.parse_transform_body(
+          transform,
+          transform.name(),
+          method_start,
+          depth,
+        ),
       )
   }
 }
@@ -485,11 +515,25 @@ fn Parser::parse_transform_chain(
         is Some(Input(transform) | InputOrChord(transform, _)) {
         transform
       } else if (parse_vocab(name) : TransformMethod?) is Some(called) {
-        self.parse_transform_body(called, name, step_start, chain_depth)
-      } else {
+        reading(called, () => {
+          self.parse_transform_body(called, name, step_start, chain_depth)
+        })
+      } else if name.is_empty() {
         raise Mistake(
           step_start,
-          "\{calling_method}() expects a pattern transform; got '\{name}'",
+          "\{calling_method}() takes a method here, without a dot before it",
+        )
+      } else if (parse_vocab(name) : Method?) is Some(_) {
+        raise Mistake(
+          step_start,
+          "'\{name}' cannot be used inside \{calling_method}()",
+        )
+      } else {
+        raise unknown_call(
+          step_start,
+          "unknown method",
+          name,
+          self.calls_with_own(TransformMethod::all()),
         )
       },
     )

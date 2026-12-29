@@ -268,7 +268,7 @@ test "Mini control arguments are range-checked and syntax-checked" {
       #|position 11: lpf() expects a value above 0
       #|position 11: hpf() expects a value above 0
       #|position 16: expected a number, a quoted pattern, or a signal (ramp, sine, cosine, saw, isaw, tri, square), got 'sin'
-      #|position 20: unknown signal method 'wobble'; use range, fast, or slow
+      #|position 20: unknown signal method 'wobble'; use '.range', '.fast', or '.slow'
       #|position 21: expected number
       #|position 24: random drop ? is not supported in gain patterns
       #|ok
