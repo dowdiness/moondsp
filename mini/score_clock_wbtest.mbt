@@ -6,7 +6,7 @@ test "a legal transport tick crossing a fast onset survives absolute numerator o
     @meter.SampleRate(48000.0),
   )
   let block = @meter.BlockFrames(128)
-  let max_span = clock.block_span(block, tempo=@meter.Tempo(1000.0))
+  let max_span = clock.grid().block_span(block, @meter.Tempo(1000.0))
   let score = finish_score(
     input,
     window=@pattern.QueryWindow::from_span(max_span).unwrap(),
@@ -181,7 +181,7 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
     @meter.Tempo(120.001),
     @meter.SampleRate(48000.0),
   )
-  let width = base_clock.block_span(frames, tempo=@meter.Tempo(1000.0))
+  let width = base_clock.grid().block_span(frames, @meter.Tempo(1000.0))
   let score = finish_score(
     input,
     window=@pattern.QueryWindow::from_span(width).unwrap(),
@@ -205,7 +205,10 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
   assert_eq((onset_tick(10249L) + 120000L) / 120001L, 983896097L)
   let mut next = 10248L
   while reg_clock.tick() <= onset_tick(10259L) {
-    assert_true(@read.begin_window(reg_run, reg_clock.moment()) is Completed)
+    assert_true(
+      @read.begin_window(reg_run, reg_clock.tick(), reg_clock.tempo())
+      is Completed,
+    )
     while @read.next_entry(reg_run) {
       for i in 0..<@read.row_count(reg_q) {
         if @read.is_onset(reg_q, i) {
@@ -244,7 +247,9 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
       assert_true(clock.advance(start_block * 128U) is Completed)
       let mut matches = 0
       for _ in 0..<8 {
-        assert_true(@read.begin_window(run, clock.moment()) is Completed)
+        assert_true(
+          @read.begin_window(run, clock.tick(), clock.tempo()) is Completed,
+        )
         while @read.next_entry(run) {
           for i in 0..<@read.row_count(q) {
             if @read.is_onset(q, i) {

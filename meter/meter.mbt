@@ -7,10 +7,6 @@ pub(all) suberror InvalidSampleRate
 pub(all) suberror InvalidBlockSize
 
 ///|
-#derive(Eq, Debug)
-pub(all) suberror ClockExhausted
-
-///|
 /// Outcome of advancing a `Clock` or evaluating a transport-driven block.
 #derive(Eq, Debug)
 pub(all) enum ClockStatus {
@@ -73,7 +69,7 @@ pub fn Tempo::from_valid_milli(milli : Int32) -> Tempo {
 ///|
 /// Minimum whole frames needed to cover `ticks` at this tempo.
 pub fn Tempo::frames_for_ticks(self : Tempo, ticks : Int64) -> Int64 {
-  ceil_div(ticks, self.milli)
+  @clock_grid.ceil_div(ticks, self.milli)
 }
 
 ///|
@@ -81,9 +77,6 @@ const FASTEST_RATE : Int64 = @clock_grid.MAX_HZ
 
 ///|
 const FASTEST_SCALE : Int64 = FASTEST_RATE * @clock_grid.TICKS_PER_HZ
-
-///|
-const MAX_TIME : Int64 = 9223372036854775807L
 
 ///|
 #valtype
@@ -129,20 +122,6 @@ pub fn BlockFrames::BlockFrames(
 /// Number of audio frames in this validated block.
 pub fn BlockFrames::count(self : BlockFrames) -> Int32 {
   self.count
-}
-
-///|
-/// Immutable snapshot of a transport position (unboxed `#valtype`).
-#valtype
-#derive(Eq, Debug)
-pub struct ClockMoment {
-  tick : Int64
-  tempo : Tempo
-}
-
-///|
-pub fn ClockMoment::ClockMoment(tick : Int64, tempo : Tempo) -> ClockMoment {
-  { tick, tempo, }
 }
 
 ///|
@@ -236,30 +215,9 @@ pub fn reachable(position : @time.Rational) -> Reachable? {
 }
 
 ///|
-fn mul_overflows(a : Int64, b : Int64) -> Bool {
-  let min = -MAX_TIME - 1L
-  if a == min || b == min {
-    return true
-  }
-  let aa = if a < 0L { -a } else { a }
-  let bb = if b < 0L { -b } else { b }
-  bb != 0L && aa > MAX_TIME / bb
-}
-
-///|
-fn ceil_div(numerator : Int64, denominator : Int64) -> Int64 {
-  let quotient = numerator / denominator
-  if numerator % denominator > 0L {
-    quotient + 1L
-  } else {
-    quotient
-  }
-}
-
-///|
 fn ceil_ticks(num : Int64, den : Int64, scale : Int64) -> Int64 {
-  if !mul_overflows(num, scale) {
-    return ceil_div(num * scale, den)
+  if !@clock_grid.mul_overflows(num, scale) {
+    return @clock_grid.ceil_div(num * scale, den)
   }
   let high = @clock_grid.wide_high(num, scale)
   let low = (num * scale).reinterpret_as_uint64()
@@ -275,7 +233,7 @@ fn ceil_ticks(num : Int64, den : Int64, scale : Int64) -> Int64 {
       quotient = quotient | 1UL
     }
   }
-  let limit = MAX_TIME.reinterpret_as_uint64()
+  let limit = @clock_grid.MAX_TIME.reinterpret_as_uint64()
   if quotient > limit || (remainder > 0UL && quotient == limit) {
     return -1L
   }

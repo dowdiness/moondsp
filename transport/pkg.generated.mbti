@@ -40,14 +40,12 @@ pub fn Clock::advance(Self, UInt32) -> @meter.ClockStatus
 pub fn Clock::at_start(@meter.Tempo, @meter.SampleRate) -> Self
 pub fn Clock::begin_block(Self, @meter.BlockFrames) -> @meter.ClockStatus
 pub fn Clock::block_end(Self, @meter.BlockFrames) -> @time.Rational?
-pub fn Clock::block_span(Self, @meter.BlockFrames, tempo? : @meter.Tempo) -> @time.Rational
+pub fn Clock::block_span(Self, @meter.BlockFrames) -> @time.Rational
 pub fn Clock::block_ticks(Self, @meter.BlockFrames) -> Int64
-pub fn Clock::endpoint_tick(Self, Int64, Int64) -> Int64
 pub fn Clock::grid(Self) -> @meter.TickGrid
 pub fn Clock::has_reached(Self, @meter.Reachable) -> Bool
 pub fn Clock::has_reached_position(Self, @time.Rational) -> Bool
 pub fn Clock::is_running(Self) -> Bool
-pub fn Clock::moment(Self) -> @meter.ClockMoment
 pub fn Clock::position(Self) -> @time.Rational
 pub fn Clock::reset(Self) -> Unit
 pub fn Clock::sample(Self) -> Int64

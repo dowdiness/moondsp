@@ -81,7 +81,8 @@ fn cursor() -> Cursor {
 /// query only its own interval so onsets stay with the block that plays them.
 pub fn begin_window(
   run : Performance,
-  now : @meter.ClockMoment,
+  tick : Int64,
+  tempo : @meter.Tempo,
   up_to~ : @meter.BlockFrames = run.frames,
 ) -> @meter.ClockStatus {
   let c = run.scratch
@@ -91,10 +92,10 @@ pub fn begin_window(
   guard run.program is Some(p) else { return Completed }
   let grid = run.grid.ticks_per_cycle()
   let width = run.grid
-    .block_ticks(run.frames, now.tempo)
-    .min(run.grid.block_ticks(up_to, now.tempo))
-  guard width <= run.grid.last_tick() - now.tick else { return Exhausted }
-  c.begin = now.tick
+    .block_ticks(run.frames, tempo)
+    .min(run.grid.block_ticks(up_to, tempo))
+  guard width <= run.grid.last_tick() - tick else { return Exhausted }
+  c.begin = tick
   c.end_tick = c.begin + width
   c.occurrence = 0
   c.index = 0

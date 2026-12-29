@@ -138,7 +138,7 @@ pub const TRI : Int32 = 5
 
 pub fn age(BusReader) -> @clock_grid.Position
 
-pub fn begin_window(Performance, @meter.ClockMoment, up_to? : @meter.BlockFrames) -> @meter.ClockStatus
+pub fn begin_window(Performance, Int64, @meter.Tempo, up_to? : @meter.BlockFrames) -> @meter.ClockStatus
 
 pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : Schema) -> Unit
 

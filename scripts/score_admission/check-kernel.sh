@@ -58,7 +58,7 @@ pub fn split_notes(n : Int) -> Int {
   @core.restart(run,split)
   let mut total = 0
   for _ in 0..<n {
-    if @read.begin_window(run, @meter.ClockMoment(tick, tempo)) is Exhausted { abort("clock exhausted") }
+    if @read.begin_window(run, tick, tempo) is Exhausted { abort("clock exhausted") }
     while @read.next_entry(run) { total += @read.row_count(q) }
     tick += step_ticks
   }
@@ -72,7 +72,7 @@ pub fn exercise(n : Int) -> Double {
   for i in 0..<n {
     let tick96k = 96000L * tempo.milli_bpm().to_int64()
     if !@core.replace(run, if i%2 == 0 { ab } else { ba }, tick96k) { abort("unexpected refusal") }
-    if @read.begin_window(run, @meter.ClockMoment(tick96k, tempo)) is Exhausted { abort("clock exhausted") }
+    if @read.begin_window(run, tick96k, tempo) is Exhausted { abort("clock exhausted") }
     while @read.next_entry(run) {
       if !@read.is_onset(q,0) { abort("missing onset") }
       if @read.project_span(q,0,span) is Exhausted || @read.start_tick(span) != 11520000000L || @read.finish_tick(span) != 23040000000L { abort("incorrect span") }

@@ -8,12 +8,12 @@ test "parsed block spans are total across transport bounds and ignore live ancho
       size.to_int64() * milli.to_int64(),
       rate.to_int64() * 240000L,
     )
-    assert_true(clock.block_span(frames, tempo~) == expected)
+    assert_true(clock.grid().block_span(frames, tempo) == expected)
     let at_tempo = at_start(tempo, rate.to_double())
     assert_true(at_tempo.block_span(frames) == expected)
     assert_true(now(advanced(at_tempo, size.reinterpret_as_uint())) == expected)
     assert_true(
-      advanced(clock, 1234567U).block_span(frames, tempo~) == expected,
+      advanced(clock, 1234567U).grid().block_span(frames, tempo) == expected,
     )
   }
   for rate in [1, 384000] {
@@ -623,7 +623,7 @@ fn closed_form(
 
 ///|
 fn position_scale(clock : @transport.Clock) -> Int64 raise {
-  clock.block_span(@meter.BlockFrames(1), tempo=millibeats(1)).denominator
+  clock.grid().block_span(@meter.BlockFrames(1), millibeats(1)).denominator
 }
 
 ///|

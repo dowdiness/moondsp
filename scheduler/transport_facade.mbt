@@ -53,8 +53,8 @@ pub fn max_query_window_for(
   let fastest_tempo = @meter.Tempo(FASTEST_BPM) catch {
     _ => abort("the fastest tempo is in range")
   }
-  let block_span = @transport.Clock::at_start(fastest_tempo, sample_rate).block_span(
-    frames,
+  let block_span = @meter.TickGrid(sample_rate).block_span(
+    frames, fastest_tempo,
   )
   guard @pattern.QueryWindow::from_span(block_span) is Some(window) else {
     abort("a block of at least one frame spans positive musical time")

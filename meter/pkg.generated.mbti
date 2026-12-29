@@ -11,9 +11,6 @@ pub fn reachable(@time.Rational) -> Reachable?
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub(all) suberror ClockExhausted
-
-#derive(Eq, @debug.Debug)
 pub(all) suberror InvalidBlockSize
 
 #derive(Eq, @debug.Debug)
@@ -28,13 +25,6 @@ pub fn TempoOutOfRange::message(Self) -> String
 type BlockFrames
 pub fn BlockFrames::BlockFrames(Int32) -> Self raise InvalidBlockSize
 pub fn BlockFrames::count(Self) -> Int32
-
-#derive(Eq, @debug.Debug)
-pub struct ClockMoment {
-  tick : Int64
-  tempo : Tempo
-}
-pub fn ClockMoment::ClockMoment(Int64, Tempo) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClockStatus {

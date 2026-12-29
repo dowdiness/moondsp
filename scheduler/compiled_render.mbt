@@ -332,7 +332,13 @@ fn PatternScheduler::render_window(
   } else {
     try! @meter.BlockFrames(frames)
   }
-  if @read.begin_window(c.run, self.clock.moment(), up_to=window) is Exhausted {
+  if @read.begin_window(
+      c.run,
+      self.clock.tick(),
+      self.clock.tempo(),
+      up_to=window,
+    )
+    is Exhausted {
     return Exhausted
   }
   ignore(self.next_deadline(begin, end))

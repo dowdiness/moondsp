@@ -168,7 +168,9 @@ test "the final block stays exact at both rate limits and exhaustion leaves edit
     assert_eq(clock.tick(), clock.last_tick)
     assert_eq(track.begin_block(), Ready)
     let steps = BigInt::from_int64(rate.steps.to_int64())
-    let period = BigInt::from_int64(clock.scale * rate.cycles.to_int64())
+    let period = BigInt::from_int64(
+      clock.ticks_per_cycle() * rate.cycles.to_int64(),
+    )
     let end = BigInt::from_int64(clock.last_tick) * steps
     assert_eq(
       track.playhead.index(),

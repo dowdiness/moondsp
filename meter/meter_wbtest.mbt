@@ -29,11 +29,13 @@ test "prop: a tempo is made exactly from 1 through 1000000 millibeats per minute
 
 ///|
 test "prop: ceil_ticks rounds a scaled position up, or reports it past the range" {
-  let limit = BigInt::from_int64(MAX_TIME)
+  let limit = BigInt::from_int64(@clock_grid.MAX_TIME)
   @qc.quick_check_fn_error((values : (Int64, Int64, UInt32, Bool)) => {
     let (num, den, rate, small) = values
-    let num = (if small { num % 1000000L } else { num }) & MAX_TIME
-    let den = (den & MAX_TIME) % (if small { 1000L } else { MAX_TIME }) + 1L
+    let num = (if small { num % 1000000L } else { num }) & @clock_grid.MAX_TIME
+    let den = (den & @clock_grid.MAX_TIME) %
+      (if small { 1000L } else { @clock_grid.MAX_TIME }) +
+      1L
     let scale = ((rate % 384000U).to_uint64().reinterpret_as_int64() + 1L) *
       240000L
     let exact = BigInt::from_int64(num) * BigInt::from_int64(scale)
