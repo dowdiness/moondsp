@@ -124,7 +124,8 @@ lower `.ply(52)` to 48 in a song that needs no change.
 ## The first step is separate work
 
 It changes which scores play, in the browser as well as in the command, so it gets
-its own issue and pull request. It needs:
+its own issue,
+[#827](https://github.com/dowdiness/moondsp/issues/827), and pull request. It needs:
 
 - a property test over compiled queries, like the one the first estimate has;
 - the most demanding scores that are newly accepted, measured in the AudioWorklet;
