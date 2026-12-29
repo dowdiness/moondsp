@@ -301,16 +301,22 @@ priv struct LayerCost {
 }
 
 ///|
-/// What one use of a section spends in a window it fills, and the part of that
-/// which it spends in a window of any width.
+/// What one use of a section spends in a window it fills: what grows with the
+/// window's width, and what a window of any width spends.
 priv struct Spend {
-  whole : Double
+  share : Double
   fixed : Double
 }
 
 ///|
+fn Spend::Spend(whole : Double, fixed~ : Double) -> Spend {
+  // Infinity less itself is no number, and nothing is over a limit with that.
+  { share: if whole.is_inf() { whole } else { whole - fixed }, fixed, }
+}
+
+///|
 impl Add for Spend with fn add(self, other) {
-  { whole: self.whole + other.whole, fixed: self.fixed + other.fixed, }
+  { share: self.share + other.share, fixed: self.fixed + other.fixed, }
 }
 
 ///|
@@ -374,7 +380,7 @@ fn window_spend(
       fixed += repeated_cost(uses, parts[i].fixed)
     }
   }
-  fixed + most_together(together, counts, i => parts[i].whole - parts[i].fixed)
+  fixed + most_together(together, counts, i => parts[i].share)
 }
 
 ///|
@@ -444,7 +450,7 @@ fn measure_section(
   let rate = section.rate().factor
   let growth = rate.numerator.max(rate.denominator).to_double()
   let local_width = width * rate.to_double()
-  let mut events : Spend = { whole: 0.0, fixed: 0.0, }
+  let mut events = Spend(0.0, fixed=0.0)
   let mut work = events
   let mut peak = peak
   let layer_costs : Array[LayerCost] = []
@@ -479,8 +485,8 @@ fn measure_section(
         ),
       ),
     }
-    events = events + { whole: cost.events, fixed: cost.fixed_events, }
-    work = work + { whole: cost.work, fixed: cost.fixed_work, }
+    events = events + Spend(cost.events, fixed=cost.fixed_events)
+    work = work + Spend(cost.work, fixed=cost.fixed_work)
     layer_costs.push({ expr, events: cost.events, work: cost.work, })
   }
   ({ events, work, width: local_width, layers: layer_costs, }, peak)

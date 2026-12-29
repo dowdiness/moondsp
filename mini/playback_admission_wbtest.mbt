@@ -514,8 +514,8 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
   // Nothing here grows with the window's width.
   fn cost(events : Double, calls : Double) -> SectionCost {
     {
-      events: { whole: events, fixed: events, },
-      work: { whole: calls, fixed: calls, },
+      events: Spend(events, fixed=events),
+      work: Spend(calls, fixed=calls),
       width: 1.0,
       layers: [],
     }
@@ -587,6 +587,15 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
     )
     assert_eq(lap_peak.events.value, 0.0)
   }
+  // So does a cost too large to measure.
+  let endless = exact_arrangement_peak(
+    one,
+    Map([("s", cost(1.0 / 0.0, 1.0))]),
+    w,
+    false,
+    w,
+  )
+  assert_eq(endless.events.value, 1.0 / 0.0)
   let long_window = @pattern.QueryWindow::from_span(
     @time.Rational::from_int(200),
   ).unwrap()
