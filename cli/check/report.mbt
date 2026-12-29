@@ -70,7 +70,7 @@ fn answer_lines(answer : @mini.Answer) -> Array[String] {
     Meant(calls) => {
       let rows = []
       for call in calls {
-        rows.push([form(call), call.description])
+        rows.push([call.form(), call.description])
         if call.example is Some(example) {
           rows.push(["", "as in \{example}"])
         }

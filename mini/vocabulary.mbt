@@ -536,12 +536,6 @@ pub enum Position {
 }
 
 ///|
-/// Whether a call here is written after a dot.
-pub fn Position::follows_dot(self : Position) -> Bool {
-  self is (AfterSong | AfterPattern | AfterSignal)
-}
-
-///|
 pub impl ToJson for Position with fn to_json(self) {
   let name = match self {
     Declaration => "declaration"
@@ -609,6 +603,34 @@ pub struct Call {
   repeated : Argument?
   /// A score that uses it. A name that the text of a score gives has none.
   example : String?
+}
+
+///|
+/// The name as a score writes it, with the dot before a method.
+pub fn Call::written_name(self : Call) -> String {
+  match self.position {
+    AfterSong | AfterPattern | AfterSignal => ".\{self.name}"
+    Declaration | Arrangement | Pattern | SongItem | Callback => self.name
+  }
+}
+
+///|
+/// How the call is written: `?` marks what may be left out, and `…` more of the
+/// same.
+pub fn Call::form(self : Call) -> String {
+  let slot = (argument : Argument) => {
+    match argument.kind {
+      Sounds | Text => "\"\{argument.name}\""
+      _ => argument.name
+    }
+  }
+  let slots = [
+    ..self.required.map(slot),
+    ..self.optional.map(argument => "\{slot(argument)}?"),
+    ..self.repeated.iter().map(_ => "…"),
+  ]
+  let end = if self.position is Declaration { ";" } else { "" }
+  "\{self.written_name()}(\{slots.join(", ")})\{end}"
 }
 
 ///|
@@ -1152,13 +1174,13 @@ fn ChordMethod::signature(self : ChordMethod) -> Signature {
       )
     Top =>
       signature(
-        "after chord(...): its highest note, a pitch or a note name (melody)",
+        "after chord(...): its highest note, a pitch, or a note name for any octave (melody)",
         example="chord(\"Cm7 F7\").top(\"Eb\")",
         required=[argument("pitch", Text)],
       )
     Bass =>
       signature(
-        "after chord(...): its lowest note, \"root\" or a note name (inversion)",
+        "after chord(...): its lowest note, \"root\" or a note name without an octave (inversion)",
         example="chord(\"Cm7 F7\").bass(\"root\")",
         required=[argument("bass", Text)],
       )

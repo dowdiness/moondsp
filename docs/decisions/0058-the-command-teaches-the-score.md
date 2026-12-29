@@ -21,6 +21,8 @@ chosen.
 
 1. **`moondsp` without a score lists all that a score can say.** The list is made
    from the vocabulary that the parser reads and that completion in Live shows.
+   The tables of `docs/mini-notation.md`, which are the help in Live, are filled in
+   from it too, and a check fails when they differ.
    A call cannot be added without a description and an example, and a
    test has a player accept every example.
 2. **A refusal shows how the call is written.** Where the author has named a call
