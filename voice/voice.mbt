@@ -1223,8 +1223,13 @@ pub fn[K : Eq, S] VoicePool::check_note_on(
 /// key = 1 last; keys this pool does not bind are ignored, and no onset value
 /// writes the gate key. The voice's graph restarts from them
 /// (`PatchRuntime::restart`) and its mixer frame resets to defaults plus any
-/// staged mixer onset values. Allocates nothing when `value` reads without
-/// allocating.
+/// staged mixer onset values.
+///
+/// Each non-gate bound key for which `follows(source, key)` returns `true` is
+/// tracked while the voice sounds (release included) for updates pushed via
+/// `push_follows` or `push_follows_all`; `value` is read once during staging
+/// and again for each tracked key to seed its last-applied value. Allocates
+/// nothing when `value` and `follows` read without allocating.
 pub fn[K : Eq, S] VoicePool::note_on(
   self : VoicePool[K],
   source : S,
@@ -1257,12 +1262,6 @@ pub fn[K : Eq, S] VoicePool::note_on(
 }
 
 ///|
-/// Push followed values from `source` into the sounding voice behind `handle`,
-/// applying only keys whose value changed. Returns `true` while the voice
-/// still sounds (including release), and `false` once idle or for a stale
-/// handle. A value some target of its key refuses is not applied: the targets
-/// keep their last value. Allocates nothing when `value` reads without
-/// allocating.
 fn[K, S] Voicing::push(
   self : Voicing[K],
   source : S,
@@ -1275,6 +1274,12 @@ fn[K, S] Voicing::push(
 }
 
 ///|
+/// Push followed values from `source` into the sounding voice behind `handle`,
+/// applying only keys whose value changed. Returns `true` while the voice
+/// still sounds (including release), and `false` once idle or for a stale
+/// handle. A value some target of its key refuses is not applied: the targets
+/// keep their last value. Allocates nothing when `value` reads without
+/// allocating.
 pub fn[K, S] VoicePool::push_follows(
   self : VoicePool[K],
   handle : VoiceHandle,

@@ -511,9 +511,11 @@ fn ClapSynth::store_param(
   max : Double,
 ) -> Bool {
   guard value >= min && value <= max else { return false }
-  self.params[id] = value
-  if id != PARAM_MASTER_GAIN {
-    self.params_dirty = true
+  if self.params[id].reinterpret_as_int64() != value.reinterpret_as_int64() {
+    self.params[id] = value
+    if id != PARAM_MASTER_GAIN {
+      self.params_dirty = true
+    }
   }
   true
 }

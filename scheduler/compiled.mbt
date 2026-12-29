@@ -653,6 +653,7 @@ pub fn PatternScheduler::observe_signals(
 ) -> Unit {
   self.signal_observer = observer
   if observer is None {
+    self.compiled.obs_feed.report = None
     for slots in self.compiled.voices {
       for row in slots {
         row.observing = false

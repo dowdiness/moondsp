@@ -254,6 +254,7 @@ fn PatternScheduler::push_pool_follows(
   let live = c.live_feed
   let obs = c.obs_feed
   let sample = self.clock.sample()
+  obs.report = self.signal_observer
   for row in c.voices[pool_index] {
     if @read.follower_work(row.binding) == 0 {
       continue
@@ -266,7 +267,6 @@ fn PatternScheduler::push_pool_follows(
           obs.row = row
           obs.sample = sample
           obs.material = @read.material_time(row.binding, c.bus, self.clock)
-          obs.report = self.signal_observer
           pool.push_follows(row.handle, obs, value=ObservingFollowFeed::value)
         }
       _ => {
@@ -278,6 +278,7 @@ fn PatternScheduler::push_pool_follows(
       @read.retire(row.binding)
     }
   }
+  obs.report = None
 }
 
 ///|
