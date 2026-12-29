@@ -10,7 +10,7 @@ pub(all) enum SynthKey {
 
 ///|
 /// Build a polyphonic subtractive voice patch with `sound_bank` using both
-/// per-voice (`VoiceControl`) and shared-body (`BodyControl`) controls.
+/// per-voice (`InstrumentBuilder`) and shared-body (`BodyBuilder`) controls.
 pub fn warm_lead() -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
   @sound_bank.VoicePatch::instrument(
     voices=4,

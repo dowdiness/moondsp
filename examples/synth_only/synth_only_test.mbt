@@ -1,5 +1,5 @@
 ///|
-test "sound_bank authors VoiceControl and BodyControl without player or mini" {
+test "sound_bank authors voice and body controls without player or mini" {
   let lead = @synth_only.warm_lead()
   // Verify pure sound_bank::Envelope / Filter / NoteVoice also build cleanly.
   let pad = @sound_bank.NoteVoice::{
