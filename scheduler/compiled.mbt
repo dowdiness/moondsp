@@ -113,7 +113,7 @@ fn CompiledPlayback::CompiledPlayback(
     session,
     bus,
     follow_feed: {
-      controls: @read.Controls(),
+      controls: @read.Controls(slots=max_slots),
       row: rows[0],
       sample: 0L,
       report: None,

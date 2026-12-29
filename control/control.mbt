@@ -502,6 +502,16 @@ pub fn Control::nesting(self : Control) -> Nesting {
 }
 
 ///|
+/// Nesting rule for an encoded control key; delegates to `Control::nesting`.
+pub fn Control::nesting_encoded(code : Int32) -> Nesting {
+  if code >= 0 && code < all_controls.length() {
+    all_controls[code].nesting()
+  } else {
+    Override
+  }
+}
+
+///|
 /// Combine an outer value onto `current` using the nesting rule of an encoded
 /// control key.
 pub fn Control::apply_encoded(
@@ -509,13 +519,9 @@ pub fn Control::apply_encoded(
   current~ : ControlValue,
   outer~ : ControlValue,
 ) -> ControlValue {
-  if code >= 0 && code < all_controls.length() {
-    match all_controls[code].nesting() {
-      Multiply => current * outer
-      Override => outer.or_else(current)
-    }
-  } else {
-    outer.or_else(current)
+  match Control::nesting_encoded(code) {
+    Multiply => current * outer
+    Override => outer.or_else(current)
   }
 }
 

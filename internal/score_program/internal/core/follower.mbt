@@ -161,14 +161,6 @@ fn op_provider_cost(image : Image, op : Int32) -> Int32 {
 }
 
 ///|
-/// Whether an encoded control combines multiplicatively (so a static outer
-/// value scales an inner dynamic signal rather than shadowing it).
-fn is_multiplicative_control(encoded_key : Int32) -> Bool {
-  encoded_key == @control.Control::Gain.encode() ||
-  encoded_key == @control.Control::GateRatio.encode()
-}
-
-///|
 /// Compute the exact worst-case `WalkMode::Follow` visit count for the active
 /// follow mask currently stored in `self`.
 fn Follower::count_follow_visits(
@@ -273,7 +265,7 @@ fn plan_follows(
       op_has_provider(image, control_op)
     if is_dynamic {
       out.add_mask_bit(bit)
-    } else if !is_multiplicative_control(encoded_key) {
+    } else if @control.Control::nesting_encoded(encoded_key) is Override {
       out.remove_mask_bit(bit)
     }
   }
