@@ -10,7 +10,7 @@ struct Player {
   sounds : Sounds
   scheduler : @scheduler.PatternScheduler
   mark_samples : () -> Unit
-  load_sample : ((@sound.Sample) -> Unit raise)?
+  missing_samples : MissingSamples
   context : @moondsp.DspContext
   bus : @master.Bus
   mut gain : Float
@@ -22,11 +22,23 @@ struct Player {
 }
 
 ///|
+/// What a player does when a cue needs a waveform that its store does not have.
+pub(all) enum MissingSamples {
+  /// `Cue::start`, `Cue::replace` and `Player::play` raise `Missing`.
+  Refused
+  /// `Cue::start` and `Cue::replace` have it loaded into the store.
+  Loaded((@sound.Sample) -> Unit raise)
+  /// Its notes are silent. The host brings it while the score plays, and the notes
+  /// that start later are heard.
+  Silent
+}
+
+///|
 /// A player whose drums, instruments and samples sound as `sounds` says,
 /// rendering in `ctx`'s format and reading samples from its store. Raises
 /// which sound makes no voice pool, or that the scheduler cannot run that
-/// format. With a loader, start and replace are control-thread operations.
-/// Neither process nor transport ever calls the loader.
+/// format. Neither process nor transport ever calls the function of
+/// `missing_samples=Loaded(..)`.
 ///
 /// The store in `ctx` must belong to the catalog: it knows a waveform only by
 /// `Sound.slot`, so one filled for another catalog plays the wrong recordings.
@@ -34,7 +46,7 @@ pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
   catalog? : &@sound.CatalogReader,
-  load_sample? : (@sound.Sample) -> Unit raise,
+  missing_samples~ : MissingSamples = Refused,
 ) -> Player raise SetupError {
   let catalog : &@sound.CatalogReader = match catalog {
     None => (sounds.catalog() : &@sound.CatalogReader)
@@ -62,7 +74,7 @@ pub fn Player::Player(
     sounds,
     scheduler,
     mark_samples: () => scheduler.voices(0).mark_samples(),
-    load_sample,
+    missing_samples,
     context: ctx,
     bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM)),
     gain: @master.DEFAULT_GAIN,
@@ -265,7 +277,7 @@ pub impl Show for ReplaceError with fn output(self, logger) {
     RestartRequired =>
       logger.write_string("song layout changed; restart required")
     PlaybackChanged =>
-      logger.write_string("playback changed while loading samples")
+      logger.write_string("playback changed before this score was ready")
     Sample(error) => Show::output(error, logger)
     EvaluationLimit =>
       logger.write_string(
@@ -351,18 +363,19 @@ pub impl Show for StartError with fn output(self, logger) {
   match self {
     StartFaulted(reason) => Show::output(reason, logger)
     PlaybackChanged =>
-      logger.write_string("playback changed while loading samples")
+      logger.write_string("playback changed before this score was ready")
     Sample(error) => Show::output(error, logger)
   }
 }
 
 ///|
-/// A host can populate or clear its store between compilation and play.
-/// The shared browser stream has its own asynchronous loading protocol.
+/// The first waveform that has to be there before the score is played. A host can populate
+/// or clear its store between compilation and play.
 fn Player::missing_sample(
   self : Player,
   selection : Selection,
 ) -> @sound.Sample? {
+  guard !(self.missing_samples is Silent) else { return None }
   let store = self.context.samples
   for sample in selection.samples {
     if !store.has(id=sample.sound.slot) {

@@ -214,20 +214,24 @@ test "parsed Mini patterns and songs request only actually heard samples" {
   let sounds = Sounds(instrument=drums_and(i => test_voice(i).to_patch()), sampler=() => {
     default_test_sampler.to_patch()
   })
-  let player = Player(ctx, sounds, load_sample=sample => {
-    guard sample == burst else {
-      fail("unexpected sample load: " + sample.sound.name())
-    }
-    assert_true(
-      ctx.samples.register(
-        id=sample.sound.slot,
-        FixedArray::make(64, (0.25 : Float)),
-        layout=Mono,
-        root_pitch=sample.sound.root,
+  let player = Player(
+    ctx,
+    sounds,
+    missing_samples=Loaded(sample => {
+      guard sample == burst else {
+        fail("unexpected sample load: " + sample.sound.name())
+      }
+      assert_true(
+        ctx.samples.register(
+          id=sample.sound.slot,
+          FixedArray::make(64, (0.25 : Float)),
+          layout=Mono,
+          root_pitch=sample.sound.root,
+        )
+        is None,
       )
-      is None,
-    )
-  })
+    }),
+  )
 
   let cue_text = player.compile(text)
   let cue_pat = player.compile(@mini.parse(text))
@@ -268,18 +272,22 @@ test "Cue::samples requests every sample that plays under degrade, loopCycle, pl
       sampler=() => default_test_sampler.to_patch(),
     )
     let loaded : Array[String] = []
-    let player = Player(ctx, sounds, load_sample=sample => {
-      loaded.push(sample.sound.name())
-      assert_true(
-        ctx.samples.register(
-          id=sample.sound.slot,
-          FixedArray::make(64, (0.25 : Float)),
-          layout=Mono,
-          root_pitch=sample.sound.root,
+    let player = Player(
+      ctx,
+      sounds,
+      missing_samples=Loaded(sample => {
+        loaded.push(sample.sound.name())
+        assert_true(
+          ctx.samples.register(
+            id=sample.sound.slot,
+            FixedArray::make(64, (0.25 : Float)),
+            layout=Mono,
+            root_pitch=sample.sound.root,
+          )
+          is None,
         )
-        is None,
-      )
-    })
+      }),
+    )
     let cue = player.compile(text)
     assert_eq(cue.samples().to_owned(), [ping], msg=text)
     cue.start()
@@ -296,4 +304,65 @@ test "Cue::samples requests every sample that plays under degrade, loopCycle, pl
     }
     assert_true(peak > (0.0 : Float), msg="expected audible output for " + text)
   }
+}
+
+///|
+test "a player whose samples come later plays them from the note after they came" {
+  let catalog = @sound.Catalog::standard()
+  let ping = catalog.sample(catalog.find("ping").unwrap()).unwrap()
+  let player = () => {
+    let store = @moondsp.SampleStore(
+      max_entries=@sound.SAMPLE_ENTRIES,
+      max_frames=FrameCount(64),
+      capacity=ScalarCount(64),
+    )
+    let ctx = @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(48000.0),
+      block_size=128,
+      samples=store,
+    )
+    let sounds = Sounds(instrument=drums_and(i => test_voice(i).to_patch()), sampler=() => {
+      default_test_sampler.to_patch()
+    })
+    Player(ctx, sounds, missing_samples=Silent)
+  }
+  let install = (player : Player) => {
+    assert_true(
+      player.context.samples.register(
+        id=ping.sound.slot,
+        FixedArray::make(64, (0.25 : Float)),
+        layout=Mono,
+        root_pitch=ping.sound.root,
+      )
+      is None,
+    )
+  }
+  let play = (player : Player, blocks : Int32) => {
+    [
+      for _ in 0..<blocks => {
+        assert_eq(player.process(), None)
+        player.output().left.to_owned()
+      }
+    ]
+  }
+  let is_silent = (blocks : Array[Array[Float]]) => {
+    blocks.iter().all(block => block.iter().all(y => y == 0.0))
+  }
+  // A cycle is 750 blocks, so the second note starts in block 375.
+  let score = "s(\"ping ping\")"
+  let (late, ready) = (player(), player())
+  install(ready)
+  ready.compile(score).start()
+  assert_false(is_silent(play(ready, 375)))
+  let expected = play(ready, 100)
+  assert_false(is_silent(expected))
+  late.compile(score).start()
+  assert_true(is_silent(play(late, 300)))
+  // Pausing, playing on and a change do not ask for it either.
+  late.pause()
+  late.play()
+  late.compile(score).replace()
+  install(late)
+  assert_true(is_silent(play(late, 75)))
+  assert_true(play(late, 100) == expected)
 }

@@ -183,6 +183,12 @@ type InstrumentControlHandle
 pub fn InstrumentControlHandle::name(Self) -> String
 pub fn InstrumentControlHandle::spec(Self) -> @sound.ControlSpec
 
+pub(all) enum MissingSamples {
+  Refused
+  Loaded((@sound.Sample) -> Unit raise)
+  Silent
+}
+
 pub(all) struct NoteVoice {
   waveform : @dsp.Waveform
   envelope : Envelope
@@ -203,7 +209,7 @@ pub enum PlayState {
 }
 
 type Player
-pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader, load_sample? : (@sound.Sample) -> Unit raise) -> Self raise SetupError
+pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader, missing_samples? : MissingSamples) -> Self raise SetupError
 pub fn Player::apply_controls(Self, InstrumentControlBatch) -> @graph.ControlStatus
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double

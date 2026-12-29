@@ -430,13 +430,17 @@ test "a host can load the needed samples once, outside audio processing" {
   )
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store)
   let requested = []
-  let p = @player.Player(ctx, @sounds.standard(), load_sample=sample => {
-    requested.push(sample.sound.name())
-    if sample.waveform is Recorded {
-      raise HostOffline
-    }
-    @sounds.load_generated(store, rate, samples=[sample])
-  })
+  let p = @player.Player(
+    ctx,
+    @sounds.standard(),
+    missing_samples=Loaded(sample => {
+      requested.push(sample.sound.name())
+      if sample.waveform is Recorded {
+        raise HostOffline
+      }
+      @sounds.load_generated(store, rate, samples=[sample])
+    }),
+  )
   let cue = p.compile("s(\"ping ping\")")
   ignore(p.compile("s(\"ping\")"))
   assert_eq(requested, [])
@@ -466,7 +470,11 @@ test "a loader that skips the requested waveform fails before playback" {
     sample_rate=@moondsp.SampleRate(48000),
     block_size=128,
   )
-  let p = @player.Player(ctx, @sounds.standard(), load_sample=_ => ())
+  let p = @player.Player(
+    ctx,
+    @sounds.standard(),
+    missing_samples=Loaded(_ => ()),
+  )
   let cue = p.compile("s(\"ping\")")
   try cue.start() catch {
     Sample(NotInstalled(sample)) => assert_eq(sample.sound.name(), "ping")
@@ -536,13 +544,17 @@ test "a failed load leaves the performance that was playing" {
   )
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store)
   let requested = []
-  let player = @player.Player(ctx, @sounds.standard(), load_sample=sample => {
-    requested.push(sample.sound.name())
-    if sample.waveform is Recorded {
-      raise HostOffline
-    }
-    @sounds.load_generated(store, rate, samples=[sample])
-  })
+  let player = @player.Player(
+    ctx,
+    @sounds.standard(),
+    missing_samples=Loaded(sample => {
+      requested.push(sample.sound.name())
+      if sample.waveform is Recorded {
+        raise HostOffline
+      }
+      @sounds.load_generated(store, rate, samples=[sample])
+    }),
+  )
   let source =
     #|let motif = note("C4 E4");
     #|let keys = motif.s("ping");

@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sound that makes no voices is refused when it is compiled.
 - **Breaking:** `PatternScheduler` takes `sounds : ReadOnlyArray[PoolSpec]` instead of
   pools, and makes the voices itself.
+- `Cue::start` and `Cue::replace` take `between?`, which they call after each sound and
+  each effect that they had to make. A host that renders ahead can go on in it.
+- **Breaking:** `Player(..., missing_samples=Loaded(load))` replaces `load_sample=load`.
+  With `Silent`, a score plays without the waveforms that are still on their way.
 - `VoicePool::prepare_patch` and `PreparedPatch::install` are the two halves of
   `set_patch`. `Patch` has `Eq`. `Patch::check` and `VoicePool::check` refuse what a
   `PatchRuntime` and a `VoicePool` would.

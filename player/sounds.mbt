@@ -742,13 +742,12 @@ let default_tempo : @transport.Tempo = @transport.Tempo(@mini.DEFAULT_BPM) catch
 fn ensure_waveform(
   store : @moondsp.SampleStore,
   sample : @sound.Sample,
-  load : ((@sound.Sample) -> Unit raise)?,
+  load : (@sound.Sample) -> Unit raise,
 ) -> Unit raise SampleError {
   let id = sample.sound.slot
   if store.has(id~) {
     return
   }
-  guard load is Some(load) else { raise Missing(sample) }
   load(sample) catch {
     reason => raise LoadFailed(sample, reason)
   }

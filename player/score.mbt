@@ -278,7 +278,7 @@ fn Cue::load_samples(self : Cue) -> Bool raise SampleError {
   guard player.missing_sample(self.selection) is Some(first) else {
     return true
   }
-  guard player.load_sample is Some(_) else { raise Missing(first) }
+  guard player.missing_samples is Loaded(load) else { raise Missing(first) }
   let session = player.session
   // Advancing even one block can change the voices admitted for replacement.
   let state = player.state()
@@ -286,7 +286,7 @@ fn Cue::load_samples(self : Cue) -> Bool raise SampleError {
   let tempo = player.tempo()
   player.reclaim_samples()
   for sample in self.samples() {
-    ensure_waveform(player.context.samples, sample, player.load_sample)
+    ensure_waveform(player.context.samples, sample, load)
     if !physical_equal(player.session, session) ||
       player.state() != state ||
       player.scheduler.sample_counter() != position ||
