@@ -46,3 +46,21 @@ Each sound uses one helper with so many saws. "Before" works out the graph for e
 Reading the sounds of such a text takes 2 to 3 ms, at most 5.2. Reading and compiling all of it takes 11 to 13 ms, at most 21, of which the engine in a worker does only a part.
 
 A trial with a lead of 30 ms missed in Chromium and Firefox, and one of 45 ms did not. So 21 ms of 60 are still too much on a slower machine, and the engine has to go on rendering between two sounds of a change.
+
+## As it was built
+
+Measured on 2026-12-30 with `npm --prefix web/live run measure:playback -- <browser> 6`, on the same machine. 25 edits for each number, one every 0.2 to 0.25 s. The time is
+from the call of `update` until the callback has taken a note of the new text. Notes come every 15.6 ms, so up to that much is waiting for the next one. What the audio device adds is not in it.
+"Short" is one phrase, "long" is that one with 40 others that follow signals. "Busy" is a worker for each of the 8 cores that never rests.
+
+| Median, longest and misses | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| Short | 74, 91 ms, none | 73, 98 ms, none | 120, 630 ms, 2 misses |
+| Short, busy | 74, 93 ms, none | 75, 87 ms, none | 88, 100 ms, none |
+| Long | 83, 108 ms, none | 94, 105 ms, none | 96, 104 ms, none |
+| Long, busy | 108, 121 ms, none | 132, 235 ms, 1 miss | 128, 176 ms, none |
+
+The misses of WebKit are not of the engine. In 2 of 4 pages without an engine, the WebKit of Playwright called no audio callback for 0.4 to 0.65 s, about 0.6 s after audio began, and then
+all of them at once. No lead that one would want covers that. Whether Safari does it is not known.
+
+Long pasts are not measured yet, as the editor does not send sounds before step 4.

@@ -50,18 +50,32 @@ for (const rate of [44100, 48000]) {
         await output.context.audioWorklet.addModule(recorder);
         const tap = new AudioWorkletNode(output.context, "recorder", { numberOfOutputs: 0 });
         output.connect(tap);
-        const heard: number[] = [];
-        const done = Promise.withResolvers<void>();
-        tap.port.onmessage = ({ data: [left, right] }: MessageEvent<Float32Array[]>) => {
-          if (!heard.length && !left.some(Boolean) && !right.some(Boolean)) return;
-          for (let i = 0; i < left.length; i++) heard.push(left[i], right[i]);
-          if (heard.length >= 2 * frames) done.resolve();
-        };
-        opened.session.restart(1, { wire } as import("../src/authoring").PlaybackInput);
-        await done.promise;
-        const { misses } = engine.statistics()!;
-        await opened.session.close();
-        return { heard, misses };
+        const { session } = opened;
+        const input = { wire } as import("../src/authoring").PlaybackInput;
+        let id = 0;
+        for (let attempt = 1; ; attempt++) {
+          const before = engine.statistics()!.misses;
+          const heard: number[] = [];
+          const done = Promise.withResolvers<void>();
+          tap.port.onmessage = ({ data: [left, right] }: MessageEvent<Float32Array[]>) => {
+            if (!heard.length && !left.some(Boolean) && !right.some(Boolean)) return;
+            for (let i = 0; i < left.length; i++) heard.push(left[i], right[i]);
+            if (heard.length >= 2 * frames) done.resolve();
+          };
+          session.restart(++id, input);
+          await done.promise;
+          tap.port.onmessage = null;
+          const misses = engine.statistics()!.misses - before;
+          // The WebKit of Playwright calls no callback for half a second, soon after audio has
+          // begun, and then all of them at once, also on a page without an engine. Such a
+          // recording has a gap.
+          if (!misses || attempt === 3) {
+            await session.close();
+            return { heard, misses };
+          }
+          session.pause(++id);
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
       }, { wire: JSON.stringify({ schema: 2, text }), frames: (BLOCKS - 8) * BLOCK_FRAMES });
       const rendered = reference(text, rate);
       // The recorder sees the first block that is not silent.
