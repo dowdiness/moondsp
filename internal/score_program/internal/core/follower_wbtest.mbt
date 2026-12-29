@@ -386,3 +386,24 @@ test "#803 phase 3: Controls::read_follow O(K) ctz clear isolates reused buffer 
   assert_eq(frame.values[s1].get(), Some(999.0))
   assert_true(frame[k1].is_absent())
 }
+
+///|
+test "Controls supports Double assignment, Schema indexing, iter2, Default, Show, and ControlValue Mul" {
+  let c : Controls = Default::default()
+  c[Gain] = 0.5
+  c[Pan] = -0.25
+  assert_eq(c[Gain].get(), Some(0.5))
+  assert_eq(c[Pan].get(), Some(-0.25))
+  inspect(c, content="{gain: 0.5, pan: -0.25}")
+
+  let collected : Array[String] = []
+  for key, value in c {
+    collected.push("\{key.name()}=\{value}")
+  }
+  assert_eq(collected, ["gain=0.5", "pan=-0.25"])
+
+  let s : Schema = Default::default()
+  assert_eq(s[Gain], @control.Control::Gain.encode())
+  let product = @control.ControlValue(0.5) * @control.ControlValue(0.4)
+  assert_eq(product.get(), Some(0.2))
+}

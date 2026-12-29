@@ -35,13 +35,13 @@ fn CompiledPlayback::collect(
   let layout = self.layouts[row.pool]
   row.controls.read_onset(self.bus, q, i, schema=layout.schema)
   row.place = @read.place(q, i)
-  row.controls[Note] = @control.ControlValue(onset.pitch)
+  row.controls[Note] = onset.pitch
   if onset.sound.kind is Sample {
-    row.controls[SampleNumber] = @control.ControlValue(slot.to_double())
+    row.controls[SampleNumber] = slot.to_double()
   }
   // Under `.duck`, what turns the others down keeps its own level.
   let keys = if onset.sound.triggers_duck() {
-    row.controls[Duck] = @control.ControlValue(0.0)
+    row.controls[Duck] = 0.0
     layout.trigger_keys
   } else {
     layout.keys
@@ -108,8 +108,8 @@ fn PatternScheduler::dispatch(
   row.earliest = if takes_shape { held } else { 0L }
   if row.held {
     row.deadline = held
-    row.controls[Decay] = @control.ControlValue(0.0)
-    row.controls[Sustain] = @control.ControlValue(1.0)
+    row.controls[Decay] = 0.0
+    row.controls[Sustain] = 1.0
   } else {
     if row.ratio == 0.0 && !takes_shape {
       row.ratio = 1.0
@@ -119,7 +119,7 @@ fn PatternScheduler::dispatch(
     if !row.value(Decay).is_absent() &&
       row.value(Sustain).is_absent() &&
       pool.default_value(Sustain) is Some(1.0) {
-      row.controls[Sustain] = @control.ControlValue(0.0)
+      row.controls[Sustain] = 0.0
     }
     // Without a hold, what is struck would sound in full, though the note has no length.
     if takes_shape && hold.is_absent() && row.deadline <= at {
@@ -129,10 +129,8 @@ fn PatternScheduler::dispatch(
   }
   let cycles = row.value(LoopCycles)
   if !cycles.is_absent() {
-    row.controls[LoopCycles] = @control.ControlValue(
-      cycles.unwrap_or(0.0) *
-      samples_per_cycle(self.bpm(), self.sample_rate.hz()),
-    )
+    row.controls[LoopCycles] = cycles.unwrap_or(0.0) *
+      samples_per_cycle(self.bpm(), self.sample_rate.hz())
   }
   guard pool.note_on(row, value=NoteRow::value, follows=NoteRow::follows)
     is Started(handle) else {

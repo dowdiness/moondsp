@@ -38,7 +38,6 @@ fn follow_places(
   @core.restart(run, program)
   let bus = @read.bus_reader()
   let reader = @read.place_reader(bus)
-  let controls = @control.Control::all()
   let place_said = @read.Controls()
   let number = (value : @control.ControlValue) => {
     match value.get() {
@@ -70,10 +69,8 @@ fn follow_places(
           }
         }
         place_said.read_place(reader, way)
-        for key in controls {
-          if !place_said[key].is_absent() {
-            words.push("\{key.name()} \{number(place_said[key])}")
-          }
+        for key, value in place_said {
+          words.push("\{key.name()} \{number(@control.ControlValue(value))}")
         }
         said.push("\{i} \{words.join(" ")}".trim_end().to_owned())
       }

@@ -10,6 +10,11 @@ struct Schema {
 let builtin_schema : Schema = { inner: @core.Schema::builtins(), }
 
 ///|
+pub impl Default for Schema with fn default() -> Schema {
+  builtin_schema
+}
+
+///|
 /// Build a dense control layout for one instrument's declared parameters
 /// alongside the 23 built-in controls.
 pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
@@ -25,6 +30,7 @@ pub fn Schema::length(self : Schema) -> Int32 {
 ///|
 /// Resolve `key` to its dense slot index (`0 ..< self.length()`), or `-1` if
 /// absent from this schema.
+#alias("_[_]")
 pub fn Schema::slot(self : Schema, key : @control.Control) -> Int32 {
   self.inner.slot(key)
 }
@@ -49,6 +55,11 @@ pub fn Controls::Controls(slots? : Int32) -> Controls {
 }
 
 ///|
+pub impl Default for Controls with fn default() -> Controls {
+  Controls()
+}
+
+///|
 pub fn Controls::schema(self : Controls) -> Schema {
   { inner: self.inner.schema(), }
 }
@@ -69,13 +80,26 @@ pub fn Controls::get(
 }
 
 ///|
+/// Override `key` in this snapshot with `value` (passing `NaN` clears it).
 #alias("_[_]=_")
 pub fn Controls::set(
   self : Controls,
   key : @control.Control,
-  value : @control.ControlValue,
+  value : Double,
 ) -> Unit {
   self.inner[key] = value
+}
+
+///|
+/// Iterate over all present `(control, value)` pairs in slot order, respecting
+/// the active schema and follow mask.
+pub fn Controls::iter2(self : Controls) -> Iter2[@control.Control, Double] {
+  self.inner.iter2()
+}
+
+///|
+pub impl Show for Controls with fn output(self, logger) {
+  Show::output(self.inner, logger)
 }
 
 ///|

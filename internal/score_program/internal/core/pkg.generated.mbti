@@ -429,13 +429,16 @@ type Controls
 pub fn Controls::Controls(slots? : Int32) -> Self
 #alias("_[_]")
 pub fn Controls::get(Self, @control.Control) -> @value.ControlValue
+pub fn Controls::iter2(Self) -> Iter2[@control.Control, Double]
 pub fn Controls::read_follow(Self, Follower, BusReader, @transport.Clock) -> Bool
 pub fn Controls::read_onset(Self, BusReader, ScoreQuery, Int32, schema? : Schema) -> Unit
 pub fn Controls::read_place(Self, PlaceReader, Int32) -> Unit
 pub fn Controls::schema(Self) -> Schema
 #alias("_[_]=_")
-pub fn Controls::set(Self, @control.Control, @value.ControlValue) -> Unit
+pub fn Controls::set(Self, @control.Control, Double) -> Unit
 pub fn Controls::time(Self) -> Double
+pub impl Default for Controls
+pub impl Show for Controls
 
 type Follower
 
@@ -457,7 +460,9 @@ type Schema
 pub fn Schema::Schema(ReadOnlyArray[@control.Control]) -> Self
 pub fn Schema::builtins() -> Self
 pub fn Schema::length(Self) -> Int32
+#alias("_[_]")
 pub fn Schema::slot(Self, @control.Control) -> Int32
+pub impl Default for Schema
 
 type ScoreMatch
 

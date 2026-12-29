@@ -24,16 +24,24 @@ struct Schema {
   instrument : Int32
   follow_count : Int32
   slot_count : Int32
+  keys : FixedArray[@control.Control]
   direct : FixedArray[Int32]
   sparse_local_slots : FixedArray[Int32]
   sparse_slots : FixedArray[Int32]
 }
 
 ///|
+let builtin_keys : FixedArray[@control.Control] = FixedArray::makei(
+  score_controls.length(),
+  i => score_controls[i],
+)
+
+///|
 let builtin_schema : Schema = {
   instrument: -1,
   follow_count: 0,
   slot_count: score_controls.length(),
+  keys: builtin_keys,
   direct: FixedArray::make(0, -1),
   sparse_local_slots: FixedArray::make(0, -1),
   sparse_slots: FixedArray::make(0, -1),
@@ -45,15 +53,23 @@ pub fn Schema::builtins() -> Schema {
 }
 
 ///|
+pub impl Default for Schema with fn default() -> Schema {
+  builtin_schema
+}
+
+///|
 /// Build a dense control layout for one instrument's declared parameters
 /// alongside the 23 built-in controls.
 pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
   let base = score_controls.length()
   let mut instrument = -1
   let follows : Array[Int32] = []
+  let follow_keys : Array[@control.Control] = []
   let onsets : Array[Int32] = []
+  let onset_keys : Array[@control.Control] = []
   for i in 0..<params.length() {
-    let code = params[i].encode()
+    let key = params[i]
+    let code = key.encode()
     let local_slot = @control.Control::encoded_local_slot(code)
     if local_slot < 0 {
       continue
@@ -67,9 +83,11 @@ pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
     if (local_slot & 1) != 0 {
       if !follows.contains(local_slot) {
         follows.push(local_slot)
+        follow_keys.push(key)
       }
     } else if !onsets.contains(local_slot) {
       onsets.push(local_slot)
+      onset_keys.push(key)
     }
   }
   let follow_count = follows.length()
@@ -125,6 +143,15 @@ pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
       sparse_len += 1
     }
   }
+  let keys = FixedArray::makei(base + param_count, i => {
+    if i < base {
+      score_controls[i]
+    } else if i < base + follow_count {
+      follow_keys[i - base]
+    } else {
+      onset_keys[i - base - follow_count]
+    }
+  })
   for i in 0..<follow_count {
     insert_entry(follows[i], base + i)
   }
@@ -135,6 +162,7 @@ pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
     instrument,
     follow_count,
     slot_count: base + param_count,
+    keys,
     direct,
     sparse_local_slots,
     sparse_slots,
@@ -180,6 +208,7 @@ fn Schema::slot_of_encoded(self : Schema, code : Int32) -> Int32 {
 ///|
 /// Resolve `key` to its dense slot index (`0 ..< self.length()`), or `-1` if
 /// absent from this schema.
+#alias("_[_]")
 pub fn Schema::slot(self : Schema, key : @control.Control) -> Int32 {
   self.slot_of_encoded(key.encode())
 }

@@ -511,7 +511,7 @@ pub fn Control::apply_encoded(
 ) -> ControlValue {
   if code >= 0 && code < all_controls.length() {
     match all_controls[code].nesting() {
-      Multiply => current.times(outer)
+      Multiply => current * outer
       Override => outer.or_else(current)
     }
   } else {

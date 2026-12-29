@@ -30,6 +30,11 @@ pub fn Controls::Controls(slots~ : Int32 = FOLLOWER_MASK_BITS) -> Controls {
 }
 
 ///|
+pub impl Default for Controls with fn default() -> Controls {
+  Controls()
+}
+
+///|
 pub fn Controls::schema(self : Controls) -> Schema {
   self.schema
 }
@@ -58,17 +63,18 @@ pub fn Controls::get(
 }
 
 ///|
+/// Override `key` in this snapshot with `value` (passing `NaN` clears it).
 #alias("_[_]=_")
 pub fn Controls::set(
   self : Controls,
   key : @control.Control,
-  value : @control.ControlValue,
+  value : Double,
 ) -> Unit {
   let slot = self.schema.slot(key)
   if slot < 0 || slot >= self.values.length() {
     return
   }
-  self.values[slot] = value
+  self.values[slot] = @control.ControlValue(value)
   if self.is_masked && slot < FOLLOWER_MASK_BITS {
     if slot < 64 {
       self.active_lo = self.active_lo | (1UL << slot)
@@ -76,6 +82,48 @@ pub fn Controls::set(
       self.active_hi = self.active_hi | (1UL << (slot - 64))
     }
   }
+}
+
+///|
+/// Iterate over all present `(control, value)` pairs in slot order, respecting
+/// the active schema and follow mask. Intended for diagnostics, tests, and UI
+/// rather than the audio render loop.
+pub fn Controls::iter2(self : Controls) -> Iter2[@control.Control, Double] {
+  let keys = self.schema.keys
+  let limit = keys.length().min(self.values.length())
+  let mut slot = 0
+  Iter2(
+    Iter(() => {
+      while slot < limit {
+        let i = slot
+        slot += 1
+        if self.is_masked && !has_mask_bit(self.active_lo, self.active_hi, i) {
+          continue
+        }
+        let value = self.values[i]
+        if !value.is_absent() {
+          return Some((keys[i], value.unwrap_or(0.0)))
+        }
+      }
+      None
+    }),
+  )
+}
+
+///|
+pub impl Show for Controls with fn output(self, logger) {
+  logger.write_string("{")
+  let mut first = true
+  for key, value in self {
+    if !first {
+      logger.write_string(", ")
+    }
+    first = false
+    logger.write_string(key.name())
+    logger.write_string(": ")
+    logger.write_object(value)
+  }
+  logger.write_string("}")
 }
 
 ///|
