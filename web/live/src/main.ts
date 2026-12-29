@@ -17,7 +17,6 @@ import { CM6Adapter } from "./canopy";
 import type { Diagnostic } from "./canopy";
 import { AudioEngine } from "./audio";
 import { ProjectSamples } from "./local-samples";
-import { loadWasmModule } from "./wasm-module";
 import { mountRecording } from "./recording";
 import type { EditorDraft } from "./editor-draft";
 import type { DraftDiagnostic, Player, PlaybackView } from "./playback";
@@ -412,17 +411,15 @@ const startupFrame = requestAnimationFrame(() => {
 scope.own({ dispose: () => { cancelAnimationFrame(startupFrame); clearTimeout(startupTimer); } });
 
 // End-to-end builds (`npm run build:e2e`) expose the engine so tests can drive
-// its lifecycle and inject worklet faults the page cannot cause. Production
+// its lifecycle and inject faults the page cannot cause. Production
 // builds drop this branch.
 declare global {
   interface Window {
     __moondspEngine?: AudioEngine;
-    __loadWasmModule?: typeof loadWasmModule;
   }
 }
 if (import.meta.env.MODE === "e2e") {
   window.__moondspEngine = engine;
-  window.__loadWasmModule = loadWasmModule;
 }
 
 // eslint-disable-next-line no-console

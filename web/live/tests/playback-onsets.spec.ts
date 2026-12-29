@@ -111,22 +111,20 @@ test("invalid drafts retain unchanged origins but Undo reinsertion cannot inheri
   await editor.press("Backspace");
   await editor.press(`${mod}+z`);
   await expect.poll(() => readCode(page)).toBe(invalid);
-  const retired = await page.evaluate(() => {
-    const { promise, resolve } = Promise.withResolvers<{ events: number; falselyHighlighted: boolean }>();
-    const initial = window.__moondspEngine!.onsetStatistics()!.written;
-    const deadline = performance.now() + 3000;
+  const falselyHighlighted = await page.evaluate(() => {
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    // Six more notes.
+    const deadline = performance.now() + 750;
     let falselyHighlighted = false;
     function frame() {
       falselyHighlighted ||= document.querySelector(".cm-playback-atom, .moving-score__note.is-playing") !== null;
-      const events = window.__moondspEngine!.onsetStatistics()!.written - initial;
-      if (events >= 6 || performance.now() > deadline) resolve({ events, falselyHighlighted });
+      if (performance.now() > deadline) resolve(falselyHighlighted);
       else requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
     return promise;
   });
-  expect(retired.events).toBeGreaterThanOrEqual(6);
-  expect(retired.falselyHighlighted).toBe(false);
+  expect(falselyHighlighted).toBe(false);
 });
 
 for (const phrase of [

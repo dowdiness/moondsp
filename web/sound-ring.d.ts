@@ -7,6 +7,7 @@ export class RingControl {
   constructor(ring: SoundRing);
   want(run: number): void;
   hush(): void;
+  stop(run: number): void;
   heard(run: number, frame: number): number | "ahead" | "gone";
   until(frame: number): number;
   statistics(): { misses: number; leadFrames: number };

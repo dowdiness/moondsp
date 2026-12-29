@@ -6,7 +6,6 @@ const { SampleLoader } = await import(`data:text/javascript;base64,${source.toSt
 
 function setup(factoryCount: number, locals: string[], overrides = {}) {
   const replies: { type: string }[] = [];
-  const committed: number[] = [];
   const loader = new SampleLoader({
     sample_bank_capacity: () => 2,
     sample_bank_count: () => factoryCount,
@@ -21,24 +20,31 @@ function setup(factoryCount: number, locals: string[], overrides = {}) {
     sample_load_append: () => 0,
     sample_load_commit: () => true,
     ...overrides,
-  }, (message: { type: string }) => replies.push(structuredClone(message)), (count: number) => committed.push(count));
+  }, (message: { type: string }) => replies.push(structuredClone(message)));
   loader.receive({
     type: "sample-layout",
     entries: locals.map(name => ({ name, root: 60, missing: false })),
   });
   const send = (slot: number, id: number) => loader.receive({ type: "sample-load", channels: 1, slot, id, data: new Float32Array(2) });
   const receipts = () => replies.filter(message => message.type === "sample-receipt");
-  return { loader, replies, send, receipts, committed };
+  return { loader, replies, send, receipts };
 }
 
-test("only a successful layout commit authorizes local sample slots", () => {
-  const { loader, committed, replies } = setup(0, ["wind"], {
+test("only a successful layout commit authorizes local sample slots, and an earlier list is not an error", () => {
+  const { loader, replies, send, receipts } = setup(0, ["wind"], {
     sample_layout_commit: (count: number) => count === 1,
   });
   const entries = ["wind", "rain"].map(name => ({ name, root: 60, missing: false }));
   loader.receive({ type: "sample-layout", entries });
   expect(replies.at(-1)?.type).toBe("error");
-  expect(committed).toEqual([1]);
+  send(1, 1);
+  expect(replies.at(-1)?.type).toBe("error");
+  replies.length = 0;
+  loader.receive({ type: "sample-layout", entries: [] });
+  send(0, 2);
+  expect(loader.step()).toBe(false);
+  expect(receipts()).toEqual([{ type: "sample-receipt", name: "wind", id: 2, refusal: null }]);
+  expect(replies.some(message => message.type === "error")).toBe(false);
 });
 
 test("stereo charges each scalar and only publishes after the last right sample", () => {

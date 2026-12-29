@@ -1,16 +1,18 @@
 // Audio resource owner. Opening produces a capability tied to one playback run;
 // score/tempo operations do not exist on a stopped engine.
-import { decodeWorkletMessage, type AudioFormat } from "./playback-protocol";
 import type { PlaybackInput, SourceProblem } from "./authoring";
-import type { Submission } from "./compiler-worker";
+import type { Compiled, CompilerSetup, Submission } from "./compiler-worker";
+import type { EngineSetup } from "./engine-worker";
 import { mailbox } from "./mailbox";
-import { createArena, CURRENT_RUN } from "../../score-arena.js";
-import type { PlayerReceipt, PlayerSnapshot, RequestId, SampleStatus } from "./playback-protocol";
-import { ONSET_BYTES, OnsetRing, SIGNAL_BYTES, SignalRing, type OnsetStatistics } from "../../playback-observations.js";
+import { BLOCK_FRAMES, RingControl, announce, createRing, type SoundRing } from "../../sound-ring.js";
+import type { SampleReport, SampleStatus } from "../../sample-loader.js";
+import type { AudioFormat, PlayerReceipt, PlayerSnapshot, Refusal } from "./playback-protocol";
 import { sendSampleBank } from "../../sample-bank.js";
 import { recordedBank } from "./generated/recorded-samples.js";
 import { loadWasmModule } from "./wasm-module";
-import type { ProjectSamples } from "./local-samples";
+import { sampleLayout, type EnginePort, type ProjectSamples } from "./local-samples";
+import type { EngineReport } from "./score-engine";
+import { Transport } from "./transport";
 
 function abortError(): DOMException {
   return new DOMException("Audio initialization cancelled", "AbortError");
@@ -48,22 +50,6 @@ function abortable<T>(start: () => Promise<T>, signal: AbortSignal): Promise<T> 
   });
 }
 
-async function warmUp(module: WebAssembly.Module, signal: AbortSignal): Promise<void> {
-  const worker = new Worker(new URL("./warmup-worker.ts", import.meta.url), { type: "module" });
-  try {
-    await abortable(() => new Promise<void>((resolve, reject) => {
-      worker.onmessage = () => resolve();
-      worker.onerror = event => {
-        event.preventDefault();
-        reject(new Error("Audio warmup failed"));
-      };
-      worker.postMessage(module);
-    }), signal);
-  } finally {
-    worker.terminate();
-  }
-}
-
 export type AudioStatus =
   | { kind: "idle" } | { kind: "starting" } | { kind: "stopping" }
   | { kind: "running" } | { kind: "error"; message: string };
@@ -77,25 +63,23 @@ export type AudioEvent =
   | { kind: "superseded"; id: number }
   | { kind: "problem"; id: number; problem: SourceProblem }
   | { kind: "receipt"; receipt: PlayerReceipt }
-  | ({ kind: "status" } & PlayerSnapshot)
-  | ({ kind: "samples" } & SampleStatus)
+  /** `misses` counts how often the sound broke off because the engine was late. */
+  | { kind: "status"; snapshot: PlayerSnapshot; misses: number }
+  | { kind: "samples"; samples: SampleStatus }
   | { kind: "failed"; message: string };
 export type CloseSessionResult = { kind: "closed" } | { kind: "session-expired" };
 export type SessionCommandResult = "issued" | "session-expired";
 
 export type { AudioFormat };
 
-/** Web Audio's render quantum when a context does not ask for another, as this engine never does. */
-const DEFAULT_RENDER_QUANTUM_FRAMES = 128;
-
 export type AudioSession = Readonly<{
-  /** The format this session's audio actually runs in, as its worklet reported. */
+  /** The format this session's audio runs in. */
   format: AudioFormat;
   close(): Promise<CloseSessionResult>;
-  update(id: RequestId, input: PlaybackInput): SessionCommandResult;
-  restart(id: RequestId, input: PlaybackInput): SessionCommandResult;
-  play(id: RequestId): SessionCommandResult;
-  pause(id: RequestId): SessionCommandResult;
+  update(id: number, input: PlaybackInput): SessionCommandResult;
+  restart(id: number, input: PlaybackInput): SessionCommandResult;
+  play(id: number): SessionCommandResult;
+  pause(id: number): SessionCommandResult;
 }>;
 export type OpenSessionResult =
   | { kind: "opened"; session: AudioSession }
@@ -106,26 +90,29 @@ export type OnsetObservation = Readonly<{ fields: readonly number[]; at: number 
 /** The value a sounding note follows from one authored signal, at listener time `at` (ms). */
 export type SignalObservation = Readonly<{ at: number; epoch: number; serial: number; cycles: number; value: number }>;
 
+type EngineMessage = EngineReport | SampleReport | Readonly<{ type: "ready" }>;
+
 type Graph = Readonly<{
   compiler: Worker;
-  mailbox: ReturnType<typeof mailbox<Submission>>;
-  header: Int32Array;
+  engine: Worker;
+  /** Sends to the engine, which does not look for messages all the time. */
+  port: EnginePort;
+  mailbox: ReturnType<typeof mailbox<Text>>;
+  transport: Transport;
+  control: RingControl;
   ctx: AudioContext;
   node: AudioWorkletNode;
   analyser: AnalyserNode;
-  onsets: OnsetRing | null;
-  /** The format its worklet reported once its player was built. */
-  format: AudioFormat;
-  signals: SignalRing | null;
 }>;
 type GraphRun = Readonly<{
   run: symbol;
   graph: Graph;
   deliver: (event: AudioEvent) => void;
 }>;
+type Text = Pick<Submission, "id" | "wire" | "entries">;
 type SessionCommand =
-  | Readonly<{ type: "compile"; id: number; restart: boolean; wire: string }>
-  | Readonly<{ type: "player-play" | "player-pause"; id: number }>;
+  | Readonly<{ type: "update" | "restart"; id: number; wire: string }>
+  | Readonly<{ type: "play" | "pause"; id: number }>;
 type EngineState =
   | { kind: "idle" }
   | { kind: "suspended"; graph: Graph }
@@ -148,44 +135,32 @@ function listenerOffset(ctx: AudioContext, now: number): number {
 }
 
 export class AudioEngine {
-  private onsetEpoch = 0;
-
-  get observationGeneration(): number { return this.onsetEpoch; }
-
-  /** Retire queued visuals without changing the transport or accepted score. */
-  discardOnsets(): void {
-    this.onsetEpoch++;
-    const state = this.state;
-    if ("graph" in state && state.graph.onsets) {
-      state.graph.onsets.read(-1);
-      state.graph.signals?.read(-1);
-      state.graph.node.port.postMessage({ type: "observe-onsets", onsetGeneration: this.onsetEpoch });
-    }
-  }
-
   /** Observed device-time mapping, not a second musical clock. Main thread only. */
   readOnsets(now: number): readonly OnsetObservation[] {
-    const state = this.state;
-    if (state.kind !== "active" || state.graph.ctx.state !== "running" || !state.graph.onsets) return [];
-    const rows = state.graph.onsets.read(this.onsetEpoch);
-    if (!rows.length) return [];
-    const offset = listenerOffset(state.graph.ctx, now);
-    return rows.map(fields => ({ fields, at: offset + fields[0] * 1000 }));
+    return this.observed("onsets", now, (fields, at) => ({ fields, at }));
   }
 
-  /** Signal values in the current observation generation, at listener time. Main thread only. */
+  /** The values of signals that sounded since the last call, at listener time. Main thread only. */
   readSignals(now: number): readonly SignalObservation[] {
-    const state = this.state;
-    if (state.kind !== "active" || state.graph.ctx.state !== "running" || !state.graph.signals) return [];
-    const rows = state.graph.signals.read(this.onsetEpoch);
-    if (!rows.length) return [];
-    const offset = listenerOffset(state.graph.ctx, now);
-    return rows.map(([time, epoch, serial, cycles, value]) => ({ at: offset + time * 1000, epoch, serial, cycles, value }));
+    return this.observed("signals", now, ([, epoch, serial, cycles, value], at) => ({ at, epoch, serial, cycles, value }));
   }
 
-  onsetStatistics(): OnsetStatistics | null {
+  private observed<T>(kind: "onsets" | "signals", now: number, observation: (fields: number[], at: number) => T): T[] {
     const state = this.state;
-    return "graph" in state ? state.graph.onsets?.statistics() ?? null : null;
+    if (state.kind !== "active" || state.graph.ctx.state !== "running") return [];
+    const { ctx, transport } = state.graph;
+    const rows = transport.take(kind);
+    if (!rows.length) return [];
+    const offset = listenerOffset(ctx, now);
+    return rows.map(([frame, ...rest]) => {
+      const seconds = frame / ctx.sampleRate;
+      return observation([seconds, ...rest], offset + seconds * 1000);
+    });
+  }
+
+  /** How often the sound broke off, and how far the engine is ahead, or null without a graph. */
+  statistics(): ReturnType<RingControl["statistics"]> | null {
+    return "graph" in this.state ? this.state.graph.control.statistics() : null;
   }
 
   /**
@@ -219,7 +194,7 @@ export class AudioEngine {
 
   /**
    * The format sessions will run in, known before audio starts only when the
-   * sample rate is configured. A session's own `format` is what its worklet reports.
+   * sample rate is configured.
    */
   readonly plannedFormat: AudioFormat | undefined;
 
@@ -230,7 +205,7 @@ export class AudioEngine {
   ) {
     this.plannedFormat = options.sampleRate === undefined
       ? undefined
-      : { sampleRate: options.sampleRate, blockSize: DEFAULT_RENDER_QUANTUM_FRAMES };
+      : { sampleRate: options.sampleRate, blockSize: BLOCK_FRAMES };
   }
 
   getStatus(): AudioStatus {
@@ -276,7 +251,7 @@ export class AudioEngine {
       let graph: Graph | undefined;
       try {
         graph = await this.createGraph(attempt.signal);
-        this.samples.connect(graph.node.port, graph.ctx.sampleRate, message => {
+        this.samples.connect(graph.port, graph.ctx.sampleRate, message => {
           const state = this.state;
           if ("graph" in state && state.graph === graph) this.fail(state, message);
         });
@@ -289,20 +264,12 @@ export class AudioEngine {
       }
       // These handlers follow the graph's lifetime, not a playback run.
       const ready = graph;
-      ready.compiler.onmessage = ({ data }) => {
-        const state = this.state;
-        ready.mailbox.finish();
-        if (data.kind === "problem" && state.kind === "active" && state.graph === ready && data.run === Atomics.load(ready.header, CURRENT_RUN)) {
-          state.deliver({ kind: "problem", id: data.id, problem: data.problem });
-        }
-      };
-      ready.compiler.onerror = ready.compiler.onmessageerror = () => {
-        this.dispatch({ type: "error", message: "Score compiler failed" }, ready);
-      };
-      ready.node.port.onmessage = event => { this.dispatch(event.data, ready); };
-      ready.node.onprocessorerror = () => {
-        this.dispatch({ type: "error", message: "AudioWorklet processor failed" }, ready);
-      };
+      ready.compiler.onmessage = ({ data }: MessageEvent<Compiled>) => this.compiled(data, ready);
+      ready.engine.onmessage = ({ data }: MessageEvent<EngineMessage>) => this.dispatch(data, ready);
+      const fails = (message: string) => () => this.dispatch({ type: "error", message }, ready);
+      ready.compiler.onerror = ready.compiler.onmessageerror = fails("Score compiler failed");
+      ready.engine.onerror = ready.engine.onmessageerror = fails("Audio engine failed");
+      ready.node.onprocessorerror = fails("Audio output failed");
       return this.activate(ready, run, deliver);
     } finally {
       window.clearTimeout(timer);
@@ -334,16 +301,15 @@ export class AudioEngine {
 
   private activate(graph: Graph, run: symbol, deliver: (event: AudioEvent) => void): OpenSessionResult {
     this.state = { kind: "active", run, graph, deliver };
-    this.discardOnsets();
     // Sample reports before activation, or while suspended, reached no session.
-    graph.node.port.postMessage({ type: "sample-report" });
+    graph.port.postMessage({ type: "sample-report" });
     const session: AudioSession = {
-      format: graph.format,
+      format: { sampleRate: graph.ctx.sampleRate, blockSize: BLOCK_FRAMES },
       close: () => this.close(run),
-      update: (id, input) => this.command(run, { type: "compile", id: id.value, restart: false, wire: input.wire }),
-      restart: (id, input) => this.command(run, { type: "compile", id: id.value, restart: true, wire: input.wire }),
-      play: id => this.command(run, { type: "player-play", id: id.value }),
-      pause: id => this.command(run, { type: "player-pause", id: id.value }),
+      update: (id, { wire }) => this.command(run, { type: "update", id, wire }),
+      restart: (id, { wire }) => this.command(run, { type: "restart", id, wire }),
+      play: id => this.command(run, { type: "play", id }),
+      pause: id => this.command(run, { type: "pause", id }),
     };
     return { kind: "opened", session };
   }
@@ -360,84 +326,104 @@ export class AudioEngine {
     void running.catch(() => { /* Observed below, after the graph is built. */ });
     let node: AudioWorkletNode | undefined;
     let analyser: AnalyserNode | undefined;
+    let engine: Worker | undefined;
+    let compiler: Worker | undefined;
     try {
       analyser = new AnalyserNode(ctx, { fftSize: 1024, smoothingTimeConstant: 0 });
-      const wasmModule = await abortable(() => loadWasmModule(this.wasmUrl, signal), signal);
-      const reader = await abortable(() => loadWasmModule("/score-reader.wasm", signal), signal);
-      await warmUp(wasmModule, signal);
-      const memory = createArena();
-      const onsets = this.options.enableOnsets !== false
-        ? new OnsetRing(new SharedArrayBuffer(ONSET_BYTES)) : null;
-      const signals = onsets ? new SignalRing(new SharedArrayBuffer(SIGNAL_BYTES)) : null;
-      await abortable(() => ctx.audioWorklet.addModule("/scheduler-processor.js"), signal);
-      node = new AudioWorkletNode(ctx, "moondsp-scheduler", {
-        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
-        processorOptions: { wasmModule, memory, reader, onsetBuffer: onsets?.buffer, signalBuffer: signals?.buffer },
+      const module = await abortable(() => loadWasmModule(this.wasmUrl, signal), signal);
+      const ring = createRing();
+      const { sampleRate } = ctx;
+      const scores = new MessageChannel();
+      engine = new Worker(new URL("./engine-worker.ts", import.meta.url), { type: "module" });
+      const ready = this.waitForReady(engine, signal);
+      const observes = this.options.enableOnsets !== false;
+      engine.postMessage({ module, sampleRate, ring, compiler: scores.port1, observes } satisfies EngineSetup, [scores.port1]);
+      compiler = new Worker(new URL("./compiler-worker.ts", import.meta.url), { type: "module" });
+      compiler.postMessage({ module, sampleRate, ring, engine: scores.port2 } satisfies CompilerSetup, [scores.port2]);
+      await abortable(() => Promise.all([ready, ctx.audioWorklet.addModule("/sound-ring-processor.js")]), signal);
+      node = new AudioWorkletNode(ctx, "moondsp-sound-ring", {
+        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { ring },
       });
-      const ready = this.waitForReady(node, signal);
       node.connect(ctx.destination);
       node.connect(analyser);
-      const format = await ready;
-      // The worklet copies the bank into its store a block's share at a time.
-      // Recordings download and decode meanwhile; the status channel shows them loading.
+      const graph = this.assemble({ ctx, node, analyser, engine, compiler }, ring);
+      // The engine copies the bank into its store piece by piece. Recordings
+      // download and decode meanwhile; the status channel shows them loading.
       // A start that fails or is cancelled stops downloading them.
-      void sendSampleBank(ctx, node.port, recordedBank(ctx.sampleRate), signal);
+      void sendSampleBank(ctx, graph.port, recordedBank(sampleRate), signal);
       await abortable(() => running, signal);
-      const compiler = new Worker(new URL("./compiler-worker.ts", import.meta.url), { type: "module" });
-      compiler.postMessage(memory);
-      const submissions = mailbox<Submission>(item => compiler.postMessage(item));
-      return { ctx, node, analyser, onsets, signals, format, compiler, mailbox: submissions, header: new Int32Array(memory.buffer) };
+      return graph;
     } catch (error) {
-      await release(ctx, node, analyser);
+      await release({ ctx, node, analyser, engine, compiler });
       throw error;
     }
   }
 
-  /** Resolves with the format the worklet built its player for. */
-  private waitForReady(node: AudioWorkletNode, signal: AbortSignal): Promise<AudioFormat> {
+  private assemble(parts: Pick<Graph, "ctx" | "node" | "analyser" | "engine" | "compiler">, ring: SoundRing): Graph {
+    const { ctx, engine, compiler } = parts;
+    const control = new RingControl(ring);
+    const transport = new Transport(control, ctx.sampleRate, snapshot => {
+      const { state } = this;
+      if (state.kind === "active" && state.graph === graph) {
+        state.deliver({ kind: "status", snapshot, misses: control.statistics().misses });
+      }
+    });
+    const graph: Graph = {
+      ...parts,
+      control,
+      transport,
+      mailbox: mailbox<Text>(text => submit(compiler, transport, text)),
+      port: { postMessage: (message, transfer = []) => {
+        engine.postMessage(message, transfer);
+        announce(ring);
+      } },
+    };
+    return graph;
+  }
+
+  /** Resolves when the engine can take messages. */
+  private waitForReady(engine: Worker, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
-    return new Promise<AudioFormat>((resolve, reject) => {
-      const fail = (error: unknown) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      };
-      const onAbort = () => fail(signal.reason ?? abortError());
-      signal.addEventListener("abort", onAbort, { once: true });
-      node.onprocessorerror = () => fail(new Error("AudioWorklet processor failed during startup"));
-      node.port.onmessage = event => {
-        const message = decodeWorkletMessage(event.data);
-        switch (message.kind) {
-          case "ready": signal.removeEventListener("abort", onAbort); resolve(message.format); break;
-          case "runtime-error": case "protocol-error": fail(new Error(message.message)); break;
-          case "status": case "samples": break;
-          case "sample-receipt": case "receipt": fail(new Error("Playback receipt arrived before worklet readiness")); break;
-        }
-      };
+    return new Promise<void>((resolve, reject) => {
+      const lifetime = new AbortController();
+      const settle = (settled: () => void) => () => { lifetime.abort(); settled(); };
+      signal.addEventListener("abort", settle(() => reject(signal.reason ?? abortError())), { signal: lifetime.signal });
+      engine.addEventListener("error", settle(() => reject(new Error("Audio engine failed to start"))), { signal: lifetime.signal });
+      engine.addEventListener("message", settle(resolve), { signal: lifetime.signal });
     });
   }
 
+  /** The compiler has read a text. If that can be played, the engine answers for it. */
+  private compiled({ id, refusal }: Compiled, graph: Graph): void {
+    graph.mailbox.finish();
+    if (!refusal) return;
+    const { state } = this;
+    graph.transport.refused(id);
+    if (state.kind !== "active" || state.graph !== graph) return;
+    if (isRefusal(refusal)) state.deliver(receipt(id, refusal));
+    else state.deliver({ kind: "problem", id, problem: refusal });
+  }
 
-  private dispatch(raw: unknown, graph: Graph): "delivered" | "obsolete-session" {
+  private dispatch(message: EngineMessage, graph: Graph): "delivered" | "obsolete-session" {
     const state = this.state;
     if (!("graph" in state) || state.graph !== graph) return "obsolete-session";
-    const message = decodeWorkletMessage(raw);
-    switch (message.kind) {
+    switch (message.type) {
       case "sample-receipt":
         return this.samples.receive(message) ? "delivered" : "obsolete-session";
-      case "receipt": case "status":
-        if (state.kind !== "active" || message.run !== Atomics.load(graph.header, CURRENT_RUN)) return "obsolete-session";
-        state.deliver(message);
-        return "delivered";
-      case "samples":
-        if (state.kind === "active") state.deliver(message);
-        return "delivered";
-      case "ready":
-        this.fail(state, "Worklet announced readiness twice");
-        return "delivered";
-      case "protocol-error": case "runtime-error":
-        this.fail(state, message.message);
-        return "delivered";
+      case "status": graph.transport.status(message); break;
+      case "observations": graph.transport.observed(message); break;
+      case "answer":
+        if (message.refusal) graph.transport.refused(message.id);
+        if (state.kind !== "active") return "obsolete-session";
+        state.deliver(receipt(message.id, message.refusal));
+        break;
+      case "sample-status":
+        if (state.kind === "active") state.deliver({ kind: "samples", samples: message });
+        break;
+      case "ready": break;
+      case "error": this.fail(state, message.message); break;
     }
+    return "delivered";
   }
 
   private fail(state: Extract<EngineState, { graph: Graph }>, message: string): void {
@@ -450,25 +436,41 @@ export class AudioEngine {
     if (state.kind !== "suspended") state.deliver({ kind: "failed", message });
   }
 
-  /** Test injection crosses the same unknown-message decoder as MessagePort. */
-  _testInjectReply(raw: unknown): "delivered" | "obsolete-session" {
-    return "graph" in this.state ? this.dispatch(raw, this.state.graph) : "obsolete-session";
+  /** Lets a test report what the engine does not do by itself. */
+  _testInjectReply(message: EngineMessage): "delivered" | "obsolete-session" {
+    return "graph" in this.state ? this.dispatch(message, this.state.graph) : "obsolete-session";
   }
 
   /** One authority check for every command issued by a session capability. */
   private command(run: symbol, command: SessionCommand): SessionCommandResult {
     const state = this.state;
     if (state.kind !== "active" || state.run !== run) return "session-expired";
-    if (command.type === "compile") {
-      const { id, restart, wire } = command;
-      if (restart) this.discardOnsets();
-      const entries = Array.from(this.samples.entries.values(), ({ name, root }) => ({ name, root }));
-      const request = { id, restart, wire, entries, run: Atomics.load(state.graph.header, CURRENT_RUN) };
-      const previous = state.graph.mailbox.submit(request);
-      if (previous) state.deliver({ kind: "superseded", id: previous.id });
-    } else {
-      this.onsetEpoch++;
-      state.graph.node.port.postMessage({ ...command, run: Atomics.load(state.graph.header, CURRENT_RUN), onsetGeneration: this.onsetEpoch });
+    const { graph: { transport, mailbox, compiler, port }, deliver } = state;
+    const { id } = command;
+    const entries = sampleLayout(this.samples.entries);
+    // The text that is sent next begins it.
+    if (command.type === "restart") transport.start();
+    switch (command.type) {
+      case "restart": case "update": {
+        const previous = mailbox.submit({ id, wire: command.wire, entries });
+        if (previous) deliver({ kind: "superseded", id: previous.id });
+        break;
+      }
+      case "play": {
+        const answer = transport.play(id);
+        if (typeof answer === "number") {
+          // Not through the mailbox: a text that waits there is played after it.
+          compiler.postMessage({ id, run: answer, wire: null, entries } satisfies Submission);
+          break;
+        }
+        // It may be asleep.
+        port.postMessage({ type: "wake" });
+        deliver(receipt(id, answer === "goes-on" ? null : NOTHING_PLAYS));
+        break;
+      }
+      case "pause":
+        deliver(receipt(id, transport.pause() === "paused" ? null : NOTHING_PLAYS));
+        break;
     }
     return "issued";
   }
@@ -478,9 +480,8 @@ export class AudioEngine {
     if (active.kind !== "active" || active.run !== run) return { kind: "session-expired" };
     const closing = { ...active, kind: "closing" as const };
     const graph = active.graph;
-    Atomics.add(graph.header, CURRENT_RUN, 1);
+    graph.transport.stop();
     graph.mailbox.stop();
-    this.discardOnsets();
     this.state = closing;
     try {
       await graph.ctx.suspend();
@@ -501,18 +502,35 @@ export class AudioEngine {
     this.state = { kind: "idle" };
   }
   private dispose(graph: Graph): Promise<void> {
-    graph.compiler.onmessage = graph.compiler.onerror = graph.compiler.onmessageerror = null;
-    graph.compiler.terminate();
-    this.samples.disconnect(graph.node.port);
-    return release(graph.ctx, graph.node, graph.analyser);
+    graph.transport.stop();
+    this.samples.disconnect(graph.port);
+    return release(graph);
   }
 }
 
-/** Detaches a graph, built or partly built, and closes its context. */
-async function release(ctx: AudioContext, ...nodes: (AudioNode | undefined)[]): Promise<void> {
-  for (const node of nodes) {
-    if (node instanceof AudioWorkletNode) { node.port.onmessage = null; node.onprocessorerror = null; }
-    node?.disconnect();
+function submit(compiler: Worker, transport: Transport, text: Text): void {
+  compiler.postMessage({ ...text, run: transport.runFor(text.id) } satisfies Submission);
+}
+
+const NOTHING_PLAYS: Refusal = { kind: "rejected", message: "Nothing plays yet" };
+
+function isRefusal(refusal: SourceProblem | Refusal): refusal is Refusal {
+  return refusal.kind === "rejected" || refusal.kind === "restart-required";
+}
+
+function receipt(id: number, refusal: Refusal | null): AudioEvent {
+  return { kind: "receipt", receipt: { id, ...(refusal ?? { kind: "accepted" }) } };
+}
+
+/** Ends the workers, detaches the nodes and closes the context of a graph, built or partly built. */
+async function release({ ctx, node, analyser, engine, compiler }: Pick<Graph, "ctx"> & Partial<Graph>): Promise<void> {
+  for (const worker of [engine, compiler]) {
+    if (!worker) continue;
+    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    worker.terminate();
   }
+  if (node) node.onprocessorerror = null;
+  node?.disconnect();
+  analyser?.disconnect();
   if (ctx.state !== "closed") await ctx.close().catch(error => console.warn("Audio close failed", error));
 }

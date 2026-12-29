@@ -32,7 +32,7 @@ const syntaxReference: Plugin = {
   },
 };
 
-// Required for the shared score arena and observation rings.
+// Required for the memory that the page shares with the engine and the audio callback.
 const isolationHeaders = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Embedder-Policy": "require-corp",

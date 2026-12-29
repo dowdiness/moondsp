@@ -146,11 +146,16 @@ pub fn score_take(restart : Bool, between : FuncRef[() -> Unit]) -> ScoreAnswer 
 }
 
 ///|
+fn start_again(between : () -> Unit) -> ScoreAnswer {
+  guard playback_host.state is Playing(cue=Some(cue), ..) else {
+    return refuse(Rejected, "No score was taken")
+  }
+  start_score(cue, between)
+}
+
+///|
 /// Play the score that was taken last from its beginning.
 #export_name("score_restart")
 pub fn score_restart(between : FuncRef[() -> Unit]) -> ScoreAnswer {
-  guard playback_host.state is Playing(cue=Some(cue), ..) else {
-    return refuse(Rejected, "start a cue before resuming playback")
-  }
-  start_score(cue, () => between())
+  start_again(() => between())
 }

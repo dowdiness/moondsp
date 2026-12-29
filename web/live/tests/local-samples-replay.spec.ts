@@ -47,21 +47,28 @@ async function openSampler(page: Page) {
   await expect(page.locator("body")).toHaveAttribute("data-authoring", "ready");
   const graphs = await page.evaluateHandle(() => {
     const nodes: AudioWorkletNode[] = [];
+    const engines: Worker[] = [];
     const messages: string[][] = [];
-    const acknowledged = new Set<AudioWorkletNode>();
+    const acknowledged = new Set<Worker>();
     let failures = 0;
     window.AudioWorkletNode = class extends AudioWorkletNode {
       constructor(...args: ConstructorParameters<typeof AudioWorkletNode>) {
         super(...args);
-        if (args[1] !== "moondsp-scheduler") return;
         nodes.push(this);
-        this.port.addEventListener("message", ({ data }) => {
+      }
+    };
+    window.Worker = class extends Worker {
+      constructor(...args: ConstructorParameters<typeof Worker>) {
+        super(...args);
+        if (!String(args[0]).includes("engine-worker")) return;
+        engines.push(this);
+        this.addEventListener("message", ({ data }) => {
           if (data.type === "sample-receipt" && data.name === "breath" && data.refusal === null) acknowledged.add(this);
         });
         const sent: string[] = [];
         messages.push(sent);
-        const post = this.port.postMessage;
-        this.port.postMessage = function(message, transfer) {
+        const post = this.postMessage;
+        this.postMessage = function(message, transfer) {
           if (message.type === "sample-layout" && failures > 0) {
             failures--;
             throw new Error("layout unavailable");
@@ -71,20 +78,20 @@ async function openSampler(page: Page) {
         };
       }
     };
-    // Keep the original callback: disposal clears onmessage on the old port.
+    // Keep the original callback: disposal clears onmessage on the old worker.
     function hold(index: number) {
-      const port = nodes[index].port;
-      const deliver = port.onmessage!.bind(port);
+      const worker = engines[index];
+      const deliver = worker.onmessage!.bind(worker);
       let held: MessageEvent | undefined;
-      port.onmessage = event => {
+      worker.onmessage = event => {
         if (event.data.type === "sample-receipt" && event.data.name === "breath") {
           held = event;
-          port.onmessage = deliver;
+          worker.onmessage = deliver;
         } else deliver(event);
       };
       return { receipt: () => held?.data, release: () => deliver(held!) };
     }
-    return { nodes, messages, hold, failLayouts: (n: number) => { failures = n; }, replayed: () => acknowledged.has(nodes[1]) };
+    return { nodes, engines, messages, hold, failLayouts: (n: number) => { failures = n; }, replayed: () => acknowledged.has(engines[1]) };
   });
   const start = page.locator("#start");
   await replaceCode(page, 's("bd")');
@@ -143,7 +150,7 @@ test("a prepared file survives failed registration and failed replay on a new gr
   await expectFrequency(page, 330);
 });
 
-test("a fresh worklet replays only the last acknowledged local recording", async ({ page }) => {
+test("a fresh engine replays only the last acknowledged local recording", async ({ page }) => {
   test.setTimeout(30_000);
   const { graphs, start, list, load, status } = await openSampler(page);
   await load("b.wav", 330, 2);
@@ -183,8 +190,8 @@ test("a fresh worklet replays only the last acknowledged local recording", async
   expect(await graphs.evaluate(g => g.messages)).toEqual([
     [...first, "sample-load"], ["sample-layout", "sample-load"],
   ]);
-  // The new worklet installs D before its receipt reaches the page. Neither
-  // C's old callback nor C's ID on the current port may acknowledge D.
+  // The new engine installs D before its receipt reaches the page. Neither
+  // C's old callback nor C's ID on the current engine may acknowledge D.
   await expect.poll(() => graphs.evaluate(g => g.replayed())).toBe(true);
   await expect(status).toHaveText("breath: Audio graph closed");
   const replacement = await graphs.evaluateHandle(g => g.hold(1));
@@ -193,7 +200,7 @@ test("a fresh worklet replays only the last acknowledged local recording", async
   const stale = await pending.evaluate(p => p.receipt());
   expect(await replacement.evaluate(p => p.receipt().id)).not.toBe(stale.id);
   await pending.evaluate(p => p.release());
-  await graphs.evaluate((g, data) => g.nodes[1].port.dispatchEvent(new MessageEvent("message", { data })), stale);
+  await graphs.evaluate((g, data) => g.engines[1].dispatchEvent(new MessageEvent("message", { data })), stale);
 
   const preview = await page.evaluateHandle(() => {
     const start = AudioBufferSourceNode.prototype.start;
@@ -236,12 +243,12 @@ test("a failed queued send publishes the previous commit and leaves the slot reu
   await expect.poll(() => pending.evaluate(p => p.receipt())).toMatchObject({ refusal: null });
   await load("c.wav", 440);
   await expect(status).toContainText("Queued");
-  await graphs.evaluate(({ nodes }) => {
-    const port = nodes[0].port;
-    const post = port.postMessage;
-    port.postMessage = function(message, transfer) {
+  await graphs.evaluate(({ engines }) => {
+    const worker = engines[0];
+    const post = worker.postMessage;
+    worker.postMessage = function(message, transfer) {
       if (message.type === "sample-load" && message.id !== undefined) {
-        port.postMessage = post;
+        worker.postMessage = post;
         throw new Error("cannot post C");
       }
       Reflect.apply(post, this, [message, transfer]);
@@ -257,12 +264,12 @@ test("a failed queued send publishes the previous commit and leaves the slot reu
 test("a refusal advances directly to the newest waiting replacement", async ({ page }) => {
   const { graphs, list, load, status } = await openSampler(page);
   const pending = await graphs.evaluateHandle(g => g.hold(0));
-  await graphs.evaluate(({ nodes }, limit) => {
-    const port = nodes[0].port;
-    const post = port.postMessage;
-    port.postMessage = function(message, transfer) {
+  await graphs.evaluate(({ engines }, limit) => {
+    const worker = engines[0];
+    const post = worker.postMessage;
+    worker.postMessage = function(message, transfer) {
       if (message.type === "sample-load" && message.id !== undefined) {
-        port.postMessage = post;
+        worker.postMessage = post;
         message.data = new Float32Array(limit + 1);
       }
       Reflect.apply(post, this, [message, transfer]);

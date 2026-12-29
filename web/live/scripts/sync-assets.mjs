@@ -109,7 +109,6 @@ console.log("[sync-assets] recorded-samples.js");
 
 mkdirSync(publicDir, { recursive: true });
 copy(resolve(releaseBuildDir("wasm-gc"), "browser/browser.wasm"), resolve(publicDir, "moonbit_dsp.wasm"));
-execFileSync("moon-wasm-opt", ["--all-features", resolve(webDir, "score-reader.wat"), "-o", resolve(publicDir, "score-reader.wasm")]);
-for (const worklet of ["moonbit-wasm.js", "score-arena.js", "playback-controller.js", "playback-observations.js", "sample-loader.js", "scheduler-processor.js"]) {
+for (const worklet of ["sound-ring.js", "sound-ring-processor.js"]) {
   copy(resolve(webDir, worklet), resolve(publicDir, worklet));
 }

@@ -32,7 +32,9 @@ const MISSES = 7;
 const LEAD = 8;
 /** Senders: how many messages they have sent to the engine. */
 const MAIL = 9;
-const WORDS = 10;
+/** Page: this run and those before it were stopped. */
+const STOPPED = 10;
+const WORDS = 11;
 
 /** The memory that the three share. */
 export function createRing() {
@@ -57,6 +59,12 @@ export class RingControl {
   /** Silence at once. `want` with the same run goes on at the next frame. */
   hush() {
     Atomics.store(this.words, WANTED, 0);
+  }
+
+  /** Silence at once, and nothing of `run` or of an earlier one is heard any more. */
+  stop(run) {
+    this.hush();
+    Atomics.store(this.words, STOPPED, run);
   }
 
   /**
@@ -187,8 +195,10 @@ export class RingReader {
     const jumps = run !== this.run && run === wanted;
     if (jumps) this.goTo(run);
     // Once there is another run, the frames that follow may be of that. Until then the old
-    // one is heard if it was sounding, but it does not come back.
-    const isWanted = run === this.run && wanted !== 0 && (wanted === run || this.sounds);
+    // one is heard if it was sounding, but it does not come back. A stop may be over before
+    // the callback comes, so `sounds` does not tell of it. It was written before `wanted`.
+    const isWanted = run === this.run && wanted !== 0 &&
+      (wanted === run || (this.sounds && run > Atomics.load(words, STOPPED)));
     const isThere = isWanted && ((written - this.next) | 0) >= count;
     const stops = this.sounds && (jumps || !isThere);
     if (isThere) this.copy(left, right, contextFrame, !this.sounds && this.next !== this.begin);

@@ -71,7 +71,6 @@ export function mountPlaybackObservation(
   let disposed = false;
   let faulted = false;
   let frame = 0;
-  let generation = engine.observationGeneration;
   let changed = false;
   let locating = false;
   let pending: PendingOnset[] = [];
@@ -104,7 +103,7 @@ export function mountPlaybackObservation(
       changed = false;
       locating = true;
       void draft.locate(group.map(onset => onset.fields), unknown.map(row => [row.epoch, row.serial])).then(result => {
-        if (!result || cache !== signalLocations || generation !== engine.observationGeneration) return;
+        if (!result || cache !== signalLocations) return;
         result.signals.forEach((location, i) => cache.set(key(unknown[i]), location));
         result.onsets.forEach((location, i) => { group[i].location = location; });
       }).catch(report).finally(() => { locating = false; });
@@ -125,10 +124,6 @@ export function mountPlaybackObservation(
     frame = 0;
     if (!playing || disposed || visibility.hidden) return;
     try {
-      if (generation !== engine.observationGeneration) {
-        generation = engine.observationGeneration;
-        clear();
-      }
       const incoming = engine.readOnsets(now).map((onset): PendingOnset => ({ ...onset }));
       ({ pending, latest: latestOnset } = advanceOnsets(pending, incoming, latestOnset, now));
       if (incoming.length) changed = true;
@@ -146,8 +141,6 @@ export function mountPlaybackObservation(
     }
   }
   function visibilityChanged(): void {
-    engine.discardOnsets();
-    generation = engine.observationGeneration;
     cancelAnimationFrame(frame);
     frame = 0;
     clear();

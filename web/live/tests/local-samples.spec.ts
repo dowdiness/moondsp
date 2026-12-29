@@ -40,10 +40,10 @@ test("a local recording repairs the draft, completes, plays, and survives a bad 
   // validly decoded replacement and leave preview, export and playback alone.
   const previous = await page.evaluateHandle(() => window.__moondspEngine!.samples.recording("breath"));
   await page.evaluate(() => {
-    const post = MessagePort.prototype.postMessage;
-    MessagePort.prototype.postMessage = function(message, transfer) {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function(message, transfer) {
       if (message?.type === "sample-load" && message.slot === window.__moondspEngine!.samples.entries.get("breath")!.slot) {
-        MessagePort.prototype.postMessage = post;
+        Worker.prototype.postMessage = post;
         message.data = new Float32Array(1_440_001);
       }
       Reflect.apply(post, this, [message, transfer]);
@@ -148,14 +148,13 @@ test("a full UTF-8 manifest reopens but combining imports can exceed the export 
   expect(downloads).toEqual([]);
 });
 
-test("preview and real scheduler keep isolated channels across a live replacement", async ({ page }) => {
+test("preview and the real engine keep isolated channels across a live replacement", async ({ page }) => {
   await page.goto("/");
   const levels = await page.evaluateHandle(() => {
     const meters: AnalyserNode[] = [];
     window.AudioWorkletNode = class extends AudioWorkletNode {
       constructor(...args: ConstructorParameters<typeof AudioWorkletNode>) {
         super(...args);
-        if (args[1] !== "moondsp-scheduler") return;
         const split = this.context.createChannelSplitter(2);
         this.connect(split);
         for (let c = 0; c < 2; c++) {

@@ -29,8 +29,9 @@ class World {
   private rendering = { run: 0, at: 0 };
   /** Starts on their way to the engine. */
   mail: number[] = [];
-  /** Runs before this one were stopped, and may not come back. */
-  oldest = 0;
+  /** Runs up to this one were stopped. No block that begins after that may have them. */
+  private stopped = 0;
+  private over = 0;
 
   constructor() {
     const copy = this.reader.copy.bind(this.reader);
@@ -41,16 +42,16 @@ class World {
         const block = this.rendered[slot(next + more)];
         if (block.run !== run || block.at !== at + more) throw Error(`run ${run} at ${at} goes on as run ${block.run} at ${block.at}`);
       }
-      if (run < this.oldest) throw Error(`run ${run} is heard after it was stopped`);
+      if (run <= this.over) throw Error(`run ${run} is heard after it was stopped`);
       this.taken.push({ run, at, frames: left.length, context, fadesIn });
       copy(left, right, context, fadesIn);
     };
   }
 
   stop(): void {
-    this.want(0);
-    this.callback();
-    this.oldest = this.newest + 1;
+    this.wanted = 0;
+    this.page.stop(this.newest);
+    this.stopped = this.newest;
   }
   want(run: number): void {
     this.wanted = run;
@@ -75,6 +76,7 @@ class World {
     this.engine.write(() => 0, () => 0);
   }
   callback(frames = BLOCK_FRAMES): void {
+    this.over = this.stopped;
     this.reader.read(new Float32Array(frames), new Float32Array(frames), this.context);
     this.context += frames;
   }
@@ -352,9 +354,7 @@ test("any order of what the three do", () => {
       const actor = actors[random(4)];
       const others = actors.filter(other => other !== actor);
       const between = others[random(others.length)];
-      // `stop` waits for a callback.
-      if (actor === callback && between === page) page();
-      else interrupted(actor, random(12), between === page || actor === page ? engine : between);
+      interrupted(actor, random(12), between);
     }
     if (!world.newest) world.start();
     world.want(world.newest);
