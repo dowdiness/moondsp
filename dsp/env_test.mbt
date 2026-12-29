@@ -642,3 +642,29 @@ test "prop: a sustain level is accepted exactly from 0 to 1" {
     max_success=1000,
   )
 }
+
+///|
+/// A consumer's own value type, such as a drum tuning lowered outside the
+/// render path, that carries the lengths of its envelope stages.
+#valtype
+priv struct StoredStages {
+  decay : @dsp.StageTime
+  release : @dsp.StageTime
+}
+
+///|
+test "another package stores stage times in its own value type" {
+  let stored : StoredStages = { decay: samples(2), release: samples(2), }
+  let env = @dsp.Adsr(
+    attack=samples(1),
+    decay=stored.decay,
+    sustain=@dsp.SustainLevel::assume_valid(0.5),
+    release=stored.release,
+  )
+  env.gate_on()
+  let held = [env.tick(), env.tick(), env.tick()]
+  assert_eq(held, [1.0F, 0.75F, 0.5F])
+  env.gate_off()
+  let released = [env.tick(), env.tick()]
+  assert_eq(released, [0.25F, 0.0F])
+}
