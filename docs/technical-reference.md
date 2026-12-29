@@ -1548,7 +1548,7 @@ skipping ahead.
 
 The scheduler owns the window. `@scheduler.max_query_window_for(sample_rate~,
 frames~)` returns a `@pattern.QueryWindow`, which is always positive, for a
-`@transport.SampleRate` and `@transport.BlockFrames` already made, so it cannot
+`@meter.SampleRate` and `@meter.BlockFrames` already made, so it cannot
 fail. A `PatternScheduler` computes
 its own window once, when it is created, and the player reads it with
 `max_query_window()`. The live editor gets the same window for the player's
