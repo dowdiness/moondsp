@@ -158,6 +158,7 @@ pub using @voice {
   type VoiceSelection,
   type VoiceSlice,
   type PlaceInput,
+  sample_duck_gain,
 }
 
 ///|

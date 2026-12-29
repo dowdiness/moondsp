@@ -11,6 +11,14 @@ struct Place {
   into : Int32
   section : Int32
   input : @moondsp.PlaceInput
+  /// Its marks on the routes of the score.
+  ways : ReadOnlyArray[Int32]
+  /// What the score changes in the graphs: values in the brackets, and filters.
+  inputs : FixedArray[PlaceControl]
+  filters : FixedArray[PlaceControl]
+  strip : Strip
+  /// Whether the score has said something to it.
+  mut is_told : Bool
   /// Otherwise it is silent, inside too, until something plays into it.
   mut is_awake : Bool
   /// Whether its section plays, or notes still sound in it. Otherwise its loops fade out.
@@ -22,6 +30,26 @@ struct Place {
 }
 
 ///|
+/// A value in the brackets of a place that is not one number: the control of its patch,
+/// what reads it in the program, and what it is where the score leaves it out.
+pub(all) struct PlaceValue {
+  key : @moondsp.PatchControl
+  reader : Int32
+  usual : Double
+}
+
+///|
+/// A control of the graphs of a place.
+priv struct PlaceControl {
+  left : @moondsp.ParamHandle[@moondsp.PatchControl]
+  right : @moondsp.ParamHandle[@moondsp.PatchControl]
+  /// What reads it in the program, or the code of a filter's control.
+  source : Int32
+  usual : Double
+  mut value : Double
+}
+
+///|
 /// Not on the audio thread: it allocates all that the place needs to play.
 pub fn Place::Place(
   ctx : @moondsp.DspContext,
@@ -29,14 +57,47 @@ pub fn Place::Place(
   hums~ : Bool,
   into~ : Int32,
   section~ : Int32,
+  ways~ : ReadOnlyArray[Int32],
+  inputs~ : Array[PlaceValue],
 ) -> Place raise @moondsp.PatchCompileError {
+  let left = @moondsp.PatchRuntime(patch, ctx, glides=true)
+  let right = @moondsp.PatchRuntime(patch, ctx, glides=true)
+  let control = (key, source, usual) => {
+    // An effect need not use all its inputs, or have filters after it.
+    match (left.control(key), right.control(key)) {
+      (Some(left), Some(right)) =>
+        Some(PlaceControl::{ left, right, source, usual, value: usual, })
+      _ => None
+    }
+  }
+  let filters : Array[(@moondsp.PatchControl, @control.Control)] = [
+    (LowpassCutoff, LowpassCutoff),
+    (LowpassResonance, LowpassResonance),
+    (HighpassCutoff, HighpassCutoff),
+    (HighpassResonance, HighpassResonance),
+  ]
   {
-    left: @moondsp.PatchRuntime(patch, ctx),
-    right: @moondsp.PatchRuntime(patch, ctx),
+    left,
+    right,
     hums,
     into,
     section,
     input: @moondsp.PlaceInput(ctx),
+    ways,
+    inputs: FixedArray::from_array(
+      inputs.filter_map(each => control(each.key, each.reader, each.usual))[:],
+    ),
+    filters: FixedArray::from_array(
+      filters.filter_map(each => {
+        let (key, code) = each
+        patch
+        .bindings()
+        .default_value(key)
+        .bind(usual => control(key, code.encode(), usual))
+      })[:],
+    ),
+    strip: Strip(),
+    is_told: false,
     is_awake: false,
     is_held: true,
     is_called: false,
@@ -45,20 +106,85 @@ pub fn Place::Place(
 }
 
 ///|
-/// Forget the past.
+fn Place::apply(self : Place, control : PlaceControl) -> Unit {
+  // One that the graph refuses keeps its last value, as in a voice.
+  ignore(self.left.set_handle(control.left, control.value))
+  ignore(self.right.set_handle(control.right, control.value))
+}
+
+///|
+fn Place::set(self : Place, control : PlaceControl, value : Double) -> Unit {
+  if control.value != value {
+    control.value = value
+    self.apply(control)
+  }
+}
+
+///|
+/// Take what the score says to it at the moment that `reader` reads. While nothing
+/// plays that leads to it, it keeps what it was told before. `said` is scratch, with room
+/// for all common controls.
+fn Place::follow(
+  self : Place,
+  reader : @read.PlaceReader,
+  cursor : @read.ControlCursor,
+  said : FixedArray[@control.ControlValue],
+  period : Int32,
+) -> Unit {
+  let way = @read.find_way(reader, self.ways)
+  guard way != 0 else { return }
+  for input in self.inputs {
+    let value = @read.place_value(reader, way, input.source)
+    self.set(input, value.unwrap_or(input.usual))
+  }
+  said.fill(@control.ControlValue::absent())
+  @read.begin_way(reader, way)
+  while @read.next_control(cursor) {
+    let code = @read.control_key_code(cursor)
+    said[code] = @control.Control::apply_encoded(
+      code,
+      current=said[code],
+      outer=@read.control_value(cursor),
+    )
+  }
+  for filter in self.filters {
+    self.set(filter, said[filter.source].unwrap_or(filter.usual))
+  }
+  // Nothing is heard of one that sleeps, so it need not go there in a line.
+  let period = if self.is_told && self.is_awake { period } else { 0 }
+  self.strip.aim(said, period)
+  self.is_told = true
+}
+
+///|
+/// Forget the past, but not what the score said.
 fn Place::sleep(self : Place) -> Unit {
   self.left.reset()
   self.right.reset()
+  for control in self.inputs {
+    self.apply(control)
+  }
+  for control in self.filters {
+    self.apply(control)
+  }
+  self.strip.arrive()
   self.is_awake = false
   self.level = 0
 }
 
 ///|
+/// Forget what the score said too.
 fn Place::reset(self : Place) -> Unit {
-  if self.is_awake {
-    self.sleep()
+  for control in self.inputs {
+    control.value = control.usual
   }
+  for control in self.filters {
+    control.value = control.usual
+  }
+  self.strip.reset()
+  self.sleep()
   self.input.empty()
+  self.is_told = false
   self.is_held = true
   self.is_called = false
 }
@@ -86,15 +212,20 @@ fn Place::look(self : Place) -> Unit {
 }
 
 ///|
-/// Add `count` samples to `output`, starting at `offset`, and count what was not finite.
+/// Add `count` samples to `output` from `offset` on, and what is sent to the two others,
+/// where they are not empty. `duck` has the share of `.duck` for each sample, if any.
+/// Counts what was not finite.
 fn Place::render(
   self : Place,
   output : @moondsp.MutStereoView,
+  reverb : @moondsp.MutStereoView,
+  delay : @moondsp.MutStereoView,
+  duck : ArrayView[Float],
   offset : Int32,
   count : Int32,
   fade : Int32,
 ) -> Int32 {
-  let { input, .. } = self
+  let { input, strip, .. } = self
   let mut sanitized = if input.is_fed() { input.sanitize(count) } else { 0 }
   ignore(self.left.feed_buffers(input.left(), input.left(), count))
   ignore(self.right.feed_buffers(input.right(), input.right(), count))
@@ -104,21 +235,69 @@ fn Place::render(
   let right = self.right.output().right
   let out_l = output.left
   let out_r = output.right
-  if self.hums && (!self.is_held || self.level < fade) {
-    let step = if self.is_held { 1 } else { -1 }
+  let is_ducked = duck.length() > 0 &&
+    (strip.duck.now > 0.0 || strip.duck.goal > 0.0)
+  let is_fading = self.hums && (!self.is_held || self.level < fade)
+  if strip.is_still() && !is_ducked && !is_fading {
+    let gain_l = strip.left.now
+    let gain_r = strip.right.now
     for i in 0..<count {
-      self.level = (self.level + step).max(0).min(fade)
-      let gain = Float::from_int(self.level) / Float::from_int(fade)
-      out_l[offset + i] += left[i] * gain
-      out_r[offset + i] += right[i] * gain
+      out_l[offset + i] += left[i] * gain_l
+      out_r[offset + i] += right[i] * gain_r
     }
-  } else {
-    for i in 0..<count {
-      out_l[offset + i] += left[i]
-      out_r[offset + i] += right[i]
+    send(left, right, reverb, offset, count, gain_l, gain_r, strip.reverb.now)
+    send(left, right, delay, offset, count, gain_l, gain_r, strip.delay.now)
+    return sanitized
+  }
+  let has_reverb = reverb.length() > 0
+  let has_delay = delay.length() > 0
+  let step = if self.is_held { 1 } else { -1 }
+  for i in 0..<count {
+    let mut gain : Float = 1.0
+    if is_fading {
+      self.level = (self.level + step).max(0).min(fade)
+      gain = Float::from_int(self.level) / Float::from_int(fade)
+    }
+    let depth = strip.duck.next()
+    if is_ducked {
+      gain *= @moondsp.sample_duck_gain(duck, i, depth)
+    }
+    let l = left[i] * gain * strip.left.next()
+    let r = right[i] * gain * strip.right.next()
+    out_l[offset + i] += l
+    out_r[offset + i] += r
+    let share = strip.reverb.next()
+    if has_reverb {
+      reverb.left[offset + i] += l * share
+      reverb.right[offset + i] += r * share
+    }
+    let share = strip.delay.next()
+    if has_delay {
+      delay.left[offset + i] += l * share
+      delay.right[offset + i] += r * share
     }
   }
   sanitized
+}
+
+///|
+fn send(
+  left : ArrayView[Float],
+  right : ArrayView[Float],
+  bus : @moondsp.MutStereoView,
+  offset : Int32,
+  count : Int32,
+  gain_l : Float,
+  gain_r : Float,
+  share : Float,
+) -> Unit {
+  guard share != 0.0 && bus.length() > 0 else { return }
+  let bus_l = bus.left
+  let bus_r = bus.right
+  for i in 0..<count {
+    bus_l[offset + i] += left[i] * gain_l * share
+    bus_r[offset + i] += right[i] * gain_r * share
+  }
 }
 
 ///|
@@ -130,6 +309,8 @@ struct Places {
   /// The section that each part of the score plays.
   sections : ReadOnlyArray[Int32]
   fade : Int32
+  /// What the score says to the place that is read, by control.
+  said : FixedArray[@control.ControlValue]
   /// How often they are looked at, in samples. So nothing depends on the blocks of a
   /// host.
   period : Int32
@@ -157,10 +338,14 @@ pub fn Places::Places(
     inputs: FixedArray::from_array(places.map(place => place.input)[:]),
     sections,
     fade: (HUM_FADE_SECONDS * ctx.sample_rate.hz).to_int().max(1),
+    said: FixedArray::make(controls.length(), @control.ControlValue::absent()),
     period: ctx.block_size,
     age: 0,
   }
 }
+
+///|
+let no_send : @moondsp.MutStereoView = @moondsp.MutStereoView::empty()
 
 ///|
 /// Those of a score without effects.
@@ -169,6 +354,7 @@ pub let no_places : Places = {
   inputs: [],
   sections: [],
   fade: 1,
+  said: [],
   period: 1,
   age: 0,
 }
@@ -220,13 +406,40 @@ fn Places::play(self : Places, part : Int32) -> Unit {
 }
 
 ///|
+/// Take what the score that `run` plays says at the moment `ahead` ticks after now.
+fn Places::follow(
+  self : Places,
+  reader : @read.PlaceReader,
+  cursor : @read.ControlCursor,
+  run : @read.Performance,
+  ahead : Int64,
+) -> Unit {
+  guard !self.is_empty() else { return }
+  @read.read_at(reader, run, ahead)
+  while true {
+    let part = @read.next_part(reader)
+    guard part >= 0 else { break }
+    let section = self.sections[part]
+    for place in self.places {
+      if place.section == section {
+        place.follow(reader, cursor, self.said, self.period)
+      }
+    }
+  }
+}
+
+///|
 /// What voices added to their inputs goes through the places, from the inside out, and
-/// is added to `output`. At most `slice` samples. Counts what was not finite.
+/// is added to `output` and the two sends. At most `slice` samples. Counts what was not
+/// finite.
 fn Places::render(
   self : Places,
   offset : Int32,
   count : Int32,
   output : @moondsp.MutStereoView,
+  reverb : @moondsp.MutStereoView,
+  delay : @moondsp.MutStereoView,
+  duck : ArrayView[Float],
 ) -> Int32 {
   guard !self.is_empty() else { return 0 }
   let mut sanitized = 0
@@ -238,9 +451,11 @@ fn Places::render(
     }
     guard place.is_awake else { continue }
     sanitized += if place.into < 0 {
-      place.render(output, offset, count, self.fade)
+      place.render(output, reverb, delay, duck, offset, count, self.fade)
     } else {
-      place.render(self.inputs[place.into].feed(), 0, count, self.fade)
+      // No effect can follow what is sent to the reverb or the delay.
+      let bus = self.inputs[place.into].feed()
+      place.render(bus, no_send, no_send, duck, 0, count, self.fade)
     }
     place.input.empty()
   }

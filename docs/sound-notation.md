@@ -204,8 +204,9 @@ note("e4 ~ b4 g4 ~ ~ ~ ~").s("marimba").crunch().echo(0.3)
 ```
 
 [`echoes.mini`](../examples/instruments/echoes.mini) has more of them. The values in the
-brackets are in the order of the inputs, without `signal`. Those
-that have a value of their own can be left out from the end.
+brackets are in the order of the inputs, without `signal`. Each is a number, a pattern or a
+signal, as in `.echo("0.3 0.15", sine.range(0.2, 0.7))`. An input that has a value of its own can
+be left out from the end, and has that value while a pattern rests.
 
 - **Each time it is written it is one effect**, with a past of its own.
   `stack(a, b).echo(0.3)` is one echo, and `stack(a.echo(0.3), b.echo(0.3))` are two.
@@ -214,10 +215,23 @@ that have a value of their own can be left out from the end.
 - **A method about notes reaches the notes, wherever it stands.** These are `.s`,
   `.transpose`, the parts of the envelope, `.gate`, the methods for samples and the inputs of
   the sound that plays. `x.echo(0.3).transpose(3)` is `x.transpose(3).echo(0.3)`.
-- **A method about time moves the notes and not the seconds.** `x.echo(0.3).fast(2)`
-  plays twice as many notes, and the echo stays at 0.3 seconds.
+- **A method about sound acts on what stands before it.** These are `.gain`, `.pan`, `.lpf`,
+  `.hpf`, `.room`, `.delay`, `.duck`, `.fadeIn` and `.fadeOut`. Before the first effect they are about
+  each note, and after it about the whole, tail included. `.gain("1 0.2").echo(0.3)` makes the
+  second note quiet, and the first goes on in its echo. `.echo(0.3).gain("1 0.2")` makes all quiet
+  while the second step lasts, the echo of the first note too. `.fadeOut(4)` after an echo
+  fades the echo as well. `.pan` and `.jux` after an effect turn down the far ear and leave the near
+  one as it is. Before it they move each note from ear to ear, which is up to 3 dB louder at a side.
+- **A method about time moves patterns and not the seconds.** `x.echo(0.3).fast(2)`
+  plays twice as many notes, and the echo stays at 0.3 seconds. The steps of a pattern in the
+  brackets move as those of a `.gain` do.
 - **In `.every`, an echo rings on.** `x.every(2, echo(0.3))` gives it the notes of every
-  other cycle, and the others hear its end.
+  other cycle, and the others hear its end. It keeps the values that it had.
+- **Both sides of `.jux`, and a copy that sounds different, have an effect of their own.** In
+  `x.echo(0.3).off(1/8, transpose(7))` the copy is more notes for the same echo. In
+  `x.echo(0.3).off(1/8, gain(0.4))` it is another sound as a whole, so there are two echoes.
+- **What changes does not click.** Levels go to a new value in 3 ms, and a time that jumps
+  fades to its new place in 10 ms. `.duck` after an effect turns the whole down, also a `bd` in it.
 - **An echo rings on after its section and after the score**, as after a note. A sound that never ends
   by itself, as one with `noise()`, stops with its section.
 
@@ -227,11 +241,7 @@ score that uses one of them cannot have a sound with a `signal` that is called s
 
 What is not possible yet is refused, with the reason:
 
-- `.gain`, `.pan`, `.lpf`, `.hpf`, `.room`, `.delay`, `.duck`, `.fadeIn`, `.fadeOut` and
-  `.jux` after such a sound. They would be about the whole, tail included. Before it they are about each
-  note, as always: `.gain("1 0.2").echo(0.3)`.
-- `.room` and `.delay` before it.
-- A pattern or a signal in the brackets. Each value is one number.
+- `.room` and `.delay` before it. After it they work.
 - A shape or an input `pitch` in a sound that stands after a phrase.
 
 ## Parts of your own

@@ -100,6 +100,7 @@ pub fn Ago::aim(Self, AudioBuffer, Int32, Int32) -> Unit
 pub fn Ago::hold(Self) -> Unit
 pub fn Ago::is_silent(Self) -> Bool
 pub fn Ago::is_valid_longest(Double, SampleRate) -> Bool
+pub fn Ago::longest_move(DspContext) -> Double
 pub fn Ago::reach(Self, Int32, Int32) -> Int32
 pub fn Ago::read(Self, AudioBuffer, Int32, Int32) -> Unit
 pub fn Ago::release(Self) -> Unit

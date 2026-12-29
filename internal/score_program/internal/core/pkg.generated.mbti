@@ -46,6 +46,8 @@ pub const HEADER_WORDS : Int32 = 512
 
 pub const ISAW : Int32 = 4
 
+pub const JUX_ON_ROUTES : Int32 = 1
+
 pub const KIND_FINITE_SONG : Int32 = 1
 
 pub const KIND_LOOP : Int32 = 0
@@ -176,6 +178,8 @@ pub fn arena_words(Int32) -> FixedArray[Int32]
 
 pub fn begin_controls(ControlCursor, ScoreQuery, Int32, instrument_slot~ : Int32) -> Unit
 
+pub fn begin_way(PlaceReader, Int32) -> Unit
+
 pub fn begin_window(Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
 pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema~ : ParamSchema) -> Unit
@@ -242,6 +246,8 @@ pub fn entry_tick(Performance, Int32) -> Int64
 
 pub fn executable_words(Program) -> Int32
 
+pub fn find_way(PlaceReader, ReadOnlyArray[Int32]) -> Int32
+
 pub fn finish_tick(Span) -> Int64
 
 pub fn finite_end(Program) -> @time.Rational?
@@ -284,11 +290,13 @@ pub fn member_count(Material) -> Int32
 
 pub fn mixed(Int64, Int64, Int64) -> @clock_grid.Position
 
-pub fn next_control(ControlCursor, ScoreQuery) -> Bool
+pub fn next_control(ControlCursor) -> Bool
 
 pub fn next_entry(Performance) -> Bool
 
 pub fn next_grant(Arena) -> Int32
+
+pub fn next_part(PlaceReader) -> Int32
 
 pub fn occurrence(ScoreQuery) -> Int32
 
@@ -312,6 +320,12 @@ pub fn pitch(ScoreQuery, Int32) -> Double
 
 pub fn place(ScoreQuery, Int32) -> Int32
 
+pub fn place_reader(ControlCursor) -> PlaceReader
+
+pub fn place_value(PlaceReader, Int32, Int32) -> @value.ControlValue
+
+pub fn place_work(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
+
 pub fn pool_voices_slot(Int32, Int32) -> Int32
 
 pub fn position(Int64, Int64) -> @clock_grid.Position
@@ -325,6 +339,8 @@ pub fn query_entry(ScoreQuery, Material, Int32, @clock_grid.Position, @clock_gri
 pub fn rank_cursor(FixedArray[Int32], Int32) -> RankCursor
 
 pub fn ranks(RankCursor) -> FixedArray[Int32]
+
+pub fn read_at(PlaceReader, Performance, Int64) -> Unit
 
 pub fn read_mixed(BusReader, FixedArray[Int32], Int32, @control.Control, Int64, Int64, Int64, Int64, Int64) -> @value.ControlValue
 
@@ -432,6 +448,8 @@ pub fn view_words(FixedArray[Int32]) -> FixedArray[Int32]
 
 pub fn visits(BusReader) -> Int32
 
+pub fn way_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
+
 pub fn write_score(FixedArray[Int32], Int32, Program, base? : Program) -> Unit
 
 // Errors
@@ -450,6 +468,8 @@ type Material
 type ParamSchema
 
 type Performance
+
+type PlaceReader
 
 type Predecessors
 

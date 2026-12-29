@@ -146,7 +146,13 @@ pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
 pub impl @cuts.Performance for PatternScheduler
 
 type Place
-pub fn Place::Place(@dsp.DspContext, @graph.Patch[@control.PatchControl], hums~ : Bool, into~ : Int32, section~ : Int32) -> Self raise @vocab.PatchCompileError
+pub fn Place::Place(@dsp.DspContext, @graph.Patch[@control.PatchControl], hums~ : Bool, into~ : Int32, section~ : Int32, ways~ : ReadOnlyArray[Int32], inputs~ : Array[PlaceValue]) -> Self raise @vocab.PatchCompileError
+
+pub(all) struct PlaceValue {
+  key : @control.PatchControl
+  reader : Int32
+  usual : Double
+}
 
 type Places
 pub fn Places::Places(@dsp.DspContext, Array[Place], ReadOnlyArray[Int32]) -> Self

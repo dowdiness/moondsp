@@ -81,6 +81,9 @@ pub fn signal_serial(f : Follower, key : @control.Control) -> Int64 {
   let mut result = 0L
   for p = -f.route; p != 0; p = w[p] {
     let op = w[p + 1]
+    if ends_at(op, key) {
+      break
+    }
     if sets_key(w, op, key) &&
       w[op] == TAG_CONTROL &&
       control_has_provider(w[op + 1]) {

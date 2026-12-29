@@ -658,7 +658,8 @@ fn ScoreQuery::visit(
           },
           depth + 1,
         )
-        if tag == TAG_JUX {
+        // The routes say the side if there is a value word, `JUX_ON_ROUTES`.
+        if tag == TAG_JUX && image[node + 2] == 0 {
           for j in at..<self.used {
             self.passes += 1
             self.rows[j].pan = 2 * i - 1

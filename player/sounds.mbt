@@ -73,12 +73,28 @@ pub fn score_filters(
   lowpass~ : Filter = Filter::open_lowpass(),
   highpass~ : Filter = Filter::open_highpass(),
 ) -> @moondsp.Signal[@moondsp.PatchControl] {
-  source
-  .lowpass(
+  score_highpass(patch, score_lowpass(patch, source, lowpass~), highpass~)
+}
+
+///|
+fn score_lowpass(
+  patch : @moondsp.PatchBuilder[@moondsp.PatchControl],
+  source : @moondsp.Signal[@moondsp.PatchControl],
+  lowpass~ : Filter = Filter::open_lowpass(),
+) -> @moondsp.Signal[@moondsp.PatchControl] {
+  source.lowpass(
     cutoff_hz=patch.bind(LowpassCutoff, default=lowpass.cutoff_hz),
     q=patch.bind(LowpassResonance, default=lowpass.q),
   )
-  .highpass(
+}
+
+///|
+fn score_highpass(
+  patch : @moondsp.PatchBuilder[@moondsp.PatchControl],
+  source : @moondsp.Signal[@moondsp.PatchControl],
+  highpass~ : Filter = Filter::open_highpass(),
+) -> @moondsp.Signal[@moondsp.PatchControl] {
+  source.highpass(
     cutoff_hz=patch.bind(HighpassCutoff, default=highpass.cutoff_hz),
     q=patch.bind(HighpassResonance, default=highpass.q),
   )

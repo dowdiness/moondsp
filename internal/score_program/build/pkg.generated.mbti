@@ -38,6 +38,8 @@ pub const HEADER_WORDS : Int32 = 512
 
 pub const ISAW : Int32 = 4
 
+pub const JUX_ON_ROUTES : Int32 = 1
+
 pub const KIND_FINITE_SONG : Int32 = 1
 
 pub const KIND_LOOP : Int32 = 0
@@ -150,6 +152,8 @@ pub fn arena_words(Int32) -> FixedArray[Int32]
 
 pub fn begin_controls(@core.ControlCursor, @core.ScoreQuery, Int32, instrument_slot~ : Int32) -> Unit
 
+pub fn begin_way(@core.PlaceReader, Int32) -> Unit
+
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
 
 pub fn bus_reader() -> @core.BusReader
@@ -192,6 +196,8 @@ pub fn encode_place(Int32) -> Int32
 
 pub fn encode_tempo(Double) -> Int32 raise @transport.TempoOutOfRange
 
+pub fn find_way(@core.PlaceReader, ReadOnlyArray[Int32]) -> Int32
+
 pub fn header_fits_pools(Int32) -> Bool
 
 pub fn inherit_ticks(@core.Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
@@ -206,13 +212,21 @@ pub fn member_choices(FixedArray[Int32], Int32) -> Int32
 
 pub fn mixed(Int64, Int64, Int64) -> @clock_grid.Position
 
-pub fn next_control(@core.ControlCursor, @core.ScoreQuery) -> Bool
+pub fn next_control(@core.ControlCursor) -> Bool
+
+pub fn next_part(@core.PlaceReader) -> Int32
 
 pub fn onset_numerator(@clock_grid.Position) -> Int64
 
 pub fn passes(@core.ScoreQuery) -> Int32
 
 pub fn periodic_value(Int32, Int64, Int64, Bool) -> Double
+
+pub fn place_reader(@core.ControlCursor) -> @core.PlaceReader
+
+pub fn place_value(@core.PlaceReader, Int32, Int32) -> @value.ControlValue
+
+pub fn place_work(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
 
 pub fn pool_voices_slot(Int32, Int32) -> Int32
 
@@ -223,6 +237,8 @@ pub fn query_buffer() -> @core.ScoreQuery
 pub fn rank_cursor(FixedArray[Int32], Int32) -> @core.RankCursor
 
 pub fn ranks(@core.RankCursor) -> FixedArray[Int32]
+
+pub fn read_at(@core.PlaceReader, @core.Performance, Int64) -> Unit
 
 pub fn read_mixed(@core.BusReader, FixedArray[Int32], Int32, @control.Control, Int64, Int64, Int64, Int64, Int64) -> @value.ControlValue
 
@@ -272,6 +288,8 @@ pub fn view_words(FixedArray[Int32]) -> FixedArray[Int32]
 
 pub fn visits(@core.BusReader) -> Int32
 
+pub fn way_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
+
 pub fn write_score(FixedArray[Int32], Int32, @core.Program, base? : @core.Program) -> Unit
 
 // Errors
@@ -286,6 +304,8 @@ pub using @core {type BusReader}
 pub using @core {type ControlCursor}
 
 pub using @core {type Material}
+
+pub using @core {type PlaceReader}
 
 pub using @clock_grid {type Position}
 

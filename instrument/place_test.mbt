@@ -343,12 +343,8 @@ test "why a sound cannot stand after a phrase" {
       "sound a(pitch, echo = 1) { output echo * sine(pitch) * decay(1); } note(\"60\").s(\"a\").echo(0.3)",
       "sound a(signal, b, c = 2) { output c * signal * b; } \{x}.a(1).a(1, 2).a()",
       "\{x}.echo(1, 2, 3)",
-      "\{x}.echo(\"0.1 0.2\")",
-      "\{x}.echo(0.1).gain(0.5)",
-      "\{x}.echo(0.1).lpf(500)",
       "\{x}.room(0.5).echo(0.1)",
       "\{x}.s(\"echo\")",
-      "\{x}.echo(0.1).jux(late(0.1))",
       "\{x}.ecko(0.1)",
       "\{x}.drop()",
     ]
@@ -377,12 +373,8 @@ test "why a sound cannot stand after a phrase" {
       #|85: 'echo' is an input of 'a' and also a sound that can follow it; give one of them another name | echo(0.3
       #|87: 'a' needs a value for 'b' | a()
       #|32: 'echo' takes 2 values: time, level | 3)
-      #|26: 'time' of 'echo' has to be one number; after a pattern, no pattern or signal can change it yet | "0.1 0.2
-      #|31: .gain after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound | gain(0.5
-      #|31: .lpf after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound | lpf(500)
       #|31: 'echo' cannot follow .room or .delay yet; leave them out, or give them to a pattern of its own | echo(0.1
       #|24: a note cannot play 'echo': it works on what stands before it, as in note("c4").echo() | echo")
-      #|31: .jux after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound | jux(late
       #|21: unknown method 'ecko'; did you mean '.echo'? | ecko(0.1
       #|21: unknown method 'drop' | drop()
     ),
@@ -468,7 +460,7 @@ test "a sound of the text with the name of a method" {
     problems.join("\n"),
     content=(
       #|plays
-      #|position 463: .pan after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound
+      #|plays
       #|position 480: 'late' is a method of Mini, and also a sound of this text; give the sound another name
     ),
   )

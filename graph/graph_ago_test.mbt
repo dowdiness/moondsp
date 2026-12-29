@@ -147,6 +147,74 @@ test "a time that a host sets goes there in a line of a block" {
 }
 
 ///|
+test "a time that jumps does so at once, and one that nobody can judge goes in a line" {
+  // At 1,000 Hz, 64 samples can take a time 0.95 * 2 * 64 = 121.6 samples farther. What
+  // is multiplied by 2 can go half as far, 60.8.
+  let heard = (
+    make : (@graph.PatchBuilder[Ctl], @graph.Signal[Ctl]) -> @graph.Signal[Ctl],
+    to : Double,
+  ) => {
+    let patch = @graph.Patch::build(p => {
+      let clock = p.feedback(count => count + p.constant(1.0))
+      let time = p.param(Ctl::Param("time", Value), default=0.05)
+      clock.ago(make(p, time), longest_s=0.5)
+    })
+    render_ago(patch, 640, before=(turn, dsp) => {
+      if turn == 5 {
+        assert_true(dsp.set(Ctl::Param("time", Value), to) is Applied)
+      }
+    })
+  }
+  // Read are 319 - 100 and before that. After 10 samples a jump is over.
+  let twice = heard((p, time) => time * p.constant(2.0), 0.112)
+  assert_true((twice[319] - 220.0).abs() < 0.001)
+  assert_true((twice[330] - (331.0 - 224.0)).abs() < 0.001)
+  // In a line, 60 * 2 samples more in 64.
+  let line = heard((p, time) => time * p.constant(2.0), 0.11)
+  assert_true((line[351] - (352.0 - 160.0)).abs() < 0.001)
+  let unknown = heard(
+    (p, time) => time * p.param(Ctl::Param("times", Value), default=2.0),
+    0.06,
+  )
+  assert_true((unknown[351] - (352.0 - 110.0)).abs() < 0.001)
+}
+
+///|
+test "with glides, everything that a host sets goes there in a line" {
+  let patch = @graph.Patch::build(p => {
+    p.constant(1.0) * p.param(Ctl::Param("level", Value), default=0.0)
+  })
+  let heard = (glides : Bool) => {
+    let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=64)
+    let dsp = @graph.PatchRuntime(patch, ctx, glides~)
+    let heard = []
+    for value in [1.0, 0.0, 0.0] {
+      ignore(dsp.set(Ctl::Param("level", Value), value))
+      // The line does not end with a slice.
+      for n in [40, 24] {
+        assert_true(dsp.process_frames(n))
+        for i in 0..<n {
+          heard.push(dsp.output().left[i])
+        }
+      }
+    }
+    heard
+  }
+  let steps = heard(false)
+  let lines = heard(true)
+  for i in 0..<192 {
+    assert_eq(steps[i], if i < 64 { 1.0 } else { 0.0 })
+    // The first value holds at once.
+    let expected : Float = if i < 64 {
+      1.0
+    } else {
+      Float::from_double((1.0 - (i - 63).to_double() / 64.0).max(0.0))
+    }
+    assert_true((lines[i] - expected).abs() < 0.00001)
+  }
+}
+
+///|
 test "a voice is not finished between two echoes, and is after the last" {
   let patch = @graph.Patch::build(p => {
     p.feedback(past => click_of(p) + past.ago(0.5, longest_s=0.5).gain(0.01))

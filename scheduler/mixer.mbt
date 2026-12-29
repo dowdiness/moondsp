@@ -146,7 +146,9 @@ fn Mixer::render_pools_slice(
       )
     }
   }
-  self.last_sanitized_count += self.places.render(offset, count, output)
+  self.last_sanitized_count += self.places.render(
+    offset, count, output, reverb_send, delay_send, active_duck_envelope,
+  )
 }
 
 ///|

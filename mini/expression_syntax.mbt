@@ -121,11 +121,11 @@ priv enum MiniTransform {
   Slice(Int32, QuotedNotation)
   LoopAt(@pattern.TimeScale)
   Every(@time.CycleCount, Array[MiniTransform])
-  Jux(Array[MiniTransform], at~ : Int32)
+  Jux(Array[MiniTransform])
   Off(@time.Rational, Array[MiniTransform])
   Superimpose(Array[MiniTransform])
   /// A sound of the text that works on all that stands before it.
-  Place(PlaceCall)
+  Place(PlaceCall[WrittenValue])
 }
 
 ///|
@@ -771,7 +771,7 @@ fn Parser::parse_transform_body(
       let f = self.parse_transform_chain(calling_method="jux", depth~)
       self.skip_whitespace()
       self.expect_close_paren(open_at)
-      Jux(f, at=method_start)
+      Jux(f)
     }
     Off => {
       let open_at = self.expect_open_paren()

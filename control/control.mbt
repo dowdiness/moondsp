@@ -520,6 +520,48 @@ pub fn Control::apply_encoded(
 }
 
 ///|
+/// Whether this control is about sound and not about notes. It then acts on what stands
+/// before it: after an effect of the text it is about the whole, not about each note
+/// (docs/plans/2026-12-28-sounds-after-a-phrase.md, rules 3 and 4).
+pub fn Control::is_about_sound(self : Control) -> Bool {
+  match self {
+    Gain
+    | Pan
+    | ReverbSend
+    | DelaySend
+    | Duck
+    | LowpassCutoff
+    | LowpassResonance
+    | HighpassCutoff
+    | HighpassResonance => true
+    Note
+    | Attack
+    | Decay
+    | Sustain
+    | Hold
+    | Release
+    | Begin
+    | End
+    | Speed
+    | LoopCycles
+    | SampleNumber
+    | Gate
+    | Velocity
+    | GateRatio
+    | OnsetParam(_, ..)
+    | FollowParam(_, ..) => false
+  }
+}
+
+///|
+/// The same of an encoded control key.
+pub fn Control::is_encoded_about_sound(code : Int32) -> Bool {
+  code >= 0 &&
+  code < all_controls.length() &&
+  all_controls[code].is_about_sound()
+}
+
+///|
 /// Whether a sounding voice keeps following this control when its value
 /// varies (ADR-0026 Decision 4); the only place that states it. A control
 /// that does not follow keeps its onset value: moving where a sample starts

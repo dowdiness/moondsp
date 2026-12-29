@@ -109,6 +109,11 @@ pub const TAG_SCRAMBLE : Int32 = 29
 pub const TAG_SHIFT : Int32 = 30
 
 ///|
+/// The one value word of a `TAG_JUX` that has effects in it. The routes say then on which
+/// side each effect or note is, as `.pan` after it does.
+pub const JUX_ON_ROUTES : Int32 = 1
+
+///|
 /// Offsets from the start of a node, after its four header words and its
 /// edges. A number and a signal do not say which control they are for.
 pub const NUMBER_VALUE : Int32 = 4

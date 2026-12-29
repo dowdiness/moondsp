@@ -22,7 +22,11 @@ type Output
 
 pub(all) struct Place {
   effect : Int32
-  values : ReadOnlyArray[(Double, Int32)]
+  values : ReadOnlyArray[@sound.EffectValue]
+  readers : ReadOnlyArray[Int32]
+  ways : ReadOnlyArray[Int32]
+  has_lowpass : Bool
+  has_highpass : Bool
   at : Int32
   into : Int32
   section : Int32

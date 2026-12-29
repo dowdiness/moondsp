@@ -92,7 +92,7 @@ fn CompiledNode::run(
     Constant(value~) => constant_run(lanes[out], from, until, value)
     Param(value~) =>
       constant_run(lanes[out], from, until, Float::from_double(value))
-    TimeParam(line~) => line.run(lanes[out], from, until)
+    GlidingParam(glide~) => glide.run(lanes[out], from, until)
     Ago(input~, time~, loops~, aims~, ago~) => {
       if !loops {
         ago.write(lanes[input], from, until)
@@ -109,7 +109,7 @@ fn CompiledNode::run(
       if from == 0 {
         let freq = match nodes[freq_node] {
           Param(value~) => value
-          TimeParam(line~) => line.goal
+          GlidingParam(glide~) => glide.goal
           _ => lanes[input].get(0).to_double()
         }
         node.sounding = @dsp.is_finite(freq)

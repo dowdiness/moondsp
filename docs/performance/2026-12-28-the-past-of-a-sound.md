@@ -34,3 +34,19 @@ A block lasts 2,667 µs, so 64 echoes, the most that a score can have, take abou
 it. The design aimed for at most 8 µs. Nearly all is the loop itself, twice, so a faster one needs a faster
 filter or both ears in one graph. A score without effects renders the same samples as before.
 `instrument/place_benchmark_test.mbt` has the same scores.
+
+## Values that change
+
+The same on 2026-12-29, 4000 blocks of each and one run on each target, with patterns and signals in the
+brackets and methods about sound after the effect. `thru` only passes the sound on.
+
+| | native | wasm-gc |
+|---|---:|---:|
+| `.echo(0.3)` | 6.2 µs | 5.0 µs |
+| `.echo("0.3 0.2", "0.6 0.5")` | 6.6 µs | 5.4 µs |
+| `.echo(sine.range(0.29, 0.3))` | 9.8 µs | 9.6 µs |
+| `.thru()` | 0.1 µs | 0.1 µs |
+| `.thru().gain("1 0.5")` | 0.2 µs | 0.2 µs |
+| `.thru().lpf(700).hpf(300).gain(sine).pan(tri).room(0.2).delay(0.2)` | 0.4 µs | 0.7 µs |
+
+A time that always moves costs most, as each sample is then read between two places.
