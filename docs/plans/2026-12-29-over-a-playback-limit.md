@@ -26,14 +26,17 @@ Four throwaway candidates, on the same scores:
 |---|---|---|
 | Name single counts that work, each checked | about 220 lines, estimated | Nothing to say for 6 of 16 refused scores |
 | Show the multiplication | about 850 lines | Exact for one of the two estimates of notes at once, and not for other limits. A row can be long to read |
-| Hand over a checked diff | about 2,900 lines | Always an answer for the 16 scores, but it guesses what matters: it removed all the effects of a pad, and 952 items of a dense stack |
+| Hand over a checked diff | about 2,900 lines | An edit that plays for all 16 scores, though one diff did not apply. It guesses what matters: it removed all the effects of a pad, and 952 items of a dense stack |
 | Show each call with its count, and the notes really there | 962 lines | The cause is easy to see, for every limit decided from the text. The edit is left to the author |
 
-The second and the fourth found the loose bound independently.
+The second found that the notes at the ends are multiplied and that there are two
+estimates. The fourth found that far fewer notes are there than are counted. The
+second did not finish its report: its figures come from its committed record.
 
 **Refused for notes at once, against the notes found in the fullest block.** A
 block is at most 1/90 of a cycle, which is 128 frames at 1000 bpm. "Found" is a
-search of some cycles, so it is a lower bound. The scores were written to break
+search of some cycles by the fourth candidate, so it is a lower bound. For the
+issue's song and the seven rolls, the exported notes give the same 154 and 243. The scores were written to break
 limits, so they do not show how often this happens in real songs.
 
 | Score | Refused for | Found |
@@ -62,15 +65,26 @@ The count is also made twice, by `score/cost_algebra.mbt` from the text and by
 `mini/score_cost.mbt` from the compiled score. Both multiply everything by `n`.
 Where two parts meet, both parts are counted over the whole block.
 
-A two-line change to the first estimate passes its property tests, which compare
-the bound with real queries. With the second estimate of notes at once switched off,
-six of the 16 refused scores play unchanged, the issue's song among them (171 of 256).
+A two-line change to the first estimate was tried:
+
+- The 200 random patterns that compare the bound with real queries pass, and so do
+  the 603 tests of `mini`.
+- One test in `score` and seven in `cli/check` fail. They hold the old numbers, or
+  expect a refusal of a score that no longer gets one.
+- Four of the 16 refused scores play unchanged, the issue's song among them.
+- With the second estimate of notes at once switched off too, it is six.
+
+The compiled player itself reserves room for `n` copies of every note before it drops
+those outside the block (`internal/score_program/internal/core/score_ply.mbt`). The
+limit of 512 "note copies" guards that room, so it is a true limit today. The lead
+with two `.off` and two `.ply` stays refused by it until the player reserves room only for
+the copies it keeps.
 
 ## Decision
 
 1. **First make the count true.** `.ply(n)` multiplies the part that grows with the
-   stretch, not the notes at the ends. Both estimates follow the same rule,
-   or notes at once are estimated in one place. The bound stays a bound: a score
+   stretch, not the notes at the ends. Notes at once are estimated in one place, and
+   the player reserves room only for the copies it keeps. The bound stays a bound: a score
    that passes never exceeds the limit. The limits stay as they are.
 
 2. **Then show each call with its count.** One table replaces the list of shares.
@@ -90,9 +104,14 @@ six of the 16 refused scores play unchanged, the issue's song among them (171 of
    there is often no single number to lower.
 
 3. **Then name an edit that was checked.** Each `*n`, `.ply(n)` and `.fast(n)` is
-   lowered alone until the score plays. If none is enough alone, all of
-   them are lowered by the same factor. If that is not enough either, the command
-   says so, and the table shows what to remove. It never chooses what to remove.
+   lowered alone until the score plays. If none is enough alone, the command says
+   so, and the table shows what to lower together or remove. It never chooses what to
+   remove.
+
+   Lowering several counts together is open. One factor for all of them was tried and is
+   wrong: it also turned `bd*4` into `bd*3`. The measure of the third candidate, which spreads
+   the change over the heavy layers, did better on seven equal rolls. Whether it is
+   worth its code is decided from the scores still refused after the first step.
 
 4. **An accepted score at half of a limit or more gets the same table and edits.**
 
@@ -107,16 +126,16 @@ lower `.ply(52)` to 48 in a song that needs no change.
 It changes which scores play, in the browser as well as in the command, so it gets
 its own issue and pull request. It needs:
 
-- a property test over compiled queries for the second estimate, like the one the
-  first has;
+- a property test over compiled queries, like the one the first estimate has;
 - the most demanding scores that are newly accepted, measured in the AudioWorklet;
-- a decision on whether the second estimate of notes at once can go.
+- what the second estimate still has to count, since "control reads" are worked out from it.
 
 The place where two parts meet is looked at there too. Whether the bound can be
 tightened there is not known yet.
 
 The examples and the third step are measured again after it, since the scores that
-are still refused will be other ones.
+are still refused will be other ones. The issue's song will play, so its criterion
+"following the advice makes the example playable" needs another example.
 
 ## Not taken from the candidates
 
@@ -131,8 +150,8 @@ are still refused will be other ones.
 
 | Step | Lines, about |
 |---|---|
-| The count | 2 for the first estimate; the second is not designed yet |
+| The count | Not known. 2 for the first estimate; the second and the player are not designed yet |
 | The table | 300, and 150 of tests |
-| The checked edits | 130, and 100 of tests |
+| The checked edits, one count at a time | 130, and 100 of tests |
 
 These are estimates from the candidates, not measurements.
