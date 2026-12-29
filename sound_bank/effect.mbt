@@ -1,5 +1,6 @@
 ///|
 /// Where the text of an effect, or a value given to it, is wrong, and why.
+#internal(sound_bank)
 pub(all) suberror EffectMistake {
   EffectMistake(Int32, String)
 }
@@ -7,6 +8,7 @@ pub(all) suberror EffectMistake {
 ///|
 /// What an effect does to all that stands before it, with the values of one place in a
 /// score.
+#internal(sound_bank)
 struct EffectPatch {
   hums : Bool
   usual : ReadOnlyArray[Double]
@@ -19,6 +21,7 @@ struct EffectPatch {
 /// `build` reads the notes from `PatchBuilder::input`, and each value in the brackets
 /// that is not one number from `effect_input`. `usual` is what those are where the score
 /// leaves them out. An effect that sounds without notes `hums`.
+#internal(sound_bank)
 pub fn EffectPatch::EffectPatch(
   hums~ : Bool,
   usual~ : ReadOnlyArray[Double],
@@ -30,23 +33,27 @@ pub fn EffectPatch::EffectPatch(
 }
 
 ///|
+#internal(sound_bank)
 pub fn EffectPatch::hums(self : EffectPatch) -> Bool {
   self.hums
 }
 
 ///|
+#internal(sound_bank)
 pub fn EffectPatch::usual(self : EffectPatch) -> ReadOnlyArray[Double] {
   self.usual
 }
 
 ///|
 /// The control of the value at `index` in the brackets of an effect.
+#internal(sound_bank)
 pub fn effect_input(index : Int32) -> @moondsp.PatchControl {
   FollowParam(index)
 }
 
 ///|
 /// With those filters after it that the score sets.
+#internal(sound_bank)
 pub fn EffectPatch::patch(
   self : EffectPatch,
   has_lowpass~ : Bool,
@@ -69,6 +76,7 @@ type EffectBuilder = (ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch r
 
 ///|
 /// Add a sound of the text that a score can write after a phrase.
+#internal(sound_bank)
 pub fn add_effect(
   sounds : Sounds,
   effect : @sound.Effect,
@@ -83,6 +91,7 @@ pub fn add_effect(
 
 ///|
 /// Build the `index`-th registered effect for the given score values and position.
+#internal(sound_bank)
 pub fn build_effect(
   sounds : Sounds,
   index : Int32,
@@ -95,6 +104,7 @@ pub fn build_effect(
 ///|
 /// How much the sounds of a text remember, each after those before it, or why
 /// that exceeds `@graph.MAX_PAST` seconds.
+#internal(sound_bank)
 pub fn check_past(
   before : Double,
   name : String,

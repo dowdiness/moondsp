@@ -1,3 +1,5 @@
 import {
-  "dowdiness/moondsp/internal/sound_bank" @bank,
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/graph",
+  "dowdiness/moondsp/score/sound",
 }

@@ -3,8 +3,8 @@ package "dowdiness/moondsp/sounds"
 
 import {
   "dowdiness/moondsp/dsp",
-  "dowdiness/moondsp/internal/sound_bank",
   "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/sound_bank",
   "moonbitlang/core/debug",
 }
 

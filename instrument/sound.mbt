@@ -237,7 +237,7 @@ fn Sound::effect(
   self : Sound,
   values : ReadOnlyArray[@sound.EffectValue],
   at : Int32,
-) -> @bank_internal.EffectPatch raise Mistake {
+) -> @sound_bank.EffectPatch raise Mistake {
   let builder = Builder::{
     is_effect: true,
     parts: [],
@@ -280,7 +280,7 @@ fn Sound::effect(
             min: -FAR,
             max: FAR,
           })
-          controls.push(@bank_internal.effect_input(usual.length() - 1))
+          controls.push(@sound_bank.effect_input(usual.length() - 1))
           { value: Input(builder.inputs.length() - 1), at, }
         }
       } else {
@@ -299,7 +299,7 @@ fn Sound::effect(
       None
     }
   })
-  @bank_internal.EffectPatch(hums~, usual=ReadOnlyArray::from_array(usual), patch => {
+  @sound_bank.EffectPatch(hums~, usual=ReadOnlyArray::from_array(usual), patch => {
     builder.wire(output, patch, inputs)
   })
 }

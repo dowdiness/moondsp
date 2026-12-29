@@ -24,7 +24,7 @@ fn sounds_pool_specs(
       None => abort("sampler patch cannot bind instrument-local control")
     }
   })
-  let voices = @bank_internal.voices(sounds)
+  let voices = @sound_bank.voices(sounds)
   let instruments = sounds
     .catalog()
     .instruments()

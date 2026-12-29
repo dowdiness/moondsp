@@ -2,7 +2,6 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
-  "dowdiness/moondsp/internal/sound_bank" @bank_internal,
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/sound_bank",
   "moonbitlang/core/string",

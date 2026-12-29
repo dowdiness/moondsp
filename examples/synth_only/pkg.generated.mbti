@@ -1,9 +1,9 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/examples/synth_only"
+package "dowdiness/synth_only"
 
 import {
   "dowdiness/moondsp/graph",
-  "dowdiness/moondsp/internal/sound_bank",
+  "dowdiness/moondsp/sound_bank",
 }
 
 // Values

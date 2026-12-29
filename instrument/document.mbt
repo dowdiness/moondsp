@@ -26,19 +26,19 @@ pub fn read(
   let mut sounds = sounds
   for each in effects {
     let (effect, sound) = each
-    sounds = @bank_internal.add_effect(sounds, effect, (values, at) => {
+    sounds = @sound_bank.add_effect(sounds, effect, (values, at) => {
       sound.effect(values, at) catch {
-        Mistake(at, why) => raise @bank_internal.EffectMistake(at, why)
+        Mistake(at, why) => raise @sound_bank.EffectMistake(at, why)
       }
     })
   }
   for part in parts {
     let (name, input) = part
-    sounds = @bank_internal.add_part(sounds, name, input~)
+    sounds = @sound_bank.add_part(sounds, name, input~)
   }
   for each in written {
     let { name, at, root, patch, } = each
-    sounds = @bank_internal.add_text_instrument(sounds, name, patch, root?) catch {
+    sounds = @sound_bank.add_text_instrument(sounds, name, patch, root?) catch {
       error => raise Mistake(at, "\{error}")
     }
   }
@@ -109,11 +109,7 @@ fn playable(text : String) -> Written raise Mistake {
     match patch {
       Voices(patch) => {
         past = match
-          @bank_internal.check_past(
-            past,
-            name,
-            @bank_internal.voice_past(patch),
-          ) {
+          @sound_bank.check_past(past, name, @sound_bank.voice_past(patch)) {
           Ok(past) => past
           Err(why) => raise Mistake(at, why)
         }

@@ -7,7 +7,7 @@ fn Player::places(
 ) -> @scheduler.PlaceSpecs raise CompileError {
   let { written, sections, } = @local.places(proposal)
   let names = @local.catalog(proposal).effects()
-  let mut past = @bank_internal.sounds_past(sounds)
+  let mut past = @sound_bank.sounds_past(sounds)
   let places = []
   for place in written {
     let {
@@ -23,7 +23,7 @@ fn Player::places(
       has_highpass,
     } = place
     let name = names[effect].name
-    let effect = @bank_internal.build_effect(sounds, effect, values, at) catch {
+    let effect = @sound_bank.build_effect(sounds, effect, values, at) catch {
       EffectMistake(at, why) =>
         raise Source(Mistake(at, "in '\{name}': \{why}"))
     }
@@ -33,7 +33,7 @@ fn Player::places(
     patch.check(self.context) catch {
       error => raise cannot_play(name, at, "\{error}")
     }
-    past = match @bank_internal.check_past(past, name, patch.past() * 2.0) {
+    past = match @sound_bank.check_past(past, name, patch.past() * 2.0) {
       Ok(past) => past
       Err(why) => raise Source(Mistake(at, why))
     }
@@ -43,7 +43,7 @@ fn Player::places(
       .mapi((index, reader) => {
         let usual = usual_values[index]
         @scheduler.PlaceValue::{
-          key: @bank_internal.effect_input(index),
+          key: @sound_bank.effect_input(index),
           reader,
           usual,
         }

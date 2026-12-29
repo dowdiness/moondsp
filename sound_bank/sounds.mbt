@@ -679,13 +679,14 @@ fn first_instrument_param(
 }
 
 // ---------------------------------------------------------------------------
-// Module-internal free functions (never attached to `Sounds` / `VoicePatch`
-// so they do not leak into the public `sound_bank` facade `.mbti`).
+// Module-internal plumbing for `instrument/` and `player/` (guarded by
+// `#internal(sound_bank)` so external modules cannot depend on them).
 // ---------------------------------------------------------------------------
 
 ///|
 /// Add an instrument defined in the text of a score: the names of its controls
 /// take precedence over Mini methods.
+#internal(sound_bank)
 pub fn add_text_instrument(
   sounds : Sounds,
   name : String,
@@ -697,30 +698,35 @@ pub fn add_text_instrument(
 
 ///|
 /// Say of a sound of the text why a note cannot play it, as `Catalog::add_part`.
+#internal(sound_bank)
 pub fn add_part(sounds : Sounds, name : String, input~ : String) -> Sounds {
   { ..sounds, catalog: sounds.catalog.add_part(name, input~), }
 }
 
 ///|
 /// All registered instrument voice patches in catalog slot order.
+#internal(sound_bank)
 pub fn voices(sounds : Sounds) -> ReadOnlyArray[VoicePatch] {
   sounds.voices
 }
 
 ///|
 /// What all voices of a `VoicePatch` remember, in seconds of one.
+#internal(sound_bank)
 pub fn voice_past(voice : VoicePatch) -> Double {
   voice.patch.past() * voice.voices.to_double()
 }
 
 ///|
 /// How much the voices of its instruments remember, in seconds of one.
+#internal(sound_bank)
 pub fn sounds_past(sounds : Sounds) -> Double {
   sounds.voices.fold(init=0.0, (sum, voice) => sum + voice_past(voice))
 }
 
 ///|
 /// Whether `sounds` has all of `base`, and more instruments and effects at most.
+#internal(sound_bank)
 pub fn extends(sounds : Sounds, base : Sounds) -> Bool {
   sounds.catalog.extends_layout(base.catalog) &&
   sounds.sampler.plays_like(base.sampler) &&

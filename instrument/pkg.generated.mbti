@@ -2,7 +2,7 @@
 package "dowdiness/moondsp/instrument"
 
 import {
-  "dowdiness/moondsp/internal/sound_bank",
+  "dowdiness/moondsp/sound_bank",
 }
 
 // Values

@@ -178,10 +178,11 @@ check_manifest "internal/cuts/moon.pkg" '^dowdiness/moondsp/(time|transport)$'
 check_manifest "internal/take/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/cuts|player))$'
 # Pure sound/patch authoring extracted from `player/` (#825 Phase 0A).
 # Implementation body + module-internal score-text/player protocol live in
-# `internal/sound_bank`; `sound_bank` is the clean public facade.
-check_manifest "internal/sound_bank/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(graph|score/sound))$'
-check_manifest "sound_bank/moon.pkg" '^(dowdiness/moondsp/internal/sound_bank)$'
-check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/cuts|internal/master|internal/port|internal/score_program/session/local|internal/sound_bank|mini|pattern|scheduler|score(/sound)?|song|sound_bank|time|transport))$'
+# `sound_bank` owns the public sound/patch authoring types directly and marks
+# score-text / player plumbing `#internal(sound_bank)` so external modules can
+# import and use `sound_bank` types directly without `internal/` alias errors.
+check_manifest "sound_bank/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(graph|score/sound))$'
+check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/cuts|internal/master|internal/port|internal/score_program/session/local|mini|pattern|scheduler|score(/sound)?|song|sound_bank|time|transport))$'
 # ADR-0045: sounds installs PCM. Only the offline asset adapter decodes recordings.
 check_manifest "internal/sample_bank/moon.pkg" '^$'
 check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|internal/sample_bank|score/sound|sound_bank))$'
@@ -191,8 +192,8 @@ check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrum
 # number of a pitch in hertz. Mini and player are not in production imports.
 check_manifest \
   "instrument/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|internal/sound_bank|score/sound|sound_bank))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|internal/sound_bank|mini|player|render|score/sound|sound_bank|sounds))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|score/sound|sound_bank))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|mini|player|render|score/sound|sound_bank|sounds))$'
 check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|mini|score/sound|sounds))$'
 check_manifest \
   "render/moon.pkg" \
@@ -288,7 +289,7 @@ while IFS= read -r manifest; do
       violations+=("$manifest imports dowdiness/moondsp/$codec, which is offline only")
     fi
   done
-done < <(find dsp graph voice scheduler transport engine internal/sound_bank sound_bank player sounds browser clap_engine clap_host clap_plugin -name moon.pkg)
+done < <(find dsp graph voice scheduler transport engine sound_bank player sounds browser clap_engine clap_host clap_plugin -name moon.pkg)
 
 # ADR-0048. A public method that ends a score would let callers discard
 # pending attacks on a borrowed player. Only internal traits can do that.

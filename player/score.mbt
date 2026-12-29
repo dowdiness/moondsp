@@ -32,7 +32,7 @@ fn Player::catalog_with(
   self : Player,
   sounds : @sound_bank.Sounds,
 ) -> @sound.Catalog raise CompileError {
-  guard @bank_internal.extends(sounds, self.sounds) else {
+  guard @sound_bank.extends(sounds, self.sounds) else {
     raise Refused(IncompatibleCatalog)
   }
   sounds.catalog().with_samples_of(self.catalog())
@@ -47,8 +47,7 @@ fn Player::specs_with(
 ) -> ReadOnlyArray[@scheduler.PoolSpec] raise CompileError {
   let specs = sounds_pool_specs(sounds)
   let instruments = sounds.catalog().instruments()
-  for
-    number in (1 + @bank_internal.voices(self.sounds).length())..<specs.length() {
+  for number in (1 + @sound_bank.voices(self.sounds).length())..<specs.length() {
     specs[number].check(self.context) catch {
       error =>
         raise Refused(UnplayableSound(instruments[number - 1].sound, error))
