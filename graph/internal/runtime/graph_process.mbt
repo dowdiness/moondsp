@@ -78,11 +78,6 @@ fn right_lane(active : FixedArray[Channels], input : Int32) -> Int32 {
 /// Write samples `[from, until)` of the node's lanes, from lane `out`, from
 /// its inputs' lanes over the same samples. Each channel runs through the
 /// mono helper, the left before the right.
-fn is_unity_mod(nodes : FixedArray[CompiledNode], mod_node : Int32) -> Bool {
-  mod_node >= 0 && nodes[mod_node] is Vibrato(vibrato~) && vibrato.is_unity()
-}
-
-///|
 fn CompiledNode::run(
   self : CompiledNode,
   nodes : FixedArray[CompiledNode],
@@ -112,7 +107,6 @@ fn CompiledNode::run(
       freq_node~,
       phase~,
       pitch_mod~,
-      pitch_mod_node~,
       waveform~,
       osc~,
       ..
@@ -136,22 +130,22 @@ fn CompiledNode::run(
         constant_run(output, from, until, 0.0)
       } else {
         match (phase, pitch_mod) {
-          (None, Some(mod_lane)) if !is_unity_mod(nodes, pitch_mod_node) =>
+          (None, Some(pm)) if !pm.is_unity() =>
             control_modulated_run(
               osc,
               waveform,
               Float::from_double(node.step.turns()),
-              lanes[mod_lane],
+              lanes[pm.lane],
               output,
               from,
               until,
             )
-          (Some(phase), Some(mod_lane)) if !is_unity_mod(nodes, pitch_mod_node) =>
+          (Some(phase), Some(pm)) if !pm.is_unity() =>
             control_phase_modulated_run(
               osc,
               waveform,
               Float::from_double(node.step.turns()),
-              lanes[mod_lane],
+              lanes[pm.lane],
               lanes[phase],
               output,
               from,
@@ -176,29 +170,28 @@ fn CompiledNode::run(
       input~,
       phase~,
       pitch_mod~,
-      pitch_mod_node~,
       period~,
       waveform~,
       osc~,
     ) =>
       match (phase, pitch_mod) {
-        (None, Some(mod_lane)) if !is_unity_mod(nodes, pitch_mod_node) =>
+        (None, Some(pm)) if !pm.is_unity() =>
           frequency_signal_modulated_run(
             osc,
             waveform,
             lanes[input],
-            lanes[mod_lane],
+            lanes[pm.lane],
             lanes[out],
             from,
             until,
             period,
           )
-        (Some(phase), Some(mod_lane)) if !is_unity_mod(nodes, pitch_mod_node) =>
+        (Some(phase), Some(pm)) if !pm.is_unity() =>
           phase_signal_modulated_run(
             osc,
             waveform,
             lanes[input],
-            lanes[mod_lane],
+            lanes[pm.lane],
             lanes[phase],
             lanes[out],
             from,
@@ -237,12 +230,10 @@ fn CompiledNode::run(
       end~,
       loop_samples~,
       pitch_mod~,
-      pitch_mod_node~,
       player~,
     ) => {
       let pitch_mod_buf : AudioBuffer? = match pitch_mod {
-        Some(mod_lane) if !is_unity_mod(nodes, pitch_mod_node) =>
-          Some(lanes[mod_lane])
+        Some(pm) if !pm.is_unity() => Some(lanes[pm.lane])
         _ => None
       }
       let layout = player.fill(

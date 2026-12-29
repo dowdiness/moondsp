@@ -277,7 +277,7 @@ pub fn[I] DspNode::each_input(
         f(Input1, phase)
       }
       if pitch_mod is Some(mod) {
-        f(if phase is Some(_) { Input2 } else { Input1 }, mod)
+        f(Input2, mod)
       }
     }
     Gain(input~, envelope=second, ..) => {
