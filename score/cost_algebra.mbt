@@ -17,9 +17,12 @@
 pub struct QueryCost {
   /// Events one query returns.
   events : Double
+  /// Those of them that do not grow with its width.
+  fixed_events : Double
   /// Query calls, the events each call returns, and each step of a merge's
   /// fold.
   work : Double
+  fixed_work : Double
   /// Query calls nested inside one another.
   depth : Int32
   /// How many times larger than the query's own exact times the times it
@@ -541,7 +544,7 @@ fn NodeCost::pure() -> NodeCost {
     cycle: 0.0,
     from_start: 1.0,
     to_end: 1.0,
-    inside: 1.0,
+    inside: 2.0,
     anywhere: 2.0,
   }
   {
@@ -559,7 +562,7 @@ fn NodeCost::pure() -> NodeCost {
 /// denominators by `count`.
 fn NodeCost::plied(self : NodeCost, count : @pattern.PlyCount) -> NodeCost {
   let n = count.value.to_double()
-  let events = self.events.times(n)
+  let events = { ..self.events, d: self.events.d * n, }
   {
     events,
     work: self.work + events + WidthBound::constant(1.0),
@@ -787,7 +790,9 @@ fn NodeCost::to_query_cost(
   let cost = self.layers(1)
   {
     events: cost.events.at(width, from_cycle_start),
+    fixed_events: cost.events.at(0.0, from_cycle_start),
     work: cost.work.at(width, from_cycle_start),
+    fixed_work: cost.work.at(0.0, from_cycle_start),
     depth: cost.depth,
     magnitude: cost.magnitude.bound(),
   }

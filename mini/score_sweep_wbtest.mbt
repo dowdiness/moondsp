@@ -17,20 +17,20 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
       let costs = [
         {
           ..empty_cost,
-          events: @build.Cost(5),
-          reads: @build.Cost(1),
+          events: @build.Amount::fixed(@build.Cost(5)),
+          reads: @build.Amount::fixed(@build.Cost(1)),
           depth: 2,
         },
         {
           ..empty_cost,
-          events: @build.Cost(1),
-          reads: @build.Cost(8),
+          events: @build.Amount::fixed(@build.Cost(1)),
+          reads: @build.Amount::fixed(@build.Cost(8)),
           depth: 4,
         },
         {
           ..empty_cost,
-          events: @build.Cost(2),
-          reads: @build.Cost(2),
+          events: @build.Amount::fixed(@build.Cost(2)),
+          reads: @build.Amount::fixed(@build.Cost(2)),
           depth: 1,
         },
       ]
@@ -57,8 +57,8 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
             for i, len in lengths {
               let b = a + 2 * len
               if a < t + 2 * width && t < b {
-                e += costs[i].events.0
-                r += costs[i].reads.0
+                e += costs[i].events.count.0
+                r += costs[i].reads.count.0
               }
               a = b
             }
@@ -69,8 +69,11 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
         let peak = audit.peak(
             @time.Rational(width.to_int64(), 16L),
             LivePlayback,
-          ).cost
-        assert_eq((peak.events.0, peak.reads.0, peak.depth), (events, reads, 4))
+          ).peaks
+        assert_eq(
+          (peak.events.value.0, peak.reads.value.0, peak.depth),
+          (events, reads, 4),
+        )
       }
       true
     },

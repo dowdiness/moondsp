@@ -14,7 +14,7 @@ printf 'name = "dowdiness/moondsp"\nversion = "0.1.0"\n' > "$work/moon.mod"
 cat > "$fixture" <<'MBT'
 ///|
 test "export kernel fixture" {
-  for (name, source) in [("a", "note(\"60\").fadeIn(2).rev()"), ("b", "note(\"62\").gain(\"0.5 1\")")] {
+  for (name, source) in [("a", "note(\"60\").fadeIn(2).rev()"), ("b", "note(\"62\").gain(\"0.5 1\")"), ("split", "note(\"60 64\").ply(64).rev()")] {
     let s = finish_score(PlaybackInput::text(source))
     let words = [for x in s.words => x.to_string()].join(",")
     println("let \{name} : @build.Program = @build.seal([\{words}],\{@read.executable_words(s.program)})")
@@ -25,7 +25,7 @@ moon test "$fixture" > "$work/data" || { cat "$work/data"; exit 1; }
 grep '^let ' "$work/data" > "$work/internal/score_program/play/scores.mbt"
 core="$work/internal/score_program/internal/core"
 rm "$core"/*_wbtest.mbt
-sed 's/@build\.//g' "$work/internal/score_program/play/scores.mbt" > "$core/relocation_wbtest.mbt"
+sed '/^let split /d; s/@build\.//g' "$work/internal/score_program/play/scores.mbt" > "$core/relocation_wbtest.mbt"
 cat >> "$core/relocation_wbtest.mbt" <<'MBT'
 test "relocated rows and retained routes match local images" {
   let clock = @transport.Clock::at_start(try! @transport.Tempo(120.0), try! @transport.SampleRate(48000.0))
@@ -111,6 +111,20 @@ let voice : @read.Follower = @read.follower()
 let keys : ReadOnlyArray[@control.Control] = [Gain,Pan]
 let pool : @read.Reservation = @read.reservation(128)
 
+/// Rows of one block after another of notes that are split.
+#export_name("split_notes")
+pub fn split_notes(n : Int) -> Int {
+  clock.reset()
+  @core.restart(run,split)
+  let mut total = 0
+  for _ in 0..<n {
+    if @read.begin_window(run) is Exhausted { abort("clock exhausted") }
+    while @read.next_entry(run) { total += @read.row_count(q) }
+    ignore(clock.advance(128U))
+  }
+  total
+}
+
 #export_name("exercise")
 pub fn exercise(n : Int) -> Double {
   @core.restart(run,a)
@@ -157,10 +171,13 @@ for (const path of process.argv.slice(2)) {
   // Per pair: steps cost 4, gain 0.5 then 1; reflected ramp costs 3,
   // gain 0 then 0.25. Each swap restarts age at the nonzero cut.
   assert.equal(results.at(-1), 500 * (4 + 0.5 + 1 + 3 + 0.25));
+  // 750 blocks are one cycle. Of the 127 boundaries between its 128 copies,
+  // only the middle one falls between two blocks. Each other adds a row.
+  assert.equal(e.split_notes(750), 750 + 126);
   const sites = counters.filter(([,c])=>c.value).map(([k,c])=>[k,Number(c.value)]);
   assert.deepEqual(sites, []);
 }
-console.log('1000 packed swaps, queries, transfers and follower reads: zero Wasm-GC constructions');
+console.log('1000 packed swaps, split notes, queries, transfers and follower reads: zero Wasm-GC constructions');
 JS
 
 sed -i 's/foreign_library/executable/' "$work/internal/score_program/play/moon.pkg"

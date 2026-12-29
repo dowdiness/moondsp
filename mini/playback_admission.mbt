@@ -301,9 +301,28 @@ priv struct LayerCost {
 }
 
 ///|
+/// What one use of a section spends in a window it fills: what grows with the
+/// window's width, and what a window of any width spends.
+priv struct Spend {
+  share : Double
+  fixed : Double
+}
+
+///|
+fn Spend::Spend(whole : Double, fixed~ : Double) -> Spend {
+  // Infinity less itself is no number, and nothing is over a limit with that.
+  { share: if whole.is_inf() { whole } else { whole - fixed }, fixed, }
+}
+
+///|
+impl Add for Spend with fn add(self, other) {
+  { share: self.share + other.share, fixed: self.fixed + other.fixed, }
+}
+
+///|
 priv struct SectionCost {
-  events : Double
-  work : Double
+  events : Spend
+  work : Spend
   width : Double
   layers : Array[LayerCost]
 }
@@ -348,9 +367,25 @@ fn repeated_cost(copies : Double, each : Double) -> Double {
 }
 
 ///|
+/// The most that the parts touching one window spend in it.
+fn window_spend(
+  parts : Array[Spend],
+  counts : ArrayView[Int32],
+  together : Array[Array[Int32]],
+) -> Double {
+  let mut fixed = 0.0
+  for i, count in counts {
+    if count > 0 {
+      let uses = if count < COST_LIMIT { count.to_double() } else { 1.0 / 0.0 }
+      fixed += repeated_cost(uses, parts[i].fixed)
+    }
+  }
+  fixed + most_together(together, counts, i => parts[i].share)
+}
+
+///|
 /// Count placements on the same windows as the compiler. All uses of a
-/// Mini section share its rate and layers, including resized fills. Add
-/// their integer multiplicities before multiplying by the cost of one use.
+/// Mini section share its rate and layers, including resized fills.
 fn exact_arrangement_peak(
   parts : Array[PartOutline],
   costs : Map[String, SectionCost],
@@ -359,29 +394,21 @@ fn exact_arrangement_peak(
   window_span : @time.Rational,
   last_start? : @time.Rational,
 ) -> ArrangementPeak raise SourceProblem {
+  let spans = parts.map(p => p.span)
+  let together = sounding_together(spans)
+  let part_events = parts.map(p => costs[p.section].events)
+  let part_work = parts.map(p => costs[p.section].work)
   let mut events = PeakWindow::empty(0.0)
   let mut work = PeakWindow::empty(0.0)
-  arrangement_windows(
-    parts.map(p => p.span),
-    duration,
-    repeating,
-    window_span,
-    last_start?,
-    (at, counts) => {
-      let copies = section_copies(parts, counts[:])
-      let (window_events, window_work) = for
-        name, count in copies
-        ev = 0.0, wk = 0.0 {
-        let cost = costs[name]
-        continue ev + repeated_cost(count, cost.events),
-          wk + repeated_cost(count, cost.work)
-      } nobreak {
-        (ev, wk)
-      }
-      events = events.record(window_events, at, counts)
-      work = work.record(window_work, at, counts)
-    },
-  )
+  arrangement_windows(spans, duration, repeating, window_span, last_start?, (
+    at,
+    counts,
+  ) => {
+    let spend = window_spend(part_events, counts, together)
+    events = events.record(spend, at, counts)
+    let spend = window_spend(part_work, counts, together)
+    work = work.record(spend, at, counts)
+  })
   { events, work, }
 }
 
@@ -423,8 +450,8 @@ fn measure_section(
   let rate = section.rate().factor
   let growth = rate.numerator.max(rate.denominator).to_double()
   let local_width = width * rate.to_double()
-  let mut events = 0.0
-  let mut work = 0.0
+  let mut events = Spend(0.0, fixed=0.0)
+  let mut work = events
   let mut peak = peak
   let layer_costs : Array[LayerCost] = []
   for layer in section.layers() {
@@ -458,8 +485,8 @@ fn measure_section(
         ),
       ),
     }
-    events += cost.events
-    work += cost.work
+    events = events + Spend(cost.events, fixed=cost.fixed_events)
+    work = work + Spend(cost.work, fixed=cost.fixed_work)
     layer_costs.push({ expr, events: cost.events, work: cost.work, })
   }
   ({ events, work, width: local_width, layers: layer_costs, }, peak)

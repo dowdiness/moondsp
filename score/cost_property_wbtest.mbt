@@ -259,6 +259,25 @@ test "a slice of a chord and a scrambled uneven sequence stay within their cost"
 }
 
 ///|
+test "notes cut from one wider than a cycle stay within their cost" {
+  // A note of 5 cycles becomes 7. Cycle 2 holds the ends of two and so meets
+  // three of them, though 7/5 is the share of a cycle. Cycle 2 repeats.
+  let five = @pattern.TimeScale(@time.Rational(1L, 5L))
+  let seven = @pattern.PlyCount(7)
+  let span = @time.CycleLoop(2, cycles=@time.CycleCount(1))
+  let pat = @pattern.Pat::pure(1).fast(five).ply(seven).loop_cycle(span)
+  let cost = NodeCost::pure()
+    .layers(1)
+    .map_time(TimeGeom::for_scale(five))
+    .plied(seven)
+    .layers(1)
+    .map_time(LoopCycles(span~))
+  let cycle = @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 1L))
+  assert_eq(pat.query(cycle).length(), 3)
+  assert_true(cost_holds({ pat, cost, }))
+}
+
+///|
 test "merging a dense provider stays within its cost, whole or cut" {
   let voices = Array::makei(12, i => @pattern.Pat::pure(i))
   let voice_costs = Array::make(12, NodeCost::pure())
