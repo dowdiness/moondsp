@@ -125,6 +125,7 @@ fn playable(text : String) -> Written raise Mistake {
         }
     }
   }
+  reader.score()
   { written, parts, effects, score_at, }
 }
 

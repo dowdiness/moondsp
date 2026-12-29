@@ -256,7 +256,9 @@ as `IncompatibleCatalog`, as now.
   A wrapper around `Draft` was planned instead. It would have needed edits, versions and diagnostics of its own, twice the same thing.
 - The sounds are read at every edit. For a text of 1,300 characters that is 0.5 to 2 of the 6 ms that an edit takes, not in the thread of the page. To remember them
   would be a second state for little.
-- While a sound has a mistake, the score starts where it did, moved by the edits, and is read as before. So the notes that play can still be found in the text.
+- While a sound has a mistake, nobody knows where the score begins. So it is not read, and all that is known of it moves with the edits. When the mistake is gone, everything in it is what it was, and
+  the notes that play can be found in the text all the time.
+- Whoever writes a new sound above others begins with one letter, which is no sound. Braces tell that a sound stands below it: no score has any. So that is a mistake above the score, and the names of the others stay.
 - A mistake in a sound has a position in the whole text. It is shown there like one in the score.
 - An edit in the sounds does not touch the identities in the score, and one in the score does not touch the sounds.
 - When the sounds change, the catalog is made anew from the samples that the user added and the sounds. The samples keep their numbers,
@@ -265,6 +267,7 @@ as `IncompatibleCatalog`, as now.
   not at each letter in a sound.
 - Names of sounds, inputs and effects are completed from the catalog. In a sound nothing is completed yet.
 - For the highlighter a sound is only words and brackets, in nodes of their own. So the knobs, the layout and the phrase controls, which look for calls and methods, find none in it.
+  A bracket that is not closed takes the score with it, whose controls are gone until it is. The editor closes each one that is written.
 - A preview of a sound of the text plays it as it is written at that moment.
 - A text without sounds takes the way it takes now, through the same code, with an empty list.
 

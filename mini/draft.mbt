@@ -347,35 +347,63 @@ fn draft_map_untouched_literal(
 }
 
 ///|
-fn SourceMap::advance(
+/// What `edits` did not touch, at its place after them.
+fn SourceMap::moved(self : SourceMap, edits : Array[TextEdit]) -> SourceMap {
+  {
+    ..self,
+    atoms: self.atoms.filter_map(atom => {
+      draft_map_untouched(atom.span, edits).map(span => { ..atom, span, })
+    }),
+    literals: self.literals.filter_map(literal => {
+      draft_map_untouched_literal(literal.span, edits).map(span => {
+        ..literal,
+        span,
+      })
+    }),
+    definitions: self.definitions.filter_map(definition => {
+      draft_map_untouched(definition.span, edits).map(span => {
+        ..definition,
+        span,
+      })
+    }),
+    references: self.references.filter_map(reference => {
+      draft_map_untouched(reference.span, edits).map(span => {
+        ..reference,
+        span,
+      })
+    }),
+  }
+}
+
+///|
+/// The facts of a text, each with the identity that it has in the map before, which
+/// is already moved.
+fn SourceMap::recognized(
   self : SourceMap,
   facts : SourceRecognition,
-  edits : Array[TextEdit],
 ) -> SourceMap raise DraftEditError {
-  let old_atoms : Map[String, LiveAtom] = Map([])
-  let old_literals : Map[String, LiveLiteral] = Map([])
-  let old_definitions : Map[String, LiveDefinition] = Map([])
-  let old_references : Map[String, LiveReference] = Map([])
-  for atom in self.atoms {
-    if draft_map_untouched(atom.span, edits) is Some(span) {
-      old_atoms[draft_span_key(atom.kind, span)] = { ..atom, span, }
-    }
-  }
-  for literal in self.literals {
-    if draft_map_untouched_literal(literal.span, edits) is Some(span) {
-      old_literals[draft_span_key(literal.kind, span)] = literal
-    }
-  }
-  for definition in self.definitions {
-    if draft_map_untouched(definition.span, edits) is Some(span) {
-      old_definitions[draft_span_key(definition.name, span)] = definition
-    }
-  }
-  for reference in self.references {
-    if draft_map_untouched(reference.span, edits) is Some(span) {
-      old_references[draft_span_key(reference.name, span)] = reference
-    }
-  }
+  let old_atoms = Map::from_iter(
+    self.atoms.iter().map(atom => (draft_span_key(atom.kind, atom.span), atom)),
+  )
+  let old_literals = Map::from_iter(
+    self.literals
+    .iter()
+    .map(literal => (draft_span_key(literal.kind, literal.span), literal)),
+  )
+  let old_definitions = Map::from_iter(
+    self.definitions
+    .iter()
+    .map(definition => {
+      (draft_span_key(definition.name, definition.span), definition)
+    }),
+  )
+  let old_references = Map::from_iter(
+    self.references
+    .iter()
+    .map(reference => {
+      (draft_span_key(reference.name, reference.span), reference)
+    }),
+  )
   let counter = Ref(self.serial)
   let atoms : Array[LiveAtom] = []
   for fact in facts.atoms {
@@ -678,17 +706,12 @@ fn draft_tracking(
 }
 
 ///|
-/// `above` is the mistake that stands above the score.
 fn draft_parse(
   score : String,
   at : DraftVersion,
   sources : SourceMap,
   catalog : @sound.Catalog,
-  above : SourceProblem?,
 ) -> DraftParse {
-  if above is Some(problem) {
-    return Unparsable(DraftDiagnostic(at, problem))
-  }
   // Text too long to track is too long to parse, which refuses it.
   try parse_source(score, origins=sources, catalog~) catch {
     problem => Unparsable(DraftDiagnostic(at, problem))
@@ -754,7 +777,7 @@ fn fresh_sources(
   let mode = draft_tracking(facts, Some(Pattern))
   let empty = SourceMap::empty(epoch)
   let sources = match facts {
-    Some(facts) => empty.advance(facts, [])
+    Some(facts) => empty.recognized(facts)
     None => empty
   }
   (DraftVersion(epoch, 0L), mode, sources)
@@ -766,14 +789,21 @@ fn Draft::starting_with(
   query_window : @pattern.QueryWindow?,
   unread : LiveHeading,
 ) -> Draft raise DraftEditError {
-  let (heading, problem) = unread.advance(input, [], unread.given)
-  let score = heading.score_in(input)
-  let (at, mode, sources) = fresh_sources(
-    score,
-    next_draft_epoch(),
-    heading.catalog,
-  )
-  let parse = draft_parse(score, at, sources, heading.catalog, problem)
+  let epoch = next_draft_epoch()
+  let (heading, at, mode, sources, parse) = try unread.advance(input) catch {
+    problem => {
+      let at = DraftVersion(epoch, 0L)
+      let parse = DraftParse::Unparsable(DraftDiagnostic(at, problem))
+      (unread, at, None, SourceMap::empty(epoch), parse)
+    }
+  } noraise {
+    heading => {
+      let score = heading.score_in(input)
+      let (at, mode, sources) = fresh_sources(score, epoch, heading.catalog)
+      let parse = draft_parse(score, at, sources, heading.catalog)
+      (heading, at, mode, sources, parse)
+    }
+  }
   let analysis = draft_analysis(parse, at, query_window)
   { input, heading, at, mode, sources, analysis, }
 }
@@ -880,6 +910,8 @@ fn draft_apply_edits(text : String, edits : Array[TextEdit]) -> String {
 }
 
 ///|
+/// While something is wrong above the score, nobody knows where that begins. It is not
+/// read, and all that is known of it moves with the edits.
 fn Draft::advance(
   self : Draft,
   input : String,
@@ -887,21 +919,32 @@ fn Draft::advance(
   given : @sound.Catalog,
 ) -> DraftState raise DraftEditError {
   guard self.at.revision < DRAFT_IDENTITY_MAX else { raise IdentityExhausted }
-  let (heading, problem) = self.heading.advance(input, edits, given)
-  let score = heading.score_in(input)
-  let facts = draft_recognize(score, heading.catalog)
-  let mode = draft_tracking(facts, self.mode)
-  let baseline = if mode == self.mode {
-    self.sources
-  } else {
-    SourceMap::empty(next_draft_epoch())
-  }
-  let sources = match facts {
-    Some(facts) => baseline.advance(facts, edits)
-    None => baseline
-  }
   let at = DraftVersion(self.at.epoch, self.at.revision + 1L)
-  let parse = draft_parse(score, at, sources, heading.catalog, problem)
+  let unread = { ..self.heading, given, }
+  let moved = self.sources.moved(edits)
+  let (heading, mode, sources, parse) = try unread.advance(input) catch {
+    problem => {
+      let parse = DraftParse::Unparsable(DraftDiagnostic(at, problem))
+      (unread, self.mode, moved, parse)
+    }
+  } noraise {
+    heading => {
+      let score = heading.score_in(input)
+      let facts = draft_recognize(score, heading.catalog)
+      let mode = draft_tracking(facts, self.mode)
+      let baseline = if mode == self.mode {
+        moved
+      } else {
+        SourceMap::empty(next_draft_epoch())
+      }
+      let sources = match facts {
+        Some(facts) => baseline.recognized(facts)
+        None => baseline
+      }
+      let parse = draft_parse(score, at, sources, heading.catalog)
+      (heading, mode, sources, parse)
+    }
+  }
   let analysis = draft_analysis(parse, at, self.analysis.query_window())
   // Commit only after all validation and checked identity allocation succeeded.
   self.input = input

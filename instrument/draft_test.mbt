@@ -114,22 +114,94 @@ test "a mistake in a sound is where it is, and the score keeps its identities" {
 }
 
 ///|
-test "a sound that is written above a score letter by letter keeps its notes" {
-  let draft = @mini.Draft("note(\"a4 e5\").gain(sine)", heading~)
-  let before = identities(draft)
-  let words = words_of(draft, before)
-  for i, unit in beep.code_units() {
-    let edit = @mini.TextEdit(from=i, to=i, inserted=beep[i:i + 1].to_owned())
-    ignore(unit)
+let echo : String = "sound echo(signal, time, level = 0.6) { output signal + level * self.ago(time); }\n"
+
+///|
+let song : String =
+  #|
+  #|bpm(96); let b = s("beep*4").echo(0.3);
+  #|song(section("a", 1, b.gain(sine)), part("one", "a"))
+
+///|
+/// Write `text` at `at` letter by letter, and give all states on the way.
+fn type_in(
+  draft : @mini.Draft,
+  at : Int32,
+  text : String,
+  each : (@mini.DraftState) -> Unit raise,
+) -> Unit raise {
+  for i in 0..<text.length() {
+    let edit = @mini.TextEdit(
+      from=at + i,
+      to=at + i,
+      inserted=text[i:i + 1].to_owned(),
+    )
     let base = draft.state().version()
-    ignore(draft.edit(@mini.EditTransaction(base~, edits=[edit])).unwrap())
-    assert_eq(words_of(draft, before), words)
+    each(draft.edit(@mini.EditTransaction(base~, edits=[edit])).unwrap())
   }
-  assert_eq(words_of(draft, identities(draft)), words)
-  assert_eq(draft.above(), beep)
-  ignore(change(draft, beep, ""))
-  assert_eq(words_of(draft, before), words)
-  assert_eq(draft.above(), "")
+}
+
+///|
+test "a sound that is written letter by letter leaves the notes where they are" {
+  let more = "sound soft(pitch, open = 900) { output 0.2 * tri(pitch).lpf(open) * decay(1); }\n"
+  for
+    text in [
+      ("", "\nlet a = note(\"a4 e5\"); a.gain(sine)"),
+      (beep, tune),
+      (echo + beep, song),
+    ] {
+    let (above, score) = text
+    for at in [0, above.length()] {
+      let draft = @mini.Draft(above + score, heading~)
+      let before = identities(draft)
+      let words = words_of(draft, before)
+      type_in(draft, at, more, _ => {
+        assert_eq(words_of(draft, before), words)
+        assert_true(draft.above().contains(above))
+      })
+      assert_eq(words_of(draft, identities(draft)), words)
+    }
+  }
+}
+
+///|
+test "while a sound has a mistake, the score is not read, and all in it moves with the edits" {
+  for score in [tune, song] {
+    let draft = @mini.Draft(echo + beep + score, heading~)
+    let before = identities(draft)
+    // A sound is begun, the names that the score uses are gone, and all comes back.
+    ignore(change(draft, "\nsound beep", "\nsound beep) sound boop"))
+    ignore(change(draft, ") sound boop", ""))
+    assert_eq(identities(draft), before)
+    ignore(change(draft, echo, "sound "))
+    ignore(change(draft, "sound sound", echo + "sound"))
+    assert_eq(identities(draft), before)
+  }
+  // The score can be edited meanwhile.
+  let draft = @mini.Draft(beep + tune, heading~)
+  let before = identities(draft)
+  ignore(change(draft, "saw(pitch)", "saw(pich)"))
+  ignore(change(draft, "e5", "b5"))
+  ignore(change(draft, "saw(pich)", "saw(pitch)"))
+  let words = words_of(draft, before)
+  assert_true(words.contains("lost") && words.contains("a5"))
+  assert_true(words_of(draft, identities(draft)).contains("b5"))
+}
+
+///|
+test "all sounds stand above the score, and braces say what is one" {
+  let late = @mini.Draft("bpm(90);\n" + beep + tune, heading~)
+  guard late.state().diagnostic() is Some({ problem: Mistake(at, why), .. }) else {
+    fail("a sound below a tempo")
+  }
+  assert_true(late.state().text()[at:].has_prefix("{\n  output"))
+  assert_true(why.contains("above the score"))
+  for
+    score in [
+      "s(\"{\")", "s(\"bd\") // {", "/* { */ s(\"bd\")", "/* {", "s(\"{",
+    ] {
+    assert_eq(@instrument.read(score, bank).score_at, 0)
+  }
 }
 
 ///|
@@ -184,9 +256,8 @@ test "a sound and a recorded sample cannot have the same name" {
 
 ///|
 test "what is written above a score is in its vocabulary" {
-  let echo = "sound echo(signal, time, level = 0.6) { output signal + level * self.ago(time); }"
   let samples = @sound.Catalog::standard()
-  let { catalog, .. } = heading(beep + echo, samples)
+  let { catalog, .. } = heading(echo + beep, samples)
   let vocabulary = @mini.vocabulary(catalog~)
   guard vocabulary.sounds.iter().find_first(sound => sound.name == "beep")
     is Some({ source: Written, .. }) else {

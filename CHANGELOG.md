@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives sounds colours, and lists and previews them beside the built-in ones.
 - `@mini.Draft` takes `heading?`, which reads what stands above the score. The draft is then
   the whole text. An edit in a sound touches no identity in the score.
+- `@instrument.read` says so when a sound stands below something else than sounds.
 - **Breaking:** `@instrument.Document` has `score_at`, where the score starts. A pattern that names
   its fields needs `..`.
 - `@mini.vocabulary` has the inputs and effects of the text, and the source `Written` for its sounds.
