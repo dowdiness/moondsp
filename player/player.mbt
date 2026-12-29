@@ -448,13 +448,14 @@ fn Player::reset_mix(self : Player, score : Score) -> Unit {
 /// Make this cue the player's score, with its sounds, without starting or rewinding the
 /// performance. Notes that sound are played to their end as they started, and those that
 /// start later sound as the cue says. An effect whose call nobody touched since the score
-/// that plays goes on, and the others ring out by that score. Playing and Paused continue with it; a song arranged
-/// differently (another set of occurrences, starts, lengths or repetition, or
-/// a switch between pattern and song) raises `RestartRequired`. Empty and
-/// Ready become Ready. Ended keeps its position, and the next `play` starts
-/// this cue. The player checks the layout and evaluation limits before
-/// requesting waveforms. A loader that changes the performance cancels
-/// the replacement with `PlaybackChanged`. Whatever it raises, nothing has changed.
+/// that plays goes on, and the others ring out by that score.
+///
+/// Playing and Paused continue with it; a song arranged differently (another set of
+/// occurrences, starts, lengths or repetition, or a switch between pattern and song)
+/// raises `RestartRequired`. Empty and Ready become Ready. Ended keeps its position, and
+/// the next `play` starts this cue. The player checks the layout and evaluation limits
+/// before requesting waveforms. A loader that changes the performance cancels the
+/// replacement with `PlaybackChanged`. Whatever it raises, nothing has changed.
 /// Allocates, so not on the audio thread.
 pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
   let player = self.player
