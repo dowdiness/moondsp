@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A truer count of notes at once
+
+- Scores that split notes with `.ply` or play a dense section twice in a row are no longer
+  refused for notes that no block meets (#827). The limits stay as they were.
+
 ### Sounds that change while they play
 
 - `Player::compile` and `Player::compile_measured` take `sounds?`, and `Cue::start` and

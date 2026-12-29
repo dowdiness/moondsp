@@ -200,7 +200,9 @@ pub fn[L, R] PatternTree::fold(Self[L], combine~ : (PatternStructure[R]) -> R ra
 #derive(@debug.Debug)
 pub struct QueryCost {
   events : Double
+  fixed_events : Double
   work : Double
+  fixed_work : Double
   depth : Int32
   magnitude : Double
 }

@@ -90,7 +90,7 @@ The rest is measured from playing the score.
 $ moondsp examples/kalimba-garden.mini
 A song of 40 cycles at 84 bpm.
 
-It can be played live. The nearest limit is pattern work, at 30% (1056 of 3500), around cycle 28.
+It can be played live. The nearest limit is pattern work, at 29% (1046 of 3500), around cycle 28.
   The largest shares come from:
     keys in bloom   4%
     keys in chops   4%
@@ -147,7 +147,7 @@ A song of 2 cycles at 120 bpm.
 
 It can be played live. The nearest limit is nesting, at 18% (12 of 64), in cycles 1..2.
   The largest share comes from keys in b.
-  Under 10%: pattern work, notes at once, text, parts, note copies, compiled size, pattern lookups, pattern steps, control reads, notation, time precision.
+  Under 10%: pattern work, text, notes at once, parts, note copies, compiled size, pattern lookups, pattern steps, control reads, notation, time precision.
 
 Played once, it lasts 4.8 s, including 0.8 s of ringing.
 The sound peaks at -14.3 dB and never clips.

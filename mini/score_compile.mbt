@@ -26,7 +26,7 @@ priv struct ScoreAudit {
   witness : CostWitness
   at : Int32
   used : Int32
-  parts : Array[ScoreCost[Cost]]
+  parts : Array[ScoreCost[Amount]]
   mut comparison : Int32
   info : ScoreInfo
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
@@ -281,13 +281,24 @@ fn MemberOrigin::to_budget_source(
 }
 
 ///|
+/// What one part is asked in a window.
+priv struct PartQuery {
+  material : MaterialTable
+  width : @time.Rational
+  clock : ClockPath
+  /// How often the part's own width goes into the window. An export asks only
+  /// for what it plays of a part.
+  widening : Double
+}
+
+///|
 fn ScoreAudit::part_query_setup(
   self : ScoreAudit,
   part_index : Int32,
   window : @pattern.QueryWindow,
   ticks : Int64,
   target : CompileTarget,
-) -> (MaterialTable, @time.Rational, ClockPath)? raise SourceProblem {
+) -> PartQuery? raise SourceProblem {
   let image = ScoreImage(self.witness.words())
   let kind = image.kind()
   let mut grid = ticks
@@ -328,7 +339,12 @@ fn ScoreAudit::part_query_setup(
   }
   let clock_path = ClockPath(grid)
   let growth = clock_path_scaled(clock_path, rate.numerator, rate.denominator)
-  Some((material, width, growth))
+  Some({
+    material,
+    width,
+    clock: growth,
+    widening: window.span.to_double() / eff_span.to_double(),
+  })
 }
 
 ///|
@@ -346,7 +362,7 @@ fn ScoreAudit::measure(
     self.compare_words(image.occurrence(part_index).comparison_words(image))
   }
   guard self.part_query_setup(part_index, window, ticks, target)
-    is Some((material, width, growth)) else {
+    is Some({ material, width, clock, widening, }) else {
     self.parts.push(empty_cost)
     return kind is SinglePattern ||
       self.parts.length() == image.occurrence_count()
@@ -365,22 +381,37 @@ fn ScoreAudit::measure(
         root~,
         choice=member_choices(image.0, entry),
         width~,
-        clock=growth,
+        clock~,
       )
   }
-  self.parts.push(part_cost)
+  self.parts.push(part_cost.map(amount => amount.widened(widening)))
   kind is SinglePattern || self.parts.length() == image.occurrence_count()
 }
 
 ///|
 priv struct PeakAudit {
-  cost : ScoreCost[Cost]
-  events : PeakWindow[Cost]
-  calls : PeakWindow[Cost]
-  emitted : PeakWindow[Cost]
-  reads : PeakWindow[Cost]
-  passes : PeakWindow[Cost]
+  peaks : ScoreCost[PeakWindow[Cost]]
   eff_width : @time.Rational
+}
+
+///|
+/// The most that the parts touching one window spend in it.
+fn window_cost(
+  parts : Array[Amount],
+  counts : ArrayView[Int32],
+  together : Array[Array[Int32]],
+) -> Cost {
+  let mut count = @build.Cost(0)
+  let mut fixed = @build.Cost(0)
+  for i, uses in counts {
+    if uses > 0 {
+      let used = parts[i].in_turn(@build.Cost(uses))
+      count = count + used.count
+      fixed = fixed + used.fixed
+    }
+  }
+  let share = most_together(together, counts, i => parts[i].share)
+  Amount::{ count, share, fixed, }.most()
 }
 
 ///|
@@ -393,33 +424,19 @@ fn ScoreAudit::peak(
 ) -> PeakAudit raise SourceProblem {
   let image = ScoreImage(self.witness.words())
   if image.kind() is SinglePattern {
-    let cost = self.parts[0]
-    let single_active : FixedArray[Int32] = [1]
-    let zero = @time.Rational::from_int(0)
-    return {
-      cost,
-      events: { value: cost.events, at: zero, active: single_active, },
-      calls: { value: cost.calls, at: zero, active: single_active, },
-      emitted: { value: cost.emitted, at: zero, active: single_active, },
-      reads: { value: cost.reads, at: zero, active: single_active, },
-      passes: { value: cost.passes, at: zero, active: single_active, },
-      eff_width: width,
-    }
+    let peaks = self.parts[0].map(amount => PeakWindow::{
+      value: amount.most(),
+      at: @time.Rational::from_int(0),
+      active: [1],
+    })
+    return { peaks, eff_width: width, }
   }
+  let none = empty_cost.map(_ => PeakWindow::empty(@build.Cost(0)))
   let (eff_width, last_start) = match target {
     LivePlayback => (width, None)
     OfflineExport(until~) => {
       if until.numerator == 0L {
-        let empty = PeakWindow::empty(@build.Cost(0))
-        return {
-          cost: empty_cost,
-          events: empty,
-          calls: empty,
-          emitted: empty,
-          reads: empty,
-          passes: empty,
-          eff_width: until,
-        }
+        return { peaks: none, eff_width: until, }
       }
       let w = if until < width { until } else { width }
       let last = until.sub_checked(w) catch {
@@ -431,12 +448,13 @@ fn ScoreAudit::peak(
   let spans = Array::makei(self.parts.length(), i => {
     image.occurrence(i).cycle_span(image)
   })
-  let mut cost = empty_cost
-  let mut events = PeakWindow::empty(@build.Cost(0))
-  let mut calls = PeakWindow::empty(@build.Cost(0))
-  let mut emitted = PeakWindow::empty(@build.Cost(0))
-  let mut reads = PeakWindow::empty(@build.Cost(0))
-  let mut passes = PeakWindow::empty(@build.Cost(0))
+  let together = sounding_together(spans)
+  let calls = self.parts.map(part => part.calls)
+  let passes = self.parts.map(part => part.passes)
+  let emitted = self.parts.map(part => part.emitted)
+  let events = self.parts.map(part => part.events)
+  let reads = self.parts.map(part => part.reads)
+  let mut peaks = none
   arrangement_windows(
     spans,
     image.song_duration(),
@@ -444,21 +462,26 @@ fn ScoreAudit::peak(
     eff_width,
     last_start?,
     (at, counts) => {
-      let mut window_cost = empty_cost
-      for i, count in counts {
-        if count > 0 {
-          window_cost = window_cost + self.parts[i].times(@build.Cost(count))
+      let record = (peak : PeakWindow[Cost], parts) => {
+        peak.record(window_cost(parts, counts, together), at, counts)
+      }
+      let mut depth = peaks.depth
+      for i, uses in counts {
+        if uses > 0 {
+          depth = depth.max(self.parts[i].depth)
         }
       }
-      cost = cost.peak(window_cost)
-      events = events.record(window_cost.events, at, counts)
-      calls = calls.record(window_cost.calls, at, counts)
-      emitted = emitted.record(window_cost.emitted, at, counts)
-      reads = reads.record(window_cost.reads, at, counts)
-      passes = passes.record(window_cost.passes, at, counts)
+      peaks = {
+        calls: record(peaks.calls, calls),
+        passes: record(peaks.passes, passes),
+        emitted: record(peaks.emitted, emitted),
+        events: record(peaks.events, events),
+        reads: record(peaks.reads, reads),
+        depth,
+      }
     },
   )
-  { cost, events, calls, emitted, reads, passes, eff_width, }
+  { peaks, eff_width, }
 }
 
 ///|
@@ -475,9 +498,9 @@ fn pool_label(catalog : @sound.Catalog, pool : Int32) -> String {
 /// The counts that a compiled score spends on `budget`, if it counts any.
 fn[N] score_cost_spent(self : ScoreCost[N], budget : PlaybackBudget) -> N? {
   match budget {
-    EventsPerBlock => Some(self.events)
     QueryCalls => Some(self.calls)
     EmittedRows => Some(self.emitted)
+    EventsPerBlock => Some(self.events)
     BlockReads => Some(self.reads)
     QueryPasses => Some(self.passes)
     _ => None
@@ -558,7 +581,7 @@ fn ScoreAudit::attribute_budget(
     }
     let section = self.section_name(part_index)
     guard self.part_query_setup(part_index, window, ticks, target)
-      is Some((material, width, growth)) else {
+      is Some({ material, width, clock, widening, }) else {
       continue
     }
     let root = material.root_node(image)
@@ -571,12 +594,13 @@ fn ScoreAudit::attribute_budget(
         root~,
         choice~,
         width~,
-        clock=growth,
+        clock~,
       )
-      guard score_cost_spent(member_cost, budget) is Some(spent) &&
-        spent > @build.Cost(0) else {
+      guard score_cost_spent(member_cost, budget) is Some(amount) else {
         continue
       }
+      let spent = amount.widened(widening).in_turn(@build.Cost(count)).most()
+      guard spent > @build.Cost(0) else { continue }
       let origin = self.member_origins
         .get(part_index)
         .bind(row => row.get(member_index))
@@ -587,7 +611,7 @@ fn ScoreAudit::attribute_budget(
         (named, _) => named
       }
       if source is Some(source) {
-        let usage = cost_usage(spent * @build.Cost(count))
+        let usage = cost_usage(spent)
         shares.push(BudgetShare(source~, usage~))
       }
     }
@@ -618,7 +642,7 @@ fn ScoreAudit::attribute_budget(
 ///|
 /// The peak a compiled score spends, by budget.
 priv struct AuditedPeak {
-  peak : PeakAudit
+  peak : ScoreCost[PeakWindow[Cost]]
   maxima : FixedArray[Int32]
   spendings : Array[Spending]
 }
@@ -631,14 +655,13 @@ fn ScoreAudit::audit_peak(
   pools : ReadOnlyArray[@compiled.PoolProfile],
   target : CompileTarget,
 ) -> AuditedPeak raise SourceProblem {
-  let notes = self.peak(window.span, target)
+  let { peaks: notes, eff_width, } = self.peak(window.span, target)
   // The effects are read in each block, whatever starts in it.
   let places = self
     .place_reads()
     .fold(init=@build.Cost(0), (sum, reads) => sum + reads)
   let reads = { ..notes.reads, value: notes.reads.value + places, }
-  let cost = { ..notes.cost, reads: notes.cost.reads + places, }
-  let peak = { ..notes, reads, cost, }
+  let peak = { ..notes, reads, }
   let maxima = follower_maxima(
     self.witness,
     self.at,
@@ -654,7 +677,6 @@ fn ScoreAudit::audit_peak(
   } nobreak {
     sum
   }
-  let eff_width = peak.eff_width
   fn spent(
     budget : PlaybackBudget,
     spent_in : PeakWindow[Cost],
@@ -733,7 +755,9 @@ fn ScoreAudit::seal(
   let image_view = ScoreImage(w)
   let audited = self.audit_peak(window, ticks, pools, target)
   refuse_over(audited.spendings)
-  let peak_cost = audited.peak.cost.admitted(CONSTRUCTION_LIMIT)
+  let peak_cost = audited.peak.map(peak => {
+    peak.value.admitted(CONSTRUCTION_LIMIT)
+  })
   let maxima = audited.maxima
   if image_view.kind() is SinglePattern {
     let rank_table = image_view.rank_table(self.used)
