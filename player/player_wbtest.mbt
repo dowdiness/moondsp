@@ -641,6 +641,26 @@ test "a player names the instrument whose template makes no pool, apart from the
 }
 
 ///|
+test "a score with a sound that makes no voices is refused before it can be played" {
+  let p = test_player()
+  let playing = p.compile("note(\"60\")")
+  playing.start()
+  let ungated = @moondsp.Patch::build(b => {
+    b
+    .sine(b.constant(440.0))
+    .shaped_by(b.adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3))
+  })
+  let sounds = p.sounds
+    .add_instrument("good", test_voice(@sound.bass).to_patch())
+    .add_instrument("open", VoicePatch(ungated, voices=2))
+  let error = raised(() => ignore(p.compile("note(\"60\")", sounds~)))
+  guard error is Some(Refused(UnplayableSound(sound, UngatedEnvelope(_)))) else {
+    fail("it is a cue")
+  }
+  assert_eq(sound.name(), "open")
+}
+
+///|
 test "Sounds parses voice parameters and rejects invalid fields or non-positive polyphony up front" {
   let bass = @sound.bass
   let only_bass = (change : (NoteVoice) -> NoteVoice) => {

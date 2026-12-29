@@ -48,11 +48,12 @@ fn PoolSpec::default_value(
 }
 
 ///|
-fn PoolSpec::voice_pool(
+/// Refuse a sound that has no voices for this context.
+pub fn PoolSpec::check(
   self : PoolSpec,
   ctx : @moondsp.DspContext,
-) -> @moondsp.VoicePool[@control.Control] raise @moondsp.VoicePoolError {
-  @moondsp.VoicePool(
+) -> Unit raise @moondsp.VoicePoolError {
+  @moondsp.VoicePool::check(
     self.patch,
     ctx,
     max_voices=self.voices,
@@ -60,6 +61,30 @@ fn PoolSpec::voice_pool(
     mix=mix_keys,
     body?=self.body,
   )
+}
+
+///|
+fn[T] checked(make : () -> T raise @moondsp.VoicePoolError) -> T {
+  make() catch {
+    error => abort("a sound was not checked: \{error}")
+  }
+}
+
+///|
+fn PoolSpec::voice_pool(
+  self : PoolSpec,
+  ctx : @moondsp.DspContext,
+) -> @moondsp.VoicePool[@control.Control] {
+  checked(() => {
+    @moondsp.VoicePool(
+      self.patch,
+      ctx,
+      max_voices=self.voices,
+      gate_key=Gate,
+      mix=mix_keys,
+      body?=self.body,
+    )
+  })
 }
 
 ///|
@@ -131,10 +156,7 @@ priv struct Pool {
 }
 
 ///|
-fn Pool::Pool(
-  spec : PoolSpec,
-  ctx : @moondsp.DspContext,
-) -> Pool raise @moondsp.VoicePoolError {
+fn Pool::Pool(spec : PoolSpec, ctx : @moondsp.DspContext) -> Pool {
   let layout = PoolLayout(spec)
   let slots = @read.schema_slot_count(layout.schema)
   {
@@ -166,39 +188,28 @@ struct PoolChange {
 }
 
 ///|
-/// Which sound cannot be played, and why.
-pub suberror PoolError {
-  PoolError(Int32, @moondsp.VoicePoolError)
-}
-
-///|
 /// Prepare to play `specs` instead of what is played now, each by its number. A sound goes
 /// on with the voices of the one with its name, so notes that ring out share them only
 /// with their own successors. Does not touch what plays.
 pub fn PatternScheduler::prepare_pools(
   self : PatternScheduler,
   specs : ReadOnlyArray[PoolSpec],
-) -> PoolChange raise PoolError {
+) -> PoolChange {
   let free = self.compiled.pools.iter().to_array()
   let changed = []
   let pools = [
-    for number, spec in specs => {
+    for spec in specs => {
       match free.search_by(pool => spec.fits(pool.spec)) {
         Some(at) => {
           let pool = free.remove(at)
           if pool.spec.patch != spec.patch ||
             pool.spec.takes_shape != spec.takes_shape {
-            let prepared = pool.voices.prepare_patch(spec.patch) catch {
-              error => raise PoolError(number, error)
-            }
+            let prepared = checked(() => pool.voices.prepare_patch(spec.patch))
             changed.push((pool, spec, prepared))
           }
           pool
         }
-        None =>
-          Pool(spec, self.ctx) catch {
-            error => raise PoolError(number, error)
-          }
+        None => Pool(spec, self.ctx)
       }
     }
   ]

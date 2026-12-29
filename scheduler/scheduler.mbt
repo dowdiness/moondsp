@@ -37,10 +37,12 @@ pub fn PatternScheduler::PatternScheduler(
     signal_observer: None,
     rejected_notes: 0,
   }
-  let first = scheduler.prepare_pools(sounds) catch {
-    PoolError(number, error) => raise UnplayableSound(number, error)
+  for number, sound in sounds {
+    sound.check(ctx) catch {
+      error => raise UnplayableSound(number, error)
+    }
   }
-  first.commit()
+  scheduler.prepare_pools(sounds).commit()
   scheduler
 }
 

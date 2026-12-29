@@ -55,10 +55,6 @@ pub(all) suberror FitError {
 pub fn FitError::message(Self) -> String
 pub impl Show for FitError
 
-pub suberror PoolError {
-  PoolError(Int32, @voice.VoicePoolError)
-}
-
 pub suberror ReplaceError {
   ArrangementChanged
   EvaluationLimit
@@ -143,7 +139,7 @@ pub fn PatternScheduler::observe_dispatch(Self, ((Int64, Onset) -> Unit)?) -> Un
 pub fn PatternScheduler::observe_signals(Self, ((Int64, Int64, Int64, Double, Double) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_voices(Self, ((Int32, Onset, @voice.VoiceSlice) -> Unit)?) -> Unit
 pub fn PatternScheduler::places_sound(Self) -> Bool
-pub fn PatternScheduler::prepare_pools(Self, ReadOnlyArray[PoolSpec]) -> PoolChange raise PoolError
+pub fn PatternScheduler::prepare_pools(Self, ReadOnlyArray[PoolSpec]) -> PoolChange
 pub fn PatternScheduler::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus
 pub fn PatternScheduler::rejected_note_count(Self) -> Int32
 pub fn PatternScheduler::reset_transport(Self) -> Unit
@@ -188,6 +184,7 @@ pub(all) struct PoolSpec {
   voices : Int32
   takes_shape : Bool
 }
+pub fn PoolSpec::check(Self, @dsp.DspContext) -> Unit raise @voice.VoicePoolError
 pub fn PoolSpec::keys(Self) -> ReadOnlyArray[@control.Control]
 
 type Replacement

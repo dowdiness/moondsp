@@ -130,7 +130,7 @@ fn map_compile_error(error : @player.CompileError) -> RenderError {
       InvalidSource(Internal("the draft has run out of identities"))
     Source(problem) => InvalidSource(problem)
     Refused(Unfit(error)) => InvalidMusic(error)
-    Refused(IncompatibleCatalog as error) =>
+    Refused(IncompatibleCatalog | UnplayableSound(_, _) as error) =>
       InvalidSource(Mistake(0, "\{error}"))
   }
 }
@@ -200,7 +200,6 @@ pub fn[S : @player.Source] audio(
     StartFaulted(TransportExhausted) => raise TransportExhausted
     PlaybackChanged => raise TransportExhausted
     Sample(error) => raise Sample(error)
-    UnplayableSounds(error) => raise Setup(error)
   }
   let pcm = @take.record(player, Export(window)) catch {
     error => raise RenderError::from_capture(CaptureError::from_take(error))

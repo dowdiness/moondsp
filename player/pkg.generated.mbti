@@ -36,6 +36,7 @@ pub fn shape_voice(@graph.PatchBuilder[@control.PatchControl], @graph.Signal[@co
 pub suberror AdmissionError {
   Unfit(@scheduler.FitError)
   IncompatibleCatalog
+  UnplayableSound(@sound.Sound, @voice.VoicePoolError)
 }
 pub impl Show for AdmissionError
 
@@ -72,7 +73,6 @@ pub suberror ReplaceError {
   RestartRequired
   PlaybackChanged
   Sample(@scheduler.SampleError)
-  UnplayableSounds(SetupError)
   EvaluationLimit
   Faulted(FaultReason)
 }
@@ -104,7 +104,6 @@ pub suberror StartError {
   StartFaulted(FaultReason)
   PlaybackChanged
   Sample(@scheduler.SampleError)
-  UnplayableSounds(SetupError)
 }
 pub impl Show for StartError
 

@@ -100,6 +100,7 @@ pub fn[K] VoicePool::active_voice_count(Self[K]) -> Int32
 pub fn[K] VoicePool::apply(Self[K], VoiceHandle, VoiceControlBatch[K]) -> VoiceStatus
 pub fn[K : Eq] VoicePool::bindings(Self[K], K) -> ReadOnlyArray[@graph.BoundTarget]?
 pub fn[K : Eq] VoicePool::body_control(Self[K], K) -> @graph.ParamHandle[K]?
+pub fn[K : Eq] VoicePool::check(@graph.Patch[K], @dsp.DspContext, max_voices? : Int32, gate_key? : K, mix? : VoiceMixKeys[K], body? : @graph.Patch[K]) -> Unit raise VoicePoolError
 pub fn[K] VoicePool::check_body(Self[K], @graph.ParamHandle[K], Double) -> @graph.ControlStatus
 pub fn[K : Eq, S] VoicePool::check_note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue) -> Bool
 pub fn[K : Eq] VoicePool::control(Self[K], K) -> VoiceControlHandle[K]?

@@ -869,19 +869,12 @@ pub fn[K] VoicePool::observe_voices(
 }
 
 ///|
-/// Graphs for `count` voices of `patch`.
-fn[K : Eq] prepare_voicings(
+/// Whether a pool can open and close all envelopes of `patch`, or why not.
+fn[K : Eq] check_gates(
   patch : Patch[K],
-  context : DspContext,
-  count : Int32,
   gate_key : K?,
   mix_keys : VoiceMixKeys[K],
-) -> (
-  Array[Voicing[K]],
-  ReadOnlyArray[K],
-  FixedArray[ParamHandle[K]?],
-  FixedArray[UInt32],
-) raise VoicePoolError {
+) -> Unit raise VoicePoolError {
   mix_keys.check_gate_conflict(gate_key)
   let gates = match gate_key {
     Some(gk) => patch.bindings().bindings(gk)
@@ -898,6 +891,43 @@ fn[K : Eq] prepare_voicings(
       raise UngatedEnvelope(node)
     }
   }
+}
+
+///|
+/// Refuse what the constructor would refuse, without making the voices.
+pub fn[K : Eq] VoicePool::check(
+  patch : Patch[K],
+  context : DspContext,
+  max_voices~ : Int32 = 32,
+  gate_key? : K,
+  mix~ : VoiceMixKeys[K] = VoiceMixKeys(),
+  body? : Patch[K],
+) -> Unit raise VoicePoolError {
+  guard max_voices > 0 else { raise InvalidMaxVoices }
+  check_gates(patch, gate_key, mix)
+  for each in [Some(patch), body] {
+    guard each is Some(patch) else { continue }
+    patch.check(context) catch {
+      error => raise CompileRejected(error)
+    }
+  }
+}
+
+///|
+/// Graphs for `count` voices of `patch`.
+fn[K : Eq] prepare_voicings(
+  patch : Patch[K],
+  context : DspContext,
+  count : Int32,
+  gate_key : K?,
+  mix_keys : VoiceMixKeys[K],
+) -> (
+  Array[Voicing[K]],
+  ReadOnlyArray[K],
+  FixedArray[ParamHandle[K]?],
+  FixedArray[UInt32],
+) raise VoicePoolError {
+  check_gates(patch, gate_key, mix_keys)
   let (pool_keys, slots, mix_masks) = build_pool_key_table(patch, mix_keys)
   let gate = match gate_key {
     Some(gk) => patch.gate_control(gk)
@@ -940,9 +970,7 @@ pub fn[K : Eq] VoicePool::VoicePool(
   mix~ : VoiceMixKeys[K] = VoiceMixKeys(),
   body? : Patch[K],
 ) -> VoicePool[K] raise VoicePoolError {
-  if max_voices <= 0 {
-    raise VoicePoolError::InvalidMaxVoices
-  }
+  guard max_voices > 0 else { raise InvalidMaxVoices }
   let (voicings, pool_keys, pool_slots, pool_mix_masks) = prepare_voicings(
     patch, context, max_voices, gate_key, mix,
   )

@@ -232,12 +232,16 @@ pub using @scheduler {
 pub suberror AdmissionError {
   Unfit(FitError)
   IncompatibleCatalog
+  /// A sound of the score makes no voices for this context.
+  UnplayableSound(@sound.Sound, @moondsp.VoicePoolError)
 }
 
 ///|
 pub impl Show for AdmissionError with fn output(self, logger) {
   match self {
     Unfit(error) => Show::output(error, logger)
+    UnplayableSound(sound, error) =>
+      Show::output(SetupError::InvalidInstrument(sound, error), logger)
     IncompatibleCatalog =>
       logger.write_string(
         "the score was read with a catalog that does not match this player's sounds; read it with player.catalog()",
@@ -251,7 +255,6 @@ pub suberror ReplaceError {
   RestartRequired
   PlaybackChanged
   Sample(SampleError)
-  UnplayableSounds(SetupError)
   EvaluationLimit
   Faulted(FaultReason)
 }
@@ -264,7 +267,6 @@ pub impl Show for ReplaceError with fn output(self, logger) {
     PlaybackChanged =>
       logger.write_string("playback changed while loading samples")
     Sample(error) => Show::output(error, logger)
-    UnplayableSounds(error) => Show::output(error, logger)
     EvaluationLimit =>
       logger.write_string(
         "live voices and new score exceed the control evaluation budget",
@@ -341,7 +343,6 @@ pub suberror StartError {
   StartFaulted(FaultReason)
   PlaybackChanged
   Sample(SampleError)
-  UnplayableSounds(SetupError)
 }
 
 ///|
@@ -351,7 +352,6 @@ pub impl Show for StartError with fn output(self, logger) {
     PlaybackChanged =>
       logger.write_string("playback changed while loading samples")
     Sample(error) => Show::output(error, logger)
-    UnplayableSounds(error) => Show::output(error, logger)
   }
 }
 
@@ -372,14 +372,6 @@ fn Player::missing_sample(
 }
 
 ///|
-/// Prepare its sounds without touching what plays.
-fn Cue::prepare_sounds(self : Cue) -> @scheduler.PoolChange raise SetupError {
-  self.player.scheduler.prepare_pools(self.sounds.specs()) catch {
-    PoolError(number, error) => raise self.sounds.unplayable(number, error)
-  }
-}
-
-///|
 fn Cue::check_start(self : Cue) -> Unit raise StartError {
   if self.player.session is Fault(reason) {
     raise StartFaulted(reason)
@@ -395,9 +387,7 @@ fn Cue::check_start(self : Cue) -> Unit raise StartError {
 /// `PlaybackChanged`.
 pub fn Cue::start(self : Cue) -> Unit raise StartError {
   self.check_start()
-  let sounds = self.prepare_sounds() catch {
-    error => raise UnplayableSounds(error)
-  }
+  let sounds = self.player.scheduler.prepare_pools(self.sounds.specs())
   let places = self.selection.playback.prepare_places()
   // Nothing rings out into another performance.
   self.player.scheduler.reset_transport()
@@ -485,9 +475,7 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
     Selected(phase~, ..) => phase
     Fault(reason) => raise Faulted(reason)
   }
-  let sounds = self.prepare_sounds() catch {
-    error => raise UnplayableSounds(error)
-  }
+  let sounds = self.player.scheduler.prepare_pools(self.sounds.specs())
   let places = self.selection.playback.prepare_places()
   let change = if phase.continues_on_replace() {
     Some(

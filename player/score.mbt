@@ -37,6 +37,24 @@ fn Player::catalog_with(
 }
 
 ///|
+/// What the scheduler plays for `sounds`. It plays its own already, so only those that
+/// were added can be ones that it cannot play.
+fn Player::specs_with(
+  self : Player,
+  sounds : Sounds,
+) -> ReadOnlyArray[@scheduler.PoolSpec] raise CompileError {
+  let specs = sounds.specs()
+  let instruments = sounds.catalog.instruments()
+  for number in (1 + self.sounds.voices.length())..<specs.length() {
+    specs[number].check(self.context) catch {
+      error =>
+        raise Refused(UnplayableSound(instruments[number - 1].sound, error))
+    }
+  }
+  specs
+}
+
+///|
 fn Player::bind_score_at(
   self : Player,
   proposal : @local.Score,
@@ -156,10 +174,11 @@ pub fn[S : Source] Player::compile_measured(
   sounds~ : Sounds = self.sounds,
 ) -> (Cue, Array[@mini.Spending]) raise CompileError {
   let prepared = S::prepare(source, self.catalog_with(sounds))
+  let specs = self.specs_with(sounds)
   let (proposal, compiled, spendings) = @local.compile(
     self.scheduler,
     prepared,
-    sounds=sounds.specs(),
+    sounds=specs,
   ) catch {
     e => raise Source(e)
   }

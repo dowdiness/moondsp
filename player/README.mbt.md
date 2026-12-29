@@ -115,7 +115,6 @@ filled for another catalog plays the wrong recordings.
 | `Sample(Missing(sample))` | Install the waveform or supply a loader. |
 | `Sample(LoadFailed(sample, cause))` | Inspect the original error raised by the host. |
 | `Sample(NotInstalled(sample))` | The loader returned without filling the requested slot. |
-| `UnplayableSounds(error)` | A sound of the cue makes no voices at this sample rate and block size. |
 | `PlaybackChanged` | The loader selected a cue, changed the transport state or tempo, or advanced the clock. The newer action stays in effect. |
 
 `process()` and transport commands never run a loader. If the host
