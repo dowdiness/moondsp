@@ -36,7 +36,7 @@ fn LiveHeading::advance(
   self : LiveHeading,
   input : String,
 ) -> LiveHeading raise SourceProblem {
-  // The score refuses a text that is too long, with this in it.
+  // Nobody reads a text that is too long. As a score, it is refused.
   guard input.length() <= MAX_SOURCE_LENGTH else { return self }
   let { read, given, .. } = self
   let { score_at, catalog, } = read(input, given)
@@ -46,6 +46,7 @@ fn LiveHeading::advance(
 ///|
 /// The text as the score sees it: every place is the same, and nothing is above it.
 fn LiveHeading::score_in(self : LiveHeading, input : String) -> String {
+  guard input.length() <= MAX_SOURCE_LENGTH else { return input }
   let score_at = self.text.length()
   " ".repeat(score_at) + input[score_at:].to_owned()
 }
