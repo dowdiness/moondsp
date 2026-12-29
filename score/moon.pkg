@@ -5,7 +5,7 @@ import {
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/random",
   "dowdiness/moondsp/rhythm",
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/time",
   "moonbitlang/core/math",
 }

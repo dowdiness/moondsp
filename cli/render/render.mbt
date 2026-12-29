@@ -42,10 +42,10 @@ pub struct Rendering {
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
   PastTransport(@time.Rational)
-  MissingSample(@sound.Sample)
-  UndecodableSample(@sound.Sample, @flac.FlacError)
-  UnusableSample(@sound.Sample, @sounds.SampleRefused)
-  InvalidRecording(@sound.Sample, String)
+  MissingSample(@palette.Sample)
+  UndecodableSample(@palette.Sample, @flac.FlacError)
+  UnusableSample(@palette.Sample, @presets.SampleRefused)
+  InvalidRecording(@palette.Sample, String)
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
   RejectedNotes(Int32)
@@ -106,7 +106,7 @@ struct Job {
 ///|
 pub fn Job::Job(accepted : @check.AcceptedScore) -> Job raise RenderFailure {
   let score = accepted.cue.score()
-  let rate = @transport.SampleRate(RATE.to_double()) catch {
+  let rate = @meter.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
   let spec = @plan.RenderSpec(score.info, score.tempo, rate) catch {
@@ -122,7 +122,7 @@ pub fn Job::Job(accepted : @check.AcceptedScore) -> Job raise RenderFailure {
 pub async fn Job::load(
   self : Job,
   read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
-) -> Array[(@sound.Sample, Profile)] {
+) -> Array[(@palette.Sample, Profile)] {
   let { cue, store, .. } = self.accepted
   let loaded = []
   for sample in cue.samples() {

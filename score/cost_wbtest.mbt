@@ -59,9 +59,9 @@ test "PatternExpr::query_cost and cost_shares fold single-element Stack in expr,
   let wrapped_expr = PatternExpr(Combine(Stack([bd])))
   let ref_node = PatternExpr(Reference(ref_id, bd, label=Some("a")))
   let wrapped_ref = PatternExpr(Combine(Stack([ref_node])))
-  let plain_voice = PatternExpr(Instruments(bd, Leaf(@sound.default_sound)))
+  let plain_voice = PatternExpr(Instruments(bd, Leaf(@palette.default_sound)))
   let wrapped_voice = PatternExpr(
-    Instruments(bd, Combine(Stack([Leaf(@sound.default_sound)]))),
+    Instruments(bd, Combine(Stack([Leaf(@palette.default_sound)]))),
   )
   let sine_leaf : PatternTree[ControlInput] = Leaf(
     Signal(Sine, low=200.0, high=900.0, rate=@pattern.TimeScale::unit()),

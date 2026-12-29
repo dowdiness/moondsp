@@ -5,28 +5,28 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
-  "dowdiness/moondsp/score/sound",
 }
 
 // Values
 pub const MAX_SAMPLE_RATE : Int32 = 384000
 
-pub fn pack(@core.Program, @sound.Catalog, Places) -> Output
+pub fn pack(@core.Program, @palette.Catalog, Places) -> Output
 
-pub fn unpack(Output) -> (@core.Program, @sound.Catalog, Places)
+pub fn unpack(Output) -> (@core.Program, @palette.Catalog, Places)
 
 // Errors
 
 // Types and methods
 type Output
-pub fn Output::from_words(FixedArray[Int32], @sound.Catalog) -> (Self, ReadOnlyArray[Int32])
+pub fn Output::from_words(FixedArray[Int32], @palette.Catalog) -> (Self, ReadOnlyArray[Int32])
 pub fn Output::words(Self, samples~ : ReadOnlyArray[Int32]) -> FixedArray[Int32]
 
 pub(all) struct Place {
   id : @identity.EffectId
   effect : Int32
-  values : ReadOnlyArray[@sound.EffectValue]
+  values : ReadOnlyArray[@palette.EffectValue]
   readers : ReadOnlyArray[Int32]
   ways : ReadOnlyArray[Int32]
   has_lowpass : Bool

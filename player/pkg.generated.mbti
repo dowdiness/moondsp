@@ -5,15 +5,15 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/internal/cuts",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/score",
-  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/sound_bank",
   "dowdiness/moondsp/time",
-  "dowdiness/moondsp/transport",
   "dowdiness/moondsp/voice",
   "moonbitlang/core/debug",
 }
@@ -26,7 +26,7 @@ pub const MAX_BINDING_DEPTH : Int32 = 64
 pub suberror AdmissionError {
   Unfit(@scheduler.FitError)
   IncompatibleCatalog
-  UnplayableSound(@sound.Sound, @voice.VoicePoolError)
+  UnplayableSound(@palette.Sound, @voice.VoicePoolError)
 }
 pub impl Show for AdmissionError
 
@@ -49,7 +49,7 @@ pub impl Show for ControlLookupError
 #derive(Eq, @debug.Debug)
 pub suberror PlayError {
   NoSong
-  MissingSample(@sound.Sample)
+  MissingSample(@palette.Sample)
   Faulted(FaultReason)
 }
 pub impl Show for PlayError
@@ -68,7 +68,7 @@ pub impl Show for ReplaceError
 #derive(Eq, @debug.Debug)
 pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
-  InvalidInstrument(@sound.Sound, @voice.VoicePoolError)
+  InvalidInstrument(@palette.Sound, @voice.VoicePoolError)
   InvalidSampler(@voice.VoicePoolError)
   IncompatibleCatalog
 }
@@ -88,7 +88,7 @@ pub struct Cue {
   // private fields
 }
 pub fn Cue::replace(Self, between? : () -> Unit) -> Unit raise ReplaceError
-pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
+pub fn Cue::samples(Self) -> ArrayView[@palette.Sample]
 pub fn Cue::score(Self) -> Score
 pub fn Cue::start(Self, between? : () -> Unit) -> Unit raise StartError
 pub fn Cue::words(Self) -> FixedArray[Int32]
@@ -110,11 +110,11 @@ pub fn InstrumentControlBatch::set(Self, InstrumentControlHandle, Double) -> Uni
 
 type InstrumentControlHandle
 pub fn InstrumentControlHandle::name(Self) -> String
-pub fn InstrumentControlHandle::spec(Self) -> @sound.ControlSpec
+pub fn InstrumentControlHandle::spec(Self) -> @palette.ControlSpec
 
 pub(all) enum MissingSamples {
   Refused
-  Loaded((@sound.Sample) -> Unit raise)
+  Loaded((@palette.Sample) -> Unit raise)
   Silent
 }
 
@@ -129,14 +129,14 @@ pub enum PlayState {
 }
 
 type Player
-pub fn Player::Player(@dsp.DspContext, @sound_bank.Sounds, catalog? : &@sound.CatalogReader, missing_samples? : MissingSamples) -> Self raise SetupError
+pub fn Player::Player(@dsp.DspContext, @sound_bank.Sounds, catalog? : &@palette.CatalogReader, missing_samples? : MissingSamples) -> Self raise SetupError
 pub fn Player::apply_controls(Self, InstrumentControlBatch) -> @graph.ControlStatus
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
-pub fn Player::catalog(Self) -> @sound.Catalog
+pub fn Player::catalog(Self) -> @palette.Catalog
 pub fn[S : Source] Player::compile(Self, S, sounds? : @sound_bank.Sounds) -> Cue raise CompileError
 pub fn[S : Source] Player::compile_measured(Self, S, sounds? : @sound_bank.Sounds) -> (Cue, Array[@mini.Spending]) raise CompileError
-pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @transport.Tempo, @time.Rational) -> Cue raise CompileError
+pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @meter.Tempo, @time.Rational) -> Cue raise CompileError
 pub fn Player::control(Self, instrument~ : StringView, name~ : StringView) -> InstrumentControlHandle raise ControlLookupError
 pub fn Player::cue_from_words(Self, FixedArray[Int32], sounds? : @sound_bank.Sounds) -> Cue raise CompileError
 pub fn Player::cycle_position(Self) -> Double
@@ -154,18 +154,18 @@ pub fn Player::reclaim_samples(Self) -> Unit
 pub fn Player::rejected_notes(Self) -> Int32
 pub fn Player::sample_at(Self, Score, @time.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
-pub fn Player::sample_rate(Self) -> @transport.SampleRate
+pub fn Player::sample_rate(Self) -> @meter.SampleRate
 pub fn Player::score_kind(Self) -> ScoreKind?
 pub fn Player::set_control(Self, InstrumentControlHandle, Double) -> @graph.ControlStatus
 pub fn Player::set_gain(Self, Double) -> Bool
-pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
+pub fn Player::set_tempo(Self, @meter.Tempo) -> Unit raise @scheduler.FitError
 pub fn Player::state(Self) -> PlayState
-pub fn Player::tempo(Self) -> @transport.Tempo
+pub fn Player::tempo(Self) -> @meter.Tempo
 pub impl @cuts.Cursor for Player
 pub impl @cuts.Performance for Player
 
 pub struct Score {
-  tempo : @transport.Tempo
+  tempo : @meter.Tempo
   info : @mini.ScoreInfo
 }
 pub fn Score::bpm(Self) -> Double
@@ -193,7 +193,7 @@ pub using @scheduler {type SampleSlice}
 
 // Traits
 pub trait Source {
-  fn prepare(Self, @sound.Catalog) -> @mini.PreparedScore raise CompileError
+  fn prepare(Self, @palette.Catalog) -> @mini.PreparedScore raise CompileError
 }
 pub impl Source for String
 pub impl Source for @mini.PlaybackInput

@@ -7,11 +7,11 @@ fn collect_heard_names(expr : PatternExpr) -> Array[String] {
 
 ///|
 test "each_heard_sample: gate multiplication, hold override, and downstream transforms" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   let burst = catalog.find("burst").unwrap()
   let ping = catalog.find("ping").unwrap()
-  let play_burst = PatternExpr(Play(@sound.Note(burst)))
-  let play_ping = PatternExpr(Play(@sound.Note(ping)))
+  let play_burst = PatternExpr(Play(@palette.Note(burst)))
+  let play_ping = PatternExpr(Play(@palette.Note(ping)))
 
   // gate(0) * gate(1) == 0 -> pruned
   let regated = PatternExpr(
@@ -58,18 +58,18 @@ test "each_heard_sample: gate multiplication, hold override, and downstream tran
 
 ///|
 test "each_heard_sample_at: reports earliest audible offset across voices and muted branches" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   let ping = catalog.find("ping").unwrap()
   let burst = catalog.find("burst").unwrap()
   let muted_early = PatternExpr(
     Control(
-      PatternExpr(Play(@sound.Note(ping))),
+      PatternExpr(Play(@palette.Note(ping))),
       Common(GateRatio),
       Leaf(Value(0.0)),
     ),
   )
-  let late_ping = PatternExpr(Play(@sound.Note(ping)))
-  let early_burst = PatternExpr(Play(@sound.Note(burst)))
+  let late_ping = PatternExpr(Play(@palette.Note(ping)))
+  let early_burst = PatternExpr(Play(@palette.Note(burst)))
   let root = PatternExpr(
     Combine(
       Stack(ReadOnlyArray::from_array([muted_early, late_ping, early_burst])),
@@ -92,7 +92,7 @@ test "each_heard_sample_at: reports earliest audible offset across voices and mu
 
 ///|
 test "each_heard_sample: sound upper bound against ScoreVM over 8 cycles" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   let samples = [
     catalog.find("bd").unwrap(),
     catalog.find("sd").unwrap(),
@@ -104,10 +104,10 @@ test "each_heard_sample: sound upper bound against ScoreVM over 8 cycles" {
     Combine(
       Sequence(
         ReadOnlyArray::from_array([
-          PatternExpr(Play(@sound.Note(samples[0]))),
+          PatternExpr(Play(@palette.Note(samples[0]))),
           PatternExpr(
             Control(
-              PatternExpr(Play(@sound.Note(samples[1]))),
+              PatternExpr(Play(@palette.Note(samples[1]))),
               Common(GateRatio),
               Leaf(Value(0.0)),
             ),
@@ -115,7 +115,7 @@ test "each_heard_sample: sound upper bound against ScoreVM over 8 cycles" {
           PatternExpr(
             Combine(
               Degrade(
-                PatternExpr(Play(@sound.Note(samples[2]))),
+                PatternExpr(Play(@palette.Note(samples[2]))),
                 @pattern.Probability(0.5),
                 None,
               ),

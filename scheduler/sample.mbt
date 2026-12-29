@@ -3,13 +3,13 @@
 /// The host's own error is preserved for callers that know its type.
 #derive(Debug)
 pub(all) suberror SampleError {
-  Missing(@sound.Sample)
-  NotInstalled(@sound.Sample)
-  LoadFailed(@sound.Sample, Error)
+  Missing(@palette.Sample)
+  NotInstalled(@palette.Sample)
+  LoadFailed(@palette.Sample, Error)
 }
 
 ///|
-pub fn SampleError::sample(self : SampleError) -> @sound.Sample {
+pub fn SampleError::sample(self : SampleError) -> @palette.Sample {
   match self {
     Missing(sample) | NotInstalled(sample) | LoadFailed(sample, _) => sample
   }

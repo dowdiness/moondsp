@@ -9,7 +9,7 @@ let examples : Array[String] = [
 
 ///|
 fn instrument_lines() -> Array[String] {
-  let rows = @sound.Catalog::standard()
+  let rows = @palette.Catalog::standard()
     .instruments()
     .iter()
     .map(each => [each.sound.name(), each.description.unwrap_or("")])
@@ -25,7 +25,7 @@ fn instrument_lines() -> Array[String] {
 async fn Project::listed(
   self : Project,
   title : String,
-  samples : Iter[@sound.Sample],
+  samples : Iter[@palette.Sample],
 ) -> Array[String] {
   let rows = []
   for sample in samples {
@@ -43,7 +43,7 @@ async fn Project::sample_lines(self : Project) -> Array[String] {
   guard self.manifest is Some({ path, entries: [_, ..] as entries, }) else {
     return []
   }
-  let catalog = @check.add_samples(@sound.Catalog::standard(), entries) catch {
+  let catalog = @check.add_samples(@palette.Catalog::standard(), entries) catch {
     error => raise self.explain(error)
   }
   self.listed(

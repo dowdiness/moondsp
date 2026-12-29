@@ -85,7 +85,7 @@ priv struct Written {
   /// What neither a note nor a phrase can use, with the input that a note does not give.
   parts : Array[(String, String)]
   /// What can follow a phrase.
-  effects : Array[(@sound.Effect, Sound)]
+  effects : Array[(@palette.Effect, Sound)]
   score_at : Int32
 }
 

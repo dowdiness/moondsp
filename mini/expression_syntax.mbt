@@ -383,7 +383,7 @@ priv enum InputCall {
 ///|
 /// Whether `.name(…)` can mean an input `name` of the instrument, if it has one.
 /// Only a sound of the text can take the name of a method, and none takes `s`.
-fn is_input_method(instrument : @sound.Instrument, name : String) -> Bool {
+fn is_input_method(instrument : @palette.Instrument, name : String) -> Bool {
   match (parse_vocab(name) : Method?) {
     None => true
     Some(Instrument) => false

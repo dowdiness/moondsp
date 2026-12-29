@@ -22,7 +22,7 @@ priv enum CompileTarget {
 
 ///|
 priv struct ScoreAudit {
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
   witness : CostWitness
   at : Int32
   used : Int32
@@ -49,7 +49,7 @@ priv enum ScoreStage {
 ///|
 priv struct ScoreJob {
   mut stage : ScoreStage
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
   window : @pattern.QueryWindow
   ticks : Int64
   pools : ReadOnlyArray[@compiled.PoolProfile]
@@ -488,7 +488,7 @@ fn ScoreAudit::peak(
 
 ///|
 /// `pool` as `pool_of` numbers it: the name of its instrument here.
-fn pool_label(catalog : @sound.Catalog, pool : Int32) -> String {
+fn pool_label(catalog : @palette.Catalog, pool : Int32) -> String {
   if pool == 0 {
     "sampler"
   } else {
@@ -898,7 +898,7 @@ fn compile_score(
 ///|
 fn score_job(
   stage : ScoreStage,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   window : @pattern.QueryWindow,
   hz : Int32,
   pools : ReadOnlyArray[@compiled.PoolProfile],

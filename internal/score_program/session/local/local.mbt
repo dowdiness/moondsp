@@ -74,7 +74,7 @@ pub fn compile_for_export(
 ///|
 pub fn Score::at(
   self : Score,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
   places~ : @scheduler.PlaceSpecs,
 ) -> @scheduler.ExecutableScore raise @scheduler.FitError {
   guard places.written.length() == self.places.written.length() else {
@@ -90,12 +90,12 @@ pub fn places(s : Score) -> @compiled.Places {
 }
 
 ///|
-pub fn tempo(s : Score) -> @transport.Tempo {
+pub fn tempo(s : Score) -> @meter.Tempo {
   @read.tempo(s.bound.program)
 }
 
 ///|
-pub fn catalog(s : Score) -> @sound.Catalog {
+pub fn catalog(s : Score) -> @palette.Catalog {
   s.bound.catalog
 }
 
@@ -124,7 +124,7 @@ pub fn words(score : Score, info : @mini.ScoreInfo) -> FixedArray[Int32] {
 pub fn from_words(
   owner : @scheduler.PatternScheduler,
   words : FixedArray[Int32],
-  catalog~ : @sound.Catalog,
+  catalog~ : @palette.Catalog,
   sounds~ : ReadOnlyArray[@scheduler.PoolSpec],
 ) -> (Score, @mini.ScoreInfo) {
   let (out, slots) = @compiled.Output::from_words(words, catalog)

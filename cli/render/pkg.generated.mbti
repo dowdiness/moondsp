@@ -8,9 +8,9 @@ import {
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/sample_assets",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/player",
-  "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/sounds",
+  "dowdiness/moondsp/presets",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }
@@ -18,9 +18,9 @@ import {
 // Values
 pub fn dbfs(Double) -> Double?
 
-pub async fn measure(@sound.Sample, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Profile
+pub async fn measure(@palette.Sample, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Profile
 
-pub fn sample_lines(String, Array[(@sound.Sample, Result[Profile, String])]) -> Array[String]
+pub fn sample_lines(String, Array[(@palette.Sample, Result[Profile, String])]) -> Array[String]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -31,10 +31,10 @@ pub(all) suberror PeakTargetOutOfRange {
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
   PastTransport(@time.Rational)
-  MissingSample(@sound.Sample)
-  UndecodableSample(@sound.Sample, @flac.FlacError)
-  UnusableSample(@sound.Sample, @sounds.SampleRefused)
-  InvalidRecording(@sound.Sample, String)
+  MissingSample(@palette.Sample)
+  UndecodableSample(@palette.Sample, @flac.FlacError)
+  UnusableSample(@palette.Sample, @presets.SampleRefused)
+  InvalidRecording(@palette.Sample, String)
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
   RejectedNotes(Int32)
@@ -52,7 +52,7 @@ pub impl Show for RenderFailure
 // Types and methods
 type Job
 pub fn Job::Job(@check.AcceptedScore) -> Self raise RenderFailure
-pub async fn Job::load(Self, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Array[(@sound.Sample, Profile)]
+pub async fn Job::load(Self, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Array[(@palette.Sample, Profile)]
 pub fn Job::looping(Self) -> Looping raise RenderFailure
 pub fn Job::play(Self, log? : Bool) -> Rendering raise RenderFailure
 pub fn Job::to_lines(Self) -> Array[String]

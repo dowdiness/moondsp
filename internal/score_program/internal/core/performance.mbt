@@ -1,7 +1,7 @@
 ///|
 struct Performance {
-  clock : @transport.Clock
-  frames : @transport.BlockFrames
+  grid : @meter.TickGrid
+  frames : @meter.BlockFrames
   scratch : Cursor
   query : ScoreQuery
   mut program : Program?
@@ -11,11 +11,11 @@ struct Performance {
 
 ///|
 pub fn performance(
-  clock : @transport.Clock,
-  frames : @transport.BlockFrames,
+  grid : @meter.TickGrid,
+  frames : @meter.BlockFrames,
 ) -> Performance {
   {
-    clock,
+    grid,
     frames,
     scratch: cursor(),
     query: query_buffer(),
@@ -50,7 +50,7 @@ pub fn entry_tick(run : Performance, index : Int32) -> Int64 {
 ///|
 pub fn restart(run : Performance, candidate : Program) -> Unit {
   guard score_i64(candidate.image, candidate.prefix) ==
-    run.clock.ticks_per_cycle() else {
+    run.grid.ticks_per_cycle() else {
     abort("score compiled for another sample rate")
   }
   if candidate.image[14] == 0 {
@@ -70,11 +70,15 @@ fn install(run : Performance, candidate : Program) -> Unit {
 ///|
 /// The comparison owns the candidate. A previous decision can invalidate
 /// the base, but cannot pair a predecessor table with another candidate.
-pub fn replace(run : Performance, result : ScoreMatch) -> Bool {
+pub fn replace(
+  run : Performance,
+  result : ScoreMatch,
+  now_tick : Int64,
+) -> Bool {
   guard run.program is Some(p) && physical_equal(p, result.base) else {
     return false
   }
-  guard run.clock.ticks_per_cycle() ==
+  guard run.grid.ticks_per_cycle() ==
     score_i64(result.candidate.image, result.candidate.prefix) else {
     return false
   }
@@ -82,7 +86,7 @@ pub fn replace(run : Performance, result : ScoreMatch) -> Bool {
     DifferentArrangement => return false
     SameSong => ()
     LoopPredecessors(rows) => {
-      ignore(inherit_ticks(rows, run.active, run.inactive, run.clock.tick()))
+      ignore(inherit_ticks(rows, run.active, run.inactive, now_tick))
       let previous = run.active
       run.active = run.inactive
       run.inactive = previous

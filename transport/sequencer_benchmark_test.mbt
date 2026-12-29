@@ -13,11 +13,11 @@ fn bench_steps(dense : Bool) -> Array[Int32?] {
 fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
   let sequencer = @transport.Sequencer(
     @transport.Steps::over(steps[:], cycles=1),
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   sequencer.start()
-  let frames = @transport.BlockFrames(128)
+  let frames = @meter.BlockFrames(128)
   let mut sum = 0L
   for _ in 0..<BENCH_BLOCKS {
     guard sequencer.begin_block(frames) is Ready else { fail("block") }
@@ -34,11 +34,11 @@ fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
   let edited = @transport.Steps::over(steps[:], cycles=1)
   let sequencer = @transport.Sequencer(
     edited,
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   sequencer.start()
-  let frames = @transport.BlockFrames(128)
+  let frames = @meter.BlockFrames(128)
   let other = bench_steps(true)
   let cues = [
     sequencer.track.cue(@transport.Steps::over(other[:], cycles=1)),
@@ -81,9 +81,9 @@ test "bench/transport-sequencer" (b : @bench.T) {
 /// Time setup separately. At 48 kHz the following playback cases each run
 /// for one second. Rewind the same clock so each trial starts at step zero.
 test "bench/transport-polymeter" (b : @bench.T) {
-  let sample_rate = @transport.SampleRate(48000.0)
-  let tempo = @transport.Tempo(120.0)
-  let frames = @transport.BlockFrames(128)
+  let sample_rate = @meter.SampleRate(48000.0)
+  let tempo = @meter.Tempo(120.0)
+  let frames = @meter.BlockFrames(128)
   let sixteenths = @transport.StepRate(steps=16)
   let dotted_eighths = @transport.StepRate(steps=16, cycles=3)
   let hi_hat = [Some(1), None, Some(1), None, Some(2), None, None]
@@ -129,11 +129,11 @@ test "bench/transport-polymeter" (b : @bench.T) {
 ///|
 test "bench/transport-edit-size" (b : @bench.T) {
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    @meter.SampleRate(48000.0),
   )
   let rate = @transport.StepRate(steps=16)
-  let frames = @transport.BlockFrames(128)
+  let frames = @meter.BlockFrames(128)
   for count in [16, 64, 65536] {
     let notes = @transport.Steps::generate(
       @transport.StepLayout(loop_length=count, step_rate=rate),

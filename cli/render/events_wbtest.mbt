@@ -2,7 +2,7 @@
 fn push_test_onset(
   log : OnsetLog,
   frame : Int32,
-  note : @sound.Note,
+  note : @palette.Note,
   playback~ : @player.OnsetPlayback = @player.OnsetPlayback::empty(),
 ) -> Unit {
   let i = log.used
@@ -194,7 +194,7 @@ test "onset_line serializes lean row with null fields for empty playback" {
   let line = onset_line(
     0,
     0,
-    @sound.Note(@sound.kick),
+    @palette.Note(@palette.kick),
     Json::null(),
     [],
     @player.OnsetPlayback::empty(),
@@ -233,7 +233,7 @@ test "event export rejects infinite pitches" {
       onset_line(
         1,
         10,
-        Note(@sound.pluck, pitch~),
+        Note(@palette.pluck, pitch~),
         Json::null(),
         [],
         @player.OnsetPlayback::empty(),
@@ -252,11 +252,11 @@ test "a full block keeps ties, checks order across blocks and never writes a par
   let log = empty_log()
   let n = log.frames.length()
   for _ in 0..<n {
-    push_test_onset(log, 10, @sound.Note(@sound.kick))
+    push_test_onset(log, 10, @palette.Note(@palette.kick))
   }
   log.end_block()
   assert_eq(log.lines().length(), n)
-  push_test_onset(log, 9, @sound.Note(@sound.kick))
+  push_test_onset(log, 9, @palette.Note(@palette.kick))
   try log.end_block() catch {
     InvalidOnset(index) => assert_eq(index, n)
     error => raise error
@@ -265,7 +265,7 @@ test "a full block keeps ties, checks order across blocks and never writes a par
   }
   let overflow = empty_log()
   for _ in 0..<(n + 1) {
-    push_test_onset(overflow, 11, @sound.Note(@sound.kick))
+    push_test_onset(overflow, 11, @palette.Note(@palette.kick))
   }
   try overflow.end_block() catch {
     TooManyOnsets(limit) => assert_eq(limit, n)
@@ -424,7 +424,7 @@ test "onset events distinguishes gate duration, gain, pan, simultaneous notes, a
 ///|
 test "onset block serializes absent playback fields as null" {
   let log = empty_log()
-  push_test_onset(log, 0, @sound.Note(@sound.kick))
+  push_test_onset(log, 0, @palette.Note(@palette.kick))
   log.end_block()
   let rows = log.lines()
   guard @json.parse(rows[0])

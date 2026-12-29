@@ -1,6 +1,6 @@
 ///|
-fn vm_test_sound(name : String) -> @sound.Sound {
-  @sound.Catalog::standard().find(name[:]).unwrap_or(@sound.default_sound)
+fn vm_test_sound(name : String) -> @palette.Sound {
+  @palette.Catalog::standard().find(name[:]).unwrap_or(@palette.default_sound)
 }
 
 ///|
@@ -10,7 +10,7 @@ fn span_cycles(start : Int32, end : Int32) -> @time.Span {
 
 ///|
 fn vm_play(name : String, pitch~ : Double = 60.0) -> PatternExpr {
-  PatternExpr(Play(@sound.Note(vm_test_sound(name), pitch~)))
+  PatternExpr(Play(@palette.Note(vm_test_sound(name), pitch~)))
 }
 
 ///|
@@ -37,7 +37,7 @@ test "ScoreVM: SourceAnchors, Reference, and Song placement" {
   let bind_id = @identity.ReferenceBindingId::ReferenceBindingId(epoch, 60L)
 
   let chord = PatternExpr(
-    Chord(@sound.default_sound, ReadOnlyArray::from_array([60, 64, 67])),
+    Chord(@palette.default_sound, ReadOnlyArray::from_array([60, 64, 67])),
   )
   let ref_site = @identity.PatternNodeId::from_string("ref:lead:0")
   let ref_expr = PatternExpr(Reference(ref_site, chord, label=Some("lead")))

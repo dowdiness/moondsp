@@ -133,8 +133,8 @@ test "prop: independent loops match absolute musical time through edits and diff
   ) => {
     let (device, size, rests, edits) = values
     let hz = 8000 + (device % 40001U).reinterpret_as_int()
-    let sample_rate = @transport.SampleRate(hz.to_double())
-    let tempo = @transport.Tempo(120.0)
+    let sample_rate = @meter.SampleRate(hz.to_double())
+    let tempo = @meter.Tempo(120.0)
     let clock = @transport.Clock::at_start(tempo, sample_rate)
     let track_count = 2 + (device % 4U).reinterpret_as_int()
     let patterns = make_track_patterns(2 * track_count, size, rests)
@@ -172,7 +172,7 @@ test "prop: independent loops match absolute musical time through edits and diff
         for player in solo {
           player.stop()
         }
-        assert_true(clock.begin_block(@transport.BlockFrames(1)) is Completed)
+        assert_true(clock.begin_block(@meter.BlockFrames(1)) is Completed)
         for track in tracks {
           assert_eq(track.begin_block(), Ready)
           assert_true(track.borrow_next_step() is None)
@@ -201,9 +201,7 @@ test "prop: independent loops match absolute musical time through edits and diff
       }
       let new_tempo = millibeats(milli)
       clock.set_tempo(new_tempo)
-      assert_true(
-        clock.begin_block(@transport.BlockFrames(frames)) is Completed,
-      )
+      assert_true(clock.begin_block(@meter.BlockFrames(frames)) is Completed)
       // Alternate three phrases of the groove with three of the fill.
       let section = if phrase / 3 % 2 == 0 { groove } else { fill }
       for i, track in tracks {

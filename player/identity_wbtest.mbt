@@ -4,11 +4,11 @@ test "every start restores the authored tempo on the original player" {
   let c = tracked(p, "bpm(120);note(\"60\")")
   c.start()
   assert_true(physical_equal(p, c.player))
-  p.set_tempo(@transport.Tempo(237.0))
+  p.set_tempo(@meter.Tempo(237.0))
   c.start()
   assert_true(physical_equal(p, c.player))
   assert_eq(p.bpm(), 120.0)
-  p.set_tempo(@transport.Tempo(194.0))
+  p.set_tempo(@meter.Tempo(194.0))
   c.start()
   assert_true(physical_equal(p, c.player))
   assert_eq(p.bpm(), 120.0)
@@ -39,7 +39,7 @@ test "prop: held repeat fits exactly through 351.562 BPM, including ready, pause
       }
       let before = p.state()
       let milli = 351562 + seed.to_int() / 4 % 9 - 4
-      let t = @transport.Tempo(milli.to_double() / 1000.0)
+      let t = @meter.Tempo(milli.to_double() / 1000.0)
       let refused = try {
         p.set_tempo(t)
         false

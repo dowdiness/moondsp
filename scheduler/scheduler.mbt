@@ -3,8 +3,8 @@
 /// Its private construction key ties the pool layout to score compilation.
 struct PatternScheduler {
   clock : @transport.Clock
-  sample_rate : @transport.SampleRate
-  block_frames : @transport.BlockFrames
+  sample_rate : @meter.SampleRate
+  block_frames : @meter.BlockFrames
   ctx : @moondsp.DspContext
   mix : Mixer
   mut voice_tap : (
@@ -20,7 +20,7 @@ struct PatternScheduler {
 /// It plays `sounds`, each by its number.
 pub fn PatternScheduler::PatternScheduler(
   _key : @port.Key,
-  tempo~ : @transport.Tempo,
+  tempo~ : @meter.Tempo,
   ctx~ : @moondsp.DspContext,
   sounds~ : ReadOnlyArray[PoolSpec],
 ) -> PatternScheduler raise SetupError {
@@ -61,7 +61,7 @@ pub fn PatternScheduler::process(
   output~ : @moondsp.MutStereoView,
   reverb_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
   delay_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
-) -> @transport.ClockStatus {
+) -> @meter.ClockStatus {
   let { mix, compiled, .. } = self
   let frames = output.length().min(self.ctx.block_size)
   mix.clear(output, reverb_send, delay_send)

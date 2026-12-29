@@ -4,11 +4,11 @@ package "dowdiness/moondsp/internal/score_program/fixture"
 import {
   "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/internal/score_program/internal/core",
-  "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/meter",
 }
 
 // Values
-pub fn performance(@transport.Clock, @transport.BlockFrames) -> @core.Performance
+pub fn performance(@meter.TickGrid, @meter.BlockFrames) -> @core.Performance
 
 pub fn query_entry(@core.ScoreQuery, @core.Material, Int32, @clock_grid.Position, @clock_grid.Position, Int64) -> Unit
 

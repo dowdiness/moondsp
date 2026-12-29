@@ -7,7 +7,7 @@ use [`@render.audio(text)`](../render/README.mbt.md).
 
 A `Player` owns the clock, voice pools and stereo output for one performance.
 Create it once for the host's sample rate and block size. Pass
-[`@sounds.standard()`](../sounds/) for the browser's instruments,
+[`@presets.standard()`](../presets/) for the browser's instruments,
 [add your own](../render/README.mbt.md#add-your-own-instrument) to them, or
 provide a whole `Sounds`.
 
@@ -60,7 +60,7 @@ the oldest end at once.
 `@instrument.read` gives both parts for a text with sounds of its own:
 
 ```mbt nocheck
-let { score, sounds, } = @instrument.read(text, @sounds.standard())
+let { score, sounds, } = @instrument.read(text, @presets.standard())
 player.compile(score, sounds~).replace()
 ```
 
@@ -103,7 +103,7 @@ pub fn play_keys(player : @player.Player) -> Unit raise {
 
 For a custom player, install these samples in the context's store or
 pass `load_sample` to `@player.Player`. Use
-`@sounds.load_generated(store, rate, samples=cue.samples())` for the
+`@presets.load_generated(store, rate, samples=cue.samples())` for the
 selected generators. In a loader, pass `samples=[sample]` to generate
 one waveform. The callback installs the missing waveform and returns
 `Unit`. It can raise a host error. Call `start` and

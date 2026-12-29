@@ -45,7 +45,7 @@ pub(all) struct Place {
   /// Its number among the effects of the catalog.
   effect : Int32
   /// The values in its brackets.
-  values : ReadOnlyArray[@sound.EffectValue]
+  values : ReadOnlyArray[@palette.EffectValue]
   /// For each of them what reads it in the program, or 0 if it is one number.
   readers : ReadOnlyArray[Int32]
   /// Its marks on the routes of the program, those that count first in front. A place
@@ -74,20 +74,20 @@ pub(all) struct Places {
 ///|
 struct Output {
   program : @build.Program
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
   places : Places
 }
 
 ///|
 pub fn pack(
   program : @build.Program,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   places : Places,
 ) -> Output {
   { program, catalog, places, }
 }
 
 ///|
-pub fn unpack(output : Output) -> (@build.Program, @sound.Catalog, Places) {
+pub fn unpack(output : Output) -> (@build.Program, @palette.Catalog, Places) {
   (output.program, output.catalog, output.places)
 }

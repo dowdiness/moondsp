@@ -7,7 +7,7 @@ trap 'rm -rf "$work"; rm -f "$fixture"' EXIT
 mkdir -p "$work/internal" "$work/internal/score_program/play"
 cp -R internal/score_program internal/clock_grid "$work/internal/"
 rm -r "$work/internal/score_program/"{exercise,session}
-cp -R control random time transport trig "$work/"
+cp -R control meter random time trig "$work/"
 find "$work" -name moon.pkg -exec sed -i '/moonbitlang\/quickcheck/d' {} +
 printf 'name = "dowdiness/moondsp"\nversion = "0.1.0"\n' > "$work/moon.mod"
 # Exercise the real writer without exposing its private output in Mini's API.
@@ -30,13 +30,15 @@ import {
   "dowdiness/moondsp/internal/score_program/internal/core",
   "dowdiness/moondsp/internal/score_program/read",
   "dowdiness/moondsp/control",
-  "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/meter",
 }
 pkgtype(kind: "foreign_library")
 PKG
 cat > "$work/internal/score_program/play/probe.mbt" <<'MBT'
-let clock : @transport.Clock = @transport.Clock::at_start(try! @transport.Tempo(120.0),try! @transport.SampleRate(48000.0))
-let run : @read.Performance = @core.performance(clock,try! @transport.BlockFrames(128))
+let tempo : @meter.Tempo = try! @meter.Tempo(120.0)
+let grid : @meter.TickGrid = @meter.TickGrid(try! @meter.SampleRate(48000.0))
+let run : @read.Performance = @core.performance(grid,try! @meter.BlockFrames(128))
+let step_ticks : Int64 = grid.block_ticks(try! @meter.BlockFrames(128), tempo)
 let ab : @read.ScoreMatch = @build.compare_scores(a,b)
 let ba : @read.ScoreMatch = @build.compare_scores(b,a)
 let q : @read.ScoreQuery = @read.rows(run)
@@ -52,13 +54,13 @@ let pool : @read.Reservation = @read.reservation(128)
 /// Rows of one block after another of notes that are split.
 #export_name("split_notes")
 pub fn split_notes(n : Int) -> Int {
-  clock.reset()
+  let mut tick = 0L
   @core.restart(run,split)
   let mut total = 0
   for _ in 0..<n {
-    if @read.begin_window(run) is Exhausted { abort("clock exhausted") }
+    if @read.begin_window(run, tick, tempo) is Exhausted { abort("clock exhausted") }
     while @read.next_entry(run) { total += @read.row_count(q) }
-    ignore(clock.advance(128U))
+    tick += step_ticks
   }
   total
 }
@@ -68,10 +70,9 @@ pub fn exercise(n : Int) -> Double {
   @core.restart(run,a)
   let mut total = 0.0
   for i in 0..<n {
-    clock.reset()
-    ignore(clock.advance(96000U))
-    if !@core.replace(run, if i%2 == 0 { ab } else { ba }) { abort("unexpected refusal") }
-    if @read.begin_window(run) is Exhausted { abort("clock exhausted") }
+    let tick96k = 96000L * tempo.milli_bpm().to_int64()
+    if !@core.replace(run, if i%2 == 0 { ab } else { ba }, tick96k) { abort("unexpected refusal") }
+    if @read.begin_window(run, tick96k, tempo) is Exhausted { abort("clock exhausted") }
     while @read.next_entry(run) {
       if !@read.is_onset(q,0) { abort("missing onset") }
       if @read.project_span(q,0,span) is Exhausted || @read.start_tick(span) != 11520000000L || @read.finish_tick(span) != 23040000000L { abort("incorrect span") }
@@ -83,8 +84,8 @@ pub fn exercise(n : Int) -> Double {
     @read.reserve_future(pool,0)
     @read.reserve_follower(pool,voice)
     total += @read.reserved_work(pool).to_double()
-    ignore(clock.advance(48000U))
-    ignore(follow_controls.read_follow(voice,bus,clock))
+    let tick144k = 144000L * tempo.milli_bpm().to_int64()
+    ignore(follow_controls.read_follow(voice,bus,tick144k))
     total += follow_controls[Gain].unwrap_or(-1.0)
     @read.retire(voice)
   }

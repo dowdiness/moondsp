@@ -5,7 +5,7 @@ fn played_observed(
   source : String,
   blocks : Int32,
   observe : (Int32, @player.Onset, @moondsp.VoiceSlice) -> Unit,
-  sounds~ : @sound_bank.Sounds = @sounds.standard(),
+  sounds~ : @sound_bank.Sounds = @presets.standard(),
 ) -> Array[(Float, Float)] raise {
   let outputs = [
     for observed in [false, true] => {
@@ -151,7 +151,7 @@ test "observed voices carry the sends and the part that started them, through th
 
 ///|
 test "a voice is observed before its instrument's shared body" {
-  let sounds = @sounds.standard().add_instrument(
+  let sounds = @presets.standard().add_instrument(
     "shared_plate",
     shared_delay_plate(voices=1),
   )

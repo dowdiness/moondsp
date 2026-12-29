@@ -33,11 +33,11 @@ pub impl Show for SetupError with fn output(self, logger) {
 ///|
 fn transport_format(
   ctx : @moondsp.DspContext,
-) -> (@transport.SampleRate, @transport.BlockFrames) raise SetupError {
-  let rate = @transport.SampleRate(ctx.sample_rate.hz) catch {
+) -> (@meter.SampleRate, @meter.BlockFrames) raise SetupError {
+  let rate = @meter.SampleRate(ctx.sample_rate.hz) catch {
     _ => raise UnsupportedSampleRate
   }
-  let frames = @transport.BlockFrames(ctx.block_size) catch {
+  let frames = @meter.BlockFrames(ctx.block_size) catch {
     _ => raise UnsupportedBlockSize
   }
   (rate, frames)
@@ -47,14 +47,14 @@ fn transport_format(
 /// The longest span one block of `frames` at `sample_rate` can query: its span
 /// at the fastest tempo, so no later tempo change exceeds it.
 pub fn max_query_window_for(
-  sample_rate~ : @transport.SampleRate,
-  frames~ : @transport.BlockFrames,
+  sample_rate~ : @meter.SampleRate,
+  frames~ : @meter.BlockFrames,
 ) -> @pattern.QueryWindow {
-  let fastest_tempo = @transport.Tempo(FASTEST_BPM) catch {
+  let fastest_tempo = @meter.Tempo(FASTEST_BPM) catch {
     _ => abort("the fastest tempo is in range")
   }
-  let block_span = @transport.Clock::at_start(fastest_tempo, sample_rate).block_span(
-    frames,
+  let block_span = @meter.TickGrid(sample_rate).block_span(
+    frames, fastest_tempo,
   )
   guard @pattern.QueryWindow::from_span(block_span) is Some(window) else {
     abort("a block of at least one frame spans positive musical time")
@@ -66,7 +66,7 @@ pub fn max_query_window_for(
 /// The sample rate the scheduler's clock counts.
 pub fn PatternScheduler::sample_rate(
   self : PatternScheduler,
-) -> @transport.SampleRate {
+) -> @meter.SampleRate {
   self.sample_rate
 }
 
@@ -88,14 +88,14 @@ pub fn PatternScheduler::bpm(self : PatternScheduler) -> Double {
 }
 
 ///|
-pub fn PatternScheduler::tempo(self : PatternScheduler) -> @transport.Tempo {
+pub fn PatternScheduler::tempo(self : PatternScheduler) -> @meter.Tempo {
   self.clock.tempo()
 }
 
 ///|
 fn PatternScheduler::retime(
   self : PatternScheduler,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
 ) -> Unit {
   self.clock.set_tempo(tempo)
   for pool in self.compiled.pools {
@@ -145,7 +145,7 @@ pub impl Show for FitError with fn output(self, logger) {
 ///|
 pub fn PatternScheduler::set_tempo(
   self : PatternScheduler,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
 ) -> Unit raise FitError {
   if @read.current(self.compiled.run) is Some(program) {
     guard @read.fits_tempo(program, tempo) else { raise RepeatShorterThanBlock }
@@ -168,7 +168,7 @@ pub suberror ReplaceError {
 #warnings("-pub_struct_all_private")
 pub struct ExecutableScore {
   priv source : @session.BoundScore[PatternScheduler]
-  priv tempo : @transport.Tempo
+  priv tempo : @meter.Tempo
   priv stop : Int64
   priv sounds : ArrayView[PoolSpec]
   priv places : PlaceSpecs
@@ -231,7 +231,7 @@ pub fn destination(
 ///|
 pub fn at(
   input : @port.Candidate[PatternScheduler],
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
   sounds~ : ReadOnlyArray[PoolSpec],
   places~ : PlaceSpecs,
 ) -> ExecutableScore raise FitError {
@@ -239,7 +239,7 @@ pub fn at(
   let owner = @session.owner(candidate)
   let program = @session.program(candidate)
   guard @read.fits_tempo(program, tempo) else { raise RepeatShorterThanBlock }
-  let stop = @read.stop_tick(program, owner.clock)
+  let stop = @read.stop_tick(program, owner.clock.grid())
   guard stop != @read.END_OUT_OF_RANGE else { raise SongEndOutOfRange }
   if first_block_reads(program, sounds) > @read.READ_LIMIT.to_int64() {
     raise FitError::EvaluationLimit
@@ -250,7 +250,7 @@ pub fn at(
 ///|
 pub fn ExecutableScore::with_tempo(
   self : ExecutableScore,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
 ) -> ExecutableScore raise FitError {
   guard @read.fits_tempo(@session.program(self.source), tempo) else {
     raise RepeatShorterThanBlock
@@ -259,7 +259,7 @@ pub fn ExecutableScore::with_tempo(
 }
 
 ///|
-pub fn ExecutableScore::tempo(self : ExecutableScore) -> @transport.Tempo {
+pub fn ExecutableScore::tempo(self : ExecutableScore) -> @meter.Tempo {
   self.tempo
 }
 

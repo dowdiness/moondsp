@@ -8,7 +8,7 @@ fn block_window() -> @pattern.QueryWindow {
 /// What the draft check says of a score that is over a limit.
 fn over_limit(
   text : String,
-  catalog~ : @sound.Catalog = with_effects,
+  catalog~ : @palette.Catalog = with_effects,
 ) -> BudgetUse raise {
   match Draft(text, catalog~).check_playback_within(block_window()) {
     Err({ problem: OverLimit(Budget(over)), .. }) => over

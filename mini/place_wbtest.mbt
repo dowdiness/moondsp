@@ -1,14 +1,14 @@
 ///|
 /// The sounds of a text that can follow a phrase.
-let with_effects : @sound.Catalog = {
-  let add = (catalog : @sound.Catalog, name, inputs : Array[(String, Bool)]) => {
-    let inputs = inputs.map(input => @sound.EffectInput::{
+let with_effects : @palette.Catalog = {
+  let add = (catalog : @palette.Catalog, name, inputs : Array[(String, Bool)]) => {
+    let inputs = inputs.map(input => @palette.EffectInput::{
       name: input.0,
       is_needed: input.1,
     })
-    catalog.add_effect(@sound.Effect(name, inputs~, refusal=None))
+    catalog.add_effect(@palette.Effect(name, inputs~, refusal=None))
   }
-  add(@sound.Catalog::standard(), "echo", [("time", true)])
+  add(@palette.Catalog::standard(), "echo", [("time", true)])
   |> add("crunch", [("amount", true)])
   |> add("soften", [("cutoff", true), ("q", false)])
   |> add("dull", [])

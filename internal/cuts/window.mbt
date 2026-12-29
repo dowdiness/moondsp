@@ -18,7 +18,7 @@ pub(all) suberror WindowError {
 ///|
 /// Only recording clients need to turn a musical ending into sample limits.
 pub(open) trait Ending {
-  fn window(Self, Span, @transport.SampleRate, @transport.Tempo) -> Window raise WindowError
+  fn window(Self, Span, @meter.SampleRate, @meter.Tempo) -> Window raise WindowError
 }
 
 ///|

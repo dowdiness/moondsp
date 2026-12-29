@@ -35,7 +35,7 @@ fn[T] stepped(
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
     i += 1
-    assert_true(sequencer.begin_block(@transport.BlockFrames(length)) is Ready)
+    assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
     while sequencer.track.next_step() is Step(index=step, offset~, payload~) {
       assert_true(offset >= 0 && offset < length)
       trace.push((sample + offset.to_int64(), step, payload))
@@ -74,7 +74,7 @@ fn advance_to(
   sequencer : @transport.Sequencer[Int32],
   lengths : Array[Int32],
   until : Int64,
-  tempo_change? : (Int64, @transport.Tempo),
+  tempo_change? : (Int64, @meter.Tempo),
 ) -> Unit raise {
   let mut sample = 0L
   let mut i = 0
@@ -90,7 +90,7 @@ fn advance_to(
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
     i += 1
-    assert_true(sequencer.begin_block(@transport.BlockFrames(length)) is Ready)
+    assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
     while sequencer.track.next_step() is Step(..) {
 
     }
@@ -103,8 +103,8 @@ test "next_step observes all 16 steps including rests at 48 kHz and 120 BPM" {
   let steps = [ for i in 0..<16 => if i % 4 == 0 { Some(i) } else { None } ]
   let sequencer = @transport.Sequencer(
     @transport.Steps::over(steps[:], cycles=1),
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   sequencer.start()
   assert_eq(
@@ -123,13 +123,13 @@ test "next_step observes every boundary in an all-rest pattern while next_onset 
   let pattern : Array[Int32?] = [None, None, None, None]
   let a = @transport.Sequencer(
     @transport.Steps::over(pattern[:], cycles=1),
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   let b = @transport.Sequencer(
     @transport.Steps::over(pattern[:], cycles=1),
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   a.start()
   b.start()
@@ -150,8 +150,8 @@ test "playhead phase and nearest-step quantization at exact fractions and wrapar
   let steps = [ for i in 0..<16 => Some(i) ]
   let sequencer = @transport.Sequencer(
     @transport.Steps::over(steps[:], cycles=1),
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   let head = sequencer.track.playhead
   sequencer.start()
@@ -205,8 +205,8 @@ test "stopped sequencer yields no steps and freezes playhead until restart" {
   let steps = [ for i in 0..<4 => if i % 2 == 0 { Some(i) } else { None } ]
   let sequencer = @transport.Sequencer(
     @transport.Steps::over(steps[:], cycles=1),
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   let head = sequencer.track.playhead
   assert_true(sequencer.track.next_step() is End)
@@ -220,7 +220,7 @@ test "stopped sequencer yields no steps and freezes playhead until restart" {
 
   sequencer.stop()
   assert_true(sequencer.track.next_step() is End)
-  assert_true(sequencer.begin_block(@transport.BlockFrames(256)) is Ready)
+  assert_true(sequencer.begin_block(@meter.BlockFrames(256)) is Ready)
   assert_true(sequencer.track.next_step() is End)
   assert_eq(head.index(), 1)
   assert_eq(head.phase(), @time.Rational(1L, 4L))
@@ -316,7 +316,7 @@ test "prop: next_step enforces block draining before begin_block without droppin
       } else {
         until - sample
       }).to_int()
-      let frames = @transport.BlockFrames(length)
+      let frames = @meter.BlockFrames(length)
       assert_true(sequencer.begin_block(frames) is Ready)
       let mut ended = false
       for _ in 0..<(limits[i % limits.length()] % 4U).reinterpret_as_int() {

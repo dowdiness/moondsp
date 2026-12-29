@@ -345,7 +345,7 @@ fn Parser::recognize_song_sections(self : Parser) -> Unit {
 ///|
 fn recognize_mini_source(
   input : String,
-  catalog~ : @sound.Catalog,
+  catalog~ : @palette.Catalog,
 ) -> SourceRecognition {
   let rec = RecognitionState()
   let parser = Parser(input, recognition=rec, catalog~)

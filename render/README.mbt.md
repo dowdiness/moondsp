@@ -41,7 +41,7 @@ test "melody over a beat" {
     @score.note(60.0),
     @score.rest(),
     @score.note(64.0),
-    @score.play(@sound.pluck, pitch=67.0),
+    @score.play(@palette.pluck, pitch=67.0),
   ])
   let beat = @score.sequence([@score.sound("bd"), @score.sound("sd")])
   assert_eq(melody.events().length(), 3)
@@ -59,7 +59,7 @@ and leaves a gap in the notes. For a different span, pass
 Without `pitch`, a sound plays at its root pitch: the recorded pitch for a
 recording, a low one for `bass`, `sub`, `acid`, `boom` and `tom`, and C4 for the
 rest. An unknown name raises
-`UnknownSound`. `@score.play(@sound.pluck)` plays the sound itself, which
+`UnknownSound`. `@score.play(@palette.pluck)` plays the sound itself, which
 is how to play one of your own.
 
 ```mbt check
@@ -101,7 +101,7 @@ fn my_sounds() -> @sound_bank.Sounds raise {
     .oscillator(pitch, waveform=Saw)
     .shaped_by(b.adsr(gate=b.gate(Gate)), level=0.2)
   })
-  @sounds.standard().add_instrument("tick", tick).add_instrument("reed", reed)
+  @presets.standard().add_instrument("tick", tick).add_instrument("reed", reed)
 }
 
 ///|

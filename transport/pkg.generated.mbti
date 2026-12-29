@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/transport"
 
 import {
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }
@@ -9,18 +10,7 @@ import {
 // Values
 pub const MAX_STEPS : Int32 = 65536
 
-pub fn reachable(@time.Rational) -> Reachable?
-
 // Errors
-#derive(Eq, @debug.Debug)
-pub(all) suberror ClockExhausted
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror InvalidBlockSize
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror InvalidSampleRate
-
 #non_exhaustive
 #derive(Eq, @debug.Debug)
 pub(all) suberror StepLayoutError {
@@ -31,19 +21,12 @@ pub(all) suberror StepLayoutError {
 }
 
 #derive(Eq, @debug.Debug)
-pub suberror TempoOutOfRange
-pub fn TempoOutOfRange::message(Self) -> String
-
-#derive(Eq, @debug.Debug)
 pub(all) suberror TimingError {
   SwingOutOfRange(Double)
   DelayOutOfRange(Double)
 }
 
 // Types and methods
-type BlockFrames
-pub fn BlockFrames::BlockFrames(Int32) -> Self raise InvalidBlockSize
-
 #derive(Eq, @debug.Debug)
 pub(all) enum BlockStatus {
   Ready
@@ -53,35 +36,27 @@ pub(all) enum BlockStatus {
 pub fn BlockStatus::is_ready(Self) -> Bool
 
 type Clock
-pub fn Clock::advance(Self, UInt32) -> ClockStatus
-pub fn Clock::at_start(Tempo, SampleRate) -> Self
-pub fn Clock::begin_block(Self, BlockFrames) -> ClockStatus
-pub fn Clock::block_end(Self, BlockFrames) -> @time.Rational?
-pub fn Clock::block_span(Self, BlockFrames, tempo? : Tempo) -> @time.Rational
-pub fn Clock::block_ticks(Self, BlockFrames) -> Int64
-pub fn Clock::endpoint_tick(Self, Int64, Int64) -> Int64
-pub fn Clock::grid(Self) -> TickGrid
-pub fn Clock::has_reached(Self, Reachable) -> Bool
+pub fn Clock::advance(Self, UInt32) -> @meter.ClockStatus
+pub fn Clock::at_start(@meter.Tempo, @meter.SampleRate) -> Self
+pub fn Clock::begin_block(Self, @meter.BlockFrames) -> @meter.ClockStatus
+pub fn Clock::block_end(Self, @meter.BlockFrames) -> @time.Rational?
+pub fn Clock::block_span(Self, @meter.BlockFrames) -> @time.Rational
+pub fn Clock::block_ticks(Self, @meter.BlockFrames) -> Int64
+pub fn Clock::grid(Self) -> @meter.TickGrid
+pub fn Clock::has_reached(Self, @meter.Reachable) -> Bool
 pub fn Clock::has_reached_position(Self, @time.Rational) -> Bool
 pub fn Clock::is_running(Self) -> Bool
 pub fn Clock::position(Self) -> @time.Rational
 pub fn Clock::reset(Self) -> Unit
 pub fn Clock::sample(Self) -> Int64
-pub fn Clock::sample_at(Self, Reachable) -> Int64
+pub fn Clock::sample_at(Self, @meter.Reachable) -> Int64
 pub fn Clock::sample_at_tick(Self, Int64) -> Int64
-pub fn Clock::set_tempo(Self, Tempo) -> Unit
+pub fn Clock::set_tempo(Self, @meter.Tempo) -> Unit
 pub fn Clock::start(Self) -> Unit
 pub fn Clock::stop(Self) -> Unit
-pub fn Clock::tempo(Self) -> Tempo
+pub fn Clock::tempo(Self) -> @meter.Tempo
 pub fn Clock::tick(Self) -> Int64
 pub fn Clock::ticks_per_cycle(Self) -> Int64
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ClockStatus {
-  Completed
-  Exhausted
-}
-pub fn ClockStatus::is_completed(Self) -> Bool
 
 type Cue[T]
 pub fn[T] Cue::play(Self[T]) -> Unit
@@ -110,19 +85,13 @@ pub fn[T] Playhead::payload(Self[T]) -> T?
 pub fn[T] Playhead::phase(Self[T]) -> @time.Rational
 pub fn[T] Playhead::step_rate(Self[T]) -> StepRate
 
-pub struct Reachable(@time.Rational)
-
-type SampleRate
-pub fn SampleRate::SampleRate(Double) -> Self raise InvalidSampleRate
-pub fn SampleRate::hz(Self) -> Double
-
 pub struct Sequencer[T] {
   track : Track[T]
   // private fields
 }
-pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : SampleRate, timing? : Timing) -> Self[T]
-pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockStatus
-pub fn[T] Sequencer::set_tempo(Self[T], Tempo) -> Unit
+pub fn[T] Sequencer::Sequencer(Steps[T], @meter.Tempo, sample_rate~ : @meter.SampleRate, timing? : Timing) -> Self[T]
+pub fn[T] Sequencer::begin_block(Self[T], @meter.BlockFrames) -> BlockStatus
+pub fn[T] Sequencer::set_tempo(Self[T], @meter.Tempo) -> Unit
 pub fn[T] Sequencer::start(Self[T]) -> Unit
 pub fn[T] Sequencer::stop(Self[T]) -> Unit
 
@@ -161,20 +130,6 @@ pub fn[T] Steps::set(Self[T], Int32, T?) -> Unit
 pub fn[T] Steps::set_loop_length(Self[T], Int32) -> LoopLengthChange
 pub fn[T] Steps::set_step_rate(Self[T], StepRate) -> Unit
 pub fn[T] Steps::step_rate(Self[T]) -> StepRate
-
-#derive(Eq, @debug.Debug)
-pub struct Tempo {
-  // private fields
-}
-pub fn Tempo::Tempo(Double) -> Self raise TempoOutOfRange
-pub fn Tempo::bpm(Self) -> Double
-pub fn Tempo::from_valid_milli(Int32) -> Self
-pub fn Tempo::milli_bpm(Self) -> Int32
-
-pub struct Tick(Reachable)
-
-type TickGrid
-pub fn TickGrid::at_or_after(Self, @time.Rational) -> Tick?
 
 #derive(Eq, Hash, @debug.Debug)
 type Timing

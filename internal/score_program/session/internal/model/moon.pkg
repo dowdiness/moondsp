@@ -1,6 +1,6 @@
 import {
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/internal/score_program/internal/core",
-  "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/pattern",
 }

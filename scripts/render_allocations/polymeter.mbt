@@ -12,7 +12,7 @@ priv struct DrumLoop {
   straight : @transport.Timing
   swung : @transport.Timing
   pushed : @transport.Timing
-  frames : @transport.BlockFrames
+  frames : @meter.BlockFrames
   hits : Array[Double?]
   mut boundaries : Int32
 }
@@ -26,8 +26,8 @@ pub fn start_loop(max_steps : Int32) -> Unit {
   let sixteenths = try! @transport.StepRate(steps=16)
   let pattern = [Some(2.5), None, Some(5.0), None, Some(7.5), None, None]
   let steps = try! @transport.Steps(pattern[:], sixteenths, max_steps~)
-  let tempo = try! @transport.Tempo(1000.0)
-  let sample_rate = try! @transport.SampleRate(48000.0)
+  let tempo = try! @meter.Tempo(1000.0)
+  let sample_rate = try! @meter.SampleRate(48000.0)
   let clock = @transport.Clock::at_start(tempo, sample_rate)
   let track = @transport.Track(steps, clock)
   let fill = try! @transport.Steps::over(

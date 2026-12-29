@@ -123,9 +123,9 @@ pub fn Controls::read_follow(
   self : Controls,
   follower : Follower,
   bus : BusReader,
-  clock : @transport.Clock,
+  tick : Int64,
 ) -> Bool {
-  self.inner.read_follow(follower, bus, clock)
+  self.inner.read_follow(follower, bus, tick)
 }
 
 ///|

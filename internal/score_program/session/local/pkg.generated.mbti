@@ -3,28 +3,28 @@ package "dowdiness/moondsp/internal/score_program/session/local"
 
 import {
   "dowdiness/moondsp/internal/compiled_score",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
-  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/time",
-  "dowdiness/moondsp/transport",
 }
 
 // Values
-pub fn catalog(Score) -> @sound.Catalog
+pub fn catalog(Score) -> @palette.Catalog
 
 pub fn compile(@scheduler.PatternScheduler, @mini.PreparedScore, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem
 
 pub fn compile_for_export(@scheduler.PatternScheduler, @mini.PreparedScore, @pattern.QueryWindow, @time.Rational, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem
 
-pub fn from_words(@scheduler.PatternScheduler, FixedArray[Int32], catalog~ : @sound.Catalog, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @mini.ScoreInfo)
+pub fn from_words(@scheduler.PatternScheduler, FixedArray[Int32], catalog~ : @palette.Catalog, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @mini.ScoreInfo)
 
 pub fn places(Score) -> @compiled_score.Places
 
 pub fn replacement(@scheduler.Exchange) -> @scheduler.Replacement raise @scheduler.ReplaceError
 
-pub fn tempo(Score) -> @transport.Tempo
+pub fn tempo(Score) -> @meter.Tempo
 
 pub fn words(Score, @mini.ScoreInfo) -> FixedArray[Int32]
 
@@ -32,7 +32,7 @@ pub fn words(Score, @mini.ScoreInfo) -> FixedArray[Int32]
 
 // Types and methods
 type Score
-pub fn Score::at(Self, @transport.Tempo, places~ : @scheduler.PlaceSpecs) -> @scheduler.ExecutableScore raise @scheduler.FitError
+pub fn Score::at(Self, @meter.Tempo, places~ : @scheduler.PlaceSpecs) -> @scheduler.ExecutableScore raise @scheduler.FitError
 
 // Type aliases
 

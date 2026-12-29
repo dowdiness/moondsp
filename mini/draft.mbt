@@ -497,7 +497,7 @@ fn SourceMap::frame_range(self : SourceMap, serial : Int64) -> SourceRange? {
 /// serialized AST.
 struct PlaybackInput {
   input : String
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
   at : DraftVersion
   sources : SourceMap
 }
@@ -507,7 +507,7 @@ fn PlaybackInput::PlaybackInput(
   input : String,
   at : DraftVersion,
   sources : SourceMap,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> PlaybackInput {
   { input, at, sources, catalog, }
 }
@@ -519,7 +519,7 @@ fn PlaybackInput::PlaybackInput(
 /// `compile`.
 pub fn PlaybackInput::text(
   input : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> PlaybackInput raise DraftEditError {
   let (at, _, sources) = fresh_sources(input, next_text_epoch(), catalog)
   PlaybackInput(input, at, sources, catalog)
@@ -567,7 +567,7 @@ fn ParsedSource::compile_program(
           )
         }
       }
-      @score.ScoreProgram::compile_song(
+      @score.ScoreProgram::compile_song_anchored(
         sections[:],
         duration=song.duration(),
         repeat~,
@@ -584,7 +584,7 @@ fn ParsedSource::compile_program(
 /// Playback acceptance and run eligibility belong to the caller, not this owner.
 struct Draft {
   mut input : String
-  mut catalog : @sound.Catalog
+  mut catalog : @palette.Catalog
   mut at : DraftVersion
   mut mode : MiniSourceMode?
   mut sources : SourceMap
@@ -651,7 +651,7 @@ fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
 ///|
 fn draft_recognize(
   input : String,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> SourceRecognition? {
   if input.length() > MAX_SOURCE_LENGTH {
     None
@@ -682,7 +682,7 @@ fn draft_parse(
   input : String,
   at : DraftVersion,
   sources : SourceMap,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> DraftParse {
   // Text too long to track is too long to parse, which refuses it.
   try parse_source(input, origins=sources, catalog~) catch {
@@ -731,7 +731,7 @@ fn draft_verdict(
 /// player's limits once the player is known.
 pub fn Draft::Draft(
   input : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> Draft raise DraftEditError {
   Draft::starting_with(input, None, catalog)
 }
@@ -741,7 +741,7 @@ pub fn Draft::Draft(
 fn fresh_sources(
   input : String,
   epoch : @identity.SourceEpoch,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> (DraftVersion, MiniSourceMode?, SourceMap) raise DraftEditError {
   let facts = draft_recognize(input, catalog)
   let mode = draft_tracking(facts, Some(Pattern))
@@ -757,7 +757,7 @@ fn fresh_sources(
 fn Draft::starting_with(
   input : String,
   query_window : @pattern.QueryWindow?,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> Draft raise DraftEditError {
   let (at, mode, sources) = fresh_sources(input, next_draft_epoch(), catalog)
   let analysis = draft_analysis(
@@ -874,7 +874,7 @@ fn Draft::advance(
   self : Draft,
   input : String,
   edits : Array[TextEdit],
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> DraftState raise DraftEditError {
   guard self.at.revision < DRAFT_IDENTITY_MAX else { raise IdentityExhausted }
   let facts = draft_recognize(input, catalog)
@@ -920,7 +920,7 @@ pub fn Draft::edit(
 }
 
 ///|
-pub fn Draft::catalog(self : Draft) -> @sound.Catalog {
+pub fn Draft::catalog(self : Draft) -> @palette.Catalog {
   self.catalog
 }
 
@@ -929,7 +929,7 @@ pub fn Draft::catalog(self : Draft) -> @sound.Catalog {
 /// text again, preserving the identities of already represented origins.
 pub fn Draft::extend_catalog(
   self : Draft,
-  next : @sound.Catalog,
+  next : @palette.Catalog,
 ) -> Result[DraftState, DraftEditError] {
   guard next.extends_layout(self.catalog) else {
     return Err(InvalidEdit("sample catalog must extend the current layout"))

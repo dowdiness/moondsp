@@ -2,9 +2,9 @@
 package "dowdiness/moondsp/step_score"
 
 import {
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/meter",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/time",
-  "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
 }
 
@@ -30,12 +30,11 @@ pub fn GridShape::GridShape(steps_per_cycle~ : Int32, cycles~ : Int32) -> Self r
 pub fn GridShape::slot_count(Self) -> Int32
 
 type StepScore
-pub fn StepScore::StepScore(@transport.Tempo, ArrayView[@sound.Sound?], cycles~ : Int32) -> Self raise GridError
-pub fn StepScore::from_grid(@transport.Tempo, GridShape, (Int32) -> @sound.Sound? raise?) -> Self raise?
+pub fn StepScore::StepScore(@meter.Tempo, ArrayView[@palette.Sound?], cycles~ : Int32) -> Self raise GridError
+pub fn StepScore::from_grid(@meter.Tempo, GridShape, (Int32) -> @palette.Sound? raise?) -> Self raise?
 pub fn StepScore::shape(Self) -> GridShape
-pub fn StepScore::sounds(Self) -> ArrayView[@sound.Sound?]
-pub fn StepScore::tempo(Self) -> @transport.Tempo
-pub fn StepScore::to_steps(Self) -> @transport.Steps[@sound.Sound]
+pub fn StepScore::sounds(Self) -> ArrayView[@palette.Sound?]
+pub fn StepScore::tempo(Self) -> @meter.Tempo
 
 // Type aliases
 

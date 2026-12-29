@@ -1,7 +1,7 @@
 ///|
 fn sound_problem(
   source : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> String {
   try @mini.parse(source, catalog~) catch {
     problem => problem.message()
@@ -60,7 +60,7 @@ test "a voice is looked up among the same sounds" {
 
 ///|
 test "samples added by the host are named by their names alone" {
-  let mut catalog = @sound.Catalog::standard()
+  let mut catalog = @palette.Catalog::standard()
   guard @mini.sample_root("A4") is Some(root) else { fail("A4 is a root") }
   for name in ["rain_1", "rain_2", "rain_3", "rain_4", "rain_5", "rain_6"] {
     catalog = catalog.add_sample(name, root~)
@@ -81,7 +81,7 @@ test "samples added by the host are named by their names alone" {
 ///|
 test "the same name in another case is the one suggestion" {
   guard @mini.sample_root("A4") is Some(root) else { fail("A4 is a root") }
-  let catalog = @sound.Catalog::standard().add_sample("PIANO", root~)
+  let catalog = @palette.Catalog::standard().add_sample("PIANO", root~)
   assert_eq(
     sound_problem("s(\"piano\")", catalog~),
     "unknown sound name 'piano'; did you mean 'PIANO'?",
@@ -91,7 +91,7 @@ test "the same name in another case is the one suggestion" {
 ///|
 test "names that differ only by case are capped like any other" {
   guard @mini.sample_root("A4") is Some(root) else { fail("A4 is a root") }
-  let mut catalog = @sound.Catalog::standard()
+  let mut catalog = @palette.Catalog::standard()
   for name in ["RAIN", "Rain", "rAin", "raIn", "raiN"] {
     catalog = catalog.add_sample(name, root~)
   }

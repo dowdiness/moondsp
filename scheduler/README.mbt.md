@@ -16,7 +16,7 @@ and gate-off splitting on a shared `@transport.Clock`.
 ## Transport
 
 A cycle lasts four beats. At 120 BPM the clock advances half a cycle per second.
-`@transport.Tempo(bpm)` accepts 0.001–1000 BPM and rounds to the nearest
+`@meter.Tempo(bpm)` accepts 0.001–1000 BPM and rounds to the nearest
 0.001 BPM with ties upward. Sample rates are whole numbers from 1 through
 384000 Hz. Blocks hold 1 through 65536 frames.
 

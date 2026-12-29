@@ -1,7 +1,7 @@
 ///|
 #export_name("factory_catalog")
-pub fn factory_catalog() -> @sound.Catalog {
-  @sound.Catalog::standard()
+pub fn factory_catalog() -> @palette.Catalog {
+  @palette.Catalog::standard()
 }
 
 ///|
@@ -32,7 +32,7 @@ pub fn factory_recording_info(bytes : Bytes) -> String {
 
 ///|
 #export_name("draft_catalog")
-pub fn draft_catalog(draft : @mini.Draft) -> @sound.Catalog {
+pub fn draft_catalog(draft : @mini.Draft) -> @palette.Catalog {
   draft.catalog()
 }
 
@@ -40,7 +40,7 @@ pub fn draft_catalog(draft : @mini.Draft) -> @sound.Catalog {
 #export_name("extend_draft_catalog")
 pub fn extend_draft_catalog(
   draft : @mini.Draft,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   refused : (String) -> Unit,
 ) -> Unit {
   if draft.extend_catalog(catalog) is Err(error) {
@@ -57,10 +57,10 @@ pub fn sample_root_matches(pitch : String, midi : Double) -> Bool {
 ///|
 #export_name("add_recording")
 pub fn add_recording(
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   name : String,
   pitch : String,
-  added : (@sound.Catalog, Double, Int32) -> Unit,
+  added : (@palette.Catalog, Double, Int32) -> Unit,
   refused : (String) -> Unit,
 ) -> Unit {
   match @sample_assets.declare_sample(catalog, name, pitch) {
@@ -127,13 +127,13 @@ pub fn parse_manifest(
 
 ///|
 #export_name("vocabulary")
-pub fn vocabulary(catalog : @sound.Catalog) -> String {
+pub fn vocabulary(catalog : @palette.Catalog) -> String {
   ToJson::to_json(@mini.vocabulary(catalog~)).stringify()
 }
 
 ///|
 #export_name("methods_after")
-pub fn methods_after(catalog : @sound.Catalog, receiver : String) -> String {
+pub fn methods_after(catalog : @palette.Catalog, receiver : String) -> String {
   ToJson::to_json(@mini.methods_after(receiver, catalog~)).stringify()
 }
 

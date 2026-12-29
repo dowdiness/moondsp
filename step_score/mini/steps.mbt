@@ -6,7 +6,7 @@ pub(all) suberror LoweringError {
   UnsupportedSong
   QueryFailed(@pattern.QueryError)
   UnsupportedDelay
-  UnsupportedPitch(@sound.Note, @time.Rational)
+  UnsupportedPitch(@palette.Note, @time.Rational)
   UnsupportedControl(@control.Control, @time.Rational)
   OffGridOnset(@time.Rational)
   StepCollision(Int32)
@@ -22,7 +22,7 @@ pub(all) suberror LoweringError {
 pub fn lower_steps(
   source : String,
   shape~ : @step_score.GridShape,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> @step_score.StepScore raise LoweringError {
   let window = @pattern.QueryWindow::for_cycles(shape.cycles)
   let pattern = @notation.capture_pattern(source, window, catalog~) catch {
@@ -33,7 +33,7 @@ pub fn lower_steps(
   guard pattern.delay == @notation.DelayConfig::default() else {
     raise UnsupportedDelay
   }
-  let tempo = @transport.Tempo(pattern.bpm) catch {
+  let tempo = @meter.Tempo(pattern.bpm) catch {
     _ => raise InvalidTempo(pattern.bpm)
   }
   let rows = Array::make(shape.slot_count(), None)

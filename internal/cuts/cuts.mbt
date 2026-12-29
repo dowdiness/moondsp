@@ -42,16 +42,16 @@ pub(all) suberror MeasureError {
 /// Otherwise the new remainder is smaller than one frame at this tempo.
 pub fn measure(
   duration : @time.Rational,
-  rate : @transport.SampleRate,
-  tempo : @transport.Tempo,
+  rate : @meter.SampleRate,
+  tempo : @meter.Tempo,
   credit~ : Int64 = 0L,
 ) -> Span raise MeasureError {
-  let clock = @transport.Clock::at_start(tempo, rate)
-  let ticks = clock.endpoint_tick(duration.numerator, duration.denominator)
+  let grid = @meter.TickGrid(rate)
+  let ticks = grid.endpoint_tick(duration.numerator, duration.denominator)
   guard ticks >= 0L else { raise Unreachable }
   guard ticks > credit else { return Span::empty(credit=credit - ticks) }
   let due = ticks - credit
-  let frames = clock.sample_at_tick(due)
+  let frames = tempo.frames_for_ticks(due)
   guard frames <= MAX_FRAMES else { raise TooLong }
   // At most MAX_FRAMES times 1,000,000 ticks fits in Int64.
   let excess = frames * tempo.milli_bpm().to_int64() - due

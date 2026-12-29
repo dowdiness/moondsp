@@ -58,14 +58,14 @@ pub struct StepHits {
   main : @transport.Cue[Hit]
   priv sequencer : @transport.Sequencer[Hit]
   priv voice : HitVoice
-  priv frames : @transport.BlockFrames
+  priv frames : @meter.BlockFrames
   priv length : Int32
 }
 
 ///|
 pub fn StepHits::StepHits(
   steps : @transport.Steps[Hit],
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
   context~ : @dsp.DspContext,
 ) -> StepHits raise {
   let sample_rate = context.sample_rate
@@ -74,7 +74,7 @@ pub fn StepHits::StepHits(
   let sequencer = @transport.Sequencer(
     steps,
     tempo,
-    sample_rate=@transport.SampleRate(sample_rate.hz),
+    sample_rate=@meter.SampleRate(sample_rate.hz),
   )
   {
     main: sequencer.track.main,
@@ -86,7 +86,7 @@ pub fn StepHits::StepHits(
       zero,
       silent,
     },
-    frames: @transport.BlockFrames(context.block_size),
+    frames: @meter.BlockFrames(context.block_size),
     length: context.block_size,
   }
 }
@@ -111,7 +111,7 @@ pub fn StepHits::cue(
 }
 
 ///|
-pub fn StepHits::set_tempo(self : StepHits, tempo : @transport.Tempo) -> Unit {
+pub fn StepHits::set_tempo(self : StepHits, tempo : @meter.Tempo) -> Unit {
   self.sequencer.set_tempo(tempo)
 }
 

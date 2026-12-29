@@ -8,7 +8,7 @@ priv suberror EditWireError {
 #export_name("create_draft")
 pub fn create_draft(
   text : String,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   on_created : (@mini.Draft) -> Unit,
   on_error : (String) -> Unit,
 ) -> Unit {
@@ -187,8 +187,8 @@ pub fn player_query_window(
 ) -> Unit {
   try
     @scheduler.max_query_window_for(
-      sample_rate=@transport.SampleRate(sample_rate),
-      frames=@transport.BlockFrames(block_size),
+      sample_rate=@meter.SampleRate(sample_rate),
+      frames=@meter.BlockFrames(block_size),
     )
   catch {
     _ =>
@@ -216,7 +216,7 @@ pub fn check_draft_within(
 fn notation_projection_json(
   kind : String,
   content : String,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> Json raise EditWireError {
   let projected = @mini.project_notation(kind, content, catalog~) catch {
     problem => raise InvalidEdit(problem.to_string())
@@ -233,7 +233,7 @@ fn notation_projection_json(
 /// Return a parser-backed source tree and events from exact compiled origins.
 #export_name("project_notation")
 pub fn project_notation(
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   kind : String,
   content : String,
 ) -> String {

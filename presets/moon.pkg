@@ -2,7 +2,7 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/instrument",
   "dowdiness/moondsp/internal/sample_bank",
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/sound_bank",
   "moonbitlang/core/math",
 }

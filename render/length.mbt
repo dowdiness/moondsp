@@ -38,7 +38,7 @@ priv suberror InvalidDuration {
 ///|
 fn Length::endpoint(
   self : Length,
-  rate : @transport.SampleRate,
+  rate : @meter.SampleRate,
 ) -> Endpoint raise InvalidDuration {
   let frames = match self {
     Frames(n) => n
@@ -63,8 +63,8 @@ fn Length::endpoint(
 ///|
 fn Endpoint::measure(
   self : Endpoint,
-  rate : @transport.SampleRate,
-  tempo : @transport.Tempo,
+  rate : @meter.SampleRate,
+  tempo : @meter.Tempo,
   credit~ : Int64 = 0L,
 ) -> @cuts.Span raise InvalidDuration {
   match self {

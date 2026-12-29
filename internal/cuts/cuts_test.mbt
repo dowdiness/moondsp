@@ -1,14 +1,14 @@
 ///|
 test "a series of cuts follows one transport across sample rates, take lengths and tempo edits" {
   for hz in [1.0, 2, 36001, 44100, 48000, 96000, 192000, 384000] {
-    let rate = @transport.SampleRate(hz)
-    let clock = @transport.Clock::at_start(@transport.Tempo(120), rate)
+    let rate = @meter.SampleRate(hz)
+    let clock = @transport.Clock::at_start(@meter.Tempo(120), rate)
     let bpms = [91.0, 122, 151.625, 1000, 300.25, 94, 60, 0.999]
     let mut cycles = 0
     let mut credit = 0L
     for index in 0..<256 {
       let count = 1 + index % 7
-      let tempo = @transport.Tempo(bpms[index % bpms.length()])
+      let tempo = @meter.Tempo(bpms[index % bpms.length()])
       clock.set_tempo(tempo)
       let cut = @cuts.measure(
         @time.Rational::from_int(count),
@@ -17,7 +17,7 @@ test "a series of cuts follows one transport across sample rates, take lengths a
         credit~,
       )
       cycles += count
-      let end_ = @transport.reachable(@time.Rational::from_int(cycles)).unwrap()
+      let end_ = @meter.reachable(@time.Rational::from_int(cycles)).unwrap()
       // A slower tempo can project an already crossed boundary into
       // the past. A recording can only consume as-yet unread samples.
       let next = if clock.has_reached(end_) {
@@ -38,8 +38,8 @@ test "a series of cuts follows one transport across sample rates, take lengths a
 
 ///|
 test "measuring a take rejects invalid and unrecordable durations before allocating samples" {
-  let rate = @transport.SampleRate(48000)
-  let tempo = @transport.Tempo(120)
+  let rate = @meter.SampleRate(48000)
+  let tempo = @meter.Tempo(120)
   for n in [-1, 2147483647] {
     try @cuts.measure(@time.Rational::from_int(n), rate, tempo) catch {
       Unreachable => ()
@@ -50,7 +50,7 @@ test "measuring a take rejects invalid and unrecordable durations before allocat
   }
   for (n, bpm) in [(11185, 120.0), (1, 0.001)] {
     try
-      @cuts.measure(@time.Rational::from_int(n), rate, @transport.Tempo(bpm))
+      @cuts.measure(@time.Rational::from_int(n), rate, @meter.Tempo(bpm))
     catch {
       @cuts.MeasureError::TooLong => ()
       e => raise e

@@ -70,16 +70,16 @@ pub fn GridShape::slot_count(self : GridShape) -> Int32 {
 /// subdivisions in each cycle. A slot carries one sound to play at its root
 /// pitch or a rest, not a note length or automation.
 struct StepScore {
-  tempo : @transport.Tempo
-  sounds : Array[@sound.Sound?]
+  tempo : @meter.Tempo
+  sounds : Array[@palette.Sound?]
   shape : GridShape
 }
 
 ///|
 /// Snapshot a table whose slots divide evenly into the requested cycles.
 pub fn StepScore::StepScore(
-  tempo : @transport.Tempo,
-  sounds : ArrayView[@sound.Sound?],
+  tempo : @meter.Tempo,
+  sounds : ArrayView[@palette.Sound?],
   cycles~ : Int32,
 ) -> StepScore raise GridError {
   let shape = GridShape::from_slots(sounds.length(), cycles)
@@ -91,15 +91,15 @@ pub fn StepScore::StepScore(
 /// Propagate callback errors with their original type. A non-raising callback
 /// keeps this call non-raising.
 pub fn StepScore::from_grid(
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
   shape : GridShape,
-  sound_at : (Int32) -> @sound.Sound? raise?,
+  sound_at : (Int32) -> @palette.Sound? raise?,
 ) -> StepScore raise? {
   { tempo, sounds: Array::makei(shape.slot_count(), sound_at), shape, }
 }
 
 ///|
-pub fn StepScore::tempo(self : StepScore) -> @transport.Tempo {
+pub fn StepScore::tempo(self : StepScore) -> @meter.Tempo {
   self.tempo
 }
 
@@ -109,14 +109,6 @@ pub fn StepScore::shape(self : StepScore) -> GridShape {
 }
 
 ///|
-pub fn StepScore::sounds(self : StepScore) -> ArrayView[@sound.Sound?] {
+pub fn StepScore::sounds(self : StepScore) -> ArrayView[@palette.Sound?] {
   self.sounds[:]
-}
-
-///|
-/// Make an independent, editable step table before playback.
-pub fn StepScore::to_steps(self : StepScore) -> @transport.Steps[@sound.Sound] {
-  // A validated grid has 1..64 slots and divides evenly into cycles.
-  // Its reduced rate is steps_per_cycle / 1, also within transport bounds.
-  try! @transport.Steps::over(self.sounds[:], cycles=self.shape.cycles.count)
 }

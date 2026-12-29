@@ -232,7 +232,7 @@ fn PatternScheduler::push_pool_follows(
       @read.retire(row.binding)
       continue
     }
-    ignore(feed.controls.read_follow(row.binding, c.bus, self.clock))
+    ignore(feed.controls.read_follow(row.binding, c.bus, self.clock.tick()))
     feed.row = row
     if observing && row.observing && row.onset.epoch > 0L {
       feed.sample = sample
@@ -303,7 +303,7 @@ fn PatternScheduler::render_compiled(
   output : @moondsp.MutStereoView,
   reverb : @moondsp.MutStereoView,
   delay : @moondsp.MutStereoView,
-) -> @transport.ClockStatus {
+) -> @meter.ClockStatus {
   let update = control_offset(self.clock.sample(), self.ctx.block_size)
   let first = if update == 0 { frames } else { frames.min(update) }
   let result = self.render_window(0, first, update == 0, output, reverb, delay)
@@ -322,7 +322,7 @@ fn PatternScheduler::render_window(
   output : @moondsp.MutStereoView,
   reverb : @moondsp.MutStereoView,
   delay : @moondsp.MutStereoView,
-) -> @transport.ClockStatus {
+) -> @meter.ClockStatus {
   let c = self.compiled
   let begin = self.clock.sample()
   let end = begin + frames.to_int64()
@@ -330,9 +330,15 @@ fn PatternScheduler::render_window(
   let window = if frames == self.ctx.block_size {
     self.block_frames
   } else {
-    try! @transport.BlockFrames(frames)
+    try! @meter.BlockFrames(frames)
   }
-  if @read.begin_window(c.run, up_to=window) is Exhausted {
+  if @read.begin_window(
+      c.run,
+      self.clock.tick(),
+      self.clock.tempo(),
+      up_to=window,
+    )
+    is Exhausted {
     return Exhausted
   }
   ignore(self.next_deadline(begin, end))
@@ -343,7 +349,7 @@ fn PatternScheduler::render_window(
     // The places go to what is read in a line until the next update. A step that falls
     // due before the one after that has to be over by then.
     let ahead = self.clock.block_ticks(self.block_frames) * 2L
-    self.mix.places.follow(c.place_reader, c.run, ahead)
+    self.mix.places.follow(c.place_reader, c.run, self.clock.tick() + ahead)
   }
   self.start_carried()
   let mut count = 0

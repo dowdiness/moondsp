@@ -4,7 +4,13 @@ package "dowdiness/moondsp/internal/clock_grid"
 // Values
 pub const MAX_HZ : Int64 = 384000
 
+pub const MAX_TIME : Int64 = 9223372036854775807
+
 pub const TICKS_PER_HZ : Int64 = 240000
+
+pub fn add_overflows(Int64, Int64) -> Bool
+
+pub fn ceil_div(Int64, Int64) -> Int64
 
 pub fn compare_slot(Int64, Int64, Int64, Int64) -> Int32
 
@@ -13,6 +19,8 @@ pub fn gcd(Int64, Int64) -> Int64
 pub fn last_tick(Int64) -> Int64
 
 pub fn loop_offset(Int64, Int64, Int64) -> Int64
+
+pub fn mul_overflows(Int64, Int64) -> Bool
 
 pub fn rotation(Int64, Int64) -> Int64
 

@@ -63,25 +63,25 @@ fn to_db(linear : Double) -> Double {
 
 ///|
 test "drum templates are calibrated in both peak and RMS without clipping" {
-  let sounds = @sounds.standard()
+  let sounds = @presets.standard()
   let bd = measure_template_levels(
-    sounds.instrument(@sound.Catalog::standard().find("bd").unwrap()).patch(),
+    sounds.instrument(@palette.Catalog::standard().find("bd").unwrap()).patch(),
     None,
   )
   let sd = measure_template_levels(
-    sounds.instrument(@sound.Catalog::standard().find("sd").unwrap()).patch(),
+    sounds.instrument(@palette.Catalog::standard().find("sd").unwrap()).patch(),
     None,
   )
   let hh = measure_template_levels(
-    sounds.instrument(@sound.Catalog::standard().find("hh").unwrap()).patch(),
+    sounds.instrument(@palette.Catalog::standard().find("hh").unwrap()).patch(),
     None,
   )
   let oh = measure_template_levels(
-    sounds.instrument(@sound.Catalog::standard().find("oh").unwrap()).patch(),
+    sounds.instrument(@palette.Catalog::standard().find("oh").unwrap()).patch(),
     None,
   )
   let cp = measure_template_levels(
-    sounds.instrument(@sound.Catalog::standard().find("cp").unwrap()).patch(),
+    sounds.instrument(@palette.Catalog::standard().find("cp").unwrap()).patch(),
     None,
   )
   for s in [bd, sd, hh, oh, cp] {
@@ -98,25 +98,25 @@ test "drum templates are calibrated in both peak and RMS without clipping" {
 
 ///|
 test "instrument templates and sampler voice are calibrated in peak and RMS" {
-  let sounds = @sounds.standard()
+  let sounds = @presets.standard()
   let tri = measure_template_levels(
-    sounds.instrument(@sound.triangle).patch(),
+    sounds.instrument(@palette.triangle).patch(),
     Some(60.0),
   )
   let bass = measure_template_levels(
-    sounds.instrument(@sound.bass).patch(),
+    sounds.instrument(@palette.bass).patch(),
     Some(36.0),
   )
   let pad = measure_template_levels(
-    sounds.instrument(@sound.pad).patch(),
+    sounds.instrument(@palette.pad).patch(),
     Some(60.0),
   )
   let pluck = measure_template_levels(
-    sounds.instrument(@sound.pluck).patch(),
+    sounds.instrument(@palette.pluck).patch(),
     Some(60.0),
   )
   let saw = measure_template_levels(
-    sounds.instrument(@sound.sawtooth).patch(),
+    sounds.instrument(@palette.sawtooth).patch(),
     Some(60.0),
   )
   for s in [tri, bass, pad, pluck, saw] {
@@ -209,10 +209,10 @@ fn measure_template_with_controls(
 
 ///|
 test "drum patches respond to shared filter and envelope controls" {
-  let sounds = @sounds.standard()
+  let sounds = @presets.standard()
   // Low-pass heavily attenuates bright hi-hat (>7 kHz noise)
   let hh_patch = sounds
-    .instrument(@sound.Catalog::standard().find("hh").unwrap())
+    .instrument(@palette.Catalog::standard().find("hh").unwrap())
     .patch()
   let hh_dry = measure_template_with_controls(hh_patch, [])
   let hh_lpf = measure_template_with_controls(hh_patch, [
@@ -222,7 +222,7 @@ test "drum patches respond to shared filter and envelope controls" {
 
   // High-pass heavily attenuates low kick body (60-240 Hz)
   let bd_patch = sounds
-    .instrument(@sound.Catalog::standard().find("bd").unwrap())
+    .instrument(@palette.Catalog::standard().find("bd").unwrap())
     .patch()
   let bd_dry = measure_template_with_controls(bd_patch, [])
   let bd_hpf = measure_template_with_controls(bd_patch, [
@@ -232,7 +232,7 @@ test "drum patches respond to shared filter and envelope controls" {
 
   // Longer decay increases snare energy
   let sd_patch = sounds
-    .instrument(@sound.Catalog::standard().find("sd").unwrap())
+    .instrument(@palette.Catalog::standard().find("sd").unwrap())
     .patch()
   let sd_dry = measure_template_with_controls(sd_patch, [])
   let sd_long = measure_template_with_controls(sd_patch, [
@@ -254,8 +254,8 @@ fn map_control_value(
 
 ///|
 test "every built-in instrument is about as loud as the others" {
-  let sounds = @sounds.standard()
-  for sound in @sound.standard_instruments {
+  let sounds = @presets.standard()
+  for sound in @palette.standard_instruments {
     let level = measure_template_levels(
       sounds.instrument(sound).patch(),
       Some(sound.root.midi),

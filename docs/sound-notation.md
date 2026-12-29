@@ -35,7 +35,7 @@ has. With the name of a built-in sound, the score plays yours. That includes
 `.s` plays, unless yours is only a part for other sounds.
 
 Most of the built-in sounds are written this way too. Copy one from
-[`written.mbt`](../score/sound/written.mbt), without the `#|`, and change it.
+[`written.mbt`](../palette/written.mbt), without the `#|`, and change it.
 `strings` and `brass` also need `wide_saw`, from the same file, above them.
 
 ## Inputs

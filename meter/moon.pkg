@@ -1,0 +1,8 @@
+import {
+  "dowdiness/moondsp/internal/clock_grid",
+  "dowdiness/moondsp/time",
+}
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "wbtest"

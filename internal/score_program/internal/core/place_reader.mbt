@@ -42,19 +42,18 @@ pub fn place_reader(bus : BusReader) -> PlaceReader {
 }
 
 ///|
-/// Read `program`, which `run` plays or has played, at the moment `ahead` ticks after the
-/// present one. Nothing plays any more when the run is over.
+/// Read `program`, which `run` plays or has played, at `tick`.
+/// Nothing plays any more when the run is over.
 pub fn read_at(
   reader : PlaceReader,
   run : Performance,
   program : Program,
-  ahead : Int64,
+  tick : Int64,
 ) -> Unit {
   reader.program = no_program
   reader.part = -1
   guard run.program is Some(_) else { return }
   let ticks = program.ticks
-  let tick = run.clock.tick() + ahead
   guard tick <= @clock_grid.last_tick(ticks) else { return }
   let { moment, .. } = reader
   moment.from_tick(tick, ticks)

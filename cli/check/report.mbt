@@ -89,7 +89,7 @@ fn answer_lines(answer : @mini.Answer) -> Array[String] {
 
 ///|
 /// Every name a score with `catalog` can use, with the author's own first.
-fn sound_names(catalog : @sound.Catalog) -> Array[String] {
+fn sound_names(catalog : @palette.Catalog) -> Array[String] {
   let instruments = catalog
     .instruments()
     .filter(each => catalog.names(each.sound))

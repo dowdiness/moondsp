@@ -9,7 +9,7 @@ const ONSET_WORK_LIMIT : Double = 4096.0
 /// A candidate sound paired with the source offset of the leaf that produced it.
 #valtype
 priv struct CandidateSound {
-  sound : @sound.Sound
+  sound : @palette.Sound
   pos : Int32
 }
 
@@ -27,7 +27,7 @@ priv struct CandidateEvent {
 
 ///|
 fn CandidateEvent::CandidateEvent(
-  sound : @sound.Sound,
+  sound : @palette.Sound,
   pos : Int32,
 ) -> CandidateEvent {
   { sounds: [{ sound, pos, }], gate: None, hold: None, }
@@ -99,14 +99,14 @@ fn CandidateEvent::is_heard_at(
 /// - `Overlay(v, pos)`: probabilistic voice override (inside a `0 < p < 1`
 ///   `Degrade`) joining with prior candidates because the override may drop out.
 priv enum VoiceChange {
-  Replace(@sound.Sound, Int32)
-  Overlay(@sound.Sound, Int32)
+  Replace(@palette.Sound, Int32)
+  Overlay(@palette.Sound, Int32)
 }
 
 ///|
 fn add_candidate_sound(
   sounds : Array[CandidateSound],
-  sound : @sound.Sound,
+  sound : @palette.Sound,
   pos : Int32,
 ) -> Unit {
   for i, existing in sounds {
@@ -164,10 +164,10 @@ fn next_leaf_pos(positions : ArrayView[Int32], cursor : Ref[Int32]) -> Int32 {
 
 ///|
 fn collect_tree_samples(
-  tree : PatternTree[@sound.Sound],
+  tree : PatternTree[@palette.Sound],
   positions : ArrayView[Int32],
   cursor : Ref[Int32],
-  add : (@sound.Sound, Int32) -> Unit raise?,
+  add : (@palette.Sound, Int32) -> Unit raise?,
 ) -> Unit raise? {
   match tree {
     Leaf(sound) => add(sound, next_leaf_pos(positions, cursor))
@@ -217,7 +217,7 @@ fn[A] eval_upper_tree_structure(
 
 ///|
 fn eval_upper_voice(
-  tree : PatternTree[@sound.Sound],
+  tree : PatternTree[@palette.Sound],
   positions : ArrayView[Int32],
   cursor : Ref[Int32],
   uncertain~ : Bool = false,
@@ -451,7 +451,7 @@ fn within_onset_budget(cost : QueryCost) -> Bool {
 #internal(score_compilation)
 pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
-  visit : (@sound.Sound) -> Unit raise?,
+  visit : (@palette.Sound) -> Unit raise?,
 ) -> Unit raise? {
   self.each_heard_sample_at(expr_pos=_ => 0, voice_pos=_ => [], (sound, _pos) => {
     visit(sound)
@@ -467,14 +467,14 @@ pub fn PatternExpr::each_heard_sample_at(
   self : PatternExpr,
   expr_pos~ : (PatternExpr) -> Int32,
   voice_pos~ : (PatternExpr) -> ArrayView[Int32],
-  visit : (@sound.Sound, Int32) -> Unit raise?,
+  visit : (@palette.Sound, Int32) -> Unit raise?,
 ) -> Unit raise? {
   let seen_heard : Set[(PatternExpr, OuterOps)] = Set([])
   let seen_reachable : Set[(PatternExpr, Bool)] = Set([])
   let hold_memo : Map[PatternExpr, Bool] = Map([])
   let best_pos : Map[Int32, Int32] = Map([])
 
-  fn add(sound : @sound.Sound, pos : Int32) -> Unit raise? {
+  fn add(sound : @palette.Sound, pos : Int32) -> Unit raise? {
     guard sound.kind is Sample else { return }
     match best_pos.get(sound.slot) {
       Some(prev) if prev <= pos => ()

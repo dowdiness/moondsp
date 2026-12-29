@@ -1,6 +1,6 @@
 ///|
-fn standard_rate(hz : Int32) -> @transport.SampleRate raise RenderError {
-  @transport.SampleRate(hz.to_double()) catch {
+fn standard_rate(hz : Int32) -> @meter.SampleRate raise RenderError {
+  @meter.SampleRate(hz.to_double()) catch {
     _ => raise InvalidSampleRate(hz)
   }
 }
@@ -9,11 +9,11 @@ fn standard_rate(hz : Int32) -> @transport.SampleRate raise RenderError {
 /// The context owns enough space for the standard bank at its actual rate.
 /// No host files, running players or shared sample stores are consulted.
 fn standard_context(
-  sample_rate : @transport.SampleRate,
+  sample_rate : @meter.SampleRate,
   block_size~ : Int32 = BLOCK,
 ) -> @moondsp.DspContext raise RenderError {
   ignore(
-    @transport.BlockFrames(block_size) catch {
+    @meter.BlockFrames(block_size) catch {
       _ => raise InvalidBlockSize(block_size)
     },
   )
@@ -25,7 +25,7 @@ fn standard_context(
     @sample_bank.frames(@sample_bank.BURST_SECONDS, hz)
   let capacity = @recordings.capacity(hz) + generated
   let store = @moondsp.SampleStore(
-    max_entries=@sound.Catalog::standard().samples().length(),
+    max_entries=@palette.Catalog::standard().samples().length(),
     max_frames=FrameCount(capacity),
     capacity=ScalarCount(capacity),
   ) catch {
@@ -48,11 +48,14 @@ pub suberror RecordingError {
 ///|
 /// Called only for an absent waveform whose catalog entry was checked
 /// by the player or the offline renderer before consulting the store.
-fn load_sample(ctx : @moondsp.DspContext, sample : @sound.Sample) -> Unit raise {
+fn load_sample(
+  ctx : @moondsp.DspContext,
+  sample : @palette.Sample,
+) -> Unit raise {
   let store = ctx.samples
   let rate = ctx.sample_rate
   match sample.waveform {
-    Generated(_) => @sounds.load_generated(store, rate, samples=[sample])
+    Generated(_) => @presets.load_generated(store, rate, samples=[sample])
     Recorded => {
       guard @recordings.file(sample.sound.name()) is Some(bytes) else {
         raise MissingRecording
@@ -63,7 +66,7 @@ fn load_sample(ctx : @moondsp.DspContext, sample : @sound.Sample) -> Unit raise 
           raise RecordingError::InvalidRecording(message)
         TooManyFrames(limit) => raise RecordingError::TooManyFrames(limit)
       }
-      @sounds.register_pcm(store, sample, pcm, layout~)
+      @presets.register_pcm(store, sample, pcm, layout~)
     }
   }
 }

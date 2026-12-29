@@ -46,7 +46,7 @@ fn window_peak(audio : @render.Audio, start : Int32, end : Int32) -> Double {
 
 ///|
 test "#649 e2e: VoicePatch::instrument body~ preserves tail across 1-voice steal and responds to live pickup" {
-  let sounds = @sounds.standard().add_instrument(
+  let sounds = @presets.standard().add_instrument(
     "shared_plate",
     shared_delay_plate(voices=1),
   )
@@ -104,7 +104,7 @@ fn long_plate() -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
 
 ///|
 test "a shared body rings through a player after its last voice stops" {
-  let sounds = @sounds.standard().add_instrument("long_plate", long_plate())
+  let sounds = @presets.standard().add_instrument("long_plate", long_plate())
   let player = @render.player(sounds~)
   // The note's gate closes after 25 ms, so its voice is idle long before the
   // window. A gate still open there would leave the voice sounding.

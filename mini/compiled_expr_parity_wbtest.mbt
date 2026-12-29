@@ -826,7 +826,7 @@ impl @feat.Enumerable for SampleSelectionBoundaryCase with fn enumerate() {
 
 ///|
 test "feat: exhaustive euclidean rhythm boundaries match direct compilation" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   @feat.small_check_error(
     (c : EuclidBoundaryCase) => {
       let body = "\{c.expr_kind}(\"\{c.atom}(\{c.pulses},\{c.steps},\{c.rotation})\")"
@@ -851,7 +851,7 @@ test "feat: exhaustive euclidean rhythm boundaries match direct compilation" {
 
 ///|
 test "feat: exhaustive heard-only sample selection boundaries match direct compilation" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   @feat.small_check_error(
     (c : SampleSelectionBoundaryCase) => {
       let body = "note(\"\{c.notes}\").s(\"\{c.voices}\")"
@@ -877,7 +877,7 @@ test "feat: exhaustive heard-only sample selection boundaries match direct compi
 ///|
 test "property: parsed Mini patterns match direct compilation across all 26 CompiledExpr variants" {
   let seen : Set[CompiledExprKind] = Set([])
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   @qc.quick_check_fn_error(
     fn(case : ParityPatternCase) raise {
       let source = case.to_source()
@@ -914,7 +914,7 @@ test "property: parsed Mini patterns match direct compilation across all 26 Comp
 
 ///|
 test "property: parsed Mini songs match direct compilation across CompiledExpr" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   @qc.quick_check_fn_error(
     fn(case : ParitySongCase) raise {
       let (direct_source, parse_source) = case.to_sources()
@@ -939,7 +939,7 @@ test "property: parsed Mini songs match direct compilation across CompiledExpr" 
 
 ///|
 test "composed parsed Mini patterns keep only heard required samples" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   let phrase = parse("note(\"C4\").s(\"burst piano_c4\")", catalog~)
   let cases : Array[(String, @score.Pattern)] = [
     ("raw", phrase),
