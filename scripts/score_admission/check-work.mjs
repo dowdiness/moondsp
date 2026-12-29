@@ -12,7 +12,7 @@ const wasm = '_build/wasm-gc/release/build/browser/browser.wasm';
 function instrument(root) {
   for (const name of ['moon.mod', 'moon.pkg', 'moondsp.mbt', 'browser', 'browser_authoring', 'internal', 'control', 'dsp',
     'engine', 'rhythm', 'graph', 'identity', 'instrument', 'mini', 'pattern', 'pitch', 'player', 'random', 'scheduler', 'score', 'song',
-    'sounds', 'time', 'transport', 'trig', 'voice', 'harmony', 'codec', 'render', 'step_score']) {
+    'sound_bank', 'sounds', 'time', 'transport', 'trig', 'voice', 'harmony', 'codec', 'render', 'step_score']) {
     cpSync(name, join(root, name), { recursive: true });
   }
   symlinkSync(resolve('.mooncakes'), join(root, '.mooncakes'), 'dir');
