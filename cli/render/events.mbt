@@ -1,9 +1,4 @@
 ///|
-let note_names : ReadOnlyArray[String] = [
-  "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-]
-
-///|
 /// The notes that start in one stretch of a performance, a JSON object on each
 /// line, with their places in that stretch.
 priv struct OnsetLog {
@@ -166,7 +161,7 @@ fn onset_line(
     "kind": kind,
     "sound": sound.name(),
     "pitch": onset_pitch(seq, pitch),
-    "note": midi_note_name(pitch),
+    "note": @pitch.note_name(pitch).map(Json::string).unwrap_or(Json::null()),
     "part": part,
     "layers": layers,
     "playback": {
@@ -184,21 +179,6 @@ fn onset_line(
 fn onset_pitch(seq : Int32, pitch : Double) -> Json raise RenderFailure {
   guard !pitch.is_nan() && !pitch.is_inf() else { raise InvalidOnset(seq) }
   Json::number(pitch)
-}
-
-///|
-fn midi_note_name(pitch : Double) -> Json {
-  if pitch.is_nan() ||
-    pitch.is_inf() ||
-    pitch != pitch.floor() ||
-    pitch < -120.0 ||
-    pitch > 240.0 {
-    return Json::null()
-  }
-  let midi = pitch.to_int()
-  let pc = (midi % 12 + 12) % 12
-  let octave = (midi - pc) / 12 - 1
-  Json::string("\{note_names[pc]}\{octave}")
 }
 
 ///|

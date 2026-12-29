@@ -60,13 +60,6 @@ pub(all) enum Verdict {
 }
 
 ///|
-pub struct Checked {
-  verdict : Verdict
-  /// The sounds the score can name, unless those written above it are wrong.
-  catalog : @sound.Catalog?
-}
-
-///|
 /// Nothing can be said of the score.
 #derive(Eq, @debug.Debug)
 pub(all) suberror CheckError {
@@ -109,16 +102,12 @@ pub fn add_samples(
 pub fn check(
   text : String,
   samples~ : ArrayView[@sample_assets.Entry] = [],
-) -> Checked raise CheckError {
+) -> Verdict raise CheckError {
   let { score, sounds, } = @instrument.read(text, @sounds.standard()) catch {
     Mistake(at, message) =>
-      return {
-        verdict: Refused(Refusal::unready(text, Mistake(at, message))),
-        catalog: None,
-      }
+      return Refused(Refusal::unready(text, Mistake(at, message)))
   }
-  let catalog = add_samples(sounds.catalog(), samples)
-  { verdict: admit(score, sounds, catalog), catalog: Some(catalog), }
+  admit(score, sounds, add_samples(sounds.catalog(), samples))
 }
 
 ///|

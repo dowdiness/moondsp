@@ -152,19 +152,23 @@ test "a fade after an effect is that of the notes, wherever its section starts" 
 
 ///|
 test "what a mix cannot have leaves the whole as it is" {
-  // A note does not start with a pan or a gain like that, but the whole has begun.
+  // A note does not start with a gain that is no number, but the whole has begun.
   let x = "note(\"60*8\").s(\"drop\").thru()"
-  assert_alike("\{x}.pan(\"-1 2\")", "\{x}.pan(-1)")
-  assert_alike("\{x}.pan(2)", x)
-  assert_alike("\{x}.gain(\"0.3 -1\")", "\{x}.gain(0.3)")
+  let huge = "1".pad_end(201, '0')
+  assert_alike(
+    "\{x}.gain(\"0.3 \{huge}\").gain(\"1 \{huge}\")",
+    "\{x}.gain(0.3)",
+  )
 }
 
 ///|
 test "playing again starts with nothing of the values before" {
-  // No mix can have the first gain or pan, so nothing tells the whole to leave the last.
+  // No mix can have the first gain, so nothing tells the whole to leave the last.
+  let huge = "1".pad_end(201, '0')
   for
     each in [
-      "gain(\"-1 0.3\")", "pan(\"2 -0.5\")", "gain(\"0.2 1\").pan(\"0 1\")",
+      "gain(\"\{huge} 0.3\").gain(\"\{huge} 1\")",
+      "gain(\"0.2 1\").pan(\"0 1\")",
     ] {
     let (player, cue) = player_of("note(\"60*8\").s(\"drop\").thru().\{each}")
     let both = () => {

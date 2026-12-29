@@ -132,9 +132,11 @@ check_manifest "internal/query_metrics/moon.pkg" '^(dowdiness/moondsp/time)$'
 check_manifest "rhythm/moon.pkg" '^$'
 check_manifest "random/moon.pkg" '^$'
 check_manifest "internal/score_program/internal/core/moon.pkg" '^dowdiness/moondsp/(control|internal/clock_grid|random|time|transport|trig)$'
-for facade in build read; do
-  check_manifest "internal/score_program/$facade/moon.pkg" '^dowdiness/moondsp/internal/score_program/internal/core$'
-done
+check_manifest "internal/score_program/build/moon.pkg" '^dowdiness/moondsp/internal/score_program/internal/core$'
+# `read` wraps `core`'s `Controls`/`Schema` in `#valtype` facades whose method
+# signatures name `@control.Control`, `@control.ControlValue`, and
+# `@transport.Clock` (all already imported by `core`, adding no transitive edges).
+check_manifest "internal/score_program/read/moon.pkg" '^dowdiness/moondsp/(control|internal/score_program/internal/core|transport)$'
 check_manifest \
   "pattern/moon.pkg" \
   '^(dowdiness/moondsp/(control|identity|internal/clock_grid|internal/query_metrics|random|rhythm|time))$'
@@ -225,8 +227,8 @@ check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|internal/
 check_manifest "internal/recordings/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/(sample_(assets|bank)|take)|mini|player|render|score/sound|sounds|time|transport))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/(sample_(assets|bank)|take)|mini|pitch|player|render|score/sound|sounds|time|transport))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|pitch|player|render|score/sound|sounds|time|transport))$'
 check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(internal/cuts|mini|pattern|render|time|transport))$'
 check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|internal/sample_(assets|bank)|mini|player|scheduler|score/sound|sounds|time|transport))$'
 

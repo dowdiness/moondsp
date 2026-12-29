@@ -367,7 +367,7 @@ test "why a sound cannot stand after a phrase" {
       #|31: 'echo' cannot follow .room or .delay yet; leave them out, or give them to a pattern of its own | echo(0.1
       #|24: a note cannot play 'echo': it works on what stands before it, as in note("c4").echo() | echo")
       #|21: unknown method 'ecko'; did you mean '.echo'? | ecko(0.1
-      #|21: unknown method 'drop' | drop()
+      #|21: unknown method 'drop'; did you mean '.degradeBy'? | drop()
     ),
   )
 }

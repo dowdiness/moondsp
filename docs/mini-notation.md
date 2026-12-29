@@ -85,7 +85,7 @@ below, skipping inline fragments in explanatory text.
   <dt>kalimba_cs5 kalimba_g5</dt><dd>kalimba</dd>
   <dt>ping burst</dt><dd>a decaying sine ping (A4) and a short noise burst</dd>
 </dl>
-<p class="cheat-note">Each factory recording's name ends in its root note; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. The factory recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
+<p class="cheat-note">Each factory recording's name ends in its root note; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. Built-in sounds are not equally loud: level them by ear with <code>.gain</code>. The factory recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
 <dl>
   <dt>.begin(n)</dt><dd>lower boundary of the playback slice, as a fraction of the sample from 0 to 1 (default 0)</dd>
   <dt>.end(n)</dt><dd>upper boundary of the playback slice, as a fraction of the sample from 0 to 1 (default 1)</dd>

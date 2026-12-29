@@ -118,6 +118,23 @@ fn two(inputs : String, wave~ : String = "saw") -> String {
 }
 
 ///|
+test "a note goes on reading its signals when its sound loses its inputs" {
+  let plain = "sound two(pitch) { output 0.1 * sine(pitch) * decay(0.3); }\n"
+  let moved = notes => {
+    "note(\"\{notes}\").s(\"two\").level(sine.range(0.05, 0.3))"
+  }
+  for block in [20, 40] {
+    assert_change(
+      two("open = 500, level = 0.2") + moved("c4 ~ g4 ~"),
+      plain + "note(\"~ ~ g4 ~\").s(\"two\")",
+      block,
+      old=two("open = 500, level = 0.2") + moved("c4 ~ ~ ~"),
+      new=plain + "note(\"~ ~ g4 ~\").s(\"two\")",
+    )
+  }
+}
+
+///|
 test "sounds can come and go, move, and get other names under a note" {
   let (a, b) = (pad("saw", 900), pad("square", 2500))
   let other = "sound low(pitch) { output 0.1 * sine(pitch) * decay(0.3); }\n"

@@ -28,60 +28,24 @@ fn CompiledPlayback::collect(
   onset.sound = self.catalog.sound_at(@read.sound(q, i))
   onset.pitch = @read.pitch(q, i)
   let slot = onset.sound.slot
-  let instrument_slot = match onset.sound.kind {
-    Instrument => {
-      row.pool = 1 + slot
-      slot
-    }
-    Sample => {
-      row.pool = 0
-      -1
-    }
+  row.pool = match onset.sound.kind {
+    Instrument => 1 + slot
+    Sample => 0
   }
   let layout = self.pools[row.pool].layout
-  let schema = layout.schema
-  row.schema = schema
-  let absent = @control.ControlValue::absent()
-  let slot_count = @read.schema_slot_count(schema)
-  for j in 0..<slot_count {
-    row.values[j] = absent
-  }
-  @read.begin_controls(self.cursor, q, i, instrument_slot~)
-  while @read.next_control(self.cursor) {
-    let code = @read.control_key_code(self.cursor)
-    let outer = @read.control_value(self.cursor)
-    let slot = @read.schema_slot_of_encoded(schema, code)
-    if slot >= 0 {
-      row.values[slot] = @control.Control::apply_encoded(
-        code,
-        current=row.values[slot],
-        outer~,
-      )
-    }
-  }
-  if row.values[control_index(Pan)].is_absent() {
-    row.values[control_index(Pan)] = @read.default_pan(q, i)
-  }
-  if row.values[control_index(Begin)].is_absent() {
-    row.values[control_index(Begin)] = @read.default_begin(q, i)
-  }
-  if row.values[control_index(End)].is_absent() {
-    row.values[control_index(End)] = @read.default_end(q, i)
-  }
-  row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
+  row.controls.read_onset(self.bus, q, i, schema=layout.schema)
+  row.controls[Note] = onset.pitch
   if onset.sound.kind is Sample {
-    row.values[control_index(SampleNumber)] = @control.ControlValue(
-      slot.to_double(),
-    )
+    row.controls[SampleNumber] = slot.to_double()
   }
   // Under `.duck`, what turns the others down keeps its own level.
   let keys = if onset.sound.triggers_duck() {
-    row.values[control_index(Duck)] = @control.ControlValue(0.0)
+    row.controls[Duck] = 0.0
     layout.trigger_keys
   } else {
     layout.keys
   }
-  @read.bind_follower(row.binding, q, i, keys, schema~)
+  @read.bind_follower(row.binding, q, i, keys, schema=layout.schema)
 }
 
 ///|
@@ -143,8 +107,8 @@ fn PatternScheduler::dispatch(
   row.earliest = if takes_shape { held } else { 0L }
   if row.held {
     row.deadline = held
-    row.values[control_index(Decay)] = @control.ControlValue(0.0)
-    row.values[control_index(Sustain)] = @control.ControlValue(1.0)
+    row.controls[Decay] = 0.0
+    row.controls[Sustain] = 1.0
   } else {
     if row.ratio == 0.0 && !takes_shape {
       row.ratio = 1.0
@@ -154,7 +118,7 @@ fn PatternScheduler::dispatch(
     if !row.value(Decay).is_absent() &&
       row.value(Sustain).is_absent() &&
       pool.default_value(Sustain) is Some(1.0) {
-      row.values[control_index(Sustain)] = @control.ControlValue(0.0)
+      row.controls[Sustain] = 0.0
     }
     // Without a hold, what is struck would sound in full, though the note has no length.
     if takes_shape && hold.is_absent() && row.deadline <= at {
@@ -164,10 +128,8 @@ fn PatternScheduler::dispatch(
   }
   let cycles = row.value(LoopCycles)
   if !cycles.is_absent() {
-    row.values[control_index(LoopCycles)] = @control.ControlValue(
-      cycles.unwrap_or(0.0) *
-      samples_per_cycle(self.bpm(), self.sample_rate.hz()),
-    )
+    row.controls[LoopCycles] = cycles.unwrap_or(0.0) *
+      samples_per_cycle(self.bpm(), self.sample_rate.hz())
   }
   guard pool.note_on(row, value=NoteRow::value, follows=NoteRow::follows)
     is Started(handle) else {
@@ -259,34 +221,30 @@ fn PatternScheduler::push_pool_follows(
 ) -> Unit {
   let c = self.compiled
   let { voices, notes, .. } = pool
-  let live = c.live_feed
-  let obs = c.obs_feed
+  let feed = c.follow_feed
   let sample = self.clock.sample()
-  obs.report = self.signal_observer
+  let observing = self.signal_observer is Some(_)
   for row in notes {
     if @read.follower_work(row.binding) == 0 {
       continue
     }
-    let sounding = match self.signal_observer {
-      Some(_) if row.observing && row.onset.epoch > 0L =>
-        if voices.voice_state(row.handle) is Idle {
-          false
-        } else {
-          obs.row = row
-          obs.sample = sample
-          obs.material = @read.material_time(row.binding, c.bus, self.clock)
-          voices.push_follows(row.handle, obs, value=ObservingFollowFeed::value)
-        }
-      _ => {
-        live.binding = row.binding
-        voices.push_follows(row.handle, live, value=LiveFollowFeed::value)
-      }
+    if voices.voice_state(row.handle) is Idle {
+      @read.retire(row.binding)
+      continue
     }
-    if !sounding {
+    ignore(feed.controls.read_follow(row.binding, c.bus, self.clock))
+    feed.row = row
+    if observing && row.observing && row.onset.epoch > 0L {
+      feed.sample = sample
+      feed.report = self.signal_observer
+    } else {
+      feed.report = None
+    }
+    if !voices.push_follows(row.handle, feed, value=FollowFeed::value) {
       @read.retire(row.binding)
     }
   }
-  obs.report = None
+  feed.report = None
 }
 
 ///|
@@ -385,7 +343,7 @@ fn PatternScheduler::render_window(
     // The places go to what is read in a line until the next update. A step that falls
     // due before the one after that has to be over by then.
     let ahead = self.clock.block_ticks(self.block_frames) * 2L
-    self.mix.places.follow(c.place_reader, c.cursor, c.run, ahead)
+    self.mix.places.follow(c.place_reader, c.run, ahead)
   }
   self.start_carried()
   let mut count = 0

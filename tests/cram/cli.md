@@ -40,27 +40,27 @@ Examples:
   moondsp song.mini -o song.wav -o notes.jsonl
   moondsp loop.mini --loop --normalize -1 -o loop.wav
 
-How to write a score: docs/mini-notation.md and docs/sound-notation.md in
+A score can define a sound, whose inputs are then methods:
+  sound reed(pitch, open = 900) { output 0.3 * saw(pitch).lpf(open); } note("c3 g3").s("reed").open("400 2000")
+
+More: docs/mini-notation.md, and for sounds docs/sound-notation.md, in
 https://github.com/dowdiness/moondsp
 
 The exit status is 2 for a refused score and 1 for any other failure.
 
-Drums and instruments, as in s("bd") or note("c4 e4").s("epiano"):
-  bd           kick drum
-  sd           snare drum
-  cp           hand clap
-  hh           closed hi-hat
-  oh           open hi-hat
-  triangle     soft triangle tone
-  bass         bass line
-  pad          slow-swelling pad
-  pluck        short plucked note
-  sawtooth     bright sawtooth lead
-  epiano       electric piano
-  organ        drawbar organ
-  marimba      wooden bars
-  bell         bright bell that rings
-  glass        struck glass
+Patterns. a + b plays both, and let name = a; gives one a name for later:
+  s("sounds")        play drums, instruments and samples by name, each at its own pitch
+  note("notes")      play pitches (melody, bass line): note names or MIDI numbers
+  chord("chords")    play chords by name (harmony)
+  silence()          play nothing (rest, pause)
+  stack(pattern, …)  play patterns together, as a + b does (layers)
+
+Inside the quotes, with any names in place of these:
+  bd sd        one after the other: the steps share the cycle evenly
+  ~            a rest
+  [bd sd]      several steps in the time of one
+  bd, hh*4     at the same time
+  bd*2         play it 2 times within its step
 ```
 
 ```mooncram
@@ -126,6 +126,19 @@ Line  Layer     Level  Brightness  Notes/s  Room  Delay  Plays in
 Levels are average (RMS) dB, where 0 is full scale.
 Layers are measured only while their parts play, before room, delay and master.
 A layer includes any lets it uses, so layers can overlap.
+
+The samples it plays.
+The part from .. to is what .begin and .end take. Played backwards, a note starts at .end:
+set it one note's length after the start of that part, and no later than its end.
+  kalimba_cs5  kalimba, C#5       2.0 s, loud from 0 to 0.23 (0.45 s), peak -1.0 dB
+  mbira_b4     mbira, B4          2.5 s, loud from 0 to 0.14 (0.35 s), peak -1.0 dB
+  mbira_fs5    mbira, F#5         2.0 s, loud from 0 to 0.35 (0.70 s), peak -1.0 dB
+  mbira_e3     mbira, E3          3.0 s, loud from 0.01 to 0.31 (0.89 s), peak -1.0 dB
+  piano_c4     grand piano, C4    10 s, loud from 0 to 0.12 (1.2 s), peak -4.0 dB
+  piano_c2     grand piano, C2    12 s, loud from 0 to 0.34 (4.0 s), peak -5.6 dB
+  piano_c6     grand piano, C6    6.0 s, loud from 0 to 0.06 (0.35 s), peak -1.0 dB
+  upright_a4   upright piano, A4  8.0 s, loud from 0 to 0.08 (0.61 s), peak -8.0 dB
+  kalimba_g5   kalimba, G5        1.5 s, loud from 0 to 0.11 (0.16 s), peak -1.0 dB
 ```
 
 ```mooncram
@@ -151,6 +164,11 @@ Line  Layer  Level  Brightness  Notes/s  Room  Delay  Plays in
 Levels are average (RMS) dB, where 0 is full scale.
 Layers are measured only while their parts play, before room, delay and master.
 A layer includes any lets it uses, so layers can overlap.
+
+The samples it plays.
+The part from .. to is what .begin and .end take. Played backwards, a note starts at .end:
+set it one note's length after the start of that part, and no later than its end.
+  piano_c4  grand piano, C4  10 s, loud from 0 to 0.12 (1.2 s), peak -4.0 dB
 ```
 
 ```mooncram
@@ -301,48 +319,89 @@ $ echo 'note("cosine.range(0,1)")' | moondsp -
 ```mooncram
 $ echo 's("bd").gain("sine")' | moondsp -
 -:1:15: Remove the quotes around 'sine' to use it as a control signal.
+  .gain(value)  volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing, from 0 up
+                as in s("bd*4") + s("hh*8").gain(0.4)
+Run moondsp without a score for all that a score can say.
 [2]
 ```
 
 ```mooncram
 $ echo 's("bd").gain(" sine.range(0,1).slow(2) ")' | moondsp -
 -:1:16: Remove the quotes around 'sine.range(0,1).slow(2)' to use it as a control signal.
+  .gain(value)  volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing, from 0 up
+                as in s("bd*4") + s("hh*8").gain(0.4)
+Run moondsp without a score for all that a score can say.
 [2]
 ```
 
 ```mooncram
 $ echo 's("bd").gain("sine.range(0,1) 0.5")' | moondsp -
 -:1:15: expected number
+  .gain(value)  volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing, from 0 up
+                as in s("bd*4") + s("hh*8").gain(0.4)
+Run moondsp without a score for all that a score can say.
 [2]
 ```
 
 ```mooncram
 $ echo 'note("C4").gain(sine.ragne(0,1))' | moondsp -
 -:1:22: unknown signal method 'ragne'; did you mean '.range'?
+  .range(from, to)  move between these two values in place of 0 and 1 (depth, scale)
+                    as in s("hh*8").pan(sine.range(-1, 1))
+Run moondsp without a score for all that a score can say.
 [2]
 ```
 
 ```mooncram
 $ echo 'song(section("a",1,s("bd")),part("p","a")).repaet()' | moondsp -
 -:1:44: unknown song method 'repaet'; did you mean '.repeat'?
+  .repeat()  start the song again when it ends (loop)
+             as in song(section("a", 1, s("bd*4")), part("p", "a")).repeat()
+Run moondsp without a score for all that a score can say.
 [2]
 ```
 
 ```mooncram
 $ echo 'song(section("a",1,s("bd")),part("p","a")).wobble()' | moondsp -
--:1:44: unknown song method 'wobble'
+-:1:44: unknown song method 'wobble'; use '.repeat'
+  .repeat()  start the song again when it ends (loop)
+             as in song(section("a", 1, s("bd*4")), part("p", "a")).repeat()
+Run moondsp without a score for all that a score can say.
 [2]
+```
+
+A word that is no name is looked for in what the methods are described with.
+
+```mooncram
+$ echo 's("bd*4").reverb(0.5)' | moondsp -
+-:1:11: unknown method 'reverb'; did you mean '.room'?
+  .room(value)  reverb: how much goes to the shared room (space, hall, wet), from 0 to 1
+                as in s("bd*4") + s("~ sd").room(0.5)
+Run moondsp without a score for all that a score can say.
+[2]
+```
+
+A value that no voice can play is refused.
+
+```mooncram
+$ echo 's("bd").pan(-2)' | moondsp - | head -n 1
+-:1:9: pan() expects a value from -1 to 1
 ```
 
 ```mooncram
 $ echo 'note("C4").gian(0.5)' | moondsp -
 -:1:12: unknown method 'gian'; did you mean '.gain'?
+  .gain(value)  volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing, from 0 up
+                as in s("bd*4") + s("hh*8").gain(0.4)
+Run moondsp without a score for all that a score can say.
 [2]
 ```
 
 ```mooncram
 $ echo 'note("C4").pf(500)' | moondsp -
 -:1:12: unknown method 'pf'
+What can stand here: fast, slow, late, early, fadeIn, fadeOut, gate, rev, iter, loopCycle, scramble, ply, transpose, degradeBy, lpf, hpf, attack, hold, decay, sustain, release, gain, pan, room, delay, duck, param, begin, end, speed, slice, loopAt, every, jux, off, superimpose, range, spacing, top, bass, voiceLead, s.
+Run moondsp without a score for all that a score can say.
 [2]
 ```
 
@@ -630,7 +689,7 @@ song.mini -> notes.jsonl
 
 ```mooncram
 $ (cd / && shown main.exe "$TMPDIR/own/song.mini" | tail -n 1); echo 's("breath piano_c4")' | moondsp - 2>&1 | head -n 2
-A layer includes any lets it uses, so layers can overlap.
+  breath  recorded at A4  10 s, loud from 0 to 0.12 (1.2 s), peak -4.0 dB
 samples: samples.json
 A pattern at 120 bpm that repeats every cycle.
 ```
@@ -639,10 +698,10 @@ The help lists them after the standard sounds.
 
 ```mooncram
 $ moondsp | tail -n 4
-
-Your samples, from samples.json:
-  breath       recorded at A4
-  air          recorded at C2
+The part from .. to is what .begin and .end take. Played backwards, a note starts at .end:
+set it one note's length after the start of that part, and no later than its end.
+  breath  recorded at A4  10 s, loud from 0 to 0.12 (1.2 s), peak -4.0 dB
+  air     recorded at C2  cannot read sample 'air' ('gone.flac'): No such file or directory
 ```
 
 A recording that is not there fails only a score that plays it.

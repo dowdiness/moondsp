@@ -243,7 +243,7 @@ test "loopCycle emits positioned diagnostics for invalid arguments" {
   for item in cases {
     let (src, expected_msg) = item
     try @mini.parse(src) catch {
-      Mistake(pos, msg) => {
+      Mistake(pos, msg) | Answered(pos, msg, _) => {
         assert_true(pos > 0, msg="expected positioned error for \{src}")
         assert_true(
           msg.contains(expected_msg),

@@ -14,48 +14,62 @@ const FOLLOWER_MASK_BITS : Int32 = 128
 let max_follow_slots : Int32 = FOLLOWER_MASK_BITS - score_controls.length()
 
 ///|
-/// Immutable per-pool dense control layout mapping both the 23 built-in
-/// controls (`0 ..< 23`) and a single instrument's declared parameters into
-/// one flat slot space `[0 ..< 23 + P]`:
+/// Immutable per-instrument dense control layout mapping the 23 built-in
+/// controls (`0 ..< 23`) and one instrument's declared parameters into one flat
+/// slot space `[0 ..< 23 + P]`:
 /// - `0 ..< 23`: built-in controls (`slot == code`)
 /// - `23 ..< 23 + follow_count`: `FollowParam`s packed densely first
 /// - `23 + follow_count ..< slot_count`: `OnsetParam`s
-///
-/// Lookup is O(1) for built-ins and dense local slots `< DIRECT_PARAM_SLOT_CAP`,
-/// and O(log S) binary search on parallel primitive arrays for sparse IDs up to
-/// `MAX_PARAM_INDICES - 1` (zero allocation, zero tuple boxing).
-struct ParamSchema {
+struct Schema {
   instrument : Int32
   follow_count : Int32
   slot_count : Int32
+  keys : FixedArray[@control.Control]
   direct : FixedArray[Int32]
   sparse_local_slots : FixedArray[Int32]
   sparse_slots : FixedArray[Int32]
 }
 
 ///|
-let empty_schema : ParamSchema = {
+let builtin_keys : FixedArray[@control.Control] = FixedArray::makei(
+  score_controls.length(),
+  i => score_controls[i],
+)
+
+///|
+let builtin_schema : Schema = {
   instrument: -1,
   follow_count: 0,
   slot_count: score_controls.length(),
+  keys: builtin_keys,
   direct: FixedArray::make(0, -1),
   sparse_local_slots: FixedArray::make(0, -1),
   sparse_slots: FixedArray::make(0, -1),
 }
 
 ///|
-pub fn empty_param_schema() -> ParamSchema {
-  empty_schema
+pub fn Schema::builtins() -> Schema {
+  builtin_schema
 }
 
 ///|
-pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
+pub impl Default for Schema with fn default() -> Schema {
+  builtin_schema
+}
+
+///|
+/// Build a dense control layout for one instrument's declared parameters
+/// alongside the 23 built-in controls.
+pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
   let base = score_controls.length()
   let mut instrument = -1
   let follows : Array[Int32] = []
+  let follow_keys : Array[@control.Control] = []
   let onsets : Array[Int32] = []
+  let onset_keys : Array[@control.Control] = []
   for i in 0..<params.length() {
-    let code = params[i].encode()
+    let key = params[i]
+    let code = key.encode()
     let local_slot = @control.Control::encoded_local_slot(code)
     if local_slot < 0 {
       continue
@@ -69,9 +83,11 @@ pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
     if (local_slot & 1) != 0 {
       if !follows.contains(local_slot) {
         follows.push(local_slot)
+        follow_keys.push(key)
       }
     } else if !onsets.contains(local_slot) {
       onsets.push(local_slot)
+      onset_keys.push(key)
     }
   }
   let follow_count = follows.length()
@@ -80,25 +96,25 @@ pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
   }
   let param_count = follow_count + onsets.length()
   if param_count == 0 {
-    return empty_schema
+    return builtin_schema
   }
   let mut max_dense = -1
   let mut sparse_count = 0
   for i in 0..<follow_count {
-    let ls = follows[i]
-    if ls < DIRECT_PARAM_SLOT_CAP {
-      if ls > max_dense {
-        max_dense = ls
+    let local_slot = follows[i]
+    if local_slot < DIRECT_PARAM_SLOT_CAP {
+      if local_slot > max_dense {
+        max_dense = local_slot
       }
     } else {
       sparse_count += 1
     }
   }
   for i in 0..<onsets.length() {
-    let ls = onsets[i]
-    if ls < DIRECT_PARAM_SLOT_CAP {
-      if ls > max_dense {
-        max_dense = ls
+    let local_slot = onsets[i]
+    if local_slot < DIRECT_PARAM_SLOT_CAP {
+      if local_slot > max_dense {
+        max_dense = local_slot
       }
     } else {
       sparse_count += 1
@@ -116,7 +132,6 @@ pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
     if local_slot < DIRECT_PARAM_SLOT_CAP {
       direct[local_slot] = flat_slot
     } else {
-      // Insertion sort keeps sparse_local_slots ascending for O(log S) binary search.
       let mut pos = sparse_len
       while pos > 0 && sparse_local_slots[pos - 1] > local_slot {
         sparse_local_slots[pos] = sparse_local_slots[pos - 1]
@@ -128,6 +143,15 @@ pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
       sparse_len += 1
     }
   }
+  let keys = FixedArray::makei(base + param_count, i => {
+    if i < base {
+      score_controls[i]
+    } else if i < base + follow_count {
+      follow_keys[i - base]
+    } else {
+      onset_keys[i - base - follow_count]
+    }
+  })
   for i in 0..<follow_count {
     insert_entry(follows[i], base + i)
   }
@@ -138,6 +162,7 @@ pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
     instrument,
     follow_count,
     slot_count: base + param_count,
+    keys,
     direct,
     sparse_local_slots,
     sparse_slots,
@@ -145,35 +170,32 @@ pub fn param_schema(params : ReadOnlyArray[@control.Control]) -> ParamSchema {
 }
 
 ///|
-/// Resolve an encoded control key (`Control::encode()`) to its flat slot in
-/// `0 ..< slot_count`, or `-1` if absent from this schema or belonging to a
-/// different instrument.
-pub fn schema_slot_of_encoded(schema : ParamSchema, code : Int32) -> Int32 {
+fn Schema::slot_of_encoded(self : Schema, code : Int32) -> Int32 {
   let base = score_controls.length()
   if code >= 0 && code < base {
     return code
   }
-  if schema.instrument < 0 ||
-    @control.Control::encoded_instrument(code) != schema.instrument {
+  if self.instrument < 0 ||
+    @control.Control::encoded_instrument(code) != self.instrument {
     return -1
   }
   let local_slot = @control.Control::encoded_local_slot(code)
   if local_slot < 0 {
     return -1
   }
-  if local_slot < schema.direct.length() {
-    return schema.direct[local_slot]
+  if local_slot < self.direct.length() {
+    return self.direct[local_slot]
   }
   if local_slot < DIRECT_PARAM_SLOT_CAP {
     return -1
   }
   let mut lo = 0
-  let mut hi = schema.sparse_local_slots.length()
+  let mut hi = self.sparse_local_slots.length()
   while lo < hi {
     let mid = (lo + hi) >> 1
-    let cur = schema.sparse_local_slots[mid]
+    let cur = self.sparse_local_slots[mid]
     if cur == local_slot {
-      return schema.sparse_slots[mid]
+      return self.sparse_slots[mid]
     } else if cur < local_slot {
       lo = mid + 1
     } else {
@@ -184,19 +206,20 @@ pub fn schema_slot_of_encoded(schema : ParamSchema, code : Int32) -> Int32 {
 }
 
 ///|
-pub fn schema_slot_of(schema : ParamSchema, key : @control.Control) -> Int32 {
-  schema_slot_of_encoded(schema, key.encode())
+/// Resolve `key` to its dense slot index (`0 ..< self.length()`), or `-1` if
+/// absent from this schema.
+#alias("_[_]")
+pub fn Schema::slot(self : Schema, key : @control.Control) -> Int32 {
+  self.slot_of_encoded(key.encode())
 }
 
 ///|
-/// Returns the dense bit index (`0 ..< 128`) for a followed control, or `-1`
-/// if `key` is not followable or not present in this schema's follow range.
-fn schema_follow_bit(schema : ParamSchema, key : @control.Control) -> Int32 {
+fn Schema::follow_bit(self : Schema, key : @control.Control) -> Int32 {
   if !key.follows() {
     return -1
   }
-  let slot = schema_slot_of(schema, key)
-  if slot >= 0 && slot < score_controls.length() + schema.follow_count {
+  let slot = self.slot(key)
+  if slot >= 0 && slot < score_controls.length() + self.follow_count {
     slot
   } else {
     -1
@@ -204,6 +227,7 @@ fn schema_follow_bit(schema : ParamSchema, key : @control.Control) -> Int32 {
 }
 
 ///|
-pub fn schema_slot_count(schema : ParamSchema) -> Int32 {
-  schema.slot_count
+/// Total number of slots in this schema.
+pub fn Schema::length(self : Schema) -> Int32 {
+  self.slot_count
 }

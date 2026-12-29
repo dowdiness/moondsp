@@ -52,7 +52,7 @@ async fn played(
   samples~ : ArrayView[@sample_assets.Entry] = [],
 ) -> Rendering {
   let job = Job(accepted(text, samples~))
-  job.load(read)
+  ignore(job.load(read))
   job.play()
 }
 
@@ -159,8 +159,16 @@ test "the rounded downbeat carried from the last block cannot start the ring" {
 }
 
 ///|
+/// Two gains, each of which a score may have. Their product is too large for a
+/// number, so no voice takes the note.
+fn too_loud() -> String {
+  let huge = "1".pad_end(201, '0')
+  "gain(\{huge}).gain(\{huge})"
+}
+
+///|
 test "a rejected note fails the performance, with or without a log" {
-  let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").gain(-1))),part(\"one\",\"a\"))"
+  let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").\{too_loud()})),part(\"one\",\"a\"))"
   for log in [false, true] {
     try rendered(source, log~) catch {
       RenderFailure::RejectedNotes(1) => ()
@@ -216,16 +224,6 @@ test "onset_line serializes lean row with null fields for empty playback" {
   }
   assert_false(line.contains("\"type\""))
   assert_false(line.contains("\"sample_rate\""))
-}
-
-///|
-test "midi_note_name formats integer MIDI pitches and returns null otherwise" {
-  assert_eq(midi_note_name(60.0), Json::string("C4"))
-  assert_eq(midi_note_name(69.0), Json::string("A4"))
-  assert_eq(midi_note_name(61.0), Json::string("C#4"))
-  assert_eq(midi_note_name(0.0), Json::string("C-1"))
-  assert_eq(midi_note_name(60.5), Json::null())
-  assert_eq(midi_note_name(0.0 / 0.0), Json::null())
 }
 
 ///|

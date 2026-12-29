@@ -1,36 +1,16 @@
 ///|
 /// Test helper reading a single control key from a compiled `ScoreQuery` row
-/// via the single-pass `ControlCursor` plus `Pan`/`Begin`/`End` row defaults.
+/// via `Controls::read_onset` (including `Pan`/`Begin`/`End` row defaults).
 fn test_read_control(
   q : @build.ScoreQuery,
   index : Int32,
   bus : @build.BusReader,
   key : @control.Control,
 ) -> @control.ControlValue {
-  let target = key.encode()
-  let inst_slot = @control.Control::encoded_instrument(target)
-  let cursor = @build.control_cursor(bus)
-  @build.begin_controls(cursor, q, index, instrument_slot=inst_slot)
-  let mut value = @control.ControlValue::absent()
-  while @build.next_control(cursor) {
-    let code = @build.control_key_code(cursor)
-    if code == target {
-      value = @control.Control::apply_encoded(
-        code,
-        current=value,
-        outer=@build.control_value(cursor),
-      )
-    }
-  }
-  if !value.is_absent() {
-    return value
-  }
-  match key {
-    Pan => @build.default_pan(q, index)
-    Begin => @build.default_begin(q, index)
-    End => @build.default_end(q, index)
-    _ => value
-  }
+  let schema = @read.Schema([key])
+  let controls = @read.Controls(slots=schema.length())
+  controls.read_onset(bus, q, index, schema~)
+  controls[key]
 }
 
 ///|
@@ -78,7 +58,6 @@ fn collect_cursor_rows(
   let q = @build.query_buffer()
   let w = score.words
   let bus_cursor = @build.bus_reader()
-  let cursor = @build.control_cursor(bus_cursor)
   let image = ScoreImage(w)
   let material = image.material_for_part(0)
   let members = material.member_count(image)
@@ -87,9 +66,6 @@ fn collect_cursor_rows(
     let sound = catalog.find("h\{idx}").unwrap()
     slot_to_idx[sound.slot] = idx
   }
-  let pan_i = @control.Control::Pan.encode()
-  let begin_i = @control.Control::Begin.encode()
-  let end_i = @control.Control::End.encode()
   let collected : Array[
     (FixedArray[@control.ControlValue], FixedArray[@control.ControlValue]),
   ] = []
@@ -106,42 +82,15 @@ fn collect_cursor_rows(
         Some(idx) => inst_params[idx]
         None => []
       }
-      let common = FixedArray::make(
-        score_controls.length(),
-        @control.ControlValue::absent(),
-      )
-      let params = FixedArray::make(
-        param_keys.length(),
-        @control.ControlValue::absent(),
-      )
-      @build.begin_controls(cursor, q, i, instrument_slot=inst_slot)
-      while @build.next_control(cursor) {
-        let code = @build.control_key_code(cursor)
-        let outer = @build.control_value(cursor)
-        if code < score_controls.length() {
-          common[code] = @control.Control::apply_encoded(
-            code,
-            current=common[code],
-            outer~,
-          )
-        } else {
-          for p_idx in 0..<param_keys.length() {
-            if param_keys[p_idx].encode() == code {
-              params[p_idx] = outer
-              break
-            }
-          }
-        }
-      }
-      if common[pan_i].is_absent() {
-        common[pan_i] = @build.default_pan(q, i)
-      }
-      if common[begin_i].is_absent() {
-        common[begin_i] = @build.default_begin(q, i)
-      }
-      if common[end_i].is_absent() {
-        common[end_i] = @build.default_end(q, i)
-      }
+      let schema = @read.Schema(ReadOnlyArray::from_array(param_keys))
+      let controls = @read.Controls(slots=schema.length())
+      controls.read_onset(bus_cursor, q, i, schema~)
+      let common = FixedArray::makei(score_controls.length(), j => {
+        controls[score_controls[j]]
+      })
+      let params = FixedArray::makei(param_keys.length(), p_idx => {
+        controls[param_keys[p_idx]]
+      })
       collected.push((common, params))
     }
   }

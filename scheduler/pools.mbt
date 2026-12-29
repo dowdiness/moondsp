@@ -121,7 +121,7 @@ priv struct PoolDefaults {
 ///|
 /// What a score can say to the notes of a pool.
 priv struct PoolLayout {
-  schema : @read.ParamSchema
+  schema : @read.Schema
   keys : ReadOnlyArray[@control.Control]
   /// `keys` without `Duck`, for the notes that turn the others down.
   trigger_keys : ReadOnlyArray[@control.Control]
@@ -143,7 +143,7 @@ fn PoolLayout::PoolLayout(spec : PoolSpec) -> PoolLayout {
   }
   let keys = spec.keys()
   {
-    schema: @read.param_schema(ReadOnlyArray::from_array(params)),
+    schema: @read.Schema(ReadOnlyArray::from_array(params)),
     keys,
     trigger_keys: keys.filter(key => !(key is Duck)),
     defaults: {
@@ -176,7 +176,7 @@ priv struct Pool {
 ///|
 fn Pool::Pool(spec : PoolSpec, ctx : @moondsp.DspContext) -> Pool {
   let layout = PoolLayout(spec)
-  let slots = @read.schema_slot_count(layout.schema)
+  let slots = layout.schema.length()
   {
     voices: spec.voice_pool(ctx),
     notes: FixedArray::makei(spec.voices, _ => NoteRow(slots)),

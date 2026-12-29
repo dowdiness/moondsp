@@ -14,10 +14,10 @@ test "a decimal number in a score is the nearest Double" {
     ] {
     let (text, value) = case
     // A method argument and a quoted control pattern have separate readers.
-    for source in ["s(\"bd\").gain(\{text})", "s(\"bd\").gain(\"\{text}\")"] {
+    for source in ["s(\"bd\").speed(\{text})", "s(\"bd\").speed(\"\{text}\")"] {
       let events = @mini.parse(source).events()
       assert_eq(events.length(), 1)
-      assert_eq(events[0].value.controls.get(Gain), Some(value), msg=source)
+      assert_eq(events[0].value.controls.get(Speed), Some(value), msg=source)
     }
   }
 }
@@ -35,24 +35,27 @@ test "a number past the range of a Double is refused where it is written" {
     ] {
     let (source, at) = case
     assert_eq(
-      @mini.Draft(source).state().diagnostic().map(d => d.problem),
-      Some(Mistake(at, "number is too large")),
+      @mini.Draft(source)
+      .state()
+      .diagnostic()
+      .map(d => (d.problem.at(), d.problem.message())),
+      Some((Some(at), "number is too large")),
       msg=source,
     )
   }
 }
 
 ///|
-test "a warning gives the written ends of a signal range" {
+test "a warning gives the written end of a signal range" {
   for
     case in [
-      ("-0.97,1.15", "pan signal reaches 1.15, "),
-      ("-1,1.2", "pan signal reaches 1.2, "),
-      // Just past the edge is still said to be past it.
-      ("0,1.0000000000000002", "pan signal reaches 1.0000000000000002, "),
+      ("0.97,1.15", "gain 1.15 "),
+      ("1.2,0", "gain 1.2 "),
+      // Just above unity is still said to be above it.
+      ("0,1.0000000000000002", "gain 1.0000000000000002 "),
     ] {
     let (range, text) = case
-    let warnings = @mini.Draft("s(\"bd\").pan(sine.range(\{range}))").warnings()
+    let warnings = @mini.Draft("s(\"bd\").gain(sine.range(\{range}))").warnings()
     assert_eq(warnings.length(), 1)
     assert_true(warnings[0].message.has_prefix(text), msg=warnings[0].message)
   }
@@ -76,8 +79,8 @@ test "a composed signal range keeps its admitted ends, and a finite width" {
       @mini.Draft("s(\"bd\").gain(sine.\{range})")
       .state()
       .diagnostic()
-      .map(d => d.problem),
-      Some(Mistake(at, "range() is too wide")),
+      .map(d => (d.problem.at(), d.problem.message())),
+      Some((Some(at), "range() is too wide")),
     )
   }
 }

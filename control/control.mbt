@@ -502,6 +502,16 @@ pub fn Control::nesting(self : Control) -> Nesting {
 }
 
 ///|
+/// Nesting rule for an encoded control key; delegates to `Control::nesting`.
+pub fn Control::nesting_encoded(code : Int32) -> Nesting {
+  if code >= 0 && code < all_controls.length() {
+    all_controls[code].nesting()
+  } else {
+    Override
+  }
+}
+
+///|
 /// Combine an outer value onto `current` using the nesting rule of an encoded
 /// control key.
 pub fn Control::apply_encoded(
@@ -509,13 +519,9 @@ pub fn Control::apply_encoded(
   current~ : ControlValue,
   outer~ : ControlValue,
 ) -> ControlValue {
-  if code >= 0 && code < all_controls.length() {
-    match all_controls[code].nesting() {
-      Multiply => current.times(outer)
-      Override => outer.or_else(current)
-    }
-  } else {
-    outer.or_else(current)
+  match Control::nesting_encoded(code) {
+    Multiply => current * outer
+    Override => outer.or_else(current)
   }
 }
 
@@ -637,11 +643,12 @@ fn Control::least(self : Control) -> Double {
     | SampleNumber
     | Gate
     | Velocity
-    | GateRatio => 0.0
+    | GateRatio
+    | Gain => 0.0
+    Pan => -1.0
     LowpassCutoff | HighpassCutoff | LoopCycles => MIN_POSITIVE
     LowpassResonance | HighpassResonance => MIN_RESONANCE
-    Note | Gain | Pan | Speed | OnsetParam(_, ..) | FollowParam(_, ..) =>
-      -MAX_FINITE
+    Note | Speed | OnsetParam(_, ..) | FollowParam(_, ..) => -MAX_FINITE
   }
 }
 
@@ -658,14 +665,14 @@ fn Control::greatest(self : Control) -> Double {
     | Sustain
     | Gate
     | Velocity
-    | GateRatio => 1.0
+    | GateRatio
+    | Pan => 1.0
     LowpassResonance | HighpassResonance => MAX_RESONANCE
     LowpassCutoff
     | HighpassCutoff
     | SampleNumber
     | Note
     | Gain
-    | Pan
     | Speed
     | LoopCycles
     | OnsetParam(_, ..)
@@ -683,36 +690,20 @@ pub fn Control::admits(self : Control, value : Double) -> Bool {
 }
 
 ///|
-/// The documented range for controls whose documented range is narrower than
-/// their admitted domain: `Gain` (0 to 1) and `Pan` (-1 to 1). Values outside
-/// this range are still admitted, so Mini warns rather than refusing them.
-pub fn Control::documented_range(self : Control) -> (Double, Double)? {
-  match self {
-    Gain => Some((0.0, 1.0))
-    Pan => Some((-1.0, 1.0))
-    Note
-    | ReverbSend
-    | DelaySend
-    | Duck
-    | LowpassCutoff
-    | LowpassResonance
-    | HighpassCutoff
-    | HighpassResonance
-    | Attack
-    | Decay
-    | Sustain
-    | Hold
-    | Begin
-    | End
-    | Speed
-    | LoopCycles
-    | SampleNumber
-    | Gate
-    | Velocity
-    | GateRatio
-    | Release
-    | OnsetParam(_, ..)
-    | FollowParam(_, ..) => None
+/// The numbers in this control's domain as an author reads them, such as
+/// `from 0 to 1`, `from 0 up` or `above 0`. `None` when every finite number is in it.
+pub fn Control::domain_text(self : Control) -> String? {
+  let least = self.least()
+  let greatest = self.greatest()
+  let has_greatest = greatest < MAX_FINITE
+  if least == -MAX_FINITE && !has_greatest {
+    None
+  } else if least == MIN_POSITIVE && !has_greatest {
+    Some("above 0")
+  } else if has_greatest {
+    Some("from \{least} to \{greatest}")
+  } else {
+    Some("from \{least} up")
   }
 }
 

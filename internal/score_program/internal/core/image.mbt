@@ -112,5 +112,29 @@ pub fn read_mixed(
   entry : Int64,
   ticks : Int64,
 ) -> @control.ControlValue {
-  image_read_mixed(bus, Local(w), route, key, c, num, den, entry, ticks)
+  let code = key.encode()
+  let schema = if key.is_instrument_param() {
+    Schema([key])
+  } else {
+    builtin_schema
+  }
+  let slot = schema.slot_of_encoded(code)
+  let values = FixedArray::make(slot + 1, @control.ControlValue::absent())
+  walk_route(
+    bus,
+    Local(w),
+    -route,
+    Follow,
+    c,
+    num,
+    den,
+    entry,
+    ticks,
+    @control.Control::encoded_instrument(code),
+    schema,
+    1UL << slot,
+    0UL,
+    values,
+  )
+  values[slot]
 }

@@ -282,7 +282,8 @@ test "unclosed parenthesis is reported where it opens" {
       let source = pad + c.body
       let expected_at = pad.length() + c.base_at
       assert_eq(source[expected_at], '('.to_int().to_uint16())
-      guard parse_play_source(source) is Err(Mistake(at, "unclosed '('")) else {
+      guard parse_play_source(source)
+        is Err(Mistake(at, "unclosed '('") | Answered(at, "unclosed '('", _)) else {
         fail("expected unclosed '(' for: \{source}")
       }
       assert_eq(at, expected_at)
@@ -290,12 +291,15 @@ test "unclosed parenthesis is reported where it opens" {
       guard draft.check_playback_within(calibrated_window()) is Err(diagnostic) else {
         fail("expected draft diagnostic for: \{source}")
       }
-      assert_eq(diagnostic.problem, Mistake(expected_at, "unclosed '('"))
+      assert_eq(
+        (diagnostic.problem.at(), diagnostic.problem.message()),
+        (Some(expected_at), "unclosed '('"),
+      )
     },
     max_size=52,
   )
   let bad = "note(\"c4\").lpf(400 x)"
-  guard parse_play_source(bad) is Err(Mistake(at, _)) else {
+  guard parse_play_source(bad) is Err(Answered(at, _, _)) else {
     fail("expected mismatch error")
   }
   assert_eq(bad[at], 'x'.to_int().to_uint16())

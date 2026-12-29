@@ -1,6 +1,6 @@
 ///|
 fn live(text : String) -> @check.Verdict raise {
-  @check.check(text).verdict
+  @check.check(text)
 }
 
 ///|
@@ -124,12 +124,11 @@ test "prop: a tempo is accepted exactly within 0.001..1000 BPM, as a song or a p
 test "check reports unclosed parenthesis at its opening line and column" {
   let source = "note(\"D5 F5 A5 G5\").s(\"piano_c4\").lpf(sine.range(400, 2000)\n"
   let verdict = live(source)
-  guard verdict is Refused(Unready(problem, place)) else {
+  guard verdict is Refused(Unready(_, place)) else {
     fail("expected unready refusal")
   }
-  assert_eq(problem, Mistake(37, "unclosed '('"))
   assert_eq(place, Some({ at: 37, line: 1, column: 38, }))
-  assert_eq(report(verdict, "-"), "-:1:38: unclosed '('")
+  assert_true(report(verdict, "-").has_prefix("-:1:38: unclosed '('\n"))
 
   // Multiline nested unclosed parenthesis points at the unclosed `(` line.
   let multiline = "bpm(120);\nsong(\n  section(\"a\", 4, note(\"c4\")),\n  part(\"p\", \"a\")\n"
@@ -142,8 +141,8 @@ test "check reports unclosed parenthesis at its opening line and column" {
 }
 
 ///|
-test "check accepts out-of-range control values and reports positioned warnings" {
-  let source = "bpm(120);\ns(\"bd ~ sd ~\").gain(1.5) +\nnote(\"D5 F5 A5 G5\").s(\"piano_c4\").pan(2)"
+test "check accepts a gain above unity and reports positioned warnings" {
+  let source = "bpm(120);\ns(\"bd ~ sd ~\").gain(1.5) +\nnote(\"D5 F5 A5 G5\").s(\"piano_c4\").gain(2)"
   let verdict = live(source)
   guard verdict is Accepted(accepted) else {
     fail("expected accepted verdict with warnings")
@@ -155,7 +154,7 @@ test "check accepts out-of-range control values and reports positioned warnings"
     },
     {
       position: { at: 71, line: 3, column: 35, },
-      message: "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
+      message: "gain 2 is above unity (1) and may clip",
     },
   ])
 }
@@ -730,5 +729,50 @@ test "scramble chains and every/jux combinations pass default 128-frame admissio
       "s(\"hh*16\").scramble(16).scramble(16).scramble(16)", "s(\"hh*16\").scramble(8,0.5).every(4, scramble(16)).jux(scramble(8,1,3))",
     ] {
     guard live(src) is Accepted(_) else { fail("expected Accepted for \{src}") }
+  }
+}
+
+///|
+test "a refusal shows how the call is written, or what can stand there" {
+  inspect(
+    [
+      "s(\"bd*4\").reverb(0.5)", "s(\"bd\").every(4, .rev())", "s(\"bd\").pan(sine.wobble(1))",
+      "sound reed(pitch, open = 900) { output 0.3 * saw(pitch).lpf(open); } note(\"c3\").s(\"reed\").opn(400)",
+    ]
+    .map(source => report(live(source), "-"))
+    .join("\n"),
+    content=(
+      #|-:1:11: unknown method 'reverb'; did you mean '.room'?
+      #|  .room(value)  reverb: how much goes to the shared room (space, hall, wet), from 0 to 1
+      #|                as in s("bd*4") + s("~ sd").room(0.5)
+      #|Run moondsp without a score for all that a score can say.
+      #|-:1:18: every() takes a method here, without a dot before it
+      #|  .every(n, f)  do f in the first of every n cycles (variation, sometimes, occasionally)
+      #|                as in s("bd hh sd hh").every(4, fast(2).gain(0.5))
+      #|Run moondsp without a score for all that a score can say.
+      #|-:1:18: unknown signal method 'wobble'; use '.range', '.fast', or '.slow'
+      #|  .range(from, to)  move between these two values in place of 0 and 1 (depth, scale)
+      #|                    as in s("hh*8").pan(sine.range(-1, 1))
+      #|  .fast(factor)     move this many times as fast (faster)
+      #|                    as in s("hh*8").gain(saw.fast(2))
+      #|  .slow(factor)     take this many cycles (slower)
+      #|                    as in s("hh*8").gain(sine.slow(4))
+      #|Run moondsp without a score for all that a score can say.
+      #|-:1:91: unknown method 'opn'; did you mean '.open'?
+      #|  .open(value)  an input of 'reed'; 900 without it
+      #|Run moondsp without a score for all that a score can say.
+    ),
+  )
+  let own = "sound echo(signal, time) { output 0.5 * signal.ago(time); } sound reed(pitch, open = 900) { output 0.3 * saw(pitch).lpf(open); } "
+  for
+    case in [
+      ("ecco(1)", "; did you mean '.echo'?\n  .echo(time)  "),
+      // The author's own names come before those of Mini.
+      ("wobble(3)", "\nWhat can stand here: echo, open, fast, slow, "),
+      ("every(2, wobble(3))", "\nWhat can stand here: echo, open, fast, slow, "),
+    ] {
+    let (call, text) = case
+    let refusal = report(live("\{own}note(\"c4\").\{call}"), "-")
+    assert_true(refusal.contains(text), msg=refusal)
   }
 }

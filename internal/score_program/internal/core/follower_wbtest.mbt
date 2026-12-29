@@ -48,7 +48,7 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
   ]
   for keys in key_sets {
     let f = follower()
-    plan_follows(f, Local(w), route, keys, param_schema(keys))
+    plan_follows(f, Local(w), route, keys, Schema(keys))
     assert_eq(route_work(w, route, keys), f.work)
   }
   // Sanity: dynamic Gain contributes positive work; static-overridden Pan contributes 0.
@@ -57,7 +57,7 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
 }
 
 ///|
-test "ParamSchema and 2-word Follower mask support 105 follow params and sparse high IDs" {
+test "Schema and 2-word Follower mask support 105 follow params and sparse high IDs" {
   // Build a minimal score image with two dynamic FollowParams:
   //   - id=41 (previously aborted at id >= 41)
   //   - id=MAX_PARAM_INDICES - 1 (sparse high ID)
@@ -101,20 +101,20 @@ test "ParamSchema and 2-word Follower mask support 105 follow params and sparse 
     all_params.push(@control.Control::OnsetParam(i, instrument=2))
   }
   let ro_params = ReadOnlyArray::from_array(all_params)
-  let schema = param_schema(ro_params)
+  let schema = Schema(ro_params)
   assert_eq(schema.follow_count, 105)
-  assert_eq(schema_slot_count(schema) - score_controls.length(), 115)
-  assert_eq(schema_slot_count(schema), score_controls.length() + 115)
+  assert_eq(schema.length() - score_controls.length(), 115)
+  assert_eq(schema.length(), score_controls.length() + 115)
   assert_true(schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
 
   // FollowParams packed in 23 ..< 128; OnsetParams in 128 ..< 138
-  let slot_41 = schema_slot_of(schema, key_41)
-  let slot_sparse = schema_slot_of(schema, key_sparse)
+  let slot_41 = schema.slot(key_41)
+  let slot_sparse = schema.slot(key_sparse)
   assert_eq(slot_41, score_controls.length() + 41)
   assert_eq(slot_sparse, score_controls.length() + 104)
   assert_eq(slot_sparse, 127)
   assert_eq(
-    schema_slot_of(schema, @control.Control::OnsetParam(0, instrument=2)),
+    schema.slot(@control.Control::OnsetParam(0, instrument=2)),
     score_controls.length() + 105,
   )
 
@@ -158,20 +158,20 @@ test "#803 phase 1: sparse raw IDs (40, 41, >DIRECT_PARAM_SLOT_CAP, MAX_PARAM_IN
     @control.Control::FollowParam(2, instrument=5),
     @control.Control::FollowParam(3, instrument=5),
   ]
-  let sparse_schema = param_schema(sparse_local_slots)
-  let dense_schema = param_schema(dense_keys)
+  let sparse_schema = Schema(sparse_local_slots)
+  let dense_schema = Schema(dense_keys)
 
   assert_eq(sparse_schema.follow_count, 4)
   assert_eq(dense_schema.follow_count, 4)
-  assert_eq(schema_slot_count(sparse_schema), schema_slot_count(dense_schema))
+  assert_eq(sparse_schema.length(), dense_schema.length())
   assert_true(sparse_schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
   assert_eq(sparse_schema.sparse_local_slots.length(), 2)
   assert_eq(dense_schema.sparse_local_slots.length(), 0)
 
   let base = score_controls.length()
   for i in 0..<4 {
-    assert_eq(schema_slot_of(sparse_schema, sparse_local_slots[i]), base + i)
-    assert_eq(schema_slot_of(dense_schema, dense_keys[i]), base + i)
+    assert_eq(sparse_schema.slot(sparse_local_slots[i]), base + i)
+    assert_eq(dense_schema.slot(dense_keys[i]), base + i)
   }
 
   fn build_image(keys : ReadOnlyArray[@control.Control]) -> FixedArray[Int32] {
@@ -241,9 +241,9 @@ test "#803 phase 1: held Follower preserves its schema and bindings when control
   let k2 = @control.Control::FollowParam(2, instrument=4)
   let order_abc : ReadOnlyArray[@control.Control] = [k0, k1, k2]
   let order_cab : ReadOnlyArray[@control.Control] = [k2, k0, k1]
-  let schema_abc = param_schema(order_abc)
-  let schema_cab = param_schema(order_cab)
-  assert_true(schema_slot_of(schema_abc, k0) != schema_slot_of(schema_cab, k0))
+  let schema_abc = Schema(order_abc)
+  let schema_cab = Schema(order_cab)
+  assert_true(schema_abc.slot(k0) != schema_cab.slot(k0))
 
   // Minimal image where only k0 and k2 are dynamic.
   let w = FixedArray::make(48, 0)
@@ -278,4 +278,132 @@ test "#803 phase 1: held Follower preserves its schema and bindings when control
   assert_false(follows(next, k1))
   assert_true(follows(next, k2))
   assert_eq(held.work, next.work)
+}
+
+///|
+test "#803 phase 3: single-pass route_work is O(R + K), excludes shadowed overrides, and keeps multiply" {
+  // Route with 4 links:
+  //   op_gain_dyn  @ 4:  Gain signal (cost 3)
+  //   op_gain_stat @ 14: Gain static 0.5 (Multiply — does NOT shadow inner dynamic Gain)
+  //   op_pan_dyn   @ 24: Pan signal (cost 5)
+  //   op_pan_stat  @ 34: Pan static 0.25 (Override — shadows inner dynamic Pan)
+  //   op_lpf_dyn   @ 44: LowpassCutoff signal (cost 4)
+  //   route chain: -54 -> 58 -> 62 -> 66 -> 70 -> 0 (R = 5 links)
+  let w = FixedArray::make(80, 0)
+  w[1] = 9 // signal provider
+  // op_gain_dyn @ 4
+  w[4] = 25
+  w[5] = 2
+  w[6] = 1
+  w[9] = 1
+  w[10] = @control.Control::Gain.encode()
+  w[11] = 3
+  // op_gain_stat @ 14 (static 0.5)
+  let half_bits = (0.5 : Double).reinterpret_as_int64()
+  w[14] = 25
+  w[15] = 1
+  w[16] = 3
+  w[19] = (half_bits & 0xffffffffL).to_int()
+  w[20] = (half_bits >> 32).to_int()
+  w[21] = @control.Control::Gain.encode()
+  // op_pan_dyn @ 24
+  w[24] = 25
+  w[25] = 2
+  w[26] = 1
+  w[29] = 1
+  w[30] = @control.Control::Pan.encode()
+  w[31] = 5
+  // op_pan_stat @ 34 (static Override)
+  w[34] = 25
+  w[35] = 1
+  w[36] = 3
+  w[41] = @control.Control::Pan.encode()
+  // op_lpf_dyn @ 44
+  w[44] = 25
+  w[45] = 2
+  w[46] = 1
+  w[49] = 1
+  w[50] = @control.Control::LowpassCutoff.encode()
+  w[51] = 4
+  // route chain
+  w[54] = 58
+  w[55] = 4
+  w[58] = 62
+  w[59] = 14
+  w[62] = 66
+  w[63] = 24
+  w[66] = 70
+  w[67] = 34
+  w[70] = 0
+  w[71] = 44
+
+  let keys : ReadOnlyArray[@control.Control] = [
+    @control.Gain,
+    @control.Pan,
+    @control.LowpassCutoff,
+  ]
+  let f = follower()
+  plan_follows(f, Local(w), -54, keys, Schema(keys))
+  assert_true(follows(f, @control.Gain))
+  assert_false(follows(f, @control.Pan))
+  assert_true(follows(f, @control.LowpassCutoff))
+  // Single-pass cost: 5 route links + 3 (Gain provider) + 4 (LPF provider) = 12
+  // (old O(K * R) would have been 5*2 + 3 + 4 = 17).
+  assert_eq(f.work, 12)
+  assert_eq(route_work(w, -54, keys), 12)
+}
+
+///|
+test "#803 phase 3: Controls::read_follow O(K) ctz clear isolates reused buffer across voices" {
+  let k0 = @control.Control::FollowParam(0, instrument=3)
+  let k1 = @control.Control::FollowParam(65, instrument=3)
+  let schema = Schema([k0, k1])
+  let s0 = schema.slot(k0)
+  let s1 = schema.slot(k1)
+  assert_true(s0 >= 23 && s0 < 64)
+  assert_true(s1 >= 23)
+
+  // Pre-seed the backing buffer with stale sentinel values in every slot.
+  let frame = Controls()
+  frame.values.fill(@control.ControlValue(999.0))
+  let w = FixedArray::make(32, 0)
+  // Static-only route with no ops: route = 0, manually mark only k0 active to
+  // verify ctz clears only bit s0 while Controls::get masks out stale k1.
+  let f = follower()
+  f.image = Local(w)
+  f.route = 0
+  f.schema = schema
+  f.keys_lo = 1UL << s0
+  f.keys_hi = 0UL
+  let bus = bus_reader()
+  let clock = @transport.Clock::at_start(
+    try! @transport.Tempo(120.0),
+    try! @transport.SampleRate(48000.0),
+  )
+  assert_true(frame.read_follow(f, bus, clock))
+  assert_true(frame[k0].is_absent())
+  // Stale backing slot is untouched (O(K) clear), yet Controls::get hides it!
+  assert_eq(frame.values[s1].get(), Some(999.0))
+  assert_true(frame[k1].is_absent())
+}
+
+///|
+test "Controls supports Double assignment, Schema indexing, iter2, Default, Show, and ControlValue Mul" {
+  let c : Controls = Default::default()
+  c[Gain] = 0.5
+  c[Pan] = -0.25
+  assert_eq(c[Gain].get(), Some(0.5))
+  assert_eq(c[Pan].get(), Some(-0.25))
+  inspect(c, content="{gain: 0.5, pan: -0.25}")
+
+  let collected : Array[String] = []
+  for key, value in c {
+    collected.push("\{key.name()}=\{value}")
+  }
+  assert_eq(collected, ["gain=0.5", "pan=-0.25"])
+
+  let s : Schema = Default::default()
+  assert_eq(s[Gain], @control.Control::Gain.encode())
+  let product = @control.ControlValue(0.5) * @control.ControlValue(0.4)
+  assert_eq(product.get(), Some(0.2))
 }

@@ -95,14 +95,3 @@ pub fn signal_serial(f : Follower, key : @control.Control) -> Int64 {
   }
   result
 }
-
-///|
-pub fn material_time(
-  f : Follower,
-  bus : BusReader,
-  clock : @transport.Clock,
-) -> Double {
-  let t = bus.time
-  f.locate(t, clock)
-  t.c.to_double() + t.num.to_double() / t.den.to_double()
-}

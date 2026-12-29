@@ -52,8 +52,18 @@ fn verify_score_cost_invariants(
   let q = @build.query_buffer()
   let bus_onset = @build.bus_reader()
   let bus_follow = @build.bus_reader()
-  let cursor = @build.control_cursor(bus_onset)
   let binding = @read.follower()
+  let schemas = FixedArray::makei(pool_keys.length(), p => {
+    @read.Schema(pool_keys[p])
+  })
+  let mut max_slots = score_controls.length()
+  for s in schemas {
+    if s.length() > max_slots {
+      max_slots = s.length()
+    }
+  }
+  let onset_controls = @read.Controls(slots=max_slots)
+  let follow_controls = @read.Controls()
   let clock = @transport.Clock::at_start(
     @transport.Tempo(120.0),
     @transport.SampleRate(48000.0),
@@ -101,23 +111,14 @@ fn verify_score_cost_invariants(
       for i in 0..<@build.row_count(q) {
         rows_checked += 1
         let sound = catalog.sound_at(@read.sound(q, i))
-        let (inst_slot, pool) = match sound.kind {
-          Instrument => (sound.slot, INSTRUMENT_BASE + sound.slot)
-          Sample => (-1, 0)
+        let pool = match sound.kind {
+          Instrument => INSTRUMENT_BASE + sound.slot
+          Sample => 0
         }
-        @build.begin_controls(cursor, q, i, instrument_slot=inst_slot)
-        while @build.next_control(cursor) {
-          ignore(@build.control_key_code(cursor))
-          ignore(@build.control_value(cursor))
-        }
+        let schema = schemas[pool]
+        onset_controls.read_onset(bus_onset, q, i, schema~)
         let keys = pool_keys[pool]
-        @read.bind_follower(
-          binding,
-          q,
-          i,
-          keys,
-          schema=@read.param_schema(keys),
-        )
+        @read.bind_follower(binding, q, i, keys, schema~)
         for r_idx in 0..<req_len {
           let rk = required_followed_keys[r_idx]
           assert_true(
@@ -126,24 +127,26 @@ fn verify_score_cost_invariants(
           )
         }
         let follow_before = @build.visits(bus_follow)
-        for k in keys {
-          if @read.follows(binding, k) {
-            let sampled = @read.sample(binding, bus_follow, k, clock)
-            total_follow_samples += 1
-            if req_len > 0 && !sampled.is_absent() {
-              let v = sampled.unwrap_or(0.0)
-              for r_idx in 0..<req_len {
-                if required_followed_keys[r_idx] == k {
-                  if !req_seen[r_idx] {
-                    req_seen[r_idx] = true
-                    req_min[r_idx] = v
-                    req_max[r_idx] = v
-                  } else {
-                    if v < req_min[r_idx] {
+        if follow_controls.read_follow(binding, bus_follow, clock) {
+          for k in keys {
+            if @read.follows(binding, k) {
+              let sampled = follow_controls[k]
+              total_follow_samples += 1
+              if req_len > 0 && !sampled.is_absent() {
+                let v = sampled.unwrap_or(0.0)
+                for r_idx in 0..<req_len {
+                  if required_followed_keys[r_idx] == k {
+                    if !req_seen[r_idx] {
+                      req_seen[r_idx] = true
                       req_min[r_idx] = v
-                    }
-                    if v > req_max[r_idx] {
                       req_max[r_idx] = v
+                    } else {
+                      if v < req_min[r_idx] {
+                        req_min[r_idx] = v
+                      }
+                      if v > req_max[r_idx] {
+                        req_max[r_idx] = v
+                      }
                     }
                   }
                 }
@@ -309,6 +312,52 @@ test "Layer 2: multi-bank differential oracle across cycles 0..8 and 0/3/32/65 p
     required_followed_keys=required_12,
   )
   assert_true(follow_samples >= 12 * 180)
+  // Verify Phase 3 single-pass O(R + K) follower_maximum (~24 vs old ~156).
+  let lfo12_score = finish_score(
+    PlaybackInput::text(lfo12_text, catalog=cat_lfo),
+    keys=keys_lfo,
+  )
+  let h0_pool = INSTRUMENT_BASE + cat_lfo.find("h0").unwrap().slot
+  let lfo12_max = @read.follower_maximum(lfo12_score.program, h0_pool)
+  assert_true(
+    lfo12_max <= 30,
+    msg="12-LFO follower_maximum \{lfo12_max} expected <= 30 under single-pass walk_route",
+  )
+
+  // 20 simultaneous LFO follows (c0, c2, ..., c38) comfortably inside READ_LIMIT.
+  let (cat_lfo20, params_lfo20) = host_catalog(1, 40)
+  let keys_lfo20 = build_pool_keys(cat_lfo20, params_lfo20)
+  let required_20 : Array[@control.Control] = []
+  let lfo20_parts : Array[String] = ["note(\"c4 e4\").s(\"h0\")"]
+  for idx in 0..<20 {
+    let p_idx = idx * 2
+    required_20.push(params_lfo20[0][p_idx])
+    let wave = match idx % 3 {
+      0 => "sine"
+      1 => "tri"
+      _ => "saw"
+    }
+    lfo20_parts.push(".param(\"c\{p_idx}\", \{wave}.range(0.1, 0.9))")
+  }
+  let lfo20_text = lfo20_parts.join("")
+  let (_, _, follow_samples_20) = verify_score_cost_invariants(
+    lfo20_text,
+    catalog=cat_lfo20,
+    pool_keys=keys_lfo20,
+    cycles=4,
+    required_followed_keys=required_20,
+  )
+  assert_true(follow_samples_20 >= 20 * 90)
+  let lfo20_score = finish_score(
+    PlaybackInput::text(lfo20_text, catalog=cat_lfo20),
+    keys=keys_lfo20,
+  )
+  let h0_pool20 = INSTRUMENT_BASE + cat_lfo20.find("h0").unwrap().slot
+  let lfo20_max = @read.follower_maximum(lfo20_score.program, h0_pool20)
+  assert_true(
+    lfo20_max <= 45,
+    msg="20-LFO follower_maximum \{lfo20_max} expected <= 45 under single-pass walk_route",
+  )
 }
 
 ///|

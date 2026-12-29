@@ -122,7 +122,7 @@ test "mini voicing: rejects chord ops that do not come right after a chord or an
     } noraise {
       _ => None
     }
-    guard problem is Some(Mistake(at, message)) else { fail(source) }
+    guard problem is Some(Answered(at, message, _)) else { fail(source) }
     assert_eq(source[at:].to_owned(), called)
     assert_eq(
       message, "a chord voicing method must come right after chord(...) or another voicing method",

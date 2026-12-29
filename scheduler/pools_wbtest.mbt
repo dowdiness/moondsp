@@ -146,12 +146,11 @@ test "a row has room for the sound with the most controls" {
     sounds=[sound("a", 100.0)],
   )
   let rows = scheduler.compiled.rows
-  rows[3].values[2] = @control.ControlValue(0.25)
+  rows[3].serials[2] = 5L
   scheduler.compiled.set_pools(scheduler.compiled.pools)
-  assert_eq(rows[3].values.length(), controls.length())
+  assert_eq(rows[3].serials.length(), controls.length())
   rows[3].fit(controls.length() + 7)
-  assert_eq(rows[3].values.length(), controls.length() + 7)
   assert_eq(rows[3].serials.length(), controls.length() + 7)
-  assert_eq(rows[3].values[2].unwrap_or(0.0), 0.25)
-  assert_true(rows[3].values[controls.length() + 6].is_absent())
+  assert_eq(rows[3].serials[2], 5L)
+  assert_eq(rows[3].serials[controls.length() + 6], 0L)
 }

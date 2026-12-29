@@ -820,7 +820,7 @@ than 2³¹ − 1 samples and a delay line longer than 2^24 samples at the compil
 rate, and `set_handle` / `set` / `apply` reject
 a slot whose converted value lies outside it. A voice applies the same
 domains: a note whose onset value puts a target outside its domain is
-rejected whole, so `note("60").gain(-1)` plays nothing, and a
+rejected whole, so a gain of -1 plays nothing (Mini refuses to read one), and a
 follower's out-of-range read leaves its targets at their last value.
 
 Current limits:

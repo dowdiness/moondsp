@@ -39,6 +39,8 @@ pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
 pub fn nearest_limits(Array[Spending]) -> Array[Spending]
 
+pub fn notation_marks() -> Array[Term]
+
 pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem
 
 pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
@@ -74,7 +76,7 @@ pub fn SignalGraphError::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub(all) suberror SourceProblem {
   Mistake(Int32, String)
-  UnknownSound(Int32, String)
+  Answered(Int32, String, Answer)
   OverLimit(SourceLimit)
   Internal(String)
 }
@@ -84,12 +86,21 @@ pub fn SourceProblem::to_string(Self) -> String
 pub impl Show for SourceProblem
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Answer {
+  Meant(Array[Call])
+  Among(Array[Call])
+  AmongSounds(@sound.Catalog)
+}
+
+#derive(Eq, @debug.Debug)
 pub struct Argument {
   name : String
   kind : ArgumentKind
 }
 pub impl @json.ToJson for Argument
 
+#derive(Eq, @debug.Debug)
 pub enum ArgumentKind {
   Sounds
   Callback
@@ -144,6 +155,7 @@ pub fn BudgetUse::share_lines(Self) -> Array[String]
 pub fn BudgetUse::to_string(Self) -> String
 pub impl Show for BudgetUse
 
+#derive(Eq, @debug.Debug)
 pub struct Call {
   name : String
   position : Position
@@ -151,6 +163,7 @@ pub struct Call {
   required : Array[Argument]
   optional : Array[Argument]
   repeated : Argument?
+  example : String?
 }
 pub impl @json.ToJson for Call
 
@@ -272,6 +285,7 @@ pub fn PlaybackInput::decode_wire(String, catalog? : @sound.Catalog) -> Result[S
 pub fn PlaybackInput::encode_wire(Self) -> String
 pub fn PlaybackInput::text(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
 
+#derive(Eq, @debug.Debug)
 pub enum Position {
   Declaration
   Arrangement
@@ -282,6 +296,7 @@ pub enum Position {
   Callback
   AfterSignal
 }
+pub fn Position::follows_dot(Self) -> Bool
 pub impl @json.ToJson for Position
 
 type PreparedScore

@@ -78,7 +78,7 @@ priv struct PlaceControl {
 /// A control of a filter behind an effect.
 priv struct PlaceFilter {
   control : PlaceControl
-  code : Int32
+  said_by : @control.Control
   usual : Double
 }
 
@@ -120,13 +120,13 @@ fn Place::Place(
     ),
     filters: FixedArray::from_array(
       filters.filter_map(each => {
-        let (key, code) = each
+        let (key, said_by) = each
         patch
         .bindings()
         .default_value(key)
         .map(usual => PlaceFilter::{
           control: control(key, usual),
-          code: code.encode(),
+          said_by,
           usual,
         })
       })[:],
@@ -183,13 +183,11 @@ fn Place::set(self : Place, control : PlaceControl, value : Double) -> Unit {
 
 ///|
 /// Take what the score says to it at the moment that `reader` reads. While nothing
-/// plays that leads to it, it keeps what it was told before. `said` is scratch, with room
-/// for all common controls.
+/// plays that leads to it, it keeps what it was told before. `said` is scratch.
 fn Place::follow(
   self : Place,
   reader : @read.PlaceReader,
-  cursor : @read.ControlCursor,
-  said : FixedArray[@control.ControlValue],
+  said : @read.Controls,
   period : Int32,
 ) -> Unit {
   let { ways, inputs, .. } = self.spec
@@ -200,19 +198,10 @@ fn Place::follow(
     let value = @read.place_value(reader, way, number)
     self.set(control, value.unwrap_or(usual))
   }
-  said.fill(@control.ControlValue::absent())
-  @read.begin_way(reader, way)
-  while @read.next_control(cursor) {
-    let code = @read.control_key_code(cursor)
-    said[code] = @control.Control::apply_encoded(
-      code,
-      current=said[code],
-      outer=@read.control_value(cursor),
-    )
-  }
+  said.read_place(reader, way)
   for filter in self.filters {
-    let { control, code, usual, } = filter
-    self.set(control, said[code].unwrap_or(usual))
+    let { control, said_by, usual, } = filter
+    self.set(control, said[said_by].unwrap_or(usual))
   }
   // Nothing is heard of one that sleeps, so it need not go there in a line.
   let period = if self.is_told && self.is_awake { period } else { 0 }
@@ -423,7 +412,7 @@ priv struct Places {
   mut ringing : FixedArray[PlacedScore]
   fades : Fades
   /// What the score says to the place that is read, by control.
-  said : FixedArray[@control.ControlValue]
+  said : @read.Controls
   /// How often they are looked at, in samples. So nothing depends on the blocks of a
   /// host.
   period : Int32
@@ -438,7 +427,7 @@ fn Places::Places(ctx : @moondsp.DspContext) -> Places {
     playing: nothing_placed,
     ringing: [],
     fades: { hum: samples(HUM_FADE_SECONDS), notice: samples(NOTICE_SECONDS), },
-    said: FixedArray::make(controls.length(), @control.ControlValue::absent()),
+    said: @read.Controls(),
     period: ctx.block_size,
     age: 0,
   }
@@ -522,13 +511,12 @@ fn Places::play(self : Places, part : Int32) -> Unit {
 fn Places::follow(
   self : Places,
   reader : @read.PlaceReader,
-  cursor : @read.ControlCursor,
   run : @read.Performance,
   ahead : Int64,
 ) -> Unit {
-  self.follow_score(self.playing, reader, cursor, run, ahead)
+  self.follow_score(self.playing, reader, run, ahead)
   for score in self.ringing {
-    self.follow_score(score, reader, cursor, run, ahead)
+    self.follow_score(score, reader, run, ahead)
   }
 }
 
@@ -538,7 +526,6 @@ fn Places::follow_score(
   self : Places,
   score : PlacedScore,
   reader : @read.PlaceReader,
-  cursor : @read.ControlCursor,
   run : @read.Performance,
   ahead : Int64,
 ) -> Unit {
@@ -551,7 +538,7 @@ fn Places::follow_score(
     let section = sections[part]
     for place in places {
       if place.spec.section == section {
-        place.follow(reader, cursor, self.said, self.period)
+        place.follow(reader, self.said, self.period)
       }
     }
   }
@@ -778,16 +765,10 @@ fn PlaceChange::commit(self : PlaceChange) -> Unit {
 /// where all are read, but a new one can sound before.
 fn PatternScheduler::tell_new_places(self : PatternScheduler) -> Unit {
   let { mix: { places, .. }, compiled, .. } = self
-  let { place_reader, cursor, run, .. } = compiled
+  let { place_reader, run, .. } = compiled
   let { playing, .. } = places
   let new = FixedArray::from_iter(
     playing.places.iter().filter(place => !place.is_told),
   )
-  places.follow_score(
-    { ..playing, places: new, },
-    place_reader,
-    cursor,
-    run,
-    0L,
-  )
+  places.follow_score({ ..playing, places: new, }, place_reader, run, 0L)
 }

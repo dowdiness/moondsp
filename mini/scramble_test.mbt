@@ -122,7 +122,7 @@ test "scramble() diagnostics match exact Issue #725 messages and positions" {
   for entry in cases {
     let (source, expected) = entry
     try @mini.parse(source) catch {
-      Mistake(pos, msg) => {
+      Mistake(pos, msg) | Answered(pos, msg, _) => {
         assert_true(pos > 0, msg="expected positioned error for \{source}")
         assert_true(
           msg.contains(expected),
@@ -134,18 +134,6 @@ test "scramble() diagnostics match exact Issue #725 messages and positions" {
       _ => fail("expected positioned Mistake for \{source}")
     }
   }
-}
-
-///|
-test "scramble completion metadata matches Issue #725 description" {
-  let found = @mini.methods_after("note(\"C4\")").filter(m => {
-    m.name == "scramble"
-  })
-  assert_eq(found.length(), 1)
-  assert_eq(
-    found[0].description,
-    "replace each of n slots with a random one, with probability p (default 1)",
-  )
 }
 
 ///|

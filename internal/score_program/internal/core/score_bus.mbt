@@ -263,10 +263,10 @@ fn BusReader::provider(
 
 ///|
 /// Return the encoded control key set by `op` for `instrument_slot` (or `-1`
-/// when `op` does not apply to this onset, or stands for an effect). It has either its one key, or two
-/// words with a bit for each instrument it sets and then their keys in slot
-/// order. So the cost does not depend on how many it sets, and it has no words
-/// for the others.
+/// when `op` does not apply to this onset, or stands for an effect). It has
+/// either its one key, or two words with a bit for each instrument it sets and
+/// then their keys in slot order. So the cost does not depend on how many it
+/// sets, and it has no words for the others.
 fn op_key_for_instrument(
   w : Image,
   op : Int32,
@@ -294,17 +294,18 @@ fn op_key_for_instrument(
 }
 
 ///|
-/// A route is a chain of words by three: the next one outward, the control that is set
-/// there, and the clock on which its value is read. An effect that stands after a phrase
-/// is a mark in the chain. Instead of a control it has the number of the effect, as
-/// `encode_place` writes it. Below 0: the word is that of a control.
+/// A route is a chain of words by three: the next one outward, the control that
+/// is set there, and the clock on which its value is read. An effect that
+/// stands after a phrase is a mark in the chain. Instead of a control it has
+/// the number of the effect, as `encode_place` writes it. Below 0: the word is
+/// that of a control.
 fn place_of(op : Int32) -> Int32 {
   -op - 1
 }
 
 ///|
-/// Whether a note that reads `key` stops at `op`. What is about sound after an effect is
-/// about the whole.
+/// Whether a note that reads `key` stops at `op`. What is about sound after an
+/// effect is about the whole.
 fn ends_at(op : Int32, key : @control.Control) -> Bool {
   place_of(op) >= 0 && key.is_about_sound()
 }
@@ -374,193 +375,113 @@ fn eval_control_op(
 }
 
 ///|
-fn image_read_mixed(
-  reader : BusReader,
-  w : Image,
-  route : Int32,
-  key : @control.Control,
+priv enum WalkMode {
+  Onset
+  Follow
+  Place
+}
+
+///|
+/// Resolve which flat buffer slot `encoded_key` writes to under `mode`, or `-1`
+/// if this route step should be skipped.
+fn resolve_walk_slot(
+  mode : WalkMode,
+  schema : Schema,
+  mask_lo : UInt64,
+  mask_hi : UInt64,
+  encoded_key : Int32,
+  passed_effect : Bool,
+) -> Int32 {
+  match mode {
+    Onset =>
+      if passed_effect && @control.Control::is_encoded_about_sound(encoded_key) {
+        -1
+      } else {
+        schema.slot_of_encoded(encoded_key)
+      }
+    Follow =>
+      if passed_effect && @control.Control::is_encoded_about_sound(encoded_key) {
+        -1
+      } else {
+        let slot = schema.slot_of_encoded(encoded_key)
+        if has_mask_bit(mask_lo, mask_hi, slot) {
+          slot
+        } else {
+          -1
+        }
+      }
+    Place =>
+      if @control.Control::is_encoded_about_sound(encoded_key) {
+        encoded_key
+      } else {
+        -1
+      }
+  }
+}
+
+///|
+/// Single canonical inside-out route traversal kernel shared by onset, follow,
+/// and effect-place reads. All walk state lives on the stack (zero retention).
+fn walk_route(
+  bus : BusReader,
+  image : Image,
+  first_link : Int32,
+  mode : WalkMode,
   c : Int64,
   num : Int64,
   den : Int64,
   entry_tick : Int64,
   ticks : Int64,
-) -> @control.ControlValue {
-  let mut cursor = -route
-  let mut value = @control.ControlValue::absent()
-  while cursor != 0 {
-    reader.visits += 1
-    let op = w[cursor + 1]
-    let link = w[cursor + 2]
-    if ends_at(op, key) {
-      break
+  instrument_slot : Int32,
+  schema : Schema,
+  mask_lo : UInt64,
+  mask_hi : UInt64,
+  values : FixedArray[@control.ControlValue],
+) -> Unit {
+  let mut route_link = first_link
+  let mut passed_effect = false
+  while route_link != 0 {
+    bus.visits += 1
+    let control_op = image[route_link + 1]
+    let clock_link = image[route_link + 2]
+    route_link = image[route_link]
+    if place_of(control_op) >= 0 {
+      match mode {
+        Place => break
+        Follow =>
+          if !has_non_sound_bit(mask_lo, mask_hi) {
+            break
+          } else {
+            passed_effect = true
+            continue
+          }
+        Onset => {
+          passed_effect = true
+          continue
+        }
+      }
     }
-    cursor = w[cursor]
-    if !sets_key(w, op, key) {
+    let encoded_key = op_key_for_instrument(image, control_op, instrument_slot)
+    if encoded_key < 0 {
+      continue
+    }
+    let slot = resolve_walk_slot(
+      mode, schema, mask_lo, mask_hi, encoded_key, passed_effect,
+    )
+    if slot < 0 {
       continue
     }
     let outer = eval_control_op(
-      reader, w, op, link, c, num, den, entry_tick, ticks,
+      bus, image, control_op, clock_link, c, num, den, entry_tick, ticks,
     )
-    if outer.is_absent() {
-      continue
-    }
-    value = match key.nesting() {
-      Override => outer.or_else(value)
-      Multiply => value.times(outer)
+    if !outer.is_absent() {
+      values[slot] = @control.Control::apply_encoded(
+        encoded_key,
+        current=values[slot],
+        outer~,
+      )
     }
   }
-  value
-}
-
-///|
-/// Whom a `ControlCursor` reads for.
-priv enum ControlReader {
-  /// A note: what is about sound up to the first effect, and all that is about notes.
-  OfNote
-  /// An effect: what is about sound up to the next one.
-  OfPlace
-}
-
-///|
-/// Reusable pull-based cursor that walks a route once, yielding each non-absent
-/// `(key_code, value)`, from the inside out.
-struct ControlCursor {
-  bus : BusReader
-  mut image : Image
-  mut link : Int32
-  mut reader : ControlReader
-  /// Whether an effect stood before `link`.
-  mut has_passed : Bool
-  /// The moment that is read, on the clock of the material.
-  time : Position
-  mut entry_tick : Int64
-  mut ticks : Int64
-  mut instrument_slot : Int32
-  mut key_code : Int32
-  mut value : @control.ControlValue
-}
-
-///|
-pub fn control_cursor(bus : BusReader) -> ControlCursor {
-  {
-    bus,
-    image: no_image,
-    link: 0,
-    reader: OfNote,
-    has_passed: false,
-    time: Position(),
-    entry_tick: 0L,
-    ticks: 1L,
-    instrument_slot: -1,
-    key_code: -1,
-    value: @control.ControlValue::absent(),
-  }
-}
-
-///|
-/// Read what is set for the onset at `index`, whose instrument is `instrument_slot`.
-pub fn begin_controls(
-  cursor : ControlCursor,
-  query : ScoreQuery,
-  index : Int32,
-  instrument_slot~ : Int32,
-) -> Unit {
-  let { lo, route, .. } = query.rows[index]
-  cursor.time.mixed(lo.c, lo.num, lo.den)
-  cursor.entry_tick = query.entry_tick
-  cursor.ticks = query.ticks
-  cursor.begin(query.image, -route, OfNote, instrument_slot)
-}
-
-///|
-fn ControlCursor::begin(
-  self : ControlCursor,
-  image : Image,
-  link : Int32,
-  reader : ControlReader,
-  instrument_slot : Int32,
-) -> Unit {
-  self.image = image
-  self.link = link
-  self.reader = reader
-  self.has_passed = false
-  self.instrument_slot = instrument_slot
-  self.key_code = -1
-  self.value = @control.ControlValue::absent()
-}
-
-///|
-/// Whether `code` is one that is read at this point of the route.
-fn ControlCursor::takes(self : ControlCursor, code : Int32) -> Bool {
-  match self.reader {
-    OfNote =>
-      !self.has_passed || !@control.Control::is_encoded_about_sound(code)
-    OfPlace => @control.Control::is_encoded_about_sound(code)
-  }
-}
-
-///|
-pub fn next_control(self : ControlCursor) -> Bool {
-  let w = self.image
-  while self.link != 0 {
-    self.bus.visits += 1
-    let op = w[self.link + 1]
-    let clock = w[self.link + 2]
-    self.link = w[self.link]
-    if place_of(op) >= 0 {
-      if self.reader is OfPlace {
-        break
-      }
-      self.has_passed = true
-      continue
-    }
-    let code = op_key_for_instrument(w, op, self.instrument_slot)
-    if code < 0 || !self.takes(code) {
-      continue
-    }
-    let outer = self.read(w, op, clock)
-    if outer.is_absent() {
-      continue
-    }
-    self.key_code = code
-    self.value = outer
-    return true
-  }
-  // No score is kept after it was read.
-  self.link = 0
-  self.image = no_image
-  false
-}
-
-///|
-fn ControlCursor::read(
-  self : ControlCursor,
-  w : Image,
-  op : Int32,
-  clock : Int32,
-) -> @control.ControlValue {
-  let { time, .. } = self
-  eval_control_op(
-    self.bus,
-    w,
-    op,
-    clock,
-    time.c,
-    time.num,
-    time.den,
-    self.entry_tick,
-    self.ticks,
-  )
-}
-
-///|
-pub fn control_key_code(cursor : ControlCursor) -> Int32 {
-  cursor.key_code
-}
-
-///|
-pub fn control_value(cursor : ControlCursor) -> @control.ControlValue {
-  cursor.value
 }
 
 ///|

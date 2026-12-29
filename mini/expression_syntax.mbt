@@ -21,39 +21,15 @@ priv enum MiniLiteral {
 }
 
 ///|
-priv enum MiniFilterKind {
-  LowPass
-  HighPass
-}
-
-///|
-fn MiniFilterKind::control_key(self : MiniFilterKind) -> @control.Control {
-  match self {
-    LowPass => LowpassCutoff
-    HighPass => HighpassCutoff
-  }
-}
-
-///|
-fn MiniFilterKind::resonance_control_key(
-  self : MiniFilterKind,
-) -> @control.Control {
-  match self {
-    LowPass => LowpassResonance
-    HighPass => HighpassResonance
-  }
-}
-
-///|
 fn signal_shape_description(shape : @score.SignalShape) -> String {
   match shape {
-    Ramp => "rise 0→1 once, then hold 1"
-    Sine => "0–1 sine, one period per cycle"
-    Cosine => "sine starting at 1"
-    Saw => "rise 0→1 each cycle"
-    InverseSaw => "fall 1→0 each cycle"
-    Triangle => "0→1→0 each cycle"
-    Square => "0, then 1 for the second half"
+    Ramp => "rises from 0 to 1 in the first cycle, then stays at 1"
+    Sine => "waves between 0 and 1 once a cycle, from the middle"
+    Cosine => "waves between 0 and 1 once a cycle, from the top"
+    Saw => "rises from 0 to 1 in each cycle"
+    InverseSaw => "falls from 1 to 0 in each cycle"
+    Triangle => "rises from 0 to 1 and falls back in each cycle"
+    Square => "is 0 in the first half of each cycle and 1 in the second"
   }
 }
 
@@ -117,12 +93,12 @@ priv enum MiniTransform {
   Ply(@pattern.PlyCount)
   Transpose(Int32, at~ : Int32)
   Degrade(@pattern.Probability)
-  Control(@control.Control, ControlArgument)
+  /// The method, and what each of its arguments sets.
+  Controls(TransformMethod, Array[(@control.Control, ControlArgument)])
   NamedControl(String, Int32, ControlArgument)
   /// The first where a sound of the text has an input of that name, and the
   /// method of Mini elsewhere, or why it cannot be that.
   InputOr(String, Int32, MiniTransform, Result[MiniTransform, SourceProblem])
-  Filter(MiniFilterKind, ControlArgument, ControlArgument?)
   Slice(Int32, QuotedNotation)
   LoopAt(@pattern.TimeScale)
   Every(@time.CycleCount, Array[MiniTransform])
@@ -155,6 +131,17 @@ priv enum MiniChordOp {
   Top(@harmony.TopConstraint)
   Bass(@harmony.BassConstraint)
   VoiceLead(@harmony.VoiceLeadingMode)
+}
+
+///|
+fn MiniChordOp::called(self : MiniChordOp) -> ChordMethod {
+  match self {
+    Range(_) => Range
+    Spacing(_) => Spacing
+    Top(_) => Top
+    Bass(_) => Bass
+    VoiceLead(_) => VoiceLead
+  }
 }
 
 ///|
@@ -342,13 +329,27 @@ fn Parser::parse_method(
     None => ()
   }
   guard (parse_vocab(name) : Method?) is Some(called) else {
-    let known = Method::all().map(Method::name)
-    known.append(self.catalog.effects().iter().map(it => it.name).collect())
-    if method_hint(name, known) is Some(hint) {
-      raise Mistake(method_start, "unknown method '\{name}'; \{hint}")
-    }
-    raise Mistake(method_start, "unknown method '\{name}'")
+    raise unknown_call(
+      method_start,
+      "unknown method",
+      name,
+      self.calls_with_own(Method::all()),
+    )
   }
+  reading(called, () => {
+    self.parse_method_body(called, receiver, method_start, depth)
+  })
+}
+
+///|
+/// What follows the name of a method, applied to `receiver`.
+fn Parser::parse_method_body(
+  self : Parser,
+  called : Method,
+  receiver : MiniExpr,
+  method_start : Int32,
+  depth : Int32,
+) -> MiniExprNode raise SourceProblem {
   match called {
     Instrument => {
       let open_at = self.expect_open_paren()
@@ -364,10 +365,7 @@ fn Parser::parse_method(
         input=None,
       )
     Transform(transform) =>
-      Apply(
-        receiver,
-        self.parse_transform_body(transform, name, method_start, depth),
-      )
+      Apply(receiver, self.parse_transform_body(transform, method_start, depth))
   }
 }
 
@@ -379,6 +377,17 @@ priv enum InputCall {
   InputOrChord(MiniTransform, Result[MiniChordOp, SourceProblem])
   /// The value cannot be one of the input.
   Chord(MiniChordOp)
+}
+
+///|
+/// Whether `.name(…)` can mean an input `name` of the instrument, if it has one.
+/// Only a sound of the text can take the name of a method, and none takes `s`.
+fn is_input_method(instrument : @sound.Instrument, name : String) -> Bool {
+  match (parse_vocab(name) : Method?) {
+    None => true
+    Some(Instrument) => false
+    Some(_) => instrument.is_of_text
+  }
 }
 
 ///|
@@ -396,8 +405,9 @@ fn Parser::read_input(
     return Some(Input(Place(call)))
   }
   let called : Method? = parse_vocab(name)
-  guard !(called is Some(Instrument)) &&
-    self.catalog.has_control(name, of_text=called is Some(_)) else {
+  guard self.catalog
+    .instruments()
+    .any(each => is_input_method(each, name) && each.control(name) is Some(_)) else {
     return None
   }
   let read = () => {
@@ -411,7 +421,7 @@ fn Parser::read_input(
     Some(Transform(transform)) =>
       match
         self.read_either(read, () => {
-          self.parse_transform_body(transform, name, method_start, depth)
+          self.parse_transform_body(transform, method_start, depth)
         }) {
         (Some(input), other) =>
           Some(Input(InputOr(name, method_start, input, other)))
@@ -490,11 +500,25 @@ fn Parser::parse_transform_chain(
         is Some(Input(transform) | InputOrChord(transform, _)) {
         transform
       } else if (parse_vocab(name) : TransformMethod?) is Some(called) {
-        self.parse_transform_body(called, name, step_start, chain_depth)
-      } else {
+        reading(called, () => {
+          self.parse_transform_body(called, step_start, chain_depth)
+        })
+      } else if name.is_empty() {
         raise Mistake(
           step_start,
-          "\{calling_method}() expects a pattern transform; got '\{name}'",
+          "\{calling_method}() takes a method here, without a dot before it",
+        )
+      } else if (parse_vocab(name) : Method?) is Some(_) {
+        raise Mistake(
+          step_start,
+          "'\{name}' cannot be used inside \{calling_method}()",
+        )
+      } else {
+        raise unknown_call(
+          step_start,
+          "unknown method",
+          name,
+          self.calls_with_own(TransformMethod::all()),
         )
       },
     )
@@ -514,10 +538,10 @@ fn Parser::parse_transform_chain(
 fn Parser::parse_transform_body(
   self : Parser,
   called : TransformMethod,
-  name : String,
   method_start : Int32,
   depth : Int32,
 ) -> MiniTransform raise SourceProblem {
+  let name = called.name()
   match called {
     Fast => Fast(self.read_positive_factor(method_start, name))
     Slow => Slow(self.read_positive_factor(method_start, name))
@@ -553,7 +577,9 @@ fn Parser::parse_transform_body(
         rate: cycles.inverse(),
         span: None,
       }
-      Control(Gain, { value: Signal(fade), method_at: method_start, })
+      Controls(called, [
+        (Gain, { value: Signal(fade), method_at: method_start, }),
+      ])
     }
     Gate => {
       let open_at = self.expect_open_paren()
@@ -561,7 +587,9 @@ fn Parser::parse_transform_body(
       let value = self.read_number()
       self.skip_whitespace()
       self.expect_close_paren(open_at)
-      Control(GateRatio, { value: Number(value), method_at: method_start, })
+      Controls(called, [
+        (GateRatio, { value: Number(value), method_at: method_start, }),
+      ])
     }
     Rev => {
       let open_at = self.expect_open_paren()
@@ -704,18 +732,7 @@ fn Parser::parse_transform_body(
       }
       Degrade(p)
     }
-    Lpf => self.read_filter(LowPass, method_start)
-    Hpf => self.read_filter(HighPass, method_start)
-    Attack => Control(Attack, self.read_method_control_argument(method_start))
-    Hold => Control(Hold, self.read_method_control_argument(method_start))
-    Decay => Control(Decay, self.read_method_control_argument(method_start))
-    Sustain => Control(Sustain, self.read_method_control_argument(method_start))
-    Release => Control(Release, self.read_method_control_argument(method_start))
-    Gain => Control(Gain, self.read_method_control_argument(method_start))
-    Pan => Control(Pan, self.read_method_control_argument(method_start))
-    Room => Control(ReverbSend, self.read_method_control_argument(method_start))
-    Delay => Control(DelaySend, self.read_method_control_argument(method_start))
-    Duck => Control(Duck, self.read_method_control_argument(method_start))
+    Lpf | Hpf => self.read_filter(called, method_start)
     Param => {
       let open_at = self.expect_open_paren()
       self.skip_whitespace()
@@ -727,9 +744,22 @@ fn Parser::parse_transform_body(
       self.expect_close_paren(open_at)
       NamedControl(param_name, name_at, argument)
     }
-    Begin => Control(Begin, self.read_method_control_argument(method_start))
-    End => Control(End, self.read_method_control_argument(method_start))
-    Speed => Control(Speed, self.read_method_control_argument(method_start))
+    Attack
+    | Hold
+    | Decay
+    | Sustain
+    | Release
+    | Gain
+    | Pan
+    | Room
+    | Delay
+    | Duck
+    | Begin
+    | End
+    | Speed => {
+      guard! called.controls() is [key]
+      Controls(called, [(key, self.read_method_control_argument(method_start))])
+    }
     Slice => {
       let open_at = self.expect_open_paren()
       self.skip_whitespace()
@@ -804,21 +834,20 @@ fn Parser::parse_transform_body(
 /// The arguments of `.lpf(hz[, q])` or `.hpf(hz[, q])`, after the name.
 fn Parser::read_filter(
   self : Parser,
-  kind : MiniFilterKind,
+  called : TransformMethod,
   method_start : Int32,
 ) -> MiniTransform raise SourceProblem {
+  guard! called.controls() is [cutoff_key, resonance_key]
   let open_at = self.expect_open_paren()
-  let frequency_hz = self.read_control_argument(method_start)
+  let settings = [(cutoff_key, self.read_control_argument(method_start))]
   self.skip_whitespace()
-  let resonance = if !self.at_end() && self.input[self.pos] == ',' {
+  if !self.at_end() && self.input[self.pos] == ',' {
     self.pos += 1
-    Some(self.read_control_argument(method_start))
-  } else {
-    None
+    settings.push((resonance_key, self.read_control_argument(method_start)))
   }
   self.skip_whitespace()
   self.expect_close_paren(open_at)
-  Filter(kind, frequency_hz, resonance)
+  Controls(called, settings)
 }
 
 ///|

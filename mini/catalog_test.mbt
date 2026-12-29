@@ -857,8 +857,8 @@ test "the vocabulary has the sound of a project in place of a built-in one" {
   inspect(
     ["crash", "piano_c4", "bd", "piano_c2"].map(described).join("\n"),
     content=(
-      #|{"name":"crash","description":"local recording, MIDI 69","source":"local"}
-      #|{"name":"piano_c4","description":"local recording, MIDI 69","source":"local"}
+      #|{"name":"crash","description":"recorded at A4","source":"local"}
+      #|{"name":"piano_c4","description":"recorded at A4","source":"local"}
       #|{"name":"bd","description":"my kick","source":"instrument"}
       #|{"name":"piano_c2","description":"grand piano, C2","source":"recorded"}
     ),
