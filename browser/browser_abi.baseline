@@ -142,6 +142,24 @@ pub fn sample_reserve(Int32, Int32, Int32) -> Int32
 
 pub fn sample_store_init(Double) -> Bool
 
+pub fn score_compile() -> ScoreAnswer
+
+pub fn score_restart(FuncRef[() -> Unit]) -> ScoreAnswer
+
+pub fn score_take(Bool, FuncRef[() -> Unit]) -> ScoreAnswer
+
+pub fn score_text_clear() -> Unit
+
+pub fn score_text_push(Int32) -> Unit
+
+pub fn score_word(Int32) -> Int32
+
+pub fn score_word_count() -> Int32
+
+pub fn score_word_push(Int32) -> Unit
+
+pub fn score_words_expect(Int32) -> Unit
+
 // Errors
 
 // Types and methods
@@ -150,6 +168,14 @@ pub(all) enum PlaybackMode {
   None
   Pattern
   Song
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScoreAnswer {
+  Accepted
+  Rejected
+  RestartRequired
+  Problem
 }
 
 // Type aliases
@@ -222,3 +248,12 @@ sample_loaded
 sample_push_char
 sample_reserve
 sample_store_init
+score_compile
+score_restart
+score_take
+score_text_clear
+score_text_push
+score_word
+score_word_count
+score_word_push
+score_words_expect

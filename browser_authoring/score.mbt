@@ -108,7 +108,7 @@ pub fn connect_publisher(
       Ok(input) => input
     }
     let (output, _, _) = @mini.PreparedScore::from_input(input).compile(request) catch {
-      problem => return problem_json(problem).stringify()
+      problem => return problem.wire_json().stringify()
     }
     let (program, _, places) = @compiled.unpack(output)
     guard places.written.is_empty() else {

@@ -347,3 +347,15 @@ pub fn PlaybackInput::decode_wire(
     input => Ok(input)
   }
 }
+
+///|
+/// The problem as a page shows it: what kind it is, and where a mistake stands.
+pub fn SourceProblem::wire_json(self : SourceProblem) -> Json {
+  let message = Json(self.message())
+  match self {
+    Mistake(at, _) | Answered(at, _, _) =>
+      { "kind": "mistake", "at": Json(at), "message": message }
+    OverLimit(_) => { "kind": "over-limit", "message": Json("\{self}") }
+    Internal(_) => { "kind": "internal", "message": message }
+  }
+}

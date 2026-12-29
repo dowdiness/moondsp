@@ -196,7 +196,7 @@ check_manifest \
   '^(dowdiness/moondsp|dowdiness/moondsp/(mini|pattern|player|scheduler|score(/sound)?|song|sounds|time|transport))$'
 check_manifest \
   "browser/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|identity|internal/port|internal/sample_bank|player|score/sound|sounds))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|identity|internal/port|internal/sample_bank|mini|player|score/sound|sounds))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(control|engine/lifecycle|graph|transport|internal/compiled_score|internal/score_program/build|identity|internal/port|internal/sample_bank|mini|player|render|scheduler|score/sound|sounds|time))$'
 check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a

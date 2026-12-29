@@ -84,6 +84,7 @@ pub(all) suberror SourceProblem {
 pub fn SourceProblem::at(Self) -> Int32?
 pub fn SourceProblem::message(Self) -> String
 pub fn SourceProblem::to_string(Self) -> String
+pub fn SourceProblem::wire_json(Self) -> @json.Json
 pub impl Show for SourceProblem
 
 // Types and methods
