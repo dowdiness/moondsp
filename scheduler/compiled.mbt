@@ -576,7 +576,10 @@ fn NoteRow::cache_serials(
   self : NoteRow,
   keys : ReadOnlyArray[@control.Control],
 ) -> Unit {
-  self.serials.fill(0L)
+  let slot_count = @read.schema_slot_count(self.schema)
+  for j in 0..<slot_count {
+    self.serials[j] = 0L
+  }
   for k in keys {
     if @read.follows(self.binding, k) {
       let slot = self.slot_of(k)

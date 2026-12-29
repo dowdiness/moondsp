@@ -1266,24 +1266,31 @@ pub fn[K : Eq, S] VoicePool::note_on(
 }
 
 ///|
-fn[K, S] Voicing::push(
-  self : Voicing[K],
+fn[K, S] VoiceSlot::push(
+  self : VoiceSlot[K],
   source : S,
   value : (S, K) -> ControlValue,
-) -> Unit {
-  for j in 0..<self.count {
-    let index = self.tracked[j]
-    self.apply(index, value(source, self.keys[index]))
+) -> Bool {
+  let generation = self.generation
+  let playing = self.playing
+  for j in 0..<playing.count {
+    let index = playing.tracked[j]
+    let v = value(source, playing.keys[index])
+    if self.generation != generation || self.state is VoiceState::Idle {
+      return false
+    }
+    playing.apply(index, v)
   }
+  true
 }
 
 ///|
 /// Push followed values from `source` into the sounding voice behind `handle`,
 /// applying only keys whose value changed. Returns `true` while the voice
 /// still sounds (including release), and `false` once idle or for a stale
-/// handle. A value some target of its key refuses is not applied: the targets
-/// keep their last value. Allocates nothing when `value` reads without
-/// allocating.
+/// handle (including if `value` re-entrantly steals or silences the voice).
+/// A value some target of its key refuses is not applied: the targets keep
+/// their last value. Allocates nothing when `value` reads without allocating.
 pub fn[K, S] VoicePool::push_follows(
   self : VoicePool[K],
   handle : VoiceHandle,
@@ -1291,8 +1298,7 @@ pub fn[K, S] VoicePool::push_follows(
   value~ : (S, K) -> ControlValue,
 ) -> Bool {
   guard self.sounding_slot(handle) is Some(slot) else { return false }
-  slot.playing.push(source, value)
-  true
+  slot.push(source, value)
 }
 
 ///|
@@ -1306,7 +1312,7 @@ pub fn[K, S] VoicePool::push_follows_all(
 ) -> Unit {
   for slot in self.slots {
     guard !(slot.state is VoiceState::Idle) else { continue }
-    slot.playing.push(source, value)
+    ignore(slot.push(source, value))
   }
 }
 

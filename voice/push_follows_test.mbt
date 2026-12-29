@@ -289,3 +289,91 @@ test "push_follows_all updates all sounding and releasing voices and skips idle 
   let after = level()
   assert_true((after / before - 0.25).abs() < 0.002)
 }
+
+///|
+test "push_follows does not overwrite a voice stolen re-entrantly during value callback" {
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
+  let patch : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    p.constant(1.0)
+  })
+  let pool = @voice.VoicePool(
+    patch,
+    ctx,
+    max_voices=1,
+    mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan),
+  )
+  let feed = TrialFeed::{ value: 1.0, reads: 0, }
+  guard pool.note_on(
+      feed,
+      value=(_, k) => {
+        if k is Gain {
+          @control.ControlValue(1.0)
+        } else {
+          @control.ControlValue::absent()
+        }
+      },
+      follows=TrialFeed::follows,
+    )
+    is Started(first) else {
+    abort("expected Started")
+  }
+  let output = @dsp.StereoBuffer::filled(4)
+  let level = () => {
+    output.left.fill(0.0)
+    output.right.fill(0.0)
+    pool.process(output=output.mut_view())
+    output.left.get(3)
+  }
+  let before = level()
+  // Callback steals the sole slot with a new gain=1.0 voice, then returns 0.0 for the old voice.
+  let still_sounding = pool.push_follows(first, pool, value=(p, _) => {
+    ignore(start(p, fixed([(Gain, 1.0)])))
+    @control.ControlValue(0.0)
+  })
+  assert_false(still_sounding)
+  let after = level()
+  assert_true((after - before).abs() < 0.000001)
+}
+
+///|
+test "push_follows_all does not overwrite a voice stolen re-entrantly during value callback" {
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
+  let patch : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    p.constant(1.0)
+  })
+  let pool = @voice.VoicePool(
+    patch,
+    ctx,
+    max_voices=1,
+    mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan),
+  )
+  let feed = TrialFeed::{ value: 1.0, reads: 0, }
+  guard pool.note_on(
+      feed,
+      value=(_, k) => {
+        if k is Gain {
+          @control.ControlValue(1.0)
+        } else {
+          @control.ControlValue::absent()
+        }
+      },
+      follows=TrialFeed::follows,
+    )
+    is Started(_) else {
+    abort("expected Started")
+  }
+  let output = @dsp.StereoBuffer::filled(4)
+  let level = () => {
+    output.left.fill(0.0)
+    output.right.fill(0.0)
+    pool.process(output=output.mut_view())
+    output.left.get(3)
+  }
+  let before = level()
+  pool.push_follows_all(pool, value=(p, _) => {
+    ignore(start(p, fixed([(Gain, 1.0)])))
+    @control.ControlValue(0.0)
+  })
+  let after = level()
+  assert_true((after - before).abs() < 0.000001)
+}
