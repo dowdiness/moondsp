@@ -65,7 +65,7 @@ test "relocated rows and retained routes match local images" {
           assert_eq(source_start(x,k), source_start(y,k))
           let read_gain = (q : ScoreQuery) => {
             onset_controls.read_onset(bus, q, k)
-            onset_vals[@control.Control::Gain.encode()].unwrap_or(-1.0)
+            onset_controls[Gain].unwrap_or(-1.0)
           }
           assert_eq(read_gain(x), read_gain(y))
           if j == 0 {
@@ -125,7 +125,7 @@ pub fn exercise(n : Int) -> Double {
       if @read.project_span(q,0,span) is Exhausted || @read.start_tick(span) != 11520000000L || @read.finish_tick(span) != 23040000000L { abort("incorrect span") }
       @read.bind_follower(carry,q,0,keys)
       onset_controls.read_onset(bus,q,0)
-      total += onset_vals[@control.Control::Gain.encode()].unwrap_or(-1.0)
+      total += onset_controls[Gain].unwrap_or(-1.0)
     }
     @read.transfer(carry,voice)
     @read.reserve_future(pool,0)
@@ -133,7 +133,7 @@ pub fn exercise(n : Int) -> Double {
     total += @read.reserved_work(pool).to_double()
     ignore(clock.advance(48000U))
     ignore(follow_controls.read_follow(voice,bus,clock))
-    total += follow_vals[@control.Control::Gain.encode()].unwrap_or(-1.0)
+    total += follow_controls[Gain].unwrap_or(-1.0)
     @read.retire(voice)
   }
   total
