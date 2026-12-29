@@ -18,9 +18,9 @@ import {
 // Values
 pub fn dbfs(Double) -> Double?
 
-pub async fn measure(@sound.Sample, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Waveform
+pub async fn measure(@sound.Sample, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Profile
 
-pub fn sample_lines(String, Array[(String, String, Result[Waveform, String])]) -> Array[String]
+pub fn sample_lines(String, Array[(String, String, Result[Profile, String])]) -> Array[String]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -52,7 +52,7 @@ pub impl Show for RenderFailure
 // Types and methods
 type Job
 pub fn Job::Job(@check.AcceptedScore) -> Self raise RenderFailure
-pub async fn Job::load(Self, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Array[(@sound.Sample, Waveform)]
+pub async fn Job::load(Self, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Array[(@sound.Sample, Profile)]
 pub fn Job::looping(Self) -> Looping raise RenderFailure
 pub fn Job::play(Self, log? : Bool) -> Rendering raise RenderFailure
 pub fn Job::to_lines(Self) -> Array[String]
@@ -94,6 +94,14 @@ pub struct PeakTarget {
 pub fn PeakTarget::PeakTarget(Double) -> Self raise PeakTargetOutOfRange
 pub fn PeakTarget::gain(Self, Sound) -> Double raise RenderFailure
 
+#derive(Eq, @debug.Debug)
+pub struct Profile {
+  frames : Int32
+  peak : Double
+  loud_from : Int32
+  loud_until : Int32
+}
+
 pub struct Rendering {
   tail_frames : Int32
   extent : @plan.Extent
@@ -131,14 +139,6 @@ pub(all) struct Stats {
   brightness : Double?
 }
 pub fn Stats::analyze(ArrayView[Float], onsets~ : Int32) -> Self
-
-#derive(Eq, @debug.Debug)
-pub struct Waveform {
-  frames : Int32
-  peak : Double
-  loud_from : Int32
-  loud_until : Int32
-}
 
 // Type aliases
 pub using @plan {type Extent}

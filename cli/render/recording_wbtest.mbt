@@ -5,7 +5,7 @@ fn steps(
   levels : Array[Float],
   rest~ : Int32 = 0,
   layout~ : @moondsp.PcmLayout = Mono,
-) -> Waveform {
+) -> Profile {
   let frames = levels.length() * LOUD_WINDOW + rest
   let width = layout.width()
   let values = FixedArray::makei(frames * width, i => {

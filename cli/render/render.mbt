@@ -122,13 +122,13 @@ pub fn Job::Job(accepted : @check.AcceptedScore) -> Job raise RenderFailure {
 pub async fn Job::load(
   self : Job,
   read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
-) -> Array[(@sound.Sample, Waveform)] {
+) -> Array[(@sound.Sample, Profile)] {
   let { cue, store, .. } = self.accepted
   let loaded = []
   for sample in cue.samples() {
-    let wave = PCM::read(sample, read_sample)
-    wave.register(store, sample)
-    loaded.push((sample, wave.measure()))
+    let pcm = PCM::read(sample, read_sample)
+    pcm.register(store, sample)
+    loaded.push((sample, pcm.measure()))
   }
   loaded
 }

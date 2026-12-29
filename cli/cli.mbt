@@ -208,8 +208,8 @@ async fn run_score(request : Request) -> Int32 {
   say(["", ..rendering.to_lines()])
   if !samples.is_empty() {
     let rows = samples.map(each => {
-      let (sample, wave) = each
-      (sample.sound.name(), project.description(sample), Ok(wave))
+      let (sample, profile) = each
+      (sample.sound.name(), project.description(sample), Ok(profile))
     })
     say(["", ..@render.sample_lines("The samples it plays.", rows)])
   }

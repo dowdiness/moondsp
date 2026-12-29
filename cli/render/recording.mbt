@@ -60,7 +60,7 @@ fn PCM::register(
 /// How long a sample is, how loud, and where: from the first to the last of its
 /// windows that are within 20 dB of the loudest.
 #derive(Eq, @debug.Debug)
-pub struct Waveform {
+pub struct Profile {
   frames : Int32
   peak : Double
   loud_from : Int32
@@ -68,7 +68,7 @@ pub struct Waveform {
 }
 
 ///|
-fn PCM::measure(self : PCM) -> Waveform {
+fn PCM::measure(self : PCM) -> Profile {
   let width = self.layout.width()
   let frames = self.values.length() / width
   let mut peak = 0.0
@@ -118,7 +118,7 @@ fn hundredths_text(n : Int64) -> String {
 
 ///|
 /// Its ends are rounded outwards, so that they hold all that is loud.
-fn Waveform::to_text(self : Waveform) -> String {
+fn Profile::to_text(self : Profile) -> String {
   let { frames, peak, loud_from, loud_until, } = self
   let length = short_seconds(frames)
   guard dbfs(peak) is Some(db) else { return "\{length}, silent" }
@@ -133,7 +133,7 @@ fn Waveform::to_text(self : Waveform) -> String {
 pub async fn measure(
   sample : @sound.Sample,
   read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
-) -> Waveform {
+) -> Profile {
   PCM::read(sample, read_sample).measure()
 }
 
@@ -142,12 +142,12 @@ pub async fn measure(
 /// read.
 pub fn sample_lines(
   title : String,
-  samples : Array[(String, String, Result[Waveform, String])],
+  samples : Array[(String, String, Result[Profile, String])],
 ) -> Array[String] {
   let rows = samples.map(each => {
     let (name, description, heard) = each
     match heard {
-      Ok(wave) => (name, description, wave.to_text())
+      Ok(profile) => (name, description, profile.to_text())
       Err(reason) => (name, "", reason)
     }
   })
