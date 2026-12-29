@@ -1175,13 +1175,13 @@ fn ChordMethod::signature(self : ChordMethod) -> Signature {
       )
     Top =>
       signature(
-        "after chord(...): its highest note, a pitch or a note name (melody)",
+        "after chord(...): its highest note, a pitch, or a note name for any octave (melody)",
         example="chord(\"Cm7 F7\").top(\"Eb\")",
         required=[argument("pitch", Text)],
       )
     Bass =>
       signature(
-        "after chord(...): its lowest note, \"root\" or a note name (inversion)",
+        "after chord(...): its lowest note, \"root\" or a note name without an octave (inversion)",
         example="chord(\"Cm7 F7\").bass(\"root\")",
         required=[argument("bass", Text)],
       )

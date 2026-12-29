@@ -22,6 +22,8 @@ FENCE_MODES = {
 }
 COOKBOOK = "docs/guides/live-coding-cookbook.md"
 REFERENCE = "docs/mini-notation.md"
+LIVE_START = "<!-- LIVE_SYNTAX_REFERENCE_START -->"
+LIVE_END = "<!-- LIVE_SYNTAX_REFERENCE_END -->"
 TABLE = re.compile(
     r"^<!-- vocabulary: ([^\n]*) -->\n<dl>\n(?:  <dt>[^\n]*\n)*</dl>\n", re.MULTILINE
 )
@@ -81,10 +83,8 @@ def extract_blocks(path: Path) -> list[tuple[int, str, str]]:
 
 def live_reference(path: Path) -> list[tuple[int, str, str]]:
     """Read the same HTML section as web/live/vite.config.ts."""
-    before, start, rest = path.read_text(encoding="utf-8").partition(
-        "<!-- LIVE_SYNTAX_REFERENCE_START -->"
-    )
-    reference, end, _ = rest.partition("<!-- LIVE_SYNTAX_REFERENCE_END -->")
+    before, start, rest = path.read_text(encoding="utf-8").partition(LIVE_START)
+    reference, end, _ = rest.partition(LIVE_END)
     if not start or not end:
         raise ValueError(f"missing Live syntax reference in {path}")
 
@@ -120,7 +120,9 @@ def with_tables(text: str, vocabulary: list[tuple[str, str, str]]) -> str:
         body = "".join(row for key in keys for row in rows[key])
         return f"<!-- vocabulary: {match[1]} -->\n<dl>\n{body}</dl>\n"
 
-    filled = TABLE.sub(table, text)
+    filled, tables = TABLE.subn(table, text)
+    if tables != len(re.findall(r"^<!-- vocabulary:", text, re.MULTILINE)):
+        raise SystemExit(f"ERROR: {REFERENCE}: a vocabulary mark has no table right after it")
     if unused:
         raise SystemExit(f"ERROR: {REFERENCE}: in no table: {' '.join(sorted(unused))}")
     return filled
@@ -131,7 +133,10 @@ def check_tables(path: Path, output: str, write: bool) -> bool:
     if len(lines) != 1:
         raise ValueError("the vocabulary was not printed once")
     text = path.read_text(encoding="utf-8")
-    filled = with_tables(text, json.loads(lines[0].removeprefix(VOCABULARY_MARK)))
+    before, start, rest = text.partition(LIVE_START)
+    shown, end, after = rest.partition(LIVE_END)
+    shown = with_tables(shown, json.loads(lines[0].removeprefix(VOCABULARY_MARK)))
+    filled = before + start + shown + end + after
     if filled == text:
         return True
     if write:
@@ -242,7 +247,7 @@ def main() -> int:
             cwd=repo_root,
             check=False,
             stdout=subprocess.PIPE,
-            text=True,
+            encoding="utf-8",
         )
         for line in result.stdout.splitlines():
             if not line.startswith(VOCABULARY_MARK):

@@ -65,7 +65,7 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
 </dl>
 <p><code>let hook = note("B4 D5 A5@4 F#5 G5"); let harmony = chord("Gmaj7 Aadd9").range("F#3 B4").voiceLead().slow(2); hook.transpose(3).s("piano_c6") + harmony.transpose(3).s("pad")</code></p>
 <p class="cheat-note">Drums: <code>bd</code> kick, <code>sd</code> snare, <code>hh</code> closed hat, <code>oh</code> open hat, <code>cp</code> clap, <code>boom</code> long kick, <code>tom</code>, <code>rim</code>, <code>cowbell</code>, <code>shaker</code>, <code>crash</code>. Instruments: <code>triangle</code> (the default), <code>bass</code>, <code>pad</code>, <code>pluck</code>, <code>sawtooth</code>, <code>epiano</code>, <code>organ</code>, <code>marimba</code>, <code>bell</code>, <code>glass</code>, <code>harp</code>, <code>strings</code>, <code>brass</code>, <code>flute</code>, <code>lead</code>, <code>sub</code>, <code>acid</code>.</p>
-<p class="cheat-note">Each note takes the instrument at its onset and keeps it while it sounds. <code>s("bass")</code>, <code>s("sub")</code>, <code>s("acid")</code> and <code>s("boom")</code> play C2, <code>s("tom")</code> plays A2, a sample plays the pitch it was recorded at, and every other instrument plays C4. <code>.s("…")</code> after it keeps that pitch and replaces the sound. The built-in drums sound the same at any pitch, except <code>boom</code>, <code>tom</code> and <code>crash</code>. <code>.transpose()</code> shifts notes, finished chord voicings and sounds played by name.</p>
+<p class="cheat-note"><code>.s("bass pad")</code> chooses the sound per step, as quoted notation does everywhere, and takes any sound, samples too. Each note takes the instrument at its onset and keeps it while it sounds. <code>s("bass")</code>, <code>s("sub")</code>, <code>s("acid")</code> and <code>s("boom")</code> play C2, <code>s("tom")</code> plays A2, a sample plays the pitch it was recorded at, and every other instrument plays C4. <code>.s("…")</code> after it keeps that pitch and replaces the sound. The built-in drums sound the same at any pitch, except <code>boom</code>, <code>tom</code> and <code>crash</code>. <code>.transpose()</code> shifts notes, finished chord voicings and sounds played by name.</p>
 <p class="cheat-note">Notes: <code>C4</code> = MIDI 60 (<code>C-1</code> = 0 through <code>G9</code> = 127). Use <code>#</code> or <code>b</code> for accidentals; octave defaults to 4.</p>
 <p class="cheat-note">Chords: <code>C</code> major, <code>Cm</code> minor; also <code>7</code>, <code>maj7</code>, <code>m7</code>, <code>dim</code>, <code>aug</code>, <code>sus2</code>, <code>sus4</code>, <code>6</code>, <code>m6</code>, <code>add9</code>, <code>9</code>, <code>maj9</code>, <code>m9</code>, <code>mMaj9</code>, <code>11</code>, <code>m11</code>, <code>13</code>, <code>maj13</code>, <code>m13</code>. Append compact modifiers (<code>b5</code>, <code>#5</code>, <code>b9</code>, <code>#9</code>, <code>#11</code>, <code>b13</code>, <code>add9</code>, <code>add11</code>, <code>add13</code>, <code>no3</code>, <code>no5</code>) and slash bass (<code>Fmaj7/C</code>, <code>Cm9/G/2</code>) without parentheses or colons. Write exact voicings as note names with octaves (<code>{C3,Eb3,G3,Bb3,D4}</code>) or MIDI integers (<code>{48,51,55,58,62}</code>), strictly ascending with no spaces, and mix all three freely in one pattern. In <code>chord("C+7")</code>, the quoted <code>+</code> is part of the chord name, not an overlay.</p>
 
@@ -74,8 +74,8 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
 <dl>
   <dt>.range("bounds")</dt><dd>after chord(...): keep its notes between two pitches, as in "C3 C5" (register)</dd>
   <dt>.spacing("spacing")</dt><dd>after chord(...): "close" keeps its notes together, "drop2" opens them (voicing, tight, spread, wide)</dd>
-  <dt>.top("pitch")</dt><dd>after chord(...): its highest note, a pitch or a note name (melody)</dd>
-  <dt>.bass("bass")</dt><dd>after chord(...): its lowest note, "root" or a note name (inversion)</dd>
+  <dt>.top("pitch")</dt><dd>after chord(...): its highest note, a pitch, or a note name for any octave (melody)</dd>
+  <dt>.bass("bass")</dt><dd>after chord(...): its lowest note, "root" or a note name without an octave (inversion)</dd>
   <dt>.voiceLead("mode"?)</dt><dd>after chord(...): move its notes as little as possible, "nearest", or keep shared ones, "common" (smooth)</dd>
 </dl>
 <p><code>chord("Cm9 Bmaj9 Bbmaj9 Abmaj7#11").range("C3 D5").voiceLead().slow(4)</code></p>
@@ -112,7 +112,7 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
 <p><code>s("ping").slice(4, "0 ~ [1 2] 3")</code></p>
 <p class="cheat-note">The index pattern sets the rhythm. Play the first quarter, rest for one beat, play slices 1 and 2 on the third beat, then play slice 3. Append <code>.rev()</code> to reverse the order of events in the cycle, or <code>.speed(-1)</code> to play each slice backwards.</p>
 <p><code>s("ping").loopAt(2)</code></p>
-<p class="cheat-note"><code>.loopAt(n)</code> takes any n above 0 and stretches the pattern to n cycles too. At 120 BPM two cycles last four seconds. The ping plays more slowly and sounds lower. Adding <code>.speed(2)</code> doubles the fitted rate, so the recording ends after two seconds and the next trigger still comes at four seconds.</p>
+<p class="cheat-note"><code>.loopAt(n)</code> takes any n above 0 and makes the pattern n times as long too. At 120 BPM two cycles last four seconds. The ping plays more slowly and sounds lower. Adding <code>.speed(2)</code> doubles the fitted rate, so the recording ends after two seconds and the next trigger still comes at four seconds.</p>
 <p><code>s("ping").slice(4, "0 1 2 3").loopAt(2)</code></p>
 <p><code>s("ping").loopAt(2).slice(4, "0 1 2 3")</code></p>
 <p class="cheat-note">Try these lines separately. In the first, <code>.loopAt(2)</code> stretches the four triggers across two cycles, one per second at 120 BPM. In the second, the final <code>.slice()</code> supplies four triggers per cycle, one every half second. Both use the same fitted playback rate.</p>
@@ -152,7 +152,7 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
 
 <h2 id="changing-values">Values that change over time</h2>
 <p class="cheat-note">Controls such as <code>.gain(n)</code> and <code>.pan(n)</code> take a number, a quoted pattern of numbers such as <code>.gain("0.3 0.8")</code>, or a signal. Quoted notation works as in <code>note("...")</code>, except <code>?</code>. A sounding note follows these changes, including its release. Its envelope does not: <code>.attack</code>, <code>.hold</code>, <code>.decay</code>, <code>.sustain</code> and <code>.release</code> are chosen when a note starts.</p>
-<!-- vocabulary: signals sine.range sine.fast sine.slow .fadeIn .fadeOut -->
+<!-- vocabulary: signals sine.range sine.fast sine.slow -->
 <dl>
   <dt>ramp</dt><dd>rises from 0 to 1 in the first cycle, then stays at 1</dd>
   <dt>sine</dt><dd>waves between 0 and 1 once a cycle, from the middle</dd>
@@ -164,6 +164,10 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
   <dt>.range(from, to)</dt><dd>move between these two values in place of 0 and 1 (depth, scale)</dd>
   <dt>.fast(factor)</dt><dd>move this many times as fast (faster)</dd>
   <dt>.slow(factor)</dt><dd>take this many cycles (slower)</dd>
+</dl>
+<p class="cheat-note">These three methods follow a signal, as in <code>sine.range(0.2, 0.8).slow(4)</code>. The two below follow a pattern, as the others do.</p>
+<!-- vocabulary: .fadeIn .fadeOut -->
+<dl>
   <dt>.fadeIn(cycles)</dt><dd>fade in: rise from silence over this many cycles</dd>
   <dt>.fadeOut(cycles)</dt><dd>fade out: fall to silence over this many cycles and stay there</dd>
 </dl>
@@ -264,7 +268,7 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
   <dt>delay(left_beats, right_beats?, feedback?, damping?);</dt><dd>times of the shared echo in beats, left and right, and how much repeats and is damped (0 to 0.95); without it, 0.75, 1, 0.42 and 0.35; right is as left when only left is given</dd>
   <dt>master(drive, compression?);</dt><dd>the whole mix: saturation (distortion) and glue compressor, from 0 to 1; off without it</dd>
 </dl>
-<p class="cheat-note">Without a start, a part begins where the last of those before it ends. Parts that overlap play together. Each part needs an id of its own: the name in <code>part</code>, or the first argument of <code>part_id</code>, which stays when the name on display changes.</p>
+<p class="cheat-note">Without a start, a part begins at the latest end of the parts before it. <code>bpm</code> can be changed while the song plays. Parts that overlap play together. Each part needs an id of its own: the name in <code>part</code>, or the first argument of <code>part_id</code>, which stays when the name on display changes.</p>
 <p class="cheat-note">Separate calls with commas. Section lengths and explicit starts accept integers or fractions such as <code>3/2</code>; section lengths must be positive and starts must not be negative. Pattern expressions inside sections support <code>+</code> and parentheses.</p>
 <p class="cheat-note">The editor accepts patterns and <code>song(...)</code> without a mode selector. Set tempo with <code>bpm(96);</code> before the pattern or song (or <code>bpm(96)</code> inside <code>song(...)</code>), shared delay with <code>delay(0.75, 1, 0.65, 0.5);</code>, and master bus dynamics with <code>master(0.35, 0.45);</code> before the pattern or song. Declare each at most once; there is no separate header BPM control.</p>
 <!-- LIVE_SYNTAX_REFERENCE_END -->
