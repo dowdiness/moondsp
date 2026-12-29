@@ -157,3 +157,28 @@ test "what a mistake hides stays as small as the text" {
     assert_true(draft.sources.atoms.length() <= 4)
   }
 }
+
+///|
+test "effects are the same while something is begun above the score" {
+  let score = "let b = s(\"bd\").echo(0.3); b.gain(0.5)"
+  let above = "one--"
+  let heading : ReadHeading = (text, catalog) => {
+    score_at: if text.has_prefix("one") {
+      text.find("--").unwrap() + 2
+    } else {
+      0
+    },
+    catalog,
+  }
+  for text in [score, above + score] {
+    let draft = Draft(text, catalog=with_effects, heading~)
+    let before = effect_ids(draft)
+    let at = text.length() - score.length()
+    for i in 1..<=5 {
+      retype(draft, text[:at].to_owned() + "sound"[:i].to_owned() + score)
+      assert_true(draft.state().diagnostic() is Some(_))
+    }
+    retype(draft, text)
+    assert_eq(effect_ids(draft), before)
+  }
+}
