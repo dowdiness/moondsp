@@ -30,7 +30,7 @@ pub fn Exchange::start(self : Exchange) -> Unit {
 /// Take it while no score plays, for `ExecutableScore::restart`. What still sounds rings
 /// out.
 pub fn Exchange::take(self : Exchange) -> Unit {
-  // In this order, as a note that is over by now need not be heard in an effect.
+  // The sounds first, so that no effect is kept for notes that give way.
   self.sounds.commit()
   self.places.commit()
 }
