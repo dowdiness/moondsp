@@ -9,6 +9,7 @@ import {
 
 import {
   "moonbitlang/core/bench",
+  "moonbitlang/core/json",
   "moonbitlang/core/math",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",

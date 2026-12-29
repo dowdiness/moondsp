@@ -21,7 +21,8 @@ pub fn methods_after(
       None => {
         let value = parser.resolve_value(parser.parse_syntax_expr())
         parser.expect_end()
-        parser.calls_with_own(
+        calls_with_own(
+          catalog,
           Method::all().filter(candidate => candidate.follows(value)),
         )
       }

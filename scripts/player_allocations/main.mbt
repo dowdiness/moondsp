@@ -222,7 +222,7 @@ pub fn prepare_active_effects(observe : Int32) -> Unit {
     #|  section("b", 4, stack(s("bd*4").echo(0.07, "1.4 0.5"), s("hh*8")).echo(0.3)
     #|    .hpf(300).pan(tri).room(0.2).delay("0.1 0.3").duck(0.5).fadeOut(4)),
     #|  part("p1", "a"), part("p2", "b"))
-  let { score: source, sounds, } = @instrument.read(text, @sounds.standard()) catch {
+  let { score: source, sounds, .. } = @instrument.read(text, @sounds.standard()) catch {
     _ => abort("text")
   }
   prepare(

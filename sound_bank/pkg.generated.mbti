@@ -35,6 +35,8 @@ pub fn voice_past(VoicePatch) -> Double
 
 pub fn voices(Sounds) -> ReadOnlyArray[VoicePatch]
 
+pub fn with_samples_of(Sounds, @sound.Catalog) -> Sounds
+
 // Errors
 pub(all) suberror EffectMistake {
   EffectMistake(Int32, String)

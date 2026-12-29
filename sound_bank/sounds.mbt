@@ -705,6 +705,13 @@ pub fn add_part(sounds : Sounds, name : String, input~ : String) -> Sounds {
 }
 
 ///|
+/// The same sounds beside the samples of `catalog`, whose names they cannot take.
+#internal(sound_bank)
+pub fn with_samples_of(sounds : Sounds, catalog : @sound.Catalog) -> Sounds {
+  { ..sounds, catalog: sounds.catalog.with_samples_of(catalog), }
+}
+
+///|
 /// All registered instrument voice patches in catalog slot order.
 #internal(sound_bank)
 pub fn voices(sounds : Sounds) -> ReadOnlyArray[VoicePatch] {

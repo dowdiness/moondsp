@@ -60,7 +60,7 @@ the oldest end at once.
 `@instrument.read` gives both parts for a text with sounds of its own:
 
 ```mbt nocheck
-let { score, sounds, } = @instrument.read(text, @sounds.standard())
+let { score, sounds, .. } = @instrument.read(text, @sounds.standard())
 player.compile(score, sounds~).replace()
 ```
 

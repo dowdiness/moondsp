@@ -19,6 +19,7 @@ pub(all) suberror Mistake {
 pub struct Document {
   sounds : @sound_bank.Sounds
   score : String
+  score_at : Int32
 }
 
 // Type aliases

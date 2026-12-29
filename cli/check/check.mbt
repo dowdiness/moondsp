@@ -103,7 +103,7 @@ pub fn check(
   text : String,
   samples~ : ArrayView[@sample_assets.Entry] = [],
 ) -> Verdict raise CheckError {
-  let { score, sounds, } = @instrument.read(text, @sounds.standard()) catch {
+  let { score, sounds, .. } = @instrument.read(text, @sounds.standard()) catch {
     Mistake(at, message) =>
       return Refused(Refusal::unready(text, Mistake(at, message)))
   }

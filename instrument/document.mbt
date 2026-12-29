@@ -12,6 +12,8 @@ pub struct Document {
   /// The score, for `sounds.catalog()`. It has spaces where the sounds were
   /// written, so a position in it is the same in the text.
   score : String
+  /// Where it starts.
+  score_at : Int32
 }
 
 ///|
@@ -53,7 +55,7 @@ pub fn read(
       }
     ],
   )
-  { sounds, score: blank + text[score_at:].to_owned(), }
+  { sounds, score: blank + text[score_at:].to_owned(), score_at, }
 }
 
 ///|

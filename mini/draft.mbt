@@ -492,7 +492,7 @@ fn SourceMap::frame_range(self : SourceMap, serial : Int64) -> SourceRange? {
 }
 
 ///|
-/// Frozen authoring input: text, its catalog, Draft version, and the source map its
+/// Frozen authoring input: the text of a score, its catalog, Draft version, and the source map its
 /// events take their origins from. It contains no runtime closure or
 /// serialized AST.
 struct PlaybackInput {
@@ -584,7 +584,7 @@ fn ParsedSource::compile_program(
 /// Playback acceptance and run eligibility belong to the caller, not this owner.
 struct Draft {
   mut input : String
-  mut catalog : @sound.Catalog
+  mut heading : LiveHeading
   mut at : DraftVersion
   mut mode : MiniSourceMode?
   mut sources : SourceMap
@@ -678,14 +678,19 @@ fn draft_tracking(
 }
 
 ///|
+/// `above` is the mistake that stands above the score.
 fn draft_parse(
-  input : String,
+  score : String,
   at : DraftVersion,
   sources : SourceMap,
   catalog : @sound.Catalog,
+  above : SourceProblem?,
 ) -> DraftParse {
+  if above is Some(problem) {
+    return Unparsable(DraftDiagnostic(at, problem))
+  }
   // Text too long to track is too long to parse, which refuses it.
-  try parse_source(input, origins=sources, catalog~) catch {
+  try parse_source(score, origins=sources, catalog~) catch {
     problem => Unparsable(DraftDiagnostic(at, problem))
   } noraise {
     source => Parsed(source)
@@ -728,12 +733,14 @@ fn draft_verdict(
 
 ///|
 /// Draft checks syntax; `check_playback_within` adds the
-/// player's limits once the player is known.
+/// player's limits once the player is known. `heading` reads what stands above the
+/// score, for the same `catalog`. Without it, the text is all score.
 pub fn Draft::Draft(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  heading~ : ReadHeading = (_, catalog) => { score_at: 0, catalog, },
 ) -> Draft raise DraftEditError {
-  Draft::starting_with(input, None, catalog)
+  Draft::starting_with(input, None, LiveHeading(catalog, heading))
 }
 
 ///|
@@ -757,15 +764,18 @@ fn fresh_sources(
 fn Draft::starting_with(
   input : String,
   query_window : @pattern.QueryWindow?,
-  catalog : @sound.Catalog,
+  unread : LiveHeading,
 ) -> Draft raise DraftEditError {
-  let (at, mode, sources) = fresh_sources(input, next_draft_epoch(), catalog)
-  let analysis = draft_analysis(
-    draft_parse(input, at, sources, catalog),
-    at,
-    query_window,
+  let (heading, problem) = unread.advance(input, [], unread.given)
+  let score = heading.score_in(input)
+  let (at, mode, sources) = fresh_sources(
+    score,
+    next_draft_epoch(),
+    heading.catalog,
   )
-  { input, at, mode, sources, analysis, catalog, }
+  let parse = draft_parse(score, at, sources, heading.catalog, problem)
+  let analysis = draft_analysis(parse, at, query_window)
+  { input, heading, at, mode, sources, analysis, }
 }
 
 ///|
@@ -874,10 +884,12 @@ fn Draft::advance(
   self : Draft,
   input : String,
   edits : Array[TextEdit],
-  catalog : @sound.Catalog,
+  given : @sound.Catalog,
 ) -> DraftState raise DraftEditError {
   guard self.at.revision < DRAFT_IDENTITY_MAX else { raise IdentityExhausted }
-  let facts = draft_recognize(input, catalog)
+  let (heading, problem) = self.heading.advance(input, edits, given)
+  let score = heading.score_in(input)
+  let facts = draft_recognize(score, heading.catalog)
   let mode = draft_tracking(facts, self.mode)
   let baseline = if mode == self.mode {
     self.sources
@@ -889,14 +901,11 @@ fn Draft::advance(
     None => baseline
   }
   let at = DraftVersion(self.at.epoch, self.at.revision + 1L)
-  let analysis = draft_analysis(
-    draft_parse(input, at, sources, catalog),
-    at,
-    self.analysis.query_window(),
-  )
+  let parse = draft_parse(score, at, sources, heading.catalog, problem)
+  let analysis = draft_analysis(parse, at, self.analysis.query_window())
   // Commit only after all validation and checked identity allocation succeeded.
   self.input = input
-  self.catalog = catalog
+  self.heading = heading
   self.at = at
   self.mode = mode
   self.sources = sources
@@ -913,15 +922,28 @@ pub fn Draft::edit(
   try {
     let edits = draft_validate_edits(self.input, transaction.edits)
     guard !edits.is_empty() else { return Ok(self.state()) }
-    Ok(self.advance(draft_apply_edits(self.input, edits), edits, self.catalog))
+    Ok(
+      self.advance(
+        draft_apply_edits(self.input, edits),
+        edits,
+        self.heading.given,
+      ),
+    )
   } catch {
     error => Err(error)
   }
 }
 
 ///|
+/// The catalog that was given, without the names of the heading.
 pub fn Draft::catalog(self : Draft) -> @sound.Catalog {
-  self.catalog
+  self.heading.given
+}
+
+///|
+/// What stands above the score. While that has a mistake, what it was before.
+pub fn Draft::above(self : Draft) -> String {
+  self.heading.text
 }
 
 ///|
@@ -931,11 +953,12 @@ pub fn Draft::extend_catalog(
   self : Draft,
   next : @sound.Catalog,
 ) -> Result[DraftState, DraftEditError] {
-  guard next.extends_layout(self.catalog) else {
+  let given = self.heading.given
+  guard next.extends_layout(given) else {
     return Err(InvalidEdit("sample catalog must extend the current layout"))
   }
-  if next.samples().length() == self.catalog.samples().length() &&
-    next.instruments().length() == self.catalog.instruments().length() {
+  if next.samples().length() == given.samples().length() &&
+    next.instruments().length() == given.instruments().length() {
     return Ok(self.state())
   }
   Ok(self.advance(self.input, [], next)) catch {
@@ -950,12 +973,17 @@ pub fn Draft::reset(
   input : String,
 ) -> Result[DraftState, DraftEditError] {
   try
-    Draft::starting_with(input, self.analysis.query_window(), self.catalog)
+    Draft::starting_with(
+      input,
+      self.analysis.query_window(),
+      LiveHeading(self.heading.given, self.heading.read),
+    )
   catch {
     error => Err(error)
   } noraise {
     fresh => {
       self.input = fresh.input
+      self.heading = fresh.heading
       self.at = fresh.at
       self.mode = fresh.mode
       self.sources = fresh.sources
@@ -971,7 +999,10 @@ pub fn Draft::prepare_playback(
 ) -> Result[PlaybackInput, DraftDiagnostic] {
   match self.analysis.diagnostic() {
     Some(diagnostic) => Err(diagnostic)
-    None => Ok(PlaybackInput(self.input, self.at, self.sources, self.catalog))
+    None => {
+      let score = self.heading.score_in(self.input)
+      Ok(PlaybackInput(score, self.at, self.sources, self.heading.catalog))
+    }
   }
 }
 

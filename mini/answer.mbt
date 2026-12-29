@@ -51,8 +51,8 @@ fn unknown_call(
 /// The calls that the text of the score adds to those of `T`, and then those: the
 /// sounds that work on a phrase, and the inputs of its other sounds and of the
 /// host's.
-fn[T : Vocab] Parser::calls_with_own(
-  self : Parser,
+fn[T : Vocab] calls_with_own(
+  catalog : @sound.Catalog,
   items : Array[T],
 ) -> Array[Call] {
   let calls : Array[Call] = []
@@ -72,7 +72,7 @@ fn[T : Vocab] Parser::calls_with_own(
       example: None,
     })
   }
-  for effect in self.catalog.effects() {
+  for effect in catalog.effects() {
     let inputs = (is_needed : Bool) => {
       effect.inputs
       .iter()
@@ -87,7 +87,7 @@ fn[T : Vocab] Parser::calls_with_own(
       inputs(false),
     )
   }
-  for instrument in self.catalog.instruments() {
+  for instrument in catalog.instruments() {
     for control in instrument.controls {
       if is_input_method(instrument, control.name) {
         own(

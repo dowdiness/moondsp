@@ -187,7 +187,8 @@ pub struct DelayConfig {
 pub fn DelayConfig::default() -> Self
 
 type Draft
-pub fn Draft::Draft(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
+pub fn Draft::Draft(String, catalog? : @sound.Catalog, heading? : (String, @sound.Catalog) -> Heading raise SourceProblem) -> Self raise DraftEditError
+pub fn Draft::above(Self) -> String
 pub fn Draft::catalog(Self) -> @sound.Catalog
 pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[Playable, DraftDiagnostic]
 pub fn Draft::edit(Self, EditTransaction) -> Result[DraftState, DraftEditError]
@@ -219,6 +220,11 @@ pub impl @json.ToJson for DraftVersion
 
 type EditTransaction
 pub fn EditTransaction::EditTransaction(base~ : DraftVersion, edits~ : Array[TextEdit]) -> Self
+
+pub(all) struct Heading {
+  score_at : Int32
+  catalog : @sound.Catalog
+}
 
 #derive(Eq, @debug.Debug)
 pub struct MasterConfig {
@@ -348,6 +354,7 @@ pub fn SignalGraph::window(Self) -> @time.Rational
 
 pub enum SoundSource {
   Instrument
+  Written
   Generated
   Recorded
   Local
