@@ -444,7 +444,7 @@ test "a refusal shows a figure that is not a number, or too large for one" {
 }
 
 ///|
-test "realistic multi-layer song is admitted while sub-block repeating song multiplies per window" {
+test "realistic multi-layer song is admitted and laps shorter than a block share it" {
   let song_12 =
     #|bpm(108);
     #|let pad = chord("Bm9 Gmaj7 Dmaj9 A6").slow(8).s("pad").attack(2.5).release(4).gain(0.22).lpf(sine.range(500, 2200).slow(8), 1.2).room(0.7);
@@ -473,7 +473,7 @@ test "realistic multi-layer song is admitted while sub-block repeating song mult
       parse_play_source(song_12 + ".repeat()", query_window=window) is Ok(_),
     )
   }
-  // A repeating song shorter than one block multiplies by covered repetitions.
+  // Laps shorter than one block divide it, so only their density counts.
   let short_once = "song(section(\"tiny\", 1/100, s(\"bd*1024\")), part(\"p1\", \"tiny\"))"
   assert_true(
     parse_play_source(short_once, query_window=calibrated_window()) is Ok(_),
@@ -481,6 +481,13 @@ test "realistic multi-layer song is admitted while sub-block repeating song mult
   assert_true(
     parse_play_source(
       short_once + ".repeat()",
+      query_window=calibrated_window(),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    parse_play_source(
+      short_once.replace(old="1024", new="8192") + ".repeat()",
       query_window=calibrated_window(),
     )
     is Err(OverLimit(Budget(_))),
@@ -504,8 +511,14 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
       ),
     }
   }
+  // Nothing here grows with the window's width.
   fn cost(events : Double, calls : Double) -> SectionCost {
-    { events, work: calls, width: 1.0, layers: [], }
+    {
+      events: { whole: events, fixed: events, },
+      work: { whole: calls, fixed: calls, },
+      width: 1.0,
+      layers: [],
+    }
   }
   let separated = [part(0, "a"), part(2, "b")]
   let peak = exact_arrangement_peak(
@@ -543,7 +556,7 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
     false,
     w,
   )
-  assert_eq(copies_peak.events.value, 96.0 * per_use)
+  assert_true((copies_peak.events.value - 96.0 * per_use).abs() < 1.0e-9)
   assert_eq(copies_peak.events.active.length(), 96)
 
   // Laps past the old cap of 16385 stay exact. Laps that saturate are no

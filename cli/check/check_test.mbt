@@ -357,13 +357,13 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
 test "check handles every wrapping stack without out-of-bounds crash" {
   let source =
     #|let a = s("bd");
-    #|let b = s("sd*12000");
+    #|let b = s("sd*24000");
     #|stack(a, b).every(2, rev())
   let verdict = live(source)
   guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected PlaybackBudget refusal for stack().every()")
   }
-  assert_eq(detail.budget, EventsPerBlock)
+  assert_eq(detail.budget, QueryWork)
   assert_true(detail.usage is Measured(_))
 }
 
@@ -401,10 +401,11 @@ test "check splits additive layer shares and preserves section window on single-
 
 ///|
 test "check reports seam peak window intersecting both adjacent sections" {
+  // Either section fits alone. Where they meet, both have notes that are cut.
   let source =
     #|song(
-    #|  section("a", 4, s("bd*13500")),
-    #|  section("b", 4, s("sd*13500")),
+    #|  section("a", 4, s("bd*22800")),
+    #|  section("b", 4, s("sd*22800")),
     #|  part("p1", "a", 0),
     #|  part("p2", "b", 4)
     #|)
@@ -430,7 +431,7 @@ test "check attributes use-site .ply() and .slow() transforms to their layer" {
     (
       #|let kick = s("bd");
       #|let hats = s("hh*512");
-      #|kick.ply(16).ply(8) + hats
+      #|kick.ply(64).ply(64).ply(8) + hats
     ),
   )
   guard ply_verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
@@ -466,7 +467,7 @@ test "check reports global arrangement peak rather than stopping at first exceed
     (
       #|let kick = s("bd");
       #|song(
-      #|  section("hot", 4, kick.ply(16).ply(8)),
+      #|  section("hot", 4, kick.ply(64).ply(64).ply(6)),
       #|  part("a", "hot", 0),
       #|  part("b", "hot", 8),
       #|  part("c", "hot", 8)
@@ -488,7 +489,8 @@ test "check reports global arrangement peak rather than stopping at first exceed
 
 ///|
 test "check reports draft composite work as QueryWork rather than compiled QueryCalls" {
-  let source = "s(\"bd\").ply(64)" + Array::make(14, ".degradeBy(0.1)").join("")
+  let source = "s(\"bd*64\").ply(64).ply(3)" +
+    Array::make(14, ".degradeBy(0.1)").join("")
   let verdict = live(source)
   guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected query-work refusal for chained degradeBy draft")
@@ -499,8 +501,8 @@ test "check reports draft composite work as QueryWork rather than compiled Query
 ///|
 test "check preserves dominant layer across .rev() placement on stacked layers" {
   let base =
-    #|let a = s("bd").fast(1.5).ply(64);
-    #|let b = s("sd").fast(2).ply(64);
+    #|let a = s("bd").fast(360).ply(64);
+    #|let b = s("sd").fast(180).ply(64);
     #|
   assert_true(live(base + "b.rev()") is Accepted(_, ..))
   guard live(base + "a.rev()") is Refused(Unready(OverLimit(Budget(alone)), _)) else {
@@ -532,8 +534,8 @@ test "check preserves dominant layer across .rev() placement on stacked layers" 
 ///|
 test "check attributes named anonymous stacks to their binding names without branch collision" {
   let defs =
-    #|let drums = s("bd, sd");
-    #|let perc = s("hh, cp");
+    #|let drums = s("bd*256, sd*256");
+    #|let perc = s("hh*256, cp*256");
     #|
   guard live(defs + "drums.ply(48) + perc.ply(24)")
     is Refused(Unready(OverLimit(Budget(direct)), _)) else {
@@ -559,31 +561,31 @@ test "check attributes named anonymous stacks to their binding names without bra
 
 ///|
 test "check collapses nested anonymous stacks onto outer branches without collision" {
-  guard live("s(\"bd, sd\").ply(48) + s(\"hh, cp\").ply(24)")
+  guard live("s(\"bd*256,sd*256\").ply(48) + s(\"hh*256,cp*256\").ply(24)")
     is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected events-per-block refusal for nested anonymous stacks")
   }
   assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
   assert_eq(detail.heaviest.map(share => "\{share.source}"), [
-    "s(\"bd, sd\").ply(48) (line 1)", "s(\"hh, cp\").ply(24) (line 1)",
+    "s(\"bd*256,sd*256\").ply(48) (line 1)", "s(\"hh*256,cp*256\").ply(24) (line 1)",
   ])
   assert_true(
     detail.heaviest[0].usage is Measured(first) &&
-    first > 193.0 &&
-    first < 194.0,
+    first > 277.0 &&
+    first < 278.0,
   )
   assert_true(
     detail.heaviest[1].usage is Measured(second) &&
-    second > 96.0 &&
-    second < 97.0,
+    second > 140.0 &&
+    second < 141.0,
   )
 }
 
 ///|
 test "check preserves dominant layer across .every() boundary cost composition" {
   let defs =
-    #|let a = s("bd").ply(64);
-    #|let b = s("sd").fast(8).ply(64);
+    #|let a = s("bd").fast(400).ply(64);
+    #|let b = s("sd").fast(200).ply(64);
     #|
   assert_true(live(defs + "b") is Accepted(_, ..))
   guard live(defs + "a.every(2, slow(1.5))")
@@ -607,8 +609,8 @@ test "check reattributes anonymous branches inside mixed named stacks to their p
   let source =
     #|let kick = s("bd");
     #|let snare = s("sd");
-    #|let drums = stack(kick, s("hh").ply(64));
-    #|let perc = stack(snare, s("cp").ply(64));
+    #|let drums = stack(kick, s("hh*256").ply(50));
+    #|let perc = stack(snare, s("cp*256").ply(50));
     #|drums + perc
   guard live(source) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected drums + perc to exceed events-per-block")
@@ -624,13 +626,13 @@ test "check reattributes anonymous branches inside mixed named stacks to their p
   )
   assert_true(
     detail.heaviest[0].usage is Measured(first) &&
-    first > 128.0 &&
-    first < 130.0,
+    first > 144.0 &&
+    first < 145.0,
   )
   assert_true(
     detail.heaviest[1].usage is Measured(second) &&
-    second > 128.0 &&
-    second < 130.0,
+    second > 144.0 &&
+    second < 145.0,
   )
 }
 
@@ -707,7 +709,7 @@ test "check's block-read total follows every layer of a dense stack" {
 test "check counts every lap of a very short repeating song" {
   // A block spans more than 16385 laps from 1/1800000 on. The draft refuses
   // these songs, so its totals reach the report without being compiled.
-  for row in [(900000, "20114"), (1800000, "40225"), (3600000, "80447")] {
+  for row in [(900000, "20003"), (1800000, "40003"), (3600000, "80003")] {
     let (length, used) = row
     let verdict = live(
       "song(section(\"a\", 1/\{length}, s(\"bd\")), part(\"p\", \"a\")).repeat()",

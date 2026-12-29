@@ -572,8 +572,10 @@ test "repeating windows charge the last and first occurrences together" {
     PlaybackInput::text(body + ".repeat()"),
     window=wide,
   )
-  // Four full sounding sections and one split section, never two splits.
-  assert_eq(repeated.cost.events, 5 * 2 * 7)
+  // Four full sounding sections and one split section, never two splits. Two
+  // notes sound together for at most six cycles, and each of the five clips
+  // both of its notes at both ends.
+  assert_eq(repeated.cost.events, 2 * 6 + 5 * 2 * 2)
 }
 
 ///|
@@ -582,10 +584,22 @@ test "query budgets saturate independently before multiplication can wrap" {
   for delta in [-1, 0, 1] {
     for
       cost in [
-        { ..empty_cost, calls: @build.Cost(3500 + delta), },
-        { ..empty_cost, passes: @build.Cost(3500 + delta), },
-        { ..empty_cost, emitted: @build.Cost(512 + delta), },
-        { ..empty_cost, reads: @build.Cost(8192 + delta), },
+        {
+          ..empty_cost,
+          calls: @build.Amount::fixed(@build.Cost(3500 + delta)),
+        },
+        {
+          ..empty_cost,
+          passes: @build.Amount::fixed(@build.Cost(3500 + delta)),
+        },
+        {
+          ..empty_cost,
+          emitted: @build.Amount::fixed(@build.Cost(512 + delta)),
+        },
+        {
+          ..empty_cost,
+          reads: @build.Amount::fixed(@build.Cost(8192 + delta)),
+        },
       ] {
       let audit : ScoreAudit = {
         catalog: @sound.Catalog::standard(),
@@ -607,26 +621,20 @@ test "query budgets saturate independently before multiplication can wrap" {
       }
       assert_eq(accepted is Ok(_), delta <= 0)
       let cap = COST_LIMIT
-      let large = cost.times(@build.Cost(cap))
-      for c in [large, large.times(@build.Cost(cap)), large + cost] {
-        assert_eq(c.calls.0, if cost.calls > @build.Cost(0) { cap } else { 0 })
-        assert_eq(
-          c.passes.0,
-          if cost.passes > @build.Cost(0) {
-            cap
-          } else {
-            0
-          },
-        )
-        assert_eq(
-          c.emitted.0,
-          if cost.emitted > @build.Cost(0) {
-            cap
-          } else {
-            0
-          },
-        )
-        assert_eq(c.reads.0, if cost.reads > @build.Cost(0) { cap } else { 0 })
+      let large = cost.map(amount => amount.times(@build.Cost(cap)))
+      let larger = large.map(amount => amount.times(@build.Cost(cap)))
+      let spent = cost.map(amount => {
+        if amount.count > @build.Cost(0) {
+          cap
+        } else {
+          0
+        }
+      })
+      for c in [large, larger, large + cost] {
+        assert_eq(c.calls.count.0, spent.calls)
+        assert_eq(c.passes.count.0, spent.passes)
+        assert_eq(c.emitted.count.0, spent.emitted)
+        assert_eq(c.reads.count.0, spent.reads)
       }
     }
   }
@@ -639,14 +647,14 @@ test "an export over the counting cap keeps its verdict and its image" {
   let score = finish_score(PlaybackInput::text("note(\"60\")"))
   for
     cost in [
-      { ..empty_cost, calls: @build.Cost(3500), },
-      { ..empty_cost, passes: @build.Cost(3500), },
+      { ..empty_cost, calls: @build.Amount::fixed(@build.Cost(3500)), },
+      { ..empty_cost, passes: @build.Amount::fixed(@build.Cost(3500)), },
     ] {
     let audit : ScoreAudit = {
       catalog: @sound.Catalog::standard(),
       witness: new_witness(score.words),
       at: 0,
-      parts: [cost.times(@build.Cost(20))],
+      parts: [cost.map(amount => amount.times(@build.Cost(20)))],
       used: @read.executable_words(score.program),
       comparison: 0,
       info: blank_score_info(),
@@ -662,7 +670,7 @@ test "an export over the counting cap keeps its verdict and its image" {
     let cap = CONSTRUCTION_LIMIT + 1
     assert_eq(
       compiled.cost.calls,
-      if cost.calls > @build.Cost(0) {
+      if cost.calls.count > @build.Cost(0) {
         cap
       } else {
         0
@@ -670,7 +678,7 @@ test "an export over the counting cap keeps its verdict and its image" {
     )
     assert_eq(
       compiled.cost.passes,
-      if cost.passes > @build.Cost(0) {
+      if cost.passes.count > @build.Cost(0) {
         cap
       } else {
         0
@@ -690,7 +698,9 @@ test "a saturated cost is refused as an overflow, not as a measured total" {
     witness: new_witness(score.words),
     at: 0,
     parts: [
-      { ..empty_cost, reads: @build.Cost(8193), }.times(@build.Cost(COST_LIMIT)),
+      { ..empty_cost, reads: @build.Amount::fixed(@build.Cost(8193)), }.map(amount => {
+        amount.times(@build.Cost(COST_LIMIT))
+      }),
     ],
     used: @read.executable_words(score.program),
     comparison: 0,

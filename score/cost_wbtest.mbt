@@ -34,7 +34,8 @@ test "PatternExpr::query_cost and cost_shares satisfy algebraic bounds across co
   assert_eq(slow_e.query_cost(2.0).events, bd.query_cost(1.0).events)
 
   let ply_e = PatternExpr(Combine(Ply(bd, @pattern.PlyCount(3))))
-  assert_eq(ply_e.query_cost(1.0).events, bd.query_cost(1.0).events * 3.0)
+  // Three times as many in the cycle, and still two that its ends may cut.
+  assert_eq(ply_e.query_cost(1.0).events, 3.0 + 2.0)
 
   let stacked = vm_stack([bd, chord])
   assert_eq(stacked.query_cost(1.0).events, bd_cost.events + chord_cost.events)

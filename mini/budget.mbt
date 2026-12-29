@@ -206,6 +206,15 @@ fn Spending::nearer(self : Spending?, other : Spending) -> Spending? {
 pub fn Spending::explain(self : Spending) -> BudgetUse {
   let { budget, usage, limit, blame, } = self
   let { heaviest, window, } = blame(budget, usage)
+  // A share counts its source alone, which can be less exact than the whole.
+  let heaviest = heaviest.map(share => {
+    ..share,
+    usage: if share.usage < usage {
+      share.usage
+    } else {
+      usage
+    },
+  })
   { budget, usage, limit, window, heaviest, }
 }
 

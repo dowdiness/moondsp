@@ -2,6 +2,7 @@
 
 - **Status:** Accepted 2026-11-30
 - **Date:** 2026-11-30
+- **Amended:** 2026-12-29 ([notes a block meets](#amendment-2026-12-29-shares-and-cuts), #827)
 - **Source:** [Amp thread T-01a21a9b](https://ampcode.com/threads/T-01a21a9b-fab6-7313-a39e-14cd212134d5);
   measurements in the [performance record](../performance/2026-11-27-playback-admission-sequences.md)
 - **Refines:** [ADR-0024](0024-time-maps-defined-once.md) (each time transform
@@ -114,3 +115,14 @@ its own playback material, so admission must run before lowering.
 - **A work budget at query time.** It drops events while playing and refuses
   nothing before Play.
 - **Raise the limits.** The gap between spellings would remain.
+
+## Amendment 2026-12-29: shares and cuts
+
+Decision 6 is replaced, and decision 2 made more exact (#827,
+[design](../plans/2026-12-29-true-note-count.md)).
+
+- For events, `d·w` bounds the share of each note's length that lies in the query and
+  `r` the ends that the query clips. `.ply(n)` therefore multiplies `d` alone.
+- Parts that follow one another divide a query's width. A window spends the largest sum
+  of `d·w` among parts that sound at one instant, plus the `r` of every part it touches.
+- The compiled score is counted by the same two rules, for each amount that has a limit.

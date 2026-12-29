@@ -17,6 +17,7 @@ const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
 
 ///|
 using @build {
+  type Amount,
   type Cost,
   type ScoreCost,
   type ClockPath,
@@ -101,7 +102,7 @@ fn query_cost(
   choice~ : Int32 = 0,
   width~ : @time.Rational,
   clock~ : ClockPath,
-) -> ScoreCost[Cost] raise SourceProblem {
+) -> ScoreCost[Amount] raise SourceProblem {
   witness.query(root~, choice~, width~, clock~) catch {
     e => raise cost_problem(e, at~)
   }

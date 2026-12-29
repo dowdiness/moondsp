@@ -53,7 +53,97 @@ pub fn Cost::admitted(self : Cost, limit : Int32) -> Int32 {
 }
 
 ///|
-/// Measured in `Cost`, admitted and recorded in `Int32`.
+/// How much of one thing a query spends, at most `count` and at most
+/// `share + cuts`. `share` grows with the query's width: of rows, it adds up how
+/// much of each whole lies in the query. `cuts` does not: of rows, it counts the
+/// ends that the query clips. Splitting rows multiplies only their share.
+pub(all) struct Amount {
+  count : Cost
+  share : Double
+  cuts : Cost
+}
+
+///|
+/// An amount that is spent whatever the width.
+pub fn Amount::fixed(count : Cost) -> Amount {
+  { count, share: 0.0, cuts: count, }
+}
+
+///|
+pub impl Add for Amount with fn add(self, b) {
+  {
+    count: self.count + b.count,
+    share: self.share + b.share,
+    cuts: self.cuts + b.cuts,
+  }
+}
+
+///|
+fn Amount::max(self : Amount, b : Amount) -> Amount {
+  {
+    count: self.count.max(b.count),
+    share: self.share.max(b.share),
+    cuts: self.cuts.max(b.cuts),
+  }
+}
+
+///|
+/// Both bound the same amount. The share stays the first one's, since a query
+/// cut into pieces divides it by width, which the smaller of two would not obey.
+fn Amount::min(self : Amount, b : Amount) -> Amount {
+  {
+    count: self.count.min(b.count),
+    share: self.share,
+    cuts: self.cuts.min(b.cuts),
+  }
+}
+
+///|
+pub fn Amount::times(self : Amount, n : Cost) -> Amount {
+  self.pieces(n, n.0.to_double())
+}
+
+///|
+/// `n` queries that together are `ratio` times as wide as this one.
+fn Amount::pieces(self : Amount, n : Cost, ratio : Double) -> Amount {
+  { count: self.count * n, share: self.share * ratio, cuts: self.cuts * n, }
+}
+
+///|
+/// Rows after each whole is split into `n`.
+fn Amount::split(self : Amount, n : Int32) -> Amount {
+  let split = {
+    ..self,
+    count: self.count * Cost(n),
+    share: self.share * n.to_double(),
+  }
+  { ..split, count: split.most(), }
+}
+
+///|
+/// The least cost that is no less than `amount`.
+pub fn Cost::at_least(amount : Double) -> Cost {
+  if amount < COST_LIMIT.to_double() {
+    Cost(amount.ceil().to_int())
+  } else {
+    Cost(COST_LIMIT)
+  }
+}
+
+///|
+/// The smaller of its two bounds.
+pub fn Amount::most(self : Amount) -> Cost {
+  self.count.min(self.cuts + Cost::at_least(self.share))
+}
+
+///|
+/// At least what a query `ratio` times as wide spends of its share.
+pub fn Amount::widened(self : Amount, ratio : Double) -> Amount {
+  { ..self, share: self.share * ratio, }
+}
+
+///|
+/// Measured in `Amount`, admitted and recorded in `Int32`.
 pub(all) struct ScoreCost[N] {
   calls : N
   passes : N
@@ -64,22 +154,38 @@ pub(all) struct ScoreCost[N] {
 }
 
 ///|
-pub let empty_cost : ScoreCost[Cost] = {
-  calls: Cost(0),
-  passes: Cost(0),
-  emitted: Cost(0),
-  events: Cost(0),
-  reads: Cost(0),
+let nothing : Amount = Amount::fixed(Cost(0))
+
+///|
+pub let empty_cost : ScoreCost[Amount] = {
+  calls: nothing,
+  passes: nothing,
+  emitted: nothing,
+  events: nothing,
+  reads: nothing,
   depth: 0,
 }
 
 ///|
-pub impl Default for ScoreCost[Cost] with fn default() {
+pub impl Default for ScoreCost[Amount] with fn default() {
   empty_cost
 }
 
 ///|
-pub impl Add for ScoreCost[Cost] with fn add(self, b) {
+/// The same measurement of every amount.
+pub fn[A, B] ScoreCost::map(self : ScoreCost[A], f : (A) -> B) -> ScoreCost[B] {
+  {
+    calls: f(self.calls),
+    passes: f(self.passes),
+    emitted: f(self.emitted),
+    events: f(self.events),
+    reads: f(self.reads),
+    depth: self.depth,
+  }
+}
+
+///|
+pub impl Add for ScoreCost[Amount] with fn add(self, b) {
   {
     calls: self.calls + b.calls,
     passes: self.passes + b.passes,
@@ -91,10 +197,10 @@ pub impl Add for ScoreCost[Cost] with fn add(self, b) {
 }
 
 ///|
-pub fn ScoreCost::peak(
-  self : ScoreCost[Cost],
-  b : ScoreCost[Cost],
-) -> ScoreCost[Cost] {
+fn ScoreCost::peak(
+  self : ScoreCost[Amount],
+  b : ScoreCost[Amount],
+) -> ScoreCost[Amount] {
   {
     calls: self.calls.max(b.calls),
     passes: self.passes.max(b.passes),
@@ -106,30 +212,12 @@ pub fn ScoreCost::peak(
 }
 
 ///|
-pub fn ScoreCost::times(self : ScoreCost[Cost], n : Cost) -> ScoreCost[Cost] {
-  {
-    calls: self.calls * n,
-    passes: self.passes * n,
-    emitted: self.emitted * n,
-    events: self.events * n,
-    reads: self.reads * n,
-    depth: self.depth,
-  }
-}
-
-///|
-pub fn ScoreCost::admitted(
-  self : ScoreCost[Cost],
-  limit : Int32,
-) -> ScoreCost[Int32] {
-  {
-    calls: self.calls.admitted(limit),
-    passes: self.passes.admitted(limit),
-    emitted: self.emitted.admitted(limit),
-    events: self.events.admitted(limit),
-    reads: self.reads.admitted(limit),
-    depth: self.depth,
-  }
+fn ScoreCost::pieces(
+  self : ScoreCost[Amount],
+  n : Cost,
+  ratio : Double,
+) -> ScoreCost[Amount] {
+  self.map(amount => amount.pieces(n, ratio))
 }
 
 ///|
@@ -326,6 +414,21 @@ fn count_pieces(width : @time.Rational) -> Cost {
 }
 
 ///|
+fn pieces(width : @time.Rational) -> Amount {
+  { count: count_pieces(width), share: width.to_double(), cuts: Cost(2), }
+}
+
+///|
+/// How often `piece` goes into `width`. A point is one piece.
+fn ratio(width : @time.Rational, piece : @time.Rational) -> Double {
+  if piece.is_positive() {
+    width.to_double() / piece.to_double()
+  } else {
+    1.0
+  }
+}
+
+///|
 /// Whether `ScoreQuery::visit` walks every returned row once for `tag`.
 fn tag_walks_rows(tag : Int32) -> Bool {
   match tag {
@@ -393,7 +496,7 @@ pub fn CostWitness::query(
   choice~ : Int32 = 0,
   width~ : @time.Rational,
   clock~ : ClockPath,
-) -> ScoreCost[Cost] raise CostError {
+) -> ScoreCost[Amount] raise CostError {
   self.query_node(root, choice, width, false, 1, clock)
 }
 
@@ -406,7 +509,7 @@ fn CostWitness::query_node(
   contained : Bool,
   depth : Int32,
   growth : ClockPath,
-) -> ScoreCost[Cost] raise CostError {
+) -> ScoreCost[Amount] raise CostError {
   self.charge(1)
   guard depth <= self.depth_limit else { raise NestingLimit(self.depth_limit) }
   let w = self.words
@@ -414,13 +517,13 @@ fn CostWitness::query_node(
   let cycles = if contained { Cost(1) } else { count_pieces(width) }
   let piece = if width > cost_one_cycle { cost_one_cycle } else { width }
   let point = @time.Rational::from_int(0)
-  let unit = { ..empty_cost, calls: Cost(1), depth, }
+  let unit = { ..empty_cost, calls: Amount::fixed(Cost(1)), depth, }
   fn scaled(n : Int64, d : Int64) -> @time.Rational raise CostError {
     width.mul_checked(@time.Rational(n, d)) catch {
       _ => raise MagnitudeLimit(None)
     }
   }
-  let children : ScoreCost[Cost] = match tag {
+  let children : ScoreCost[Amount] = match tag {
     @core.TAG_SILENCE => empty_cost
     @core.TAG_NOTE
     | @core.TAG_CHORD
@@ -431,7 +534,12 @@ fn CostWitness::query_node(
       } else {
         Cost(1)
       }
-      { ..empty_cost, events: tones, emitted: tones, }.times(cycles)
+      let rows = {
+        count: cycles,
+        share: width.to_double(),
+        cuts: Cost(if width.is_positive() { 2 } else { 1 }),
+      }.times(tones)
+      { ..empty_cost, events: rows, emitted: rows, }
     }
     @core.TAG_FRAME | @core.TAG_REFERENCE | @core.TAG_DEGRADE =>
       self.query_node(w[p + 4], choice, width, contained, depth + 1, growth)
@@ -464,6 +572,7 @@ fn CostWitness::query_node(
       let n = if tag == @core.TAG_EUCLID { w[p + 2] } else { w[p + 1] }
       let total = (if tag == @core.TAG_WEIGHTED { w[p + 3 + 2 * n] } else { n }).to_int64()
       let span = scaled(total, 1L)
+      let slot = if span > cost_one_cycle { cost_one_cycle } else { span }
       let k = count_pieces(span)
       let mut worst = empty_cost
       let mut sum = empty_cost
@@ -472,11 +581,7 @@ fn CostWitness::query_node(
         let child = self.query_node(
           w[p + 4 + i],
           0,
-          if span > cost_one_cycle {
-            cost_one_cycle
-          } else {
-            span
-          },
+          slot,
           true,
           depth + 2,
           growth.child(w, p, i),
@@ -484,15 +589,19 @@ fn CostWitness::query_node(
         worst = worst.peak(child)
         sum = sum + child
       }
-      let upper = worst.times(k)
-      let full = if tag == @core.TAG_EUCLID { upper } else { sum.times(cycles) }
-      {
-        calls: k + upper.calls.min(full.calls),
-        passes: upper.passes.min(full.passes),
-        events: upper.events.min(full.events),
-        emitted: upper.emitted.min(full.emitted),
-        reads: upper.reads.min(full.reads),
-        depth: upper.depth,
+      let upper = worst.pieces(k, ratio(span, slot))
+      if tag == @core.TAG_EUCLID {
+        { ..upper, calls: pieces(span) + upper.calls, }
+      } else {
+        let full = sum.map(amount => amount.times(cycles))
+        {
+          calls: pieces(span) + upper.calls.min(full.calls),
+          passes: upper.passes.min(full.passes),
+          events: upper.events.min(full.events),
+          emitted: upper.emitted.min(full.emitted),
+          reads: upper.reads.min(full.reads),
+          depth: upper.depth,
+        }
       }
     }
     @core.TAG_FAST | @core.TAG_SLOW => {
@@ -520,7 +629,7 @@ fn CostWitness::query_node(
     @core.TAG_REV =>
       self
       .query_node(w[p + 4], choice, piece, true, depth + 2, growth)
-      .times(cycles)
+      .pieces(cycles, ratio(width, piece))
     @core.TAG_LOOP_CYCLE =>
       self
       .query_node(
@@ -531,10 +640,10 @@ fn CostWitness::query_node(
         depth + 2,
         growth.child(w, p, 0),
       )
-      .times(cycles)
+      .pieces(cycles, ratio(width, piece))
     @core.TAG_SCRAMBLE => {
       let n = w[p + 5].to_int64()
-      let k = count_pieces(scaled(n, 1L))
+      let span = scaled(n, 1L)
       let slot_width = @time.Rational(1L, n)
       let slot_span = if piece < slot_width { piece } else { slot_width }
       let child = self.query_node(
@@ -545,8 +654,8 @@ fn CostWitness::query_node(
         depth + 2,
         growth.child(w, p, 0),
       )
-      let upper = child.times(k)
-      { ..upper, calls: k + upper.calls, }
+      let upper = child.pieces(count_pieces(span), ratio(width, slot_span))
+      { ..upper, calls: pieces(span) + upper.calls, }
     }
     // Unlike a mirror, a translated piece can straddle a child cycle.
     @core.TAG_ITER =>
@@ -559,9 +668,9 @@ fn CostWitness::query_node(
         depth + 2,
         growth.child(w, p, 0),
       )
-      .times(cycles)
+      .pieces(cycles, ratio(width, piece))
     @core.TAG_PLY => {
-      let n = Cost(w[p + 5])
+      let n = w[p + 5]
       let child = self.query_node(
         w[p + 4],
         choice,
@@ -570,21 +679,26 @@ fn CostWitness::query_node(
         depth + 1,
         growth.child(w, p, 0),
       )
-      let split = child.times(n)
-      // Each candidate costs a test, at most one copy and one move.
+      let rows = child.events.split(n)
+      // Halving `n` copies down to none, for each end of what is kept.
+      let mut tests = 0
+      for left = n; left > 0; left = left >> 1 {
+        tests += 2
+      }
+      let added = (child.events.count * Cost(n - 1)).min(rows.count)
       {
         ..child,
-        events: split.events,
-        reads: split.reads,
-        passes: child.passes + Cost(3) * split.events,
-        emitted: child.emitted + Cost(w[p + 5] - 1) * child.events,
+        events: rows,
+        reads: child.reads.split(n),
+        passes: child.passes + child.events.times(Cost(tests)) + rows,
+        emitted: child.emitted + { ..rows, count: added, },
       }
     }
     @core.TAG_EVERY =>
       self
       .query_node(w[p + 4], 0, piece, true, depth + 1, growth)
       .peak(self.query_node(w[p + 5], 0, piece, true, depth + 1, growth))
-      .times(cycles)
+      .pieces(cycles, ratio(width, piece))
     @core.TAG_INSTRUMENTS | @core.TAG_SLICE => {
       let first = if tag == @core.TAG_INSTRUMENTS { 4 } else { 5 }
       let a = self.query_node(
@@ -599,22 +713,28 @@ fn CostWitness::query_node(
         depth + 1,
         growth,
       )
-      let b = self
-        .query_node(w[p + 9 - first], 0, point, true, depth + 1, growth)
-        .times(a.events)
-      let both = a + b
-      {
-        ..both,
-        events: if tag == @core.TAG_INSTRUMENTS {
-          a.events
-        } else {
-          b.events
-        },
-        passes: if tag == @core.TAG_INSTRUMENTS {
-          both.passes
-        } else {
-          both.passes + a.events + Cost(2) * b.events
-        },
+      let b = self.query_node(
+        w[p + 9 - first],
+        0,
+        point,
+        true,
+        depth + 1,
+        growth,
+      )
+      let looked_up = {
+        ..a,
+        calls: a.calls + a.events.times(b.calls.count),
+        passes: a.passes + a.events.times(b.passes.count),
+        emitted: a.emitted + a.events.times(b.emitted.count),
+        reads: a.reads + a.events.times(b.reads.count),
+        depth: a.depth.max(b.depth),
+      }
+      if tag == @core.TAG_INSTRUMENTS {
+        looked_up
+      } else {
+        let events = a.events.times(b.events.count)
+        let passes = looked_up.passes + a.events + events.times(Cost(2))
+        { ..looked_up, events, passes, }
       }
     }
     @core.TAG_CONTROL => {
@@ -647,8 +767,10 @@ fn CostWitness::query_node(
       // Single-pass onset collection visits each route link once regardless
       // of common control count or host-declared instrument parameters. What is
       // about sound after an effect is counted too, though a note only passes it.
-      let cost = { ..empty_cost, reads: Cost(1 + depth) + provider, }
-      base + cost.times(base.events)
+      {
+        ..base,
+        reads: base.reads + base.events.times(Cost(1 + depth) + provider),
+      }
     }
     _ => abort("not a score expression")
   }

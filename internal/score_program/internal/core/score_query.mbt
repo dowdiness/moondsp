@@ -14,6 +14,9 @@ struct ScoreRow {
   mut route : Int32
   mut frame : Int32
   mut source_start : Double
+  /// The copies `ply` keeps, while it runs.
+  mut first_copy : Int32
+  mut copies : Int32
   refs : FixedArray[Int32]
   mut count : Int32
 }
@@ -88,6 +91,8 @@ pub fn query_buffer() -> ScoreQuery {
     route: 0,
     frame: 0,
     source_start: 0.0,
+    first_copy: 0,
+    copies: 0,
     refs: FixedArray::make(DEPTH_LIMIT, 0),
     count: 0,
   })

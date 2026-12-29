@@ -103,6 +103,44 @@ fn arrangement_windows(
 }
 
 ///|
+/// For each part, those that sound when it starts, itself among them. More
+/// parts sound together only where one of them starts.
+fn sounding_together(parts : Array[@time.Span]) -> Array[Array[Int32]] {
+  parts.map(part => {
+    [
+      for i, other in parts if other.start <= part.start &&
+      part.start < other.end => i
+    ]
+  })
+}
+
+///|
+/// The largest sum of shares at any instant of one window. Parts that follow
+/// one another divide the window's width between them, so what each spends in
+/// proportion to its width is added only while they sound together.
+fn most_together(
+  together : Array[Array[Int32]],
+  counts : ArrayView[Int32],
+  share : (Int32) -> Double,
+) -> Double {
+  for i, uses in counts; most = 0.0 {
+    if uses > 0 {
+      let sum = together[i].fold(init=0.0, (sum, j) => {
+        if counts[j] > 0 {
+          sum + share(j)
+        } else {
+          sum
+        }
+      })
+      continue most.max(sum)
+    }
+    continue most
+  } nobreak {
+    most
+  }
+}
+
+///|
 /// Resolve a human-readable cycle interval for an active set of occurrences at
 /// sweep timestamp `at`. When the active parts share a non-empty overlap span,
 /// report that overlap (`cycles start..end`); when they only meet across a
