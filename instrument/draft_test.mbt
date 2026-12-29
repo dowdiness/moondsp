@@ -56,6 +56,30 @@ fn identities(draft : @mini.Draft) -> Json raise {
 }
 
 ///|
+/// The numbers of all parts in `sources`, without their places.
+fn ids_of(sources : Json) -> Array[Array[Json]] raise {
+  guard sources is Object(parts) else { fail("no sources") }
+  let ids = []
+  for kind in ["atoms", "literals", "definitions", "references"] {
+    guard parts.get(kind) is Some(Array(rows)) else { fail("no \{kind}") }
+    ids.push(
+      rows
+      .map(row => {
+        match row {
+          // A reference has a binding and what it is bound to.
+          [id, _, _, _, binding, target] if kind == "references" =>
+            [id, binding, target]
+          [id, ..] => [id]
+          _ => fail("no \{kind}")
+        }
+      })
+      .map(row => Json(row)),
+    )
+  }
+  ids
+}
+
+///|
 /// The words of the text at the places of the atoms in `sources`.
 fn words_of(draft : @mini.Draft, sources : Json) -> Array[String] raise {
   guard sources is { "epoch": Number(epoch, ..), "atoms": Array(atoms), .. } else {
@@ -159,7 +183,13 @@ test "a sound that is written letter by letter leaves the notes where they are" 
         assert_eq(words_of(draft, before), words)
         assert_true(draft.above().contains(above))
       })
-      assert_eq(words_of(draft, identities(draft)), words)
+      let (ids, old_ids) = (ids_of(identities(draft)), ids_of(before))
+      assert_eq(ids[0], old_ids[0])
+      // Above another sound, the first letters are a mistake in the sounds, so the
+      // score is not read. Elsewhere they are one in the score, before its names.
+      if at < above.length() {
+        assert_eq(ids, old_ids)
+      }
     }
   }
 }

@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plays (#805). A mistake in a sound is marked at its place. The editor completes the names of the text,
   gives sounds colours, and lists and previews them beside the built-in ones.
 - `@mini.Draft` takes `heading?`, which reads what stands above the score. The draft is then
-  the whole text. An edit in a sound touches no identity in the score.
+  the whole text. An edit in a sound that is there touches no identity in the score.
 - `@instrument.read` says so when a sound stands below something else than sounds.
 - **Breaking:** `@instrument.Document` has `score_at`, where the score starts. A pattern that names
   its fields needs `..`.
