@@ -167,7 +167,7 @@ async test "the tables of the reference are those of the vocabulary" (
   t : @test.Test,
 ) {
   t.write(with_tables(@fs.read_text(REFERENCE)))
-  t.snapshot(filename="../../../\{REFERENCE}")
+  t.snapshot(filename=@fs.realpath(REFERENCE))
 }
 
 ///|
