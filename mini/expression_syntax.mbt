@@ -8,6 +8,11 @@ priv struct MiniSpan {
 }
 
 ///|
+fn MiniSpan::contains(self : MiniSpan, other : MiniSpan) -> Bool {
+  self.start <= other.start && other.end <= self.end
+}
+
+///|
 /// The kind of a quoted pattern literal such as `s("bd sd")`.
 priv enum MiniLiteral {
   Sound

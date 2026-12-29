@@ -20,7 +20,7 @@ fn SourceMap::resolve_origins(
   self : SourceMap,
   expressions : Array[ResolvedMiniExpr],
 ) -> ScoreOrigins raise SourceProblem {
-  let atoms = Map::from_iter(self.atoms.iter().map(a => (a.span.start, a)))
+  let atoms = Map::from_iter(self.read_atoms().map(a => (a.span.start, a)))
   let frames = Map::from_iter(self.literals.iter().map(f => (f.span.start, f)))
   let references = Map::from_iter(
     self.references.iter().map(r => (r.span.start, r)),

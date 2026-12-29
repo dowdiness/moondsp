@@ -120,6 +120,29 @@ test "a word that became part of another one does not come back" {
   retype(draft, "note(\"60.5\")")
   retype(draft, "note(\"60\")")
   assert_true(draft.sources.atoms[0].id != first)
+  let draft = Draft("note(\"60\").gain(saw)")
+  let first = draft.sources.atoms[1].id
+  retype(draft, "note(\"60\").gain(isaw)")
+  retype(draft, "note(\"60\").gain(saw)")
+  assert_true(draft.sources.atoms[1].id != first)
+}
+
+///|
+test "what sounds is still found in the text behind a mistake, until it is touched" {
+  let draft = Draft("note(\"60\").gain(sine)")
+  let signal = draft.sources.atoms.iter().find_first(a => a.kind == "signal")
+  guard signal is Some({ id, .. }) else { fail("no signal") }
+  let found = () => {
+    let lookup = draft.wire_lookup()
+    lookup
+    .locate_signal(id.epoch.serial, id.serial)
+    .map(range => draft.state().text()[range.start:range.end].to_owned())
+  }
+  retype(draft, "note(\"60\").cru.gain(sine)")
+  assert_eq(draft.sources.read_atoms().map(a => a.kind).collect(), ["note"])
+  assert_eq(found(), Some("sine"))
+  retype(draft, "note(\"60\").cru.gain(saw)")
+  assert_eq(found(), None)
 }
 
 ///|
@@ -131,6 +154,6 @@ test "what a mistake hides stays as small as the text" {
     retype(draft, text)
     retype(draft, "note(\"6\{i % 10} 62\").echo(0.\{i + 1})")
     retype(draft, "note(\"6\{i % 10} 62).echo(0.\{i + 1})")
-    assert_true(draft.sources.hidden.length() <= 4)
+    assert_true(draft.sources.atoms.length() <= 4)
   }
 }

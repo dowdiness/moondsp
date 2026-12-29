@@ -330,13 +330,16 @@ pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
 ///|
 /// The atoms and references written inside `span`.
 fn SourceMap::serials_in(self : SourceMap, span : MiniSpan) -> Set[Int64] {
-  let within = (inner : MiniSpan) => {
-    inner.start >= span.start && inner.end <= span.end
-  }
   Set(
     [
-      ..self.atoms.iter().filter(a => within(a.span)).map(a => a.id.serial),
-      ..self.references.iter().filter(r => within(r.span)).map(r => r.id.serial),
+      ..self
+      .read_atoms()
+      .filter(a => span.contains(a.span))
+      .map(a => a.id.serial),
+      ..self.references
+      .iter()
+      .filter(r => span.contains(r.span))
+      .map(r => r.id.serial),
     ],
   )
 }

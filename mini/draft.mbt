@@ -160,6 +160,8 @@ priv struct LiveAtom {
   id : @identity.SourceAtomId
   kind : String
   span : MiniSpan
+  /// Otherwise a mistake elsewhere keeps the parser from it.
+  is_read : Bool
 }
 
 ///|
@@ -168,7 +170,7 @@ fn LiveAtom::LiveAtom(
   kind : String,
   span : MiniSpan,
 ) -> LiveAtom {
-  { id, kind, span, }
+  { id, kind, span, is_read: true, }
 }
 
 ///|
@@ -231,9 +233,8 @@ fn LiveReference::LiveReference(
 priv struct SourceMap {
   epoch : @identity.SourceEpoch
   serial : Int64
+  /// Those that are read, in the order of the parser, and then those that cannot be.
   atoms : Array[LiveAtom]
-  /// Those that are as they were, but that a mistake before them keeps from being read.
-  hidden : Array[LiveAtom]
   literals : Array[LiveLiteral]
   definitions : Array[LiveDefinition]
   references : Array[LiveReference]
@@ -244,17 +245,22 @@ fn SourceMap::SourceMap(
   epoch : @identity.SourceEpoch,
   serial : Int64,
   atoms : Array[LiveAtom],
-  hidden : Array[LiveAtom],
   literals : Array[LiveLiteral],
   definitions : Array[LiveDefinition],
   references : Array[LiveReference],
 ) -> SourceMap {
-  { epoch, serial, atoms, hidden, literals, definitions, references, }
+  { epoch, serial, atoms, literals, definitions, references, }
 }
 
 ///|
 fn SourceMap::empty(epoch : @identity.SourceEpoch) -> SourceMap {
-  SourceMap(epoch, 0L, [], [], [], [], [])
+  SourceMap(epoch, 0L, [], [], [], [])
+}
+
+///|
+/// The atoms of the score that the text is.
+fn SourceMap::read_atoms(self : SourceMap) -> Iter[LiveAtom] {
+  self.atoms.iter().filter(atom => atom.is_read)
 }
 
 ///|
@@ -341,33 +347,6 @@ fn draft_map_untouched_literal(
 }
 
 ///|
-/// Those of `old`, which nobody touched, where nothing was read. One that became a part of
-/// a longer one of its kind is gone, and so is a word if its quotes were read without it.
-fn hidden_atoms(
-  old : Map[String, LiveAtom],
-  read : Array[LiveAtom],
-  literals : Array[RecognizedLiteral],
-) -> Array[LiveAtom] {
-  let starts : @set.Set[(String, Int32)] = @set.Set([])
-  let ends : @set.Set[(String, Int32)] = @set.Set([])
-  for atom in read {
-    starts.insert((atom.kind, atom.span.start))
-    ends.insert((atom.kind, atom.span.end))
-  }
-  old
-  .values()
-  .filter(atom => {
-    let { kind, span, .. } = atom
-    !starts.contains((kind, span.start)) &&
-    !ends.contains((kind, span.end)) &&
-    !literals.any(literal => {
-      literal.span.start <= span.start && span.end <= literal.span.end
-    })
-  })
-  .collect()
-}
-
-///|
 fn SourceMap::advance(
   self : SourceMap,
   facts : SourceRecognition,
@@ -377,7 +356,7 @@ fn SourceMap::advance(
   let old_literals : Map[String, LiveLiteral] = Map([])
   let old_definitions : Map[String, LiveDefinition] = Map([])
   let old_references : Map[String, LiveReference] = Map([])
-  for atom in self.atoms.iter() + self.hidden.iter() {
+  for atom in self.atoms {
     if draft_map_untouched(atom.span, edits) is Some(span) {
       old_atoms[draft_span_key(atom.kind, span)] = { ..atom, span, }
     }
@@ -400,8 +379,12 @@ fn SourceMap::advance(
   let counter = Ref(self.serial)
   let atoms : Array[LiveAtom] = []
   for fact in facts.atoms {
-    let id = match old_atoms.get(draft_span_key(fact.kind, fact.span)) {
-      Some(old) => old.id
+    let key = draft_span_key(fact.kind, fact.span)
+    let id = match old_atoms.get(key) {
+      Some(old) => {
+        old_atoms.remove(key)
+        old.id
+      }
       None =>
         @identity.SourceAtomId::SourceAtomId(
           self.epoch,
@@ -412,7 +395,16 @@ fn SourceMap::advance(
     }
     atoms.push(LiveAtom(id, fact.kind, fact.span))
   }
-  let hidden = hidden_atoms(old_atoms, atoms, facts.literals)
+  for atom in old_atoms.values() {
+    // It is gone if its text is read as something else.
+    let is_gone = facts.literals.any(quotes => quotes.span.contains(atom.span)) ||
+      facts.atoms.any(other => {
+        other.kind == atom.kind && other.span.contains(atom.span)
+      })
+    if !is_gone {
+      atoms.push({ ..atom, is_read: false, })
+    }
+  }
   let literals : Array[LiveLiteral] = []
   for fact in facts.literals {
     let id = match old_literals.get(draft_span_key(fact.kind, fact.span)) {
@@ -486,15 +478,7 @@ fn SourceMap::advance(
     }
     references.push(LiveReference(id, fact, binding))
   }
-  SourceMap(
-    self.epoch,
-    counter.val,
-    atoms,
-    hidden,
-    literals,
-    definitions,
-    references,
-  )
+  SourceMap(self.epoch, counter.val, atoms, literals, definitions, references)
 }
 
 ///|

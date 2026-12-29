@@ -48,7 +48,7 @@ The projected listener-time of a rendered event, mapped from audio-context time 
 The smallest authored sound, note, or chord token attributable as the origin of a playback event. A chord name is treated as a single atom even though it expands into multiple notes.
 
 **Source atom identity**:
-The persistent identity of an authored atom across non-destructive edits, including offset shifts caused by edits elsewhere. Deleting and recreating an atom, including undo reinsertion, creates a new identity rather than continuing the old one. A mistake elsewhere in the text does not end it, even if the atom cannot be read until that is corrected.
+The persistent identity of an authored atom across non-destructive edits, including offset shifts caused by edits elsewhere. Deleting and recreating an atom, including undo reinsertion, creates a new identity rather than continuing the old one. A mistake elsewhere in the text does not end it, even if the atom cannot be read until that is corrected. It ends when its text is read as something else, as `60` in `60.5`.
 _Avoid_: Relying on identical spelling or string matching to establish continuity
 
 **Written effect identity**:
