@@ -335,6 +335,17 @@ test("a sound is read without errors, and nothing in it is taken for a part of t
   }
 });
 
+test("while a sound is typed above others, none of them is taken for a part of the score", () => {
+  const more = "sound soft(pitch, open = 900) {\n  let a = saw(pitch).lpf(open);\n  output 0.2 * a.lpf(800);\n}\n";
+  const score = 'note("c4").s("beep").gain(0.5)';
+  for (let typed = 0; typed <= more.length; typed++) {
+    const source = `${more.slice(0, typed)}\n${SOUNDS_ABOVE}${score}`;
+    const inSounds = parseFacts(source).chains.filter(chain => chain !== score && !score.startsWith(chain));
+    expect(inSounds, more.slice(0, typed)).toEqual([]);
+  }
+  expect(offered(`so|\n${SOUNDS_ABOVE}${score}`, languageOf(new ScoreNames()))).toContain("sound");
+});
+
 test("the words of the sounds are names like others in a score", () => {
   for (const source of [
     'let sound = s("bd"); sound.fast(2)',
