@@ -301,32 +301,7 @@ pub fn StereoDelay::configure(
   config : StereoDelayConfig,
   bpm~ : Bpm = self.bpm,
 ) -> Unit {
-  self.set_taps(
-    bpm,
-    config.left_beats,
-    config.right_beats,
-    config.feedback,
-    config.damping,
-  )
-}
-
-///|
-pub fn StereoDelay::set_taps(
-  self : StereoDelay,
-  bpm : Bpm,
-  left_beats : Double,
-  right_beats : Double,
-  feedback : Double,
-  damping : Double,
-) -> Unit {
-  guard is_finite_positive(left_beats) &&
-    is_finite_positive(right_beats) &&
-    feedback >= 0.0 &&
-    feedback <= FeedbackAmount::max() &&
-    damping >= 0.0 &&
-    damping <= 0.95 else {
-    abort("invalid delay taps")
-  }
+  let { left_beats, right_beats, feedback, damping, } = config
   let times_changed = bpm != self.bpm ||
     left_beats != self.left_beats ||
     right_beats != self.right_beats
