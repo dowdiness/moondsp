@@ -37,6 +37,11 @@ pub fn CompiledGraph::gate(
     Shape(shape~) => if open { shape.gate_on() } else { shape.gate_off() }
     _ => ()
   }
+  if open {
+    for vibrato in self.vibratos {
+      vibrato.reset()
+    }
+  }
   self.release_loops(!open)
 }
 

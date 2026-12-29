@@ -5,7 +5,7 @@ test "all lists every control once, in declaration order" {
     assert_eq(Hash::hash(control), i)
   }
   // A variant left out of the list leaves a hash past its end.
-  assert_eq(all.length(), Hash::hash(@control.Control::Release) + 1)
+  assert_eq(all.length(), Hash::hash(@control.Control::VibratoRate) + 1)
 }
 
 ///|
@@ -34,6 +34,8 @@ fn modelled_domain(control : @control.Control, value : Double) -> Bool {
     LowpassCutoff | HighpassCutoff | LoopCycles => finite && value > 0.0
     LowpassResonance | HighpassResonance =>
       value >= @control.MIN_RESONANCE && value <= @control.MAX_RESONANCE
+    VibratoDepth => value >= 0.0 && value <= @control.MAX_VIBRATO_DEPTH
+    VibratoRate => finite && value > 0.0 && value <= @control.MAX_VIBRATO_RATE
     Note | Speed | OnsetParam(_, ..) | FollowParam(_, ..) => finite
   }
 }
@@ -111,12 +113,14 @@ test "domain_text says each kind of domain, and nothing for every number" {
   assert_eq(text(HighpassResonance), Some("from 0.0001 to 1000"))
   assert_eq(text(Gain), Some("from 0 up"))
   assert_eq(text(LowpassCutoff), Some("above 0"))
+  assert_eq(text(VibratoDepth), Some("from 0 to 12"))
+  assert_eq(text(VibratoRate), Some("above 0 to 40"))
   assert_eq(text(Speed), None)
 }
 
 ///|
-test "instrument-local OnsetParam and FollowParam keep Control::all at 23 built-ins" {
-  assert_eq(@control.Control::all().length(), 23)
+test "instrument-local OnsetParam and FollowParam keep Control::all at 25 built-ins" {
+  assert_eq(@control.Control::all().length(), 25)
   let o0 = @control.Control::OnsetParam(0, instrument=0)
   let o5 = @control.Control::OnsetParam(5, instrument=0)
   let f0 = @control.Control::FollowParam(0, instrument=0)
@@ -196,6 +200,8 @@ test "PatchControl built-ins map 1-to-1 to Control::all" {
     Velocity,
     GateRatio,
     Release,
+    VibratoDepth,
+    VibratoRate,
   ]
   let bank_builtins = @control.Control::all()
   assert_eq(patch_builtins.length(), bank_builtins.length())

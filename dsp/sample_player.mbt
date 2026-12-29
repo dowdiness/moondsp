@@ -281,6 +281,8 @@ fn interpolate_sample(
 ///|
 /// Write both sides of `[start, end_frame)` and return the recording layout.
 /// Mono feeds both sides. The layout survives silence after the final frame.
+/// When `pitch_mod` is provided, each frame's playback step is multiplied by
+/// `pitch_mod[i]`.
 pub fn SamplePlayer::fill(
   self : SamplePlayer,
   output : StereoBuffer,
@@ -292,9 +294,15 @@ pub fn SamplePlayer::fill(
   begin~ : SliceFraction = { fraction: 0.0, },
   end~ : SliceFraction = { fraction: 1.0, },
   loop_samples~ : Double = 0.0,
+  pitch_mod? : AudioBuffer,
 ) -> PcmLayout {
   guard start >= 0 && start <= end_frame && end_frame <= output.length() else {
     abort("invalid sample output range")
+  }
+  if pitch_mod is Some(ratio) {
+    guard end_frame <= ratio.length() else {
+      abort("invalid sample ratio buffer length")
+    }
   }
   let changed = self.phase is Idle || self.number != number.entry
   if changed && start < end_frame {
@@ -348,7 +356,11 @@ pub fn SamplePlayer::fill(
     }
   }
   let rate = self.cache.resolve(block, changed, pitch, speed, loop_samples)
-  let written = self.render(block, output, start, end_frame, rate)
+  let written = match pitch_mod {
+    None => self.render(block, output, start, end_frame, rate)
+    Some(ratio) =>
+      self.render_modulated(block, output, ratio, start, end_frame, rate)
+  }
   // A slice can widen next block, but no slice can extend past the recording.
   if written < end_frame ||
     self.position < 0 ||
@@ -393,6 +405,48 @@ fn SamplePlayer::render(
     left.set(i, l)
     right.set(i, r)
     self.position = position + rate
+    i += 1
+  }
+  i
+}
+
+///|
+/// Per-sample pitch-ratio modulated playback loop.
+fn SamplePlayer::render_modulated(
+  self : SamplePlayer,
+  block : SampleBlock,
+  output : StereoBuffer,
+  ratio : AudioBuffer,
+  start : Int32,
+  end_frame : Int32,
+  rate : Double,
+) -> Int32 {
+  guard is_finite(rate) else { return start }
+  let memory = self.store.memory
+  let stride = block.layout.width()
+  let left = output.left
+  let right = output.right
+  let mut i = start
+  while i < end_frame {
+    let m = ratio.get(i).to_double()
+    guard is_finite(m) else { break }
+    let position = self.position
+    guard position >= self.first.to_double() &&
+      position <= self.last.to_double() else {
+      break
+    }
+    let whole = position.to_int()
+    let fraction = position - whole.to_double()
+    let index = block.start + whole * stride
+    let l = interpolate_sample(memory, index, stride, fraction)
+    let r = if block.layout is Stereo {
+      interpolate_sample(memory, index + 1, stride, fraction)
+    } else {
+      l
+    }
+    left.set(i, l)
+    right.set(i, r)
+    self.position = position + rate * m
     i += 1
   }
   i

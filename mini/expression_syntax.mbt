@@ -732,7 +732,7 @@ fn Parser::parse_transform_body(
       }
       Degrade(p)
     }
-    Lpf | Hpf => self.read_filter(called, method_start)
+    Lpf | Hpf | Vib => self.read_control_pair(called, method_start)
     Param => {
       let open_at = self.expect_open_paren()
       self.skip_whitespace()
@@ -831,8 +831,8 @@ fn Parser::parse_transform_body(
 }
 
 ///|
-/// The arguments of `.lpf(hz[, q])` or `.hpf(hz[, q])`, after the name.
-fn Parser::read_filter(
+/// The arguments of a 1-or-2-control method (`.lpf`, `.hpf`, `.vib`), after the name.
+fn Parser::read_control_pair(
   self : Parser,
   called : TransformMethod,
   method_start : Int32,

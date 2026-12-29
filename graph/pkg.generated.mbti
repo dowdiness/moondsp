@@ -141,15 +141,16 @@ pub fn[K] PatchBuilder::gate(Self[K], K) -> GateSignal[K]
 pub fn[K] PatchBuilder::input(Self[K]) -> Signal[K]
 pub fn[K] PatchBuilder::node_count(Self[K]) -> Int32
 pub fn[K] PatchBuilder::noise(Self[K], seed? : UInt32) -> Signal[K]
-pub fn[K] PatchBuilder::oscillator(Self[K], &SignalInput, waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::oscillator(Self[K], &SignalInput, waveform~ : @dsp.Waveform, phase? : Signal[K], pitch_mod? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::param(Self[K], K, default~ : Double, unit? : ControlUnit, scale? : Double) -> Signal[K]
-pub fn[K] PatchBuilder::sample_player(Self[K], number? : &SettingInput, pitch? : &SettingInput, speed? : &SettingInput, begin? : &SettingInput, end? : &SettingInput, loop_samples? : &SettingInput) -> StereoSignal[K]
-pub fn[K] PatchBuilder::saw(Self[K], &SignalInput, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::sample_player(Self[K], number? : &SettingInput, pitch? : &SettingInput, speed? : &SettingInput, begin? : &SettingInput, end? : &SettingInput, loop_samples? : &SettingInput, pitch_mod? : Signal[K]) -> StereoSignal[K]
+pub fn[K] PatchBuilder::saw(Self[K], &SignalInput, phase? : Signal[K], pitch_mod? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::shape(Self[K], gate? : GateSignal[K], attack? : &SettingInput, hold? : &SettingInput, decay? : &SettingInput, sustain? : &SettingInput, release? : &SettingInput, ends_with_note? : Bool) -> Signal[K]
-pub fn[K] PatchBuilder::sine(Self[K], &SignalInput, phase? : Signal[K]) -> Signal[K]
-pub fn[K] PatchBuilder::square(Self[K], &SignalInput, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::sine(Self[K], &SignalInput, phase? : Signal[K], pitch_mod? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::square(Self[K], &SignalInput, phase? : Signal[K], pitch_mod? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::stereo_input(Self[K]) -> StereoSignal[K]
-pub fn[K] PatchBuilder::triangle(Self[K], &SignalInput, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::triangle(Self[K], &SignalInput, phase? : Signal[K], pitch_mod? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::vibrato(Self[K], rate? : &SettingInput, depth? : &SettingInput) -> Signal[K]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PatchRejection[K] {

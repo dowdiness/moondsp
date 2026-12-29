@@ -8,6 +8,7 @@
 ///|
 // Re-export dsp/ package — DSP primitives, tagless algebra, utilities.
 pub using @dsp {
+  DEFAULT_VIBRATO_RATE,
   type AudioBuffer,
   type StereoBuffer,
   type StereoView,

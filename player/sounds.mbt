@@ -423,7 +423,11 @@ pub fn NoteVoice::to_patch(
 ) -> VoicePatch raise VoicePatchError {
   VoicePatch::build(voices=self.voices, b => {
     let freq = b.param(Note, default=440.0, unit=MidiToHz)
-    let osc = b.oscillator(freq, waveform=self.waveform)
+    let vib = b.vibrato(
+      rate=b.bind(VibratoRate, default=@moondsp.DEFAULT_VIBRATO_RATE),
+      depth=b.bind(VibratoDepth, default=0.0),
+    )
+    let osc = b.oscillator(freq, waveform=self.waveform, pitch_mod=vib)
     shape_voice(
       b,
       osc,
@@ -452,6 +456,10 @@ pub fn SamplerVoice::to_patch(
   self : SamplerVoice,
 ) -> VoicePatch raise VoicePatchError {
   let patch : @moondsp.Patch[@moondsp.PatchControl] = @moondsp.Patch::build_stereo(b => {
+      let vib = b.vibrato(
+        rate=b.bind(VibratoRate, default=@moondsp.DEFAULT_VIBRATO_RATE),
+        depth=b.bind(VibratoDepth, default=0.0),
+      )
       let sample = b.sample_player(
         number=b.bind(SampleNumber),
         pitch=b.bind(Note),
@@ -459,6 +467,7 @@ pub fn SamplerVoice::to_patch(
         begin=b.bind(Begin),
         end=b.bind(End),
         loop_samples=b.bind(LoopCycles),
+        pitch_mod=vib,
       )
       let env = voice_envelope(b, self.envelope)
       let highpass = Filter::open_highpass()

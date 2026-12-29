@@ -18,6 +18,8 @@ pub let all_graph_params : FixedArray[NodeParam] = [
   Speed,
   Begin,
   End,
+  VibratoDepth,
+  VibratoRate,
 ]
 
 ///|
@@ -27,7 +29,7 @@ pub(all) enum DspNode[I] {
   Constant(value~ : Double)
   Param(default~ : Double)
   /// An oscillator at the frequency, in Hz, that node `input` gives.
-  Oscillator(input~ : I, waveform~ : Waveform, phase~ : I?)
+  Oscillator(input~ : I, waveform~ : Waveform, phase~ : I?, pitch_mod~ : I?)
   Noise(seed~ : UInt32)
   ExternalInput(channels~ : Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
@@ -66,7 +68,10 @@ pub(all) enum DspNode[I] {
     begin~ : Double,
     end~ : Double,
     loop_samples~ : Double,
+    pitch_mod~ : I?,
   )
+  /// Pitch vibrato LFO outputting the dimensionless pitch ratio `2^(depth * sin(phase) / 12)`.
+  Vibrato(rate~ : Double, depth~ : Double)
 }
 
 ///|
@@ -89,10 +94,18 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
     (Param(default~), Param(default=other_default)) =>
       same_value(default, other_default)
     (
-      Oscillator(input~, waveform~, phase~),
-      Oscillator(input=other_input, waveform=other_waveform, phase=other_phase),
+      Oscillator(input~, waveform~, phase~, pitch_mod~),
+      Oscillator(
+        input=other_input,
+        waveform=other_waveform,
+        phase=other_phase,
+        pitch_mod=other_pitch_mod,
+      ),
     ) =>
-      input == other_input && waveform == other_waveform && phase == other_phase
+      input == other_input &&
+      waveform == other_waveform &&
+      phase == other_phase &&
+      pitch_mod == other_pitch_mod
     (Noise(seed~), Noise(seed=other_seed)) => seed == other_seed
     (ExternalInput(channels~), ExternalInput(channels=other_channels)) =>
       channels == other_channels
@@ -175,7 +188,15 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
     (Pan(input~, position~), Pan(input=other_input, position=other_position)) =>
       input == other_input && same_value(position, other_position)
     (
-      SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~),
+      SamplePlayer(
+        number~,
+        pitch~,
+        speed~,
+        begin~,
+        end~,
+        loop_samples~,
+        pitch_mod~,
+      ),
       SamplePlayer(
         number=other_number,
         pitch=other_pitch,
@@ -183,6 +204,7 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
         begin=other_begin,
         end=other_end,
         loop_samples=other_loop_samples,
+        pitch_mod=other_pitch_mod,
       ),
     ) =>
       same_value(number, other_number) &&
@@ -190,7 +212,10 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       same_value(speed, other_speed) &&
       same_value(begin, other_begin) &&
       same_value(end, other_end) &&
-      same_value(loop_samples, other_loop_samples)
+      same_value(loop_samples, other_loop_samples) &&
+      pitch_mod == other_pitch_mod
+    (Vibrato(rate~, depth~), Vibrato(rate=other_rate, depth=other_depth)) =>
+      same_value(rate, other_rate) && same_value(depth, other_depth)
     _ => false
   }
 }
@@ -217,6 +242,7 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     Pan(_) => Pan
     StereoMixDown(_) => StereoMixDown
     SamplePlayer(_) => SamplePlayer
+    Vibrato(_) => Vibrato
   }
 }
 
@@ -241,9 +267,20 @@ pub fn[I] DspNode::each_input(
     | ExternalInput(_)
     | Adsr(_)
     | Decay(_)
-    | Shape(_)
-    | SamplePlayer(_) => ()
-    Oscillator(input~, phase=second, ..) | Gain(input~, envelope=second, ..) => {
+    | Shape(_) => ()
+    Vibrato(_) => ()
+    SamplePlayer(pitch_mod=Some(mod), ..) => f(Input0, mod)
+    SamplePlayer(pitch_mod=None, ..) => ()
+    Oscillator(input~, phase~, pitch_mod~, ..) => {
+      f(Input0, input)
+      if phase is Some(phase) {
+        f(Input1, phase)
+      }
+      if pitch_mod is Some(mod) {
+        f(Input2, mod)
+      }
+    }
+    Gain(input~, envelope=second, ..) => {
       f(Input0, input)
       if second is Some(second) {
         f(Input1, second)
@@ -280,8 +317,25 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     ExternalInput(channels~) => ExternalInput(channels~)
     Adsr(attack~, decay~, sustain~, release~) =>
       Adsr(attack~, decay~, sustain~, release~)
-    SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
-      SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~)
+    SamplePlayer(
+      number~,
+      pitch~,
+      speed~,
+      begin~,
+      end~,
+      loop_samples~,
+      pitch_mod~,
+    ) =>
+      SamplePlayer(
+        number~,
+        pitch~,
+        speed~,
+        begin~,
+        end~,
+        loop_samples~,
+        pitch_mod=pitch_mod.map(f),
+      )
+    Vibrato(rate~, depth~) => Vibrato(rate~, depth~)
     Decay(time~) => Decay(time~)
     Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) =>
       Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~)
@@ -289,9 +343,10 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
       let input = f(input)
       Filter(input~, mode~, cutoff=f(cutoff), q~)
     }
-    Oscillator(input~, waveform~, phase~) => {
+    Oscillator(input~, waveform~, phase~, pitch_mod~) => {
       let input = f(input)
-      Oscillator(input~, waveform~, phase=phase.map(f))
+      let phase = phase.map(f)
+      Oscillator(input~, waveform~, phase~, pitch_mod=pitch_mod.map(f))
     }
     Delay(input~, max_delay~, delay_time~, feedback~) =>
       Delay(input=f(input), max_delay~, delay_time~, feedback~)
@@ -336,8 +391,9 @@ pub fn[I] DspNode::oscillator(
   input : I,
   waveform : Waveform,
   phase? : I,
+  pitch_mod? : I,
 ) -> DspNode[I] {
-  Oscillator(input~, waveform~, phase~)
+  Oscillator(input~, waveform~, phase~, pitch_mod~)
 }
 
 ///|
@@ -360,8 +416,18 @@ pub fn[I] DspNode::sample_player(
   begin~ : Double = 0.0,
   end~ : Double = 1.0,
   loop_samples~ : Double = 0.0,
+  pitch_mod? : I,
 ) -> DspNode[I] {
-  SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~)
+  SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~, pitch_mod~)
+}
+
+///|
+/// Create a pitch vibrato LFO node outputting the pitch ratio `2^(depth * sin(phase) / 12)`.
+pub fn[I] DspNode::vibrato(
+  rate~ : Double = @dsp.DEFAULT_VIBRATO_RATE,
+  depth~ : Double = 0.0,
+) -> DspNode[I] {
+  Vibrato(rate~, depth~)
 }
 
 ///|
@@ -545,6 +611,8 @@ pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
     (SamplePlayer(begin~, ..), Begin) => Some(begin)
     (SamplePlayer(end~, ..), End) => Some(end)
     (SamplePlayer(loop_samples~, ..), LoopSamples) => Some(loop_samples)
+    (Vibrato(depth~, ..), VibratoDepth) => Some(depth)
+    (Vibrato(rate~, ..), VibratoRate) => Some(rate)
     _ => None
   }
 }
@@ -587,18 +655,94 @@ pub fn[I] with_param(
     (Gain(input~, envelope~, ..), Gain) => Gain(input~, envelope~, amount=value)
     (Clip(input~, ..), Threshold) => Clip(input~, threshold=value)
     (Pan(input~, ..), Position) => Pan(input~, position=value)
-    (SamplePlayer(pitch~, speed~, begin~, end~, loop_samples~, ..), Sample) =>
-      SamplePlayer(number=value, pitch~, speed~, begin~, end~, loop_samples~)
-    (SamplePlayer(number~, speed~, begin~, end~, loop_samples~, ..), Pitch) =>
-      SamplePlayer(number~, pitch=value, speed~, begin~, end~, loop_samples~)
-    (SamplePlayer(number~, pitch~, begin~, end~, loop_samples~, ..), Speed) =>
-      SamplePlayer(number~, pitch~, speed=value, begin~, end~, loop_samples~)
-    (SamplePlayer(number~, pitch~, speed~, end~, loop_samples~, ..), Begin) =>
-      SamplePlayer(number~, pitch~, speed~, begin=value, end~, loop_samples~)
-    (SamplePlayer(number~, pitch~, speed~, begin~, loop_samples~, ..), End) =>
-      SamplePlayer(number~, pitch~, speed~, begin~, end=value, loop_samples~)
-    (SamplePlayer(number~, pitch~, speed~, begin~, end~, ..), LoopSamples) =>
-      SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples=value)
+    (
+      SamplePlayer(pitch~, speed~, begin~, end~, loop_samples~, pitch_mod~, ..),
+      Sample,
+    ) =>
+      SamplePlayer(
+        number=value,
+        pitch~,
+        speed~,
+        begin~,
+        end~,
+        loop_samples~,
+        pitch_mod~,
+      )
+    (
+      SamplePlayer(number~, speed~, begin~, end~, loop_samples~, pitch_mod~, ..),
+      Pitch,
+    ) =>
+      SamplePlayer(
+        number~,
+        pitch=value,
+        speed~,
+        begin~,
+        end~,
+        loop_samples~,
+        pitch_mod~,
+      )
+    (
+      SamplePlayer(number~, pitch~, begin~, end~, loop_samples~, pitch_mod~, ..),
+      Speed,
+    ) =>
+      SamplePlayer(
+        number~,
+        pitch~,
+        speed=value,
+        begin~,
+        end~,
+        loop_samples~,
+        pitch_mod~,
+      )
+    (
+      SamplePlayer(number~, pitch~, speed~, end~, loop_samples~, pitch_mod~, ..),
+      Begin,
+    ) =>
+      SamplePlayer(
+        number~,
+        pitch~,
+        speed~,
+        begin=value,
+        end~,
+        loop_samples~,
+        pitch_mod~,
+      )
+    (
+      SamplePlayer(
+        number~,
+        pitch~,
+        speed~,
+        begin~,
+        loop_samples~,
+        pitch_mod~,
+        ..
+      ),
+      End,
+    ) =>
+      SamplePlayer(
+        number~,
+        pitch~,
+        speed~,
+        begin~,
+        end=value,
+        loop_samples~,
+        pitch_mod~,
+      )
+    (
+      SamplePlayer(number~, pitch~, speed~, begin~, end~, pitch_mod~, ..),
+      LoopSamples,
+    ) =>
+      SamplePlayer(
+        number~,
+        pitch~,
+        speed~,
+        begin~,
+        end~,
+        loop_samples=value,
+        pitch_mod~,
+      )
+    (Vibrato(rate~, ..), VibratoDepth) => Vibrato(rate~, depth=value)
+    (Vibrato(depth~, ..), VibratoRate) => Vibrato(rate=value, depth~)
     _ => abort("a parameter its node does not have")
   }
 }
@@ -616,9 +760,9 @@ pub fn[I] param_domain(node : DspNode[I], param : NodeParam) -> ParamDomain? {
       Position => PanPosition
       Hold | Decay | Release if node is Shape(_) => ParamDomain::ShapeTime
       Attack | Hold | Decay | Release => ParamDomain::StageTime
-      LoopSamples => NonNegative
+      LoopSamples | VibratoDepth => NonNegative
       Sustain => UnitInterval
-      Threshold => Positive
+      Threshold | VibratoRate => Positive
       Q => ParamDomain::QFactor
       Feedback => ParamDomain::Feedback
       DelayTime => {
@@ -791,7 +935,8 @@ pub fn classify_rates(
       | SamplePlayer(_)
       | Filter(_)
       | Delay(_)
-      | Ago(_) => SignalRate::AudioRate
+      | Ago(_)
+      | Vibrato(_) => SignalRate::AudioRate
       Gain(input~, envelope=None, ..)
       | Clip(input~, ..)
       | Pan(input~, ..)

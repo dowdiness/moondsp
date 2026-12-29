@@ -768,8 +768,8 @@ test "a refusal shows how the call is written, or what can stand there" {
     case in [
       ("ecco(1)", "; did you mean '.echo'?\n  .echo(time)  "),
       // The author's own names come before those of Mini.
-      ("wobble(3)", "\nWhat can stand here: echo, open, fast, slow, "),
-      ("every(2, wobble(3))", "\nWhat can stand here: echo, open, fast, slow, "),
+      ("florb(3)", "\nWhat can stand here: echo, open, fast, slow, "),
+      ("every(2, florb(3))", "\nWhat can stand here: echo, open, fast, slow, "),
     ] {
     let (call, text) = case
     let refusal = report(live("\{own}note(\"c4\").\{call}"), "-")

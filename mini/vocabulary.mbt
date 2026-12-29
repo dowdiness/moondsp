@@ -205,6 +205,7 @@ priv enum TransformMethod {
   DegradeBy
   Lpf
   Hpf
+  Vib
   Attack
   Hold
   Decay
@@ -252,6 +253,7 @@ impl Vocab for TransformMethod with fn all() {
     DegradeBy,
     Lpf,
     Hpf,
+    Vib,
     Attack,
     Hold,
     Decay,
@@ -294,6 +296,7 @@ impl Vocab for TransformMethod with fn name(self) {
     DegradeBy => "degradeBy"
     Lpf => "lpf"
     Hpf => "hpf"
+    Vib => "vib"
     Attack => "attack"
     Hold => "hold"
     Decay => "decay"
@@ -326,6 +329,7 @@ fn TransformMethod::controls(self : TransformMethod) -> Array[@control.Control] 
   match self {
     Lpf => [LowpassCutoff, LowpassResonance]
     Hpf => [HighpassCutoff, HighpassResonance]
+    Vib => [VibratoDepth, VibratoRate]
     Attack => [Attack]
     Hold => [Hold]
     Decay => [Decay]
@@ -1055,6 +1059,13 @@ impl Vocab for TransformMethod with fn signature(self) {
       filter(
         "high-pass filter: cut the lows below a cutoff frequency in Hz (thinner, brighter); resonance, or Q, peaks there",
         "s(\"bd hh sd hh\").hpf(400)",
+      )
+    Vib =>
+      signature(
+        "pitch vibrato: wobble each note by depth in semitones, optionally at rate in Hz (default 5.5 Hz)",
+        example="note(\"c4 e4 g4\").s(\"flute\").vib(0.3, 5.5)",
+        required=[argument("depth", Control)],
+        optional=[argument("rate", Control)],
       )
     Attack =>
       control(

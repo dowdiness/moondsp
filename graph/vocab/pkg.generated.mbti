@@ -33,6 +33,7 @@ pub fn Channels::width(Self) -> Int32
 pub(all) enum InputSlot {
   Input0
   Input1
+  Input2
 }
 
 #derive(Eq, @debug.Debug)
@@ -56,6 +57,7 @@ pub(all) enum NodeKind {
   StereoMixDown
   SamplePlayer
   ExternalInput
+  Vibrato
 }
 
 #derive(Eq, @debug.Debug)
@@ -78,6 +80,8 @@ pub(all) enum NodeParam {
   Begin
   End
   LoopSamples
+  VibratoDepth
+  VibratoRate
 }
 pub fn NodeParam::output(Self, &Logger) -> Unit
 pub fn NodeParam::to_string(Self) -> String

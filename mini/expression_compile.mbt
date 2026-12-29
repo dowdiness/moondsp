@@ -80,6 +80,8 @@ fn control_domain_message(
     LowpassResonance | HighpassResonance => "a resonance"
     LowpassCutoff | HighpassCutoff => "a frequency in Hz"
     Attack | Hold | Decay | Release => "seconds"
+    VibratoDepth => "a depth in semitones"
+    VibratoRate => "a rate in Hz"
     _ => "a value"
   }
   // Only finite numbers are read, so what is refused is outside a domain.

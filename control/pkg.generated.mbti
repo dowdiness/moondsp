@@ -7,11 +7,17 @@ import {
 }
 
 // Values
+pub const DEFAULT_VIBRATO_RATE : Double = 5.5
+
 pub const MAX_PARAM_INDICES : Int32 = 1048576
 
 pub const MAX_RESONANCE : Double = 1000.0
 
 pub const MAX_SECONDS : Double = 3600.0
+
+pub const MAX_VIBRATO_DEPTH : Double = 12.0
+
+pub const MAX_VIBRATO_RATE : Double = 40.0
 
 pub const MIN_RESONANCE : Double = 0.0001
 
@@ -45,6 +51,8 @@ pub(all) enum Control {
   Velocity
   GateRatio
   Release
+  VibratoDepth
+  VibratoRate
   OnsetParam(Int32, instrument~ : Int32)
   FollowParam(Int32, instrument~ : Int32)
 }
@@ -110,6 +118,8 @@ pub(all) enum PatchControl {
   Velocity
   GateRatio
   Release
+  VibratoDepth
+  VibratoRate
   OnsetParam(Int32)
   FollowParam(Int32)
 }

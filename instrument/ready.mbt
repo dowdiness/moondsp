@@ -59,10 +59,19 @@ fn oscillator(waveform : @moondsp.Waveform) -> Ready {
   {
     inputs: [need("pitch"), usual("bend", 0.0)],
     part: (builder, args) => {
+      let pitched = builder.has_pitch(args[0].value)
       builder.push([args[0].value, args[1].value], range=(-1.0, 1.0), (
         wires,
         inputs,
-      ) => wires.patch.oscillator(inputs[0], waveform~, phase=inputs[1]))
+      ) => {
+        let pitch_mod = if pitched { Some(wires.vibrato()) } else { None }
+        wires.patch.oscillator(
+          inputs[0],
+          waveform~,
+          phase=inputs[1],
+          pitch_mod?,
+        )
+      })
     },
   }
 }

@@ -23,6 +23,8 @@ struct CompiledGraph {
   cycle_until : Int32
   /// The loops that go through an `Ago`, which are not among `taps`.
   loops : FixedArray[AgoLoop]
+  /// All vibrato nodes in the graph, reset on `gate(..., open=true)`.
+  vibratos : FixedArray[@dsp.Vibrato]
   /// Whether the nodes of the cycles run in pieces longer than one sample.
   runs : Bool
   /// Each tap's stateful channel history, matching `Filter` and `Delay`.
@@ -214,30 +216,40 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let runs = self.taps.is_empty() &&
     self.times_are_known &&
     self.closes.contains(true)
-  let nodes = FixedArray::makei(node_count, index => {
-    compile_node(
-      self.nodes[index],
-      self.channels[index],
-      self.rates,
-      self.input_lanes(index),
-      lanes,
-      lane_of[index],
-      self.samples,
-      compile_sample_rate,
-      ext_left,
-      ext_right,
-      block_size,
-      self.glides[index],
-      loops=self.closes[index],
-      runs~,
-      can_grow=self.can_grow[index],
+  let compiled : Array[CompiledNode] = Array(capacity=node_count)
+  for index in 0..<node_count {
+    compiled.push(
+      compile_node(
+        self.nodes[index],
+        self.channels[index],
+        self.rates,
+        self.input_lanes(index),
+        compiled,
+        lanes,
+        lane_of[index],
+        self.samples,
+        compile_sample_rate,
+        ext_left,
+        ext_right,
+        block_size,
+        self.glides[index],
+        loops=self.closes[index],
+        runs~,
+        can_grow=self.can_grow[index],
+      ),
     )
-  })
+  }
+  let nodes = FixedArray::from_array(compiled)
   let loops = FixedArray::from_array(
     [
       for node in nodes if node is Ago(input~, time~, loops=true, ago~, ..) => {
         AgoLoop::{ ago, time, input, }
       }
+    ],
+  )
+  let vibratos = FixedArray::from_array(
+    [
+      for node in nodes if node is Vibrato(vibrato~) => vibrato
     ],
   )
   let (cycle_from, cycle_until) = self.cycle_span()
@@ -259,6 +271,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     cycle_from,
     cycle_until,
     loops,
+    vibratos,
     runs,
     tap_history: FixedArray::make(self.taps.length(), ChannelHistory::Shared),
     held: FixedArray::make(lane_count - tap_lanes, 0.0),
@@ -288,11 +301,20 @@ fn GraphProgram::patience(self : GraphProgram) -> Int32 {
 ///|
 /// The first lane node `index` reads each input from, in input order: the
 /// input's own, or for an input closing a cycle, its source's tap's.
+fn slot_index(slot : InputSlot) -> Int32 {
+  match slot {
+    Input0 => 0
+    Input1 => 1
+    Input2 => 2
+  }
+}
+
+///|
 fn GraphProgram::input_lanes(
   self : GraphProgram,
   index : Int32,
-) -> Array[Int32] {
-  let lanes = []
+) -> FixedArray[Int32] {
+  let lanes : FixedArray[Int32] = [-1, -1, -1]
   self.nodes[index].each_input((slot, input) => {
     let mut source = input
     for (from, to, edge_slot) in self.feedback_edges {
@@ -304,7 +326,7 @@ fn GraphProgram::input_lanes(
         }
       }
     }
-    lanes.push(self.lane_of[source])
+    lanes[slot_index(slot)] = self.lane_of[source]
   })
   lanes
 }

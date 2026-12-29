@@ -14,6 +14,8 @@ import {
 }
 
 // Values
+pub const DEFAULT_VIBRATO_RATE : Double = 5.5
+
 pub const FOREVER : Double = 86400.0
 
 pub fn[T : @dsp.ArithSym] map_bipolar(T, min~ : Double, max~ : Double) -> T

@@ -20,6 +20,7 @@ pub(all) enum NodeKind {
   StereoMixDown
   SamplePlayer
   ExternalInput
+  Vibrato
 }
 
 ///|
@@ -44,6 +45,7 @@ pub fn Channels::width(self : Channels) -> Int32 {
 pub(all) enum InputSlot {
   Input0
   Input1
+  Input2
 }
 
 ///|
@@ -68,6 +70,8 @@ pub(all) enum NodeParam {
   Begin
   End
   LoopSamples
+  VibratoDepth
+  VibratoRate
 }
 
 ///|

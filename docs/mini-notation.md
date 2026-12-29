@@ -160,7 +160,7 @@ Change its words there, then run `moon test --target native cli/check --update`.
 
 <h2 id="method-chains">Sound shape</h2>
 <p class="cheat-note">Shape any sound—notes, chords, samples, and drums—with filters, and most of them with envelopes: LPF softens high frequencies, HPF clears low frequencies, and the optional second argument emphasizes the cutoff frequency.</p>
-<!-- vocabulary: .pan .room .delay .duck .attack .hold .decay .sustain .release .gate .gain .lpf .hpf .param -->
+<!-- vocabulary: .pan .room .delay .duck .attack .hold .decay .sustain .release .gate .gain .lpf .hpf .vib .param -->
 <dl>
   <dt>.pan(value)</dt><dd>stereo position (panning): less than 0 is left, 0 the center, more is right, from -1 to 1</dd>
   <dt>.room(value)</dt><dd>reverb: how much goes to the shared room (space, hall, wet), from 0 to 1</dd>
@@ -175,6 +175,7 @@ Change its words there, then run `moon test --target native cli/check --update`.
   <dt>.gain(value)</dt><dd>volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing, from 0 up</dd>
   <dt>.lpf(cutoff, resonance?)</dt><dd>low-pass filter: cut the highs above a cutoff frequency in Hz (darker, muffled); resonance, or Q, peaks there</dd>
   <dt>.hpf(cutoff, resonance?)</dt><dd>high-pass filter: cut the lows below a cutoff frequency in Hz (thinner, brighter); resonance, or Q, peaks there</dd>
+  <dt>.vib(depth, rate?)</dt><dd>pitch vibrato: wobble each note by depth in semitones, optionally at rate in Hz (default 5.5 Hz)</dd>
   <dt>.param("name", value)</dt><dd>set an input of an instrument by its name</dd>
 </dl>
 <p><code>s("bd hh*4").lpf(4000).slow(2) +<br>note("E4").slow(4).gain(0.6).lpf(1800, 2).hpf(80).room(0.35)</code></p>

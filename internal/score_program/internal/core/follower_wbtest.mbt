@@ -57,7 +57,7 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
 }
 
 ///|
-test "Schema and 2-word Follower mask support 105 follow params and sparse high IDs" {
+test "Schema and 2-word Follower mask support 103 follow params and sparse high IDs" {
   // Build a minimal score image with two dynamic FollowParams:
   //   - id=41 (previously aborted at id >= 41)
   //   - id=MAX_PARAM_INDICES - 1 (sparse high ID)
@@ -91,9 +91,9 @@ test "Schema and 2-word Follower mask support 105 follow params and sparse high 
   w[40] = 0
   let route = -34
 
-  // Build 105 follow params (0..103 + sparse high ID) + 10 onset params
+  // Build 103 follow params (0..101 + sparse high ID) + 10 onset params
   let all_params : Array[@control.Control] = []
-  for i in 0..<104 {
+  for i in 0..<102 {
     all_params.push(@control.Control::FollowParam(i, instrument=2))
   }
   all_params.push(key_sparse)
@@ -102,20 +102,20 @@ test "Schema and 2-word Follower mask support 105 follow params and sparse high 
   }
   let ro_params = ReadOnlyArray::from_array(all_params)
   let schema = Schema(ro_params)
-  assert_eq(schema.follow_count, 105)
-  assert_eq(schema.length() - score_controls.length(), 115)
-  assert_eq(schema.length(), score_controls.length() + 115)
+  assert_eq(schema.follow_count, 103)
+  assert_eq(schema.length() - score_controls.length(), 113)
+  assert_eq(schema.length(), score_controls.length() + 113)
   assert_true(schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
 
-  // FollowParams packed in 23 ..< 128; OnsetParams in 128 ..< 138
+  // FollowParams packed in 25 ..< 128; OnsetParams in 128 ..< 138
   let slot_41 = schema.slot(key_41)
   let slot_sparse = schema.slot(key_sparse)
   assert_eq(slot_41, score_controls.length() + 41)
-  assert_eq(slot_sparse, score_controls.length() + 104)
+  assert_eq(slot_sparse, score_controls.length() + 102)
   assert_eq(slot_sparse, 127)
   assert_eq(
     schema.slot(@control.Control::OnsetParam(0, instrument=2)),
-    score_controls.length() + 105,
+    score_controls.length() + 103,
   )
 
   let f = follower()

@@ -220,11 +220,12 @@ priv enum BuilderNodeSpec {
   ForwardRef(target~ : Int32?)
   Constant(Double)
   Param(Double)
-  Oscillator(Int32, Waveform, Int32?)
+  Oscillator(Int32, Waveform, Int32?, Int32?)
   Noise(UInt32)
   ExternalInput(Channels)
   Adsr(Double, Double, Double, Double)
-  SamplePlayer(Double, Double, Double, Double?, Double?, Double?)
+  SamplePlayer(Double, Double, Double, Double?, Double?, Double?, Int32?)
+  Vibrato(Double, Double)
   Mix(Int32, Int32)
   Mul(Int32, Int32)
   Gain(Int32, Double)
@@ -472,17 +473,18 @@ fn materialize_indexed_node(
     ForwardRef(_) => abort("ForwardRef should not be materialized")
     Constant(value) => @model.DspNode::constant(value)
     Param(default) => @model.DspNode::param(default)
-    Oscillator(freq_id, waveform, phase_id) =>
+    Oscillator(freq_id, waveform, phase_id, pitch_mod_id) =>
       @model.DspNode::oscillator(
         dense[freq_id],
         waveform,
         phase?=phase_id.map(id => dense[id]),
+        pitch_mod?=pitch_mod_id.map(id => dense[id]),
       )
     Noise(seed) => @model.DspNode::noise(seed)
     ExternalInput(channels) => @model.DspNode::external_input(channels~)
     Adsr(attack, decay, sustain, release) =>
       @model.DspNode::adsr(attack~, decay~, sustain~, release~)
-    SamplePlayer(number, pitch, speed, begin, end, loop_samples) =>
+    SamplePlayer(number, pitch, speed, begin, end, loop_samples, pitch_mod) =>
       @model.DspNode::sample_player(
         number~,
         pitch~,
@@ -490,7 +492,9 @@ fn materialize_indexed_node(
         begin?,
         end?,
         loop_samples?,
+        pitch_mod?=pitch_mod.map(id => dense[id]),
       )
+    Vibrato(rate, depth) => @model.DspNode::vibrato(rate~, depth~)
     Mix(a, b) => @model.DspNode::mix(dense[a], dense[b])
     Mul(a, b) => @model.DspNode::mul(dense[a], dense[b])
     Gain(input, level) => @model.DspNode::gain(dense[input], level)
@@ -751,6 +755,7 @@ pub fn[K] PatchBuilder::oscillator(
   freq : &SignalInput,
   waveform~ : Waveform,
   phase? : Signal[K],
+  pitch_mod? : Signal[K],
 ) -> Signal[K] {
   guard self.moving_input(freq, argument="freq") is Some(freq_id) else {
     return { builder: self, id: None, }
@@ -763,7 +768,15 @@ pub fn[K] PatchBuilder::oscillator(
         _ => return self.fail_signal(CrossBuilderSignal)
       }
   }
-  self.add_node(Oscillator(freq_id, waveform, phase_id))
+  let pitch_mod_id : Int32? = match pitch_mod {
+    None => None
+    Some(m) =>
+      match m.id {
+        Some(mid) if physical_equal(self, m.builder) => Some(mid)
+        _ => return self.fail_signal(CrossBuilderSignal)
+      }
+  }
+  self.add_node(Oscillator(freq_id, waveform, phase_id, pitch_mod_id))
 }
 
 ///|
@@ -772,8 +785,9 @@ pub fn[K] PatchBuilder::sine(
   self : PatchBuilder[K],
   freq : &SignalInput,
   phase? : Signal[K],
+  pitch_mod? : Signal[K],
 ) -> Signal[K] {
-  self.oscillator(freq, waveform=Sine, phase?)
+  self.oscillator(freq, waveform=Sine, phase?, pitch_mod?)
 }
 
 ///|
@@ -782,8 +796,9 @@ pub fn[K] PatchBuilder::saw(
   self : PatchBuilder[K],
   freq : &SignalInput,
   phase? : Signal[K],
+  pitch_mod? : Signal[K],
 ) -> Signal[K] {
-  self.oscillator(freq, waveform=Saw, phase?)
+  self.oscillator(freq, waveform=Saw, phase?, pitch_mod?)
 }
 
 ///|
@@ -792,8 +807,9 @@ pub fn[K] PatchBuilder::square(
   self : PatchBuilder[K],
   freq : &SignalInput,
   phase? : Signal[K],
+  pitch_mod? : Signal[K],
 ) -> Signal[K] {
-  self.oscillator(freq, waveform=Square, phase?)
+  self.oscillator(freq, waveform=Square, phase?, pitch_mod?)
 }
 
 ///|
@@ -802,8 +818,9 @@ pub fn[K] PatchBuilder::triangle(
   self : PatchBuilder[K],
   freq : &SignalInput,
   phase? : Signal[K],
+  pitch_mod? : Signal[K],
 ) -> Signal[K] {
-  self.oscillator(freq, waveform=Triangle, phase?)
+  self.oscillator(freq, waveform=Triangle, phase?, pitch_mod?)
 }
 
 ///|
@@ -941,6 +958,7 @@ pub fn[K] PatchBuilder::sample_player(
   begin? : &SettingInput,
   end? : &SettingInput,
   loop_samples? : &SettingInput,
+  pitch_mod? : Signal[K],
 ) -> StereoSignal[K] {
   let (number_v, number_b) = self.resolve_setting(number, 0.0)
   let (pitch_v, pitch_b) = self.resolve_setting(pitch, 60.0)
@@ -948,8 +966,17 @@ pub fn[K] PatchBuilder::sample_player(
   let (begin_v, begin_b) = self.resolve_optional_setting(begin, 0.0)
   let (end_v, end_b) = self.resolve_optional_setting(end, 1.0)
   let (loop_v, loop_b) = self.resolve_optional_setting(loop_samples, 0.0)
+  let mod_id = match pitch_mod {
+    None => None
+    Some(sig) => {
+      guard physical_equal(self, sig.builder) && sig.id is Some(id) else {
+        return self.fail_stereo_signal(CrossBuilderSignal)
+      }
+      Some(id)
+    }
+  }
   let signal = self.add_stereo_node(
-    SamplePlayer(number_v, pitch_v, speed_v, begin_v, end_v, loop_v),
+    SamplePlayer(number_v, pitch_v, speed_v, begin_v, end_v, loop_v, mod_id),
   )
   self.attach_bind(signal.id, Sample, number_b)
   self.attach_bind(signal.id, Pitch, pitch_b)
@@ -957,6 +984,22 @@ pub fn[K] PatchBuilder::sample_player(
   self.attach_bind(signal.id, Begin, begin_b)
   self.attach_bind(signal.id, End, end_b)
   self.attach_bind(signal.id, LoopSamples, loop_b)
+  signal
+}
+
+///|
+/// Pitch-ratio vibrato LFO (`2^(depth * sin(phase) / 12)`), wired into
+/// `oscillator(..., pitch_mod=...)` or `sample_player(..., pitch_mod=...)`.
+pub fn[K] PatchBuilder::vibrato(
+  self : PatchBuilder[K],
+  rate~ : &SettingInput = @dsp.DEFAULT_VIBRATO_RATE,
+  depth~ : &SettingInput = 0.0,
+) -> Signal[K] {
+  let (rate_v, rate_b) = self.resolve_setting(rate, @dsp.DEFAULT_VIBRATO_RATE)
+  let (depth_v, depth_b) = self.resolve_setting(depth, 0.0)
+  let signal = self.add_node(Vibrato(rate_v, depth_v))
+  self.attach_bind(signal.id, VibratoRate, rate_b)
+  self.attach_bind(signal.id, VibratoDepth, depth_b)
   signal
 }
 
