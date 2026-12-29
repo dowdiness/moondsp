@@ -20,21 +20,6 @@ pub(all) struct PoolSpec {
 }
 
 ///|
-/// Whether a score can give the notes of `patch` a shape, each part of it by itself: `parts`
-/// are bound, and `hold` is that of a `Shape`.
-pub fn[K : Eq] takes_shape(
-  patch : @moondsp.Patch[K],
-  hold~ : K,
-  parts~ : ArrayView[K],
-) -> Bool {
-  let bindings = patch.bindings()
-  let keys = bindings.keys()
-  parts.all(part => keys.contains(part)) &&
-  bindings.bindings(hold) is Some(targets) &&
-  targets.any(each => each is Param(target, ..) && target.param() is Hold)
-}
-
-///|
 /// The controls of a score that its notes can follow.
 pub fn PoolSpec::keys(self : PoolSpec) -> ReadOnlyArray[@control.Control] {
   mix_keys
@@ -153,7 +138,7 @@ fn PoolLayout::PoolLayout(spec : PoolSpec) -> PoolLayout {
       end: spec.default_value(End),
       speed: spec.default_value(Speed),
     },
-    takes_shape: takes_shape(spec.patch, hold=Hold, parts=[
+    takes_shape: spec.patch.takes_shape(hold=Hold, parts=[
       Attack,
       Decay,
       Sustain,
@@ -260,7 +245,7 @@ fn PoolChange::ringing(self : PoolChange) -> Iter[Pool] {
   .take(RINGING_LIMIT)
   .take_while(pool => {
     past += pool.voices.past()
-    past <= MAX_PAST
+    past <= @graph.MAX_PAST
   })
 }
 

@@ -13,7 +13,7 @@ provide a whole `Sounds`.
 
 ```mbt check
 ///|
-pub fn start_loop(sounds : @player.Sounds) -> @player.Player raise {
+pub fn start_loop(sounds : @sound_bank.Sounds) -> @player.Player raise {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,

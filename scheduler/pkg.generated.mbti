@@ -20,8 +20,6 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub const MAX_PAST : Double = 348.0
-
 pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, sounds~ : ReadOnlyArray[PoolSpec], places~ : PlaceSpecs) -> ExecutableScore raise FitError
 
 pub fn comparison(@port.Key, Exchange) -> @port.Pair raise ReplaceError
@@ -37,8 +35,6 @@ pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @tra
 pub let no_places : PlaceSpecs
 
 pub fn reader_count(ExecutableScore) -> Int32
-
-pub fn[K : Eq] takes_shape(@graph.Patch[K], hold~ : K, parts~ : ArrayView[K]) -> Bool
 
 // Errors
 #derive(Eq, @debug.Debug)

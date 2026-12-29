@@ -6,8 +6,8 @@
 fn struck_plate_patch(
   voices~ : Int32 = 4,
   smooth_pickup~ : Bool = false,
-) -> @player.VoicePatch raise @player.VoicePatchError {
-  @player.VoicePatch::instrument(
+) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
+  @sound_bank.VoicePatch::instrument(
     voices~,
     voice=(b, inst) => {
       let hardness = inst.onset("hardness", default=0.5)
@@ -56,8 +56,8 @@ fn struck_plate_patch(
 ///|
 /// Second host instrument sharing the same control names (`hardness`, `damping`)
 /// at different internal parameter indices to verify zero collision.
-fn struck_bell_patch() -> @player.VoicePatch raise @player.VoicePatchError {
-  @player.VoicePatch::instrument(
+fn struck_bell_patch() -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
+  @sound_bank.VoicePatch::instrument(
     voices=4,
     voice=(b, inst) => {
       let shimmer = inst.onset("shimmer", default=0.2)
@@ -429,7 +429,7 @@ test "#650 check 7: stack().param() distributes across different local param ind
   assert_true(audio_peak(out) > 0.05)
 
   // More than 4 onset controls on one instrument works with no artificial 4-slot cap.
-  let many = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+  let many = @sound_bank.VoicePatch::instrument(voices=2, voice=(b, inst) => {
     let p0 = inst.onset("p0", default=0.5)
     let p1 = inst.onset("p1", default=0.5)
     let p2 = inst.onset("p2", default=0.5)
@@ -452,12 +452,12 @@ test "#650 check 7: stack().param() distributes across different local param ind
       p5.signal(scale=0.2)
     (b.sine(freq) * mix).shaped_by(env, level=0.5)
   })
-  assert_eq(many.controls.length(), 6)
+  assert_eq(many.controls().length(), 6)
 
   // Duplicate control name across voice and body fails fast with InvalidControl.
   let dup_failed = try {
     ignore(
-      @player.VoicePatch::instrument(
+      @sound_bank.VoicePatch::instrument(
         voices=2,
         voice=(b, inst) => {
           let h = inst.onset("hardness", default=0.5)
@@ -481,8 +481,9 @@ test "#650 check 7: stack().param() distributes across different local param ind
     )
     false
   } catch {
-    @player.InvalidControl(@sound.DuplicateControlName(name)) =>
-      name == "hardness"
+    @sound_bank.VoicePatchError::InvalidControl(
+      @sound.DuplicateControlName(name),
+    ) => name == "hardness"
     _ => false
   }
   assert_true(dup_failed)
@@ -491,7 +492,7 @@ test "#650 check 7: stack().param() distributes across different local param ind
 ///|
 test "#650 check 8: follow_control continuous signal, own triangle, UnboundControl, EventOutOfRange" {
   // 1. VoiceFollow continuously modulates a sounding voice via Mini signal.
-  let bowed_patch = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+  let bowed_patch = @sound_bank.VoicePatch::instrument(voices=2, voice=(b, inst) => {
     let pressure = inst.follow("pressure", default=0.5)
     let freq = b.param(Note, default=220.0, unit=MidiToHz)
     let env = b.adsr(
@@ -557,7 +558,7 @@ test "#650 check 8: follow_control continuous signal, own triangle, UnboundContr
   // 3. Unbound declared control fails fast in VoicePatch::instrument.
   let unbound_voice_failed = try {
     ignore(
-      @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+      @sound_bank.VoicePatch::instrument(voices=2, voice=(b, inst) => {
         let _ = inst.onset("unused", default=0.5)
         let env = b.adsr(
           gate=b.gate(Gate),
@@ -573,14 +574,14 @@ test "#650 check 8: follow_control continuous signal, own triangle, UnboundContr
     )
     false
   } catch {
-    @player.UnboundControl(name) => name == "unused"
+    @sound_bank.VoicePatchError::UnboundControl(name) => name == "unused"
     _ => false
   }
   assert_true(unbound_voice_failed)
 
   let unbound_body_failed = try {
     ignore(
-      @player.VoicePatch::instrument(
+      @sound_bank.VoicePatch::instrument(
         voices=2,
         voice=(b, _inst) => {
           let env = b.adsr(
@@ -602,7 +603,7 @@ test "#650 check 8: follow_control continuous signal, own triangle, UnboundContr
     )
     false
   } catch {
-    @player.UnboundControl(name) => name == "orphan"
+    @sound_bank.VoicePatchError::UnboundControl(name) => name == "orphan"
     _ => false
   }
   assert_true(unbound_body_failed)
@@ -662,8 +663,8 @@ test "replay honors Length contract including zero frames and cursor commit" {
 fn declared_tone_patch(
   level_name : String,
   cutoff_name : String,
-) -> @player.VoicePatch raise @player.VoicePatchError {
-  @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
+) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
+  @sound_bank.VoicePatch::instrument(voices=4, voice=(b, inst) => {
     let level = inst.onset(level_name, default=0.5)
     let cutoff = inst.follow(cutoff_name, min=100.0, max=8000.0, default=2000.0)
     (b.saw(inst.pitch()) * level.signal())
@@ -673,7 +674,7 @@ fn declared_tone_patch(
 }
 
 ///|
-fn two_tones() -> @player.Sounds raise {
+fn two_tones() -> @sound_bank.Sounds raise {
   @sounds.standard()
   .add_instrument("first", declared_tone_patch("level", "cutoff"))
   .add_instrument("second", declared_tone_patch("loudness", "edge"))
@@ -681,7 +682,7 @@ fn two_tones() -> @player.Sounds raise {
 
 ///|
 fn play_text(
-  sounds : @player.Sounds,
+  sounds : @sound_bank.Sounds,
   score : String,
   frames~ : Int64 = 48000L,
 ) -> @render.Audio raise {
@@ -694,7 +695,7 @@ fn play_text(
 
 ///|
 fn assert_same_audio(
-  sounds : @player.Sounds,
+  sounds : @sound_bank.Sounds,
   score : String,
   expected : String,
 ) -> Unit raise {
@@ -729,7 +730,7 @@ test "a control reaches only the instrument it was written for" {
 
 ///|
 test "an instrument that uses a control key without declaring it takes no value" {
-  let undeclared = @player.VoicePatch::build(voices=4, b => {
+  let undeclared = @sound_bank.VoicePatch::build(voices=4, b => {
     b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
     b.param(OnsetParam(0), default=0.25) *
     b.adsr(gate=b.gate(Gate))
@@ -785,7 +786,7 @@ test "an instrument with a built-in name keeps its controls to itself" {
 
 ///|
 test "an earlier instrument that cannot take the value does not refuse the score" {
-  let narrow = @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
+  let narrow = @sound_bank.VoicePatch::instrument(voices=4, voice=(b, inst) => {
     let level = inst.onset("level", max=0.5, default=0.25)
     b.sine(inst.pitch()) * level.signal() * b.adsr(gate=inst.gate())
   })
@@ -828,7 +829,7 @@ test "a param reaches the default instrument where .s leaves it" {
 test "a drum whose patch declares a control takes a value of its own" {
   let tones = two_tones()
   let patch = tones.instrument(tones.catalog().find("first").unwrap())
-  let sounds = @player.Sounds(sampler=() => @sounds.standard().sampler(), instrument=_ =>
+  let sounds = @sound_bank.Sounds(sampler=() => @sounds.standard().sampler(), instrument=_ =>
     patch).add_instrument("first", patch)
   assert_same_audio(
     sounds, "let both = stack(note(\"C4\").s(\"first\"), s(\"bd\")); both.param(\"level\", 0.9)",
@@ -843,8 +844,8 @@ test "a drum whose patch declares a control takes a value of its own" {
 ///|
 test "a sampler patch binding an instrument-local control is refused" {
   let patch = declared_tone_patch("level", "cutoff")
-  let result : Result[@player.Sounds, @player.SoundsError] = Ok(
-    @player.Sounds(sampler=() => patch, instrument=_ => patch),
+  let result : Result[@sound_bank.Sounds, @sound_bank.SoundsError] = Ok(
+    @sound_bank.Sounds(sampler=() => patch, instrument=_ => patch),
   ) catch {
     error => Err(error)
   }
@@ -853,8 +854,8 @@ test "a sampler patch binding an instrument-local control is refused" {
 
 ///|
 /// A sine whose envelope a score can change.
-fn shaped_tone() -> @player.VoicePatch raise @player.VoicePatchError {
-  @player.VoicePatch::build(voices=4, b => {
+fn shaped_tone() -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
+  @sound_bank.VoicePatch::build(voices=4, b => {
     b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
     b.shape(
       gate=b.gate(Gate),
@@ -870,7 +871,7 @@ fn shaped_tone() -> @player.VoicePatch raise @player.VoicePatchError {
 
 ///|
 test "a control called hold is no shape by itself" {
-  let patch = @player.VoicePatch::build(voices=2, b => {
+  let patch = @sound_bank.VoicePatch::build(voices=2, b => {
     b.sine(440.0) *
     b.param(Hold, default=1.0) *
     b.adsr(
@@ -894,7 +895,7 @@ test "a score plays on a player whose sound takes less of an envelope" {
   let bank = patch => @sounds.standard().add_instrument("host", patch)
   let whole = bank(shaped_tone())
   let parts = bank(
-    @player.VoicePatch::build(voices=4, b => {
+    @sound_bank.VoicePatch::build(voices=4, b => {
       b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
       b.adsr(gate=b.gate(Gate), attack=b.bind(Attack, default=0.0))
     }),
@@ -911,7 +912,7 @@ test "a score plays on a player whose sound takes less of an envelope" {
 
 ///|
 test "a struck note of a sound that is held falls to 0 without a hold in its envelope too" {
-  let patch = @player.VoicePatch::build(voices=4, b => {
+  let patch = @sound_bank.VoicePatch::build(voices=4, b => {
     b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
     b.adsr(
       gate=b.gate(Gate),
@@ -934,7 +935,7 @@ test "a struck note of a sound that is held falls to 0 without a hold in its env
 test "#803 phase 1: 103 follow controls never alias and 104th fails before audio processing" {
   // 1. Capacity (103): build an instrument with 103 continuously followed
   // controls, each contributing a distinct weight `(i + 1) / 200.0`.
-  let bank103 = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+  let bank103 = @sound_bank.VoicePatch::instrument(voices=2, voice=(b, inst) => {
     let freq = b.param(Note, default=220.0, unit=MidiToHz)
     let env = b.adsr(
       gate=b.gate(Gate),
@@ -953,7 +954,7 @@ test "#803 phase 1: 103 follow controls never alias and 104th fails before audio
     }
     (b.sine(freq) * sum).shaped_by(env, level=1.0)
   })
-  assert_eq(bank103.controls.length(), 103)
+  assert_eq(bank103.controls().length(), 103)
   let sounds = @sounds.standard().add_instrument("bank103", bank103)
   let catalog = sounds.catalog()
 
@@ -1001,7 +1002,7 @@ test "#803 phase 1: 103 follow controls never alias and 104th fails before audio
   // 2. One above capacity (104): fails fast with a diagnostic before audio processing.
   let overflow_rejected = try {
     ignore(
-      @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+      @sound_bank.VoicePatch::instrument(voices=2, voice=(b, inst) => {
         let freq = b.param(Note, default=220.0, unit=MidiToHz)
         let mut sum = inst.follow("f_0").signal(scale=0.005)
         for i in 1..<104 {
@@ -1012,7 +1013,9 @@ test "#803 phase 1: 103 follow controls never alias and 104th fails before audio
     )
     false
   } catch {
-    @player.InvalidControl(@sound.TooManyFollowControls(103)) => true
+    @sound_bank.VoicePatchError::InvalidControl(
+      @sound.TooManyFollowControls(103),
+    ) => true
     _ => false
   }
   assert_true(overflow_rejected)
@@ -1023,7 +1026,7 @@ test "#803 phase 3: 103 follow params plus onset param (>128 total schema slots)
   // 25 built-ins + 103 FollowParam + 1 OnsetParam = 129 schema slots, exceeding
   // the 128-bit Follower mask width. FollowFeed must size its Controls buffer
   // to the instrument's full schema (`max_slots`), not the 128-slot default.
-  let mixed = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+  let mixed = @sound_bank.VoicePatch::instrument(voices=2, voice=(b, inst) => {
     let freq = b.param(Note, default=220.0, unit=MidiToHz)
     let env = b.adsr(
       gate=b.gate(Gate),
@@ -1042,7 +1045,7 @@ test "#803 phase 3: 103 follow params plus onset param (>128 total schema slots)
     }
     (b.sine(freq) * sum * amp).shaped_by(env, level=1.0)
   })
-  assert_eq(mixed.controls.length(), 104)
+  assert_eq(mixed.controls().length(), 104)
   let sounds = @sounds.standard().add_instrument("mixed129", mixed)
   let catalog = sounds.catalog()
   let p_static = @render.player(sounds~)
@@ -1070,7 +1073,7 @@ test "#803 phase 3: 103 follow params plus onset param (>128 total schema slots)
 
 ///|
 test "#803 phase 1: held voice across LiveReplace with changed control order stays accurate without aliasing" {
-  let morph = @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
+  let morph = @sound_bank.VoicePatch::instrument(voices=4, voice=(b, inst) => {
     let a = inst.follow("a", min=0.0, max=1.0, default=0.0)
     let c_b = inst.follow("b", min=0.0, max=1.0, default=0.0)
     let c = inst.follow("c", min=0.0, max=1.0, default=0.0)

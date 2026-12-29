@@ -82,7 +82,9 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
 }
 
 ///|
-fn test_drum(drum : @sound.Sound) -> VoicePatch raise VoicePatchError {
+fn test_drum(
+  drum : @sound.Sound,
+) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
   let freq = match drum.name() {
     "bd" => 60.0
     "sd" => 180.0
@@ -90,11 +92,11 @@ fn test_drum(drum : @sound.Sound) -> VoicePatch raise VoicePatchError {
     "cp" => 1200.0
     _ => 6000.0
   }
-  VoicePatch::build(voices=8, b => {
-    shape_voice(
+  @sound_bank.VoicePatch::build(voices=8, b => {
+    @sound_bank.shape_voice(
       b,
       b.sine(b.constant(freq)),
-      envelope=Envelope(attack=0.0005, decay=0.06, release=0.04),
+      envelope=@sound_bank.Envelope(attack=0.0005, decay=0.06, release=0.04),
     )
   })
 }
@@ -102,25 +104,35 @@ fn test_drum(drum : @sound.Sound) -> VoicePatch raise VoicePatchError {
 ///|
 /// The test drums, and `voice` for every other instrument.
 fn drums_and(
-  voice : (@sound.Sound) -> VoicePatch raise VoicePatchError,
-) -> (@sound.Sound) -> VoicePatch raise VoicePatchError {
+  voice : (@sound.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError,
+) -> (@sound.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
   i => if i.code() <= @sound.open_hat.code() { test_drum(i) } else { voice(i) }
 }
 
 ///|
-let default_test_sampler : SamplerVoice = {
-  envelope: Envelope(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
-  lowpass: Filter(cutoff_hz=8000.0),
+let default_test_sampler : @sound_bank.SamplerVoice = {
+  envelope: @sound_bank.Envelope(
+    attack=0.0,
+    decay=0.0,
+    sustain=1.0,
+    release=0.01,
+  ),
+  lowpass: @sound_bank.Filter(cutoff_hz=8000.0),
   level: 1.0,
   voices: 4,
 }
 
 ///|
-fn test_voice(_ : @sound.Sound) -> NoteVoice {
+fn test_voice(_ : @sound.Sound) -> @sound_bank.NoteVoice {
   {
     waveform: Sine,
-    envelope: Envelope(attack=0.01, decay=0.1, sustain=0.7, release=0.3),
-    lowpass: Filter(cutoff_hz=8000.0),
+    envelope: @sound_bank.Envelope(
+      attack=0.01,
+      decay=0.1,
+      sustain=0.7,
+      release=0.3,
+    ),
+    lowpass: @sound_bank.Filter(cutoff_hz=8000.0),
     level: 1.0,
     voices: 12,
   }
@@ -138,9 +150,10 @@ fn test_player(
     block_size~,
     samples?,
   )
-  let sounds = Sounds(instrument=drums_and(i => test_voice(i).to_patch()), sampler=() => {
-    default_test_sampler.to_patch()
-  })
+  let sounds = @sound_bank.Sounds(
+    instrument=drums_and(i => test_voice(i).to_patch()),
+    sampler=() => default_test_sampler.to_patch(),
+  )
   Player(ctx, sounds, catalog~)
 }
 
@@ -306,7 +319,7 @@ test "a player counts the non-finite samples its last block replaced" {
 /// or infinite. The graph replaces each, so the player's output is silent.
 fn overflowing_player() -> Player raise {
   let instrument = () => {
-    try! VoicePatch::build(voices=1, b => {
+    try! @sound_bank.VoicePatch::build(voices=1, b => {
       let loud = b
         .constant(1.0e308)
         .gain(b.bind(Note, default=1.0, unit=MidiToHz))
@@ -326,7 +339,7 @@ fn overflowing_player() -> Player raise {
   )
   Player(
     ctx,
-    Sounds(instrument=drums_and(_ => instrument()), sampler=() => {
+    @sound_bank.Sounds(instrument=drums_and(_ => instrument()), sampler=() => {
       default_test_sampler.to_patch()
     }),
   )
@@ -401,12 +414,17 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
   )
   let sampler = (
     {
-      envelope: Envelope(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
-      lowpass: Filter(cutoff_hz=8000.0),
+      envelope: @sound_bank.Envelope(
+        attack=0.0,
+        decay=0.0,
+        sustain=1.0,
+        release=0.01,
+      ),
+      lowpass: @sound_bank.Filter(cutoff_hz=8000.0),
       level: 1.0,
       voices: 4,
-    } : SamplerVoice).to_patch()
-  let sounds = Sounds::Sounds(
+    } : @sound_bank.SamplerVoice).to_patch()
+  let sounds = @sound_bank.Sounds::Sounds(
     instrument=drums_and(i => test_voice(i).to_patch()),
     sampler=() => sampler,
   )
@@ -475,7 +493,7 @@ test "two players compile independently" {
 /// Both channels of `blocks` blocks of `text` played on a player whose
 /// instruments all play `instrument`.
 fn rendered_with(
-  instrument : () -> VoicePatch,
+  instrument : () -> @sound_bank.VoicePatch,
   text : String,
   blocks~ : Int32 = 200,
 ) -> Array[Double] raise {
@@ -483,7 +501,7 @@ fn rendered_with(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let sounds = Sounds(instrument=drums_and(_ => instrument()), sampler=() => {
+  let sounds = @sound_bank.Sounds(instrument=drums_and(_ => instrument()), sampler=() => {
     default_test_sampler.to_patch()
   })
   let player = Player(ctx, sounds)
@@ -504,7 +522,7 @@ test "a custom note template plays through the player with Note on its oscillato
   // A square layered with noise, enveloped and clipped: not the NoteVoice
   // layout, with Note on its pitch and the voice frame bound.
   let layered = (seed : UInt32) => {
-    try! VoicePatch::build(voices=4, b => {
+    try! @sound_bank.VoicePatch::build(voices=4, b => {
       let osc = b.oscillator(
         b.param(Note, default=440.0, unit=MidiToHz),
         waveform=Square,
@@ -539,13 +557,13 @@ test "a custom note template plays through the player with Note on its oscillato
 ///|
 test "a NoteVoice template renders the layout and bindings note instruments always had" {
   let base_voice = test_voice(@sound.standard_instruments[0])
-  let voice : NoteVoice = {
+  let voice : @sound_bank.NoteVoice = {
     ..base_voice,
     waveform: Saw,
     lowpass: { ..base_voice.lowpass, q: 2.0, },
   }
   let spelled = () => {
-    try! VoicePatch::build(voices=12, b => {
+    try! @sound_bank.VoicePatch::build(voices=12, b => {
       let osc = b.oscillator(
         b.param(Note, default=440.0, unit=MidiToHz),
         waveform=Saw,
@@ -581,7 +599,7 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
 ///|
 /// What `Player(ctx, sounds)` raised, if it raised, with the already-parsed `sounds`.
 fn setup_error(
-  sounds : Sounds,
+  sounds : @sound_bank.Sounds,
   sample_rate~ : Double = 48000.0,
 ) -> SetupError? raise {
   let ctx = @moondsp.DspContext(
@@ -595,11 +613,13 @@ fn setup_error(
 ///|
 /// What `Sounds` raised, if it raised, with the test drums, `sampler` and `instrument`.
 fn sounds_error(
-  instrument : (@sound.Sound) -> VoicePatch raise VoicePatchError,
-  sampler~ : SamplerVoice = default_test_sampler,
-) -> SoundsError? {
+  instrument : (@sound.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError,
+  sampler~ : @sound_bank.SamplerVoice = default_test_sampler,
+) -> @sound_bank.SoundsError? {
   ignore(
-    Sounds(instrument=drums_and(instrument), sampler=() => sampler.to_patch()) catch {
+    @sound_bank.Sounds(instrument=drums_and(instrument), sampler=() => {
+      sampler.to_patch()
+    }) catch {
       error => return Some(error)
     },
   )
@@ -609,7 +629,7 @@ fn sounds_error(
 ///|
 test "a player names the instrument whose template makes no pool, apart from the format" {
   let bass = @sound.bass
-  let valid_sounds = Sounds(
+  let valid_sounds = @sound_bank.Sounds(
     instrument=drums_and(i => test_voice(i).to_patch()),
     sampler=() => default_test_sampler.to_patch(),
   )
@@ -619,11 +639,11 @@ test "a player names the instrument whose template makes no pool, apart from the
     let env = b.adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
     b.sine(b.constant(440.0)).shaped_by(env)
   })
-  let ungated_sounds = Sounds(
+  let ungated_sounds = @sound_bank.Sounds(
     instrument=drums_and(i => {
       let template = test_voice(i).to_patch()
       if i == bass {
-        VoicePatch(ungated, voices=template.voices)
+        @sound_bank.VoicePatch(ungated, voices=template.voices())
       } else {
         template
       }
@@ -654,7 +674,7 @@ test "a score with a sound that makes no voices is refused before it can be play
   })
   let sounds = p.sounds
     .add_instrument("good", test_voice(@sound.bass).to_patch())
-    .add_instrument("open", VoicePatch(ungated, voices=2))
+    .add_instrument("open", @sound_bank.VoicePatch(ungated, voices=2))
   let error = raised(() => ignore(p.compile("note(\"60\")", sounds~)))
   guard error is Some(Refused(UnplayableSound(sound, UngatedEnvelope(_)))) else {
     fail("it is a cue")
@@ -665,14 +685,14 @@ test "a score with a sound that makes no voices is refused before it can be play
 ///|
 test "Sounds parses voice parameters and rejects invalid fields or non-positive polyphony up front" {
   let bass = @sound.bass
-  let only_bass = (change : (NoteVoice) -> NoteVoice) => {
+  let only_bass = (change : (@sound_bank.NoteVoice) -> @sound_bank.NoteVoice) => {
     (i : @sound.Sound) => {
       let voice = test_voice(i)
       (if i == bass { change(voice) } else { voice }).to_patch()
     }
   }
   let refused = (
-    error : VoicePatchError,
+    error : @sound_bank.VoicePatchError,
     param : @moondsp.NodeParam,
     value : Double,
   ) => {
@@ -699,7 +719,7 @@ test "Sounds parses voice parameters and rejects invalid fields or non-positive 
     fail("zero voices parses")
   }
   assert_eq(instrument, bass)
-  let sampler : SamplerVoice = {
+  let sampler : @sound_bank.SamplerVoice = {
     ..default_test_sampler,
     envelope: { ..default_test_sampler.envelope, sustain: 2.0, },
   }
@@ -726,7 +746,7 @@ fn sustained_note_rms(
   from_ms~ : Double,
   to_ms~ : Double,
 ) -> Double raise {
-  let sounds = Sounds(
+  let sounds = @sound_bank.Sounds(
     instrument=drums_and(i => {
       let voice = test_voice(i)
       let shaped = {
@@ -785,8 +805,8 @@ fn enveloped_voice(
   build : (@moondsp.PatchBuilder[@moondsp.PatchControl]) -> @moondsp.Signal[
     @moondsp.PatchControl,
   ],
-) -> VoicePatch {
-  try! VoicePatch::build(voices=4, b => {
+) -> @sound_bank.VoicePatch {
+  try! @sound_bank.VoicePatch::build(voices=4, b => {
     let source = build(b)
     let env = b.adsr(
       attack=0.001,
@@ -854,7 +874,7 @@ test "Note drives a second oscillator at its binding's scale" {
       })
     }
   }
-  let targets = octave(2.0)().patch.bindings().bindings(Note).unwrap()
+  let targets = octave(2.0)().patch().bindings().bindings(Note).unwrap()
   assert_eq(targets.length(), 2)
   for index, scale in [1.0, 2.0] {
     guard targets[index] is Param(param, unit=MidiToHz, scale=bound) &&
@@ -970,7 +990,7 @@ fn player_output_is_finite(seed : Int32) -> Bool raise {
   let room = rooms[pick(rooms.length(), 4)]
   let pan = pans[pick(pans.length(), 8)]
   let instrument = () => {
-    try! VoicePatch::build(voices=1, b => {
+    try! @sound_bank.VoicePatch::build(voices=1, b => {
       let osc = b.oscillator(
         b.param(Note, default=440.0, unit=MidiToHz),
         waveform=Sine,

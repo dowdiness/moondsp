@@ -1,6 +1,6 @@
 ///|
 #cfg(target="wasm-gc")
-fn play_warmup_note(sounds : @player.Sounds) -> @player.Player {
+fn play_warmup_note(sounds : @sound_bank.Sounds) -> @player.Player {
   let ctx = try! @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,

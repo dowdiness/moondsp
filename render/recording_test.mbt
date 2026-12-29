@@ -163,8 +163,8 @@ test "two boundaries at the same sample still consume musical time" {
     sample_rate=@moondsp.SampleRate(2),
     block_size=1,
   )
-  let silent = @player.VoicePatch::build(voices=1, b => b.constant(0.0))
-  let sounds = @player.Sounds(instrument=_ => silent, sampler=() => silent)
+  let silent = @sound_bank.VoicePatch::build(voices=1, b => b.constant(0.0))
+  let sounds = @sound_bank.Sounds(instrument=_ => silent, sampler=() => silent)
   let p = @player.Player(ctx, sounds)
   let cue = p.compile("bpm(1000); silence()")
   cue.start()

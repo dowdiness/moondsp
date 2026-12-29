@@ -89,6 +89,9 @@ jobs:
       - name: Compare compiled scores with the shipped Mini examples
         if: matrix.shard == 1
         run: bash scripts/score_admission/check-examples.sh --target ${{ matrix.target }}
+      - name: Test standalone external synth_only example module
+        if: matrix.shard == 1 && (matrix.target == 'wasm-gc' || matrix.target == 'native')
+        run: moon -C examples/synth_only test -p dowdiness/synth_only --target ${{ matrix.target }} --deny-warn
 
   native-cli:
     name: native-cli
