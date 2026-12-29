@@ -7,12 +7,13 @@ priv struct MiniSources {
   catalog : @sound.Catalog
   /// Where the author wrote what sounds, for finding the line of an onset.
   origins : SourceMap?
-  roots : Map[String?, @score.PatternExpr]
-  /// The same roots, as they are written. A text sets no rate for a section.
-  written_roots : Map[String?, ExprId]
+  /// What the pattern or each section plays. A text sets no rate for a section.
+  roots : Map[String?, ExprId]
   expressions : ReadOnlyArray[ResolvedMiniExpr]
   /// What each played expression is lowered to.
   nodes : Map[Int32, @score.PatternExpr]
+  /// The code of each chord progression, with its voicing methods.
+  harmonies : Map[ExprId, MiniSpan]
   /// Where each `let` has its name.
   names : Map[String, Int32]
   /// A pattern as the branches it is written in, or as one. Empty for a song.
@@ -34,8 +35,7 @@ fn MiniSources::MiniSources(
   body : PlayBody[ExprId],
   outline : Array[PartOutline],
 ) -> MiniSources {
-  let roots : Map[String?, @score.PatternExpr] = Map([])
-  let written_roots : Map[String?, ExprId] = Map([])
+  let roots : Map[String?, ExprId] = Map([])
   let branches : Map[ExprId, Array[Branch]] = Map([])
   fn written_in(root : ExprId) -> Array[Branch] {
     match outermost_stack(parser.expressions, root) {
@@ -49,8 +49,7 @@ fn MiniSources::MiniSources(
 
   let pattern = match body {
     Pattern(id) => {
-      roots[None] = graph.nodes[id.0]
-      written_roots[None] = id
+      roots[None] = id
       written_in(id)
     }
     Arrangement(song, _) => {
@@ -59,8 +58,7 @@ fn MiniSources::MiniSources(
         let id = part.section.layers()[0].content
         let section = Some(outline[i].section)
         if !roots.contains(section) {
-          roots[section] = graph.nodes[id.0]
-          written_roots[section] = id
+          roots[section] = id
           ignore(written_in(id))
         }
       }
@@ -76,9 +74,9 @@ fn MiniSources::MiniSources(
     catalog,
     origins,
     roots,
-    written_roots,
     expressions: ReadOnlyArray::from_array(parser.expressions),
     nodes: graph.nodes,
+    harmonies: parser.harmonies,
     names: parser.bindings.map((_, binding) => binding.name_span.start),
     pattern,
     branches,
@@ -323,7 +321,8 @@ pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
   let uses : Map[String, Set[String?]] = Map([])
   let inline_uses : Set[String?] = Set([])
   let sites : Map[String, Int32] = Map([])
-  for section, root in sources.roots {
+  for section, id in sources.roots {
+    let root = sources.nodes[id.0]
     let seen : Set[(@score.PatternExpr, Bool)] = Set([])
     let pending = [(root, true)]
     while pending.pop() is Some((expr, inline)) {
@@ -390,8 +389,8 @@ fn SourceMap::serials_in(self : SourceMap, span : MiniSpan) -> Set[Int64] {
 fn MiniSources::samples(self : MiniSources) -> ArrayView[@sound.Sample] {
   let first_at : Map[Int32, Int32] = Map([])
   let heard : Array[@sound.Sound] = []
-  for _, root in self.roots {
-    root.each_heard_sample_at(
+  for _, id in self.roots {
+    self.nodes[id.0].each_heard_sample_at(
       expr_pos=expr => self.leaf_pos.get(expr).unwrap_or(0),
       voice_pos=expr => {
         match self.voice_pos.get(expr) {

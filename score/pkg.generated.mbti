@@ -215,6 +215,10 @@ pub(all) enum QueryCostMetric {
   Magnitude
 }
 
+type QueryCosts
+pub fn QueryCosts::QueryCosts(anchors? : SourceAnchors) -> Self
+pub fn QueryCosts::of(Self, PatternExpr, Double) -> QueryCost
+
 #derive(Eq, @debug.Debug)
 pub struct ReferenceAnchor {
   node_id : @identity.PatternNodeId

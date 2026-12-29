@@ -27,29 +27,54 @@ fn stepwise_cost(cost : @score.QueryCost, budget : PlaybackBudget) -> Double? {
 }
 
 ///|
+/// The most steps to show. A long way is shown by its larger changes.
+const MAX_COST_STEPS : Int32 = 10
+
+///|
+/// How many times over a step changes the count.
+fn CostStep::factor(self : CostStep, before : CostStep) -> Double {
+  match (before.usage, self.usage) {
+    (Overflow, Overflow) => 1.0
+    (Measured(_), Overflow) => 1.0 / 0.0
+    (Overflow, Measured(_)) => 0.0
+    (Measured(before), Measured(after)) =>
+      if before == after {
+        1.0
+      } else {
+        after / before
+      }
+  }
+}
+
+///|
 /// Leave out the steps that leave the count about as it was. One that lowers it,
-/// such as `.slow`, is as much a part of the way as one that raises it.
-fn telling_steps(steps : Array[CostStep]) -> Array[CostStep] {
-  let kept : Array[CostStep] = []
-  for step in steps {
-    let tells = match kept.last() {
-      None => true
-      Some(last) => {
-        let (less, more) = if step.usage < last.usage {
-          (step.usage, last.usage)
-        } else {
-          (last.usage, step.usage)
-        }
-        match (less, more) {
-          (Measured(less), Measured(more)) => more >= less * STEP_FACTOR
-          (Measured(_), Overflow) => true
-          (Overflow, _) => false
-        }
+/// such as `.slow`, is as much a part of the way as one that raises it. The way
+/// ends at the `whole`.
+fn telling_steps(
+  steps : Array[CostStep],
+  whole : BudgetUsage,
+) -> Array[CostStep] {
+  guard steps.last() is Some(last) else { return [] }
+  let mut least = STEP_FACTOR
+  let mut kept = []
+  while true {
+    kept = [steps[0]]
+    for step in steps[1:] {
+      let factor = step.factor(kept[kept.length() - 1])
+      if factor >= least || factor <= 1.0 / least {
+        kept.push(step)
       }
     }
-    if tells {
-      kept.push(step)
+    if kept.length() < MAX_COST_STEPS {
+      break
     }
+    least *= STEP_FACTOR
+  }
+  if kept[kept.length() - 1].usage.shown() != whole.shown() {
+    if kept[kept.length() - 1] == last {
+      ignore(kept.pop())
+    }
+    kept.push({ ..last, usage: whole, })
   }
   kept
 }
@@ -61,15 +86,11 @@ fn ScoreSources::cost_steps(
   self : ScoreSources,
   budget : PlaybackBudget,
   width : Double,
+  costs : @score.QueryCosts,
   section? : String,
-  anchors? : @score.SourceAnchors,
 ) -> Array[CostStep] {
-  guard self is Mini(sources) &&
-    sources.written_roots.get(section) is Some(root) else {
+  guard self is Mini(sources) && sources.roots.get(section) is Some(root) else {
     return []
-  }
-  let spent = (id : ExprId) => {
-    sources.spent(id, budget, width, anchors?).map(BudgetUsage::from_double)
   }
   let steps : Array[CostStep] = []
   // One call can stand for several expressions, all with its span.
@@ -85,12 +106,18 @@ fn ScoreSources::cost_steps(
         (
           None,
           Some(
-            rest.fold(init=first, (best, child) => {
-              match (spent(child), spent(best)) {
-                (Some(a), Some(b)) if a > b => child
-                _ => best
-              }
-            }),
+            // The first of equals.
+            rest.fold(
+              init=(first, sources.spent(first, budget, width, costs)),
+              (best, child) => {
+                let spent = sources.spent(child, budget, width, costs)
+                if spent > best.1 {
+                  (child, spent)
+                } else {
+                  best
+                }
+              },
+            ).0,
           ),
         )
       Apply(child, _) | Instruments(child, _) => (Some(child), Some(child))
@@ -98,14 +125,18 @@ fn ScoreSources::cost_steps(
     }
     let is_call = !(node is (Reference(_, _) | Stack([_], ..)))
     if is_call && around != Some(span) {
-      guard spent(id) is Some(usage) else { return [] }
-      let start = match receiver {
-        Some(child) => sources.call_after(child, span)
-        None => span.start
+      guard sources.spent(id, budget, width, costs) is Some(used) else {
+        return []
+      }
+      let usage = BudgetUsage::from_double(used)
+      let { start, end, } : MiniSpan = match receiver {
+        Some(child) =>
+          { start: sources.call_after(child, span), end: span.end, }
+        None => sources.harmonies.get(id).unwrap_or(span)
       }
       let code = match (receiver, node) {
         (None, Stack(branches, ..)) => "\{branches.length()} patterns together"
-        _ => excerpt(sources.text[start:span.end])
+        _ => excerpt(sources.text[start:end])
       }
       steps.push({
         position: Some(TextPosition(sources.text, start)),
@@ -134,14 +165,15 @@ fn ScoreInfo::cost_steps(
   anchors? : @score.SourceAnchors,
 ) -> Array[CostStep] {
   guard self.sources is Mini(sources) else { return [] }
+  let costs = @score.QueryCosts(anchors?)
   guard self.layout is Song(_) else {
-    return self.sources.cost_steps(budget, width, anchors?)
+    return self.sources.cost_steps(budget, width, costs)
   }
   let mut parts = 0.0
   let mut heaviest : (String, Double)? = None
   for section, copies in section_copies(self.outline, active) {
-    guard! sources.written_roots.get(Some(section)) is Some(id)
-    guard sources.spent(id, budget, width, anchors?) is Some(each) else {
+    guard! sources.roots.get(Some(section)) is Some(id)
+    guard sources.spent(id, budget, width, costs) is Some(each) else {
       return []
     }
     let spent = repeated_cost(copies, each)
@@ -151,9 +183,9 @@ fn ScoreInfo::cost_steps(
     parts += copies
   }
   guard heaviest is Some((section, _)) else { return [] }
-  let steps = self.sources.cost_steps(budget, width, section~, anchors?)
+  let steps = self.sources.cost_steps(budget, width, costs, section~)
   if parts > 1.0 {
-    let code = "\{format_bound_number(parts)} parts together"
+    let code = "\{format_bound_number(parts)} parts played in one block"
     steps.push({ position: None, code, usage, })
   }
   steps
@@ -166,11 +198,9 @@ fn MiniSources::spent(
   id : ExprId,
   budget : PlaybackBudget,
   width : Double,
-  anchors? : @score.SourceAnchors,
+  costs : @score.QueryCosts,
 ) -> Double? {
-  self.nodes
-  .get(id.0)
-  .bind(expr => stepwise_cost(expr.query_cost(width, anchors?), budget))
+  stepwise_cost(costs.of(self.nodes[id.0], width), budget)
 }
 
 ///|
@@ -200,30 +230,30 @@ fn MiniSources::call_after(
       _ => return span.start
     }
   }
-  for at = self.expressions[inner.0].span.end {
+  let written = self.harmonies
+    .get(inner)
+    .unwrap_or(self.expressions[inner.0].span)
+  for at = written.end {
     guard at < span.end && self.text[at] != '.' else { break at }
     continue mini_comment_end(self.text, at).unwrap_or(at + 1)
   }
 }
 
 ///|
-/// The step that adds the most.
+/// The step to change: the one that multiplies the count the most, or the
+/// literal, if that is over the limit by itself.
 fn BudgetUse::steepest(self : BudgetUse) -> CostStep? {
-  let counted = (usage : BudgetUsage) => {
-    match usage {
-      Measured(used) => used
-      Overflow => 1.0 / 0.0
+  guard self.steps.get(0) is Some(literal) else { return None }
+  if literal.usage.ratio(self.limit) > 1.0 {
+    return Some(literal)
+  }
+  // A step that changes little can only be the last.
+  let mut best = (literal, STEP_FACTOR)
+  for i in 1..<self.steps.length() {
+    let factor = self.steps[i].factor(self.steps[i - 1])
+    if factor > best.1 {
+      best = (self.steps[i], factor)
     }
   }
-  let mut before = 0.0
-  let mut best : (CostStep, Double)? = None
-  for step in self.steps {
-    let used = counted(step.usage)
-    let added = used - before
-    if !(best is Some((_, most)) && added <= most) {
-      best = Some((step, added))
-    }
-    before = used
-  }
-  best.map(pair => pair.0)
+  Some(best.0)
 }

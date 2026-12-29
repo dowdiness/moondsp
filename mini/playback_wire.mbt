@@ -355,6 +355,9 @@ pub fn SourceProblem::wire_json(self : SourceProblem) -> Json {
   match self {
     Mistake(at, _) | Answered(at, _, _) =>
       { "kind": "mistake", "at": Json(at), "message": message }
+    // Its place is told in words.
+    OverLimit(Exhausted(_)) =>
+      { "kind": "over-limit", "message": Json("\{self}") }
     OverLimit(_) => { "kind": "over-limit", "message": message }
     Internal(_) => { "kind": "internal", "message": message }
   }

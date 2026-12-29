@@ -221,8 +221,9 @@ test "a refusal starts at the call to change, and changing it makes room" {
       #|    hats in ride (line 3)     under 1%
       #|    bass in ride (line 4)     under 1%
       #|  How it adds up along the heaviest layer:
-      #|    5:12  s("shaker*512")    8
-      #|    5:27  .ply(52)         298
+      #|    5:12  s("shaker*512")                8
+      #|    5:27  .ply(52)                     298
+      #|          2 parts played in one block  319
       #|  To make room, lower a *n, .ply or .fast, or play fewer layers together.
     ),
   )
@@ -238,8 +239,9 @@ test "a refusal starts at the call to change, and changing it makes room" {
       #|    hats in ride (line 3)           1%
       #|    bass in ride (line 4)     under 1%
       #|  How it adds up along the heaviest layer:
-      #|    5:12  s("shaker*512")    8
-      #|    5:27  .ply(40)         230
+      #|    5:12  s("shaker*512")                8
+      #|    5:27  .ply(40)                     230
+      #|          2 parts played in one block  252
       #|  To make room, lower a *n, .ply or .fast, or play fewer layers together.
       #|  Other limits: pattern work 69%, note copies 54%, nesting 20%, pattern steps 18%, control reads 14%.
       #|  Under 10%: text, compiled size, pattern lookups, parts, notation, time precision.

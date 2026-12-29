@@ -262,3 +262,34 @@ test "cost_shares avoids quadratic expansion on shared Stack inside Sequence" {
   let shares = expr.cost_shares(Events, 2.0 / 45.0)
   assert_eq(shares.length(), n)
 }
+
+///|
+test "a reference without a name hands on the shares of what is in it" {
+  let node = @identity.PatternNodeId::from_string
+  let named = PatternExpr(Reference(node("a"), vm_play("bd"), label=Some("a")))
+  let effect = PatternExpr(Reference(node("after:echo"), named, label=None))
+  for metric in [QueryCostMetric::Events, Work, Depth] {
+    guard effect.cost_shares(metric, 1.0) is [(culprit, spent)] else {
+      fail("expected one share")
+    }
+    assert_true(culprit is Reference(_, label=Some("a")))
+    let whole = effect.query_cost(1.0)
+    let expected = match metric {
+      Events => whole.events
+      Work => whole.work
+      _ => whole.depth.to_double()
+    }
+    assert_eq(spent, expected)
+  }
+}
+
+///|
+test "costs that share a table are those of each expression alone" {
+  let bd = vm_play("bd")
+  let fast = PatternExpr(Combine(Fast(bd, vm_ts(3L, 1L))))
+  let both = vm_stack([bd, fast])
+  let costs = QueryCosts()
+  for expr in [fast, both, bd, both] {
+    assert_eq(cost_tuple(costs.of(expr, 0.5)), cost_tuple(expr.query_cost(0.5)))
+  }
+}

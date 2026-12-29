@@ -1,15 +1,18 @@
 ///|
 /// Every expression under this one, each once and after its children. Walks
 /// with a list of its own: a chain of methods can be deeper than the call stack
-/// of a JavaScript engine.
-fn PatternExpr::children_first(self : PatternExpr) -> Array[PatternExpr] {
+/// of a JavaScript engine. What is `known` is left out, with all under it.
+fn PatternExpr::children_first(
+  self : PatternExpr,
+  known~ : (PatternExpr) -> Bool = _ => false,
+) -> Array[PatternExpr] {
   let seen : Set[PatternExpr] = Set([])
   let order = []
   let pending = [(self, false)]
   while pending.pop() is Some((expr, children_done)) {
     if children_done {
       order.push(expr)
-    } else if seen.insert_and_check(expr) {
+    } else if !known(expr) && seen.insert_and_check(expr) {
       pending.push((expr, true))
       expr.each_child(child => pending.push((child, false)))
     }
@@ -19,13 +22,14 @@ fn PatternExpr::children_first(self : PatternExpr) -> Array[PatternExpr] {
 
 ///|
 /// What `step` makes of every expression under this one, in O(V + E). `step`
-/// gets a function that gives the result of a child.
+/// gets a function that gives the result of a child. What `table` has already
+/// is kept.
 fn[R] PatternExpr::fold_table(
   self : PatternExpr,
+  table~ : Map[PatternExpr, R] = Map([]),
   step : (PatternExpr, (PatternExpr) -> R) -> R,
 ) -> Map[PatternExpr, R] {
-  let table : Map[PatternExpr, R] = Map([])
-  for expr in self.children_first() {
+  for expr in self.children_first(known=expr => table.contains(expr)) {
     table[expr] = step(expr, child => table[child])
   }
   table

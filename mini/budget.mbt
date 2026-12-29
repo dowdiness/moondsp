@@ -220,7 +220,7 @@ pub fn Spending::explain(self : Spending) -> BudgetUse {
       usage
     },
   })
-  let steps = ReadOnlyArray::from_array(telling_steps(steps))
+  let steps = ReadOnlyArray::from_array(telling_steps(steps, usage))
   { budget, usage, limit, window, heaviest, steps, }
 }
 

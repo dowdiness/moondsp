@@ -436,13 +436,13 @@ tests/cram/fixtures/mistake.mini:2:33: The saw signal is inside the pattern quot
 $ moondsp tests/cram/fixtures/over-limit.mini
 tests/cram/fixtures/over-limit.mini: section a is over the limit for notes at once (466 of 256, 182%) in cycles 0..4
   How it adds up along the heaviest layer:
-    1:20  s("bd*256")          5
-          96 parts together  466
+    1:20  s("bd*256")                     5
+          96 parts played in one block  466
   To make room, lower a *n, .ply or .fast, or play fewer layers together.
 [2]
 ```
 
-The refusal starts at the call that adds the most, and the steps show what each
+The refusal starts at the call that multiplies the count the most, and the steps show what each
 call does to the count.
 
 ```mooncram
@@ -452,10 +452,11 @@ $ printf 'let g = s("hh*64").ply(12).fast(4).fast(8);\n$: g\n$: s("bd*4")\n' | m
     g (line 1)              107%
     s("bd*4") (line 3)  under 1%
   How it adds up along the heaviest layer:
-     1:9  s("hh*64")    3
-    1:19  .ply(12)     11
-    1:27  .fast(4)     37
-    1:35  .fast(8)    276
+     1:9  s("hh*64")             3
+    1:19  .ply(12)              11
+    1:27  .fast(4)              37
+    1:35  .fast(8)             276
+     2:4  2 patterns together  278
   To make room, lower a *n, .ply or .fast, or play fewer layers together.
 [2]
 ```

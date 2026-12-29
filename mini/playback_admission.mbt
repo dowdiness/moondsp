@@ -155,7 +155,8 @@ fn blame_expr(
       section?,
       anchors?,
     )
-    let steps = sources.cost_steps(budget, width, section?, anchors?)
+    let costs = @score.QueryCosts(anchors?)
+    let steps = sources.cost_steps(budget, width, costs, section?)
     { heaviest: top_heaviest(shares), steps, window, }
   }
 }

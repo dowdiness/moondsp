@@ -39,7 +39,8 @@ score: from a literal, through the calls and stacks around it, to the whole.
 1. **Show that way.** From the whole score down, take the heaviest branch of each
    stack, to the literal. Print it from the literal up, each step with the count
    that the score would have if it ended there. A step that changes the count by
-   less than a factor of 1.5 is left out.
+   less than a factor of 1.5 is left out, and more if ten steps are not enough. The way
+   always ends at the figure of the refusal.
 
    ```text
    song.mini:1:35: the score is over the limit for notes at once (278 of 256, 108%)
@@ -47,23 +48,26 @@ score: from a literal, through the calls and stacks around it, to the whole.
        g (line 1)            107%
        s("bd*4") (line 2)  under 1%
      How it adds up along the heaviest layer:
-        1:9  s("hh*64")    3
-       1:19  .ply(12)     11
-       1:27  .fast(4)     37
-       1:35  .fast(8)    276
+        1:9  s("hh*64")               3
+       1:19  .ply(12)                11
+       1:27  .fast(4)                37
+       1:35  .fast(8)               276
+        2:4  2 patterns together    278
      To make room, lower a *n, .ply or .fast, or play fewer layers together.
    ```
 
    The shares stay. They say what is beside the heaviest way, and the steps say what
    is along it.
 
-2. **Start the refusal with the step that adds the most.** An editor can then go to it.
-   Parts that sound together are written in no one place, so if they add the most, the
-   refusal has none.
+2. **Start the refusal with the step that multiplies the count the most**, or with the
+   literal, if that is over the limit by itself. An editor can then go to it. The step
+   that adds the most would nearly always be the last one, since each multiplies all
+   before it. A stack starts where its first pattern does. Parts are written in no one
+   place, so if they multiply the most, the refusal has none.
 
 3. **Each count comes from the rule that refused the score.** A step is
    `query_cost` of the expression up to there, at the same width. There is no second
-   estimate, so the way ends at the figure of the refusal.
+   estimate.
 
 4. **Give the line of every named layer** in the shares.
 

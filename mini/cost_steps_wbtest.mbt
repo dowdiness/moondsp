@@ -6,8 +6,11 @@ fn block_window() -> @pattern.QueryWindow {
 
 ///|
 /// What the draft check says of a score that is over a limit.
-fn over_limit(text : String) -> BudgetUse raise {
-  match Draft(text).check_playback_within(block_window()) {
+fn over_limit(
+  text : String,
+  catalog~ : @sound.Catalog = with_effects,
+) -> BudgetUse raise {
+  match Draft(text, catalog~).check_playback_within(block_window()) {
     Err({ problem: OverLimit(Budget(over)), .. }) => over
     _ => fail("expected a refusal: \{text}")
   }
@@ -57,10 +60,10 @@ test "each call counts what the score would spend if it ended there" {
       #|  "1:19 .ply(12) 11",
       #|  "1:27 .fast(4) 37",
       #|  "1:35 .fast(8) 276",
+      #|  "1:48 2 patterns together 278",
       #|]
     ),
   )
-  // The kick is 2 of the 278, too few for a step.
   assert_eq(over.figures(), "278 of 256")
   assert_eq(OverLimit(Budget(over)).at(), Some(34))
 }
@@ -81,7 +84,7 @@ test "calls are placed after parentheses and comments" {
 test "a call that sets several things is one step" {
   let draft = Draft("s(\"bd\").lpf(800, 1).hpf(100, 1)")
   let { info, .. } = draft.check_playback_within(block_window()).unwrap()
-  let steps = info.sources.cost_steps(QueryWork, 1.0)
+  let steps = info.sources.cost_steps(QueryWork, 1.0, @score.QueryCosts())
   assert_eq(steps.map(step => step.code), [
     "s(\"bd\")", ".lpf(800, 1)", ".hpf(100, 1)",
   ])
@@ -125,7 +128,7 @@ test "parts that sound together are the last step, in no one place" {
   debug_inspect(
     rows(over),
     content=(
-      #|["1:20 s(\"bd*256\") 5", "- 96 parts together 466"]
+      #|["1:20 s(\"bd*256\") 5", "- 96 parts played in one block 466"]
     ),
   )
   assert_true(OverLimit(Budget(over)).at() is None)
@@ -168,7 +171,7 @@ test "a call that lowers the count is a step too" {
 }
 
 ///|
-test "prop: the way ends about where the whole is, and each step tells something" {
+test "prop: the way ends at the whole, and each step before it tells something" {
   let call = @cqc.elements([
     ".ply(3)", ".fast(5)", ".slow(3)", ".rev()", ".off(1/8, transpose(7))", ".superimpose(fast(2))",
     ".jux(rev())", ".every(3, ply(4))", ".transpose(12)", ".gain(sine)", ".degradeBy(0.3)",
@@ -200,10 +203,6 @@ test "prop: the way ends about where the whole is, and each step tells something
         Err({ problem: OverLimit(_), .. }) => return true
         Err(_) => return false
       }
-      let near = (a : BudgetUsage, b : BudgetUsage) => {
-        a.ratio(1.0) < b.ratio(1.0) * STEP_FACTOR &&
-        b.ratio(1.0) < a.ratio(1.0) * STEP_FACTOR
-      }
       let usages = use_.steps.map(step => step.usage)
       if usages.is_empty() {
         // Where the parts stand in the song can need the finest time.
@@ -211,17 +210,18 @@ test "prop: the way ends about where the whole is, and each step tells something
           around == "song" &&
           use_.heaviest is [{ source: Section(_), .. }]
       }
-      let last = usages[usages.length() - 1]
-      let tells = for i in 1..<usages.length() {
-        if near(usages[i - 1], usages[i]) {
+      // The last can be there only to end at the whole.
+      let tells = for i in 1..<(usages.length() - 1) {
+        let factor = use_.steps[i].factor(use_.steps[i - 1])
+        if factor < STEP_FACTOR && factor > 1.0 / STEP_FACTOR {
           break false
         }
       } nobreak {
         true
       }
-      // A song and a stack can hold a little beside the heaviest way.
       tells &&
-      (near(last, use_.usage) || (last is Overflow && use_.usage is Overflow))
+      usages.length() <= MAX_COST_STEPS &&
+      usages[usages.length() - 1].shown() == use_.usage.shown()
     }),
     max_success=150,
   )
@@ -247,6 +247,124 @@ test "the compiled count of notes has the steps of the text" {
       .unwrap()
       .explain()
     assert_eq(rows(use_), rows(explained(text, EventsPerBlock)))
-    assert_eq(use_.steps.length(), 2)
+    assert_eq(use_.steps[1].code, ".ply(20)")
   }
+}
+
+///|
+/// Where a refusal of `text` starts, as the code from there on.
+fn refused_at(text : String) -> String raise {
+  guard! OverLimit(Budget(over_limit(text))).at() is Some(at)
+  text[at:].to_owned()
+}
+
+///|
+test "a refusal starts at the largest multiplier, or at a literal over the limit" {
+  assert_eq(
+    refused_at("s(\"hh*64\").ply(64).fast(8).fast(2)"),
+    ".ply(64).fast(8).fast(2)",
+  )
+  // 180 more, then 182 more.
+  assert_eq(refused_at("s(\"hh*256\").ply(64).fast(2)"), ".ply(64).fast(2)")
+  assert_eq(
+    refused_at("s(\"hh*30000\").ply(3).fast(2)"),
+    "s(\"hh*30000\").ply(3).fast(2)",
+  )
+  // The other pattern adds too little to be the cause.
+  assert_eq(
+    refused_at("stack(s(\"hh*23000\"), s(\"bd\"))"),
+    "s(\"hh*23000\"), s(\"bd\"))",
+  )
+}
+
+///|
+test "a chord progression goes on through its voicing methods" {
+  debug_inspect(
+    rows(over_limit("(chord(\"Am7*64 Dm7*64\").range(\"C3 C5\")).ply(64)")),
+    content=(
+      #|["1:2 chord(\"Am7*64 Dm7*64\").rang… 14", "1:40 .ply(64) 378"]
+    ),
+  )
+  assert_eq(
+    refused_at(
+      "let c = chord(\"Am7*4 Dm7*4\").range(\"C3 C5\"); c.voiceLead().ply(3).fast(1000)",
+    ),
+    ".fast(1000)",
+  )
+}
+
+///|
+test "a count too large to measure is a step, and ends the way" {
+  let usages : Array[BudgetUsage] = [
+    Measured(2.0),
+    Measured(3.0e300),
+    Overflow,
+    Overflow,
+  ]
+  let steps = usages.mapi((i, usage) => CostStep::{
+    position: None,
+    code: "\{i}",
+    usage,
+  })
+  // The last one adds nothing that can be told.
+  assert_eq(telling_steps(steps, Overflow).map(step => step.code), [
+    "0", "1", "2",
+  ])
+}
+
+///|
+test "how often a section plays decides which is followed" {
+  let often = Array::makei(20, i => "part(\"p\{i}\",\"often\",0)").join(",")
+  let use_ = explained(
+    "song(section(\"heavy\",4,s(\"hh*128\").ply(5)),section(\"often\",4,s(\"bd*128\").ply(2)),part(\"h\",\"heavy\",0),\{often})",
+    EventsPerBlock,
+  )
+  assert_eq(use_.steps[0].code, "s(\"bd*128\")")
+  assert_eq(
+    use_.steps[use_.steps.length() - 1].code,
+    "21 parts played in one block",
+  )
+}
+
+///|
+test "of equal patterns the first is followed" {
+  let line = "s(\"hh*128\").ply(60)"
+  assert_eq(
+    over_limit("stack(\{line},\{line},\{line},\{line})").steps[1].position.map(p => {
+      p.column
+    }),
+    Some("stack(\{line}".length() - ".ply(60)".length() + 1),
+  )
+}
+
+///|
+test "a long way is shown by its larger changes" {
+  let steps = Array::makei(60, i => CostStep::{
+    position: None,
+    code: "\{i}",
+    usage: Measured((1L << i).to_double()),
+  })
+  let told = telling_steps(steps, steps[59].usage)
+  assert_true(told.length() > 4 && told.length() <= MAX_COST_STEPS)
+  assert_eq(told[0].code, "0")
+  assert_eq(told[told.length() - 1].code, "59")
+}
+
+///|
+test "what stands before an effect is blamed by its own name" {
+  // The other pattern alone would be named if the first had none.
+  let text = "$: s(\"hh*128\").ply(60).echo(0.3).fast(4)\n$: s(\"hh*4\")"
+  let over = over_limit(text)
+  assert_eq(
+    "\{over.heaviest[0].source}",
+    "s(\"hh*128\").ply(60).echo(0.… (line 1)",
+  )
+}
+
+///|
+test "a budget that ran out tells its place in words" {
+  assert_eq(OverLimit(Exhausted(Construction, 17)).wire_json(), {
+    "kind": "over-limit",
+    "message": "position 17: the score is over the limit for notation",
+  })
 }
