@@ -25,7 +25,7 @@ function reference(text: string, rate: number): number[] {
   return samples;
 }
 
-for (const rate of [44100, 48000]) {
+for (const rate of [44100, 48000, 96000]) {
   for (const [name, text] of Object.entries(SCORES)) {
     test(`the browser gives out what the player renders: ${name} at ${rate} Hz`, async ({ page }) => {
       await page.goto(`/?sampleRate=${rate}`);
