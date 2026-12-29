@@ -10,6 +10,8 @@ import {
 // Values
 pub fn add_recording(@sound.Catalog, String, String, (@sound.Catalog, Double, Int32) -> Unit, (String) -> Unit) -> Unit
 
+pub fn catalog_below(String, @sound.Catalog) -> @sound.Catalog
+
 pub fn check_draft_within(@mini.Draft, @pattern.QueryWindow) -> String
 
 pub fn control_nesting() -> String

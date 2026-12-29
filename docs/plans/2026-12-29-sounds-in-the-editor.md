@@ -1,6 +1,6 @@
 # Sounds in the browser editor
 
-- **Status:** Steps 1 to 3 are built
+- **Status:** Steps 1 to 4 are built
 - **Date:** 2026-12-29
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sounds after a phrase](2026-12-28-sounds-after-a-phrase.md)
@@ -164,7 +164,8 @@ control thread.
 A trial made it in pieces of 32,768 samples when they were first written to. Then it takes no time in a change, and `.echo(170)` was heard after 74 ms and not after 128 to 177. But then every host pays for it, as each sample is
 looked for in two steps: a block is written in 715 to 778 ns and not in 403 to 466, in WebAssembly. `process` would allocate, or else something would have to walk over all lines before each block. That is a lot for texts that hardly anyone writes.
 
-So it is left out, and looked at again when the editor sends sounds to the worker. The case "sounds and effects with a long past, changed every half second" of the trials is measured then. If music is missing in it, or an ordinary text is heard late, the pieces are added.
+So it is left out. The case "sounds and effects with a long past, changed every half second" was measured again in step 4: nothing is missing in it on a quiet machine in Chromium and Firefox, and such a change is heard
+after 107 to 116 ms and not after 74 ([record](../performance/2026-12-29-the-engine-in-a-worker.md#long-pasts-changed-while-they-play)). With all cores busy it misses 1 to 4 times, and then the engine is further ahead. That is not enough to let every text pay.
 
 ## Sounds
 
@@ -250,14 +251,21 @@ as `IncompatibleCatalog`, as now.
 
 ## The editor
 
-- The reader blanks the sounds and keeps all positions, so the score is edited as it is today. A wrapper around
-  `Draft` keeps the whole text, takes the edits, and reads the sounds again only if an edit touches them.
+- `Draft` keeps the whole text. It gets a function that reads what stands above the score and says where the score starts and
+  what it can name, so Mini knows nothing about sounds. The score is read with spaces in their place, and all positions stay.
+  A wrapper around `Draft` was planned instead. It would have needed edits, versions and diagnostics of its own, twice the same thing.
+- The sounds are read at every edit. For a text of 1,300 characters that is 0.5 to 2 of the 6 ms that an edit takes, not in the thread of the page. To remember them
+  would be a second state for little.
+- While a sound has a mistake, the score starts where it did, moved by the edits, and is read as before. So the notes that play can still be found in the text.
 - A mistake in a sound has a position in the whole text. It is shown there like one in the score.
 - An edit in the sounds does not touch the identities in the score, and one in the score does not touch the sounds.
-- When the sounds change, the catalog is replaced. Now it can only grow, by the samples that the user adds. These keep their numbers,
-  because samples and instruments are counted separately.
-- Names of sounds, inputs and effects are completed from the catalog. The highlighter learns `sound`, `let`, `output` and what
-  stands in the braces.
+- When the sounds change, the catalog is made anew from the samples that the user added and the sounds. The samples keep their numbers,
+  because samples and instruments are counted separately. A sound with the name of such a sample is a mistake in the sound, as on the command line.
+- The page gets the last text above the score that had no mistake, and reads it for the names. It changes the completion, the phrase controls and the list of sounds only if a name or a value of one is new,
+  not at each letter in a sound.
+- Names of sounds, inputs and effects are completed from the catalog. In a sound nothing is completed yet.
+- For the highlighter a sound is only words and brackets, in nodes of their own. So the knobs, the layout and the phrase controls, which look for calls and methods, find none in it.
+- A preview of a sound of the text plays it as it is written at that moment.
 - A text without sounds takes the way it takes now, through the same code, with an empty list.
 
 ## Limits, and why
@@ -334,7 +342,7 @@ change, as its notes and values take the step by themselves: `x.echo(0.3)` that 
 that has no more frames; wrap of the numbers. What is heard is the music of each run, whole and in order, but for the edges where it stops and goes on. After a stop nothing of the old run is heard. No note is told that was not heard.
 The rules of trial S have to fail in it: there the engine said "play" at a start, and a pause at that moment was lost.
 
-**A change in steps.** That the page goes on while a sound is made can only be tried once it sends sounds, in step 4. A player that renders between any two sounds and effects of a change gives, bit by bit, what one gives that is changed in one call at the end.
+**A change in steps.** A player that renders between any two sounds and effects of a change gives, bit by bit, what one gives that is changed in one call at the end.
 
 **In the browser.** The text of #805 in the editor and on the command line, compared by samples. Quick edits of which some are
 wrong: what sounds last is the last good text. A mistake is marked at its place, and the music goes on. A sound of the text and a recorded sample together.
@@ -347,7 +355,7 @@ Each step is complete by itself. What is not there yet is refused with its reaso
 2. **The player changes effects.** Identities of calls, the table of places, ringing out with the old score. `HasEffects` goes away. **Built.** About 1,200 lines, half of them tests.
 3. **The engine in a worker.** **Built.** The editor does the same as before. In this order: each graph worked out once; a change that lets the host render in between; a cue from numbers; the ring; the two workers; the editor, the preview of sounds and the
    programs that measure and replay playback, all at once; then the arena, its specification, its tests and its check in CI are removed, with `ScoreChannel`, `Stream`, the warm-up worker and the two processors that only measure. The old way stays until the new one plays everything. An ADR says why the engine is not in the callback. About 1,500 new lines, and 2,000 that go.
-4. **The editor reads sounds.** The text of the sounds and the effects in the message, the wrapper around `Draft`, mistakes, names, colours. **The first goal plays.** Then the long pasts are measured, which needs sounds in the editor. About 700 lines.
+4. **The editor reads sounds.** **Built.** The text of the sounds and the effects in the message, a `Draft` of the whole text, mistakes, names, colours, previews. **The first goal plays.** The long pasts are measured. About 900 lines, half of them tests.
 5. **The same text everywhere:** the comparison with the command line and the quick edits as tests that stay, and the documentation. About 300 lines.
 
 Steps 1 and 2 are first because they need no browser, and the browser uses exactly what they build. What could make step 3 impossible was measured beforehand, but not all of it, as said above.

@@ -1,15 +1,15 @@
 import { SampleLoader, type SampleEntry, type SampleReport } from "../../sample-loader.js";
 import { BLOCK_FRAMES, type RingWriter } from "../../sound-ring.js";
 import type { PlayerSnapshot, Refusal } from "./playback-protocol";
-import { ScoreProgram } from "./score-program";
+import { ScoreProgram, type CompiledScore } from "./score-program";
 
 /** A score on its way to the engine. Each belongs to a run: the first one of a run starts it. */
 export type ScoreRequest = Readonly<{
   type: "score";
   id: number;
   run: number;
-  /** The compiled score, or null for the one that was played last. */
-  words: Int32Array | null;
+  /** Null is the one that was played last. */
+  score: CompiledScore | null;
   entries: readonly SampleEntry[];
 }>;
 
@@ -69,10 +69,10 @@ export class ScoreEngine {
     return this.writer.isSilent() ? "silent" : "ahead";
   }
 
-  private take({ id, run, words, entries }: ScoreRequest): void {
+  private take({ id, run, score, entries }: ScoreRequest): void {
     this.samples.installLayout(entries);
     const starts = run !== this.run;
-    const refusal = words === null ? this.program.restart() : this.program.take(words, starts ? "beginning" : "here");
+    const refusal = score === null ? this.program.restart() : this.program.take(score, starts ? "beginning" : "here");
     if (!refusal) {
       this.report();
       if (starts) {

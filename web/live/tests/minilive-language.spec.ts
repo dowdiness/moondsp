@@ -4,7 +4,7 @@ import { buildParser } from "@lezer/generator";
 import { CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { ensureSyntaxTree, LRLanguage } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
-import { Draft } from "../src/authoring";
+import { Draft, ScoreNames } from "../src/authoring";
 import { scoreCompletion, type ScoreLanguage } from "../src/lang/minilive-completion";
 import { platformKeys, replaceCode, readCode } from "./editor-helpers";
 
@@ -237,6 +237,10 @@ function parsedState(text: string): EditorState {
   return state.update({}).state;
 }
 
+function languageOf(names: ScoreNames): ScoreLanguage {
+  return { vocabulary: names.vocabulary(), methodsAfter: names.methodsAfter.bind(names) };
+}
+
 // The labels completion offers at `|` in `source`, as if requested explicitly.
 function offered(source: string, language: ScoreLanguage | null): string[] | null {
   const pos = source.indexOf("|");
@@ -246,12 +250,11 @@ function offered(source: string, language: ScoreLanguage | null): string[] | nul
 }
 
 test("completion offers each position's names from the vocabulary", () => {
-  const draft = new Draft("");
-  const language = { vocabulary: draft.vocabulary(), methodsAfter: draft.methodsAfter.bind(draft) };
+  const language = languageOf(new ScoreNames());
   const patterns = ["s", "note", "chord", "silence", "stack"];
   const transforms = ["fast", "slow", "late", "early", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "vib", "attack", "hold", "decay", "sustain", "release", "gain", "pan", "room", "delay", "duck", "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux", "off", "superimpose"];
   for (const [source, expected] of [
-    ["|", ["let", "$:", "bpm", "delay", "master", "song", ...patterns]],
+    ["|", ["sound", "let", "$:", "bpm", "delay", "master", "song", ...patterns]],
     ['let beat = s("bd");\n|', ["beat", "let", "$:", "bpm", "delay", "master", "song", ...patterns]],
     ['let beat = s("bd");\nstack(|', ["beat", ...patterns]],
     ['$: (|', patterns],
@@ -274,8 +277,7 @@ test("completion offers each position's names from the vocabulary", () => {
 });
 
 test("completion inside a sound string continues across the whole name", () => {
-  const draft = new Draft("");
-  const language = { vocabulary: draft.vocabulary(), methodsAfter: draft.methodsAfter.bind(draft) };
+  const language = languageOf(new ScoreNames());
   for (const source of ['s("piano_c|', 's("bd mbira_fs|', 'note("C4").s("kalimba_cs5|', 's("MyKi|']) {
     const pos = source.indexOf("|");
     const state = parsedState(source.replace("|", ""));
@@ -286,9 +288,56 @@ test("completion inside a sound string continues across the whole name", () => {
   }
 });
 
+const SOUNDS_ABOVE = `sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }
+sound echo(signal, time, level = 0.6) { output signal + level * self.ago(time).lpf(1500); }
+`;
+
+test("completion knows what is written above the score", () => {
+  const names = new ScoreNames();
+  names.write(SOUNDS_ABOVE);
+  const language = languageOf(names);
+  const lfo = ["ramp", "sine", "cosine", "saw", "isaw", "tri", "square"];
+  expect(offered(`${SOUNDS_ABOVE}note("c4").s("|`, language)).toContain("beep");
+  expect(offered(`${SOUNDS_ABOVE}note("c4").s("|`, language)).not.toContain("echo");
+  expect(offered(`${SOUNDS_ABOVE}note("c4").s("beep").|`, language)).toEqual(expect.arrayContaining(["open", "echo", "gain"]));
+  expect(offered(`${SOUNDS_ABOVE}note("c4").every(2, |`, language)).toEqual(expect.arrayContaining(["open", "echo"]));
+  expect(offered(`${SOUNDS_ABOVE}note("c4").echo(0.3, |`, language)).toEqual(lfo);
+  expect(offered(`${SOUNDS_ABOVE}|`, language)).toContain("sound");
+  expect(offered(`${SOUNDS_ABOVE}bpm(90);\n|`, language)).not.toContain("sound");
+  // A sound has names of its own.
+  for (const inside of ["sound it(pi|", "sound it(pitch) { output si|", "sound it(pitch) { output sine(pitch).|"]) {
+    expect(offered(inside, language), inside).toBeNull();
+  }
+  names.write("");
+  expect(offered('note("c4").|', languageOf(names))).not.toContain("echo");
+});
+
+test("names are the same object until one of them changes", () => {
+  const names = new ScoreNames();
+  names.write(SOUNDS_ABOVE);
+  const before = names.vocabulary();
+  names.write(SOUNDS_ABOVE.replace("saw", "square"));
+  expect(names.vocabulary()).toBe(before);
+  names.write(SOUNDS_ABOVE.replaceAll("open", "cut"));
+  expect(names.vocabulary()).not.toBe(before);
+  expect(names.methodsAfter('s("beep")').map(call => call.name)).toContain("cut");
+  // The text cannot have both, and says so.
+  names.declare([{ name: "beep", root: "C4" }]);
+  expect(names.vocabulary().sounds.filter(sound => sound.name === "beep").map(sound => sound.source)).toEqual(["local"]);
+});
+
+test("a sound is read without errors, and nothing in it is taken for a part of the score", () => {
+  for (const name of ["five", "echoes"]) {
+    const source = readFileSync(new URL(`../../../examples/instruments/${name}.mini`, import.meta.url), "utf8");
+    const { sounds } = new Draft(source).state();
+    expect(parseFacts(source).errors).toBe(0);
+    expect(parseFacts(sounds)).toMatchObject({ chains: [], errors: 0 });
+  }
+});
+
 test("before the score tools load, completion offers only bindings, let, and $:", () => {
   for (const [source, expected] of [
-    ["|", ["let", "$:"]],
+    ["|", ["sound", "let", "$:"]],
     ['let beat = s("bd");\n|', ["beat", "let", "$:"]],
     // Which call owns an argument is in the vocabulary.
     ['let beat = s("bd");\nstack(|', null],

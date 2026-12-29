@@ -1,6 +1,8 @@
 export type DraftHandle = object;
 export type CatalogHandle = object;
 export function factory_catalog(): CatalogHandle;
+/** What a score below `sounds` can name, beside `samples`. */
+export function catalog_below(sounds: string, samples: CatalogHandle): CatalogHandle;
 export function factory_recording_info(bytes: Uint8Array): string;
 export function sample_budget(): string;
 export function draft_catalog(draft: DraftHandle): CatalogHandle;

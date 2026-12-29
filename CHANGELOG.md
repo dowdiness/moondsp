@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Sounds in the browser editor
+
+- The live editor plays a text with sounds and effects of its own, and changes them while it
+  plays (#805). A mistake in a sound is marked at its place. The editor completes the names of the text,
+  gives sounds colours, and lists and previews them beside the built-in ones.
+- `@mini.Draft` takes `heading?`, which reads what stands above the score. The draft is then
+  the whole text. An edit in a sound touches no identity in the score.
+- **Breaking:** `@instrument.Document` has `score_at`, where the score starts. A pattern that names
+  its fields needs `..`.
+- `@mini.vocabulary` has the inputs and effects of the text, and the source `Written` for its sounds.
+- The browser program has `score_sounds`, which reads the text above a score.
+
 ### A truer count of notes at once
 
 - Scores that split notes with `.ply` or play a dense section twice in a row are no longer

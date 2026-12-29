@@ -2,6 +2,7 @@ import { decodeRecordedSample } from "../../sample-bank.js";
 import type { AuditionRenderRequest, AuditionRenderResponse } from "./audition-worker";
 import type { AuditionPlan } from "./sound-catalog";
 import type { PreparedRecording } from "./recording-worker";
+import type { ScoreText } from "./score-program";
 import { loadWasmModule } from "./wasm-module";
 
 type ActivePlayback = Readonly<{
@@ -45,6 +46,8 @@ export class SoundAuditioner {
   constructor(
     private readonly wasmUrl: string,
     private readonly local: (name: string) => PreparedRecording,
+    /** The text above the score. */
+    private readonly sounds: () => string,
   ) {}
 
   private ensureReady(): ReadyState | null {
@@ -91,7 +94,7 @@ export class SoundAuditioner {
 
   private async renderSynthesized(
     ctx: AudioContext,
-    plan: Extract<AuditionPlan, { kind: "synthesized" }>,
+    text: ScoreText,
   ): Promise<AudioBuffer | null> {
     this.module ??= loadWasmModule(this.wasmUrl).catch(error => {
       this.module = undefined;
@@ -108,7 +111,7 @@ export class SoundAuditioner {
         id,
         wasmModule,
         sampleRate: ctx.sampleRate,
-        source: plan.score,
+        text,
       };
       worker.postMessage(request);
     });
@@ -130,13 +133,17 @@ export class SoundAuditioner {
       }
       return buffer;
     }
-    const key = `${plan.cacheKey}@${ctx.sampleRate}`;
+    const source = plan.kind === "recorded" ? plan.name : {
+      wire: JSON.stringify({ schema: 2, text: plan.score }),
+      sounds: plan.kind === "written" ? this.sounds() : "",
+    };
+    const key = JSON.stringify([source, ctx.sampleRate]);
     const cached = this.cache.get(key);
     if (cached) return cached;
 
-    const buffer = plan.kind === "recorded"
-      ? await decodeRecordedSample(ctx, plan.name)
-      : await this.renderSynthesized(ctx, plan);
+    const buffer = typeof source === "string"
+      ? await decodeRecordedSample(ctx, source)
+      : await this.renderSynthesized(ctx, source);
     if (!buffer) return null;
 
     this.cache.set(key, buffer);

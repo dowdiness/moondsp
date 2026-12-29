@@ -1,5 +1,5 @@
 import { BLOCK_FRAMES } from "../../sound-ring.js";
-import { ScoreProgram } from "./score-program";
+import { ScoreProgram, type ScoreText } from "./score-program";
 
 const PREVIEW_DURATION_SECONDS = 0.85;
 const PREVIEW_FADE_OUT_SECONDS = 0.02;
@@ -8,7 +8,7 @@ export type AuditionRenderRequest = Readonly<{
   id: number;
   wasmModule: WebAssembly.Module;
   sampleRate: number;
-  source: string;
+  text: ScoreText;
 }>;
 
 export type AuditionRenderResponse =
@@ -26,9 +26,9 @@ function programAt(module: WebAssembly.Module, sampleRate: number): ScoreProgram
 
 function renderPreview(request: AuditionRenderRequest): { left: Float32Array; right: Float32Array } {
   const program = programAt(request.wasmModule, request.sampleRate);
-  const words = program.compile(JSON.stringify({ schema: 2, text: request.source }));
-  if (!(words instanceof Int32Array)) throw new Error(words.message);
-  const refusal = program.take(words, "beginning");
+  const score = program.compile(request.text);
+  if (!("words" in score)) throw new Error(score.message);
+  const refusal = program.take(score, "beginning");
   if (refusal) throw new Error(refusal.message);
 
   const blocks = Math.max(1, Math.ceil((PREVIEW_DURATION_SECONDS * request.sampleRate) / BLOCK_FRAMES));
