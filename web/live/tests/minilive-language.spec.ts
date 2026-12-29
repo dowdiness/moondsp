@@ -335,6 +335,21 @@ test("a sound is read without errors, and nothing in it is taken for a part of t
   }
 });
 
+test("the words of the sounds are names like others in a score", () => {
+  for (const source of [
+    'let sound = s("bd"); sound.fast(2)',
+    'let output = s("bd"); $: output',
+    'sound beep(pitch) { output sine(pitch); }\nlet sound = note("a4"); sound.s("beep")',
+  ]) {
+    expect(new Draft(source).state().problem, source).toBeNull();
+    expect(parseFacts(source).errors, source).toBe(0);
+  }
+  // `output` is still a word of its own in a sound.
+  const words: string[] = [];
+  parser.parse("sound beep(p) { let a = p; output a; }").iterate({ enter: node => { words.push(node.name); } });
+  expect(words.filter(name => name === "output" || name === "sound")).toEqual(["sound", "output"]);
+});
+
 test("before the score tools load, completion offers only bindings, let, and $:", () => {
   for (const [source, expected] of [
     ["|", ["sound", "let", "$:"]],
