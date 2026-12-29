@@ -73,109 +73,21 @@ type ControlValue = MiniValue[NotationSyntax[ControlNumber]]
 ///|
 /// What an author reads when a control value is outside its domain.
 fn control_domain_message(key : @control.Control) -> String {
-  match key {
-    Attack | Decay | Hold | Release =>
-      "\{key}() expects seconds between 0 and \{@control.MAX_SECONDS}"
-    ReverbSend => "room() expects a send between 0 and 1"
-    DelaySend => "delay() expects a send between 0 and 1"
-    Duck => "duck() expects a depth between 0 and 1"
-    Sustain => "sustain() expects a level between 0 and 1"
-    Begin | End => "\{key}() expects a fraction between 0 and 1"
-    LowpassCutoff => "lpf() expects a finite frequency above 0"
-    HighpassCutoff => "hpf() expects a finite frequency above 0"
-    LowpassResonance =>
-      "lpf() expects a resonance between \{@control.MIN_RESONANCE} and \{@control.MAX_RESONANCE}"
-    HighpassResonance =>
-      "hpf() expects a resonance between \{@control.MIN_RESONANCE} and \{@control.MAX_RESONANCE}"
-    Note | Gain | Pan | Speed | SampleNumber =>
-      "\{key}() expects a finite number"
-    LoopCycles => "loopAt() expects a positive number of cycles"
-    Gate => "\{key}() expects 0 or 1"
-    GateRatio => "gate() expects a fraction between 0 and 1"
-    Velocity => "\{key}() expects a level between 0 and 1"
-    OnsetParam(_, ..) | FollowParam(_, ..) => "param() expects a finite number"
+  let what = if key is (LowpassResonance | HighpassResonance) {
+    "a resonance"
+  } else {
+    "a value"
+  }
+  let domain = key.domain_text().unwrap_or("that is a number")
+  match TransformMethod::setting(key) {
+    Some(called) => "\{called.name()}() expects \{what} \{domain}"
+    None => "\{key} expects \{what} \{domain}"
   }
 }
 
 ///|
-/// Advisory message when a single admitted control value lies outside the
-/// control's documented range.
-fn control_value_warning(key : @control.Control, value : Double) -> String? {
-  guard key.documented_range() is Some((least, greatest)) else { return None }
-  if value >= least && value <= greatest {
-    return None
-  }
-  match key {
-    Gain =>
-      if value < least {
-        Some("gain \{value} is below 0; voices reject negative gain")
-      } else {
-        Some("gain \{value} is above unity (1) and may clip")
-      }
-    Pan =>
-      if value < least {
-        Some(
-          "pan \{value} is past the left edge (-1); voices reject pan outside -1 to 1",
-        )
-      } else {
-        Some(
-          "pan \{value} is past the right edge (1); voices reject pan outside -1 to 1",
-        )
-      }
-    _ =>
-      Some(
-        "\{key} \{value} is outside its documented range (\{least} to \{greatest})",
-      )
-  }
-}
-
-///|
-/// Advisory message when a signal's range endpoints reach outside the
-/// control's documented range.
-fn control_signal_warning(
-  key : @control.Control,
-  low : Double,
-  high : Double,
-) -> String? {
-  guard key.documented_range() is Some((least, greatest)) else { return None }
-  let min_val = low.min(high)
-  let max_val = low.max(high)
-  if min_val >= least && max_val <= greatest {
-    return None
-  }
-  match key {
-    Gain =>
-      if min_val < least && max_val > greatest {
-        Some(
-          "gain signal range \{min_val} to \{max_val} exceeds 0 to 1; voices reject negative gain and values above unity may clip",
-        )
-      } else if min_val < least {
-        Some(
-          "gain signal reaches \{min_val}, below 0; voices reject negative gain",
-        )
-      } else {
-        Some("gain signal reaches \{max_val}, above unity (1) and may clip")
-      }
-    Pan =>
-      if min_val < least && max_val > greatest {
-        Some(
-          "pan signal range \{min_val} to \{max_val} exceeds -1 to 1; voices reject pan outside -1 to 1",
-        )
-      } else if min_val < least {
-        Some(
-          "pan signal reaches \{min_val}, past the left edge (-1); voices reject pan outside -1 to 1",
-        )
-      } else {
-        Some(
-          "pan signal reaches \{max_val}, past the right edge (1); voices reject pan outside -1 to 1",
-        )
-      }
-    _ =>
-      Some(
-        "\{key} signal range \{min_val} to \{max_val} exceeds its documented range (\{least} to \{greatest})",
-      )
-  }
-}
+/// Above it, `.gain` makes a sound louder than its instrument was made for.
+const UNITY_GAIN : Double = 1.0
 
 ///|
 /// Read the numbers of the control that a score calls `name`. A signal inside
@@ -213,8 +125,7 @@ fn QuotedNotation::control_numbers(
 
 ///|
 /// Reads the argument as a value of `key`. A signal stays between its two
-/// range endpoints. Values admitted by the control's domain but outside its
-/// documented range record advisory warnings without refusing the score.
+/// range endpoints. A gain above unity records a warning.
 fn ControlArgument::read(
   self : ControlArgument,
   key : @control.Control,
@@ -236,21 +147,20 @@ fn ControlArgument::read(
   guard admitted else {
     raise Mistake(self.method_at, control_domain_message(key))
   }
-  match value {
-    Number(number) =>
-      if control_value_warning(key, number) is Some(message) {
-        warnings.push(SourceWarning(self.method_at, message))
+  if key is Gain {
+    let warn = (number : Double, at : Int32) => {
+      if number > UNITY_GAIN {
+        warnings.push(
+          SourceWarning(at, "gain \{number} is above unity (1) and may clip"),
+        )
       }
-    Signal(signal) =>
-      if control_signal_warning(key, signal.low, signal.high) is Some(message) {
-        warnings.push(SourceWarning(self.method_at, message))
-      }
-    Steps(notation) =>
-      notation.each_word((number, span) => {
-        if control_value_warning(key, number.value) is Some(message) {
-          warnings.push(SourceWarning(span.start, message))
-        }
-      })
+    }
+    match value {
+      Number(number) => warn(number, self.method_at)
+      Signal(signal) => warn(signal.low.max(signal.high), self.method_at)
+      Steps(notation) =>
+        notation.each_word((number, span) => warn(number.value, span.start))
+    }
   }
   value
 }

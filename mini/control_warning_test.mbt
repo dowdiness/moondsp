@@ -4,7 +4,7 @@ fn check_window() -> @pattern.QueryWindow {
 }
 
 ///|
-test "in-range gain, pan, and other controls produce no warnings" {
+test "controls within their domain, with gain up to unity, produce no warnings" {
   let clean_scores = [
     "s(\"bd ~ sd ~\").gain(0)", "s(\"bd ~ sd ~\").gain(0.5)", "s(\"bd ~ sd ~\").gain(1)",
     "s(\"bd ~ sd ~\").gain(-0.0)", "s(\"bd*4\").gain(\"0 0.5 1\")", "s(\"bd\").gain(sine)",
@@ -27,21 +27,12 @@ test "in-range gain, pan, and other controls produce no warnings" {
 }
 
 ///|
-test "out-of-range scalar gain and pan produce positioned warnings and stay accepted" {
+test "gain above unity warns where it is written and stays accepted" {
   let cases = [
     (
       "s(\"bd ~ sd ~\").gain(1.5)", 15, "gain 1.5 is above unity (1) and may clip",
     ),
     ("s(\"bd\").gain(2.53)", 8, "gain 2.53 is above unity (1) and may clip"),
-    (
-      "s(\"bd\").gain(-0.5)", 8, "gain -0.5 is below 0; voices reject negative gain",
-    ),
-    (
-      "note(\"D5 F5 A5 G5\").s(\"piano_c4\").pan(2)", 34, "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
-    ),
-    (
-      "note(\"C4\").pan(-1.5)", 11, "pan -1.5 is past the left edge (-1); voices reject pan outside -1 to 1",
-    ),
   ]
   for (source, expected_at, expected_msg) in cases {
     let draft = @mini.Draft(source)
@@ -60,65 +51,47 @@ test "out-of-range scalar gain and pan produce positioned warnings and stay acce
 }
 
 ///|
-test "quoted control patterns warn at each out-of-range step offset" {
-  let source = "s(\"bd*4\").gain(\"0.5 1.5 -0.2 1\")"
-  let draft = @mini.Draft(source)
-  assert_eq(draft.state().diagnostic(), None)
-  let warnings = draft.warnings()
-  assert_eq(warnings.length(), 2)
-  assert_eq(warnings[0].at, 20)
-  assert_eq(warnings[0].message, "gain 1.5 is above unity (1) and may clip")
-  assert_eq(warnings[1].at, 24)
-  assert_eq(
-    warnings[1].message,
-    "gain -0.2 is below 0; voices reject negative gain",
-  )
-
-  let pan_source = "s(\"bd*4\").pan(\"-2 -1 0 1 2\")"
-  let pan_draft = @mini.Draft(pan_source)
-  let pan_warnings = pan_draft.warnings()
-  assert_eq(pan_warnings.length(), 2)
-  assert_eq(pan_warnings[0].at, 15)
-  assert_eq(
-    pan_warnings[0].message,
-    "pan -2 is past the left edge (-1); voices reject pan outside -1 to 1",
-  )
-  assert_eq(pan_warnings[1].at, 25)
-  assert_eq(
-    pan_warnings[1].message,
-    "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
-  )
+test "a gain above unity warns at each step and at the higher end of a signal" {
+  let at_and_text = (source : String) => {
+    @mini.Draft(source).warnings().map(warning => (warning.at, warning.message))
+  }
+  assert_eq(at_and_text("s(\"bd*4\").gain(\"0.5 1.5 0 2\")"), [
+    (20, "gain 1.5 is above unity (1) and may clip"),
+    (26, "gain 2 is above unity (1) and may clip"),
+  ])
+  for source in ["sine.range(0.5, 1.5)", "saw.range(1.5, 0.5)"] {
+    assert_eq(
+      at_and_text("s(\"bd\").gain(\{source})"),
+      [(8, "gain 1.5 is above unity (1) and may clip")],
+      msg=source,
+    )
+  }
 }
 
 ///|
-test "out-of-range signal ranges warn regardless of endpoint order" {
-  let cases = [
-    (
-      "note(\"C4\").pan(sine.range(-2, 0))", 11, "pan signal reaches -2, past the left edge (-1); voices reject pan outside -1 to 1",
-    ),
-    (
-      "note(\"C4\").pan(sine.range(0, 2))", 11, "pan signal reaches 2, past the right edge (1); voices reject pan outside -1 to 1",
-    ),
-    (
-      "note(\"C4\").pan(saw.range(2, -2))", 11, "pan signal range -2 to 2 exceeds -1 to 1; voices reject pan outside -1 to 1",
-    ),
-    (
-      "s(\"bd\").gain(sine.range(-0.5, 0.5))", 8, "gain signal reaches -0.5, below 0; voices reject negative gain",
-    ),
-    (
-      "s(\"bd\").gain(sine.range(0.5, 1.5))", 8, "gain signal reaches 1.5, above unity (1) and may clip",
-    ),
-    (
-      "s(\"bd\").gain(saw.range(2, -1))", 8, "gain signal range -1 to 2 exceeds 0 to 1; voices reject negative gain and values above unity may clip",
-    ),
-  ]
-  for (source, expected_at, expected_msg) in cases {
-    let draft = @mini.Draft(source)
-    assert_eq(draft.state().diagnostic(), None, msg=source)
-    let warnings = draft.warnings()
-    assert_eq(warnings.length(), 1, msg=source)
-    assert_eq(warnings[0].at, expected_at, msg=source)
-    assert_eq(warnings[0].message, expected_msg, msg=source)
+/// A voice cannot play them, so the score is refused where they are written.
+test "gain and pan outside their domain are refused, also in steps and signals" {
+  let refusal = (source : String) => {
+    guard @mini.Draft(source).state().diagnostic() is Some({ problem, .. }) else {
+      return "accepted"
+    }
+    problem.message()
+  }
+  let gain = "gain() expects a value of 0 or more"
+  let pan = "pan() expects a value from -1 to 1"
+  for
+    call, expected in {
+      "gain(-0.5)": gain,
+      "gain(\"0.5 -0.2\")": gain,
+      "gain(sine.range(0.5, -0.5))": gain,
+      "every(2, gain(-1))": gain,
+      "pan(2)": pan,
+      "pan(-1.01)": pan,
+      "pan(\"0 -2\")": pan,
+      "pan(sine.range(-1.2, 1.2))": pan,
+      "jux(pan(-2))": pan,
+    } {
+    assert_eq(refusal("s(\"bd\").\{call}"), expected, msg=call)
   }
 }
 
@@ -129,7 +102,7 @@ test "warnings in let bindings are reported once, and work in dollar stacks and 
   assert_eq(draft_let.warnings().length(), 1)
   assert_eq(draft_let.warnings()[0].at, 16)
 
-  let dollar = "$: s(\"bd\").gain(1.5)\n$: note(\"C4\").pan(2)"
+  let dollar = "$: s(\"bd\").gain(1.5)\n$: note(\"C4\").gain(2)"
   let draft_dollar = @mini.Draft(dollar)
   assert_eq(draft_dollar.warnings().length(), 2)
   assert_eq(draft_dollar.warnings()[0].at, 11)

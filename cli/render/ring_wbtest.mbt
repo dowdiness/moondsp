@@ -263,7 +263,8 @@ test "only a score that repeats has a loop" {
 
 ///|
 test "a note rejected in the loop fails it" {
-  let looping = Job(loaded("bpm(480); s(\"bd\") + note(\"60\").gain(-1)")).looping()
+  let source = "bpm(480); s(\"bd\") + note(\"60\").\{too_loud()}"
+  let looping = Job(loaded(source)).looping()
   // The report's performance fails first, so this takes that of another score.
   try looping.play(rendered("bpm(480); s(\"bd\")")) catch {
     RejectedNotes(2) => ()

@@ -179,8 +179,8 @@ test "Mini control arguments accept quoted steps and signals" {
   // A later range maps the earlier one: 1 + 2 × (0 + 10 × 0.5).
   @debug.assert_eq(
     mini_control_at(
-      "note(\"60\").pan(saw.range(0, 10).range(1, 3))",
-      Pan,
+      "note(\"60\").speed(saw.range(0, 10).range(1, 3))",
+      Speed,
       bus_r(1L, 2L),
     ),
     (Some(1.0), 11.0),
@@ -262,11 +262,11 @@ test "Mini control arguments are range-checked and syntax-checked" {
       error("stack(note(\"60\").pan(sine), note(\"64\").pan(sine))"),
     ].join("\n"),
     content=(
-      #|position 11: room() expects a send between 0 and 1
-      #|position 11: attack() expects seconds between 0 and 3600
-      #|position 11: lpf() expects a resonance between 0.0001 and 1000
-      #|position 11: lpf() expects a finite frequency above 0
-      #|position 11: hpf() expects a finite frequency above 0
+      #|position 11: room() expects a value from 0 to 1
+      #|position 11: attack() expects a value from 0 to 3600
+      #|position 11: lpf() expects a resonance from 0.0001 to 1000
+      #|position 11: lpf() expects a value above 0
+      #|position 11: hpf() expects a value above 0
       #|position 16: expected a number, a quoted pattern, or a signal (ramp, sine, cosine, saw, isaw, tri, square), got 'sin'
       #|position 20: unknown signal method 'wobble'; use range, fast, or slow
       #|position 21: expected number
@@ -328,7 +328,7 @@ test "delay rejects out-of-range values in control patterns and signals" {
       problem => {
         let message = problem.to_string()
         assert_true(
-          message.contains("delay() expects a send between 0 and 1"),
+          message.contains("delay() expects a value from 0 to 1"),
           msg=message,
         )
       }

@@ -142,8 +142,8 @@ test "check reports unclosed parenthesis at its opening line and column" {
 }
 
 ///|
-test "check accepts out-of-range control values and reports positioned warnings" {
-  let source = "bpm(120);\ns(\"bd ~ sd ~\").gain(1.5) +\nnote(\"D5 F5 A5 G5\").s(\"piano_c4\").pan(2)"
+test "check accepts a gain above unity and reports positioned warnings" {
+  let source = "bpm(120);\ns(\"bd ~ sd ~\").gain(1.5) +\nnote(\"D5 F5 A5 G5\").s(\"piano_c4\").gain(2)"
   let verdict = live(source)
   guard verdict is Accepted(accepted) else {
     fail("expected accepted verdict with warnings")
@@ -155,7 +155,7 @@ test "check accepts out-of-range control values and reports positioned warnings"
     },
     {
       position: { at: 71, line: 3, column: 35, },
-      message: "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
+      message: "gain 2 is above unity (1) and may clip",
     },
   ])
 }

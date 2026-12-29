@@ -318,6 +318,57 @@ impl Vocab for TransformMethod with fn name(self) {
 extend TransformMethod with Vocab::{all, name, signature}
 
 ///|
+/// The controls that the method's arguments set, in their order.
+fn TransformMethod::controls(self : TransformMethod) -> Array[@control.Control] {
+  match self {
+    Lpf => [LowpassCutoff, LowpassResonance]
+    Hpf => [HighpassCutoff, HighpassResonance]
+    Attack => [Attack]
+    Hold => [Hold]
+    Decay => [Decay]
+    Sustain => [Sustain]
+    Release => [Release]
+    Gate => [GateRatio]
+    Gain => [Gain]
+    Pan => [Pan]
+    Room => [ReverbSend]
+    Delay => [DelaySend]
+    Duck => [Duck]
+    Begin => [Begin]
+    End => [End]
+    Speed => [Speed]
+    LoopAt => [LoopCycles]
+    Fast
+    | Slow
+    | Late
+    | Early
+    | FadeIn
+    | FadeOut
+    | Rev
+    | Iter
+    | LoopCycle
+    | Scramble
+    | Ply
+    | Transpose
+    | DegradeBy
+    | Param
+    | Slice
+    | Every
+    | Jux
+    | Off
+    | Superimpose => []
+  }
+}
+
+///|
+/// The method that sets `key`, if one does.
+fn TransformMethod::setting(key : @control.Control) -> TransformMethod? {
+  TransformMethod::all()
+  .iter()
+  .find_first(called => called.controls().contains(key))
+}
+
+///|
 /// A voicing constraint or voice-leading method on a chord progression.
 priv enum ChordMethod {
   Range

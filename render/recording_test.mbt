@@ -1,6 +1,14 @@
 ///|
+/// Two gains, each of which a score may have. Their product is too large for a
+/// number, so no voice takes the note.
+fn too_loud() -> String {
+  let huge = "1".pad_end(201, '0')
+  "gain(\{huge}).gain(\{huge})"
+}
+
+///|
 test "a song cannot lose a note without reporting it, even on its last frame" {
-  let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").gain(-1))),part(\"1\",\"a\"))"
+  let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").\{too_loud()})),part(\"1\",\"a\"))"
   let song = @mini.parse_song(source)
   for length in [Some(@render.Frames(95999L)), None, Some(Frames(96001L))] {
     for text in [true, false] {
@@ -24,7 +32,7 @@ test "a song cannot lose a note without reporting it, even on its last frame" {
 
 ///|
 test "a recording reports every refused note within the requested length" {
-  let text = "note(\"C4 E4 G4\").gain(-1)"
+  let text = "note(\"C4 E4 G4\").\{too_loud()}"
   let phrase = @mini.parse(text)
   for (frames, count) in [(32000L, 1), (32001L, 2), (96000L, 3)] {
     let length = @render.Frames(frames)
@@ -95,8 +103,10 @@ test "cycle cuts preserve an arbitrary starting phase near both sides of a downb
 ///|
 test "capture counts only notes refused in that take and the player retains the total" {
   let p = @render.player()
+  let huge = "1".pad_end(201, '0')
+  let gain = "gain(\"\{huge} 1 \{huge}\")"
   let cue = p.compile(
-    "song(section(\"a\",1,note(\"60 62 64\").gain(\"-1 1 -1\")),part(\"p\",\"a\"))",
+    "song(section(\"a\",1,note(\"60 62 64\").\{gain}.\{gain}),part(\"p\",\"a\"))",
   )
   cue.start()
   for segment in 0..<3 {
@@ -207,7 +217,7 @@ async test "a host error after the last block preserves the completed cut" {
 #cfg(target="native")
 async test "block observation keeps the same cuts and reports the take's rejections" {
   let p = @render.player()
-  p.compile("bpm(122); note(\"60\").gain(-1)").start()
+  p.compile("bpm(122); note(\"60\").\{too_loud()}").start()
   let mut calls = 0
   try @render.capture_with_blocks(p, Cycles(1), () => calls += 1) catch {
     @render.CaptureError::RejectedNotes(1) => ()

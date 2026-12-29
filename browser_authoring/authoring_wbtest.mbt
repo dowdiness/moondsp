@@ -408,22 +408,20 @@ test "draft_state reports positioned warnings without setting problem" {
     fail("expected no warnings for clean score: \{draft_state(clean)}")
   }
 
-  let warned = @mini.Draft("note(\"D5 F5 A5 G5\").s(\"piano_c4\").pan(2)")
+  let warned = @mini.Draft("note(\"D5 F5 A5 G5\").s(\"piano_c4\").gain(2)")
   guard @json.parse(draft_state(warned))
     is {
       "problem": Null,
       "warnings": [
         {
           "at": Number(34.0, ..),
-          "message": String(
-            "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
-          ),
+          "message": String("gain 2 is above unity (1) and may clip"),
           ..
         },
       ],
       ..
     } else {
-    fail("expected pan warning in draft_state: \{draft_state(warned)}")
+    fail("expected gain warning in draft_state: \{draft_state(warned)}")
   }
 }
 

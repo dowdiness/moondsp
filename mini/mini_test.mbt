@@ -220,9 +220,7 @@ test "gate rejects fractions outside zero through one" {
       Ok(_) => abort("expected invalid gate fraction to fail")
       Err(problem) =>
         assert_true(
-          problem
-          .to_string()
-          .contains("gate() expects a fraction between 0 and 1"),
+          problem.to_string().contains("gate() expects a value from 0 to 1"),
         )
     }
   }
@@ -276,7 +274,7 @@ test "filter resonance accepts any finite value from 0.0001" {
         assert_true(
           problem
           .to_string()
-          .contains("expects a resonance between 0.0001 and 1000"),
+          .contains("expects a resonance from 0.0001 to 1000"),
         )
     }
   }
@@ -311,7 +309,7 @@ test "room send must stay between zero and one" {
       Ok(_) => abort("expected invalid room send to fail")
       Err(problem) =>
         assert_true(
-          problem.to_string().contains("room() expects a send between 0 and 1"),
+          problem.to_string().contains("room() expects a value from 0 to 1"),
         )
     }
   }
@@ -328,10 +326,10 @@ test "begin, end and speed take numbers, patterns and signals in their domains" 
   }
   for
     case in [
-      ("s(\"ping\").begin(1.5)", "begin() expects a fraction between 0 and 1"),
-      ("s(\"ping\").end(-0.1)", "end() expects a fraction between 0 and 1"),
+      ("s(\"ping\").begin(1.5)", "begin() expects a value from 0 to 1"),
+      ("s(\"ping\").end(-0.1)", "end() expects a value from 0 to 1"),
       (
-        "s(\"ping\").begin(sine.range(0, 2))", "begin() expects a fraction between 0 and 1",
+        "s(\"ping\").begin(sine.range(0, 2))", "begin() expects a value from 0 to 1",
       ),
     ] {
     match try_parse(case.0) {
@@ -2763,7 +2761,7 @@ test "delay send must stay between zero and one" {
       Ok(_) => abort("expected invalid delay send to fail")
       Err(problem) =>
         assert_true(
-          problem.to_string().contains("delay() expects a send between 0 and 1"),
+          problem.to_string().contains("delay() expects a value from 0 to 1"),
         )
     }
   }
@@ -2978,7 +2976,7 @@ test ".duck() parses constant depth, modulated signals, and rejects out-of-range
       Ok(_) => abort("expected invalid duck depth to fail: " + invalid)
       Err(message) =>
         assert_true(
-          message.contains("duck() expects a depth between 0 and 1"),
+          message.contains("duck() expects a value from 0 to 1"),
           msg=message,
         )
     }

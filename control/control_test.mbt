@@ -27,12 +27,14 @@ fn modelled_domain(control : @control.Control, value : Double) -> Bool {
     | Sustain
     | Velocity
     | GateRatio => value >= 0.0 && value <= 1.0
+    Pan => value >= -1.0 && value <= 1.0
+    Gain => finite && value >= 0.0
     Gate => value == 0.0 || value == 1.0
     SampleNumber => finite && value >= 0.0 && value == value.floor()
     LowpassCutoff | HighpassCutoff | LoopCycles => finite && value > 0.0
     LowpassResonance | HighpassResonance =>
       value >= @control.MIN_RESONANCE && value <= @control.MAX_RESONANCE
-    Note | Gain | Pan | Speed | OnsetParam(_, ..) | FollowParam(_, ..) => finite
+    Note | Speed | OnsetParam(_, ..) | FollowParam(_, ..) => finite
   }
 }
 
@@ -101,19 +103,15 @@ test "onset-fixed controls do not follow; the rest follow" {
 }
 
 ///|
-test "documented_range is narrower than domain only for Gain and Pan" {
-  for control in @control.Control::all() {
-    match control {
-      Gain => assert_eq(control.documented_range(), Some((0.0, 1.0)))
-      Pan => assert_eq(control.documented_range(), Some((-1.0, 1.0)))
-      _ => assert_eq(control.documented_range(), None, msg=control.name())
-    }
-    if control.documented_range() is Some((least, greatest)) {
-      assert_true(least <= greatest, msg=control.name())
-      assert_true(control.admits(least), msg=control.name())
-      assert_true(control.admits(greatest), msg=control.name())
-    }
-  }
+test "domain_text says each kind of domain, and nothing for every number" {
+  let text = (key : @control.Control) => key.domain_text()
+  assert_eq(text(Pan), Some("from -1 to 1"))
+  assert_eq(text(ReverbSend), Some("from 0 to 1"))
+  assert_eq(text(Attack), Some("from 0 to 3600"))
+  assert_eq(text(HighpassResonance), Some("from 0.0001 to 1000"))
+  assert_eq(text(Gain), Some("of 0 or more"))
+  assert_eq(text(LowpassCutoff), Some("above 0"))
+  assert_eq(text(Speed), None)
 }
 
 ///|
