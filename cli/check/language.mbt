@@ -1,27 +1,4 @@
 ///|
-/// How the call is written: `?` marks what may be left out, and `…` more of the
-/// same.
-fn form(call : @mini.Call) -> String {
-  let slot = (argument : @mini.Argument) => {
-    match argument.kind {
-      Sounds | Text => "\"\{argument.name}\""
-      _ => argument.name
-    }
-  }
-  let slots = [
-    ..call.required.map(slot),
-    ..call.optional.map(argument => "\{slot(argument)}?"),
-    ..call.repeated.iter().map(_ => "…"),
-  ]
-  let written = "\{call.name}(\{slots.join(", ")})"
-  match call.position {
-    position if position.follows_dot() => ".\{written}"
-    Declaration => "\{written};"
-    _ => written
-  }
-}
-
-///|
 /// Pad every cell to its column, to the left of it for those in `left`.
 pub fn table(
   rows : Array[Array[String]],
@@ -60,7 +37,7 @@ pub fn language_lines() -> Array[String] {
     entries(
       [
         for call in calls if is_there(call.position) => {
-          [form(call), call.description]
+          [call.form(), call.description]
         }
       ],
     )

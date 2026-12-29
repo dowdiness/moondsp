@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([ADR-0058](docs/decisions/0058-the-command-teaches-the-score.md)), how long each
   recording is, and which part of it is loud. The report says the last two of the
   samples that the score plays (#697, #818).
+- The tables of the syntax reference, which Live shows as its help, are made from
+  the same descriptions.
 - A refusal shows how the call is written, with an example. An unknown name is
   looked for in what the methods are described with, so `.reverb` leads to
   `.room` (#818).

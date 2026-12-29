@@ -165,6 +165,8 @@ pub struct Call {
   repeated : Argument?
   example : String?
 }
+pub fn Call::form(Self) -> String
+pub fn Call::written_name(Self) -> String
 pub impl @json.ToJson for Call
 
 pub struct CapturedOnset {
@@ -296,7 +298,6 @@ pub enum Position {
   Callback
   AfterSignal
 }
-pub fn Position::follows_dot(Self) -> Bool
 pub impl @json.ToJson for Position
 
 type PreparedScore

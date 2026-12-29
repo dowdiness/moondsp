@@ -24,4 +24,19 @@ import {
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
 
+#cfg(target="native")
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/test",
+} for "test"
+
+options(
+  targets: { "reference_test.mbt": [ "native" ] },
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/fs",
+  ],
+)
+
 supported_targets = "-all+native+wasm"

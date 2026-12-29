@@ -360,6 +360,8 @@ summary { cursor: pointer; font-weight: 700; min-height: 40px; padding: 10px 0; 
 #cheat dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 #cheat dt { font: 11px/1.6 var(--font-mono); color: var(--accent); overflow-wrap: anywhere; }
 #cheat dd { margin: 0 0 10px; color: var(--ink-muted); }
+#cheat dl.names { grid-template-columns: max-content minmax(0, 1fr); gap: 2px 14px; }
+#cheat .names dd { margin: 0; }
 #cheat .example { position: relative; display: block; width: 100%; justify-content: flex-start; text-align: left; margin-top: 14px; padding: 11px 40px 11px 14px; font: 600 12.5px/1.45 var(--font-body); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
 #cheat .example::after { content: '→'; position: absolute; right: 14px; top: 50%; translate: 0 -50%; color: var(--ink-faint); font-weight: 400; transition: translate 200ms var(--ease-out), color 200ms var(--ease-out); }
 #cheat details .example { font: 11.5px/1.5 var(--font-mono); font-weight: 400; }

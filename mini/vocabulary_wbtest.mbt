@@ -7,11 +7,7 @@ test "the example of every call uses the call" {
     guard call.example is Some(example) else {
       fail("no example: \{call.name}")
     }
-    let written = if call.position.follows_dot() {
-      ".\{call.name}("
-    } else {
-      "\{call.name}("
-    }
+    let written = "\{call.written_name()}("
     assert_true(example.contains(written), msg="\{written} in \{example}")
   }
 }
