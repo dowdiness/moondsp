@@ -1,7 +1,6 @@
 ///|
 /// Dry mix, sends and ducking are independent of how onsets are produced.
 priv struct Mixer {
-  pools : Array[@moondsp.VoicePool[@control.Control]]
   /// Those of the score that plays.
   mut places : Places
   scratch_output : @moondsp.StereoBuffer
@@ -15,12 +14,8 @@ priv struct Mixer {
 }
 
 ///|
-fn Mixer::Mixer(
-  ctx : @moondsp.DspContext,
-  pools : Array[@moondsp.VoicePool[@control.Control]],
-) -> Mixer {
+fn Mixer::Mixer(ctx : @moondsp.DspContext) -> Mixer {
   {
-    pools,
     places: no_places,
     scratch_output: ctx.make_stereo_buffer(),
     scratch_reverb_send: ctx.make_stereo_buffer(),
@@ -30,11 +25,6 @@ fn Mixer::Mixer(
     last_sanitized_count: 0,
     offset: 0,
   }
-}
-
-///|
-fn Mixer::has_followers(self : Mixer) -> Bool {
-  self.pools.any(pool => pool.has_followers())
 }
 
 ///|
@@ -83,6 +73,7 @@ fn sanitize_stereo(buf : @moondsp.MutStereoView, count : Int32) -> Int32 {
 /// buses.
 fn Mixer::render_pools_slice(
   self : Mixer,
+  pools : FixedArray[Pool],
   offset : Int32,
   count : Int32,
   output : @moondsp.MutStereoView,
@@ -111,7 +102,8 @@ fn Mixer::render_pools_slice(
   }
   // WHY per-instrument scratch: each pool sanitizes its own output, so one
   // instrument's non-finite sample cannot erase another's contribution.
-  for pool in self.pools {
+  for each in pools {
+    let pool = each.voices
     guard pool.may_sound() else { continue }
     scratch_out.fill(0.0)
     if has_reverb {
@@ -178,9 +170,9 @@ fn Mixer::finish(
 }
 
 ///|
-fn Mixer::silence(self : Mixer) -> Unit {
-  for pool in self.pools {
-    pool.silence_all()
+fn Mixer::silence(self : Mixer, pools : FixedArray[Pool]) -> Unit {
+  for pool in pools {
+    pool.voices.silence_all()
   }
   self.places.reset()
   self.duck_envelope.reset()

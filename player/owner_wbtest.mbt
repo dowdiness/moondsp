@@ -6,8 +6,8 @@ test "binding fixes the scheduler, even between equal formats" {
     let prepared = @mini.PreparedScore::from_input(
       @mini.PlaybackInput::text("bpm(1000); note(\"60\")"),
     )
-    let x = @local.compile(a.scheduler, prepared).0
-    let y = @local.compile(b.scheduler, prepared).0
+    let x = @local.compile(a.scheduler, prepared, sounds=a.sounds.specs()).0
+    let y = @local.compile(b.scheduler, prepared, sounds=b.sounds.specs()).0
     let before = b.scheduler.bpm()
     let playback = x.at(@transport.Tempo(1000.0), places=@scheduler.no_places)
     @scheduler.start(playback)

@@ -11,6 +11,7 @@ test "rejected proposal preserves running player and clock" {
   let proposal = @local.compile(
       p.scheduler,
       @mini.PreparedScore::from_input(input),
+      sounds=p.sounds.specs(),
     ).0
   let refused = try {
     ignore(proposal.at(@transport.Tempo(1000.0), places=@scheduler.no_places))

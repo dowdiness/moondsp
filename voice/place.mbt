@@ -82,10 +82,3 @@ pub fn[K] VoicePool::send_to(
     slot.into = into
   }
 }
-
-///|
-/// Whether all voices ring in one body.
-#internal(scheduler)
-pub fn[K] VoicePool::has_body(self : VoicePool[K]) -> Bool {
-  self.body is Some(_)
-}

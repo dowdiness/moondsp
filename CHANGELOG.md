@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Sounds that change while they play
+
+- `Player::compile` and `Player::compile_measured` take `sounds?`, and `Cue::start` and
+  `Cue::replace` then change the sounds with the score. Notes that sound are played to
+  their end as they started (#805).
+- **Breaking:** `StartError` and `ReplaceError` have the case `UnplayableSounds`.
+- **Breaking:** `PatternScheduler` takes `sounds : ReadOnlyArray[PoolSpec]` instead of
+  pools, and makes the voices itself.
+- `VoicePool::prepare_patch` and `PreparedPatch::install` are the two halves of
+  `set_patch`. `Patch` has `Eq`.
+
 ### One command
 
 - **Breaking:** `moondsp <score>` replaces `check` and `render` (#743,

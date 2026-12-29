@@ -200,6 +200,7 @@ pub fn[S : @player.Source] audio(
     StartFaulted(TransportExhausted) => raise TransportExhausted
     PlaybackChanged => raise TransportExhausted
     Sample(error) => raise Sample(error)
+    UnplayableSounds(error) => raise Setup(error)
   }
   let pcm = @take.record(player, Export(window)) catch {
     error => raise RenderError::from_capture(CaptureError::from_take(error))

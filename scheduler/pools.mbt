@@ -1,0 +1,238 @@
+///|
+/// The controls of the strip that every voice has behind its graph.
+let mix_keys : @moondsp.VoiceMixKeys[@control.Control] = VoiceMixKeys(
+  gain=Gain,
+  pan=Pan,
+  reverb_send=ReverbSend,
+  delay_send=DelaySend,
+  duck=Duck,
+)
+
+///|
+/// What the notes of one sound play.
+pub(all) struct PoolSpec {
+  /// A sound that is changed is known by it.
+  name : String
+  patch : @moondsp.Patch[@control.Control]
+  /// What all its voices ring in, if anything.
+  body : @moondsp.Patch[@control.Control]?
+  voices : Int32
+  /// Whether a score can give its notes a shape.
+  takes_shape : Bool
+}
+
+///|
+/// The controls of a score that its notes can follow.
+pub fn PoolSpec::keys(self : PoolSpec) -> ReadOnlyArray[@control.Control] {
+  mix_keys
+  .keys_with(self.patch)
+  .filter(key => {
+    key.follows() &&
+    !(key is Gate) &&
+    (self.patch.control(key) is Some(_) || mix_keys.contains(key))
+  })
+}
+
+///|
+fn PoolSpec::default_value(
+  self : PoolSpec,
+  key : @control.Control,
+) -> @control.ControlValue {
+  let value = match self.patch.bindings().default_value(key) {
+    None => mix_keys.default_value(key)
+    value => value
+  }
+  value.map_or(@control.ControlValue::absent(), value => {
+    @control.ControlValue(value)
+  })
+}
+
+///|
+fn PoolSpec::voice_pool(
+  self : PoolSpec,
+  ctx : @moondsp.DspContext,
+) -> @moondsp.VoicePool[@control.Control] raise @moondsp.VoicePoolError {
+  @moondsp.VoicePool(
+    self.patch,
+    ctx,
+    max_voices=self.voices,
+    gate_key=Gate,
+    mix=mix_keys,
+    body?=self.body,
+  )
+}
+
+///|
+/// Whether voices of `other` can go on with this. A body belongs to its pool.
+fn PoolSpec::fits(self : PoolSpec, other : PoolSpec) -> Bool {
+  self.name == other.name &&
+  self.voices == other.voices &&
+  self.body == other.body
+}
+
+///|
+#valtype
+priv struct PoolDefaults {
+  gain : @control.ControlValue
+  pan : @control.ControlValue
+  begin : @control.ControlValue
+  end : @control.ControlValue
+  speed : @control.ControlValue
+}
+
+///|
+/// What a score can say to the notes of a pool.
+priv struct PoolLayout {
+  schema : @read.ParamSchema
+  keys : ReadOnlyArray[@control.Control]
+  /// `keys` without `Duck`, for the notes that turn the others down.
+  trigger_keys : ReadOnlyArray[@control.Control]
+  defaults : PoolDefaults
+  takes_shape : Bool
+}
+
+///|
+fn PoolLayout::PoolLayout(spec : PoolSpec) -> PoolLayout {
+  let params : Array[@control.Control] = []
+  let bound = match spec.body {
+    Some(body) => [..spec.patch.bindings().keys(), ..body.bindings().keys()]
+    None => [..spec.patch.bindings().keys()]
+  }
+  for key in bound {
+    if key.is_instrument_param() && !params.contains(key) {
+      params.push(key)
+    }
+  }
+  let keys = spec.keys()
+  {
+    schema: @read.param_schema(ReadOnlyArray::from_array(params)),
+    keys,
+    trigger_keys: keys.filter(key => !(key is Duck)),
+    defaults: {
+      gain: spec.default_value(Gain),
+      pan: spec.default_value(Pan),
+      begin: spec.default_value(Begin),
+      end: spec.default_value(End),
+      speed: spec.default_value(Speed),
+    },
+    takes_shape: spec.takes_shape,
+  }
+}
+
+///|
+/// The voices of one sound, and what they play.
+priv struct Pool {
+  voices : @moondsp.VoicePool[@control.Control]
+  /// The note of each voice.
+  notes : FixedArray[NoteRow]
+  reservation : @read.Reservation
+  mut spec : PoolSpec
+  mut layout : PoolLayout
+}
+
+///|
+fn Pool::Pool(
+  spec : PoolSpec,
+  ctx : @moondsp.DspContext,
+) -> Pool raise @moondsp.VoicePoolError {
+  let layout = PoolLayout(spec)
+  let slots = @read.schema_slot_count(layout.schema)
+  {
+    voices: spec.voice_pool(ctx),
+    notes: FixedArray::makei(spec.voices, _ => NoteRow(slots)),
+    reservation: @read.reservation(spec.voices),
+    spec,
+    layout,
+  }
+}
+
+///|
+/// The voices of the sound with this number: 0 is the sampler, and the instruments follow.
+pub fn PatternScheduler::voices(
+  self : PatternScheduler,
+  number : Int32,
+) -> @moondsp.VoicePool[@control.Control] {
+  self.compiled.pools[number].voices
+}
+
+///|
+/// Other sounds for a scheduler, with all that they need to play.
+struct PoolChange {
+  owner : PatternScheduler
+  /// By the number of the sound.
+  pools : FixedArray[Pool]
+  /// Those of them that go on with another patch.
+  changed : Array[(Pool, PoolSpec, @moondsp.PreparedPatch[@control.Control])]
+}
+
+///|
+/// Which sound cannot be played, and why.
+pub suberror PoolError {
+  PoolError(Int32, @moondsp.VoicePoolError)
+}
+
+///|
+/// Prepare to play `specs` instead of what is played now, each by its number. A sound goes
+/// on with the voices of the one with its name, so notes that ring out share them only
+/// with their own successors. Does not touch what plays.
+pub fn PatternScheduler::prepare_pools(
+  self : PatternScheduler,
+  specs : ReadOnlyArray[PoolSpec],
+) -> PoolChange raise PoolError {
+  let free = self.compiled.pools.iter().to_array()
+  let changed = []
+  let pools = [
+    for number, spec in specs => {
+      match free.search_by(pool => spec.fits(pool.spec)) {
+        Some(at) => {
+          let pool = free.remove(at)
+          if pool.spec.patch != spec.patch ||
+            pool.spec.takes_shape != spec.takes_shape {
+            let prepared = pool.voices.prepare_patch(spec.patch) catch {
+              error => raise PoolError(number, error)
+            }
+            changed.push((pool, spec, prepared))
+          }
+          pool
+        }
+        None =>
+          Pool(spec, self.ctx) catch {
+            error => raise PoolError(number, error)
+          }
+      }
+    }
+  ]
+  { owner: self, pools: FixedArray::from_array(pools), changed, }
+}
+
+///|
+/// Play these sounds from the next note on. Between two blocks, and before what is prepared is
+/// out of date by another change. Notes that sound are played to their end, also those of a
+/// sound that is not there any more.
+pub fn PoolChange::commit(self : PoolChange) -> Unit {
+  let { owner, pools, changed, } = self
+  let current = owner.compiled.pools
+  guard !(changed.is_empty() && pools.length() == current.length()) ||
+    pools
+    .iter()
+    .zip(current.iter())
+    .any(pair => !physical_equal(pair.0, pair.1)) else {
+    return
+  }
+  // Those that are due at the next sample still belong to the old sounds.
+  owner.start_carried()
+  for each in changed {
+    let (pool, spec, prepared) = each
+    prepared.install()
+    pool.spec = spec
+    pool.layout = PoolLayout(spec)
+  }
+  let ringing = current
+    .iter()
+    .filter(pool => {
+      !pools.any(kept => physical_equal(kept, pool)) &&
+      !pool.voices.has_finished()
+    })
+  owner.compiled.set_pools(FixedArray::from_iter(pools.iter() + ringing))
+  owner.tap_voices()
+}

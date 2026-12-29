@@ -6,14 +6,12 @@
 ///|
 struct Player {
   catalog : &@sound.CatalogReader
-  instrument_pools : ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]]
+  /// Those it is made with. A cue can bring more.
+  sounds : Sounds
   scheduler : @scheduler.PatternScheduler
   mark_samples : () -> Unit
   load_sample : ((@sound.Sample) -> Unit raise)?
   context : @moondsp.DspContext
-  effects : ReadOnlyArray[EffectBuilder]
-  /// The seconds that the voices of the text remember.
-  past : Double
   bus : @master.Bus
   mut gain : Float
   mut session : Session
@@ -50,18 +48,22 @@ pub fn Player::Player(
       reader
     }
   }
-  let (scheduler, sampler_pool, instrument_pools) = scheduler_with_sounds(
-    ctx, sounds,
-  )
+  let scheduler = @scheduler.PatternScheduler(
+    @port.key,
+    tempo=default_tempo,
+    ctx~,
+    sounds=sounds.specs(),
+  ) catch {
+    UnplayableSound(number, error) => raise sounds.unplayable(number, error)
+    error => raise Scheduler(error)
+  }
   {
     catalog,
-    instrument_pools,
+    sounds,
     scheduler,
-    mark_samples: () => sampler_pool.mark_samples(),
+    mark_samples: () => scheduler.voices(0).mark_samples(),
     load_sample,
     context: ctx,
-    effects: sounds.effects,
-    past: sounds.voices.fold(init=0.0, (sum, voice) => sum + voice.past()),
     bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM)),
     gain: @master.DEFAULT_GAIN,
     session: Empty,
@@ -251,6 +253,7 @@ pub suberror ReplaceError {
   HasEffects
   PlaybackChanged
   Sample(SampleError)
+  UnplayableSounds(SetupError)
   EvaluationLimit
   Faulted(FaultReason)
 }
@@ -267,6 +270,7 @@ pub impl Show for ReplaceError with fn output(self, logger) {
     PlaybackChanged =>
       logger.write_string("playback changed while loading samples")
     Sample(error) => Show::output(error, logger)
+    UnplayableSounds(error) => Show::output(error, logger)
     EvaluationLimit =>
       logger.write_string(
         "live voices and new score exceed the control evaluation budget",
@@ -329,6 +333,7 @@ pub struct Cue {
   /// The player this cue controls, including after another cue takes over.
   player : Player
   priv selection : Selection
+  priv sounds : Sounds
 }
 
 ///|
@@ -342,6 +347,7 @@ pub suberror StartError {
   StartFaulted(FaultReason)
   PlaybackChanged
   Sample(SampleError)
+  UnplayableSounds(SetupError)
 }
 
 ///|
@@ -351,6 +357,7 @@ pub impl Show for StartError with fn output(self, logger) {
     PlaybackChanged =>
       logger.write_string("playback changed while loading samples")
     Sample(error) => Show::output(error, logger)
+    UnplayableSounds(error) => Show::output(error, logger)
   }
 }
 
@@ -371,6 +378,14 @@ fn Player::missing_sample(
 }
 
 ///|
+/// Prepare its sounds without touching what plays.
+fn Cue::prepare_sounds(self : Cue) -> @scheduler.PoolChange raise SetupError {
+  self.player.scheduler.prepare_pools(self.sounds.specs()) catch {
+    PoolError(number, error) => raise self.sounds.unplayable(number, error)
+  }
+}
+
+///|
 fn Cue::check_start(self : Cue) -> Unit raise StartError {
   if self.player.session is Fault(reason) {
     raise StartFaulted(reason)
@@ -380,11 +395,18 @@ fn Cue::check_start(self : Cue) -> Unit raise StartError {
 }
 
 ///|
-/// Restart this cue on its player at sample zero and its authored tempo.
+/// Restart this cue on its player at sample zero and its authored tempo, with its
+/// sounds. Allocates, so not on the audio thread.
 /// If the loader changes playback, leave that change in place and raise
 /// `PlaybackChanged`.
 pub fn Cue::start(self : Cue) -> Unit raise StartError {
   self.check_start()
+  let sounds = self.prepare_sounds() catch {
+    error => raise UnplayableSounds(error)
+  }
+  // Nothing rings out into another performance.
+  self.player.scheduler.reset_transport()
+  sounds.commit()
   self.player.begin(self.selection)
   self.select(Playing)
 }
@@ -449,15 +471,17 @@ fn Player::reset_mix(self : Player, score : Score) -> Unit {
 }
 
 ///|
-/// Make this cue the player's score without starting or rewinding the
-/// performance. Playing and Paused continue with it; a song arranged
+/// Make this cue the player's score, with its sounds, without starting or rewinding the
+/// performance. Notes that sound are played to their end as they started, and those that
+/// start later sound as the cue says. Playing and Paused continue with it; a song arranged
 /// differently (another set of occurrences, starts, lengths or repetition, or
 /// a switch between pattern and song) raises `RestartRequired`. A score with sounds after
 /// its phrases, before or after the change, raises `HasEffects`. Empty and
 /// Ready become Ready. Ended keeps its position, and the next `play` starts
 /// this cue. The player checks the layout and evaluation limits before
 /// requesting waveforms. A loader that changes the performance cancels
-/// the replacement with `PlaybackChanged`.
+/// the replacement with `PlaybackChanged`. Whatever it raises, nothing has changed.
+/// Allocates, so not on the audio thread.
 pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
   let player = self.player
   let phase = match player.session {
@@ -465,9 +489,12 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
     Selected(phase~, ..) => phase
     Fault(reason) => raise Faulted(reason)
   }
+  let sounds = self.prepare_sounds() catch {
+    error => raise UnplayableSounds(error)
+  }
   let change = if phase.continues_on_replace() {
     Some(
-      @local.replacement(self.selection.playback) catch {
+      @local.replacement(self.selection.playback, sounds~) catch {
         ArrangementChanged => raise RestartRequired
         HasEffects => raise ReplaceError::HasEffects
         EvaluationLimit => raise ReplaceError::EvaluationLimit
@@ -481,6 +508,8 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
   if change is Some(change) {
     guard change.commit() else { raise PlaybackChanged }
     apply_mix(player.bus, self.score().info, player.scheduler.tempo())
+  } else {
+    sounds.commit()
   }
   self.select(phase)
 }
@@ -808,7 +837,7 @@ pub impl Show for ControlLookupError with fn output(self, logger) {
 /// and `Player::apply_controls` perform zero string lookups and zero allocations.
 struct InstrumentControlHandle {
   owner : Player
-  pool_index : Int32
+  pool : @moondsp.VoicePool[@moondsp.Control]
   spec : @sound.ControlSpec
   param : @moondsp.ParamHandle[@moondsp.Control]
 }
@@ -867,7 +896,7 @@ pub fn InstrumentControlBatch::set(
   for i in 0..<self.handles.length() {
     let existing = self.handles[i]
     if physical_equal(existing.owner, handle.owner) &&
-      existing.pool_index == handle.pool_index &&
+      physical_equal(existing.pool, handle.pool) &&
       existing.spec.key == handle.spec.key {
       self.values[i] = value
       return
@@ -920,13 +949,11 @@ pub fn Player::control(
   guard spec.ownership is SharedLive else {
     raise NotLiveControl(inst_name, name.to_owned())
   }
-  guard self.instrument_pools[sound.slot].body_control(
-      spec.key.in_bank(sound.code()),
-    )
-    is Some(param) else {
+  let pool = self.scheduler.voices(sound.slot + 1)
+  guard pool.body_control(spec.key.in_bank(sound.code())) is Some(param) else {
     raise NotLiveControl(inst_name, name.to_owned())
   }
-  { owner: self, pool_index: sound.slot, spec, param, }
+  { owner: self, pool, spec, param, }
 }
 
 ///|
@@ -938,13 +965,9 @@ pub fn Player::set_control(
   handle : InstrumentControlHandle,
   value : Double,
 ) -> @moondsp.ControlStatus {
-  guard physical_equal(self, handle.owner) &&
-    handle.pool_index >= 0 &&
-    handle.pool_index < self.instrument_pools.length() else {
-    return UnknownHandle
-  }
+  guard physical_equal(self, handle.owner) else { return UnknownHandle }
   guard handle.spec.admits(value) else { return InvalidParamValue }
-  self.instrument_pools[handle.pool_index].set_body(handle.param, value)
+  handle.pool.set_body(handle.param, value)
 }
 
 ///|
@@ -962,28 +985,16 @@ pub fn Player::apply_controls(
   for i in 0..<count {
     let handle = batch.handles[i]
     let value = batch.values[i]
-    guard physical_equal(self, handle.owner) &&
-      handle.pool_index >= 0 &&
-      handle.pool_index < self.instrument_pools.length() else {
-      return UnknownHandle
-    }
+    guard physical_equal(self, handle.owner) else { return UnknownHandle }
     guard handle.spec.admits(value) else { return InvalidParamValue }
-    let status = self.instrument_pools[handle.pool_index].check_body(
-      handle.param,
-      value,
-    )
+    let status = handle.pool.check_body(handle.param, value)
     if !(status is Applied) {
       return status
     }
   }
   for i in 0..<count {
     let handle = batch.handles[i]
-    ignore(
-      self.instrument_pools[handle.pool_index].set_body(
-        handle.param,
-        batch.values[i],
-      ),
-    )
+    ignore(handle.pool.set_body(handle.param, batch.values[i]))
   }
   Applied
 }

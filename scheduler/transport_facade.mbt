@@ -10,6 +10,8 @@ pub suberror SetupError {
   UnsupportedSampleRate
   /// Not from 1 through 65536 frames.
   UnsupportedBlockSize
+  /// The sound with this number makes no voices for this context.
+  UnplayableSound(Int32, @moondsp.VoicePoolError)
 }
 
 ///|
@@ -18,6 +20,8 @@ pub fn SetupError::message(self : SetupError) -> String {
     UnsupportedSampleRate =>
       "the scheduler needs a whole sample rate from 1 to 384000 Hz"
     UnsupportedBlockSize => "the scheduler needs a block of 1 to 65536 frames"
+    UnplayableSound(number, error) =>
+      "sound \{number} makes no voices: \{error}"
   }
 }
 
@@ -94,8 +98,8 @@ fn PatternScheduler::retime(
   tempo : @transport.Tempo,
 ) -> Unit {
   self.clock.set_tempo(tempo)
-  for slots in self.compiled.voices {
-    for row in slots {
+  for pool in self.compiled.pools {
+    for row in pool.notes {
       if row.gated && !row.held {
         row.retime(self.clock)
       }
@@ -229,6 +233,7 @@ pub fn destination(
 pub fn at(
   input : @port.Candidate[PatternScheduler],
   tempo : @transport.Tempo,
+  sounds~ : ReadOnlyArray[PoolSpec],
   places~ : Places,
 ) -> ExecutableScore raise FitError {
   let candidate = input.0
@@ -237,8 +242,7 @@ pub fn at(
   guard @read.fits_tempo(program, tempo) else { raise RepeatShorterThanBlock }
   let stop = @read.stop_tick(program, owner.clock)
   guard stop != @read.END_OUT_OF_RANGE else { raise SongEndOutOfRange }
-  if owner.compiled.required_block_reads(program, mode=FreshStart) >
-    @read.READ_LIMIT.to_int64() {
+  if first_block_reads(program, sounds) > @read.READ_LIMIT.to_int64() {
     raise FitError::EvaluationLimit
   }
   { source: candidate, tempo, stop, places, }
@@ -301,14 +305,17 @@ pub fn start(score : ExecutableScore) -> Unit {
 struct Replacement {
   score : ExecutableScore
   change : @port.Comparison
+  sounds : PoolChange
 }
 
 ///|
 /// Check the layout and the cost of continuing with the current voices
-/// before the host starts loading anything for the new score.
+/// before the host starts loading anything for the new score. `sounds` are those it was
+/// compiled for.
 pub fn replacement(
   score : ExecutableScore,
   change : @port.Comparison,
+  sounds~ : PoolChange,
 ) -> Replacement raise ReplaceError {
   guard @read.compatible(change.0) else { raise ArrangementChanged }
   let owner = @session.owner(score.source)
@@ -317,21 +324,23 @@ pub fn replacement(
   }
   if owner.compiled.required_block_reads(
       @session.program(score.source),
+      sounds.pools,
       mode=LiveReplace,
     ) >
     @read.READ_LIMIT.to_int64() {
     raise EvaluationLimit
   }
-  { score, change, }
+  { score, change, sounds, }
 }
 
 ///|
 /// A host callback can start another score during loading. Commit only
 /// while this change still applies to the current performance.
 pub fn Replacement::commit(self : Replacement) -> Bool {
-  let { score, change, } = self
+  let { score, change, sounds, } = self
   guard @session.replace(score.source, change.0) else { return false }
   let owner = @session.owner(score.source)
+  sounds.commit()
   score.install(owner)
   owner.retime(score.tempo)
   true
@@ -340,7 +349,7 @@ pub fn Replacement::commit(self : Replacement) -> Bool {
 ///|
 /// Silence the old performance before retiring any of its bindings.
 pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
-  self.mix.silence()
+  self.mix.silence(self.compiled.pools)
   self.compiled.reset()
   self.clock.reset()
   self.rejected_notes = 0

@@ -38,7 +38,7 @@ fn CompiledPlayback::collect(
       -1
     }
   }
-  let layout = self.layouts[row.pool]
+  let layout = self.pools[row.pool].layout
   let schema = layout.schema
   row.schema = schema
   let absent = @control.ControlValue::absent()
@@ -106,8 +106,8 @@ fn PatternScheduler::dispatch(
 ) -> Unit {
   let c = self.compiled
   let row = c.rows[index]
-  let pool = self.mix.pools[row.pool]
-  let takes_shape = c.layouts[row.pool].takes_shape
+  let { voices: pool, notes, layout, .. } = c.pools[row.pool]
+  let takes_shape = layout.takes_shape
   let hold = if takes_shape {
     // One that never ends is a shape without a hold.
     let own = pool.default_value(Hold).unwrap_or(@moondsp.FOREVER)
@@ -179,16 +179,15 @@ fn PatternScheduler::dispatch(
   if row.place >= 0 {
     pool.send_to(handle, row.place)
   }
-  let slots = c.voices[row.pool]
-  let previous = slots[handle.slot()]
+  let previous = notes[handle.slot()]
   @read.retire(previous.binding)
   c.rows[index] = previous
-  slots[handle.slot()] = row
+  notes[handle.slot()] = row
   row.handle = handle
   row.gated = true
   row.observing = self.signal_observer is Some(_)
   if row.observing && @read.follower_work(row.binding) != 0 {
-    row.cache_serials(c.layouts[row.pool].keys)
+    row.cache_serials(layout.keys)
   }
   if row.onset.sound.triggers_duck() {
     self.mix.duck_envelope.trigger()
@@ -197,6 +196,16 @@ fn PatternScheduler::dispatch(
   if c.observer is Some(report) && row.onset.epoch != 0L {
     report(at, row.onset)
   }
+}
+
+///|
+/// Start the notes that are due at the next sample.
+fn PatternScheduler::start_carried(self : PatternScheduler) -> Unit {
+  let c = self.compiled
+  for i in 0..<c.carried {
+    self.dispatch(i, self.clock.sample())
+  }
+  c.carried = 0
 }
 
 ///|
@@ -213,7 +222,7 @@ fn PatternScheduler::describe_playback(
   } else {
     0L
   }
-  let defaults = self.compiled.layouts[row.pool].defaults
+  let defaults = self.compiled.pools[row.pool].layout.defaults
   onset.gain = resolve_onset_control(row, Gain, defaults.gain)
   onset.pan = resolve_onset_control(row, Pan, defaults.pan)
   match onset.sound.kind {
@@ -247,31 +256,31 @@ fn PatternScheduler::describe_playback(
 ///|
 fn PatternScheduler::push_pool_follows(
   self : PatternScheduler,
-  pool_index : Int32,
-  pool : @moondsp.VoicePool[@control.Control],
+  pool : Pool,
 ) -> Unit {
   let c = self.compiled
+  let { voices, notes, .. } = pool
   let live = c.live_feed
   let obs = c.obs_feed
   let sample = self.clock.sample()
   obs.report = self.signal_observer
-  for row in c.voices[pool_index] {
+  for row in notes {
     if @read.follower_work(row.binding) == 0 {
       continue
     }
     let sounding = match self.signal_observer {
       Some(_) if row.observing && row.onset.epoch > 0L =>
-        if pool.voice_state(row.handle) is Idle {
+        if voices.voice_state(row.handle) is Idle {
           false
         } else {
           obs.row = row
           obs.sample = sample
           obs.material = @read.material_time(row.binding, c.bus, self.clock)
-          pool.push_follows(row.handle, obs, value=ObservingFollowFeed::value)
+          voices.push_follows(row.handle, obs, value=ObservingFollowFeed::value)
         }
       _ => {
         live.binding = row.binding
-        pool.push_follows(row.handle, live, value=LiveFollowFeed::value)
+        voices.push_follows(row.handle, live, value=LiveFollowFeed::value)
       }
     }
     if !sounding {
@@ -283,12 +292,12 @@ fn PatternScheduler::push_pool_follows(
 
 ///|
 fn PatternScheduler::retire_idle_rows(self : PatternScheduler) -> Unit {
-  for i, pool in self.mix.pools {
-    for row in self.compiled.voices[i] {
+  for pool in self.compiled.pools {
+    for row in pool.notes {
       if @read.follower_work(row.binding) == 0 {
         continue
       }
-      if pool.voice_state(row.handle) is Idle {
+      if pool.voices.voice_state(row.handle) is Idle {
         @read.retire(row.binding)
       }
     }
@@ -302,13 +311,13 @@ fn PatternScheduler::next_deadline(
   stop : Int64,
 ) -> Int64 {
   let mut next = stop
-  for i, slots in self.compiled.voices {
-    for row in slots {
+  for pool in self.compiled.pools {
+    for row in pool.notes {
       if !row.gated {
         continue
       }
       if row.deadline <= at {
-        ignore(self.mix.pools[i].note_off(row.handle))
+        ignore(pool.voices.note_off(row.handle))
         row.gated = false
       } else {
         next = next.min(row.deadline)
@@ -371,18 +380,15 @@ fn PatternScheduler::render_window(
   }
   ignore(self.next_deadline(begin, end))
   if update_controls {
-    for i, pool in self.mix.pools {
-      self.push_pool_follows(i, pool)
+    for pool in c.pools {
+      self.push_pool_follows(pool)
     }
     // The places go to what is read in a line until the next update. A step that falls
     // due before the one after that has to be over by then.
     let ahead = self.clock.block_ticks(self.block_frames) * 2L
     self.mix.places.follow(c.place_reader, c.cursor, c.run, ahead)
   }
-  for i in 0..<c.carried {
-    self.dispatch(i, begin)
-  }
-  c.carried = 0
+  self.start_carried()
   let mut count = 0
   while @read.next_entry(c.run) {
     self.mix.places.play(@read.occurrence(@read.rows(c.run)))
@@ -415,6 +421,7 @@ fn PatternScheduler::render_window(
     while cursor < stop {
       let next = self.next_deadline(cursor, stop)
       self.mix.render_pools_slice(
+        c.pools,
         offset + (cursor - begin).to_int(),
         (next - cursor).to_int(),
         output,

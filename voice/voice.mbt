@@ -589,6 +589,42 @@ fn[K : Eq] VoiceMixKeys::mask_of(self : VoiceMixKeys[K], key : K) -> UInt32 {
 }
 
 ///|
+/// Whether one of its keys is `key`.
+#internal(scheduler)
+pub fn[K : Eq] VoiceMixKeys::contains(self : VoiceMixKeys[K], key : K) -> Bool {
+  self.mask_of(key) != 0U
+}
+
+///|
+/// The value of the parameter that `key` sets, until it does.
+#internal(scheduler)
+pub fn[K : Eq] VoiceMixKeys::default_value(
+  self : VoiceMixKeys[K],
+  key : K,
+) -> Double? {
+  let mask = self.mask_of(key)
+  if (mask & MIX_GAIN) != 0U {
+    Some(VoiceMixParam::Gain.default_value())
+  } else if mask != 0U {
+    Some(0.0)
+  } else {
+    None
+  }
+}
+
+///|
+/// Every key that a pool of `patch` with these keys binds, those of `patch` first.
+#internal(scheduler)
+pub fn[K : Eq] VoiceMixKeys::keys_with(
+  self : VoiceMixKeys[K],
+  patch : Patch[K],
+) -> ReadOnlyArray[K] {
+  let keys = patch.bindings().keys().iter().to_array()
+  self.append_missing_keys(keys)
+  ReadOnlyArray::from_array(keys)
+}
+
+///|
 fn[K : Eq] VoiceMixKeys::check_gate_conflict(
   self : VoiceMixKeys[K],
   gate_key : K?,
@@ -638,12 +674,7 @@ fn[K : Eq] build_pool_key_table(
   patch : Patch[K],
   mix_keys : VoiceMixKeys[K],
 ) -> (ReadOnlyArray[K], FixedArray[ParamHandle[K]?], FixedArray[UInt32]) {
-  let keys : Array[K] = []
-  for k in patch.bindings().keys() {
-    keys.push(k)
-  }
-  mix_keys.append_missing_keys(keys)
-  let pool_keys = ReadOnlyArray::from_array(keys)
+  let pool_keys = mix_keys.keys_with(patch)
   let slots = FixedArray::makei(pool_keys.length(), index => {
     patch.control(pool_keys[index])
   })
@@ -1001,20 +1032,6 @@ pub fn[K] VoicePool::check_body(
 }
 
 ///|
-/// Every control key bound on this pool's voice patch or mixer strip.
-#internal(scheduler)
-pub fn[K] VoicePool::bound_keys(self : VoicePool[K]) -> ReadOnlyArray[K] {
-  self.pool_keys
-}
-
-///|
-/// Every control key bound on this pool's shared post-voice body (empty if none).
-#internal(scheduler)
-pub fn[K] VoicePool::body_keys(self : VoicePool[K]) -> ReadOnlyArray[K] {
-  self.body_keys
-}
-
-///|
 pub fn[K] VoicePool::set_body(
   self : VoicePool[K],
   handle : ParamHandle[K],
@@ -1034,14 +1051,46 @@ pub fn[K : Eq] VoicePool::set_patch(
   self : VoicePool[K],
   patch : Patch[K],
 ) -> Unit raise VoicePoolError {
-  let (voicings, pool_keys, pool_slots, pool_mix_masks) = prepare_voicings(
+  self.prepare_patch(patch).install()
+}
+
+///|
+/// A patch that is ready to be the next one of a pool, with a graph for each voice.
+struct PreparedPatch[K] {
+  pool : VoicePool[K]
+  patch : Patch[K]
+  voicings : Array[Voicing[K]]
+  keys : ReadOnlyArray[K]
+  slots : FixedArray[ParamHandle[K]?]
+  mix_masks : FixedArray[UInt32]
+  mut is_installed : Bool
+}
+
+///|
+/// The slow part of `set_patch`, which may come long before the change. It does not touch
+/// what the pool plays. Raises as the constructor does.
+pub fn[K : Eq] VoicePool::prepare_patch(
+  self : VoicePool[K],
+  patch : Patch[K],
+) -> PreparedPatch[K] raise VoicePoolError {
+  let (voicings, keys, slots, mix_masks) = prepare_voicings(
     patch,
     self.context,
     self.slots.length(),
     self.gate_key,
     self.mix_keys,
   )
-  for index, slot in self.slots {
+  { pool: self, patch, voicings, keys, slots, mix_masks, is_installed: false, }
+}
+
+///|
+/// Play it from the next note on; sounding voices finish on the patch they play. Once
+/// only, as the pool then plays its graphs.
+pub fn[K : Eq] PreparedPatch::install(self : PreparedPatch[K]) -> Unit {
+  guard !self.is_installed else { abort("a prepared patch is installed once") }
+  self.is_installed = true
+  let { pool, patch, voicings, .. } = self
+  for index, slot in pool.slots {
     slot.prepared = voicings[index]
     if slot.state is VoiceState::Idle {
       slot.playing = voicings[index]
@@ -1050,11 +1099,11 @@ pub fn[K : Eq] VoicePool::set_patch(
       slot.addressed = slot.playing.graph.rebind(patch)
     }
   }
-  self.patch = patch
-  self.pool_keys = pool_keys
-  self.pool_slots = pool_slots
-  self.pool_mix_masks = pool_mix_masks
-  self.onset = onset_batch(patch)
+  pool.patch = patch
+  pool.pool_keys = self.keys
+  pool.pool_slots = self.slots
+  pool.pool_mix_masks = self.mix_masks
+  pool.onset = onset_batch(patch)
 }
 
 ///|
@@ -1660,14 +1709,7 @@ pub fn[K : Eq] VoicePool::default_value(
   if self.patch.bindings().default_value(key) is Some(v) {
     return Some(v)
   }
-  let mask = self.mix_keys.mask_of(key)
-  if (mask & MIX_GAIN) != 0U {
-    Some(VoiceMixParam::Gain.default_value())
-  } else if mask != 0U {
-    Some(0.0)
-  } else {
-    None
-  }
+  self.mix_keys.default_value(key)
 }
 
 ///|
@@ -1698,6 +1740,14 @@ pub fn[K] VoicePool::active_voice_count(self : VoicePool[K]) -> Int32 {
 #internal(scheduler)
 pub fn[K] VoicePool::may_sound(self : VoicePool[K]) -> Bool {
   self.body is Some(_) || self.active_voice_count() > 0
+}
+
+///|
+/// Whether nothing of what it played can still be heard.
+#internal(scheduler)
+pub fn[K] VoicePool::has_finished(self : VoicePool[K]) -> Bool {
+  self.active_voice_count() == 0 &&
+  self.body.map_or(true, body => body.has_finished())
 }
 
 ///|

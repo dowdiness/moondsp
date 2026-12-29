@@ -45,6 +45,27 @@ A `CompileError` leaves the current performance intact. The resulting
 arrangement can require a restart. If the current performance cannot
 continue, `replace()` reports the reason before calling the sample loader.
 
+## Changing sounds while they play
+
+`player.compile(score, sounds~)` makes a cue that brings its own sounds: those that
+the player was made with, and more of them. `replace()` then changes the score and the
+sounds at the same sample. A note that has started is played to its end as it was, with
+the sound and the signals that it started with. Each later note has the new sound.
+
+A sound is known by its name. It may move, change its inputs or go away while its
+notes ring out. If it is the same as before, nothing is built again.
+
+`@instrument.read` gives both parts for a text with sounds of its own:
+
+```mbt nocheck
+let { score, sounds, } = @instrument.read(text, @sounds.standard())
+player.compile(score, sounds~).replace()
+```
+
+A cue without `sounds` plays with those of the player alone. One whose sounds lack any of
+these, or have another sampler, is refused as `IncompatibleCatalog`. A score with a sound
+after a phrase cannot replace another one yet.
+
 ## Choosing the samples to load
 
 `cue.score().info` describes the score. `cue.samples()` lists the waveforms it
@@ -88,6 +109,7 @@ filled for another catalog plays the wrong recordings.
 | `Sample(Missing(sample))` | Install the waveform or supply a loader. |
 | `Sample(LoadFailed(sample, cause))` | Inspect the original error raised by the host. |
 | `Sample(NotInstalled(sample))` | The loader returned without filling the requested slot. |
+| `UnplayableSounds(error)` | A sound of the cue makes no voices at this sample rate and block size. |
 | `PlaybackChanged` | The loader selected a cue, changed the transport state or tempo, or advanced the clock. The newer action stays in effect. |
 
 `process()` and transport commands never run a loader. If the host

@@ -20,7 +20,7 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, places~ : Places) -> ExecutableScore raise FitError
+pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, sounds~ : ReadOnlyArray[PoolSpec], places~ : Places) -> ExecutableScore raise FitError
 
 pub fn comparison(@port.Key, ExecutableScore) -> @port.Pair raise ReplaceError
 
@@ -36,7 +36,7 @@ pub let no_places : Places
 
 pub fn reader_count(ExecutableScore) -> Int32
 
-pub fn replacement(ExecutableScore, @port.Comparison) -> Replacement raise ReplaceError
+pub fn replacement(ExecutableScore, @port.Comparison, sounds~ : PoolChange) -> Replacement raise ReplaceError
 
 pub fn start(ExecutableScore) -> Unit
 
@@ -52,6 +52,10 @@ pub(all) suberror FitError {
 }
 pub fn FitError::message(Self) -> String
 pub impl Show for FitError
+
+pub suberror PoolError {
+  PoolError(Int32, @voice.VoicePoolError)
+}
 
 pub suberror ReplaceError {
   ArrangementChanged
@@ -73,6 +77,7 @@ pub impl Show for SampleError
 pub suberror SetupError {
   UnsupportedSampleRate
   UnsupportedBlockSize
+  UnplayableSound(Int32, @voice.VoicePoolError)
 }
 pub fn SetupError::message(Self) -> String
 pub impl Show for SetupError
@@ -126,7 +131,7 @@ pub fn OnsetPlayback::empty() -> Self
 pub fn OnsetPlayback::slice(Self) -> SampleSlice?
 
 type PatternScheduler
-pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]], takes_shape~ : ReadOnlyArray[Bool]) -> Self raise SetupError
+pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, sounds~ : ReadOnlyArray[PoolSpec]) -> Self raise SetupError
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::cycle_position(Self) -> Double
@@ -136,6 +141,7 @@ pub fn PatternScheduler::observe_dispatch(Self, ((Int64, Onset) -> Unit)?) -> Un
 pub fn PatternScheduler::observe_signals(Self, ((Int64, Int64, Int64, Double, Double) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_voices(Self, ((Int32, Onset, @voice.VoiceSlice) -> Unit)?) -> Unit
 pub fn PatternScheduler::places_sound(Self) -> Bool
+pub fn PatternScheduler::prepare_pools(Self, ReadOnlyArray[PoolSpec]) -> PoolChange raise PoolError
 pub fn PatternScheduler::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus
 pub fn PatternScheduler::rejected_note_count(Self) -> Int32
 pub fn PatternScheduler::reset_transport(Self) -> Unit
@@ -143,6 +149,7 @@ pub fn PatternScheduler::sample_counter(Self) -> Int64
 pub fn PatternScheduler::sample_rate(Self) -> @transport.SampleRate
 pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitError
 pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
+pub fn PatternScheduler::voices(Self, Int32) -> @voice.VoicePool[@control.Control]
 pub impl @cuts.Performance for PatternScheduler
 
 type Place
@@ -157,6 +164,18 @@ pub(all) struct PlaceValue {
 type Places
 pub fn Places::Places(@dsp.DspContext, Array[Place], ReadOnlyArray[Int32]) -> Self
 pub fn Places::length(Self) -> Int32
+
+type PoolChange
+pub fn PoolChange::commit(Self) -> Unit
+
+pub(all) struct PoolSpec {
+  name : String
+  patch : @graph.Patch[@control.Control]
+  body : @graph.Patch[@control.Control]?
+  voices : Int32
+  takes_shape : Bool
+}
+pub fn PoolSpec::keys(Self) -> ReadOnlyArray[@control.Control]
 
 type Replacement
 pub fn Replacement::commit(Self) -> Bool

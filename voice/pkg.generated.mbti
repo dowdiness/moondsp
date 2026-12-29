@@ -42,6 +42,9 @@ pub fn PlaceInput::left(Self) -> @dsp.AudioBuffer
 pub fn PlaceInput::right(Self) -> @dsp.AudioBuffer
 pub fn PlaceInput::sanitize(Self, Int32) -> Int32
 
+type PreparedPatch[K]
+pub fn[K : Eq] PreparedPatch::install(Self[K]) -> Unit
+
 type VoiceControlBatch[K]
 pub fn[K] VoiceControlBatch::VoiceControlBatch(capacity~ : Int32) -> Self[K] raise @graph.ControlBatchError
 pub fn[K] VoiceControlBatch::capacity(Self[K]) -> Int32
@@ -73,6 +76,9 @@ pub struct VoiceMixKeys[K] {
   duck : K?
 }
 pub fn[K] VoiceMixKeys::VoiceMixKeys(gain? : K, pan? : K, reverb_send? : K, delay_send? : K, duck? : K) -> Self[K]
+pub fn[K : Eq] VoiceMixKeys::contains(Self[K], K) -> Bool
+pub fn[K : Eq] VoiceMixKeys::default_value(Self[K], K) -> Double?
+pub fn[K : Eq] VoiceMixKeys::keys_with(Self[K], @graph.Patch[K]) -> ReadOnlyArray[K]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceMixParam {
@@ -94,13 +100,11 @@ pub fn[K] VoicePool::active_voice_count(Self[K]) -> Int32
 pub fn[K] VoicePool::apply(Self[K], VoiceHandle, VoiceControlBatch[K]) -> VoiceStatus
 pub fn[K : Eq] VoicePool::bindings(Self[K], K) -> ReadOnlyArray[@graph.BoundTarget]?
 pub fn[K : Eq] VoicePool::body_control(Self[K], K) -> @graph.ParamHandle[K]?
-pub fn[K] VoicePool::body_keys(Self[K]) -> ReadOnlyArray[K]
-pub fn[K] VoicePool::bound_keys(Self[K]) -> ReadOnlyArray[K]
 pub fn[K] VoicePool::check_body(Self[K], @graph.ParamHandle[K], Double) -> @graph.ControlStatus
 pub fn[K : Eq, S] VoicePool::check_note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue) -> Bool
 pub fn[K : Eq] VoicePool::control(Self[K], K) -> VoiceControlHandle[K]?
 pub fn[K : Eq] VoicePool::default_value(Self[K], K) -> Double?
-pub fn[K] VoicePool::has_body(Self[K]) -> Bool
+pub fn[K] VoicePool::has_finished(Self[K]) -> Bool
 pub fn[K] VoicePool::has_followers(Self[K]) -> Bool
 pub fn[K] VoicePool::last_rejection(Self[K]) -> VoiceRejection[K]?
 pub fn[K] VoicePool::last_sanitized_count(Self[K]) -> Int32
@@ -111,6 +115,7 @@ pub fn[K] VoicePool::note_off(Self[K], VoiceHandle) -> VoiceStatus
 pub fn[K] VoicePool::note_off_all(Self[K]) -> Unit
 pub fn[K : Eq, S] VoicePool::note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue, follows? : (S, K) -> Bool) -> NoteOnResult
 pub fn[K] VoicePool::observe_voices(Self[K], (VoiceSlice, (VoiceSlice) -> Unit)?) -> Unit
+pub fn[K : Eq] VoicePool::prepare_patch(Self[K], @graph.Patch[K]) -> PreparedPatch[K] raise VoicePoolError
 pub fn[K] VoicePool::process(Self[K], output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView, duck_envelope? : ArrayView[Float], places? : FixedArray[PlaceInput]) -> Unit
 pub fn[K, S] VoicePool::push_follows(Self[K], VoiceHandle, S, value~ : (S, K) -> @value.ControlValue) -> Bool
 pub fn[K, S] VoicePool::push_follows_all(Self[K], S, value~ : (S, K) -> @value.ControlValue) -> Unit

@@ -153,6 +153,8 @@ pub using @dsp {type PhaseStep}
 
 pub using @voice {type PlaceInput}
 
+pub using @voice {type PreparedPatch}
+
 pub using @dsp {type PulseWidth}
 
 pub using @dsp {type QFactor}

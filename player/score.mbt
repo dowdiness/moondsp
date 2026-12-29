@@ -27,16 +27,27 @@ pub impl Show for CompileError with fn output(self, logger) {
 }
 
 ///|
+/// What a score can name with `sounds`, with the samples that the player has.
+fn Player::catalog_with(
+  self : Player,
+  sounds : Sounds,
+) -> @sound.Catalog raise CompileError {
+  guard sounds.extends(self.sounds) else { raise Refused(IncompatibleCatalog) }
+  sounds.catalog.with_samples_of(self.catalog())
+}
+
+///|
 fn Player::bind_score_at(
   self : Player,
   proposal : @local.Score,
   compiled : @mini.ScoreInfo,
   tempo : @transport.Tempo,
+  sounds : Sounds,
 ) -> Cue raise CompileError {
-  guard self.catalog().extends_layout(@local.catalog(proposal)) else {
+  guard self.catalog_with(sounds).extends_layout(@local.catalog(proposal)) else {
     raise Refused(IncompatibleCatalog)
   }
-  let places = self.places(proposal)
+  let places = self.places(proposal, sounds)
   let playback = proposal.at(tempo, places~) catch {
     e => raise Refused(Unfit(e))
   }
@@ -44,6 +55,7 @@ fn Player::bind_score_at(
   {
     player: self,
     selection: { score, playback, samples: compiled.samples(), },
+    sounds,
   }
 }
 
@@ -52,8 +64,9 @@ fn Player::bind_score(
   self : Player,
   proposal : @local.Score,
   compiled : @mini.ScoreInfo,
+  sounds : Sounds,
 ) -> Cue raise CompileError {
-  self.bind_score_at(proposal, compiled, @local.tempo(proposal))
+  self.bind_score_at(proposal, compiled, @local.tempo(proposal), sounds)
 }
 
 ///|
@@ -125,12 +138,14 @@ pub impl Source for @song.RepeatingSong[@score.Pattern] with fn prepare(
 ///|
 /// Compile Mini text, a frozen editor input, or a programmatic pattern/song
 /// against this player's sample catalog. Neither compilation nor a refusal
-/// changes the performance.
+/// changes the performance. `sounds` are those of the text, added to the ones that the
+/// player was made with; without them, the cue plays with those alone.
 pub fn[S : Source] Player::compile(
   self : Player,
   source : S,
+  sounds~ : Sounds = self.sounds,
 ) -> Cue raise CompileError {
-  self.compile_measured(source).0
+  self.compile_measured(source, sounds~).0
 }
 
 ///|
@@ -138,12 +153,17 @@ pub fn[S : Source] Player::compile(
 pub fn[S : Source] Player::compile_measured(
   self : Player,
   source : S,
+  sounds~ : Sounds = self.sounds,
 ) -> (Cue, Array[@mini.Spending]) raise CompileError {
-  let prepared = S::prepare(source, self.catalog())
-  let (proposal, compiled, spendings) = @local.compile(self.scheduler, prepared) catch {
+  let prepared = S::prepare(source, self.catalog_with(sounds))
+  let (proposal, compiled, spendings) = @local.compile(
+    self.scheduler,
+    prepared,
+    sounds=sounds.specs(),
+  ) catch {
     e => raise Source(e)
   }
-  (self.bind_score(proposal, compiled), spendings)
+  (self.bind_score(proposal, compiled, sounds), spendings)
 }
 
 ///|
@@ -163,10 +183,11 @@ pub fn Player::compile_prepared_for_export(
     prepared,
     window,
     until,
+    sounds=self.sounds.specs(),
   ) catch {
     e => raise Source(e)
   }
-  self.bind_score_at(proposal, compiled, tempo)
+  self.bind_score_at(proposal, compiled, tempo, self.sounds)
 }
 
 ///|

@@ -1,6 +1,6 @@
 # Sounds in the browser editor
 
-- **Status:** Design, reviewed once and changed. Nothing is built
+- **Status:** Design, reviewed once and changed. Step 1 is built
 - **Date:** 2026-12-29
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sounds after a phrase](2026-12-28-sounds-after-a-phrase.md)
@@ -122,7 +122,8 @@ one that waits, which is answered as superseded. So a fast typist cannot keep th
    Then sounds, effects and score are exchanged.
 
 Only the engine writes, in one thread, so nothing can come between decide and commit. What was prepared is compared with what is installed. If a start or a
-stop came in between, it is compared again. A score that is taken while nothing plays installs its sounds when it starts.
+stop came in between, it is compared again. A score that is taken while nothing plays brings its sounds at once, as there
+is no note that could come between.
 
 None of this happens in an audio callback, so all of it may allocate. For a host of the library the rule stays as it is: `compile`, `start` and `replace` belong to the
 control thread.
@@ -136,23 +137,20 @@ others, that is an error in the program and is reported as one, and the change i
 The number of a sound is its place in the text, as now. A catalog is a function of the text and nothing else,
 so the two workers need no agreement about numbers and nothing has to be freed.
 
-Which voices play it is a matter of the engine only. Each score that is installed has a table from the
-number of a sound to a pool of voices. When a text changes, a sound gets
-
-1. the pool of the sound with its name, if that has as many voices,
-2. otherwise a pool that no sound uses and in which nothing sounds,
-3. otherwise a new one.
+Which voices play it is a matter of the engine only. When a text changes, a sound gets the pool of the one with its name, if that
+has as many voices and the same body, and otherwise a new one. The pools are then put in the order of the numbers. Those that no sound
+uses any more stand behind them until they are silent.
 
 If the pool has an equal graph already, nothing is done. Otherwise it gets the new graph, for the next note of each voice.
 `VoicePool::set_patch` does that today, and nothing outside its tests uses it. It is divided into the part that builds, which can wait for its turn, and the part that sets.
 
-What the scheduler keeps for each pool is made once today: which controls it has, its rows of notes, its reservations of reads, and the size of a row. All that has to follow
-the table. A note that sounds keeps the controls, the score and the keys that it started with. So sounds may be moved, get their inputs in another
+What the scheduler keeps for each pool was made once: which controls it has, its rows of notes, its reservations of reads, and the size of a row. It moves with
+the pool. A note that sounds keeps the controls, the score and the keys that it started with. So sounds may be moved, get their inputs in another
 order, or exchange their names under it.
 
 Notes that ring out share their 12 voices only with the later notes of the same name. If all are taken, the
-oldest gives way, as within one text. A pool that is not used and is silent gives its memory
-back at the next change.
+oldest gives way, as within one text. A pool that is not used and is silent is given
+up at the next change.
 
 **Equal** means that the two compiled graphs have the same nodes, the same numbers and the same controls. It is not the text that is
 compared: `reed` changes if `wide_saw`, which it uses, does, and a comment changes nothing. The number of a sound is part of the names of
@@ -280,7 +278,7 @@ wrong: what sounds last is the last good text. A mistake is marked at its place,
 
 Each step is complete by itself. What is not there yet is refused with its reason.
 
-1. **The player changes sounds.** `set_patch` in two parts, equality of graphs, the table of pools, `compile` with sounds. About 700 lines, half of them tests.
+1. **The player changes sounds.** `set_patch` in two parts, equality of graphs, pools that come and go, `compile` with sounds. **Built.** About 700 lines, half of them tests.
 2. **The player changes effects.** Identities of calls, the table of places, ringing out with the old score. `HasEffects` goes away. About 900 lines.
 3. **The engine in a worker.** The editor does the same as before. The ring, turns, pause and stop, times, samples, errors, the score as a message, and
    the programs that measure and replay playback. The arena, its specification and its tests are removed. An ADR says why the engine is not in the callback. About 1,200 new lines, and 2,000 that go.

@@ -111,15 +111,16 @@ pub fn VoicePatch::past(self : VoicePatch) -> Double {
 fn Player::places(
   self : Player,
   proposal : @local.Score,
+  sounds : Sounds,
 ) -> @scheduler.Places raise CompileError {
   let { written, sections, } = @local.places(proposal)
   let names = @local.catalog(proposal).effects()
-  let mut past = self.past
+  let mut past = sounds.past()
   let made = []
   for place in written {
     let { effect, values, at, has_lowpass, has_highpass, .. } = place
     let name = names[effect].name
-    let effect = self.effects[effect](values, at) catch {
+    let effect = sounds.effects[effect](values, at) catch {
       EffectMistake(at, why) =>
         raise Source(Mistake(at, "in '\{name}': \{why}"))
     }

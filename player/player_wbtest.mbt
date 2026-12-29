@@ -404,7 +404,11 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
       level: 1.0,
       voices: 4,
     } : SamplerVoice).to_patch()
-  let pool = sampler.sampler_pool(ctx)
+  let sounds = Sounds::Sounds(
+    instrument=drums_and(i => test_voice(i).to_patch()),
+    sampler=() => sampler,
+  )
+  let pool = Player(ctx, sounds).scheduler.voices(0)
   assert_eq(pool.bindings(LowpassCutoff).map(b => b.length()), Some(1))
   // The sample's pitch; the envelope's gate is under `Gate`.
   assert_eq(pool.bindings(Note).map(b => b.length()), Some(1))

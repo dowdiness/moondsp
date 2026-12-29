@@ -35,7 +35,7 @@ probe() {
   cat > "$root/client/probe/probe.mbt" <<MBT
 pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.ExecutableScore, fast : @transport.Tempo, owner : @scheduler.PatternScheduler, input : @mini.PreparedScore, session : @session.Session) -> Unit raise {
   ignore(player); ignore(cue); ignore(play); ignore(fast); ignore(session)
-  let (score, _, _) = @compiler.compile(owner, input)
+  let (score, _, _) = @compiler.compile(owner, input, sounds=[])
   ignore(score.at(fast, places=@scheduler.no_places))
   $1
 }
@@ -47,7 +47,7 @@ MBT
   fi
 }
 probe 'cue.start(); @scheduler.start(play.with_tempo(fast))'
-probe 'ignore(@compiler.compile(owner, input, x => x))' 'requires 2 arguments'
+probe 'ignore(@compiler.compile(owner, input, x => x, sounds=[]))' 'requires 2 positional arguments'
 probe 'ignore(score.0)' 'wanted +: tuple'
 probe 'ignore(@session.profile(@session.destination(owner, session)))' 'Value profile not found'
 probe 'ignore(@session.bind(@session.destination(owner, session), score, input))' 'Value bind not found'

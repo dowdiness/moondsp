@@ -653,108 +653,94 @@ fn first_instrument_param(
 }
 
 ///|
-fn VoicePatch::build_pool(
+fn VoicePatch::spec(
   self : VoicePatch,
-  ctx : @moondsp.DspContext,
+  name : String,
   own : (@moondsp.PatchControl) -> @moondsp.Control,
-) -> @moondsp.VoicePool[@moondsp.Control] raise @moondsp.VoicePoolError {
-  @moondsp.VoicePool(
-    self.patch.rename_keys(own),
-    ctx,
-    max_voices=self.voices,
-    gate_key=@moondsp.Control::Gate,
-    mix=@moondsp.VoiceMixKeys(
-      gain=@moondsp.Control::Gain,
-      pan=@moondsp.Control::Pan,
-      reverb_send=@moondsp.Control::ReverbSend,
-      delay_send=@moondsp.Control::DelaySend,
-      duck=@moondsp.Control::Duck,
-    ),
-    body?=self.body.map(body => body.rename_keys(own)),
+  takes_shape~ : Bool,
+) -> @scheduler.PoolSpec {
+  {
+    name,
+    patch: self.patch.rename_keys(own),
+    body: self.body.map(body => body.rename_keys(own)),
+    voices: self.voices,
+    takes_shape,
+  }
+}
+
+///|
+/// What a scheduler plays for these sounds, the shared sampler first. Declared controls
+/// belong to one instrument alone, however many use its patch.
+fn Sounds::specs(self : Sounds) -> ReadOnlyArray[@scheduler.PoolSpec] {
+  let sampler = self.sampler.spec(
+    "",
+    key => {
+      match key.as_common() {
+        Some(common) => common
+        None => abort("sampler patch cannot bind instrument-local control")
+      }
+    },
+    takes_shape=false,
   )
+  let instruments = self.catalog
+    .instruments()
+    .iter()
+    .map(instrument => {
+      let { sound, shaping, .. } = instrument
+      let number = sound.code()
+      self.voices[sound.slot].spec(
+        sound.name(),
+        key => key.in_bank(number),
+        takes_shape=shaping is Whole,
+      )
+    })
+  ReadOnlyArray::from_iter(Iter::singleton(sampler) + instruments)
 }
 
 ///|
-/// The voices of `instrument`. Declared controls belong to that instrument
-/// alone, however many sounds use this patch.
-fn VoicePatch::pool(
-  self : VoicePatch,
-  ctx : @moondsp.DspContext,
-  instrument : @sound.Sound,
-) -> @moondsp.VoicePool[@moondsp.Control] raise @moondsp.VoicePoolError {
-  let number = instrument.code()
-  self.build_pool(ctx, key => key.in_bank(number))
-}
-
-///|
-/// The voices of the shared sampler pool (common controls only).
-fn VoicePatch::sampler_pool(
-  self : VoicePatch,
-  ctx : @moondsp.DspContext,
-) -> @moondsp.VoicePool[@moondsp.Control] raise @moondsp.VoicePoolError {
-  self.build_pool(ctx, key => {
-    match key.as_common() {
-      Some(common) => common
-      None => abort("sampler patch cannot bind instrument-local control")
-    }
-  })
-}
-
-///|
-/// Both schedulers use the same patches and mix controls. Only the compiled
-/// scheduler needs a flat array in the score compiler's pool order.
-priv struct Voices {
-  sampler : @moondsp.VoicePool[@moondsp.Control]
-  instruments : Array[@moondsp.VoicePool[@moondsp.Control]]
-}
-
-///|
-fn Sounds::voices(
+/// Why a scheduler cannot play the sound with this number, in the words of a player.
+fn Sounds::unplayable(
   self : Sounds,
-  ctx : @moondsp.DspContext,
-) -> Voices raise SetupError {
-  let sampler = self.sampler.sampler_pool(ctx) catch {
-    error => raise InvalidSampler(error)
+  number : Int32,
+  error : @moondsp.VoicePoolError,
+) -> SetupError {
+  if number == 0 {
+    InvalidSampler(error)
+  } else {
+    InvalidInstrument(self.catalog.instruments()[number - 1].sound, error)
   }
-  let instruments : Array[@moondsp.VoicePool[@moondsp.Control]] = []
-  for slot, voice in self.voices {
-    let instrument = self.catalog.instruments()[slot].sound
-    let pool = voice.pool(ctx, instrument) catch {
-      error => raise InvalidInstrument(instrument, error)
-    }
-    instruments.push(pool)
-  }
-  { sampler, instruments, }
+}
+
+///|
+/// How much the voices of its instruments remember, in seconds of one.
+fn Sounds::past(self : Sounds) -> Double {
+  self.voices.fold(init=0.0, (sum, voice) => sum + voice.past())
+}
+
+///|
+/// Whether it has all of `base`, and more instruments and effects at most.
+fn Sounds::extends(self : Sounds, base : Sounds) -> Bool {
+  self.catalog.extends_layout(base.catalog) &&
+  self.sampler.plays_like(base.sampler) &&
+  base.voices
+  .iter()
+  .mapi((slot, voice) => voice.plays_like(self.voices[slot]))
+  .all(is_same => is_same)
+}
+
+///|
+fn VoicePatch::plays_like(self : VoicePatch, other : VoicePatch) -> Bool {
+  physical_equal(self, other) ||
+  (
+    self.voices == other.voices &&
+    self.patch == other.patch &&
+    self.body == other.body
+  )
 }
 
 ///|
 let default_tempo : @transport.Tempo = @transport.Tempo(@mini.DEFAULT_BPM) catch {
   _ => abort("the default tempo is in range")
-}
-
-///|
-fn scheduler_with_sounds(
-  ctx : @moondsp.DspContext,
-  sounds : Sounds,
-) -> (
-  @scheduler.PatternScheduler,
-  @moondsp.VoicePool[@moondsp.Control],
-  ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]],
-) raise SetupError {
-  let { sampler, instruments, } = sounds.voices(ctx)
-  let takes_shape = sounds.catalog
-    .instruments()
-    .map(instrument => instrument.shaping is Whole)
-  let scheduler = @scheduler.PatternScheduler::PatternScheduler(
-    @port.key,
-    tempo=default_tempo,
-    ctx~,
-    pools=[sampler] + instruments,
-    takes_shape=ReadOnlyArray::from_array([false, ..takes_shape]),
-  ) catch {
-    error => raise Scheduler(error)
-  }
-  (scheduler, sampler, ReadOnlyArray::from_array(instruments))
 }
 
 ///|

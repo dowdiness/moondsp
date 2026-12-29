@@ -3,7 +3,6 @@ pub using @model {
   type Session,
   type Destination,
   type BoundScore,
-  pool_profile,
   create,
   destination,
   run,

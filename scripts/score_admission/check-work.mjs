@@ -63,24 +63,26 @@ fn dispatch_attempt() -> Unit = "work" "dispatch"
 fn begin_block(carry : Int) -> Unit = "work" "begin"
 fn end_block(fresh : Int, carry : Int, reads : Int) -> Unit = "work" "end"
 `);
-  hook('scheduler/compiled', 'for pool in self.reservations {', `@read.report_limits(program)
-    for i, pool in self.reservations {
-      reserve(i, @read.reserved_work(pool))`);
+  hook('scheduler/compiled', `let mut sum = @read.onset_work(program).to_int64()
+  for pool in self.pools {`, `@read.report_limits(program)
+  let mut sum = @read.onset_work(program).to_int64()
+  for i, pool in self.pools {
+    reserve(i, @read.reserved_work(pool.reservation))`);
   hook('scheduler/stream', '@session.select_grant(self.arena)', '@session.select_grant(self.arena)\n  selected()');
   hook('scheduler/stream', 's.compiled.install(self.stop, catalog)', 'installed(restart)\n  s.compiled.install(self.stop, catalog)');
   const render = 'scheduler/compiled_render';
   hook(render, 'let row = c.rows[index]', 'dispatch_attempt()\n  let row = c.rows[index]');
   hook(render, 'if update_controls {', `begin_block(c.carried)
   if update_controls {`);
-  hook(render, `for i, pool in self.mix.pools {
-      self.push_pool_follows(i, pool)
-    }`, `for i, pool in self.mix.pools {
+  hook(render, `for pool in c.pools {
+      self.push_pool_follows(pool)
+    }`, `for i, pool in c.pools {
       let before = @read.visits(c.bus)
-      self.push_pool_follows(i, pool)
+      self.push_pool_follows(pool)
       followers(i, @read.visits(c.bus) - before)
     }`);
-  hook(render, 'for i in 0..<c.carried {', `let onset_start = @read.visits(c.bus)
-  for i in 0..<c.carried {`);
+  hook(render, 'self.start_carried()', `let onset_start = @read.visits(c.bus)
+  self.start_carried()`);
   hook(render, 'self.retire_idle_rows()', `end_block(count, c.carried, @read.visits(c.bus) - onset_start)
   self.retire_idle_rows()`);
   execFileSync('moon', ['build', 'browser', '--target', 'wasm-gc', '--release', '--deny-warn'],

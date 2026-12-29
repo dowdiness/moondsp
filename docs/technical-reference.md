@@ -942,6 +942,8 @@ Current semantics:
 - `VoicePool::set_patch(patch)` is transactional:
   - it validates the replacement patch and compiles every slot's runtime first
   - if either fails, the previous patch and bindings remain active
+  - `VoicePool::prepare_patch(patch)` is this slow part alone. It leaves the pool as it
+    is, and `PreparedPatch::install()` makes the change, once
 - a note's start and `note_off` move its gates through the ordinary graph
   write path under the pool's configured `gate_key`.
 - the voice mixer strip (`Gain`, `Pan`, `ReverbSend`, `DelaySend`, `Duck`) is
