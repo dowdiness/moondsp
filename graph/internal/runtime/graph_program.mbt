@@ -15,8 +15,10 @@ priv struct GraphProgram {
   feedback_edges : FixedArray[(Int32, Int32, InputSlot)]
   /// The source of each feedback edge, ascending, once each.
   taps : FixedArray[Int32]
-  /// What each node has to do with the times of `Ago`s.
-  time_roles : FixedArray[TimeRole]
+  /// Whether each node is an `Ago` that hears itself.
+  closes : FixedArray[Bool]
+  /// For each parameter that glides to a new value, how large a step can be for that.
+  glides : FixedArray[Double?]
   /// Whether the times of all loops are known before the loops are computed.
   times_are_known : Bool
   /// Whether each node is an `Ago` in a loop that could get louder and louder.

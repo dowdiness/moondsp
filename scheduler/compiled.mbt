@@ -41,6 +41,7 @@ priv struct CompiledPlayback {
   cursor : @read.ControlCursor
   live_feed : LiveFollowFeed
   obs_feed : ObservingFollowFeed
+  place_reader : @read.PlaceReader
   rows : FixedArray[NoteRow]
   voices : FixedArray[FixedArray[NoteRow]]
   reservations : FixedArray[@read.Reservation]
@@ -124,6 +125,7 @@ fn CompiledPlayback::CompiledPlayback(
       material: 0.0,
       report: None,
     },
+    place_reader: @read.place_reader(cursor),
     rows,
     voices: FixedArray::makei(pools.length(), i => {
       FixedArray::makei(pools[i].max_voices(), _ => NoteRow(max_slots))

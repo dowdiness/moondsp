@@ -10,27 +10,56 @@ pub(all) suberror EffectMistake {
 /// score.
 #internal(sound_bank)
 struct EffectPatch {
-  patch : @moondsp.Patch[@moondsp.PatchControl]
   hums : Bool
+  usual : ReadOnlyArray[Double]
+  build : (@moondsp.PatchBuilder[@moondsp.PatchControl]) -> @moondsp.Signal[
+    @moondsp.PatchControl,
+  ]
 }
 
 ///|
-/// `build` reads the notes from `PatchBuilder::input`. An effect that sounds without
-/// them `hums`.
+/// `build` reads the notes from `PatchBuilder::input`, and each value in the brackets
+/// that is not one number from `effect_input`. `usual` is what those are where the score
+/// leaves them out. An effect that sounds without notes `hums`.
 #internal(sound_bank)
 pub fn EffectPatch::EffectPatch(
   hums~ : Bool,
+  usual~ : ReadOnlyArray[Double],
   build : (@moondsp.PatchBuilder[@moondsp.PatchControl]) -> @moondsp.Signal[
     @moondsp.PatchControl,
   ],
-) -> EffectPatch raise @moondsp.PatchError {
-  { patch: @moondsp.Patch::build(build), hums, }
+) -> EffectPatch {
+  { hums, usual, build, }
 }
 
 ///|
-/// Makes an effect for the values in the brackets, each with where it is written, and
-/// for the position of its name.
-type EffectBuilder = (ReadOnlyArray[(Double, Int32)], Int32) -> EffectPatch raise EffectMistake
+/// The control of the value at `index` in the brackets of an effect.
+#internal(sound_bank)
+pub fn effect_input(index : Int32) -> @moondsp.PatchControl {
+  FollowParam(index)
+}
+
+///|
+/// With those filters after it that the score sets.
+fn EffectPatch::patch(
+  self : EffectPatch,
+  has_lowpass~ : Bool,
+  has_highpass~ : Bool,
+) -> @moondsp.Patch[@moondsp.PatchControl] raise @moondsp.PatchError {
+  @moondsp.Patch::build(patch => {
+    let output = (self.build)(patch)
+    let low = if has_lowpass { score_lowpass(patch, output) } else { output }
+    if has_highpass {
+      score_highpass(patch, low)
+    } else {
+      low
+    }
+  })
+}
+
+///|
+/// Makes an effect for the values in its brackets and for the position of its name.
+type EffectBuilder = (ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch raise EffectMistake
 
 ///|
 /// Add a sound of the text that a score can write after a phrase.
@@ -38,7 +67,7 @@ type EffectBuilder = (ReadOnlyArray[(Double, Int32)], Int32) -> EffectPatch rais
 pub fn Sounds::add_effect(
   self : Sounds,
   effect : @sound.Effect,
-  build : (ReadOnlyArray[(Double, Int32)], Int32) -> EffectPatch raise EffectMistake,
+  build : (ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch raise EffectMistake,
 ) -> Sounds {
   {
     ..self,
@@ -86,36 +115,53 @@ fn Player::places(
   let { written, sections, } = @local.places(proposal)
   let names = @local.catalog(proposal).effects()
   let mut past = self.past
-  let patches = []
+  let made = []
   for place in written {
-    let { effect, values, at, .. } = place
-    let patch = self.effects[effect](values, at) catch {
+    let { effect, values, at, has_lowpass, has_highpass, .. } = place
+    let name = names[effect].name
+    let effect = self.effects[effect](values, at) catch {
       EffectMistake(at, why) =>
-        raise Source(Mistake(at, "in '\{names[effect].name}': \{why}"))
+        raise Source(Mistake(at, "in '\{name}': \{why}"))
     }
-    past = match add_past(past, names[effect].name, patch.patch.past() * 2.0) {
+    let patch = effect.patch(has_lowpass~, has_highpass~) catch {
+      error => raise cannot_play(name, at, "\{error}")
+    }
+    past = match add_past(past, name, patch.past() * 2.0) {
       Ok(past) => past
       Err(why) => raise Source(Mistake(at, why))
     }
-    patches.push(patch)
+    made.push((effect, patch))
   }
   let places = []
-  for i, patch in patches {
-    let { effect, at, into, section, .. } = written[i]
+  for i, each in made {
+    let (effect, patch) = each
+    let { effect: number, at, into, section, ways, readers, .. } = written[i]
+    let inputs = readers
+      .iter()
+      .mapi((index, reader) => {
+        let usual = effect.usual[index]
+        @scheduler.PlaceValue::{ key: effect_input(index), reader, usual, }
+      })
+      .filter(value => value.reader != 0)
+      .collect()
     places.push(
       @scheduler.Place(
         self.context,
-        patch.patch,
-        hums=patch.hums,
+        patch,
+        hums=effect.hums,
         into~,
         section~,
+        ways~,
+        inputs~,
       ) catch {
-        error =>
-          raise Source(
-            Mistake(at, "'\{names[effect].name}' cannot be played: \{error}"),
-          )
+        error => raise cannot_play(names[number].name, at, "\{error}")
       },
     )
   }
   @scheduler.Places(self.context, places, sections)
+}
+
+///|
+fn cannot_play(name : String, at : Int32, why : String) -> CompileError {
+  Source(Mistake(at, "'\{name}' cannot be played: \{why}"))
 }

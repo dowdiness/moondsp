@@ -10,10 +10,13 @@ priv enum Value {
 }
 
 ///|
-/// An input that the score sets with a method of its name.
+/// An input that the score sets, with a method of its name or in the brackets of an effect.
 priv struct ScoreInput {
   name : String
   usual : Double
+  /// The numbers between which the score keeps it, and where they are written, if that is
+  /// known.
+  given : @sound.EffectValue?
   /// What everything takes that uses it as it is.
   mut min : Double
   mut max : Double
@@ -48,17 +51,21 @@ priv struct Part {
 }
 
 ///|
-/// The patch in the making, with the control of each input that is heard.
+/// The patch in the making, with the control of each input that is heard, and its usual
+/// value.
 priv struct Wires {
   patch : @moondsp.PatchBuilder[@moondsp.PatchControl]
-  inputs : Array[@player.InstrumentControl?]
+  inputs : Array[(@moondsp.PatchControl, Double)?]
 }
 
 ///|
 fn Wires::set(self : Wires, setting : Setting) -> &@moondsp.SettingInput {
   match setting {
     Number(number) => number as &@moondsp.SettingInput
-    Input(index) => self.inputs[index].unwrap().bind()
+    Input(index) => {
+      let (key, default) = self.inputs[index].unwrap()
+      self.patch.bind(key, default~)
+    }
   }
 }
 
@@ -159,7 +166,7 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
         { name: "envelope", usual: Some({ kind: Shape(shape), at, }), } =>
           { value: builder.shape(shape, inputs, 0, from_score=true), at, }
         { name, usual: Some({ kind: Number(usual), at, }), } => {
-          builder.inputs.push({ name, usual, min: -FAR, max: FAR, })
+          builder.inputs.push({ name, usual, given: None, min: -FAR, max: FAR, })
           { value: Input(builder.inputs.length() - 1), at, }
         }
         { usual: Some(usual), .. } => builder.expr(usual, inputs, 0)
@@ -190,7 +197,7 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
 /// `values` in its brackets. `at` is where its name stands there.
 fn Sound::effect(
   self : Sound,
-  values : ReadOnlyArray[(Double, Int32)],
+  values : ReadOnlyArray[@sound.EffectValue],
   at : Int32,
 ) -> @player.EffectPatch raise Mistake {
   let builder = Builder::{
@@ -201,7 +208,9 @@ fn Sound::effect(
     budget: { steps: 0, },
   }
   let inputs : Array[Located] = []
-  let mut given = 0
+  // Of each value in the brackets, and of each input of the builder.
+  let usual = []
+  let controls = []
   for input in self.inputs {
     inputs.push(
       if input.name == SIGNAL {
@@ -210,10 +219,32 @@ fn Sound::effect(
           wires.patch.input()
         })
         { value: phrase, at, }
-      } else if given < values.length() {
-        let (value, at) = values[given]
-        given += 1
-        { value: fixed(value, at~), at, }
+      } else if usual.length() < values.length() {
+        let given = values[usual.length()]
+        let { at, least, .. } = given
+        ignore(fixed(least, at~))
+        ignore(fixed(given.most, at~))
+        let own = if given.may_rest { input.usual_number() } else { least }
+        usual.push(own)
+        if given.is_fixed() {
+          { value: Fixed(least), at, }
+        } else {
+          let name = input.name
+          let given = {
+            ..given,
+            least: least.min(own),
+            most: given.most.max(own),
+          }
+          builder.inputs.push({
+            name,
+            usual: own,
+            given: Some(given),
+            min: -FAR,
+            max: FAR,
+          })
+          controls.push(@player.effect_input(usual.length() - 1))
+          { value: Input(builder.inputs.length() - 1), at, }
+        }
       } else {
         // The score was refused if a value is missing.
         builder.expr(input.usual.unwrap(), inputs, 0)
@@ -222,8 +253,26 @@ fn Sound::effect(
   }
   let output = builder.body(self.body, inputs, 0)
   let hums = !(builder.left(output) is Some(0.0))
-  @player.EffectPatch(hums~, patch => builder.wire(output, patch, [])) catch {
-    error => raise Mistake(at, "\{error}")
+  let (_, is_heard) = builder.heard(output)
+  let inputs = builder.inputs.mapi((i, input) => {
+    if is_heard[i] {
+      Some((controls[i], input.usual))
+    } else {
+      None
+    }
+  })
+  @player.EffectPatch(hums~, usual=ReadOnlyArray::from_array(usual), patch => {
+    builder.wire(output, patch, inputs)
+  })
+}
+
+///|
+/// What the input is where a pattern in the brackets rests.
+fn Input::usual_number(self : Input) -> Double raise Mistake {
+  match self.usual {
+    Some({ kind: Number(number), .. }) => number
+    Some({ at, .. }) => raise Mistake(at, NO_SHAPE)
+    None => abort("a score gives this input a value in every step")
   }
 }
 
@@ -235,12 +284,6 @@ fn Sound::as_effect(self : Sound) -> @sound.Effect? {
   let inputs = self.inputs.filter(input => {
     !(input.name is (SIGNAL | "envelope" | "pitch"))
   })
-  let mut needed = 0
-  for i, input in inputs {
-    if input.usual is None {
-      needed = i + 1
-    }
-  }
   let refusal = if self.inputs.any(input => input.name == "pitch") {
     Some("it has a 'pitch', and the notes before it can have several")
   } else if self.inputs.any(input => input.name == "envelope") {
@@ -251,8 +294,10 @@ fn Sound::as_effect(self : Sound) -> @sound.Effect? {
   Some(
     @sound.Effect(
       self.name,
-      inputs=inputs.map(input => input.name),
-      needed~,
+      inputs=inputs.map(input => @sound.EffectInput::{
+        name: input.name,
+        is_needed: input.usual is None,
+      }),
       refusal~,
     ),
   )
@@ -353,15 +398,15 @@ fn Builder::controls(
   self : Builder,
   output : Value,
   controls : @player.InstrumentBuilder,
-) -> Array[@player.InstrumentControl?] raise @sound.ControlSpecError {
+) -> Array[(@moondsp.PatchControl, Double)?] raise @sound.ControlSpecError {
   let (_, set) = self.heard(output)
   let inputs = []
   for i, input in self.inputs {
-    let { name, usual: default, min, max, } = input
+    let { name, usual: default, min, max, .. } = input
     inputs.push(
       // A patch refuses a control that reaches no output.
       if set[i] {
-        Some(controls.follow(name, min~, max~, default~))
+        Some((controls.follow(name, min~, max~, default~).key(), default))
       } else {
         None
       },
@@ -375,7 +420,7 @@ fn Builder::wire(
   self : Builder,
   output : Value,
   patch : @moondsp.PatchBuilder[@moondsp.PatchControl],
-  inputs : Array[@player.InstrumentControl?],
+  inputs : Array[(@moondsp.PatchControl, Double)?],
 ) -> Wire {
   let (heard, _) = self.heard(output)
   let wires : Array[Wire] = []
@@ -383,7 +428,10 @@ fn Builder::wire(
     match value {
       Fixed(number) => patch.constant(number)
       Moving(part) => wires[part]
-      Input(index) => inputs[index].unwrap().signal()
+      Input(index) => {
+        let (key, default) = inputs[index].unwrap()
+        patch.param(key, default~)
+      }
     }
   }
   /// Up to part `until`, without it.
@@ -489,17 +537,23 @@ fn Builder::ago(
       }
       seconds
     }
-    Input(_) => {
+    Input(index) => {
+      let given = self.inputs[index].given
+      let longest = given.map_or(LONGEST_IN_NOTE, given => given.most)
       ignore(
         self.setting(
           time,
           "ago",
           0.0,
-          LONGEST_IN_NOTE,
-          "from 0 to \{LONGEST_IN_NOTE} seconds",
+          longest,
+          if given is None {
+            "from 0 to \{LONGEST_IN_NOTE} seconds"
+          } else {
+            "0 seconds or more"
+          },
         ),
       )
-      LONGEST_IN_NOTE
+      longest
     }
     Moving(_) =>
       match self.range(time.value) {
@@ -528,7 +582,8 @@ fn Builder::range(self : Builder, value : Value) -> (Double, Double)? {
   match value {
     Fixed(number) => Some((number, number))
     Moving(part) => self.parts[part].range
-    Input(_) => None
+    Input(index) =>
+      self.inputs[index].given.map(given => (given.least, given.most))
   }
 }
 
@@ -686,16 +741,22 @@ fn Builder::setting(
   range : String,
 ) -> Setting raise Mistake {
   let { value, at, } = value
-  let number = match value {
-    Fixed(number) => number
-    Input(index) => self.inputs[index].usual
+  let numbers = match value {
+    Fixed(number) => [number]
+    Input(index) =>
+      match self.inputs[index] {
+        { given: Some({ least, most, .. }), .. } => [least, most]
+        { usual, .. } => [usual]
+      }
     Moving(_) =>
       raise Mistake(at, "'\{name}' has to be a number that stays the same")
   }
-  guard number >= least && number <= most else {
-    raise Mistake(at, "'\{name}' has to be \{range}, not \{number}")
+  for number in numbers {
+    guard number >= least && number <= most else {
+      raise Mistake(at, "'\{name}' has to be \{range}, not \{number}")
+    }
   }
-  guard value is Input(index) else { return Number(number) }
+  guard value is Input(index) else { return Number(numbers[0]) }
   let input = self.inputs[index]
   input.min = input.min.max(least)
   input.max = input.max.min(most)

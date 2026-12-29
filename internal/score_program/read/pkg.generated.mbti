@@ -20,6 +20,8 @@ pub const READ_LIMIT : Int32 = 8192
 
 pub fn begin_controls(@core.ControlCursor, @core.ScoreQuery, Int32, instrument_slot~ : Int32) -> Unit
 
+pub fn begin_way(@core.PlaceReader, Int32) -> Unit
+
 pub fn begin_window(@core.Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
 pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema~ : @core.ParamSchema) -> Unit
@@ -50,6 +52,8 @@ pub fn end_cycle(@core.Program) -> Double
 
 pub fn executable_words(@core.Program) -> Int32
 
+pub fn find_way(@core.PlaceReader, ReadOnlyArray[Int32]) -> Int32
+
 pub fn finish_tick(@core.Span) -> Int64
 
 pub fn finite_end(@core.Program) -> @time.Rational?
@@ -78,9 +82,11 @@ pub fn material_time(@core.Follower, @core.BusReader, @transport.Clock) -> Doubl
 
 pub fn member_count(@core.Material) -> Int32
 
-pub fn next_control(@core.ControlCursor, @core.ScoreQuery) -> Bool
+pub fn next_control(@core.ControlCursor) -> Bool
 
 pub fn next_entry(@core.Performance) -> Bool
+
+pub fn next_part(@core.PlaceReader) -> Int32
 
 pub fn occurrence(@core.ScoreQuery) -> Int32
 
@@ -96,7 +102,13 @@ pub fn pitch(@core.ScoreQuery, Int32) -> Double
 
 pub fn place(@core.ScoreQuery, Int32) -> Int32
 
+pub fn place_reader(@core.ControlCursor) -> @core.PlaceReader
+
+pub fn place_value(@core.PlaceReader, Int32, Int32) -> @value.ControlValue
+
 pub fn project_span(@core.ScoreQuery, Int32, @core.Span) -> @transport.ClockStatus
+
+pub fn read_at(@core.PlaceReader, @core.Performance, Int64) -> Unit
 
 pub fn reservation(Int32) -> @core.Reservation
 
@@ -162,6 +174,8 @@ pub using @core {type Material}
 pub using @core {type ParamSchema}
 
 pub using @core {type Performance}
+
+pub using @core {type PlaceReader}
 
 pub using @core {type Program}
 

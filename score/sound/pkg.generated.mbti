@@ -129,11 +129,24 @@ pub fn DeclaredControl::refusing(Self, Double) -> (Sound, ControlSpec)?
 #derive(Eq, @debug.Debug)
 pub struct Effect {
   name : String
-  inputs : ReadOnlyArray[String]
-  needed : Int32
+  inputs : ReadOnlyArray[EffectInput]
   refusal : String?
 }
-pub fn Effect::Effect(String, inputs~ : Array[String], needed~ : Int32, refusal~ : String?) -> Self
+pub fn Effect::Effect(String, inputs~ : Array[EffectInput], refusal~ : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EffectInput {
+  name : String
+  is_needed : Bool
+}
+
+pub(all) struct EffectValue {
+  at : Int32
+  least : Double
+  most : Double
+  may_rest : Bool
+}
+pub fn EffectValue::is_fixed(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub enum Generator {

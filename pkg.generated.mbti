@@ -22,6 +22,8 @@ pub fn[T : @dsp.ArithSym] map_unit(T, min~ : Double, max~ : Double) -> T
 
 pub fn[T : @dsp.ArithSym] remap(T, from_min~ : Double, from_max~ : Double, to_min~ : Double, to_max~ : Double) -> T
 
+pub fn sample_duck_gain(ArrayView[Float], Int32, Float) -> Float
+
 pub fn sanitize_buffer(MutArrayView[Float]) -> Int32
 
 // Errors

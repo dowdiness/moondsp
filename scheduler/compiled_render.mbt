@@ -47,7 +47,7 @@ fn CompiledPlayback::collect(
     row.values[j] = absent
   }
   @read.begin_controls(self.cursor, q, i, instrument_slot~)
-  while @read.next_control(self.cursor, q) {
+  while @read.next_control(self.cursor) {
     let code = @read.control_key_code(self.cursor)
     let outer = @read.control_value(self.cursor)
     let slot = @read.schema_slot_of_encoded(schema, code)
@@ -374,6 +374,10 @@ fn PatternScheduler::render_window(
     for i, pool in self.mix.pools {
       self.push_pool_follows(i, pool)
     }
+    // The places go to what is read in a line until the next update. A step that falls
+    // due before the one after that has to be over by then.
+    let ahead = self.clock.block_ticks(self.block_frames) * 2L
+    self.mix.places.follow(c.place_reader, c.cursor, c.run, ahead)
   }
   for i in 0..<c.carried {
     self.dispatch(i, begin)

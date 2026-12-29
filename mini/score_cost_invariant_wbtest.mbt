@@ -106,7 +106,7 @@ fn verify_score_cost_invariants(
           Sample => (-1, 0)
         }
         @build.begin_controls(cursor, q, i, instrument_slot=inst_slot)
-        while @build.next_control(cursor, q) {
+        while @build.next_control(cursor) {
           ignore(@build.control_key_code(cursor))
           ignore(@build.control_value(cursor))
         }

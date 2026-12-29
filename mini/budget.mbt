@@ -43,6 +43,8 @@ pub(all) enum BudgetSource {
   StackBranch(section~ : String?, index~ : Int32)
   /// Continuous-control follower reads reserved for a voice pool.
   PoolFollowers(pool~ : String)
+  /// What an effect of the text reads after a pattern.
+  SoundAfter(name~ : String)
 }
 
 ///|

@@ -12,7 +12,7 @@ fn test_read_control(
   let cursor = @build.control_cursor(bus)
   @build.begin_controls(cursor, q, index, instrument_slot=inst_slot)
   let mut value = @control.ControlValue::absent()
-  while @build.next_control(cursor, q) {
+  while @build.next_control(cursor) {
     let code = @build.control_key_code(cursor)
     if code == target {
       value = @control.Control::apply_encoded(
@@ -115,7 +115,7 @@ fn collect_cursor_rows(
         @control.ControlValue::absent(),
       )
       @build.begin_controls(cursor, q, i, instrument_slot=inst_slot)
-      while @build.next_control(cursor, q) {
+      while @build.next_control(cursor) {
         let code = @build.control_key_code(cursor)
         let outer = @build.control_value(cursor)
         if code < score_controls.length() {

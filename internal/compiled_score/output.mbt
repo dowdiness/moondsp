@@ -43,8 +43,16 @@ pub fn Request::Request(
 pub(all) struct Place {
   /// Its number among the effects of the catalog.
   effect : Int32
-  /// The values in its brackets, each with where it is written.
-  values : ReadOnlyArray[(Double, Int32)]
+  /// The values in its brackets.
+  values : ReadOnlyArray[@sound.EffectValue]
+  /// For each of them what reads it in the program, or 0 if it is one number.
+  readers : ReadOnlyArray[Int32]
+  /// Its marks on the routes of the program, those that count first in front. A place
+  /// can be reached in more than one way, as with `.every`.
+  ways : ReadOnlyArray[Int32]
+  /// Whether `.lpf` is set after it, and whether `.hpf` is.
+  has_lowpass : Bool
+  has_highpass : Bool
   /// Where it is written.
   at : Int32
   /// The number of the place that it plays into, which is below its own, or -1 for the

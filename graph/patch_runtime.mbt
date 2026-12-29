@@ -30,12 +30,14 @@ priv struct CompiledInstance[K] {
 fn[K] CompiledInstance::compile(
   template : BoundTemplate[K],
   context : DspContext,
+  glides~ : Bool,
   channels? : Channels,
 ) -> CompiledInstance[K] raise PatchCompileError {
   let raw = @runtime.CompiledGraph::compile(
     template.graph.raw(),
     context,
     is_set=template.bindings.settable(),
+    glides~,
     channels?,
   )
   { raw, bindings: template.bindings, slots: template.bindings.slots, }
@@ -92,19 +94,34 @@ struct PatchRuntime[K] {
   mut swap_state : PendingSwap[K]?
   rejection : Rejection[K]
   context : DspContext
+  glides : Bool
 }
 
 ///|
 /// Compile `patch` into an executable `PatchRuntime[K]` for `context`.
 /// Given `channels`, an output with another channel count is rejected; omitted,
-/// the output's channel count is inferred.
+/// the output's channel count is inferred. With `glides`, each `PatchBuilder::param`
+/// goes to a new value in a straight line during a block, so that nothing clicks.
+/// Without it, only one that a time of `Signal::ago` is calculated from does.
 pub fn[K] PatchRuntime::PatchRuntime(
   patch : Patch[K],
   context : DspContext,
+  glides~ : Bool = false,
   channels? : Channels,
 ) -> PatchRuntime[K] raise PatchCompileError {
-  let active = CompiledInstance::compile(patch.template, context, channels?)
-  { active, swap_state: None, rejection: Rejection(active.slots), context, }
+  let active = CompiledInstance::compile(
+    patch.template,
+    context,
+    glides~,
+    channels?,
+  )
+  {
+    active,
+    swap_state: None,
+    rejection: Rejection(active.slots),
+    context,
+    glides,
+  }
 }
 
 ///|
@@ -160,6 +177,7 @@ pub fn[K : Eq] PatchRuntime::swap(
   let compiled = CompiledInstance::compile(
     next.template,
     self.context,
+    glides=self.glides,
     channels=active.raw.channels(),
   ) catch {
     error => raise RecompileRejected(error)
@@ -398,5 +416,6 @@ pub fn[K : Eq] PatchRuntime::rebind(
     swap_state,
     rejection: Rejection(active.slots),
     context: self.context,
+    glides: self.glides,
   }
 }

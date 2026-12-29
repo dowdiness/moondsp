@@ -10,6 +10,7 @@ import {
 }
 
 // Values
+pub fn sample_duck_gain(ArrayView[Float], Int32, Float) -> Float
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -81,6 +82,8 @@ pub(all) enum VoiceMixParam {
   DelaySend
   Duck
 }
+pub fn VoiceMixParam::accepts(Self, Double) -> Bool
+pub fn VoiceMixParam::default_value(Self) -> Double
 pub fn VoiceMixParam::output(Self, &Logger) -> Unit
 pub fn VoiceMixParam::to_string(Self) -> String
 pub impl Show for VoiceMixParam

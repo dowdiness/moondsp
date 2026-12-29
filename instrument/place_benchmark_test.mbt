@@ -9,6 +9,10 @@ test "bench/sounds after a phrase" (b : @bench.T) {
       ("notes", phrase),
       ("notes, one echo", "\{phrase}.echo(0.3)"),
       ("notes, an echo of a filter and a square", "\{phrase}.bend().echo(0.3)"),
+      (
+        "notes, an echo whose time moves",
+        "\{phrase}.echo(sine.range(0.29, 0.3))",
+      ),
       ("eight times the notes", "stack(\{Array::make(8, phrase).join(", ")})"),
       ("eight times the notes, each with an echo", "stack(\{eight})"),
       ("nothing", "s(\"~\")"),

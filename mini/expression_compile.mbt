@@ -62,7 +62,7 @@ priv enum ResolvedTransform {
   Slice(Int32, NotationSyntax[Int32])
   Every(@time.CycleCount, ExprId)
   Jux(ExprId)
-  Place(PlaceCall)
+  Place(PlaceCall[GivenValue])
 }
 
 ///|
@@ -469,9 +469,6 @@ fn Parser::resolve_transform(
     }
     Degrade(p) => Degrade(p)
     Control(key, argument) => {
-      if is_about_sound(key) {
-        self.check_after_effect(child, argument.method_at)
-      }
       let value = argument.read(key, self.warnings)
       let id = self.append_expression(
         span,
@@ -546,17 +543,15 @@ fn Parser::resolve_transform(
           self.resolve_transform(span, base, op)
         }),
       )
-    Jux(chain, at~) => {
-      let other = chain.fold(init=child, (base, op) => {
-        self.resolve_transform(span, base, op)
-      })
-      self.check_after_effect(child, at)
-      self.check_after_effect(other, at)
-      Jux(other)
-    }
+    Jux(chain) =>
+      Jux(
+        chain.fold(init=child, (base, op) => {
+          self.resolve_transform(span, base, op)
+        }),
+      )
     Place(call) => {
       self.check_effect(child, call)
-      Place(call)
+      Place(self.read_values(call))
     }
     Off(offset, chain) => {
       let branch = chain.fold(init=child, (base, op) => {

@@ -3,6 +3,7 @@ fn build_template_program(
   compiled_template : AnalyzedGraph,
   context : DspContext,
   is_set~ : (Int32) -> Bool,
+  glides~ : Bool = false,
   channels? : Channels,
 ) -> GraphProgram raise PatchCompileError {
   let sample_rate = context.sample_rate
@@ -18,6 +19,7 @@ fn build_template_program(
     compiled_template.optimized_nodes(),
     context,
     is_set~,
+    glides~,
     channels?,
     node_id=index => optimized_node_authoring_index(compiled_template, index),
   )
@@ -40,11 +42,12 @@ fn optimized_node_authoring_index(
 
 ///|
 /// `node_id(i)` identifies `nodes[i]` in rejections, and `is_set(i)` says whether a host can
-/// change a value of it.
+/// change a value of it. `glides` is that of `CompiledGraph::compile`.
 fn build_graph_program(
   nodes : Array[DspNode[Int32]],
   context : DspContext,
   is_set~ : (Int32) -> Bool,
+  glides~ : Bool = false,
   channels? : Channels,
   node_id~ : (Int32) -> Int32 = index => index,
 ) -> GraphProgram raise PatchCompileError {
@@ -94,7 +97,17 @@ fn build_graph_program(
       raise PatchCompileError::UnreachableNode(node=node_id(index))
     }
   }
-  let growing = loops.growing(nodes, order, raw_feedback_edges, is_set)
+  let growth = LoopGrowth(loops, nodes, order, raw_feedback_edges, is_set)
+  let growing = growth.growing()
+  let longest_glides = nodes.mapi((index, node) => {
+    if loops.sets_time[index] {
+      Some(growth.longest_glide(index, context))
+    } else if glides && node is Param(_) {
+      Some(@double.infinity)
+    } else {
+      None
+    }
+  })
   let topo_map = FixedArray::make(nodes.length(), 0)
   for new_index in 0..<order.length() {
     topo_map[order[new_index]] = new_index
@@ -120,8 +133,11 @@ fn build_graph_program(
     compiled_of: topo_map,
     feedback_edges,
     taps,
-    time_roles: FixedArray::makei(nodes.length(), index => {
-      loops.roles[order[index]]
+    closes: FixedArray::makei(nodes.length(), index => {
+      loops.closes[order[index]]
+    }),
+    glides: FixedArray::makei(nodes.length(), index => {
+      longest_glides[order[index]]
     }),
     times_are_known: loops.times_are_known,
     can_grow: FixedArray::makei(nodes.length(), index => growing[order[index]]),

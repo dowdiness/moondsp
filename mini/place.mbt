@@ -2,14 +2,26 @@
 // (docs/plans/2026-12-28-sounds-after-a-phrase.md).
 
 ///|
-/// One written effect with the values in its brackets.
-priv struct PlaceCall {
+/// One written effect with the values in its brackets, as written or as read.
+priv struct PlaceCall[V] {
   name : String
   /// Its number among the effects of the catalog.
   effect : Int32
-  /// Each with where it is written.
-  values : ReadOnlyArray[(Double, Int32)]
+  values : Array[V]
   at : Int32
+}
+
+///|
+/// A value in the brackets of an effect, and where it is.
+priv struct WrittenValue {
+  value : MiniValue[QuotedNotation]
+  at : Int32
+}
+
+///|
+priv struct GivenValue {
+  value : ControlValue
+  as_known : @sound.EffectValue
 }
 
 ///|
@@ -45,7 +57,7 @@ fn Parser::read_effect(
   self : Parser,
   name : String,
   method_start : Int32,
-) -> PlaceCall? raise SourceProblem {
+) -> PlaceCall[WrittenValue]? raise SourceProblem {
   guard self.catalog.effect(name) is Some((number, effect)) else { return None }
   if (parse_vocab(name) : Method?) is Some(called) && called.is_of_the_line() {
     raise Mistake(
@@ -57,7 +69,7 @@ fn Parser::read_effect(
     raise Mistake(method_start, "'\{name}' cannot follow a pattern: \{refusal}")
   }
   let open_at = self.expect_open_paren()
-  let values : Array[(Double, Int32)] = []
+  let values : Array[WrittenValue] = []
   self.skip_whitespace()
   if !self.at_end() && self.input[self.pos] != ')' {
     while true {
@@ -69,18 +81,15 @@ fn Parser::read_effect(
           at,
           match effect.inputs.iter().collect() {
             [] => "'\{name}' takes no value"
-            [only] => "'\{name}' takes one value: \{only}"
-            all => "'\{name}' takes \{all.length()} values: \{all.join(", ")}"
+            [only] => "'\{name}' takes one value: \{only.name}"
+            all => {
+              let names = all.iter().map(input => input.name).join(", ")
+              "'\{name}' takes \{all.length()} values: \{names}"
+            }
           },
         )
       }
-      guard value is Number(number) else {
-        raise Mistake(
-          at,
-          "'\{effect.inputs[values.length()]}' of '\{name}' has to be one number; after a pattern, no pattern or signal can change it yet",
-        )
-      }
-      values.push((number, at))
+      values.push({ value, at, })
       self.skip_whitespace()
       if self.at_end() || self.input[self.pos] != ',' {
         break
@@ -89,34 +98,82 @@ fn Parser::read_effect(
     }
   }
   self.expect_close_paren(open_at)
-  guard values.length() >= effect.needed else {
-    raise Mistake(
-      method_start,
-      "'\{name}' needs a value for '\{effect.inputs[values.length()]}'",
-    )
+  for i in values.length()..<effect.inputs.length() {
+    guard !effect.inputs[i].is_needed else {
+      raise Mistake(
+        method_start,
+        "'\{name}' needs a value for '\{effect.inputs[i].name}'",
+      )
+    }
   }
-  Some({
-    name,
-    effect: number,
-    values: ReadOnlyArray::from_array(values),
-    at: method_start,
-  })
+  Some({ name, effect: number, values, at: method_start, })
 }
 
 ///|
-/// Whether a control is about sound, not about notes. After an effect it is about the
-/// whole.
-fn is_about_sound(key : @control.Control) -> Bool {
-  key
-  is (Gain
-  | Pan
-  | LowpassCutoff
-  | LowpassResonance
-  | HighpassCutoff
-  | HighpassResonance
-  | ReverbSend
-  | DelaySend
-  | Duck)
+/// The values of an effect, with the notation in them read.
+fn Parser::read_values(
+  self : Parser,
+  call : PlaceCall[WrittenValue],
+) -> PlaceCall[GivenValue] raise SourceProblem {
+  let { inputs, .. } = self.catalog.effects()[call.effect]
+  let values = []
+  for i, written in call.values {
+    let { name, is_needed, } = inputs[i]
+    let given = written.read(name)
+    guard !given.as_known.may_rest || !is_needed else {
+      raise Mistake(
+        written.at,
+        "'\{name}' of '\{call.name}' has no value while this pattern rests; give it one in every step, or give '\{name}' a value of its own",
+      )
+    }
+    values.push(given)
+  }
+  { name: call.name, effect: call.effect, values, at: call.at, }
+}
+
+///|
+fn WrittenValue::read(
+  self : WrittenValue,
+  name : String,
+) -> GivenValue raise SourceProblem {
+  let { at, value, } = self
+  match value {
+    Number(number) =>
+      {
+        value: Number(number),
+        as_known: { at, least: number, most: number, may_rest: false, },
+      }
+    Signal(signal) => {
+      let { low, high, .. } = signal
+      {
+        value: Signal(signal),
+        as_known: {
+          at,
+          least: low.min(high),
+          most: low.max(high),
+          may_rest: false,
+        },
+      }
+    }
+    Steps(quoted) => {
+      let notation = quoted.control_numbers(name, _ => true)
+      let mut range : (Double, Double)? = None
+      let coverage = notation.coverage((number, _) => {
+        let { value: number, } = number
+        range = match range {
+          None => Some((number, number))
+          Some((least, most)) => Some((least.min(number), most.max(number)))
+        }
+      })
+      guard range is Some((least, most)) else {
+        raise Mistake(at, "this pattern has no value for '\{name}'")
+      }
+      {
+        value: Steps(notation),
+        as_known: { at, least, most, may_rest: !(coverage is Continuous), },
+      }
+    }
+  }
 }
 
 ///|
@@ -144,7 +201,7 @@ fn Parser::contents(self : Parser, node : ResolvedMiniExprNode) -> Contents {
 fn Parser::check_effect(
   self : Parser,
   child : ExprId,
-  call : PlaceCall,
+  call : PlaceCall[WrittenValue],
 ) -> Unit raise SourceProblem {
   let { name, at, .. } = call
   let { sounds, contents, .. } = self.expressions[child.0]
@@ -165,42 +222,22 @@ fn Parser::check_effect(
 }
 
 ///|
-/// What is about sound cannot follow an effect yet: it would be about the whole.
-fn Parser::check_after_effect(
-  self : Parser,
-  child : ExprId,
-  at : Int32,
-) -> Unit raise SourceProblem {
-  guard self.expressions[child.0].contents.has_effect else { return }
-  let end = for i = at {
-    if i < self.input.length() &&
-      self.input[i] is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '_') {
-      continue i + 1
-    }
-    break i
-  }
-  raise Mistake(
-    at,
-    ".\{self.input[at:end]} after a sound of the text would be about the whole, tail included, which is not possible yet; write it before that sound",
-  )
-}
-
-///|
-/// Whether an effect was put between `base`, which has one, and `changed`, which was
-/// built from it. Nothing else that is about sound can stand there.
-fn Parser::adds_effect(self : Parser, base : ExprId, changed : ExprId) -> Bool {
+/// Whether `changed`, which was built from `base`, does more to it than to move or change
+/// its notes. An effect in `base` then cannot give both.
+fn Parser::sounds_apart(self : Parser, base : ExprId, changed : ExprId) -> Bool {
   let seen : @set.Set[ExprId] = @set.Set([])
-  fn adds(id : ExprId) -> Bool {
+  fn differs(id : ExprId) -> Bool {
     guard id != base && seen.insert_and_check(id) else { return false }
     match self.expressions[id.0].node {
-      Apply(_, Place(_)) => true
-      Apply(child, Every(_, branch)) => adds(child) || adds(branch)
-      Apply(child, _) | Instruments(child, _) => adds(child)
-      Stack(children, ..) => children.any(adds)
+      Apply(_, Place(_) | Jux(_)) => true
+      Apply(_, Control(Common(key), _)) if key.is_about_sound() => true
+      Apply(child, Every(_, branch)) => differs(child) || differs(branch)
+      Apply(child, _) | Instruments(child, _) => differs(child)
+      Stack(children, ..) => children.any(differs)
       Reference(_) | Sounds(_) | Notes(_) | Chords(_) | Silence => false
     }
   }
-  adds(changed)
+  differs(changed)
 }
 
 ///|
@@ -212,7 +249,7 @@ fn Parser::beside(
   copy : ExprId,
 ) -> ExprId {
   let sides = if self.expressions[original.0].contents.has_effect &&
-    !self.adds_effect(original, copy) {
+    !self.sounds_apart(original, copy) {
     Sides::Joined
   } else {
     Apart
@@ -221,20 +258,50 @@ fn Parser::beside(
 }
 
 ///|
-/// Each written effect of a score once for each way in which it is used.
+/// An effect of a score, once for each way in which it is used.
+priv struct WrittenPlace {
+  call : PlaceCall[GivenValue]
+  readers : ReadOnlyArray[Int32]
+  into : Int32
+  section : Int32
+  /// The marks on the routes, the last in the text first.
+  ways : Array[Int32]
+  mut has_lowpass : Bool
+  mut has_highpass : Bool
+}
+
+///|
+/// What the effects in it stand in.
+#derive(Eq, Hash)
+priv enum Side {
+  /// A branch of a stack in the text.
+  Branch(ExprId, Int32)
+  /// A side of the `.jux` at this word.
+  Ear(Int32, Int32)
+}
+
+///|
 priv struct PlaceTable {
-  written : Array[@compiled.Place]
+  written : Array[WrittenPlace]
   /// By where it is written and what it stands in, its number.
   numbers : Map[(ExprId, Int32), Int32]
-  /// What a branch of a stack stands in: what the stack does, and which one it is.
-  branches : Map[(Int32, ExprId, Int32), Int32]
+  sides : Map[(Int32, Side), Int32]
   mut contexts : Int32
   mut section : Int32
+  /// The words that pan to each side.
+  pans : FixedArray[Int32]
 }
 
 ///|
 fn PlaceTable::PlaceTable() -> PlaceTable {
-  { written: [], numbers: Map([]), branches: Map([]), contexts: 0, section: 0, }
+  {
+    written: [],
+    numbers: Map([]),
+    sides: Map([]),
+    contexts: 0,
+    section: 0,
+    pans: [0, 0],
+  }
 }
 
 ///|
@@ -243,8 +310,24 @@ fn PlaceTable::finish(
   self : PlaceTable,
   sections : Array[Int32],
 ) -> @compiled.Places {
+  let written = self.written.map(place => {
+    let { call, readers, into, section, ways, has_lowpass, has_highpass, } = place
+    // Routes are written from the end of the text on.
+    let ways = ReadOnlyArray::from_array(ways.rev())
+    @compiled.Place::{
+      effect: call.effect,
+      values: ReadOnlyArray::from_array(call.values.map(it => it.as_known)),
+      readers,
+      ways,
+      has_lowpass,
+      has_highpass,
+      at: call.at,
+      into,
+      section,
+    }
+  })
   {
-    written: ReadOnlyArray::from_array(self.written),
+    written: ReadOnlyArray::from_array(written),
     sections: ReadOnlyArray::from_array(sections),
   }
 }
@@ -258,13 +341,8 @@ fn PlaceTable::enter(self : PlaceTable, section : Int32) -> Int32 {
 }
 
 ///|
-fn PlaceTable::branch(
-  self : PlaceTable,
-  context : Int32,
-  stack : ExprId,
-  index : Int32,
-) -> Int32 {
-  self.branches.get_or_init((context, stack, index), () => {
+fn PlaceTable::side(self : PlaceTable, context : Int32, side : Side) -> Int32 {
+  self.sides.get_or_init((context, side), () => {
     self.contexts += 1
     self.contexts
   })
@@ -280,7 +358,8 @@ const PLACE_LIMIT : Int32 = 64
 fn PlaceTable::number(
   self : PlaceTable,
   site : ExprId,
-  call : PlaceCall,
+  call : PlaceCall[GivenValue],
+  readers : ReadOnlyArray[Int32],
   context : Int32,
   into : Int32,
 ) -> Int32 raise SourceProblem {
@@ -288,7 +367,7 @@ fn PlaceTable::number(
     guard self.written[number].into == into else {
       let outer = if into < 0 { self.written[number].into } else { into }
       raise Mistake(
-        self.written[outer].at,
+        self.written[outer].call.at,
         "'\{call.name}' would play into this only in some cycles; write this for all cycles, or before '\{call.name}'",
       )
     }
@@ -303,11 +382,29 @@ fn PlaceTable::number(
   }
   self.numbers[(site, context)] = number
   self.written.push({
-    effect: call.effect,
-    values: call.values,
-    at: call.at,
+    call,
+    readers,
     into,
     section: self.section,
+    ways: [],
+    has_lowpass: false,
+    has_highpass: false,
   })
   number
+}
+
+///|
+/// The mark at `link` is a way to the effect `number`.
+fn PlaceTable::add_way(
+  self : PlaceTable,
+  words : FixedArray[Int32],
+  number : Int32,
+  link : Int32,
+) -> Unit {
+  let place = self.written[number]
+  place.ways.push(link)
+  place.has_lowpass = place.has_lowpass ||
+    @build.way_sets(words, link, [LowpassCutoff, LowpassResonance])
+  place.has_highpass = place.has_highpass ||
+    @build.way_sets(words, link, [HighpassCutoff, HighpassResonance])
 }

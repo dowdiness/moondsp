@@ -519,6 +519,23 @@ fn saturating_add_i64(a : Int64, b : Int64) -> Int64 {
 }
 
 ///|
+/// How many reads each effect costs in a block. Its values are read once in it.
+fn ScoreAudit::place_reads(self : ScoreAudit) -> Array[Cost] {
+  [
+    for place in self.places.written => {
+      let readers = place.readers.iter().filter(reader => reader != 0)
+      Cost(
+        @build.place_work(
+          self.costing.words,
+          place.ways,
+          ReadOnlyArray::from_iter(readers),
+        ),
+      )
+    }
+  ]
+}
+
+///|
 /// Measure the members in the peak window again, one by one, to rank them.
 fn ScoreAudit::attribute_budget(
   self : ScoreAudit,
@@ -571,6 +588,11 @@ fn ScoreAudit::attribute_budget(
     }
   }
   if budget is BlockReads {
+    for place, reads in self.place_reads() {
+      let { effect, .. } = self.places.written[place]
+      let source = SoundAfter(name=self.catalog.effects()[effect].name)
+      shares.push(BudgetShare(source~, usage=reads.usage()))
+    }
     for pool_index, maximum in maxima {
       if maximum > 0 {
         let reads = follower_reads(pools[pool_index].max_voices, maximum).to_double()
@@ -604,7 +626,14 @@ fn ScoreAudit::audit_peak(
   pools : ReadOnlyArray[@compiled.PoolProfile],
   target : CompileTarget,
 ) -> AuditedPeak raise SourceProblem {
-  let peak = self.peak(window.span, target)
+  let notes = self.peak(window.span, target)
+  // The effects are read in each block, whatever starts in it.
+  let places = self
+    .place_reads()
+    .fold(init=Cost(0), (sum, reads) => sum + reads)
+  let reads = { ..notes.reads, value: notes.reads.value + places, }
+  let cost = { ..notes.cost, reads: notes.cost.reads + places, }
+  let peak = { ..notes, reads, cost, }
   let maxima = self.costing.follower_maxima(
     pools,
     places=self.places,

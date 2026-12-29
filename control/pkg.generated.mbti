@@ -56,6 +56,8 @@ pub fn Control::encode(Self) -> Int32
 pub fn Control::encoded_instrument(Int32) -> Int32
 pub fn Control::encoded_local_slot(Int32) -> Int32
 pub fn Control::follows(Self) -> Bool
+pub fn Control::is_about_sound(Self) -> Bool
+pub fn Control::is_encoded_about_sound(Int32) -> Bool
 pub fn Control::is_instrument_param(Self) -> Bool
 pub fn Control::name(Self) -> String
 pub fn Control::nesting(Self) -> Nesting

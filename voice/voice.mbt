@@ -118,7 +118,10 @@ const MIX_DELAY : UInt32 = 8U
 const MIX_DUCK : UInt32 = 16U
 
 ///|
-fn VoiceMixParam::accepts(self : VoiceMixParam, value : Double) -> Bool {
+/// Whether a mix can have `value`. A note does not start with another, and one that
+/// sounds keeps its last.
+#internal(scheduler)
+pub fn VoiceMixParam::accepts(self : VoiceMixParam, value : Double) -> Bool {
   match self {
     Gain => value >= 0.0 && value <= MAX_FINITE_FLOAT_INPUT
     Pan => @dsp.PanPosition::is_valid(value)
@@ -127,7 +130,8 @@ fn VoiceMixParam::accepts(self : VoiceMixParam, value : Double) -> Bool {
 }
 
 ///|
-fn VoiceMixParam::default_value(self : VoiceMixParam) -> Double {
+#internal(scheduler)
+pub fn VoiceMixParam::default_value(self : VoiceMixParam) -> Double {
   match self {
     Gain => 1.0
     Pan | ReverbSend | DelaySend | Duck => 0.0
@@ -1721,7 +1725,8 @@ fn clamp_unit_float(value : Float) -> Float {
 ///|
 /// Gain multiplier for one sample under sidechain ducking (`depth` in `[0.0, 1.0]`).
 /// Clamps the envelope sample to `[0.0, 1.0]` so ducking only attenuates.
-fn sample_duck_gain(
+#internal(scheduler)
+pub fn sample_duck_gain(
   envelope : ArrayView[Float],
   sample_index : Int32,
   depth : Float,

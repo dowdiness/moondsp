@@ -137,9 +137,7 @@ priv struct Part {
 pub struct Effect {
   name : String
   /// Without what stands before it, in the order in which a score gives them.
-  inputs : ReadOnlyArray[String]
-  /// How many of them a score has to give. The others have a value by themselves.
-  needed : Int32
+  inputs : ReadOnlyArray[EffectInput]
   /// Why it cannot stand after a phrase, though other sounds can use it.
   refusal : String?
 }
@@ -148,11 +146,39 @@ pub struct Effect {
 #internal(sound_bank)
 pub fn Effect::Effect(
   name : String,
-  inputs~ : Array[String],
-  needed~ : Int32,
+  inputs~ : Array[EffectInput],
   refusal~ : String?,
 ) -> Effect {
-  { name, inputs: ReadOnlyArray::from_array(inputs), needed, refusal, }
+  { name, inputs: ReadOnlyArray::from_array(inputs), refusal, }
+}
+
+///|
+/// An input of an effect that a score gives in brackets.
+#internal(sound_bank)
+#derive(Eq, Debug)
+pub(all) struct EffectInput {
+  name : String
+  /// Whether it has no value by itself.
+  is_needed : Bool
+}
+
+///|
+/// What a score gives to one input of an effect.
+#internal(sound_bank)
+pub(all) struct EffectValue {
+  /// Where it is written.
+  at : Int32
+  /// The numbers between which it stays.
+  least : Double
+  most : Double
+  /// Whether a pattern leaves it out at times. The input then has its own value.
+  may_rest : Bool
+}
+
+///|
+/// Whether it is one number.
+pub fn EffectValue::is_fixed(self : EffectValue) -> Bool {
+  self.least == self.most && !self.may_rest
 }
 
 ///|

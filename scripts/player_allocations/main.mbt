@@ -209,7 +209,7 @@ pub fn prepare_active_signal_pattern(observe : Int32) -> Unit {
 
 ///|
 /// Sounds after a phrase: loops whose time moves, one that grows, one that sounds by
-/// itself, and effects that fall asleep and wake where the sections change.
+/// itself, values that change, all methods about sound, and effects that fall asleep and wake where the sections change.
 #export_name("prepare_active_effects")
 pub fn prepare_active_effects(observe : Int32) -> Unit {
   let text =
@@ -217,8 +217,10 @@ pub fn prepare_active_effects(observe : Int32) -> Unit {
     #|  output signal + level * self.ago(time + 0.002 * sine(0.5)).lpf(1500);
     #|}
     #|sound hiss(signal) { output signal + 0.01 * noise(); }
-    #|bpm(240); song(section("a", 2, note("C2*4").echo(0.05, 0.2).hiss()),
-    #|  section("b", 4, stack(s("bd*4").echo(0.07, 1.4), s("hh*8")).echo(0.3)),
+    #|bpm(240); song(section("a", 2, note("C2*4").echo("0.05 0.08", 0.2).hiss()
+    #|    .gain("1 0.5").jux(lpf(sine.range(200, 900)).echo(sine.range(0.01, 0.02)))),
+    #|  section("b", 4, stack(s("bd*4").echo(0.07, "1.4 0.5"), s("hh*8")).echo(0.3)
+    #|    .hpf(300).pan(tri).room(0.2).delay("0.1 0.3").duck(0.5).fadeOut(4)),
     #|  part("p1", "a"), part("p2", "b"))
   let { score: source, sounds, } = @instrument.read(text, @sounds.standard()) catch {
     _ => abort("text")

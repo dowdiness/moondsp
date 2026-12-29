@@ -98,6 +98,9 @@ fn key_work(w : Image, route : Int32, key : @control.Control) -> Int32 {
   for p = -route; p != 0; p = w[p] {
     work += 1
     let op = w[p + 1]
+    if ends_at(op, key) {
+      break
+    }
     if !sets_key(w, op, key) {
       continue
     }

@@ -25,6 +25,8 @@ pub const MAX_BINDING_DEPTH : Int32 = 64
 
 pub fn add_past(Double, String, Double) -> Result[Double, String]
 
+pub fn effect_input(Int32) -> @control.PatchControl
+
 pub fn score_filters(@graph.PatchBuilder[@control.PatchControl], @graph.Signal[@control.PatchControl], lowpass? : Filter, highpass? : Filter) -> @graph.Signal[@control.PatchControl]
 
 pub fn shape_voice(@graph.PatchBuilder[@control.PatchControl], @graph.Signal[@control.PatchControl], envelope~ : Envelope, lowpass? : Filter, highpass? : Filter, level? : Double) -> @graph.Signal[@control.PatchControl]
@@ -129,7 +131,7 @@ pub fn Cue::score(Self) -> Score
 pub fn Cue::start(Self) -> Unit raise StartError
 
 type EffectPatch
-pub fn EffectPatch::EffectPatch(hums~ : Bool, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise @graph.PatchError
+pub fn EffectPatch::EffectPatch(hums~ : Bool, usual~ : ReadOnlyArray[Double], (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Envelope {
@@ -271,7 +273,7 @@ pub enum ScoreKind {
 
 type Sounds
 pub fn Sounds::Sounds(instrument~ : (@sound.Sound) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
-pub fn Sounds::add_effect(Self, @sound.Effect, (ReadOnlyArray[(Double, Int32)], Int32) -> EffectPatch raise EffectMistake) -> Self
+pub fn Sounds::add_effect(Self, @sound.Effect, (ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch raise EffectMistake) -> Self
 pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String, root? : @pitch.RootPitch, is_of_text? : Bool) -> Self raise SoundsError
 pub fn Sounds::add_part(Self, String, input~ : String) -> Self
 pub fn Sounds::catalog(Self) -> @sound.Catalog
