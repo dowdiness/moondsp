@@ -235,7 +235,7 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
 }
 
 ///|
-test "follow controls accept dense and sparse IDs up to 105 per instrument" {
+test "follow controls accept dense and sparse IDs up to 103 per instrument" {
   // Dense IDs >= 41 and sparse high IDs are valid ControlSpecs since Follower
   // indexes its 2-word mask by dense follow_slot rather than raw ID.
   let spec41 = @sound.ControlSpec(
@@ -257,9 +257,9 @@ test "follow controls accept dense and sparse IDs up to 105 per instrument" {
   )
   assert_eq(spec_sparse.name, "level_sparse")
 
-  // ControlTableBuilder enforces the 105-follow-control cap (23 built-ins + 105 = 128 bits).
+  // ControlTableBuilder enforces the 103-follow-control cap (25 built-ins + 103 = 128 bits).
   let builder = @sound.ControlTableBuilder()
-  for i in 0..<105 {
+  for i in 0..<103 {
     ignore(builder.add("f_\{i}", ownership=VoiceFollow))
   }
   let overflow : Result[@control.LocalParam, @sound.ControlSpecError] = Ok(
@@ -267,7 +267,7 @@ test "follow controls accept dense and sparse IDs up to 105 per instrument" {
   ) catch {
     error => Err(error)
   }
-  assert_true(overflow is Err(TooManyFollowControls(105)))
+  assert_true(overflow is Err(TooManyFollowControls(103)))
 }
 
 ///|
@@ -459,13 +459,13 @@ test "#803 phase 1: public API admission for sparse raw IDs vs dense ControlTabl
   }
 
   // `ControlTableBuilder` (used by `VoicePatch::instrument` / `InstrumentBuilder::follow`)
-  // always assigns dense sequential IDs 0..104 and rejects the 106th with
-  // `TooManyFollowControls(105)`.
+  // always assigns dense sequential IDs 0..102 and rejects the 104th with
+  // `TooManyFollowControls(103)`.
   let builder = @sound.ControlTableBuilder()
-  for i in 0..<105 {
+  for i in 0..<103 {
     let key = builder.add("dense_\{i}", ownership=VoiceFollow)
     assert_eq(key, @control.LocalParam::follow(i).unwrap())
   }
   let finished = builder.finish()
-  assert_eq(finished.length(), 105)
+  assert_eq(finished.length(), 103)
 }

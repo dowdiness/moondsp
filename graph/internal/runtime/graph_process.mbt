@@ -78,6 +78,11 @@ fn right_lane(active : FixedArray[Channels], input : Int32) -> Int32 {
 /// Write samples `[from, until)` of the node's lanes, from lane `out`, from
 /// its inputs' lanes over the same samples. Each channel runs through the
 /// mono helper, the left before the right.
+fn is_unity_mod(nodes : FixedArray[CompiledNode], mod_node : Int32) -> Bool {
+  mod_node >= 0 && nodes[mod_node] is Vibrato(vibrato~) && vibrato.is_unity()
+}
+
+///|
 fn CompiledNode::run(
   self : CompiledNode,
   nodes : FixedArray[CompiledNode],
@@ -102,7 +107,16 @@ fn CompiledNode::run(
       }
       ago.read(lanes[out], from, until)
     }
-    ControlFrequencyOscillator(input~, freq_node~, phase~, waveform~, osc~, ..) as node => {
+    ControlFrequencyOscillator(
+      input~,
+      freq_node~,
+      phase~,
+      pitch_mod~,
+      pitch_mod_node~,
+      waveform~,
+      osc~,
+      ..
+    ) as node => {
       // Every block runs its nodes from sample 0, all at once or, in a
       // feedback span, one sample at a time; a block-rate frequency holds
       // for the block, so its step is prepared once, at sample 0.
@@ -118,50 +132,101 @@ fn CompiledNode::run(
         }
       }
       let output = lanes[out]
-      match phase {
-        None if node.sounding =>
-          oscillator_run(osc, waveform, node.step, output, from, until)
-        Some(phase) if node.sounding =>
-          control_phase_run(
-            osc,
-            waveform,
-            node.step,
-            lanes[phase],
-            output,
-            from,
-            until,
-          )
-        // A frequency that is not finite plays 0.0 and holds the phase.
-        _ => constant_run(output, from, until, 0.0)
+      if !node.sounding {
+        constant_run(output, from, until, 0.0)
+      } else {
+        match (phase, pitch_mod) {
+          (None, Some(mod_lane)) if !is_unity_mod(nodes, pitch_mod_node) =>
+            control_modulated_run(
+              osc,
+              waveform,
+              Float::from_double(node.step.turns()),
+              lanes[mod_lane],
+              output,
+              from,
+              until,
+            )
+          (Some(phase), Some(mod_lane)) if !is_unity_mod(nodes, pitch_mod_node) =>
+            control_phase_modulated_run(
+              osc,
+              waveform,
+              Float::from_double(node.step.turns()),
+              lanes[mod_lane],
+              lanes[phase],
+              output,
+              from,
+              until,
+            )
+          (None, _) =>
+            oscillator_run(osc, waveform, node.step, output, from, until)
+          (Some(phase), _) =>
+            control_phase_run(
+              osc,
+              waveform,
+              node.step,
+              lanes[phase],
+              output,
+              from,
+              until,
+            )
+        }
       }
     }
-    SignalFrequencyOscillator(input~, phase=None, period~, waveform~, osc~) =>
-      frequency_signal_run(
-        osc,
-        waveform,
-        lanes[input],
-        lanes[out],
-        from,
-        until,
-        period,
-      )
     SignalFrequencyOscillator(
       input~,
-      phase=Some(phase),
+      phase~,
+      pitch_mod~,
+      pitch_mod_node~,
       period~,
       waveform~,
       osc~,
     ) =>
-      phase_signal_run(
-        osc,
-        waveform,
-        lanes[input],
-        lanes[phase],
-        lanes[out],
-        from,
-        until,
-        period,
-      )
+      match (phase, pitch_mod) {
+        (None, Some(mod_lane)) if !is_unity_mod(nodes, pitch_mod_node) =>
+          frequency_signal_modulated_run(
+            osc,
+            waveform,
+            lanes[input],
+            lanes[mod_lane],
+            lanes[out],
+            from,
+            until,
+            period,
+          )
+        (Some(phase), Some(mod_lane)) if !is_unity_mod(nodes, pitch_mod_node) =>
+          phase_signal_modulated_run(
+            osc,
+            waveform,
+            lanes[input],
+            lanes[mod_lane],
+            lanes[phase],
+            lanes[out],
+            from,
+            until,
+            period,
+          )
+        (None, _) =>
+          frequency_signal_run(
+            osc,
+            waveform,
+            lanes[input],
+            lanes[out],
+            from,
+            until,
+            period,
+          )
+        (Some(phase), _) =>
+          phase_signal_run(
+            osc,
+            waveform,
+            lanes[input],
+            lanes[phase],
+            lanes[out],
+            from,
+            until,
+            period,
+          )
+      }
     Noise(noise~, ..) => noise_run(noise, lanes[out], from, until)
     SamplePlayer(
       output~,
@@ -171,8 +236,15 @@ fn CompiledNode::run(
       begin~,
       end~,
       loop_samples~,
+      pitch_mod~,
+      pitch_mod_node~,
       player~,
     ) => {
+      let pitch_mod_buf : AudioBuffer? = match pitch_mod {
+        Some(mod_lane) if !is_unity_mod(nodes, pitch_mod_node) =>
+          Some(lanes[mod_lane])
+        _ => None
+      }
       let layout = player.fill(
         output,
         start=from,
@@ -183,12 +255,14 @@ fn CompiledNode::run(
         begin~,
         end~,
         loop_samples~,
+        pitch_mod?=pitch_mod_buf,
       )
       active[out] = match layout {
         Mono => Mono
         Stereo => Stereo
       }
     }
+    Vibrato(vibrato~) => vibrato.fill_ratio(lanes[out], from~, until~)
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
     Decay(decay~) => decay_run(decay, lanes[out], from, until)
     Shape(shape~) => shape_run(shape, lanes[out], from, until)
@@ -396,6 +470,102 @@ fn phase_signal_run(
         osc,
         waveform,
         frequencies.get(i),
+        offsets.get(i),
+        period,
+      ),
+    )
+  }
+}
+
+///|
+fn control_modulated_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  base_turns : Float,
+  ratios : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    let turns = base_turns * ratios.get(i)
+    let sample : Float = if turns.is_finite() {
+      osc.tick_waveform(waveform~, step=@dsp.PhaseStep::from_float_turns(turns))
+    } else {
+      0.0
+    }
+    output.set(i, sample)
+  }
+}
+
+///|
+fn control_phase_modulated_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  base_turns : Float,
+  ratios : AudioBuffer,
+  offsets : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    output.set(
+      i,
+      tick_phase_signal(
+        osc,
+        waveform,
+        base_turns * ratios.get(i),
+        offsets.get(i),
+        1.0,
+      ),
+    )
+  }
+}
+
+///|
+fn frequency_signal_modulated_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  frequencies : AudioBuffer,
+  ratios : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  period : Float,
+) -> Unit {
+  for i in from..<until {
+    output.set(
+      i,
+      tick_frequency_signal(
+        osc,
+        waveform,
+        frequencies.get(i) * ratios.get(i),
+        period,
+      ),
+    )
+  }
+}
+
+///|
+fn phase_signal_modulated_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  frequencies : AudioBuffer,
+  ratios : AudioBuffer,
+  offsets : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  period : Float,
+) -> Unit {
+  for i in from..<until {
+    output.set(
+      i,
+      tick_phase_signal(
+        osc,
+        waveform,
+        frequencies.get(i) * ratios.get(i),
         offsets.get(i),
         period,
       ),

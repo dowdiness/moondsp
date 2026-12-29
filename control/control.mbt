@@ -95,7 +95,7 @@ pub impl Hash for LocalParam with fn hash_combine(self, hasher) {
 
 ///|
 /// A control bound inside a voice patch before it belongs to any instrument in
-/// a sound bank: one of the 23 built-in universal controls, or an instrument-
+/// a sound bank: one of the 25 built-in universal controls, or an instrument-
 /// local parameter without a bank slot.
 #derive(Eq, Debug)
 pub(all) enum PatchControl {
@@ -122,6 +122,8 @@ pub(all) enum PatchControl {
   Velocity
   GateRatio
   Release
+  VibratoDepth
+  VibratoRate
   /// An instrument's own onset-only (or shared-body live) parameter index.
   OnsetParam(Int32)
   /// An instrument's own continuously-followed per-voice parameter index.
@@ -187,6 +189,8 @@ pub fn PatchControl::in_bank(
     Velocity => Velocity
     GateRatio => GateRatio
     Release => Release
+    VibratoDepth => VibratoDepth
+    VibratoRate => VibratoRate
     OnsetParam(id) => OnsetParam(id, instrument~)
     FollowParam(id) => FollowParam(id, instrument~)
   }
@@ -273,6 +277,8 @@ pub(all) enum Control {
   GateRatio
   /// Seconds.
   Release
+  VibratoDepth
+  VibratoRate
   /// An instrument's own onset-only (or shared-body live) parameter: its
   /// non-negative index and the bank slot number of its owning instrument.
   OnsetParam(Int32, instrument~ : Int32)
@@ -315,6 +321,8 @@ pub fn Control::name(self : Control) -> String {
     Velocity => "velocity"
     GateRatio => "gate_ratio"
     Release => "release"
+    VibratoDepth => "vib"
+    VibratoRate => "vib_rate"
     OnsetParam(id, ..) => "onset_param_\{id}"
     FollowParam(id, ..) => "follow_param_\{id}"
   }
@@ -347,7 +355,7 @@ fn param_position(id : Int32, instrument : Int32) -> Int32 {
 
 ///|
 /// Compact injective integer encoding used by compiled score bytecode and
-/// hash tables: built-ins occupy 0..22; an instrument's parameter `id` occupies
+/// hash tables: built-ins occupy 0..24; an instrument's parameter `id` occupies
 /// `1024 + p * 2` (onset/body) or `1024 + p * 2 + 1` (follow), where `p` counts
 /// every instrument's parameter `id` before any parameter `id + 1`.
 pub fn Control::encode(self : Control) -> Int32 {
@@ -375,6 +383,8 @@ pub fn Control::encode(self : Control) -> Int32 {
     Velocity => 20
     GateRatio => 21
     Release => 22
+    VibratoDepth => 23
+    VibratoRate => 24
     OnsetParam(id, instrument~) => 1024 + param_position(id, instrument) * 2
     FollowParam(id, instrument~) =>
       1024 + param_position(id, instrument) * 2 + 1
@@ -442,10 +452,12 @@ let all_controls : ReadOnlyArray[Control] = [
   Velocity,
   GateRatio,
   Release,
+  VibratoDepth,
+  VibratoRate,
 ]
 
 ///|
-/// Every built-in control, in declaration order. `Release` stays the last
+/// Every built-in control, in declaration order. `VibratoRate` stays the last
 /// variant, so its hash bounds this list (see the test).
 pub fn Control::all() -> ReadOnlyArray[Control] {
   all_controls
@@ -496,6 +508,8 @@ pub fn Control::nesting(self : Control) -> Nesting {
     | Gate
     | Velocity
     | Release
+    | VibratoDepth
+    | VibratoRate
     | OnsetParam(_, ..)
     | FollowParam(_, ..) => Override
   }
@@ -554,6 +568,8 @@ pub fn Control::is_about_sound(self : Control) -> Bool {
     | Gate
     | Velocity
     | GateRatio
+    | VibratoDepth
+    | VibratoRate
     | OnsetParam(_, ..)
     | FollowParam(_, ..) => false
   }
@@ -600,6 +616,8 @@ pub fn Control::follows(self : Control) -> Bool {
     | HighpassCutoff
     | HighpassResonance
     | Speed
+    | VibratoDepth
+    | VibratoRate
     | FollowParam(_, ..) => true
   }
 }
@@ -617,6 +635,18 @@ pub const MIN_RESONANCE : Double = 0.0001
 ///|
 /// The greatest resonance (Q) a filter control takes, as a filter does.
 pub const MAX_RESONANCE : Double = 1000.0
+
+///|
+/// Greatest vibrato depth in semitones.
+pub const MAX_VIBRATO_DEPTH : Double = 12.0
+
+///|
+/// Greatest vibrato LFO rate in Hz.
+pub const MAX_VIBRATO_RATE : Double = 40.0
+
+///|
+/// Default vibrato LFO rate in Hz when `.vib(depth)` omits a rate.
+pub const DEFAULT_VIBRATO_RATE : Double = 5.5
 
 ///|
 const MAX_FINITE : Double = 1.7976931348623157e308
@@ -644,9 +674,10 @@ fn Control::least(self : Control) -> Double {
     | Gate
     | Velocity
     | GateRatio
+    | VibratoDepth
     | Gain => 0.0
     Pan => -1.0
-    LowpassCutoff | HighpassCutoff | LoopCycles => MIN_POSITIVE
+    LowpassCutoff | HighpassCutoff | LoopCycles | VibratoRate => MIN_POSITIVE
     LowpassResonance | HighpassResonance => MIN_RESONANCE
     Note | Speed | OnsetParam(_, ..) | FollowParam(_, ..) => -MAX_FINITE
   }
@@ -668,6 +699,8 @@ fn Control::greatest(self : Control) -> Double {
     | GateRatio
     | Pan => 1.0
     LowpassResonance | HighpassResonance => MAX_RESONANCE
+    VibratoDepth => MAX_VIBRATO_DEPTH
+    VibratoRate => MAX_VIBRATO_RATE
     LowpassCutoff
     | HighpassCutoff
     | SampleNumber
@@ -700,6 +733,8 @@ pub fn Control::domain_text(self : Control) -> String? {
     None
   } else if least == MIN_POSITIVE && !has_greatest {
     Some("above 0")
+  } else if least == MIN_POSITIVE && has_greatest {
+    Some("above 0 to \{greatest}")
   } else if has_greatest {
     Some("from \{least} to \{greatest}")
   } else {

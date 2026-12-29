@@ -48,6 +48,7 @@ priv struct Part {
   /// Add it to a patch, with a signal for each of `inputs`.
   wire : (Wires, Array[Wire]) -> Wire
   settings : Array[Setting]
+  has_pitch : Bool
 }
 
 ///|
@@ -56,6 +57,22 @@ priv struct Part {
 priv struct Wires {
   patch : @moondsp.PatchBuilder[@moondsp.PatchControl]
   inputs : Array[(@moondsp.PatchControl, Double)?]
+  mut vibrato : Wire?
+}
+
+///|
+fn Wires::vibrato(self : Wires) -> Wire {
+  match self.vibrato {
+    Some(vib) => vib
+    None => {
+      let vib = self.patch.vibrato(
+        rate=self.patch.bind(VibratoRate, default=@moondsp.DEFAULT_VIBRATO_RATE),
+        depth=self.patch.bind(VibratoDepth, default=0.0),
+      )
+      self.vibrato = Some(vib)
+      vib
+    }
+  }
 }
 
 ///|
@@ -96,15 +113,36 @@ priv struct Builder {
 }
 
 ///|
+fn Builder::has_pitch(self : Builder, value : Value) -> Bool {
+  match value {
+    Moving(part) => self.parts[part].has_pitch
+    Fixed(_) | Input(_) => false
+  }
+}
+
+///|
 fn Builder::push(
   self : Builder,
   inputs : Array[Value],
   left~ : Float? = None,
   range? : (Double, Double),
   settings~ : Array[Setting] = [],
+  has_pitch? : Bool,
   wire : (Wires, Array[Wire]) -> Wire,
 ) -> Value {
-  self.parts.push({ inputs, left, range, closed_by: None, wire, settings, })
+  let pitched = match has_pitch {
+    Some(v) => v
+    None => inputs.iter().any(v => self.has_pitch(v))
+  }
+  self.parts.push({
+    inputs,
+    left,
+    range,
+    closed_by: None,
+    wire,
+    settings,
+    has_pitch: pitched,
+  })
   Moving(self.parts.length() - 1)
 }
 
@@ -308,7 +346,7 @@ const NO_SHAPE : String = "a shape, such as decay(0.2), cannot start with the no
 
 ///|
 fn Builder::note_pitch(self : Builder) -> Value {
-  self.push([], (wires, _) => {
+  self.push([], has_pitch=true, (wires, _) => {
     wires.patch.param(Note, default=440.0, unit=MidiToHz)
   })
 }
@@ -434,6 +472,7 @@ fn Builder::wire(
       }
     }
   }
+  let w : Wires = { patch, inputs, vibrato: None, }
   /// Up to part `until`, without it.
   fn add(until : Int32) -> Unit {
     while wires.length() < until {
@@ -450,7 +489,7 @@ fn Builder::wire(
           }),
         )
       } else {
-        wires.push((part.wire)({ patch, inputs, }, part.inputs.map(wire)))
+        wires.push((part.wire)(w, part.inputs.map(wire)))
       }
     }
   }

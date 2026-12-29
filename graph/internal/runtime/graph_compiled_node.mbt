@@ -24,6 +24,8 @@ priv enum CompiledNode {
     input~ : Int32,
     freq_node~ : Int32,
     phase~ : Int32?,
+    pitch_mod~ : Int32?,
+    pitch_mod_node~ : Int32,
     mut step~ : @dsp.PhaseStep,
     mut sounding~ : Bool,
     waveform~ : @dsp.Waveform,
@@ -34,6 +36,8 @@ priv enum CompiledNode {
   SignalFrequencyOscillator(
     input~ : Int32,
     phase~ : Int32?,
+    pitch_mod~ : Int32?,
+    pitch_mod_node~ : Int32,
     period~ : Float,
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
@@ -48,8 +52,11 @@ priv enum CompiledNode {
     mut begin~ : @dsp.SliceFraction,
     mut end~ : @dsp.SliceFraction,
     mut loop_samples~ : Double,
+    pitch_mod~ : Int32?,
+    pitch_mod_node~ : Int32,
     player~ : @dsp.SamplePlayer,
   )
+  Vibrato(vibrato~ : @dsp.Vibrato)
   Adsr(env~ : Adsr)
   Decay(decay~ : @dsp.Decay)
   Shape(shape~ : @dsp.Shape)
@@ -136,11 +143,17 @@ fn compile_node(
           sample_rate~,
         ),
       )
-    Oscillator(input~, waveform~, phase~) =>
+    Oscillator(input~, waveform~, phase~, pitch_mod~) => {
+      let mod_lane = pitch_mod.map(_ => {
+        lanes[if phase is Some(_) { 2 } else { 1 }]
+      })
+      let pitch_mod_node = pitch_mod.unwrap_or(-1)
       if rates[input] is AudioRate {
         SignalFrequencyOscillator(
           input=lanes[0],
           phase=phase.map(_ => lanes[1]),
+          pitch_mod=mod_lane,
+          pitch_mod_node~,
           period=Float::from_double(1.0 / sample_rate.hz),
           waveform~,
           osc=Oscillator(),
@@ -150,16 +163,27 @@ fn compile_node(
           input=lanes[0],
           freq_node=input,
           phase=phase.map(_ => lanes[1]),
+          pitch_mod=mod_lane,
+          pitch_mod_node~,
           step=@dsp.PhaseStep::from_float_turns(0.0),
           sounding=false,
           waveform~,
           osc=Oscillator(),
         )
       }
+    }
     Noise(seed~) => Noise(noise=Noise(seed), seed~)
     ExternalInput(channels~) =>
       ExternalInput(channels~, left=ext_left, right=ext_right)
-    SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
+    SamplePlayer(
+      number~,
+      pitch~,
+      speed~,
+      begin~,
+      end~,
+      loop_samples~,
+      pitch_mod~,
+    ) =>
       SamplePlayer(
         output=try! @dsp.StereoBuffer(left=buffers[out], right=buffers[out + 1]),
         number=@dsp.SampleNumber::assume_valid(number),
@@ -168,7 +192,13 @@ fn compile_node(
         begin=@dsp.SliceFraction::assume_valid(begin),
         end=@dsp.SliceFraction::assume_valid(end),
         loop_samples~,
+        pitch_mod=pitch_mod.map(_ => lanes[0]),
+        pitch_mod_node=pitch_mod.unwrap_or(-1),
         player=@dsp.SamplePlayer(samples),
+      )
+    Vibrato(rate~, depth~) =>
+      Vibrato(
+        vibrato=@dsp.Vibrato(rate_hz=rate, depth_semitones=depth, sample_rate~),
       )
     Adsr(attack~, decay~, sustain~, release~) =>
       Adsr(
@@ -304,6 +334,8 @@ fn CompiledNode::assign(
     (SamplePlayer(_) as node, End) =>
       node.end = @dsp.SliceFraction::assume_valid(value)
     (SamplePlayer(_) as node, LoopSamples) => node.loop_samples = value
+    (Vibrato(vibrato~), VibratoDepth) => vibrato.set_depth(value)
+    (Vibrato(vibrato~), VibratoRate) => vibrato.set_rate(value, sample_rate)
     (Adsr(env~), Attack) =>
       env.set_attack(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
     (Adsr(env~), Decay) =>
@@ -407,6 +439,7 @@ fn CompiledNode::reset(
     | SignalFrequencyOscillator(osc~, ..) => osc.reset()
     Noise(noise~, seed~) => noise.reset(seed)
     SamplePlayer(player~, ..) => player.reset()
+    Vibrato(vibrato~) => vibrato.reset()
     Adsr(env~) => env.reset()
     Decay(decay~) => decay.reset()
     Shape(shape~) => shape.reset()

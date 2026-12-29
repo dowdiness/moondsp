@@ -12,8 +12,8 @@ pub(all) enum ControlOwnership {
 
 ///|
 /// Maximum number of continuously-followed per-voice controls per instrument
-/// (bounded by the 128-bit 2-word follower mask minus the 23 built-in controls).
-const MAX_FOLLOW_CONTROLS : Int32 = 105
+/// (bounded by the 128-bit 2-word follower mask minus the 25 built-in controls).
+const MAX_FOLLOW_CONTROLS : Int32 = 103
 
 ///|
 /// Why a host-defined instrument control declaration was rejected.

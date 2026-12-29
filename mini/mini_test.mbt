@@ -2260,10 +2260,10 @@ test ".s keeps exact origins; default instruments keep chord tone paths" {
 test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
     "fast", "slow", "late", "early", "fadeIn", "fadeOut", "gate", "rev", "iter",
-    "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "attack",
-    "hold", "decay", "sustain", "release", "gain", "pan", "room", "delay", "duck",
-    "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux", "off", "superimpose",
-    "s",
+    "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "vib",
+    "attack", "hold", "decay", "sustain", "release", "gain", "pan", "room", "delay",
+    "duck", "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux",
+    "off", "superimpose", "s",
   ]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
   for
@@ -3242,4 +3242,31 @@ test ".late() shifts fadeIn ramp age and settling point" {
   )
   assert_eq(c5.length(), 1)
   assert_eq(c5[0].value.controls.get(Gain), Some(1.0))
+}
+
+///|
+test "vib compiles 1-arg depth and 2-arg depth+rate and validates domains" {
+  let one = @mini.parse("note(\"C4\").vib(0.5)")
+  let e1 = one.events()[0]
+  assert_eq(e1.value.controls.get(@control.Control::VibratoDepth), Some(0.5))
+  assert_eq(e1.value.controls.get(@control.Control::VibratoRate), None)
+
+  let two = @mini.parse("note(\"C4\").vib(0.8, 6.5)")
+  let e2 = two.events()[0]
+  assert_eq(e2.value.controls.get(@control.Control::VibratoDepth), Some(0.8))
+  assert_eq(e2.value.controls.get(@control.Control::VibratoRate), Some(6.5))
+
+  for
+    bad in [
+      "note(\"C4\").vib(-0.1)", "note(\"C4\").vib(13)", "note(\"C4\").vib(0.5, 0)",
+      "note(\"C4\").vib(0.5, 41)",
+    ] {
+    let rejected = try {
+      ignore(@mini.parse(bad))
+      false
+    } catch {
+      _ => true
+    }
+    assert_true(rejected, msg=bad)
+  }
 }

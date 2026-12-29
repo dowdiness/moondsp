@@ -7,11 +7,15 @@ import {
 }
 
 // Values
+pub const DEFAULT_VIBRATO_RATE : Double = 5.5
+
 pub const FOREVER : Double = 86400.0
 
 pub fn clip_sample(Float, Float) -> Float
 
 pub fn envelope_gain_sample(Float, Float, Float) -> Float
+
+pub fn fast_exp2_f(Float) -> Float
 
 pub fn hz_to_midi(Double) -> Double
 
@@ -32,6 +36,8 @@ pub fn[T : ArithSym] remap(T, from_min~ : Double, from_max~ : Double, to_min~ : 
 pub fn sanitize_buffer(MutArrayView[Float]) -> Int32
 
 pub fn saturate_sample(Float) -> Float
+
+pub fn semitones_to_ratio_f(Float) -> Float
 
 // Errors
 #derive(@debug.Debug)
@@ -415,7 +421,7 @@ pub fn SampleNumber::is_valid(Double) -> Bool
 type SamplePlayer
 pub fn SamplePlayer::SamplePlayer(SampleStore) -> Self
 pub fn SamplePlayer::copy_state_from(Self, Self) -> Unit
-pub fn SamplePlayer::fill(Self, StereoBuffer, start? : Int32, end_frame? : Int32, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double) -> PcmLayout
+pub fn SamplePlayer::fill(Self, StereoBuffer, start? : Int32, end_frame? : Int32, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double, pitch_mod? : AudioBuffer) -> PcmLayout
 pub fn SamplePlayer::mark_samples(Self) -> Unit
 pub fn SamplePlayer::playback_rate(SampleStore, id~ : Int32, midi_pitch~ : Double, speed~ : Double, loop_samples? : Double) -> Double
 pub fn SamplePlayer::reset(Self) -> Unit
@@ -578,6 +584,19 @@ pub struct SvfOutputs {
   band : Float
   high : Float
 }
+
+pub struct Vibrato {
+  mut phase : UInt32
+  mut step : PhaseStep
+  mut depth_semitones : Float
+}
+pub fn Vibrato::Vibrato(rate_hz? : Double, depth_semitones? : Double, sample_rate~ : SampleRate) -> Self
+pub fn Vibrato::fill_ratio(Self, AudioBuffer, from? : Int32, until? : Int32) -> Unit
+pub fn Vibrato::is_unity(Self) -> Bool
+pub fn Vibrato::reset(Self) -> Unit
+pub fn Vibrato::set_depth(Self, Double) -> Unit
+pub fn Vibrato::set_rate(Self, Double, SampleRate) -> Unit
+pub fn Vibrato::tick_ratio(Self) -> Float
 
 #derive(Eq)
 pub(all) enum Waveform {

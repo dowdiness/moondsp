@@ -23,6 +23,8 @@ struct CompiledGraph {
   cycle_until : Int32
   /// The loops that go through an `Ago`, which are not among `taps`.
   loops : FixedArray[AgoLoop]
+  /// All vibrato nodes in the graph, reset on `gate(..., open=true)`.
+  vibratos : FixedArray[@dsp.Vibrato]
   /// Whether the nodes of the cycles run in pieces longer than one sample.
   runs : Bool
   /// Each tap's stateful channel history, matching `Filter` and `Delay`.
@@ -240,6 +242,11 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
       }
     ],
   )
+  let vibratos = FixedArray::from_array(
+    [
+      for node in nodes if node is Vibrato(vibrato~) => vibrato
+    ],
+  )
   let (cycle_from, cycle_until) = self.cycle_span()
   let output = lane_of[node_count - 1]
   let left = lanes[output]
@@ -259,6 +266,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     cycle_from,
     cycle_until,
     loops,
+    vibratos,
     runs,
     tap_history: FixedArray::make(self.taps.length(), ChannelHistory::Shared),
     held: FixedArray::make(lane_count - tap_lanes, 0.0),
