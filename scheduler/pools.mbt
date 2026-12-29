@@ -17,8 +17,21 @@ pub(all) struct PoolSpec {
   /// What all its voices ring in, if anything.
   body : @moondsp.Patch[@control.Control]?
   voices : Int32
-  /// Whether a score can give its notes a shape.
-  takes_shape : Bool
+}
+
+///|
+/// Whether a score can give the notes of `patch` a shape, each part of it by itself: `parts`
+/// are bound, and `hold` is that of a `Shape`.
+pub fn[K : Eq] takes_shape(
+  patch : @moondsp.Patch[K],
+  hold~ : K,
+  parts~ : ArrayView[K],
+) -> Bool {
+  let bindings = patch.bindings()
+  let keys = bindings.keys()
+  parts.all(part => keys.contains(part)) &&
+  bindings.bindings(hold) is Some(targets) &&
+  targets.any(each => each is Param(target, ..) && target.param() is Hold)
 }
 
 ///|
@@ -113,6 +126,7 @@ priv struct PoolLayout {
   /// `keys` without `Duck`, for the notes that turn the others down.
   trigger_keys : ReadOnlyArray[@control.Control]
   defaults : PoolDefaults
+  takes_shape : Bool
 }
 
 ///|
@@ -139,6 +153,12 @@ fn PoolLayout::PoolLayout(spec : PoolSpec) -> PoolLayout {
       end: spec.default_value(End),
       speed: spec.default_value(Speed),
     },
+    takes_shape: takes_shape(spec.patch, hold=Hold, parts=[
+      Attack,
+      Decay,
+      Sustain,
+      Release,
+    ]),
   }
 }
 
@@ -200,8 +220,7 @@ fn PatternScheduler::prepare_pools(
       match free.search_by(pool => spec.fits(pool.spec)) {
         Some(at) => {
           let pool = free.remove(at)
-          if pool.spec.patch != spec.patch ||
-            pool.spec.takes_shape != spec.takes_shape {
+          if pool.spec.patch != spec.patch {
             let prepared = checked(() => pool.voices.prepare_patch(spec.patch))
             changed.push((pool, spec, prepared))
           }

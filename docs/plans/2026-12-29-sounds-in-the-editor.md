@@ -201,6 +201,7 @@ other place plays into it. Then nothing can wake it.
 
 At most 64 places may ring out, with 348 seconds of past together. If there would be more, the oldest ones fade out in 50 ms. That is the one exception. It takes
 65 changed effects that all still sound, or three changes of `.echo(80)`.
+Those that have faded out are given up at the next change, so until then they come on top of the limit.
 
 ## The library
 

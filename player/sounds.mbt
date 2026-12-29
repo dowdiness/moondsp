@@ -392,15 +392,9 @@ pub fn VoicePatch::instrument(
 /// What a score can do to its envelope. With all of its parts bound, `Hold` to that
 /// of a `Shape`, it can change each of them.
 fn VoicePatch::shaping(self : VoicePatch) -> @sound.Shaping {
-  let bindings = self.patch.bindings()
-  let keys = bindings.keys()
+  let keys = self.patch.bindings().keys()
   let parts : Array[@moondsp.PatchControl] = [Attack, Decay, Sustain, Release]
-  let holds = bindings
-    .bindings(Hold)
-    .map_or(false, targets => {
-      targets.any(each => each is Param(target, ..) && target.param() is Hold)
-    })
-  if holds && parts.all(part => keys.contains(part)) {
+  if @scheduler.takes_shape(self.patch, hold=Hold, parts~) {
     Whole
   } else if keys.contains(Attack) || keys.contains(Release) {
     Parts
@@ -657,14 +651,12 @@ fn VoicePatch::spec(
   self : VoicePatch,
   name : String,
   own : (@moondsp.PatchControl) -> @moondsp.Control,
-  takes_shape~ : Bool,
 ) -> @scheduler.PoolSpec {
   {
     name,
     patch: self.patch.rename_keys(own),
     body: self.body.map(body => body.rename_keys(own)),
     voices: self.voices,
-    takes_shape,
   }
 }
 
@@ -672,27 +664,19 @@ fn VoicePatch::spec(
 /// What a scheduler plays for these sounds, the shared sampler first. Declared controls
 /// belong to one instrument alone, however many use its patch.
 fn Sounds::specs(self : Sounds) -> ReadOnlyArray[@scheduler.PoolSpec] {
-  let sampler = self.sampler.spec(
-    "",
-    key => {
-      match key.as_common() {
-        Some(common) => common
-        None => abort("sampler patch cannot bind instrument-local control")
-      }
-    },
-    takes_shape=false,
-  )
+  let sampler = self.sampler.spec("", key => {
+    match key.as_common() {
+      Some(common) => common
+      None => abort("sampler patch cannot bind instrument-local control")
+    }
+  })
   let instruments = self.catalog
     .instruments()
     .iter()
     .map(instrument => {
-      let { sound, shaping, .. } = instrument
+      let { sound, .. } = instrument
       let number = sound.code()
-      self.voices[sound.slot].spec(
-        sound.name(),
-        key => key.in_bank(number),
-        takes_shape=shaping is Whole,
-      )
+      self.voices[sound.slot].spec(sound.name(), key => key.in_bank(number))
     })
   ReadOnlyArray::from_iter(Iter::singleton(sampler) + instruments)
 }

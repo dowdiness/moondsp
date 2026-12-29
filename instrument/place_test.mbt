@@ -38,18 +38,21 @@ fn heard(
 }
 
 ///|
+/// The left ear, and as much of the right one as `right` says.
 fn play(
   player : @player.Player,
   seconds : Double,
   blocks~ : Array[Int32] = [128],
+  right~ : Float = 0.0,
 ) -> Array[Float] {
   let samples : Array[Float] = []
   let mut block = 0
   while samples.length() < (seconds * RATE.to_double()).to_int() {
     ignore(player.process(up_to=blocks[block % blocks.length()]))
     block += 1
-    for y in player.output().left {
-      samples.push(y)
+    let output = player.output()
+    for i, y in output.left {
+      samples.push(y + right * output.right[i])
     }
   }
   samples

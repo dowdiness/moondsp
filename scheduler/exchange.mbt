@@ -3,6 +3,8 @@
 /// play. It goes on with what plays now, so it is out of date once another one is taken.
 struct Exchange {
   score : ExecutableScore
+  /// What it goes on with.
+  base : PlacedScore
   sounds : PoolChange
   places : PlaceChange
 }
@@ -14,7 +16,7 @@ pub fn ExecutableScore::prepare(self : ExecutableScore) -> Exchange {
   let owner = @session.owner(self.source)
   let sounds = owner.prepare_pools(self.sounds)
   let places = owner.prepare_places(@session.program(self.source), self.places)
-  { score: self, sounds, places, }
+  { score: self, base: owner.mix.places.playing, sounds, places, }
 }
 
 ///|
@@ -22,7 +24,7 @@ pub fn ExecutableScore::prepare(self : ExecutableScore) -> Exchange {
 pub fn Exchange::start(self : Exchange) -> Unit {
   let owner = @session.owner(self.score.source)
   owner.reset_transport()
-  self.take()
+  self.install()
   self.score.begin(owner)
 }
 
@@ -30,9 +32,29 @@ pub fn Exchange::start(self : Exchange) -> Unit {
 /// Take it while no score plays, for `ExecutableScore::restart`. What still sounds rings
 /// out.
 pub fn Exchange::take(self : Exchange) -> Unit {
+  guard !@session.owner(self.score.source).is_performing() else {
+    abort("a score that plays is replaced")
+  }
+  self.install()
+}
+
+///|
+fn Exchange::install(self : Exchange) -> Unit {
+  let owner = @session.owner(self.score.source)
+  guard physical_equal(owner.mix.places.playing, self.base) else {
+    abort("another score was taken since this was prepared")
+  }
   // The sounds first, so that no effect is kept for notes that give way.
   self.sounds.commit()
   self.places.commit()
+}
+
+///|
+/// Whether a score plays that has not come to its end.
+fn PatternScheduler::is_performing(self : PatternScheduler) -> Bool {
+  let { clock, compiled: { run, stop, .. }, .. } = self
+  @read.current(run) is Some(_) &&
+  (stop == @read.OPEN_END || clock.tick() < stop)
 }
 
 ///|
@@ -49,7 +71,7 @@ pub fn Exchange::replacement(
   self : Exchange,
   change : @port.Comparison,
 ) -> Replacement raise ReplaceError {
-  let { score, sounds, places, } = self
+  let { score, sounds, places, .. } = self
   guard @read.compatible(change.0) else { raise ArrangementChanged }
   let owner = @session.owner(score.source)
   let reads = owner.compiled.required_block_reads(
@@ -71,7 +93,7 @@ pub fn Replacement::commit(self : Replacement) -> Bool {
   let { score, .. } = exchange
   guard @session.replace(score.source, change.0) else { return false }
   let owner = @session.owner(score.source)
-  exchange.take()
+  exchange.install()
   owner.tell_new_places()
   score.install(owner)
   owner.retime(score.tempo)

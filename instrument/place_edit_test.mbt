@@ -75,7 +75,9 @@ fn Performance::cue(self : Performance) -> @player.Cue raise {
 /// Play up to block `block`, counted from the start.
 fn Performance::until(self : Performance, block : Int32) -> Unit {
   let left = block * 128 - self.samples.length()
-  self.samples.append(play(self.player, left.to_double() / RATE.to_double()))
+  self.samples.append(
+    play_both(self.player, left.to_double() / RATE.to_double()),
+  )
 }
 
 ///|
@@ -283,9 +285,9 @@ test "a text without a history has other effects, even if it is the same" {
   let player = player_for_changes()
   let input = () => @mini.PlaybackInput::text(x, catalog=sounds.catalog())
   player.compile(input(), sounds~).start()
-  let samples = play(player, 40.0 * 128.0 / RATE.to_double())
+  let samples = play_both(player, 40.0 * 128.0 / RATE.to_double())
   player.compile(input(), sounds~).replace()
-  samples.append(play(player, 208.0 * 128.0 / RATE.to_double()))
+  samples.append(play_both(player, 208.0 * 128.0 / RATE.to_double()))
   let slow = notes => drops_of_two(notes) + ".echo(0.5, 0.9).bend()"
   let parts = [
     heard_whole(slow("c4 ~ ~ ~ ~ ~ ~ ~"), 248),
@@ -342,16 +344,16 @@ test "a new effect has its level from its first sample" {
   let performance = Performance(drops("c4 ~"))
   performance.cue().start()
   let quarter = 32.0 / RATE.to_double()
-  ignore(play(performance.player, quarter, blocks=[32]))
+  ignore(play_both(performance.player, quarter, blocks=[32]))
   let at = 33.0 / (RATE.to_double() * 2.0)
   performance.write("note(\"c5\").s(\"held\").late(\{at}).more(2).gain(0)")
   performance.cue().replace()
-  let changed = play(performance.player, 0.1, blocks=[32])
+  let changed = play_both(performance.player, 0.1, blocks=[32])
   let plain = Performance(drops("c4 ~"))
   plain.cue().start()
-  ignore(play(plain.player, quarter, blocks=[32]))
+  ignore(play_both(plain.player, quarter, blocks=[32]))
   assert_true(
-    farthest(changed, play(plain.player, 0.1, blocks=[32])) < 0.000001,
+    farthest(changed, play_both(plain.player, 0.1, blocks=[32])) < 0.000001,
   )
 }
 
@@ -395,7 +397,7 @@ test "effects in whatever state a cue is taken" {
   paused.player.pause()
   paused.write(b)
   paused.cue().replace()
-  assert_true(play(paused.player, 0.32).iter().all(y => y == 0.0))
+  assert_true(play_both(paused.player, 0.32).iter().all(y => y == 0.0))
   paused.player.play()
   paused.until(248)
   assert_eq(
@@ -404,7 +406,7 @@ test "effects in whatever state a cue is taken" {
   )
   // Started again while the old one rings out, and once more by the player.
   paused.cue().start()
-  assert_eq(farthest(play(paused.player, 1.984), fresh), 0.0)
+  assert_eq(farthest(play_both(paused.player, 1.984), fresh), 0.0)
   // After the end, where the echo still sounds.
   let song = x => "song(section(\"a\", 1, \{x}), part(\"1\", \"a\"))"
   let ended = Performance(song(a))
@@ -418,7 +420,7 @@ test "effects in whatever state a cue is taken" {
   assert_true(untouched[130 * 128:].iter().any(y => y.to_double().abs() > 0.01))
   assert_eq(farthest(ended.samples, untouched), 0.0)
   ended.player.play()
-  assert_eq(farthest(play(ended.player, 1.984), fresh), 0.0)
+  assert_eq(farthest(play_both(ended.player, 1.984), fresh), 0.0)
 }
 
 ///|
@@ -465,6 +467,46 @@ test "each of many effects rings out, and the oldest gives way" {
   )
   assert_true(alone[90 * 128:].iter().any(y => y.to_double().abs() > 0.001))
   assert_true(changed[90 * 128:].iter().all(y => y == 0.0))
+}
+
+///|
+test "effects that remember more than 348 seconds together do not all ring out" {
+  // Each hears a note in its block, and remembers 86 seconds for each ear. Only the first
+  // is heard.
+  let sounds = effects_that_change +
+    "\nsound far(signal, level) { output signal + level * self.ago(0.7) + signal.ago(85); }"
+  let text = i => {
+    "note(\"c4*125\").s(\"drop\").far(0.9\{i}).gain(\{if i == 0 { 1 } else { 0 }})"
+  }
+  let heard_after = changes => {
+    let performance = Performance(text(0), sounds~)
+    performance.cue().start()
+    for i in 1..<=changes {
+      performance.until(20 + i)
+      performance.write(text(i))
+      performance.cue().replace()
+    }
+    performance.until(200)
+    performance.samples[60 * 128:].iter().any(y => y.to_double().abs() > 0.001)
+  }
+  assert_true(heard_after(2))
+  assert_false(heard_after(3))
+}
+
+///|
+test "an effect goes on through a text with a mistake" {
+  let x = drops("c4 ~ g4 ~")
+  let whole = heard_whole(x + ".echo(0.7, 0.9)", 248)
+  let performance = Performance(x + ".echo(0.7, 0.9)")
+  performance.cue().start()
+  performance.until(40)
+  performance.write(x + ".mo.echo(0.7, 0.9)")
+  assert_true(performance.draft.prepare_playback() is Err(_))
+  performance.until(60)
+  performance.write(x + ".more(1).echo(0.7, 0.9)")
+  performance.cue().replace()
+  performance.until(248)
+  assert_eq(farthest(performance.samples, whole), 0.0)
 }
 
 ///|

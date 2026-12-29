@@ -27,9 +27,16 @@ test "panic a score whose sounds were not taken cannot be played again" {
 }
 
 ///|
+test "panic a score that plays cannot lose its sounds" {
+  let p = test_player()
+  p.compile("note(\"60\")").start()
+  p.compile("note(\"62\")").selection.playback.prepare().take()
+}
+
+///|
 test "panic what was prepared beside another score cannot be taken" {
   let p = test_player()
   let late = p.compile("note(\"60\")").selection.playback.prepare()
   p.compile("note(\"62\")").start()
-  late.take()
+  late.start()
 }

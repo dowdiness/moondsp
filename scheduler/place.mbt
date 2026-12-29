@@ -154,8 +154,8 @@ fn Place::goes_on_as(self : Place, spec : PlaceSpec, into : Place?) -> Bool {
   let old = self.spec
   goes_there &&
   old.id == spec.id &&
-  old.hums == spec.hums &&
   old.patch == spec.patch &&
+  // Its controls are told their values by their position.
   old.inputs.map(each => each.key) == spec.inputs.map(each => each.key)
 }
 
@@ -646,8 +646,6 @@ fn PlacedScore::render(
 /// Another score's effects for a scheduler, with all that they need to play.
 priv struct PlaceChange {
   owner : PatternScheduler
-  /// Those that it was prepared for.
-  base : PlacedScore
   next : PlacedScore
   /// Those of `next` that play already, with what they are in it.
   kept : Array[(Place, PlaceSpec)]
@@ -662,13 +660,13 @@ fn PatternScheduler::prepare_places(
   specs : PlaceSpecs,
 ) -> PlaceChange {
   let { written, sections, } = specs
-  let { playing: base, fades, .. } = self.mix.places
+  let { playing, fades, .. } = self.mix.places
   let kept = []
   let places : Array[Place] = []
   for spec in written {
     let into = if spec.into < 0 { None } else { Some(places[spec.into]) }
     let place = match
-      base.places.iter().find_first(place => place.goes_on_as(spec, into)) {
+      playing.places.iter().find_first(place => place.goes_on_as(spec, into)) {
       Some(place) => {
         kept.push((place, spec))
         place
@@ -682,34 +680,23 @@ fn PatternScheduler::prepare_places(
     sections,
     places: FixedArray::from_array(places[:]),
   }
-  { owner: self, base, next, kept, }
+  { owner: self, next, kept, }
 }
 
 ///|
 /// Those that ring out from now on, the latest score first: all that do not go on, but for
 /// what cannot be heard any more.
 fn PlaceChange::ringing(self : PlaceChange) -> FixedArray[PlacedScore] {
-  let { owner, base, kept, .. } = self
-  let is_in = (places : Array[Place], place) => {
-    places.any(each => physical_equal(each, place))
-  }
+  let { owner, kept, .. } = self
+  let { playing, ringing, .. } = owner.mix.places
   let goes_on = place => kept.any(each => physical_equal(each.0, place))
-  let scores = [base, ..owner.mix.places.ringing.iter()]
-  // What gave way takes all with it that played into it.
-  let lost : Array[Place] = []
-  for score in scores {
-    for place in score.places {
-      if place.is_gone() || (place.into is Some(outer) && is_in(lost, outer)) {
-        lost.push(place)
-      }
-    }
-  }
+  let scores = [playing, ..ringing.iter()]
   let heard : Array[Place] = []
   for i in scores.length()>..0 {
     let { places, .. } = scores[i]
     for j in places.length()>..0 {
       let place = places[j]
-      guard !goes_on(place) && !is_in(lost, place) else { continue }
+      guard !goes_on(place) && !place.is_gone() else { continue }
       if place.is_awake ||
         owner.plays_into(place.input) ||
         heard.any(inner => {
@@ -725,7 +712,9 @@ fn PlaceChange::ringing(self : PlaceChange) -> FixedArray[PlacedScore] {
     .map(score => {
       ..score,
       places: FixedArray::from_iter(
-        score.places.iter().filter(place => is_in(heard, place)),
+        score.places
+        .iter()
+        .filter(place => heard.any(each => physical_equal(each, place))),
       ),
     })
     .filter(score => !score.places.is_empty()),
@@ -761,11 +750,8 @@ fn PlaceChange::ringing_reads(self : PlaceChange) -> Int64 {
 ///|
 /// Let these be the effects from the next sample on, between two blocks.
 fn PlaceChange::commit(self : PlaceChange) -> Unit {
-  let { owner, base, next, kept, } = self
+  let { owner, next, kept, } = self
   let { places, .. } = owner.mix
-  guard physical_equal(places.playing, base) else {
-    abort("another score was taken since these effects were prepared")
-  }
   let ringing = self.ringing()
   for each in kept {
     let (place, spec) = each

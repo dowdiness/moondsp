@@ -38,6 +38,8 @@ pub let no_places : PlaceSpecs
 
 pub fn reader_count(ExecutableScore) -> Int32
 
+pub fn[K : Eq] takes_shape(@graph.Patch[K], hold~ : K, parts~ : ArrayView[K]) -> Bool
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror FitError {
@@ -177,7 +179,6 @@ pub(all) struct PoolSpec {
   patch : @graph.Patch[@control.Control]
   body : @graph.Patch[@control.Control]?
   voices : Int32
-  takes_shape : Bool
 }
 pub fn PoolSpec::check(Self, @dsp.DspContext) -> Unit raise @voice.VoicePoolError
 pub fn PoolSpec::keys(Self) -> ReadOnlyArray[@control.Control]

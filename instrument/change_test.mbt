@@ -10,6 +10,16 @@ fn cue_of(player : @player.Player, text : String) -> @player.Cue raise {
 }
 
 ///|
+/// Both ears in one, so that a difference in either is one of the sum.
+fn play_both(
+  player : @player.Player,
+  seconds : Double,
+  blocks~ : Array[Int32] = [128],
+) -> Array[Float] {
+  play(player, seconds, blocks~, right=0.7)
+}
+
+///|
 fn player_for_changes() -> @player.Player raise {
   @render.player(sample_rate=RATE, block_size=128, sounds=@sounds.standard())
 }
@@ -26,7 +36,7 @@ fn heard_changing(
   for i, each in texts {
     let (block, text) = each
     while at < block {
-      samples.append(play(player, 128.0 / RATE.to_double()))
+      samples.append(play_both(player, 128.0 / RATE.to_double()))
       at += 1
     }
     let cue = cue_of(player, text)
@@ -37,7 +47,7 @@ fn heard_changing(
     }
   }
   while at < blocks {
-    samples.append(play(player, 128.0 / RATE.to_double()))
+    samples.append(play_both(player, 128.0 / RATE.to_double()))
     at += 1
   }
   samples
@@ -263,7 +273,7 @@ test "a duck turns down the old notes and the new ones" {
   let at = 32 * 128
   assert_true(
     farthest(whole[at:at + 128].to_owned(), without[at:at + 128].to_owned()) <
-    0.01,
+    0.017,
   )
 }
 
@@ -277,7 +287,7 @@ test "a change that is refused leaves everything as it was" {
   let (player, untouched) = (player_for_changes(), player_for_changes())
   for each in [player, untouched] {
     cue_of(each, song(a, 1)).start()
-    ignore(play(each, 0.4))
+    ignore(play_both(each, 0.4))
   }
   let longer = cue_of(player, song(b, 2))
   let is_refused = try {
@@ -288,9 +298,9 @@ test "a change that is refused leaves everything as it was" {
     _ => false
   }
   assert_true(is_refused)
-  let rest = play(player, 1.6)
+  let rest = play_both(player, 1.6)
   assert_true(rest.iter().any(y => y != 0.0))
-  assert_eq(farthest(rest, play(untouched, 1.6)), 0.0)
+  assert_eq(farthest(rest, play_both(untouched, 1.6)), 0.0)
 }
 
 ///|
@@ -304,18 +314,18 @@ test "the sounds of a cue are there when it plays, in whatever state it is taken
   cue_of(ready, b + score).replace()
   ready.play()
   assert_eq(
-    farthest(play(ready, 124.0 * 128.0 / RATE.to_double()), expected),
+    farthest(play_both(ready, 124.0 * 128.0 / RATE.to_double()), expected),
     0.0,
   )
   // While it is paused.
   let paused = player_for_changes()
   cue_of(paused, a + score).start()
-  let samples = play(paused, 0.32)
+  let samples = play_both(paused, 0.32)
   paused.pause()
   cue_of(paused, b + score).replace()
-  assert_true(play(paused, 0.32).iter().all(y => y == 0.0))
+  assert_true(play_both(paused, 0.32).iter().all(y => y == 0.0))
   paused.play()
-  samples.append(play(paused, 104.0 * 128.0 / RATE.to_double()))
+  samples.append(play_both(paused, 104.0 * 128.0 / RATE.to_double()))
   assert_eq(
     farthest(samples, heard_changing([(0, a + score), (20, b + score)], 124)),
     0.0,
@@ -327,24 +337,24 @@ test "the sounds of a cue are there when it plays, in whatever state it is taken
   }
   let ended = player_for_changes()
   cue_of(ended, song(a)).start()
-  ignore(play(ended, 2.048))
+  ignore(play_both(ended, 2.048))
   assert_true(ended.state() is Ended)
-  let tail = play(ended, 0.128)
+  let tail = play_both(ended, 0.128)
   let untouched = player_for_changes()
   cue_of(untouched, song(a)).start()
-  ignore(play(untouched, 2.176))
+  ignore(play_both(untouched, 2.176))
   cue_of(ended, song(b)).replace()
-  let rest = play(ended, 0.3)
+  let rest = play_both(ended, 0.3)
   assert_true(tail.iter().any(y => y != 0.0) && rest.iter().any(y => y != 0.0))
-  assert_eq(farthest(rest, play(untouched, 0.3)), 0.0)
+  assert_eq(farthest(rest, play_both(untouched, 0.3)), 0.0)
   ended.play()
-  let again = play(ended, 1.9)
+  let again = play_both(ended, 1.9)
   let fresh = player_for_changes()
   cue_of(fresh, song(b)).start()
-  assert_eq(farthest(again, play(fresh, 1.9)), 0.0)
+  assert_eq(farthest(again, play_both(fresh, 1.9)), 0.0)
   cue_of(ended, a + score).start()
   assert_eq(
-    farthest(play(ended, 0.5), heard_changing([(0, a + score)], 124)),
+    farthest(play_both(ended, 0.5), heard_changing([(0, a + score)], 124)),
     0.0,
   )
 }
@@ -364,10 +374,10 @@ test "voices of new sounds are observed too" {
     "note(\"c4*4\").s(\"\{name}\")"
   }
   cue_of(player, score("one")).start()
-  ignore(play(player, 0.32))
+  ignore(play_both(player, 0.32))
   assert_eq(seen.keys().collect(), ["one"])
   cue_of(player, score("two")).replace()
-  ignore(play(player, 0.7))
+  ignore(play_both(player, 0.7))
   assert_eq(seen.keys().collect(), ["one", "two"])
 }
 
@@ -399,4 +409,26 @@ test "the sounds of a cue are those of the player with more of them" {
     _ => false
   }
   assert_true(is_refused)
+}
+
+///|
+test "sounds that only ring out cost what their notes read" {
+  // Each of 5 sounds could play 12 notes that read 25 signals. A block can take that of the
+  // new ones, but not that of the old ones too. Only one note of each sounds.
+  let text = name => {
+    let sounds = Array::makei(5, i => {
+      "sound \{name}\{i}(pitch) { output 0.01 * sine(pitch) * decay(0.5); }\n"
+    })
+    let notes = Array::makei(5, i => {
+      "note(\"c4\").s(\"\{name}\{i}\")" +
+      Array::make(25, ".gain(sine)").join("")
+    })
+    "\{sounds.join("")}stack(\{notes.join(", ")})"
+  }
+  let player = player_for_changes()
+  cue_of(player, text("first")).start()
+  ignore(play_both(player, 0.1))
+  cue_of(player, text("old")).replace()
+  ignore(play_both(player, 2.0))
+  cue_of(player, text("new")).replace()
 }

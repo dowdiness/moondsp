@@ -24,7 +24,7 @@ fn sound(
   let body = body.map(hz => {
     @moondsp.Patch::build(patch => patch.input().lowpass(cutoff_hz=hz))
   })
-  { name, patch, body, voices, takes_shape: false, }
+  { name, patch, body, voices, }
 }
 
 ///|
