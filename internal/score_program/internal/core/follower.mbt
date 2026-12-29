@@ -20,6 +20,17 @@ struct Follower {
 }
 
 ///|
+let sound_control_mask : UInt64 = {
+  let mut mask = 0UL
+  for c in score_controls {
+    if c.is_about_sound() {
+      mask = mask | (1UL << c.encode())
+    }
+  }
+  mask
+}
+
+///|
 pub fn follower() -> Follower {
   {
     image: no_image,
@@ -76,64 +87,14 @@ fn has_mask_bit(lo : UInt64, hi : UInt64, bit : Int32) -> Bool {
 }
 
 ///|
-fn has_earlier_key(
-  keys : ReadOnlyArray[@control.Control],
-  limit : Int32,
-  key : @control.Control,
-) -> Bool {
-  for i in 0..<limit {
-    if keys[i] == key {
-      return true
-    }
-  }
-  false
-}
-
-///|
-/// A scalar inside every still switches at the branch boundary. Ordinary
-/// rate changes and mirrors alone cannot make a scalar vary.
-fn key_work(w : Image, route : Int32, key : @control.Control) -> Int32 {
-  let mut dynamic = false
-  let mut work = 0
-  for p = -route; p != 0; p = w[p] {
-    work += 1
-    let op = w[p + 1]
-    if ends_at(op, key) {
-      break
-    }
-    if !sets_key(w, op, key) {
-      continue
-    }
-    let mut gated = false
-    for link = w[p + 2]; link != 0; link = w[link] {
-      work += 1
-      if w[w[link + 1].abs()] == 20 {
-        gated = true
-      }
-    }
-    let has_provider = w[op] == TAG_CONTROL && control_has_provider(w[op + 1])
-    if has_provider {
-      work += control_work_cost(w[control_work(op, w[op + 2])])
-    }
-    if gated || has_provider {
-      dynamic = true
-    } else if key.nesting() is Override {
-      dynamic = false
-    }
-  }
-  if dynamic {
-    work
-  } else {
-    0
-  }
-}
-
-///|
 pub fn follower_work(f : Follower) -> Int32 {
   f.work
 }
 
 ///|
+/// Single-pass follow planner: identifies all dynamic keys in `keys` on `route`
+/// (excluding keys shadowed by a static outer `Override`) and computes the exact
+/// worst-case `WalkFollow` visit count (`O(R + K)`).
 fn plan_follows(
   out : Follower,
   w : Image,
@@ -141,11 +102,8 @@ fn plan_follows(
   keys : ReadOnlyArray[@control.Control],
   schema : ParamSchema,
 ) -> Unit {
-  let mut seen_lo = 0UL
-  let mut seen_hi = 0UL
-  let mut lo = 0UL
-  let mut hi = 0UL
-  let mut work = 0
+  let mut cand_lo = 0UL
+  let mut cand_hi = 0UL
   for i in 0..<keys.length() {
     let key = keys[i]
     if !key.follows() {
@@ -155,27 +113,108 @@ fn plan_follows(
     guard bit >= 0 && bit < FOLLOWER_MASK_BITS else {
       abort("follow key not in schema or exceeds 128-bit follower mask")
     }
-    if has_mask_bit(seen_lo, seen_hi, bit) {
-      continue
-    }
     if bit < 64 {
-      seen_lo = seen_lo | (1UL << bit)
+      cand_lo = cand_lo | (1UL << bit)
     } else {
-      seen_hi = seen_hi | (1UL << (bit - 64))
-    }
-    let cost = key_work(w, route, key)
-    if cost > 0 {
-      if bit < 64 {
-        lo = lo | (1UL << bit)
-      } else {
-        hi = hi | (1UL << (bit - 64))
-      }
-      work += cost
+      cand_hi = cand_hi | (1UL << (bit - 64))
     }
   }
-  out.keys_lo = lo
-  out.keys_hi = hi
-  out.schema = if (lo | hi) == 0UL { empty_schema } else { schema }
+  if (cand_lo | cand_hi) == 0UL {
+    out.keys_lo = 0UL
+    out.keys_hi = 0UL
+    out.schema = empty_schema
+    out.work = 0
+    return
+  }
+  let gain_code = @control.Control::Gain.encode()
+  let gate_ratio_code = @control.Control::GateRatio.encode()
+  // Pass 1: find which candidate keys are dynamic on this route.
+  // A scalar inside `.every` still switches at the branch boundary; ordinary
+  // rate changes and mirrors alone cannot make a scalar vary.
+  let mut dyn_lo = 0UL
+  let mut dyn_hi = 0UL
+  let mut has_passed = false
+  let cand_has_non_sound = (cand_lo & sound_control_mask.lnot()) != 0UL ||
+    cand_hi != 0UL
+  for p = -route; p != 0; p = w[p] {
+    let op = w[p + 1]
+    if place_of(op) >= 0 {
+      if !cand_has_non_sound {
+        break
+      }
+      has_passed = true
+      continue
+    }
+    let code = op_key_for_instrument(w, op, schema.instrument)
+    if code < 0 ||
+      (has_passed && @control.Control::is_encoded_about_sound(code)) {
+      continue
+    }
+    let bit = schema_slot_of_encoded(schema, code)
+    if !has_mask_bit(cand_lo, cand_hi, bit) {
+      continue
+    }
+    let mut gated = false
+    for link = w[p + 2]; link != 0; link = w[link] {
+      if w[w[link + 1].abs()] == 20 {
+        gated = true
+      }
+    }
+    let has_provider = w[op] == TAG_CONTROL && control_has_provider(w[op + 1])
+    if gated || has_provider {
+      if bit < 64 {
+        dyn_lo = dyn_lo | (1UL << bit)
+      } else {
+        dyn_hi = dyn_hi | (1UL << (bit - 64))
+      }
+    } else if code != gain_code && code != gate_ratio_code {
+      if bit < 64 {
+        dyn_lo = dyn_lo & (1UL << bit).lnot()
+      } else {
+        dyn_hi = dyn_hi & (1UL << (bit - 64)).lnot()
+      }
+    }
+  }
+  if (dyn_lo | dyn_hi) == 0UL {
+    out.keys_lo = 0UL
+    out.keys_hi = 0UL
+    out.schema = empty_schema
+    out.work = 0
+    return
+  }
+  // Pass 2: compute exact worst-case visit count of WalkFollow for (dyn_lo, dyn_hi).
+  let mut work = 0
+  let mut passed = false
+  let dyn_has_non_sound = (dyn_lo & sound_control_mask.lnot()) != 0UL ||
+    dyn_hi != 0UL
+  for p = -route; p != 0; p = w[p] {
+    work += 1
+    let op = w[p + 1]
+    if place_of(op) >= 0 {
+      if !dyn_has_non_sound {
+        break
+      }
+      passed = true
+      continue
+    }
+    let code = op_key_for_instrument(w, op, schema.instrument)
+    if code < 0 || (passed && @control.Control::is_encoded_about_sound(code)) {
+      continue
+    }
+    let bit = schema_slot_of_encoded(schema, code)
+    if !has_mask_bit(dyn_lo, dyn_hi, bit) {
+      continue
+    }
+    for link = w[p + 2]; link != 0; link = w[link] {
+      work += 1
+    }
+    if w[op] == TAG_CONTROL && control_has_provider(w[op + 1]) {
+      work += control_work_cost(w[control_work(op, w[op + 2])])
+    }
+  }
+  out.keys_lo = dyn_lo
+  out.keys_hi = dyn_hi
+  out.schema = schema
   out.work = work
 }
 
@@ -185,22 +224,10 @@ pub fn route_work(
   route : Int32,
   keys : ReadOnlyArray[@control.Control],
 ) -> Int32 {
-  let mut follow_params = 0
-  let mut work = 0
-  for i in 0..<keys.length() {
-    let key = keys[i]
-    if !key.follows() || has_earlier_key(keys, i, key) {
-      continue
-    }
-    if key.is_instrument_param() {
-      follow_params += 1
-      guard follow_params <= max_follow_slots else {
-        abort("follow key exceeds 128-bit follower mask")
-      }
-    }
-    work += key_work(Local(w), route, key)
-  }
-  work
+  let schema = param_schema(keys)
+  let f = follower()
+  plan_follows(f, Local(w), route, keys, schema)
+  f.work
 }
 
 ///|
@@ -234,49 +261,60 @@ pub fn follows(f : Follower, key : @control.Control) -> Bool {
 }
 
 ///|
-fn sample_unchecked(
+/// O(1) bit check against `f`'s active follow mask for an already-resolved
+/// schema slot index.
+pub fn has_follow_slot(f : Follower, slot : Int32) -> Bool {
+  has_mask_bit(f.keys_lo, f.keys_hi, slot)
+}
+
+///|
+/// Clear only the `K` active slots in `values` (`O(K)` via `ctz` bit-walk),
+/// locate `clock` once into `bus.located`, and walk `f.route` once (`O(R + K)`),
+/// populating `values[slot]` for every followed key present at this moment.
+/// Returns `true` if `f` has any followed keys, `false` otherwise.
+pub fn read_followed_controls(
   f : Follower,
   bus : BusReader,
-  key : @control.Control,
   clock : @transport.Clock,
-) -> @control.ControlValue {
-  let t = bus.time
+  values : FixedArray[@control.ControlValue],
+) -> Bool {
+  let lo = f.keys_lo
+  let hi = f.keys_hi
+  if (lo | hi) == 0UL {
+    return false
+  }
+  let absent = @control.ControlValue::absent()
+  let mut w_lo = lo
+  while w_lo != 0UL {
+    let bit = w_lo.ctz()
+    values[bit] = absent
+    w_lo = w_lo & (w_lo - 1UL)
+  }
+  let mut w_hi = hi
+  while w_hi != 0UL {
+    let bit = w_hi.ctz()
+    values[64 + bit] = absent
+    w_hi = w_hi & (w_hi - 1UL)
+  }
+  let t = bus.located
   f.locate(t, clock)
-  image_read_mixed(
+  walk_route(
     bus,
     f.image,
-    f.route,
-    key,
+    -f.route,
+    WalkFollow,
     t.c,
     t.num,
     t.den,
     f.entry,
     f.ticks,
+    f.schema.instrument,
+    f.schema,
+    lo,
+    hi,
+    values,
   )
-}
-
-///|
-pub fn sample_if_followed(
-  f : Follower,
-  bus : BusReader,
-  key : @control.Control,
-  clock : @transport.Clock,
-) -> @control.ControlValue {
-  if !follows(f, key) {
-    return @control.ControlValue::absent()
-  }
-  sample_unchecked(f, bus, key, clock)
-}
-
-///|
-pub fn sample(
-  f : Follower,
-  bus : BusReader,
-  key : @control.Control,
-  clock : @transport.Clock,
-) -> @control.ControlValue {
-  guard follows(f, key) else { abort("key has no follower") }
-  sample_unchecked(f, bus, key, clock)
+  true
 }
 
 ///|

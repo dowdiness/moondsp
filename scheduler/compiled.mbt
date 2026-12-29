@@ -38,9 +38,7 @@ priv struct CompiledPlayback {
   layouts : FixedArray[PoolLayout]
   session : @session.Session
   bus : @read.BusReader
-  cursor : @read.ControlCursor
-  live_feed : LiveFollowFeed
-  obs_feed : ObservingFollowFeed
+  follow_feed : FollowFeed
   place_reader : @read.PlaceReader
   rows : FixedArray[NoteRow]
   voices : FixedArray[FixedArray[NoteRow]]
@@ -97,7 +95,6 @@ fn CompiledPlayback::CompiledPlayback(
     { schema, keys, trigger_keys, defaults, takes_shape: takes_shape[i], }
   })
   let bus = @read.bus_reader()
-  let cursor = @read.control_cursor(bus)
   let pool_profiles = ReadOnlyArray::from_array(
     [
       for i, pool in pools => {
@@ -115,17 +112,17 @@ fn CompiledPlayback::CompiledPlayback(
     layouts,
     session,
     bus,
-    cursor,
-    live_feed: { binding: rows[0].binding, bus, clock, },
-    obs_feed: {
+    follow_feed: {
+      values: FixedArray::make(
+        @read.FOLLOWER_MASK_BITS,
+        @control.ControlValue::absent(),
+      ),
       row: rows[0],
-      bus,
-      clock,
       sample: 0L,
       material: 0.0,
       report: None,
     },
-    place_reader: @read.place_reader(cursor),
+    place_reader: @read.place_reader(bus),
     rows,
     voices: FixedArray::makei(pools.length(), i => {
       FixedArray::makei(pools[i].max_voices(), _ => NoteRow(max_slots))
@@ -540,12 +537,7 @@ fn control_index(k : @control.Control) -> Int32 {
 
 ///|
 fn NoteRow::slot_of(self : NoteRow, k : @control.Control) -> Int32 {
-  let code = k.encode()
-  if code < controls.length() {
-    code
-  } else {
-    @read.schema_slot_of_encoded(self.schema, code)
-  }
+  @read.schema_slot_of(self.schema, k)
 }
 
 ///|
@@ -558,16 +550,6 @@ fn NoteRow::value(
     self.values[slot]
   } else {
     @control.ControlValue::absent()
-  }
-}
-
-///|
-fn NoteRow::serial_of(self : NoteRow, k : @control.Control) -> Int64 {
-  let slot = self.slot_of(k)
-  if slot >= 0 {
-    self.serials[slot]
-  } else {
-    0L
   }
 }
 
@@ -596,46 +578,29 @@ fn NoteRow::follows(self : NoteRow, key : @control.Control) -> Bool {
 }
 
 ///|
-/// Reusable feed for steady-state follow pushes without signal observation.
-priv struct LiveFollowFeed {
-  mut binding : @read.Follower
-  bus : @read.BusReader
-  clock : @transport.Clock
-}
-
-///|
-fn LiveFollowFeed::value(
-  self : LiveFollowFeed,
-  key : @control.Control,
-) -> @control.ControlValue {
-  @read.sample_if_followed(self.binding, self.bus, key, self.clock)
-}
-
-///|
-/// Reusable feed for follow pushes with ADR-0037 signal observation using
-/// onset-cached serials (zero per-block route walks).
-priv struct ObservingFollowFeed {
+/// Reusable feed for steady-state follow pushes (both live and observing).
+/// Filled once per active voice by `read_followed_controls`, then read in O(1)
+/// by `VoicePool::push_follows` with zero score-image access.
+priv struct FollowFeed {
+  values : FixedArray[@control.ControlValue]
   mut row : NoteRow
-  bus : @read.BusReader
-  clock : @transport.Clock
   mut sample : Int64
   mut material : Double
   mut report : ((Int64, Int64, Int64, Double, Double) -> Unit)?
 }
 
 ///|
-fn ObservingFollowFeed::value(
-  self : ObservingFollowFeed,
+fn FollowFeed::value(
+  self : FollowFeed,
   key : @control.Control,
 ) -> @control.ControlValue {
-  let value = @read.sample_if_followed(
-    self.row.binding,
-    self.bus,
-    key,
-    self.clock,
-  )
+  let slot = @read.schema_slot_of(self.row.schema, key)
+  if slot < 0 || !@read.has_follow_slot(self.row.binding, slot) {
+    return @control.ControlValue::absent()
+  }
+  let value = self.values[slot]
   if !value.is_absent() && self.report is Some(report) {
-    let serial = self.row.serial_of(key)
+    let serial = self.row.serials[slot]
     if serial > 0L {
       report(
         self.sample,
@@ -658,7 +623,7 @@ pub fn PatternScheduler::observe_signals(
 ) -> Unit {
   self.signal_observer = observer
   if observer is None {
-    self.compiled.obs_feed.report = None
+    self.compiled.follow_feed.report = None
     for slots in self.compiled.voices {
       for row in slots {
         row.observing = false

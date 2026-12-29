@@ -41,34 +41,15 @@ fn CompiledPlayback::collect(
   let layout = self.layouts[row.pool]
   let schema = layout.schema
   row.schema = schema
-  let absent = @control.ControlValue::absent()
-  let slot_count = @read.schema_slot_count(schema)
-  for j in 0..<slot_count {
-    row.values[j] = absent
-  }
-  @read.begin_controls(self.cursor, q, i, instrument_slot~)
-  while @read.next_control(self.cursor) {
-    let code = @read.control_key_code(self.cursor)
-    let outer = @read.control_value(self.cursor)
-    let slot = @read.schema_slot_of_encoded(schema, code)
-    if slot >= 0 {
-      row.values[slot] = @control.Control::apply_encoded(
-        code,
-        current=row.values[slot],
-        outer~,
-      )
-    }
-  }
+  @read.read_onset_controls(
+    self.bus,
+    q,
+    i,
+    row.values,
+    schema~,
+    instrument_slot~,
+  )
   row.place = @read.place(q, i)
-  if row.values[control_index(Pan)].is_absent() {
-    row.values[control_index(Pan)] = @read.default_pan(q, i)
-  }
-  if row.values[control_index(Begin)].is_absent() {
-    row.values[control_index(Begin)] = @read.default_begin(q, i)
-  }
-  if row.values[control_index(End)].is_absent() {
-    row.values[control_index(End)] = @read.default_end(q, i)
-  }
   row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
   if onset.sound.kind is Sample {
     row.values[control_index(SampleNumber)] = @control.ControlValue(
@@ -251,34 +232,33 @@ fn PatternScheduler::push_pool_follows(
   pool : @moondsp.VoicePool[@control.Control],
 ) -> Unit {
   let c = self.compiled
-  let live = c.live_feed
-  let obs = c.obs_feed
+  let feed = c.follow_feed
   let sample = self.clock.sample()
-  obs.report = self.signal_observer
+  let observing = self.signal_observer is Some(_)
   for row in c.voices[pool_index] {
     if @read.follower_work(row.binding) == 0 {
       continue
     }
-    let sounding = match self.signal_observer {
-      Some(_) if row.observing && row.onset.epoch > 0L =>
-        if pool.voice_state(row.handle) is Idle {
-          false
-        } else {
-          obs.row = row
-          obs.sample = sample
-          obs.material = @read.material_time(row.binding, c.bus, self.clock)
-          pool.push_follows(row.handle, obs, value=ObservingFollowFeed::value)
-        }
-      _ => {
-        live.binding = row.binding
-        pool.push_follows(row.handle, live, value=LiveFollowFeed::value)
-      }
+    if pool.voice_state(row.handle) is Idle {
+      @read.retire(row.binding)
+      continue
     }
-    if !sounding {
+    ignore(
+      @read.read_followed_controls(row.binding, c.bus, self.clock, feed.values),
+    )
+    feed.row = row
+    if observing && row.observing && row.onset.epoch > 0L {
+      feed.sample = sample
+      feed.material = @read.located_time(c.bus)
+      feed.report = self.signal_observer
+    } else {
+      feed.report = None
+    }
+    if !pool.push_follows(row.handle, feed, value=FollowFeed::value) {
       @read.retire(row.binding)
     }
   }
-  obs.report = None
+  feed.report = None
 }
 
 ///|
@@ -377,7 +357,7 @@ fn PatternScheduler::render_window(
     // The places go to what is read in a line until the next update. A step that falls
     // due before the one after that has to be over by then.
     let ahead = self.clock.block_ticks(self.block_frames) * 2L
-    self.mix.places.follow(c.place_reader, c.cursor, c.run, ahead)
+    self.mix.places.follow(c.place_reader, c.run, ahead)
   }
   for i in 0..<c.carried {
     self.dispatch(i, begin)

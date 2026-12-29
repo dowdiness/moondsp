@@ -41,6 +41,8 @@ test "relocated rows and retained routes match local images" {
   let f = follower()
   let g = follower()
   let bus = bus_reader()
+  let onset_vals = FixedArray::make(schema_slot_count(empty_param_schema()), @control.ControlValue::absent())
+  let follow_vals = FixedArray::make(128, @control.ControlValue::absent())
   for i in 0..<6 {
     let p = if i % 3 == 0 { b } else { a }
     let dest = slots[i % 2]
@@ -62,16 +64,8 @@ test "relocated rows and retained routes match local images" {
           assert_eq(source_frame(x,k), source_frame(y,k))
           assert_eq(source_start(x,k), source_start(y,k))
           let read_gain = (q : ScoreQuery) => {
-            let cur = control_cursor(bus)
-            begin_controls(cur, q, k, instrument_slot=-1)
-            let mut v = @control.ControlValue::absent()
-            while next_control(cur) {
-              let code = control_key_code(cur)
-              if code == @control.Control::Gain.encode() {
-                v = @control.Control::apply_encoded(code, current=v, outer=control_value(cur))
-              }
-            }
-            v.unwrap_or(-1.0)
+            read_onset_controls(bus, q, k, onset_vals, schema=empty_param_schema(), instrument_slot=-1)
+            onset_vals[@control.Control::Gain.encode()].unwrap_or(-1.0)
           }
           assert_eq(read_gain(x), read_gain(y))
           if j == 0 {
@@ -82,7 +76,9 @@ test "relocated rows and retained routes match local images" {
       }
       assert_false(next_entry(shared))
       ignore(clock.advance(8192U))
-      assert_eq(sample(f,bus,Gain,clock).unwrap_or(-1.0), sample(g,bus,Gain,clock).unwrap_or(-1.0))
+      let f_gain = if read_followed_controls(f, bus, clock, follow_vals) { follow_vals[@control.Control::Gain.encode()].unwrap_or(-1.0) } else { -1.0 }
+      let g_gain = if read_followed_controls(g, bus, clock, follow_vals) { follow_vals[@control.Control::Gain.encode()].unwrap_or(-1.0) } else { -1.0 }
+      assert_eq(f_gain, g_gain)
     }
     retire(f)
     retire(g)
@@ -108,7 +104,8 @@ let ba : @read.ScoreMatch = @build.compare_scores(b,a)
 let q : @read.ScoreQuery = @read.rows(run)
 let span : @read.Span = @read.span()
 let bus : @read.BusReader = @read.bus_reader()
-let cur : @read.ControlCursor = @read.control_cursor(bus)
+let onset_vals : FixedArray[@control.ControlValue] = FixedArray::make(@read.schema_slot_count(@read.empty_param_schema()), @control.ControlValue::absent())
+let follow_vals : FixedArray[@control.ControlValue] = FixedArray::make(128, @control.ControlValue::absent())
 let carry : @read.Follower = @read.follower()
 let voice : @read.Follower = @read.follower()
 let keys : ReadOnlyArray[@control.Control] = [Gain,Pan]
@@ -127,22 +124,16 @@ pub fn exercise(n : Int) -> Double {
       if !@read.is_onset(q,0) { abort("missing onset") }
       if @read.project_span(q,0,span) is Exhausted || @read.start_tick(span) != 11520000000L || @read.finish_tick(span) != 23040000000L { abort("incorrect span") }
       @read.bind_follower(carry,q,0,keys,schema=@read.empty_param_schema())
-      @read.begin_controls(cur,q,0,instrument_slot=-1)
-      let mut g = @control.ControlValue::absent()
-      while @read.next_control(cur) {
-        let code = @read.control_key_code(cur)
-        if code == @control.Control::Gain.encode() {
-          g = @control.Control::apply_encoded(code, current=g, outer=@read.control_value(cur))
-        }
-      }
-      total += g.unwrap_or(-1.0)
+      @read.read_onset_controls(bus,q,0,onset_vals,schema=@read.empty_param_schema(),instrument_slot=-1)
+      total += onset_vals[@control.Control::Gain.encode()].unwrap_or(-1.0)
     }
     @read.transfer(carry,voice)
     @read.reserve_future(pool,0)
     @read.reserve_follower(pool,voice)
     total += @read.reserved_work(pool).to_double()
     ignore(clock.advance(48000U))
-    total += @read.sample(voice,bus,Gain,clock).unwrap_or(-1.0)
+    ignore(@read.read_followed_controls(voice,bus,clock,follow_vals))
+    total += follow_vals[@control.Control::Gain.encode()].unwrap_or(-1.0)
     @read.retire(voice)
   }
   total

@@ -6,7 +6,7 @@ const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
 
 ///|
 /// Total bits in the inline 2-word (`keys_lo`, `keys_hi`) `Follower` mask.
-const FOLLOWER_MASK_BITS : Int32 = 128
+pub const FOLLOWER_MASK_BITS : Int32 = 128
 
 ///|
 /// Maximum continuously-followed instrument parameters representable in the

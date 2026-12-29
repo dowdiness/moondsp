@@ -168,7 +168,7 @@ fn check_window(
 ) -> Unit raise {
   let w = score.words
   let bus = @build.bus_reader()
-  let cursor = @build.control_cursor(bus)
+  let empty_schema = @read.empty_param_schema()
   let binding = @read.follower()
   let image = ScoreImage(w)
   let material = image.material_for_part(part)
@@ -223,30 +223,14 @@ fn check_window(
         Instrument => note.sound.slot
         Sample => -1
       }
-      @build.begin_controls(cursor, q, i, instrument_slot=inst_slot)
-      while @build.next_control(cursor) {
-        let code = @build.control_key_code(cursor)
-        let outer = @build.control_value(cursor)
-        if code < score_controls.length() {
-          raw_controls[code] = @control.Control::apply_encoded(
-            code,
-            current=raw_controls[code],
-            outer~,
-          )
-        }
-      }
-      let pan_i = @control.Control::Pan.encode()
-      if raw_controls[pan_i].is_absent() {
-        raw_controls[pan_i] = @build.default_pan(q, i)
-      }
-      let begin_i = @control.Control::Begin.encode()
-      if raw_controls[begin_i].is_absent() {
-        raw_controls[begin_i] = @build.default_begin(q, i)
-      }
-      let end_i = @control.Control::End.encode()
-      if raw_controls[end_i].is_absent() {
-        raw_controls[end_i] = @build.default_end(q, i)
-      }
+      @build.read_onset_controls(
+        bus,
+        q,
+        i,
+        raw_controls,
+        schema=empty_schema,
+        instrument_slot=inst_slot,
+      )
       let controls : Array[Double?] = [
         for j in 0..<score_controls.length() => raw_controls[j].get()
       ]

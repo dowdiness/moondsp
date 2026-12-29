@@ -83,20 +83,13 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   assert_false(@read.is_onset(q, 0))
   assert_true(@read.next_entry(run))
   assert_true(@read.is_onset(q, 0))
-  let cursor = @read.control_cursor(b)
-  @read.begin_controls(cursor, q, 0, instrument_slot=-1)
-  let mut gain = @control.ControlValue::absent()
-  while @read.next_control(cursor) {
-    let code = @read.control_key_code(cursor)
-    if code == @control.Control::Gain.encode() {
-      gain = @control.Control::apply_encoded(
-        code,
-        current=gain,
-        outer=@read.control_value(cursor),
-      )
-    }
-  }
-  assert_eq(gain.get(), Some(0.0))
+  let schema = @read.empty_param_schema()
+  let values = FixedArray::make(
+    @read.schema_slot_count(schema),
+    @control.ControlValue::absent(),
+  )
+  @read.read_onset_controls(b, q, 0, values, schema~, instrument_slot=-1)
+  assert_eq(values[@control.Control::Gain.encode()].get(), Some(0.0))
   @read.bind_follower(
     carry,
     q,
@@ -118,7 +111,12 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   assert_true(@core.replace(run, @build.compare_scores(p, next)))
   clock.set_tempo(@transport.Tempo(240.0))
   assert_true(clock.advance(72000U) is Completed)
-  let v = @read.sample(voice, b, Gain, clock).get().unwrap()
+  let follow_values = FixedArray::make(
+    @read.FOLLOWER_MASK_BITS,
+    @control.ControlValue::absent(),
+  )
+  assert_true(@read.read_followed_controls(voice, b, clock, follow_values))
+  let v = follow_values[@control.Control::Gain.encode()].get().unwrap()
   assert_true((v - 143999.0 / 384000.0).abs() < 1.0e-15)
   assert_true(clock.advance(24000U) is Completed)
   assert_true(@read.begin_window(run) is Completed)
@@ -244,6 +242,10 @@ test "only patch reads retain a route, with one cost per key even when bindings 
   let q = @read.rows(run)
   let f = @read.follower()
   let b = @read.bus_reader()
+  let follow_values = FixedArray::make(
+    @read.FOLLOWER_MASK_BITS,
+    @control.ControlValue::absent(),
+  )
   assert_true(@read.begin_window(run) is Completed)
   assert_true(@read.next_entry(run))
   @read.bind_follower(f, q, 0, [Pan, Gate], schema=@read.empty_param_schema())
@@ -258,8 +260,9 @@ test "only patch reads retain a route, with one cost per key even when bindings 
   assert_eq(@read.follower_work(f), 9)
   for i in 0..<5 {
     let before = @build.visits(b)
+    assert_true(@read.read_followed_controls(f, b, clock, follow_values))
     assert_true(
-      (@read.sample(f, b, Gain, clock).get().unwrap() -
+      (follow_values[@control.Control::Gain.encode()].get().unwrap() -
       (5 - i).to_double() / 10.0).abs() <
       1.0e-15,
     )

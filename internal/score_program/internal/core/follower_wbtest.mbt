@@ -279,3 +279,111 @@ test "#803 phase 1: held Follower preserves its schema and bindings when control
   assert_true(follows(next, k2))
   assert_eq(held.work, next.work)
 }
+
+///|
+test "#803 phase 3: single-pass route_work is O(R + K), excludes shadowed overrides, and keeps multiply" {
+  // Route with 4 links:
+  //   op_gain_dyn  @ 4:  Gain signal (cost 3)
+  //   op_gain_stat @ 14: Gain static 0.5 (Multiply — does NOT shadow inner dynamic Gain)
+  //   op_pan_dyn   @ 24: Pan signal (cost 5)
+  //   op_pan_stat  @ 34: Pan static 0.25 (Override — shadows inner dynamic Pan)
+  //   op_lpf_dyn   @ 44: LowpassCutoff signal (cost 4)
+  //   route chain: -54 -> 58 -> 62 -> 66 -> 70 -> 0 (R = 5 links)
+  let w = FixedArray::make(80, 0)
+  w[1] = 9 // signal provider
+  // op_gain_dyn @ 4
+  w[4] = 25
+  w[5] = 2
+  w[6] = 1
+  w[9] = 1
+  w[10] = @control.Control::Gain.encode()
+  w[11] = 3
+  // op_gain_stat @ 14 (static 0.5)
+  let half_bits = (0.5 : Double).reinterpret_as_int64()
+  w[14] = 25
+  w[15] = 1
+  w[16] = 3
+  w[19] = (half_bits & 0xffffffffL).to_int()
+  w[20] = (half_bits >> 32).to_int()
+  w[21] = @control.Control::Gain.encode()
+  // op_pan_dyn @ 24
+  w[24] = 25
+  w[25] = 2
+  w[26] = 1
+  w[29] = 1
+  w[30] = @control.Control::Pan.encode()
+  w[31] = 5
+  // op_pan_stat @ 34 (static Override)
+  w[34] = 25
+  w[35] = 1
+  w[36] = 3
+  w[41] = @control.Control::Pan.encode()
+  // op_lpf_dyn @ 44
+  w[44] = 25
+  w[45] = 2
+  w[46] = 1
+  w[49] = 1
+  w[50] = @control.Control::LowpassCutoff.encode()
+  w[51] = 4
+  // route chain
+  w[54] = 58
+  w[55] = 4
+  w[58] = 62
+  w[59] = 14
+  w[62] = 66
+  w[63] = 24
+  w[66] = 70
+  w[67] = 34
+  w[70] = 0
+  w[71] = 44
+
+  let keys : ReadOnlyArray[@control.Control] = [
+    @control.Gain,
+    @control.Pan,
+    @control.LowpassCutoff,
+  ]
+  let f = follower()
+  plan_follows(f, Local(w), -54, keys, param_schema(keys))
+  assert_true(follows(f, @control.Gain))
+  assert_false(follows(f, @control.Pan))
+  assert_true(follows(f, @control.LowpassCutoff))
+  // Single-pass cost: 5 route links + 3 (Gain provider) + 4 (LPF provider) = 12
+  // (old O(K * R) would have been 5*2 + 3 + 4 = 17).
+  assert_eq(f.work, 12)
+  assert_eq(route_work(w, -54, keys), 12)
+}
+
+///|
+test "#803 phase 3: read_followed_controls O(K) ctz clear isolates reused buffer across voices" {
+  let k0 = @control.Control::FollowParam(0, instrument=3)
+  let k1 = @control.Control::FollowParam(65, instrument=3)
+  let schema = param_schema([k0, k1])
+  let s0 = schema_slot_of(schema, k0)
+  let s1 = schema_slot_of(schema, k1)
+  assert_true(s0 >= 23 && s0 < 64)
+  assert_true(s1 >= 23)
+
+  // Shared buffer pre-seeded with stale sentinel values in all slots.
+  let values = FixedArray::make(128, @control.ControlValue(999.0))
+  let w = FixedArray::make(32, 0)
+  // Static-only route with no ops: route = 0, but manually mark k0 active to
+  // verify ctz clears only active bits and leaves inactive bits untouched
+  // (which FollowFeed guards with has_follow_slot).
+  let f = follower()
+  f.image = Local(w)
+  f.route = 0
+  f.schema = schema
+  f.keys_lo = 1UL << s0
+  f.keys_hi = 0UL
+  let bus = bus_reader()
+  let clock = @transport.Clock::at_start(
+    try! @transport.Tempo(120.0),
+    try! @transport.SampleRate(48000.0),
+  )
+  assert_true(read_followed_controls(f, bus, clock, values))
+  assert_true(values[s0].is_absent())
+  assert_true(has_follow_slot(f, s0))
+  assert_false(has_follow_slot(f, s1))
+  // Inactive slot was not cleared (O(K) clear only touched bit s0).
+  assert_eq(values[s1].get(), Some(999.0))
+}

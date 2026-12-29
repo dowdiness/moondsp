@@ -25,7 +25,16 @@ let run : @read.Performance = @arena.performance(
 let bus : @read.BusReader = @read.bus_reader()
 
 ///|
-let cursor : @read.ControlCursor = @read.control_cursor(bus)
+let onset_vals : FixedArray[@control.ControlValue] = FixedArray::make(
+  @read.schema_slot_count(@read.empty_param_schema()),
+  @control.ControlValue::absent(),
+)
+
+///|
+let follow_vals : FixedArray[@control.ControlValue] = FixedArray::make(
+  @read.FOLLOWER_MASK_BITS,
+  @control.ControlValue::absent(),
+)
 
 ///|
 let keys : ReadOnlyArray[@control.Control] = [Gain, Pan]
@@ -114,19 +123,15 @@ pub fn window(voice : Int32) -> Double {
       guard @read.project_span(q, i, span) is Completed else {
         abort("bad span")
       }
-      @read.begin_controls(cursor, q, i, instrument_slot=-1)
-      let mut gain = @control.ControlValue::absent()
-      while @read.next_control(cursor) {
-        let code = @read.control_key_code(cursor)
-        if code == @control.Control::Gain.encode() {
-          gain = @control.Control::apply_encoded(
-            code,
-            current=gain,
-            outer=@read.control_value(cursor),
-          )
-        }
-      }
-      sum += gain.unwrap_or(1.0)
+      @read.read_onset_controls(
+        bus,
+        q,
+        i,
+        onset_vals,
+        schema=@read.empty_param_schema(),
+        instrument_slot=-1,
+      )
+      sum += onset_vals[@control.Control::Gain.encode()].unwrap_or(1.0)
       @read.bind_follower(
         voices[voice],
         q,
@@ -143,5 +148,9 @@ pub fn window(voice : Int32) -> Double {
 ///|
 #export_name("follow")
 pub fn follow(i : Int32) -> Double {
-  @read.sample(voices[i], bus, Gain, clock).unwrap_or(-1.0)
+  if @read.read_followed_controls(voices[i], bus, clock, follow_vals) {
+    follow_vals[@control.Control::Gain.encode()].unwrap_or(-1.0)
+  } else {
+    -1.0
+  }
 }

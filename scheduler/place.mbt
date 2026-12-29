@@ -127,7 +127,6 @@ fn Place::set(self : Place, control : PlaceControl, value : Double) -> Unit {
 fn Place::follow(
   self : Place,
   reader : @read.PlaceReader,
-  cursor : @read.ControlCursor,
   said : FixedArray[@control.ControlValue],
   period : Int32,
 ) -> Unit {
@@ -137,16 +136,7 @@ fn Place::follow(
     let value = @read.place_value(reader, way, input.source)
     self.set(input, value.unwrap_or(input.usual))
   }
-  said.fill(@control.ControlValue::absent())
-  @read.begin_way(reader, way)
-  while @read.next_control(cursor) {
-    let code = @read.control_key_code(cursor)
-    said[code] = @control.Control::apply_encoded(
-      code,
-      current=said[code],
-      outer=@read.control_value(cursor),
-    )
-  }
+  @read.read_place_controls(reader, way, said)
   for filter in self.filters {
     self.set(filter, said[filter.source].unwrap_or(filter.usual))
   }
@@ -410,7 +400,6 @@ fn Places::play(self : Places, part : Int32) -> Unit {
 fn Places::follow(
   self : Places,
   reader : @read.PlaceReader,
-  cursor : @read.ControlCursor,
   run : @read.Performance,
   ahead : Int64,
 ) -> Unit {
@@ -422,7 +411,7 @@ fn Places::follow(
     let section = self.sections[part]
     for place in self.places {
       if place.section == section {
-        place.follow(reader, cursor, self.said, self.period)
+        place.follow(reader, self.said, self.period)
       }
     }
   }
