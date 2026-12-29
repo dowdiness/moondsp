@@ -45,12 +45,12 @@ at build time; edit it here rather than maintaining a second copy in the app.
 The HTML also renders directly in Markdown viewers without a Markdown parser
 in the browser bundle. Keep each runnable example in a standalone
 `<p><code>…</code></p>` on one source line. Use `<br>` for line breaks.
-The documentation check parses these scores and the fenced Mini examples
-below, skipping inline fragments in explanatory text.
+The tests of `cli/check` play these scores and the fenced Mini examples below,
+skipping inline fragments in explanatory text.
 
 A table after `<!-- vocabulary: … -->` is made from the vocabulary in
 `mini/vocabulary.mbt`, as the command line's help and the editor's completion are.
-Change its words there, then run `scripts/check-cookbook-mini.py --write`.
+Change its words there, then run `moon test --target native cli/check --update`.
 
 <!-- LIVE_SYNTAX_REFERENCE_START -->
 <h2 id="top-level-forms">Sounds</h2>
@@ -64,7 +64,42 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
   <dt>.transpose(n)</dt><dd>move the pitch by whole semitones, down if negative; an octave is 12</dd>
 </dl>
 <p><code>let hook = note("B4 D5 A5@4 F#5 G5"); let harmony = chord("Gmaj7 Aadd9").range("F#3 B4").voiceLead().slow(2); hook.transpose(3).s("piano_c6") + harmony.transpose(3).s("pad")</code></p>
-<p class="cheat-note">Drums: <code>bd</code> kick, <code>sd</code> snare, <code>hh</code> closed hat, <code>oh</code> open hat, <code>cp</code> clap, <code>boom</code> long kick, <code>tom</code>, <code>rim</code>, <code>cowbell</code>, <code>shaker</code>, <code>crash</code>. Instruments: <code>triangle</code> (the default), <code>bass</code>, <code>pad</code>, <code>pluck</code>, <code>sawtooth</code>, <code>epiano</code>, <code>organ</code>, <code>marimba</code>, <code>bell</code>, <code>glass</code>, <code>harp</code>, <code>strings</code>, <code>brass</code>, <code>flute</code>, <code>lead</code>, <code>sub</code>, <code>acid</code>.</p>
+<p class="cheat-note">Drums:</p>
+<!-- vocabulary: bd sd hh oh cp boom tom rim cowbell shaker crash -->
+<dl class="names">
+  <dt>bd</dt><dd>kick drum</dd>
+  <dt>sd</dt><dd>snare drum</dd>
+  <dt>hh</dt><dd>closed hi-hat</dd>
+  <dt>oh</dt><dd>open hi-hat</dd>
+  <dt>cp</dt><dd>hand clap</dd>
+  <dt>boom</dt><dd>long, deep kick that plays notes</dd>
+  <dt>tom</dt><dd>tom drum that plays notes</dd>
+  <dt>rim</dt><dd>rim shot</dd>
+  <dt>cowbell</dt><dd>cowbell</dd>
+  <dt>shaker</dt><dd>shaker</dd>
+  <dt>crash</dt><dd>crash cymbal</dd>
+</dl>
+<p class="cheat-note">Instruments; a note plays <code>triangle</code> unless <code>.s</code> says otherwise:</p>
+<!-- vocabulary: triangle bass pad pluck sawtooth epiano organ marimba bell glass harp strings brass flute lead sub acid -->
+<dl class="names">
+  <dt>triangle</dt><dd>soft triangle tone</dd>
+  <dt>bass</dt><dd>bass line</dd>
+  <dt>pad</dt><dd>slow-swelling pad</dd>
+  <dt>pluck</dt><dd>short plucked note</dd>
+  <dt>sawtooth</dt><dd>bright sawtooth lead</dd>
+  <dt>epiano</dt><dd>electric piano</dd>
+  <dt>organ</dt><dd>drawbar organ</dd>
+  <dt>marimba</dt><dd>wooden bars</dd>
+  <dt>bell</dt><dd>bright bell that rings</dd>
+  <dt>glass</dt><dd>struck glass</dd>
+  <dt>harp</dt><dd>plucked string that rings</dd>
+  <dt>strings</dt><dd>slow string section</dd>
+  <dt>brass</dt><dd>brass section</dd>
+  <dt>flute</dt><dd>breathy flute</dd>
+  <dt>lead</dt><dd>bright square lead</dd>
+  <dt>sub</dt><dd>deep, pure bass</dd>
+  <dt>acid</dt><dd>squelching bass</dd>
+</dl>
 <p class="cheat-note"><code>.s("bass pad")</code> chooses the sound per step, as quoted notation does everywhere, and takes any sound, samples too. Each note takes the instrument at its onset and keeps it while it sounds. <code>s("bass")</code>, <code>s("sub")</code>, <code>s("acid")</code> and <code>s("boom")</code> play C2, <code>s("tom")</code> plays A2, a sample plays the pitch it was recorded at, and every other instrument plays C4. <code>.s("…")</code> after it keeps that pitch and replaces the sound. The built-in drums sound the same at any pitch, except <code>boom</code>, <code>tom</code> and <code>crash</code>. <code>.transpose()</code> shifts notes, finished chord voicings and sounds played by name.</p>
 <p class="cheat-note">Notes: <code>C4</code> = MIDI 60 (<code>C-1</code> = 0 through <code>G9</code> = 127). Use <code>#</code> or <code>b</code> for accidentals; octave defaults to 4.</p>
 <p class="cheat-note">Chords: <code>C</code> major, <code>Cm</code> minor; also <code>7</code>, <code>maj7</code>, <code>m7</code>, <code>dim</code>, <code>aug</code>, <code>sus2</code>, <code>sus4</code>, <code>6</code>, <code>m6</code>, <code>add9</code>, <code>9</code>, <code>maj9</code>, <code>m9</code>, <code>mMaj9</code>, <code>11</code>, <code>m11</code>, <code>13</code>, <code>maj13</code>, <code>m13</code>. Append compact modifiers (<code>b5</code>, <code>#5</code>, <code>b9</code>, <code>#9</code>, <code>#11</code>, <code>b13</code>, <code>add9</code>, <code>add11</code>, <code>add13</code>, <code>no3</code>, <code>no5</code>) and slash bass (<code>Fmaj7/C</code>, <code>Cm9/G/2</code>) without parentheses or colons. Write exact voicings as note names with octaves (<code>{C3,Eb3,G3,Bb3,D4}</code>) or MIDI integers (<code>{48,51,55,58,62}</code>), strictly ascending with no spaces, and mix all three freely in one pattern. In <code>chord("C+7")</code>, the quoted <code>+</code> is part of the chord name, not an overlay.</p>
@@ -84,16 +119,22 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
 <h2 id="samples">Samples</h2>
 <p class="cheat-note">Live and the CLI keep mono and stereo WAV or FLAC recordings in their original layout by default. Omitting <code>channels</code> means <code>"channels":"preserve"</code>. To average stereo channels, import a manifest such as <code>{"samples":[{"name":"forest","file":"forest.wav","root":"C4","channels":"mono"}]}</code>. Live keeps this choice when you reconnect or replace the file. Stereo <code>.pan(0)</code> keeps both channels at unity. Moving left or right fades only the opposite channel. Mono keeps equal-power pan.</p>
 <p class="cheat-note">In Live, open Sounds → Local samples, choose a WAV or FLAC, enter <code>breath</code> and root <code>A4</code>, then Add. Prepared means you can preview it. Press Play to load it into the engine. Loaded confirms installation. A refused replacement keeps the previous sound. Try <code>s("bd breath hh breath")</code> or <code>note("A4 A5").s("breath") + s("piano_c4")</code>. Export the manifest separately from the score. After reloading, import the manifest and reconnect each local file. The command line reads the same JSON when it is named <code>samples.json</code> and lies beside the score.</p>
-<dl>
-  <dt>s("piano_c4")</dt><dd>a recorded sample at the pitch it was recorded at</dd>
-  <dt>note("C4 E4").s("piano_c4")</dt><dd>a sample at each note's pitch, transposed by playing it faster or slower</dd>
-  <dt>piano_c2 piano_c4 piano_c6</dt><dd>grand piano</dd>
-  <dt>upright_a4</dt><dd>upright piano</dd>
-  <dt>mbira_e3 mbira_b4 mbira_fs5</dt><dd>mbira</dd>
-  <dt>kalimba_cs5 kalimba_g5</dt><dd>kalimba</dd>
-  <dt>ping burst</dt><dd>a decaying sine ping (A4) and a short noise burst</dd>
+<p class="cheat-note"><code>s("piano_c4")</code> plays a sample at the pitch it was recorded at. <code>note("C4 E4").s("piano_c4")</code> plays it at each note's pitch, faster or slower than it was recorded.</p>
+<!-- vocabulary: piano_c2 piano_c4 piano_c6 upright_a4 mbira_e3 mbira_b4 mbira_fs5 kalimba_cs5 kalimba_g5 ping burst -->
+<dl class="names">
+  <dt>piano_c2</dt><dd>grand piano, C2</dd>
+  <dt>piano_c4</dt><dd>grand piano, C4</dd>
+  <dt>piano_c6</dt><dd>grand piano, C6</dd>
+  <dt>upright_a4</dt><dd>upright piano, A4</dd>
+  <dt>mbira_e3</dt><dd>mbira, E3</dd>
+  <dt>mbira_b4</dt><dd>mbira, B4</dd>
+  <dt>mbira_fs5</dt><dd>mbira, F#5</dd>
+  <dt>kalimba_cs5</dt><dd>kalimba, C#5</dd>
+  <dt>kalimba_g5</dt><dd>kalimba, G5</dd>
+  <dt>ping</dt><dd>decaying sine ping</dd>
+  <dt>burst</dt><dd>short noise burst</dd>
 </dl>
-<p class="cheat-note">Each factory recording's name ends in its root note; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. Built-in sounds are not equally loud: level them by ear with <code>.gain</code>. The factory recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
+<p class="cheat-note">Each factory recording's name ends in its root note; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. <code>ping</code> is an A4. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. Built-in sounds are not equally loud: level them by ear with <code>.gain</code>. The factory recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
 <!-- vocabulary: .begin .end .speed -->
 <dl>
   <dt>.begin(value)</dt><dd>start a sample at this part of its length (cut, trim, skip), from 0 to 1</dd>
@@ -112,7 +153,7 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
 <p><code>s("ping").slice(4, "0 ~ [1 2] 3")</code></p>
 <p class="cheat-note">The index pattern sets the rhythm. Play the first quarter, rest for one beat, play slices 1 and 2 on the third beat, then play slice 3. Append <code>.rev()</code> to reverse the order of events in the cycle, or <code>.speed(-1)</code> to play each slice backwards.</p>
 <p><code>s("ping").loopAt(2)</code></p>
-<p class="cheat-note"><code>.loopAt(n)</code> takes any n above 0 and makes the pattern n times as long too. At 120 BPM two cycles last four seconds. The ping plays more slowly and sounds lower. Adding <code>.speed(2)</code> doubles the fitted rate, so the recording ends after two seconds and the next trigger still comes at four seconds.</p>
+<p class="cheat-note"><code>.loopAt(cycles)</code> takes any number above 0 and makes the pattern that many times as long too. At 120 BPM two cycles last four seconds. The ping plays more slowly and sounds lower. Adding <code>.speed(2)</code> doubles the fitted rate, so the recording ends after two seconds and the next trigger still comes at four seconds.</p>
 <p><code>s("ping").slice(4, "0 1 2 3").loopAt(2)</code></p>
 <p><code>s("ping").loopAt(2).slice(4, "0 1 2 3")</code></p>
 <p class="cheat-note">Try these lines separately. In the first, <code>.loopAt(2)</code> stretches the four triggers across two cycles, one per second at 120 BPM. In the second, the final <code>.slice()</code> supplies four triggers per cycle, one every half second. Both use the same fitted playback rate.</p>
@@ -144,14 +185,14 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
 <p class="cheat-note">0.31 seconds total, independent of tempo. Omit hold to follow the pattern's note length. Omitted parts use the sound's defaults; release starts from the current level.</p>
 <p><code>note("E4 G4 A4 B4").s("organ")<br>&nbsp;&nbsp;.decay("0.1 0.1 0.1 0.6")<br>&nbsp;&nbsp;.release(0.2)</code></p>
 <p class="cheat-note"><code>.decay</code> falls to the <code>.sustain</code> of the score, or else to that of the sound, or else to 0. So <code>.decay(0.1)</code> makes a short, struck note of a held one. Write <code>.sustain(0)</code> too on bass, pad, triangle, sawtooth, brass, flute and lead, which stay at a level of their own. Give each note its own time with a pattern, as with <code>.gain("0.8 0.4")</code>.</p>
-<p class="cheat-note"><code>.gate(0.4)</code> keeps every onset in place and scales each note's sounding duration to 40% of its step, leaving the rest silent. <code>.gate(0)</code> is silent; <code>.gate(1)</code> keeps the full step. The gate follows tempo and accepts any decimal from 0 to 1 without affecting exact-time precision. An explicit <code>.hold(s)</code> uses physical seconds instead and overrides the event-derived ending. On samples and most sounds, it also takes the place of the decay and the sustain. On epiano, organ, strings, brass, flute, lead, sub, acid and sounds of your own, the <code>.decay</code> follows it. With a decay, such a note lasts at least for its attack and hold, and longer if its gate is; without one, it ends after them, whatever its gate is.</p>
+<p class="cheat-note"><code>.gate(0.4)</code> keeps every onset in place and scales each note's sounding duration to 40% of its step, leaving the rest silent. <code>.gate(0)</code> is silent; <code>.gate(1)</code> keeps the full step. The gate follows tempo and accepts any decimal from 0 to 1 without affecting exact-time precision. An explicit <code>.hold(value)</code> uses physical seconds instead and overrides the event-derived ending. On samples and most sounds, it also takes the place of the decay and the sustain. On epiano, organ, strings, brass, flute, lead, sub, acid and sounds of your own, the <code>.decay</code> follows it. With a decay, such a note lasts at least for its attack and hold, and longer if its gate is; without one, it ends after them, whatever its gate is.</p>
 <p class="cheat-note">Room and delay are shared stereo effects for every part. Delay locks to the active BPM (default 0.75 beats left / 1.0 beat right, feedback 0.42, damping 0.35). Configure the shared delay bus at the top level with <code>delay(left_beats, right_beats?, feedback?, damping?);</code> before a pattern or song (omitting <code>right_beats</code> defaults to <code>left_beats</code>; feedback and damping range from 0 to 0.95). The shared delay buffer has a 2-second maximum length; longer beat values at low BPM are clamped to 2 seconds. Both tails continue across note endings, section changes, <code>silence()</code>, and live edits. Pause freezes playback and effect tails; Play resumes them. Restart clears the room and delay state.</p>
 <p class="cheat-note"><code>.duck(0)</code> is off (default); <code>.duck(0.8)</code> ducks a voice by 80% on every <code>bd</code> kick onset, also of an instrument or a sample of your own called <code>bd</code>, and releases smoothly over 160 ms, leaving the kick itself full-scale even when applied to a <code>stack</code>. Shape the shared master bus at the top level with <code>master(drive, compression?);</code> (both 0–1; omitted <code>compression</code> defaults to 0; <code>master(0, 0)</code> is transparent bypass) for soft-knee saturation and bus glue without harsh clipping.</p>
-<p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, <code>.room(n)</code>, <code>.delay(n)</code>, <code>.duck(n)</code>, <code>.lpf(hz, resonance?)</code>, and <code>.hpf(hz, resonance?)</code> apply to every sound, including drums (except that the <code>bd</code> kick trigger never self-ducks).</p>
+<p class="cheat-note"><code>.gain(value)</code>, <code>.pan(value)</code>, <code>.room(value)</code>, <code>.delay(value)</code>, <code>.duck(value)</code>, <code>.lpf(cutoff, resonance?)</code>, and <code>.hpf(cutoff, resonance?)</code> apply to every sound, including drums (except that the <code>bd</code> kick trigger never self-ducks).</p>
 <p class="cheat-note"><code>.param("name", value)</code> sets a control that an instrument of the host or a sound of your own declares. The value is a number, a pattern, or a signal, and is checked against the range that the control declares. Sounds without the control stay as they are, but one written before it must have it. A sound does not count once a later <code>.s</code> always replaces it: <code>.s("loud")</code> and <code>.s("loud,~")</code> do, while <code>.s("loud ~")</code>, <code>.s("loud?")</code> and <code>.s("loud(3,8)")</code> leave room for it. Layers are judged one by one. A sound in a rhythm without hits, such as <code>bell(0,8)</code>, does not count either.</p>
 
 <h2 id="changing-values">Values that change over time</h2>
-<p class="cheat-note">Controls such as <code>.gain(n)</code> and <code>.pan(n)</code> take a number, a quoted pattern of numbers such as <code>.gain("0.3 0.8")</code>, or a signal. Quoted notation works as in <code>note("...")</code>, except <code>?</code>. A sounding note follows these changes, including its release. Its envelope does not: <code>.attack</code>, <code>.hold</code>, <code>.decay</code>, <code>.sustain</code> and <code>.release</code> are chosen when a note starts.</p>
+<p class="cheat-note">Controls such as <code>.gain(value)</code> and <code>.pan(value)</code> take a number, a quoted pattern of numbers such as <code>.gain("0.3 0.8")</code>, or a signal. Quoted notation works as in <code>note("...")</code>, except <code>?</code>. A sounding note follows these changes, including its release. Its envelope does not: <code>.attack</code>, <code>.hold</code>, <code>.decay</code>, <code>.sustain</code> and <code>.release</code> are chosen when a note starts.</p>
 <!-- vocabulary: signals sine.range sine.fast sine.slow -->
 <dl>
   <dt>ramp</dt><dd>rises from 0 to 1 in the first cycle, then stays at 1</dd>
@@ -174,7 +215,7 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
 <p><code>note("C2").slow(4)<br>&nbsp;&nbsp;.lpf(saw.range(200, 4000).slow(4))<br>&nbsp;&nbsp;.pan(sine)</code></p>
 <p class="cheat-note"><code>saw.range(1, 0)</code> falls from 1 to 0. A note starts from the value at its onset, then follows once per audio block. Limits such as room and delay 0–1 apply to every value a pattern or signal can take.</p>
 <p><code>note("C3").slow(4).release(2).fadeOut(4)<br>&nbsp;&nbsp;.lpf(ramp.range(200, 4000).slow(4))</code></p>
-<p class="cheat-note">The other signals repeat every period. <code>ramp</code> runs once from the start of the section, or outside a song from where the pattern enters (playback, or the live edit that added or changed it), and then keeps its end value, through the release and the following cycles. Reversing a pattern changes event order, not the direction of a ramp. Changing a loop member restarts its ramp at the edit, without rewinding the pattern. A tempo change alone preserves its progress. <code>.fadeIn(n)</code> is <code>.gain(ramp.slow(n))</code> and <code>.fadeOut(n)</code> is <code>.gain(ramp.range(1, 0).slow(n))</code>; both multiply any other gain.</p>
+<p class="cheat-note">The other signals repeat every period. <code>ramp</code> runs once from the start of the section, or outside a song from where the pattern enters (playback, or the live edit that added or changed it), and then keeps its end value, through the release and the following cycles. Reversing a pattern changes event order, not the direction of a ramp. Changing a loop member restarts its ramp at the edit, without rewinding the pattern. A tempo change alone preserves its progress. <code>.fadeIn(cycles)</code> is <code>.gain(ramp.slow(cycles))</code> and <code>.fadeOut(cycles)</code> is <code>.gain(ramp.range(1, 0).slow(cycles))</code>; both multiply any other gain.</p>
 
 <h2>Rhythm</h2>
 <p class="cheat-note">One cycle is one bar of four beats. BPM counts beats: at the default 120 BPM, one cycle lasts two seconds, so <code>s("bd hh sd hh")</code> plays quarter notes.</p>
@@ -192,7 +233,7 @@ Change its words there, then run `scripts/check-cookbook-mini.py --write`.
   <dt>.degradeBy(p)</dt><dd>drop notes at random, with probability p from 0 to 1 (thin out, sometimes)</dd>
   <dt>.every(n, f)</dt><dd>do f in the first of every n cycles (variation, sometimes, occasionally)</dd>
 </dl>
-<p class="cheat-note"><code>.fast(n)</code> and <code>.slow(n)</code> take positive integers or representable decimal factors. For example, <code>.fast(1.5)</code> is 1.5× faster and <code>.slow(0.5)</code> halves the duration. These factors also work inside callbacks. Envelope times stay in seconds. The cycle interval in <code>.every(n, f)</code> must be a positive integer.</p>
+<p class="cheat-note"><code>.fast(factor)</code> and <code>.slow(factor)</code> take positive integers or representable decimal factors. For example, <code>.fast(1.5)</code> is 1.5× faster and <code>.slow(0.5)</code> halves the duration. These factors also work inside callbacks. Envelope times stay in seconds. The cycle interval in <code>.every(n, f)</code> must be a positive integer.</p>
 <p class="cheat-note">The offset of <code>.late</code> and <code>.early</code> is a decimal or an exact fraction, such as <code>0.125</code>, <code>1/8</code> or <code>-1/3</code>. <code>.early(1/8)</code> is <code>.late(-1/8)</code>.</p>
 <p><code>s("bd hh sd hh").every(4, rev())</code></p>
 <p><code>s("bd hh sd hh").every(4, fast(2).gain(0.5))</code></p>

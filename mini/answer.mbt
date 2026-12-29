@@ -35,14 +35,7 @@ fn unknown_call(
 ) -> SourceProblem {
   let message = "\{what} '\{name}'"
   let names = (calls : Array[Call]) => {
-    let written = calls.map(call => {
-      if call.position.follows_dot() {
-        "'.\{call.name}'"
-      } else {
-        "'\{call.name}'"
-      }
-    })
-    or_list(written)
+    or_list(calls.map(call => "'\{call.written_name()}'"))
   }
   let close = near(name, calls, call => (call.name, call.description))
   if !close.is_empty() && close.length() <= HINT_NAMES {

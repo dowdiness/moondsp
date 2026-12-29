@@ -536,12 +536,6 @@ pub enum Position {
 }
 
 ///|
-/// Whether a call here is written after a dot.
-pub fn Position::follows_dot(self : Position) -> Bool {
-  self is (AfterSong | AfterPattern | AfterSignal)
-}
-
-///|
 pub impl ToJson for Position with fn to_json(self) {
   let name = match self {
     Declaration => "declaration"
@@ -612,6 +606,15 @@ pub struct Call {
 }
 
 ///|
+/// The name as a score writes it, with the dot before a method.
+pub fn Call::written_name(self : Call) -> String {
+  match self.position {
+    AfterSong | AfterPattern | AfterSignal => ".\{self.name}"
+    Declaration | Arrangement | Pattern | SongItem | Callback => self.name
+  }
+}
+
+///|
 /// How the call is written: `?` marks what may be left out, and `…` more of the
 /// same.
 pub fn Call::form(self : Call) -> String {
@@ -626,12 +629,8 @@ pub fn Call::form(self : Call) -> String {
     ..self.optional.map(argument => "\{slot(argument)}?"),
     ..self.repeated.iter().map(_ => "…"),
   ]
-  let written = "\{self.name}(\{slots.join(", ")})"
-  match self.position {
-    position if position.follows_dot() => ".\{written}"
-    Declaration => "\{written};"
-    _ => written
-  }
+  let end = if self.position is Declaration { ";" } else { "" }
+  "\{self.written_name()}(\{slots.join(", ")})\{end}"
 }
 
 ///|
