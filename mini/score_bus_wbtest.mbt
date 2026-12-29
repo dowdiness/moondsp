@@ -1,32 +1,30 @@
 ///|
-fn sample_bus(
+fn query_control_at(
+  q : @build.ScoreQuery,
   reader : @build.BusReader,
-  w : FixedArray[Int32],
-  route : Int32,
+  score : CompiledScore,
   key : @control.Control,
   num : Int64,
   den : Int64,
-  entered : @time.Rational,
+  entry_tick : Int64,
+  row_index~ : Int32 = 0,
 ) -> @control.ControlValue {
-  let t = @time.Rational(num, den)
-  let time = @build.position(t.numerator, t.denominator)
-  @build.read_mixed(
-    reader,
-    w,
-    route,
-    key,
-    @build.components(time).0,
-    @build.components(time).1,
-    @build.components(time).2,
-    entered.numerator,
-    entered.denominator,
+  let pos = @build.position(num, den)
+  @fixture.query_entry(
+    q,
+    @build.material(score.program, 0),
+    0,
+    pos,
+    pos,
+    entry_tick,
   )
+  test_read_control(q, row_index, reader, key)
 }
 
 ///|
 test "packed control samples agree with ScoreVM across slots, mirrors and signed cycles" {
+  let q = @build.query_buffer()
   let reader = @build.bus_reader()
-  let zero = @time.Rational(0L, 1L)
   let eps = @time.Rational(1L, 1000000L)
   let vm = @score.ScoreVM()
   for
@@ -36,14 +34,21 @@ test "packed control samples agree with ScoreVM across slots, mirrors and signed
       "note(\"60\").gain(\"0.25 0.75,~ [1 ~]*3\").fast(3)", "note(\"60\").gain(saw).gain(\"1 ~\").rev()",
       "note(\"60\").gain(square.slow(2)).rev().fast(3)", "note(\"60\").gain(sine.range(0.25,0.75)).slow(3)",
     ] {
-    let w = rank_score(text).words
-    let route = @build.route_root(w, w[15])
+    let score = finish_score(PlaybackInput::text(text))
     let program = PlaybackInput::text(text).compile_program()
     for i in -240..<=240 {
       let t = @time.Rational(i.to_int64(), 120L)
       let events = vm.events(program, during=@time.Span(t, t + eps))
       let expected = events[0].value.controls.get(Gain)
-      let actual = sample_bus(reader, w, route, Gain, i.to_int64(), 120L, zero)
+      let actual = query_control_at(
+        q,
+        reader,
+        score,
+        Gain,
+        i.to_int64(),
+        120L,
+        0L,
+      )
       assert_true(actual.get() == expected, msg="\{text} at \{t}")
     }
   }
@@ -66,18 +71,18 @@ test "weighted comparisons retain bits beyond Double and signed cross-products" 
     },
     max_success=500,
   )
+  let q = @build.query_buffer()
   let reader = @build.bus_reader()
-  let w = rank_score("note(\"60\").gain(\"0 1\")").words
-  let route = @build.route_root(w, w[15])
+  let score = finish_score(PlaybackInput::text("note(\"60\").gain(\"0 1\")"))
   for delta in [-1L, 0L, 1L] {
-    let value = sample_bus(
+    let value = query_control_at(
+      q,
       reader,
-      w,
-      route,
+      score,
       Gain,
       (1L << 60) + delta,
       1L << 61,
-      one_cycle,
+      score.ticks,
     )
     assert_eq(value.get(), Some(if delta < 0L { 0.0 } else { 1.0 }))
   }
@@ -85,21 +90,23 @@ test "weighted comparisons retain bits beyond Double and signed cross-products" 
 
 ///|
 test "a large absolute cycle does not round saw up to the next cycle" {
-  let w = rank_score("note(\"60\").gain(saw)").words
-  let value = sample_bus(
+  let q = @build.query_buffer()
+  let score = finish_score(PlaybackInput::text("note(\"60\").gain(saw)"))
+  let value = query_control_at(
+    q,
     @build.bus_reader(),
-    w,
-    @build.route_root(w, w[15]),
+    score,
     Gain,
     100000000L * 720000000L - 1L,
     720000000L,
-    one_cycle,
+    score.ticks,
   )
   assert_eq(value.get(), Some(719999999.0 / 720000000.0))
 }
 
 ///|
 test "opaque material cannot hide an over-deep control clock" {
+  let q = @build.query_buffer()
   for depth in [63, 64, 65] {
     let defs = Array::makei(depth - 1, i => "let a\{i+1}=a\{i}.rev();").join("")
     let text = "let a0=note(\"60\").gain(saw);\{defs}a\{depth-1}.jux(rev())"
@@ -108,16 +115,10 @@ test "opaque material cannot hide an over-deep control clock" {
       assert_true(result is Err(OverLimit(Nesting(64))))
     } else {
       let w = result.unwrap().words
-      let table = @build.route_root(w, w[15])
-      let value = sample_bus(
-        @build.bus_reader(),
-        w,
-        w[table + 1],
-        Gain,
-        1L,
-        4L,
-        one_cycle,
-      )
+      let program = @build.seal(w, 0)
+      let pos = @build.position(1L, 4L)
+      @fixture.query_entry(q, @build.material(program, 0), 0, pos, pos, 1L)
+      let value = test_read_control(q, 1, @build.bus_reader(), Gain)
       assert_eq(value.get(), Some(if depth == 64 { 0.25 } else { 0.75 }))
     }
   }
@@ -125,7 +126,7 @@ test "opaque material cannot hide an over-deep control clock" {
 
 ///|
 test "signal shape and executable agree at late saw and sub-ulp square boundaries" {
-  let zero = @time.Rational::from_int(0)
+  let q = @build.query_buffer()
   let reader = @build.bus_reader()
   for
     (shape, signal_shape, t, expected) in [
@@ -150,16 +151,15 @@ test "signal shape and executable agree at late saw and sub-ulp square boundarie
       ),
     ] {
     let text = "note(\"60\").gain(\{shape})"
-    let w = rank_score(text).words
-    let route = @build.route_root(w, w[15])
-    let actual = sample_bus(
+    let score = finish_score(PlaybackInput::text(text))
+    let actual = query_control_at(
+      q,
       reader,
-      w,
-      route,
+      score,
       Gain,
       t.numerator,
       t.denominator,
-      zero,
+      0L,
     )
     assert_eq(actual.get(), Some(expected))
     let program = PlaybackInput::text(text).compile_program()

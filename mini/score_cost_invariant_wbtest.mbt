@@ -440,3 +440,67 @@ test "Layer 3: deterministic SplitMix64 AST fuzzer enforces cost soundness" {
     msg="too many fuzzer rejections: \{rejected}/160",
   )
 }
+
+///|
+test "Layer 4: real-writer per-operator oracle bounds calls, passes, emitted, depth, and reads" {
+  let q = @build.query_buffer()
+  let bus = @build.bus_reader()
+  let controls = @read.Controls()
+  let cases = [
+    "silence()", "note(\"60\")", "note(\"[60,64,67]\")", "note(\"60 64 ~\")", "note(\"60@1 64@3\")",
+    "stack(note(\"60\"), note(\"64\"))", "note(\"60(3,5)\")", "note(\"60 64\").fast(3)",
+    "note(\"60 64\").slow(2)", "note(\"60 64\").rev()", "note(\"60 64\").degradeBy(0.5)",
+    "note(\"60\").every(2, fast(2))", "note(\"60 64\").jux(rev())", "note(\"60 64 67\").iter(3)",
+    "note(\"60 64\").ply(3)", "note(\"60 64 67\").scramble(4)", "note(\"60 64\").late(1/3)",
+    "s(\"bd\").slice(4, \"0 1 2 3\")", "note(\"60 64\").s(\"epiano bass\")", "let a = note(\"60 64\"); stack(a, a.rev())",
+    "note(\"60\").gain(0.5)", "note(\"60\").gain(saw.slow(2))", "note(\"60\").gain(\"0.25 0.75 ~\")",
+    "note(\"60\").gain(\"0.25@1 0.75@3\")", "note(\"60\").gain(\"0.25, 0.75\")",
+    "note(\"60\").gain(\"0.5(3,5)\")", "note(\"60\").gain(saw.fast(2)).rev()",
+  ]
+  for text in cases {
+    let score = finish_score(PlaybackInput::text(text))
+    let image = ScoreImage(score.words)
+    let mat = image.material_for_part(0)
+    let members = mat.member_count(image)
+    for w in 0..<45 {
+      let lo = @time.Rational((w * 2).to_int64(), 45L)
+      let hi = @time.Rational(((w + 1) * 2).to_int64(), 45L)
+      let mut calls = 0
+      let mut passes = 0
+      let mut emitted = 0
+      let mut deepest = 0
+      let visits_before = @build.visits(bus)
+      for idx in 0..<members {
+        query_window(q, score, 0, idx, lo, hi)
+        calls += @build.calls(q)
+        passes += @build.passes(q)
+        emitted += @build.emitted(q)
+        deepest = deepest.max(@build.deepest(q))
+        for i in 0..<@build.row_count(q) {
+          controls.read_onset(bus, q, i)
+        }
+      }
+      let reads = @build.visits(bus) - visits_before
+      assert_true(
+        calls <= score.cost.calls,
+        msg="\{text}: calls \{calls} > \{score.cost.calls}",
+      )
+      assert_true(
+        passes <= score.cost.passes,
+        msg="\{text}: passes \{passes} > \{score.cost.passes}",
+      )
+      assert_true(
+        emitted <= score.cost.emitted,
+        msg="\{text}: emitted \{emitted} > \{score.cost.emitted}",
+      )
+      assert_true(
+        deepest <= score.cost.depth,
+        msg="\{text}: depth \{deepest} > \{score.cost.depth}",
+      )
+      assert_true(
+        reads <= score.cost.reads,
+        msg="\{text}: reads \{reads} > \{score.cost.reads}",
+      )
+    }
+  }
+}

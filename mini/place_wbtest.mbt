@@ -174,22 +174,20 @@ test "a note keeps its controls and its order among effects" {
   let score = compile_places(
     "note(\"60\").echo(0.3).decay(0.2).dull().hold(0.1)",
   )
-  let route = @build.route_root(score.words, score.words[15])
-  let zero = @time.Rational(0L, 1L)
-  assert_eq(
-    routed_value(score.words, route, Decay, zero, zero).get(),
-    Some(0.2),
-  )
-  assert_eq(routed_value(score.words, route, Hold, zero, zero).get(), Some(0.1))
+  let q = @build.query_buffer()
+  let b = @build.bus_reader()
+  assert_eq(query_control_at(q, b, score, Decay, 0L, 1L, 0L).get(), Some(0.2))
+  assert_eq(query_control_at(q, b, score, Hold, 0L, 1L, 0L).get(), Some(0.1))
 }
 
 ///|
 test "what is about sound is read by the notes up to the first effect only" {
-  let zero = @time.Rational(0L, 1L)
+  let q = @build.query_buffer()
+  let b = @build.bus_reader()
   let read = (text : String, key) => {
     let score = compile_places(text)
     let route = @build.route_root(score.words, score.words[15])
-    let value = routed_value(score.words, route, key, zero, zero).get()
+    let value = query_control_at(q, b, score, key, 0L, 1L, 0L).get()
     (value, @build.route_work(score.words, route, [key]) > 0)
   }
   let x = "note(\"60\")"
@@ -322,7 +320,8 @@ test "an instrument whose notes ring in one body goes nowhere else" {
       @compiled.PoolProfile(
         keys=score_controls,
         max_voices=1,
-        has_body=i == pool_of(with_effects.find("ping").unwrap().code()),
+        has_body=i ==
+          INSTRUMENT_BASE + with_effects.find("ping").unwrap().code(),
       )
     },
   )

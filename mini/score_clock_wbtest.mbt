@@ -144,20 +144,12 @@ test "mixed endpoints survive a mirror, a rate and a continuous read without fla
 ///|
 test "grid proof uses cancellation and rejects the first unsafe phase sum" {
   for delta in [-1L, 0L, 1L] {
-    let path : ClockPath = {
-      grid: @build.BUS_MAX / 3L + delta,
-      growth: 1L,
-      offset: 0L,
-    }
-    let result = Ok(path.scaled(1L, 2L)) catch { e => Err(e) }
+    let path = ClockPath(@build.BUS_MAX / 3L + delta)
+    let result = Ok(clock_path_scaled(path, 1L, 2L)) catch { e => Err(e) }
     assert_eq(result is Ok(_), delta <= 0L)
   }
-  let path : ClockPath = {
-    grid: @build.BUS_MAX / 5L * 4L,
-    growth: 1L,
-    offset: 0L,
-  }
-  assert_eq(path.scaled(4L, 1L).grid, path.grid / 4L)
+  let path = ClockPath(@build.BUS_MAX / 5L * 4L)
+  assert_eq(clock_path_scaled(path, 4L, 1L).grid(), path.grid() / 4L)
 }
 
 ///|
@@ -381,4 +373,17 @@ impl @feat.Enumerable for LateCycleMultiple with fn enumerate() {
   @feat.finite(
     @list.List([ for i in 1..<=10 => LateCycleMultiple(i.to_int64()) ]),
   )
+}
+
+///|
+test "growth overflow reports Overflow instead of the limit value" {
+  let input = PlaybackInput::text("note(\"60\").fast(156251).ply(64)")
+  let result = Ok(finish_score(input)) catch { e => Err(e) }
+  match result {
+    Err(OverLimit(Budget(use_))) => {
+      assert_eq(use_.budget, TimePrecision)
+      assert_eq(use_.usage, Overflow)
+    }
+    _ => fail("expected TimePrecision Overflow")
+  }
 }

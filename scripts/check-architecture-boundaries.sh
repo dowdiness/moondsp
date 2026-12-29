@@ -132,7 +132,7 @@ check_manifest "internal/query_metrics/moon.pkg" '^(dowdiness/moondsp/time)$'
 check_manifest "rhythm/moon.pkg" '^$'
 check_manifest "random/moon.pkg" '^$'
 check_manifest "internal/score_program/internal/core/moon.pkg" '^dowdiness/moondsp/(control|internal/clock_grid|random|time|transport|trig)$'
-check_manifest "internal/score_program/build/moon.pkg" '^dowdiness/moondsp/internal/score_program/internal/core$'
+check_manifest "internal/score_program/build/moon.pkg" '^dowdiness/moondsp/(control|internal/clock_grid|internal/score_program/internal/core|time)$'
 # `read` wraps `core`'s `Controls`/`Schema` in `#valtype` facades whose method
 # signatures name `@control.Control`, `@control.ControlValue`, and
 # `@transport.Clock` (all already imported by `core`, adding no transitive edges).
@@ -150,7 +150,7 @@ check_manifest \
   '^(dowdiness/moondsp/(identity|pattern|score(/sound)?|time))$'
 check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|identity|internal/score_program/read|pattern|score/sound|time)$'
 check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|internal/compiled_score|internal/score_program/build|pattern|pitch|rhythm|score(/sound)?|song|time))$' '' \
-  '^(dowdiness/moondsp/(transport|internal/score_program/(read|fixture)))$'
+  '^(dowdiness/moondsp/(internal/clock_grid|transport|internal/score_program/(read|fixture)))$'
 check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
   '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
 # The graph vocabulary types, defined once and re-exported by the graph facade.

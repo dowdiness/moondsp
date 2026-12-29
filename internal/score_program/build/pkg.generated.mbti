@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
 }
 
@@ -19,6 +20,8 @@ pub const BUS_MAX : Int64 = 9223372036854775807
 pub const CONTROL_PROVIDER : Int32 = 5
 
 pub const COSINE : Int32 = 2
+
+pub const COST_LIMIT : Int32 = 0x3FFFFFFF
 
 pub const COUNT : Int32 = 6
 
@@ -156,6 +159,8 @@ pub fn bus_reader() -> @core.BusReader
 
 pub fn calls(@core.ScoreQuery) -> Int32
 
+pub fn common_grid(Int64, Int64) -> Int64 raise CostError
+
 pub fn compare_member_keys(FixedArray[Int32], Int32, FixedArray[Int32], Int32) -> Int32
 
 pub fn compare_music(Array[Int32], Array[Int32]) -> Int32
@@ -173,6 +178,8 @@ pub fn control_work_has_ramp(Int32) -> Bool
 pub fn deepest(@core.ScoreQuery) -> Int32
 
 pub fn emitted(@core.ScoreQuery) -> Int32
+
+pub let empty_cost : ScoreCost[Cost]
 
 pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
 
@@ -210,6 +217,8 @@ pub fn place_value(@core.PlaceReader, Int32, Int32) -> @value.ControlValue
 
 pub fn place_work(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
 
+pub fn placement_grid(Int64, Int64, Int64) -> Int64 raise CostError
+
 pub fn pool_voices_slot(Int32, Int32) -> Int32
 
 pub fn position(Int64, Int64) -> @clock_grid.Position
@@ -221,8 +230,6 @@ pub fn rank_cursor(FixedArray[Int32], Int32) -> @core.RankCursor
 pub fn ranks(@core.RankCursor) -> FixedArray[Int32]
 
 pub fn read_at(@core.PlaceReader, @core.Performance, @core.Program, Int64) -> Unit
-
-pub fn read_mixed(@core.BusReader, FixedArray[Int32], Int32, @control.Control, Int64, Int64, Int64, Int64, Int64) -> @value.ControlValue
 
 pub fn route_place(FixedArray[Int32], Int32) -> Int32
 
@@ -275,8 +282,72 @@ pub fn way_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
 pub fn write_score(FixedArray[Int32], Int32, @core.Program, base? : @core.Program) -> Unit
 
 // Errors
+pub suberror CostError {
+  BudgetExhausted
+  NestingLimit(Int32)
+  MagnitudeLimit(Double?)
+}
+
+pub suberror FollowerError {
+  Exhausted
+  PlaceConflict(Int32, Int32)
+}
 
 // Types and methods
+pub struct ClockPath {
+  grid : Int64
+  growth : Int64
+  offset : Int64
+}
+pub fn ClockPath::ClockPath(Int64) -> Self
+pub fn ClockPath::grid(Self) -> Int64
+pub fn ClockPath::scaled(Self, num~ : Int64, den~ : Int64) -> Self raise CostError
+
+#derive(Compare, Eq)
+pub(all) struct Cost(Int32)
+pub fn Cost::admitted(Self, Int32) -> Int32
+pub fn Cost::max(Self, Self) -> Self
+pub fn Cost::min(Self, Self) -> Self
+pub fn Cost::raw(Self) -> Int32
+pub impl Add for Cost
+pub impl Default for Cost
+pub impl Mul for Cost
+
+pub struct CostWitness {
+  words : FixedArray[Int32]
+  depth_limit : Int32
+  construction_limit : Int32
+  mut remaining : Int32
+}
+pub fn CostWitness::CostWitness(FixedArray[Int32], depth_limit~ : Int32, construction_limit~ : Int32) -> Self
+pub fn CostWitness::follower_maxima(Self, pools~ : ArrayView[PoolSpec], instrument_base~ : Int32, parts~ : ArrayView[PartRoute]) -> FixedArray[Int32] raise FollowerError
+pub fn CostWitness::query(Self, root~ : Int32, choice? : Int32, width~ : @time.Rational, clock~ : ClockPath) -> ScoreCost[Cost] raise CostError
+pub fn CostWitness::spent_budget(Self) -> Int32
+pub fn CostWitness::words(Self) -> FixedArray[Int32]
+
+pub(all) struct PartRoute {
+  root : Int32
+  route : Int32
+}
+
+pub(all) struct PoolSpec {
+  keys : ReadOnlyArray[@control.Control]
+  has_body : Bool
+}
+
+pub(all) struct ScoreCost[N] {
+  calls : N
+  passes : N
+  emitted : N
+  events : N
+  reads : N
+  depth : Int32
+}
+pub fn ScoreCost::admitted(Self[Cost], Int32) -> Self[Int32]
+pub fn ScoreCost::peak(Self[Cost], Self[Cost]) -> Self[Cost]
+pub fn ScoreCost::times(Self[Cost], Cost) -> Self[Cost]
+pub impl Add for ScoreCost[Cost]
+pub impl Default for ScoreCost[Cost]
 
 // Type aliases
 pub type ArenaWords = FixedArray[Int32]

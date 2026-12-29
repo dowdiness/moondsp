@@ -51,23 +51,13 @@ test "song: section age remains local even when read through a reversed route" {
     let t = @time.Rational(i.to_int64(), 2L)
     query_window(q, s, 0, 0, t, t + @time.Rational(1L, 10000L))
     assert_eq(@build.row_count(q), 1)
-    let row = @build.row(q, 0)
     assert_eq(
       test_read_control(q, 0, b, Gain).get(),
       Some((i.to_double() / 4.0).min(1.0)),
     )
-    assert_eq(
-      sample_bus(
-        b,
-        s.words,
-        @build.row_route(row),
-        Gain,
-        7L,
-        2L,
-        @time.Rational(0L, 1L),
-      ).get(),
-      Some(1.0),
-    )
+    let late = @build.position(7L, 2L)
+    @fixture.query_entry(q, @build.material(s.program, 0), 0, late, late, 0L)
+    assert_eq(test_read_control(q, 0, b, Gain).get(), Some(1.0))
   }
 }
 
@@ -84,7 +74,6 @@ test "an admitted onset has a scaled age denominator larger than UInt64" {
   let b = @build.bus_reader()
   let lo = @build.position(912475247L, 92160000000L)
   let hi = @build.position(1L, 100L)
-  let entry = @time.Rational(912475247L, 92160000000L)
   @fixture.query_entry(q, @build.material(s.program, 0), 0, lo, hi, 912475247L)
   let mut found = 0
   for i in 0..<@build.row_count(q) {
@@ -95,10 +84,6 @@ test "an admitted onset has a scaled age denominator larger than UInt64" {
       assert_true((g / 5.69393389241729e-19 - 1.0).abs() < 5.0e-16)
       assert_eq(@build.components(@build.age(b)).1, 53L)
       assert_eq(@build.components(@build.age(b)).2, 9308160000000L)
-      assert_eq(
-        sample_bus(b, s.words, @build.row_route(e), Gain, 1L, 101L, entry).get(),
-        Some(g),
-      )
       found += 1
     }
   }
@@ -107,35 +92,41 @@ test "an admitted onset has a scaled age denominator larger than UInt64" {
 
 ///|
 test "clock: all route rates, every mirror position, shared entry scratch" {
-  let programs = [
-    for
-      suffix in [
-        ".fadeIn(4).rev().fast(3).slow(2)", ".rev().fadeIn(4).fast(3).slow(2)", ".fadeIn(4).fast(3).slow(2).rev()",
-        ".fadeIn(4).slow(2).rev().fast(3).rev()",
-      ] => finish_score(PlaybackInput::text("note(\"60\")" + suffix))
+  let rates = [44100, 48000, 96000, 192000, 384000]
+  let suffixes = [
+    ".fadeIn(4).rev().fast(3).slow(2)", ".rev().fadeIn(4).fast(3).slow(2)", ".fadeIn(4).fast(3).slow(2).rev()",
+    ".fadeIn(4).slow(2).rev().fast(3).rev()",
   ]
+  let programs = [
+    for hz in rates => {
+      [
+        for suffix in suffixes => {
+          finish_score(PlaybackInput::text("note(\"60\")" + suffix), hz~)
+        }
+      ]
+    }
+  ]
+  let q = @build.query_buffer()
   let b = @build.bus_reader()
   @qc.quick_check_fn_error(
     fn(x : (UInt32, UInt32, Byte)) raise {
-      let hz = [44100L, 48000L, 96000L, 192000L, 384000L][x.2.to_int() % 5]
-      let t = 240000L * hz
+      let rate_idx = x.2.to_int() % 5
+      let t = 240000L * rates[rate_idx].to_int64()
       let entered = 100000000L * t - x.0.to_int64()
       let delta = x.1.to_int64() * 100L % (4L * t)
-      let entry = @time.Rational(entered, t)
       let expected = (3.0 * delta.to_double() / (8.0 * t.to_double())).min(1.0)
-      for s in programs {
-        let w = s.words
-        let got = sample_bus(
-            b,
-            w,
-            @build.route_root(w, w[15]),
-            Gain,
-            entered + delta,
-            t,
-            entry,
-          )
-          .get()
-          .unwrap()
+      let at_ticks = entered + delta
+      let pos = @build.mixed(at_ticks / t, at_ticks % t, t)
+      for s in programs[rate_idx] {
+        @fixture.query_entry(
+          q,
+          @build.material(s.program, 0),
+          0,
+          pos,
+          pos,
+          entered,
+        )
+        let got = test_read_control(q, 0, b, Gain).get().unwrap()
         assert_true((got - expected).abs() <= 3.0e-16)
       }
       true
@@ -152,13 +143,11 @@ test "every is gated by position, while the fade uses route-local age" {
       ("note(\"60\").every(2,fast(2)).fadeIn(4)", false),
     ] {
     let s = finish_score(PlaybackInput::text(text))
-    let w = s.words
     let b = @build.bus_reader()
     let q = @build.query_buffer()
     for i in [1L, 2L, 3L, 4L, 5L, 6L] {
       let lo = @build.position(i, 1L)
       let hi = @build.position(i * 10000L + 1L, 10000L)
-      let entry = @time.Rational(3L, 4L)
       @fixture.query_entry(
         q,
         @build.material(s.program, 0),
@@ -170,12 +159,7 @@ test "every is gated by position, while the fade uses route-local age" {
       assert_eq(@build.row_count(q), 1)
       let expected = ((i.to_double() - 0.75) *
       (if inside && i % 2L == 0L { 0.5 } else { 0.25 })).min(1.0)
-      let row = @build.row(q, 0)
       assert_eq(test_read_control(q, 0, b, Gain).get(), Some(expected))
-      assert_eq(
-        sample_bus(b, w, @build.row_route(row), Gain, i, 1L, entry).get(),
-        Some(expected),
-      )
     }
   }
 }

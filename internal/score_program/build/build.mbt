@@ -46,7 +46,6 @@ pub using @core {
   position,
   mixed,
   onset_numerator,
-  read_mixed,
   SCORE_GROWTH,
   query_buffer,
   bus_reader,
