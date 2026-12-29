@@ -139,7 +139,12 @@ test "song occurrences reuse the route but each fade starts in its own section" 
   let q = @build.query_buffer()
   let b = @build.bus_reader()
   for part in [0, 1] {
-    let pos = @build.position(1L, 1L)
+    let row = first + part * 10
+    let section = w[row + 1]
+    let start = packed_time(w, row + 2)
+    let now = if part == 0 { one_cycle } else { @time.Rational(5L, 1L) }
+    let section_time = (now - start) * packed_time(w, section + 1)
+    let pos = @build.position(section_time.numerator, section_time.denominator)
     @fixture.query_entry(
       q,
       @build.material(score.program, part),

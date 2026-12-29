@@ -48,7 +48,7 @@ fn cost_problem(
     BudgetExhausted => OverLimit(Exhausted(Construction, at))
     NestingLimit(limit) => OverLimit(Nesting(limit))
     MagnitudeLimit(used) =>
-      magnitude_limit_error(used~, source?=section.map(name => Section(name~)))
+      magnitude_limit_error(used?, source?=section.map(name => Section(name~)))
   }
 }
 

@@ -285,7 +285,7 @@ pub fn write_score(FixedArray[Int32], Int32, @core.Program, base? : @core.Progra
 pub suberror CostError {
   BudgetExhausted
   NestingLimit(Int32)
-  MagnitudeLimit(Double)
+  MagnitudeLimit(Double?)
 }
 
 pub suberror FollowerError {

@@ -137,7 +137,7 @@ pub fn ScoreCost::admitted(
 pub suberror CostError {
   BudgetExhausted
   NestingLimit(Int32)
-  MagnitudeLimit(Double)
+  MagnitudeLimit(Double?)
 }
 
 ///|
@@ -185,9 +185,7 @@ pub fn ClockPath::grid(self : ClockPath) -> Int64 {
 ///|
 pub fn common_grid(a : Int64, b : Int64) -> Int64 raise CostError {
   let h = a / @clock_grid.gcd(a, b)
-  guard h <= @core.BUS_MAX / b else {
-    raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
-  }
+  guard h <= @core.BUS_MAX / b else { raise MagnitudeLimit(None) }
   h * b
 }
 
@@ -201,7 +199,7 @@ pub fn placement_grid(
 ) -> Int64 raise CostError {
   let grid = common_grid(common_grid(start_den, end_den), repeat_den)
   guard grid <= @core.SCORE_GROWTH else {
-    raise MagnitudeLimit(grid.to_double())
+    raise MagnitudeLimit(Some(grid.to_double()))
   }
   grid
 }
@@ -219,26 +217,22 @@ pub fn ClockPath::scaled(
   let d = den
   let factor = n.max(d)
   guard factor <= @core.SCORE_GROWTH / self.growth else {
-    raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
+    raise MagnitudeLimit(None)
   }
   if factor == 1L {
     return self
   }
   let h = self.grid / @clock_grid.gcd(self.grid, n)
-  guard h <= @core.BUS_MAX / (n + d) else {
-    raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
-  }
+  guard h <= @core.BUS_MAX / (n + d) else { raise MagnitudeLimit(None) }
   let next_grid = h * d
   let next_offset = if self.offset == 0L || n <= d {
     self.offset
   } else {
-    guard self.offset <= @core.BUS_MAX / n else {
-      raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
-    }
+    guard self.offset <= @core.BUS_MAX / n else { raise MagnitudeLimit(None) }
     (self.offset * n - 1L) / d + 1L
   }
   guard next_offset <= @core.BUS_MAX / next_grid else {
-    raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
+    raise MagnitudeLimit(None)
   }
   { grid: next_grid, growth: self.growth * factor, offset: next_offset, }
 }
@@ -278,7 +272,7 @@ fn ClockPath::child(
       // Only whole boundaries are subdivided. The child's tick window is unchanged.
       let n = w[p + 5].to_int64()
       guard n <= @core.SCORE_GROWTH / self.growth else {
-        raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
+        raise MagnitudeLimit(None)
       }
       { ..self, growth: self.growth * n, }
     }
@@ -290,21 +284,19 @@ fn ClockPath::child(
       let shift_num = @core.score_i64(w, p + 5)
       let shift_den = @core.score_i64(w, p + 7)
       guard shift_den <= @core.SCORE_GROWTH / self.growth else {
-        raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
+        raise MagnitudeLimit(None)
       }
       let next_grid = common_grid(self.grid, shift_den)
       let abs_num = shift_num.abs()
-      guard abs_num >= 0L else {
-        raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
-      }
+      guard abs_num >= 0L else { raise MagnitudeLimit(None) }
       let whole = abs_num / shift_den +
         (if abs_num % shift_den != 0L { 1L } else { 0L })
       guard self.offset <= @core.BUS_MAX - whole else {
-        raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
+        raise MagnitudeLimit(None)
       }
       let next_offset = self.offset + whole
       guard next_offset <= @core.BUS_MAX / next_grid else {
-        raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
+        raise MagnitudeLimit(None)
       }
       { grid: next_grid, growth: self.growth * shift_den, offset: next_offset, }
     }
@@ -313,10 +305,10 @@ fn ClockPath::child(
       // so the parent's offset never propagates into the child.
       let bound = w[p + 5].to_int64() + w[p + 6].to_int64()
       guard bound <= @core.BUS_MAX / self.grid else {
-        raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
+        raise MagnitudeLimit(None)
       }
       guard bound <= @core.BUS_MAX / self.growth else {
-        raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
+        raise MagnitudeLimit(None)
       }
       { ..self, offset: bound, }
     }
@@ -425,7 +417,7 @@ fn CostWitness::query_node(
   let unit = { ..empty_cost, calls: Cost(1), depth, }
   fn scaled(n : Int64, d : Int64) -> @time.Rational raise CostError {
     width.mul_checked(@time.Rational(n, d)) catch {
-      _ => raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
+      _ => raise MagnitudeLimit(None)
     }
   }
   let children : ScoreCost[Cost] = match tag {
