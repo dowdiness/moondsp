@@ -1,8 +1,9 @@
-import { host } from "./host.mjs";
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
 import { corpus } from './corpus.mjs';
+import { host } from './host.mjs';
+
 const cases = [
   ['orbit', 'bpm(120);\n' + readFileSync('examples/light-orbit.mini', 'utf8'), true],
   ...corpus,
@@ -28,7 +29,7 @@ function measureBranchIds() {
       const text = `let ${id}=note("60");let x=${id}${'.jux(rev())'.repeat(10)};note("60")`.padEnd(2220);
       times.length = 0;
       for (const c of text) p.push(c.codePointAt(0));
-      assert.ok(p.measure() > 0);
+      assert.ok(p.measure());
       console.log(JSON.stringify({ width, trial, compile: times[2] - times[1] }));
     }
     widths.reverse();
@@ -38,24 +39,21 @@ function measureBranchIds() {
 function measureCase([name, text, accepted]) {
   const b = new WebAssembly.Instance(browser, imports).exports;
   assert.ok(b.sample_store_init(48000) && b.player_init(128));
-  const scores = host(b);
+  const player = host(b);
   for (let trial = 1; trial <= 3; trial++) {
     times.length = 0;
-    // The 8,193-character case fails at wire decode, before compilation.
-    let wire = JSON.stringify({ schema: 2, text });
+    // The 8,193-character case is refused before it is compiled.
     if (text.length <= 8192) {
       for (const c of text) p.push(c.codePointAt(0));
-      const length = p.measure();
-      assert.equal(length > 0, accepted);
-      wire = Array.from({ length: Math.abs(length) }, (_, i) => String.fromCharCode(p.wire_char(i))).join('');
+      assert.equal(!!p.measure(), accepted);
     }
     const stages = times.slice(1).map((end, i) => end - times[i]);
     const before = performance.now();
-    const problem = scores.publish(wire, true);
+    const compiled = player.compile(text);
     const pushed = performance.now();
-    const result = problem ? 1 : scores.decide() === "accepted" ? 0 : 1;
+    const taken = compiled.outcome === 'accepted' && player.take(true).outcome === 'accepted';
     const done = performance.now();
-    assert.equal(result, accepted ? 0 : 1);
+    assert.equal(taken, accepted);
     let render = null;
     if (accepted) {
       for (let i = 0; i < 64; i++) assert.ok(b.player_process());
@@ -63,9 +61,8 @@ function measureCase([name, text, accepted]) {
       for (let i = 0; i < 375; i++) assert.ok(b.player_process());
       render = (performance.now() - start) / 375;
     }
-    const reason = problem?.message ?? "";
-    if (['wide', 'outer114', 'outer115', 'aboveBudget'].includes(name)) assert.match(reason, /score construction/);
-    if (name === 'double8') assert.match(reason, /over the limit for (?:notes at once|pattern work|pattern lookups|note copies|control reads|pattern steps|nesting|time precision)/);
+    const reason = compiled.message;
+    if (!accepted) assert.match(reason, /over the limit|exceeds 8192/);
     console.log(JSON.stringify({ name, trial, chars: text.length, accepted, reason,
       stages, compile: pushed - before, restart: done - pushed, render }));
   }
@@ -75,7 +72,7 @@ function measureCase([name, text, accepted]) {
 function measureCapacity() {
   const b = new WebAssembly.Instance(browser, imports).exports;
   assert.ok(b.sample_store_init(48000) && b.player_init(128));
-  const scores = host(b);
+  const player = host(b);
   b.player_onset_enable(1);
   b.player_signal_enable(1);
   const layers = [];
@@ -85,15 +82,15 @@ function measureCapacity() {
   const source = `bpm(1000);stack(${layers.join(',')})`;
   for (let trial = 1; trial <= 25; trial++) {
     const start = performance.now();
-    assert.equal(scores.publish(JSON.stringify({schema: 2, text: source}), true), null);
-    assert.equal(scores.decide(), "accepted");
+    assert.equal(player.compile(source).outcome, 'accepted');
+    assert.equal(player.take(true).outcome, 'accepted');
     const accepted = performance.now();
     assert.ok(b.player_process());
     const rendered = performance.now();
     assert.equal(b.player_onset_count(), 128);
     b.player_onset_clear();
     const edit = performance.now();
-    assert.ok(scores.publish(JSON.stringify({schema: 2, text: 'note("60").fast(100000)'}), false));
+    assert.equal(player.compile('note("60").fast(100000)').outcome, 'problem');
     const refused = performance.now();
     assert.ok(b.player_process());
     const done = performance.now();

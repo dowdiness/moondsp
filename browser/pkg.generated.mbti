@@ -2,7 +2,6 @@
 package "dowdiness/moondsp/browser"
 
 import {
-  "dowdiness/moondsp/internal/port",
   "moonbitlang/core/debug",
 }
 
@@ -41,25 +40,15 @@ pub fn graph_host_sample(Int32) -> Double
 
 pub fn graph_host_update(Int32) -> Bool
 
-pub fn player_base() -> Int32
-
 pub fn player_bpm() -> Double
 
-pub fn player_connect_scores(FuncRef[(Int32) -> Int32]) -> Unit
-
 pub fn player_cycle_position() -> Double
-
-pub fn player_decide(Int32, Bool, Bool) -> @port.Publication
 
 pub fn player_error_char(Int32) -> Int32
 
 pub fn player_error_length() -> Int32
 
-pub fn player_grant() -> Int32
-
 pub fn player_init(Int32) -> Bool
-
-pub fn player_key_mask(Int32) -> UInt32
 
 pub fn player_left_sample(Int32) -> Double
 
@@ -69,19 +58,9 @@ pub fn player_onset_clear() -> Unit
 
 pub fn player_onset_count() -> Int32
 
-pub fn player_onset_dropped() -> Double
-
 pub fn player_onset_enable(Int32) -> Unit
 
 pub fn player_onset_field(Int32, Int32) -> Double
-
-pub fn player_pause() -> Bool
-
-pub fn player_play() -> Bool
-
-pub fn player_pool_voices(Int32) -> Int32
-
-pub fn player_pools() -> Int32
 
 pub fn player_process() -> Bool
 
@@ -97,17 +76,11 @@ pub fn player_signal_clear() -> Unit
 
 pub fn player_signal_count() -> Int32
 
-pub fn player_signal_dropped() -> Double
-
 pub fn player_signal_enable(Int32) -> Unit
 
 pub fn player_signal_field(Int32, Int32) -> Double
 
 pub fn player_state() -> Int32
-
-pub fn player_stop_run() -> Unit
-
-pub fn player_warm_up() -> Unit
 
 pub fn sample_bank_capacity() -> Int32
 

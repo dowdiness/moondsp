@@ -5,30 +5,6 @@ struct Session {
 }
 
 ///|
-#cfg(target="wasm-gc")
-pub using @core {warmup_region}
-
-///|
-pub using @core {
-  type Region,
-  type Arena,
-  arena,
-  arena_base,
-  incoming,
-  selection,
-  select_grant,
-  stage_entries,
-  continue_selected,
-  next_grant,
-  setting,
-}
-
-///|
-pub fn rewind(a : Arena, run : @core.Performance) -> Unit {
-  @core.restart(run, @core.selection(a))
-}
-
-///|
 pub fn create(
   clock : @transport.Clock,
   frames : @transport.BlockFrames,

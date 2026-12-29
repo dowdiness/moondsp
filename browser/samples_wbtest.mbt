@@ -273,17 +273,17 @@ test "ready and playing share one published layout across graph resets" {
   assert_true(sample_layout_stage(0, 69))
   assert_true(sample_layout_commit(1))
   assert_true(player_init_for_test())
-  assert_eq(submit_for_test("s(\"a\")"), 0)
+  assert_eq(submit_for_test("s(\"a\")"), Accepted)
   sample_push_char('a'.to_int())
   assert_true(sample_layout_stage(0, 69))
   sample_push_char('b'.to_int())
   assert_true(sample_layout_stage(1, 60))
   assert_true(sample_layout_commit(2))
-  assert_eq(submit_for_test("s(\"b\")"), 0)
+  assert_eq(submit_for_test("s(\"b\")"), Accepted)
   player_reset()
   assert_eq(sample_load_begin(slot + 1, 1, 1), 0)
   assert_true(player_init_for_test())
-  assert_eq(submit_for_test("s(\"a b\")"), 0)
+  assert_eq(submit_for_test("s(\"a b\")"), Accepted)
   fresh_store_for_test()
 }
 
@@ -303,17 +303,17 @@ test "local samples are scoped to the store, and release keeps its own PCM" {
   assert_false(stage(1, "breath"))
   assert_false(sample_layout_commit(1))
   assert_eq(sample_load_begin(slot, 10, 1), 1)
-  assert_eq(submit_for_test("s(\"breath\")"), 1)
+  assert_eq(submit_for_test("s(\"breath\")"), Problem)
   assert_true(stage(0, "breath"))
   assert_true(sample_layout_commit(1))
   assert_true(stage(0, "breath"))
   assert_false(stage(1, "breath"))
   assert_false(stage(0, "air"))
-  assert_eq(submit_for_test("s(\"breath\")"), 0)
+  assert_eq(submit_for_test("s(\"breath\")"), Accepted)
   render_for_test(4)
   assert_eq(output_energy(), 0.0)
   load_sine_for_test(slot)
-  assert_eq(submit_for_test("s(\"breath\").gate(0.01).release(0.2)"), 0)
+  assert_eq(submit_for_test("s(\"breath\").gate(0.01).release(0.2)"), Accepted)
   render_for_test(12)
   assert_true(output_energy() > 0.0)
   assert_true(stage(0, "breath"))
@@ -336,7 +336,7 @@ test "local samples are scoped to the store, and release keeps its own PCM" {
   }
   fresh_store_for_test()
   assert_true(player_init_for_test())
-  assert_eq(submit_for_test("s(\"breath\")"), 1)
+  assert_eq(submit_for_test("s(\"breath\")"), Problem)
 }
 
 ///|
@@ -357,7 +357,7 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
   }
   assert_true(player_init_for_test())
   assert_eq(load(), 0)
-  assert_eq(submit_for_test("s(\"ping\").slow(40)"), 0)
+  assert_eq(submit_for_test("s(\"ping\").slow(40)"), Accepted)
   render_for_test(4)
   // The voice plays the first waveform: the second load fits beside it,
   // and a third finds no free memory (3, the store's memory).
@@ -388,7 +388,7 @@ test "loopAt scales sample playback to cycle duration and slice retriggers slice
 }
 
 ///|
-test "worklet staging preserves fractional/endpoint roots and rejects invalid roots without mutating previous recordings" {
+test "staging preserves fractional/endpoint roots and rejects invalid roots without mutating previous recordings" {
   fresh_store_for_test()
   let slot = sample_bank_count()
   let stage_row = (index : Int32, name : String, root : Double) => {

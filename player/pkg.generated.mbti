@@ -6,7 +6,6 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/internal/cuts",
-  "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/pitch",
@@ -241,7 +240,6 @@ pub fn Player::set_gain(Self, Double) -> Bool
 pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
 pub fn Player::state(Self) -> PlayState
 pub fn Player::tempo(Self) -> @transport.Tempo
-pub fn Player::transport(Self, playing~ : Bool) -> PlayError?
 pub impl @cuts.Cursor for Player
 pub impl @cuts.Performance for Player
 
@@ -263,16 +261,6 @@ pub fn Score::end(Self) -> @time.Rational?
 pub fn Score::kind(Self) -> ScoreKind
 pub fn Score::master(Self) -> @mini.MasterConfig
 
-type ScoreChannel
-pub fn ScoreChannel::ScoreChannel(@port.Key, Player, (Int32) -> Int32) -> Self
-pub fn ScoreChannel::base(Self) -> Int32
-pub fn ScoreChannel::decide(Self, slot~ : Int32, mode~ : SwitchMode) -> @port.Publication
-pub fn ScoreChannel::grant(Self) -> Int32
-pub fn ScoreChannel::key_mask(Self, Int32) -> UInt32
-pub fn ScoreChannel::pool_voices(Self, Int32) -> Int32
-pub fn ScoreChannel::pools(Self) -> Int32
-pub fn ScoreChannel::stop(Self) -> Unit
-
 #derive(Eq, @debug.Debug)
 pub enum ScoreKind {
   Pattern
@@ -287,12 +275,6 @@ pub fn Sounds::add_part(Self, String, input~ : String) -> Self
 pub fn Sounds::catalog(Self) -> @sound.Catalog
 pub fn Sounds::instrument(Self, @sound.Sound) -> VoicePatch raise SoundsError
 pub fn Sounds::sampler(Self) -> VoicePatch
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SwitchMode {
-  Replace
-  Restart
-}
 
 pub struct VoicePatch {
   patch : @graph.Patch[@control.PatchControl]

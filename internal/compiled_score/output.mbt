@@ -73,14 +73,14 @@ pub(all) struct Places {
 
 ///|
 struct Output {
-  program : @read.Program
+  program : @build.Program
   catalog : @sound.Catalog
   places : Places
 }
 
 ///|
 pub fn pack(
-  program : @read.Program,
+  program : @build.Program,
   catalog : @sound.Catalog,
   places : Places,
 ) -> Output {
@@ -88,6 +88,6 @@ pub fn pack(
 }
 
 ///|
-pub fn unpack(output : Output) -> (@read.Program, @sound.Catalog, Places) {
+pub fn unpack(output : Output) -> (@build.Program, @sound.Catalog, Places) {
   (output.program, output.catalog, output.places)
 }

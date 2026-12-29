@@ -157,8 +157,8 @@ pub fn Output::words(
   writer.list(samples, slot => writer.int(slot))
   writer.list(sections, section => writer.int(section))
   writer.list(written, place => writer.place(place))
-  writer.int(@read.executable_words(program))
-  let image = @read.words(program)
+  writer.int(@build.executable_words(program))
+  let image = @build.words(program)
   writer.int(image.length())
   let from = writer.words.length()
   FixedArray::makei(from + image.length(), i => {
@@ -184,5 +184,5 @@ pub fn Output::from_words(
   let image = FixedArray::make(reader.int(), 0)
   words.blit_to(image, src_offset=reader.at, len=image.length())
   let places : Places = { written, sections, }
-  ({ program: @read.seal(image, prefix), catalog, places, }, samples)
+  ({ program: @build.seal(image, prefix), catalog, places, }, samples)
 }

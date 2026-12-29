@@ -49,7 +49,7 @@ pub fn entry_tick(run : Performance, index : Int32) -> Int64 {
 
 ///|
 pub fn restart(run : Performance, candidate : Program) -> Unit {
-  guard image_score_i64(candidate.image, candidate.prefix) ==
+  guard score_i64(candidate.image, candidate.prefix) ==
     run.clock.ticks_per_cycle() else {
     abort("score compiled for another sample rate")
   }
@@ -75,7 +75,7 @@ pub fn replace(run : Performance, result : ScoreMatch) -> Bool {
     return false
   }
   guard run.clock.ticks_per_cycle() ==
-    image_score_i64(result.candidate.image, result.candidate.prefix) else {
+    score_i64(result.candidate.image, result.candidate.prefix) else {
     return false
   }
   match result.comparison {

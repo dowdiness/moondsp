@@ -19,7 +19,14 @@ struct PlaceReader {
 }
 
 ///|
-let no_program : Program = descriptor(no_image)
+let no_program : Program = {
+  image: no_image,
+  prefix: 0,
+  count: 0,
+  table: 0,
+  looped: false,
+  ticks: 0L,
+}
 
 ///|
 pub fn place_reader(bus : BusReader) -> PlaceReader {
@@ -53,8 +60,8 @@ pub fn read_at(
   moment.from_tick(tick, ticks)
   let w = program.image
   if w[HEADER_KIND] == KIND_REPEATING_SONG {
-    let n = image_score_i64(w, program.table)
-    let d = image_score_i64(w, program.table + 2)
+    let n = score_i64(w, program.table)
+    let d = score_i64(w, program.table + 2)
     let lap = repetition(tick, ticks, n, d, false)
     if lap != 0L {
       subtract(moment, lap * n, d)
@@ -74,13 +81,13 @@ pub fn next_part(reader : PlaceReader) -> Int32 {
       let placement = program.placement(reader.part)
       guard at_or_after(
           moment,
-          image_score_i64(w, placement + 2),
-          image_score_i64(w, placement + 4),
+          score_i64(w, placement + 2),
+          score_i64(w, placement + 4),
         ) &&
         !at_or_after(
           moment,
-          image_score_i64(w, placement + 6),
-          image_score_i64(w, placement + 8),
+          score_i64(w, placement + 6),
+          score_i64(w, placement + 8),
         ) else {
         continue
       }
@@ -135,28 +142,19 @@ pub fn place_value(
 }
 
 ///|
-/// How many reads all `ways` of an effect with the values `ops` cost at most.
-pub fn place_work(
-  w : FixedArray[Int32],
-  ways : ReadOnlyArray[Int32],
-  ops : ReadOnlyArray[Int32],
-) -> Int32 {
-  image_place_work(Local(w), ways, ops)
-}
-
-///|
 /// The same for one of `program`.
 pub fn place_reads(
   program : Program,
   ways : ReadOnlyArray[Int32],
   ops : ReadOnlyArray[Int32],
 ) -> Int32 {
-  image_place_work(program.image, ways, ops)
+  place_work(program.image, ways, ops)
 }
 
 ///|
-fn image_place_work(
-  w : Image,
+/// How many reads all `ways` of an effect with the values `ops` cost at most.
+pub fn place_work(
+  w : FixedArray[Int32],
   ways : ReadOnlyArray[Int32],
   ops : ReadOnlyArray[Int32],
 ) -> Int32 {
@@ -202,7 +200,7 @@ pub fn way_sets(
   way : Int32,
   keys : ArrayView[@control.Control],
 ) -> Bool {
-  let image = Local(w)
+  let image = w
   for link = w[way]; link != 0 && place_of(w[link + 1]) < 0; link = w[link] {
     if keys.any(key => sets_key(image, w[link + 1], key)) {
       return true

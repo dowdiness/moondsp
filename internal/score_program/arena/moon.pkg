@@ -1,5 +1,0 @@
-import {
-  "dowdiness/moondsp/internal/score_program/internal/core",
-}
-
-supported_targets = "-all+wasm-gc"

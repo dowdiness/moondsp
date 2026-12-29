@@ -1,28 +1,19 @@
 import assert from 'node:assert/strict';
 import { host } from './host.mjs';
-import * as compiler from '../../_build/js/release/build/browser_authoring/browser_authoring.js';
 
-export function transitions(h, check) {
+/** What one player does when its score changes at the edge of a block. */
+export function transitions(h) {
   assert(h.sample_store_init(48000) && h.player_init(128));
   h.player_onset_enable(1);
-  const scores = host(h);
+  const player = host(h);
   function submit(text, restart, expected = 'accepted') {
-    let draft;
-    compiler.create_draft(text, compiler.factory_catalog(), d => { draft = d; }, assert.fail);
-    const wire = JSON.parse(compiler.prepare_playback(draft)).input;
-    assert.equal(scores.publish(wire, restart, expected === 'expired' ? 0 : 1), null);
-    const before = [h.player_base(), h.player_sample_position(), h.player_bpm()];
-    assert.equal(check(`${expected} restart=${restart}`, scores.decide), expected);
-    if (expected !== 'accepted') assert.deepEqual([h.player_base(), h.player_sample_position(), h.player_bpm()], before);
+    assert.equal(player.compile(text).outcome, 'accepted');
+    const before = [h.player_sample_position(), h.player_bpm()];
+    const { outcome, message } = player.take(restart);
+    assert.equal(outcome, expected, message);
+    if (expected !== 'accepted') assert.deepEqual([h.player_sample_position(), h.player_bpm()], before);
   }
   const loop = 'bpm(300);silence()';
-  submit(loop, false);
-  assert.equal(h.player_state(), 1);
-  assert(check('play', h.player_play));
-  assert(check('pause', h.player_pause));
-  submit('note("60").pan(ramp)', false);
-  assert.equal(h.player_state(), 3);
-  assert(check('resume', h.player_play));
   // At 1000 BPM, fast(90) puts exactly one cycle in each 128-frame block.
   // The edit changes the ratchet count without resetting the rotation.
   const rotated = n => `bpm(1000);note("60 64").pan(saw).iter(2).ply(${n}).fast(90)`;
@@ -36,38 +27,29 @@ export function transitions(h, check) {
     [[0, 60], [32, 60], [64, 64], [96, 64], [128, 64], [192, 60]]);
   const song = offset => `song(bpm(120),section("a",1/192000,note("60").pan(ramp)),part("p","a",${offset}/192000))`;
   submit(song(255), false, 'restart-required');
-  submit(song(255), true, 'expired');
   // A half sample is 1/192000 cycle at the original tempo. The second
   // part starts exactly at sample 128, in the replacement's first query.
   h.player_signal_enable(1);
   for (const offset of [254, 255, 256]) {
-    for (const paused of [false, true]) {
-      for (const tempo of [60, 120, 180]) {
-        const pair = (bpm, pitch) => `song(bpm(${bpm}),
-          section("a",1/192000,note("${pitch}").pan(tri).release(2)),
-          section("b",1,note("${pitch + 12}").pan(saw).release(2)),
-          part("p","a",${offset}/192000),part("q","b",256/192000))`;
-        h.player_onset_clear();
-        submit(pair(120, 60), true);
-        assert(h.player_process());
-        assert.equal(h.player_onset_count(), offset === 254 ? 1 : 0);
-        if (paused) assert(check('pause with pending boundary', h.player_pause));
-        submit(pair(tempo, 61), false);
-        if (paused) {
-          assert(check('paused block', h.player_process));
-          assert.equal(h.player_sample_position(), 128);
-          assert(check('resume at boundary', h.player_play));
-        }
-        assert(h.player_process());
-        const hits = Array.from({ length: h.player_onset_count() }, (_, i) =>
-          [h.player_onset_field(i, 0), h.player_onset_field(i, 5)]);
-        assert.deepEqual(hits, [[offset === 254 ? 127 : 128, offset === 256 ? 61 : 60], [128, 73]],
-          JSON.stringify({ offset, paused, tempo }));
-        h.player_signal_clear();
-        assert(h.player_process());
-        assert.equal(h.player_signal_count(), 2, 'both generations still follow their signals');
-        assert.equal(h.player_onset_count(), 2, 'carry consumed once');
-      }
+    for (const tempo of [60, 120, 180]) {
+      const pair = (bpm, pitch) => `song(bpm(${bpm}),
+        section("a",1/192000,note("${pitch}").pan(tri).release(2)),
+        section("b",1,note("${pitch + 12}").pan(saw).release(2)),
+        part("p","a",${offset}/192000),part("q","b",256/192000))`;
+      h.player_onset_clear();
+      submit(pair(120, 60), true);
+      assert(h.player_process());
+      assert.equal(h.player_onset_count(), offset === 254 ? 1 : 0);
+      submit(pair(tempo, 61), false);
+      assert(h.player_process());
+      const hits = Array.from({ length: h.player_onset_count() }, (_, i) =>
+        [h.player_onset_field(i, 0), h.player_onset_field(i, 5)]);
+      assert.deepEqual(hits, [[offset === 254 ? 127 : 128, offset === 256 ? 61 : 60], [128, 73]],
+        JSON.stringify({ offset, tempo }));
+      h.player_signal_clear();
+      assert(h.player_process());
+      assert.equal(h.player_signal_count(), 2, 'both generations still follow their signals');
+      assert.equal(h.player_onset_count(), 2, 'carry consumed once');
     }
   }
   // The fourth edit lands at 384 with three old releases, a carried note
@@ -98,8 +80,8 @@ export function transitions(h, check) {
   // one level deeper adds two reads despite the same control count.
   const shifted = [layer(7), layer(9), ...Array(63).fill(layer(8)), layer(13), layer(5)];
   for (const [n, text, outcome] of [
-    [5, `bpm(120);stack(${shifted.join(',')})`, 'evaluation-limit'],
-    [5, candidate, 'accepted'], [6, candidate, 'accepted'], [7, candidate, 'evaluation-limit'],
+    [5, `bpm(120);stack(${shifted.join(',')})`, 'rejected'],
+    [5, candidate, 'accepted'], [6, candidate, 'accepted'], [7, candidate, 'rejected'],
   ]) {
     for (let i = 0; i < n; i++) {
       const gains = Math.floor(22 / n) + Number(i < 22 % n);
@@ -114,8 +96,7 @@ export function transitions(h, check) {
     assert(h.player_process());
   }
   h.player_signal_enable(0);
-  // Each member can intersect two cycles. The next wider overlay must
-  // fail in the writer, leaving no decision for the audio thread.
+  // Each member can intersect two cycles. The next wider overlay is refused.
   const overlay = n => `let a=note("60");stack(${Array(n).fill('a').join(',')})`;
   for (const n of [127, 128]) {
     h.player_onset_clear();
@@ -123,8 +104,9 @@ export function transitions(h, check) {
     assert(h.player_process());
     assert.equal(h.player_onset_count(), n);
   }
-  const problem = scores.publish(JSON.stringify({ schema: 2, text: overlay(129) }), true);
-  assert.match(problem.message, /over the limit for notes at once \(258 of 256, 100%\)/);
+  const refused = player.compile(overlay(129));
+  assert.equal(refused.outcome, 'problem');
+  assert.match(JSON.parse(refused.message).message, /over the limit for notes at once \(258 of 256, 100%\)/);
   for (const offset of [254, 255, 256]) {
     for (const replay of [false, true]) {
       h.player_onset_clear();
@@ -134,10 +116,10 @@ export function transitions(h, check) {
       assert.equal(h.player_onset_count(), offset === 254 ? 1 : 0);
       if (offset === 255) {
         const endpoint = h.player_sample_position();
-        for (let i = 0; i < 135; i++) submit(loop, false);
+        for (let i = 0; i < 3; i++) submit(loop, false);
         assert.equal(h.player_sample_position(), endpoint);
         assert.equal(h.player_bpm(), 300);
-        if (replay) assert(check('replay', h.player_play));
+        if (replay) assert.equal(player.again().outcome, 'accepted');
       }
       assert(h.player_process() && h.player_process());
       const muted = offset === 255 && replay;

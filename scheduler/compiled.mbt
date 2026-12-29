@@ -72,20 +72,6 @@ fn CompiledPlayback::set_pools(
 }
 
 ///|
-/// What keeps a score that it plays: the notes that sound and those to start.
-fn CompiledPlayback::readers(
-  self : CompiledPlayback,
-) -> FixedArray[@read.Follower] {
-  let readers = self.rows.iter().map(row => row.binding).to_array()
-  for pool in self.pools {
-    for voice in pool.notes {
-      readers.push(voice.binding)
-    }
-  }
-  FixedArray::from_array(readers[:])
-}
-
-///|
 fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
   @session.detach(self.session)
   self.stop = @read.OPEN_END
@@ -129,12 +115,6 @@ pub impl @cuts.Performance for PatternScheduler with fn finish_score(self) {
 }
 
 ///|
-priv enum ActivationMode {
-  FreshStart
-  LiveReplace
-}
-
-///|
 fn CompiledPlayback::has_pool(self : CompiledPlayback, pool : Pool) -> Bool {
   for each in self.pools {
     if physical_equal(each, pool) {
@@ -149,7 +129,6 @@ fn CompiledPlayback::required_block_reads(
   self : CompiledPlayback,
   program : @read.Program,
   pools : FixedArray[Pool],
-  mode~ : ActivationMode,
 ) -> Int64 noraise {
   // Those that only ring out get no more notes.
   for pool in self.pools {
@@ -158,16 +137,14 @@ fn CompiledPlayback::required_block_reads(
   for i, pool in pools {
     @read.reserve_future(pool.reservation, @read.follower_maximum(program, i))
   }
-  if mode is LiveReplace {
-    for pool in self.pools {
-      for note in pool.notes {
-        @read.reserve_follower(pool.reservation, note.binding)
-      }
+  for pool in self.pools {
+    for note in pool.notes {
+      @read.reserve_follower(pool.reservation, note.binding)
     }
-    for i in 0..<self.carried {
-      let row = self.rows[i]
-      @read.reserve_follower(self.pools[row.pool].reservation, row.binding)
-    }
+  }
+  for i in 0..<self.carried {
+    let row = self.rows[i]
+    @read.reserve_follower(self.pools[row.pool].reservation, row.binding)
   }
   let mut sum = @read.onset_work(program).to_int64()
   for pool in self.pools {

@@ -57,7 +57,7 @@ fn default_end(query : ScoreQuery, index : Int32) -> @control.ControlValue {
 
 ///|
 struct ScoreQuery {
-  mut image : Image
+  mut image : FixedArray[Int32]
   mut placement : Int32
   mut occurrence : Int32
   mut lap : Int64
@@ -133,7 +133,7 @@ fn reflect_pair(first : Position, second : Position, anchor~ : Int64) -> Unit {
 /// Reflect both endpoints and reverse their order. The side of a point flips.
 fn ScoreQuery::query_reversed(
   self : ScoreQuery,
-  image : Image,
+  image : FixedArray[Int32],
   child : Int32,
   from_cycle : Int64,
   from_num : Int64,
@@ -185,7 +185,7 @@ fn ScoreQuery::query_reversed(
 /// A positive rate preserves endpoint order.
 fn ScoreQuery::query_scaled(
   self : ScoreQuery,
-  image : Image,
+  image : FixedArray[Int32],
   child : Int32,
   from_cycle : Int64,
   from_num : Int64,
@@ -260,7 +260,11 @@ fn ScoreQuery::query_scaled(
 }
 
 ///|
-fn image_branch_route(image : Image, route : Int32, index : Int32) -> Int32 {
+pub fn branch_route(
+  image : FixedArray[Int32],
+  route : Int32,
+  index : Int32,
+) -> Int32 {
   if route > 0 {
     image[route + index]
   } else {
@@ -272,7 +276,7 @@ fn image_branch_route(image : Image, route : Int32, index : Int32) -> Int32 {
 /// Query each overlapping slot of a `TAG_SCRAMBLE` node within `cycle`.
 fn ScoreQuery::query_scrambled(
   self : ScoreQuery,
-  image : Image,
+  image : FixedArray[Int32],
   node : Int32,
   child : Int32,
   cycle : Int64,
@@ -291,7 +295,7 @@ fn ScoreQuery::query_scrambled(
   let slots = image[node + 5]
   let total = slots.to_int64()
   let seed = image[node + 6]
-  let threshold = image_score_i64(image, node + 7).reinterpret_as_uint64()
+  let threshold = score_i64(image, node + 7).reinterpret_as_uint64()
   let scratch = self.time
   scratch.mixed(span_lo_cycle, span_lo_num, span_lo_den)
   let first_slot = uniform_slot_index(scratch, slots, before)
@@ -364,7 +368,7 @@ fn ScoreQuery::query_scrambled(
 /// without a guessed epsilon or a second implementation of the time maps.
 fn ScoreQuery::visit(
   self : ScoreQuery,
-  image : Image,
+  image : FixedArray[Int32],
   node : Int32,
   from_cycle : Int64,
   from_num : Int64,
@@ -597,7 +601,7 @@ fn ScoreQuery::visit(
             span_hi_num,
             span_hi_den,
             before,
-            image_branch_route(image, route, branch),
+            branch_route(image, route, branch),
             0,
             depth + 1,
           )
@@ -647,7 +651,7 @@ fn ScoreQuery::visit(
           to_num,
           to_den,
           before,
-          image_branch_route(image, route, i),
+          branch_route(image, route, i),
           if selected {
             choice + 1
           } else {
@@ -665,8 +669,8 @@ fn ScoreQuery::visit(
       }
     }
     TAG_SHIFT => {
-      let shift_num = image_score_i64(image, node + 5)
-      let shift_den = image_score_i64(image, node + 7)
+      let shift_num = score_i64(image, node + 5)
+      let shift_den = score_i64(image, node + 7)
       let scratch = self.time
       scratch.mixed(from_cycle, from_num, from_den)
       subtract(scratch, shift_num, shift_den)
@@ -811,7 +815,7 @@ fn ScoreQuery::visit(
           TAG_FRAME => {
             row.frame = node
             row.source_start = if image[node + 3] == 4 {
-              row.start.within(image_score_i64(image, node + 7))
+              row.start.within(score_i64(image, node + 7))
             } else {
               row.start.numerator().to_double() / row.start.den.to_double()
             }
@@ -826,7 +830,7 @@ fn ScoreQuery::visit(
                 first=row.start.numerator(),
                 second=row.start.den,
               ) <
-              image_score_i64(image, node + 6).reinterpret_as_uint64() {
+              score_i64(image, node + 6).reinterpret_as_uint64() {
               continue
             }
           _ => {
@@ -875,7 +879,7 @@ pub fn query_entry(
   query.image = image
   query.placement = material.placement
   query.lap = 0L
-  let choices = image_member_choices(image, image[root + 2 + index])
+  let choices = member_choices(image, image[root + 2 + index])
   query.used = 0
   query.emitted = 0
   query.calls = 0
@@ -893,7 +897,7 @@ pub fn query_entry(
     hi.num,
     hi.den,
     false,
-    image_route_root(image, root),
+    route_root(image, root),
     choices,
     1,
   )

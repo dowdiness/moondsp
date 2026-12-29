@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-moon run browser/warmup_note --target js --release | moonfmt - |
-  diff -u internal/score_program/internal/core/warmup_note.generated.mbt -
-
 for target in wasm wasm-gc js; do
   moon check --target "$target" --quiet
   python3 scripts/score_admission/check-imports.py "_build/$target/debug/check/packages.json"
@@ -53,7 +50,7 @@ probe 'ignore(@session.profile(@session.destination(owner, session)))' 'Value pr
 probe 'ignore(@session.bind(@session.destination(owner, session), score, input))' 'Value bind not found'
 probe 'ignore(@scheduler.destination(owner))' 'requires 2 arguments'
 probe 'ignore(player.cue(cue.score()))' 'no method cue'
-probe 'ignore(cue.start(player))' 'requires 1 argument|requires 0 argument'
+probe 'ignore(cue.start(player))' 'requires 0 positional arguments'
 probe 'ignore({ ..play, tempo: fast })' 'Cannot create values|private field'
 probe 'ignore(play.source)' 'no field source|private field|not accessible|not visible'
 probe 'play.restart(fast)' 'requires 1 argument|requires 0 argument'

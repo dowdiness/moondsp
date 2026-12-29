@@ -7,11 +7,7 @@ fn wire_of(text : String) -> String {
 ///|
 /// Compile `text` as the instance that never plays does.
 fn compile_for_test(text : String) -> ScoreAnswer {
-  score_text_clear()
-  for unit in wire_of(text) {
-    score_text_push(unit.to_int())
-  }
-  score_compile()
+  compile_wire_for_test(wire_of(text))
 }
 
 ///|
@@ -114,10 +110,7 @@ test "a song that has ended starts again without its text" {
   let first = hear_for_test(300)
   ignore(hear_for_test(500))
   assert_eq(player_state(), 4)
-  guard playback_host.state is Playing(cue=Some(cue), ..) else {
-    fail("nothing was taken")
-  }
-  assert_eq(start_score(cue, () => ()), Accepted)
+  assert_eq(start_again(() => ()), Accepted)
   assert_eq(player_state(), 2)
   assert_true(hear_for_test(300) == first)
 }

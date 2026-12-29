@@ -129,8 +129,8 @@ pub fn from_words(
 ) -> (Score, @mini.ScoreInfo) {
   let (out, slots) = @compiled.Output::from_words(words, catalog)
   let (program, catalog, places) = @compiled.unpack(out)
-  let info = @mini.ScoreInfo::of_program(
-    program,
+  let info = @mini.ScoreInfo::of_output(
+    out,
     [
       for slot in slots => catalog.samples()[slot]
     ],

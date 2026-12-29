@@ -18,21 +18,6 @@ struct ScoreMatch {
 struct Predecessors(FixedArray[UInt16])
 
 ///|
-fn copy_comparison(target : ArenaWords, result : ScoreMatch) -> Int32 {
-  match result.comparison {
-    DifferentArrangement => -1
-    SameSong => 0
-    LoopPredecessors(rows) => {
-      guard rows.0.length() <= MEMBER_LIMIT else {
-        abort("too many predecessors")
-      }
-      put_rows(target, ROWS, rows.0)
-      rows.0.length()
-    }
-  }
-}
-
-///|
 pub fn matches_candidate(result : ScoreMatch, candidate : Program) -> Bool {
   physical_equal(result.candidate, candidate)
 }
@@ -80,7 +65,7 @@ fn compare_occurrence_ids(
 }
 
 ///|
-fn image_member_choices(words : Image, row : Int32) -> Int32 {
+pub fn member_choices(words : FixedArray[Int32], row : Int32) -> Int32 {
   if words[14] == 0 {
     row + 7
   } else {
@@ -89,7 +74,7 @@ fn image_member_choices(words : Image, row : Int32) -> Int32 {
 }
 
 ///|
-fn image_route_root(words : Image, material : Int32) -> Int32 {
+pub fn route_root(words : FixedArray[Int32], material : Int32) -> Int32 {
   let n = words[material + 1]
   words[material + 3 + n + (if words[14] == 0 { n } else { 0 })]
 }
@@ -101,8 +86,8 @@ pub fn compare_scores(base : Program, next : Program) -> ScoreMatch {
 
 ///|
 fn compare_arrangement(base : Program, next : Program) -> Comparison {
-  let a = base.image.writer_words()
-  let b = next.image.writer_words()
+  let a = base.image
+  let b = next.image
   if a[14] != b[14] {
     return DifferentArrangement
   }

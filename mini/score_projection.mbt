@@ -1,7 +1,4 @@
 ///|
-const SLOT_MEMBER_LIMIT : Int32 = @build.MEMBER_LIMIT
-
-///|
 /// Counts nodes on the selected path, not the calls inside a query kernel.
 const PROJECTION_DEPTH_LIMIT : Int32 = 64
 
@@ -113,7 +110,7 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
           continue
         }
         let count = (result.shape.count() + child.shape.count()).min(
-          SLOT_MEMBER_LIMIT + 1,
+          @build.MEMBER_LIMIT + 1,
         )
         let first = result.shape is Empty
         let shape = if !(result.shape is Mixed(_)) &&
@@ -208,7 +205,7 @@ fn check_projection_node(
 fn WrittenScore::check_projection_size(
   self : WrittenScore,
 ) -> Unit raise SourceProblem {
-  let remaining = Ref(SLOT_MEMBER_LIMIT)
+  let remaining = Ref(@build.MEMBER_LIMIT)
   match self.body {
     Loop(root, at) => check_projection_node(root, 0, at, remaining)
     Arrangement(arrangement) =>

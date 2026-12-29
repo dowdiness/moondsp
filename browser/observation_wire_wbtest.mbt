@@ -4,14 +4,13 @@ fn restart_tracked_for_test(text : String) -> Unit raise {
   guard @mini.Draft(text).prepare_playback() is Ok(input) else {
     fail("expected tracked input")
   }
-  assert_eq(submit_wire_for_test(input.encode_wire(), restart=true), 0)
+  assert_eq(submit_wire_for_test(input.encode_wire(), restart=true), Accepted)
 }
 
 ///|
-test "onset rows keep the newest 256 onsets and count the ones they drop" {
+test "onset rows keep the newest 256 onsets" {
   assert_true(player_init_for_test())
   restart_tracked_for_test("bpm(240); stack(note(\"60*32\"), s(\"bass\"))")
-  assert_true(player_play())
   // Off at first: block 0's two onsets are not recorded.
   render_for_test(1)
   assert_eq(player_onset_count(), 0)
@@ -20,7 +19,6 @@ test "onset rows keep the newest 256 onsets and count the ones they drop" {
   // of cycle 0 (31), cycles 1 to 8 (264) and the start of cycle 9 (2).
   render_for_test(375 * 9)
   assert_eq(player_onset_count(), 256)
-  assert_eq(player_onset_dropped(), 41.0)
   let mut roots = 0
   for index in 0..<256 {
     if index > 0 {
@@ -53,7 +51,6 @@ test "onset rows keep the newest 256 onsets and count the ones they drop" {
   assert_eq(player_onset_field(0, 103), 0.0)
   player_onset_clear()
   assert_eq(player_onset_count(), 0)
-  assert_eq(player_onset_dropped(), 0.0)
   player_onset_enable(0)
   render_for_test(375)
   assert_eq(player_onset_count(), 0)
@@ -65,7 +62,6 @@ test "chord tones that follow one signal give one signal row per block" {
   restart_tracked_for_test(
     "bpm(240); stack(note(\"60\"), note(\"64\")).pan(sine)",
   )
-  assert_true(player_play())
   player_signal_enable(1)
   // Block 0 starts both tones; blocks 1 to 39 each give one row for both.
   render_for_test(40)
@@ -85,7 +81,6 @@ test "chord tones that follow one signal give one signal row per block" {
   }
   assert_eq(player_signal_field(39, 0), 0.0)
   assert_eq(player_signal_field(0, 5), 0.0)
-  assert_eq(player_signal_dropped(), 0.0)
   player_signal_clear()
   assert_eq(player_signal_count(), 0)
 }
@@ -136,7 +131,6 @@ test "player_onset_enable and player_signal_enable treat any nonzero Int as enab
   restart_tracked_for_test(
     "bpm(240); stack(note(\"60*32\"), s(\"bd\")).pan(sine)",
   )
-  assert_true(player_play())
   @cqc.check(
     (input : (WireFlag, WireFlag)) => {
       let (onset_flag, signal_flag) = (input.0.0, input.1.0)

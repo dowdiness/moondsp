@@ -163,7 +163,7 @@ pub fn control_has_provider(arity : Int32) -> Bool {
 ///|
 /// Start of the key table for the `TAG_CONTROL` at `op`.
 #inline
-fn control_keys(w : Image, op : Int32) -> Int32 {
+fn control_keys(w : FixedArray[Int32], op : Int32) -> Int32 {
   op +
   (if control_has_provider(w[op + 1]) {
     CONTROL_KEYS
@@ -175,8 +175,8 @@ fn control_keys(w : Image, op : Int32) -> Int32 {
 ///|
 /// Inline constant value of a 1-edge `TAG_CONTROL` at `op`.
 #inline
-fn control_fixed_value(w : Image, op : Int32) -> Double {
-  image_score_i64(w, op + CONTROL_VALUE).reinterpret_as_double()
+fn control_fixed_value(w : FixedArray[Int32], op : Int32) -> Double {
+  score_i64(w, op + CONTROL_VALUE).reinterpret_as_double()
 }
 
 ///|

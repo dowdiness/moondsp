@@ -209,10 +209,11 @@ fn ScoreWriter::write_header(
 /// which is what a player needs. Its outline, its warnings and what is known of its text
 /// are left there, so these are empty.
 #internal(two_instances)
-pub fn ScoreInfo::of_program(
-  program : @build.Program,
+pub fn ScoreInfo::of_output(
+  output : @compiled.Output,
   samples : Array[@sound.Sample],
 ) -> ScoreInfo {
+  let (program, _, _) = @compiled.unpack(output)
   let setting = index => @build.written_setting(program, index)
   {
     layout: match @build.song_duration(program) {

@@ -23,69 +23,7 @@ test "export kernel fixture" {
 MBT
 moon test "$fixture" > "$work/data" || { cat "$work/data"; exit 1; }
 grep '^let ' "$work/data" > "$work/internal/score_program/play/scores.mbt"
-core="$work/internal/score_program/internal/core"
-rm "$core"/*_wbtest.mbt
-sed 's/@build\.//g' "$work/internal/score_program/play/scores.mbt" > "$core/relocation_wbtest.mbt"
-cat >> "$core/relocation_wbtest.mbt" <<'MBT'
-test "relocated rows and retained routes match local images" {
-  let clock = @transport.Clock::at_start(try! @transport.Tempo(120.0), try! @transport.SampleRate(48000.0))
-  let frames = try! @transport.BlockFrames(128)
-  let reference = performance(clock, frames)
-  let shared = performance(clock, frames)
-  let memory = FixedArray::make(2 * SLOT_WORDS + HEADER_WORDS, -1)
-  let slots = FixedArray::makei(2, i => slot(HEADER_WORDS + i * SLOT_WORDS, j => memory[j]))
-  let x = rows(reference)
-  let y = rows(shared)
-  let left = span()
-  let right = span()
-  let f = follower()
-  let g = follower()
-  let bus = bus_reader()
-  let onset_controls = Controls()
-  let follow_controls = Controls()
-  for i in 0..<6 {
-    let p = if i % 3 == 0 { b } else { a }
-    let dest = slots[i % 2]
-    assert_eq(copy_image(memory, i % 2 + 1, p), image_words(p))
-    bind_slot(dest, image_words(p), executable_words(p))
-    restart(reference, p)
-    restart(shared, dest)
-    for j in 0..<15 {
-      guard begin_window(reference) is Completed && begin_window(shared) is Completed else { abort("clock") }
-      while next_entry(reference) {
-        assert_true(next_entry(shared))
-        assert_eq(source_epoch(x), source_epoch(y))
-        assert_eq(row_count(x), row_count(y))
-        for k in 0..<row_count(x) {
-          guard project_span(x,k,left) is Completed && project_span(y,k,right) is Completed else { abort("span") }
-          assert_eq(start_tick(left), start_tick(right))
-          assert_eq(finish_tick(left), finish_tick(right))
-          assert_eq(source_atom(x,k), source_atom(y,k))
-          assert_eq(source_frame(x,k), source_frame(y,k))
-          assert_eq(source_start(x,k), source_start(y,k))
-          let read_gain = (q : ScoreQuery) => {
-            onset_controls.read_onset(bus, q, k)
-            onset_controls[Gain].unwrap_or(-1.0)
-          }
-          assert_eq(read_gain(x), read_gain(y))
-          if j == 0 {
-            bind_follower(f,x,k,[Gain])
-            bind_follower(g,y,k,[Gain])
-          }
-        }
-      }
-      assert_false(next_entry(shared))
-      ignore(clock.advance(8192U))
-      let f_gain = if follow_controls.read_follow(f, bus, clock) { follow_controls[Gain].unwrap_or(-1.0) } else { -1.0 }
-      let g_gain = if follow_controls.read_follow(g, bus, clock) { follow_controls[Gain].unwrap_or(-1.0) } else { -1.0 }
-      assert_eq(f_gain, g_gain)
-    }
-    retire(f)
-    retire(g)
-  }
-}
-MBT
-moon -C "$work" test internal/score_program/internal/core/relocation_wbtest.mbt --target wasm-gc
+rm "$work"/internal/score_program/internal/core/*_wbtest.mbt
 cat > "$work/internal/score_program/play/moon.pkg" <<'PKG'
 import {
   "dowdiness/moondsp/internal/score_program/build",

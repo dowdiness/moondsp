@@ -1,20 +1,25 @@
-import { execFileSync } from 'node:child_process';
-import { connectScores, scoreCompiler } from '../../web/score-arena.js';
-import * as authoring from '../../_build/js/release/build/browser_authoring/browser_authoring.js';
+import { wasmFunction } from '../../web/moonbit-wasm.js';
 
-const reader = new WebAssembly.Module(execFileSync('moon-wasm-opt', ['--all-features', 'web/score-reader.wat', '-o', '-']));
+const nothing = wasmFunction(() => {});
 
-export function host(engine) {
-  const memory = new WebAssembly.Memory({ initial: 197, maximum: 197, shared: true });
-  Atomics.store(new Int32Array(memory.buffer), 13, 1);
-  const scores = connectScores(memory, reader, engine, 48000, 128);
-  const compiler = scoreCompiler(memory, authoring);
-  let id = 0;
+// The calls of web/live/src/score-program.ts, without TypeScript. `h` is an instance of
+// the browser program that has a player.
+export function host(h) {
+  const outcomes = ['accepted', 'rejected', 'restart-required', 'problem'];
+  function answer(code) {
+    let message = '';
+    for (let i = 0; code && i < h.player_error_length(); i++) message += String.fromCharCode(h.player_error_char(i));
+    return { outcome: outcomes[code], message };
+  }
   return {
-    publish(wire, restart, run = 1) { return compiler.publish(++id, run, restart, wire); },
-    decide() {
-      if (!scores.boundary()) throw Error('Missing score');
-      return compiler.decision();
+    /** Compile `text`. The numbers stay in the program, and `take` plays them. */
+    compile(text) {
+      h.score_text_clear();
+      const wire = JSON.stringify({ schema: 2, text });
+      for (let i = 0; i < wire.length; i++) h.score_text_push(wire.charCodeAt(i));
+      return answer(h.score_compile());
     },
+    take: restart => answer(h.score_take(restart ? 1 : 0, nothing)),
+    again: () => answer(h.score_restart(nothing)),
   };
 }

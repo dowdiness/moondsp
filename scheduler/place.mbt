@@ -443,14 +443,6 @@ fn Places::is_empty(self : Places) -> Bool {
 }
 
 ///|
-/// Without effects.
-fn Places::clear(self : Places) -> Unit {
-  self.playing = nothing_placed
-  self.ringing = no_scores
-  self.age = 0
-}
-
-///|
 /// Play the same score again, with nothing of the past.
 fn Places::reset(self : Places) -> Unit {
   self.ringing = no_scores

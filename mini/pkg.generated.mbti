@@ -6,7 +6,6 @@ import {
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/compiled_score",
-  "dowdiness/moondsp/internal/score_program/internal/core",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/score",
@@ -317,7 +316,7 @@ pub fn ScoreInfo::end(Self) -> @time.Rational?
 pub fn ScoreInfo::layers(Self) -> Array[ScoreLayer]
 pub fn ScoreInfo::layout(Self) -> ScoreLayout
 pub fn ScoreInfo::master(Self) -> MasterConfig
-pub fn ScoreInfo::of_program(@core.Program, Array[@sound.Sample]) -> Self
+pub fn ScoreInfo::of_output(@compiled_score.Output, Array[@sound.Sample]) -> Self
 pub fn ScoreInfo::outline(Self) -> ArrayView[PartOutline]
 pub fn ScoreInfo::repeat(Self) -> @pattern.Repeat?
 pub fn ScoreInfo::samples(Self) -> ArrayView[@sound.Sample]

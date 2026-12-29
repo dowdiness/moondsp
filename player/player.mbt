@@ -1,7 +1,7 @@
 ///|
 /// The player of one performance: it accepts scores, plays, pauses and ends
 /// them, and renders blocks of stereo audio. It knows no platform; the
-/// browser's AudioWorklet and an offline renderer drive it the same way.
+/// worker of a page and an offline renderer drive it the same way.
 
 ///|
 struct Player {
@@ -145,14 +145,8 @@ pub fn Player::reclaim_samples(self : Player) -> Unit {
 ///|
 priv enum Session {
   Empty
-  Selected(choice~ : Choice, mut phase~ : Phase)
+  Selected(mut selection~ : Selection, mut phase~ : Phase)
   Fault(FaultReason)
-}
-
-///|
-priv enum Choice {
-  Local(mut selection~ : Selection)
-  Shared(@scheduler.Stream)
 }
 
 ///|
@@ -314,7 +308,7 @@ pub impl Show for FaultReason with fn output(self, logger) {
 ///|
 fn Player::score(self : Player) -> Score? {
   match self.session {
-    Selected(choice=Local(selection~), ..) => Some(selection.score)
+    Selected(selection~, ..) => Some(selection.score)
     _ => None
   }
 }
@@ -460,10 +454,8 @@ fn apply_mix(
 fn Cue::select(self : Cue, phase : Phase) -> Unit {
   let player = self.player
   match player.session {
-    Empty | Selected(choice=Local(..), ..) =>
-      player.session = Selected(choice=Local(selection=self.selection), phase~)
-    Selected(choice=Shared(_), ..) =>
-      abort("a shared player cannot accept local cues")
+    Empty | Selected(..) =>
+      player.session = Selected(selection=self.selection, phase~)
     Fault(_) => abort("faulted player cannot select a score")
   }
 }
@@ -525,31 +517,21 @@ pub fn Cue::replace(
 }
 
 ///|
-/// Zero-allocation transport transition for realtime hosts (avoids WasmGC
-/// `Result` boxing on the happy path when calling `play`/`pause`).
-#internal(realtime_transport)
-pub fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
+fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
   match self.session {
     Empty => Some(NoSong)
     Fault(reason) => Some(Faulted(reason))
-    Selected(choice=Local(selection~), phase=Paused | Ready | Ended) if playing &&
+    Selected(selection~, phase=Paused | Ready | Ended) if playing &&
       self.missing_sample(selection) is Some(sample) =>
       Some(MissingSample(sample))
     Selected(phase=Playing | Paused, ..) as run => {
       run.phase = if playing { Playing } else { Paused }
       None
     }
-    Selected(choice=Local(selection~), phase=Ready | Ended) as run => {
+    Selected(selection~, phase=Ready | Ended) as run => {
       if playing {
         selection.playback.restart()
         self.reset_mix(selection.score)
-        run.phase = Playing
-      }
-      None
-    }
-    Selected(choice=Shared(stream), phase=Ready | Ended) as run => {
-      if playing {
-        self.install(stream, restart=true)
         run.phase = Playing
       }
       None
@@ -616,14 +598,9 @@ pub fn Player::process(
   }
   self.last_sanitized_count = self.scheduler.last_sanitized_count() +
     self.bus.finish(self.gain, frames=size)
-  if self.session is (Selected(phase=Playing, ..) as run) {
-    let ended = match run.choice {
-      Local(selection~) => selection.playback.capture_end(self.end)
-      Shared(stream) => stream.capture_end(self.end)
-    }
-    if ended {
-      run.phase = Ended
-    }
+  if self.session is (Selected(selection~, phase=Playing) as run) &&
+    selection.playback.capture_end(self.end) {
+    run.phase = Ended
   }
   None
 }
@@ -667,23 +644,11 @@ pub fn Player::set_tempo(
       self.scheduler.set_tempo(tempo)
       self.bus.delay.set_bpm(@moondsp.Bpm::assume_valid(tempo.bpm()))
     }
-    Selected(choice~, phase~) => {
-      let active = phase is (Playing | Paused)
-      match choice {
-        Local(..) as current => {
-          let next = current.selection.playback.with_tempo(tempo)
-          if active {
-            self.scheduler.set_tempo(tempo)
-          }
-          current.selection = { ..current.selection, playback: next, }
-        }
-        Shared(stream) => {
-          guard stream.change_tempo(tempo, active) else {
-            raise @scheduler.FitError::RepeatShorterThanBlock
-          }
-        }
-      }
-      if active {
+    Selected(selection~, phase~) as run => {
+      let playback = selection.playback.with_tempo(tempo)
+      run.selection = { ..selection, playback, }
+      if phase is (Playing | Paused) {
+        self.scheduler.set_tempo(tempo)
         self.bus.delay.set_bpm(@moondsp.Bpm::assume_valid(tempo.bpm()))
       }
     }
@@ -714,9 +679,6 @@ pub fn Player::state(self : Player) -> PlayState {
 ///|
 /// Kind of the accepted score; `None` when there is none.
 pub fn Player::score_kind(self : Player) -> ScoreKind? {
-  if self.session is Selected(choice=Shared(stream), ..) {
-    return if stream.song() { Some(Song) } else { Some(Pattern) }
-  }
   self.score().map(score => score.kind())
 }
 
@@ -724,8 +686,7 @@ pub fn Player::score_kind(self : Player) -> ScoreKind? {
 /// The accepted score's tempo, or the scheduler's when there is none.
 pub fn Player::tempo(self : Player) -> @transport.Tempo {
   match self.session {
-    Selected(choice=Local(selection~), ..) => selection.playback.tempo()
-    Selected(choice=Shared(stream), ..) => stream.tempo()
+    Selected(selection~, ..) => selection.playback.tempo()
     Empty | Fault(_) => self.scheduler.tempo()
   }
 }

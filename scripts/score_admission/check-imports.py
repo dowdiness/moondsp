@@ -11,9 +11,8 @@ local = session + '/local'
 permissions = {
     model: {session, local},
     session: {'scheduler', 'internal/port'},
-    'internal/port': {'scheduler', local, 'player', 'browser', 'browser/warmup_note'},
-    program + 'internal/core': {program + name for name in ('build', 'read', 'fixture', 'arena')} | {model},
-    program + 'arena': {'scripts/score_arena'},
+    'internal/port': {'scheduler', local, 'player'},
+    program + 'internal/core': {program + name for name in ('build', 'read', 'fixture')} | {model},
     program + 'fixture': set(),
 }
 

@@ -25,17 +25,6 @@ pub(all) struct Pair {
   next : @core.Program
 }
 
-pub(all) enum Publication {
-  Accepted
-  RestartRequired
-  Expired
-  RepeatShorterThanBlock
-  SongEndOutOfRange
-  EvaluationLimit
-  Faulted
-}
-
 // Type aliases
-pub type Region = (Int32) -> Int32
 
 // Traits

@@ -104,8 +104,6 @@ pub fn row_count(@core.ScoreQuery) -> Int32
 
 pub fn rows(@core.Performance) -> @core.ScoreQuery
 
-pub fn seal(FixedArray[Int32], Int32) -> @core.Program
-
 pub fn signal_serial(@core.Follower, @control.Control) -> Int64
 
 pub fn sound(@core.ScoreQuery, Int32) -> Int32
@@ -127,8 +125,6 @@ pub fn stop_tick(@core.Program, @transport.Clock) -> Int64
 pub fn tempo(@core.Program) -> @transport.Tempo
 
 pub fn transfer(@core.Follower, @core.Follower) -> Unit
-
-pub fn words(@core.Program) -> FixedArray[Int32]
 
 // Errors
 

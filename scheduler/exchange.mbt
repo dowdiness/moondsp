@@ -85,7 +85,6 @@ pub fn Exchange::replacement(
   let reads = owner.compiled.required_block_reads(
     @session.program(score.source),
     sounds.pools,
-    mode=LiveReplace,
   )
   guard reads + places.ringing_reads() <= @read.READ_LIMIT.to_int64() else {
     raise EvaluationLimit
