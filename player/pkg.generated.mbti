@@ -125,10 +125,10 @@ pub struct Cue {
   player : Player
   // private fields
 }
-pub fn Cue::replace(Self) -> Unit raise ReplaceError
+pub fn Cue::replace(Self, between? : () -> Unit) -> Unit raise ReplaceError
 pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
 pub fn Cue::score(Self) -> Score
-pub fn Cue::start(Self) -> Unit raise StartError
+pub fn Cue::start(Self, between? : () -> Unit) -> Unit raise StartError
 
 type EffectPatch
 pub fn EffectPatch::EffectPatch(hums~ : Bool, usual~ : ReadOnlyArray[Double], (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self

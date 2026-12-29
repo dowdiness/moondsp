@@ -212,6 +212,7 @@ priv struct PoolChange {
 fn PatternScheduler::prepare_pools(
   self : PatternScheduler,
   specs : ArrayView[PoolSpec],
+  between~ : () -> Unit = () => (),
 ) -> PoolChange {
   let free = self.compiled.pools.iter().to_array()
   let changed = []
@@ -223,10 +224,15 @@ fn PatternScheduler::prepare_pools(
           if pool.spec.patch != spec.patch {
             let prepared = checked(() => pool.voices.prepare_patch(spec.patch))
             changed.push((pool, spec, prepared))
+            between()
           }
           pool
         }
-        None => Pool(spec, self.ctx)
+        None => {
+          let pool = Pool(spec, self.ctx)
+          between()
+          pool
+        }
       }
     }
   ]

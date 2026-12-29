@@ -103,7 +103,7 @@ pub struct ExecutableScore {
   // private fields
 }
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
-pub fn ExecutableScore::prepare(Self) -> Exchange
+pub fn ExecutableScore::prepare(Self, between? : () -> Unit) -> Exchange
 pub fn ExecutableScore::restart(Self) -> Unit
 pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
 pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError

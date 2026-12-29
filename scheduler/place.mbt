@@ -643,6 +643,7 @@ fn PatternScheduler::prepare_places(
   self : PatternScheduler,
   program : @read.Program,
   specs : PlaceSpecs,
+  between~ : () -> Unit = () => (),
 ) -> PlaceChange {
   let { written, sections, } = specs
   let { playing, fades, .. } = self.mix.places
@@ -656,7 +657,11 @@ fn PatternScheduler::prepare_places(
         kept.push((place, spec))
         place
       }
-      None => Place(self.ctx, spec, into, fades)
+      None => {
+        let place = Place(self.ctx, spec, into, fades)
+        between()
+        place
+      }
     }
     places.push(place)
   }

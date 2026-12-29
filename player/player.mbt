@@ -380,13 +380,29 @@ fn Cue::check_start(self : Cue) -> Unit raise StartError {
 }
 
 ///|
+/// `None` if `between` selected another score, beside which this one was not prepared.
+fn Cue::prepare(self : Cue, between : () -> Unit) -> @scheduler.Exchange? {
+  let session = self.player.session
+  let exchange = self.selection.playback.prepare(between~)
+  if physical_equal(self.player.session, session) {
+    Some(exchange)
+  } else {
+    None
+  }
+}
+
+///|
 /// Restart this cue on its player at sample zero and its authored tempo, with its
 /// sounds. Allocates, so not on the audio thread.
-/// If the loader changes playback, leave that change in place and raise
-/// `PlaybackChanged`.
-pub fn Cue::start(self : Cue) -> Unit raise StartError {
+/// If the loader or `between` changes playback, leave that change in place and raise
+/// `PlaybackChanged`. `between` is as in `Cue::replace`.
+pub fn Cue::start(
+  self : Cue,
+  between~ : () -> Unit = () => (),
+) -> Unit raise StartError {
   self.check_start()
-  self.selection.playback.prepare().start()
+  guard self.prepare(between) is Some(exchange) else { raise PlaybackChanged }
+  exchange.start()
   self.player.reset_mix(self.score())
   self.select(Playing)
 }
@@ -456,15 +472,22 @@ fn Player::reset_mix(self : Player, score : Score) -> Unit {
 /// the next `play` starts this cue. The player checks the layout and evaluation limits
 /// before requesting waveforms. A loader that changes the performance cancels the
 /// replacement with `PlaybackChanged`. Whatever it raises, nothing has changed.
+///
+/// `between` is called after each sound and each effect that had to be made. The host can
+/// render in it, so that the music does not wait for all of them. The change is heard as
+/// a whole, from the first sample after the last call.
 /// Allocates, so not on the audio thread.
-pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
+pub fn Cue::replace(
+  self : Cue,
+  between~ : () -> Unit = () => (),
+) -> Unit raise ReplaceError {
   let player = self.player
+  guard self.prepare(between) is Some(exchange) else { raise PlaybackChanged }
   let phase = match player.session {
     Empty => Phase::Ready
     Selected(phase~, ..) => phase
     Fault(reason) => raise Faulted(reason)
   }
-  let exchange = self.selection.playback.prepare()
   let change = if phase.continues_on_replace() {
     Some(
       @local.replacement(exchange) catch {
