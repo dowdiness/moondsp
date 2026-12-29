@@ -179,3 +179,23 @@ test "sample_player pitch_mod unity matches unmodulated bit-for-bit and modulate
   }
   assert_true(max_diff > 0.01)
 }
+
+///|
+test "ControlFrequencyOscillator modulates before Nyquist wrapping" {
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
+  let direct_patch : @graph.Patch[String] = @graph.Patch::build(b => {
+    b.sine(15000.0)
+  })
+  let mod_patch : @graph.Patch[String] = @graph.Patch::build(b => {
+    b.sine(30000.0, pitch_mod=b.constant(0.5))
+  })
+  let direct = @graph.PatchRuntime(direct_patch, ctx)
+  let modulated = @graph.PatchRuntime(mod_patch, ctx)
+  direct.process()
+  modulated.process()
+  let l_direct = direct.output().left
+  let l_mod = modulated.output().left
+  for i in 0..<64 {
+    assert_eq(l_mod[i], l_direct[i])
+  }
+}

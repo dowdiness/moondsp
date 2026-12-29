@@ -123,6 +123,7 @@ fn CompiledNode::run(
         node.sounding = @dsp.is_finite(freq)
         if node.sounding {
           node.step = @dsp.PhaseStep::assume_valid_hz(freq, rate)
+          node.base_turns = Float::from_double(freq / rate.hz)
         }
       }
       let output = lanes[out]
@@ -134,7 +135,7 @@ fn CompiledNode::run(
             control_modulated_run(
               osc,
               waveform,
-              Float::from_double(node.step.turns()),
+              node.base_turns,
               lanes[pm.lane],
               output,
               from,
@@ -144,7 +145,7 @@ fn CompiledNode::run(
             control_phase_modulated_run(
               osc,
               waveform,
-              Float::from_double(node.step.turns()),
+              node.base_turns,
               lanes[pm.lane],
               lanes[phase],
               output,
