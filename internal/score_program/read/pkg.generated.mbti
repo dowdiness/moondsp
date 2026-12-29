@@ -18,35 +18,17 @@ pub const OPEN_END : Int64 = -1
 
 pub const READ_LIMIT : Int32 = 8192
 
-pub fn begin_controls(@core.ControlCursor, @core.ScoreQuery, Int32, instrument_slot~ : Int32) -> Unit
-
-pub fn begin_way(@core.PlaceReader, Int32) -> Unit
-
 pub fn begin_window(@core.Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
-pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema~ : @core.ParamSchema) -> Unit
+pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : Schema) -> Unit
 
 pub fn bus_reader() -> @core.BusReader
 
 pub fn compatible(@core.ScoreMatch) -> Bool
 
-pub fn control_cursor(@core.BusReader) -> @core.ControlCursor
-
-pub fn control_key_code(@core.ControlCursor) -> Int32
-
-pub fn control_value(@core.ControlCursor) -> @value.ControlValue
-
 pub fn copy_bindings(@core.ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn current(@core.Performance) -> @core.Program?
-
-pub fn default_begin(@core.ScoreQuery, Int32) -> @value.ControlValue
-
-pub fn default_end(@core.ScoreQuery, Int32) -> @value.ControlValue
-
-pub fn default_pan(@core.ScoreQuery, Int32) -> @value.ControlValue
-
-pub fn empty_param_schema() -> @core.ParamSchema
 
 pub fn end_cycle(@core.Program) -> Double
 
@@ -78,11 +60,7 @@ pub fn matches_candidate(@core.ScoreMatch, @core.Program) -> Bool
 
 pub fn material(@core.Program, Int32) -> @core.Material
 
-pub fn material_time(@core.Follower, @core.BusReader, @transport.Clock) -> Double
-
 pub fn member_count(@core.Material) -> Int32
-
-pub fn next_control(@core.ControlCursor) -> Bool
 
 pub fn next_entry(@core.Performance) -> Bool
 
@@ -94,15 +72,13 @@ pub fn occurrence_count(@core.Program) -> Int32
 
 pub fn onset_work(@core.Program) -> Int32
 
-pub fn param_schema(ReadOnlyArray[@control.Control]) -> @core.ParamSchema
-
 pub fn part_repetition(@core.ScoreQuery) -> Int64
 
 pub fn pitch(@core.ScoreQuery, Int32) -> Double
 
 pub fn place(@core.ScoreQuery, Int32) -> Int32
 
-pub fn place_reader(@core.ControlCursor) -> @core.PlaceReader
+pub fn place_reader(@core.BusReader) -> @core.PlaceReader
 
 pub fn place_value(@core.PlaceReader, Int32, Int32) -> @value.ControlValue
 
@@ -125,16 +101,6 @@ pub fn retire(@core.Follower) -> Unit
 pub fn row_count(@core.ScoreQuery) -> Int32
 
 pub fn rows(@core.Performance) -> @core.ScoreQuery
-
-pub fn sample(@core.Follower, @core.BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
-
-pub fn sample_if_followed(@core.Follower, @core.BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
-
-pub fn schema_slot_count(@core.ParamSchema) -> Int32
-
-pub fn schema_slot_of(@core.ParamSchema, @control.Control) -> Int32
-
-pub fn schema_slot_of_encoded(@core.ParamSchema, Int32) -> Int32
 
 pub fn signal_serial(@core.Follower, @control.Control) -> Int64
 
@@ -161,17 +127,34 @@ pub fn transfer(@core.Follower, @core.Follower) -> Unit
 // Errors
 
 // Types and methods
+type Controls
+pub fn Controls::Controls(slots? : Int32) -> Self
+#alias("_[_]")
+pub fn Controls::get(Self, @control.Control) -> @value.ControlValue
+pub fn Controls::iter2(Self) -> Iter2[@control.Control, Double]
+pub fn Controls::read_follow(Self, @core.Follower, @core.BusReader, @transport.Clock) -> Bool
+pub fn Controls::read_onset(Self, @core.BusReader, @core.ScoreQuery, Int32, schema? : Schema) -> Unit
+pub fn Controls::read_place(Self, @core.PlaceReader, Int32) -> Unit
+pub fn Controls::schema(Self) -> Schema
+#alias("_[_]=_")
+pub fn Controls::set(Self, @control.Control, Double) -> Unit
+pub fn Controls::time(Self) -> Double
+pub impl Default for Controls
+pub impl Show for Controls
+
+type Schema
+pub fn Schema::Schema(ReadOnlyArray[@control.Control]) -> Self
+pub fn Schema::length(Self) -> Int32
+#alias("_[_]")
+pub fn Schema::slot(Self, @control.Control) -> Int32
+pub impl Default for Schema
 
 // Type aliases
 pub using @core {type BusReader}
 
-pub using @core {type ControlCursor}
-
 pub using @core {type Follower}
 
 pub using @core {type Material}
-
-pub using @core {type ParamSchema}
 
 pub using @core {type Performance}
 

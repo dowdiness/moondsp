@@ -61,6 +61,7 @@ pub fn Control::is_encoded_about_sound(Int32) -> Bool
 pub fn Control::is_instrument_param(Self) -> Bool
 pub fn Control::name(Self) -> String
 pub fn Control::nesting(Self) -> Nesting
+pub fn Control::nesting_encoded(Int32) -> Nesting
 pub impl Hash for Control
 pub impl Show for Control
 

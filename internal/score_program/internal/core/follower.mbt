@@ -15,8 +15,19 @@ struct Follower {
   mut ticks : Int64
   mut keys_lo : UInt64
   mut keys_hi : UInt64
-  mut schema : ParamSchema
+  mut schema : Schema
   mut work : Int32
+}
+
+///|
+let sound_control_mask : UInt64 = {
+  let mut mask = 0UL
+  for c in score_controls {
+    if c.is_about_sound() {
+      mask = mask | (1UL << c.encode())
+    }
+  }
+  mask
 }
 
 ///|
@@ -30,7 +41,7 @@ pub fn follower() -> Follower {
     ticks: 1L,
     keys_lo: 0UL,
     keys_hi: 0UL,
-    schema: empty_schema,
+    schema: builtin_schema,
     work: 0,
   }
 }
@@ -38,9 +49,8 @@ pub fn follower() -> Follower {
 ///|
 pub fn retire(f : Follower) -> Unit {
   f.image = no_image
-  f.keys_lo = 0UL
-  f.keys_hi = 0UL
-  f.schema = empty_schema
+  f.clear_mask()
+  f.schema = builtin_schema
   f.work = 0
 }
 
@@ -76,55 +86,36 @@ fn has_mask_bit(lo : UInt64, hi : UInt64, bit : Int32) -> Bool {
 }
 
 ///|
-fn has_earlier_key(
-  keys : ReadOnlyArray[@control.Control],
-  limit : Int32,
-  key : @control.Control,
-) -> Bool {
-  for i in 0..<limit {
-    if keys[i] == key {
-      return true
-    }
-  }
-  false
+fn has_non_sound_bit(lo : UInt64, hi : UInt64) -> Bool {
+  (lo & sound_control_mask.lnot()) != 0UL || hi != 0UL
 }
 
 ///|
-/// A scalar inside every still switches at the branch boundary. Ordinary
-/// rate changes and mirrors alone cannot make a scalar vary.
-fn key_work(w : Image, route : Int32, key : @control.Control) -> Int32 {
-  let mut dynamic = false
-  let mut work = 0
-  for p = -route; p != 0; p = w[p] {
-    work += 1
-    let op = w[p + 1]
-    if ends_at(op, key) {
-      break
-    }
-    if !sets_key(w, op, key) {
-      continue
-    }
-    let mut gated = false
-    for link = w[p + 2]; link != 0; link = w[link] {
-      work += 1
-      if w[w[link + 1].abs()] == 20 {
-        gated = true
-      }
-    }
-    let has_provider = w[op] == TAG_CONTROL && control_has_provider(w[op + 1])
-    if has_provider {
-      work += control_work_cost(w[control_work(op, w[op + 2])])
-    }
-    if gated || has_provider {
-      dynamic = true
-    } else if key.nesting() is Override {
-      dynamic = false
-    }
-  }
-  if dynamic {
-    work
+fn Follower::clear_mask(self : Follower) -> Unit {
+  self.keys_lo = 0UL
+  self.keys_hi = 0UL
+}
+
+///|
+fn Follower::has_any_follows(self : Follower) -> Bool {
+  (self.keys_lo | self.keys_hi) != 0UL
+}
+
+///|
+fn Follower::add_mask_bit(self : Follower, bit : Int32) -> Unit {
+  if bit < 64 {
+    self.keys_lo = self.keys_lo | (1UL << bit)
   } else {
-    0
+    self.keys_hi = self.keys_hi | (1UL << (bit - 64))
+  }
+}
+
+///|
+fn Follower::remove_mask_bit(self : Follower, bit : Int32) -> Unit {
+  if bit < 64 {
+    self.keys_lo = self.keys_lo & (1UL << bit).lnot()
+  } else {
+    self.keys_hi = self.keys_hi & (1UL << (bit - 64))
   }
 }
 
@@ -134,49 +125,157 @@ pub fn follower_work(f : Follower) -> Int32 {
 }
 
 ///|
+/// Whether any link on `clock_link` is an `.every` branch gate (tag 20), which
+/// can make even a scalar control vary across cycles.
+fn clock_has_branch_gate(image : Image, clock_link : Int32) -> Bool {
+  for link = clock_link; link != 0; link = image[link] {
+    if image[image[link + 1].abs()] == 20 {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Number of clock links traversed by `map_clock` for `clock_link`.
+fn clock_visit_cost(image : Image, clock_link : Int32) -> Int32 {
+  let mut visits = 0
+  for link = clock_link; link != 0; link = image[link] {
+    visits += 1
+  }
+  visits
+}
+
+///|
+fn op_has_provider(image : Image, op : Int32) -> Bool {
+  image[op] == TAG_CONTROL && control_has_provider(image[op + 1])
+}
+
+///|
+fn op_provider_cost(image : Image, op : Int32) -> Int32 {
+  if op_has_provider(image, op) {
+    control_work_cost(image[control_work(op, image[op + 2])])
+  } else {
+    0
+  }
+}
+
+///|
+/// Compute the exact worst-case `WalkMode::Follow` visit count for the active
+/// follow mask currently stored in `self`.
+fn Follower::count_follow_visits(
+  self : Follower,
+  image : Image,
+  route : Int32,
+) -> Int32 {
+  let mut visits = 0
+  let mut passed_effect = false
+  let follows_non_sound = has_non_sound_bit(self.keys_lo, self.keys_hi)
+  for route_link = -route; route_link != 0; route_link = image[route_link] {
+    visits += 1
+    let control_op = image[route_link + 1]
+    if place_of(control_op) >= 0 {
+      if !follows_non_sound {
+        break
+      }
+      passed_effect = true
+      continue
+    }
+    let encoded_key = op_key_for_instrument(
+      image,
+      control_op,
+      self.schema.instrument,
+    )
+    if encoded_key < 0 ||
+      (passed_effect && @control.Control::is_encoded_about_sound(encoded_key)) {
+      continue
+    }
+    let bit = self.schema.slot_of_encoded(encoded_key)
+    if !has_mask_bit(self.keys_lo, self.keys_hi, bit) {
+      continue
+    }
+    visits += clock_visit_cost(image, image[route_link + 2]) +
+      op_provider_cost(image, control_op)
+  }
+  visits
+}
+
+///|
+/// Single-pass follow planner: identifies all dynamic keys in `keys` on `route`
+/// (excluding keys shadowed by a static outer `Override`) and computes the exact
+/// worst-case `Follow` visit count (`O(R + K)`).
 fn plan_follows(
   out : Follower,
-  w : Image,
+  image : Image,
   route : Int32,
   keys : ReadOnlyArray[@control.Control],
-  schema : ParamSchema,
+  schema : Schema,
 ) -> Unit {
-  let mut seen_lo = 0UL
-  let mut seen_hi = 0UL
-  let mut lo = 0UL
-  let mut hi = 0UL
-  let mut work = 0
+  let mut candidate_lo = 0UL
+  let mut candidate_hi = 0UL
   for i in 0..<keys.length() {
     let key = keys[i]
     if !key.follows() {
       continue
     }
-    let bit = schema_follow_bit(schema, key)
+    let bit = schema.follow_bit(key)
     guard bit >= 0 && bit < FOLLOWER_MASK_BITS else {
       abort("follow key not in schema or exceeds 128-bit follower mask")
     }
-    if has_mask_bit(seen_lo, seen_hi, bit) {
-      continue
-    }
     if bit < 64 {
-      seen_lo = seen_lo | (1UL << bit)
+      candidate_lo = candidate_lo | (1UL << bit)
     } else {
-      seen_hi = seen_hi | (1UL << (bit - 64))
-    }
-    let cost = key_work(w, route, key)
-    if cost > 0 {
-      if bit < 64 {
-        lo = lo | (1UL << bit)
-      } else {
-        hi = hi | (1UL << (bit - 64))
-      }
-      work += cost
+      candidate_hi = candidate_hi | (1UL << (bit - 64))
     }
   }
-  out.keys_lo = lo
-  out.keys_hi = hi
-  out.schema = if (lo | hi) == 0UL { empty_schema } else { schema }
-  out.work = work
+  out.clear_mask()
+  if (candidate_lo | candidate_hi) == 0UL {
+    out.schema = builtin_schema
+    out.work = 0
+    return
+  }
+  // Scan inside-out to find which candidate keys are dynamic on this route.
+  // A scalar inside `.every` still switches at the branch boundary; ordinary
+  // rate changes and mirrors alone cannot make a scalar vary.
+  let mut passed_effect = false
+  let candidate_has_non_sound = has_non_sound_bit(candidate_lo, candidate_hi)
+  for route_link = -route; route_link != 0; route_link = image[route_link] {
+    let control_op = image[route_link + 1]
+    if place_of(control_op) >= 0 {
+      if !candidate_has_non_sound {
+        break
+      }
+      passed_effect = true
+      continue
+    }
+    let encoded_key = op_key_for_instrument(
+      image,
+      control_op,
+      schema.instrument,
+    )
+    if encoded_key < 0 ||
+      (passed_effect && @control.Control::is_encoded_about_sound(encoded_key)) {
+      continue
+    }
+    let bit = schema.slot_of_encoded(encoded_key)
+    if !has_mask_bit(candidate_lo, candidate_hi, bit) {
+      continue
+    }
+    let is_dynamic = clock_has_branch_gate(image, image[route_link + 2]) ||
+      op_has_provider(image, control_op)
+    if is_dynamic {
+      out.add_mask_bit(bit)
+    } else if @control.Control::nesting_encoded(encoded_key) is Override {
+      out.remove_mask_bit(bit)
+    }
+  }
+  if !out.has_any_follows() {
+    out.schema = builtin_schema
+    out.work = 0
+    return
+  }
+  out.schema = schema
+  out.work = out.count_follow_visits(image, route)
 }
 
 ///|
@@ -185,22 +284,10 @@ pub fn route_work(
   route : Int32,
   keys : ReadOnlyArray[@control.Control],
 ) -> Int32 {
-  let mut follow_params = 0
-  let mut work = 0
-  for i in 0..<keys.length() {
-    let key = keys[i]
-    if !key.follows() || has_earlier_key(keys, i, key) {
-      continue
-    }
-    if key.is_instrument_param() {
-      follow_params += 1
-      guard follow_params <= max_follow_slots else {
-        abort("follow key exceeds 128-bit follower mask")
-      }
-    }
-    work += key_work(Local(w), route, key)
-  }
-  work
+  let schema = Schema(keys)
+  let f = follower()
+  plan_follows(f, Local(w), route, keys, schema)
+  f.work
 }
 
 ///|
@@ -209,11 +296,11 @@ pub fn bind_follower(
   q : ScoreQuery,
   i : Int32,
   keys : ReadOnlyArray[@control.Control],
-  schema~ : ParamSchema,
+  schema~ : Schema = builtin_schema,
 ) -> Unit {
   let route = q.rows[i].route
   plan_follows(f, q.image, route, keys, schema)
-  if (f.keys_lo | f.keys_hi) == 0UL {
+  if !f.has_any_follows() {
     retire(f)
     return
   }
@@ -227,56 +314,10 @@ pub fn bind_follower(
 
 ///|
 pub fn follows(f : Follower, key : @control.Control) -> Bool {
-  if (f.keys_lo | f.keys_hi) == 0UL {
+  if !f.has_any_follows() {
     return false
   }
-  has_mask_bit(f.keys_lo, f.keys_hi, schema_follow_bit(f.schema, key))
-}
-
-///|
-fn sample_unchecked(
-  f : Follower,
-  bus : BusReader,
-  key : @control.Control,
-  clock : @transport.Clock,
-) -> @control.ControlValue {
-  let t = bus.time
-  f.locate(t, clock)
-  image_read_mixed(
-    bus,
-    f.image,
-    f.route,
-    key,
-    t.c,
-    t.num,
-    t.den,
-    f.entry,
-    f.ticks,
-  )
-}
-
-///|
-pub fn sample_if_followed(
-  f : Follower,
-  bus : BusReader,
-  key : @control.Control,
-  clock : @transport.Clock,
-) -> @control.ControlValue {
-  if !follows(f, key) {
-    return @control.ControlValue::absent()
-  }
-  sample_unchecked(f, bus, key, clock)
-}
-
-///|
-pub fn sample(
-  f : Follower,
-  bus : BusReader,
-  key : @control.Control,
-  clock : @transport.Clock,
-) -> @control.ControlValue {
-  guard follows(f, key) else { abort("key has no follower") }
-  sample_unchecked(f, bus, key, clock)
+  has_mask_bit(f.keys_lo, f.keys_hi, f.schema.follow_bit(key))
 }
 
 ///|

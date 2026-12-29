@@ -176,13 +176,9 @@ pub fn arena_base(Arena) -> Int32
 
 pub fn arena_words(Int32) -> FixedArray[Int32]
 
-pub fn begin_controls(ControlCursor, ScoreQuery, Int32, instrument_slot~ : Int32) -> Unit
-
-pub fn begin_way(PlaceReader, Int32) -> Unit
-
 pub fn begin_window(Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
-pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema~ : ParamSchema) -> Unit
+pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : Schema) -> Unit
 
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
 
@@ -202,13 +198,7 @@ pub fn components(@clock_grid.Position) -> (Int64, Int64, Int64)
 
 pub fn continue_selected(Arena, Performance) -> Unit
 
-pub fn control_cursor(BusReader) -> ControlCursor
-
 pub fn control_has_provider(Int32) -> Bool
-
-pub fn control_key_code(ControlCursor) -> Int32
-
-pub fn control_value(ControlCursor) -> @value.ControlValue
 
 pub fn control_work(Int32, Int32) -> Int32
 
@@ -222,17 +212,9 @@ pub fn current(Performance) -> Program?
 
 pub fn deepest(ScoreQuery) -> Int32
 
-pub fn default_begin(ScoreQuery, Int32) -> @value.ControlValue
-
-pub fn default_end(ScoreQuery, Int32) -> @value.ControlValue
-
-pub fn default_pan(ScoreQuery, Int32) -> @value.ControlValue
-
 pub fn detach(Performance) -> Unit
 
 pub fn emitted(ScoreQuery) -> Int32
-
-pub fn empty_param_schema() -> ParamSchema
 
 pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
 
@@ -282,15 +264,11 @@ pub fn matches_candidate(ScoreMatch, Program) -> Bool
 
 pub fn material(Program, Int32) -> Material
 
-pub fn material_time(Follower, BusReader, @transport.Clock) -> Double
-
 pub fn member_choices(FixedArray[Int32], Int32) -> Int32
 
 pub fn member_count(Material) -> Int32
 
 pub fn mixed(Int64, Int64, Int64) -> @clock_grid.Position
-
-pub fn next_control(ControlCursor) -> Bool
 
 pub fn next_entry(Performance) -> Bool
 
@@ -306,8 +284,6 @@ pub fn onset_numerator(@clock_grid.Position) -> Int64
 
 pub fn onset_work(Program) -> Int32
 
-pub fn param_schema(ReadOnlyArray[@control.Control]) -> ParamSchema
-
 pub fn part_repetition(ScoreQuery) -> Int64
 
 pub fn passes(ScoreQuery) -> Int32
@@ -320,7 +296,7 @@ pub fn pitch(ScoreQuery, Int32) -> Double
 
 pub fn place(ScoreQuery, Int32) -> Int32
 
-pub fn place_reader(ControlCursor) -> PlaceReader
+pub fn place_reader(BusReader) -> PlaceReader
 
 pub fn place_value(PlaceReader, Int32, Int32) -> @value.ControlValue
 
@@ -400,16 +376,6 @@ pub fn row_voice(ScoreRow) -> Int32
 
 pub fn rows(Performance) -> ScoreQuery
 
-pub fn sample(Follower, BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
-
-pub fn sample_if_followed(Follower, BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
-
-pub fn schema_slot_count(ParamSchema) -> Int32
-
-pub fn schema_slot_of(ParamSchema, @control.Control) -> Int32
-
-pub fn schema_slot_of_encoded(ParamSchema, Int32) -> Int32
-
 pub fn score_i64(FixedArray[Int32], Int32) -> Int64
 
 pub fn seal(FixedArray[Int32], Int32) -> Program
@@ -459,13 +425,24 @@ type Arena
 
 type BusReader
 
-type ControlCursor
+type Controls
+pub fn Controls::Controls(slots? : Int32) -> Self
+#alias("_[_]")
+pub fn Controls::get(Self, @control.Control) -> @value.ControlValue
+pub fn Controls::iter2(Self) -> Iter2[@control.Control, Double]
+pub fn Controls::read_follow(Self, Follower, BusReader, @transport.Clock) -> Bool
+pub fn Controls::read_onset(Self, BusReader, ScoreQuery, Int32, schema? : Schema) -> Unit
+pub fn Controls::read_place(Self, PlaceReader, Int32) -> Unit
+pub fn Controls::schema(Self) -> Schema
+#alias("_[_]=_")
+pub fn Controls::set(Self, @control.Control, Double) -> Unit
+pub fn Controls::time(Self) -> Double
+pub impl Default for Controls
+pub impl Show for Controls
 
 type Follower
 
 type Material
-
-type ParamSchema
 
 type Performance
 
@@ -478,6 +455,14 @@ type Program
 type RankCursor
 
 type Reservation
+
+type Schema
+pub fn Schema::Schema(ReadOnlyArray[@control.Control]) -> Self
+pub fn Schema::builtins() -> Self
+pub fn Schema::length(Self) -> Int32
+#alias("_[_]")
+pub fn Schema::slot(Self, @control.Control) -> Int32
+pub impl Default for Schema
 
 type ScoreMatch
 

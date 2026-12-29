@@ -37,8 +37,8 @@ fn follow_places(
   let run = @core.performance(clock, @transport.BlockFrames(128))
   @core.restart(run, program)
   let bus = @read.bus_reader()
-  let cursor = @read.control_cursor(bus)
-  let reader = @read.place_reader(cursor)
+  let reader = @read.place_reader(bus)
+  let place_said = @read.Controls()
   let number = (value : @control.ControlValue) => {
     match value.get() {
       Some(value) => "\{(value * 1000.0).round() / 1000.0}"
@@ -68,10 +68,9 @@ fn follow_places(
             words.push(number(@read.place_value(reader, way, op)))
           }
         }
-        @read.begin_way(reader, way)
-        while @read.next_control(cursor) {
-          let key = @control.Control::all()[@read.control_key_code(cursor)]
-          words.push("\{key.name()} \{number(@read.control_value(cursor))}")
+        place_said.read_place(reader, way)
+        for key, value in place_said {
+          words.push("\{key.name()} \{number(@control.ControlValue(value))}")
         }
         said.push("\{i} \{words.join(" ")}".trim_end().to_owned())
       }
@@ -136,10 +135,10 @@ test "an effect reads its values and what is about the whole, up to the next eff
       [(0L, 1L), (1L, 4L), (1L, 2L), (7L, 8L)],
     ),
     content=(
-      #|0/1: 0 pan -1, 1 0.3 gain 1 gain 0.5
-      #|1/4: 0 pan 1, 1 0.1 gain 0.2 gain 0.5
-      #|1/2: 0 pan -1, 1 0.3 gain 1 gain 0.5
-      #|7/8: 0 pan 1, 1 0.1 gain 0.2 gain 0.5
+      #|0/1: 0 pan -1, 1 0.3 gain 0.5
+      #|1/4: 0 pan 1, 1 0.1 gain 0.1
+      #|1/2: 0 pan -1, 1 0.3 gain 0.5
+      #|7/8: 0 pan 1, 1 0.1 gain 0.1
     ),
   )
 }
@@ -187,9 +186,9 @@ test "the branch that plays counts, the original before its copy, and nobody is 
       #|1/1: 0 pan 1, 1 pan -1
       #|3/2: 0 pan 1, 1 pan -1
       #|
-      #|0/1: 0 pan 1 gain 0.5, 1 pan -1 gain 0.5
-      #|1/1: 0 pan 1 gain 0.5, 1 pan -1 gain 0.5
-      #|3/2: 0 pan 1 gain 0.5, 1 pan -1 gain 0.5
+      #|0/1: 0 gain 0.5 pan 1, 1 gain 0.5 pan -1
+      #|1/1: 0 gain 0.5 pan 1, 1 gain 0.5 pan -1
+      #|3/2: 0 gain 0.5 pan 1, 1 gain 0.5 pan -1
       #|
       #|0/1: 0 0.5
       #|1/1: 0 0.5

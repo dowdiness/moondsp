@@ -20,7 +20,7 @@ struct ScoreRow {
 
 ///|
 /// Default `Pan` from `jux` for row `index`, or `absent` when none applies.
-pub fn default_pan(query : ScoreQuery, index : Int32) -> @control.ControlValue {
+fn default_pan(query : ScoreQuery, index : Int32) -> @control.ControlValue {
   let pan = query.rows[index].pan
   if pan != 0 {
     @control.ControlValue(pan.to_double())
@@ -31,10 +31,7 @@ pub fn default_pan(query : ScoreQuery, index : Int32) -> @control.ControlValue {
 
 ///|
 /// Default `Begin` from `slice`/`splice` for row `index`, or `absent`.
-pub fn default_begin(
-  query : ScoreQuery,
-  index : Int32,
-) -> @control.ControlValue {
+fn default_begin(query : ScoreQuery, index : Int32) -> @control.ControlValue {
   let slice = query.rows[index].slice
   if slice != 0 {
     let w = query.image
@@ -46,7 +43,7 @@ pub fn default_begin(
 
 ///|
 /// Default `End` from `slice`/`splice` for row `index`, or `absent`.
-pub fn default_end(query : ScoreQuery, index : Int32) -> @control.ControlValue {
+fn default_end(query : ScoreQuery, index : Int32) -> @control.ControlValue {
   let slice = query.rows[index].slice
   if slice != 0 {
     let w = query.image

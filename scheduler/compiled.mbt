@@ -25,7 +25,7 @@ fn pool_default(
 ///|
 /// Immutable per-pool schema and follow configuration owned by `CompiledPlayback`.
 priv struct PoolLayout {
-  schema : @read.ParamSchema
+  schema : @read.Schema
   keys : ReadOnlyArray[@control.Control]
   /// `keys` without `Duck`, for the notes that turn the others down.
   trigger_keys : ReadOnlyArray[@control.Control]
@@ -38,9 +38,7 @@ priv struct CompiledPlayback {
   layouts : FixedArray[PoolLayout]
   session : @session.Session
   bus : @read.BusReader
-  cursor : @read.ControlCursor
-  live_feed : LiveFollowFeed
-  obs_feed : ObservingFollowFeed
+  follow_feed : FollowFeed
   place_reader : @read.PlaceReader
   rows : FixedArray[NoteRow]
   voices : FixedArray[FixedArray[NoteRow]]
@@ -83,9 +81,9 @@ fn CompiledPlayback::CompiledPlayback(
         params.push(k)
       }
     }
-    let schema = @read.param_schema(ReadOnlyArray::from_array(params))
-    if @read.schema_slot_count(schema) > max_slots {
-      max_slots = @read.schema_slot_count(schema)
+    let schema = @read.Schema(ReadOnlyArray::from_array(params))
+    if schema.length() > max_slots {
+      max_slots = schema.length()
     }
     let defaults : PoolDefaults = {
       gain: pool_default(pool, Gain),
@@ -97,7 +95,6 @@ fn CompiledPlayback::CompiledPlayback(
     { schema, keys, trigger_keys, defaults, takes_shape: takes_shape[i], }
   })
   let bus = @read.bus_reader()
-  let cursor = @read.control_cursor(bus)
   let pool_profiles = ReadOnlyArray::from_array(
     [
       for i, pool in pools => {
@@ -115,17 +112,13 @@ fn CompiledPlayback::CompiledPlayback(
     layouts,
     session,
     bus,
-    cursor,
-    live_feed: { binding: rows[0].binding, bus, clock, },
-    obs_feed: {
+    follow_feed: {
+      controls: @read.Controls(slots=max_slots),
       row: rows[0],
-      bus,
-      clock,
       sample: 0L,
-      material: 0.0,
       report: None,
     },
-    place_reader: @read.place_reader(cursor),
+    place_reader: @read.place_reader(bus),
     rows,
     voices: FixedArray::makei(pools.length(), i => {
       FixedArray::makei(pools[i].max_voices(), _ => NoteRow(max_slots))
@@ -494,11 +487,10 @@ priv struct NoteRow {
   onset : Onset
   span : @read.Span
   binding : @read.Follower
-  /// Single flat control buffer `[0 ..< 23 + max_P]` indexed by `schema`.
-  values : FixedArray[@control.ControlValue]
-  /// Cached signal serial per `schema` slot, populated at onset when observing.
+  /// Onset control snapshot indexed by `@control.Control`.
+  controls : @read.Controls
+  /// Cached signal serial per schema slot, populated at onset when observing.
   serials : FixedArray[Int64]
-  mut schema : @read.ParamSchema
   mut pool : Int32
   /// The place that it plays into, or -1.
   mut place : Int32
@@ -518,9 +510,8 @@ fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
     onset: Onset(),
     span: @read.span(),
     binding: @read.follower(),
-    values: FixedArray::make(max_slots, @control.ControlValue::absent()),
+    controls: @read.Controls(slots=max_slots),
     serials: FixedArray::make(max_slots, 0L),
-    schema: @read.empty_param_schema(),
     pool: 0,
     place: -1,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
@@ -534,41 +525,11 @@ fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
 }
 
 ///|
-fn control_index(k : @control.Control) -> Int32 {
-  k.encode()
-}
-
-///|
-fn NoteRow::slot_of(self : NoteRow, k : @control.Control) -> Int32 {
-  let code = k.encode()
-  if code < controls.length() {
-    code
-  } else {
-    @read.schema_slot_of_encoded(self.schema, code)
-  }
-}
-
-///|
 fn NoteRow::value(
   self : NoteRow,
-  k : @control.Control,
+  key : @control.Control,
 ) -> @control.ControlValue {
-  let slot = self.slot_of(k)
-  if slot >= 0 {
-    self.values[slot]
-  } else {
-    @control.ControlValue::absent()
-  }
-}
-
-///|
-fn NoteRow::serial_of(self : NoteRow, k : @control.Control) -> Int64 {
-  let slot = self.slot_of(k)
-  if slot >= 0 {
-    self.serials[slot]
-  } else {
-    0L
-  }
+  self.controls[key]
 }
 
 ///|
@@ -576,15 +537,15 @@ fn NoteRow::cache_serials(
   self : NoteRow,
   keys : ReadOnlyArray[@control.Control],
 ) -> Unit {
-  let slot_count = @read.schema_slot_count(self.schema)
-  for j in 0..<slot_count {
-    self.serials[j] = 0L
+  let schema = self.controls.schema()
+  for slot in 0..<schema.length() {
+    self.serials[slot] = 0L
   }
-  for k in keys {
-    if @read.follows(self.binding, k) {
-      let slot = self.slot_of(k)
+  for key in keys {
+    if @read.follows(self.binding, key) {
+      let slot = schema.slot(key)
       if slot >= 0 {
-        self.serials[slot] = @read.signal_serial(self.binding, k)
+        self.serials[slot] = @read.signal_serial(self.binding, key)
       }
     }
   }
@@ -596,54 +557,35 @@ fn NoteRow::follows(self : NoteRow, key : @control.Control) -> Bool {
 }
 
 ///|
-/// Reusable feed for steady-state follow pushes without signal observation.
-priv struct LiveFollowFeed {
-  mut binding : @read.Follower
-  bus : @read.BusReader
-  clock : @transport.Clock
-}
-
-///|
-fn LiveFollowFeed::value(
-  self : LiveFollowFeed,
-  key : @control.Control,
-) -> @control.ControlValue {
-  @read.sample_if_followed(self.binding, self.bus, key, self.clock)
-}
-
-///|
-/// Reusable feed for follow pushes with ADR-0037 signal observation using
-/// onset-cached serials (zero per-block route walks).
-priv struct ObservingFollowFeed {
+/// Reusable feed for steady-state follow pushes (both live and observing).
+/// Filled once per active voice by `Controls::read_follow`, then read in
+/// O(1) by `VoicePool::push_follows` with zero score-image access.
+priv struct FollowFeed {
+  controls : @read.Controls
   mut row : NoteRow
-  bus : @read.BusReader
-  clock : @transport.Clock
   mut sample : Int64
-  mut material : Double
   mut report : ((Int64, Int64, Int64, Double, Double) -> Unit)?
 }
 
 ///|
-fn ObservingFollowFeed::value(
-  self : ObservingFollowFeed,
+fn FollowFeed::value(
+  self : FollowFeed,
   key : @control.Control,
 ) -> @control.ControlValue {
-  let value = @read.sample_if_followed(
-    self.row.binding,
-    self.bus,
-    key,
-    self.clock,
-  )
+  let value = self.controls[key]
   if !value.is_absent() && self.report is Some(report) {
-    let serial = self.row.serial_of(key)
-    if serial > 0L {
-      report(
-        self.sample,
-        self.row.onset.epoch,
-        serial,
-        self.material,
-        value.unwrap_or(0.0),
-      )
+    let slot = self.controls.schema().slot(key)
+    if slot >= 0 {
+      let serial = self.row.serials[slot]
+      if serial > 0L {
+        report(
+          self.sample,
+          self.row.onset.epoch,
+          serial,
+          self.controls.time(),
+          value.unwrap_or(0.0),
+        )
+      }
     }
   }
   value
@@ -658,7 +600,7 @@ pub fn PatternScheduler::observe_signals(
 ) -> Unit {
   self.signal_observer = observer
   if observer is None {
-    self.compiled.obs_feed.report = None
+    self.compiled.follow_feed.report = None
     for slots in self.compiled.voices {
       for row in slots {
         row.observing = false

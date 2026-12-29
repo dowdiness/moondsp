@@ -1019,6 +1019,56 @@ test "#803 phase 1: 105 follow controls never alias and 106th fails before audio
 }
 
 ///|
+test "#803 phase 3: 105 follow params plus onset param (>128 total schema slots) plays continuous follow without abort" {
+  // 23 built-ins + 105 FollowParam + 1 OnsetParam = 129 schema slots, exceeding
+  // the 128-bit Follower mask width. FollowFeed must size its Controls buffer
+  // to the instrument's full schema (`max_slots`), not the 128-slot default.
+  let mixed = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+    let freq = b.param(Note, default=220.0, unit=MidiToHz)
+    let env = b.adsr(
+      gate=b.gate(Gate),
+      attack=0.002,
+      decay=0.01,
+      sustain=1.0,
+      release=0.05,
+    )
+    let amp = inst.onset("amp", min=0.0, max=1.0, default=0.5).signal()
+    let mut sum = inst
+      .follow("f_0", min=0.0, max=1.0, default=0.0)
+      .signal(scale=0.5)
+    for i in 1..<105 {
+      sum = sum +
+        inst.follow("f_\{i}", min=0.0, max=1.0, default=0.0).signal(scale=0.001)
+    }
+    (b.sine(freq) * sum * amp).shaped_by(env, level=1.0)
+  })
+  assert_eq(mixed.controls.length(), 106)
+  let sounds = @sounds.standard().add_instrument("mixed129", mixed)
+  let catalog = sounds.catalog()
+  let p_static = @render.player(sounds~)
+  let p_sweep = @render.player(sounds~)
+  p_static
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(240); note(\"A3\").s(\"mixed129\").param(\"amp\", 0.8).param(\"f_0\", 0.1)",
+      catalog~,
+    ),
+  )
+  .start()
+  p_sweep
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(240); note(\"A3\").s(\"mixed129\").param(\"amp\", 0.8).param(\"f_0\", saw.range(0.1, 1.0))",
+      catalog~,
+    ),
+  )
+  .start()
+  let out_static = @render.capture(p_static, Frames(16384))
+  let out_sweep = @render.capture(p_sweep, Frames(16384))
+  assert_true(audio_max_diff(out_sweep, out_static) > 0.01)
+}
+
+///|
 test "#803 phase 1: held voice across LiveReplace with changed control order stays accurate without aliasing" {
   let morph = @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
     let a = inst.follow("a", min=0.0, max=1.0, default=0.0)

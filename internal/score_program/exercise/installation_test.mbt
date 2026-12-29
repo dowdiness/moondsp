@@ -83,27 +83,10 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   assert_false(@read.is_onset(q, 0))
   assert_true(@read.next_entry(run))
   assert_true(@read.is_onset(q, 0))
-  let cursor = @read.control_cursor(b)
-  @read.begin_controls(cursor, q, 0, instrument_slot=-1)
-  let mut gain = @control.ControlValue::absent()
-  while @read.next_control(cursor) {
-    let code = @read.control_key_code(cursor)
-    if code == @control.Control::Gain.encode() {
-      gain = @control.Control::apply_encoded(
-        code,
-        current=gain,
-        outer=@read.control_value(cursor),
-      )
-    }
-  }
-  assert_eq(gain.get(), Some(0.0))
-  @read.bind_follower(
-    carry,
-    q,
-    0,
-    [Gain, Pan],
-    schema=@read.empty_param_schema(),
-  )
+  let controls = @read.Controls()
+  controls.read_onset(b, q, 0)
+  assert_eq(controls[Gain].get(), Some(0.0))
+  @read.bind_follower(carry, q, 0, [Gain, Pan])
   assert_true(@read.retains(carry, p))
   assert_false(@read.follows(carry, Pan))
   assert_false(@read.next_entry(run))
@@ -118,19 +101,15 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   assert_true(@core.replace(run, @build.compare_scores(p, next)))
   clock.set_tempo(@transport.Tempo(240.0))
   assert_true(clock.advance(72000U) is Completed)
-  let v = @read.sample(voice, b, Gain, clock).get().unwrap()
+  let followed = @read.Controls()
+  assert_true(followed.read_follow(voice, b, clock))
+  let v = followed[Gain].get().unwrap()
   assert_true((v - 143999.0 / 384000.0).abs() < 1.0e-15)
   assert_true(clock.advance(24000U) is Completed)
   assert_true(@read.begin_window(run) is Completed)
   while @read.next_entry(run) {
     if @read.is_onset(q, 0) {
-      @read.bind_follower(
-        voice,
-        q,
-        0,
-        [Gain],
-        schema=@read.empty_param_schema(),
-      )
+      @read.bind_follower(voice, q, 0, [Gain])
     }
   }
   assert_false(@read.retains(voice, p))
@@ -204,7 +183,7 @@ test "128 separate voice generations, one carry batch and current leave one writ
     assert_true(@read.begin_window(run) is Completed)
     assert_true(@read.next_entry(run))
     for f in carry {
-      @read.bind_follower(f, q, 0, [Gain], schema=@read.empty_param_schema())
+      @read.bind_follower(f, q, 0, [Gain])
     }
     assert_false(@read.next_entry(run))
     assert_true(clock.advance(96000U) is Completed)
@@ -244,23 +223,18 @@ test "only patch reads retain a route, with one cost per key even when bindings 
   let q = @read.rows(run)
   let f = @read.follower()
   let b = @read.bus_reader()
+  let followed = @read.Controls()
   assert_true(@read.begin_window(run) is Completed)
   assert_true(@read.next_entry(run))
-  @read.bind_follower(f, q, 0, [Pan, Gate], schema=@read.empty_param_schema())
+  @read.bind_follower(f, q, 0, [Pan, Gate])
   assert_false(@read.retains(f, score))
-  @read.bind_follower(
-    f,
-    q,
-    0,
-    [Gain, Gain, Pan],
-    schema=@read.empty_param_schema(),
-  )
+  @read.bind_follower(f, q, 0, [Gain, Gain, Pan])
   assert_eq(@read.follower_work(f), 9)
   for i in 0..<5 {
     let before = @build.visits(b)
+    assert_true(followed.read_follow(f, b, clock))
     assert_true(
-      (@read.sample(f, b, Gain, clock).get().unwrap() -
-      (5 - i).to_double() / 10.0).abs() <
+      (followed[Gain].get().unwrap() - (5 - i).to_double() / 10.0).abs() <
       1.0e-15,
     )
     assert_true(@build.visits(b) - before <= @read.follower_work(f))

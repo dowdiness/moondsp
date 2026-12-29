@@ -4,13 +4,17 @@
 /// the mark, and what is set outside it up to the next effect.
 ///
 /// `read_at` takes the moment, `next_part` goes through the parts that play then, and
-/// `find_way` finds the way that counts. Then `place_value` and `begin_way` read it. No
-/// score is kept after the last part.
+/// `find_way` finds the way that counts. Then `place_value` and
+/// `Controls::read_place` read it. No score is kept after the last part.
 struct PlaceReader {
-  cursor : ControlCursor
+  bus : BusReader
   mut program : Program
   /// The moment on the clock of the score, without the repeats before it.
   moment : Position
+  /// The moment on the clock of the current part.
+  time : Position
+  mut entry_tick : Int64
+  mut ticks : Int64
   mut part : Int32
 }
 
@@ -18,8 +22,16 @@ struct PlaceReader {
 let no_program : Program = descriptor(no_image)
 
 ///|
-pub fn place_reader(cursor : ControlCursor) -> PlaceReader {
-  { cursor, program: no_program, moment: Position(), part: 0, }
+pub fn place_reader(bus : BusReader) -> PlaceReader {
+  {
+    bus,
+    program: no_program,
+    moment: Position(),
+    time: Position(),
+    entry_tick: 0L,
+    ticks: 1L,
+    part: 0,
+  }
 }
 
 ///|
@@ -48,11 +60,10 @@ pub fn read_at(reader : PlaceReader, run : Performance, ahead : Int64) -> Unit {
 ///|
 /// The next part that plays at the moment, or -1. A pattern is one part, 0.
 pub fn next_part(reader : PlaceReader) -> Int32 {
-  let { program, moment, cursor, .. } = reader
+  let { program, moment, time, .. } = reader
   let w = program.image
   while reader.part + 1 < program.count {
     reader.part += 1
-    let { time, .. } = cursor
     if !program.looped {
       let placement = program.placement(reader.part)
       guard at_or_after(
@@ -73,8 +84,8 @@ pub fn next_part(reader : PlaceReader) -> Int32 {
     } else {
       time.mixed(moment.c, moment.num, moment.den)
     }
-    cursor.entry_tick = 0L
-    cursor.ticks = program.ticks
+    reader.entry_tick = 0L
+    reader.ticks = program.ticks
     return reader.part
   }
   reader.program = no_program
@@ -85,8 +96,7 @@ pub fn next_part(reader : PlaceReader) -> Int32 {
 /// The first of `ways` that plays in this part, or 0. A way is the link of its mark. Only
 /// one branch of an `.every` plays at a time, and what was written first comes first.
 pub fn find_way(reader : PlaceReader, ways : ReadOnlyArray[Int32]) -> Int32 {
-  let { program, cursor, .. } = reader
-  let { bus, time, .. } = cursor
+  let { program, bus, time, .. } = reader
   for way in ways {
     bus.time.mixed(time.c, time.num, time.den)
     bus.before = false
@@ -104,15 +114,18 @@ pub fn place_value(
   way : Int32,
   op : Int32,
 ) -> @control.ControlValue {
-  let { program, cursor, .. } = reader
-  cursor.read(program.image, op, program.image[way + 2])
-}
-
-///|
-/// Let `next_control` go through what is said about the sound of the effect.
-pub fn begin_way(reader : PlaceReader, way : Int32) -> Unit {
-  let { program, cursor, .. } = reader
-  cursor.begin(program.image, program.image[way], OfPlace, -1)
+  let { program, bus, time, .. } = reader
+  eval_control_op(
+    bus,
+    program.image,
+    op,
+    program.image[way + 2],
+    time.c,
+    time.num,
+    time.den,
+    reader.entry_tick,
+    reader.ticks,
+  )
 }
 
 ///|

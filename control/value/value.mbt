@@ -82,6 +82,11 @@ pub fn ControlValue::times(
 }
 
 ///|
+pub impl Mul for ControlValue with fn mul(self, other) {
+  self.times(other)
+}
+
+///|
 /// Two absent values are equal; a present value equals only the same value.
 pub impl Eq for ControlValue with fn equal(self, other) {
   if self.is_absent() {
