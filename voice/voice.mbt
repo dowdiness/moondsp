@@ -717,11 +717,8 @@ fn[K : Eq] Voicing::Voicing(
   slots : FixedArray[ParamHandle[K]?],
   mix_masks : FixedArray[UInt32],
   gate : GateHandle[K]?,
-  context : DspContext,
-) -> Voicing[K] raise VoicePoolError {
-  let graph = PatchRuntime(patch, context) catch {
-    error => raise CompileRejected(error)
-  }
+  graph : PatchRuntime[K],
+) -> Voicing[K] {
   {
     patch,
     graph,
@@ -933,10 +930,14 @@ fn[K : Eq] prepare_voicings(
     Some(gk) => patch.gate_control(gk)
     None => None
   }
-  let voicings = []
-  for _ in 0..<count {
-    voicings.push(Voicing(patch, pool_keys, slots, mix_masks, gate, context))
+  let first = PatchRuntime(patch, context) catch {
+    error => raise CompileRejected(error)
   }
+  let voicings = Array::makei(count, i => {
+    // Working the graph out takes longer than making its state.
+    let graph = if i == 0 { first } else { first.another() }
+    Voicing(patch, pool_keys, slots, mix_masks, gate, graph)
+  })
   (voicings, pool_keys, slots, mix_masks)
 }
 

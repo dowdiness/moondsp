@@ -56,15 +56,10 @@ fn BusReader::progress(self : BusReader, n : Int64, d : Int64) -> Double {
 }
 
 ///|
-fn image_score_i64(w : Image, pos : Int32) -> Int64 {
-  (w[pos + 1].to_int64() << 32) | (w[pos].to_int64() & 0xffffffffL)
-}
-
-///|
 /// Links point outward. Mirror and every act on position only.
 fn BusReader::map_clock(
   self : BusReader,
-  w : Image,
+  w : FixedArray[Int32],
   link : Int32,
   once : Bool,
 ) -> Bool {
@@ -100,8 +95,8 @@ fn BusReader::map_clock(
       true
     }
     TAG_SHIFT => {
-      let shift_num = image_score_i64(w, op + 5)
-      let shift_den = image_score_i64(w, op + 7)
+      let shift_num = score_i64(w, op + 5)
+      let shift_den = score_i64(w, op + 7)
       subtract(t, shift_num, shift_den)
       if once {
         subtract(self.age, shift_num, shift_den)
@@ -126,7 +121,7 @@ fn BusReader::map_clock(
       let slots = w[op + 5]
       let slot = uniform_slot_index(t, slots, self.before).to_int64()
       let seed = w[op + 6]
-      let threshold = image_score_i64(w, op + 7).reinterpret_as_uint64()
+      let threshold = score_i64(w, op + 7).reinterpret_as_uint64()
       let n = slots.to_int64()
       let offset = scramble_slot_offset(
         cycle=c,
@@ -178,7 +173,7 @@ pub fn periodic_value(
 /// notation selects a single child, including repeated Euclidean hits.
 fn BusReader::provider(
   self : BusReader,
-  w : Image,
+  w : FixedArray[Int32],
   root : Int32,
   once : Bool,
 ) -> @control.ControlValue {
@@ -189,25 +184,25 @@ fn BusReader::provider(
       0 => return @control.ControlValue::absent()
       7 =>
         return @control.ControlValue(
-          image_score_i64(w, p + NUMBER_VALUE).reinterpret_as_double(),
+          score_i64(w, p + NUMBER_VALUE).reinterpret_as_double(),
         )
       9 => {
         let shape = w[p + SIGNAL_SHAPE]
         let value = if shape == RAMP {
           self.progress(
-            image_score_i64(w, p + SIGNAL_RATE_NUM),
-            image_score_i64(w, p + SIGNAL_RATE_DEN),
+            score_i64(w, p + SIGNAL_RATE_NUM),
+            score_i64(w, p + SIGNAL_RATE_DEN),
           )
         } else {
           retime(
             t,
-            rate_num=image_score_i64(w, p + SIGNAL_RATE_NUM),
-            rate_den=image_score_i64(w, p + SIGNAL_RATE_DEN),
+            rate_num=score_i64(w, p + SIGNAL_RATE_NUM),
+            rate_den=score_i64(w, p + SIGNAL_RATE_DEN),
           )
           periodic_value(shape, t.num, t.den, self.before)
         }
-        let low = image_score_i64(w, p + SIGNAL_LOW).reinterpret_as_double()
-        let high = image_score_i64(w, p + SIGNAL_HIGH).reinterpret_as_double()
+        let low = score_i64(w, p + SIGNAL_LOW).reinterpret_as_double()
+        let high = score_i64(w, p + SIGNAL_HIGH).reinterpret_as_double()
         return @control.ControlValue(@control.interpolate(low, high, value))
       }
       12 => {
@@ -268,7 +263,7 @@ fn BusReader::provider(
 /// then their keys in slot order. So the cost does not depend on how many it
 /// sets, and it has no words for the others.
 fn op_key_for_instrument(
-  w : Image,
+  w : FixedArray[Int32],
   op : Int32,
   instrument_slot : Int32,
 ) -> Int32 {
@@ -319,11 +314,6 @@ pub fn encode_place(place : Int32) -> Int32 {
 ///|
 /// The innermost effect on `route`, or -1. What stands there goes into it.
 pub fn route_place(w : FixedArray[Int32], route : Int32) -> Int32 {
-  image_route_place(Local(w), route)
-}
-
-///|
-fn image_route_place(w : Image, route : Int32) -> Int32 {
   for p = -route; p != 0; p = w[p] {
     let place = place_of(w[p + 1])
     if place >= 0 {
@@ -334,7 +324,7 @@ fn image_route_place(w : Image, route : Int32) -> Int32 {
 }
 
 ///|
-fn sets_key(w : Image, op : Int32, key : @control.Control) -> Bool {
+fn sets_key(w : FixedArray[Int32], op : Int32, key : @control.Control) -> Bool {
   let slot = match key {
     OnsetParam(_, instrument=s) | FollowParam(_, instrument=s) => s
     _ => -1
@@ -345,7 +335,7 @@ fn sets_key(w : Image, op : Int32, key : @control.Control) -> Bool {
 ///|
 fn eval_control_op(
   reader : BusReader,
-  w : Image,
+  w : FixedArray[Int32],
   op : Int32,
   link : Int32,
   c : Int64,
@@ -424,7 +414,7 @@ fn resolve_walk_slot(
 /// and effect-place reads. All walk state lives on the stack (zero retention).
 fn walk_route(
   bus : BusReader,
-  image : Image,
+  image : FixedArray[Int32],
   first_link : Int32,
   mode : WalkMode,
   c : Int64,
@@ -487,5 +477,5 @@ fn walk_route(
 ///|
 /// The effect that the onset goes into, or -1.
 pub fn place(query : ScoreQuery, index : Int32) -> Int32 {
-  image_route_place(query.image, query.rows[index].route)
+  route_place(query.image, query.rows[index].route)
 }

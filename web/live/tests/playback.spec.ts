@@ -3,7 +3,6 @@ import { expect, test } from "@playwright/test";
 import { Player } from "../src/playback";
 import { Draft, type PlaybackInput } from "../src/authoring";
 import type { AudioEvent, AudioFormat, AudioSession, OpenSessionResult } from "../src/audio";
-import { RequestId } from "../src/playback-protocol";
 import type { PlayerOperation, PlayerReceipt, PlayState } from "../src/playback-protocol";
 
 type Command = { id: number; operation: PlayerOperation; input?: string };
@@ -20,8 +19,8 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
   let owner: "running" | AbortSignal | undefined | null = null;
   const busy = () => owner === "running" || (owner !== null && !owner?.aborted);
   let firstOpening = true;
-  const issue = (id: RequestId, operation: PlayerOperation, input?: PlaybackInput) => {
-    commands.push({ id: id.value, operation, input: input?.wire });
+  const issue = (id: number, operation: PlayerOperation, input?: PlaybackInput) => {
+    commands.push({ id, operation, input: input?.wire });
     return "issued" as const;
   };
   const closing = Promise.withResolvers<{ kind: "closed" }>();
@@ -62,10 +61,11 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
   const draft = Object.assign(new Draft(text), { whenCurrent: async () => {} });
   const player = new Player(engine, { draft }, () => {});
   const reply = (command: Command, outcome: PlayerReceipt["kind"] = "accepted", state: PlayState = "Playing") => {
-    const snapshot = { id: RequestId.decode(command.id)!, state,
-      mode: "pattern" as const, cyclePosition: 0, samplePosition: 128, tempo: 60, rejectedCount: 0 };
-    deliver({ kind: "receipt", receipt: outcome === "accepted" ? { ...snapshot, kind: outcome }
-      : { ...snapshot, kind: outcome, message: outcome === "rejected" ? "invalid source" : "song layout changed" } });
+    const { id } = command;
+    deliver({ kind: "status", misses: 0, snapshot: {
+      state, mode: "pattern", cyclePosition: 0, samplePosition: 128, tempo: 60, rejectedCount: 0 } });
+    deliver({ kind: "receipt", receipt: outcome === "accepted" ? { id, kind: outcome }
+      : { id, kind: outcome, message: outcome === "rejected" ? "invalid source" : "song layout changed" } });
   };
   const command = async (index: number) => {
     await expect.poll(() => commands.length).toBeGreaterThan(index);
@@ -83,7 +83,7 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
     open: () => opening.resolve({ kind: "opened", session }),
     releaseClose: () => closing.resolve({ kind: "closed" }),
     whenClosing: closingStarted.promise,
-    fail: () => deliver({ kind: "failed", message: "worklet failed" }) };
+    fail: () => deliver({ kind: "failed", message: "engine failed" }) };
 }
 
 test("the draft reports what the player would refuse as soon as the player's format is known", async () => {
@@ -265,10 +265,10 @@ test("closing settles an outstanding command and quarantines its late receipt", 
   expect(h.player.view().currentSource).toBeNull();
 });
 
-test("a worklet fault rejects outstanding commands and retires late receipts", async () => {
+test("an engine fault rejects outstanding commands and retires late receipts", async () => {
   const h = harness(); await h.start();
   const updating = h.player.update(new Draft('note("67")').prepare()); const command = await h.command(1);
-  const rejected = expect(updating).rejects.toThrow("worklet failed");
+  const rejected = expect(updating).rejects.toThrow("engine failed");
   h.fail(); await rejected; h.reply(command);
   expect(h.player.view().state).toBe("Fault");
   expect(h.player.view().currentSource).toBeNull();
@@ -278,7 +278,7 @@ test("a worklet fault rejects outstanding commands and retires late receipts", a
 test("a fault forgets the session's sample status; the next session reports its own", async () => {
   const h = harness(); await h.start();
   const loading = { loading: ["piano_c2"], failed: [], overLimit: [] };
-  h.deliver({ kind: "samples", ...loading });
+  h.deliver({ kind: "samples", samples: loading });
   expect(h.player.view().samples).toEqual(loading);
   h.fail();
   expect(h.player.view().samples).toEqual({ loading: [], failed: [], overLimit: [] });

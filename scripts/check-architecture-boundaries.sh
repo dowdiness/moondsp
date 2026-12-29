@@ -148,7 +148,7 @@ check_manifest \
   "song/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
   '^(dowdiness/moondsp/(identity|pattern|score(/sound)?|time))$'
-check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|identity|internal/score_program/read|pattern|score/sound|time)$'
+check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|identity|internal/score_program/build|pattern|score/sound)$'
 check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|internal/compiled_score|internal/score_program/build|pattern|pitch|rhythm|score(/sound)?|song|time))$' '' \
   '^(dowdiness/moondsp/(internal/clock_grid|transport|internal/score_program/(read|fixture)))$'
 check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
@@ -201,8 +201,8 @@ check_manifest \
   '^(dowdiness/moondsp|dowdiness/moondsp/(mini|pattern|player|scheduler|score(/sound)?|song|sound_bank|sounds|time|transport))$'
 check_manifest \
   "browser/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|identity|internal/port|internal/sample_bank|player|score/sound|sound_bank|sounds))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|engine/lifecycle|graph|transport|internal/compiled_score|internal/score_program/build|identity|internal/port|internal/sample_bank|mini|player|render|scheduler|score/sound|sound_bank|sounds|time))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|internal/sample_bank|mini|player|score/sound|sound_bank|sounds))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|internal/sample_bank|mini|player|render|score/sound|sound_bank|sounds|time))$'
 check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well,

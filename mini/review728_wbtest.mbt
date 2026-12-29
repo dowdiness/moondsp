@@ -8,10 +8,10 @@ fn review728_ticks(
   let a = finish_score(PlaybackInput::text(before))
   let b = finish_score(PlaybackInput::text(after))
   let result = @build.compare_scores(a.program, b.program)
-  let active = FixedArray::makei(SLOT_MEMBER_LIMIT, i => {
+  let active = FixedArray::makei(@build.MEMBER_LIMIT, i => {
     (i.to_int64() + 1L) * 10L
   })
-  let rows = FixedArray::make(SLOT_MEMBER_LIMIT, -1L)
+  let rows = FixedArray::make(@build.MEMBER_LIMIT, -1L)
   let count = @build.inherit_ticks(
     @build.loop_predecessors(result).unwrap(),
     active,
@@ -235,10 +235,10 @@ fn review728_ticks_from(
   let a = finish_score(PlaybackInput::text(before))
   let b = finish_score(PlaybackInput::text(after))
   let result = @build.compare_scores(a.program, b.program)
-  let active = FixedArray::makei(SLOT_MEMBER_LIMIT, i => {
+  let active = FixedArray::makei(@build.MEMBER_LIMIT, i => {
     (i.to_int64() + 1L) * 10L
   })
-  let rows = FixedArray::make(SLOT_MEMBER_LIMIT, -1L)
+  let rows = FixedArray::make(@build.MEMBER_LIMIT, -1L)
   let count = @build.inherit_ticks(
     @build.loop_predecessors(result).unwrap(),
     active,

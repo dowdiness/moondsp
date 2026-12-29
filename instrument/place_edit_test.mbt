@@ -543,3 +543,90 @@ test "what rings out counts among the reads of a block, and a refusal changes no
   performance.until(248)
   assert_eq(farthest(performance.samples, untouched), 0.0)
 }
+
+///|
+/// The cue of `performance` as it reaches a player elsewhere.
+fn Performance::sent(
+  self : Performance,
+  compiler : @player.Player,
+) -> @player.Cue raise {
+  guard self.draft.prepare_playback() is Ok(input) else {
+    fail("not a score: \{self.draft.state().text()}")
+  }
+  let words = compiler.compile(input, sounds=self.sounds).words()
+  self.player.cue_from_words(words, sounds=self.sounds)
+}
+
+///|
+test "a score that was compiled elsewhere plays as one compiled here" {
+  let x = "note(\"c5 ~ e5 ~\").s(\"drop\")"
+  let texts = [
+    // Notes of two sounds, signals, numbers from patterns, a chance.
+    [
+      "stack(note(\"c4 [e4 g4]*2\").s(\"held\").gain(\"0.3 0.6\").pan(sine.slow(2)), note(\"c2*4\").s(\"bd\"), note(\"g5*8\").s(\"drop\").degradeBy(0.4))",
+      "stack(note(\"c4 [e4 g4]*2\").s(\"held\").gain(\"0.6 0.3\").pan(sine.slow(2)), note(\"c2*4\").s(\"bd\"), note(\"g5*8\").s(\"drop\").degradeBy(0.2))",
+    ],
+    // The tempo, the sends and the master.
+    [
+      "bpm(140); delay(0.5, 0.75, 0.4, 0.3); master(0.4, 0.6); \{x}.room(0.3).delay(0.4)",
+      "bpm(90); delay(0.25, 0.75, 0.6, 0.3); master(0.8, 0.2); \{x}.room(0.5).delay(0.4)",
+    ],
+    // Effects with values that change, in each ear and at times.
+    [
+      "\{x}.echo(\"0.3 0.2\", sine.range(0.3, 0.7)).lpf(\"900 4000\").jux(more(1.5))",
+      "\{x}.fast(2).echo(\"0.3 0.2\", sine.range(0.3, 0.7)).lpf(\"900 2000\").jux(more(1.5))",
+    ],
+    // A value that is left out at times.
+    ["\{x}.echo(0.3, \"0.2 ~\")", "\{x}.echo(0.3, \"~ 0.2\")"],
+    // One that is there only in some cycles, which can be reached in two ways.
+    [
+      "\{x}.every(2, echo(0.11)).gain(0.5)",
+      "\{x}.every(2, echo(0.12)).gain(\"0.5 0.7\")",
+    ],
+    // Sections, one with an effect.
+    [
+      "bpm(240); song(section(\"a\", 1, \{x}), section(\"b\", 1, \{x}.hiss().echo(0.3)), part(\"1\", \"a\"), part(\"2\", \"b\"), part(\"3\", \"a\"))",
+      "bpm(240); song(section(\"a\", 1, \{x}), section(\"b\", 1, \{x}.hiss().echo(0.2)), part(\"1\", \"a\"), part(\"2\", \"b\"), part(\"3\", \"a\"))",
+    ],
+    [
+      "bpm(240); song(section(\"a\", 1, \{x}), part(\"1\", \"a\")).repeat()",
+      "bpm(240); song(section(\"a\", 1, \{x}.hiss()), part(\"1\", \"a\")).repeat()",
+    ],
+  ]
+  for each in texts {
+    let compiler = player_for_changes()
+    let played = is_sent => {
+      let performance = Performance(each[0])
+      let cue = () => {
+        if is_sent {
+          performance.sent(compiler)
+        } else {
+          performance.cue()
+        }
+      }
+      cue().start()
+      performance.until(100)
+      performance.write(each[1])
+      cue().replace()
+      performance.until(400)
+      let { player, samples, .. } = performance
+      (samples, player.state(), player.score_kind(), player.tempo())
+    }
+    let (here, there) = (played(false), played(true))
+    assert_true(here.0.iter().any(y => y.to_double().abs() > 0.001))
+    assert_true(here.0 == there.0)
+    assert_true((here.1, here.2, here.3) == (there.1, there.2, there.3))
+  }
+}
+
+///|
+test "a score that was compiled elsewhere names its samples" {
+  let compiler = player_for_changes()
+  let cue = cue_of(compiler, "stack(s(\"mbira_b4\"), s(\"bd piano_c4\"))")
+  let names = (cue : @player.Cue) => {
+    cue.samples().map(sample => sample.sound.name())
+  }
+  let sent = player_for_changes().cue_from_words(cue.words())
+  assert_eq(names(cue).length(), 2)
+  assert_eq(names(sent), names(cue))
+}

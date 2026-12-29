@@ -1,8 +1,7 @@
-// Copies decoded samples into the scheduler's sample store from inside the
-// AudioWorklet, a bounded number of samples per render quantum (ADR-0026).
-// JS cannot write a wasm-gc array, so every sample is one export call: about
-// 6 ns warm, 8-17 ns cold, and 16,384 of them take at most about 10% of a
-// 128-frame block at 48 kHz (docs/performance/2026-11-24-sample-copy.md).
+// Copies decoded samples into the engine's sample store, a bounded number at a
+// time, so that it renders in between (ADR-0026). JS cannot write a wasm-gc
+// array, so every sample is one export call: about 6 ns warm and 8-17 ns cold
+// (docs/performance/2026-11-24-sample-copy.md).
 
 export const SAMPLE_CHUNK = 16384;
 
@@ -27,11 +26,26 @@ function isValidChannels(channels) {
   return channels === 1 || channels === 2;
 }
 
+/**
+ * Gives the samples that the user added to the program, in their order. Those that
+ * it has already stay. Returns whether it took them, all or none.
+ */
+export function commitSampleLayout(wasm, entries) {
+  if (!Array.isArray(entries)) return false;
+  for (let index = 0; index < entries.length; index++) {
+    const { name, root, missing } = entries[index] ?? {};
+    if (typeof name !== "string" || name.length > 64 || !Number.isFinite(root) || typeof missing !== "boolean") return false;
+    wasm.sample_clear_name();
+    for (let i = 0; i < name.length; i++) wasm.sample_push_char(name.charCodeAt(i));
+    if (!wasm.sample_layout_stage(index, root)) return false;
+  }
+  return wasm.sample_layout_commit(entries.length);
+}
+
 export class SampleLoader {
-  constructor(wasm, post, layoutCommitted) {
+  constructor(wasm, post) {
     this.wasm = wasm;
     this.post = post;
-    this.layoutCommitted = layoutCommitted;
     const capacity = wasm.sample_bank_capacity();
     this.factoryCount = wasm.sample_bank_count();
     this.count = this.factoryCount;
@@ -72,12 +86,9 @@ export class SampleLoader {
         this.report();
         return;
 
-      case "sample-layout": {
-        const result = this.installLayout(message.entries);
-        if (result === "error") this.post({ type: "error", message: "refused sample layout" });
-        else if (result === "changed") this.report();
+      case "sample-layout":
+        this.installLayout(message.entries);
         return;
-      }
 
       case "sample-pending": {
         const { frames } = message;
@@ -175,20 +186,17 @@ export class SampleLoader {
     return supersededId;
   }
 
-  // Publish names only after Wasm has accepted the complete prefix and suffix.
+  /**
+   * Takes the samples that the user added. The list comes by itself and with each score. It
+   * only grows, so a shorter one was sent before the last one.
+   */
   installLayout(entries) {
-    if (!Array.isArray(entries) || entries.length > this.slots.length - this.factoryCount) return "error";
-    for (let index = 0; index < entries.length; index++) {
-      const entry = entries[index];
-      if (typeof entry?.name !== "string" || entry.name.length > 64 ||
-          !Number.isFinite(entry.root) || typeof entry.missing !== "boolean") return "error";
-      this.wasm.sample_clear_name();
-      for (let i = 0; i < entry.name.length; i++) this.wasm.sample_push_char(entry.name.charCodeAt(i));
-      if (!this.wasm.sample_layout_stage(index, entry.root)) return "error";
+    if (Array.isArray(entries) && entries.length < this.count - this.factoryCount) return;
+    if (!commitSampleLayout(this.wasm, entries)) {
+      this.post({ type: "error", message: "refused sample layout" });
+      return;
     }
-    if (!this.wasm.sample_layout_commit(entries.length)) return "error";
-    this.layoutCommitted(entries.length);
-    let changed = false;
+    let isAnyMissing = false;
     for (let i = this.count - this.factoryCount; i < entries.length; i++) {
       const entry = entries[i];
       this.names[this.count++] = entry.name;
@@ -196,10 +204,10 @@ export class SampleLoader {
         const slot = this.slots[this.factoryCount + i];
         slot.phase = "failed";
         slot.failure.reason = "Reconnect in Local samples";
-        changed = true;
+        isAnyMissing = true;
       }
     }
-    return changed ? "changed" : "ok";
+    if (isAnyMissing) this.report();
   }
 
   reply(name, id, reason) {
@@ -240,8 +248,8 @@ export class SampleLoader {
 
   /**
    * Copy at most `budget` Float values, finishing waveforms in order. Call once
-   * per render quantum, before rendering, so a finished waveform plays from
-   * this block on. Allocates nothing while copying.
+   * between two fills of the ring: a finished waveform plays from the next block
+   * on. Returns whether there is more to copy.
    */
   step(budget = SAMPLE_CHUNK) {
     const initial = this.queued;
@@ -274,6 +282,7 @@ export class SampleLoader {
       }
     }
     if (this.queued !== initial) this.report();
+    return this.queued > 0;
   }
 
   /**

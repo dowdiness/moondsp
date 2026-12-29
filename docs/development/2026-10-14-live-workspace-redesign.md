@@ -56,8 +56,8 @@ the click is still being handled. Three rules in `web/live/src/audio.ts` and
   or the graph fails. A start that times out fails with "Press Play again",
   because a fresh click can start audio in every browser.
 
-The live editor always plays through the scheduler worklet
-(`scheduler-processor.js`).
+The live editor plays through an engine in a worker
+([ADR-0059](../decisions/0059-the-engine-renders-ahead-in-a-worker.md)).
 
 ## How the code is divided
 

@@ -769,7 +769,7 @@ fn ScoreAudit::seal(
   }
   let at = self.at
   let size = self.used + 13 + pools.length()
-  guard size <= @build.SLOT_WORDS else {
+  guard size <= @build.PROGRAM_WORDS else {
     raise OverLimit(Exhausted(CompiledSize, at))
   }
   let image = FixedArray::make(size, 0)
@@ -808,7 +808,7 @@ fn ScoreAudit::seal(
       Spending::counted(
         CompiledSize,
         image_view.member_count(),
-        SLOT_MEMBER_LIMIT,
+        @build.MEMBER_LIMIT,
       ),
       Spending::counted(CompiledSize, self.used, SCORE_WORDS),
       Spending::counted(

@@ -2,8 +2,8 @@ import type { AudioEngine, AudioEvent, AudioSession, AudioStatus } from "./audio
 import { playerWindow, type DraftState, type PlaybackInput, type PlayerWindow, type SourceProblem } from "./authoring";
 import type { EditorDraft } from "./editor-draft";
 import { sameDraftVersion, type DraftVersion } from "./draft-version";
-import { RequestId } from "./playback-protocol";
-import type { PlayerOperation, PlayerReceipt, PlayerSnapshot, Refusal, SampleStatus } from "./playback-protocol";
+import type { PlayerOperation, PlayerReceipt, PlayerSnapshot, Refusal } from "./playback-protocol";
+import type { SampleStatus } from "../../sample-loader.js";
 
 type PlayingDraft = Pick<EditorDraft, "state" | "checkWithin" | "prepare" | "whenCurrent">;
 class DraftError extends Error {}
@@ -29,6 +29,8 @@ export type PlaybackView = Readonly<{
   mode: PlayerSnapshot["mode"];
   cyclePosition: number;
   rejectedCount: number;
+  /** How often the sound broke off since audio was opened. */
+  misses: number;
   /** The error the log shows, if any. */
   feedback: string | null;
   /** The engine's latest report on its sample bank: what is loading and what failed. */
@@ -55,6 +57,7 @@ type Connection =
 export class Player {
   private connection: Connection = { kind: "closed" };
   private snapshot: HeldSnapshot = EMPTY;
+  private misses = 0;
   private samples: SampleStatus = NO_SAMPLES;
   private readonly draft: PlayingDraft;
   private reading = new AbortController();
@@ -66,7 +69,7 @@ export class Player {
   private notice: string | null = null;
   /** The version whose editing or preparation failed inside moondsp, until the draft moves on. */
   private failedVersion: DraftVersion | null = null;
-  private next = RequestId.first();
+  private lastId = 0;
   private epoch = 0;
   private intent = 0;
   private pending = new Map<number, Pending>();
@@ -125,7 +128,7 @@ export class Player {
     else if (sameDraftVersion(this.acceptedVersion, draftState.version)) draftStatus = "accepted";
     return { ...this.snapshot, state, status, currentSource: this.currentSource,
       draftVersion: draftState.version, acceptedVersion: this.acceptedVersion, inFlightVersions, draftStatus,
-      feedback, diagnostic, samples: this.samples };
+      feedback, diagnostic, misses: this.misses, samples: this.samples };
   }
   private render(): void { this.present(this.view()); }
   /**
@@ -313,9 +316,9 @@ export class Player {
       if (opened.kind !== "opened") {
         throw new Error(opened.kind === "failed" ? opened.message : "Audio owner is busy");
       }
-      // The worklet built its player for this format, so a player can run it.
+      // The engine built its player for this format, so a player can run it.
       const running = playerWindow(opened.session.format);
-      if (running.kind === "unsupported") throw new Error(`Worklet reported an unplayable format: ${running.message}`);
+      if (running.kind === "unsupported") throw new Error(`The engine reported an unplayable format: ${running.message}`);
       this.connection = { kind: "open", session: opened.session };
       this.checkDraftWithin(running.window);
       this.render();
@@ -336,22 +339,21 @@ export class Player {
     if (input !== undefined) this.refreshDraft();
     if (this.connection.kind !== "open") return Promise.reject(new Error("Player is not open"));
     const session = this.connection.session;
-    const id = this.next;
-    this.next = id.next();
+    const id = ++this.lastId;
     return new Promise((resolve, reject) => {
-      this.pending.set(id.value, { input, resolve, reject });
+      this.pending.set(id, { input, resolve, reject });
       this.render();
       try {
         const result = operation === "update" ? session.update(id, input!)
           : operation === "restart" ? session.restart(id, input!)
           : operation === "play" ? session.play(id) : session.pause(id);
         if (result === "session-expired") {
-          this.pending.delete(id.value);
+          this.pending.delete(id);
           reject(new Error("Player session expired"));
           this.render();
         }
       } catch (error) {
-        this.pending.delete(id.value);
+        this.pending.delete(id);
         reject(error);
         this.render();
       }
@@ -387,10 +389,9 @@ export class Player {
   }
   private receive(event: AudioEvent): void {
     if (event.kind === "failed") { this.fail(event.message); return; }
-    if (event.kind === "status") { this.snapshot = event; this.render(); return; }
+    if (event.kind === "status") { this.snapshot = event.snapshot; this.misses = event.misses; this.render(); return; }
     if (event.kind === "samples") {
-      const { kind: _, ...samples } = event;
-      this.samples = samples;
+      this.samples = event.samples;
       this.render();
       return;
     }
@@ -412,10 +413,9 @@ export class Player {
       return;
     }
     const receipt = event.receipt;
-    const pending = this.pending.get(receipt.id.value);
+    const pending = this.pending.get(receipt.id);
     if (!pending) return;
-    this.pending.delete(receipt.id.value);
-    this.snapshot = receipt;
+    this.pending.delete(receipt.id);
     if (receipt.kind !== "accepted" && pending.input === undefined) {
       this.notice = receipt.message;
     }

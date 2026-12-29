@@ -29,7 +29,7 @@ fn warning_json(warning : @mini.SourceWarning) -> Json {
 ///|
 fn state_json(state : @mini.DraftState) -> Json {
   let problem : Json = match state.diagnostic() {
-    Some(diagnostic) => problem_json(diagnostic.problem)
+    Some(diagnostic) => diagnostic.problem.wire_json()
     None => Json::null()
   }
   {
@@ -37,17 +37,6 @@ fn state_json(state : @mini.DraftState) -> Json {
     "version": Json(state.version()),
     "problem": problem,
     "warnings": Json::array(state.warnings().map(warning_json)),
-  }
-}
-
-///|
-fn problem_json(problem : @mini.SourceProblem) -> Json {
-  let message = Json(problem.message())
-  match problem {
-    Mistake(at, _) | Answered(at, _, _) =>
-      { "kind": "mistake", "at": Json(at), "message": message }
-    OverLimit(_) => { "kind": "over-limit", "message": Json("\{problem}") }
-    Internal(_) => { "kind": "internal", "message": message }
   }
 }
 

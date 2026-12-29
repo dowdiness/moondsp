@@ -32,7 +32,7 @@ fn repetition(
 ///|
 fn subtract_origin(
   position : Position,
-  w : Image,
+  w : FixedArray[Int32],
   placement : Int32,
   lap : Int64,
 ) -> Unit {
@@ -41,13 +41,9 @@ fn subtract_origin(
   }
   if lap != 0L {
     let p = w[15]
-    subtract(position, lap * image_score_i64(w, p), image_score_i64(w, p + 2))
+    subtract(position, lap * score_i64(w, p), score_i64(w, p + 2))
   }
-  subtract(
-    position,
-    image_score_i64(w, placement + 2),
-    image_score_i64(w, placement + 4),
-  )
+  subtract(position, score_i64(w, placement + 2), score_i64(w, placement + 4))
 }
 
 ///|
@@ -105,8 +101,8 @@ pub fn begin_window(
   c.index = 0
   if p.image[14] == 2 {
     let table = p.image[15]
-    let n = image_score_i64(p.image, table)
-    let d = image_score_i64(p.image, table + 2)
+    let n = score_i64(p.image, table)
+    let d = score_i64(p.image, table + 2)
     c.lap = repetition(c.begin, grid, n, d, false)
     c.last = repetition(c.end_tick, grid, n, d, true)
   } else {
@@ -127,16 +123,16 @@ fn Cursor::place(self : Cursor, m : Material) -> Bool {
     return true
   }
   if self.lap != 0L {
-    let n = self.lap * image_score_i64(w, w[15])
-    let d = image_score_i64(w, w[15] + 2)
+    let n = self.lap * score_i64(w, w[15])
+    let d = score_i64(w, w[15] + 2)
     subtract(a, n, d)
     subtract(b, n, d)
   }
   let p = m.placement
-  let start = image_score_i64(w, p + 2)
-  let sd = image_score_i64(w, p + 4)
-  let stop = image_score_i64(w, p + 6)
-  let ed = image_score_i64(w, p + 8)
+  let start = score_i64(w, p + 2)
+  let sd = score_i64(w, p + 4)
+  let stop = score_i64(w, p + 6)
+  let ed = score_i64(w, p + 8)
   if at_or_after(a, stop, ed) {
     return false
   }
@@ -167,13 +163,13 @@ priv enum SectionClock {
 /// repetition offsets are handled by the caller on the song clock.
 fn apply_section_rate(
   t : Position,
-  w : Image,
+  w : FixedArray[Int32],
   placement : Int32,
   to~ : SectionClock,
 ) -> Unit {
   let section = w[placement + 1]
-  let n = image_score_i64(w, section + 1)
-  let d = image_score_i64(w, section + 3)
+  let n = score_i64(w, section + 1)
+  let d = score_i64(w, section + 3)
   match to {
     SectionTime => retime(t, rate_num=n, rate_den=d)
     SongTime => retime(t, rate_num=d, rate_den=n)
@@ -190,7 +186,7 @@ fn at_or_after(position : Position, n : Int64, d : Int64) -> Bool {
 }
 
 ///|
-let no_image : Image = Local([])
+let no_image : FixedArray[Int32] = []
 
 ///|
 fn clear_query(q : ScoreQuery) -> Unit {

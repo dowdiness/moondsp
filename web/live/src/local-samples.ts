@@ -2,12 +2,12 @@ import { factoryScalars, SAMPLE_STORE_SCALARS } from "./generated/recorded-sampl
 import type { ChannelPolicy } from "./generated/authoring.js";
 import type { PreparedRecording } from "./recording-worker";
 import type { Draft } from "./authoring";
-import type { WorkletMessage } from "./playback-protocol";
+import type { SampleEntry, SampleReport } from "../../sample-loader.js";
 
 export type LocalEntry = Readonly<{ name: string; root: string; file: string; policy: ChannelPolicy }>;
 type Recording = Readonly<{ file: string; audio: PreparedRecording }>;
 export type LocalSample = LocalEntry & Readonly<{ midi: number; slot: number; audio?: PreparedRecording }>;
-type Receipt = Extract<WorkletMessage, { kind: "sample-receipt" }>;
+type Receipt = Extract<SampleReport, { type: "sample-receipt" }>;
 type SampleChange =
   | { kind: "catalog" }
   | { kind: "closed"; interrupted: ReadonlySet<string> }
@@ -15,7 +15,7 @@ type SampleChange =
 
 type InFlight = Readonly<{ id: number; recording: Recording }>;
 type ActiveTransfer = {
-  /** The single transfer currently in flight to the worklet. */
+  /** The single transfer currently in flight to the engine. */
   inFlight: InFlight;
   /** At most one latest superseding replacement waiting behind `inFlight`. */
   pending?: Recording;
@@ -33,18 +33,23 @@ type SettleOutcome = Readonly<{
   next?: LoadCommand;
   queued: boolean;
 }>;
+/** The way to the engine. */
+export type EnginePort = Readonly<{ postMessage(message: unknown, transfer?: Transferable[]): void }>;
 type Connection = Readonly<{
-  port: MessagePort;
+  port: EnginePort;
   fail: (message: string) => void;
   transfers: TransferSession;
 }>;
 
 const rateChanged = "Output rate changed. Reconnect this recording.";
 
-function postLayout(port: MessagePort, samples: ReadonlyMap<string, LocalSample>) {
-  if (!samples.size) return;
-  const entries = Array.from(samples.values(), ({ name, midi, audio }) => ({ name, root: midi, missing: !audio }));
-  port.postMessage({ type: "sample-layout", entries });
+/** What the engine is told about the samples, in the order of their slots. */
+export function sampleLayout(samples: ReadonlyMap<string, LocalSample>): SampleEntry[] {
+  return Array.from(samples.values(), ({ name, midi, audio }) => ({ name, root: midi, missing: !audio }));
+}
+
+function postLayout(port: EnginePort, samples: ReadonlyMap<string, LocalSample>) {
+  if (samples.size) port.postMessage({ type: "sample-layout", entries: sampleLayout(samples) });
 }
 
 function sendLoad({ port, transfers }: Connection, { name, slot, id, recording }: LoadCommand) {
@@ -238,7 +243,7 @@ export class ProjectSamples {
     return connection ? "Queued" : "Prepared";
   }
 
-  connect(port: MessagePort, rate: number, fail: (message: string) => void): void {
+  connect(port: EnginePort, rate: number, fail: (message: string) => void): void {
     // IDs must not repeat when a graph is replaced.
     const transfers = new TransferSession(rate, () => ++this.nextTransfer);
     const connection: Connection = { port, fail, transfers };
@@ -269,7 +274,7 @@ export class ProjectSamples {
     }
   }
 
-  disconnect(port: MessagePort): void {
+  disconnect(port: EnginePort): void {
     const connection = this.connection;
     if (connection?.port !== port) return;
     this.connection = undefined;

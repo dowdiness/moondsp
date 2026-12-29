@@ -6,7 +6,8 @@
 # Allocation policy (#555):
 # - `native` (embedded RP2350 / ESP32-S3 / CLAP) is the strict zero-allocation
 #   gate (enforced by scripts/check-native-render-allocations.py).
-# - `wasm-gc` (Browser AudioWorklet) enforces strict zero allocations on
+# - `wasm-gc` (the browser, where graphs render in an AudioWorklet and scores in a
+#   worker) enforces strict zero allocations on
 #   per-sample, empty/paused, and observer-delta paths, and a tight O(1)/block
 #   ceiling on block-rendering and transport probes where MoonBit `ArrayView` /
 #   `MutArrayView` / `StereoView` slices and `#valtype` value returns
@@ -18,28 +19,20 @@
 
 set -euo pipefail
 
-moon build scripts/render_allocations scripts/player_allocations scripts/score_admission browser --target wasm-gc --release --quiet >/dev/null
-moon build browser_authoring --target js --release --quiet >/dev/null
+moon build scripts/render_allocations scripts/player_allocations --target wasm-gc --release --quiet >/dev/null
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-for probe in render_allocations player_allocations browser; do
+for probe in render_allocations player_allocations; do
   wasm=_build/wasm-gc/release/build/scripts/$probe/$probe.wasm
-  if [[ $probe == browser ]]; then wasm=_build/wasm-gc/release/build/browser/browser.wasm; fi
   cp "$wasm" "$work/$probe.wasm"
   moon-wasm-opt --all-features -S "$wasm" -o "$work/$probe.wat" 2>/dev/null
   python3 scripts/instrument-wasm-allocations.py "$work/$probe.wat" "$work/$probe.counted.wat" >/dev/null
   moon-wasm-opt --all-features "$work/$probe.counted.wat" -o "$work/$probe.counted.wasm" 2>/dev/null
 done
 
-python3 scripts/score_admission/check-release.py "$work"
-node --test web/live/scripts/playback/*.test.mjs
-node --experimental-wasm-custom-descriptors web/live/scripts/playback/replay.mjs "$work"
-node --experimental-wasm-custom-descriptors scripts/score_admission/check-work.mjs "$work/browser.counted.wasm"
-
 node --experimental-wasm-custom-descriptors --input-type=module - "$work" <<'JS'
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import { host } from './scripts/score_admission/host.mjs';
 
 const [work] = process.argv.slice(2);
 
@@ -79,66 +72,6 @@ async function runPlayer(path, prepare, n, ...args) {
     .map(([name, counter]) => `${name.slice(6)} ${counter.value}`);
   return { result, setup, observed, voices, total: constructed(exports), sites };
 }
-
-// Include the real host boundary: testing SampleStore alone misses catalog
-// publication and closures created while scanning playing voices.
-async function sampleLayout(path) {
-  const h = await instantiate(path);
-  assert(h.sample_store_init(48000));
-  assert(h.player_init(128));
-  function push(text) {
-    h.sample_clear_name();
-    for (const c of text) h.sample_push_char(c.charCodeAt(0));
-  }
-  const scores = host(h);
-  assert.equal(scores.publish(JSON.stringify({schema: 2, text: 's("bd")'}), true), null);
-  assert.equal(scores.decide(), "accepted");
-  assert(h.player_play());
-  assert(h.player_process());
-  const slot = h.sample_bank_count();
-  const count = h.sample_bank_capacity() - slot;
-  const piano = Array.from({length: slot}, (_, i) => i).find(i =>
-    String.fromCharCode(...Array.from({length: h.sample_bank_name_length(i)}, (_, j) => h.sample_bank_name_char(i, j))) === "piano_c2");
-  assert.notEqual(piano, undefined);
-  for (const [, counter] of counters(h)) counter.value = 0n;
-  assert.equal(h.sample_reserve(piano, 2, 3), 2);
-  assert.equal(h.sample_reserve(piano, 2, 2), 0);
-  assert.equal(h.sample_load_begin(piano, 3, 2), 2);
-  assert.equal(h.sample_load_begin(piano, 1, 2), 0);
-  assert.equal(h.sample_load_append(NaN), 3);
-  assert(!h.sample_load_commit());
-  assert.equal(h.sample_load_begin(piano, 1, 1), 0);
-  assert.equal(h.sample_load_append(0.5), 0);
-  assert.equal(h.sample_load_append(0.25), 2);
-  assert(!h.sample_load_commit());
-  assert.equal(h.sample_load_append(0.5), 1);
-  assert.equal(h.sample_load_begin(piano, 1, 2), 0);
-  assert.equal(h.sample_load_append(0.5), 0);
-  assert(!h.sample_load_commit());
-  assert.equal(h.sample_load_append(-0.5), 0);
-  assert(h.sample_load_commit());
-  for (const size of [1, count, count]) {
-    for (let i = 0; i < size; i++) {
-      push(`local${i}`);
-      assert(h.sample_layout_stage(i, 69));
-    }
-    assert(h.sample_layout_commit(size));
-    assert.equal(h.sample_load_begin(slot, 1, 1), 0);
-    assert.equal(h.sample_load_append(0.25), 0);
-    assert(h.sample_load_commit());
-  }
-  assert.equal(h.sample_load_begin(slot, 1, 2), 0);
-  assert.equal(h.sample_load_append(0.5), 0);
-  assert.equal(h.sample_load_append(-0.5), 0);
-  assert.equal(h.sample_load_begin(slot, 1, 0), 2);
-  assert(!h.sample_load_commit());
-  assert.equal(h.sample_load_begin(slot, 1440001, 2), 2);
-  assert.equal(constructed(h), 0, "worklet sample layout and transfer");
-  return counters(h).length;
-}
-assert.equal(await sampleLayout(`${work}/browser.wasm`), 0);
-assert.ok(await sampleLayout(`${work}/browser.counted.wasm`) > 0);
-console.log("ok worklet sample layout, replay and PCM exchange: 0 constructions");
 
 // Both readers must produce the same steps. A retained value can cost one
 // construction per boundary, including rests. Borrowed reads must cost zero.

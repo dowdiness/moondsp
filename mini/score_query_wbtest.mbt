@@ -323,7 +323,7 @@ fn check_program(text : String) -> CompiledScore raise {
     @read.executable_words(score.program) <= SCORE_WORDS,
   )
   assert_eq(@read.image_words(score.program), w.length())
-  assert_true(w.length() <= @build.SLOT_WORDS)
+  assert_true(w.length() <= @build.PROGRAM_WORDS)
   score
 }
 
@@ -491,13 +491,13 @@ test "sealing depends only on the input and window, even after a cancelled dirty
 ///|
 test "the final pool word must fit even when reusing a dirty writer" {
   let score = finish_score(PlaybackInput::text("note(\"60\").gain(ramp)"))
-  let words = FixedArray::make(@build.SLOT_WORDS, -1)
+  let words = FixedArray::make(@build.PROGRAM_WORDS, -1)
   let prefix = @read.executable_words(score.program)
   for i in 0..<prefix {
     words[i] = score.words[i]
   }
   for delta in [0, 1, -1] {
-    let used = @build.SLOT_WORDS - 13 - pool_count + delta
+    let used = @build.PROGRAM_WORDS - 13 - pool_count + delta
     words[used - 1] = score.words[prefix - 1]
     let audit : ScoreAudit = {
       catalog: @sound.Catalog::standard(),
@@ -525,7 +525,10 @@ test "the final pool word must fit even when reusing a dirty writer" {
       assert_true(result is Err(OverLimit(Exhausted(CompiledSize, 17))))
     } else {
       let finished = result.unwrap()
-      assert_eq(@read.image_words(finished.program), @build.SLOT_WORDS + delta)
+      assert_eq(
+        @read.image_words(finished.program),
+        @build.PROGRAM_WORDS + delta,
+      )
       assert_eq(@read.follower_maximum(finished.program, pool_count - 1), 0)
     }
   }

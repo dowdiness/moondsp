@@ -7,7 +7,7 @@
 /// - `keys_lo` bits `23 ..< 64`: dense `FollowParam` slots `0 ..< 41`
 /// - `keys_hi` bits `0 ..< 64`: dense `FollowParam` slots `41 ..< 105`
 struct Follower {
-  mut image : Image
+  mut image : FixedArray[Int32]
   mut route : Int32
   mut placement : Int32
   mut lap : Int64
@@ -127,7 +127,7 @@ pub fn follower_work(f : Follower) -> Int32 {
 ///|
 /// Whether any link on `clock_link` is an `.every` branch gate (tag 20), which
 /// can make even a scalar control vary across cycles.
-fn clock_has_branch_gate(image : Image, clock_link : Int32) -> Bool {
+fn clock_has_branch_gate(image : FixedArray[Int32], clock_link : Int32) -> Bool {
   for link = clock_link; link != 0; link = image[link] {
     if image[image[link + 1].abs()] == 20 {
       return true
@@ -138,7 +138,7 @@ fn clock_has_branch_gate(image : Image, clock_link : Int32) -> Bool {
 
 ///|
 /// Number of clock links traversed by `map_clock` for `clock_link`.
-fn clock_visit_cost(image : Image, clock_link : Int32) -> Int32 {
+fn clock_visit_cost(image : FixedArray[Int32], clock_link : Int32) -> Int32 {
   let mut visits = 0
   for link = clock_link; link != 0; link = image[link] {
     visits += 1
@@ -147,12 +147,12 @@ fn clock_visit_cost(image : Image, clock_link : Int32) -> Int32 {
 }
 
 ///|
-fn op_has_provider(image : Image, op : Int32) -> Bool {
+fn op_has_provider(image : FixedArray[Int32], op : Int32) -> Bool {
   image[op] == TAG_CONTROL && control_has_provider(image[op + 1])
 }
 
 ///|
-fn op_provider_cost(image : Image, op : Int32) -> Int32 {
+fn op_provider_cost(image : FixedArray[Int32], op : Int32) -> Int32 {
   if op_has_provider(image, op) {
     control_work_cost(image[control_work(op, image[op + 2])])
   } else {
@@ -165,7 +165,7 @@ fn op_provider_cost(image : Image, op : Int32) -> Int32 {
 /// follow mask currently stored in `self`.
 fn Follower::count_follow_visits(
   self : Follower,
-  image : Image,
+  image : FixedArray[Int32],
   route : Int32,
 ) -> Int32 {
   let mut visits = 0
@@ -206,7 +206,7 @@ fn Follower::count_follow_visits(
 /// worst-case `Follow` visit count (`O(R + K)`).
 fn plan_follows(
   out : Follower,
-  image : Image,
+  image : FixedArray[Int32],
   route : Int32,
   keys : ReadOnlyArray[@control.Control],
   schema : Schema,
@@ -286,7 +286,7 @@ pub fn route_work(
 ) -> Int32 {
   let schema = Schema(keys)
   let f = follower()
-  plan_follows(f, Local(w), route, keys, schema)
+  plan_follows(f, w, route, keys, schema)
   f.work
 }
 

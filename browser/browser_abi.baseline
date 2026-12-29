@@ -7,7 +7,6 @@
 package "dowdiness/moondsp/browser"
 
 import {
-  "dowdiness/moondsp/internal/port",
   "moonbitlang/core/debug",
 }
 
@@ -46,25 +45,15 @@ pub fn graph_host_sample(Int32) -> Double
 
 pub fn graph_host_update(Int32) -> Bool
 
-pub fn player_base() -> Int32
-
 pub fn player_bpm() -> Double
 
-pub fn player_connect_scores(FuncRef[(Int32) -> Int32]) -> Unit
-
 pub fn player_cycle_position() -> Double
-
-pub fn player_decide(Int32, Bool, Bool) -> @port.Publication
 
 pub fn player_error_char(Int32) -> Int32
 
 pub fn player_error_length() -> Int32
 
-pub fn player_grant() -> Int32
-
 pub fn player_init(Int32) -> Bool
-
-pub fn player_key_mask(Int32) -> UInt32
 
 pub fn player_left_sample(Int32) -> Double
 
@@ -74,19 +63,9 @@ pub fn player_onset_clear() -> Unit
 
 pub fn player_onset_count() -> Int32
 
-pub fn player_onset_dropped() -> Double
-
 pub fn player_onset_enable(Int32) -> Unit
 
 pub fn player_onset_field(Int32, Int32) -> Double
-
-pub fn player_pause() -> Bool
-
-pub fn player_play() -> Bool
-
-pub fn player_pool_voices(Int32) -> Int32
-
-pub fn player_pools() -> Int32
 
 pub fn player_process() -> Bool
 
@@ -102,17 +81,11 @@ pub fn player_signal_clear() -> Unit
 
 pub fn player_signal_count() -> Int32
 
-pub fn player_signal_dropped() -> Double
-
 pub fn player_signal_enable(Int32) -> Unit
 
 pub fn player_signal_field(Int32, Int32) -> Double
 
 pub fn player_state() -> Int32
-
-pub fn player_stop_run() -> Unit
-
-pub fn player_warm_up() -> Unit
 
 pub fn sample_bank_capacity() -> Int32
 
@@ -134,13 +107,29 @@ pub fn sample_load_begin(Int32, Int32, Int32) -> Int32
 
 pub fn sample_load_commit() -> Bool
 
-pub fn sample_loaded(Int32) -> Bool
-
 pub fn sample_push_char(Int32) -> Unit
 
 pub fn sample_reserve(Int32, Int32, Int32) -> Int32
 
 pub fn sample_store_init(Double) -> Bool
+
+pub fn score_compile() -> ScoreAnswer
+
+pub fn score_restart(FuncRef[() -> Unit]) -> ScoreAnswer
+
+pub fn score_take(Bool, FuncRef[() -> Unit]) -> ScoreAnswer
+
+pub fn score_text_clear() -> Unit
+
+pub fn score_text_push(Int32) -> Unit
+
+pub fn score_word(Int32) -> Int32
+
+pub fn score_word_count() -> Int32
+
+pub fn score_word_push(Int32) -> Unit
+
+pub fn score_words_expect(Int32) -> Unit
 
 // Errors
 
@@ -150,6 +139,14 @@ pub(all) enum PlaybackMode {
   None
   Pattern
   Song
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScoreAnswer {
+  Accepted
+  Rejected
+  RestartRequired
+  Problem
 }
 
 // Type aliases
@@ -174,27 +171,17 @@ graph_host_push_char
 graph_host_push_update
 graph_host_sample
 graph_host_update
-player_base
 player_bpm
-player_connect_scores
 player_cycle_position
-player_decide
 player_error_char
 player_error_length
-player_grant
 player_init
-player_key_mask
 player_left_sample
 player_mode
 player_onset_clear
 player_onset_count
-player_onset_dropped
 player_onset_enable
 player_onset_field
-player_pause
-player_play
-player_pool_voices
-player_pools
 player_process
 player_rejected_count
 player_right_sample
@@ -202,12 +189,9 @@ player_sample_position
 player_set_gain
 player_signal_clear
 player_signal_count
-player_signal_dropped
 player_signal_enable
 player_signal_field
 player_state
-player_stop_run
-player_warm_up
 sample_bank_capacity
 sample_bank_count
 sample_bank_name_char
@@ -218,7 +202,15 @@ sample_layout_stage
 sample_load_append
 sample_load_begin
 sample_load_commit
-sample_loaded
 sample_push_char
 sample_reserve
 sample_store_init
+score_compile
+score_restart
+score_take
+score_text_clear
+score_text_push
+score_word
+score_word_count
+score_word_push
+score_words_expect

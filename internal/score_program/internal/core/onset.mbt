@@ -13,19 +13,19 @@ pub fn pitch(q : ScoreQuery, i : Int32) -> Double {
   if w[r.atom] == TAG_CHORD {
     w[r.atom + 5 + r.tone].to_double()
   } else {
-    image_score_i64(w, r.atom + 5).reinterpret_as_double()
+    score_i64(w, r.atom + 5).reinterpret_as_double()
   }
 }
 
 ///|
 pub fn source_epoch(q : ScoreQuery) -> Int64 {
-  image_score_i64(q.image, 16)
+  score_i64(q.image, 16)
 }
 
 ///|
 pub fn source_atom(q : ScoreQuery, i : Int32) -> Int64 {
   let p = q.rows[i].atom
-  image_score_i64(q.image, p + 4 + q.image[p + 2])
+  score_i64(q.image, p + 4 + q.image[p + 2])
 }
 
 ///|
@@ -34,7 +34,7 @@ pub fn source_frame(q : ScoreQuery, i : Int32) -> Int64 {
   if p == 0 {
     0L
   } else {
-    image_score_i64(q.image, p + 5)
+    score_i64(q.image, p + 5)
   }
 }
 
@@ -69,7 +69,7 @@ pub fn copy_bindings(
   for j in 0..<r.count {
     let p = r.refs[r.count - j - 1] + 5
     for k in 0..<3 {
-      dest[j * 3 + k] = image_score_i64(q.image, p + 2 * k)
+      dest[j * 3 + k] = score_i64(q.image, p + 2 * k)
     }
   }
   r.count
@@ -89,7 +89,7 @@ pub fn signal_serial(f : Follower, key : @control.Control) -> Int64 {
       control_has_provider(w[op + 1]) {
       let provider = w[op + CONTROL_PROVIDER]
       if w[provider] == TAG_SIGNAL && w[provider + 3] != 0 {
-        result = image_score_i64(w, provider + SIGNAL_ATOM)
+        result = score_i64(w, provider + SIGNAL_ATOM)
       }
     }
   }

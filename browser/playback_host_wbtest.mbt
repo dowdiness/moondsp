@@ -111,9 +111,25 @@ test "the player refuses at init a store rate its scheduler cannot run" {
 }
 
 ///|
-fn submit_for_test(text : String, restart~ : Bool = true) -> Int32 {
-  let wire : Json = { "schema": 2, "text": Json(text) }
-  submit_wire_for_test(wire.stringify(), restart~)
+fn compile_wire_for_test(wire : String) -> ScoreAnswer {
+  score_text_clear()
+  for unit in wire {
+    score_text_push(unit.to_int())
+  }
+  score_compile()
+}
+
+///|
+fn submit_wire_for_test(wire : String, restart~ : Bool) -> ScoreAnswer {
+  match compile_wire_for_test(wire) {
+    Accepted => take_score(restart~, () => ())
+    refusal => refusal
+  }
+}
+
+///|
+fn submit_for_test(text : String, restart~ : Bool = true) -> ScoreAnswer {
+  submit_wire_for_test(wire_of(text), restart~)
 }
 
 ///|
@@ -135,7 +151,7 @@ fn output_energy() -> Double {
 ///|
 fn rendered_synth_energy(text : String) -> Double raise {
   assert_true(player_init_for_test())
-  assert_eq(submit_for_test(text), 0)
+  assert_eq(submit_for_test(text), Accepted)
   let mut energy = 0.0
   for _ in 0..<48 {
     render_for_test(1)
@@ -173,7 +189,7 @@ test "live edits preserve the sounding envelope" {
     assert_true(player_init_for_test())
     assert_eq(
       submit_for_test("note(\"60\").slow(40).hold(0.1).release(0.2)"),
-      0,
+      Accepted,
     )
     let samples : Array[Double] = []
     for block in 0..<120 {
@@ -184,7 +200,7 @@ test "live edits preserve the sounding envelope" {
             "note(\"60\").slow(40).hold(0).release(0)",
             restart=false,
           ),
-          0,
+          Accepted,
         )
       }
       render_for_test(1)
@@ -213,7 +229,7 @@ test "live edits preserve the sounding envelope" {
 test "envelope controls on a mixed stack shape drum voices too" {
   fn render(text : String) -> Array[Double] raise {
     assert_true(player_init_for_test())
-    assert_eq(submit_for_test(text), 0)
+    assert_eq(submit_for_test(text), Accepted)
     let samples : Array[Double] = []
     for _ in 0..<80 {
       render_for_test(1)
@@ -262,7 +278,7 @@ test ".s plays each note on its instrument's pool" {
         ),
       ),
     )
-    assert_eq(submit_for_test(text), 0)
+    assert_eq(submit_for_test(text), Accepted)
     let mut energy = 0.0
     for _ in 0..<48 {
       render_for_test(1)
@@ -377,205 +393,4 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
 test "prop: the host makes one store, players only over it at its rate, and answers sample calls by it" {
   @qc.quick_check_fn(host_matches_model)
   fresh_store_for_test()
-}
-
-///|
-fn fail_submission(message : String) -> Int32 {
-  playback_host.last_error = message
-  1
-}
-
-///|
-/// The tests run the two sides of the score channel synchronously. A fresh
-/// host starts without a base. Successive submissions use real grants, as
-/// older slots can still be serving active voices.
-let test_arena : @build.ArenaWords = @build.arena_words(
-  @build.HEADER_WORDS + @build.SLOTS * @build.SLOT_WORDS,
-)
-
-///|
-let previous_program : Ref[@build.Program?] = Ref(None)
-
-///|
-#cfg(target="native")
-fn connect_test_memory(words : FixedArray[Int32]) -> Unit {
-  connect_scores(words)
-}
-
-///|
-#cfg(not(target="native"))
-fn connect_test_memory(words : FixedArray[Int32]) -> Unit {
-  connect_scores(i => words[i])
-}
-
-///|
-fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
-  guard playback_host.state is Playing(player=owner, scores=channel, ..) else {
-    return fail_submission("Player is not initialized")
-  }
-  let input = match
-    @mini.PlaybackInput::decode_wire(wire, catalog=owner.catalog()) {
-    Err(message) => return fail_submission(message)
-    Ok(input) => input
-  }
-  let words = @build.view_words(test_arena)
-  if channel is None {
-    previous_program.val = None
-    connect_test_memory(words)
-  }
-  let stream = scores()
-  let pools = ReadOnlyArray::from_array(
-    [
-      for i in 0..<stream.pools() => {
-        let mask = stream.key_mask(i)
-        let keys = ReadOnlyArray::from_array(
-          [
-            for j, key in @moondsp.Control::all() if (mask & (1U << j)) != 0U =>
-              key
-          ],
-        )
-        @compiled.PoolProfile(
-          keys~,
-          max_voices=stream.pool_voices(i),
-          has_body=false,
-        )
-      }
-    ],
-  )
-  let (output, _, _) = @mini.PreparedScore::from_input(input).compile(
-    @compiled.Request(
-      window=owner.query_window(),
-      hz=owner.sample_rate().hz().to_int(),
-      pools~,
-    ),
-  ) catch {
-    problem => return fail_submission(problem.to_string())
-  }
-  let (program, _, _) = @compiled.unpack(output)
-  let slot = if stream.base() == 0 { 1 } else { stream.grant() }
-  words[@build.BASE] = stream.base()
-  let base : @build.Program? = if restart {
-    Option::None
-  } else {
-    previous_program.val
-  }
-  @build.write_score(test_arena, slot, program, base?)
-  match player_decide(slot, false, restart) {
-    Accepted => {
-      previous_program.val = Some(program)
-      clear_playback_error()
-      0
-    }
-    RestartRequired => 2
-    _ => fail_submission("playback refused")
-  }
-}
-
-///|
-/// What makes a note of `sound` go on for seconds after its step. The struck ones do
-/// by themselves, and refuse a hold.
-fn long_note(sound : String) -> String {
-  if sound is ("bell" | "glass" | "boom") {
-    ""
-  } else {
-    ".hold(60)"
-  }
-}
-
-///|
-test "notes of more scores than the arena holds keep sounding" {
-  assert_true(player_init_for_test(sounds=@sounds.standard()))
-  // All the notes that these can sound at once, and they go on for seconds.
-  let voices = [
-    ("triangle", 24),
-    ("bass", 12),
-    ("pad", 12),
-    ("pluck", 12),
-    ("sawtooth", 12),
-    ("bd", 8),
-    ("sd", 8),
-    ("cp", 8),
-    ("hh", 8),
-    ("oh", 8),
-    ("bell", 12),
-    ("glass", 12),
-    ("boom", 12),
-  ]
-  let mut edits = 0
-  for voice in voices {
-    let (sound, count) = voice
-    for _ in 0..<count {
-      // One note in a block, with a gain that moves, from a score of its own.
-      let text = "bpm(1000); note(\"\{40 + edits % 40}\").s(\"\{sound}\").fast(90)\{long_note(sound)}.gain(saw.range(0.1, 0.2))"
-      assert_eq(submit_for_test(text, restart=edits == 0), 0)
-      render_for_test(1)
-      edits += 1
-    }
-  }
-  assert_true(edits > @build.SLOTS)
-  render_for_test(1)
-  let mut energy = 0.0
-  for i in 0..<128 {
-    let sample = player_left_sample(i)
-    assert_true(!sample.is_nan() && !sample.is_inf())
-    energy += sample.abs()
-  }
-  assert_true(energy > 0.0)
-}
-
-///|
-test "a note whose score made room keeps the last value of its signal" {
-  assert_true(player_init_for_test(sounds=@sounds.standard()))
-  fn peak() -> Double raise {
-    let mut peak = 0.0
-    for _ in 0..<4 {
-      render_for_test(1)
-      for i in 0..<128 {
-        peak = peak.max(player_left_sample(i).abs())
-      }
-    }
-    peak
-  }
-
-  fn spread(peaks : Array[Double]) -> Double {
-    peaks.iter().maximum().unwrap() - peaks.iter().minimum().unwrap()
-  }
-
-  // Only the first note is heard. The others hold their scores without a sound.
-  let play = (sound, gain, first) => {
-    let text = "bpm(1000); note(\"60\").s(\"\{sound}\").fast(90)\{long_note(sound)}.gain(\{gain})"
-    assert_eq(submit_for_test(text, restart=first), 0)
-    render_for_test(1)
-  }
-  play("triangle", "saw.range(0.2, 1)", true)
-  play("sd", "saw.range(0, 0)", false)
-  let moving = Array::makei(10, _ => peak())
-  assert_true(spread(moving) > 0.05)
-  let mut edits = 2
-  for
-    voice in [
-      ("bass", 12),
-      ("pad", 12),
-      ("sawtooth", 12),
-      ("pluck", 12),
-      ("bd", 8),
-      ("cp", 8),
-      ("hh", 8),
-      ("oh", 8),
-      ("bell", 12),
-      ("glass", 12),
-      ("boom", 12),
-      ("strings", 12),
-      ("lead", 12),
-      ("organ", 12),
-    ] {
-    for _ in 0..<voice.1 {
-      play(voice.0, "saw.range(0, 0)", false)
-      edits += 1
-    }
-  }
-  assert_true(edits > @build.SLOTS)
-  let held = Array::makei(10, _ => peak())
-  assert_true(held[0] > 0.01)
-  assert_true(spread(held) < 0.001)
 }

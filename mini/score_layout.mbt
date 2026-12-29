@@ -205,6 +205,37 @@ fn ScoreWriter::write_header(
 }
 
 ///|
+/// What `write_header` and the layout say of a score that was compiled in another instance,
+/// which is what a player needs. Its outline, its warnings and what is known of its text
+/// are left there, so these are empty.
+#internal(two_instances)
+pub fn ScoreInfo::of_output(
+  output : @compiled.Output,
+  samples : Array[@sound.Sample],
+) -> ScoreInfo {
+  let (program, _, _) = @compiled.unpack(output)
+  let setting = index => @build.written_setting(program, index)
+  {
+    layout: match @build.song_duration(program) {
+      Some(duration) =>
+        Song(duration, repeat=@build.finite_end(program) is None)
+      None => Loop
+    },
+    bpm: @build.tempo(program).bpm(),
+    delay: {
+      left_beats: setting(0),
+      right_beats: setting(1),
+      feedback: setting(2),
+      damping: setting(3),
+    },
+    master: { drive: setting(4), compression: setting(5), },
+    outline: [],
+    sources: Composed(samples),
+    warnings: [],
+  }
+}
+
+///|
 priv struct ProjectedScore {
   music : MusicGraph?
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]

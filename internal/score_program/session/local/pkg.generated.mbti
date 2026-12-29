@@ -18,11 +18,15 @@ pub fn compile(@scheduler.PatternScheduler, @mini.PreparedScore, sounds~ : ReadO
 
 pub fn compile_for_export(@scheduler.PatternScheduler, @mini.PreparedScore, @pattern.QueryWindow, @time.Rational, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem
 
+pub fn from_words(@scheduler.PatternScheduler, FixedArray[Int32], catalog~ : @sound.Catalog, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @mini.ScoreInfo)
+
 pub fn places(Score) -> @compiled_score.Places
 
 pub fn replacement(@scheduler.Exchange) -> @scheduler.Replacement raise @scheduler.ReplaceError
 
 pub fn tempo(Score) -> @transport.Tempo
+
+pub fn words(Score, @mini.ScoreInfo) -> FixedArray[Int32]
 
 // Errors
 

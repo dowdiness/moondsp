@@ -1,23 +1,12 @@
-import { instantiateMoonBitWasm } from "../../moonbit-wasm.js";
-import { connectScores, createArena, scoreCompiler } from "../../score-arena.js";
-import * as compiler from "./generated/authoring.js";
+import { BLOCK_FRAMES } from "../../sound-ring.js";
+import { ScoreProgram } from "./score-program";
 
-const PREVIEW_BLOCK_SIZE = 128;
 const PREVIEW_DURATION_SECONDS = 0.85;
 const PREVIEW_FADE_OUT_SECONDS = 0.02;
-
-type WasmPreviewExports = WebAssembly.Exports & {
-  sample_store_init(sampleRate: number): boolean;
-  player_init(blockSize: number): boolean;
-  player_process(): boolean;
-  player_left_sample(index: number): number;
-  player_right_sample(index: number): number;
-};
 
 export type AuditionRenderRequest = Readonly<{
   id: number;
   wasmModule: WebAssembly.Module;
-  reader: WebAssembly.Module;
   sampleRate: number;
   source: string;
 }>;
@@ -26,42 +15,33 @@ export type AuditionRenderResponse =
   | Readonly<{ id: number; ok: true; left: Float32Array; right: Float32Array }>
   | Readonly<{ id: number; ok: false; message: string }>;
 
-let cachedInstance: { exports: WasmPreviewExports; scores: ReturnType<typeof scoreCompiler>; reader: ReturnType<typeof connectScores>; sampleRate: number } | null = null;
+let cached: { program: ScoreProgram; sampleRate: number } | null = null;
 
-function ensureInstance(module: WebAssembly.Module, sampleRate: number, helper: WebAssembly.Module) {
-  if (cachedInstance && cachedInstance.sampleRate === sampleRate) {
-    return cachedInstance;
+function programAt(module: WebAssembly.Module, sampleRate: number): ScoreProgram {
+  if (cached?.sampleRate !== sampleRate) {
+    cached = { program: new ScoreProgram(module, sampleRate, () => {}), sampleRate };
   }
-  const exports = instantiateMoonBitWasm(module).exports as unknown as WasmPreviewExports;
-  if (!exports.sample_store_init(sampleRate)) {
-    throw new Error("Preview sample store initialization failed");
-  }
-  if (!exports.player_init(PREVIEW_BLOCK_SIZE)) {
-    throw new Error("Preview scheduler graph initialization failed");
-  }
-  const memory = createArena();
-  const reader = connectScores(memory, helper, exports, sampleRate, PREVIEW_BLOCK_SIZE);
-  cachedInstance = { exports, sampleRate, reader, scores: scoreCompiler(memory, compiler) };
-  return cachedInstance;
+  return cached.program;
 }
 
 function renderPreview(request: AuditionRenderRequest): { left: Float32Array; right: Float32Array } {
-  const { exports: wasm, scores, reader } = ensureInstance(request.wasmModule, request.sampleRate, request.reader);
-  const problem = scores.publish(request.id, 0, true, JSON.stringify({ schema: 2, text: request.source }));
-  if (problem) throw Error(problem.message);
-  if (!reader.boundary() || scores.decision() !== "accepted") throw Error("Could not start preview");
+  const program = programAt(request.wasmModule, request.sampleRate);
+  const words = program.compile(JSON.stringify({ schema: 2, text: request.source }));
+  if (!(words instanceof Int32Array)) throw new Error(words.message);
+  const refusal = program.take(words, "beginning");
+  if (refusal) throw new Error(refusal.message);
 
-  const blocks = Math.max(1, Math.ceil((PREVIEW_DURATION_SECONDS * request.sampleRate) / PREVIEW_BLOCK_SIZE));
-  const totalFrames = blocks * PREVIEW_BLOCK_SIZE;
+  const blocks = Math.max(1, Math.ceil((PREVIEW_DURATION_SECONDS * request.sampleRate) / BLOCK_FRAMES));
+  const totalFrames = blocks * BLOCK_FRAMES;
   const left = new Float32Array(totalFrames);
   const right = new Float32Array(totalFrames);
 
   for (let b = 0; b < blocks; b++) {
-    wasm.player_process();
-    const base = b * PREVIEW_BLOCK_SIZE;
-    for (let i = 0; i < PREVIEW_BLOCK_SIZE; i++) {
-      left[base + i] = wasm.player_left_sample(i);
-      right[base + i] = wasm.player_right_sample(i);
+    program.process();
+    const base = b * BLOCK_FRAMES;
+    for (let i = 0; i < BLOCK_FRAMES; i++) {
+      left[base + i] = program.wasm.player_left_sample(i);
+      right[base + i] = program.wasm.player_right_sample(i);
     }
   }
 

@@ -299,49 +299,7 @@ pub fn MasterDynamics::configure(
   self : MasterDynamics,
   config : MasterDynamicsConfig,
 ) -> Unit {
-  self.set_parameters(
-    config.drive,
-    config.threshold_db,
-    config.ratio,
-    config.attack,
-    config.release,
-    config.makeup_gain_db,
-  )
-}
-
-///|
-pub fn MasterDynamics::set_glue(
-  self : MasterDynamics,
-  drive : Double,
-  compression : Double,
-) -> Unit {
-  guard drive >= 0.0 && drive <= 1.0 && compression >= 0.0 && compression <= 1.0 else {
-    abort("invalid master settings")
-  }
-  self.set_parameters(
-    drive,
-    if compression == 0.0 {
-      0.0
-    } else {
-      -6.0 - 14.0 * compression
-    },
-    1.0 + 3.0 * compression,
-    DEFAULT_ATTACK_SECONDS,
-    DEFAULT_RELEASE_SECONDS,
-    3.5 * compression,
-  )
-}
-
-///|
-fn MasterDynamics::set_parameters(
-  self : MasterDynamics,
-  drive : Double,
-  threshold_db : Double,
-  ratio : Double,
-  attack : Double,
-  release : Double,
-  makeup_gain_db : Double,
-) -> Unit {
+  let { drive, threshold_db, ratio, attack, release, makeup_gain_db, } = config
   self.drive = drive
   self.threshold_db = threshold_db
   self.ratio = ratio

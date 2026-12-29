@@ -286,7 +286,6 @@ pub fn MasterDynamics::config(Self) -> MasterDynamicsConfig
 pub fn MasterDynamics::configure(Self, MasterDynamicsConfig) -> Unit
 pub fn MasterDynamics::process_in_place(Self, MutStereoView) -> Unit
 pub fn MasterDynamics::reset(Self) -> Unit
-pub fn MasterDynamics::set_glue(Self, Double, Double) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct MasterDynamicsConfig {
@@ -533,7 +532,6 @@ pub fn StereoDelay::reset(Self) -> Unit
 pub fn StereoDelay::right_beats(Self) -> Double
 pub fn StereoDelay::right_delay_samples(Self) -> Double
 pub fn StereoDelay::set_bpm(Self, Bpm) -> Unit
-pub fn StereoDelay::set_taps(Self, Bpm, Double, Double, Double, Double) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct StereoDelayConfig {

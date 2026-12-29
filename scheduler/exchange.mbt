@@ -10,12 +10,20 @@ struct Exchange {
 }
 
 ///|
-/// Make what the score needs beside what plays, which this does not touch. Allocates, so
-/// not on the audio thread.
-pub fn ExecutableScore::prepare(self : ExecutableScore) -> Exchange {
+/// Make what the score needs beside what plays, which this does not touch. `between` is
+/// called after each sound and each effect that had to be made, and may render. Allocates,
+/// so not on the audio thread.
+pub fn ExecutableScore::prepare(
+  self : ExecutableScore,
+  between~ : () -> Unit = () => (),
+) -> Exchange {
   let owner = @session.owner(self.source)
-  let sounds = owner.prepare_pools(self.sounds)
-  let places = owner.prepare_places(@session.program(self.source), self.places)
+  let sounds = owner.prepare_pools(self.sounds, between~)
+  let places = owner.prepare_places(
+    @session.program(self.source),
+    self.places,
+    between~,
+  )
   { score: self, base: owner.mix.places.playing, sounds, places, }
 }
 
@@ -77,7 +85,6 @@ pub fn Exchange::replacement(
   let reads = owner.compiled.required_block_reads(
     @session.program(score.source),
     sounds.pools,
-    mode=LiveReplace,
   )
   guard reads + places.ringing_reads() <= @read.READ_LIMIT.to_int64() else {
     raise EvaluationLimit

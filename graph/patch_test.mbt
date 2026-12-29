@@ -664,3 +664,46 @@ test "Patch::rename_keys changes only the names of its controls" {
   audio.process()
   assert_true(audio.output().left.all(sample => sample == 1.25))
 }
+
+///|
+/// Two of the kinds of state that a graph can have, and a value that a host can set.
+fn echoing(gain : Double) -> @graph.Patch[Ctl] raise @graph.PatchError {
+  @graph.Patch::build(p => {
+    let dry = p
+      .saw(p.constant(220.0))
+      .gain(p.bind(Ctl::Param("gain", Gain), default=gain))
+    dry + dry.ago(p.constant(0.003), longest_s=0.01)
+  })
+}
+
+///|
+test "another runtime starts as its patch does, whatever the first one played" {
+  let ctx = channels_context()
+  let blocks = (runtime : @graph.PatchRuntime[Ctl]) => {
+    [
+      for _ in 0..<20 => {
+        runtime.process()
+        runtime.output().left.to_owned()
+      }
+    ]
+  }
+  let first = @graph.PatchRuntime(echoing(0.5), ctx, glides=true)
+  assert_true(first.set(Ctl::Param("gain", Gain), 0.1) is Applied)
+  ignore(blocks(first))
+  let another = first.another()
+  let new = @graph.PatchRuntime(echoing(0.5), ctx, glides=true)
+  // Told while it plays, so that a glide is compared too.
+  let tell = (runtime : @graph.PatchRuntime[Ctl]) => {
+    let before = blocks(runtime)
+    assert_true(runtime.set(Ctl::Param("gain", Gain), 0.9) is Applied)
+    before + blocks(runtime)
+  }
+  // The first one goes on in between, and is not heard in the other.
+  ignore(blocks(first))
+  assert_true(tell(another) == tell(new))
+  // After a swap it is the patch that plays then.
+  let next = @graph.PatchRuntime(echoing(0.25), ctx, glides=true)
+  first.swap(echoing(0.25))
+  ignore(blocks(first))
+  assert_true(blocks(first.another()) == blocks(next))
+}

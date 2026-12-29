@@ -28,7 +28,7 @@ jobs:
           scripts/check-native-player-allocations.sh
           scripts/score_admission/check-boundary.sh
           scripts/score_admission/check-kernel.sh
-          scripts/score_admission/check-arena.sh
+          node scripts/score_admission/check-work.mjs
 
   test:
     name: test (${{ matrix.label }})

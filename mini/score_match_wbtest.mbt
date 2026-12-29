@@ -10,7 +10,7 @@ fn check_match(before : String, after : String, same : Bool) -> Unit raise {
     let old_count = a.words[a.words[15] + 1]
     let new_count = b.words[b.words[15] + 1]
     let active = FixedArray::makei(old_count, i => i.to_int64() + 1L)
-    let rows = FixedArray::make(SLOT_MEMBER_LIMIT, -1L)
+    let rows = FixedArray::make(@build.MEMBER_LIMIT, -1L)
     assert_eq(
       @build.inherit_ticks(
         @build.loop_predecessors(result).unwrap(),
@@ -77,7 +77,7 @@ test "an edit to one layer leaves the declared controls of the others playing" {
       finish_score(PlaybackInput::text(before, catalog~)).program,
       finish_score(PlaybackInput::text(after, catalog~)).program,
     )
-    let rows = FixedArray::make(SLOT_MEMBER_LIMIT, 0L)
+    let rows = FixedArray::make(@build.MEMBER_LIMIT, 0L)
     let count = @build.inherit_ticks(
       @build.loop_predecessors(result).unwrap(),
       [1L, 2L],
@@ -329,7 +329,7 @@ test "semantic keys and shared silence preserve fadeIn inheritance across spelli
     let b = finish_score(PlaybackInput::text(after))
     let result = @build.compare_scores(a.program, b.program)
     let active = FixedArray::make(1, 1L)
-    let rows = FixedArray::make(SLOT_MEMBER_LIMIT, -1L)
+    let rows = FixedArray::make(@build.MEMBER_LIMIT, -1L)
     let count = @build.inherit_ticks(
       @build.loop_predecessors(result).unwrap(),
       active,

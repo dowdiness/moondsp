@@ -27,7 +27,8 @@ priv enum HostState {
     samples~ : @moondsp.SampleStore,
     rate~ : @moondsp.SampleRate,
     player~ : @player.Player,
-    mut scores~ : @player.ScoreChannel?,
+    /// The score that was taken last.
+    mut cue~ : @player.Cue?,
     layout~ : @sound.CatalogBuffer,
   )
 }
@@ -119,10 +120,11 @@ fn player_init_with_sounds(
     @moondsp.DspContext(sample_rate=rate, block_size~, samples~),
     sounds,
     catalog=layout,
+    missing_samples=Silent,
   ) catch {
     _ => return false
   }
-  playback_host.state = Playing(samples~, rate~, player~, layout~, scores=None)
+  playback_host.state = Playing(samples~, rate~, player~, layout~, cue=None)
   true
 }
 

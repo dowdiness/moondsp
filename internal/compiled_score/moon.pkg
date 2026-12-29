@@ -1,5 +1,5 @@
 import {
-  "dowdiness/moondsp/internal/score_program/read",
+  "dowdiness/moondsp/internal/score_program/build",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/control",

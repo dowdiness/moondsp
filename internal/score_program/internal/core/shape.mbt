@@ -6,7 +6,17 @@ pub fn is_song(p : Program) -> Bool {
 ///|
 fn duration(p : Program) -> @time.Rational {
   let i = p.image[15]
-  @time.Rational(image_score_i64(p.image, i), image_score_i64(p.image, i + 2))
+  @time.Rational(score_i64(p.image, i), score_i64(p.image, i + 2))
+}
+
+///|
+/// How long a song is until it ends or repeats. A pattern has none.
+pub fn song_duration(p : Program) -> @time.Rational? {
+  if p.looped {
+    None
+  } else {
+    Some(duration(p))
+  }
 }
 
 ///|

@@ -1,16 +1,15 @@
-// Structural control only. Never time the build with the extra Wasm imports.
+// The work of each block stays within what was counted when its score was taken, also while
+// notes of earlier scores ring out. It is counted in a copy of the sources with probes in it.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { tourScore } from './corpus.mjs';
-import { host } from './host.mjs';
 import { transitions } from './transitions.mjs';
 
 const wasm = '_build/wasm-gc/release/build/browser/browser.wasm';
 
 function instrument(root) {
-  for (const name of ['moon.mod', 'moon.pkg', 'moondsp.mbt', 'browser', 'browser_authoring', 'internal', 'control', 'dsp',
+  for (const name of ['moon.mod', 'moon.pkg', 'moondsp.mbt', 'browser', 'internal', 'control', 'dsp',
     'engine', 'rhythm', 'graph', 'identity', 'instrument', 'mini', 'pattern', 'pitch', 'player', 'random', 'scheduler', 'score', 'song',
     'sound_bank', 'sounds', 'time', 'transport', 'trig', 'voice', 'harmony', 'codec', 'render', 'step_score']) {
     cpSync(name, join(root, name), { recursive: true });
@@ -33,18 +32,6 @@ pub fn report_limits(p : Program) -> Unit {
 }
 let comparisons : Ref[Int] = Ref(0)
 `);
-  hook(core + 'arena', '  a.grant = index + 1', `  let mut count = 0
-  let mut words = 0
-  for i in 0..<SLOTS {
-    if a.live[i] {
-      count += 1
-      words += image_words(a.slots[i])
-    }
-  }
-  census(count, words, a.live[index])
-  a.grant = index + 1`);
-  hook(core + 'arena', 'const SLOTS = 131', `const SLOTS = 131
-fn census(count : Int, words : Int, collision : Bool) -> Unit = "work" "census"`);
   hook(core + 'placement', 'q.lap = c.lap', `q.lap = c.lap
     query(q.calls, q.passes, q.emitted, q.used, q.deepest)`);
   // Provider search comparisons count as reads. Event slot searches do not.
@@ -56,7 +43,6 @@ fn census(count : Int, words : Int, collision : Bool) -> Unit = "work" "census"`
   // VoicePool is push-only and retains no follower references by construction.
   writeFileSync(join(root, 'scheduler/probe.mbt'), `
 fn reserve(i : Int, work : Int64) -> Unit = "work" "reserve"
-fn selected() -> Unit = "work" "selected"
 fn installed(restart : Bool) -> Unit = "work" "installed"
 fn followers(i : Int, reads : Int) -> Unit = "work" "followers"
 fn dispatch_attempt() -> Unit = "work" "dispatch"
@@ -68,8 +54,15 @@ fn end_block(fresh : Int, carry : Int, reads : Int) -> Unit = "work" "end"
   let mut sum = @read.onset_work(program).to_int64()
   for i, pool in self.pools {
     reserve(i, @read.reserved_work(pool.reservation))`);
-  hook('scheduler/stream', '@session.select_grant(self.arena)', '@session.select_grant(self.arena)\n  selected()');
-  hook('scheduler/stream', 's.compiled.install(self.stop, catalog)', 'installed(restart)\n  s.compiled.install(self.stop, catalog)');
+  hook('scheduler/exchange', '  exchange.install()\n', '  exchange.install()\n  installed(false)\n');
+  hook('scheduler/transport_facade', '  @session.restart(self.source)\n', `  @session.restart(self.source)
+  let program = @session.program(self.source)
+  @read.report_limits(program)
+  for i, pool in owner.compiled.pools {
+    reserve(i, pool.notes.length().to_int64() * @read.follower_maximum(program, i).to_int64())
+  }
+  installed(true)
+`);
   const render = 'scheduler/compiled_render';
   hook(render, 'let row = c.rows[index]', 'dispatch_attempt()\n  let row = c.rows[index]');
   hook(render, 'if update_controls {', `begin_block(c.carried)
@@ -90,22 +83,13 @@ fn end_block(fresh : Int, carry : Int, reads : Int) -> Unit = "work" "end"
   return new WebAssembly.Module(readFileSync(join(root, wasm)));
 }
 
-// Candidate, accepted selection and sounding music can all differ. In
-// particular Ended can hold a new selection while the old carry drains.
-let candidate, selection, active, block;
+// What was counted for the score that was asked for last, and for the one that plays.
+let candidate, active, block;
 let carry = 0, windows = 0, mixed = 0, peakDispatch = 0;
 const saturated = [];
 const cuts = [];
 const sum = values => values.reduce((a, b) => a + b, 0);
-// Push-only VoicePool holds no follower references, so no reverseReset probe is needed.
-let peakImages = 0, peakBytes = 0;
 const work = {
-  census(count, words, collision) {
-    assert(!collision && count <= 130 && words <= count * 24576);
-    peakImages = Math.max(peakImages, count);
-    peakBytes = Math.max(peakBytes, words * 4);
-  },
-
   limits(calls, passes, emitted, events, reads, depth) {
     candidate = { calls, passes, emitted, events, reads, depth, pools: [] };
   },
@@ -113,13 +97,10 @@ const work = {
     assert.equal(i, candidate.pools.length);
     candidate.pools.push(Number(cost));
   },
-  selected() {
-    selection = candidate;
-    assert(selection.reads + sum(selection.pools) <= 8192);
-  },
   installed(restart) {
     if (restart) carry = 0;
-    active = selection;
+    active = candidate;
+    assert(active.reads + sum(active.pools) <= 8192);
   },
   begin(pending) {
     assert(!block && active);
@@ -163,68 +144,35 @@ const work = {
   },
 };
 
-function instantiate(module, work) {
-  return new WebAssembly.Instance(module, { work, spectest: { print_char: assert.fail },
+function run(module) {
+  const h = new WebAssembly.Instance(module, { work, spectest: { print_char: assert.fail },
     'moonbit:ffi': { make_closure: (fn, closure) => fn.bind(null, closure) } }).exports;
-}
-
-function checkRetention(module) {
-  let images = 0, size;
-  const h = instantiate(module, { ...work, census(count, words, collision) {
-    assert(!collision && count === 1 && words > 0);
-    size ??= words;
-    assert.equal(words, size);
-    images++;
-  } });
-  assert(h.sample_store_init(48000) && h.player_init(128));
-  const scores = host(h);
-  for (let i = 0; i <= 8 * 131; i++) {
-    const text = tourScore(i);
-    assert.equal(scores.publish(JSON.stringify({ schema: 2, text }), true), null);
-    assert.equal(scores.decide(), 'accepted');
-    assert.equal(images, i + 1);
-    assert.equal(h.player_base(), i % 131 + 1);
-    assert(h.player_process());
-  }
-  console.log(`ok ${images} restarts: one live image of ${size * 4} bytes at each grant`);
-}
-
-function run(module, counted = false) {
-  const h = instantiate(module, work);
-  const counters = Object.entries(h).filter(([name]) => name.startsWith('alloc:'));
-  assert.equal(counters.length > 0, counted);
   const pcm = [];
   transitions({ ...h, player_process() {
     const ok = h.player_process();
     pcm.push(h.player_sample_position(), h.player_bpm(), h.player_state());
     for (let i = 0; i < 128; i++) pcm.push(h.player_left_sample(i), h.player_right_sample(i));
     return ok;
-  } }, (label, action) => {
+  }, score_take(...args) {
     candidate = undefined;
-    for (const [, c] of counters) c.value = 0n;
-    const result = action();
-    assert.deepEqual(counters.filter(([, c]) => c.value).map(([name]) => name), [], label);
-    if (candidate?.reads >= 8120) cuts.push([candidate.reads + sum(candidate.pools), result]);
-    return result;
-  });
+    const answer = h.score_take(...args);
+    if (candidate?.reads >= 8120) cuts.push([candidate.reads + sum(candidate.pools), answer === 0]);
+    return answer;
+  } });
   return pcm;
 }
 
 mkdirSync('.amp/in/orb-backup', { recursive: true });
 const root = mkdtempSync('.amp/in/orb-backup/score-work-');
 try {
+  execFileSync('moon', ['build', 'browser', '--target', 'wasm-gc', '--release'], { stdio: 'inherit' });
   const expected = run(new WebAssembly.Module(readFileSync(wasm)));
-  assert.deepEqual(run(new WebAssembly.Module(readFileSync(process.argv[2])), true), expected);
-  console.log('ok shared player: zero allocations on decisions, pause, play and replay; carry survives slot reuse');
-  const measured = instrument(root);
-  assert.deepEqual(run(measured), expected);
-  assert(!block && mixed === 7 && peakDispatch === 128);
+  assert.equal(windows, 0, 'the program that ships has no probes');
+  assert.deepEqual(run(instrument(root)), expected);
+  assert(!block);
+  assert(mixed === 4 && peakDispatch === 128);
   assert.deepEqual(saturated, [71, 72], 'old followers consume the full reserved remainder');
-  assert.deepEqual(cuts, [[8193, 'evaluation-limit'], [8122, 'accepted'],
-    [8191, 'accepted'], [8120, 'accepted'], [8192, 'accepted'],
-    [8120, 'accepted'], [8193, 'evaluation-limit'], [8120, 'accepted']]);
+  assert.deepEqual(cuts, [[8193, false], [8122, true], [8191, true], [8120, true], [8192, true],
+    [8120, true], [8193, false], [8120, true]]);
   console.log(`ok ${windows} measured windows, ${mixed} with carry + fresh dispatch, reservations 8191/8192/8193`);
-  assert(peakImages > 1 && peakBytes > 0);
-  console.log(`ok live image peaks: ${peakImages} slots, ${peakBytes} bytes`);
-  checkRetention(measured);
 } finally { rmSync(root, { recursive: true }); }

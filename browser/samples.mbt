@@ -173,13 +173,6 @@ pub fn sample_load_commit() -> Bool {
 }
 
 ///|
-/// Whether sample number `entry` has a waveform.
-#export_name("sample_loaded")
-pub fn sample_loaded(entry : Int32) -> Bool {
-  playback_host.state.store() is Some(store) && store.has(id=entry)
-}
-
-///|
 #export_name("sample_store_init")
 pub fn sample_store_init(sample_rate : Double) -> Bool {
   sample_store_init_with(sample_rate, (store, rate) => {

@@ -48,7 +48,7 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
   ]
   for keys in key_sets {
     let f = follower()
-    plan_follows(f, Local(w), route, keys, Schema(keys))
+    plan_follows(f, w, route, keys, Schema(keys))
     assert_eq(route_work(w, route, keys), f.work)
   }
   // Sanity: dynamic Gain contributes positive work; static-overridden Pan contributes 0.
@@ -119,7 +119,7 @@ test "Schema and 2-word Follower mask support 103 follow params and sparse high 
   )
 
   let f = follower()
-  plan_follows(f, Local(w), route, ro_params, schema)
+  plan_follows(f, w, route, ro_params, schema)
   assert_eq(route_work(w, route, ro_params), f.work)
   assert_true(f.work > 0)
   assert_true(follows(f, key_41))
@@ -199,14 +199,8 @@ test "#803 phase 1: sparse raw IDs (40, 41, >DIRECT_PARAM_SLOT_CAP, MAX_PARAM_IN
   let w_dense = build_image(dense_keys)
   let f_sparse = follower()
   let f_dense = follower()
-  plan_follows(
-    f_sparse,
-    Local(w_sparse),
-    -44,
-    sparse_local_slots,
-    sparse_schema,
-  )
-  plan_follows(f_dense, Local(w_dense), -44, dense_keys, dense_schema)
+  plan_follows(f_sparse, w_sparse, -44, sparse_local_slots, sparse_schema)
+  plan_follows(f_dense, w_dense, -44, dense_keys, dense_schema)
 
   assert_eq(f_sparse.work, f_dense.work)
   assert_eq(route_work(w_sparse, -44, sparse_local_slots), f_sparse.work)
@@ -266,9 +260,9 @@ test "#803 phase 1: held Follower preserves its schema and bindings when control
   w[39] = 14
 
   let held = follower()
-  plan_follows(held, Local(w), -34, order_abc, schema_abc)
+  plan_follows(held, w, -34, order_abc, schema_abc)
   let next = follower()
-  plan_follows(next, Local(w), -34, order_cab, schema_cab)
+  plan_follows(next, w, -34, order_cab, schema_cab)
 
   // Both followers resolve by their own captured schema with zero aliasing.
   assert_true(follows(held, k0))
@@ -343,7 +337,7 @@ test "#803 phase 3: single-pass route_work is O(R + K), excludes shadowed overri
     @control.LowpassCutoff,
   ]
   let f = follower()
-  plan_follows(f, Local(w), -54, keys, Schema(keys))
+  plan_follows(f, w, -54, keys, Schema(keys))
   assert_true(follows(f, @control.Gain))
   assert_false(follows(f, @control.Pan))
   assert_true(follows(f, @control.LowpassCutoff))
@@ -370,7 +364,7 @@ test "#803 phase 3: Controls::read_follow O(K) ctz clear isolates reused buffer 
   // Static-only route with no ops: route = 0, manually mark only k0 active to
   // verify ctz clears only bit s0 while Controls::get masks out stale k1.
   let f = follower()
-  f.image = Local(w)
+  f.image = w
   f.route = 0
   f.schema = schema
   f.keys_lo = 1UL << s0

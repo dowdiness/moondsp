@@ -24,9 +24,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sound that makes no voices is refused when it is compiled.
 - **Breaking:** `PatternScheduler` takes `sounds : ReadOnlyArray[PoolSpec]` instead of
   pools, and makes the voices itself.
+- `Cue::start` and `Cue::replace` take `between?`, which they call after each sound and
+  each effect that they had to make. A host that renders ahead can go on in it.
+- **Breaking:** `Player(..., missing_samples=Loaded(load))` replaces `load_sample=load`.
+  With `Silent`, a score plays without the waveforms that are still on their way.
 - `VoicePool::prepare_patch` and `PreparedPatch::install` are the two halves of
   `set_patch`. `Patch` has `Eq`. `Patch::check` and `VoicePool::check` refuse what a
   `PatchRuntime` and a `VoicePool` would.
+- The live editor renders in a worker, 60 ms ahead of what is heard, and the audio callback
+  only copies ([ADR-0059](docs/decisions/0059-the-engine-renders-ahead-in-a-worker.md)). If the computer is too slow, the music waits,
+  no note is lost, and the page says how often it broke off.
+- `Cue::words` and `Player::cue_from_words` pass a compiled score from one instance of a
+  program to another as numbers.
+- **Breaking:** the browser program has `score_compile`, `score_take` and `score_restart`
+  instead of the exports for scores in shared memory, for play and pause, and for
+  the warm-up. It has no `sample_loaded` any more, which no page called.
+- **Breaking:** removed `ScoreChannel`, `SwitchMode`, `Player::transport` and the scheduler's `Stream`.
+  `Cue::start`, `Cue::replace`, `Player::play` and `Player::pause` do what they did.
+- **Breaking:** removed `StereoDelay::set_taps` and `MasterDynamics::set_glue`. `configure` sets
+  everything.
 
 ### One command
 

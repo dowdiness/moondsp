@@ -319,7 +319,7 @@ used as names in `mini`, `control`, or `score` today.
    its instrument and measured root. They are 48 kHz mono 16-bit FLAC files,
    47 s and 2,256,000 samples together, under `web/live/public/samples/vcsl/`,
    whose `SOURCE.md` records their sources, processing and measured roots.
-   `scripts/bench-sample-copy/bank-check.cjs` checks in a real browser that
+   A check in real browsers showed that
    each plays unshifted through `s("…")` and transposes from its registered
    root through `note("…").s("…")`, and that a failed download shows on the
    status channel. That each recording sounds at its root is the

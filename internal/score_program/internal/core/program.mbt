@@ -1,5 +1,6 @@
 ///|
-pub const SLOT_WORDS : Int32 = 24576
+/// How long a program may be, with all that only compares.
+pub const PROGRAM_WORDS : Int32 = 24576
 
 ///|
 pub const MEMBER_LIMIT : Int32 = 256
@@ -51,12 +52,24 @@ pub fn occurrence_count(p : Program) -> Int32 {
 
 ///|
 pub fn image_words(program : Program) -> Int32 {
-  program.size
+  program.image.length()
 }
 
 ///|
 pub fn executable_words(program : Program) -> Int32 {
   program.prefix
+}
+
+///|
+/// The settings that the score was written with, in the order in which they were written.
+pub fn written_setting(program : Program, index : Int32) -> Double {
+  score_i64(program.image, 2 + 2 * index).reinterpret_as_double()
+}
+
+///|
+/// The numbers from which `seal` makes `program` again.
+pub fn words(program : Program) -> FixedArray[Int32] {
+  program.image
 }
 
 ///|
@@ -81,18 +94,17 @@ pub fn fits_tempo(program : Program, tempo : @transport.Tempo) -> Bool {
 
 ///|
 struct Program {
-  image : Image
-  mut size : Int32
-  mut prefix : Int32
-  mut count : Int32
-  mut table : Int32
-  mut looped : Bool
-  mut ticks : Int64
+  image : FixedArray[Int32]
+  prefix : Int32
+  count : Int32
+  table : Int32
+  looped : Bool
+  ticks : Int64
 }
 
 ///|
 struct Material {
-  mut image : Image
+  mut image : FixedArray[Int32]
   mut ticks : Int64
   mut root : Int32
   mut placement : Int32
@@ -134,7 +146,7 @@ pub fn material(p : Program, i : Int32) -> Material {
 
 ///|
 /// Non-negative ticks exhaust the transport domain. Keep the non-tick
-/// cases in the same scalar so the worklet can select without allocation.
+/// cases in the same scalar so that a player can select without allocation.
 pub const OPEN_END : Int64 = -1L
 
 ///|
@@ -149,8 +161,8 @@ pub fn stop_tick(p : Program, clock : @transport.Clock) -> Int64 {
     return OPEN_END
   }
   let tick = clock.endpoint_tick(
-    image_score_i64(p.image, p.table),
-    image_score_i64(p.image, p.table + 2),
+    score_i64(p.image, p.table),
+    score_i64(p.image, p.table + 2),
   )
   if tick < 0L {
     END_OUT_OF_RANGE
@@ -161,6 +173,6 @@ pub fn stop_tick(p : Program, clock : @transport.Clock) -> Int64 {
 
 ///|
 pub fn end_cycle(p : Program) -> Double {
-  image_score_i64(p.image, p.table).to_double() /
-  image_score_i64(p.image, p.table + 2).to_double()
+  score_i64(p.image, p.table).to_double() /
+  score_i64(p.image, p.table + 2).to_double()
 }

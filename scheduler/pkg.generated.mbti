@@ -99,7 +99,7 @@ pub struct ExecutableScore {
   // private fields
 }
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
-pub fn ExecutableScore::prepare(Self) -> Exchange
+pub fn ExecutableScore::prepare(Self, between? : () -> Unit) -> Exchange
 pub fn ExecutableScore::restart(Self) -> Unit
 pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
 pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
@@ -187,21 +187,6 @@ pub struct SampleSlice {
   end : @value.ControlValue
   rate : @value.ControlValue
 }
-
-type Stream
-pub fn Stream::Stream(@port.Key, PatternScheduler, (Int32) -> Int32) -> Self
-pub fn Stream::base(Self) -> Int32
-pub fn Stream::capture_end(Self, EndPosition) -> Bool
-pub fn Stream::change_tempo(Self, @transport.Tempo, Bool) -> Bool
-pub fn Stream::grant(Self) -> Int32
-pub fn Stream::install(Self, @sound.Catalog, restart~ : Bool) -> Unit
-pub fn Stream::key_mask(Self, Int32) -> UInt32
-pub fn Stream::pool_voices(Self, Int32) -> Int32
-pub fn Stream::pools(Self) -> Int32
-pub fn Stream::select(Self, Int32, Bool) -> @port.Publication
-pub fn Stream::setting(Self, Int32) -> Double
-pub fn Stream::song(Self) -> Bool
-pub fn Stream::tempo(Self) -> @transport.Tempo
 
 // Type aliases
 

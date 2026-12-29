@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/internal/cuts",
-  "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
@@ -88,10 +87,11 @@ pub struct Cue {
   player : Player
   // private fields
 }
-pub fn Cue::replace(Self) -> Unit raise ReplaceError
+pub fn Cue::replace(Self, between? : () -> Unit) -> Unit raise ReplaceError
 pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
 pub fn Cue::score(Self) -> Score
-pub fn Cue::start(Self) -> Unit raise StartError
+pub fn Cue::start(Self, between? : () -> Unit) -> Unit raise StartError
+pub fn Cue::words(Self) -> FixedArray[Int32]
 
 #derive(Eq, @debug.Debug)
 pub enum FaultReason {
@@ -112,6 +112,12 @@ type InstrumentControlHandle
 pub fn InstrumentControlHandle::name(Self) -> String
 pub fn InstrumentControlHandle::spec(Self) -> @sound.ControlSpec
 
+pub(all) enum MissingSamples {
+  Refused
+  Loaded((@sound.Sample) -> Unit raise)
+  Silent
+}
+
 #derive(Eq, @debug.Debug)
 pub enum PlayState {
   Empty
@@ -123,7 +129,7 @@ pub enum PlayState {
 }
 
 type Player
-pub fn Player::Player(@dsp.DspContext, @sound_bank.Sounds, catalog? : &@sound.CatalogReader, load_sample? : (@sound.Sample) -> Unit raise) -> Self raise SetupError
+pub fn Player::Player(@dsp.DspContext, @sound_bank.Sounds, catalog? : &@sound.CatalogReader, missing_samples? : MissingSamples) -> Self raise SetupError
 pub fn Player::apply_controls(Self, InstrumentControlBatch) -> @graph.ControlStatus
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
@@ -132,6 +138,7 @@ pub fn[S : Source] Player::compile(Self, S, sounds? : @sound_bank.Sounds) -> Cue
 pub fn[S : Source] Player::compile_measured(Self, S, sounds? : @sound_bank.Sounds) -> (Cue, Array[@mini.Spending]) raise CompileError
 pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @transport.Tempo, @time.Rational) -> Cue raise CompileError
 pub fn Player::control(Self, instrument~ : StringView, name~ : StringView) -> InstrumentControlHandle raise ControlLookupError
+pub fn Player::cue_from_words(Self, FixedArray[Int32], sounds? : @sound_bank.Sounds) -> Cue raise CompileError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::effects_sound(Self) -> Bool
 pub fn Player::last_sanitized_count(Self) -> Int32
@@ -154,7 +161,6 @@ pub fn Player::set_gain(Self, Double) -> Bool
 pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
 pub fn Player::state(Self) -> PlayState
 pub fn Player::tempo(Self) -> @transport.Tempo
-pub fn Player::transport(Self, playing~ : Bool) -> PlayError?
 pub impl @cuts.Cursor for Player
 pub impl @cuts.Performance for Player
 
@@ -168,26 +174,10 @@ pub fn Score::end(Self) -> @time.Rational?
 pub fn Score::kind(Self) -> ScoreKind
 pub fn Score::master(Self) -> @mini.MasterConfig
 
-type ScoreChannel
-pub fn ScoreChannel::ScoreChannel(@port.Key, Player, (Int32) -> Int32) -> Self
-pub fn ScoreChannel::base(Self) -> Int32
-pub fn ScoreChannel::decide(Self, slot~ : Int32, mode~ : SwitchMode) -> @port.Publication
-pub fn ScoreChannel::grant(Self) -> Int32
-pub fn ScoreChannel::key_mask(Self, Int32) -> UInt32
-pub fn ScoreChannel::pool_voices(Self, Int32) -> Int32
-pub fn ScoreChannel::pools(Self) -> Int32
-pub fn ScoreChannel::stop(Self) -> Unit
-
 #derive(Eq, @debug.Debug)
 pub enum ScoreKind {
   Pattern
   Song
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SwitchMode {
-  Replace
-  Restart
 }
 
 // Type aliases

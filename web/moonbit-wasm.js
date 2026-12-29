@@ -9,3 +9,16 @@ export function instantiateMoonBitWasm(module) {
     },
   });
 }
+
+// (module (import "" "" (func)) (export "f" (func 0)))
+const PASS = new Uint8Array([
+  0, 97, 115, 109, 1, 0, 0, 0, // the header
+  1, 4, 1, 96, 0, 0, // type 0: () -> ()
+  2, 5, 1, 0, 0, 0, 0, // import "" "" of type 0
+  7, 5, 1, 1, 102, 0, 0, // export "f"
+]);
+
+/** `run` as a function that MoonBit can be given: it takes only those of WebAssembly. */
+export function wasmFunction(run) {
+  return new WebAssembly.Instance(new WebAssembly.Module(PASS), { "": { "": run } }).exports.f;
+}

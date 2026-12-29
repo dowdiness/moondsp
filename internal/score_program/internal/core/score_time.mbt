@@ -44,34 +44,20 @@ fn reflect_time(position : Position, anchor~ : Int64) -> Unit {
 ///|
 /// A slow operation uses the reciprocal of its written rate. The event
 /// query, periodic signals and one-shot signals all read this same ratio.
-fn rate_numerator(image : Image, node : Int32) -> Int64 {
-  image_score_i64(
-    image,
-    if image[node] == TAG_SLOW {
-      node + 7
-    } else {
-      node + 5
-    },
-  )
+fn rate_numerator(image : FixedArray[Int32], node : Int32) -> Int64 {
+  score_i64(image, if image[node] == TAG_SLOW { node + 7 } else { node + 5 })
 }
 
 ///|
-fn rate_denominator(image : Image, node : Int32) -> Int64 {
-  image_score_i64(
-    image,
-    if image[node] == TAG_SLOW {
-      node + 5
-    } else {
-      node + 7
-    },
-  )
+fn rate_denominator(image : FixedArray[Int32], node : Int32) -> Int64 {
+  score_i64(image, if image[node] == TAG_SLOW { node + 5 } else { node + 7 })
 }
 
 ///|
 /// A mirrored sample belongs to the preceding slot at an exact boundary.
 fn slot_index(
   position : Position,
-  image : Image,
+  image : FixedArray[Int32],
   node : Int32,
   before : Bool,
 ) -> Int32 {
@@ -102,7 +88,7 @@ fn slot_index(
 ///|
 fn enter_slot(
   position : Position,
-  image : Image,
+  image : FixedArray[Int32],
   node : Int32,
   before : Bool,
 ) -> Int32 {

@@ -1,8 +1,8 @@
-// The AudioWorklet reads observations as flat rows of doubles
-// (`web/playback-observations.js`). The player reports each observation to
+// The page reads observations as flat rows of doubles
+// (`web/live/src/score-engine.ts`). The player reports each observation to
 // the recorders here, which encode it into preallocated rows at once: the
-// newest rows are kept, and an observation overwritten, or whose ids or
-// sample a JavaScript number cannot hold exactly, counts as dropped.
+// newest rows are kept. An observation whose ids or sample a JavaScript number
+// cannot hold exactly is left out.
 
 ///|
 const WIRE_CAPACITY : Int32 = 256
@@ -29,18 +29,11 @@ priv struct WireRows {
   width : Int32
   mut head : Int32
   mut count : Int32
-  mut dropped : Int32
 }
 
 ///|
 fn WireRows::WireRows(width~ : Int32) -> WireRows {
-  {
-    rows: Array::make(WIRE_CAPACITY * width, 0.0),
-    width,
-    head: 0,
-    count: 0,
-    dropped: 0,
-  }
+  { rows: Array::make(WIRE_CAPACITY * width, 0.0), width, head: 0, count: 0, }
 }
 
 ///|
@@ -53,7 +46,6 @@ let signal_wire : WireRows = WireRows(width=SIGNAL_ROW_WIDTH)
 fn WireRows::reset(self : WireRows) -> Unit {
   self.head = 0
   self.count = 0
-  self.dropped = 0
 }
 
 ///|
@@ -67,7 +59,6 @@ fn WireRows::next_base(self : WireRows) -> Int32 {
 fn WireRows::commit(self : WireRows) -> Unit {
   if self.count == WIRE_CAPACITY {
     self.head = (self.head + 1) % WIRE_CAPACITY
-    self.dropped += 1
   } else {
     self.count += 1
   }
@@ -101,7 +92,6 @@ fn record_onset(sample : Int64, source : @player.Onset) -> Unit {
     is_wire_safe(source.epoch()) &&
     is_wire_safe(source.atom()) &&
     is_wire_safe(source.frame()) else {
-    onset_wire.dropped += 1
     return
   }
   let bindings = source.write_binding_serials(
@@ -109,10 +99,7 @@ fn record_onset(sample : Int64, source : @player.Onset) -> Unit {
     base + 7,
     ONSET_MAX_BINDINGS,
   )
-  guard bindings >= 0 else {
-    onset_wire.dropped += 1
-    return
-  }
+  guard bindings >= 0 else { return }
   rows[base] = sample.to_double()
   rows[base + 1] = source.epoch().to_double()
   rows[base + 2] = source.atom().to_double()
@@ -156,7 +143,6 @@ fn record_signal(
   guard is_wire_safe(sample) &&
     is_wire_safe(epoch_id) &&
     is_wire_safe(serial_id) else {
-    signal_wire.dropped += 1
     return
   }
   // This block's rows are the newest ones.

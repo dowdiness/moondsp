@@ -1,6 +1,6 @@
 import type { DraftVersion } from "./draft-version";
 import type { PlaybackView } from "./playback";
-import type { SampleStatus } from "./playback-protocol";
+import type { SampleStatus } from "../../sample-loader.js";
 
 // Functional core for the transport and change status: every word, flag, and
 // data attribute the status surface shows is decided here from the playback
@@ -8,7 +8,7 @@ import type { SampleStatus } from "./playback-protocol";
 
 export type StatusInput = Pick<PlaybackView,
   | "state" | "currentSource" | "acceptedVersion" | "draftVersion" | "inFlightVersions" | "draftStatus"
-  | "tempo" | "samplePosition" | "mode" | "cyclePosition" | "rejectedCount">;
+  | "tempo" | "samplePosition" | "mode" | "cyclePosition" | "rejectedCount" | "misses">;
 
 export type StatusTone = "error" | "ok" | "neutral";
 
@@ -77,7 +77,6 @@ export function statusView(state: StatusInput): StatusView {
   const restartRequired = state.draftStatus === "restart-required";
   const fault = state.state === "Fault";
   const moving = state.state === "Playing" || state.state === "Starting";
-  const nothingToReport = state.rejectedCount === 0;
   const [headline, help] = changeMessage(state);
 
   const accepted = state.acceptedVersion !== null
@@ -88,6 +87,9 @@ export function statusView(state: StatusInput): StatusView {
 
   const droppedNotes = state.rejectedCount === 1 ? "1 note was dropped: a value was out of range."
     : state.rejectedCount > 1 ? `${state.rejectedCount} notes were dropped: a value was out of range.` : "";
+  const breaks = state.misses === 0 ? ""
+    : `The sound broke off ${state.misses === 1 ? "once" : `${state.misses} times`}: this computer was too slow.`;
+  const timing = [droppedNotes, breaks].filter(Boolean).join(" ");
 
   return {
     label: state.state === "Empty" ? "Ready" : state.state,
@@ -99,15 +101,15 @@ export function statusView(state: StatusInput): StatusView {
     action: moving ? "pause" : "play",
     actionLabel: moving ? "Pause" : "Play",
     restoreHidden: state.currentSource === null || !draftFailed,
-    tone: fault || draftFailed ? "error" : state.draftStatus === "accepted" && nothingToReport ? "ok" : "neutral",
+    tone: fault || draftFailed ? "error" : state.draftStatus === "accepted" && !droppedNotes ? "ok" : "neutral",
     draftState: state.draftStatus,
     draftVersion: versionLabel(state.draftVersion),
     headline,
     help,
     helpHidden: !draftFailed && !fault && !restartRequired,
     versions: accepted + sending,
-    timing: droppedNotes,
-    timingHidden: state.currentSource === null || nothingToReport,
+    timing,
+    timingHidden: state.currentSource === null || !timing,
   };
 }
 

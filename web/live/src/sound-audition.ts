@@ -36,7 +36,7 @@ type PendingRender = Readonly<{
 export class SoundAuditioner {
   private phase: AuditionerPhase = { kind: "idle" };
   private worker: Worker | null = null;
-  private modules?: Promise<[WebAssembly.Module, WebAssembly.Module]>;
+  private module?: Promise<WebAssembly.Module>;
   private readonly pendingRenders = new Map<number, PendingRender>();
   private nextRenderId = 0;
   private readonly cache = new Map<string, AudioBuffer>();
@@ -93,12 +93,11 @@ export class SoundAuditioner {
     ctx: AudioContext,
     plan: Extract<AuditionPlan, { kind: "synthesized" }>,
   ): Promise<AudioBuffer | null> {
-    this.modules ??= Promise.all([loadWasmModule(this.wasmUrl), loadWasmModule("/score-reader.wasm")])
-      .catch(error => {
-        this.modules = undefined;
-        throw error;
-      });
-    const [wasmModule, reader] = await this.modules;
+    this.module ??= loadWasmModule(this.wasmUrl).catch(error => {
+      this.module = undefined;
+      throw error;
+    });
+    const wasmModule = await this.module;
     if (this.phase.kind === "disposed") return null;
     const worker = this.ensureWorker();
     const id = ++this.nextRenderId;
@@ -108,7 +107,6 @@ export class SoundAuditioner {
       const request: AuditionRenderRequest = {
         id,
         wasmModule,
-        reader,
         sampleRate: ctx.sampleRate,
         source: plan.score,
       };

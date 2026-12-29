@@ -12,7 +12,7 @@ const base: StatusInput = {
   samplePosition: 4800,
   mode: "pattern",
   cyclePosition: 1.256,
-  rejectedCount: 0,
+  rejectedCount: 0, misses: 0,
 };
 
 test("a rejected edit during playback keeps the accepted code and offers restore", () => {
@@ -111,6 +111,13 @@ test("accepted code is up to date for future notes", () => {
     action: "pause",
     headline: "Starting audio…",
   });
+});
+
+test("sound that broke off is told, and does not count against the code", () => {
+  expect(statusView({ ...base, misses: 1 })).toMatchObject({
+    timing: "The sound broke off once: this computer was too slow.", timingHidden: false });
+  expect(statusView({ ...base, misses: 2, rejectedCount: 1 }).timing)
+    .toBe("1 note was dropped: a value was out of range. The sound broke off 2 times: this computer was too slow.");
 });
 
 test("the sample notice names what loads and what failed, and is gone when both are empty", () => {

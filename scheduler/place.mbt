@@ -91,12 +91,10 @@ fn Place::Place(
   fades : Fades,
 ) -> Place {
   let { patch, inputs, .. } = spec
-  let runtime = () => {
-    @moondsp.PatchRuntime(patch, ctx, glides=true) catch {
-      error => abort("an effect was not checked: \{error}")
-    }
+  let left = @moondsp.PatchRuntime(patch, ctx, glides=true) catch {
+    error => abort("an effect was not checked: \{error}")
   }
-  let (left, right) = (runtime(), runtime())
+  let right = left.another()
   let control = (key, value) => {
     guard (left.control(key), right.control(key)) is (Some(left), Some(right)) else {
       abort("the patch of an effect has no control for a value")
@@ -444,14 +442,6 @@ fn Places::is_empty(self : Places) -> Bool {
 }
 
 ///|
-/// Without effects.
-fn Places::clear(self : Places) -> Unit {
-  self.playing = nothing_placed
-  self.ringing = no_scores
-  self.age = 0
-}
-
-///|
 /// Play the same score again, with nothing of the past.
 fn Places::reset(self : Places) -> Unit {
   self.ringing = no_scores
@@ -644,6 +634,7 @@ fn PatternScheduler::prepare_places(
   self : PatternScheduler,
   program : @read.Program,
   specs : PlaceSpecs,
+  between~ : () -> Unit = () => (),
 ) -> PlaceChange {
   let { written, sections, } = specs
   let { playing, fades, .. } = self.mix.places
@@ -657,7 +648,11 @@ fn PatternScheduler::prepare_places(
         kept.push((place, spec))
         place
       }
-      None => Place(self.ctx, spec, into, fades)
+      None => {
+        let place = Place(self.ctx, spec, into, fades)
+        between()
+        place
+      }
     }
     places.push(place)
   }

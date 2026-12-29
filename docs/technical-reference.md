@@ -1222,7 +1222,7 @@ Setup requirements:
 - Use `Atomics.load()` / `Atomics.store()` for safe reads/writes
 - **Cannot use `Atomics` on `Float64Array`** — use `Float32Array` (sufficient precision for audio parameters) or encode doubles as two Int32 values
 
-The browser host uses `MessagePort.postMessage` with preallocated numeric control batches rather than `SharedArrayBuffer`.
+The graph host uses `MessagePort.postMessage` with preallocated numeric control batches. The live editor uses `SharedArrayBuffer` for the [sound that its engine renders ahead](browser-api-contract.md#where-the-sound-is-made).
 
 ### 4.3 Loading wasm-gc in AudioWorklet
 
@@ -1360,13 +1360,14 @@ Minimum set needed for a useful synthesizer:
 
 ### Browser Player ownership and source updates
 
-The browser Player owns Current song, transport, routed material versions,
+In the live editor the Player runs in a worker, ahead of the audio callback
+([ADR-0059](decisions/0059-the-engine-renders-ahead-in-a-worker.md)). It owns Current song, transport, routed material versions,
 voices, output buffers, and the shared room. Clients submit source or transport
 intent; they do not sequence public preparation tokens or mutate route state.
 The resource owner still manages AudioContext creation and shutdown separately.
 
-The editor worker preserves the ordered Draft history. The graph compiler
-receives the immutable source and witnesses and publishes a bounded program.
+The editor worker preserves the ordered Draft history. The compiler worker
+receives the immutable source and witnesses and sends the engine the numbers of a bounded program.
 A source may contain bindings, comments, an optional `bpm(number);`
 declaration, and either a Pattern or `song(...)`. The source default is 120 BPM.
 BPM counts beats, and one pattern cycle is four beats, so 120 BPM plays
@@ -1385,8 +1386,8 @@ The same admission rule applies to source edits and the demo tempo control.
 |---|---|
 | Update | Replace Current song immediately, without rewinding. The candidate owns starts at and after the next unrendered sample. |
 | Restart | Parse the submitted editor source first, then replace Current song, reset transport/voices/room, and start from zero. |
-| Play | Start Ready or Ended Current song from zero; resume Paused from its frozen state; leave Playing unchanged. |
-| Pause | Freeze transport, voices, effects, and carried starts while outputting silence. |
+| Play | Start Ready or Ended Current song from zero; resume Paused where it was; leave Playing unchanged. |
+| Pause | Let no sound through. The engine stops once it is far enough ahead, so transport, voices, effects and carried starts stand still. |
 
 Update before the first Play produces Ready. Ended accepts a newer Current song
 without starting or replacing the old release/effect tails; the next Play uses
@@ -1397,9 +1398,9 @@ resuming an already accepted song.
 
 Compilation failures identify the submitted Draft version. Only a published
 score can receive a Player decision. A Playing or Paused change to arrangement
-requires explicit Restart. The worklet preflights against the clock, the
-remaining readers and the current state, then commits or refuses before
-rendering that block. An expired publication changes nothing.
+requires explicit Restart. The engine checks it against the clock, the
+remaining readers and the current state, then commits or refuses between
+two blocks.
 
 The cut compares exact onsets before rounding to output samples. A start
 before the cut that rounds onto it is dispatched once, before new starts.
@@ -1417,22 +1418,16 @@ The finite song endpoint is checked on the proposed clock before commit,
 including Restart. Ready/Ended source updates check the future zero-anchored
 clock without touching the old performance or tails.
 
-The dedicated scheduler worklet receives `player-play` and `player-pause`
-with a run and request ID. It reads scores through the private arena. The
-`player-receipt` identifies the run, ID and `outcome` (`accepted`, `rejected`
-or `restart-required`) and gives the complete owner projection: `state`,
-`mode`, `cyclePosition`, `samplePosition`,
-`tempo`, and `rejectedCount`. Refusals also carry the
-diagnostic `message`; accepted receipts have none. The dedicated scheduler worklet refreshes
-the projection with `player-status` every 32 rendered quanta; the editor does
-not poll it per sample. That worklet reports Ready only after graph initialization.
+Each request gets one answer: `accepted`, or `rejected` or `restart-required` with a
+`message`. State, mode, position, tempo and `rejectedCount` come apart from it, in a status
+when they change and after every 32 rendered blocks, and the page shows one when its frame is
+heard.
 
 Numeric ABI states are 0 Empty, 1 Ready, 2 Playing, 3 Paused, 4 Ended, and 5
-Fault. `PlaybackController` translates these into the corresponding state-name
-strings before sending status or receipts. MoonBit `player_mode()` returns the
-public `PlaybackMode` enum; its numeric JS/wasm-gc ABI values 0/1/2 are translated
-there into `none`/`pattern`/`song`. The UI decoder validates those strings and
-rejects legacy numeric messages. The live UI displays Empty as Ready and adds
+Fault. MoonBit `player_mode()` returns the
+public `PlaybackMode` enum; its wasm-gc ABI values are 0/1/2.
+[`ScoreProgram`](../web/live/src/score-program.ts) turns both into names. The page adds
+Paused, which the player does not know. The live UI displays Empty as Ready and adds
 Starting only while opening
 resources. Play/Pause and Restart are separate controls. Tempo belongs to the
 source, not an independent UI input. Request receipts retain the submitted
@@ -1461,7 +1456,6 @@ over a session after successful activation.
 
 `player_bpm()` reports accepted tempo at the runtime's 0.001-BPM precision;
 each score sets its tempo, defaulting to 120 BPM when omitted.
-The worklet never receives a source envelope.
 
 The browser audio owner also owns exactly one stereo room reverb, outside all
 instrument voice pools. Each voice keeps one normalized send gain; the
@@ -1473,7 +1467,7 @@ multiple rooms, or event-controlled decay and damping. Its state is independent
 of voice and authored-material identity, so tails survive note release, section
 boundaries, and continuing live edits even when one contributing part is
 replaced or stopped. Restart application clears the room state together with
-transport and voices. Pause instead freezes the room without suspending the
+transport and voices. A pause leaves the room as it is, without suspending the
 AudioContext; Play resumes that same tail. Ended schedules no new finite-song
 events while existing releases and room energy continue to render.
 Parsing, lowering and score construction run in the compiler worker.
@@ -1497,8 +1491,6 @@ wraps. Each query uses only the most recently accepted program.
 | Control evaluation | 8,192 units shared by onset reads and reserved follower costs |
 | Exact-time growth | At most 10,000,000 along a compiled path, subject to the phase grid check |
 
-`PlaybackController` rejects oversized strings before its per-character WASM
-transfer; MoonBit checks the same bound independently for direct callers.
 Unterminated block comments reject rather than accepting a valid source prefix.
 Nesting is bounded once, where the recursive-descent parser descends: 32
 levels of calls and brackets, and 32 levels in quoted notation.
@@ -1562,7 +1554,7 @@ its own window once, when it is created, and the player reads it with
 `max_query_window()`. The live editor gets the same window for the player's
 format through `Draft::check_playback_within`. With a configured sample rate
 the page knows that format from the start; with the native rate, it learns it
-when audio opens, from the format the worklet reports in its `ready` message.
+when audio opens.
 The editor reports document diagnostics. The player also checks compiled
 capacity, the format and the actual voices that survive a replacement.
 For each pool reserve its voice count times the candidate maximum, plus
@@ -1575,25 +1567,13 @@ the high-density reproduction, retained-state checks, and all 30 shipped source
 examples. These limits bound supported workloads; they are not an AudioWorklet
 deadline or allocation-free rendering guarantee.
 
-The [2026-09-16 acceptance measurements](performance/2026-09-24-playback-and-origin-summary.md#player-owner)
-record page-local WASM Update and Restart p95 of 2.8 ms and 2.9 ms, respectively,
-against a 2.667 ms audio quantum. They are not AudioWorklet deadline measurements.
-These historical measurements used shared-workstation conditions; neither
-run establishes a speedup, regression, or glitch-free guarantee.
+The [measurements of the engine in a worker](performance/2026-12-29-the-engine-in-a-worker.md)
+say how long changes take and how far ahead the engine has to be.
 
 The [post-fix admission smoke](performance/2026-09-24-playback-and-origin-summary.md#player-reliability)
 checks rejected tiny repeats, rejected finite endpoints, and an exact one-block
 repeat against release WASM. Accepting a source still does not establish a
 real-time deadline guarantee.
-
-The [2026-09-17 review-fix measurements](performance/2026-09-24-playback-and-origin-summary.md#player-review)
-also run the actual scheduler AudioWorklet. With 40 alternating tempo edits of
-the 12-section score, owner Update p95 was 11 ms against a 2.667 ms quantum.
-Instrumented render p95 was 1 ms, but the worklet clock resolves only integer
-milliseconds. Callback interarrival gaps reached 24 ms both with and without
-edits because this headless configuration batches callbacks; those gaps do not
-establish audible dropouts. The command timings still exceed one quantum: source
-admission and retained-state bounds are not a hard-real-time guarantee.
 
 MoonBit async remains at the JS host lifetime boundary, not in the synchronous
 AudioWorklet renderer. `packages/browser/host` already uses async 0.22.9:
@@ -1605,6 +1585,4 @@ The [upstream support table](https://github.com/moonbitlang/async#features)
 also leaves wasm-gc unchecked. Compiler async syntax does not imply an available
 embedding runtime. The runtime's
 [cooperative scheduling model](https://github.com/moonbitlang/async#caveats)
-does not move CPU work to another thread. Moving parse/lower work off the audio
-thread requires a worker and an explicit transfer/commit boundary, not merely
-marking the current methods async.
+does not move CPU work to another thread.

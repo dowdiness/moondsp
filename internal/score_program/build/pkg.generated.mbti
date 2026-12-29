@@ -11,10 +11,6 @@ import {
 }
 
 // Values
-pub const ACK : Int32 = 8
-
-pub const BASE : Int32 = 1
-
 pub const BUS_MAX : Int64 = 9223372036854775807
 
 pub const CONTROL_PROVIDER : Int32 = 5
@@ -23,21 +19,13 @@ pub const COSINE : Int32 = 2
 
 pub const COST_LIMIT : Int32 = 0x3FFFFFFF
 
-pub const COUNT : Int32 = 6
-
-pub const DECISION : Int32 = 9
-
 pub const DEPTH_LIMIT : Int32 = 64
-
-pub const FRAMES : Int32 = 11
 
 pub const HEADER_KIND : Int32 = 14
 
 pub const HEADER_REPEAT_CEILING : Int32 = 1
 
 pub const HEADER_TABLE : Int32 = 15
-
-pub const HEADER_WORDS : Int32 = 512
 
 pub const ISAW : Int32 = 4
 
@@ -49,27 +37,15 @@ pub const KIND_LOOP : Int32 = 0
 
 pub const KIND_REPEATING_SONG : Int32 = 2
 
-pub const MASKS : Int32 = 272
-
 pub const MEMBER_LIMIT : Int32 = 256
 
 pub const OVERLAY : Int32 = 12
 
-pub const POOLS : Int32 = 12
-
-pub const PREFIX : Int32 = 5
+pub const PROGRAM_WORDS : Int32 = 24576
 
 pub const RAMP : Int32 = 0
 
-pub const RATE : Int32 = 10
-
 pub const READ_LIMIT : Int32 = 8192
-
-pub const REQUEST : Int32 = 2
-
-pub const RESTART : Int32 = 3
-
-pub const RUN : Int32 = 7
 
 pub const SAW : Int32 = 3
 
@@ -82,12 +58,6 @@ pub const SIGNAL_RATE_DEN : Int32 = 11
 pub const SIGNAL_RATE_NUM : Int32 = 9
 
 pub const SINE : Int32 = 1
-
-pub const SIZE : Int32 = 4
-
-pub const SLOTS : Int32 = 131
-
-pub const SLOT_WORDS : Int32 = 24576
 
 pub const SQUARE : Int32 = 6
 
@@ -151,8 +121,6 @@ pub const TRI : Int32 = 5
 
 pub fn age(@core.BusReader) -> @clock_grid.Position
 
-pub fn arena_words(Int32) -> FixedArray[Int32]
-
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
 
 pub fn bus_reader() -> @core.BusReader
@@ -187,9 +155,11 @@ pub fn encode_place(Int32) -> Int32
 
 pub fn encode_tempo(Double) -> Int32 raise @transport.TempoOutOfRange
 
+pub fn executable_words(@core.Program) -> Int32
+
 pub fn find_way(@core.PlaceReader, ReadOnlyArray[Int32]) -> Int32
 
-pub fn header_fits_pools(Int32) -> Bool
+pub fn finite_end(@core.Program) -> @time.Rational?
 
 pub fn inherit_ticks(@core.Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
 
@@ -218,8 +188,6 @@ pub fn place_value(@core.PlaceReader, Int32, Int32) -> @value.ControlValue
 pub fn place_work(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
 
 pub fn placement_grid(Int64, Int64, Int64) -> Int64 raise CostError
-
-pub fn pool_voices_slot(Int32, Int32) -> Int32
 
 pub fn position(Int64, Int64) -> @clock_grid.Position
 
@@ -273,13 +241,17 @@ pub fn score_i64(FixedArray[Int32], Int32) -> Int64
 
 pub fn seal(FixedArray[Int32], Int32) -> @core.Program
 
-pub fn view_words(FixedArray[Int32]) -> FixedArray[Int32]
+pub fn song_duration(@core.Program) -> @time.Rational?
+
+pub fn tempo(@core.Program) -> @transport.Tempo
 
 pub fn visits(@core.BusReader) -> Int32
 
 pub fn way_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
 
-pub fn write_score(FixedArray[Int32], Int32, @core.Program, base? : @core.Program) -> Unit
+pub fn words(@core.Program) -> FixedArray[Int32]
+
+pub fn written_setting(@core.Program, Int32) -> Double
 
 // Errors
 pub suberror CostError {
@@ -361,8 +333,6 @@ pub impl Add for ScoreCost[Amount]
 pub impl Default for ScoreCost[Amount]
 
 // Type aliases
-pub type ArenaWords = FixedArray[Int32]
-
 pub using @core {type BusReader}
 
 pub using @core {type Material}

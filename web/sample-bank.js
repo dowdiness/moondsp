@@ -30,7 +30,7 @@ async function recording(ctx, { name, slot, channels }, signal) {
 }
 
 /**
- * Sends the recorded factory samples to the scheduler worklet's `port`.
+ * Sends the recorded factory samples to the engine through `port`.
  * Each is first announced as `sample-pending`, so the status channel shows it
  * loading while it downloads and decodes, then sent as `sample-load`, or as
  * `sample-failed` with the reason. Resolves once every recording is sent or

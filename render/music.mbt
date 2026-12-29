@@ -111,7 +111,11 @@ pub fn player(
   sounds~ : @sound_bank.Sounds = @sounds.standard(),
 ) -> @player.Player raise RenderError {
   let ctx = standard_context(standard_rate(sample_rate), block_size~)
-  @player.Player(ctx, sounds, load_sample=sample => load_sample(ctx, sample)) catch {
+  @player.Player(
+    ctx,
+    sounds,
+    missing_samples=Loaded(sample => load_sample(ctx, sample)),
+  ) catch {
     error => raise Setup(error)
   }
 }

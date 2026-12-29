@@ -449,3 +449,99 @@ test "sounds that only ring out cost what their notes read" {
   ignore(play_both(player, 2.0))
   cue_of(player, text("new")).replace()
 }
+
+///|
+/// `before` from the start, and `after` made ready from `block` on. If `renders`, a block is
+/// played each time that `replace` lets the host do something. Returns also when the change
+/// was over.
+fn heard_making(
+  before : String,
+  after : String,
+  block : Int32,
+  renders~ : Bool,
+) -> (Array[Float], Int32) raise {
+  let player = player_for_changes()
+  let samples = []
+  let mut at = 0
+  let step = () => {
+    samples.append(play_both(player, 128.0 / RATE.to_double()))
+    at += 1
+  }
+  cue_of(player, before).start()
+  while at < block {
+    step()
+  }
+  cue_of(player, after).replace(between=if renders { step } else { () => () })
+  let changed = at
+  while at < 124 {
+    step()
+  }
+  (samples, changed)
+}
+
+///|
+test "the music goes on while a change is made, and takes all of it at once" {
+  let echo = time => {
+    "sound echo(signal, time) { output signal + 0.6 * self.ago(time).lpf(\{time}); }\n"
+  }
+  let two = "sound low(pitch) { output 0.1 * sine(pitch) * decay(0.3); }\n"
+  let before = pad("saw", 900) +
+    echo(1500) +
+    "note(\"c4 e4 g4 ~\").s(\"pad\").echo(0.1)"
+  let after = pad("square", 2500) +
+    two +
+    echo(2500) +
+    "stack(note(\"c4 e4 g4 ~\").s(\"pad\").echo(0.1), note(\"c3*8\").s(\"low\"))"
+  let (making, changed) = heard_making(before, after, 28, renders=true)
+  // Two sounds and an effect are new. A note of `low` starts in the block that follows.
+  assert_eq(changed, 31)
+  let (whole, _) = heard_making(before, after, changed, renders=false)
+  assert_true(making == whole)
+  // A block later that note is missing.
+  let (late, _) = heard_making(before, after, changed + 1, renders=false)
+  assert_true(making != late)
+}
+
+///|
+test "what a change finds at its end counts, not what was there when it began" {
+  let player = player_for_changes()
+  let once = "song(section(\"a\", 1, note(\"c4\").s(\"ping\")), part(\"1\", \"a\"))"
+  cue_of(player, once).start()
+  ignore(play_both(player, 0.9))
+  assert_true(player.state() is Playing)
+  // The song comes to its end meanwhile, and does not begin to play again.
+  cue_of(player, pad("saw", 900) + "note(\"c4\").s(\"pad\")").replace(between=() => {
+    ignore(play_both(player, 2.0))
+  })
+  assert_true(player.state() is Ended)
+}
+
+///|
+test "a change is given up if another score is taken while it is made" {
+  let player = player_for_changes()
+  let plain = "note(\"c4 e4\").s(\"ping\")"
+  let changed = pad("saw", 900) + "note(\"c4 e4\").s(\"pad\")"
+  let other = cue_of(player, plain)
+  other.start()
+  let take_other = () => {
+    other.start() catch {
+      _ => abort("it has started before")
+    }
+  }
+  let cue = cue_of(player, changed)
+  let replaced = try cue.replace(between=take_other) catch {
+    error => error is PlaybackChanged
+  } noraise {
+    _ => false
+  }
+  assert_true(replaced)
+  let started = try cue.start(between=take_other) catch {
+    error => error is PlaybackChanged
+  } noraise {
+    _ => false
+  }
+  assert_true(started)
+  let expected = player_for_changes()
+  cue_of(expected, plain).start()
+  assert_true(play_both(player, 1.0) == play_both(expected, 1.0))
+}

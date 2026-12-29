@@ -68,6 +68,9 @@ Key operational rules:
 
 ### 4. Bounded observation transport
 
+Replaced by [ADR-0059](0059-the-engine-renders-ahead-in-a-worker.md): the engine is no longer on the
+audio thread and sends its observations as messages.
+
 Telemetry from the AudioWorklet audio thread to the UI thread must adhere to strict real-time constraints:
 
 - **Audio-thread isolation**: Observation writes use preallocated storage and primitive fields. The audio thread never waits for the UI, serializes source maps, or sends per-onset objects.
