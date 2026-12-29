@@ -85,7 +85,7 @@ The engine and the callback share 32,768 frames of sound, 0.68 s at 48 kHz, and 
 | Written by | Word | What it says |
 |---|---|---|
 | page | `wanted` | the number of the run that is to be heard, or 0 for silence |
-| engine | `run`, `begin` | the run that can be heard, and its first frame. `run` is 0 while the two are written |
+| engine | `run`, `begin` | the run that can be heard, and its first frame |
 | engine | `written` | the frame up to which there is sound |
 | callback | `heard`, `next` | the run that it is in, and the frame that it takes next |
 | callback | `late` | how far the frames of the audio context are ahead of those of the ring |
@@ -96,15 +96,14 @@ The engine and the callback share 32,768 frames of sound, 0.68 s at 48 kHz, and 
 - The callback takes as many frames as it needs. If they are not there, it gives silence, counts
   the miss and **takes nothing**: the music is late from then on, and no note is lost.
 - **A start** makes a new run. The page counts them, sends the number with the text, and writes it to `wanted` at once. The engine renders the first 60 ms behind what the old run has left, and tells nobody until they are whole.
-  Then it writes `run` and `begin`, and after them `written`. The callback jumps to `begin` when it sees the run that is wanted. The rest of the old run is never heard.
-- Until then the old run goes on, if it was sounding. After a stop it was not, so nothing of it comes back. If it has no more frames, there is silence and no miss.
+  Then it writes `begin`, `run` and `written`, in this order, and the callback reads `written` before `run`. So it never takes a frame of the new run for one of the old. It jumps to `begin` when it sees the run that is wanted. The rest of the old run is never heard.
+- Until there is another run the old one goes on, if it was sounding. After a stop it was not, so nothing of it comes back. If it has no more frames, there is silence and no miss.
 - **Pause** writes 0, and playing on writes the number of the run again. The player is not told, so pause works while it is busy, and a change that comes
   while paused is taken like any other. What was rendered before it, 60 ms, is still heard first.
 - **Stop** is a pause after which the page asks for a new run. The page drops a text that still waits with it.
 - **A miss** is counted when sound that was heard stops, though it is still wanted. So a start, a pause and a long silence count none, or once.
 - When the sound stops in the middle of the music, by a pause, a miss or a jump, the last value goes to 0 within one block, so that it does not click. When it goes on, the first
   block fades in. The first block of a run never does, as that would take the edge off a drum.
-- The callback reads `written` first, then `run`, `begin`, and `run` once more. If `run` was not the same both times, it jumps in the next block. Any other order can play the first frames of a run twice.
 - Frame numbers are 32 bits and are compared by their difference, so that they may wrap after 12 hours. They never go back, not at a start either.
 
 The page wants to know when a note is *heard*. What the engine reports has the frame of the ring, up to 60 ms before it is heard, and the number of its run. The page leaves it until
