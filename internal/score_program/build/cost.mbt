@@ -16,6 +16,11 @@ pub const COST_LIMIT : Int32 = 0x3FFFFFFF
 pub(all) struct Cost(Int32)
 
 ///|
+pub impl Default for Cost with fn default() {
+  Cost(0)
+}
+
+///|
 pub impl Add for Cost with fn add(self, other) {
   Cost((self.0 + other.0).min(COST_LIMIT))
 }
@@ -66,6 +71,11 @@ pub let empty_cost : ScoreCost[Cost] = {
   events: Cost(0),
   reads: Cost(0),
   depth: 0,
+}
+
+///|
+pub impl Default for ScoreCost[Cost] with fn default() {
+  empty_cost
 }
 
 ///|
@@ -145,13 +155,31 @@ pub(all) struct PoolSpec {
 }
 
 ///|
+/// A compiled part's pattern root node and route root node for `follower_maxima`.
+pub(all) struct PartRoute {
+  root : Int32
+  route : Int32
+}
+
+///|
 /// Every reduced tick denominator divides `grid`. `growth` also bounds the
 /// denominators introduced by whole events, independently of the tick grid.
 #valtype
-pub(all) struct ClockPath {
+pub struct ClockPath {
   grid : Int64
   growth : Int64
   offset : Int64
+}
+
+///|
+/// Create a root `ClockPath` on a validated tick grid.
+pub fn ClockPath::ClockPath(grid : Int64) -> ClockPath {
+  { grid, growth: 1L, offset: 0L, }
+}
+
+///|
+pub fn ClockPath::grid(self : ClockPath) -> Int64 {
+  self.grid
 }
 
 ///|
@@ -184,9 +212,11 @@ pub fn placement_grid(
 /// denominator divides H*d, so cancelling d recovers at most H again.
 pub fn ClockPath::scaled(
   self : ClockPath,
-  n : Int64,
-  d : Int64,
+  num~ : Int64,
+  den~ : Int64,
 ) -> ClockPath raise CostError {
+  let n = num
+  let d = den
   let factor = n.max(d)
   guard factor <= @core.SCORE_GROWTH / self.growth else {
     raise MagnitudeLimit(@core.SCORE_GROWTH.to_double())
@@ -223,26 +253,26 @@ fn ClockPath::child(
   match w[p] {
     @core.TAG_SIGNAL =>
       self.scaled(
-        @core.score_i64(w, p + @core.SIGNAL_RATE_NUM),
-        @core.score_i64(w, p + @core.SIGNAL_RATE_DEN),
+        num=@core.score_i64(w, p + @core.SIGNAL_RATE_NUM),
+        den=@core.score_i64(w, p + @core.SIGNAL_RATE_DEN),
       )
-    @core.TAG_SEQUENCE => self.scaled(w[p + 1].to_int64(), 1L)
+    @core.TAG_SEQUENCE => self.scaled(num=w[p + 1].to_int64(), den=1L)
     @core.TAG_WEIGHTED => {
       let ends = p + 4 + w[p + 1]
       let start = if i == 0 { 0 } else { w[ends + i - 1] }
       self.scaled(
-        w[ends + w[p + 1] - 1].to_int64(),
-        (w[ends + i] - start).to_int64(),
+        num=w[ends + w[p + 1] - 1].to_int64(),
+        den=(w[ends + i] - start).to_int64(),
       )
     }
     @core.TAG_FAST =>
-      self.scaled(@core.score_i64(w, p + 5), @core.score_i64(w, p + 7))
+      self.scaled(num=@core.score_i64(w, p + 5), den=@core.score_i64(w, p + 7))
     @core.TAG_SLOW =>
-      self.scaled(@core.score_i64(w, p + 7), @core.score_i64(w, p + 5))
-    @core.TAG_EUCLID => self.scaled(w[p + 2].to_int64(), 1L)
+      self.scaled(num=@core.score_i64(w, p + 7), den=@core.score_i64(w, p + 5))
+    @core.TAG_EUCLID => self.scaled(num=w[p + 2].to_int64(), den=1L)
     @core.TAG_ITER => {
       let n = w[p + 5].to_int64()
-      self.scaled(n, n)
+      self.scaled(num=n, den=n)
     }
     @core.TAG_PLY => {
       // Only whole boundaries are subdivided. The child's tick window is unchanged.
@@ -254,7 +284,7 @@ fn ClockPath::child(
     }
     @core.TAG_SCRAMBLE => {
       let n = w[p + 5].to_int64()
-      self.scaled(n, n)
+      self.scaled(num=n, den=n)
     }
     @core.TAG_SHIFT => {
       let shift_num = @core.score_i64(w, p + 5)
@@ -355,10 +385,7 @@ pub fn CostWitness::spent_budget(self : CostWitness) -> Int32 {
 }
 
 ///|
-pub fn CostWitness::charge(
-  self : CostWitness,
-  n : Int32,
-) -> Unit raise CostError {
+fn CostWitness::charge(self : CostWitness, n : Int32) -> Unit raise CostError {
   guard n <= self.remaining else { raise BudgetExhausted }
   self.remaining -= n
 }
@@ -367,7 +394,19 @@ pub fn CostWitness::charge(
 /// Width zero denotes a point lookup. After splitting at a cycle boundary,
 /// another mirror or every cannot split the same piece again. A rate change
 /// can, even when its output is shorter than a cycle.
+/// Measure the static query cost of `root` over a window of `width` cycles.
 pub fn CostWitness::query(
+  self : CostWitness,
+  root~ : Int32,
+  choice~ : Int32 = 0,
+  width~ : @time.Rational,
+  clock~ : ClockPath,
+) -> ScoreCost[Cost] raise CostError {
+  self.query_node(root, choice, width, false, 1, clock)
+}
+
+///|
+fn CostWitness::query_node(
   self : CostWitness,
   p : Int32,
   choice : Int32,
@@ -403,10 +442,10 @@ pub fn CostWitness::query(
       { ..empty_cost, events: tones, emitted: tones, }.times(cycles)
     }
     @core.TAG_FRAME | @core.TAG_REFERENCE | @core.TAG_DEGRADE =>
-      self.query(w[p + 4], choice, width, contained, depth + 1, growth)
+      self.query_node(w[p + 4], choice, width, contained, depth + 1, growth)
     @core.TAG_STACK | @core.TAG_JUX =>
       if tag == @core.TAG_STACK && choice != 0 {
-        self.query(
+        self.query_node(
           w[p + 4 + w[choice]],
           choice + 1,
           width,
@@ -418,7 +457,14 @@ pub fn CostWitness::query(
         let mut sum = empty_cost
         for i in 0..<w[p + 1] {
           sum = sum +
-            self.query(w[p + 4 + i], 0, width, contained, depth + 1, growth)
+            self.query_node(
+              w[p + 4 + i],
+              0,
+              width,
+              contained,
+              depth + 1,
+              growth,
+            )
         }
         sum
       }
@@ -431,7 +477,7 @@ pub fn CostWitness::query(
       let mut sum = empty_cost
       // Every Euclidean hit has the same operand. Visit it just once.
       for i in 0..<(if tag == @core.TAG_EUCLID { 1 } else { n }) {
-        let child = self.query(
+        let child = self.query_node(
           w[p + 4 + i],
           0,
           if span > cost_one_cycle {
@@ -461,7 +507,7 @@ pub fn CostWitness::query(
       let n = @core.score_i64(w, p + 5)
       let d = @core.score_i64(w, p + 7)
       let span = if tag == @core.TAG_FAST { scaled(n, d) } else { scaled(d, n) }
-      self.query(
+      self.query_node(
         w[p + 4],
         choice,
         span,
@@ -471,7 +517,7 @@ pub fn CostWitness::query(
       )
     }
     @core.TAG_SHIFT =>
-      self.query(
+      self.query_node(
         w[p + 4],
         choice,
         width,
@@ -480,17 +526,26 @@ pub fn CostWitness::query(
         growth.child(w, p, 0),
       )
     @core.TAG_REV =>
-      self.query(w[p + 4], choice, piece, true, depth + 2, growth).times(cycles)
+      self
+      .query_node(w[p + 4], choice, piece, true, depth + 2, growth)
+      .times(cycles)
     @core.TAG_LOOP_CYCLE =>
       self
-      .query(w[p + 4], choice, piece, true, depth + 2, growth.child(w, p, 0))
+      .query_node(
+        w[p + 4],
+        choice,
+        piece,
+        true,
+        depth + 2,
+        growth.child(w, p, 0),
+      )
       .times(cycles)
     @core.TAG_SCRAMBLE => {
       let n = w[p + 5].to_int64()
       let k = count_pieces(scaled(n, 1L))
       let slot_width = @time.Rational(1L, n)
       let slot_span = if piece < slot_width { piece } else { slot_width }
-      let child = self.query(
+      let child = self.query_node(
         w[p + 4],
         choice,
         slot_span,
@@ -504,7 +559,7 @@ pub fn CostWitness::query(
     // Unlike a mirror, a translated piece can straddle a child cycle.
     @core.TAG_ITER =>
       self
-      .query(
+      .query_node(
         w[p + 4],
         choice,
         piece,
@@ -515,7 +570,7 @@ pub fn CostWitness::query(
       .times(cycles)
     @core.TAG_PLY => {
       let n = Cost(w[p + 5])
-      let child = self.query(
+      let child = self.query_node(
         w[p + 4],
         choice,
         width,
@@ -535,12 +590,12 @@ pub fn CostWitness::query(
     }
     @core.TAG_EVERY =>
       self
-      .query(w[p + 4], 0, piece, true, depth + 1, growth)
-      .peak(self.query(w[p + 5], 0, piece, true, depth + 1, growth))
+      .query_node(w[p + 4], 0, piece, true, depth + 1, growth)
+      .peak(self.query_node(w[p + 5], 0, piece, true, depth + 1, growth))
       .times(cycles)
     @core.TAG_INSTRUMENTS | @core.TAG_SLICE => {
       let first = if tag == @core.TAG_INSTRUMENTS { 4 } else { 5 }
-      let a = self.query(
+      let a = self.query_node(
         w[p + first],
         if tag == @core.TAG_INSTRUMENTS {
           choice
@@ -553,7 +608,7 @@ pub fn CostWitness::query(
         growth,
       )
       let b = self
-        .query(w[p + 9 - first], 0, point, true, depth + 1, growth)
+        .query_node(w[p + 9 - first], 0, point, true, depth + 1, growth)
         .times(a.events)
       let both = a + b
       {
@@ -571,7 +626,7 @@ pub fn CostWitness::query(
       }
     }
     @core.TAG_CONTROL => {
-      let base = self.query(
+      let base = self.query_node(
         w[p + 4],
         choice,
         width,
@@ -614,7 +669,7 @@ pub fn CostWitness::query(
 }
 
 ///|
-pub fn CostWitness::provider(
+fn CostWitness::provider(
   self : CostWitness,
   p : Int32,
   depth : Int32,
@@ -655,9 +710,9 @@ pub fn CostWitness::provider(
 /// Remaining bits name the pools of possible overrides (up to 63 pools in UInt64).
 pub fn CostWitness::follower_maxima(
   self : CostWitness,
-  pools : ReadOnlyArray[PoolSpec],
-  instrument_base : Int32,
-  parts : ReadOnlyArray[(Int32, Int32)],
+  pools~ : ArrayView[PoolSpec],
+  instrument_base~ : Int32,
+  parts~ : ArrayView[PartRoute],
 ) -> FixedArray[Int32] raise FollowerError {
   let w = self.words
   let pool_count = pools.length()
@@ -756,7 +811,7 @@ pub fn CostWitness::follower_maxima(
     }
   }
   for part in parts {
-    visit(part.0, part.1, 1UL)
+    visit(part.root, part.route, 1UL)
   }
   peaks
 }

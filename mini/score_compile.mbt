@@ -326,7 +326,7 @@ fn ScoreAudit::part_query_setup(
   let width = eff_span.mul_checked(rate) catch {
     _ => raise magnitude_limit_error()
   }
-  let clock_path : ClockPath = { grid, growth: 1L, offset: 0L, }
+  let clock_path = ClockPath(grid)
   let growth = clock_path_scaled(clock_path, rate.numerator, rate.denominator)
   Some((material, width, growth))
 }
@@ -362,12 +362,10 @@ fn ScoreAudit::measure(
       query_cost(
         self.witness,
         self.at,
-        root,
-        member_choices(image.0, entry),
-        width,
-        false,
-        1,
-        growth,
+        root~,
+        choice=member_choices(image.0, entry),
+        width~,
+        clock=growth,
       )
   }
   self.parts.push(part_cost)
@@ -570,12 +568,10 @@ fn ScoreAudit::attribute_budget(
       let member_cost = query_cost(
         scratch,
         self.at,
-        root,
-        choice,
-        width,
-        false,
-        1,
-        growth,
+        root~,
+        choice~,
+        width~,
+        clock=growth,
       )
       guard score_cost_spent(member_cost, budget) is Some(spent) &&
         spent > @build.Cost(0) else {

@@ -16,22 +16,24 @@ fn follower_maxima(
 ) -> FixedArray[Int32] raise SourceProblem {
   let words = witness.words()
   let image = ScoreImage(words)
-  let parts : Array[(Int32, Int32)] = []
+  let parts : Array[@build.PartRoute] = []
   for part_index in 0..<image.part_count() {
     let material = image.material_for_part(part_index)
     if material.member_count(image) != 0 {
-      parts.push(
-        (material.root_node(image), @build.route_root(words, material.0)),
-      )
+      parts.push({
+        root: material.root_node(image),
+        route: @build.route_root(words, material.0),
+      })
     }
   }
-  let pool_specs = ReadOnlyArray::from_array(
-    pools.map(p => @build.PoolSpec::{ keys: p.keys, has_body: p.has_body, }),
-  )
+  let pool_specs = pools.map(p => @build.PoolSpec::{
+    keys: p.keys,
+    has_body: p.has_body,
+  })
   witness.follower_maxima(
-    pool_specs,
-    INSTRUMENT_BASE,
-    ReadOnlyArray::from_array(parts),
+    pools=pool_specs,
+    instrument_base=INSTRUMENT_BASE,
+    parts~,
   ) catch {
     Exhausted => raise OverLimit(Exhausted(Construction, at))
     PlaceConflict(n, pool) => {

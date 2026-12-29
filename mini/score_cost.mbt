@@ -16,19 +16,13 @@ const COST_LIMIT : Int32 = @build.COST_LIMIT
 const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
 
 ///|
-type Cost = @build.Cost
-
-///|
-type ScoreCost[N] = @build.ScoreCost[N]
-
-///|
-type ClockPath = @build.ClockPath
-
-///|
-type CostWitness = @build.CostWitness
-
-///|
-let empty_cost : ScoreCost[Cost] = @build.empty_cost
+using @build {
+  type Cost,
+  type ScoreCost,
+  type ClockPath,
+  type CostWitness,
+  empty_cost,
+}
 
 ///|
 fn score_fraction(w : FixedArray[Int32], p : Int32) -> @time.Rational {
@@ -85,7 +79,7 @@ fn clock_path_scaled(
   n : Int64,
   d : Int64,
 ) -> ClockPath raise SourceProblem {
-  path.scaled(n, d) catch {
+  path.scaled(num=n, den=d) catch {
     e => raise cost_problem(e)
   }
 }
@@ -103,14 +97,12 @@ fn new_witness(words : FixedArray[Int32]) -> CostWitness {
 fn query_cost(
   witness : CostWitness,
   at : Int32,
-  p : Int32,
-  choice : Int32,
-  width : @time.Rational,
-  contained : Bool,
-  depth : Int32,
-  growth : ClockPath,
+  root~ : Int32,
+  choice~ : Int32 = 0,
+  width~ : @time.Rational,
+  clock~ : ClockPath,
 ) -> ScoreCost[Cost] raise SourceProblem {
-  witness.query(p, choice, width, contained, depth, growth) catch {
+  witness.query(root~, choice~, width~, clock~) catch {
     e => raise cost_problem(e, at~)
   }
 }

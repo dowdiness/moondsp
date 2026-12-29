@@ -294,12 +294,14 @@ pub suberror FollowerError {
 }
 
 // Types and methods
-pub(all) struct ClockPath {
+pub struct ClockPath {
   grid : Int64
   growth : Int64
   offset : Int64
 }
-pub fn ClockPath::scaled(Self, Int64, Int64) -> Self raise CostError
+pub fn ClockPath::ClockPath(Int64) -> Self
+pub fn ClockPath::grid(Self) -> Int64
+pub fn ClockPath::scaled(Self, num~ : Int64, den~ : Int64) -> Self raise CostError
 
 #derive(Compare, Eq)
 pub(all) struct Cost(Int32)
@@ -308,6 +310,7 @@ pub fn Cost::max(Self, Self) -> Self
 pub fn Cost::min(Self, Self) -> Self
 pub fn Cost::raw(Self) -> Int32
 pub impl Add for Cost
+pub impl Default for Cost
 pub impl Mul for Cost
 
 pub struct CostWitness {
@@ -317,12 +320,15 @@ pub struct CostWitness {
   mut remaining : Int32
 }
 pub fn CostWitness::CostWitness(FixedArray[Int32], depth_limit~ : Int32, construction_limit~ : Int32) -> Self
-pub fn CostWitness::charge(Self, Int32) -> Unit raise CostError
-pub fn CostWitness::follower_maxima(Self, ReadOnlyArray[PoolSpec], Int32, ReadOnlyArray[(Int32, Int32)]) -> FixedArray[Int32] raise FollowerError
-pub fn CostWitness::provider(Self, Int32, Int32, ClockPath) -> Cost raise CostError
-pub fn CostWitness::query(Self, Int32, Int32, @time.Rational, Bool, Int32, ClockPath) -> ScoreCost[Cost] raise CostError
+pub fn CostWitness::follower_maxima(Self, pools~ : ArrayView[PoolSpec], instrument_base~ : Int32, parts~ : ArrayView[PartRoute]) -> FixedArray[Int32] raise FollowerError
+pub fn CostWitness::query(Self, root~ : Int32, choice? : Int32, width~ : @time.Rational, clock~ : ClockPath) -> ScoreCost[Cost] raise CostError
 pub fn CostWitness::spent_budget(Self) -> Int32
 pub fn CostWitness::words(Self) -> FixedArray[Int32]
+
+pub(all) struct PartRoute {
+  root : Int32
+  route : Int32
+}
 
 pub(all) struct PoolSpec {
   keys : ReadOnlyArray[@control.Control]
@@ -341,6 +347,7 @@ pub fn ScoreCost::admitted(Self[Cost], Int32) -> Self[Int32]
 pub fn ScoreCost::peak(Self[Cost], Self[Cost]) -> Self[Cost]
 pub fn ScoreCost::times(Self[Cost], Cost) -> Self[Cost]
 pub impl Add for ScoreCost[Cost]
+pub impl Default for ScoreCost[Cost]
 
 // Type aliases
 pub type ArenaWords = FixedArray[Int32]
