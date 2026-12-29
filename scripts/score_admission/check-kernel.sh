@@ -65,7 +65,7 @@ test "relocated rows and retained routes match local images" {
             let cur = control_cursor(bus)
             begin_controls(cur, q, k, instrument_slot=-1)
             let mut v = @control.ControlValue::absent()
-            while next_control(cur, q) {
+            while next_control(cur) {
               let code = control_key_code(cur)
               if code == @control.Control::Gain.encode() {
                 v = @control.Control::apply_encoded(code, current=v, outer=control_value(cur))
@@ -129,7 +129,7 @@ pub fn exercise(n : Int) -> Double {
       @read.bind_follower(carry,q,0,keys,schema=@read.empty_param_schema())
       @read.begin_controls(cur,q,0,instrument_slot=-1)
       let mut g = @control.ControlValue::absent()
-      while @read.next_control(cur,q) {
+      while @read.next_control(cur) {
         let code = @read.control_key_code(cur)
         if code == @control.Control::Gain.encode() {
           g = @control.Control::apply_encoded(code, current=g, outer=@read.control_value(cur))
