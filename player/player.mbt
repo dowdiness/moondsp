@@ -7,7 +7,7 @@
 struct Player {
   catalog : &@sound.CatalogReader
   /// Those it is made with. A cue can bring more.
-  sounds : Sounds
+  sounds : @sound_bank.Sounds
   scheduler : @scheduler.PatternScheduler
   mark_samples : () -> Unit
   missing_samples : MissingSamples
@@ -44,7 +44,7 @@ pub(all) enum MissingSamples {
 /// `Sound.slot`, so one filled for another catalog plays the wrong recordings.
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
-  sounds : Sounds,
+  sounds : @sound_bank.Sounds,
   catalog? : &@sound.CatalogReader,
   missing_samples~ : MissingSamples = Refused,
 ) -> Player raise SetupError {
@@ -64,9 +64,10 @@ pub fn Player::Player(
     @port.key,
     tempo=default_tempo,
     ctx~,
-    sounds=sounds.specs(),
+    sounds=sounds_pool_specs(sounds),
   ) catch {
-    UnplayableSound(number, error) => raise sounds.unplayable(number, error)
+    UnplayableSound(number, error) =>
+      raise sounds_unplayable(sounds, number, error)
     error => raise Scheduler(error)
   }
   {

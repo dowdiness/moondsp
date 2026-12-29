@@ -113,7 +113,7 @@ pub fn check(
 ///|
 fn player_with(
   store : @moondsp.SampleStore,
-  sounds : @player.Sounds,
+  sounds : @sound_bank.Sounds,
   catalog : @sound.Catalog,
 ) -> @player.Player {
   try {
@@ -131,7 +131,7 @@ fn player_with(
 ///|
 fn admit(
   text : String,
-  sounds : @player.Sounds,
+  sounds : @sound_bank.Sounds,
   catalog : @sound.Catalog,
 ) -> Verdict raise CheckError {
   let draft = @mini.Draft(text, catalog~) catch {

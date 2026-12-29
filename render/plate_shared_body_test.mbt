@@ -6,8 +6,8 @@
 ///|
 fn shared_delay_plate(
   voices~ : Int32 = 1,
-) -> @player.VoicePatch raise @player.VoicePatchError {
-  @player.VoicePatch::instrument(
+) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
+  @sound_bank.VoicePatch::instrument(
     voices~,
     voice=(b, inst) => {
       let hardness = inst.onset("hardness", default=0.5)
@@ -81,8 +81,8 @@ test "#649 e2e: VoicePatch::instrument body~ preserves tail across 1-voice steal
 
 ///|
 /// A resonator still loud half a second after its exciter stops.
-fn long_plate() -> @player.VoicePatch raise @player.VoicePatchError {
-  @player.VoicePatch::instrument(
+fn long_plate() -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
+  @sound_bank.VoicePatch::instrument(
     voices=1,
     voice=(b, _) => {
       let env = b.adsr(

@@ -108,7 +108,7 @@ fn Request::window(
 pub fn player(
   sample_rate~ : Int32 = 48000,
   block_size~ : Int32 = BLOCK,
-  sounds~ : @player.Sounds = @sounds.standard(),
+  sounds~ : @sound_bank.Sounds = @sounds.standard(),
 ) -> @player.Player raise RenderError {
   let ctx = standard_context(standard_rate(sample_rate), block_size~)
   @player.Player(
@@ -146,7 +146,7 @@ pub fn[S : @player.Source] audio(
   ending~ : Ending = Cut,
   sample_rate~ : Int32 = 48000,
   bpm? : Double,
-  sounds~ : @player.Sounds = @sounds.standard(),
+  sounds~ : @sound_bank.Sounds = @sounds.standard(),
 ) -> Audio raise RenderError {
   let request = Request(length, sample_rate)
   let override_tempo = match bpm {

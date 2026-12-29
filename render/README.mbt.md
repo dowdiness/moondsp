@@ -84,8 +84,8 @@ the same `sounds` wherever the score is read or played.
 
 ```mbt check
 ///|
-fn my_sounds() -> @player.Sounds raise {
-  let tick = @player.VoicePatch::build(voices=4, b => {
+fn my_sounds() -> @sound_bank.Sounds raise {
+  let tick = @sound_bank.VoicePatch::build(voices=4, b => {
     let env = b.adsr(
       gate=b.gate(Gate),
       attack=0.001,
@@ -95,7 +95,7 @@ fn my_sounds() -> @player.Sounds raise {
     )
     b.noise().shaped_by(env, level=0.4)
   })
-  let reed = @player.VoicePatch::build(voices=4, b => {
+  let reed = @sound_bank.VoicePatch::build(voices=4, b => {
     let pitch = b.param(Note, default=440.0, unit=MidiToHz)
     b
     .oscillator(pitch, waveform=Saw)

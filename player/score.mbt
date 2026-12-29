@@ -30,10 +30,12 @@ pub impl Show for CompileError with fn output(self, logger) {
 /// What a score can name with `sounds`, with the samples that the player has.
 fn Player::catalog_with(
   self : Player,
-  sounds : Sounds,
+  sounds : @sound_bank.Sounds,
 ) -> @sound.Catalog raise CompileError {
-  guard sounds.extends(self.sounds) else { raise Refused(IncompatibleCatalog) }
-  sounds.catalog.with_samples_of(self.catalog())
+  guard @sound_bank.extends(sounds, self.sounds) else {
+    raise Refused(IncompatibleCatalog)
+  }
+  sounds.catalog().with_samples_of(self.catalog())
 }
 
 ///|
@@ -41,11 +43,11 @@ fn Player::catalog_with(
 /// were added can be ones that it cannot play.
 fn Player::specs_with(
   self : Player,
-  sounds : Sounds,
+  sounds : @sound_bank.Sounds,
 ) -> ReadOnlyArray[@scheduler.PoolSpec] raise CompileError {
-  let specs = sounds.specs()
-  let instruments = sounds.catalog.instruments()
-  for number in (1 + self.sounds.voices.length())..<specs.length() {
+  let specs = sounds_pool_specs(sounds)
+  let instruments = sounds.catalog().instruments()
+  for number in (1 + @sound_bank.voices(self.sounds).length())..<specs.length() {
     specs[number].check(self.context) catch {
       error =>
         raise Refused(UnplayableSound(instruments[number - 1].sound, error))
@@ -60,7 +62,7 @@ fn Player::bind_score_at(
   proposal : @local.Score,
   compiled : @mini.ScoreInfo,
   tempo : @transport.Tempo,
-  sounds : Sounds,
+  sounds : @sound_bank.Sounds,
 ) -> Cue raise CompileError {
   guard self.catalog_with(sounds).extends_layout(@local.catalog(proposal)) else {
     raise Refused(IncompatibleCatalog)
@@ -82,7 +84,7 @@ fn Player::bind_score(
   self : Player,
   proposal : @local.Score,
   compiled : @mini.ScoreInfo,
-  sounds : Sounds,
+  sounds : @sound_bank.Sounds,
 ) -> Cue raise CompileError {
   self.bind_score_at(proposal, compiled, @local.tempo(proposal), sounds)
 }
@@ -161,7 +163,7 @@ pub impl Source for @song.RepeatingSong[@score.Pattern] with fn prepare(
 pub fn[S : Source] Player::compile(
   self : Player,
   source : S,
-  sounds~ : Sounds = self.sounds,
+  sounds~ : @sound_bank.Sounds = self.sounds,
 ) -> Cue raise CompileError {
   self.compile_measured(source, sounds~).0
 }
@@ -171,7 +173,7 @@ pub fn[S : Source] Player::compile(
 pub fn[S : Source] Player::compile_measured(
   self : Player,
   source : S,
-  sounds~ : Sounds = self.sounds,
+  sounds~ : @sound_bank.Sounds = self.sounds,
 ) -> (Cue, Array[@mini.Spending]) raise CompileError {
   let prepared = S::prepare(source, self.catalog_with(sounds))
   let specs = self.specs_with(sounds)
@@ -201,7 +203,7 @@ pub fn Cue::words(self : Cue) -> FixedArray[Int32] {
 pub fn Player::cue_from_words(
   self : Player,
   words : FixedArray[Int32],
-  sounds~ : Sounds = self.sounds,
+  sounds~ : @sound_bank.Sounds = self.sounds,
 ) -> Cue raise CompileError {
   let (compiled, info) = @local.from_words(
     self.scheduler,
@@ -229,7 +231,7 @@ pub fn Player::compile_prepared_for_export(
     prepared,
     window,
     until,
-    sounds=self.sounds.specs(),
+    sounds=sounds_pool_specs(self.sounds),
   ) catch {
     e => raise Source(e)
   }
@@ -295,4 +297,22 @@ fn Cue::load_samples(self : Cue) -> Bool raise SampleError {
     }
   }
   true
+}
+
+///|
+/// The store is the source of truth. A loader can report success after
+/// writing the wrong slot, or after forgetting to commit the waveform.
+fn ensure_waveform(
+  store : @moondsp.SampleStore,
+  sample : @sound.Sample,
+  load : (@sound.Sample) -> Unit raise,
+) -> Unit raise SampleError {
+  let id = sample.sound.slot
+  if store.has(id~) {
+    return
+  }
+  load(sample) catch {
+    reason => raise LoadFailed(sample, reason)
+  }
+  guard store.has(id~) else { raise NotInstalled(sample) }
 }

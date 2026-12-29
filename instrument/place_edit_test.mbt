@@ -17,7 +17,7 @@ let effects_that_change : String =
 priv struct Performance {
   player : @player.Player
   draft : @mini.Draft
-  mut sounds : @player.Sounds
+  mut sounds : @sound_bank.Sounds
   samples : Array[Float]
 }
 

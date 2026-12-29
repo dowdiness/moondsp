@@ -399,7 +399,6 @@ const RINGING_LIMIT : Int32 = 64
 ///|
 /// Seconds of one ear or one voice that the sounds and effects of a text can remember. Those
 /// sounds that ring out can as much again, and so can the effects. At 48 kHz that is 64 MB.
-pub const MAX_PAST : Double = 348.0
 
 ///|
 /// The effects of a scheduler: those of the score that plays, and those of earlier ones
@@ -748,7 +747,7 @@ fn PlaceChange::commit(self : PlaceChange) -> Unit {
       count += 1
       // For two ears.
       past += 2.0 * place.spec.patch.past()
-      if count > RINGING_LIMIT || past > MAX_PAST {
+      if count > RINGING_LIMIT || past > @graph.MAX_PAST {
         place.is_leaving = true
       }
     }

@@ -2,7 +2,7 @@
 /// Each drum's test patch routed through the shared voice channel strip.
 fn test_drum(
   drum : @sound.Sound,
-) -> @player.VoicePatch raise @player.VoicePatchError {
+) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
   let freq = match drum.name() {
     "bd" => 60.0
     "sd" => 180.0
@@ -10,12 +10,12 @@ fn test_drum(
     "cp" => 1200.0
     _ => 6000.0
   }
-  @player.VoicePatch::build(voices=8, b => {
-    @player.shape_voice(
+  @sound_bank.VoicePatch::build(voices=8, b => {
+    @sound_bank.shape_voice(
       b,
       b.sine(b.constant(freq)),
-      envelope=@player.Envelope(attack=0.0005, decay=0.06, release=0.04),
-      lowpass=@player.Filter(cutoff_hz=8000.0),
+      envelope=@sound_bank.Envelope(attack=0.0005, decay=0.06, release=0.04),
+      lowpass=@sound_bank.Filter(cutoff_hz=8000.0),
     )
   })
 }
@@ -23,8 +23,8 @@ fn test_drum(
 ///|
 /// The test drums, and `voice` for every other instrument.
 fn drums_and(
-  voice : (@sound.Sound) -> @player.VoicePatch raise @player.VoicePatchError,
-) -> (@sound.Sound) -> @player.VoicePatch raise @player.VoicePatchError {
+  voice : (@sound.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError,
+) -> (@sound.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
   let drums = [
     @sound.kick, @sound.snare, @sound.clap, @sound.closed_hat, @sound.open_hat,
   ]
@@ -32,26 +32,36 @@ fn drums_and(
 }
 
 ///|
-fn test_voice(_ : @sound.Sound) -> @player.NoteVoice {
+fn test_voice(_ : @sound.Sound) -> @sound_bank.NoteVoice {
   {
     waveform: Sine,
-    envelope: @player.Envelope(attack=0.01, decay=0.1, sustain=0.7, release=0.3),
-    lowpass: @player.Filter(cutoff_hz=8000.0),
+    envelope: @sound_bank.Envelope(
+      attack=0.01,
+      decay=0.1,
+      sustain=0.7,
+      release=0.3,
+    ),
+    lowpass: @sound_bank.Filter(cutoff_hz=8000.0),
     level: 1.0,
     voices: 12,
   }
 }
 
 ///|
-let test_sampler : @player.SamplerVoice = {
-  envelope: @player.Envelope(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
-  lowpass: @player.Filter(cutoff_hz=8000.0),
+let test_sampler : @sound_bank.SamplerVoice = {
+  envelope: @sound_bank.Envelope(
+    attack=0.0,
+    decay=0.0,
+    sustain=1.0,
+    release=0.01,
+  ),
+  lowpass: @sound_bank.Filter(cutoff_hz=8000.0),
   level: 1.0,
   voices: 4,
 }
 
 ///|
-let test_sounds : @player.Sounds = try! Sounds(
+let test_sounds : @sound_bank.Sounds = try! @sound_bank.Sounds(
   instrument=drums_and(i => test_voice(i).to_patch()),
   sampler=() => test_sampler.to_patch(),
 )
@@ -75,7 +85,7 @@ fn fresh_store_for_test(
 ///|
 fn player_init_for_test(
   block_size~ : Int32 = 128,
-  sounds~ : @player.Sounds = test_sounds,
+  sounds~ : @sound_bank.Sounds = test_sounds,
 ) -> Bool {
   if playback_host.state is NoStore {
     fresh_store_for_test()

@@ -106,7 +106,10 @@ let playback_host : PlaybackHost = {
 ///|
 /// Make the browser's player, whose drums, instruments and samples sound as
 /// `sounds` says.
-fn player_init_with_sounds(block_size : Int32, sounds : @player.Sounds) -> Bool {
+fn player_init_with_sounds(
+  block_size : Int32,
+  sounds : @sound_bank.Sounds,
+) -> Bool {
   let (samples, rate, layout) = match playback_host.state {
     NoStore => return false
     Ready(samples~, rate~, layout~) | Playing(samples~, rate~, layout~, ..) =>

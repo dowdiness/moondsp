@@ -8,6 +8,7 @@ import {
 }
 
 // Values
+pub const MAX_PAST : Double = 348.0
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -129,6 +130,7 @@ pub fn[K] Patch::length(Self[K]) -> Int32
 pub fn[K] Patch::past(Self[K]) -> Double
 pub fn[K, L : Eq] Patch::rename_keys(Self[K], (K) -> L) -> Self[L]
 pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool
+pub fn[K : Eq] Patch::takes_shape(Self[K], hold~ : K, parts~ : ArrayView[K]) -> Bool
 pub impl[K : Eq] Eq for Patch[K]
 
 type PatchBuilder[K]
