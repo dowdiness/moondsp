@@ -81,11 +81,12 @@ six of the 16 refused scores play unchanged, the issue's song among them (171 of
      Place  Code         Layer  Counted
      1:9    s("hh*64")   g            3
      1:19     .ply(12)               11
-     1:28     .fast(4)               37
-     1:36     .fast(8)              276
+     1:27     .fast(4)               37
+     1:35     .fast(8)              276
    ```
 
-   It shows the cause for pattern work and time precision too, where
+   These counts are worked out by hand from the rule in the first step. The table shows
+   the cause for pattern work and time precision too, where
    there is often no single number to lower.
 
 3. **Then name an edit that was checked.** Each `*n`, `.ply(n)` and `.fast(n)` is
