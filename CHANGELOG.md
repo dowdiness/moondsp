@@ -38,7 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   program to another as numbers.
 - **Breaking:** the browser program has `score_compile`, `score_take` and `score_restart`
   instead of the exports for scores in shared memory, for play and pause, and for
-  the warm-up.
+  the warm-up. It has no `sample_loaded` any more, which no page called.
 - **Breaking:** removed `ScoreChannel`, `SwitchMode`, `Player::transport` and the scheduler's `Stream`.
   `Cue::start`, `Cue::replace`, `Player::play` and `Player::pause` do what they did.
 - **Breaking:** removed `StereoDelay::set_taps` and `MasterDynamics::set_glue`. `configure` sets

@@ -1,4 +1,10 @@
 ///|
+/// Whether sample number `entry` has a waveform.
+fn sample_loaded(entry : Int32) -> Bool {
+  playback_host.state.store() is Some(store) && store.has(id=entry)
+}
+
+///|
 /// A rate `SampleRate` refuses or accepts: NaN, infinite, negative, below
 /// 1 Hz, or an audio rate.
 fn rate_of(raw : Int32) -> Double {
