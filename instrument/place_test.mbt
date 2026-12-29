@@ -286,19 +286,7 @@ test "playing again starts with nothing of the past" {
   ignore(play(player, 0.1))
   cue.start()
   assert_true(play(player, 1.0) == first)
-  // One that sounds cannot go on as another.
   let other = player.compile("note(\"60\")")
-  let result = try other.replace() catch {
-    error => "\{error}"
-  } noraise {
-    _ => "replaced"
-  }
-  inspect(
-    result,
-    content=(
-      #|a score with a sound after a phrase has to be started; it cannot replace another one while that plays, or be replaced, yet
-    ),
-  )
   other.start()
   let plain = play(player, 1.0)
   assert_false(player.effects_sound())

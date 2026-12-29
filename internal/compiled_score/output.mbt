@@ -39,21 +39,9 @@ pub fn Request::Request(
 }
 
 ///|
-/// Which effect it is among all that a text and what becomes of it by edits ever have. A
-/// text that is read anew has others.
-#derive(Eq)
-pub(all) struct PlaceId {
-  /// The call that writes it, as long as nobody touches that.
-  call : @identity.SourceAtomId
-  /// Its number, from 0, among those that the call makes, as a name can be used more often
-  /// than once.
-  nth : Int32
-}
-
-///|
 /// An effect that a score writes once after a phrase.
 pub(all) struct Place {
-  id : PlaceId
+  id : @identity.EffectId
   /// Its number among the effects of the catalog.
   effect : Int32
   /// The values in its brackets.

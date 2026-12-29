@@ -14,6 +14,18 @@ pub struct SourceAtomId {
 }
 
 ///|
+/// Which effect it is among all that a text ever has, through its edits. A text that is
+/// read anew has others.
+#derive(Eq, Debug)
+pub(all) struct EffectId {
+  /// The call that writes it, as long as nobody touches that.
+  call : SourceAtomId
+  /// Its number, from 0, among those that the call makes, as a name can be used more than
+  /// once.
+  nth : Int32
+}
+
+///|
 /// A validated definition identity qualified by its source epoch.
 #derive(Eq, Debug)
 pub struct DefinitionId {

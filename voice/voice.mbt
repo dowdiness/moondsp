@@ -752,8 +752,8 @@ priv struct VoiceSlot[K] {
   mut state : VoiceState
   mut generation : Int32
   mut allocation_order : Int32
-  /// The place that it plays into, or -1 for the mix.
-  mut into : Int32
+  /// The place that it plays into, if that is not the mix.
+  mut into : PlaceInput?
 }
 
 ///|
@@ -766,7 +766,7 @@ fn[K] VoiceSlot::VoiceSlot(index : Int32, voicing : Voicing[K]) -> VoiceSlot[K] 
     state: VoiceState::Idle,
     generation: 0,
     allocation_order: 0,
-    into: -1,
+    into: None,
   }
 }
 
@@ -1827,15 +1827,14 @@ fn mix_voice_into_bus(
 ///|
 /// Render active voices into `output`, optionally accumulating post-pan
 /// stereo `reverb_send` and `delay_send` buses in the same pass and applying
-/// per-sample sidechain ducking from `duck_envelope`. Voices that were sent to one of
-/// `places` are added to that, and to nothing else.
+/// per-sample sidechain ducking from `duck_envelope`. Voices that were sent to a place are
+/// added to that, and to nothing else.
 pub fn[K] VoicePool::process(
   self : VoicePool[K],
   output~ : MutStereoView,
   reverb_send~ : MutStereoView = MutStereoView::empty(),
   delay_send~ : MutStereoView = MutStereoView::empty(),
   duck_envelope~ : ArrayView[Float] = empty_float_array[:],
-  places~ : FixedArray[PlaceInput] = no_places,
 ) -> Unit {
   let block_size = output.length()
   if block_size <= 0 || block_size > self.context.block_size {
@@ -1877,8 +1876,10 @@ pub fn[K] VoicePool::process(
     let left_gain = gain * gains.left
     let right_gain = gain * gains.right
     let duck_depth = Float::from_double(frame.duck)
-    let is_in_mix = slot.into < 0
-    let bus = if is_in_mix { output } else { places[slot.into].feed() }
+    let (bus, is_in_mix) = match slot.into {
+      None => (output, true)
+      Some(place) => (place.feed(), false)
+    }
     mix_voice_into_bus(
       input, sample_count, bus, left_gain, right_gain, 1.0, duck_envelope, duck_depth,
     )
@@ -2075,7 +2076,7 @@ fn[K] VoiceSlot::begin(self : VoiceSlot[K]) -> Unit {
   let voicing = self.prepared
   self.playing = voicing
   self.addressed = voicing.graph
-  self.into = -1
+  self.into = None
   voicing.count = 0
   voicing.lasts.fill(ControlValue::absent())
 }

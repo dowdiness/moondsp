@@ -1,8 +1,7 @@
 ///|
 /// Dry mix, sends and ducking are independent of how onsets are produced.
 priv struct Mixer {
-  /// Those of the score that plays.
-  mut places : Places
+  places : Places
   scratch_output : @moondsp.StereoBuffer
   scratch_reverb_send : @moondsp.StereoBuffer
   scratch_delay_send : @moondsp.StereoBuffer
@@ -16,7 +15,7 @@ priv struct Mixer {
 ///|
 fn Mixer::Mixer(ctx : @moondsp.DspContext) -> Mixer {
   {
-    places: no_places,
+    places: Places(ctx),
     scratch_output: ctx.make_stereo_buffer(),
     scratch_reverb_send: ctx.make_stereo_buffer(),
     scratch_delay_send: ctx.make_stereo_buffer(),
@@ -117,7 +116,6 @@ fn Mixer::render_pools_slice(
       reverb_send=scratch_reverb,
       delay_send=scratch_delay,
       duck_envelope=active_duck_envelope,
-      places=self.places.inputs,
     )
     self.last_sanitized_count += pool.last_sanitized_count()
     accumulate_stereo_slice(output, offset, self.scratch_output, count)

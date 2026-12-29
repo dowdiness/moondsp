@@ -22,7 +22,7 @@ pub fn unpack(Output) -> (@core.Program, @sound.Catalog, Places)
 type Output
 
 pub(all) struct Place {
-  id : PlaceId
+  id : @identity.EffectId
   effect : Int32
   values : ReadOnlyArray[@sound.EffectValue]
   readers : ReadOnlyArray[Int32]
@@ -32,12 +32,6 @@ pub(all) struct Place {
   at : Int32
   into : Int32
   section : Int32
-}
-
-#derive(Eq)
-pub(all) struct PlaceId {
-  call : @identity.SourceAtomId
-  nth : Int32
 }
 
 pub(all) struct Places {

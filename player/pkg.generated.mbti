@@ -70,7 +70,6 @@ pub impl Show for PlayError
 #derive(@debug.Debug)
 pub suberror ReplaceError {
   RestartRequired
-  HasEffects
   PlaybackChanged
   Sample(@scheduler.SampleError)
   UnplayableSounds(SetupError)

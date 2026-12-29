@@ -31,6 +31,12 @@ pub struct DefinitionId {
 pub fn DefinitionId::DefinitionId(SourceEpoch, Int64) -> Self raise StableIdError
 
 #derive(Eq, @debug.Debug)
+pub(all) struct EffectId {
+  call : SourceAtomId
+  nth : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub struct OccurrenceId(String)
 pub fn OccurrenceId::from_string(String) -> Self raise StableIdError
 

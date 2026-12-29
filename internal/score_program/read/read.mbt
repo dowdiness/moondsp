@@ -65,6 +65,7 @@ pub using @core {
   next_part,
   find_way,
   place_value,
+  place_reads,
   begin_way,
   material,
   occurrence_count,

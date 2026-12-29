@@ -174,6 +174,16 @@ pub fn CompiledGraph::compile(
 }
 
 ///|
+/// Refuse what `compile` would refuse, without its state.
+pub fn CompiledGraph::check(
+  compiled_template : AnalyzedGraph,
+  context : DspContext,
+  is_set~ : (Int32) -> Bool,
+) -> Unit raise PatchCompileError {
+  ignore(build_template_program(compiled_template, context, is_set~))
+}
+
+///|
 /// Allocate independent execution state from an already checked graph program.
 fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let node_count = self.nodes.length()

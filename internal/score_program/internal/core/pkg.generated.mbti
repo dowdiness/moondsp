@@ -322,6 +322,8 @@ pub fn place(ScoreQuery, Int32) -> Int32
 
 pub fn place_reader(ControlCursor) -> PlaceReader
 
+pub fn place_reads(Program, ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
+
 pub fn place_value(PlaceReader, Int32, Int32) -> @value.ControlValue
 
 pub fn place_work(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
@@ -340,7 +342,7 @@ pub fn rank_cursor(FixedArray[Int32], Int32) -> RankCursor
 
 pub fn ranks(RankCursor) -> FixedArray[Int32]
 
-pub fn read_at(PlaceReader, Performance, Int64) -> Unit
+pub fn read_at(PlaceReader, Performance, Program, Int64) -> Unit
 
 pub fn read_mixed(BusReader, FixedArray[Int32], Int32, @control.Control, Int64, Int64, Int64, Int64, Int64) -> @value.ControlValue
 

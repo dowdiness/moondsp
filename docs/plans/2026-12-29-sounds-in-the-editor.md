@@ -1,6 +1,6 @@
 # Sounds in the browser editor
 
-- **Status:** Design, reviewed once and changed. Step 1 is built
+- **Status:** Design, reviewed once and changed. Steps 1 and 2 are built
 - **Date:** 2026-12-29
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sounds after a phrase](2026-12-28-sounds-after-a-phrase.md)
@@ -163,9 +163,13 @@ Built-in sounds and the sampler are not part of a change. They are the same obje
 
 Each call of an effect that is written in the score has an identity that lives through edits. `signal` has one today, for the marks in the editor:
 the draft keeps it while its text is not touched, wherever the text around it goes. Calls of effects get the same.
+It also has to live through a mistake. Whoever types `.crunch(2)` in front of `.echo(0.3)` writes `.cru.echo(0.3)` on the way, where the
+echo cannot be read. So the draft remembers a call that nobody touched until it can be read again.
 
 A place of the new text **is** a place of the old one if it comes from the same call, has the same graph, and plays into the same: the mix, or a place that is itself the
-same. If one call makes several places, as with `let p = x.echo(0.3); stack(p, p)` or `.jux`, the first is the first and the second the second. So:
+same. If one call makes several places, as with `let p = x.echo(0.3); stack(p, p)` or `.jux`, the first is the first and the second the second. So if `.jux` is
+taken away, the echo of the left ear goes to the middle and that of the right one rings out.
+So:
 
 | Change | What goes on | What rings out |
 |---|---|---|
@@ -187,9 +191,9 @@ A host of the library that gives a text without a history has no identities. The
 A place that rings out goes on reading its old score: its values, its filters, its level. Reading a place needs the numbers of a score and the clock, which goes on. So the old
 score is kept as long as one of its places can be heard, and the reads count as those of its notes do. That its section plays no longer wakes it. Only notes and other places do.
 
-A voice knows the place that it plays into by its index in the table of the scheduler. This index stays while
-the place lives. The table has, beside the places, the order in which they are rendered: each before the one
-it plays into. A place that rings out is taken out when it is silent and no voice and no
+A voice holds the input that it plays into, and a place holds the place that it plays into. So nothing has to be numbered anew when places come and go.
+The scheduler has the places of the score that plays, and behind them those of earlier scores that ring out, with their scores. It renders from the earliest score to
+the latest, as an old place can play into one that goes on, but never the other way. A place that rings out is given up at the next change if it is silent and no voice and no
 other place plays into it. Then nothing can wake it.
 
 At most 64 places may ring out, with 348 seconds of past together. If there would be more, the oldest ones fade out in 50 ms. That is the one exception. It takes
@@ -279,7 +283,7 @@ wrong: what sounds last is the last good text. A mistake is marked at its place,
 Each step is complete by itself. What is not there yet is refused with its reason.
 
 1. **The player changes sounds.** `set_patch` in two parts, equality of graphs, pools that come and go, `compile` with sounds. **Built.** About 700 lines, half of them tests.
-2. **The player changes effects.** Identities of calls, the table of places, ringing out with the old score. `HasEffects` goes away. About 900 lines.
+2. **The player changes effects.** Identities of calls, the table of places, ringing out with the old score. `HasEffects` goes away. **Built.** About 1,200 lines, half of them tests.
 3. **The engine in a worker.** The editor does the same as before. The ring, turns, pause and stop, times, samples, errors, the score as a message, and
    the programs that measure and replay playback. The arena, its specification and its tests are removed. An ADR says why the engine is not in the callback. About 1,200 new lines, and 2,000 that go.
 4. **The editor reads sounds.** The text of the sounds and the effects in the message, prepare in turns, the wrapper around `Draft`, mistakes, names, colours. **The first goal plays.** About 700 lines.

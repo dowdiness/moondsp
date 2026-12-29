@@ -121,6 +121,7 @@ pub fn[K : Eq] Patch::build((PatchBuilder[K]) -> Signal[K]) -> Self[K] raise Pat
 pub fn[K : Eq] Patch::build_stereo((PatchBuilder[K]) -> StereoSignal[K]) -> Self[K] raise PatchError
 pub fn[K : Eq, E : Error] Patch::build_stereo_with((PatchBuilder[K]) -> StereoSignal[K] raise E, map_error~ : (PatchError) -> E) -> Self[K] raise E
 pub fn[K : Eq, E : Error] Patch::build_with((PatchBuilder[K]) -> Signal[K] raise E, map_error~ : (PatchError) -> E) -> Self[K] raise E
+pub fn[K] Patch::check(Self[K], @dsp.DspContext) -> Unit raise @vocab.PatchCompileError
 pub fn[K : Eq] Patch::control(Self[K], K) -> ParamHandle[K]?
 pub fn[K] Patch::envelope_nodes(Self[K]) -> ReadOnlyArray[Int32]
 pub fn[K : Eq] Patch::gate_control(Self[K], K) -> GateHandle[K]?

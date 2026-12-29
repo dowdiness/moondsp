@@ -98,6 +98,20 @@ struct PatchRuntime[K] {
 }
 
 ///|
+/// Refuse what `PatchRuntime(self, context)` would refuse, without making it.
+pub fn[K] Patch::check(
+  self : Patch[K],
+  context : DspContext,
+) -> Unit raise PatchCompileError {
+  let { graph, bindings, } = self.template
+  @runtime.CompiledGraph::check(
+    graph.raw(),
+    context,
+    is_set=bindings.settable(),
+  )
+}
+
+///|
 /// Compile `patch` into an executable `PatchRuntime[K]` for `context`.
 /// Given `channels`, an output with another channel count is rejected; omitted,
 /// the output's channel count is inferred. With `glides`, each `PatchBuilder::param`

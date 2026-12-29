@@ -157,8 +157,6 @@ pub fn PatternScheduler::set_tempo(
 pub suberror ReplaceError {
   /// A different arrangement requires a new run.
   ArrangementChanged
-  /// What rings in the effects would be lost.
-  HasEffects
   EvaluationLimit
 }
 
@@ -172,7 +170,7 @@ pub struct ExecutableScore {
   priv source : @session.BoundScore[PatternScheduler]
   priv tempo : @transport.Tempo
   priv stop : Int64
-  priv places : Places
+  priv places : PlaceSpecs
 }
 
 ///|
@@ -234,7 +232,7 @@ pub fn at(
   input : @port.Candidate[PatternScheduler],
   tempo : @transport.Tempo,
   sounds~ : ReadOnlyArray[PoolSpec],
-  places~ : Places,
+  places~ : PlaceSpecs,
 ) -> ExecutableScore raise FitError {
   let candidate = input.0
   let owner = @session.owner(candidate)
@@ -290,7 +288,6 @@ fn ExecutableScore::install(
   owner : PatternScheduler,
 ) -> Unit {
   owner.compiled.install(self.stop, @session.catalog(self.source))
-  owner.mix.places = self.places
 }
 
 ///|
@@ -306,6 +303,7 @@ struct Replacement {
   score : ExecutableScore
   change : @port.Comparison
   sounds : PoolChange
+  places : PlaceChange
 }
 
 ///|
@@ -316,31 +314,30 @@ pub fn replacement(
   score : ExecutableScore,
   change : @port.Comparison,
   sounds~ : PoolChange,
+  places~ : PlaceChange,
 ) -> Replacement raise ReplaceError {
   guard @read.compatible(change.0) else { raise ArrangementChanged }
   let owner = @session.owner(score.source)
-  guard owner.mix.places.is_empty() && score.places.is_empty() else {
-    raise HasEffects
-  }
-  if owner.compiled.required_block_reads(
-      @session.program(score.source),
-      sounds.pools,
-      mode=LiveReplace,
-    ) >
-    @read.READ_LIMIT.to_int64() {
+  let reads = owner.compiled.required_block_reads(
+    @session.program(score.source),
+    sounds.pools,
+    mode=LiveReplace,
+  )
+  guard reads + places.ringing_reads() <= @read.READ_LIMIT.to_int64() else {
     raise EvaluationLimit
   }
-  { score, change, sounds, }
+  { score, change, sounds, places, }
 }
 
 ///|
 /// A host callback can start another score during loading. Commit only
 /// while this change still applies to the current performance.
 pub fn Replacement::commit(self : Replacement) -> Bool {
-  let { score, change, sounds, } = self
+  let { score, change, sounds, places, } = self
   guard @session.replace(score.source, change.0) else { return false }
   let owner = @session.owner(score.source)
   sounds.commit()
+  places.commit()
   score.install(owner)
   owner.retime(score.tempo)
   true

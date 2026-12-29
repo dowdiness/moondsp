@@ -476,8 +476,8 @@ priv struct NoteRow {
   mut serials : FixedArray[Int64]
   mut schema : @read.ParamSchema
   mut pool : Int32
-  /// The place that it plays into, or -1.
-  mut place : Int32
+  /// The place that it plays into, if that is not the mix.
+  mut into : @moondsp.PlaceInput?
   mut handle : @moondsp.VoiceHandle
   mut deadline : Int64
   /// The note does not end before this, as its hold goes on until then.
@@ -498,7 +498,7 @@ fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
     serials: FixedArray::make(max_slots, 0L),
     schema: @read.empty_param_schema(),
     pool: 0,
-    place: -1,
+    into: None,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
     deadline: 0L,
     earliest: 0L,

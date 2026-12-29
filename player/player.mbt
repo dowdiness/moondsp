@@ -249,8 +249,6 @@ pub impl Show for AdmissionError with fn output(self, logger) {
 #derive(Debug)
 pub suberror ReplaceError {
   RestartRequired
-  /// The score that plays or the new one has sounds after its phrases.
-  HasEffects
   PlaybackChanged
   Sample(SampleError)
   UnplayableSounds(SetupError)
@@ -263,10 +261,6 @@ pub impl Show for ReplaceError with fn output(self, logger) {
   match self {
     RestartRequired =>
       logger.write_string("song layout changed; restart required")
-    HasEffects =>
-      logger.write_string(
-        "a score with a sound after a phrase has to be started; it cannot replace another one while that plays, or be replaced, yet",
-      )
     PlaybackChanged =>
       logger.write_string("playback changed while loading samples")
     Sample(error) => Show::output(error, logger)
@@ -404,9 +398,11 @@ pub fn Cue::start(self : Cue) -> Unit raise StartError {
   let sounds = self.prepare_sounds() catch {
     error => raise UnplayableSounds(error)
   }
+  let places = self.selection.playback.prepare_places()
   // Nothing rings out into another performance.
   self.player.scheduler.reset_transport()
   sounds.commit()
+  places.commit()
   self.player.begin(self.selection)
   self.select(Playing)
 }
@@ -473,10 +469,10 @@ fn Player::reset_mix(self : Player, score : Score) -> Unit {
 ///|
 /// Make this cue the player's score, with its sounds, without starting or rewinding the
 /// performance. Notes that sound are played to their end as they started, and those that
-/// start later sound as the cue says. Playing and Paused continue with it; a song arranged
+/// start later sound as the cue says. An effect whose call nobody touched since the score
+/// that plays goes on, and the others ring out by that score. Playing and Paused continue with it; a song arranged
 /// differently (another set of occurrences, starts, lengths or repetition, or
-/// a switch between pattern and song) raises `RestartRequired`. A score with sounds after
-/// its phrases, before or after the change, raises `HasEffects`. Empty and
+/// a switch between pattern and song) raises `RestartRequired`. Empty and
 /// Ready become Ready. Ended keeps its position, and the next `play` starts
 /// this cue. The player checks the layout and evaluation limits before
 /// requesting waveforms. A loader that changes the performance cancels
@@ -492,11 +488,11 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
   let sounds = self.prepare_sounds() catch {
     error => raise UnplayableSounds(error)
   }
+  let places = self.selection.playback.prepare_places()
   let change = if phase.continues_on_replace() {
     Some(
-      @local.replacement(self.selection.playback, sounds~) catch {
+      @local.replacement(self.selection.playback, sounds~, places~) catch {
         ArrangementChanged => raise RestartRequired
-        HasEffects => raise ReplaceError::HasEffects
         EvaluationLimit => raise ReplaceError::EvaluationLimit
       },
     )
@@ -510,6 +506,7 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
     apply_mix(player.bus, self.score().info, player.scheduler.tempo())
   } else {
     sounds.commit()
+    places.commit()
   }
   self.select(phase)
 }

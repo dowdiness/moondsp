@@ -51,7 +51,7 @@ fn follow_places(
     let before = @build.visits(bus)
     let (n, d) = moment
     let said = []
-    @read.read_at(reader, run, clock.ticks_per_cycle() * n / d)
+    @read.read_at(reader, run, program, clock.ticks_per_cycle() * n / d)
     while true {
       let part = @read.next_part(reader)
       guard part >= 0 else { break }

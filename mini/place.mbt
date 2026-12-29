@@ -266,7 +266,7 @@ fn Parser::beside(
 ///|
 /// An effect of a score, once for each way in which it is used.
 priv struct WrittenPlace {
-  id : @compiled.PlaceId
+  id : @identity.EffectId
   call : PlaceCall[GivenValue]
   readers : ReadOnlyArray[Int32]
   into : Int32

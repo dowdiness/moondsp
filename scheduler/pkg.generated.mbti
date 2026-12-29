@@ -6,7 +6,7 @@ import {
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
-  "dowdiness/moondsp/graph/vocab",
+  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/pattern",
@@ -20,7 +20,9 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, sounds~ : ReadOnlyArray[PoolSpec], places~ : Places) -> ExecutableScore raise FitError
+pub const MAX_PAST : Double = 348.0
+
+pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, sounds~ : ReadOnlyArray[PoolSpec], places~ : PlaceSpecs) -> ExecutableScore raise FitError
 
 pub fn comparison(@port.Key, ExecutableScore) -> @port.Pair raise ReplaceError
 
@@ -32,11 +34,11 @@ pub fn destination(@port.Key, PatternScheduler) -> @port.Destination[PatternSche
 
 pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @transport.BlockFrames) -> @pattern.QueryWindow
 
-pub let no_places : Places
+pub let no_places : PlaceSpecs
 
 pub fn reader_count(ExecutableScore) -> Int32
 
-pub fn replacement(ExecutableScore, @port.Comparison, sounds~ : PoolChange) -> Replacement raise ReplaceError
+pub fn replacement(ExecutableScore, @port.Comparison, sounds~ : PoolChange, places~ : PlaceChange) -> Replacement raise ReplaceError
 
 pub fn start(ExecutableScore) -> Unit
 
@@ -59,7 +61,6 @@ pub suberror PoolError {
 
 pub suberror ReplaceError {
   ArrangementChanged
-  HasEffects
   EvaluationLimit
 }
 
@@ -103,6 +104,7 @@ pub struct ExecutableScore {
   // private fields
 }
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
+pub fn ExecutableScore::prepare_places(Self) -> PlaceChange
 pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
 pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 
@@ -152,18 +154,29 @@ pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
 pub fn PatternScheduler::voices(Self, Int32) -> @voice.VoicePool[@control.Control]
 pub impl @cuts.Performance for PatternScheduler
 
-type Place
-pub fn Place::Place(@dsp.DspContext, @graph.Patch[@control.PatchControl], hums~ : Bool, into~ : Int32, section~ : Int32, ways~ : ReadOnlyArray[Int32], inputs~ : Array[PlaceValue]) -> Self raise @vocab.PatchCompileError
+type PlaceChange
+pub fn PlaceChange::commit(Self) -> Unit
+
+pub(all) struct PlaceSpec {
+  id : @identity.EffectId
+  patch : @graph.Patch[@control.PatchControl]
+  hums : Bool
+  into : Int32
+  section : Int32
+  ways : ReadOnlyArray[Int32]
+  inputs : ReadOnlyArray[PlaceValue]
+}
+
+pub(all) struct PlaceSpecs {
+  written : ReadOnlyArray[PlaceSpec]
+  sections : ReadOnlyArray[Int32]
+}
 
 pub(all) struct PlaceValue {
   key : @control.PatchControl
   reader : Int32
   usual : Double
 }
-
-type Places
-pub fn Places::Places(@dsp.DspContext, Array[Place], ReadOnlyArray[Int32]) -> Self
-pub fn Places::length(Self) -> Int32
 
 type PoolChange
 pub fn PoolChange::commit(Self) -> Unit

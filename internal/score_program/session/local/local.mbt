@@ -75,9 +75,9 @@ pub fn compile_for_export(
 pub fn Score::at(
   self : Score,
   tempo : @transport.Tempo,
-  places~ : @scheduler.Places,
+  places~ : @scheduler.PlaceSpecs,
 ) -> @scheduler.ExecutableScore raise @scheduler.FitError {
-  guard places.length() == self.places.written.length() else {
+  guard places.written.length() == self.places.written.length() else {
     abort("not the effects of this score")
   }
   @scheduler.at(@port.Candidate(self.bound), tempo, sounds=self.sounds, places~)
@@ -103,11 +103,13 @@ pub fn catalog(s : Score) -> @sound.Catalog {
 pub fn replacement(
   playback : @scheduler.ExecutableScore,
   sounds~ : @scheduler.PoolChange,
+  places~ : @scheduler.PlaceChange,
 ) -> @scheduler.Replacement raise @scheduler.ReplaceError {
   let { base, next, } = @scheduler.comparison(@port.key, playback)
   @scheduler.replacement(
     playback,
     @port.Comparison(@build.compare_scores(base, next)),
     sounds~,
+    places~,
   )
 }

@@ -104,11 +104,13 @@ pub fn place(@core.ScoreQuery, Int32) -> Int32
 
 pub fn place_reader(@core.ControlCursor) -> @core.PlaceReader
 
+pub fn place_reads(@core.Program, ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
+
 pub fn place_value(@core.PlaceReader, Int32, Int32) -> @value.ControlValue
 
 pub fn project_span(@core.ScoreQuery, Int32, @core.Span) -> @transport.ClockStatus
 
-pub fn read_at(@core.PlaceReader, @core.Performance, Int64) -> Unit
+pub fn read_at(@core.PlaceReader, @core.Performance, @core.Program, Int64) -> Unit
 
 pub fn reservation(Int32) -> @core.Reservation
 

@@ -3,7 +3,7 @@
 ///|
 /// The effects of `draft` in the order of the text, each by its call and its number among
 /// those of that call.
-fn effect_ids(draft : Draft) -> Array[@compiled.PlaceId] raise {
+fn effect_ids(draft : Draft) -> Array[@identity.EffectId] raise {
   guard draft.prepare_playback() is Ok(input) else {
     fail("not a score: \{draft.state().text()}")
   }

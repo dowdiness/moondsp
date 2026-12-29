@@ -20,7 +20,7 @@ pub fn compile_for_export(@scheduler.PatternScheduler, @mini.PreparedScore, @pat
 
 pub fn places(Score) -> @compiled_score.Places
 
-pub fn replacement(@scheduler.ExecutableScore, sounds~ : @scheduler.PoolChange) -> @scheduler.Replacement raise @scheduler.ReplaceError
+pub fn replacement(@scheduler.ExecutableScore, sounds~ : @scheduler.PoolChange, places~ : @scheduler.PlaceChange) -> @scheduler.Replacement raise @scheduler.ReplaceError
 
 pub fn tempo(Score) -> @transport.Tempo
 
@@ -28,7 +28,7 @@ pub fn tempo(Score) -> @transport.Tempo
 
 // Types and methods
 type Score
-pub fn Score::at(Self, @transport.Tempo, places~ : @scheduler.Places) -> @scheduler.ExecutableScore raise @scheduler.FitError
+pub fn Score::at(Self, @transport.Tempo, places~ : @scheduler.PlaceSpecs) -> @scheduler.ExecutableScore raise @scheduler.FitError
 
 // Type aliases
 

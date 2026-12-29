@@ -59,7 +59,6 @@ fn CompiledPlayback::collect(
       )
     }
   }
-  row.place = @read.place(q, i)
   if row.values[control_index(Pan)].is_absent() {
     row.values[control_index(Pan)] = @read.default_pan(q, i)
   }
@@ -176,8 +175,8 @@ fn PatternScheduler::dispatch(
     self.rejected_notes += 1
     return
   }
-  if row.place >= 0 {
-    pool.send_to(handle, row.place)
+  if row.into is Some(into) {
+    pool.send_to(handle, into)
   }
   let previous = notes[handle.slot()]
   @read.retire(previous.binding)
@@ -401,6 +400,7 @@ fn PatternScheduler::render_window(
         return Exhausted
       }
       c.collect(i, row)
+      row.into = self.mix.places.input(@read.place(@read.rows(c.run), i))
       let mut j = count
       while j > 0 &&
             @read.start_tick(c.rows[j - 1].span) > @read.start_tick(row.span) {
