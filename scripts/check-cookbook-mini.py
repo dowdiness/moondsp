@@ -74,7 +74,7 @@ def method_coverage_test(methods: list[str]) -> str:
 test "Live reference lists all Mini pattern methods" {{
   let documented : Array[String] = {json.dumps(methods)}
   for entry in Method::all() {{
-    let name = entry.name()
+    let name = Vocab::name(entry)
     guard documented.contains(name) else {{
       fail("{REFERENCE}: missing entry for ." + name + "()")
     }}
