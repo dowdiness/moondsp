@@ -3,7 +3,12 @@
 pub impl Show for BudgetSource with fn output(self, logger) {
   match self {
     Section(name~) => logger <+ "section \{name}"
-    Layer(section~, name~) => logger <+ "\{excerpt(name[:])}\{within(section)}"
+    Layer(section~, name~, line~) => {
+      logger <+ "\{excerpt(name[:])}\{within(section)}"
+      if line is Some(line) {
+        logger <+ " (line \{line})"
+      }
+    }
     Branch(section~, position~, name~) =>
       logger <+ "\{name}\{within(section)} (line \{position.line})"
     StackBranch(section~, index~) =>
@@ -44,12 +49,12 @@ pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
 /// How the author can spend less of it.
 pub fn PlaybackBudget::advice(self : PlaybackBudget) -> String {
   match self {
-    EventsPerBlock => "let fewer notes start together"
+    EventsPerBlock => "lower a *n, .ply or .fast, or play fewer layers together"
     BlockReads =>
       "use fewer controls such as .gain and .lpf, or fewer notes at once"
     QueryWork | QueryCalls | QueryPasses =>
       "play fewer layers together, or transform them less"
-    EmittedRows => "let fewer notes start together, or lower .ply"
+    EmittedRows => "lower a *n, .ply or .fast, or play fewer layers together"
     QueryDepth => "put fewer transforms and lets inside one another"
     TimePrecision => "divide time into simpler fractions"
     TextLength => "shorten the source"
@@ -164,6 +169,40 @@ pub fn BudgetUse::share_lines(self : BudgetUse) -> Array[String] {
       ]
     }
   }
+}
+
+///|
+/// How the heaviest way through the score adds up, in lines of their own. A
+/// single step says no more than the figures.
+pub fn BudgetUse::step_lines(self : BudgetUse) -> Array[String] {
+  guard self.steps.length() > 1 else { return [] }
+  let rows = [
+    for step in self.steps => {
+      let place = match step.position {
+        Some({ line, column, .. }) => "\{line}:\{column}"
+        None => ""
+      }
+      let count = match step.usage {
+        Measured(used) => format_bound_number(used)
+        Overflow => "overflow"
+      }
+      (place, step.code, count)
+    }
+  ]
+  let widest = column => {
+    rows.iter().map(column).map(String::length).fold(init=0, Int32::max)
+  }
+  let (places, codes, counts) = (
+    widest(r => r.0),
+    widest(r => r.1),
+    widest(r => r.2),
+  )
+  [
+    "  How it adds up along the heaviest layer:",
+    ..rows.map(row => {
+      "    \{row.0.pad_start(places, ' ')}  \{row.1.pad_end(codes, ' ')}  \{row.2.pad_start(counts, ' ')}"
+    }),
+  ]
 }
 
 ///|

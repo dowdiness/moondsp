@@ -123,7 +123,7 @@ pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) ->
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum BudgetSource {
   Section(name~ : String)
-  Layer(section~ : String?, name~ : String)
+  Layer(section~ : String?, name~ : String, line~ : Int32?)
   Branch(section~ : String?, position~ : TextPosition, name~ : String)
   StackBranch(section~ : String?, index~ : Int32)
   PoolFollowers(pool~ : String)
@@ -146,6 +146,7 @@ pub struct BudgetUse {
   limit : Double
   window : @time.Span?
   heaviest : ReadOnlyArray[BudgetShare]
+  steps : ReadOnlyArray[CostStep]
 }
 pub fn BudgetUse::BudgetUse(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : @time.Span, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
 pub fn BudgetUse::figures(Self) -> String
@@ -153,6 +154,7 @@ pub fn BudgetUse::percent(Self) -> String
 pub fn BudgetUse::place(Self) -> String?
 pub fn BudgetUse::refusal_lines(Self) -> Array[String]
 pub fn BudgetUse::share_lines(Self) -> Array[String]
+pub fn BudgetUse::step_lines(Self) -> Array[String]
 pub fn BudgetUse::to_string(Self) -> String
 pub impl Show for BudgetUse
 
@@ -175,6 +177,13 @@ pub struct CapturedOnset {
   note : @sound.Note
   controls : @pattern.ControlMap
   bound_controls : ArrayView[@control.Control]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct CostStep {
+  position : TextPosition?
+  code : String
+  usage : BudgetUsage
 }
 
 #derive(Eq, @debug.Debug)

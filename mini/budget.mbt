@@ -35,8 +35,9 @@ pub(all) enum PlaybackBudget {
 pub(all) enum BudgetSource {
   /// Whole song section contribution (when no single layer is attributed).
   Section(name~ : String)
-  /// Named `let` binding layer, optionally inside a song section.
-  Layer(section~ : String?, name~ : String)
+  /// Named `let` binding layer, optionally inside a song section. The line is
+  /// that of the `let`.
+  Layer(section~ : String?, name~ : String, line~ : Int32?)
   /// A branch of a stack, named by the start of its code.
   Branch(section~ : String?, position~ : TextPosition, name~ : String)
   /// A branch of a stack whose text is not known, counted from 1.
@@ -113,6 +114,9 @@ pub struct BudgetUse {
   window : @time.Span?
   /// Top contributors sorted by usage descending (empty when unattributed).
   heaviest : ReadOnlyArray[BudgetShare]
+  /// How the heaviest way through the score adds up to the usage, from a
+  /// literal. Empty for a budget that the calls of the text do not multiply.
+  steps : ReadOnlyArray[CostStep]
 }
 
 ///|
@@ -123,7 +127,7 @@ pub fn BudgetUse::BudgetUse(
   window? : @time.Span,
   heaviest~ : ReadOnlyArray[BudgetShare] = [],
 ) -> BudgetUse {
-  { budget, usage, limit, window, heaviest, }
+  { budget, usage, limit, window, heaviest, steps: [], }
 }
 
 ///|
@@ -137,9 +141,10 @@ pub struct Spending {
 }
 
 ///|
-/// The heaviest sources, and the window where they add up.
+/// The heaviest sources, the way through the heaviest, and the window where they add up.
 priv struct Blame {
   heaviest : ReadOnlyArray[BudgetShare]
+  steps : Array[CostStep]
   window : @time.Span?
 }
 
@@ -148,7 +153,7 @@ type Blamer = (PlaybackBudget, BudgetUsage) -> Blame
 
 ///|
 fn blame_nothing(_budget : PlaybackBudget, _usage : BudgetUsage) -> Blame {
-  { heaviest: [], window: None, }
+  { heaviest: [], steps: [], window: None, }
 }
 
 ///|
@@ -205,7 +210,7 @@ fn Spending::nearer(self : Spending?, other : Spending) -> Spending? {
 /// Name what spends the most.
 pub fn Spending::explain(self : Spending) -> BudgetUse {
   let { budget, usage, limit, blame, } = self
-  let { heaviest, window, } = blame(budget, usage)
+  let { heaviest, steps, window, } = blame(budget, usage)
   // A share counts its source alone, which can be less exact than the whole.
   let heaviest = heaviest.map(share => {
     ..share,
@@ -215,7 +220,8 @@ pub fn Spending::explain(self : Spending) -> BudgetUse {
       usage
     },
   })
-  { budget, usage, limit, window, heaviest, }
+  let steps = ReadOnlyArray::from_array(telling_steps(steps))
+  { budget, usage, limit, window, heaviest, steps, }
 }
 
 ///|

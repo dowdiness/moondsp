@@ -372,7 +372,7 @@ test "a score whose effects read too much is refused by their name" {
     content=(
       #|the score is over the limit for control reads (43980 of 8192, 536%)
       #|  The largest shares come from:
-      #|    p                395%
+      #|    p (line 1)       395%
       #|    values of .echo  141%
     ),
   )

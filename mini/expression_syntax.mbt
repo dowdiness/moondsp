@@ -2,6 +2,7 @@
 /// Shared expression syntax. This representation contains data and source spans,
 /// never runtime closures or compiled documents.
 #valtype
+#derive(Eq)
 priv struct MiniSpan {
   start : Int32
   end : Int32

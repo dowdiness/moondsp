@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Where to change a score that is over a limit
+
+- A refusal for notes at once, pattern work or time precision starts at the call that adds
+  the most, as `file:line:column`, and `moondsp` shows how the count grows call by call along
+  the heaviest layer. A score at half of such a limit or more shows the same (#819).
+- Shares of a limit give the line of a `let`.
+- **Breaking:** `BudgetSource::Layer` has `line`, and `BudgetUse` has `steps` and
+  `step_lines`. `SourceProblem::at` gives a place for some limits.
+
 ### A truer count of notes at once
 
 - Scores that split notes with `.ply` or play a dense section twice in a row are no longer

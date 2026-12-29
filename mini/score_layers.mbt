@@ -2,10 +2,19 @@
 /// Immutable lowered roots and source positions of a resolved Mini score,
 /// with no parser state or mutable caches.
 priv struct MiniSources {
+  /// The whole source.
+  text : String
   catalog : @sound.Catalog
   /// Where the author wrote what sounds, for finding the line of an onset.
   origins : SourceMap?
   roots : Map[String?, @score.PatternExpr]
+  /// The same roots, as they are written. A text sets no rate for a section.
+  written_roots : Map[String?, ExprId]
+  expressions : ReadOnlyArray[ResolvedMiniExpr]
+  /// What each played expression is lowered to.
+  nodes : Map[Int32, @score.PatternExpr]
+  /// Where each `let` has its name.
+  names : Map[String, Int32]
   /// A pattern as the branches it is written in, or as one. Empty for a song.
   pattern : Array[Branch]
   /// The branches of the outermost stack of the pattern, or of each section.
@@ -26,6 +35,7 @@ fn MiniSources::MiniSources(
   outline : Array[PartOutline],
 ) -> MiniSources {
   let roots : Map[String?, @score.PatternExpr] = Map([])
+  let written_roots : Map[String?, ExprId] = Map([])
   let branches : Map[ExprId, Array[Branch]] = Map([])
   fn written_in(root : ExprId) -> Array[Branch] {
     match outermost_stack(parser.expressions, root) {
@@ -40,6 +50,7 @@ fn MiniSources::MiniSources(
   let pattern = match body {
     Pattern(id) => {
       roots[None] = graph.nodes[id.0]
+      written_roots[None] = id
       written_in(id)
     }
     Arrangement(song, _) => {
@@ -49,6 +60,7 @@ fn MiniSources::MiniSources(
         let section = Some(outline[i].section)
         if !roots.contains(section) {
           roots[section] = graph.nodes[id.0]
+          written_roots[section] = id
           ignore(written_in(id))
         }
       }
@@ -60,9 +72,14 @@ fn MiniSources::MiniSources(
     leaf_pos[expr] = span.start
   }
   {
+    text: parser.input,
     catalog,
     origins,
     roots,
+    written_roots,
+    expressions: ReadOnlyArray::from_array(parser.expressions),
+    nodes: graph.nodes,
+    names: parser.bindings.map((_, binding) => binding.name_span.start),
     pattern,
     branches,
     stacks: graph.stacks,
@@ -96,6 +113,12 @@ fn Branch::name(self : Branch) -> String {
 }
 
 ///|
+/// `.off` and `.superimpose` stack a sound on itself, in one place.
+fn written_apart(first : MiniSpan, second : MiniSpan) -> Bool {
+  first.end <= second.start
+}
+
+///|
 /// The outermost stack that an author wrote around all that `root` plays, and
 /// its branches.
 fn outermost_stack(
@@ -107,9 +130,10 @@ fn outermost_stack(
     found.get_or_init(id, () => {
       match expressions[id.0].node {
         Stack([only], ..) => find(only)
-        // `.off` and `.superimpose` stack a sound on itself, in one place.
-        Stack([first, second, ..], ..) if expressions[first.0].span.end <=
-          expressions[second.0].span.start => Some(id)
+        Stack([first, second, ..], ..) if written_apart(
+            expressions[first.0].span,
+            expressions[second.0].span,
+          ) => Some(id)
         // Both sides play the same stack, unless one stacks it on itself.
         Apply(child, Every(_, other) | Jux(other)) => {
           let stack = find(child)
@@ -172,6 +196,21 @@ fn excerpt(code : StringView) -> String {
   } else {
     "\{String::from_array(chars[:EXCERPT - 1]).trim_end()}…"
   }
+}
+
+///|
+/// The `let` called `name`.
+fn ScoreSources::layer_source(
+  self : ScoreSources,
+  name : String,
+  section? : String,
+) -> BudgetSource {
+  let line = match self {
+    Mini({ text, names, .. }) =>
+      names.get(name).map(at => TextPosition(text, at).line)
+    Composed(_) => None
+  }
+  Layer(section~, name~, line~)
 }
 
 ///|
