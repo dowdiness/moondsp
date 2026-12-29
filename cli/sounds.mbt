@@ -8,41 +8,60 @@ let examples : Array[String] = [
 ]
 
 ///|
-/// Every sound a score can name without samples or sounds of its own.
-fn standard_sounds() -> Array[String] {
-  let catalog = @sound.Catalog::standard()
+fn instrument_lines() -> Array[String] {
   [
     "Drums and instruments, as in s(\"bd\") or note(\"c4 e4\").s(\"epiano\"):",
-    ..catalog
+    ..@sound.Catalog::standard()
     .instruments()
     .iter()
-    .map(each => sound_line(each.sound.name(), each.description.unwrap_or(""))),
-    "",
-    "Samples, as in s(\"piano_c4\") or note(\"c4 e4\").s(\"piano_c4\"):",
-    ..catalog
-    .samples()
-    .iter()
-    .map(each => sound_line(each.sound.name(), each.description.unwrap_or(""))),
+    .map(each => {
+      let description = each.description.unwrap_or("")
+      "  \{each.sound.name().pad_end(13, ' ')}\{description}"
+      .trim_end()
+      .to_owned()
+    }),
   ]
 }
 
 ///|
-fn sound_line(name : String, description : String) -> String {
-  "  \{name.pad_end(13, ' ')}\{description}".trim_end().to_owned()
+/// The samples of a project hide the standard ones with their names.
+fn Project::description(self : Project, sample : @sound.Sample) -> String {
+  let name = sample.sound.name()
+  match self.entries().iter().find_first(entry => entry.name == name) {
+    Some({ root, .. }) => "recorded at \{root}"
+    None => sample.description.unwrap_or("")
+  }
+}
+
+///|
+/// Each of `samples` by its line. One that cannot be read says so in its own.
+async fn Project::listed(
+  self : Project,
+  title : String,
+  samples : Iter[@sound.Sample],
+) -> Array[String] {
+  let rows = []
+  for sample in samples {
+    let heard = Ok(@render.measure(sample, name => self.read_sample(name))) catch {
+      error => Err(explained(error))
+    }
+    rows.push((sample.sound.name(), self.description(sample), heard))
+  }
+  @render.sample_lines(title, rows)
 }
 
 ///|
 /// The author's samples, unless some of them cannot be used.
-fn Project::sound_lines(self : Project) -> Array[String] raise UsageError {
-  guard self.manifest is Some({ path, entries, }) else { return [] }
-  ignore(
-    @check.add_samples(@sound.Catalog::standard(), entries) catch {
-      error => raise self.explain(error)
-    },
+async fn Project::sample_lines(self : Project) -> Array[String] {
+  guard self.manifest is Some({ path, entries: [_, ..] as entries, }) else {
+    return []
+  }
+  let catalog = @check.add_samples(@sound.Catalog::standard(), entries) catch {
+    error => raise self.explain(error)
+  }
+  let standard = @sound.Catalog::standard().samples()
+  self.listed(
+    "Your samples, from \{path}.",
+    catalog.samples().iter().filter(sample => !standard.contains(sample)),
   )
-  [
-    "",
-    "Your samples, from \{path}:",
-    ..entries.map(entry => sound_line(entry.name, "recorded at \{entry.root}")),
-  ]
 }

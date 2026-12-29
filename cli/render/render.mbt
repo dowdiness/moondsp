@@ -46,7 +46,6 @@ pub(all) suberror RenderFailure {
   UndecodableSample(@sound.Sample, @flac.FlacError)
   UnusableSample(@sound.Sample, @sounds.SampleRefused)
   InvalidRecording(@sound.Sample, String)
-  UnloadableBank(@sounds.SampleRefused)
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
   RejectedNotes(Int32)
@@ -72,7 +71,6 @@ pub impl Show for RenderFailure with fn to_string(self) {
       "cannot use sample '\{sample.sound.name()}': \{reason}"
     UnusableSample(sample, error) =>
       "cannot use sample '\{sample.sound.name()}': \{error}"
-    UnloadableBank(error) => "cannot load the samples: \{error}"
     Start(error) => "\{error}"
     Unplayable(error) => "\{error}"
     RejectedNotes(n) => "\{@offline.RenderError::RejectedNotes(n)}"
@@ -119,19 +117,20 @@ pub fn Job::Job(accepted : @check.AcceptedScore) -> Job raise RenderFailure {
 }
 
 ///|
-/// Load the sounds the score plays, which every performance shares.
-/// `read_sample` gives the file of a recording by name.
+/// Load the samples the score plays, which every performance shares, and measure
+/// them. `read_sample` gives the file of a recording by name.
 pub async fn Job::load(
   self : Job,
   read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
-) -> Unit {
+) -> Array[(@sound.Sample, Waveform)] {
   let { cue, store, .. } = self.accepted
-  load_generated(store, cue.samples())
+  let loaded = []
   for sample in cue.samples() {
-    if sample.waveform is Recorded {
-      load(store, sample, read_sample(sample.sound.name()))
-    }
+    let wave = PCM::read(sample, read_sample)
+    wave.register(store, sample)
+    loaded.push((sample, wave.measure()))
   }
+  loaded
 }
 
 ///|
@@ -273,42 +272,9 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
 }
 
 ///|
-fn load_generated(
-  store : @moondsp.SampleStore,
-  samples : ArrayView[@sound.Sample],
-) -> Unit raise RenderFailure {
-  @sounds.load_generated(store, offline_rate(), samples~) catch {
-    error => raise UnloadableBank(error)
-  }
-}
-
-///|
 fn offline_rate() -> @moondsp.SampleRate {
   @moondsp.SampleRate(RATE.to_double()) catch {
     error => abort("\{RATE} Hz: \{error}")
-  }
-}
-
-///|
-fn load(
-  store : @moondsp.SampleStore,
-  sample : @sound.Sample,
-  source : (Bytes, @sample_assets.ChannelPolicy)?,
-) -> Unit raise RenderFailure {
-  guard source is Some((bytes, channels)) else { raise MissingSample(sample) }
-  let rate = offline_rate()
-  let (pcm, layout) = @sample_assets.prepare_pcm(
-    bytes,
-    rate,
-    channels~,
-    max_frames=FrameCount(@sample_bank.MAX_FRAMES),
-  ) catch {
-    InvalidFlac(error) => raise UndecodableSample(sample, error)
-    InvalidRecording(reason) => raise InvalidRecording(sample, reason)
-    TooManyFrames(_) => raise UnusableSample(sample, Limit(sample, Length))
-  }
-  @sounds.register_pcm(store, sample, pcm, layout~) catch {
-    error => raise UnusableSample(sample, error)
   }
 }
 

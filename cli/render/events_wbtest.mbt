@@ -52,7 +52,7 @@ async fn played(
   samples~ : ArrayView[@sample_assets.Entry] = [],
 ) -> Rendering {
   let job = Job(accepted(text, samples~))
-  job.load(read)
+  ignore(job.load(read))
   job.play()
 }
 

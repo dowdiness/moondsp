@@ -74,15 +74,19 @@ async fn note(lines : Array[String]) -> Unit noraise {
 }
 
 ///|
+fn explained(error : Error) -> String {
+  if error is UsageError(message) {
+    message
+  } else {
+    "\{error}"
+  }
+}
+
+///|
 pub async fn run_cli() -> Unit noraise {
   let status = run() catch {
     error => {
-      let message = if error is UsageError(message) {
-        message
-      } else {
-        "\{error}"
-      }
-      note(["error: \{message}"])
+      note(["error: \{explained(error)}"])
       FAILED
     }
   }
@@ -112,12 +116,17 @@ async fn run() -> Int32 {
           "",
           ..@check.language_lines(),
           "",
-          ..standard_sounds(),
+          ..instrument_lines(),
+          "",
+          ..{ manifest: None, }.listed(
+            "Samples, as in s(\"piano_c4\") or note(\"c4 e4\").s(\"piano_c4\").",
+            @sound.Catalog::standard().samples().iter(),
+          ),
         ],
       )
-      let own = Project::beside("-").sound_lines()
+      let own = Project::beside("-").sample_lines()
       if !own.is_empty() {
-        say(own)
+        say(["", ..own])
       }
     }
     Version(text) => say(parser_lines(text))
@@ -193,10 +202,17 @@ async fn run_score(request : Request) -> Int32 {
   let job = @render.Job(score)
   say(job.to_lines())
   let looping = if request.loop_ { Some(job.looping()) } else { None }
-  job.load(name => project.read_sample(name))
+  let samples = job.load(name => project.read_sample(name))
   let log = outputs.any(output => output.format is Onsets)
   let rendering = job.play(log=log && looping is None)
   say(["", ..rendering.to_lines()])
+  if !samples.is_empty() {
+    let rows = samples.map(each => {
+      let (sample, wave) = each
+      (sample.sound.name(), project.description(sample), Ok(wave))
+    })
+    say(["", ..@render.sample_lines("The samples it plays.", rows)])
+  }
   guard !outputs.is_empty() else { return 0 }
   let loop_ = looping.map(looping => looping.play(rendering, log~))
   let sound = loop_.map(loop_ => loop_.sound).unwrap_or(rendering.whole)

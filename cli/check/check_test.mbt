@@ -745,11 +745,11 @@ test "a refusal shows how the call is written, or what can stand there" {
       #|-:1:11: unknown method 'reverb'; did you mean '.room'?
       #|  .room(value)  reverb: how much goes to the shared room (space, hall, wet), from 0 to 1
       #|                as in s("bd*4") + s("~ sd").room(0.5)
-      #|moondsp without a score says what each of them does.
+      #|Run moondsp without a score for all that a score can say.
       #|-:1:18: every() takes a method here, without a dot before it
       #|  .every(n, f)  do f in the first of every n cycles (variation, sometimes, occasionally)
       #|                as in s("bd hh sd hh").every(4, fast(2).gain(0.5))
-      #|moondsp without a score says what each of them does.
+      #|Run moondsp without a score for all that a score can say.
       #|-:1:18: unknown signal method 'wobble'; use '.range', '.fast', or '.slow'
       #|  .range(from, to)  move between these two values in place of 0 and 1 (depth, scale)
       #|                    as in s("hh*8").pan(sine.range(-1, 1))
@@ -757,10 +757,10 @@ test "a refusal shows how the call is written, or what can stand there" {
       #|                    as in s("hh*8").gain(saw.fast(2))
       #|  .slow(factor)     take this many cycles (slower)
       #|                    as in s("hh*8").gain(sine.slow(4))
-      #|moondsp without a score says what each of them does.
+      #|Run moondsp without a score for all that a score can say.
       #|-:1:91: unknown method 'opn'; did you mean '.open'?
       #|  .open(value)  an input of 'reed'; 900 without it
-      #|moondsp without a score says what each of them does.
+      #|Run moondsp without a score for all that a score can say.
     ),
   )
   let own = "sound echo(signal, time) { output 0.5 * signal.ago(time); } sound reed(pitch, open = 900) { output 0.3 * saw(pitch).lpf(open); } "

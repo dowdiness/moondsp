@@ -80,7 +80,7 @@ fn answer_lines(answer : @mini.Answer) -> Array[String] {
     Among(calls) =>
       ["What can stand here: \{calls.map(call => call.name).join(", ")}."]
   }
-  [..lines, "moondsp without a score says what each of them does."]
+  [..lines, "Run moondsp without a score for all that a score can say."]
 }
 
 ///|
