@@ -45,6 +45,36 @@ A `CompileError` leaves the current performance intact. The resulting
 arrangement can require a restart. If the current performance cannot
 continue, `replace()` reports the reason before calling the sample loader.
 
+## Changing sounds while they play
+
+`player.compile(score, sounds~)` makes a cue that brings its own sounds: those that
+the player was made with, and more of them. `replace()` then changes the score and the
+sounds at the same sample. A note that has started is played to its end as it was, with
+the sound and the signals that it started with. Each later note has the new sound.
+
+A sound is known by its name. It may move, change its inputs or go away while its
+notes ring out. If it is the same as before, nothing is built again. Up to 64 sounds
+that the text does not have any more ring out at a time. If there are more, the notes of
+the oldest end at once.
+
+`@instrument.read` gives both parts for a text with sounds of its own:
+
+```mbt nocheck
+let { score, sounds, } = @instrument.read(text, @sounds.standard())
+player.compile(score, sounds~).replace()
+```
+
+A cue without `sounds` plays with those of the player alone. One whose sounds lack any of
+these, or have another sampler, is refused as `IncompatibleCatalog`, and one with a sound
+that makes no voices as `UnplayableSound`.
+
+A sound after a phrase, such as `.echo(0.3)`, goes on with what is on its way in it if
+the score comes from an edited `@mini.Draft`, nobody touched the call, and its sound and
+what it plays into are the same. The notes before it and the level after it may change.
+Otherwise it gets no new notes and rings out by its old score, beside the new one. A
+score that is read anew, from a `String`, has new effects only. Up to 64 of
+them ring out at a time. If there are more, the oldest fades out in 50 ms.
+
 ## Choosing the samples to load
 
 `cue.score().info` describes the score. `cue.samples()` lists the waveforms it

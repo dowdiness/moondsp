@@ -66,26 +66,28 @@ pub fn PlaceInput::empty(self : PlaceInput) -> Unit {
 }
 
 ///|
-let no_places : FixedArray[PlaceInput] = []
-
-///|
-/// Let the voice of `handle` play into the place at `into` among those that `process` is
-/// given, until its slot starts another note. A voice that was not sent anywhere plays
-/// into the mix.
+/// Let the voice of `handle` play into `into`, until its slot starts another note. A voice
+/// that was not sent anywhere plays into the mix.
 #internal(scheduler)
 pub fn[K] VoicePool::send_to(
   self : VoicePool[K],
   handle : VoiceHandle,
-  into : Int32,
+  into : PlaceInput,
 ) -> Unit {
   if self.resolve_slot(handle) is Some(slot) {
-    slot.into = into
+    slot.into = Some(into)
   }
 }
 
 ///|
-/// Whether all voices ring in one body.
+/// Whether a voice that sounds plays into `into`.
 #internal(scheduler)
-pub fn[K] VoicePool::has_body(self : VoicePool[K]) -> Bool {
-  self.body is Some(_)
+pub fn[K] VoicePool::plays_into(self : VoicePool[K], into : PlaceInput) -> Bool {
+  self.slots
+  .iter()
+  .any(slot => {
+    !(slot.state is VoiceState::Idle) &&
+    slot.into is Some(input) &&
+    physical_equal(input, into)
+  })
 }

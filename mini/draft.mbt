@@ -160,6 +160,8 @@ priv struct LiveAtom {
   id : @identity.SourceAtomId
   kind : String
   span : MiniSpan
+  /// Otherwise a mistake elsewhere keeps the parser from it.
+  is_read : Bool
 }
 
 ///|
@@ -168,7 +170,7 @@ fn LiveAtom::LiveAtom(
   kind : String,
   span : MiniSpan,
 ) -> LiveAtom {
-  { id, kind, span, }
+  { id, kind, span, is_read: true, }
 }
 
 ///|
@@ -231,6 +233,7 @@ fn LiveReference::LiveReference(
 priv struct SourceMap {
   epoch : @identity.SourceEpoch
   serial : Int64
+  /// Those that are read, in the order of the parser, and then those that cannot be.
   atoms : Array[LiveAtom]
   literals : Array[LiveLiteral]
   definitions : Array[LiveDefinition]
@@ -252,6 +255,12 @@ fn SourceMap::SourceMap(
 ///|
 fn SourceMap::empty(epoch : @identity.SourceEpoch) -> SourceMap {
   SourceMap(epoch, 0L, [], [], [], [])
+}
+
+///|
+/// The atoms of the score that the text is.
+fn SourceMap::read_atoms(self : SourceMap) -> Iter[LiveAtom] {
+  self.atoms.iter().filter(atom => atom.is_read)
 }
 
 ///|
@@ -349,7 +358,7 @@ fn SourceMap::advance(
   let old_references : Map[String, LiveReference] = Map([])
   for atom in self.atoms {
     if draft_map_untouched(atom.span, edits) is Some(span) {
-      old_atoms[draft_span_key(atom.kind, span)] = atom
+      old_atoms[draft_span_key(atom.kind, span)] = { ..atom, span, }
     }
   }
   for literal in self.literals {
@@ -370,8 +379,12 @@ fn SourceMap::advance(
   let counter = Ref(self.serial)
   let atoms : Array[LiveAtom] = []
   for fact in facts.atoms {
-    let id = match old_atoms.get(draft_span_key(fact.kind, fact.span)) {
-      Some(old) => old.id
+    let key = draft_span_key(fact.kind, fact.span)
+    let id = match old_atoms.get(key) {
+      Some(old) => {
+        old_atoms.remove(key)
+        old.id
+      }
       None =>
         @identity.SourceAtomId::SourceAtomId(
           self.epoch,
@@ -381,6 +394,16 @@ fn SourceMap::advance(
         }
     }
     atoms.push(LiveAtom(id, fact.kind, fact.span))
+  }
+  for atom in old_atoms.values() {
+    // It is gone if its text is read as something else.
+    let is_gone = facts.literals.any(quotes => quotes.span.contains(atom.span)) ||
+      facts.atoms.any(other => {
+        other.kind == atom.kind && other.span.contains(atom.span)
+      })
+    if !is_gone {
+      atoms.push({ ..atom, is_read: false, })
+    }
   }
   let literals : Array[LiveLiteral] = []
   for fact in facts.literals {

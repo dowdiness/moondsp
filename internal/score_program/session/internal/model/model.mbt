@@ -29,36 +29,15 @@ pub fn rewind(a : Arena, run : @core.Performance) -> Unit {
 }
 
 ///|
-/// Kept separate from `internal/compiled_score.PoolProfile` so the score
-/// compiler package is never linked into the AudioWorklet Wasm binary.
-pub struct PoolProfile {
-  keys : ReadOnlyArray[@control.Control]
-  max_voices : Int32
-  /// Whether all its voices ring in one body.
-  has_body : Bool
-}
-
-///|
-pub fn pool_profile(
-  keys~ : ReadOnlyArray[@control.Control],
-  max_voices~ : Int32,
-  has_body~ : Bool,
-) -> PoolProfile {
-  guard max_voices >= 1 else { abort("pool max_voices must be positive") }
-  { keys, max_voices, has_body, }
-}
-
-///|
 pub fn create(
   clock : @transport.Clock,
   frames : @transport.BlockFrames,
-  pools : ReadOnlyArray[PoolProfile],
 ) -> Session {
   let window = @pattern.QueryWindow::from_span(
     clock.block_span(frames, tempo=try! @transport.Tempo(1000.0)),
   ).unwrap()
   let hz = (clock.ticks_per_cycle() / 240000L).to_int()
-  { run: @core.performance(clock, frames), profile: { hz, window, pools, }, }
+  { run: @core.performance(clock, frames), profile: { hz, window, }, }
 }
 
 ///|
@@ -92,7 +71,6 @@ struct Destination[T] {
 pub struct Profile {
   hz : Int32
   window : @pattern.QueryWindow
-  pools : ReadOnlyArray[PoolProfile]
 }
 
 ///|

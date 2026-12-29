@@ -38,18 +38,21 @@ fn heard(
 }
 
 ///|
+/// The left ear, and as much of the right one as `right` says.
 fn play(
   player : @player.Player,
   seconds : Double,
   blocks~ : Array[Int32] = [128],
+  right~ : Float = 0.0,
 ) -> Array[Float] {
   let samples : Array[Float] = []
   let mut block = 0
   while samples.length() < (seconds * RATE.to_double()).to_int() {
     ignore(player.process(up_to=blocks[block % blocks.length()]))
     block += 1
-    for y in player.output().left {
-      samples.push(y)
+    let output = player.output()
+    for i, y in output.left {
+      samples.push(y + right * output.right[i])
     }
   }
   samples
@@ -286,19 +289,7 @@ test "playing again starts with nothing of the past" {
   ignore(play(player, 0.1))
   cue.start()
   assert_true(play(player, 1.0) == first)
-  // One that sounds cannot go on as another.
   let other = player.compile("note(\"60\")")
-  let result = try other.replace() catch {
-    error => "\{error}"
-  } noraise {
-    _ => "replaced"
-  }
-  inspect(
-    result,
-    content=(
-      #|a score with a sound after a phrase has to be started; it cannot replace another one while that plays, or be replaced, yet
-    ),
-  )
   other.start()
   let plain = play(player, 1.0)
   assert_false(player.effects_sound())

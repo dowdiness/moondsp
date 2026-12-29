@@ -220,7 +220,7 @@ pub fn rank_cursor(FixedArray[Int32], Int32) -> @core.RankCursor
 
 pub fn ranks(@core.RankCursor) -> FixedArray[Int32]
 
-pub fn read_at(@core.PlaceReader, @core.Performance, Int64) -> Unit
+pub fn read_at(@core.PlaceReader, @core.Performance, @core.Program, Int64) -> Unit
 
 pub fn read_mixed(@core.BusReader, FixedArray[Int32], Int32, @control.Control, Int64, Int64, Int64, Int64, Int64) -> @value.ControlValue
 

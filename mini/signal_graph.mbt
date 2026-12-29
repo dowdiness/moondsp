@@ -120,7 +120,10 @@ pub fn Draft::signal_graphs(
     | Checked(_, Unparsable(error))
     | Checked(_, TooCostly(_, error)) => raise Source(error.problem)
   }
-  let signals = self.sources.atoms.filter(atom => atom.kind == "signal")
+  let signals = self.sources
+    .read_atoms()
+    .filter(atom => atom.kind == "signal")
+    .collect()
   guard !signals.is_empty() else { return [] }
   let anchors = source.anchors
   match source.body() {

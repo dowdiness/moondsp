@@ -24,13 +24,13 @@ pub fn Stream::Stream(
 
 ///|
 pub fn Stream::pools(self : Stream) -> Int32 {
-  self.owner.compiled.layouts.length()
+  self.owner.compiled.pools.length()
 }
 
 ///|
 pub fn Stream::key_mask(self : Stream, i : Int32) -> UInt32 {
   for j, key in controls; bits = 0U {
-    continue if self.owner.compiled.layouts[i].keys.contains(key) {
+    continue if self.owner.compiled.pools[i].layout.keys.contains(key) {
         bits | (1U << j)
       } else {
         bits
@@ -42,7 +42,7 @@ pub fn Stream::key_mask(self : Stream, i : Int32) -> UInt32 {
 
 ///|
 pub fn Stream::pool_voices(self : Stream, i : Int32) -> Int32 {
-  self.owner.compiled.voices[i].length()
+  self.owner.compiled.pools[i].notes.length()
 }
 
 ///|
@@ -74,7 +74,7 @@ pub fn Stream::select(
   let stop = @read.stop_tick(p, self.owner.clock)
   guard stop != @read.END_OUT_OF_RANGE else { return SongEndOutOfRange }
   let mode : ActivationMode = if continuing { LiveReplace } else { FreshStart }
-  guard c.required_block_reads(p, mode~) <= @read.READ_LIMIT.to_int64() else {
+  guard c.required_block_reads(p, c.pools, mode~) <= @read.READ_LIMIT.to_int64() else {
     return EvaluationLimit
   }
   @session.select_grant(self.arena)
@@ -100,7 +100,7 @@ pub fn Stream::install(
   }
   s.compiled.install(self.stop, catalog)
   // A score with effects does not come as numbers.
-  s.mix.places = no_places
+  s.mix.places.clear()
 }
 
 ///|

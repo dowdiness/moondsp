@@ -35,11 +35,17 @@ pub fn place_reader(bus : BusReader) -> PlaceReader {
 }
 
 ///|
-/// Read `run` at the moment `ahead` ticks after the present one.
-pub fn read_at(reader : PlaceReader, run : Performance, ahead : Int64) -> Unit {
+/// Read `program`, which `run` plays or has played, at the moment `ahead` ticks after the
+/// present one. Nothing plays any more when the run is over.
+pub fn read_at(
+  reader : PlaceReader,
+  run : Performance,
+  program : Program,
+  ahead : Int64,
+) -> Unit {
   reader.program = no_program
   reader.part = -1
-  guard run.program is Some(program) else { return }
+  guard run.program is Some(_) else { return }
   let ticks = program.ticks
   let tick = run.clock.tick() + ahead
   guard tick <= @clock_grid.last_tick(ticks) else { return }
@@ -135,6 +141,25 @@ pub fn place_work(
   ways : ReadOnlyArray[Int32],
   ops : ReadOnlyArray[Int32],
 ) -> Int32 {
+  image_place_work(Local(w), ways, ops)
+}
+
+///|
+/// The same for one of `program`.
+pub fn place_reads(
+  program : Program,
+  ways : ReadOnlyArray[Int32],
+  ops : ReadOnlyArray[Int32],
+) -> Int32 {
+  image_place_work(program.image, ways, ops)
+}
+
+///|
+fn image_place_work(
+  w : Image,
+  ways : ReadOnlyArray[Int32],
+  ops : ReadOnlyArray[Int32],
+) -> Int32 {
   let clock_work = clock => {
     for link = clock, work = 1; link != 0; {
       continue w[link], work + 1
@@ -161,7 +186,7 @@ pub fn place_work(
       let op = w[link + 1]
       guard place_of(op) < 0 else { break }
       if @control.Control::is_encoded_about_sound(
-          op_key_for_instrument(Local(w), op, -1),
+          op_key_for_instrument(w, op, -1),
         ) {
         work += clock_work(w[link + 2]) + value_work(op)
       }

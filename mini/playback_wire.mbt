@@ -54,14 +54,17 @@ fn decode_draft_version(value : Json) -> DraftVersion raise PlaybackWireError {
 
 ///|
 fn SourceMap::wire_json(self : SourceMap) -> Json {
-  let atoms : Array[Json] = self.atoms.map(atom => {
-    [
-      Json(atom.id.serial.to_double()),
-      Json(atom.kind),
-      Json(atom.span.start),
-      Json(atom.span.end),
-    ]
-  })
+  let atoms : Array[Json] = self
+    .read_atoms()
+    .collect()
+    .map(atom => {
+      [
+        Json(atom.id.serial.to_double()),
+        Json(atom.kind),
+        Json(atom.span.start),
+        Json(atom.span.end),
+      ]
+    })
   let literals : Array[Json] = self.literals.map(literal => {
     [
       Json(literal.id.serial.to_double()),

@@ -1,6 +1,7 @@
 ///|
 struct Score {
   bound : @model.BoundScore[@scheduler.PatternScheduler]
+  sounds : ReadOnlyArray[@scheduler.PoolSpec]
   places : @compiled.Places
 }
 
@@ -8,6 +9,7 @@ struct Score {
 fn request(
   owner : @scheduler.PatternScheduler,
   window : @pattern.QueryWindow?,
+  sounds : ReadOnlyArray[@scheduler.PoolSpec],
 ) -> @compiled.Request {
   let p = @model.profile(@scheduler.destination(@port.key, owner).0)
   @compiled.Request(
@@ -15,11 +17,11 @@ fn request(
     hz=p.hz,
     pools=ReadOnlyArray::from_array(
       [
-        for pool in p.pools => {
+        for sound in sounds => {
           @compiled.PoolProfile(
-            keys=pool.keys,
-            max_voices=pool.max_voices,
-            has_body=pool.has_body,
+            keys=sound.keys(),
+            max_voices=sound.voices,
+            has_body=sound.body is Some(_),
           )
         }
       ],
@@ -31,16 +33,21 @@ fn request(
 fn bind_compiled(
   owner : @scheduler.PatternScheduler,
   prepared : @mini.PreparedScore,
+  sounds : ReadOnlyArray[@scheduler.PoolSpec],
   window? : @pattern.QueryWindow,
   export_until? : @time.Rational,
 ) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
   let target = @scheduler.destination(@port.key, owner).0
   let (out, settings, spendings) = prepared.compile(
-    request(owner, window),
+    request(owner, window, sounds),
     export_until?,
   )
   let (program, catalog, places) = @compiled.unpack(out)
-  let score : Score = { bound: @model.bind(target, program, catalog), places, }
+  let score : Score = {
+    bound: @model.bind(target, program, catalog),
+    sounds,
+    places,
+  }
   (score, settings, spendings)
 }
 
@@ -48,8 +55,9 @@ fn bind_compiled(
 pub fn compile(
   owner : @scheduler.PatternScheduler,
   prepared : @mini.PreparedScore,
+  sounds~ : ReadOnlyArray[@scheduler.PoolSpec],
 ) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
-  bind_compiled(owner, prepared)
+  bind_compiled(owner, prepared, sounds)
 }
 
 ///|
@@ -58,20 +66,21 @@ pub fn compile_for_export(
   prepared : @mini.PreparedScore,
   window : @pattern.QueryWindow,
   until : @time.Rational,
+  sounds~ : ReadOnlyArray[@scheduler.PoolSpec],
 ) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
-  bind_compiled(owner, prepared, window~, export_until=until)
+  bind_compiled(owner, prepared, sounds, window~, export_until=until)
 }
 
 ///|
 pub fn Score::at(
   self : Score,
   tempo : @transport.Tempo,
-  places~ : @scheduler.Places,
+  places~ : @scheduler.PlaceSpecs,
 ) -> @scheduler.ExecutableScore raise @scheduler.FitError {
-  guard places.length() == self.places.written.length() else {
+  guard places.written.length() == self.places.written.length() else {
     abort("not the effects of this score")
   }
-  @scheduler.at(@port.Candidate(self.bound), tempo, places~)
+  @scheduler.at(@port.Candidate(self.bound), tempo, sounds=self.sounds, places~)
 }
 
 ///|
@@ -92,11 +101,8 @@ pub fn catalog(s : Score) -> @sound.Catalog {
 
 ///|
 pub fn replacement(
-  playback : @scheduler.ExecutableScore,
+  exchange : @scheduler.Exchange,
 ) -> @scheduler.Replacement raise @scheduler.ReplaceError {
-  let { base, next, } = @scheduler.comparison(@port.key, playback)
-  @scheduler.replacement(
-    playback,
-    @port.Comparison(@build.compare_scores(base, next)),
-  )
+  let { base, next, } = @scheduler.comparison(@port.key, exchange)
+  exchange.replacement(@port.Comparison(@build.compare_scores(base, next)))
 }

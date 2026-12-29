@@ -86,6 +86,7 @@ pub fn Catalog::sound_at(Self, Int32) -> Sound
 pub fn Catalog::sounds(Self) -> Iter[Sound]
 pub fn Catalog::standard() -> Self
 pub fn Catalog::with_controls(Self, (Int32) -> (ReadOnlyArray[ControlSpec], Shaping)) -> Self
+pub fn Catalog::with_samples_of(Self, Self) -> Self
 pub impl CatalogReader for Catalog
 
 type CatalogBuffer

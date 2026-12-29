@@ -2,47 +2,15 @@
 let controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
-#valtype
-priv struct PoolDefaults {
-  gain : @control.ControlValue
-  pan : @control.ControlValue
-  begin : @control.ControlValue
-  end : @control.ControlValue
-  speed : @control.ControlValue
-}
-
-///|
-fn pool_default(
-  pool : @moondsp.VoicePool[@control.Control],
-  key : @control.Control,
-) -> @control.ControlValue {
-  match pool.default_value(key) {
-    Some(v) => @control.ControlValue(v)
-    None => @control.ControlValue::absent()
-  }
-}
-
-///|
-/// Immutable per-pool schema and follow configuration owned by `CompiledPlayback`.
-priv struct PoolLayout {
-  schema : @read.Schema
-  keys : ReadOnlyArray[@control.Control]
-  /// `keys` without `Duck`, for the notes that turn the others down.
-  trigger_keys : ReadOnlyArray[@control.Control]
-  defaults : PoolDefaults
-  takes_shape : Bool
-}
-
-///|
 priv struct CompiledPlayback {
-  layouts : FixedArray[PoolLayout]
+  /// The sounds of the score that plays, by their numbers. After them are those that only
+  /// ring out.
+  mut pools : FixedArray[Pool]
   session : @session.Session
   bus : @read.BusReader
   follow_feed : FollowFeed
   place_reader : @read.PlaceReader
   rows : FixedArray[NoteRow]
-  voices : FixedArray[FixedArray[NoteRow]]
-  reservations : FixedArray[@read.Reservation]
   run : @read.Performance
   mut stop : Int64
   mut catalog : @sound.Catalog
@@ -52,80 +20,24 @@ priv struct CompiledPlayback {
 
 ///|
 fn CompiledPlayback::CompiledPlayback(
-  pools : Array[@moondsp.VoicePool[@control.Control]],
-  takes_shape : ReadOnlyArray[Bool],
   clock : @transport.Clock,
   frames : @transport.BlockFrames,
 ) -> CompiledPlayback {
-  let mut max_slots = controls.length()
-  let layouts = FixedArray::makei(pools.length(), i => {
-    let pool = pools[i]
-    let selected = [
-      for k in pool.bound_keys() if k.follows() && pool.control(k) is Some(_) =>
-        k
-    ]
-    let keys = ReadOnlyArray::from_array(selected)
-    let trigger_keys = ReadOnlyArray::from_array(
-      [
-        for k in selected if !(k is Duck) => k
-      ],
-    )
-    let params : Array[@control.Control] = []
-    for k in pool.bound_keys() {
-      if k.is_instrument_param() && !params.contains(k) {
-        params.push(k)
-      }
-    }
-    for k in pool.body_keys() {
-      if k.is_instrument_param() && !params.contains(k) {
-        params.push(k)
-      }
-    }
-    let schema = @read.Schema(ReadOnlyArray::from_array(params))
-    if schema.length() > max_slots {
-      max_slots = schema.length()
-    }
-    let defaults : PoolDefaults = {
-      gain: pool_default(pool, Gain),
-      pan: pool_default(pool, Pan),
-      begin: pool_default(pool, Begin),
-      end: pool_default(pool, End),
-      speed: pool_default(pool, Speed),
-    }
-    { schema, keys, trigger_keys, defaults, takes_shape: takes_shape[i], }
-  })
   let bus = @read.bus_reader()
-  let pool_profiles = ReadOnlyArray::from_array(
-    [
-      for i, pool in pools => {
-        @session.pool_profile(
-          keys=layouts[i].keys,
-          max_voices=pool.max_voices(),
-          has_body=pool.has_body(),
-        )
-      }
-    ],
-  )
-  let session = @session.create(clock, frames, pool_profiles)
-  let rows = FixedArray::makei(256, _ => NoteRow(max_slots))
+  let session = @session.create(clock, frames)
+  let rows = FixedArray::makei(256, _ => NoteRow(controls.length()))
   {
-    layouts,
+    pools: [],
     session,
     bus,
     follow_feed: {
-      controls: @read.Controls(slots=max_slots),
+      controls: @read.Controls(),
       row: rows[0],
       sample: 0L,
       report: None,
     },
     place_reader: @read.place_reader(bus),
     rows,
-    voices: FixedArray::makei(pools.length(), i => {
-      FixedArray::makei(pools[i].max_voices(), _ => NoteRow(max_slots))
-    }),
-    reservations: FixedArray::makei(pools.length(), i => {
-      @read.reservation(pools[i].max_voices())
-    }),
     run: @session.run(session),
     stop: @read.OPEN_END,
     catalog: @sound.Catalog::standard(),
@@ -135,13 +47,38 @@ fn CompiledPlayback::CompiledPlayback(
 }
 
 ///|
+/// Play with `pools`, the sounds of the score first, by their numbers. Rows go from one to
+/// the other, so each has room for the sound with the most controls.
+fn CompiledPlayback::set_pools(
+  self : CompiledPlayback,
+  pools : FixedArray[Pool],
+) -> Unit {
+  self.pools = pools
+  // Never less than before: a note that sounds can have more than its sound has now.
+  let slots = pools
+    .iter()
+    .fold(init=self.rows[0].serials.length(), (most, pool) => {
+      most.max(pool.layout.schema.length())
+    })
+  self.follow_feed.controls = @read.Controls(slots~)
+  for row in self.rows {
+    row.fit(slots)
+  }
+  for pool in pools {
+    for row in pool.notes {
+      row.fit(slots)
+    }
+  }
+}
+
+///|
 /// What keeps a score that it plays: the notes that sound and those to start.
 fn CompiledPlayback::readers(
   self : CompiledPlayback,
 ) -> FixedArray[@read.Follower] {
   let readers = self.rows.iter().map(row => row.binding).to_array()
-  for pool in self.voices {
-    for voice in pool {
+  for pool in self.pools {
+    for voice in pool.notes {
       readers.push(voice.binding)
     }
   }
@@ -156,8 +93,8 @@ fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
   for row in self.rows {
     @read.retire(row.binding)
   }
-  for pool in self.voices {
-    for row in pool {
+  for pool in self.pools {
+    for row in pool.notes {
       @read.retire(row.binding)
       row.gated = false
     }
@@ -192,36 +129,68 @@ pub impl @cuts.Performance for PatternScheduler with fn finish_score(self) {
 }
 
 ///|
-
-///|
 priv enum ActivationMode {
   FreshStart
   LiveReplace
 }
 
 ///|
+fn CompiledPlayback::has_pool(self : CompiledPlayback, pool : Pool) -> Bool {
+  for each in self.pools {
+    if physical_equal(each, pool) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn CompiledPlayback::required_block_reads(
   self : CompiledPlayback,
   program : @read.Program,
+  pools : FixedArray[Pool],
   mode~ : ActivationMode,
 ) -> Int64 noraise {
-  for i, pool in self.reservations {
-    @read.reserve_future(pool, @read.follower_maximum(program, i))
-    if mode is LiveReplace {
-      for voice in self.voices[i] {
-        @read.reserve_follower(pool, voice.binding)
-      }
-    }
+  // Those that only ring out get no more notes.
+  for pool in self.pools {
+    @read.reserve_future(pool.reservation, 0)
+  }
+  for i, pool in pools {
+    @read.reserve_future(pool.reservation, @read.follower_maximum(program, i))
   }
   if mode is LiveReplace {
+    for pool in self.pools {
+      for note in pool.notes {
+        @read.reserve_follower(pool.reservation, note.binding)
+      }
+    }
     for i in 0..<self.carried {
       let row = self.rows[i]
-      @read.reserve_follower(self.reservations[row.pool], row.binding)
+      @read.reserve_follower(self.pools[row.pool].reservation, row.binding)
     }
   }
   let mut sum = @read.onset_work(program).to_int64()
-  for pool in self.reservations {
-    sum += @read.reserved_work(pool)
+  for pool in self.pools {
+    sum += @read.reserved_work(pool.reservation)
+  }
+  for pool in pools {
+    if !self.has_pool(pool) {
+      sum += @read.reserved_work(pool.reservation)
+    }
+  }
+  sum
+}
+
+///|
+/// The same for a score that starts anew with these sounds.
+fn first_block_reads(
+  program : @read.Program,
+  specs : ReadOnlyArray[PoolSpec],
+) -> Int64 {
+  let mut sum = @read.onset_work(program).to_int64()
+  for i, spec in specs {
+    sum += spec.voices.to_int64() *
+      @read.follower_maximum(program, i).to_int64()
   }
   sum
 }
@@ -233,8 +202,8 @@ pub fn reader_count(input : ExecutableScore) -> Int32 {
   let material = input.source
   let c = @session.owner(material).compiled
   let mut count = 0
-  for slots in c.voices {
-    for row in slots {
+  for pool in c.pools {
+    for row in pool.notes {
       if @read.retains(row.binding, @session.program(material)) {
         count += 1
       }
@@ -467,15 +436,22 @@ pub fn PatternScheduler::observe_voices(
   self : PatternScheduler,
   observer : ((Int32, Onset, @moondsp.VoiceSlice) -> Unit)?,
 ) -> Unit {
-  let tap = observer.map(report => (@moondsp.VoiceSlice(self.ctx), report))
-  for i, pool in self.mix.pools {
-    let voices = self.compiled.voices[i]
-    pool.observe_voices(
-      tap.map(tap => {
+  self.voice_tap = observer.map(report => {
+    (@moondsp.VoiceSlice(self.ctx), report)
+  })
+  self.tap_voices()
+}
+
+///|
+fn PatternScheduler::tap_voices(self : PatternScheduler) -> Unit {
+  for pool in self.compiled.pools {
+    let { voices, notes, .. } = pool
+    voices.observe_voices(
+      self.voice_tap.map(tap => {
         let (slice, report) = tap
         (
           slice,
-          slice => report(self.mix.offset, voices[slice.slot].onset, slice),
+          slice => report(self.mix.offset, notes[slice.slot].onset, slice),
         )
       }),
     )
@@ -488,12 +464,12 @@ priv struct NoteRow {
   span : @read.Span
   binding : @read.Follower
   /// Onset control snapshot indexed by `@control.Control`.
-  controls : @read.Controls
+  mut controls : @read.Controls
   /// Cached signal serial per schema slot, populated at onset when observing.
-  serials : FixedArray[Int64]
+  mut serials : FixedArray[Int64]
   mut pool : Int32
-  /// The place that it plays into, or -1.
-  mut place : Int32
+  /// The place that it plays into, if that is not the mix.
+  mut into : @moondsp.PlaceInput?
   mut handle : @moondsp.VoiceHandle
   mut deadline : Int64
   /// The note does not end before this, as its hold goes on until then.
@@ -513,7 +489,7 @@ fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
     controls: @read.Controls(slots=max_slots),
     serials: FixedArray::make(max_slots, 0L),
     pool: 0,
-    place: -1,
+    into: None,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
     deadline: 0L,
     earliest: 0L,
@@ -522,6 +498,22 @@ fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
     ratio: 1.0,
     observing: false,
   }
+}
+
+///|
+/// Make room for so many controls. Keeps the signals of a note that sounds. No note waits
+/// to be started, so what it is to start with need not be kept.
+fn NoteRow::fit(self : NoteRow, slots : Int32) -> Unit {
+  let { serials, .. } = self
+  guard serials.length() < slots else { return }
+  self.controls = @read.Controls(slots~)
+  self.serials = FixedArray::makei(slots, i => {
+    if i < serials.length() {
+      serials[i]
+    } else {
+      0L
+    }
+  })
 }
 
 ///|
@@ -561,7 +553,7 @@ fn NoteRow::follows(self : NoteRow, key : @control.Control) -> Bool {
 /// Filled once per active voice by `Controls::read_follow`, then read in
 /// O(1) by `VoicePool::push_follows` with zero score-image access.
 priv struct FollowFeed {
-  controls : @read.Controls
+  mut controls : @read.Controls
   mut row : NoteRow
   mut sample : Int64
   mut report : ((Int64, Int64, Int64, Double, Double) -> Unit)?
@@ -601,8 +593,8 @@ pub fn PatternScheduler::observe_signals(
   self.signal_observer = observer
   if observer is None {
     self.compiled.follow_feed.report = None
-    for slots in self.compiled.voices {
-      for row in slots {
+    for pool in self.compiled.pools {
+      for row in pool.notes {
         row.observing = false
       }
     }

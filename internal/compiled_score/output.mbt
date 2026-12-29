@@ -41,6 +41,7 @@ pub fn Request::Request(
 ///|
 /// An effect that a score writes once after a phrase.
 pub(all) struct Place {
+  id : @identity.EffectId
   /// Its number among the effects of the catalog.
   effect : Int32
   /// The values in its brackets.

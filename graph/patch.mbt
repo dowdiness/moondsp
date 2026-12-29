@@ -34,6 +34,14 @@ struct Patch[K] {
 }
 
 ///|
+/// Two patches are equal if they have the same nodes with the same numbers, and the same
+/// keys bound to the same of them. They then sound the same.
+pub impl[K : Eq] Eq for Patch[K] with fn equal(self, other) {
+  self.template.graph() == other.template.graph() &&
+  self.template.bindings() == other.template.bindings()
+}
+
+///|
 /// Number of nodes declared in this patch (including the implicit output node).
 pub fn[K] Patch::length(self : Patch[K]) -> Int32 {
   self.template.graph().raw().length()

@@ -12,7 +12,12 @@ priv enum BusPlan {
   Sliced(Int32, BusPlan)
   /// All that is in it goes through an effect. The array has what reads each value in its
   /// brackets.
-  Placed(ExprId, PlaceCall[GivenValue], ReadOnlyArray[Int32], WrittenNode)
+  Placed(
+    @identity.SourceAtomId,
+    PlaceCall[GivenValue],
+    ReadOnlyArray[Int32],
+    WrittenNode,
+  )
 }
 
 ///|
@@ -219,8 +224,8 @@ fn ScoreWriter::write_routes(
         self.words[link + 2] = clock
         pending.push({ ..visit, node: child, bindings: link, })
       }
-      Placed(site, call, readers, child) => {
-        let number = places.number(site, call, readers, context, into)
+      Placed(atom, call, readers, child) => {
+        let number = places.number(atom, call, readers, context, into)
         let link = self.reserve(3, at)
         self.words[link] = bindings
         self.words[link + 1] = @build.encode_place(number)

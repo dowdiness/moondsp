@@ -10,6 +10,8 @@ pub suberror SetupError {
   UnsupportedSampleRate
   /// Not from 1 through 65536 frames.
   UnsupportedBlockSize
+  /// The sound with this number makes no voices for this context.
+  UnplayableSound(Int32, @moondsp.VoicePoolError)
 }
 
 ///|
@@ -18,6 +20,8 @@ pub fn SetupError::message(self : SetupError) -> String {
     UnsupportedSampleRate =>
       "the scheduler needs a whole sample rate from 1 to 384000 Hz"
     UnsupportedBlockSize => "the scheduler needs a block of 1 to 65536 frames"
+    UnplayableSound(number, error) =>
+      "sound \{number} makes no voices: \{error}"
   }
 }
 
@@ -94,8 +98,8 @@ fn PatternScheduler::retime(
   tempo : @transport.Tempo,
 ) -> Unit {
   self.clock.set_tempo(tempo)
-  for slots in self.compiled.voices {
-    for row in slots {
+  for pool in self.compiled.pools {
+    for row in pool.notes {
       if row.gated && !row.held {
         row.retime(self.clock)
       }
@@ -153,8 +157,6 @@ pub fn PatternScheduler::set_tempo(
 pub suberror ReplaceError {
   /// A different arrangement requires a new run.
   ArrangementChanged
-  /// What rings in the effects would be lost.
-  HasEffects
   EvaluationLimit
 }
 
@@ -168,7 +170,8 @@ pub struct ExecutableScore {
   priv source : @session.BoundScore[PatternScheduler]
   priv tempo : @transport.Tempo
   priv stop : Int64
-  priv places : Places
+  priv sounds : ArrayView[PoolSpec]
+  priv places : PlaceSpecs
 }
 
 ///|
@@ -229,7 +232,8 @@ pub fn destination(
 pub fn at(
   input : @port.Candidate[PatternScheduler],
   tempo : @transport.Tempo,
-  places~ : Places,
+  sounds~ : ReadOnlyArray[PoolSpec],
+  places~ : PlaceSpecs,
 ) -> ExecutableScore raise FitError {
   let candidate = input.0
   let owner = @session.owner(candidate)
@@ -237,11 +241,10 @@ pub fn at(
   guard @read.fits_tempo(program, tempo) else { raise RepeatShorterThanBlock }
   let stop = @read.stop_tick(program, owner.clock)
   guard stop != @read.END_OUT_OF_RANGE else { raise SongEndOutOfRange }
-  if owner.compiled.required_block_reads(program, mode=FreshStart) >
-    @read.READ_LIMIT.to_int64() {
+  if first_block_reads(program, sounds) > @read.READ_LIMIT.to_int64() {
     raise FitError::EvaluationLimit
   }
-  { source: candidate, tempo, stop, places, }
+  { source: candidate, tempo, stop, sounds: sounds[:], places, }
 }
 
 ///|
@@ -263,9 +266,9 @@ pub fn ExecutableScore::tempo(self : ExecutableScore) -> @transport.Tempo {
 ///|
 pub fn comparison(
   _key : @port.Key,
-  next : ExecutableScore,
+  next : Exchange,
 ) -> @port.Pair raise ReplaceError {
-  let m = next.source
+  let m = next.score.source
   guard @read.current(@session.owner(m).compiled.run) is Some(base) else {
     raise ArrangementChanged
   }
@@ -273,11 +276,14 @@ pub fn comparison(
 }
 
 ///|
-fn ExecutableScore::rewind(self : ExecutableScore) -> PatternScheduler {
-  let owner = @session.owner(self.source)
-  owner.reset_transport()
+/// Play it from the beginning, on a scheduler that was reset and has its sounds.
+fn ExecutableScore::begin(
+  self : ExecutableScore,
+  owner : PatternScheduler,
+) -> Unit {
   owner.clock.set_tempo(self.tempo)
-  owner
+  @session.restart(self.source)
+  self.install(owner)
 }
 
 ///|
@@ -286,61 +292,25 @@ fn ExecutableScore::install(
   owner : PatternScheduler,
 ) -> Unit {
   owner.compiled.install(self.stop, @session.catalog(self.source))
-  owner.mix.places = self.places
 }
 
 ///|
-pub fn start(score : ExecutableScore) -> Unit {
-  let owner = score.rewind()
-  @session.restart(score.source)
-  score.install(owner)
-}
-
-///|
-/// An admitted change, bound to both the playing score and its successor.
-struct Replacement {
-  score : ExecutableScore
-  change : @port.Comparison
-}
-
-///|
-/// Check the layout and the cost of continuing with the current voices
-/// before the host starts loading anything for the new score.
-pub fn replacement(
-  score : ExecutableScore,
-  change : @port.Comparison,
-) -> Replacement raise ReplaceError {
-  guard @read.compatible(change.0) else { raise ArrangementChanged }
-  let owner = @session.owner(score.source)
-  guard owner.mix.places.is_empty() && score.places.is_empty() else {
-    raise HasEffects
+/// Play the score that the scheduler took last once more, from the beginning. Allocates
+/// nothing.
+pub fn ExecutableScore::restart(self : ExecutableScore) -> Unit {
+  let owner = @session.owner(self.source)
+  guard owner.mix.places.playing.program is Some(program) &&
+    physical_equal(program, @session.program(self.source)) else {
+    abort("the scheduler has the sounds of another score")
   }
-  if owner.compiled.required_block_reads(
-      @session.program(score.source),
-      mode=LiveReplace,
-    ) >
-    @read.READ_LIMIT.to_int64() {
-    raise EvaluationLimit
-  }
-  { score, change, }
-}
-
-///|
-/// A host callback can start another score during loading. Commit only
-/// while this change still applies to the current performance.
-pub fn Replacement::commit(self : Replacement) -> Bool {
-  let { score, change, } = self
-  guard @session.replace(score.source, change.0) else { return false }
-  let owner = @session.owner(score.source)
-  score.install(owner)
-  owner.retime(score.tempo)
-  true
+  owner.reset_transport()
+  self.begin(owner)
 }
 
 ///|
 /// Silence the old performance before retiring any of its bindings.
 pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
-  self.mix.silence()
+  self.mix.silence(self.compiled.pools)
   self.compiled.reset()
   self.clock.reset()
   self.rejected_notes = 0

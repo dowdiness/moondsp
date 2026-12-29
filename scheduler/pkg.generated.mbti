@@ -6,7 +6,7 @@ import {
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
-  "dowdiness/moondsp/graph/vocab",
+  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/pattern",
@@ -20,9 +20,11 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, places~ : Places) -> ExecutableScore raise FitError
+pub const MAX_PAST : Double = 348.0
 
-pub fn comparison(@port.Key, ExecutableScore) -> @port.Pair raise ReplaceError
+pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, sounds~ : ReadOnlyArray[PoolSpec], places~ : PlaceSpecs) -> ExecutableScore raise FitError
+
+pub fn comparison(@port.Key, Exchange) -> @port.Pair raise ReplaceError
 
 pub fn[T] compile_steps(@pattern.Pat[T], steps~ : Int32) -> @transport.Steps[T] raise StepCompileError
 
@@ -32,13 +34,11 @@ pub fn destination(@port.Key, PatternScheduler) -> @port.Destination[PatternSche
 
 pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @transport.BlockFrames) -> @pattern.QueryWindow
 
-pub let no_places : Places
+pub let no_places : PlaceSpecs
 
 pub fn reader_count(ExecutableScore) -> Int32
 
-pub fn replacement(ExecutableScore, @port.Comparison) -> Replacement raise ReplaceError
-
-pub fn start(ExecutableScore) -> Unit
+pub fn[K : Eq] takes_shape(@graph.Patch[K], hold~ : K, parts~ : ArrayView[K]) -> Bool
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -55,7 +55,6 @@ pub impl Show for FitError
 
 pub suberror ReplaceError {
   ArrangementChanged
-  HasEffects
   EvaluationLimit
 }
 
@@ -73,6 +72,7 @@ pub impl Show for SampleError
 pub suberror SetupError {
   UnsupportedSampleRate
   UnsupportedBlockSize
+  UnplayableSound(Int32, @voice.VoicePoolError)
 }
 pub fn SetupError::message(Self) -> String
 pub impl Show for SetupError
@@ -94,10 +94,17 @@ pub fn EndPosition::EndPosition() -> Self
 pub fn EndPosition::cycle(Self) -> Double
 pub fn EndPosition::sample(Self) -> Int64
 
+type Exchange
+pub fn Exchange::replacement(Self, @port.Comparison) -> Replacement raise ReplaceError
+pub fn Exchange::start(Self) -> Unit
+pub fn Exchange::take(Self) -> Unit
+
 pub struct ExecutableScore {
   // private fields
 }
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
+pub fn ExecutableScore::prepare(Self) -> Exchange
+pub fn ExecutableScore::restart(Self) -> Unit
 pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
 pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 
@@ -126,7 +133,7 @@ pub fn OnsetPlayback::empty() -> Self
 pub fn OnsetPlayback::slice(Self) -> SampleSlice?
 
 type PatternScheduler
-pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]], takes_shape~ : ReadOnlyArray[Bool]) -> Self raise SetupError
+pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, sounds~ : ReadOnlyArray[PoolSpec]) -> Self raise SetupError
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::cycle_position(Self) -> Double
@@ -143,10 +150,23 @@ pub fn PatternScheduler::sample_counter(Self) -> Int64
 pub fn PatternScheduler::sample_rate(Self) -> @transport.SampleRate
 pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitError
 pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
+pub fn PatternScheduler::voices(Self, Int32) -> @voice.VoicePool[@control.Control]
 pub impl @cuts.Performance for PatternScheduler
 
-type Place
-pub fn Place::Place(@dsp.DspContext, @graph.Patch[@control.PatchControl], hums~ : Bool, into~ : Int32, section~ : Int32, ways~ : ReadOnlyArray[Int32], inputs~ : Array[PlaceValue]) -> Self raise @vocab.PatchCompileError
+pub(all) struct PlaceSpec {
+  id : @identity.EffectId
+  patch : @graph.Patch[@control.PatchControl]
+  hums : Bool
+  into : Int32
+  section : Int32
+  ways : ReadOnlyArray[Int32]
+  inputs : ReadOnlyArray[PlaceValue]
+}
+
+pub(all) struct PlaceSpecs {
+  written : ReadOnlyArray[PlaceSpec]
+  sections : ReadOnlyArray[Int32]
+}
 
 pub(all) struct PlaceValue {
   key : @control.PatchControl
@@ -154,9 +174,14 @@ pub(all) struct PlaceValue {
   usual : Double
 }
 
-type Places
-pub fn Places::Places(@dsp.DspContext, Array[Place], ReadOnlyArray[Int32]) -> Self
-pub fn Places::length(Self) -> Int32
+pub(all) struct PoolSpec {
+  name : String
+  patch : @graph.Patch[@control.Control]
+  body : @graph.Patch[@control.Control]?
+  voices : Int32
+}
+pub fn PoolSpec::check(Self, @dsp.DspContext) -> Unit raise @voice.VoicePoolError
+pub fn PoolSpec::keys(Self) -> ReadOnlyArray[@control.Control]
 
 type Replacement
 pub fn Replacement::commit(Self) -> Bool

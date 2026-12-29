@@ -589,6 +589,42 @@ fn[K : Eq] VoiceMixKeys::mask_of(self : VoiceMixKeys[K], key : K) -> UInt32 {
 }
 
 ///|
+/// Whether one of its keys is `key`.
+#internal(scheduler)
+pub fn[K : Eq] VoiceMixKeys::contains(self : VoiceMixKeys[K], key : K) -> Bool {
+  self.mask_of(key) != 0U
+}
+
+///|
+/// The value of the parameter that `key` sets, until it does.
+#internal(scheduler)
+pub fn[K : Eq] VoiceMixKeys::default_value(
+  self : VoiceMixKeys[K],
+  key : K,
+) -> Double? {
+  let mask = self.mask_of(key)
+  if (mask & MIX_GAIN) != 0U {
+    Some(VoiceMixParam::Gain.default_value())
+  } else if mask != 0U {
+    Some(0.0)
+  } else {
+    None
+  }
+}
+
+///|
+/// Every key that a pool of `patch` with these keys binds, those of `patch` first.
+#internal(scheduler)
+pub fn[K : Eq] VoiceMixKeys::keys_with(
+  self : VoiceMixKeys[K],
+  patch : Patch[K],
+) -> ReadOnlyArray[K] {
+  let keys = patch.bindings().keys().iter().to_array()
+  self.append_missing_keys(keys)
+  ReadOnlyArray::from_array(keys)
+}
+
+///|
 fn[K : Eq] VoiceMixKeys::check_gate_conflict(
   self : VoiceMixKeys[K],
   gate_key : K?,
@@ -638,12 +674,7 @@ fn[K : Eq] build_pool_key_table(
   patch : Patch[K],
   mix_keys : VoiceMixKeys[K],
 ) -> (ReadOnlyArray[K], FixedArray[ParamHandle[K]?], FixedArray[UInt32]) {
-  let keys : Array[K] = []
-  for k in patch.bindings().keys() {
-    keys.push(k)
-  }
-  mix_keys.append_missing_keys(keys)
-  let pool_keys = ReadOnlyArray::from_array(keys)
+  let pool_keys = mix_keys.keys_with(patch)
   let slots = FixedArray::makei(pool_keys.length(), index => {
     patch.control(pool_keys[index])
   })
@@ -721,8 +752,8 @@ priv struct VoiceSlot[K] {
   mut state : VoiceState
   mut generation : Int32
   mut allocation_order : Int32
-  /// The place that it plays into, or -1 for the mix.
-  mut into : Int32
+  /// The place that it plays into, if that is not the mix.
+  mut into : PlaceInput?
 }
 
 ///|
@@ -735,7 +766,7 @@ fn[K] VoiceSlot::VoiceSlot(index : Int32, voicing : Voicing[K]) -> VoiceSlot[K] 
     state: VoiceState::Idle,
     generation: 0,
     allocation_order: 0,
-    into: -1,
+    into: None,
   }
 }
 
@@ -838,19 +869,12 @@ pub fn[K] VoicePool::observe_voices(
 }
 
 ///|
-/// Graphs for `count` voices of `patch`.
-fn[K : Eq] prepare_voicings(
+/// Whether a pool can open and close all envelopes of `patch`, or why not.
+fn[K : Eq] check_gates(
   patch : Patch[K],
-  context : DspContext,
-  count : Int32,
   gate_key : K?,
   mix_keys : VoiceMixKeys[K],
-) -> (
-  Array[Voicing[K]],
-  ReadOnlyArray[K],
-  FixedArray[ParamHandle[K]?],
-  FixedArray[UInt32],
-) raise VoicePoolError {
+) -> Unit raise VoicePoolError {
   mix_keys.check_gate_conflict(gate_key)
   let gates = match gate_key {
     Some(gk) => patch.bindings().bindings(gk)
@@ -867,6 +891,43 @@ fn[K : Eq] prepare_voicings(
       raise UngatedEnvelope(node)
     }
   }
+}
+
+///|
+/// Refuse what the constructor would refuse, without making the voices.
+pub fn[K : Eq] VoicePool::check(
+  patch : Patch[K],
+  context : DspContext,
+  max_voices~ : Int32 = 32,
+  gate_key? : K,
+  mix~ : VoiceMixKeys[K] = VoiceMixKeys(),
+  body? : Patch[K],
+) -> Unit raise VoicePoolError {
+  guard max_voices > 0 else { raise InvalidMaxVoices }
+  check_gates(patch, gate_key, mix)
+  for each in [Some(patch), body] {
+    guard each is Some(patch) else { continue }
+    patch.check(context) catch {
+      error => raise CompileRejected(error)
+    }
+  }
+}
+
+///|
+/// Graphs for `count` voices of `patch`.
+fn[K : Eq] prepare_voicings(
+  patch : Patch[K],
+  context : DspContext,
+  count : Int32,
+  gate_key : K?,
+  mix_keys : VoiceMixKeys[K],
+) -> (
+  Array[Voicing[K]],
+  ReadOnlyArray[K],
+  FixedArray[ParamHandle[K]?],
+  FixedArray[UInt32],
+) raise VoicePoolError {
+  check_gates(patch, gate_key, mix_keys)
   let (pool_keys, slots, mix_masks) = build_pool_key_table(patch, mix_keys)
   let gate = match gate_key {
     Some(gk) => patch.gate_control(gk)
@@ -909,9 +970,7 @@ pub fn[K : Eq] VoicePool::VoicePool(
   mix~ : VoiceMixKeys[K] = VoiceMixKeys(),
   body? : Patch[K],
 ) -> VoicePool[K] raise VoicePoolError {
-  if max_voices <= 0 {
-    raise VoicePoolError::InvalidMaxVoices
-  }
+  guard max_voices > 0 else { raise InvalidMaxVoices }
   let (voicings, pool_keys, pool_slots, pool_mix_masks) = prepare_voicings(
     patch, context, max_voices, gate_key, mix,
   )
@@ -978,6 +1037,21 @@ pub fn[K : Eq] VoicePool::VoicePool(
 }
 
 ///|
+/// Seconds of the past that the graphs of its voices have room for, with those of an
+/// earlier patch that still sound.
+pub fn[K] VoicePool::past(self : VoicePool[K]) -> Double {
+  self.slots.fold(init=0.0, (sum, slot) => {
+    let { playing, prepared, .. } = slot
+    let earlier = if physical_equal(playing, prepared) {
+      0.0
+    } else {
+      playing.patch.past()
+    }
+    sum + prepared.patch.past() + earlier
+  })
+}
+
+///|
 pub fn[K : Eq] VoicePool::body_control(
   self : VoicePool[K],
   key : K,
@@ -1001,20 +1075,6 @@ pub fn[K] VoicePool::check_body(
 }
 
 ///|
-/// Every control key bound on this pool's voice patch or mixer strip.
-#internal(scheduler)
-pub fn[K] VoicePool::bound_keys(self : VoicePool[K]) -> ReadOnlyArray[K] {
-  self.pool_keys
-}
-
-///|
-/// Every control key bound on this pool's shared post-voice body (empty if none).
-#internal(scheduler)
-pub fn[K] VoicePool::body_keys(self : VoicePool[K]) -> ReadOnlyArray[K] {
-  self.body_keys
-}
-
-///|
 pub fn[K] VoicePool::set_body(
   self : VoicePool[K],
   handle : ParamHandle[K],
@@ -1034,14 +1094,46 @@ pub fn[K : Eq] VoicePool::set_patch(
   self : VoicePool[K],
   patch : Patch[K],
 ) -> Unit raise VoicePoolError {
-  let (voicings, pool_keys, pool_slots, pool_mix_masks) = prepare_voicings(
+  self.prepare_patch(patch).install()
+}
+
+///|
+/// A patch that is ready to be the next one of a pool, with a graph for each voice.
+struct PreparedPatch[K] {
+  pool : VoicePool[K]
+  patch : Patch[K]
+  voicings : Array[Voicing[K]]
+  keys : ReadOnlyArray[K]
+  slots : FixedArray[ParamHandle[K]?]
+  mix_masks : FixedArray[UInt32]
+  mut is_installed : Bool
+}
+
+///|
+/// The slow part of `set_patch`, which may come long before the change. It does not touch
+/// what the pool plays. Raises as the constructor does.
+pub fn[K : Eq] VoicePool::prepare_patch(
+  self : VoicePool[K],
+  patch : Patch[K],
+) -> PreparedPatch[K] raise VoicePoolError {
+  let (voicings, keys, slots, mix_masks) = prepare_voicings(
     patch,
     self.context,
     self.slots.length(),
     self.gate_key,
     self.mix_keys,
   )
-  for index, slot in self.slots {
+  { pool: self, patch, voicings, keys, slots, mix_masks, is_installed: false, }
+}
+
+///|
+/// Play it from the next note on; sounding voices finish on the patch they play. Once
+/// only, as the pool then plays its graphs.
+pub fn[K : Eq] PreparedPatch::install(self : PreparedPatch[K]) -> Unit {
+  guard !self.is_installed else { abort("a prepared patch is installed once") }
+  self.is_installed = true
+  let { pool, patch, voicings, .. } = self
+  for index, slot in pool.slots {
     slot.prepared = voicings[index]
     if slot.state is VoiceState::Idle {
       slot.playing = voicings[index]
@@ -1050,11 +1142,11 @@ pub fn[K : Eq] VoicePool::set_patch(
       slot.addressed = slot.playing.graph.rebind(patch)
     }
   }
-  self.patch = patch
-  self.pool_keys = pool_keys
-  self.pool_slots = pool_slots
-  self.pool_mix_masks = pool_mix_masks
-  self.onset = onset_batch(patch)
+  pool.patch = patch
+  pool.pool_keys = self.keys
+  pool.pool_slots = self.slots
+  pool.pool_mix_masks = self.mix_masks
+  pool.onset = onset_batch(patch)
 }
 
 ///|
@@ -1660,14 +1752,7 @@ pub fn[K : Eq] VoicePool::default_value(
   if self.patch.bindings().default_value(key) is Some(v) {
     return Some(v)
   }
-  let mask = self.mix_keys.mask_of(key)
-  if (mask & MIX_GAIN) != 0U {
-    Some(VoiceMixParam::Gain.default_value())
-  } else if mask != 0U {
-    Some(0.0)
-  } else {
-    None
-  }
+  self.mix_keys.default_value(key)
 }
 
 ///|
@@ -1698,6 +1783,14 @@ pub fn[K] VoicePool::active_voice_count(self : VoicePool[K]) -> Int32 {
 #internal(scheduler)
 pub fn[K] VoicePool::may_sound(self : VoicePool[K]) -> Bool {
   self.body is Some(_) || self.active_voice_count() > 0
+}
+
+///|
+/// Whether nothing of what it played can still be heard.
+#internal(scheduler)
+pub fn[K] VoicePool::has_finished(self : VoicePool[K]) -> Bool {
+  self.active_voice_count() == 0 &&
+  self.body.map_or(true, body => body.has_finished())
 }
 
 ///|
@@ -1777,15 +1870,14 @@ fn mix_voice_into_bus(
 ///|
 /// Render active voices into `output`, optionally accumulating post-pan
 /// stereo `reverb_send` and `delay_send` buses in the same pass and applying
-/// per-sample sidechain ducking from `duck_envelope`. Voices that were sent to one of
-/// `places` are added to that, and to nothing else.
+/// per-sample sidechain ducking from `duck_envelope`. Voices that were sent to a place are
+/// added to that, and to nothing else.
 pub fn[K] VoicePool::process(
   self : VoicePool[K],
   output~ : MutStereoView,
   reverb_send~ : MutStereoView = MutStereoView::empty(),
   delay_send~ : MutStereoView = MutStereoView::empty(),
   duck_envelope~ : ArrayView[Float] = empty_float_array[:],
-  places~ : FixedArray[PlaceInput] = no_places,
 ) -> Unit {
   let block_size = output.length()
   if block_size <= 0 || block_size > self.context.block_size {
@@ -1827,8 +1919,10 @@ pub fn[K] VoicePool::process(
     let left_gain = gain * gains.left
     let right_gain = gain * gains.right
     let duck_depth = Float::from_double(frame.duck)
-    let is_in_mix = slot.into < 0
-    let bus = if is_in_mix { output } else { places[slot.into].feed() }
+    let (bus, is_in_mix) = match slot.into {
+      None => (output, true)
+      Some(place) => (place.feed(), false)
+    }
     mix_voice_into_bus(
       input, sample_count, bus, left_gain, right_gain, 1.0, duck_envelope, duck_depth,
     )
@@ -2025,7 +2119,7 @@ fn[K] VoiceSlot::begin(self : VoiceSlot[K]) -> Unit {
   let voicing = self.prepared
   self.playing = voicing
   self.addressed = voicing.graph
-  self.into = -1
+  self.into = None
   voicing.count = 0
   voicing.lasts.fill(ControlValue::absent())
 }

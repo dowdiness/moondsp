@@ -29,12 +29,13 @@ def functions(package):
 
 local = functions('scripts/player_allocations')
 browser = functions('browser')
-for marker in ('4mini', '15compiled__score', '5local7compile', '6Player17compile__measured', '3Cue5start'):
-    if not any(marker in name for name in local):
+# A method with an optional argument has a longer name, so its length is left open.
+for marker in ('4mini', '15compiled__score', '5local7compile', r'6Player\d+compile', '3Cue5start'):
+    if not any(re.search(marker, name) for name in local):
         raise SystemExit(f'local compiler control missing: {marker}')
 if not any('12ScoreChannel6decide' in name for name in browser):
     raise SystemExit('missing live decision')
-authoring = re.compile(r'moondsp(?:4mini|18browser__authoring|6player(?:3Cue|6Player(?:3cue|7compile|17compile__measured))|'
+authoring = re.compile(r'moondsp(?:4mini|18browser__authoring|6player(?:3Cue|6Player(?:3cue|\d+compile))|'
                        r'8internal(?:15compiled__score|14score__program(?:5build|7session5local7compile)))')
 for name in browser:
     if authoring.search(name):

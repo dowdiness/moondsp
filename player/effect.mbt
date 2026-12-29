@@ -77,10 +77,6 @@ pub fn Sounds::add_effect(
 }
 
 ///|
-/// Seconds of one ear or one voice. At 48 kHz that is 64 MB.
-const MAX_PAST : Double = 348.0
-
-///|
 /// How much the sounds of a text remember, each after those before it, or why that is
 /// too much.
 #internal(sound_bank)
@@ -90,11 +86,11 @@ pub fn add_past(
   seconds : Double,
 ) -> Result[Double, String] {
   let past = before + seconds
-  if past <= MAX_PAST {
+  if past <= @scheduler.MAX_PAST {
     Ok(past)
   } else {
     Err(
-      "with '\{name}', the times ago of the text add up to more than \{MAX_PAST} seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears",
+      "with '\{name}', the times ago of the text add up to more than \{@scheduler.MAX_PAST} seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears",
     )
   }
 }
@@ -107,58 +103,63 @@ pub fn VoicePatch::past(self : VoicePatch) -> Double {
 }
 
 ///|
-/// The effects of a score, ready to play. Allocates all that they need.
+/// The effects of a score, of which all can be played.
 fn Player::places(
   self : Player,
   proposal : @local.Score,
-) -> @scheduler.Places raise CompileError {
+  sounds : Sounds,
+) -> @scheduler.PlaceSpecs raise CompileError {
   let { written, sections, } = @local.places(proposal)
   let names = @local.catalog(proposal).effects()
-  let mut past = self.past
-  let made = []
+  let mut past = sounds.past()
+  let places = []
   for place in written {
-    let { effect, values, at, has_lowpass, has_highpass, .. } = place
+    let {
+      id,
+      effect,
+      values,
+      at,
+      into,
+      section,
+      ways,
+      readers,
+      has_lowpass,
+      has_highpass,
+    } = place
     let name = names[effect].name
-    let effect = self.effects[effect](values, at) catch {
+    let effect = sounds.effects[effect](values, at) catch {
       EffectMistake(at, why) =>
         raise Source(Mistake(at, "in '\{name}': \{why}"))
     }
     let patch = effect.patch(has_lowpass~, has_highpass~) catch {
       error => raise cannot_play(name, at, "\{error}")
     }
+    patch.check(self.context) catch {
+      error => raise cannot_play(name, at, "\{error}")
+    }
     past = match add_past(past, name, patch.past() * 2.0) {
       Ok(past) => past
       Err(why) => raise Source(Mistake(at, why))
     }
-    made.push((effect, patch))
-  }
-  let places = []
-  for i, each in made {
-    let (effect, patch) = each
-    let { effect: number, at, into, section, ways, readers, .. } = written[i]
     let inputs = readers
       .iter()
       .mapi((index, reader) => {
         let usual = effect.usual[index]
         @scheduler.PlaceValue::{ key: effect_input(index), reader, usual, }
       })
-      .filter(value => value.reader != 0)
-      .collect()
-    places.push(
-      @scheduler.Place(
-        self.context,
-        patch,
-        hums=effect.hums,
-        into~,
-        section~,
-        ways~,
-        inputs~,
-      ) catch {
-        error => raise cannot_play(names[number].name, at, "\{error}")
-      },
-    )
+      // An effect need not use all its inputs.
+      .filter(value => value.reader != 0 && patch.control(value.key) is Some(_))
+    places.push(@scheduler.PlaceSpec::{
+      id,
+      patch,
+      hums: effect.hums,
+      into,
+      section,
+      ways,
+      inputs: ReadOnlyArray::from_iter(inputs),
+    })
   }
-  @scheduler.Places(self.context, places, sections)
+  { written: ReadOnlyArray::from_array(places), sections, }
 }
 
 ///|

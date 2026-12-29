@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Sounds that change while they play
+
+- `Player::compile` and `Player::compile_measured` take `sounds?`, and `Cue::start` and
+  `Cue::replace` then change the sounds with the score. Notes that sound are played to
+  their end as they started (#805).
+- The sounds after a phrase change too. In an edited `Draft`, one whose call nobody
+  touched goes on with all that is on its way, also through texts with a mistake. All
+  others ring out as the old text says, beside the new ones.
+- **Breaking:** `AdmissionError` has the case `UnplayableSound`: a score with an added
+  sound that makes no voices is refused when it is compiled.
+- **Breaking:** `PatternScheduler` takes `sounds : ReadOnlyArray[PoolSpec]` instead of
+  pools, and makes the voices itself.
+- `VoicePool::prepare_patch` and `PreparedPatch::install` are the two halves of
+  `set_patch`. `Patch` has `Eq`. `Patch::check` and `VoicePool::check` refuse what a
+  `PatchRuntime` and a `VoicePool` would.
+
 ### One command
 
 - **Breaking:** `moondsp <score>` replaces `check` and `render` (#743,
@@ -280,11 +296,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is exact to the sample, and runs in pieces, not sample by sample.
 - **Breaking:** `NodeKind` has the case `Ago`.
 - Added `@sound.Effect`, with `Catalog::effect` and `Catalog::effects`, for the sounds that can
-  stand after a phrase. `VoicePool::process` takes the inputs of effects as `places`.
+  stand after a phrase. `VoicePool::send_to` lets a voice play into the
+  `PlaceInput` of one.
 - **Breaking:** `FreqInput` is `SignalInput`, as it takes the time of an `ago` as well as a
   frequency.
-- **Breaking:** `ReplaceError` has the case `HasEffects`. A score with sounds after its
-  phrases can be started, but cannot replace one that plays yet.
 
 ### Write sounds above a score
 

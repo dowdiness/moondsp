@@ -483,6 +483,13 @@ pub fn Catalog::with_controls(
 }
 
 ///|
+/// The same instruments and effects, with the samples of `other`, which has all of these.
+#internal(sound_bank)
+pub fn Catalog::with_samples_of(self : Catalog, other : Catalog) -> Catalog {
+  { ..self, samples: other.samples, }
+}
+
+///|
 /// Whether every score read with `base` plays the same here: each slot has the
 /// same sound with the same controls or waveform. Compared at admission, never
 /// during rendering.

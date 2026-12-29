@@ -192,6 +192,8 @@ test "resolve a named control at note-on" {
 voice's `PatchRuntime` for the new patch, so starting a note never compiles; if
 validation or compilation fails, the previous patch and bindings remain
 active. Notes already sounding keep their compiled `PatchRuntime` and its bindings.
+To build first and change later, use `prepare_patch(patch)`, which leaves the pool as it
+is, and then `install()` on what it gives.
 
 `VoicePool::apply` and `VoiceSelection::apply` apply a `VoiceControlBatch`
 staged by the pool's slots (`VoicePool::control`) on sounding voices: each

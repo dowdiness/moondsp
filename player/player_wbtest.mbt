@@ -406,7 +406,11 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
       level: 1.0,
       voices: 4,
     } : SamplerVoice).to_patch()
-  let pool = sampler.sampler_pool(ctx)
+  let sounds = Sounds::Sounds(
+    instrument=drums_and(i => test_voice(i).to_patch()),
+    sampler=() => sampler,
+  )
+  let pool = Player(ctx, sounds).scheduler.voices(0)
   assert_eq(pool.bindings(LowpassCutoff).map(b => b.length()), Some(1))
   // The sample's pitch; the envelope's gate is under `Gate`.
   assert_eq(pool.bindings(Note).map(b => b.length()), Some(1))
@@ -636,6 +640,26 @@ test "a player names the instrument whose template makes no pool, apart from the
     setup_error(valid_sounds, sample_rate=768000.0)
     is Some(Scheduler(UnsupportedSampleRate)),
   )
+}
+
+///|
+test "a score with a sound that makes no voices is refused before it can be played" {
+  let p = test_player()
+  let playing = p.compile("note(\"60\")")
+  playing.start()
+  let ungated = @moondsp.Patch::build(b => {
+    b
+    .sine(b.constant(440.0))
+    .shaped_by(b.adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3))
+  })
+  let sounds = p.sounds
+    .add_instrument("good", test_voice(@sound.bass).to_patch())
+    .add_instrument("open", VoicePatch(ungated, voices=2))
+  let error = raised(() => ignore(p.compile("note(\"60\")", sounds~)))
+  guard error is Some(Refused(UnplayableSound(sound, UngatedEnvelope(_)))) else {
+    fail("it is a cue")
+  }
+  assert_eq(sound.name(), "open")
 }
 
 ///|

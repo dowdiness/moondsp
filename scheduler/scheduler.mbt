@@ -7,33 +7,43 @@ struct PatternScheduler {
   block_frames : @transport.BlockFrames
   ctx : @moondsp.DspContext
   mix : Mixer
+  mut voice_tap : (
+    @moondsp.VoiceSlice,
+    (Int32, Onset, @moondsp.VoiceSlice) -> Unit,
+  )?
   mut signal_observer : ((Int64, Int64, Int64, Double, Double) -> Unit)?
   mut rejected_notes : Int32
   compiled : CompiledPlayback
 }
 
 ///|
-/// `takes_shape` says of each pool whether a score can give its notes a shape.
+/// It plays `sounds`, each by its number.
 pub fn PatternScheduler::PatternScheduler(
   _key : @port.Key,
   tempo~ : @transport.Tempo,
   ctx~ : @moondsp.DspContext,
-  pools~ : Array[@moondsp.VoicePool[@control.Control]],
-  takes_shape~ : ReadOnlyArray[Bool],
+  sounds~ : ReadOnlyArray[PoolSpec],
 ) -> PatternScheduler raise SetupError {
   let (sample_rate, block_frames) = transport_format(ctx)
   let clock = @transport.Clock::at_start(tempo, sample_rate)
-  let pools = pools.copy()
-  {
+  let scheduler : PatternScheduler = {
     clock,
     sample_rate,
     block_frames,
     ctx,
-    mix: Mixer(ctx, pools),
-    compiled: CompiledPlayback(pools, takes_shape, clock, block_frames),
+    mix: Mixer(ctx),
+    compiled: CompiledPlayback(clock, block_frames),
+    voice_tap: None,
     signal_observer: None,
     rejected_notes: 0,
   }
+  for number, sound in sounds {
+    sound.check(ctx) catch {
+      error => raise UnplayableSound(number, error)
+    }
+  }
+  scheduler.prepare_pools(sounds[:]).commit()
+  scheduler
 }
 
 ///|
@@ -52,24 +62,31 @@ pub fn PatternScheduler::process(
   reverb_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
   delay_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
 ) -> @transport.ClockStatus {
-  let mix = self.mix
+  let { mix, compiled, .. } = self
   let frames = output.length().min(self.ctx.block_size)
   mix.clear(output, reverb_send, delay_send)
   guard frames > 0 else { return Completed }
   if @read.current(self.compiled.run) is None &&
     self.compiled.carried == 0 &&
     self.active_note_count() == 0 &&
-    !mix.has_followers() {
+    !compiled.pools.any(pool => pool.voices.has_followers()) {
     let mut offset = 0
     while offset < frames {
       let count = mix.places.slice(frames - offset)
-      mix.render_pools_slice(offset, count, output, reverb_send, delay_send)
+      mix.render_pools_slice(
+        compiled.pools,
+        offset,
+        count,
+        output,
+        reverb_send,
+        delay_send,
+      )
       offset += count
     }
   } else if self.render_compiled(frames, output, reverb_send, delay_send)
     is Exhausted {
     mix.clear(output, reverb_send, delay_send)
-    mix.silence()
+    mix.silence(compiled.pools)
     self.compiled.reset()
     return Exhausted
   }
@@ -84,8 +101,8 @@ pub fn PatternScheduler::last_sanitized_count(self : PatternScheduler) -> Int32 
 
 ///|
 pub fn PatternScheduler::active_note_count(self : PatternScheduler) -> Int32 {
-  for slots in self.compiled.voices; total = 0 {
-    let slot_count = for row in slots; n = 0 {
+  for pool in self.compiled.pools; total = 0 {
+    let slot_count = for row in pool.notes; n = 0 {
       continue if row.gated { n + 1 } else { n }
     } nobreak {
       n
