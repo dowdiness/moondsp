@@ -3,7 +3,6 @@
 struct BusReader {
   time : Position
   age : Position
-  located : Position
   mut speed : Int64
   mut span : Int64
   mut before : Bool
@@ -15,7 +14,6 @@ pub fn bus_reader() -> BusReader {
   {
     time: Position(),
     age: Position(),
-    located: Position(),
     speed: 1L,
     span: 1L,
     before: false,
@@ -265,10 +263,10 @@ fn BusReader::provider(
 
 ///|
 /// Return the encoded control key set by `op` for `instrument_slot` (or `-1`
-/// when `op` does not apply to this onset, or stands for an effect). It has either its one key, or two
-/// words with a bit for each instrument it sets and then their keys in slot
-/// order. So the cost does not depend on how many it sets, and it has no words
-/// for the others.
+/// when `op` does not apply to this onset, or stands for an effect). It has
+/// either its one key, or two words with a bit for each instrument it sets and
+/// then their keys in slot order. So the cost does not depend on how many it
+/// sets, and it has no words for the others.
 fn op_key_for_instrument(
   w : Image,
   op : Int32,
@@ -296,17 +294,18 @@ fn op_key_for_instrument(
 }
 
 ///|
-/// A route is a chain of words by three: the next one outward, the control that is set
-/// there, and the clock on which its value is read. An effect that stands after a phrase
-/// is a mark in the chain. Instead of a control it has the number of the effect, as
-/// `encode_place` writes it. Below 0: the word is that of a control.
+/// A route is a chain of words by three: the next one outward, the control that
+/// is set there, and the clock on which its value is read. An effect that
+/// stands after a phrase is a mark in the chain. Instead of a control it has
+/// the number of the effect, as `encode_place` writes it. Below 0: the word is
+/// that of a control.
 fn place_of(op : Int32) -> Int32 {
   -op - 1
 }
 
 ///|
-/// Whether a note that reads `key` stops at `op`. What is about sound after an effect is
-/// about the whole.
+/// Whether a note that reads `key` stops at `op`. What is about sound after an
+/// effect is about the whole.
 fn ends_at(op : Int32, key : @control.Control) -> Bool {
   place_of(op) >= 0 && key.is_about_sound()
 }
@@ -376,18 +375,48 @@ fn eval_control_op(
 }
 
 ///|
-priv enum WalkKind {
-  WalkOnset
-  WalkFollow
-  WalkPlace
+priv enum WalkMode {
+  Onset
+  Follow
+  Place
 }
 
 ///|
-/// Material time `(c + num/den)` located by the most recent
-/// `read_followed_controls` call on `bus`.
-pub fn located_time(bus : BusReader) -> Double {
-  let t = bus.located
-  t.c.to_double() + t.num.to_double() / t.den.to_double()
+/// Resolve which flat buffer slot `encoded_key` writes to under `mode`, or `-1`
+/// if this route step should be skipped.
+fn resolve_walk_slot(
+  mode : WalkMode,
+  schema : ParamSchema,
+  mask_lo : UInt64,
+  mask_hi : UInt64,
+  encoded_key : Int32,
+  passed_effect : Bool,
+) -> Int32 {
+  match mode {
+    Onset =>
+      if passed_effect && @control.Control::is_encoded_about_sound(encoded_key) {
+        -1
+      } else {
+        schema.slot_of_encoded(encoded_key)
+      }
+    Follow =>
+      if passed_effect && @control.Control::is_encoded_about_sound(encoded_key) {
+        -1
+      } else {
+        let slot = schema.slot_of_encoded(encoded_key)
+        if has_mask_bit(mask_lo, mask_hi, slot) {
+          slot
+        } else {
+          -1
+        }
+      }
+    Place =>
+      if @control.Control::is_encoded_about_sound(encoded_key) {
+        encoded_key
+      } else {
+        -1
+      }
+  }
 }
 
 ///|
@@ -395,9 +424,9 @@ pub fn located_time(bus : BusReader) -> Double {
 /// and effect-place reads. All walk state lives on the stack (zero retention).
 fn walk_route(
   bus : BusReader,
-  w : Image,
-  start_link : Int32,
-  kind : WalkKind,
+  image : Image,
+  first_link : Int32,
+  mode : WalkMode,
   c : Int64,
   num : Int64,
   den : Int64,
@@ -409,119 +438,49 @@ fn walk_route(
   mask_hi : UInt64,
   values : FixedArray[@control.ControlValue],
 ) -> Unit {
-  let mut link = start_link
-  let mut has_passed = false
-  while link != 0 {
+  let mut route_link = first_link
+  let mut passed_effect = false
+  while route_link != 0 {
     bus.visits += 1
-    let op = w[link + 1]
-    let clock = w[link + 2]
-    link = w[link]
-    if place_of(op) >= 0 {
-      match kind {
-        WalkPlace => break
-        WalkFollow =>
-          if (mask_lo & sound_control_mask.lnot()) == 0UL && mask_hi == 0UL {
+    let control_op = image[route_link + 1]
+    let clock_link = image[route_link + 2]
+    route_link = image[route_link]
+    if place_of(control_op) >= 0 {
+      match mode {
+        Place => break
+        Follow =>
+          if !has_non_sound_bit(mask_lo, mask_hi) {
             break
           } else {
-            has_passed = true
+            passed_effect = true
             continue
           }
-        WalkOnset => {
-          has_passed = true
+        Onset => {
+          passed_effect = true
           continue
         }
       }
     }
-    let code = op_key_for_instrument(w, op, instrument_slot)
-    if code < 0 {
+    let encoded_key = op_key_for_instrument(image, control_op, instrument_slot)
+    if encoded_key < 0 {
       continue
     }
-    let slot = match kind {
-      WalkOnset =>
-        if has_passed && @control.Control::is_encoded_about_sound(code) {
-          -1
-        } else {
-          schema_slot_of_encoded(schema, code)
-        }
-      WalkFollow =>
-        if has_passed && @control.Control::is_encoded_about_sound(code) {
-          -1
-        } else {
-          let s = schema_slot_of_encoded(schema, code)
-          if has_mask_bit(mask_lo, mask_hi, s) {
-            s
-          } else {
-            -1
-          }
-        }
-      WalkPlace =>
-        if @control.Control::is_encoded_about_sound(code) {
-          code
-        } else {
-          -1
-        }
-    }
+    let slot = resolve_walk_slot(
+      mode, schema, mask_lo, mask_hi, encoded_key, passed_effect,
+    )
     if slot < 0 {
       continue
     }
     let outer = eval_control_op(
-      bus, w, op, clock, c, num, den, entry_tick, ticks,
+      bus, image, control_op, clock_link, c, num, den, entry_tick, ticks,
     )
     if !outer.is_absent() {
       values[slot] = @control.Control::apply_encoded(
-        code,
+        encoded_key,
         current=values[slot],
         outer~,
       )
     }
-  }
-}
-
-///|
-/// Populate `values[0 ..< schema_slot_count(schema)]` with all controls active
-/// for the onset at `index`, applying row defaults for absent `Pan`, `Begin`,
-/// and `End`.
-pub fn read_onset_controls(
-  bus : BusReader,
-  query : ScoreQuery,
-  index : Int32,
-  values : FixedArray[@control.ControlValue],
-  schema~ : ParamSchema,
-  instrument_slot~ : Int32,
-) -> Unit {
-  let absent = @control.ControlValue::absent()
-  let slot_count = schema_slot_count(schema)
-  for j in 0..<slot_count {
-    values[j] = absent
-  }
-  let { lo, route, .. } = query.rows[index]
-  walk_route(
-    bus,
-    query.image,
-    -route,
-    WalkOnset,
-    lo.c,
-    lo.num,
-    lo.den,
-    query.entry_tick,
-    query.ticks,
-    instrument_slot,
-    schema,
-    0UL,
-    0UL,
-    values,
-  )
-  let pan_idx = @control.Control::Pan.encode()
-  if values[pan_idx].is_absent() {
-    values[pan_idx] = default_pan(query, index)
-  }
-  let begin_idx = @control.Control::Begin.encode()
-  if values[begin_idx].is_absent() {
-    values[begin_idx] = default_begin(query, index)
-  }
-  let end_idx = @control.Control::End.encode()
-  if values[end_idx].is_absent() {
-    values[end_idx] = default_end(query, index)
   }
 }
 

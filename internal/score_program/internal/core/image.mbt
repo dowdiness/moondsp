@@ -114,17 +114,17 @@ pub fn read_mixed(
 ) -> @control.ControlValue {
   let code = key.encode()
   let schema = if key.is_instrument_param() {
-    param_schema([key])
+    ParamSchema([key])
   } else {
-    empty_schema
+    builtin_schema
   }
-  let slot = schema_slot_of_encoded(schema, code)
+  let slot = schema.slot_of_encoded(code)
   let values = FixedArray::make(slot + 1, @control.ControlValue::absent())
   walk_route(
     bus,
     Local(w),
     -route,
-    WalkFollow,
+    Follow,
     c,
     num,
     den,

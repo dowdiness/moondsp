@@ -39,10 +39,7 @@ fn follow_places(
   let bus = @read.bus_reader()
   let reader = @read.place_reader(bus)
   let controls = @control.Control::all()
-  let place_said = FixedArray::make(
-    controls.length(),
-    @control.ControlValue::absent(),
-  )
+  let place_said = @read.ControlFrame()
   let number = (value : @control.ControlValue) => {
     match value.get() {
       Some(value) => "\{(value * 1000.0).round() / 1000.0}"
@@ -72,10 +69,10 @@ fn follow_places(
             words.push(number(@read.place_value(reader, way, op)))
           }
         }
-        @read.read_place_controls(reader, way, place_said)
-        for ci, key in controls {
-          if !place_said[ci].is_absent() {
-            words.push("\{key.name()} \{number(place_said[ci])}")
+        place_said.read_place(reader, way)
+        for key in controls {
+          if !place_said[key].is_absent() {
+            words.push("\{key.name()} \{number(place_said[key])}")
           }
         }
         said.push("\{i} \{words.join(" ")}".trim_end().to_owned())

@@ -34,8 +34,6 @@ pub const DEPTH_LIMIT : Int32 = 64
 
 pub const END_OUT_OF_RANGE : Int64 = -2
 
-pub const FOLLOWER_MASK_BITS : Int32 = 128
-
 pub const FRAMES : Int32 = 11
 
 pub const HEADER_KIND : Int32 = 14
@@ -180,7 +178,7 @@ pub fn arena_words(Int32) -> FixedArray[Int32]
 
 pub fn begin_window(Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
-pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema~ : ParamSchema) -> Unit
+pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : ParamSchema) -> Unit
 
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
 
@@ -218,8 +216,6 @@ pub fn detach(Performance) -> Unit
 
 pub fn emitted(ScoreQuery) -> Int32
 
-pub fn empty_param_schema() -> ParamSchema
-
 pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
 
 pub fn encode_place(Int32) -> Int32
@@ -248,8 +244,6 @@ pub fn follower_work(Follower) -> Int32
 
 pub fn follows(Follower, @control.Control) -> Bool
 
-pub fn has_follow_slot(Follower, Int32) -> Bool
-
 pub fn header_fits_pools(Int32) -> Bool
 
 pub fn image_words(Program) -> Int32
@@ -263,8 +257,6 @@ pub fn is_onset(ScoreQuery, Int32) -> Bool
 pub fn is_song(Program) -> Bool
 
 pub fn joint_ranks(RankCursor, RankCursor) -> Unit
-
-pub fn located_time(BusReader) -> Double
 
 pub fn loop_predecessors(ScoreMatch) -> Predecessors?
 
@@ -291,8 +283,6 @@ pub fn occurrence_count(Program) -> Int32
 pub fn onset_numerator(@clock_grid.Position) -> Int64
 
 pub fn onset_work(Program) -> Int32
-
-pub fn param_schema(ReadOnlyArray[@control.Control]) -> ParamSchema
 
 pub fn part_repetition(ScoreQuery) -> Int64
 
@@ -328,13 +318,7 @@ pub fn ranks(RankCursor) -> FixedArray[Int32]
 
 pub fn read_at(PlaceReader, Performance, Int64) -> Unit
 
-pub fn read_followed_controls(Follower, BusReader, @transport.Clock, FixedArray[@value.ControlValue]) -> Bool
-
 pub fn read_mixed(BusReader, FixedArray[Int32], Int32, @control.Control, Int64, Int64, Int64, Int64, Int64) -> @value.ControlValue
-
-pub fn read_onset_controls(BusReader, ScoreQuery, Int32, FixedArray[@value.ControlValue], schema~ : ParamSchema, instrument_slot~ : Int32) -> Unit
-
-pub fn read_place_controls(PlaceReader, Int32, FixedArray[@value.ControlValue]) -> Unit
 
 pub fn replace(Performance, ScoreMatch) -> Bool
 
@@ -392,12 +376,6 @@ pub fn row_voice(ScoreRow) -> Int32
 
 pub fn rows(Performance) -> ScoreQuery
 
-pub fn schema_slot_count(ParamSchema) -> Int32
-
-pub fn schema_slot_of(ParamSchema, @control.Control) -> Int32
-
-pub fn schema_slot_of_encoded(ParamSchema, Int32) -> Int32
-
 pub fn score_i64(FixedArray[Int32], Int32) -> Int64
 
 pub fn seal(FixedArray[Int32], Int32) -> Program
@@ -447,11 +425,29 @@ type Arena
 
 type BusReader
 
+type ControlFrame
+pub fn ControlFrame::ControlFrame(capacity? : Int32) -> Self
+pub fn ControlFrame::for_follows() -> Self
+pub fn ControlFrame::for_schema(ParamSchema) -> Self
+#alias("_[_]")
+pub fn ControlFrame::get(Self, @control.Control) -> @value.ControlValue
+pub fn ControlFrame::material_time(Self) -> Double
+pub fn ControlFrame::read_follows(Self, Follower, BusReader, @transport.Clock) -> Bool
+pub fn ControlFrame::read_onset(Self, BusReader, ScoreQuery, Int32, schema? : ParamSchema) -> Unit
+pub fn ControlFrame::read_place(Self, PlaceReader, Int32) -> Unit
+pub fn ControlFrame::schema(Self) -> ParamSchema
+#alias("_[_]=_")
+pub fn ControlFrame::set(Self, @control.Control, @value.ControlValue) -> Unit
+
 type Follower
 
 type Material
 
 type ParamSchema
+pub fn ParamSchema::ParamSchema(ReadOnlyArray[@control.Control]) -> Self
+pub fn ParamSchema::builtins() -> Self
+pub fn ParamSchema::slot_count(Self) -> Int32
+pub fn ParamSchema::slot_of(Self, @control.Control) -> Int32
 
 type Performance
 

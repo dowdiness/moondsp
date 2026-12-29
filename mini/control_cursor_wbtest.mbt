@@ -1,27 +1,16 @@
 ///|
 /// Test helper reading a single control key from a compiled `ScoreQuery` row
-/// via `read_onset_controls` (including `Pan`/`Begin`/`End` row defaults).
+/// via `ControlFrame::read_onset` (including `Pan`/`Begin`/`End` row defaults).
 fn test_read_control(
   q : @build.ScoreQuery,
   index : Int32,
   bus : @build.BusReader,
   key : @control.Control,
 ) -> @control.ControlValue {
-  let schema = @read.param_schema([key])
-  let values = FixedArray::make(
-    @read.schema_slot_count(schema),
-    @control.ControlValue::absent(),
-  )
-  let inst_slot = @control.Control::encoded_instrument(key.encode())
-  @build.read_onset_controls(
-    bus,
-    q,
-    index,
-    values,
-    schema~,
-    instrument_slot=inst_slot,
-  )
-  values[@read.schema_slot_of(schema, key)]
+  let schema = @read.ParamSchema([key])
+  let controls = @read.ControlFrame::for_schema(schema)
+  controls.read_onset(bus, q, index, schema~)
+  controls[key]
 }
 
 ///|
@@ -93,22 +82,14 @@ fn collect_cursor_rows(
         Some(idx) => inst_params[idx]
         None => []
       }
-      let schema = @read.param_schema(ReadOnlyArray::from_array(param_keys))
-      let flat = FixedArray::make(
-        @read.schema_slot_count(schema),
-        @control.ControlValue::absent(),
-      )
-      @build.read_onset_controls(
-        bus_cursor,
-        q,
-        i,
-        flat,
-        schema~,
-        instrument_slot=inst_slot,
-      )
-      let common = FixedArray::makei(score_controls.length(), j => flat[j])
+      let schema = @read.ParamSchema(ReadOnlyArray::from_array(param_keys))
+      let controls = @read.ControlFrame::for_schema(schema)
+      controls.read_onset(bus_cursor, q, i, schema~)
+      let common = FixedArray::makei(score_controls.length(), j => {
+        controls[score_controls[j]]
+      })
       let params = FixedArray::makei(param_keys.length(), p_idx => {
-        flat[@read.schema_slot_of(schema, param_keys[p_idx])]
+        controls[param_keys[p_idx]]
       })
       collected.push((common, params))
     }

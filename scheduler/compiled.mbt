@@ -81,9 +81,9 @@ fn CompiledPlayback::CompiledPlayback(
         params.push(k)
       }
     }
-    let schema = @read.param_schema(ReadOnlyArray::from_array(params))
-    if @read.schema_slot_count(schema) > max_slots {
-      max_slots = @read.schema_slot_count(schema)
+    let schema = @read.ParamSchema(ReadOnlyArray::from_array(params))
+    if schema.slot_count() > max_slots {
+      max_slots = schema.slot_count()
     }
     let defaults : PoolDefaults = {
       gain: pool_default(pool, Gain),
@@ -113,13 +113,9 @@ fn CompiledPlayback::CompiledPlayback(
     session,
     bus,
     follow_feed: {
-      values: FixedArray::make(
-        @read.FOLLOWER_MASK_BITS,
-        @control.ControlValue::absent(),
-      ),
+      controls: @read.ControlFrame::for_follows(),
       row: rows[0],
       sample: 0L,
-      material: 0.0,
       report: None,
     },
     place_reader: @read.place_reader(bus),
@@ -491,11 +487,10 @@ priv struct NoteRow {
   onset : Onset
   span : @read.Span
   binding : @read.Follower
-  /// Single flat control buffer `[0 ..< 23 + max_P]` indexed by `schema`.
-  values : FixedArray[@control.ControlValue]
-  /// Cached signal serial per `schema` slot, populated at onset when observing.
+  /// Onset control snapshot indexed by `@control.Control`.
+  controls : @read.ControlFrame
+  /// Cached signal serial per schema slot, populated at onset when observing.
   serials : FixedArray[Int64]
-  mut schema : @read.ParamSchema
   mut pool : Int32
   /// The place that it plays into, or -1.
   mut place : Int32
@@ -515,9 +510,8 @@ fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
     onset: Onset(),
     span: @read.span(),
     binding: @read.follower(),
-    values: FixedArray::make(max_slots, @control.ControlValue::absent()),
+    controls: @read.ControlFrame(capacity=max_slots),
     serials: FixedArray::make(max_slots, 0L),
-    schema: @read.empty_param_schema(),
     pool: 0,
     place: -1,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
@@ -531,26 +525,11 @@ fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
 }
 
 ///|
-fn control_index(k : @control.Control) -> Int32 {
-  k.encode()
-}
-
-///|
-fn NoteRow::slot_of(self : NoteRow, k : @control.Control) -> Int32 {
-  @read.schema_slot_of(self.schema, k)
-}
-
-///|
 fn NoteRow::value(
   self : NoteRow,
-  k : @control.Control,
+  key : @control.Control,
 ) -> @control.ControlValue {
-  let slot = self.slot_of(k)
-  if slot >= 0 {
-    self.values[slot]
-  } else {
-    @control.ControlValue::absent()
-  }
+  self.controls[key]
 }
 
 ///|
@@ -558,15 +537,15 @@ fn NoteRow::cache_serials(
   self : NoteRow,
   keys : ReadOnlyArray[@control.Control],
 ) -> Unit {
-  let slot_count = @read.schema_slot_count(self.schema)
-  for j in 0..<slot_count {
-    self.serials[j] = 0L
+  let schema = self.controls.schema()
+  for slot in 0..<schema.slot_count() {
+    self.serials[slot] = 0L
   }
-  for k in keys {
-    if @read.follows(self.binding, k) {
-      let slot = self.slot_of(k)
+  for key in keys {
+    if @read.follows(self.binding, key) {
+      let slot = schema.slot_of(key)
       if slot >= 0 {
-        self.serials[slot] = @read.signal_serial(self.binding, k)
+        self.serials[slot] = @read.signal_serial(self.binding, key)
       }
     }
   }
@@ -579,13 +558,12 @@ fn NoteRow::follows(self : NoteRow, key : @control.Control) -> Bool {
 
 ///|
 /// Reusable feed for steady-state follow pushes (both live and observing).
-/// Filled once per active voice by `read_followed_controls`, then read in O(1)
-/// by `VoicePool::push_follows` with zero score-image access.
+/// Filled once per active voice by `ControlFrame::read_follows`, then read in
+/// O(1) by `VoicePool::push_follows` with zero score-image access.
 priv struct FollowFeed {
-  values : FixedArray[@control.ControlValue]
+  controls : @read.ControlFrame
   mut row : NoteRow
   mut sample : Int64
-  mut material : Double
   mut report : ((Int64, Int64, Int64, Double, Double) -> Unit)?
 }
 
@@ -594,21 +572,20 @@ fn FollowFeed::value(
   self : FollowFeed,
   key : @control.Control,
 ) -> @control.ControlValue {
-  let slot = @read.schema_slot_of(self.row.schema, key)
-  if slot < 0 || !@read.has_follow_slot(self.row.binding, slot) {
-    return @control.ControlValue::absent()
-  }
-  let value = self.values[slot]
+  let value = self.controls[key]
   if !value.is_absent() && self.report is Some(report) {
-    let serial = self.row.serials[slot]
-    if serial > 0L {
-      report(
-        self.sample,
-        self.row.onset.epoch,
-        serial,
-        self.material,
-        value.unwrap_or(0.0),
-      )
+    let slot = self.controls.schema().slot_of(key)
+    if slot >= 0 {
+      let serial = self.row.serials[slot]
+      if serial > 0L {
+        report(
+          self.sample,
+          self.row.onset.epoch,
+          serial,
+          self.controls.material_time(),
+          value.unwrap_or(0.0),
+        )
+      }
     }
   }
   value

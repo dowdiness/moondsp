@@ -14,15 +14,13 @@ pub const DEPTH_LIMIT : Int32 = 64
 
 pub const END_OUT_OF_RANGE : Int64 = -2
 
-pub const FOLLOWER_MASK_BITS : Int32 = 128
-
 pub const OPEN_END : Int64 = -1
 
 pub const READ_LIMIT : Int32 = 8192
 
 pub fn begin_window(@core.Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
-pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema~ : @core.ParamSchema) -> Unit
+pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : ParamSchema) -> Unit
 
 pub fn bus_reader() -> @core.BusReader
 
@@ -31,8 +29,6 @@ pub fn compatible(@core.ScoreMatch) -> Bool
 pub fn copy_bindings(@core.ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn current(@core.Performance) -> @core.Program?
-
-pub fn empty_param_schema() -> @core.ParamSchema
 
 pub fn end_cycle(@core.Program) -> Double
 
@@ -54,15 +50,11 @@ pub fn follower_work(@core.Follower) -> Int32
 
 pub fn follows(@core.Follower, @control.Control) -> Bool
 
-pub fn has_follow_slot(@core.Follower, Int32) -> Bool
-
 pub fn image_words(@core.Program) -> Int32
 
 pub fn is_onset(@core.ScoreQuery, Int32) -> Bool
 
 pub fn is_song(@core.Program) -> Bool
-
-pub fn located_time(@core.BusReader) -> Double
 
 pub fn matches_candidate(@core.ScoreMatch, @core.Program) -> Bool
 
@@ -80,8 +72,6 @@ pub fn occurrence_count(@core.Program) -> Int32
 
 pub fn onset_work(@core.Program) -> Int32
 
-pub fn param_schema(ReadOnlyArray[@control.Control]) -> @core.ParamSchema
-
 pub fn part_repetition(@core.ScoreQuery) -> Int64
 
 pub fn pitch(@core.ScoreQuery, Int32) -> Double
@@ -95,12 +85,6 @@ pub fn place_value(@core.PlaceReader, Int32, Int32) -> @value.ControlValue
 pub fn project_span(@core.ScoreQuery, Int32, @core.Span) -> @transport.ClockStatus
 
 pub fn read_at(@core.PlaceReader, @core.Performance, Int64) -> Unit
-
-pub fn read_followed_controls(@core.Follower, @core.BusReader, @transport.Clock, FixedArray[@value.ControlValue]) -> Bool
-
-pub fn read_onset_controls(@core.BusReader, @core.ScoreQuery, Int32, FixedArray[@value.ControlValue], schema~ : @core.ParamSchema, instrument_slot~ : Int32) -> Unit
-
-pub fn read_place_controls(@core.PlaceReader, Int32, FixedArray[@value.ControlValue]) -> Unit
 
 pub fn reservation(Int32) -> @core.Reservation
 
@@ -117,12 +101,6 @@ pub fn retire(@core.Follower) -> Unit
 pub fn row_count(@core.ScoreQuery) -> Int32
 
 pub fn rows(@core.Performance) -> @core.ScoreQuery
-
-pub fn schema_slot_count(@core.ParamSchema) -> Int32
-
-pub fn schema_slot_of(@core.ParamSchema, @control.Control) -> Int32
-
-pub fn schema_slot_of_encoded(@core.ParamSchema, Int32) -> Int32
 
 pub fn signal_serial(@core.Follower, @control.Control) -> Int64
 
@@ -149,6 +127,25 @@ pub fn transfer(@core.Follower, @core.Follower) -> Unit
 // Errors
 
 // Types and methods
+type ControlFrame
+pub fn ControlFrame::ControlFrame(capacity? : Int32) -> Self
+pub fn ControlFrame::for_follows() -> Self
+pub fn ControlFrame::for_schema(ParamSchema) -> Self
+#alias("_[_]")
+pub fn ControlFrame::get(Self, @control.Control) -> @value.ControlValue
+pub fn ControlFrame::material_time(Self) -> Double
+pub fn ControlFrame::read_follows(Self, @core.Follower, @core.BusReader, @transport.Clock) -> Bool
+pub fn ControlFrame::read_onset(Self, @core.BusReader, @core.ScoreQuery, Int32, schema? : ParamSchema) -> Unit
+pub fn ControlFrame::read_place(Self, @core.PlaceReader, Int32) -> Unit
+pub fn ControlFrame::schema(Self) -> ParamSchema
+#alias("_[_]=_")
+pub fn ControlFrame::set(Self, @control.Control, @value.ControlValue) -> Unit
+
+type ParamSchema
+pub fn ParamSchema::ParamSchema(ReadOnlyArray[@control.Control]) -> Self
+pub fn ParamSchema::builtins() -> Self
+pub fn ParamSchema::slot_count(Self) -> Int32
+pub fn ParamSchema::slot_of(Self, @control.Control) -> Int32
 
 // Type aliases
 pub using @core {type BusReader}
@@ -156,8 +153,6 @@ pub using @core {type BusReader}
 pub using @core {type Follower}
 
 pub using @core {type Material}
-
-pub using @core {type ParamSchema}
 
 pub using @core {type Performance}
 

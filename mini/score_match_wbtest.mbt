@@ -172,15 +172,12 @@ test "following a declared control costs the same for the last of many instrumen
     let key = catalog.instrument(sound).unwrap().control("level").unwrap().key.in_bank(
       sound.code(),
     )
-    let schema = @read.param_schema([key])
+    let schema = @read.ParamSchema([key])
     @read.bind_follower(follower, rows, 0, [key], schema~)
     let bus = @build.bus_reader()
-    let values = FixedArray::make(
-      @read.FOLLOWER_MASK_BITS,
-      @control.ControlValue::absent(),
-    )
-    assert_true(@read.read_followed_controls(follower, bus, clock, values))
-    assert_eq(values[@read.schema_slot_of(schema, key)].get(), Some(0.0))
+    let followed = @read.ControlFrame::for_follows()
+    assert_true(followed.read_follows(follower, bus, clock))
+    assert_eq(followed[key].get(), Some(0.0))
     assert_eq(@build.visits(bus), 2)
     assert_eq(@read.follower_work(follower), 2)
   }

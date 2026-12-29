@@ -14,8 +14,8 @@ struct Place {
   /// Its marks on the routes of the score.
   ways : ReadOnlyArray[Int32]
   /// What the score changes in the graphs: values in the brackets, and filters.
-  inputs : FixedArray[PlaceControl]
-  filters : FixedArray[PlaceControl]
+  inputs : FixedArray[PlaceControl[Int32]]
+  filters : FixedArray[PlaceControl[@control.Control]]
   strip : Strip
   /// Whether the score has said something to it.
   mut is_told : Bool
@@ -40,13 +40,29 @@ pub(all) struct PlaceValue {
 
 ///|
 /// A control of the graphs of a place.
-priv struct PlaceControl {
+priv struct PlaceControl[S] {
   left : @moondsp.ParamHandle[@moondsp.PatchControl]
   right : @moondsp.ParamHandle[@moondsp.PatchControl]
-  /// What reads it in the program, or the code of a filter's control.
-  source : Int32
+  /// What reads it in the program (for bracket inputs) or its `@control.Control` (for filters).
+  source : S
   usual : Double
   mut value : Double
+}
+
+///|
+fn[S] bind_place_control(
+  left : @moondsp.PatchRuntime[@moondsp.PatchControl],
+  right : @moondsp.PatchRuntime[@moondsp.PatchControl],
+  key : @moondsp.PatchControl,
+  source : S,
+  usual : Double,
+) -> PlaceControl[S]? {
+  // An effect need not use all its inputs, or have filters after it.
+  match (left.control(key), right.control(key)) {
+    (Some(left), Some(right)) =>
+      Some(PlaceControl::{ left, right, source, usual, value: usual, })
+    _ => None
+  }
 }
 
 ///|
@@ -62,14 +78,6 @@ pub fn Place::Place(
 ) -> Place raise @moondsp.PatchCompileError {
   let left = @moondsp.PatchRuntime(patch, ctx, glides=true)
   let right = @moondsp.PatchRuntime(patch, ctx, glides=true)
-  let control = (key, source, usual) => {
-    // An effect need not use all its inputs, or have filters after it.
-    match (left.control(key), right.control(key)) {
-      (Some(left), Some(right)) =>
-        Some(PlaceControl::{ left, right, source, usual, value: usual, })
-      _ => None
-    }
-  }
   let filters : Array[(@moondsp.PatchControl, @control.Control)] = [
     (LowpassCutoff, LowpassCutoff),
     (LowpassResonance, LowpassResonance),
@@ -85,15 +93,19 @@ pub fn Place::Place(
     input: @moondsp.PlaceInput(ctx),
     ways,
     inputs: FixedArray::from_array(
-      inputs.filter_map(each => control(each.key, each.reader, each.usual))[:],
+      inputs.filter_map(each => {
+        bind_place_control(left, right, each.key, each.reader, each.usual)
+      })[:],
     ),
     filters: FixedArray::from_array(
       filters.filter_map(each => {
-        let (key, code) = each
+        let (key, filter_control) = each
         patch
         .bindings()
         .default_value(key)
-        .bind(usual => control(key, code.encode(), usual))
+        .bind(usual => {
+          bind_place_control(left, right, key, filter_control, usual)
+        })
       })[:],
     ),
     strip: Strip(),
@@ -106,14 +118,18 @@ pub fn Place::Place(
 }
 
 ///|
-fn Place::apply(self : Place, control : PlaceControl) -> Unit {
+fn[S] Place::apply(self : Place, control : PlaceControl[S]) -> Unit {
   // One that the graph refuses keeps its last value, as in a voice.
   ignore(self.left.set_handle(control.left, control.value))
   ignore(self.right.set_handle(control.right, control.value))
 }
 
 ///|
-fn Place::set(self : Place, control : PlaceControl, value : Double) -> Unit {
+fn[S] Place::set(
+  self : Place,
+  control : PlaceControl[S],
+  value : Double,
+) -> Unit {
   if control.value != value {
     control.value = value
     self.apply(control)
@@ -127,7 +143,7 @@ fn Place::set(self : Place, control : PlaceControl, value : Double) -> Unit {
 fn Place::follow(
   self : Place,
   reader : @read.PlaceReader,
-  said : FixedArray[@control.ControlValue],
+  said : @read.ControlFrame,
   period : Int32,
 ) -> Unit {
   let way = @read.find_way(reader, self.ways)
@@ -136,7 +152,7 @@ fn Place::follow(
     let value = @read.place_value(reader, way, input.source)
     self.set(input, value.unwrap_or(input.usual))
   }
-  @read.read_place_controls(reader, way, said)
+  said.read_place(reader, way)
   for filter in self.filters {
     self.set(filter, said[filter.source].unwrap_or(filter.usual))
   }
@@ -300,7 +316,7 @@ struct Places {
   sections : ReadOnlyArray[Int32]
   fade : Int32
   /// What the score says to the place that is read, by control.
-  said : FixedArray[@control.ControlValue]
+  said : @read.ControlFrame
   /// How often they are looked at, in samples. So nothing depends on the blocks of a
   /// host.
   period : Int32
@@ -328,7 +344,7 @@ pub fn Places::Places(
     inputs: FixedArray::from_array(places.map(place => place.input)[:]),
     sections,
     fade: (HUM_FADE_SECONDS * ctx.sample_rate.hz).to_int().max(1),
-    said: FixedArray::make(controls.length(), @control.ControlValue::absent()),
+    said: @read.ControlFrame(),
     period: ctx.block_size,
     age: 0,
   }
@@ -344,7 +360,7 @@ pub let no_places : Places = {
   inputs: [],
   sections: [],
   fade: 1,
-  said: [],
+  said: @read.ControlFrame(),
   period: 1,
   age: 0,
 }

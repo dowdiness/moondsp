@@ -54,23 +54,16 @@ fn verify_score_cost_invariants(
   let bus_follow = @build.bus_reader()
   let binding = @read.follower()
   let schemas = FixedArray::makei(pool_keys.length(), p => {
-    @read.param_schema(pool_keys[p])
+    @read.ParamSchema(pool_keys[p])
   })
   let mut max_slots = score_controls.length()
   for s in schemas {
-    let n = @read.schema_slot_count(s)
-    if n > max_slots {
-      max_slots = n
+    if s.slot_count() > max_slots {
+      max_slots = s.slot_count()
     }
   }
-  let onset_values = FixedArray::make(
-    max_slots,
-    @control.ControlValue::absent(),
-  )
-  let follow_values = FixedArray::make(
-    @read.FOLLOWER_MASK_BITS,
-    @control.ControlValue::absent(),
-  )
+  let onset_controls = @read.ControlFrame(capacity=max_slots)
+  let follow_controls = @read.ControlFrame::for_follows()
   let clock = @transport.Clock::at_start(
     @transport.Tempo(120.0),
     @transport.SampleRate(48000.0),
@@ -118,19 +111,12 @@ fn verify_score_cost_invariants(
       for i in 0..<@build.row_count(q) {
         rows_checked += 1
         let sound = catalog.sound_at(@read.sound(q, i))
-        let (inst_slot, pool) = match sound.kind {
-          Instrument => (sound.slot, INSTRUMENT_BASE + sound.slot)
-          Sample => (-1, 0)
+        let pool = match sound.kind {
+          Instrument => INSTRUMENT_BASE + sound.slot
+          Sample => 0
         }
         let schema = schemas[pool]
-        @build.read_onset_controls(
-          bus_onset,
-          q,
-          i,
-          onset_values,
-          schema~,
-          instrument_slot=inst_slot,
-        )
+        onset_controls.read_onset(bus_onset, q, i, schema~)
         let keys = pool_keys[pool]
         @read.bind_follower(binding, q, i, keys, schema~)
         for r_idx in 0..<req_len {
@@ -141,13 +127,10 @@ fn verify_score_cost_invariants(
           )
         }
         let follow_before = @build.visits(bus_follow)
-        if @read.read_followed_controls(
-            binding, bus_follow, clock, follow_values,
-          ) {
+        if follow_controls.read_follows(binding, bus_follow, clock) {
           for k in keys {
             if @read.follows(binding, k) {
-              let slot = @read.schema_slot_of(schema, k)
-              let sampled = follow_values[slot]
+              let sampled = follow_controls[k]
               total_follow_samples += 1
               if req_len > 0 && !sampled.is_absent() {
                 let v = sampled.unwrap_or(0.0)

@@ -168,7 +168,6 @@ fn check_window(
 ) -> Unit raise {
   let w = score.words
   let bus = @build.bus_reader()
-  let empty_schema = @read.empty_param_schema()
   let binding = @read.follower()
   let image = ScoreImage(w)
   let material = image.material_for_part(part)
@@ -192,13 +191,7 @@ fn check_window(
         Instrument => INSTRUMENT_BASE + note.sound.slot
         Sample => 0
       }
-      @read.bind_follower(
-        binding,
-        q,
-        i,
-        score_controls,
-        schema=@read.empty_param_schema(),
-      )
+      @read.bind_follower(binding, q, i, score_controls)
       assert_true(
         @read.follower_work(binding) <=
         @read.follower_maximum(score.program, pool),
@@ -215,24 +208,10 @@ fn check_window(
           (score_i64(w, pos), score_i64(w, pos + 2), score_i64(w, pos + 4)),
         )
       }
-      let raw_controls = FixedArray::make(
-        score_controls.length(),
-        @control.ControlValue::absent(),
-      )
-      let inst_slot = match note.sound.kind {
-        Instrument => note.sound.slot
-        Sample => -1
-      }
-      @build.read_onset_controls(
-        bus,
-        q,
-        i,
-        raw_controls,
-        schema=empty_schema,
-        instrument_slot=inst_slot,
-      )
+      let onset_controls = @read.ControlFrame()
+      onset_controls.read_onset(bus, q, i)
       let controls : Array[Double?] = [
-        for j in 0..<score_controls.length() => raw_controls[j].get()
+        for key in score_controls => onset_controls[key].get()
       ]
       actual_rows.push({
         whole_start: @build.components(@build.row_start(e)),

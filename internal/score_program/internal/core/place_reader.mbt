@@ -4,8 +4,8 @@
 /// the mark, and what is set outside it up to the next effect.
 ///
 /// `read_at` takes the moment, `next_part` goes through the parts that play then, and
-/// `find_way` finds the way that counts. Then `place_value` and `read_place_controls`
-/// read it. No score is kept after the last part.
+/// `find_way` finds the way that counts. Then `place_value` and
+/// `ControlFrame::read_place` read it. No score is kept after the last part.
 struct PlaceReader {
   bus : BusReader
   mut program : Program
@@ -125,34 +125,6 @@ pub fn place_value(
     time.den,
     reader.entry_tick,
     reader.ticks,
-  )
-}
-
-///|
-/// Populate `said` with all sound controls active on `way` up to the next
-/// effect place, clearing `said` first.
-pub fn read_place_controls(
-  reader : PlaceReader,
-  way : Int32,
-  said : FixedArray[@control.ControlValue],
-) -> Unit {
-  said.fill(@control.ControlValue::absent())
-  let { program, bus, time, .. } = reader
-  walk_route(
-    bus,
-    program.image,
-    program.image[way],
-    WalkPlace,
-    time.c,
-    time.num,
-    time.den,
-    reader.entry_tick,
-    reader.ticks,
-    -1,
-    empty_schema,
-    0UL,
-    0UL,
-    said,
   )
 }
 

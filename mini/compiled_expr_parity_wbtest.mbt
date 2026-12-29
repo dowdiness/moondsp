@@ -759,20 +759,8 @@ fn check_compiled_parity(
               raise ControlMismatch(source~, key~, direct=vd, parsed=vp)
             }
           }
-          @read.bind_follower(
-            f_direct,
-            q_direct,
-            i,
-            score_controls,
-            schema=@read.empty_param_schema(),
-          )
-          @read.bind_follower(
-            f_parsed,
-            q_parsed,
-            i,
-            score_controls,
-            schema=@read.empty_param_schema(),
-          )
+          @read.bind_follower(f_direct, q_direct, i, score_controls)
+          @read.bind_follower(f_parsed, q_parsed, i, score_controls)
           for key in score_controls {
             guard @read.follows(f_direct, key) == @read.follows(f_parsed, key) else {
               raise FollowerMismatch(source~, key~)

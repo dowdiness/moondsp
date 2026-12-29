@@ -41,7 +41,7 @@ pub fn follower() -> Follower {
     ticks: 1L,
     keys_lo: 0UL,
     keys_hi: 0UL,
-    schema: empty_schema,
+    schema: builtin_schema,
     work: 0,
   }
 }
@@ -49,9 +49,8 @@ pub fn follower() -> Follower {
 ///|
 pub fn retire(f : Follower) -> Unit {
   f.image = no_image
-  f.keys_lo = 0UL
-  f.keys_hi = 0UL
-  f.schema = empty_schema
+  f.clear_mask()
+  f.schema = builtin_schema
   f.work = 0
 }
 
@@ -87,135 +86,204 @@ fn has_mask_bit(lo : UInt64, hi : UInt64, bit : Int32) -> Bool {
 }
 
 ///|
+fn has_non_sound_bit(lo : UInt64, hi : UInt64) -> Bool {
+  (lo & sound_control_mask.lnot()) != 0UL || hi != 0UL
+}
+
+///|
+fn Follower::clear_mask(self : Follower) -> Unit {
+  self.keys_lo = 0UL
+  self.keys_hi = 0UL
+}
+
+///|
+fn Follower::has_any_follows(self : Follower) -> Bool {
+  (self.keys_lo | self.keys_hi) != 0UL
+}
+
+///|
+fn Follower::add_mask_bit(self : Follower, bit : Int32) -> Unit {
+  if bit < 64 {
+    self.keys_lo = self.keys_lo | (1UL << bit)
+  } else {
+    self.keys_hi = self.keys_hi | (1UL << (bit - 64))
+  }
+}
+
+///|
+fn Follower::remove_mask_bit(self : Follower, bit : Int32) -> Unit {
+  if bit < 64 {
+    self.keys_lo = self.keys_lo & (1UL << bit).lnot()
+  } else {
+    self.keys_hi = self.keys_hi & (1UL << (bit - 64))
+  }
+}
+
+///|
 pub fn follower_work(f : Follower) -> Int32 {
   f.work
 }
 
 ///|
+/// Whether any link on `clock_link` is an `.every` branch gate (tag 20), which
+/// can make even a scalar control vary across cycles.
+fn clock_has_branch_gate(image : Image, clock_link : Int32) -> Bool {
+  for link = clock_link; link != 0; link = image[link] {
+    if image[image[link + 1].abs()] == 20 {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Number of clock links traversed by `map_clock` for `clock_link`.
+fn clock_visit_cost(image : Image, clock_link : Int32) -> Int32 {
+  let mut visits = 0
+  for link = clock_link; link != 0; link = image[link] {
+    visits += 1
+  }
+  visits
+}
+
+///|
+fn op_has_provider(image : Image, op : Int32) -> Bool {
+  image[op] == TAG_CONTROL && control_has_provider(image[op + 1])
+}
+
+///|
+fn op_provider_cost(image : Image, op : Int32) -> Int32 {
+  if op_has_provider(image, op) {
+    control_work_cost(image[control_work(op, image[op + 2])])
+  } else {
+    0
+  }
+}
+
+///|
+/// Whether an encoded control combines multiplicatively (so a static outer
+/// value scales an inner dynamic signal rather than shadowing it).
+fn is_multiplicative_control(encoded_key : Int32) -> Bool {
+  encoded_key == @control.Control::Gain.encode() ||
+  encoded_key == @control.Control::GateRatio.encode()
+}
+
+///|
+/// Compute the exact worst-case `WalkMode::Follow` visit count for the active
+/// follow mask currently stored in `self`.
+fn Follower::count_follow_visits(
+  self : Follower,
+  image : Image,
+  route : Int32,
+) -> Int32 {
+  let mut visits = 0
+  let mut passed_effect = false
+  let follows_non_sound = has_non_sound_bit(self.keys_lo, self.keys_hi)
+  for route_link = -route; route_link != 0; route_link = image[route_link] {
+    visits += 1
+    let control_op = image[route_link + 1]
+    if place_of(control_op) >= 0 {
+      if !follows_non_sound {
+        break
+      }
+      passed_effect = true
+      continue
+    }
+    let encoded_key = op_key_for_instrument(
+      image,
+      control_op,
+      self.schema.instrument,
+    )
+    if encoded_key < 0 ||
+      (passed_effect && @control.Control::is_encoded_about_sound(encoded_key)) {
+      continue
+    }
+    let bit = self.schema.slot_of_encoded(encoded_key)
+    if !has_mask_bit(self.keys_lo, self.keys_hi, bit) {
+      continue
+    }
+    visits += clock_visit_cost(image, image[route_link + 2]) +
+      op_provider_cost(image, control_op)
+  }
+  visits
+}
+
+///|
 /// Single-pass follow planner: identifies all dynamic keys in `keys` on `route`
 /// (excluding keys shadowed by a static outer `Override`) and computes the exact
-/// worst-case `WalkFollow` visit count (`O(R + K)`).
+/// worst-case `Follow` visit count (`O(R + K)`).
 fn plan_follows(
   out : Follower,
-  w : Image,
+  image : Image,
   route : Int32,
   keys : ReadOnlyArray[@control.Control],
   schema : ParamSchema,
 ) -> Unit {
-  let mut cand_lo = 0UL
-  let mut cand_hi = 0UL
+  let mut candidate_lo = 0UL
+  let mut candidate_hi = 0UL
   for i in 0..<keys.length() {
     let key = keys[i]
     if !key.follows() {
       continue
     }
-    let bit = schema_follow_bit(schema, key)
+    let bit = schema.follow_bit(key)
     guard bit >= 0 && bit < FOLLOWER_MASK_BITS else {
       abort("follow key not in schema or exceeds 128-bit follower mask")
     }
     if bit < 64 {
-      cand_lo = cand_lo | (1UL << bit)
+      candidate_lo = candidate_lo | (1UL << bit)
     } else {
-      cand_hi = cand_hi | (1UL << (bit - 64))
+      candidate_hi = candidate_hi | (1UL << (bit - 64))
     }
   }
-  if (cand_lo | cand_hi) == 0UL {
-    out.keys_lo = 0UL
-    out.keys_hi = 0UL
-    out.schema = empty_schema
+  out.clear_mask()
+  if (candidate_lo | candidate_hi) == 0UL {
+    out.schema = builtin_schema
     out.work = 0
     return
   }
-  let gain_code = @control.Control::Gain.encode()
-  let gate_ratio_code = @control.Control::GateRatio.encode()
-  // Pass 1: find which candidate keys are dynamic on this route.
+  // Scan inside-out to find which candidate keys are dynamic on this route.
   // A scalar inside `.every` still switches at the branch boundary; ordinary
   // rate changes and mirrors alone cannot make a scalar vary.
-  let mut dyn_lo = 0UL
-  let mut dyn_hi = 0UL
-  let mut has_passed = false
-  let cand_has_non_sound = (cand_lo & sound_control_mask.lnot()) != 0UL ||
-    cand_hi != 0UL
-  for p = -route; p != 0; p = w[p] {
-    let op = w[p + 1]
-    if place_of(op) >= 0 {
-      if !cand_has_non_sound {
+  let mut passed_effect = false
+  let candidate_has_non_sound = has_non_sound_bit(candidate_lo, candidate_hi)
+  for route_link = -route; route_link != 0; route_link = image[route_link] {
+    let control_op = image[route_link + 1]
+    if place_of(control_op) >= 0 {
+      if !candidate_has_non_sound {
         break
       }
-      has_passed = true
+      passed_effect = true
       continue
     }
-    let code = op_key_for_instrument(w, op, schema.instrument)
-    if code < 0 ||
-      (has_passed && @control.Control::is_encoded_about_sound(code)) {
+    let encoded_key = op_key_for_instrument(
+      image,
+      control_op,
+      schema.instrument,
+    )
+    if encoded_key < 0 ||
+      (passed_effect && @control.Control::is_encoded_about_sound(encoded_key)) {
       continue
     }
-    let bit = schema_slot_of_encoded(schema, code)
-    if !has_mask_bit(cand_lo, cand_hi, bit) {
+    let bit = schema.slot_of_encoded(encoded_key)
+    if !has_mask_bit(candidate_lo, candidate_hi, bit) {
       continue
     }
-    let mut gated = false
-    for link = w[p + 2]; link != 0; link = w[link] {
-      if w[w[link + 1].abs()] == 20 {
-        gated = true
-      }
-    }
-    let has_provider = w[op] == TAG_CONTROL && control_has_provider(w[op + 1])
-    if gated || has_provider {
-      if bit < 64 {
-        dyn_lo = dyn_lo | (1UL << bit)
-      } else {
-        dyn_hi = dyn_hi | (1UL << (bit - 64))
-      }
-    } else if code != gain_code && code != gate_ratio_code {
-      if bit < 64 {
-        dyn_lo = dyn_lo & (1UL << bit).lnot()
-      } else {
-        dyn_hi = dyn_hi & (1UL << (bit - 64)).lnot()
-      }
+    let is_dynamic = clock_has_branch_gate(image, image[route_link + 2]) ||
+      op_has_provider(image, control_op)
+    if is_dynamic {
+      out.add_mask_bit(bit)
+    } else if !is_multiplicative_control(encoded_key) {
+      out.remove_mask_bit(bit)
     }
   }
-  if (dyn_lo | dyn_hi) == 0UL {
-    out.keys_lo = 0UL
-    out.keys_hi = 0UL
-    out.schema = empty_schema
+  if !out.has_any_follows() {
+    out.schema = builtin_schema
     out.work = 0
     return
   }
-  // Pass 2: compute exact worst-case visit count of WalkFollow for (dyn_lo, dyn_hi).
-  let mut work = 0
-  let mut passed = false
-  let dyn_has_non_sound = (dyn_lo & sound_control_mask.lnot()) != 0UL ||
-    dyn_hi != 0UL
-  for p = -route; p != 0; p = w[p] {
-    work += 1
-    let op = w[p + 1]
-    if place_of(op) >= 0 {
-      if !dyn_has_non_sound {
-        break
-      }
-      passed = true
-      continue
-    }
-    let code = op_key_for_instrument(w, op, schema.instrument)
-    if code < 0 || (passed && @control.Control::is_encoded_about_sound(code)) {
-      continue
-    }
-    let bit = schema_slot_of_encoded(schema, code)
-    if !has_mask_bit(dyn_lo, dyn_hi, bit) {
-      continue
-    }
-    for link = w[p + 2]; link != 0; link = w[link] {
-      work += 1
-    }
-    if w[op] == TAG_CONTROL && control_has_provider(w[op + 1]) {
-      work += control_work_cost(w[control_work(op, w[op + 2])])
-    }
-  }
-  out.keys_lo = dyn_lo
-  out.keys_hi = dyn_hi
   out.schema = schema
-  out.work = work
+  out.work = out.count_follow_visits(image, route)
 }
 
 ///|
@@ -224,7 +292,7 @@ pub fn route_work(
   route : Int32,
   keys : ReadOnlyArray[@control.Control],
 ) -> Int32 {
-  let schema = param_schema(keys)
+  let schema = ParamSchema(keys)
   let f = follower()
   plan_follows(f, Local(w), route, keys, schema)
   f.work
@@ -236,11 +304,11 @@ pub fn bind_follower(
   q : ScoreQuery,
   i : Int32,
   keys : ReadOnlyArray[@control.Control],
-  schema~ : ParamSchema,
+  schema~ : ParamSchema = builtin_schema,
 ) -> Unit {
   let route = q.rows[i].route
   plan_follows(f, q.image, route, keys, schema)
-  if (f.keys_lo | f.keys_hi) == 0UL {
+  if !f.has_any_follows() {
     retire(f)
     return
   }
@@ -254,67 +322,10 @@ pub fn bind_follower(
 
 ///|
 pub fn follows(f : Follower, key : @control.Control) -> Bool {
-  if (f.keys_lo | f.keys_hi) == 0UL {
+  if !f.has_any_follows() {
     return false
   }
-  has_mask_bit(f.keys_lo, f.keys_hi, schema_follow_bit(f.schema, key))
-}
-
-///|
-/// O(1) bit check against `f`'s active follow mask for an already-resolved
-/// schema slot index.
-pub fn has_follow_slot(f : Follower, slot : Int32) -> Bool {
-  has_mask_bit(f.keys_lo, f.keys_hi, slot)
-}
-
-///|
-/// Clear only the `K` active slots in `values` (`O(K)` via `ctz` bit-walk),
-/// locate `clock` once into `bus.located`, and walk `f.route` once (`O(R + K)`),
-/// populating `values[slot]` for every followed key present at this moment.
-/// Returns `true` if `f` has any followed keys, `false` otherwise.
-pub fn read_followed_controls(
-  f : Follower,
-  bus : BusReader,
-  clock : @transport.Clock,
-  values : FixedArray[@control.ControlValue],
-) -> Bool {
-  let lo = f.keys_lo
-  let hi = f.keys_hi
-  if (lo | hi) == 0UL {
-    return false
-  }
-  let absent = @control.ControlValue::absent()
-  let mut w_lo = lo
-  while w_lo != 0UL {
-    let bit = w_lo.ctz()
-    values[bit] = absent
-    w_lo = w_lo & (w_lo - 1UL)
-  }
-  let mut w_hi = hi
-  while w_hi != 0UL {
-    let bit = w_hi.ctz()
-    values[64 + bit] = absent
-    w_hi = w_hi & (w_hi - 1UL)
-  }
-  let t = bus.located
-  f.locate(t, clock)
-  walk_route(
-    bus,
-    f.image,
-    -f.route,
-    WalkFollow,
-    t.c,
-    t.num,
-    t.den,
-    f.entry,
-    f.ticks,
-    f.schema.instrument,
-    f.schema,
-    lo,
-    hi,
-    values,
-  )
-  true
+  has_mask_bit(f.keys_lo, f.keys_hi, f.schema.follow_bit(key))
 }
 
 ///|
