@@ -67,7 +67,7 @@ audio callback   copies, and nothing else
 
 The engine leaves the audio callback. This is the decision on which the others rest. In the callback,
 2.67 ms are there for everything, and nothing may be allocated. But a new sound has to be allocated:
-all 24 sounds of a large text take 5 to 13 ms to build. In a worker that is 60 ms ahead, the same code does it with nothing missing in the music.
+all sounds of a large text take 5 to 30 ms to build. In a worker that is 60 ms ahead, the same code does it with nothing missing in the music.
 
 **Both workers run the same WebAssembly program**, the one that has the engine. The compiler has a player in it that never plays. It is there to say what a score is compiled for.
 So nothing can be read in two ways, and the numbers that pass between them need no version and no second description. The page keeps the reader that is compiled to JavaScript,
@@ -80,35 +80,44 @@ limits on voices act on old and new notes together.
 
 ### The ring
 
-Each word in shared memory has one writer:
+The engine and the callback share 32,768 frames of sound, 0.68 s at 48 kHz, and these words. Each has one writer:
 
-| Written by | What |
-|---|---|
-| page | whether to play or to pause |
-| engine | the frame up to which there is sound, and the frame at which the run begins that is to be heard |
-| callback | the frame that it takes next, the number of misses, and for each block of the ring the time of the audio context at which it was taken |
+| Written by | Word | What it says |
+|---|---|---|
+| page | `wanted` | the number of the run that is to be heard, or 0 for silence |
+| engine | `run`, `begin` | the run that can be heard, and its first frame. `run` is 0 while the two are written |
+| engine | `written` | the frame up to which there is sound |
+| callback | `heard`, `next` | the run that it is in, and the frame that it takes next |
+| callback | `late` | how far the frames of the audio context are ahead of those of the ring |
+| callback | `misses` | how often sound was due and was not there |
 
 - The engine renders blocks of 128 frames whatever the callback asks for, and stays 60 ms ahead. The
   error "Audio block size changed" goes away.
 - The callback takes as many frames as it needs. If they are not there, it gives silence, counts
   the miss and **takes nothing**: the music is late from then on, and no note is lost.
-- **Pause** stops taking at once, and playing on takes the next frame. The player is not told, so pause works while it is busy, and a change that comes
+- **A start** makes a new run. The page counts them, sends the number with the text, and writes it to `wanted` at once. The engine renders the first 60 ms behind what the old run has left, and tells nobody until they are whole.
+  Then it writes `run` and `begin`, and after them `written`. The callback jumps to `begin` when it sees the run that is wanted. The rest of the old run is never heard.
+- Until then the old run goes on, if it was sounding. After a stop it was not, so nothing of it comes back. If it has no more frames, there is silence and no miss.
+- **Pause** writes 0, and playing on writes the number of the run again. The player is not told, so pause works while it is busy, and a change that comes
   while paused is taken like any other. What was rendered before it, 60 ms, is still heard first.
-- **Start** makes a new run. The engine renders its first 60 ms behind what the old run has left in the ring, and then writes the frame at which it begins. The callback jumps
-  there. The rest of the old run is never heard.
-- **Stop** is a pause, and the run that follows begins where the engine stands.
-- When the sound stops in the middle of the music, by a pause, a miss or a jump, the last value goes to 0 within one block, so that it does not click. When it goes on after a pause or a miss, the first
-  block fades in. A start does not fade in, as that would take the edge off a drum.
-- The page wants to know when a note is *heard*. What the engine reports has the frame of the ring, up to 60 ms before it is heard. The page leaves it until the callback has taken that frame, and
-  then finds its time beside it. So a miss or a pause in between cannot make it wrong. The position of the music comes the same way.
-- Frame numbers are 32 bits and are compared by their difference, so that they may wrap after 12 hours.
+- **Stop** is a pause after which the page asks for a new run. The page drops a text that still waits with it.
+- **A miss** is counted when sound that was heard stops, though it is still wanted. So a start, a pause and a long silence count none, or once.
+- When the sound stops in the middle of the music, by a pause, a miss or a jump, the last value goes to 0 within one block, so that it does not click. When it goes on, the first
+  block fades in. The first block of a run never does, as that would take the edge off a drum.
+- The callback reads `written` first, then `run`, `begin`, and `run` once more. If `run` was not the same both times, it jumps in the next block. Any other order can play the first frames of a run twice.
+- Frame numbers are 32 bits and are compared by their difference, so that they may wrap after 12 hours. They never go back, not at a start either.
 
-**The lead follows what is needed.** After a miss it is 20 ms longer, up to 200 ms. It is 20 ms shorter again, down to 60 ms, when in the last 10 seconds
-the ring would not have run empty with so much less. Otherwise one bad moment would make every later edit slower. The number of misses and the lead are shown with the
+The page wants to know when a note is *heard*. What the engine reports has the frame of the ring, up to 60 ms before it is heard, and the number of its run. The page leaves it until
+the callback has taken that frame in that run. The frame and `late` are then its time. What belongs to a run that is no more is dropped. The position of the music and the end of a song come the same way,
+so "Ended" is shown when the end is heard and not 60 ms before.
+
+**The lead follows what is needed.** After a miss it is 20 ms longer, up to 200 ms, until the audio is closed. The number of misses and the lead are shown with the
 other numbers about audio.
 
-The engine works in turns: fill the ring up to the lead, take one message or copy one piece of a recorded sample, and again. When there is nothing to do it sleeps on the shared memory. The callback wakes it. Whoever sends it a
-message counts up a word first, so that it goes back to its event loop only then.
+The engine works in turns: fill the ring up to the lead, do one piece of what a message asks for, and again. When there is nothing to do it sleeps on a word of the shared memory for a few milliseconds. Whoever sends it a
+message counts that word up, so that it wakes and goes back to its event loop. This is the one word with several writers, and they add.
+
+If the engine fails, its worker reports it, the callback gives silence and the page says so, as it does today for the audio callback. It is not taken for a miss.
 
 ### One message, one way in
 
@@ -126,14 +135,21 @@ The compiler worker sends the engine one message for each text:
 | effects | for each place: the identity of its call, which effect, its values, what reads them, its ways, its section, what it plays into, whether it needs filters |
 | sounds | the text of the sounds. The engine reads it with the same code as the compiler |
 | samples | the names of the recorded samples that the user added, in order. Their data goes another way, as today |
-| number, whether to restart | as today |
+| number, and for a start the number of its run | what a receipt and a report name |
 
-A message is there as a whole or not at all, and **the engine finishes it before it takes the next**: it makes the cue and calls `Cue::start` or `Cue::replace`, between two blocks and with a full lead.
-There is no change that is half prepared, and none that waits, so nothing has to be compared again or dropped. `replace` prepares, decides and commits as described in "The library".
-If it says no, the old text goes on whole.
+A message is there as a whole or not at all, and **the engine finishes it before it takes the next**: it makes the cue and calls `Cue::start` or `Cue::replace`. So nothing has to be compared again or dropped.
+If the cue says no, the old text goes on whole.
 
-Stop and start go the same way as the texts, through the compiler, so they need no number to say which run a text was for: what was sent before a stop arrives before it.
+**The music goes on while a change is made.** A change that makes everything anew takes longer than is safe: 29 sounds that use one helper of 16 saws took 30 ms, once 65. Half of it was that the same graph was worked out once for each
+of the 12 voices. It is now worked out once for each sound, and only the state is made for each voice. 14 ms are left, 21 at worst. That is not enough either, as a slower machine takes a multiple of it, and 30 ms of lead missed in two browsers.
+So `start` and `replace` take a function that they call after each sound and each effect that they had to make. The engine fills the ring in it. What plays is not touched until the last step takes all at once.
+Longer than one sound the ring never waits.
+
+A start goes the same way as the texts, through the compiler. A start without a text plays the last one from its beginning, as after the end of a song.
 The page sends the compiler one text at a time and keeps the newest one that waits, as today. The one that it takes the place of is answered as superseded.
+
+**A recorded sample that is not there yet** is as today: the music plays, and the sample is heard from the moment at which it arrives. `Cue::start` and `Cue::replace` refuse such a text today, because a program can load first. So a player is told
+when it is made whether missing samples are refused or silent. The data goes from the page to the engine directly, in pieces between two blocks, with the receipts that there are now.
 
 A score is compiled elsewhere, and yet nothing of it may be trusted less: the limits are checked by the compiler with the same player that the engine has. What depends on what plays, the arrangement, the tempo, the end and the reads of notes that ring out, is
 checked by the engine.
@@ -141,17 +157,14 @@ checked by the engine.
 None of this happens in an audio callback, so all of it may allocate. For a host of the library the rule stays as it is: `compile`, `start` and `replace` belong to the
 control thread.
 
-### The past gets its memory as it fills
+### The memory for the past
 
-What takes long in a change is not the graph but the memory for `.ago`: for 12 voices of 2 seconds 3 to 6 ms, for one echo of 170 seconds 41 ms. That is too long for any lead that one wants, and most of it is
-never used. So the memory comes in pieces of 4,096 samples. The first is made with the sound. The next ones are made between two blocks, when a voice is about to need them.
+`.ago` needs memory for the longest time that it can be asked for: 3 to 6 ms to make it for 12 voices of 2 seconds, 41 ms for one echo of 170 seconds, which is a quarter of a millisecond for each second. It is made whole, with the sound, as now.
 
-- Only a host that asks for it gets this, by a field of its `DspContext`. It then has to call `Player::reserve` before each block. The worker does.
-- `process` never allocates, in any host. Whoever asked and does not call `reserve` gets an abort at the first missing piece, and not silence.
-- The command line, CLAP and hosts that do not ask have all memory at once, as now. `check-native-render-allocations.py` goes on proving that rendering does not allocate.
-- The limits on seconds stay. They now say how much can be needed at most.
+A trial made it in pieces of 32,768 samples when they were first written to. Then it takes no time in a change, and `.echo(170)` was heard after 74 ms and not after 128 to 177. But then every host pays for it, as each sample is
+looked for in two steps: a block is written in 715 to 778 ns and not in 403 to 466, in WebAssembly. `process` would allocate, or else something would have to walk over all lines before each block. That is a lot for texts that hardly anyone writes.
 
-With this, a change is quick enough to be made whole. A preparation in small turns, as this design had it, is not needed.
+So it is left out, and looked at again when the engine is in its worker. The case "sounds and effects with a long past, changed every half second" of the trials is measured then. If music is missing in it, or an ordinary text is heard late, the pieces are added.
 
 ## Sounds
 
@@ -251,7 +264,7 @@ as `IncompatibleCatalog`, as now.
 
 | Limit | Reason |
 |---|---|
-| 61 sounds, 64 places, 348 seconds of past in a text | as now |
+| 61 sounds with those of the bank, so 33 in a text of the editor, 64 places, 348 seconds of past in a text | as now |
 | 64 places and 348 seconds of past that ring out | while one text rings out, the other plays |
 | 64 sounds and 348 seconds of past that ring out | the same. 192 MB in a browser tab with those of the text and the places, and more for notes that still sound as the sound of their name was before |
 | 60 to 200 ms ahead | measured, see below |
@@ -279,8 +292,9 @@ recorded what each sent to the speakers, in Chromium 159, Firefox 159 and WebKit
 | Large text, 5 edits a second, nothing else running | whole | whole | whole | whole |
 | One core, nothing changes | 9 to 23% | 9 to 17% | 12 to 40% | 20 to 51% |
 
-- **S with the past made as it fills**, the shape of this design, though there each piece was made at the first write and not by `reserve`: `.echo(170)` changed every half second is heard after 73 to 76 ms, and nothing is missing. Without it 128 to 177 ms, and Chromium missed twice.
-  It takes 24 sounds that all change at once, and 12 sounds with 2 s of past, in one piece without a miss. Each of these is one run of a machine that did nothing else.
+- **Long pasts in S**, changed 20 times in 10 seconds: `.echo(170)` was heard after 128 to 177 ms, 12 sounds with 2 s of past after 142 to 264 ms. Chromium missed 2 times in each, 21 and 29 ms together. Firefox did not miss.
+  With the past made as it fills: 73 to 76 and 88 to 128 ms, without a miss in Chromium and Firefox. One run each.
+- **Working out each graph once**, measured after the trials: `replace` of 29 sounds that use a helper of 16 saws took 30 ms, at worst 45 to 65, and takes 14 to 15, at worst 17 to 21. Reading the sounds of that text takes 2 to 5 ms.
 - **T** stops in Firefox for about 50 ms every 4 seconds while 24 sounds change ten times a second: its garbage collector runs in the callback.
 - **The text alone** as the message of S, compiled in the engine worker: misses in all three browsers on an idle machine.
 - **The compiler in JavaScript** took 77, 113 and 367 ms for a long text in Chromium, Firefox and WebKit, and in WebAssembly 42, 40 and 27 ms.
@@ -289,7 +303,9 @@ recorded what each sent to the speakers, in Chromium 159, Firefox 159 and WebKit
 - **The page blocked** for 500 ms: no miss in Chromium and Firefox.
 - The WebKit of Playwright stands still for 0.3 to 0.7 s shortly after some starts, also on a page without an engine. So its misses say nothing about Safari.
 
-Not known: Safari itself, a phone, a tab in the background, and samples that a user adds in the worker. The recorded ones of moondsp were right in all three browsers. For the tab, three ways to hide the page of a test browser were tried, and
+The numbers of the trials and of the last point are kept in [a record](../performance/2026-12-29-the-engine-in-a-worker.md).
+
+Built in no trial: the edges where sound stops and goes on, a sample that a user adds, an engine that fails. Not known: Safari itself, a phone, and a tab in the background. The recorded ones of moondsp were right in all three browsers. For the tab, three ways to hide the page of a test browser were tried, and
 the page went on saying that it was visible. These have to be tried by hand in step 3. In WebKit, 12 sounds that begin at once missed three times in the first second. The start has to be looked at when it is built.
 
 ## Tests
@@ -314,10 +330,11 @@ change, as its notes and values take the step by themselves: `x.echo(0.3)` that 
 
 **Refusals.** After each kind of refusal the output is that of a player that was never asked, bit by bit.
 
-**The ring**, as a program without a browser: any order of writes and reads, miss, pause, start and stop in each of these states, wrap of the numbers. What is heard is the music of
-each run, whole and in order, but for the edges where it stops and goes on. The time found for a frame is that at which it was taken. The lead grows after a miss, and gets shorter only if the smaller one had been enough.
+**The ring**, as a program without a browser: the callback comes between any two writes of the engine and the page. A start, a stop, a pause and a miss in each state of the others; two starts before the callback comes once; a pause during a start; an old run
+that has no more frames; wrap of the numbers. What is heard is the music of each run, whole and in order, but for the edges where it stops and goes on. After a stop nothing of the old run is heard. No note is told that was not heard.
+The rules of trial S have to fail in it: there the engine said "play" at a start, and a pause at that moment was lost.
 
-**The past in pieces.** Each sound with `.ago`, echoes that wrap around their line, and voices that are used again: the same samples as with all memory at once, bit by bit. A `reserve` that is left out aborts.
+**A change in steps.** A player that renders between any two sounds and effects of a change gives, bit by bit, what one gives that is changed in one call at the end.
 
 **In the browser.** The text of #805 in the editor and on the command line, compared by samples. Quick edits of which some are
 wrong: what sounds last is the last good text. A mistake is marked at its place, and the music goes on. A sound of the text and a recorded sample together.
@@ -328,12 +345,12 @@ Each step is complete by itself. What is not there yet is refused with its reaso
 
 1. **The player changes sounds.** `set_patch` in two parts, equality of graphs, pools that come and go, `compile` with sounds. **Built.** About 700 lines, half of them tests.
 2. **The player changes effects.** Identities of calls, the table of places, ringing out with the old score. `HasEffects` goes away. **Built.** About 1,200 lines, half of them tests.
-3. **The engine in a worker.** The editor does the same as before. In this order: the past as it fills; a cue from numbers; the ring; the two workers; the editor, the preview of sounds and the
-   programs that measure and replay playback, all at once; then the arena, its specification and its tests are removed, with `ScoreChannel` and `Stream`. An ADR says why the engine is not in the callback. About 1,500 new lines, and 2,000 that go.
+3. **The engine in a worker.** The editor does the same as before. In this order: each graph worked out once; a change that lets the host render in between; a cue from numbers; the ring; the two workers; the editor, the preview of sounds and the
+   programs that measure and replay playback, all at once; then the arena, its specification, its tests and its check in CI are removed, with `ScoreChannel`, `Stream`, the warm-up worker and the two processors that only measure. The old way stays until the new one plays everything. Then the long pasts are measured. An ADR says why the engine is not in the callback. About 1,500 new lines, and 2,000 that go.
 4. **The editor reads sounds.** The text of the sounds and the effects in the message, the wrapper around `Draft`, mistakes, names, colours. **The first goal plays.** About 700 lines.
 5. **The same text everywhere:** the comparison with the command line and the quick edits as tests that stay, and the documentation. About 300 lines.
 
-Steps 1 and 2 are first because they need no browser, and the browser uses exactly what they build. The risks of step 3 were measured beforehand.
+Steps 1 and 2 are first because they need no browser, and the browser uses exactly what they build. What could make step 3 impossible was measured beforehand, but not all of it, as said above.
 
 ## Alternatives
 
@@ -349,8 +366,10 @@ Steps 1 and 2 are first because they need no browser, and the browser uses exact
   for the music. That the compiler can already go step by step is worth knowing.
 - **Far ahead, and computing again after an edit** (V), from the copied memory of a second engine. An edit is heard soon at any lead. But every block is computed twice, the lead is thrown away at the moment when most is to be done, and the
   build changes what the MoonBit compiler gives out.
-- **Preparing a change in turns**, as this design had it. It needs a change that is half made, one that waits, and a comparison again if something came in between. With the past made as it fills there is nothing long left to divide.
-- **The past made when it is written to**, inside `process`. No call for the host. But then no check can say any more that rendering does not allocate, in CLAP neither.
+- **A change as an object that the engine advances**, one step in each of its turns, as in S. It then has to be kept, dropped and compared while other messages come. A function that is called in between needs none of that, as the change stays one call.
+- **A change in one piece.** The simplest, and enough for all texts that we have. But the largest ones would leave 30 ms of the lead, on a slower machine nothing.
+- **The past made as it fills**: see "The memory for the past".
+- **The engine writes that the callback plays**, at a start, as in S. Then two write the same word, and a pause during the start is lost. **The page writes it when it sees the new run**: then a start waits for a page that may be busy.
 - **A WebAssembly module for each sound.** The fastest sounds. But a second implementation of every node, about 5,000 lines, and a module has to be made in
   the callback. The idea that a place outlives its score is from there.
 - **Changed sounds only after a restart.** Much smaller. It does not reach the goal: one changes a sound to hear the difference.
@@ -369,4 +388,4 @@ Steps 1 and 2 are first because they need no browser, and the browser uses exact
 - Somebody touches a call without changing it, or types a value digit by digit, and is surprised by echoes that start anew.
 - The ring misses in a browser or on a machine that people use, though the lead has grown.
 - A sum in the tests differs for a reason that is not `.duck`, the master or a voice that gave way.
-- Preparing a real text takes longer than the lead, so that a change comes late.
+- One sound of a real text takes longer to make than the lead.
