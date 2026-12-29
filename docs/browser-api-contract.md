@@ -956,7 +956,7 @@ The browser facade and both JS/wasm-gc export lists provide:
 
 | Function | Value |
 |---|---|
-| `player_state()` | `0` Empty, `1` Ready, `2` Playing, `3` Paused, `4` Ended, `5` Fault. Through these exports a player is never Ready or Paused |
+| `player_state()` | `0` Empty, `1` Ready, `2` Playing, `3` Paused, `4` Ended, `5` Fault. Through these exports a player is never Paused. It is Ready after a `score_take` with 0 before any start, and plays from the next `score_restart` |
 | `player_mode()` | MoonBit: `PlaybackMode::{None, Pattern, Song}` for the latest accepted score. JS/wasm-gc: `0`, `1`, `2`, respectively. Song includes finite and repeating songs; Fault returns None |
 | `player_bpm()` | Accepted tempo, at 0.001-BPM precision |
 | `player_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
@@ -1013,7 +1013,8 @@ The buffer keeps the newest observations on overflow.
 
 The live editor's engine reads the rows after each block and sends them to the page with the
 frame of the ring in place of the sample. That is up to 60 ms before the note is heard, so
-the page keeps them, at most 256 of each kind, until the callback has taken that frame. The
+the page keeps them until the callback has taken that frame. Of those that it has taken, the page keeps
+the newest 256 of each kind until they are read. The
 frame of the AudioContext at which it did so is then their time. Rows of a run that is over are
 dropped. `?onsets=0` disables observation for comparison without changing playback.
 
@@ -1034,7 +1035,8 @@ ordering use that stable audio timestamp, not the changing listener-time
 estimate. Late batches select only their newest due group, never replaying
 intermediate notes or replacing a newer group with an older one. An unresolved
 new origin replaces the old group without inventing a highlight.
-Pause, run changes, and visibility changes clear held observations. This is a last-onset indication, not voice duration.
+Pause and visibility changes clear held observations. After a restart the last onset of the old run
+stays highlighted until the first one of the new run. This is a last-onset indication, not voice duration.
 
 `browser_authoring.locate_onsets(draft, wire)` accepts JSON rows of
 `7 + 3 * binding_count` fields. It returns an
@@ -1090,7 +1092,7 @@ can show. They reach the page as onsets do.
 `[epoch, serial]` and returns an equal-length array of `{from,to}` or null:
 the signal's current text, or null once an edit to that text retired the
 identity. The editor shows, per located signal, the rows of its latest due
-block for at most 250 ms; Pause, run changes, and visibility changes clear them.
+block for at most 250 ms; Pause and visibility changes clear them.
 
 Observation adds no Wasm GC construction on the render path; see the
 [allocation audit](performance/2026-11-19-signal-observation-allocations.md).
@@ -1366,8 +1368,9 @@ page ── text ──> compiler worker ── numbers ──> engine worker �
   ^───────────────────────────── what was heard ────────────────────────────────┘
 ```
 
-The ring is [sound-ring.js](../web/sound-ring.js): 32,768 frames of stereo sound and eleven words in shared
-memory, each with one writer, but for the one that wakes the engine.
+The ring is [sound-ring.js](../web/sound-ring.js): stereo sound and eleven words in shared
+memory, each with one writer, but for the one that wakes the engine. It has room for twice the longest
+lead at the rate of the audio: the rest of the old run and the beginning of a new one.
 
 - The engine keeps 60 ms ahead of the callback. Each time that sound was due and was not
   there, it goes 20 ms further ahead, up to 200 ms.

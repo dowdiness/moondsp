@@ -15,14 +15,18 @@ export function compile(text: string): Int32Array {
 
 /** The engine, the ring and the callback in one thread, which take turns. */
 export class ScorePlayer {
-  readonly ring = createRing();
+  readonly ring = createRing(RATE);
   readonly control = new RingControl(this.ring);
   readonly reports: EngineReport[] = [];
   readonly engine: ScoreEngine;
   private readonly reader = new RingReader(this.ring);
-  private context = 0;
 
-  constructor(observes = true, private readonly report: (report: EngineReport) => void = () => {}) {
+  constructor(
+    observes = true,
+    private readonly report: (report: EngineReport) => void = () => {},
+    /** The frame of the audio context. */
+    private context = 0,
+  ) {
     this.engine = new ScoreEngine(wasm, RATE, new RingWriter(this.ring, RATE), message => {
       const report = structuredClone(message) as EngineReport;
       this.reports.push(report);
@@ -41,12 +45,22 @@ export class ScorePlayer {
     const heard: number[] = [];
     for (let block = 0; block < blocks; block++) {
       this.engine.work();
-      const left = new Float32Array(BLOCK_FRAMES);
-      this.reader.read(left, new Float32Array(BLOCK_FRAMES), this.context);
-      this.context += BLOCK_FRAMES;
-      heard.push(...left);
+      heard.push(...this.callback());
     }
     return heard;
+  }
+
+  /** The engine does nothing until the sound breaks off. */
+  miss(): void {
+    const { misses } = this.control.statistics();
+    while (this.control.statistics().misses === misses) this.callback();
+  }
+
+  private callback(): Float32Array {
+    const left = new Float32Array(BLOCK_FRAMES);
+    this.reader.read(left, new Float32Array(BLOCK_FRAMES), this.context);
+    this.context += BLOCK_FRAMES;
+    return left;
   }
 
   reportsOf<T extends EngineReport["type"]>(type: T): Extract<EngineReport, { type: T }>[] {

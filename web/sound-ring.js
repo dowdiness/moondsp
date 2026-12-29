@@ -2,10 +2,8 @@
 // callback, which only copies. See "The ring" in docs/plans/2026-12-29-sounds-in-the-editor.md.
 //
 // Frames are counted from the first that the engine renders, in 32 bits, and are compared
-// by their difference. They never go back, also not when a new run starts.
-export const RING_FRAMES = 32768;
+// by their difference. A new run goes on counting where the last one ended that could be heard.
 export const BLOCK_FRAMES = 128;
-const MASK = RING_FRAMES - 1;
 
 const SHORTEST_LEAD_SECONDS = 0.06;
 const LONGEST_LEAD_SECONDS = 0.2;
@@ -37,12 +35,25 @@ const STOPPED = 10;
 const WORDS = 11;
 
 /** The memory that the three share. */
-export function createRing() {
+export function createRing(sampleRate) {
+  // What is left of the old run, the beginning of the new one, and the block that is just heard.
+  const needed = 2 * longestLead(sampleRate) + BLOCK_FRAMES;
+  // A power of two, so that frame numbers may wrap.
+  const frames = 2 ** Math.ceil(Math.log2(needed));
   return {
     words: new SharedArrayBuffer(WORDS * Int32Array.BYTES_PER_ELEMENT),
     // Left and right in turn.
-    samples: new SharedArrayBuffer(2 * RING_FRAMES * Float32Array.BYTES_PER_ELEMENT),
+    samples: new SharedArrayBuffer(2 * frames * Float32Array.BYTES_PER_ELEMENT),
   };
+}
+
+function longestLead(sampleRate) {
+  return blocks(LONGEST_LEAD_SECONDS * sampleRate);
+}
+
+/** Frame `frame` is at `2 * (frame & mask)`. */
+function maskOf(samples) {
+  return samples.length / 2 - 1;
 }
 
 /** The page's side: what is to be heard, and what has been. */
@@ -69,7 +80,7 @@ export class RingControl {
 
   /**
    * What became of frame `frame` of `run`: the frame of the audio context at which it was
-   * heard, "ahead" if that is still to come, or "gone" if its run is over.
+   * heard, in 32 bits, "ahead" if that is still to come, or "gone" if its run is over.
    */
   heard(run, frame) {
     // The callback writes these in the opposite order.
@@ -102,8 +113,9 @@ export class RingWriter {
   constructor(ring, sampleRate) {
     this.words = new Int32Array(ring.words);
     this.samples = new Float32Array(ring.samples);
+    this.mask = maskOf(this.samples);
     this.step = blocks(LEAD_STEP_SECONDS * sampleRate);
-    this.longest = blocks(LONGEST_LEAD_SECONDS * sampleRate);
+    this.longest = longestLead(sampleRate);
     this.lead = blocks(SHORTEST_LEAD_SECONDS * sampleRate);
     this.misses = 0;
     /** The frame that is written next, whether or not it was published. */
@@ -116,6 +128,8 @@ export class RingWriter {
 
   /** What is written from now on is `run`. Nobody hears of it until its lead is there. */
   start(run) {
+    // Nobody heard of the one that was coming, so this one takes its place.
+    if (this.coming) this.frame = this.begin;
     this.coming = run;
     this.begin = this.frame;
   }
@@ -128,7 +142,7 @@ export class RingWriter {
 
   /** Write a block, whose samples `left` and `right` give by their index. */
   write(left, right) {
-    let at = 2 * (this.frame & MASK);
+    let at = 2 * (this.frame & this.mask);
     for (let i = 0; i < BLOCK_FRAMES; i++) {
       this.samples[at++] = left(i);
       this.samples[at++] = right(i);
@@ -176,6 +190,7 @@ export class RingReader {
   constructor(ring) {
     this.words = new Int32Array(ring.words);
     this.samples = new Float32Array(ring.samples);
+    this.mask = maskOf(this.samples);
     this.run = 0;
     this.begin = 0;
     this.next = 0;
@@ -210,7 +225,7 @@ export class RingReader {
     if (stops) this.fadeOut(left, right);
     this.sounds = isThere;
     if (isThere) {
-      const at = 2 * ((this.next - 1) & MASK);
+      const at = 2 * ((this.next - 1) & this.mask);
       this.lastLeft = this.samples[at];
       this.lastRight = this.samples[at + 1];
     }
@@ -229,10 +244,10 @@ export class RingReader {
   }
 
   copy(left, right, contextFrame, fadesIn) {
-    const { samples, words, next } = this;
+    const { samples, mask, words, next } = this;
     const count = left.length;
     for (let i = 0; i < count; i++) {
-      const at = 2 * ((next + i) & MASK);
+      const at = 2 * ((next + i) & mask);
       const gain = fadesIn ? (i + 1) / count : 1;
       left[i] = gain * samples[at];
       right[i] = gain * samples[at + 1];

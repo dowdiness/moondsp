@@ -4,7 +4,7 @@ import type * as SoundRing from "../../sound-ring.js";
 
 // Static Node imports treat this directly served worklet ES module as CommonJS.
 const source = await readFile(new URL("../../sound-ring.js", import.meta.url));
-const { BLOCK_FRAMES, RING_FRAMES, RingControl, RingReader, RingWriter, createRing } = await import(
+const { BLOCK_FRAMES, RingControl, RingReader, RingWriter, createRing } = await import(
   `data:text/javascript;base64,${source.toString("base64")}`
 ) as typeof SoundRing;
 
@@ -12,14 +12,13 @@ const RATE = 48000;
 
 type Taken = Readonly<{ run: number; at: number; frames: number; context: number; fadesIn: boolean }>;
 
-const slot = (frame: number) => (frame & (RING_FRAMES - 1)) / BLOCK_FRAMES;
 
 /** The page, the engine and the callback, which can come between any two words of the others. */
 class World {
-  readonly ring = createRing();
-  readonly page = new RingControl(this.ring);
-  readonly engine = new RingWriter(this.ring, RATE);
-  readonly reader = new RingReader(this.ring);
+  readonly ring;
+  readonly page;
+  readonly engine;
+  readonly reader;
   readonly taken: Taken[] = [];
   context = 0;
   wanted = 0;
@@ -33,13 +32,17 @@ class World {
   private stopped = 0;
   private over = 0;
 
-  constructor() {
+  constructor(rate = RATE) {
+    this.ring = createRing(rate);
+    this.page = new RingControl(this.ring);
+    this.engine = new RingWriter(this.ring, rate);
+    this.reader = new RingReader(this.ring);
     const copy = this.reader.copy.bind(this.reader);
     this.reader.copy = (left, right, context, fadesIn) => {
       const { next } = this.reader;
-      const { run, at } = this.rendered[slot(next)];
+      const { run, at } = this.rendered[this.slot(next)];
       for (let more = 0; more < left.length; more += BLOCK_FRAMES) {
-        const block = this.rendered[slot(next + more)];
+        const block = this.rendered[this.slot(next + more)];
         if (block.run !== run || block.at !== at + more) throw Error(`run ${run} at ${at} goes on as run ${block.run} at ${block.at}`);
       }
       if (run <= this.over) throw Error(`run ${run} is heard after it was stopped`);
@@ -47,6 +50,9 @@ class World {
       copy(left, right, context, fadesIn);
     };
   }
+
+  private get frames(): number { return this.ring.samples.byteLength / 8; }
+  private slot(frame: number): number { return (frame & (this.frames - 1)) / BLOCK_FRAMES; }
 
   stop(): void {
     this.wanted = 0;
@@ -71,7 +77,7 @@ class World {
     }
     this.engine.learn();
     if (!this.engine.isDue()) return;
-    this.rendered[slot(this.engine.frame)] = { ...this.rendering };
+    this.rendered[this.slot(this.engine.frame)] = { ...this.rendering };
     this.rendering.at += BLOCK_FRAMES;
     this.engine.write(() => 0, () => 0);
   }
@@ -193,8 +199,53 @@ test("a miss takes nothing, is counted once, and makes the lead longer up to 200
   expect(leads.at(-1)).toBe(75 * BLOCK_FRAMES);
 });
 
+/** After so many misses that the engine is as far ahead as it ever goes. */
+function atLongestLead(rate: number): World {
+  const world = new World(rate);
+  world.start();
+  world.play(100 * rate / RATE);
+  for (let i = 0; i < 8; i++) {
+    for (let n = 0; n < 100 * rate / RATE; n++) world.callback();
+    while (world.engine.isDue()) world.turn();
+    world.play(1);
+  }
+  while (world.engine.isDue()) world.turn();
+  return world;
+}
+
+for (const rate of [44100, 48000, 88200, 96000, 192000, 384000]) {
+  test(`at ${rate} Hz the old run and the longest lead of a new one have room side by side`, () => {
+    const world = atLongestLead(rate);
+    const { leadFrames } = world.page.statistics();
+    expect(leadFrames / rate).toBeCloseTo(0.2, 2);
+    expect(world.engine.frame - world.reader.next).toBe(leadFrames);
+    world.start();
+    for (let i = 1; i < leadFrames / BLOCK_FRAMES; i++) world.turn();
+    const before = world.taken.length;
+    for (let i = 0; i < 10; i++) world.callback();
+    expect(world.taken.slice(before).map(block => block.run)).toEqual(Array(10).fill(1));
+    world.play(100);
+    expect(world.taken.at(-1)!.run).toBe(2);
+    expectWhole(world);
+  });
+}
+
+test("starts that overtake each other do not use up the room of the old run", () => {
+  const world = atLongestLead(RATE);
+  const before = world.taken.length;
+  for (let i = 0; i < 50; i++) {
+    world.start();
+    for (let n = 0; n < 60; n++) world.turn();
+    world.callback();
+  }
+  expect(world.taken.slice(before).map(block => block.run)).toEqual(Array(50).fill(1));
+  world.play(100);
+  expect(world.taken.at(-1)!.run).toBe(world.newest);
+  expectWhole(world);
+});
+
 test("the edges where sound stops and goes on do not click, and a beginning keeps its edge", () => {
-  const ring = createRing();
+  const ring = createRing(RATE);
   const page = new RingControl(ring), engine = new RingWriter(ring, RATE), reader = new RingReader(ring);
   const ones = () => { while (engine.isDue()) engine.write(() => 1, () => -1); };
   const block = () => {
@@ -362,7 +413,6 @@ test("any order of what the three do", () => {
     world.play(30);
     expectWhole(world);
     expect(world.taken.at(-1)!.run).toBe(world.newest);
-    expect((world.engine.frame - world.reader.next) | 0).toBeLessThan(RING_FRAMES);
     runs += new Set(world.taken.map(block => block.run)).size;
   }
   // Most games hear several runs.

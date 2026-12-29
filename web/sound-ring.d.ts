@@ -1,13 +1,13 @@
-export const RING_FRAMES: number;
 export const BLOCK_FRAMES: number;
 export type SoundRing = Readonly<{ words: SharedArrayBuffer; samples: SharedArrayBuffer }>;
-export function createRing(): SoundRing;
+export function createRing(sampleRate: number): SoundRing;
 export function announce(ring: SoundRing): void;
 export class RingControl {
   constructor(ring: SoundRing);
   want(run: number): void;
   hush(): void;
   stop(run: number): void;
+  /** A frame of the audio context, in 32 bits. */
   heard(run: number, frame: number): number | "ahead" | "gone";
   until(frame: number): number;
   statistics(): { misses: number; leadFrames: number };

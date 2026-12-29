@@ -9,13 +9,19 @@ const SONG = 'song(bpm(960), section("a", 1, note("60 62")), part("1", "a"))';
 
 class Session {
   readonly shown: PlayerSnapshot[] = [];
-  readonly player = new ScorePlayer(true, report => {
-    if (report.type === "status") this.transport.status(report);
-    else if (report.type === "observations") this.transport.observed(report);
-    else if (report.refusal) this.transport.refused(report.id);
-  });
-  readonly transport: Transport = new Transport(this.player.control, RATE, snapshot => this.shown.push(snapshot));
+  readonly player: ScorePlayer;
+  readonly transport: Transport;
   private id = 0;
+
+  /** `begin` is the frame of the audio context at which it starts. */
+  constructor(begin = 0) {
+    this.player = new ScorePlayer(true, report => {
+      if (report.type === "status") this.transport.status(report);
+      else if (report.type === "observations") this.transport.observed(report);
+      else if (report.refusal) this.transport.refused(report.id);
+    }, begin);
+    this.transport = new Transport(this.player.control, RATE, snapshot => this.shown.push(snapshot));
+  }
 
   /** As the page does: a text is given its run when it is sent. */
   text(text: string): void {
@@ -115,6 +121,67 @@ test("a text that is sent after a start that is refused begins the run", () => {
   expect(session.sounds(10)).toBe(true);
 });
 
+test("the last text of a run is refused, and an earlier one begins it", () => {
+  const session = new Session();
+  session.transport.start();
+  const run = session.transport.runFor(50);
+  session.transport.runFor(51);
+  session.transport.refused(51);
+  session.player.send(50, run, LOUD);
+  expect(session.state).toBe("Playing");
+  expect(session.sounds(60)).toBe(true);
+});
+
+test("the last of two starts is refused, and the one before is heard", () => {
+  // The engine begins the first of them before the refusal or after it.
+  for (const isEarly of [true, false]) {
+    const session = new Session();
+    session.start(LOUD);
+    session.player.listen(60);
+    session.transport.start();
+    const run = session.transport.runFor(50);
+    session.transport.start();
+    expect(session.transport.runFor(51)).toBe(run + 1);
+    if (isEarly) session.player.send(50, run, SONG);
+    session.transport.refused(51);
+    if (!isEarly) session.player.send(50, run, SONG);
+    expect(session.shown.at(-1)).toMatchObject({ state: "Playing", mode: "song" });
+    session.player.listen(1);
+    expect(session.sounds(60)).toBe(true);
+    // An edit belongs to the run that plays, and the next start to a new one.
+    expect(session.transport.runFor(52)).toBe(run);
+    session.transport.start();
+    expect(session.transport.runFor(53)).toBe(run + 2);
+  }
+});
+
+test("a start whose text was never sent does not come back", () => {
+  const session = new Session();
+  session.start(LOUD);
+  session.player.listen(60);
+  // The text of the first waited for the compiler, and that of the second took its place.
+  session.transport.start();
+  session.transport.start();
+  session.transport.runFor(50);
+  session.transport.refused(50);
+  expect(session.sounds(60)).toBe(true);
+});
+
+test("a pause also holds the old run if the start it came after is refused", () => {
+  const session = new Session();
+  session.start(LOUD);
+  session.player.listen(60);
+  session.transport.start();
+  session.transport.runFor(50);
+  session.transport.pause();
+  session.transport.refused(50);
+  session.player.listen(1);
+  expect(session.sounds(60)).toBe(false);
+  expect(session.state).toBe("Paused");
+  expect(session.play()).toBe("goes-on");
+  expect(session.sounds(60)).toBe(true);
+});
+
 test("a text without a run is ready to be played", () => {
   const session = new Session();
   session.text(LOUD);
@@ -132,7 +199,7 @@ test("nothing of a stopped run is heard, shown or observed any more", async () =
   const { length } = session.shown;
   await session.listen(60);
   expect(session.shown.length).toBe(length);
-  expect(session.transport.take("onsets")).toEqual([]);
+  expect(session.transport.take("onsets", 0)).toEqual([]);
   // A text that was on its way when it was stopped begins its run, but nobody hears of it.
   session.transport.start();
   const late = session.transport.runFor(90);
@@ -143,18 +210,52 @@ test("nothing of a stopped run is heard, shown or observed any more", async () =
 });
 
 test("notes and values are told when they are heard, with the frame at which that was", () => {
+  const eighth = RATE / 4;
+  // Also when the audio has run for more than 12 hours.
+  for (const begin of [0, 2 ** 31 - 128 * 100, 2 ** 32 + 2 ** 31 - 128 * 100]) {
+    const session = new Session(begin);
+    session.start('note("60*8").lpf(sine.range(200, 2000))');
+    const taken: number[] = [];
+    let context = begin;
+    for (let i = 0; i < 300; i++) {
+      session.player.listen(1);
+      context += 128;
+      const onsets = session.transport.take("onsets", context).map(([at]) => at);
+      expect(onsets.every(at => at < context && at >= context - 128)).toBe(true);
+      taken.push(...onsets);
+      const signals = session.transport.take("signals", context);
+      expect(signals.every(([at]) => at < context && at >= context - 128)).toBe(true);
+    }
+    expect(taken).toEqual([0, 1, 2, 3].map(i => begin + i * eighth).filter(at => at < context));
+  }
+});
+
+test("values that are still to be heard are kept, however many there are", () => {
+  const session = new Session();
+  const voices = Array.from({ length: 20 }, (_, i) => `note("${40 + i}").lpf(sine.range(${200 + i}, 2000))`);
+  session.start(`stack(${voices.join(", ")})`);
+  // The callback is late seven times, so the engine goes 200 ms ahead.
+  for (let i = 0; i < 7; i++) {
+    session.player.listen(60);
+    session.player.miss();
+  }
+  session.player.listen(1);
+  expect(session.player.control.statistics().leadFrames).toBe(75 * 128);
+  session.transport.take("signals", 0);
+  let taken = 0;
+  for (let i = 0; i < 400; i++) {
+    session.player.listen(1);
+    taken += session.transport.take("signals", 0).length;
+  }
+  expect(taken).toBe(20 * 400 / 4);
+});
+
+test("of what was heard while nobody looked the newest is kept", () => {
   const session = new Session();
   session.start('note("60*8").lpf(sine.range(200, 2000))');
-  const eighth = RATE / 4;
-  const taken: number[] = [];
-  let context = 0;
-  for (let i = 0; i < 300; i++) {
-    session.player.listen(1);
-    context += 128;
-    const onsets = session.transport.take("onsets").map(([at]) => at);
-    expect(onsets.every(at => at < context && at >= context - 128)).toBe(true);
-    taken.push(...onsets);
-    expect(session.transport.take("signals").every(([at]) => at < context && at >= context - 128)).toBe(true);
-  }
-  expect(taken).toEqual([0, 1, 2, 3].map(i => i * eighth).filter(at => at < context));
+  session.player.listen(3000);
+  const taken = session.transport.take("signals", 0);
+  expect(taken.length).toBeGreaterThanOrEqual(256);
+  expect(taken.length).toBeLessThan(300);
+  expect(taken.at(-1)![0]).toBeGreaterThan(2990 * 128);
 });

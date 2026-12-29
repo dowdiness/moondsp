@@ -149,7 +149,7 @@ export class AudioEngine {
     const state = this.state;
     if (state.kind !== "active" || state.graph.ctx.state !== "running") return [];
     const { ctx, transport } = state.graph;
-    const rows = transport.take(kind);
+    const rows = transport.take(kind, Math.round(ctx.currentTime * ctx.sampleRate));
     if (!rows.length) return [];
     const offset = listenerOffset(ctx, now);
     return rows.map(([frame, ...rest]) => {
@@ -331,8 +331,8 @@ export class AudioEngine {
     try {
       analyser = new AnalyserNode(ctx, { fftSize: 1024, smoothingTimeConstant: 0 });
       const module = await abortable(() => loadWasmModule(this.wasmUrl, signal), signal);
-      const ring = createRing();
       const { sampleRate } = ctx;
+      const ring = createRing(sampleRate);
       const scores = new MessageChannel();
       engine = new Worker(new URL("./engine-worker.ts", import.meta.url), { type: "module" });
       const ready = this.waitForReady(engine, signal);

@@ -80,7 +80,7 @@ limits on voices act on old and new notes together.
 
 ### The ring
 
-The engine and the callback share 32,768 frames of sound, 0.68 s at 48 kHz, and these words. Each has one writer:
+The engine and the callback share a ring of sound and these words. The ring has room for twice the longest lead at the rate of the audio, for what is left of the old run and the beginning of a new one: 32,768 frames at 48 kHz, and 131,072 at 192 kHz. Each word has one writer:
 
 | Written by | Word | What it says |
 |---|---|---|
@@ -102,11 +102,11 @@ The engine and the callback share 32,768 frames of sound, 0.68 s at 48 kHz, and 
 - **Pause** writes 0, and playing on writes the number of the run again. The player is not told, so pause works while it is busy, and a change that comes
   while paused is taken like any other. What was rendered before it, 60 ms, is still heard first.
 - **Stop** is a pause after which the page asks for a new run, and says that nothing of the old ones may be heard again. The page drops a text that still waits with it.
-- **A start that is refused** gives the old run back, if it was sounding. **A text that comes before any start** begins a run that is paused.
+- **A start that is refused** gives the old run back, if it was sounding. A run may have several texts on their way, and there may be several runs. A run is given up only when all its texts are refused, as any of them may have begun it. **A text that comes before any start** begins a run that is paused.
 - **A miss** is counted when sound that was heard stops, though it is still wanted. So a start, a pause and a long silence count none, or once.
 - When the sound stops in the middle of the music, by a pause, a miss or a jump, the last value goes to 0 within one block, so that it does not click. When it goes on, the first
   block fades in. The first block of a run never does, as that would take the edge off a drum.
-- Frame numbers are 32 bits and are compared by their difference, so that they may wrap after 12 hours. They never go back, not at a start either.
+- Frame numbers are 32 bits and are compared by their difference, so that they may wrap after 12 hours. A start goes on counting where the last run ended that could be heard. A run that is overtaken before that gives its frames to the next one.
 
 The page wants to know when a note is *heard*. What the engine reports has the frame of the ring, up to 60 ms before it is heard, and the number of its run. The page leaves it until
 the callback has taken that frame in that run. The frame and `late` are then its time. What belongs to a run that is no more is dropped. The position of the music and the end of a song come the same way,

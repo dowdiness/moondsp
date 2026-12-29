@@ -7,7 +7,7 @@ and gate-off splitting on a shared `@transport.Clock`.
 
 - **`PatternScheduler`**: The real-time, zero-allocation compiled scheduler used
   by `player`, `render`, `browser`, and `cli`. It renders compiled score programs
-  (`ExecutableScore` / `Stream`), supports live replacement, tempo changes,
+  (`ExecutableScore`), supports live replacement, tempo changes,
   and onset/signal observation without heap allocation on the audio thread.
 - **`compile_steps` / `compile_steps_auto`**: Compiles single-cycle
   `@pattern.Pat[T]` values into fixed `@transport.Steps[T]` tables for
