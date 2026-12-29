@@ -38,10 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.room` (#818).
 - **Breaking:** a `.pan` outside -1 to 1 and a `.gain` below 0 are refused, as other
   values out of range are. Before, they gave a warning and the note was not
-  played.
+  played. `Control::admits` refuses them, so patterns built without Mini
+  follow the same rule.
 - **Breaking:** `Control::domain_text`, which says what `Control::admits`, replaces
   `Control::documented_range`.
-- **Breaking:** `mini`'s `Call` has an `example`.
+- **Breaking:** `mini`'s `Call` has an `example`, and `cli/render` lost
+  `RenderFailure::UnloadableBank`.
 
 ### MoonBit 1.0.0-rc3
 

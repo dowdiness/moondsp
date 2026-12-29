@@ -4,8 +4,8 @@ const HINT_NAMES : Int32 = 4
 
 ///|
 /// The words of a name or a description, in lower case: runs of letters and
-/// digits, where a capital starts another. `hi-hat` gives `hi` and `hat`, and
-/// also `hihat`.
+/// digits, where a capital after a small letter starts another. `hi-hat` gives
+/// `hi` and `hat`, and also `hihat`.
 fn words_of(text : String) -> Array[String] {
   let words = []
   for token in text.split(" ") {
@@ -17,10 +17,12 @@ fn words_of(text : String) -> Array[String] {
         part.reset()
       }
     }
+    let mut after_small = false
     for ch in token {
-      if ch.is_ascii_uppercase() {
+      if ch.is_ascii_uppercase() && after_small {
         end()
       }
+      after_small = ch.is_ascii_lowercase()
       if ch.is_ascii_alphabetic() || ch.is_ascii_digit() {
         part.write_char(ch.to_ascii_lowercase())
       } else {
@@ -61,8 +63,10 @@ fn is_typo(query : String, name : String) -> Bool {
 }
 
 ///|
+/// Whether a word of the text is this one. Shorter words than three letters are
+/// in every text and mean nothing alone.
 fn has_word(text : String, query : String) -> Bool {
-  words_of(text).any(word => is_same_word(word, query))
+  query.length() >= 3 && words_of(text).any(word => is_same_word(word, query))
 }
 
 ///|

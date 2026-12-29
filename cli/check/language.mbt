@@ -15,9 +15,9 @@ fn form(call : @mini.Call) -> String {
   ]
   let written = "\{call.name}(\{slots.join(", ")})"
   match call.position {
-    AfterSong | AfterPattern | AfterSignal => ".\{written}"
+    position if position.follows_dot() => ".\{written}"
     Declaration => "\{written};"
-    Arrangement | Pattern | SongItem | Callback => written
+    _ => written
   }
 }
 

@@ -296,6 +296,7 @@ pub enum Position {
   Callback
   AfterSignal
 }
+pub fn Position::follows_dot(Self) -> Bool
 pub impl @json.ToJson for Position
 
 type PreparedScore

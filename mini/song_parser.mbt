@@ -228,8 +228,10 @@ fn Parser::read_repeat(self : Parser) -> Int32? raise SourceProblem {
         calls_for(ArrangementMethod::all()),
       )
     }
-    let open_at = self.expect_open_paren()
-    self.expect_close_paren(open_at)
+    reading(ArrangementMethod::Repeat, () => {
+      let open_at = self.expect_open_paren()
+      self.expect_close_paren(open_at)
+    })
     Some(method_at - 1)
   } else {
     None

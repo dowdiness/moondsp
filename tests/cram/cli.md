@@ -319,7 +319,7 @@ $ echo 'note("cosine.range(0,1)")' | moondsp -
 ```mooncram
 $ echo 's("bd").gain("sine")' | moondsp -
 -:1:15: Remove the quotes around 'sine' to use it as a control signal.
-  .gain(value)  volume (louder, quieter, level, mute); 1 changes nothing, from 0 up
+  .gain(value)  volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing, from 0 up
                 as in s("bd*4") + s("hh*8").gain(0.4)
 Run moondsp without a score for all that a score can say.
 [2]
@@ -328,7 +328,7 @@ Run moondsp without a score for all that a score can say.
 ```mooncram
 $ echo 's("bd").gain(" sine.range(0,1).slow(2) ")' | moondsp -
 -:1:16: Remove the quotes around 'sine.range(0,1).slow(2)' to use it as a control signal.
-  .gain(value)  volume (louder, quieter, level, mute); 1 changes nothing, from 0 up
+  .gain(value)  volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing, from 0 up
                 as in s("bd*4") + s("hh*8").gain(0.4)
 Run moondsp without a score for all that a score can say.
 [2]
@@ -337,7 +337,7 @@ Run moondsp without a score for all that a score can say.
 ```mooncram
 $ echo 's("bd").gain("sine.range(0,1) 0.5")' | moondsp -
 -:1:15: expected number
-  .gain(value)  volume (louder, quieter, level, mute); 1 changes nothing, from 0 up
+  .gain(value)  volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing, from 0 up
                 as in s("bd*4") + s("hh*8").gain(0.4)
 Run moondsp without a score for all that a score can say.
 [2]
@@ -391,7 +391,7 @@ $ echo 's("bd").pan(-2)' | moondsp - | head -n 1
 ```mooncram
 $ echo 'note("C4").gian(0.5)' | moondsp -
 -:1:12: unknown method 'gian'; did you mean '.gain'?
-  .gain(value)  volume (louder, quieter, level, mute); 1 changes nothing, from 0 up
+  .gain(value)  volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing, from 0 up
                 as in s("bd*4") + s("hh*8").gain(0.4)
 Run moondsp without a score for all that a score can say.
 [2]

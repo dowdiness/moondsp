@@ -1000,7 +1000,9 @@ pub fn notation_marks() -> Array[Term] {
     mark("bd/2", "stretch it over 2 cycles"),
     mark("bd@3 sd", "make this step 3 times as long as the others"),
     mark("bd?", "drop it at random, half of the time"),
-    mark("bd(3,8)", "3 hits spread over 8 steps; (3,8,2) starts 2 steps later"),
+    mark(
+      "bd(3,8)", "3 hits spread over 8 steps; (3,8,2) starts 2 steps into them",
+    ),
     mark("{C3,Eb3,G3}", "in chord: exactly these notes"),
   ]
 }

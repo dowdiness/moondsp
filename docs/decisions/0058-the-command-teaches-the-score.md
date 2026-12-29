@@ -21,8 +21,8 @@ chosen.
 
 1. **`moondsp` without a score lists all that a score can say.** The list is made
    from the vocabulary that the parser reads and that completion in Live shows.
-   A call cannot be added without a description and an example, and a test plays
-   every example.
+   A call cannot be added without a description and an example, and a
+   test has a player accept every example.
 2. **A refusal shows how the call is written.** Where the author has named a call
    and uses it wrongly, it is that call. For an unknown name, it is up to four that
    the author may mean. When none is near, it is every name that can stand there.
@@ -48,7 +48,7 @@ chosen.
   twenty words, among them ones that must find nothing.
 - The marks inside quotes are listed by hand beside their parser. A test reads each
   one, but a new mark can be forgotten.
-- The help decodes every recording. For the built-in ones that takes about 0.15
+- The help decodes every recording. For the built-in ones that takes about 0.2
   seconds. A long recording of the author's at another rate adds about half a
   second.
 

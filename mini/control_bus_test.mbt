@@ -263,10 +263,10 @@ test "Mini control arguments are range-checked and syntax-checked" {
     ].join("\n"),
     content=(
       #|position 11: room() expects a value from 0 to 1
-      #|position 11: attack() expects a value from 0 to 3600
+      #|position 11: attack() expects seconds from 0 to 3600
       #|position 11: lpf() expects a resonance from 0.0001 to 1000
-      #|position 11: lpf() expects a value above 0
-      #|position 11: hpf() expects a value above 0
+      #|position 11: lpf() expects a frequency in Hz above 0
+      #|position 11: hpf() expects a frequency in Hz above 0
       #|position 16: expected a number, a quoted pattern, or a signal (ramp, sine, cosine, saw, isaw, tri, square), got 'sin'
       #|position 20: unknown signal method 'wobble'; use '.range', '.fast', or '.slow'
       #|position 21: expected number

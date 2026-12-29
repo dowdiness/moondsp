@@ -73,10 +73,11 @@ type ControlValue = MiniValue[NotationSyntax[ControlNumber]]
 ///|
 /// What an author reads when a control value is outside its domain.
 fn control_domain_message(key : @control.Control) -> String {
-  let what = if key is (LowpassResonance | HighpassResonance) {
-    "a resonance"
-  } else {
-    "a value"
+  let what = match key {
+    LowpassResonance | HighpassResonance => "a resonance"
+    LowpassCutoff | HighpassCutoff => "a frequency in Hz"
+    Attack | Hold | Decay | Release => "seconds"
+    _ => "a value"
   }
   let domain = key.domain_text().unwrap_or("that is a number")
   match TransformMethod::setting(key) {
@@ -785,8 +786,8 @@ fn Parser::check_envelope_parts(
 }
 
 ///|
-/// A name where a pattern stands that no `let` has given: a typo of one that is
-/// given, a method, or what the language has instead.
+/// A name where a pattern stands that no `let` has given: one that is written
+/// with its arguments, a typo of one that is given, or what the language calls it.
 fn Parser::undefined(self : Parser, name : String, at : Int32) -> SourceProblem {
   if (parse_vocab(name) : Method?) is Some(called) {
     return Answered(
@@ -795,21 +796,28 @@ fn Parser::undefined(self : Parser, name : String, at : Int32) -> SourceProblem 
       Meant([call_of(called)]),
     )
   }
-  let what = "undefined pattern"
-  let given = [
-    for given in self.bindings.keys() if is_typo(name, given) => "'\{given}'"
-  ]
-  if !given.is_empty() {
-    return Mistake(at, "\{what} '\{name}'; did you mean \{or_list(given)}?")
-  }
   let calls = [
     ..calls_for(PatternCall::all()),
     ..calls_for(Arrangement::all()),
     ..calls_for(Declaration::all()),
   ]
-  match unknown_call(at, what, name, calls) {
-    Answered(_, _, Among(_)) =>
-      Mistake(at, "\{what} '\{name}'; define it before use")
+  if calls.iter().find_first(call => call.name == name) is Some(call) {
+    return Answered(at, "'\{name}' needs its parentheses", Meant([call]))
+  }
+  let query = name.to_lower()
+  let given = [
+    for given in self.bindings.keys() if query == given.to_lower() ||
+    is_typo(query, given.to_lower()) => "'\{given}'"
+  ]
+  if !given.is_empty() {
+    return Mistake(
+      at,
+      "undefined pattern '\{name}'; did you mean \{or_list(given)}?",
+    )
+  }
+  match unknown_call(at, "undefined pattern", name, calls) {
+    Answered(_, message, Among(_)) =>
+      Mistake(at, "\{message}; define it before use")
     problem => problem
   }
 }

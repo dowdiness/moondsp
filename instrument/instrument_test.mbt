@@ -961,13 +961,13 @@ test "a part of an envelope that a sound cannot take is refused" {
       #|216: .attack(...) changes nothing here: a score cannot change the envelope of 'hit' or 'marimba'
       #|209: .sustain(...) changes nothing here: a score cannot change the envelope of 'bell'
       #|207: no control named 'envelope' on 'it'
-      #|207: decay() expects a value from 0 to 3600
+      #|207: decay() expects seconds from 0 to 3600
       #|207: sustain() expects a value from 0 to 1
       #|207: sustain() expects a value from 0 to 1
-      #|207: attack() expects a value from 0 to 3600
-      #|207: hold() expects a value from 0 to 3600
-      #|207: decay() expects a value from 0 to 3600
-      #|210: release() expects a value from 0 to 3600
+      #|207: attack() expects seconds from 0 to 3600
+      #|207: hold() expects seconds from 0 to 3600
+      #|207: decay() expects seconds from 0 to 3600
+      #|210: release() expects seconds from 0 to 3600
       #|211: 'decay' is a method; write it after a pattern, as in s("bd").decay(...)
       #|199
     ),

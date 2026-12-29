@@ -19,10 +19,13 @@ fn[T : Vocab] parse_vocab(name : String) -> T? {
 }
 
 ///|
+fn[T : Vocab] call_of(item : T) -> Call {
+  item.signature().call(item.name(), T::position())
+}
+
+///|
 fn[T : Vocab] calls_for(items : Array[T]) -> Array[Call] {
-  [
-    for item in items => item.signature().call(item.name(), T::position())
-  ]
+  items.map(call_of)
 }
 
 ///|
@@ -541,6 +544,12 @@ pub enum Position {
 }
 
 ///|
+/// Whether a call here is written after a dot.
+pub fn Position::follows_dot(self : Position) -> Bool {
+  self is (AfterSong | AfterPattern | AfterSignal)
+}
+
+///|
 pub impl ToJson for Position with fn to_json(self) {
   let name = match self {
     Declaration => "declaration"
@@ -797,7 +806,7 @@ impl Vocab for Declaration with fn signature(self) {
       )
     Delay =>
       signature(
-        "times of the shared echo in beats, left and right, and how much repeats and is damped (0 to 0.95); 0.75, 1, 0.42 and 0.35 without it",
+        "times of the shared echo in beats, left and right, and how much repeats and is damped (0 to 0.95); without it, 0.75, 1, 0.42 and 0.35; right is as left when only left is given",
         example="delay(0.5, 0.75, 0.6); s(\"cp ~\").delay(0.5)",
         required=[argument("left_beats", Number)],
         optional=[
@@ -1058,7 +1067,8 @@ impl Vocab for TransformMethod with fn signature(self) {
       )
     Gain =>
       control(
-        "volume (louder, quieter, level, mute); 1 changes nothing", "s(\"bd*4\") + s(\"hh*8\").gain(0.4)",
+        "volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing",
+        "s(\"bd*4\") + s(\"hh*8\").gain(0.4)",
       )
     Pan =>
       control(

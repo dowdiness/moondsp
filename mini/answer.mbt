@@ -9,11 +9,6 @@ pub(all) enum Answer {
 }
 
 ///|
-fn[T : Vocab] call_of(item : T) -> Call {
-  item.signature().call(item.name(), T::position())
-}
-
-///|
 /// Read what belongs to a call that the author has named. A mistake in it is
 /// answered with how the call is written.
 fn[T : Vocab, R] reading(
@@ -38,7 +33,7 @@ fn unknown_call(
   let message = "\{what} '\{name}'"
   let names = (calls : Array[Call]) => {
     let written = calls.map(call => {
-      if call.position is (AfterSong | AfterPattern | AfterSignal) {
+      if call.position.follows_dot() {
         "'.\{call.name}'"
       } else {
         "'\{call.name}'"

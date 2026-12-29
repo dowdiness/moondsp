@@ -23,6 +23,7 @@ test "the words of musicians lead to methods" {
       ("reverb", ["room"]),
       ("wet", ["room"]),
       ("volume", ["gain"]),
+      ("amp", ["gain"]),
       ("panning", ["pan"]),
       ("cutoff", ["lpf", "hpf"]),
       ("echo", ["delay", "off"]),
@@ -66,6 +67,11 @@ test "a mistake is answered with the calls of its place" {
         ["repeat"],
       ),
       ("", "nots(\"c4\")", ["note"]),
+      ("s(\"bd\") + ", "silence", ["silence"]),
+      // One letter means nothing, though descriptions are full of them.
+      ("s(\"bd\") + ", "d", []),
+      ("s(\"bd\") + ", "b", []),
+      ("let Drums = s(\"bd\"); ", "drums", []),
       // Known names that are used wrongly.
       ("note(\"c4\").", "pan(-2)", ["pan"]),
       ("note(\"c4\").every(2, ", "pan(-2))", ["pan"]),
