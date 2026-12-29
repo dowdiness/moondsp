@@ -77,7 +77,7 @@ test "gain and pan outside their domain are refused, also in steps and signals" 
     }
     problem.message()
   }
-  let gain = "gain() expects a value of 0 or more"
+  let gain = "gain() expects a value from 0 up"
   let pan = "pan() expects a value from -1 to 1"
   for
     call, expected in {

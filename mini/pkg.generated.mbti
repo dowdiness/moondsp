@@ -39,6 +39,8 @@ pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
 pub fn nearest_limits(Array[Spending]) -> Array[Spending]
 
+pub fn notation_marks() -> Array[Term]
+
 pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem
 
 pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
@@ -151,6 +153,7 @@ pub struct Call {
   required : Array[Argument]
   optional : Array[Argument]
   repeated : Argument?
+  example : String?
 }
 pub impl @json.ToJson for Call
 

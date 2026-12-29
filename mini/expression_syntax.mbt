@@ -42,13 +42,13 @@ fn MiniFilterKind::resonance_control_key(
 ///|
 fn signal_shape_description(shape : @score.SignalShape) -> String {
   match shape {
-    Ramp => "rise 0→1 once, then hold 1"
-    Sine => "0–1 sine, one period per cycle"
-    Cosine => "sine starting at 1"
-    Saw => "rise 0→1 each cycle"
-    InverseSaw => "fall 1→0 each cycle"
-    Triangle => "0→1→0 each cycle"
-    Square => "0, then 1 for the second half"
+    Ramp => "rises from 0 to 1 in the first cycle, then stays at 1"
+    Sine => "waves between 0 and 1 once a cycle, from the middle"
+    Cosine => "waves between 0 and 1 once a cycle, from the top"
+    Saw => "rises from 0 to 1 in each cycle"
+    InverseSaw => "falls from 1 to 0 in each cycle"
+    Triangle => "rises from 0 to 1 and falls back in each cycle"
+    Square => "is 0 in the first half of each cycle and 1 in the second"
   }
 }
 

@@ -104,7 +104,17 @@ async fn run() -> Int32 {
   match root_command().parse_outcome(argv~) {
     Parsed(matches) => return run_score(Request(matches))
     Help(text) => {
-      say([..parser_lines(text), "", ..examples, "", ..standard_sounds()])
+      say(
+        [
+          ..parser_lines(text),
+          "",
+          ..examples,
+          "",
+          ..@check.language_lines(),
+          "",
+          ..standard_sounds(),
+        ],
+      )
       let own = Project::beside("-").sound_lines()
       if !own.is_empty() {
         say(own)

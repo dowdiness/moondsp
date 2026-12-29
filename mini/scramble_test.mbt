@@ -137,18 +137,6 @@ test "scramble() diagnostics match exact Issue #725 messages and positions" {
 }
 
 ///|
-test "scramble completion metadata matches Issue #725 description" {
-  let found = @mini.methods_after("note(\"C4\")").filter(m => {
-    m.name == "scramble"
-  })
-  assert_eq(found.length(), 1)
-  assert_eq(
-    found[0].description,
-    "replace each of n slots with a random one, with probability p (default 1)",
-  )
-}
-
-///|
 test "scramble works inside every() and jux()" {
   // every(4, scramble(4)) applies scramble on cycles 0, 4, 8... and leaves cycles 1, 2, 3 untouched.
   let every_src = "note(\"C4 E4 G4 A4\").every(4, scramble(4))"

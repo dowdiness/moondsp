@@ -20,6 +20,8 @@ pub fn add_samples(@sound.Catalog, ArrayView[@sample_assets.Entry]) -> @sound.Ca
 
 pub fn check(String, samples? : ArrayView[@sample_assets.Entry]) -> Checked raise CheckError
 
+pub fn language_lines() -> Array[String]
+
 pub fn sound_names(@sound.Catalog) -> Array[String]
 
 // Errors

@@ -109,7 +109,7 @@ test "domain_text says each kind of domain, and nothing for every number" {
   assert_eq(text(ReverbSend), Some("from 0 to 1"))
   assert_eq(text(Attack), Some("from 0 to 3600"))
   assert_eq(text(HighpassResonance), Some("from 0.0001 to 1000"))
-  assert_eq(text(Gain), Some("of 0 or more"))
+  assert_eq(text(Gain), Some("from 0 up"))
   assert_eq(text(LowpassCutoff), Some("above 0"))
   assert_eq(text(Speed), None)
 }

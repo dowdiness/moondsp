@@ -2348,7 +2348,7 @@ fn sample(argument : @mini.Argument) -> String raise {
         "section" => "\"a\""
         "prefix" => "\"f\""
         "id" => "\"occ_0123456789abcdef0123456789abcdef\""
-        "pattern" => "\"0 1\""
+        "indices" => "\"0 1\""
         "bounds" => "\"C3 D5\""
         "spacing" => "\"drop2\""
         "pitch" => "\"D4\""

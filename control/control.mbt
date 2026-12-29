@@ -685,7 +685,7 @@ pub fn Control::admits(self : Control, value : Double) -> Bool {
 
 ///|
 /// The numbers in this control's domain as an author reads them, such as
-/// `from 0 to 1`, `of 0 or more` or `above 0`. `None` when every finite number is in it.
+/// `from 0 to 1`, `from 0 up` or `above 0`. `None` when every finite number is in it.
 pub fn Control::domain_text(self : Control) -> String? {
   let least = self.least()
   let greatest = self.greatest()
@@ -697,7 +697,7 @@ pub fn Control::domain_text(self : Control) -> String? {
   } else if has_greatest {
     Some("from \{least} to \{greatest}")
   } else {
-    Some("of \{least} or more")
+    Some("from \{least} up")
   }
 }
 
