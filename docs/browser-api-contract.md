@@ -781,9 +781,11 @@ scheduler pattern/song playback (production `browser/`, moonbit_dsp.wasm):
   sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_append, sample_load_commit,
   player_left_sample, player_right_sample, player_sample_position, player_cycle_position,
   sample_clear_name, sample_push_char,
-  player_warm_up, player_connect_scores, player_pools, player_key_mask, player_pool_voices,
-  player_decide, player_base, player_grant, player_stop_run,
-  player_play, player_pause, player_state, player_mode, player_rejected_count,
+  score_text_clear, score_text_push, score_compile, score_word_count, score_word,
+  score_words_expect, score_word_push, score_take, score_restart,
+  player_state, player_mode, player_rejected_count,
+  player_onset_enable, player_onset_count, player_onset_field, player_onset_clear,
+  player_signal_enable, player_signal_count, player_signal_field, player_signal_clear,
   player_error_length, player_error_char,
   player_bpm, player_set_gain
 
@@ -803,9 +805,8 @@ Group meanings:
 - The proof-graph harness lives in `browser_test/proof_host.mbt`
   (`moonbit_dsp_test.wasm`) and drives the six fixed mono/stereo compiled,
   hot-swap, and topology-edit proof graphs through a single 10-export ABI.
-- The compiler reports source problems directly. `player_play` and
-  `player_pause` return a boolean. On failure, read the diagnostic with
-  `player_error_length` and `player_error_char`.
+- `score_compile`, `score_take` and `score_restart` return an answer. If it is not
+  0, read what is wrong with `player_error_length` and `player_error_char`.
 - Browser graph-error transport exposes the last graph init, queue, or
   runtime-control error routed through the browser error store.
 
@@ -813,7 +814,8 @@ Group meanings:
 
 `sample_bank_capacity()` includes all slots. `sample_bank_count()` and the
 name accessors enumerate only factory slots. After store initialization send
-one `{type: "sample-layout", entries}` before any dependent load or score.
+one `{type: "sample-layout", entries}` before any dependent load. Each score brings
+the list too, because it comes from another thread than the loads.
 Entries are the complete ordered local list of `{name, root, missing}`. Root
 is a MIDI pitch. Missing requests a reconnect notice for a new declaration.
 The playback wire carries names in text, never paths, slots or audio.
@@ -824,10 +826,9 @@ Each call consumes the name. Index zero starts a batch.
 `sample_layout_commit(count)` publishes the whole staged list.
 Both calls return a boolean. A false result rejects the batch. Published
 names and roots must match in order; only appends or exact replays succeed.
-The worklet stores the committed local count in `LOCAL_SAMPLES` atomically.
-The compiler waits for that prefix before publishing a score. MessagePort
-delivery and arena publication have no common ordering. The prefix covers
-names and roots only; a missing waveform does not delay publication.
+`commitSampleLayout` in [sample-loader.js](../web/sample-loader.js) does this for both
+workers of the live editor, and ignores a list that is shorter than the one it has.
+A missing waveform does not delay a score.
 On layout failure retire the graph. Replay the full list before transferring
 PCM to a fresh store. Restarting the same player retains its layout.
 
@@ -852,8 +853,8 @@ when reconnecting or replacing a recording.
 
 `sample_load_begin(slot, frames, channels)` starts a new transaction and
 discards any unfinished one. `sample_load_append(value)` writes the next
-scalar in frame order. The store owns the write cursor. The worklet spends at most
-16,384 writes per quantum across all loads, or 8,192 full stereo frames.
+scalar in frame order. The store owns the write cursor. `SampleLoader` writes at most
+16,384 of them in one step, or 8,192 full stereo frames, so that rendering goes on in between.
 `sample_load_commit()` refuses incomplete transfers, including a missing
 final right sample. A new load supersedes queued work for that slot. Only
 commit changes the sound of future triggers. `sample-status` reports
@@ -871,7 +872,8 @@ sequence is:
 1. Call the matching `init_*_graph(sample_rate, block_size)` before audio starts.
    The scheduler instead takes its rate once, in `sample_store_init(sample_rate)`,
    and then `player_init(block_size)` builds the player at that rate.
-2. Call `process_*_block(...)` from the AudioWorklet render path.
+2. Call `process_*_block(...)` from the AudioWorklet render path. A player may
+   as well render in a worker, as that of the live editor does.
 3. Read samples with the matching `*_sample(index)` accessor after a successful
    process call and before the next process call.
 4. Send `queue_*` and `set_*` calls from the control side between process calls.
@@ -891,72 +893,70 @@ The `set_exit_deliverable_*` functions return `false` for invalid input without
 updating that error store. Scheduler status returns also do not guarantee a
 browser-error update.
 
-## Pattern/song publication protocol
+## Compiling and playing a score
 
-The document worker owns the Draft, source identities and diagnostics. The graph
-compiler receives an immutable schema-2 input with its catalog, compiles for the
-actual worklet format and writes one sealed score and its comparison rows into
-[the private arena](../web/score-arena.js). The worklet receives no source.
-A source problem never publishes a slot. No automatic Restart follows refusal.
+A page has two instances of this program, each in a worker. One compiles, and its
+player never plays: it is there to say what a score is compiled for. The other one
+plays. Because it is the same program at the same rate, the numbers that go from one
+to the other need no version and no check.
 
-After graph initialization, `player_connect_scores` binds the shared-memory reader.
-`player_pools`, `player_key_mask`, and `player_pool_voices` describe the voice layout (control masks at `MASKS + i` and positive per-pool voice counts at `MASKS + pools + i` in the shared arena header). At a block boundary
-the reader acquires the negative slot number, reads the Stop fence, calls `player_decide`
-once, records `player_base` and returns `player_grant` as a positive slot number. Never reset a grant
-on resume. An expired publication cannot change the base. A failed graph and
-its compiler retire together. See [ownership checks](../specs/score-arena/README.md).
+| Step | Calls |
+|---|---|
+| Give the text, as the wire of `prepare_playback` | `score_text_clear`, `score_text_push` for each UTF-16 unit |
+| Compile it | `score_compile` |
+| Read its numbers | `score_word_count`, `score_word(index)` |
+| Give them to the instance that plays | `score_words_expect(count)`, `score_word_push(word)` for each |
+| Play them | `score_take(restart, between)` |
+| Play the last score from its beginning | `score_restart(between)` |
 
-Update replaces Current song without starting or rewinding. The new score
-owns starts from the next unrendered sample. Restart preflights before resetting and
-starting from zero. Play starts Ready/Ended Current song, resumes Paused, or
-leaves Playing unchanged. Pause freezes musical state and outputs silence
-without suspending the AudioContext. Play without a Current song rejects.
+The three that do something return an answer:
+
+| Answer | Meaning |
+|---|---|
+| `0` | Accepted |
+| `1` | Rejected. `player_error_char` has the reason |
+| `2` | The new song has another layout, so that it can only be started from its beginning |
+| `3` | A mistake in the text. `player_error_char` has it as JSON: a `SourceProblem` |
+
+A score that is refused changes nothing: the old one goes on, with its clock, its voices
+and its tempo. `score_take` with 0 lets the new score go on where the old one is. It has
+all notes that start from the next sample that is rendered. Those that sound keep what they
+started with. With 1 it starts from the beginning, and nothing of the old one is left.
+
+`between` is a WebAssembly function without arguments, which `wasmFunction` in
+[moonbit-wasm.js](../web/moonbit-wasm.js) makes from one of JavaScript. It is called after each
+sound and each effect that had to be made for the score, and may render the music that
+still plays. These calls allocate, so they do not belong in an audio callback.
 
 Repeated arrangements must span at least one audio block at the accepted tempo
 and sample rate; this limits repetition splitting to two slices per block, not
 arbitrary pattern/event density. Finite endpoints are checked on the proposed
-clock before mutation. Ready/Ended updates check their future zero-anchored
-clock, preserving the old performance and tails on rejection.
+clock before mutation.
 
-Submit tempo changes with the score. Rejection preserves the current transport and tempo.
-Range-valid numbers can still be unrepresentable at the current transport
-position; hosts must consume the result rather than assume success.
 `player_bpm` returns the effective BPM rounded to 0.001, or zero before
 scheduler initialization. Do not compare it to the requested double to infer
 success: rounding is part of an accepted change.
 
-See the technical reference's browser Player section for retained-material
-timing and the complete state/receipt contract.
+A pause is not known to the player. A host that renders in the callback does not call
+`player_process`, and one that renders ahead does not let the sound through.
 
-### Migrating scheduler clients
-
-Deploy the worker, shared reader, worklet and engine together. Remove source
-messages and UTF-16 score buffers. The sample name buffer serves only the bank.
-Play and Pause still use the command port. Score requests use the compiler.
-A receipt names a positive signed 32-bit request ID and the run. Its sample
-position is the next unrendered sample, not a promise of audible output.
-Use receipt order for state and IDs for correlation. Ignore retired runs.
-The controller reuses its status, acceptance and refusal records. Like
-`MessagePort.postMessage`, a host retaining a notification must copy it
-synchronously. The browser still owns message serialization and delivery.
-The [scheduler guide](../scheduler/README.mbt.md#play-a-pattern-or-song)
-shows how to inspect or play a MoonBit playback snapshot.
-
+[score-program.ts](../web/live/src/score-program.ts) is these calls for TypeScript. See the
+technical reference's browser Player section for retained-material timing.
 
 ## Scheduler status and introspection
 
 The supported consumers are the live editor's transport display, its distinction
 between Draft submission and score acceptance, and real-WASM protocol/debug
 checks. These need state, accepted mode and tempo, musical position, and
-rejected notes. Initialization is already covered by the Worklet `ready`
-handshake. Route counts/kinds, drum codes, scheduler handles, and master-gain
+rejected notes. Initialization is already covered by the engine's `ready`
+message. Route counts/kinds, drum codes, scheduler handles, and master-gain
 introspection have no current consumer requirement and are not added.
 
 The browser facade and both JS/wasm-gc export lists provide:
 
 | Function | Value |
 |---|---|
-| `player_state()` | `0` Empty, `1` Ready, `2` Playing, `3` Paused, `4` Ended, `5` Fault |
+| `player_state()` | `0` Empty, `1` Ready, `2` Playing, `3` Paused, `4` Ended, `5` Fault. Through these exports a player is never Ready or Paused |
 | `player_mode()` | MoonBit: `PlaybackMode::{None, Pattern, Song}` for the latest accepted score. JS/wasm-gc: `0`, `1`, `2`, respectively. Song includes finite and repeating songs; Fault returns None |
 | `player_bpm()` | Accepted tempo, at 0.001-BPM precision |
 | `player_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
@@ -965,7 +965,7 @@ The browser facade and both JS/wasm-gc export lists provide:
 
 `PlaybackMode` is a public value enum defined in `browser`. It carries
 no mutable state or runtime handles. MoonBit callers use exhaustive matching;
-the Worklet adapter owns the numeric ABI interpretation. Its payload-free
+`ScoreProgram` owns the numeric ABI interpretation. Its payload-free
 constructors use MoonBit's [constant-enum ABI](https://docs.moonbitlang.com/en/latest/language/ffi.html#types).
 The constructor order and the `0`/`1`/`2` mapping are part of this export contract.
 
@@ -1001,8 +1001,7 @@ Both browser export targets expose these primitive operations:
 | `player_onset_enable(enabled)` | Enable with nonzero `Int`; disabled by default |
 | `player_onset_count()` | Number of retained observations, at most 256 |
 | `player_onset_field(index, field)` | `Double` field; invalid/unused fields return zero |
-| `player_onset_clear()` | Clear observations and per-buffer drop count |
-| `player_onset_dropped()` | Drops since clear, returned as `Double` |
+| `player_onset_clear()` | Clear observations |
 
 One preallocated Player buffer is shared by every instrument. Each row has at most
 103 doubles: engine sample, source epoch, atom serial, literal-frame serial
@@ -1012,13 +1011,11 @@ At most 32 bindings are admitted. Mixed epochs, unsafe numeric identities, and
 oversized paths drop the whole observation, never a suffix of its provenance.
 The buffer keeps the newest observations on overflow.
 
-The scheduler Worklet converts engine samples to AudioContext seconds and
-copies fields plus an observation generation into a 256-slot `SharedArrayBuffer`.
-Atomic slot ownership prevents torn Float64 reads; the writer never waits on a
-reader. There are no per-onset messages or render-path observer allocations.
-`AudioEngine.onsetStatistics()` exposes cumulative written, overwritten,
-reader-busy, and engine-drop counts for diagnostics. `?onsets=0` disables
-observation for comparison without changing playback.
+The live editor's engine reads the rows after each block and sends them to the page with the
+frame of the ring in place of the sample. That is up to 60 ms before the note is heard, so
+the page keeps them, at most 256 of each kind, until the callback has taken that frame. The
+frame of the AudioContext at which it did so is then their time. Rows of a run that is over are
+dropped. `?onsets=0` disables observation for comparison without changing playback.
 
 The live deployment requires `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` for shared memory. Vite development
@@ -1028,7 +1025,7 @@ the live editor reports why it cannot start playback before opening a context.
 Editing and saving remain available. Disabling onsets does not waive this
 requirement. This prerequisite does not apply to standalone graph hosts.
 
-The main thread maps observations through `getOutputTimestamp()` when valid,
+The page maps observations through `getOutputTimestamp()` when valid,
 otherwise current context time plus reported base/output latency. It retains
 at most 256 observations. The latest due onset group remains highlighted until
 the next dispatched onset across the score; rests do not clear it. Simultaneous
@@ -1037,8 +1034,7 @@ ordering use that stable audio timestamp, not the changing listener-time
 estimate. Late batches select only their newest due group, never replaying
 intermediate notes or replacing a newer group with an older one. An unresolved
 new origin replaces the old group without inventing a highlight.
-Pause, run changes, and visibility changes clear held and pending observations
-and retire the prior generation. This is a last-onset indication, not voice duration.
+Pause, run changes, and visibility changes clear held observations. This is a last-onset indication, not voice duration.
 
 `browser_authoring.locate_onsets(draft, wire)` accepts JSON rows of
 `7 + 3 * binding_count` fields. It returns an
@@ -1075,8 +1071,7 @@ nothing. Both browser export targets expose:
 | `player_signal_enable(enabled)` | Enable with nonzero `Int`; disabled by default |
 | `player_signal_count()` | Number of retained rows, at most 256 |
 | `player_signal_field(index, field)` | `Double` field; invalid fields return zero |
-| `player_signal_clear()` | Clear rows and the drop count; followed voices stay followed |
-| `player_signal_dropped()` | Drops since clear, returned as `Double` |
+| `player_signal_clear()` | Clear rows; followed voices stay followed |
 
 Each row is `[engine sample, source epoch, source serial, material cycles,
 value]`, taken at a block start after voices follow their buses. Each row
@@ -1086,13 +1081,10 @@ most 64 followed signals at once. Each block gives
 one row per signal and material, so chord tones following one signal give one
 row. Material cycles are time on the dispatching material's own clock: cycles
 from the start of the pattern, or song time. The buffer keeps the newest rows
-on overflow; unsafe identities and follower overflow count as drops.
+on overflow; rows with unsafe identities and those of too many followers are left out.
 
-The scheduler Worklet takes an optional `signalBuffer` (`SIGNAL_BYTES`, from
-`playback-observations.js`) and copies rows, with audio time and observation
-generation, into a 256-slot `SharedArrayBuffer`; the onset and signal rings
-share one implementation of the slot ownership. Generation changes clear it with the onset buffer. The live
-editor allocates it whenever onset observation is enabled.
+The live editor's engine sends the rows of every fourth block, which is more than a screen
+can show. They reach the page as onsets do.
 
 `browser_authoring.locate_signals(draft, wire)` accepts a JSON array of
 `[epoch, serial]` and returns an equal-length array of `{from,to}` or null:
@@ -1111,7 +1103,7 @@ array means there are no curves to draw. `{ "ok": false, "message": "..." }`
 reports a source error or unrepresentable sampling time.
 The editor clears the previous curves and displays the diagnostic for that
 draft. This authoring operation is independent of audio playback and the
-signal observation ring.
+observation of signals.
 
 ## Live editor playback ownership
 
@@ -1119,11 +1111,10 @@ The live editor routes draft edits and Play/Pause/Restart through `Player` in
 `web/live/src/playback.ts`. MoonBit owns Current song and musical state; the
 TypeScript adapter owns session capabilities, command correlation, edit-version
 diagnostics, debounce cancellation, and revealing audio after acceptance.
-`main.ts` renders `PlaybackView` rather than handling worklet replies.
+`main.ts` renders `PlaybackView` rather than handling replies of the engine.
 
 Tempo and Pattern/arrangement selection belong to source, not separate UI
 fields. Tempo is accepted over 0.001–1000 BPM and rounded to 0.001 BPM.
-`RequestId` fits a positive signed 32-bit arena word and never wraps.
 
 An accepted source remains Current song even if the draft later becomes invalid.
 Play resumes that accepted song; Restart explicitly submits editor text.
@@ -1156,24 +1147,16 @@ resources, and await owned context cleanup. Concurrent closes share retirement,
 and an immediate Play waits for that retirement before opening afresh.
 
 `AudioEngine.openSession(deliver, signal?)` returns `OpenSessionResult`: an
-opened scheduler or compiled session, a failure, or busy. Cancellation rejects
+opened session, a failure, or busy. Cancellation rejects
 with `AbortError`. One five-second deadline covers all initialization stages,
 including suspended-context resume and the WASM request; timeout is a failure,
 not cancellation. Non-abortable native completions cannot activate a retired
 graph. Native context-close completion is still required before retirement
 finishes. The signal is detached after opening and cannot cancel an active
-session. An opened session starts Empty. The scheduler output feeds the
+session. An opened session starts Empty. The ring feeds the
 destination directly, including the first sample of an accepted Restart.
 Delivery of a receipt never changes the audio. The adapter owns AudioContext,
-AudioWorklet, suspension and teardown.
-
-Before constructing a new Live worklet, the engine sends the compiled Wasm
-module to a short-lived worker. Its `player_warm_up()` export plays one fixed note
-in a private 48 kHz, 128-frame Player. The worker sends only a completion
-signal. It never receives the user's score, sample store or shared arena.
-The engine terminates it before creating the node, including on failure or
-cancellation. Warmup counts toward the same startup deadline. A failure
-requires a new start. Resuming a graph or editing a score never repeats it.
+AudioWorklet, both workers, suspension and teardown.
 
 The live UI can call `AudioEngine.readWaveform(target)` with caller-owned
 `Float32Array` storage. It copies up to 1,024 post-master mono-mixed samples from a
@@ -1182,8 +1165,7 @@ only while the graph is active and its context is running. In every other state
 it clears the target and returns `null`. A rate means the signal is available,
 not that it is nonzero or that the listener's device is audible. The analyser
 branches from the same scheduler output as recording and the destination and is
-disconnected with its graph. It adds no Worklet message, source-origin claim, or
-render-loop JavaScript allocation. A waveform is not evidence that a particular
+disconnected with its graph. It adds no message and no source-origin claim. A waveform is not evidence that a particular
 source note has started.
 
 The live output scope observes only the main transport. There is no separate
@@ -1294,9 +1276,10 @@ The low-level Mini library does not impose browser limits by default.
 
 | Session method | Meaning | Completion |
 |---|---|---|
-| `update(id, input)` | Accept immutable `PlaybackInput` without rewinding | Compiler problem, supersession or block-boundary decision |
-| `restart(id, input)` | Accept immutable editor input, reset and start | Compiler problem, supersession or block-boundary decision |
-| `play(id)` / `pause(id)` | Submit musical transport intent | Immediate Player receipt |
+| `update(id, input)` | Accept immutable `PlaybackInput` without rewinding | Compiler problem, supersession or the engine's answer |
+| `restart(id, input)` | Accept immutable editor input, reset and start | Compiler problem, supersession or the engine's answer |
+| `pause(id)` | Silence, with the music standing where it is | Immediate receipt |
+| `play(id)` | Go on. After the end of a song, start the last text again | Immediate receipt, or the engine's answer |
 | `close()` | Expire the session and request suspension immediately | Returns `Promise<CloseSessionResult>`; a healthy graph may be reused |
 
 The four musical commands return `SessionCommandResult`: `issued` means queued,
@@ -1309,13 +1292,9 @@ from that session is rejected as `session-expired`, including after a later run
 reuses the healthy graph. `CloseSessionResult` is `closed` or `session-expired`;
 an expired close cannot stop a new run.
 
-Close advances the Stop fence without waiting for a release block or a
-worklet reply. Suspension can precede the next callback. Before processing
-transport or rendering (even without a publication), the reader observes
-the fence and calls `player_stop_run` on a change. This retires voices, carry,
-effects and selection, preserving the comparison base, grant, samples and
-any terminal fault. A late publication expires. A first Update selects Ready;
-Play before selection rejects. Pause still preserves the selection and clock.
+Close writes to the shared memory that this run and those before it are over. The callback
+gives silence from its next block on, and nothing of them is heard any more, whatever the
+workers still do. No answer is waited for. The next run gets the next number.
 
 Graph health and playback-run freshness are distinct. Graph-bound listeners
 continue handling runtime/protocol failures during closing, suspension, and
@@ -1326,27 +1305,14 @@ Retry cannot be overwritten. The resuming state also owns completion of the
 open request: it returns failure even if closing the faulty context leaves the
 browser's native resume promise pending.
 
-`decodeWorkletMessage` is the single live-editor wire decoder. It turns
-`unknown` into complete typed events or an explicit protocol failure, which
-tears down the graph and enables Retry. `player-receipt` includes the request
-ID, run, `outcome`, and full state projection: `state`, `mode`, `cyclePosition`,
-`samplePosition`, `tempo`, and `rejectedCount`. It does not
-repeat the command; the page knows what it sent under each ID. `PlaybackController`
-converts the low-level ABI codes before publishing either kind of message:
-`state` is `Empty`/`Ready`/`Playing`/`Paused`/`Ended`/`Fault`, and `mode` is
-`none`/`pattern`/`song`. The live decoder validates those strings; it does not
-interpret ABI codes. Numeric, missing, or unknown state/mode values and missing,
-negative, or non-finite cycle position are protocol errors, not fallback values.
-`outcome` is `accepted`, `rejected`, or `restart-required`; any other value, or a
-refusal without a diagnostic `message`, is a protocol error. Clients identify a
-required Restart by `outcome`, not message wording. `player-status` refreshes the state projection between commands.
-
-The compiled mode export remains numeric. The MoonBit source return type of
-`player_mode()` intentionally changes from `Int` to `PlaybackMode`; migrate
-numeric comparisons to enum matching. The Worklet protocol is a coordinated
-cutover: clients require string-valued `state` and `mode`, plus `cyclePosition`.
-Deploy the UI, Worklet adapters, and WASM from the same build. Legacy numeric
-messages are rejected rather than accepted alongside the new schema.
+The types of the messages are in
+[score-engine.ts](../web/live/src/score-engine.ts), [compiler-worker.ts](../web/live/src/compiler-worker.ts)
+and [sample-loader.d.ts](../web/sample-loader.d.ts). The page and the workers are built
+together, so what comes is not checked again. A receipt names the request and is `accepted`,
+`rejected` or `restart-required`, the last two with a `message`. Clients identify a required Restart by its
+`kind`, not by the wording. Positions, state, mode and tempo come in statuses, which the page
+shows when their frame is heard. So `Ended` is shown when the end is heard, and not
+when it was rendered.
 
 Controlled tests cover startup cancellation, cleanup barriers, receipt ordering,
 retired sessions, and stale edit diagnostics. Browser and real-WASM tests cover
@@ -1381,46 +1347,44 @@ Production `browser/` exports use their own host-specific error buffers:
 `graph_host_error_*` for the graph host and `player_error_*` for the
 scheduler playback host.
 
-## Worklet selection and ownership
+## Where the sound is made
 
-| Entry point | Worklet module / registered processor | Purpose |
+| Page | Audio processor | What renders |
 |---|---|---|
-| Live editor | `web/scheduler-processor.js` / `moondsp-scheduler` | Pattern/song playback |
-| Graph demos implemented in `processor.js` | `web/processor.js` / `moonbit-dsp` | Graph controls, hot swaps, and topology edits selected through processor options |
-| Dedicated scheduler probes (`playwright-tests/scheduler-probe.spec.js`) | `web/scheduler-probe-processor.js` / `moondsp-scheduler-probe` | Isolated scheduler-path rendering probes |
-| Dedicated crackle probes (`playwright-tests/crackle-probe.spec.js`) | `web/crackle-probe-processor.js` / `moondsp-crackle-probe` | Isolated crackle-investigation rendering probes |
+| Live editor | `web/sound-ring-processor.js` / `moondsp-sound-ring` | A worker, ahead of time. The processor only copies |
+| Graph demos of `web/index.html` | `web/processor.js` / `moonbit-dsp` | The processor |
+| `GraphEngine` | `web/graph-processor.js` | The processor |
 
-The live page always uses the dedicated scheduler; `processor.js` has no
-scheduler path.
+The engine of the live editor is not in the audio callback, because making a new sound or a
+long echo takes longer than a block lasts. [ADR-0059](decisions/0059-the-engine-renders-ahead-in-a-worker.md)
+has the reasons.
 
-The dedicated probe tests load their own modules into `OfflineAudioContext`;
-they do not select a live-editor mode. These two probe modules are separate
-from the playback assets copied into the live app (`playback-controller.js`,
-`playback-observations.js`, `score-arena.js`, `score-reader.wasm` and `scheduler-processor.js`). Running the live suite does not
-run these dedicated probe suites.
+```text
+page ── text ──> compiler worker ── numbers ──> engine worker ── ring ──> audio callback
+  ^─────────────── problems ──┘                      │                          │
+  ^──────────────── answers, statuses, rows ─────────┘                          │
+  ^───────────────────────────── what was heard ────────────────────────────────┘
+```
 
-Message responsibilities:
+The ring is [sound-ring.js](../web/sound-ring.js): 32,768 frames of stereo sound and eleven words in shared
+memory, each with one writer, but for the one that wakes the engine.
 
-- The dedicated scheduler uses `PlaybackController` in `web/playback-controller.js`
-  for `player-play`, `player-pause` and score decisions. The compiler posts
-  no source to this port. Pause can overtake compilation. Even when paused,
-  the worklet writes the decision, returns the grant and then posts the receipt.
-  The recipient can collect the decision as soon as it sees the receipt.
-- Each worklet owns WASM initialization, graph initialization, sample copying,
-  readiness and runtime errors. The dedicated scheduler reports `ready` after
-  graph initialization, carrying the `sampleRate` and `blockSize` it built the
-  player for; the page checks drafts against that format. It refreshes Player
-  status every 32 rendered quanta.
-- `set-scheduler-gain` is handled by the dedicated scheduler, not the shared controller.
-  It passes `gain` to `player_set_gain`, which returns true and takes it when
-  it lies in 0..1; any other value, non-finite included, is refused with false
-  and the previous gain stays. The dedicated worklet sets the live level to
-  0.6 before readiness, so the first block cannot race a gain message.
-- `processor.js` handles demo controls such as `set-freq`,
-  `set-gain`, `set-pan`, `set-delay-samples`, `set-cutoff`, and graph queue
-  messages. These are not the dedicated live scheduler's protocol.
+- The engine keeps 60 ms ahead of the callback. Each time that sound was due and was not
+  there, it goes 20 ms further ahead, up to 200 ms.
+- The callback takes the frames that it needs or none. If they are missing, it gives silence and
+  counts a miss, and the music goes on later where it stopped. The status line of the
+  editor shows the count.
+- A start is a new *run* with the next number. The page writes the number that is to be
+  heard, and the callback goes there once the first 60 ms of it are whole. The old run
+  goes on until then, if it was sounding.
+- A pause writes 0, so it works at once also while the engine is busy.
+- Edges in the middle of the music are faded over one block. The first block of a run
+  is not, as that would take the edge off a drum.
 
-Keep demo/probe behavior out of the dedicated scheduler.
+The engine plays at a level of 0.6. `player_set_gain` takes a value from 0 to 1 and refuses
+others, non-finite ones included, with false. `processor.js` has its own messages for
+the demos, such as `set-freq`, `set-gain`, `set-pan`, `set-delay-samples`, `set-cutoff`, and those
+that queue graphs.
 
 ## Live editor startup
 
@@ -1450,8 +1414,7 @@ is found syntactically, without loading the compiler; readiness never relocates
 it. Selection and CodeMirror's scroll snapshot are retained, including a document
 scrolled to its end. Subsequent edits retain their transaction-by-transaction
 Draft identity semantics. A dedicated worker returns the latest confirmed
-revision. Location replies require that revision and the current observation
-generation. A lost edit history requires reloading the document.
+revision. Location replies require that revision. A lost edit history requires reloading the document.
 The lightweight draft-version decoder and equality helper do not load the compiler.
 
 An import failure reports reload advice and leaves the editor usable; score tools
@@ -1466,13 +1429,13 @@ checkout with `npm ci --prefix web/live`.
 | Changed source | Preparation before testing |
 |---|---|
 | Live TypeScript, HTML, or CSS | None; the test run builds the app |
-| Worklet JS or shared playback controller | None; the test run syncs and builds them |
+| The ring or its processor | None; the test run syncs and builds them |
 | MoonBit code or WASM export manifest | None; the test run builds the WASM |
 
 The live `prebuild`/`prebuild:e2e`/`predev` hooks run `scripts/sync-assets.mjs`.
 It builds `_build/wasm-gc/release/build/browser/browser.wasm` and the
 authoring adapter, copies the WASM to `web/live/public/moonbit_dsp.wasm` and
-the three worklet/controller JS modules from `web/` into `public/`, and fails
+the ring and its processor from `web/` into `public/`, and fails
 when any of them is missing. Vite's build copies those public assets into
 `dist/`.
 
@@ -1480,7 +1443,7 @@ when any of them is missing. Vite's build copies those public assets into
 bundle. The live Playwright suite does not test that bundle: each run builds
 `dist-e2e/` with `npm run build:e2e`, which differs only in exposing
 `window.__moondspEngine` so tests can drive the engine's lifecycle and inject
-worklet faults, and serves it with `vite preview`. Production builds omit the
+faults, and serves it with `vite preview`. Production builds omit the
 handle.
 
 `sync:assets` compiles the JS authoring target, but not browser WASM;

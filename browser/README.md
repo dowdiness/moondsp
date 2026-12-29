@@ -1,19 +1,18 @@
 # Browser host boundary
 
-`browser` is the low-level MoonBit-to-AudioWorklet boundary. Its MoonBit facade
+`browser` is the low-level boundary between MoonBit and JavaScript. Its MoonBit facade
 exposes operations and reviewed value types; its JS/wasm-gc exports use primitive
 representations for one instance. Browser transport state stays outside the
 reusable DSP, graph, engine, and scheduler packages.
 
 Most applications should not call these exports directly. Use
 [`web/graph-engine.js`](../web/graph-engine.js) for graph lifecycle from
-JavaScript, or use the dedicated scheduler worklet protocol for live pattern
-and song playback.
+JavaScript, or [`web/live/src/score-program.ts`](../web/live/src/score-program.ts) for
+pattern and song playback.
 
 ## Architecture context
 
-In moondsp's layered design, `browser` acts as the low-level WASM/Wasm-GC and
-AudioWorklet transport adapter:
+In moondsp's layered design, `browser` is what a page, a worker or an AudioWorklet calls:
 
 ```text
 [ Web Page / UI / Web Audio API ] (AudioContext, AudioWorkletNode)
@@ -45,7 +44,8 @@ AudioWorklet transport adapter:
 | **Graph Host (Lifecycle)** | `graph_host_init`, `graph_host_mount`, `graph_host_command`, `graph_host_close` | Initialize engine (128-frame quantum), mount JSON graph description, transport play/pause/unmount, close engine |
 | **Graph Host (Input & Controls)** | `graph_host_clear_input`, `graph_host_push_char`, `graph_host_begin_update`, `graph_host_push_update`, `graph_host_update` | Push graph JSON or atomically apply a bounded numeric update batch |
 | **Graph Host (Render & Errors)** | `graph_host_process`, `graph_host_sample`, `graph_host_error_length`, `graph_host_error_char`, `graph_host_error_code`, `graph_host_error_node_index` | Render 128-sample block, retrieve output samples, read primitive error fields |
-| **Scheduler Playback** | `player_init`, `player_connect_scores`, `player_pools`, `player_key_mask`, `player_pool_voices`, `player_decide`, `player_base`, `player_grant`, `player_stop_run`, `player_play`, `player_pause`, `player_process`, `player_left_sample`, `player_right_sample` | Shared score publication, block-boundary decisions, frozen Pause and stereo rendering |
+| **Scores** | `score_text_clear`, `score_text_push`, `score_compile`, `score_word_count`, `score_word`, `score_words_expect`, `score_word_push`, `score_take`, `score_restart` | Compile a text to numbers, and play the score that they are, here or in another instance |
+| **Scheduler Playback** | `player_init`, `player_process`, `player_left_sample`, `player_right_sample`, `player_set_gain` | Stereo rendering |
 | **Scheduler Status** | `player_state`, `player_mode`, `player_bpm`, `player_sample_position`, `player_cycle_position`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, and dropped notes without exposing route internals |
 | **Playback Diagnostics** | `player_error_length`, `player_error_char` | Diagnostic messages for playback host inspection |
 
@@ -54,8 +54,7 @@ AudioWorklet transport adapter:
 The package has two reviewed surfaces:
 
 1. [`pkg.generated.mbti`](pkg.generated.mbti) is the MoonBit source facade.
-2. [`moon.pkg`](moon.pkg) lists the JavaScript and wasm-gc exports available to
-   an AudioWorklet.
+2. [`moon.pkg`](moon.pkg) lists the wasm-gc exports available to JavaScript.
 
 Both are pinned by [`browser_abi.baseline`](browser_abi.baseline). Run
 `scripts/check-browser-abi.sh` when reviewing changes. Update the baseline only
@@ -76,9 +75,8 @@ changes preserve it. An Ended run retains its terminal position even when a new
 score is accepted for the next Play. `player_mode()` returns the public
 `PlaybackMode::{None, Pattern, Song}` enum to MoonBit callers, including repeating
 songs in Song. Its constant-enum JS/wasm-gc representation remains `0`/`1`/`2`.
-The Worklet adapter translates these to `none`/`pattern`/`song` and numeric
-transport states to `Empty`/`Ready`/`Playing`/`Paused`/`Ended`/`Fault` before
-publishing status or receipts. UI clients validate strings, not ABI codes.
+`ScoreProgram` turns these into `none`/`pattern`/`song` and numeric
+transport states into `Empty`/`Ready`/`Playing`/`Paused`/`Ended`/`Fault`.
 
 The editor distinguishes submission, acceptance and audible dispatch. A rest
 or a note that started before the edit produces no new attack.
@@ -201,44 +199,31 @@ to `PatchEngineError` values.
 
 ## Scheduler playback ABI
 
-The worklet consumes sealed programs. It has no source or score-text buffer.
+A page has two instances: one compiles, and one plays. See
+[Compiling and playing a score](../docs/browser-api-contract.md#compiling-and-playing-a-score)
+for the calls, and [Where the sound is made](../docs/browser-api-contract.md#where-the-sound-is-made)
+for the threads.
 
-1. Initialize the sample store and graph for the actual rate and block size.
-2. Bind the [reader](../web/score-reader.wat) with `connectScores` from
-   [score-arena.js](../web/score-arena.js). Send the initialized memory to one compiler.
-3. In that worker call `connect_publisher(new Int32Array(memory.buffer))`
-   once on the matching authoring build. Submit `(id, run, restart, wire,
-   catalog)` to the returned function. Retry `waiting` only in the same run.
-   `published` means the worklet will decide; otherwise parse the diagnostic
-   JSON. The next submission picks up the decision and retains the previous
-   comparison base on refusal. No caller settles the score separately.
-4. In the worklet call `boundary` before `player_process`, then read
-   stereo samples. Play and Pause remain independent commands.
+1. Initialize the sample store and the player in both, for the rate of the audio.
+2. In the first, push the wire that `prepare_playback` gave, call `score_compile` and read the
+   numbers with `score_word`.
+3. In the second, push them with `score_word_push` and call `score_take`.
+4. Call `player_process` there for each block, and read its samples.
 
-The editor worker owns the Draft across audio graphs. Its schema-2 wire carries
-text and exact witnesses, including the version. Only the compiler sees it.
-Text without history gets fresh origins. The compiler never retries malformed
-witnesses as plain text. An accepted update owns future starts immediately;
+The wire carries text and exact witnesses, including the version. Text without history
+gets fresh origins. Malformed witnesses are never read again as plain text. A score that is
+taken owns all future starts;
 sounding voices and carried starts retain their old clocks and origins.
-Ended retains its tails and position until Play or an accepted Restart.
 
 Source is limited to 8192 UTF-16 code units; the complete wire envelope is limited
 to 2097152. The receiver validates integer IDs, UTF-16 ranges, complete atom and
 binding coverage, and resolved targets before the existing workload admission.
-Rejection preserves accepted source, clocks, voices, and carried starts.
-Automatic editor updates allow one in-flight request plus the latest unsent
-input. Manual Update/Restart discard older unsent automatic work without waiting
-for that request.
+Rejection preserves the accepted score, clocks, voices, and carried starts.
 
-The private decision codes are 1 accepted, 2 restart required, 3 expired,
-4 repeat too short, 5 end out of range, 6 evaluation limit, and 7 fault.
-An expired run has already retired its requests. A fault ends the session. The
-worklet's `player-receipt` names the result as `outcome`: `accepted`,
-`rejected`, or `restart-required`, with the diagnostic `message` on refusals.
 `player_state` reports 0 Empty, 1 Ready, 2 Playing, 3 Paused, 4 Ended, or 5 Fault.
 `player_rejected_count` counts notes that could not sound during the
-current performance. Pause, the end of a song and selecting the next
-score keep the count. Starting a new performance or stopping resets it.
+current performance. The end of a song and taking the next
+score keep the count. Starting a new performance resets it.
 
 Author `bpm(90);` in source; omission means 120 BPM, with four beats per
 cycle. Patterns repeat, arrangements are finite unless suffixed with
@@ -260,7 +245,8 @@ calls and has no synchronization.
 
 - Initialize before audio starts; initialization allocates graph state and
   buffers.
-- Call `process_*` only from the AudioWorklet render callback.
+- Call `graph_host_process` only from the AudioWorklet render callback. A player may
+  render in a worker.
 - Deliver queue and control changes between render callbacks through
   `AudioWorkletNode.port` messages.
 - Read samples only after a successful process call and before the next one.
@@ -279,7 +265,7 @@ moon build browser --target wasm-gc --release
 ```
 
 Deploy the matching WASM, JavaScript module, and processor together. A stale
-processor/export pair is an ABI mismatch. Serve worklet assets over HTTPS or
+processor/export pair is an ABI mismatch. Serve these assets over HTTPS or
 localhost and allow their fetch and execution in the deployment CSP.
 
 For reusable APIs, start with [`engine/`](../engine/),

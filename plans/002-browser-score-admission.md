@@ -1,5 +1,10 @@
 # Plan 002: Move browser score admission off the audio thread
 
+**Replaced (2026-12-30).** The engine of the browser is no longer in the audio callback, so the
+arena, its models and its checks are gone. See
+[ADR-0059](../docs/decisions/0059-the-engine-renders-ahead-in-a-worker.md). What follows is kept as a record.
+Its links to the arena lead to files of `6bd87bbf`.
+
 **Status: DONE.** The [single-grant arena](../specs/score-arena/README.md)
 is the accepted design for [#570](https://github.com/dowdiness/moondsp/issues/570).
 Phase 1 passed the [baseline and browser checks](../docs/performance/2026-12-12-browser-score-admission.md).

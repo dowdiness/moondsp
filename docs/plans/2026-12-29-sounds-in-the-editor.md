@@ -1,6 +1,6 @@
 # Sounds in the browser editor
 
-- **Status:** Steps 1 and 2 are built. Step 3 was changed after four trials of where the engine runs
+- **Status:** Steps 1 to 3 are built
 - **Date:** 2026-12-29
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sounds after a phrase](2026-12-28-sounds-after-a-phrase.md)
@@ -85,6 +85,7 @@ The engine and the callback share 32,768 frames of sound, 0.68 s at 48 kHz, and 
 | Written by | Word | What it says |
 |---|---|---|
 | page | `wanted` | the number of the run that is to be heard, or 0 for silence |
+| page | `stopped` | the run that was stopped last. A stop may be over before the callback comes, and it has to know of it |
 | engine | `run`, `begin` | the run that can be heard, and its first frame |
 | engine | `written` | the frame up to which there is sound |
 | callback | `heard`, `next` | the run that it is in, and the frame that it takes next |
@@ -100,7 +101,8 @@ The engine and the callback share 32,768 frames of sound, 0.68 s at 48 kHz, and 
 - Until there is another run the old one goes on, if it was sounding. After a stop it was not, so nothing of it comes back. If it has no more frames, there is silence and no miss.
 - **Pause** writes 0, and playing on writes the number of the run again. The player is not told, so pause works while it is busy, and a change that comes
   while paused is taken like any other. What was rendered before it, 60 ms, is still heard first.
-- **Stop** is a pause after which the page asks for a new run. The page drops a text that still waits with it.
+- **Stop** is a pause after which the page asks for a new run, and says that nothing of the old ones may be heard again. The page drops a text that still waits with it.
+- **A start that is refused** gives the old run back, if it was sounding. **A text that comes before any start** begins a run that is paused.
 - **A miss** is counted when sound that was heard stops, though it is still wanted. So a start, a pause and a long silence count none, or once.
 - When the sound stops in the middle of the music, by a pause, a miss or a jump, the last value goes to 0 within one block, so that it does not click. When it goes on, the first
   block fades in. The first block of a run never does, as that would take the edge off a drum.
@@ -110,8 +112,7 @@ The page wants to know when a note is *heard*. What the engine reports has the f
 the callback has taken that frame in that run. The frame and `late` are then its time. What belongs to a run that is no more is dropped. The position of the music and the end of a song come the same way,
 so "Ended" is shown when the end is heard and not 60 ms before.
 
-**The lead follows what is needed.** After a miss it is 20 ms longer, up to 200 ms, until the audio is closed. The number of misses and the lead are shown with the
-other numbers about audio.
+**The lead follows what is needed.** After a miss it is 20 ms longer, up to 200 ms, until the audio is closed. The status line says how often the sound broke off.
 
 The engine works in turns: fill the ring up to the lead, do one piece of what a message asks for, and again. When there is nothing to do it sleeps on a word of the shared memory for a few milliseconds. Whoever sends it a
 message counts that word up, so that it wakes and goes back to its event loop. This is the one word with several writers, and they add.
@@ -163,7 +164,7 @@ control thread.
 A trial made it in pieces of 32,768 samples when they were first written to. Then it takes no time in a change, and `.echo(170)` was heard after 74 ms and not after 128 to 177. But then every host pays for it, as each sample is
 looked for in two steps: a block is written in 715 to 778 ns and not in 403 to 466, in WebAssembly. `process` would allocate, or else something would have to walk over all lines before each block. That is a lot for texts that hardly anyone writes.
 
-So it is left out, and looked at again when the engine is in its worker. The case "sounds and effects with a long past, changed every half second" of the trials is measured then. If music is missing in it, or an ordinary text is heard late, the pieces are added.
+So it is left out, and looked at again when the editor sends sounds to the worker. The case "sounds and effects with a long past, changed every half second" of the trials is measured then. If music is missing in it, or an ordinary text is heard late, the pieces are added.
 
 ## Sounds
 
@@ -333,7 +334,7 @@ change, as its notes and values take the step by themselves: `x.echo(0.3)` that 
 that has no more frames; wrap of the numbers. What is heard is the music of each run, whole and in order, but for the edges where it stops and goes on. After a stop nothing of the old run is heard. No note is told that was not heard.
 The rules of trial S have to fail in it: there the engine said "play" at a start, and a pause at that moment was lost.
 
-**A change in steps.** A player that renders between any two sounds and effects of a change gives, bit by bit, what one gives that is changed in one call at the end.
+**A change in steps.** That the page goes on while a sound is made can only be tried once it sends sounds, in step 4. A player that renders between any two sounds and effects of a change gives, bit by bit, what one gives that is changed in one call at the end.
 
 **In the browser.** The text of #805 in the editor and on the command line, compared by samples. Quick edits of which some are
 wrong: what sounds last is the last good text. A mistake is marked at its place, and the music goes on. A sound of the text and a recorded sample together.
@@ -344,9 +345,9 @@ Each step is complete by itself. What is not there yet is refused with its reaso
 
 1. **The player changes sounds.** `set_patch` in two parts, equality of graphs, pools that come and go, `compile` with sounds. **Built.** About 700 lines, half of them tests.
 2. **The player changes effects.** Identities of calls, the table of places, ringing out with the old score. `HasEffects` goes away. **Built.** About 1,200 lines, half of them tests.
-3. **The engine in a worker.** The editor does the same as before. In this order: each graph worked out once; a change that lets the host render in between; a cue from numbers; the ring; the two workers; the editor, the preview of sounds and the
-   programs that measure and replay playback, all at once; then the arena, its specification, its tests and its check in CI are removed, with `ScoreChannel`, `Stream`, the warm-up worker and the two processors that only measure. The old way stays until the new one plays everything. Then the long pasts are measured. An ADR says why the engine is not in the callback. About 1,500 new lines, and 2,000 that go.
-4. **The editor reads sounds.** The text of the sounds and the effects in the message, the wrapper around `Draft`, mistakes, names, colours. **The first goal plays.** About 700 lines.
+3. **The engine in a worker.** **Built.** The editor does the same as before. In this order: each graph worked out once; a change that lets the host render in between; a cue from numbers; the ring; the two workers; the editor, the preview of sounds and the
+   programs that measure and replay playback, all at once; then the arena, its specification, its tests and its check in CI are removed, with `ScoreChannel`, `Stream`, the warm-up worker and the two processors that only measure. The old way stays until the new one plays everything. An ADR says why the engine is not in the callback. About 1,500 new lines, and 2,000 that go.
+4. **The editor reads sounds.** The text of the sounds and the effects in the message, the wrapper around `Draft`, mistakes, names, colours. **The first goal plays.** Then the long pasts are measured, which needs sounds in the editor. About 700 lines.
 5. **The same text everywhere:** the comparison with the command line and the quick edits as tests that stay, and the documentation. About 300 lines.
 
 Steps 1 and 2 are first because they need no browser, and the browser uses exactly what they build. What could make step 3 impossible was measured beforehand, but not all of it, as said above.
