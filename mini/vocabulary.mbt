@@ -612,6 +612,29 @@ pub struct Call {
 }
 
 ///|
+/// How the call is written: `?` marks what may be left out, and `…` more of the
+/// same.
+pub fn Call::form(self : Call) -> String {
+  let slot = (argument : Argument) => {
+    match argument.kind {
+      Sounds | Text => "\"\{argument.name}\""
+      _ => argument.name
+    }
+  }
+  let slots = [
+    ..self.required.map(slot),
+    ..self.optional.map(argument => "\{slot(argument)}?"),
+    ..self.repeated.iter().map(_ => "…"),
+  ]
+  let written = "\{self.name}(\{slots.join(", ")})"
+  match self.position {
+    position if position.follows_dot() => ".\{written}"
+    Declaration => "\{written};"
+    _ => written
+  }
+}
+
+///|
 pub impl ToJson for Call with fn to_json(self) {
   {
     "name": Json(self.name),

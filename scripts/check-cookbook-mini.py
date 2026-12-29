@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Parse Mini examples embedded in documentation with the production parser."""
+"""Parse Mini examples embedded in documentation with the production parser, and
+check the tables of the syntax reference against the vocabulary it reads.
+
+`<!-- vocabulary: s .gain sine.range -->` before a `<dl>` says what the table
+lists. `--write` fills the tables in.
+"""
 
 from __future__ import annotations
 
-from html import unescape
+from html import escape, unescape
 import json
 from pathlib import Path
 import re
@@ -17,6 +22,35 @@ FENCE_MODES = {
 }
 COOKBOOK = "docs/guides/live-coding-cookbook.md"
 REFERENCE = "docs/mini-notation.md"
+TABLE = re.compile(
+    r"^<!-- vocabulary: ([^\n]*) -->\n<dl>\n(?:  <dt>[^\n]*\n)*</dl>\n", re.MULTILINE
+)
+# Lists every entry of the vocabulary: the name a table gives it, how it is
+# written, and its description.
+VOCABULARY_MARK = "VOCABULARY "
+VOCABULARY_TEST = f'''///|
+test "print the vocabulary" {{
+  let {{ calls, signals, .. }} = vocabulary()
+  let rows : Array[(String, String, String)] = [
+    ..calls
+    .iter()
+    .filter(call => !(call.position is Callback))
+    .map(call => {{
+      let key = match call.position {{
+        AfterPattern => ".\\{{call.name}}"
+        AfterSignal => "sine.\\{{call.name}}"
+        AfterSong => "song.\\{{call.name}}"
+        Declaration => "\\{{call.name}};"
+        _ => call.name
+      }}
+      (key, call.form(), call.description)
+    }}),
+    ..signals.map(term => ("signals", term.name, term.description)),
+    ..notation_marks().map(term => ("marks", term.name, term.description)),
+  ]
+  println("{VOCABULARY_MARK}" + ToJson::to_json(rows).stringify())
+}}
+'''
 
 
 def extract_blocks(path: Path) -> list[tuple[int, str, str]]:
@@ -45,7 +79,7 @@ def extract_blocks(path: Path) -> list[tuple[int, str, str]]:
     return blocks
 
 
-def live_reference(path: Path) -> tuple[list[tuple[int, str, str]], list[str]]:
+def live_reference(path: Path) -> list[tuple[int, str, str]]:
     """Read the same HTML section as web/live/vite.config.ts."""
     before, start, rest = path.read_text(encoding="utf-8").partition(
         "<!-- LIVE_SYNTAX_REFERENCE_START -->"
@@ -65,22 +99,51 @@ def live_reference(path: Path) -> tuple[list[tuple[int, str, str]], list[str]]:
             blocks.append((line, "parse_play_source", score))
     if not blocks:
         raise ValueError(f"no runnable Live examples in {path}")
-    methods = sorted(set(re.findall(r"<dt>\.(\w+)\(", reference)))
-    return blocks, methods
+    return blocks
 
 
-def method_coverage_test(methods: list[str]) -> str:
-    return f'''///|
-test "Live reference lists all Mini pattern methods" {{
-  let documented : Array[String] = {json.dumps(methods)}
-  for entry in Method::all() {{
-    let name = Vocab::name(entry)
-    guard documented.contains(name) else {{
-      fail("{REFERENCE}: missing entry for ." + name + "()")
-    }}
-  }}
-}}
-'''
+def with_tables(text: str, vocabulary: list[tuple[str, str, str]]) -> str:
+    """The reference with every table filled in. Each entry is in one table."""
+    rows: dict[str, list[str]] = {}
+    for key, form, description in vocabulary:
+        row = f"  <dt>{escape(form, quote=False)}</dt><dd>{escape(description, quote=False)}</dd>\n"
+        rows.setdefault(key, []).append(row)
+    unused = set(rows)
+
+    def table(match: re.Match[str]) -> str:
+        keys = match[1].split()
+        for key in keys:
+            if key not in unused:
+                state = "is in two tables" if key in rows else "is not in the vocabulary"
+                raise SystemExit(f"ERROR: {REFERENCE}: '{key}' {state}")
+            unused.remove(key)
+        body = "".join(row for key in keys for row in rows[key])
+        return f"<!-- vocabulary: {match[1]} -->\n<dl>\n{body}</dl>\n"
+
+    filled = TABLE.sub(table, text)
+    if unused:
+        raise SystemExit(f"ERROR: {REFERENCE}: in no table: {' '.join(sorted(unused))}")
+    return filled
+
+
+def check_tables(path: Path, output: str, write: bool) -> bool:
+    lines = [line for line in output.splitlines() if line.startswith(VOCABULARY_MARK)]
+    if len(lines) != 1:
+        raise ValueError("the vocabulary was not printed once")
+    text = path.read_text(encoding="utf-8")
+    filled = with_tables(text, json.loads(lines[0].removeprefix(VOCABULARY_MARK)))
+    if filled == text:
+        return True
+    if write:
+        path.write_text(filled, encoding="utf-8")
+        print(f"Wrote the tables of {REFERENCE}.")
+        return True
+    print(
+        f"ERROR: the tables of {REFERENCE} are not those of the vocabulary; "
+        "run scripts/check-cookbook-mini.py --write",
+        file=sys.stderr,
+    )
+    return False
 
 
 def generated_test(document: Path, blocks: list[tuple[int, str, str]]) -> str:
@@ -117,24 +180,30 @@ def generated_test(document: Path, blocks: list[tuple[int, str, str]]) -> str:
 
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
-    if len(sys.argv) > 2:
+    arguments = sys.argv[1:]
+    write = arguments == ["--write"]
+    if write:
+        arguments = []
+    if len(arguments) > 1 or any(argument.startswith("-") for argument in arguments):
         print(
-            "usage: scripts/check-cookbook-mini.py [markdown-file]",
+            "usage: scripts/check-cookbook-mini.py [--write | markdown-file]",
             file=sys.stderr,
         )
         return 2
+    documents = [
+        (repo_root / argument).resolve() for argument in arguments or [COOKBOOK, REFERENCE]
+    ]
+    reference = repo_root / REFERENCE
     tests = ["// Generated by scripts/check-cookbook-mini.py; do not commit.\n"]
     pattern_count = song_count = 0
-    for argument in sys.argv[1:] or [COOKBOOK, REFERENCE]:
-        document = (repo_root / argument).resolve()
+    for document in documents:
         if not document.is_file():
             print(f"ERROR: documentation file not found: {document}", file=sys.stderr)
             return 2
         blocks = extract_blocks(document)
-        if document == repo_root / REFERENCE:
-            examples, methods = live_reference(document)
-            blocks.extend(examples)
-            tests.append(method_coverage_test(methods))
+        if document == reference:
+            blocks.extend(live_reference(document))
+            tests.append(VOCABULARY_TEST)
         if not blocks:
             print(f"ERROR: no Mini examples in {document}", file=sys.stderr)
             return 2
@@ -172,13 +241,20 @@ def main() -> int:
             ],
             cwd=repo_root,
             check=False,
+            stdout=subprocess.PIPE,
+            text=True,
         )
+        for line in result.stdout.splitlines():
+            if not line.startswith(VOCABULARY_MARK):
+                print(line)
         if result.returncode != 0:
             return result.returncode
     finally:
         if test_path is not None:
             test_path.unlink(missing_ok=True)
 
+    if reference in documents and not check_tables(reference, result.stdout, write):
+        return 1
     print(
         f"OK: parsed {pattern_count} pattern and {song_count} song "
         "documentation blocks."

@@ -165,6 +165,7 @@ pub struct Call {
   repeated : Argument?
   example : String?
 }
+pub fn Call::form(Self) -> String
 pub impl @json.ToJson for Call
 
 pub struct CapturedOnset {
