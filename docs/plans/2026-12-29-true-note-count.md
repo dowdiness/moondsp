@@ -37,11 +37,11 @@ There are never more notes than `share + cuts`. Two rules follow:
    `r` is now a bound on the cuts: one note alone can be cut at both ends, so its
    `inside` is 2.
 
-3. **The compiled count is an `Amount`**: `count`, `share` and `cuts`. The amount is at most
-   `count` and at most `share + cuts`. All five compiled amounts (notes, note copies, lookups,
+3. **The compiled count is an `Amount`**: `count`, `share` and `fixed`, which for notes is the cuts.
+   The amount is at most `count` and at most `share + fixed`. All five compiled amounts (notes, note copies, lookups,
    steps and control reads) are measured so, and all follow the rule for parts.
    The share must stay in proportion to the width. Of two bounds on the same amount,
-   the smaller `count` and `cuts` are kept, but not the smaller share.
+   the smaller `count` and `fixed` are kept, but not the smaller share.
 
 4. **The player counts before it writes.** For each note it finds the first and the last copy
    inside the block by halving. It then writes the kept copies from the back. It
@@ -60,7 +60,8 @@ The limits do not change, and every figure stays an upper bound.
   over notes at once, three over pattern work and one over time precision.
 - Of 320 random scores and songs, given to the old and the new command, none was
   accepted only by the old one, and no exported score had more notes in a block than
-  its count.
+  its count. Compiled, 6,602 more were met by 1.5 million blocks of many widths, and no block
+  spent more than was counted of any of the five amounts.
 - Rendering costs no more than before. Eight cycles at 1000 bpm took 1.5 s for a
   score accepted before (247 of 256) and 1.3 s for the heaviest newly accepted one tried
   (185 of 256), with the native command. This was not measured in an AudioWorklet.

@@ -297,9 +297,10 @@ pub suberror FollowerError {
 pub(all) struct Amount {
   count : Cost
   share : Double
-  cuts : Cost
+  fixed : Cost
 }
 pub fn Amount::fixed(Cost) -> Self
+pub fn Amount::in_turn(Self, Cost) -> Self
 pub fn Amount::most(Self) -> Cost
 pub fn Amount::times(Self, Cost) -> Self
 pub fn Amount::widened(Self, Double) -> Self

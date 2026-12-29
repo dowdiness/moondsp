@@ -114,6 +114,26 @@ test "a count covers a block that meets more than its width's share" {
 }
 
 ///|
+test "an export counts short parts over the whole block" {
+  // Parts of 1/8 of a cycle hold 8 notes each. Half a cycle meets 32, and one
+  // more where it cuts the first and the last.
+  let parts = ["p", "q", "r", "s", "t", "u"].map(name => {
+    "part(\"\{name}\",\"a\")"
+  })
+  let text = "song(section(\"a\",1/8,s(\"hh\").fast(64)),\{parts.join(",")})"
+  let input = PlaybackInput::text(text)
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 2L)).unwrap()
+  let score = finish_score(
+    input,
+    window~,
+    target=OfflineExport(until=@time.Rational(3L, 4L)),
+  )
+  let met = met_notes(input.compile_program(), window)
+  assert_eq(met, 33)
+  assert_true(met <= score.cost.events, msg="\{score.cost.events} counted")
+}
+
+///|
 test "splitting notes and repeating a part do not count notes that no block meets" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
   let roll = "s(\"hh*256\").ply(40)"

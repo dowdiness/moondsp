@@ -402,15 +402,16 @@ fn window_cost(
   together : Array[Array[Int32]],
 ) -> Cost {
   let mut count = @build.Cost(0)
-  let mut cuts = @build.Cost(0)
+  let mut fixed = @build.Cost(0)
   for i, uses in counts {
     if uses > 0 {
-      count = count + parts[i].count * @build.Cost(uses)
-      cuts = cuts + parts[i].cuts * @build.Cost(uses)
+      let used = parts[i].in_turn(@build.Cost(uses))
+      count = count + used.count
+      fixed = fixed + used.fixed
     }
   }
   let share = most_together(together, counts, i => parts[i].share)
-  Amount::{ count, share, cuts, }.most()
+  Amount::{ count, share, fixed, }.most()
 }
 
 ///|
@@ -580,7 +581,7 @@ fn ScoreAudit::attribute_budget(
     }
     let section = self.section_name(part_index)
     guard self.part_query_setup(part_index, window, ticks, target)
-      is Some({ material, width, clock, .. }) else {
+      is Some({ material, width, clock, widening, }) else {
       continue
     }
     let root = material.root_node(image)
@@ -595,10 +596,11 @@ fn ScoreAudit::attribute_budget(
         width~,
         clock~,
       )
-      guard score_cost_spent(member_cost, budget) is Some({ count: spent, .. }) &&
-        spent > @build.Cost(0) else {
+      guard score_cost_spent(member_cost, budget) is Some(amount) else {
         continue
       }
+      let spent = amount.widened(widening).in_turn(@build.Cost(count)).most()
+      guard spent > @build.Cost(0) else { continue }
       let origin = self.member_origins
         .get(part_index)
         .bind(row => row.get(member_index))
@@ -609,7 +611,7 @@ fn ScoreAudit::attribute_budget(
         (named, _) => named
       }
       if source is Some(source) {
-        let usage = cost_usage(spent * @build.Cost(count))
+        let usage = cost_usage(spent)
         shares.push(BudgetShare(source~, usage~))
       }
     }

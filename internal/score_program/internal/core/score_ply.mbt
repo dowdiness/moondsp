@@ -45,30 +45,33 @@ fn ScoreRow::copy_payload(self : ScoreRow, src : ScoreRow) -> Unit {
 
 ///|
 /// The boundaries of the copies of one whole: number k is at
-/// `cycle + (first + k * step) / den`.
-#valtype
+/// `cycle + (first + k * step) / den`. A buffer holds one for all of its rows,
+/// since wasm-gc would allocate each that is returned.
 priv struct Copies {
-  cycle : Int64
-  first : Int64
-  step : Int64
-  den : Int64
+  mut cycle : Int64
+  mut first : Int64
+  mut step : Int64
+  mut den : Int64
+}
+
+///|
+fn Copies::Copies() -> Copies {
+  { cycle: 0L, first: 0L, step: 0L, den: 1L, }
 }
 
 ///|
 /// Both endpoints came through the same inverse maps. Their LCM divides the
 /// path's grid even when they reduced by different factors.
-fn Copies::of_whole(row : ScoreRow, n : Int32) -> Copies {
+fn Copies::split(self : Copies, row : ScoreRow, n : Int32) -> Unit {
   let a = row.start
   let b = row.finish
   let g = gcd(a.den, b.den)
   let grid = a.den / g * b.den
   let start = a.num * (b.den / g)
-  {
-    cycle: a.c,
-    first: start * n.to_int64(),
-    step: (b.c - a.c) * grid + b.num * (a.den / g) - start,
-    den: grid * n.to_int64(),
-  }
+  self.cycle = a.c
+  self.first = start * n.to_int64()
+  self.step = (b.c - a.c) * grid + b.num * (a.den / g) - start
+  self.den = grid * n.to_int64()
 }
 
 ///|
@@ -81,12 +84,12 @@ fn Copies::boundary(self : Copies, k : Int32) -> Int64 {
 /// `at` it.
 fn ScoreQuery::boundaries_passed(
   self : ScoreQuery,
-  copies : Copies,
   position : Position,
   n~ : Int32,
   from~ : Int32,
   at~ : Bool,
 ) -> Int32 {
+  let copies = self.copies
   let mut low = 0
   let mut high = n
   while low < high {
@@ -119,24 +122,18 @@ fn ScoreQuery::ply(
   point : Bool,
   before : Bool,
 ) -> Unit {
+  let copies = self.copies
   let mut kept = 0
   for i in base..<self.used {
     let row = self.rows[i]
-    let copies = Copies::of_whole(row, n)
+    copies.split(row, n)
     let ended = self.boundaries_passed(
-      copies,
       row.lo,
       n~,
       from=1,
       at=!(point && before),
     )
-    let begun = self.boundaries_passed(
-      copies,
-      row.hi,
-      n~,
-      from=0,
-      at=point && !before,
-    )
+    let begun = self.boundaries_passed(row.hi, n~, from=0, at=point && !before)
     row.first_copy = ended
     row.copies = begun - ended
     kept += row.copies
@@ -144,7 +141,7 @@ fn ScoreQuery::ply(
   let mut out = base + kept
   for i = self.used - 1; i >= base; i = i - 1 {
     let src = self.rows[i]
-    let copies = Copies::of_whole(src, n)
+    copies.split(src, n)
     let first = src.first_copy
     for k = first + src.copies - 1; k >= first; k = k - 1 {
       self.passes += 1

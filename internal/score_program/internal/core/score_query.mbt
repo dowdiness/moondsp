@@ -65,6 +65,8 @@ struct ScoreQuery {
   mut occurrence : Int32
   mut lap : Int64
   rows : FixedArray[ScoreRow]
+  /// Of the row that `.ply` works on.
+  copies : Copies
   time : Position
   negative_origin : Position
   mut entry_tick : Int64
@@ -102,6 +104,7 @@ pub fn query_buffer() -> ScoreQuery {
     occurrence: -1,
     lap: 0L,
     rows,
+    copies: Copies(),
     time: Position(),
     negative_origin: Position(),
     entry_tick: 0L,

@@ -54,19 +54,19 @@ pub fn Cost::admitted(self : Cost, limit : Int32) -> Int32 {
 
 ///|
 /// How much of one thing a query spends, at most `count` and at most
-/// `share + cuts`. `share` grows with the query's width: of rows, it adds up how
-/// much of each whole lies in the query. `cuts` does not: of rows, it counts the
-/// ends that the query clips. Splitting rows multiplies only their share.
+/// `share + fixed`. `share` grows with the query's width: of rows, it adds up how
+/// much of each whole lies in the query. `fixed` does not: of rows, it counts the
+/// cuts, the ends that the query clips. Splitting rows multiplies only their share.
 pub(all) struct Amount {
   count : Cost
   share : Double
-  cuts : Cost
+  fixed : Cost
 }
 
 ///|
 /// An amount that is spent whatever the width.
 pub fn Amount::fixed(count : Cost) -> Amount {
-  { count, share: 0.0, cuts: count, }
+  { count, share: 0.0, fixed: count, }
 }
 
 ///|
@@ -74,7 +74,7 @@ pub impl Add for Amount with fn add(self, b) {
   {
     count: self.count + b.count,
     share: self.share + b.share,
-    cuts: self.cuts + b.cuts,
+    fixed: self.fixed + b.fixed,
   }
 }
 
@@ -83,7 +83,7 @@ fn Amount::max(self : Amount, b : Amount) -> Amount {
   {
     count: self.count.max(b.count),
     share: self.share.max(b.share),
-    cuts: self.cuts.max(b.cuts),
+    fixed: self.fixed.max(b.fixed),
   }
 }
 
@@ -94,7 +94,7 @@ fn Amount::min(self : Amount, b : Amount) -> Amount {
   {
     count: self.count.min(b.count),
     share: self.share,
-    cuts: self.cuts.min(b.cuts),
+    fixed: self.fixed.min(b.fixed),
   }
 }
 
@@ -104,9 +104,15 @@ pub fn Amount::times(self : Amount, n : Cost) -> Amount {
 }
 
 ///|
+/// `n` uses that follow one another in one query, and so divide its width.
+pub fn Amount::in_turn(self : Amount, n : Cost) -> Amount {
+  self.pieces(n, 1.0)
+}
+
+///|
 /// `n` queries that together are `ratio` times as wide as this one.
 fn Amount::pieces(self : Amount, n : Cost, ratio : Double) -> Amount {
-  { count: self.count * n, share: self.share * ratio, cuts: self.cuts * n, }
+  { count: self.count * n, share: self.share * ratio, fixed: self.fixed * n, }
 }
 
 ///|
@@ -133,7 +139,7 @@ pub fn Cost::at_least(amount : Double) -> Cost {
 ///|
 /// The smaller of its two bounds.
 pub fn Amount::most(self : Amount) -> Cost {
-  self.count.min(self.cuts + Cost::at_least(self.share))
+  self.count.min(self.fixed + Cost::at_least(self.share))
 }
 
 ///|
@@ -414,8 +420,8 @@ fn count_pieces(width : @time.Rational) -> Cost {
 }
 
 ///|
-fn pieces(width : @time.Rational) -> Amount {
-  { count: count_pieces(width), share: width.to_double(), cuts: Cost(2), }
+fn cycles_met(width : @time.Rational) -> Amount {
+  { count: count_pieces(width), share: width.to_double(), fixed: Cost(2), }
 }
 
 ///|
@@ -537,7 +543,7 @@ fn CostWitness::query_node(
       let rows = {
         count: cycles,
         share: width.to_double(),
-        cuts: Cost(if width.is_positive() { 2 } else { 1 }),
+        fixed: Cost(if width.is_positive() { 2 } else { 1 }),
       }.times(tones)
       { ..empty_cost, events: rows, emitted: rows, }
     }
@@ -591,11 +597,11 @@ fn CostWitness::query_node(
       }
       let upper = worst.pieces(k, ratio(span, slot))
       if tag == @core.TAG_EUCLID {
-        { ..upper, calls: pieces(span) + upper.calls, }
+        { ..upper, calls: cycles_met(span) + upper.calls, }
       } else {
         let full = sum.map(amount => amount.times(cycles))
         {
-          calls: pieces(span) + upper.calls.min(full.calls),
+          calls: cycles_met(span) + upper.calls.min(full.calls),
           passes: upper.passes.min(full.passes),
           events: upper.events.min(full.events),
           emitted: upper.emitted.min(full.emitted),
@@ -655,7 +661,7 @@ fn CostWitness::query_node(
         growth.child(w, p, 0),
       )
       let upper = child.pieces(count_pieces(span), ratio(width, slot_span))
-      { ..upper, calls: pieces(span) + upper.calls, }
+      { ..upper, calls: cycles_met(span) + upper.calls, }
     }
     // Unlike a mirror, a translated piece can straddle a child cycle.
     @core.TAG_ITER =>

@@ -38,6 +38,7 @@ fn finish_score(
   keys~ : FixedArray[ReadOnlyArray[@control.Control]] = FixedArray::make(
     pool_count, score_controls,
   ),
+  target~ : CompileTarget = LivePlayback,
 ) -> CompiledScore raise SourceProblem {
   let pools = ReadOnlyArray::from_array(
     [
@@ -46,7 +47,7 @@ fn finish_score(
       }
     ],
   )
-  let job = compile_score(input, window, hz, pools)
+  let job = score_job(Resolve(input), input.catalog, window, hz, pools, target~)
   for result = job.advance() {
     if result is Some(score) {
       break score
@@ -154,7 +155,12 @@ fn compare_row_snapshots(a : QueryRowSnapshot, b : QueryRowSnapshot) -> Int32 {
   if c7 != 0 {
     return c7
   }
-  Compare::compare(a.refs.length(), b.refs.length())
+  let c8 = Compare::compare(a.refs.length(), b.refs.length())
+  if c8 != 0 {
+    return c8
+  }
+  // The two sides of `.jux` can differ in pan alone.
+  Compare::compare(a.controls, b.controls)
 }
 
 ///|
