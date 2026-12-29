@@ -48,9 +48,12 @@ test("Ended accepts a different song without starting; Play begins its latest ve
   await expect(page.locator("#status")).toHaveAttribute("data-tempo", "30");
 });
 
+// Each gain is one a score may have, and their product is too large for a number.
+const HUGE = `1${"0".repeat(200)}`;
+
 test("notes dropped for an out-of-range value are reported while playing", async ({ page }) => {
   await page.goto("/");
-  await replaceCode(page, 'note("60 64").gain("-1 1")');
+  await replaceCode(page, `note("60 64").gain("${HUGE} 1").gain("${HUGE} 1")`);
   await page.locator("#start").click();
   await expect(page.locator("#status")).toHaveText("Playing");
   await expect(page.locator("#change-timing")).toBeVisible();
@@ -59,7 +62,7 @@ test("notes dropped for an out-of-range value are reported while playing", async
 
 test("a dropped note stays visible after the song ends until the next run", async ({ page }) => {
   await page.goto("/");
-  await replaceCode(page, 'bpm(1000); song(section("a",1,note("60").gain(-1)),part("first","a"))');
+  await replaceCode(page, `bpm(1000); song(section("a",1,note("60").gain(${HUGE}).gain(${HUGE})),part("first","a"))`);
   const play = page.locator("#start");
   const status = page.locator("#status");
   const notice = page.locator("#change-timing");

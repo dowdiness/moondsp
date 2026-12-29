@@ -225,8 +225,8 @@ check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|internal/
 check_manifest "internal/recordings/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/(sample_(assets|bank)|take)|mini|player|render|score/sound|sounds|time|transport))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/(sample_(assets|bank)|take)|mini|pitch|player|render|score/sound|sounds|time|transport))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|pitch|player|render|score/sound|sounds|time|transport))$'
 check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(internal/cuts|mini|pattern|render|time|transport))$'
 check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|internal/sample_(assets|bank)|mini|player|scheduler|score/sound|sounds|time|transport))$'
 

@@ -3,8 +3,7 @@ fn score_refusals() -> Array[Refusal] {
   [
     "bpm(5000);\ns(\"bd\")", "bpm(1000); song(section(\"a\",1/100000,silence()),part(\"p\",\"a\")).repeat()",
   ].map(text => {
-    guard (Some(check(text).verdict) catch { _ => None })
-      is Some(Refused(refusal)) else {
+    guard (Some(check(text)) catch { _ => None }) is Some(Refused(refusal)) else {
       abort("refused")
     }
     refusal

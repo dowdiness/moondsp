@@ -3,7 +3,7 @@ fn accepted(
   text : String,
   samples~ : ArrayView[@sample_assets.Entry] = [],
 ) -> @check.AcceptedScore raise {
-  match @check.check(text, samples~).verdict {
+  match @check.check(text, samples~) {
     Accepted(score) => score
     Refused(refusal) => fail(refusal.message())
   }
@@ -13,12 +13,16 @@ fn accepted(
 /// An accepted score with its waveforms from the built-in bank.
 fn loaded(text : String) -> @check.AcceptedScore raise {
   let score = accepted(text)
-  load_generated(score.store, score.cue.samples())
   for sample in score.cue.samples() {
-    if sample.waveform is Recorded {
-      let bytes = @bank.file(sample.sound.name())
-      load(score.store, sample, bytes.map(bytes => (bytes, Preserve)))
+    let pcm : PCM = match sample.waveform {
+      Generated(generator) =>
+        { values: @sounds.generate(generator, offline_rate()), layout: Mono, }
+      Recorded => {
+        let bytes = @bank.file(sample.sound.name())
+        PCM::decode(sample, bytes.map(bytes => (bytes, Preserve)))
+      }
     }
+    pcm.register(score.store, sample)
   }
   score
 }
@@ -34,13 +38,15 @@ test "a preserved file that only fits in mono is refused without fallback" {
   let bytes = @wav.encode(format=IeeeF64, sample_rate=RATE, channels=2, samples=[
     0.5, -0.5, 0.0, 0.0,
   ])
-  try load(store, sample, Some((bytes, Preserve))) catch {
+  try
+    PCM::decode(sample, Some((bytes, Preserve))).register(store, sample)
+  catch {
     UnusableSample(_, @sounds.SampleRefused::Limit(_, Memory)) => ()
     error => raise error
   } noraise {
     _ => fail("stereo needs four scalars")
   }
-  load(store, sample, Some((bytes, Mono)))
+  PCM::decode(sample, Some((bytes, Mono))).register(store, sample)
 }
 
 ///|
@@ -55,7 +61,9 @@ test "converted length refusal retains the sample and the store diagnostic" {
     channels=1,
     samples=Array::make(31, 1.0e300),
   )
-  try load(store, sample, Some((bytes, Preserve))) catch {
+  try
+    PCM::decode(sample, Some((bytes, Preserve))).register(store, sample)
+  catch {
     UnusableSample(s, @sounds.SampleRefused::Limit(refused, Length)) =>
       assert_true(s == sample && refused == sample)
     error => raise error

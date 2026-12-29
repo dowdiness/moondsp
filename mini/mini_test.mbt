@@ -220,9 +220,7 @@ test "gate rejects fractions outside zero through one" {
       Ok(_) => abort("expected invalid gate fraction to fail")
       Err(problem) =>
         assert_true(
-          problem
-          .to_string()
-          .contains("gate() expects a fraction between 0 and 1"),
+          problem.to_string().contains("gate() expects a value from 0 to 1"),
         )
     }
   }
@@ -276,7 +274,7 @@ test "filter resonance accepts any finite value from 0.0001" {
         assert_true(
           problem
           .to_string()
-          .contains("expects a resonance between 0.0001 and 1000"),
+          .contains("expects a resonance from 0.0001 to 1000"),
         )
     }
   }
@@ -311,7 +309,7 @@ test "room send must stay between zero and one" {
       Ok(_) => abort("expected invalid room send to fail")
       Err(problem) =>
         assert_true(
-          problem.to_string().contains("room() expects a send between 0 and 1"),
+          problem.to_string().contains("room() expects a value from 0 to 1"),
         )
     }
   }
@@ -328,10 +326,10 @@ test "begin, end and speed take numbers, patterns and signals in their domains" 
   }
   for
     case in [
-      ("s(\"ping\").begin(1.5)", "begin() expects a fraction between 0 and 1"),
-      ("s(\"ping\").end(-0.1)", "end() expects a fraction between 0 and 1"),
+      ("s(\"ping\").begin(1.5)", "begin() expects a value from 0 to 1"),
+      ("s(\"ping\").end(-0.1)", "end() expects a value from 0 to 1"),
       (
-        "s(\"ping\").begin(sine.range(0, 2))", "begin() expects a fraction between 0 and 1",
+        "s(\"ping\").begin(sine.range(0, 2))", "begin() expects a value from 0 to 1",
       ),
     ] {
     match try_parse(case.0) {
@@ -1651,8 +1649,8 @@ test "parse jux(rev) produces 4 events from 2-element pattern" {
 }
 
 ///|
-test "parse jux(weird) errors with jux() in the message" {
-  match try_parse("s(\"bd\").jux(weird)") {
+test "a method with its dot inside jux errors with jux() in the message" {
+  match try_parse("s(\"bd\").jux(.rev())") {
     Err(problem) => {
       // Lock in error-message threading: must say jux(), not every()
       let msg = problem.to_string()
@@ -1661,7 +1659,7 @@ test "parse jux(weird) errors with jux() in the message" {
       assert_true(has_jux)
       assert_true(!has_every)
     }
-    Ok(_) => fail("expected Err for jux(weird)")
+    Ok(_) => fail("expected Err for jux(.rev())")
   }
 }
 
@@ -2350,7 +2348,7 @@ fn sample(argument : @mini.Argument) -> String raise {
         "section" => "\"a\""
         "prefix" => "\"f\""
         "id" => "\"occ_0123456789abcdef0123456789abcdef\""
-        "pattern" => "\"0 1\""
+        "indices" => "\"0 1\""
         "bounds" => "\"C3 D5\""
         "spacing" => "\"drop2\""
         "pitch" => "\"D4\""
@@ -2443,11 +2441,9 @@ test "unknown names are errors that list their position's names" {
   for
     case in [
       ("note(\"60\").wobble(1)", "position 11: unknown method 'wobble'"),
+      ("note(\"60\").jux(spin)", "unknown method 'spin'"),
       (
-        "note(\"60\").jux(spin)", "jux() expects a pattern transform; got 'spin'",
-      ),
-      (
-        "note(\"60\").gain(sine.wobble(2))", "unknown signal method 'wobble'; use range, fast, or slow",
+        "note(\"60\").gain(sine.wobble(2))", "unknown signal method 'wobble'; use '.range', '.fast', or '.slow'",
       ),
       (
         "song(verse(\"a\"))", "expected bpm(...), section(...), part(...), part_id(...), or fill(...)",
@@ -2661,7 +2657,7 @@ test "signal previews distinguish a valid empty graph from invalid input" {
   }
   let invalid = @mini.Draft("note(\"C2\").lpf(saw.range(1, 0)")
   let result = Ok(invalid.signal_graphs(buckets=16)) catch { e => Err(e) }
-  assert_true(result is Err(Source(Mistake(_, _))))
+  assert_true(result is Err(Source(Answered(_, _, _))))
 }
 
 ///|
@@ -2763,7 +2759,7 @@ test "delay send must stay between zero and one" {
       Ok(_) => abort("expected invalid delay send to fail")
       Err(problem) =>
         assert_true(
-          problem.to_string().contains("delay() expects a send between 0 and 1"),
+          problem.to_string().contains("delay() expects a value from 0 to 1"),
         )
     }
   }
@@ -2978,7 +2974,7 @@ test ".duck() parses constant depth, modulated signals, and rejects out-of-range
       Ok(_) => abort("expected invalid duck depth to fail: " + invalid)
       Err(message) =>
         assert_true(
-          message.contains("duck() expects a depth between 0 and 1"),
+          message.contains("duck() expects a value from 0 to 1"),
           msg=message,
         )
     }

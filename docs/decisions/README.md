@@ -75,3 +75,4 @@ shipped plan or spec.
 - [ADR-0055 — Built-in instruments are written in the notation](0055-built-in-instruments-are-written-in-the-notation.md) (Accepted)
 - [ADR-0056 — Sounds are written as Mini is, and the score uses their inputs](0056-sounds-are-written-as-mini-is.md) (Accepted)
 - [ADR-0057 — One command plays a score and says how it sounds](0057-one-command-plays-a-score.md) (Accepted)
+- [ADR-0058 — The command teaches how a score is written](0058-the-command-teaches-the-score.md) (Accepted)

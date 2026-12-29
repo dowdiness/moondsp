@@ -9,6 +9,7 @@ import {
   "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/internal/take",
   "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/render" @offline,
   "dowdiness/moondsp/score/sound",

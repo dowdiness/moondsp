@@ -6,6 +6,7 @@ import {
 }
 
 // Values
+pub fn note_name(Double) -> String?
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -46,6 +47,7 @@ pub struct RootPitch {
 pub fn RootPitch::RootPitch(Double) -> Self raise InvalidRootPitch
 pub fn RootPitch::assume_valid(Double) -> Self
 pub fn RootPitch::is_valid(Double) -> Bool
+pub fn RootPitch::name(Self) -> String
 
 // Type aliases
 

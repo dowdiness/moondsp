@@ -51,7 +51,7 @@ pub(all) enum Control {
 pub fn Control::admits(Self, Double) -> Bool
 pub fn Control::all() -> ReadOnlyArray[Self]
 pub fn Control::apply_encoded(Int32, current~ : @value.ControlValue, outer~ : @value.ControlValue) -> @value.ControlValue
-pub fn Control::documented_range(Self) -> (Double, Double)?
+pub fn Control::domain_text(Self) -> String?
 pub fn Control::encode(Self) -> Int32
 pub fn Control::encoded_instrument(Int32) -> Int32
 pub fn Control::encoded_local_slot(Int32) -> Int32

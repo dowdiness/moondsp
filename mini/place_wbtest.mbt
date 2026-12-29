@@ -233,7 +233,7 @@ test "all values of effects are reads, and what reads most is named" {
 ///|
 fn problem(text : String) -> String {
   try places(text) catch {
-    Mistake(at, why) => "\{at} \{why}"
+    Mistake(at, why) | Answered(at, why, _) => "\{at} \{why}"
     error => "\{error}"
   } noraise {
     found => found

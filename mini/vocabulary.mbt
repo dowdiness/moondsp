@@ -19,10 +19,13 @@ fn[T : Vocab] parse_vocab(name : String) -> T? {
 }
 
 ///|
+fn[T : Vocab] call_of(item : T) -> Call {
+  item.signature().call(item.name(), T::position())
+}
+
+///|
 fn[T : Vocab] calls_for(items : Array[T]) -> Array[Call] {
-  [
-    for item in items => item.signature().call(item.name(), T::position())
-  ]
+  items.map(call_of)
 }
 
 ///|
@@ -180,7 +183,7 @@ impl Vocab for ArrangementMethod with fn name(self) {
 }
 
 ///|
-extend ArrangementMethod with Vocab::{all, name}
+extend ArrangementMethod with Vocab::{all}
 
 ///|
 /// A pattern-to-pattern transform method, valid both after a pattern and as a
@@ -318,6 +321,49 @@ impl Vocab for TransformMethod with fn name(self) {
 extend TransformMethod with Vocab::{all, name, signature}
 
 ///|
+/// The controls that the method's arguments set, in their order.
+fn TransformMethod::controls(self : TransformMethod) -> Array[@control.Control] {
+  match self {
+    Lpf => [LowpassCutoff, LowpassResonance]
+    Hpf => [HighpassCutoff, HighpassResonance]
+    Attack => [Attack]
+    Hold => [Hold]
+    Decay => [Decay]
+    Sustain => [Sustain]
+    Release => [Release]
+    Gate => [GateRatio]
+    Gain => [Gain]
+    Pan => [Pan]
+    Room => [ReverbSend]
+    Delay => [DelaySend]
+    Duck => [Duck]
+    Begin => [Begin]
+    End => [End]
+    Speed => [Speed]
+    LoopAt => [LoopCycles]
+    Fast
+    | Slow
+    | Late
+    | Early
+    | FadeIn
+    | FadeOut
+    | Rev
+    | Iter
+    | LoopCycle
+    | Scramble
+    | Ply
+    | Transpose
+    | DegradeBy
+    | Param
+    | Slice
+    | Every
+    | Jux
+    | Off
+    | Superimpose => []
+  }
+}
+
+///|
 /// A voicing constraint or voice-leading method on a chord progression.
 priv enum ChordMethod {
   Range
@@ -376,7 +422,7 @@ impl Vocab for Method with fn name(self) {
 }
 
 ///|
-extend Method with Vocab::{all, name}
+extend Method with Vocab::{all}
 
 ///|
 /// A method after a signal.
@@ -437,21 +483,6 @@ fn one_typo_apart(a : String, b : String) -> Bool {
 }
 
 ///|
-fn method_hint(name : String, candidates : Array[String]) -> String? {
-  guard !name.is_empty() else { return None }
-  let mut hint = None
-  for candidate in candidates {
-    if one_typo_apart(name, candidate) {
-      if hint is Some(_) {
-        return None
-      }
-      hint = Some("did you mean '.\{candidate}'?")
-    }
-  }
-  hint
-}
-
-///|
 /// Whether a `let` binding may not take `name`: `let` and every call that can
 /// stand where a binding's name is read.
 fn is_reserved_name(name : String) -> Bool {
@@ -492,6 +523,7 @@ fn[C : Vocab] Parser::read_call(self : Parser) -> C? {
 
 ///|
 /// Where a call is written.
+#derive(Eq, Debug)
 pub enum Position {
   Declaration
   Arrangement
@@ -501,6 +533,12 @@ pub enum Position {
   AfterPattern
   Callback
   AfterSignal
+}
+
+///|
+/// Whether a call here is written after a dot.
+pub fn Position::follows_dot(self : Position) -> Bool {
+  self is (AfterSong | AfterPattern | AfterSignal)
 }
 
 ///|
@@ -521,6 +559,7 @@ pub impl ToJson for Position with fn to_json(self) {
 ///|
 /// What completion offers in an argument. `Number` and `Text` offer nothing:
 /// a number or length, and a quoted name or notation.
+#derive(Eq, Debug)
 pub enum ArgumentKind {
   Sounds
   Callback
@@ -546,6 +585,7 @@ pub impl ToJson for ArgumentKind with fn to_json(self) {
 }
 
 ///|
+#derive(Eq, Debug)
 pub struct Argument {
   name : String
   kind : ArgumentKind
@@ -559,6 +599,7 @@ pub impl ToJson for Argument with fn to_json(self) {
 ///|
 /// A name written with arguments: its required arguments, then its optional
 /// ones, then any number of `repeated` ones.
+#derive(Eq, Debug)
 pub struct Call {
   name : String
   position : Position
@@ -566,6 +607,8 @@ pub struct Call {
   required : Array[Argument]
   optional : Array[Argument]
   repeated : Argument?
+  /// A score that uses it. A name that the text of a score gives has none.
+  example : String?
 }
 
 ///|
@@ -670,9 +713,7 @@ pub fn vocabulary(
       .filter(sample => catalog.names(sample.sound))
       .map(sample => SoundTerm::{
         name: sample.sound.name(),
-        description: sample.description.unwrap_or(
-          "local recording, MIDI \{sample.sound.root.midi}",
-        ),
+        description: sample.summary(),
         source: match sample.waveform {
           Generated(_) => Generated
           Recorded if standard.contains(sample.sound) => Recorded
@@ -704,9 +745,12 @@ fn argument(name : String, kind : ArgumentKind) -> Argument {
 }
 
 ///|
-/// What a call does and the arguments it takes.
+/// What a call is for, the arguments it takes, and a score that uses it. The
+/// description is in the words of someone who makes music: it is also where an
+/// unknown name is looked up.
 priv struct Signature {
   description : String
+  example : String
   required : Array[Argument]
   optional : Array[Argument]
   repeated : Argument?
@@ -715,11 +759,12 @@ priv struct Signature {
 ///|
 fn signature(
   description : String,
+  example~ : String,
   required~ : Array[Argument] = [],
   optional~ : Array[Argument] = [],
   repeated? : Argument,
 ) -> Signature {
-  { description, required, optional, repeated, }
+  { description, example, required, optional, repeated, }
 }
 
 ///|
@@ -728,13 +773,15 @@ fn Signature::call(
   name : String,
   position : Position,
 ) -> Call {
+  let { description, example, required, optional, repeated, } = self
   {
     name,
     position,
-    description: self.description,
-    required: self.required,
-    optional: self.optional,
-    repeated: self.repeated,
+    description,
+    required,
+    optional,
+    repeated,
+    example: Some(example),
   }
 }
 
@@ -742,12 +789,15 @@ fn Signature::call(
 impl Vocab for Declaration with fn signature(self) {
   match self {
     Bpm =>
-      signature("beats per minute, 4 beats per cycle; default 120", required=[
-        argument("tempo", Number),
-      ])
+      signature(
+        "tempo in beats per minute, 4 beats per cycle; 120 without it",
+        example="bpm(96); s(\"bd*4\")",
+        required=[argument("tempo", Number)],
+      )
     Delay =>
       signature(
-        "shared stereo delay in beats (default 0.75, 1, 0.42, 0.35)",
+        "times of the shared echo in beats, left and right, and how much repeats and is damped (0 to 0.95); without it, 0.75, 1, 0.42 and 0.35; right is as left when only left is given",
+        example="delay(0.5, 0.75, 0.6); s(\"cp ~\").delay(0.5)",
         required=[argument("left_beats", Number)],
         optional=[
           argument("right_beats", Number),
@@ -757,7 +807,8 @@ impl Vocab for Declaration with fn signature(self) {
       )
     Master =>
       signature(
-        "master bus soft-clipper drive and bus compressor glue (0..1; default off)",
+        "the whole mix: saturation (distortion) and glue compressor, from 0 to 1; off without it",
+        example="master(0.3, 0.4); s(\"bd*4\") + s(\"hh*8\")",
         required=[argument("drive", Number)],
         optional=[argument("compression", Number)],
       )
@@ -769,7 +820,8 @@ impl Vocab for Arrangement with fn signature(self) {
   match self {
     Song =>
       signature(
-        "finite arrangement",
+        "a piece that ends: its sections, then the parts that play them in order (arrangement)",
+        example="song(section(\"intro\", 2, s(\"hh*8\")), section(\"drop\", 4, s(\"bd*4\") + s(\"hh*8\")), part(\"a\", \"intro\"), part(\"b\", \"drop\"))",
         required=[argument("item", SongItem)],
         repeated=argument("item", SongItem),
       )
@@ -780,17 +832,28 @@ impl Vocab for Arrangement with fn signature(self) {
 impl Vocab for PatternCall with fn signature(self) {
   match self {
     Literal(Sound) =>
-      signature("sounds, each at its own pitch", required=[
-        argument("sounds", Sounds),
-      ])
+      signature(
+        "play drums, instruments and samples by name, each at its own pitch",
+        example="s(\"bd hh sd hh\")",
+        required=[argument("sounds", Sounds)],
+      )
     Literal(Note) =>
-      signature("MIDI numbers or note names", required=[argument("notes", Text)])
+      signature(
+        "play pitches (melody, bass line): note names or MIDI numbers",
+        example="note(\"c4 eb4 g4 60\")",
+        required=[argument("notes", Text)],
+      )
     Literal(Chord) =>
-      signature("chord names", required=[argument("chords", Text)])
-    Silence => signature("silent pattern")
+      signature(
+        "play chords by name (harmony)",
+        example="chord(\"Cm7 F7 Bbmaj7\")",
+        required=[argument("chords", Text)],
+      )
+    Silence => signature("play nothing (rest, pause)", example="silence()")
     Stack =>
       signature(
-        "combine layers",
+        "play patterns together, as a + b does (layers)",
+        example="stack(s(\"bd*4\"), s(\"hh*8\"))",
         required=[argument("pattern", Pattern)],
         repeated=argument("pattern", Pattern),
       )
@@ -801,24 +864,32 @@ impl Vocab for PatternCall with fn signature(self) {
 impl Vocab for SongItem with fn signature(self) {
   match self {
     Bpm =>
-      signature("the song's beats per minute", required=[
-        argument("tempo", Number),
-      ])
+      signature(
+        "tempo of the song in beats per minute",
+        example="song(bpm(96), section(\"a\", 1, s(\"bd*4\")), part(\"p\", \"a\"))",
+        required=[argument("tempo", Number)],
+      )
     Section =>
-      signature("a named pattern that plays for a length in cycles", required=[
-        argument("name", Text),
-        argument("length", Number),
-        argument("pattern", Pattern),
-      ])
+      signature(
+        "name a pattern and say how many cycles it lasts (intro, verse, chorus, drop)",
+        example="song(section(\"intro\", 2, s(\"hh*8\")), part(\"a\", \"intro\"))",
+        required=[
+          argument("name", Text),
+          argument("length", Number),
+          argument("pattern", Pattern),
+        ],
+      )
     Part =>
       signature(
-        "play a section, after the previous part or from a start",
+        "play a section after the parts before it, or from a start in cycles",
+        example="song(section(\"a\", 1, s(\"bd*4\")), part(\"p\", \"a\"), part(\"q\", \"a\", 2))",
         required=[argument("name", Text), argument("section", Text)],
         optional=[argument("start", Number)],
       )
     PartId =>
       signature(
-        "a part with a stable occurrence id",
+        "a part with an id that stays when its name changes",
+        example="song(section(\"a\", 1, s(\"bd*4\")), part_id(\"p1\", \"first\", \"a\"))",
         required=[
           argument("id", Text),
           argument("name", Text),
@@ -827,129 +898,240 @@ impl Vocab for SongItem with fn signature(self) {
         optional=[argument("start", Number)],
       )
     Fill =>
-      signature("play a section in the gaps between parts", required=[
-        argument("prefix", Text),
-        argument("section", Text),
-      ])
+      signature(
+        "play a section wherever no part plays (gaps, breaks)",
+        example="song(section(\"a\", 1, s(\"bd*4\")), part(\"p\", \"a\"), part(\"q\", \"a\", 2), fill(\"gap\", \"a\"))",
+        required=[argument("prefix", Text), argument("section", Text)],
+      )
   }
 }
 
 ///|
 impl Vocab for ArrangementMethod with fn signature(self) {
   match self {
-    Repeat => signature("repeat an arranged song")
+    Repeat =>
+      signature(
+        "start the song again when it ends (loop)",
+        example="song(section(\"a\", 1, s(\"bd*4\")), part(\"p\", \"a\")).repeat()",
+      )
   }
 }
 
 ///|
 impl Vocab for TransformMethod with fn signature(self) {
-  let control = (description : String) => {
-    signature(description, required=[argument("value", Control)])
+  // What the method does to a control, with the values that the control takes.
+  let within = (description : String) => {
+    guard self.controls() is [key] && key.domain_text() is Some(domain) else {
+      return description
+    }
+    "\{description}, \{domain}"
   }
-  let filter = (description : String) => {
-    signature(description, required=[argument("cutoff", Control)], optional=[
+  let control = (description : String, example : String) => {
+    signature(within(description), example~, required=[
+      argument("value", Control),
+    ])
+  }
+  let filter = (description : String, example : String) => {
+    signature(description, example~, required=[argument("cutoff", Control)], optional=[
       argument("resonance", Control),
     ])
   }
   match self {
-    Fast => signature("n× faster", required=[argument("factor", Number)])
-    Slow => signature("n× slower", required=[argument("factor", Number)])
+    Fast =>
+      signature(
+        "play it this many times as fast (faster, speed up, double)",
+        example="s(\"bd sd\").fast(2)",
+        required=[argument("factor", Number)],
+      )
+    Slow =>
+      signature(
+        "stretch it over this many cycles (slower, slow down, half)",
+        example="note(\"c3 eb3 g3 bb3\").slow(2)",
+        required=[argument("factor", Number)],
+      )
     Late =>
-      signature("delay by offset cycles (decimal or fraction)", required=[
-        argument("offset", Number),
-      ])
+      signature(
+        "move it later by part of a cycle (shift, nudge, swing)",
+        example="s(\"hh*4\") + s(\"sd\").late(1/8)",
+        required=[argument("offset", Number)],
+      )
     Early =>
-      signature("advance by offset cycles (decimal or fraction)", required=[
-        argument("offset", Number),
-      ])
+      signature(
+        "move it earlier by part of a cycle (shift, nudge, rush)",
+        example="s(\"hh*4\") + s(\"sd\").early(1/8)",
+        required=[argument("offset", Number)],
+      )
     FadeIn =>
-      signature("fade up from silence over n cycles", required=[
-        argument("cycles", Number),
-      ])
+      signature(
+        "fade in: rise from silence over this many cycles",
+        example="s(\"hh*8\").fadeIn(4)",
+        required=[argument("cycles", Number)],
+      )
     FadeOut =>
-      signature("fade to silence over n cycles, then stay silent", required=[
-        argument("cycles", Number),
-      ])
+      signature(
+        "fade out: fall to silence over this many cycles and stay there",
+        example="s(\"hh*8\").fadeOut(4)",
+        required=[argument("cycles", Number)],
+      )
     Gate =>
-      signature("audible fraction of each step (0–1)", required=[
-        argument("fraction", Number),
-      ])
-    Rev => signature("reverse")
+      signature(
+        within(
+          "how much of its step each note lasts (length, short, staccato, legato)",
+        ),
+        example="note(\"c3 eb3 g3 bb3\").gate(0.3)",
+        required=[argument("fraction", Number)],
+      )
+    Rev =>
+      signature(
+        "reverse the order of each cycle (backwards); .speed(-1) reverses a sample itself",
+        example="note(\"c4 eb4 g4 bb4\").rev()",
+      )
     Iter =>
-      signature("rotate pattern left by 1/n cycle each cycle", required=[
-        argument("n", Number),
-      ])
+      signature(
+        "rotate: each cycle starts 1/n further on than the last",
+        example="note(\"c4 eb4 g4 bb4\").iter(4)",
+        required=[argument("n", Number)],
+      )
     LoopCycle =>
       signature(
-        "loop one cycle, or several in a row, starting at cycle start; the first cycle is 0",
+        "repeat one cycle, or several in a row, for ever; the first cycle is 0 (freeze)",
+        example="s(\"hh*8?\").loopCycle(2)",
         required=[argument("start", Number)],
         optional=[argument("cycles", Number)],
       )
     Scramble =>
       signature(
-        "replace each of n slots with a random one, with probability p (default 1)",
+        "shuffle: replace each of n slices of the cycle by a random one, with probability p (1 without it)",
+        example="note(\"c4 eb4 g4 bb4\").scramble(4, 0.5)",
         required=[argument("n", Number)],
         optional=[argument("p", Number), argument("seed", Number)],
       )
     Ply =>
-      signature("repeat each event n times inside its original span", required=[
-        argument("n", Number),
-      ])
+      signature(
+        "repeat each note n times within its step (roll, ratchet, stutter)",
+        example="s(\"bd ~ sd hh\").ply(2)",
+        required=[argument("n", Number)],
+      )
     Transpose =>
-      signature("shift pitches by n integer semitones", required=[
-        argument("n", Number),
-      ])
+      signature(
+        "move the pitch by whole semitones, down if negative; an octave is 12",
+        example="note(\"c4 eb4 g4\").transpose(-12)",
+        required=[argument("n", Number)],
+      )
     DegradeBy =>
-      signature("drop with probability p (0–1)", required=[
-        argument("p", Number),
-      ])
-    Lpf => filter("low-pass cutoff and optional resonance (Q)")
-    Hpf => filter("high-pass cutoff and optional resonance (Q)")
-    Attack => control("note fade-in, seconds")
-    Hold => control("hold after attack, seconds")
-    Decay => control("fall after attack and hold, seconds")
-    Sustain => control("level after the fall (0–1)")
-    Release => control("note fade-out, seconds")
-    Gain => control("voice level")
-    Pan => control("stereo position (0 left, 1 right)")
-    Room => control("send to shared room (0–1)")
-    Delay => control("send to shared stereo delay (0–1)")
-    Duck => control("sidechain ducking depth triggered by kick (0–1)")
+      signature(
+        "drop notes at random, with probability p from 0 to 1 (thin out, sometimes)",
+        example="s(\"hh*16\").degradeBy(0.4)",
+        required=[argument("p", Number)],
+      )
+    Lpf =>
+      filter(
+        "low-pass filter: cut the highs above a cutoff frequency in Hz (darker, muffled); resonance, or Q, peaks there",
+        "note(\"c2 g2\").s(\"sawtooth\").lpf(800, 4)",
+      )
+    Hpf =>
+      filter(
+        "high-pass filter: cut the lows below a cutoff frequency in Hz (thinner, brighter); resonance, or Q, peaks there",
+        "s(\"bd hh sd hh\").hpf(400)",
+      )
+    Attack =>
+      control(
+        "fade each note in over this many seconds (soft start, swell)", "note(\"c4 e4\").s(\"organ\").attack(0.2)",
+      )
+    Hold =>
+      control(
+        "keep each note at full level for this many seconds after its attack", "note(\"c4 e4\").hold(0.1)",
+      )
+    Decay =>
+      control(
+        "let each note fall over this many seconds after its attack and hold (pluck)",
+        "note(\"c4 e4\").s(\"organ\").decay(0.2)",
+      )
+    Sustain =>
+      control(
+        "the level each note falls to in its decay", "note(\"c4 e4\").s(\"organ\").decay(0.1).sustain(0.4)",
+      )
+    Release =>
+      control(
+        "fade each note out over this many seconds when it ends (tail)", "note(\"c4 e4\").release(0.5)",
+      )
+    Gain =>
+      control(
+        "volume (amp, level, velocity, louder, quieter, mute); 1 changes nothing",
+        "s(\"bd*4\") + s(\"hh*8\").gain(0.4)",
+      )
+    Pan =>
+      control(
+        "stereo position (panning): less than 0 is left, 0 the center, more is right",
+        "s(\"hh*8\").pan(sine.range(-1, 1))",
+      )
+    Room =>
+      control(
+        "reverb: how much goes to the shared room (space, hall, wet)", "s(\"bd*4\") + s(\"~ sd\").room(0.5)",
+      )
+    Delay =>
+      control(
+        "echo: how much goes to the shared delay (repeats, dub)", "s(\"bd*4\") + s(\"~ cp\").delay(0.5)",
+      )
+    Duck =>
+      control(
+        "sidechain: how far each kick (bd) turns it down (pumping, ducking)", "s(\"bd*4\") + note(\"c2\").s(\"bass\").duck(0.8)",
+      )
     Param =>
-      signature("set a named instrument control", required=[
-        argument("name", Text),
-        argument("value", Control),
-      ])
-    Begin => control("where a sample starts (0–1), fixed at onset")
-    End => control("where a sample stops (0–1), fixed at onset")
-    Speed => control("sample playback rate; negative plays backwards")
+      signature(
+        "set an input of an instrument by its name",
+        example="sound reed(pitch, open = 900) { output 0.3 * saw(pitch).lpf(open); } s(\"reed\").param(\"open\", 400)",
+        required=[argument("name", Text), argument("value", Control)],
+      )
+    Begin =>
+      control(
+        "start a sample at this part of its length (cut, trim, skip)", "s(\"piano_c4\").begin(0.02)",
+      )
+    End =>
+      control(
+        "stop a sample at this part of its length (cut, trim, shorten)", "s(\"kalimba_g5*4\").end(0.1)",
+      )
+    Speed =>
+      control(
+        "play a sample this many times as fast, and so higher; negative plays it backwards (reverse, rate)",
+        "s(\"kalimba_g5*4\").speed(-1).end(0.1)",
+      )
     Slice =>
-      signature("slice a sample into n equal parts and sequence them", required=[
-        argument("n", Number),
-        argument("pattern", Text),
-      ])
+      signature(
+        "cut a sample into n equal pieces and play them by number, from 0 (chop)",
+        example="s(\"piano_c2\").slice(8, \"0 1 0 2\")",
+        required=[argument("n", Number), argument("indices", Text)],
+      )
     LoopAt =>
-      signature("fit a sample to n cycles and slow by n", required=[
-        argument("cycles", Number),
-      ])
+      signature(
+        "fit a sample to this many cycles (stretch, break, tempo)",
+        example="s(\"piano_c2\").loopAt(4)",
+        required=[argument("cycles", Number)],
+      )
     Every =>
-      signature("apply f every nth cycle", required=[
-        argument("n", Number),
-        argument("f", Callback),
-      ])
+      signature(
+        "do f in the first of every n cycles (variation, sometimes, occasionally)",
+        example="s(\"bd hh sd hh\").every(4, fast(2).gain(0.5))",
+        required=[argument("n", Number), argument("f", Callback)],
+      )
     Jux =>
-      signature("split stereo, apply f to right", required=[
-        argument("f", Callback),
-      ])
+      signature(
+        "do f on the right side only (stereo, wide)",
+        example="note(\"c4 eb4 g4 bb4\").jux(rev())",
+        required=[argument("f", Callback)],
+      )
     Off =>
-      signature("layer f delayed by offset cycles", required=[
-        argument("offset", Number),
-        argument("f", Callback),
-      ])
+      signature(
+        "add a copy, later by part of a cycle, with f done to it (echo, canon, harmony)",
+        example="note(\"c4 eb4 g4\").off(1/8, transpose(12).gain(0.4))",
+        required=[argument("offset", Number), argument("f", Callback)],
+      )
     Superimpose =>
-      signature("layer f on top of the original", required=[
-        argument("f", Callback),
-      ])
+      signature(
+        "add a copy on top, with f done to it (layer, double, harmony)",
+        example="note(\"c3 eb3 g3\").superimpose(transpose(7).gain(0.4))",
+        required=[argument("f", Callback)],
+      )
   }
 }
 
@@ -957,24 +1139,33 @@ impl Vocab for TransformMethod with fn signature(self) {
 fn ChordMethod::signature(self : ChordMethod) -> Signature {
   match self {
     Range =>
-      signature("constrain chord voicings to a pitch range (e.g. \"C3 D5\")", required=[
-        argument("bounds", Text),
-      ])
+      signature(
+        "after chord(...): keep its notes between two pitches, as in \"C3 C5\" (register)",
+        example="chord(\"Cm7 F7\").range(\"C3 C5\")",
+        required=[argument("bounds", Text)],
+      )
     Spacing =>
-      signature("choose chord spacing (\"close\" or \"drop2\")", required=[
-        argument("spacing", Text),
-      ])
+      signature(
+        "after chord(...): \"close\" keeps its notes together, \"drop2\" opens them (voicing, tight, spread, wide)",
+        example="chord(\"Cm7 F7\").spacing(\"drop2\")",
+        required=[argument("spacing", Text)],
+      )
     Top =>
-      signature("constrain the highest chord tone (e.g. \"D4\" or \"D\")", required=[
-        argument("pitch", Text),
-      ])
+      signature(
+        "after chord(...): its highest note, a pitch or a note name (melody)",
+        example="chord(\"Cm7 F7\").top(\"Eb\")",
+        required=[argument("pitch", Text)],
+      )
     Bass =>
-      signature("constrain the lowest chord tone (\"root\" or pitch class)", required=[
-        argument("bass", Text),
-      ])
+      signature(
+        "after chord(...): its lowest note, \"root\" or a note name (inversion)",
+        example="chord(\"Cm7 F7\").bass(\"root\")",
+        required=[argument("bass", Text)],
+      )
     VoiceLead =>
       signature(
-        "voice-lead consecutive chords (\"nearest\" or \"common\"; default \"nearest\")",
+        "after chord(...): move its notes as little as possible, \"nearest\", or keep shared ones, \"common\" (smooth)",
+        example="chord(\"Cm7 F7 Bbmaj7\").voiceLead()",
         optional=[argument("mode", Text)],
       )
   }
@@ -986,9 +1177,11 @@ impl Vocab for Method with fn signature(self) {
     Transform(transform) => transform.signature()
     Chord(chord) => chord.signature()
     Instrument =>
-      signature("play the notes before it with other sounds", required=[
-        argument("sounds", Sounds),
-      ])
+      signature(
+        "choose what plays the notes before it (instrument, sound, sample)",
+        example="note(\"c4 e4\").s(\"epiano\")",
+        required=[argument("sounds", Sounds)],
+      )
   }
 }
 
@@ -996,11 +1189,22 @@ impl Vocab for Method with fn signature(self) {
 impl Vocab for SignalMethod with fn signature(self) {
   match self {
     Range =>
-      signature("map 0→from, 1→to", required=[
-        argument("from", Number),
-        argument("to", Number),
-      ])
-    Fast => signature("n× faster", required=[argument("factor", Number)])
-    Slow => signature("n× slower", required=[argument("factor", Number)])
+      signature(
+        "move between these two values in place of 0 and 1 (depth, scale)",
+        example="s(\"hh*8\").pan(sine.range(-1, 1))",
+        required=[argument("from", Number), argument("to", Number)],
+      )
+    Fast =>
+      signature(
+        "move this many times as fast (faster)",
+        example="s(\"hh*8\").gain(saw.fast(2))",
+        required=[argument("factor", Number)],
+      )
+    Slow =>
+      signature(
+        "take this many cycles (slower)",
+        example="s(\"hh*8\").gain(sine.slow(4))",
+        required=[argument("factor", Number)],
+      )
   }
 }

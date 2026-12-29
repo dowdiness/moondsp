@@ -961,13 +961,13 @@ test "a part of an envelope that a sound cannot take is refused" {
       #|216: .attack(...) changes nothing here: a score cannot change the envelope of 'hit' or 'marimba'
       #|209: .sustain(...) changes nothing here: a score cannot change the envelope of 'bell'
       #|207: no control named 'envelope' on 'it'
-      #|207: decay() expects seconds between 0 and 3600
-      #|207: sustain() expects a level between 0 and 1
-      #|207: sustain() expects a level between 0 and 1
-      #|207: attack() expects seconds between 0 and 3600
-      #|207: hold() expects seconds between 0 and 3600
-      #|207: decay() expects seconds between 0 and 3600
-      #|210: release() expects seconds between 0 and 3600
+      #|207: decay() expects seconds from 0 to 3600
+      #|207: sustain() expects a value from 0 to 1
+      #|207: sustain() expects a value from 0 to 1
+      #|207: attack() expects seconds from 0 to 3600
+      #|207: hold() expects seconds from 0 to 3600
+      #|207: decay() expects seconds from 0 to 3600
+      #|210: release() expects seconds from 0 to 3600
       #|211: 'decay' is a method; write it after a pattern, as in s("bd").decay(...)
       #|199
     ),
@@ -1017,7 +1017,7 @@ test "what an input cannot be is refused" {
       #|position 128: control 'fall' on instrument 'it' expects a value between 0 and 3600, got -1
       #|position 138: control 'fall' on instrument 'it' expects a value between 0 and 3600, got 4000
       #|position 128: control 'soft' on instrument 'it' expects a value between 0.0001 and 1000, got 0
-      #|position 128: unknown method 'fal'
+      #|position 128: unknown method 'fal'; did you mean '.fall'?
       #|position 128: no control named 'fall' on 'bd'
       #|position 128: unknown method 'never'
       #|position 136: expected ')', got ','

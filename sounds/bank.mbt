@@ -114,64 +114,21 @@ pub fn recorded() -> Array[@sound.Sample] {
 }
 
 ///|
-fn begin(
-  store : @moondsp.SampleStore,
-  sample : @sound.Sample,
-  length : Int32,
-) -> Unit raise SampleRefused {
-  if store.begin(
-      id=sample.sound.slot,
-      layout=Mono,
-      frames=@moondsp.FrameCount(length),
-      root_pitch=sample.sound.root,
-    )
-    is Some(limit) {
-    raise Limit(sample, limit)
+/// The mono waveform of a generator.
+pub fn generate(
+  generator : @sound.Generator,
+  rate : @moondsp.SampleRate,
+) -> FixedArray[Float] {
+  match generator {
+    Ping => FixedArray::makei(ping_length(rate.hz), i => ping_at(i, rate.hz))
+    Burst => {
+      let mut state = BURST_SEED
+      FixedArray::makei(burst_length(rate.hz), i => {
+        state = burst_next(state)
+        burst_at(i, state, rate.hz)
+      })
+    }
   }
-}
-
-///|
-fn append(
-  store : @moondsp.SampleStore,
-  sample : @sound.Sample,
-  value : Float,
-) -> Unit raise SampleRefused {
-  match store.append(value) {
-    None => ()
-    Some(NotFinite) => raise NotFinite(sample)
-    Some(NoRegistration | Full) =>
-      abort("a begun waveform takes its declared number of samples")
-  }
-}
-
-///|
-fn load_ping(
-  store : @moondsp.SampleStore,
-  ping : @sound.Sample,
-  hz : Double,
-) -> Unit raise SampleRefused {
-  let length = ping_length(hz)
-  begin(store, ping, length)
-  for i in 0..<length {
-    append(store, ping, ping_at(i, hz))
-  }
-  ignore(store.commit())
-}
-
-///|
-fn load_burst(
-  store : @moondsp.SampleStore,
-  burst : @sound.Sample,
-  hz : Double,
-) -> Unit raise SampleRefused {
-  let length = burst_length(hz)
-  begin(store, burst, length)
-  let mut state = BURST_SEED
-  for i in 0..<length {
-    state = burst_next(state)
-    append(store, burst, burst_at(i, state, hz))
-  }
-  ignore(store.commit())
 }
 
 ///|
@@ -183,10 +140,8 @@ pub fn load_generated(
   samples~ : ArrayView[@sound.Sample] = @sound.Catalog::standard().samples(),
 ) -> Unit raise SampleRefused {
   for sample in samples {
-    match sample.waveform {
-      Generated(Ping) => load_ping(store, sample, rate.hz)
-      Generated(Burst) => load_burst(store, sample, rate.hz)
-      Recorded => ()
+    if sample.waveform is Generated(generator) {
+      register_pcm(store, sample, generate(generator, rate), layout=Mono)
     }
   }
 }

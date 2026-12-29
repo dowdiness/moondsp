@@ -27,7 +27,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   part is played once.
 - **Breaking:** `cli/render` plays an accepted score in steps: `Job`, `Job::load`,
   `Job::play` and `Job::play_loop` replace `render`. `cli/render/limits` is gone.
-- `SourceProblem` has a new case, `UnknownSound`.
+- `SourceProblem` has a new case, `Answered`: a mistake with what would be right,
+  which is the calls that the author may mean, or all calls or sounds that can
+  stand there.
+- Without a score, `moondsp` also says what a score can say
+  ([ADR-0058](docs/decisions/0058-the-command-teaches-the-score.md)), how long each
+  recording is, and which part of it is loud. The report says the last two of the
+  samples that the score plays (#697, #818).
+- A refusal shows how the call is written, with an example. An unknown name is
+  looked for in what the methods are described with, so `.reverb` leads to
+  `.room` (#818).
+- **Breaking:** a `.pan` outside -1 to 1 and a `.gain` below 0 are refused, as other
+  values out of range are. Before, they gave a warning and the note was not
+  played. `Control::admits` refuses them, so patterns built without Mini
+  follow the same rule.
+- **Breaking:** `Control::domain_text`, which says what `Control::admits`, replaces
+  `Control::documented_range`.
+- **Breaking:** `cli/check`'s `check` returns the `Verdict` itself, and
+  `Catalog::has_control` is gone.
+- A sample that a host adds without a description is listed with the note it was
+  recorded at, in Live too.
+- **Breaking:** `mini`'s `Call` has an `example`, and `cli/render` lost
+  `RenderFailure::UnloadableBank`.
 
 ### MoonBit 1.0.0-rc3
 

@@ -72,110 +72,24 @@ type ControlValue = MiniValue[NotationSyntax[ControlNumber]]
 
 ///|
 /// What an author reads when a control value is outside its domain.
-fn control_domain_message(key : @control.Control) -> String {
-  match key {
-    Attack | Decay | Hold | Release =>
-      "\{key}() expects seconds between 0 and \{@control.MAX_SECONDS}"
-    ReverbSend => "room() expects a send between 0 and 1"
-    DelaySend => "delay() expects a send between 0 and 1"
-    Duck => "duck() expects a depth between 0 and 1"
-    Sustain => "sustain() expects a level between 0 and 1"
-    Begin | End => "\{key}() expects a fraction between 0 and 1"
-    LowpassCutoff => "lpf() expects a finite frequency above 0"
-    HighpassCutoff => "hpf() expects a finite frequency above 0"
-    LowpassResonance =>
-      "lpf() expects a resonance between \{@control.MIN_RESONANCE} and \{@control.MAX_RESONANCE}"
-    HighpassResonance =>
-      "hpf() expects a resonance between \{@control.MIN_RESONANCE} and \{@control.MAX_RESONANCE}"
-    Note | Gain | Pan | Speed | SampleNumber =>
-      "\{key}() expects a finite number"
-    LoopCycles => "loopAt() expects a positive number of cycles"
-    Gate => "\{key}() expects 0 or 1"
-    GateRatio => "gate() expects a fraction between 0 and 1"
-    Velocity => "\{key}() expects a level between 0 and 1"
-    OnsetParam(_, ..) | FollowParam(_, ..) => "param() expects a finite number"
-  }
-}
-
-///|
-/// Advisory message when a single admitted control value lies outside the
-/// control's documented range.
-fn control_value_warning(key : @control.Control, value : Double) -> String? {
-  guard key.documented_range() is Some((least, greatest)) else { return None }
-  if value >= least && value <= greatest {
-    return None
-  }
-  match key {
-    Gain =>
-      if value < least {
-        Some("gain \{value} is below 0; voices reject negative gain")
-      } else {
-        Some("gain \{value} is above unity (1) and may clip")
-      }
-    Pan =>
-      if value < least {
-        Some(
-          "pan \{value} is past the left edge (-1); voices reject pan outside -1 to 1",
-        )
-      } else {
-        Some(
-          "pan \{value} is past the right edge (1); voices reject pan outside -1 to 1",
-        )
-      }
-    _ =>
-      Some(
-        "\{key} \{value} is outside its documented range (\{least} to \{greatest})",
-      )
-  }
-}
-
-///|
-/// Advisory message when a signal's range endpoints reach outside the
-/// control's documented range.
-fn control_signal_warning(
+fn control_domain_message(
+  called : TransformMethod,
   key : @control.Control,
-  low : Double,
-  high : Double,
-) -> String? {
-  guard key.documented_range() is Some((least, greatest)) else { return None }
-  let min_val = low.min(high)
-  let max_val = low.max(high)
-  if min_val >= least && max_val <= greatest {
-    return None
+) -> String {
+  let what = match key {
+    LowpassResonance | HighpassResonance => "a resonance"
+    LowpassCutoff | HighpassCutoff => "a frequency in Hz"
+    Attack | Hold | Decay | Release => "seconds"
+    _ => "a value"
   }
-  match key {
-    Gain =>
-      if min_val < least && max_val > greatest {
-        Some(
-          "gain signal range \{min_val} to \{max_val} exceeds 0 to 1; voices reject negative gain and values above unity may clip",
-        )
-      } else if min_val < least {
-        Some(
-          "gain signal reaches \{min_val}, below 0; voices reject negative gain",
-        )
-      } else {
-        Some("gain signal reaches \{max_val}, above unity (1) and may clip")
-      }
-    Pan =>
-      if min_val < least && max_val > greatest {
-        Some(
-          "pan signal range \{min_val} to \{max_val} exceeds -1 to 1; voices reject pan outside -1 to 1",
-        )
-      } else if min_val < least {
-        Some(
-          "pan signal reaches \{min_val}, past the left edge (-1); voices reject pan outside -1 to 1",
-        )
-      } else {
-        Some(
-          "pan signal reaches \{max_val}, past the right edge (1); voices reject pan outside -1 to 1",
-        )
-      }
-    _ =>
-      Some(
-        "\{key} signal range \{min_val} to \{max_val} exceeds its documented range (\{least} to \{greatest})",
-      )
-  }
+  // Only finite numbers are read, so what is refused is outside a domain.
+  guard! key.domain_text() is Some(domain)
+  "\{called.name()}() expects \{what} \{domain}"
 }
+
+///|
+/// Above it, `.gain` makes a sound louder than its instrument was made for.
+const UNITY_GAIN : Double = 1.0
 
 ///|
 /// Read the numbers of the control that a score calls `name`. A signal inside
@@ -212,11 +126,11 @@ fn QuotedNotation::control_numbers(
 }
 
 ///|
-/// Reads the argument as a value of `key`. A signal stays between its two
-/// range endpoints. Values admitted by the control's domain but outside its
-/// documented range record advisory warnings without refusing the score.
+/// Reads the argument of `called` as a value of `key`. A signal stays between its two
+/// range endpoints. A gain above unity records a warning.
 fn ControlArgument::read(
   self : ControlArgument,
+  called : TransformMethod,
   key : @control.Control,
   warnings : Array[SourceWarning],
 ) -> ControlValue raise SourceProblem {
@@ -234,23 +148,22 @@ fn ControlArgument::read(
     }
   }
   guard admitted else {
-    raise Mistake(self.method_at, control_domain_message(key))
+    raise Mistake(self.method_at, control_domain_message(called, key))
   }
-  match value {
-    Number(number) =>
-      if control_value_warning(key, number) is Some(message) {
-        warnings.push(SourceWarning(self.method_at, message))
+  if key is Gain {
+    let warn = (number : Double, at : Int32) => {
+      if number > UNITY_GAIN {
+        warnings.push(
+          SourceWarning(at, "gain \{number} is above unity (1) and may clip"),
+        )
       }
-    Signal(signal) =>
-      if control_signal_warning(key, signal.low, signal.high) is Some(message) {
-        warnings.push(SourceWarning(self.method_at, message))
-      }
-    Steps(notation) =>
-      notation.each_word((number, span) => {
-        if control_value_warning(key, number.value) is Some(message) {
-          warnings.push(SourceWarning(span.start, message))
-        }
-      })
+    }
+    match value {
+      Number(number) => warn(number, self.method_at)
+      Signal(signal) => warn(signal.low.max(signal.high), self.method_at)
+      Steps(notation) =>
+        notation.each_word((number, span) => warn(number.value, span.start))
+    }
   }
   value
 }
@@ -468,22 +381,26 @@ fn Parser::resolve_transform(
       Transpose(semitones)
     }
     Degrade(p) => Degrade(p)
-    Control(key, argument) => {
-      let value = argument.read(key, self.warnings)
-      let id = self.append_expression(
-        span,
-        Apply(child, Control(Common(key), value)),
-      )
-      if key is (Attack | Hold | Decay | Sustain | Release) {
-        self.envelope_parts.push({
-          id,
-          child,
-          part: key,
-          at: argument.method_at,
+    Controls(called, settings) =>
+      return settings.fold(init=child, (child, setting) => {
+        let (key, argument) = setting
+        let value = reading(Method::Transform(called), () => {
+          argument.read(called, key, self.warnings)
         })
-      }
-      return id
-    }
+        let id = self.append_expression(
+          span,
+          Apply(child, Control(Common(key), value)),
+        )
+        if key is (Attack | Hold | Decay | Sustain | Release) {
+          self.envelope_parts.push({
+            id,
+            child,
+            part: key,
+            at: argument.method_at,
+          })
+        }
+        id
+      })
     InputOr(name, name_at, input, other) => {
       let sounds = self.expressions[child.0].sounds
       let own = sounds.iter().filter(sound => self.names_input(sound, name))
@@ -505,22 +422,6 @@ fn Parser::resolve_transform(
     NamedControl(name, name_at, argument) => {
       let control = self.named_control(child, name, name_at)
       Control(Declared(control), argument.read_declared(control))
-    }
-    Filter(kind, frequency_hz, resonance) => {
-      let filtered = self.resolve_transform(
-        span,
-        child,
-        Control(kind.control_key(), frequency_hz),
-      )
-      return match resonance {
-        Some(q) =>
-          self.resolve_transform(
-            span,
-            filtered,
-            Control(kind.resonance_control_key(), q),
-          )
-        None => filtered
-      }
     }
     Slice(n, quoted) => Slice(n, quoted.parse(slice_indices(n)))
     LoopAt(cycles) => {
@@ -654,15 +555,18 @@ fn Parser::resolve_value(
           return Compiled(self.resolve_transform(expr.span, child, input))
         }
       }
-      guard value is Harmony(prog) else {
-        raise Mistake(
-          at, "a chord voicing method must come right after chord(...) or another voicing method",
-        )
-      }
-      return Harmony({
-        ..prog,
-        config: prog.config.with_op(op.unwrap_or_error(), at),
-        realized: Ref(None),
+      let op = op.unwrap_or_error()
+      return reading(Method::Chord(op.called()), () => {
+        guard value is Harmony(prog) else {
+          raise Mistake(
+            at, "a chord voicing method must come right after chord(...) or another voicing method",
+          )
+        }
+        Harmony({
+          ..prog,
+          config: prog.config.with_op(op, at),
+          realized: Ref(None),
+        })
       })
     }
     Silence => Silence
@@ -691,15 +595,7 @@ fn Parser::resolve_value(
             binding_refs: @list.cons(binding, prog.binding_refs),
           })
         }
-        Err(_) =>
-          raise Mistake(
-            expr.span.start,
-            if (parse_vocab(name) : Method?) is Some(_) {
-              "'\{name}' is a method; write it after a pattern, as in s(\"bd\").\{name}(...)"
-            } else {
-              "undefined pattern '\{name}'; define it before use"
-            },
-          )
+        Err(_) => raise self.undefined(name, expr.span.start)
       }
   }
   Compiled(self.append_expression(expr.span, node))
@@ -863,5 +759,42 @@ fn Parser::check_envelope_parts(
   }
   if first is Some((at, message)) {
     raise Mistake(at, message)
+  }
+}
+
+///|
+/// A name where a pattern stands that no `let` has given: one that is written
+/// with its arguments, a typo of one that is given, or what the language calls it.
+fn Parser::undefined(self : Parser, name : String, at : Int32) -> SourceProblem {
+  if (parse_vocab(name) : Method?) is Some(called) {
+    return Answered(
+      at,
+      "'\{name}' is a method; write it after a pattern, as in s(\"bd\").\{name}(...)",
+      Meant([call_of(called)]),
+    )
+  }
+  let calls = [
+    ..calls_for(PatternCall::all()),
+    ..calls_for(Arrangement::all()),
+    ..calls_for(Declaration::all()),
+  ]
+  if calls.iter().find_first(call => call.name == name) is Some(call) {
+    return Answered(at, "'\{name}' needs its parentheses", Meant([call]))
+  }
+  let query = name.to_lower()
+  let given = [
+    for given in self.bindings.keys() if query == given.to_lower() ||
+    is_typo(query, given.to_lower()) => "'\{given}'"
+  ]
+  if !given.is_empty() {
+    return Mistake(
+      at,
+      "undefined pattern '\{name}'; did you mean \{or_list(given)}?",
+    )
+  }
+  match unknown_call(at, "undefined pattern", name, calls) {
+    Answered(_, message, Among(_)) =>
+      Mistake(at, "\{message}; define it before use")
+    problem => problem
   }
 }
