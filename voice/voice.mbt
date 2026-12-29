@@ -1037,6 +1037,21 @@ pub fn[K : Eq] VoicePool::VoicePool(
 }
 
 ///|
+/// Seconds of the past that the graphs of its voices have room for, with those of an
+/// earlier patch that still sound.
+pub fn[K] VoicePool::past(self : VoicePool[K]) -> Double {
+  self.slots.fold(init=0.0, (sum, slot) => {
+    let { playing, prepared, .. } = slot
+    let earlier = if physical_equal(playing, prepared) {
+      0.0
+    } else {
+      playing.patch.past()
+    }
+    sum + prepared.patch.past() + earlier
+  })
+}
+
+///|
 pub fn[K : Eq] VoicePool::body_control(
   self : VoicePool[K],
   key : K,

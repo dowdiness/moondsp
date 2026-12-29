@@ -329,7 +329,6 @@ pub struct Cue {
   /// The player this cue controls, including after another cue takes over.
   player : Player
   priv selection : Selection
-  priv sounds : Sounds
 }
 
 ///|
@@ -387,20 +386,9 @@ fn Cue::check_start(self : Cue) -> Unit raise StartError {
 /// `PlaybackChanged`.
 pub fn Cue::start(self : Cue) -> Unit raise StartError {
   self.check_start()
-  let sounds = self.player.scheduler.prepare_pools(self.sounds.specs())
-  let places = self.selection.playback.prepare_places()
-  // Nothing rings out into another performance.
-  self.player.scheduler.reset_transport()
-  sounds.commit()
-  places.commit()
-  self.player.begin(self.selection)
+  self.selection.playback.prepare().start()
+  self.player.reset_mix(self.score())
   self.select(Playing)
-}
-
-///|
-fn Player::begin(self : Player, selection : Selection) -> Unit {
-  @scheduler.start(selection.playback)
-  self.reset_mix(selection.score)
 }
 
 ///|
@@ -475,11 +463,10 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
     Selected(phase~, ..) => phase
     Fault(reason) => raise Faulted(reason)
   }
-  let sounds = self.player.scheduler.prepare_pools(self.sounds.specs())
-  let places = self.selection.playback.prepare_places()
+  let exchange = self.selection.playback.prepare()
   let change = if phase.continues_on_replace() {
     Some(
-      @local.replacement(self.selection.playback, sounds~, places~) catch {
+      @local.replacement(exchange) catch {
         ArrangementChanged => raise RestartRequired
         EvaluationLimit => raise ReplaceError::EvaluationLimit
       },
@@ -493,8 +480,7 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
     guard change.commit() else { raise PlaybackChanged }
     apply_mix(player.bus, self.score().info, player.scheduler.tempo())
   } else {
-    sounds.commit()
-    places.commit()
+    exchange.take()
   }
   self.select(phase)
 }
@@ -516,7 +502,8 @@ pub fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
     }
     Selected(choice=Local(selection~), phase=Ready | Ended) as run => {
       if playing {
-        self.begin(selection)
+        selection.playback.restart()
+        self.reset_mix(selection.score)
         run.phase = Playing
       }
       None

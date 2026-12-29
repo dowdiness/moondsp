@@ -24,7 +24,7 @@ pub const MAX_PAST : Double = 348.0
 
 pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, sounds~ : ReadOnlyArray[PoolSpec], places~ : PlaceSpecs) -> ExecutableScore raise FitError
 
-pub fn comparison(@port.Key, ExecutableScore) -> @port.Pair raise ReplaceError
+pub fn comparison(@port.Key, Exchange) -> @port.Pair raise ReplaceError
 
 pub fn[T] compile_steps(@pattern.Pat[T], steps~ : Int32) -> @transport.Steps[T] raise StepCompileError
 
@@ -37,10 +37,6 @@ pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @tra
 pub let no_places : PlaceSpecs
 
 pub fn reader_count(ExecutableScore) -> Int32
-
-pub fn replacement(ExecutableScore, @port.Comparison, sounds~ : PoolChange, places~ : PlaceChange) -> Replacement raise ReplaceError
-
-pub fn start(ExecutableScore) -> Unit
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -96,11 +92,17 @@ pub fn EndPosition::EndPosition() -> Self
 pub fn EndPosition::cycle(Self) -> Double
 pub fn EndPosition::sample(Self) -> Int64
 
+type Exchange
+pub fn Exchange::replacement(Self, @port.Comparison) -> Replacement raise ReplaceError
+pub fn Exchange::start(Self) -> Unit
+pub fn Exchange::take(Self) -> Unit
+
 pub struct ExecutableScore {
   // private fields
 }
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
-pub fn ExecutableScore::prepare_places(Self) -> PlaceChange
+pub fn ExecutableScore::prepare(Self) -> Exchange
+pub fn ExecutableScore::restart(Self) -> Unit
 pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
 pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 
@@ -139,7 +141,6 @@ pub fn PatternScheduler::observe_dispatch(Self, ((Int64, Onset) -> Unit)?) -> Un
 pub fn PatternScheduler::observe_signals(Self, ((Int64, Int64, Int64, Double, Double) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_voices(Self, ((Int32, Onset, @voice.VoiceSlice) -> Unit)?) -> Unit
 pub fn PatternScheduler::places_sound(Self) -> Bool
-pub fn PatternScheduler::prepare_pools(Self, ReadOnlyArray[PoolSpec]) -> PoolChange
 pub fn PatternScheduler::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus
 pub fn PatternScheduler::rejected_note_count(Self) -> Int32
 pub fn PatternScheduler::reset_transport(Self) -> Unit
@@ -149,9 +150,6 @@ pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitErro
 pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
 pub fn PatternScheduler::voices(Self, Int32) -> @voice.VoicePool[@control.Control]
 pub impl @cuts.Performance for PatternScheduler
-
-type PlaceChange
-pub fn PlaceChange::commit(Self) -> Unit
 
 pub(all) struct PlaceSpec {
   id : @identity.EffectId
@@ -173,9 +171,6 @@ pub(all) struct PlaceValue {
   reader : Int32
   usual : Double
 }
-
-type PoolChange
-pub fn PoolChange::commit(Self) -> Unit
 
 pub(all) struct PoolSpec {
   name : String

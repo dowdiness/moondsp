@@ -105,8 +105,8 @@ fn PatternScheduler::dispatch(
 ) -> Unit {
   let c = self.compiled
   let row = c.rows[index]
-  let { voices: pool, notes, layout, .. } = c.pools[row.pool]
-  let takes_shape = layout.takes_shape
+  let { voices: pool, notes, layout, spec, .. } = c.pools[row.pool]
+  let { takes_shape, .. } = spec
   let hold = if takes_shape {
     // One that never ends is a shape without a hold.
     let own = pool.default_value(Hold).unwrap_or(@moondsp.FOREVER)

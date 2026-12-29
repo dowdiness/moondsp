@@ -147,7 +147,8 @@ fn Player::places(
         let usual = effect.usual[index]
         @scheduler.PlaceValue::{ key: effect_input(index), reader, usual, }
       })
-      .filter(value => value.reader != 0)
+      // An effect need not use all its inputs.
+      .filter(value => value.reader != 0 && patch.control(value.key) is Some(_))
     places.push(@scheduler.PlaceSpec::{
       id,
       patch,

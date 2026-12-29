@@ -53,7 +53,9 @@ sounds at the same sample. A note that has started is played to its end as it wa
 the sound and the signals that it started with. Each later note has the new sound.
 
 A sound is known by its name. It may move, change its inputs or go away while its
-notes ring out. If it is the same as before, nothing is built again.
+notes ring out. If it is the same as before, nothing is built again. Up to 64 sounds
+that the text does not have any more ring out at a time. If there are more, the notes of
+the oldest end at once.
 
 `@instrument.read` gives both parts for a text with sounds of its own:
 
@@ -63,7 +65,8 @@ player.compile(score, sounds~).replace()
 ```
 
 A cue without `sounds` plays with those of the player alone. One whose sounds lack any of
-these, or have another sampler, is refused as `IncompatibleCatalog`.
+these, or have another sampler, is refused as `IncompatibleCatalog`, and one with a sound
+that makes no voices as `UnplayableSound`.
 
 A sound after a phrase, such as `.echo(0.3)`, goes on with what is on its way in it if
 the score comes from an edited `@mini.Draft`, nobody touched the call, and its sound and

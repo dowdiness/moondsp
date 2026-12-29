@@ -42,7 +42,7 @@ pub fn PatternScheduler::PatternScheduler(
       error => raise UnplayableSound(number, error)
     }
   }
-  scheduler.prepare_pools(sounds).commit()
+  scheduler.prepare_pools(sounds[:]).commit()
   scheduler
 }
 

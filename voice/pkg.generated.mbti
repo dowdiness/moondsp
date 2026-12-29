@@ -116,6 +116,7 @@ pub fn[K] VoicePool::note_off(Self[K], VoiceHandle) -> VoiceStatus
 pub fn[K] VoicePool::note_off_all(Self[K]) -> Unit
 pub fn[K : Eq, S] VoicePool::note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue, follows? : (S, K) -> Bool) -> NoteOnResult
 pub fn[K] VoicePool::observe_voices(Self[K], (VoiceSlice, (VoiceSlice) -> Unit)?) -> Unit
+pub fn[K] VoicePool::past(Self[K]) -> Double
 pub fn[K] VoicePool::plays_into(Self[K], PlaceInput) -> Bool
 pub fn[K : Eq] VoicePool::prepare_patch(Self[K], @graph.Patch[K]) -> PreparedPatch[K] raise VoicePoolError
 pub fn[K] VoicePool::process(Self[K], output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView, duck_envelope? : ArrayView[Float]) -> Unit

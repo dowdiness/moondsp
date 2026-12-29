@@ -14,7 +14,7 @@ pub(all) struct PlaceSpec {
 }
 
 ///|
-/// A value in the brackets of a place that is not one number: the control of its patch,
+/// A value in the brackets of an effect that is not one number: a control of its patch,
 /// what reads it in the program, and what it is where the score leaves it out.
 pub(all) struct PlaceValue {
   key : @moondsp.PatchControl
@@ -38,19 +38,17 @@ pub let no_places : PlaceSpecs = { written: [], sections: [], }
 /// An effect that a score writes once after a phrase. All notes of the phrase go
 /// through it together, and its past goes on when they are over.
 priv struct Place {
-  /// What it was made as. A later score can say other things to it.
-  made : PlaceSpec
+  /// What it is in the score that it listens to.
+  mut spec : PlaceSpec
   /// One graph for each ear.
   left : @moondsp.PatchRuntime[@moondsp.PatchControl]
   right : @moondsp.PatchRuntime[@moondsp.PatchControl]
   /// The place that it plays into, or the mix.
   into : Place?
   input : @moondsp.PlaceInput
-  mut section : Int32
-  mut ways : ReadOnlyArray[Int32]
-  /// What the score changes in the graphs: values in the brackets, and filters.
+  /// The values in its brackets, in the order of `spec.inputs`.
   inputs : FixedArray[PlaceControl]
-  filters : FixedArray[PlaceControl]
+  filters : FixedArray[PlaceFilter]
   strip : Strip
   /// Whether the score has said something to it.
   mut is_told : Bool
@@ -62,20 +60,26 @@ priv struct Place {
   mut is_called : Bool
   /// How much of one that hums is heard, in samples of its fade.
   mut level : Int32
-  /// How many samples it still has if it has to give way, or -1.
+  /// Whether it has to give way to later ones.
+  mut is_leaving : Bool
+  /// How many samples it can still be heard once it is leaving.
   mut notice : Int32
 }
 
 ///|
-/// A control of the graphs of a place.
+/// A control of the graphs of a place, and its value.
 priv struct PlaceControl {
-  key : @moondsp.PatchControl
   left : @moondsp.ParamHandle[@moondsp.PatchControl]
   right : @moondsp.ParamHandle[@moondsp.PatchControl]
-  /// What reads it in the program, or the code of a filter's control.
-  mut source : Int32
-  mut usual : Double
   mut value : Double
+}
+
+///|
+/// A control of a filter behind an effect.
+priv struct PlaceFilter {
+  control : PlaceControl
+  code : Int32
+  usual : Double
 }
 
 ///|
@@ -84,21 +88,20 @@ fn Place::Place(
   ctx : @moondsp.DspContext,
   spec : PlaceSpec,
   into : Place?,
+  fades : Fades,
 ) -> Place {
-  let { patch, inputs, section, ways, .. } = spec
+  let { patch, inputs, .. } = spec
   let runtime = () => {
     @moondsp.PatchRuntime(patch, ctx, glides=true) catch {
       error => abort("an effect was not checked: \{error}")
     }
   }
   let (left, right) = (runtime(), runtime())
-  let control = (key, source, usual) => {
-    // An effect need not use all its inputs, or have filters after it.
-    match (left.control(key), right.control(key)) {
-      (Some(left), Some(right)) =>
-        Some(PlaceControl::{ key, left, right, source, usual, value: usual, })
-      _ => None
+  let control = (key, value) => {
+    guard (left.control(key), right.control(key)) is (Some(left), Some(right)) else {
+      abort("the patch of an effect has no control for a value")
     }
+    PlaceControl::{ left, right, value, }
   }
   let filters : Array[(@moondsp.PatchControl, @control.Control)] = [
     (LowpassCutoff, LowpassCutoff),
@@ -107,17 +110,13 @@ fn Place::Place(
     (HighpassResonance, HighpassResonance),
   ]
   {
-    made: spec,
+    spec,
     left,
     right,
     into,
     input: @moondsp.PlaceInput(ctx),
-    section,
-    ways,
     inputs: FixedArray::from_iter(
-      inputs
-      .iter()
-      .filter_map(each => control(each.key, each.reader, each.usual)),
+      inputs.iter().map(each => control(each.key, each.usual)),
     ),
     filters: FixedArray::from_array(
       filters.filter_map(each => {
@@ -125,7 +124,11 @@ fn Place::Place(
         patch
         .bindings()
         .default_value(key)
-        .bind(usual => control(key, code.encode(), usual))
+        .map(usual => PlaceFilter::{
+          control: control(key, usual),
+          code: code.encode(),
+          usual,
+        })
       })[:],
     ),
     strip: Strip(),
@@ -134,7 +137,8 @@ fn Place::Place(
     is_held: true,
     is_called: false,
     level: 0,
-    notice: -1,
+    is_leaving: false,
+    notice: fades.notice,
   }
 }
 
@@ -147,35 +151,19 @@ fn Place::goes_on_as(self : Place, spec : PlaceSpec, into : Place?) -> Bool {
     (Some(old), Some(new)) => physical_equal(old, new)
     _ => false
   }
+  let old = self.spec
   goes_there &&
-  self.made.id == spec.id &&
-  self.made.hums == spec.hums &&
-  self.made.patch == spec.patch
-}
-
-///|
-/// Listen to the score of `spec` from now on.
-fn Place::listen(self : Place, spec : PlaceSpec) -> Unit {
-  self.section = spec.section
-  self.ways = spec.ways
-  for input in self.inputs {
-    guard spec.inputs.iter().find_first(each => each.key == input.key)
-      is Some({ reader, usual, .. }) else {
-      abort("an effect with an equal patch has the same values")
-    }
-    input.source = reader
-    input.usual = usual
-  }
+  old.id == spec.id &&
+  old.hums == spec.hums &&
+  old.patch == spec.patch &&
+  old.inputs.map(each => each.key) == spec.inputs.map(each => each.key)
 }
 
 ///|
 /// How many reads it costs in a block at most, by the score that it listens to.
 fn Place::reads(self : Place, program : @read.Program) -> Int32 {
-  @read.place_reads(
-    program,
-    self.ways,
-    ReadOnlyArray::from_iter(self.inputs.iter().map(input => input.source)),
-  )
+  let { ways, inputs, .. } = self.spec
+  @read.place_reads(program, ways, inputs.map(each => each.reader))
 }
 
 ///|
@@ -204,11 +192,13 @@ fn Place::follow(
   said : FixedArray[@control.ControlValue],
   period : Int32,
 ) -> Unit {
-  let way = @read.find_way(reader, self.ways)
+  let { ways, inputs, .. } = self.spec
+  let way = @read.find_way(reader, ways)
   guard way != 0 else { return }
-  for input in self.inputs {
-    let value = @read.place_value(reader, way, input.source)
-    self.set(input, value.unwrap_or(input.usual))
+  for i, control in self.inputs {
+    let { reader: number, usual, .. } = inputs[i]
+    let value = @read.place_value(reader, way, number)
+    self.set(control, value.unwrap_or(usual))
   }
   said.fill(@control.ControlValue::absent())
   @read.begin_way(reader, way)
@@ -221,7 +211,8 @@ fn Place::follow(
     )
   }
   for filter in self.filters {
-    self.set(filter, said[filter.source].unwrap_or(filter.usual))
+    let { control, code, usual, } = filter
+    self.set(control, said[code].unwrap_or(usual))
   }
   // Nothing is heard of one that sleeps, so it need not go there in a line.
   let period = if self.is_told && self.is_awake { period } else { 0 }
@@ -237,8 +228,8 @@ fn Place::sleep(self : Place) -> Unit {
   for control in self.inputs {
     self.apply(control)
   }
-  for control in self.filters {
-    self.apply(control)
+  for filter in self.filters {
+    self.apply(filter.control)
   }
   self.strip.arrive()
   self.is_awake = false
@@ -248,11 +239,11 @@ fn Place::sleep(self : Place) -> Unit {
 ///|
 /// Forget what the score said too.
 fn Place::reset(self : Place) -> Unit {
-  for control in self.inputs {
-    control.value = control.usual
+  for i, control in self.inputs {
+    control.value = self.spec.inputs[i].usual
   }
-  for control in self.filters {
-    control.value = control.usual
+  for filter in self.filters {
+    filter.control.value = filter.usual
   }
   self.strip.reset()
   self.sleep()
@@ -263,16 +254,22 @@ fn Place::reset(self : Place) -> Unit {
 }
 
 ///|
+/// Whether it gave way.
+fn Place::is_gone(self : Place) -> Bool {
+  self.notice == 0
+}
+
+///|
 /// Decide whether it goes on, by what happened since this was last asked.
 fn Place::look(self : Place) -> Unit {
-  guard self.notice != 0 else { return }
+  guard !self.is_gone() else { return }
   self.is_held = self.is_called
   self.is_called = false
-  if self.made.hums && self.is_held {
+  if self.spec.hums && self.is_held {
     self.is_awake = true
   }
   guard self.is_awake else { return }
-  let is_over = if self.made.hums {
+  let is_over = if self.spec.hums {
     !self.is_held && self.level == 0
   } else {
     self.left.has_finished() && self.right.has_finished()
@@ -312,9 +309,9 @@ fn Place::render(
   let out_r = output.right
   let is_ducked = duck.length() > 0 &&
     (strip.duck.now > 0.0 || strip.duck.goal > 0.0)
-  let is_fading = self.made.hums && (!self.is_held || self.level < fade)
-  let gives_way = self.notice >= 0
-  if strip.is_still() && !is_ducked && !is_fading && !gives_way {
+  let is_fading = self.spec.hums && (!self.is_held || self.level < fade)
+  let { is_leaving, .. } = self
+  if strip.is_still() && !is_ducked && !is_fading && !is_leaving {
     let gain_l = strip.left.now
     let gain_r = strip.right.now
     for i in 0..<count {
@@ -334,7 +331,7 @@ fn Place::render(
       self.level = (self.level + step).max(0).min(fade)
       gain = Float::from_int(self.level) / Float::from_int(fade)
     }
-    if gives_way {
+    if is_leaving {
       self.notice = (self.notice - 1).max(0)
       gain *= Float::from_int(self.notice) / Float::from_int(fades.notice)
     }
@@ -408,12 +405,13 @@ const HUM_FADE_SECONDS : Double = 0.005
 const NOTICE_SECONDS : Double = 0.05
 
 ///|
-/// How many effects can ring out when their score is over, as many as a score can have.
+/// How many effects can ring out when their score is over, as many as a score can have, and
+/// how many sounds.
 const RINGING_LIMIT : Int32 = 64
 
 ///|
-/// Seconds of one ear or one voice that the sounds of a text can remember, and those that
-/// ring out as much again. At 48 kHz that is 64 MB.
+/// Seconds of one ear or one voice that the sounds and effects of a text can remember. Those
+/// sounds that ring out can as much again, and so can the effects. At 48 kHz that is 64 MB.
 pub const MAX_PAST : Double = 348.0
 
 ///|
@@ -513,7 +511,7 @@ fn Places::play(self : Places, part : Int32) -> Unit {
   guard !places.is_empty() else { return }
   let section = sections[part.max(0)]
   for place in places {
-    if place.section == section {
+    if place.spec.section == section {
       place.is_called = true
     }
   }
@@ -535,7 +533,7 @@ fn Places::follow(
 }
 
 ///|
-/// Only those that have heard nothing yet, if `first`.
+/// Take what one score says.
 fn Places::follow_score(
   self : Places,
   score : PlacedScore,
@@ -543,7 +541,6 @@ fn Places::follow_score(
   cursor : @read.ControlCursor,
   run : @read.Performance,
   ahead : Int64,
-  first~ : Bool = false,
 ) -> Unit {
   let { places, sections, program, } = score
   guard !places.is_empty() && program is Some(program) else { return }
@@ -553,7 +550,7 @@ fn Places::follow_score(
     guard part >= 0 else { break }
     let section = sections[part]
     for place in places {
-      if place.section == section && !(first && place.is_told) {
+      if place.spec.section == section {
         place.follow(reader, cursor, self.said, self.period)
       }
     }
@@ -616,7 +613,7 @@ fn PlacedScore::render(
   let mut sanitized = 0
   for i in places.length()>..0 {
     let place = places[i]
-    if place.notice == 0 {
+    if place.is_gone() {
       place.is_awake = false
       place.input.empty()
       continue
@@ -647,58 +644,62 @@ fn PlacedScore::render(
 
 ///|
 /// Another score's effects for a scheduler, with all that they need to play.
-struct PlaceChange {
+priv struct PlaceChange {
   owner : PatternScheduler
+  /// Those that it was prepared for.
+  base : PlacedScore
   next : PlacedScore
   /// Those of `next` that play already, with what they are in it.
   kept : Array[(Place, PlaceSpec)]
 }
 
 ///|
-/// Prepare the effects of this score. One that plays goes on if nobody touched it: if the
+/// Prepare to play the effects of `program`. One that plays goes on if nobody touched it: if the
 /// same call writes it, with the same sound, into the same. Does not touch what plays.
-pub fn ExecutableScore::prepare_places(self : ExecutableScore) -> PlaceChange {
-  let owner = @session.owner(self.source)
-  let { written, sections, } = self.places
-  let playing = owner.mix.places.playing.places
+fn PatternScheduler::prepare_places(
+  self : PatternScheduler,
+  program : @read.Program,
+  specs : PlaceSpecs,
+) -> PlaceChange {
+  let { written, sections, } = specs
+  let { playing: base, fades, .. } = self.mix.places
   let kept = []
   let places : Array[Place] = []
   for spec in written {
     let into = if spec.into < 0 { None } else { Some(places[spec.into]) }
     let place = match
-      playing.iter().find_first(place => place.goes_on_as(spec, into)) {
+      base.places.iter().find_first(place => place.goes_on_as(spec, into)) {
       Some(place) => {
         kept.push((place, spec))
         place
       }
-      None => Place(owner.ctx, spec, into)
+      None => Place(self.ctx, spec, into, fades)
     }
     places.push(place)
   }
   let next : PlacedScore = {
-    program: Some(@session.program(self.source)),
+    program: Some(program),
     sections,
     places: FixedArray::from_array(places[:]),
   }
-  { owner, next, kept, }
+  { owner: self, base, next, kept, }
 }
 
 ///|
 /// Those that ring out from now on, the latest score first: all that do not go on, but for
 /// what cannot be heard any more.
 fn PlaceChange::ringing(self : PlaceChange) -> FixedArray[PlacedScore] {
-  let { owner, kept, .. } = self
-  let { playing, ringing, .. } = owner.mix.places
+  let { owner, base, kept, .. } = self
   let is_in = (places : Array[Place], place) => {
     places.any(each => physical_equal(each, place))
   }
-  let scores = [playing, ..ringing.iter()]
+  let goes_on = place => kept.any(each => physical_equal(each.0, place))
+  let scores = [base, ..owner.mix.places.ringing.iter()]
   // What gave way takes all with it that played into it.
-  let gone = kept.map(each => each.0)
   let lost : Array[Place] = []
   for score in scores {
     for place in score.places {
-      if place.notice == 0 || (place.into is Some(outer) && is_in(lost, outer)) {
+      if place.is_gone() || (place.into is Some(outer) && is_in(lost, outer)) {
         lost.push(place)
       }
     }
@@ -708,7 +709,7 @@ fn PlaceChange::ringing(self : PlaceChange) -> FixedArray[PlacedScore] {
     let { places, .. } = scores[i]
     for j in places.length()>..0 {
       let place = places[j]
-      guard !is_in(gone, place) && !is_in(lost, place) else { continue }
+      guard !goes_on(place) && !is_in(lost, place) else { continue }
       if place.is_awake ||
         owner.plays_into(place.input) ||
         heard.any(inner => {
@@ -758,15 +759,17 @@ fn PlaceChange::ringing_reads(self : PlaceChange) -> Int64 {
 }
 
 ///|
-/// Let these be the effects from the next sample on, between two blocks, after the score
-/// was exchanged.
-pub fn PlaceChange::commit(self : PlaceChange) -> Unit {
-  let { owner, next, kept, } = self
-  let { mix: { places, .. }, compiled, .. } = owner
+/// Let these be the effects from the next sample on, between two blocks.
+fn PlaceChange::commit(self : PlaceChange) -> Unit {
+  let { owner, base, next, kept, } = self
+  let { places, .. } = owner.mix
+  guard physical_equal(places.playing, base) else {
+    abort("another score was taken since these effects were prepared")
+  }
   let ringing = self.ringing()
   for each in kept {
     let (place, spec) = each
-    place.listen(spec)
+    place.spec = spec
   }
   places.playing = next
   places.ringing = ringing
@@ -776,19 +779,29 @@ pub fn PlaceChange::commit(self : PlaceChange) -> Unit {
     for place in score.places {
       count += 1
       // For two ears.
-      past += 2.0 * place.made.patch.past()
-      if (count > RINGING_LIMIT || past > MAX_PAST) && place.notice < 0 {
-        place.notice = places.fades.notice
+      past += 2.0 * place.spec.patch.past()
+      if count > RINGING_LIMIT || past > MAX_PAST {
+        place.is_leaving = true
       }
     }
   }
-  // The others hear their score where all are read, but a new one can sound before.
+}
+
+///|
+/// Tell the effects that have heard nothing yet what the score says now. The others hear it
+/// where all are read, but a new one can sound before.
+fn PatternScheduler::tell_new_places(self : PatternScheduler) -> Unit {
+  let { mix: { places, .. }, compiled, .. } = self
+  let { place_reader, cursor, run, .. } = compiled
+  let { playing, .. } = places
+  let new = FixedArray::from_iter(
+    playing.places.iter().filter(place => !place.is_told),
+  )
   places.follow_score(
-    next,
-    compiled.place_reader,
-    compiled.cursor,
-    compiled.run,
+    { ..playing, places: new, },
+    place_reader,
+    cursor,
+    run,
     0L,
-    first=true,
   )
 }

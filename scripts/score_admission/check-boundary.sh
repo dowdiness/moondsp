@@ -46,7 +46,7 @@ MBT
     [[ $# == 2 ]] && grep -Eq "$2" "$root/result" || { cat "$root/result" >&2; exit 1; }
   fi
 }
-probe 'cue.start(); @scheduler.start(play.with_tempo(fast))'
+probe 'cue.start(); play.with_tempo(fast).prepare().start()'
 probe 'ignore(@compiler.compile(owner, input, x => x, sounds=[]))' 'requires 2 positional arguments'
 probe 'ignore(score.0)' 'wanted +: tuple'
 probe 'ignore(@session.profile(@session.destination(owner, session)))' 'Value profile not found'
@@ -56,8 +56,8 @@ probe 'ignore(player.cue(cue.score()))' 'no method cue'
 probe 'ignore(cue.start(player))' 'requires 1 argument|requires 0 argument'
 probe 'ignore({ ..play, tempo: fast })' 'Cannot create values|private field'
 probe 'ignore(play.source)' 'no field source|private field|not accessible|not visible'
-probe '@scheduler.start(play, fast)' 'requires 1 argument'
-probe '@scheduler.start(cue.score())' 'Type Mismatch'
+probe 'play.restart(fast)' 'requires 1 argument|requires 0 argument'
+probe 'cue.score().restart()' 'no method restart'
 probe 'ignore(player.scheduler)' 'abstract type'
 probe 'ignore(@player.Selected(playback=play))' 'not found|private|cannot be created|not visible|read-only'
 mkdir -p "$root/internal" "$root/scheduler"

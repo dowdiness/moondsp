@@ -134,8 +134,6 @@ pub impl @cuts.Performance for PatternScheduler with fn finish_score(self) {
 }
 
 ///|
-
-///|
 priv enum ActivationMode {
   FreshStart
   LiveReplace

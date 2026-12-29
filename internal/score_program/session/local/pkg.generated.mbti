@@ -20,7 +20,7 @@ pub fn compile_for_export(@scheduler.PatternScheduler, @mini.PreparedScore, @pat
 
 pub fn places(Score) -> @compiled_score.Places
 
-pub fn replacement(@scheduler.ExecutableScore, sounds~ : @scheduler.PoolChange, places~ : @scheduler.PlaceChange) -> @scheduler.Replacement raise @scheduler.ReplaceError
+pub fn replacement(@scheduler.Exchange) -> @scheduler.Replacement raise @scheduler.ReplaceError
 
 pub fn tempo(Score) -> @transport.Tempo
 

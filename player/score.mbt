@@ -73,7 +73,6 @@ fn Player::bind_score_at(
   {
     player: self,
     selection: { score, playback, samples: compiled.samples(), },
-    sounds,
   }
 }
 

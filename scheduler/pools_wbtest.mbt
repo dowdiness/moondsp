@@ -4,9 +4,15 @@ fn sound(
   hz : Double,
   voices~ : Int32 = 2,
   body? : Double,
+  past? : Double,
 ) -> PoolSpec raise {
   let patch = @moondsp.Patch::build(patch => {
-    patch.oscillator(hz, waveform=Saw) *
+    let wave = patch.oscillator(hz, waveform=Saw)
+    let wave = match past {
+      Some(seconds) => wave.ago(patch.constant(seconds), longest_s=seconds)
+      None => wave
+    }
+    wave *
     patch.adsr(
       gate=patch.gate(@control.Control::Gate),
       attack=0.0,
@@ -79,6 +85,52 @@ test "a sound keeps its voices by its name, and gives them back when they are si
   }
   change([sound("b", 200.0)])
   assert_eq(pools().length(), 1)
+}
+
+///|
+/// What rings out after sounds came and went, one after the other, each with a held note.
+fn left_ringing(names : Array[String], past? : Double) -> Array[String] raise {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(8000.0),
+    block_size=64,
+  )
+  let scheduler = PatternScheduler(
+    @port.key,
+    tempo=@transport.Tempo(120.0),
+    ctx~,
+    sounds=[sound("first", 100.0)],
+  )
+  for name in names {
+    ignore(play_note(scheduler.compiled.pools[0]))
+    scheduler.prepare_pools([sound(name, 100.0, past?)]).commit()
+  }
+  scheduler.compiled.pools[1:].map(pool => pool.spec.name)
+}
+
+///|
+test "at most 64 sounds ring out, and those with 348 seconds of the past, the latest" {
+  let names = Array::makei(100, i => "x\{i}")
+  let latest = Array::makei(64, i => "x\{98 - i}")
+  assert_eq(left_ringing(names), latest)
+  // Each has two voices.
+  assert_eq(left_ringing(names[:5].to_owned(), past=58.0), ["x3", "x2", "x1"])
+  assert_eq(left_ringing(names[:5].to_owned(), past=59.0), ["x3", "x2"])
+}
+
+///|
+test "a pool remembers what its sounding voices play and what the next ones will" {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(8000.0),
+    block_size=64,
+  )
+  let pool = Pool(sound("a", 100.0, past=0.5), ctx)
+  assert_eq(pool.voices.past(), 1.0)
+  ignore(play_note(pool))
+  pool.voices.set_patch(sound("a", 100.0, past=0.25).patch)
+  assert_eq(pool.voices.past(), 1.0)
+  pool.voices.silence_all()
+  pool.voices.set_patch(sound("a", 100.0).patch)
+  assert_eq(pool.voices.past(), 0.0)
 }
 
 ///|

@@ -152,6 +152,9 @@ Notes that ring out share their 12 voices only with the later notes of the same 
 oldest gives way, as within one text. A pool that is not used and is silent is given
 up at the next change.
 
+At most 64 sounds that are not in the text any more may ring out, with 348 seconds of past together. If there would be more,
+the notes of the oldest ones end at once, as a note does whose voice is taken by another.
+
 **Equal** means that the two compiled graphs have the same nodes, the same numbers and the same controls. It is not the text that is
 compared: `reed` changes if `wide_saw`, which it uses, does, and a comment changes nothing. The number of a sound is part of the names of
 its own controls. So a sound with inputs that moves down, because one is written above it, is built again. That costs a part of a millisecond and nobody hears it. To take different
@@ -202,7 +205,9 @@ At most 64 places may ring out, with 348 seconds of past together. If there woul
 ## The library
 
 `Player::compile` takes the sounds of the text, if there are any, and `Cue` keeps them. `Cue::start` and
-`Cue::replace` then change both. `HasEffects` goes away. `replace` prepares, decides and commits in one call. The worker uses the three parts one by one. A cue can also be made from the numbers
+`Cue::replace` then change both. `HasEffects` goes away. `replace` prepares, decides and commits in one call. The worker uses the three parts one by one.
+In the scheduler, a score carries its sounds and effects, and an `Exchange` is that score with all of it made. So none of the three can be exchanged without the others.
+A sound that makes no voices is refused when the score is compiled, as an effect is. A cue can also be made from the numbers
 of a score that was compiled elsewhere, which is what the message brings.
 
 The sounds of a cue have to be the bank of the player with other sounds of a text. Another sampler or other built-in sounds are refused
@@ -225,7 +230,8 @@ as `IncompatibleCatalog`, as now.
 | Limit | Reason |
 |---|---|
 | 61 sounds, 64 places, 348 seconds of past in a text | as now |
-| 64 places and 348 seconds of past that ring out | while one text rings out, the other plays. 128 MB in a browser tab, and somewhat more for notes that sound |
+| 64 places and 348 seconds of past that ring out | while one text rings out, the other plays |
+| 64 sounds and 348 seconds of past that ring out | the same. 192 MB in a browser tab with those of the text and the places, and more for notes that still sound as the sound of their name was before |
 | 60 ms ahead | measured, see below |
 
 ## What was measured

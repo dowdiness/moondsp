@@ -101,15 +101,8 @@ pub fn catalog(s : Score) -> @sound.Catalog {
 
 ///|
 pub fn replacement(
-  playback : @scheduler.ExecutableScore,
-  sounds~ : @scheduler.PoolChange,
-  places~ : @scheduler.PlaceChange,
+  exchange : @scheduler.Exchange,
 ) -> @scheduler.Replacement raise @scheduler.ReplaceError {
-  let { base, next, } = @scheduler.comparison(@port.key, playback)
-  @scheduler.replacement(
-    playback,
-    @port.Comparison(@build.compare_scores(base, next)),
-    sounds~,
-    places~,
-  )
+  let { base, next, } = @scheduler.comparison(@port.key, exchange)
+  exchange.replacement(@port.Comparison(@build.compare_scores(base, next)))
 }

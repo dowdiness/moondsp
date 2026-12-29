@@ -113,7 +113,6 @@ priv struct PoolLayout {
   /// `keys` without `Duck`, for the notes that turn the others down.
   trigger_keys : ReadOnlyArray[@control.Control]
   defaults : PoolDefaults
-  takes_shape : Bool
 }
 
 ///|
@@ -140,7 +139,6 @@ fn PoolLayout::PoolLayout(spec : PoolSpec) -> PoolLayout {
       end: spec.default_value(End),
       speed: spec.default_value(Speed),
     },
-    takes_shape: spec.takes_shape,
   }
 }
 
@@ -179,7 +177,7 @@ pub fn PatternScheduler::voices(
 
 ///|
 /// Other sounds for a scheduler, with all that they need to play.
-struct PoolChange {
+priv struct PoolChange {
   owner : PatternScheduler
   /// By the number of the sound.
   pools : FixedArray[Pool]
@@ -191,9 +189,9 @@ struct PoolChange {
 /// Prepare to play `specs` instead of what is played now, each by its number. A sound goes
 /// on with the voices of the one with its name, so notes that ring out share them only
 /// with their own successors. Does not touch what plays.
-pub fn PatternScheduler::prepare_pools(
+fn PatternScheduler::prepare_pools(
   self : PatternScheduler,
-  specs : ReadOnlyArray[PoolSpec],
+  specs : ArrayView[PoolSpec],
 ) -> PoolChange {
   let free = self.compiled.pools.iter().to_array()
   let changed = []
@@ -217,19 +215,42 @@ pub fn PatternScheduler::prepare_pools(
 }
 
 ///|
-/// Play these sounds from the next note on. Between two blocks, and before what is prepared is
-/// out of date by another change. Notes that sound are played to their end, also those of a
-/// sound that is not there any more.
-pub fn PoolChange::commit(self : PoolChange) -> Unit {
+/// Whether these are the sounds that play already, and nothing else rings out.
+fn PoolChange::is_empty(self : PoolChange) -> Bool {
   let { owner, pools, changed, } = self
   let current = owner.compiled.pools
-  guard !(changed.is_empty() && pools.length() == current.length()) ||
-    pools
+  changed.is_empty() &&
+  pools.length() == current.length() &&
+  pools.iter().zip(current.iter()).all(pair => physical_equal(pair.0, pair.1))
+}
+
+///|
+/// Those that ring out from now on, the latest first: all that sound and do not go on. Where
+/// there are too many, the notes of the oldest end at once, like one that gives its voice
+/// to another.
+fn PoolChange::ringing(self : PoolChange) -> Iter[Pool] {
+  let { owner, pools, .. } = self
+  let sounding = owner.compiled.pools
     .iter()
-    .zip(current.iter())
-    .any(pair => !physical_equal(pair.0, pair.1)) else {
-    return
-  }
+    .filter(pool => {
+      !pools.any(kept => physical_equal(kept, pool)) &&
+      !pool.voices.has_finished()
+    })
+  let mut past = 0.0
+  sounding
+  .take(RINGING_LIMIT)
+  .take_while(pool => {
+    past += pool.voices.past()
+    past <= MAX_PAST
+  })
+}
+
+///|
+/// Play these sounds from the next note on, between two blocks. Notes that sound are played
+/// to their end, also those of a sound that is not there any more.
+fn PoolChange::commit(self : PoolChange) -> Unit {
+  guard !self.is_empty() else { return }
+  let { owner, pools, changed, } = self
   // Those that are due at the next sample still belong to the old sounds.
   owner.start_carried()
   for each in changed {
@@ -238,12 +259,6 @@ pub fn PoolChange::commit(self : PoolChange) -> Unit {
     pool.spec = spec
     pool.layout = PoolLayout(spec)
   }
-  let ringing = current
-    .iter()
-    .filter(pool => {
-      !pools.any(kept => physical_equal(kept, pool)) &&
-      !pool.voices.has_finished()
-    })
-  owner.compiled.set_pools(FixedArray::from_iter(pools.iter() + ringing))
+  owner.compiled.set_pools(FixedArray::from_iter(pools.iter() + self.ringing()))
   owner.tap_voices()
 }
