@@ -41,9 +41,11 @@ struct Adsr {
 
 ///|
 /// An envelope stage length in whole samples: `⌈seconds · sample_rate⌉`.
+// `pub` keeps the layout visible to `#valtype` holders in other packages.
 #valtype
-struct StageTime {
-  samples : Int32
+#warnings("-pub_struct_all_private")
+pub struct StageTime {
+  priv samples : Int32
 }
 
 ///|
