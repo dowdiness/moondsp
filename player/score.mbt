@@ -73,6 +73,7 @@ fn Player::bind_score_at(
   {
     player: self,
     selection: { score, playback, samples: compiled.samples(), },
+    compiled: proposal,
   }
 }
 
@@ -182,6 +183,33 @@ pub fn[S : Source] Player::compile_measured(
     e => raise Source(e)
   }
   (self.bind_score(proposal, compiled, sounds), spendings)
+}
+
+///|
+/// The compiled score as numbers, for `Player::cue_from_words` of another instance of this
+/// program. The sounds are not in it.
+#internal(two_instances)
+pub fn Cue::words(self : Cue) -> FixedArray[Int32] {
+  @local.words(self.compiled, self.selection.score.info)
+}
+
+///|
+/// The cue that gave these `words` elsewhere. The player there has to have the format and
+/// the samples of this one, and `sounds` the same text. Its score has no outline and no
+/// warnings. Refuses what depends on this player, as `compile` does.
+#internal(two_instances)
+pub fn Player::cue_from_words(
+  self : Player,
+  words : FixedArray[Int32],
+  sounds~ : Sounds = self.sounds,
+) -> Cue raise CompileError {
+  let (compiled, info) = @local.from_words(
+    self.scheduler,
+    words,
+    catalog=self.catalog_with(sounds),
+    sounds=self.specs_with(sounds),
+  )
+  self.bind_score(compiled, info, sounds)
 }
 
 ///|

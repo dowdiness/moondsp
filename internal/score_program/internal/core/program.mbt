@@ -60,6 +60,18 @@ pub fn executable_words(program : Program) -> Int32 {
 }
 
 ///|
+/// The settings that the score was written with, in the order in which they were written.
+pub fn written_setting(program : Program, index : Int32) -> Double {
+  image_score_i64(program.image, 2 + 2 * index).reinterpret_as_double()
+}
+
+///|
+/// The numbers of a program that was made in this instance, from which `seal` makes it again.
+pub fn words(program : Program) -> FixedArray[Int32] {
+  program.image.writer_words()
+}
+
+///|
 pub fn follower_maximum(program : Program, pool : Int32) -> Int32 {
   program.image[program.prefix + 13 + pool]
 }

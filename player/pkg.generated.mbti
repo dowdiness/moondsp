@@ -129,6 +129,7 @@ pub fn Cue::replace(Self, between? : () -> Unit) -> Unit raise ReplaceError
 pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
 pub fn Cue::score(Self) -> Score
 pub fn Cue::start(Self, between? : () -> Unit) -> Unit raise StartError
+pub fn Cue::words(Self) -> FixedArray[Int32]
 
 type EffectPatch
 pub fn EffectPatch::EffectPatch(hums~ : Bool, usual~ : ReadOnlyArray[Double], (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self
@@ -211,6 +212,7 @@ pub fn[S : Source] Player::compile(Self, S, sounds? : Sounds) -> Cue raise Compi
 pub fn[S : Source] Player::compile_measured(Self, S, sounds? : Sounds) -> (Cue, Array[@mini.Spending]) raise CompileError
 pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @transport.Tempo, @time.Rational) -> Cue raise CompileError
 pub fn Player::control(Self, instrument~ : StringView, name~ : StringView) -> InstrumentControlHandle raise ControlLookupError
+pub fn Player::cue_from_words(Self, FixedArray[Int32], sounds? : Sounds) -> Cue raise CompileError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::effects_sound(Self) -> Bool
 pub fn Player::last_sanitized_count(Self) -> Int32

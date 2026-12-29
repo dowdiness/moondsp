@@ -106,3 +106,35 @@ pub fn replacement(
   let { base, next, } = @scheduler.comparison(@port.key, exchange)
   exchange.replacement(@port.Comparison(@build.compare_scores(base, next)))
 }
+
+///|
+/// The score as numbers, for `from_words` with an owner in another instance that has the
+/// same sounds.
+pub fn words(score : Score, info : @mini.ScoreInfo) -> FixedArray[Int32] {
+  let { bound: { program, catalog, }, places, .. } = score
+  @compiled.pack(program, catalog, places).words(
+    samples=ReadOnlyArray::from_iter(
+      info.samples().iter().map(sample => sample.sound.slot),
+    ),
+  )
+}
+
+///|
+/// The score that `words` gave there.
+pub fn from_words(
+  owner : @scheduler.PatternScheduler,
+  words : FixedArray[Int32],
+  catalog~ : @sound.Catalog,
+  sounds~ : ReadOnlyArray[@scheduler.PoolSpec],
+) -> (Score, @mini.ScoreInfo) {
+  let (out, slots) = @compiled.Output::from_words(words, catalog)
+  let (program, catalog, places) = @compiled.unpack(out)
+  let info = @mini.ScoreInfo::of_program(
+    program,
+    [
+      for slot in slots => catalog.samples()[slot]
+    ],
+  )
+  let target = @scheduler.destination(@port.key, owner).0
+  ({ bound: @model.bind(target, program, catalog), sounds, places, }, info)
+}

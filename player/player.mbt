@@ -329,6 +329,8 @@ pub struct Cue {
   /// The player this cue controls, including after another cue takes over.
   player : Player
   priv selection : Selection
+  /// What was compiled, for `Cue::words`.
+  priv compiled : @local.Score
 }
 
 ///|

@@ -68,4 +68,4 @@ pub using @core {
 }
 
 ///|
-pub using @core {is_song, finite_end}
+pub using @core {is_song, finite_end, words, seal}

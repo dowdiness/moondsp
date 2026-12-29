@@ -189,6 +189,8 @@ pub fn encode_tempo(Double) -> Int32 raise @transport.TempoOutOfRange
 
 pub fn find_way(@core.PlaceReader, ReadOnlyArray[Int32]) -> Int32
 
+pub fn finite_end(@core.Program) -> @time.Rational?
+
 pub fn header_fits_pools(Int32) -> Bool
 
 pub fn inherit_ticks(@core.Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
@@ -273,6 +275,10 @@ pub fn score_i64(FixedArray[Int32], Int32) -> Int64
 
 pub fn seal(FixedArray[Int32], Int32) -> @core.Program
 
+pub fn song_duration(@core.Program) -> @time.Rational?
+
+pub fn tempo(@core.Program) -> @transport.Tempo
+
 pub fn view_words(FixedArray[Int32]) -> FixedArray[Int32]
 
 pub fn visits(@core.BusReader) -> Int32
@@ -280,6 +286,8 @@ pub fn visits(@core.BusReader) -> Int32
 pub fn way_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
 
 pub fn write_score(FixedArray[Int32], Int32, @core.Program, base? : @core.Program) -> Unit
+
+pub fn written_setting(@core.Program, Int32) -> Double
 
 // Errors
 pub suberror CostError {

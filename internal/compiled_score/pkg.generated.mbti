@@ -20,6 +20,8 @@ pub fn unpack(Output) -> (@core.Program, @sound.Catalog, Places)
 
 // Types and methods
 type Output
+pub fn Output::from_words(FixedArray[Int32], @sound.Catalog) -> (Self, ReadOnlyArray[Int32])
+pub fn Output::words(Self, samples~ : ReadOnlyArray[Int32]) -> FixedArray[Int32]
 
 pub(all) struct Place {
   id : @identity.EffectId

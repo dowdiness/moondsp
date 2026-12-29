@@ -388,6 +388,8 @@ pub fn setting(Arena, Int32) -> Double
 
 pub fn signal_serial(Follower, @control.Control) -> Int64
 
+pub fn song_duration(Program) -> @time.Rational?
+
 pub fn sound(ScoreQuery, Int32) -> Int32
 
 pub fn source_atom(ScoreQuery, Int32) -> Int64
@@ -416,7 +418,11 @@ pub fn visits(BusReader) -> Int32
 
 pub fn way_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
 
+pub fn words(Program) -> FixedArray[Int32]
+
 pub fn write_score(FixedArray[Int32], Int32, Program, base? : Program) -> Unit
+
+pub fn written_setting(Program, Int32) -> Double
 
 // Errors
 
