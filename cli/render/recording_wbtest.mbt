@@ -67,17 +67,20 @@ test "seconds are as long as people say them" {
 }
 
 ///|
-test "a sample that cannot be read does not move the others" {
+test "a sample that cannot be read is listed with the others" {
+  let catalog = @sound.Catalog::standard().add_sample(
+    "air",
+    root=@moondsp.RootPitch(69.0),
+  )
+  guard! catalog.samples() is [ping, .., air]
   inspect(
     sample_lines("Samples.", [
-      ("ping", "a tone", Ok(steps([0.5]))),
-      ("piano", "", Ok(steps([0.0]))),
-      ("air", "recorded at A4", Err("cannot read sample 'air'")),
+      (ping, Ok(steps([0.5]))),
+      (air, Err("cannot read sample 'air'")),
     ])[3:].join("\n"),
     content=(
-      #|  ping   a tone  0.010 s, loud from 0 to 1 (0.010 s), peak -6.0 dB
-      #|  piano  0.010 s, silent
-      #|  air    cannot read sample 'air'
+      #|  ping  decaying sine ping  0.010 s, loud from 0 to 1 (0.010 s), peak -6.0 dB
+      #|  air   recorded at A4      cannot read sample 'air'
     ),
   )
 }

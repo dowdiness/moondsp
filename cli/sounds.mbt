@@ -9,28 +9,15 @@ let examples : Array[String] = [
 
 ///|
 fn instrument_lines() -> Array[String] {
-  [
-    "Drums and instruments, as in s(\"bd\") or note(\"c4 e4\").s(\"epiano\"):",
-    ..@sound.Catalog::standard()
+  let rows = @sound.Catalog::standard()
     .instruments()
     .iter()
-    .map(each => {
-      let description = each.description.unwrap_or("")
-      "  \{each.sound.name().pad_end(13, ' ')}\{description}"
-      .trim_end()
-      .to_owned()
-    }),
+    .map(each => [each.sound.name(), each.description.unwrap_or("")])
+    .collect()
+  [
+    "Drums and instruments, as in s(\"bd\") or note(\"c4 e4\").s(\"epiano\"):",
+    ..@check.entries(rows),
   ]
-}
-
-///|
-/// The samples of a project hide the standard ones with their names.
-fn Project::description(self : Project, sample : @sound.Sample) -> String {
-  let name = sample.sound.name()
-  match self.entries().iter().find_first(entry => entry.name == name) {
-    Some({ root, .. }) => "recorded at \{root}"
-    None => sample.description.unwrap_or("")
-  }
 }
 
 ///|
@@ -45,7 +32,7 @@ async fn Project::listed(
     let heard = Ok(@render.measure(sample, name => self.read_sample(name))) catch {
       error => Err(explained(error))
     }
-    rows.push((sample.sound.name(), self.description(sample), heard))
+    rows.push((sample, heard))
   }
   @render.sample_lines(title, rows)
 }
@@ -59,9 +46,8 @@ async fn Project::sample_lines(self : Project) -> Array[String] {
   let catalog = @check.add_samples(@sound.Catalog::standard(), entries) catch {
     error => raise self.explain(error)
   }
-  let standard = @sound.Catalog::standard().samples()
   self.listed(
     "Your samples, from \{path}.",
-    catalog.samples().iter().filter(sample => !standard.contains(sample)),
+    catalog.samples().iter().filter(sample => !sample.sound.is_built_in()),
   )
 }

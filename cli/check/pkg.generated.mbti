@@ -18,11 +18,13 @@ pub const RATE : Int32 = 48000
 
 pub fn add_samples(@sound.Catalog, ArrayView[@sample_assets.Entry]) -> @sound.Catalog raise CheckError
 
-pub fn check(String, samples? : ArrayView[@sample_assets.Entry]) -> Checked raise CheckError
+pub fn check(String, samples? : ArrayView[@sample_assets.Entry]) -> Verdict raise CheckError
+
+pub fn entries(Array[Array[String]]) -> Array[String]
 
 pub fn language_lines() -> Array[String]
 
-pub fn sound_names(@sound.Catalog) -> Array[String]
+pub fn table(Array[Array[String]], left~ : Array[Int32]) -> Array[String]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -42,11 +44,6 @@ pub struct AcceptedScore {
   budgets : Array[@mini.Spending]
 }
 pub fn AcceptedScore::budget_lines(Self) -> Array[String]
-
-pub struct Checked {
-  verdict : Verdict
-  catalog : @sound.Catalog?
-}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Refusal {

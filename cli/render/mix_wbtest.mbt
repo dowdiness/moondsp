@@ -3,7 +3,7 @@ fn accepted(
   text : String,
   samples~ : ArrayView[@sample_assets.Entry] = [],
 ) -> @check.AcceptedScore raise {
-  match @check.check(text, samples~).verdict {
+  match @check.check(text, samples~) {
     Accepted(score) => score
     Refused(refusal) => fail(refusal.message())
   }

@@ -22,13 +22,33 @@ fn form(call : @mini.Call) -> String {
 }
 
 ///|
-/// Names on the left and what they mean on the right.
-fn entries(rows : Array[(String, String)]) -> Array[String] {
-  let width = rows
-    .iter()
-    .map(row => row.0.length())
-    .fold(init=0, (a, b) => if a > b { a } else { b })
-  rows.map(row => "  \{row.0.pad_end(width, ' ')}  \{row.1}")
+/// Pad every cell to its column, to the left of it for those in `left`.
+pub fn table(
+  rows : Array[Array[String]],
+  left~ : Array[Int32],
+) -> Array[String] {
+  let widths = Array::makei(rows[0].length(), i => {
+    rows.iter().map(row => row[i].length()).fold(init=0, (a, b) => a.max(b))
+  })
+  rows.map(row => {
+    row
+    .mapi((i, cell) => {
+      if left.contains(i) {
+        cell.pad_end(widths[i], ' ')
+      } else {
+        cell.pad_start(widths[i], ' ')
+      }
+    })
+    .join("  ")
+    .trim_end()
+    .to_owned()
+  })
+}
+
+///|
+/// Names on the left and what is said of them on the right.
+pub fn entries(rows : Array[Array[String]]) -> Array[String] {
+  table(rows, left=Array::makei(rows[0].length(), i => i)).map(row => "  \{row}")
 }
 
 ///|
@@ -40,13 +60,13 @@ pub fn language_lines() -> Array[String] {
     entries(
       [
         for call in calls if is_there(call.position) => {
-          (form(call), call.description)
+          [form(call), call.description]
         }
       ],
     )
   }
   let terms = (terms : Array[@mini.Term]) => {
-    entries(terms.map(term => (term.name, term.description)))
+    entries(terms.map(term => [term.name, term.description]))
   }
   [
     "Patterns. a + b plays both, and let name = a; gives one a name for later:",

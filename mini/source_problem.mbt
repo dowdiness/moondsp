@@ -4,10 +4,7 @@
 pub(all) suberror SourceProblem {
   /// The code is wrong at this UTF-16 offset into the whole source.
   Mistake(Int32, String)
-  /// A mistake: no sound has the name here. The message may suggest others.
-  UnknownSound(Int32, String)
-  /// A mistake about a call. The message says what is wrong by itself; the answer
-  /// is how it is right.
+  /// A mistake with what would be right. The message says by itself what is wrong.
   Answered(Int32, String, Answer)
   /// The code is valid but exceeds a capacity or evaluation limit.
   OverLimit(SourceLimit)
@@ -43,10 +40,8 @@ fn check_length(text : String) -> Unit raise SourceProblem {
 /// Where it is in the whole source, a UTF-16 offset, when that is known.
 pub fn SourceProblem::at(self : SourceProblem) -> Int32? {
   match self {
-    Mistake(at, _)
-    | UnknownSound(at, _)
-    | Answered(at, _, _)
-    | OverLimit(Exhausted(_, at)) => Some(at)
+    Mistake(at, _) | Answered(at, _, _) | OverLimit(Exhausted(_, at)) =>
+      Some(at)
     OverLimit(_) | Internal(_) => None
   }
 }
@@ -55,10 +50,7 @@ pub fn SourceProblem::at(self : SourceProblem) -> Int32? {
 /// What the author reads. Its place, if any, is reported separately.
 pub fn SourceProblem::message(self : SourceProblem) -> String {
   match self {
-    Mistake(_, message)
-    | UnknownSound(_, message)
-    | Answered(_, message, _)
-    | Internal(message) => message
+    Mistake(_, message) | Answered(_, message, _) | Internal(message) => message
     OverLimit(limit) =>
       match limit {
         Budget(use_) => "\{use_}"

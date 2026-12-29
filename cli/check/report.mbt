@@ -70,28 +70,28 @@ fn answer_lines(answer : @mini.Answer) -> Array[String] {
     Meant(calls) => {
       let rows = []
       for call in calls {
-        rows.push((form(call), call.description))
+        rows.push([form(call), call.description])
         if call.example is Some(example) {
-          rows.push(("", "as in \{example}"))
+          rows.push(["", "as in \{example}"])
         }
       }
       entries(rows)
     }
     Among(calls) =>
       ["What can stand here: \{calls.map(call => call.name).join(", ")}."]
+    AmongSounds(catalog) =>
+      return ["This score can use:", ..sound_names(catalog)]
   }
   [..lines, "Run moondsp without a score for all that a score can say."]
 }
 
 ///|
 /// Every name a score with `catalog` can use, with the author's own first.
-pub fn sound_names(catalog : @sound.Catalog) -> Array[String] {
-  let standard = @sound.Catalog::standard()
+fn sound_names(catalog : @sound.Catalog) -> Array[String] {
   let instruments = catalog
     .instruments()
     .filter(each => catalog.names(each.sound))
   let samples = catalog.samples().filter(each => catalog.names(each.sound))
-  let is_own = sample => !standard.samples().contains(sample)
   let group = (label, names : Array[String]) => {
     if names.is_empty() {
       []
@@ -109,7 +109,7 @@ pub fn sound_names(catalog : @sound.Catalog) -> Array[String] {
     ..group(
       "From samples.json",
       [
-        for each in samples if is_own(each) => each.sound.name()
+        for each in samples if !each.sound.is_built_in() => each.sound.name()
       ],
     ),
     ..group(
@@ -121,7 +121,7 @@ pub fn sound_names(catalog : @sound.Catalog) -> Array[String] {
     ..group(
       "Samples",
       [
-        for each in samples if !is_own(each) => each.sound.name()
+        for each in samples if each.sound.is_built_in() => each.sound.name()
       ],
     ),
   ]

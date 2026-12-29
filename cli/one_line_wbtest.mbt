@@ -16,7 +16,7 @@ test "one line keeps readable text and escapes breaks and controls" {
 
 ///|
 fn report_text(source : String, path : String) -> String raise {
-  let lines = match @check.check(source).verdict {
+  let lines = match @check.check(source) {
     Refused(refusal) => refusal.to_lines(path~)
     Accepted(score) => score.warnings.map(@check.Warning::to_text)
   }

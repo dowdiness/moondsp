@@ -142,32 +142,23 @@ pub async fn measure(
 /// read.
 pub fn sample_lines(
   title : String,
-  samples : Array[(String, String, Result[Profile, String])],
+  samples : Array[(@sound.Sample, Result[Profile, String])],
 ) -> Array[String] {
   let rows = samples.map(each => {
-    let (name, description, heard) = each
-    match heard {
-      Ok(profile) => (name, description, profile.to_text())
-      Err(reason) => (name, "", reason)
-    }
+    let (sample, heard) = each
+    [
+      sample.sound.name(),
+      sample.summary(),
+      match heard {
+        Ok(profile) => profile.to_text()
+        Err(reason) => reason
+      },
+    ]
   })
-  let width = (texts : Iter[String]) => {
-    texts.map(text => text.length()).fold(init=0, @cmp.maximum)
-  }
-  let names = width(rows.iter().map(row => row.0))
-  let descriptions = width(rows.iter().map(row => row.1))
   [
     title,
     "The part from .. to is what .begin and .end take. Played backwards, a note starts at .end:",
     "set it one note's length after the start of that part, and no later than its end.",
-    ..rows.map(row => {
-      let (name, description, text) = row
-      let description = if description == "" {
-        ""
-      } else {
-        "\{description.pad_end(descriptions, ' ')}  "
-      }
-      "  \{name.pad_end(names, ' ')}  \{description}\{text}"
-    }),
+    ..@check.entries(rows),
   ]
 }

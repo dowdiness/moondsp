@@ -51,11 +51,12 @@ fn NotationCursor::unknown_sound(
     )
   }
   let message = "unknown sound name '\{name}'"
-  UnknownSound(
+  Answered(
     self.offset + at,
     match sound_hint(name, catalog) {
       Some(hint) => "\{message}; \{hint}"
       None => message
     },
+    AmongSounds(catalog),
   )
 }

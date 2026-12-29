@@ -70,27 +70,6 @@ fn every_text(n : @time.Rational) -> String {
 }
 
 ///|
-/// Pad every cell to its column, to the left of it for those in `left`.
-fn table(rows : Array[Array[String]], left~ : Array[Int32]) -> Array[String] {
-  let widths = Array::makei(rows[0].length(), i => {
-    rows.iter().map(row => row[i].length()).fold(init=0, @cmp.maximum)
-  })
-  rows.map(row => {
-    row
-    .mapi((i, cell) => {
-      if left.contains(i) {
-        cell.pad_end(widths[i], ' ')
-      } else {
-        cell.pad_start(widths[i], ' ')
-      }
-    })
-    .join("  ")
-    .trim_end()
-    .to_owned()
-  })
-}
-
-///|
 /// Its name, with the ID when that is another.
 fn part_text(name : String, id : @identity.OccurrenceId) -> String {
   if name == id.0 {
@@ -267,7 +246,7 @@ fn Rendering::part_table(self : Rendering) -> Array[String] {
     .iter()
     .map(s => s.part_text().length())
     .fold(init=0, @cmp.maximum)
-  table(
+  @check.table(
     left=[0],
     [
       ["Part", "Cycles", "Level", "Peak", "Brightness", "Notes/s"],
@@ -327,7 +306,7 @@ fn Rendering::layer_table(self : Rendering) -> Array[String] {
     }),
   ]
   if self.sections.is_empty() {
-    table(rows, left=[1])
+    @check.table(rows, left=[1])
   } else {
     for i, row in rows {
       row.push(
@@ -338,7 +317,7 @@ fn Rendering::layer_table(self : Rendering) -> Array[String] {
         },
       )
     }
-    table(rows, left=[1, 7])
+    @check.table(rows, left=[1, 7])
   }
 }
 

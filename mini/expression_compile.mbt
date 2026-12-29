@@ -72,18 +72,19 @@ type ControlValue = MiniValue[NotationSyntax[ControlNumber]]
 
 ///|
 /// What an author reads when a control value is outside its domain.
-fn control_domain_message(key : @control.Control) -> String {
+fn control_domain_message(
+  called : TransformMethod,
+  key : @control.Control,
+) -> String {
   let what = match key {
     LowpassResonance | HighpassResonance => "a resonance"
     LowpassCutoff | HighpassCutoff => "a frequency in Hz"
     Attack | Hold | Decay | Release => "seconds"
     _ => "a value"
   }
-  let domain = key.domain_text().unwrap_or("that is a number")
-  match TransformMethod::setting(key) {
-    Some(called) => "\{called.name()}() expects \{what} \{domain}"
-    None => "\{key} expects \{what} \{domain}"
-  }
+  // Only finite numbers are read, so what is refused is outside a domain.
+  guard! key.domain_text() is Some(domain)
+  "\{called.name()}() expects \{what} \{domain}"
 }
 
 ///|
@@ -125,23 +126,11 @@ fn QuotedNotation::control_numbers(
 }
 
 ///|
-/// Reads the argument as a value of `key`. A signal stays between its two
+/// Reads the argument of `called` as a value of `key`. A signal stays between its two
 /// range endpoints. A gain above unity records a warning.
 fn ControlArgument::read(
   self : ControlArgument,
-  key : @control.Control,
-  warnings : Array[SourceWarning],
-) -> ControlValue raise SourceProblem {
-  match TransformMethod::setting(key) {
-    Some(called) =>
-      reading(Method::Transform(called), () => self.read_value(key, warnings))
-    None => self.read_value(key, warnings)
-  }
-}
-
-///|
-fn ControlArgument::read_value(
-  self : ControlArgument,
+  called : TransformMethod,
   key : @control.Control,
   warnings : Array[SourceWarning],
 ) -> ControlValue raise SourceProblem {
@@ -159,7 +148,7 @@ fn ControlArgument::read_value(
     }
   }
   guard admitted else {
-    raise Mistake(self.method_at, control_domain_message(key))
+    raise Mistake(self.method_at, control_domain_message(called, key))
   }
   if key is Gain {
     let warn = (number : Double, at : Int32) => {
@@ -392,22 +381,26 @@ fn Parser::resolve_transform(
       Transpose(semitones)
     }
     Degrade(p) => Degrade(p)
-    Control(key, argument) => {
-      let value = argument.read(key, self.warnings)
-      let id = self.append_expression(
-        span,
-        Apply(child, Control(Common(key), value)),
-      )
-      if key is (Attack | Hold | Decay | Sustain | Release) {
-        self.envelope_parts.push({
-          id,
-          child,
-          part: key,
-          at: argument.method_at,
+    Controls(called, settings) =>
+      return settings.fold(init=child, (child, setting) => {
+        let (key, argument) = setting
+        let value = reading(Method::Transform(called), () => {
+          argument.read(called, key, self.warnings)
         })
-      }
-      return id
-    }
+        let id = self.append_expression(
+          span,
+          Apply(child, Control(Common(key), value)),
+        )
+        if key is (Attack | Hold | Decay | Sustain | Release) {
+          self.envelope_parts.push({
+            id,
+            child,
+            part: key,
+            at: argument.method_at,
+          })
+        }
+        id
+      })
     InputOr(name, name_at, input, other) => {
       let sounds = self.expressions[child.0].sounds
       let own = sounds.iter().filter(sound => self.names_input(sound, name))
@@ -429,22 +422,6 @@ fn Parser::resolve_transform(
     NamedControl(name, name_at, argument) => {
       let control = self.named_control(child, name, name_at)
       Control(Declared(control), argument.read_declared(control))
-    }
-    Filter(kind, frequency_hz, resonance) => {
-      let filtered = self.resolve_transform(
-        span,
-        child,
-        Control(kind.control_key(), frequency_hz),
-      )
-      return match resonance {
-        Some(q) =>
-          self.resolve_transform(
-            span,
-            filtered,
-            Control(kind.resonance_control_key(), q),
-          )
-        None => filtered
-      }
     }
     Slice(n, quoted) => Slice(n, quoted.parse(slice_indices(n)))
     LoopAt(cycles) => {

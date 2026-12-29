@@ -701,7 +701,7 @@ $ moondsp | tail -n 4
 The part from .. to is what .begin and .end take. Played backwards, a note starts at .end:
 set it one note's length after the start of that part, and no later than its end.
   breath  recorded at A4  10 s, loud from 0 to 0.12 (1.2 s), peak -4.0 dB
-  air     cannot read sample 'air' ('gone.flac'): No such file or directory
+  air     recorded at C2  cannot read sample 'air' ('gone.flac'): No such file or directory
 ```
 
 A recording that is not there fails only a score that plays it.

@@ -76,7 +76,6 @@ pub fn SignalGraphError::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub(all) suberror SourceProblem {
   Mistake(Int32, String)
-  UnknownSound(Int32, String)
   Answered(Int32, String, Answer)
   OverLimit(SourceLimit)
   Internal(String)
@@ -91,6 +90,7 @@ pub impl Show for SourceProblem
 pub(all) enum Answer {
   Meant(Array[Call])
   Among(Array[Call])
+  AmongSounds(@sound.Catalog)
 }
 
 #derive(Eq, @debug.Debug)

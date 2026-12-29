@@ -186,16 +186,13 @@ async fn run_score(request : Request) -> Int32 {
     note(["samples: \{path}"])
   }
   let outputs = outputs(request.outputs, project.inputs(request.score))
-  let { verdict, catalog, } = @check.check(text, samples=project.entries()) catch {
+  let verdict = @check.check(text, samples=project.entries()) catch {
     error => raise project.explain(error)
   }
   let score = match verdict {
     Accepted(score) => score
     Refused(refusal) => {
       say(refusal.to_lines(path=request.score))
-      if refusal is Unready(UnknownSound(_), _) && catalog is Some(catalog) {
-        say(["This score can use:", ..@check.sound_names(catalog)])
-      }
       return REFUSED
     }
   }
@@ -207,10 +204,7 @@ async fn run_score(request : Request) -> Int32 {
   let rendering = job.play(log=log && looping is None)
   say(["", ..rendering.to_lines()])
   if !samples.is_empty() {
-    let rows = samples.map(each => {
-      let (sample, profile) = each
-      (sample.sound.name(), project.description(sample), Ok(profile))
-    })
+    let rows = samples.map(each => (each.0, Ok(each.1)))
     say(["", ..@render.sample_lines("The samples it plays.", rows)])
   }
   guard !outputs.is_empty() else { return 0 }

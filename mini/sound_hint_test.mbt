@@ -69,8 +69,8 @@ test "samples added by the host are named by their names alone" {
     sound_problem("s(\"rain\")", catalog~),
     "unknown sound name 'rain'; did you mean 'rain_1', 'rain_2', 'rain_3', 'rain_4', or 2 more?",
   )
-  // Every added sample is described as a local recording with a MIDI root.
-  for name in ["local", "recording", "midi"] {
+  // What is said of every added sample does not tell them apart.
+  for name in ["recorded"] {
     assert_eq(
       sound_problem("s(\"\{name}\")", catalog~),
       "unknown sound name '\{name}'",

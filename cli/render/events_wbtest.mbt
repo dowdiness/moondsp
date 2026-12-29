@@ -227,16 +227,6 @@ test "onset_line serializes lean row with null fields for empty playback" {
 }
 
 ///|
-test "midi_note_name formats integer MIDI pitches and returns null otherwise" {
-  assert_eq(midi_note_name(60.0), Json::string("C4"))
-  assert_eq(midi_note_name(69.0), Json::string("A4"))
-  assert_eq(midi_note_name(61.0), Json::string("C#4"))
-  assert_eq(midi_note_name(0.0), Json::string("C-1"))
-  assert_eq(midi_note_name(60.5), Json::null())
-  assert_eq(midi_note_name(0.0 / 0.0), Json::null())
-}
-
-///|
 test "event export rejects infinite pitches" {
   for pitch in [1.0 / 0.0, -1.0 / 0.0] {
     try

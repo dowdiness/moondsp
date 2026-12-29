@@ -6,6 +6,9 @@ pub(all) enum Answer {
   Meant(Array[Call])
   /// Nothing is near: every call that this place takes.
   Among(Array[Call])
+  /// No sound has the name: the message suggests those that are near, and a score
+  /// can name every one of these.
+  AmongSounds(@sound.Catalog)
 }
 
 ///|
@@ -93,7 +96,7 @@ fn[T : Vocab] Parser::calls_with_own(
   }
   for instrument in self.catalog.instruments() {
     for control in instrument.controls {
-      if instrument.is_of_text || (parse_vocab(control.name) : Method?) is None {
+      if is_input_method(instrument, control.name) {
         own(
           control.name,
           "an input of '\{instrument.sound.name()}'; \{control.default} without it",

@@ -20,7 +20,7 @@ pub fn dbfs(Double) -> Double?
 
 pub async fn measure(@sound.Sample, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Profile
 
-pub fn sample_lines(String, Array[(String, String, Result[Profile, String])]) -> Array[String]
+pub fn sample_lines(String, Array[(@sound.Sample, Result[Profile, String])]) -> Array[String]
 
 // Errors
 #derive(Eq, @debug.Debug)

@@ -1,6 +1,6 @@
 ///|
 fn live(text : String) -> @check.Verdict raise {
-  @check.check(text).verdict
+  @check.check(text)
 }
 
 ///|

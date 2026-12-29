@@ -364,14 +364,6 @@ fn TransformMethod::controls(self : TransformMethod) -> Array[@control.Control] 
 }
 
 ///|
-/// The method that sets `key`, if one does.
-fn TransformMethod::setting(key : @control.Control) -> TransformMethod? {
-  TransformMethod::all()
-  .iter()
-  .find_first(called => called.controls().contains(key))
-}
-
-///|
 /// A voicing constraint or voice-leading method on a chord progression.
 priv enum ChordMethod {
   Range
@@ -721,9 +713,7 @@ pub fn vocabulary(
       .filter(sample => catalog.names(sample.sound))
       .map(sample => SoundTerm::{
         name: sample.sound.name(),
-        description: sample.description.unwrap_or(
-          "local recording, MIDI \{sample.sound.root.midi}",
-        ),
+        description: sample.summary(),
         source: match sample.waveform {
           Generated(_) => Generated
           Recorded if standard.contains(sample.sound) => Recorded

@@ -61,6 +61,7 @@ pub suberror SoundNameError {
 pub impl Show for SoundNameError
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 type Catalog
 pub fn Catalog::add_effect(Self, Effect) -> Self
 pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch, shaping? : Shaping, is_of_text? : Bool) -> Self raise SoundNameError
@@ -74,7 +75,6 @@ pub fn Catalog::effect(Self, StringView) -> (Int32, Effect)?
 pub fn Catalog::effects(Self) -> ReadOnlyArray[Effect]
 pub fn Catalog::extends_layout(Self, Self) -> Bool
 pub fn Catalog::find(Self, StringView) -> Sound?
-pub fn Catalog::has_control(Self, StringView, of_text~ : Bool) -> Bool
 pub fn Catalog::instrument(Self, Sound) -> Instrument?
 pub fn Catalog::instruments(Self) -> ReadOnlyArray[Instrument]
 pub fn Catalog::missing_input(Self, StringView) -> String?
@@ -196,6 +196,7 @@ pub struct Sample {
   description : String?
   waveform : SampleSource
 }
+pub fn Sample::summary(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub enum SampleSource {
@@ -218,6 +219,7 @@ pub struct Sound {
   // private fields
 }
 pub fn Sound::code(Self) -> Int32
+pub fn Sound::is_built_in(Self) -> Bool
 pub fn Sound::name(Self) -> String
 pub fn Sound::triggers_duck(Self) -> Bool
 

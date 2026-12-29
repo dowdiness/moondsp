@@ -111,11 +111,18 @@ pub struct Sample {
 }
 
 ///|
+/// What to say of it where every sample is described.
+pub fn Sample::summary(self : Sample) -> String {
+  self.description.unwrap_or("recorded at \{self.sound.root.name()}")
+}
+
+///|
 /// The built-in sounds and those that a host, a project or a text adds. A sound
 /// that was added comes before a built-in one with its name, so new built-in
 /// sounds change nothing for it. Two added sounds need different names.
 ///
 /// A snapshot sees only the immutable prefix published to it.
+#derive(Eq, Debug)
 struct Catalog {
   samples : ArrayView[Sample]
   instruments : ReadOnlyArray[Instrument]
@@ -125,6 +132,7 @@ struct Catalog {
 
 ///|
 /// A sound of a text that a note cannot play: `input` has no value.
+#derive(Eq, Debug)
 priv struct Part {
   name : String
   input : String
@@ -219,7 +227,7 @@ pub fn Catalog::instruments(self : Catalog) -> ReadOnlyArray[Instrument] {
 
 ///|
 /// Whether it is one of the standard catalog. Slots never move.
-fn Sound::is_built_in(self : Sound) -> Bool {
+pub fn Sound::is_built_in(self : Sound) -> Bool {
   match self.kind {
     Instrument => self.slot < built_in_instruments.length()
     Sample => self.slot < standard_samples.length()
@@ -509,19 +517,6 @@ pub fn Catalog::shaping(self : Catalog, sound : Sound) -> Shaping {
     Some(instrument) => instrument.shaping
     None => Parts
   }
-}
-
-///|
-/// Whether an instrument has a control `name`: one of the text of the score, if
-/// `of_text`, and any otherwise.
-pub fn Catalog::has_control(
-  self : Catalog,
-  name : StringView,
-  of_text~ : Bool,
-) -> Bool {
-  self.instruments
-  .iter()
-  .any(entry => (entry.is_of_text || !of_text) && entry.control(name) is Some(_))
 }
 
 ///|
