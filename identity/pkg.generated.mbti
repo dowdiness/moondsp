@@ -76,14 +76,14 @@ pub struct SectionLayerId(String)
 pub fn SectionLayerId::from_string(String) -> Self raise StableIdError
 pub fn SectionLayerId::main() -> Self
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub struct SourceAtomId {
   epoch : SourceEpoch
   serial : Int64
 }
 pub fn SourceAtomId::SourceAtomId(SourceEpoch, Int64) -> Self raise StableIdError
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub struct SourceEpoch {
   serial : Int64
 }

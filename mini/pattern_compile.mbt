@@ -124,8 +124,8 @@ priv struct LoweredGraph {
   signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)]
   /// How each stack of patterns is written.
   stacks : Map[@score.PatternExpr, WrittenStack]
-  /// The effects that stand after patterns, each with the expression that writes it.
-  places : Map[@score.PatternExpr, (ExprId, PlaceCall[GivenValue])]
+  /// The effects that stand after patterns.
+  places : Map[@score.PatternExpr, PlaceCall[GivenValue]]
 }
 
 ///|
@@ -170,7 +170,7 @@ fn build_pattern_expr_graph(
   let ref_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)] = Map([])
   let stacks : Map[@score.PatternExpr, WrittenStack] = Map([])
-  let places : Map[@score.PatternExpr, (ExprId, PlaceCall[GivenValue])] = Map([])
+  let places : Map[@score.PatternExpr, PlaceCall[GivenValue]] = Map([])
 
   fn record_leaf(
     expr : @score.PatternExpr,
@@ -342,7 +342,7 @@ fn build_pattern_expr_graph(
             let node = @score.PatternExpr(
               Reference(site, lower(child, delta), label=None),
             )
-            places[node] = (id, call)
+            places[node] = call
             node
           }
         }
@@ -747,7 +747,7 @@ fn ScoreWriter::write_control_values(
 fn ScoreWriter::write_place(
   self : ScoreWriter,
   child : WrittenNode,
-  site : ExprId,
+  atom : @identity.SourceAtomId,
   call : PlaceCall[GivenValue],
   memo : Map[@score.PatternExpr, WrittenNode],
 ) -> WrittenNode raise SourceProblem {
@@ -779,7 +779,7 @@ fn ScoreWriter::write_place(
     )
   }
   let readers = ReadOnlyArray::from_array(readers)
-  { ..node, buses: Placed(site, call, readers, node), has_place: true, }
+  { ..node, buses: Placed(atom, call, readers, node), has_place: true, }
 }
 
 ///|
@@ -817,8 +817,10 @@ fn ScoreWriter::write_pattern_expr(
       self.write_pattern_structure(structure.map(write_child), memo, at)
     Reference(id, target, ..) =>
       match text {
-        Some(ctx) if ctx.graph.places.get(expr) is Some((site, call)) =>
-          self.write_place(write_child(target), site, call, memo)
+        Some(ctx) if ctx.graph.places.get(expr) is Some(call) => {
+          let atom = ctx.origins.atoms[call.span.start]
+          self.write_place(write_child(target), atom, call, memo)
+        }
         Some(ctx) => {
           let edge = match ctx.graph.ref_spans.get(expr) {
             Some(span) => ctx.origins.references[span.start]

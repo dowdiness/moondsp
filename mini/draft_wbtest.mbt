@@ -63,14 +63,7 @@ test "catalog extension allocates new identities atomically" {
   let draft = Draft("s(\"bd rain\")")
   let before = draft.state()
   let old = draft.sources
-  draft.sources = SourceMap(
-    old.epoch,
-    DRAFT_IDENTITY_MAX,
-    old.atoms,
-    old.literals,
-    old.definitions,
-    old.references,
-  )
+  draft.sources = { ..old, serial: DRAFT_IDENTITY_MAX, }
   let next = draft.catalog().add_sample("rain", root=@pitch.RootPitch(69.0))
   assert_true(draft.extend_catalog(next) is Err(IdentityExhausted))
   assert_eq(draft.at, before.version())
@@ -83,14 +76,7 @@ test "identity exhaustion rejects the whole transaction and reset recovers" {
   let draft = Draft("note(\"60 62\")")
   let old_origin = wb_draft_origin(draft)
   let before = draft.state()
-  draft.sources = SourceMap(
-    draft.sources.epoch,
-    DRAFT_IDENTITY_MAX - 1L,
-    draft.sources.atoms,
-    draft.sources.literals,
-    draft.sources.definitions,
-    draft.sources.references,
-  )
+  draft.sources = { ..draft.sources, serial: DRAFT_IDENTITY_MAX - 1L, }
   let tx = EditTransaction(base=before.version(), edits=[
     TextEdit(from=6, to=8, inserted="64"),
     TextEdit(from=9, to=11, inserted="65"),

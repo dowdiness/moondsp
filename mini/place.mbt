@@ -8,7 +8,8 @@ priv struct PlaceCall[V] {
   /// Its number among the effects of the catalog.
   effect : Int32
   values : Array[V]
-  at : Int32
+  /// All of the call but the dot.
+  span : MiniSpan
 }
 
 ///|
@@ -106,7 +107,12 @@ fn Parser::read_effect(
       )
     }
   }
-  Some({ name, effect: number, values, at: method_start, })
+  let span : MiniSpan = { start: method_start, end: self.pos, }
+  // As a signal has: it goes on sounding when the text around it is changed.
+  if self.recognition is Some(rec) {
+    rec.atoms.push({ kind: "effect", span, })
+  }
+  Some({ name, effect: number, values, span, })
 }
 
 ///|
@@ -128,7 +134,7 @@ fn Parser::read_values(
     }
     values.push(given)
   }
-  { name: call.name, effect: call.effect, values, at: call.at, }
+  { name: call.name, effect: call.effect, values, span: call.span, }
 }
 
 ///|
@@ -203,7 +209,7 @@ fn Parser::check_effect(
   child : ExprId,
   call : PlaceCall[WrittenValue],
 ) -> Unit raise SourceProblem {
-  let { name, at, .. } = call
+  let { name, span: { start: at, .. }, .. } = call
   let { sounds, contents, .. } = self.expressions[child.0]
   for sound in sounds {
     if self.names_input(sound, name) {
@@ -260,6 +266,7 @@ fn Parser::beside(
 ///|
 /// An effect of a score, once for each way in which it is used.
 priv struct WrittenPlace {
+  id : @compiled.PlaceId
   call : PlaceCall[GivenValue]
   readers : ReadOnlyArray[Int32]
   into : Int32
@@ -283,8 +290,10 @@ priv enum Side {
 ///|
 priv struct PlaceTable {
   written : Array[WrittenPlace]
-  /// By where it is written and what it stands in, its number.
-  numbers : Map[(ExprId, Int32), Int32]
+  /// By what writes it and what it stands in, its number.
+  numbers : Map[(@identity.SourceAtomId, Int32), Int32]
+  /// How many each call has.
+  counts : Map[@identity.SourceAtomId, Int32]
   sides : Map[(Int32, Side), Int32]
   mut contexts : Int32
   mut section : Int32
@@ -297,6 +306,7 @@ fn PlaceTable::PlaceTable() -> PlaceTable {
   {
     written: [],
     numbers: Map([]),
+    counts: Map([]),
     sides: Map([]),
     contexts: 0,
     section: 0,
@@ -311,17 +321,18 @@ fn PlaceTable::finish(
   sections : Array[Int32],
 ) -> @compiled.Places {
   let written = self.written.map(place => {
-    let { call, readers, into, section, ways, has_lowpass, has_highpass, } = place
+    let { id, call, readers, into, section, ways, has_lowpass, has_highpass, } = place
     // Routes are written from the end of the text on.
     let ways = ReadOnlyArray::from_array(ways.rev())
     @compiled.Place::{
+      id,
       effect: call.effect,
       values: ReadOnlyArray::from_array(call.values.map(it => it.as_known)),
       readers,
       ways,
       has_lowpass,
       has_highpass,
-      at: call.at,
+      at: call.span.start,
       into,
       section,
     }
@@ -353,21 +364,21 @@ fn PlaceTable::side(self : PlaceTable, context : Int32, side : Side) -> Int32 {
 const PLACE_LIMIT : Int32 = 64
 
 ///|
-/// The number of the effect that `call` writes at `site`. An effect plays into one
+/// The number of the effect that `call`, which is known as `atom`, writes. An effect plays into one
 /// thing, `into`.
 fn PlaceTable::number(
   self : PlaceTable,
-  site : ExprId,
+  atom : @identity.SourceAtomId,
   call : PlaceCall[GivenValue],
   readers : ReadOnlyArray[Int32],
   context : Int32,
   into : Int32,
 ) -> Int32 raise SourceProblem {
-  if self.numbers.get((site, context)) is Some(number) {
+  if self.numbers.get((atom, context)) is Some(number) {
     guard self.written[number].into == into else {
       let outer = if into < 0 { self.written[number].into } else { into }
       raise Mistake(
-        self.written[outer].call.at,
+        self.written[outer].call.span.start,
         "'\{call.name}' would play into this only in some cycles; write this for all cycles, or before '\{call.name}'",
       )
     }
@@ -376,12 +387,15 @@ fn PlaceTable::number(
   let number = self.written.length()
   guard number < PLACE_LIMIT else {
     raise Mistake(
-      call.at,
+      call.span.start,
       "a score can have \{PLACE_LIMIT} sounds after patterns, with the patterns that names stand for written out",
     )
   }
-  self.numbers[(site, context)] = number
+  self.numbers[(atom, context)] = number
+  let nth = self.counts.get(atom).unwrap_or(0)
+  self.counts[atom] = nth + 1
   self.written.push({
+    id: { call: atom, nth, },
     call,
     readers,
     into,

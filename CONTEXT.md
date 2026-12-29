@@ -48,8 +48,12 @@ The projected listener-time of a rendered event, mapped from audio-context time 
 The smallest authored sound, note, or chord token attributable as the origin of a playback event. A chord name is treated as a single atom even though it expands into multiple notes.
 
 **Source atom identity**:
-The persistent identity of an authored atom across non-destructive edits, including offset shifts caused by edits elsewhere. Deleting and recreating an atom, including undo reinsertion, creates a new identity rather than continuing the old one.
+The persistent identity of an authored atom across non-destructive edits, including offset shifts caused by edits elsewhere. Deleting and recreating an atom, including undo reinsertion, creates a new identity rather than continuing the old one. A mistake elsewhere in the text does not end it, even if the atom cannot be read until that is corrected.
 _Avoid_: Relying on identical spelling or string matching to establish continuity
+
+**Written effect identity**:
+The persistent identity of the call of a sound after a pattern, such as `.echo(0.3)`, by the rules of a source atom. As long as nobody touches the call, it is the same effect in the next score, whatever goes into it. A call that is used more than once, through a name, makes several effects, which are told apart by their number.
+_Avoid_: Telling effects apart by their order in the text or by equal values
 
 **Source frame**:
 The persistent identity of an unchanged notation literal's complete content. It anchors local onset and pitch coordinates before enclosing expression transforms or Song placement. Editing literal content retires its frame even when individual atoms survive; those atoms may remain highlighted in code without claiming that old events match the edited diagram.

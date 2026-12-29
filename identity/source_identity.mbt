@@ -1,13 +1,13 @@
 ///|
 /// A validated namespace for one uninterrupted source-tracking lifetime.
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub struct SourceEpoch {
   serial : Int64
 }
 
 ///|
 /// A validated source atom identity qualified by its source epoch.
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub struct SourceAtomId {
   epoch : SourceEpoch
   serial : Int64

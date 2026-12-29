@@ -1,0 +1,136 @@
+// Which effect of a text is which of the text that it becomes by an edit.
+
+///|
+/// The effects of `draft` in the order of the text, each by its call and its number among
+/// those of that call.
+fn effect_ids(draft : Draft) -> Array[@compiled.PlaceId] raise {
+  guard draft.prepare_playback() is Ok(input) else {
+    fail("not a score: \{draft.state().text()}")
+  }
+  let written = finish_score(input).places.written.iter().collect()
+  written.sort_by((a, b) => (a.at, a.id.nth).compare((b.at, b.id.nth)))
+  written.map(place => place.id)
+}
+
+///|
+/// Change the text of `draft` to `text` by one edit of what is different.
+fn retype(draft : Draft, text : String) -> Unit raise {
+  let old = draft.state().text()
+  let shorter = old.length().min(text.length())
+  let mut from = 0
+  while from < shorter && old[from] == text[from] {
+    from += 1
+  }
+  let mut same = 0
+  while same < shorter - from &&
+        old[old.length() - 1 - same] == text[text.length() - 1 - same] {
+    same += 1
+  }
+  let edit = TextEdit(
+    from~,
+    to=old.length() - same,
+    inserted=text[from:text.length() - same].to_owned(),
+  )
+  guard draft.edit(EditTransaction(base=draft.at, edits=[edit])) is Ok(_) else {
+    fail("refused: \{text}")
+  }
+}
+
+///|
+/// Which effects of the first text each effect of the last one is, by their numbers in the
+/// order of the text. -1 is a new one.
+fn kept_through(texts : Array[String]) -> Array[Int32] raise {
+  let draft = Draft(texts[0], catalog=with_effects)
+  let before = effect_ids(draft)
+  for text in texts[1:] {
+    retype(draft, text)
+  }
+  effect_ids(draft).map(id => before.search(id).unwrap_or(-1))
+}
+
+///|
+test "an effect is the same as long as nobody touches its call" {
+  let x = "note(\"60\")"
+  let cases = [
+    ["\{x}.echo(0.3)", "\{x}.echo(0.3).gain(0.5)"],
+    ["\{x}.echo(0.3)", "s(\"bd\").echo(0.3)"],
+    ["\{x}.echo(0.3)", "\{x}.crunch(2).echo(0.3)"],
+    ["$: \{x}.echo(0.3)", "$: \{x}.echo(0.3)\n$: \{x}.echo(0.3)"],
+    ["$: \{x}.echo(0.3)", "$: s(\"bd\").echo(0.3)\n$: \{x}.echo(0.3)"],
+    ["\{x}.echo(0.3)", "\{x}.echo(0.2)"],
+    ["\{x}.echo(\"0.3 0.2\")", "\{x}.echo(\"0.3 0.1\")"],
+    // One call that is used twice, and then three times.
+    [
+      "let p = \{x}.echo(0.3); stack(p, p)",
+      "let p = \{x}.echo(0.3); stack(p, p, p)",
+    ],
+    ["\{x}.echo(0.3)", "s(\"bd\")", "\{x}.echo(0.3)"],
+  ]
+  inspect(
+    cases
+    .map(case => "\{kept_through(case).map(at => at.to_string()).join(" ")}")
+    .join(", "),
+    content="0, 0, -1 0, 0 -1, -1 0, -1, -1, 0 1 -1, -1",
+  )
+}
+
+///|
+test "a mistake elsewhere in the text ends no identity" {
+  let (x, y) = ("note(\"60 62\")", ".echo(0.3).gain(0.5)")
+  let cases = [
+    // Before it: typed letter by letter, and a quote that is open for a moment.
+    [
+      x + y,
+      "\{x}.\{y}",
+      "\{x}.cru\{y}",
+      "\{x}.crunch(\{y}",
+      "\{x}.crunch(2)\{y}",
+    ],
+    [x + y, "note(\"60 62)" + y, "note(\"60 64\")" + y],
+    // After it, and in the line above.
+    [x + y, x + y + ".pa", x + y + ".pan(1)"],
+    ["s(\"bd\")\n" + x + y, "s(\"bd\n" + x + y, "s(\"bd hh\")\n" + x + y],
+    // In a name that it uses, and in one that uses it.
+    [
+      "let p = \{x}; p\{y}",
+      "let p = note(\"60 62; p\{y}",
+      "let p = note(\"60 64\"); p\{y}",
+    ],
+    // Touched while another mistake hides it.
+    [
+      x + y,
+      "\{x}.\{y}",
+      "\{x}..echo(0.2).gain(0.5)",
+      "\{x}.echo(0.2).gain(0.5)",
+    ],
+    [x + y, "\{x}.\{y}", "\{x}..echo(0.2).gain(0.5)", x + y],
+  ]
+  inspect(
+    cases
+    .map(case => "\{kept_through(case).map(at => at.to_string()).join(" ")}")
+    .join(", "),
+    content="-1 0, 0, 0, 0, 0, -1, -1",
+  )
+}
+
+///|
+test "a word that became part of another one does not come back" {
+  let draft = Draft("note(\"60\")")
+  let first = draft.sources.atoms[0].id
+  retype(draft, "note(\"60.5\")")
+  retype(draft, "note(\"60\")")
+  assert_true(draft.sources.atoms[0].id != first)
+}
+
+///|
+test "what a mistake hides stays as small as the text" {
+  let draft = Draft("s(\"bd\")\n", catalog=with_effects)
+  for i in 0..<50 {
+    // Each time all is hidden behind a mistake, and read again.
+    let text = "s(\"bd\")\n.x\{i}"
+    retype(draft, text)
+    retype(draft, "note(\"6\{i % 10} 62\").echo(0.\{i + 1})")
+    retype(draft, "note(\"6\{i % 10} 62).echo(0.\{i + 1})")
+    assert_true(draft.sources.hidden.length() <= 4)
+  }
+}

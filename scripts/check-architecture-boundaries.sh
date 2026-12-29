@@ -146,7 +146,7 @@ check_manifest \
   "song/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
   '^(dowdiness/moondsp/(identity|pattern|score(/sound)?|time))$'
-check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|internal/score_program/read|pattern|score/sound|time)$'
+check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|identity|internal/score_program/read|pattern|score/sound|time)$'
 check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|internal/compiled_score|internal/score_program/build|pattern|pitch|rhythm|score(/sound)?|song|time))$' '' \
   '^(dowdiness/moondsp/(transport|internal/score_program/(read|fixture)))$'
 check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \

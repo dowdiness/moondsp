@@ -279,7 +279,7 @@ fn decode_source_map(
     references.push(LiveReference(id, fact, Bound(binding, definition.id)))
   }
   // Received maps are immutable capabilities, never authoring-counter owners.
-  SourceMap(epoch, 0L, atoms, literals, definitions, references)
+  SourceMap(epoch, 0L, atoms, [], literals, definitions, references)
 }
 
 ///|

@@ -66,6 +66,7 @@ fn SourceMap::resolve_origins(
         if signal.span is Some(span) {
           atom("signal", span)
         }
+      Apply(_, Place(call)) => atom("effect", call.span)
       Reference(_, definition) => {
         let span = expr.span
         let name = definition.name_span

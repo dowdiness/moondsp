@@ -3,4 +3,5 @@ import {
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/identity",
 }
