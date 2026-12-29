@@ -931,10 +931,10 @@ test "a struck note of a sound that is held falls to 0 without a hold in its env
 }
 
 ///|
-test "#803 phase 1: 105 follow controls never alias and 106th fails before audio processing" {
-  // 1. Capacity (105): build an instrument with 105 continuously followed
+test "#803 phase 1: 103 follow controls never alias and 104th fails before audio processing" {
+  // 1. Capacity (103): build an instrument with 103 continuously followed
   // controls, each contributing a distinct weight `(i + 1) / 200.0`.
-  let bank105 = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+  let bank103 = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
     let freq = b.param(Note, default=220.0, unit=MidiToHz)
     let env = b.adsr(
       gate=b.gate(Gate),
@@ -946,24 +946,24 @@ test "#803 phase 1: 105 follow controls never alias and 106th fails before audio
     let mut sum = inst
       .follow("f_0", min=0.0, max=1.0, default=0.0)
       .signal(scale=0.005)
-    for i in 1..<105 {
+    for i in 1..<103 {
       let scale = (i + 1).to_double() / 200.0
       sum = sum +
         inst.follow("f_\{i}", min=0.0, max=1.0, default=0.0).signal(scale~)
     }
     (b.sine(freq) * sum).shaped_by(env, level=1.0)
   })
-  assert_eq(bank105.controls.length(), 105)
-  let sounds = @sounds.standard().add_instrument("bank105", bank105)
+  assert_eq(bank103.controls.length(), 103)
+  let sounds = @sounds.standard().add_instrument("bank103", bank103)
   let catalog = sounds.catalog()
 
-  // Exercise boundary slots: 0, old 40/41 cliff, 64-bit word boundary 63/64, and max 104.
+  // Exercise boundary slots: 0, old 40/41 cliff, 64-bit word boundary 63/64, and max 102.
   // Each slot has a strictly larger weight, so distinct peaks prove zero aliasing.
-  let probe_indices = [0, 40, 41, 63, 64, 104]
+  let probe_indices = [0, 40, 41, 63, 64, 102]
   let mut prev_peak : Float = 0.0
   for idx in probe_indices {
     let p = @render.player(sounds~)
-    let src = "bpm(120); note(\"A3\").s(\"bank105\").param(\"f_\{idx}\", 1.0)"
+    let src = "bpm(120); note(\"A3\").s(\"bank103\").param(\"f_\{idx}\", 1.0)"
     p.compile(@mini.PlaybackInput::text(src, catalog~)).start()
     let out = @render.capture(p, Frames(1024))
     let peak = audio_peak(out)
@@ -972,15 +972,15 @@ test "#803 phase 1: 105 follow controls never alias and 106th fails before audio
   }
 
   // Verify continuous per-block follow updates across both words of the 128-bit
-  // Follower mask (keys_lo: 40; keys_hi: 41, 63, 64, 104) by comparing each
+  // Follower mask (keys_lo: 40; keys_hi: 41, 63, 64, 102) by comparing each
   // sweeping signal against a static baseline at its initial value (0.1).
-  for idx in [40, 41, 63, 64, 104] {
+  for idx in [40, 41, 63, 64, 102] {
     let p_static = @render.player(sounds~)
     let p_sweep = @render.player(sounds~)
     p_static
     .compile(
       @mini.PlaybackInput::text(
-        "bpm(240); note(\"A3\").s(\"bank105\").param(\"f_\{idx}\", 0.1)",
+        "bpm(240); note(\"A3\").s(\"bank103\").param(\"f_\{idx}\", 0.1)",
         catalog~,
       ),
     )
@@ -988,7 +988,7 @@ test "#803 phase 1: 105 follow controls never alias and 106th fails before audio
     p_sweep
     .compile(
       @mini.PlaybackInput::text(
-        "bpm(240); note(\"A3\").s(\"bank105\").param(\"f_\{idx}\", saw.range(0.1, 1.0))",
+        "bpm(240); note(\"A3\").s(\"bank103\").param(\"f_\{idx}\", saw.range(0.1, 1.0))",
         catalog~,
       ),
     )
@@ -998,13 +998,13 @@ test "#803 phase 1: 105 follow controls never alias and 106th fails before audio
     assert_true(audio_max_diff(out_sweep, out_static) > 0.01)
   }
 
-  // 2. One above capacity (106): fails fast with a diagnostic before audio processing.
+  // 2. One above capacity (104): fails fast with a diagnostic before audio processing.
   let overflow_rejected = try {
     ignore(
       @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
         let freq = b.param(Note, default=220.0, unit=MidiToHz)
         let mut sum = inst.follow("f_0").signal(scale=0.005)
-        for i in 1..<106 {
+        for i in 1..<104 {
           sum = sum + inst.follow("f_\{i}").signal(scale=0.005)
         }
         b.sine(freq) * sum
@@ -1012,15 +1012,15 @@ test "#803 phase 1: 105 follow controls never alias and 106th fails before audio
     )
     false
   } catch {
-    @player.InvalidControl(@sound.TooManyFollowControls(105)) => true
+    @player.InvalidControl(@sound.TooManyFollowControls(103)) => true
     _ => false
   }
   assert_true(overflow_rejected)
 }
 
 ///|
-test "#803 phase 3: 105 follow params plus onset param (>128 total schema slots) plays continuous follow without abort" {
-  // 23 built-ins + 105 FollowParam + 1 OnsetParam = 129 schema slots, exceeding
+test "#803 phase 3: 103 follow params plus onset param (>128 total schema slots) plays continuous follow without abort" {
+  // 25 built-ins + 103 FollowParam + 1 OnsetParam = 129 schema slots, exceeding
   // the 128-bit Follower mask width. FollowFeed must size its Controls buffer
   // to the instrument's full schema (`max_slots`), not the 128-slot default.
   let mixed = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
@@ -1036,13 +1036,13 @@ test "#803 phase 3: 105 follow params plus onset param (>128 total schema slots)
     let mut sum = inst
       .follow("f_0", min=0.0, max=1.0, default=0.0)
       .signal(scale=0.5)
-    for i in 1..<105 {
+    for i in 1..<103 {
       sum = sum +
         inst.follow("f_\{i}", min=0.0, max=1.0, default=0.0).signal(scale=0.001)
     }
     (b.sine(freq) * sum * amp).shaped_by(env, level=1.0)
   })
-  assert_eq(mixed.controls.length(), 106)
+  assert_eq(mixed.controls.length(), 104)
   let sounds = @sounds.standard().add_instrument("mixed129", mixed)
   let catalog = sounds.catalog()
   let p_static = @render.player(sounds~)

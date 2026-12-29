@@ -400,7 +400,7 @@ Run moondsp without a score for all that a score can say.
 ```mooncram
 $ echo 'note("C4").pf(500)' | moondsp -
 -:1:12: unknown method 'pf'
-What can stand here: fast, slow, late, early, fadeIn, fadeOut, gate, rev, iter, loopCycle, scramble, ply, transpose, degradeBy, lpf, hpf, attack, hold, decay, sustain, release, gain, pan, room, delay, duck, param, begin, end, speed, slice, loopAt, every, jux, off, superimpose, range, spacing, top, bass, voiceLead, s.
+What can stand here: fast, slow, late, early, fadeIn, fadeOut, gate, rev, iter, loopCycle, scramble, ply, transpose, degradeBy, lpf, hpf, vib, attack, hold, decay, sustain, release, gain, pan, room, delay, duck, param, begin, end, speed, slice, loopAt, every, jux, off, superimpose, range, spacing, top, bass, voiceLead, s.
 Run moondsp without a score for all that a score can say.
 [2]
 ```
