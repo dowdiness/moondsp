@@ -13,7 +13,7 @@ priv struct CompiledPlayback {
   rows : FixedArray[NoteRow]
   run : @read.Performance
   mut stop : Int64
-  mut catalog : @sound.Catalog
+  mut catalog : @palette.Catalog
   mut carried : Int32
   mut observer : ((Int64, Onset) -> Unit)?
 }
@@ -21,10 +21,10 @@ priv struct CompiledPlayback {
 ///|
 fn CompiledPlayback::CompiledPlayback(
   clock : @transport.Clock,
-  frames : @transport.BlockFrames,
+  frames : @meter.BlockFrames,
 ) -> CompiledPlayback {
   let bus = @read.bus_reader()
-  let session = @session.create(clock, frames)
+  let session = @session.create(clock.grid(), frames)
   let rows = FixedArray::makei(256, _ => NoteRow(controls.length()))
   {
     pools: [],
@@ -40,7 +40,7 @@ fn CompiledPlayback::CompiledPlayback(
     rows,
     run: @session.run(session),
     stop: @read.OPEN_END,
-    catalog: @sound.Catalog::standard(),
+    catalog: @palette.Catalog::standard(),
     carried: 0,
     observer: None,
   }
@@ -91,7 +91,7 @@ fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
 fn CompiledPlayback::install(
   self : CompiledPlayback,
   stop : Int64,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> Unit {
   self.stop = stop
   self.catalog = catalog
@@ -253,7 +253,7 @@ struct Onset {
   mut position : Double
   mut part_index : Int32
   mut repetition : Int64
-  mut sound : @sound.Sound
+  mut sound : @palette.Sound
   mut pitch : Double
   mut duration_samples : Int64
   mut gain : @control.ControlValue
@@ -275,7 +275,7 @@ fn Onset::Onset() -> Onset {
     position: 0.0,
     part_index: -1,
     repetition: 0L,
-    sound: @sound.default_sound,
+    sound: @palette.default_sound,
     pitch: @double.not_a_number,
     duration_samples: 0L,
     gain: absent,
@@ -352,7 +352,7 @@ pub fn Onset::pitch(self : Onset) -> Double {
 
 ///|
 /// Borrowed from the catalog, so reading it allocates nothing.
-pub fn Onset::sound(self : Onset) -> @sound.Sound {
+pub fn Onset::sound(self : Onset) -> @palette.Sound {
   self.sound
 }
 

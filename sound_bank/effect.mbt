@@ -72,15 +72,15 @@ pub fn EffectPatch::patch(
 
 ///|
 /// Makes an effect for the values in its brackets and for the position of its name.
-type EffectBuilder = (ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch raise EffectMistake
+type EffectBuilder = (ReadOnlyArray[@palette.EffectValue], Int32) -> EffectPatch raise EffectMistake
 
 ///|
 /// Add a sound of the text that a score can write after a phrase.
 #internal(sound_bank)
 pub fn add_effect(
   sounds : Sounds,
-  effect : @sound.Effect,
-  build : (ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch raise EffectMistake,
+  effect : @palette.Effect,
+  build : (ReadOnlyArray[@palette.EffectValue], Int32) -> EffectPatch raise EffectMistake,
 ) -> Sounds {
   {
     ..sounds,
@@ -95,7 +95,7 @@ pub fn add_effect(
 pub fn build_effect(
   sounds : Sounds,
   index : Int32,
-  values : ReadOnlyArray[@sound.EffectValue],
+  values : ReadOnlyArray[@palette.EffectValue],
   at : Int32,
 ) -> EffectPatch raise EffectMistake {
   sounds.effects[index](values, at)

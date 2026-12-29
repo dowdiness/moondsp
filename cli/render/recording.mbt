@@ -16,19 +16,19 @@ priv struct PCM {
 
 ///|
 async fn PCM::read(
-  sample : @sound.Sample,
+  sample : @palette.Sample,
   read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
 ) -> PCM {
   match sample.waveform {
     Generated(generator) =>
-      { values: @sounds.generate(generator, offline_rate()), layout: Mono, }
+      { values: @presets.generate(generator, offline_rate()), layout: Mono, }
     Recorded => PCM::decode(sample, read_sample(sample.sound.name()))
   }
 }
 
 ///|
 fn PCM::decode(
-  sample : @sound.Sample,
+  sample : @palette.Sample,
   file : (Bytes, @sample_assets.ChannelPolicy)?,
 ) -> PCM raise RenderFailure {
   guard file is Some((bytes, channels)) else { raise MissingSample(sample) }
@@ -49,9 +49,9 @@ fn PCM::decode(
 fn PCM::register(
   self : PCM,
   store : @moondsp.SampleStore,
-  sample : @sound.Sample,
+  sample : @palette.Sample,
 ) -> Unit raise RenderFailure {
-  @sounds.register_pcm(store, sample, self.values, layout=self.layout) catch {
+  @presets.register_pcm(store, sample, self.values, layout=self.layout) catch {
     error => raise UnusableSample(sample, error)
   }
 }
@@ -131,7 +131,7 @@ fn Profile::to_text(self : Profile) -> String {
 ///|
 /// Read a sample as `Job::load` does, only to measure it.
 pub async fn measure(
-  sample : @sound.Sample,
+  sample : @palette.Sample,
   read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
 ) -> Profile {
   PCM::read(sample, read_sample).measure()
@@ -142,7 +142,7 @@ pub async fn measure(
 /// read.
 pub fn sample_lines(
   title : String,
-  samples : Array[(@sound.Sample, Result[Profile, String])],
+  samples : Array[(@palette.Sample, Result[Profile, String])],
 ) -> Array[String] {
   let rows = samples.map(each => {
     let (sample, heard) = each

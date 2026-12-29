@@ -8,8 +8,9 @@ import {
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/score_program/read",
   "dowdiness/moondsp/pattern",
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/time",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/double",
 }

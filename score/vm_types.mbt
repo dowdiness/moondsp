@@ -549,7 +549,7 @@ pub struct ScoreProgram {
   priv instructions : ReadOnlyArray[Instruction]
   priv children : ReadOnlyArray[InstructionId]
   priv cumulative_weights : ReadOnlyArray[Int32]
-  priv sounds : ReadOnlyArray[@sound.Sound]
+  priv sounds : ReadOnlyArray[@palette.Sound]
   priv control_keys : ReadOnlyArray[@control.Control]
   buses : ReadOnlyArray[SignalBus]
   priv atoms : ReadOnlyArray[@identity.SourceAtomId]
@@ -767,7 +767,7 @@ pub fn BufferedEvent::part(self : BufferedEvent) -> @time.Span {
 pub fn BufferedEvent::sound(
   self : BufferedEvent,
   program : ScoreProgram,
-) -> @sound.Sound {
+) -> @palette.Sound {
   program.sounds[self.buffer.headers[self.index].sound.0]
 }
 
@@ -873,7 +873,7 @@ pub fn BufferedEvent::to_event(
       }),
     )
   }
-  let note = @sound.Note(program.sounds[header.sound.0], pitch=header.pitch)
+  let note = @palette.Note(program.sounds[header.sound.0], pitch=header.pitch)
   let atom = if header.atom.is_present() {
     Some(program.atoms[header.atom.0])
   } else {

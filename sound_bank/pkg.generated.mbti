@@ -5,19 +5,19 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pitch",
-  "dowdiness/moondsp/score/sound",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn add_effect(Sounds, @sound.Effect, (ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch raise EffectMistake) -> Sounds
+pub fn add_effect(Sounds, @palette.Effect, (ReadOnlyArray[@palette.EffectValue], Int32) -> EffectPatch raise EffectMistake) -> Sounds
 
 pub fn add_part(Sounds, String, input~ : String) -> Sounds
 
 pub fn add_text_instrument(Sounds, String, VoicePatch, root? : @pitch.RootPitch) -> Sounds raise SoundsError
 
-pub fn build_effect(Sounds, Int32, ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch raise EffectMistake
+pub fn build_effect(Sounds, Int32, ReadOnlyArray[@palette.EffectValue], Int32) -> EffectPatch raise EffectMistake
 
 pub fn check_past(Double, String, Double) -> Result[Double, String]
 
@@ -43,11 +43,11 @@ pub(all) suberror EffectMistake {
 #non_exhaustive
 #derive(Eq, @debug.Debug)
 pub suberror SoundsError {
-  InvalidInstrumentVoice(@sound.Sound, VoicePatchError)
+  InvalidInstrumentVoice(@palette.Sound, VoicePatchError)
   InvalidSamplerVoice(VoicePatchError)
   SamplerInstrumentControl(@control.PatchControl)
-  InvalidInstrumentName(@sound.SoundNameError)
-  UnknownInstrument(@sound.Sound)
+  InvalidInstrumentName(@palette.SoundNameError)
+  UnknownInstrument(@palette.Sound)
 }
 pub impl Show for SoundsError
 
@@ -56,14 +56,14 @@ pub impl Show for SoundsError
 pub suberror VoicePatchError {
   NonPositiveVoices(Int32)
   InvalidPatch(@graph.PatchError)
-  InvalidControl(@sound.ControlSpecError)
+  InvalidControl(@palette.ControlSpecError)
   UnboundControl(String)
 }
 pub impl Show for VoicePatchError
 
 // Types and methods
 type BodyBuilder
-pub fn BodyBuilder::live(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
+pub fn BodyBuilder::live(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @palette.ControlSpecError
 
 type EffectPatch
 pub fn EffectPatch::EffectPatch(hums~ : Bool, usual~ : ReadOnlyArray[Double], (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self
@@ -90,9 +90,9 @@ pub fn Filter::open_highpass() -> Self
 pub fn Filter::open_lowpass() -> Self
 
 type InstrumentBuilder
-pub fn InstrumentBuilder::follow(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
+pub fn InstrumentBuilder::follow(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @palette.ControlSpecError
 pub fn InstrumentBuilder::gate(Self) -> @graph.GateSignal[@control.PatchControl]
-pub fn InstrumentBuilder::onset(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
+pub fn InstrumentBuilder::onset(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @palette.ControlSpecError
 pub fn InstrumentBuilder::pitch(Self, default? : Double) -> @graph.Signal[@control.PatchControl]
 
 type InstrumentControl
@@ -119,18 +119,18 @@ pub(all) struct SamplerVoice {
 pub fn SamplerVoice::to_patch(Self) -> VoicePatch raise VoicePatchError
 
 type Sounds
-pub fn Sounds::Sounds(instrument~ : (@sound.Sound) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
+pub fn Sounds::Sounds(instrument~ : (@palette.Sound) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
 pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String, root? : @pitch.RootPitch) -> Self raise SoundsError
-pub fn Sounds::catalog(Self) -> @sound.Catalog
-pub fn Sounds::instrument(Self, @sound.Sound) -> VoicePatch raise SoundsError
+pub fn Sounds::catalog(Self) -> @palette.Catalog
+pub fn Sounds::instrument(Self, @palette.Sound) -> VoicePatch raise SoundsError
 pub fn Sounds::sampler(Self) -> VoicePatch
 
 type VoicePatch
 pub fn VoicePatch::VoicePatch(@graph.Patch[@control.PatchControl], voices~ : Int32) -> Self raise VoicePatchError
 pub fn VoicePatch::body(Self) -> @graph.Patch[@control.PatchControl]?
 pub fn VoicePatch::build(voices~ : Int32, (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self raise VoicePatchError
-pub fn VoicePatch::controls(Self) -> ReadOnlyArray[@sound.ControlSpec]
-pub fn VoicePatch::instrument(voices~ : Int32, voice~ : (@graph.PatchBuilder[@control.PatchControl], InstrumentBuilder) -> @graph.Signal[@control.PatchControl] raise @sound.ControlSpecError, body? : (@graph.PatchBuilder[@control.PatchControl], BodyBuilder) -> @graph.StereoSignal[@control.PatchControl] raise @sound.ControlSpecError) -> Self raise VoicePatchError
+pub fn VoicePatch::controls(Self) -> ReadOnlyArray[@palette.ControlSpec]
+pub fn VoicePatch::instrument(voices~ : Int32, voice~ : (@graph.PatchBuilder[@control.PatchControl], InstrumentBuilder) -> @graph.Signal[@control.PatchControl] raise @palette.ControlSpecError, body? : (@graph.PatchBuilder[@control.PatchControl], BodyBuilder) -> @graph.StereoSignal[@control.PatchControl] raise @palette.ControlSpecError) -> Self raise VoicePatchError
 pub fn VoicePatch::patch(Self) -> @graph.Patch[@control.PatchControl]
 pub fn VoicePatch::voices(Self) -> Int32
 

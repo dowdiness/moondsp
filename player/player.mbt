@@ -5,7 +5,7 @@
 
 ///|
 struct Player {
-  catalog : &@sound.CatalogReader
+  catalog : &@palette.CatalogReader
   /// Those it is made with. A cue can bring more.
   sounds : @sound_bank.Sounds
   scheduler : @scheduler.PatternScheduler
@@ -27,7 +27,7 @@ pub(all) enum MissingSamples {
   /// `Cue::start`, `Cue::replace` and `Player::play` raise `Missing`.
   Refused
   /// `Cue::start` and `Cue::replace` have it loaded into the store.
-  Loaded((@sound.Sample) -> Unit raise)
+  Loaded((@palette.Sample) -> Unit raise)
   /// Its notes are silent. The host brings it while the score plays, and the notes
   /// that start later are heard.
   Silent
@@ -45,11 +45,11 @@ pub(all) enum MissingSamples {
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : @sound_bank.Sounds,
-  catalog? : &@sound.CatalogReader,
+  catalog? : &@palette.CatalogReader,
   missing_samples~ : MissingSamples = Refused,
 ) -> Player raise SetupError {
-  let catalog : &@sound.CatalogReader = match catalog {
-    None => (sounds.catalog() : &@sound.CatalogReader)
+  let catalog : &@palette.CatalogReader = match catalog {
+    None => (sounds.catalog() : &@palette.CatalogReader)
     Some(reader) => {
       // Every instrument needs a voice, so the catalog can add only samples.
       let (given, own) = (reader.snapshot(), sounds.catalog())
@@ -88,7 +88,7 @@ pub fn Player::Player(
 }
 
 ///|
-pub fn Player::catalog(self : Player) -> @sound.Catalog {
+pub fn Player::catalog(self : Player) -> @palette.Catalog {
   self.catalog.snapshot()
 }
 
@@ -99,7 +99,7 @@ pub fn Player::block_size(self : Player) -> Int32 {
 
 ///|
 /// The output rate of the playback clock.
-pub fn Player::sample_rate(self : Player) -> @transport.SampleRate {
+pub fn Player::sample_rate(self : Player) -> @meter.SampleRate {
   self.scheduler.sample_rate()
 }
 
@@ -130,7 +130,7 @@ pub fn Player::sample_at(
     score.tempo,
     self.scheduler.sample_rate(),
   )
-  guard @transport.reachable(position) is Some(position) else { return None }
+  guard @meter.reachable(position) is Some(position) else { return None }
   Some(clock.sample_at(position))
 }
 
@@ -200,7 +200,7 @@ pub enum PlayState {
 pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
   /// An instrument's patch makes no voice pool for this context.
-  InvalidInstrument(@sound.Sound, @moondsp.VoicePoolError)
+  InvalidInstrument(@palette.Sound, @moondsp.VoicePoolError)
   /// The sampler's patch makes no voice pool for this context.
   InvalidSampler(@moondsp.VoicePoolError)
   /// The supplied catalog reader does not match this sound bank's instruments.
@@ -240,7 +240,7 @@ pub suberror AdmissionError {
   Unfit(FitError)
   IncompatibleCatalog
   /// A sound of the score makes no voices for this context.
-  UnplayableSound(@sound.Sound, @moondsp.VoicePoolError)
+  UnplayableSound(@palette.Sound, @moondsp.VoicePoolError)
 }
 
 ///|
@@ -286,7 +286,7 @@ pub impl Show for ReplaceError with fn output(self, logger) {
 #derive(Eq, Debug)
 pub suberror PlayError {
   NoSong
-  MissingSample(@sound.Sample)
+  MissingSample(@palette.Sample)
   Faulted(FaultReason)
 }
 
@@ -328,7 +328,7 @@ priv struct Selection {
   playback : @scheduler.ExecutableScore
   /// The score's waveforms, listed once because `Player::transport` checks them
   /// and must not allocate.
-  samples : ArrayView[@sound.Sample]
+  samples : ArrayView[@palette.Sample]
 }
 
 ///|
@@ -369,7 +369,7 @@ pub impl Show for StartError with fn output(self, logger) {
 fn Player::missing_sample(
   self : Player,
   selection : Selection,
-) -> @sound.Sample? {
+) -> @palette.Sample? {
   guard !(self.missing_samples is Silent) else { return None }
   let store = self.context.samples
   for sample in selection.samples {
@@ -422,7 +422,7 @@ pub fn Cue::start(
 fn apply_mix(
   bus : @master.Bus,
   score : @mini.ScoreInfo,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
 ) -> Unit {
   let config = score.delay()
   let delay_config = @moondsp.StereoDelayConfig(
@@ -638,7 +638,7 @@ pub fn Player::output(self : Player) -> @moondsp.StereoView {
 /// position. A change the accepted song cannot take changes nothing.
 pub fn Player::set_tempo(
   self : Player,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
 ) -> Unit raise FitError {
   match self.session {
     Empty | Fault(_) => {
@@ -685,7 +685,7 @@ pub fn Player::score_kind(self : Player) -> ScoreKind? {
 
 ///|
 /// The accepted score's tempo, or the scheduler's when there is none.
-pub fn Player::tempo(self : Player) -> @transport.Tempo {
+pub fn Player::tempo(self : Player) -> @meter.Tempo {
   match self.session {
     Selected(selection~, ..) => selection.playback.tempo()
     Empty | Fault(_) => self.scheduler.tempo()
@@ -812,14 +812,14 @@ pub impl Show for ControlLookupError with fn output(self, logger) {
 struct InstrumentControlHandle {
   owner : Player
   pool : @moondsp.VoicePool[@moondsp.Control]
-  spec : @sound.ControlSpec
+  spec : @palette.ControlSpec
   param : @moondsp.ParamHandle[@moondsp.Control]
 }
 
 ///|
 pub fn InstrumentControlHandle::spec(
   self : InstrumentControlHandle,
-) -> @sound.ControlSpec {
+) -> @palette.ControlSpec {
   self.spec
 }
 

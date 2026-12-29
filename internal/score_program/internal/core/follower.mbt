@@ -321,12 +321,8 @@ pub fn follows(f : Follower, key : @control.Control) -> Bool {
 }
 
 ///|
-fn Follower::locate(
-  f : Follower,
-  t : Position,
-  clock : @transport.Clock,
-) -> Unit {
-  t.from_tick(clock.tick(), f.ticks)
+fn Follower::locate(f : Follower, t : Position, tick : Int64) -> Unit {
+  t.from_tick(tick, f.ticks)
   if f.placement != 0 {
     subtract_origin(t, f.image, f.placement, f.lap)
     apply_section_rate(t, f.image, f.placement, to=SectionTime)

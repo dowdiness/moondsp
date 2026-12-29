@@ -1,0 +1,78 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp/meter"
+
+import {
+  "dowdiness/moondsp/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn reachable(@time.Rational) -> Reachable?
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClockExhausted
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidBlockSize
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidSampleRate
+
+#derive(Eq, @debug.Debug)
+pub suberror TempoOutOfRange
+pub fn TempoOutOfRange::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+type BlockFrames
+pub fn BlockFrames::BlockFrames(Int32) -> Self raise InvalidBlockSize
+pub fn BlockFrames::count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct ClockMoment {
+  tick : Int64
+  tempo : Tempo
+}
+pub fn ClockMoment::ClockMoment(Int64, Tempo) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClockStatus {
+  Completed
+  Exhausted
+}
+pub fn ClockStatus::is_completed(Self) -> Bool
+
+pub struct Reachable(@time.Rational)
+
+#derive(Eq, @debug.Debug)
+type SampleRate
+pub fn SampleRate::SampleRate(Double) -> Self raise InvalidSampleRate
+pub fn SampleRate::hz(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub struct Tempo {
+  // private fields
+}
+pub fn Tempo::Tempo(Double) -> Self raise TempoOutOfRange
+pub fn Tempo::bpm(Self) -> Double
+pub fn Tempo::frames_for_ticks(Self, Int64) -> Int64
+pub fn Tempo::from_valid_milli(Int32) -> Self
+pub fn Tempo::milli_bpm(Self) -> Int32
+
+pub struct Tick(Reachable)
+
+#derive(Eq, @debug.Debug)
+type TickGrid
+pub fn TickGrid::TickGrid(SampleRate) -> Self
+pub fn TickGrid::at_or_after(Self, @time.Rational) -> Tick?
+pub fn TickGrid::block_span(Self, BlockFrames, Tempo) -> @time.Rational
+pub fn TickGrid::block_ticks(Self, BlockFrames, Tempo) -> Int64
+pub fn TickGrid::endpoint_tick(Self, Int64, Int64) -> Int64
+pub fn TickGrid::last_tick(Self) -> Int64
+pub fn TickGrid::ticks_of(Self, Reachable) -> Int64
+pub fn TickGrid::ticks_per_cycle(Self) -> Int64
+
+// Type aliases
+
+// Traits

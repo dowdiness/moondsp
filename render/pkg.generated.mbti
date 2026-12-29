@@ -6,11 +6,11 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/internal/cuts",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/sound_bank",
-  "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
 }
 

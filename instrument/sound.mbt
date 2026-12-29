@@ -16,7 +16,7 @@ priv struct ScoreInput {
   usual : Double
   /// The numbers between which the score keeps it, and where they are written, if that is
   /// known.
-  given : @sound.EffectValue?
+  given : @palette.EffectValue?
   /// What everything takes that uses it as it is.
   mut min : Double
   mut max : Double
@@ -235,7 +235,7 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
 /// `values` in its brackets. `at` is where its name stands there.
 fn Sound::effect(
   self : Sound,
-  values : ReadOnlyArray[@sound.EffectValue],
+  values : ReadOnlyArray[@palette.EffectValue],
   at : Int32,
 ) -> @sound_bank.EffectPatch raise Mistake {
   let builder = Builder::{
@@ -317,7 +317,7 @@ fn Input::usual_number(self : Input) -> Double raise Mistake {
 ///|
 /// What a score has to know of it to write it after a phrase, if it works on what stands
 /// before it.
-fn Sound::as_effect(self : Sound) -> @sound.Effect? {
+fn Sound::as_effect(self : Sound) -> @palette.Effect? {
   guard self.inputs.any(input => input.name == SIGNAL) else { return None }
   let inputs = self.inputs.filter(input => {
     !(input.name is (SIGNAL | "envelope" | "pitch"))
@@ -330,9 +330,9 @@ fn Sound::as_effect(self : Sound) -> @sound.Effect? {
     None
   }
   Some(
-    @sound.Effect(
+    @palette.Effect(
       self.name,
-      inputs=inputs.map(input => @sound.EffectInput::{
+      inputs=inputs.map(input => @palette.EffectInput::{
         name: input.name,
         is_needed: input.usual is None,
       }),
@@ -436,7 +436,7 @@ fn Builder::controls(
   self : Builder,
   output : Value,
   controls : @sound_bank.InstrumentBuilder,
-) -> Array[(@moondsp.PatchControl, Double)?] raise @sound.ControlSpecError {
+) -> Array[(@moondsp.PatchControl, Double)?] raise @palette.ControlSpecError {
   let (_, set) = self.heard(output)
   let inputs = []
   for i, input in self.inputs {

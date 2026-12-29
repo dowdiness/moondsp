@@ -3,7 +3,8 @@
 const INSTRUMENT_BASE : Int32 = 1
 
 ///|
-let pool_count : Int32 = INSTRUMENT_BASE + @sound.standard_instruments.length()
+let pool_count : Int32 = INSTRUMENT_BASE +
+  @palette.standard_instruments.length()
 
 ///|
 /// Map `@build.CostWitness::follower_maxima` bounds back to mini diagnostics.
@@ -12,7 +13,7 @@ fn follower_maxima(
   at : Int32,
   pools : ReadOnlyArray[@compiled.PoolProfile],
   places~ : @compiled.Places,
-  catalog~ : @sound.Catalog,
+  catalog~ : @palette.Catalog,
 ) -> FixedArray[Int32] raise SourceProblem {
   let words = witness.words()
   let image = ScoreImage(words)

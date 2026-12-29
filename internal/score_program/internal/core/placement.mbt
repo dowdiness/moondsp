@@ -81,21 +81,20 @@ fn cursor() -> Cursor {
 /// query only its own interval so onsets stay with the block that plays them.
 pub fn begin_window(
   run : Performance,
-  up_to~ : @transport.BlockFrames = run.frames,
-) -> @transport.ClockStatus {
+  now : @meter.ClockMoment,
+  up_to~ : @meter.BlockFrames = run.frames,
+) -> @meter.ClockStatus {
   let c = run.scratch
   c.last = -1L
   c.view.image = no_image
   clear_query(run.query)
   guard run.program is Some(p) else { return Completed }
-  let grid = run.clock.ticks_per_cycle()
-  let width = run.clock
-    .block_ticks(run.frames)
-    .min(run.clock.block_ticks(up_to))
-  guard width <= @clock_grid.last_tick(grid) - run.clock.tick() else {
-    return Exhausted
-  }
-  c.begin = run.clock.tick()
+  let grid = run.grid.ticks_per_cycle()
+  let width = run.grid
+    .block_ticks(run.frames, now.tempo)
+    .min(run.grid.block_ticks(up_to, now.tempo))
+  guard width <= run.grid.last_tick() - now.tick else { return Exhausted }
+  c.begin = now.tick
   c.end_tick = c.begin + width
   c.occurrence = 0
   c.index = 0

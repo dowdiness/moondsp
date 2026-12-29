@@ -22,7 +22,9 @@ fn bench_origin_arc(index : Int32) -> @time.Span {
 ///|
 fn bench_origin_rows(
   events : Array[@score.EvaluatedEvent],
-) -> Array[(@time.Span, @time.Span, @sound.Note, Map[@control.Control, Double])] {
+) -> Array[
+  (@time.Span, @time.Span, @palette.Note, Map[@control.Control, Double]),
+] {
   events.map(event => {
     (event.whole, event.part, event.value.note, event.value.controls.entries())
   })

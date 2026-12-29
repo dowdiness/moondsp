@@ -58,7 +58,7 @@ test "vib modulates synth and continuous LFO depth" {
 ///|
 test "vib modulates sampler voice via SamplePlayer::fill_modulated" {
   let store = @moondsp.SampleStore(
-    max_entries=@sound.SAMPLE_ENTRIES,
+    max_entries=@palette.SAMPLE_ENTRIES,
     max_frames=FrameCount(4096),
     capacity=ScalarCount(8192),
   )

@@ -1,7 +1,7 @@
 ///|
 test "PatternExpr::entry_period computes exact periods across structural combinators" {
-  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
-  let sd = PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=64.0)))
+  let bd = PatternExpr(Play(@palette.Note(@palette.default_sound)))
+  let sd = PatternExpr(Play(@palette.Note(@palette.default_sound, pitch=64.0)))
   let silent = PatternExpr(Combine(Silence))
   let two = @pattern.TimeScale(@time.Rational::from_int(2))
   let three_halves = @pattern.TimeScale(@time.Rational(3L, 2L))
@@ -75,7 +75,7 @@ test "PatternExpr::entry_period computes exact periods across structural combina
 
 ///|
 test "PatternExpr::repeat tracks steady, periodic, and varying patterns" {
-  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let bd = PatternExpr(Play(@palette.Note(@palette.default_sound)))
   let silent = PatternExpr(Combine(Silence))
   let two = @pattern.TimeScale(@time.Rational::from_int(2))
   let slow_bd = PatternExpr(Combine(Slow(bd, two)))
@@ -104,7 +104,7 @@ test "PatternExpr::repeat tracks steady, periodic, and varying patterns" {
 
 ///|
 test "PatternExpr::entry_period and repeat handle shared DAG without exponential blowup" {
-  let mut node = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let mut node = PatternExpr(Play(@palette.Note(@palette.default_sound)))
   let ref_id = @identity.PatternNodeId::from_string("dag_node")
   for _ in 0..<24 {
     node = PatternExpr(
@@ -122,7 +122,7 @@ test "PatternExpr::entry_period and repeat handle shared DAG without exponential
 
 ///|
 test "PatternExpr::repeat preserves exact periods past MAX_PERIOD" {
-  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let bd = PatternExpr(Play(@palette.Note(@palette.default_sound)))
   let slow_2000 = PatternExpr(
     Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(2000)))),
   )
@@ -154,7 +154,7 @@ test "PatternExpr::repeat preserves exact periods past MAX_PERIOD" {
 
 ///|
 test "PatternExpr::can_loop enforces MAX_PERIOD boundary per layer" {
-  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let bd = PatternExpr(Play(@palette.Note(@palette.default_sound)))
   let slow_33 = PatternExpr(
     Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(33)))),
   )
@@ -187,7 +187,7 @@ test "PatternExpr::can_loop enforces MAX_PERIOD boundary per layer" {
 
 ///|
 test "PatternExpr::can_loop memoizes shared Stack DAGs without exponential blowup" {
-  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let bd = PatternExpr(Play(@palette.Note(@palette.default_sound)))
   let mut node = bd
   for _ in 0..<24 {
     node = PatternExpr(Combine(Stack([node, node])))
@@ -197,7 +197,7 @@ test "PatternExpr::can_loop memoizes shared Stack DAGs without exponential blowu
 
 ///|
 test "PatternExpr::can_loop applies transforms per Stack layer and matches silent sequence rules" {
-  let bd = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let bd = PatternExpr(Play(@palette.Note(@palette.default_sound)))
   let silent = PatternExpr(Combine(Silence))
   let slow_33 = PatternExpr(
     Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(33)))),

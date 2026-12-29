@@ -5,15 +5,12 @@ struct Session {
 }
 
 ///|
-pub fn create(
-  clock : @transport.Clock,
-  frames : @transport.BlockFrames,
-) -> Session {
+pub fn create(grid : @meter.TickGrid, frames : @meter.BlockFrames) -> Session {
   let window = @pattern.QueryWindow::from_span(
-    clock.block_span(frames, tempo=try! @transport.Tempo(1000.0)),
+    grid.block_span(frames, try! @meter.Tempo(1000.0)),
   ).unwrap()
-  let hz = (clock.ticks_per_cycle() / 240000L).to_int()
-  { run: @core.performance(clock, frames), profile: { hz, window, }, }
+  let hz = (grid.ticks_per_cycle() / 240000L).to_int()
+  { run: @core.performance(grid, frames), profile: { hz, window, }, }
 }
 
 ///|
@@ -32,9 +29,13 @@ pub fn[T] restart(c : BoundScore[T]) -> Unit {
 }
 
 ///|
-pub fn[T] replace(c : BoundScore[T], edit : @core.ScoreMatch) -> Bool {
+pub fn[T] replace(
+  c : BoundScore[T],
+  edit : @core.ScoreMatch,
+  now_tick : Int64,
+) -> Bool {
   @core.matches_candidate(edit, c.program) &&
-  @core.replace(c.target.session.run, edit)
+  @core.replace(c.target.session.run, edit, now_tick)
 }
 
 ///|
@@ -53,7 +54,7 @@ pub struct Profile {
 pub struct BoundScore[T] {
   priv target : Destination[T]
   program : @core.Program
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
 }
 
 ///|
@@ -70,7 +71,7 @@ pub fn[T] profile(target : Destination[T]) -> Profile {
 pub fn[T] bind(
   target : Destination[T],
   program : @core.Program,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> BoundScore[T] {
   { target, program, catalog, }
 }
@@ -86,6 +87,6 @@ pub fn[T] program(c : BoundScore[T]) -> @core.Program {
 }
 
 ///|
-pub fn[T] catalog(c : BoundScore[T]) -> @sound.Catalog {
+pub fn[T] catalog(c : BoundScore[T]) -> @palette.Catalog {
   c.catalog
 }

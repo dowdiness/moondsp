@@ -50,7 +50,7 @@ test "prop: held cues keep equal and unequal players independent through arbitra
           }
         } else if n == 6 {
           let refused = try {
-            p.set_tempo(@transport.Tempo(350.0))
+            p.set_tempo(@meter.Tempo(350.0))
             false
           } catch {
             @scheduler.FitError::RepeatShorterThanBlock => true
@@ -103,7 +103,7 @@ test "a held short loop cannot obtain the finite replay proof at 1000 bpm" {
   assert_false(short.selection.playback.capture_end(@scheduler.EndPosition()))
   assert_true(
     raised(() => {
-      ignore(short.selection.playback.with_tempo(@transport.Tempo(1000.0)))
+      ignore(short.selection.playback.with_tempo(@meter.Tempo(1000.0)))
     })
     is Some(@scheduler.FitError::RepeatShorterThanBlock),
   )

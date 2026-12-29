@@ -6,7 +6,7 @@ fn rendered(block : Int32, samples : Int32) -> Array[Double] raise {
   let steps = [ for i in 0..<16 => if i % 4 == 0 { Some(hit) } else { None } ]
   let hits = @step_hits.StepHits(
     @transport.Steps::over(steps[:], cycles=1),
-    @transport.Tempo(120.0),
+    @meter.Tempo(120.0),
     context~,
   )
   hits.start()
@@ -63,7 +63,7 @@ test "a fill and the main pattern both survive a stop and restart" {
   let (low, high) = kit()
   let rate = @transport.StepRate(steps=16)
   let beat = @transport.Steps([Some(low), None, None], rate)
-  let hits = @step_hits.StepHits(beat, @transport.Tempo(120.0), context~)
+  let hits = @step_hits.StepHits(beat, @meter.Tempo(120.0), context~)
   let fill = hits.cue(@transport.Steps([Some(high), None], rate))
   let output = context.make_buffer()
   let first_block = () => {
@@ -117,7 +117,7 @@ fn played_hits(
     block_size=block,
   )
   let steps = @transport.Steps::over(steps[:], cycles=1)
-  let hits = @step_hits.StepHits(steps, @transport.Tempo(120.0), context~)
+  let hits = @step_hits.StepHits(steps, @meter.Tempo(120.0), context~)
   hits.start()
   let output = context.make_buffer()
   let pcm : Array[Double] = []
@@ -209,7 +209,7 @@ test "a whole pattern replaced mid-bar plays from the next step, keeping the bar
 ///|
 test "a tempo change keeps the position: the next step lands where the rest of its distance takes it" {
   let reference = played_hits(1, BAR, grid(GROOVE), edits=[
-    (LATE, (hits, _) => hits.set_tempo(@transport.Tempo(150.0))),
+    (LATE, (hits, _) => hits.set_tempo(@meter.Tempo(150.0))),
   ])
   // At 49152 the bar is 49152 / 96000 through; step 10 is 10 / 16 through,
   // 0.1130 bars on, which at 150 BPM (76800 samples a bar) is 8678.4
@@ -219,7 +219,7 @@ test "a tempo change keeps the position: the next step lands where the rest of i
   for block in [64, 128, 256] {
     assert_true(
       played_hits(block, BAR, grid(GROOVE), edits=[
-        (LATE, (hits, _) => hits.set_tempo(@transport.Tempo(150.0))),
+        (LATE, (hits, _) => hits.set_tempo(@meter.Tempo(150.0))),
       ]) ==
       reference,
     )
@@ -255,11 +255,11 @@ fn onsets(
   let steps = @transport.Steps::over(names(text)[:], cycles=1)
   let sequencer = @transport.Sequencer(
     steps,
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   sequencer.start()
-  let frames = @transport.BlockFrames(256)
+  let frames = @meter.BlockFrames(256)
   let played = []
   for sample = 0; sample < BAR + BAR / 2; sample = sample + 256 {
     for edit in edits {
@@ -312,7 +312,7 @@ test "the onsets of the fixed groove and of each edit" {
   )
   inspect(
     onsets(GROOVE, edits=[
-      (LATE, (sequencer, _) => sequencer.set_tempo(@transport.Tempo(150.0))),
+      (LATE, (sequencer, _) => sequencer.set_tempo(@meter.Tempo(150.0))),
     ]),
     content=(
       #|0:low 12000:high 24000:low 36000:high 48000:low 57831:high 67431:low 77031:high 86631:low 96231:high 105831:low 115431:high 125031:low 134631:high

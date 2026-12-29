@@ -1,4 +1,8 @@
 import {
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/time",
-  "dowdiness/moondsp/transport",
 }
+
+import {
+  "dowdiness/moondsp/transport",
+} for "test"

@@ -211,7 +211,7 @@ pub fn[N, M] PatternStructure::map(
 
 ///|
 /// Pure structural and timing combinator tree parameterized by its leaf domain
-/// (`@sound.Sound`, `ControlInput`, or `Int32` slice index).
+/// (`@palette.Sound`, `ControlInput`, or `Int32` slice index).
 #internal(score_compilation)
 pub(all) enum PatternTree[L] {
   Leaf(L)
@@ -248,7 +248,7 @@ pub(all) enum ScoreControl {
   /// One that every sound has.
   Common(@control.Control)
   /// One that instruments declare by name, for the sounds listed in it.
-  Declared(@sound.DeclaredControl)
+  Declared(@palette.DeclaredControl)
 }
 
 ///|
@@ -281,11 +281,11 @@ pub fn ScoreControl::name(self : ScoreControl) -> String {
 #internal(score_compilation)
 pub(all) enum PatternExprKind {
   Combine(PatternStructure[PatternExpr])
-  Play(@sound.Note)
-  Chord(@sound.Sound, ReadOnlyArray[Int32])
+  Play(@palette.Note)
+  Chord(@palette.Sound, ReadOnlyArray[Int32])
   Reference(@identity.PatternNodeId, PatternExpr, label~ : String?)
   Jux(PatternExpr, PatternExpr)
-  Instruments(PatternExpr, PatternTree[@sound.Sound])
+  Instruments(PatternExpr, PatternTree[@palette.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
   Control(PatternExpr, ScoreControl, PatternTree[ControlInput])
 }
@@ -525,14 +525,14 @@ pub fn Pattern::events(
 /// One note per cycle on the default sound, pitched in MIDI note numbers.
 #as_free_fn
 pub fn Pattern::note(pitch : Double) -> Pattern {
-  Pattern::play(@sound.default_sound, pitch~)
+  Pattern::play(@palette.default_sound, pitch~)
 }
 
 ///|
 /// Play a sound of any catalog once per cycle, at its root pitch without `pitch`.
 #as_free_fn
-pub fn Pattern::play(sound : @sound.Sound, pitch? : Double) -> Pattern {
-  Pattern::from_kind(Play(@sound.Note(sound, pitch?)))
+pub fn Pattern::play(sound : @palette.Sound, pitch? : Double) -> Pattern {
+  Pattern::from_kind(Play(@palette.Note(sound, pitch?)))
 }
 
 ///|
@@ -553,7 +553,7 @@ pub fn Pattern::sound(
   name : String,
   pitch? : Double,
 ) -> Pattern raise UnknownSound {
-  guard @sound.Catalog::standard().find(name[:]) is Some(sound) else {
+  guard @palette.Catalog::standard().find(name[:]) is Some(sound) else {
     raise UnknownSound(name)
   }
   Pattern::play(sound, pitch?)

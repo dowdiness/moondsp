@@ -9,7 +9,7 @@ let no_instrument : InstrumentSet = InstrumentSet(0UL)
 let every_instrument : InstrumentSet = InstrumentSet(0UL.lnot())
 
 ///|
-fn InstrumentSet::of(sound : @sound.Sound) -> InstrumentSet {
+fn InstrumentSet::of(sound : @palette.Sound) -> InstrumentSet {
   match sound.kind {
     Instrument => InstrumentSet(1UL << sound.slot)
     Sample => no_instrument
@@ -25,7 +25,10 @@ fn InstrumentSet::union(
 }
 
 ///|
-fn InstrumentSet::contains(self : InstrumentSet, sound : @sound.Sound) -> Bool {
+fn InstrumentSet::contains(
+  self : InstrumentSet,
+  sound : @palette.Sound,
+) -> Bool {
   sound.kind is Instrument && (self.0 & (1UL << sound.slot)) != 0UL
 }
 

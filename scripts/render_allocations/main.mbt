@@ -748,16 +748,16 @@ fn[T] steps(table : Array[T?], cycles~ : Int32 = 1) -> @transport.Steps[T] {
 
 ///|
 fn[T] playing(steps : @transport.Steps[T]) -> @transport.Sequencer[T] {
-  let tempo = @transport.Tempo(1000.0) catch { _ => abort("tempo") }
-  let sample_rate = @transport.SampleRate(48000.0) catch { _ => abort("rate") }
+  let tempo = @meter.Tempo(1000.0) catch { _ => abort("tempo") }
+  let sample_rate = @meter.SampleRate(48000.0) catch { _ => abort("rate") }
   let sequencer = @transport.Sequencer(steps, tempo, sample_rate~)
   sequencer.start()
   sequencer
 }
 
 ///|
-fn frames() -> @transport.BlockFrames {
-  @transport.BlockFrames(128) catch {
+fn frames() -> @meter.BlockFrames {
+  @meter.BlockFrames(128) catch {
     _ => abort("frames")
   }
 }
@@ -882,7 +882,7 @@ fn demo(
   context : @dsp.DspContext,
   steps : @transport.Steps[@step_hits.Hit],
 ) -> @step_hits.StepHits {
-  @step_hits.StepHits(steps, @transport.Tempo(1000.0), context~) catch {
+  @step_hits.StepHits(steps, @meter.Tempo(1000.0), context~) catch {
     _ => abort("demo")
   }
 }
@@ -920,7 +920,7 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
     ],
   )
   let cues = [hits.cue(fill), hits.main]
-  let tempos = [@transport.Tempo(1000.0), @transport.Tempo(600.0)] catch {
+  let tempos = [@meter.Tempo(1000.0), @meter.Tempo(600.0)] catch {
     _ => abort("tempo")
   }
   hits.start()

@@ -1,7 +1,7 @@
 ///|
 /// The sample store of the browser host (ADR-0026 Decision 6): 64 sample
 /// numbers, waveforms up to 30 s at 48 kHz, and 32 MiB of samples in all.
-const SAMPLE_ENTRIES : Int32 = @sound.SAMPLE_ENTRIES
+const SAMPLE_ENTRIES : Int32 = @palette.SAMPLE_ENTRIES
 
 ///|
 /// Make the browser's sample store at `sample_rate`, with what `load` puts in
@@ -27,7 +27,7 @@ fn sample_store_init_with(
   playback_host.state = Ready(
     samples=store,
     rate~,
-    layout=@sound.CatalogBuffer(),
+    layout=@palette.CatalogBuffer(),
   )
   clear_playback_error()
   true
@@ -36,7 +36,7 @@ fn sample_store_init_with(
 ///|
 /// The built-in bank by sample number, built once so loading on the audio
 /// thread reads it without allocating.
-let bank : ArrayView[@sound.Sample] = @sound.Catalog::standard().samples()
+let bank : ArrayView[@palette.Sample] = @palette.Catalog::standard().samples()
 
 ///|
 #export_name("sample_layout_stage")
@@ -61,7 +61,7 @@ pub fn sample_layout_commit(count : Int32) -> Bool {
 
 ///|
 /// The number of samples in the built-in bank; sample number `n` is
-/// `@sound.Catalog::standard().samples()[n]`.
+/// `@palette.Catalog::standard().samples()[n]`.
 #export_name("sample_bank_count")
 pub fn sample_bank_count() -> Int32 {
   bank.length()
@@ -176,7 +176,7 @@ pub fn sample_load_commit() -> Bool {
 #export_name("sample_store_init")
 pub fn sample_store_init(sample_rate : Double) -> Bool {
   sample_store_init_with(sample_rate, (store, rate) => {
-    @sounds.load_generated(store, rate)
+    @presets.load_generated(store, rate)
   })
 }
 

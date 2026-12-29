@@ -14,7 +14,7 @@ fn player(
       sample_rate=@moondsp.SampleRate(RATE.to_double()),
       block_size~,
     ),
-    @sounds.standard(),
+    @presets.standard(),
   )
   assert_true(player.set_gain(gain))
   player

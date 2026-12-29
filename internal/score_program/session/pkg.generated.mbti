@@ -4,14 +4,14 @@ package "dowdiness/moondsp/internal/score_program/session"
 import {
   "dowdiness/moondsp/internal/score_program/internal/core",
   "dowdiness/moondsp/internal/score_program/session/internal/model",
-  "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/meter",
+  "dowdiness/moondsp/palette",
 }
 
 // Values
-pub fn[T] catalog(@model.BoundScore[T]) -> @sound.Catalog
+pub fn[T] catalog(@model.BoundScore[T]) -> @palette.Catalog
 
-pub fn create(@transport.Clock, @transport.BlockFrames) -> @model.Session
+pub fn create(@meter.TickGrid, @meter.BlockFrames) -> @model.Session
 
 pub fn[T] destination(T, @model.Session) -> @model.Destination[T]
 
@@ -21,7 +21,7 @@ pub fn[T] owner(@model.BoundScore[T]) -> T
 
 pub fn[T] program(@model.BoundScore[T]) -> @core.Program
 
-pub fn[T] replace(@model.BoundScore[T], @core.ScoreMatch) -> Bool
+pub fn[T] replace(@model.BoundScore[T], @core.ScoreMatch, Int64) -> Bool
 
 pub fn[T] restart(@model.BoundScore[T]) -> Unit
 

@@ -1,17 +1,17 @@
 ///|
 test "cue rejects a forked sample layout but accepts a prefix after additions" {
-  let buffer = @sound.CatalogBuffer()
+  let buffer = @palette.CatalogBuffer()
   let store = @moondsp.SampleStore(
-    max_entries=@sound.SAMPLE_ENTRIES,
+    max_entries=@palette.SAMPLE_ENTRIES,
     max_frames=FrameCount(8),
     capacity=ScalarCount(8),
   )
   let owner = test_player(catalog=buffer, samples=store)
   fn append(
-    base : @sound.Catalog,
+    base : @palette.Catalog,
     name : String,
     midi : Double,
-  ) -> @sound.Catalog {
+  ) -> @palette.Catalog {
     try! base.add_sample(name[:], root=try! @moondsp.RootPitch(midi))
   }
   let base = owner.catalog()
@@ -28,7 +28,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
     }
     assert_eq(player.state(), Empty)
   }
-  fn stage(i : Int32, name : String) -> @sound.LayoutStatus {
+  fn stage(i : Int32, name : String) -> @palette.LayoutStatus {
     buffer.stage(
       index=i,
       name_codes=Array::makei(name.length(), j => name[j].to_int()),
@@ -83,7 +83,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
 
 ///|
 fn test_drum(
-  drum : @sound.Sound,
+  drum : @palette.Sound,
 ) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
   let freq = match drum.name() {
     "bd" => 60.0
@@ -104,9 +104,15 @@ fn test_drum(
 ///|
 /// The test drums, and `voice` for every other instrument.
 fn drums_and(
-  voice : (@sound.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError,
-) -> (@sound.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
-  i => if i.code() <= @sound.open_hat.code() { test_drum(i) } else { voice(i) }
+  voice : (@palette.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError,
+) -> (@palette.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError {
+  i => {
+    if i.code() <= @palette.open_hat.code() {
+      test_drum(i)
+    } else {
+      voice(i)
+    }
+  }
 }
 
 ///|
@@ -123,7 +129,7 @@ let default_test_sampler : @sound_bank.SamplerVoice = {
 }
 
 ///|
-fn test_voice(_ : @sound.Sound) -> @sound_bank.NoteVoice {
+fn test_voice(_ : @palette.Sound) -> @sound_bank.NoteVoice {
   {
     waveform: Sine,
     envelope: @sound_bank.Envelope(
@@ -142,7 +148,7 @@ fn test_voice(_ : @sound.Sound) -> @sound_bank.NoteVoice {
 fn test_player(
   sample_rate~ : Double = 48000.0,
   block_size~ : Int32 = 128,
-  catalog~ : &@sound.CatalogReader = @sound.Catalog::standard(),
+  catalog~ : &@palette.CatalogReader = @palette.Catalog::standard(),
   samples? : @moondsp.SampleStore,
 ) -> Player raise {
   let ctx = @moondsp.DspContext(
@@ -556,7 +562,7 @@ test "a custom note template plays through the player with Note on its oscillato
 
 ///|
 test "a NoteVoice template renders the layout and bindings note instruments always had" {
-  let base_voice = test_voice(@sound.standard_instruments[0])
+  let base_voice = test_voice(@palette.standard_instruments[0])
   let voice : @sound_bank.NoteVoice = {
     ..base_voice,
     waveform: Saw,
@@ -613,7 +619,7 @@ fn setup_error(
 ///|
 /// What `Sounds` raised, if it raised, with the test drums, `sampler` and `instrument`.
 fn sounds_error(
-  instrument : (@sound.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError,
+  instrument : (@palette.Sound) -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchError,
   sampler~ : @sound_bank.SamplerVoice = default_test_sampler,
 ) -> @sound_bank.SoundsError? {
   ignore(
@@ -628,7 +634,7 @@ fn sounds_error(
 
 ///|
 test "a player names the instrument whose template makes no pool, apart from the format" {
-  let bass = @sound.bass
+  let bass = @palette.bass
   let valid_sounds = @sound_bank.Sounds(
     instrument=drums_and(i => test_voice(i).to_patch()),
     sampler=() => default_test_sampler.to_patch(),
@@ -673,7 +679,7 @@ test "a score with a sound that makes no voices is refused before it can be play
     .shaped_by(b.adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3))
   })
   let sounds = p.sounds
-    .add_instrument("good", test_voice(@sound.bass).to_patch())
+    .add_instrument("good", test_voice(@palette.bass).to_patch())
     .add_instrument("open", @sound_bank.VoicePatch(ungated, voices=2))
   let error = raised(() => ignore(p.compile("note(\"60\")", sounds~)))
   guard error is Some(Refused(UnplayableSound(sound, UngatedEnvelope(_)))) else {
@@ -684,9 +690,9 @@ test "a score with a sound that makes no voices is refused before it can be play
 
 ///|
 test "Sounds parses voice parameters and rejects invalid fields or non-positive polyphony up front" {
-  let bass = @sound.bass
+  let bass = @palette.bass
   let only_bass = (change : (@sound_bank.NoteVoice) -> @sound_bank.NoteVoice) => {
-    (i : @sound.Sound) => {
+    (i : @palette.Sound) => {
       let voice = test_voice(i)
       (if i == bass { change(voice) } else { voice }).to_patch()
     }
@@ -1343,7 +1349,7 @@ test "shared delay retimes when player tempo changes" {
   let player = test_player()
   tracked(player, "bpm(120); note(\"60\").delay(0.5)").start()
   assert_eq(player.bus.delay.bpm(), 120.0)
-  player.set_tempo(@transport.Tempo(180.0))
+  player.set_tempo(@meter.Tempo(180.0))
   assert_eq(player.bus.delay.bpm(), 180.0)
   // At 180 BPM (1/3 s per beat) and 48000 Hz: left = 0.75 * 16000 = 12000 samples.
   assert_true((player.bus.delay.left_delay_samples() - 12000.0).abs() < 1.0e-5)
@@ -1538,11 +1544,11 @@ test ".duck() applied to a stack does not self-duck the kick trigger" {
 /// The left output of `text`, with the samples `bd` and `tone` added.
 fn play_with_own_bd(text : String) -> Array[Float] raise {
   let root = @moondsp.RootPitch(60.0)
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
     .add_sample("bd", root~)
     .add_sample("tone", root~)
   let store = @moondsp.SampleStore(
-    max_entries=@sound.SAMPLE_ENTRIES,
+    max_entries=@palette.SAMPLE_ENTRIES,
     max_frames=FrameCount(8192),
     capacity=ScalarCount(16384),
   )

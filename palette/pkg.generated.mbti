@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/score/sound"
+package "dowdiness/moondsp/palette"
 
 import {
   "dowdiness/moondsp/control",

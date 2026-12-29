@@ -22,7 +22,7 @@ priv struct WrittenValue {
 ///|
 priv struct GivenValue {
   value : ControlValue
-  as_known : @sound.EffectValue
+  as_known : @palette.EffectValue
 }
 
 ///|

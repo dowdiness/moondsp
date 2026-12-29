@@ -3,8 +3,8 @@ test "seven steps spread over a bar play as septuplets" {
   let hi_hat = [ for step in 0..<7 => Some(step) ]
   let sequencer = @transport.Sequencer(
     @transport.Steps::over(hi_hat[:], cycles=1),
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   sequencer.start()
   assert_eq(played(sequencer, [127, 1024], 96001L), [
@@ -26,8 +26,8 @@ test "two cycles of drum steps play at the transport tempo under different block
   for partition in [[256], [127, 1024, 17]] {
     let sequencer = @transport.Sequencer(
       @transport.Steps::over(table[:], cycles=2),
-      @transport.Tempo(120.0),
-      sample_rate=@transport.SampleRate(48000.0),
+      @meter.Tempo(120.0),
+      sample_rate=@meter.SampleRate(48000.0),
     )
     sequencer.start()
     assert_eq(played(sequencer, partition, 192001L), expected)
@@ -39,15 +39,15 @@ test "tempo changes preserve the phase of a running two-cycle grid" {
   let table = [ for step in 0..<8 => Some(step) ]
   let sequencer = @transport.Sequencer(
     @transport.Steps::over(table[:], cycles=2),
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   sequencer.start()
   // At 108000 the playhead is halfway through step 4. Halving the tempo
   // leaves half of a new 48000-sample step before step 5.
   assert_eq(
     played(sequencer, [127, 4096], 300000L, changes=[
-      (108000L, SetTempo(@transport.Tempo(60.0))),
+      (108000L, SetTempo(@meter.Tempo(60.0))),
     ]),
     [
       (0L, 0),
@@ -71,22 +71,22 @@ test "a new pattern starts at the current clock position in the next block" {
   let replacement = [ for step in 0..<8 => Some(10 + step) ]
   let sequencer = @transport.Sequencer(
     @transport.Steps::over(old[:], cycles=1),
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   let fill = sequencer.track.cue(
     @transport.Steps::over(replacement[:], cycles=2),
   )
   sequencer.start()
   advance_to(sequencer, [1024], 118000L)
-  assert_true(sequencer.begin_block(@transport.BlockFrames(4000)) is Ready)
+  assert_true(sequencer.begin_block(@meter.BlockFrames(4000)) is Ready)
   fill.play()
   assert_eq(sequencer.track.playhead.index(), 1)
   assert_true(
     sequencer.track.next_onset() is Step(offset=2000, payload=Some(1), ..),
   )
   assert_true(sequencer.track.next_onset() is End)
-  assert_true(sequencer.begin_block(@transport.BlockFrames(2000)) is Ready)
+  assert_true(sequencer.begin_block(@meter.BlockFrames(2000)) is Ready)
   assert_eq(sequencer.track.playhead.index(), 5)
   assert_eq(sequencer.track.playhead.phase(), @time.Rational(1L, 6L))
   assert_true(sequencer.track.next_onset() is End)
@@ -102,8 +102,8 @@ test "a pattern can span bars without landing on each bar line" {
   assert_eq(steps.step_rate(), @transport.StepRate(steps=7, cycles=2))
   let sequencer = @transport.Sequencer(
     steps,
-    @transport.Tempo(120.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    sample_rate=@meter.SampleRate(48000.0),
   )
   sequencer.start()
   assert_eq(played(sequencer, [127, 1024], 192001L), [
@@ -129,8 +129,8 @@ test "a long loop reaches its exact high step at the maximum sample rate" {
   // cycle 12000 and half a cycle: step 48002 in a four-steps-per-cycle grid.
   let table = [ for i in 0..<65536 => if i == 48002 { Some(i) } else { None } ]
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(1000.0),
-    @transport.SampleRate(384000.0),
+    @meter.Tempo(1000.0),
+    @meter.SampleRate(384000.0),
   )
   let track = @transport.Track(
     @transport.Steps::over(table[:], cycles=16384),
@@ -138,7 +138,7 @@ test "a long loop reaches its exact high step at the maximum sample rate" {
   )
   clock.start()
   assert_true(clock.advance(1105966080U) is Completed)
-  assert_true(clock.begin_block(@transport.BlockFrames(1)) is Completed)
+  assert_true(clock.begin_block(@meter.BlockFrames(1)) is Completed)
   assert_true(track.begin_block() is Ready)
   assert_eq(track.playhead.index(), 48002)
   assert_true(track.next_onset() is Step(offset=0, payload=Some(48002), ..))

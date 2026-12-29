@@ -150,7 +150,7 @@ fn wire_span(
 fn decode_source_map(
   value : Json,
   input : String,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> SourceMap raise PlaybackWireError {
   guard value is Object(fields) &&
     fields.length() == 5 &&
@@ -288,7 +288,7 @@ fn decode_source_map(
 ///|
 fn decode_playback_wire(
   wire : String,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> PlaybackInput raise PlaybackWireError {
   guard wire.length() <= PLAYBACK_WIRE_LIMIT else {
     raise InvalidWire("playback input exceeds wire limit")
@@ -339,7 +339,7 @@ fn decode_playback_wire(
 /// Compilation still performs strict grammar and runtime admission checks.
 pub fn PlaybackInput::decode_wire(
   wire : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> Result[PlaybackInput, String] {
   try decode_playback_wire(wire, catalog) catch {
     InvalidWire(message) => Err(message)

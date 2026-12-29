@@ -27,7 +27,7 @@ fn seed_silence() -> @identity.ContentSeed {
 }
 
 ///|
-fn seed_note(note : @sound.Note) -> @identity.ContentSeed {
+fn seed_note(note : @palette.Note) -> @identity.ContentSeed {
   @identity.ContentSeed::from_text(note.content())
 }
 
@@ -39,7 +39,7 @@ fn seed_chord(notes : ReadOnlyArray[Int32]) -> @identity.ContentSeed {
 }
 
 ///|
-fn seed_voice_leaf(sound : @sound.Sound) -> @identity.ContentSeed {
+fn seed_voice_leaf(sound : @palette.Sound) -> @identity.ContentSeed {
   @identity.ContentSeed::from_text("instrument:\{sound.name()}")
 }
 

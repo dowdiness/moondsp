@@ -6,18 +6,18 @@ fn follow_places(
   moments : Array[(Int64, Int64)],
 ) -> (String, Int32, Double) raise {
   let effect = (name, inputs : Array[String]) => {
-    let inputs = inputs.map(name => @sound.EffectInput::{
+    let inputs = inputs.map(name => @palette.EffectInput::{
       name,
       is_needed: false,
     })
-    @sound.Effect(name, inputs~, refusal=None)
+    @palette.Effect(name, inputs~, refusal=None)
   }
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
     .add_effect(effect("echo", ["time", "level"]))
     .add_effect(effect("dull", []))
   let pools = ReadOnlyArray::from_array(
     Array::make(
-      1 + @sound.standard_instruments.length(),
+      1 + @palette.standard_instruments.length(),
       @compiled.PoolProfile(
         keys=@control.Control::all(),
         max_voices=1,
@@ -31,10 +31,10 @@ fn follow_places(
   ).compile(@compiled.Request(window~, hz=48000, pools~))
   let (program, _, { written, sections, }) = @compiled.unpack(output)
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    @meter.SampleRate(48000.0),
   )
-  let run = @core.performance(clock, @transport.BlockFrames(128))
+  let run = @core.performance(clock.grid(), @meter.BlockFrames(128))
   @core.restart(run, program)
   let bus = @read.bus_reader()
   let reader = @read.place_reader(bus)
@@ -51,7 +51,12 @@ fn follow_places(
     let before = @build.visits(bus)
     let (n, d) = moment
     let said = []
-    @read.read_at(reader, run, program, clock.ticks_per_cycle() * n / d)
+    @read.read_at(
+      reader,
+      run,
+      program,
+      clock.tick() + clock.ticks_per_cycle() * n / d,
+    )
     while true {
       let part = @read.next_part(reader)
       guard part >= 0 else { break }

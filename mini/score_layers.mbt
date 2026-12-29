@@ -2,7 +2,7 @@
 /// Immutable lowered roots and source positions of a resolved Mini score,
 /// with no parser state or mutable caches.
 priv struct MiniSources {
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
   /// Where the author wrote what sounds, for finding the line of an onset.
   origins : SourceMap?
   roots : Map[String?, @score.PatternExpr]
@@ -18,7 +18,7 @@ priv struct MiniSources {
 
 ///|
 fn MiniSources::MiniSources(
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   origins : SourceMap?,
   parser : Parser,
   graph : LoweredGraph,
@@ -348,9 +348,9 @@ fn SourceMap::serials_in(self : SourceMap, span : MiniSpan) -> Set[Int64] {
 /// Evaluate heard samples through `@score.PatternExpr::each_heard_sample_at`
 /// (shared with `PreparedScore::from_pattern` / `from_song`), ordered by
 /// earliest audible source position.
-fn MiniSources::samples(self : MiniSources) -> ArrayView[@sound.Sample] {
+fn MiniSources::samples(self : MiniSources) -> ArrayView[@palette.Sample] {
   let first_at : Map[Int32, Int32] = Map([])
-  let heard : Array[@sound.Sound] = []
+  let heard : Array[@palette.Sound] = []
   for _, root in self.roots {
     root.each_heard_sample_at(
       expr_pos=expr => self.leaf_pos.get(expr).unwrap_or(0),

@@ -236,7 +236,7 @@ fn parse_play_source(
   let (_, _, sources) = fresh_sources(
     input,
     next_text_epoch(),
-    @sound.Catalog::standard(),
+    @palette.Catalog::standard(),
   ) catch {
     _ => abort("draft identities exhausted")
   }
@@ -244,7 +244,7 @@ fn parse_play_source(
     let source = parse_source(
       input,
       origins=sources,
-      catalog=@sound.Catalog::standard(),
+      catalog=@palette.Catalog::standard(),
     )
     if query_window is Some(window) {
       ignore(source.admit(window))

@@ -7,6 +7,7 @@ import {
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/time",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/transport",
 }
 

@@ -13,13 +13,13 @@ fn burst_player(
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store)
   @player.Player(
     ctx,
-    @sounds.standard(),
+    @presets.standard(),
     missing_samples=Loaded(sample => {
       requests.push(sample.sound.name())
       if sample.waveform is Recorded {
         raise HostOffline
       }
-      @sounds.load_generated(store, rate, samples=[sample])
+      @presets.load_generated(store, rate, samples=[sample])
       during_load()
     }),
   )
@@ -207,7 +207,7 @@ test "a load cannot replace voices admitted at a different clock position" {
         if advance {
           assert_true(player.process() is None)
         } else {
-          player.set_tempo(@transport.Tempo(90))
+          player.set_tempo(@meter.Tempo(90))
         }
       }
     })

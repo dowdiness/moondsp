@@ -101,7 +101,7 @@ test "replacing Pattern with Song or vice versa is refused with RestartRequired"
 
 ///|
 test "Player::compile collects and loads samples that a pattern plays" {
-  let base = @sound.Catalog::standard()
+  let base = @palette.Catalog::standard()
   let sample = base.samples()[0]
   let phrase = @score.stack([
     @score.play(sample.sound),
@@ -122,7 +122,7 @@ test "Player::compile collects and loads samples that a pattern plays" {
 
 ///|
 test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-limit DAG" {
-  let base = @sound.Catalog::standard()
+  let base = @palette.Catalog::standard()
   let extended = base.add_sample(
     "foreign_fx",
     root=try! @moondsp.RootPitch(60.0),
@@ -161,7 +161,7 @@ test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-
 
 ///|
 test "same-named distinct sections retain their own samples in Cue::samples()" {
-  let base = @sound.Catalog::standard()
+  let base = @palette.Catalog::standard()
   let sample = base.samples()[0]
   let song = @song.arrange(
     [
@@ -199,10 +199,10 @@ test "parsed Mini patterns and songs request only actually heard samples" {
   let text = "note(\"C4\").s(\"burst piano_c4\")"
   let song_text =
     #|song(section("a", 1, note("C4").s("burst piano_c4")), part("p", "a"))
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   let burst = catalog.sample(catalog.find("burst").unwrap()).unwrap()
   let store = @moondsp.SampleStore(
-    max_entries=@sound.SAMPLE_ENTRIES,
+    max_entries=@palette.SAMPLE_ENTRIES,
     max_frames=FrameCount(64),
     capacity=ScalarCount(64),
   )
@@ -250,7 +250,7 @@ test "parsed Mini patterns and songs request only actually heard samples" {
 
 ///|
 test "Cue::samples requests every sample that plays under degrade, loopCycle, ply, and slice (#751)" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   let ping = catalog.sample(catalog.find("ping").unwrap()).unwrap()
   let cases = [
     "note(\"60?\").s(\"ping\").loopCycle(3)", "s(\"ping?\").loopCycle(3)", "note(\"60\").s(\"ping\").slow(2).loopCycle(1).ply(2)",
@@ -258,7 +258,7 @@ test "Cue::samples requests every sample that plays under degrade, loopCycle, pl
   ]
   for text in cases {
     let store = @moondsp.SampleStore(
-      max_entries=@sound.SAMPLE_ENTRIES,
+      max_entries=@palette.SAMPLE_ENTRIES,
       max_frames=FrameCount(64),
       capacity=ScalarCount(64),
     )
@@ -309,11 +309,11 @@ test "Cue::samples requests every sample that plays under degrade, loopCycle, pl
 
 ///|
 test "a player whose samples come later plays them from the note after they came" {
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   let ping = catalog.sample(catalog.find("ping").unwrap()).unwrap()
   let player = () => {
     let store = @moondsp.SampleStore(
-      max_entries=@sound.SAMPLE_ENTRIES,
+      max_entries=@palette.SAMPLE_ENTRIES,
       max_frames=FrameCount(64),
       capacity=ScalarCount(64),
     )

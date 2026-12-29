@@ -1,0 +1,8 @@
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/meter",
+  "dowdiness/moondsp/palette",
+  "dowdiness/moondsp/pitch",
+  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/time",
+}

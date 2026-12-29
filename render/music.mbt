@@ -60,7 +60,7 @@ const BLOCK : Int32 = 128
 /// Validate caller-supplied sizes before building voices or allocating PCM.
 priv struct Request {
   end_ : Endpoint?
-  rate : @transport.SampleRate
+  rate : @meter.SampleRate
 }
 
 ///|
@@ -78,7 +78,7 @@ fn Request::Request(
 ///|
 fn Request::window(
   self : Request,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
   song : @time.Rational?,
   ending : Ending,
 ) -> @cuts.Window raise RenderError {
@@ -108,7 +108,7 @@ fn Request::window(
 pub fn player(
   sample_rate~ : Int32 = 48000,
   block_size~ : Int32 = BLOCK,
-  sounds~ : @sound_bank.Sounds = @sounds.standard(),
+  sounds~ : @sound_bank.Sounds = @presets.standard(),
 ) -> @player.Player raise RenderError {
   let ctx = standard_context(standard_rate(sample_rate), block_size~)
   @player.Player(
@@ -146,7 +146,7 @@ pub fn[S : @player.Source] audio(
   ending~ : Ending = Cut,
   sample_rate~ : Int32 = 48000,
   bpm? : Double,
-  sounds~ : @sound_bank.Sounds = @sounds.standard(),
+  sounds~ : @sound_bank.Sounds = @presets.standard(),
 ) -> Audio raise RenderError {
   let request = Request(length, sample_rate)
   let override_tempo = match bpm {
@@ -162,7 +162,7 @@ pub fn[S : @player.Source] audio(
     Some(value) => value
     None => {
       let authored = info.bpm()
-      @transport.Tempo(authored) catch {
+      @meter.Tempo(authored) catch {
         _ => raise InvalidMusic(InvalidTempo(authored))
       }
     }
@@ -212,8 +212,8 @@ pub fn[S : @player.Source] audio(
 }
 
 ///|
-fn recording_tempo(bpm : Double) -> @transport.Tempo raise RenderError {
-  @transport.Tempo(bpm) catch {
+fn recording_tempo(bpm : Double) -> @meter.Tempo raise RenderError {
+  @meter.Tempo(bpm) catch {
     _ => raise InvalidTempo(bpm)
   }
 }

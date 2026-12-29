@@ -3,7 +3,7 @@ priv struct ScoreCompiler {
   instructions : Array[Instruction]
   children : Array[InstructionId]
   cumulative_weights : Array[Int32]
-  sounds : Array[@sound.Sound]
+  sounds : Array[@palette.Sound]
   control_keys : Array[@control.Control]
   control_index : Map[@control.Control, ControlSlot]
   buses : Array[SignalBus]
@@ -52,7 +52,7 @@ fn ScoreCompiler::emit(
 ///|
 fn ScoreCompiler::intern_sound(
   self : ScoreCompiler,
-  sound : @sound.Sound,
+  sound : @palette.Sound,
 ) -> SoundId {
   for index in 0..<self.sounds.length() {
     if self.sounds[index] == sound {
@@ -393,7 +393,7 @@ fn[L] ScoreCompiler::compile_tree(
 ///|
 fn ScoreCompiler::compile_voice_tree(
   self : ScoreCompiler,
-  tree : PatternTree[@sound.Sound],
+  tree : PatternTree[@palette.Sound],
 ) -> InstructionId raise VmCompileError {
   self.compile_tree(
     tree,
@@ -933,6 +933,17 @@ pub fn ScoreProgram::compile_expr(
 ///|
 /// Compile a multi-section song arrangement into a single flat `ScoreProgram`.
 pub fn ScoreProgram::compile_song(
+  sections : ArrayView[SongSection],
+  duration~ : @time.Rational,
+  repeat~ : Bool = false,
+) -> ScoreProgram raise VmCompileError {
+  ScoreProgram::compile_song_anchored(sections, duration~, repeat~)
+}
+
+///|
+/// Compile a multi-section song arrangement with source anchors for editor/live diagnostics.
+#internal(score_compilation)
+pub fn ScoreProgram::compile_song_anchored(
   sections : ArrayView[SongSection],
   duration~ : @time.Rational,
   repeat~ : Bool = false,

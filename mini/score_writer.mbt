@@ -76,9 +76,9 @@ fn ScoreWriter::rational(
 ///|
 priv enum Instruction {
   Silence(String)
-  Note(@sound.Note, @identity.SourceAtomId?, String)
-  Chord(@sound.Sound, Array[Int32], @identity.SourceAtomId?, String)
-  Voice(@sound.Sound, String)
+  Note(@palette.Note, @identity.SourceAtomId?, String)
+  Chord(@palette.Sound, Array[Int32], @identity.SourceAtomId?, String)
+  Voice(@palette.Sound, String)
   Number(String, Double)
   SliceIndex(Int32, Int32, String)
   Signal(String, MiniSignal, @identity.SourceAtomId?)

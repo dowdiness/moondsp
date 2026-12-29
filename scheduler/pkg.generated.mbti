@@ -9,8 +9,9 @@ import {
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/port",
+  "dowdiness/moondsp/meter",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
-  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "dowdiness/moondsp/voice",
@@ -20,7 +21,7 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo, sounds~ : ReadOnlyArray[PoolSpec], places~ : PlaceSpecs) -> ExecutableScore raise FitError
+pub fn at(@port.Candidate[PatternScheduler], @meter.Tempo, sounds~ : ReadOnlyArray[PoolSpec], places~ : PlaceSpecs) -> ExecutableScore raise FitError
 
 pub fn comparison(@port.Key, Exchange) -> @port.Pair raise ReplaceError
 
@@ -30,7 +31,7 @@ pub fn[T] compile_steps_auto(@pattern.Pat[T], max_steps? : Int32) -> @transport.
 
 pub fn destination(@port.Key, PatternScheduler) -> @port.Destination[PatternScheduler]
 
-pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @transport.BlockFrames) -> @pattern.QueryWindow
+pub fn max_query_window_for(sample_rate~ : @meter.SampleRate, frames~ : @meter.BlockFrames) -> @pattern.QueryWindow
 
 pub let no_places : PlaceSpecs
 
@@ -56,12 +57,12 @@ pub suberror ReplaceError {
 
 #derive(@debug.Debug)
 pub(all) suberror SampleError {
-  Missing(@sound.Sample)
-  NotInstalled(@sound.Sample)
-  LoadFailed(@sound.Sample, Error)
+  Missing(@palette.Sample)
+  NotInstalled(@palette.Sample)
+  LoadFailed(@palette.Sample, Error)
 }
 pub fn SampleError::message(Self) -> String
-pub fn SampleError::sample(Self) -> @sound.Sample
+pub fn SampleError::sample(Self) -> @palette.Sample
 pub impl Show for SampleError
 
 #derive(Eq, @debug.Debug)
@@ -101,8 +102,8 @@ pub struct ExecutableScore {
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
 pub fn ExecutableScore::prepare(Self, between? : () -> Unit) -> Exchange
 pub fn ExecutableScore::restart(Self) -> Unit
-pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
-pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
+pub fn ExecutableScore::tempo(Self) -> @meter.Tempo
+pub fn ExecutableScore::with_tempo(Self, @meter.Tempo) -> Self raise FitError
 
 type Onset
 pub fn Onset::atom(Self) -> Int64
@@ -115,7 +116,7 @@ pub fn Onset::part_index(Self) -> Int32
 pub fn Onset::pitch(Self) -> Double
 pub fn Onset::playback(Self) -> OnsetPlayback
 pub fn Onset::repetition(Self) -> Int64
-pub fn Onset::sound(Self) -> @sound.Sound
+pub fn Onset::sound(Self) -> @palette.Sound
 pub fn Onset::source_start(Self) -> Double
 pub fn Onset::write_binding_serials(Self, Array[Double], Int32, Int32) -> Int32
 
@@ -129,7 +130,7 @@ pub fn OnsetPlayback::empty() -> Self
 pub fn OnsetPlayback::slice(Self) -> SampleSlice?
 
 type PatternScheduler
-pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, sounds~ : ReadOnlyArray[PoolSpec]) -> Self raise SetupError
+pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @meter.Tempo, ctx~ : @dsp.DspContext, sounds~ : ReadOnlyArray[PoolSpec]) -> Self raise SetupError
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::cycle_position(Self) -> Double
@@ -139,13 +140,13 @@ pub fn PatternScheduler::observe_dispatch(Self, ((Int64, Onset) -> Unit)?) -> Un
 pub fn PatternScheduler::observe_signals(Self, ((Int64, Int64, Int64, Double, Double) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_voices(Self, ((Int32, Onset, @voice.VoiceSlice) -> Unit)?) -> Unit
 pub fn PatternScheduler::places_sound(Self) -> Bool
-pub fn PatternScheduler::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus
+pub fn PatternScheduler::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @meter.ClockStatus
 pub fn PatternScheduler::rejected_note_count(Self) -> Int32
 pub fn PatternScheduler::reset_transport(Self) -> Unit
 pub fn PatternScheduler::sample_counter(Self) -> Int64
-pub fn PatternScheduler::sample_rate(Self) -> @transport.SampleRate
-pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitError
-pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
+pub fn PatternScheduler::sample_rate(Self) -> @meter.SampleRate
+pub fn PatternScheduler::set_tempo(Self, @meter.Tempo) -> Unit raise FitError
+pub fn PatternScheduler::tempo(Self) -> @meter.Tempo
 pub fn PatternScheduler::voices(Self, Int32) -> @voice.VoicePool[@control.Control]
 pub impl @cuts.Performance for PatternScheduler
 

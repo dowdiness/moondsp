@@ -10,7 +10,7 @@ const CAPTURE_WORK_LIMIT : Double = 65536.0
 /// to the event (even when a control pattern is silent at the onset).
 pub struct CapturedOnset {
   at : @time.Rational
-  note : @sound.Note
+  note : @palette.Note
   controls : @pattern.ControlMap
   bound_controls : ArrayView[@control.Control]
 }
@@ -41,7 +41,7 @@ pub(all) suberror CaptureError {
 pub fn capture_pattern(
   input : String,
   window : @pattern.QueryWindow,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> PatternSlice raise CaptureError {
   let source = parse_source(input, catalog~) catch {
     problem => raise InvalidSource(problem)

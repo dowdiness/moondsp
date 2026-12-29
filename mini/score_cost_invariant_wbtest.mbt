@@ -1,6 +1,6 @@
 ///|
 fn build_pool_keys(
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   inst_params : Array[Array[@control.Control]],
 ) -> FixedArray[ReadOnlyArray[@control.Control]] {
   let mut max_pool = pool_count - 1
@@ -40,7 +40,7 @@ fn build_pool_keys(
 ///|
 fn verify_score_cost_invariants(
   text : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
   pool_keys~ : FixedArray[ReadOnlyArray[@control.Control]] = FixedArray::make(
     pool_count, score_controls,
   ),
@@ -65,8 +65,8 @@ fn verify_score_cost_invariants(
   let onset_controls = @read.Controls(slots=max_slots)
   let follow_controls = @read.Controls()
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    @meter.SampleRate(48000.0),
   )
   let image = ScoreImage(score.words)
   let material = image.material_for_part(0)
@@ -86,7 +86,7 @@ fn verify_score_cost_invariants(
   for w in 0..<windows {
     let lo = @time.Rational((w * 2).to_int64(), 45L)
     let hi = @time.Rational(((w + 1) * 2).to_int64(), 45L)
-    let target_sample = clock.sample_at(@transport.reachable(lo).unwrap())
+    let target_sample = clock.sample_at(@meter.reachable(lo).unwrap())
     if target_sample > clock.sample() {
       let delta = (target_sample - clock.sample())
         .to_int()
@@ -127,7 +127,7 @@ fn verify_score_cost_invariants(
           )
         }
         let follow_before = @build.visits(bus_follow)
-        if follow_controls.read_follow(binding, bus_follow, clock) {
+        if follow_controls.read_follow(binding, bus_follow, clock.tick()) {
           for k in keys {
             if @read.follows(binding, k) {
               let sampled = follow_controls[k]

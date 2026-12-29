@@ -228,7 +228,7 @@ test "a mistake in one literal keeps the identity of the rest of its expression"
 test "a mistake in a control string keeps the literals after it" {
   let facts = recognize_mini_source(
     "stack(note(\"c4\").gain(\"0.5 y\"), s(\"bd sd\"))",
-    catalog=@sound.Catalog::standard(),
+    catalog=@palette.Catalog::standard(),
   )
   assert_eq(facts.literals.map(literal => literal.kind), ["note", "sound"])
   assert_eq(facts.atoms.map(atom => atom.kind), ["note", "sound", "sound"])

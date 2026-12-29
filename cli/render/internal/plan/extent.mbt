@@ -19,7 +19,7 @@ pub enum Extent {
 }
 
 ///|
-fn Extent::Extent(info : @mini.ScoreInfo, tempo : @transport.Tempo) -> Extent {
+fn Extent::Extent(info : @mini.ScoreInfo, tempo : @meter.Tempo) -> Extent {
   let zero = @time.Rational::zero()
   match info.layout() {
     Song(duration, repeat=false) => WholeSong(duration)
@@ -41,7 +41,7 @@ fn Extent::Extent(info : @mini.ScoreInfo, tempo : @transport.Tempo) -> Extent {
 fn Extent::one_pass(
   settles : @time.Rational,
   pass : @time.Rational,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
 ) -> Extent {
   let settles = @cmp.maximum(settles, @time.Rational::zero())
   try {

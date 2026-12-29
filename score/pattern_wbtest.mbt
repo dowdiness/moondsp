@@ -1,7 +1,11 @@
 ///|
 test "PatternExpr hash_seed collision does not alias distinct values" {
-  let note_a = PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=60.0)))
-  let note_b = PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=61.0)))
+  let note_a = PatternExpr(
+    Play(@palette.Note(@palette.default_sound, pitch=60.0)),
+  )
+  let note_b = PatternExpr(
+    Play(@palette.Note(@palette.default_sound, pitch=61.0)),
+  )
   let map : Map[PatternExpr, Int32] = Map([])
   map[note_a] = 1
   map[note_b] = 2
@@ -13,7 +17,9 @@ test "PatternExpr hash_seed collision does not alias distinct values" {
   assert_true(note_a == note_a)
   assert_eq(Hash::hash(note_a), Hash::hash(note_a))
   // PatternExpr equality is pointer identity (physical_equal) for DAG memoization.
-  let dup_a = PatternExpr(Play(@sound.Note(@sound.default_sound, pitch=60.0)))
+  let dup_a = PatternExpr(
+    Play(@palette.Note(@palette.default_sound, pitch=60.0)),
+  )
   assert_true(note_a != dup_a)
   map[dup_a] = 3
   assert_eq(map.length(), 3)
@@ -62,7 +68,7 @@ test "SourceAnchors propagates atom, signal, and binding without altering Conten
   let bind_id = @identity.ReferenceBindingId::ReferenceBindingId(epoch, 60L)
 
   let chord = PatternExpr(
-    Chord(@sound.default_sound, ReadOnlyArray::from_array([60, 64, 67])),
+    Chord(@palette.default_sound, ReadOnlyArray::from_array([60, 64, 67])),
   )
   let ref_site = @identity.PatternNodeId::from_string("ref:lead:0")
   let ref_expr = PatternExpr(Reference(ref_site, chord, label=Some("lead")))

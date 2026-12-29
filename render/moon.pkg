@@ -10,9 +10,10 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/scheduler",
-  "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/sounds",
+  "dowdiness/moondsp/palette",
+  "dowdiness/moondsp/presets",
   "dowdiness/moondsp/time",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/transport",
 }
 
