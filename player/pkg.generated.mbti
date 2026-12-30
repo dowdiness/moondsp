@@ -84,11 +84,11 @@ pub struct Cue {
   player : Player
   // private fields
 }
-pub fn Cue::lead(Self, @song.Song, Int64) -> Lead
 pub fn Cue::replace(Self, between? : () -> Unit) -> Unit raise ReplaceError
 pub fn Cue::samples(Self) -> ArrayView[@palette.Sample]
 pub fn Cue::score(Self) -> Score
-pub fn Cue::start(Self, from? : Int64, between? : () -> Unit) -> Unit raise StartError
+pub fn Cue::start(Self, between? : () -> Unit) -> Unit raise StartError
+pub fn Cue::start_at(Self, @song.Song, Int64) -> Lead raise StartError
 pub fn Cue::words(Self) -> FixedArray[Int32]
 
 #derive(Eq, @debug.Debug)
@@ -111,7 +111,7 @@ pub fn InstrumentControlHandle::name(Self) -> String
 pub fn InstrumentControlHandle::spec(Self) -> @palette.ControlSpec
 
 pub struct Lead {
-  from : Int64
+  frames : Int64
   endless : Array[String]
 }
 

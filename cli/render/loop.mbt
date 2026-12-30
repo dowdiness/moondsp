@@ -38,7 +38,7 @@ pub fn Looping::play(
   }
   let { player, info, .. } = self.job.accepted
   let log = if log { Some(OnsetLog(info, from=start, until=end)) } else { None }
-  self.job.start_cue()
+  ignore(self.job.start_cue(0L))
   let rejected = player.rejected_notes()
   player.observe_onsets(
     log.map(log => (at, onset) => log.record(at.to_int(), onset)),

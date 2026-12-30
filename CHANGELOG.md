@@ -110,8 +110,8 @@ Sound and timing are as before
   that it can be played over and over.
 - `--cycles 16..32` measures and writes only these cycles, as they sound in the whole
   score (#745, [ADR-0060](docs/decisions/0060-a-range-is-measured-in-the-whole-score.md)).
-  For it, `Patch::tail` says how long a patch sounds after its note, `Cue::lead` where to
-  start, and `Cue::start` takes `from`.
+  For it, `Patch::tail` says how long a patch sounds after its note, and
+  `Cue::start_at` plays a cue from a later sample on, as if from the beginning.
 - A section with an echo that plays again is no longer turned down at its beginning.
 - **Breaking:** removed the old `--cycles`, which took a length, and `--layers`, `--sample-bank`, `--samples`,
   `MOONDSP_SAMPLES`, `--sample-rate` and `--block-size`. Samples of your own come

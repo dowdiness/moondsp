@@ -201,7 +201,7 @@ test "prop: a pattern renders exactly its cycles at its tempo" {
     @qc.forall(gen_bpm().zip(gen_pattern()), t => {
       let (bpm, pattern) = t
       let r = rendered("bpm(\{bpm});\n\{pattern}") catch { _ => return false }
-      guard r.extent.cycles() is { numerator, denominator: 1L, } else {
+      guard r.spec.extent.cycles() is { numerator, denominator: 1L, } else {
         return false
       }
       let frames = numerator.to_int() * 4 * 60 * RATE / bpm
@@ -354,7 +354,7 @@ test "oversized render duration is rejected before rendering layers" {
   for repeat in ["", ".repeat()"] {
     let source = "song(bpm(480), section(\"a\", 1000000, s(\"bd\")), part(\"p\", \"a\"))\{repeat}"
     try rendered(source) catch {
-      TooLong => ()
+      OutOfBounds(TooLong) => ()
       error => fail("expected TooLong, got \{error}")
     } noraise {
       _ => fail("expected the render to reject an oversized frame count")

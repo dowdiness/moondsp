@@ -329,22 +329,21 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
         Some(self.level(layer, [(run.start, run.end)]))
       })[:],
       // A layer whose turn may still come is not judged.
-      silent: match spec.extent {
-        LongPass(..) => []
-        _ if spec.is_range && !is_song => []
-        NoRepeat if layer.onsets.total() == 0 => []
+      silent: match spec {
         _ if is_song =>
           [
             for run in runs if run.is_whole() && !layer.heard[run.part_index] => {
               Some(run)
             }
           ]
+        { range: Some(_), .. } | { extent: LongPass(..), .. } => []
+        { extent: NoRepeat, .. } if layer.onsets.total() == 0 => []
         _ => if layer.heard[0] { [] } else { [None] }
       },
     }
   })
   // Those of other parts have nothing to do with a range.
-  if spec.is_range {
+  if spec.range is Some(_) {
     layers.filter(layer => layer.level is Some(_))
   } else {
     layers

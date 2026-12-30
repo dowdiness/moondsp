@@ -30,9 +30,7 @@ pub(all) suberror PeakTargetOutOfRange {
 
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
-  PastTransport(@time.Rational)
-  PastSong(@time.Rational)
-  EmptyRange
+  OutOfBounds(@plan.BoundsError)
   MissingSample(@palette.Sample)
   UndecodableSample(@palette.Sample, @flac.FlacError)
   UnusableSample(@palette.Sample, @presets.SampleRefused)
@@ -40,7 +38,6 @@ pub(all) suberror RenderFailure {
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
   RejectedNotes(Int32)
-  TooLong
   TooManyOnsets(Int32)
   InvalidOnset(Int32)
   NothingRepeats
@@ -106,8 +103,7 @@ pub struct Profile {
 
 pub struct Rendering {
   tail_frames : Int32
-  extent : @plan.Extent
-  cycles : @time.Span
+  spec : @plan.RenderSpec
   cut_ringing : Bool
   stats : Stats
   whole : Sound

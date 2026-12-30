@@ -30,7 +30,7 @@ from cycle 0 and starting only the notes that reach in had a stolen voice 4.2 dB
 2. **The result is that of the whole score.** The score is played from early enough, and
    if it is not known what is early enough, from where that is certain. So the time can
    vary, and the numbers do not. There is no limit in seconds, and no option for it.
-3. **Early enough is known from the score** (`Cue::lead`). Going back from the start of the
+3. **Early enough is known from the score** (`Cue::start_at`). Going back from the start of the
    range, it is
    - the time in which what goes through the sounds, their effects, the room or the
      delay, and the master falls by 75 dB, one after the other;
@@ -39,7 +39,8 @@ from cycle 0 and starting only the notes that reach in had a stolen voice 4.2 dB
    (`Patch::tail`). It is read from the parts of its patch: a product is over with its
    first factor, a sum with its last term, a filter rings by its resonance and lowest
    cutoff, and a loop is over when all its turns to come are 75 dB down. It is not known
-   of a loop that does not get weaker.
+   of a loop that does not get weaker, or that has a filter that moves. The same rules
+   say which loops the engine has to hold down.
 5. **An effect that never comes to rest is played from the start of its section,** since it
    began there. That is one with a loop that does not get weaker, or in which something
    moves by itself, as `sine(0.3)`: where that is depends on all that it played.

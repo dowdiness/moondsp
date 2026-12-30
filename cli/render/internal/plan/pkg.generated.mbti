@@ -13,6 +13,7 @@ import {
 pub const LONGEST_RING : Double = 60.0
 
 // Errors
+#derive(@debug.Debug)
 pub(all) suberror BoundsError {
   PastTransport(@time.Rational)
   TooLong
@@ -54,8 +55,7 @@ pub fn PartRun::is_whole(Self) -> Bool
 pub struct RenderSpec {
   tempo : @meter.Tempo
   extent : Extent
-  cycles : @time.Span
-  is_range : Bool
+  range : @time.Span?
   from : Int64
   window : @cuts.Window
   parts : ArrayView[PartRun]
@@ -64,6 +64,7 @@ pub struct RenderSpec {
   // private fields
 }
 pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @meter.Tempo, @meter.SampleRate, range? : @time.Span) -> Self raise BoundsError
+pub fn RenderSpec::cycles(Self) -> @time.Span
 pub fn RenderSpec::repeating(Self) -> Repeating?
 
 type Repeating

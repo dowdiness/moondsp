@@ -86,7 +86,7 @@ test "what one loud hit leaves in the room, the delay, the duck and the master i
     let part = assert_sounds_as_in_whole(text, cycles((41, 2), (21, 1))) catch {
       error => fail("\{text}\n\{error}")
     }
-    assert_true(part.before is Some({ is_all: false, .. }))
+    assert_true(part.lead.frames < part.spec.from)
   }
 }
 
@@ -106,7 +106,7 @@ test "a start that falls between two blocks is not missed" {
     let part = assert_sounds_as_in_whole(text, cycles((18, 1), (19, 1))) catch {
       error => fail("\{text}\n\{error}")
     }
-    assert_true(part.before is Some({ is_all: false, .. }))
+    assert_true(part.lead.frames < part.spec.from)
   }
 }
 
@@ -114,27 +114,21 @@ test "a start that falls between two blocks is not missed" {
 test "only as much is played before a range as still sounds in it" {
   let text = "bpm(480); song(section(\"a\", 100, s(\"bd hh\")), part(\"p\", \"a\"))"
   let part = assert_sounds_as_in_whole(text, cycles((90, 1), (91, 1)))
-  guard part.before is Some({ frames, is_all: false, endless: [], }) else {
-    fail("its beginning was played")
-  }
-  assert_true(frames < 5 * RATE)
-  guard Job(loaded(text), range=cycles((0, 1), (1, 1))).play().before
-    is Some({ frames: 0, .. }) else {
-    fail("nothing comes before the beginning")
-  }
+  assert_eq(part.lead.endless, [])
+  assert_true(part.lead.frames < 5L * RATE.to_int64())
+  // Nothing comes before the beginning.
+  assert_eq(ranged(text, cycles((0, 1), (1, 1))).lead.frames, 0L)
 }
 
 ///|
 test "an effect that never comes to rest is played from the start of its section" {
   let text = "sound sway(signal) { output signal.ago(0.004 + 0.003 * sine(0.3)); } bpm(480); song(section(\"a\", 20, s(\"hh\")), section(\"b\", 20, note(\"c4*2\").s(\"pluck\").sway()), part(\"p\", \"a\"), part(\"q\", \"b\"))"
   let part = assert_sounds_as_in_whole(text, cycles((38, 1), (39, 1)))
-  guard part.before is Some({ frames, is_all: false, endless: ["sway"], }) else {
-    fail("it was not played for the sway")
-  }
-  assert_eq(frames, 18 * RATE / 2)
+  assert_eq(part.lead.endless, ["sway"])
+  assert_eq(part.lead.frames, 9L * RATE.to_int64())
   // Nothing of the section is heard yet.
   let before = assert_sounds_as_in_whole(text, cycles((18, 1), (19, 1)))
-  assert_true(before.before is Some({ endless: [], .. }))
+  assert_eq(before.lead.endless, [])
 }
 
 ///|

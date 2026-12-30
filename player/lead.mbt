@@ -1,16 +1,36 @@
 ///|
-/// Where a cue has to start so that a later part of it sounds as if it had been played
-/// from the beginning.
+/// What was played before a sample, so that all that is heard from there on is heard as if
+/// the cue had been played from the beginning.
 pub struct Lead {
-  /// A sample, a multiple of the block.
-  from : Int64
-  /// The effects or sounds that nothing says the end of, if it is as early as that for them.
+  frames : Int64
+  /// The effects or sounds that nothing says the end of, if it is so much for them.
   endless : Array[String]
 }
 
 ///|
-/// Where to start for what is heard from the sample `at` on. `song` is what the cue was
-/// compiled from, which one from words does not have. Ends what plays.
+/// Start this cue and play it up to the sample `at`, from so early that it then sounds as
+/// if it had been played from the beginning. `song` is what it was compiled from, which
+/// one from words does not have. Not for the audio thread.
+pub fn Cue::start_at(
+  self : Cue,
+  song : @song.Song,
+  at : Int64,
+) -> Lead raise StartError {
+  let { player, .. } = self
+  let (from, endless) = self.start_for(song, at)
+  self.start_from(from, () => ())
+  let block = player.block_size().to_int64()
+  for now = from; now < at; now = now + block {
+    if player.process(up_to=(at - now).min(block).to_int()) is Some(reason) {
+      raise StartFaulted(reason)
+    }
+  }
+  { frames: at - from, endless, }
+}
+
+///|
+/// Where to start for what is heard from the sample `at` on, a multiple of the block, and
+/// the names for `Lead::endless`. Ends what plays.
 ///
 /// What is heard at `at` came through the sounds, their effects, the room or the delay,
 /// and the master, one after the other. Each has its time to fall by 75 dB. The notes that
@@ -19,7 +39,11 @@ pub struct Lead {
 ///
 /// An effect that never ends is as it is because of all that it played. That began with
 /// its section.
-pub fn Cue::lead(self : Cue, song : @song.Song, at : Int64) -> Lead {
+fn Cue::start_for(
+  self : Cue,
+  song : @song.Song,
+  at : Int64,
+) -> (Int64, Array[String]) {
   let { player, selection: { playback, score, .. }, compiled, } = self
   let rate = player.context.sample_rate.hz
   let most = key => song.range_of(key).map_or(0.0, range => range.1)
@@ -27,19 +51,10 @@ pub fn Cue::lead(self : Cue, song : @song.Song, at : Int64) -> Lead {
   let mut notes = 0.0
   for number, spec in playback.sounds() {
     guard song_has_pool(song, number) else { continue }
-    match spec.patch.tail(key => song.range_of(key)) {
-      Some(tail) => {
-        let attack = spec.patch.bindings().default_value(Attack).unwrap_or(0.0)
-        // A hold is counted from the start of its note, and can go on after it.
-        let hold = if most(Hold) > 0.0 {
-          most(Hold) + attack.max(most(Attack))
-        } else {
-          0.0
-        }
-        notes = notes.max(hold + tail)
-      }
-      None => return { from: 0L, endless: [spec.name], }
+    guard spec.tail(key => song.range_of(key)) is Some(tail) else {
+      return (0L, [spec.name])
     }
+    notes = notes.max(tail)
   }
   // The effects.
   let { written, .. } = playback.effects()
@@ -85,7 +100,7 @@ pub fn Cue::lead(self : Cue, song : @song.Song, at : Int64) -> Lead {
   ]
   endless.sort()
   endless.dedup()
-  { from, endless, }
+  (from, endless)
 }
 
 ///|

@@ -135,13 +135,14 @@ pub fn Job::to_lines(self : Job) -> Array[String] {
 ///|
 /// How much was played, and how long it lasts.
 fn Rendering::length_text(self : Rendering) -> String {
-  if self.before is Some(before) {
-    return self.range_text(before)
+  if self.spec.range is Some(range) {
+    return self.range_text(range)
   }
-  let played = match self.extent {
+  let { extent, .. } = self.spec
+  let played = match extent {
     WholeSong(_) | OnePass(..) => "Played once, it lasts"
     NoRepeat | LongPass(..) =>
-      "Only its first \{cycles_text(self.extent.cycles())} were played, which last"
+      "Only its first \{cycles_text(extent.cycles())} were played, which last"
   }
   let ringing = if !is_noticeable(self.tail_frames) {
     ""
@@ -154,15 +155,14 @@ fn Rendering::length_text(self : Rendering) -> String {
 }
 
 ///|
-fn Rendering::range_text(self : Rendering, before : Before) -> String {
-  let { start, end, } = self.cycles
-  let { frames, is_all, endless, } = before
-  let text = "Cycles \{start}..\{end} last \{seconds_text(self.whole.frames())}, and sound as they do in the whole score."
-  guard frames > 0 else { return text }
-  let played = if is_all {
+fn Rendering::range_text(self : Rendering, range : @time.Span) -> String {
+  let { frames, endless, } = self.lead
+  let text = "Cycles \{range.start}..\{range.end} last \{seconds_text(self.whole.frames())}, and sound as they do in the whole score."
+  guard frames > 0L else { return text }
+  let played = if frames == self.spec.from {
     "All before them was"
   } else {
-    "The \{seconds_text(frames)} before them were"
+    "The \{seconds_text(frames.to_int())} before them were"
   }
   let why = match endless {
     [] => "what still sounds in them"
@@ -259,12 +259,14 @@ fn Stats::row(
 
 ///|
 fn Rendering::part_table(self : Rendering) -> Array[String] {
-  let whole = match (self.extent, self.accepted.cue.score().kind()) {
-    (WholeSong(_) | OnePass(..), Song) => "whole song"
-    (WholeSong(_) | OnePass(..), Pattern) => "whole pattern"
+  let whole = match self.spec {
+    { range: None, extent: WholeSong(_) | OnePass(..), .. } =>
+      match self.accepted.cue.score().kind() {
+        Song => "whole song"
+        Pattern => "whole pattern"
+      }
     _ => "all played"
   }
-  let whole = if self.before is None { whole } else { "all played" }
   let widest = self.sections
     .iter()
     .map(s => s.part_text().length())
@@ -273,7 +275,7 @@ fn Rendering::part_table(self : Rendering) -> Array[String] {
     left=[0],
     [
       ["Part", "Cycles", "Level", "Peak", "Brightness", "Notes/s"],
-      self.stats.row(whole, self.cycles),
+      self.stats.row(whole, self.spec.cycles()),
       ..self.sections.map(s => {
         s.stats.row(
           "\{s.part_text().pad_end(widest, ' ')}  \{s.name}",

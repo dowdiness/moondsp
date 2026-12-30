@@ -411,12 +411,21 @@ fn Cue::prepare(self : Cue, between : () -> Unit) -> @scheduler.Exchange? {
 /// Restart this cue on its player at sample zero and its authored tempo, with its
 /// sounds. Allocates, so not on the audio thread.
 /// If the loader or `between` changes playback, leave that change in place and raise
-/// `PlaybackChanged`. `between` is as in `Cue::replace`. With `from`, it starts at that
-/// sample instead, a multiple of the block, without the notes that started before.
+/// `PlaybackChanged`. `between` is as in `Cue::replace`.
 pub fn Cue::start(
   self : Cue,
-  from~ : Int64 = 0L,
   between~ : () -> Unit = () => (),
+) -> Unit raise StartError {
+  self.start_from(0L, between)
+}
+
+///|
+/// Start at the sample `from`, a multiple of the block, without the notes that started
+/// before.
+fn Cue::start_from(
+  self : Cue,
+  from : Int64,
+  between : () -> Unit,
 ) -> Unit raise StartError {
   self.check_start()
   guard self.prepare(between) is Some(exchange) else { raise PlaybackChanged }

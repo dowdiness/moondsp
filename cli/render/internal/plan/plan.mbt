@@ -17,6 +17,7 @@ pub fn PartRun::is_whole(self : PartRun) -> Bool {
 }
 
 ///|
+#derive(@debug.Debug)
 pub(all) suberror BoundsError {
   PastTransport(@time.Rational)
   TooLong
@@ -32,10 +33,8 @@ pub struct RenderSpec {
   tempo : @meter.Tempo
   /// What is played without a range.
   extent : Extent
-  /// What is measured.
-  cycles : @time.Span
-  /// Whether that is a range of the score, and not all of `extent`. It has no ring.
-  is_range : Bool
+  /// What is played instead, as it sounds in the whole score. It has no ring.
+  range : @time.Span?
   /// The frame of the score where it starts. All other frames count from it.
   from : Int64
   /// Its frames are the most the render may take, its tail the most it may ring.
@@ -57,9 +56,7 @@ pub fn RenderSpec::RenderSpec(
   range? : @time.Span,
 ) -> RenderSpec raise BoundsError {
   let extent = Extent(info, tempo)
-  let cycles = range.unwrap_or(
-    @time.Span(@time.Rational::zero(), extent.cycles()),
-  )
+  let cycles = played(extent, range)
   if range is Some(range) &&
     info.layout() is Song(duration, ..) &&
     range.end > duration {
@@ -108,8 +105,7 @@ pub fn RenderSpec::RenderSpec(
   {
     tempo,
     extent,
-    cycles,
-    is_range: range is Some(_),
+    range,
     from,
     window,
     parts: parts[:],
@@ -117,4 +113,15 @@ pub fn RenderSpec::RenderSpec(
     layers: info.layers(),
     frame_at,
   }
+}
+
+///|
+fn played(extent : Extent, range : @time.Span?) -> @time.Span {
+  range.unwrap_or(@time.Span(@time.Rational::zero(), extent.cycles()))
+}
+
+///|
+/// What is played.
+pub fn RenderSpec::cycles(self : RenderSpec) -> @time.Span {
+  played(self.extent, self.range)
 }
