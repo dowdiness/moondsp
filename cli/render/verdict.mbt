@@ -14,7 +14,7 @@ priv struct Least {
 let shown : Least = { level: 0.1, send: 0.005, rest: -60.0, }
 
 ///|
-/// What can be heard, for a layer that was not edited.
+/// What can be heard, for a layer that is known not to be edited.
 let noticeable : Least = { level: 0.5, send: 0.05, rest: -20.0, }
 
 ///|
@@ -87,7 +87,8 @@ priv enum Change {
   Send(String, Double, was~ : Double)
   /// For how many frames the mix rings after the end.
   Rings(Int32, was~ : Int32)
-  Rest(Rest)
+  /// In these parts, or in all when there are none.
+  Rest(Rest, parts~ : Array[String])
 }
 
 ///|
@@ -135,15 +136,16 @@ priv enum Verdict {
   Same
   /// The same, but it is also heard where a part came, went or moved.
   SameWhereCompared
-  /// The same in its parts, but it rings on in another way.
-  RingsOn
+  /// It rings in another way where no part uses it, and is the same in its parts if it has
+  /// some.
+  RingsOn(has_parts~ : Bool)
   /// Another sound, by less than is told.
   Nearly
-  /// Nothing measured changed, in parts that moved.
+  /// Nothing measured changed, and all of its parts moved.
   NothingMeasured
   /// Used only in parts that one version has.
   NotShared
-  /// Used in no part that is played.
+  /// Not heard, and used in no part that is played.
   NotPlayed
 }
 
@@ -156,39 +158,50 @@ fn Compared::judge(
   edits : Array[String],
 ) -> Verdict {
   let { new, old, used, new_tone, old_tone, overlaps, .. } = layer
-  guard new.level is Some(_) || old.level is Some(_) else { return NotPlayed }
-  let least = if layer.is_edited { shown } else { noticeable }
-  let (joins, leaves, levels) = ([], [], [])
-  let mut layer_energy = 0.0
-  let mut mix_energy = 0.0
-  for stretch in self.comparison.stretches {
-    let name = self.name_of(stretch)
-    match (new.level_in(stretch.in_new()), old.level_in(stretch.in_old())) {
-      (Some(now), Some(before)) => {
-        let change = LevelChange::between(now, before)
-        levels.push((name, change))
-        if change.size() >= least.level - 1.0e-6 {
-          layer_energy += now.energy()
-          mix_energy += self.new.level_in(stretch.in_new()).energy()
-        }
-      }
-      (Some(_), None) => joins.append(name.map_or([], name => [name]))
-      (None, Some(_)) => leaves.append(name.map_or([], name => [name]))
-      (None, None) => ()
-    }
-  }
-  guard !(joins.is_empty() && leaves.is_empty() && used.is_empty()) else {
-    return NotShared
-  }
-  let is_aligned = used
-    .iter()
-    .all(s => self.comparison.is_aligned(self.comparison.stretches[s]))
+  let { stretches, .. } = self.comparison
+  // What is outside every let has no code that says whether it was edited.
+  let least = if layer.is_edited || new.at is None { shown } else { noticeable }
   let changes = []
+  let parts_of = (is_one : (Bool, Bool) -> Bool) => {
+    stretches.filter_map(stretch => {
+      let is_now = new.level_in(stretch.in_new()) is Some(_)
+      let was = old.level_in(stretch.in_old()) is Some(_)
+      if is_one(is_now, was) {
+        self.name_of(stretch)
+      } else {
+        None
+      }
+    })
+  }
+  let joins = parts_of((is_now, was) => is_now && !was)
+  let leaves = parts_of((is_now, was) => was && !is_now)
   if !joins.is_empty() {
     changes.push(Joins(joins))
   }
   if !leaves.is_empty() {
     changes.push(Leaves(leaves))
+  }
+  if used.is_empty() && changes.is_empty() {
+    if new.level is Some(_) || old.level is Some(_) {
+      return NotShared
+    }
+    if !overlaps.is_heard() {
+      return NotPlayed
+    }
+  }
+  let levels = []
+  let mut layer_energy = 0.0
+  let mut mix_energy = 0.0
+  for s in used {
+    let stretch = stretches[s]
+    guard! (new.level_in(stretch.in_new()), old.level_in(stretch.in_old()))
+      is (Some(now), Some(before))
+    let change = LevelChange::between(now, before)
+    levels.push((self.name_of(stretch), change))
+    if change.size() >= least.level - 1.0e-6 {
+      layer_energy += now.energy()
+      mix_energy += self.new.level_in(stretch.in_new()).energy()
+    }
   }
   let levels = LevelChanges(levels, least)
   if !levels.told.is_empty() {
@@ -226,21 +239,26 @@ fn Compared::judge(
       }
     }
   }
+  // Where the sounds could be subtracted.
+  let subtracted = used.filter(s => overlaps.by_stretch[s] is Some(_))
+  let in_parts = subtracted.filter_map(s => overlaps.by_stretch[s])
   // Other notes say why the sound is another.
-  if is_aligned &&
-    !has_other_notes &&
-    Rest::of(used.iter().map(s => overlaps.by_stretch[s]), least) is Some(rest) {
-    changes.push(Rest(rest))
+  if !has_other_notes && Rest::of(in_parts.iter(), least) is Some(rest) {
+    let parts = if subtracted.length() == used.length() {
+      []
+    } else {
+      subtracted.filter_map(s => self.name_of(stretches[s]))
+    }
+    changes.push(Rest(rest, parts~))
   }
   if !changes.is_empty() {
     Changed(changes)
-  } else if !is_aligned {
+  } else if subtracted.is_empty() && !used.is_empty() {
     NothingMeasured
-  } else if !sends_as_much ||
-    !used.iter().all(s => overlaps.by_stretch[s].is_same()) {
+  } else if !sends_as_much || !in_parts.iter().all(Overlap::is_same) {
     Nearly
-  } else if !overlaps.iter().all(overlap => overlap.is_same()) {
-    RingsOn
+  } else if !overlaps.iter().all(Overlap::is_same) {
+    RingsOn(has_parts=!used.is_empty())
   } else if overlaps.is_heard_in_moved {
     SameWhereCompared
   } else {

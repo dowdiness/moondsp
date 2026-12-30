@@ -27,15 +27,17 @@ another echo. No single measure caught every change, so this takes the best one 
    nothing. Files that `-o` writes hold the new version.
 2. **Both are played side by side, a block at a time.** Where a part starts and ends at the
    same frames in both, the sounds are subtracted, layer by layer. Nothing is stored for it. A
-   part that has moved starts at another fraction of a frame, so there only levels, brightness
-   and notes are compared, and the text says so. Parts are the same by their name. What one
-   version has alone is told with its level and layers.
+   part that has moved starts at another fraction of a frame, so there only levels, brightness,
+   sends and notes are compared. Parts are the same by their name. What one version has alone is
+   told with its level and layers, and a layer is compared only over the parts that both have. A
+   song is not compared with a pattern, which has no parts.
 3. **What differs is measured apart from the level.** It is the energy left in the new sound
    without what the old one gives at the level that fits best. So a change that levels do not
    show is not lost, and a change of gain is not told twice.
 4. **An edited layer is always told, even when its own sound is the same.** One that is not
-   edited is told from 0.5 dB, 5% of brightness or 0.05 of a send, such as a bass that
-   is ducked less. How loud it is beside the mix is given too, since 6 dB of a layer 29 dB below
+   edited is told from 0.5 dB, 5% of brightness, 0.05 of a send or another difference that is
+   less than 20 dB below it, such as a bass that is ducked less. What sounds outside every `let`
+   is told like an edited layer, since its code is not known. How loud it is beside the mix is given too, since 6 dB of a layer 29 dB below
    the mix is hardly heard. All others are named once.
 5. **A `let` is what its name says.** Of the other layers, the same code is the same layer
    wherever it is. The rest keep their order, and are paired by how much of their code is
@@ -47,19 +49,19 @@ another echo. No single measure caught every change, so this takes the best one 
 7. **Both use the `samples.json` beside the new version.** The old one often comes from `git
    show`, through a pipe or a temporary file, where no samples are.
 8. **`--cycles` compares the same cycles of both.** It is refused when they hold other parts,
-   or other cycles of a part.
-
+   or other cycles of a part, unless both hold the whole part.
 9. **"The same" is only said of what was compared.** The whole is the same when no part moved,
-   came or went, and what differs is 100 dB lower in every frame that is played, also between
-   the parts and after the end. A layer is the same when that is so wherever it is heard. When it
-   is also heard where a part came, went or moved, the text says that this is not compared.
+   came or went, and what differs is no more than rounding, 130 dB lower, in each part, between the
+   parts and after the end. A layer is the same when that is so wherever it is heard. When it is
+   also heard where a part came, went or moved, the text says that it is so as far as that can be
+   compared. When a pattern goes on in another way after what is played, it says "in these cycles".
 10. **A spectrum starts anew where a part starts or ends.** So a part is as bright wherever it
    is, and one threshold does for all. The report measures the brightness and the sends of a
    layer in the parts that use it, as it does the level.
 
 ## Consequences
 
-- The run takes twice as long, TIME for `examples/kalimba-garden.mini`.
+- The run takes twice as long, 10.2 instead of 4.9 seconds for `examples/kalimba-garden.mini`.
   `--cycles` shortens it.
 - A layer is compared before effects, room, delay and master, as in the report. When no layer
   differs and the mix does, the text says that the change comes after them.

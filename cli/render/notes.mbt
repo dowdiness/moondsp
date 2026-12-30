@@ -364,17 +364,23 @@ fn fraction_text(place : Double, near~ : Double) -> String {
 }
 
 ///|
-/// Where the notes are heard between left and right, if that has changed.
+/// Where the notes are heard between left and right, if a note that was there moved.
 fn NoteChanges::pan_text(self : NoteChanges) -> String? {
-  let pans = self.changes.filter_map(change => {
+  let mut has_moved = false
+  let new = []
+  let old = []
+  for change in self.changes {
     match change.0 {
-      Kept(a, b) | Replaced(a, b) => Some((a.pan, b.pan))
-      Added(_) | Dropped(_) => None
+      Kept(a, b) | Replaced(a, b) => {
+        has_moved = has_moved || (a.pan - b.pan).abs() >= SAME_PAN
+        new.push(a.pan)
+        old.push(b.pan)
+      }
+      Added(a) => new.push(a.pan)
+      Dropped(b) => old.push(b.pan)
     }
-  })
-  guard pans.iter().any(pan => (pan.0 - pan.1).abs() >= SAME_PAN) else {
-    return None
   }
+  guard has_moved else { return None }
   let range = (pans : Array[Double]) => {
     let least = pans.iter().minimum().unwrap()
     let most = pans.iter().maximum().unwrap()
@@ -384,8 +390,8 @@ fn NoteChanges::pan_text(self : NoteChanges) -> String? {
       "from \{plain(least)} to \{plain(most)}"
     }
   }
-  let now = range(pans.map(pan => pan.0))
-  let before = range(pans.map(pan => pan.1))
+  let now = range(new)
+  let before = range(old)
   Some(
     if now == before {
       "other notes left and right, from pan \{now}"

@@ -161,7 +161,7 @@ fn Job::is_pattern(self : Job) -> Bool {
 }
 
 ///|
-/// Whether both play the same cycles of the same parts.
+/// Whether both play the same cycles of the same parts, or all of them.
 fn @plan.RenderSpec::holds_parts_of(
   self : @plan.RenderSpec,
   other : @plan.RenderSpec,
@@ -173,27 +173,33 @@ fn @plan.RenderSpec::holds_parts_of(
   .all(pair => {
     let (a, b) = pair
     a.part.id == b.part.id &&
-    a.cycles.start - a.part.span.start == b.cycles.start - b.part.span.start
+    ((a.is_whole() && b.is_whole()) || a.own_cycles() == b.own_cycles())
   })
+}
+
+///|
+/// The cycles that are played, from the start of the part.
+fn @plan.PartRun::own_cycles(self : @plan.PartRun) -> @time.Span {
+  let { start, .. } = self.part.span
+  @time.Span(self.cycles.start - start, self.cycles.end - start)
 }
 
 ///|
 fn parts_of(spec : @plan.RenderSpec) -> String {
   if spec.parts.is_empty() {
-    "a pattern"
-  } else {
-    some_of(
-      spec.parts.map(run => {
-        let name = part_text(run.part.name, run.part.id)
-        let from = run.cycles.start - run.part.span.start
-        if from.is_zero() {
-          name
-        } else {
-          "\{name} from its cycle \{from}"
-        }
-      }),
-    )
+    return "no part"
   }
+  some_of(
+    spec.parts.map(run => {
+      let name = part_text(run.part.name, run.part.id)
+      if run.is_whole() {
+        name
+      } else {
+        let { start, end, } = run.own_cycles()
+        "cycles \{start}..\{end} of \{name}"
+      }
+    }),
+  )
 }
 
 ///|
@@ -244,10 +250,10 @@ impl Add for Overlap with fn add(self, other) {
 }
 
 ///|
-/// Whether they are the same, as far as a 16-bit file can tell: what differs is 100 dB below
-/// them. Voices that are added up in another order are off by less.
+/// Whether they are the same but for the rounding of voices that are added up in another
+/// order, which is more than 130 dB below them.
 fn Overlap::is_same(self : Overlap) -> Bool {
-  self.difference <= self.new.max(self.old) * 1.0e-10
+  self.difference <= self.new.max(self.old) * 1.0e-13
 }
 
 ///|
@@ -264,17 +270,23 @@ fn Overlap::rest(self : Overlap) -> Double {
 ///|
 /// What a layer, or the mix, has in common in both versions.
 priv struct Overlaps {
-  /// None is added up in a stretch that moved.
-  by_stretch : FixedArray[Overlap]
+  /// `None` for a stretch that moved.
+  by_stretch : FixedArray[Overlap?]
   mut elsewhere : Overlap
   /// Whether it is heard where the versions cannot be subtracted.
   mut is_heard_in_moved : Bool
 }
 
 ///|
-fn Overlaps::Overlaps(stretches : Int32) -> Overlaps {
+fn Comparison::no_overlaps(self : Comparison) -> Overlaps {
   {
-    by_stretch: FixedArray::make(stretches, no_overlap),
+    by_stretch: FixedArray::makei(self.stretches.length(), s => {
+      if self.is_aligned(self.stretches[s]) {
+        Some(no_overlap)
+      } else {
+        None
+      }
+    }),
     elsewhere: no_overlap,
     is_heard_in_moved: false,
   }
@@ -283,7 +295,7 @@ fn Overlaps::Overlaps(stretches : Int32) -> Overlaps {
 ///|
 fn Overlaps::add(self : Overlaps, place : Place, overlap : Overlap) -> Unit {
   match place {
-    In(s) => self.by_stretch[s] += overlap
+    In(s) => self.by_stretch[s] = self.by_stretch[s].map(sum => sum + overlap)
     Elsewhere => self.elsewhere += overlap
     Moved =>
       self.is_heard_in_moved = self.is_heard_in_moved ||
@@ -295,7 +307,17 @@ fn Overlaps::add(self : Overlaps, place : Place, overlap : Overlap) -> Unit {
 ///|
 /// All that was compared.
 fn Overlaps::iter(self : Overlaps) -> Iter[Overlap] {
-  self.by_stretch.iter().concat([self.elsewhere].iter())
+  self.by_stretch
+  .iter()
+  .filter_map(overlap => overlap)
+  .concat([self.elsewhere].iter())
+}
+
+///|
+/// Whether there was anything to hear, in either.
+fn Overlaps::is_heard(self : Overlaps) -> Bool {
+  self.is_heard_in_moved ||
+  self.iter().any(overlap => overlap.new > 0.0 || overlap.old > 0.0)
 }
 
 ///|
@@ -338,7 +360,7 @@ pub fn Comparison::play(
   log~ : Bool = false,
 ) -> (Rendering, Compared) raise RenderFailure {
   let places = self.places()
-  let overlaps = self.pairs.map(_ => Overlaps(self.stretches.length()))
+  let overlaps = self.pairs.map(_ => self.no_overlaps())
   let new = self.new.start(log~, notes=true)
   defer self.new.stop()
   let old = self.old.start(log=false, notes=true) catch {
@@ -453,7 +475,7 @@ fn Comparison::mix_overlaps(
   new : ArrayView[Float],
   old : ArrayView[Float],
 ) -> Overlaps {
-  let overlaps = Overlaps(self.stretches.length())
+  let overlaps = self.no_overlaps()
   let length = new.length().max(old.length())
   for each in places {
     let (start, end, place) = each

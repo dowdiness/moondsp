@@ -157,7 +157,7 @@ Sound and timing are as before
   `ScoreLayer::definition` say what a layer is written as. `RenderFailure` in `cli/render` has `Old`, `OldTempo`,
   `OtherParts` and `SongAndPattern`.
 - The report measures the brightness and the sends of a layer only in the parts that use it, as it does the level.
-  A spectrum starts anew where a part starts, so brightness figures of songs change (#810).
+  A spectrum starts anew where a part starts or ends, so brightness figures of songs change (#810).
 - `--cycles 16..32` measures and writes only these cycles, as they sound in the whole
   score (#745, [ADR-0060](docs/decisions/0060-a-range-is-measured-in-the-whole-score.md)).
   For it, `Patch::tail` says how long a patch sounds after its note, and

@@ -621,8 +621,7 @@ mbira (line 4, edited): 0.2 dB louder in every part; 4 dB below the mix there; E
 chop (line 9): 6.0 dB louder in p5; 29 dB below the mix there.
 
 As before, sample for sample: rewind (line 10).
-As before, sample for sample, but not compared everywhere they are heard: low (line 5).
-Not edited and as before by every measure here, in parts that moved: kal (line 3), keys (line 6), bassline (line 7), sparkle (line 8), beat (line 11).
+As before, sample for sample, as far as that can be compared: kal (line 3), low (line 5), keys (line 6), bassline (line 7), sparkle (line 8), beat (line 11).
 
 Layers are compared before effects, room, delay and master, and places of notes are fractions of a cycle.
 ```

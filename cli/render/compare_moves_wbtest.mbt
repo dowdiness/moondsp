@@ -42,7 +42,7 @@ test "what rings after the end is compared" {
     .last()
     .unwrap()
     .has_prefix(
-      "Not edited and as before in their parts, but ringing on in another way: note(",
+      "As before in their parts, but ringing on in another way: note(",
     ),
   )
   // The delay is after the layers, and sounds here only after the end.
@@ -96,7 +96,7 @@ test "what is not edited is told from a noticeable change on" {
   let told = (gain, cutoff, wave) => {
     change(text(gain, cutoff, wave), old).last().unwrap()
   }
-  let kept = "Not edited and nearly as before, within 0.5 dB: "
+  let kept = "Nearly as before, with changes too small to tell: "
   assert_true(told("0.31", "900", "saw").has_prefix(kept))
   assert_true(told("0.33", "900", "saw").contains("0.8 dB louder"))
   assert_true(told("0.3", "905", "saw").has_prefix(kept))
@@ -131,7 +131,7 @@ test "what rings between parts is compared, or said not to be" {
   let lines = change(song("2", 4), song("1", 3))
   assert_true(
     lines.contains(
-      "pad (line 1, edited): its own sound is as before, sample for sample, but not compared everywhere it is heard.",
+      "pad (line 1, edited): its own sound is as before, sample for sample, as far as that can be compared.",
     ),
   )
 }
@@ -161,8 +161,41 @@ test "a layer is compared only over the parts that both versions have" {
     assert_eq(
       change(song(pair.0), song(pair.1)).last(),
       Some(
-        "As before, sample for sample, but not compared everywhere they are heard: mel (line 1).",
+        "As before, sample for sample, as far as that can be compared: mel (line 1).",
       ),
     )
   }
+}
+
+///|
+test "a part that moved does not hide what differs in one that did not" {
+  let song = (cutoff, at) => {
+    "let mel = note(\"c4 e4\").s(\"pluck\").hpf(\{cutoff}); song(section(\"a\", 1, mel), section(\"b\", 1, mel), part(\"p\", \"a\"), part(\"q\", \"b\", \{at}))"
+  }
+  let lines = change(song(60, 3), song(20, 1))
+  assert_true(
+    lines[lines.length() - 1].contains(
+      "apart from the level, what differs in p is ",
+    ),
+  )
+  assert_eq(
+    change(song(20, 3), song(20, 1)).last(),
+    Some(
+      "As before, sample for sample, as far as that can be compared: mel (line 1).",
+    ),
+  )
+}
+
+///|
+test "a send counts where its note starts, also in the middle of a block" {
+  // At this tempo the parts do not start with a block.
+  let song = more => {
+    "bpm(133); let mel = s(\"bd ~ ~ ~\").gain(0.5); song(section(\"a\", 1, mel.room(0.1)), section(\"b\", 1, mel.gain(4).room(0.9)), part(\"p\", \"a\")\{more})"
+  }
+  assert_eq(
+    change(song(", part(\"q\", \"b\")"), song("")).last(),
+    Some(
+      "As before, sample for sample, as far as that can be compared: mel (line 1).",
+    ),
+  )
 }

@@ -66,9 +66,14 @@ fn Change::to_text(self : Change) -> String {
     Send(name, now, was~) => "\{name} \{fixed(now, 2)}, was \{fixed(was, 2)}"
     Rings(now, was~) =>
       "rings for \{seconds_text(now)} after its end, was \{seconds_text(was)}"
-    Rest(All) => "another sound than before"
-    Rest(Below(db)) =>
-      "apart from the level, what differs is \{db.round().to_int()} dB below it"
+    Rest(rest, parts~) => {
+      let place = if parts.is_empty() { "" } else { " in \{some_of(parts)}" }
+      match rest {
+        All => "another sound than before\{place}"
+        Below(db) =>
+          "apart from the level, what differs\{place} is \{db.round().to_int()} dB below it"
+      }
+    }
   }
 }
 
@@ -79,10 +84,13 @@ fn Verdict::to_text(self : Verdict) -> String {
     Changed(changes) => changes.map(Change::to_text).join("; ")
     Same => "its own sound is as before, sample for sample"
     SameWhereCompared =>
-      "its own sound is as before, sample for sample, but not compared everywhere it is heard"
-    RingsOn => "its own sound is as before, but rings on in another way"
-    Nearly | NothingMeasured =>
-      "its own sound is as before, by every measure here"
+      "its own sound is as before, sample for sample, as far as that can be compared"
+    RingsOn(has_parts=true) =>
+      "its own sound is as before, but rings on in another way"
+    RingsOn(has_parts=false) => "only rings on here, in another way"
+    Nearly => "its own sound is as before, by every measure here"
+    NothingMeasured =>
+      "its own sound is as before by every measure here, but not compared sample for sample, since its parts moved or are of another length"
     NotShared => "only in parts that one version has, so not compared"
     NotPlayed => "not played here"
   }
@@ -195,7 +203,7 @@ fn Compared::repeat_lines(self : Compared) -> Array[String] {
       "The score \{new.spec.extent.repeat_text()}. The old version \{old_extent.repeat_text()}.",
     )
   }
-  if self.is_old_cut() {
+  if new.spec.range is None && old_extent.cycles() > new.spec.cycles().end {
     lines.push(
       "What the old version plays after cycle \{new.spec.cycles().end} is not compared.",
     )
@@ -231,13 +239,16 @@ fn Compared::part_lines(self : Compared) -> Array[String] {
         "\{name} plays \{now.part.section}, was \{before.part.section}.",
       )
     }
-    let length = (run : @plan.PartRun) => run.cycles.end - run.cycles.start
+    // Also of a part that a range cuts.
+    let length = (run : @plan.PartRun) => {
+      run.part.span.end - run.part.span.start
+    }
     if length(now) != length(before) {
       lines.push(
         "\{name} lasts \{cycles_text(length(now))}, was \{length(before)}.",
       )
     }
-    let (a, b) = (now.cycles.start, before.cycles.start)
+    let (a, b) = (now.part.span.start, before.part.span.start)
     if a != b {
       let how_far = if a > b {
         "\{cycles_text(a - b)} later"
@@ -254,22 +265,26 @@ fn Compared::part_lines(self : Compared) -> Array[String] {
 }
 
 ///|
-/// Whether the old version is a pattern that goes on after what is compared, before it
-/// repeats.
-fn Compared::is_old_cut(self : Compared) -> Bool {
-  let { new, old_extent, .. } = self.comparison
-  new.is_pattern() &&
-  new.spec.range is None &&
-  old_extent.cycles() > new.spec.cycles().end
-}
-
-///|
-/// What to add to "the same" when the old version has more.
+/// What to add to "the same" when the versions go on in other ways after what is played.
 fn Compared::cut_text(self : Compared) -> String {
-  if self.is_old_cut() {
+  let { new, old_extent, .. } = self.comparison
+  if new.is_pattern() &&
+    new.spec.range is None &&
+    !new.spec.extent.is_repeat_of(old_extent) {
     ", in these cycles"
   } else {
     ""
+  }
+}
+
+///|
+/// Whether what is played once is all that is ever heard of the other one too.
+fn Extent::is_repeat_of(self : Extent, other : Extent) -> Bool {
+  match (self, other) {
+    (OnePass(lead_in~, pass~), OnePass(lead_in=other_lead_in, pass=other_pass)) =>
+      other_lead_in <= lead_in &&
+      (pass.div_checked(other_pass).is_integer() catch { _ => false })
+    _ => self == other
   }
 }
 
@@ -319,7 +334,7 @@ fn Compared::mix_changes(self : Compared) -> Array[Change] {
     None
   }
   let rest = if self.comparison.is_parallel() {
-    Rest::of(self.mix.iter(), shown).map(rest => Change::Rest(rest))
+    Rest::of(self.mix.iter(), shown).map(rest => Change::Rest(rest, parts=[]))
   } else {
     None
   }
@@ -366,8 +381,8 @@ fn Compared::mix_lines(
     lines.push("\{sentence(levels.to_texts().join("; "))}.")
   }
   let same = [
-    for s, stretch in stretches if self.comparison.is_aligned(stretch) &&
-    mix.by_stretch[s].is_same() => stretch
+    for s, stretch in stretches if mix.by_stretch[s] is Some(overlap) &&
+    overlap.is_same() => stretch
   ].filter_map(stretch => self.name_of(stretch))
   if !same.is_empty() {
     lines.push("The same, sample for sample: \{some_of(same)}.")
@@ -419,20 +434,20 @@ pub fn Compared::to_lines(self : Compared) -> Array[String] {
     }
   }
   name_others("As before, sample for sample", v => v is Same)
+  name_others("As before, sample for sample, as far as that can be compared", v => {
+    v is SameWhereCompared
+  })
+  name_others("Nearly as before, with changes too small to tell", v => {
+    v is Nearly
+  })
+  name_others("As before in their parts, but ringing on in another way", v => {
+    v is RingsOn(has_parts=true)
+  })
+  name_others("Only ringing on here, in another way", v => {
+    v is RingsOn(has_parts=false)
+  })
   name_others(
-    "As before, sample for sample, but not compared everywhere they are heard",
-    v => v is SameWhereCompared,
-  )
-  name_others(
-    "Not edited and nearly as before, within \{noticeable.level} dB",
-    v => v is Nearly,
-  )
-  name_others(
-    "Not edited and as before in their parts, but ringing on in another way",
-    v => v is RingsOn,
-  )
-  name_others(
-    "Not edited and as before by every measure here, in parts that moved",
+    "As before by every measure here, but not compared sample for sample, since their parts moved or are of another length",
     v => v is NothingMeasured,
   )
   name_others("Only in parts that one version has, so not compared", v => {
@@ -452,7 +467,7 @@ pub fn Compared::to_lines(self : Compared) -> Array[String] {
       "Layers are compared before effects, room, delay and master, and places of notes are fractions of a cycle.",
     )
   }
-  let is_rest = (change : Change) => change is Rest(Below(_))
+  let is_rest = (change : Change) => change is Rest(Below(_), ..)
   if mix_changes.iter().any(is_rest) ||
     judged
     .iter()

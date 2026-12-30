@@ -137,7 +137,6 @@ priv struct LayerMeter {
   /// By stretch between two cuts.
   tallies : FixedArray[Tally]
   centroids : FixedArray[Centroid]
-  /// To the block: a voice counts where its block starts.
   sends : FixedArray[Sends]
   spectrum : Spectrum
   /// By part, or once for a pattern.
@@ -227,11 +226,6 @@ fn Meter::voice(
   }
   guard energy > 0.0 else { return }
   let audible = peak * LOOP_GAIN > inaudible
-  let sends = {
-    energy,
-    room: energy * slice.reverb_send * slice.reverb_send,
-    delay: energy * slice.delay_send * slice.delay_send,
-  }
   for layer in self.layers {
     guard layer.encloses(onset) else { continue }
     if audible {
@@ -244,7 +238,42 @@ fn Meter::voice(
     }
     layer.sounding = true
     guard !self.is_ringing() else { continue }
-    layer.sends[self.stretch] += sends
+    self.add_sends(layer, self.position + offset, slice, energy)
+  }
+}
+
+///|
+/// Add what a voice's slice of this energy sends, from this frame on, to the stretches
+/// it is heard in.
+fn Meter::add_sends(
+  self : Meter,
+  layer : LayerMeter,
+  from : Int32,
+  slice : @moondsp.VoiceSlice,
+  energy : Double,
+) -> Unit {
+  let until = from + slice.frames
+  for s in self.stretch..<layer.sends.length() {
+    guard self.cuts[s] < until else { break }
+    let start = self.cuts[s].max(from) - from
+    let end = self.cuts[s + 1].min(until) - from
+    guard start < end else { continue }
+    let energy = if end - start == slice.frames {
+      energy
+    } else {
+      for i in start..<end; sum = 0.0 {
+        let left = slice.left(i).to_double()
+        let right = slice.right(i).to_double()
+        continue sum + left * left + right * right
+      } nobreak {
+        sum
+      }
+    }
+    layer.sends[s] += {
+      energy,
+      room: energy * slice.reverb_send * slice.reverb_send,
+      delay: energy * slice.delay_send * slice.delay_send,
+    }
   }
 }
 

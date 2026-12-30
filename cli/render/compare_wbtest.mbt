@@ -288,7 +288,7 @@ test "sounds are only subtracted where nothing moved" {
   assert_eq(
     lines.last(),
     Some(
-      "Not edited and as before by every measure here, in parts that moved: pad (line 1).",
+      "As before, sample for sample, as far as that can be compared: pad (line 1).",
     ),
   )
   // The other way round, and with another length.
@@ -387,4 +387,83 @@ test "a range is refused when it holds other parts of the old version" {
   } noraise {
     _ => fail("the old version is shorter")
   }
+}
+
+///|
+test "a range is refused when it cuts a part in another place" {
+  let song = length => {
+    "let k = s(\"bd*4\"); let h = s(\"hh*8\"); song(section(\"a\", \{length}, k), section(\"b\", 4, h), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  }
+  let error = try
+    comparison(song(4), song(2), range=cycles((0, 1), (5, 1)))
+  catch {
+    error => "\{error}"
+  } noraise {
+    _ => fail("q is cut after 1 cycle and after 3")
+  }
+  assert_true(
+    error.has_prefix(
+      "these cycles hold p, cycles 0..1 of q now and p, cycles 0..3 of q in the old version",
+    ),
+  )
+  // The length that is told is that of the part, not of what the range holds.
+  let lines = change(song(4), song(2), range=cycles((0, 1), (2, 1)))
+  assert_eq(lines[:2], [
+    "p lasts 4 cycles, was 2.", "All played sounds the same, sample for sample.",
+  ])
+}
+
+///|
+test "a ring from before the range is told of its layer" {
+  let song = gain => {
+    "let pad = note(\"c3\").s(\"organ\").gate(1).release(3).gain(\{gain}); let h = s(\"hh*8\").gain(0.2); song(section(\"a\", 1, pad), section(\"b\", 2, h), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  }
+  let range = cycles((1, 1), (3, 1))
+  let lines = change(song("0.5"), song("0.25"), range~)
+  assert_true(
+    lines.contains("pad (line 1, edited): only rings on here, in another way."),
+  )
+  assert_false(lines.iter().any(line => line.has_prefix("No layer sounds")))
+  let silent = "let pad = note(\"c3\").s(\"pluck\").gain(0); song(section(\"a\", 1, pad), section(\"b\", 1, s(\"hh\")), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  assert_true(
+    change(
+      silent.replace(old="gain(0)", new="gain(0).pan(1)"),
+      silent,
+      range=cycles((1, 1), (2, 1)),
+    ).contains("pad (line 1, edited): not played here."),
+  )
+}
+
+///|
+test "a small change outside every let is told, but not called an edit" {
+  let song = gain => {
+    "song(section(\"a\", 2, s(\"bd*4\").gain(\{gain})), part(\"p\", \"a\"))"
+  }
+  assert_eq(
+    change(song("0.41"), song("0.40")).last(),
+    Some("(rest): 0.2 dB louder in p; as loud as the mix there."),
+  )
+}
+
+///|
+test "added notes count for where the notes are heard" {
+  let old = "$: note(\"c4 e4\").s(\"pluck\")"
+  assert_true(
+    change("\{old}.jux(rev())", old)[1].contains("pan from -1 to 1, was 0"),
+  )
+}
+
+///|
+test "the same is said of these cycles when the repeats do not meet" {
+  let pattern = (notes, cycles) => {
+    "$: note(\"\{notes}\").slow(\{cycles}).s(\"pluck\")"
+  }
+  let lines = change(pattern("c4 e4 c4", 3), pattern("c4 e4", 2))
+  assert_eq(
+    lines[1],
+    "The whole pattern sounds the same, sample for sample, in these cycles.",
+  )
+  // Two passes of the old one.
+  let lines = change(pattern("c4 e4 c4 e4", 4), pattern("c4 e4", 2))
+  assert_eq(lines[1], "The whole pattern sounds the same, sample for sample.")
 }
