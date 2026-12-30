@@ -23,7 +23,7 @@ pub fn matches_candidate(result : ScoreMatch, candidate : Program) -> Bool {
 }
 
 ///|
-pub fn compatible(result : ScoreMatch) -> Bool {
+pub fn is_compatible(result : ScoreMatch) -> Bool {
   !(result.comparison is DifferentArrangement)
 }
 

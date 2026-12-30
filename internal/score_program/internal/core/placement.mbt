@@ -234,5 +234,7 @@ pub fn next_member(run : Performance) -> Bool {
 ///|
 pub fn is_onset(q : ScoreQuery, i : Int32) -> Bool {
   let r = q.notes[i]
-  r.starts.cycle == r.seen_from.cycle && r.starts.num == r.seen_from.num && r.starts.den == r.seen_from.den
+  r.starts.cycle == r.seen_from.cycle &&
+  r.starts.num == r.seen_from.num &&
+  r.starts.den == r.seen_from.den
 }

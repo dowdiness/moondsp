@@ -419,7 +419,7 @@ fn PlaceTable::add_way(
   let place = self.written[number]
   place.ways.push(link)
   place.has_lowpass = place.has_lowpass ||
-    @build.way_sets(words, link, [LowpassCutoff, LowpassResonance])
+    @build.mark_sets(words, link, [LowpassCutoff, LowpassResonance])
   place.has_highpass = place.has_highpass ||
-    @build.way_sets(words, link, [HighpassCutoff, HighpassResonance])
+    @build.mark_sets(words, link, [HighpassCutoff, HighpassResonance])
 }

@@ -33,7 +33,11 @@ fn since(age : Position, t : Position, tick : Int64, ticks : Int64) -> Unit {
 
 ///|
 // Do not form the product of the age denominator and the path denominator.
-fn ControlReader::ramp_progress(self : ControlReader, n : Int64, d : Int64) -> Double {
+fn ControlReader::ramp_progress(
+  self : ControlReader,
+  n : Int64,
+  d : Int64,
+) -> Double {
   let a = self.age
   let speed = self.age_rate_num * n
   let span = self.age_rate_den * d
@@ -307,13 +311,13 @@ fn ends_at(op : Int32, key : @control.Control) -> Bool {
 
 ///|
 /// The word of effect number `place`, from 0, in a route.
-pub fn encode_place(place : Int32) -> Int32 {
+pub fn effect_word(place : Int32) -> Int32 {
   -place - 1
 }
 
 ///|
 /// The innermost effect on `route`, or -1. What stands there goes into it.
-pub fn route_place(w : FixedArray[Int32], route : Int32) -> Int32 {
+pub fn effect_on_route(w : FixedArray[Int32], route : Int32) -> Int32 {
   for p = -route; p != 0; p = w[p] {
     let place = place_of(w[p + 1])
     if place >= 0 {
@@ -476,6 +480,6 @@ fn read_route(
 
 ///|
 /// The effect that the onset goes into, or -1.
-pub fn place(query : ScoreQuery, index : Int32) -> Int32 {
-  route_place(query.image, query.notes[index].route)
+pub fn effect_of(query : ScoreQuery, index : Int32) -> Int32 {
+  effect_on_route(query.image, query.notes[index].route)
 }

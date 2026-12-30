@@ -71,7 +71,7 @@ fn collect_cursor_rows(
   ] = []
   for index in 0..<members {
     query_window(q, score, 0, index, lo, hi)
-    for i in 0..<@build.row_count(q) {
+    for i in 0..<@build.note_count(q) {
       let sound = catalog.sound_at(@read.sound(q, i))
       let inst_slot = match sound.kind {
         Instrument => sound.slot
@@ -94,7 +94,7 @@ fn collect_cursor_rows(
       collected.push((common, params))
     }
   }
-  let cursor_visits = @build.visits(bus_cursor)
+  let cursor_visits = @build.control_visits(bus_cursor)
   assert_true(
     cursor_visits <= score.cost.reads,
     msg="visits \{cursor_visits} > admitted \{score.cost.reads} in: \{text}",

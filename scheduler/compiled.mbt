@@ -9,7 +9,7 @@ priv struct CompiledPlayback {
   session : @session.Session
   bus : @read.ControlReader
   follow_feed : FollowFeed
-  place_reader : @read.PlaceReader
+  place_reader : @read.EffectReader
   rows : FixedArray[NoteRow]
   run : @read.Performance
   mut stop : Int64
@@ -36,7 +36,7 @@ fn CompiledPlayback::CompiledPlayback(
       sample: 0L,
       report: None,
     },
-    place_reader: @read.place_reader(bus),
+    place_reader: @read.effect_reader(bus),
     rows,
     run: @session.run(session),
     stop: @read.OPEN_END,
@@ -135,7 +135,10 @@ fn CompiledPlayback::required_block_reads(
     @read.reserve_future(pool.reservation, 0)
   }
   for i, pool in pools {
-    @read.reserve_future(pool.reservation, @read.follower_maximum(program, i))
+    @read.reserve_future(
+      pool.reservation,
+      @read.most_follower_reads(program, i),
+    )
   }
   for pool in self.pools {
     for note in pool.notes {
@@ -146,13 +149,13 @@ fn CompiledPlayback::required_block_reads(
     let row = self.rows[i]
     @read.reserve_follower(self.pools[row.pool].reservation, row.binding)
   }
-  let mut sum = @read.onset_work(program).to_int64()
+  let mut sum = @read.onset_reads(program).to_int64()
   for pool in self.pools {
-    sum += @read.reserved_work(pool.reservation)
+    sum += @read.reserved_reads(pool.reservation)
   }
   for pool in pools {
     if !self.has_pool(pool) {
-      sum += @read.reserved_work(pool.reservation)
+      sum += @read.reserved_reads(pool.reservation)
     }
   }
   sum
@@ -164,10 +167,10 @@ fn first_block_reads(
   program : @read.Program,
   specs : ReadOnlyArray[PoolSpec],
 ) -> Int64 {
-  let mut sum = @read.onset_work(program).to_int64()
+  let mut sum = @read.onset_reads(program).to_int64()
   for i, spec in specs {
     sum += spec.voices.to_int64() *
-      @read.follower_maximum(program, i).to_int64()
+      @read.most_follower_reads(program, i).to_int64()
   }
   sum
 }

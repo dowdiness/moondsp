@@ -257,7 +257,7 @@ pub fn Controls::read_follow(
 /// effect place.
 pub fn Controls::read_place(
   self : Controls,
-  reader : PlaceReader,
+  reader : EffectReader,
   way : Int32,
 ) -> Unit {
   self.schema = builtin_schema

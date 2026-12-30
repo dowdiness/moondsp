@@ -69,7 +69,7 @@ fn query_window(
   let b = @build.position(hi.numerator, hi.denominator)
   @fixture.find_member_notes(
     query,
-    @build.material(score.program, part),
+    @build.part_content(score.program, part),
     index,
     a,
     b,
@@ -79,13 +79,17 @@ fn query_window(
 
 ///|
 fn row_note(e : @build.FoundNote, w : FixedArray[Int32]) -> @palette.Note {
-  let p = @build.row_atom(e)
+  let p = @build.note_written_as(e)
   let pitch = match w[p] {
     3 => score_i64(w, p + 5).reinterpret_as_double()
-    4 => w[p + 5 + @build.row_tone(e)].to_double()
+    4 => w[p + 5 + @build.note_tone(e)].to_double()
     _ => abort("not a sounding row")
   }
-  let chooser = if @build.row_voice(e) != 0 { @build.row_voice(e) } else { p }
+  let chooser = if @build.note_played_by(e) != 0 {
+    @build.note_played_by(e)
+  } else {
+    p
+  }
   @palette.Note(@palette.Catalog::standard().sound_at(w[chooser + 4]), pitch~)
 }
 
@@ -185,31 +189,31 @@ fn check_window(
   let actual_rows : Array[QueryRowSnapshot] = []
   for index in 0..<member_count {
     query_window(q, score, part, index, lo, hi)
-    calls += @build.calls(q)
-    passes += @build.passes(q)
-    emitted += @build.emitted(q)
-    events += @build.row_count(q)
-    assert_true(@build.deepest(q) <= score.cost.depth)
-    for i in 0..<@build.row_count(q) {
-      let e = @build.row(q, i)
+    calls += @build.node_visits(q)
+    passes += @build.note_visits(q)
+    emitted += @build.notes_made(q)
+    events += @build.note_count(q)
+    assert_true(@build.deepest_visit(q) <= score.cost.depth)
+    for i in 0..<@build.note_count(q) {
+      let e = @build.note(q, i)
       let note = row_note(e, w)
       let pool = match note.sound.kind {
         Instrument => INSTRUMENT_BASE + note.sound.slot
         Sample => 0
       }
-      @read.bind_follower(binding, q, i, score_controls)
+      @read.follow_note(binding, q, i, score_controls)
       assert_true(
-        @read.follower_work(binding) <=
-        @read.follower_maximum(score.program, pool),
+        @read.follower_reads(binding) <=
+        @read.most_follower_reads(score.program, pool),
       )
       let atom_serial = score_i64(
         w,
-        @build.row_atom(e) + 4 + w[@build.row_atom(e) + 2],
+        @build.note_written_as(e) + 4 + w[@build.note_written_as(e) + 2],
       )
       let refs : Array[(Int64, Int64, Int64)] = []
-      let ref_count = @build.row_ref_count(e)
+      let ref_count = @build.note_reference_count(e)
       for j in 0..<ref_count {
-        let pos = @build.row_refs(e)[ref_count - j - 1] + 5
+        let pos = @build.note_references(e)[ref_count - j - 1] + 5
         refs.push(
           (score_i64(w, pos), score_i64(w, pos + 2), score_i64(w, pos + 4)),
         )
@@ -220,10 +224,10 @@ fn check_window(
         for key in score_controls => onset_controls[key].get()
       ]
       actual_rows.push({
-        whole_start: @build.components(@build.row_start(e)),
-        whole_end: @build.components(@build.row_finish(e)),
-        part_start: @build.components(@build.row_lo(e)),
-        part_end: @build.components(@build.row_hi(e)),
+        whole_start: @build.components(@build.note_starts(e)),
+        whole_end: @build.components(@build.note_ends(e)),
+        part_start: @build.components(@build.note_seen_from(e)),
+        part_end: @build.components(@build.note_seen_until(e)),
         note,
         atom_serial,
         refs,
@@ -277,7 +281,7 @@ fn check_window(
     events <= score.cost.events &&
     emitted <= score.cost.emitted,
   )
-  assert_true(@build.visits(bus) <= score.cost.reads)
+  assert_true(@build.control_visits(bus) <= score.cost.reads)
 }
 
 ///|
@@ -320,9 +324,9 @@ fn check_program(text : String) -> CompiledScore raise {
   }
   assert_true(
     score.comparison <= SCORE_COMPARE_WORDS &&
-    @read.executable_words(score.program) <= SCORE_WORDS,
+    @read.playable_words(score.program) <= SCORE_WORDS,
   )
-  assert_eq(@read.image_words(score.program), w.length())
+  assert_eq(@read.word_count(score.program), w.length())
   assert_true(w.length() <= @build.PROGRAM_WORDS)
   score
 }
@@ -432,8 +436,8 @@ test "depth is the maximum simultaneous evaluator path, including mapped calls" 
       let s = result.unwrap()
       let q = @build.query_buffer()
       query_window(q, s, 0, 0, @time.Rational::from_int(0), s.window.span)
-      assert_eq(@build.deepest(q), depth)
-      assert_eq(@build.deepest(q), s.cost.depth)
+      assert_eq(@build.deepest_visit(q), depth)
+      assert_eq(@build.deepest_visit(q), s.cost.depth)
     }
   }
   let rev = "note(\"60\")" + Array::make(31, ".rev()").join("")
@@ -492,7 +496,7 @@ test "sealing depends only on the input and window, even after a cancelled dirty
 test "the final pool word must fit even when reusing a dirty writer" {
   let score = finish_score(PlaybackInput::text("note(\"60\").gain(ramp)"))
   let words = FixedArray::make(@build.PROGRAM_WORDS, -1)
-  let prefix = @read.executable_words(score.program)
+  let prefix = @read.playable_words(score.program)
   for i in 0..<prefix {
     words[i] = score.words[i]
   }
@@ -526,10 +530,10 @@ test "the final pool word must fit even when reusing a dirty writer" {
     } else {
       let finished = result.unwrap()
       assert_eq(
-        @read.image_words(finished.program),
+        @read.word_count(finished.program),
         @build.PROGRAM_WORDS + delta,
       )
-      assert_eq(@read.follower_maximum(finished.program, pool_count - 1), 0)
+      assert_eq(@read.most_follower_reads(finished.program, pool_count - 1), 0)
     }
   }
 }
@@ -542,7 +546,7 @@ test "separate image, comparison, window and event limits are inclusive" {
   assert_eq(score.cost.events, 256)
   for delta in [-1, 0, 1] {
     let writer : ScoreWriter = {
-      words: FixedArray::make(@read.executable_words(score.program) + delta, -1),
+      words: FixedArray::make(@read.playable_words(score.program) + delta, -1),
       used: 0,
     }
     let result = Ok(writer.write_layout(input.resolve())) catch { e => Err(e) }
@@ -551,7 +555,7 @@ test "separate image, comparison, window and event limits are inclusive" {
       catalog: @palette.Catalog::standard(),
       witness: new_witness(score.words),
       at: 12,
-      used: @read.executable_words(score.program),
+      used: @read.playable_words(score.program),
       parts: [],
       comparison: SCORE_COMPARE_WORDS - 7,
       info: blank_score_info(),
@@ -615,7 +619,7 @@ test "query budgets saturate independently before multiplication can wrap" {
         witness: new_witness(score.words),
         at: 0,
         parts: [],
-        used: @read.executable_words(score.program),
+        used: @read.playable_words(score.program),
         comparison: 0,
         info: blank_score_info(),
         member_origins: [],
@@ -664,7 +668,7 @@ test "an export over the counting cap keeps its verdict and its image" {
       witness: new_witness(score.words),
       at: 0,
       parts: [cost.map(amount => amount.times(@build.Cost(20)))],
-      used: @read.executable_words(score.program),
+      used: @read.playable_words(score.program),
       comparison: 0,
       info: blank_score_info(),
       member_origins: [],
@@ -711,7 +715,7 @@ test "a saturated cost is refused as an overflow, not as a measured total" {
         amount.times(@build.Cost(COST_LIMIT))
       }),
     ],
-    used: @read.executable_words(score.program),
+    used: @read.playable_words(score.program),
     comparison: 0,
     info: blank_score_info(),
     member_origins: [],

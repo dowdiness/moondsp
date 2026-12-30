@@ -16,13 +16,13 @@ fn CompiledPlayback::collect(
   i : Int32,
   row : NoteRow,
 ) -> Unit {
-  let q = @read.rows(self.run)
+  let q = @read.notes(self.run)
   let onset = row.onset
   onset.epoch = @read.source_epoch(q)
   onset.atom = @read.source_atom(q, i)
   onset.frame = @read.source_frame(q, i)
   onset.position = @read.source_start(q, i)
-  onset.part_index = @read.occurrence(q)
+  onset.part_index = @read.part_index(q)
   onset.repetition = @read.part_repetition(q)
   onset.count = @read.copy_bindings(q, i, onset.bindings)
   onset.sound = self.catalog.sound_at(@read.sound(q, i))
@@ -45,7 +45,7 @@ fn CompiledPlayback::collect(
   } else {
     layout.keys
   }
-  @read.bind_follower(row.binding, q, i, keys, schema=layout.schema)
+  @read.follow_note(row.binding, q, i, keys, schema=layout.schema)
 }
 
 ///|
@@ -147,7 +147,7 @@ fn PatternScheduler::dispatch(
   row.handle = handle
   row.gated = true
   row.observing = self.signal_observer is Some(_)
-  if row.observing && @read.follower_work(row.binding) != 0 {
+  if row.observing && @read.follower_reads(row.binding) != 0 {
     row.cache_serials(layout.keys)
   }
   if row.onset.sound.triggers_duck() {
@@ -225,7 +225,7 @@ fn PatternScheduler::push_pool_follows(
   let sample = self.clock.sample()
   let observing = self.signal_observer is Some(_)
   for row in notes {
-    if @read.follower_work(row.binding) == 0 {
+    if @read.follower_reads(row.binding) == 0 {
       continue
     }
     if voices.voice_state(row.handle) is Idle {
@@ -251,7 +251,7 @@ fn PatternScheduler::push_pool_follows(
 fn PatternScheduler::retire_idle_rows(self : PatternScheduler) -> Unit {
   for pool in self.compiled.pools {
     for row in pool.notes {
-      if @read.follower_work(row.binding) == 0 {
+      if @read.follower_reads(row.binding) == 0 {
         continue
       }
       if pool.voices.voice_state(row.handle) is Idle {
@@ -354,17 +354,17 @@ fn PatternScheduler::render_window(
   self.start_carried()
   let mut count = 0
   while @read.next_member(c.run) {
-    self.mix.places.play(@read.occurrence(@read.rows(c.run)))
-    for i in 0..<@read.row_count(@read.rows(c.run)) {
-      if !@read.is_onset(@read.rows(c.run), i) {
+    self.mix.places.play(@read.part_index(@read.notes(c.run)))
+    for i in 0..<@read.note_count(@read.notes(c.run)) {
+      if !@read.is_onset(@read.notes(c.run), i) {
         continue
       }
       let row = c.rows[count]
-      if @read.project_span(@read.rows(c.run), i, row.span) is Exhausted {
+      if @read.project_span(@read.notes(c.run), i, row.span) is Exhausted {
         return Exhausted
       }
       c.collect(i, row)
-      row.into = self.mix.places.input(@read.place(@read.rows(c.run), i))
+      row.into = self.mix.places.input(@read.effect_of(@read.notes(c.run), i))
       let mut j = count
       while j > 0 &&
             @read.start_tick(c.rows[j - 1].span) > @read.start_tick(row.span) {

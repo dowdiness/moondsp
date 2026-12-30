@@ -97,6 +97,6 @@ pub fn replace(
 }
 
 ///|
-pub fn rows(run : Performance) -> ScoreQuery {
+pub fn notes(run : Performance) -> ScoreQuery {
   run.query
 }

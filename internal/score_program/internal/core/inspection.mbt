@@ -1,35 +1,35 @@
 ///|
-pub fn row(q : ScoreQuery, i : Int32) -> FoundNote {
+pub fn note(q : ScoreQuery, i : Int32) -> FoundNote {
   q.notes[i]
 }
 
 ///|
-pub fn row_count(q : ScoreQuery) -> Int32 {
+pub fn note_count(q : ScoreQuery) -> Int32 {
   q.note_count
 }
 
 ///|
-pub fn calls(q : ScoreQuery) -> Int32 {
+pub fn node_visits(q : ScoreQuery) -> Int32 {
   q.node_visits
 }
 
 ///|
-pub fn passes(q : ScoreQuery) -> Int32 {
+pub fn note_visits(q : ScoreQuery) -> Int32 {
   q.note_visits
 }
 
 ///|
-pub fn emitted(q : ScoreQuery) -> Int32 {
+pub fn notes_made(q : ScoreQuery) -> Int32 {
   q.notes_made
 }
 
 ///|
-pub fn deepest(q : ScoreQuery) -> Int32 {
+pub fn deepest_visit(q : ScoreQuery) -> Int32 {
   q.deepest_visit
 }
 
 ///|
-pub fn visits(b : ControlReader) -> Int32 {
+pub fn control_visits(b : ControlReader) -> Int32 {
   b.visits
 }
 
@@ -46,7 +46,7 @@ pub fn position(n : Int64, d : Int64) -> Position {
 }
 
 ///|
-pub fn mixed(c : Int64, n : Int64, d : Int64) -> Position {
+pub fn position_in_cycle(c : Int64, n : Int64, d : Int64) -> Position {
   let t = Position()
   t.set_cycle(c, n, d)
   t
@@ -63,71 +63,71 @@ pub fn components(t : Position) -> (Int64, Int64, Int64) {
 }
 
 ///|
-pub fn row_start(r : FoundNote) -> Position {
+pub fn note_starts(r : FoundNote) -> Position {
   r.starts
 }
 
 ///|
-pub fn row_finish(r : FoundNote) -> Position {
+pub fn note_ends(r : FoundNote) -> Position {
   r.ends
 }
 
 ///|
-pub fn row_lo(r : FoundNote) -> Position {
+pub fn note_seen_from(r : FoundNote) -> Position {
   r.seen_from
 }
 
 ///|
-pub fn row_hi(r : FoundNote) -> Position {
+pub fn note_seen_until(r : FoundNote) -> Position {
   r.seen_until
 }
 
 ///|
-pub fn row_atom(r : FoundNote) -> Int32 {
+pub fn note_written_as(r : FoundNote) -> Int32 {
   r.written_as
 }
 
 ///|
-pub fn row_tone(r : FoundNote) -> Int32 {
+pub fn note_tone(r : FoundNote) -> Int32 {
   r.tone
 }
 
 ///|
-pub fn row_voice(r : FoundNote) -> Int32 {
+pub fn note_played_by(r : FoundNote) -> Int32 {
   r.played_by
 }
 
 ///|
-pub fn row_slice(r : FoundNote) -> Int32 {
+pub fn note_slice(r : FoundNote) -> Int32 {
   r.slice
 }
 
 ///|
-pub fn row_pan(r : FoundNote) -> Int32 {
+pub fn note_pan(r : FoundNote) -> Int32 {
   r.pan
 }
 
 ///|
-pub fn row_route(r : FoundNote) -> Int32 {
+pub fn note_route(r : FoundNote) -> Int32 {
   r.route
 }
 
 ///|
-pub fn row_frame(r : FoundNote) -> Int32 {
+pub fn note_frame(r : FoundNote) -> Int32 {
   r.frame
 }
 
 ///|
-pub fn row_source_start(r : FoundNote) -> Double {
+pub fn note_source_start(r : FoundNote) -> Double {
   r.source_start
 }
 
 ///|
-pub fn row_refs(r : FoundNote) -> FixedArray[Int32] {
+pub fn note_references(r : FoundNote) -> FixedArray[Int32] {
   r.references
 }
 
 ///|
-pub fn row_ref_count(r : FoundNote) -> Int32 {
+pub fn note_reference_count(r : FoundNote) -> Int32 {
   r.reference_count
 }

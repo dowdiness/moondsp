@@ -26,6 +26,8 @@ pub const DEPTH_LIMIT : Int32 = 64
 
 pub const END_OUT_OF_RANGE : Int64 = -2
 
+pub const FINEST_GRID : Int64 = 10000000
+
 pub const HEADER_KIND : Int32 = 14
 
 pub const HEADER_REPEAT_CEILING : Int32 = 1
@@ -57,8 +59,6 @@ pub const RAMP : Int32 = 0
 pub const READ_LIMIT : Int32 = 8192
 
 pub const SAW : Int32 = 3
-
-pub const SCORE_GROWTH : Int64 = 10000000
 
 pub const SCORE_ROWS : Int32 = 512
 
@@ -136,17 +136,11 @@ pub const TAG_WEIGHTED : Int32 = 14
 
 pub const TRI : Int32 = 5
 
-pub fn age(BusReader) -> @clock_grid.Position
+pub fn age(ControlReader) -> @clock_grid.Position
 
-pub fn begin_window(Performance, Int64, @meter.Tempo, up_to? : @meter.BlockFrames) -> @meter.ClockStatus
-
-pub fn bind_follower(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : Schema) -> Unit
+pub fn begin_block(Performance, Int64, @meter.Tempo, up_to? : @meter.BlockFrames) -> @meter.ClockStatus
 
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
-
-pub fn bus_reader() -> BusReader
-
-pub fn calls(ScoreQuery) -> Int32
 
 pub fn compare_member_keys(FixedArray[Int32], Int32, FixedArray[Int32], Int32) -> Int32
 
@@ -154,11 +148,13 @@ pub fn compare_music(Array[Int32], Array[Int32]) -> Int32
 
 pub fn compare_scores(Program, Program) -> ScoreMatch
 
-pub fn compatible(ScoreMatch) -> Bool
-
 pub fn components(@clock_grid.Position) -> (Int64, Int64, Int64)
 
 pub fn control_has_provider(Int32) -> Bool
+
+pub fn control_reader() -> ControlReader
+
+pub fn control_visits(ControlReader) -> Int32
 
 pub fn control_work(Int32, Int32) -> Int32
 
@@ -170,15 +166,25 @@ pub fn copy_bindings(ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn current(Performance) -> Program?
 
-pub fn deepest(ScoreQuery) -> Int32
+pub fn deepest_visit(ScoreQuery) -> Int32
 
 pub fn detach(Performance) -> Unit
 
-pub fn emitted(ScoreQuery) -> Int32
+pub fn effect_of(ScoreQuery, Int32) -> Int32
+
+pub fn effect_on_route(FixedArray[Int32], Int32) -> Int32
+
+pub fn effect_read_cost(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
+
+pub fn effect_reader(ControlReader) -> EffectReader
+
+pub fn effect_reads(Program, ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
+
+pub fn effect_setting(EffectReader, Int32, Int32) -> @value.ControlValue
+
+pub fn effect_word(Int32) -> Int32
 
 pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
-
-pub fn encode_place(Int32) -> Int32
 
 pub fn encode_tempo(Double) -> Int32 raise @meter.TempoOutOfRange
 
@@ -186,9 +192,7 @@ pub fn end_cycle(Program) -> Double
 
 pub fn entry_tick(Performance, Int32) -> Int64
 
-pub fn executable_words(Program) -> Int32
-
-pub fn find_way(PlaceReader, ReadOnlyArray[Int32]) -> Int32
+pub fn find_member_notes(ScoreQuery, PartContent, Int32, @clock_grid.Position, @clock_grid.Position, Int64) -> Unit
 
 pub fn finish_tick(Span) -> Int64
 
@@ -196,17 +200,19 @@ pub fn finite_end(Program) -> @time.Rational?
 
 pub fn fits_tempo(Program, @meter.Tempo) -> Bool
 
+pub fn follow_note(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control], schema? : Schema) -> Unit
+
 pub fn follower() -> Follower
 
-pub fn follower_maximum(Program, Int32) -> Int32
+pub fn follower_read_cost(FixedArray[Int32], Int32, ReadOnlyArray[@control.Control]) -> Int32
 
-pub fn follower_work(Follower) -> Int32
+pub fn follower_reads(Follower) -> Int32
 
 pub fn follows(Follower, @control.Control) -> Bool
 
-pub fn image_words(Program) -> Int32
-
 pub fn inherit_ticks(Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
+
+pub fn is_compatible(ScoreMatch) -> Bool
 
 pub fn is_onset(ScoreQuery, Int32) -> Bool
 
@@ -216,31 +222,71 @@ pub fn joint_ranks(RankCursor, RankCursor) -> Unit
 
 pub fn loop_predecessors(ScoreMatch) -> Predecessors?
 
-pub fn matches_candidate(ScoreMatch, Program) -> Bool
+pub fn mark_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
 
-pub fn material(Program, Int32) -> Material
+pub fn matches_candidate(ScoreMatch, Program) -> Bool
 
 pub fn member_choices(FixedArray[Int32], Int32) -> Int32
 
-pub fn member_count(Material) -> Int32
+pub fn member_count(PartContent) -> Int32
 
-pub fn mixed(Int64, Int64, Int64) -> @clock_grid.Position
+pub fn most_follower_reads(Program, Int32) -> Int32
 
-pub fn next_entry(Performance) -> Bool
+pub fn next_member(Performance) -> Bool
 
-pub fn next_part(PlaceReader) -> Int32
+pub fn next_part(EffectReader) -> Int32
 
-pub fn occurrence(ScoreQuery) -> Int32
+pub fn node_visits(ScoreQuery) -> Int32
 
-pub fn occurrence_count(Program) -> Int32
+pub fn note(ScoreQuery, Int32) -> FoundNote
+
+pub fn note_count(ScoreQuery) -> Int32
+
+pub fn note_ends(FoundNote) -> @clock_grid.Position
+
+pub fn note_frame(FoundNote) -> Int32
+
+pub fn note_pan(FoundNote) -> Int32
+
+pub fn note_played_by(FoundNote) -> Int32
+
+pub fn note_reference_count(FoundNote) -> Int32
+
+pub fn note_references(FoundNote) -> FixedArray[Int32]
+
+pub fn note_route(FoundNote) -> Int32
+
+pub fn note_seen_from(FoundNote) -> @clock_grid.Position
+
+pub fn note_seen_until(FoundNote) -> @clock_grid.Position
+
+pub fn note_slice(FoundNote) -> Int32
+
+pub fn note_source_start(FoundNote) -> Double
+
+pub fn note_starts(FoundNote) -> @clock_grid.Position
+
+pub fn note_tone(FoundNote) -> Int32
+
+pub fn note_visits(ScoreQuery) -> Int32
+
+pub fn note_written_as(FoundNote) -> Int32
+
+pub fn notes(Performance) -> ScoreQuery
+
+pub fn notes_made(ScoreQuery) -> Int32
 
 pub fn onset_numerator(@clock_grid.Position) -> Int64
 
-pub fn onset_work(Program) -> Int32
+pub fn onset_reads(Program) -> Int32
+
+pub fn part_content(Program, Int32) -> PartContent
+
+pub fn part_count(Program) -> Int32
+
+pub fn part_index(ScoreQuery) -> Int32
 
 pub fn part_repetition(ScoreQuery) -> Int64
-
-pub fn passes(ScoreQuery) -> Int32
 
 pub fn performance(@meter.TickGrid, @meter.BlockFrames) -> Performance
 
@@ -248,29 +294,21 @@ pub fn periodic_value(Int32, Int64, Int64, Bool) -> Double
 
 pub fn pitch(ScoreQuery, Int32) -> Double
 
-pub fn place(ScoreQuery, Int32) -> Int32
-
-pub fn place_reader(BusReader) -> PlaceReader
-
-pub fn place_reads(Program, ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
-
-pub fn place_value(PlaceReader, Int32, Int32) -> @value.ControlValue
-
-pub fn place_work(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
+pub fn playable_words(Program) -> Int32
 
 pub fn position(Int64, Int64) -> @clock_grid.Position
+
+pub fn position_in_cycle(Int64, Int64, Int64) -> @clock_grid.Position
 
 pub fn project_span(ScoreQuery, Int32, Span) -> @meter.ClockStatus
 
 pub fn query_buffer() -> ScoreQuery
 
-pub fn query_entry(ScoreQuery, Material, Int32, @clock_grid.Position, @clock_grid.Position, Int64) -> Unit
-
 pub fn rank_cursor(FixedArray[Int32], Int32) -> RankCursor
 
 pub fn ranks(RankCursor) -> FixedArray[Int32]
 
-pub fn read_at(PlaceReader, Performance, Program, Int64) -> Unit
+pub fn read_at(EffectReader, Performance, Program, Int64) -> Unit
 
 pub fn replace(Performance, ScoreMatch, Int64) -> Bool
 
@@ -280,7 +318,7 @@ pub fn reserve_follower(Reservation, Follower) -> Unit
 
 pub fn reserve_future(Reservation, Int32) -> Unit
 
-pub fn reserved_work(Reservation) -> Int64
+pub fn reserved_reads(Reservation) -> Int64
 
 pub fn restart(Performance, Program) -> Unit
 
@@ -288,45 +326,7 @@ pub fn retains(Follower, Program) -> Bool
 
 pub fn retire(Follower) -> Unit
 
-pub fn route_place(FixedArray[Int32], Int32) -> Int32
-
 pub fn route_root(FixedArray[Int32], Int32) -> Int32
-
-pub fn route_work(FixedArray[Int32], Int32, ReadOnlyArray[@control.Control]) -> Int32
-
-pub fn row(ScoreQuery, Int32) -> ScoreRow
-
-pub fn row_atom(ScoreRow) -> Int32
-
-pub fn row_count(ScoreQuery) -> Int32
-
-pub fn row_finish(ScoreRow) -> @clock_grid.Position
-
-pub fn row_frame(ScoreRow) -> Int32
-
-pub fn row_hi(ScoreRow) -> @clock_grid.Position
-
-pub fn row_lo(ScoreRow) -> @clock_grid.Position
-
-pub fn row_pan(ScoreRow) -> Int32
-
-pub fn row_ref_count(ScoreRow) -> Int32
-
-pub fn row_refs(ScoreRow) -> FixedArray[Int32]
-
-pub fn row_route(ScoreRow) -> Int32
-
-pub fn row_slice(ScoreRow) -> Int32
-
-pub fn row_source_start(ScoreRow) -> Double
-
-pub fn row_start(ScoreRow) -> @clock_grid.Position
-
-pub fn row_tone(ScoreRow) -> Int32
-
-pub fn row_voice(ScoreRow) -> Int32
-
-pub fn rows(Performance) -> ScoreQuery
 
 pub fn score_i64(FixedArray[Int32], Int32) -> Int64
 
@@ -337,6 +337,8 @@ pub fn signal_serial(Follower, @control.Control) -> Int64
 pub fn song_duration(Program) -> @time.Rational?
 
 pub fn sound(ScoreQuery, Int32) -> Int32
+
+pub fn sounding_mark(EffectReader, ReadOnlyArray[Int32]) -> Int32
 
 pub fn source_atom(ScoreQuery, Int32) -> Int64
 
@@ -356,9 +358,7 @@ pub fn tempo(Program) -> @meter.Tempo
 
 pub fn transfer(Follower, Follower) -> Unit
 
-pub fn visits(BusReader) -> Int32
-
-pub fn way_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
+pub fn word_count(Program) -> Int32
 
 pub fn words(Program) -> FixedArray[Int32]
 
@@ -367,16 +367,16 @@ pub fn written_setting(Program, Int32) -> Double
 // Errors
 
 // Types and methods
-type BusReader
+type ControlReader
 
 type Controls
 pub fn Controls::Controls(slots? : Int32) -> Self
 #alias("_[_]")
 pub fn Controls::get(Self, @control.Control) -> @value.ControlValue
 pub fn Controls::iter2(Self) -> Iter2[@control.Control, Double]
-pub fn Controls::read_follow(Self, Follower, BusReader, Int64) -> Bool
-pub fn Controls::read_onset(Self, BusReader, ScoreQuery, Int32, schema? : Schema) -> Unit
-pub fn Controls::read_place(Self, PlaceReader, Int32) -> Unit
+pub fn Controls::read_follow(Self, Follower, ControlReader, Int64) -> Bool
+pub fn Controls::read_onset(Self, ControlReader, ScoreQuery, Int32, schema? : Schema) -> Unit
+pub fn Controls::read_place(Self, EffectReader, Int32) -> Unit
 pub fn Controls::schema(Self) -> Schema
 #alias("_[_]=_")
 pub fn Controls::set(Self, @control.Control, Double) -> Unit
@@ -384,13 +384,15 @@ pub fn Controls::time(Self) -> Double
 pub impl Default for Controls
 pub impl Show for Controls
 
+type EffectReader
+
 type Follower
 
-type Material
+type FoundNote
+
+type PartContent
 
 type Performance
-
-type PlaceReader
 
 type Predecessors
 
@@ -411,8 +413,6 @@ pub impl Default for Schema
 type ScoreMatch
 
 type ScoreQuery
-
-type ScoreRow
 
 type Span
 

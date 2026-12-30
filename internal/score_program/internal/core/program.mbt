@@ -12,7 +12,7 @@ pub const SCORE_ROWS = 512
 pub const READ_LIMIT : Int32 = 8192
 
 ///|
-pub fn onset_work(p : Program) -> Int32 {
+pub fn onset_reads(p : Program) -> Int32 {
   p.image[p.playable_words + 10]
 }
 
@@ -51,12 +51,12 @@ pub fn part_count(p : Program) -> Int32 {
 }
 
 ///|
-pub fn image_words(program : Program) -> Int32 {
+pub fn word_count(program : Program) -> Int32 {
   program.image.length()
 }
 
 ///|
-pub fn executable_words(program : Program) -> Int32 {
+pub fn playable_words(program : Program) -> Int32 {
   program.playable_words
 }
 
@@ -73,7 +73,7 @@ pub fn words(program : Program) -> FixedArray[Int32] {
 }
 
 ///|
-pub fn follower_maximum(program : Program, pool : Int32) -> Int32 {
+pub fn most_follower_reads(program : Program, pool : Int32) -> Int32 {
   program.image[program.playable_words + 13 + pool]
 }
 
@@ -137,7 +137,7 @@ fn load_bounds(m : PartContent, p : Program) -> Unit {
 }
 
 ///|
-pub fn material(p : Program, i : Int32) -> PartContent {
+pub fn part_content(p : Program, i : Int32) -> PartContent {
   let m = blank()
   select(m, p, i)
   load_bounds(m, p)

@@ -53,12 +53,12 @@ fn places(text : String) -> String raise {
   let zero = @time.Rational(0L, 1L)
   let two = @time.Rational(2L, 1L)
   for part in 0..<sections.length().max(1) {
-    let material = @build.material(score.program, part)
+    let material = @build.part_content(score.program, part)
     for index in 0..<@read.member_count(material) {
       query_window(query, score, part, index, zero, two)
-      for i in 0..<@build.row_count(query) {
-        let row = @build.row(query, i)
-        let place = @build.route_place(score.words, @build.row_route(row))
+      for i in 0..<@build.note_count(query) {
+        let row = @build.note(query, i)
+        let place = @build.effect_on_route(score.words, @build.note_route(row))
         let note = (row_note(row, score.words).pitch, place)
         if !notes.contains(note) {
           notes.push(note)
@@ -188,7 +188,7 @@ test "what is about sound is read by the notes up to the first effect only" {
     let score = compile_places(text)
     let route = @build.route_root(score.words, score.words[15])
     let value = query_control_at(q, b, score, key, 0L, 1L, 0L).get()
-    (value, @build.route_work(score.words, route, [key]) > 0)
+    (value, @build.follower_read_cost(score.words, route, [key]) > 0)
   }
   let x = "note(\"60\")"
   assert_eq(

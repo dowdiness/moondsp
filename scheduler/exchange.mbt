@@ -80,7 +80,7 @@ pub fn Exchange::replacement(
   change : @port.Comparison,
 ) -> Replacement raise ReplaceError {
   let { score, sounds, places, .. } = self
-  guard @read.compatible(change.0) else { raise ArrangementChanged }
+  guard @read.is_compatible(change.0) else { raise ArrangementChanged }
   let owner = @session.owner(score.source)
   let reads = owner.compiled.required_block_reads(
     @session.program(score.source),

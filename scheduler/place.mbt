@@ -161,7 +161,7 @@ fn Place::goes_on_as(self : Place, spec : PlaceSpec, into : Place?) -> Bool {
 /// How many reads it costs in a block at most, by the score that it listens to.
 fn Place::reads(self : Place, program : @read.Program) -> Int32 {
   let { ways, inputs, .. } = self.spec
-  @read.place_reads(program, ways, inputs.map(each => each.reader))
+  @read.effect_reads(program, ways, inputs.map(each => each.reader))
 }
 
 ///|
@@ -184,16 +184,16 @@ fn Place::set(self : Place, control : PlaceControl, value : Double) -> Unit {
 /// plays that leads to it, it keeps what it was told before. `said` is scratch.
 fn Place::follow(
   self : Place,
-  reader : @read.PlaceReader,
+  reader : @read.EffectReader,
   said : @read.Controls,
   period : Int32,
 ) -> Unit {
   let { ways, inputs, .. } = self.spec
-  let way = @read.find_way(reader, ways)
+  let way = @read.sounding_mark(reader, ways)
   guard way != 0 else { return }
   for i, control in self.inputs {
     let { reader: number, usual, .. } = inputs[i]
-    let value = @read.place_value(reader, way, number)
+    let value = @read.effect_setting(reader, way, number)
     self.set(control, value.unwrap_or(usual))
   }
   said.read_place(reader, way)
@@ -499,7 +499,7 @@ fn Places::play(self : Places, part : Int32) -> Unit {
 /// Take what the scores say at the moment `ahead` ticks after now, while `run` plays.
 fn Places::follow(
   self : Places,
-  reader : @read.PlaceReader,
+  reader : @read.EffectReader,
   run : @read.Performance,
   ahead : Int64,
 ) -> Unit {
@@ -514,7 +514,7 @@ fn Places::follow(
 fn Places::follow_score(
   self : Places,
   score : PlacedScore,
-  reader : @read.PlaceReader,
+  reader : @read.EffectReader,
   run : @read.Performance,
   ahead : Int64,
 ) -> Unit {

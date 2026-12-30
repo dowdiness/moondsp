@@ -15,7 +15,7 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
   }
   let q = @build.query_buffer()
   let b = @build.control_reader()
-  let mat = @build.material(score.program, 0)
+  let mat = @build.part_content(score.program, 0)
   @qc.quick_check_fn_error(
     fn(pair : (Byte, Byte)) raise {
       let delay_cycles = 2L * (pair.0.to_int64() % 12L)
@@ -60,12 +60,12 @@ test "every gates its own branch on rhythm time and jux clears inner pan only" {
   let score = finish_score(
     PlaybackInput::text("note(\"60\").gain(saw).every(3,rev()).gain(0.5)"),
   )
-  let mat = @build.material(score.program, 0)
+  let mat = @build.part_content(score.program, 0)
   for cycle in -3..<5 {
     let t = @time.Rational::from_int(cycle) + @time.Rational(1L, 4L)
     let pos = @build.position(t.numerator, t.denominator)
     @fixture.find_member_notes(q, mat, 0, pos, pos, score.ticks)
-    assert_eq(@build.row_count(q), 1)
+    assert_eq(@build.note_count(q), 1)
     let expected = if cycle % 3 == 0 { 0.375 } else { 0.125 }
     assert_eq(test_read_control(q, 0, b, Gain).get(), Some(expected))
   }
@@ -77,13 +77,13 @@ test "every gates its own branch on rhythm time and jux clears inner pan only" {
   let zero_pos = @build.position(0L, 1L)
   @fixture.find_member_notes(
     q,
-    @build.material(jux.program, 0),
+    @build.part_content(jux.program, 0),
     0,
     zero_pos,
     zero_pos,
     0L,
   )
-  assert_eq(@build.row_count(q), 2)
+  assert_eq(@build.note_count(q), 2)
   for i in 0..<2 {
     let route = jux_words[table + i]
     assert_eq(test_read_control(q, i, b, Pan).get(), Some(0.25))
@@ -147,13 +147,13 @@ test "song occurrences reuse the route but each fade starts in its own section" 
     let pos = @build.position(section_time.numerator, section_time.denominator)
     @fixture.find_member_notes(
       q,
-      @build.material(score.program, part),
+      @build.part_content(score.program, part),
       0,
       pos,
       pos,
       0L,
     )
-    assert_eq(@build.row_count(q), 1)
+    assert_eq(@build.note_count(q), 1)
     assert_eq(test_read_control(q, 0, b, Gain).get(), Some(0.5))
   }
 }

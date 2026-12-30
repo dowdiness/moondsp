@@ -14,7 +14,11 @@ test "placed boundaries round once on the sample grid, including at the horizon"
           let den = big(n) * big(d)
           let num = big(c) * den + big(a) * big(d) - big(b) * big(n)
           let expected = (num * big(t) + den - 1N) / den
-          let got = projected_tick(mixed(c, a, n), mixed(0L, b, d), t)
+          let got = projected_tick(
+            position_in_cycle(c, a, n),
+            position_in_cycle(0L, b, d),
+            t,
+          )
           if expected > last {
             assert_eq(got, -1L)
           } else {

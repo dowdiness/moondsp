@@ -34,21 +34,21 @@ pub fn wide_high(Int64, Int64) -> UInt64
 
 // Types and methods
 pub struct Position {
-  mut c : Int64
+  mut cycle : Int64
   mut num : Int64
   mut den : Int64
 }
 pub fn Position::Position() -> Self
 pub fn Position::copy(Self) -> Self
-pub fn Position::cycle(Self, Bool) -> Int64
+pub fn Position::cycle_at(Self, Bool) -> Int64
 pub fn Position::fits_fraction(Self) -> Bool
 pub fn Position::from_tick(Self, Int64, Int64) -> Unit
-pub fn Position::mixed(Self, Int64, Int64, Int64) -> Unit
 pub fn Position::numerator(Self) -> Int64
-pub fn Position::phase(Self, Bool) -> Int64
-pub fn Position::set(Self, Int64, Int64) -> Unit
-pub fn Position::try_reflect(Self, anchor~ : Int64) -> Bool
-pub fn Position::try_retime(Self, rate_num~ : Int64, rate_den~ : Int64, offset~ : Int64, anchor~ : Int64) -> Bool
+pub fn Position::phase_at(Self, Bool) -> Int64
+pub fn Position::set_cycle(Self, Int64, Int64, Int64) -> Unit
+pub fn Position::set_fraction(Self, Int64, Int64) -> Unit
+pub fn Position::try_change_rate(Self, rate_num~ : Int64, rate_den~ : Int64, offset~ : Int64, anchor~ : Int64) -> Bool
+pub fn Position::try_mirror(Self, anchor~ : Int64) -> Bool
 pub fn Position::try_shift(Self, Int64, Int64, subtract~ : Bool) -> Bool
 pub fn Position::within(Self, Int64) -> Double
 

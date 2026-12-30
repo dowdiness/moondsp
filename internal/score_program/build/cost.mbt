@@ -902,11 +902,11 @@ pub fn CostWitness::follower_maxima(
         }
         for pool in 0..<pool_count {
           if (mask & (1UL << pool)) != 0UL {
-            let n = @core.route_place(w, route)
+            let n = @core.effect_on_route(w, route)
             if n >= 0 && pools[pool].has_body {
               raise PlaceConflict(n, pool)
             }
-            let cost = @core.route_work(w, route, pools[pool].keys)
+            let cost = @core.follower_read_cost(w, route, pools[pool].keys)
             peaks[pool] = peaks[pool].max(cost)
           }
         }

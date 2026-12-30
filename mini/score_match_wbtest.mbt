@@ -5,7 +5,7 @@ fn check_match(before : String, after : String, same : Bool) -> Unit raise {
   let a = finish_score(PlaybackInput::text(before))
   let b = finish_score(PlaybackInput::text(after))
   let result = @build.compare_scores(a.program, b.program)
-  assert_eq(@read.compatible(result), same)
+  assert_eq(@read.is_compatible(result), same)
   if a.words[14] == 0 && b.words[14] == 0 {
     let old_count = a.words[a.words[15] + 1]
     let new_count = b.words[b.words[15] + 1]
@@ -173,13 +173,13 @@ test "following a declared control costs the same for the last of many instrumen
       sound.code(),
     )
     let schema = @read.Schema([key])
-    @read.bind_follower(follower, rows, 0, [key], schema~)
+    @read.follow_note(follower, rows, 0, [key], schema~)
     let bus = @build.control_reader()
     let followed = @read.Controls()
     assert_true(followed.read_follow(follower, bus, clock.tick()))
     assert_eq(followed[key].get(), Some(0.0))
-    assert_eq(@build.visits(bus), 2)
-    assert_eq(@read.follower_work(follower), 2)
+    assert_eq(@build.control_visits(bus), 2)
+    assert_eq(@read.follower_reads(follower), 2)
   }
 }
 

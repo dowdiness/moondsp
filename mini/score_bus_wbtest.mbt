@@ -12,7 +12,7 @@ fn query_control_at(
   let pos = @build.position(num, den)
   @fixture.find_member_notes(
     q,
-    @build.material(score.program, 0),
+    @build.part_content(score.program, 0),
     0,
     pos,
     pos,
@@ -117,7 +117,14 @@ test "opaque material cannot hide an over-deep control clock" {
       let w = result.unwrap().words
       let program = @build.seal(w, 0)
       let pos = @build.position(1L, 4L)
-      @fixture.find_member_notes(q, @build.material(program, 0), 0, pos, pos, 1L)
+      @fixture.find_member_notes(
+        q,
+        @build.part_content(program, 0),
+        0,
+        pos,
+        pos,
+        1L,
+      )
       let value = test_read_control(q, 1, @build.control_reader(), Gain)
       assert_eq(value.get(), Some(if depth == 64 { 0.25 } else { 0.75 }))
     }

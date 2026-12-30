@@ -104,7 +104,13 @@ fn enter_slot(
   let start = (if weighted && lo > 0 { image[ends + lo - 1] } else { lo }).to_int64()
   let width = if weighted { image[ends + lo].to_int64() - start } else { 1L }
   let cycle = position.cycle_at(before)
-  change_rate(position, rate_num=total, rate_den=width, offset=-start, anchor=cycle)
+  change_rate(
+    position,
+    rate_num=total,
+    rate_den=width,
+    offset=-start,
+    anchor=cycle,
+  )
   lo
 }
 

@@ -7,13 +7,13 @@ test "a Loop entry uses the session grid, never a period or onset denominator" {
   let q = @build.query_buffer()
   @fixture.find_member_notes(
     q,
-    @build.material(s.program, 0),
+    @build.part_content(s.program, 0),
     0,
-    @build.mixed(1L, 1L, s.ticks),
-    @build.mixed(1L, 2L, s.ticks),
+    @build.position_in_cycle(1L, 1L, s.ticks),
+    @build.position_in_cycle(1L, 2L, s.ticks),
     0L,
   )
-  assert_eq(@build.row_count(q), 1)
+  assert_eq(@build.note_count(q), 1)
   assert_true(11520000000L % 9999991L != 0L)
 }
 
@@ -50,13 +50,20 @@ test "song: section age remains local even when read through a reversed route" {
   for i in 0..<6 {
     let t = @time.Rational(i.to_int64(), 2L)
     query_window(q, s, 0, 0, t, t + @time.Rational(1L, 10000L))
-    assert_eq(@build.row_count(q), 1)
+    assert_eq(@build.note_count(q), 1)
     assert_eq(
       test_read_control(q, 0, b, Gain).get(),
       Some((i.to_double() / 4.0).min(1.0)),
     )
     let late = @build.position(7L, 2L)
-    @fixture.find_member_notes(q, @build.material(s.program, 0), 0, late, late, 0L)
+    @fixture.find_member_notes(
+      q,
+      @build.part_content(s.program, 0),
+      0,
+      late,
+      late,
+      0L,
+    )
     assert_eq(test_read_control(q, 0, b, Gain).get(), Some(1.0))
   }
 }
@@ -74,12 +81,19 @@ test "an admitted onset has a scaled age denominator larger than UInt64" {
   let b = @build.control_reader()
   let lo = @build.position(912475247L, 92160000000L)
   let hi = @build.position(1L, 100L)
-  @fixture.find_member_notes(q, @build.material(s.program, 0), 0, lo, hi, 912475247L)
+  @fixture.find_member_notes(
+    q,
+    @build.part_content(s.program, 0),
+    0,
+    lo,
+    hi,
+    912475247L,
+  )
   let mut found = 0
-  for i in 0..<@build.row_count(q) {
-    let e = @build.row(q, i)
-    if @build.components(@build.row_start(e)).1 == 1L &&
-      @build.components(@build.row_start(e)).2 == 101L {
+  for i in 0..<@build.note_count(q) {
+    let e = @build.note(q, i)
+    if @build.components(@build.note_starts(e)).1 == 1L &&
+      @build.components(@build.note_starts(e)).2 == 101L {
       let g = test_read_control(q, i, b, Gain).get().unwrap()
       assert_true((g / 5.69393389241729e-19 - 1.0).abs() < 5.0e-16)
       assert_eq(@build.components(@build.age(b)).1, 53L)
@@ -116,11 +130,11 @@ test "clock: all route rates, every mirror position, shared entry scratch" {
       let delta = x.1.to_int64() * 100L % (4L * t)
       let expected = (3.0 * delta.to_double() / (8.0 * t.to_double())).min(1.0)
       let at_ticks = entered + delta
-      let pos = @build.mixed(at_ticks / t, at_ticks % t, t)
+      let pos = @build.position_in_cycle(at_ticks / t, at_ticks % t, t)
       for s in programs[rate_idx] {
         @fixture.find_member_notes(
           q,
-          @build.material(s.program, 0),
+          @build.part_content(s.program, 0),
           0,
           pos,
           pos,
@@ -150,13 +164,13 @@ test "every is gated by position, while the fade uses route-local age" {
       let hi = @build.position(i * 10000L + 1L, 10000L)
       @fixture.find_member_notes(
         q,
-        @build.material(s.program, 0),
+        @build.part_content(s.program, 0),
         0,
         lo,
         hi,
         s.ticks / 4L * 3L,
       )
-      assert_eq(@build.row_count(q), 1)
+      assert_eq(@build.note_count(q), 1)
       let expected = ((i.to_double() - 0.75) *
       (if inside && i % 2L == 0L { 0.5 } else { 0.25 })).min(1.0)
       assert_eq(test_read_control(q, 0, b, Gain).get(), Some(expected))

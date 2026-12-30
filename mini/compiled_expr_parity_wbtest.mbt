@@ -715,8 +715,8 @@ fn check_compiled_parity(
   let f_direct = @read.follower()
   let f_parsed = @read.follower()
   for part in 0..<direct_parts {
-    let n_direct = @read.member_count(@read.material(direct.program, part))
-    let n_parsed = @read.member_count(@read.material(parsed.program, part))
+    let n_direct = @read.member_count(@read.part_content(direct.program, part))
+    let n_parsed = @read.member_count(@read.part_content(parsed.program, part))
     guard n_direct == n_parsed else {
       raise LayoutMismatch(
         source~,
@@ -728,8 +728,8 @@ fn check_compiled_parity(
         let (lo, hi) = win
         query_window(q_direct, direct, part, entry, lo, hi)
         query_window(q_parsed, parsed, part, entry, lo, hi)
-        let rc_d = @build.row_count(q_direct)
-        let rc_p = @build.row_count(q_parsed)
+        let rc_d = @build.note_count(q_direct)
+        let rc_p = @build.note_count(q_parsed)
         guard rc_d == rc_p else {
           raise LayoutMismatch(
             source~,
@@ -737,16 +737,16 @@ fn check_compiled_parity(
           )
         }
         for i in 0..<rc_d {
-          let rd = @build.row(q_direct, i)
-          let rp = @build.row(q_parsed, i)
-          guard @build.components(@build.row_start(rd)) ==
-            @build.components(@build.row_start(rp)) &&
-            @build.components(@build.row_finish(rd)) ==
-            @build.components(@build.row_finish(rp)) &&
-            @build.components(@build.row_lo(rd)) ==
-            @build.components(@build.row_lo(rp)) &&
-            @build.components(@build.row_hi(rd)) ==
-            @build.components(@build.row_hi(rp)) else {
+          let rd = @build.note(q_direct, i)
+          let rp = @build.note(q_parsed, i)
+          guard @build.components(@build.note_starts(rd)) ==
+            @build.components(@build.note_starts(rp)) &&
+            @build.components(@build.note_ends(rd)) ==
+            @build.components(@build.note_ends(rp)) &&
+            @build.components(@build.note_seen_from(rd)) ==
+            @build.components(@build.note_seen_from(rp)) &&
+            @build.components(@build.note_seen_until(rd)) ==
+            @build.components(@build.note_seen_until(rp)) else {
             raise SpanMismatch(source~, part~, entry~, row=i)
           }
           guard row_note(rd, direct.words) == row_note(rp, parsed.words) else {
@@ -759,8 +759,8 @@ fn check_compiled_parity(
               raise ControlMismatch(source~, key~, direct=vd, parsed=vp)
             }
           }
-          @read.bind_follower(f_direct, q_direct, i, score_controls)
-          @read.bind_follower(f_parsed, q_parsed, i, score_controls)
+          @read.follow_note(f_direct, q_direct, i, score_controls)
+          @read.follow_note(f_parsed, q_parsed, i, score_controls)
           for key in score_controls {
             guard @read.follows(f_direct, key) == @read.follows(f_parsed, key) else {
               raise FollowerMismatch(source~, key~)

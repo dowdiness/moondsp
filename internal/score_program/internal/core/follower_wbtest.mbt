@@ -49,11 +49,11 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
   for keys in key_sets {
     let f = follower()
     choose_controls(f, w, route, keys, Schema(keys))
-    assert_eq(route_work(w, route, keys), f.read_cost)
+    assert_eq(follower_read_cost(w, route, keys), f.read_cost)
   }
   // Sanity: dynamic Gain contributes positive work; static-overridden Pan contributes 0.
-  assert_true(route_work(w, route, [@control.Gain]) > 0)
-  assert_eq(route_work(w, route, [@control.Pan]), 0)
+  assert_true(follower_read_cost(w, route, [@control.Gain]) > 0)
+  assert_eq(follower_read_cost(w, route, [@control.Pan]), 0)
 }
 
 ///|
@@ -120,7 +120,7 @@ test "Schema and 2-word Follower mask support 103 follow params and sparse high 
 
   let f = follower()
   choose_controls(f, w, route, ro_params, schema)
-  assert_eq(route_work(w, route, ro_params), f.read_cost)
+  assert_eq(follower_read_cost(w, route, ro_params), f.read_cost)
   assert_true(f.read_cost > 0)
   assert_true(follows(f, key_41))
   assert_true(follows(f, key_sparse))
@@ -203,8 +203,11 @@ test "#803 phase 1: sparse raw IDs (40, 41, >DIRECT_PARAM_SLOT_CAP, MAX_PARAM_IN
   choose_controls(f_dense, w_dense, -44, dense_keys, dense_schema)
 
   assert_eq(f_sparse.read_cost, f_dense.read_cost)
-  assert_eq(route_work(w_sparse, -44, sparse_local_slots), f_sparse.read_cost)
-  assert_eq(route_work(w_dense, -44, dense_keys), f_dense.read_cost)
+  assert_eq(
+    follower_read_cost(w_sparse, -44, sparse_local_slots),
+    f_sparse.read_cost,
+  )
+  assert_eq(follower_read_cost(w_dense, -44, dense_keys), f_dense.read_cost)
   assert_eq(f_sparse.keys_lo, f_dense.keys_lo)
   assert_eq(f_sparse.keys_hi, f_dense.keys_hi)
   for i in 0..<4 {
@@ -344,7 +347,7 @@ test "#803 phase 3: single-pass route_work is O(R + K), excludes shadowed overri
   // Single-pass cost: 5 route links + 3 (Gain provider) + 4 (LPF provider) = 12
   // (old O(K * R) would have been 5*2 + 3 + 4 = 17).
   assert_eq(f.read_cost, 12)
-  assert_eq(route_work(w, -54, keys), 12)
+  assert_eq(follower_read_cost(w, -54, keys), 12)
 }
 
 ///|

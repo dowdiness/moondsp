@@ -120,7 +120,7 @@ fn Follower::remove_mask_bit(self : Follower, bit : Int32) -> Unit {
 }
 
 ///|
-pub fn follower_work(f : Follower) -> Int32 {
+pub fn follower_reads(f : Follower) -> Int32 {
   f.read_cost
 }
 
@@ -279,7 +279,7 @@ fn choose_controls(
 }
 
 ///|
-pub fn route_work(
+pub fn follower_read_cost(
   w : FixedArray[Int32],
   route : Int32,
   keys : ReadOnlyArray[@control.Control],
@@ -291,7 +291,7 @@ pub fn route_work(
 }
 
 ///|
-pub fn bind_follower(
+pub fn follow_note(
   f : Follower,
   q : ScoreQuery,
   i : Int32,

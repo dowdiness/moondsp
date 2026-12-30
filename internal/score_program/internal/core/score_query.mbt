@@ -784,10 +784,22 @@ fn ScoreQuery::find_notes(
         for j in at..<self.note_count {
           self.note_visits += 1
           let row = self.notes[j]
-          row.starts.set_cycle(step.starts.cycle, step.starts.num, step.starts.den)
+          row.starts.set_cycle(
+            step.starts.cycle,
+            step.starts.num,
+            step.starts.den,
+          )
           row.ends.set_cycle(step.ends.cycle, step.ends.num, step.ends.den)
-          row.seen_from.set_cycle(step.seen_from.cycle, step.seen_from.num, step.seen_from.den)
-          row.seen_until.set_cycle(step.seen_until.cycle, step.seen_until.num, step.seen_until.den)
+          row.seen_from.set_cycle(
+            step.seen_from.cycle,
+            step.seen_from.num,
+            step.seen_from.den,
+          )
+          row.seen_until.set_cycle(
+            step.seen_until.cycle,
+            step.seen_until.num,
+            step.seen_until.den,
+          )
           row.slice = step.written_as
         }
       }

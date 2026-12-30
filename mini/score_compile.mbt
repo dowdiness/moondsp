@@ -551,7 +551,7 @@ fn ScoreAudit::place_reads(self : ScoreAudit) -> Array[Cost] {
     for place in self.places.written => {
       let readers = place.readers.iter().filter(reader => reader != 0)
       @build.Cost(
-        @build.place_work(
+        @build.effect_read_cost(
           self.witness.words(),
           place.ways,
           ReadOnlyArray::from_iter(readers),

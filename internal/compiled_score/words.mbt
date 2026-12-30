@@ -157,7 +157,7 @@ pub fn Output::words(
   writer.list(samples, slot => writer.int(slot))
   writer.list(sections, section => writer.int(section))
   writer.list(written, place => writer.place(place))
-  writer.int(@build.executable_words(program))
+  writer.int(@build.playable_words(program))
   let image = @build.words(program)
   writer.int(image.length())
   let from = writer.words.length()

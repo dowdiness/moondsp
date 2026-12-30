@@ -21,7 +21,9 @@ test "the mixed transform is canonical and invertible across the transport horiz
         assert_true(t.num >= 0L && t.num < t.den)
         assert_eq(gcd(t.num, t.den), 1L)
         change_rate(t, rate_num=b, rate_den=a, offset=-z, anchor=k)
-        guard t.cycle == c && t.num == phase.numerator && t.den == phase.denominator else {
+        guard t.cycle == c &&
+          t.num == phase.numerator &&
+          t.den == phase.denominator else {
           return false
         }
       }

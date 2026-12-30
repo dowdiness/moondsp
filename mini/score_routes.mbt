@@ -228,7 +228,7 @@ fn ScoreWriter::write_routes(
         let number = places.number(atom, call, readers, context, into)
         let link = self.reserve(3, at)
         self.words[link] = bindings
-        self.words[link + 1] = @build.encode_place(number)
+        self.words[link + 1] = @build.effect_word(number)
         self.words[link + 2] = clock
         places.add_way(self.words, number, link)
         pending.push({

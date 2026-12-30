@@ -6,7 +6,7 @@
 /// `read_at` takes the moment, `next_part` goes through the parts that play then, and
 /// `find_way` finds the way that counts. Then `place_value` and
 /// `Controls::read_place` read it. No score is kept after the last part.
-struct PlaceReader {
+struct EffectReader {
   bus : ControlReader
   mut program : Program
   /// The moment on the clock of the score, without the repeats before it.
@@ -29,7 +29,7 @@ let no_program : Program = {
 }
 
 ///|
-pub fn place_reader(bus : ControlReader) -> PlaceReader {
+pub fn effect_reader(bus : ControlReader) -> EffectReader {
   {
     bus,
     program: no_program,
@@ -45,7 +45,7 @@ pub fn place_reader(bus : ControlReader) -> PlaceReader {
 /// Read `program`, which `run` plays or has played, at `tick`.
 /// Nothing plays any more when the run is over.
 pub fn read_at(
-  reader : PlaceReader,
+  reader : EffectReader,
   run : Performance,
   program : Program,
   tick : Int64,
@@ -71,7 +71,7 @@ pub fn read_at(
 
 ///|
 /// The next part that plays at the moment, or -1. A pattern is one part, 0.
-pub fn next_part(reader : PlaceReader) -> Int32 {
+pub fn next_part(reader : EffectReader) -> Int32 {
   let { program, moment, time, .. } = reader
   let w = program.image
   while reader.part + 1 < program.count {
@@ -107,7 +107,10 @@ pub fn next_part(reader : PlaceReader) -> Int32 {
 ///|
 /// The first of `ways` that plays in this part, or 0. A way is the link of its mark. Only
 /// one branch of an `.every` plays at a time, and what was written first comes first.
-pub fn find_way(reader : PlaceReader, ways : ReadOnlyArray[Int32]) -> Int32 {
+pub fn sounding_mark(
+  reader : EffectReader,
+  ways : ReadOnlyArray[Int32],
+) -> Int32 {
   let { program, bus, time, .. } = reader
   for way in ways {
     bus.time.set_cycle(time.cycle, time.num, time.den)
@@ -121,8 +124,8 @@ pub fn find_way(reader : PlaceReader, ways : ReadOnlyArray[Int32]) -> Int32 {
 
 ///|
 /// What `op`, a value in the brackets of the effect, gives on the clock of `way`.
-pub fn place_value(
-  reader : PlaceReader,
+pub fn effect_setting(
+  reader : EffectReader,
   way : Int32,
   op : Int32,
 ) -> @control.ControlValue {
@@ -142,17 +145,17 @@ pub fn place_value(
 
 ///|
 /// The same for one of `program`.
-pub fn place_reads(
+pub fn effect_reads(
   program : Program,
   ways : ReadOnlyArray[Int32],
   ops : ReadOnlyArray[Int32],
 ) -> Int32 {
-  place_work(program.image, ways, ops)
+  effect_read_cost(program.image, ways, ops)
 }
 
 ///|
 /// How many reads all `ways` of an effect with the values `ops` cost at most.
-pub fn place_work(
+pub fn effect_read_cost(
   w : FixedArray[Int32],
   ways : ReadOnlyArray[Int32],
   ops : ReadOnlyArray[Int32],
@@ -194,7 +197,7 @@ pub fn place_work(
 
 ///|
 /// Whether any of `keys` is set on `way`.
-pub fn way_sets(
+pub fn mark_sets(
   w : FixedArray[Int32],
   way : Int32,
   keys : ArrayView[@control.Control],

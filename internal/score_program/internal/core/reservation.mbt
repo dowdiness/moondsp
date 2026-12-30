@@ -50,6 +50,6 @@ pub fn reserve_follower(pool : Reservation, f : Follower) -> Unit {
 }
 
 ///|
-pub fn reserved_work(pool : Reservation) -> Int64 {
+pub fn reserved_reads(pool : Reservation) -> Int64 {
   pool.total
 }

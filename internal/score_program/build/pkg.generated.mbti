@@ -21,6 +21,8 @@ pub const COST_LIMIT : Int32 = 0x3FFFFFFF
 
 pub const DEPTH_LIMIT : Int32 = 64
 
+pub const FINEST_GRID : Int64 = 10000000
+
 pub const HEADER_KIND : Int32 = 14
 
 pub const HEADER_REPEAT_CEILING : Int32 = 1
@@ -48,8 +50,6 @@ pub const RAMP : Int32 = 0
 pub const READ_LIMIT : Int32 = 8192
 
 pub const SAW : Int32 = 3
-
-pub const SCORE_GROWTH : Int64 = 10000000
 
 pub const SCORE_ROWS : Int32 = 512
 
@@ -119,13 +119,9 @@ pub const TAG_WEIGHTED : Int32 = 14
 
 pub const TRI : Int32 = 5
 
-pub fn age(@core.BusReader) -> @clock_grid.Position
+pub fn age(@core.ControlReader) -> @clock_grid.Position
 
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
-
-pub fn bus_reader() -> @core.BusReader
-
-pub fn calls(@core.ScoreQuery) -> Int32
 
 pub fn common_grid(Int64, Int64) -> Int64 raise CostError
 
@@ -139,27 +135,35 @@ pub fn components(@clock_grid.Position) -> (Int64, Int64, Int64)
 
 pub fn control_has_provider(Int32) -> Bool
 
+pub fn control_reader() -> @core.ControlReader
+
+pub fn control_visits(@core.ControlReader) -> Int32
+
 pub fn control_work(Int32, Int32) -> Int32
 
 pub fn control_work_has_ramp(Int32) -> Bool
 
-pub fn deepest(@core.ScoreQuery) -> Int32
+pub fn deepest_visit(@core.ScoreQuery) -> Int32
 
-pub fn emitted(@core.ScoreQuery) -> Int32
+pub fn effect_on_route(FixedArray[Int32], Int32) -> Int32
+
+pub fn effect_read_cost(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
+
+pub fn effect_reader(@core.ControlReader) -> @core.EffectReader
+
+pub fn effect_setting(@core.EffectReader, Int32, Int32) -> @value.ControlValue
+
+pub fn effect_word(Int32) -> Int32
 
 pub let empty_cost : ScoreCost[Amount]
 
 pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
 
-pub fn encode_place(Int32) -> Int32
-
 pub fn encode_tempo(Double) -> Int32 raise @meter.TempoOutOfRange
 
-pub fn executable_words(@core.Program) -> Int32
-
-pub fn find_way(@core.PlaceReader, ReadOnlyArray[Int32]) -> Int32
-
 pub fn finite_end(@core.Program) -> @time.Rational?
+
+pub fn follower_read_cost(FixedArray[Int32], Int32, ReadOnlyArray[@control.Control]) -> Int32
 
 pub fn inherit_ticks(@core.Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
 
@@ -167,29 +171,63 @@ pub fn joint_ranks(@core.RankCursor, @core.RankCursor) -> Unit
 
 pub fn loop_predecessors(@core.ScoreMatch) -> @core.Predecessors?
 
-pub fn material(@core.Program, Int32) -> @core.Material
+pub fn mark_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
 
 pub fn member_choices(FixedArray[Int32], Int32) -> Int32
 
-pub fn mixed(Int64, Int64, Int64) -> @clock_grid.Position
+pub fn next_part(@core.EffectReader) -> Int32
 
-pub fn next_part(@core.PlaceReader) -> Int32
+pub fn node_visits(@core.ScoreQuery) -> Int32
+
+pub fn note(@core.ScoreQuery, Int32) -> @core.FoundNote
+
+pub fn note_count(@core.ScoreQuery) -> Int32
+
+pub fn note_ends(@core.FoundNote) -> @clock_grid.Position
+
+pub fn note_frame(@core.FoundNote) -> Int32
+
+pub fn note_pan(@core.FoundNote) -> Int32
+
+pub fn note_played_by(@core.FoundNote) -> Int32
+
+pub fn note_reference_count(@core.FoundNote) -> Int32
+
+pub fn note_references(@core.FoundNote) -> FixedArray[Int32]
+
+pub fn note_route(@core.FoundNote) -> Int32
+
+pub fn note_seen_from(@core.FoundNote) -> @clock_grid.Position
+
+pub fn note_seen_until(@core.FoundNote) -> @clock_grid.Position
+
+pub fn note_slice(@core.FoundNote) -> Int32
+
+pub fn note_source_start(@core.FoundNote) -> Double
+
+pub fn note_starts(@core.FoundNote) -> @clock_grid.Position
+
+pub fn note_tone(@core.FoundNote) -> Int32
+
+pub fn note_visits(@core.ScoreQuery) -> Int32
+
+pub fn note_written_as(@core.FoundNote) -> Int32
+
+pub fn notes_made(@core.ScoreQuery) -> Int32
 
 pub fn onset_numerator(@clock_grid.Position) -> Int64
 
-pub fn passes(@core.ScoreQuery) -> Int32
+pub fn part_content(@core.Program, Int32) -> @core.PartContent
 
 pub fn periodic_value(Int32, Int64, Int64, Bool) -> Double
 
-pub fn place_reader(@core.BusReader) -> @core.PlaceReader
-
-pub fn place_value(@core.PlaceReader, Int32, Int32) -> @value.ControlValue
-
-pub fn place_work(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
-
 pub fn placement_grid(Int64, Int64, Int64) -> Int64 raise CostError
 
+pub fn playable_words(@core.Program) -> Int32
+
 pub fn position(Int64, Int64) -> @clock_grid.Position
+
+pub fn position_in_cycle(Int64, Int64, Int64) -> @clock_grid.Position
 
 pub fn query_buffer() -> @core.ScoreQuery
 
@@ -197,45 +235,9 @@ pub fn rank_cursor(FixedArray[Int32], Int32) -> @core.RankCursor
 
 pub fn ranks(@core.RankCursor) -> FixedArray[Int32]
 
-pub fn read_at(@core.PlaceReader, @core.Performance, @core.Program, Int64) -> Unit
-
-pub fn route_place(FixedArray[Int32], Int32) -> Int32
+pub fn read_at(@core.EffectReader, @core.Performance, @core.Program, Int64) -> Unit
 
 pub fn route_root(FixedArray[Int32], Int32) -> Int32
-
-pub fn route_work(FixedArray[Int32], Int32, ReadOnlyArray[@control.Control]) -> Int32
-
-pub fn row(@core.ScoreQuery, Int32) -> @core.ScoreRow
-
-pub fn row_atom(@core.ScoreRow) -> Int32
-
-pub fn row_count(@core.ScoreQuery) -> Int32
-
-pub fn row_finish(@core.ScoreRow) -> @clock_grid.Position
-
-pub fn row_frame(@core.ScoreRow) -> Int32
-
-pub fn row_hi(@core.ScoreRow) -> @clock_grid.Position
-
-pub fn row_lo(@core.ScoreRow) -> @clock_grid.Position
-
-pub fn row_pan(@core.ScoreRow) -> Int32
-
-pub fn row_ref_count(@core.ScoreRow) -> Int32
-
-pub fn row_refs(@core.ScoreRow) -> FixedArray[Int32]
-
-pub fn row_route(@core.ScoreRow) -> Int32
-
-pub fn row_slice(@core.ScoreRow) -> Int32
-
-pub fn row_source_start(@core.ScoreRow) -> Double
-
-pub fn row_start(@core.ScoreRow) -> @clock_grid.Position
-
-pub fn row_tone(@core.ScoreRow) -> Int32
-
-pub fn row_voice(@core.ScoreRow) -> Int32
 
 pub fn score_i64(FixedArray[Int32], Int32) -> Int64
 
@@ -243,11 +245,9 @@ pub fn seal(FixedArray[Int32], Int32) -> @core.Program
 
 pub fn song_duration(@core.Program) -> @time.Rational?
 
+pub fn sounding_mark(@core.EffectReader, ReadOnlyArray[Int32]) -> Int32
+
 pub fn tempo(@core.Program) -> @meter.Tempo
-
-pub fn visits(@core.BusReader) -> Int32
-
-pub fn way_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
 
 pub fn words(@core.Program) -> FixedArray[Int32]
 
@@ -333,11 +333,13 @@ pub impl Add for ScoreCost[Amount]
 pub impl Default for ScoreCost[Amount]
 
 // Type aliases
-pub using @core {type BusReader}
+pub using @core {type ControlReader}
 
-pub using @core {type Material}
+pub using @core {type EffectReader}
 
-pub using @core {type PlaceReader}
+pub using @core {type FoundNote}
+
+pub using @core {type PartContent}
 
 pub using @clock_grid {type Position}
 
@@ -348,7 +350,5 @@ pub using @core {type Program}
 pub using @core {type RankCursor}
 
 pub using @core {type ScoreQuery}
-
-pub using @core {type ScoreRow}
 
 // Traits

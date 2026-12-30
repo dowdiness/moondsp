@@ -37,7 +37,7 @@ fn follow_places(
   let run = @core.performance(clock.grid(), @meter.BlockFrames(128))
   @core.restart(run, program)
   let bus = @read.control_reader()
-  let reader = @read.place_reader(bus)
+  let reader = @read.effect_reader(bus)
   let place_said = @read.Controls()
   let number = (value : @control.ControlValue) => {
     match value.get() {
@@ -48,7 +48,7 @@ fn follow_places(
   let lines = []
   let mut most = 0
   for moment in moments {
-    let before = @build.visits(bus)
+    let before = @build.control_visits(bus)
     let (n, d) = moment
     let said = []
     @read.read_at(
@@ -62,7 +62,7 @@ fn follow_places(
       guard part >= 0 else { break }
       for i, place in written {
         guard place.section == sections[part] else { continue }
-        let way = @read.find_way(reader, place.ways)
+        let way = @read.sounding_mark(reader, place.ways)
         guard way != 0 else {
           said.push("\{i} -")
           continue
@@ -70,7 +70,7 @@ fn follow_places(
         let words = []
         for op in place.readers {
           if op != 0 {
-            words.push(number(@read.place_value(reader, way, op)))
+            words.push(number(@read.effect_setting(reader, way, op)))
           }
         }
         place_said.read_place(reader, way)
@@ -81,7 +81,7 @@ fn follow_places(
       }
     }
     lines.push("\{n}/\{d}: \{said.join(", ")}")
-    most = most.max(@build.visits(bus) - before)
+    most = most.max(@build.control_visits(bus) - before)
   }
   let reads = spendings
     .iter()

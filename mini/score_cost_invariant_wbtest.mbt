@@ -97,10 +97,10 @@ fn verify_score_cost_invariants(
     if w > 0 {
       assert_true(clock.sample() > 0L)
     }
-    let onset_before = @build.visits(bus_onset)
+    let onset_before = @build.control_visits(bus_onset)
     for index in 0..<members {
       query_window(q, score, 0, index, lo, hi)
-      let depth = @build.deepest(q)
+      let depth = @build.deepest_visit(q)
       if depth > max_depth {
         max_depth = depth
       }
@@ -108,7 +108,7 @@ fn verify_score_cost_invariants(
         depth <= score.cost.depth,
         msg="depth \{depth} > admitted \{score.cost.depth} at window \{w} in: \{text}",
       )
-      for i in 0..<@build.row_count(q) {
+      for i in 0..<@build.note_count(q) {
         rows_checked += 1
         let sound = catalog.sound_at(@read.sound(q, i))
         let pool = match sound.kind {
@@ -118,7 +118,7 @@ fn verify_score_cost_invariants(
         let schema = schemas[pool]
         onset_controls.read_onset(bus_onset, q, i, schema~)
         let keys = pool_keys[pool]
-        @read.bind_follower(binding, q, i, keys, schema~)
+        @read.follow_note(binding, q, i, keys, schema~)
         for r_idx in 0..<req_len {
           let rk = required_followed_keys[r_idx]
           assert_true(
@@ -126,7 +126,7 @@ fn verify_score_cost_invariants(
             msg="required key #\{r_idx} not followed at window \{w} row \{i} in: \{text}",
           )
         }
-        let follow_before = @build.visits(bus_follow)
+        let follow_before = @build.control_visits(bus_follow)
         if follow_controls.read_follow(binding, bus_follow, clock.tick()) {
           for k in keys {
             if @read.follows(binding, k) {
@@ -154,9 +154,9 @@ fn verify_score_cost_invariants(
             }
           }
         }
-        let follow_delta = @build.visits(bus_follow) - follow_before
-        let work = @read.follower_work(binding)
-        let maximum = @read.follower_maximum(score.program, pool)
+        let follow_delta = @build.control_visits(bus_follow) - follow_before
+        let work = @read.follower_reads(binding)
+        let maximum = @read.most_follower_reads(score.program, pool)
         assert_true(
           follow_delta <= work,
           msg="follow visits \{follow_delta} > follower_work \{work} at window \{w} row \{i} in: \{text}",
@@ -167,7 +167,7 @@ fn verify_score_cost_invariants(
         )
       }
     }
-    let window_onset_visits = @build.visits(bus_onset) - onset_before
+    let window_onset_visits = @build.control_visits(bus_onset) - onset_before
     if window_onset_visits > max_onset_visits {
       max_onset_visits = window_onset_visits
     }
@@ -318,7 +318,7 @@ test "Layer 2: multi-bank differential oracle across cycles 0..8 and 0/3/32/65 p
     keys=keys_lfo,
   )
   let h0_pool = INSTRUMENT_BASE + cat_lfo.find("h0").unwrap().slot
-  let lfo12_max = @read.follower_maximum(lfo12_score.program, h0_pool)
+  let lfo12_max = @read.most_follower_reads(lfo12_score.program, h0_pool)
   assert_true(
     lfo12_max <= 30,
     msg="12-LFO follower_maximum \{lfo12_max} expected <= 30 under single-pass walk_route",
@@ -353,7 +353,7 @@ test "Layer 2: multi-bank differential oracle across cycles 0..8 and 0/3/32/65 p
     keys=keys_lfo20,
   )
   let h0_pool20 = INSTRUMENT_BASE + cat_lfo20.find("h0").unwrap().slot
-  let lfo20_max = @read.follower_maximum(lfo20_score.program, h0_pool20)
+  let lfo20_max = @read.most_follower_reads(lfo20_score.program, h0_pool20)
   assert_true(
     lfo20_max <= 45,
     msg="20-LFO follower_maximum \{lfo20_max} expected <= 45 under single-pass walk_route",
@@ -469,18 +469,18 @@ test "Layer 4: real-writer per-operator oracle bounds calls, passes, emitted, de
       let mut passes = 0
       let mut emitted = 0
       let mut deepest = 0
-      let visits_before = @build.visits(bus)
+      let visits_before = @build.control_visits(bus)
       for idx in 0..<members {
         query_window(q, score, 0, idx, lo, hi)
-        calls += @build.calls(q)
-        passes += @build.passes(q)
-        emitted += @build.emitted(q)
-        deepest = deepest.max(@build.deepest(q))
-        for i in 0..<@build.row_count(q) {
+        calls += @build.node_visits(q)
+        passes += @build.note_visits(q)
+        emitted += @build.notes_made(q)
+        deepest = deepest.max(@build.deepest_visit(q))
+        for i in 0..<@build.note_count(q) {
           controls.read_onset(bus, q, i)
         }
       }
-      let reads = @build.visits(bus) - visits_before
+      let reads = @build.control_visits(bus) - visits_before
       assert_true(
         calls <= score.cost.calls,
         msg="\{text}: calls \{calls} > \{score.cost.calls}",

@@ -133,7 +133,7 @@ pub fn Controls::read_follow(
 /// effect place.
 pub fn Controls::read_place(
   self : Controls,
-  reader : PlaceReader,
+  reader : EffectReader,
   way : Int32,
 ) -> Unit {
   self.inner.read_place(reader, way)
@@ -142,12 +142,12 @@ pub fn Controls::read_place(
 ///|
 /// Bind `follower` to the onset at `index` in `query` for the subset of `keys`
 /// that vary dynamically along its route.
-pub fn bind_follower(
+pub fn follow_note(
   follower : Follower,
   query : ScoreQuery,
   index : Int32,
   keys : ReadOnlyArray[@control.Control],
   schema~ : Schema = builtin_schema,
 ) -> Unit {
-  @core.bind_follower(follower, query, index, keys, schema=schema.inner)
+  @core.follow_note(follower, query, index, keys, schema=schema.inner)
 }

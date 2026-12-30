@@ -133,7 +133,12 @@ fn ScoreQuery::ply(
       from=1,
       at=!(point && before),
     )
-    let begun = self.boundaries_passed(row.seen_until, n~, from=0, at=point && !before)
+    let begun = self.boundaries_passed(
+      row.seen_until,
+      n~,
+      from=0,
+      at=point && !before,
+    )
     row.first_copy = ended
     row.copies = begun - ended
     kept += row.copies
@@ -154,13 +159,23 @@ fn ScoreQuery::ply(
       let right = copies.boundary(k + 1)
       set_boundary(row.starts, copies.cycle, left, copies.den)
       set_boundary(row.ends, copies.cycle, right, copies.den)
-      let begin = if compare_boundary(src.seen_from, copies.cycle, left, copies.den) >
+      let begin = if compare_boundary(
+          src.seen_from,
+          copies.cycle,
+          left,
+          copies.den,
+        ) >
         0 {
         src.seen_from
       } else {
         row.starts
       }
-      let finish = if compare_boundary(src.seen_until, copies.cycle, right, copies.den) <
+      let finish = if compare_boundary(
+          src.seen_until,
+          copies.cycle,
+          right,
+          copies.den,
+        ) <
         0 {
         src.seen_until
       } else {

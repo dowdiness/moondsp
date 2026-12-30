@@ -15,7 +15,9 @@ fn projected_tick(
     0
   let delta = phase / boundary.den - offset / d + (if extra { 1L } else { 0L })
   let borrow = delta < 0L
-  let cycles = boundary.cycle - negative_origin.cycle - (if borrow { 1L } else { 0L })
+  let cycles = boundary.cycle -
+    negative_origin.cycle -
+    (if borrow { 1L } else { 0L })
   let rest = if borrow { ticks + delta } else { delta }
   let limit = @clock_grid.last_tick(ticks)
   guard cycles >= 0L && cycles <= (limit - rest) / ticks else { return -1L }
