@@ -265,11 +265,10 @@ pub impl Mul for Cost
 
 pub struct CostAnalyzer {
   words : FixedArray[Int32]
-  depth_limit : Int32
   budget : Int32
   mut remaining : Int32
 }
-pub fn CostAnalyzer::CostAnalyzer(FixedArray[Int32], depth_limit~ : Int32, budget~ : Int32) -> Self
+pub fn CostAnalyzer::CostAnalyzer(FixedArray[Int32], budget~ : Int32) -> Self
 pub fn CostAnalyzer::cost_of_pattern(Self, root~ : Int32, layers? : @core.LayerPath, width~ : @time.Rational, time~ : TimeBounds) -> ScoreCost[Amount] raise CostError
 pub fn CostAnalyzer::most_follower_reads(Self, pools~ : ArrayView[PoolSpec], instrument_base~ : Int32, parts~ : ArrayView[PartTable]) -> FixedArray[Int32] raise FollowerError
 pub fn CostAnalyzer::spent_budget(Self) -> Int32

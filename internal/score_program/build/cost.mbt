@@ -520,7 +520,6 @@ fn Question::for_each_cycle(
 /// Measures what the patterns of one score cost, and gives up when that takes too long.
 pub struct CostAnalyzer {
   words : FixedArray[Int32]
-  depth_limit : Int32
   budget : Int32
   mut remaining : Int32
 }
@@ -528,10 +527,9 @@ pub struct CostAnalyzer {
 ///|
 pub fn CostAnalyzer::CostAnalyzer(
   words : FixedArray[Int32],
-  depth_limit~ : Int32,
   budget~ : Int32,
 ) -> CostAnalyzer {
-  { words, depth_limit, budget, remaining: budget, }
+  { words, budget, remaining: budget, }
 }
 
 ///|
@@ -556,7 +554,9 @@ fn CostAnalyzer::enter_node(
 ) -> Unit raise CostError {
   guard self.remaining >= 1 else { raise BudgetExhausted }
   self.remaining -= 1
-  guard depth <= self.depth_limit else { raise NestingLimit(self.depth_limit) }
+  guard depth <= @core.DEPTH_LIMIT else {
+    raise NestingLimit(@core.DEPTH_LIMIT)
+  }
 }
 
 ///|

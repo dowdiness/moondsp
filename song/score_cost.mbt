@@ -72,11 +72,7 @@ fn placement_grid(
 
 ///|
 fn cost_analyzer(words : FixedArray[Int32]) -> CostAnalyzer {
-  CostAnalyzer(
-    words,
-    depth_limit=PLAYBACK_DEPTH_LIMIT,
-    budget=CONSTRUCTION_LIMIT,
-  )
+  CostAnalyzer(words, budget=CONSTRUCTION_LIMIT)
 }
 
 ///|
