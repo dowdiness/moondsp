@@ -160,6 +160,7 @@ pub fn Controls::read_onset(
     query.ticks,
     schema.instrument,
     schema,
+    no_follows,
     self.values,
   )
   let pan_slot = @control.Control::Pan.encode()
@@ -205,7 +206,7 @@ pub fn Controls::read_follow(
     bus,
     follower.image,
     -follower.route,
-    Follow(follower.followed),
+    Follow,
     t.c,
     t.num,
     t.den,
@@ -213,6 +214,7 @@ pub fn Controls::read_follow(
     follower.ticks,
     follower.schema.instrument,
     follower.schema,
+    follower.followed,
     self.values,
   )
   true
@@ -243,6 +245,7 @@ pub fn Controls::read_place(
     reader.ticks,
     -1,
     builtin_schema,
+    no_follows,
     self.values,
   )
 }

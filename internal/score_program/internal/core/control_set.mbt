@@ -103,6 +103,9 @@ fn ControlSet::empty() -> ControlSet {
 }
 
 ///|
+let no_follows : ControlSet = ControlSet::empty()
+
+///|
 #inline
 fn ControlSet::clear(self : ControlSet) -> Unit {
   self.builtins = 0UL

@@ -365,10 +365,9 @@ fn eval_control_op(
 }
 
 ///|
-#valtype
 priv enum WalkMode {
   Onset
-  Follow(ControlSet)
+  Follow
   Place
 }
 
@@ -378,6 +377,7 @@ priv enum WalkMode {
 fn resolve_walk_slot(
   mode : WalkMode,
   schema : Schema,
+  followed : ControlSet,
   encoded_key : Int32,
   passed_effect : Bool,
 ) -> Int32 {
@@ -388,7 +388,7 @@ fn resolve_walk_slot(
       } else {
         schema.slot_of_encoded(encoded_key)
       }
-    Follow(followed) =>
+    Follow =>
       if passed_effect && @control.Control::is_encoded_about_sound(encoded_key) {
         -1
       } else {
@@ -423,6 +423,7 @@ fn walk_route(
   ticks : Int64,
   instrument_slot : Int32,
   schema : Schema,
+  followed : ControlSet,
   values : FixedArray[@control.ControlValue],
 ) -> Unit {
   let mut route_link = first_link
@@ -435,7 +436,7 @@ fn walk_route(
     if place_of(control_op) >= 0 {
       match mode {
         Place => break
-        Follow(followed) =>
+        Follow =>
           if !followed.reaches_beyond_sound() {
             break
           } else {
@@ -452,7 +453,9 @@ fn walk_route(
     if encoded_key < 0 {
       continue
     }
-    let slot = resolve_walk_slot(mode, schema, encoded_key, passed_effect)
+    let slot = resolve_walk_slot(
+      mode, schema, followed, encoded_key, passed_effect,
+    )
     if slot < 0 {
       continue
     }
