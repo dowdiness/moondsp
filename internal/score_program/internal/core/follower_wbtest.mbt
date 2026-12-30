@@ -57,7 +57,7 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
 }
 
 ///|
-test "Schema and 2-word Follower mask support 103 follow params and sparse high IDs" {
+test "Schema and separated 3-word Follower mask support 128 follow params and sparse high IDs" {
   // Build a minimal score image with two dynamic FollowParams:
   //   - id=41 (previously aborted at id >= 41)
   //   - id=MAX_PARAM_INDICES - 1 (sparse high ID)
@@ -91,9 +91,9 @@ test "Schema and 2-word Follower mask support 103 follow params and sparse high 
   w[40] = 0
   let route = -34
 
-  // Build 103 follow params (0..101 + sparse high ID) + 10 onset params
+  // Build 128 follow params (0..126 + sparse high ID) + 10 onset params
   let all_params : Array[@control.Control] = []
-  for i in 0..<102 {
+  for i in 0..<127 {
     all_params.push(@control.Control::FollowParam(i, instrument=2))
   }
   all_params.push(key_sparse)
@@ -102,20 +102,21 @@ test "Schema and 2-word Follower mask support 103 follow params and sparse high 
   }
   let ro_params = ReadOnlyArray::from_array(all_params)
   let schema = Schema(ro_params)
-  assert_eq(schema.follow_count, 103)
-  assert_eq(schema.length() - score_controls.length(), 113)
-  assert_eq(schema.length(), score_controls.length() + 113)
+  assert_eq(schema.follow_count, 128)
+  assert_eq(schema.length() - score_controls.length(), 138)
+  assert_eq(schema.length(), score_controls.length() + 138)
   assert_true(schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
 
-  // FollowParams packed in 25 ..< 128; OnsetParams in 128 ..< 138
+  // FollowParams packed densely at base ..< base + 128; OnsetParams at base + 128 ..< base + 138
   let slot_41 = schema.slot(key_41)
   let slot_sparse = schema.slot(key_sparse)
   assert_eq(slot_41, score_controls.length() + 41)
-  assert_eq(slot_sparse, score_controls.length() + 102)
-  assert_eq(slot_sparse, 127)
+  assert_eq(slot_sparse, score_controls.length() + 127)
+  assert_eq(schema.bit_of_slot(slot_41), FOLLOW_BIT_BASE + 41)
+  assert_eq(schema.bit_of_slot(slot_sparse), FOLLOW_BIT_BASE + 127)
   assert_eq(
     schema.slot(@control.Control::OnsetParam(0, instrument=2)),
-    score_controls.length() + 103,
+    score_controls.length() + 128,
   )
 
   let f = follower()
@@ -124,8 +125,22 @@ test "Schema and 2-word Follower mask support 103 follow params and sparse high 
   assert_true(f.work > 0)
   assert_true(follows(f, key_41))
   assert_true(follows(f, key_sparse))
-  assert_true(has_mask_bit(f.keys_lo, f.keys_hi, slot_41))
-  assert_true(has_mask_bit(f.keys_lo, f.keys_hi, slot_sparse))
+  assert_true(
+    has_mask_bit(
+      f.builtin_keys,
+      f.follow_lo,
+      f.follow_hi,
+      schema.bit_of_slot(slot_41),
+    ),
+  )
+  assert_true(
+    has_mask_bit(
+      f.builtin_keys,
+      f.follow_lo,
+      f.follow_hi,
+      schema.bit_of_slot(slot_sparse),
+    ),
+  )
   assert_false(follows(f, @control.Control::FollowParam(0, instrument=2)))
   assert_false(follows(f, @control.Control::OnsetParam(0, instrument=2)))
   assert_false(follows(f, @control.Control::FollowParam(41, instrument=9)))
@@ -205,8 +220,9 @@ test "#803 phase 1: sparse raw IDs (40, 41, >DIRECT_PARAM_SLOT_CAP, MAX_PARAM_IN
   assert_eq(f_sparse.work, f_dense.work)
   assert_eq(route_work(w_sparse, -44, sparse_local_slots), f_sparse.work)
   assert_eq(route_work(w_dense, -44, dense_keys), f_dense.work)
-  assert_eq(f_sparse.keys_lo, f_dense.keys_lo)
-  assert_eq(f_sparse.keys_hi, f_dense.keys_hi)
+  assert_eq(f_sparse.builtin_keys, f_dense.builtin_keys)
+  assert_eq(f_sparse.follow_lo, f_dense.follow_lo)
+  assert_eq(f_sparse.follow_hi, f_dense.follow_hi)
   for i in 0..<4 {
     assert_true(follows(f_sparse, sparse_local_slots[i]))
     assert_true(follows(f_dense, dense_keys[i]))
@@ -367,8 +383,9 @@ test "#803 phase 3: Controls::read_follow O(K) ctz clear isolates reused buffer 
   f.image = w
   f.route = 0
   f.schema = schema
-  f.keys_lo = 1UL << s0
-  f.keys_hi = 0UL
+  f.builtin_keys = 0UL
+  f.follow_lo = 1UL << 0
+  f.follow_hi = 0UL
   let bus = bus_reader()
   assert_true(frame.read_follow(f, bus, 0L))
   assert_true(frame[k0].is_absent())
@@ -396,4 +413,63 @@ test "Controls supports Double assignment, Schema indexing, iter2, Default, Show
   assert_eq(s[Gain], @control.Control::Gain.encode())
   let product = @control.ControlValue(0.5) * @control.ControlValue(0.4)
   assert_eq(product.get(), Some(0.2))
+}
+
+///|
+test "#829: static Override shadows only its own bit in follow_lo and follow_hi" {
+  // Declare 128 follow params so id 1/63 live in follow_lo and id 64/127 live in follow_hi.
+  let params : Array[@control.Control] = []
+  for i in 0..<128 {
+    params.push(@control.Control::FollowParam(i, instrument=7))
+  }
+  let ro_params = ReadOnlyArray::from_array(params)
+  let schema = Schema(ro_params)
+  let k_lo_shadow = ro_params[1]
+  let k_lo_keep = ro_params[63]
+  let k_hi_shadow = ro_params[64]
+  let k_hi_keep = ro_params[127]
+
+  // Build route scanned inside-out:
+  //   4 dynamic ops (k_lo_shadow, k_lo_keep, k_hi_shadow, k_hi_keep)
+  //   followed by 2 static Override ops (k_lo_shadow, k_hi_shadow)
+  let w = FixedArray::make(128, 0)
+  w[1] = 9 // signal provider
+  let dyn_keys : ReadOnlyArray[@control.Control] = [
+    k_lo_shadow, k_lo_keep, k_hi_shadow, k_hi_keep,
+  ]
+  for i in 0..<4 {
+    let op = 4 + i * 10
+    w[op] = 25 // TAG_CONTROL
+    w[op + 1] = 2 // has_provider
+    w[op + 2] = 1 // provider count
+    w[op + 5] = 1 // provider @ 1
+    w[op + 6] = dyn_keys[i].encode()
+    w[op + 7] = 1 // cost
+  }
+  let static_keys : ReadOnlyArray[@control.Control] = [k_lo_shadow, k_hi_shadow]
+  for i in 0..<2 {
+    let op = 44 + i * 10
+    w[op] = 25 // TAG_CONTROL
+    w[op + 1] = 1 // 1-edge fixed scalar (no provider)
+    w[op + 2] = 3 // 2-word Double value + 1-word key
+    w[op + CONTROL_FIXED_KEYS] = static_keys[i].encode()
+  }
+  // Route links @ 70, 74, 78, 82, 86, 90
+  let ops : ReadOnlyArray[Int32] = [4, 14, 24, 34, 44, 54]
+  for i in 0..<6 {
+    let node = 70 + i * 4
+    w[node] = if i < 5 { node + 4 } else { 0 }
+    w[node + 1] = ops[i]
+    w[node + 2] = 0
+  }
+
+  let f = follower()
+  plan_follows(f, w, -70, ro_params, schema)
+  assert_false(follows(f, k_lo_shadow))
+  assert_true(follows(f, k_lo_keep))
+  assert_false(follows(f, k_hi_shadow))
+  assert_true(follows(f, k_hi_keep))
+  assert_eq(f.builtin_keys, 0UL)
+  assert_eq(f.follow_lo, 1UL << 63)
+  assert_eq(f.follow_hi, 1UL << 63)
 }
