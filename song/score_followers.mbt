@@ -14,7 +14,7 @@ fn most_follower_reads(
   effects~ : @compiled.WrittenEffects,
   catalog~ : @palette.Catalog,
 ) -> FixedArray[Int32] raise SongProblem {
-  let tables = @build.ScoreTables(analyzer.words())
+  let tables = @build.ScoreTables(analyzer.image)
   let parts = Array::makei(tables.part_count(), i => tables.part(i))
   let pool_specs = pools.map(p => @build.PoolSpec::{
     keys: p.keys,

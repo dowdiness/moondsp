@@ -4,13 +4,13 @@
 priv enum RoutePlan {
   /// Nothing controls them.
   Plain
-  Controlled(Int32, @score.ScoreControl, RoutePlan)
-  Retimed(Int32, RoutePlan)
+  Controlled(@layout.Node, @score.ScoreControl, RoutePlan)
+  Retimed(@layout.Node, RoutePlan)
   /// With the stack that it is, if each side has effects of its own.
-  Layers(Int32, Array[WrittenNode], Int32?)
-  Alternating(Int32, RoutePlan, RoutePlan)
-  Stereo(Int32, RoutePlan, RoutePlan)
-  Sliced(Int32, RoutePlan)
+  Layers(@layout.Node, Array[WrittenNode], Int32?)
+  Alternating(@layout.Node, RoutePlan, RoutePlan)
+  Stereo(@layout.Node, RoutePlan, RoutePlan)
+  Sliced(@layout.Node, RoutePlan)
   /// All that is in it goes through an effect. The array has what reads each value in its
   /// brackets.
   ThroughEffect(
@@ -34,16 +34,19 @@ fn RoutePlan::has_effect(self : RoutePlan) -> Bool {
 }
 
 ///|
-fn Instruction::route_plan(self : Instruction, offset : Int32) -> RoutePlan {
+fn Instruction::route_plan(
+  self : Instruction,
+  node : @layout.Node,
+) -> RoutePlan {
   match self {
-    Control(c, key, _) => Controlled(offset, key, c.routes)
+    Control(c, key, _) => Controlled(node, key, c.routes)
     Stack(children, stack) =>
       if children.any(c => !(c.routes is Plain)) {
         let apart = match stack {
           Some({ id, sides: Apart, }) => Some(id)
           _ => None
         }
-        Layers(offset, children, apart)
+        Layers(node, children, apart)
       } else {
         Plain
       }
@@ -51,9 +54,9 @@ fn Instruction::route_plan(self : Instruction, offset : Int32) -> RoutePlan {
       if a.routes is Plain && b.routes is Plain {
         Plain
       } else {
-        Alternating(offset, a.routes, b.routes)
+        Alternating(node, a.routes, b.routes)
       }
-    Jux(a, b) => Stereo(offset, a.routes, b.routes)
+    Jux(a, b) => Stereo(node, a.routes, b.routes)
     Fast(c, _)
     | Slow(c, _)
     | Shift(c, _)
@@ -64,13 +67,13 @@ fn Instruction::route_plan(self : Instruction, offset : Int32) -> RoutePlan {
       if c.routes is Plain {
         Plain
       } else {
-        Retimed(offset, c.routes)
+        Retimed(node, c.routes)
       }
     Slice(c, _, _) =>
       if c.routes is Plain {
         Plain
       } else {
-        Sliced(offset, c.routes)
+        Sliced(node, c.routes)
       }
     Ply(c, _)
     | Degrade(c, _, _)
@@ -92,36 +95,35 @@ fn Instruction::route_plan(self : Instruction, offset : Int32) -> RoutePlan {
 }
 
 ///|
-/// The word of a control that pans to side `side` of a `.jux`.
+/// The control that pans to side `side` of a `.jux`.
 fn ScoreWriter::write_pan(
   self : ScoreWriter,
   effects : EffectTable,
   side : Int32,
   at : Int32,
-) -> Int32 raise SongProblem {
-  if effects.pans[side] == 0 {
-    let op = self.reserve(5, at)
-    self.words[op] = @layout.TAG_CONTROL
-    // One edge, which only a query follows.
-    self.words[op + 1] = 1
-    self.words[op + 2] = 3
-    let pan = (2 * side - 1).to_double()
-    self.write_int64(pan.reinterpret_as_int64(), at)
-    let key = self.reserve(1, at)
-    self.words[key] = @control.Control::Pan.encode()
-    effects.pans[side] = op
+) -> @layout.Node raise SongProblem {
+  if effects.pans[side] is Some(pan) {
+    return pan
   }
-  effects.pans[side]
+  // Its one child is no node, as only a query follows it.
+  let pan : @layout.NodeRecord = Control(
+    @layout.Node(0),
+    setting=Fixed((2 * side - 1).to_double()),
+    keys=One(@control.Control::Pan.encode()),
+  )
+  let node = @layout.Node(self.append(pan.to_words(), at))
+  effects.pans[side] = Some(node)
+  node
 }
 
 ///|
 priv struct RouteVisit {
   plan : RoutePlan
   destination : Int32
-  clock : Int32
+  clock : @layout.ClockStep
   depth : Int32
   /// The step around it, or 0.
-  outer_step : Int32
+  outer_step : @layout.RouteStep
   fixed_slice : Bool
   /// What the effects in it stand in, as `EffectTable` numbers it, or 0 without any.
   context : Int32
@@ -146,9 +148,9 @@ fn ScoreWriter::write_routes(
     {
       plan: root.routes,
       destination,
-      clock: 0,
+      clock: @layout.no_clock,
       depth: 0,
-      outer_step: 0,
+      outer_step: @layout.no_step,
       fixed_slice: false,
       context: if root.has_effect {
         effects.enter(section)
@@ -158,7 +160,10 @@ fn ScoreWriter::write_routes(
       plays_into: None,
     },
   ]
-  let seen : Map[(Int32, Int32, Int32, Bool, Int32), Int32] = Map([])
+  let seen : Map[
+    (@layout.Node, @layout.ClockStep, @layout.RouteStep, Bool, Int32),
+    Int32,
+  ] = Map([])
   while pending.pop() is Some(visit) {
     let {
       plan,
@@ -187,26 +192,38 @@ fn ScoreWriter::write_routes(
       }
       seen[state] = destination
     }
-    // Map instructions are shared with event dispatch. A negative every
-    // offset selects the plain branch; a positive one selects the changed one.
-    fn retimed(op : Int32) -> Int32 raise SongProblem {
+    fn retimed(
+      by : @layout.ClockStands,
+    ) -> @layout.ClockStep raise SongProblem {
       guard depth < PLAYBACK_DEPTH_LIMIT else {
         raise OverLimit(Nesting(PLAYBACK_DEPTH_LIMIT))
       }
-      let step = self.reserve(2, at)
-      self.words[step] = clock
-      self.words[step + 1] = op
-      step
+      ClockStep(self.append(@layout.clock_words(by, outward=clock), at))
+    }
+    fn stands(
+      what : @layout.StepStands,
+    ) -> @layout.RouteStep raise SongProblem {
+      let step : @layout.StepRecord = {
+        outward: outer_step,
+        stands: what,
+        clock,
+      }
+      RouteStep(self.append(step.to_words(), at))
+    }
+    fn table(count : Int32) -> @layout.Route raise SongProblem {
+      let table = @layout.Route::table(self.reserve(count, at))
+      self.words[destination] = table.0
+      table
     }
     match plan {
-      Plain => self.words[destination] = -outer_step
+      Plain => self.words[destination] = @layout.Route::chain(outer_step).0
       Sliced(_, child) =>
         pending.push({ ..visit, plan: child, fixed_slice: true, })
       Retimed(op, child) =>
         pending.push({
           ..visit,
           plan: child,
-          clock: retimed(op),
+          clock: retimed(Operation(op)),
           depth: depth + 1,
         })
       Controlled(op, key, child) => {
@@ -214,19 +231,12 @@ fn ScoreWriter::write_routes(
           pending.push({ ..visit, plan: child, })
           continue
         }
-        let step = self.reserve(3, at)
-        self.words[step] = outer_step
-        self.words[step + 1] = op
-        self.words[step + 2] = clock
-        pending.push({ ..visit, plan: child, outer_step: step, })
+        pending.push({ ..visit, plan: child, outer_step: stands(Control(op)), })
       }
       ThroughEffect(atom, call, readers, child) => {
         let number = effects.number(atom, call, readers, context, plays_into)
-        let step = self.reserve(3, at)
-        self.words[step] = outer_step
-        self.words[step + 1] = @layout.effect_word(number)
-        self.words[step + 2] = clock
-        effects.add_mark(self.words, number, step)
+        let step = stands(Effect(number))
+        effects.add_mark(self.image(), number, step)
         pending.push({
           ..visit,
           plan: child.routes,
@@ -240,8 +250,7 @@ fn ScoreWriter::write_routes(
         })
       }
       Layers(_, children, stack) => {
-        let table = self.reserve(children.length(), at)
-        self.words[destination] = table
+        let table = table(children.length())
         for i, child in children {
           let context = match stack {
             _ if !child.has_effect => 0
@@ -251,36 +260,31 @@ fn ScoreWriter::write_routes(
           pending.push({
             ..visit,
             plan: child.routes,
-            destination: table + i,
+            destination: table.branch_slot(i),
             context,
           })
         }
       }
       Alternating(_, plain, changed) | Stereo(_, plain, changed) => {
-        let table = self.reserve(2, at)
-        self.words[destination] = table
+        let table = table(2)
         for i, child in [plain, changed] {
           let mut outer_step = outer_step
           let mut context = context
           if plan is Stereo(op, _, _) {
-            let step = self.reserve(3, at)
-            self.words[step] = outer_step
-            self.words[step + 1] = self.write_pan(effects, i, at)
-            self.words[step + 2] = clock
-            outer_step = step
+            outer_step = stands(Control(self.write_pan(effects, i, at)))
             if child.has_effect() {
               context = effects.side(context, Ear(op, i))
             }
           }
           let path = if plan is Alternating(op, _, _) && !(child is Plain) {
-            retimed(if i == 0 { -op } else { op })
+            retimed(if i == 0 { PlainBranch(op) } else { Operation(op) })
           } else {
             clock
           }
           pending.push({
             ..visit,
             plan: child,
-            destination: table + i,
+            destination: table.branch_slot(i),
             clock: path,
             outer_step,
             context,

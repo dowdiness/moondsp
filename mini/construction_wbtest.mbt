@@ -132,19 +132,11 @@ test "nested branch addresses stay linear in binding chain depth" {
 
 ///|
 test "branch identity distinguishes where the callback begins" {
-  let a : ScoreWriter = { words: FixedArray::make(4096, -1), used: 0, }
-  let b : ScoreWriter = { words: FixedArray::make(4096, -1), used: 0, }
-  let c : ScoreWriter = { words: FixedArray::make(4096, -1), used: 0, }
-  a.write_layout(PlaybackInput::text("note(\"60\").rev().jux(rev())").resolve())
-  b.write_layout(PlaybackInput::text("note(\"60\").jux(rev().rev())").resolve())
-  c.write_layout(
-    PlaybackInput::text("  note(\"60\").rev().jux(rev())  ").resolve(),
-  )
-  let ka = a.words[a.words[15] + 2] + 4
-  let kb = b.words[b.words[15] + 2] + 4
-  let kc = c.words[c.words[15] + 2] + 4
-  assert_true(compare_member_keys(a.words, ka, b.words, kb) != 0)
-  assert_eq(compare_member_keys(a.words, ka, c.words, kc), 0)
+  let (a, outside) = loop_keys("note(\"60\").rev().jux(rev())")
+  let (b, inside) = loop_keys("note(\"60\").jux(rev().rev())")
+  let (c, spaced) = loop_keys("  note(\"60\").rev().jux(rev())  ")
+  assert_true(compare_member_keys(a, outside[0], b, inside[0]) != 0)
+  assert_eq(compare_member_keys(a, outside[0], c, spaced[0]), 0)
 }
 
 ///|

@@ -57,15 +57,16 @@ fn query_window(
 }
 
 ///|
-fn row_note(e : @build.FoundNote, w : FixedArray[Int32]) -> @palette.Note {
-  let p = @build.note_written_as(e)
-  let pitch = match w[p] {
-    @layout.TAG_NOTE => read_serial(w, p + 5).reinterpret_as_double()
-    @layout.TAG_CHORD => w[p + 5 + @build.note_tone(e)].to_double()
+fn row_note(e : @build.FoundNote, image : @layout.ScoreImage) -> @palette.Note {
+  let node = @build.note_written_as(e)
+  let pitch = match node.operation(image) {
+    Note => node.pitch(image)
+    Chord => node.chord_pitch(image, @build.note_tone(e))
     _ => abort("not a sounding row")
   }
-  let chooser = @build.note_played_by(e).unwrap_or(p)
-  @palette.Note(@palette.Catalog::standard().sound_at(w[chooser + 4]), pitch~)
+  let chooser = @build.note_played_by(e).unwrap_or(node)
+  let sound = @palette.Catalog::standard().sound_at(chooser.sound(image))
+  @palette.Note(sound, pitch~)
 }
 
 ///|
@@ -151,7 +152,7 @@ fn check_window(
   lo : @time.Rational,
   hi : @time.Rational,
 ) -> Unit raise {
-  let w = score.words
+  let w = @layout.ScoreImage(score.words)
   let reader = @build.control_reader()
   let binding = @read.follower()
   let member_count = @read.member_count(
@@ -181,20 +182,11 @@ fn check_window(
         @read.follower_reads(binding) <=
         @read.most_follower_reads(score.program, pool),
       )
-      let atom_serial = read_serial(
-        w,
-        @build.note_written_as(e) + 4 + w[@build.note_written_as(e) + 2],
-      )
+      let atom_serial = @build.note_written_as(e).source_atom(w)
       let refs : Array[(Int64, Int64, Int64)] = []
       for reference in @build.note_references(e).rev() {
-        let pos = reference + 5
-        refs.push(
-          (
-            read_serial(w, pos),
-            read_serial(w, pos + 2),
-            read_serial(w, pos + 4),
-          ),
-        )
+        let serial = i => reference.reference_serial(w, i)
+        refs.push((serial(0), serial(1), serial(2)))
       }
       let onset_controls = @read.Controls()
       onset_controls.read_onset(reader, q, i)
@@ -267,7 +259,7 @@ fn check_program(text : String) -> CompiledScore raise {
   let input = PlaybackInput::text(text)
   let score = finish_score(input)
   let q = @build.query_buffer()
-  let w = score.words
+  let w = @layout.ScoreImage(score.words)
   fn check(
     i : Int32,
     prog : @score.ScoreProgram,
@@ -304,8 +296,8 @@ fn check_program(text : String) -> CompiledScore raise {
     score.comparison <= SCORE_COMPARE_WORDS &&
     @read.playable_words(score.program) <= SCORE_WORDS,
   )
-  assert_eq(@read.word_count(score.program), w.length())
-  assert_true(w.length() <= @build.PROGRAM_WORDS)
+  assert_eq(@read.word_count(score.program), w.0.length())
+  assert_true(w.0.length() <= @build.PROGRAM_WORDS)
   score
 }
 

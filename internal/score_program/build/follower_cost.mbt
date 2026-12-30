@@ -51,7 +51,7 @@ pub fn CostAnalyzer::most_follower_reads(
   instrument_base~ : Int32,
   parts~ : ArrayView[PartTable],
 ) -> FixedArray[Int32] raise FollowerError {
-  let image = self.image()
+  let image = self.image
   let pool_count = pools.length()
   guard pool_count <= 63 else { abort("more pools than Players has bits") }
   fn charge_one() -> Unit raise FollowerError {
@@ -148,7 +148,7 @@ pub fn CostAnalyzer::most_follower_reads(
     }
   }
   for part in parts {
-    visit(Node(part.root), Route(part.route), as_written)
+    visit(part.root, part.route, as_written)
   }
   most
 }

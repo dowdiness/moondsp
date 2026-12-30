@@ -18,8 +18,8 @@ priv struct EffectUse {
 priv enum Side {
   /// A branch of a stack in the text.
   Branch(Int32, Int32)
-  /// A side of the `.jux` at this word.
-  Ear(Int32, Int32)
+  /// A side of this `.jux`.
+  Ear(@layout.Node, Int32)
 }
 
 ///|
@@ -32,8 +32,8 @@ priv struct EffectTable {
   sides : Map[(Int32, Side), Int32]
   mut contexts : Int32
   mut section : Int32
-  /// The words that pan to each side.
-  pans : FixedArray[Int32]
+  /// The controls that pan to each side, once they are written.
+  pans : FixedArray[@layout.Node?]
 }
 
 ///|
@@ -45,7 +45,7 @@ fn EffectTable::EffectTable() -> EffectTable {
     sides: Map([]),
     contexts: 0,
     section: 0,
-    pans: [0, 0],
+    pans: [None, None],
   }
 }
 
@@ -156,14 +156,14 @@ fn EffectTable::number(
 /// The effect `number` is reached by the mark at `mark` too.
 fn EffectTable::add_mark(
   self : EffectTable,
-  words : FixedArray[Int32],
+  image : @layout.ScoreImage,
   number : Int32,
-  mark : Int32,
+  mark : @layout.RouteStep,
 ) -> Unit {
   let effect = self.written[number]
-  effect.marks.push(mark)
+  effect.marks.push(mark.0)
   effect.has_lowpass = effect.has_lowpass ||
-    @build.mark_sets(words, mark, [LowpassCutoff, LowpassResonance])
+    @build.mark_sets(image, mark, [LowpassCutoff, LowpassResonance])
   effect.has_highpass = effect.has_highpass ||
-    @build.mark_sets(words, mark, [HighpassCutoff, HighpassResonance])
+    @build.mark_sets(image, mark, [HighpassCutoff, HighpassResonance])
 }

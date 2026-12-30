@@ -33,7 +33,7 @@ pub fn age(ControlReader) -> @clock_grid.Position
 
 pub fn begin_block(Performance, Int64, @meter.Tempo, up_to? : @meter.BlockFrames) -> @meter.ClockStatus
 
-pub fn compare_member_keys(@layout.ScoreImage, Int32, @layout.ScoreImage, Int32) -> Int32
+pub fn compare_member_keys(@layout.ScoreImage, @layout.MemberKey, @layout.ScoreImage, @layout.MemberKey) -> Int32
 
 pub fn compare_music(Array[Int32], Array[Int32]) -> Int32
 
@@ -121,21 +121,21 @@ pub fn note_count(ScoreQuery) -> Int32
 
 pub fn note_ends(FoundNote) -> @clock_grid.Position
 
-pub fn note_frame(FoundNote) -> Int32?
+pub fn note_frame(FoundNote) -> @layout.Node?
 
-pub fn note_played_by(FoundNote) -> Int32?
+pub fn note_played_by(FoundNote) -> @layout.Node?
 
 pub fn note_reference_count(FoundNote) -> Int32
 
-pub fn note_references(FoundNote) -> Array[Int32]
+pub fn note_references(FoundNote) -> Array[@layout.Node]
 
-pub fn note_route(FoundNote) -> Int32
+pub fn note_route(FoundNote) -> @layout.Route
 
 pub fn note_seen_from(FoundNote) -> @clock_grid.Position
 
 pub fn note_seen_until(FoundNote) -> @clock_grid.Position
 
-pub fn note_slice(FoundNote) -> Int32?
+pub fn note_slice(FoundNote) -> @layout.Node?
 
 pub fn note_source_start(FoundNote) -> Double
 
@@ -145,7 +145,7 @@ pub fn note_tone(FoundNote) -> Int32
 
 pub fn note_visits(ScoreQuery) -> Int32
 
-pub fn note_written_as(FoundNote) -> Int32
+pub fn note_written_as(FoundNote) -> @layout.Node
 
 pub fn notes(Performance) -> ScoreQuery
 

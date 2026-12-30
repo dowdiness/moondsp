@@ -29,6 +29,26 @@ priv struct ScoreWriter {
 }
 
 ///|
+fn ScoreWriter::image(self : ScoreWriter) -> @layout.ScoreImage {
+  ScoreImage(self.words)
+}
+
+///|
+/// The members of a score that is one pattern.
+fn member_rows(image : @layout.ScoreImage) -> Array[@layout.MemberRow] {
+  let table = @layout.PatternTable(image.body())
+  Array::makei(table.member_count(image), i => table.member_row(image, i))
+}
+
+///|
+fn period_of(
+  image : @layout.ScoreImage,
+  row : @layout.MemberRow,
+) -> @time.Rational {
+  @time.Rational(row.period_num(image), row.period_den(image))
+}
+
+///|
 fn[T] ScoreWriter::run(
   self : ScoreWriter,
   op : (@song.ScoreWriter) -> T raise @song.SongProblem,
@@ -46,7 +66,7 @@ fn[T] ScoreWriter::run(
 
 ///|
 priv struct WrittenTestNode {
-  offset : Int32
+  node : @layout.Node
   content : @identity.ContentSeed
 }
 
@@ -63,7 +83,7 @@ fn ScoreWriter::write_expressions(
   })
   let out : Map[Int32, WrittenTestNode] = Map([])
   for idx, key in keys {
-    out[key] = { offset: pairs[idx].0, content: pairs[idx].1, }
+    out[key] = { node: pairs[idx].0, content: pairs[idx].1, }
   }
   out
 }
@@ -86,10 +106,9 @@ fn ScoreWriter::write_layout(
     match score.body {
       Pattern(root) =>
         w.write_source_pattern_layout(locate(root), all_exprs, source, info~)
-      Arrangement(timeline, repeat) =>
+      Arrangement(timeline, _) =>
         w.write_source_timeline_layout(
           timeline.map(locate),
-          repeat~,
           all_exprs,
           source,
           info~,
@@ -155,14 +174,7 @@ const INSTRUMENT_BASE : Int32 = 1
 const COST_LIMIT : Int32 = @build.COST_LIMIT
 
 ///|
-fn compare_member_keys(
-  a : FixedArray[Int32],
-  ka : Int32,
-  b : FixedArray[Int32],
-  kb : Int32,
-) -> Int32 {
-  @build.compare_member_keys(a, ka, b, kb)
-}
+using @build {compare_member_keys}
 
 ///|
 fn nearest_limits(spendings : Array[@song.Spending]) -> Array[@song.Spending] {

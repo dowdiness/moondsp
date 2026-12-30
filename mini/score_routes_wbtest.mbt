@@ -5,13 +5,18 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
   let program = PlaybackInput::text(text).compile_program()
   let vm = @score.ScoreVM()
   let eps = @time.Rational(1L, 1000000L)
-  let w = score.words
-  let routes = @build.ScoreTables(w).part(0).route
-  assert_true(routes > 0)
-  for i in 0..<3 {
-    let inner = -w[routes + i]
-    assert_eq(w[inner + 1], w[-w[routes] + 1])
-    assert_eq(w[w[inner]], w[w[-w[routes]]])
+  let image = @layout.ScoreImage(score.words)
+  let routes = @build.ScoreTables(image).part(0).route
+  let first = routes.branch(image, 0).innermost()
+  assert_true(first.exists())
+  for i in 1..<3 {
+    // The branches share the controls, each with its own clock, and then the outer steps.
+    let step = routes.branch(image, i).innermost()
+    assert_true(step != first)
+    assert_true(step.control(image) == first.control(image))
+    assert_true(
+      step.outward(image).outward(image) == first.outward(image).outward(image),
+    )
   }
   let q = @build.query_buffer()
   let b = @build.control_reader()
@@ -149,17 +154,17 @@ test "song occurrences reuse the route but each fade starts in its own section" 
       "song(section(\"v\",4,note(\"60\").fadeIn(2)),part(\"a\",\"v\"),part(\"b\",\"v\"))",
     ),
   )
-  let w = score.words
-  let first = w[15] + 7
-  assert_eq(w[first + 1], w[first + 11])
+  let image = @layout.ScoreImage(score.words)
+  let section = image.part(0).section(image)
+  assert_eq(section.0, image.part(1).section(image).0)
+  let rate = @time.Rational(section.rate_num(image), section.rate_den(image))
   let q = @build.query_buffer()
   let b = @build.control_reader()
   for part in [0, 1] {
-    let row = first + part * 10
-    let section = w[row + 1]
-    let start = packed_time(w, row + 2)
+    let row = image.part(part)
+    let start = @time.Rational(row.start_num(image), row.start_den(image))
     let now = if part == 0 { one_cycle } else { @time.Rational(5L, 1L) }
-    let section_time = (now - start) * packed_time(w, section + 1)
+    let section_time = (now - start) * rate
     let pos = @build.position(section_time.numerator, section_time.denominator)
     @fixture.find_member_notes(
       q,
@@ -176,15 +181,21 @@ test "song occurrences reuse the route but each fade starts in its own section" 
 
 ///|
 test "a step provider keeps its own weighted slots outside the event clock" {
-  let w = rank_score("s(\"bd\").fast(3).gain(\"0.25@2 ~ 1\").slow(2)").words
-  let binding = -@build.ScoreTables(w).part(0).route
-  let merge = w[binding + 1]
-  let path = w[binding + 2]
-  assert_eq(w[w[path + 1]], 16)
-  assert_eq(w[path], 0)
-  assert_eq(w[w[merge + 4]], 15)
-  let provider = w[merge + 5]
-  assert_eq(w[provider], 14)
-  assert_eq(w[w[provider + 5]], 0)
-  assert_eq([w[provider + 7], w[provider + 8], w[provider + 9]], [2, 3, 4])
+  let score = rank_score("s(\"bd\").fast(3).gain(\"0.25@2 ~ 1\").slow(2)")
+  let image = score.image
+  let step = @build.ScoreTables(image).part(0).route.innermost()
+  // Only `.slow(2)` stands outside of the control.
+  let clock = step.clock(image)
+  assert_eq(clock.node(image).rate_num(image), 1L)
+  assert_eq(clock.node(image).rate_den(image), 2L)
+  assert_false(clock.outward(image).exists())
+  let control = step.control(image)
+  assert_eq(control.child(image, 0).rate_num(image), 3L)
+  let steps = control.provider(image)
+  assert_eq(steps.step_count(image), 3)
+  assert_true(
+    steps.child_at_step(image, 1).unwrap().operation(image) is Silence,
+  )
+  let ends = steps.step_ends(image)
+  assert_eq(Array::makei(3, i => ends.end(image, i)), [2, 3, 4])
 }

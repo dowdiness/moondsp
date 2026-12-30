@@ -75,7 +75,7 @@ priv struct PartQuery {
 
 ///|
 fn ScoreAudit::tables(self : ScoreAudit) -> @build.ScoreTables {
-  ScoreTables(self.analyzer.words())
+  ScoreTables(self.analyzer.image)
 }
 
 ///|
@@ -312,7 +312,7 @@ fn ScoreAudit::effect_reads(self : ScoreAudit) -> Array[Cost] {
       let readers = effect.readers.iter().filter(reader => reader != 0)
       @build.Cost(
         @build.effect_read_cost(
-          self.analyzer.words(),
+          self.analyzer.image,
           effect.marks,
           ReadOnlyArray::from_iter(readers),
         ),
@@ -334,7 +334,7 @@ fn ScoreAudit::attribute_budget(
   maxima : FixedArray[Int32],
 ) -> ReadOnlyArray[BudgetShare] raise SongProblem {
   let shares : Array[BudgetShare] = []
-  let analyzer = cost_analyzer(self.analyzer.words())
+  let analyzer = cost_analyzer(self.analyzer.image)
   for part_index, count in snapshot.active {
     if count <= 0 {
       continue
@@ -532,35 +532,30 @@ fn ScoreAudit::seal(
     }
   }
   let at = self.at
-  let size = self.used + @layout.MEASURED_WORDS + pools.length()
+  let measured : @layout.MeasuredRecord = {
+    ticks,
+    window: fraction(window.span),
+    node_visits: peak_cost.node_visits,
+    note_visits: peak_cost.note_visits,
+    notes_made: peak_cost.notes_made,
+    notes: peak_cost.notes,
+    onset_reads: peak_cost.reads,
+    depth: peak_cost.depth,
+    comparisons: self.comparison,
+    follower_reads: maxima,
+  }
+  let measured = measured.to_words()
+  let size = self.used + measured.length()
   guard size <= @build.PROGRAM_WORDS else {
     raise OverLimit(Exhausted(CompiledSize, at))
   }
-  let image = FixedArray::make(size, 0)
-  for i in 0..<self.used {
-    image[i] = tables.0[i]
-  }
-  let writer = ScoreWriter(image, used=self.used)
-  // The `MEASURED_WORDS`, and then those of the pools.
-  writer.write_int64(ticks, at)
-  writer.write_rational(window.span, at)
-  for
-    field in [
-      peak_cost.node_visits,
-      peak_cost.note_visits,
-      peak_cost.notes_made,
-      peak_cost.notes,
-      peak_cost.reads,
-      peak_cost.depth,
-      self.comparison,
-    ] {
-    let pos = writer.reserve(1, at)
-    image[pos] = field
-  }
-  for maximum in maxima {
-    let pos = writer.reserve(1, at)
-    image[pos] = maximum
-  }
+  let image = FixedArray::makei(size, i => {
+    if i < self.used {
+      tables.0[i]
+    } else {
+      measured[i - self.used]
+    }
+  })
   {
     program: @build.seal(image, self.used),
     cost: peak_cost,

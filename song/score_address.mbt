@@ -13,31 +13,29 @@ fn ScoreWriter::write_address(
   self : ScoreWriter,
   root : WrittenNode,
   at : Int32,
-) -> Int32 raise SongProblem {
-  let start = self.reserve(1, at)
+) -> @layout.Address raise SongProblem {
+  let words = []
   let pending = [root]
-  let seen : Map[Int32, Int32] = Map([])
+  let seen : Map[@layout.Node, Int32] = Map([])
   while pending.pop() is Some(node) {
-    let arity = self.reserve(1, at)
-    if seen.get(node.offset) is Some(index) {
-      self.words[arity] = -1 - index
+    if seen.get(node.node) is Some(index) {
+      words.push(-1 - index)
       continue
     }
-    seen[node.offset] = seen.length()
+    seen[node.node] = seen.length()
     match node.address {
       Atom(name) => {
-        self.words[arity] = 0
-        ignore(self.identity(name, at))
+        words.push(0)
+        words.append(@layout.name_words(name))
       }
       Branch(label, children) => {
-        self.words[arity] = children.length()
-        ignore(self.identity(label, at))
+        words.push(children.length())
+        words.append(@layout.name_words(label))
         for i = children.length() - 1; i >= 0; i = i - 1 {
           pending.push(children[i])
         }
       }
     }
   }
-  self.words[start] = self.used - start - 1
-  start
+  Address(self.append(@layout.address_words(words), at))
 }

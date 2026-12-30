@@ -47,8 +47,8 @@ test "packed identities compare like the compiler's keys at any word boundary" {
       let a = @identity.encode_name(shared + suffix[pair.1.to_int() % 8])
       let b = @identity.encode_name(shared + suffix[pair.1.to_int() / 8 % 8])
       let writer = ScoreWriter(FixedArray::make(32, -1))
-      let x = writer.identity(a, 0)
-      let y = writer.identity(b, 0)
+      let x = writer.append(@layout.name_words(a), 0)
+      let y = writer.append(@layout.name_words(b), 0)
       let mut order = 0
       for i in 0..<(y - x) {
         order = writer.words[x + i].compare(writer.words[y + i])

@@ -30,7 +30,7 @@ pub fn age(@core.ControlReader) -> @clock_grid.Position
 
 pub fn common_grid(Int64, Int64) -> Int64 raise CostError
 
-pub fn compare_member_keys(FixedArray[Int32], Int32, FixedArray[Int32], Int32) -> Int32
+pub fn compare_member_keys(@layout.ScoreImage, @layout.MemberKey, @layout.ScoreImage, @layout.MemberKey) -> Int32
 
 pub fn compare_music(Array[Int32], Array[Int32]) -> Int32
 
@@ -44,9 +44,9 @@ pub fn control_visits(@core.ControlReader) -> Int32
 
 pub fn deepest_visit(@core.ScoreQuery) -> Int32
 
-pub fn effect_on_route(FixedArray[Int32], Int32) -> Int32?
+pub fn effect_on_route(@layout.ScoreImage, @layout.Route) -> Int32?
 
-pub fn effect_read_cost(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
+pub fn effect_read_cost(@layout.ScoreImage, ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
 
 pub fn effect_reader(@core.ControlReader) -> @core.EffectReader
 
@@ -58,7 +58,7 @@ pub fn encode_tempo(Double) -> Int32 raise @meter.TempoOutOfRange
 
 pub fn finite_end(@core.Program) -> @time.Rational?
 
-pub fn follower_read_cost(FixedArray[Int32], Int32, ReadOnlyArray[@control.Control]) -> Int32
+pub fn follower_read_cost(@layout.ScoreImage, @layout.Route, ReadOnlyArray[@control.Control]) -> Int32
 
 pub fn inherit_ticks(@core.Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
 
@@ -66,7 +66,7 @@ pub fn joint_ranks(@core.RankCursor, @core.RankCursor) -> Unit
 
 pub fn loop_predecessors(@core.ScoreMatch) -> @core.Predecessors?
 
-pub fn mark_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
+pub fn mark_sets(@layout.ScoreImage, @layout.RouteStep, ArrayView[@control.Control]) -> Bool
 
 pub fn next_part(@core.EffectReader) -> Int32?
 
@@ -78,19 +78,19 @@ pub fn note_count(@core.ScoreQuery) -> Int32
 
 pub fn note_ends(@core.FoundNote) -> @clock_grid.Position
 
-pub fn note_frame(@core.FoundNote) -> Int32?
+pub fn note_frame(@core.FoundNote) -> @layout.Node?
 
-pub fn note_played_by(@core.FoundNote) -> Int32?
+pub fn note_played_by(@core.FoundNote) -> @layout.Node?
 
-pub fn note_references(@core.FoundNote) -> Array[Int32]
+pub fn note_references(@core.FoundNote) -> Array[@layout.Node]
 
-pub fn note_route(@core.FoundNote) -> Int32
+pub fn note_route(@core.FoundNote) -> @layout.Route
 
 pub fn note_seen_from(@core.FoundNote) -> @clock_grid.Position
 
 pub fn note_seen_until(@core.FoundNote) -> @clock_grid.Position
 
-pub fn note_slice(@core.FoundNote) -> Int32?
+pub fn note_slice(@core.FoundNote) -> @layout.Node?
 
 pub fn note_source_start(@core.FoundNote) -> Double
 
@@ -100,7 +100,7 @@ pub fn note_tone(@core.FoundNote) -> Int32
 
 pub fn note_visits(@core.ScoreQuery) -> Int32
 
-pub fn note_written_as(@core.FoundNote) -> Int32
+pub fn note_written_as(@core.FoundNote) -> @layout.Node
 
 pub fn notes_made(@core.ScoreQuery) -> Int32
 
@@ -120,7 +120,7 @@ pub fn position_in_cycle(Int64, Int64, Int64) -> @clock_grid.Position
 
 pub fn query_buffer() -> @core.ScoreQuery
 
-pub fn rank_cursor(FixedArray[Int32], Int32) -> @core.RankCursor
+pub fn rank_cursor(@layout.ScoreImage, Int32) -> @core.RankCursor
 
 pub fn ranks(@core.RankCursor) -> FixedArray[Int32]
 
@@ -175,15 +175,14 @@ pub impl Default for Cost
 pub impl Mul for Cost
 
 pub struct CostAnalyzer {
-  words : FixedArray[Int32]
+  image : @layout.ScoreImage
   budget : Int32
   mut remaining : Int32
 }
-pub fn CostAnalyzer::CostAnalyzer(FixedArray[Int32], budget~ : Int32) -> Self
-pub fn CostAnalyzer::cost_of_pattern(Self, root~ : Int32, route~ : Int32, layers? : @layout.LayerPath, width~ : @time.Rational, time~ : TimeBounds) -> ScoreCost[Amount] raise CostError
+pub fn CostAnalyzer::CostAnalyzer(@layout.ScoreImage, budget~ : Int32) -> Self
+pub fn CostAnalyzer::cost_of_pattern(Self, root~ : @layout.Node, route~ : @layout.Route, layers? : @layout.LayerPath, width~ : @time.Rational, time~ : TimeBounds) -> ScoreCost[Amount] raise CostError
 pub fn CostAnalyzer::most_follower_reads(Self, pools~ : ArrayView[PoolSpec], instrument_base~ : Int32, parts~ : ArrayView[PartTable]) -> FixedArray[Int32] raise FollowerError
 pub fn CostAnalyzer::spent_budget(Self) -> Int32
-pub fn CostAnalyzer::words(Self) -> FixedArray[Int32]
 
 pub struct MemberTable {
   layers : @layout.LayerPath
@@ -191,8 +190,8 @@ pub struct MemberTable {
 }
 
 pub struct PartTable {
-  root : Int32
-  route : Int32
+  root : @layout.Node
+  route : @layout.Route
   members : ReadOnlyArray[MemberTable]
   rate : @time.Rational
 }
@@ -214,7 +213,7 @@ pub fn[A, B] ScoreCost::map(Self[A], (A) -> B) -> Self[B]
 pub impl Add for ScoreCost[Amount]
 pub impl Default for ScoreCost[Amount]
 
-pub(all) struct ScoreTables(FixedArray[Int32])
+pub(all) struct ScoreTables(@layout.ScoreImage)
 pub fn ScoreTables::comparison_words_of_part(Self, Int32) -> Int32
 pub fn ScoreTables::comparison_words_of_ranks(Self, Int32) -> Array[Int32]
 pub fn ScoreTables::cycles_of_part(Self, Int32) -> @time.Span

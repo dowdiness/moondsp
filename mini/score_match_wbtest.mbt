@@ -6,9 +6,13 @@ fn check_match(before : String, after : String, same : Bool) -> Unit raise {
   let b = finish_score(PlaybackInput::text(after))
   let result = @build.compare_scores(a.program, b.program)
   assert_eq(@read.is_compatible(result), same)
-  if a.words[14] == 0 && b.words[14] == 0 {
-    let old_count = a.words[a.words[15] + 1]
-    let new_count = b.words[b.words[15] + 1]
+  let old_image = @layout.ScoreImage(a.words)
+  let new_image = @layout.ScoreImage(b.words)
+  if old_image.kind() is Pattern && new_image.kind() is Pattern {
+    let old_rows = member_rows(old_image)
+    let new_rows = member_rows(new_image)
+    let old_count = old_rows.length()
+    let new_count = new_rows.length()
     let active = FixedArray::makei(old_count, i => i.to_int64() + 1L)
     let rows = FixedArray::make(@build.MEMBER_LIMIT, -1L)
     assert_eq(
@@ -25,15 +29,19 @@ fn check_match(before : String, after : String, same : Bool) -> Unit raise {
     joint_ranks(ra, rb)
     let used = FixedArray::make(old_count, false)
     for i in 0..<new_count {
-      let new_row = b.words[b.words[15] + 2 + i]
       let mut expected = -1
       for p in 0..<old_count {
         if used[p] {
           continue
         }
-        let old_row = a.words[a.words[15] + 2 + p]
-        if compare_member_keys(a.words, old_row + 4, b.words, new_row + 4) == 0 &&
-          packed_time(a.words, old_row) == packed_time(b.words, new_row) &&
+        if compare_member_keys(
+            old_image,
+            old_rows[p].key(),
+            new_image,
+            new_rows[i].key(),
+          ) ==
+          0 &&
+          old_rows[p].has_period_of(old_image, new_rows[i], new_image) &&
           ra.loop_rank(p) == rb.loop_rank(i) {
           expected = p
           break

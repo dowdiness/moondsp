@@ -2,7 +2,7 @@
 /// Only an untransformed overlay concatenates its operands. Its height is
 /// one above its tallest logical operand, regardless of physical grouping.
 priv struct MusicNode {
-  operation : Int32
+  operation : @layout.Operation
   values : Array[Int32]
   children : Array[Int32]
   height : Int32
@@ -12,8 +12,17 @@ priv struct MusicNode {
 ///|
 priv struct MusicGraph {
   nodes : Array[MusicNode]
-  whole : Map[Int32, Int32]
+  whole : Map[@layout.Node, Int32]
   members : Array[(Int32, Int32)]
+}
+
+///|
+fn MusicNode::record(
+  self : MusicNode,
+  children : Array[@layout.Layer],
+) -> @layout.RankRecord {
+  let { height, operation, values, arity, .. } = self
+  { height, operation, values, arity, children, }
 }
 
 ///|
@@ -22,7 +31,7 @@ using @build {compare_member_keys, compare_music}
 ///|
 fn MusicGraph::add(
   self : MusicGraph,
-  operation : Int32,
+  operation : @layout.Operation,
   values : Array[Int32],
   children : Array[Int32],
 ) -> Int32 {
@@ -30,7 +39,7 @@ fn MusicGraph::add(
   let mut arity = 0
   for child in children {
     let node = self.nodes[child]
-    if operation == @layout.TAG_STACK && node.operation == @layout.TAG_STACK {
+    if operation is Stack && node.operation is Stack {
       height = height.max(node.height)
       arity = add_visits(arity, node.arity)
     } else {
@@ -45,11 +54,11 @@ fn MusicGraph::add(
 
 ///|
 fn MusicGraph::overlay(self : MusicGraph, children : Array[Int32]) -> Int32 {
-  let live = children.filter(i => self.nodes[i].operation != @layout.TAG_SILENCE)
+  let live = children.filter(i => !(self.nodes[i].operation is Silence))
   match live {
-    [] => self.add(@layout.TAG_SILENCE, [], [])
+    [] => self.add(Silence, [], [])
     [one] => one
-    _ => self.add(@layout.TAG_STACK, [], live)
+    _ => self.add(Stack, [], live)
   }
 }
 
@@ -69,7 +78,7 @@ fn MusicGraph::ordered_groups(
   let mut remaining = CONSTRUCTION_LIMIT
   for i = nodes.length() - 1; i >= 0; i = i - 1 {
     let node = nodes[i]
-    if node.operation == @layout.TAG_STACK {
+    if node.operation is Stack {
       if needed[i] {
         guard node.arity <= remaining else {
           raise OverLimit(Exhausted(Construction, at))
@@ -77,7 +86,7 @@ fn MusicGraph::ordered_groups(
         remaining -= node.arity
       }
       for child in node.children {
-        if nodes[child].operation != @layout.TAG_STACK {
+        if !(nodes[child].operation is Stack) {
           needed[child] = true
         }
       }
@@ -104,16 +113,10 @@ fn MusicGraph::ordered_groups(
         raise OverLimit(Exhausted(Construction, at))
       }
       key_words -= size
-      let key = [height, node.operation, node.values.length()]
-      key.append(node.values)
-      key.push(node.arity)
+      let key = node.record([]).key()
       let pending = [id]
       while pending.pop() is Some(i) {
-        if i == id ||
-          (
-            node.operation == @layout.TAG_STACK &&
-            nodes[i].operation == @layout.TAG_STACK
-          ) {
+        if i == id || (node.operation is Stack && nodes[i].operation is Stack) {
           let edges = nodes[i].children
           for j = edges.length() - 1; j >= 0; j = j - 1 {
             pending.push(edges[j])
@@ -147,47 +150,32 @@ fn MusicGraph::write_index(
   for (slot, id) in self.members {
     writer.words[slot] = ranks[id]
   }
-  // A negative edge points into a shared concatenation. Nonnegative edges
-  // are dense local group numbers, including references to opaque operations.
-  let ropes = FixedArray::make(nodes.length(), 0)
+  // A stack in another one has its layers in a list that both share.
+  let lists : Map[Int32, @layout.LayerList] = Map([])
   for i, node in nodes {
-    if node.operation != @layout.TAG_STACK {
-      continue
-    }
-    let pos = writer.reserve(1 + node.children.length(), at)
-    ropes[i] = -1 - pos
-    writer.words[pos] = node.children.length()
-    for j, child in node.children {
-      writer.words[pos + 1 + j] = if nodes[child].operation == @layout.TAG_STACK {
-        ropes[child]
-      } else {
-        ranks[child]
+    guard node.operation is Stack else { continue }
+    let layers = node.children.map(child => {
+      match lists.get(child) {
+        Some(list) => @layout.Layer::List(list)
+        None => Row(ranks[child])
       }
-    }
+    })
+    lists[i] = LayerList(writer.append(@layout.layer_list_words(layers), at))
   }
-  let table = writer.reserve(1 + groups.length(), at)
-  writer.words[table] = groups.length()
+  let table = @layout.RankTable(
+    writer.append(@layout.rank_table_words(groups.length()), at),
+  )
   for i, id in groups {
     let node = nodes[id]
-    let size = node.values.length()
-    let edges = if node.operation == @layout.TAG_STACK {
-      [ropes[id]]
-    } else {
-      node.children.map(c => ranks[c])
+    let children : Array[@layout.Layer] = match lists.get(id) {
+      Some(list) => [List(list)]
+      None => node.children.map(child => Row(ranks[child]))
     }
-    let row = writer.reserve(4 + size + edges.length(), at)
-    writer.words[table + 1 + i] = row
-    writer.words[row] = node.height
-    writer.words[row + 1] = node.operation
-    writer.words[row + 2] = size
-    for j, value in node.values {
-      writer.words[row + 3 + j] = value
-    }
-    writer.words[row + 3 + size] = node.arity
-    for j, edge in edges {
-      writer.words[row + 4 + size + j] = edge
-    }
+    writer.words[table.row_slot(i)] = writer.append(
+      node.record(children).to_words(),
+      at,
+    )
   }
-  let footer = writer.reserve(1, at)
-  writer.words[footer] = table
+  // `ScoreImage::rank_table` reads the last word.
+  ignore(writer.append([table.0], at))
 }

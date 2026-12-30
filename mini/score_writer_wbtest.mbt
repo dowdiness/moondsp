@@ -1,9 +1,4 @@
 ///|
-fn read_serial(words : FixedArray[Int32], i : Int32) -> Int64 {
-  words[i + 1].to_int64() * 4294967296L + (words[i].to_int64() & 4294967295L)
-}
-
-///|
 test "link capacity counts a shared literal once and each ordered reference separately" {
   @qc.quick_check_fn_error(
     fn(pair : (Byte, Byte)) raise {
@@ -15,11 +10,9 @@ test "link capacity counts a shared literal once and each ordered reference sepa
       let input = PlaybackInput::text(prefix + "stack(\{refs})")
       let tracked = input.resolve()
       guard tracked.score.body is Pattern(root) else { return false }
-      // Epoch, n note records, optional sequence, frame, k references and stack.
-      let frame = 2 + 9 * n + (if n == 1 { 0 } else { 4 + n })
-      let first = frame + 9
-      let stack = first + 11 * k
-      let required = stack + 4 + k
+      // Nothing at 0, n notes, a sequence of several, the frame, k references and the stack.
+      let sequence = if n == 1 { 0 } else { 4 + n }
+      let required = 2 + 9 * n + sequence + 9 + 11 * k + 4 + k
       for delta in [-1, 0, 1] {
         let words = FixedArray::make(required + delta, -1)
         let writer : ScoreWriter = { words, used: 0, }
@@ -31,34 +24,35 @@ test "link capacity counts a shared literal once and each ordered reference sepa
           }
           continue
         }
-        guard result is Ok(offsets) &&
-          offsets.length() == k + 2 &&
-          offsets[root.0].offset == stack &&
-          writer.used == required &&
-          words[stack] == 12 &&
-          words[stack + 1] == k &&
-          read_serial(words, 0) == input.sources.epoch.serial &&
-          read_serial(words, frame + 5) == input.sources.literals[1].id.serial else {
+        guard result is Ok(nodes) &&
+          nodes.length() == k + 2 &&
+          writer.used == required else {
           return false
         }
+        let image = writer.image()
+        let stack = nodes[root.0].node
+        let frame = stack.child(image, 0).child(image, 0)
+        guard stack.operation(image) is Stack &&
+          stack.child_count(image) == k &&
+          frame.source_frame(image) == input.sources.literals[1].id.serial else {
+          return false
+        }
+        let written = frame.child(image, 0)
         for i in 0..<n {
-          guard read_serial(words, 7 + i * 9).reinterpret_as_double() == 60.0 &&
-            read_serial(words, 9 + i * 9) ==
-            input.sources.atoms[i + 1].id.serial else {
+          let note = if n == 1 { written } else { written.child(image, i) }
+          guard note.pitch(image) == 60.0 &&
+            note.source_atom(image) == input.sources.atoms[i + 1].id.serial else {
             return false
           }
         }
         for i, witness in input.sources.references {
-          let pos = first + 11 * i
+          let reference = stack.child(image, i)
           guard witness.binding is Bound(binding, definition) &&
-            words[stack + 4 + i] == pos &&
-            words[pos] == 11 &&
-            words[pos + 1] == 1 &&
-            words[pos + 3] == 6 &&
-            words[pos + 4] == frame &&
-            read_serial(words, pos + 5) == witness.id.serial &&
-            read_serial(words, pos + 7) == binding.serial &&
-            read_serial(words, pos + 9) == definition.serial else {
+            reference.operation(image) is Reference &&
+            reference.child(image, 0) == frame &&
+            reference.reference_serial(image, 0) == witness.id.serial &&
+            reference.reference_serial(image, 1) == binding.serial &&
+            reference.reference_serial(image, 2) == definition.serial else {
             return false
           }
         }
@@ -81,29 +75,21 @@ test "shorter rewrite preserves only authored signals and one origin per chord" 
   let earlier : ScoreWriter = { words, used: 0, }
   ignore(earlier.write_expressions(long))
   let writer : ScoreWriter = { words, used: 0, }
-  let offsets = writer.write_expressions(score)
-  assert_eq(offsets.length(), 4)
+  let nodes = writer.write_expressions(score)
+  assert_eq(nodes.length(), 4)
   assert_true(earlier.used > writer.used)
-  assert_eq(words[5], 2)
-  for i in 1..<=3 {
-    let signal = words[offsets[i].offset + 5]
-    assert_eq(words[signal], 9)
-    assert_eq(words[signal + 3], if i == 2 { 2 } else { 0 })
-    assert_eq(
-      read_serial(words, signal + 11),
-      if i == 1 {
-        2L
-      } else if i == 2 {
-        1L
-      } else {
-        3L
-      },
-    )
-    if i == 2 {
-      assert_eq(
-        read_serial(words, signal + 13),
-        short.sources.atoms[1].id.serial,
-      )
+  let image = writer.image()
+  let chord = nodes[0].node.child(image, 0)
+  assert_true(chord.operation(image) is Chord)
+  assert_eq(chord.source_atom(image), short.sources.atoms[0].id.serial)
+  for i, cycles in [2L, 1L, 3L] {
+    let signal = nodes[i + 1].node.provider(image)
+    assert_true(signal.operation(image) is Signal)
+    assert_eq(signal.signal_rate_den(image), cycles)
+    // Only the ramp of `.pan` is written in the text.
+    assert_eq(signal.has_source(image), i == 1)
+    if i == 1 {
+      assert_eq(signal.source_atom(image), short.sources.atoms[1].id.serial)
     }
   }
   let fresh : ScoreWriter = {
@@ -111,7 +97,7 @@ test "shorter rewrite preserves only authored signals and one origin per chord" 
     used: 0,
   }
   ignore(fresh.write_expressions(score))
-  for i in 0..<writer.used {
+  for i in 2..<writer.used {
     assert_eq(words[i], fresh.words[i])
   }
 }
@@ -140,7 +126,7 @@ test "repeated song sections retain a linear doubling DAG even beyond the work b
 
 ///|
 test "each expression has the document's musical seed and only backward edges" {
-  let seen : Map[Int32, Bool] = Map([])
+  let seen : Array[@layout.Operation] = []
   for
     text in [
       "let a=note(\"60@2 [62 ~] 64\");stack(a,a.rev()).every(3,fast(2)).jux(slow(3))",
@@ -153,55 +139,73 @@ test "each expression has the document's musical seed and only backward edges" {
     let words = FixedArray::make(1024, -1)
     let writer : ScoreWriter = { words, used: 0, }
     let nodes = writer.write_expressions(tracked)
-    let starts : Map[Int32, Bool] = Map([])
-    let mut pos = 2
-    while pos < writer.used {
-      seen[words[pos]] = true
-      let count = words[pos + 1]
-      for i in 0..<count {
-        assert_true(starts.contains(words[pos + 4 + i]))
+    let image = writer.image()
+    fn visit(node : @layout.Node) -> Unit raise {
+      let operation = node.operation(image)
+      if !seen.contains(operation) {
+        seen.push(operation)
       }
-      starts[pos] = true
-      pos += 4 + count + words[pos + 2] + words[pos + 3]
+      for i in 0..<node.child_count(image) {
+        let child = node.child(image, i)
+        assert_true(child.0 < node.0, msg=text)
+        visit(child)
+      }
     }
-    assert_eq(pos, writer.used)
     for i, node in nodes {
-      assert_true(starts.contains(node.offset))
-      let expected = exprs[i].seed()
-      assert_eq(node.content, expected, msg=text)
+      visit(node.node)
+      assert_eq(node.content, exprs[i].seed(), msg=text)
     }
   }
-  for tag in 0..<=25 {
-    // The numbers 1, 2, 6 and 24 name no operation.
-    assert_eq(
-      seen.contains(tag),
-      !(tag is (1 | 2 | 6 | 24)),
-      msg=tag.to_string(),
-    )
+  for
+    operation in [
+      @layout.Operation::Silence,
+      Note,
+      Chord,
+      Voice,
+      Number,
+      SliceIndex,
+      Signal,
+      Frame,
+      Reference,
+      Stack,
+      Sequence,
+      Weighted,
+      Fast,
+      Slow,
+      Rev,
+      Euclid,
+      Degrade,
+      Every,
+      Jux,
+      Instruments,
+      Slice,
+      Control,
+    ] {
+    assert_true(seen.contains(operation), msg="\{Repr(operation)}")
   }
 }
 
 ///|
-test "reserve the entire Euclidean sequence before writing its first step" {
+test "a Euclidean rhythm is written whole or not at all" {
   let score = PlaybackInput::text("s(\"bd(1,128,1)\")").resolve()
-  // Epoch, note, then a unary rhythm header. The enclosing frame follows it.
-  let start = 2 + 9 + 5
+  // Nothing at 0, and the note. Then the rhythm, with one child, and the frame.
+  let start = 2 + 9
+  let whole = start + 5 + 128 + 9
   let short : ScoreWriter = {
-    words: FixedArray::make(start + 127, -1),
+    words: FixedArray::make(start + 5 + 127, -1),
     used: 0,
   }
   let result = Ok(short.write_expressions(score)) catch { e => Err(e) }
   assert_true(result is Err(OverLimit(Exhausted(CompiledSize, _))))
   assert_eq(short.used, start)
   assert_eq(short.words[start], -1)
-  let exact : ScoreWriter = {
-    words: FixedArray::make(start + 128 + 9, -1),
-    used: 0,
-  }
-  ignore(exact.write_expressions(score))
-  assert_eq(exact.used, exact.words.length())
-  for i in 0..<128 {
-    assert_eq(exact.words[start + i], if i == 127 { 1 } else { 0 })
+  let exact : ScoreWriter = { words: FixedArray::make(whole, -1), used: 0, }
+  let nodes = exact.write_expressions(score)
+  assert_eq(exact.used, whole)
+  let image = exact.image()
+  let rhythm = nodes[0].node.child(image, 0)
+  for i in 0..<rhythm.step_count(image) {
+    assert_eq(rhythm.child_at_step(image, i) is Some(_), i == 127)
   }
 }
 
@@ -212,10 +216,11 @@ test "zero pulses discard the operand before reserving any space" {
     words: FixedArray::make(2 + 4 + 9, -1),
     used: 0,
   }
-  ignore(writer.write_expressions(score))
+  let nodes = writer.write_expressions(score)
   assert_eq(writer.used, 15)
-  assert_eq(writer.words[2], 0)
-  assert_eq(writer.words[6], 10)
+  let image = writer.image()
+  assert_true(nodes[0].node.operation(image) is Frame)
+  assert_true(nodes[0].node.child(image, 0).operation(image) is Silence)
 }
 
 ///|
@@ -227,25 +232,25 @@ test "weighted ends, signed values and drop thresholds survive packing" {
       let text = "note(\"60@\{a} ~ 62@\{b}\").pan(-0.375).degradeBy(0.125)"
       let tracked = PlaybackInput::text(text).resolve()
       guard tracked.score.body is Pattern(root) else { return false }
-      let words = FixedArray::make(96, -1)
-      let writer : ScoreWriter = { words, used: 0, }
+      let writer : ScoreWriter = { words: FixedArray::make(96, -1), used: 0, }
       let nodes = writer.write_expressions(tracked)
-      let drop = nodes[root.0].offset
-      let pan = words[drop + 4]
-      let frame = words[pan + 4]
-      let seq = words[frame + 4]
+      let image = writer.image()
+      let degrade = nodes[root.0].node
+      let pan = degrade.child(image, 0)
+      let steps = pan.child(image, 0).child(image, 0)
+      let ends = steps.step_ends(image)
       guard tracked.score.expressions[root.0 - 1].node
         is Apply(_, Control(Common(Pan), Number(value))) else {
         return false
       }
-      words[seq] == 14 &&
-      words[seq + 7] == a &&
-      words[seq + 8] == a + 1 &&
-      words[seq + 9] == a + 1 + b &&
+      steps.operation(image) is Weighted &&
+      ends.end(image, 0) == a &&
+      ends.end(image, 1) == a + 1 &&
+      ends.end(image, 2) == a + 1 + b &&
       value < 0.0 &&
-      read_serial(words, pan + 5) == value.reinterpret_as_int64() &&
-      words[drop + 5] == nodes[root.0 - 1].content.rng_seed() &&
-      read_serial(words, drop + 6) == 1125899906842624L
+      pan.fixed_value(image) == value &&
+      degrade.degrade_seed(image) == nodes[root.0 - 1].content.rng_seed() &&
+      degrade.degrade_threshold(image) == 1125899906842624UL
     },
     max_success=50,
   )
@@ -265,33 +270,35 @@ test "fixed control and single-value control pattern emit identical image, seed,
     abort("expected pattern")
   }
 
-  let fixed_words = FixedArray::make(256, -1)
-  let fixed_writer : ScoreWriter = { words: fixed_words, used: 0, }
+  let fixed_writer : ScoreWriter = {
+    words: FixedArray::make(256, -1),
+    used: 0,
+  }
   let fixed_nodes = fixed_writer.write_expressions(fixed_tracked)
 
-  let pattern_words = FixedArray::make(256, -1)
-  let pattern_writer : ScoreWriter = { words: pattern_words, used: 0, }
+  let pattern_writer : ScoreWriter = {
+    words: FixedArray::make(256, -1),
+    used: 0,
+  }
   let pattern_nodes = pattern_writer.write_expressions(pattern_tracked)
 
-  // Exact same binary image size and non-metadata node words (1-edge inline TAG_CONTROL, 0 provider nodes)
+  // The nodes are the same but for where they are written.
   assert_eq(pattern_writer.used, fixed_writer.used)
-  let mut pos = 2
-  while pos < fixed_writer.used {
-    let header_and_body = 4 + fixed_words[pos + 1] + fixed_words[pos + 2]
-    for i in 0..<header_and_body {
-      assert_eq(pattern_words[pos + i], fixed_words[pos + i])
+  let fixed_image = fixed_writer.image()
+  let pattern_image = pattern_writer.image()
+  fn check_same(a : @layout.Node, b : @layout.Node) -> Unit raise {
+    assert_eq(a.operation(pattern_image), b.operation(fixed_image))
+    assert_eq(a.value_words(pattern_image), b.value_words(fixed_image))
+    assert_eq(a.child_count(pattern_image), b.child_count(fixed_image))
+    for i in 0..<a.child_count(pattern_image) {
+      check_same(a.child(pattern_image, i), b.child(fixed_image, i))
     }
-    assert_eq(pattern_words[pos + 3], fixed_words[pos + 3])
-    pos += header_and_body + fixed_words[pos + 3]
   }
-  assert_eq(pos, fixed_writer.used)
-
-  // Verify the control node uses TAG_CONTROL with arity=1 (no provider node, no control_work)
-  let drop_off = fixed_nodes[fixed_root.0].offset
-  let ctrl_off = fixed_words[drop_off + 4]
-  assert_eq(fixed_words[ctrl_off], @layout.TAG_CONTROL)
-  assert_eq(fixed_words[ctrl_off + 1], 1)
-  assert_eq(fixed_words[ctrl_off + 3], 0)
+  let fixed_node = fixed_nodes[fixed_root.0].node
+  check_same(pattern_nodes[pattern_root.0].node, fixed_node)
+  let gain = fixed_node.child(fixed_image, 0)
+  assert_true(gain.operation(fixed_image) is Control)
+  assert_false(gain.has_provider(fixed_image))
 
   // Identical musical seed and identical kept event count under the unified Control seed
   assert_eq(

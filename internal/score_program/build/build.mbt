@@ -61,5 +61,11 @@ pub using @core {
   loop_predecessors,
   inherit_ticks,
   compare_scores,
+  compare_member_keys,
+  rank_cursor,
+  effect_on_route,
+  effect_read_cost,
+  follower_read_cost,
+  mark_sets,
   ranks,
 }

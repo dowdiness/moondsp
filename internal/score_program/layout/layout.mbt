@@ -1,7 +1,11 @@
 ///|
 /// A compiled score, as one row of numbers. First its header, then the nodes of its
 /// patterns with their routes, then either the members of one pattern or the sections and
-/// parts of a song. `ScoreWriter` of `song` writes them. This file says how they are read.
+/// parts of a song.
+///
+/// `song` writes it and `core` plays it. This package says what stands where for both. What
+/// is written at once has a record with the numbers of it, `to_words`. What is filled in
+/// later has a place, `…_slot`.
 pub(all) struct ScoreImage(FixedArray[Int32])
 
 ///|
@@ -44,29 +48,54 @@ pub const HEADER_HIGHEST_TEMPO : Int32 = 1
 const HEADER_SETTINGS : Int32 = 2
 
 ///|
-pub const HEADER_KIND : Int32 = 14
+const HEADER_KIND : Int32 = 14
 
 ///|
-pub const HEADER_BODY : Int32 = 15
+/// Where `ScoreImage::body` stands.
+pub const BODY_SLOT : Int32 = 15
 
 ///|
 const HEADER_SOURCE_EPOCH : Int32 = 16
 
 ///|
-pub const KIND_PATTERN : Int32 = 0
+/// What a score begins with.
+pub(all) struct HeaderRecord {
+  /// In thousandths of a beat per minute.
+  milli_bpm : Int32
+  /// In the order in which `ScoreImage::written_setting` numbers them.
+  settings : FixedArray[Double]
+  kind : ScoreKind
+  /// The serial of the text that the score was read from.
+  source_epoch : Int64
+}
 
 ///|
-pub const KIND_SONG : Int32 = 1
+pub fn HeaderRecord::to_words(self : HeaderRecord) -> Array[Int32] {
+  let words = [self.milli_bpm, 1000000]
+  for setting in self.settings {
+    push_double(words, setting)
+  }
+  // The body is written last.
+  words.append([self.kind.code(), 0])
+  push_long(words, self.source_epoch)
+  words
+}
 
 ///|
-pub const KIND_REPEATING_SONG : Int32 = 2
+fn ScoreKind::code(self : ScoreKind) -> Int32 {
+  match self {
+    Pattern => 0
+    Song => 1
+    RepeatingSong => 2
+  }
+}
 
 ///|
 pub fn ScoreImage::kind(self : ScoreImage) -> ScoreKind {
   match self[HEADER_KIND] {
-    KIND_PATTERN => Pattern
-    KIND_SONG => Song
-    KIND_REPEATING_SONG => RepeatingSong
+    0 => Pattern
+    1 => Song
+    2 => RepeatingSong
     _ => abort("not a kind of score")
   }
 }
@@ -91,7 +120,7 @@ pub fn ScoreImage::written_setting(self : ScoreImage, index : Int32) -> Double {
 ///|
 /// Where the members of its pattern are, or the length and the parts of its song.
 pub fn ScoreImage::body(self : ScoreImage) -> Int32 {
-  self[HEADER_BODY]
+  self[BODY_SLOT]
 }
 
 ///|
@@ -125,6 +154,38 @@ pub fn ScoreImage::part_by_name(self : ScoreImage, i : Int32) -> PartRow {
 ///|
 pub fn ScoreImage::part(self : ScoreImage, i : Int32) -> PartRow {
   PartRow(self.body() + 5 + self.part_count() + 10 * i)
+}
+
+///|
+/// What a song has besides its sections. The name of a part and its section are written
+/// before it.
+pub(all) struct SongRecord {
+  length : (Int64, Int64)
+  parts : Array[PartRecord]
+  /// The numbers of the parts in the order of their names.
+  by_name : Array[Int32]
+}
+
+///|
+pub(all) struct PartRecord {
+  name : Int32
+  section : SectionRow
+  start : (Int64, Int64)
+  end : (Int64, Int64)
+}
+
+///|
+pub fn SongRecord::to_words(self : SongRecord) -> Array[Int32] {
+  let words = []
+  push_fraction(words, self.length)
+  words.push(self.parts.length())
+  words.append(self.by_name)
+  for part in self.parts {
+    words.append([part.name, part.section.0])
+    push_fraction(words, part.start)
+    push_fraction(words, part.end)
+  }
+  words
 }
 
 ///|
@@ -186,9 +247,55 @@ pub fn SectionRow::rate_den(self : SectionRow, image : ScoreImage) -> Int64 {
 }
 
 ///|
+pub fn section_words(
+  pattern : PatternTable,
+  rate~ : (Int64, Int64),
+) -> Array[Int32] {
+  let words = [pattern.0]
+  push_fraction(words, rate)
+  words
+}
+
+///|
+/// Letters as a score has them: how many, and then four in a word, the first one highest.
+/// So comparing the words orders names by length and then by letters. The names of Mini
+/// have only letters that fit (ADR-0032).
+pub fn name_words(name : String) -> Array[Int32] {
+  let words = [name.length()]
+  for i = 0; i < name.length(); i = i + 4 {
+    let mut word = 0
+    for j in 0..<(name.length() - i).min(4) {
+      word = word | (name[i + j].to_int() << (24 - 8 * j))
+    }
+    words.push(word)
+  }
+  words
+}
+
+///|
+/// How many words the name at `at` has.
+pub fn ScoreImage::name_size(self : ScoreImage, at : Int32) -> Int32 {
+  1 + (self[at] + 3) / 4
+}
+
+///|
 /// Where a score has a pattern: its node, its members, and its route. A member is what
 /// sounds by itself, one layer of all of its stacks.
 pub(all) struct PatternTable(Int32)
+
+///|
+/// A pattern with `members`. Its members, their order and its route are filled in.
+pub fn pattern_words(
+  root : Node,
+  members~ : Int32,
+  is_song~ : Bool,
+) -> Array[Int32] {
+  let table = PatternTable(0)
+  let words = Array::make(table.route_slot(members, is_song~) + 1, 0)
+  words[0] = root.0
+  words[1] = members
+  words
+}
 
 ///|
 pub fn PatternTable::root(self : PatternTable, image : ScoreImage) -> Node {
@@ -204,12 +311,24 @@ pub fn PatternTable::member_count(
 }
 
 ///|
+#inline
+pub fn PatternTable::member_slot(self : PatternTable, i : Int32) -> Int32 {
+  self.0 + 2 + i
+}
+
+///|
 pub fn PatternTable::member_row(
   self : PatternTable,
   image : ScoreImage,
   i : Int32,
 ) -> MemberRow {
-  MemberRow(image[self.0 + 2 + i])
+  MemberRow(image[self.member_slot(i)])
+}
+
+///|
+/// Where the first of the numbers that `member_by_key` reads stands.
+pub fn PatternTable::order_slot(self : PatternTable, members : Int32) -> Int32 {
+  self.member_slot(members) + 1
 }
 
 ///|
@@ -220,14 +339,23 @@ pub fn PatternTable::member_by_key(
   image : ScoreImage,
   i : Int32,
 ) -> Int32 {
-  image[self.0 + 3 + self.member_count(image) + i]
+  image[self.order_slot(self.member_count(image)) + i]
+}
+
+///|
+pub fn PatternTable::route_slot(
+  self : PatternTable,
+  members : Int32,
+  is_song~ : Bool,
+) -> Int32 {
+  self.order_slot(members) + (if is_song { 0 } else { members })
 }
 
 ///|
 pub fn PatternTable::route(self : PatternTable, image : ScoreImage) -> Route {
   let members = self.member_count(image)
-  let ordered = if image.kind() is Pattern { members } else { 0 }
-  Route(image[self.0 + 3 + members + ordered])
+  let is_song = !(image.kind() is Pattern)
+  Route(image[self.route_slot(members, is_song~)])
 }
 
 ///|
@@ -237,19 +365,50 @@ pub fn PatternTable::route(self : PatternTable, image : ScoreImage) -> Route {
 pub(all) struct MemberRow(Int32)
 
 ///|
+/// A member of a pattern that is not in a song, before its key has an address and it has a
+/// group. `number` tells members with one address apart.
+pub fn member_words(
+  period~ : (Int64, Int64),
+  number~ : Int32,
+  layers~ : Array[Int32],
+) -> Array[Int32] {
+  let words = []
+  push_fraction(words, period)
+  words.append([0, number, 0])
+  words.append(layers)
+  words
+}
+
+///|
 pub fn MemberRow::layers(self : MemberRow, image : ScoreImage) -> LayerPath {
   LayerPath(if image.kind() is Pattern { self.0 + 7 } else { self.0 })
 }
 
 ///|
-/// Where its key is: an address, that says where it is written, and its number there.
-pub fn MemberRow::key(self : MemberRow) -> Int32 {
-  self.0 + 4
+pub fn MemberRow::key(self : MemberRow) -> MemberKey {
+  MemberKey(self.0 + 4)
+}
+
+///|
+/// Where the number of the group is that `rank_row` reads.
+pub fn MemberRow::group_slot(self : MemberRow) -> Int32 {
+  self.0 + 6
 }
 
 ///|
 pub fn MemberRow::rank_row(self : MemberRow, image : ScoreImage) -> Int32 {
-  image[self.0 + 6]
+  image[self.group_slot()]
+}
+
+///|
+/// After how many cycles its notes come again, over `period_den`.
+pub fn MemberRow::period_num(self : MemberRow, image : ScoreImage) -> Int64 {
+  image.long(self.0)
+}
+
+///|
+pub fn MemberRow::period_den(self : MemberRow, image : ScoreImage) -> Int64 {
+  image.long(self.0 + 2)
 }
 
 ///|
@@ -259,8 +418,38 @@ pub fn MemberRow::has_period_of(
   other : MemberRow,
   in_image : ScoreImage,
 ) -> Bool {
-  image.long(self.0) == in_image.long(other.0) &&
-  image.long(self.0 + 2) == in_image.long(other.0 + 2)
+  self.period_num(image) == other.period_num(in_image) &&
+  self.period_den(image) == other.period_den(in_image)
+}
+
+///|
+/// Where a member has its key: an address, that says where it is written, and its number
+/// there. It begins with the place of the address.
+pub(all) struct MemberKey(Int32)
+
+///|
+pub fn MemberKey::address(self : MemberKey, image : ScoreImage) -> Address {
+  Address(image[self.0])
+}
+
+///|
+pub fn MemberKey::number(self : MemberKey, image : ScoreImage) -> Int32 {
+  image[self.0 + 1]
+}
+
+///|
+/// Where a score has an address. Its words mean nothing here but whether two are the same.
+pub(all) struct Address(Int32)
+
+///|
+pub fn address_words(words : Array[Int32]) -> Array[Int32] {
+  [words.length(), ..words]
+}
+
+///|
+/// How many words it has, with this number itself.
+pub fn Address::size(self : Address, image : ScoreImage) -> Int32 {
+  1 + image[self.0]
 }
 
 ///|
@@ -305,10 +494,28 @@ pub let no_route : Route = Route(0)
 #inline
 pub fn Route::branch(self : Route, image : ScoreImage, i : Int32) -> Route {
   if self.0 > 0 {
-    Route(image[self.0 + i])
+    Route(image[self.branch_slot(i)])
   } else {
     self
   }
+}
+
+///|
+/// The table of routes at `at`, which has one for each branch.
+pub fn Route::table(at : Int32) -> Route {
+  Route(at)
+}
+
+///|
+#inline
+pub fn Route::branch_slot(self : Route, i : Int32) -> Int32 {
+  self.0 + i
+}
+
+///|
+/// The chain of steps from `innermost` out, or no step.
+pub fn Route::chain(innermost : RouteStep) -> Route {
+  Route(-innermost.0)
 }
 
 ///|
@@ -319,7 +526,35 @@ pub fn Route::innermost(self : Route) -> RouteStep {
 
 ///|
 /// A control that is set on a route, or an effect that the notes go into.
+#derive(Eq, Hash)
 pub(all) struct RouteStep(Int32)
+
+///|
+pub let no_step : RouteStep = RouteStep(0)
+
+///|
+/// A step as it is written.
+pub(all) struct StepRecord {
+  outward : RouteStep
+  stands : StepStands
+  clock : ClockStep
+}
+
+///|
+pub(all) enum StepStands {
+  Control(Node)
+  /// By its number, from 0.
+  Effect(Int32)
+}
+
+///|
+pub fn StepRecord::to_words(self : StepRecord) -> Array[Int32] {
+  let stands = match self.stands {
+    Control(node) => node.0
+    Effect(effect) => -effect - 1
+  }
+  [self.outward.0, stands, self.clock.0]
+}
 
 ///|
 #inline
@@ -347,12 +582,6 @@ pub fn RouteStep::effect(self : RouteStep, image : ScoreImage) -> Int32? {
 }
 
 ///|
-/// The word by which a route has effect number `effect`, from 0.
-pub fn effect_word(effect : Int32) -> Int32 {
-  -effect - 1
-}
-
-///|
 /// The control that is set here. An effect has none.
 #inline
 pub fn RouteStep::control(self : RouteStep, image : ScoreImage) -> Node {
@@ -368,7 +597,28 @@ pub fn RouteStep::clock(self : RouteStep, image : ScoreImage) -> ClockStep {
 
 ///|
 /// An operation on time that stands outside of a control, from the innermost one out.
+#derive(Eq, Hash)
 pub(all) struct ClockStep(Int32)
+
+///|
+pub let no_clock : ClockStep = ClockStep(0)
+
+///|
+/// What a clock goes through.
+pub(all) enum ClockStands {
+  Operation(Node)
+  /// The branch of an `.every` that is not changed. The changed one is an `Operation`.
+  PlainBranch(Node)
+}
+
+///|
+pub fn clock_words(stands : ClockStands, outward~ : ClockStep) -> Array[Int32] {
+  let stands = match stands {
+    Operation(node) => node.0
+    PlainBranch(node) => -node.0
+  }
+  [outward.0, stands]
+}
 
 ///|
 #inline
@@ -396,16 +646,72 @@ pub fn ClockStep::is_plain_branch(self : ClockStep, image : ScoreImage) -> Bool 
 }
 
 ///|
-/// Where after `playable_words` a score has what it was measured to need, for the window
-/// that starts with `MEASURED_WINDOW` and at the grid `MEASURED_TICKS`. After these words
-/// it has the most reads of a follower, for each pool.
-pub const MEASURED_TICKS : Int32 = 0
+/// Where a score has what it was measured to need, after all that plays.
+pub(all) struct MeasuredRow(Int32)
 
 ///|
-pub const MEASURED_WINDOW : Int32 = 2
+pub(all) struct MeasuredRecord {
+  /// How many ticks a cycle has.
+  ticks : Int64
+  /// The longest block for which the score was measured, in cycles.
+  window : (Int64, Int64)
+  node_visits : Int32
+  note_visits : Int32
+  notes_made : Int32
+  notes : Int32
+  onset_reads : Int32
+  depth : Int32
+  comparisons : Int32
+  /// The most reads of a note that sounds, for each pool.
+  follower_reads : FixedArray[Int32]
+}
 
 ///|
-pub const MEASURED_ONSET_READS : Int32 = 10
+pub fn MeasuredRecord::to_words(self : MeasuredRecord) -> Array[Int32] {
+  let words = []
+  push_long(words, self.ticks)
+  push_fraction(words, self.window)
+  words.append([
+    self.node_visits,
+    self.note_visits,
+    self.notes_made,
+    self.notes,
+    self.onset_reads,
+    self.depth,
+    self.comparisons,
+  ])
+  words.append(self.follower_reads)
+  words
+}
 
 ///|
-pub const MEASURED_WORDS : Int32 = 13
+pub fn MeasuredRow::ticks(self : MeasuredRow, image : ScoreImage) -> Int64 {
+  image.long(self.0)
+}
+
+///|
+pub fn MeasuredRow::window_num(self : MeasuredRow, image : ScoreImage) -> Int64 {
+  image.long(self.0 + 2)
+}
+
+///|
+pub fn MeasuredRow::window_den(self : MeasuredRow, image : ScoreImage) -> Int64 {
+  image.long(self.0 + 4)
+}
+
+///|
+pub fn MeasuredRow::onset_reads(
+  self : MeasuredRow,
+  image : ScoreImage,
+) -> Int32 {
+  image[self.0 + 10]
+}
+
+///|
+pub fn MeasuredRow::follower_reads(
+  self : MeasuredRow,
+  image : ScoreImage,
+  pool : Int32,
+) -> Int32 {
+  image[self.0 + 13 + pool]
+}

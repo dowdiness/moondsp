@@ -6,7 +6,7 @@ priv struct TestScore {
 
 ///|
 fn TestScore::TestScore() -> TestScore {
-  // A node is never at 0.
+  // Nothing in a score is at 0.
   { words: [0], }
 }
 
@@ -18,23 +18,34 @@ fn TestScore::add(self : TestScore, words : Array[Int32]) -> Int32 {
 }
 
 ///|
+fn TestScore::node(self : TestScore, node : @layout.NodeRecord) -> Node {
+  Node(self.add(node.to_words()))
+}
+
+///|
 /// A control that a signal moves, which costs `reads`.
 fn TestScore::moved(
   self : TestScore,
   key : @control.Control,
   reads~ : Int32,
-) -> Int32 {
-  let signal = self.add([Operation::Signal.code(), 0, 0, 0])
-  self.add([
-    Operation::Control.code(),
-    2,
-    1,
-    1,
-    0,
-    signal,
-    key.encode(),
-    @layout.provider_word(reads, is_one_shot=false),
-  ])
+) -> Node {
+  let notes = self.node(Silence)
+  let signal = self.node(
+    Signal(shape=@layout.SINE, low=0.0, high=1.0, rate=(1L, 1L), atom=None),
+  )
+  let control = self.node(
+    Control(
+      notes,
+      setting=Provider(signal, is_one_shot=false),
+      keys=One(key.encode()),
+    ),
+  )
+  let image = self.image()
+  control.set_provider_reads(image, reads)
+  for i, word in image.0 {
+    self.words[i] = word
+  }
+  control
 }
 
 ///|
@@ -42,30 +53,24 @@ fn TestScore::fixed(
   self : TestScore,
   key : @control.Control,
   value : Double,
-) -> Int32 {
-  let bits = value.reinterpret_as_int64()
-  self.add([
-    Operation::Control.code(),
-    1,
-    3,
-    0,
-    0,
-    bits.to_int(),
-    (bits >> 32).to_int(),
-    key.encode(),
-  ])
+) -> Node {
+  let notes = self.node(Silence)
+  self.node(Control(notes, setting=Fixed(value), keys=One(key.encode())))
 }
 
 ///|
 /// A route with these controls, the innermost first.
-fn TestScore::route(self : TestScore, controls : Array[Int32]) -> Route {
-  let first = self.words.length()
-  for i, control in controls {
-    let is_last = i + 1 == controls.length()
-    let outward = if is_last { 0 } else { first + 3 * (i + 1) }
-    ignore(self.add([outward, control, 0]))
+fn TestScore::route(self : TestScore, controls : Array[Node]) -> Route {
+  let mut step = @layout.no_step
+  for control in controls.rev() {
+    let record : @layout.StepRecord = {
+      outward: step,
+      stands: Control(control),
+      clock: @layout.no_clock,
+    }
+    step = @layout.RouteStep(self.add(record.to_words()))
   }
-  Route(-first)
+  Route::chain(step)
 }
 
 ///|

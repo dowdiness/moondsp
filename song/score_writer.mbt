@@ -17,10 +17,10 @@ pub fn ScoreWriter::ScoreWriter(
 }
 
 ///|
-/// Only offsets enter the graph. Content composes the musical seed in
+/// Only its place enters the graph. Content composes the musical seed in
 /// compiler scratch; it never decides whether two nodes are equal.
 priv struct WrittenNode {
-  offset : Int32
+  node : @layout.Node
   content : @identity.ContentSeed
   address : Address
   op : Instruction
@@ -47,24 +47,28 @@ fn ScoreWriter::reserve(
 }
 
 ///|
-fn ScoreWriter::write_int64(
+/// Write what a record of the layout says, and give the place of its first word. `at` is
+/// where the text is that there is no more room for.
+fn ScoreWriter::append(
   self : ScoreWriter,
-  value : Int64,
+  words : Array[Int32],
   at : Int32,
-) -> Unit raise SongProblem {
-  let start = self.reserve(2, at)
-  self.words[start] = value.to_int()
-  self.words[start + 1] = (value >> 32).to_int()
+) -> Int32 raise SongProblem {
+  let start = self.reserve(words.length(), at)
+  for i, word in words {
+    self.words[start + i] = word
+  }
+  start
 }
 
 ///|
-fn ScoreWriter::write_rational(
-  self : ScoreWriter,
-  value : @time.Rational,
-  at : Int32,
-) -> Unit raise SongProblem {
-  self.write_int64(value.numerator, at)
-  self.write_int64(value.denominator, at)
+fn ScoreWriter::image(self : ScoreWriter) -> @layout.ScoreImage {
+  ScoreImage(self.words)
+}
+
+///|
+fn fraction(value : @time.Rational) -> (Int64, Int64) {
+  (value.numerator, value.denominator)
 }
 
 ///|
@@ -109,61 +113,15 @@ priv enum ControlSource {
 }
 
 ///|
-
-///|
-/// Header: operation, arity, value words, metadata words. Ordered backward
-/// edges and musical values precede source serials or the provider cost.
-fn ScoreWriter::emit(
-  self : ScoreWriter,
-  op : Instruction,
-  at : Int32,
-) -> WrittenNode raise SongProblem {
-  match op {
-    Iter(child, cycles) if cycles.count == 1 => return child
-    Ply(child, count) if count.value == 1 => return child
-    Shift(child, delta) if delta.is_zero() => return child
-    _ => ()
-  }
-  let offset = self.reserve(4, at)
-  fn word(value : Int32) -> Unit raise SongProblem {
-    let i = self.reserve(1, at)
-    self.words[i] = value
-  }
-  fn number(value : Double) -> Unit raise SongProblem {
-    self.write_int64(value.reinterpret_as_int64(), at)
-  }
-  fn keys(control : @score.ScoreControl) -> Unit raise SongProblem {
-    match control {
-      Common(key) => word(key.encode())
-      Declared({ owners, .. }) => {
-        if owners.length() > 1 {
-          let set = owners.fold(init=no_instrument, (set, owner) => {
-            set.union(InstrumentSet::of(owner.0))
-          })
-          self.write_int64(set.0.reinterpret_as_int64(), at)
-        }
-        for owner in owners {
-          word(owner.1.key.in_bank(owner.0.code()).encode())
-        }
-      }
-    }
-  }
-  fn scale(rate : @pattern.TimeScale) -> Unit raise SongProblem {
-    self.write_rational(rate.factor, at)
-  }
-  fn edges(children : Array[WrittenNode]) -> Unit raise SongProblem {
-    let start = self.reserve(children.length(), at)
-    for i, child in children {
-      self.words[start + i] = child.offset
-    }
-    self.words[offset + 1] = children.length()
-  }
+/// What the seeds of an operation are drawn from, and what an edited score finds it by.
+fn Instruction::identity(
+  self : Instruction,
+) -> (@identity.ContentSeed, Address) {
   fn branch(
     kind : String,
     children : Array[WrittenNode],
     params : String,
-  ) -> (@identity.ContentSeed, Address) raise SongProblem {
-    edges(children)
+  ) -> (@identity.ContentSeed, Address) {
     (
       @identity.ContentSeed::compose(
         kind,
@@ -174,74 +132,25 @@ fn ScoreWriter::emit(
       Branch("\{kind}:\{params}", children),
     )
   }
-  self.words[offset + 1] = 0
-  let (tag, (content, address)) = match op {
-    Silence(name) =>
-      (
-        @layout.TAG_SILENCE,
-        (@identity.ContentSeed::from_text("silence"), Atom(name)),
+  fn atom(content : String, name : String) -> (@identity.ContentSeed, Address) {
+    (@identity.ContentSeed::from_text(content), Atom(name))
+  }
+  fn ratio(value : @time.Rational) -> String {
+    "\{value.numerator}:\{value.denominator}"
+  }
+  match self {
+    Silence(name) => atom("silence", name)
+    Note(note, _, name) => atom(note.content(), name)
+    Chord(_, notes, _, name) =>
+      atom("chord:\{notes.map(n => n.to_string()).join(":")}", name)
+    Voice(sound, name) => atom("instrument:\{sound.name()}", name)
+    Number(control, value) =>
+      atom(
+        "control:\{control}:\{value}",
+        semantic_atom_name("control", "\{control}:\{value}"),
       )
-    Note(note, _, name) => {
-      word(note.sound.code())
-      number(note.pitch)
-      (
-        @layout.TAG_NOTE,
-        (@identity.ContentSeed::from_text(note.content()), Atom(name)),
-      )
-    }
-    Chord(sound, notes, _, name) => {
-      word(sound.code())
-      let start = self.reserve(notes.length(), at)
-      for i, midi in notes {
-        self.words[start + i] = midi
-      }
-      (
-        @layout.TAG_CHORD,
-        (
-          @identity.ContentSeed::from_text(
-            "chord:\{notes.map(n => n.to_string()).join(":")}",
-          ),
-          Atom(name),
-        ),
-      )
-    }
-    Voice(sound, name) => {
-      word(sound.code())
-      (
-        @layout.TAG_VOICE,
-        (
-          @identity.ContentSeed::from_text("instrument:\{sound.name()}"),
-          Atom(name),
-        ),
-      )
-    }
-    Number(control, value) => {
-      number(value)
-      (
-        @layout.TAG_NUMBER,
-        (
-          @identity.ContentSeed::from_text("control:\{control}:\{value}"),
-          Atom(semantic_atom_name("control", "\{control}:\{value}")),
-        ),
-      )
-    }
-    SliceIndex(count, index, name) => {
-      word(count)
-      word(index)
-      (
-        @layout.TAG_SLICE_INDEX,
-        (
-          @identity.ContentSeed::from_text("slice:\{count}:\{index}"),
-          Atom(name),
-        ),
-      )
-    }
+    SliceIndex(count, index, name) => atom("slice:\{count}:\{index}", name)
     Signal(control, signal, _) => {
-      word(signal_shape_code(signal.shape))
-      number(signal.low)
-      number(signal.high)
-      scale(signal.rate)
-      let rate = signal.rate.factor
       let signature = signal.signature()
       let shaped = @identity.ContentSeed::from_text(
         "signal:\{control}:\{signature}",
@@ -253,185 +162,180 @@ fn ScoreWriter::emit(
           "fast",
           [shaped],
           c => c,
-          params="\{rate.numerator}:\{rate.denominator}",
+          params=ratio(signal.rate.factor),
         )
       }
-      (
-        @layout.TAG_SIGNAL,
-        (seed, Atom(semantic_atom_name("signal", "\{control}:\{signature}"))),
-      )
+      (seed, Atom(semantic_atom_name("signal", "\{control}:\{signature}")))
     }
-    Frame(child, _) => {
-      edges([child])
-      (@layout.TAG_FRAME, (child.content, child.address))
-    }
-    Reference(child, _, name) => {
-      edges([child])
-      (@layout.TAG_REFERENCE, (child.content, Atom(name)))
-    }
-    Stack(nodes, _) => (@layout.TAG_STACK, branch("stack", nodes, ""))
-    Sequence(nodes) => (@layout.TAG_SEQUENCE, branch("seq", nodes, ""))
-    Weighted(slots) => {
-      let nodes = slots.members()
-      let weights = slots.weights()
-      let seed = branch(
+    Frame(child, _) => (child.content, child.address)
+    Reference(child, _, name) => (child.content, Atom(name))
+    Stack(nodes, _) => branch("stack", nodes, "")
+    Sequence(nodes) => branch("seq", nodes, "")
+    Weighted(slots) =>
+      branch(
         "weighted_seq",
-        nodes,
-        weights.map(w => w.to_string()).join(":"),
+        slots.members(),
+        slots.weights().map(w => w.to_string()).join(":"),
       )
-      let mut end = 0
-      for weight in weights {
-        end += weight
-        word(end)
-      }
-      (@layout.TAG_WEIGHTED, seed)
-    }
-    Fast(child, rate) | Slow(child, rate) => {
-      let (code, kind) = if op is Fast(_, _) {
-        (@layout.TAG_FAST, "fast")
-      } else {
-        (@layout.TAG_SLOW, "slow")
-      }
-      let factor = rate.factor
-      let seed = branch(
-        kind,
-        [child],
-        "\{factor.numerator}:\{factor.denominator}",
-      )
-      scale(rate)
-      (code, seed)
-    }
-    Shift(child, delta) => {
-      let seed = branch(
-        "shift",
-        [child],
-        "\{delta.numerator}:\{delta.denominator}",
-      )
-      self.write_rational(delta, at)
-      (@layout.TAG_SHIFT, seed)
-    }
-    Rev(child) => (@layout.TAG_REV, branch("rev", [child], ""))
-    Iter(c, n) => {
-      let seed = branch("iter", [c], n.count.to_string())
-      word(n.count)
-      (@layout.TAG_ITER, seed)
-    }
-    LoopCycle(c, span) => {
-      let seed = branch("loopCycle", [c], "\{span.start}:\{span.cycles.count}")
-      word(span.start)
-      word(span.cycles.count)
-      (@layout.TAG_LOOP_CYCLE, seed)
-    }
-    Scramble(c, scramble) => {
-      let seed = branch(
-        "scramble",
-        [c],
-        "\{scramble.slots}:\{scramble.probability.value}:\{scramble.seed}",
-      )
-      word(scramble.slots)
-      word(scramble.seed)
-      self.write_int64(
-        scramble.probability.u53_threshold().reinterpret_as_int64(),
-        at,
-      )
-      (@layout.TAG_SCRAMBLE, seed)
-    }
-    Ply(c, n) => {
-      let seed = branch("ply", [c], n.value.to_string())
-      word(n.value)
-      (@layout.TAG_PLY, seed)
-    }
-    Euclid(child, rhythm) => {
-      let seed = branch("euclid", [child], "\{rhythm}")
-      let steps = rhythm.steps()
-      let start = self.reserve(steps, at)
-      for i in 0..<steps {
-        self.words[start + i] = if rhythm[i] { 1 } else { 0 }
-      }
-      (@layout.TAG_EUCLID, seed)
-    }
-    Degrade(child, p, step) => {
-      let salt = drop_salt(step)
-      let seed = branch("degrade", [child], "\{p.value}\{salt}")
-      word(
-        child.content.then(@identity.ContentSeed::from_text(salt)).rng_seed(),
-      )
-      self.write_int64(p.u53_threshold().reinterpret_as_int64(), at)
-      (@layout.TAG_DEGRADE, seed)
-    }
-    Every(base, changed, n) => {
-      let seed = branch("every", [base, changed], n.count.to_string())
-      word(n.count)
-      (@layout.TAG_EVERY, seed)
-    }
-    Jux(base, changed) => (@layout.TAG_JUX, branch("jux", [base, changed], ""))
-    Instruments(base, provider) =>
-      (@layout.TAG_INSTRUMENTS, branch("instruments", [base, provider], ""))
-    Slice(base, provider, count) => {
-      let seed = branch("slice", [base, provider], count.to_string())
-      word(count)
-      (@layout.TAG_SLICE, seed)
-    }
+    Fast(child, rate) => branch("fast", [child], ratio(rate.factor))
+    Slow(child, rate) => branch("slow", [child], ratio(rate.factor))
+    Shift(child, delta) => branch("shift", [child], ratio(delta))
+    Rev(child) => branch("rev", [child], "")
+    Iter(child, n) => branch("iter", [child], n.count.to_string())
+    LoopCycle(child, span) =>
+      branch("loopCycle", [child], "\{span.start}:\{span.cycles.count}")
+    Scramble(child, { slots, probability, seed, }) =>
+      branch("scramble", [child], "\{slots}:\{probability.value}:\{seed}")
+    Ply(child, n) => branch("ply", [child], n.value.to_string())
+    Euclid(child, rhythm) => branch("euclid", [child], "\{rhythm}")
+    Degrade(child, p, step) =>
+      branch("degrade", [child], "\{p.value}\{drop_salt(step)}")
+    Every(base, changed, n) =>
+      branch("every", [base, changed], n.count.to_string())
+    Jux(base, changed) => branch("jux", [base, changed], "")
+    Instruments(base, provider) => branch("instruments", [base, provider], "")
+    Slice(base, provider, count) =>
+      branch("slice", [base, provider], count.to_string())
     Control(base, control, Fixed(value)) => {
       let name = control.name()
-      edges([base])
-      number(value)
-      keys(control)
       let value_seed = @identity.ContentSeed::from_text(
         "control:\{name}:\{value}",
       )
-      let seed = (
+      (
         @identity.ContentSeed::compose(
           "merge_control",
           [base.content, value_seed],
           s => s,
           params=name,
         ),
-        Address::Branch("merge_control:\{name}:\{value}", [base]),
+        Branch("merge_control:\{name}:\{value}", [base]),
       )
-      (@layout.TAG_CONTROL, seed)
     }
-    Control(base, control, Provider(provider)) => {
-      let seed = branch("merge_control", [base, provider], control.name())
-      keys(control)
-      (@layout.TAG_CONTROL, seed)
-    }
-    Given(base, provider) => {
-      edges([base, provider])
-      (@layout.TAG_CONTROL, (base.content, base.address))
-    }
+    Control(base, control, Provider(provider)) =>
+      branch("merge_control", [base, provider], control.name())
+    Given(base, _) => (base.content, base.address)
   }
-  self.words[offset] = tag
-  let start = self.used
-  self.words[offset + 2] = start - offset - 4 - self.words[offset + 1]
-  match op {
-    Control(_, _, Provider(provider)) | Given(_, provider) =>
-      word(@layout.provider_word(0, is_one_shot=provider.has_ramp))
-    Note(_, atom, _) | Chord(_, _, atom, _) =>
-      self.write_int64(atom.map(id => id.serial).unwrap_or(0L), at)
-    Signal(_, _, Some(atom)) => self.write_int64(atom.serial, at)
-    Frame(child, frame) => {
-      self.write_int64(frame.serial, at)
+}
+
+///|
+fn control_keys(control : @score.ScoreControl) -> @layout.ControlKeys {
+  match control {
+    Common(key) => One(key.encode())
+    Declared({ owners, .. }) =>
+      ForInstruments(
+        Array::from_iter(
+          owners
+          .iter()
+          .map(owner => {
+            let slot = owner.0.code()
+            (slot, owner.1.key.in_bank(slot).encode())
+          }),
+        ),
+      )
+  }
+}
+
+///|
+/// What a score has of an operation.
+fn Instruction::record(self : Instruction) -> @layout.NodeRecord {
+  fn serial(atom : @identity.SourceAtomId?) -> Int64 {
+    atom.map(id => id.serial).unwrap_or(0L)
+  }
+  match self {
+    Silence(_) => Silence
+    Note({ sound, pitch, }, atom, _) =>
+      Note(sound=sound.code(), pitch~, atom=serial(atom))
+    Chord(sound, pitches, atom, _) =>
+      Chord(sound=sound.code(), pitches~, atom=serial(atom))
+    Voice(sound, _) => Voice(sound=sound.code())
+    Number(_, value) => Number(value)
+    SliceIndex(count, index, _) => SliceIndex(count~, index~)
+    Signal(_, { shape, low, high, rate, }, atom) =>
+      Signal(
+        shape=signal_shape_code(shape),
+        low~,
+        high~,
+        rate=fraction(rate.factor),
+        atom=atom.map(id => id.serial),
+      )
+    Frame(child, frame) =>
       // Source positions wrap on the entire literal, before member selection.
       // With no representable period there is no wrap.
-      if child.summary.whole is Some(period) {
-        self.write_int64(period.numerator, at)
-      }
-    }
-    Reference(_, edge, _) => {
-      self.write_int64(edge.reference.serial, at)
-      self.write_int64(edge.binding.serial, at)
-      self.write_int64(edge.definition.serial, at)
-    }
+      Frame(
+        child.node,
+        frame=frame.serial,
+        period=child.summary.whole.map(period => period.numerator),
+      )
+    Reference(child, { reference, binding, definition, }, _) =>
+      Reference(
+        child.node,
+        serials=(reference.serial, binding.serial, definition.serial),
+      )
+    Stack(children, _) => Stack(children.map(child => child.node))
+    Sequence(children) => Sequence(children.map(child => child.node))
+    Weighted(slots) =>
+      Weighted(
+        slots.members().map(child => child.node),
+        weights=slots.weights(),
+      )
+    Fast(child, rate) => Fast(child.node, rate=fraction(rate.factor))
+    Slow(child, rate) => Slow(child.node, rate=fraction(rate.factor))
+    Shift(child, delta) => Shift(child.node, cycles=fraction(delta))
+    Rev(child) => Rev(child.node)
+    Iter(child, n) => Iter(child.node, pieces=n.count)
+    LoopCycle(child, { start, cycles, }) =>
+      LoopCycle(child.node, start~, length=cycles.count)
+    Scramble(child, { slots, probability, seed, }) =>
+      Scramble(child.node, slots~, seed~, threshold=probability.u53_threshold())
+    Ply(child, n) => Ply(child.node, copies=n.value)
+    Euclid(child, rhythm) =>
+      Euclid(child.node, steps=Array::makei(rhythm.steps(), i => rhythm[i]))
+    Degrade(child, p, step) =>
+      Degrade(
+        child.node,
+        seed=child.content
+          .then(@identity.ContentSeed::from_text(drop_salt(step)))
+          .rng_seed(),
+        threshold=p.u53_threshold(),
+      )
+    Every(base, changed, n) => Every(base.node, changed.node, period=n.count)
+    Jux(base, changed) => Jux(base.node, changed.node)
+    Instruments(base, provider) => Instruments(base.node, provider.node)
+    Slice(base, provider, count) => Slice(base.node, provider.node, count~)
+    Control(base, control, Fixed(value)) =>
+      Control(base.node, setting=Fixed(value), keys=control_keys(control))
+    Control(base, control, Provider(provider)) =>
+      Control(
+        base.node,
+        setting=Provider(provider.node, is_one_shot=provider.has_ramp),
+        keys=control_keys(control),
+      )
+    Given(base, provider) =>
+      Control(
+        base.node,
+        setting=Provider(provider.node, is_one_shot=provider.has_ramp),
+        keys=OfNoNote,
+      )
+  }
+}
+
+///|
+/// Write an operation, unless it does nothing.
+fn ScoreWriter::emit(
+  self : ScoreWriter,
+  op : Instruction,
+  at : Int32,
+) -> WrittenNode raise SongProblem {
+  match op {
+    Iter(child, cycles) if cycles.count == 1 => return child
+    Ply(child, count) if count.value == 1 => return child
+    Shift(child, delta) if delta.is_zero() => return child
     _ => ()
   }
-  self.words[offset + 3] = self.used - start
+  let node = @layout.Node(self.append(op.record().to_words(), at))
+  let (content, address) = op.identity()
   let summary = op.summary()
-  let routes = if summary.shape is Empty {
-    Plain
-  } else {
-    op.route_plan(offset)
-  }
+  let routes = if summary.shape is Empty { Plain } else { op.route_plan(node) }
   let has_ramp = match op {
     Signal(_, signal, _) => signal.shape is Ramp
     Fast(c, _) | Slow(c, _) | Rev(c) | Euclid(c, _) => c.has_ramp
@@ -441,7 +345,7 @@ fn ScoreWriter::emit(
   }
   let has_effect = routes.has_effect()
   {
-    offset,
+    node,
     content,
     address,
     op,
@@ -454,9 +358,7 @@ fn ScoreWriter::emit(
 }
 
 ///|
-/// The chance a notation `?` drops each event.
-
-///|
+/// By which the draws of one `?` differ from those of another.
 fn drop_salt(step : Int32?) -> String {
   // Seed by content so a named pattern drops the events its inline form does.
   // Like Strudel, each `?` of a notation string draws its own seed; the seed

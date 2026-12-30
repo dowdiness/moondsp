@@ -298,7 +298,7 @@ fn ScoreWriter::write_effect(
           atom=None,
         )
         node = self.emit(Given(node, provider), at)
-        node.offset
+        node.node.0
       },
     )
   }

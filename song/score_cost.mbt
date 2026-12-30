@@ -71,16 +71,16 @@ fn placement_grid(
 }
 
 ///|
-fn cost_analyzer(words : FixedArray[Int32]) -> CostAnalyzer {
-  CostAnalyzer(words, budget=CONSTRUCTION_LIMIT)
+fn cost_analyzer(image : @layout.ScoreImage) -> CostAnalyzer {
+  CostAnalyzer(image, budget=CONSTRUCTION_LIMIT)
 }
 
 ///|
 fn cost_of_pattern(
   analyzer : CostAnalyzer,
   at : Int32,
-  root~ : Int32,
-  route~ : Int32,
+  root~ : @layout.Node,
+  route~ : @layout.Route,
   layers? : @layout.LayerPath,
   width~ : @time.Rational,
   time~ : TimeBounds,

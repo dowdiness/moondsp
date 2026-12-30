@@ -199,8 +199,7 @@ pub fn Operation::of_code(code : Int32) -> Operation {
 }
 
 ///|
-/// Where a score has an operation: its number, how many children, value words and source
-/// words it has, and then these. The values say what is played, and members of two scores are
+/// Where a score has an operation, as `NodeRecord` writes it. The values say what is played, and members of two scores are
 /// compared by them. The source words say where it was written, or what it was measured to
 /// cost, and nothing that is heard.
 #derive(Eq, Hash)
@@ -235,6 +234,13 @@ fn Node::value_count(self : Node, image : ScoreImage) -> Int32 {
 #inline
 fn Node::values(self : Node, children~ : Int32) -> Int32 {
   self.0 + 4 + children
+}
+
+///|
+/// All of its values, for the compiler.
+pub fn Node::value_words(self : Node, image : ScoreImage) -> Array[Int32] {
+  let start = self.values(children=self.child_count(image))
+  Array::makei(self.value_count(image), i => image[start + i])
 }
 
 ///|
@@ -581,7 +587,7 @@ const IS_ONE_SHOT : Int32 = -2147483648
 /// What the compiler measured that the provider costs to read, and whether it needs the
 /// age of the note, in one word.
 #inline
-pub fn provider_word(reads : Int32, is_one_shot~ : Bool) -> Int32 {
+fn provider_word(reads : Int32, is_one_shot~ : Bool) -> Int32 {
   let reads = reads & 0x7fffffff
   if is_one_shot {
     reads | IS_ONE_SHOT
