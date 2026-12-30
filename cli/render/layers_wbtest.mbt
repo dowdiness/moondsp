@@ -210,12 +210,12 @@ test "a stopped performance counts nothing more" {
   assert_true(performance.next_block())
   let layer = performance.meter.layers[0]
   job.stop()
-  let (onsets, energy) = (performance.onsets.total(), layer.energy)
+  let (onsets, energy) = (performance.onsets.total(), layer.sends[0].energy)
   assert_true(onsets > 0 && energy > 0.0)
   for _ in 0..<20 {
     assert_true(job.accepted.player.process() is None)
   }
   assert_eq(performance.onsets.total(), onsets)
   assert_eq(layer.onsets.total(), onsets)
-  assert_eq(layer.energy, energy)
+  assert_eq(layer.sends[0].energy, energy)
 }

@@ -71,6 +71,10 @@ fn LayerNotes::end_block(self : LayerNotes) -> Unit raise RenderFailure {
 const SAME_PLACE : Int32 = 2
 
 ///|
+/// Two pans that are nearer than this read the same.
+const SAME_PAN : Double = 0.005
+
+///|
 /// What became of a note, with the new one before the old.
 priv enum NoteChange {
   Kept(PlayedNote, PlayedNote)
@@ -84,12 +88,20 @@ priv enum NoteChange {
 priv struct NoteChanges {
   /// Each with its place in the cycle, from 0 to 1.
   changes : Array[(NoteChange, Double)]
+  /// The numbers of the notes that are not as they were, of each version.
+  new : Set[Int32]
+  old : Set[Int32]
   frames_per_cycle : Double
 }
 
 ///|
 fn NoteChanges::NoteChanges(tempo : @meter.Tempo) -> NoteChanges {
-  { changes: [], frames_per_cycle: RATE.to_double() * 240.0 / tempo.bpm(), }
+  {
+    changes: [],
+    new: Set([]),
+    old: Set([]),
+    frames_per_cycle: RATE.to_double() * 240.0 / tempo.bpm(),
+  }
 }
 
 ///|
@@ -145,6 +157,12 @@ fn NoteChanges::compare_place(
   }
   others.sort_by((a, b) => a.pitch.compare(b.pitch))
   old.sort_by((a, b) => a.pitch.compare(b.pitch))
+  for note in others {
+    self.new.insert(note.number)
+  }
+  for note in old {
+    self.old.insert(note.number)
+  }
   for i in 0..<others.length().max(old.length()) {
     let change = match (others.get(i), old.get(i)) {
       (Some(a), Some(b)) => Replaced(a, b)
@@ -157,23 +175,18 @@ fn NoteChanges::compare_place(
 }
 
 ///|
-/// The numbers of the notes that are not as they were, of the new version and of
-/// the old.
-fn NoteChanges::changed(self : NoteChanges) -> (Set[Int32], Set[Int32]) {
-  let new = Set([])
-  let old = Set([])
-  for change in self.changes {
-    match change.0 {
-      Kept(_) => ()
-      Replaced(a, b) => {
-        new.insert(a.number)
-        old.insert(b.number)
-      }
-      Added(a) => new.insert(a.number)
-      Dropped(b) => old.insert(b.number)
-    }
-  }
-  (new, old)
+/// Whether both have notes that are not as they were in common.
+fn NoteChanges::shares(self : NoteChanges, other : NoteChanges) -> Bool {
+  self.new.iter().any(note => other.new.contains(note)) ||
+  self.old.iter().any(note => other.old.contains(note))
+}
+
+///|
+/// Whether every note is as it was, and heard where it was.
+fn NoteChanges::is_empty(self : NoteChanges) -> Bool {
+  self.changes
+  .iter()
+  .all(change => change.0 is Kept(a, b) && (a.pan - b.pan).abs() < SAME_PAN)
 }
 
 ///|
@@ -359,13 +372,13 @@ fn NoteChanges::pan_text(self : NoteChanges) -> String? {
       Added(_) | Dropped(_) => None
     }
   })
-  guard pans.iter().any(pan => (pan.0 - pan.1).abs() >= 0.005) else {
+  guard pans.iter().any(pan => (pan.0 - pan.1).abs() >= SAME_PAN) else {
     return None
   }
   let range = (pans : Array[Double]) => {
     let least = pans.iter().minimum().unwrap()
     let most = pans.iter().maximum().unwrap()
-    if most - least < 0.005 {
+    if most - least < SAME_PAN {
       plain(most)
     } else {
       "from \{plain(least)} to \{plain(most)}"

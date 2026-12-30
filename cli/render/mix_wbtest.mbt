@@ -126,7 +126,28 @@ fn assert_layer(
       assert_eq(section.stats.level.onsets, 0)
     }
   }
-  match (layer.brightness, body.brightness) {
+  // Its brightness is that of the parts that use it, one after the other.
+  let cuts = cuts(reference.spec)
+  let joined = []
+  let joins = []
+  for i in 0..<(cuts.length() - 1) {
+    let (start, end) = (cuts[i], cuts[i + 1])
+    let is_used = reference.spec.parts
+      .mapi((p, run) => {
+        layer.sections[p] is Some(_) && run.start <= start && end <= run.end
+      })
+      .contains(true)
+    if is_used {
+      joined.append(reference.whole.samples[start * 2:end * 2])
+      joins.push(joined.length() / 2)
+    }
+  }
+  let played = Stats::analyze(
+    joined[:],
+    onsets=0,
+    cuts=FixedArray::from_array(joins[:]),
+  )
+  match (layer.brightness, played.brightness) {
     (Some(a), Some(b)) => assert_true((a / b - 1.0).abs() < 1.0e-3)
     (a, b) => assert_eq(a, b)
   }

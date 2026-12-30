@@ -50,12 +50,16 @@ another echo. No single measure caught every change, so this takes the best one 
    or other cycles of a part.
 
 9. **"The same" is only said of what was compared.** The whole is the same when no part moved,
-   came or went, and what differs is 100 dB lower, with what rings after the end. A layer is the
-   same when that is so wherever it is heard, also between its parts.
+   came or went, and what differs is 100 dB lower in every frame that is played, also between
+   the parts and after the end. A layer is the same when that is so wherever it is heard. When it
+   is also heard where a part came, went or moved, the text says that this is not compared.
+10. **A spectrum starts anew where a part starts or ends.** So a part is as bright wherever it
+   is, and one threshold does for all. The report measures the brightness and the sends of a
+   layer in the parts that use it, as it does the level.
 
 ## Consequences
 
-- The run takes twice as long, 9.1 instead of 4.4 seconds for `examples/kalimba-garden.mini`.
+- The run takes twice as long, TIME for `examples/kalimba-garden.mini`.
   `--cycles` shortens it.
 - A layer is compared before effects, room, delay and master, as in the report. When no layer
   differs and the mix does, the text says that the change comes after them.

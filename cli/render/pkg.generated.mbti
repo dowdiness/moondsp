@@ -47,6 +47,7 @@ pub(all) suberror RenderFailure {
   AboveFullScale(Double)
   NoNormalizablePeak
   Unencodable(@wav.WavError)
+  SongAndPattern
   Old(RenderFailure)
   OldTempo(@meter.Tempo, @scheduler.FitError)
   OtherParts(String, String)
@@ -153,7 +154,7 @@ pub(all) struct Stats {
   clipped : Int32
   brightness : Double?
 }
-pub fn Stats::analyze(ArrayView[Float], onsets~ : Int32) -> Self
+pub fn Stats::analyze(ArrayView[Float], onsets~ : Int32, cuts? : FixedArray[Int32]) -> Self
 
 // Type aliases
 pub using @plan {type Extent}

@@ -343,14 +343,16 @@ test "a pattern is compared in the cycles of the new one" {
 }
 
 ///|
-test "a pattern and a song are compared as a whole" {
+test "a pattern and a song are not compared" {
   let song = "let hat = s(\"hh*4\"); song(section(\"a\", 1, hat), part(\"p\", \"a\"))"
-  let lines = change("let hat = s(\"hh*4\"); hat", song)
-  assert_eq(
-    lines[0],
-    "The score is a pattern, was a song. All of each is compared, but not the notes.",
-  )
-  assert_eq(lines.length(), 3)
+  for pair in [(song, kick), (kick, song)] {
+    let refused = try comparison(pair.0, pair.1) catch {
+      error => error is SongAndPattern
+    } noraise {
+      _ => false
+    }
+    assert_true(refused)
+  }
 }
 
 ///|

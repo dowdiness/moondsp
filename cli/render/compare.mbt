@@ -15,56 +15,96 @@ pub struct Comparison {
 }
 
 ///|
-/// What both versions have: a part, or all they play where there are no parts.
-priv struct Stretch {
-  new : @plan.PartRun?
-  old : @plan.PartRun?
-  /// Its frames in each.
-  new_frames : (Int32, Int32)
-  old_frames : (Int32, Int32)
-  /// Its places among the sections of each rendering.
-  new_index : Int32
-  old_index : Int32
+/// What both versions have: all they play, or a part of each, by its place among the parts
+/// that are played.
+priv enum Stretch {
+  Whole
+  Part(new~ : Int32, old~ : Int32)
+}
+
+///|
+/// Its part in the new version, if it is one.
+fn Stretch::in_new(self : Stretch) -> Int32? {
+  match self {
+    Whole => None
+    Part(new~, ..) => Some(new)
+  }
+}
+
+///|
+fn Stretch::in_old(self : Stretch) -> Int32? {
+  match self {
+    Whole => None
+    Part(old~, ..) => Some(old)
+  }
+}
+
+///|
+/// The frames of a part, or of all that is played.
+fn @plan.RenderSpec::frames_of(
+  self : @plan.RenderSpec,
+  part : Int32?,
+) -> (Int32, Int32) {
+  match part {
+    None => (0, self.window.onsets_until)
+    Some(i) => (self.parts[i].start, self.parts[i].end)
+  }
 }
 
 ///|
 /// Whether it is played at the same time in both, so that the sounds can be
 /// subtracted. A part that starts elsewhere starts at another fraction of a frame.
-fn Stretch::is_aligned(self : Stretch) -> Bool {
-  self.new_frames == self.old_frames
+fn Comparison::is_aligned(self : Comparison, stretch : Stretch) -> Bool {
+  self.new.spec.frames_of(stretch.in_new()) ==
+  self.old.spec.frames_of(stretch.in_old())
 }
 
 ///|
 /// Whether nothing moved: both have the same parts at the same time and end together. So
-/// what rings after them can be compared too.
+/// what rings between and after them can be compared too.
 fn Comparison::is_parallel(self : Comparison) -> Bool {
   let { new, old, stretches, .. } = self
-  new.is_pattern() == old.is_pattern() &&
   new.spec.window.onsets_until == old.spec.window.onsets_until &&
+  new.spec.parts.length() == old.spec.parts.length() &&
   stretches.length() == new.spec.parts.length().max(1) &&
-  stretches.length() == old.spec.parts.length().max(1) &&
-  stretches.iter().all(stretch => stretch.is_aligned())
+  stretches.iter().all(stretch => self.is_aligned(stretch))
 }
 
 ///|
-/// The frames where the sounds can be subtracted: of each stretch, and then of what rings
-/// when the score is over.
-fn Comparison::windows(self : Comparison) -> Array[(Int32, Int32)?] {
-  let { onsets_until, frames, } = self.new.spec.window
-  [
-    ..self.stretches.map(stretch => {
-      if stretch.is_aligned() {
-        Some(stretch.new_frames)
-      } else {
-        None
-      }
-    }),
-    if self.is_parallel() {
-      Some((onsets_until, frames))
-    } else {
-      None
-    },
-  ]
+/// Where two sounds are heard together.
+priv enum Place {
+  /// In a stretch that is at the same time in both.
+  In(Int32)
+  /// Between or after such stretches, where nothing moved.
+  Elsewhere
+  /// Where something moved, so that they cannot be subtracted.
+  Moved
+}
+
+///|
+/// Every frame that is played, with its places. Parts can overlap.
+fn Comparison::places(self : Comparison) -> Array[(Int32, Int32, Place)] {
+  let places = []
+  for s, stretch in self.stretches {
+    if self.is_aligned(stretch) {
+      let (start, end) = self.new.spec.frames_of(stretch.in_new())
+      places.push((start, end, In(s)))
+    }
+  }
+  places.sort_by((a, b) => a.0.compare(b.0))
+  let between = if self.is_parallel() { Elsewhere } else { Moved }
+  let end = self.new.spec.window.frames.max(self.old.spec.window.frames)
+  let gaps = []
+  let from = for place in places; from = 0 {
+    if place.0 > from {
+      gaps.push((from, place.0, between))
+    }
+    continue from.max(place.1)
+  } nobreak {
+    from
+  }
+  gaps.push((from, end, between))
+  [..places, ..gaps]
 }
 
 ///|
@@ -73,6 +113,9 @@ pub fn Job::compare(
   self : Job,
   old : @check.AcceptedScore,
 ) -> Comparison raise RenderFailure {
+  guard self.is_pattern() == (old.cue.score().kind() is Pattern) else {
+    raise SongAndPattern
+  }
   let tempo = self.spec.tempo
   let written = old.cue.score().tempo
   let old = if written == tempo {
@@ -86,7 +129,6 @@ pub fn Job::compare(
   let old_extent = job.spec.extent
   let job = if self.spec.range is None &&
     self.is_pattern() &&
-    job.is_pattern() &&
     old_extent.cycles() != self.spec.extent.cycles() {
     Job::planned(old, extent=self.spec.extent) catch {
       error => raise Old(error)
@@ -156,35 +198,15 @@ fn parts_of(spec : @plan.RenderSpec) -> String {
 
 ///|
 fn stretches(new : Job, old : Job) -> Array[Stretch] {
-  if new.spec.parts.is_empty() || old.spec.parts.is_empty() {
-    return [
-      {
-        new: None,
-        old: None,
-        new_frames: (0, new.spec.window.onsets_until),
-        old_frames: (0, old.spec.window.onsets_until),
-        new_index: 0,
-        old_index: 0,
-      },
-    ]
+  if new.is_pattern() {
+    return [Whole]
   }
-  let stretches = []
-  for i, run in new.spec.parts {
-    guard old.spec.parts.search_by(other => other.part.id == run.part.id)
-      is Some(j) else {
-      continue
-    }
-    let other = old.spec.parts[j]
-    stretches.push({
-      new: Some(run),
-      old: Some(other),
-      new_frames: (run.start, run.end),
-      old_frames: (other.start, other.end),
-      new_index: i,
-      old_index: j,
+  [
+    for i, run in new.spec.parts if old.spec.parts.search_by(other => {
+      other.part.id == run.part.id
     })
-  }
-  stretches
+    is Some(j) => Part(new=i, old=j)
+  ]
 }
 
 ///|
@@ -202,12 +224,22 @@ priv struct Overlap {
 let no_overlap : Overlap = { new: 0.0, old: 0.0, both: 0.0, difference: 0.0, }
 
 ///|
-fn Overlap::add(self : Overlap, new : Double, old : Double) -> Overlap {
+fn Overlap::sample(new : Double, old : Double) -> Overlap {
   {
-    new: self.new + new * new,
-    old: self.old + old * old,
-    both: self.both + new * old,
-    difference: self.difference + (new - old) * (new - old),
+    new: new * new,
+    old: old * old,
+    both: new * old,
+    difference: (new - old) * (new - old),
+  }
+}
+
+///|
+impl Add for Overlap with fn add(self, other) {
+  {
+    new: self.new + other.new,
+    old: self.old + other.old,
+    both: self.both + other.both,
+    difference: self.difference + other.difference,
   }
 }
 
@@ -230,18 +262,72 @@ fn Overlap::rest(self : Overlap) -> Double {
 }
 
 ///|
+/// What a layer, or the mix, has in common in both versions.
+priv struct Overlaps {
+  /// None is added up in a stretch that moved.
+  by_stretch : FixedArray[Overlap]
+  mut elsewhere : Overlap
+  /// Whether it is heard where the versions cannot be subtracted.
+  mut is_heard_in_moved : Bool
+}
+
+///|
+fn Overlaps::Overlaps(stretches : Int32) -> Overlaps {
+  {
+    by_stretch: FixedArray::make(stretches, no_overlap),
+    elsewhere: no_overlap,
+    is_heard_in_moved: false,
+  }
+}
+
+///|
+fn Overlaps::add(self : Overlaps, place : Place, overlap : Overlap) -> Unit {
+  match place {
+    In(s) => self.by_stretch[s] += overlap
+    Elsewhere => self.elsewhere += overlap
+    Moved =>
+      self.is_heard_in_moved = self.is_heard_in_moved ||
+        overlap.new > 0.0 ||
+        overlap.old > 0.0
+  }
+}
+
+///|
+/// All that was compared.
+fn Overlaps::iter(self : Overlaps) -> Iter[Overlap] {
+  self.by_stretch.iter().concat([self.elsewhere].iter())
+}
+
+///|
+/// A layer that both versions have.
+priv struct SharedLayer {
+  new : Layer
+  old : Layer
+  is_edited : Bool
+  /// The stretches where both use it, by number, and how it sounds in all of them.
+  used : Array[Int32]
+  new_tone : Tone
+  old_tone : Tone
+  notes : NoteChanges
+  overlaps : Overlaps
+}
+
+///|
+/// A `LayerPair` that was played.
+priv enum PlayedPair {
+  Shared(SharedLayer)
+  OnlyNew(Layer)
+  OnlyOld(Layer)
+}
+
+///|
 /// Two versions that were played, with what they have in common.
 struct Compared {
   comparison : Comparison
   new : Rendering
   old : Rendering
-  /// By layer of the score, played or not.
-  new_layers : Array[Layer]
-  old_layers : Array[Layer]
-  new_notes : FixedArray[Array[PlayedNote]]
-  old_notes : FixedArray[Array[PlayedNote]]
-  /// By pair and window.
-  overlaps : FixedArray[FixedArray[Overlap]]
+  pairs : Array[PlayedPair]
+  mix : Overlaps
 }
 
 ///|
@@ -251,10 +337,8 @@ pub fn Comparison::play(
   self : Comparison,
   log~ : Bool = false,
 ) -> (Rendering, Compared) raise RenderFailure {
-  let windows = self.windows()
-  let overlaps = FixedArray::makei(self.pairs.length(), _ => {
-    FixedArray::make(windows.length(), no_overlap)
-  })
+  let places = self.places()
+  let overlaps = self.pairs.map(_ => Overlaps(self.stretches.length()))
   let new = self.new.start(log~, notes=true)
   defer self.new.stop()
   let old = self.old.start(log=false, notes=true) catch {
@@ -262,75 +346,162 @@ pub fn Comparison::play(
   }
   defer self.old.stop()
   let next_old = () => old.next_block() catch { error => raise Old(error) }
-  let is_parallel = self.is_parallel()
   for new_plays = true, old_plays = true; new_plays || old_plays; {
     let (new_from, old_from) = (new.take.written(), old.take.written())
     let new_plays = new_plays && new.next_block()
     let old_plays = old_plays && next_old()
     let new_frames = new.take.written() - new_from
     let old_frames = old.take.written() - old_from
-    // One may ring for longer. The other is silent then.
+    // One may play for longer. The other is silent then.
     if new_frames == 0 {
       new.meter.begin_block()
     }
     if old_frames == 0 {
       old.meter.begin_block()
     }
-    if is_parallel || new_from == old_from {
-      self.overlap(
-        windows,
-        overlaps,
-        new.meter,
-        old.meter,
-        new_from.max(old_from),
-        new_frames.max(old_frames),
-      )
+    let from = new_from.max(old_from)
+    let frames = new_frames.max(old_frames)
+    for each in places {
+      let (start, end, place) = each
+      let start = (start - from).max(0)
+      let end = (end - from).min(frames)
+      guard start < end else { continue }
+      for p, pair in self.pairs {
+        guard pair is Both(new=i, old=j, ..) else { continue }
+        let (a, b) = (new.meter.layers[i], old.meter.layers[j])
+        guard a.sounding || b.sounding else { continue }
+        overlaps[p].add(place, a.overlap(b, start, end))
+      }
     }
     continue new_plays, old_plays
   }
   let rendering = new.finish()
+  let old_rendering = old.finish() catch { error => raise Old(error) }
   guard! (new.notes, old.notes) is (Some(new_notes), Some(old_notes))
+  let new_layers = new.meter.finish()
+  let old_layers = old.meter.finish()
   let compared = {
     comparison: self,
     new: rendering,
-    old: old.finish() catch {
-      error => raise Old(error)
-    },
-    new_layers: new.meter.finish(),
-    old_layers: old.meter.finish(),
-    new_notes: new_notes.notes,
-    old_notes: old_notes.notes,
-    overlaps,
+    old: old_rendering,
+    pairs: self.pairs.mapi((p, pair) => {
+      match pair {
+        Both(new=i, old=j, edited~) => {
+          let (a, b) = (new_layers[i], old_layers[j])
+          let used = [
+            for s, stretch in self.stretches if a.level_in(stretch.in_new())
+            is Some(_) &&
+            b.level_in(stretch.in_old()) is Some(_) => s
+          ]
+          let tone = (job : Job, meter : Meter, i, part : (Stretch) -> Int32?) => {
+            let windows = used.map(s => {
+              job.spec.frames_of(part(self.stretches[s]))
+            })
+            meter.tone(meter.layers[i], windows)
+          }
+          Shared({
+            new: a,
+            old: b,
+            is_edited: edited,
+            used,
+            new_tone: tone(self.new, new.meter, i, Stretch::in_new),
+            old_tone: tone(self.old, old.meter, j, Stretch::in_old),
+            notes: self.note_changes(
+              used,
+              new_notes.notes[i],
+              old_notes.notes[j],
+            ),
+            overlaps: overlaps[p],
+          })
+        }
+        New(i) => OnlyNew(new_layers[i])
+        Gone(j) => OnlyOld(old_layers[j])
+      }
+    }),
+    mix: self.mix_overlaps(
+      places,
+      rendering.whole.samples,
+      old_rendering.whole.samples,
+    ),
   }
   (rendering, compared)
 }
 
 ///|
-/// Compare each layer in the block of `frames` that both have just played.
-fn Comparison::overlap(
-  self : Comparison,
-  windows : Array[(Int32, Int32)?],
-  overlaps : FixedArray[FixedArray[Overlap]],
-  new : Meter,
-  old : Meter,
-  from : Int32,
-  frames : Int32,
-) -> Unit {
-  for w, window in windows {
-    guard window is Some((start, end)) else { continue }
-    let start = (start - from).max(0)
-    let end = (end - from).min(frames)
-    guard start < end else { continue }
-    for p, pair in self.pairs {
-      guard pair is Both(new=i, old=j, ..) else { continue }
-      let a = new.layers[i]
-      let b = old.layers[j]
-      guard a.sounding || b.sounding else { continue }
-      overlaps[p][w] = for k in start..<end; sum = overlaps[p][w] {
-        continue sum.add(a.left[k], b.left[k]).add(a.right[k], b.right[k])
-      } nobreak {
-        sum
-      }
-    }
+/// What two layers have in common in these frames of the block that both have just
+/// played.
+fn LayerMeter::overlap(
+  self : LayerMeter,
+  old : LayerMeter,
+  start : Int32,
+  end : Int32,
+) -> Overlap {
+  for k in start..<end; sum = no_overlap {
+    continue sum +
+      Overlap::sample(self.left[k], old.left[k]) +
+      Overlap::sample(self.right[k], old.right[k])
+  } nobreak {
+    sum
   }
+}
+
+///|
+/// What the two mixes have in common. One may ring for longer.
+fn Comparison::mix_overlaps(
+  self : Comparison,
+  places : Array[(Int32, Int32, Place)],
+  new : ArrayView[Float],
+  old : ArrayView[Float],
+) -> Overlaps {
+  let overlaps = Overlaps(self.stretches.length())
+  let length = new.length().max(old.length())
+  for each in places {
+    let (start, end, place) = each
+    let overlap = for i in (start * 2)..<(end * 2).min(length); sum = no_overlap {
+      continue sum +
+        Overlap::sample(
+          new.get(i).map_or(0.0, x => x.to_double()),
+          old.get(i).map_or(0.0, x => x.to_double()),
+        )
+    } nobreak {
+      sum
+    }
+    overlaps.add(place, overlap)
+  }
+  overlaps
+}
+
+///|
+/// How the notes of a layer changed in these stretches, where both versions use it.
+fn Comparison::note_changes(
+  self : Comparison,
+  used : Array[Int32],
+  new_notes : Array[PlayedNote],
+  old_notes : Array[PlayedNote],
+) -> NoteChanges {
+  let changes = NoteChanges(self.new.spec.tempo)
+  for s in used {
+    let stretch = self.stretches[s]
+    let (i, j) = (stretch.in_new(), stretch.in_old())
+    let (new_start, new_end) = self.new.spec.frames_of(i)
+    let (old_start, old_end) = self.old.spec.frames_of(j)
+    let frames = (new_end - new_start).min(old_end - old_start)
+    let notes = (all : Array[PlayedNote], job : Job, part : Int32?, start) => {
+      let part_index = part.map(i => job.spec.parts[i].part_index)
+      [
+        for note in all if note.part_index == part_index &&
+        note.frame - start < frames => { ..note, frame: note.frame - start, }
+      ]
+    }
+    changes.compare(
+      i
+      .map_or(self.new.spec.cycles().start, i => {
+        self.new.spec.parts[i].cycles.start
+      })
+      .to_double(),
+      notes(new_notes, self.new, i, new_start),
+      notes(old_notes, self.old, j, old_start),
+    )
+  }
+  changes
 }

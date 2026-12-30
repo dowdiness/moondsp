@@ -109,7 +109,7 @@ Played once, it lasts 114.3 s.
 The sound peaks at -15.1 dB and never clips.
 
 Part        Cycles  Level   Peak  Brightness  Notes/s
-whole song   0..40  -37.3  -15.1     3854 Hz      8.0
+whole song   0..40  -37.3  -15.1     3918 Hz      8.0
 p1  seed      0..4  -41.8  -21.8     5287 Hz      3.1
 p2  grove    4..12  -37.8  -18.3     4755 Hz      5.8
 p3  ground  12..20  -35.4  -15.5     3666 Hz      7.7
@@ -118,15 +118,15 @@ p5  bloom   28..36  -35.4  -15.1     3618 Hz     13.3
 p6  fade    36..40  -48.4  -20.7     4222 Hz      4.7
 
 Line  Layer     Level  Brightness  Notes/s  Room  Delay  Plays in
-   3  kal       -43.1     5000 Hz      2.6  0.30      -  p1 (-42.6), p2 (-42.6), p3 (-42.6), p5 (-42.6), p6 (-49.8)
-   4  mbira     -40.2     4414 Hz      2.1  0.25      -  p2, p3, p5
-   5  low       -49.7     5989 Hz      0.3     -      -  p1, p2
-   6  keys      -54.0     1338 Hz      0.5  0.40      -  p2 (-53.7), p3 (-53.7), p4 (-53.7), p5 (-53.7), p6 (-56.7)
-   7  bassline  -47.5      846 Hz      0.2     -      -  p3, p4, p5
+   3  kal       -43.1     5042 Hz      2.6  0.30      -  p1 (-42.6), p2 (-42.6), p3 (-42.6), p5 (-42.6), p6 (-49.8)
+   4  mbira     -40.2     4459 Hz      2.1  0.25      -  p2, p3, p5
+   5  low       -49.7     5982 Hz      0.3     -      -  p1, p2
+   6  keys      -54.0     1333 Hz      0.5  0.40      -  p2 (-53.7), p3 (-53.7), p4 (-53.7), p5 (-53.7), p6 (-56.7)
+   7  bassline  -47.5      845 Hz      0.2     -      -  p3, p4, p5
    8  sparkle   -54.2     2096 Hz      2.8  0.50      -  p4 (-53.6), p5 (-53.6), p6 (-58.2)
    9  chop      -55.3      731 Hz      2.8     -      -  p4 (-52.3), p5 (-70.7)
-  10  rewind    -50.0     4474 Hz      1.1     -      -  p4
-  11  beat      -39.4     2102 Hz      2.1     -      -  p3, p4, p5
+  10  rewind    -50.0     4708 Hz      1.1     -      -  p4
+  11  beat      -39.4     2294 Hz      2.1     -      -  p3, p4, p5
 
 Levels are average (RMS) dB, where 0 is full scale.
 Layers are measured only while their parts play, before room, delay and master.
@@ -158,13 +158,13 @@ Played once, it lasts 4.8 s, including 0.8 s of ringing.
 The sound peaks at -14.3 dB and never clips.
 
 Part        Cycles  Level   Peak  Brightness  Notes/s
-whole song    0..2  -34.5  -14.3     1213 Hz      1.5
+whole song    0..2  -34.5  -14.3     1200 Hz      1.5
 p1  a         0..1  -37.7  -18.7     1746 Hz      1.0
 p2  b         1..2  -32.7  -14.3     1086 Hz      2.0
 
 Line  Layer  Level  Brightness  Notes/s  Room  Delay  Plays in
-   1  kick   -37.7     1780 Hz      1.0     -      -  every part
-   2  keys   -34.6      932 Hz      1.0  0.30      -  p2
+   1  kick   -37.7     1746 Hz      1.0     -      -  every part
+   2  keys   -34.6      923 Hz      1.0  0.30      -  p2
 
 Levels are average (RMS) dB, where 0 is full scale.
 Layers are measured only while their parts play, before room, delay and master.
@@ -617,10 +617,11 @@ The whole song: 0.3 dB quieter (-37.6 dB, was -37.3); peak -15.1 dB.
 0.2 dB quieter in p2; 0.1 dB quieter in p3, p5.
 The same, sample for sample: p1.
 
-mbira (line 4, edited): 0.2 dB louder in every part; 4 dB below the mix there; E5 instead of F#5 at 3/4; pan -0.3, was from -0.5 to 0.5.
+mbira (line 4, edited): 0.2 dB louder in every part; 4 dB below the mix there; E5 instead of F#5 at 3/4; pan -0.3, was from -0.5 to 0.5; darker, 4209 Hz, was 4459 Hz.
 chop (line 9): 6.0 dB louder in p5; 29 dB below the mix there.
 
-As before, sample for sample: low (line 5), rewind (line 10).
+As before, sample for sample: rewind (line 10).
+As before, sample for sample, but not compared everywhere they are heard: low (line 5).
 Not edited and as before by every measure here, in parts that moved: kal (line 3), keys (line 6), bassline (line 7), sparkle (line 8), beat (line 11).
 
 Layers are compared before effects, room, delay and master, and places of notes are fractions of a cycle.
@@ -648,6 +649,13 @@ error: the score and --compare cannot both be standard input: give one a file
 [1]
 ```
 
+A song and a pattern have nothing to compare.
+
+```mooncram
+$ echo 's("bd*4")' | moondsp "$TMPDIR/range.mini" --compare - 2>&1 | tail -n 1
+error: a song cannot be compared with a pattern: one has parts and the other repeats
+```
+
 An old version that is refused stops the run before anything is played.
 
 ```mooncram
@@ -673,7 +681,7 @@ Played once, it lasts 1.0 s.
 Warning: the sound goes 6.1 dB above full scale in p, in 2544 samples. Lower the gains.
 The sound peaks at 6.1 dB.
 Part        Cycles  Level   Peak  Brightness  Notes/s
-whole song    0..2  -11.4    6.1     1360 Hz      2.0
+whole song    0..2  -11.4    6.1     1465 Hz      2.0
 p  a          0..1   -8.4    6.1      123 Hz      2.0
 q  b          1..2  -38.7  -13.1    11469 Hz      2.0
 Line  Layer   Level  Brightness  Notes/s  Room  Delay  Plays in

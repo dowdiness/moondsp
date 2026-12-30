@@ -33,6 +33,18 @@ test "what rings after the end is compared" {
     ),
   )
   assert_eq(lines.length(), 2)
+  // The line that plays the sound is not edited.
+  let reed = release => {
+    "sound reed(pitch, envelope = attack(0.04).release(\{release})) { output 0.3 * saw(pitch) * envelope; }\n$: note(\"c3\").s(\"reed\").gate(1)"
+  }
+  assert_true(
+    change(reed("2"), reed("1"))
+    .last()
+    .unwrap()
+    .has_prefix(
+      "Not edited and as before in their parts, but ringing on in another way: note(",
+    ),
+  )
   // The delay is after the layers, and sounds here only after the end.
   let echo = damping => {
     "delay(0.5, 0.75, 0.6, \{damping}); $: note(\"~ ~ ~ [~ e3]\").s(\"pluck\").delay(0.5)"
@@ -101,4 +113,56 @@ test "what is not edited is told from a noticeable change on" {
   assert_true(
     change(song("0.33"), song("0.3")).last().unwrap().has_prefix("\{kept}mel"),
   )
+}
+
+///|
+test "what rings between parts is compared, or said not to be" {
+  let song = (release, at) => {
+    "let pad = note(\"c3\").s(\"organ\").gate(1).release(\{release}); song(section(\"a\", 1, pad), section(\"b\", 1, s(\"bd\")), part(\"p\", \"a\"), part(\"q\", \"b\", \{at}))"
+  }
+  // It ends before q starts.
+  let lines = change(song("2", 3), song("1", 3))
+  assert_true(lines[0].has_prefix("The whole song: "))
+  assert_true(
+    lines.contains(
+      "pad (line 1, edited): its own sound is as before, but rings on in another way.",
+    ),
+  )
+  let lines = change(song("2", 4), song("1", 3))
+  assert_true(
+    lines.contains(
+      "pad (line 1, edited): its own sound is as before, sample for sample, but not compared everywhere it is heard.",
+    ),
+  )
+}
+
+///|
+test "a layer is as bright as before wherever its part has moved" {
+  let song = parts => {
+    "bpm(137); let click = s(\"hh ~ bd ~\"); song(section(\"a\", 1, click), section(\"b\", 1, silence()), \{parts})"
+  }
+  let brightness = parts => {
+    Job(loaded(song(parts))).play().layers[0].brightness.unwrap()
+  }
+  let first = brightness("part(\"p\", \"a\")")
+  for at in ["1/7", "1/3", "5/8"] {
+    let later = brightness("part(\"p\", \"a\", \{at})")
+    assert_true((later / first - 1.0).abs() < 0.005)
+  }
+}
+
+///|
+test "a layer is compared only over the parts that both versions have" {
+  let song = more => {
+    "let mel = note(\"c4 e4\").s(\"pad\"); song(section(\"a\", 1, mel.lpf(300).room(0.1)), section(\"b\", 1, mel.room(0.8)), part(\"p\", \"a\")\{more})"
+  }
+  let more = ", part(\"q\", \"b\")"
+  for pair in [("", more), (more, "")] {
+    assert_eq(
+      change(song(pair.0), song(pair.1)).last(),
+      Some(
+        "As before, sample for sample, but not compared everywhere they are heard: mel (line 1).",
+      ),
+    )
+  }
 }

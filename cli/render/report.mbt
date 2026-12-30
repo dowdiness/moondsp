@@ -258,15 +258,20 @@ fn Stats::row(
 }
 
 ///|
+/// Whether it is all of the score.
+fn Rendering::is_whole(self : Rendering) -> Bool {
+  self.spec is { range: None, extent: WholeSong(_) | OnePass(..), .. }
+}
+
+///|
 /// All that was played.
 fn Rendering::whole_name(self : Rendering) -> String {
-  match self.spec {
-    { range: None, extent: WholeSong(_) | OnePass(..), .. } =>
-      match self.accepted.cue.score().kind() {
-        Song => "whole song"
-        Pattern => "whole pattern"
-      }
-    _ => "all played"
+  if !self.is_whole() {
+    return "all played"
+  }
+  match self.accepted.cue.score().kind() {
+    Song => "whole song"
+    Pattern => "whole pattern"
   }
 }
 

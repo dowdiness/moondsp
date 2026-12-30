@@ -58,6 +58,8 @@ pub(all) suberror RenderFailure {
   AboveFullScale(Double)
   NoNormalizablePeak
   Unencodable(@wav.WavError)
+  /// The two versions have neither parts nor a repeat in common.
+  SongAndPattern
   /// The older version cannot be played.
   Old(RenderFailure)
   /// Or not at the tempo of the new one.
@@ -96,6 +98,8 @@ pub impl Show for RenderFailure with fn to_string(self) {
       "the WAV would go \{fixed(over, 1)} dB above full scale, so nothing is written: lower the gains, or add --normalize -1"
     NoNormalizablePeak => "there is no sound to normalize"
     Unencodable(error) => "cannot encode WAV: \{@debug.to_string(error)}"
+    SongAndPattern =>
+      "a song cannot be compared with a pattern: one has parts and the other repeats"
     Old(error) => "in the old version: \{error}"
     OldTempo(tempo, error) =>
       "the old version cannot be played at \{tempo.bpm()} bpm to compare it: \{error}"
@@ -316,7 +320,11 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
     spec,
     lead: self.lead,
     cut_ringing,
-    stats: Stats::analyze(samples[:ring.body * 2], onsets=self.onsets.total()),
+    stats: Stats::analyze(
+      samples[:ring.body * 2],
+      onsets=self.onsets.total(),
+      cuts=self.onsets.cuts,
+    ),
     whole: Sound(samples, self.log),
     accepted,
     sections: sections[:],
