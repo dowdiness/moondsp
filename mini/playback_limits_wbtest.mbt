@@ -920,3 +920,71 @@ test "refusing 24 distinct every(2, fast(p)) factors with a non-zero window stay
     fail("expected Budget refusal for 24 distinct every(2, fast(p)) factors")
   }
 }
+
+///|
+/// Each layer costs 448 block reads: 2 notes × 14 controls × 16. A control is one, and it is
+/// read on its clock, through all 15 that move it.
+fn pad_stack(layers : Int32) -> String {
+  let layers = Array::make(layers, "note(\"C4\").s(\"pad\")").join(" + ")
+  "(\{layers})" + ".pan(0)".repeat(14) + ".late(1)".repeat(15)
+}
+
+///|
+/// Two pad sections of the given layer counts, separated by a silent one.
+fn two_pad_sections(first : Int32, second : Int32) -> String {
+  "song(section(\"first\", 4, \{pad_stack(first)}), section(\"rest\", 4, silence()), section(\"second\", 4, \{pad_stack(second)}), part(\"p1\", \"first\"), part(\"p2\", \"rest\"), part(\"p3\", \"second\"))"
+}
+
+///|
+fn block_read_refusal(text : String) -> @song.BudgetUse raise {
+  try finish_score(PlaybackInput::text(text)) catch {
+    SourceProblem::OverLimit(Budget({ budget: BlockReads, .. } as over)) => over
+    error => raise error
+  } noraise {
+    score => fail("not refused: \{score.cost.reads}")
+  }
+}
+
+///|
+test "the heavier of two sections far over the read budget is blamed" {
+  // The 24/28 pair is the control: both of its sections stay below the 16385
+  // at which admission stops counting.
+  let control_first = block_read_refusal(two_pad_sections(28, 24))
+  let control_second = block_read_refusal(two_pad_sections(24, 28))
+  for
+    row in [
+      (28, 24, "first", "12544", "153%"),
+      (24, 28, "second", "12544", "153%"),
+      (32, 39, "second", "17472", "213%"),
+      (39, 32, "first", "17472", "213%"),
+    ] {
+    let (first, second, heavier, used, percent) = row
+    let over = block_read_refusal(two_pad_sections(first, second))
+    let label = "\{first}/\{second}: \{over}"
+    let window = if heavier == "first" {
+      control_first.window
+    } else {
+      control_second.window
+    }
+    assert_eq(over.window, window, msg=label)
+    assert_eq(over.heaviest.length(), 5, msg=label)
+    let places : Set[(Int32, Int32)] = Set([])
+    for share in over.heaviest {
+      guard share.source is Branch(section=Some(section), line~, column~, ..) else {
+        fail(label)
+      }
+      assert_eq(section, heavier, msg=label)
+      places.insert((line, column))
+    }
+    assert_eq(places.length(), 5, msg=label)
+    assert_true(label.contains("(\{used} of 8192, \{percent})"), msg=label)
+  }
+}
+
+///|
+test "the total of block reads follows every layer of a dense stack" {
+  for layers in [24, 28, 32, 36, 39] {
+    let over = block_read_refusal(pad_stack(layers))
+    assert_eq(over.usage, Measured(448.0 * layers.to_double()))
+  }
+}
