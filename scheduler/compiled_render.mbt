@@ -11,6 +11,20 @@ fn NoteRow::retime(self : NoteRow, clock : @transport.Clock) -> Unit {
 }
 
 ///|
+/// Where its own length ends, which `earliest` can be after.
+fn NoteRow::end_tick(self : NoteRow) -> Int64 {
+  let start = @read.start_tick(self.span)
+  let end = @read.finish_tick(self.span)
+  if self.held {
+    start
+  } else if self.ratio == 1.0 {
+    end
+  } else {
+    start + ((end - start).to_double() * self.ratio).round().to_int64()
+  }
+}
+
+///|
 fn CompiledPlayback::collect(
   self : CompiledPlayback,
   i : Int32,
@@ -101,7 +115,7 @@ fn PatternScheduler::dispatch(
     }
   }
   row.held = !hold.is_absent() && !takes_shape && pool_supports_hold(pool)
-  row.earliest = if takes_shape { held } else { 0L }
+  row.earliest = if takes_shape || row.held { held } else { 0L }
   if row.held {
     row.deadline = held
     row.controls[Decay] = 0.0
@@ -134,8 +148,9 @@ fn PatternScheduler::dispatch(
     self.rejected_notes += 1
     return
   }
-  if row.plays_into is Some(feed) {
-    pool.send_to(handle, feed)
+  if row.plays_into is Some(effect) {
+    pool.send_to(handle, effect.input)
+    effect.start_note(row.end_tick(), row.earliest, self.clock)
   }
   let previous = notes[handle.slot()]
   @read.retire(previous.binding)
@@ -284,7 +299,7 @@ fn PatternScheduler::next_deadline(
       }
     }
   }
-  next
+  self.mix.effects.next_deadline(at, next)
 }
 
 ///|
@@ -368,7 +383,7 @@ fn PatternScheduler::render_window(
       }
       c.collect(i, row)
       row.plays_into = match @read.effect_of(@read.notes(c.run), i) {
-        Some(effect) => Some(self.mix.effects.input(effect))
+        Some(effect) => Some(self.mix.effects.playing.effects[effect])
         None => None
       }
       let mut j = count

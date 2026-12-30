@@ -103,7 +103,7 @@ priv struct Budget {
 
 ///|
 priv struct Builder {
-  /// Whether it stands after a phrase, where nothing says when a note starts.
+  /// Whether it stands after a phrase. All notes go through it, so its shapes have no gate.
   is_effect : Bool
   parts : Array[Part]
   /// Those of the sound that a note plays.
@@ -266,7 +266,7 @@ fn Sound::effect(
           wires.patch.input()
         })
         { value: phrase, at, }
-      } else if usual.length() < values.length() {
+      } else if input.name != "envelope" && usual.length() < values.length() {
         let given = values[usual.length()]
         let { at, least, .. } = given
         ignore(fixed(least, at~))
@@ -320,7 +320,11 @@ fn Sound::effect(
 fn Input::usual_number(self : Input) -> Double raise Mistake {
   match self.usual {
     Some({ kind: Number(number), .. }) => number
-    Some({ at, .. }) => raise Mistake(at, NO_SHAPE)
+    Some({ at, .. }) =>
+      raise Mistake(
+        at,
+        "'\{self.name}' is a shape by itself, which has no number for a pattern that rests; give it one in every step",
+      )
     None => abort("a score gives this input a value in every step")
   }
 }
@@ -335,8 +339,8 @@ fn Sound::as_effect(self : Sound) -> @palette.Effect? {
   })
   let refusal = if self.inputs.any(input => input.name == "pitch") {
     Some("it has a 'pitch', and the notes before it can have several")
-  } else if self.inputs.any(input => input.name == "envelope") {
-    Some(NO_SHAPE)
+  } else if self.inputs.any(input => input is { name: "envelope", usual: None, }) {
+    Some("its 'envelope' has no value of its own")
   } else {
     None
   }
@@ -351,9 +355,6 @@ fn Sound::as_effect(self : Sound) -> @palette.Effect? {
     ),
   )
 }
-
-///|
-const NO_SHAPE : String = "a shape, such as decay(0.2), cannot start with the notes before it yet"
 
 ///|
 fn Builder::note_pitch(self : Builder) -> Value {
@@ -430,7 +431,7 @@ fn Builder::shape(
       }
     }
     patch.shape(
-      gate=patch.gate(Gate),
+      gate?=if self.is_effect { None } else { Some(patch.gate(Gate)) },
       attack=set(Attack, attack),
       hold=set(Hold, hold.unwrap_or(Number(FOREVER))),
       decay=set(Decay, decay.unwrap_or(Number(FOREVER))),
@@ -668,10 +669,7 @@ fn Builder::expr(
       let { value, at: chosen, } = locals[index]
       return { value, at: if chosen == FROM_NOTE { at } else { chosen }, }
     }
-    Shape(shape) => {
-      guard !self.is_effect else { raise Mistake(at, NO_SHAPE) }
-      self.shape(shape, locals, depth, from_score=false)
-    }
+    Shape(shape) => self.shape(shape, locals, depth, from_score=false)
     Call({ inputs, body, .. }, args) =>
       self.body(body, self.given(inputs, args, locals, depth, at~), depth)
     Ready({ inputs, part, }, args) =>

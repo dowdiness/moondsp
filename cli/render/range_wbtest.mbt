@@ -153,6 +153,31 @@ test "a range hears the notes before it that an effect brings back" {
 }
 
 ///|
+test "a range hears the notes before it that its shapes let through again" {
+  // Each range starts with a note, which lets notes be heard that are half a second old.
+  let one = "sound one(pitch) { output 0.2 * sine(pitch) * release(0); }"
+  let song = effect => {
+    "\{one} \{effect} bpm(480); song(section(\"a\", 20, s(\"hh\")), section(\"b\", 20, note(\"c4*8\").s(\"one\").gate(0.9).x()), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  }
+  for
+    effect in [
+      "sound x(signal) { output signal.ago(0.53) * decay(0.02); }", "sound x(signal) { output signal.lpf(262, 60) * decay(0.02); }",
+    ] {
+    let part = assert_sounds_as_in_whole(song(effect), cycles((30, 1), (31, 1))) catch {
+      error => fail("\{effect}\n\{error}")
+    }
+    assert_eq(part.lead.endless, [])
+    assert_true(part.lead.frames < 48000L)
+  }
+  // A shape that stays where the last note left it is as it is because of all of them.
+  let part = assert_sounds_as_in_whole(
+    song("sound x(signal) { output signal * attack(0.01).ago(0.5); }"),
+    cycles((30, 1), (31, 1)),
+  )
+  assert_eq(part.lead.endless, ["x"])
+}
+
+///|
 test "a range has the parts, the layers and the notes that are in it" {
   let text = "let kick = s(\"bd*2\"); let hat = s(\"hh*4\"); bpm(480); song(section(\"a\", 4, kick), section(\"b\", 4, hat), section(\"c\", 4, kick + hat), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"c\"))"
   let part = ranged(text, cycles((9, 2), (6, 1)), log=true)

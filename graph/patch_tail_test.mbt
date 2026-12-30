@@ -435,3 +435,29 @@ test "a product that all notes go through is over when the next one can bring no
   assert_near(tail_of(p => late(p) * p.sine(1.0)), 0.5)
   assert_near(tail_of(p => late(p) * p.shape(attack=0.2)), 0.5)
 }
+
+///|
+test "a patch moves with a wave, or with a shape that stays at a level after the note" {
+  let level = Ctl::Param("level", Sustain)
+  let moves = (
+    build : (@graph.PatchBuilder[Ctl]) -> @graph.Signal[Ctl],
+    most : Double,
+  ) => {
+    @graph.Patch::build(build).moves(key => {
+      if key == level {
+        Some((0.0, most))
+      } else {
+        None
+      }
+    })
+  }
+  assert_true(moves(p => p.input() * p.sine(1.0), 0.0))
+  assert_false(moves(p => p.input().ago(0.5, longest_s=0.5), 0.0))
+  assert_true(moves(p => p.input() * p.shape(attack=0.2), 0.0))
+  assert_false(moves(p => p.input() * p.shape(attack=0.2, release=0.1), 0.0))
+  let sustained = (p : @graph.PatchBuilder[Ctl]) => {
+    p.input() * p.shape(decay=0.2, sustain=p.bind(level, default=0.0))
+  }
+  assert_false(moves(sustained, 0.0))
+  assert_true(moves(sustained, 0.5))
+}

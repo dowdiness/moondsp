@@ -389,6 +389,23 @@ pub fn[K] PatchRuntime::release_loops(
 }
 
 ///|
+/// Say that a note starts, or that none is held any more, for a patch that all notes go
+/// through and no gate tells. Every `PatchBuilder::shape` starts from 0 with each note.
+/// Allocates nothing.
+#internal(places)
+pub fn[K] PatchRuntime::hold_shapes(
+  self : PatchRuntime[K],
+  is_held : Bool,
+) -> Unit {
+  self.active.raw.hold_shapes(is_held)
+  match self.swap_state {
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) =>
+      pending.raw.hold_shapes(is_held)
+    None => ()
+  }
+}
+
+///|
 /// Reset mutable runtime state and restore compile-time node parameters.
 /// If a swap is queued or in flight, promotes the pending patch and resets it.
 pub fn[K] PatchRuntime::reset(self : PatchRuntime[K]) -> Unit {

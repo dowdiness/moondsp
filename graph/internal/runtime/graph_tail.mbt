@@ -127,6 +127,54 @@ fn sum_of_turns(share : Double) -> Double {
 }
 
 ///|
+/// The seconds from the end of a note to the end of a `Shape`, at most. `values` is all that
+/// a part of it can be that has this value by itself.
+fn shape_end(
+  shape : DspNode[Int32],
+  values : (NodeParam, Double) -> Array[Double],
+) -> Double {
+  guard shape
+    is Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) else {
+    abort("no shape")
+  }
+  let decay = values(Decay, decay)
+  let release = values(Release, release)
+  let falls_to_0 = !never_ends(decay) &&
+    values(Sustain, sustain).all(level => level == 0.0)
+  if ends_with_note || !never_ends(release) || falls_to_0 {
+    // Each part is at most once on its way out.
+    longest(values(Attack, attack)) +
+    longest(values(Hold, hold)) +
+    longest(decay) +
+    longest(release) +
+    @dsp.EDGE_SECONDS
+  } else {
+    never
+  }
+}
+
+///|
+/// Whether something in `nodes` goes on by itself, without a note that is held. So what they
+/// give depends on all that they have played. `values` is as for `tail`.
+pub fn moves(
+  nodes : Array[DspNode[Int32]],
+  values : (Int32, NodeParam, Double) -> Array[Double],
+) -> Bool {
+  for i, node in nodes {
+    let goes_on = match node {
+      Oscillator(_) | Noise(_) | Vibrato(_) => true
+      Shape(_) =>
+        shape_end(node, (param, own) => values(i, param, own)) == never
+      _ => false
+    }
+    if goes_on {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// An upper bound of the seconds from the end of a note, however short, to the end of what
 /// `nodes` make of it, or `None` if nothing says that it ends. What goes into an
 /// `ExternalInput` ends with the note. `values` is all that a parameter of a node can be
@@ -171,24 +219,7 @@ pub fn tail(
         Heard::until(never)
       Adsr(release~, ..) => Heard::until(greatest(values(Release, release)))
       Decay(time~) => Heard::until(greatest(values(Decay, time)))
-      Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) => {
-        let decay = values(Decay, decay)
-        let release = values(Release, release)
-        let falls_to_0 = !never_ends(decay) &&
-          values(Sustain, sustain).all(level => level == 0.0)
-        if ends_with_note || !never_ends(release) || falls_to_0 {
-          // Each part is at most once on its way out.
-          Heard::until(
-            longest(values(Attack, attack)) +
-            longest(values(Hold, hold)) +
-            longest(decay) +
-            longest(release) +
-            @dsp.EDGE_SECONDS,
-          )
-        } else {
-          Heard::until(never)
-        }
-      }
+      Shape(_) => Heard::until(shape_end(node, values))
       Filter(input~, cutoff~, q~, mode~) => {
         let resonances = values(Q, q)
         heard[input].then(

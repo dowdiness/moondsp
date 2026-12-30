@@ -78,7 +78,7 @@ fn Cue::start_for(
     let own = patch.tail(given)
     let before = player.bus.sends_tail(room=hears_room, delay=delay is Some(_))
     tails.push(before + own.unwrap_or(0.0) + after)
-    if own is None || patch.moves() {
+    if own is None || patch.moves(given) {
       endless.push((section, number))
     }
     effects = effects.max(tails[i])

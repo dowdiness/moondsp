@@ -62,6 +62,20 @@ pub fn CompiledGraph::release_loops(
 }
 
 ///|
+/// Start a note in every `Shape`, from 0, or end it.
+pub fn CompiledGraph::hold_shapes(self : CompiledGraph, is_held : Bool) -> Unit {
+  for node in self.nodes {
+    guard node is Shape(shape~) else { continue }
+    if is_held {
+      shape.reset()
+      shape.gate_on()
+    } else {
+      shape.gate_off()
+    }
+  }
+}
+
+///|
 /// A voice may retire after one full block of consecutive quiet frames
 /// on both channels, with all envelopes idle and nothing on its way that is
 /// still to be heard.

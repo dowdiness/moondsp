@@ -327,8 +327,7 @@ test "why a sound cannot stand after a phrase" {
     [
       "sound late(signal) { output signal; } \{x}.late(0.1)",
       "sound a(signal, time) { output signal.ago(time); } \{x}.a(-1)",
-      "sound a(signal) { output signal * decay(0.2); } \{x}.a()",
-      "sound a(signal, envelope = decay(1)) { output signal * envelope; } \{x}.a()",
+      "sound a(signal, envelope) { output signal * envelope; } \{x}.a()",
       "sound a(signal, pitch) { output signal * sine(pitch); } \{x}.a()",
       "sound a(signal, time) { output signal.ago(0.1 + signal); } \{x}.a(1)",
       "\{x}.echo(200)",
@@ -359,8 +358,7 @@ test "why a sound cannot stand after a phrase" {
     content=(
       #|59: 'late' is a method of Mini, and also a sound of this text; give the sound another name | late(0.1
       #|74: in 'a': a time ago is 0 seconds or more, not -1 | -1)
-      #|34: in 'a': a shape, such as decay(0.2), cannot start with the notes before it yet | decay(0.
-      #|88: 'a' cannot follow a pattern: a shape, such as decay(0.2), cannot start with the notes before it yet | a()
+      #|77: 'a' cannot follow a pattern: its 'envelope' has no value of its own | a()
       #|77: 'a' cannot follow a pattern: it has a 'pitch', and the notes before it can have several | a()
       #|42: in 'a': nothing says how long this time can get; keep it between two numbers, as in 0.01 + 0.005 * sine(0.5) | 0.1 + si
       #|21: with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room | echo(200

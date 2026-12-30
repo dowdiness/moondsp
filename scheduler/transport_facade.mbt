@@ -105,6 +105,7 @@ fn PatternScheduler::retime(
       }
     }
   }
+  self.mix.effects.retime(self.clock)
 }
 
 ///|

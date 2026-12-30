@@ -1,6 +1,6 @@
 # Sounds after a phrase
 
-- **Status:** Design. Reviewed twice and changed. Steps 1 to 4 are built
+- **Status:** Design. Reviewed twice and changed. All five steps are built
 - **Date:** 2026-12-28
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sound notation](../sound-notation.md)
@@ -300,8 +300,12 @@ stream of scores as numbers cannot carry.
 
 A shape in an effect restarts at each note that goes through it, and its note is over when no note
 that goes through it is held. Notes that start at the same moment, as in a chord, restart it once. So
-`sound pump(signal) { output signal * attack(0.2); }` can be written. This comes after the first goal; until then
-such a sound is refused after a phrase, with that reason.
+`sound pump(signal) { output signal * attack(0.2); }` can be written.
+
+It starts from 0 and not from where it is, or an `attack` alone would do nothing after the first note. A note is
+as long as it is written. When its voice falls silent or is taken by another note depends on what else
+plays, and does not end it. An effect with shapes stays awake while its section plays, as what goes on behind a
+closed shape is heard when the next note opens it.
 
 `pitch` in an effect is refused. A chord has several and there is no reason to prefer one.
 

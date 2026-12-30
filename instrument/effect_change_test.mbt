@@ -384,7 +384,7 @@ test "why a value cannot be given" {
       #|echo(sine): plays
       #|soften(500, "1 ~"): plays
       #|soften(500, "0 ~"): in 'soften': 'q' has to be from 0.0001 to 1000, not 0
-      #|sway("1 ~"): in 'sway': a shape, such as decay(0.2), cannot start with the notes before it yet
+      #|sway("1 ~"): in 'sway': 'depth' is a shape by itself, which has no number for a pattern that rests; give it one in every step
       #|sway("1 2"): plays
     ),
   )

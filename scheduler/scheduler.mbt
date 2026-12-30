@@ -70,6 +70,7 @@ pub fn PatternScheduler::process(
   if @read.current(self.compiled.run) is None &&
     self.compiled.carried == 0 &&
     self.active_note_count() == 0 &&
+    !mix.effects.hold_notes() &&
     !compiled.pools.any(pool => pool.voices.has_followers()) {
     let mut offset = 0
     while offset < frames {

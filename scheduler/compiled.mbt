@@ -449,7 +449,7 @@ priv struct NoteRow {
   mut serials : FixedArray[Int64]
   mut pool : Int32
   /// The effect that it plays into, if that is not the mix.
-  mut plays_into : @moondsp.EffectFeed?
+  mut plays_into : Effect?
   mut handle : @moondsp.VoiceHandle
   mut deadline : Int64
   /// The note does not end before this, as its hold goes on until then.

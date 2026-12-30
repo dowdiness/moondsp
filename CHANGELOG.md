@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Shapes in a sound after a phrase
+
+- A sound that follows a phrase can have shapes, which start again from 0 with each note that goes through it:
+  `sound pump(signal) { output signal * attack(0.2); }`
+  ([how it works](docs/sound-notation.md#after-a-phrase)). It was refused.
+- With them, `PatchRuntime` has `hold_shapes` and `Patch` has `has_shapes`. **Breaking:** `Patch::moves` takes what a score
+  sets, as `Patch::tail` does.
+
 ### The notes before a range
 
 - `--cycles` starts early enough for an effect that multiplies its past, as `signal.ago(0.5) * signal` does. The

@@ -16,15 +16,23 @@ pub fn[K] Patch::tail(
 }
 
 ///|
-/// Whether something in it moves by itself, with or without notes, so that what it gives
-/// depends on how long it has played.
+/// Whether something in it moves by itself, or stays as a note left it, so that what it
+/// gives depends on all that it has played. `given` is as for `tail`.
 #internal(sound_bank)
-pub fn[K] Patch::moves(self : Patch[K]) -> Bool {
-  self.template
-  .graph()
-  .raw()
-  .optimized_nodes()
-  .any(node => node is (Oscillator(_) | Noise(_) | Vibrato(_)))
+pub fn[K] Patch::moves(
+  self : Patch[K],
+  given : (K) -> (Double, Double)?,
+) -> Bool {
+  @runtime.moves(self.template.graph().raw().optimized_nodes(), (at, param, own) => {
+    self.bindings().values(at, param, own, given)
+  })
+}
+
+///|
+/// Whether it has a `PatchBuilder::shape`.
+#internal(sound_bank)
+pub fn[K] Patch::has_shapes(self : Patch[K]) -> Bool {
+  self.template.graph().raw().optimized_nodes().any(node => node is Shape(_))
 }
 
 ///|

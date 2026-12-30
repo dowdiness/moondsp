@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub fn moves(Array[@model.DspNode[Int32]], (Int32, @vocab.NodeParam, Double) -> Array[Double]) -> Bool
+
 pub fn tail(Array[@model.DspNode[Int32]], (Int32, @vocab.NodeParam, Double) -> Array[Double]) -> Double?
 
 // Errors
@@ -24,6 +26,7 @@ pub fn CompiledGraph::compile_sample_rate(Self) -> Double
 pub fn CompiledGraph::compiled_buffer_capacity(Self) -> Int32
 pub fn CompiledGraph::gate(Self, Int32, Bool) -> Unit
 pub fn CompiledGraph::has_feedback_edges(Self) -> Bool
+pub fn CompiledGraph::hold_shapes(Self, Bool) -> Unit
 pub fn CompiledGraph::is_voice_finished(Self) -> Bool
 pub fn CompiledGraph::last_sanitized_count(Self) -> Int32
 pub fn CompiledGraph::left(Self) -> @dsp.AudioBuffer

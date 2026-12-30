@@ -46,6 +46,35 @@ pub(all) struct PlayableEffects {
 pub let no_effects : PlayableEffects = { written: [], sections: [], }
 
 ///|
+/// The note of the shapes in an effect: the last to end of all notes that go through it. It
+/// is as long as it is written, whatever becomes of its voice.
+priv struct SharedNote {
+  mut is_held : Bool
+  /// It ends at this tick, but not before this sample.
+  mut end_tick : Int64
+  mut earliest : Int64
+  /// That, as a sample at the present tempo.
+  mut deadline : Int64
+}
+
+///|
+fn SharedNote::none() -> SharedNote {
+  { is_held: false, end_tick: 0L, earliest: 0L, deadline: 0L, }
+}
+
+///|
+fn SharedNote::retime(self : SharedNote, clock : @transport.Clock) -> Unit {
+  self.deadline = clock.sample_at_tick(self.end_tick).max(self.earliest)
+}
+
+///|
+fn SharedNote::reset(self : SharedNote) -> Unit {
+  self.is_held = false
+  self.end_tick = 0L
+  self.earliest = 0L
+}
+
+///|
 /// An effect that a score writes once after a phrase. All notes of the phrase go
 /// through it together, and its past goes on when they are over.
 priv struct Effect {
@@ -63,6 +92,8 @@ priv struct Effect {
   inputs : FixedArray[EffectControl]
   filters : FixedArray[EffectFilter]
   strip : Strip
+  /// Of its shapes, if it has any.
+  note : SharedNote?
   /// Whether the score has set its values.
   mut has_settings : Bool
   /// Otherwise it is silent, inside too, until something plays into it.
@@ -144,6 +175,11 @@ fn Effect::Effect(
       })[:],
     ),
     strip: Strip(),
+    note: if patch.has_shapes() {
+      Some(SharedNote::none())
+    } else {
+      None
+    },
     has_settings: false,
     is_awake: false,
     is_held: true,
@@ -253,6 +289,9 @@ fn Effect::reset(self : Effect) -> Unit {
   self.sleep()
   self.spaces.reset()
   self.input.empty()
+  if self.note is Some(note) {
+    note.reset()
+  }
   self.has_settings = false
   self.is_held = true
   self.was_held = false
@@ -292,6 +331,40 @@ fn Effect::hold(self : Effect) -> Unit {
 }
 
 ///|
+/// A note that starts now goes through it, and through those that it plays into. The note
+/// ends at `end_tick`, but not before the sample `earliest`.
+fn Effect::start_note(
+  self : Effect,
+  end_tick : Int64,
+  earliest : Int64,
+  clock : @transport.Clock,
+) -> Unit {
+  if self.note is Some(note) {
+    note.is_held = true
+    note.end_tick = note.end_tick.max(end_tick)
+    note.earliest = note.earliest.max(earliest)
+    note.retime(clock)
+    self.left.hold_shapes(true)
+    self.right.hold_shapes(true)
+  }
+  if self.plays_into is Some(outer) {
+    outer.start_note(end_tick, earliest, clock)
+  }
+}
+
+///|
+/// End its note if that is due at the sample `at`. Gives when it is due, if that is before
+/// `stop`, or else `stop`.
+fn Effect::next_deadline(self : Effect, at : Int64, stop : Int64) -> Int64 {
+  guard self.note is Some(note) && note.is_held else { return stop }
+  guard note.deadline <= at else { return stop.min(note.deadline) }
+  note.is_held = false
+  self.left.hold_shapes(false)
+  self.right.hold_shapes(false)
+  stop
+}
+
+///|
 /// Decide whether it sleeps, by what happened since this was last decided.
 fn Effect::update_sleep(self : Effect) -> Unit {
   guard !self.is_gone() else { return }
@@ -304,6 +377,9 @@ fn Effect::update_sleep(self : Effect) -> Unit {
   guard self.is_awake else { return }
   let is_over = if self.playable.sounds_by_itself {
     !self.is_held && self.fade_position == 0
+  } else if self.note is Some(_) && self.is_held {
+    // The next note can open a shape, and what goes on behind it is heard then.
+    false
   } else {
     self.left.has_finished() && self.right.has_finished()
   }
@@ -531,6 +607,57 @@ fn ScoreEffects::set_tempo(self : ScoreEffects, bpm : @moondsp.Bpm) -> Unit {
 }
 
 ///|
+fn Effects::retime(self : Effects, clock : @transport.Clock) -> Unit {
+  self.playing.retime(clock)
+  for score in self.ringing {
+    score.retime(clock)
+  }
+}
+
+///|
+fn ScoreEffects::retime(self : ScoreEffects, clock : @transport.Clock) -> Unit {
+  for effect in self.effects {
+    if effect.note is Some(note) {
+      note.retime(clock)
+    }
+  }
+}
+
+///|
+/// As `Effect::next_deadline`, for all of them.
+fn Effects::next_deadline(self : Effects, at : Int64, stop : Int64) -> Int64 {
+  let mut next = self.playing.next_deadline(at, stop)
+  for score in self.ringing {
+    next = score.next_deadline(at, next)
+  }
+  next
+}
+
+///|
+fn ScoreEffects::next_deadline(
+  self : ScoreEffects,
+  at : Int64,
+  stop : Int64,
+) -> Int64 {
+  let mut next = stop
+  for effect in self.effects {
+    next = effect.next_deadline(at, next)
+  }
+  next
+}
+
+///|
+/// Whether the note of one is still to end.
+fn Effects::hold_notes(self : Effects) -> Bool {
+  self.playing.hold_notes() || self.ringing.any(score => score.hold_notes())
+}
+
+///|
+fn ScoreEffects::hold_notes(self : ScoreEffects) -> Bool {
+  self.effects.any(effect => effect.note is Some(note) && note.is_held)
+}
+
+///|
 /// How many of `frames` can be rendered at once. All others end where their sleep is updated.
 fn Effects::slice(self : Effects, frames : Int32) -> Int32 {
   if self.is_empty() {
@@ -538,12 +665,6 @@ fn Effects::slice(self : Effects, frames : Int32) -> Int32 {
   } else {
     frames.min(self.period - self.age)
   }
-}
-
-///|
-/// What the notes go into that the score sends to its effect `number`.
-fn Effects::input(self : Effects, number : Int32) -> @moondsp.EffectFeed {
-  self.playing.effects[number].input
 }
 
 ///|
@@ -755,7 +876,7 @@ fn EffectChange::ringing(self : EffectChange) -> FixedArray[ScoreEffects] {
       let effect = effects[j]
       guard !goes_on(effect) && !effect.is_gone() else { continue }
       if effect.may_sound() ||
-        owner.plays_into(effect.input) ||
+        owner.plays_into(effect) ||
         heard.any(inner => {
           inner.plays_into is Some(outer) && physical_equal(outer, effect)
         }) {
@@ -779,16 +900,16 @@ fn EffectChange::ringing(self : EffectChange) -> FixedArray[ScoreEffects] {
 }
 
 ///|
-/// Whether a note that sounds, or that is due at the next sample, plays into `input`.
+/// Whether a note that sounds, or that is due at the next sample, plays into `effect`.
 fn PatternScheduler::plays_into(
   self : PatternScheduler,
-  input : @moondsp.EffectFeed,
+  effect : Effect,
 ) -> Bool {
   let { pools, rows, carried, .. } = self.compiled
-  pools.any(pool => pool.voices.plays_into(input)) ||
+  pools.any(pool => pool.voices.plays_into(effect.input)) ||
   rows[:carried]
   .iter()
-  .any(row => row.plays_into is Some(feed) && physical_equal(feed, input))
+  .any(row => row.plays_into is Some(other) && physical_equal(other, effect))
 }
 
 ///|
