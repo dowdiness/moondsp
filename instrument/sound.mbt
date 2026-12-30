@@ -156,6 +156,15 @@ fn Builder::left(self : Builder, value : Value) -> Float? {
 }
 
 ///|
+/// What a part leaves that is silent once `signal` is, and of which nothing more is known.
+fn Builder::left_at_0(self : Builder, signal : Value) -> Float? {
+  match self.left(signal) {
+    Some(0.0) => Some(0.0)
+    _ => None
+  }
+}
+
+///|
 /// A value, and the position in the text that chose it. A name stands for what it was
 /// given, and has no position when a note gave it.
 priv struct Located {

@@ -677,7 +677,8 @@ Current graph node support:
 - `Mul`
 - `Mix`
 - `Clip`
-- `Waveshape`: `warm` and `fold` take their amount as a filter takes its cutoff, a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Waveshaper`, which gives the average of its curve since the last sample (ADR-0061)
+- `Waveshape`: `warm`, `fold` and `crush` take their amount as a filter takes its cutoff, a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Waveshaper`, which gives the average of its curve since the last sample (ADR-0061)
+- `SampleHold`: `rate` takes its rate the same way. It runs as a `@dsp.SampleHold`, whose moments fall between samples. A rate outside 0.1 Hz to the sample rate counts as the nearest end
 - `Pan`
 - `StereoMixDown`
 - `Output`
@@ -1322,7 +1323,8 @@ Minimum set needed for a useful synthesizer:
 | `Gain` | amount | — | Volume control (`envelope_gain` adds an optional envelope input) |
 | `Pan` | position | — | Stereo panning |
 | `Clip` | threshold | — | Hard clipping / distortion |
-| `Waveshape` | curve, amount | last sample | `warm` rounds what is loud, `fold` turns it back |
+| `Waveshape` | curve, amount | last sample | `warm` rounds what is loud, `fold` turns it back, `crush` rounds to steps |
+| `SampleHold` | rate | phase, last sample, held value | Takes a value so many times a second and holds it |
 
 ### Utility
 | Node | Description |

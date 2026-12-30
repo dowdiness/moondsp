@@ -326,3 +326,19 @@ test "a bend ends with what it bends, and makes a loop longer" {
   // 0.5 * 2
   assert_true(loop_(0.5, 1.7320509) is None)
 }
+
+///|
+test "a held value ends at the next moment, and steps with what they round" {
+  let struck = (p : @graph.PatchBuilder[Ctl]) => {
+    p.sine(440.0) * p.decay(gate=p.gate(Gate("gate")), time=0.3)
+  }
+  assert_near(tail_of(p => struck(p).crush(4.0)), 0.3)
+  assert_near(tail_of(p => struck(p).rate(5.0)), 0.5)
+  let set = Ctl::Param("rate", Value)
+  assert_near(
+    tail_of(p => struck(p).rate(p.param(set, default=5.0)), set=(set, 2.0, 9.0)),
+    0.8,
+  )
+  // Nobody knows how slow a rate gets that moves: a tenth a second at least.
+  assert_near(tail_of(p => struck(p).rate(p.sine(1.0))), 10.3)
+}
