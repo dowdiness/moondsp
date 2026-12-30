@@ -737,10 +737,10 @@ pub fn vocabulary(
         name: instrument.sound.name(),
         description: match instrument.description {
           Some(description) => description
-          None if instrument.is_of_text => "a sound of this score"
+          None if instrument.origin is Text => "a sound of this score"
           None => "host instrument"
         },
-        source: if instrument.is_of_text {
+        source: if instrument.origin is Text {
           Written
         } else {
           Instrument

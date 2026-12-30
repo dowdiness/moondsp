@@ -297,7 +297,7 @@ fn Parser::names_input(
   name : String,
 ) -> Bool {
   self.catalog.instrument(sound) is Some(entry) &&
-  entry.is_of_text &&
+  entry.origin is Text &&
   entry.control(name) is Some(_)
 }
 

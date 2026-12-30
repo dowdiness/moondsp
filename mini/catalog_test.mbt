@@ -897,7 +897,7 @@ test "a broken edit keeps the signal of a sound whose input is called as a metho
     let catalog = @palette.Catalog::standard().add_instrument(
       "mine",
       controls=table.finish(),
-      is_of_text=true,
+      origin=Text,
     )
     let source = "s(\"mine\").\{name}(sine)"
     let draft = @mini.Draft(source, catalog~)

@@ -402,7 +402,7 @@ fn is_input_method(instrument : @palette.Instrument, name : String) -> Bool {
   match (parse_vocab(name) : Method?) {
     None => true
     Some(Instrument) => false
-    Some(_) => instrument.is_of_text
+    Some(_) => instrument.origin is Text
   }
 }
 
