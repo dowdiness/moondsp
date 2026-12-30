@@ -123,10 +123,10 @@ pub fn parse_manifest(bytes : Bytes) -> Result[Array[Entry], String] {
 ///|
 /// File pickers and manifests use the same Mini spelling and catalog rules.
 pub fn declare_sample(
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   name : String,
   pitch : String,
-) -> Result[@sound.Catalog, String] {
+) -> Result[@palette.Catalog, String] {
   guard @mini.sample_root(pitch) is Some(root) else {
     return Err("sample '\{name}' needs a root note such as A4")
   }

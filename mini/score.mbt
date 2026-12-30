@@ -4,7 +4,7 @@
 /// methods do not depend on the signal, so they are its position's calls.
 pub fn methods_after(
   receiver : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> Array[Call] {
   let parser = Parser(receiver, catalog~)
   (fn() raise SourceProblem {

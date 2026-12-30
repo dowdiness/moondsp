@@ -101,8 +101,9 @@ fn[A] atom_tree_node_cost(tree : PatternTree[A]) -> NodeCost {
 fn expr_node_cost_table(
   root : PatternExpr,
   anchors : SourceAnchors?,
+  table? : Map[PatternExpr, NodeCost],
 ) -> Map[PatternExpr, NodeCost] {
-  root.fold_table((expr, eval) => {
+  root.fold_table(table?, (expr, eval) => {
     let raw = match expr.kind {
       Play(_) => NodeCost::pure().layers(1)
       Chord(_, notes) =>
@@ -208,6 +209,7 @@ fn apply_unary_share_wrapper(
     Combine(Ply(_, count)) =>
       shares.map_costs(cost => cost.plied(count).layers(1))
     Combine(Degrade(_, _, _)) => shares.layers(2)
+    Reference(_, _, label=None) => shares.layers(1)
     Combine(Euclid(_, rhythm)) => shares.map_costs(cost => cost.euclid(rhythm))
     _ => shares
   }
@@ -227,6 +229,31 @@ pub fn PatternExpr::query_cost(
     width,
     from_cycle_start~,
   )
+}
+
+///|
+/// What queries of many expressions of one score cost. Expressions that share a
+/// part count it once.
+#internal(score_compilation)
+struct QueryCosts {
+  anchors : SourceAnchors?
+  table : Map[PatternExpr, NodeCost]
+}
+
+///|
+pub fn QueryCosts::QueryCosts(anchors? : SourceAnchors) -> QueryCosts {
+  { anchors, table: Map([]), }
+}
+
+///|
+/// `PatternExpr::query_cost` of `expr`.
+pub fn QueryCosts::of(
+  self : QueryCosts,
+  expr : PatternExpr,
+  width : Double,
+) -> QueryCost {
+  let { anchors, table, } = self
+  expr_node_cost_table(expr, anchors, table~)[expr].to_query_cost(width)
 }
 
 ///|
@@ -319,7 +346,7 @@ pub fn PatternExpr::cost_shares(
         match expr.kind {
           Play(_) | Chord(_, _) | Combine(Silence) =>
             finish(expr, delegate, CostShares::empty())
-          Reference(site, target, label~) =>
+          Reference(site, target, label=Some(_) as label) =>
             if delegate && target.is_delegatable_wrapper() {
               frames.push(
                 Apply(expr~, delegate~, op=RefDelegate(site~, label~, target~)),
@@ -334,7 +361,9 @@ pub fn PatternExpr::cost_shares(
               }
               finish(expr, delegate, resolved)
             }
-          Control(child, _, _)
+          // An author cannot find what has no name, only what is in it.
+          Reference(_, child, label=None)
+          | Control(child, _, _)
           | Instruments(child, _)
           | Slice(child, _, _)
           | Combine(

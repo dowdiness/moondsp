@@ -1,5 +1,5 @@
 import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/graph",
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/palette",
 }

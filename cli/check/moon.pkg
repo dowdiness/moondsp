@@ -6,9 +6,9 @@ import {
   "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
-  "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/sounds",
-  "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/palette",
+  "dowdiness/moondsp/presets",
+  "dowdiness/moondsp/meter",
   "moonbitlang/core/debug",
 }
 

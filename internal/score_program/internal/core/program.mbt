@@ -78,17 +78,17 @@ pub fn follower_maximum(program : Program, pool : Int32) -> Int32 {
 }
 
 ///|
-pub fn encode_tempo(bpm : Double) -> Int32 raise @transport.TempoOutOfRange {
-  @transport.Tempo(bpm).milli_bpm()
+pub fn encode_tempo(bpm : Double) -> Int32 raise @meter.TempoOutOfRange {
+  @meter.Tempo(bpm).milli_bpm()
 }
 
 ///|
-pub fn tempo(program : Program) -> @transport.Tempo {
-  @transport.Tempo::from_valid_milli(program.image[0])
+pub fn tempo(program : Program) -> @meter.Tempo {
+  @meter.Tempo::from_valid_milli(program.image[0])
 }
 
 ///|
-pub fn fits_tempo(program : Program, tempo : @transport.Tempo) -> Bool {
+pub fn fits_tempo(program : Program, tempo : @meter.Tempo) -> Bool {
   tempo.milli_bpm() <= program.image[1]
 }
 
@@ -153,14 +153,14 @@ pub const OPEN_END : Int64 = -1L
 pub const END_OUT_OF_RANGE : Int64 = -2L
 
 ///|
-pub fn stop_tick(p : Program, clock : @transport.Clock) -> Int64 {
-  if p.ticks != clock.ticks_per_cycle() {
+pub fn stop_tick(p : Program, grid : @meter.TickGrid) -> Int64 {
+  if p.ticks != grid.ticks_per_cycle() {
     abort("wrong score format")
   }
   if p.image[14] != 1 {
     return OPEN_END
   }
-  let tick = clock.endpoint_tick(
+  let tick = grid.endpoint_tick(
     score_i64(p.image, p.table),
     score_i64(p.image, p.table + 2),
   )

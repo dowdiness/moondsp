@@ -4,7 +4,7 @@ package "dowdiness/moondsp/internal/sample_assets"
 import {
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/dsp",
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/palette",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -14,7 +14,7 @@ pub const MAX_MANIFEST_BYTES : Int32 = 1048576
 
 pub const MAX_MANIFEST_MIB : Int32 = 1
 
-pub fn declare_sample(@sound.Catalog, String, String) -> Result[@sound.Catalog, String]
+pub fn declare_sample(@palette.Catalog, String, String) -> Result[@palette.Catalog, String]
 
 pub fn encode_manifest(Array[Entry]) -> Result[Bytes, String]
 

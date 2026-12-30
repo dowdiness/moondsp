@@ -3,7 +3,7 @@
 fn spec(text : String, bpm~ : Double = 480) -> RenderSpec raise {
   let block = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
   let info = @mini.Draft(text).check_playback_within(block).unwrap().info
-  RenderSpec(info, @transport.Tempo(bpm), @transport.SampleRate(48000))
+  RenderSpec(info, @meter.Tempo(bpm), @meter.SampleRate(48000))
 }
 
 ///|
@@ -111,7 +111,7 @@ test "a score without a repeat has no loop, and a loop must fit one array" {
 fn planned(text : String, bpm : Double) -> Extent raise {
   let block = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
   let info = @mini.Draft(text).check_playback_within(block).unwrap().info
-  Extent(info, @transport.Tempo(bpm))
+  Extent(info, @meter.Tempo(bpm))
 }
 
 ///|

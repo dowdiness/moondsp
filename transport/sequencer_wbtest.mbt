@@ -7,8 +7,8 @@ test "a block past the clock's range is refused and moves nothing, until a resta
       let hits = [ for i in 0..<step_count => Some(i + 1) ]
       let sequencer = Sequencer(
         Steps::over(hits[:], cycles=1),
-        Tempo(1000.0),
-        sample_rate=SampleRate(48000.0),
+        @meter.Tempo(1000.0),
+        sample_rate=@meter.SampleRate(48000.0),
       )
       sequencer.start()
       for _ in 0..<268 {
@@ -19,7 +19,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
         sequencer.clock.position().numerator,
         sequencer.track.distance_to_next_step,
       )
-      let frames = BlockFrames(block_len)
+      let frames = @meter.BlockFrames(block_len)
       let mut exhausted = false
       for _ in 0..<100000 {
         let status = sequencer.begin_block(frames)
@@ -77,8 +77,8 @@ test "prop: after a block is read to its end, the next step is less than one sam
     let notes = Steps::over(steps[:], cycles=1)
     let sequencer = Sequencer(
       notes,
-      Tempo(120.0),
-      sample_rate=SampleRate(48000.0),
+      @meter.Tempo(120.0),
+      sample_rate=@meter.SampleRate(48000.0),
     )
     sequencer.start()
     for (frames, milli) in blocks {
@@ -91,7 +91,7 @@ test "prop: after a block is read to its end, the next step is less than one sam
       let behind = previous_width * rate.steps.to_int64()
       assert_true(
         sequencer.begin_block(
-          BlockFrames((frames % 4096U).reinterpret_as_int() + 1),
+          @meter.BlockFrames((frames % 4096U).reinterpret_as_int() + 1),
         )
         is Ready,
       )
@@ -100,8 +100,8 @@ test "prop: after a block is read to its end, the next step is less than one sam
 
       }
       sequencer.set_tempo(
-        Tempo::of_milli(
-          (milli % 1000000U).to_uint64().reinterpret_as_int64() + 1L,
+        @meter.Tempo::from_valid_milli(
+          (milli % 1000000U).reinterpret_as_int() + 1,
         ),
       )
     }
@@ -111,10 +111,10 @@ test "prop: after a block is read to its end, the next step is less than one sam
 
 ///|
 test "a track reuses one view and releases its hit on drain or clock reset" {
-  let clock = Clock::at_start(Tempo(120.0), SampleRate(48000.0))
+  let clock = Clock::at_start(@meter.Tempo(120.0), @meter.SampleRate(48000.0))
   let notes = Steps([Some("kick"), Some("snare")], StepRate(steps=16))
   let track = Track(notes, clock)
-  let frames = BlockFrames(6001)
+  let frames = @meter.BlockFrames(6001)
   clock.start()
   assert_true(clock.begin_block(frames).is_completed())
   assert_true(track.begin_block().is_ready())
@@ -141,14 +141,17 @@ test "a track reuses one view and releases its hit on drain or clock reset" {
 
 ///|
 test "the final block stays exact at both rate limits and exhaustion leaves edits pending" {
-  let frames = BlockFrames(65536)
+  let frames = @meter.BlockFrames(65536)
   for
     rate in [
       StepRate(steps=65536),
       StepRate(steps=1, cycles=65536),
       StepRate(steps=255, cycles=257),
     ] {
-    let clock = Clock::at_start(Tempo(1000.0), SampleRate(384000.0))
+    let clock = Clock::at_start(
+      @meter.Tempo(1000.0),
+      @meter.SampleRate(384000.0),
+    )
     let notes = Steps::generate(StepLayout(loop_length=65535, step_rate=rate), index => {
       Some(index)
     })
@@ -156,7 +159,7 @@ test "the final block stays exact at both rate limits and exhaustion leaves edit
     clock.start()
     // Place the exclusive end exactly on the horizon, including the
     // fractional sample left over from previous tempo changes.
-    let width = clock.tempo.milli
+    let width = clock.tempo.milli_bpm().to_int64()
     let start = clock.last_tick - clock.block_ticks(frames)
     clock.ticks = start
     clock.sample = start / width + 1L
@@ -165,7 +168,9 @@ test "the final block stays exact at both rate limits and exhaustion leaves edit
     assert_eq(clock.tick(), clock.last_tick)
     assert_eq(track.begin_block(), Ready)
     let steps = BigInt::from_int64(rate.steps.to_int64())
-    let period = BigInt::from_int64(clock.scale * rate.cycles.to_int64())
+    let period = BigInt::from_int64(
+      clock.ticks_per_cycle() * rate.cycles.to_int64(),
+    )
     let end = BigInt::from_int64(clock.last_tick) * steps
     assert_eq(
       track.playhead.index(),
@@ -197,14 +202,14 @@ test "the final block stays exact at both rate limits and exhaustion leaves edit
     notes[0] = Some(123)
     assert_eq(notes.set_loop_length(7), Accepted)
     notes.set_step_rate(StepRate(steps=16))
-    assert_eq(clock.begin_block(BlockFrames(1)), Exhausted)
+    assert_eq(clock.begin_block(@meter.BlockFrames(1)), Exhausted)
     assert_eq(track.begin_block(), Ready)
     assert_eq(track.playhead.step_rate(), rate)
     assert_eq(track.playhead.length(), 65535)
     assert_eq(track.playhead.slots[0], Some(0))
     assert_true(track.next_step() is End)
     clock.start()
-    assert_eq(clock.begin_block(BlockFrames(1)), Completed)
+    assert_eq(clock.begin_block(@meter.BlockFrames(1)), Completed)
     assert_eq(track.begin_block(), Ready)
     assert_eq(track.playhead.length(), 7)
     assert_eq(track.playhead.step_rate(), StepRate(steps=16))
@@ -217,8 +222,8 @@ test "playhead index and phase do not overflow at max rate, max steps, and near 
   let steps : Array[Int32?] = Array::make(MAX_STEPS, None)
   let sequencer = Sequencer(
     Steps::over(steps[:], cycles=1),
-    Tempo(1000.0),
-    sample_rate=SampleRate(384000.0),
+    @meter.Tempo(1000.0),
+    sample_rate=@meter.SampleRate(384000.0),
   )
   sequencer.start()
   for _ in 0..<200 {

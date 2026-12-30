@@ -78,7 +78,7 @@ fn query_window(
 }
 
 ///|
-fn row_note(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Note {
+fn row_note(e : @build.ScoreRow, w : FixedArray[Int32]) -> @palette.Note {
   let p = @build.row_atom(e)
   let pitch = match w[p] {
     3 => score_i64(w, p + 5).reinterpret_as_double()
@@ -86,7 +86,7 @@ fn row_note(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Note {
     _ => abort("not a sounding row")
   }
   let chooser = if @build.row_voice(e) != 0 { @build.row_voice(e) } else { p }
-  @sound.Note(@sound.Catalog::standard().sound_at(w[chooser + 4]), pitch~)
+  @palette.Note(@palette.Catalog::standard().sound_at(w[chooser + 4]), pitch~)
 }
 
 ///|
@@ -96,7 +96,7 @@ priv struct QueryRowSnapshot {
   whole_end : (Int64, Int64, Int64)
   part_start : (Int64, Int64, Int64)
   part_end : (Int64, Int64, Int64)
-  note : @sound.Note
+  note : @palette.Note
   atom_serial : Int64
   refs : Array[(Int64, Int64, Int64)]
   controls : Array[Double?]
@@ -500,7 +500,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
     let used = @build.PROGRAM_WORDS - 13 - pool_count + delta
     words[used - 1] = score.words[prefix - 1]
     let audit : ScoreAudit = {
-      catalog: @sound.Catalog::standard(),
+      catalog: @palette.Catalog::standard(),
       witness: new_witness(words),
       at: 17,
       used,
@@ -548,7 +548,7 @@ test "separate image, comparison, window and event limits are inclusive" {
     let result = Ok(writer.write_layout(input.resolve())) catch { e => Err(e) }
     assert_eq(result is Ok(_), delta >= 0)
     let audit : ScoreAudit = {
-      catalog: @sound.Catalog::standard(),
+      catalog: @palette.Catalog::standard(),
       witness: new_witness(score.words),
       at: 12,
       used: @read.executable_words(score.program),
@@ -611,7 +611,7 @@ test "query budgets saturate independently before multiplication can wrap" {
         },
       ] {
       let audit : ScoreAudit = {
-        catalog: @sound.Catalog::standard(),
+        catalog: @palette.Catalog::standard(),
         witness: new_witness(score.words),
         at: 0,
         parts: [],
@@ -660,7 +660,7 @@ test "an export over the counting cap keeps its verdict and its image" {
       { ..empty_cost, passes: @build.Amount::fixed(@build.Cost(3500)), },
     ] {
     let audit : ScoreAudit = {
-      catalog: @sound.Catalog::standard(),
+      catalog: @palette.Catalog::standard(),
       witness: new_witness(score.words),
       at: 0,
       parts: [cost.map(amount => amount.times(@build.Cost(20)))],
@@ -703,7 +703,7 @@ test "an export over the counting cap keeps its verdict and its image" {
 test "a saturated cost is refused as an overflow, not as a measured total" {
   let score = finish_score(PlaybackInput::text("note(\"60\")"))
   let audit : ScoreAudit = {
-    catalog: @sound.Catalog::standard(),
+    catalog: @palette.Catalog::standard(),
     witness: new_witness(score.words),
     at: 0,
     parts: [

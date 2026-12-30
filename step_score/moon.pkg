@@ -1,5 +1,9 @@
 import {
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/meter",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/time",
-  "dowdiness/moondsp/transport",
 }
+
+import {
+  "dowdiness/moondsp/transport",
+} for "test"

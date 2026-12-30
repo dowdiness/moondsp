@@ -150,7 +150,7 @@ fn wire_span(
 fn decode_source_map(
   value : Json,
   input : String,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> SourceMap raise PlaybackWireError {
   guard value is Object(fields) &&
     fields.length() == 5 &&
@@ -288,7 +288,7 @@ fn decode_source_map(
 ///|
 fn decode_playback_wire(
   wire : String,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> PlaybackInput raise PlaybackWireError {
   guard wire.length() <= PLAYBACK_WIRE_LIMIT else {
     raise InvalidWire("playback input exceeds wire limit")
@@ -339,7 +339,7 @@ fn decode_playback_wire(
 /// Compilation still performs strict grammar and runtime admission checks.
 pub fn PlaybackInput::decode_wire(
   wire : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> Result[PlaybackInput, String] {
   try decode_playback_wire(wire, catalog) catch {
     InvalidWire(message) => Err(message)
@@ -349,13 +349,17 @@ pub fn PlaybackInput::decode_wire(
 }
 
 ///|
-/// The problem as a page shows it: what kind it is, and where a mistake stands.
+/// The problem as a page shows it: what kind it is, and where it is, if one place
+/// is to blame.
 pub fn SourceProblem::wire_json(self : SourceProblem) -> Json {
-  let message = Json(self.message())
-  match self {
-    Mistake(at, _) | Answered(at, _, _) =>
-      { "kind": "mistake", "at": Json(at), "message": message }
-    OverLimit(_) => { "kind": "over-limit", "message": Json("\{self}") }
-    Internal(_) => { "kind": "internal", "message": message }
+  let kind = match self {
+    Mistake(_) | Answered(_) => "mistake"
+    OverLimit(_) => "over-limit"
+    Internal(_) => "internal"
   }
+  let at = match self.at() {
+    Some(at) => Json(at)
+    None => Json::null()
+  }
+  { "kind": Json(kind), "at": at, "message": Json(self.message()) }
 }

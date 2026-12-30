@@ -28,7 +28,7 @@ pub const TABLE_OCCURRENCE_COUNT : Int32 = 4
 pub const TAG_SILENCE : Int32 = 0
 
 ///|
-/// A sound, by `@sound.Sound::code`, at a pitch.
+/// A sound, by `@palette.Sound::code`, at a pitch.
 pub const TAG_NOTE : Int32 = 3
 
 ///|

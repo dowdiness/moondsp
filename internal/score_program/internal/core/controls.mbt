@@ -212,7 +212,7 @@ pub fn Controls::read_follow(
   self : Controls,
   follower : Follower,
   bus : BusReader,
-  clock : @transport.Clock,
+  tick : Int64,
 ) -> Bool {
   let lo = follower.keys_lo
   let hi = follower.keys_hi
@@ -232,7 +232,7 @@ pub fn Controls::read_follow(
   self.is_masked = true
   self.clear_masked_slots(lo, hi)
   let t = self.located
-  follower.locate(t, clock)
+  follower.locate(t, tick)
   walk_route(
     bus,
     follower.image,

@@ -2376,7 +2376,7 @@ test "song and the pattern transforms name their positions" {
 
 ///|
 test "every vocabulary call parses as it describes its arguments" {
-  let param_spec = @sound.ControlSpec(
+  let param_spec = @palette.ControlSpec(
     "x",
     key=@control.LocalParam::onset(0).unwrap(),
     ownership=VoiceOnset,
@@ -2384,7 +2384,7 @@ test "every vocabulary call parses as it describes its arguments" {
     max=1.0,
     default=0.5,
   )
-  let param_catalog = @sound.Catalog::standard().add_instrument("plate", controls=[
+  let param_catalog = @palette.Catalog::standard().add_instrument("plate", controls=[
     param_spec,
   ])
   for call in @mini.vocabulary().calls {

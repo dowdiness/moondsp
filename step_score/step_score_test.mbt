@@ -1,15 +1,11 @@
 ///|
 fn pure_grid(
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
   shape : @step_score.GridShape,
 ) -> @step_score.StepScore noraise {
   // The original non-raising function type must still accept from_grid.
-  let build : (
-    @transport.Tempo,
-    @step_score.GridShape,
-    (Int32) -> @sound.Sound?,
-  ) -> @step_score.StepScore = @step_score.StepScore::from_grid
-  build(tempo, shape, i => if i == 2 { Some(@sound.snare) } else { None })
+  let build : (@meter.Tempo, @step_score.GridShape, (Int32) -> @palette.Sound?) -> @step_score.StepScore = @step_score.StepScore::from_grid
+  build(tempo, shape, i => if i == 2 { Some(@palette.snare) } else { None })
 }
 
 ///|
@@ -19,7 +15,7 @@ priv suberror UnknownDrum {
 
 ///|
 fn named_grid(
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
   shape : @step_score.GridShape,
   names : ArrayView[String],
 ) -> @step_score.StepScore raise UnknownDrum {
@@ -27,7 +23,7 @@ fn named_grid(
     if names[i] == "~" {
       None
     } else {
-      guard @sound.Catalog::standard().find(names[i][:]) is Some(drum) else {
+      guard @palette.Catalog::standard().find(names[i][:]) is Some(drum) else {
         raise UnknownDrum(i, names[i])
       }
       Some(drum)
@@ -38,13 +34,13 @@ fn named_grid(
 ///|
 test "from_grid preserves non-raising calls and function values" {
   let score = pure_grid(
-    @transport.Tempo(137.5),
+    @meter.Tempo(137.5),
     @step_score.GridShape(steps_per_cycle=3, cycles=2),
   )
   assert_eq(score.sounds().to_owned(), [
     None,
     None,
-    Some(@sound.snare),
+    Some(@palette.snare),
     None,
     None,
     None,
@@ -56,17 +52,17 @@ test "from_grid preserves non-raising calls and function values" {
 
 ///|
 test "from_grid preserves fallible callback results and concrete errors" {
-  let tempo = @transport.Tempo(120.0)
+  let tempo = @meter.Tempo(120.0)
   let shape = @step_score.GridShape(steps_per_cycle=3, cycles=2)
   let names = ["bd", "~", "hh", "sd", "~", "oh"]
   let score = named_grid(tempo, shape, names[:])
   assert_eq(score.sounds().to_owned(), [
-    Some(@sound.kick),
+    Some(@palette.kick),
     None,
-    Some(@sound.closed_hat),
-    Some(@sound.snare),
+    Some(@palette.closed_hat),
+    Some(@palette.snare),
     None,
-    Some(@sound.open_hat),
+    Some(@palette.open_hat),
   ])
   for bad_index in [0, 4, 5] {
     let invalid = names.copy()
@@ -87,11 +83,14 @@ test "from_grid preserves fallible callback results and concrete errors" {
 
 ///|
 test "two bars of eight steps keep their subdivision when sent to the transport" {
-  let drums : Array[@sound.Sound?] = [
-    for i in 0..<16 => if i % 8 == 0 { Some(@sound.kick) } else { None }
+  let drums : Array[@palette.Sound?] = [
+    for i in 0..<16 => if i % 8 == 0 { Some(@palette.kick) } else { None }
   ]
-  let score = @step_score.StepScore(@transport.Tempo(120.0), drums[:], cycles=2)
-  let steps = score.to_steps()
+  let score = @step_score.StepScore(@meter.Tempo(120.0), drums[:], cycles=2)
+  let steps = @transport.Steps::over(
+    score.sounds(),
+    cycles=score.shape().cycles.count,
+  )
   assert_eq(steps.step_rate(), @transport.StepRate(steps=8))
   assert_eq(steps.length(), 16)
   assert_eq(steps.set_loop_length(7), Accepted)
@@ -99,13 +98,13 @@ test "two bars of eight steps keep their subdivision when sent to the transport"
   assert_eq(score.shape().slot_count(), 16)
   assert_eq(score.shape().cycles.count, 2)
   assert_eq(score.shape().steps_per_cycle, 8)
-  assert_eq(score.sounds()[0], Some(@sound.kick))
+  assert_eq(score.sounds()[0], Some(@palette.kick))
 }
 
 ///|
 test "only a score requires equal subdivisions and at most 64 slots" {
-  let tempo = @transport.Tempo(120.0)
-  let drums : Array[@sound.Sound?] = Array::make(65, None)
+  let tempo = @meter.Tempo(120.0)
+  let drums : Array[@palette.Sound?] = Array::make(65, None)
   let cases : Array[(Int32, Int32, @step_score.GridError)] = [
     (0, 0, InvalidCycleCount(0)),
     (0, 1, InvalidSlotCount(0)),
@@ -123,7 +122,10 @@ test "only a score requires equal subdivisions and at most 64 slots" {
     for cycles in 1..<=count {
       if count % cycles == 0 {
         let score = @step_score.StepScore(tempo, drums[:count], cycles~)
-        let loop_steps = score.to_steps()
+        let loop_steps = @transport.Steps::over(
+          score.sounds(),
+          cycles=score.shape().cycles.count,
+        )
         assert_eq(loop_steps.length(), count)
         assert_eq(
           loop_steps.step_rate(),

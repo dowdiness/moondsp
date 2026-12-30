@@ -1,5 +1,6 @@
 import {
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/transport",
 }
 

@@ -18,7 +18,7 @@ pub fn measure() -> Bool {
       sample_rate=@moondsp.SampleRate(48000.0),
       block_size=128,
     ),
-    @sounds.standard(),
+    @presets.standard(),
   )
   let text = String::from_array(chars)
   chars.clear()

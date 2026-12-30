@@ -17,13 +17,13 @@ fn test_read_control(
 fn host_catalog(
   instruments : Int32,
   params_per_instrument : Int32,
-) -> (@sound.Catalog, Array[Array[@control.Control]]) raise {
-  let mut catalog = @sound.Catalog::standard()
+) -> (@palette.Catalog, Array[Array[@control.Control]]) raise {
+  let mut catalog = @palette.Catalog::standard()
   let all_params : Array[Array[@control.Control]] = []
   for i in 0..<instruments {
-    let builder = @sound.ControlTableBuilder()
+    let builder = @palette.ControlTableBuilder()
     for p in 0..<params_per_instrument {
-      let ownership : @sound.ControlOwnership = if p % 2 == 0 {
+      let ownership : @palette.ControlOwnership = if p % 2 == 0 {
         VoiceFollow
       } else {
         VoiceOnset
@@ -45,7 +45,7 @@ fn host_catalog(
 ///|
 fn collect_cursor_rows(
   text : String,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   inst_params : Array[Array[@control.Control]],
   lo : @time.Rational,
   hi : @time.Rational,

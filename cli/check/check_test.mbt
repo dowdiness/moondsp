@@ -52,8 +52,8 @@ fn gen_source() -> @cqc.Generator[String] {
 ///|
 test "prop: the draft stage refuses exactly what the editor's draft refuses, with its problem" {
   let window = @scheduler.max_query_window_for(
-    sample_rate=@transport.SampleRate(48000.0),
-    frames=@transport.BlockFrames(128),
+    sample_rate=@meter.SampleRate(48000.0),
+    frames=@meter.BlockFrames(128),
   )
   @qc.quick_check(
     @qc.forall(gen_source(), text => {
@@ -171,7 +171,7 @@ test "check reports detailed expansion limit diagnostics" {
   let pat_text = report(pat_verdict, "dense.mini")
   assert_true(
     pat_text.contains(
-      "dense.mini: the score is over the limit for notes at once (",
+      "dense.mini:1:1: the score is over the limit for notes at once (",
     ),
   )
   assert_true(pat_text.contains(" of 256, "))
@@ -196,6 +196,63 @@ test "check reports detailed expansion limit diagnostics" {
 }
 
 ///|
+/// A song that goes over a limit in line 5 of 6, after a sound of its own.
+fn rainy(ply : Int32) -> String {
+  let song =
+    #|sound drop() { output decay(1); }
+    #|let chords = chord("Am7 Dm7").s("pad").gain(0.2);
+    #|let hats = s("drop hh*16");
+    #|let bass = note("a2*4").s("bass");
+    #|let rain = s("shaker*512").ply(PLY).gain(0.05);
+    #|song(section("intro", 4, chords), section("ride", 8, stack(chords, bass, hats, rain)), part("i", "intro"), part("r", "ride"))
+  song.replace(old="PLY", new="\{ply}")
+}
+
+///|
+test "a refusal starts at the call to change, and changing it makes room" {
+  inspect(
+    report(live(rainy(52)), "rain.mini"),
+    content=(
+      #|rain.mini:5:27: the score is over the limit for notes at once (319 of 256, 124%) around cycle 4
+      #|  The largest shares come from:
+      #|    rain in ride (line 5)         116%
+      #|    chords in ride (line 2)         3%
+      #|    chords in intro (line 2)        3%
+      #|    hats in ride (line 3)     under 1%
+      #|    bass in ride (line 4)     under 1%
+      #|  How it adds up along the heaviest single pattern:
+      #|    5:12  s("shaker*512")                8
+      #|    5:27  .ply(52)                     298
+      #|          2 parts played in one block  319
+      #|  To make room, lower a *n, .ply or .fast, or play fewer layers together.
+    ),
+  )
+  guard live(rainy(40)) is Accepted(near) else { fail("expected it to play") }
+  inspect(
+    near.budget_lines().join("\n"),
+    content=(
+      #|It can be played live. The nearest limit is notes at once, at 98% (252 of 256), around cycle 4.
+      #|  The largest shares come from:
+      #|    rain in ride (line 5)          89%
+      #|    chords in ride (line 2)         3%
+      #|    chords in intro (line 2)        3%
+      #|    hats in ride (line 3)           1%
+      #|    bass in ride (line 4)     under 1%
+      #|  How it adds up along the heaviest single pattern:
+      #|    5:12  s("shaker*512")                8
+      #|    5:27  .ply(40)                     230
+      #|          2 parts played in one block  252
+      #|  To make room, lower a *n, .ply or .fast, or play fewer layers together.
+      #|  Other limits: pattern work 69%, note copies 54%, nesting 20%, pattern steps 18%, control reads 14%.
+      #|  Under 10%: text, compiled size, pattern lookups, parts, notation, time precision.
+    ),
+  )
+  // Well below the limit, nothing has to change.
+  guard live(rainy(10)) is Accepted(far) else { fail("expected it to play") }
+  assert_false(far.budget_lines().join("\n").contains("along the heaviest"))
+}
+
+///|
 test "check reports offending let layer for time-precision refusals" {
   let source =
     #|let beat = s("bd ~ sd ~");
@@ -211,12 +268,16 @@ test "check reports offending let layer for time-precision refusals" {
   assert_eq(detail.budget, TimePrecision)
   assert_eq(
     detail.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=Some("glitch_bloom"), name="melody"),
+    @mini.BudgetSource::Layer(
+      section=Some("glitch_bloom"),
+      name="melody",
+      line=Some(2),
+    ),
   )
   let text = report(verdict, "bloom.mini")
   assert_true(
     text.contains(
-      "bloom.mini: melody in glitch_bloom is over the limit for time precision (",
+      "bloom.mini:2:14: melody in glitch_bloom (line 2) is over the limit for time precision (",
     ),
   )
 }
@@ -330,18 +391,27 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
   assert_true(detail.heaviest.length() >= 3)
   assert_eq(
     detail.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=Some("prism_lift"), name="lead_a"),
+    @mini.BudgetSource::Layer(
+      section=Some("prism_lift"),
+      name="lead_a",
+      line=Some(1),
+    ),
   )
   assert_eq(
     detail.heaviest[1].source,
     @mini.BudgetSource::Layer(
       section=Some("euclidean_pulse"),
       name="mbira_slice",
+      line=Some(2),
     ),
   )
   assert_eq(
     detail.heaviest[2].source,
-    @mini.BudgetSource::Layer(section=Some("orbit_seed"), name="kal_motif"),
+    @mini.BudgetSource::Layer(
+      section=Some("orbit_seed"),
+      name="kal_motif",
+      line=Some(3),
+    ),
   )
   let text = report(verdict, "song.mini")
   assert_true(
@@ -385,11 +455,11 @@ test "check splits additive layer shares and preserves section window on single-
   assert_eq(detail.heaviest.length(), 2)
   assert_eq(
     detail.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=Some("mix"), name="a"),
+    @mini.BudgetSource::Layer(section=Some("mix"), name="a", line=Some(1)),
   )
   assert_eq(
     detail.heaviest[1].source,
-    @mini.BudgetSource::Layer(section=Some("mix"), name="b"),
+    @mini.BudgetSource::Layer(section=Some("mix"), name="b", line=Some(2)),
   )
   guard detail.heaviest[0].usage is Measured(used_a) &&
     detail.heaviest[1].usage is Measured(used_b) else {
@@ -440,7 +510,7 @@ test "check attributes use-site .ply() and .slow() transforms to their layer" {
   assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
   assert_eq(
     detail.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=None, name="kick"),
+    @mini.BudgetSource::Layer(section=None, name="kick", line=Some(1)),
   )
   assert_true(detail.heaviest[0].usage is Measured(n) && n > 256.0)
   let slow_verdict = live(
@@ -456,7 +526,7 @@ test "check attributes use-site .ply() and .slow() transforms to their layer" {
   assert_eq(slow_detail.budget, @mini.PlaybackBudget::TimePrecision)
   assert_eq(
     slow_detail.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=None, name="kick"),
+    @mini.BudgetSource::Layer(section=None, name="kick", line=Some(1)),
   )
   assert_true(slow_detail.heaviest[0].usage is Measured(n) && n >= 1000000000.0)
 }
@@ -482,7 +552,7 @@ test "check reports global arrangement peak rather than stopping at first exceed
   assert_true(detail.usage is Measured(n) && n > 512.0)
   assert_eq(
     detail.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=Some("hot"), name="kick"),
+    @mini.BudgetSource::Layer(section=Some("hot"), name="kick", line=Some(1)),
   )
   assert_true(detail.heaviest[0].usage is Measured(n) && n > 512.0)
 }
@@ -521,11 +591,11 @@ test "check preserves dominant layer across .rev() placement on stacked layers" 
   assert_eq(direct.usage, shared.usage)
   assert_eq(
     direct.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=None, name="a"),
+    @mini.BudgetSource::Layer(section=None, name="a", line=Some(1)),
   )
   assert_eq(
     shared.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=None, name="a"),
+    @mini.BudgetSource::Layer(section=None, name="a", line=Some(1)),
   )
   assert_eq(shared.heaviest[0].usage, direct.heaviest[0].usage)
   assert_eq(shared.heaviest[0].usage, alone.usage)
@@ -549,11 +619,11 @@ test "check attributes named anonymous stacks to their binding names without bra
   assert_eq(direct.usage, neutral.usage)
   assert_eq(
     direct.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=None, name="drums"),
+    @mini.BudgetSource::Layer(section=None, name="drums", line=Some(1)),
   )
   assert_eq(
     direct.heaviest[1].source,
-    @mini.BudgetSource::Layer(section=None, name="perc"),
+    @mini.BudgetSource::Layer(section=None, name="perc", line=Some(2)),
   )
   assert_eq(direct.heaviest[0].usage, neutral.heaviest[0].usage)
   assert_eq(direct.heaviest[1].usage, neutral.heaviest[1].usage)
@@ -599,7 +669,7 @@ test "check preserves dominant layer across .every() boundary cost composition" 
   assert_eq(combined.budget, @mini.PlaybackBudget::EventsPerBlock)
   assert_eq(
     combined.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=None, name="a"),
+    @mini.BudgetSource::Layer(section=None, name="a", line=Some(1)),
   )
   assert_eq(combined.heaviest[0].usage, alone.usage)
 }
@@ -618,11 +688,11 @@ test "check reattributes anonymous branches inside mixed named stacks to their p
   assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
   assert_eq(
     detail.heaviest[0].source,
-    @mini.BudgetSource::Layer(section=None, name="perc"),
+    @mini.BudgetSource::Layer(section=None, name="perc", line=Some(4)),
   )
   assert_eq(
     detail.heaviest[1].source,
-    @mini.BudgetSource::Layer(section=None, name="drums"),
+    @mini.BudgetSource::Layer(section=None, name="drums", line=Some(3)),
   )
   assert_true(
     detail.heaviest[0].usage is Measured(first) &&

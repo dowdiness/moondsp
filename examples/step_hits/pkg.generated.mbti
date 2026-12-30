@@ -3,6 +3,7 @@ package "dowdiness/moondsp/examples/step_hits"
 
 import {
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/transport",
 }
 
@@ -18,10 +19,10 @@ pub struct StepHits {
   main : @transport.Cue[Hit]
   // private fields
 }
-pub fn StepHits::StepHits(@transport.Steps[Hit], @transport.Tempo, context~ : @dsp.DspContext) -> Self raise
+pub fn StepHits::StepHits(@transport.Steps[Hit], @meter.Tempo, context~ : @dsp.DspContext) -> Self raise
 pub fn StepHits::cue(Self, @transport.Steps[Hit]) -> @transport.Cue[Hit]
 pub fn StepHits::render_block(Self, @dsp.AudioBuffer) -> @transport.BlockStatus
-pub fn StepHits::set_tempo(Self, @transport.Tempo) -> Unit
+pub fn StepHits::set_tempo(Self, @meter.Tempo) -> Unit
 pub fn StepHits::start(Self) -> Unit
 pub fn StepHits::stop(Self) -> Unit
 

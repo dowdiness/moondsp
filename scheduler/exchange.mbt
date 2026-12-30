@@ -98,8 +98,10 @@ pub fn Exchange::replacement(
 pub fn Replacement::commit(self : Replacement) -> Bool {
   let { exchange, change, } = self
   let { score, .. } = exchange
-  guard @session.replace(score.source, change.0) else { return false }
   let owner = @session.owner(score.source)
+  guard @session.replace(score.source, change.0, owner.clock.tick()) else {
+    return false
+  }
   exchange.install()
   owner.tell_new_places()
   score.install(owner)

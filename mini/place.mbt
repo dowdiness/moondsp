@@ -22,7 +22,7 @@ priv struct WrittenValue {
 ///|
 priv struct GivenValue {
   value : ControlValue
-  as_known : @sound.EffectValue
+  as_known : @palette.EffectValue
 }
 
 ///|
@@ -251,6 +251,7 @@ fn Parser::sounds_apart(self : Parser, base : ExprId, changed : ExprId) -> Bool 
 fn Parser::beside(
   self : Parser,
   span : MiniSpan,
+  dot : Int32,
   original : ExprId,
   copy : ExprId,
 ) -> ExprId {
@@ -260,7 +261,7 @@ fn Parser::beside(
   } else {
     Apart
   }
-  self.append_expression(span, Stack([original, copy], sides~))
+  self.append_expression(span, dot~, Stack([original, copy], sides~))
 }
 
 ///|

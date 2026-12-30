@@ -525,7 +525,7 @@ fn SourceMap::frame_range(self : SourceMap, serial : Int64) -> SourceRange? {
 /// serialized AST.
 struct PlaybackInput {
   input : String
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
   at : DraftVersion
   sources : SourceMap
 }
@@ -535,7 +535,7 @@ fn PlaybackInput::PlaybackInput(
   input : String,
   at : DraftVersion,
   sources : SourceMap,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> PlaybackInput {
   { input, at, sources, catalog, }
 }
@@ -547,7 +547,7 @@ fn PlaybackInput::PlaybackInput(
 /// `compile`.
 pub fn PlaybackInput::text(
   input : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> PlaybackInput raise DraftEditError {
   let epoch = next_text_epoch()
   let facts = recognize_mini_source(input, catalog~)
@@ -604,7 +604,7 @@ fn ParsedSource::compile_program(
           )
         }
       }
-      @score.ScoreProgram::compile_song(
+      @score.ScoreProgram::compile_song_anchored(
         sections[:],
         duration=song.duration(),
         repeat~,
@@ -766,7 +766,7 @@ fn draft_verdict(
 /// score, for the same `catalog`. Without it, the text is all score.
 pub fn Draft::Draft(
   input : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
   heading~ : ReadHeading = (score, catalog) => { above: "", score, catalog, },
 ) -> Draft raise DraftEditError {
   Draft::starting_with(input, None, LiveHeading(catalog, heading))
@@ -941,7 +941,7 @@ fn Draft::advance(
   self : Draft,
   input : String,
   edits : Array[TextEdit],
-  given : @sound.Catalog,
+  given : @palette.Catalog,
 ) -> DraftState raise DraftEditError {
   guard self.at.revision < DRAFT_IDENTITY_MAX else { raise IdentityExhausted }
   // It changes only after all validation and checked identity allocation succeeded.
@@ -980,7 +980,7 @@ pub fn Draft::edit(
 
 ///|
 /// The catalog that was given, without the names of the heading.
-pub fn Draft::catalog(self : Draft) -> @sound.Catalog {
+pub fn Draft::catalog(self : Draft) -> @palette.Catalog {
   self.heading.given
 }
 
@@ -995,7 +995,7 @@ pub fn Draft::above(self : Draft) -> String {
 /// text again, preserving the identities of already represented origins.
 pub fn Draft::extend_catalog(
   self : Draft,
-  next : @sound.Catalog,
+  next : @palette.Catalog,
 ) -> Result[DraftState, DraftEditError] {
   let given = self.heading.given
   guard next.extends_layout(given) else {

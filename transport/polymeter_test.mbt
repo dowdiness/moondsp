@@ -15,8 +15,8 @@ test "the kick starts its second bar on the third hi-hat step" {
   ]
   for block_size in [127, 6000, 65536] {
     let clock = @transport.Clock::at_start(
-      @transport.Tempo(120.0),
-      @transport.SampleRate(48000.0),
+      @meter.Tempo(120.0),
+      @meter.SampleRate(48000.0),
     )
     let kick = @transport.Track(
       @transport.Steps(kick_pattern[:], sixteenths),
@@ -31,9 +31,7 @@ test "the kick starts its second bar on the third hi-hat step" {
     while clock.sample() < 672001L {
       let start = clock.sample()
       let frames = block_size.min((672001L - start).to_int())
-      assert_true(
-        clock.begin_block(@transport.BlockFrames(frames)) is Completed,
-      )
+      assert_true(clock.begin_block(@meter.BlockFrames(frames)) is Completed)
       assert_true(kick.begin_block() is Ready)
       assert_true(hi_hat.begin_block() is Ready)
       while kick.next_step() is Step(index~, offset~, payload~) {
@@ -68,8 +66,8 @@ test "dotted eighths, two-bar pulses and triplets wrap independently of the bar"
     let layout = @transport.StepLayout(loop_length=5, step_rate=rate)
     let sequencer = @transport.Sequencer(
       @transport.Steps::generate(layout, step => Some(step)),
-      @transport.Tempo(120.0),
-      sample_rate=@transport.SampleRate(48000.0),
+      @meter.Tempo(120.0),
+      sample_rate=@meter.SampleRate(48000.0),
     )
     sequencer.start()
     let trace = played(sequencer, [1, 4096, 65536], 7L * spacing + spacing / 2L)

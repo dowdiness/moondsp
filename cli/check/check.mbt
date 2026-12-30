@@ -10,7 +10,7 @@ pub const BLOCK : Int32 = 128
 pub(all) enum Refusal {
   /// With its place in the text, if it has one.
   Unready(@mini.SourceProblem, @mini.TextPosition?)
-  OffTempo(@transport.TempoOutOfRange)
+  OffTempo(@meter.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
 
@@ -83,9 +83,9 @@ pub fn CheckError::message(self : CheckError) -> String {
 ///|
 /// Add the samples of a project to `catalog`.
 pub fn add_samples(
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   samples : ArrayView[@sample_assets.Entry],
-) -> @sound.Catalog raise CheckError {
+) -> @palette.Catalog raise CheckError {
   for entry in samples; catalog = catalog {
     match @sample_assets.declare_sample(catalog, entry.name, entry.root) {
       Ok(next) => continue next
@@ -103,7 +103,7 @@ pub fn check(
   text : String,
   samples~ : ArrayView[@sample_assets.Entry] = [],
 ) -> Verdict raise CheckError {
-  let bank = @sounds.standard()
+  let bank = @presets.standard()
   let samples = add_samples(bank.catalog(), samples)
   let { score, sounds, .. } = @text.read(text, bank, samples) catch {
     problem => return Refused(Refusal::unready(text, problem))
@@ -150,7 +150,7 @@ fn admit(
       return Refused(Refusal::unready(text, diagnostic.problem))
   }
   ignore(
-    @transport.Tempo(info.bpm()) catch {
+    @meter.Tempo(info.bpm()) catch {
       error => return Refused(OffTempo(error))
     },
   )

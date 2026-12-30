@@ -8,7 +8,7 @@ pub enum ScoreLayout {
 ///|
 priv enum ScoreSources {
   Mini(MiniSources)
-  Composed(Array[@sound.Sample])
+  Composed(Array[@palette.Sample])
 }
 
 ///|
@@ -67,7 +67,7 @@ pub fn ScoreInfo::warnings(self : ScoreInfo) -> ArrayView[SourceWarning] {
 /// Distinct waveforms in source order. Repeating phrases use the
 /// instruments heard at note onsets. A varying or overly expensive
 /// repetition keeps every possible choice available to the player.
-pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@sound.Sample] {
+pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@palette.Sample] {
   match self.sources {
     Mini(layers) => layers.samples()
     Composed(samples) => samples[:]
@@ -85,7 +85,7 @@ priv enum PendingScore {
 /// into either a live cue or a finite offline export without re-parsing.
 struct PreparedScore {
   pending : PendingScore
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
 }
 
 ///|
@@ -106,7 +106,7 @@ pub fn PreparedScore::from_input(
 ///|
 pub fn PreparedScore::from_pattern(
   pattern : @score.Pattern,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> PreparedScore raise SourceProblem {
   { pending: Composed(prepare_pattern(pattern, catalog)), catalog, }
 }
@@ -115,7 +115,7 @@ pub fn PreparedScore::from_pattern(
 pub fn PreparedScore::from_song(
   song : @song.Song[@score.Pattern],
   repeat~ : Bool = false,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> PreparedScore raise SourceProblem {
   { pending: Composed(prepare_song(song, repeat, catalog)), catalog, }
 }
@@ -124,7 +124,7 @@ pub fn PreparedScore::from_song(
 fn run_score_job(
   stage : ScoreStage,
   info : ScoreInfo,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   request : @compiled.Request,
   export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo, Array[Spending]) raise SourceProblem {
@@ -176,8 +176,8 @@ pub fn PreparedScore::compile(
 pub fn ScoreInfo::repeat(self : ScoreInfo) -> @pattern.Repeat? {
   guard self.layout is Loop &&
     self.sources is Mini(sources) &&
-    sources.roots.get(None) is Some(root) else {
+    sources.roots.get(None) is Some(id) else {
     return None
   }
-  Some(root.repeat())
+  Some(sources.nodes[id.0].repeat())
 }

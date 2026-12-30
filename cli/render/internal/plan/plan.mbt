@@ -18,7 +18,7 @@ pub(all) suberror BoundsError {
 ///|
 /// What the performance that the report measures plays, known before it starts.
 pub struct RenderSpec {
-  tempo : @transport.Tempo
+  tempo : @meter.Tempo
   extent : Extent
   /// Its frames are the most the render may take, its tail the most it may ring.
   window : @cuts.Window
@@ -34,8 +34,8 @@ pub struct RenderSpec {
 ///|
 pub fn RenderSpec::RenderSpec(
   info : @mini.ScoreInfo,
-  tempo : @transport.Tempo,
-  sample_rate : @transport.SampleRate,
+  tempo : @meter.Tempo,
+  sample_rate : @meter.SampleRate,
 ) -> RenderSpec raise BoundsError {
   let extent = Extent(info, tempo)
   let end = extent.cycles()
@@ -50,7 +50,7 @@ pub fn RenderSpec::RenderSpec(
   }
   let clock = @transport.Clock::at_start(tempo, sample_rate)
   let frame_at = cycle => {
-    @transport.reachable(cycle).map(cycle => clock.sample_at(cycle))
+    @meter.reachable(cycle).map(cycle => clock.sample_at(cycle))
   }
   let outline = info.outline()
   let parts = [

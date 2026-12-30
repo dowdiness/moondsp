@@ -1,9 +1,9 @@
 import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/instrument/text",
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/sound_bank",
-  "dowdiness/moondsp/sounds",
+  "dowdiness/moondsp/presets",
   "dowdiness/moondsp/internal/sample_assets",
   "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/codec/flac",
@@ -11,7 +11,7 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
-  "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/meter",
   "moonbitlang/core/json",
 }
 

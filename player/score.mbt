@@ -2,7 +2,7 @@
 /// Immutable authored metadata. The bound executable belongs to the cue.
 pub struct Score {
   /// The exact transport tempo carried by this score.
-  tempo : @transport.Tempo
+  tempo : @meter.Tempo
   info : @mini.ScoreInfo
 }
 
@@ -31,7 +31,7 @@ pub impl Show for CompileError with fn output(self, logger) {
 pub fn Player::catalog_with(
   self : Player,
   sounds : @sound_bank.Sounds,
-) -> @sound.Catalog raise CompileError {
+) -> @palette.Catalog raise CompileError {
   guard @sound_bank.extends(sounds, self.sounds) else {
     raise Refused(IncompatibleCatalog)
   }
@@ -61,7 +61,7 @@ fn Player::bind_score_at(
   self : Player,
   proposal : @local.Score,
   compiled : @mini.ScoreInfo,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
   sounds : @sound_bank.Sounds,
 ) -> Cue raise CompileError {
   guard self.catalog_with(sounds).extends_layout(@local.catalog(proposal)) else {
@@ -92,15 +92,15 @@ fn Player::bind_score(
 ///|
 fn Player::export_window(
   self : Player,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
 ) -> @pattern.QueryWindow {
-  let rate = @transport.SampleRate(self.context.sample_rate.hz) catch {
+  let rate = @meter.SampleRate(self.context.sample_rate.hz) catch {
     _ => abort("player context has a validated sample rate")
   }
-  let frames = @transport.BlockFrames(self.context.block_size) catch {
+  let frames = @meter.BlockFrames(self.context.block_size) catch {
     _ => abort("player context has a validated block size")
   }
-  let span = @transport.Clock::at_start(tempo, rate).block_span(frames)
+  let span = @meter.TickGrid(rate).block_span(frames, tempo)
   match @pattern.QueryWindow::from_span(span) {
     Some(window) => window
     None => abort("a block of at least one frame spans positive musical time")
@@ -110,7 +110,7 @@ fn Player::export_window(
 ///|
 /// Mini text, a frozen edit, or a programmatic `@score.Pattern` / `@song.Song`.
 pub trait Source {
-  fn prepare(Self, @sound.Catalog) -> @mini.PreparedScore raise CompileError
+  fn prepare(Self, @palette.Catalog) -> @mini.PreparedScore raise CompileError
 }
 
 ///|
@@ -222,7 +222,7 @@ pub fn Player::cue_from_words(
 pub fn Player::compile_prepared_for_export(
   self : Player,
   prepared : @mini.PreparedScore,
-  tempo : @transport.Tempo,
+  tempo : @meter.Tempo,
   until : @time.Rational,
 ) -> Cue raise CompileError {
   let window = self.export_window(tempo)
@@ -268,7 +268,7 @@ pub fn Score::end(self : Score) -> @time.Rational? {
 
 ///|
 /// Waveforms needed by this cue.
-pub fn Cue::samples(self : Cue) -> ArrayView[@sound.Sample] {
+pub fn Cue::samples(self : Cue) -> ArrayView[@palette.Sample] {
   self.selection.samples
 }
 
@@ -304,8 +304,8 @@ fn Cue::load_samples(self : Cue) -> Bool raise SampleError {
 /// writing the wrong slot, or after forgetting to commit the waveform.
 fn ensure_waveform(
   store : @moondsp.SampleStore,
-  sample : @sound.Sample,
-  load : (@sound.Sample) -> Unit raise,
+  sample : @palette.Sample,
+  load : (@palette.Sample) -> Unit raise,
 ) -> Unit raise SampleError {
   let id = sample.sound.slot
   if store.has(id~) {

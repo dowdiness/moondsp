@@ -86,7 +86,7 @@ fn ScoreSources::culprit_source(
   section? : String,
 ) -> BudgetSource? {
   match culprit {
-    Reference(_, label=Some(name)) => Some(Layer(section~, name~))
+    Reference(_, label=Some(name)) => Some(self.layer_source(name, section?))
     Reference(_, label=None) => None
     StackBranch(stack, index) => {
       let written_as = match self {
@@ -155,7 +155,9 @@ fn blame_expr(
       section?,
       anchors?,
     )
-    { heaviest: top_heaviest(shares), window, }
+    let costs = @score.QueryCosts(anchors?)
+    let steps = sources.cost_steps(budget, width, costs, section?)
+    { heaviest: top_heaviest(shares), steps, window, }
   }
 }
 
@@ -543,6 +545,7 @@ fn placement_spending(grid : Int64, part : PartOutline) -> Spending {
     usage,
   ) => {
     heaviest: single_share(usage, Some(Section(name=part.section))),
+    steps: [],
     window: Some(part.span),
   })
 }
@@ -607,7 +610,14 @@ fn SectionCosts::sum(
     span,
   )
   fn blame(peak : PeakWindow[Double]) -> Blamer {
-    (budget, _) => {
+    (budget, usage) => {
+      steps: self.info.cost_steps(
+        budget,
+        usage,
+        span.to_double(),
+        peak.active[:],
+        anchors?=self.anchors,
+      ),
       heaviest: arrangement_shares(
         self.info,
         self.by_name,

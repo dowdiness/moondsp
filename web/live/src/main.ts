@@ -202,10 +202,10 @@ function applyStatus(state: PlaybackView): void {
   writeStatus(dom.transport, status);
   signalHorizon.setCycle(state.cyclePosition, status.playing);
 }
-/** Only a mistake marks a place in the code; every other diagnostic is told in the log. */
+/** A diagnostic with a place marks it in the code; the log tells every one. */
 function editorDiagnostics(diagnostic: DraftDiagnostic | null): Diagnostic[] {
-  if (diagnostic?.kind !== "mistake") return [];
-  // The editor can be one edit ahead of the draft the mistake was found in.
+  if (diagnostic === null || !("at" in diagnostic) || diagnostic.at === null) return [];
+  // The editor can be one edit ahead of the draft the problem was found in.
   const length = view.state.doc.length;
   const at = Math.min(diagnostic.at, length);
   return [{ from: Math.max(0, at - (at === length ? 1 : 0)), to: Math.max(1, Math.min(length, at + 1)), severity: "error", message: diagnostic.message }];

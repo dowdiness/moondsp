@@ -22,7 +22,7 @@ priv enum CompileTarget {
 
 ///|
 priv struct ScoreAudit {
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
   witness : CostWitness
   at : Int32
   used : Int32
@@ -49,7 +49,7 @@ priv enum ScoreStage {
 ///|
 priv struct ScoreJob {
   mut stage : ScoreStage
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
   window : @pattern.QueryWindow
   ticks : Int64
   pools : ReadOnlyArray[@compiled.PoolProfile]
@@ -273,7 +273,9 @@ fn MemberOrigin::to_budget_source(
 ) -> BudgetSource? {
   match self {
     Definition(serial) =>
-      definitions.get(serial).map(name => Layer(section~, name~))
+      definitions
+      .get(serial)
+      .map(name => info.sources.layer_source(name, section?))
     StackBranch(stack, index) =>
       info.sources.branch_source(stack, index, section?)
     Anonymous => None
@@ -486,7 +488,7 @@ fn ScoreAudit::peak(
 
 ///|
 /// `pool` as `pool_of` numbers it: the name of its instrument here.
-fn pool_label(catalog : @sound.Catalog, pool : Int32) -> String {
+fn pool_label(catalog : @palette.Catalog, pool : Int32) -> String {
   if pool == 0 {
     "sampler"
   } else {
@@ -682,9 +684,9 @@ fn ScoreAudit::audit_peak(
     spent_in : PeakWindow[Cost],
     limit : Double,
   ) -> Spending {
-    let blame = (budget, _) => {
+    let blame = (budget, usage) => {
       self.blame(
-        budget, spent_in, eff_width, window, ticks, pools, target, maxima,
+        budget, usage, spent_in, eff_width, window, ticks, pools, target, maxima,
       )
     }
     { budget, usage: cost_usage(spent_in.value), limit, blame, }
@@ -716,6 +718,7 @@ fn ScoreAudit::audit_peak(
 fn ScoreAudit::blame(
   self : ScoreAudit,
   budget : PlaybackBudget,
+  usage : BudgetUsage,
   peak : PeakWindow[Cost],
   width : @time.Rational,
   window : @pattern.QueryWindow,
@@ -740,7 +743,13 @@ fn ScoreAudit::blame(
     // It repeats some of the queries that found the peak.
     error => abort("cannot measure a score again: \{error}")
   }
-  { heaviest, window: cycles, }
+  let steps = self.info.cost_steps(
+    budget,
+    usage,
+    width.to_double(),
+    peak.active[:],
+  )
+  { heaviest, steps, window: cycles, }
 }
 
 ///|
@@ -889,7 +898,7 @@ fn compile_score(
 ///|
 fn score_job(
   stage : ScoreStage,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   window : @pattern.QueryWindow,
   hz : Int32,
   pools : ReadOnlyArray[@compiled.PoolProfile],

@@ -211,7 +211,7 @@ fn ScoreWriter::write_header(
 #internal(two_instances)
 pub fn ScoreInfo::of_output(
   output : @compiled.Output,
-  samples : Array[@sound.Sample],
+  samples : Array[@palette.Sample],
 ) -> ScoreInfo {
   let (program, _, _) = @compiled.unpack(output)
   let setting = index => @build.written_setting(program, index)

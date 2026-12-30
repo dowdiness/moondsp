@@ -4,7 +4,7 @@
 pub fn read(
   text : String,
   sounds : @sound_bank.Sounds,
-  samples : @sound.Catalog,
+  samples : @palette.Catalog,
 ) -> @instrument.Document raise @mini.SourceProblem {
   @instrument.read(text, @sound_bank.with_samples_of(sounds, samples)) catch {
     Mistake(at, message) => raise Mistake(at, message)
@@ -16,7 +16,7 @@ pub fn read(
 /// samples there are.
 pub fn heading(
   sounds : @sound_bank.Sounds,
-) -> (String, @sound.Catalog) -> @mini.Heading raise @mini.SourceProblem {
+) -> (String, @palette.Catalog) -> @mini.Heading raise @mini.SourceProblem {
   (text, samples) => {
     let { sounds, above, score, } = read(text, sounds, samples)
     { above, score, catalog: sounds.catalog(), }

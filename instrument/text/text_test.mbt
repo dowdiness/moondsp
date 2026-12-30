@@ -1,10 +1,10 @@
 // A text that is edited with sounds above its score.
 
 ///|
-let bank : @sound_bank.Sounds = @sounds.standard()
+let bank : @sound_bank.Sounds = @presets.standard()
 
 ///|
-let heading : (String, @sound.Catalog) -> @mini.Heading raise @mini.SourceProblem = @text.heading(
+let heading : (String, @palette.Catalog) -> @mini.Heading raise @mini.SourceProblem = @text.heading(
   bank,
 )
 
@@ -223,7 +223,7 @@ test "all sounds stand above the score, and braces say what is one" {
     score in [
       "s(\"{\")", "s(\"bd\") // {", "/* { */ s(\"bd\")", "/* {", "s(\"{",
     ] {
-    assert_eq(heading(score, @sound.Catalog::standard()).above, "")
+    assert_eq(heading(score, @palette.Catalog::standard()).above, "")
   }
 }
 
@@ -260,13 +260,13 @@ test "a sample has no name of any sound of the text, whatever plays that" {
       "sound wob(pitch) { output sine(pitch) * decay(0.3); }", "sound wob(pitch, depth) { output depth * sine(pitch); }",
       "sound wob(signal) { output 0.5 * signal; }",
     ] {
-    let recorded = @sound.Catalog::standard().add_sample("wob", root~)
+    let recorded = @palette.Catalog::standard().add_sample("wob", root~)
     let draft = @mini.Draft(sound + " s(\"bd\")", catalog=recorded, heading~)
     guard draft.state().diagnostic() is Some({ problem: Mistake(at, why), .. }) else {
       fail(sound)
     }
     assert_eq((at, why), (6, "duplicate sound name 'wob'"))
-    let written = heading(sound, @sound.Catalog::standard()).catalog
+    let written = heading(sound, @palette.Catalog::standard()).catalog
     let is_refused = try {
       ignore(written.add_sample("wob", root~))
       false
@@ -280,7 +280,7 @@ test "a sample has no name of any sound of the text, whatever plays that" {
 
 ///|
 test "a sound and a recorded sample cannot have the same name" {
-  let recorded = @sound.Catalog::standard().add_sample(
+  let recorded = @palette.Catalog::standard().add_sample(
     "beep",
     root=@moondsp.RootPitch(60.0),
   )
@@ -305,7 +305,7 @@ test "a sound and a recorded sample cannot have the same name" {
 
 ///|
 test "what is written above a score is in its vocabulary" {
-  let samples = @sound.Catalog::standard()
+  let samples = @palette.Catalog::standard()
   let { catalog, .. } = heading(echo + beep, samples)
   let vocabulary = @mini.vocabulary(catalog~)
   guard vocabulary.sounds.iter().find_first(sound => sound.name == "beep")
@@ -324,4 +324,29 @@ test "what is written above a score is in its vocabulary" {
     assert_true(methods.any(call => call.name == name))
     assert_false(@mini.vocabulary().calls.any(call => call.name == name))
   }
+}
+
+///|
+test "a score over a limit is told by its lines in the whole text" {
+  let score = "let g = s(\"hh*64\").ply(12).fast(4).fast(8);\n$: g\n$: s(\"bd*4\")"
+  let told = (text : String) => {
+    let draft = @mini.Draft(text, heading~)
+    let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 4L)).unwrap()
+    guard draft.check_playback_within(window) is Err({ problem, .. }) else {
+      fail("not over a limit")
+    }
+    guard problem.at() is Some(at) else { fail("no place") }
+    (at, problem.message())
+  }
+  let (at, message) = told(score)
+  let above = "// one\n" + beep.trim_end().to_owned() + "\n"
+  let (at_below, message_below) = told(above + score)
+  assert_eq(at_below, above.length() + at)
+  assert_true(message.contains("g (line 1)"))
+  assert_eq(
+    message_below,
+    message
+    .replace(old="g (line 1)", new="g (line 5)")
+    .replace(old="\"bd*4\") (line 3)", new="\"bd*4\") (line 7)"),
+  )
 }

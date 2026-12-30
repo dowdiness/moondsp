@@ -42,12 +42,10 @@ test "a sound keeps its voices by its name, and gives them back when they are si
     sample_rate=@moondsp.SampleRate(8000.0),
     block_size=64,
   )
-  let scheduler = PatternScheduler(
-    @port.key,
-    tempo=@transport.Tempo(120.0),
-    ctx~,
-    sounds=[sound("a", 100.0), sound("b", 100.0)],
-  )
+  let scheduler = PatternScheduler(@port.key, tempo=@meter.Tempo(120.0), ctx~, sounds=[
+    sound("a", 100.0),
+    sound("b", 100.0),
+  ])
   let change = sounds => scheduler.prepare_pools(sounds).commit()
   let pools = () => scheduler.compiled.pools
   let (a, b) = (pools()[0], pools()[1])
@@ -94,12 +92,9 @@ fn left_ringing(names : Array[String], past? : Double) -> Array[String] raise {
     sample_rate=@moondsp.SampleRate(8000.0),
     block_size=64,
   )
-  let scheduler = PatternScheduler(
-    @port.key,
-    tempo=@transport.Tempo(120.0),
-    ctx~,
-    sounds=[sound("first", 100.0)],
-  )
+  let scheduler = PatternScheduler(@port.key, tempo=@meter.Tempo(120.0), ctx~, sounds=[
+    sound("first", 100.0),
+  ])
   for name in names {
     ignore(play_note(scheduler.compiled.pools[0]))
     scheduler.prepare_pools([sound(name, 100.0, past?)]).commit()
@@ -139,12 +134,9 @@ test "a row has room for the sound with the most controls" {
     sample_rate=@moondsp.SampleRate(8000.0),
     block_size=64,
   )
-  let scheduler = PatternScheduler(
-    @port.key,
-    tempo=@transport.Tempo(120.0),
-    ctx~,
-    sounds=[sound("a", 100.0)],
-  )
+  let scheduler = PatternScheduler(@port.key, tempo=@meter.Tempo(120.0), ctx~, sounds=[
+    sound("a", 100.0),
+  ])
   let rows = scheduler.compiled.rows
   rows[3].serials[2] = 5L
   scheduler.compiled.set_pools(scheduler.compiled.pools)

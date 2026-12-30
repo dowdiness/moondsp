@@ -7,7 +7,7 @@ fn music_pair(n : Int64) -> Array[Int32] {
 /// The words of a `Note` at `midi`, so that a chord ranks as its tones do.
 fn MusicGraph::tone(
   self : MusicGraph,
-  sound : @sound.Sound,
+  sound : @palette.Sound,
   midi : Int32,
 ) -> Int32 {
   self.add(

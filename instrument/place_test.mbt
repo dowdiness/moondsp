@@ -16,7 +16,7 @@ let sounds_of_the_tests : String =
 fn player_of(text : String) -> (@player.Player, @player.Cue) raise {
   let { score, sounds, .. } = @instrument.read(
     sounds_of_the_tests + "\n" + text,
-    @sounds.standard(),
+    @presets.standard(),
   )
   let player = @render.player(sample_rate=RATE, sounds~)
   (

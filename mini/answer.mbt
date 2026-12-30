@@ -8,7 +8,7 @@ pub(all) enum Answer {
   Among(Array[Call])
   /// No sound has the name: the message suggests those that are near, and a score
   /// can name every one of these.
-  AmongSounds(@sound.Catalog)
+  AmongSounds(@palette.Catalog)
 }
 
 ///|
@@ -52,7 +52,7 @@ fn unknown_call(
 /// sounds that work on a phrase, and the inputs of its other sounds and of the
 /// host's.
 fn[T : Vocab] calls_with_own(
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   items : Array[T],
 ) -> Array[Call] {
   let calls : Array[Call] = []

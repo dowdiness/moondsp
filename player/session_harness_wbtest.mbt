@@ -82,7 +82,7 @@ fn pause(player : Player) -> Error? {
 
 ///|
 fn set_tempo(player : Player, bpm : Double) -> Error? {
-  raised(() => player.set_tempo(@transport.Tempo(bpm)))
+  raised(() => player.set_tempo(@meter.Tempo(bpm)))
 }
 
 ///|

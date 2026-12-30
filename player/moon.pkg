@@ -8,10 +8,11 @@ import {
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/score",
-  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/sound_bank",
   "dowdiness/moondsp/time",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/transport",
 }
 

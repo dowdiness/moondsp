@@ -16,13 +16,13 @@ mkdir -p .amp/in/orb-backup
 root=$(mktemp -d "$PWD/.amp/in/orb-backup/score-boundary.XXXXXXXX")
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/client/probe"
-cp -R moon.mod moon.pkg ./*.mbt internal control dsp engine rhythm graph identity instrument mini pattern pitch player random scheduler score song sound_bank sounds time transport trig voice harmony codec render step_score "$root/client/"
+cp -R moon.mod moon.pkg ./*.mbt internal control dsp engine rhythm graph identity instrument mini pattern pitch player random scheduler score song meter palette presets sound_bank time transport trig voice harmony codec render step_score "$root/client/"
 ln -s "$PWD/.mooncakes" "$root/client/.mooncakes"
 cat > "$root/client/probe/moon.pkg" <<'PKG'
 import {
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/scheduler",
-  "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/internal/score_program/session/local" @compiler,
   "dowdiness/moondsp/internal/score_program/session",
   "dowdiness/moondsp/mini",
@@ -30,7 +30,7 @@ import {
 PKG
 probe() {
   cat > "$root/client/probe/probe.mbt" <<MBT
-pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.ExecutableScore, fast : @transport.Tempo, owner : @scheduler.PatternScheduler, input : @mini.PreparedScore, session : @session.Session) -> Unit raise {
+pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.ExecutableScore, fast : @meter.Tempo, owner : @scheduler.PatternScheduler, input : @mini.PreparedScore, session : @session.Session) -> Unit raise {
   ignore(player); ignore(cue); ignore(play); ignore(fast); ignore(session)
   let (score, _, _) = @compiler.compile(owner, input, sounds=[])
   ignore(score.at(fast, places=@scheduler.no_places))
@@ -61,7 +61,7 @@ mkdir -p "$root/internal" "$root/scheduler"
 cp -R internal/score_program "$root/internal/"
 rm -r "$root/internal/score_program/"{exercise,session}
 cp -R internal/clock_grid "$root/internal/"
-cp -R control random time transport trig "$root/"
+cp -R control meter random time trig "$root/"
 # The fixture compiles production packages only, without the test dependency.
 find "$root" -name moon.pkg -exec sed -i '/moonbitlang\/quickcheck/d' {} +
 printf 'name = "dowdiness/moondsp"\nversion = "0.1.0"\n' > "$root/moon.mod"
@@ -87,8 +87,8 @@ refuse 'pub fn compare(p : @read.Program) -> Unit { ignore(@read.compare_scores(
 refuse 'pub fn extract(f : @read.Follower) -> @read.Material { @read.material(f, 0) }' 'Type Mismatch'
 refuse 'pub fn leak(f : @read.Follower) -> FixedArray[Int] { f.image }' 'no field image|not a struct'
 refuse 'pub fn install(r : @read.Performance, p : @read.Program) -> Unit { @read.restart(r,p) }' 'Value restart not found'
-refuse 'pub fn widen(r : @read.Performance) -> Unit { ignore(@read.begin_window(r,129)) }' 'requires 1 positional argument'
-refuse 'pub fn widen(r : @read.Performance) -> Unit { ignore(@read.begin_window(r,up_to=129)) }' 'Type Mismatch'
+refuse 'pub fn widen(r : @read.Performance) -> Unit { ignore(@read.begin_window(r,0L,129)) }' 'Type Mismatch'
+refuse 'pub fn widen(r : @read.Performance, n : @read.Performance) -> Unit { ignore(@read.begin_window(r,0L,n,up_to=129)) }' 'Type Mismatch'
 refuse 'pub fn cursor() -> Unit { ignore(@read.cursor()) }' 'Value cursor not found'
 printf 'import { "%s/internal/core" }\n' "$base" > scheduler/moon.pkg
 refuse 'pub fn leak(p : @core.Program) -> Double { @core.tempo(p) }' 'internal visibility rules'

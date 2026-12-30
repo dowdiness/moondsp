@@ -240,7 +240,7 @@ fn parse_play_source(
     let source = parse_source(
       input,
       origins=sources,
-      catalog=@sound.Catalog::standard(),
+      catalog=@palette.Catalog::standard(),
     )
     if query_window is Some(window) {
       ignore(source.admit(window))

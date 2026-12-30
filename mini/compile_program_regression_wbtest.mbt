@@ -65,7 +65,7 @@ test "Draft::locate_origin returns Untracked for events without source atom" {
   let draft = Draft("note(\"60\")")
   let untracked = @score.ScoreProgram::compile_expr(
     match
-      parse_source("note(\"60\")", catalog=@sound.Catalog::standard()).body() {
+      parse_source("note(\"60\")", catalog=@palette.Catalog::standard()).body() {
       Pattern(e) => e
       _ => fail("expected pattern")
     },

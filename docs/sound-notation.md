@@ -36,7 +36,7 @@ has. With the name of a built-in sound, the score plays yours. That includes
 `.s` plays, unless yours is only a part for other sounds.
 
 Most of the built-in sounds are written this way too. Copy one from
-[`written.mbt`](../score/sound/written.mbt), without the `#|`, and change it.
+[`written.mbt`](../palette/written.mbt), without the `#|`, and change it.
 `strings` and `brass` also need `wide_saw`, from the same file, above them.
 
 ## Inputs
@@ -288,7 +288,7 @@ name of a ready part and replaces it below that line. `soften` can also stand
 ## From MoonBit
 
 ```moonbit nocheck
-let { score, sounds, .. } = @instrument.read(text, @sounds.standard())
+let { score, sounds, .. } = @instrument.read(text, @presets.standard())
 let input = @mini.PlaybackInput::text(score, catalog=sounds.catalog())
 let audio = @render.audio(input, sounds~)
 ```
@@ -297,7 +297,7 @@ A text that is edited is one `Draft`. Its places and edits are those of the whol
 `@text` is the package `instrument/text`:
 
 ```moonbit nocheck
-let draft = @mini.Draft(text, heading=@text.heading(@sounds.standard()))
+let draft = @mini.Draft(text, heading=@text.heading(@presets.standard()))
 ```
 
 `read` replaces the sounds with spaces, so a mistake in the score is reported where

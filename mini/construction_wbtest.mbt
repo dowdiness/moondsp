@@ -13,7 +13,7 @@ test "expansion counts each use independently of unused storage" {
       let expanded = 1 + k * (1 + n + 3)
       let parser = Parser(
         defs + "stack(\{refs})",
-        catalog=@sound.Catalog::standard(),
+        catalog=@palette.Catalog::standard(),
       )
       parser.parse_bindings()
       ignore(parser.resolve_material())
@@ -44,7 +44,7 @@ test "construction saturates without expanding unused bindings" {
     source.write_string("let a\{i+1}=a\{i}+a\{i};")
   }
   let defs = source.to_string()
-  let catalog = @sound.Catalog::standard()
+  let catalog = @palette.Catalog::standard()
   let unused = parse_source(defs + "note(\"60\")", catalog~)
   unused.construction.require_compilable()
   let used = parse_source(defs + "a70", catalog~)
@@ -90,7 +90,7 @@ test "shared construction allowance covers layers and sections in source order" 
 test "a resized fill reuses only its own section's expression" {
   let source = parse_source(
     "song(section(\"a\",1,note(\"60\")),section(\"b\",1,note(\"60\")),part(\"p\",\"a\",1),part(\"q\",\"a\",4),fill(\"gap\",\"b\"))",
-    catalog=@sound.Catalog::standard(),
+    catalog=@palette.Catalog::standard(),
   )
   guard source.body is Arrangement(song, _) else { fail("song") }
   let exprs = song

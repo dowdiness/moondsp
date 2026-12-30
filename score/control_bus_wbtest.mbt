@@ -3,7 +3,7 @@ test "PatternExpr::control_traces extracts transformed signal traces per source 
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let sig_a = @identity.SourceAtomId(epoch, 1)
   let sig_b = @identity.SourceAtomId(epoch, 2)
-  let kick = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let kick = PatternExpr(Play(@palette.Note(@palette.default_sound)))
   let two = @pattern.TimeScale(@time.Rational::from_int(2))
   let sine_pan = Leaf(
     ControlInput::Signal(
@@ -63,7 +63,7 @@ test "PatternExpr::control_traces resolves signal bus on silent every and weight
       ),
     ),
   )
-  let note_leaf = PatternExpr(Play(@sound.Note(@sound.default_sound)))
+  let note_leaf = PatternExpr(Play(@palette.Note(@palette.default_sound)))
   let weighted = PatternExpr(
     Combine(
       Weighted(@pattern.WeightedSlots([(silent_every, 1), (note_leaf, 2)])),

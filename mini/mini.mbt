@@ -24,7 +24,7 @@
 ///   `.jux(fast(k)|slow(k)|rev)` — split stereo, apply f to right channel
 pub fn parse(
   input : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> @score.Pattern raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   check_length(input)

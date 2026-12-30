@@ -3,7 +3,7 @@
 /// and `?` is a mistake.
 fn heading_with(
   read_texts : Array[String],
-) -> (String, @sound.Catalog) -> @mini.Heading raise @mini.SourceProblem {
+) -> (String, @palette.Catalog) -> @mini.Heading raise @mini.SourceProblem {
   (text, given) => {
     read_texts.push(text)
     guard text.find("--\n") is Some(end) else {

@@ -1,6 +1,6 @@
 ///|
 priv enum TransportOp {
-  ChangeTempo(@transport.Tempo)
+  ChangeTempo(@meter.Tempo)
   StopClock
   StartClock
 }
@@ -56,7 +56,7 @@ test "prop: tracks on one clock match independent sequencers across tempo, start
     let milli = (milli_raw.to_uint64() % 1000000UL).reinterpret_as_int64() + 1L
     let track_count = (tracks_raw % 5U).reinterpret_as_int() + 1
     let patterns = make_track_patterns(track_count, steps_raw, rests_raw)
-    let sample_rate = @transport.SampleRate(rate.to_double())
+    let sample_rate = @meter.SampleRate(rate.to_double())
     let initial_tempo = millibeats(milli.to_int())
     let block_lengths = lengths(raw_lengths)
     let until = 20000L
@@ -140,7 +140,7 @@ test "prop: tracks on one clock match independent sequencers across tempo, start
         limit - sample
       }).to_int()
       i += 1
-      let frames = @transport.BlockFrames(length)
+      let frames = @meter.BlockFrames(length)
 
       assert_true(shared_clock.begin_block(frames) is Completed)
       for t in 0..<track_count {
@@ -184,7 +184,7 @@ test "prop: tracks on one clock match independent sequencers when observing all 
     let milli = (milli_raw.to_uint64() % 1000000UL).reinterpret_as_int64() + 1L
     let track_count = (tracks_raw % 4U).reinterpret_as_int() + 1
     let patterns = make_track_patterns(track_count, steps_raw, rests_raw)
-    let sample_rate = @transport.SampleRate(rate.to_double())
+    let sample_rate = @meter.SampleRate(rate.to_double())
     let initial_tempo = millibeats(milli.to_int())
     let block_lengths = lengths(raw_lengths)
     let until = 16000L
@@ -227,7 +227,7 @@ test "prop: tracks on one clock match independent sequencers when observing all 
         until - sample
       }).to_int()
       i += 1
-      let frames = @transport.BlockFrames(length)
+      let frames = @meter.BlockFrames(length)
 
       assert_true(shared_clock.begin_block(frames) is Completed)
       for t in 0..<track_count {
@@ -267,7 +267,7 @@ test "prop: a single tempo change on the shared clock reaches every track at the
     let first = millibeats((first_raw % 1000000U).reinterpret_as_int() + 1)
     let second = millibeats((second_raw % 1000000U).reinterpret_as_int() + 1)
     let track_count = (tracks_raw % 5U).reinterpret_as_int() + 2
-    let sample_rate = @transport.SampleRate(rate.to_double())
+    let sample_rate = @meter.SampleRate(rate.to_double())
     let block_lengths = lengths(raw_lengths)
     let change_at = (change_raw.to_uint64() % 8000UL).reinterpret_as_int64() +
       1L
@@ -308,7 +308,7 @@ test "prop: a single tempo change on the shared clock reaches every track at the
         limit - sample
       }).to_int()
       i += 1
-      let frames = @transport.BlockFrames(length)
+      let frames = @meter.BlockFrames(length)
       assert_true(clock.begin_block(frames) is Completed)
       for t in 0..<track_count {
         assert_true(tracks[t].begin_block() is Ready)
@@ -383,7 +383,7 @@ test "prop: a single restart on the shared clock reaches every track at the same
     for t in 0..<track_count {
       patterns[t][0] = Some(t * 1000)
     }
-    let sample_rate = @transport.SampleRate(rate.to_double())
+    let sample_rate = @meter.SampleRate(rate.to_double())
     let tempo = millibeats(milli.to_int())
     let block_lengths = lengths(raw_lengths)
     let until = 16000L
@@ -399,9 +399,7 @@ test "prop: a single restart on the shared clock reaches every track at the same
     clock.start()
     let before_blocks = (before_raw % 8U).reinterpret_as_int()
     for b in 0..<=before_blocks {
-      let frames = @transport.BlockFrames(
-        block_lengths[b % block_lengths.length()],
-      )
+      let frames = @meter.BlockFrames(block_lengths[b % block_lengths.length()])
       assert_true(clock.begin_block(frames) is Completed)
       for t in 0..<track_count {
         assert_true(tracks[t].begin_block() is Ready)
@@ -425,7 +423,7 @@ test "prop: a single restart on the shared clock reaches every track at the same
       assert_true(tracks[t].next_onset() is End)
       assert_true(tracks[t].next_step() is End)
     }
-    assert_true(clock.begin_block(@transport.BlockFrames(128)) is Completed)
+    assert_true(clock.begin_block(@meter.BlockFrames(128)) is Completed)
     for t in 0..<track_count {
       assert_true(tracks[t].begin_block() is Ready)
       assert_true(tracks[t].next_onset() is End)
@@ -460,7 +458,7 @@ test "prop: a single restart on the shared clock reaches every track at the same
         until - sample
       }).to_int()
       i += 1
-      let frames = @transport.BlockFrames(length)
+      let frames = @meter.BlockFrames(length)
       assert_true(clock.begin_block(frames) is Completed)
       for t in 0..<track_count {
         assert_true(tracks[t].begin_block() is Ready)
@@ -488,8 +486,8 @@ test "prop: a single restart on the shared clock reaches every track at the same
 
 ///|
 test "a shared tempo change takes effect on every track in the next block" {
-  let sample_rate = @transport.SampleRate(48000.0)
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), sample_rate)
+  let sample_rate = @meter.SampleRate(48000.0)
+  let clock = @transport.Clock::at_start(@meter.Tempo(120.0), sample_rate)
   let steps_a = @transport.Steps::over([Some(1), None, Some(2), None], cycles=1)
   let steps_b = @transport.Steps::over(
     [Some(10), Some(20), Some(30), Some(40)],
@@ -497,14 +495,14 @@ test "a shared tempo change takes effect on every track in the next block" {
   )
   let track_a = @transport.Track(steps_a, clock)
   let track_b = @transport.Track(steps_b, clock)
-  let frames = @transport.BlockFrames(48000)
+  let frames = @meter.BlockFrames(48000)
 
   clock.start()
   assert_true(clock.begin_block(frames) is Completed)
   assert_true(track_a.begin_block() is Ready)
   assert_true(track_a.next_onset() is Step(payload=Some(1), ..))
   // Change tempo mid-block before track_b even begins reading this block.
-  clock.set_tempo(@transport.Tempo(240.0))
+  clock.set_tempo(@meter.Tempo(240.0))
   while track_a.next_onset() is Step(..) {
 
   }
@@ -535,8 +533,8 @@ test "a shared tempo change takes effect on every track in the next block" {
 ///|
 test "each instrument takes its edits when its track begins the shared block" {
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(120.0),
+    @meter.SampleRate(48000.0),
   )
   let sixteenths = @transport.StepRate(steps=16)
   let triplets = @transport.StepRate(steps=12)
@@ -545,7 +543,7 @@ test "each instrument takes its edits when its track begins the shared block" {
   let kick_track = @transport.Track(kick, clock)
   let hat_track = @transport.Track(hat, clock)
   clock.start()
-  assert_eq(clock.begin_block(@transport.BlockFrames(16001)), Completed)
+  assert_eq(clock.begin_block(@meter.BlockFrames(16001)), Completed)
   assert_eq(kick_track.begin_block(), Ready)
   kick[0] = Some("accent")
   hat[0] = Some("open")
@@ -571,7 +569,7 @@ test "each instrument takes its edits when its track begins the shared block" {
   assert_true(kick_track.next_onset() is End)
   assert_true(hat_track.next_onset() is End)
   // At sample 24,000 both instruments play triplets together.
-  assert_eq(clock.begin_block(@transport.BlockFrames(8000)), Completed)
+  assert_eq(clock.begin_block(@meter.BlockFrames(8000)), Completed)
   assert_eq(kick_track.begin_block(), Ready)
   assert_eq(hat_track.begin_block(), Ready)
   assert_true(
@@ -586,13 +584,13 @@ test "each instrument takes its edits when its track begins the shared block" {
 
 ///|
 test "a track must drain each block and can play it only once" {
-  let sample_rate = @transport.SampleRate(48000.0)
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), sample_rate)
+  let sample_rate = @meter.SampleRate(48000.0)
+  let clock = @transport.Clock::at_start(@meter.Tempo(120.0), sample_rate)
   let track = @transport.Track(
     @transport.Steps::over([Some(1), Some(2), Some(3), Some(4)], cycles=1),
     clock,
   )
-  let frames = @transport.BlockFrames(48000)
+  let frames = @meter.BlockFrames(48000)
 
   clock.start()
   assert_true(clock.begin_block(frames) is Completed)
@@ -610,13 +608,13 @@ test "a track must drain each block and can play it only once" {
 
 ///|
 test "resetting a running clock discards unread steps" {
-  let sample_rate = @transport.SampleRate(48000.0)
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), sample_rate)
+  let sample_rate = @meter.SampleRate(48000.0)
+  let clock = @transport.Clock::at_start(@meter.Tempo(120.0), sample_rate)
   let track = @transport.Track(
     @transport.Steps::over([Some(1), Some(2), Some(3), Some(4)], cycles=1),
     clock,
   )
-  let frames = @transport.BlockFrames(48000)
+  let frames = @meter.BlockFrames(48000)
 
   clock.start()
   assert_true(clock.begin_block(frames) is Completed)

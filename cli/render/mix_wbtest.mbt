@@ -16,7 +16,7 @@ fn loaded(text : String) -> @check.AcceptedScore raise {
   for sample in score.cue.samples() {
     let pcm : PCM = match sample.waveform {
       Generated(generator) =>
-        { values: @sounds.generate(generator, offline_rate()), layout: Mono, }
+        { values: @presets.generate(generator, offline_rate()), layout: Mono, }
       Recorded => {
         let bytes = @bank.file(sample.sound.name())
         PCM::decode(sample, bytes.map(bytes => (bytes, Preserve)))
@@ -29,7 +29,7 @@ fn loaded(text : String) -> @check.AcceptedScore raise {
 
 ///|
 test "a preserved file that only fits in mono is refused without fallback" {
-  let sample = @sounds.recorded()[0]
+  let sample = @presets.recorded()[0]
   let store = try! @moondsp.SampleStore(
     max_entries=64,
     max_frames=FrameCount(2),
@@ -41,7 +41,7 @@ test "a preserved file that only fits in mono is refused without fallback" {
   try
     PCM::decode(sample, Some((bytes, Preserve))).register(store, sample)
   catch {
-    UnusableSample(_, @sounds.SampleRefused::Limit(_, Memory)) => ()
+    UnusableSample(_, @presets.SampleRefused::Limit(_, Memory)) => ()
     error => raise error
   } noraise {
     _ => fail("stereo needs four scalars")
@@ -51,7 +51,7 @@ test "a preserved file that only fits in mono is refused without fallback" {
 
 ///|
 test "converted length refusal retains the sample and the store diagnostic" {
-  let sample = @sounds.recorded()[0]
+  let sample = @presets.recorded()[0]
   let store = accepted("silence()").store
   // At 1 Hz, 31 frames exceed the host's 30 seconds at 48 kHz. Conversion
   // would fail on the first value if admission happened after making PCM.
@@ -64,7 +64,7 @@ test "converted length refusal retains the sample and the store diagnostic" {
   try
     PCM::decode(sample, Some((bytes, Preserve))).register(store, sample)
   catch {
-    UnusableSample(s, @sounds.SampleRefused::Limit(refused, Length)) =>
+    UnusableSample(s, @presets.SampleRefused::Limit(refused, Length)) =>
       assert_true(s == sample && refused == sample)
     error => raise error
   } noraise {

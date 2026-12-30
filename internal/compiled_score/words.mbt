@@ -121,7 +121,7 @@ fn Reader::place(self : Reader) -> Place {
     let at = self.int()
     let least = self.double()
     let most = self.double()
-    @sound.EffectValue::{ at, least, most, may_rest: self.flag(), }
+    @palette.EffectValue::{ at, least, most, may_rest: self.flag(), }
   })
   let readers = self.list(() => self.int())
   let ways = self.list(() => self.int())
@@ -174,7 +174,7 @@ pub fn Output::words(
 /// The score that `Output::words` wrote with the same catalog, and the slots of its samples.
 pub fn Output::from_words(
   words : FixedArray[Int32],
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> (Output, ReadOnlyArray[Int32]) {
   let reader = Reader::{ words, at: 0, }
   let samples = reader.list(() => reader.int())

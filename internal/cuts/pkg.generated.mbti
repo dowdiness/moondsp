@@ -2,15 +2,15 @@
 package "dowdiness/moondsp/internal/cuts"
 
 import {
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/time",
-  "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
 }
 
 // Values
 pub const MAX_FRAMES : Int64 = 1073741823
 
-pub fn measure(@time.Rational, @transport.SampleRate, @transport.Tempo, credit? : Int64) -> Span raise MeasureError
+pub fn measure(@time.Rational, @meter.SampleRate, @meter.Tempo, credit? : Int64) -> Span raise MeasureError
 
 // Errors
 pub(all) suberror MeasureError {
@@ -58,7 +58,7 @@ pub(open) trait Cursor {
 }
 
 pub(open) trait Ending {
-  fn window(Self, Span, @transport.SampleRate, @transport.Tempo) -> Window raise WindowError
+  fn window(Self, Span, @meter.SampleRate, @meter.Tempo) -> Window raise WindowError
 }
 
 pub(open) trait Performance {

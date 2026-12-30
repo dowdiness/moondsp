@@ -18,7 +18,7 @@ fn[T] play_edits(
   steps : @transport.Steps[T],
   view : @transport.LoopView[T],
   cue : @transport.Cue[T],
-  frames : @transport.BlockFrames,
+  frames : @meter.BlockFrames,
   sixteenths : @transport.StepRate,
   triplets : @transport.StepRate,
   swung : @transport.Timing,
@@ -83,13 +83,13 @@ fn[T] play(
   }
   let sequencer = @transport.Sequencer(
     steps,
-    @transport.Tempo(1000.0),
-    sample_rate=@transport.SampleRate(48000.0),
+    @meter.Tempo(1000.0),
+    sample_rate=@meter.SampleRate(48000.0),
   ) catch {
     _ => abort("sequencer")
   }
-  let frames = @transport.BlockFrames(128) catch { _ => abort("frames") }
-  let slower = @transport.Tempo(500.0) catch { _ => abort("tempo") }
+  let frames = @meter.BlockFrames(128) catch { _ => abort("frames") }
+  let slower = @meter.Tempo(500.0) catch { _ => abort("tempo") }
   let sixteenths = try! @transport.StepRate(steps=16)
   let triplets = try! @transport.StepRate(steps=12)
   let swung = @transport.Timing(swing=0.25, delay=0.05) catch {
@@ -160,8 +160,8 @@ fn[T] play_shared(
     _ => abort("steps")
   }
   let clock = @transport.Clock::at_start(
-    @transport.Tempo(1000.0),
-    @transport.SampleRate(48000.0),
+    @meter.Tempo(1000.0),
+    @meter.SampleRate(48000.0),
   ) catch {
     _ => abort("clock")
   }
@@ -173,8 +173,8 @@ fn[T] play_shared(
   let track_b = @transport.Track(notes_b, clock, timing=timing_b)
   let main = track_a.main
   let fill = track_a.cue(alt_a)
-  let frames = @transport.BlockFrames(128) catch { _ => abort("frames") }
-  let slower = @transport.Tempo(500.0) catch { _ => abort("tempo") }
+  let frames = @meter.BlockFrames(128) catch { _ => abort("frames") }
+  let slower = @meter.Tempo(500.0) catch { _ => abort("tempo") }
   clock.start()
   let mut sum = 0.0
   for block in 0..<1000 {

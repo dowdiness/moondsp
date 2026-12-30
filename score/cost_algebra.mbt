@@ -31,6 +31,16 @@ pub struct QueryCost {
 }
 
 ///|
+pub fn QueryCost::metric(self : QueryCost, metric : QueryCostMetric) -> Double {
+  match metric {
+    Events => self.events
+    Work => self.work
+    Depth => self.depth.to_double()
+    Magnitude => self.magnitude
+  }
+}
+
+///|
 /// Which query-cost dimension to attribute to a sub-document.
 #internal(score_compilation)
 #derive(Eq, Debug)

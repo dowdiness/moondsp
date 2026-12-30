@@ -20,7 +20,7 @@ fn wav_bytes(
 ///|
 test "recordings preserve gain and stereo polarity, and load at the catalog pitch" {
   let root = @moondsp.RootPitch(69.0)
-  let bank = @sound.Catalog::standard().add_sample("breath", root~)
+  let bank = @palette.Catalog::standard().add_sample("breath", root~)
   let breath = bank.sample(bank.find("breath").unwrap()).unwrap()
   let store = try! @moondsp.SampleStore(
     max_entries=64,
@@ -33,7 +33,7 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
     channels=2,
   )
   let (pcm, layout) = @sample_assets.prepare_pcm(wav, rate, channels=Mono)
-  @sounds.register_pcm(store, breath, pcm, layout~)
+  @presets.register_pcm(store, breath, pcm, layout~)
   let number = @moondsp.SampleNumber::assume_valid(
     breath.sound.slot.to_double(),
   )
@@ -50,9 +50,9 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
   assert_true(
     raised(() => {
       let (pcm, layout) = @sample_assets.prepare_pcm(longer, rate)
-      @sounds.register_pcm(store, breath, pcm, layout~)
+      @presets.register_pcm(store, breath, pcm, layout~)
     })
-    is Some(@sounds.SampleRefused::Limit(_, Length)),
+    is Some(@presets.SampleRefused::Limit(_, Length)),
   )
   assert_eq(read(69.0, 2), [0.125, 0.0])
 }

@@ -13,10 +13,10 @@ fn browser_plays_offline_render(
     max_frames=FrameCount(72000),
     capacity=ScalarCount(86400),
   )
-  @sounds.load_generated(store, rate)
+  @presets.load_generated(store, rate)
   let player = @player.Player(
     @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store),
-    @sounds.standard(),
+    @presets.standard(),
   )
   assert_true(player.set_gain(0.3))
   player.compile(source).start()

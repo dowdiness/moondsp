@@ -124,7 +124,7 @@ pub suberror VoicePatchError {
   /// The voice's patch refused a parameter or binding.
   InvalidPatch(@moondsp.PatchError)
   /// A host-defined instrument control declaration was rejected.
-  InvalidControl(@sound.ControlSpecError)
+  InvalidControl(@palette.ControlSpecError)
   /// A declared instrument control was never bound to any DSP target.
   UnboundControl(String)
 }
@@ -150,7 +150,7 @@ pub impl Show for VoicePatchError with fn output(self, logger) {
 struct VoicePatch {
   patch : @moondsp.Patch[@moondsp.PatchControl]
   body : @moondsp.Patch[@moondsp.PatchControl]?
-  controls : ReadOnlyArray[@sound.ControlSpec]
+  controls : ReadOnlyArray[@palette.ControlSpec]
   voices : Int32
 }
 
@@ -171,7 +171,7 @@ pub fn VoicePatch::body(
 ///|
 pub fn VoicePatch::controls(
   self : VoicePatch,
-) -> ReadOnlyArray[@sound.ControlSpec] {
+) -> ReadOnlyArray[@palette.ControlSpec] {
   self.controls
 }
 
@@ -259,7 +259,7 @@ pub fn InstrumentControl::bind(
 /// `.param(...)` resolution and live `Player` control lookups.
 struct InstrumentBuilder {
   builder : @moondsp.PatchBuilder[@moondsp.PatchControl]
-  table : @sound.ControlTableBuilder
+  table : @palette.ControlTableBuilder
 }
 
 ///|
@@ -267,7 +267,7 @@ struct InstrumentBuilder {
 /// instrument's shared body patch.
 struct BodyBuilder {
   builder : @moondsp.PatchBuilder[@moondsp.PatchControl]
-  table : @sound.ControlTableBuilder
+  table : @palette.ControlTableBuilder
 }
 
 ///|
@@ -297,7 +297,7 @@ pub fn InstrumentBuilder::onset(
   min~ : Double = 0.0,
   max~ : Double = 1.0,
   default~ : Double = 0.0,
-) -> InstrumentControl raise @sound.ControlSpecError {
+) -> InstrumentControl raise @palette.ControlSpecError {
   let key = self.table.add(name, ownership=VoiceOnset, min~, max~, default~)
   { builder: self.builder, key, min, max, default, }
 }
@@ -311,7 +311,7 @@ pub fn InstrumentBuilder::follow(
   min~ : Double = 0.0,
   max~ : Double = 1.0,
   default~ : Double = 0.0,
-) -> InstrumentControl raise @sound.ControlSpecError {
+) -> InstrumentControl raise @palette.ControlSpecError {
   let key = self.table.add(name, ownership=VoiceFollow, min~, max~, default~)
   { builder: self.builder, key, min, max, default, }
 }
@@ -326,7 +326,7 @@ pub fn BodyBuilder::live(
   min~ : Double = 0.0,
   max~ : Double = 1.0,
   default~ : Double = 0.0,
-) -> InstrumentControl raise @sound.ControlSpecError {
+) -> InstrumentControl raise @palette.ControlSpecError {
   let key = self.table.add(name, ownership=SharedLive, min~, max~, default~)
   { builder: self.builder, key, min, max, default, }
 }
@@ -364,15 +364,15 @@ pub fn VoicePatch::instrument(
   voices~ : Int32,
   voice~ : (@moondsp.PatchBuilder[@moondsp.PatchControl], InstrumentBuilder) -> @moondsp.Signal[
     @moondsp.PatchControl,
-  ] raise @sound.ControlSpecError,
+  ] raise @palette.ControlSpecError,
   body? : (@moondsp.PatchBuilder[@moondsp.PatchControl], BodyBuilder) -> @moondsp.StereoSignal[
     @moondsp.PatchControl,
-  ] raise @sound.ControlSpecError,
+  ] raise @palette.ControlSpecError,
 ) -> VoicePatch raise VoicePatchError {
   if voices <= 0 {
     raise NonPositiveVoices(voices)
   }
-  let table = @sound.ControlTableBuilder()
+  let table = @palette.ControlTableBuilder()
   let patch = @moondsp.Patch::build_with(
     b => {
       voice(b, { builder: b, table, }) catch {
@@ -417,7 +417,7 @@ pub fn VoicePatch::instrument(
 ///|
 /// What a score can do to its envelope. With all of its parts bound, `Hold` to that
 /// of a `Shape`, it can change each of them.
-fn VoicePatch::shaping(self : VoicePatch) -> @sound.Shaping {
+fn VoicePatch::shaping(self : VoicePatch) -> @palette.Shaping {
   let keys = self.patch.bindings().keys()
   let parts : Array[@moondsp.PatchControl] = [Attack, Decay, Sustain, Release]
   if self.patch.takes_shape(hold=Hold, parts~) {
@@ -520,16 +520,16 @@ pub fn SamplerVoice::to_patch(
 #derive(Eq, Debug)
 pub suberror SoundsError {
   /// An instrument's voice patch failed to build.
-  InvalidInstrumentVoice(@sound.Sound, VoicePatchError)
+  InvalidInstrumentVoice(@palette.Sound, VoicePatchError)
   /// The sampler's voice patch failed to build.
   InvalidSamplerVoice(VoicePatchError)
   /// The sampler's voice patch binds an instrument-local control, which samples
   /// cannot declare (ADR-0049).
   SamplerInstrumentControl(@moondsp.PatchControl)
   /// Registering a host instrument name failed validation.
-  InvalidInstrumentName(@sound.SoundNameError)
+  InvalidInstrumentName(@palette.SoundNameError)
   /// The sound is not an instrument of this sound bank.
-  UnknownInstrument(@sound.Sound)
+  UnknownInstrument(@palette.Sound)
 }
 
 ///|
@@ -558,7 +558,7 @@ pub impl Show for SoundsError with fn output(self, logger) {
 /// for each of its instruments in slot order, and one for the sampler. The
 /// browser host and offline renderer share one.
 struct Sounds {
-  catalog : @sound.Catalog
+  catalog : @palette.Catalog
   voices : ReadOnlyArray[VoicePatch]
   sampler : VoicePatch
   /// In the order of the effects of the catalog.
@@ -568,7 +568,7 @@ struct Sounds {
 ///|
 /// The catalog declares exactly the controls of the voices.
 fn Sounds::of(
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   voices : Array[VoicePatch],
   sampler : VoicePatch,
 ) -> Sounds {
@@ -586,11 +586,11 @@ fn Sounds::of(
 /// Parse the patch of every built-in instrument, drums included, and the sampler
 /// once into a total `Sounds` bank. Raises `SoundsError` naming the exact sound that failed.
 pub fn Sounds::Sounds(
-  instrument~ : (@sound.Sound) -> VoicePatch raise VoicePatchError,
+  instrument~ : (@palette.Sound) -> VoicePatch raise VoicePatchError,
   sampler~ : () -> VoicePatch raise VoicePatchError,
 ) -> Sounds raise SoundsError {
   let voices = [
-    for sound in @sound.standard_instruments => {
+    for sound in @palette.standard_instruments => {
       instrument(sound) catch {
         error => raise InvalidInstrumentVoice(sound, error)
       }
@@ -603,7 +603,7 @@ pub fn Sounds::Sounds(
   if sampler.body is Some(body) && first_instrument_param(body) is Some(key) {
     raise SamplerInstrumentControl(key)
   }
-  Sounds::of(@sound.Catalog::standard(), voices, sampler)
+  Sounds::of(@palette.Catalog::standard(), voices, sampler)
 }
 
 ///|
@@ -611,7 +611,7 @@ pub fn Sounds::Sounds(
 /// that is not an instrument of this bank.
 pub fn Sounds::instrument(
   self : Sounds,
-  instrument : @sound.Sound,
+  instrument : @palette.Sound,
 ) -> VoicePatch raise SoundsError {
   guard self.catalog.instrument(instrument) is Some(_) else {
     raise UnknownInstrument(instrument)
@@ -662,7 +662,7 @@ fn add_instrument_inner(
 ///|
 /// The sounds a score can name: the instruments of this bank and the standard
 /// samples. Add local samples to it with `Catalog::add_sample`.
-pub fn Sounds::catalog(self : Sounds) -> @sound.Catalog {
+pub fn Sounds::catalog(self : Sounds) -> @palette.Catalog {
   self.catalog
 }
 
@@ -704,14 +704,14 @@ pub fn add_part(
   sounds : Sounds,
   name : String,
   input~ : String,
-) -> Sounds raise @sound.SoundNameError {
+) -> Sounds raise @palette.SoundNameError {
   { ..sounds, catalog: sounds.catalog.add_part(name, input~), }
 }
 
 ///|
 /// The same sounds beside the samples of `catalog`, whose names they cannot take.
 #internal(sound_bank)
-pub fn with_samples_of(sounds : Sounds, catalog : @sound.Catalog) -> Sounds {
+pub fn with_samples_of(sounds : Sounds, catalog : @palette.Catalog) -> Sounds {
   { ..sounds, catalog: sounds.catalog.with_samples_of(catalog), }
 }
 

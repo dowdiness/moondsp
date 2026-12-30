@@ -440,7 +440,7 @@ fn[L] validate_pattern_tree(
 ///|
 /// `catalog` must have `control`, and it must take every one of `values`.
 fn require_control(
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   control : @score.ScoreControl,
   values : Array[Double],
 ) -> Unit raise SourceProblem {
@@ -476,8 +476,8 @@ fn require_control(
 
 ///|
 fn require_issued(
-  catalog : @sound.Catalog,
-  sound : @sound.Sound,
+  catalog : @palette.Catalog,
+  sound : @palette.Sound,
 ) -> Unit raise SourceProblem {
   guard catalog.contains(sound) else {
     raise Mistake(0, "sound '\{sound.name()}' is from another catalog")
@@ -488,7 +488,7 @@ fn require_issued(
 /// Validate catalog membership, pitch finiteness, and construction limits.
 fn validate_pattern_expr(
   expr : @score.PatternExpr,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   visits : Ref[Int32],
   depth : Int32,
 ) -> Unit raise SourceProblem {
@@ -552,7 +552,10 @@ fn validate_pattern_expr(
 
 ///|
 /// The entry of a sample that a validated score names.
-fn own_sample(catalog : @sound.Catalog, sound : @sound.Sound) -> @sound.Sample {
+fn own_sample(
+  catalog : @palette.Catalog,
+  sound : @palette.Sound,
+) -> @palette.Sample {
   guard catalog.sample(sound) is Some(sample) else {
     abort("a validated score names only the samples of its catalog")
   }
@@ -562,9 +565,9 @@ fn own_sample(catalog : @sound.Catalog, sound : @sound.Sound) -> @sound.Sample {
 ///|
 fn collect_heard_samples(
   expr : @score.PatternExpr,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
   seen : Set[Int32],
-  samples : Array[@sound.Sample],
+  samples : Array[@palette.Sample],
 ) -> Unit {
   expr.each_heard_sample(sound => {
     let sample = own_sample(catalog, sound)
@@ -577,11 +580,11 @@ fn collect_heard_samples(
 ///|
 fn prepare_pattern(
   pattern : @score.Pattern,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> ComposedScore raise SourceProblem {
   let expr = pattern.expr()
   let seen : Set[Int32] = Set([])
-  let samples : Array[@sound.Sample] = []
+  let samples : Array[@palette.Sample] = []
   let visits = Ref(0)
   validate_pattern_expr(expr, catalog, visits, 0)
   collect_heard_samples(expr, catalog, seen, samples)
@@ -603,11 +606,11 @@ fn prepare_pattern(
 fn prepare_song(
   song : @song.Song[@score.Pattern],
   repeat : Bool,
-  catalog : @sound.Catalog,
+  catalog : @palette.Catalog,
 ) -> ComposedScore raise SourceProblem {
   let expr_song = song.map(@score.Pattern::expr)
   let seen : Set[Int32] = Set([])
-  let samples : Array[@sound.Sample] = []
+  let samples : Array[@palette.Sample] = []
   let visits = Ref(0)
   let visited_sections : Array[@song.Section[@score.PatternExpr]] = []
   let outline : Array[PartOutline] = []

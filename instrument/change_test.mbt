@@ -5,7 +5,7 @@
 
 ///|
 fn cue_of(player : @player.Player, text : String) -> @player.Cue raise {
-  let { score, sounds, .. } = @instrument.read(text, @sounds.standard())
+  let { score, sounds, .. } = @instrument.read(text, @presets.standard())
   player.compile(score, sounds~)
 }
 
@@ -21,7 +21,7 @@ fn play_both(
 
 ///|
 fn player_for_changes() -> @player.Player raise {
-  @render.player(sample_rate=RATE, block_size=128, sounds=@sounds.standard())
+  @render.player(sample_rate=RATE, block_size=128, sounds=@presets.standard())
 }
 
 ///|
@@ -401,7 +401,7 @@ test "voices of new sounds are observed too" {
 ///|
 test "the sounds of a cue are those of the player with more of them" {
   let player = player_for_changes()
-  let host = @sounds.standard()
+  let host = @presets.standard()
   let { score, sounds, .. } = @instrument.read(
     pad("saw", 900) + "note(\"c4\").s(\"pad\")",
     host,
