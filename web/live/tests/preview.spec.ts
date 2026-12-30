@@ -47,14 +47,14 @@ for (const [what, preview] of Object.entries(PREVIEWS)) {
     const until = left.length - 0.03 * RATE;
     expect(Math.abs(left.at(-1)!)).toBeLessThan(0.001);
     expect(left.length).toBeGreaterThanOrEqual(load ? FRAMES : 0.85 * RATE);
-    expect(Math.max(...left)).toBeGreaterThan(0.02);
+    expect(left.some(sample => sample > 0.02)).toBe(true);
     expect([...left.slice(0, until)]).toEqual(heard(preview.text, until, entries, load));
   });
 }
 
 test("one previewer plays one sound after the other, and says why it cannot", () => {
   const previewer = new Previewer(wasm, RATE);
-  const { recording } = { recording: PREVIEWS["a recording"] };
+  const recording = PREVIEWS["a recording"];
   const first = previewer.render(recording);
   previewer.render(PREVIEWS["a stereo file of the user"]);
   previewer.render(PREVIEWS["a built-in sound"]);

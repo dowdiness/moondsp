@@ -172,12 +172,17 @@ pub fn edit_draft(draft : @mini.Draft, transaction : String) -> String {
 #export_name("prepare_playback")
 pub fn prepare_playback(
   draft : @mini.Draft,
-  on_identities : (Array[Double]) -> Unit,
+  on_identities : (FixedArray[Double]) -> Unit,
   on_refused : (String) -> Unit,
 ) -> Unit {
   match draft.prepare_playback() {
     Ok(input) =>
-      on_identities(input.identities().map(number => number.to_double()))
+      // Only a FixedArray is an array of JavaScript.
+      on_identities(
+        FixedArray::from_iter(
+          input.identities().iter().map(number => number.to_double()),
+        ),
+      )
     Err(diagnostic) => on_refused(diagnostic.problem.to_string())
   }
 }

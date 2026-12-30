@@ -1,3 +1,4 @@
+import { Draft } from "../src/authoring";
 import { expect, test } from "@playwright/test";
 import { BLOCK_FRAMES } from "../../sound-ring.js";
 import { ScoreProgram } from "../src/score-program";
@@ -102,4 +103,16 @@ test("the engine rests when nothing is wanted, and does nothing before the first
   expect(player.engine.work()).toBe("ahead");
   player.control.hush();
   expect(player.engine.work()).toBe("silent");
+});
+
+test("a document finds the notes that the engine plays from it", () => {
+  const text = 'sound beep(pitch) { output saw(pitch) * decay(0.2); }\nlet a = note("c4 e4*2"); a.s("beep").fast(4)';
+  const draft = new Draft(text);
+  const player = new ScorePlayer();
+  player.control.want(1);
+  player.send(1, 1, draft.prepare());
+  player.listen(200);
+  const rows = player.reportsOf("observations").flatMap(({ onsets }) => onsets);
+  const names = draft.locateOnsets(rows).map(place => place && text.slice(place.from, place.to));
+  expect(new Set(names)).toEqual(new Set(["c4", "e4"]));
 });
