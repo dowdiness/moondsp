@@ -27,6 +27,11 @@ Sound and timing are as before
 - In a sound with more than 41 inputs, a fixed value over a pattern for one of them no longer stops a note from
   following the others.
 
+### Effects while a score plays
+
+- A sound that is added before or inside a `.jux`, or taken away there, no longer starts the `ramp`, `.fadeIn` and
+  `.fadeOut` of its pattern again. Without a `.jux` they went on already.
+
 ### Sounds in the browser editor
 
 - The live editor plays a text with sounds and effects of its own, and changes them while it
