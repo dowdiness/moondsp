@@ -47,7 +47,7 @@ fn gen_refusal() -> @cqc.Generator[Refusal] {
         window=@time.Span::cycles(0, 16),
         heaviest=[
           @song.BudgetShare(
-            source=Layer(section=Some("aurora"), name="melody"),
+            source=Layer(section=Some("aurora"), name="melody", line=None),
             usage=Measured(4550.0),
           ),
           @song.BudgetShare(

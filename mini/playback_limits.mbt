@@ -9,7 +9,7 @@ fn MiniSources::culprit_source(
   section? : String,
 ) -> @song.BudgetSource? {
   match culprit {
-    Reference(_, label=Some(name)) => Some(Layer(section~, name~))
+    Reference(_, label=Some(name)) => Some(self.layer_source(name, section?))
     Reference(_, label=None) => None
     StackBranch(stack, index) => {
       let written_as = self.stacks.get(stack).map(stack => stack.id)
@@ -29,10 +29,18 @@ fn check_expr_compilable(
   sources : MiniSources,
   anchors? : @score.SourceAnchors,
 ) -> Unit raise SourceProblem {
-  @song.check_expr_limits(expr, 0.0, work_limit=CAPTURE_WORK_LIMIT, anchors?, culprit_source=(
-    culprit,
-    section,
-  ) => sources.culprit_source(culprit, section?)) catch {
+  @song.check_expr_limits(
+    expr,
+    0.0,
+    work_limit=CAPTURE_WORK_LIMIT,
+    anchors?,
+    culprit_source=(culprit, section) => {
+      sources.culprit_source(culprit, section?)
+    },
+    cost_steps=(budget, width, costs, section) => {
+      sources.cost_steps(budget, width, costs, section?)
+    },
+  ) catch {
     err => raise SourceProblem::from_song(err)
   }
 }
@@ -82,9 +90,18 @@ fn ParsedSource::check_query_limits(
   let culprit_source = (culprit, section) => {
     self.info.sources.culprit_source(culprit, section?)
   }
+  let cost_steps = (budget, width, costs, section) => {
+    self.info.sources.cost_steps(budget, width, costs, section?)
+  }
   match self.body {
     Pattern(expr) =>
-      @song.check_pattern_limits(expr, span, anchors?, culprit_source~) catch {
+      @song.check_pattern_limits(
+        expr,
+        span,
+        anchors?,
+        culprit_source~,
+        cost_steps~,
+      ) catch {
         err => raise SourceProblem::from_song(err)
       }
     Arrangement(song, repeating) =>
@@ -95,6 +112,10 @@ fn ParsedSource::check_query_limits(
         span,
         anchors?,
         culprit_source~,
+        section_steps=cost_steps,
+        arrangement_steps=(budget, usage, width, active) => {
+          self.info.cost_steps(budget, usage, width, active, anchors?)
+        },
       ) catch {
         err => raise SourceProblem::from_song(err)
       }

@@ -59,10 +59,10 @@ pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@palette.Sample] {
 ///|
 /// How a pattern written as text goes on. `None` for a song, whose layout says it.
 pub fn ScoreInfo::repeat(self : ScoreInfo) -> @pattern.Repeat? {
-  guard self.layout is Loop && self.sources.roots.get(None) is Some(root) else {
+  guard self.layout is Loop && self.sources.roots.get(None) is Some(id) else {
     return None
   }
-  Some(root.repeat())
+  Some(self.sources.nodes[id.0].repeat())
 }
 
 ///|
@@ -79,25 +79,33 @@ fn ScoreInfo::to_song_info(self : ScoreInfo) -> @song.SongInfo {
 
 ///|
 fn ScoreInfo::to_origin_table(self : ScoreInfo) -> @song.OriginTable {
-  let definition_names : Map[Int64, String] = Map([])
+  let definitions : Map[Int64, @song.DefinitionLabel] = Map([])
   let branches : Map[@song.BranchKey, @song.BranchLabel] = Map([])
   for def in self.sources.definitions() {
-    definition_names[def.id.serial] = def.name
+    let line = self.sources.names
+      .get(def.name)
+      .map(at => TextPosition(self.sources.text, at).line)
+    definitions[def.id.serial] = { name: def.name, line, }
   }
   for stack_id, stack_branches in self.sources.branches {
     for i, branch in stack_branches {
-      let position = TextPosition(branch.text, branch.span.start)
+      let position = TextPosition(self.sources.text, branch.span.start)
       branches[{ stack_id: stack_id.0, branch_index: i + 1, }] = {
         line: position.line,
         column: position.column,
-        name: branch.name(),
+        name: self.sources.branch_name(branch),
       }
     }
   }
   let section_names = ReadOnlyArray::from_array(
     self.outline.map(part => part.section),
   )
-  Text(definition_names~, section_names~, branches~)
+  Text(definitions~, section_names~, branches~, cost_steps=(
+    budget,
+    usage,
+    width,
+    active,
+  ) => self.cost_steps(budget, usage, width, active))
 }
 
 ///|

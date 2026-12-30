@@ -43,13 +43,16 @@ export function parseManifest(bytes: Uint8Array) {
 }
 
 /** Why the draft cannot play, as the parser decided it. */
-export type SourceProblem =
-  /** The code is wrong at `at`, a UTF-16 offset into the draft's text. */
-  | Readonly<{ kind: "mistake"; at: number; message: string }>
-  /** The code is valid but more than playback can afford. */
-  | Readonly<{ kind: "over-limit"; message: string }>
-  /** The compiler broke its own invariant; the author cannot fix it. */
-  | Readonly<{ kind: "internal"; message: string }>;
+export type SourceProblem = Readonly<{
+  /**
+   * The code is wrong, or valid but more than playback can afford, or the compiler
+   * broke its own invariant, which the author cannot fix.
+   */
+  kind: "mistake" | "over-limit" | "internal";
+  /** A UTF-16 offset into the draft's text, if one place is to blame. */
+  at: number | null;
+  message: string;
+}>;
 export type DraftState = Readonly<{ text: string; version: DraftVersion; problem: SourceProblem | null }>;
 export type DraftEdit = Readonly<{ from: number; to: number; inserted: string }>;
 export type LocatedOnset = Readonly<{
@@ -169,11 +172,9 @@ function decodeProblem(raw: unknown, text: string): SourceProblem | null | undef
   if (typeof raw !== "object") return undefined;
   const { kind, at, message } = raw as Record<string, unknown>;
   if (typeof message !== "string") return undefined;
-  if (kind === "mistake") {
-    return Number.isSafeInteger(at) && Number(at) >= 0 && Number(at) <= text.length
-      ? Object.freeze({ kind, at: Number(at), message }) : undefined;
-  }
-  return kind === "over-limit" || kind === "internal" ? Object.freeze({ kind, message }) : undefined;
+  if (kind !== "mistake" && kind !== "over-limit" && kind !== "internal") return undefined;
+  if (at !== null && !(typeof at === "number" && Number.isSafeInteger(at) && at >= 0 && at <= text.length)) return undefined;
+  return Object.freeze({ kind, at, message });
 }
 
 function decodeState(raw: { text: unknown; version: unknown; problem: unknown }): DraftState {

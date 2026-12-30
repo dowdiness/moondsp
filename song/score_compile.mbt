@@ -244,8 +244,10 @@ fn MemberOrigin::to_budget_source(
   section? : String,
 ) -> BudgetSource? {
   match (self, origins) {
-    (Definition(serial), Text(definition_names~, ..)) =>
-      definition_names.get(serial).map(name => Layer(section~, name~))
+    (Definition(serial), Text(definitions~, ..)) =>
+      definitions
+      .get(serial)
+      .map(def => Layer(section~, name=def.name, line=def.line))
     (StackBranch(_, index), Programmatic(..)) =>
       Some(StackBranch(section~, index~))
     (StackBranch(stack, index), Text(branches~, ..)) =>
@@ -642,9 +644,9 @@ fn ScoreAudit::audit_peak(
     spent_in : PeakWindow[Cost],
     limit : Double,
   ) -> Spending {
-    let blame = (budget, _) => {
+    let blame = (budget, usage) => {
       self.blame(
-        budget, spent_in, eff_width, window, ticks, pools, target, maxima,
+        budget, usage, spent_in, eff_width, window, ticks, pools, target, maxima,
       )
     }
     { budget, usage: cost_usage(spent_in.value), limit, blame, }
@@ -676,6 +678,7 @@ fn ScoreAudit::audit_peak(
 fn ScoreAudit::blame(
   self : ScoreAudit,
   budget : PlaybackBudget,
+  usage : BudgetUsage,
   peak : PeakWindow[Cost],
   width : @time.Rational,
   window : @pattern.QueryWindow,
@@ -700,7 +703,12 @@ fn ScoreAudit::blame(
     // It repeats some of the queries that found the peak.
     error => abort("cannot measure a score again: \{error}")
   }
-  { heaviest, window: cycles, }
+  let steps = match self.origins {
+    Text(cost_steps~, ..) =>
+      cost_steps(budget, usage, width.to_double(), peak.active[:])
+    Programmatic(..) => []
+  }
+  { heaviest, steps, window: cycles, }
 }
 
 ///|

@@ -68,6 +68,8 @@ pub fn SourceProblem::at(self : SourceProblem) -> Int32? {
   match self {
     Mistake(at, _) | Answered(at, _, _) | OverLimit(Exhausted(_, at)) =>
       Some(at)
+    OverLimit(Budget(over)) =>
+      over.steepest().bind(step => step.position).map(p => p.at)
     OverLimit(_) | Internal(_) => None
   }
 }

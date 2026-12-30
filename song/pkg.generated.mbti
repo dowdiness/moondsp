@@ -27,19 +27,25 @@ pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
 
 pub const DEFAULT_MASTER_DRIVE : Double = 0.0
 
+pub const MAX_COST_STEPS : Int32 = 10
+
 pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
 pub const PLAYBACK_DEPTH_LIMIT : Int32 = 64
 
 pub const PLAYBACK_WORK_LIMIT : Double = 3500.0
 
-pub fn check_expr_limits(@score.PatternExpr, Double, work_limit? : Double, time_scale? : Double, from_cycle_start? : Bool, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Unit raise SongProblem
+pub const STEP_FACTOR : Double = 1.5
+
+pub fn check_expr_limits(@score.PatternExpr, Double, work_limit? : Double, time_scale? : Double, from_cycle_start? : Bool, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, cost_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[CostStep]) -> Unit raise SongProblem
 
 pub fn check_part_limit(Int32) -> Spending raise SongProblem
 
-pub fn check_pattern_limits(@score.PatternExpr, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Array[Spending] raise SongProblem
+pub fn check_pattern_limits(@score.PatternExpr, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, cost_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[CostStep]) -> Array[Spending] raise SongProblem
 
-pub fn check_timeline_limits(@timeline.Timeline[@score.PatternExpr], ReadOnlyArray[String], repeating~ : Bool, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Array[Spending] raise SongProblem
+pub fn check_timeline_limits(@timeline.Timeline[@score.PatternExpr], ReadOnlyArray[String], repeating~ : Bool, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, section_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[CostStep], arrangement_steps? : (PlaybackBudget, BudgetUsage, Double, ArrayView[Int32]) -> Array[CostStep]) -> Array[Spending] raise SongProblem
+
+pub fn format_bound_number(Double) -> String
 
 pub fn from_pattern(@score.Pattern, bpm? : Double, delay? : DelayConfig, master? : MasterConfig, catalog? : @palette.Catalog) -> Song raise SongProblem
 
@@ -55,7 +61,15 @@ pub fn magnitude_limit_error(used? : Double, source? : BudgetSource) -> SongProb
 
 pub fn nearest_limits(Array[Spending]) -> Array[Spending]
 
+pub fn query_metric_for_budget(PlaybackBudget) -> @score.QueryCostMetric?
+
 pub fn refuse_over(Array[Spending]) -> Unit raise SongProblem
+
+pub fn repeated_cost(Double, Double) -> Double
+
+pub fn section_copies(ReadOnlyArray[String], ArrayView[Int32]) -> Map[String, Double]
+
+pub fn telling_steps(Array[CostStep], BudgetUsage) -> Array[CostStep]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -92,7 +106,7 @@ pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) ->
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum BudgetSource {
   Section(name~ : String)
-  Layer(section~ : String?, name~ : String)
+  Layer(section~ : String?, name~ : String, line~ : Int32?)
   Branch(section~ : String?, line~ : Int32, column~ : Int32, name~ : String)
   StackBranch(section~ : String?, index~ : Int32)
   PoolFollowers(pool~ : String)
@@ -105,6 +119,8 @@ pub(all) enum BudgetUsage {
   Measured(Double)
   Overflow
 }
+pub fn BudgetUsage::from_double(Double) -> Self
+pub fn BudgetUsage::shown(Self) -> Self
 pub impl Add for BudgetUsage
 pub impl Compare for BudgetUsage
 
@@ -115,6 +131,7 @@ pub struct BudgetUse {
   limit : Double
   window : @time.Span?
   heaviest : ReadOnlyArray[BudgetShare]
+  steps : ReadOnlyArray[CostStep]
 }
 pub fn BudgetUse::BudgetUse(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : @time.Span, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
 pub fn BudgetUse::figures(Self) -> String
@@ -122,6 +139,8 @@ pub fn BudgetUse::percent(Self) -> String
 pub fn BudgetUse::place(Self) -> String?
 pub fn BudgetUse::refusal_lines(Self) -> Array[String]
 pub fn BudgetUse::share_lines(Self) -> Array[String]
+pub fn BudgetUse::steepest(Self) -> CostStep?
+pub fn BudgetUse::step_lines(Self) -> Array[String]
 pub fn BudgetUse::to_string(Self) -> String
 pub impl Show for BudgetUse
 
@@ -133,6 +152,19 @@ pub(all) struct CompileStats {
   reads : Int32
   depth : Int32
   comparison : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CostStep {
+  position : StepPosition?
+  code : String
+  usage : BudgetUsage
+}
+pub fn CostStep::factor(Self, Self) -> Double
+
+pub(all) struct DefinitionLabel {
+  name : String
+  line : Int32?
 }
 
 #derive(Eq, @debug.Debug)
@@ -166,7 +198,7 @@ pub fn MasterConfig::is_transparent(Self) -> Bool
 
 pub(all) enum OriginTable {
   Programmatic(section_names~ : ReadOnlyArray[String])
-  Text(definition_names~ : Map[Int64, String], section_names~ : ReadOnlyArray[String], branches~ : Map[BranchKey, BranchLabel])
+  Text(definitions~ : Map[Int64, DefinitionLabel], section_names~ : ReadOnlyArray[String], branches~ : Map[BranchKey, BranchLabel], cost_steps~ : (PlaybackBudget, BudgetUsage, Double, ArrayView[Int32]) -> Array[CostStep])
 }
 
 pub(all) struct PlacedEffect {
@@ -274,6 +306,13 @@ pub fn Spending::ratio(Self) -> Double
 pub(all) enum StackSides {
   Apart
   Joined
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StepPosition {
+  at : Int32
+  line : Int32
+  column : Int32
 }
 
 pub(all) struct WrittenStack {

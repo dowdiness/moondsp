@@ -316,15 +316,27 @@ pub(all) struct LocatedExpr {
 }
 
 ///|
+/// Source attribution for a `let` definition in text.
+#internal(mini_lowering)
+#valtype
+pub(all) struct DefinitionLabel {
+  name : String
+  line : Int32?
+}
+
+///|
 /// Source attribution table carried by a `Song` so budget diagnostics can name
 /// definitions, sections, and stack branches without `song/` depending on `mini/`.
 #internal(mini_lowering)
 pub(all) enum OriginTable {
   Programmatic(section_names~ : ReadOnlyArray[String])
   Text(
-    definition_names~ : Map[Int64, String],
+    definitions~ : Map[Int64, DefinitionLabel],
     section_names~ : ReadOnlyArray[String],
     branches~ : Map[BranchKey, BranchLabel],
+    cost_steps~ : (PlaybackBudget, BudgetUsage, Double, ArrayView[Int32]) -> Array[
+      CostStep,
+    ],
   )
 }
 

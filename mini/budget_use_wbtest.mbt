@@ -107,7 +107,7 @@ test "a budget names what spends it as the layers are named" {
       #|  "s(\"hh*64\").ply(2) (line 4)",
       #|  "s(\"hh*64\").ply(2) (line 2)",
       #|  "s(\"hh*64\").ply(2) (line 2)",
-      #|  "fast",
+      #|  "fast (line 1)",
       #|]
     ),
   )

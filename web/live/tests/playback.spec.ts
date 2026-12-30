@@ -92,11 +92,11 @@ test("the draft reports what the player would refuse as soon as the player's for
   const limit = 'section a is over the limit for notes at once (466 of 256, 182%) in cycles 0..4';
   // A configured sample rate is known before audio starts.
   const configured = harness(false, false, false, { plannedFormat: PLAYER_FORMAT, text: layered(96) });
-  expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", message: limit });
+  expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", at: null, message: limit });
   expect(configured.player.view().draftStatus).toBe("over-limit");
   configured.draft.declare([{ name: "rain", root: "A4" }]);
   configured.player.editDraft();
-  expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", message: limit });
+  expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", at: null, message: limit });
   const fitting = harness(false, false, false, { plannedFormat: PLAYER_FORMAT, text: layered(32) });
   expect(fitting.player.view().diagnostic).toBeNull();
   // A native rate is known once audio opens, and Play then sends nothing the player would refuse.

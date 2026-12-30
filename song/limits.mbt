@@ -1,5 +1,8 @@
 ///|
-fn query_metric_for_budget(budget : PlaybackBudget) -> @score.QueryCostMetric? {
+#internal(mini_lowering)
+pub fn query_metric_for_budget(
+  budget : PlaybackBudget,
+) -> @score.QueryCostMetric? {
   match budget {
     EventsPerBlock => Some(Events)
     QueryWork => Some(Work)
@@ -15,7 +18,7 @@ fn default_culprit_source(
   section : String?,
 ) -> BudgetSource? {
   match culprit {
-    Reference(_, label=Some(name)) => Some(Layer(section~, name~))
+    Reference(_, label=Some(name)) => Some(Layer(section~, name~, line=None))
     Reference(_, label=None) => None
     StackBranch(_, index) => Some(StackBranch(section~, index=index + 1))
   }
@@ -62,6 +65,9 @@ fn blame_expr(
   expr : @score.PatternExpr,
   width : Double,
   culprit_source : (@score.CostCulprit, String?) -> BudgetSource?,
+  cost_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[
+    CostStep,
+  ],
   section? : String,
   window? : @time.Span,
   anchors? : @score.SourceAnchors,
@@ -78,7 +84,12 @@ fn blame_expr(
       section?,
       anchors?,
     )
-    Blame::{ heaviest: top_heaviest(shares), window, }
+    let steps = match cost_steps {
+      Some(measure) =>
+        measure(budget, width, @score.QueryCosts(anchors?), section)
+      None => []
+    }
+    Blame::{ heaviest: top_heaviest(shares), steps, window, }
   }
 }
 
@@ -119,10 +130,13 @@ pub fn check_expr_limits(
   from_cycle_start~ : Bool = false,
   anchors? : @score.SourceAnchors,
   culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?,
+  cost_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[
+    CostStep,
+  ],
 ) -> Unit raise SongProblem {
   let cost = expr.query_cost(width, anchors?, from_cycle_start~)
   let blame = match culprit_source {
-    Some(resolve) => blame_expr(expr, width, resolve, anchors?)
+    Some(resolve) => blame_expr(expr, width, resolve, cost_steps?, anchors?)
     None => blame_nothing
   }
   refuse_over(query_spendings(cost, work_limit~, time_scale~, blame~))
@@ -136,10 +150,13 @@ pub fn check_pattern_limits(
   span : @time.Rational,
   anchors? : @score.SourceAnchors,
   culprit_source~ : (@score.CostCulprit, String?) -> BudgetSource? = default_culprit_source,
+  cost_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[
+    CostStep,
+  ],
 ) -> Array[Spending] raise SongProblem {
   let width = span.to_double()
   let cost = expr.query_cost(width, anchors?)
-  let blame = blame_expr(expr, width, culprit_source, anchors?)
+  let blame = blame_expr(expr, width, culprit_source, cost_steps?, anchors?)
   let spendings = [
     Spending::of(
       EventsPerBlock,
@@ -163,6 +180,12 @@ pub fn check_timeline_limits(
   span : @time.Rational,
   anchors? : @score.SourceAnchors,
   culprit_source~ : (@score.CostCulprit, String?) -> BudgetSource? = default_culprit_source,
+  section_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[
+    CostStep,
+  ],
+  arrangement_steps? : (PlaybackBudget, BudgetUsage, Double, ArrayView[Int32]) -> Array[
+    CostStep,
+  ],
 ) -> Array[Spending] raise SongProblem {
   let width = span.to_double()
   let sections = measure_sections(
@@ -171,6 +194,8 @@ pub fn check_timeline_limits(
     repeating,
     width,
     culprit_source,
+    section_steps?,
+    arrangement_steps?,
     anchors?,
   )
   let { depth, precision, } = sections.peak
@@ -235,7 +260,8 @@ priv struct ArrangementPeak {
 
 ///|
 /// Uses of each section in one window; infinite once a count saturates.
-fn section_copies(
+#internal(mini_lowering)
+pub fn section_copies(
   section_names : ReadOnlyArray[String],
   counts : ArrayView[Int32],
 ) -> Map[String, Double] {
@@ -251,7 +277,8 @@ fn section_copies(
 
 ///|
 /// What `copies` uses spend. Any number of free ones, even infinite, is free.
-fn repeated_cost(copies : Double, each : Double) -> Double {
+#internal(mini_lowering)
+pub fn repeated_cost(copies : Double, each : Double) -> Double {
   if each == 0.0 {
     0.0
   } else {
@@ -321,6 +348,9 @@ fn measure_section(
   width : Double,
   peak : StructuralPeak,
   culprit_source : (@score.CostCulprit, String?) -> BudgetSource?,
+  section_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[
+    CostStep,
+  ],
   anchors? : @score.SourceAnchors,
 ) -> (SectionCost, StructuralPeak) {
   let rate = section.rate().factor
@@ -337,6 +367,7 @@ fn measure_section(
       expr,
       local_width,
       culprit_source,
+      cost_steps?=section_steps,
       section=name,
       window~,
       anchors?,
@@ -416,6 +447,7 @@ fn PlacementGrid::to_spending(self : PlacementGrid) -> Spending {
     usage,
   ) => {
     heaviest: single_share(usage, Some(Section(name=self.section))),
+    steps: [],
     window: Some(self.span),
   })
 }
@@ -430,6 +462,9 @@ priv struct SectionCosts {
   spans : Array[@time.Span]
   section_names : ReadOnlyArray[String]
   culprit_source : (@score.CostCulprit, String?) -> BudgetSource?
+  arrangement_steps : ((PlaybackBudget, BudgetUsage, Double, ArrayView[Int32]) -> Array[
+    CostStep,
+  ])?
   anchors : @score.SourceAnchors?
 }
 
@@ -440,6 +475,12 @@ fn measure_sections(
   repeating : Bool,
   width : Double,
   culprit_source : (@score.CostCulprit, String?) -> BudgetSource?,
+  section_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[
+    CostStep,
+  ],
+  arrangement_steps? : (PlaybackBudget, BudgetUsage, Double, ArrayView[Int32]) -> Array[
+    CostStep,
+  ],
   anchors? : @score.SourceAnchors,
 ) -> SectionCosts raise SongProblem {
   let occurrences = song.occurrences()
@@ -471,13 +512,23 @@ fn measure_sections(
         width,
         peak,
         culprit_source,
+        section_steps?,
         anchors?,
       )
       by_name[name] = cost
       peak = next
     }
   }
-  { by_name, peak, placement, spans, section_names, culprit_source, anchors, }
+  {
+    by_name,
+    peak,
+    placement,
+    spans,
+    section_names,
+    culprit_source,
+    arrangement_steps,
+    anchors,
+  }
 }
 
 ///|
@@ -496,7 +547,12 @@ fn SectionCosts::sum(
     span,
   )
   fn blame(peak : PeakWindow[Double]) -> Blamer {
-    (budget, _) => {
+    (budget, usage) => {
+      steps: match self.arrangement_steps {
+        Some(measure) =>
+          measure(budget, usage, span.to_double(), peak.active[:])
+        None => []
+      },
       heaviest: arrangement_shares(
         self.section_names,
         self.culprit_source,
