@@ -1,5 +1,5 @@
 ///|
-/// Immutable authored metadata. The bound executable belongs to the cue.
+/// Immutable authored metadata. What a scheduler plays belongs to the cue.
 pub struct Score {
   /// The exact transport tempo carried by this score.
   tempo : @meter.Tempo

@@ -161,12 +161,12 @@ pub suberror ReplaceError {
 }
 
 ///|
-/// Only a compiled program admitted for this scheduler, format and tempo
-/// can start or replace a performance. Ownership is part of the binding.
+/// A score that its scheduler can play at `tempo`, with its sounds and effects. Only such
+/// a score can start or replace a performance.
 // `pub` keeps the layout visible to `#valtype` holders in other packages.
 #valtype
 #warnings("-pub_struct_all_private")
-pub struct ExecutableScore {
+pub struct PlayableScore {
   priv source : @session.BoundScore[PatternScheduler]
   priv tempo : @meter.Tempo
   priv stop : Int64
@@ -196,8 +196,8 @@ pub fn EndPosition::cycle(self : EndPosition) -> Double {
 }
 
 ///|
-pub fn ExecutableScore::capture_end(
-  self : ExecutableScore,
+pub fn PlayableScore::capture_end(
+  self : PlayableScore,
   end : EndPosition,
 ) -> Bool {
   end.capture(
@@ -234,7 +234,7 @@ pub fn at(
   tempo : @meter.Tempo,
   sounds~ : ReadOnlyArray[PoolSpec],
   effects~ : PlayableEffects,
-) -> ExecutableScore raise FitError {
+) -> PlayableScore raise FitError {
   let candidate = input.0
   let owner = @session.owner(candidate)
   let program = @session.program(candidate)
@@ -248,10 +248,10 @@ pub fn at(
 }
 
 ///|
-pub fn ExecutableScore::with_tempo(
-  self : ExecutableScore,
+pub fn PlayableScore::with_tempo(
+  self : PlayableScore,
   tempo : @meter.Tempo,
-) -> ExecutableScore raise FitError {
+) -> PlayableScore raise FitError {
   guard @read.fits_tempo(@session.program(self.source), tempo) else {
     raise RepeatShorterThanBlock
   }
@@ -259,7 +259,7 @@ pub fn ExecutableScore::with_tempo(
 }
 
 ///|
-pub fn ExecutableScore::tempo(self : ExecutableScore) -> @meter.Tempo {
+pub fn PlayableScore::tempo(self : PlayableScore) -> @meter.Tempo {
   self.tempo
 }
 
@@ -277,18 +277,15 @@ pub fn comparison(
 
 ///|
 /// Play it from the beginning, on a scheduler that was reset and has its sounds.
-fn ExecutableScore::begin(
-  self : ExecutableScore,
-  owner : PatternScheduler,
-) -> Unit {
+fn PlayableScore::begin(self : PlayableScore, owner : PatternScheduler) -> Unit {
   owner.clock.set_tempo(self.tempo)
   @session.restart(self.source)
   self.install(owner)
 }
 
 ///|
-fn ExecutableScore::install(
-  self : ExecutableScore,
+fn PlayableScore::install(
+  self : PlayableScore,
   owner : PatternScheduler,
 ) -> Unit {
   owner.compiled.install(self.stop, @session.catalog(self.source))
@@ -297,7 +294,7 @@ fn ExecutableScore::install(
 ///|
 /// Play the score that the scheduler took last once more, from the beginning. Allocates
 /// nothing.
-pub fn ExecutableScore::restart(self : ExecutableScore) -> Unit {
+pub fn PlayableScore::restart(self : PlayableScore) -> Unit {
   let owner = @session.owner(self.source)
   guard owner.mix.effects.playing.program is Some(program) &&
     physical_equal(program, @session.program(self.source)) else {
@@ -336,8 +333,8 @@ fn PatternScheduler::skip_to(self : PatternScheduler, at : Int64) -> Unit {
 ///
 /// It looks at all blocks from the beginning on: the score finds what plays at a moment,
 /// but a note can last longer than the part or the cycle that it was written in.
-pub fn ExecutableScore::start_for(
-  self : ExecutableScore,
+pub fn PlayableScore::start_for(
+  self : PlayableScore,
   at : Int64,
   sections~ : ArrayView[Int32],
 ) -> (Int64, Int32?) {
@@ -383,12 +380,12 @@ pub fn ExecutableScore::start_for(
 }
 
 ///|
-pub fn ExecutableScore::sounds(self : ExecutableScore) -> ArrayView[PoolSpec] {
+pub fn PlayableScore::sounds(self : PlayableScore) -> ArrayView[PoolSpec] {
   self.sounds
 }
 
 ///|
-pub fn ExecutableScore::effects(self : ExecutableScore) -> PlayableEffects {
+pub fn PlayableScore::effects(self : PlayableScore) -> PlayableEffects {
   self.effects
 }
 

@@ -83,7 +83,7 @@ pub fn Score::at(
   self : Score,
   tempo : @meter.Tempo,
   effects~ : @scheduler.PlayableEffects,
-) -> @scheduler.ExecutableScore raise @scheduler.FitError {
+) -> @scheduler.PlayableScore raise @scheduler.FitError {
   guard effects.written.length() == self.effects.written.length() else {
     abort("not the effects of this score")
   }
