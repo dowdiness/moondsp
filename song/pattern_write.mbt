@@ -269,11 +269,11 @@ fn ScoreWriter::write_control_values(
 
 ///|
 /// `child` with the effect of `call` after it. The notes stay the same.
-fn ScoreWriter::write_place(
+fn ScoreWriter::write_placed_effect(
   self : ScoreWriter,
   child : WrittenNode,
   atom : @identity.SourceAtomId,
-  call : PlaceSpec,
+  call : PlacedEffect,
   memo : Map[@score.PatternExpr, WrittenNode],
 ) -> WrittenNode raise SongProblem {
   if child.summary.shape is Empty {
@@ -303,7 +303,7 @@ fn ScoreWriter::write_place(
     )
   }
   let readers = ReadOnlyArray::from_array(readers)
-  { ..node, buses: Placed(atom, call, readers, node), has_place: true, }
+  { ..node, buses: Placed(atom, call, readers, node), has_effect: true, }
 }
 
 ///|
@@ -311,39 +311,41 @@ fn ScoreWriter::write_pattern_expr(
   self : ScoreWriter,
   expr : @score.PatternExpr,
   memo : Map[@score.PatternExpr, WrittenNode],
-  text? : LoweredText,
+  source? : SourceMap,
 ) -> WrittenNode raise SongProblem {
   if memo.get(expr) is Some(written) {
     return written
   }
-  let at = match text {
-    Some(ctx) => ctx.expr_pos.get(expr).unwrap_or(0)
-    None => 0
+  let at = if source is Some(src) && src.expr_pos.get(expr) is Some(pos) {
+    pos
+  } else {
+    0
   }
-  let atom : @identity.SourceAtomId? = match text {
-    Some(ctx) => ctx.leaf_atoms.get(expr)
-    None => None
-  }
+  let atom = source.bind(src => src.leaf_atoms.get(expr))
   fn write_child(child : @score.PatternExpr) -> WrittenNode raise SongProblem {
-    self.write_pattern_expr(child, memo, text?)
+    self.write_pattern_expr(child, memo, source?)
   }
   let raw = match expr.kind {
     Combine(Silence) => self.write_shared_silence(memo, at)
     Combine(Stack(children)) => {
-      let written_as = text.bind(ctx => ctx.stacks.get(expr))
+      let written_as = source.bind(src => src.stacks.get(expr))
       let nodes = children.iter().collect().map(write_child)
       self.emit(Stack(nodes, written_as), at)
     }
     Combine(structure) =>
       self.write_pattern_structure(structure.map(write_child), memo, at)
     Reference(id, target, ..) =>
-      match text {
-        Some(ctx) if ctx.places.get(expr) is Some(call) =>
-          self.write_place(write_child(target), call.atom, call, memo)
-        Some(ctx) => {
-          let edge = match ctx.ref_edges.get(expr) {
-            Some(edge) => edge
-            None => raise Internal("missing reference origin")
+      match source {
+        Some(src) if src.effects.get(expr) is Some(effect) =>
+          self.write_placed_effect(
+            write_child(target),
+            effect.atom,
+            effect,
+            memo,
+          )
+        Some(src) => {
+          guard src.ref_edges.get(expr) is Some(edge) else {
+            raise Internal("missing reference origin")
           }
           self.emit(Reference(write_child(target), edge, id.0), at)
         }
@@ -395,34 +397,30 @@ fn ScoreWriter::write_pattern_expr(
           self.emit(Control(base_node, control, Fixed(value)), at)
         _ => {
           let name = control.name()
-          let (_sig_span, sig_at, sig_atom) = match text {
-            Some(ctx) =>
-              match ctx.signal_atoms.get(expr) {
-                Some((start, end, sat, atom)) => (Some((start, end)), sat, atom)
-                None => (None, at, None)
-              }
-            None => (None, at, None)
+          let signal = if source is Some(src) &&
+            src.signals.get(expr) is Some(origin) {
+            origin
+          } else {
+            { at, atom: None, }
           }
           let values_node = self.write_control_values(
             values,
             memo,
             at,
             name~,
-            signal_at=sig_at,
-            atom=sig_atom,
+            signal_at=signal.at,
+            atom=signal.atom,
           )
           self.emit(Control(base_node, control, Provider(values_node)), at)
         }
       }
     }
   }
-  let written = match text {
-    Some(ctx) =>
-      match ctx.frame_atoms.get(expr) {
-        Some(frame) => self.emit(Frame(raw, frame), at)
-        None => raw
-      }
-    None => raw
+  let written = if source is Some(src) &&
+    src.frame_atoms.get(expr) is Some(frame) {
+    self.emit(Frame(raw, frame), at)
+  } else {
+    raw
   }
   memo.set(expr, written)
   written

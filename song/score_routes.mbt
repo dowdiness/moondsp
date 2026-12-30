@@ -12,17 +12,23 @@ priv enum BusPlan {
   Sliced(Int32, BusPlan)
   /// All that is in it goes through an effect. The array has what reads each value in its
   /// brackets.
-  Placed(@identity.SourceAtomId, PlaceSpec, ReadOnlyArray[Int32], WrittenNode)
+  Placed(
+    @identity.SourceAtomId,
+    PlacedEffect,
+    ReadOnlyArray[Int32],
+    WrittenNode,
+  )
 }
 
 ///|
-fn BusPlan::has_place(self : BusPlan) -> Bool {
+fn BusPlan::has_effect(self : BusPlan) -> Bool {
   match self {
     NoBuses => false
     Placed(_) => true
-    Layers(_, children, _) => children.any(child => child.has_place)
-    Bind(_, _, child) | Mapped(_, child) | Sliced(_, child) => child.has_place()
-    Gated(_, a, b) | Stereo(_, a, b) => a.has_place() || b.has_place()
+    Layers(_, children, _) => children.any(child => child.has_effect)
+    Bind(_, _, child) | Mapped(_, child) | Sliced(_, child) =>
+      child.has_effect()
+    Gated(_, a, b) | Stereo(_, a, b) => a.has_effect() || b.has_effect()
   }
 }
 
@@ -102,7 +108,7 @@ fn ScoreWriter::write_pan(
     self.words[op + 1] = 1
     self.words[op + 2] = 3
     let pan = (2 * side - 1).to_double()
-    self.pair(pan.reinterpret_as_int64(), at)
+    self.write_int64(pan.reinterpret_as_int64(), at)
     let key = self.reserve(1, at)
     self.words[key] = @control.Control::Pan.encode()
     places.pans[side] = op
@@ -147,7 +153,7 @@ fn ScoreWriter::write_routes(
       bindings: 0,
       fixed_pan: false,
       fixed_slice: false,
-      context: if root.has_place {
+      context: if root.has_effect {
         places.enter(section)
       } else {
         0
@@ -230,7 +236,7 @@ fn ScoreWriter::write_routes(
           ..visit,
           node: child.buses,
           bindings: link,
-          context: if child.has_place {
+          context: if child.has_effect {
             context
           } else {
             0
@@ -245,7 +251,7 @@ fn ScoreWriter::write_routes(
         self.words[destination] = table
         for i, child in children {
           let context = match stack {
-            _ if !child.has_place => 0
+            _ if !child.has_effect => 0
             Some(stack) => places.side(context, Branch(stack, i))
             None => context
           }
@@ -260,17 +266,17 @@ fn ScoreWriter::write_routes(
       Gated(_, plain, changed) | Stereo(_, plain, changed) => {
         let table = self.reserve(2, at)
         self.words[destination] = table
-        let has_place = plain.has_place() || changed.has_place()
+        let has_effect = plain.has_effect() || changed.has_effect()
         for i, child in [plain, changed] {
           let mut bindings = bindings
           let mut context = context
-          if node is Stereo(op, _, _) && has_place {
+          if node is Stereo(op, _, _) && has_effect {
             let link = self.reserve(3, at)
             self.words[link] = bindings
             self.words[link + 1] = self.write_pan(places, i, at)
             self.words[link + 2] = clock
             bindings = link
-            if child.has_place() {
+            if child.has_effect() {
               context = places.side(context, Ear(op, i))
             }
           }

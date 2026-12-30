@@ -136,7 +136,7 @@ pub fn from_words(
 ) -> (Score, @song.SongInfo) {
   let (out, slots) = @compiled.Output::from_words(words, catalog)
   let (program, catalog, places) = @compiled.unpack(out)
-  let info = @song.SongInfo::of_output(
+  let info = @song.SongInfo::from_output(
     out,
     ReadOnlyArray::from_iter(slots.iter().map(slot => catalog.samples()[slot])),
   )

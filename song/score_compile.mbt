@@ -243,18 +243,16 @@ fn MemberOrigin::to_budget_source(
   origins : OriginTable,
   section? : String,
 ) -> BudgetSource? {
-  match self {
-    Definition(serial) =>
-      origins.definition_names.get(serial).map(name => Layer(section~, name~))
-    StackBranch(stack, index) =>
-      if !origins.is_text {
-        Some(StackBranch(section~, index~))
-      } else {
-        stack
-        .bind(id => origins.branches.get((id, index)))
-        .map(b => Branch(section~, line=b.line, column=b.column, name=b.name))
-      }
-    Anonymous => None
+  match (self, origins) {
+    (Definition(serial), Text(definition_names~, ..)) =>
+      definition_names.get(serial).map(name => Layer(section~, name~))
+    (StackBranch(_, index), Programmatic(..)) =>
+      Some(StackBranch(section~, index~))
+    (StackBranch(stack, index), Text(branches~, ..)) =>
+      stack
+      .bind(stack_id => branches.get({ stack_id, branch_index: index, }))
+      .map(b => Branch(section~, line=b.line, column=b.column, name=b.name))
+    _ => None
   }
 }
 
@@ -487,7 +485,7 @@ fn[N] score_cost_spent(self : ScoreCost[N], budget : PlaybackBudget) -> N? {
 
 ///|
 fn ScoreAudit::section_name(self : ScoreAudit, part_index : Int32) -> String? {
-  self.origins.section_names.get(part_index)
+  self.origins.section_names().get(part_index)
 }
 
 ///|
@@ -739,8 +737,8 @@ fn ScoreAudit::seal(
     image[i] = w[i]
   }
   let writer : ScoreWriter = { words: image, used: self.used, }
-  writer.pair(ticks, at)
-  writer.rational(window.span, at)
+  writer.write_int64(ticks, at)
+  writer.write_rational(window.span, at)
   for
     field in [
       peak_cost.calls,

@@ -64,7 +64,7 @@ fn ScoreWriter::write_expressions(
   let keys = [ for i, _ in nodes => i ]
   let all_exprs = ReadOnlyArray::from_iter(nodes.values())
   let pairs = self.run(w => {
-    w.write_lowered_expressions(all_exprs, tracked.to_lowered_text())
+    w.write_source_expressions(all_exprs, tracked.to_source_map())
   })
   let out : Map[Int32, WrittenTestNode] = Map([])
   for idx, key in keys {
@@ -80,28 +80,24 @@ fn ScoreWriter::write_layout(
 ) -> Unit raise SourceProblem {
   let score = tracked.score
   score.construction.require_compilable()
-  let text = tracked.to_lowered_text()
-  let song_info = score.info.to_song_info()
+  let source = tracked.to_source_map()
+  let info = score.info.to_song_info()
   let all_exprs = ReadOnlyArray::from_iter(score.graph.nodes.values())
+  let locate = (id : ExprId) => @song.LocatedExpr::{
+    expr: score.graph.nodes[id.0],
+    at: score.expressions[id.0].span.start,
+  }
   self.run(w => {
     match score.body {
       Pattern(root) =>
-        w.write_lowered_pattern_layout(
-          score.graph.nodes[root.0],
-          score.expressions[root.0].span.start,
-          all_exprs,
-          text,
-          song_info,
-        )
+        w.write_source_pattern_layout(locate(root), all_exprs, source, info~)
       Arrangement(timeline, repeat) =>
-        w.write_lowered_timeline_layout(
-          timeline.map(id => {
-            (score.graph.nodes[id.0], score.expressions[id.0].span.start)
-          }),
+        w.write_source_timeline_layout(
+          timeline.map(locate),
           repeat~,
           all_exprs,
-          text,
-          song_info,
+          source,
+          info~,
         )
     }
   })

@@ -187,7 +187,7 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
         used: song.used,
         parts: costs,
         comparison: 0,
-        origins: OriginTable::empty(),
+        origins: OriginTable::Programmatic(section_names=[]),
         member_origins: [],
         places: { written: [], sections: [], },
       }
@@ -247,7 +247,7 @@ test "sealing checks final image capacity including follower maxima" {
       used,
       parts: [],
       comparison: 0,
-      origins: OriginTable::empty(),
+      origins: OriginTable::Programmatic(section_names=[]),
       member_origins: [],
       places: { written: [], sections: [], },
     }
@@ -284,7 +284,7 @@ test "comparison word limit is inclusive" {
       used: song.used,
       parts: [],
       comparison: SCORE_COMPARE_WORDS - 7,
-      origins: OriginTable::empty(),
+      origins: OriginTable::Programmatic(section_names=[]),
       member_origins: [],
       places: { written: [], sections: [], },
     }

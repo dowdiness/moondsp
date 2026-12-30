@@ -18,7 +18,7 @@ priv struct WrittenNode {
   heard : Heard
   has_ramp : Bool
   /// Whether an effect stands in it.
-  has_place : Bool
+  has_effect : Bool
 }
 
 ///|
@@ -36,7 +36,7 @@ fn ScoreWriter::reserve(
 }
 
 ///|
-fn ScoreWriter::pair(
+fn ScoreWriter::write_int64(
   self : ScoreWriter,
   value : Int64,
   at : Int32,
@@ -47,13 +47,13 @@ fn ScoreWriter::pair(
 }
 
 ///|
-fn ScoreWriter::rational(
+fn ScoreWriter::write_rational(
   self : ScoreWriter,
   value : @time.Rational,
   at : Int32,
 ) -> Unit raise SongProblem {
-  self.pair(value.numerator, at)
-  self.pair(value.denominator, at)
+  self.write_int64(value.numerator, at)
+  self.write_int64(value.denominator, at)
 }
 
 ///|
@@ -119,7 +119,7 @@ fn ScoreWriter::emit(
     self.words[i] = value
   }
   fn number(value : Double) -> Unit raise SongProblem {
-    self.pair(value.reinterpret_as_int64(), at)
+    self.write_int64(value.reinterpret_as_int64(), at)
   }
   fn keys(control : @score.ScoreControl) -> Unit raise SongProblem {
     match control {
@@ -129,7 +129,7 @@ fn ScoreWriter::emit(
           let set = owners.fold(init=no_instrument, (set, owner) => {
             set.union(InstrumentSet::of(owner.0))
           })
-          self.pair(set.0.reinterpret_as_int64(), at)
+          self.write_int64(set.0.reinterpret_as_int64(), at)
         }
         for owner in owners {
           word(owner.1.key.in_bank(owner.0.code()).encode())
@@ -138,7 +138,7 @@ fn ScoreWriter::emit(
     }
   }
   fn scale(rate : @pattern.TimeScale) -> Unit raise SongProblem {
-    self.rational(rate.factor, at)
+    self.write_rational(rate.factor, at)
   }
   fn edges(children : Array[WrittenNode]) -> Unit raise SongProblem {
     let start = self.reserve(children.length(), at)
@@ -296,7 +296,7 @@ fn ScoreWriter::emit(
         [child],
         "\{delta.numerator}:\{delta.denominator}",
       )
-      self.rational(delta, at)
+      self.write_rational(delta, at)
       (@build.TAG_SHIFT, seed)
     }
     Rev(child) => (@build.TAG_REV, branch("rev", [child], ""))
@@ -319,7 +319,10 @@ fn ScoreWriter::emit(
       )
       word(scramble.slots)
       word(scramble.seed)
-      self.pair(scramble.probability.u53_threshold().reinterpret_as_int64(), at)
+      self.write_int64(
+        scramble.probability.u53_threshold().reinterpret_as_int64(),
+        at,
+      )
       (@build.TAG_SCRAMBLE, seed)
     }
     Ply(c, n) => {
@@ -342,7 +345,7 @@ fn ScoreWriter::emit(
       word(
         child.content.then(@identity.ContentSeed::from_text(salt)).rng_seed(),
       )
-      self.pair(p.u53_threshold().reinterpret_as_int64(), at)
+      self.write_int64(p.u53_threshold().reinterpret_as_int64(), at)
       (@build.TAG_DEGRADE, seed)
     }
     Every(base, changed, n) => {
@@ -353,7 +356,7 @@ fn ScoreWriter::emit(
     Jux(base, changed) => {
       let seed = branch("jux", [base, changed], "")
       // The routes of effects say which side they are on.
-      if base.has_place || changed.has_place {
+      if base.has_effect || changed.has_effect {
         word(@build.JUX_ON_ROUTES)
       }
       (@build.TAG_JUX, seed)
@@ -401,20 +404,20 @@ fn ScoreWriter::emit(
     Control(_, _, Provider(provider)) | Given(_, provider) =>
       word(@build.encode_control_work(0, has_ramp=provider.has_ramp))
     Note(_, atom, _) | Chord(_, _, atom, _) =>
-      self.pair(atom.map(id => id.serial).unwrap_or(0L), at)
-    Signal(_, _, Some(atom)) => self.pair(atom.serial, at)
+      self.write_int64(atom.map(id => id.serial).unwrap_or(0L), at)
+    Signal(_, _, Some(atom)) => self.write_int64(atom.serial, at)
     Frame(child, frame) => {
-      self.pair(frame.serial, at)
+      self.write_int64(frame.serial, at)
       // Source positions wrap on the entire literal, before member selection.
       // With no representable period there is no wrap.
       if child.summary.whole is Some(period) {
-        self.pair(period.numerator, at)
+        self.write_int64(period.numerator, at)
       }
     }
     Reference(_, edge, _) => {
-      self.pair(edge.reference.serial, at)
-      self.pair(edge.binding.serial, at)
-      self.pair(edge.definition.serial, at)
+      self.write_int64(edge.reference.serial, at)
+      self.write_int64(edge.binding.serial, at)
+      self.write_int64(edge.definition.serial, at)
     }
     _ => ()
   }
@@ -428,7 +431,7 @@ fn ScoreWriter::emit(
     Weighted(slots) => slots.members().iter().any(c => c.has_ramp)
     _ => false
   }
-  let has_place = buses.has_place()
+  let has_effect = buses.has_effect()
   {
     offset,
     content,
@@ -438,7 +441,7 @@ fn ScoreWriter::emit(
     buses,
     heard: op.heard(),
     has_ramp,
-    has_place,
+    has_effect,
   }
 }
 

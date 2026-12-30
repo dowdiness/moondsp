@@ -31,7 +31,7 @@ fn ScoreWriter::scratch() -> ScoreWriter {
 }
 
 ///|
-fn ScoreWriter::project_stage1(
+fn ScoreWriter::project_and_index(
   self : ScoreWriter,
   written : WrittenScore,
   reject_entry_period~ : Bool = false,
@@ -51,12 +51,12 @@ fn ScoreWriter::project_stage1(
 fn ScoreWriter::finish_song(
   self : ScoreWriter,
   written : WrittenScore,
-  catalog : @palette.Catalog,
-  info : SongInfo,
-  part_count : Int32,
-  origins : OriginTable,
+  catalog~ : @palette.Catalog,
+  info~ : SongInfo,
+  part_count~ : Int32,
+  origins~ : OriginTable,
 ) -> Song raise SongProblem {
-  let projected = self.project_stage1(written)
+  let projected = self.project_and_index(written)
   let used = self.used
   let words = FixedArray::makei(used, i => self.words[i])
   {
@@ -74,55 +74,54 @@ fn ScoreWriter::finish_song(
 }
 
 ///|
-fn ScoreWriter::begin_lowered(
+fn ScoreWriter::write_text_preamble(
   self : ScoreWriter,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
-  text : LoweredText,
-  info : SongInfo,
+  source : SourceMap,
+  info~ : SongInfo,
 ) -> Map[@score.PatternExpr, WrittenNode] raise SongProblem {
-  self.write_header(info, text.body_at)
-  self.pair(text.epoch, 0)
+  self.write_header(info, source.body_at)
+  self.write_int64(source.epoch, 0)
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   for expr in all_exprs {
-    ignore(self.write_pattern_expr(expr, memo, text~))
+    ignore(self.write_pattern_expr(expr, memo, source~))
   }
   memo
 }
 
 ///|
-fn ScoreWriter::write_lowered_pattern_body(
+fn ScoreWriter::write_source_pattern_body(
   self : ScoreWriter,
-  root_expr : @score.PatternExpr,
-  root_at : Int32,
+  root : LocatedExpr,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
-  text : LoweredText,
-  info : SongInfo,
+  source : SourceMap,
+  info~ : SongInfo,
 ) -> WrittenScore raise SongProblem {
-  let memo = self.begin_lowered(all_exprs, text, info)
-  let root = self.write_pattern_expr(root_expr, memo, text~)
-  { body: Loop(root, root_at), at: text.body_at, }
+  let memo = self.write_text_preamble(all_exprs, source, info~)
+  let node = self.write_pattern_expr(root.expr, memo, source~)
+  { body: Loop(node, root.at), at: source.body_at, }
 }
 
 ///|
-fn ScoreWriter::write_lowered_timeline_body(
+fn ScoreWriter::write_source_timeline_body(
   self : ScoreWriter,
-  timeline : @timeline.Timeline[(@score.PatternExpr, Int32)],
+  timeline : @timeline.Timeline[LocatedExpr],
   repeat~ : Bool,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
-  text : LoweredText,
-  info : SongInfo,
+  source : SourceMap,
+  info~ : SongInfo,
 ) -> WrittenScore raise SongProblem {
-  let memo = self.begin_lowered(all_exprs, text, info)
+  let memo = self.write_text_preamble(all_exprs, source, info~)
   let arrangement = collect_written_arrangement(
     timeline,
     repeat,
     section => {
-      let (expr, at) = section.layers()[0].content
-      (self.write_pattern_expr(expr, memo, text~), at)
+      let located = section.layers()[0].content
+      (self.write_pattern_expr(located.expr, memo, source~), located.at)
     },
-    same_content=(a, b) => physical_equal(a.0, b.0) && a.1 == b.1,
+    same_content=(a, b) => physical_equal(a.expr, b.expr) && a.at == b.at,
   )
-  { body: Arrangement(arrangement), at: text.body_at, }
+  { body: Arrangement(arrangement), at: source.body_at, }
 }
 
 ///|
@@ -150,15 +149,15 @@ pub fn from_pattern(
   }
   let writer = ScoreWriter::scratch()
   writer.write_header(info, 0)
-  writer.pair(0L, 0)
+  writer.write_int64(0L, 0)
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let root = writer.write_pattern_expr(expr, memo)
   writer.finish_song(
     { body: Loop(root, 0), at: 0, },
-    catalog,
-    info,
-    0,
-    OriginTable::empty(),
+    catalog~,
+    info~,
+    part_count=0,
+    origins=Programmatic(section_names=[]),
   )
 }
 
@@ -199,7 +198,7 @@ pub fn from_timeline(
   }
   let writer = ScoreWriter::scratch()
   writer.write_header(info, 0)
-  writer.pair(0L, 0)
+  writer.write_int64(0L, 0)
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let arrangement = collect_written_arrangement(expr_timeline, repeat, section => {
     let layers = section.layers()
@@ -218,10 +217,10 @@ pub fn from_timeline(
   })
   writer.finish_song(
     { body: Arrangement(arrangement), at: 0, },
-    catalog,
-    info,
-    section_names.length(),
-    OriginTable::empty(section_names=ReadOnlyArray::from_array(section_names)),
+    catalog~,
+    info~,
+    part_count=section_names.length(),
+    origins=Programmatic(section_names=ReadOnlyArray::from_array(section_names)),
   )
 }
 
@@ -237,48 +236,51 @@ pub fn from_repeating_timeline(
 }
 
 ///|
-/// Lower a Mini-parsed looping pattern with source-identity metadata into a `Song`.
+/// Build a `Song` from a Mini-parsed looping pattern with source-identity metadata.
 #internal(mini_lowering)
-pub fn from_lowered_pattern(
-  root_expr : @score.PatternExpr,
-  root_at : Int32,
+pub fn from_source_pattern(
+  root : LocatedExpr,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
-  text : LoweredText,
-  info : SongInfo,
-  catalog : @palette.Catalog,
+  source : SourceMap,
+  info~ : SongInfo,
+  catalog~ : @palette.Catalog,
 ) -> Song raise SongProblem {
   let writer = ScoreWriter::scratch()
-  let written = writer.write_lowered_pattern_body(
-    root_expr, root_at, all_exprs, text, info,
+  let written = writer.write_source_pattern_body(root, all_exprs, source, info~)
+  writer.finish_song(
+    written,
+    catalog~,
+    info~,
+    part_count=0,
+    origins=source.origins,
   )
-  writer.finish_song(written, catalog, info, 0, text.origins)
 }
 
 ///|
-/// Lower a Mini-parsed timeline arrangement with source-identity metadata into a `Song`.
+/// Build a `Song` from a Mini-parsed timeline arrangement with source-identity metadata.
 #internal(mini_lowering)
-pub fn from_lowered_timeline(
-  timeline : @timeline.Timeline[(@score.PatternExpr, Int32)],
+pub fn from_source_timeline(
+  timeline : @timeline.Timeline[LocatedExpr],
   repeat~ : Bool,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
-  text : LoweredText,
-  info : SongInfo,
-  catalog : @palette.Catalog,
+  source : SourceMap,
+  info~ : SongInfo,
+  catalog~ : @palette.Catalog,
 ) -> Song raise SongProblem {
   let writer = ScoreWriter::scratch()
-  let written = writer.write_lowered_timeline_body(
+  let written = writer.write_source_timeline_body(
     timeline,
     repeat~,
     all_exprs,
-    text,
-    info,
+    source,
+    info~,
   )
   writer.finish_song(
     written,
-    catalog,
-    info,
-    timeline.occurrences().length(),
-    text.origins,
+    catalog~,
+    info~,
+    part_count=timeline.occurrences().length(),
+    origins=source.origins,
   )
 }
 
@@ -296,60 +298,57 @@ pub(all) struct CompileStats {
 }
 
 ///|
-/// Write Mini-lowered expressions into `self` starting at `self.used`,
+/// Write Mini-parsed expressions into `self` starting at `self.used`,
 /// returning `(offset, content)` per expression in `all_exprs` order (for whitebox writer tests).
 #internal(score_compilation)
-pub fn ScoreWriter::write_lowered_expressions(
+pub fn ScoreWriter::write_source_expressions(
   self : ScoreWriter,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
-  text : LoweredText,
+  source : SourceMap,
 ) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem {
-  self.pair(text.epoch, 0)
+  self.write_int64(source.epoch, 0)
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let out : Array[(Int32, @identity.ContentSeed)] = []
   for expr in all_exprs {
-    let written = self.write_pattern_expr(expr, memo, text~)
+    let written = self.write_pattern_expr(expr, memo, source~)
     out.push((written.offset, written.content))
   }
   out
 }
 
 ///|
-/// Write a Mini-lowered looping pattern through Stage 1 into `self`.
+/// Write and index a Mini-parsed looping pattern into `self`.
 #internal(score_compilation)
-pub fn ScoreWriter::write_lowered_pattern_layout(
+pub fn ScoreWriter::write_source_pattern_layout(
   self : ScoreWriter,
-  root_expr : @score.PatternExpr,
-  root_at : Int32,
+  root : LocatedExpr,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
-  text : LoweredText,
-  info : SongInfo,
+  source : SourceMap,
+  info~ : SongInfo,
 ) -> Unit raise SongProblem {
-  let written = self.write_lowered_pattern_body(
-    root_expr, root_at, all_exprs, text, info,
-  )
-  ignore(self.project_stage1(written, reject_entry_period=true))
+  let written = self.write_source_pattern_body(root, all_exprs, source, info~)
+  ignore(self.project_and_index(written, reject_entry_period=true))
 }
 
 ///|
-/// Write a Mini-lowered timeline through Stage 1 into `self`.
+/// Write and index a Mini-parsed timeline into `self`.
 #internal(score_compilation)
-pub fn ScoreWriter::write_lowered_timeline_layout(
+pub fn ScoreWriter::write_source_timeline_layout(
   self : ScoreWriter,
-  timeline : @timeline.Timeline[(@score.PatternExpr, Int32)],
+  timeline : @timeline.Timeline[LocatedExpr],
   repeat~ : Bool,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
-  text : LoweredText,
-  info : SongInfo,
+  source : SourceMap,
+  info~ : SongInfo,
 ) -> Unit raise SongProblem {
-  let written = self.write_lowered_timeline_body(
+  let written = self.write_source_timeline_body(
     timeline,
     repeat~,
     all_exprs,
-    text,
-    info,
+    source,
+    info~,
   )
-  ignore(self.project_stage1(written, reject_entry_period=true))
+  ignore(self.project_and_index(written, reject_entry_period=true))
 }
 
 ///|

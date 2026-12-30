@@ -296,7 +296,7 @@ fn ScoreWriter::write_material(
           one_cycle
         }
       }
-      self.rational(period, at)
+      self.write_rational(period, at)
       let key = self.reserve(3, at)
       if ordinal == 0 {
         anchors.push((keys.length(), anchor))

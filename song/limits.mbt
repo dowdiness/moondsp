@@ -179,7 +179,7 @@ pub fn check_timeline_limits(
   let together = sections.sum(song.duration(), repeating, span)
   refuse_over(together)
   [
-    ..sections.placement.iter().map(p => placement_spending(p.0, p.1, p.2)),
+    ..sections.placement.iter().map(PlacementGrid::to_spending),
     ..alone,
     ..together,
   ]
@@ -195,6 +195,7 @@ priv struct LayerCost {
 ///|
 /// What one use of a section spends in a window it fills: what grows with the
 /// window's width, and what a window of any width spends.
+#valtype
 priv struct Spend {
   share : Double
   fixed : Double
@@ -401,32 +402,35 @@ fn arrangement_shares(
 }
 
 ///|
+/// The finest grid that placing a part in the song needs.
+priv struct PlacementGrid {
+  grid : Int64
+  section : String
+  span : @time.Span
+}
+
+///|
+fn PlacementGrid::to_spending(self : PlacementGrid) -> Spending {
+  Spending::of(TimePrecision, self.grid.to_double(), playback_magnitude_limit, (
+    _,
+    usage,
+  ) => {
+    heaviest: single_share(usage, Some(Section(name=self.section))),
+    window: Some(self.span),
+  })
+}
+
+///|
 /// Each occurrence has a local precision budget. Only simultaneous
 /// work and events are summed across the arrangement.
 priv struct SectionCosts {
   by_name : Map[String, SectionCost]
   peak : StructuralPeak
-  /// The finest grid that placing a part in the song needs, its section name, and span.
-  placement : (Int64, String, @time.Span)?
+  placement : PlacementGrid?
   spans : Array[@time.Span]
   section_names : ReadOnlyArray[String]
   culprit_source : (@score.CostCulprit, String?) -> BudgetSource?
   anchors : @score.SourceAnchors?
-}
-
-///|
-fn placement_spending(
-  grid : Int64,
-  section : String,
-  span : @time.Span,
-) -> Spending {
-  Spending::of(TimePrecision, grid.to_double(), playback_magnitude_limit, (
-    _,
-    usage,
-  ) => {
-    heaviest: single_share(usage, Some(Section(name=section))),
-    window: Some(span),
-  })
 }
 
 ///|
@@ -442,17 +446,17 @@ fn measure_sections(
   let spans = occurrences.map(o => o.span)
   let repeat_den = if repeating { song.duration().denominator } else { 1L }
   // Validate placement precision throughout the score, including later parts.
-  let mut placement : (Int64, String, @time.Span)? = None
+  let mut placement : PlacementGrid? = None
   for i, span in spans {
-    let name = section_names[i]
+    let section = section_names[i]
     let grid = placement_grid(
       span.start.denominator,
       span.end.denominator,
       repeat_den,
-      section=name,
+      section~,
     )
-    if !(placement is Some((finest, _, _)) && grid <= finest) {
-      placement = Some((grid, name, span))
+    if !(placement is Some(finest) && grid <= finest.grid) {
+      placement = Some({ grid, section, span, })
     }
   }
   let by_name : Map[String, SectionCost] = Map([])

@@ -80,14 +80,14 @@ fn ScoreInfo::to_song_info(self : ScoreInfo) -> @song.SongInfo {
 ///|
 fn ScoreInfo::to_origin_table(self : ScoreInfo) -> @song.OriginTable {
   let definition_names : Map[Int64, String] = Map([])
-  let branches : Map[(Int32, Int32), @song.BranchLabel] = Map([])
+  let branches : Map[@song.BranchKey, @song.BranchLabel] = Map([])
   for def in self.sources.definitions() {
     definition_names[def.id.serial] = def.name
   }
   for stack_id, stack_branches in self.sources.branches {
     for i, branch in stack_branches {
       let position = TextPosition(branch.text, branch.span.start)
-      branches[(stack_id.0, i + 1)] = {
+      branches[{ stack_id: stack_id.0, branch_index: i + 1, }] = {
         line: position.line,
         column: position.column,
         name: branch.name(),
@@ -97,7 +97,7 @@ fn ScoreInfo::to_origin_table(self : ScoreInfo) -> @song.OriginTable {
   let section_names = ReadOnlyArray::from_array(
     self.outline.map(part => part.section),
   )
-  { definition_names, section_names, branches, is_text: true, }
+  Text(definition_names~, section_names~, branches~)
 }
 
 ///|
@@ -119,7 +119,7 @@ fn PlaybackInput::resolve(
 }
 
 ///|
-fn TrackedScore::to_lowered_text(self : TrackedScore) -> @song.LoweredText {
+fn TrackedScore::to_source_map(self : TrackedScore) -> @song.SourceMap {
   let { score, origins, } = self
   let graph = score.graph
   let leaf_atoms : Map[@score.PatternExpr, @identity.SourceAtomId] = Map([])
@@ -144,32 +144,25 @@ fn TrackedScore::to_lowered_text(self : TrackedScore) -> @song.LoweredText {
   for expr, span in graph.ref_spans {
     ref_edges[expr] = origins.references[span.start]
   }
-  let places : Map[@score.PatternExpr, @song.PlaceSpec] = Map([])
+  let effects : Map[@score.PatternExpr, @song.PlacedEffect] = Map([])
   for expr, call in graph.places {
     let atom = origins.atoms[call.span.start]
-    places[expr] = {
+    effects[expr] = {
       atom,
       name: call.name,
       effect: call.effect,
       at: call.span.start,
-      values: call.values.map(v => @song.PlaceArg::{
+      values: call.values.map(v => @song.EffectArg::{
         tree: v.value.as_tree(),
         as_known: v.as_known,
       }),
     }
   }
-  let signal_atoms : Map[
-    @score.PatternExpr,
-    (Int32, Int32, Int32, @identity.SourceAtomId?),
-  ] = Map([])
+  let signals : Map[@score.PatternExpr, @song.SignalOrigin] = Map([])
   for expr, entry in graph.signal_spans {
-    let (span_opt, sig_at) = entry
-    let sig_atom = span_opt.map(span => origins.atoms[span.start])
-    match span_opt {
-      Some(span) =>
-        signal_atoms[expr] = (span.start, span.end, sig_at, sig_atom)
-      None => signal_atoms[expr] = (0, 0, sig_at, None)
-    }
+    let (span_opt, at) = entry
+    let atom = span_opt.map(span => origins.atoms[span.start])
+    signals[expr] = { at, atom, }
   }
   {
     epoch: origins.epoch.serial,
@@ -179,8 +172,8 @@ fn TrackedScore::to_lowered_text(self : TrackedScore) -> @song.LoweredText {
     frame_atoms,
     stacks,
     ref_edges,
-    places,
-    signal_atoms,
+    effects,
+    signals,
     origins: score.info.to_origin_table(),
   }
 }
@@ -202,36 +195,35 @@ pub fn PlaybackInput::to_song(
   let tracked = self.resolve()
   let score = tracked.score
   score.construction.require_compilable()
-  let text = tracked.to_lowered_text()
-  let song_info = score.info.to_song_info()
+  let source = tracked.to_source_map()
+  let info = score.info.to_song_info()
   let all_exprs = ReadOnlyArray::from_iter(score.graph.nodes.values())
+  let locate = (id : ExprId) => @song.LocatedExpr::{
+    expr: score.graph.nodes[id.0],
+    at: score.expressions[id.0].span.start,
+  }
   match score.body {
     Pattern(root) =>
-      @song.from_lowered_pattern(
-        score.graph.nodes[root.0],
-        score.expressions[root.0].span.start,
+      @song.from_source_pattern(
+        locate(root),
         all_exprs,
-        text,
-        song_info,
-        self.catalog,
+        source,
+        info~,
+        catalog=self.catalog,
       ) catch {
         err => raise SourceProblem::from_song(err)
       }
-    Arrangement(timeline, repeat) => {
-      let expr_timeline = timeline.map(expr_id => {
-        (score.graph.nodes[expr_id.0], score.expressions[expr_id.0].span.start)
-      })
-      @song.from_lowered_timeline(
-        expr_timeline,
+    Arrangement(timeline, repeat) =>
+      @song.from_source_timeline(
+        timeline.map(locate),
         repeat~,
         all_exprs,
-        text,
-        song_info,
-        self.catalog,
+        source,
+        info~,
+        catalog=self.catalog,
       ) catch {
         err => raise SourceProblem::from_song(err)
       }
-    }
   }
 }
 

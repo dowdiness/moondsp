@@ -151,7 +151,7 @@ fn ScoreWriter::write_arrangement(
         )
         let start = self.reserve(1, at)
         self.words[start] = material
-        self.rational(section.rate.factor, at)
+        self.write_rational(section.rate.factor, at)
         ignore(self.identity(section.id, at))
         section_entries[part.section_index] = Some((start, origins))
         (start, origins)
@@ -161,7 +161,7 @@ fn ScoreWriter::write_arrangement(
     labels.push((self.identity(part.id, at), section_pos))
   }
   let table = self.used
-  self.rational(arrangement.duration, at)
+  self.write_rational(arrangement.duration, at)
   let count = self.reserve(1, at)
   self.words[count] = arrangement.occurrences.length()
   // The scheduler compares by occurrence ID, but dispatches in source order.
@@ -177,8 +177,8 @@ fn ScoreWriter::write_arrangement(
     let row = self.reserve(2, at)
     self.words[row] = labels[i].0
     self.words[row + 1] = labels[i].1
-    self.rational(part.start, at)
-    self.rational(part.ends_at, at)
+    self.write_rational(part.start, at)
+    self.write_rational(part.ends_at, at)
   }
   (table, ReadOnlyArray::from_array(part_origins))
 }
@@ -203,7 +203,7 @@ fn ScoreWriter::write_header(
       info.master.drive,
       info.master.compression,
     ] {
-    self.pair(value.reinterpret_as_int64(), at)
+    self.write_int64(value.reinterpret_as_int64(), at)
   }
   ignore(self.reserve(2, at))
 }

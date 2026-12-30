@@ -6,9 +6,9 @@ fn read_serial(words : FixedArray[Int32], i : Int32) -> Int64 {
 ///|
 test "a serial never leaves a half-written word pair" {
   let writer : ScoreWriter = { words: FixedArray::make(3, 77), used: 0, }
-  writer.pair(9007199254740991L, 0)
+  writer.write_int64(9007199254740991L, 0)
   assert_eq(read_serial(writer.words, 0), 9007199254740991L)
-  let result = Ok(writer.pair(1L, 42)) catch { e => Err(e) }
+  let result = Ok(writer.write_int64(1L, 42)) catch { e => Err(e) }
   assert_true(result is Err(OverLimit(Exhausted(CompiledSize, 42))))
   assert_eq(writer.used, 2)
   assert_eq(writer.words[2], 77)

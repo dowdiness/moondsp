@@ -2,7 +2,7 @@
 /// An effect of a score, once for each way in which it is used.
 priv struct WrittenPlace {
   id : @identity.EffectId
-  call : PlaceSpec
+  call : PlacedEffect
   readers : ReadOnlyArray[Int32]
   into : Int32
   section : Int32
@@ -104,7 +104,7 @@ const PLACE_LIMIT : Int32 = 64
 fn PlaceTable::number(
   self : PlaceTable,
   atom : @identity.SourceAtomId,
-  call : PlaceSpec,
+  call : PlacedEffect,
   readers : ReadOnlyArray[Int32],
   context : Int32,
   into : Int32,

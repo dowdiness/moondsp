@@ -41,13 +41,13 @@ pub fn check_pattern_limits(@score.PatternExpr, @time.Rational, anchors? : @scor
 
 pub fn check_timeline_limits(@timeline.Timeline[@score.PatternExpr], ReadOnlyArray[String], repeating~ : Bool, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Array[Spending] raise SongProblem
 
-pub fn from_lowered_pattern(@score.PatternExpr, Int32, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo, @palette.Catalog) -> Song raise SongProblem
-
-pub fn from_lowered_timeline(@timeline.Timeline[(@score.PatternExpr, Int32)], repeat~ : Bool, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo, @palette.Catalog) -> Song raise SongProblem
-
 pub fn from_pattern(@score.Pattern, bpm? : Double, delay? : DelayConfig, master? : MasterConfig, catalog? : @palette.Catalog) -> Song raise SongProblem
 
 pub fn from_repeating_timeline(@timeline.RepeatingTimeline[@score.Pattern], delay? : DelayConfig, master? : MasterConfig, catalog? : @palette.Catalog) -> Song raise SongProblem
+
+pub fn from_source_pattern(LocatedExpr, ReadOnlyArray[@score.PatternExpr], SourceMap, info~ : SongInfo, catalog~ : @palette.Catalog) -> Song raise SongProblem
+
+pub fn from_source_timeline(@timeline.Timeline[LocatedExpr], repeat~ : Bool, ReadOnlyArray[@score.PatternExpr], SourceMap, info~ : SongInfo, catalog~ : @palette.Catalog) -> Song raise SongProblem
 
 pub fn from_timeline(@timeline.Timeline[@score.Pattern], repeat? : Bool, delay? : DelayConfig, master? : MasterConfig, catalog? : @palette.Catalog) -> Song raise SongProblem
 
@@ -69,6 +69,12 @@ pub fn SongProblem::to_string(Self) -> String
 pub impl Show for SongProblem
 
 // Types and methods
+#derive(Eq, Hash)
+pub(all) struct BranchKey {
+  stack_id : Int32
+  branch_index : Int32
+}
+
 pub(all) struct BranchLabel {
   line : Int32
   column : Int32
@@ -139,17 +145,14 @@ pub struct DelayConfig {
 pub fn DelayConfig::DelayConfig(left_beats? : Double, right_beats? : Double, feedback? : Double, damping? : Double) -> Self raise SongProblem
 pub fn DelayConfig::default() -> Self
 
-pub(all) struct LoweredText {
-  epoch : Int64
-  body_at : Int32
-  expr_pos : Map[@score.PatternExpr, Int32]
-  leaf_atoms : Map[@score.PatternExpr, @identity.SourceAtomId]
-  frame_atoms : Map[@score.PatternExpr, @identity.SourceFrameId]
-  stacks : Map[@score.PatternExpr, WrittenStack]
-  ref_edges : Map[@score.PatternExpr, ReferenceOrigin]
-  places : Map[@score.PatternExpr, PlaceSpec]
-  signal_atoms : Map[@score.PatternExpr, (Int32, Int32, Int32, @identity.SourceAtomId?)]
-  origins : OriginTable
+pub(all) struct EffectArg {
+  tree : @score.PatternTree[@score.ControlInput]
+  as_known : @palette.EffectValue
+}
+
+pub(all) struct LocatedExpr {
+  expr : @score.PatternExpr
+  at : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -161,24 +164,17 @@ pub fn MasterConfig::MasterConfig(drive? : Double, compression? : Double) -> Sel
 pub fn MasterConfig::default() -> Self
 pub fn MasterConfig::is_transparent(Self) -> Bool
 
-pub(all) struct OriginTable {
-  definition_names : Map[Int64, String]
-  section_names : ReadOnlyArray[String]
-  branches : Map[(Int32, Int32), BranchLabel]
-  is_text : Bool
+pub(all) enum OriginTable {
+  Programmatic(section_names~ : ReadOnlyArray[String])
+  Text(definition_names~ : Map[Int64, String], section_names~ : ReadOnlyArray[String], branches~ : Map[BranchKey, BranchLabel])
 }
 
-pub(all) struct PlaceArg {
-  tree : @score.PatternTree[@score.ControlInput]
-  as_known : @palette.EffectValue
-}
-
-pub(all) struct PlaceSpec {
+pub(all) struct PlacedEffect {
   atom : @identity.SourceAtomId
   name : String
   effect : Int32
   at : Int32
-  values : Array[PlaceArg]
+  values : Array[EffectArg]
 }
 
 #non_exhaustive
@@ -217,9 +213,14 @@ pub(all) struct ScoreWriter {
   words : FixedArray[Int32]
   mut used : Int32
 }
-pub fn ScoreWriter::write_lowered_expressions(Self, ReadOnlyArray[@score.PatternExpr], LoweredText) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem
-pub fn ScoreWriter::write_lowered_pattern_layout(Self, @score.PatternExpr, Int32, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo) -> Unit raise SongProblem
-pub fn ScoreWriter::write_lowered_timeline_layout(Self, @timeline.Timeline[(@score.PatternExpr, Int32)], repeat~ : Bool, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo) -> Unit raise SongProblem
+pub fn ScoreWriter::write_source_expressions(Self, ReadOnlyArray[@score.PatternExpr], SourceMap) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem
+pub fn ScoreWriter::write_source_pattern_layout(Self, LocatedExpr, ReadOnlyArray[@score.PatternExpr], SourceMap, info~ : SongInfo) -> Unit raise SongProblem
+pub fn ScoreWriter::write_source_timeline_layout(Self, @timeline.Timeline[LocatedExpr], repeat~ : Bool, ReadOnlyArray[@score.PatternExpr], SourceMap, info~ : SongInfo) -> Unit raise SongProblem
+
+pub(all) struct SignalOrigin {
+  at : Int32
+  atom : @identity.SourceAtomId?
+}
 
 type Song
 pub fn Song::catalog(Self) -> @palette.Catalog
@@ -236,8 +237,8 @@ pub struct SongInfo {
   samples : ReadOnlyArray[@palette.Sample]
 }
 pub fn SongInfo::end(Self) -> @time.Rational?
+pub fn SongInfo::from_output(@compiled_score.Output, ReadOnlyArray[@palette.Sample]) -> Self
 pub fn SongInfo::from_parts(layout~ : ScoreLayout, repeat~ : @pattern.Repeat?, bpm~ : Double, delay~ : DelayConfig, master~ : MasterConfig, samples~ : ReadOnlyArray[@palette.Sample]) -> Self
-pub fn SongInfo::of_output(@compiled_score.Output, ReadOnlyArray[@palette.Sample]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SongLimit {
@@ -245,6 +246,19 @@ pub(all) enum SongLimit {
   Exhausted(PlaybackBudget, Int32)
   Nesting(Int32)
   EntryPeriod
+}
+
+pub(all) struct SourceMap {
+  epoch : Int64
+  body_at : Int32
+  expr_pos : Map[@score.PatternExpr, Int32]
+  leaf_atoms : Map[@score.PatternExpr, @identity.SourceAtomId]
+  frame_atoms : Map[@score.PatternExpr, @identity.SourceFrameId]
+  stacks : Map[@score.PatternExpr, WrittenStack]
+  ref_edges : Map[@score.PatternExpr, ReferenceOrigin]
+  effects : Map[@score.PatternExpr, PlacedEffect]
+  signals : Map[@score.PatternExpr, SignalOrigin]
+  origins : OriginTable
 }
 
 pub struct Spending {

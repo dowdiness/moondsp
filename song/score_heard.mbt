@@ -67,6 +67,7 @@ fn InstrumentSet::contains(
 
 ///|
 /// The instruments that a pattern can play, and whether it leaves gaps.
+#valtype
 priv struct Heard {
   instruments : InstrumentSet
   coverage : Coverage

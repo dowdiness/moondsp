@@ -155,7 +155,7 @@ pub fn SongInfo::end(self : SongInfo) -> @time.Rational? {
 /// Reconstruct playback metadata from a compiled score produced in another
 /// instance (for example, an AudioWorklet receiving a compiled word buffer).
 #internal(two_instances)
-pub fn SongInfo::of_output(
+pub fn SongInfo::from_output(
   output : @compiled.Output,
   samples : ReadOnlyArray[@palette.Sample],
 ) -> SongInfo {
@@ -262,20 +262,30 @@ pub(all) struct ReferenceOrigin {
 ///|
 /// One argument to an effect placed after a pattern.
 #internal(mini_lowering)
-pub(all) struct PlaceArg {
+pub(all) struct EffectArg {
   tree : @score.PatternTree[@score.ControlInput]
   as_known : @palette.EffectValue
 }
 
 ///|
-/// One effect placed after a pattern, lowered from text.
+/// One effect placed after a pattern in Mini source.
 #internal(mini_lowering)
-pub(all) struct PlaceSpec {
+pub(all) struct PlacedEffect {
   atom : @identity.SourceAtomId
   name : String
   effect : Int32
   at : Int32
-  values : Array[PlaceArg]
+  values : Array[EffectArg]
+}
+
+///|
+/// Lookup key for a 1-based branch inside a written stack.
+#internal(mini_lowering)
+#valtype
+#derive(Eq, Hash)
+pub(all) struct BranchKey {
+  stack_id : Int32
+  branch_index : Int32
 }
 
 ///|
@@ -288,33 +298,47 @@ pub(all) struct BranchLabel {
 }
 
 ///|
-/// Optional source-origin metadata passed by `mini/` when lowering text so
-/// budget attribution can name definitions, sections, and stack branches
-/// without `song/` depending on `mini/`.
+/// Source position and optional identity atom of a control signal.
 #internal(mini_lowering)
-pub(all) struct OriginTable {
-  definition_names : Map[Int64, String]
-  section_names : ReadOnlyArray[String]
-  branches : Map[(Int32, Int32), BranchLabel]
-  is_text : Bool
+#valtype
+pub(all) struct SignalOrigin {
+  at : Int32
+  atom : @identity.SourceAtomId?
 }
 
 ///|
-fn OriginTable::empty(
-  section_names~ : ReadOnlyArray[String] = [],
-) -> OriginTable {
-  {
-    definition_names: Map([]),
-    section_names,
-    branches: Map([]),
-    is_text: false,
+/// A pattern expression paired with its UTF-16 source offset.
+#internal(mini_lowering)
+#valtype
+pub(all) struct LocatedExpr {
+  expr : @score.PatternExpr
+  at : Int32
+}
+
+///|
+/// Source attribution table carried by a `Song` so budget diagnostics can name
+/// definitions, sections, and stack branches without `song/` depending on `mini/`.
+#internal(mini_lowering)
+pub(all) enum OriginTable {
+  Programmatic(section_names~ : ReadOnlyArray[String])
+  Text(
+    definition_names~ : Map[Int64, String],
+    section_names~ : ReadOnlyArray[String],
+    branches~ : Map[BranchKey, BranchLabel],
+  )
+}
+
+///|
+fn OriginTable::section_names(self : OriginTable) -> ReadOnlyArray[String] {
+  match self {
+    Programmatic(section_names~) | Text(section_names~, ..) => section_names
   }
 }
 
 ///|
-/// Source-identity tables passed by `mini/` during Stage-1 lowering.
+/// Source-identity tables passed by `mini/` when building a `Song` from text.
 #internal(mini_lowering)
-pub(all) struct LoweredText {
+pub(all) struct SourceMap {
   epoch : Int64
   body_at : Int32
   expr_pos : Map[@score.PatternExpr, Int32]
@@ -322,11 +346,8 @@ pub(all) struct LoweredText {
   frame_atoms : Map[@score.PatternExpr, @identity.SourceFrameId]
   stacks : Map[@score.PatternExpr, WrittenStack]
   ref_edges : Map[@score.PatternExpr, ReferenceOrigin]
-  places : Map[@score.PatternExpr, PlaceSpec]
-  signal_atoms : Map[
-    @score.PatternExpr,
-    (Int32, Int32, Int32, @identity.SourceAtomId?),
-  ]
+  effects : Map[@score.PatternExpr, PlacedEffect]
+  signals : Map[@score.PatternExpr, SignalOrigin]
   origins : OriginTable
 }
 
