@@ -332,7 +332,7 @@ fn PatternScheduler::render_window(
   } else {
     try! @meter.BlockFrames(frames)
   }
-  if @read.begin_window(
+  if @read.begin_block(
       c.run,
       self.clock.tick(),
       self.clock.tempo(),
@@ -353,7 +353,7 @@ fn PatternScheduler::render_window(
   }
   self.start_carried()
   let mut count = 0
-  while @read.next_entry(c.run) {
+  while @read.next_member(c.run) {
     self.mix.places.play(@read.occurrence(@read.rows(c.run)))
     for i in 0..<@read.row_count(@read.rows(c.run)) {
       if !@read.is_onset(@read.rows(c.run), i) {

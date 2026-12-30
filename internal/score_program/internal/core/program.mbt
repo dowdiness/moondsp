@@ -13,7 +13,7 @@ pub const READ_LIMIT : Int32 = 8192
 
 ///|
 pub fn onset_work(p : Program) -> Int32 {
-  p.image[p.prefix + 10]
+  p.image[p.playable_words + 10]
 }
 
 ///|
@@ -41,12 +41,12 @@ pub const SQUARE = 6
 let score_controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
-pub fn member_count(m : Material) -> Int32 {
+pub fn member_count(m : PartContent) -> Int32 {
   m.image[m.root + 1]
 }
 
 ///|
-pub fn occurrence_count(p : Program) -> Int32 {
+pub fn part_count(p : Program) -> Int32 {
   p.count
 }
 
@@ -57,7 +57,7 @@ pub fn image_words(program : Program) -> Int32 {
 
 ///|
 pub fn executable_words(program : Program) -> Int32 {
-  program.prefix
+  program.playable_words
 }
 
 ///|
@@ -74,7 +74,7 @@ pub fn words(program : Program) -> FixedArray[Int32] {
 
 ///|
 pub fn follower_maximum(program : Program, pool : Int32) -> Int32 {
-  program.image[program.prefix + 13 + pool]
+  program.image[program.playable_words + 13 + pool]
 }
 
 ///|
@@ -95,15 +95,15 @@ pub fn fits_tempo(program : Program, tempo : @meter.Tempo) -> Bool {
 ///|
 struct Program {
   image : FixedArray[Int32]
-  prefix : Int32
+  playable_words : Int32
   count : Int32
   table : Int32
-  looped : Bool
+  is_pattern : Bool
   ticks : Int64
 }
 
 ///|
-struct Material {
+struct PartContent {
   mut image : FixedArray[Int32]
   mut ticks : Int64
   mut root : Int32
@@ -112,15 +112,15 @@ struct Material {
 }
 
 ///|
-fn blank() -> Material {
+fn blank() -> PartContent {
   { image: no_image, ticks: 0L, root: 0, placement: 0, count: 0, }
 }
 
 ///|
-fn select(m : Material, p : Program, i : Int32) -> Unit {
+fn select(m : PartContent, p : Program, i : Int32) -> Unit {
   m.image = p.image
   m.ticks = p.ticks
-  m.placement = if p.looped { 0 } else { p.placement(i) }
+  m.placement = if p.is_pattern { 0 } else { p.placement(i) }
 }
 
 ///|
@@ -130,14 +130,14 @@ fn Program::placement(self : Program, i : Int32) -> Int32 {
 }
 
 ///|
-fn load_bounds(m : Material, p : Program) -> Unit {
+fn load_bounds(m : PartContent, p : Program) -> Unit {
   let w = p.image
-  m.root = if p.looped { p.table } else { w[w[m.placement + 1]] }
+  m.root = if p.is_pattern { p.table } else { w[w[m.placement + 1]] }
   m.count = w[m.root + 1]
 }
 
 ///|
-pub fn material(p : Program, i : Int32) -> Material {
+pub fn material(p : Program, i : Int32) -> PartContent {
   let m = blank()
   select(m, p, i)
   load_bounds(m, p)

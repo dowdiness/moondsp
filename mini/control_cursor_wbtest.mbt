@@ -4,7 +4,7 @@
 fn test_read_control(
   q : @build.ScoreQuery,
   index : Int32,
-  bus : @build.BusReader,
+  bus : @build.ControlReader,
   key : @control.Control,
 ) -> @control.ControlValue {
   let schema = @read.Schema([key])
@@ -57,7 +57,7 @@ fn collect_cursor_rows(
   let score = finish_score(PlaybackInput::text(text, catalog~))
   let q = @build.query_buffer()
   let w = score.words
-  let bus_cursor = @build.bus_reader()
+  let bus_cursor = @build.control_reader()
   let image = ScoreImage(w)
   let material = image.material_for_part(0)
   let members = material.member_count(image)

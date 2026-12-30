@@ -1,6 +1,6 @@
 ///|
 /// The boundary is relative to the whole's first cycle. Its grid is bounded
-/// by SCORE_GROWTH; the clipped endpoint can have a full-width tick grid.
+/// by FINEST_GRID; the clipped endpoint can have a full-width tick grid.
 fn compare_boundary(
   position : Position,
   cycle : Int64,
@@ -28,18 +28,18 @@ fn set_boundary(
 }
 
 ///|
-fn ScoreRow::copy_payload(self : ScoreRow, src : ScoreRow) -> Unit {
-  self.atom = src.atom
+fn FoundNote::copy_meaning(self : FoundNote, src : FoundNote) -> Unit {
+  self.written_as = src.written_as
   self.tone = src.tone
-  self.voice = src.voice
+  self.played_by = src.played_by
   self.slice = src.slice
   self.pan = src.pan
   self.route = src.route
   self.frame = src.frame
   self.source_start = src.source_start
-  self.count = src.count
-  for i in 0..<src.count {
-    self.refs[i] = src.refs[i]
+  self.reference_count = src.reference_count
+  for i in 0..<src.reference_count {
+    self.references[i] = src.references[i]
   }
 }
 
@@ -62,9 +62,9 @@ fn Copies::Copies() -> Copies {
 ///|
 /// Both endpoints came through the same inverse maps. Their LCM divides the
 /// path's grid even when they reduced by different factors.
-fn Copies::split(self : Copies, row : ScoreRow, n : Int32) -> Unit {
-  let a = row.start
-  let b = row.finish
+fn Copies::split(self : Copies, row : FoundNote, n : Int32) -> Unit {
+  let a = row.starts
+  let b = row.ends
   let g = gcd(a.den, b.den)
   let grid = a.den / g * b.den
   let start = a.num * (b.den / g)
@@ -93,7 +93,7 @@ fn ScoreQuery::boundaries_passed(
   let mut low = 0
   let mut high = n
   while low < high {
-    self.passes += 1
+    self.note_visits += 1
     let mid = (low + high) / 2
     let order = compare_boundary(
       position,
@@ -124,52 +124,52 @@ fn ScoreQuery::ply(
 ) -> Unit {
   let copies = self.copies
   let mut kept = 0
-  for i in base..<self.used {
-    let row = self.rows[i]
+  for i in base..<self.note_count {
+    let row = self.notes[i]
     copies.split(row, n)
     let ended = self.boundaries_passed(
-      row.lo,
+      row.seen_from,
       n~,
       from=1,
       at=!(point && before),
     )
-    let begun = self.boundaries_passed(row.hi, n~, from=0, at=point && !before)
+    let begun = self.boundaries_passed(row.seen_until, n~, from=0, at=point && !before)
     row.first_copy = ended
     row.copies = begun - ended
     kept += row.copies
   }
   let mut out = base + kept
-  for i = self.used - 1; i >= base; i = i - 1 {
-    let src = self.rows[i]
+  for i = self.note_count - 1; i >= base; i = i - 1 {
+    let src = self.notes[i]
     copies.split(src, n)
     let first = src.first_copy
     for k = first + src.copies - 1; k >= first; k = k - 1 {
-      self.passes += 1
+      self.note_visits += 1
       out -= 1
-      let row = self.rows[out]
+      let row = self.notes[out]
       if out != i {
-        row.copy_payload(src)
+        row.copy_meaning(src)
       }
       let left = copies.boundary(k)
       let right = copies.boundary(k + 1)
-      set_boundary(row.start, copies.cycle, left, copies.den)
-      set_boundary(row.finish, copies.cycle, right, copies.den)
-      let begin = if compare_boundary(src.lo, copies.cycle, left, copies.den) >
+      set_boundary(row.starts, copies.cycle, left, copies.den)
+      set_boundary(row.ends, copies.cycle, right, copies.den)
+      let begin = if compare_boundary(src.seen_from, copies.cycle, left, copies.den) >
         0 {
-        src.lo
+        src.seen_from
       } else {
-        row.start
+        row.starts
       }
-      let finish = if compare_boundary(src.hi, copies.cycle, right, copies.den) <
+      let finish = if compare_boundary(src.seen_until, copies.cycle, right, copies.den) <
         0 {
-        src.hi
+        src.seen_until
       } else {
-        row.finish
+        row.ends
       }
-      row.lo.set_cycle(begin.cycle, begin.num, begin.den)
-      row.hi.set_cycle(finish.cycle, finish.num, finish.den)
+      row.seen_from.set_cycle(begin.cycle, begin.num, begin.den)
+      row.seen_until.set_cycle(finish.cycle, finish.num, finish.den)
     }
   }
-  self.emitted += base + kept - self.used
-  self.used = base + kept
+  self.notes_made += base + kept - self.note_count
+  self.note_count = base + kept
 }

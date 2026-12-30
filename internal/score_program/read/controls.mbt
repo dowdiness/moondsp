@@ -107,7 +107,7 @@ pub impl Show for Controls with fn output(self, logger) {
 /// row defaults for absent `Pan`, `Begin`, and `End`.
 pub fn Controls::read_onset(
   self : Controls,
-  bus : BusReader,
+  bus : ControlReader,
   query : ScoreQuery,
   index : Int32,
   schema~ : Schema = builtin_schema,
@@ -122,7 +122,7 @@ pub fn Controls::read_onset(
 pub fn Controls::read_follow(
   self : Controls,
   follower : Follower,
-  bus : BusReader,
+  bus : ControlReader,
   tick : Int64,
 ) -> Bool {
   self.inner.read_follow(follower, bus, tick)

@@ -39,7 +39,7 @@ test "a legal transport tick crossing a fast onset survives absolute numerator o
 test "a split at a late onset dispatches it only on the right at all five rates" {
   let input = PlaybackInput::text("note(\"60\").gain(saw).fast(9.999997)")
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let bus = @build.control_reader()
   for hz in [44100, 48000, 96000, 192000, 384000] {
     let grid = 240000L * hz.to_int64()
     let window = @pattern.QueryWindow::from_span(
@@ -96,7 +96,7 @@ test "subdivision closes at the growth limit on the final tick of a distant cycl
         "note(\"60\").fast(156250).ply(64)", "note(\"60\").iter(997).ply(7)",
       ] {
       let s = finish_score(PlaybackInput::text(text), hz~, window~)
-      @fixture.query_entry(q, @build.material(s.program, 0), 0, lo, hi, 0L)
+      @fixture.find_member_notes(q, @build.material(s.program, 0), 0, lo, hi, 0L)
       assert_eq(@build.row_count(q), 1)
       let row = @build.row(q, 0)
       assert_eq(@build.components(@build.row_lo(row)), @build.components(lo))
@@ -131,12 +131,12 @@ test "mixed endpoints survive a mirror, a rate and a continuous read without fla
   let grid = 92160000000L
   let lo = @build.mixed(100000000L, grid - 1L, grid)
   let hi = @build.mixed(100000001L, 0L, 1L)
-  @fixture.query_entry(q, @build.material(score.program, 0), 0, lo, hi, grid)
+  @fixture.find_member_notes(q, @build.material(score.program, 0), 0, lo, hi, grid)
   assert_eq(@build.row_count(q), 1)
   let row = @build.row(q, 0)
   assert_eq(@build.components(@build.row_lo(row)), @build.components(lo))
   assert_eq(
-    test_read_control(q, 0, @build.bus_reader(), Gain).get(),
+    test_read_control(q, 0, @build.control_reader(), Gain).get(),
     Some(1.0 / 30720000000.0),
   )
 }
@@ -206,10 +206,10 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
   let mut next = 10248L
   while reg_clock.tick() <= onset_tick(10259L) {
     assert_true(
-      @read.begin_window(reg_run, reg_clock.tick(), reg_clock.tempo())
+      @read.begin_block(reg_run, reg_clock.tick(), reg_clock.tempo())
       is Completed,
     )
-    while @read.next_entry(reg_run) {
+    while @read.next_member(reg_run) {
       for i in 0..<@read.row_count(reg_q) {
         if @read.is_onset(reg_q, i) {
           assert_true(@read.project_span(reg_q, i, reg_span) is Completed)
@@ -248,9 +248,9 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
       let mut matches = 0
       for _ in 0..<8 {
         assert_true(
-          @read.begin_window(run, clock.tick(), clock.tempo()) is Completed,
+          @read.begin_block(run, clock.tick(), clock.tempo()) is Completed,
         )
-        while @read.next_entry(run) {
+        while @read.next_member(run) {
           for i in 0..<@read.row_count(q) {
             if @read.is_onset(q, i) {
               assert_true(@read.project_span(q, i, span) is Completed)
@@ -284,7 +284,7 @@ test "every inside a fractional rate uses the exact child cycle at a late cut" {
   )
   let score = finish_score(input)
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let bus = @build.control_reader()
   let grid = score.ticks
   @feat.small_check_error(
     (mult : LateCycleMultiple) => {

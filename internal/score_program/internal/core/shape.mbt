@@ -12,7 +12,7 @@ fn duration(p : Program) -> @time.Rational {
 ///|
 /// How long a song is until it ends or repeats. A pattern has none.
 pub fn song_duration(p : Program) -> @time.Rational? {
-  if p.looped {
+  if p.is_pattern {
     None
   } else {
     Some(duration(p))

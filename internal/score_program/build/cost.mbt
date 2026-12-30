@@ -292,7 +292,7 @@ pub fn placement_grid(
   repeat_den : Int64,
 ) -> Int64 raise CostError {
   let grid = common_grid(common_grid(start_den, end_den), repeat_den)
-  guard grid <= @core.SCORE_GROWTH else {
+  guard grid <= @core.FINEST_GRID else {
     raise MagnitudeLimit(Some(grid.to_double()))
   }
   grid
@@ -310,7 +310,7 @@ pub fn ClockPath::scaled(
   let n = num
   let d = den
   let factor = n.max(d)
-  guard factor <= @core.SCORE_GROWTH / self.growth else {
+  guard factor <= @core.FINEST_GRID / self.growth else {
     raise MagnitudeLimit(None)
   }
   if factor == 1L {
@@ -365,7 +365,7 @@ fn ClockPath::child(
     @core.TAG_PLY => {
       // Only whole boundaries are subdivided. The child's tick window is unchanged.
       let n = w[p + 5].to_int64()
-      guard n <= @core.SCORE_GROWTH / self.growth else {
+      guard n <= @core.FINEST_GRID / self.growth else {
         raise MagnitudeLimit(None)
       }
       { ..self, growth: self.growth * n, }
@@ -377,7 +377,7 @@ fn ClockPath::child(
     @core.TAG_SHIFT => {
       let shift_num = @core.score_i64(w, p + 5)
       let shift_den = @core.score_i64(w, p + 7)
-      guard shift_den <= @core.SCORE_GROWTH / self.growth else {
+      guard shift_den <= @core.FINEST_GRID / self.growth else {
         raise MagnitudeLimit(None)
       }
       let next_grid = common_grid(self.grid, shift_den)

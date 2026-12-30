@@ -48,8 +48,8 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
   ]
   for keys in key_sets {
     let f = follower()
-    plan_follows(f, w, route, keys, Schema(keys))
-    assert_eq(route_work(w, route, keys), f.work)
+    choose_controls(f, w, route, keys, Schema(keys))
+    assert_eq(route_work(w, route, keys), f.read_cost)
   }
   // Sanity: dynamic Gain contributes positive work; static-overridden Pan contributes 0.
   assert_true(route_work(w, route, [@control.Gain]) > 0)
@@ -119,9 +119,9 @@ test "Schema and 2-word Follower mask support 103 follow params and sparse high 
   )
 
   let f = follower()
-  plan_follows(f, w, route, ro_params, schema)
-  assert_eq(route_work(w, route, ro_params), f.work)
-  assert_true(f.work > 0)
+  choose_controls(f, w, route, ro_params, schema)
+  assert_eq(route_work(w, route, ro_params), f.read_cost)
+  assert_true(f.read_cost > 0)
   assert_true(follows(f, key_41))
   assert_true(follows(f, key_sparse))
   assert_true(has_mask_bit(f.keys_lo, f.keys_hi, slot_41))
@@ -199,12 +199,12 @@ test "#803 phase 1: sparse raw IDs (40, 41, >DIRECT_PARAM_SLOT_CAP, MAX_PARAM_IN
   let w_dense = build_image(dense_keys)
   let f_sparse = follower()
   let f_dense = follower()
-  plan_follows(f_sparse, w_sparse, -44, sparse_local_slots, sparse_schema)
-  plan_follows(f_dense, w_dense, -44, dense_keys, dense_schema)
+  choose_controls(f_sparse, w_sparse, -44, sparse_local_slots, sparse_schema)
+  choose_controls(f_dense, w_dense, -44, dense_keys, dense_schema)
 
-  assert_eq(f_sparse.work, f_dense.work)
-  assert_eq(route_work(w_sparse, -44, sparse_local_slots), f_sparse.work)
-  assert_eq(route_work(w_dense, -44, dense_keys), f_dense.work)
+  assert_eq(f_sparse.read_cost, f_dense.read_cost)
+  assert_eq(route_work(w_sparse, -44, sparse_local_slots), f_sparse.read_cost)
+  assert_eq(route_work(w_dense, -44, dense_keys), f_dense.read_cost)
   assert_eq(f_sparse.keys_lo, f_dense.keys_lo)
   assert_eq(f_sparse.keys_hi, f_dense.keys_hi)
   for i in 0..<4 {
@@ -260,9 +260,9 @@ test "#803 phase 1: held Follower preserves its schema and bindings when control
   w[39] = 14
 
   let held = follower()
-  plan_follows(held, w, -34, order_abc, schema_abc)
+  choose_controls(held, w, -34, order_abc, schema_abc)
   let next = follower()
-  plan_follows(next, w, -34, order_cab, schema_cab)
+  choose_controls(next, w, -34, order_cab, schema_cab)
 
   // Both followers resolve by their own captured schema with zero aliasing.
   assert_true(follows(held, k0))
@@ -271,7 +271,7 @@ test "#803 phase 1: held Follower preserves its schema and bindings when control
   assert_true(follows(next, k0))
   assert_false(follows(next, k1))
   assert_true(follows(next, k2))
-  assert_eq(held.work, next.work)
+  assert_eq(held.read_cost, next.read_cost)
 }
 
 ///|
@@ -337,13 +337,13 @@ test "#803 phase 3: single-pass route_work is O(R + K), excludes shadowed overri
     @control.LowpassCutoff,
   ]
   let f = follower()
-  plan_follows(f, w, -54, keys, Schema(keys))
+  choose_controls(f, w, -54, keys, Schema(keys))
   assert_true(follows(f, @control.Gain))
   assert_false(follows(f, @control.Pan))
   assert_true(follows(f, @control.LowpassCutoff))
   // Single-pass cost: 5 route links + 3 (Gain provider) + 4 (LPF provider) = 12
   // (old O(K * R) would have been 5*2 + 3 + 4 = 17).
-  assert_eq(f.work, 12)
+  assert_eq(f.read_cost, 12)
   assert_eq(route_work(w, -54, keys), 12)
 }
 
@@ -369,7 +369,7 @@ test "#803 phase 3: Controls::read_follow O(K) ctz clear isolates reused buffer 
   f.schema = schema
   f.keys_lo = 1UL << s0
   f.keys_hi = 0UL
-  let bus = bus_reader()
+  let bus = control_reader()
   assert_true(frame.read_follow(f, bus, 0L))
   assert_true(frame[k0].is_absent())
   // Stale backing slot is untouched (O(K) clear), yet Controls::get hides it!
@@ -428,7 +428,7 @@ test "a fixed value over a pattern stops only its own control in either mask wor
     w[39] = 14
     w[43] = 24
     let result = follower()
-    plan_follows(result, w, -34, params, Schema(params))
+    choose_controls(result, w, -34, params, Schema(params))
     result
   }
 

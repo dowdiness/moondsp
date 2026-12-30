@@ -61,9 +61,9 @@ pub fn project_span(
   i : Int32,
   out : Span,
 ) -> @meter.ClockStatus {
-  let r = q.rows[i]
-  let start = q.project(r.start)
-  let finish = q.project(r.finish)
+  let r = q.notes[i]
+  let start = q.project(r.starts)
+  let finish = q.project(r.ends)
   guard start >= 0L && finish >= 0L else { return Exhausted }
   out.start = start
   out.finish = finish

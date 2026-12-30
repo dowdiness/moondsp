@@ -160,7 +160,7 @@ fn Controls::clear_masked_slots(
 /// row defaults for absent `Pan`, `Begin`, and `End`.
 pub fn Controls::read_onset(
   self : Controls,
-  bus : BusReader,
+  bus : ControlReader,
   query : ScoreQuery,
   index : Int32,
   schema~ : Schema = builtin_schema,
@@ -173,8 +173,8 @@ pub fn Controls::read_onset(
   self.active_lo = 0UL
   self.active_hi = 0UL
   self.clear_slots(schema.slot_count)
-  let { lo, route, .. } = query.rows[index]
-  walk_route(
+  let { seen_from: lo, route, .. } = query.notes[index]
+  read_route(
     bus,
     query.image,
     -route,
@@ -211,7 +211,7 @@ pub fn Controls::read_onset(
 pub fn Controls::read_follow(
   self : Controls,
   follower : Follower,
-  bus : BusReader,
+  bus : ControlReader,
   tick : Int64,
 ) -> Bool {
   let lo = follower.keys_lo
@@ -233,7 +233,7 @@ pub fn Controls::read_follow(
   self.clear_masked_slots(lo, hi)
   let t = self.located
   follower.locate(t, tick)
-  walk_route(
+  read_route(
     bus,
     follower.image,
     -follower.route,
@@ -241,7 +241,7 @@ pub fn Controls::read_follow(
     t.cycle,
     t.num,
     t.den,
-    follower.entry,
+    follower.entry_tick,
     follower.ticks,
     follower.schema.instrument,
     follower.schema,
@@ -266,7 +266,7 @@ pub fn Controls::read_place(
   self.active_hi = 0UL
   self.clear_slots(score_controls.length())
   let { program, bus, time, .. } = reader
-  walk_route(
+  read_route(
     bus,
     program.image,
     program.image[way],

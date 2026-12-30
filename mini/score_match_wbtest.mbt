@@ -174,7 +174,7 @@ test "following a declared control costs the same for the last of many instrumen
     )
     let schema = @read.Schema([key])
     @read.bind_follower(follower, rows, 0, [key], schema~)
-    let bus = @build.bus_reader()
+    let bus = @build.control_reader()
     let followed = @read.Controls()
     assert_true(followed.read_follow(follower, bus, clock.tick()))
     assert_eq(followed[key].get(), Some(0.0))

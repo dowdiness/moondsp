@@ -17,7 +17,7 @@ fn add_shift(position : Position, n : Int64, d : Int64) -> Unit {
 ///|
 /// For period n/d, floor(t / period) = floor(floor(t*d) / n).
 /// Only the fractional tick remainder is multiplied by d.
-fn repetition(
+fn lap_at(
   tick : Int64,
   grid : Int64,
   n : Int64,
@@ -49,8 +49,8 @@ fn subtract_origin(
 ///|
 /// Scratch is owned by the scheduler. A cursor enumerates laps in time
 /// order, then occurrences in authored order, then projected members.
-priv struct Cursor {
-  view : Material
+priv struct PartCursor {
+  view : PartContent
   lo : Position
   hi : Position
   mut begin : Int64
@@ -62,7 +62,7 @@ priv struct Cursor {
 }
 
 ///|
-fn cursor() -> Cursor {
+fn cursor() -> PartCursor {
   {
     lo: Position(),
     view: blank(),
@@ -79,7 +79,7 @@ fn cursor() -> Cursor {
 ///|
 /// The admitted block length is a ceiling. A short output buffer must
 /// query only its own interval so onsets stay with the block that plays them.
-pub fn begin_window(
+pub fn begin_block(
   run : Performance,
   tick : Int64,
   tempo : @meter.Tempo,
@@ -103,8 +103,8 @@ pub fn begin_window(
     let table = p.image[15]
     let n = score_i64(p.image, table)
     let d = score_i64(p.image, table + 2)
-    c.lap = repetition(c.begin, grid, n, d, false)
-    c.last = repetition(c.end_tick, grid, n, d, true)
+    c.lap = lap_at(c.begin, grid, n, d, false)
+    c.last = lap_at(c.end_tick, grid, n, d, true)
   } else {
     c.lap = 0L
     c.last = 0L
@@ -113,7 +113,7 @@ pub fn begin_window(
 }
 
 ///|
-fn Cursor::place(self : Cursor, m : Material) -> Bool {
+fn PartCursor::place(self : PartCursor, m : PartContent) -> Bool {
   let w = m.image
   let a = self.lo
   let b = self.hi
@@ -171,8 +171,8 @@ fn apply_section_rate(
   let n = score_i64(w, section + 1)
   let d = score_i64(w, section + 3)
   match to {
-    SectionTime => retime(t, rate_num=n, rate_den=d)
-    SongTime => retime(t, rate_num=d, rate_den=n)
+    SectionTime => change_rate(t, rate_num=n, rate_den=d)
+    SongTime => change_rate(t, rate_num=d, rate_den=n)
   }
 }
 
@@ -190,17 +190,17 @@ let no_image : FixedArray[Int32] = []
 
 ///|
 fn clear_query(q : ScoreQuery) -> Unit {
-  q.used = 0
+  q.note_count = 0
   q.image = no_image
 }
 
 ///|
-pub fn next_entry(run : Performance) -> Bool {
+pub fn next_member(run : Performance) -> Bool {
   let c = run.scratch
   let q = run.query
   guard run.program is Some(p) else { return false }
   while c.lap <= c.last {
-    while c.occurrence < occurrence_count(p) {
+    while c.occurrence < part_count(p) {
       let m = c.view
       if c.index == 0 {
         select(m, p, c.occurrence)
@@ -211,7 +211,7 @@ pub fn next_entry(run : Performance) -> Bool {
         load_bounds(m, p)
       }
       if c.index < m.count {
-        query_entry(q, m, c.index, c.lo, c.hi, entry_tick(run, c.index))
+        find_member_notes(q, m, c.index, c.lo, c.hi, entry_tick(run, c.index))
         q.occurrence = if m.placement == 0 { -1 } else { c.occurrence }
         q.lap = c.lap
         let origin = q.negative_origin
@@ -233,6 +233,6 @@ pub fn next_entry(run : Performance) -> Bool {
 
 ///|
 pub fn is_onset(q : ScoreQuery, i : Int32) -> Bool {
-  let r = q.rows[i]
-  r.start.cycle == r.lo.cycle && r.start.num == r.lo.num && r.start.den == r.lo.den
+  let r = q.notes[i]
+  r.starts.cycle == r.seen_from.cycle && r.starts.num == r.seen_from.num && r.starts.den == r.seen_from.den
 }

@@ -1,7 +1,7 @@
 ///|
 test "compiled score and pattern evaluation agree on timing, onsets, sounds, and gain buses with scramble" {
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let bus = @build.control_reader()
   let cases = [
     "note(\"C4 E4 G4 A4\").scramble(4)", "note(\"C4 E4 G4 A4\").scramble(4, 0.5)",
     "note(\"C4 E4 G4 A4\").scramble(4, 0.5, 2)", "note(\"C4 E4 G4 A4\").scramble(4).loopCycle(4)",

@@ -2,7 +2,7 @@
 test "placed boundaries round once on the sample grid, including at the horizon" {
   @qc.quick_check_fn_error(
     fn(x : (UInt32, UInt32, UInt32, UInt32)) raise {
-      let n = 1L + x.0.to_int64() % SCORE_GROWTH
+      let n = 1L + x.0.to_int64() % FINEST_GRID
       let d = 1L + x.1.to_int64() % 999983L
       let a = x.2.to_int64() % n
       let b = x.3.to_int64() % d

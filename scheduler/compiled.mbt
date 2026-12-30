@@ -7,7 +7,7 @@ priv struct CompiledPlayback {
   /// ring out.
   mut pools : FixedArray[Pool]
   session : @session.Session
-  bus : @read.BusReader
+  bus : @read.ControlReader
   follow_feed : FollowFeed
   place_reader : @read.PlaceReader
   rows : FixedArray[NoteRow]
@@ -23,7 +23,7 @@ fn CompiledPlayback::CompiledPlayback(
   clock : @transport.Clock,
   frames : @meter.BlockFrames,
 ) -> CompiledPlayback {
-  let bus = @read.bus_reader()
+  let bus = @read.control_reader()
   let session = @session.create(clock.grid(), frames)
   let rows = FixedArray::makei(256, _ => NoteRow(controls.length()))
   {

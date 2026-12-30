@@ -26,14 +26,14 @@ test "bench/reading a score while it plays" (b : @bench.T) {
     let run = @core.performance(clock.grid(), @meter.BlockFrames(128))
     @core.restart(run, finish_score(@mini.PlaybackInput::text(text)))
     let notes = @read.rows(run)
-    let reader = @read.bus_reader()
+    let reader = @read.control_reader()
     let controls = @read.Controls()
     b.bench(name~, fn() {
       clock.reset()
       let mut sum = 0.0
       for _ in 0..<375 {
-        ignore(@read.begin_window(run, clock.tick(), clock.tempo()))
-        while @read.next_entry(run) {
+        ignore(@read.begin_block(run, clock.tick(), clock.tempo()))
+        while @read.next_member(run) {
           for i in 0..<@read.row_count(notes) {
             if @read.is_onset(notes, i) {
               controls.read_onset(reader, notes, i)
@@ -64,11 +64,11 @@ test "bench/following controls" (b : @bench.T) {
       ),
     ),
   )
-  ignore(@read.begin_window(run, clock.tick(), clock.tempo()))
-  assert_true(@read.next_entry(run))
+  ignore(@read.begin_block(run, clock.tick(), clock.tempo()))
+  assert_true(@read.next_member(run))
   let follower = @read.follower()
   @read.bind_follower(follower, @read.rows(run), 0, [Gain, Pan, LowpassCutoff])
-  let reader = @read.bus_reader()
+  let reader = @read.control_reader()
   let controls = @read.Controls()
   b.bench(name="three controls", fn() {
     let mut sum = 0.0

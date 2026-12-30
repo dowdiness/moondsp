@@ -64,7 +64,7 @@ test "loopCycle(2147483647) is refused at compile time while large safe starts p
 ///|
 test "compiled score and pattern evaluation agree on timing, onsets, and control signals with loopCycle" {
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let bus = @build.control_reader()
   let cases = [
     "note(\"C4 D4 E4 F4\").slow(4).gain(saw.slow(4)).loopCycle(1, 2)", "note(\"C4 D4 E4 F4\").slow(4).loopCycle(1, 2).gain(saw.slow(4))",
     "note(\"C4\").slow(2).loopCycle(0)", "note(\"C4\").slow(2).loopCycle(1)",

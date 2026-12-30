@@ -67,7 +67,7 @@ fn query_window(
 ) -> Unit {
   let a = @build.position(lo.numerator, lo.denominator)
   let b = @build.position(hi.numerator, hi.denominator)
-  @fixture.query_entry(
+  @fixture.find_member_notes(
     query,
     @build.material(score.program, part),
     index,
@@ -78,7 +78,7 @@ fn query_window(
 }
 
 ///|
-fn row_note(e : @build.ScoreRow, w : FixedArray[Int32]) -> @palette.Note {
+fn row_note(e : @build.FoundNote, w : FixedArray[Int32]) -> @palette.Note {
   let p = @build.row_atom(e)
   let pitch = match w[p] {
     3 => score_i64(w, p + 5).reinterpret_as_double()
@@ -173,7 +173,7 @@ fn check_window(
   hi : @time.Rational,
 ) -> Unit raise {
   let w = score.words
-  let bus = @build.bus_reader()
+  let bus = @build.control_reader()
   let binding = @read.follower()
   let image = ScoreImage(w)
   let material = image.material_for_part(part)

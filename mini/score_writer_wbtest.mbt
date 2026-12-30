@@ -329,7 +329,7 @@ test "fixed control and single-value control pattern emit identical image, seed,
 ///|
 test "reversed ControlPattern variants match ScoreVM in compiled score (#797)" {
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let bus = @build.control_reader()
   let during = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(2),
@@ -395,7 +395,7 @@ test "fixed control does not add construction visits in PreparedScore::from_patt
 ///|
 test "compile-time ramp bit keeps follower_work non-negative and avoids linear scans (#797)" {
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let bus = @build.control_reader()
 
   // 1024-step pattern has no ramp and reads cleanly in O(log N)
   let vals = Array::makei(1024, i => if i % 2 == 0 { 0.25 } else { 0.75 })

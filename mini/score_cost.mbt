@@ -13,7 +13,7 @@ const SCORE_COMPARE_WORDS : Int32 = 32768
 const COST_LIMIT : Int32 = @build.COST_LIMIT
 
 ///|
-const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
+const FINEST_GRID : Int64 = @build.FINEST_GRID
 
 ///|
 using @build {

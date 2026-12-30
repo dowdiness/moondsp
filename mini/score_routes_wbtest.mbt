@@ -14,7 +14,7 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
     assert_eq(w[w[inner]], w[w[-w[routes]]])
   }
   let q = @build.query_buffer()
-  let b = @build.bus_reader()
+  let b = @build.control_reader()
   let mat = @build.material(score.program, 0)
   @qc.quick_check_fn_error(
     fn(pair : (Byte, Byte)) raise {
@@ -29,12 +29,12 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
       guard vm_events.length() == 3 else { return false }
       for i in 0..<3 {
         // Gain includes fadeOut(4): live entry at `delay` shifts the ramp by `delay`.
-        @fixture.query_entry(q, mat, i, pos_t, pos_t, delay_ticks)
+        @fixture.find_member_notes(q, mat, i, pos_t, pos_t, delay_ticks)
         let gain_at_t = test_read_control(q, 0, b, Gain).get()
         let pan_delayed = test_read_control(q, 0, b, Pan).get()
-        @fixture.query_entry(q, mat, i, pos_t, pos_t, 0L)
+        @fixture.find_member_notes(q, mat, i, pos_t, pos_t, 0L)
         let pan_unshifted = test_read_control(q, 0, b, Pan).get()
-        @fixture.query_entry(q, mat, i, pos_dt, pos_dt, 0L)
+        @fixture.find_member_notes(q, mat, i, pos_dt, pos_dt, 0L)
         let gain_at_dt = test_read_control(q, 0, b, Gain).get()
         let pan_at_dt = test_read_control(q, 0, b, Pan).get()
         guard gain_at_t == gain_at_dt else { return false }
@@ -56,7 +56,7 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
 ///|
 test "every gates its own branch on rhythm time and jux clears inner pan only" {
   let q = @build.query_buffer()
-  let b = @build.bus_reader()
+  let b = @build.control_reader()
   let score = finish_score(
     PlaybackInput::text("note(\"60\").gain(saw).every(3,rev()).gain(0.5)"),
   )
@@ -64,7 +64,7 @@ test "every gates its own branch on rhythm time and jux clears inner pan only" {
   for cycle in -3..<5 {
     let t = @time.Rational::from_int(cycle) + @time.Rational(1L, 4L)
     let pos = @build.position(t.numerator, t.denominator)
-    @fixture.query_entry(q, mat, 0, pos, pos, score.ticks)
+    @fixture.find_member_notes(q, mat, 0, pos, pos, score.ticks)
     assert_eq(@build.row_count(q), 1)
     let expected = if cycle % 3 == 0 { 0.375 } else { 0.125 }
     assert_eq(test_read_control(q, 0, b, Gain).get(), Some(expected))
@@ -75,7 +75,7 @@ test "every gates its own branch on rhythm time and jux clears inner pan only" {
   let jux_words = jux.words
   let table = @build.route_root(jux_words, jux_words[15])
   let zero_pos = @build.position(0L, 1L)
-  @fixture.query_entry(
+  @fixture.find_member_notes(
     q,
     @build.material(jux.program, 0),
     0,
@@ -137,7 +137,7 @@ test "song occurrences reuse the route but each fade starts in its own section" 
   let first = w[15] + 7
   assert_eq(w[first + 1], w[first + 11])
   let q = @build.query_buffer()
-  let b = @build.bus_reader()
+  let b = @build.control_reader()
   for part in [0, 1] {
     let row = first + part * 10
     let section = w[row + 1]
@@ -145,7 +145,7 @@ test "song occurrences reuse the route but each fade starts in its own section" 
     let now = if part == 0 { one_cycle } else { @time.Rational(5L, 1L) }
     let section_time = (now - start) * packed_time(w, section + 1)
     let pos = @build.position(section_time.numerator, section_time.denominator)
-    @fixture.query_entry(
+    @fixture.find_member_notes(
       q,
       @build.material(score.program, part),
       0,

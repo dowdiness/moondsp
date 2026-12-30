@@ -2,7 +2,7 @@
 struct Performance {
   grid : @meter.TickGrid
   frames : @meter.BlockFrames
-  scratch : Cursor
+  scratch : PartCursor
   query : ScoreQuery
   mut program : Program?
   mut active : FixedArray[Int64]
@@ -49,7 +49,7 @@ pub fn entry_tick(run : Performance, index : Int32) -> Int64 {
 
 ///|
 pub fn restart(run : Performance, candidate : Program) -> Unit {
-  guard score_i64(candidate.image, candidate.prefix) ==
+  guard score_i64(candidate.image, candidate.playable_words) ==
     run.grid.ticks_per_cycle() else {
     abort("score compiled for another sample rate")
   }
@@ -79,7 +79,7 @@ pub fn replace(
     return false
   }
   guard run.grid.ticks_per_cycle() ==
-    score_i64(result.candidate.image, result.candidate.prefix) else {
+    score_i64(result.candidate.image, result.candidate.playable_words) else {
     return false
   }
   match result.comparison {

@@ -36,7 +36,7 @@ fn follow_places(
   )
   let run = @core.performance(clock.grid(), @meter.BlockFrames(128))
   @core.restart(run, program)
-  let bus = @read.bus_reader()
+  let bus = @read.control_reader()
   let reader = @read.place_reader(bus)
   let place_said = @read.Controls()
   let number = (value : @control.ControlValue) => {

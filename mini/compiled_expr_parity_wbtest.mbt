@@ -686,12 +686,12 @@ fn check_compiled_parity(
     raise LayoutMismatch(source~, detail="is_song")
   }
   let direct_parts = if @read.is_song(direct.program) {
-    @read.occurrence_count(direct.program)
+    @read.part_count(direct.program)
   } else {
     1
   }
   let parsed_parts = if @read.is_song(parsed.program) {
-    @read.occurrence_count(parsed.program)
+    @read.part_count(parsed.program)
   } else {
     1
   }
@@ -710,8 +710,8 @@ fn check_compiled_parity(
   ]
   let q_direct = @build.query_buffer()
   let q_parsed = @build.query_buffer()
-  let bus_direct = @build.bus_reader()
-  let bus_parsed = @build.bus_reader()
+  let bus_direct = @build.control_reader()
+  let bus_parsed = @build.control_reader()
   let f_direct = @read.follower()
   let f_parsed = @read.follower()
   for part in 0..<direct_parts {

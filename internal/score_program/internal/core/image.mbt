@@ -14,14 +14,14 @@ pub fn seal(words : FixedArray[Int32], prefix : Int32) -> Program {
   let looped = words[HEADER_KIND] == KIND_LOOP
   {
     image: words,
-    prefix,
+    playable_words: prefix,
     count: if looped {
       1
     } else {
       words[table + TABLE_OCCURRENCE_COUNT]
     },
     table,
-    looped,
+    is_pattern: looped,
     ticks: score_i64(words, prefix),
   }
 }

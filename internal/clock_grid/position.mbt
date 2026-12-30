@@ -168,7 +168,7 @@ pub fn Position::phase_at(self : Position, before : Bool) -> Int64 {
 
 ///|
 /// Reflect around the middle of the anchor cycle. Its own inverse.
-pub fn Position::try_reflect(self : Position, anchor~ : Int64) -> Bool {
+pub fn Position::try_mirror(self : Position, anchor~ : Int64) -> Bool {
   guard can_sub(self.cycle, anchor) else { return false }
   let delta = self.cycle - anchor
   guard can_sub(anchor, delta) else { return false }
@@ -186,7 +186,7 @@ pub fn Position::try_reflect(self : Position, anchor~ : Int64) -> Bool {
 /// Relative to anchor, child = (n * parent + offset) / d. Split off whole
 /// cycles before multiplying. After cancelling g the remaining phase is
 /// coprime to h, so only factors of d can remain common.
-pub fn Position::try_retime(
+pub fn Position::try_change_rate(
   self : Position,
   rate_num~ : Int64,
   rate_den~ : Int64,

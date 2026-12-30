@@ -50,8 +50,8 @@ fn verify_score_cost_invariants(
 ) -> (Int32, Int32, Int32) raise {
   let score = finish_score(PlaybackInput::text(text, catalog~), keys=pool_keys)
   let q = @build.query_buffer()
-  let bus_onset = @build.bus_reader()
-  let bus_follow = @build.bus_reader()
+  let bus_onset = @build.control_reader()
+  let bus_follow = @build.control_reader()
   let binding = @read.follower()
   let schemas = FixedArray::makei(pool_keys.length(), p => {
     @read.Schema(pool_keys[p])
@@ -444,7 +444,7 @@ test "Layer 3: deterministic SplitMix64 AST fuzzer enforces cost soundness" {
 ///|
 test "Layer 4: real-writer per-operator oracle bounds calls, passes, emitted, depth, and reads" {
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let bus = @build.control_reader()
   let controls = @read.Controls()
   let cases = [
     "silence()", "note(\"60\")", "note(\"[60,64,67]\")", "note(\"60 64 ~\")", "note(\"60@1 64@3\")",

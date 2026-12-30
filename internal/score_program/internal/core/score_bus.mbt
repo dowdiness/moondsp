@@ -1,21 +1,21 @@
 ///|
 /// One reader per playback thread. No score, event or voice retains it.
-struct BusReader {
+struct ControlReader {
   time : Position
   age : Position
-  mut speed : Int64
-  mut span : Int64
+  mut age_rate_num : Int64
+  mut age_rate_den : Int64
   mut before : Bool
   mut visits : Int32
 }
 
 ///|
-pub fn bus_reader() -> BusReader {
+pub fn control_reader() -> ControlReader {
   {
     time: Position(),
     age: Position(),
-    speed: 1L,
-    span: 1L,
+    age_rate_num: 1L,
+    age_rate_den: 1L,
     before: false,
     visits: 0,
   }
@@ -33,10 +33,10 @@ fn since(age : Position, t : Position, tick : Int64, ticks : Int64) -> Unit {
 
 ///|
 // Do not form the product of the age denominator and the path denominator.
-fn BusReader::progress(self : BusReader, n : Int64, d : Int64) -> Double {
+fn ControlReader::ramp_progress(self : ControlReader, n : Int64, d : Int64) -> Double {
   let a = self.age
-  let speed = self.speed * n
-  let span = self.span * d
+  let speed = self.age_rate_num * n
+  let span = self.age_rate_den * d
   if a.cycle < 0L || (a.cycle == 0L && a.num == 0L) {
     return 0.0
   }
@@ -57,8 +57,8 @@ fn BusReader::progress(self : BusReader, n : Int64, d : Int64) -> Double {
 
 ///|
 /// Links point outward. Mirror and every act on position only.
-fn BusReader::map_clock(
-  self : BusReader,
+fn ControlReader::enter_clock(
+  self : ControlReader,
   w : FixedArray[Int32],
   link : Int32,
   once : Bool,
@@ -67,7 +67,7 @@ fn BusReader::map_clock(
     return true
   }
   self.visits += 1
-  guard self.map_clock(w, w[link], once) else { return false }
+  guard self.enter_clock(w, w[link], once) else { return false }
   let step = w[link + 1]
   let op = step.abs()
   let t = self.time
@@ -75,23 +75,23 @@ fn BusReader::map_clock(
     15 | 16 => {
       let rate_num = rate_numerator(w, op)
       let rate_den = rate_denominator(w, op)
-      retime(t, rate_num~, rate_den~)
+      change_rate(t, rate_num~, rate_den~)
       if once {
-        self.speed *= rate_num
-        self.span *= rate_den
+        self.age_rate_num *= rate_num
+        self.age_rate_den *= rate_den
       }
       true
     }
     17 => {
       let c = t.cycle_at(self.before)
-      reflect_time(t, anchor=c)
+      mirror(t, anchor=c)
       self.before = !self.before
       true
     }
     26 => {
       let c = t.cycle_at(self.before)
       let n = w[op + 5].to_int64()
-      retime(t, rate_num=n, rate_den=n, offset=rotation(c, n), anchor=c)
+      change_rate(t, rate_num=n, rate_den=n, offset=rotation(c, n), anchor=c)
       true
     }
     TAG_SHIFT => {
@@ -107,7 +107,7 @@ fn BusReader::map_clock(
       let c = t.cycle_at(self.before)
       let start = w[op + 5].to_int64()
       let cycles = w[op + 6].to_int64()
-      retime(
+      change_rate(
         t,
         rate_num=1L,
         rate_den=1L,
@@ -130,7 +130,7 @@ fn BusReader::map_clock(
         threshold~,
         seed~,
       )
-      retime(t, rate_num=n, rate_den=n, offset~, anchor=c)
+      change_rate(t, rate_num=n, rate_den=n, offset~, anchor=c)
       true
     }
     20 => (t.cycle_at(self.before) % w[op + 6].to_int64() == 0L) == (step > 0)
@@ -171,8 +171,8 @@ pub fn periodic_value(
 ///|
 /// Only an overlay needs a call frame to restore sibling time. All other
 /// notation selects a single child, including repeated Euclidean hits.
-fn BusReader::provider(
-  self : BusReader,
+fn ControlReader::value_of(
+  self : ControlReader,
   w : FixedArray[Int32],
   root : Int32,
   once : Bool,
@@ -189,12 +189,12 @@ fn BusReader::provider(
       9 => {
         let shape = w[p + SIGNAL_SHAPE]
         let value = if shape == RAMP {
-          self.progress(
+          self.ramp_progress(
             score_i64(w, p + SIGNAL_RATE_NUM),
             score_i64(w, p + SIGNAL_RATE_DEN),
           )
         } else {
-          retime(
+          change_rate(
             t,
             rate_num=score_i64(w, p + SIGNAL_RATE_NUM),
             rate_den=score_i64(w, p + SIGNAL_RATE_DEN),
@@ -210,14 +210,14 @@ fn BusReader::provider(
         let num = t.num
         let den = t.den
         let before = self.before
-        let speed = self.speed
-        let span = self.span
+        let speed = self.age_rate_num
+        let span = self.age_rate_den
         for i = w[p + 1] - 1; i >= 0; i = i - 1 {
           t.set_cycle(c, num, den)
           self.before = before
-          self.speed = speed
-          self.span = span
-          let v = self.provider(w, w[p + 4 + i], once)
+          self.age_rate_num = speed
+          self.age_rate_den = span
+          let v = self.value_of(w, w[p + 4 + i], once)
           if !v.is_absent() {
             return v
           }
@@ -238,16 +238,16 @@ fn BusReader::provider(
       15 | 16 => {
         let rate_num = rate_numerator(w, p)
         let rate_den = rate_denominator(w, p)
-        retime(t, rate_num~, rate_den~)
+        change_rate(t, rate_num~, rate_den~)
         if once {
-          self.speed *= rate_num
-          self.span *= rate_den
+          self.age_rate_num *= rate_num
+          self.age_rate_den *= rate_den
         }
         continue w[p + 4]
       }
       17 => {
         let c = t.cycle_at(self.before)
-        reflect_time(t, anchor=c)
+        mirror(t, anchor=c)
         self.before = !self.before
         continue w[p + 4]
       }
@@ -333,8 +333,8 @@ fn sets_key(w : FixedArray[Int32], op : Int32, key : @control.Control) -> Bool {
 }
 
 ///|
-fn eval_control_op(
-  reader : BusReader,
+fn read_control(
+  reader : ControlReader,
   w : FixedArray[Int32],
   op : Int32,
   link : Int32,
@@ -350,22 +350,22 @@ fn eval_control_op(
   reader.time.set_cycle(c, num, den)
   if once {
     since(reader.age, reader.time, entry_tick, ticks)
-    reader.speed = 1L
-    reader.span = 1L
+    reader.age_rate_num = 1L
+    reader.age_rate_den = 1L
   }
   reader.before = false
-  if !reader.map_clock(w, link, once) {
+  if !reader.enter_clock(w, link, once) {
     return @control.ControlValue::absent()
   }
   if has_provider {
-    reader.provider(w, w[op + CONTROL_PROVIDER], once)
+    reader.value_of(w, w[op + CONTROL_PROVIDER], once)
   } else {
     @control.ControlValue(control_fixed_value(w, op))
   }
 }
 
 ///|
-priv enum WalkMode {
+priv enum RouteReading {
   Onset
   Follow
   Place
@@ -374,8 +374,8 @@ priv enum WalkMode {
 ///|
 /// Resolve which flat buffer slot `encoded_key` writes to under `mode`, or `-1`
 /// if this route step should be skipped.
-fn resolve_walk_slot(
-  mode : WalkMode,
+fn slot_to_write(
+  mode : RouteReading,
   schema : Schema,
   mask_lo : UInt64,
   mask_hi : UInt64,
@@ -412,11 +412,11 @@ fn resolve_walk_slot(
 ///|
 /// Single canonical inside-out route traversal kernel shared by onset, follow,
 /// and effect-place reads. All walk state lives on the stack (zero retention).
-fn walk_route(
-  bus : BusReader,
+fn read_route(
+  bus : ControlReader,
   image : FixedArray[Int32],
   first_link : Int32,
-  mode : WalkMode,
+  mode : RouteReading,
   c : Int64,
   num : Int64,
   den : Int64,
@@ -455,13 +455,13 @@ fn walk_route(
     if encoded_key < 0 {
       continue
     }
-    let slot = resolve_walk_slot(
+    let slot = slot_to_write(
       mode, schema, mask_lo, mask_hi, encoded_key, passed_effect,
     )
     if slot < 0 {
       continue
     }
-    let outer = eval_control_op(
+    let outer = read_control(
       bus, image, control_op, clock_link, c, num, den, entry_tick, ticks,
     )
     if !outer.is_absent() {
@@ -477,5 +477,5 @@ fn walk_route(
 ///|
 /// The effect that the onset goes into, or -1.
 pub fn place(query : ScoreQuery, index : Int32) -> Int32 {
-  route_place(query.image, query.rows[index].route)
+  route_place(query.image, query.notes[index].route)
 }

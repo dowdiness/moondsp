@@ -206,23 +206,23 @@ fn TimeSegment::convert_position(
   to~ : PatternClock,
 ) -> Unit raise QueryError {
   let ok = match self {
-    Reflected(anchor~) => t.try_reflect(anchor~)
+    Reflected(anchor~) => t.try_mirror(anchor~)
     Scaled(rate_num~, rate_den~, offset~, anchor~) =>
       if to is Parent {
-        t.try_retime(
+        t.try_change_rate(
           rate_num=rate_den,
           rate_den=rate_num,
           offset=-offset,
           anchor~,
         )
       } else {
-        t.try_retime(rate_num~, rate_den~, offset~, anchor~)
+        t.try_change_rate(rate_num~, rate_den~, offset~, anchor~)
       }
     Placed(at) => {
       let r = at.rate.factor
       let origin = at.origin
       if to is Parent {
-        t.try_retime(
+        t.try_change_rate(
           rate_num=r.denominator,
           rate_den=r.numerator,
           offset=0L,
@@ -231,7 +231,7 @@ fn TimeSegment::convert_position(
         t.try_shift(origin.numerator, origin.denominator, subtract=false)
       } else {
         t.try_shift(origin.numerator, origin.denominator, subtract=true) &&
-        t.try_retime(
+        t.try_change_rate(
           rate_num=r.numerator,
           rate_den=r.denominator,
           offset=0L,

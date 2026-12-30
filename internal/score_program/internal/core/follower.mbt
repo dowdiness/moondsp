@@ -11,12 +11,12 @@ struct Follower {
   mut route : Int32
   mut placement : Int32
   mut lap : Int64
-  mut entry : Int64
+  mut entry_tick : Int64
   mut ticks : Int64
   mut keys_lo : UInt64
   mut keys_hi : UInt64
   mut schema : Schema
-  mut work : Int32
+  mut read_cost : Int32
 }
 
 ///|
@@ -37,12 +37,12 @@ pub fn follower() -> Follower {
     route: 0,
     placement: 0,
     lap: 0L,
-    entry: 0L,
+    entry_tick: 0L,
     ticks: 1L,
     keys_lo: 0UL,
     keys_hi: 0UL,
     schema: builtin_schema,
-    work: 0,
+    read_cost: 0,
   }
 }
 
@@ -51,7 +51,7 @@ pub fn retire(f : Follower) -> Unit {
   f.image = no_image
   f.clear_mask()
   f.schema = builtin_schema
-  f.work = 0
+  f.read_cost = 0
 }
 
 ///|
@@ -65,12 +65,12 @@ pub fn transfer(source : Follower, target : Follower) -> Unit {
   target.route = source.route
   target.placement = source.placement
   target.lap = source.lap
-  target.entry = source.entry
+  target.entry_tick = source.entry_tick
   target.ticks = source.ticks
   target.keys_lo = source.keys_lo
   target.keys_hi = source.keys_hi
   target.schema = source.schema
-  target.work = source.work
+  target.read_cost = source.read_cost
   retire(source)
 }
 
@@ -121,7 +121,7 @@ fn Follower::remove_mask_bit(self : Follower, bit : Int32) -> Unit {
 
 ///|
 pub fn follower_work(f : Follower) -> Int32 {
-  f.work
+  f.read_cost
 }
 
 ///|
@@ -204,7 +204,7 @@ fn Follower::count_follow_visits(
 /// Single-pass follow planner: identifies all dynamic keys in `keys` on `route`
 /// (excluding keys shadowed by a static outer `Override`) and computes the exact
 /// worst-case `Follow` visit count (`O(R + K)`).
-fn plan_follows(
+fn choose_controls(
   out : Follower,
   image : FixedArray[Int32],
   route : Int32,
@@ -231,7 +231,7 @@ fn plan_follows(
   out.clear_mask()
   if (candidate_lo | candidate_hi) == 0UL {
     out.schema = builtin_schema
-    out.work = 0
+    out.read_cost = 0
     return
   }
   // Scan inside-out to find which candidate keys are dynamic on this route.
@@ -271,11 +271,11 @@ fn plan_follows(
   }
   if !out.has_any_follows() {
     out.schema = builtin_schema
-    out.work = 0
+    out.read_cost = 0
     return
   }
   out.schema = schema
-  out.work = out.count_follow_visits(image, route)
+  out.read_cost = out.count_follow_visits(image, route)
 }
 
 ///|
@@ -286,8 +286,8 @@ pub fn route_work(
 ) -> Int32 {
   let schema = Schema(keys)
   let f = follower()
-  plan_follows(f, w, route, keys, schema)
-  f.work
+  choose_controls(f, w, route, keys, schema)
+  f.read_cost
 }
 
 ///|
@@ -298,8 +298,8 @@ pub fn bind_follower(
   keys : ReadOnlyArray[@control.Control],
   schema~ : Schema = builtin_schema,
 ) -> Unit {
-  let route = q.rows[i].route
-  plan_follows(f, q.image, route, keys, schema)
+  let route = q.notes[i].route
+  choose_controls(f, q.image, route, keys, schema)
   if !f.has_any_follows() {
     retire(f)
     return
@@ -308,7 +308,7 @@ pub fn bind_follower(
   f.route = route
   f.placement = q.placement
   f.lap = q.lap
-  f.entry = q.entry_tick
+  f.entry_tick = q.entry_tick
   f.ticks = q.ticks
 }
 

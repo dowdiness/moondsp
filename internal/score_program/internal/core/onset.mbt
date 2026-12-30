@@ -1,19 +1,19 @@
 ///|
 /// The sound of row `i`, by `@palette.Sound::code`.
 pub fn sound(q : ScoreQuery, i : Int32) -> Int32 {
-  let r = q.rows[i]
-  let p = if r.voice == 0 { r.atom } else { r.voice }
+  let r = q.notes[i]
+  let p = if r.played_by == 0 { r.written_as } else { r.played_by }
   q.image[p + 4]
 }
 
 ///|
 pub fn pitch(q : ScoreQuery, i : Int32) -> Double {
-  let r = q.rows[i]
+  let r = q.notes[i]
   let w = q.image
-  if w[r.atom] == TAG_CHORD {
-    w[r.atom + 5 + r.tone].to_double()
+  if w[r.written_as] == TAG_CHORD {
+    w[r.written_as + 5 + r.tone].to_double()
   } else {
-    score_i64(w, r.atom + 5).reinterpret_as_double()
+    score_i64(w, r.written_as + 5).reinterpret_as_double()
   }
 }
 
@@ -24,13 +24,13 @@ pub fn source_epoch(q : ScoreQuery) -> Int64 {
 
 ///|
 pub fn source_atom(q : ScoreQuery, i : Int32) -> Int64 {
-  let p = q.rows[i].atom
+  let p = q.notes[i].written_as
   score_i64(q.image, p + 4 + q.image[p + 2])
 }
 
 ///|
 pub fn source_frame(q : ScoreQuery, i : Int32) -> Int64 {
-  let p = q.rows[i].frame
+  let p = q.notes[i].frame
   if p == 0 {
     0L
   } else {
@@ -40,7 +40,7 @@ pub fn source_frame(q : ScoreQuery, i : Int32) -> Int64 {
 
 ///|
 pub fn source_start(q : ScoreQuery, i : Int32) -> Double {
-  q.rows[i].source_start
+  q.notes[i].source_start
 }
 
 ///|
@@ -65,14 +65,14 @@ pub fn copy_bindings(
   i : Int32,
   dest : FixedArray[Int64],
 ) -> Int32 {
-  let r = q.rows[i]
-  for j in 0..<r.count {
-    let p = r.refs[r.count - j - 1] + 5
+  let r = q.notes[i]
+  for j in 0..<r.reference_count {
+    let p = r.references[r.reference_count - j - 1] + 5
     for k in 0..<3 {
       dest[j * 3 + k] = score_i64(q.image, p + 2 * k)
     }
   }
-  r.count
+  r.reference_count
 }
 
 ///|

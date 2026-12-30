@@ -7,7 +7,7 @@
 /// `find_way` finds the way that counts. Then `place_value` and
 /// `Controls::read_place` read it. No score is kept after the last part.
 struct PlaceReader {
-  bus : BusReader
+  bus : ControlReader
   mut program : Program
   /// The moment on the clock of the score, without the repeats before it.
   moment : Position
@@ -21,15 +21,15 @@ struct PlaceReader {
 ///|
 let no_program : Program = {
   image: no_image,
-  prefix: 0,
+  playable_words: 0,
   count: 0,
   table: 0,
-  looped: false,
+  is_pattern: false,
   ticks: 0L,
 }
 
 ///|
-pub fn place_reader(bus : BusReader) -> PlaceReader {
+pub fn place_reader(bus : ControlReader) -> PlaceReader {
   {
     bus,
     program: no_program,
@@ -61,7 +61,7 @@ pub fn read_at(
   if w[HEADER_KIND] == KIND_REPEATING_SONG {
     let n = score_i64(w, program.table)
     let d = score_i64(w, program.table + 2)
-    let lap = repetition(tick, ticks, n, d, false)
+    let lap = lap_at(tick, ticks, n, d, false)
     if lap != 0L {
       subtract(moment, lap * n, d)
     }
@@ -76,7 +76,7 @@ pub fn next_part(reader : PlaceReader) -> Int32 {
   let w = program.image
   while reader.part + 1 < program.count {
     reader.part += 1
-    if !program.looped {
+    if !program.is_pattern {
       let placement = program.placement(reader.part)
       guard at_or_after(
           moment,
@@ -112,7 +112,7 @@ pub fn find_way(reader : PlaceReader, ways : ReadOnlyArray[Int32]) -> Int32 {
   for way in ways {
     bus.time.set_cycle(time.cycle, time.num, time.den)
     bus.before = false
-    if bus.map_clock(program.image, program.image[way + 2], false) {
+    if bus.enter_clock(program.image, program.image[way + 2], false) {
       return way
     }
   }
@@ -127,7 +127,7 @@ pub fn place_value(
   op : Int32,
 ) -> @control.ControlValue {
   let { program, bus, time, .. } = reader
-  eval_control_op(
+  read_control(
     bus,
     program.image,
     op,

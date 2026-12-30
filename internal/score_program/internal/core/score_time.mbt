@@ -2,7 +2,7 @@
 pub const DEPTH_LIMIT : Int32 = 64
 
 ///|
-pub const SCORE_GROWTH : Int64 = 10000000L
+pub const FINEST_GRID : Int64 = 10000000L
 
 ///|
 pub using @clock_grid {type Position}
@@ -22,21 +22,21 @@ pub const BUS_MAX : Int64 = 9223372036854775807L
 
 ///|
 /// Admission proves that every intermediate grid and cycle fits.
-fn retime(
+fn change_rate(
   position : Position,
   rate_num~ : Int64,
   rate_den~ : Int64,
   offset~ : Int64 = 0L,
   anchor~ : Int64 = 0L,
 ) -> Unit {
-  guard position.try_retime(rate_num~, rate_den~, offset~, anchor~) else {
+  guard position.try_change_rate(rate_num~, rate_den~, offset~, anchor~) else {
     abort("score clock proof violated")
   }
 }
 
 ///|
-fn reflect_time(position : Position, anchor~ : Int64) -> Unit {
-  guard position.try_reflect(anchor~) else {
+fn mirror(position : Position, anchor~ : Int64) -> Unit {
+  guard position.try_mirror(anchor~) else {
     abort("score reflection proof violated")
   }
 }
@@ -104,7 +104,7 @@ fn enter_slot(
   let start = (if weighted && lo > 0 { image[ends + lo - 1] } else { lo }).to_int64()
   let width = if weighted { image[ends + lo].to_int64() - start } else { 1L }
   let cycle = position.cycle_at(before)
-  retime(position, rate_num=total, rate_den=width, offset=-start, anchor=cycle)
+  change_rate(position, rate_num=total, rate_den=width, offset=-start, anchor=cycle)
   lo
 }
 

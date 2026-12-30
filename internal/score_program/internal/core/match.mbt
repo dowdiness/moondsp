@@ -106,8 +106,8 @@ fn compare_arrangement(base : Program, next : Program) -> Comparison {
     true
   }
   if a[14] == 0 {
-    let old = rank_cursor(a, base.prefix)
-    let candidate = rank_cursor(b, next.prefix)
+    let old = rank_cursor(a, base.playable_words)
+    let candidate = rank_cursor(b, next.playable_words)
     joint_ranks(old, candidate)
     let x = a[15]
     let y = b[15]

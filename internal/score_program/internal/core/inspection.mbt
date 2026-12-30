@@ -1,40 +1,40 @@
 ///|
-pub fn row(q : ScoreQuery, i : Int32) -> ScoreRow {
-  q.rows[i]
+pub fn row(q : ScoreQuery, i : Int32) -> FoundNote {
+  q.notes[i]
 }
 
 ///|
 pub fn row_count(q : ScoreQuery) -> Int32 {
-  q.used
+  q.note_count
 }
 
 ///|
 pub fn calls(q : ScoreQuery) -> Int32 {
-  q.calls
+  q.node_visits
 }
 
 ///|
 pub fn passes(q : ScoreQuery) -> Int32 {
-  q.passes
+  q.note_visits
 }
 
 ///|
 pub fn emitted(q : ScoreQuery) -> Int32 {
-  q.emitted
+  q.notes_made
 }
 
 ///|
 pub fn deepest(q : ScoreQuery) -> Int32 {
-  q.deepest
+  q.deepest_visit
 }
 
 ///|
-pub fn visits(b : BusReader) -> Int32 {
+pub fn visits(b : ControlReader) -> Int32 {
   b.visits
 }
 
 ///|
-pub fn age(b : BusReader) -> Position {
+pub fn age(b : ControlReader) -> Position {
   b.age
 }
 
@@ -63,71 +63,71 @@ pub fn components(t : Position) -> (Int64, Int64, Int64) {
 }
 
 ///|
-pub fn row_start(r : ScoreRow) -> Position {
-  r.start
+pub fn row_start(r : FoundNote) -> Position {
+  r.starts
 }
 
 ///|
-pub fn row_finish(r : ScoreRow) -> Position {
-  r.finish
+pub fn row_finish(r : FoundNote) -> Position {
+  r.ends
 }
 
 ///|
-pub fn row_lo(r : ScoreRow) -> Position {
-  r.lo
+pub fn row_lo(r : FoundNote) -> Position {
+  r.seen_from
 }
 
 ///|
-pub fn row_hi(r : ScoreRow) -> Position {
-  r.hi
+pub fn row_hi(r : FoundNote) -> Position {
+  r.seen_until
 }
 
 ///|
-pub fn row_atom(r : ScoreRow) -> Int32 {
-  r.atom
+pub fn row_atom(r : FoundNote) -> Int32 {
+  r.written_as
 }
 
 ///|
-pub fn row_tone(r : ScoreRow) -> Int32 {
+pub fn row_tone(r : FoundNote) -> Int32 {
   r.tone
 }
 
 ///|
-pub fn row_voice(r : ScoreRow) -> Int32 {
-  r.voice
+pub fn row_voice(r : FoundNote) -> Int32 {
+  r.played_by
 }
 
 ///|
-pub fn row_slice(r : ScoreRow) -> Int32 {
+pub fn row_slice(r : FoundNote) -> Int32 {
   r.slice
 }
 
 ///|
-pub fn row_pan(r : ScoreRow) -> Int32 {
+pub fn row_pan(r : FoundNote) -> Int32 {
   r.pan
 }
 
 ///|
-pub fn row_route(r : ScoreRow) -> Int32 {
+pub fn row_route(r : FoundNote) -> Int32 {
   r.route
 }
 
 ///|
-pub fn row_frame(r : ScoreRow) -> Int32 {
+pub fn row_frame(r : FoundNote) -> Int32 {
   r.frame
 }
 
 ///|
-pub fn row_source_start(r : ScoreRow) -> Double {
+pub fn row_source_start(r : FoundNote) -> Double {
   r.source_start
 }
 
 ///|
-pub fn row_refs(r : ScoreRow) -> FixedArray[Int32] {
-  r.refs
+pub fn row_refs(r : FoundNote) -> FixedArray[Int32] {
+  r.references
 }
 
 ///|
-pub fn row_ref_count(r : ScoreRow) -> Int32 {
-  r.count
+pub fn row_ref_count(r : FoundNote) -> Int32 {
+  r.reference_count
 }

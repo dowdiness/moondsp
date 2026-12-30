@@ -46,7 +46,7 @@ fn Reservation::offer(self : Reservation, work : Int32) -> Unit {
 
 ///|
 pub fn reserve_follower(pool : Reservation, f : Follower) -> Unit {
-  pool.offer(f.work)
+  pool.offer(f.read_cost)
 }
 
 ///|

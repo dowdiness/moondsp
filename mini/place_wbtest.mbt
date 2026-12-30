@@ -175,7 +175,7 @@ test "a note keeps its controls and its order among effects" {
     "note(\"60\").echo(0.3).decay(0.2).dull().hold(0.1)",
   )
   let q = @build.query_buffer()
-  let b = @build.bus_reader()
+  let b = @build.control_reader()
   assert_eq(query_control_at(q, b, score, Decay, 0L, 1L, 0L).get(), Some(0.2))
   assert_eq(query_control_at(q, b, score, Hold, 0L, 1L, 0L).get(), Some(0.1))
 }
@@ -183,7 +183,7 @@ test "a note keeps its controls and its order among effects" {
 ///|
 test "what is about sound is read by the notes up to the first effect only" {
   let q = @build.query_buffer()
-  let b = @build.bus_reader()
+  let b = @build.control_reader()
   let read = (text : String, key) => {
     let score = compile_places(text)
     let route = @build.route_root(score.words, score.words[15])

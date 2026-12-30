@@ -21,7 +21,7 @@ const MAX_HEAVIEST_SHARES : Int32 = 5
 /// Use the compiled clock's growth bound for document checks and diagnostics.
 /// Growth alone cannot bound an absolute rational numerator as time advances.
 /// ClockPath also checks the phase grid for each compiled path.
-let playback_magnitude_limit : Double = SCORE_GROWTH.to_double()
+let playback_magnitude_limit : Double = FINEST_GRID.to_double()
 
 ///|
 fn query_metric_for_budget(budget : PlaybackBudget) -> @score.QueryCostMetric? {
