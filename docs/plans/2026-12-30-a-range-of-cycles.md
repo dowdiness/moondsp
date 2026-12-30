@@ -51,10 +51,13 @@ author cannot hear which one is wrong.
    - the longest time that a sound of the score can last after its note;
    - then to the start of the earliest note that is held there.
 4. **A sound says how long it lasts after its note, or that this is not known.** It is
-   read from the envelopes of its patch when that is built. A sound that hears itself, or
-   one after a phrase that has a state of its own, does not know.
+   read from the parts of its patch (`Patch::tail`): a product is over with its first
+   factor, a sum with its last term, a filter rings by its resonance and lowest cutoff,
+   and a loop is over when all its turns to come are 75 dB down. Not known are a loop that
+   does not get weaker, and an effect after a phrase in which something moves by itself,
+   as `sine(0.3)`: where that is depends on all that was played before.
 5. **The report says from where the score was played, and why, if that is cycle 0** and the
-   range is not near it: `Played from the beginning, because .echo hears itself.`
+   range is not near it: `Played from the beginning, because .sway moves by itself.`
 6. **`-o` writes the range,** with what sounds in it from before, and without a ring.
    Notes count their place from its start, as in a loop.
 
@@ -72,14 +75,25 @@ does not change.
   something else.
 - **Names of parts.** A pattern has none, and a chorus is often several parts.
 
+## How often a sound knows its end
+
+Rule 4 was built first, because the range saves little if the answer is often "not known".
+At first a sound that hears itself did not know its end. But nearly every `ago` in the
+examples and the documents is an echo or a sway, so the turns of a loop are now counted.
+
+- All 28 built-in sounds know it. None is heard after it, and it is at most 0.4 s too long.
+- In 43 scores (the examples, the test fixtures and those of the trials) every sound of a
+  note and every echo knows it. `sway` does not: 3 scores with it begin at cycle 0.
+- 132 loops, with filters and with times that move, were all silent after it. It is
+  loose there: the nearest was heard for 77% of it, and half of them for less than 30%.
+- An echo that keeps 0.9 takes 33 s to fall by 75 dB, so its song begins that much earlier.
+
 ## Not known yet
 
-- How long the sounds last by rule 4. It has not been built. If it is often unknown for
-  sounds that are common, the range saves little, and the rule must be made better first.
 - How the time compares in an idle machine. One candidate took an eighth of the time for
   8 of 88 cycles, by its author's measurement.
 
 ## Size
 
-About 350 lines and 200 of tests: the plan 120, the held note 60, the life of a sound 60,
+About 580 lines and 440 of tests: the plan 120, the held note 60, the life of a sound 290,
 the report and the meter 60, the command 40, the engine 15.
