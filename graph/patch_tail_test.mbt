@@ -431,6 +431,32 @@ test "a product that all notes go through is over when the next one can bring no
   assert_near(tail_of(p => late(p) * fall(p, 0.3)), 0.5)
   assert_near(tail_of(p => p.input() * fall(p, 0.3)), 0.3)
   assert_near(tail_of(p => p.input() * late(p)), 0.5)
+  // Also where a factor comes to rest at a number that is not 0.
+  let left = (p : @graph.PatchBuilder[Ctl]) => p.constant(1.0) - p.input()
+  assert_near(tail_of(p => p.input() * left(p).ago(0.5, longest_s=0.5)), 0.5)
+  assert_near(
+    tail_of(p => {
+      p.input() * (p.constant(1.0) - fall(p, 0.3)).ago(0.5, longest_s=0.5)
+    }),
+    0.8,
+  )
+  assert_near(
+    tail_of(p => p.input() * left(p).lowpass(cutoff_hz=2.0, q=1.0)),
+    ring_of(1.0, 10.0),
+  )
+  // What the score sets was set as long ago as it is heard.
+  let level = Ctl::Param("level", Value)
+  assert_near(
+    tail_of(p => p.input() * p.param(level, default=1.0).ago(0.5, longest_s=0.5)),
+    0.5,
+  )
+  assert_near(
+    tail_of(p => {
+      let divisor = p.param(level, default=1.0).max(p.constant(0.1))
+      late(p) / divisor
+    }),
+    0.5,
+  )
   // What goes on by itself says nothing of the notes.
   assert_near(tail_of(p => late(p) * p.sine(1.0)), 0.5)
   assert_near(tail_of(p => late(p) * p.shape(attack=0.2)), 0.5)

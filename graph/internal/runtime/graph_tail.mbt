@@ -4,8 +4,8 @@ priv struct Heard {
   /// The seconds from the end of the note to its own end, while no loop gives anything
   /// back. Below 0: it has only what a loop gives back.
   end : Double
-  /// What it is from then on.
-  rest : Float
+  /// The number that it is from then on. `None`: it is another than 0, or what a score sets.
+  rest : Float?
   /// Of each open loop, by the `Ago` that reads what is not there yet: how much of that
   /// this signal has at most, and how many seconds later.
   loops : Map[Int32, (Double, Double)]
@@ -14,20 +14,26 @@ priv struct Heard {
 ///|
 /// What does not depend on a loop.
 fn Heard::until(end : Double) -> Heard {
-  { end, rest: 0.0, loops: Map([]), }
+  { end, rest: Some(0.0), loops: Map([]), }
+}
+
+///|
+/// Whether it comes to silence.
+fn Heard::is_over(self : Heard) -> Bool {
+  self.rest is Some(0.0)
 }
 
 ///|
 /// `self` after something that changes its level by `gain` at most, adds `seconds` and
-/// leaves silence silent. Nothing is known of what it makes of another number.
+/// leaves silence silent. It makes an unknown number of another one.
 fn Heard::then(self : Heard, gain : Double, seconds : Double) -> Heard {
   {
-    end: if self.rest == 0.0 {
-      self.end + seconds
+    end: self.end + seconds,
+    rest: if self.is_over() {
+      Some(0.0)
     } else {
-      never
+      None
     },
-    rest: 0.0,
     loops: self.loops.map((_, loop_) => {
       (times(loop_.0, gain), loop_.1 + seconds)
     }),
@@ -50,7 +56,7 @@ fn Heard::times(
     // What is in both is multiplied with itself, and nothing says how much that is.
     loops[ago] = if loops.contains(ago) { (never, never) } else { loop_ }
   }
-  let end = match (self.rest == 0.0, factor.rest == 0.0) {
+  let end = match (self.is_over(), factor.is_over()) {
     _ if !starts_anew && self.end.max(factor.end) < never =>
       self.end.max(factor.end)
     (true, true) => self.end.min(factor.end)
@@ -58,17 +64,31 @@ fn Heard::times(
     (false, true) => factor.end
     (false, false) => self.end.max(factor.end)
   }
-  { end, rest: self.rest * factor.rest, loops, }
+  let rest = if self.is_over() || factor.is_over() {
+    Some((0.0 : Float))
+  } else {
+    known(self.rest, factor.rest, (x, y) => x * y)
+  }
+  { end, rest, loops, }
 }
 
 ///|
 fn Heard::plus(self : Heard, other : Heard) -> Heard {
-  self.beside(other, self.rest + other.rest)
+  self.beside(other, known(self.rest, other.rest, (x, y) => x + y))
+}
+
+///|
+/// `f` of two numbers, if both are known.
+fn known(a : Float?, b : Float?, f : (Float, Float) -> Float) -> Float? {
+  match (a, b) {
+    (Some(a), Some(b)) => Some(f(a, b))
+    _ => None
+  }
 }
 
 ///|
 /// Something of both that is `rest` once both stand still, and moves no more than their sum.
-fn Heard::beside(self : Heard, other : Heard, rest : Float) -> Heard {
+fn Heard::beside(self : Heard, other : Heard, rest : Float?) -> Heard {
   let loops = self.loops.copy()
   for ago, loop_ in other.loops {
     let (gain, seconds) = loops.get(ago).unwrap_or((0.0, 0.0))
@@ -214,8 +234,10 @@ pub fn tail(
     let signal = match node {
       ExternalInput(_) => Heard::until(0.0)
       Constant(value~) =>
-        { ..Heard::until(0.0), rest: Float::from_double(value), }
-      Param(_) | Oscillator(_) | Noise(_) | Vibrato(_) | SamplePlayer(_) =>
+        { ..Heard::until(0.0), rest: Some(Float::from_double(value)), }
+      // It remembers nothing.
+      Param(_) => { ..Heard::until(0.0), rest: None, }
+      Oscillator(_) | Noise(_) | Vibrato(_) | SamplePlayer(_) =>
         Heard::until(never)
       Adsr(release~, ..) => Heard::until(greatest(values(Release, release)))
       Decay(time~) => Heard::until(greatest(values(Decay, time)))
@@ -246,10 +268,10 @@ pub fn tail(
       Gain(input~, envelope~, amount~) => {
         let range = growth.range_of_param(i, Gain, amount)
         let amount = range.size()
-        let { end, rest, .. } = heard[input]
         let signal = if range.least == range.most {
-          let rest = rest * Float::from_double(range.least)
-          { ..heard[input].then(amount, 0.0), end, rest, }
+          let gain = Float::from_double(range.least)
+          let rest = heard[input].rest.map(rest => rest * gain)
+          { ..heard[input].then(amount, 0.0), rest, }
         } else {
           heard[input].then(amount, 0.0)
         }
@@ -274,7 +296,7 @@ pub fn tail(
       Mix(left~, right~) => heard[left].plus(heard[right])
       Calculate(left~, right~, calculation~) => {
         let (a, b) = (heard[left], heard[right])
-        let rest = calculation.of(a.rest, b.rest)
+        let rest = known(a.rest, b.rest, (x, y) => calculation.of(x, y))
         match calculation {
           Max | Min => a.beside(b, rest)
           Divide => {
@@ -282,11 +304,16 @@ pub fn tail(
             // louder that gets by a loop.
             let over = {
               ..b,
-              rest: 1.0,
+              rest: Some((1.0 : Float)),
               loops: b.loops.map((_, loop_) => (never, loop_.1)),
             }
             let most = 1.0 / ranges[right].nearest().max(@dsp.LEAST_DIVISOR)
-            { ..a.times(ranges[left].size(), over, most, starts_anew~), rest, }
+            let part = a.times(ranges[left].size(), over, most, starts_anew~)
+            if a.is_over() {
+              part
+            } else {
+              { ..part, rest, }
+            }
           }
         }
       }
@@ -316,7 +343,7 @@ pub fn tail(
     closed.append(closing[:])
   }
   let { end, rest, .. } = heard[output]
-  if end < never && rest == 0.0 {
+  if end < never && rest is Some(0.0) {
     Some(end.max(0.0))
   } else {
     None

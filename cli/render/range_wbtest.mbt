@@ -144,12 +144,19 @@ test "an effect that never comes to rest is played from the start of its section
 ///|
 test "a range hears the notes before it that an effect brings back" {
   // The range starts with a note, which lets one be heard that is half a second old.
-  let part = assert_sounds_as_in_whole(
-    "sound one(pitch) { output 0.2 * sine(pitch) * release(0); } sound x(signal) { output signal.ago(0.53) * signal; } bpm(480); song(section(\"a\", 20, s(\"hh\")), section(\"b\", 20, note(\"c4*8\").s(\"one\").gate(0.9).x()), part(\"p\", \"a\"), part(\"q\", \"b\"))",
-    cycles((30, 1), (31, 1)),
-  )
-  assert_eq(part.lead.endless, [])
-  assert_true(part.lead.frames < 48000L)
+  for
+    output in [
+      "signal.ago(0.53) * signal", "signal * (1 - signal).ago(0.3)", "signal * (1 - signal).ago(0.3).crush(6).ago(0.2)",
+    ] {
+    let part = assert_sounds_as_in_whole(
+      "sound one(pitch) { output 0.2 * sine(pitch) * release(0); } sound x(signal) { output \{output}; } bpm(480); song(section(\"a\", 20, s(\"hh\")), section(\"b\", 20, note(\"c4*8\").s(\"one\").gate(0.9).x()), part(\"p\", \"a\"), part(\"q\", \"b\"))",
+      cycles((30, 1), (31, 1)),
+    ) catch {
+      error => fail("\{output}\n\{error}")
+    }
+    assert_eq(part.lead.endless, [])
+    assert_true(part.lead.frames < 48000L)
+  }
 }
 
 ///|
@@ -162,6 +169,7 @@ test "a range hears the notes before it that its shapes let through again" {
   for
     effect in [
       "sound x(signal) { output signal.ago(0.53) * decay(0.02); }", "sound x(signal) { output signal.lpf(262, 60) * decay(0.02); }",
+      "sound x(signal) { output signal * (1 - attack(0.005).decay(0.3)).ago(0.3); }",
     ] {
     let part = assert_sounds_as_in_whole(song(effect), cycles((30, 1), (31, 1))) catch {
       error => fail("\{effect}\n\{error}")
