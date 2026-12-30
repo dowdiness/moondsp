@@ -147,15 +147,31 @@ fn plan_follows(
   keys : ReadOnlyArray[@control.Control],
   schema : Schema,
 ) -> Unit {
+  let limit = score_controls.length() + @control.MAX_FOLLOW_PARAMS
   out.followed.clear()
-  let candidates = ControlMask::from_keys(keys, schema)
-  if candidates.is_empty() {
+  for key in keys {
+    if !key.follows() {
+      continue
+    }
+    let slot = schema.follow_slot(key)
+    guard slot >= 0 && slot < limit else {
+      abort("follow key not in schema or exceeds follower mask")
+    }
+    out.followed.add(slot)
+  }
+  let cand_builtins = out.followed.builtins
+  let cand_params_lo = out.followed.params_lo
+  let cand_params_hi = out.followed.params_hi
+  out.followed.clear()
+  if (cand_builtins | cand_params_lo | cand_params_hi) == 0UL {
     out.schema = builtin_schema
     out.work = 0
     return
   }
   let mut passed_effect = false
-  let needs_outer_route = candidates.reaches_beyond_sound()
+  let needs_outer_route = mask_reaches_beyond_sound(
+    cand_builtins, cand_params_lo, cand_params_hi,
+  )
   for route_link = -route; route_link != 0; route_link = image[route_link] {
     let control_op = image[route_link + 1]
     if place_of(control_op) >= 0 {
@@ -175,7 +191,7 @@ fn plan_follows(
       continue
     }
     let slot = schema.slot_of_encoded(encoded_key)
-    if !candidates.contains(slot) {
+    if !mask_contains(cand_builtins, cand_params_lo, cand_params_hi, slot) {
       continue
     }
     let is_dynamic = clock_has_branch_gate(image, image[route_link + 2]) ||

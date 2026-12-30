@@ -15,36 +15,6 @@ let sound_control_mask : UInt64 = {
 }
 
 ///|
-/// Word and single-bit mask within `ControlSet` / `ControlMask` for a dense
-/// schema slot.
-#valtype
-priv enum SlotTarget {
-  Builtin(UInt64)
-  ParamLo(UInt64)
-  ParamHi(UInt64)
-  OutOfRange
-}
-
-///|
-#inline
-fn classify_slot(slot : Int32) -> SlotTarget {
-  let base = score_controls.length()
-  if slot < 0 || slot >= base + @control.MAX_FOLLOW_PARAMS {
-    OutOfRange
-  } else if slot < base {
-    Builtin(1UL << slot)
-  } else {
-    let param_index = slot - base
-    let bit = 1UL << (param_index & 63)
-    if param_index < 64 {
-      ParamLo(bit)
-    } else {
-      ParamHi(bit)
-    }
-  }
-}
-
-///|
 #inline
 fn mask_contains(
   builtins : UInt64,
@@ -52,11 +22,15 @@ fn mask_contains(
   params_hi : UInt64,
   slot : Int32,
 ) -> Bool {
-  match classify_slot(slot) {
-    Builtin(bit) => (builtins & bit) != 0UL
-    ParamLo(bit) => (params_lo & bit) != 0UL
-    ParamHi(bit) => (params_hi & bit) != 0UL
-    OutOfRange => false
+  let base = score_controls.length()
+  if slot < 0 || slot >= base + @control.MAX_FOLLOW_PARAMS {
+    false
+  } else if slot < base {
+    (builtins & (1UL << slot)) != 0UL
+  } else {
+    let param_index = slot - base
+    let word = if param_index < 64 { params_lo } else { params_hi }
+    (word & (1UL << (param_index & 63))) != 0UL
   }
 }
 
@@ -136,22 +110,40 @@ fn ControlSet::contains(self : ControlSet, slot : Int32) -> Bool {
 ///|
 #inline
 fn ControlSet::add(self : ControlSet, slot : Int32) -> Unit {
-  match classify_slot(slot) {
-    Builtin(bit) => self.builtins = self.builtins | bit
-    ParamLo(bit) => self.params_lo = self.params_lo | bit
-    ParamHi(bit) => self.params_hi = self.params_hi | bit
-    OutOfRange => ()
+  let base = score_controls.length()
+  if slot < 0 || slot >= base + @control.MAX_FOLLOW_PARAMS {
+    return
+  }
+  if slot < base {
+    self.builtins = self.builtins | (1UL << slot)
+  } else {
+    let param_index = slot - base
+    let bit = 1UL << (param_index & 63)
+    if param_index < 64 {
+      self.params_lo = self.params_lo | bit
+    } else {
+      self.params_hi = self.params_hi | bit
+    }
   }
 }
 
 ///|
 #inline
 fn ControlSet::remove(self : ControlSet, slot : Int32) -> Unit {
-  match classify_slot(slot) {
-    Builtin(bit) => self.builtins = self.builtins & bit.lnot()
-    ParamLo(bit) => self.params_lo = self.params_lo & bit.lnot()
-    ParamHi(bit) => self.params_hi = self.params_hi & bit.lnot()
-    OutOfRange => ()
+  let base = score_controls.length()
+  if slot < 0 || slot >= base + @control.MAX_FOLLOW_PARAMS {
+    return
+  }
+  if slot < base {
+    self.builtins = self.builtins & (1UL << slot).lnot()
+  } else {
+    let param_index = slot - base
+    let clear_bit = (1UL << (param_index & 63)).lnot()
+    if param_index < 64 {
+      self.params_lo = self.params_lo & clear_bit
+    } else {
+      self.params_hi = self.params_hi & clear_bit
+    }
   }
 }
 
@@ -173,54 +165,4 @@ fn ControlSet::clear_values(
   clear_word_values(values, 0, self.builtins)
   clear_word_values(values, base, self.params_lo)
   clear_word_values(values, base + 64, self.params_hi)
-}
-
-///|
-/// Stack-allocated immutable candidate mask used during `plan_follows` so
-/// candidate filtering never mutates or allocates on the heap.
-#valtype
-priv struct ControlMask {
-  builtins : UInt64
-  params_lo : UInt64
-  params_hi : UInt64
-}
-
-///|
-fn ControlMask::from_keys(
-  keys : ReadOnlyArray[@control.Control],
-  schema : Schema,
-) -> ControlMask {
-  let mut builtins = 0UL
-  let mut params_lo = 0UL
-  let mut params_hi = 0UL
-  for key in keys {
-    if !key.follows() {
-      continue
-    }
-    match classify_slot(schema.follow_slot(key)) {
-      Builtin(bit) => builtins = builtins | bit
-      ParamLo(bit) => params_lo = params_lo | bit
-      ParamHi(bit) => params_hi = params_hi | bit
-      OutOfRange => abort("follow key not in schema or exceeds follower mask")
-    }
-  }
-  { builtins, params_lo, params_hi, }
-}
-
-///|
-#inline
-fn ControlMask::is_empty(self : ControlMask) -> Bool {
-  (self.builtins | self.params_lo | self.params_hi) == 0UL
-}
-
-///|
-#inline
-fn ControlMask::contains(self : ControlMask, slot : Int32) -> Bool {
-  mask_contains(self.builtins, self.params_lo, self.params_hi, slot)
-}
-
-///|
-#inline
-fn ControlMask::reaches_beyond_sound(self : ControlMask) -> Bool {
-  mask_reaches_beyond_sound(self.builtins, self.params_lo, self.params_hi)
 }
