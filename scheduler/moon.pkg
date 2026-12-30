@@ -12,6 +12,7 @@ import {
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/meter",
   "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/voice",
   "moonbitlang/core/double",
 }
 

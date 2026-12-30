@@ -1100,6 +1100,7 @@ pub fn[K : Eq] VoicePool::set_patch(
 
 ///|
 /// A patch that is ready to be the next one of a pool, with a graph for each voice.
+#internal(scheduler)
 struct PreparedPatch[K] {
   pool : VoicePool[K]
   patch : Patch[K]
@@ -1113,6 +1114,7 @@ struct PreparedPatch[K] {
 ///|
 /// The slow part of `set_patch`, which may come long before the change. It does not touch
 /// what the pool plays. Raises as the constructor does.
+#internal(scheduler)
 pub fn[K : Eq] VoicePool::prepare_patch(
   self : VoicePool[K],
   patch : Patch[K],
@@ -1130,6 +1132,7 @@ pub fn[K : Eq] VoicePool::prepare_patch(
 ///|
 /// Play it from the next note on; sounding voices finish on the patch they play. Once
 /// only, as the pool then plays its graphs.
+#internal(scheduler)
 pub fn[K : Eq] PreparedPatch::install(self : PreparedPatch[K]) -> Unit {
   guard !self.is_installed else { abort("a prepared patch is installed once") }
   self.is_installed = true
