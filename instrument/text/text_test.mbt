@@ -323,3 +323,19 @@ test "a score over a limit is told by its lines in the whole text" {
     .replace(old="\"bd*4\") (line 3)", new="\"bd*4\") (line 7)"),
   )
 }
+
+///|
+test "a wrong number in a sound that nothing uses is a mistake, until it is put right" {
+  let unused = "sound dull(signal) { output 0.5 * signal * decay(1); }\n"
+  let draft = @mini.Draft(unused + beep + tune, heading~)
+  let before = identities(draft)
+  let broken = change(draft, "decay(1)", "decay(9999)")
+  guard broken.diagnostic() is Some({ problem: Mistake(at, why), .. }) else {
+    fail("no mistake")
+  }
+  assert_true(broken.text()[at:].has_prefix("9999"))
+  assert_true(why.contains("'decay'"))
+  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(change(draft, "decay(9999)", "decay(1)").diagnostic() is None)
+  assert_eq(identities(draft), before)
+}

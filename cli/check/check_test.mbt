@@ -779,3 +779,16 @@ test "a refusal shows how the call is written, or what can stand there" {
     assert_true(refusal.contains(text), msg=refusal)
   }
 }
+
+///|
+test "a wrong number in a sound that nothing uses is told at its place" {
+  let text = "sound dull(signal) {\n  output 0.5 * signal * decay(9999);\n}\ns(\"bd\")"
+  guard @check.check(text) is Refused(Unready(problem, Some(position))) else {
+    fail("not refused")
+  }
+  assert_eq((position.line, position.column), (2, 31))
+  assert_eq(
+    problem.message(),
+    "'decay' has to be from 0 to 3600 seconds, not 9999",
+  )
+}
