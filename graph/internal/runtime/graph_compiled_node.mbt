@@ -117,6 +117,7 @@ priv enum CompiledNode {
   EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Float)
   Mul(left~ : Int32, right~ : Int32)
   Mix(left~ : Int32, right~ : Int32, channels~ : Channels)
+  Calculate(left~ : Int32, right~ : Int32, calculation~ : @dsp.Calculation)
   Clip(input~ : Int32, mut threshold~ : Float)
   Waveshape(input~ : Int32, amount~ : Int32, shaper~ : @dsp.Waveshaper)
   SampleHold(input~ : Int32, rate~ : Int32, holder~ : @dsp.SampleHold)
@@ -288,6 +289,8 @@ fn compile_node(
       Gain(input=lanes[0], amount=Float::from_double(amount))
     Mul(_) => Mul(left=lanes[0], right=lanes[1])
     Mix(_) => Mix(left=lanes[0], right=lanes[1], channels~)
+    Calculate(calculation~, ..) =>
+      Calculate(left=lanes[0], right=lanes[1], calculation~)
     Clip(threshold~, ..) =>
       Clip(input=lanes[0], threshold=Float::from_double(threshold))
     Waveshape(curve~, ..) =>
@@ -499,6 +502,7 @@ fn CompiledNode::reset(
     | EnvelopeGain(_)
     | Mul(_)
     | Mix(_)
+    | Calculate(_)
     | Clip(_)
     | Output(_)
     | Pan(_)

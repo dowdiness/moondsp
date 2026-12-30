@@ -80,3 +80,4 @@ shipped plan or spec.
 - [ADR-0060 — A range of cycles is measured as it sounds in the whole score](0060-a-range-is-measured-in-the-whole-score.md) (Accepted)
 - [ADR-0061 — A bent wave is averaged between samples](0061-a-bent-wave-is-averaged-between-samples.md) (Accepted)
 - [ADR-0062 — Two versions of a score are compared as they play](0062-two-versions-are-compared-as-they-play.md) (Accepted)
+- [ADR-0063 — A divisor stays away from 0](0063-a-divisor-stays-away-from-0.md) (Accepted)

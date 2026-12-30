@@ -342,6 +342,8 @@ fn CompiledNode::run(
         }
       }
     }
+    Calculate(left~, right~, calculation~) =>
+      calculation.run(lanes[left], lanes[right], lanes[out], from, until)
     Clip(input~, threshold~) => {
       active[out] = active[input]
       for c in 0..<active[out].width() {

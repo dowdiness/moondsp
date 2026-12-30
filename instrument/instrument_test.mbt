@@ -360,7 +360,7 @@ test "a mistake is reported at the word that makes it" {
       #|'lpf' works on a sound, which is written before it: x.lpf(cutoff, q) | lpf(2000, sa
       #|'lpf' needs 'cutoff' | lpf(); }
       #|'lpf' takes no more than 2 values | 3); }
-      #|'saw' does not work on a sound: it has no 'signal' | saw(); }
+      #|'saw' does not work on a sound: it has no 'signal'; write saw(pitch, bend) | saw(); }
       #|there is no sound 'chorus' above this line | chorus(1); }
       #|expected the name of a sound, found '2' | 2; }
       #|expected '(', found '*' | * 2; }
@@ -380,7 +380,7 @@ test "a mistake is reported at the word that makes it" {
       #|nothing can be divided by 0 | 0; }
       #|expected a value, found a comment that does not end | /* decay(1);
       #|there is no value 'p' above this line | p * decay(1)
-      #|nothing can be divided by a value that moves | decay(2); }
+      #|this can come to 0, and nothing can be divided by that; keep it away from 0, as in max(x, 0.01) | decay(2); }
       #|expected ')', found ';' | ; }
       #|expected a value, found ';' | ;; }
       #|expected a value, found 'output' | output; }
@@ -1033,7 +1033,7 @@ test "what an input cannot be is refused" {
     content=(
       #|'decay' has to be from 0 to 3600 seconds, not -1 | -1) { output
       #|'decay' has to be a number that stays the same | 2 * fall); }
-      #|nothing can be divided by a value that moves | 2) { output 
+      #|this can come to 0, and nothing can be divided by that; keep it away from 0, as in max(x, 0.01) | 2) { output 
     ),
   )
 }
