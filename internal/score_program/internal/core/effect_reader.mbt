@@ -16,6 +16,7 @@ struct EffectReader {
   moment : Position
   /// The moment on the clock of the current part.
   time : Position
+  /// The part to look at next.
   mut part : Int32
 }
 
@@ -26,7 +27,7 @@ pub fn effect_reader(reader : ControlReader) -> EffectReader {
     program: no_program,
     moment: Position(),
     time: Position(),
-    part: -1,
+    part: 0,
   }
 }
 
@@ -40,7 +41,7 @@ pub fn read_at(
   tick : Int64,
 ) -> Unit {
   reader.program = no_program
-  reader.part = -1
+  reader.part = 0
   guard run.program is Some(_) else { return }
   let { image, ticks, .. } = program
   guard tick <= @clock_grid.last_tick(ticks) else { return }
@@ -59,18 +60,19 @@ pub fn read_at(
 pub fn next_part(reader : EffectReader) -> Int32? {
   let { program, moment, time, .. } = reader
   let { image, part_count, is_pattern, .. } = program
-  while reader.part + 1 < part_count {
+  while reader.part < part_count {
+    let part = reader.part
     reader.part += 1
     time.copy_from(moment)
     if !is_pattern {
-      let row = image.part(reader.part)
+      let row = image.part(part)
       guard at_or_after(moment, row.start_num(image), row.start_den(image)) &&
         !at_or_after(moment, row.end_num(image), row.end_den(image)) else {
         continue
       }
       row.enter_clock(image, time, 0L)
     }
-    return Some(reader.part)
+    return Some(part)
   }
   reader.program = no_program
   None
@@ -124,6 +126,7 @@ pub fn effect_read_cost(
   marks : ReadOnlyArray[Int32],
   settings : ReadOnlyArray[Int32],
 ) -> Int32 {
+  let walk = RouteWalk()
   let mut reads = 0
   for mark in marks {
     let mark = RouteStep(mark)
@@ -132,31 +135,29 @@ pub fn effect_read_cost(
     for setting in settings {
       reads += clock + Node(setting).provider_reads(image)
     }
-    for step = mark.outward(image); step.exists(); step = step.outward(image) {
-      reads += 1
-      guard step.effect(image) is None else { break }
-      let control = step.control(image)
-      if control.key_for(image, -1) is Some(key) &&
-        @control.Control::is_encoded_about_sound(key) {
-        reads += step.control_reads(image)
-      }
-    }
+    reads += walk.read_cost(
+      image,
+      mark.outward(image),
+      Effect,
+      builtin_schema,
+      no_controls,
+    )
   }
   reads
 }
 
 ///|
-/// Whether any of `controls` is set outside of `mark`, before the next effect.
+/// Whether the effect at `mark` reads any of `controls`: whether one that is about sound is
+/// set outside of it, before the next effect.
 pub fn mark_sets(
   image : ScoreImage,
   mark : RouteStep,
   controls : ArrayView[@control.Control],
 ) -> Bool {
-  for step = mark.outward(image)
-      step.exists() && step.effect(image) is None
-      step = step.outward(image) {
-    let control = step.control(image)
-    if controls.any(key => control.sets(image, key)) {
+  let walk = RouteWalk()
+  walk.begin(mark.outward(image), Effect)
+  while walk.next(image, builtin_schema, no_controls) is Some(_) {
+    if controls.any(control => control.encode() == walk.key) {
       return true
     }
   }

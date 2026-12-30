@@ -51,7 +51,7 @@ pub fn inherit_ticks(
 
 ///|
 fn compare_names(a : ScoreImage, x : Int32, b : ScoreImage, y : Int32) -> Int32 {
-  for i in 0..<=((a[x] + 3) / 4) {
+  for i in 0..<a.name_size(x) {
     let order = a[x + i].compare(b[y + i])
     if order != 0 {
       return order
@@ -65,19 +65,19 @@ fn compare_names(a : ScoreImage, x : Int32, b : ScoreImage, y : Int32) -> Int32 
 /// Offsets only locate the keys in their own slots.
 pub fn compare_member_keys(
   a : ScoreImage,
-  x : Int32,
+  x : MemberKey,
   b : ScoreImage,
-  y : Int32,
+  y : MemberKey,
 ) -> Int32 {
-  let left = a[x]
-  let right = b[y]
-  for i in 0..<=a[left] {
-    let order = a[left + i].compare(b[right + i])
+  let left = x.address(a)
+  let right = y.address(b)
+  for i in 0..<left.size(a) {
+    let order = a[left.0 + i].compare(b[right.0 + i])
     if order != 0 {
       return order
     }
   }
-  a[x + 1].compare(b[y + 1])
+  x.number(a).compare(y.number(b))
 }
 
 ///|
@@ -139,10 +139,10 @@ fn find_predecessors(base : Program, next : Program) -> Predecessors {
   let old_count = old.member_count(a)
   let new_count = new.member_count(b)
   let predecessors : FixedArray[UInt16] = FixedArray::make(new_count, 0)
-  fn old_key(i : Int32) -> Int32 {
+  fn old_key(i : Int32) -> MemberKey {
     old.member_row(a, old.member_by_key(a, i)).key()
   }
-  fn new_key(j : Int32) -> Int32 {
+  fn new_key(j : Int32) -> MemberKey {
     new.member_row(b, new.member_by_key(b, j)).key()
   }
   fn goes_on(i : Int32, j : Int32) -> Bool {

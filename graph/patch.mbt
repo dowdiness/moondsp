@@ -49,7 +49,8 @@ pub fn[K] Patch::length(self : Patch[K]) -> Int32 {
 
 ///|
 /// Total delay-memory ceiling ("times ago") across a score's voices and effects,
-/// in seconds.
+/// in seconds of one ear or one voice: 64 MB at 48 kHz. The sounds that ring out can have as
+/// much again, and so can the effects.
 #internal(sound_bank)
 pub const MAX_PAST : Double = 348.0
 

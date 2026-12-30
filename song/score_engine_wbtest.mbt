@@ -47,8 +47,8 @@ test "packed identities compare like the compiler's keys at any word boundary" {
       let a = @identity.encode_name(shared + suffix[pair.1.to_int() % 8])
       let b = @identity.encode_name(shared + suffix[pair.1.to_int() / 8 % 8])
       let writer = ScoreWriter(FixedArray::make(32, -1))
-      let x = writer.identity(a, 0)
-      let y = writer.identity(b, 0)
+      let x = writer.append(@layout.name_words(a), 0)
+      let y = writer.append(@layout.name_words(b), 0)
       let mut order = 0
       for i in 0..<(y - x) {
         order = writer.words[x + i].compare(writer.words[y + i])
@@ -228,7 +228,7 @@ test "sealing checks final image capacity including follower maxima" {
   let ticks = 240000L * 48000L
   let prefix = song.used
   for delta in [-1, 0, 1] {
-    let used = @build.PROGRAM_WORDS - 13 - test_pool_count + delta
+    let used = @build.PROGRAM_WORDS - 9 - test_pool_count + delta
     let words = FixedArray::make(@build.PROGRAM_WORDS, 0)
     for i in 0..<prefix {
       words[i] = song.words[i]

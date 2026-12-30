@@ -1,86 +1,3 @@
-// The numbers by which a score has the operations. `ScoreWriter` of `song` writes them.
-
-///|
-pub const TAG_SILENCE : Int32 = 0
-
-///|
-pub const TAG_NOTE : Int32 = 3
-
-///|
-pub const TAG_CHORD : Int32 = 4
-
-///|
-pub const TAG_VOICE : Int32 = 5
-
-///|
-pub const TAG_NUMBER : Int32 = 7
-
-///|
-pub const TAG_SLICE_INDEX : Int32 = 8
-
-///|
-pub const TAG_SIGNAL : Int32 = 9
-
-///|
-pub const TAG_FRAME : Int32 = 10
-
-///|
-pub const TAG_REFERENCE : Int32 = 11
-
-///|
-pub const TAG_STACK : Int32 = 12
-
-///|
-pub const TAG_SEQUENCE : Int32 = 13
-
-///|
-pub const TAG_WEIGHTED : Int32 = 14
-
-///|
-pub const TAG_FAST : Int32 = 15
-
-///|
-pub const TAG_SLOW : Int32 = 16
-
-///|
-pub const TAG_REV : Int32 = 17
-
-///|
-pub const TAG_EUCLID : Int32 = 18
-
-///|
-pub const TAG_DEGRADE : Int32 = 19
-
-///|
-pub const TAG_EVERY : Int32 = 20
-
-///|
-pub const TAG_JUX : Int32 = 21
-
-///|
-pub const TAG_INSTRUMENTS : Int32 = 22
-
-///|
-pub const TAG_SLICE : Int32 = 23
-
-///|
-pub const TAG_CONTROL : Int32 = 25
-
-///|
-pub const TAG_ITER : Int32 = 26
-
-///|
-pub const TAG_PLY : Int32 = 27
-
-///|
-pub const TAG_LOOP_CYCLE : Int32 = 28
-
-///|
-pub const TAG_SCRAMBLE : Int32 = 29
-
-///|
-pub const TAG_SHIFT : Int32 = 30
-
 ///|
 /// What a node of a score does. No case has a payload, since wasm-gc would allocate it at
 /// each read. `Node` has a method for each value.
@@ -102,7 +19,6 @@ pub(all) enum Operation {
   Sequence
   Weighted
   Fast
-  Slow
   Rev
   Euclid
   Degrade
@@ -116,88 +32,49 @@ pub(all) enum Operation {
   LoopCycle
   Scramble
   Shift
-  /// A number that no score has.
-  Unknown
 }
 
 ///|
-fn Operation::code(self : Operation) -> Int32 {
-  match self {
-    Silence => TAG_SILENCE
-    Note => TAG_NOTE
-    Chord => TAG_CHORD
-    Voice => TAG_VOICE
-    Number => TAG_NUMBER
-    SliceIndex => TAG_SLICE_INDEX
-    Signal => TAG_SIGNAL
-    Frame => TAG_FRAME
-    Reference => TAG_REFERENCE
-    Stack => TAG_STACK
-    Sequence => TAG_SEQUENCE
-    Weighted => TAG_WEIGHTED
-    Fast => TAG_FAST
-    Slow => TAG_SLOW
-    Rev => TAG_REV
-    Euclid => TAG_EUCLID
-    Degrade => TAG_DEGRADE
-    Every => TAG_EVERY
-    Jux => TAG_JUX
-    Instruments => TAG_INSTRUMENTS
-    Slice => TAG_SLICE
-    Control => TAG_CONTROL
-    Iter => TAG_ITER
-    Ply => TAG_PLY
-    LoopCycle => TAG_LOOP_CYCLE
-    Scramble => TAG_SCRAMBLE
-    Shift => TAG_SHIFT
-    Unknown => abort("no score has this")
-  }
+/// The number by which a score has it.
+pub fn Operation::code(self : Operation) -> Int32 {
+  operations.search(self).unwrap()
 }
 
 ///|
-/// By their numbers. Looking one up is faster on wasm-gc than a `match` on the number.
-let operations : FixedArray[Operation] = {
-  let by_code = FixedArray::make(31, Operation::Unknown)
-  for
-    operation in [
-      Operation::Silence,
-      Note,
-      Chord,
-      Voice,
-      Number,
-      SliceIndex,
-      Signal,
-      Frame,
-      Reference,
-      Stack,
-      Sequence,
-      Weighted,
-      Fast,
-      Slow,
-      Rev,
-      Euclid,
-      Degrade,
-      Every,
-      Jux,
-      Instruments,
-      Slice,
-      Control,
-      Iter,
-      Ply,
-      LoopCycle,
-      Scramble,
-      Shift,
-    ] {
-    by_code[operation.code()] = operation
-  }
-  by_code
-}
+/// Each at its number. Looking one up is faster on wasm-gc than a `match` on the number.
+let operations : FixedArray[Operation] = [
+  Silence,
+  Note,
+  Chord,
+  Voice,
+  Number,
+  SliceIndex,
+  Signal,
+  Frame,
+  Reference,
+  Stack,
+  Sequence,
+  Weighted,
+  Fast,
+  Rev,
+  Euclid,
+  Degrade,
+  Every,
+  Jux,
+  Instruments,
+  Slice,
+  Control,
+  Iter,
+  Ply,
+  LoopCycle,
+  Scramble,
+  Shift,
+]
 
 ///|
-/// Where a score has an operation: its number, how many children, value words and source
-/// words it has, and then these. The values say what is played, and members of two scores are
-/// compared by them. The source words say where it was written, or what it was measured to
-/// cost, and nothing that is heard.
+/// Where a score has an operation, as `NodeRecord` writes it. The values say what is played,
+/// and members of two scores are compared by them. The source words say where it was
+/// written, or what it was measured to cost, and nothing that is heard.
 #derive(Eq, Hash)
 pub(all) struct Node(Int32)
 
@@ -233,6 +110,13 @@ fn Node::values(self : Node, children~ : Int32) -> Int32 {
 }
 
 ///|
+/// All of its values, for the compiler.
+pub fn Node::value_words(self : Node, image : ScoreImage) -> Array[Int32] {
+  let start = self.values(children=self.child_count(image))
+  Array::makei(self.value_count(image), i => image[start + i])
+}
+
+///|
 #inline
 fn Node::source(self : Node, image : ScoreImage) -> Int32 {
   self.values(children=self.child_count(image)) + self.value_count(image)
@@ -247,7 +131,7 @@ pub fn Node::sound(self : Node, image : ScoreImage) -> Int32 {
 }
 
 ///|
-fn Node::pitch(self : Node, image : ScoreImage) -> Double {
+pub fn Node::pitch(self : Node, image : ScoreImage) -> Double {
   image.double(self.values(children=0) + 1)
 }
 
@@ -257,50 +141,58 @@ pub fn Node::tone_count(self : Node, image : ScoreImage) -> Int32 {
 }
 
 ///|
-fn Node::chord_pitch(self : Node, image : ScoreImage, tone : Int32) -> Double {
+pub fn Node::chord_pitch(
+  self : Node,
+  image : ScoreImage,
+  tone : Int32,
+) -> Double {
   image[self.values(children=0) + 1 + tone].to_double()
 }
 
 ///|
-fn Node::slice_count(self : Node, image : ScoreImage) -> Int32 {
+pub fn Node::slice_count(self : Node, image : ScoreImage) -> Int32 {
   image[self.values(children=0)]
 }
 
 ///|
-fn Node::slice_index(self : Node, image : ScoreImage) -> Int32 {
+pub fn Node::slice_index(self : Node, image : ScoreImage) -> Int32 {
   image[self.values(children=0) + 1]
 }
 
 ///|
 /// The serial of the atom of source that a note, a chord or a signal is written as.
-fn Node::source_atom(self : Node, image : ScoreImage) -> Int64 {
+pub fn Node::source_atom(self : Node, image : ScoreImage) -> Int64 {
   image.long(self.source(image))
 }
 
 ///|
-fn Node::has_source(self : Node, image : ScoreImage) -> Bool {
+pub fn Node::has_source(self : Node, image : ScoreImage) -> Bool {
   image[self.0 + 3] != 0
 }
 
 ///|
-fn Node::source_frame(self : Node, image : ScoreImage) -> Int64 {
+pub fn Node::source_frame(self : Node, image : ScoreImage) -> Int64 {
   image.long(self.values(children=1))
 }
 
 ///|
 /// Whether the notes of a frame come again after `source_period`.
-fn Node::has_source_period(self : Node, image : ScoreImage) -> Bool {
+pub fn Node::has_source_period(self : Node, image : ScoreImage) -> Bool {
   image[self.0 + 3] == 4
 }
 
 ///|
-fn Node::source_period(self : Node, image : ScoreImage) -> Int64 {
+pub fn Node::source_period(self : Node, image : ScoreImage) -> Int64 {
   image.long(self.values(children=1) + 2)
 }
 
 ///|
 /// Of a reference: its own serial, that of its binding and that of its definition.
-fn Node::reference_serial(self : Node, image : ScoreImage, i : Int32) -> Int64 {
+pub fn Node::reference_serial(
+  self : Node,
+  image : ScoreImage,
+  i : Int32,
+) -> Int64 {
   image.long(self.values(children=1) + 2 * i)
 }
 
@@ -362,7 +254,11 @@ pub fn StepEnds::start(
 ///|
 /// What plays in a step. Only those of a `Euclid` can be empty. Its other steps have one
 /// child in common.
-fn Node::child_at_step(self : Node, image : ScoreImage, step : Int32) -> Node? {
+pub fn Node::child_at_step(
+  self : Node,
+  image : ScoreImage,
+  step : Int32,
+) -> Node? {
   if !(self.operation(image) is Euclid) {
     Some(self.child(image, step))
   } else if image[self.values(children=1) + step] != 0 {
@@ -375,17 +271,14 @@ fn Node::child_at_step(self : Node, image : ScoreImage, step : Int32) -> Node? {
 // Time.
 
 ///|
-/// How many cycles of the child go by in one, over `rate_den`. A `Slow` has the
-/// reciprocal of its written rate.
+/// How many cycles of the child go by in one, over `rate_den`.
 pub fn Node::rate_num(self : Node, image : ScoreImage) -> Int64 {
-  let rate = self.values(children=1)
-  image.long(if self.operation(image) is Slow { rate + 2 } else { rate })
+  image.long(self.values(children=1))
 }
 
 ///|
 pub fn Node::rate_den(self : Node, image : ScoreImage) -> Int64 {
-  let rate = self.values(children=1)
-  image.long(if self.operation(image) is Slow { rate } else { rate + 2 })
+  image.long(self.values(children=1) + 2)
 }
 
 ///|
@@ -430,73 +323,75 @@ pub fn Node::scramble_slots(self : Node, image : ScoreImage) -> Int32 {
 }
 
 ///|
-/// How many slots further `slot` of `cycle` reads.
-fn Node::scramble_offset(
-  self : Node,
-  image : ScoreImage,
-  cycle : Int64,
-  slot : Int32,
-) -> Int64 {
-  let values = self.values(children=1)
-  let seed = image[values + 1]
-  let slot = slot.to_int64()
-  let draw = 2L * slot
-  @clock_grid.scramble_offset(
-    slot~,
-    slots=image[values].to_int64(),
-    threshold=image.long(values + 2).reinterpret_as_uint64(),
-    jump_draw=@random.draw_pair_u53(seed~, first=cycle, second=draw),
-    target_draw=@random.draw_pair_u53(seed~, first=cycle, second=draw + 1L),
-  )
+pub fn Node::scramble_seed(self : Node, image : ScoreImage) -> Int32 {
+  image[self.values(children=1) + 1]
 }
 
 ///|
-/// Whether a `Degrade` leaves out the note that starts at `start`.
-fn Node::drops(self : Node, image : ScoreImage, start : Position) -> Bool {
-  let values = self.values(children=1)
-  @random.draw_pair_u53(
-    seed=image[values],
-    first=start.numerator(),
-    second=start.den,
-  ) <
-  image.long(values + 1).reinterpret_as_uint64()
+/// Of 2^53, below which a drawn number makes a slot jump.
+pub fn Node::scramble_threshold(self : Node, image : ScoreImage) -> UInt64 {
+  image.long(self.values(children=1) + 2).reinterpret_as_uint64()
 }
 
 ///|
-/// Which child an `Every` plays in `cycle`: 1, the changed one, in each cycle that its
-/// period divides.
-fn Node::branch_in_cycle(
-  self : Node,
-  image : ScoreImage,
-  cycle : Int64,
-) -> Int32 {
-  let period = image[self.values(children=2)].to_int64()
-  if cycle % period == 0L {
-    1
-  } else {
-    0
-  }
+pub fn Node::degrade_seed(self : Node, image : ScoreImage) -> Int32 {
+  image[self.values(children=1)]
+}
+
+///|
+/// Of 2^53, below which a drawn number leaves out a note.
+pub fn Node::degrade_threshold(self : Node, image : ScoreImage) -> UInt64 {
+  image.long(self.values(children=1) + 1).reinterpret_as_uint64()
+}
+
+///|
+/// Of an `Every`, how many cycles go by from one changed cycle to the next.
+pub fn Node::every_period(self : Node, image : ScoreImage) -> Int64 {
+  image[self.values(children=2)].to_int64()
 }
 
 // Values of controls.
 
+// The numbers by which a score has the shapes of signals. A ramp rises once.
+
 ///|
-fn Node::number(self : Node, image : ScoreImage) -> Double {
+pub const RAMP = 0
+
+///|
+pub const SINE = 1
+
+///|
+pub const COSINE = 2
+
+///|
+pub const SAW = 3
+
+///|
+pub const ISAW = 4
+
+///|
+pub const TRI = 5
+
+///|
+pub const SQUARE = 6
+
+///|
+pub fn Node::number(self : Node, image : ScoreImage) -> Double {
   image.double(self.values(children=0))
 }
 
 ///|
-fn Node::signal_shape(self : Node, image : ScoreImage) -> Int32 {
+pub fn Node::signal_shape(self : Node, image : ScoreImage) -> Int32 {
   image[self.values(children=0)]
 }
 
 ///|
-fn Node::signal_low(self : Node, image : ScoreImage) -> Double {
+pub fn Node::signal_low(self : Node, image : ScoreImage) -> Double {
   image.double(self.values(children=0) + 1)
 }
 
 ///|
-fn Node::signal_high(self : Node, image : ScoreImage) -> Double {
+pub fn Node::signal_high(self : Node, image : ScoreImage) -> Double {
   image.double(self.values(children=0) + 3)
 }
 
@@ -526,7 +421,7 @@ pub fn Node::provider(self : Node, image : ScoreImage) -> Node {
 
 ///|
 #inline
-fn Node::fixed_value(self : Node, image : ScoreImage) -> Double {
+pub fn Node::fixed_value(self : Node, image : ScoreImage) -> Double {
   image.double(self.values(children=1))
 }
 
@@ -535,7 +430,7 @@ fn Node::fixed_value(self : Node, image : ScoreImage) -> Double {
 /// `@control.Control::encode` writes it. It has either its one key, or two words with a
 /// bit for each instrument that it sets and then their keys in the order of the slots. So
 /// the cost does not depend on how many it sets.
-fn Node::key_for(self : Node, image : ScoreImage, slot : Int32) -> Int32? {
+pub fn Node::key_for(self : Node, image : ScoreImage, slot : Int32) -> Int32? {
   let keys = if self.has_provider(image) {
     self.values(children=2)
   } else {
@@ -562,7 +457,7 @@ const IS_ONE_SHOT : Int32 = -2147483648
 /// What the compiler measured that the provider costs to read, and whether it needs the
 /// age of the note, in one word.
 #inline
-pub fn provider_word(reads : Int32, is_one_shot~ : Bool) -> Int32 {
+fn provider_word(reads : Int32, is_one_shot~ : Bool) -> Int32 {
   let reads = reads & 0x7fffffff
   if is_one_shot {
     reads | IS_ONE_SHOT
@@ -573,7 +468,7 @@ pub fn provider_word(reads : Int32, is_one_shot~ : Bool) -> Int32 {
 
 ///|
 /// The most reads that its provider costs. A fixed value costs none.
-fn Node::provider_reads(self : Node, image : ScoreImage) -> Int32 {
+pub fn Node::provider_reads(self : Node, image : ScoreImage) -> Int32 {
   if self.has_provider(image) {
     image[self.source(image)] & 0x7fffffff
   } else {

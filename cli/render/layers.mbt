@@ -183,8 +183,8 @@ fn Meter::voice(
   for layer in self.layers {
     guard layer.encloses(onset) else { continue }
     if audible {
-      // A pattern's notes are in no part, which is index -1.
-      layer.heard[onset.part_index().max(0)] = true
+      // A pattern is played as one part.
+      layer.heard[onset.part_index().unwrap_or(0)] = true
     }
     guard !self.is_ringing() else { continue }
     for i in 0..<slice.frames {

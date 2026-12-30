@@ -1,26 +1,4 @@
 ///|
-/// Mini identities already use the ASCII identity alphabet (ADR-0032).
-/// Length followed by high-byte-first words has String::compare's shortlex
-/// order even when the worker compares the packed Int32s directly.
-fn ScoreWriter::identity(
-  self : ScoreWriter,
-  id : String,
-  at : Int32,
-) -> Int32 raise SongProblem {
-  let start = self.reserve(1, at)
-  self.words[start] = id.length()
-  for i = 0; i < id.length(); i = i + 4 {
-    let mut word = 0
-    for j in 0..<(id.length() - i).min(4) {
-      word = word | (id[i + j].to_int() << (24 - 8 * j))
-    }
-    let pos = self.reserve(1, at)
-    self.words[pos] = word
-  }
-  start
-}
-
-///|
 /// True when two sections represent the same emitted section body (same ID,
 /// rate, and layer contents by identity), including resized fills that share
 /// a section's layers with a different `length_cycles`.
@@ -50,7 +28,6 @@ fn[C] same_section_body(
 
 ///|
 priv struct WrittenSection {
-  id : String
   rate : @pattern.TimeScale
   root : WrittenNode
   at : Int32
@@ -67,7 +44,6 @@ priv struct WrittenPart {
 ///|
 priv struct WrittenArrangement {
   duration : @time.Rational
-  repeat : Bool
   sections : Array[WrittenSection]
   parts : Array[WrittenPart]
 }
@@ -89,7 +65,6 @@ priv struct WrittenScore {
 ///|
 fn[C] collect_written_arrangement(
   song : @timeline.Timeline[C],
-  repeat : Bool,
   emit_section : (@timeline.Section[C]) -> (WrittenNode, Int32) raise SongProblem,
   same_content~ : (C, C) -> Bool = physical_equal,
 ) -> WrittenArrangement raise SongProblem {
@@ -107,7 +82,7 @@ fn[C] collect_written_arrangement(
         let (root, at) = emit_section(section)
         let idx = sections.length()
         seen.push(section)
-        sections.push({ id: section.id().0, rate: section.rate(), root, at, })
+        sections.push({ rate: section.rate(), root, at, })
         idx
       }
     }
@@ -118,7 +93,7 @@ fn[C] collect_written_arrangement(
       ends_at: part.end(),
     })
   }
-  { duration: song.duration(), repeat, sections, parts, }
+  { duration: song.duration(), sections, parts, }
 }
 
 ///|
@@ -130,11 +105,10 @@ fn ScoreWriter::write_arrangement(
   at : Int32,
   effects~ : EffectTable,
 ) -> (Int32, ReadOnlyArray[ReadOnlyArray[MemberOrigin]]) raise SongProblem {
-  let section_entries : Array[(Int32, ReadOnlyArray[MemberOrigin])?] = Array::make(
-    arrangement.sections.length(),
-    None,
-  )
-  let labels : Array[(Int32, Int32)] = []
+  let section_entries : Array[
+    (@layout.SectionRow, ReadOnlyArray[MemberOrigin])?,
+  ] = Array::make(arrangement.sections.length(), None)
+  let parts : Array[@layout.PartRecord] = []
   let part_origins : Array[ReadOnlyArray[MemberOrigin]] = []
   for part in arrangement.parts {
     let (section_pos, origins) = match section_entries[part.section_index] {
@@ -149,37 +123,35 @@ fn ScoreWriter::write_arrangement(
           effects~,
           section=part.section_index,
         )
-        let start = self.reserve(1, at)
-        self.words[start] = material
-        self.write_rational(section.rate.factor, at)
-        ignore(self.identity(section.id, at))
-        section_entries[part.section_index] = Some((start, origins))
-        (start, origins)
+        let row = @layout.SectionRow(
+          self.append(
+            @layout.section_words(material, rate=fraction(section.rate.factor)),
+            at,
+          ),
+        )
+        section_entries[part.section_index] = Some((row, origins))
+        (row, origins)
       }
     }
     part_origins.push(origins)
-    labels.push((self.identity(part.id, at), section_pos))
+    parts.push({
+      name: self.append(@layout.name_words(part.id), at),
+      section: section_pos,
+      start: fraction(part.start),
+      end: fraction(part.ends_at),
+    })
   }
-  let table = self.used
-  self.write_rational(arrangement.duration, at)
-  let count = self.reserve(1, at)
-  self.words[count] = arrangement.parts.length()
   // The scheduler compares by the ID of a part, but dispatches in source order.
-  let order = Array::makei(arrangement.parts.length(), i => i)
-  order.sort_by((a, b) => {
+  let by_name = Array::makei(arrangement.parts.length(), i => i)
+  by_name.sort_by((a, b) => {
     arrangement.parts[a].id.compare(arrangement.parts[b].id)
   })
-  let index = self.reserve(order.length(), at)
-  for i, row in order {
-    self.words[index + i] = row
+  let song : @layout.SongRecord = {
+    length: fraction(arrangement.duration),
+    parts,
+    by_name,
   }
-  for i, part in arrangement.parts {
-    let row = self.reserve(2, at)
-    self.words[row] = labels[i].0
-    self.words[row + 1] = labels[i].1
-    self.write_rational(part.start, at)
-    self.write_rational(part.ends_at, at)
-  }
+  let table = self.append(song.to_words(), at)
   (table, ReadOnlyArray::from_array(part_origins))
 }
 
@@ -187,25 +159,29 @@ fn ScoreWriter::write_arrangement(
 fn ScoreWriter::write_header(
   self : ScoreWriter,
   info : SongInfo,
+  source_epoch : Int64,
   at : Int32,
 ) -> Unit raise SongProblem {
-  let header = self.reserve(2, at)
-  self.words[header] = @build.encode_tempo(info.bpm) catch {
-    error => raise Invalid(None, error.message())
+  let { bpm, delay, master, layout, .. } = info
+  let header : @layout.HeaderRecord = {
+    milli_bpm: @build.encode_tempo(bpm) catch {
+      error => raise Invalid(None, error.message())
+    },
+    settings: [
+      delay.left_beats,
+      delay.right_beats,
+      delay.feedback,
+      delay.damping,
+      master.drive,
+      master.compression,
+    ],
+    kind: match layout {
+      Loop => Pattern
+      Song(_, repeat~) => if repeat { RepeatingSong } else { Song }
+    },
+    source_epoch,
   }
-  self.words[header + 1] = 1000000
-  for
-    value in [
-      info.delay.left_beats,
-      info.delay.right_beats,
-      info.delay.feedback,
-      info.delay.damping,
-      info.master.drive,
-      info.master.compression,
-    ] {
-    self.write_int64(value.reinterpret_as_int64(), at)
-  }
-  ignore(self.reserve(2, at))
+  ignore(self.append(header.to_words(), at))
 }
 
 ///|
@@ -223,7 +199,6 @@ fn ScoreWriter::project_loop(
   at : Int32,
 ) -> ProjectedScore raise SongProblem {
   let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
-  self.words[@build.HEADER_KIND] = @build.KIND_PATTERN
   let effects = EffectTable()
   let entry_period_exceeded = Ref(false)
   let (material, origins) = self.write_material(
@@ -233,7 +208,7 @@ fn ScoreWriter::project_loop(
     entry_period_exceeded~,
     effects~,
   )
-  self.words[@build.HEADER_BODY] = material
+  self.words[@layout.BODY_SLOT] = material.0
   {
     music: Some(music),
     member_origins: [origins],
@@ -256,12 +231,7 @@ fn ScoreWriter::project(
         written.at,
         effects~,
       )
-      self.words[@build.HEADER_KIND] = if arrangement.repeat {
-        @build.KIND_REPEATING_SONG
-      } else {
-        @build.KIND_SONG
-      }
-      self.words[@build.HEADER_BODY] = table
+      self.words[@layout.BODY_SLOT] = table
       {
         music: None,
         member_origins,

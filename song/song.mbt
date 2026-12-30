@@ -82,8 +82,7 @@ fn ScoreWriter::write_text_preamble(
   source : SourceMap,
   info~ : SongInfo,
 ) -> Map[@score.PatternExpr, WrittenNode] raise SongProblem {
-  self.write_header(info, source.body_at)
-  self.write_int64(source.epoch, 0)
+  self.write_header(info, source.epoch, source.body_at)
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   for expr in all_exprs {
     ignore(self.write_pattern_expr(expr, memo, source~))
@@ -108,7 +107,6 @@ fn ScoreWriter::write_source_pattern_body(
 fn ScoreWriter::write_source_timeline_body(
   self : ScoreWriter,
   timeline : @timeline.Timeline[LocatedExpr],
-  repeat~ : Bool,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
   source : SourceMap,
   info~ : SongInfo,
@@ -116,7 +114,6 @@ fn ScoreWriter::write_source_timeline_body(
   let memo = self.write_text_preamble(all_exprs, source, info~)
   let arrangement = collect_written_arrangement(
     timeline,
-    repeat,
     section => {
       let located = section.layers()[0].content
       (self.write_pattern_expr(located.expr, memo, source~), located.at)
@@ -150,8 +147,7 @@ pub fn from_pattern(
     samples: ReadOnlyArray::from_array(samples),
   }
   let writer = ScoreWriter::scratch()
-  writer.write_header(info, 0)
-  writer.write_int64(0L, 0)
+  writer.write_header(info, 0L, 0)
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let root = writer.write_pattern_expr(expr, memo)
   writer.finish_song(
@@ -199,10 +195,9 @@ pub fn from_timeline(
     samples: ReadOnlyArray::from_array(samples),
   }
   let writer = ScoreWriter::scratch()
-  writer.write_header(info, 0)
-  writer.write_int64(0L, 0)
+  writer.write_header(info, 0L, 0)
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
-  let arrangement = collect_written_arrangement(expr_timeline, repeat, section => {
+  let arrangement = collect_written_arrangement(expr_timeline, section => {
     let layers = section.layers()
     let root = if layers.length() == 1 {
       writer.write_pattern_expr(layers[0].content, memo)
@@ -263,7 +258,6 @@ pub fn from_source_pattern(
 #internal(mini_lowering)
 pub fn from_source_timeline(
   timeline : @timeline.Timeline[LocatedExpr],
-  repeat~ : Bool,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
   source : SourceMap,
   info~ : SongInfo,
@@ -272,7 +266,6 @@ pub fn from_source_timeline(
   let writer = ScoreWriter::scratch()
   let written = writer.write_source_timeline_body(
     timeline,
-    repeat~,
     all_exprs,
     source,
     info~,
@@ -300,20 +293,21 @@ pub(all) struct CompileStats {
 }
 
 ///|
-/// Write Mini-parsed expressions into `self` starting at `self.used`,
-/// returning `(offset, content)` per expression in `all_exprs` order (for whitebox writer tests).
+/// Write Mini-parsed expressions into `self` from `self.used` on, and give the place of the
+/// node and the content of each one, in the order of `all_exprs`, for whitebox tests.
 #internal(score_compilation)
 pub fn ScoreWriter::write_source_expressions(
   self : ScoreWriter,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
   source : SourceMap,
 ) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem {
-  self.write_int64(source.epoch, 0)
+  // No node stands at 0.
+  ignore(self.reserve(2, 0))
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let out : Array[(Int32, @identity.ContentSeed)] = []
   for expr in all_exprs {
     let written = self.write_pattern_expr(expr, memo, source~)
-    out.push((written.offset, written.content))
+    out.push((written.node.0, written.content))
   }
   out
 }
@@ -338,14 +332,12 @@ pub fn ScoreWriter::write_source_pattern_layout(
 pub fn ScoreWriter::write_source_timeline_layout(
   self : ScoreWriter,
   timeline : @timeline.Timeline[LocatedExpr],
-  repeat~ : Bool,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
   source : SourceMap,
   info~ : SongInfo,
 ) -> Unit raise SongProblem {
   let written = self.write_source_timeline_body(
     timeline,
-    repeat~,
     all_exprs,
     source,
     info~,
@@ -378,7 +370,7 @@ fn Song::compile_detail(
   for i in 0..<self.used {
     buffer[i] = self.words[i]
   }
-  let analyzer = cost_analyzer(buffer)
+  let analyzer = cost_analyzer(ScoreImage(buffer))
   let audit : ScoreAudit = {
     catalog: self.catalog,
     analyzer,

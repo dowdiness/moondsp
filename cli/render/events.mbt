@@ -13,7 +13,7 @@ priv struct OnsetLog {
   sounds : FixedArray[@palette.Sound]
   pitches : FixedArray[Double]
   playbacks : FixedArray[@player.OnsetPlayback]
-  part_indices : FixedArray[Int32]
+  part_indices : FixedArray[Int32?]
   layer_counts : FixedArray[Int32]
   layer_serials : FixedArray[Int64]
   outline : ArrayView[@mini.PartOutline]
@@ -45,7 +45,7 @@ fn OnsetLog::OnsetLog(
     sounds: FixedArray::make(capacity, @palette.default_sound),
     pitches: FixedArray::make(capacity, 0.0 / 0.0),
     playbacks: FixedArray::make(capacity, @player.OnsetPlayback::empty()),
-    part_indices: FixedArray::make(capacity, -1),
+    part_indices: FixedArray::make(capacity, None),
     layer_counts: FixedArray::make(capacity, 0),
     layer_serials: FixedArray::make(capacity * @player.MAX_BINDING_DEPTH, 0L),
     outline: info.outline(),
@@ -106,9 +106,9 @@ fn OnsetLog::end_block(self : OnsetLog) -> Unit raise RenderFailure {
 fn part_json(
   seq : Int32,
   outline : ArrayView[@mini.PartOutline],
-  part_index : Int32,
+  part_index : Int32?,
 ) -> Json raise RenderFailure {
-  guard part_index != -1 else { return Json::null() }
+  guard part_index is Some(part_index) else { return Json::null() }
   guard outline.get(part_index) is Some({ id, name, section, .. }) else {
     raise InvalidOnset(seq)
   }

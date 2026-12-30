@@ -222,6 +222,7 @@ pub struct Sound {
 pub fn Sound::code(Self) -> Int32
 pub fn Sound::is_built_in(Self) -> Bool
 pub fn Sound::name(Self) -> String
+pub fn Sound::pool(Self) -> Int32
 pub fn Sound::triggers_duck(Self) -> Bool
 
 #derive(Eq, @debug.Debug)

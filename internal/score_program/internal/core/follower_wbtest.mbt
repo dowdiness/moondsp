@@ -6,7 +6,7 @@ priv struct TestScore {
 
 ///|
 fn TestScore::TestScore() -> TestScore {
-  // A node is never at 0.
+  // Nothing in a score is at 0.
   { words: [0], }
 }
 
@@ -18,23 +18,46 @@ fn TestScore::add(self : TestScore, words : Array[Int32]) -> Int32 {
 }
 
 ///|
-/// A control that a signal moves, which costs `reads`.
+fn TestScore::node(self : TestScore, node : @layout.NodeRecord) -> Node {
+  Node(self.add(node.to_words()))
+}
+
+///|
+/// A control that `provider` moves, which costs `reads`.
+fn TestScore::moved_by(
+  self : TestScore,
+  provider : Node,
+  key : @control.Control,
+  reads~ : Int32,
+) -> Node {
+  let notes = self.node(Silence)
+  let control = self.node(
+    Control(
+      notes,
+      setting=Provider(provider, is_one_shot=false),
+      keys=One(key.encode()),
+    ),
+  )
+  let image = self.image()
+  control.set_provider_reads(image, reads)
+  for i, word in image.0 {
+    self.words[i] = word
+  }
+  control
+}
+
+///|
+/// The same with a signal, which is written in the text as `atom`.
 fn TestScore::moved(
   self : TestScore,
   key : @control.Control,
   reads~ : Int32,
-) -> Int32 {
-  let signal = self.add([Operation::Signal.code(), 0, 0, 0])
-  self.add([
-    Operation::Control.code(),
-    2,
-    1,
-    1,
-    0,
-    signal,
-    key.encode(),
-    provider_word(reads, is_one_shot=false),
-  ])
+  atom? : Int64,
+) -> Node {
+  let signal = self.node(
+    Signal(shape=@layout.SINE, low=0.0, high=1.0, rate=(1L, 1L), atom~),
+  )
+  self.moved_by(signal, key, reads~)
 }
 
 ///|
@@ -42,30 +65,33 @@ fn TestScore::fixed(
   self : TestScore,
   key : @control.Control,
   value : Double,
-) -> Int32 {
-  let bits = value.reinterpret_as_int64()
-  self.add([
-    Operation::Control.code(),
-    1,
-    3,
-    0,
-    0,
-    bits.to_int(),
-    (bits >> 32).to_int(),
-    key.encode(),
-  ])
+) -> Node {
+  let notes = self.node(Silence)
+  self.node(Control(notes, setting=Fixed(value), keys=One(key.encode())))
 }
 
 ///|
 /// A route with these controls, the innermost first.
-fn TestScore::route(self : TestScore, controls : Array[Int32]) -> Route {
-  let first = self.words.length()
-  for i, control in controls {
-    let is_last = i + 1 == controls.length()
-    let outward = if is_last { 0 } else { first + 3 * (i + 1) }
-    ignore(self.add([outward, control, 0]))
+fn TestScore::route(self : TestScore, controls : Array[Node]) -> Route {
+  self.route_through(controls.map(control => Control(control)))
+}
+
+///|
+/// A route through these, the innermost first.
+fn TestScore::route_through(
+  self : TestScore,
+  stands : Array[@layout.StepStands],
+) -> Route {
+  let mut step = @layout.no_step
+  for stands in stands.rev() {
+    let record : @layout.StepRecord = {
+      outward: step,
+      stands,
+      clock: @layout.no_clock,
+    }
+    step = @layout.RouteStep(self.add(record.to_words()))
   }
-  Route(-first)
+  Route::chain(step)
 }
 
 ///|
@@ -382,4 +408,28 @@ test "a fixed value over a pattern stops only its own control in any word of a s
       )
     }
   }
+}
+
+///|
+test "what moves a control is the outermost signal of the text" {
+  let score = TestScore()
+  let steps = score.node(Sequence([score.node(Number(0.5))]))
+  let route = score.route([
+    score.moved(Gain, reads=1, atom=5L),
+    score.moved(Pan, reads=1, atom=6L),
+    score.moved(Speed, reads=1),
+    score.moved(Gain, reads=1, atom=7L),
+    // A pattern of values is no signal, and `.fadeIn` is not written as one.
+    score.moved_by(steps, Gain, reads=1),
+    score.moved(Pan, reads=1),
+  ])
+  let follower = follower()
+  let image = score.image()
+  let serials = FixedArray::make(builtin_schema.slot_count, 0L)
+  follower.choose_controls(image, route, [Gain, Pan, Speed], builtin_schema)
+  follower.image = image
+  follower.route = route
+  copy_signals(follower, serials)
+  let serial = key => serials[builtin_schema.slot(key).unwrap()]
+  assert_eq((serial(Gain), serial(Pan), serial(Speed)), (7L, 6L, 0L))
 }

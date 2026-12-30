@@ -1,14 +1,8 @@
 ///|
-fn read_serial(words : FixedArray[Int32], i : Int32) -> Int64 {
-  words[i + 1].to_int64() * 4294967296L + (words[i].to_int64() & 4294967295L)
-}
-
-///|
-test "a serial never leaves a half-written word pair" {
+test "what has no room is not half written" {
   let writer = ScoreWriter(FixedArray::make(3, 77))
-  writer.write_int64(9007199254740991L, 0)
-  assert_eq(read_serial(writer.words, 0), 9007199254740991L)
-  let result = Ok(writer.write_int64(1L, 42)) catch { e => Err(e) }
+  assert_eq(writer.append([1, 2], 0), 0)
+  let result = Ok(writer.append([3, 4], 42)) catch { e => Err(e) }
   assert_true(result is Err(OverLimit(Exhausted(CompiledSize, 42))))
   assert_eq(writer.used, 2)
   assert_eq(writer.words[2], 77)

@@ -1,14 +1,13 @@
 ///|
-/// What a score that is being compiled has besides its nodes. `song` writes the numbers,
-/// and asks here for what they say, since it cannot see the types of `core`.
-pub(all) struct ScoreTables(FixedArray[Int32])
+/// What a score that is being compiled has besides its nodes, as fractions and lists.
+pub(all) struct ScoreTables(@layout.ScoreImage)
 
 ///|
 /// What one part of a score plays. A pattern is one part.
 pub struct PartTable {
   /// Its node and its route.
-  root : Int32
-  route : Int32
+  root : @layout.Node
+  route : @layout.Route
   members : ReadOnlyArray[MemberTable]
   /// How fast its section goes.
   rate : @time.Rational
@@ -18,30 +17,25 @@ pub struct PartTable {
 /// A member of a part: what sounds by itself, one layer of all of its stacks.
 pub struct MemberTable {
   /// Which layer of each stack it is in.
-  layers : @core.LayerPath
+  layers : @layout.LayerPath
   /// How many words it takes to find the member of another score that goes on with it.
   comparison_words : Int32
 }
 
 ///|
-fn ScoreTables::image(self : ScoreTables) -> @core.ScoreImage {
-  ScoreImage(self.0)
-}
-
-///|
 pub fn ScoreTables::is_song(self : ScoreTables) -> Bool {
-  !(self.image().kind() is Pattern)
+  !(self.0.kind() is Pattern)
 }
 
 ///|
 pub fn ScoreTables::is_repeating_song(self : ScoreTables) -> Bool {
-  self.image().kind() is RepeatingSong
+  self.0.kind() is RepeatingSong
 }
 
 ///|
 pub fn ScoreTables::part_count(self : ScoreTables) -> Int32 {
   if self.is_song() {
-    self.image().part_count()
+    self.0.part_count()
   } else {
     1
   }
@@ -50,7 +44,7 @@ pub fn ScoreTables::part_count(self : ScoreTables) -> Int32 {
 ///|
 pub fn ScoreTables::member_count(self : ScoreTables) -> Int32 {
   for part in 0..<self.part_count(); sum = 0 {
-    continue sum + self.pattern_of(part).member_count(self.image())
+    continue sum + self.pattern_of(part).member_count(self.0)
   } nobreak {
     sum
   }
@@ -60,8 +54,8 @@ pub fn ScoreTables::member_count(self : ScoreTables) -> Int32 {
 fn ScoreTables::pattern_of(
   self : ScoreTables,
   part : Int32,
-) -> @core.PatternTable {
-  let image = self.image()
+) -> @layout.PatternTable {
+  let image = self.0
   if self.is_song() {
     image.part(part).section(image).pattern(image)
   } else {
@@ -70,20 +64,15 @@ fn ScoreTables::pattern_of(
 }
 
 ///|
-fn fraction(image : @core.ScoreImage, at : Int32) -> @time.Rational {
-  @time.Rational(image.long(at), image.long(at + 2))
-}
-
-///|
 pub fn ScoreTables::part(self : ScoreTables, part : Int32) -> PartTable {
-  let image = self.image()
+  let image = self.0
   let pattern = self.pattern_of(part)
   let members = ReadOnlyArray::makei(pattern.member_count(image), i => {
     let row = pattern.member_row(image, i)
     let comparison_words = if self.is_song() {
       0
     } else {
-      image[image[row.key()]] + 7
+      row.key().address(image).size(image) + 6
     }
     MemberTable::{ layers: row.layers(image), comparison_words, }
   })
@@ -93,12 +82,12 @@ pub fn ScoreTables::part(self : ScoreTables, part : Int32) -> PartTable {
   } else {
     @time.Rational::from_int(1)
   }
-  { root: pattern.root(image).0, route: pattern.route(image).0, members, rate, }
+  { root: pattern.root(image), route: pattern.route(image), members, rate, }
 }
 
 ///|
 pub fn ScoreTables::song_length(self : ScoreTables) -> @time.Rational {
-  fraction(self.image(), self.image().body())
+  @time.Rational(self.0.song_length_num(), self.0.song_length_den())
 }
 
 ///|
@@ -107,7 +96,7 @@ pub fn ScoreTables::cycles_of_part(
   self : ScoreTables,
   part : Int32,
 ) -> @time.Span {
-  let image = self.image()
+  let image = self.0
   let row = image.part(part)
   @time.Span(
     @time.Rational(row.start_num(image), row.start_den(image)),
@@ -121,10 +110,10 @@ pub fn ScoreTables::grid_of_part(
   self : ScoreTables,
   part : Int32,
 ) -> Int64 raise CostError {
-  let image = self.image()
+  let image = self.0
   let row = image.part(part)
   let lap_den = if self.is_repeating_song() {
-    image.long(image.body() + 2)
+    image.song_length_den()
   } else {
     1L
   }
@@ -137,9 +126,8 @@ pub fn ScoreTables::comparison_words_of_part(
   self : ScoreTables,
   part : Int32,
 ) -> Int32 {
-  let image = self.image()
-  let letters = image[image.part(part).name(image)]
-  1 + (letters + 3) / 4 + 8
+  let image = self.0
+  image.name_size(image.part(part).name(image)) + 8
 }
 
 ///|
@@ -149,63 +137,12 @@ pub fn ScoreTables::comparison_words_of_ranks(
   self : ScoreTables,
   playable_words : Int32,
 ) -> Array[Int32] {
-  let image = self.image()
-  let table = image[playable_words - 1]
-  Array::makei(image[table], i => {
-    let row = image[table + 1 + i]
-    let values = image[row + 2]
-    let children = image[row + 3 + values]
-    let lists = if image[row + 1] == @core.TAG_STACK { children } else { 0 }
-    4 + values + children + lists
+  let image = self.0
+  let table = image.rank_table(playable_words)
+  Array::makei(table.row_count(image), i => {
+    let row = table.row(image, i)
+    let children = row.arity(image)
+    let lists = if row.is_stack(image) { children } else { 0 }
+    row.key_end(image) - row.key_start() + children + lists
   })
-}
-
-///|
-pub fn compare_member_keys(
-  a : FixedArray[Int32],
-  x : Int32,
-  b : FixedArray[Int32],
-  y : Int32,
-) -> Int32 {
-  @core.compare_member_keys(ScoreImage(a), x, ScoreImage(b), y)
-}
-
-///|
-pub fn rank_cursor(
-  words : FixedArray[Int32],
-  playable_words : Int32,
-) -> @core.RankCursor {
-  @core.rank_cursor(ScoreImage(words), playable_words)
-}
-
-///|
-pub fn follower_read_cost(
-  words : FixedArray[Int32],
-  route : Int32,
-  controls : ReadOnlyArray[@control.Control],
-) -> Int32 {
-  @core.follower_read_cost(ScoreImage(words), Route(route), controls)
-}
-
-///|
-pub fn effect_on_route(words : FixedArray[Int32], route : Int32) -> Int32? {
-  @core.effect_on_route(ScoreImage(words), Route(route))
-}
-
-///|
-pub fn effect_read_cost(
-  words : FixedArray[Int32],
-  marks : ReadOnlyArray[Int32],
-  settings : ReadOnlyArray[Int32],
-) -> Int32 {
-  @core.effect_read_cost(ScoreImage(words), marks, settings)
-}
-
-///|
-pub fn mark_sets(
-  words : FixedArray[Int32],
-  mark : Int32,
-  controls : ArrayView[@control.Control],
-) -> Bool {
-  @core.mark_sets(ScoreImage(words), RouteStep(mark), controls)
 }

@@ -86,8 +86,8 @@ pub fn note_seen_until(r : FoundNote) -> Position {
 }
 
 ///|
-pub fn note_written_as(r : FoundNote) -> Int32 {
-  r.written_as.0
+pub fn note_written_as(r : FoundNote) -> Node {
+  r.written_as
 }
 
 ///|
@@ -96,23 +96,23 @@ pub fn note_tone(r : FoundNote) -> Int32 {
 }
 
 ///|
-pub fn note_played_by(r : FoundNote) -> Int32? {
-  r.played_by.map(node => node.0)
+pub fn note_played_by(r : FoundNote) -> Node? {
+  r.played_by
 }
 
 ///|
-pub fn note_slice(r : FoundNote) -> Int32? {
-  r.slice.map(node => node.0)
+pub fn note_slice(r : FoundNote) -> Node? {
+  r.slice
 }
 
 ///|
-pub fn note_route(r : FoundNote) -> Int32 {
-  r.route.0
+pub fn note_route(r : FoundNote) -> Route {
+  r.route
 }
 
 ///|
-pub fn note_frame(r : FoundNote) -> Int32? {
-  r.frame.map(node => node.0)
+pub fn note_frame(r : FoundNote) -> Node? {
+  r.frame
 }
 
 ///|
@@ -121,9 +121,9 @@ pub fn note_source_start(r : FoundNote) -> Double {
 }
 
 ///|
-pub fn note_references(r : FoundNote) -> Array[Int32] {
+pub fn note_references(r : FoundNote) -> Array[Node] {
   [
-    for i in 0..<r.reference_count => r.references[i].0
+    for i in 0..<r.reference_count => r.references[i]
   ]
 }
 

@@ -27,8 +27,8 @@ fn count_query(a : Int, b : Int, c : Int, d : Int, e : Int) -> Unit = "work" "qu
 fn limits(a : Int, b : Int, c : Int, d : Int, e : Int, f : Int) -> Unit = "work" "limits"
 pub fn report_limits(p : Program) -> Unit {
   let w = p.image
-  let i = p.playable_words + 6
-  limits(w[i], w[i+1], w[i+2], w[i+3], w[i+4], w[i+5])
+  let m = MeasuredRow(p.playable_words)
+  limits(m.node_visits(w), m.note_visits(w), m.notes_made(w), m.notes(w), m.onset_reads(w), m.depth(w))
 }
 let comparisons : Ref[Int] = Ref(0)
 `);

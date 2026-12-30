@@ -75,7 +75,7 @@ priv struct PartQuery {
 
 ///|
 fn ScoreAudit::tables(self : ScoreAudit) -> @build.ScoreTables {
-  ScoreTables(self.analyzer.words())
+  ScoreTables(self.analyzer.image)
 }
 
 ///|
@@ -262,13 +262,17 @@ fn ScoreAudit::peak(
 }
 
 ///|
-/// `pool` as `pool_of` numbers it: the name of its instrument here.
+/// The name of the instrument that `pool` plays, or what plays the samples.
 fn pool_label(catalog : @palette.Catalog, pool : Int32) -> String {
   if pool == 0 {
-    "sampler"
-  } else {
-    catalog.instruments()[pool - INSTRUMENT_BASE].sound.name()
+    return "sampler"
   }
+  for instrument in catalog.instruments() {
+    if instrument.sound.pool() == pool {
+      return instrument.sound.name()
+    }
+  }
+  abort("no instrument has this pool")
 }
 
 ///|
@@ -309,10 +313,10 @@ fn saturating_add_i64(a : Int64, b : Int64) -> Int64 {
 fn ScoreAudit::effect_reads(self : ScoreAudit) -> Array[Cost] {
   [
     for effect in self.effects.written => {
-      let readers = effect.readers.iter().filter(reader => reader != 0)
+      let readers = effect.readers.iter().filter_map(reader => reader)
       @build.Cost(
         @build.effect_read_cost(
-          self.analyzer.words(),
+          self.analyzer.image,
           effect.marks,
           ReadOnlyArray::from_iter(readers),
         ),
@@ -334,7 +338,7 @@ fn ScoreAudit::attribute_budget(
   maxima : FixedArray[Int32],
 ) -> ReadOnlyArray[BudgetShare] raise SongProblem {
   let shares : Array[BudgetShare] = []
-  let analyzer = cost_analyzer(self.analyzer.words())
+  let analyzer = cost_analyzer(self.analyzer.image)
   for part_index, count in snapshot.active {
     if count <= 0 {
       continue
@@ -532,35 +536,38 @@ fn ScoreAudit::seal(
     }
   }
   let at = self.at
-  let size = self.used + @build.MEASURED_WORDS + pools.length()
+  let measured : @layout.MeasuredRecord = {
+    ticks,
+    node_visits: peak_cost.node_visits,
+    note_visits: peak_cost.note_visits,
+    notes_made: peak_cost.notes_made,
+    notes: peak_cost.notes,
+    onset_reads: peak_cost.reads,
+    depth: peak_cost.depth,
+    highest_milli_bpm: if tables.is_repeating_song() {
+      @build.highest_tempo_for(
+        tables.0.song_length_num(),
+        tables.0.song_length_den(),
+        window.span.numerator,
+        window.span.denominator,
+      )
+    } else {
+      @meter.MAX_MILLI_BPM
+    },
+    follower_reads: maxima,
+  }
+  let measured = measured.to_words()
+  let size = self.used + measured.length()
   guard size <= @build.PROGRAM_WORDS else {
     raise OverLimit(Exhausted(CompiledSize, at))
   }
-  let image = FixedArray::make(size, 0)
-  for i in 0..<self.used {
-    image[i] = tables.0[i]
-  }
-  let writer = ScoreWriter(image, used=self.used)
-  // The `MEASURED_WORDS`, and then those of the pools.
-  writer.write_int64(ticks, at)
-  writer.write_rational(window.span, at)
-  for
-    field in [
-      peak_cost.node_visits,
-      peak_cost.note_visits,
-      peak_cost.notes_made,
-      peak_cost.notes,
-      peak_cost.reads,
-      peak_cost.depth,
-      self.comparison,
-    ] {
-    let pos = writer.reserve(1, at)
-    image[pos] = field
-  }
-  for maximum in maxima {
-    let pos = writer.reserve(1, at)
-    image[pos] = maximum
-  }
+  let image = FixedArray::makei(size, i => {
+    if i < self.used {
+      tables.0[i]
+    } else {
+      measured[i - self.used]
+    }
+  })
   {
     program: @build.seal(image, self.used),
     cost: peak_cost,

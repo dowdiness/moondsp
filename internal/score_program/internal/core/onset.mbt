@@ -40,9 +40,9 @@ pub fn source_start(query : ScoreQuery, i : Int32) -> Double {
 }
 
 ///|
-/// Zero-based part index in the song outline, or `-1` for a standalone pattern.
-pub fn part_index(query : ScoreQuery) -> Int32 {
-  query.part.unwrap_or(-1)
+/// The index of its part in the song. A pattern has no parts.
+pub fn part_index(query : ScoreQuery) -> Int32? {
+  query.part
 }
 
 ///|
@@ -62,17 +62,6 @@ pub fn effect_of(query : ScoreQuery, i : Int32) -> Int32? {
 }
 
 ///|
-/// The innermost effect on `route`. What stands there goes into it.
-pub fn effect_on_route(image : ScoreImage, route : Route) -> Int32? {
-  for step = route.innermost(); step.exists(); step = step.outward(image) {
-    if step.effect(image) is Some(effect) {
-      return Some(effect)
-    }
-  }
-  None
-}
-
-///|
 /// Write the three serials of each reference that the note came through into `dest`, the
 /// outermost first, and give how many there are.
 pub fn copy_bindings(
@@ -88,39 +77,6 @@ pub fn copy_bindings(
     }
   }
   reference_count
-}
-
-///|
-/// Whether it sets `key`, for the notes of the instrument that has it.
-fn Node::sets(self : Node, image : ScoreImage, key : @control.Control) -> Bool {
-  let instrument = match key {
-    OnsetParam(_, instrument~) | FollowParam(_, instrument~) => instrument
-    _ => -1
-  }
-  self.key_for(image, instrument) is Some(set) && set == key.encode()
-}
-
-///|
-/// The serial of the outermost signal that moves `key` for the note, or 0.
-pub fn signal_serial(follower : Follower, key : @control.Control) -> Int64 {
-  let { image, route, .. } = follower
-  let mut serial = 0L
-  for step = route.innermost(); step.exists(); step = step.outward(image) {
-    if step.effect(image) is Some(_) {
-      if key.is_about_sound() {
-        break
-      }
-      continue
-    }
-    let control = step.control(image)
-    if control.sets(image, key) && control.has_provider(image) {
-      let provider = control.provider(image)
-      if provider.operation(image) is Signal && provider.has_source(image) {
-        serial = provider.source_atom(image)
-      }
-    }
-  }
-  serial
 }
 
 ///|

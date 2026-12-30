@@ -66,7 +66,7 @@ fn follow_effects(
         }
         let words = []
         for op in effect.readers {
-          if op != 0 {
+          if op is Some(op) {
             words.push(number(@read.effect_setting(reader, mark, op)))
           }
         }

@@ -29,9 +29,9 @@ test "bench/score_writer/compiled window" (b : @bench.T) {
       sum += gain.unwrap_or(1.0) +
         @build.note_source_start(e) +
         (@build.note_tone(e) +
-        @build.note_played_by(e).unwrap_or(0) +
-        @build.note_slice(e).unwrap_or(0) +
-        @build.note_frame(e).unwrap_or(0)).to_double()
+        @build.note_played_by(e).unwrap_or(0).0 +
+        @build.note_slice(e).unwrap_or(0).0 +
+        @build.note_frame(e).unwrap_or(0).0).to_double()
     }
     b.keep(sum)
     b.keep(@build.node_visits(q))

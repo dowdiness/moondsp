@@ -940,7 +940,7 @@ pub fn Player::control(
   guard spec.ownership is SharedLive else {
     raise NotLiveControl(inst_name, name.to_owned())
   }
-  let pool = self.scheduler.voices(sound.slot + 1)
+  let pool = self.scheduler.voices(sound.pool())
   guard pool.body_control(spec.key.in_bank(sound.code())) is Some(param) else {
     raise NotLiveControl(inst_name, name.to_owned())
   }

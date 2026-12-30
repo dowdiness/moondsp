@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### One layout of a score
+
+Sound and timing are as before ([the design](docs/plans/2026-12-30-one-layout-of-a-score.md)). A compiled score is a
+little smaller. So one that was just over the limit for its compiled size can be accepted, and
+`moondsp check` can name a smaller size.
+
+- **Breaking:** `scheduler.Onset::part_index` is an `Int32?`: `None` for a pattern, which has no parts, and no
+  longer -1.
+- `meter.MAX_MILLI_BPM` is the fastest tempo, in thousandths of a beat per minute.
+
 ### A cleaner saw and square
 
 - The `saw` and `square` of sounds, of `PatchBuilder` and of the browser graphs play far fewer wrong tones

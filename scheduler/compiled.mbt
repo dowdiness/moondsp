@@ -254,7 +254,7 @@ struct Onset {
   mut atom : Int64
   mut frame : Int64
   mut position : Double
-  mut part_index : Int32
+  mut part_index : Int32?
   mut repetition : Int64
   mut sound : @palette.Sound
   mut pitch : Double
@@ -276,7 +276,7 @@ fn Onset::Onset() -> Onset {
     atom: 0L,
     frame: 0L,
     position: 0.0,
-    part_index: -1,
+    part_index: None,
     repetition: 0L,
     sound: @palette.default_sound,
     pitch: @double.not_a_number,
@@ -312,9 +312,9 @@ pub fn Onset::source_start(self : Onset) -> Double {
 }
 
 ///|
-/// Zero-based index into `ScoreInfo::outline()` for song parts, or `-1` for a
-/// standalone pattern.
-pub fn Onset::part_index(self : Onset) -> Int32 {
+/// Zero-based index of its part in `ScoreInfo::outline()`, or `None` for a pattern, which
+/// has no parts.
+pub fn Onset::part_index(self : Onset) -> Int32? {
   self.part_index
 }
 
@@ -505,21 +505,11 @@ fn NoteRow::value(
 }
 
 ///|
-fn NoteRow::cache_serials(
-  self : NoteRow,
-  keys : ReadOnlyArray[@control.Control],
-) -> Unit {
-  let schema = self.controls.schema()
-  for slot in 0..<schema.length() {
+fn NoteRow::cache_serials(self : NoteRow) -> Unit {
+  for slot in 0..<self.controls.schema().length() {
     self.serials[slot] = 0L
   }
-  for key in keys {
-    if @read.follows(self.binding, key) {
-      if schema.slot(key) is Some(slot) {
-        self.serials[slot] = @read.signal_serial(self.binding, key)
-      }
-    }
-  }
+  @read.copy_signals(self.binding, self.serials)
 }
 
 ///|

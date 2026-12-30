@@ -11,6 +11,7 @@ struct ControlReader {
   mut age_rate_num : Int64
   mut age_rate_den : Int64
   mut visits : Int32
+  walk : RouteWalk
 }
 
 ///|
@@ -22,6 +23,7 @@ pub fn control_reader() -> ControlReader {
     age_rate_num: 1L,
     age_rate_den: 1L,
     visits: 0,
+    walk: RouteWalk(),
   }
 }
 
@@ -74,7 +76,7 @@ fn ControlReader::enter_clock(
   let { time, .. } = self
   let node = clock.node(image)
   match node.operation(image) {
-    Fast | Slow => self.enter_rate(image, node, is_one_shot~)
+    Fast => self.enter_rate(image, node, is_one_shot~)
     Rev => self.enter_mirror()
     Shift => {
       let num = node.shift_num(image)
@@ -153,30 +155,6 @@ fn ControlReader::enter_mirror(self : ControlReader) -> Unit {
 }
 
 ///|
-// The numbers by which a score has the shapes of signals. A ramp rises once.
-
-///|
-pub const RAMP = 0
-
-///|
-pub const SINE = 1
-
-///|
-pub const COSINE = 2
-
-///|
-pub const SAW = 3
-
-///|
-pub const ISAW = 4
-
-///|
-pub const TRI = 5
-
-///|
-pub const SQUARE = 6
-
-///|
 /// Sample one periodic shape on the exact phase grid. Resolve jumps
 /// before conversion to Double, including the previous side of a mirror.
 pub fn periodic_value(
@@ -185,7 +163,7 @@ pub fn periodic_value(
   den : Int64,
   side : BoundarySide,
 ) -> Double {
-  if shape == SQUARE {
+  if shape == @layout.SQUARE {
     if side is Before && num == 0L {
       return 1.0
     }
@@ -197,11 +175,11 @@ pub fn periodic_value(
   }
   let phase = num.to_double() / den.to_double()
   match shape {
-    SAW => if side is Before && num == 0L { 1.0 } else { phase }
-    ISAW => if side is Before && num == 0L { 0.0 } else { 1.0 - phase }
-    SINE => 0.5 + 0.5 * @trig.sine_of_turns(phase)
-    COSINE => 0.5 + 0.5 * @trig.cosine_of_turns(phase)
-    TRI => if phase < 0.5 { 2.0 * phase } else { 2.0 - 2.0 * phase }
+    @layout.SAW => if side is Before && num == 0L { 1.0 } else { phase }
+    @layout.ISAW => if side is Before && num == 0L { 0.0 } else { 1.0 - phase }
+    @layout.SINE => 0.5 + 0.5 * @trig.sine_of_turns(phase)
+    @layout.COSINE => 0.5 + 0.5 * @trig.cosine_of_turns(phase)
+    @layout.TRI => if phase < 0.5 { 2.0 * phase } else { 2.0 - 2.0 * phase }
     _ => abort("invalid periodic shape")
   }
 }
@@ -216,7 +194,7 @@ fn ControlReader::signal_value(
   let rate_num = signal.signal_rate_num(image)
   let rate_den = signal.signal_rate_den(image)
   let { time, .. } = self
-  let progress = if shape == RAMP {
+  let progress = if shape == @layout.RAMP {
     self.ramp_progress(rate_num, rate_den)
   } else {
     change_rate(time, rate_num~, rate_den~)
@@ -277,7 +255,7 @@ fn ControlReader::value_of(
         )
         continue child
       }
-      Fast | Slow => {
+      Fast => {
         self.enter_rate(image, node, is_one_shot~)
         continue node.child(image, 0)
       }
@@ -325,39 +303,6 @@ fn ControlReader::read_control(
 }
 
 ///|
-/// What reads the controls of a route.
-priv enum RouteReading {
-  /// A note that starts, everything that its instrument has.
-  Onset
-  /// A note that sounds, what changes for it.
-  Follow
-  /// An effect, what is about sound, up to the next effect.
-  Effect
-}
-
-///|
-/// Where a control goes in the values that are read, if this reading has it. What is about
-/// sound outside of an effect is about the whole that comes from it.
-fn RouteReading::slot_to_write(
-  self : RouteReading,
-  schema : Schema,
-  wanted : ControlSet,
-  key : Int32,
-  has_passed_effect~ : Bool,
-) -> Int32? {
-  let is_read = match self {
-    Effect => @control.Control::is_encoded_about_sound(key)
-    Onset | Follow =>
-      !(has_passed_effect && @control.Control::is_encoded_about_sound(key))
-  }
-  guard is_read && schema.slot_of_encoded(key) is Some(slot) else {
-    return None
-  }
-  guard !(self is Follow) || wanted.contains(slot) else { return None }
-  Some(slot)
-}
-
-///|
 /// Read the controls of a route from `innermost` out into `values`, at `moment`. A note, a
 /// note that sounds and an effect all go through this.
 fn ControlReader::read_route(
@@ -372,32 +317,13 @@ fn ControlReader::read_route(
   wanted : ControlSet,
   values : FixedArray[@control.ControlValue],
 ) -> Unit {
-  let mut has_passed_effect = false
-  for step = innermost; step.exists(); step = step.outward(image) {
-    self.visits += 1
-    if step.effect(image) is Some(_) {
-      let ends_here = match reading {
-        Effect => true
-        Follow => !wanted.reaches_past_effects()
-        Onset => false
-      }
-      if ends_here {
-        break
-      }
-      has_passed_effect = true
-      continue
-    }
-    let control = step.control(image)
-    guard control.key_for(image, schema.instrument) is Some(key) else {
-      continue
-    }
-    guard reading.slot_to_write(schema, wanted, key, has_passed_effect~)
-      is Some(slot) else {
-      continue
-    }
+  let { walk, .. } = self
+  walk.begin(innermost, reading)
+  while walk.next(image, schema, wanted) is Some(slot) {
+    let { step, key, .. } = walk
     let outer = self.read_control(
       image,
-      control,
+      step.control(image),
       step.clock(image),
       moment,
       entry_tick,
@@ -411,25 +337,5 @@ fn ControlReader::read_route(
       )
     }
   }
-}
-
-///|
-/// The most visits of a `ControlReader` that the control on this step costs, beside that of
-/// the step itself.
-fn RouteStep::control_reads(self : RouteStep, image : ScoreImage) -> Int32 {
-  self.clock(image).length(image) + self.control(image).provider_reads(image)
-}
-
-///|
-/// The most that a note costs that starts on `route`, whatever plays it. It passes every
-/// step, also those of effects.
-pub fn onset_reads_on_route(image : ScoreImage, route : Route) -> Int32 {
-  let mut reads = 0
-  for step = route.innermost(); step.exists(); step = step.outward(image) {
-    reads += 1
-    if step.effect(image) is None {
-      reads += step.control_reads(image)
-    }
-  }
-  reads
+  self.visits += walk.steps
 }

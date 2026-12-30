@@ -635,7 +635,7 @@ test "onset events emits null note for microtonal pitches" {
 
 ///|
 test "part_json and resolve_layers reject out-of-range metadata instead of falling back" {
-  try part_json(3, [], 0) catch {
+  try part_json(3, [], Some(0)) catch {
     InvalidOnset(3) => ()
     error => raise error
   } noraise {

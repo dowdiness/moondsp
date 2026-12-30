@@ -73,6 +73,20 @@ fn[T] Reader::list(self : Reader, get : () -> T) -> ReadOnlyArray[T] {
 }
 
 ///|
+/// A place or a number, which is not below 0, or -1 for none.
+fn Writer::index(self : Writer, index : Int32?) -> Unit {
+  self.int(index.unwrap_or(-1))
+}
+
+///|
+fn Reader::index(self : Reader) -> Int32? {
+  match self.int() {
+    -1 => None
+    index => Some(index)
+  }
+}
+
+///|
 fn Writer::effect(self : Writer, effect : WrittenEffect) -> Unit {
   let {
     id: { call, nth, },
@@ -97,12 +111,12 @@ fn Writer::effect(self : Writer, effect : WrittenEffect) -> Unit {
     self.double(most)
     self.flag(may_rest)
   })
-  self.list(readers, reader => self.int(reader))
+  self.list(readers, reader => self.index(reader))
   self.list(marks, mark => self.int(mark))
   self.flag(has_lowpass)
   self.flag(has_highpass)
   self.int(at)
-  self.int(plays_into.unwrap_or(-1))
+  self.index(plays_into)
   self.int(section)
 }
 
@@ -123,15 +137,12 @@ fn Reader::effect(self : Reader) -> WrittenEffect {
     let most = self.double()
     @palette.EffectValue::{ at, least, most, may_rest: self.flag(), }
   })
-  let readers = self.list(() => self.int())
+  let readers = self.list(() => self.index())
   let marks = self.list(() => self.int())
   let has_lowpass = self.flag()
   let has_highpass = self.flag()
   let at = self.int()
-  let plays_into = match self.int() {
-    -1 => None
-    number => Some(number)
-  }
+  let plays_into = self.index()
   let section = self.int()
   {
     id,

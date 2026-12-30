@@ -221,10 +221,9 @@ pub fn PlaybackInput::to_song(
       ) catch {
         err => raise SourceProblem::from_song(err)
       }
-    Arrangement(timeline, repeat) =>
+    Arrangement(timeline, _) =>
       @song.from_source_timeline(
         timeline.map(locate),
-        repeat~,
         all_exprs,
         source,
         info~,

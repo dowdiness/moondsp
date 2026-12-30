@@ -1,10 +1,4 @@
 ///|
-/// Same order as the Player's pool construction: sampler, then instruments.
-const INSTRUMENT_BASE : Int32 = 1
-
-///|
-
-///|
 /// What `@build.CostAnalyzer::most_follower_reads` counts for these pools, or a mistake
 /// where the text has an effect that they cannot go into.
 fn most_follower_reads(
@@ -14,7 +8,7 @@ fn most_follower_reads(
   effects~ : @compiled.WrittenEffects,
   catalog~ : @palette.Catalog,
 ) -> FixedArray[Int32] raise SongProblem {
-  let tables = @build.ScoreTables(analyzer.words())
+  let tables = @build.ScoreTables(analyzer.image)
   let parts = Array::makei(tables.part_count(), i => tables.part(i))
   let pool_specs = pools.map(p => @build.PoolSpec::{
     keys: p.keys,
@@ -22,7 +16,7 @@ fn most_follower_reads(
   })
   analyzer.most_follower_reads(
     pools=pool_specs,
-    instrument_base=INSTRUMENT_BASE,
+    pool_of=sound => catalog.sound_at(sound).pool(),
     parts=parts.filter(part => !part.members.is_empty()),
   ) catch {
     Exhausted => raise OverLimit(Exhausted(Construction, at))

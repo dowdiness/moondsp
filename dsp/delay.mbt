@@ -243,8 +243,6 @@ fn delayed_read_pos(
 }
 
 ///|
-
-///|
 /// Maximum stable feedback magnitude (`0.99`).
 pub fn FeedbackAmount::max() -> Double {
   0.99

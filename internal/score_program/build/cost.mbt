@@ -374,8 +374,8 @@ fn TimeBounds::shifted(
 /// Those of the clock of child `i` of `node`.
 fn TimeBounds::of_child(
   self : TimeBounds,
-  image : @core.ScoreImage,
-  node : @core.Node,
+  image : @layout.ScoreImage,
+  node : @layout.Node,
   i : Int32,
 ) -> TimeBounds raise CostError {
   match node.operation(image) {
@@ -390,8 +390,7 @@ fn TimeBounds::of_child(
       let weight = ends.end(image, i) - ends.start(image, i)
       self.scaled(num=total.to_int64(), den=weight.to_int64())
     }
-    Fast | Slow =>
-      self.scaled(num=node.rate_num(image), den=node.rate_den(image))
+    Fast => self.scaled(num=node.rate_num(image), den=node.rate_den(image))
     Iter => {
       let pieces = node.iter_pieces(image)
       self.scaled(num=pieces, den=pieces)
@@ -452,9 +451,9 @@ priv struct Question {
   /// does not cut the same piece again. A change of rate can, even when it makes the
   /// window shorter than a cycle.
   is_in_one_cycle : Bool
-  layers : @core.LayerPath
+  layers : @layout.LayerPath
   /// What applies to the notes, which is read for each that is made.
-  route : @core.Route
+  route : @layout.Route
   depth : Int32
   time : TimeBounds
 }
@@ -521,27 +520,17 @@ fn Question::for_each_cycle(
 ///|
 /// Measures what the patterns of one score cost, and gives up when that takes too long.
 pub struct CostAnalyzer {
-  words : FixedArray[Int32]
+  image : @layout.ScoreImage
   budget : Int32
   mut remaining : Int32
 }
 
 ///|
 pub fn CostAnalyzer::CostAnalyzer(
-  words : FixedArray[Int32],
+  image : @layout.ScoreImage,
   budget~ : Int32,
 ) -> CostAnalyzer {
-  { words, budget, remaining: budget, }
-}
-
-///|
-pub fn CostAnalyzer::words(self : CostAnalyzer) -> FixedArray[Int32] {
-  self.words
-}
-
-///|
-fn CostAnalyzer::image(self : CostAnalyzer) -> @core.ScoreImage {
-  ScoreImage(self.words)
+  { image, budget, remaining: budget, }
 }
 
 ///|
@@ -566,17 +555,17 @@ fn CostAnalyzer::enter_node(
 /// that is `width` cycles wide.
 pub fn CostAnalyzer::cost_of_pattern(
   self : CostAnalyzer,
-  root~ : Int32,
-  route~ : Int32,
-  layers~ : @core.LayerPath = @core.every_layer,
+  root~ : @layout.Node,
+  route~ : @layout.Route,
+  layers~ : @layout.LayerPath = @layout.every_layer,
   width~ : @time.Rational,
   time~ : TimeBounds,
 ) -> ScoreCost[Amount] raise CostError {
-  self.cost_of_notes(Node(root), {
+  self.cost_of_notes(root, {
     width,
     is_in_one_cycle: false,
     layers,
-    route: Route(route),
+    route,
     depth: 1,
     time,
   })
@@ -586,11 +575,11 @@ pub fn CostAnalyzer::cost_of_pattern(
 /// The same cases as in `ScoreQuery::find_notes`.
 fn CostAnalyzer::cost_of_notes(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
   self.enter_node(asked.depth)
-  let image = self.image()
+  let image = self.image
   let below = match node.operation(image) {
     Silence => empty_cost
     Note | Chord | Voice | SliceIndex => self.cost_of_sounds(node, asked)
@@ -598,7 +587,7 @@ fn CostAnalyzer::cost_of_notes(
     Sequence | Weighted | Euclid =>
       self.cost_of_steps(node, asked).and_each_note()
     Every => self.cost_of_branches(node, asked)
-    Fast | Slow => self.cost_at_rate(node, asked).and_each_note()
+    Fast => self.cost_at_rate(node, asked).and_each_note()
     Shift =>
       self
       .cost_of_child(node, {
@@ -628,7 +617,7 @@ fn CostAnalyzer::cost_of_notes(
     Instruments => self.cost_of_replacing(node, asked).and_each_note()
     Slice => self.cost_of_slices(node, asked)
     Control => self.cost_of_setting(node, asked)
-    Number | Signal | Unknown => abort("not a pattern of notes")
+    Number | Signal => abort("not a pattern of notes")
   }
   let visit = { ..empty_cost, node_visits: Amount::fixed(Cost(1)), }
   { ..(visit + below), depth: asked.depth.max(below.depth), }
@@ -637,19 +626,19 @@ fn CostAnalyzer::cost_of_notes(
 ///|
 fn CostAnalyzer::cost_of_child(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
-  self.cost_of_notes(node.child(self.image(), 0), asked)
+  self.cost_of_notes(node.child(self.image, 0), asked)
 }
 
 ///|
 fn CostAnalyzer::cost_of_sounds(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] {
-  let image = self.image()
+  let image = self.image
   let is_whole_chord = asked.layers.is_every_layer() &&
     node.operation(image) is Chord
   let tones = if is_whole_chord { node.tone_count(image) } else { 1 }
@@ -667,10 +656,10 @@ fn CostAnalyzer::cost_of_sounds(
 /// Of a `Stack` the layer that is asked, and all of them if none is.
 fn CostAnalyzer::cost_of_layers(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
-  let image = self.image()
+  let image = self.image
   if node.operation(image) is Stack && !asked.layers.is_every_layer() {
     let layer = asked.layers.layer(image)
     return self.cost_of_notes(node.child(image, layer), {
@@ -684,7 +673,7 @@ fn CostAnalyzer::cost_of_layers(
     sum = sum +
       self.cost_of_notes(node.child(image, i), {
         ..asked.through(),
-        layers: @core.every_layer,
+        layers: @layout.every_layer,
         route: asked.route.branch(image, i),
       })
   }
@@ -694,10 +683,10 @@ fn CostAnalyzer::cost_of_layers(
 ///|
 fn CostAnalyzer::cost_of_steps(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
-  let image = self.image()
+  let image = self.image
   let total = node.step_ends(image).end(image, node.step_count(image) - 1)
   let span = asked.width_at_rate(total.to_int64(), 1L)
   let step = if span > one_cycle { one_cycle } else { span }
@@ -708,7 +697,7 @@ fn CostAnalyzer::cost_of_steps(
     let cost = self.cost_of_notes(node.child(image, i), {
       width: step,
       is_in_one_cycle: true,
-      layers: @core.every_layer,
+      layers: @layout.every_layer,
       route: asked.route,
       depth: asked.depth + 2,
       time: asked.time.of_child(image, node, i),
@@ -729,10 +718,10 @@ fn CostAnalyzer::cost_of_steps(
 ///|
 fn CostAnalyzer::cost_of_slots(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
-  let image = self.image()
+  let image = self.image
   let slots = node.scramble_slots(image).to_int64()
   let span = asked.width_at_rate(slots, 1L)
   let slot = @time.Rational(1L, slots)
@@ -749,16 +738,16 @@ fn CostAnalyzer::cost_of_slots(
 ///|
 fn CostAnalyzer::cost_of_branches(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
-  let image = self.image()
+  let image = self.image
   let cost_of_branch = i => {
     self.cost_of_notes(node.child(image, i), {
       ..asked.through(),
       width: asked.piece(),
       is_in_one_cycle: true,
-      layers: @core.every_layer,
+      layers: @layout.every_layer,
       route: asked.route.branch(image, i),
     })
   }
@@ -768,10 +757,10 @@ fn CostAnalyzer::cost_of_branches(
 ///|
 fn CostAnalyzer::cost_at_rate(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
-  let image = self.image()
+  let image = self.image
   let num = node.rate_num(image)
   let den = node.rate_den(image)
   let width = asked.width_at_rate(num, den)
@@ -787,10 +776,10 @@ fn CostAnalyzer::cost_at_rate(
 ///|
 fn CostAnalyzer::cost_of_copies(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
-  let image = self.image()
+  let image = self.image
   let copies = node.ply_copies(image)
   let cost = self.cost_of_child(node, {
     ..asked.through(),
@@ -818,14 +807,14 @@ fn CostAnalyzer::cost_of_copies(
 fn CostAnalyzer::with_lookups(
   self : CostAnalyzer,
   cost : ScoreCost[Amount],
-  child : @core.Node,
+  child : @layout.Node,
   asked : Question,
 ) -> (ScoreCost[Amount], Cost) raise CostError {
   let lookup = self.cost_of_notes(child, {
     ..asked.through(),
     width: moment,
     is_in_one_cycle: true,
-    layers: @core.every_layer,
+    layers: @layout.every_layer,
   })
   let for_each_note = lookup.map(amount => cost.notes.times(amount.count))
   ({ ..(cost + for_each_note), notes: cost.notes, }, lookup.notes.count)
@@ -834,25 +823,25 @@ fn CostAnalyzer::with_lookups(
 ///|
 fn CostAnalyzer::cost_of_replacing(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
   let notes = self.cost_of_child(node, asked.through())
-  let without_route = { ..asked, route: @core.no_route, }
-  self.with_lookups(notes, node.child(self.image(), 1), without_route).0
+  let without_route = { ..asked, route: @layout.no_route, }
+  self.with_lookups(notes, node.child(self.image, 1), without_route).0
 }
 
 ///|
 fn CostAnalyzer::cost_of_slices(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
-  let image = self.image()
+  let image = self.image
   let steps = self.cost_of_notes(node.child(image, 1), {
     ..asked.through(),
-    layers: @core.every_layer,
-    route: @core.no_route,
+    layers: @layout.every_layer,
+    route: @layout.no_route,
   })
   let (cost, sliced) = self.with_lookups(steps, node.child(image, 0), asked)
   let notes = steps.notes.times(sliced)
@@ -867,10 +856,10 @@ fn CostAnalyzer::cost_of_slices(
 /// The notes read it on their route, so that its provider is measured before them.
 fn CostAnalyzer::cost_of_setting(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
-  let image = self.image()
+  let image = self.image
   // Every use of a provider costs the same to read. The proof that its times fit, unlike
   // the cost, depends on where it is.
   if node.has_provider(image) {
@@ -884,12 +873,12 @@ fn CostAnalyzer::cost_of_setting(
 /// How many reads a value costs that `node` gives.
 fn CostAnalyzer::cost_of_value(
   self : CostAnalyzer,
-  node : @core.Node,
+  node : @layout.Node,
   depth : Int32,
   time : TimeBounds,
 ) -> Cost raise CostError {
   self.enter_node(depth)
-  let image = self.image()
+  let image = self.image
   let operation = node.operation(image)
   if operation is Signal {
     ignore(time.of_child(image, node, 0))

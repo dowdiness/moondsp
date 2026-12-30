@@ -1,16 +1,12 @@
 ///|
-fn packed_time(words : FixedArray[Int32], at : Int32) -> @time.Rational {
-  @time.Rational(read_serial(words, at), read_serial(words, at + 2))
+fn cycles(num : Int64, den : Int64) -> @time.Rational {
+  @time.Rational(num, den)
 }
 
 ///|
-fn packed_id(words : FixedArray[Int32], at : Int32) -> String {
-  let text = StringBuilder()
-  for i in 0..<words[at] {
-    let byte = (words[at + 1 + i / 4] >> (24 - 8 * (i % 4))) & 255
-    text.write_char(byte.unsafe_to_char())
-  }
-  text.to_string()
+fn has_name(image : @layout.ScoreImage, at : Int32, name : String) -> Bool {
+  Array::makei(image.name_size(at), i => image[at + i]) ==
+  @layout.name_words(name)
 }
 
 ///|
@@ -29,7 +25,8 @@ test "layout stores bus values, exact spans and source order separately from the
     writer.write_layout(tracked)
     let delay = playable.delay()
     let master = playable.master()
-    assert_eq(words[0], 96000)
+    let image = writer.image()
+    assert_eq(image.milli_bpm(), 96000)
     for
       i, expected in [
         delay.left_beats,
@@ -39,35 +36,41 @@ test "layout stores bus values, exact spans and source order separately from the
         master.drive,
         master.compression,
       ] {
-      assert_eq(read_serial(words, 2 + 2 * i), expected.reinterpret_as_int64())
+      assert_eq(image.written_setting(i), expected)
     }
-    assert_eq(words[14], if repeat { 2 } else { 1 })
-    let table = words[15]
-    assert_eq(packed_time(words, table), @time.Rational(13L, 6L))
-    assert_eq(words[table + 4], 3)
-    let rows = table + 8
+    assert_eq(image.kind() is RepeatingSong, repeat)
+    assert_eq(image.kind() is Song, !repeat)
+    assert_eq(
+      cycles(image.song_length_num(), image.song_length_den()),
+      @time.Rational(13L, 6L),
+    )
+    assert_eq(image.part_count(), 3)
     for i, id in ["z", "a", ".e9."] {
-      let row = rows + i * 10
-      assert_eq(packed_id(words, words[row]), id)
-      // Shortlex: a, z, .e9.
-      assert_eq(words[table + 5 + i], [1, 0, 2][i])
-      let section = words[row + 1]
+      let part = image.part(i)
+      assert_true(has_name(image, part.name(image), id))
+      // The shorter name first: a, z, .e9.
+      assert_eq(image.part_by_name([1, 0, 2][i]).0, part.0)
+      let section = part.section(image)
       assert_eq(
-        packed_id(words, section + 5),
-        if i == 1 {
-          "section:A.20."
-        } else {
-          "section:A.2e."
-        },
+        cycles(section.rate_num(image), section.rate_den(image)),
+        @time.Rational(1L, 1L),
       )
-      assert_eq(packed_time(words, section + 1), @time.Rational(1L, 1L))
-      assert_eq(words[words[words[section]]], 10)
-      assert_eq(packed_time(words, row + 2), playable.outline()[i].span.start)
-      assert_eq(packed_time(words, row + 6), playable.outline()[i].span.end)
+      let written = section.pattern(image).root(image)
+      assert_true(written.operation(image) is Frame)
+      let sound = written.child(image, 0).sound(image)
+      // The section "A " plays a drum.
+      assert_eq(sound != @palette.default_sound.code(), i == 1)
+      let span = playable.outline()[i].span
+      assert_eq(
+        cycles(part.start_num(image), part.start_den(image)),
+        span.start,
+      )
+      assert_eq(cycles(part.end_num(image), part.end_den(image)), span.end)
     }
-    assert_eq(words[rows + 1], words[rows + 21])
-    assert_true(words[rows + 1] != words[rows + 11])
-    assert_eq(rows + 30, writer.used)
+    let section_of = i => image.part(i).section(image).0
+    assert_eq(section_of(0), section_of(2))
+    assert_true(section_of(0) != section_of(1))
+    assert_eq(image.part(3).0, writer.used)
   }
 }
 
@@ -77,15 +80,23 @@ test "resized fills share the section, not the occurrence clock" {
   let words = FixedArray::make(256, 0)
   let writer : ScoreWriter = { words, used: 0, }
   writer.write_layout(PlaybackInput::text(text).resolve())
-  let first = words[15] + 5 + 4 + 20
-  let second = first + 10
-  assert_eq(words[first + 1], words[second + 1])
-  assert_eq(packed_id(words, words[first]), "gap:0")
-  assert_eq(packed_id(words, words[second]), "gap:1")
-  assert_eq(packed_time(words, first + 2), @time.Rational(0L, 1L))
-  assert_eq(packed_time(words, first + 6), @time.Rational(1L, 1L))
-  assert_eq(packed_time(words, second + 2), @time.Rational(2L, 1L))
-  assert_eq(packed_time(words, second + 6), @time.Rational(4L, 1L))
+  let image = writer.image()
+  assert_eq(image.part_count(), 4)
+  let first = image.part(2)
+  let second = image.part(3)
+  assert_eq(first.section(image).0, second.section(image).0)
+  for i, part in [first, second] {
+    assert_true(has_name(image, part.name(image), "gap:\{i}"))
+    let (start, end) = [(0, 1), (2, 4)][i]
+    assert_eq(
+      cycles(part.start_num(image), part.start_den(image)),
+      @time.Rational::from_int(start),
+    )
+    assert_eq(
+      cycles(part.end_num(image), part.end_den(image)),
+      @time.Rational::from_int(end),
+    )
+  }
 }
 
 ///|
@@ -98,10 +109,9 @@ test "layout capacity charges one shared section and exactly one row per occurre
       let text = prefix +
         "song(section(\"s\",1/3,silence()),\{parts.join(",")})"
       let tracked = PlaybackInput::text(text).resolve()
-      // Settings + epoch + silence + empty material + section +
-      // duration and count. Each p0..p127
-      // needs two ID words, index and span row.
-      let required = 16 + 2 + 4 + 4 + 9 + 5 + 13 * n
+      // Header, silence, pattern without members, section, length and count. Each p0..p127
+      // needs two words for its name, its place by name, and its row.
+      let required = 17 + 4 + 3 + 5 + 5 + 13 * n
       for delta in [-1, 0, 1] {
         let words = FixedArray::make(required + delta, -1)
         let writer : ScoreWriter = { words, used: 0, }
@@ -114,7 +124,11 @@ test "layout capacity charges one shared section and exactly one row per occurre
         } else {
           guard result is Ok(_) &&
             writer.used == required &&
-            packed_time(words, words[15]) == @time.Rational(n.to_int64(), 3L) else {
+            cycles(
+              writer.image().song_length_num(),
+              writer.image().song_length_den(),
+            ) ==
+            @time.Rational(n.to_int64(), 3L) else {
             return false
           }
           if delta > 0 && words[required] != -1 {
@@ -131,7 +145,7 @@ test "layout capacity charges one shared section and exactly one row per occurre
 ///|
 test "pattern overwrites a repeating song with no stale settings or arrangement pointer" {
   let song = PlaybackInput::text(
-    "bpm(72);master(1);song(section(\"v\",3,s(\"bd\")),part(\"x\",\"v\")).repeat()",
+    "bpm(72);master(1);song(section(\"v\",3,s(\"bd sd hh\")),part(\"x\",\"v\")).repeat()",
   ).resolve()
   let pattern = PlaybackInput::text("note(\"62\")").resolve()
   let words = FixedArray::make(128, -1)
@@ -142,9 +156,10 @@ test "pattern overwrites a repeating song with no stale settings or arrangement 
   let clean : ScoreWriter = { words: FixedArray::make(after.used, 0), used: 0, }
   clean.write_layout(pattern)
   assert_true(after.used < before.used)
-  assert_eq(words[14], 0)
-  assert_eq(words[words[15]], 27)
-  assert_eq(words[27], 10)
+  let image = after.image()
+  assert_true(image.kind() is Pattern)
+  let written = @layout.PatternTable(image.body()).root(image)
+  assert_eq(written.child(image, 0).pitch(image), 62.0)
   for i in 0..<after.used {
     assert_eq(words[i], clean.words[i])
   }

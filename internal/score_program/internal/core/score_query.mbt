@@ -164,7 +164,7 @@ fn ScoreQuery::find_notes(
     Sequence | Weighted | Euclid =>
       self.find_steps(image, node, window, route, depth)
     Every => self.find_branch(image, node, window, route, depth)
-    Fast | Slow => self.find_faster(image, node, window, route, layers, depth)
+    Fast => self.find_faster(image, node, window, route, layers, depth)
     Shift => self.find_shifted(image, node, window, route, layers, depth)
     Rev => self.find_mirrored(image, node, window, route, layers, depth)
     Iter => self.find_rotated(image, node, window, route, layers, depth)
@@ -186,7 +186,7 @@ fn ScoreQuery::find_notes(
         layers,
         depth + 1,
       )
-    Number | Signal | Unknown => abort("not a pattern of notes")
+    Number | Signal => abort("not a pattern of notes")
   }
 }
 

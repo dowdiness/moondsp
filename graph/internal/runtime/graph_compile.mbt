@@ -96,9 +96,6 @@ pub fn CompiledGraph::output(self : CompiledGraph) -> @dsp.StereoView {
 }
 
 ///|
-/// Copy `input` samples into the graph's external input buffer (zero allocations).
-
-///|
 /// Copy `frames` samples from `left` and `right` into the graph's external input
 /// buffer without allocating a view object.
 pub fn CompiledGraph::set_external_input_buffers(
@@ -485,5 +482,3 @@ fn remapped_feedback_edges(
     (remap[edge.0], remap[edge.1], edge.2)
   })
 }
-
-///|

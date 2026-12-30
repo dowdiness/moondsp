@@ -350,7 +350,7 @@ test "730 review P2: MergeValues preserves duplicate layer occurrence keys" {
       "chord(\"C,C\").s(\"pad\")", "note(\"60,60\").s(\"pad\").s(\"bass\")",
     ] {
     let score = finish_score(PlaybackInput::text(code))
-    let count = score.words[score.words[15] + 1]
+    let count = member_rows(score.words).length()
     assert_true(count >= 2, msg="expected duplicate layers for \{code}")
     for i in 0..<count {
       review728_ticks_from(code, code, i, i)
@@ -370,10 +370,10 @@ test "730 review P2: structural_key distinguishes nested boundaries" {
       ),
     ] {
     check_key_edit(a, b)
-    let (wa, _) = loop_keys(a)
-    let (wb, _) = loop_keys(b)
+    let (image_a, keys_a) = loop_keys(a)
+    let (image_b, keys_b) = loop_keys(b)
     assert_true(
-      compare_member_keys(wa, wa[wa[15] + 2] + 4, wb, wb[wb[15] + 2] + 4) != 0,
+      compare_member_keys(image_a, keys_a[0], image_b, keys_b[0]) != 0,
       msg="keys collided for \{a} vs \{b}",
     )
   }

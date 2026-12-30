@@ -28,10 +28,7 @@ fn CompiledPlayback::collect(
   onset.sound = self.catalog.sound_at(@read.sound(q, i))
   onset.pitch = @read.pitch(q, i)
   let slot = onset.sound.slot
-  row.pool = match onset.sound.kind {
-    Instrument => 1 + slot
-    Sample => 0
-  }
+  row.pool = onset.sound.pool()
   let layout = self.pools[row.pool].layout
   row.controls.read_onset(self.control_reader, q, i, schema=layout.schema)
   row.controls[Note] = onset.pitch
@@ -148,7 +145,7 @@ fn PatternScheduler::dispatch(
   row.gated = true
   row.observing = self.signal_observer is Some(_)
   if row.observing && @read.follower_reads(row.binding) != 0 {
-    row.cache_serials(layout.keys)
+    row.cache_serials()
   }
   if row.onset.sound.triggers_duck() {
     self.mix.duck_envelope.trigger()

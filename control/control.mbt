@@ -340,11 +340,6 @@ pub impl Show for Control with fn output(self, logger) {
 }
 
 ///|
-/// Maps keyed by `Control` hash its variant's position directly: a derived
-/// hash runs the full `Hasher` and made those maps slower than `String`-keyed
-/// ones on the pattern query path.
-
-///|
 /// More than any sound bank's instruments (`0..60`).
 const INSTRUMENT_POSITIONS : Int32 = 64
 
@@ -424,6 +419,9 @@ pub fn Control::encoded_local_slot(code : Int32) -> Int32 {
 }
 
 ///|
+/// Maps keyed by `Control` hash its variant's position directly: a derived
+/// hash runs the full `Hasher` and made those maps slower than `String`-keyed
+/// ones on the pattern query path.
 pub impl Hash for Control with fn hash(self) {
   self.encode()
 }

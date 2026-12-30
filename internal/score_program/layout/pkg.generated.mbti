@@ -1,0 +1,364 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp/internal/score_program/layout"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const BODY_SLOT : Int32 = 14
+
+pub const COSINE : Int32 = 2
+
+pub const ISAW : Int32 = 4
+
+pub const RAMP : Int32 = 0
+
+pub const SAW : Int32 = 3
+
+pub const SINE : Int32 = 1
+
+pub const SQUARE : Int32 = 6
+
+pub const TRI : Int32 = 5
+
+pub fn address_words(Array[Int32]) -> Array[Int32]
+
+pub fn clock_words(ClockStands, outward~ : ClockStep) -> Array[Int32]
+
+pub let every_layer : LayerPath
+
+pub fn layer_list_words(Array[Layer]) -> Array[Int32]
+
+pub fn member_words(period~ : (Int64, Int64), number~ : Int32, layers~ : Array[Int32]) -> Array[Int32]
+
+pub fn name_words(String) -> Array[Int32]
+
+pub let no_clock : ClockStep
+
+pub let no_route : Route
+
+pub let no_step : RouteStep
+
+pub fn pattern_words(Node, members~ : Int32, is_song~ : Bool) -> Array[Int32]
+
+pub fn rank_table_words(Int32) -> Array[Int32]
+
+pub fn section_words(PatternTable, rate~ : (Int64, Int64)) -> Array[Int32]
+
+// Errors
+
+// Types and methods
+pub(all) struct Address(Int32)
+pub fn Address::size(Self, ScoreImage) -> Int32
+
+pub(all) enum ClockStands {
+  Operation(Node)
+  PlainBranch(Node)
+}
+
+#derive(Eq, Hash)
+pub(all) struct ClockStep(Int32)
+pub fn ClockStep::exists(Self) -> Bool
+pub fn ClockStep::is_plain_branch(Self, ScoreImage) -> Bool
+pub fn ClockStep::node(Self, ScoreImage) -> Node
+pub fn ClockStep::outward(Self, ScoreImage) -> Self
+
+pub(all) enum ControlKeys {
+  OfNoNote
+  One(Int32)
+  ForInstruments(Array[(Int32, Int32)])
+}
+
+pub(all) struct HeaderRecord {
+  milli_bpm : Int32
+  settings : FixedArray[Double]
+  kind : ScoreKind
+  source_epoch : Int64
+}
+pub fn HeaderRecord::to_words(Self) -> Array[Int32]
+
+pub(all) enum Layer {
+  Row(Int32)
+  List(LayerList)
+}
+
+pub(all) struct LayerList(Int32)
+pub fn LayerList::layer(Self, ScoreImage, Int32) -> Int32
+pub fn LayerList::length(Self, ScoreImage) -> Int32
+pub fn LayerList::of_code(Int32) -> Self?
+
+pub(all) struct LayerPath(Int32)
+pub fn LayerPath::below(Self) -> Self
+pub fn LayerPath::is_every_layer(Self) -> Bool
+pub fn LayerPath::layer(Self, ScoreImage) -> Int32
+
+pub(all) struct MeasuredRecord {
+  ticks : Int64
+  node_visits : Int32
+  note_visits : Int32
+  notes_made : Int32
+  notes : Int32
+  onset_reads : Int32
+  depth : Int32
+  highest_milli_bpm : Int32
+  follower_reads : FixedArray[Int32]
+}
+pub fn MeasuredRecord::to_words(Self) -> Array[Int32]
+
+pub(all) struct MeasuredRow(Int32)
+pub fn MeasuredRow::depth(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::follower_reads(Self, ScoreImage, Int32) -> Int32
+pub fn MeasuredRow::highest_milli_bpm(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::node_visits(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::note_visits(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::notes(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::notes_made(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::onset_reads(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::ticks(Self, ScoreImage) -> Int64
+
+pub(all) struct MemberKey(Int32)
+pub fn MemberKey::address(Self, ScoreImage) -> Address
+pub fn MemberKey::number(Self, ScoreImage) -> Int32
+
+pub(all) struct MemberRow(Int32)
+pub fn MemberRow::group_slot(Self) -> Int32
+pub fn MemberRow::has_period_of(Self, ScoreImage, Self, ScoreImage) -> Bool
+pub fn MemberRow::key(Self) -> MemberKey
+pub fn MemberRow::layers(Self, ScoreImage) -> LayerPath
+pub fn MemberRow::period_den(Self, ScoreImage) -> Int64
+pub fn MemberRow::period_num(Self, ScoreImage) -> Int64
+pub fn MemberRow::rank_row(Self, ScoreImage) -> Int32
+
+#derive(Eq, Hash)
+pub(all) struct Node(Int32)
+pub fn Node::child(Self, ScoreImage, Int32) -> Self
+pub fn Node::child_at_step(Self, ScoreImage, Int32) -> Self?
+pub fn Node::child_count(Self, ScoreImage) -> Int32
+pub fn Node::chord_pitch(Self, ScoreImage, Int32) -> Double
+pub fn Node::degrade_seed(Self, ScoreImage) -> Int32
+pub fn Node::degrade_threshold(Self, ScoreImage) -> UInt64
+pub fn Node::every_period(Self, ScoreImage) -> Int64
+pub fn Node::fixed_value(Self, ScoreImage) -> Double
+pub fn Node::has_provider(Self, ScoreImage) -> Bool
+pub fn Node::has_source(Self, ScoreImage) -> Bool
+pub fn Node::has_source_period(Self, ScoreImage) -> Bool
+pub fn Node::is_one_shot(Self, ScoreImage) -> Bool
+pub fn Node::iter_pieces(Self, ScoreImage) -> Int64
+pub fn Node::key_for(Self, ScoreImage, Int32) -> Int32?
+pub fn Node::loop_length(Self, ScoreImage) -> Int64
+pub fn Node::loop_start(Self, ScoreImage) -> Int64
+pub fn Node::number(Self, ScoreImage) -> Double
+pub fn Node::operation(Self, ScoreImage) -> Operation
+pub fn Node::pitch(Self, ScoreImage) -> Double
+pub fn Node::ply_copies(Self, ScoreImage) -> Int32
+pub fn Node::provider(Self, ScoreImage) -> Self
+pub fn Node::provider_reads(Self, ScoreImage) -> Int32
+pub fn Node::rate_den(Self, ScoreImage) -> Int64
+pub fn Node::rate_num(Self, ScoreImage) -> Int64
+pub fn Node::reference_serial(Self, ScoreImage, Int32) -> Int64
+pub fn Node::scramble_seed(Self, ScoreImage) -> Int32
+pub fn Node::scramble_slots(Self, ScoreImage) -> Int32
+pub fn Node::scramble_threshold(Self, ScoreImage) -> UInt64
+pub fn Node::set_provider_reads(Self, ScoreImage, Int32) -> Unit
+pub fn Node::shift_den(Self, ScoreImage) -> Int64
+pub fn Node::shift_num(Self, ScoreImage) -> Int64
+pub fn Node::signal_high(Self, ScoreImage) -> Double
+pub fn Node::signal_low(Self, ScoreImage) -> Double
+pub fn Node::signal_rate_den(Self, ScoreImage) -> Int64
+pub fn Node::signal_rate_num(Self, ScoreImage) -> Int64
+pub fn Node::signal_shape(Self, ScoreImage) -> Int32
+pub fn Node::slice_count(Self, ScoreImage) -> Int32
+pub fn Node::slice_index(Self, ScoreImage) -> Int32
+pub fn Node::sound(Self, ScoreImage) -> Int32
+pub fn Node::source_atom(Self, ScoreImage) -> Int64
+pub fn Node::source_frame(Self, ScoreImage) -> Int64
+pub fn Node::source_period(Self, ScoreImage) -> Int64
+pub fn Node::step_count(Self, ScoreImage) -> Int32
+pub fn Node::step_ends(Self, ScoreImage) -> StepEnds
+pub fn Node::tone_count(Self, ScoreImage) -> Int32
+pub fn Node::value_words(Self, ScoreImage) -> Array[Int32]
+
+pub(all) enum NodeRecord {
+  Silence
+  Note(sound~ : Int32, pitch~ : Double, atom~ : Int64)
+  Chord(sound~ : Int32, pitches~ : Array[Int32], atom~ : Int64)
+  Voice(sound~ : Int32)
+  Number(Double)
+  SliceIndex(count~ : Int32, index~ : Int32)
+  Signal(shape~ : Int32, low~ : Double, high~ : Double, rate~ : (Int64, Int64), atom~ : Int64?)
+  Frame(Node, frame~ : Int64, period~ : Int64?)
+  Reference(Node, serials~ : (Int64, Int64, Int64))
+  Stack(Array[Node])
+  Sequence(Array[Node])
+  Weighted(Array[Node], weights~ : Array[Int32])
+  Fast(Node, rate~ : (Int64, Int64))
+  Shift(Node, cycles~ : (Int64, Int64))
+  Rev(Node)
+  Iter(Node, pieces~ : Int32)
+  LoopCycle(Node, start~ : Int32, length~ : Int32)
+  Scramble(Node, slots~ : Int32, seed~ : Int32, threshold~ : UInt64)
+  Ply(Node, copies~ : Int32)
+  Euclid(Node, steps~ : Array[Bool])
+  Degrade(Node, seed~ : Int32, threshold~ : UInt64)
+  Every(Node, Node, period~ : Int32)
+  Jux(Node, Node)
+  Instruments(Node, Node)
+  Slice(Node, Node, count~ : Int32)
+  Control(Node, setting~ : Setting, keys~ : ControlKeys)
+}
+pub fn NodeRecord::to_words(Self) -> Array[Int32]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Operation {
+  Silence
+  Note
+  Chord
+  Voice
+  Number
+  SliceIndex
+  Signal
+  Frame
+  Reference
+  Stack
+  Sequence
+  Weighted
+  Fast
+  Rev
+  Euclid
+  Degrade
+  Every
+  Jux
+  Instruments
+  Slice
+  Control
+  Iter
+  Ply
+  LoopCycle
+  Scramble
+  Shift
+}
+pub fn Operation::code(Self) -> Int32
+
+pub(all) struct PartRecord {
+  name : Int32
+  section : SectionRow
+  start : (Int64, Int64)
+  end : (Int64, Int64)
+}
+
+pub(all) struct PartRow(Int32)
+pub fn PartRow::end_den(Self, ScoreImage) -> Int64
+pub fn PartRow::end_num(Self, ScoreImage) -> Int64
+pub fn PartRow::name(Self, ScoreImage) -> Int32
+pub fn PartRow::section(Self, ScoreImage) -> SectionRow
+pub fn PartRow::start_den(Self, ScoreImage) -> Int64
+pub fn PartRow::start_num(Self, ScoreImage) -> Int64
+
+pub(all) struct PatternTable(Int32)
+pub fn PatternTable::member_by_key(Self, ScoreImage, Int32) -> Int32
+pub fn PatternTable::member_count(Self, ScoreImage) -> Int32
+pub fn PatternTable::member_row(Self, ScoreImage, Int32) -> MemberRow
+pub fn PatternTable::member_slot(Self, Int32) -> Int32
+pub fn PatternTable::order_slot(Self, Int32) -> Int32
+pub fn PatternTable::root(Self, ScoreImage) -> Node
+pub fn PatternTable::route(Self, ScoreImage) -> Route
+pub fn PatternTable::route_slot(Self, Int32, is_song~ : Bool) -> Int32
+
+pub(all) struct RankRecord {
+  height : Int32
+  operation : Operation
+  values : Array[Int32]
+  arity : Int32
+  children : Array[Layer]
+}
+pub fn RankRecord::key(Self) -> Array[Int32]
+pub fn RankRecord::to_words(Self) -> Array[Int32]
+
+pub(all) struct RankRow(Int32)
+pub fn RankRow::arity(Self, ScoreImage) -> Int32
+pub fn RankRow::child(Self, ScoreImage, Int32) -> Int32
+pub fn RankRow::is_stack(Self, ScoreImage) -> Bool
+pub fn RankRow::key_end(Self, ScoreImage) -> Int32
+pub fn RankRow::key_start(Self) -> Int32
+
+pub(all) struct RankTable(Int32)
+pub fn RankTable::row(Self, ScoreImage, Int32) -> RankRow
+pub fn RankTable::row_count(Self, ScoreImage) -> Int32
+pub fn RankTable::row_slot(Self, Int32) -> Int32
+
+pub(all) struct Route(Int32)
+pub fn Route::branch(Self, ScoreImage, Int32) -> Self
+pub fn Route::branch_slot(Self, Int32) -> Int32
+pub fn Route::chain(RouteStep) -> Self
+pub fn Route::innermost(Self) -> RouteStep
+pub fn Route::table(Int32) -> Self
+
+#derive(Eq, Hash)
+pub(all) struct RouteStep(Int32)
+pub fn RouteStep::clock(Self, ScoreImage) -> ClockStep
+pub fn RouteStep::control(Self, ScoreImage) -> Node
+pub fn RouteStep::effect(Self, ScoreImage) -> Int32?
+pub fn RouteStep::exists(Self) -> Bool
+pub fn RouteStep::outward(Self, ScoreImage) -> Self
+
+pub(all) struct ScoreImage(FixedArray[Int32])
+pub fn ScoreImage::body(Self) -> Int32
+pub fn ScoreImage::double(Self, Int32) -> Double
+#alias("_[_]")
+pub fn ScoreImage::get(Self, Int32) -> Int32
+pub fn ScoreImage::kind(Self) -> ScoreKind
+pub fn ScoreImage::long(Self, Int32) -> Int64
+pub fn ScoreImage::milli_bpm(Self) -> Int32
+pub fn ScoreImage::name_size(Self, Int32) -> Int32
+pub fn ScoreImage::part(Self, Int32) -> PartRow
+pub fn ScoreImage::part_by_name(Self, Int32) -> PartRow
+pub fn ScoreImage::part_count(Self) -> Int32
+pub fn ScoreImage::rank_table(Self, Int32) -> RankTable
+pub fn ScoreImage::song_length_den(Self) -> Int64
+pub fn ScoreImage::song_length_num(Self) -> Int64
+pub fn ScoreImage::source_epoch(Self) -> Int64
+pub fn ScoreImage::written_setting(Self, Int32) -> Double
+
+pub(all) enum ScoreKind {
+  Pattern
+  Song
+  RepeatingSong
+}
+
+pub(all) struct SectionRow(Int32)
+pub fn SectionRow::pattern(Self, ScoreImage) -> PatternTable
+pub fn SectionRow::rate_den(Self, ScoreImage) -> Int64
+pub fn SectionRow::rate_num(Self, ScoreImage) -> Int64
+
+pub(all) enum Setting {
+  Fixed(Double)
+  Provider(Node, is_one_shot~ : Bool)
+}
+
+pub(all) struct SongRecord {
+  length : (Int64, Int64)
+  parts : Array[PartRecord]
+  by_name : Array[Int32]
+}
+pub fn SongRecord::to_words(Self) -> Array[Int32]
+
+pub(all) struct StepEnds(Int32)
+pub fn StepEnds::end(Self, ScoreImage, Int32) -> Int32
+pub fn StepEnds::start(Self, ScoreImage, Int32) -> Int32
+
+pub(all) struct StepRecord {
+  outward : RouteStep
+  stands : StepStands
+  clock : ClockStep
+}
+pub fn StepRecord::to_words(Self) -> Array[Int32]
+
+pub(all) enum StepStands {
+  Control(Node)
+  Effect(Int32)
+}
+
+// Type aliases
+
+// Traits

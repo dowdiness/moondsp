@@ -233,9 +233,7 @@ priv enum MemberOrigin {
 }
 
 ///|
-/// The root and count precede count+1 offsets. Each adjacent pair delimits
-/// a clock, address offset, ordinal, content group and ordered choices. Unary
-/// operations stay on the shared path and consume no choice words.
+/// Write a pattern with its members and its route.
 fn ScoreWriter::write_material(
   self : ScoreWriter,
   root : WrittenNode,
@@ -244,16 +242,14 @@ fn ScoreWriter::write_material(
   entry_period_exceeded~ : Ref[Bool],
   effects~ : EffectTable,
   section~ : Int32 = 0,
-) -> (Int32, ReadOnlyArray[MemberOrigin]) raise SongProblem {
+) -> (@layout.PatternTable, ReadOnlyArray[MemberOrigin]) raise SongProblem {
   let count = root.summary.shape.count()
-  let start = self.reserve(
-    4 + count + (if placement is Section { 0 } else { count }),
-    at,
+  let is_song = placement is Section
+  let table = @layout.PatternTable(
+    self.append(@layout.pattern_words(root.node, members=count, is_song~), at),
   )
-  self.words[start] = root.offset
-  self.words[start + 1] = count
-  let mut cursor = start + 2
-  let keys : Array[Int32] = []
+  let mut written = 0
+  let keys : Array[@layout.MemberKey] = []
   let anchors : Array[(Int32, WrittenNode)] = []
   let choices : Array[Int32] = []
   let path : Array[WrittenNode] = []
@@ -278,39 +274,46 @@ fn ScoreWriter::write_material(
   ) -> Unit raise SongProblem {
     let (anchor, ordinal) = match binding {
       None => (node, index)
-      Some((reference, first)) => (reference, cursor - first)
+      Some((reference, first)) => (reference, written - first)
     }
     origins.push(origin)
-    self.words[cursor] = self.used
-    cursor += 1
-    if placement is Loop(music) {
-      let period = match value {
-        Repeats(p) => {
-          if p > @time.Rational(@pattern.MAX_PERIOD, 1L) {
-            entry_period_exceeded.val = true
+    let row = match placement {
+      Section => self.append(choices, at)
+      Loop(music) => {
+        let period = match value {
+          Repeats(p) => {
+            if p > @time.Rational(@pattern.MAX_PERIOD, 1L) {
+              entry_period_exceeded.val = true
+            }
+            p
           }
-          p
+          Once => {
+            entry_period_exceeded.val = true
+            one_cycle
+          }
         }
-        Once => {
-          entry_period_exceeded.val = true
-          one_cycle
+        let row = @layout.MemberRow(
+          self.append(
+            @layout.member_words(
+              period=fraction(period),
+              number=ordinal,
+              layers=choices,
+            ),
+            at,
+          ),
+        )
+        if ordinal == 0 {
+          anchors.push((keys.length(), anchor))
         }
+        keys.push(row.key())
+        music.members.push(
+          (row.group_slot(), music.project(self.image(), node, index, path)),
+        )
+        row.0
       }
-      self.write_rational(period, at)
-      let key = self.reserve(3, at)
-      if ordinal == 0 {
-        anchors.push((keys.length(), anchor))
-      }
-      keys.push(key)
-      self.words[key + 1] = ordinal
-      music.members.push(
-        (key + 2, music.project(self.words, node, index, path)),
-      )
     }
-    let first = self.reserve(choices.length(), at)
-    for i, choice in choices {
-      self.words[first + i] = choice
-    }
+    self.words[table.member_slot(written)] = row
+    written += 1
   }
   fn walk(
     node : WrittenNode,
@@ -371,7 +374,7 @@ fn ScoreWriter::write_material(
           c,
           timing,
           match binding {
-            None => Some((node, cursor))
+            None => Some((node, written))
             Some(_) => binding
           },
           ref_origin,
@@ -408,28 +411,33 @@ fn ScoreWriter::write_material(
     None,
     Anonymous,
   )
-  self.words[cursor] = self.used
   // Write each anchor's address once and sort loop members by key,
   // preserving appearance order within equal-key blocks for matching.
   for (first, anchor) in anchors {
     let address = self.write_address(anchor, at)
     for i in first..<(first + anchor.summary.shape.count()) {
-      self.words[keys[i]] = address
+      self.words[keys[i].0] = address.0
     }
   }
   let order = Array::makei(keys.length(), i => i)
   order.sort_by((a, b) => {
-    let cmp = compare_member_keys(self.words, keys[a], self.words, keys[b])
+    let image = self.image()
+    let cmp = compare_member_keys(image, keys[a], image, keys[b])
     if cmp != 0 {
       cmp
     } else {
       a.compare(b)
     }
   })
-  for row in order {
-    cursor += 1
-    self.words[cursor] = row
+  for i, row in order {
+    self.words[table.order_slot(count) + i] = row
   }
-  self.write_routes(root, cursor + 1, at, effects~, section~)
-  (start, ReadOnlyArray::from_array(origins))
+  self.write_routes(
+    root,
+    table.route_slot(count, is_song~),
+    at,
+    effects~,
+    section~,
+  )
+  (table, ReadOnlyArray::from_array(origins))
 }
