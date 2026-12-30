@@ -79,7 +79,7 @@ pub fn from_pattern(
     bpm: bpm.unwrap_or(@meter.DEFAULT_BPM),
     delay: delay.unwrap_or(DelayConfig::default()),
     master: master.unwrap_or(MasterConfig::default()),
-    samples,
+    samples: ReadOnlyArray::from_array(samples),
   }
   let writer : ScoreWriter = {
     words: FixedArray::make(SCORE_WORDS, 0),
@@ -132,7 +132,7 @@ pub fn from_timeline(
     bpm: expr_timeline.bpm().unwrap_or(@meter.DEFAULT_BPM),
     delay: delay.unwrap_or(DelayConfig::default()),
     master: master.unwrap_or(MasterConfig::default()),
-    samples,
+    samples: ReadOnlyArray::from_array(samples),
   }
   let writer : ScoreWriter = {
     words: FixedArray::make(SCORE_WORDS, 0),

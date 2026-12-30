@@ -662,14 +662,14 @@ fn check_compiled_parity(
     (Err(e), Ok(_)) =>
       raise AdmissionMismatch(source~, direct=e.to_string(), parsed="ok")
   }
-  let direct_samples = direct_info.samples().map(s => s.sound.slot)
-  let parsed_samples = parsed_info.samples().map(s => s.sound.slot)
+  let direct_samples = direct_info.samples[:].map(s => s.sound.slot)
+  let parsed_samples = parsed_info.samples[:].map(s => s.sound.slot)
   direct_samples.sort()
   parsed_samples.sort()
   guard direct_samples == parsed_samples else {
     raise SampleMismatch(source~, direct=direct_samples, parsed=parsed_samples)
   }
-  guard direct_info.bpm() == parsed_info.bpm() else {
+  guard direct_info.bpm == parsed_info.bpm else {
     raise MetadataMismatch(source~, field="bpm")
   }
   guard direct_info.end() == parsed_info.end() else {
@@ -943,7 +943,7 @@ test "composed parsed Mini patterns keep only heard required samples" {
   for entry in cases {
     let (label, pattern) = entry
     let prepared = @song.from_pattern(pattern, catalog~)
-    let names = prepared.info().samples().map(sample => sample.sound.name())
+    let names = prepared.info().samples[:].map(sample => sample.sound.name())
     assert_eq(names, ["burst"], msg=label)
   }
 }

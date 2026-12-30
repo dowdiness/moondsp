@@ -121,7 +121,7 @@ pub fn words(score : Score, info : @song.SongInfo) -> FixedArray[Int32] {
   let { bound: { program, catalog, }, places, .. } = score
   @compiled.pack(program, catalog, places).words(
     samples=ReadOnlyArray::from_iter(
-      info.samples().iter().map(sample => sample.sound.slot),
+      info.samples.iter().map(sample => sample.sound.slot),
     ),
   )
 }
@@ -138,9 +138,7 @@ pub fn from_words(
   let (program, catalog, places) = @compiled.unpack(out)
   let info = @song.SongInfo::of_output(
     out,
-    [
-      for slot in slots => catalog.samples()[slot]
-    ],
+    ReadOnlyArray::from_iter(slots.iter().map(slot => catalog.samples()[slot])),
   )
   let target = @scheduler.destination(@port.key, owner).0
   ({ bound: @model.bind(target, program, catalog), sounds, places, }, info)

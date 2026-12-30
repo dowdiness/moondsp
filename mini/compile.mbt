@@ -73,7 +73,7 @@ fn ScoreInfo::to_song_info(self : ScoreInfo) -> @song.SongInfo {
     bpm=self.bpm,
     delay=self.delay,
     master=self.master,
-    samples=self.samples().to_owned(),
+    samples=ReadOnlyArray::from_iter(self.samples().iter()),
   )
 }
 

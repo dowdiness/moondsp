@@ -31,6 +31,7 @@ pub(all) enum PlaybackBudget {
 
 ///|
 /// What in the score spends some of a budget.
+#non_exhaustive
 #derive(Eq, Compare, Hash, Debug)
 pub(all) enum BudgetSource {
   /// Whole song section contribution (when no single layer is attributed).

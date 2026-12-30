@@ -424,7 +424,7 @@ fn apply_mix(
   score : @song.SongInfo,
   tempo : @meter.Tempo,
 ) -> Unit {
-  let config = score.delay()
+  let config = score.delay
   let delay_config = @moondsp.StereoDelayConfig(
     left_beats=config.left_beats,
     right_beats=config.right_beats,
@@ -435,7 +435,7 @@ fn apply_mix(
       abort("song DelayConfig invariant guarantees a valid StereoDelayConfig")
   }
   bus.delay.configure(delay_config, bpm=@moondsp.Bpm::assume_valid(tempo.bpm()))
-  let config = score.master()
+  let config = score.master
   let dynamics_config = @moondsp.MasterDynamicsConfig::glue(
     drive=config.drive,
     compression=config.compression,

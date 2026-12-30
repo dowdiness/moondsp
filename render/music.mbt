@@ -154,13 +154,13 @@ pub fn audio(
   let tempo = match override_tempo {
     Some(value) => value
     None => {
-      let authored = info.bpm()
+      let authored = info.bpm
       @meter.Tempo(authored) catch {
         _ => raise InvalidMusic(InvalidTempo(authored))
       }
     }
   }
-  let layout = info.layout()
+  let layout = info.layout
   let duration = match layout {
     Loop => None
     Song(duration, ..) => Some(duration)

@@ -65,6 +65,7 @@ pub(all) suberror SongProblem {
   Internal(String)
 }
 pub fn SongProblem::message(Self) -> String
+pub fn SongProblem::to_string(Self) -> String
 pub impl Show for SongProblem
 
 // Types and methods
@@ -81,6 +82,7 @@ pub struct BudgetShare {
 }
 pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) -> Self
 
+#non_exhaustive
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum BudgetSource {
   Section(name~ : String)
@@ -231,17 +233,11 @@ pub struct SongInfo {
   bpm : Double
   delay : DelayConfig
   master : MasterConfig
-  samples : Array[@palette.Sample]
+  samples : ReadOnlyArray[@palette.Sample]
 }
-pub fn SongInfo::bpm(Self) -> Double
-pub fn SongInfo::delay(Self) -> DelayConfig
 pub fn SongInfo::end(Self) -> @time.Rational?
-pub fn SongInfo::from_parts(layout~ : ScoreLayout, repeat~ : @pattern.Repeat?, bpm~ : Double, delay~ : DelayConfig, master~ : MasterConfig, samples~ : Array[@palette.Sample]) -> Self
-pub fn SongInfo::layout(Self) -> ScoreLayout
-pub fn SongInfo::master(Self) -> MasterConfig
-pub fn SongInfo::of_output(@compiled_score.Output, Array[@palette.Sample]) -> Self
-pub fn SongInfo::repeat(Self) -> @pattern.Repeat?
-pub fn SongInfo::samples(Self) -> ArrayView[@palette.Sample]
+pub fn SongInfo::from_parts(layout~ : ScoreLayout, repeat~ : @pattern.Repeat?, bpm~ : Double, delay~ : DelayConfig, master~ : MasterConfig, samples~ : ReadOnlyArray[@palette.Sample]) -> Self
+pub fn SongInfo::of_output(@compiled_score.Output, ReadOnlyArray[@palette.Sample]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SongLimit {

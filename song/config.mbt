@@ -13,6 +13,7 @@ pub const DEFAULT_DELAY_DAMPING : Double = 0.35
 
 ///|
 /// Authored shared stereo delay settings (beat-synced, in beats).
+#valtype
 #derive(Eq, Debug)
 pub struct DelayConfig {
   left_beats : Double
@@ -74,6 +75,7 @@ pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
 
 ///|
 /// Authored master bus dynamics settings (`[0.0, 1.0]`).
+#valtype
 #derive(Eq, Debug)
 pub struct MasterConfig {
   drive : Double
@@ -119,11 +121,13 @@ pub(all) enum ScoreLayout {
 /// Device-independent musical and mix metadata for a playable `Song`.
 pub struct SongInfo {
   layout : ScoreLayout
+  /// How a looping pattern repeats, when known. `None` for an arrangement.
   repeat : @pattern.Repeat?
   bpm : Double
   delay : DelayConfig
   master : MasterConfig
-  samples : Array[@palette.Sample]
+  /// Distinct sample waveforms heard by this song, in source order.
+  samples : ReadOnlyArray[@palette.Sample]
 }
 
 ///|
@@ -134,14 +138,9 @@ pub fn SongInfo::from_parts(
   bpm~ : Double,
   delay~ : DelayConfig,
   master~ : MasterConfig,
-  samples~ : Array[@palette.Sample],
+  samples~ : ReadOnlyArray[@palette.Sample],
 ) -> SongInfo {
   { layout, repeat, bpm, delay, master, samples, }
-}
-
-///|
-pub fn SongInfo::layout(self : SongInfo) -> ScoreLayout {
-  self.layout
 }
 
 ///|
@@ -153,39 +152,12 @@ pub fn SongInfo::end(self : SongInfo) -> @time.Rational? {
 }
 
 ///|
-/// How a looping pattern repeats, when known. `None` for an arrangement.
-pub fn SongInfo::repeat(self : SongInfo) -> @pattern.Repeat? {
-  self.repeat
-}
-
-///|
-pub fn SongInfo::bpm(self : SongInfo) -> Double {
-  self.bpm
-}
-
-///|
-pub fn SongInfo::delay(self : SongInfo) -> DelayConfig {
-  self.delay
-}
-
-///|
-pub fn SongInfo::master(self : SongInfo) -> MasterConfig {
-  self.master
-}
-
-///|
-/// Distinct sample waveforms heard by this song, in source order.
-pub fn SongInfo::samples(self : SongInfo) -> ArrayView[@palette.Sample] {
-  self.samples[:]
-}
-
-///|
 /// Reconstruct playback metadata from a compiled score produced in another
 /// instance (for example, an AudioWorklet receiving a compiled word buffer).
 #internal(two_instances)
 pub fn SongInfo::of_output(
   output : @compiled.Output,
-  samples : Array[@palette.Sample],
+  samples : ReadOnlyArray[@palette.Sample],
 ) -> SongInfo {
   let (program, _, _) = @compiled.unpack(output)
   let setting = index => @build.written_setting(program, index)
@@ -257,6 +229,9 @@ pub impl Show for SongProblem with fn output(self, logger) {
   }
   logger.write_string(self.message())
 }
+
+///|
+pub extend SongProblem with Show::{to_string}
 
 ///|
 /// How two branches of a stack relate for effect placement.

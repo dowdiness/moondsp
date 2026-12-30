@@ -68,7 +68,7 @@ fn Player::bind_score_at(
   let score : Score = { tempo, info: compiled, }
   {
     player: self,
-    selection: { score, playback, samples: compiled.samples(), },
+    selection: { score, playback, samples: compiled.samples[:], },
     compiled: proposal,
   }
 }
@@ -185,7 +185,7 @@ pub fn Player::compile_for_export(
 
 ///|
 pub fn Score::kind(self : Score) -> ScoreKind {
-  match self.info.layout() {
+  match self.info.layout {
     Loop => Pattern
     Song(_, ..) => Song
   }
@@ -198,12 +198,12 @@ pub fn Score::bpm(self : Score) -> Double {
 
 ///|
 pub fn Score::delay(self : Score) -> @song.DelayConfig {
-  self.info.delay()
+  self.info.delay
 }
 
 ///|
 pub fn Score::master(self : Score) -> @song.MasterConfig {
-  self.info.master()
+  self.info.master
 }
 
 ///|
