@@ -23,23 +23,23 @@ function instrument(root) {
   }
   const core = 'internal/score_program/internal/core/';
   writeFileSync(join(root, core + 'probe.mbt'), `
-fn query(a : Int, b : Int, c : Int, d : Int, e : Int) -> Unit = "work" "query"
+fn count_query(a : Int, b : Int, c : Int, d : Int, e : Int) -> Unit = "work" "query"
 fn limits(a : Int, b : Int, c : Int, d : Int, e : Int, f : Int) -> Unit = "work" "limits"
 pub fn report_limits(p : Program) -> Unit {
   let w = p.image
-  let i = p.prefix + 6
+  let i = p.playable_words + 6
   limits(w[i], w[i+1], w[i+2], w[i+3], w[i+4], w[i+5])
 }
 let comparisons : Ref[Int] = Ref(0)
 `);
-  hook(core + 'placement', 'q.lap = c.lap', `q.lap = c.lap
-    query(q.calls, q.passes, q.emitted, q.used, q.deepest)`);
-  // Provider search comparisons count as reads. Event slot searches do not.
+  hook(core + 'part_cursor', 'query.lap = cursor.lap', `query.lap = cursor.lap
+    count_query(query.node_visits, query.note_visits, query.notes_made, query.note_count, query.deepest_visit)`);
+  // Looking for the step of a control counts as reads, looking for that of a note does not.
   hook(core + 'score_time', 'while lo < hi {', 'while lo < hi { comparisons.val += 1');
-  hook(core + 'score_bus', 'let i = enter_slot(t, w, p, self.before)', `comparisons.val = 0
-    let i = enter_slot(t, w, p, self.before)
-    self.visits += comparisons.val`);
-  hook('internal/score_program/read/read', '  onset_work,', '  onset_work, visits, report_limits,');
+  hook(core + 'control_reader', 'let step = step_at(time, image, ends, count, self.side)', `comparisons.val = 0
+        let step = step_at(time, image, ends, count, self.side)
+        self.visits += comparisons.val`);
+  hook('internal/score_program/read/read', '  onset_reads,', '  onset_reads, control_visits, report_limits,');
   // VoicePool is push-only and retains no follower references by construction.
   writeFileSync(join(root, 'scheduler/probe.mbt'), `
 fn reserve(i : Int, work : Int64) -> Unit = "work" "reserve"
@@ -49,17 +49,17 @@ fn dispatch_attempt() -> Unit = "work" "dispatch"
 fn begin_block(carry : Int) -> Unit = "work" "begin"
 fn end_block(fresh : Int, carry : Int, reads : Int) -> Unit = "work" "end"
 `);
-  hook('scheduler/compiled', `let mut sum = @read.onset_work(program).to_int64()
+  hook('scheduler/compiled', `let mut sum = @read.onset_reads(program).to_int64()
   for pool in self.pools {`, `@read.report_limits(program)
-  let mut sum = @read.onset_work(program).to_int64()
+  let mut sum = @read.onset_reads(program).to_int64()
   for i, pool in self.pools {
-    reserve(i, @read.reserved_work(pool.reservation))`);
+    reserve(i, @read.reserved_reads(pool.reservation))`);
   hook('scheduler/exchange', '  exchange.install()\n', '  exchange.install()\n  installed(false)\n');
   hook('scheduler/transport_facade', '  @session.restart(self.source)\n', `  @session.restart(self.source)
   let program = @session.program(self.source)
   @read.report_limits(program)
   for i, pool in owner.compiled.pools {
-    reserve(i, pool.notes.length().to_int64() * @read.follower_maximum(program, i).to_int64())
+    reserve(i, pool.notes.length().to_int64() * @read.most_follower_reads(program, i).to_int64())
   }
   installed(true)
 `);
@@ -70,13 +70,13 @@ fn end_block(fresh : Int, carry : Int, reads : Int) -> Unit = "work" "end"
   hook(render, `for pool in c.pools {
       self.push_pool_follows(pool)
     }`, `for i, pool in c.pools {
-      let before = @read.visits(c.bus)
+      let before = @read.control_visits(c.control_reader)
       self.push_pool_follows(pool)
-      followers(i, @read.visits(c.bus) - before)
+      followers(i, @read.control_visits(c.control_reader) - before)
     }`);
-  hook(render, 'self.start_carried()', `let onset_start = @read.visits(c.bus)
+  hook(render, 'self.start_carried()', `let onset_start = @read.control_visits(c.control_reader)
   self.start_carried()`);
-  hook(render, 'self.retire_idle_rows()', `end_block(count, c.carried, @read.visits(c.bus) - onset_start)
+  hook(render, 'self.retire_idle_rows()', `end_block(count, c.carried, @read.control_visits(c.control_reader) - onset_start)
   self.retire_idle_rows()`);
   execFileSync('moon', ['build', 'browser', '--target', 'wasm-gc', '--release', '--deny-warn'],
     { cwd: root, stdio: 'inherit' });
