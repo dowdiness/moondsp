@@ -21,9 +21,7 @@ fn standard_context(
   let rate = @moondsp.SampleRate(hz) catch {
     _ => raise InvalidSampleRate(hz.to_int())
   }
-  let generated = @presets.generated_frames(@presets.PING_SECONDS, hz) +
-    @presets.generated_frames(@presets.BURST_SECONDS, hz)
-  let capacity = @recordings.capacity(hz) + generated
+  let capacity = @recordings.capacity(hz) + @presets.generated_frames(rate)
   let store = @moondsp.SampleStore(
     max_entries=@palette.Catalog::standard().samples().length(),
     max_frames=FrameCount(capacity),

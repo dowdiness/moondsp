@@ -140,8 +140,8 @@ fn admit(
   }
   let store = try! @moondsp.SampleStore(
     max_entries=catalog.samples().length(),
-    max_frames=FrameCount(@presets.MAX_FRAMES),
-    capacity=ScalarCount(@presets.STORE_SCALARS),
+    max_frames=FrameCount(@presets.DEFAULT_SAMPLE_MAX_FRAMES),
+    capacity=ScalarCount(@presets.DEFAULT_STORE_SCALARS),
   )
   let player = player_with(store, sounds)
   let { info, spendings, } = match

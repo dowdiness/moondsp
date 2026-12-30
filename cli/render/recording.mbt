@@ -36,7 +36,7 @@ fn PCM::decode(
     bytes,
     offline_rate(),
     channels~,
-    max_frames=FrameCount(@presets.MAX_FRAMES),
+    max_frames=FrameCount(@presets.DEFAULT_SAMPLE_MAX_FRAMES),
   ) catch {
     InvalidFlac(error) => raise UndecodableSample(sample, error)
     InvalidRecording(reason) => raise InvalidRecording(sample, reason)
