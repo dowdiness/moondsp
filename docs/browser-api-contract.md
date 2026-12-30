@@ -920,8 +920,8 @@ The three that do something return an answer:
 | `2` | The new song has another layout, so that it can only be started from its beginning |
 | `3` | A mistake in the text. `player_error_char` has it as JSON: a `SourceProblem` |
 
-Without numbers, the text gets some of its own. Numbers of another text are a problem of the
-kind `internal`, and never replaced by new ones.
+Without numbers, the text gets some of its own. Too many or too few are a problem of the
+kind `internal`. Others are not noticed, so send the numbers in one message with their text.
 
 A score that is refused changes nothing: the old one goes on, with its clock, its voices
 and its tempo. `score_take` with 0 lets the new score go on where the old one is. It has

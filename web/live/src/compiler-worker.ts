@@ -3,7 +3,7 @@ import { announce, type SoundRing } from "../../sound-ring.js";
 import type { SourceProblem } from "./authoring";
 import type { Refusal } from "./playback-protocol";
 import type { ScoreRequest } from "./score-engine";
-import { ScoreProgram, type ScoreText } from "./score-program";
+import { ScoreProgram, type DocumentText } from "./score-program";
 
 export type CompilerSetup = Readonly<{
   module: WebAssembly.Module;
@@ -12,7 +12,7 @@ export type CompilerSetup = Readonly<{
   engine: MessagePort;
 }>;
 /** Without a text it asks for the last one again. It comes this way to stay in order. */
-export type Submission = Readonly<{ id: number; run: number; text: ScoreText | null; entries: readonly SampleEntry[] }>;
+export type Submission = Readonly<{ id: number; run: number; text: DocumentText | null; entries: readonly SampleEntry[] }>;
 /** Follows each text. */
 export type Compiled = Readonly<{ id: number; refusal: SourceProblem | Refusal | null }>;
 

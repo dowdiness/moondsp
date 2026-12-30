@@ -45,6 +45,8 @@ const ACCEPTED = 0, RESTART_REQUIRED = 2, PROBLEM = 3;
 
 /** A text to compile, with the identities of its parts if it is a document (`PlaybackInput`). */
 export type ScoreText = Readonly<{ text: string; identities?: readonly number[] }>;
+/** The text of a document. */
+export type DocumentText = Required<ScoreText>;
 /** What becomes of it. The sounds in the text are read again where it is played. */
 export type CompiledScore = Readonly<{ words: Int32Array<ArrayBuffer>; text: string }>;
 

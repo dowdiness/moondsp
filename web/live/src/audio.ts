@@ -12,7 +12,7 @@ import { recordedBank } from "./generated/recorded-samples.js";
 import { loadWasmModule } from "./wasm-module";
 import { sampleLayout, type EnginePort, type ProjectSamples } from "./local-samples";
 import type { EngineReport } from "./score-engine";
-import type { ScoreText } from "./score-program";
+import type { DocumentText } from "./score-program";
 import { Transport } from "./transport";
 
 function abortError(): DOMException {
@@ -112,7 +112,7 @@ type GraphRun = Readonly<{
 }>;
 type Text = Pick<Submission, "id" | "text" | "entries">;
 type SessionCommand =
-  | Readonly<{ type: "update" | "restart"; id: number; text: ScoreText }>
+  | Readonly<{ type: "update" | "restart"; id: number; text: DocumentText }>
   | Readonly<{ type: "play" | "pause"; id: number }>;
 type EngineState =
   | { kind: "idle" }

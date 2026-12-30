@@ -210,7 +210,7 @@ for the threads.
 3. In the second, push the text, and the numbers with `score_word_push`, and call `score_take`.
 4. Call `player_process` there for each block, and read its samples.
 
-Text without identities gets fresh ones. Identities that are not those of the text are refused.
+Text without identities gets fresh ones. Too many or too few are refused.
 A score that is taken owns all future starts;
 sounding voices and carried starts retain their old clocks and origins.
 

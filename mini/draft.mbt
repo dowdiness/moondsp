@@ -579,9 +579,9 @@ pub fn PlaybackInput::identities(self : PlaybackInput) -> Array[Int64] {
 }
 
 ///|
-/// The input that has these `identities` elsewhere. `input` is its text and `catalog`
-/// has the same names. Refuses numbers that are not those of the text. It never gives
-/// new ones.
+/// The input that has these `identities` elsewhere. `input` is its text, and `catalog`
+/// has at least the names of the one there. Too many or too few numbers are refused, and
+/// never made up for. Others are not noticed, so they have to come with their text.
 #internal(two_instances)
 pub fn PlaybackInput::identified(
   input : String,

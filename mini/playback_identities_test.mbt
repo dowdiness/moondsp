@@ -55,7 +55,7 @@ test "a text with its identities is the same input elsewhere, and a draft finds 
 }
 
 ///|
-test "identities that are not those of the text are refused, never replaced" {
+test "too many or too few identities are refused, never made up for" {
   let text = "let unused = note(\"62\"); let tone = note(\"60\"); tone"
   let identities = wire_test_input(text).identities()
   let is_refused = (text : String, identities : ArrayView[Int64]) => {
