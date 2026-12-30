@@ -350,10 +350,11 @@ be left out from the end, and has that value while a pattern rests.
   `x.echo(0.3).off(1/8, transpose(7))` the copy is more notes for the same echo. In
   `x.echo(0.3).off(1/8, gain(0.4))` it is another sound as a whole, so there are two echoes.
 - **A shape starts again from 0 with each note** that goes through the effect, once for a chord, and
-  its note is over when the last of them is. So `signal * attack(0.2)` swells with each note, and also
-  cuts what still sounds of the notes before. `signal * (1 - attack(0.005).decay(0.3))` dips instead,
-  without a click. A silent note counts too: in
-  `stack(note("[e3,b3]").s("pad"), s("hh*4").gain(0)).dip()`, the hi-hat is not heard and makes the
+  its note is over when the last of them is. So `signal * attack(0.2)` swells with each note, and
+  cuts what still sounds of the notes before, which can click. With
+  `sound dip(signal) { output signal * (1 - attack(0.005).decay(0.3)); }` it dips instead, and does not click
+  if the next note comes after the dip. A silent note counts too: in
+  `stack(note("[e3,b3]").s("strings"), s("hh*4").gain(0)).dip()`, the hi-hat is not heard and makes the
   chord dip four times. An echo of a note starts nothing. If the effect has an `envelope`, that is its own, since
   `.attack` and the like reach the notes.
 - **What changes does not click.** Levels go to a new value in 3 ms, and a time that jumps

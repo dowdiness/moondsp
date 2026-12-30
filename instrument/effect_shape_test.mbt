@@ -166,6 +166,20 @@ test "a note is as long as it is written, also when it is silent and another has
 }
 
 ///|
+test "a shape is let go in each cycle, and in a part that comes back" {
+  let phrase = "note(\"c4 ~\").s(\"tick\").open()"
+  let each_cycle = i => if i % 16000 < 8000 { 1.0 } else { fall(i % 16000 - 8000) }
+  assert_levels(levels_of(phrase, 7.0), each_cycle)
+  assert_levels(
+    levels_of(
+      "song(section(\"a\", 1, \{phrase}), section(\"b\", 1, s(\"~\")), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"a\"), part(\"s\", \"a\"))",
+      8.5,
+    ),
+    i => if i / 16000 == 1 || i >= 64000 { 0.0 } else { each_cycle(i) },
+  )
+}
+
+///|
 test "a note keeps its length in beats when the tempo changes" {
   let (player, cue) = player_of(
     sounds_with_shapes + "note(\"c4 ~\").s(\"tick\").open()",
