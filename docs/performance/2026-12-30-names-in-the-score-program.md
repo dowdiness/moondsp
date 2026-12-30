@@ -6,20 +6,21 @@ beforehand. The question was whether playing a score gets slower or allocates.
 
 [The bench](../../internal/score_program/exercise/query_benchmark_test.mbt) reads one second of a playing score
 in blocks of 128 frames, follows three controls of one note for a second, and compiles eight layers.
-Both sides ran in turn on pinned cores. Each number is the shortest time, in µs, of eight runs on Wasm-GC (release,
+Both sides ran in turn on pinned cores. Each number is the shortest time, in µs, of sixteen runs on Wasm-GC (release,
 Node 26) and of three on Native.
 
 | | Wasm-GC, before | after | | Native, before | after | |
 |---|---:|---:|---:|---:|---:|---:|
-| Steps | 197 | 187 | −5% | 142 | 140 | −1% |
-| Weighted steps, Euclid | 252 | 238 | −5% | 181 | 175 | −3% |
-| Time operations | 658 | 659 | 0% | 456 | 456 | 0% |
-| Eight layers with patterns of controls | 1234 | 1198 | −3% | 919 | 840 | −9% |
-| Following three controls | 234 | 232 | −1% | 176 | 195 | +11% |
-| Compiling eight layers | 1723 | 1761 | +2% | 1310 | 1320 | +1% |
+| Steps | 234 | 226 | −3% | 199 | 194 | −3% |
+| Weighted steps, Euclid | 303 | 281 | −8% | 253 | 242 | −4% |
+| Time operations | 783 | 777 | −1% | 658 | 629 | −4% |
+| Eight layers with patterns of controls | 1407 | 1416 | +1% | 1240 | 1120 | −10% |
+| Following three controls | 271 | 267 | −1% | 247 | 271 | +9% |
+| Compiling eight layers | 2919 | 3078 | +5% | 1810 | 1800 | −1% |
 
-- "Before" is `e35a639a` with the bench added.
-- Reading a score is not slower. Following three controls on Native is, by 19 µs in a second of music.
+- "Before" is `1d5d8ce5` with the bench added. Other work ran on the machine, so all times are longer than on a
+  quiet one. Against `e35a639a`, on a quieter one, the differences were the same to 1 to 5 points.
+- Reading a score is not slower. Following three controls on Native is, by about 20 µs in a second of music.
 - `scripts/score_admission/check-kernel.sh` counts no allocation in 1000 changes of score with their queries, on
   Wasm-GC and Native. `scripts/check-render-allocations.sh` counts as many constructions as before in every
   probe.
