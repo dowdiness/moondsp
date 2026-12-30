@@ -2,16 +2,17 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-31
+- **Issue:** #858
 - **Scope:** the notation of sounds. `dsp`, `graph` and `instrument` get the parts for it.
 
 ## Problem
 
 A sound can add, multiply, filter, delay and bend. It cannot say "divided by how loud it is", "not below" or "the larger
 of the two". So a compressor, a gate, a rectifier, a pulse whose width moves and a string at the pitch of the note
-(`self.ago(1 / pitch)`) cannot be written, and each would have to be built in as a part of its own.
+(`self.ago(1 / pitch.atLeast(20))`) cannot be written, and each would have to be built in as a part of its own.
 
-`docs/plans/2026-12-28-sounds-after-a-phrase.md` kept division refused. The reason was that nobody can say how loud `x / y`
-gets when `y` comes to 0. This design answers that and replaces the decision.
+`docs/plans/2026-12-28-sounds-after-a-phrase.md` kept division refused, and left strings to a ready part. This
+design replaces that. What it has to answer is how loud `x / y` gets when `y` comes to 0.
 
 ## What is written
 
@@ -24,13 +25,17 @@ gets when `y` comes to 0. This design answers that and replaces the decision.
 ```text
 sound even(signal) {
   let loudness = signal.atLeast(-signal).lpf(5);
-  output 0.3 * signal / loudness.atLeast(0.05);
+  output 0.3 * signal / loudness.atLeast(0.25);
 }
 
 sound pulse(pitch, width = 0.2) {
   output 0.2 * (1000 * (saw(pitch) - width)).atLeast(-1).atMost(1) * decay(0.5);
 }
 ```
+
+The limit of 0.25 says that nothing gets more than 4 times as loud. It also holds the start of a note, where
+`loudness` is still near 0. Computed for a sine at full scale: the start peaks at 1.2, and it settles at 0.47. With
+0.05 the start would peak at 6.
 
 The names are not `max` and `min`: `x.max(1)` reads as "at most 1" and would do the opposite.
 
@@ -44,19 +49,19 @@ The names are not `max` and `min`: `x.max(1)` reads as "at most 1" and would do 
 - An input of a note can be anything, so it needs a limit: `x / amount.atLeast(0.1)`. After a phrase the brackets say
   what it can be.
 - The rule is the one that times already have: `.ago(time)` is refused after a phrase where nothing says how long the time gets.
-- 0.001 is far above what `Float` rounds away, so a divisor that is proved to stay there does so in the engine too. It also
-  says how loud a division can make something: 1000 times.
+- So a division makes nothing more than 1000 times as loud. The engine holds a divisor at that same 0.001, on its side of 0. No text
+  gets there, but a patch built in MoonBit can, and then the bound holds for it too.
 - A written number can still be any but 0.
 
-The trial let everything through. It took 0.000001 for what was nearer to 0, and cut results at 1000000000. Its author
-found that a division "can shout" when a note starts: the text looked right, and one piece peaked 5.6 dB higher. A mistake that is
-refused where it is written is better than a number that nobody chose.
+The trial let everything through. It took 0.000001 for what was nearer to 0, and cut results at 1000000000. A text then
+looks right and can be a million times too loud at the start of a note. A mistake that is refused where it is written is better than
+a number that nobody chose. The refusal does not make a sound safe by itself: the author still chooses the limit, as above.
 
 ### The pitch of a note
 
-`1 / pitch` needs a lowest pitch. Today `.transpose` refuses what leaves the MIDI range 0 to 127, but `note("-1")` and
-`note("128")` play. **A written pitch outside 0 to 127 is refused too.** Then `pitch` goes from 8.18 to 12544 Hz, and `1 / pitch` is
-at most 0.123 seconds. Without this, each string would keep 2 seconds of past.
+Nothing limits `pitch`: `note("-1")` plays, though `.transpose` refuses what leaves 0 to 127. So a string is
+`self.ago(1 / pitch.atLeast(20))`. That also says that it keeps at most 0.05 seconds of past, and not 2. Mini does not
+change for this. Whether it should refuse `note("-1")` is a question of its own.
 
 ## Exact, and not averaged
 
@@ -81,10 +86,11 @@ between them. The guide says that a hard clip of high notes is better done with 
 has the sum, the product, the quotient, both limits, and `away_from_0`. Today `instrument` has `(Double, Double)?` with the rules
 for sums and products written out, and `graph` has the largest size of each node with the same rules once more. Both use
 `Range`. What is not known is a `Range` without ends and not `None`: only so is `loudness.atLeast(0.05)` known to
-be 0.05 or more.
+be 0.05 or more. 0 times an end that is infinite is 0. Where `instrument` asks today whether a range is known, as for the
+longest time of an `.ago`, it asks whether that end is finite.
 
 **`dsp.Calculation`**, new: `Divide`, `AtLeast`, `AtMost`. It has the sample loop and what `Range` it gives. A result that is not
-finite is 0. No text can cause that, but a patch built in MoonBit can.
+finite is 0.
 
 **One graph node**, `Calculate(left, right, calculation)`, without state. `Mix` and `Mul` stay as they are.
 
@@ -106,17 +112,22 @@ parts took 23 ns and one kernel 4 ns, so what is used often still deserves a par
 
 One PR, with a commit each:
 
-1. `dsp.Range`, and `instrument` and `graph` use it. Nothing sounds different.
-2. Pitches outside 0 to 127 are refused.
-3. `Calculation`, the node, its three answers above.
-4. The three words, the refusal, the guide, an example, an ADR.
+1. `dsp.Range`, and `instrument` and `graph` use it. A `Range` can be narrower than the size that was known before:
+   `decay(1) - 1` was 2 at most and is 1. So a loop that counted as one that could grow can now count as one that ends. The
+   scores and sounds of the repository are rendered before and after, and each difference is explained in the PR.
+2. `Calculation`, the node, its three answers above.
+3. The three words and the refusal.
+
+What else a new part touches, from the last two: `graph/patch.mbt` with a method on `Signal`, the vocabulary of the graph, both allocation
+audits, the benchmark with a dated record, `docs/sound-notation.md` with the table between `LIVE_PARTS` marks,
+`docs/technical-reference.md`, `docs/blueprint.md`, an ADR, the changelog, and `NodeKind`, which gets one more (breaking).
 
 ## How it is checked
 
 - Hand-worked values for each calculation and each `Range`, with ends that are infinite, on both sides of 0.
 - For random inputs, a result is in the `Range` that was said. This test has to fail if an end is moved.
-- Every divisor that can come to 0 is refused at its place in the text, among them a past (`y.ago(1)` begins at 0) and the first
-  sample of a `.rate`.
+- Every divisor that can come to 0 is refused at its place in the text, among them a past, as `y.ago(1)` begins at 0.
+- What a `.rate` holds is in the range of what it takes, from the first sample on.
 - `0.8 * self.ago(0.25).atMost(1).atLeast(-1)` is not turned down. One with 1.2 is, and so is one that divides by what hears itself.
 - A struck sound that is divided and limited ends by itself, on `native` and `wasm-gc`.
 - No allocation while rendering.
@@ -125,6 +136,6 @@ One PR, with a commit each:
 ## Not part of this
 
 - **`round` and a power.** `round` would put pitches on overtones, and a power gives decibels and semitones. Each needs a use first.
-- **A string that surely gets weaker.** `self.ago(1 / pitch).lpf(3000)` plays, but a filter in a loop whose time a score
+- **A string that surely gets weaker.** `self.ago(1 / pitch.atLeast(20)).lpf(3000)` plays, but a filter in a loop whose time a score
   sets counts as one that could grow, so it fades by 10 dB a second after the note. That belongs to #842.
 - **`push` in a filter**, from another trial.
