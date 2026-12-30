@@ -41,8 +41,8 @@ priv struct Part {
   /// `None` when it goes on moving. A `Float`, computed in the same steps as the
   /// engine does: with other rounding, 0 here could be a hum there.
   mut left : Float?
-  /// The numbers between which it stays, where the text says so.
-  range : (Double, Double)?
+  /// The numbers between which it stays, as far as the text says.
+  range : @dsp.Range
   /// The part that a sound gives in which this one is `self`.
   mut closed_by : Int32?
   /// Add it to a patch, with a signal for each of `inputs`.
@@ -125,7 +125,7 @@ fn Builder::push(
   self : Builder,
   inputs : Array[Value],
   left~ : Float? = None,
-  range? : (Double, Double),
+  range~ : @dsp.Range = @dsp.Range::anything(),
   settings~ : Array[Setting] = [],
   has_pitch? : Bool,
   wire : (Wires, Array[Wire]) -> Wire,
@@ -420,7 +420,7 @@ fn Builder::shape(
     }
   }
   let left : Float? = if comes_to_0 { Some(0.0) } else { None }
-  self.push([], left~, range=(0.0, 1.0), settings~, (wires, _) => {
+  self.push([], left~, range=@dsp.Range(0.0, 1.0), settings~, (wires, _) => {
     let { patch, .. } = wires
     let set = (control : @moondsp.PatchControl, value : Setting) => {
       match value {
@@ -605,35 +605,38 @@ fn Builder::ago(
       )
       longest
     }
-    Moving(_) =>
-      match self.range(time.value) {
-        Some((_, most)) => most
-        None if self.is_effect =>
-          raise Mistake(
-            time.at,
-            "nothing says how long this time can get; keep it between two numbers, as in 0.01 + 0.005 * sine(0.5)",
-          )
-        None => LONGEST_IN_NOTE
+    Moving(_) => {
+      let { most, .. } = self.range(time.value)
+      if most < @double.infinity {
+        most
+      } else if self.is_effect {
+        raise Mistake(
+          time.at,
+          "nothing says how long this time can get; keep it between two numbers, as in 0.01 + 0.005 * sine(0.5)",
+        )
+      } else {
+        LONGEST_IN_NOTE
       }
+    }
   }
   // A line has some length.
   let longest_s = longest.max(0.001)
-  let range = match self.range(signal) {
-    Some((least, most)) => Some((least.min(0.0), most.max(0.0)))
-    None => None
-  }
-  self.push([signal, time.value], left=self.left(signal), range?, (_, inputs) => {
+  let range = self.range(signal).or_silence()
+  self.push([signal, time.value], left=self.left(signal), range~, (_, inputs) => {
     inputs[0].ago(inputs[1], longest_s~)
   })
 }
 
 ///|
-fn Builder::range(self : Builder, value : Value) -> (Double, Double)? {
+fn Builder::range(self : Builder, value : Value) -> @dsp.Range {
   match value {
-    Fixed(number) => Some((number, number))
+    Fixed(number) => @dsp.Range::only(number)
     Moving(part) => self.parts[part].range
     Input(index) =>
-      self.inputs[index].given.map(given => (given.least, given.most))
+      match self.inputs[index].given {
+        Some({ least, most, .. }) => @dsp.Range(least, most)
+        None => @dsp.Range::anything()
+      }
   }
 }
 
@@ -731,11 +734,8 @@ fn Builder::apply(
         (Some(x), Some(y)) => Some(x + y)
         _ => None
       }
-      let range = match (self.range(a), self.range(b)) {
-        (Some((a, b)), Some((c, d))) => Some((a + c, b + d))
-        _ => None
-      }
-      self.push([a, b], left~, range?, (_, inputs) => inputs[0] + inputs[1])
+      let range = self.range(a) + self.range(b)
+      self.push([a, b], left~, range~, (_, inputs) => inputs[0] + inputs[1])
     }
     (Subtract, _, _) =>
       self.apply(Add, a, {
@@ -749,34 +749,53 @@ fn Builder::apply(
         (Some(x), Some(y)) => Some(x * y)
         _ => None
       }
-      let range = match (self.range(a), self.range(b)) {
-        (Some((a, b)), Some((c, d))) => {
-          let ends = [a * c, a * d, b * c, b * d]
-          Some(
-            (
-              ends.fold(init=ends[0], (x, y) => x.min(y)),
-              ends.fold(init=ends[0], (x, y) => x.max(y)),
-            ),
-          )
-        }
-        _ => None
-      }
+      let range = self.range(a) * self.range(b)
       match (a, b) {
         (signal, Fixed(level)) | (Fixed(level), signal) =>
-          self.push([signal], left~, range?, (_, inputs) => {
+          self.push([signal], left~, range~, (_, inputs) => {
             inputs[0].gain(level)
           })
         _ =>
-          self.push([a, b], left~, range?, (_, inputs) => inputs[0] * inputs[1])
+          self.push([a, b], left~, range~, (_, inputs) => inputs[0] * inputs[1])
       }
     }
     (Divide, _, Fixed(0.0)) => raise Mistake(at, "nothing can be divided by 0")
     (Divide, Fixed(x), Fixed(y)) => fixed(x / y, at~)
     (Divide, _, Fixed(y)) =>
       self.apply(Multiply, a, { value: fixed(1.0 / y, at~), at, })
-    (Divide, _, _) =>
-      raise Mistake(at, "nothing can be divided by a value that moves")
+    (Divide, _, _) => {
+      guard self.range(b).nearest() >= @dsp.LEAST_DIVISOR else {
+        raise Mistake(
+          at, "this can come to 0, and nothing can be divided by that; keep it away from 0, as in max(x, 0.01)",
+        )
+      }
+      self.calculate(Divide, a, b)
+    }
   }
+}
+
+///|
+/// `calculation` of two values, of which at least one moves.
+fn Builder::calculate(
+  self : Builder,
+  calculation : @dsp.Calculation,
+  a : Value,
+  b : Value,
+) -> Value {
+  let left = match (self.left(a), self.left(b)) {
+    // Whatever the divisor does.
+    (Some(0.0), _) if calculation is Divide => Some((0.0 : Float))
+    (Some(x), Some(y)) => Some(calculation.of(x, y))
+    _ => None
+  }
+  let range = calculation.range(self.range(a), self.range(b))
+  self.push([a, b], left~, range~, (_, inputs) => {
+    match calculation {
+      Divide => inputs[0] / inputs[1]
+      Max => inputs[0].max(inputs[1])
+      Min => inputs[0].min(inputs[1])
+    }
+  })
 }
 
 ///|

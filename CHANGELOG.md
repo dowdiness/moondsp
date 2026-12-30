@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `scheduler.PlayableEffect` has `hears_room` and `delay`.
 - `dsp` has `is_audible`, and `StereoReverb` and `StereoDelay` have `past`, `longest_way` and a `frames` for `process`.
 
+### Divide, max and min in a sound
+
+- A sound can divide by a value that moves, and `max(a, b)` and `min(a, b)` are the larger and the smaller of two
+  ([how to use them](docs/sound-notation.md#divide-max-and-min)): for an even level, a rectifier, a pulse whose width moves
+  or a string at the pitch of the note. A divisor that can come to 0 is refused, with what to write instead (#858).
+- With them, `Signal` has `/`, `max` and `min`, and `dsp` has `Calculation`, `Range` and `LEAST_DIVISOR`.
+- **Breaking:** `NodeKind` has one more, `Calculate`.
+- A note whose sound comes to rest at a number that is then taken away, as `max(x, 0.1) - 0.1`, is known to end.
+
 ### One level for a score
 
 - **Breaking:** a score is as loud in the live editor and in `@render` as in a file of the `moondsp` command,

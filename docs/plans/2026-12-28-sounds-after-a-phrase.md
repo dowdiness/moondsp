@@ -421,7 +421,7 @@ Kept free, not built:
 - A phrase as a value in brackets, `pad.under(kick)`: an input of an effect can later be the output of
   another place or phrase. The input of a place is therefore a list of lanes, not two special fields.
 - A time in beats: a place reads its values with the clock of the score, so a value can later be written in beats.
-- `1 / pitch`, which a string needs. Dividing by what moves stays refused; a string will be a ready part.
+- `1 / pitch`, which a string needs. Since then this can be written, as `1 / max(pitch, 20)` ([ADR-0063](../decisions/0063-a-divisor-stays-away-from-0.md)).
 - The browser editor, which does not read sounds of a text yet, and an echo that rings on through a change.
 - A place that plays into another in some cycles only.
 - `--layers` measures notes before they enter a place, and says so.

@@ -148,6 +148,7 @@ the other methods for samples do nothing.
   <dt>noise()</dt><dd>noise from -1 to 1. Every note has the same, and two in one sound differ</dd>
   <dt>.lpf(cutoff, q = 0.707), also .hpf and .bpf</dt><dd>what stands before the dot, through a filter</dd>
   <dt>.gain(amount)</dt><dd>what stands before the dot, times <code>amount</code></dd>
+  <dt>max(a, b), also min</dt><dd>the larger of two values at each moment, or the smaller</dd>
   <dt>.ago(time)</dt><dd>what stands before the dot, as it was <code>time</code> seconds ago</dd>
   <dt>.warm(amount)</dt><dd>what stands before the dot, with what is loud in it rounded. More is rounder and louder</dd>
   <dt>.fold(amount)</dt><dd>what stands before the dot, with what is loud in it turned back, again and again</dd>
@@ -166,7 +167,38 @@ voice stays in use until it is quiet.
 
 Each time a part is written it is a separate one. Use `let` to use one twice.
 
-Numbers are written as in Mini, also `.5`. `+ - * /` and brackets calculate. Nothing can be divided by a value that moves.
+Numbers are written as in Mini, also `.5`. `+ - * /` and brackets calculate.
+
+## Divide, max and min
+
+`max(a, b)` is the larger of two values at each moment, and `min(a, b)` the smaller. Both values can move:
+
+- `max(x, 0.25)` never goes below 0.25, and `min(x, 1)` never above 1. `min(max(x, -1), 1)` keeps `x` between them.
+- `max(x, -x)` is how far `x` is from 0. Through a slow filter that is how loud it is.
+
+What is divided by its own loudness is always about as loud:
+
+```mini
+sound even(signal) {
+  let loudness = max(signal, -signal).lpf(5);
+  output 0.3 * signal / max(loudness, 0.25);
+}
+
+note("[a3,e4] c4 [g3,d4] b3").s("marimba").gain("1 0.3").even()
+```
+
+- **A divisor that can come to 0 is refused**, as nobody can say how loud that gets. `1 / decay(1)` ends at 0, and an input can
+  be anything. Say how low it goes: `1 / max(decay(1), 0.01)`. A value like `2 + sine(1)`, which goes from 1 to 3, needs
+  nothing. It has to stay 0.001 or more away from 0.
+- **That number is also how much louder it can get.** Over 0.25 nothing gets more than 4 times as loud. It counts most where a
+  note starts: `loudness` is still near 0 there. With 0.01 the start can be 100 times as loud.
+- `1 / pitch` is the time of one turn, for a string: `self.ago(1 / max(pitch, 20))`. The 20 says that it is never longer than
+  a twentieth of a second.
+- They are exact, as `+` is. So a hard edge at a high pitch has tones that belong to no pitch: for a loud sound with
+  round edges take `.warm`.
+- `max` and `min` stand alone, as `sine(pitch)` does: `max(x, 1)` and not `x.max(1)`.
+
+[`loudness.mini`](../examples/instruments/loudness.mini) has an even marimba, a string, a pulse and a hollow bell.
 
 ## Warm and fold
 
@@ -261,7 +293,7 @@ sound drop(pitch) {
   to stay at one level, and fades out after the note, by 10 dB a second. One that surely gets
   weaker at each turn is never turned down. Its end takes at most 100 seconds. Nobody can
   be sure of a loop whose level a score sets, or of one with a filter in which a cutoff, a
-  `q` or a time moves or is set by a score.
+  `q` or a time moves or is set by a score, of one in which `max` or `min` has two pasts, or of one that divides by its own past.
 - The note rings until its past is silent. If its own sound does not end by itself, as
   `sine(pitch)` without a shape, it stops with the note, and its echoes with it.
 

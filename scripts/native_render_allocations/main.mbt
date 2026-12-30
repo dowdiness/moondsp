@@ -431,6 +431,26 @@ fn probe_waveshaper() -> Double {
 }
 
 ///|
+/// Each calculation, with divisors on both sides of 0 and at it.
+fn probe_calculation() -> Double {
+  let a = @dsp.AudioBuffer::filled(64)
+  let b = @dsp.AudioBuffer::filled(64)
+  let output = @dsp.AudioBuffer::filled(64)
+  for i in 0..<64 {
+    a.set(i, Float::from_int(i % 7 - 3))
+    b.set(i, Float::from_int(i % 5 - 2) * 0.0006)
+  }
+  let mut sum = 0.0
+  for calculation in [@dsp.Calculation::Divide, Max, Min] {
+    calculation.run(a, b, output, 0, 64)
+    for i in 0..<64 {
+      sum += output.get(i).to_double()
+    }
+  }
+  sum
+}
+
+///|
 fn main {
   let ints : Array[Int32?] = [
     for i in 0..<16 => if i % 3 == 0 { Some(i) } else { None }
@@ -474,6 +494,7 @@ fn main {
     probe_fractional_delay() +
     probe_ago() +
     probe_waveshaper() +
+    probe_calculation() +
     (probe_hit_voice() catch { _ => abort("a probe setting was refused") }) +
     probe_voice_parts() +
     probe_euclid_random() +

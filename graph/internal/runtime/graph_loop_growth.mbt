@@ -1,8 +1,8 @@
 ///|
 /// Which loops through an `Ago` could get louder at every turn.
 ///
-/// Every node is given the most that it can be if the `Ago`s of one group give 1 at
-/// most, and nothing else sounds. What then goes into each `Ago` of the group is how loud
+/// Every node is given the most that it can move if the `Ago`s of one group move by 1 at
+/// most, and nothing else does. What then goes into each `Ago` of the group is how loud
 /// it can be a turn later. If all of them are below 1 after some turns, the group gets
 /// weaker by itself. Whatever cannot be told counts as growing.
 priv struct LoopGrowth {
@@ -13,8 +13,8 @@ priv struct LoopGrowth {
   feedback_edges : Array[(Int32, Int32, InputSlot)]
   /// All that a parameter of a node can be that has this value by itself.
   values : (Int32, NodeParam, Double) -> Array[Double]
-  /// The most that each node can be, whatever plays.
-  most : FixedArray[Double]
+  /// The numbers between which each node stays, whatever plays.
+  ranges : FixedArray[@dsp.Range]
   /// The most that each can be in the turn that is computed.
   levels : FixedArray[Double]
 }
@@ -38,12 +38,12 @@ fn LoopGrowth::LoopGrowth(
     order,
     feedback_edges,
     values,
-    most: FixedArray::make(count, @double.infinity),
+    ranges: FixedArray::make(count, @dsp.Range::anything()),
     levels: FixedArray::make(count, 0.0),
   }
   for index in order {
     if !loops.closes[index] {
-      growth.most[index] = growth.most_of(index)
+      growth.ranges[index] = growth.range_of(index)
     }
   }
   growth
@@ -107,14 +107,14 @@ fn times(a : Double, b : Double) -> Double {
 }
 
 ///|
-/// The most that `param` of the node at `index` can be, below 0 too.
-fn LoopGrowth::greatest(
+/// Where `param` of the node at `index` can be.
+fn LoopGrowth::range_of_param(
   self : LoopGrowth,
   index : Int32,
   param : NodeParam,
   own : Double,
-) -> Double {
-  greatest((self.values)(index, param, own).map(x => x.abs()))
+) -> @dsp.Range {
+  @dsp.Range::of((self.values)(index, param, own))
 }
 
 ///|
@@ -128,24 +128,37 @@ fn LoopGrowth::stands(self : LoopGrowth, index : Int32) -> Bool {
 }
 
 ///|
-fn LoopGrowth::most_of(self : LoopGrowth, index : Int32) -> Double {
-  let { most, .. } = self
+fn LoopGrowth::range_of(self : LoopGrowth, index : Int32) -> @dsp.Range {
+  let { ranges, .. } = self
   match self.nodes[index] {
-    Oscillator(_) | Noise(_) | Adsr(_) | Decay(_) | Shape(_) => 1.0
-    Ago(input~, ..) | SampleHold(input~, ..) | Output(input~) => most[input]
-    Mix(left~, right~) => most[left] + most[right]
-    Mul(left~, right~) => times(most[left], most[right])
-    Constant(value=own) | Param(default=own) => self.greatest(index, Value, own)
-    Gain(input~, envelope~, amount~) =>
-      times(
-        times(most[input], self.greatest(index, Gain, amount)),
-        envelope.map_or(1.0, node => most[node]),
+    Oscillator(_) | Noise(_) => @dsp.Range(-1.0, 1.0)
+    Adsr(_) | Decay(_) | Shape(_) => @dsp.Range(0.0, 1.0)
+    Ago(input~, ..) => ranges[input].or_silence()
+    SampleHold(input~, ..) | Output(input~) => ranges[input]
+    Mix(left~, right~) => ranges[left] + ranges[right]
+    Mul(left~, right~) => ranges[left] * ranges[right]
+    Calculate(left~, right~, calculation~) =>
+      calculation.range(ranges[left], ranges[right])
+    Constant(value=own) | Param(default=own) =>
+      self.range_of_param(index, Value, own)
+    Gain(input~, envelope~, amount~) => {
+      let range = ranges[input] * self.range_of_param(index, Gain, amount)
+      envelope.map_or(range, node => range * ranges[node])
+    }
+    Clip(input~, threshold~) => {
+      let threshold = self
+        .range_of_param(index, Threshold, threshold)
+        .max(@dsp.Range::only(0.0))
+      ranges[input].max(threshold * @dsp.Range::only(-1.0)).min(threshold)
+    }
+    Waveshape(input~, curve~, amount~) => {
+      let most = curve.most_level(
+        ranges[input].size(),
+        amount=ranges[amount].most,
       )
-    Clip(input~, threshold~) =>
-      most[input].min(self.greatest(index, Threshold, threshold))
-    Waveshape(input~, curve~, amount~) =>
-      curve.most_level(most[input], amount=most[amount])
-    _ => @double.infinity
+      @dsp.Range(-most, most)
+    }
+    _ => @dsp.Range::anything()
   }
 }
 
@@ -172,16 +185,16 @@ fn LoopGrowth::level_of(
   index : Int32,
   stands~ : Bool,
 ) -> Double {
-  let { levels, most, .. } = self
+  let { levels, ranges, .. } = self
   let node = self.nodes[index]
   let mut is_reached = false
   node.each_input((_, input) => is_reached = is_reached || levels[input] > 0.0)
   guard is_reached else { return 0.0 }
   let product = (a : Int32, b : Int32) => {
     if levels[b] == 0.0 {
-      times(levels[a], most[b])
+      times(levels[a], ranges[b].size())
     } else if levels[a] == 0.0 {
-      times(levels[b], most[a])
+      times(levels[b], ranges[a].size())
     } else {
       @double.infinity
     }
@@ -190,6 +203,16 @@ fn LoopGrowth::level_of(
     Output(input~) => levels[input]
     Mix(left~, right~) => levels[left] + levels[right]
     Mul(left~, right~) => product(left, right)
+    Calculate(left~, right~, calculation=Divide) =>
+      if levels[right] == 0.0 {
+        levels[left] / ranges[right].nearest().max(@dsp.LEAST_DIVISOR)
+      } else {
+        @double.infinity
+      }
+    // At each sample it moves no more than one of them. If they move at different times, a
+    // filter can add that up, but no more than it does with this.
+    Calculate(left~, right~, calculation=Max | Min) =>
+      (levels[left] * levels[left] + levels[right] * levels[right]).sqrt()
     // Whatever the time or the rate is, nothing comes out louder than it went in.
     Ago(input~, ..) | SampleHold(input~, ..) => levels[input]
     Gain(input~, envelope~, amount~) =>
@@ -198,12 +221,12 @@ fn LoopGrowth::level_of(
           None => levels[input]
           Some(envelope) => product(input, envelope)
         },
-        self.greatest(index, Gain, amount),
+        self.range_of_param(index, Gain, amount).size(),
       )
     Clip(input~, ..) => levels[input]
     // An amount that the loop itself moves can do anything.
     Waveshape(input~, curve~, amount~) if levels[amount] == 0.0 =>
-      times(levels[input], curve.most_gain(most[amount]))
+      times(levels[input], curve.most_gain(ranges[amount].most))
     // What moves can shift a pitch, or let out what the filter has kept. A single
     // sample can then be far louder than those that went in.
     Filter(input~, cutoff~, mode~, q~) if stands && levels[cutoff] == 0.0 =>

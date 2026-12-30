@@ -34,3 +34,13 @@ test "holds are equal only with the same input and rate" {
   assert_eq(hold == SampleHold(input=2, rate=1), false)
   assert_eq(hold == SampleHold(input=0, rate=2), false)
 }
+
+///|
+test "calculations are equal only with the same inputs in the same order" {
+  let over = @model.DspNode::Calculate(left=0, right=1, calculation=Divide)
+  assert_eq(over == Calculate(left=0, right=1, calculation=Divide), true)
+  assert_eq(over == Calculate(left=1, right=0, calculation=Divide), false)
+  assert_eq(over == Calculate(left=0, right=2, calculation=Divide), false)
+  assert_eq(over == Calculate(left=2, right=1, calculation=Divide), false)
+  assert_eq(over == Calculate(left=0, right=1, calculation=Max), false)
+}
