@@ -49,13 +49,14 @@ pub struct RenderSpec {
 }
 
 ///|
+/// `extent` is how long a pattern plays, when that is not its own choice.
 pub fn RenderSpec::RenderSpec(
   info : @mini.ScoreInfo,
   tempo : @meter.Tempo,
   sample_rate : @meter.SampleRate,
   range? : @time.Span,
+  extent~ : Extent = Extent(info, tempo),
 ) -> RenderSpec raise BoundsError {
-  let extent = Extent(info, tempo)
   let cycles = played(extent, range)
   if range is Some(range) &&
     info.layout() is Song(duration, ..) &&

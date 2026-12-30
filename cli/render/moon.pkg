@@ -17,6 +17,7 @@ import {
   "dowdiness/moondsp/meter",
   "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
+  "moonbitlang/core/double",
   "moonbitlang/core/int",
   "moonbitlang/core/math",
 }

@@ -8,6 +8,7 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/player",
+  "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/song",
   "moonbitlang/core/debug",
 }
@@ -47,6 +48,7 @@ pub struct AcceptedScore {
   budgets : Array[@song.Spending]
 }
 pub fn AcceptedScore::budget_lines(Self) -> Array[String]
+pub fn AcceptedScore::with_tempo(Self, @meter.Tempo) -> Self raise @scheduler.FitError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Refusal {

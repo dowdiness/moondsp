@@ -229,6 +229,8 @@ pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
 
 type ScoreLayer
 pub fn ScoreLayer::at(Self) -> Int32?
+pub fn ScoreLayer::code(Self, rename~ : (String) -> String) -> String
+pub fn ScoreLayer::definition(Self) -> String?
 pub fn ScoreLayer::encloses(Self, outermost~ : Int64, depth~ : Int32, (Int32) -> Int64) -> Bool
 pub fn ScoreLayer::name(Self) -> String
 pub fn ScoreLayer::used_in(Self, section? : String) -> Bool

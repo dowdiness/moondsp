@@ -156,6 +156,15 @@ Sound and timing are as before
   longer written: lower the gains, or add `--normalize`.
 - `--loop` writes one pass of a score that repeats, with what rings into it, so
   that it can be played over and over.
+- `--compare old.mini` also says what a change did to the sound (#810,
+  [ADR-0062](docs/decisions/0062-two-versions-are-compared-as-they-play.md)): how much louder each edited
+  line is and where, its other notes, and what it does to the lines that were not edited. The old version may be
+  `-`, as from `git show`.
+- `Cue::with_tempo` gives the same cue at another tempo. In `mini`, `ScoreLayer::code` and
+  `ScoreLayer::definition` say what a layer is written as. `RenderFailure` in `cli/render` has `Old`, `OldTempo`,
+  `OtherParts` and `SongAndPattern`.
+- The report measures the brightness and the sends of a layer only in the parts that use it, as it does the level.
+  A spectrum starts anew where a part starts or ends, so brightness figures of songs change (#810).
 - `--cycles 16..32` measures and writes only these cycles, as they sound in the whole
   score (#745, [ADR-0060](docs/decisions/0060-a-range-is-measured-in-the-whole-score.md)).
   For it, `Patch::tail` says how long a patch sounds after its note, and

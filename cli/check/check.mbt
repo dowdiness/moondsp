@@ -57,6 +57,15 @@ pub struct AcceptedScore {
 }
 
 ///|
+/// The same score, to be played at another tempo.
+pub fn AcceptedScore::with_tempo(
+  self : AcceptedScore,
+  tempo : @meter.Tempo,
+) -> AcceptedScore raise @player.FitError {
+  { ..self, cue: self.cue.with_tempo(tempo), }
+}
+
+///|
 pub(all) enum Verdict {
   Accepted(AcceptedScore)
   Refused(Refusal)

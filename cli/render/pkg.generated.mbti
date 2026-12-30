@@ -8,9 +8,11 @@ import {
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/sample_assets",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/presets",
+  "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }
@@ -45,12 +47,27 @@ pub(all) suberror RenderFailure {
   AboveFullScale(Double)
   NoNormalizablePeak
   Unencodable(@wav.WavError)
+  SongAndPattern
+  Old(RenderFailure)
+  OldTempo(@meter.Tempo, @scheduler.FitError)
+  OtherParts(String, String)
 }
 pub impl Show for RenderFailure
 
 // Types and methods
+type Compared
+pub fn Compared::to_lines(Self) -> Array[String]
+
+pub struct Comparison {
+  new : Job
+  old : Job
+  // private fields
+}
+pub fn Comparison::play(Self, log? : Bool) -> (Rendering, Compared) raise RenderFailure
+
 type Job
 pub fn Job::Job(@check.AcceptedScore, range? : @time.Span) -> Self raise RenderFailure
+pub fn Job::compare(Self, @check.AcceptedScore) -> Comparison raise RenderFailure
 pub async fn Job::load(Self, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Array[(@palette.Sample, Profile)]
 pub fn Job::looping(Self) -> Looping raise RenderFailure
 pub fn Job::play(Self, log? : Bool) -> Rendering raise RenderFailure
@@ -137,7 +154,7 @@ pub(all) struct Stats {
   clipped : Int32
   brightness : Double?
 }
-pub fn Stats::analyze(ArrayView[Float], onsets~ : Int32) -> Self
+pub fn Stats::analyze(ArrayView[Float], onsets~ : Int32, cuts? : FixedArray[Int32]) -> Self
 
 // Type aliases
 pub using @plan {type Extent}

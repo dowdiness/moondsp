@@ -16,6 +16,7 @@ pub struct Layer {
   /// Over the time of the parts that use it, `None` when no such part is
   /// played, or over all of a pattern.
   level : Level?
+  /// Over the same time.
   brightness : Double?
   /// The share of its sound the layer sends to the reverb and the delay, over
   /// its notes weighted by energy. `None` when it makes no sound.
@@ -25,6 +26,15 @@ pub struct Layer {
   sections : ArrayView[Level?]
   /// The parts it plays without a sound, or `None` for a pattern.
   priv silent : Array[@plan.PartRun?]
+}
+
+///|
+/// Over one of the sections, or over all that is played. `None` where it is not used.
+fn Layer::level_in(self : Layer, section : Int32?) -> Level? {
+  match section {
+    None => self.level
+    Some(i) => self.sections[i]
+  }
 }
 
 ///|
@@ -86,21 +96,49 @@ fn OnsetCounts::total(self : OnsetCounts) -> Int32 {
 }
 
 ///|
+/// What the voices of a layer sent, as energy. `+` joins stretches.
+#valtype
+priv struct Sends {
+  energy : Double
+  room : Double
+  delay : Double
+}
+
+///|
+let no_sends : Sends = { energy: 0.0, room: 0.0, delay: 0.0, }
+
+///|
+impl Add for Sends with fn add(self, other) {
+  {
+    energy: self.energy + other.energy,
+    room: self.room + other.room,
+    delay: self.delay + other.delay,
+  }
+}
+
+///|
+/// How a layer sounds, apart from its level.
+priv struct Tone {
+  brightness : Double?
+  room : Double?
+  delay : Double?
+}
+
+///|
 /// Sums the voices of one layer.
 priv struct LayerMeter {
   source : @mini.ScoreLayer
   onsets : OnsetCounts
-  /// The block being rendered, at the mix's gain, and whether a voice added
-  /// to it.
+  /// The last block that was rendered, at the mix's gain, and whether a voice
+  /// added to it.
   left : FixedArray[Double]
   right : FixedArray[Double]
   mut sounding : Bool
   /// By stretch between two cuts.
   tallies : FixedArray[Tally]
+  centroids : FixedArray[Centroid]
+  sends : FixedArray[Sends]
   spectrum : Spectrum
-  mut energy : Double
-  mut room : Double
-  mut delay : Double
   /// By part, or once for a pattern.
   heard : FixedArray[Bool]
 }
@@ -138,15 +176,25 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
       right: FixedArray::make(BLOCK, 0.0),
       sounding: false,
       tallies: FixedArray::make(cuts.length() - 1, no_sound),
+      centroids: FixedArray::make(cuts.length() - 1, no_centroid),
+      sends: FixedArray::make(cuts.length() - 1, no_sends),
       spectrum: Spectrum(),
-      energy: 0.0,
-      room: 0.0,
-      delay: 0.0,
       heard: FixedArray::make(spec.part_count.max(1), false),
     }),
     cuts,
     stretch: 0,
     position: 0,
+  }
+}
+
+///|
+/// Forget the block before.
+fn Meter::begin_block(self : Meter) -> Unit {
+  for layer in self.layers {
+    guard layer.sounding else { continue }
+    layer.left.fill(0.0)
+    layer.right.fill(0.0)
+    layer.sounding = false
   }
 }
 
@@ -178,23 +226,54 @@ fn Meter::voice(
   }
   guard energy > 0.0 else { return }
   let audible = peak * LOOP_GAIN > inaudible
-  let room = energy * slice.reverb_send * slice.reverb_send
-  let delay = energy * slice.delay_send * slice.delay_send
   for layer in self.layers {
     guard layer.encloses(onset) else { continue }
     if audible {
       // A pattern is played as one part.
       layer.heard[onset.part_index().unwrap_or(0)] = true
     }
-    guard !self.is_ringing() else { continue }
     for i in 0..<slice.frames {
       layer.left[offset + i] += slice.left(i).to_double() * LOOP_GAIN
       layer.right[offset + i] += slice.right(i).to_double() * LOOP_GAIN
     }
     layer.sounding = true
-    layer.energy += energy
-    layer.room += room
-    layer.delay += delay
+    guard !self.is_ringing() else { continue }
+    self.add_sends(layer, self.position + offset, slice, energy)
+  }
+}
+
+///|
+/// Add what a voice's slice of this energy sends, from this frame on, to the stretches
+/// it is heard in.
+fn Meter::add_sends(
+  self : Meter,
+  layer : LayerMeter,
+  from : Int32,
+  slice : @moondsp.VoiceSlice,
+  energy : Double,
+) -> Unit {
+  let until = from + slice.frames
+  for s in self.stretch..<layer.sends.length() {
+    guard self.cuts[s] < until else { break }
+    let start = self.cuts[s].max(from) - from
+    let end = self.cuts[s + 1].min(until) - from
+    guard start < end else { continue }
+    let energy = if end - start == slice.frames {
+      energy
+    } else {
+      for i in start..<end; sum = 0.0 {
+        let left = slice.left(i).to_double()
+        let right = slice.right(i).to_double()
+        continue sum + left * left + right * right
+      } nobreak {
+        sum
+      }
+    }
+    layer.sends[s] += {
+      energy,
+      room: energy * slice.reverb_send * slice.reverb_send,
+      delay: energy * slice.delay_send * slice.delay_send,
+    }
   }
 }
 
@@ -211,7 +290,8 @@ fn Meter::end_block(self : Meter, frames : Int32) -> Unit {
   guard !self.is_ringing() else { return }
   for done = 0; done < frames; {
     let start = self.position + done
-    let phase = start % WINDOW
+    // As in `centroid`.
+    let phase = (start - self.cuts[self.stretch]) % WINDOW
     let cut = self.cuts[self.stretch + 1]
     let count = (frames - done).min(cut - start).min(WINDOW - phase)
     for layer in self.layers {
@@ -219,21 +299,15 @@ fn Meter::end_block(self : Meter, frames : Int32) -> Unit {
       layer.measure(self.stretch, start, phase, done, count)
     }
     let end = start + count
-    if phase + count == WINDOW || end == self.cuts[self.cuts.length() - 1] {
+    if phase + count == WINDOW || end == cut {
       for layer in self.layers {
-        layer.spectrum.end_window()
+        layer.centroids[self.stretch] += layer.spectrum.end_window()
       }
     }
     if end == cut {
       self.stretch += 1
     }
     continue done + count
-  }
-  for layer in self.layers {
-    guard layer.sounding else { continue }
-    layer.left.fill(0.0)
-    layer.right.fill(0.0)
-    layer.sounding = false
   }
   self.position += frames
 }
@@ -262,23 +336,32 @@ fn LayerMeter::measure(
 }
 
 ///|
+/// The stretches between two cuts that `windows` cover, which start and end at cuts.
+fn Meter::covered(
+  self : Meter,
+  windows : ArrayView[(Int32, Int32)],
+) -> Array[Int32] {
+  [
+    for i in 0..<(self.cuts.length() - 1) if windows
+    .iter()
+    .any(w => w.0 <= self.cuts[i] && self.cuts[i + 1] <= w.1) => i
+  ]
+}
+
+///|
 /// The layer in the time that `windows` cover, without the gaps between them.
-/// They start and end at cuts.
 fn Meter::level(
   self : Meter,
   layer : LayerMeter,
   windows : ArrayView[(Int32, Int32)],
 ) -> Level {
   let (tally, frames, onsets) = for
-    i, tally in layer.tallies
+    i in self.covered(windows)
     sum = no_sound, frames = 0, onsets = 0 {
     let (start, end) = (self.cuts[i], self.cuts[i + 1])
-    if windows.iter().any(w => w.0 <= start && end <= w.1) {
-      continue sum + tally.later(frames - start),
-        frames + end - start,
-        onsets + layer.onsets.counts[i]
-    }
-    continue sum, frames, onsets
+    continue sum + layer.tallies[i].later(frames - start),
+      frames + end - start,
+      onsets + layer.onsets.counts[i]
   } nobreak {
     (sum, frames, onsets)
   }
@@ -286,28 +369,51 @@ fn Meter::level(
 }
 
 ///|
-/// The energy-weighted mean of a send, as a level.
-fn LayerMeter::share(self : LayerMeter, sent : Double) -> Double? {
-  if self.energy > 0.0 {
-    Some((sent / self.energy).sqrt())
-  } else {
-    None
+/// The same for its tone, whose sends are means weighted by energy, as levels.
+fn Meter::tone(
+  self : Meter,
+  layer : LayerMeter,
+  windows : ArrayView[(Int32, Int32)],
+) -> Tone {
+  let covered = self.covered(windows)
+  let { energy, room, delay, } = covered
+    .iter()
+    .fold(init=no_sends, (sum, i) => sum + layer.sends[i])
+  let share = (sent : Double) => {
+    if energy > 0.0 {
+      Some((sent / energy).sqrt())
+    } else {
+      None
+    }
+  }
+  {
+    brightness: if self.level(layer, windows).is_audible() {
+      covered
+      .iter()
+      .fold(init=no_centroid, (sum, i) => sum + layer.centroids[i])
+      .hz()
+    } else {
+      None
+    },
+    room: share(room),
+    delay: share(delay),
   }
 }
 
 ///|
+/// What each layer of the score measures, also one that no part played uses.
 fn Meter::finish(self : Meter) -> Array[Layer] {
   let spec = self.spec
-  let layers = spec.layers.mapi((i, source) => {
+  spec.layers.mapi((i, source) => {
     let layer = self.layers[i]
-    let whole = (0, spec.window.onsets_until)
     let runs = spec.parts.filter(run => source.used_in(section=run.part.section))
     let is_song = spec.part_count > 0
     let windows = if is_song {
       runs.map(run => (run.start, run.end))
     } else {
-      [whole]
+      [(0, spec.window.onsets_until)]
     }
+    let tone = self.tone(layer, windows)
     {
       name: source.name(),
       at: source.at(),
@@ -316,14 +422,9 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
       } else {
         Some(self.level(layer, windows))
       },
-      // A note can still sound after the last part that uses it.
-      brightness: if self.level(layer, [whole]).is_audible() {
-        layer.spectrum.centroid()
-      } else {
-        None
-      },
-      room: layer.share(layer.room),
-      delay: layer.share(layer.delay),
+      brightness: tone.brightness,
+      room: tone.room,
+      delay: tone.delay,
       sections: spec.parts.map(run => {
         guard source.used_in(section=run.part.section) else { return None }
         Some(self.level(layer, [(run.start, run.end)]))
@@ -342,10 +443,4 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
       },
     }
   })
-  // Those of other parts have nothing to do with a range.
-  if spec.range is Some(_) {
-    layers.filter(layer => layer.level is Some(_))
-  } else {
-    layers
-  }
 }
