@@ -81,8 +81,6 @@ pub suberror DspValueError {
   InvalidDynamicsTime(Double)
   InvalidSaturationDrive(Double)
   InvalidAsymmetry(Double)
-  InvalidDecimationRatio(Double)
-  InvalidBitDepth(Int32)
 }
 pub impl Show for DspValueError
 
@@ -186,15 +184,6 @@ pub fn Decay::reset(Self) -> Unit
 pub fn Decay::set_time(Self, StageTime) -> Unit
 pub fn Decay::start(Self) -> Unit
 pub fn Decay::tick(Self) -> Float
-
-type Decimator
-pub fn Decimator::Decimator(rate_ratio? : Double, bit_depth? : Int32) -> Self raise DspValueError
-pub fn Decimator::copy_state_from(Self, Self) -> Unit
-pub fn Decimator::process_in_place(Self, MutArrayView[Float]) -> Unit
-pub fn Decimator::reset(Self) -> Unit
-pub fn Decimator::set_bit_depth(Self, Int32?) -> Unit raise DspValueError
-pub fn Decimator::set_rate_ratio(Self, Double) -> Unit raise DspValueError
-pub fn Decimator::tick(Self, Float) -> Float
 
 type DelayLine
 pub fn DelayLine::DelayLine(DelaySamples, feedback? : FeedbackAmount) -> Self

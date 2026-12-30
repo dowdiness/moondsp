@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   do ([how to use them](docs/sound-notation.md#crush-and-rate)). `noise().rate(8)` is a new random value eight times a second.
 - With them, `Signal` has `warm`, `fold`, `crush` and `rate`, and `dsp` has `Waveshaper`, `Curve` and `SampleHold` (#841).
 - **Breaking:** `NodeKind` has two more, `Waveshape` and `SampleHold`.
+- **Breaking:** `dsp` has no `Decimator` any more, and `DspValueError` no `InvalidDecimationRatio` and
+  `InvalidBitDepth`. Use a `Waveshaper` with `Crush` and a `SampleHold`, whose wrong tones are 13 to 20 dB
+  quieter. Each comes half a sample later, and `Crush` does not stop at full scale.
 
 ### Fixed in the browser editor
 
