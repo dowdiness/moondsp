@@ -40,6 +40,8 @@ author cannot hear which one is wrong.
 1. **`--cycles 16..32` measures that range.** This is how the report writes the place of a
    part, so it can be copied from there. There is one form, for songs and patterns alike.
    It cannot stand beside `--loop`.
+   One number is refused, since `8` could be a length or a place: the message shows the
+   form, `0..8`.
 2. **The result is that of the whole score.** The score begins early enough, and if it is
    not known what is early enough, it begins at cycle 0. So the time can vary, and the
    numbers do not. There is no limit in seconds, no error to report and no option for it.
@@ -66,6 +68,8 @@ does not change.
   second form of every score, song and part number, for what one move of the clock does.
 - **Starting only the notes that reach in.** It is quicker for a very long note. But which
   voice is stolen depends on the notes left out.
+- **`--only`.** It says what it does, but `--only drums` looks as natural, and that is
+  something else.
 - **Names of parts.** A pattern has none, and a chorus is often several parts.
 
 ## Not known yet
