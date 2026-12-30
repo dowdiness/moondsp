@@ -4,11 +4,15 @@ priv struct Heard {
   /// The seconds from the end of the note to its own end, while no loop gives anything
   /// back. Below 0: it has only what a loop gives back.
   end : Double
-  /// It stays between this and its negative.
-  level : Double
   /// Of each open loop, by the `Ago` that reads what is not there yet: how much of that
   /// this signal has at most, and how many seconds later.
   loops : Map[Int32, (Double, Double)]
+}
+
+///|
+/// What does not depend on a loop.
+fn Heard::until(end : Double) -> Heard {
+  { end, loops: Map([]), }
 }
 
 ///|
@@ -16,7 +20,6 @@ priv struct Heard {
 fn Heard::then(self : Heard, gain : Double, seconds : Double) -> Heard {
   {
     end: self.end + seconds,
-    level: times(self.level, gain),
     loops: self.loops.map((_, loop_) => {
       (times(loop_.0, gain), loop_.1 + seconds)
     }),
@@ -24,26 +27,19 @@ fn Heard::then(self : Heard, gain : Double, seconds : Double) -> Heard {
 }
 
 ///|
-/// How much is left of `self` when a factor is multiplied with it.
-fn Heard::times(self : Heard, factor : Heard) -> Heard {
-  let loops = self.loops.map((_, loop_) => {
-    (times(loop_.0, factor.level), loop_.1)
-  })
-  for ago, loop_ in factor.loops {
-    let (gain, seconds) = loop_
-    let gain = times(gain, self.level)
+/// `self`, which is `most` at most, multiplied with `factor`, which is `factor_most`.
+fn Heard::times(
+  self : Heard,
+  most : Double,
+  factor : Heard,
+  factor_most : Double,
+) -> Heard {
+  let loops = self.then(factor_most, 0.0).loops
+  for ago, loop_ in factor.then(most, 0.0).loops {
     // What is in both is multiplied with itself, and nothing says how much that is.
-    loops[ago] = if loops.contains(ago) {
-      (never, never)
-    } else {
-      (gain, seconds)
-    }
+    loops[ago] = if loops.contains(ago) { (never, never) } else { loop_ }
   }
-  {
-    end: self.end.min(factor.end),
-    level: times(self.level, factor.level),
-    loops,
-  }
+  { end: self.end.min(factor.end), loops, }
 }
 
 ///|
@@ -53,7 +49,7 @@ fn Heard::plus(self : Heard, other : Heard) -> Heard {
     let (gain, seconds) = loops.get(ago).unwrap_or((0.0, 0.0))
     loops[ago] = (gain + loop_.0, seconds.max(loop_.1))
   }
-  { end: self.end.max(other.end), level: self.level + other.level, loops, }
+  { end: self.end.max(other.end), loops, }
 }
 
 ///|
@@ -71,15 +67,20 @@ fn Heard::hearing(self : Heard, ago : Int32, source : Heard) -> Heard {
 }
 
 ///|
-/// `self` when it is what each `Ago` of `closing` reads.
-fn Heard::closing(self : Heard, closing : Array[Int32]) -> Heard {
+/// `self` when it is what each `Ago` of `closing` reads. `growing` says which of them could
+/// get louder at every turn.
+fn Heard::closing(
+  self : Heard,
+  closing : Array[Int32],
+  growing : FixedArray[Bool],
+) -> Heard {
   // They give something back together, the last of them after its time.
   let mut share = 0.0
   let mut time = 0.0
   let others = self.loops.copy()
   for ago in closing {
     if self.loops.get(ago) is Some((gain, seconds)) {
-      share += gain
+      share += if growing[ago] { never } else { gain }
       time = time.max(seconds)
       others.remove(ago)
     }
@@ -116,38 +117,26 @@ pub fn tail(
   let { order, feedback_edges, .. } = GraphOrder(nodes, loops, output)
   // Nobody knows what a loop without an `Ago` gives back.
   guard feedback_edges.is_empty() else { return None }
+  let growth = LoopGrowth(loops, nodes, order, feedback_edges, values)
+  let growing = growth.growing()
+  let { most, .. } = growth
   let all_values = values
-  let heard = FixedArray::make(nodes.length(), Heard::{
-    end: 0.0,
-    level: 0.0,
-    loops: Map([]),
-  })
+  let heard = FixedArray::make(nodes.length(), Heard::until(0.0))
   // Each `Ago` of a loop that is closed, in that order.
   let closed : Array[Int32] = []
   for i in order {
     let node = nodes[i]
     let values = (param, own) => values(i, param, own)
-    // What does not end by itself, and what an envelope gives.
-    let lasting = level => { end: never, level, loops: Map([]), }
-    let envelope = end => { end, level: 1.0, loops: Map([]), }
     let signal = match node {
-      Constant(value~) =>
-        {
-          end: if value == 0.0 {
-            0.0
-          } else {
-            never
-          },
-          level: value.abs(),
-          loops: Map([]),
-        }
-      Param(default~) =>
-        lasting(greatest(values(Value, default).map(x => x.abs())))
-      ExternalInput(_) => { end: 0.0, level: never, loops: Map([]), }
-      Oscillator(_) | Noise(_) => lasting(1.0)
-      Vibrato(_) | SamplePlayer(_) => lasting(never)
-      Adsr(release~, ..) => envelope(greatest(values(Release, release)))
-      Decay(time~) => envelope(greatest(values(Decay, time)))
+      Constant(value=0.0) | ExternalInput(_) => Heard::until(0.0)
+      Constant(_)
+      | Param(_)
+      | Oscillator(_)
+      | Noise(_)
+      | Vibrato(_)
+      | SamplePlayer(_) => Heard::until(never)
+      Adsr(release~, ..) => Heard::until(greatest(values(Release, release)))
+      Decay(time~) => Heard::until(greatest(values(Decay, time)))
       Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) => {
         let decay = values(Decay, decay)
         let release = values(Release, release)
@@ -155,7 +144,7 @@ pub fn tail(
           values(Sustain, sustain).all(level => level == 0.0)
         if ends_with_note || !never_ends(release) || falls_to_0 {
           // Each part is at most once on its way out.
-          envelope(
+          Heard::until(
             longest(values(Attack, attack)) +
             longest(values(Hold, hold)) +
             longest(decay) +
@@ -163,7 +152,7 @@ pub fn tail(
             @dsp.EDGE_SECONDS,
           )
         } else {
-          lasting(1.0)
+          Heard::until(never)
         }
       }
       Filter(input~, cutoff~, q~, mode~) => {
@@ -174,11 +163,7 @@ pub fn tail(
           _ => [0.0]
         }
         heard[input].then(
-          if mode is BandPass {
-            1.0
-          } else {
-            greatest(resonances.map(resonance_peak))
-          },
+          loudest_pitch(mode, resonances),
           greatest(resonances.map(slowness)) * @dsp.FALL / lowest_turn(cutoffs),
         )
       }
@@ -194,17 +179,23 @@ pub fn tail(
         if !loops.closes[i] {
           heard[input].then(1.0, longest)
         } else {
-          { end: -never, level: never, loops: Map([(i, (1.0, longest))]), }
+          { end: -never, loops: Map([(i, (1.0, longest))]), }
         }
       Gain(input~, envelope~, amount~) => {
-        let amount = greatest(values(Gain, amount).map(x => x.abs()))
+        let amount = growth.greatest(i, Gain, amount)
         let signal = heard[input].then(amount, 0.0)
         match envelope {
-          Some(envelope) => signal.times(heard[envelope])
+          Some(envelope) =>
+            signal.times(
+              times(most[input], amount),
+              heard[envelope],
+              most[envelope],
+            )
           None => signal
         }
       }
-      Mul(left~, right~) => heard[left].times(heard[right])
+      Mul(left~, right~) =>
+        heard[left].times(most[left], heard[right], most[right])
       Mix(left~, right~) => heard[left].plus(heard[right])
       Clip(input~, ..)
       | Output(input~)
@@ -221,7 +212,7 @@ pub fn tail(
     let closing = loops.closing.filter(ago => {
       nodes[ago] is Ago(input~, ..) && input == i
     })
-    heard[i] = signal.closing(closing)
+    heard[i] = signal.closing(closing, growing)
     closed.append(closing[:])
   }
   let end = heard[output].end
@@ -239,11 +230,6 @@ let never : Double = @double.infinity
 /// Of those that end.
 fn longest(times : Array[Double]) -> Double {
   greatest(times.filter(time => time < @dsp.FOREVER))
-}
-
-///|
-fn greatest(times : Array[Double]) -> Double {
-  times.iter().fold(init=0.0, (x, y) => x.max(y))
 }
 
 ///|

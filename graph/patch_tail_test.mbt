@@ -194,6 +194,29 @@ test "a loop ends by what stands in it" {
 }
 
 ///|
+test "nobody knows when a loop is over in which a filter moves" {
+  // What moves can let out what the filter has kept.
+  let echo = (cutoff : (@graph.PatchBuilder[Ctl]) -> @graph.Signal[Ctl]) => {
+    @graph.Patch::build((p : @graph.PatchBuilder[Ctl]) => {
+      p.feedback(past => {
+        p.input() +
+        past
+        .ago(0.1, longest_s=0.1)
+        .lowpass(cutoff_hz=cutoff(p), q=0.5)
+        .gain(0.5)
+      })
+    })
+  }
+  let stands = 14.0 * (0.1 + ring_of(0.5, 800.0))
+  assert_near(echo(p => p.constant(800.0)).tail(_ => None), stands)
+  assert_eq(echo(p => p.sine(1.0).gain(500.0)).tail(_ => None), None)
+  let tone = Ctl::Param("tone", Value)
+  let set = echo(p => p.param(tone, default=800.0))
+  assert_near(set.tail(_ => None), stands)
+  assert_eq(set.tail(_ => Some((400.0, 900.0))), None)
+}
+
+///|
 test "a filter rings by its resonance and its lowest cutoff" {
   let q = Ctl::Param("q", Q)
   let heard = (p : @graph.PatchBuilder[Ctl]) => {

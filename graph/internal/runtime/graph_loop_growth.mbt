@@ -11,8 +11,8 @@ priv struct LoopGrowth {
   /// Each node after its inputs, but for those that close a loop.
   order : Array[Int32]
   feedback_edges : Array[(Int32, Int32, InputSlot)]
-  /// Whether a host can change a value of the node.
-  is_set : (Int32) -> Bool
+  /// All that a parameter of a node can be that has this value by itself.
+  values : (Int32, NodeParam, Double) -> Array[Double]
   /// The most that each node can be, whatever plays.
   most : FixedArray[Double]
   /// The most that each can be in the turn that is computed.
@@ -29,7 +29,7 @@ fn LoopGrowth::LoopGrowth(
   nodes : Array[DspNode[Int32]],
   order : Array[Int32],
   feedback_edges : Array[(Int32, Int32, InputSlot)],
-  is_set : (Int32) -> Bool,
+  values : (Int32, NodeParam, Double) -> Array[Double],
 ) -> LoopGrowth {
   let count = nodes.length()
   let growth = LoopGrowth::{
@@ -37,7 +37,7 @@ fn LoopGrowth::LoopGrowth(
     nodes,
     order,
     feedback_edges,
-    is_set,
+    values,
     most: FixedArray::make(count, @double.infinity),
     levels: FixedArray::make(count, 0.0),
   }
@@ -107,6 +107,27 @@ fn times(a : Double, b : Double) -> Double {
 }
 
 ///|
+/// The most that `param` of the node at `index` can be, below 0 too.
+fn LoopGrowth::greatest(
+  self : LoopGrowth,
+  index : Int32,
+  param : NodeParam,
+  own : Double,
+) -> Double {
+  greatest((self.values)(index, param, own).map(x => x.abs()))
+}
+
+///|
+/// Whether the node at `index` is always the same.
+fn LoopGrowth::stands(self : LoopGrowth, index : Int32) -> Bool {
+  match self.nodes[index] {
+    Constant(value=own) | Param(default=own) =>
+      (self.values)(index, Value, own).all(value => value == own)
+    _ => false
+  }
+}
+
+///|
 fn LoopGrowth::most_of(self : LoopGrowth, index : Int32) -> Double {
   let { most, .. } = self
   match self.nodes[index] {
@@ -114,14 +135,14 @@ fn LoopGrowth::most_of(self : LoopGrowth, index : Int32) -> Double {
     Ago(input~, ..) | Output(input~) => most[input]
     Mix(left~, right~) => most[left] + most[right]
     Mul(left~, right~) => times(most[left], most[right])
-    _ if (self.is_set)(index) => @double.infinity
-    Constant(value~) => value.abs()
+    Constant(value=own) | Param(default=own) => self.greatest(index, Value, own)
     Gain(input~, envelope~, amount~) =>
       times(
-        times(most[input], amount.abs()),
+        times(most[input], self.greatest(index, Gain, amount)),
         envelope.map_or(1.0, node => most[node]),
       )
-    Clip(input~, threshold~) => most[input].min(threshold)
+    Clip(input~, threshold~) =>
+      most[input].min(self.greatest(index, Threshold, threshold))
     _ => @double.infinity
   }
 }
@@ -169,23 +190,19 @@ fn LoopGrowth::level_of(
     Mul(left~, right~) => product(left, right)
     // Whatever its time is, nothing comes out louder than it went in.
     Ago(input~, ..) => levels[input]
-    _ if (self.is_set)(index) => @double.infinity
-    Gain(input~, envelope=None, amount~) => times(levels[input], amount.abs())
-    Gain(input~, envelope=Some(envelope), amount~) =>
-      times(product(input, envelope), amount.abs())
+    Gain(input~, envelope~, amount~) =>
+      times(
+        match envelope {
+          None => levels[input]
+          Some(envelope) => product(input, envelope)
+        },
+        self.greatest(index, Gain, amount),
+      )
     Clip(input~, ..) => levels[input]
     // What moves can shift a pitch, or let out what the filter has kept. A single
     // sample can then be far louder than those that went in.
     Filter(input~, cutoff~, mode~, q~) if stands && levels[cutoff] == 0.0 =>
-      times(
-        levels[input],
-        // A band-pass gives its loudest pitch as it is.
-        if mode is BandPass {
-          1.0
-        } else {
-          resonance_peak(q)
-        },
-      )
+      times(levels[input], loudest_pitch(mode, (self.values)(index, Q, q)))
     _ => @double.infinity
   }
 }
@@ -217,8 +234,7 @@ fn LoopGrowth::grows(
   }
   let stands = around.all(index => {
     match self.nodes[index] {
-      Filter(cutoff=pace, ..) | Ago(time=pace, ..) =>
-        self.nodes[pace] is Constant(_) && !(self.is_set)(pace)
+      Filter(cutoff=pace, ..) | Ago(time=pace, ..) => self.stands(pace)
       _ => true
     }
   })
@@ -234,6 +250,21 @@ fn LoopGrowth::grows(
     given = Map::from_array(next)
   }
   true
+}
+
+///|
+/// The most by which a filter that stands makes a pitch louder, with any of these.
+fn loudest_pitch(mode : @dsp.FilterMode, resonances : Array[Double]) -> Double {
+  if mode is BandPass {
+    1.0
+  } else {
+    greatest(resonances.map(resonance_peak))
+  }
+}
+
+///|
+fn greatest(values : Array[Double]) -> Double {
+  values.iter().fold(init=0.0, (x, y) => x.max(y))
 }
 
 ///|

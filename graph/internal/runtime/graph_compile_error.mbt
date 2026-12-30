@@ -77,7 +77,12 @@ fn build_graph_program(
       raise PatchCompileError::UnreachableNode(node=node_id(index))
     }
   }
-  let growth = LoopGrowth(loops, nodes, order, raw_feedback_edges, is_set)
+  // A host can set anything.
+  let growth = LoopGrowth(loops, nodes, order, raw_feedback_edges, (
+    index,
+    _,
+    own,
+  ) => if is_set(index) { [own, @double.infinity] } else { [own] })
   let growing = growth.growing()
   let longest_glides = nodes.mapi((index, node) => {
     if loops.sets_time[index] {
