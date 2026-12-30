@@ -1,6 +1,5 @@
 ///|
-/// Only looping material has an entry tick to inherit. Zero is fresh;
-/// 1..256 identify the old dispatch row, independent of candidate order.
+/// What playback can keep when it goes on with another score.
 priv enum Comparison {
   DifferentArrangement
   SameSong
@@ -15,6 +14,8 @@ struct ScoreMatch {
 }
 
 ///|
+/// For each member of a pattern the number of the one that it goes on from, counted from 1,
+/// or 0 for one that starts now.
 struct Predecessors(FixedArray[UInt16])
 
 ///|
@@ -38,23 +39,18 @@ pub fn loop_predecessors(result : ScoreMatch) -> Predecessors? {
 ///|
 pub fn inherit_ticks(
   predecessors : Predecessors,
-  active : FixedArray[Int64],
-  inactive : FixedArray[Int64],
+  current : FixedArray[Int64],
+  next : FixedArray[Int64],
   tick : Int64,
 ) -> Int32 {
   for i, code in predecessors.0 {
-    inactive[i] = if code == 0 { tick } else { active[code.to_int() - 1] }
+    next[i] = if code == 0 { tick } else { current[code.to_int() - 1] }
   }
   predecessors.0.length()
 }
 
 ///|
-fn compare_occurrence_ids(
-  a : FixedArray[Int32],
-  x : Int32,
-  b : FixedArray[Int32],
-  y : Int32,
-) -> Int32 {
+fn compare_names(a : ScoreImage, x : Int32, b : ScoreImage, y : Int32) -> Int32 {
   for i in 0..<=((a[x] + 3) / 4) {
     let order = a[x + i].compare(b[y + i])
     if order != 0 {
@@ -65,18 +61,23 @@ fn compare_occurrence_ids(
 }
 
 ///|
-pub fn member_choices(words : FixedArray[Int32], row : Int32) -> Int32 {
-  if words[14] == 0 {
-    row + 7
-  } else {
-    row
+/// Compare lengths before payloads. Equal-length comparisons scan at most the shorter address.
+/// Offsets only locate the keys in their own slots.
+pub fn compare_member_keys(
+  a : ScoreImage,
+  x : Int32,
+  b : ScoreImage,
+  y : Int32,
+) -> Int32 {
+  let left = a[x]
+  let right = b[y]
+  for i in 0..<=a[left] {
+    let order = a[left + i].compare(b[right + i])
+    if order != 0 {
+      return order
+    }
   }
-}
-
-///|
-pub fn route_root(words : FixedArray[Int32], material : Int32) -> Int32 {
-  let n = words[material + 1]
-  words[material + 3 + n + (if words[14] == 0 { n } else { 0 })]
+  a[x + 1].compare(b[y + 1])
 }
 
 ///|
@@ -86,114 +87,121 @@ pub fn compare_scores(base : Program, next : Program) -> ScoreMatch {
 
 ///|
 fn compare_arrangement(base : Program, next : Program) -> Comparison {
+  match (base.image.kind(), next.image.kind()) {
+    (Pattern, Pattern) => LoopPredecessors(find_predecessors(base, next))
+    (Song, Song) | (RepeatingSong, RepeatingSong) =>
+      if is_same_song(base.image, next.image) {
+        SameSong
+      } else {
+        DifferentArrangement
+      }
+    _ => DifferentArrangement
+  }
+}
+
+///|
+/// Whether two songs have the same parts at the same time. What a part plays can differ.
+fn is_same_song(a : ScoreImage, b : ScoreImage) -> Bool {
+  guard a.part_count() == b.part_count() else { return false }
+  // Only a song that repeats needs the same length to go on.
+  guard a.kind() is Song ||
+    (
+      a.song_length_num() == b.song_length_num() &&
+      a.song_length_den() == b.song_length_den()
+    ) else {
+    return false
+  }
+  for i in 0..<a.part_count() {
+    let left = a.part_by_name(i)
+    let right = b.part_by_name(i)
+    guard compare_names(a, left.name(a), b, right.name(b)) == 0 &&
+      left.start_num(a) == right.start_num(b) &&
+      left.start_den(a) == right.start_den(b) &&
+      left.end_num(a) == right.end_num(b) &&
+      left.end_den(a) == right.end_den(b) else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// A member goes on from one that has the same key, the same period and plays the same. If
+/// several do, they pair up in the order in which they are written.
+fn find_predecessors(base : Program, next : Program) -> Predecessors {
   let a = base.image
   let b = next.image
-  if a[14] != b[14] {
-    return DifferentArrangement
+  let old_ranks = rank_cursor(a, base.playable_words)
+  let new_ranks = rank_cursor(b, next.playable_words)
+  joint_ranks(old_ranks, new_ranks)
+  let old = PatternTable(a.body())
+  let new = PatternTable(b.body())
+  let old_count = old.member_count(a)
+  let new_count = new.member_count(b)
+  let predecessors : FixedArray[UInt16] = FixedArray::make(new_count, 0)
+  fn old_key(i : Int32) -> Int32 {
+    old.member_row(a, old.member_by_key(a, i)).key()
   }
-  fn equal_words(
-    lhs : FixedArray[Int32],
-    x : Int32,
-    rhs : FixedArray[Int32],
-    y : Int32,
-    count : Int32,
-  ) -> Bool {
-    for i in 0..<count {
-      if lhs[x + i] != rhs[y + i] {
-        return false
-      }
+  fn new_key(j : Int32) -> Int32 {
+    new.member_row(b, new.member_by_key(b, j)).key()
+  }
+  fn goes_on(i : Int32, j : Int32) -> Bool {
+    let left = old.member_row(a, old.member_by_key(a, i))
+    let right = new.member_row(b, new.member_by_key(b, j))
+    old_ranks.ranks[left.rank_row(a)] == new_ranks.ranks[right.rank_row(b)] &&
+    left.has_period_of(a, right, b)
+  }
+  fn plays_as(j : Int32, other : Int32) -> Bool {
+    let left = new.member_row(b, new.member_by_key(b, j))
+    let right = new.member_row(b, new.member_by_key(b, other))
+    new_ranks.ranks[left.rank_row(b)] == new_ranks.ranks[right.rank_row(b)] &&
+    left.has_period_of(b, right, b)
+  }
+  let mut i = 0
+  let mut j = 0
+  while i < old_count && j < new_count {
+    let order = compare_member_keys(a, old_key(i), b, new_key(j))
+    if order < 0 {
+      i += 1
+      continue
     }
-    true
-  }
-  if a[14] == 0 {
-    let old = rank_cursor(a, base.playable_words)
-    let candidate = rank_cursor(b, next.playable_words)
-    joint_ranks(old, candidate)
-    let x = a[15]
-    let y = b[15]
-    let n = a[x + 1]
-    let m = b[y + 1]
-    let members : FixedArray[UInt16] = FixedArray::make(m, 0)
-    let mut i = 0
-    let mut j = 0
-    while i < n && j < m {
-      let previous = a[x + 3 + n + i]
-      let left = a[x + 2 + previous]
-      let index = b[y + 3 + m + j]
-      let right = b[y + 2 + index]
-      let k = left + 4
-      let l = right + 4
-      let order = compare_member_keys(a, k, b, l)
-      if order < 0 {
-        i += 1
-      } else if order > 0 {
-        j += 1
-      } else {
-        let mut i_end = i + 1
-        while i_end < n {
-          let p_row = a[x + 3 + n + i_end]
-          if compare_member_keys(a, k, a, a[x + 2 + p_row] + 4) == 0 {
-            i_end += 1
-          } else {
+    if order > 0 {
+      j += 1
+      continue
+    }
+    // All members with this key, in both scores.
+    let mut i_end = i + 1
+    while i_end < old_count &&
+          compare_member_keys(a, old_key(i), a, old_key(i_end)) == 0 {
+      i_end += 1
+    }
+    let mut j_end = j + 1
+    while j_end < new_count &&
+          compare_member_keys(b, new_key(j), b, new_key(j_end)) == 0 {
+      j_end += 1
+    }
+    for later in j..<j_end {
+      let mut earlier = 0
+      for other in j..<later {
+        if plays_as(other, later) {
+          earlier += 1
+        }
+      }
+      for candidate in i..<i_end {
+        if goes_on(candidate, later) {
+          if earlier == 0 {
+            predecessors[new.member_by_key(b, later)] = (old.member_by_key(
+              a, candidate,
+            ) +
+            1).to_uint16()
             break
           }
+          earlier -= 1
         }
-        let mut j_end = j + 1
-        while j_end < m {
-          let c_row = b[y + 3 + m + j_end]
-          if compare_member_keys(b, l, b, b[y + 2 + c_row] + 4) == 0 {
-            j_end += 1
-          } else {
-            break
-          }
-        }
-        for q in j..<j_end {
-          let c_idx = b[y + 3 + m + q]
-          let c_pos = b[y + 2 + c_idx]
-          let c_rank = candidate.ranks[b[c_pos + 6]]
-          let mut occ = 0
-          for prev_q in j..<q {
-            let prev_idx = b[y + 3 + m + prev_q]
-            let prev_pos = b[y + 2 + prev_idx]
-            if candidate.ranks[b[prev_pos + 6]] == c_rank &&
-              equal_words(b, prev_pos, b, c_pos, 4) {
-              occ += 1
-            }
-          }
-          let mut seen = 0
-          for p in i..<i_end {
-            let p_idx = a[x + 3 + n + p]
-            let p_pos = a[x + 2 + p_idx]
-            if old.ranks[a[p_pos + 6]] == c_rank &&
-              equal_words(a, p_pos, b, c_pos, 4) {
-              if seen == occ {
-                members[c_idx] = (p_idx + 1).to_uint16()
-                break
-              }
-              seen += 1
-            }
-          }
-        }
-        i = i_end
-        j = j_end
       }
     }
-    return LoopPredecessors(Predecessors(members))
+    i = i_end
+    j = j_end
   }
-  let x = a[15] + 5
-  let y = b[15] + 5
-  let n = a[x - 1]
-  let m = b[y - 1]
-  guard n == m && (a[14] != 2 || equal_words(a, a[15], b, b[15], 4)) else {
-    return DifferentArrangement
-  }
-  for i in 0..<n {
-    let left = x + n + 10 * a[x + i]
-    let right = y + m + 10 * b[y + i]
-    if compare_occurrence_ids(a, a[left], b, b[right]) != 0 ||
-      !equal_words(a, left + 2, b, right + 2, 8) {
-      return DifferentArrangement
-    }
-  }
-  SameSong
+  Predecessors(predecessors)
 }

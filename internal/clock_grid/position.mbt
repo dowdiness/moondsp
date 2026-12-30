@@ -9,10 +9,27 @@ pub struct Position {
 }
 
 ///|
-const MAX : Int64 = 9223372036854775807L
+/// Which side of a boundary between two cycles or steps is meant. Time that runs
+/// backwards comes to a boundary from above, and so what is there is what ends there.
+#derive(Eq)
+pub(all) enum BoundarySide {
+  /// What ends at the boundary.
+  Before
+  /// What starts there.
+  After
+}
 
 ///|
-const MIN : Int64 = -9223372036854775808L
+/// The side that a mirror makes of it.
+pub fn BoundarySide::flipped(self : BoundarySide) -> BoundarySide {
+  match self {
+    Before => After
+    After => Before
+  }
+}
+
+///|
+const MIN_TIME : Int64 = -MAX_TIME - 1L
 
 ///|
 fn can_add(a : Int64, b : Int64) -> Bool {
@@ -39,7 +56,7 @@ fn can_mul(a : Int64, b : Int64) -> Bool {
   if (abs_a | b.reinterpret_as_uint64()) <= 0x7FFF_FFFFUL {
     return true
   }
-  a >= MIN / b && a <= MAX / b
+  a >= MIN_TIME / b && a <= MAX_TIME / b
 }
 
 ///|
@@ -99,6 +116,16 @@ pub fn Position::set_cycle(
 }
 
 ///|
+pub fn Position::copy_from(self : Position, other : Position) -> Unit {
+  self.set_cycle(other.cycle, other.num, other.den)
+}
+
+///|
+pub fn Position::is_at(self : Position, other : Position) -> Bool {
+  self.cycle == other.cycle && self.num == other.num && self.den == other.den
+}
+
+///|
 /// Load a reduced fraction with a positive denominator.
 pub fn Position::set_fraction(self : Position, n : Int64, d : Int64) -> Unit {
   let r = n % d
@@ -149,8 +176,9 @@ pub fn Position::within(self : Position, cycles : Int64) -> Double {
 }
 
 ///|
-pub fn Position::cycle_at(self : Position, before : Bool) -> Int64 {
-  if before && self.num == 0L {
+/// The cycle that it is in. A boundary is in the one that `side` says.
+pub fn Position::cycle_at(self : Position, side : BoundarySide) -> Int64 {
+  if side is Before && self.num == 0L {
     self.cycle - 1L
   } else {
     self.cycle
@@ -158,8 +186,9 @@ pub fn Position::cycle_at(self : Position, before : Bool) -> Int64 {
 }
 
 ///|
-pub fn Position::phase_at(self : Position, before : Bool) -> Int64 {
-  if before && self.num == 0L {
+/// How far it is in that cycle, over `den`.
+pub fn Position::phase_at(self : Position, side : BoundarySide) -> Int64 {
+  if side is Before && self.num == 0L {
     self.den
   } else {
     self.num
@@ -174,7 +203,7 @@ pub fn Position::try_mirror(self : Position, anchor~ : Int64) -> Bool {
   guard can_sub(anchor, delta) else { return false }
   let c = anchor - delta
   if self.num == 0L {
-    guard c < MAX else { return false }
+    guard c < MAX_TIME else { return false }
     self.set_cycle(c + 1L, 0L, 1L)
   } else {
     self.set_cycle(c, self.den - self.num, self.den)

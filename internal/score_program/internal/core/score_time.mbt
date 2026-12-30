@@ -5,20 +5,13 @@ pub const DEPTH_LIMIT : Int32 = 64
 pub const FINEST_GRID : Int64 = 10000000L
 
 ///|
-pub using @clock_grid {type Position}
+pub using @clock_grid {type Position, type BoundarySide}
 
 ///|
-using @clock_grid {
-  gcd,
-  compare_slot,
-  rotation,
-  loop_offset,
-  scramble_offset,
-  uniform_slot_index,
-}
+using @clock_grid {gcd, compare_slot, rotation, loop_offset, uniform_slot_index}
 
 ///|
-pub const BUS_MAX : Int64 = 9223372036854775807L
+pub using @clock_grid {MAX_TIME}
 
 ///|
 /// Admission proves that every intermediate grid and cycle fits.
@@ -35,6 +28,24 @@ fn change_rate(
 }
 
 ///|
+/// Go back to the clock from which `change_rate` came with the same numbers.
+fn undo_rate(
+  position : Position,
+  rate_num~ : Int64,
+  rate_den~ : Int64,
+  offset~ : Int64,
+  anchor~ : Int64,
+) -> Unit {
+  change_rate(
+    position,
+    rate_num=rate_den,
+    rate_den=rate_num,
+    offset=-offset,
+    anchor~,
+  )
+}
+
+///|
 fn mirror(position : Position, anchor~ : Int64) -> Unit {
   guard position.try_mirror(anchor~) else {
     abort("score reflection proof violated")
@@ -42,92 +53,53 @@ fn mirror(position : Position, anchor~ : Int64) -> Unit {
 }
 
 ///|
-/// A slow operation uses the reciprocal of its written rate. The event
-/// query, periodic signals and one-shot signals all read this same ratio.
-fn rate_numerator(image : FixedArray[Int32], node : Int32) -> Int64 {
-  score_i64(image, if image[node] == TAG_SLOW { node + 7 } else { node + 5 })
-}
-
-///|
-fn rate_denominator(image : FixedArray[Int32], node : Int32) -> Int64 {
-  score_i64(image, if image[node] == TAG_SLOW { node + 5 } else { node + 7 })
-}
-
-///|
-/// A mirrored sample belongs to the preceding slot at an exact boundary.
-fn slot_index(
-  position : Position,
-  image : FixedArray[Int32],
-  node : Int32,
-  before : Bool,
-) -> Int32 {
-  let weighted = image[node] == TAG_WEIGHTED
-  let count = if image[node] == TAG_EUCLID {
-    image[node + 2]
-  } else {
-    image[node + 1]
+/// Subtract phases on their joint grid, never absolute numerators. For the start of a
+/// part the compiler includes both the repeat and the part in that grid.
+fn subtract(position : Position, n : Int64, d : Int64) -> Unit {
+  guard position.try_shift(n, d, subtract=true) else {
+    abort("score shift proof violated")
   }
-  let ends = node + 4 + image[node + 1]
-  let total = (if weighted { image[ends + count - 1] } else { count }).to_int64()
-  let phase = position.phase_at(before)
+}
+
+///|
+fn add(position : Position, n : Int64, d : Int64) -> Unit {
+  guard position.try_shift(n, d, subtract=false) else {
+    abort("score shift proof violated")
+  }
+}
+
+///|
+fn at_or_after(position : Position, n : Int64, d : Int64) -> Bool {
+  if position.cycle != n / d {
+    return position.cycle > n / d
+  }
+  let g = gcd(position.den, d)
+  position.num * (d / g) >= n % d * (position.den / g)
+}
+
+///|
+/// The one of `count` steps that `position` is in, on the side of a boundary that `side`
+/// says.
+fn step_at(
+  position : Position,
+  image : ScoreImage,
+  ends : StepEnds,
+  count : Int32,
+  side : BoundarySide,
+) -> Int32 {
+  let total = ends.end(image, count - 1).to_int64()
+  let phase = position.phase_at(side)
   let mut lo = 0
   let mut hi = count - 1
   while lo < hi {
     let mid = (lo + hi) / 2
-    let end = if weighted { image[ends + mid] } else { mid + 1 }
-    let cmp = compare_slot(phase, total, position.den, end.to_int64())
-    if cmp < 0 || (before && cmp == 0) {
+    let end = ends.end(image, mid).to_int64()
+    let order = compare_slot(phase, total, position.den, end)
+    if order < 0 || (side is Before && order == 0) {
       hi = mid
     } else {
       lo = mid + 1
     }
   }
   lo
-}
-
-///|
-fn enter_slot(
-  position : Position,
-  image : FixedArray[Int32],
-  node : Int32,
-  before : Bool,
-) -> Int32 {
-  let lo = slot_index(position, image, node, before)
-  let weighted = image[node] == TAG_WEIGHTED
-  let count = if image[node] == TAG_EUCLID {
-    image[node + 2]
-  } else {
-    image[node + 1]
-  }
-  let ends = node + 4 + image[node + 1]
-  let total = (if weighted { image[ends + count - 1] } else { count }).to_int64()
-  let start = (if weighted && lo > 0 { image[ends + lo - 1] } else { lo }).to_int64()
-  let width = if weighted { image[ends + lo].to_int64() - start } else { 1L }
-  let cycle = position.cycle_at(before)
-  change_rate(
-    position,
-    rate_num=total,
-    rate_den=width,
-    offset=-start,
-    anchor=cycle,
-  )
-  lo
-}
-
-///|
-fn scramble_slot_offset(
-  cycle~ : Int64,
-  slot~ : Int64,
-  slots~ : Int64,
-  threshold~ : UInt64,
-  seed~ : Int32,
-) -> Int64 {
-  let base = slot * 2L
-  scramble_offset(
-    slot~,
-    slots~,
-    threshold~,
-    jump_draw=@random.draw_pair_u53(seed~, first=cycle, second=base),
-    target_draw=@random.draw_pair_u53(seed~, first=cycle, second=base + 1L),
-  )
 }

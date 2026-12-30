@@ -1,43 +1,32 @@
 ///|
-/// Reads what a score says to its effects, at one moment. An effect can stand on more
-/// than one route, as with `.every`, and each of its marks is a way to it: the clock of
-/// the mark, and what is set outside it up to the next effect.
+/// Reads what a score says to its effects at one moment. An effect can stand on more than
+/// one route, as with `.every`, and has a mark on each of them: the step that is there. A
+/// mark has a clock, and what is set outside of it up to the next effect.
 ///
 /// `read_at` takes the moment, `next_part` goes through the parts that play then, and
-/// `find_way` finds the way that counts. Then `place_value` and
-/// `Controls::read_place` read it. No score is kept after the last part.
+/// `sounding_mark` finds the mark that counts. Then `effect_setting` and
+/// `Controls::read_effect` read it. No score is kept after the last part.
+///
+/// Marks and settings are numbers for who plays the effects, and a `RouteStep` and a
+/// `Node` in here.
 struct EffectReader {
-  bus : ControlReader
+  reader : ControlReader
   mut program : Program
-  /// The moment on the clock of the score, without the repeats before it.
+  /// The moment on the clock of the score, without the laps before it.
   moment : Position
   /// The moment on the clock of the current part.
   time : Position
-  mut entry_tick : Int64
-  mut ticks : Int64
   mut part : Int32
 }
 
 ///|
-let no_program : Program = {
-  image: no_image,
-  playable_words: 0,
-  count: 0,
-  table: 0,
-  is_pattern: false,
-  ticks: 0L,
-}
-
-///|
-pub fn effect_reader(bus : ControlReader) -> EffectReader {
+pub fn effect_reader(reader : ControlReader) -> EffectReader {
   {
-    bus,
+    reader,
     program: no_program,
     moment: Position(),
     time: Position(),
-    entry_tick: 0L,
-    ticks: 1L,
-    part: 0,
+    part: -1,
   }
 }
 
@@ -53,158 +42,123 @@ pub fn read_at(
   reader.program = no_program
   reader.part = -1
   guard run.program is Some(_) else { return }
-  let ticks = program.ticks
+  let { image, ticks, .. } = program
   guard tick <= @clock_grid.last_tick(ticks) else { return }
   let { moment, .. } = reader
   moment.from_tick(tick, ticks)
-  let w = program.image
-  if w[HEADER_KIND] == KIND_REPEATING_SONG {
-    let n = score_i64(w, program.table)
-    let d = score_i64(w, program.table + 2)
-    let lap = lap_at(tick, ticks, n, d, false)
-    if lap != 0L {
-      subtract(moment, lap * n, d)
-    }
+  if image.kind() is RepeatingSong {
+    let num = image.song_length_num()
+    let den = image.song_length_den()
+    subtract_laps(moment, image, lap_at(tick, ticks, num, den, After))
   }
   reader.program = program
 }
 
 ///|
-/// The next part that plays at the moment, or -1. A pattern is one part, 0.
-pub fn next_part(reader : EffectReader) -> Int32 {
+/// The next part that plays at the moment. A pattern is one part, 0.
+pub fn next_part(reader : EffectReader) -> Int32? {
   let { program, moment, time, .. } = reader
-  let w = program.image
-  while reader.part + 1 < program.count {
+  let { image, part_count, is_pattern, .. } = program
+  while reader.part + 1 < part_count {
     reader.part += 1
-    if !program.is_pattern {
-      let placement = program.placement(reader.part)
-      guard at_or_after(
-          moment,
-          score_i64(w, placement + 2),
-          score_i64(w, placement + 4),
-        ) &&
-        !at_or_after(
-          moment,
-          score_i64(w, placement + 6),
-          score_i64(w, placement + 8),
-        ) else {
+    time.copy_from(moment)
+    if !is_pattern {
+      let row = image.part(reader.part)
+      guard at_or_after(moment, row.start_num(image), row.start_den(image)) &&
+        !at_or_after(moment, row.end_num(image), row.end_den(image)) else {
         continue
       }
-      time.set_cycle(moment.cycle, moment.num, moment.den)
-      subtract_origin(time, w, placement, 0L)
-      apply_section_rate(time, w, placement, to=SectionTime)
-    } else {
-      time.set_cycle(moment.cycle, moment.num, moment.den)
+      row.enter_clock(image, time, 0L)
     }
-    reader.entry_tick = 0L
-    reader.ticks = program.ticks
-    return reader.part
+    return Some(reader.part)
   }
   reader.program = no_program
-  -1
+  None
 }
 
 ///|
-/// The first of `ways` that plays in this part, or 0. A way is the link of its mark. Only
-/// one branch of an `.every` plays at a time, and what was written first comes first.
+/// The first of `marks` that plays in this part. Only one branch of an `.every` plays at a
+/// time, and what was written first comes first.
 pub fn sounding_mark(
   reader : EffectReader,
-  ways : ReadOnlyArray[Int32],
-) -> Int32 {
-  let { program, bus, time, .. } = reader
-  for way in ways {
-    bus.time.set_cycle(time.cycle, time.num, time.den)
-    bus.before = false
-    if bus.enter_clock(program.image, program.image[way + 2], false) {
-      return way
+  marks : ReadOnlyArray[Int32],
+) -> Int32? {
+  let { program: { image, .. }, reader, time, .. } = reader
+  for mark in marks {
+    reader.time.copy_from(time)
+    reader.side = After
+    let clock = RouteStep(mark).clock(image)
+    if reader.enter_clock(image, clock, is_one_shot=false) {
+      return Some(mark)
     }
   }
-  0
+  None
 }
 
 ///|
-/// What `op`, a value in the brackets of the effect, gives on the clock of `way`.
+/// What `setting`, a value in the brackets of the effect, gives on the clock of `mark`.
 pub fn effect_setting(
   reader : EffectReader,
-  way : Int32,
-  op : Int32,
+  mark : Int32,
+  setting : Int32,
 ) -> @control.ControlValue {
-  let { program, bus, time, .. } = reader
-  read_control(
-    bus,
-    program.image,
-    op,
-    program.image[way + 2],
-    time.cycle,
-    time.num,
-    time.den,
-    reader.entry_tick,
-    reader.ticks,
-  )
+  let { program: { image, ticks, .. }, reader, time, .. } = reader
+  let clock = RouteStep(mark).clock(image)
+  reader.read_control(image, Node(setting), clock, time, 0L, ticks)
 }
 
 ///|
 /// The same for one of `program`.
 pub fn effect_reads(
   program : Program,
-  ways : ReadOnlyArray[Int32],
-  ops : ReadOnlyArray[Int32],
+  marks : ReadOnlyArray[Int32],
+  settings : ReadOnlyArray[Int32],
 ) -> Int32 {
-  effect_read_cost(program.image, ways, ops)
+  effect_read_cost(program.image, marks, settings)
 }
 
 ///|
-/// How many reads all `ways` of an effect with the values `ops` cost at most.
+/// How many reads all `marks` of an effect with `settings` cost at most.
 pub fn effect_read_cost(
-  w : FixedArray[Int32],
-  ways : ReadOnlyArray[Int32],
-  ops : ReadOnlyArray[Int32],
+  image : ScoreImage,
+  marks : ReadOnlyArray[Int32],
+  settings : ReadOnlyArray[Int32],
 ) -> Int32 {
-  let clock_work = clock => {
-    for link = clock, work = 1; link != 0; {
-      continue w[link], work + 1
-    } nobreak {
-      work
+  let mut reads = 0
+  for mark in marks {
+    let mark = RouteStep(mark)
+    let clock = 1 + mark.clock(image).length(image)
+    reads += clock
+    for setting in settings {
+      reads += clock + Node(setting).provider_reads(image)
     }
-  }
-  let value_work = op => {
-    if control_has_provider(w[op + 1]) {
-      control_work_cost(w[control_work(op, w[op + 2])])
-    } else {
-      0
-    }
-  }
-  let mut work = 0
-  for way in ways {
-    let clock = clock_work(w[way + 2])
-    work += clock
-    for op in ops {
-      work += clock + value_work(op)
-    }
-    for link = w[way]; link != 0; link = w[link] {
-      work += 1
-      let op = w[link + 1]
-      guard place_of(op) < 0 else { break }
-      if @control.Control::is_encoded_about_sound(
-          op_key_for_instrument(w, op, -1),
-        ) {
-        work += clock_work(w[link + 2]) + value_work(op)
+    for step = mark.outward(image); step.exists(); step = step.outward(image) {
+      reads += 1
+      guard step.effect(image) is None else { break }
+      let control = step.control(image)
+      if control.key_for(image, -1) is Some(key) &&
+        @control.Control::is_encoded_about_sound(key) {
+        reads += 1 +
+          step.clock(image).length(image) +
+          control.provider_reads(image)
       }
     }
   }
-  work
+  reads
 }
 
 ///|
-/// Whether any of `keys` is set on `way`.
+/// Whether any of `controls` is set outside of `mark`, before the next effect.
 pub fn mark_sets(
-  w : FixedArray[Int32],
-  way : Int32,
-  keys : ArrayView[@control.Control],
+  image : ScoreImage,
+  mark : RouteStep,
+  controls : ArrayView[@control.Control],
 ) -> Bool {
-  let image = w
-  for link = w[way]; link != 0 && place_of(w[link + 1]) < 0; link = w[link] {
-    if keys.any(key => sets_key(image, w[link + 1], key)) {
+  for step = mark.outward(image)
+      step.exists() && step.effect(image) is None
+      step = step.outward(image) {
+    let control = step.control(image)
+    if controls.any(key => control.sets(image, key)) {
       return true
     }
   }

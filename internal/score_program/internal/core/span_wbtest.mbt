@@ -9,7 +9,7 @@ test "placed boundaries round once on the sample grid, including at the horizon"
       let big = BigInt::from_int64
       for hz in [44100L, 48000L, 96000L, 192000L, 384000L] {
         let t = hz * 240000L
-        let last = big(BUS_MAX) * big(hz) / 384000N
+        let last = big(MAX_TIME) * big(hz) / 384000N
         for c in [1L, 100079991L, 100079992L, 100079993L] {
           let den = big(n) * big(d)
           let num = big(c) * den + big(a) * big(d) - big(b) * big(n)

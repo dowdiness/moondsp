@@ -189,14 +189,13 @@ fn Place::follow(
   period : Int32,
 ) -> Unit {
   let { ways, inputs, .. } = self.spec
-  let way = @read.sounding_mark(reader, ways)
-  guard way != 0 else { return }
+  guard @read.sounding_mark(reader, ways) is Some(way) else { return }
   for i, control in self.inputs {
     let { reader: number, usual, .. } = inputs[i]
     let value = @read.effect_setting(reader, way, number)
     self.set(control, value.unwrap_or(usual))
   }
-  said.read_place(reader, way)
+  said.read_effect(reader, way)
   for filter in self.filters {
     let { control, said_by, usual, } = filter
     self.set(control, said[said_by].unwrap_or(usual))
@@ -473,13 +472,9 @@ fn Places::slice(self : Places, frames : Int32) -> Int32 {
 }
 
 ///|
-/// What the notes go into that the score sends to its effect `number`, or -1.
-fn Places::input(self : Places, number : Int32) -> @moondsp.PlaceInput? {
-  if number < 0 {
-    None
-  } else {
-    Some(self.playing.places[number].input)
-  }
+/// What the notes go into that the score sends to its effect `number`.
+fn Places::input(self : Places, number : Int32) -> @moondsp.PlaceInput {
+  self.playing.places[number].input
 }
 
 ///|
@@ -521,9 +516,7 @@ fn Places::follow_score(
   let { places, sections, program, } = score
   guard !places.is_empty() && program is Some(program) else { return }
   @read.read_at(reader, run, program, ahead)
-  while true {
-    let part = @read.next_part(reader)
-    guard part >= 0 else { break }
+  while @read.next_part(reader) is Some(part) {
     let section = sections[part]
     for place in places {
       if place.spec.section == section {

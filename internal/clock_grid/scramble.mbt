@@ -17,20 +17,20 @@ pub fn scramble_offset(
 
 ///|
 /// Slot index in `0..<slots` for a uniform `slots`-way split of the cycle.
-/// Boundaries are right-inclusive only for a limit from below (`before = true`).
+/// A boundary is in the slot that `side` says.
 pub fn uniform_slot_index(
   position : Position,
   slots : Int32,
-  before : Bool,
+  side : BoundarySide,
 ) -> Int32 {
   let total = slots.to_int64()
-  let phase = position.phase_at(before)
+  let phase = position.phase_at(side)
   let mut lo = 0
   let mut hi = slots - 1
   while lo < hi {
     let mid = lo + (hi - lo) / 2
     let cmp = compare_slot(phase, total, position.den, (mid + 1).to_int64())
-    if cmp < 0 || (before && cmp == 0) {
+    if cmp < 0 || (side is Before && cmp == 0) {
       hi = mid
     } else {
       lo = mid + 1

@@ -26,12 +26,22 @@ test "a fractional rate may leave the signed numerator range and come back" {
   t.from_tick(7686082L * 128L * 120001L + 128L * 120001L, 11520000000L)
   let original = (t.cycle, t.num, t.den)
   assert_true(
-    t.try_change_rate(rate_num=9999997L, rate_den=10000000L, offset=0L, anchor=0L),
+    t.try_change_rate(
+      rate_num=9999997L,
+      rate_den=10000000L,
+      offset=0L,
+      anchor=0L,
+    ),
   )
   assert_false(t.fits_fraction())
   assert_eq(t.cycle, 10248L)
   assert_true(
-    t.try_change_rate(rate_num=10000000L, rate_den=9999997L, offset=0L, anchor=0L),
+    t.try_change_rate(
+      rate_num=10000000L,
+      rate_den=9999997L,
+      offset=0L,
+      anchor=0L,
+    ),
   )
   assert_true(t.fits_fraction())
   assert_eq((t.cycle, t.num, t.den), original)
@@ -40,19 +50,25 @@ test "a fractional rate may leave the signed numerator range and come back" {
 ///|
 test "failed maps and translations leave the register unchanged" {
   let t = Position()
-  t.set_fraction(MAX, 1L)
-  assert_false(t.try_mirror(anchor=MAX))
-  assert_false(t.try_change_rate(rate_num=2L, rate_den=1L, offset=0L, anchor=0L))
+  t.set_fraction(MAX_TIME, 1L)
+  assert_false(t.try_mirror(anchor=MAX_TIME))
+  assert_false(
+    t.try_change_rate(rate_num=2L, rate_den=1L, offset=0L, anchor=0L),
+  )
   assert_false(t.try_shift(1L, 1L, subtract=false))
-  assert_eq((t.cycle, t.num, t.den), (MAX, 0L, 1L))
-  t.set_fraction(MIN, 1L)
+  assert_eq((t.cycle, t.num, t.den), (MAX_TIME, 0L, 1L))
+  t.set_fraction(MIN_TIME, 1L)
   assert_false(t.try_shift(1L, 1L, subtract=true))
-  assert_false(t.try_change_rate(rate_num=1L, rate_den=1L, offset=1L, anchor=MAX))
-  assert_eq((t.cycle, t.num, t.den), (MIN, 0L, 1L))
-  t.set_fraction(1L, MAX)
-  assert_false(t.try_change_rate(rate_num=1L, rate_den=2L, offset=0L, anchor=0L))
+  assert_false(
+    t.try_change_rate(rate_num=1L, rate_den=1L, offset=1L, anchor=MAX_TIME),
+  )
+  assert_eq((t.cycle, t.num, t.den), (MIN_TIME, 0L, 1L))
+  t.set_fraction(1L, MAX_TIME)
+  assert_false(
+    t.try_change_rate(rate_num=1L, rate_den=2L, offset=0L, anchor=0L),
+  )
   assert_false(t.try_shift(1L, 2L, subtract=false))
-  assert_eq((t.cycle, t.num, t.den), (0L, 1L, MAX))
+  assert_eq((t.cycle, t.num, t.den), (0L, 1L, MAX_TIME))
 }
 
 ///|
@@ -62,12 +78,12 @@ test "negative floor and the left limit at an integer are distinct" {
   assert_eq((t.cycle, t.num, t.den), (-4L, 1L, 2L))
   assert_eq(t.within(3L), 2.5)
   assert_true(t.try_shift(1L, 2L, subtract=false))
-  assert_eq((t.cycle_at(false), t.phase_at(false)), (-3L, 0L))
-  assert_eq((t.cycle_at(true), t.phase_at(true)), (-4L, 1L))
-  for d in [1L, 3L, 5L, MAX] {
-    t.from_tick(MIN, d)
+  assert_eq((t.cycle_at(After), t.phase_at(After)), (-3L, 0L))
+  assert_eq((t.cycle_at(Before), t.phase_at(Before)), (-4L, 1L))
+  for d in [1L, 3L, 5L, MAX_TIME] {
+    t.from_tick(MIN_TIME, d)
     assert_true(t.fits_fraction())
-    assert_eq(t.numerator(), MIN)
+    assert_eq(t.numerator(), MIN_TIME)
   }
 }
 
@@ -78,9 +94,15 @@ test "reflection is exactly one minus the phase around its anchor" {
   assert_true(t.try_mirror(anchor=-2L))
   assert_eq((t.cycle, t.num, t.den), (-2L, 2L, 3L))
   // No decreasing map can silently turn into a reflection.
-  assert_false(t.try_change_rate(rate_num=-1L, rate_den=1L, offset=1L, anchor=-2L))
-  assert_false(t.try_change_rate(rate_num=-1L, rate_den=2L, offset=1L, anchor=-2L))
-  assert_false(t.try_change_rate(rate_num=-1L, rate_den=1L, offset=0L, anchor=-2L))
+  assert_false(
+    t.try_change_rate(rate_num=-1L, rate_den=1L, offset=1L, anchor=-2L),
+  )
+  assert_false(
+    t.try_change_rate(rate_num=-1L, rate_den=2L, offset=1L, anchor=-2L),
+  )
+  assert_false(
+    t.try_change_rate(rate_num=-1L, rate_den=1L, offset=0L, anchor=-2L),
+  )
   assert_eq((t.cycle, t.num, t.den), (-2L, 2L, 3L))
 }
 

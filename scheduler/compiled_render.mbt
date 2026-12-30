@@ -364,7 +364,10 @@ fn PatternScheduler::render_window(
         return Exhausted
       }
       c.collect(i, row)
-      row.into = self.mix.places.input(@read.effect_of(@read.notes(c.run), i))
+      row.into = match @read.effect_of(@read.notes(c.run), i) {
+        Some(effect) => Some(self.mix.places.input(effect))
+        None => None
+      }
       let mut j = count
       while j > 0 &&
             @read.start_tick(c.rows[j - 1].span) > @read.start_tick(row.span) {

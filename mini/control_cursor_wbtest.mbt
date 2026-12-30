@@ -56,11 +56,8 @@ fn collect_cursor_rows(
 ) raise {
   let score = finish_score(PlaybackInput::text(text, catalog~))
   let q = @build.query_buffer()
-  let w = score.words
   let bus_cursor = @build.control_reader()
-  let image = ScoreImage(w)
-  let material = image.material_for_part(0)
-  let members = material.member_count(image)
+  let members = @build.ScoreTables(score.words).member_count()
   let slot_to_idx : Map[Int32, Int32] = Map([])
   for idx in 0..<inst_params.length() {
     let sound = catalog.find("h\{idx}").unwrap()
@@ -231,10 +228,10 @@ test "transitions.mjs boundary score reads under Cost(1 + depth) + provider" {
     PlaybackInput::text("bpm(120);delay(0.5);stack(\{new_layers.join(",")})"),
   )
   assert_eq(new_cand.cost.reads, 8120)
-  assert_true(new_cand.cost.calls.to_double() <= PLAYBACK_WORK_LIMIT)
-  assert_true(new_cand.cost.passes.to_double() <= PLAYBACK_WORK_LIMIT)
-  assert_true(new_cand.cost.events <= MAX_EVENTS_PER_QUERY)
-  assert_true(new_cand.cost.emitted <= SCORE_ROWS)
+  assert_true(new_cand.cost.node_visits.to_double() <= PLAYBACK_WORK_LIMIT)
+  assert_true(new_cand.cost.note_visits.to_double() <= PLAYBACK_WORK_LIMIT)
+  assert_true(new_cand.cost.notes <= MAX_EVENTS_PER_QUERY)
+  assert_true(new_cand.cost.notes_made <= NOTE_LIMIT)
   assert_true(new_cand.cost.depth <= PLAYBACK_DEPTH_LIMIT)
 
   let shifted_layers = Array::make(63, layer(8))

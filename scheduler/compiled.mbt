@@ -515,8 +515,7 @@ fn NoteRow::cache_serials(
   }
   for key in keys {
     if @read.follows(self.binding, key) {
-      let slot = schema.slot(key)
-      if slot >= 0 {
+      if schema.slot(key) is Some(slot) {
         self.serials[slot] = @read.signal_serial(self.binding, key)
       }
     }
@@ -545,19 +544,18 @@ fn FollowFeed::value(
   key : @control.Control,
 ) -> @control.ControlValue {
   let value = self.controls[key]
-  if !value.is_absent() && self.report is Some(report) {
-    let slot = self.controls.schema().slot(key)
-    if slot >= 0 {
-      let serial = self.row.serials[slot]
-      if serial > 0L {
-        report(
-          self.sample,
-          self.row.onset.epoch,
-          serial,
-          self.controls.time(),
-          value.unwrap_or(0.0),
-        )
-      }
+  if !value.is_absent() &&
+    self.report is Some(report) &&
+    self.controls.schema().slot(key) is Some(slot) {
+    let serial = self.row.serials[slot]
+    if serial > 0L {
+      report(
+        self.sample,
+        self.row.onset.epoch,
+        serial,
+        self.controls.time(),
+        value.unwrap_or(0.0),
+      )
     }
   }
   value

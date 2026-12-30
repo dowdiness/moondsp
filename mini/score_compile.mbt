@@ -23,7 +23,7 @@ priv enum CompileTarget {
 ///|
 priv struct ScoreAudit {
   catalog : @palette.Catalog
-  witness : CostWitness
+  analyzer : CostAnalyzer
   at : Int32
   used : Int32
   parts : Array[ScoreCost[Amount]]
@@ -69,202 +69,6 @@ fn ScoreAudit::compare_words(
 }
 
 ///|
-/// Whether a compiled score image encodes a single looping pattern or a song.
-priv enum ScoreKindTag {
-  SinglePattern
-  OneShotSong
-  RepeatingSong
-}
-
-///|
-/// Unboxed read-only view over a compiled score image's word array.
-priv struct ScoreImage(FixedArray[Int32])
-
-///|
-/// Unboxed offset of one occurrence row in a song's arrangement table.
-priv struct OccurrenceRow(Int32)
-
-///|
-/// Unboxed offset of a material table (root node + member list).
-priv struct MaterialTable(Int32)
-
-///|
-/// Unboxed offset of a single-pattern score's rank table.
-priv struct RankTable(Int32)
-
-///|
-/// Unboxed offset of one member row inside a rank table.
-priv struct MemberRow(Int32)
-
-///|
-fn ScoreImage::kind(self : ScoreImage) -> ScoreKindTag {
-  match self.0[@build.HEADER_KIND] {
-    @build.KIND_LOOP => SinglePattern
-    @build.KIND_REPEATING_SONG => RepeatingSong
-    _ => OneShotSong
-  }
-}
-
-///|
-fn ScoreImage::is_arrangement(self : ScoreImage) -> Bool {
-  !(self.kind() is SinglePattern)
-}
-
-///|
-fn ScoreImage::body_offset(self : ScoreImage) -> Int32 {
-  self.0[@build.HEADER_TABLE]
-}
-
-///|
-fn ScoreImage::song_duration(self : ScoreImage) -> @time.Rational {
-  score_fraction(self.0, self.body_offset())
-}
-
-///|
-fn ScoreImage::song_period_denominator(self : ScoreImage) -> Int64 {
-  match self.kind() {
-    RepeatingSong => score_i64(self.0, self.body_offset() + 2)
-    SinglePattern | OneShotSong => 1L
-  }
-}
-
-///|
-fn ScoreImage::occurrence_count(self : ScoreImage) -> Int32 {
-  self.0[self.body_offset() + 4]
-}
-
-///|
-fn ScoreImage::has_empty_arrangement(self : ScoreImage) -> Bool {
-  self.is_arrangement() && self.occurrence_count() == 0
-}
-
-///|
-fn ScoreImage::part_count(self : ScoreImage) -> Int32 {
-  match self.kind() {
-    SinglePattern => 1
-    OneShotSong | RepeatingSong => self.occurrence_count()
-  }
-}
-
-///|
-fn ScoreImage::material_for_part(
-  self : ScoreImage,
-  index : Int32,
-) -> MaterialTable {
-  match self.kind() {
-    SinglePattern => MaterialTable(self.body_offset())
-    OneShotSong | RepeatingSong =>
-      MaterialTable(self.0[self.occurrence(index).section_offset(self)])
-  }
-}
-
-///|
-fn ScoreImage::member_count(self : ScoreImage) -> Int32 {
-  for i in 0..<self.part_count(); sum = 0 {
-    continue sum + self.material_for_part(i).member_count(self)
-  } nobreak {
-    sum
-  }
-}
-
-///|
-fn ScoreImage::occurrence(self : ScoreImage, index : Int32) -> OccurrenceRow {
-  let body = self.body_offset()
-  OccurrenceRow(body + 5 + self.0[body + 4] + 10 * index)
-}
-
-///|
-fn ScoreImage::rank_table(self : ScoreImage, used : Int32) -> RankTable {
-  RankTable(self.0[used - 1])
-}
-
-///|
-fn RankTable::entry_count(self : RankTable, image : ScoreImage) -> Int32 {
-  image.0[self.0]
-}
-
-///|
-fn RankTable::row(
-  self : RankTable,
-  image : ScoreImage,
-  index : Int32,
-) -> MemberRow {
-  MemberRow(image.0[self.0 + index + 1])
-}
-
-///|
-fn MemberRow::comparison_words(self : MemberRow, image : ScoreImage) -> Int32 {
-  let w = image.0
-  let size = w[self.0 + 2]
-  let arity = w[self.0 + 3 + size]
-  // A concatenation with k leaves has fewer than k internal nodes.
-  4 + size + (if w[self.0 + 1] == OVERLAY { 2 * arity } else { arity })
-}
-
-///|
-fn OccurrenceRow::section_offset(
-  self : OccurrenceRow,
-  image : ScoreImage,
-) -> Int32 {
-  image.0[self.0 + 1]
-}
-
-///|
-fn OccurrenceRow::cycle_span(
-  self : OccurrenceRow,
-  image : ScoreImage,
-) -> @time.Span {
-  @time.Span(
-    score_fraction(image.0, self.0 + 2),
-    score_fraction(image.0, self.0 + 6),
-  )
-}
-
-///|
-fn OccurrenceRow::placement_grid(
-  self : OccurrenceRow,
-  image : ScoreImage,
-  period_den : Int64,
-) -> Int64 raise SourceProblem {
-  placement_grid(
-    score_i64(image.0, self.0 + 4),
-    score_i64(image.0, self.0 + 8),
-    period_den,
-  )
-}
-
-///|
-fn OccurrenceRow::comparison_words(
-  self : OccurrenceRow,
-  image : ScoreImage,
-) -> Int32 {
-  let name_length = image.0[image.0[self.0]]
-  1 + (name_length + 3) / 4 + 8
-}
-
-///|
-fn MaterialTable::root_node(self : MaterialTable, image : ScoreImage) -> Int32 {
-  image.0[self.0]
-}
-
-///|
-fn MaterialTable::member_count(
-  self : MaterialTable,
-  image : ScoreImage,
-) -> Int32 {
-  image.0[self.0 + 1]
-}
-
-///|
-fn MaterialTable::member_offset(
-  self : MaterialTable,
-  image : ScoreImage,
-  index : Int32,
-) -> Int32 {
-  image.0[self.0 + 2 + index]
-}
-
-///|
 fn MemberOrigin::to_budget_source(
   self : MemberOrigin,
   definitions : Map[Int64, String],
@@ -285,67 +89,71 @@ fn MemberOrigin::to_budget_source(
 ///|
 /// What one part is asked in a window.
 priv struct PartQuery {
-  material : MaterialTable
+  part : @build.PartTable
   width : @time.Rational
-  clock : ClockPath
+  time : TimeBounds
   /// How often the part's own width goes into the window. An export asks only
   /// for what it plays of a part.
   widening : Double
 }
 
 ///|
-fn ScoreAudit::part_query_setup(
+fn ScoreAudit::tables(self : ScoreAudit) -> @build.ScoreTables {
+  ScoreTables(self.analyzer.words())
+}
+
+///|
+/// What is asked of a part, if it plays at all.
+fn ScoreAudit::part_query(
   self : ScoreAudit,
   part_index : Int32,
   window : @pattern.QueryWindow,
   ticks : Int64,
   target : CompileTarget,
 ) -> PartQuery? raise SourceProblem {
-  let image = ScoreImage(self.witness.words())
-  let kind = image.kind()
+  let tables = self.tables()
   let mut grid = ticks
-  let mut eff_span = window.span
+  let mut asked = window.span
   if target is OfflineExport(until~) {
-    if until.numerator == 0L {
+    if until.is_zero() {
       return None
     }
-    if until < eff_span {
-      eff_span = until
+    if until < asked {
+      asked = until
     }
   }
-  let (material, rate) = match kind {
-    SinglePattern => (MaterialTable(image.body_offset()), one_cycle)
-    OneShotSong | RepeatingSong => {
-      let row = image.occurrence(part_index)
-      let section = row.section_offset(image)
-      let placement = row.placement_grid(image, image.song_period_denominator())
-      grid = common_grid(grid, placement)
-      if target is OfflineExport(until~) {
-        let span = row.cycle_span(image)
-        if span.start >= until {
-          return None
-        }
-        let stop = if span.end < until { span.end } else { until }
-        let overlap = stop.sub_checked(span.start) catch {
-          _ => raise magnitude_limit_error()
-        }
-        if overlap < eff_span {
-          eff_span = overlap
-        }
+  if tables.is_song() {
+    let part_grid = tables.grid_of_part(part_index) catch {
+      error => raise cost_problem(error)
+    }
+    grid = common_grid(grid, part_grid)
+    if target is OfflineExport(until~) {
+      let cycles = tables.cycles_of_part(part_index)
+      if cycles.start >= until {
+        return None
       }
-      (MaterialTable(image.0[section]), score_fraction(image.0, section + 1))
+      let stop = if cycles.end < until { cycles.end } else { until }
+      let played = stop.sub_checked(cycles.start) catch {
+        _ => raise magnitude_limit_error()
+      }
+      if played < asked {
+        asked = played
+      }
     }
   }
-  let width = eff_span.mul_checked(rate) catch {
+  let part = tables.part(part_index)
+  let { rate, .. } = part
+  let width = asked.mul_checked(rate) catch {
     _ => raise magnitude_limit_error()
   }
-  let clock_path = ClockPath(grid)
-  let growth = clock_path_scaled(clock_path, rate.numerator, rate.denominator)
+  let time = TimeBounds(grid).scaled(num=rate.numerator, den=rate.denominator) catch {
+    error => raise cost_problem(error)
+  }
   Some({
-    material,
+    part,
     width,
-    clock: growth,
-    widening: window.span.to_double() / eff_span.to_double(),
+    time,
+    widening: window.span.to_double() / asked.to_double(),
   })
 }
 
@@ -356,38 +164,23 @@ fn ScoreAudit::measure(
   ticks : Int64,
   target : CompileTarget,
 ) -> Bool raise SourceProblem {
-  let image = ScoreImage(self.witness.words())
-  let kind = image.kind()
+  let tables = self.tables()
   let part_index = self.parts.length()
-  if !(kind is SinglePattern) &&
-    !(target is OfflineExport(until~) && until.is_zero()) {
-    self.compare_words(image.occurrence(part_index).comparison_words(image))
-  }
-  guard self.part_query_setup(part_index, window, ticks, target)
-    is Some({ material, width, clock, widening, }) else {
-    self.parts.push(empty_cost)
-    return kind is SinglePattern ||
-      self.parts.length() == image.occurrence_count()
+  if tables.is_song() && !(target is OfflineExport(until~) && until.is_zero()) {
+    self.compare_words(tables.comparison_words_of_part(part_index))
   }
   let mut part_cost = empty_cost
-  let root = material.root_node(image)
-  for member_index in 0..<material.member_count(image) {
-    let entry = material.member_offset(image, member_index)
-    if kind is SinglePattern {
-      self.compare_words(image.0[image.0[entry + 4]] + 7)
+  if self.part_query(part_index, window, ticks, target)
+    is Some({ part: { root, members, .. }, width, time, widening, }) {
+    for { layers, comparison_words, } in members {
+      self.compare_words(comparison_words)
+      part_cost = part_cost +
+        cost_of_pattern(self.analyzer, self.at, root~, layers~, width~, time~)
     }
-    part_cost = part_cost +
-      query_cost(
-        self.witness,
-        self.at,
-        root~,
-        choice=member_choices(image.0, entry),
-        width~,
-        clock~,
-      )
+    part_cost = part_cost.map(amount => amount.widened(widening))
   }
-  self.parts.push(part_cost.map(amount => amount.widened(widening)))
-  kind is SinglePattern || self.parts.length() == image.occurrence_count()
+  self.parts.push(part_cost)
+  self.parts.length() == tables.part_count()
 }
 
 ///|
@@ -418,14 +211,14 @@ fn window_cost(
 
 ///|
 /// Independent maxima: the busiest window need not be the one with most
-/// events. Examine starts immediately after an occurrence enters the window.
+/// events. Examine starts immediately after a part enters the window.
 fn ScoreAudit::peak(
   self : ScoreAudit,
   width : @time.Rational,
   target : CompileTarget,
 ) -> PeakAudit raise SourceProblem {
-  let image = ScoreImage(self.witness.words())
-  if image.kind() is SinglePattern {
+  let tables = self.tables()
+  if !tables.is_song() {
     let peaks = self.parts[0].map(amount => PeakWindow::{
       value: amount.most(),
       at: @time.Rational::from_int(0),
@@ -447,20 +240,18 @@ fn ScoreAudit::peak(
       (w, Some(last))
     }
   }
-  let spans = Array::makei(self.parts.length(), i => {
-    image.occurrence(i).cycle_span(image)
-  })
+  let spans = Array::makei(self.parts.length(), i => tables.cycles_of_part(i))
   let together = sounding_together(spans)
-  let calls = self.parts.map(part => part.calls)
-  let passes = self.parts.map(part => part.passes)
-  let emitted = self.parts.map(part => part.emitted)
-  let events = self.parts.map(part => part.events)
+  let node_visits = self.parts.map(part => part.node_visits)
+  let note_visits = self.parts.map(part => part.note_visits)
+  let notes_made = self.parts.map(part => part.notes_made)
+  let notes = self.parts.map(part => part.notes)
   let reads = self.parts.map(part => part.reads)
   let mut peaks = none
   arrangement_windows(
     spans,
-    image.song_duration(),
-    image.kind() is RepeatingSong,
+    tables.song_length(),
+    tables.is_repeating_song(),
     eff_width,
     last_start?,
     (at, counts) => {
@@ -474,10 +265,10 @@ fn ScoreAudit::peak(
         }
       }
       peaks = {
-        calls: record(peaks.calls, calls),
-        passes: record(peaks.passes, passes),
-        emitted: record(peaks.emitted, emitted),
-        events: record(peaks.events, events),
+        node_visits: record(peaks.node_visits, node_visits),
+        note_visits: record(peaks.note_visits, note_visits),
+        notes_made: record(peaks.notes_made, notes_made),
+        notes: record(peaks.notes, notes),
         reads: record(peaks.reads, reads),
         depth,
       }
@@ -500,11 +291,11 @@ fn pool_label(catalog : @palette.Catalog, pool : Int32) -> String {
 /// The counts that a compiled score spends on `budget`, if it counts any.
 fn[N] score_cost_spent(self : ScoreCost[N], budget : PlaybackBudget) -> N? {
   match budget {
-    QueryCalls => Some(self.calls)
-    EmittedRows => Some(self.emitted)
-    EventsPerBlock => Some(self.events)
+    QueryCalls => Some(self.node_visits)
+    EmittedRows => Some(self.notes_made)
+    EventsPerBlock => Some(self.notes)
     BlockReads => Some(self.reads)
-    QueryPasses => Some(self.passes)
+    QueryPasses => Some(self.note_visits)
     _ => None
   }
 }
@@ -552,7 +343,7 @@ fn ScoreAudit::place_reads(self : ScoreAudit) -> Array[Cost] {
       let readers = place.readers.iter().filter(reader => reader != 0)
       @build.Cost(
         @build.effect_read_cost(
-          self.witness.words(),
+          self.analyzer.words(),
           place.ways,
           ReadOnlyArray::from_iter(readers),
         ),
@@ -573,30 +364,26 @@ fn ScoreAudit::attribute_budget(
   pools : ReadOnlyArray[@compiled.PoolProfile],
   maxima : FixedArray[Int32],
 ) -> ReadOnlyArray[BudgetShare] raise SourceProblem {
-  let image = ScoreImage(self.witness.words())
   let definitions = self.definition_names()
   let shares : Array[BudgetShare] = []
-  let scratch = new_witness(self.witness.words())
+  let analyzer = cost_analyzer(self.analyzer.words())
   for part_index, count in snapshot.active {
     if count <= 0 {
       continue
     }
     let section = self.section_name(part_index)
-    guard self.part_query_setup(part_index, window, ticks, target)
-      is Some({ material, width, clock, widening, }) else {
+    guard self.part_query(part_index, window, ticks, target)
+      is Some({ part: { root, members, .. }, width, time, widening, }) else {
       continue
     }
-    let root = material.root_node(image)
-    for member_index in 0..<material.member_count(image) {
-      let entry = material.member_offset(image, member_index)
-      let choice = member_choices(image.0, entry)
-      let member_cost = query_cost(
-        scratch,
+    for member_index, table in members {
+      let member_cost = cost_of_pattern(
+        analyzer,
         self.at,
         root~,
-        choice~,
+        layers=table.layers,
         width~,
-        clock~,
+        time~,
       )
       guard score_cost_spent(member_cost, budget) is Some(amount) else {
         continue
@@ -664,8 +451,8 @@ fn ScoreAudit::audit_peak(
     .fold(init=@build.Cost(0), (sum, reads) => sum + reads)
   let reads = { ..notes.reads, value: notes.reads.value + places, }
   let peak = { ..notes, reads, }
-  let maxima = follower_maxima(
-    self.witness,
+  let maxima = most_follower_reads(
+    self.analyzer,
     self.at,
     pools,
     places=self.places,
@@ -692,12 +479,12 @@ fn ScoreAudit::audit_peak(
     { budget, usage: cost_usage(spent_in.value), limit, blame, }
   }
   let reads = spent(BlockReads, peak.reads, @build.READ_LIMIT.to_double())
-  // An export has no deadline, so its calls and passes refuse nothing.
+  // An export has no deadline, so its visits refuse nothing.
   let queries = match target {
     LivePlayback =>
       [
-        spent(QueryCalls, peak.calls, PLAYBACK_WORK_LIMIT),
-        spent(QueryPasses, peak.passes, PLAYBACK_WORK_LIMIT),
+        spent(QueryCalls, peak.node_visits, PLAYBACK_WORK_LIMIT),
+        spent(QueryPasses, peak.note_visits, PLAYBACK_WORK_LIMIT),
       ]
     OfflineExport(_) => []
   }
@@ -705,8 +492,8 @@ fn ScoreAudit::audit_peak(
     peak,
     maxima,
     spendings: [
-      spent(EventsPerBlock, peak.events, MAX_EVENTS_PER_QUERY.to_double()),
-      spent(EmittedRows, peak.emitted, SCORE_ROWS.to_double()),
+      spent(EventsPerBlock, peak.notes, MAX_EVENTS_PER_QUERY.to_double()),
+      spent(EmittedRows, peak.notes_made, NOTE_LIMIT.to_double()),
       { ..reads, usage: reads.usage + Measured(followers.to_double()), },
       ..queries,
     ],
@@ -727,12 +514,9 @@ fn ScoreAudit::blame(
   target : CompileTarget,
   maxima : FixedArray[Int32],
 ) -> Blame {
-  let image = ScoreImage(self.witness.words())
-  let cycles : @time.Span? = if image.is_arrangement() &&
-    !peak.active.is_empty() {
-    let spans = Array::makei(self.parts.length(), i => {
-      image.occurrence(i).cycle_span(image)
-    })
+  let tables = self.tables()
+  let cycles : @time.Span? = if tables.is_song() && !peak.active.is_empty() {
+    let spans = Array::makei(self.parts.length(), i => tables.cycles_of_part(i))
     Some(peak_cycle_window(spans, peak.active[:], peak.at, width))
   } else {
     None
@@ -760,40 +544,37 @@ fn ScoreAudit::seal(
   pools : ReadOnlyArray[@compiled.PoolProfile],
   target : CompileTarget,
 ) -> CompiledScore raise SourceProblem {
-  let w = self.witness.words()
-  let image_view = ScoreImage(w)
+  let tables = self.tables()
   let audited = self.audit_peak(window, ticks, pools, target)
   refuse_over(audited.spendings)
   let peak_cost = audited.peak.map(peak => {
     peak.value.admitted(CONSTRUCTION_LIMIT)
   })
   let maxima = audited.maxima
-  if image_view.kind() is SinglePattern {
-    let rank_table = image_view.rank_table(self.used)
-    for i in 0..<rank_table.entry_count(image_view) {
-      self.compare_words(
-        rank_table.row(image_view, i).comparison_words(image_view),
-      )
+  if !tables.is_song() {
+    for count in tables.comparison_words_of_ranks(self.used) {
+      self.compare_words(count)
     }
   }
   let at = self.at
-  let size = self.used + 13 + pools.length()
+  let size = self.used + @build.MEASURED_WORDS + pools.length()
   guard size <= @build.PROGRAM_WORDS else {
     raise OverLimit(Exhausted(CompiledSize, at))
   }
   let image = FixedArray::make(size, 0)
   for i in 0..<self.used {
-    image[i] = w[i]
+    image[i] = tables.0[i]
   }
   let writer : ScoreWriter = { words: image, used: self.used, }
+  // The `MEASURED_WORDS`, and then those of the pools.
   writer.pair(ticks, at)
   writer.rational(window.span, at)
   for
     field in [
-      peak_cost.calls,
-      peak_cost.passes,
-      peak_cost.emitted,
-      peak_cost.events,
+      peak_cost.node_visits,
+      peak_cost.note_visits,
+      peak_cost.notes_made,
+      peak_cost.notes,
       peak_cost.reads,
       peak_cost.depth,
       self.comparison,
@@ -816,13 +597,13 @@ fn ScoreAudit::seal(
       ..audited.spendings,
       Spending::counted(
         CompiledSize,
-        image_view.member_count(),
+        tables.member_count(),
         @build.MEMBER_LIMIT,
       ),
       Spending::counted(CompiledSize, self.used, SCORE_WORDS),
       Spending::counted(
         Construction,
-        self.witness.spent_budget(),
+        self.analyzer.spent_budget(),
         CONSTRUCTION_LIMIT,
       ),
       Spending::counted(Construction, self.comparison, SCORE_COMPARE_WORDS),
@@ -852,10 +633,10 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
       if projected.music is Some(graph) {
         graph.write_index(writer, at)
       }
-      let witness = new_witness(self.buffer)
+      let analyzer = cost_analyzer(self.buffer)
       let audit : ScoreAudit = {
         catalog: self.catalog,
-        witness,
+        analyzer,
         at,
         used: writer.used,
         parts: [],
@@ -864,7 +645,7 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
         member_origins: projected.member_origins,
         places: projected.places,
       }
-      if ScoreImage(self.buffer).has_empty_arrangement() {
+      if audit.tables().part_count() == 0 {
         Seal(audit)
       } else {
         Measure(audit)

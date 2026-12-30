@@ -78,22 +78,22 @@ priv enum PatternClock {
 }
 
 ///|
-/// Slot boundaries are right-inclusive only for a limit from below.
+/// A boundary is in the slot that `side` says.
 fn TimeMap::slot_at(
   self : TimeMap,
   t : @clock_grid.Position,
-  before : Bool,
+  side : @clock_grid.BoundarySide,
 ) -> Int32 {
   match self {
     Slots(bounds) => {
       let total = bounds[bounds.length() - 1]
-      let phase = t.phase_at(before)
+      let phase = t.phase_at(side)
       let mut lo = 0
       let mut hi = bounds.length() - 2
       while lo < hi {
         let mid = (lo + hi) / 2
         let cmp = @clock_grid.compare_slot(phase, total, t.den, bounds[mid + 1])
-        if cmp < 0 || (before && cmp == 0) {
+        if cmp < 0 || (side is Before && cmp == 0) {
           hi = mid
         } else {
           lo = mid + 1
@@ -102,7 +102,7 @@ fn TimeMap::slot_at(
       lo
     }
     ScrambleSlots(scramble) =>
-      @clock_grid.uniform_slot_index(t, scramble.slots, before)
+      @clock_grid.uniform_slot_index(t, scramble.slots, side)
     _ => 0
   }
 }
@@ -336,8 +336,8 @@ fn[A] TimeMap::query_into(
       match self {
         Slots(bounds) => {
           let total = bounds[bounds.length() - 1]
-          let first = self.slot_at(position(overlap.start), false)
-          let last = self.slot_at(position(overlap.end), true)
+          let first = self.slot_at(position(overlap.start), After)
+          let last = self.slot_at(position(overlap.end), Before)
           let mut lo = overlap.start
           for slot in first..<=last {
             let hi = if slot == last {
@@ -356,8 +356,8 @@ fn[A] TimeMap::query_into(
         }
         ScrambleSlots(scramble) => {
           let total = scramble.slots.to_int64()
-          let first = self.slot_at(position(overlap.start), false)
-          let last = self.slot_at(position(overlap.end), true)
+          let first = self.slot_at(position(overlap.start), After)
+          let last = self.slot_at(position(overlap.end), Before)
           let mut lo = overlap.start
           for slot in first..<=last {
             let hi = if slot == last {

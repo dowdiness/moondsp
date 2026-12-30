@@ -57,13 +57,10 @@ fn follow_places(
       program,
       clock.tick() + clock.ticks_per_cycle() * n / d,
     )
-    while true {
-      let part = @read.next_part(reader)
-      guard part >= 0 else { break }
+    while @read.next_part(reader) is Some(part) {
       for i, place in written {
         guard place.section == sections[part] else { continue }
-        let way = @read.sounding_mark(reader, place.ways)
-        guard way != 0 else {
+        guard @read.sounding_mark(reader, place.ways) is Some(way) else {
           said.push("\{i} -")
           continue
         }
@@ -73,7 +70,7 @@ fn follow_places(
             words.push(number(@read.effect_setting(reader, way, op)))
           }
         }
-        place_said.read_place(reader, way)
+        place_said.read_effect(reader, way)
         for key, value in place_said {
           words.push("\{key.name()} \{number(@control.ControlValue(value))}")
         }

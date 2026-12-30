@@ -1,3 +1,6 @@
+// What tests see of a query. Nodes and routes are numbers here, since only the packages
+// beside this one can use their types.
+
 ///|
 pub fn note(q : ScoreQuery, i : Int32) -> FoundNote {
   q.notes[i]
@@ -84,7 +87,7 @@ pub fn note_seen_until(r : FoundNote) -> Position {
 
 ///|
 pub fn note_written_as(r : FoundNote) -> Int32 {
-  r.written_as
+  r.written_as.0
 }
 
 ///|
@@ -93,13 +96,13 @@ pub fn note_tone(r : FoundNote) -> Int32 {
 }
 
 ///|
-pub fn note_played_by(r : FoundNote) -> Int32 {
-  r.played_by
+pub fn note_played_by(r : FoundNote) -> Int32? {
+  r.played_by.map(node => node.0)
 }
 
 ///|
-pub fn note_slice(r : FoundNote) -> Int32 {
-  r.slice
+pub fn note_slice(r : FoundNote) -> Int32? {
+  r.slice.map(node => node.0)
 }
 
 ///|
@@ -109,12 +112,12 @@ pub fn note_pan(r : FoundNote) -> Int32 {
 
 ///|
 pub fn note_route(r : FoundNote) -> Int32 {
-  r.route
+  r.route.0
 }
 
 ///|
-pub fn note_frame(r : FoundNote) -> Int32 {
-  r.frame
+pub fn note_frame(r : FoundNote) -> Int32? {
+  r.frame.map(node => node.0)
 }
 
 ///|
@@ -123,8 +126,10 @@ pub fn note_source_start(r : FoundNote) -> Double {
 }
 
 ///|
-pub fn note_references(r : FoundNote) -> FixedArray[Int32] {
-  r.references
+pub fn note_references(r : FoundNote) -> Array[Int32] {
+  [
+    for i in 0..<r.reference_count => r.references[i].0
+  ]
 }
 
 ///|

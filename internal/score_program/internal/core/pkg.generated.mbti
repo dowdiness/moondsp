@@ -7,19 +7,10 @@ import {
   "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/meter",
   "dowdiness/moondsp/time",
+  "moonbitlang/core/debug",
 }
 
 // Values
-pub const BUS_MAX : Int64 = 9223372036854775807
-
-pub const CONTROL_FIXED_KEYS : Int32 = 7
-
-pub const CONTROL_KEYS : Int32 = 6
-
-pub const CONTROL_PROVIDER : Int32 = 5
-
-pub const CONTROL_VALUE : Int32 = 5
-
 pub const COSINE : Int32 = 2
 
 pub const DEPTH_LIMIT : Int32 = 64
@@ -28,29 +19,29 @@ pub const END_OUT_OF_RANGE : Int64 = -2
 
 pub const FINEST_GRID : Int64 = 10000000
 
+pub const HEADER_BODY : Int32 = 15
+
 pub const HEADER_KIND : Int32 = 14
-
-pub const HEADER_REPEAT_CEILING : Int32 = 1
-
-pub const HEADER_TABLE : Int32 = 15
 
 pub const ISAW : Int32 = 4
 
 pub const JUX_ON_ROUTES : Int32 = 1
 
-pub const KIND_FINITE_SONG : Int32 = 1
-
-pub const KIND_LOOP : Int32 = 0
+pub const KIND_PATTERN : Int32 = 0
 
 pub const KIND_REPEATING_SONG : Int32 = 2
 
+pub const KIND_SONG : Int32 = 1
+
+pub const MAX_TIME : Int64 = 9223372036854775807
+
+pub const MEASURED_WORDS : Int32 = 13
+
 pub const MEMBER_LIMIT : Int32 = 256
 
-pub const NUMBER_VALUE : Int32 = 4
+pub const NOTE_LIMIT : Int32 = 512
 
 pub const OPEN_END : Int64 = -1
-
-pub const OVERLAY : Int32 = 12
 
 pub const PROGRAM_WORDS : Int32 = 24576
 
@@ -60,25 +51,9 @@ pub const READ_LIMIT : Int32 = 8192
 
 pub const SAW : Int32 = 3
 
-pub const SCORE_ROWS : Int32 = 512
-
-pub const SIGNAL_ATOM : Int32 = 13
-
-pub const SIGNAL_HIGH : Int32 = 7
-
-pub const SIGNAL_LOW : Int32 = 5
-
-pub const SIGNAL_RATE_DEN : Int32 = 11
-
-pub const SIGNAL_RATE_NUM : Int32 = 9
-
-pub const SIGNAL_SHAPE : Int32 = 4
-
 pub const SINE : Int32 = 1
 
 pub const SQUARE : Int32 = 6
-
-pub const TABLE_OCCURRENCE_COUNT : Int32 = 4
 
 pub const TAG_CHORD : Int32 = 4
 
@@ -140,9 +115,7 @@ pub fn age(ControlReader) -> @clock_grid.Position
 
 pub fn begin_block(Performance, Int64, @meter.Tempo, up_to? : @meter.BlockFrames) -> @meter.ClockStatus
 
-pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
-
-pub fn compare_member_keys(FixedArray[Int32], Int32, FixedArray[Int32], Int32) -> Int32
+pub fn compare_member_keys(ScoreImage, Int32, ScoreImage, Int32) -> Int32
 
 pub fn compare_music(Array[Int32], Array[Int32]) -> Int32
 
@@ -150,17 +123,9 @@ pub fn compare_scores(Program, Program) -> ScoreMatch
 
 pub fn components(@clock_grid.Position) -> (Int64, Int64, Int64)
 
-pub fn control_has_provider(Int32) -> Bool
-
 pub fn control_reader() -> ControlReader
 
 pub fn control_visits(ControlReader) -> Int32
-
-pub fn control_work(Int32, Int32) -> Int32
-
-pub fn control_work_cost(Int32) -> Int32
-
-pub fn control_work_has_ramp(Int32) -> Bool
 
 pub fn copy_bindings(ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
@@ -170,11 +135,11 @@ pub fn deepest_visit(ScoreQuery) -> Int32
 
 pub fn detach(Performance) -> Unit
 
-pub fn effect_of(ScoreQuery, Int32) -> Int32
+pub fn effect_of(ScoreQuery, Int32) -> Int32?
 
-pub fn effect_on_route(FixedArray[Int32], Int32) -> Int32
+pub fn effect_on_route(ScoreImage, Route) -> Int32?
 
-pub fn effect_read_cost(FixedArray[Int32], ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
+pub fn effect_read_cost(ScoreImage, ReadOnlyArray[Int32], ReadOnlyArray[Int32]) -> Int32
 
 pub fn effect_reader(ControlReader) -> EffectReader
 
@@ -184,13 +149,13 @@ pub fn effect_setting(EffectReader, Int32, Int32) -> @value.ControlValue
 
 pub fn effect_word(Int32) -> Int32
 
-pub fn encode_control_work(Int32, has_ramp~ : Bool) -> Int32
-
 pub fn encode_tempo(Double) -> Int32 raise @meter.TempoOutOfRange
 
 pub fn end_cycle(Program) -> Double
 
 pub fn entry_tick(Performance, Int32) -> Int64
+
+pub let every_layer : LayerPath
 
 pub fn find_member_notes(ScoreQuery, PartContent, Int32, @clock_grid.Position, @clock_grid.Position, Int64) -> Unit
 
@@ -204,7 +169,7 @@ pub fn follow_note(Follower, ScoreQuery, Int32, ReadOnlyArray[@control.Control],
 
 pub fn follower() -> Follower
 
-pub fn follower_read_cost(FixedArray[Int32], Int32, ReadOnlyArray[@control.Control]) -> Int32
+pub fn follower_read_cost(ScoreImage, Route, ReadOnlyArray[@control.Control]) -> Int32
 
 pub fn follower_reads(Follower) -> Int32
 
@@ -222,11 +187,9 @@ pub fn joint_ranks(RankCursor, RankCursor) -> Unit
 
 pub fn loop_predecessors(ScoreMatch) -> Predecessors?
 
-pub fn mark_sets(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Bool
+pub fn mark_sets(ScoreImage, RouteStep, ArrayView[@control.Control]) -> Bool
 
 pub fn matches_candidate(ScoreMatch, Program) -> Bool
-
-pub fn member_choices(FixedArray[Int32], Int32) -> Int32
 
 pub fn member_count(PartContent) -> Int32
 
@@ -234,7 +197,9 @@ pub fn most_follower_reads(Program, Int32) -> Int32
 
 pub fn next_member(Performance) -> Bool
 
-pub fn next_part(EffectReader) -> Int32
+pub fn next_part(EffectReader) -> Int32?
+
+pub let no_route : Route
 
 pub fn node_visits(ScoreQuery) -> Int32
 
@@ -244,15 +209,15 @@ pub fn note_count(ScoreQuery) -> Int32
 
 pub fn note_ends(FoundNote) -> @clock_grid.Position
 
-pub fn note_frame(FoundNote) -> Int32
+pub fn note_frame(FoundNote) -> Int32?
 
 pub fn note_pan(FoundNote) -> Int32
 
-pub fn note_played_by(FoundNote) -> Int32
+pub fn note_played_by(FoundNote) -> Int32?
 
 pub fn note_reference_count(FoundNote) -> Int32
 
-pub fn note_references(FoundNote) -> FixedArray[Int32]
+pub fn note_references(FoundNote) -> Array[Int32]
 
 pub fn note_route(FoundNote) -> Int32
 
@@ -260,7 +225,7 @@ pub fn note_seen_from(FoundNote) -> @clock_grid.Position
 
 pub fn note_seen_until(FoundNote) -> @clock_grid.Position
 
-pub fn note_slice(FoundNote) -> Int32
+pub fn note_slice(FoundNote) -> Int32?
 
 pub fn note_source_start(FoundNote) -> Double
 
@@ -290,7 +255,7 @@ pub fn part_repetition(ScoreQuery) -> Int64
 
 pub fn performance(@meter.TickGrid, @meter.BlockFrames) -> Performance
 
-pub fn periodic_value(Int32, Int64, Int64, Bool) -> Double
+pub fn periodic_value(Int32, Int64, Int64, @clock_grid.BoundarySide) -> Double
 
 pub fn pitch(ScoreQuery, Int32) -> Double
 
@@ -302,9 +267,11 @@ pub fn position_in_cycle(Int64, Int64, Int64) -> @clock_grid.Position
 
 pub fn project_span(ScoreQuery, Int32, Span) -> @meter.ClockStatus
 
+pub fn provider_word(Int32, is_one_shot~ : Bool) -> Int32
+
 pub fn query_buffer() -> ScoreQuery
 
-pub fn rank_cursor(FixedArray[Int32], Int32) -> RankCursor
+pub fn rank_cursor(ScoreImage, Int32) -> RankCursor
 
 pub fn ranks(RankCursor) -> FixedArray[Int32]
 
@@ -326,10 +293,6 @@ pub fn retains(Follower, Program) -> Bool
 
 pub fn retire(Follower) -> Unit
 
-pub fn route_root(FixedArray[Int32], Int32) -> Int32
-
-pub fn score_i64(FixedArray[Int32], Int32) -> Int64
-
 pub fn seal(FixedArray[Int32], Int32) -> Program
 
 pub fn signal_serial(Follower, @control.Control) -> Int64
@@ -338,7 +301,7 @@ pub fn song_duration(Program) -> @time.Rational?
 
 pub fn sound(ScoreQuery, Int32) -> Int32
 
-pub fn sounding_mark(EffectReader, ReadOnlyArray[Int32]) -> Int32
+pub fn sounding_mark(EffectReader, ReadOnlyArray[Int32]) -> Int32?
 
 pub fn source_atom(ScoreQuery, Int32) -> Int64
 
@@ -367,6 +330,11 @@ pub fn written_setting(Program, Int32) -> Double
 // Errors
 
 // Types and methods
+pub(all) struct ClockStep(Int32)
+pub fn ClockStep::exists(Self) -> Bool
+pub fn ClockStep::node(Self, ScoreImage) -> Node
+pub fn ClockStep::outward(Self, ScoreImage) -> Self
+
 type ControlReader
 
 type Controls
@@ -374,9 +342,9 @@ pub fn Controls::Controls(slots? : Int32) -> Self
 #alias("_[_]")
 pub fn Controls::get(Self, @control.Control) -> @value.ControlValue
 pub fn Controls::iter2(Self) -> Iter2[@control.Control, Double]
+pub fn Controls::read_effect(Self, EffectReader, Int32) -> Unit
 pub fn Controls::read_follow(Self, Follower, ControlReader, Int64) -> Bool
 pub fn Controls::read_onset(Self, ControlReader, ScoreQuery, Int32, schema? : Schema) -> Unit
-pub fn Controls::read_place(Self, EffectReader, Int32) -> Unit
 pub fn Controls::schema(Self) -> Schema
 #alias("_[_]=_")
 pub fn Controls::set(Self, @control.Control, Double) -> Unit
@@ -390,7 +358,88 @@ type Follower
 
 type FoundNote
 
+pub(all) struct LayerPath(Int32)
+pub fn LayerPath::below(Self) -> Self
+pub fn LayerPath::is_every_layer(Self) -> Bool
+pub fn LayerPath::layer(Self, ScoreImage) -> Int32
+
+pub(all) struct MemberRow(Int32)
+pub fn MemberRow::key(Self) -> Int32
+pub fn MemberRow::layers(Self, ScoreImage) -> LayerPath
+
+#derive(Eq, Hash)
+pub(all) struct Node(Int32)
+pub fn Node::child(Self, ScoreImage, Int32) -> Self
+pub fn Node::child_count(Self, ScoreImage) -> Int32
+pub fn Node::has_provider(Self, ScoreImage) -> Bool
+pub fn Node::is_one_shot(Self, ScoreImage) -> Bool
+pub fn Node::is_read_by_notes(Self, ScoreImage) -> Bool
+pub fn Node::iter_pieces(Self, ScoreImage) -> Int64
+pub fn Node::loop_length(Self, ScoreImage) -> Int64
+pub fn Node::loop_start(Self, ScoreImage) -> Int64
+pub fn Node::operation(Self, ScoreImage) -> Operation
+pub fn Node::ply_copies(Self, ScoreImage) -> Int32
+pub fn Node::provider(Self, ScoreImage) -> Self
+pub fn Node::rate_den(Self, ScoreImage) -> Int64
+pub fn Node::rate_num(Self, ScoreImage) -> Int64
+pub fn Node::scramble_slots(Self, ScoreImage) -> Int32
+pub fn Node::set_provider_reads(Self, ScoreImage, Int32) -> Unit
+pub fn Node::shift_den(Self, ScoreImage) -> Int64
+pub fn Node::shift_num(Self, ScoreImage) -> Int64
+pub fn Node::signal_rate_den(Self, ScoreImage) -> Int64
+pub fn Node::signal_rate_num(Self, ScoreImage) -> Int64
+pub fn Node::sound(Self, ScoreImage) -> Int32
+pub fn Node::step_count(Self, ScoreImage) -> Int32
+pub fn Node::step_ends(Self, ScoreImage) -> StepEnds
+pub fn Node::tone_count(Self, ScoreImage) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Operation {
+  Silence
+  Note
+  Chord
+  Voice
+  Number
+  SliceIndex
+  Signal
+  Frame
+  Reference
+  Stack
+  Sequence
+  Weighted
+  Fast
+  Slow
+  Rev
+  Euclid
+  Degrade
+  Every
+  Jux
+  Instruments
+  Slice
+  Control
+  Iter
+  Ply
+  LoopCycle
+  Scramble
+  Shift
+  Unknown
+}
+
 type PartContent
+
+pub(all) struct PartRow(Int32)
+pub fn PartRow::end_den(Self, ScoreImage) -> Int64
+pub fn PartRow::end_num(Self, ScoreImage) -> Int64
+pub fn PartRow::name(Self, ScoreImage) -> Int32
+pub fn PartRow::section(Self, ScoreImage) -> SectionRow
+pub fn PartRow::start_den(Self, ScoreImage) -> Int64
+pub fn PartRow::start_num(Self, ScoreImage) -> Int64
+
+pub(all) struct PatternTable(Int32)
+pub fn PatternTable::member_count(Self, ScoreImage) -> Int32
+pub fn PatternTable::member_row(Self, ScoreImage, Int32) -> MemberRow
+pub fn PatternTable::root(Self, ScoreImage) -> Node
+pub fn PatternTable::route(Self, ScoreImage) -> Route
 
 type Performance
 
@@ -402,21 +451,59 @@ type RankCursor
 
 type Reservation
 
+pub(all) struct Route(Int32)
+pub fn Route::branch(Self, ScoreImage, Int32) -> Self
+pub fn Route::innermost(Self) -> RouteStep
+
+pub(all) struct RouteStep(Int32)
+pub fn RouteStep::clock(Self, ScoreImage) -> ClockStep
+pub fn RouteStep::control(Self, ScoreImage) -> Node
+pub fn RouteStep::effect(Self, ScoreImage) -> Int32?
+pub fn RouteStep::exists(Self) -> Bool
+pub fn RouteStep::outward(Self, ScoreImage) -> Self
+
 type Schema
 pub fn Schema::Schema(ReadOnlyArray[@control.Control]) -> Self
 pub fn Schema::builtins() -> Self
 pub fn Schema::length(Self) -> Int32
 #alias("_[_]")
-pub fn Schema::slot(Self, @control.Control) -> Int32
+pub fn Schema::slot(Self, @control.Control) -> Int32?
 pub impl Default for Schema
+
+pub(all) struct ScoreImage(FixedArray[Int32])
+pub fn ScoreImage::body(Self) -> Int32
+pub fn ScoreImage::double(Self, Int32) -> Double
+#alias("_[_]")
+pub fn ScoreImage::get(Self, Int32) -> Int32
+pub fn ScoreImage::kind(Self) -> ScoreKind
+pub fn ScoreImage::long(Self, Int32) -> Int64
+pub fn ScoreImage::part(Self, Int32) -> PartRow
+pub fn ScoreImage::part_count(Self) -> Int32
+
+pub(all) enum ScoreKind {
+  Pattern
+  Song
+  RepeatingSong
+}
 
 type ScoreMatch
 
 type ScoreQuery
 
+pub(all) struct SectionRow(Int32)
+pub fn SectionRow::pattern(Self, ScoreImage) -> PatternTable
+pub fn SectionRow::rate_den(Self, ScoreImage) -> Int64
+pub fn SectionRow::rate_num(Self, ScoreImage) -> Int64
+
 type Span
 
+pub(all) struct StepEnds(Int32)
+pub fn StepEnds::end(Self, ScoreImage, Int32) -> Int32
+pub fn StepEnds::start(Self, ScoreImage, Int32) -> Int32
+
 // Type aliases
+pub using @clock_grid {type BoundarySide}
+
 pub using @clock_grid {type Position}
 
 // Traits

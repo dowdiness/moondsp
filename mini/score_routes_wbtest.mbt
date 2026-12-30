@@ -6,7 +6,7 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
   let vm = @score.ScoreVM()
   let eps = @time.Rational(1L, 1000000L)
   let w = score.words
-  let routes = @build.route_root(w, w[15])
+  let routes = @build.ScoreTables(w).part(0).route
   assert_true(routes > 0)
   for i in 0..<3 {
     let inner = -w[routes + i]
@@ -73,7 +73,7 @@ test "every gates its own branch on rhythm time and jux clears inner pan only" {
     PlaybackInput::text("note(\"60\").pan(saw).gain(saw).jux(rev()).pan(0.25)"),
   )
   let jux_words = jux.words
-  let table = @build.route_root(jux_words, jux_words[15])
+  let table = @build.ScoreTables(jux_words).part(0).route
   let zero_pos = @build.position(0L, 1L)
   @fixture.find_member_notes(
     q,
@@ -161,7 +161,7 @@ test "song occurrences reuse the route but each fade starts in its own section" 
 ///|
 test "a step provider keeps its own weighted slots outside the event clock" {
   let w = rank_score("s(\"bd\").fast(3).gain(\"0.25@2 ~ 1\").slow(2)").words
-  let binding = -@build.route_root(w, w[15])
+  let binding = -@build.ScoreTables(w).part(0).route
   let merge = w[binding + 1]
   let path = w[binding + 2]
   assert_eq(w[w[path + 1]], 16)

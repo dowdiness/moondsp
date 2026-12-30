@@ -26,7 +26,7 @@ pub fn copy_bindings(@core.ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn current(@core.Performance) -> @core.Program?
 
-pub fn effect_of(@core.ScoreQuery, Int32) -> Int32
+pub fn effect_of(@core.ScoreQuery, Int32) -> Int32?
 
 pub fn effect_reader(@core.ControlReader) -> @core.EffectReader
 
@@ -64,7 +64,7 @@ pub fn most_follower_reads(@core.Program, Int32) -> Int32
 
 pub fn next_member(@core.Performance) -> Bool
 
-pub fn next_part(@core.EffectReader) -> Int32
+pub fn next_part(@core.EffectReader) -> Int32?
 
 pub fn note_count(@core.ScoreQuery) -> Int32
 
@@ -104,7 +104,7 @@ pub fn signal_serial(@core.Follower, @control.Control) -> Int64
 
 pub fn sound(@core.ScoreQuery, Int32) -> Int32
 
-pub fn sounding_mark(@core.EffectReader, ReadOnlyArray[Int32]) -> Int32
+pub fn sounding_mark(@core.EffectReader, ReadOnlyArray[Int32]) -> Int32?
 
 pub fn source_atom(@core.ScoreQuery, Int32) -> Int64
 
@@ -134,9 +134,9 @@ pub fn Controls::Controls(slots? : Int32) -> Self
 #alias("_[_]")
 pub fn Controls::get(Self, @control.Control) -> @value.ControlValue
 pub fn Controls::iter2(Self) -> Iter2[@control.Control, Double]
+pub fn Controls::read_effect(Self, @core.EffectReader, Int32) -> Unit
 pub fn Controls::read_follow(Self, @core.Follower, @core.ControlReader, Int64) -> Bool
 pub fn Controls::read_onset(Self, @core.ControlReader, @core.ScoreQuery, Int32, schema? : Schema) -> Unit
-pub fn Controls::read_place(Self, @core.EffectReader, Int32) -> Unit
 pub fn Controls::schema(Self) -> Schema
 #alias("_[_]=_")
 pub fn Controls::set(Self, @control.Control, Double) -> Unit
@@ -148,7 +148,7 @@ type Schema
 pub fn Schema::Schema(ReadOnlyArray[@control.Control]) -> Self
 pub fn Schema::length(Self) -> Int32
 #alias("_[_]")
-pub fn Schema::slot(Self, @control.Control) -> Int32
+pub fn Schema::slot(Self, @control.Control) -> Int32?
 pub impl Default for Schema
 
 // Type aliases

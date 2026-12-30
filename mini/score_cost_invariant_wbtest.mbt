@@ -68,9 +68,7 @@ fn verify_score_cost_invariants(
     @meter.Tempo(120.0),
     @meter.SampleRate(48000.0),
   )
-  let image = ScoreImage(score.words)
-  let material = image.material_for_part(0)
-  let members = material.member_count(image)
+  let members = @build.ScoreTables(score.words).member_count()
   let mut max_onset_visits = 0
   let mut max_depth = 0
   let mut total_follow_samples = 0
@@ -442,7 +440,7 @@ test "Layer 3: deterministic SplitMix64 AST fuzzer enforces cost soundness" {
 }
 
 ///|
-test "Layer 4: real-writer per-operator oracle bounds calls, passes, emitted, depth, and reads" {
+test "Layer 4: real-writer per-operator oracle bounds visits, notes made, depth, and reads" {
   let q = @build.query_buffer()
   let bus = @build.control_reader()
   let controls = @read.Controls()
@@ -459,22 +457,20 @@ test "Layer 4: real-writer per-operator oracle bounds calls, passes, emitted, de
   ]
   for text in cases {
     let score = finish_score(PlaybackInput::text(text))
-    let image = ScoreImage(score.words)
-    let mat = image.material_for_part(0)
-    let members = mat.member_count(image)
+    let members = @build.ScoreTables(score.words).member_count()
     for w in 0..<45 {
       let lo = @time.Rational((w * 2).to_int64(), 45L)
       let hi = @time.Rational(((w + 1) * 2).to_int64(), 45L)
-      let mut calls = 0
-      let mut passes = 0
-      let mut emitted = 0
+      let mut node_visits = 0
+      let mut note_visits = 0
+      let mut notes_made = 0
       let mut deepest = 0
       let visits_before = @build.control_visits(bus)
       for idx in 0..<members {
         query_window(q, score, 0, idx, lo, hi)
-        calls += @build.node_visits(q)
-        passes += @build.note_visits(q)
-        emitted += @build.notes_made(q)
+        node_visits += @build.node_visits(q)
+        note_visits += @build.note_visits(q)
+        notes_made += @build.notes_made(q)
         deepest = deepest.max(@build.deepest_visit(q))
         for i in 0..<@build.note_count(q) {
           controls.read_onset(bus, q, i)
@@ -482,16 +478,16 @@ test "Layer 4: real-writer per-operator oracle bounds calls, passes, emitted, de
       }
       let reads = @build.control_visits(bus) - visits_before
       assert_true(
-        calls <= score.cost.calls,
-        msg="\{text}: calls \{calls} > \{score.cost.calls}",
+        node_visits <= score.cost.node_visits,
+        msg="\{text}: node_visits \{node_visits} > \{score.cost.node_visits}",
       )
       assert_true(
-        passes <= score.cost.passes,
-        msg="\{text}: passes \{passes} > \{score.cost.passes}",
+        note_visits <= score.cost.note_visits,
+        msg="\{text}: note_visits \{note_visits} > \{score.cost.note_visits}",
       )
       assert_true(
-        emitted <= score.cost.emitted,
-        msg="\{text}: emitted \{emitted} > \{score.cost.emitted}",
+        notes_made <= score.cost.notes_made,
+        msg="\{text}: notes_made \{notes_made} > \{score.cost.notes_made}",
       )
       assert_true(
         deepest <= score.cost.depth,

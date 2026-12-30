@@ -6,53 +6,99 @@ pub const PROGRAM_WORDS : Int32 = 24576
 pub const MEMBER_LIMIT : Int32 = 256
 
 ///|
-pub const SCORE_ROWS = 512
+pub const NOTE_LIMIT : Int32 = 512
 
 ///|
 pub const READ_LIMIT : Int32 = 8192
 
 ///|
-pub fn onset_reads(p : Program) -> Int32 {
-  p.image[p.playable_words + 10]
+/// A compiled score that can be played.
+struct Program {
+  image : ScoreImage
+  playable_words : Int32
+  /// A pattern is one part.
+  part_count : Int32
+  is_pattern : Bool
+  ticks : Int64
 }
 
 ///|
-pub const RAMP = 0
+let no_image : ScoreImage = ScoreImage([])
 
 ///|
-pub const SINE = 1
-
-///|
-pub const COSINE = 2
-
-///|
-pub const SAW = 3
-
-///|
-pub const ISAW = 4
-
-///|
-pub const TRI = 5
-
-///|
-pub const SQUARE = 6
-
-///|
-let score_controls : ReadOnlyArray[@control.Control] = @control.Control::all()
-
-///|
-pub fn member_count(m : PartContent) -> Int32 {
-  m.image[m.root + 1]
+let no_program : Program = {
+  image: no_image,
+  playable_words: 0,
+  part_count: 0,
+  is_pattern: false,
+  ticks: 0L,
 }
 
 ///|
-pub fn part_count(p : Program) -> Int32 {
-  p.count
+/// `words` as a program. The first `playable_words` are what plays, and the rest only
+/// compares.
+pub fn seal(words : FixedArray[Int32], playable_words : Int32) -> Program {
+  let image = ScoreImage(words)
+  if image.kind() is RepeatingSong {
+    let window = playable_words + MEASURED_WINDOW
+    words[HEADER_HIGHEST_TEMPO] = highest_tempo_for(
+      image.song_length_num(),
+      image.song_length_den(),
+      image.long(window),
+      image.long(window + 2),
+    )
+  }
+  let is_pattern = image.kind() is Pattern
+  {
+    image,
+    playable_words,
+    part_count: if is_pattern {
+      1
+    } else {
+      image.part_count()
+    },
+    is_pattern,
+    ticks: image.long(playable_words + MEASURED_TICKS),
+  }
+}
+
+///|
+/// Compare period >= max_window * milli / 1_000_000. The reduced window
+/// factors are bounded by 65536 * 1_000_000 and 384000 * 240000.
+fn highest_tempo_for(
+  n : Int64,
+  d : Int64,
+  width : Int64,
+  grid : Int64,
+) -> Int32 {
+  let scale = grid * 1000000L
+  let high = @clock_grid.wide_high(n, scale)
+  let low = (n * scale).reinterpret_as_uint64()
+  let mut lo = 0
+  let mut hi = 1000001
+  while hi - lo > 1 {
+    let mid = (lo + hi) / 2
+    let span = width * mid.to_int64()
+    let other = @clock_grid.wide_high(d, span)
+    if high > other ||
+      (high == other && low >= (d * span).reinterpret_as_uint64()) {
+      lo = mid
+    } else {
+      hi = mid
+    }
+  }
+  lo
+}
+
+///|
+/// The numbers from which `seal` makes `program` again.
+pub fn words(program : Program) -> FixedArray[Int32] {
+  program.image.0
 }
 
 ///|
 pub fn word_count(program : Program) -> Int32 {
-  program.image.length()
+  program.image.0.length()
 }
 
 ///|
@@ -61,20 +107,21 @@ pub fn playable_words(program : Program) -> Int32 {
 }
 
 ///|
+/// The most reads that the notes of one block can cost.
+pub fn onset_reads(program : Program) -> Int32 {
+  program.image[program.playable_words + MEASURED_ONSET_READS]
+}
+
+///|
+/// The most reads that following one note of `pool` can cost in one block.
+pub fn most_follower_reads(program : Program, pool : Int32) -> Int32 {
+  program.image[program.playable_words + MEASURED_WORDS + pool]
+}
+
+///|
 /// The settings that the score was written with, in the order in which they were written.
 pub fn written_setting(program : Program, index : Int32) -> Double {
-  score_i64(program.image, 2 + 2 * index).reinterpret_as_double()
-}
-
-///|
-/// The numbers from which `seal` makes `program` again.
-pub fn words(program : Program) -> FixedArray[Int32] {
-  program.image
-}
-
-///|
-pub fn most_follower_reads(program : Program, pool : Int32) -> Int32 {
-  program.image[program.playable_words + 13 + pool]
+  program.image.written_setting(index)
 }
 
 ///|
@@ -84,64 +131,45 @@ pub fn encode_tempo(bpm : Double) -> Int32 raise @meter.TempoOutOfRange {
 
 ///|
 pub fn tempo(program : Program) -> @meter.Tempo {
-  @meter.Tempo::from_valid_milli(program.image[0])
+  @meter.Tempo::from_valid_milli(program.image.milli_bpm())
 }
 
 ///|
 pub fn fits_tempo(program : Program, tempo : @meter.Tempo) -> Bool {
-  tempo.milli_bpm() <= program.image[1]
+  tempo.milli_bpm() <= program.image.highest_milli_bpm()
 }
 
 ///|
-struct Program {
-  image : FixedArray[Int32]
-  playable_words : Int32
-  count : Int32
-  table : Int32
-  is_pattern : Bool
-  ticks : Int64
+pub fn part_count(program : Program) -> Int32 {
+  program.part_count
 }
 
 ///|
-struct PartContent {
-  mut image : FixedArray[Int32]
-  mut ticks : Int64
-  mut root : Int32
-  mut placement : Int32
-  mut count : Int32
+pub fn is_song(program : Program) -> Bool {
+  !program.is_pattern
 }
 
 ///|
-fn blank() -> PartContent {
-  { image: no_image, ticks: 0L, root: 0, placement: 0, count: 0, }
+/// How long a song is until it ends or repeats. A pattern has none.
+pub fn song_duration(program : Program) -> @time.Rational? {
+  if program.is_pattern {
+    None
+  } else {
+    let { image, .. } = program
+    Some(@time.Rational(image.song_length_num(), image.song_length_den()))
+  }
 }
 
 ///|
-fn select(m : PartContent, p : Program, i : Int32) -> Unit {
-  m.image = p.image
-  m.ticks = p.ticks
-  m.placement = if p.is_pattern { 0 } else { p.placement(i) }
+pub fn finite_end(program : Program) -> @time.Rational? {
+  guard program.image.kind() is Song else { return None }
+  song_duration(program)
 }
 
 ///|
-/// Where part `i` of a song is written.
-fn Program::placement(self : Program, i : Int32) -> Int32 {
-  self.table + 5 + self.count + 10 * i
-}
-
-///|
-fn load_bounds(m : PartContent, p : Program) -> Unit {
-  let w = p.image
-  m.root = if p.is_pattern { p.table } else { w[w[m.placement + 1]] }
-  m.count = w[m.root + 1]
-}
-
-///|
-pub fn part_content(p : Program, i : Int32) -> PartContent {
-  let m = blank()
-  select(m, p, i)
-  load_bounds(m, p)
-  m
+pub fn end_cycle(program : Program) -> Double {
+  let { image, .. } = program
+  image.song_length_num().to_double() / image.song_length_den().to_double()
 }
 
 ///|
@@ -153,16 +181,15 @@ pub const OPEN_END : Int64 = -1L
 pub const END_OUT_OF_RANGE : Int64 = -2L
 
 ///|
-pub fn stop_tick(p : Program, grid : @meter.TickGrid) -> Int64 {
-  if p.ticks != grid.ticks_per_cycle() {
+pub fn stop_tick(program : Program, grid : @meter.TickGrid) -> Int64 {
+  if program.ticks != grid.ticks_per_cycle() {
     abort("wrong score format")
   }
-  if p.image[14] != 1 {
-    return OPEN_END
-  }
+  let { image, .. } = program
+  guard image.kind() is Song else { return OPEN_END }
   let tick = grid.endpoint_tick(
-    score_i64(p.image, p.table),
-    score_i64(p.image, p.table + 2),
+    image.song_length_num(),
+    image.song_length_den(),
   )
   if tick < 0L {
     END_OUT_OF_RANGE
@@ -172,7 +199,59 @@ pub fn stop_tick(p : Program, grid : @meter.TickGrid) -> Int64 {
 }
 
 ///|
-pub fn end_cycle(p : Program) -> Double {
-  score_i64(p.image, p.table).to_double() /
-  score_i64(p.image, p.table + 2).to_double()
+/// What one part of a score plays, loaded into an object that is used again.
+struct PartContent {
+  mut image : ScoreImage
+  mut ticks : Int64
+  /// Where the song has it. A pattern is not in a song.
+  mut row : PartRow?
+  mut pattern : PatternTable
+  mut member_count : Int32
+}
+
+///|
+fn PartContent::PartContent() -> PartContent {
+  {
+    image: no_image,
+    ticks: 0L,
+    row: None,
+    pattern: PatternTable(0),
+    member_count: 0,
+  }
+}
+
+///|
+/// Where it is. `load_pattern` reads what it plays, if it plays in a block at all.
+fn PartContent::select(
+  self : PartContent,
+  program : Program,
+  part : Int32,
+) -> Unit {
+  let { image, ticks, is_pattern, .. } = program
+  self.image = image
+  self.ticks = ticks
+  self.row = if is_pattern { None } else { Some(image.part(part)) }
+}
+
+///|
+fn PartContent::load_pattern(self : PartContent) -> Unit {
+  let { image, row, .. } = self
+  self.pattern = match row {
+    None => PatternTable(image.body())
+    Some(row) => row.section(image).pattern(image)
+  }
+  self.member_count = self.pattern.member_count(image)
+}
+
+///|
+pub fn part_content(program : Program, part : Int32) -> PartContent {
+  let content = PartContent()
+  content.select(program, part)
+  content.load_pattern()
+  content
+}
+
+///|
+pub fn member_count(content : PartContent) -> Int32 {
+  content.member_count
 }

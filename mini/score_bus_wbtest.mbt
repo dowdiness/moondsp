@@ -106,7 +106,6 @@ test "a large absolute cycle does not round saw up to the next cycle" {
 
 ///|
 test "opaque material cannot hide an over-deep control clock" {
-  let q = @build.query_buffer()
   for depth in [63, 64, 65] {
     let defs = Array::makei(depth - 1, i => "let a\{i+1}=a\{i}.rev();").join("")
     let text = "let a0=note(\"60\").gain(saw);\{defs}a\{depth-1}.jux(rev())"
@@ -114,20 +113,29 @@ test "opaque material cannot hide an over-deep control clock" {
     if depth > 64 {
       assert_true(result is Err(OverLimit(Nesting(64))))
     } else {
-      let w = result.unwrap().words
-      let program = @build.seal(w, 0)
-      let pos = @build.position(1L, 4L)
-      @fixture.find_member_notes(
-        q,
-        @build.part_content(program, 0),
-        0,
-        pos,
-        pos,
-        1L,
-      )
-      let value = test_read_control(q, 1, @build.control_reader(), Gain)
-      assert_eq(value.get(), Some(if depth == 64 { 0.25 } else { 0.75 }))
+      assert_true(result is Ok(_))
     }
+  }
+}
+
+///|
+test "a control is read through as many mirrors as a text can write" {
+  let q = @build.query_buffer()
+  let mirrored = count => {
+    "note(\"60\").gain(saw)\{Array::make(count, ".rev()").join("")}"
+  }
+  for count in [29, 30] {
+    let score = finish_score(PlaybackInput::text(mirrored(count)))
+    let value = query_control_at(
+      q,
+      @build.control_reader(),
+      score,
+      Gain,
+      1L,
+      4L,
+      0L,
+    )
+    assert_eq(value.get(), Some(if count == 30 { 0.25 } else { 0.75 }))
   }
 }
 

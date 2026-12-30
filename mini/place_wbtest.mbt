@@ -49,7 +49,7 @@ fn places(text : String) -> String raise {
     .collect()
     .join(" ")
   let query = @build.query_buffer()
-  let notes : Array[(Double, Int32)] = []
+  let notes : Array[(Double, Int32?)] = []
   let zero = @time.Rational(0L, 1L)
   let two = @time.Rational(2L, 1L)
   for part in 0..<sections.length().max(1) {
@@ -67,7 +67,7 @@ fn places(text : String) -> String raise {
     }
   }
   notes.sort()
-  "\{effects} | \{notes.map(note => "\{note.0}:\{name(note.1)}").join(" ")}"
+  "\{effects} | \{notes.map(note => "\{note.0}:\{name(note.1.unwrap_or(-1))}").join(" ")}"
 }
 
 ///|
@@ -186,7 +186,7 @@ test "what is about sound is read by the notes up to the first effect only" {
   let b = @build.control_reader()
   let read = (text : String, key) => {
     let score = compile_places(text)
-    let route = @build.route_root(score.words, score.words[15])
+    let route = @build.ScoreTables(score.words).part(0).route
     let value = query_control_at(q, b, score, key, 0L, 1L, 0L).get()
     (value, @build.follower_read_cost(score.words, route, [key]) > 0)
   }

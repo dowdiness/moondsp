@@ -26,13 +26,20 @@ pub fn rotation(Int64, Int64) -> Int64
 
 pub fn scramble_offset(slot~ : Int64, slots~ : Int64, threshold~ : UInt64, jump_draw~ : UInt64, target_draw~ : UInt64) -> Int64
 
-pub fn uniform_slot_index(Position, Int32, Bool) -> Int32
+pub fn uniform_slot_index(Position, Int32, BoundarySide) -> Int32
 
 pub fn wide_high(Int64, Int64) -> UInt64
 
 // Errors
 
 // Types and methods
+#derive(Eq)
+pub(all) enum BoundarySide {
+  Before
+  After
+}
+pub fn BoundarySide::flipped(Self) -> Self
+
 pub struct Position {
   mut cycle : Int64
   mut num : Int64
@@ -40,11 +47,13 @@ pub struct Position {
 }
 pub fn Position::Position() -> Self
 pub fn Position::copy(Self) -> Self
-pub fn Position::cycle_at(Self, Bool) -> Int64
+pub fn Position::copy_from(Self, Self) -> Unit
+pub fn Position::cycle_at(Self, BoundarySide) -> Int64
 pub fn Position::fits_fraction(Self) -> Bool
 pub fn Position::from_tick(Self, Int64, Int64) -> Unit
+pub fn Position::is_at(Self, Self) -> Bool
 pub fn Position::numerator(Self) -> Int64
-pub fn Position::phase_at(Self, Bool) -> Int64
+pub fn Position::phase_at(Self, BoundarySide) -> Int64
 pub fn Position::set_cycle(Self, Int64, Int64, Int64) -> Unit
 pub fn Position::set_fraction(Self, Int64, Int64) -> Unit
 pub fn Position::try_change_rate(Self, rate_num~ : Int64, rate_den~ : Int64, offset~ : Int64, anchor~ : Int64) -> Bool

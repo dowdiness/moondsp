@@ -242,7 +242,7 @@ test "reordering at the query limit preserves each duplicate's predecessor" {
   let a = finish_score(PlaybackInput::text(source))
   let b = finish_score(PlaybackInput::text("note(\"64,\{voices}\")"))
   let result = @build.compare_scores(a.program, b.program)
-  assert_eq(a.cost.events, MAX_EVENTS_PER_QUERY)
+  assert_eq(a.cost.notes, MAX_EVENTS_PER_QUERY)
   let active = FixedArray::makei(count, i => i.to_int64() + 1L)
   let rows = FixedArray::make(count, -1L)
   assert_eq(

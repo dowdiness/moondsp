@@ -249,9 +249,8 @@ fn ScoreWriter::project_loop(
   at : Int32,
   live~ : Bool = true,
 ) -> ProjectedScore raise SourceProblem {
-  let body = 14
   let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
-  self.words[body] = 0
+  self.words[@build.HEADER_KIND] = @build.KIND_PATTERN
   let places = PlaceTable()
   let (material, origins) = self.write_material(
     root,
@@ -260,7 +259,7 @@ fn ScoreWriter::project_loop(
     live~,
     places~,
   )
-  self.words[body + 1] = material
+  self.words[@build.HEADER_BODY] = material
   { music: Some(music), member_origins: [origins], places: places.finish([0]), }
 }
 
@@ -311,15 +310,18 @@ fn ScoreWriter::project(
   match written.body {
     Loop(root, _) => self.project_loop(root, written.at, live~)
     Arrangement(arrangement) => {
-      let body = 14
       let places = PlaceTable()
       let (table, member_origins) = self.write_arrangement(
         arrangement,
         written.at,
         places~,
       )
-      self.words[body] = if arrangement.repeat { 2 } else { 1 }
-      self.words[body + 1] = table
+      self.words[@build.HEADER_KIND] = if arrangement.repeat {
+        @build.KIND_REPEATING_SONG
+      } else {
+        @build.KIND_SONG
+      }
+      self.words[@build.HEADER_BODY] = table
       {
         music: None,
         member_origins,

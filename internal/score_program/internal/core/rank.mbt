@@ -1,9 +1,12 @@
 ///|
-pub const OVERLAY : Int32 = 12
-
-///|
+/// Goes through what the members of a pattern play, in the order of a table that the
+/// compiler wrote, and gives each a rank. Members of two scores that have one rank play
+/// the same.
+///
+/// A row of the table is a key: its height, its operation, its values, and the ranks of
+/// its children. A stack has its layers in lists, which several stacks can share.
 struct RankCursor {
-  words : FixedArray[Int32]
+  image : ScoreImage
   table : Int32
   ranks : FixedArray[Int32]
   key : Array[Int32]
@@ -12,12 +15,18 @@ struct RankCursor {
 }
 
 ///|
-pub fn rank_cursor(words : FixedArray[Int32], used : Int32) -> RankCursor {
-  let table = if words[14] == 0 { words[used - 1] } else { 0 }
+/// Only a pattern has the table. The members of a song start afresh.
+pub fn rank_cursor(image : ScoreImage, playable_words : Int32) -> RankCursor {
+  let (table, rows) = if image.kind() is Pattern {
+    let table = image[playable_words - 1]
+    (table, image[table])
+  } else {
+    (0, 0)
+  }
   {
-    words,
+    image,
     table,
-    ranks: FixedArray::make(if words[14] == 0 { words[table] } else { 0 }, -1),
+    ranks: FixedArray::make(rows, -1),
     key: [],
     pending: [],
     next: 0,
@@ -31,31 +40,32 @@ pub fn ranks(cursor : RankCursor) -> FixedArray[Int32] {
 
 ///|
 fn RankCursor::read(self : RankCursor) -> Unit {
-  let words = self.words
-  self.key.clear()
-  if self.next == self.ranks.length() {
+  let { image, table, ranks, key, pending, .. } = self
+  key.clear()
+  if self.next == ranks.length() {
     return
   }
-  let row = words[self.table + 1 + self.next]
-  let end = row + 4 + words[row + 2]
+  let row = image[table + 1 + self.next]
+  let end = row + 4 + image[row + 2]
   for i in row..<end {
-    self.key.push(words[i])
+    key.push(image[i])
   }
-  if words[row + 1] == OVERLAY {
-    self.pending.push(words[end])
-    while self.pending.pop() is Some(edge) {
-      if edge >= 0 {
-        self.key.push(self.ranks[edge])
+  if operations[image[row + 1]] is Stack {
+    // A layer below 0 says where another list of layers is.
+    pending.push(image[end])
+    while pending.pop() is Some(layer) {
+      if layer >= 0 {
+        key.push(ranks[layer])
       } else {
-        let pos = -1 - edge
-        for i = words[pos]; i > 0; i = i - 1 {
-          self.pending.push(words[pos + i])
+        let list = -1 - layer
+        for i = image[list]; i > 0; i = i - 1 {
+          pending.push(image[list + i])
         }
       }
     }
   } else {
-    for i in 0..<words[end - 1] {
-      self.key.push(self.ranks[words[end + i]])
+    for i in 0..<image[end - 1] {
+      key.push(ranks[image[end + i]])
     }
   }
 }
@@ -89,17 +99,17 @@ pub fn joint_ranks(a : RankCursor, b : RankCursor) -> Unit {
   b.read()
   let mut rank = 0
   while !a.key.is_empty() || !b.key.is_empty() {
-    let cmp = if a.key.is_empty() {
+    let order = if a.key.is_empty() {
       1
     } else if b.key.is_empty() {
       -1
     } else {
       compare_music(a.key, b.key)
     }
-    if cmp <= 0 {
+    if order <= 0 {
       a.take(rank)
     }
-    if cmp >= 0 {
+    if order >= 0 {
       b.take(rank)
     }
     rank += 1

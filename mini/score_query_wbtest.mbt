@@ -81,15 +81,11 @@ fn query_window(
 fn row_note(e : @build.FoundNote, w : FixedArray[Int32]) -> @palette.Note {
   let p = @build.note_written_as(e)
   let pitch = match w[p] {
-    3 => score_i64(w, p + 5).reinterpret_as_double()
-    4 => w[p + 5 + @build.note_tone(e)].to_double()
+    @build.TAG_NOTE => read_serial(w, p + 5).reinterpret_as_double()
+    @build.TAG_CHORD => w[p + 5 + @build.note_tone(e)].to_double()
     _ => abort("not a sounding row")
   }
-  let chooser = if @build.note_played_by(e) != 0 {
-    @build.note_played_by(e)
-  } else {
-    p
-  }
+  let chooser = @build.note_played_by(e).unwrap_or(p)
   @palette.Note(@palette.Catalog::standard().sound_at(w[chooser + 4]), pitch~)
 }
 
@@ -179,9 +175,9 @@ fn check_window(
   let w = score.words
   let bus = @build.control_reader()
   let binding = @read.follower()
-  let image = ScoreImage(w)
-  let material = image.material_for_part(part)
-  let member_count = material.member_count(image)
+  let member_count = @read.member_count(
+    @build.part_content(score.program, part),
+  )
   let mut calls = 0
   let mut passes = 0
   let mut events = 0
@@ -206,16 +202,19 @@ fn check_window(
         @read.follower_reads(binding) <=
         @read.most_follower_reads(score.program, pool),
       )
-      let atom_serial = score_i64(
+      let atom_serial = read_serial(
         w,
         @build.note_written_as(e) + 4 + w[@build.note_written_as(e) + 2],
       )
       let refs : Array[(Int64, Int64, Int64)] = []
-      let ref_count = @build.note_reference_count(e)
-      for j in 0..<ref_count {
-        let pos = @build.note_references(e)[ref_count - j - 1] + 5
+      for reference in @build.note_references(e).rev() {
+        let pos = reference + 5
         refs.push(
-          (score_i64(w, pos), score_i64(w, pos + 2), score_i64(w, pos + 4)),
+          (
+            read_serial(w, pos),
+            read_serial(w, pos + 2),
+            read_serial(w, pos + 4),
+          ),
         )
       }
       let onset_controls = @read.Controls()
@@ -276,10 +275,10 @@ fn check_window(
     )
   }
   assert_true(
-    calls <= score.cost.calls &&
-    passes <= score.cost.passes &&
-    events <= score.cost.events &&
-    emitted <= score.cost.emitted,
+    calls <= score.cost.node_visits &&
+    passes <= score.cost.note_visits &&
+    events <= score.cost.notes &&
+    emitted <= score.cost.notes_made,
   )
   assert_true(@build.control_visits(bus) <= score.cost.reads)
 }
@@ -505,7 +504,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
     words[used - 1] = score.words[prefix - 1]
     let audit : ScoreAudit = {
       catalog: @palette.Catalog::standard(),
-      witness: new_witness(words),
+      analyzer: cost_analyzer(words),
       at: 17,
       used,
       parts: [],
@@ -543,7 +542,7 @@ test "separate image, comparison, window and event limits are inclusive" {
   let input = PlaybackInput::text("note(\"60\").fast(255)")
   let wide = @pattern.QueryWindow::from_span(one_cycle).unwrap()
   let score = finish_score(input, window=wide)
-  assert_eq(score.cost.events, 256)
+  assert_eq(score.cost.notes, 256)
   for delta in [-1, 0, 1] {
     let writer : ScoreWriter = {
       words: FixedArray::make(@read.playable_words(score.program) + delta, -1),
@@ -553,7 +552,7 @@ test "separate image, comparison, window and event limits are inclusive" {
     assert_eq(result is Ok(_), delta >= 0)
     let audit : ScoreAudit = {
       catalog: @palette.Catalog::standard(),
-      witness: new_witness(score.words),
+      analyzer: cost_analyzer(score.words),
       at: 12,
       used: @read.playable_words(score.program),
       parts: [],
@@ -569,7 +568,7 @@ test "separate image, comparison, window and event limits are inclusive" {
       e => Err(e)
     }
     assert_eq(accepted is Ok(_), delta <= 0)
-    assert_true(finish_score(candidate).cost.events < 256)
+    assert_true(finish_score(candidate).cost.notes < 256)
   }
 }
 
@@ -578,8 +577,8 @@ test "repeating windows charge the last and first occurrences together" {
   let body = "song(section(\"a\",1,note(\"60,62\")),section(\"b\",1,silence()),part(\"x\",\"a\"),part(\"y\",\"b\"),part(\"z\",\"a\"))"
   let once = finish_score(PlaybackInput::text(body))
   let looping = finish_score(PlaybackInput::text(body + ".repeat()"))
-  assert_eq(once.cost.events, 4)
-  assert_eq(looping.cost.events, 8)
+  assert_eq(once.cost.notes, 4)
+  assert_eq(looping.cost.notes, 8)
   let wide = @pattern.QueryWindow::from_span(@time.Rational::from_int(6)).unwrap()
   let repeated = finish_score(
     PlaybackInput::text(body + ".repeat()"),
@@ -588,7 +587,7 @@ test "repeating windows charge the last and first occurrences together" {
   // Four full sounding sections and one split section, never two splits. Two
   // notes sound together for at most six cycles, and each of the five clips
   // both of its notes at both ends.
-  assert_eq(repeated.cost.events, 2 * 6 + 5 * 2 * 2)
+  assert_eq(repeated.cost.notes, 2 * 6 + 5 * 2 * 2)
 }
 
 ///|
@@ -599,15 +598,15 @@ test "query budgets saturate independently before multiplication can wrap" {
       cost in [
         {
           ..empty_cost,
-          calls: @build.Amount::fixed(@build.Cost(3500 + delta)),
+          node_visits: @build.Amount::fixed(@build.Cost(3500 + delta)),
         },
         {
           ..empty_cost,
-          passes: @build.Amount::fixed(@build.Cost(3500 + delta)),
+          note_visits: @build.Amount::fixed(@build.Cost(3500 + delta)),
         },
         {
           ..empty_cost,
-          emitted: @build.Amount::fixed(@build.Cost(512 + delta)),
+          notes_made: @build.Amount::fixed(@build.Cost(512 + delta)),
         },
         {
           ..empty_cost,
@@ -616,7 +615,7 @@ test "query budgets saturate independently before multiplication can wrap" {
       ] {
       let audit : ScoreAudit = {
         catalog: @palette.Catalog::standard(),
-        witness: new_witness(score.words),
+        analyzer: cost_analyzer(score.words),
         at: 0,
         parts: [],
         used: @read.playable_words(score.program),
@@ -644,9 +643,9 @@ test "query budgets saturate independently before multiplication can wrap" {
         }
       })
       for c in [large, larger, large + cost] {
-        assert_eq(c.calls.count.0, spent.calls)
-        assert_eq(c.passes.count.0, spent.passes)
-        assert_eq(c.emitted.count.0, spent.emitted)
+        assert_eq(c.node_visits.count.0, spent.node_visits)
+        assert_eq(c.note_visits.count.0, spent.note_visits)
+        assert_eq(c.notes_made.count.0, spent.notes_made)
         assert_eq(c.reads.count.0, spent.reads)
       }
     }
@@ -660,12 +659,12 @@ test "an export over the counting cap keeps its verdict and its image" {
   let score = finish_score(PlaybackInput::text("note(\"60\")"))
   for
     cost in [
-      { ..empty_cost, calls: @build.Amount::fixed(@build.Cost(3500)), },
-      { ..empty_cost, passes: @build.Amount::fixed(@build.Cost(3500)), },
+      { ..empty_cost, node_visits: @build.Amount::fixed(@build.Cost(3500)), },
+      { ..empty_cost, note_visits: @build.Amount::fixed(@build.Cost(3500)), },
     ] {
     let audit : ScoreAudit = {
       catalog: @palette.Catalog::standard(),
-      witness: new_witness(score.words),
+      analyzer: cost_analyzer(score.words),
       at: 0,
       parts: [cost.map(amount => amount.times(@build.Cost(20)))],
       used: @read.playable_words(score.program),
@@ -682,24 +681,24 @@ test "an export over the counting cap keeps its verdict and its image" {
     )
     let cap = CONSTRUCTION_LIMIT + 1
     assert_eq(
-      compiled.cost.calls,
-      if cost.calls.count > @build.Cost(0) {
+      compiled.cost.node_visits,
+      if cost.node_visits.count > @build.Cost(0) {
         cap
       } else {
         0
       },
     )
     assert_eq(
-      compiled.cost.passes,
-      if cost.passes.count > @build.Cost(0) {
+      compiled.cost.note_visits,
+      if cost.note_visits.count > @build.Cost(0) {
         cap
       } else {
         0
       },
     )
     let at = audit.used + 6
-    assert_eq(compiled.words[at], compiled.cost.calls)
-    assert_eq(compiled.words[at + 1], compiled.cost.passes)
+    assert_eq(compiled.words[at], compiled.cost.node_visits)
+    assert_eq(compiled.words[at + 1], compiled.cost.note_visits)
   }
 }
 
@@ -708,7 +707,7 @@ test "a saturated cost is refused as an overflow, not as a measured total" {
   let score = finish_score(PlaybackInput::text("note(\"60\")"))
   let audit : ScoreAudit = {
     catalog: @palette.Catalog::standard(),
-    witness: new_witness(score.words),
+    analyzer: cost_analyzer(score.words),
     at: 0,
     parts: [
       { ..empty_cost, reads: @build.Amount::fixed(@build.Cost(8193)), }.map(amount => {

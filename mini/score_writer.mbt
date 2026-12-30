@@ -417,7 +417,7 @@ fn ScoreWriter::emit(
   self.words[offset + 2] = start - offset - 4 - self.words[offset + 1]
   match op {
     Control(_, _, Provider(provider)) | Given(_, provider) =>
-      word(@build.encode_control_work(0, has_ramp=provider.has_ramp))
+      word(@build.provider_word(0, is_one_shot=provider.has_ramp))
     Note(_, atom, _) | Chord(_, _, atom, _) =>
       self.pair(atom.map(id => id.serial).unwrap_or(0L), at)
     Signal(_, _, Some(atom)) => self.pair(atom.serial, at)

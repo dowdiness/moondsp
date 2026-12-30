@@ -5,13 +5,12 @@
 const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
 
 ///|
-/// Total bits in the inline 2-word (`keys_lo`, `keys_hi`) `Follower` mask.
-const FOLLOWER_MASK_BITS : Int32 = 128
+/// The controls that every instrument has.
+let score_controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
-/// Maximum continuously-followed instrument parameters representable in the
-/// 2-word (128-bit) inline `Follower` mask alongside the built-in controls.
-let max_follow_slots : Int32 = FOLLOWER_MASK_BITS - score_controls.length()
+/// How many parameters that are followed one instrument can have beside them.
+let max_follow_slots : Int32 = CONTROL_SET_LIMIT - score_controls.length()
 
 ///|
 /// Immutable per-instrument dense control layout mapping the 23 built-in
@@ -92,7 +91,7 @@ pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
   }
   let follow_count = follows.length()
   guard follow_count <= max_follow_slots else {
-    abort("follow param count exceeds 128-bit follower mask")
+    abort("an instrument has more parameters to follow than a ControlSet holds")
   }
   let param_count = follow_count + onsets.length()
   if param_count == 0 {
@@ -170,60 +169,54 @@ pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
 }
 
 ///|
-fn Schema::slot_of_encoded(self : Schema, code : Int32) -> Int32 {
+fn Schema::slot_of_encoded(self : Schema, code : Int32) -> Int32? {
   let base = score_controls.length()
   if code >= 0 && code < base {
-    return code
+    return Some(code)
   }
-  if self.instrument < 0 ||
-    @control.Control::encoded_instrument(code) != self.instrument {
-    return -1
+  guard self.instrument >= 0 &&
+    @control.Control::encoded_instrument(code) == self.instrument else {
+    return None
   }
   let local_slot = @control.Control::encoded_local_slot(code)
-  if local_slot < 0 {
-    return -1
-  }
+  guard local_slot >= 0 else { return None }
   if local_slot < self.direct.length() {
-    return self.direct[local_slot]
+    let slot = self.direct[local_slot]
+    return if slot >= 0 { Some(slot) } else { None }
   }
-  if local_slot < DIRECT_PARAM_SLOT_CAP {
-    return -1
-  }
+  guard local_slot >= DIRECT_PARAM_SLOT_CAP else { return None }
   let mut lo = 0
   let mut hi = self.sparse_local_slots.length()
   while lo < hi {
     let mid = (lo + hi) >> 1
     let cur = self.sparse_local_slots[mid]
     if cur == local_slot {
-      return self.sparse_slots[mid]
+      return Some(self.sparse_slots[mid])
     } else if cur < local_slot {
       lo = mid + 1
     } else {
       hi = mid
     }
   }
-  -1
+  None
 }
 
 ///|
-/// Resolve `key` to its dense slot index (`0 ..< self.length()`), or `-1` if
-/// absent from this schema.
+/// The place of `key` among the controls of this instrument, if it is one of them.
 #alias("_[_]")
-pub fn Schema::slot(self : Schema, key : @control.Control) -> Int32 {
+pub fn Schema::slot(self : Schema, key : @control.Control) -> Int32? {
   self.slot_of_encoded(key.encode())
 }
 
 ///|
-fn Schema::follow_bit(self : Schema, key : @control.Control) -> Int32 {
-  if !key.follows() {
-    return -1
+/// The same for a control that a sounding note can follow.
+fn Schema::followed_slot(self : Schema, key : @control.Control) -> Int32? {
+  guard key.follows() &&
+    self.slot(key) is Some(slot) &&
+    slot < score_controls.length() + self.follow_count else {
+    return None
   }
-  let slot = self.slot(key)
-  if slot >= 0 && slot < score_controls.length() + self.follow_count {
-    slot
-  } else {
-    -1
-  }
+  Some(slot)
 }
 
 ///|
