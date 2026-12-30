@@ -80,7 +80,7 @@ fn rendered(text : String, log~ : Bool = false) -> Rendering raise {
 ///|
 fn performed(text : String, log~ : Bool = false) -> Performance raise {
   let job = Job(loaded(text))
-  let performance = job.start(log~)
+  let performance = job.start(log~, notes=false)
   defer job.stop()
   while performance.next_block() {
     ()

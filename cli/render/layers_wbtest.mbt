@@ -206,7 +206,7 @@ test "a let inside itself twice, or stolen from, counts only its own notes" {
 ///|
 test "a stopped performance counts nothing more" {
   let job = Job(loaded("bpm(480); let hat = s(\"hh*64\"); hat"))
-  let performance = job.start(log=false)
+  let performance = job.start(log=false, notes=false)
   assert_true(performance.next_block())
   let layer = performance.meter.layers[0]
   job.stop()

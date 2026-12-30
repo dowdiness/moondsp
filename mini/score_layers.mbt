@@ -240,6 +240,14 @@ struct ScoreLayer {
   /// The name of a `let` or the code of a branch, cut to fit in a table.
   name : String
   uses : Set[String?]
+  code : Array[CodePiece]
+}
+
+///|
+/// A piece of code, which is the name of a used `let` or what is between two.
+priv struct CodePiece {
+  text : String
+  is_let : Bool
 }
 
 ///|
@@ -254,6 +262,28 @@ pub fn ScoreLayer::at(self : ScoreLayer) -> Int32? {
     Definition(definition) => Some(definition.span.start)
     Branch(branch, _) => Some(branch.span.start)
     Rest => None
+  }
+}
+
+///|
+/// Its code, that of a `let` without its name, as `rename` calls the `let`s it uses.
+/// Comments and the space between words are left out. It is empty for the notes of a song
+/// outside every `let`.
+pub fn ScoreLayer::code(
+  self : ScoreLayer,
+  rename~ : (String) -> String,
+) -> String {
+  self.code
+  .map(piece => if piece.is_let { rename(piece.text) } else { piece.text })
+  .join("")
+}
+
+///|
+/// The name of the `let` that it is.
+pub fn ScoreLayer::definition(self : ScoreLayer) -> String? {
+  match self.scope {
+    Definition({ name, .. }) => Some(name)
+    Branch(_) | Rest => None
   }
 }
 
@@ -324,7 +354,12 @@ pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
   }
   let layers : Array[ScoreLayer] = [
     for d in sources.definitions() if uses.get(d.name) is Some(used) => {
-      { scope: Definition(d), name: excerpt(d.name[:]), uses: used, }
+      {
+        scope: Definition(d),
+        name: excerpt(d.name[:]),
+        uses: used,
+        code: sources.pieces(sources.body(d)),
+      }
     }
   ]
   if sources.origins is Some(origins) {
@@ -337,15 +372,71 @@ pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
         scope: Branch(branch, origins.serials_in(branch.span)),
         name: sources.branch_name(branch),
         uses: Set([None]),
+        code: sources.pieces(branch.span),
       })
     }
   }
   layers.sort_by_key(layer => layer.at().unwrap())
   // The branches of a pattern hold all its notes.
   if self.layout is Song(_) && !inline_uses.is_empty() {
-    layers.push({ scope: Rest, name: "(rest)", uses: inline_uses, })
+    layers.push({ scope: Rest, name: "(rest)", uses: inline_uses, code: [], })
   }
   layers
+}
+
+///|
+/// What is written between the `=` of a `let` and its end.
+fn MiniSources::body(
+  self : MiniSources,
+  definition : LiveDefinition,
+) -> MiniSpan {
+  let end = definition.visible_after - 1
+  let equals = self.text[definition.span.end:end].find("=").unwrap_or(-1)
+  { start: definition.span.end + equals + 1, end, }
+}
+
+///|
+fn MiniSources::pieces(self : MiniSources, span : MiniSpan) -> Array[CodePiece] {
+  let names = match self.origins {
+    Some(origins) => origins.references.filter(r => span.contains(r.span))
+    None => []
+  }
+  names.sort_by_key(r => r.span.start)
+  let pieces = []
+  let end = for name in names; at = span.start {
+    pieces.push({
+      text: essential(self.text[at:name.span.start]),
+      is_let: false,
+    })
+    pieces.push({ text: name.name, is_let: true, })
+    continue name.span.end
+  } nobreak {
+    at
+  }
+  pieces.push({ text: essential(self.text[end:span.end]), is_let: false, })
+  pieces
+}
+
+///|
+/// `code` without its comments and the space outside quotes.
+fn essential(code : StringView) -> String {
+  let kept = StringBuilder()
+  for rest = code {
+    lexmatch rest {
+      (re"^\"[^\"]*\"" as notation, after=next) => {
+        kept.write_view(notation)
+        continue next
+      }
+      (re"^([ \t\r\n]+|//[^\n]*|/\*([^*]|\*+[^*/])*\*+/)", after=next) =>
+        continue next
+      (re"^." as char, after=next) => {
+        kept.write_char(char)
+        continue next
+      }
+      _ => break
+    }
+  }
+  kept.to_string()
 }
 
 ///|

@@ -258,8 +258,9 @@ fn Stats::row(
 }
 
 ///|
-fn Rendering::part_table(self : Rendering) -> Array[String] {
-  let whole = match self.spec {
+/// All that was played.
+fn Rendering::whole_name(self : Rendering) -> String {
+  match self.spec {
     { range: None, extent: WholeSong(_) | OnePass(..), .. } =>
       match self.accepted.cue.score().kind() {
         Song => "whole song"
@@ -267,6 +268,10 @@ fn Rendering::part_table(self : Rendering) -> Array[String] {
       }
     _ => "all played"
   }
+}
+
+///|
+fn Rendering::part_table(self : Rendering) -> Array[String] {
   let widest = self.sections
     .iter()
     .map(s => s.part_text().length())
@@ -275,7 +280,7 @@ fn Rendering::part_table(self : Rendering) -> Array[String] {
     left=[0],
     [
       ["Part", "Cycles", "Level", "Peak", "Brightness", "Notes/s"],
-      self.stats.row(whole, self.spec.cycles()),
+      self.stats.row(self.whole_name(), self.spec.cycles()),
       ..self.sections.map(s => {
         s.stats.row(
           "\{s.part_text().pad_end(widest, ' ')}  \{s.name}",
@@ -306,6 +311,12 @@ fn Rendering::parts_text(self : Rendering, layer : Layer) -> String {
 }
 
 ///|
+/// Where the layer is written, from 1.
+fn Rendering::line_of(self : Rendering, layer : Layer) -> Int32? {
+  layer.at.map(at => @mini.TextPosition(self.accepted.text, at).line)
+}
+
+///|
 fn Rendering::layer_table(self : Rendering) -> Array[String] {
   let rows = [
     ["Line", "Layer", "Level", "Brightness", "Notes/s", "Room", "Delay"],
@@ -315,9 +326,7 @@ fn Rendering::layer_table(self : Rendering) -> Array[String] {
         None => ("not played", "-")
       }
       [
-        layer.at
-        .map(at => "\{@mini.TextPosition(self.accepted.text, at).line}")
-        .unwrap_or("-"),
+        self.line_of(layer).map_or("-", line => "\{line}"),
         layer.name,
         level,
         brightness_text(layer.brightness),

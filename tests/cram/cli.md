@@ -20,7 +20,7 @@ $ shown() { "$@" >"$TMPDIR/shown" 2>&1; code=$?; sed "s|$TMPDIR|TMP|g" "$TMPDIR/
 Without a score, the command says how it is used and what a score can play.
 
 ```mooncram
-$ moondsp --help | head -n 42
+$ moondsp --help | head -n 44
 Usage: moondsp [options] <score>
 
 Say what is wrong with a score, how near it is to the limits of live playback, and how it sounds. Nothing is played aloud.
@@ -34,6 +34,7 @@ Options:
   --loop               Write one pass of a score that repeats, to be played over and over: what rings past its end is heard at its start. Without it, files hold what the report describes, with its ring.
   -o <file>            Write the sound (.wav, 16-bit stereo at 48 kHz) or its notes (.jsonl). Repeatable.
   --cycles <from..to>  Measure and write only these cycles, as 16..32, as they sound in the whole score. The report has the cycles of each part.
+  --compare <old>      Also say what changed in the sound from this older version of the score, or from - for standard input. Both use the same samples.json.
   --normalize <dB>     Scale the WAV to this peak, from -90 to 0. Without it, a sound above 0 dB is not written.
 
 Examples:
@@ -41,6 +42,7 @@ Examples:
   moondsp song.mini -o song.wav -o notes.jsonl
   moondsp loop.mini --loop --normalize -1 -o loop.wav
   moondsp song.mini --cycles 16..32
+  moondsp song.mini --compare old.mini
 
 A score can define a sound, whose inputs are then methods:
   sound reed(pitch, open = 900) { output 0.3 * saw(pitch).lpf(open); } note("c3 g3").s("reed").open("400 2000")
@@ -600,6 +602,63 @@ error: --loop writes what the score repeats, and --cycles what you choose: leave
 [1]
 ```
 
+## What changed
+
+`--compare` takes an older version of the score. The report of the new version stays as
+it is, and what the change did to the sound follows it.
+
+```mooncram
+$ sed 's/part("p5/part("p4b", "seed"), &/; s/^let mbira = .*/let mbira = note("[B4 F#5] E5 [C#5 B4] E5").s("mbira_b4 mbira_fs5").gain(0.45).pan(-0.3).room(0.25);/; s/chop.gain(0.12)/chop.gain(0.24)/' examples/kalimba-garden.mini > "$TMPDIR/new.mini"; moondsp "$TMPDIR/new.mini" > "$TMPDIR/alone"; moondsp "$TMPDIR/new.mini" --compare examples/kalimba-garden.mini > "$TMPDIR/both"; head -n "$(wc -l < "$TMPDIR/alone")" "$TMPDIR/both" | cmp - "$TMPDIR/alone"; sed -n '/^Compared with/,$p' "$TMPDIR/both"
+Compared with the old version:
+
+New part p4b (seed) at 28..32.
+The whole song: 0.3 dB quieter (-37.6 dB, was -37.3); peak -15.1 dB.
+0.2 dB quieter in p2; 0.1 dB quieter in p3, p5.
+The same, sample for sample: p1.
+
+mbira (line 4, edited): 0.2 dB louder in every part; 4 dB below the mix there; E5 instead of F#5 at 3/4; pan -0.3, was from -0.5 to 0.5; darker, 4168 Hz, was 4414 Hz.
+chop (line 9): 6.0 dB louder in p5; 29 dB below the mix there.
+
+As before, sample for sample: low (line 5), rewind (line 10).
+Not edited and as before by every measure here, at another time: kal (line 3), keys (line 6), bassline (line 7), sparkle (line 8), beat (line 11).
+
+Layers are compared before effects, room, delay and master, and places of notes are fractions of a cycle.
+```
+
+The old version can come from standard input, as from `git show`. The samples beside the
+new one are used for both.
+
+```mooncram
+$ sed 's/release(2)/release(1)/' "$TMPDIR/range.mini" | moondsp "$TMPDIR/range.mini" --cycles 0..8 --compare - | sed -n '/^Compared with/,$p'
+Compared with the old version:
+
+All played: 2.4 dB louder (-32.8 dB, was -35.2); peak -23.4 dB, was -24.4; apart from the level, what differs is 8 dB below it.
+2.4 dB louder in p.
+
+(rest): 2.4 dB louder in p; as loud as the mix there.
+
+Layers are compared before effects, room, delay and master, and places of notes are fractions of a cycle.
+What differs is the new sound without the old one, at the level where they are most alike.
+```
+
+```mooncram
+$ moondsp - --compare - < "$TMPDIR/range.mini" 2>&1
+error: the score and --compare cannot both be standard input: give one a file
+[1]
+```
+
+An old version that is refused stops the run before anything is played.
+
+```mooncram
+$ echo 's("bod")' | moondsp "$TMPDIR/range.mini" --compare - | head -n 1
+-:1:4: unknown sound name 'bod'
+```
+
+```mooncram
+$ cp "$TMPDIR/range.mini" "$TMPDIR/old.wav"; moondsp "$TMPDIR/range.mini" --compare "$TMPDIR/old.wav" -o "$TMPDIR/old.wav" 2>&1 | sed "s|$TMPDIR|TMP|g"
+error: -o must differ from the input file: 'TMP/old.wav'
+```
+
 ### How loud
 
 A 16-bit file cannot hold a sound above 0 dB, so none is written. The report
@@ -762,6 +821,19 @@ $ (cd / && shown main.exe "$TMPDIR/own/song.mini" | tail -n 1); echo 's("breath 
   breath  recorded at A4  10 s, loud from 0 to 0.12 (1.2 s), peak -4.0 dB
 samples: samples.json
 A pattern at 120 bpm that repeats every cycle.
+```
+
+An older version of the score uses the same samples, wherever it is.
+
+```mooncram
+$ echo 's("breath").gain(0.5)' | moondsp song.mini --compare - 2>/dev/null | sed -n '/^Compared with/,$p'
+Compared with the old version:
+
+The whole pattern: 6.0 dB louder (-37.0 dB, was -43.0); peak -19.4 dB, was -25.4.
+
+s("breath") (line 1, edited, was s("breath").gain(0.5)): 6.0 dB louder; as loud as the mix.
+
+Layers are compared before effects, room, delay and master, and places of notes are fractions of a cycle.
 ```
 
 The help lists them after the standard sounds.

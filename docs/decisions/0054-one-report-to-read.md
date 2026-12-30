@@ -44,7 +44,8 @@ compares the two reports. The report made that hard:
 
 ## Consequences
 
-- `diff` between two reports shows what a change did, and nothing else.
+- `diff` between two reports shows what a change did to its figures, and nothing else.
+  [ADR-0061](0061-two-versions-are-compared-as-they-play.md) tells what it did to the sound.
 - The text can change in any release. A script that parses it will break.
 - After the nearest limit is fixed, the next one is explained only by running
   again.

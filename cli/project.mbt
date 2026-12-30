@@ -64,10 +64,10 @@ fn Manifest::file(self : Manifest, entry : @sample_assets.Entry) -> String {
 /// Everything an output must not replace, whether the score uses it or not.
 async fn Project::inputs(
   self : Project,
-  score : String,
+  scores : Array[String],
 ) -> Set[String] raise UsageError {
   let inputs = Set([])
-  let files = if score == "-" { [] } else { [score] }
+  let files = scores.filter(score => score != "-")
   if self.manifest is Some(manifest) {
     files.push(manifest.path)
     files.append(manifest.entries.map(entry => manifest.file(entry)))

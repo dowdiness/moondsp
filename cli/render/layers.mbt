@@ -90,8 +90,8 @@ fn OnsetCounts::total(self : OnsetCounts) -> Int32 {
 priv struct LayerMeter {
   source : @mini.ScoreLayer
   onsets : OnsetCounts
-  /// The block being rendered, at the mix's gain, and whether a voice added
-  /// to it.
+  /// The last block that was rendered, at the mix's gain, and whether a voice
+  /// added to it.
   left : FixedArray[Double]
   right : FixedArray[Double]
   mut sounding : Bool
@@ -147,6 +147,17 @@ fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
     cuts,
     stretch: 0,
     position: 0,
+  }
+}
+
+///|
+/// Forget the block before.
+fn Meter::begin_block(self : Meter) -> Unit {
+  for layer in self.layers {
+    guard layer.sounding else { continue }
+    layer.left.fill(0.0)
+    layer.right.fill(0.0)
+    layer.sounding = false
   }
 }
 
@@ -229,12 +240,6 @@ fn Meter::end_block(self : Meter, frames : Int32) -> Unit {
     }
     continue done + count
   }
-  for layer in self.layers {
-    guard layer.sounding else { continue }
-    layer.left.fill(0.0)
-    layer.right.fill(0.0)
-    layer.sounding = false
-  }
   self.position += frames
 }
 
@@ -296,9 +301,10 @@ fn LayerMeter::share(self : LayerMeter, sent : Double) -> Double? {
 }
 
 ///|
+/// What each layer of the score measures, also one that no part played uses.
 fn Meter::finish(self : Meter) -> Array[Layer] {
   let spec = self.spec
-  let layers = spec.layers.mapi((i, source) => {
+  spec.layers.mapi((i, source) => {
     let layer = self.layers[i]
     let whole = (0, spec.window.onsets_until)
     let runs = spec.parts.filter(run => source.used_in(section=run.part.section))
@@ -342,10 +348,4 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
       },
     }
   })
-  // Those of other parts have nothing to do with a range.
-  if spec.range is Some(_) {
-    layers.filter(layer => layer.level is Some(_))
-  } else {
-    layers
-  }
 }

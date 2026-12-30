@@ -89,6 +89,7 @@ pub fn Cue::samples(Self) -> ArrayView[@palette.Sample]
 pub fn Cue::score(Self) -> Score
 pub fn Cue::start(Self, between? : () -> Unit) -> Unit raise StartError
 pub fn Cue::start_at(Self, @song.Song, Int64) -> Lead raise StartError
+pub fn Cue::with_tempo(Self, @meter.Tempo) -> Self raise @scheduler.FitError
 pub fn Cue::words(Self) -> FixedArray[Int32]
 
 #derive(Eq, @debug.Debug)
