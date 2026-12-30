@@ -157,11 +157,11 @@ fn verify_score_cost_invariants(
         let maximum = @read.most_follower_reads(score.program, pool)
         assert_true(
           follow_delta <= work,
-          msg="follow visits \{follow_delta} > follower_work \{work} at window \{w} row \{i} in: \{text}",
+          msg="follow visits \{follow_delta} > follower_reads \{work} at window \{w} row \{i} in: \{text}",
         )
         assert_true(
           work <= maximum,
-          msg="follower_work \{work} > follower_maximum \{maximum} (pool \{pool}) at window \{w} row \{i} in: \{text}",
+          msg="follower_reads \{work} > most_follower_reads \{maximum} (pool \{pool}) at window \{w} row \{i} in: \{text}",
         )
       }
     }
@@ -310,7 +310,7 @@ test "Layer 2: multi-bank differential oracle across cycles 0..8 and 0/3/32/65 p
     required_followed_keys=required_12,
   )
   assert_true(follow_samples >= 12 * 180)
-  // Verify Phase 3 single-pass O(R + K) follower_maximum (~24 vs old ~156).
+  // Its cost grows with the route and the controls together, not with their product.
   let lfo12_score = finish_score(
     PlaybackInput::text(lfo12_text, catalog=cat_lfo),
     keys=keys_lfo,
@@ -319,7 +319,7 @@ test "Layer 2: multi-bank differential oracle across cycles 0..8 and 0/3/32/65 p
   let lfo12_max = @read.most_follower_reads(lfo12_score.program, h0_pool)
   assert_true(
     lfo12_max <= 30,
-    msg="12-LFO follower_maximum \{lfo12_max} expected <= 30 under single-pass walk_route",
+    msg="12-LFO most_follower_reads \{lfo12_max} expected <= 30",
   )
 
   // 20 simultaneous LFO follows (c0, c2, ..., c38) comfortably inside READ_LIMIT.
@@ -354,7 +354,7 @@ test "Layer 2: multi-bank differential oracle across cycles 0..8 and 0/3/32/65 p
   let lfo20_max = @read.most_follower_reads(lfo20_score.program, h0_pool20)
   assert_true(
     lfo20_max <= 45,
-    msg="20-LFO follower_maximum \{lfo20_max} expected <= 45 under single-pass walk_route",
+    msg="20-LFO most_follower_reads \{lfo20_max} expected <= 45",
   )
 }
 

@@ -119,13 +119,17 @@ test "opaque material cannot hide an over-deep control clock" {
 }
 
 ///|
-test "a control is read through as many mirrors as a text can write" {
+test "a control is read through as many mirrors as a score can have" {
   let q = @build.query_buffer()
+  // Names go deeper than one text can nest.
   let mirrored = count => {
-    "note(\"60\").gain(saw)\{Array::make(count, ".rev()").join("")}"
+    let names = Array::makei(count, i => "let a\{i + 1}=a\{i}.rev();").join("")
+    PlaybackInput::text("let a0=note(\"60\").gain(saw);\{names}a\{count}")
   }
-  for count in [29, 30] {
-    let score = finish_score(PlaybackInput::text(mirrored(count)))
+  for expected in [(19, 61, 0.75), (20, PLAYBACK_DEPTH_LIMIT, 0.25)] {
+    let (count, depth, gain) = expected
+    let score = finish_score(mirrored(count))
+    assert_eq(score.cost.depth, depth)
     let value = query_control_at(
       q,
       @build.control_reader(),
@@ -135,8 +139,10 @@ test "a control is read through as many mirrors as a text can write" {
       4L,
       0L,
     )
-    assert_eq(value.get(), Some(if count == 30 { 0.25 } else { 0.75 }))
+    assert_eq(value.get(), Some(gain))
   }
+  let deeper = Ok(finish_score(mirrored(21))) catch { error => Err(error) }
+  assert_true(deeper is Err(OverLimit(Nesting(64))))
 }
 
 ///|

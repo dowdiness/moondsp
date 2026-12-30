@@ -382,7 +382,7 @@ test "fixed control does not add construction visits in PreparedScore::from_patt
 }
 
 ///|
-test "compile-time ramp bit keeps follower_work non-negative and avoids linear scans (#797)" {
+test "compile-time ramp bit keeps follower_reads non-negative and avoids linear scans (#797)" {
   let q = @build.query_buffer()
   let reader = @build.control_reader()
 
@@ -401,7 +401,7 @@ test "compile-time ramp bit keeps follower_work non-negative and avoids linear s
   assert_eq(@build.note_count(q), 1)
   assert_eq(test_read_control(q, 0, reader, Gain).get(), Some(0.25))
 
-  // Reversed ramp sets the compile-time ramp bit without corrupting follower_work
+  // Reversed ramp sets the compile-time ramp bit without corrupting follower_reads
   let ramped = @score.note(60.0).fast(2).gain(@score.ramp().reverse())
   let (score_ramp, _) = compile_prepared_to_score(@song.from_pattern(ramped))
   query_window(
