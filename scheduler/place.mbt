@@ -247,6 +247,18 @@ fn Place::is_gone(self : Place) -> Bool {
 }
 
 ///|
+/// Something plays into it from now on. What does is not to be turned down by the end of
+/// what played before.
+fn Place::call(self : Place) -> Unit {
+  self.is_called = true
+  if !self.is_held {
+    self.is_held = true
+    self.left.release_loops(false)
+    self.right.release_loops(false)
+  }
+}
+
+///|
 /// Decide whether it goes on, by what happened since this was last asked.
 fn Place::look(self : Place) -> Unit {
   guard !self.is_gone() else { return }
@@ -490,7 +502,7 @@ fn Places::play(self : Places, part : Int32) -> Unit {
   let section = sections[part.max(0)]
   for place in places {
     if place.spec.section == section {
-      place.is_called = true
+      place.call()
     }
   }
 }
@@ -595,7 +607,7 @@ fn PlacedScore::render(
       continue
     }
     if place.input.is_fed() {
-      place.is_called = true
+      place.call()
       place.is_awake = true
     }
     guard place.is_awake else { continue }
