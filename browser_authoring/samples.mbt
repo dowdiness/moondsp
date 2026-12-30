@@ -8,13 +8,18 @@ pub fn factory_catalog() -> @palette.Catalog {
 /// Build-time inputs for Live's page-side admission estimate.
 #export_name("sample_budget")
 pub fn sample_budget() -> String {
+  let generated : Map[String, Json] = Map([])
+  for sample in @palette.Catalog::standard().samples() {
+    if sample.waveform is Generated(generator) {
+      generated[sample.sound.name()] = Json::number(
+        @presets.generator_duration(generator),
+      )
+    }
+  }
   let budget : Json = {
-    "store": @sample_bank.STORE_SCALARS,
-    "limit": @sample_bank.MAX_FRAMES,
-    "generated": {
-      "ping": @sample_bank.PING_SECONDS,
-      "burst": @sample_bank.BURST_SECONDS,
-    },
+    "store": @presets.DEFAULT_STORE_SCALARS,
+    "limit": @presets.DEFAULT_SAMPLE_MAX_FRAMES,
+    "generated": Json::object(generated),
   }
   budget.stringify()
 }
@@ -159,7 +164,7 @@ pub fn prepare_recording(
     bytes,
     rate,
     channels~,
-    max_frames=FrameCount(@sample_bank.MAX_FRAMES),
+    max_frames=FrameCount(@presets.DEFAULT_SAMPLE_MAX_FRAMES),
   ) catch {
     TooManyFrames(limit) =>
       return refused(

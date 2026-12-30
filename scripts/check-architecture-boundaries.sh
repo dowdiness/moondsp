@@ -176,7 +176,7 @@ check_manifest "transport/moon.pkg" '^dowdiness/moondsp/(internal/clock_grid|met
 # Step grids reuse the clock and sound vocabulary; only conversion reads Mini.
 check_manifest "step_score/moon.pkg" '^(dowdiness/moondsp/(meter|palette|time))$' '^(dowdiness/moondsp/(meter|palette|time|transport))$'
 check_manifest "step_score/mini/moon.pkg" '^(dowdiness/moondsp/(control|meter|mini|palette|pattern|song|step_score|time))$' '^(dowdiness/moondsp/(control|meter|mini|palette|pattern|song|step_score|time|transport))$'
-check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(control|graph|identity|internal/cuts|internal/port|internal/score_program/(session|read)|meter|palette|pattern|time|transport))$' '^(dowdiness/moondsp|dowdiness/moondsp/(control|graph|identity|internal/cuts|internal/port|internal/score_program/(session|read)|meter|palette|pattern|rhythm|time|transport))$'
+check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(control|graph|identity|internal/cuts|internal/port|internal/score_program/(session|read)|meter|palette|pattern|time|transport|voice))$' '^(dowdiness/moondsp|dowdiness/moondsp/(control|graph|identity|internal/cuts|internal/port|internal/score_program/(session|read)|meter|palette|pattern|rhythm|time|transport|voice))$'
 # The platform-free player (ADR-0029): prepares, accepts and renders scores for
 # the browser host and offline renderers. It knows no browser or CLAP detail.
 # `identity` names the source atom of each signal value it reports.
@@ -193,9 +193,8 @@ check_manifest \
   "player/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/(internal/cuts|internal/master|internal/port|internal/score_program/session/local|meter|palette|pattern|scheduler|song|sound_bank|time|transport))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/cuts|internal/master|internal/port|internal/score_program/session/local|meter|mini|palette|pattern|scheduler|score|song|sound_bank|time|timeline|transport))$'
-# ADR-0045: presets installs PCM. Only the offline asset adapter decodes recordings.
-check_manifest "internal/sample_bank/moon.pkg" '^$'
-check_manifest "presets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|internal/sample_bank|palette|sound_bank))$'
+# ADR-0045: presets owns default store limits and installs PCM. Only the offline asset adapter decodes recordings.
+check_manifest "presets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|palette|sound_bank))$'
 # Sounds written above a score (ADR-0053, ADR-0056). It gives the sound bank
 # patches, and names `control` for the range of a resonance, `palette` for
 # the inputs that a score sets, and `dsp` for a time without an end and the note
@@ -212,12 +211,12 @@ check_manifest \
 check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|palette|pitch|presets))$'
 check_manifest \
   "render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(codec/wav|internal/(cuts|master|recordings|sample_assets|sample_bank|take)|meter|palette|player|presets|scheduler|song|sound_bank|time))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(codec/wav|internal/(cuts|master|recordings|sample_assets|take)|meter|palette|player|presets|scheduler|song|sound_bank|time))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(meter|mini|palette|pattern|pitch|player|presets|scheduler|score|song|sound_bank|time|timeline|transport))$'
 check_manifest \
   "browser/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|instrument/text|internal/sample_bank|mini|palette|player|presets|sound_bank))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|instrument/text|internal/sample_bank|mini|palette|player|presets|render|sound_bank|time))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|instrument/text|mini|palette|player|presets|sound_bank))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|instrument/text|mini|palette|player|presets|render|sound_bank|time))$'
 check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well,
@@ -257,10 +256,10 @@ check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|internal/
 check_manifest "internal/recordings/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/(sample_(assets|bank)|take)|meter|mini|palette|pitch|player|presets|render|time))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/sample_(assets|bank)|meter|mini|palette|pitch|player|presets|render|time))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/(sample_assets|take)|meter|mini|palette|pitch|player|presets|render|time))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/sample_assets|meter|mini|palette|pitch|player|presets|render|time))$'
 check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(internal/cuts|meter|mini|pattern|render|time|transport))$'
-check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument/text|internal/sample_(assets|bank)|meter|mini|palette|player|presets|song|scheduler|sound_bank|time))$'
+check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument/text|internal/sample_assets|meter|mini|palette|player|presets|song|scheduler|sound_bank|time))$'
 
 # Future graph internals. Absent manifests are skipped. These rules are the
 # migration guardrails: runtime internals must not import graph authoring,

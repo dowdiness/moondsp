@@ -208,7 +208,7 @@ priv struct PoolChange {
   /// By the number of the sound.
   pools : FixedArray[Pool]
   /// Those of them that go on with another patch.
-  changed : Array[(Pool, PoolSpec, @moondsp.PreparedPatch[@control.Control])]
+  changed : Array[(Pool, PoolSpec, @voice.PreparedPatch[@control.Control])]
 }
 
 ///|

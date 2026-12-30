@@ -4,7 +4,6 @@ import {
   "dowdiness/moondsp/engine/lifecycle",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/instrument/text",
-  "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/palette",

@@ -3,7 +3,6 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/instrument/text",
   "dowdiness/moondsp/internal/sample_assets",
-  "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/player",

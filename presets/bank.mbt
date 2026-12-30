@@ -1,6 +1,43 @@
 ///|
-fn ping_length(rate : Double) -> Int32 {
-  @sample_bank.frames(@sample_bank.PING_SECONDS, rate)
+/// Default sample-store arena capacity in Float values, including pending and
+/// retired blocks.
+pub const DEFAULT_STORE_SCALARS : Int32 = 8_388_608
+
+///|
+/// Default maximum frame count for a single stored sample waveform.
+pub const DEFAULT_SAMPLE_MAX_FRAMES : Int32 = 1_440_000
+
+///|
+/// Duration in seconds of a built-in generated waveform.
+pub fn generator_duration(generator : @palette.Generator) -> Double {
+  match generator {
+    Ping => 1.5
+    Burst => 0.3
+  }
+}
+
+///|
+fn generator_frame_count(
+  generator : @palette.Generator,
+  rate : Double,
+) -> Int32 {
+  (generator_duration(generator) * rate).round().max(1.0).to_int()
+}
+
+///|
+/// Total frame count occupied by the generated waveforms in `samples` at
+/// `rate`. With no selection, sums the standard bank's generators.
+pub fn generated_frames(
+  rate : @moondsp.SampleRate,
+  samples~ : ArrayView[@palette.Sample] = @palette.Catalog::standard().samples(),
+) -> Int32 {
+  let mut total = 0
+  for sample in samples {
+    if sample.waveform is Generated(generator) {
+      total += generator_frame_count(generator, rate.hz)
+    }
+  }
+  total
 }
 
 ///|
@@ -10,11 +47,6 @@ fn ping_at(i : Int32, rate : Double) -> Float {
     0.25 * @math.sin(2.0 * @math.PI * 880.0 * t)
   let attack = if t * 2000.0 < 1.0 { t * 2000.0 } else { 1.0 }
   Float::from_double(0.6 * tone * @math.exp(-t * 4.0) * attack)
-}
-
-///|
-fn burst_length(rate : Double) -> Int32 {
-  @sample_bank.frames(@sample_bank.BURST_SECONDS, rate)
 }
 
 ///|
@@ -119,11 +151,12 @@ pub fn generate(
   generator : @palette.Generator,
   rate : @moondsp.SampleRate,
 ) -> FixedArray[Float] {
+  let frames = generator_frame_count(generator, rate.hz)
   match generator {
-    Ping => FixedArray::makei(ping_length(rate.hz), i => ping_at(i, rate.hz))
+    Ping => FixedArray::makei(frames, i => ping_at(i, rate.hz))
     Burst => {
       let mut state = BURST_SEED
-      FixedArray::makei(burst_length(rate.hz), i => {
+      FixedArray::makei(frames, i => {
         state = burst_next(state)
         burst_at(i, state, rate.hz)
       })
