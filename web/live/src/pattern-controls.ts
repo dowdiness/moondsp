@@ -254,7 +254,6 @@ class PatternWidgetDOM {
       summary.textContent = "Pitch controls";
       details.append(summary, this.grid, this.octaveControls, this.keyboard);
       details.addEventListener("toggle", () => {
-        if (!details.isConnected) return;
         memory.pitchOpen = details.open;
         this.view.requestMeasure();
       });

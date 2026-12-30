@@ -147,6 +147,21 @@ test("a phrase keeps its open controls while the names of its sound change", asy
   await expect(page.locator(".pattern-pitch-editor")).toHaveAttribute("open", "");
 });
 
+test("pitch controls stay open when the cursor leaves the phrase at once", async ({ page }) => {
+  await play(page, `${BEEP}\n${TUNE}`);
+  await page.locator(".cm-line").last().click();
+  await expect(page.locator(".pattern-pitch-editor")).toBeVisible();
+  // In one step, as the browser tells of the opening only after it.
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>(".pattern-pitch-editor > summary")!.click();
+    document.querySelector(".cm-content")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Home", ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator(".pattern-pitch-editor")).toHaveCount(0);
+  await page.locator(".cm-line").last().click();
+  await expect(page.locator(".pattern-pitch-editor")).toHaveAttribute("open", "");
+});
+
 test("a preview plays a sound of the score as it is written now", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("body")).toHaveAttribute("data-authoring", "ready");
