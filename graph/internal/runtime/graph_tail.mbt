@@ -35,12 +35,15 @@ fn Heard::then(self : Heard, gain : Double, seconds : Double) -> Heard {
 }
 
 ///|
-/// `self`, which is `most` at most, multiplied with `factor`, which is `factor_most`.
+/// `self`, which is `most` at most, multiplied with `factor`, which is `factor_most`. What
+/// one of them silences is over for good if each note `starts_anew`. Otherwise the next note
+/// can bring it back.
 fn Heard::times(
   self : Heard,
   most : Double,
   factor : Heard,
   factor_most : Double,
+  starts_anew~ : Bool,
 ) -> Heard {
   let loops = self.then(factor_most, 0.0).loops
   for ago, loop_ in factor.then(most, 0.0).loops {
@@ -48,6 +51,8 @@ fn Heard::times(
     loops[ago] = if loops.contains(ago) { (never, never) } else { loop_ }
   }
   let end = match (self.rest == 0.0, factor.rest == 0.0) {
+    _ if !starts_anew && self.end.max(factor.end) < never =>
+      self.end.max(factor.end)
     (true, true) => self.end.min(factor.end)
     (true, false) => self.end
     (false, true) => factor.end
@@ -128,7 +133,8 @@ fn sum_of_turns(share : Double) -> Double {
 /// that has this value by itself.
 ///
 /// It is read from the parts: a product is over when one factor is, a sum when both terms
-/// are, and a loop when so little is left of a turn that 75 dB are gone.
+/// are, and a loop when so little is left of a turn that 75 dB are gone. Where all notes go
+/// through `nodes`, the end is that of what another note can still bring back.
 pub fn tail(
   nodes : Array[DspNode[Int32]],
   values : (Int32, NodeParam, Double) -> Array[Double],
@@ -150,6 +156,7 @@ pub fn tail(
     }
     numbers.iter().fold(init=never, (x, y) => x.min(y))
   }
+  let starts_anew = !nodes.any(node => node is ExternalInput(_))
   let heard = FixedArray::make(nodes.length(), Heard::until(0.0))
   // Each `Ago` of a loop that is closed, in that order.
   let closed : Array[Int32] = []
@@ -221,6 +228,7 @@ pub fn tail(
               times(ranges[input].size(), amount),
               heard[envelope],
               ranges[envelope].size(),
+              starts_anew~,
             )
           None => signal
         }
@@ -230,6 +238,7 @@ pub fn tail(
           ranges[left].size(),
           heard[right],
           ranges[right].size(),
+          starts_anew~,
         )
       Mix(left~, right~) => heard[left].plus(heard[right])
       Calculate(left~, right~, calculation~) => {
@@ -246,7 +255,7 @@ pub fn tail(
               loops: b.loops.map((_, loop_) => (never, loop_.1)),
             }
             let most = 1.0 / ranges[right].nearest().max(@dsp.LEAST_DIVISOR)
-            { ..a.times(ranges[left].size(), over, most), rest, }
+            { ..a.times(ranges[left].size(), over, most, starts_anew~), rest, }
           }
         }
       }

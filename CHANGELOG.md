@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The notes before a range
+
+- `--cycles` starts early enough for an effect that multiplies its past, as `signal.ago(0.5) * signal` does. The
+  notes before the range were missing in it.
+
 ### A room and a delay before a sound
 
 - `.room` and `.delay` can stand before a sound that follows a phrase, which then hears them:

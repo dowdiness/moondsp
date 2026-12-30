@@ -423,3 +423,15 @@ test "nothing is known of a number that a clip or a mixdown changes" {
     None,
   )
 }
+
+///|
+test "a product that all notes go through is over when the next one can bring nothing back" {
+  let fall = (p : @graph.PatchBuilder[Ctl], time : Double) => p.decay(time~)
+  let late = (p : @graph.PatchBuilder[Ctl]) => p.input().ago(0.5, longest_s=0.5)
+  assert_near(tail_of(p => late(p) * fall(p, 0.3)), 0.5)
+  assert_near(tail_of(p => p.input() * fall(p, 0.3)), 0.3)
+  assert_near(tail_of(p => p.input() * late(p)), 0.5)
+  // What goes on by itself says nothing of the notes.
+  assert_near(tail_of(p => late(p) * p.sine(1.0)), 0.5)
+  assert_near(tail_of(p => late(p) * p.shape(attack=0.2)), 0.5)
+}
