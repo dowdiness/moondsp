@@ -31,7 +31,7 @@
 | `image[14]`, `image[15]`, `image[16]` | `image.kind()`, `image.body()`, `image.source_epoch()` | |
 | `image[0]`, `image[1]` | `image.milli_bpm()`, `image.highest_milli_bpm()` | In thousandths of a beat per minute |
 | `Program.prefix` | `Program.playable_words` | The words after them are only compared |
-| `Program.looped` | `program.is_pattern()` | A song can repeat too |
+| `Program.looped` | `program.is_pattern` | A song can repeat too |
 | `score_i64(w, at)` | `image.long(at)` | |
 | `OVERLAY` (12) | `TAG_STACK` | The same number for the same thing |
 
@@ -129,7 +129,7 @@
 | `ClockPath` | `TimeBounds` | How fine and how large times can get below a node |
 | `ClockPath.growth`, `offset` | `finest_division`, `farthest_cycle` | |
 | `contained` | `is_in_one_cycle` of a `Question` | |
-| `13 + pool`, `prefix + 10` | `program.follower_reads(pool)`, `program.onset_reads()` | |
+| `13 + pool`, `prefix + 10` | `most_follower_reads(program, pool)`, `onset_reads(program)` | |
 
 ## 8. Elsewhere
 

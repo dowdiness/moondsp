@@ -11,18 +11,18 @@ Node 26) and of three on Native.
 
 | | Wasm-GC, before | after | | Native, before | after | |
 |---|---:|---:|---:|---:|---:|---:|
-| Steps | 197 | 187 | −5% | 166 | 164 | −1% |
-| Weighted steps, Euclid | 252 | 238 | −5% | 217 | 201 | −7% |
-| Time operations | 658 | 659 | 0% | 551 | 535 | −3% |
-| Eight layers with patterns of controls | 1234 | 1198 | −3% | 1090 | 962 | −12% |
-| Following three controls | 234 | 232 | −1% | 211 | 231 | +9% |
-| Compiling eight layers | 1723 | 1761 | +2% | 1030 | 990 | −4% |
+| Steps | 197 | 187 | −5% | 142 | 140 | −1% |
+| Weighted steps, Euclid | 252 | 238 | −5% | 181 | 175 | −3% |
+| Time operations | 658 | 659 | 0% | 456 | 456 | 0% |
+| Eight layers with patterns of controls | 1234 | 1198 | −3% | 919 | 840 | −9% |
+| Following three controls | 234 | 232 | −1% | 176 | 195 | +11% |
+| Compiling eight layers | 1723 | 1761 | +2% | 1310 | 1320 | +1% |
 
-- "Before" is `e35a639a` on Wasm-GC, and `927df166`, which is older, on Native.
-- Playing a score is not slower. Following three controls on Native is, by 20 µs in a second of music.
-  A second run of Wasm-GC against `927df166` gave +5% for it.
+- "Before" is `e35a639a` with the bench added.
+- Reading a score is not slower. Following three controls on Native is, by 19 µs in a second of music.
 - `scripts/score_admission/check-kernel.sh` counts no allocation in 1000 changes of score with their queries, on
-  Wasm-GC and Native.
+  Wasm-GC and Native. `scripts/check-render-allocations.sh` counts as many constructions as before in every
+  probe.
 - `scripts/score_admission/check-work.mjs` measures the same visits, notes and reads as before in 85 blocks, and all
   stay within what was counted when the score was compiled.
 - The words of 64 compiled scores, and each note, position, visit and control of about 9 seconds of them, are the same as
