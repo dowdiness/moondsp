@@ -180,7 +180,8 @@ dsp/
 ├── gain.mbt         Scalar gain processor
 ├── mix.mbt          In-place mono buffer mixing
 ├── clip.mbt         Hard clipping / explicit range limiting
-├── waveshaper.mbt   Curves that bend a wave (warm, fold)
+├── waveshaper.mbt   Curves that bend a wave (warm, fold, crush)
+├── sample_hold.mbt  Values taken at a rate and held
 ├── pan.mbt          Equal-power mono-to-stereo pan
 ├── smooth.mbt       One-pole parameter smoother
 └── mdsp_wbtest.mbt  End-to-end DSP chain coverage

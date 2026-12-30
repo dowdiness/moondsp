@@ -259,6 +259,7 @@ priv enum BuilderNodeSpec {
   Ago(Int32, Int32, Double)
   Clip(Int32, Double)
   Waveshape(Int32, @dsp.Curve, Int32)
+  SampleHold(Int32, Int32)
   Pan(Int32, Double)
   StereoMixdown(Int32)
 }
@@ -551,6 +552,8 @@ fn materialize_indexed_node(
     Clip(input, threshold) => @model.DspNode::clip(dense[input], threshold)
     Waveshape(input, curve, amount) =>
       @model.DspNode::waveshape(dense[input], curve, dense[amount])
+    SampleHold(input, rate) =>
+      @model.DspNode::sample_hold(dense[input], dense[rate])
     Pan(input, position) => @model.DspNode::pan(dense[input], position)
     StereoMixdown(input) => @model.DspNode::stereo_mixdown(dense[input])
   }
@@ -1267,6 +1270,24 @@ pub fn[K] Signal::warm(self : Signal[K], amount : &SignalInput) -> Signal[K] {
 /// move at every sample.
 pub fn[K] Signal::fold(self : Signal[K], amount : &SignalInput) -> Signal[K] {
   self.waveshape(Fold, amount)
+}
+
+///|
+/// Round to the nearest of `2^(bits - 1)` steps between 0 and 1, as a converter of so many
+/// bits does. The bits go from 1 to 24, need not be whole, and can move at every sample.
+pub fn[K] Signal::crush(self : Signal[K], bits : &SignalInput) -> Signal[K] {
+  self.waveshape(Crush, bits)
+}
+
+///|
+/// Take the signal `hertz` times a second and hold each value, as an old sampler does. The
+/// rate goes from 0.1 Hz to the sample rate and can move at every sample.
+pub fn[K] Signal::rate(self : Signal[K], hertz : &SignalInput) -> Signal[K] {
+  guard self.id is Some(id) else { return self }
+  guard self.builder.moving_input(hertz, argument="hertz") is Some(rate) else {
+    return { ..self, id: None, }
+  }
+  self.builder.add_node(SampleHold(id, rate))
 }
 
 ///|

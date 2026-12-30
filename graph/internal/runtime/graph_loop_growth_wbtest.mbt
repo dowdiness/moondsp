@@ -132,3 +132,45 @@ test "a bent wave that multiplies a loop counts as loud as the bend makes it" {
   assert_false(can_grow(nodes(0.9)))
   assert_true(can_grow(nodes(1.1)))
 }
+
+///|
+/// `x` and the past of it through `node`, which reads node 2, with a constant 5.0 at node 6.
+fn loop_through(
+  node : DspNode[Int32],
+  then~ : DspNode[Int32],
+) -> Array[DspNode[Int32]] {
+  [
+    DspNode::constant(0.1),
+    DspNode::noise(1),
+    DspNode::ago(input=5, time=0, longest=0.1),
+    node,
+    then,
+    DspNode::mix(1, 4),
+    DspNode::constant(5.0),
+    DspNode::output(5),
+  ]
+}
+
+///|
+test "steps can keep a loop at one level, and a held value cannot" {
+  // What is at half a step is a whole one after it.
+  let crushed = gain => {
+    loop_through(DspNode::waveshape(2, Crush, 6), then=gain_of(3, gain))
+  }
+  assert_false(can_grow(crushed(0.49)))
+  assert_true(can_grow(crushed(0.51)))
+  let held = then => loop_through(DspNode::sample_hold(2, 6), then~)
+  assert_false(can_grow(held(gain_of(3, 0.99))))
+  assert_true(can_grow(held(gain_of(3, 1.0))))
+  // A filter can get louder from what is held, though 0.9 comes back without one.
+  let filtered = node => {
+    let nodes = loop_through(
+      node,
+      then=DspNode::filter(input=3, mode=LowPass, cutoff=6, q=0.5),
+    )
+    nodes.push(gain_of(2, 0.9))
+    nodes
+  }
+  assert_true(can_grow(filtered(DspNode::sample_hold(8, 6))))
+  assert_false(can_grow(filtered(gain_of(8, 1.0))))
+}

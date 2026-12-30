@@ -26,3 +26,11 @@ test "bends are equal only with the same input, curve and amount" {
     assert_eq(bend == other, false)
   }
 }
+
+///|
+test "holds are equal only with the same input and rate" {
+  let hold = @model.DspNode::SampleHold(input=0, rate=1)
+  assert_eq(hold == SampleHold(input=0, rate=1), true)
+  assert_eq(hold == SampleHold(input=2, rate=1), false)
+  assert_eq(hold == SampleHold(input=0, rate=2), false)
+}

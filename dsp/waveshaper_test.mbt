@@ -83,6 +83,10 @@ fn exact(curve : @dsp.Curve, x : Double, a : Double) -> Double {
       let top = if a < 1.0 { @math.sin(quarter * a) } else { 1.0 }
       @math.sin(quarter * a * x) / top
     }
+    Crush => {
+      let steps = @math.pow(2.0, a - 1.0)
+      (x * steps).round() / steps
+    }
   }
 }
 
@@ -156,7 +160,7 @@ fn any_samples() -> Array[Float] {
 ///|
 test "it gives a number whatever it is given, and no louder than it says" {
   let samples = any_samples()
-  for curve in [@dsp.Curve::Warm, Fold] {
+  for curve in [@dsp.Curve::Warm, Fold, Crush] {
     for
       amount in [
         (0.0 : Float),
@@ -217,4 +221,100 @@ test "after a reset it is as new" {
     shaper.tick(0.4, amount=2.0),
     @dsp.Waveshaper(Fold).tick(0.4, amount=2.0),
   )
+}
+
+///|
+test "steps are rounded to, and averaged between two samples" {
+  let crush = (from, to, bits) => between(Crush, from, to, bits)
+  // 3 bits are 4 steps: 0.3 is 1.2 of them, and 0.4 is 1.6.
+  is_near(crush(0.3, 0.3, 3.0), 0.25)
+  is_near(crush(-0.4, -0.4, 3.0), -0.5)
+  is_near(crush(0.12, -0.12, 3.0), 0.0)
+  // From 0 to 1 step, half the way is at 0.
+  is_near(crush(0.0, 0.25, 3.0), 0.125)
+  // From 1.2 to 1.6 steps, a quarter of the way is at 2.
+  is_near(crush(0.3, 0.4, 3.0), 0.3125)
+  // Louder than full scale goes on in the same steps.
+  is_near(crush(1.3, 1.3, 3.0), 1.25)
+  // 1.5 bits are sqrt(2) steps.
+  is_near(crush(0.6, 0.6, 1.5), 0.70710677)
+  // The fewest and the most.
+  for bits in [(1.0 : Float), 0.0, -7.0, @float.neg_infinity] {
+    is_near(crush(0.6, 0.6, bits), 1.0)
+    is_near(crush(0.4, 0.4, bits), 0.0)
+  }
+  for bits in [(24.0 : Float), 90.0, @float.infinity, @float.not_a_number] {
+    is_near(crush(0.31, 0.37, bits), 0.34)
+  }
+}
+
+///|
+/// Read at many points, which misses each edge by less than one of them.
+test "the average of steps is that of the curve, for any way" {
+  let points = 2000
+  for bits in [1.0, 2.6, 4.0, 7.0] {
+    for from in [-1.2, -0.3, 0.0, 0.0624, 0.9] {
+      for way in [1.0e-6, 0.002, 0.1, 0.8, 1.9] {
+        let mut sum = 0.0
+        for i in 0..<points {
+          let x = from + way * (i.to_double() + 0.5) / points.to_double()
+          sum += exact(Crush, x, bits)
+        }
+        let got = between(
+          Crush,
+          Float::from_double(from),
+          Float::from_double(from + way),
+          Float::from_double(bits),
+        )
+        is_near(got, sum / points.to_double(), within=0.002)
+      }
+    }
+  }
+}
+
+///|
+test "what leaves a wave as it is" {
+  let bends_nothing = (curve : @dsp.Curve, amounts : Array[Double]) => {
+    amounts.map(amount => curve.bends_nothing(amount))
+  }
+  assert_eq(bends_nothing(Warm, [-1.0, 0.0, 0.01]), [true, true, false])
+  assert_eq(bends_nothing(Fold, [-1.0, 0.0, 0.01]), [true, true, false])
+  assert_eq(bends_nothing(Crush, [0.0, 23.9, 24.0]), [false, false, true])
+}
+
+///|
+/// Each `Float` around the edges, where the way over an edge is as short as it can be.
+test "an average of steps lies between the steps of both ends" {
+  for
+    bits, edges in {
+      1: [(0.5 : Float), 1.5],
+      4: [0.0625, 0.4375, 0.9375],
+      12: [0.000244140625, 0.500244140625],
+    } {
+    for edge in edges {
+      let near = [
+        for i in -6..<7 => {
+          Float::reinterpret_from_int(edge.reinterpret_as_int() + i)
+        }
+      ]
+      for from in near {
+        for to in near {
+          for sign in [(1.0 : Float), -1.0] {
+            let got = between(
+              Crush,
+              from * sign,
+              to * sign,
+              Float::from_int(bits),
+            )
+            let a = exact(Crush, from.to_double(), bits.to_double())
+            let b = exact(Crush, to.to_double(), bits.to_double())
+            let got = got * sign.to_double()
+            guard got >= a.min(b) - 1.0e-6 && got <= a.max(b) + 1.0e-6 else {
+              fail("\{bits} bits: \{from} to \{to} gives \{got}")
+            }
+          }
+        }
+      }
+    }
+  }
 }

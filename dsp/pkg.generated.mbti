@@ -15,6 +15,8 @@ pub const FALL : Double = 8.634694098727671
 
 pub const FOREVER : Double = 86400.0
 
+pub const MIN_HOLD_RATE_HZ : Float = 0.1
+
 pub const MIN_SIGNAL_CUTOFF_HZ : Float = 10.0
 
 pub fn clip_sample(Float, Float) -> Float
@@ -157,7 +159,9 @@ pub fn Bpm::default() -> Self
 pub(all) enum Curve {
   Warm
   Fold
+  Crush
 }
+pub fn Curve::bends_nothing(Self, Double) -> Bool
 pub fn Curve::most_gain(Self, Double) -> Double
 pub fn Curve::most_level(Self, Double, amount~ : Double) -> Double
 
@@ -407,6 +411,11 @@ pub(all) enum SampleAppendError {
   Full
   NotFinite
 }
+
+type SampleHold
+pub fn SampleHold::SampleHold(SampleRate) -> Self
+pub fn SampleHold::reset(Self) -> Unit
+pub fn SampleHold::tick(Self, Float, rate~ : Float) -> Float
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SampleLimit {

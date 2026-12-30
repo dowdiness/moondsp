@@ -34,12 +34,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** in `web/`, `RingWriter.write` takes the two channels as arrays, not as functions, and `loadRecording`
   of `sample-bank.js` gives the data of a recording for the engine. It replaces `decodeRecordedSample`.
 
-### Warm and fold
+### Warm, fold, crush and rate
 
 - A sound can bend a wave: `.warm(amount)` rounds what is loud, and `.fold(amount)` turns it back, again and
   again ([how to use them](docs/sound-notation.md#warm-and-fold)). The amount can be an input, a shape or a wave.
-  With them, `Signal` has `warm` and `fold`, and `dsp` has `Waveshaper` and `Curve` (#841).
-- **Breaking:** `NodeKind` has one more, `Waveshape`.
+- `.crush(bits)` rounds it to steps of loudness, and `.rate(hertz)` takes it so many times a second, as old samplers
+  do ([how to use them](docs/sound-notation.md#crush-and-rate)). `noise().rate(8)` is a new random value eight times a second.
+- With them, `Signal` has `warm`, `fold`, `crush` and `rate`, and `dsp` has `Waveshaper`, `Curve` and `SampleHold` (#841).
+- **Breaking:** `NodeKind` has two more, `Waveshape` and `SampleHold`.
+
+### Fixed in the browser editor
+
+- Pitch controls stay open when the cursor leaves their phrase right after they are opened. They were closed when it came
+  back (#854).
 
 ### One layout of a score
 

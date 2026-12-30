@@ -5,6 +5,8 @@ test "bench/process/waveshape" (b : @bench.T) {
     "plain": (wave, amount) => wave * amount,
     "warm": (wave, amount) => wave.warm(amount),
     "fold": (wave, amount) => wave.fold(amount),
+    "crush": (wave, amount) => wave.crush(amount),
+    "rate": (wave, amount) => wave.rate(amount.gain(2000.0)),
   }
   for name, voice in voices {
     let patch : Patch[Unit] = Patch::build(p => {

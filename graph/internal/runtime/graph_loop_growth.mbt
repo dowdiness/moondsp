@@ -132,7 +132,7 @@ fn LoopGrowth::most_of(self : LoopGrowth, index : Int32) -> Double {
   let { most, .. } = self
   match self.nodes[index] {
     Oscillator(_) | Noise(_) | Adsr(_) | Decay(_) | Shape(_) => 1.0
-    Ago(input~, ..) | Output(input~) => most[input]
+    Ago(input~, ..) | SampleHold(input~, ..) | Output(input~) => most[input]
     Mix(left~, right~) => most[left] + most[right]
     Mul(left~, right~) => times(most[left], most[right])
     Constant(value=own) | Param(default=own) => self.greatest(index, Value, own)
@@ -190,8 +190,8 @@ fn LoopGrowth::level_of(
     Output(input~) => levels[input]
     Mix(left~, right~) => levels[left] + levels[right]
     Mul(left~, right~) => product(left, right)
-    // Whatever its time is, nothing comes out louder than it went in.
-    Ago(input~, ..) => levels[input]
+    // Whatever the time or the rate is, nothing comes out louder than it went in.
+    Ago(input~, ..) | SampleHold(input~, ..) => levels[input]
     Gain(input~, envelope~, amount~) =>
       times(
         match envelope {
@@ -240,6 +240,8 @@ fn LoopGrowth::grows(
   let stands = around.all(index => {
     match self.nodes[index] {
       Filter(cutoff=pace, ..) | Ago(time=pace, ..) => self.stands(pace)
+      // A click that is held is a long one, and makes a filter ring louder.
+      SampleHold(_) => false
       _ => true
     }
   })
