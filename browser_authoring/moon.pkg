@@ -6,7 +6,6 @@ import {
   "dowdiness/moondsp/sound_bank",
   "dowdiness/moondsp/presets",
   "dowdiness/moondsp/internal/sample_assets",
-  "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/mini",

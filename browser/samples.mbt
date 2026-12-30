@@ -18,8 +18,8 @@ fn sample_store_init_with(
   }
   let store = try! @moondsp.SampleStore(
     max_entries=SAMPLE_ENTRIES,
-    max_frames=FrameCount(@sample_bank.MAX_FRAMES),
-    capacity=ScalarCount(@sample_bank.STORE_SCALARS),
+    max_frames=FrameCount(@presets.DEFAULT_SAMPLE_MAX_FRAMES),
+    capacity=ScalarCount(@presets.DEFAULT_STORE_SCALARS),
   )
   load(store, rate) catch {
     error => return fail_playback("\{error}")

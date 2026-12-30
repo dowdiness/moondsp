@@ -155,8 +155,6 @@ pub using @dsp {type PcmLayout}
 
 pub using @dsp {type PhaseStep}
 
-pub using @voice {type PreparedPatch}
-
 pub using @dsp {type PulseWidth}
 
 pub using @dsp {type QFactor}
