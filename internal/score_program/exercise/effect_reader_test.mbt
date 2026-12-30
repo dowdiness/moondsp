@@ -124,7 +124,7 @@ test "effects never read more than was counted for them" {
   inspect(
     reads.join(" "),
     content=(
-      #|0/1 6/14 8/14 19/52 2/4 13/23 11/22 15/19 4/14
+      #|0/1 6/12 8/10 19/46 2/3 13/19 11/15 15/18 4/10
     ),
   )
 }
