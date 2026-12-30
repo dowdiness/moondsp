@@ -173,10 +173,7 @@ fn check_window(
     for i in 0..<@build.note_count(q) {
       let e = @build.note(q, i)
       let note = row_note(e, w)
-      let pool = match note.sound.kind {
-        Instrument => INSTRUMENT_BASE + note.sound.slot
-        Sample => 0
-      }
+      let pool = note.sound.pool()
       @read.follow_note(binding, q, i, score_controls)
       assert_true(
         @read.follower_reads(binding) <=

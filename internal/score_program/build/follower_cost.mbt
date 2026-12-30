@@ -43,12 +43,12 @@ fn Players::has_pool(self : Players, pool : Int32) -> Bool {
 
 ///|
 /// The most reads that one note of each pool costs when it follows its controls, whichever
-/// way of `parts` it comes. An instrument at code n is in pool `instrument_base + n`, and
-/// samples are in pool 0.
+/// way of `parts` it comes. `pool_of` says which pool plays a sound, by the number that the
+/// score has for it.
 pub fn CostAnalyzer::most_follower_reads(
   self : CostAnalyzer,
   pools~ : ArrayView[PoolSpec],
-  instrument_base~ : Int32,
+  pool_of~ : (Int32) -> Int32,
   parts~ : ArrayView[PartTable],
 ) -> FixedArray[Int32] raise FollowerError {
   let image = self.image
@@ -57,14 +57,6 @@ pub fn CostAnalyzer::most_follower_reads(
   fn charge_one() -> Unit raise FollowerError {
     guard self.remaining >= 1 else { raise Exhausted }
     self.remaining -= 1
-  }
-  fn pool_of(node : @layout.Node) -> Int32 {
-    let sound = node.sound(image)
-    if sound < 0 {
-      0
-    } else {
-      instrument_base + sound
-    }
   }
   let most = FixedArray::make(pool_count, 0)
   let known : Map[@layout.Node, Players] = Map([])
@@ -76,7 +68,7 @@ pub fn CostAnalyzer::most_follower_reads(
     }
     let players = match node.operation(image) {
       Silence => as_written
-      Voice => Players::of_pool(pool_of(node))
+      Voice => Players::of_pool(pool_of(node.sound(image)))
       operation => {
         // They can leave gaps.
         let mut players = if operation is (Euclid | Degrade) {
@@ -112,7 +104,7 @@ pub fn CostAnalyzer::most_follower_reads(
       Silence => ()
       Note | Chord => {
         let players = if players.has_as_written() {
-          players.union(Players::of_pool(pool_of(node)))
+          players.union(Players::of_pool(pool_of(node.sound(image))))
         } else {
           players
         }

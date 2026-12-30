@@ -1,10 +1,4 @@
 ///|
-/// Same order as the Player's pool construction: sampler, then instruments.
-const INSTRUMENT_BASE : Int32 = 1
-
-///|
-
-///|
 /// What `@build.CostAnalyzer::most_follower_reads` counts for these pools, or a mistake
 /// where the text has an effect that they cannot go into.
 fn most_follower_reads(
@@ -22,7 +16,7 @@ fn most_follower_reads(
   })
   analyzer.most_follower_reads(
     pools=pool_specs,
-    instrument_base=INSTRUMENT_BASE,
+    pool_of=sound => catalog.sound_at(sound).pool(),
     parts=parts.filter(part => !part.members.is_empty()),
   ) catch {
     Exhausted => raise OverLimit(Exhausted(Construction, at))

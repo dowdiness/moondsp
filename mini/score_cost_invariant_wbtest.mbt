@@ -7,7 +7,7 @@ fn build_pool_keys(
   for idx in 0..<inst_params.length() {
     match catalog.find("h\{idx}") {
       Some(sound) => {
-        let p = INSTRUMENT_BASE + sound.slot
+        let p = sound.pool()
         if p > max_pool {
           max_pool = p
         }
@@ -19,7 +19,7 @@ fn build_pool_keys(
   for idx in 0..<inst_params.length() {
     match catalog.find("h\{idx}") {
       Some(sound) => {
-        let p = INSTRUMENT_BASE + sound.slot
+        let p = sound.pool()
         let merged : Array[@control.Control] = []
         for k in score_controls {
           merged.push(k)
@@ -109,10 +109,7 @@ fn verify_score_cost_invariants(
       for i in 0..<@build.note_count(q) {
         rows_checked += 1
         let sound = catalog.sound_at(@read.sound(q, i))
-        let pool = match sound.kind {
-          Instrument => INSTRUMENT_BASE + sound.slot
-          Sample => 0
-        }
+        let pool = sound.pool()
         let schema = schemas[pool]
         onset_controls.read_onset(bus_onset, q, i, schema~)
         let keys = pool_keys[pool]
@@ -315,7 +312,7 @@ test "Layer 2: multi-bank differential oracle across cycles 0..8 and 0/3/32/65 p
     PlaybackInput::text(lfo12_text, catalog=cat_lfo),
     keys=keys_lfo,
   )
-  let h0_pool = INSTRUMENT_BASE + cat_lfo.find("h0").unwrap().slot
+  let h0_pool = cat_lfo.find("h0").unwrap().pool()
   let lfo12_max = @read.most_follower_reads(lfo12_score.program, h0_pool)
   assert_true(
     lfo12_max <= 30,
@@ -350,7 +347,7 @@ test "Layer 2: multi-bank differential oracle across cycles 0..8 and 0/3/32/65 p
     PlaybackInput::text(lfo20_text, catalog=cat_lfo20),
     keys=keys_lfo20,
   )
-  let h0_pool20 = INSTRUMENT_BASE + cat_lfo20.find("h0").unwrap().slot
+  let h0_pool20 = cat_lfo20.find("h0").unwrap().pool()
   let lfo20_max = @read.most_follower_reads(lfo20_score.program, h0_pool20)
   assert_true(
     lfo20_max <= 45,

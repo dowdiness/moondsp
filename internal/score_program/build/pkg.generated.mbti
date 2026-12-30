@@ -183,7 +183,7 @@ pub struct CostAnalyzer {
 }
 pub fn CostAnalyzer::CostAnalyzer(@layout.ScoreImage, budget~ : Int32) -> Self
 pub fn CostAnalyzer::cost_of_pattern(Self, root~ : @layout.Node, route~ : @layout.Route, layers? : @layout.LayerPath, width~ : @time.Rational, time~ : TimeBounds) -> ScoreCost[Amount] raise CostError
-pub fn CostAnalyzer::most_follower_reads(Self, pools~ : ArrayView[PoolSpec], instrument_base~ : Int32, parts~ : ArrayView[PartTable]) -> FixedArray[Int32] raise FollowerError
+pub fn CostAnalyzer::most_follower_reads(Self, pools~ : ArrayView[PoolSpec], pool_of~ : (Int32) -> Int32, parts~ : ArrayView[PartTable]) -> FixedArray[Int32] raise FollowerError
 pub fn CostAnalyzer::spent_budget(Self) -> Int32
 
 pub struct MemberTable {

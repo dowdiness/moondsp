@@ -324,8 +324,7 @@ test "an instrument whose notes ring in one body goes nowhere else" {
       @compiled.PoolProfile(
         keys=score_controls,
         max_voices=1,
-        has_body=i ==
-          INSTRUMENT_BASE + with_effects.find("ping").unwrap().code(),
+        has_body=i == with_effects.find("ping").unwrap().pool(),
       )
     },
   )

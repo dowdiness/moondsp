@@ -168,9 +168,6 @@ fn compile_song_for_test(
 }
 
 ///|
-const INSTRUMENT_BASE : Int32 = 1
-
-///|
 const COST_LIMIT : Int32 = @build.COST_LIMIT
 
 ///|

@@ -220,6 +220,16 @@ pub fn Sound::code(self : Sound) -> Int32 {
 }
 
 ///|
+/// Which pool of voices plays it: 0 has all the samples, and then each instrument has one.
+#internal(score_compilation)
+pub fn Sound::pool(self : Sound) -> Int32 {
+  match self.kind {
+    Instrument => 1 + self.slot
+    Sample => 0
+  }
+}
+
+///|
 /// A sound at a pitch, a MIDI note number: what one event of a score plays.
 #derive(Eq, Debug)
 pub(all) struct Note {
