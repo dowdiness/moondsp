@@ -41,15 +41,18 @@ fn Player::effects(
     let inputs = readers
       .iter()
       .mapi((index, reader) => {
-        let usual = usual_values[index]
-        @scheduler.ChangingInput::{
-          key: @sound_bank.effect_input(index),
-          reader,
-          usual,
+        let key = @sound_bank.effect_input(index)
+        // An effect need not use all its inputs.
+        guard reader is Some(reader) && patch.control(key) is Some(_) else {
+          return None
         }
+        Some(@scheduler.ChangingInput::{
+          key,
+          reader,
+          usual: usual_values[index],
+        })
       })
-      // An effect need not use all its inputs.
-      .filter(value => value.reader != 0 && patch.control(value.key) is Some(_))
+      .filter_map(input => input)
     playable.push(@scheduler.PlayableEffect::{
       id,
       patch,

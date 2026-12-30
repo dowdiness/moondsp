@@ -124,7 +124,7 @@ test "observed voices carry the sends and the part that started them, through th
   let mut wrong = 0
   ignore(
     played_observed(source, 150, (start, onset, slice) => {
-      if onset.part_index() == 0 {
+      if onset.part_index() == Some(0) {
         if slice.reverb_send != 0.9 || slice.delay_send != 0.8 {
           wrong += 1
         }

@@ -3,7 +3,7 @@
 priv struct EffectUse {
   id : @identity.EffectId
   call : EffectCall
-  readers : ReadOnlyArray[Int32]
+  readers : ReadOnlyArray[Int32?]
   plays_into : Int32?
   section : Int32
   /// The marks on the routes, the last in the text first.
@@ -26,14 +26,12 @@ priv enum Side {
 priv struct EffectTable {
   written : Array[EffectUse]
   /// By what writes it and what it stands in, its number.
-  numbers : Map[(@identity.SourceAtomId, Int32), Int32]
+  numbers : Map[(@identity.SourceAtomId, Int32?), Int32]
   /// How many each call has.
   counts : Map[@identity.SourceAtomId, Int32]
-  sides : Map[(Int32, Side), Int32]
+  sides : Map[(Int32?, Side), Int32]
   mut contexts : Int32
   mut section : Int32
-  /// The controls that pan to each side, once they are written.
-  pans : FixedArray[@layout.Node?]
 }
 
 ///|
@@ -45,7 +43,6 @@ fn EffectTable::EffectTable() -> EffectTable {
     sides: Map([]),
     contexts: 0,
     section: 0,
-    pans: [None, None],
   }
 }
 
@@ -96,7 +93,11 @@ fn EffectTable::enter(self : EffectTable, section : Int32) -> Int32 {
 }
 
 ///|
-fn EffectTable::side(self : EffectTable, context : Int32, side : Side) -> Int32 {
+fn EffectTable::side(
+  self : EffectTable,
+  context : Int32?,
+  side : Side,
+) -> Int32 {
   self.sides.get_or_init((context, side), () => {
     self.contexts += 1
     self.contexts
@@ -114,8 +115,8 @@ fn EffectTable::number(
   self : EffectTable,
   atom : @identity.SourceAtomId,
   call : EffectCall,
-  readers : ReadOnlyArray[Int32],
-  context : Int32,
+  readers : ReadOnlyArray[Int32?],
+  context : Int32?,
   plays_into : Int32?,
 ) -> Int32 raise SongProblem {
   if self.numbers.get((atom, context)) is Some(number) {

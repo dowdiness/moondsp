@@ -40,9 +40,9 @@ pub fn source_start(query : ScoreQuery, i : Int32) -> Double {
 }
 
 ///|
-/// Zero-based part index in the song outline, or `-1` for a standalone pattern.
-pub fn part_index(query : ScoreQuery) -> Int32 {
-  query.part.unwrap_or(-1)
+/// The index of its part in the song. A pattern has no parts.
+pub fn part_index(query : ScoreQuery) -> Int32? {
+  query.part
 }
 
 ///|

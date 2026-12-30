@@ -310,7 +310,7 @@ fn saturating_add_i64(a : Int64, b : Int64) -> Int64 {
 fn ScoreAudit::effect_reads(self : ScoreAudit) -> Array[Cost] {
   [
     for effect in self.effects.written => {
-      let readers = effect.readers.iter().filter(reader => reader != 0)
+      let readers = effect.readers.iter().filter_map(reader => reader)
       @build.Cost(
         @build.effect_read_cost(
           self.analyzer.image,

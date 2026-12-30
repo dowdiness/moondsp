@@ -16,6 +16,7 @@ struct EffectReader {
   moment : Position
   /// The moment on the clock of the current part.
   time : Position
+  /// The part to look at next.
   mut part : Int32
 }
 
@@ -26,7 +27,7 @@ pub fn effect_reader(reader : ControlReader) -> EffectReader {
     program: no_program,
     moment: Position(),
     time: Position(),
-    part: -1,
+    part: 0,
   }
 }
 
@@ -40,7 +41,7 @@ pub fn read_at(
   tick : Int64,
 ) -> Unit {
   reader.program = no_program
-  reader.part = -1
+  reader.part = 0
   guard run.program is Some(_) else { return }
   let { image, ticks, .. } = program
   guard tick <= @clock_grid.last_tick(ticks) else { return }
@@ -59,18 +60,19 @@ pub fn read_at(
 pub fn next_part(reader : EffectReader) -> Int32? {
   let { program, moment, time, .. } = reader
   let { image, part_count, is_pattern, .. } = program
-  while reader.part + 1 < part_count {
+  while reader.part < part_count {
+    let part = reader.part
     reader.part += 1
     time.copy_from(moment)
     if !is_pattern {
-      let row = image.part(reader.part)
+      let row = image.part(part)
       guard at_or_after(moment, row.start_num(image), row.start_den(image)) &&
         !at_or_after(moment, row.end_num(image), row.end_den(image)) else {
         continue
       }
       row.enter_clock(image, time, 0L)
     }
-    return Some(reader.part)
+    return Some(part)
   }
   reader.program = no_program
   None

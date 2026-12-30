@@ -368,7 +368,7 @@ pub fn ExecutableScore::start_for(
       }
       if !sections.is_empty() {
         // A pattern is one section.
-        let part = @read.part_index(notes).max(0)
+        let part = @read.part_index(notes).unwrap_or(0)
         let its_section = self.effects.sections[part]
         if sections.contains(its_section) {
           section = Some(its_section)

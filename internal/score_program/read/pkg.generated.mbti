@@ -78,7 +78,7 @@ pub fn part_content(@core.Program, Int32) -> @core.PartContent
 
 pub fn part_count(@core.Program) -> Int32
 
-pub fn part_index(@core.ScoreQuery) -> Int32
+pub fn part_index(@core.ScoreQuery) -> Int32?
 
 pub fn part_repetition(@core.ScoreQuery) -> Int64
 

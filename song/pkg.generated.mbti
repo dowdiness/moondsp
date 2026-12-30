@@ -250,10 +250,11 @@ pub(all) enum ScoreLayout {
   Song(@time.Rational, repeat~ : Bool)
 }
 
-pub(all) struct ScoreWriter {
+pub struct ScoreWriter {
   words : FixedArray[Int32]
   mut used : Int32
   said : Said
+  // private fields
 }
 pub fn ScoreWriter::ScoreWriter(FixedArray[Int32], used? : Int32) -> Self
 pub fn ScoreWriter::write_source_expressions(Self, ReadOnlyArray[@score.PatternExpr], SourceMap) -> Array[(@layout.Node, @identity.ContentSeed)] raise SongProblem

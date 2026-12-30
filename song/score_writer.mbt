@@ -1,9 +1,11 @@
 ///|
 #internal(score_compilation)
-pub(all) struct ScoreWriter {
+pub struct ScoreWriter {
   words : FixedArray[Int32]
   mut used : Int32
   said : Said
+  /// The controls that pan to each side of a `.jux`, once they are written.
+  priv pans : FixedArray[@layout.Node?]
 }
 
 ///|
@@ -13,7 +15,7 @@ pub fn ScoreWriter::ScoreWriter(
   words : FixedArray[Int32],
   used~ : Int32 = 0,
 ) -> ScoreWriter {
-  { words, used, said: Said(), }
+  { words, used, said: Said(), pans: [None, None], }
 }
 
 ///|

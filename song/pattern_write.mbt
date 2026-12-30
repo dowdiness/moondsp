@@ -173,8 +173,6 @@ fn collect_heard_samples(
 }
 
 ///|
-
-///|
 /// Shared memoization key for all `Silence` leaves so freshly allocated
 /// `Combine(Silence)` nodes reuse a single emitted silence instruction.
 let composed_silence_key : @score.PatternExpr = @score.PatternExpr(
@@ -280,11 +278,11 @@ fn ScoreWriter::write_effect(
     return child
   }
   let mut node = child
-  let readers = []
+  let readers : Array[Int32?] = []
   for i, given in call.values {
     readers.push(
       if given.as_known.is_fixed() {
-        0
+        None
       } else {
         let at = given.as_known.at
         let name = "\{call.name}:\{i}"
@@ -298,7 +296,7 @@ fn ScoreWriter::write_effect(
           atom=None,
         )
         node = self.emit(Given(node, provider), at)
-        node.node.0
+        Some(node.node.0)
       },
     )
   }

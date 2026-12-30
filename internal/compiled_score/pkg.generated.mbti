@@ -41,7 +41,7 @@ pub(all) struct WrittenEffect {
   id : @identity.EffectId
   effect : Int32
   values : ReadOnlyArray[@palette.EffectValue]
-  readers : ReadOnlyArray[Int32]
+  readers : ReadOnlyArray[Int32?]
   marks : ReadOnlyArray[Int32]
   has_lowpass : Bool
   has_highpass : Bool

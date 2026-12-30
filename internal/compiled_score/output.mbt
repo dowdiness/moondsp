@@ -46,8 +46,8 @@ pub(all) struct WrittenEffect {
   effect : Int32
   /// The values in its brackets.
   values : ReadOnlyArray[@palette.EffectValue]
-  /// For each of them what reads it in the program, or 0 if it is one number.
-  readers : ReadOnlyArray[Int32]
+  /// For each of them what reads it in the program, or `None` if it is one number.
+  readers : ReadOnlyArray[Int32?]
   /// Its marks on the routes of the program, those that count first in front. An effect
   /// can be reached in more than one way, as with `.every`.
   marks : ReadOnlyArray[Int32]

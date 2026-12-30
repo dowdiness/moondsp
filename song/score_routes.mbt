@@ -16,7 +16,7 @@ priv enum RoutePlan {
   ThroughEffect(
     @identity.SourceAtomId,
     EffectCall,
-    ReadOnlyArray[Int32],
+    ReadOnlyArray[Int32?],
     WrittenNode,
   )
 }
@@ -98,11 +98,10 @@ fn Instruction::route_plan(
 /// The control that pans to side `side` of a `.jux`.
 fn ScoreWriter::write_pan(
   self : ScoreWriter,
-  effects : EffectTable,
   side : Int32,
   at : Int32,
 ) -> @layout.Node raise SongProblem {
-  if effects.pans[side] is Some(pan) {
+  if self.pans[side] is Some(pan) {
     return pan
   }
   // Its one child is no node, as only a query follows it.
@@ -112,7 +111,7 @@ fn ScoreWriter::write_pan(
     keys=One(@control.Control::Pan.encode()),
   )
   let node = @layout.Node(self.append(pan.to_words(), at))
-  effects.pans[side] = Some(node)
+  self.pans[side] = Some(node)
   node
 }
 
@@ -122,11 +121,11 @@ priv struct RouteVisit {
   destination : Int32
   clock : @layout.ClockStep
   depth : Int32
-  /// The step around it, or 0.
+  /// The step around it.
   outer_step : @layout.RouteStep
   fixed_slice : Bool
-  /// What the effects in it stand in, as `EffectTable` numbers it, or 0 without any.
-  context : Int32
+  /// What the effects in it stand in, as `EffectTable` numbers it, or `None` without any.
+  context : Int32?
   /// The effect that it plays into, or `None` for the mix.
   plays_into : Int32?
 }
@@ -153,15 +152,15 @@ fn ScoreWriter::write_routes(
       outer_step: @layout.no_step,
       fixed_slice: false,
       context: if root.has_effect {
-        effects.enter(section)
+        Some(effects.enter(section))
       } else {
-        0
+        None
       },
       plays_into: None,
     },
   ]
   let seen : Map[
-    (@layout.Node, @layout.ClockStep, @layout.RouteStep, Bool, Int32),
+    (@layout.Node, @layout.ClockStep, @layout.RouteStep, Bool, Int32?),
     Int32,
   ] = Map([])
   while pending.pop() is Some(visit) {
@@ -244,7 +243,7 @@ fn ScoreWriter::write_routes(
           context: if child.has_effect {
             context
           } else {
-            0
+            None
           },
           plays_into: Some(number),
         })
@@ -253,8 +252,8 @@ fn ScoreWriter::write_routes(
         let table = table(children.length())
         for i, child in children {
           let context = match stack {
-            _ if !child.has_effect => 0
-            Some(stack) => effects.side(context, Branch(stack, i))
+            _ if !child.has_effect => None
+            Some(stack) => Some(effects.side(context, Branch(stack, i)))
             None => context
           }
           pending.push({
@@ -271,9 +270,9 @@ fn ScoreWriter::write_routes(
           let mut outer_step = outer_step
           let mut context = context
           if plan is Stereo(op, _, _) {
-            outer_step = stands(Control(self.write_pan(effects, i, at)))
+            outer_step = stands(Control(self.write_pan(i, at)))
             if child.has_effect() {
-              context = effects.side(context, Ear(op, i))
+              context = Some(effects.side(context, Ear(op, i)))
             }
           }
           let path = if plan is Alternating(op, _, _) && !(child is Plain) {

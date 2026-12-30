@@ -14,8 +14,6 @@ const SCORE_COMPARE_WORDS : Int32 = 32768
 const COST_LIMIT : Int32 = @build.COST_LIMIT
 
 ///|
-
-///|
 using @build {
   type Amount,
   type Cost,

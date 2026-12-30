@@ -418,10 +418,6 @@ const LEAVING_SECONDS : Double = 0.05
 const RINGING_LIMIT : Int32 = 64
 
 ///|
-/// Seconds of one ear or one voice that the sounds and effects of a text can remember. Those
-/// sounds that ring out can as much again, and so can the effects. At 48 kHz that is 64 MB.
-
-///|
 /// The effects of a scheduler: those of the score that plays, and those of earlier ones
 /// that still ring out, which go on listening to their own scores.
 priv struct Effects {
@@ -503,11 +499,11 @@ fn Effects::input(self : Effects, number : Int32) -> @moondsp.EffectFeed {
 }
 
 ///|
-/// The score reaches the part at `part`, -1 for a pattern without parts.
-fn Effects::play(self : Effects, part : Int32) -> Unit {
+/// The score reaches `part`, or plays its pattern, which has no parts.
+fn Effects::play(self : Effects, part : Int32?) -> Unit {
   let { effects, sections, .. } = self.playing
   guard !effects.is_empty() else { return }
-  let section = sections[part.max(0)]
+  let section = sections[part.unwrap_or(0)]
   for effect in effects {
     if effect.playable.section == section {
       effect.hold()
