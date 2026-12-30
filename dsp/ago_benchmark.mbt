@@ -13,8 +13,8 @@ test "bench/ago" (b : @bench.T) {
     input.set(i, noise.tick())
   }
   let output = AudioBuffer::filled(128)
-  ago.aim(time, 0, 128)
-  b.bench(name="aim", fn() { ago.aim(time, 0, 128) })
+  ago.set_times(time, 0, 128)
+  b.bench(name="set_times", fn() { ago.set_times(time, 0, 128) })
   b.bench(name="reach", fn() { b.keep(ago.reach(0, 128)) })
   b.bench(name="read", fn() {
     ago.read(output, 0, 128)

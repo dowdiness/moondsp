@@ -93,12 +93,12 @@ fn CompiledNode::run(
     Param(value~) =>
       constant_run(lanes[out], from, until, Float::from_double(value))
     GlidingParam(glide~) => glide.run(lanes[out], from, until)
-    Ago(input~, time~, loops~, aims~, ago~) => {
+    Ago(input~, time~, loops~, sets_times~, ago~) => {
       if !loops {
         ago.write(lanes[input], from, until)
       }
-      if aims {
-        ago.aim(lanes[time], from, until)
+      if sets_times {
+        ago.set_times(lanes[time], from, until)
       }
       ago.read(lanes[out], from, until)
     }
@@ -770,7 +770,7 @@ fn CompiledGraph::render(
     // Every loop goes through an `Ago` whose times are computed by now.
     let loops = self.loops
     for each in loops {
-      each.ago.aim(lanes[each.time], 0, n)
+      each.ago.set_times(lanes[each.time], 0, n)
     }
     let mut from = 0
     while from < n {

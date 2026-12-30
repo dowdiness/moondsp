@@ -385,7 +385,7 @@ fn probe_ago() -> Double {
     } else if block % 80 == 79 {
       ago.hold()
     }
-    ago.aim(seconds, 0, 128)
+    ago.set_times(seconds, 0, 128)
     let mut from = 0
     while from < 128 {
       let until = from + ago.reach(from, 128)

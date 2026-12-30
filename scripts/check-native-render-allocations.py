@@ -155,7 +155,7 @@ METHODS = (
     "unit__float",
     "bipolar__float",
     "passes",
-    "aim",
+    "set__times",
     "reach",
     "limit",
     "release",
@@ -196,7 +196,7 @@ REQUIRED_BY_TYPE = (
             "set__attack", "set__decay", "set__sustain", "set__release",
         ),
     ),
-    ("3dsp", "3Ago", ("aim", "reach", "read", "write", "reset")),
+    ("3dsp", "3Ago", ("set__times", "reach", "read", "write", "reset")),
     ("3dsp", "12LoopLoudness", ("limit",)),
     ("3dsp", "5Decay", ("tick", "set__time")),
     (
