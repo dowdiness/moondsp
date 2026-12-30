@@ -47,6 +47,8 @@ pub struct AcceptedScore {
   /// The player's waveforms. `check` loads none.
   store : @moondsp.SampleStore
   cue : @player.Cue
+  /// What the cue was compiled from.
+  song : @song.Song
   info : @mini.ScoreInfo
   text : String
   warnings : Array[Warning]
@@ -177,5 +179,5 @@ fn admit(
       message: warning.message,
     })
   let budgets = @song.nearest_limits([..spendings, ..compiled])
-  Accepted({ player, store, cue, info, text, warnings, budgets, })
+  Accepted({ player, store, cue, song, info, text, warnings, budgets, })
 }

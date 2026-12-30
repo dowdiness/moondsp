@@ -40,6 +40,7 @@ pub struct AcceptedScore {
   player : @player.Player
   store : @dsp.SampleStore
   cue : @player.Cue
+  song : @song.Song
   info : @mini.ScoreInfo
   text : String
   warnings : Array[Warning]

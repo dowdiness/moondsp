@@ -121,6 +121,7 @@ the call returns.
 ```sh
 moondsp phrase.mini -o sample.wav
 moondsp phrase.mini --loop -o loop.wav
+moondsp song.mini --cycles 16..32 -o chorus.wav
 ```
 
 The WAV is 16-bit stereo at 48 kHz. Without `--loop`, a song plays once and a
@@ -147,6 +148,10 @@ from the pass before is in it, and its end goes on where it begins. One-shot
 changes are over by then, so a score that fades out leaves a silent loop. A score
 that does not repeat, such as a song without `.repeat()`, has no loop and is
 refused.
+
+`--cycles` measures and writes only a range, in the cycles that the report gives for each
+part. It sounds as it does in the whole score, with what rings into it from before, and
+without what rings after it. The report says how much was played before it for that.
 
 A 16-bit file cannot hold a sound above 0 dB. Such a sound is not written: the
 command fails, says by how much, and leaves the destination as it was. The report
@@ -175,7 +180,8 @@ writes one row, with a `playback` snapshot from when the note starts:
 ```
 
 `sample` counts stereo frames from the start of the WAV of the same run, at
-48 kHz. With `--loop`, only the notes that start in that pass are written.
+48 kHz. With `--loop` or `--cycles`, only the notes that start in that pass or
+range are written.
 `seconds` is `sample / 48000`. Rows follow dispatch order with
 nondecreasing `sample`. Use the zero-based `seq` to distinguish simultaneous
 notes, even unisons or tones from one chord. `sound` is the name of the

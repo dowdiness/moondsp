@@ -34,6 +34,11 @@ fn root_command() -> @argparse.Command {
         about="Write the sound (.wav, 16-bit stereo at 48 kHz) or its notes (.jsonl). Repeatable.",
       ),
       @argparse.OptionArg(
+        "from..to",
+        long="cycles",
+        about="Measure and write only these cycles, as 16..32, as they sound in the whole score. The report has the cycles of each part.",
+      ),
+      @argparse.OptionArg(
         "dB",
         long="normalize",
         allow_hyphen_values=true,
@@ -143,6 +148,7 @@ async fn run() -> Int32 {
 priv struct Request {
   score : String
   outputs : Array[(String, Format)]
+  range : @time.Span?
   loop_ : Bool
   target_peak : @render.PeakTarget?
 }
@@ -169,11 +175,49 @@ fn Request::Request(matches : @argparse.Matches) -> Request raise UsageError {
   if target_peak is Some(_) && !outputs.any(output => output.1 is Wav) {
     raise UsageError("--normalize scales a WAV: add -o with a .wav file")
   }
+  let range = match matches.values.get("from..to") {
+    Some([.., text]) => {
+      guard parse_range(text) is Some(range) else {
+        raise UsageError(
+          "invalid value '\{text}' for '--cycles': expected where to start and where to end, as in 0..8",
+        )
+      }
+      Some(range)
+    }
+    _ => None
+  }
   let loop_ = matches.flags.get("loop").unwrap_or(false)
   if loop_ && outputs.is_empty() {
     raise UsageError("--loop says what a file holds: add -o with its name")
   }
-  { score, outputs, loop_, target_peak, }
+  if loop_ && range is Some(_) {
+    raise UsageError(
+      "--loop writes what the score repeats, and --cycles what you choose: leave one out",
+    )
+  }
+  { score, outputs, range, loop_, target_peak, }
+}
+
+///|
+/// Two cycles as the report writes them, such as `30..143/4`.
+fn parse_range(text : String) -> @time.Span? {
+  let cycle = (text : StringView) => {
+    let (n, d) = match text.split_once("/") {
+      Some(pair) => pair
+      None => (text, "1")
+    }
+    let n = @string.parse_int64(n, radix=10) catch { _ => return None }
+    let d = @string.parse_int64(d, radix=10) catch { _ => return None }
+    guard n >= 0L && d > 0L else { return None }
+    Some(@time.Rational(n, d))
+  }
+  guard text.split_once("..") is Some((start, end)) &&
+    cycle(start) is Some(start) &&
+    cycle(end) is Some(end) &&
+    start < end else {
+    return None
+  }
+  Some(@time.Span(start, end))
 }
 
 ///|
@@ -196,7 +240,7 @@ async fn run_score(request : Request) -> Int32 {
       return REFUSED
     }
   }
-  let job = @render.Job(score)
+  let job = @render.Job(score, range?=request.range)
   say(job.to_lines())
   let looping = if request.loop_ { Some(job.looping()) } else { None }
   let samples = job.load(name => project.read_sample(name))

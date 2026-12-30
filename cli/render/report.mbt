@@ -135,6 +135,9 @@ pub fn Job::to_lines(self : Job) -> Array[String] {
 ///|
 /// How much was played, and how long it lasts.
 fn Rendering::length_text(self : Rendering) -> String {
+  if self.lead is Some(lead) {
+    return self.range_text(lead)
+  }
   let played = match self.extent {
     WholeSong(_) | OnePass(..) => "Played once, it lasts"
     NoRepeat | LongPass(..) =>
@@ -148,6 +151,25 @@ fn Rendering::length_text(self : Rendering) -> String {
     ", including \{seconds_text(self.tail_frames)} of ringing"
   }
   "\{played} \{seconds_text(self.whole.frames())}\{ringing}."
+}
+
+///|
+fn Rendering::range_text(self : Rendering, lead : Lead) -> String {
+  let { start, end, } = self.cycles
+  let { frames, is_all, endless, } = lead
+  let text = "Cycles \{start}..\{end} last \{seconds_text(self.whole.frames())}, and sound as they do in the whole score."
+  guard frames > 0 else { return text }
+  let before = if is_all {
+    "All before them was"
+  } else {
+    "The \{seconds_text(frames)} before them were"
+  }
+  let why = match endless {
+    [] => "what still sounds in them"
+    [name] => "\{name}, which never comes to rest"
+    names => "\{names.join(", ")}, which never come to rest"
+  }
+  "\{text} \{before} played too, for \{why}."
 }
 
 ///|
@@ -242,6 +264,7 @@ fn Rendering::part_table(self : Rendering) -> Array[String] {
     (WholeSong(_) | OnePass(..), Pattern) => "whole pattern"
     _ => "all played"
   }
+  let whole = if self.lead is None { whole } else { "all played" }
   let widest = self.sections
     .iter()
     .map(s => s.part_text().length())
@@ -250,10 +273,7 @@ fn Rendering::part_table(self : Rendering) -> Array[String] {
     left=[0],
     [
       ["Part", "Cycles", "Level", "Peak", "Brightness", "Notes/s"],
-      self.stats.row(
-        whole,
-        @time.Span(@time.Rational::from_int(0), self.extent.cycles()),
-      ),
+      self.stats.row(whole, self.cycles),
       ..self.sections.map(s => {
         s.stats.row(
           "\{s.part_text().pad_end(widest, ' ')}  \{s.name}",

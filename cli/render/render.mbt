@@ -24,6 +24,9 @@ pub(all) struct Section {
 pub struct Rendering {
   tail_frames : Int32
   extent : @plan.Extent
+  cycles : @time.Span
+  /// Of a range, what was played before it, to have what still sounds in it.
+  priv lead : Lead?
   /// Whether a sound, or a voice that may sound again, was left at the longest
   /// ring allowed.
   cut_ringing : Bool
@@ -39,9 +42,20 @@ pub struct Rendering {
 }
 
 ///|
+priv struct Lead {
+  frames : Int32
+  /// Whether that is all of the score before the range.
+  is_all : Bool
+  /// The effects that never end, if they are why it is so much.
+  endless : Array[String]
+}
+
+///|
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
   PastTransport(@time.Rational)
+  PastSong(@time.Rational)
+  EmptyRange
   MissingSample(@palette.Sample)
   UndecodableSample(@palette.Sample, @flac.FlacError)
   UnusableSample(@palette.Sample, @presets.SampleRefused)
@@ -64,6 +78,8 @@ pub(all) suberror RenderFailure {
 pub impl Show for RenderFailure with fn to_string(self) {
   match self {
     PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
+    PastSong(duration) => "the song has only \{cycles_text(duration)}"
+    EmptyRange => "the range is shorter than a sample"
     MissingSample(sample) => "missing sample '\{sample.sound.name()}'"
     UndecodableSample(sample, error) =>
       "cannot decode sample '\{sample.sound.name()}': \{@debug.to_string(error)}"
@@ -104,14 +120,20 @@ struct Job {
 }
 
 ///|
-pub fn Job::Job(accepted : @check.AcceptedScore) -> Job raise RenderFailure {
+/// With a `range`, only that is measured, as it sounds in the whole score.
+pub fn Job::Job(
+  accepted : @check.AcceptedScore,
+  range? : @time.Span,
+) -> Job raise RenderFailure {
   let score = accepted.cue.score()
   let rate = @meter.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
-  let spec = @plan.RenderSpec(accepted.info, score.tempo, rate) catch {
+  let spec = @plan.RenderSpec(accepted.info, score.tempo, rate, range?) catch {
     @plan.PastTransport(cycle) => raise PastTransport(cycle)
     @plan.TooLong => raise TooLong
+    @plan.PastSong(duration) => raise PastSong(duration)
+    @plan.EmptyRange => raise EmptyRange
   }
   { accepted, spec, }
 }
@@ -135,7 +157,7 @@ pub async fn Job::load(
 
 ///|
 /// Play a song once or a loop for one pass, let the sound ring until it is
-/// silent, and measure it. With `log`, also write down each note.
+/// silent, and measure it, or only measure its range. With `log`, also write down each note.
 pub fn Job::play(
   self : Job,
   log~ : Bool = false,
@@ -157,6 +179,7 @@ priv struct Performance {
   log : OnsetLog?
   meter : Meter
   ring : Ring
+  lead : Lead?
   mut has_effects : Bool
 }
 
@@ -172,14 +195,21 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
     None
   }
   let meter = Meter(spec)
-  self.start_cue()
+  let lead = if spec.is_range {
+    Some(self.start_before(spec.from))
+  } else {
+    self.start_cue()
+    None
+  }
+  let frame_of = (at : Int64) => (at - spec.from).to_int()
   player.observe_onsets(
     Some((at, onset) => {
+      let at = frame_of(at)
       if log is Some(log) {
-        log.record(at.to_int(), onset)
+        log.record(at, onset)
       }
-      onsets.add(at.to_int())
-      meter.onset(at.to_int(), onset)
+      onsets.add(at)
+      meter.onset(at, onset)
     }),
   )
   let ring = Ring(spec.window.onsets_until)
@@ -196,17 +226,39 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
     log,
     meter,
     ring,
+    lead,
     has_effects: false,
   }
 }
 
 ///|
-fn Job::start_cue(self : Job) -> Unit raise RenderFailure {
+fn Job::start_cue(self : Job, from~ : Int64 = 0L) -> Unit raise RenderFailure {
   let { player, cue, .. } = self.accepted
   guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }
-  cue.start() catch {
+  cue.start(from~) catch {
     error => raise RenderFailure::Start(error)
   }
+}
+
+///|
+/// Play up to the frame `until`, from so early that all is heard after it that is heard
+/// there of the whole score.
+fn Job::start_before(self : Job, until : Int64) -> Lead raise RenderFailure {
+  let { player, cue, song, info, .. } = self.accepted
+  let starts = info.outline().map(part => self.spec.frame_of(part.span.start))
+  let { from, endless, } = cue.lead(song, until, starts=starts[:])
+  self.start_cue(from~)
+  let rejected = player.rejected_notes()
+  for at = from; at < until; {
+    let size = (until - at).min(BLOCK.to_int64())
+    if player.process(up_to=size.to_int()) is Some(reason) {
+      raise Unplayable(reason)
+    }
+    continue at + size
+  }
+  let dropped = player.rejected_notes() - rejected
+  guard dropped == 0 else { raise RejectedNotes(dropped) }
+  { frames: (until - from).to_int(), is_all: from == 0L, endless, }
 }
 
 ///|
@@ -251,7 +303,7 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
       part: part.name,
       part_id: part.id,
       name: part.section,
-      cycles: part.span,
+      cycles: run.cycles,
       stats: Stats::analyze(
         samples[start * 2:end * 2],
         onsets=self.onsets.between(start, end),
@@ -261,6 +313,8 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
   {
     tail_frames: frames - ring.body,
     extent: spec.extent,
+    cycles: spec.cycles,
+    lead: self.lead,
     cut_ringing,
     stats: Stats::analyze(samples[:ring.body * 2], onsets=self.onsets.total()),
     whole: Sound(samples, self.log),
