@@ -421,6 +421,47 @@ fn visit_graph_node_with_feedback(
 }
 
 ///|
+/// The nodes that an output needs, each after its inputs, but for those that close a loop.
+priv struct GraphOrder {
+  order : Array[Int32]
+  feedback_edges : Array[(Int32, Int32, InputSlot)]
+  /// 0 for each node that the output does not need.
+  marks : FixedArray[Int32]
+}
+
+///|
+fn GraphOrder::GraphOrder(
+  nodes : Array[DspNode[Int32]],
+  loops : AgoLoops,
+  output : Int32,
+) -> GraphOrder {
+  let marks = FixedArray::make(nodes.length(), 0)
+  let order : Array[Int32] = []
+  let feedback_edges : Array[(Int32, Int32, InputSlot)] = []
+  let visit = root => {
+    visit_graph_node_with_feedback(
+      root, nodes, loops, marks, order, feedback_edges,
+    )
+  }
+  let reachable = FixedArray::make(nodes.length(), false)
+  @model.mark_reachable(nodes, reachable, output)
+  let closing = loops.closing.filter(index => reachable[index])
+  // The times come first, so that they are known when a loop begins.
+  for index in closing {
+    if nodes[index] is Ago(time~, ..) {
+      visit(time)
+    }
+  }
+  for index in closing {
+    if nodes[index] is Ago(input~, ..) {
+      visit(input)
+    }
+  }
+  visit(output)
+  { order, feedback_edges, marks, }
+}
+
+///|
 fn find_single_output_index(nodes : Array[DspNode[Int32]]) -> Int32? {
   let mut output_index : Int32? = None
   for index = 0; index < nodes.length(); index = index + 1 {

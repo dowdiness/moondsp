@@ -55,7 +55,7 @@ pub const FOREVER : Double = 86400.0
 ///|
 /// How fast something is let go that has no release: too fast to hear as a fade
 /// and too slow to click.
-const EDGE_SECONDS : Double = 0.005
+pub const EDGE_SECONDS : Double = 0.005
 
 ///|
 /// The length of a part of a `Shape`, in whole samples, or for ever.

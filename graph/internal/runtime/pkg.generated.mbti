@@ -9,6 +9,7 @@ import {
 }
 
 // Values
+pub fn tail(Array[@model.DspNode[Int32]], (Int32, @vocab.NodeParam, Double) -> Array[Double]) -> Double?
 
 // Errors
 

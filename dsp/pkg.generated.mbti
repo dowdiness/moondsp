@@ -9,7 +9,11 @@ import {
 // Values
 pub const DEFAULT_VIBRATO_RATE : Double = 5.5
 
+pub const EDGE_SECONDS : Double = 0.005
+
 pub const FOREVER : Double = 86400.0
+
+pub const MIN_SIGNAL_CUTOFF_HZ : Float = 10.0
 
 pub fn clip_sample(Float, Float) -> Float
 

@@ -68,30 +68,10 @@ fn build_graph_program(
     Some(index) => index
     None => raise PatchCompileError::MissingOutput
   }
-  let marks = FixedArray::make(nodes.length(), 0)
-  let order : Array[Int32] = []
-  let raw_feedback_edges : Array[(Int32, Int32, InputSlot)] = []
   let loops = AgoLoops(nodes)
-  let visit = root => {
-    visit_graph_node_with_feedback(
-      root, nodes, loops, marks, order, raw_feedback_edges,
-    )
-  }
-  let reachable = FixedArray::make(nodes.length(), false)
-  @model.mark_reachable(nodes, reachable, output_index)
-  let closing = loops.closing.filter(index => reachable[index])
-  // The times come first, so that they are known when a loop begins.
-  for index in closing {
-    if nodes[index] is Ago(time~, ..) {
-      visit(time)
-    }
-  }
-  for index in closing {
-    if nodes[index] is Ago(input~, ..) {
-      visit(input)
-    }
-  }
-  visit(output_index)
+  let { order, feedback_edges: raw_feedback_edges, marks, } = GraphOrder(
+    nodes, loops, output_index,
+  )
   for index in 0..<nodes.length() {
     if marks[index] == 0 {
       raise PatchCompileError::UnreachableNode(node=node_id(index))
