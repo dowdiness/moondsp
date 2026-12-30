@@ -45,12 +45,8 @@ fn main {
     let env = @dsp.Adsr(attack~, decay=decays[0], sustain~, release~)
     let lfo = @dsp.Oscillator()
     let waveforms : FixedArray[@dsp.Waveform] = [Sine, Saw, Square, Triangle]
-    let bandlimited = @dsp.BandLimitedOscillator()
-    let bandlimited_waveforms : FixedArray[@dsp.BandLimitedWaveform] = [
-      Saw,
-      Square,
-      Pulse,
-    ]
+    let pulse = @dsp.Oscillator()
+    let narrow = @dsp.PulseWidth(0.2)
     let block = FixedArray::make(128, (0.0 : Float))
     let mut sum : Float = 0.0
     for b in 0..<200 {
@@ -78,7 +74,6 @@ fn main {
         )
       }
       let waveform = waveforms[b % 4]
-      let bandlimited_waveform = bandlimited_waveforms[b % 3]
       for i in 0..<128 {
         let modulation = block[i]
         let lfo_step = @dsp.PhaseStep::from_float_turns(modulation * 0.01)
@@ -94,12 +89,7 @@ fn main {
             step=low,
             phase_offset_turns=modulation,
           ) +
-          bandlimited.tick_waveform(waveform=bandlimited_waveform, step=high) +
-          bandlimited.tick_waveform_offset(
-            waveform=bandlimited_waveform,
-            step=low,
-            phase_offset_turns=modulation,
-          ) +
+          pulse.tick_pulse(step=high, width=narrow) +
           ramp.tick() +
           env.tick()
       }

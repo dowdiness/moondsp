@@ -1,5 +1,5 @@
 ///|
-/// Supported oscillator waveforms for the Phase 1 source primitive.
+/// What an `Oscillator` plays.
 #derive(Eq)
 pub(all) enum Waveform {
   Sine
@@ -9,23 +9,35 @@ pub(all) enum Waveform {
 }
 
 ///|
-/// Stateful oscillator whose phase is a Q0.32 fraction of a turn that wraps
-/// by overflow (ADR-0044 decision 1): a nonzero step always moves it, and
+/// An oscillator whose phase is a Q0.32 fraction of a turn that wraps by
+/// overflow (ADR-0044 decision 1): a nonzero step always moves it, and
 /// nothing folds, calls `floor` or uses `Double` per sample.
+///
+/// A saw, a square and a pulse jump, and a jump read only at whole samples
+/// makes tones that belong to no pitch. So each of their edges is rounded
+/// (PolyBLEP) over the distance the read position moves in a sample, whether
+/// the step or an offset moves it. A position that stands still reads sharp
+/// edges.
+///
+/// An offset that is noise, new at every sample, is not smooth movement:
+/// rounding gains nothing there.
 struct Oscillator {
   mut phase : UInt32
+  /// How far from the phase the last sample was read.
+  mut offset : UInt32
 }
 
 ///|
 /// Create a new oscillator at phase zero.
 pub fn Oscillator::Oscillator() -> Oscillator {
-  { phase: 0, }
+  { phase: 0, offset: 0, }
 }
 
 ///|
-/// Reset the oscillator to the start of the waveform.
+/// Return the oscillator to its state when new.
 pub fn Oscillator::reset(self : Oscillator) -> Unit {
   self.phase = 0
+  self.offset = 0
 }
 
 ///|
@@ -35,14 +47,13 @@ pub fn Oscillator::phase(self : Oscillator) -> Double {
 }
 
 ///|
-/// Copy only the phase from another oscillator.
-///
-/// The destination oscillator remains its own runtime object.
+/// Go on from where `source` is. The two stay separate oscillators.
 pub fn Oscillator::copy_state_from(
   self : Oscillator,
   source : Oscillator,
 ) -> Unit {
   self.phase = source.phase
+  self.offset = source.offset
 }
 
 ///|
@@ -150,17 +161,6 @@ const TWO_POW_32_F : Float = 4294967296.0
 const TWO_POW_24_F : Float = 16777216.0
 
 ///|
-/// `|step|` in units, in [0, 2³¹].
-fn PhaseStep::magnitude(self : PhaseStep) -> UInt32 {
-  let units = self.units.reinterpret_as_uint()
-  if self.units < 0 {
-    0U - units
-  } else {
-    units
-  }
-}
-
-///|
 /// The step in turns per sample, in [-1/2, 1/2), exactly.
 pub fn PhaseStep::turns(self : PhaseStep) -> Double {
   self.units.to_double() * TWO_POW_MINUS_32
@@ -198,37 +198,80 @@ pub fn FrequencyRatio::FrequencyRatio(
 }
 
 ///|
-/// Generate one sample for the selected waveform at the oscillator's phase
-/// and advance the phase by `step`.
+/// One sample of `waveform` at the oscillator's phase, then one step.
 pub fn Oscillator::tick_waveform(
   self : Oscillator,
   waveform~ : Waveform,
   step~ : PhaseStep,
 ) -> Float {
-  let phase = self.phase
-  self.phase = phase + step.units.reinterpret_as_uint()
-  sample_at(waveform, phase)
+  let moved = self.move_read(step, 0)
+  sample_at(waveform, self.advance(step), moved)
 }
 
 ///|
 /// Phase modulation: one sample read `phase_offset_turns` away from the
 /// oscillator's phase (`i` radians is `i / 2π` turns), converted to Q0.32
 /// as a step is, then a step. Only `step` advances the phase, so modulation
-/// never accumulates in it. The offset is not stored, so it cannot corrupt
-/// the oscillator: a non-finite offset makes only that sample NaN. Reading
-/// with an offset is its own operation, so an oscillator without modulation
-/// tests for none (ADR-0044 decision 3).
+/// never accumulates in it. A non-finite offset reads nothing: that sample is
+/// NaN, and only the phase moves. Reading with an offset is its own operation,
+/// so an oscillator without modulation converts none (ADR-0044 decision 3).
 pub fn Oscillator::tick_waveform_offset(
   self : Oscillator,
   waveform~ : Waveform,
   step~ : PhaseStep,
   phase_offset_turns~ : Float,
 ) -> Float {
+  match units_of_turns(phase_offset_turns) {
+    Some(offset) => {
+      let moved = self.move_read(step, offset)
+      sample_at(waveform, self.advance(step) + offset, moved)
+    }
+    None => {
+      ignore(self.advance(step))
+      @float.not_a_number
+    }
+  }
+}
+
+///|
+/// One sample of a pulse in [-1, 1] that rises at phase 0 and falls at
+/// `width`, then one step. At `PulseWidth::center()` it is the square; its
+/// average is `2 * width - 1`.
+///
+/// The width may move at every sample. The falling edge is rounded for the
+/// movement of the phase alone, so a width that moves about as fast as the
+/// phase does leaves some wrong tones.
+pub fn Oscillator::tick_pulse(
+  self : Oscillator,
+  step~ : PhaseStep,
+  width~ : PulseWidth,
+) -> Float {
+  let moved = self.move_read(step, 0)
+  pulse_at(self.advance(step), moved, width.units)
+}
+
+///|
+/// The phase, which then moves by `step`.
+fn Oscillator::advance(self : Oscillator, step : PhaseStep) -> UInt32 {
   let phase = self.phase
   self.phase = phase + step.units.reinterpret_as_uint()
-  match units_of_turns(phase_offset_turns) {
-    Some(offset) => sample_at(waveform, phase + offset)
-    None => @float.not_a_number
+  phase
+}
+
+///|
+/// How many units, in [0, 2³¹], the read position moves in a sample: by
+/// `step`, and by the change to `offset` from the last one.
+fn Oscillator::move_read(
+  self : Oscillator,
+  step : PhaseStep,
+  offset : UInt32,
+) -> UInt32 {
+  let moved = step.units.reinterpret_as_uint() + (offset - self.offset)
+  self.offset = offset
+  if moved > HALF_TURN {
+    0U - moved
+  } else {
+    moved
   }
 }
 
@@ -264,25 +307,56 @@ pub fn Oscillator::fill_waveform(
 }
 
 ///|
-/// The waveform at a Q0.32 phase `x = phase / 2³²` turn. Saw is `2x − 1`,
-/// square is 1 below half a turn and −1 from it, triangle rises from −1 to 1
-/// over the first half turn and falls back over the second. Each folds in
-/// integers and rounds once, converting to `Float`, scaled exactly by a
-/// power of two: within 2⁻²⁵ of the exact value, in [-1, 1].
-fn sample_at(waveform : Waveform, phase : UInt32) -> Float {
+/// The waveform at a Q0.32 phase `x = phase / 2³²` turn, read `moved` units
+/// from the last sample. Triangle rises from −1 to 1 over the first half turn
+/// and falls back over the second. Saw is `2x − 1`, and square is 1 below half
+/// a turn and −1 from it, each less its rounded edges. The ramps fold in
+/// integers and round once, converting to `Float`, scaled exactly by a power
+/// of two: within 2⁻²⁵ of the exact value, in [-1, 1].
+fn sample_at(waveform : Waveform, phase : UInt32, moved : UInt32) -> Float {
   match waveform {
     Sine => @trig.sine_of_q32(phase)
     // 2x − 1 = (phase − 2³¹) / 2³¹: flipping the top bit subtracts 2³¹.
     Saw =>
       Float::from_int((phase ^ HALF_TURN).reinterpret_as_int()) *
-      TWO_POW_MINUS_31
-    Square => if phase < HALF_TURN { 1.0 } else { -1.0 }
+      TWO_POW_MINUS_31 -
+      poly_blep(phase, moved)
+    Square => pulse_at(phase, moved, HALF_TURN)
     // 4x − 1 below half a turn, 3 − 4x from it: (t − 2³⁰) / 2³⁰ for t the
     // phase or its distance to a whole turn, at most 2³¹.
     Triangle => {
       let t = if phase < HALF_TURN { phase } else { 0U - phase }
       Float::from_int((t - QUARTER_TURN).reinterpret_as_int()) *
       TWO_POW_MINUS_30
+    }
+  }
+}
+
+///|
+/// A pulse rising at phase 0 and falling at `width`.
+fn pulse_at(phase : UInt32, moved : UInt32, width : UInt32) -> Float {
+  let sharp : Float = if phase < width { 1.0 } else { -1.0 }
+  sharp + poly_blep(phase, moved) - poly_blep(phase - width, moved)
+}
+
+///|
+/// What rounding adds to a rising edge from -1 to 1 (the two-sample PolyBLEP
+/// residual), in [-1, 1], `after` units past it (modulo a turn) when a sample
+/// moves `moved` units: 0 at that distance or more from the edge.
+/// Both distances to the edge are exact integers, so the side of the edge
+/// is never misread; only their conversion to `Float` (beyond 2²⁴), their
+/// ratio and the polynomial round.
+fn poly_blep(after : UInt32, moved : UInt32) -> Float {
+  if after < moved {
+    let u = Float::from_uint(after) / Float::from_uint(moved)
+    u + u - u * u - 1.0
+  } else {
+    let before = 0U - after
+    if before < moved {
+      let v : Float = 1.0 - Float::from_uint(before) / Float::from_uint(moved)
+      v * v
+    } else {
+      0.0
     }
   }
 }

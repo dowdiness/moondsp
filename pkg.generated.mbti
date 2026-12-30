@@ -37,10 +37,6 @@ pub using @dsp {type Adsr}
 
 pub using @dsp {type AudioBuffer}
 
-pub using @dsp {type BandLimitedOscillator}
-
-pub using @dsp {type BandLimitedWaveform}
-
 pub using @graph {type BindingMap}
 
 pub using @graph {type BoundParam}

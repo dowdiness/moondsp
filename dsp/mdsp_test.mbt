@@ -33,6 +33,14 @@ test "process fills a block with bounded samples" {
 ///|
 test "saw waveform ramps upward from negative values" {
   let osc = @dsp.Oscillator()
+  // The middle of its edge.
+  assert_eq(
+    osc.tick_waveform(
+      waveform=@dsp.Waveform::Saw,
+      step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
+    ),
+    0.0,
+  )
 
   let first = osc.tick_waveform(
     waveform=@dsp.Waveform::Saw,
@@ -49,11 +57,11 @@ test "saw waveform ramps upward from negative values" {
 
   assert_true(first < second)
   assert_true(second < third)
-  assert_true(first >= -1.0 && third <= 1.0)
+  assert_true(first >= -1.0 && third < -0.9)
 }
 
 ///|
-test "square waveform toggles only between bipolar levels" {
+test "square waveform is at a level between its edges" {
   let osc = @dsp.Oscillator()
   let buffer = @dsp.AudioBuffer::filled(8)
 
@@ -63,7 +71,11 @@ test "square waveform toggles only between bipolar levels" {
     step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
 
-  assert_true(buffer.all(sample => sample == 1.0 || sample == -1.0))
+  // The middle of its edge, then the first half turn.
+  assert_eq(buffer.get(0), 0.0)
+  for i in 1..<8 {
+    assert_eq(buffer.get(i), 1.0)
+  }
 }
 
 ///|

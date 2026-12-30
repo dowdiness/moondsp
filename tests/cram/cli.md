@@ -566,8 +566,8 @@ Cycles 8..12 last 2.0 s, and sound as they do in the whole score. All before the
 The sound peaks at -12.4 dB and never clips.
 
 Part        Cycles  Level   Peak  Brightness  Notes/s
-all played   8..12  -31.8  -12.4     9976 Hz      8.0
-q  b         8..12  -31.8  -12.4     9976 Hz      8.0
+all played   8..12  -31.8  -12.4     9981 Hz      8.0
+q  b         8..12  -31.8  -12.4     9981 Hz      8.0
 
 Line  Layer  Level  Brightness  Notes/s  Room  Delay  Plays in
    1  hat    -32.7    11362 Hz      8.0  0.50      -  q

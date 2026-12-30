@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a call reachable from audited render-path types (`Sequencer`,
 `Track`, `Playhead`, `Cue`, `Clip`, `LoopView`, `StepView`, `Steps`,
-`Clock`, `BandLimitedOscillator`,
+`Clock`,
 `FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
 `Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, and the #458 voice
 built from them in scripts/float_study/hit_voice)
@@ -39,11 +39,6 @@ TYPES = (
     ),
     ("9transport", "5Clock", ("5Clock9at__start",)),
     ("9transport", "6Timing", ("6Timing6Timing", "6Timing14Timing_2einner")),
-    (
-        "3dsp",
-        "21BandLimitedOscillator",
-        ("21BandLimitedOscillator21BandLimitedOscillator",),
-    ),
     (
         "3dsp",
         "19FractionalDelayLine",
@@ -184,10 +179,9 @@ REQUIRED_BY_TYPE = (
     ("9transport", "5Steps", ("set__loop__length", "set", "at")),
     (
         "3dsp",
-        "21BandLimitedOscillator",
-        ("tick__waveform", "tick__waveform__offset", "fill__waveform"),
+        "10Oscillator",
+        ("tick__waveform", "tick__waveform__offset", "tick__pulse", "fill__waveform"),
     ),
-    ("3dsp", "10Oscillator", ("tick__waveform", "tick__waveform__offset")),
     (
         "3dsp",
         "4Adsr",
@@ -336,7 +330,7 @@ def main():
     audit(functions, aliases, roots, NON_ALLOCATING,
           f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
-          "BandLimitedOscillator, FractionalDelayLine, Adsr, Decay, Shape, Svf, Oscillator, PhaseStep, "
+          "FractionalDelayLine, Adsr, Decay, Shape, Svf, Oscillator, PhaseStep, "
           "StepSmoother, Ramp, HitVoice, Rhythm, RandomStream and Rational functions")
 
 

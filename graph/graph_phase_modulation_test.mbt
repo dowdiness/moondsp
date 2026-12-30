@@ -175,7 +175,7 @@ test "prop: a phase modulation network plays its direct oscillators" {
 
 ///|
 /// A carrier reading a constant phase offset of `turns`: zero plays the
-/// carrier without a phase input exactly; any other offset reads every saw
+/// carrier without a phase input exactly; any other offset reads every triangle
 /// sample that many turns ahead, however long it plays.
 fn pm_offset_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
@@ -197,8 +197,8 @@ fn pm_offset_holds(seed : Int32) -> Bool raise {
   if turns == 0.0 {
     return carrier(waveform, true) == carrier(waveform, false)
   }
-  let plain = carrier(Saw, false)
-  let ahead = carrier(Saw, true)
+  let plain = carrier(Triangle, false)
+  let ahead = carrier(Triangle, true)
   let wrap = (phase : Double) => {
     let remainder = phase - phase.floor()
     if remainder == 1.0 {
@@ -207,13 +207,16 @@ fn pm_offset_holds(seed : Int32) -> Bool raise {
       remainder
     }
   }
+  let triangle = (phase : Double) => {
+    let level = if phase < 0.5 { 4.0 * phase - 1.0 } else { 3.0 - 4.0 * phase }
+    Float::from_double(level).to_double()
+  }
   let offset = Float::from_double(turns).to_double()
   let step = pm_step(freq_hz).turns()
   let mut phase = 0.0
   for i, sample in plain {
-    guard sample == Float::from_double(2.0 * phase - 1.0).to_double() &&
-      ahead[i] ==
-      Float::from_double(2.0 * wrap(phase + offset) - 1.0).to_double() else {
+    guard sample == triangle(phase) &&
+      ahead[i] == triangle(wrap(phase + offset)) else {
       return false
     }
     phase = wrap(phase + step)

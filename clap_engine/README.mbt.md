@@ -64,7 +64,7 @@ test "initialize clap synth engine and process audio" {
   // Trigger a note and process
   assert_true(engine.note_on(note_id=1, key=69, velocity=1.0))
   assert_eq(engine.process(128), 128)
-  assert_true(engine.left_sample(0) != 0.0 || engine.right_sample(0) != 0.0)
+  assert_true(engine.left_sample(64) != 0.0 || engine.right_sample(64) != 0.0)
 
   // Release note
   assert_true(engine.note_off(note_id=1, key=69))

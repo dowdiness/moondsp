@@ -53,7 +53,8 @@ test('private output preserves native duplicate, indexed and AudioParam routing 
     for (let channel = 0; channel < 3; channel++) {
       const samples = buffer.getChannelData(channel);
       for (let i = 0; i < samples.length; i++) {
-        const expected = channel === 1 ? 0 : (i % 128 < 64 ? 0.125 : -0.125);
+        // An edge of the square passes through 0.
+        const expected = channel === 1 || i % 64 === 0 ? 0 : (i % 128 < 64 ? 0.125 : -0.125);
         residuals[channel] = Math.max(residuals[channel], Math.abs(samples[i] - expected));
       }
     }
