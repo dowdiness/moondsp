@@ -73,7 +73,9 @@ test("a dropped note stays visible after the song ends until the next run", asyn
   await replaceCode(page, 'bpm(90); note("67")');
   await expect(status).toHaveAttribute("data-tempo", "90");
   await expect(notice).toBeVisible();
+  await expect(notice).toContainText("1 note was dropped");
   await play.click();
   await expect(status).toHaveText("Playing");
-  await expect(notice).toBeHidden();
+  // On a slow machine it can still tell that the sound broke off.
+  await expect(notice).not.toContainText("dropped");
 });

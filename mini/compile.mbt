@@ -176,8 +176,8 @@ pub fn PreparedScore::compile(
 pub fn ScoreInfo::repeat(self : ScoreInfo) -> @pattern.Repeat? {
   guard self.layout is Loop &&
     self.sources is Mini(sources) &&
-    sources.roots.get(None) is Some(root) else {
+    sources.roots.get(None) is Some(id) else {
     return None
   }
-  Some(root.repeat())
+  Some(sources.nodes[id.0].repeat())
 }

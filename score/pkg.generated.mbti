@@ -206,6 +206,7 @@ pub struct QueryCost {
   depth : Int32
   magnitude : Double
 }
+pub fn QueryCost::metric(Self, QueryCostMetric) -> Double
 
 #derive(Eq, @debug.Debug)
 pub(all) enum QueryCostMetric {
@@ -214,6 +215,10 @@ pub(all) enum QueryCostMetric {
   Depth
   Magnitude
 }
+
+type QueryCosts
+pub fn QueryCosts::QueryCosts(anchors? : SourceAnchors) -> Self
+pub fn QueryCosts::of(Self, PatternExpr, Double) -> QueryCost
 
 #derive(Eq, @debug.Debug)
 pub struct ReferenceAnchor {

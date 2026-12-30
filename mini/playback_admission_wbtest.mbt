@@ -233,7 +233,10 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   }
   assert_eq(depth_detail.budget, QueryDepth)
   assert_eq(depth_detail.limit, PLAYBACK_DEPTH_LIMIT.to_double())
-  assert_eq(depth_detail.heaviest[0].source, Layer(section=None, name="a419"))
+  assert_eq(
+    depth_detail.heaviest[0].source,
+    Layer(section=None, name="a419", line=Some(1)),
+  )
   assert_true(
     depth_problem.message().contains("is over the limit for nesting (") &&
     depth_problem.message().contains(" of 64, "),
@@ -652,12 +655,14 @@ test "time-precision and expansion refusals identify the offending layer" {
   assert_eq(detail.budget, TimePrecision)
   assert_eq(
     detail.heaviest[0].source,
-    Layer(section=Some("glitch_bloom"), name="melody"),
+    Layer(section=Some("glitch_bloom"), name="melody", line=Some(2)),
   )
   assert_true(
     problem
     .message()
-    .contains("melody in glitch_bloom is over the limit for time precision ("),
+    .contains(
+      "melody in glitch_bloom (line 2) is over the limit for time precision (",
+    ),
   )
 
   // 2. Mix wrapper delegates to inner offending layer.
@@ -672,7 +677,7 @@ test "time-precision and expansion refusals identify the offending layer" {
   }
   assert_eq(
     mix_detail.heaviest[0].source,
-    Layer(section=Some("glitch_bloom"), name="melody"),
+    Layer(section=Some("glitch_bloom"), name="melody", line=Some(2)),
   )
 
   // 3. Transform on an innocent motif blames the outer layer (`melody`).
@@ -687,7 +692,7 @@ test "time-precision and expansion refusals identify the offending layer" {
   }
   assert_eq(
     motif_detail.heaviest[0].source,
-    Layer(section=Some("glitch_bloom"), name="melody"),
+    Layer(section=Some("glitch_bloom"), name="melody", line=Some(3)),
   )
 
   // 4. Unnamed stacked layers report 1-based `#N`.
@@ -725,7 +730,10 @@ test "time-precision and expansion refusals identify the offending layer" {
     is Err(OverLimit(Budget(pad_detail))) else {
     fail("expected PatternBudget for named chord layer")
   }
-  assert_eq(pad_detail.heaviest[0].source, Layer(section=None, name="pad"))
+  assert_eq(
+    pad_detail.heaviest[0].source,
+    Layer(section=None, name="pad", line=Some(2)),
+  )
 }
 
 ///|
@@ -841,7 +849,10 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
   guard pad_result is Err(OverLimit(Budget(pad_detail))) else {
     fail("expected PlaybackBudget for named chord via parse")
   }
-  assert_eq(pad_detail.heaviest[0].source, Layer(section=None, name="pad"))
+  assert_eq(
+    pad_detail.heaviest[0].source,
+    Layer(section=None, name="pad", line=Some(2)),
+  )
 
   // 3. A branch without a name is known by its code.
   let stack_result : Result[@score.Pattern, SourceProblem] = Ok(
@@ -870,7 +881,10 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
   guard song_result is Err(OverLimit(Budget(song_detail))) else {
     fail("expected PlaybackBudget for named chord via parse_song")
   }
-  assert_eq(song_detail.heaviest[0].source, Layer(section=None, name="pad"))
+  assert_eq(
+    song_detail.heaviest[0].source,
+    Layer(section=None, name="pad", line=Some(2)),
+  )
 }
 
 ///|
@@ -894,7 +908,10 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
     fail("expected PlaybackBudget for deep chained parse")
   }
   assert_eq(parse_detail.budget, QueryDepth)
-  assert_eq(parse_detail.heaviest[0].source, Layer(section=None, name="a40"))
+  assert_eq(
+    parse_detail.heaviest[0].source,
+    Layer(section=None, name="a40", line=Some(1)),
+  )
 
   let song_result : Result[@song.Song[@score.Pattern], SourceProblem] = Ok(
     parse_song("\{prefix}song(section(\"s\",1,a40),part(\"p\",\"s\"))"),
@@ -905,7 +922,10 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
     fail("expected PlaybackBudget for deep chained parse_song")
   }
   assert_eq(song_detail.budget, QueryDepth)
-  assert_eq(song_detail.heaviest[0].source, Layer(section=None, name="a40"))
+  assert_eq(
+    song_detail.heaviest[0].source,
+    Layer(section=None, name="a40", line=Some(1)),
+  )
 }
 
 ///|
@@ -922,7 +942,9 @@ test "a budget error finds its layer below hundreds of nested stacks" {
   } catch {
     problem => "\{problem}"
   }
-  assert_eq(message, "a0 is over the limit for nesting (1543 of 64, 2410%)")
+  assert_eq(
+    message, "a0 (line 1) is over the limit for nesting (1543 of 64, 2410%)",
+  )
 }
 
 ///|

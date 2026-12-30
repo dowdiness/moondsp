@@ -21,6 +21,7 @@ pub fn AcceptedScore::budget_lines(self : AcceptedScore) -> Array[String] {
     ..use_.share_lines(),
   ]
   if nearest.ratio() >= 0.5 {
+    lines.append(use_.step_lines())
     lines.push(advice_line(nearest.budget))
   }
   let near = [
@@ -49,7 +50,8 @@ pub fn Refusal::to_lines(self : Refusal, path~ : String) -> Array[String] {
     path
   }
   let lines = match self {
-    Unready(OverLimit(Budget(use_)), _) => use_.refusal_lines()
+    Unready(OverLimit(Budget(use_)), _) =>
+      [..use_.refusal_lines(), ..use_.step_lines()]
     _ => [self.message()]
   }
   lines[0] = "\{place}: \{lines[0]}"

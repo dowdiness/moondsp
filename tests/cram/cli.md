@@ -77,7 +77,8 @@ moondsp 0.6.0
 The first part is known before anything is played: what the score is, warnings
 about its text, and how near it is to each limit of live playback. The nearest
 limit is explained: where the score spends the most, and on what. From half of
-the limit on, the report also says how to make room.
+the limit on, the report also shows how each call along the heaviest single pattern
+changes the count, and how to make room.
 
 A limit counts what the score spends in its most demanding audio block, but
 `text`, `parts`, `notation` and `compiled size` count the whole score. Some
@@ -92,11 +93,11 @@ A song of 40 cycles at 84 bpm.
 
 It can be played live. The nearest limit is pattern work, at 29% (1046 of 3500), around cycle 28.
   The largest shares come from:
-    keys in bloom   4%
-    keys in chops   4%
-    mbira in bloom  3%
-    beat in bloom   3%
-    beat in chops   3%
+    keys in bloom (line 6)   4%
+    keys in chops (line 6)   4%
+    mbira in bloom (line 4)  3%
+    beat in bloom (line 11)  3%
+    beat in chops (line 11)  3%
   Other limits: nesting 28%, notes at once 17%, text 16%, note copies 13%, compiled size 12%.
   Under 10%: control reads, pattern lookups, pattern steps, notation, parts, time precision.
 
@@ -146,7 +147,7 @@ $ moondsp tests/cram/fixtures/two-layers.mini
 A song of 2 cycles at 120 bpm.
 
 It can be played live. The nearest limit is nesting, at 18% (12 of 64), in cycles 1..2.
-  The largest share comes from keys in b.
+  The largest share comes from keys in b (line 2).
   Under 10%: pattern work, text, notes at once, parts, note copies, compiled size, pattern lookups, pattern steps, control reads, notation, time precision.
 
 Played once, it lasts 4.8 s, including 0.8 s of ringing.
@@ -434,7 +435,29 @@ tests/cram/fixtures/mistake.mini:2:33: The saw signal is inside the pattern quot
 ```mooncram
 $ moondsp tests/cram/fixtures/over-limit.mini
 tests/cram/fixtures/over-limit.mini: section a is over the limit for notes at once (466 of 256, 182%) in cycles 0..4
-  To make room, let fewer notes start together.
+  How it adds up along the heaviest single pattern:
+    1:20  s("bd*256")                     5
+          96 parts played in one block  466
+  To make room, lower a *n, .ply or .fast, or play fewer layers together.
+[2]
+```
+
+The refusal starts at the call that multiplies the count the most, and the steps show what each
+call does to the count.
+
+```mooncram
+$ printf 'let g = s("hh*64").ply(12).fast(4).fast(8);\n$: g\n$: s("bd*4")\n' | moondsp -
+-:1:35: the score is over the limit for notes at once (278 of 256, 108%)
+  The largest shares come from:
+    g (line 1)              107%
+    s("bd*4") (line 3)  under 1%
+  How it adds up along the heaviest single pattern:
+     1:9  s("hh*64")             3
+    1:19  .ply(12)              11
+    1:27  .fast(4)              37
+    1:35  .fast(8)             276
+     2:4  2 patterns together  278
+  To make room, lower a *n, .ply or .fast, or play fewer layers together.
 [2]
 ```
 
