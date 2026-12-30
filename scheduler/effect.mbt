@@ -250,6 +250,18 @@ fn Effect::is_gone(self : Effect) -> Bool {
 }
 
 ///|
+/// Something plays into it from now on. That is not to be turned down by the end of what
+/// played before.
+fn Effect::hold(self : Effect) -> Unit {
+  self.was_held = true
+  if !self.is_held {
+    self.is_held = true
+    self.left.release_loops(false)
+    self.right.release_loops(false)
+  }
+}
+
+///|
 /// Decide whether it sleeps, by what happened since this was last decided.
 fn Effect::update_sleep(self : Effect) -> Unit {
   guard !self.is_gone() else { return }
@@ -498,7 +510,7 @@ fn Effects::play(self : Effects, part : Int32) -> Unit {
   let section = sections[part.max(0)]
   for effect in effects {
     if effect.playable.section == section {
-      effect.was_held = true
+      effect.hold()
     }
   }
 }
@@ -601,7 +613,7 @@ fn ScoreEffects::render(
       continue
     }
     if effect.input.is_fed() {
-      effect.was_held = true
+      effect.hold()
       effect.is_awake = true
     }
     guard effect.is_awake else { continue }

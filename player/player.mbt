@@ -416,9 +416,20 @@ pub fn Cue::start(
   self : Cue,
   between~ : () -> Unit = () => (),
 ) -> Unit raise StartError {
+  self.start_from(0L, between)
+}
+
+///|
+/// Start at the sample `from`, a multiple of the block, without the notes that started
+/// before.
+fn Cue::start_from(
+  self : Cue,
+  from : Int64,
+  between : () -> Unit,
+) -> Unit raise StartError {
   self.check_start()
   guard self.prepare(between) is Some(exchange) else { raise PlaybackChanged }
-  exchange.start()
+  exchange.start(from~)
   self.player.reset_mix(self.score())
   self.select(Playing)
 }

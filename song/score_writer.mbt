@@ -3,6 +3,17 @@
 pub(all) struct ScoreWriter {
   words : FixedArray[Int32]
   mut used : Int32
+  said : Said
+}
+
+///|
+/// Write into `words`, after the first `used` of them.
+#internal(score_compilation)
+pub fn ScoreWriter::ScoreWriter(
+  words : FixedArray[Int32],
+  used~ : Int32 = 0,
+) -> ScoreWriter {
+  { words, used, said: Said(), }
 }
 
 ///|

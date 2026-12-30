@@ -1,0 +1,178 @@
+///|
+fn cycles(start : (Int64, Int64), end : (Int64, Int64)) -> @time.Span {
+  @time.Span(@time.Rational(start.0, start.1), @time.Rational(end.0, end.1))
+}
+
+///|
+fn ranged(
+  text : String,
+  range : @time.Span,
+  log~ : Bool = false,
+) -> Rendering raise {
+  Job(loaded(text), range~).play(log~)
+}
+
+///|
+/// Fails unless the range sounds as the same frames of the whole score do, up to 75 dB
+/// below its loudest sample.
+fn assert_sounds_as_in_whole(
+  text : String,
+  range : @time.Span,
+) -> Rendering raise {
+  let whole = Job(loaded(text)).play().whole
+  let job = Job(loaded(text), range~)
+  // After that, the whole score only rings.
+  assert_true(range.end <= job.spec.extent.cycles())
+  let from = job.spec.from.to_int()
+  let part = job.play()
+  let expected = whole.samples[from * 2:(from + part.whole.frames()) * 2]
+  let farthest = for i, sample in expected; most = 0.0 {
+    continue most.max((sample - part.whole.samples[i]).to_double().abs())
+  } nobreak {
+    most
+  }
+  assert_true(whole.peak > 0.01)
+  if farthest > whole.peak * inaudible {
+    fail("\{range.start}..\{range.end} is off by \{farthest}")
+  }
+  part
+}
+
+///|
+test "a range sounds as it does in the whole score" {
+  let echo = "sound echo(signal, time, level) { output signal + level * self.ago(time); }"
+  for
+    text in [
+      // What rings: a release, a hold that goes on after its note, the shared bodies,
+      // the duck and the master.
+      "bpm(480); note(\"c3 e3 ~ ~\").s(\"pad\").release(2).slow(8)",
+      "bpm(480); note(\"c3 ~ ~ ~\").s(\"pad\").attack(0.5).hold(2).slow(8)",
+      "bpm(480); delay(0.5, 0.75, 0.6); master(0.4, 0.8); s(\"bd ~ ~ ~\").slow(4) + note(\"c3 ~ ~ e3 ~ ~\").s(\"pad\").duck(0.8).room(0.5).delay(0.6).slow(8)",
+      // A note that lasts longer than its part, and one longer than its cycle.
+      "bpm(480); song(section(\"a\", 2, note(\"c3\").s(\"pad\").slow(8)), section(\"b\", 6, s(\"hh\")), part(\"p\", \"a\"), part(\"q\", \"b\"))",
+      "bpm(480); song(section(\"a\", 8, note(\"c3 ~\").s(\"pad\").every(8, slow(16))), part(\"p\", \"a\"))",
+      // The echoes of a section that comes back.
+      "\{echo} bpm(480); song(section(\"a\", 2, note(\"c4 ~ e4 ~\").s(\"pluck\").echo(0.1, 0.8)), section(\"b\", 2, s(\"hh\")), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"a\"), part(\"s\", \"b\"))",
+    ] {
+    for
+      range in [
+        cycles((2, 1), (3, 1)),
+        cycles((5, 1), (7, 1)),
+        cycles((25, 4), (8, 1)),
+      ] {
+      ignore(assert_sounds_as_in_whole(text, range)) catch {
+        error => fail("\{text}\n\{error}")
+      }
+    }
+  }
+}
+
+///|
+test "what one loud hit leaves in the room, the delay, the duck and the master is heard" {
+  // The hit at cycle 20 is over at once, and little is played before the range.
+  let sounds = "sound tick(pitch, envelope = decay(0.02)) { output sine(pitch) * envelope; } sound bd(pitch, envelope = decay(0.02)) { output sine(100) * envelope; }"
+  let song = (head, quiet, hit) => {
+    "\{sounds} bpm(480); \{head} song(section(\"a\", 20, \{quiet}), section(\"b\", 4, stack(\{quiet}, \{hit}.slow(4))), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  }
+  let quiet = "note(\"c4*8\").s(\"tick\").gain(0.1)"
+  let hit = "note(\"[c4 ~ ~ ~ ~ ~ ~ ~] ~ ~ ~\").s(\"tick\")"
+  for
+    text in [
+      song("", quiet, "\{hit}.room(1)"),
+      song("delay(0.5, 0.75, 0.6);", quiet, "\{hit}.delay(1)"),
+      song("", "\{quiet}.duck(1)", "s(\"[bd ~ ~ ~ ~ ~ ~ ~] ~ ~ ~\")"),
+      song("master(0, 1);", "\{quiet}.gain(20)", "\{hit}.gain(20)"),
+    ] {
+    let part = assert_sounds_as_in_whole(text, cycles((41, 2), (21, 1))) catch {
+      error => fail("\{text}\n\{error}")
+    }
+    assert_true(part.lead.frames < part.spec.from)
+  }
+}
+
+///|
+test "a start that falls between two blocks is not missed" {
+  // Each starts within the last sample of a block, and so sounds in the next one.
+  let effects = "sound grow(signal) { output signal + 1.2 * self.ago(0.25); } sound hum(signal) { output signal + 0.1 * sine(110); }"
+  let late = effect => {
+    "\{effects} bpm(377); song(section(\"a\", 11, s(\"hh\")), section(\"b\", 14, note(\"c4 ~\").s(\"pluck\").\{effect}), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  }
+  for
+    text in [
+      "bpm(491); song(section(\"a\", 20, note(\"c3\").s(\"organ\").slow(10)), part(\"p\", \"a\"))",
+      late("grow()"),
+      late("hum()"),
+    ] {
+    let part = assert_sounds_as_in_whole(text, cycles((18, 1), (19, 1))) catch {
+      error => fail("\{text}\n\{error}")
+    }
+    assert_true(part.lead.frames < part.spec.from)
+  }
+}
+
+///|
+test "only as much is played before a range as still sounds in it" {
+  let text = "bpm(480); song(section(\"a\", 100, s(\"bd hh\")), part(\"p\", \"a\"))"
+  let part = assert_sounds_as_in_whole(text, cycles((90, 1), (91, 1)))
+  assert_eq(part.lead.endless, [])
+  assert_true(part.lead.frames < 5L * RATE.to_int64())
+  // Nothing comes before the beginning.
+  assert_eq(ranged(text, cycles((0, 1), (1, 1))).lead.frames, 0L)
+}
+
+///|
+test "an effect that never comes to rest is played from the start of its section" {
+  let text = "sound sway(signal) { output signal.ago(0.004 + 0.003 * sine(0.3)); } bpm(480); song(section(\"a\", 20, s(\"hh\")), section(\"b\", 20, note(\"c4*2\").s(\"pluck\").sway()), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  let part = assert_sounds_as_in_whole(text, cycles((38, 1), (39, 1)))
+  assert_eq(part.lead.endless, ["sway"])
+  assert_eq(part.lead.frames, 9L * RATE.to_int64())
+  // Nothing of the section is heard yet.
+  let before = assert_sounds_as_in_whole(text, cycles((18, 1), (19, 1)))
+  assert_eq(before.lead.endless, [])
+}
+
+///|
+test "a range has the parts, the layers and the notes that are in it" {
+  let text = "let kick = s(\"bd*2\"); let hat = s(\"hh*4\"); bpm(480); song(section(\"a\", 4, kick), section(\"b\", 4, hat), section(\"c\", 4, kick + hat), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"c\"))"
+  let part = ranged(text, cycles((9, 2), (6, 1)), log=true)
+  assert_eq(part.whole.frames(), 36000)
+  assert_eq(part.tail_frames, 0)
+  assert_eq(part.layers.map(layer => layer.name), ["hat"])
+  guard part.sections is [section] else { fail("only q is in it") }
+  assert_eq(section.part, "q")
+  assert_eq(section.cycles, cycles((9, 2), (6, 1)))
+  assert_eq(section.stats.level.onsets, 6)
+  let lines = lines_of(part.whole.onsets)
+  assert_eq(lines.length(), 6)
+  assert_true(lines[0].contains("\"sample\":0,"))
+}
+
+///|
+test "a layer is not called silent for what a range leaves out" {
+  let text = "bpm(480); let late = s(\"~ ~ ~ bd\").slow(4); song(section(\"a\", 4, late + s(\"hh\")), part(\"p\", \"a\"), part(\"q\", \"a\"))"
+  assert_eq(silent_warnings(ranged(text, cycles((0, 1), (1, 1)))), [])
+  let mute = text.replace(old="s(\"~ ~ ~ bd\")", new="s(\"~ ~ ~ bd\").gain(0)")
+  assert_eq(silent_warnings(ranged(mute, cycles((1, 1), (8, 1)))).length(), 1)
+}
+
+///|
+test "a range must be in the score, and long enough to hear" {
+  let song = "bpm(480); song(section(\"a\", 7/2, s(\"bd\")), part(\"p\", \"a\"))"
+  let refusal = (text, range) => {
+    try Job(accepted(text), range~) catch {
+      error => "\{error}"
+    } noraise {
+      _ => fail("it was accepted")
+    }
+  }
+  inspect(
+    refusal(song, cycles((3, 1), (4, 1))),
+    content="the song has only 7/2 cycles",
+  )
+  inspect(
+    refusal("s(\"bd\")", cycles((1, 1000000), (2, 1000000))),
+    content="no sample falls into the range",
+  )
+  // A pattern goes on for ever.
+  ignore(Job(accepted("s(\"bd\")"), range=cycles((3, 1), (400, 1))))
+}

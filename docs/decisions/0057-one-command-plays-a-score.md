@@ -46,9 +46,8 @@ ADR-0052.
 
 ## Consequences
 
-- An accepted score is always played, which takes seconds for a long song. A part
-  of a song cannot be played alone yet (#745).
-- A file cannot be cut after a chosen number of cycles.
+- An accepted score is always played, which takes seconds for a long song. A range
+  of it can be played alone ([ADR-0060](0060-a-range-is-measured-in-the-whole-score.md)).
 - `--loop` plays the score a second time. What only settles is not kept in
   memory.
 - When the sound rings for over a minute, the loop settles for a minute, and the

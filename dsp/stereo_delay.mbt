@@ -217,6 +217,13 @@ pub fn StereoDelay::StereoDelay(
 }
 
 ///|
+/// The seconds until what is in it has fallen by 75 dB.
+pub fn StereoDelay::tail(self : StereoDelay) -> Double {
+  let longest = self.left_delay_samples.max(self.right_delay_samples)
+  longest / self.sample_rate * (1.0 + turns(self.feedback))
+}
+
+///|
 /// Return the active tempo in BPM.
 pub fn StereoDelay::bpm(self : StereoDelay) -> Double {
   self.bpm.value

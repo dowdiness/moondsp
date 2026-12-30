@@ -20,6 +20,32 @@ pub(all) struct PoolSpec {
 }
 
 ///|
+/// Whether a score shapes its notes by the parts of one envelope.
+fn PoolSpec::takes_shape(self : PoolSpec) -> Bool {
+  self.patch.takes_shape(hold=Hold, parts=[Attack, Decay, Sustain, Release])
+}
+
+///|
+/// An upper bound of the seconds from the written end of a note to the end of its sound,
+/// or `None` if nothing says that it ends. `given` is the least and the most that a score
+/// sets a control to.
+pub fn PoolSpec::tail(
+  self : PoolSpec,
+  given : (@control.Control) -> (Double, Double)?,
+) -> Double? {
+  let most = key => given(key).map_or(0.0, range => range.1)
+  let hold = most(Hold)
+  // A shape has its own hold. Any other sound is held from the start of its note on, and
+  // can so go on after its end.
+  let held = if hold > 0.0 && !self.takes_shape() {
+    hold + self.default_value(Attack).unwrap_or(0.0).max(most(Attack))
+  } else {
+    0.0
+  }
+  self.patch.tail(given).map(tail => held + tail)
+}
+
+///|
 /// The controls of a score that its notes can follow.
 pub fn PoolSpec::keys(self : PoolSpec) -> ReadOnlyArray[@control.Control] {
   mix_keys
@@ -138,12 +164,7 @@ fn PoolLayout::PoolLayout(spec : PoolSpec) -> PoolLayout {
       end: spec.default_value(End),
       speed: spec.default_value(Speed),
     },
-    takes_shape: spec.patch.takes_shape(hold=Hold, parts=[
-      Attack,
-      Decay,
-      Sustain,
-      Release,
-    ]),
+    takes_shape: spec.takes_shape(),
   }
 }
 

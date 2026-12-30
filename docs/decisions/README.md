@@ -77,3 +77,4 @@ shipped plan or spec.
 - [ADR-0057 — One command plays a score and says how it sounds](0057-one-command-plays-a-score.md) (Accepted)
 - [ADR-0058 — The command teaches how a score is written](0058-the-command-teaches-the-score.md) (Accepted)
 - [ADR-0059 — The engine of the editor renders ahead in a worker](0059-the-engine-renders-ahead-in-a-worker.md) (Accepted)
+- [ADR-0060 — A range of cycles is measured as it sounds in the whole score](0060-a-range-is-measured-in-the-whole-score.md) (Accepted)

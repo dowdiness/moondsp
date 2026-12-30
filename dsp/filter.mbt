@@ -24,7 +24,7 @@ const MAX_CUTOFF_TURNS : Float = 0.49
 ///|
 /// The lowest cutoff, in Hz, that a signal gives. At 0 a filter would hold its
 /// state for ever, and a voice with it.
-const MIN_SIGNAL_CUTOFF_HZ : Float = 10.0
+pub const MIN_SIGNAL_CUTOFF_HZ : Float = 10.0
 
 ///|
 /// The cutoff at `hz`, above 0 and at most 0.49 of the sample rate.

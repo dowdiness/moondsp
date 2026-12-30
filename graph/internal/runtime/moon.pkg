@@ -4,6 +4,7 @@ import {
   "dowdiness/moondsp/graph/internal/model",
   "dowdiness/moondsp/graph/internal/template",
   "moonbitlang/core/double",
+  "moonbitlang/core/math",
 }
 
 import {

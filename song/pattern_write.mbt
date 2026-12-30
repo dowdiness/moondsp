@@ -351,6 +351,7 @@ fn ScoreWriter::write_pattern_expr(
         None => write_child(target)
       }
     Play(note) => {
+      self.said.sounds.insert(note.sound.code())
       let name = semantic_atom_name(
         "note",
         "\{note.sound.name()}:\{note.pitch}",
@@ -358,6 +359,7 @@ fn ScoreWriter::write_pattern_expr(
       self.emit(Note(note, atom, name), at)
     }
     Chord(sound, notes) => {
+      self.said.sounds.insert(sound.code())
       let arr = notes.iter().collect()
       let name = semantic_atom_name(
         "chord",
@@ -370,6 +372,7 @@ fn ScoreWriter::write_pattern_expr(
     Instruments(base, voices) => {
       let base_node = write_child(base)
       let voices_node = self.write_pattern_tree(voices, memo, at, sound => {
+        self.said.sounds.insert(sound.code())
         let name = semantic_atom_name("instrument", sound.name())
         self.emit(Voice(sound, name), at)
       })
@@ -391,6 +394,7 @@ fn ScoreWriter::write_pattern_expr(
     }
     Control(base, control, values) => {
       let base_node = write_child(base)
+      self.said.add(control, values)
       match values {
         Leaf(Value(value)) =>
           self.emit(Control(base_node, control, Fixed(value)), at)

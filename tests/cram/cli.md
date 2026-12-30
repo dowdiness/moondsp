@@ -20,7 +20,7 @@ $ shown() { "$@" >"$TMPDIR/shown" 2>&1; code=$?; sed "s|$TMPDIR|TMP|g" "$TMPDIR/
 Without a score, the command says how it is used and what a score can play.
 
 ```mooncram
-$ moondsp --help | head -n 40
+$ moondsp --help | head -n 42
 Usage: moondsp [options] <score>
 
 Say what is wrong with a score, how near it is to the limits of live playback, and how it sounds. Nothing is played aloud.
@@ -29,16 +29,18 @@ Arguments:
   score  A file, or - for standard input. A samples.json beside it (for -, in the current directory) adds your own samples.
 
 Options:
-  -h, --help        Show help information.
-  -V, --version     Show version information.
-  --loop            Write one pass of a score that repeats, to be played over and over: what rings past its end is heard at its start. Without it, files hold what the report describes, with its ring.
-  -o <file>         Write the sound (.wav, 16-bit stereo at 48 kHz) or its notes (.jsonl). Repeatable.
-  --normalize <dB>  Scale the WAV to this peak, from -90 to 0. Without it, a sound above 0 dB is not written.
+  -h, --help           Show help information.
+  -V, --version        Show version information.
+  --loop               Write one pass of a score that repeats, to be played over and over: what rings past its end is heard at its start. Without it, files hold what the report describes, with its ring.
+  -o <file>            Write the sound (.wav, 16-bit stereo at 48 kHz) or its notes (.jsonl). Repeatable.
+  --cycles <from..to>  Measure and write only these cycles, as 16..32, as they sound in the whole score. The report has the cycles of each part.
+  --normalize <dB>     Scale the WAV to this peak, from -90 to 0. Without it, a sound above 0 dB is not written.
 
 Examples:
   echo 'bpm(96); s("bd hh sd hh").room(0.3) + note("c2 ~ g2 ~").s("bass").gain(0.4)' | moondsp -
   moondsp song.mini -o song.wav -o notes.jsonl
   moondsp loop.mini --loop --normalize -1 -o loop.wav
+  moondsp song.mini --cycles 16..32
 
 A score can define a sound, whose inputs are then methods:
   sound reed(pitch, open = 900) { output 0.3 * saw(pitch).lpf(open); } note("c3 g3").s("reed").open("400 2000")
@@ -550,6 +552,51 @@ error: this score has no loop: no pass of it is played again the same way
 ```mooncram
 $ echo 's("bd")' | moondsp - --loop 2>&1
 error: --loop says what a file holds: add -o with its name
+[1]
+```
+
+### A range
+
+`--cycles` takes what the report gives for a part. The range sounds as it does in the
+whole score, so its row is the same.
+
+```mooncram
+$ echo 'let hat = s("hh*4"); song(bpm(480), section("a", 8, note("c3 ~ e3 ~").s("pad").release(2).slow(2)), section("b", 4, hat.room(0.5)), part("p", "a"), part("q", "b"))' > "$TMPDIR/range.mini"; moondsp "$TMPDIR/range.mini" | grep '^q ' > "$TMPDIR/row"; moondsp "$TMPDIR/range.mini" --cycles 8..12 | tee "$TMPDIR/range" | grep '^q ' | cmp - "$TMPDIR/row"; sed -n '/^Cycles/,/^   1/p' "$TMPDIR/range"
+Cycles 8..12 last 2.0 s, and sound as they do in the whole score. All before them was played too, for what still sounds in them.
+The sound peaks at -12.4 dB and never clips.
+
+Part        Cycles  Level   Peak  Brightness  Notes/s
+all played   8..12  -31.8  -12.4     9976 Hz      8.0
+q  b         8..12  -31.8  -12.4     9976 Hz      8.0
+
+Line  Layer  Level  Brightness  Notes/s  Room  Delay  Plays in
+   1  hat    -32.7    11362 Hz      8.0  0.50      -  q
+```
+
+```mooncram
+$ moondsp "$TMPDIR/range.mini" --cycles 17/2..10 -o "$TMPDIR/range.wav" -o "$TMPDIR/range.jsonl" >/dev/null 2>&1; python3 -c 'import sys, wave; print(wave.open(sys.argv[1]).getparams()[:4])' "$TMPDIR/range.wav"; wc -l < "$TMPDIR/range.jsonl"; grep -o '"seq":0,"sample":0' "$TMPDIR/range.jsonl"
+(2, 2, 48000, 36000)
+6
+"seq":0,"sample":0
+```
+
+```mooncram
+$ moondsp "$TMPDIR/range.mini" --cycles 8..13 2>&1 >/dev/null
+error: the song has only 12 cycles
+[1]
+```
+
+```mooncram
+$ for range in 8 8..4 1.5..3; do moondsp missing.mini --cycles "$range" 2>&1; done
+error: invalid value '8' for '--cycles': expected where to start and where to end, as in 0..8
+error: invalid value '8..4' for '--cycles': expected where to start and where to end, as in 0..8
+error: invalid value '1.5..3' for '--cycles': expected where to start and where to end, as in 0..8
+[1]
+```
+
+```mooncram
+$ moondsp missing.mini --cycles 0..4 --loop -o "$TMPDIR/none.wav" 2>&1
+error: --loop writes what the score repeats, and --cycles what you choose: leave one out
 [1]
 ```
 

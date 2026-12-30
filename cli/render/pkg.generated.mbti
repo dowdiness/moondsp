@@ -30,7 +30,7 @@ pub(all) suberror PeakTargetOutOfRange {
 
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
-  PastTransport(@time.Rational)
+  OutOfBounds(@plan.BoundsError)
   MissingSample(@palette.Sample)
   UndecodableSample(@palette.Sample, @flac.FlacError)
   UnusableSample(@palette.Sample, @presets.SampleRefused)
@@ -38,7 +38,6 @@ pub(all) suberror RenderFailure {
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
   RejectedNotes(Int32)
-  TooLong
   TooManyOnsets(Int32)
   InvalidOnset(Int32)
   NothingRepeats
@@ -51,7 +50,7 @@ pub impl Show for RenderFailure
 
 // Types and methods
 type Job
-pub fn Job::Job(@check.AcceptedScore) -> Self raise RenderFailure
+pub fn Job::Job(@check.AcceptedScore, range? : @time.Span) -> Self raise RenderFailure
 pub async fn Job::load(Self, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?) -> Array[(@palette.Sample, Profile)]
 pub fn Job::looping(Self) -> Looping raise RenderFailure
 pub fn Job::play(Self, log? : Bool) -> Rendering raise RenderFailure
@@ -104,7 +103,7 @@ pub struct Profile {
 
 pub struct Rendering {
   tail_frames : Int32
-  extent : @plan.Extent
+  spec : @plan.RenderSpec
   cut_ringing : Bool
   stats : Stats
   whole : Sound

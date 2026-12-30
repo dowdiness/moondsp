@@ -409,6 +409,24 @@ test "a loop that faded out after the score is whole when it is played again" {
 }
 
 ///|
+test "the end of a section turns nothing down in the next one" {
+  let song = (last : String) => {
+    "bpm(240); song(section(\"a\", 1, note(\"60 ~ 67 ~\").s(\"drop\").echo(0.3, 0.9)), section(\"b\", 3, note(\"~\")), part(\"1\", \"a\"), part(\"2\", \"b\"), part(\"3\", \"\{last}\"))"
+  }
+  // What the section adds to what still rings is what it sounds like alone.
+  let again = heard(song("a"), 5.0)
+  let tail = heard(song("b"), 5.0)
+  let alone = heard(song("b"), 1.0)
+  let start = 4 * RATE
+  let added = Array::makei(RATE, i => again[start + i] - tail[start + i])
+  assert_true(loudest_between(alone, 0.0, 1.0) > 0.1)
+  let most = farthest(added, alone)
+  if most > 0.00002 {
+    fail("\{most}")
+  }
+}
+
+///|
 test "an effect is not over while its section is silent" {
   // One short note, then more than ten seconds without any.
   let x = "note(\"60 ~ ~ ~\").s(\"drop\").slow(8)"

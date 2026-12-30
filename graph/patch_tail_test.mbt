@@ -1,0 +1,304 @@
+///|
+/// The tail with nothing set by a score, or with one control from `least` to `most`.
+fn tail_of(
+  build : (@graph.PatchBuilder[Ctl]) -> @graph.Signal[Ctl],
+  set? : (Ctl, Double, Double),
+) -> Double? raise {
+  @graph.Patch::build(build).tail(key => {
+    match set {
+      Some((name, least, most)) if name == key => Some((least, most))
+      _ => None
+    }
+  })
+}
+
+///|
+/// The ring of a filter with resonance `q` at `hz`: 75 dB is 8.634694 nepers, and its
+/// slowest part falls by one neper in `max(2 q, 1 / q)` turns, over 2 pi.
+fn ring_of(q : Double, hz : Double) -> Double {
+  (2.0 * q).max(1.0 / q) * 8.634694098727671 / (2.0 * @math.PI * hz)
+}
+
+///|
+fn assert_near(tail : Double?, seconds : Double) -> Unit raise {
+  guard tail is Some(tail) && (tail - seconds).abs() < 0.000001 else {
+    fail("expected \{seconds}, got \{@debug.to_string(tail)}")
+  }
+}
+
+///|
+test "a product is over with its first factor, a sum with its last term" {
+  let gate = (p : @graph.PatchBuilder[Ctl]) => p.gate(Gate("gate"))
+  let fall = (p : @graph.PatchBuilder[Ctl], time : Double) => {
+    p.decay(gate=gate(p), time~)
+  }
+  assert_near(tail_of(p => p.sine(440.0) * fall(p, 0.3)), 0.3)
+  assert_near(tail_of(p => fall(p, 0.3) * fall(p, 2.0)), 0.3)
+  assert_near(
+    tail_of(p => p.sine(440.0) * fall(p, 0.3) + p.noise() * fall(p, 2.0)),
+    2.0,
+  )
+  assert_eq(tail_of(p => p.sine(440.0) + p.noise() * fall(p, 2.0)), None)
+  assert_near(
+    tail_of(p => (p.sine(440.0) * fall(p, 0.3)).ago(0.1, longest_s=0.25)),
+    0.55,
+  )
+}
+
+///|
+test "an adsr is over after its release, also the longest that a score gives" {
+  let release = Ctl::Param("release", Release)
+  let voice = (p : @graph.PatchBuilder[Ctl]) => {
+    p
+    .saw(110.0)
+    .shaped_by(
+      p.adsr(
+        gate=p.gate(Gate("gate")),
+        attack=0.4,
+        decay=1.2,
+        sustain=0.7,
+        release=p.bind(release, default=0.9),
+      ),
+    )
+  }
+  assert_near(tail_of(voice), 0.9)
+  assert_near(tail_of(voice, set=(release, 0.1, 3.0)), 3.0)
+  // A note that the score leaves out keeps the default.
+  assert_near(tail_of(voice, set=(release, 0.1, 0.2)), 0.9)
+}
+
+///|
+test "a shape ends by its release, by a fall to 0 or with its note" {
+  let shape = (
+    decay : Double,
+    sustain : Double,
+    release : Double,
+    ends_with_note : Bool,
+  ) => {
+    tail_of(p => {
+      p.sine(440.0) *
+      p.shape(
+        gate=p.gate(Gate("gate")),
+        attack=0.1,
+        decay~,
+        sustain~,
+        release~,
+        ends_with_note~,
+      )
+    })
+  }
+  let never = @dsp.FOREVER
+  assert_near(shape(never, 1.0, 0.5, false), 0.605)
+  assert_near(shape(2.0, 0.0, never, false), 2.105)
+  assert_near(shape(never, 1.0, never, true), 0.105)
+  assert_eq(shape(never, 1.0, never, false), None)
+  assert_eq(shape(2.0, 0.5, never, false), None)
+}
+
+///|
+test "a loop is over when all its turns to come are 75 dB down" {
+  let echo = (share : Double) => {
+    tail_of(p => {
+      p.feedback(past => p.input() + past.ago(0.1, longest_s=0.1).gain(share))
+    })
+  }
+  // (8.634694 + ln 2) / ln 2 = 13.46 turns, and (8.634694 + ln 10) / -ln 0.9 = 103.8.
+  assert_near(echo(0.5), 1.4)
+  assert_near(echo(-0.5), 1.4)
+  assert_near(echo(0.9), 10.4)
+  assert_eq(echo(1.0), None)
+  let delayed = (feedback : Double) => {
+    tail_of(p => p.input().delay(max_delay_s=0.5, delay_s=0.2, feedback~))
+  }
+  assert_near(delayed(0.0), 0.2)
+  assert_near(delayed(0.5), 0.2 + 14.0 * 0.2)
+}
+
+///|
+test "two ways around add up, and so does a loop in a loop" {
+  let two = (first : Double, second : Double) => {
+    tail_of(p => {
+      p.feedback(past => {
+        p.input() +
+        past.ago(0.1, longest_s=0.1).gain(first) +
+        past.ago(0.2, longest_s=0.2).gain(second)
+      })
+    })
+  }
+  // Half of it in 0.2 s at most: 14 turns.
+  assert_near(two(0.25, 0.25), 2.8)
+  assert_eq(two(0.5, 0.5), None)
+  let nested = tail_of(p => {
+    p.feedback(outer => {
+      p.feedback(inner => {
+        p.input() +
+        outer.ago(0.2, longest_s=0.2).gain(0.25) +
+        inner.ago(0.1, longest_s=0.1).gain(0.25)
+      })
+    })
+  })
+  assert_near(nested, 2.8)
+  // The inner loop has 7 turns of 0.1 s and is a third louder than what goes in. A third
+  // in 0.2 + 0.7 s is (8.634694 + 0.405465) / 1.098612 = 8.23 turns.
+  let within = tail_of(p => {
+    p.feedback(outer => {
+      let echo = p.feedback(inner => {
+        p.input() +
+        outer.ago(0.2, longest_s=0.2) +
+        inner.ago(0.1, longest_s=0.1).gain(0.25)
+      })
+      echo.gain(0.25)
+    })
+  })
+  assert_near(within, 0.7 + 9.0 * (0.2 + 0.7))
+}
+
+///|
+test "a loop ends by what stands in it" {
+  let level = Ctl::Param("level", Value)
+  let echo = (p : @graph.PatchBuilder[Ctl]) => {
+    p.feedback(past => {
+      p.input() + past.ago(0.1, longest_s=0.1) * p.param(level, default=0.25)
+    })
+  }
+  // With 0.25 7 turns, with 0.5 14.
+  assert_near(tail_of(echo), 0.7)
+  assert_near(tail_of(echo, set=(level, 0.1, 0.5)), 1.4)
+  assert_eq(tail_of(echo, set=(level, 0.1, 1.5)), None)
+  let filtered = tail_of(p => {
+    p.feedback(past => {
+      p.input() +
+      past.ago(0.1, longest_s=0.1).lowpass(cutoff_hz=800.0, q=0.5).gain(0.5)
+    })
+  })
+  assert_near(filtered, 14.0 * (0.1 + ring_of(0.5, 800.0)))
+  // What it gives times itself has no share that is known.
+  assert_eq(
+    tail_of(p => {
+      p.feedback(past => {
+        let late = past.ago(0.1, longest_s=0.1)
+        p.input() + late * late
+      })
+    }),
+    None,
+  )
+  // Something in it that goes on by itself.
+  let hum = (p : @graph.PatchBuilder[Ctl]) => {
+    p.feedback(past => p.sine(440.0) + past.ago(0.1, longest_s=0.1).gain(0.5))
+  }
+  assert_eq(tail_of(hum), None)
+  assert_near(
+    tail_of(p => hum(p) * p.decay(gate=p.gate(Gate("gate")), time=1.0)),
+    1.0,
+  )
+}
+
+///|
+test "nobody knows when a loop is over in which a filter moves" {
+  // What moves can let out what the filter has kept.
+  let echo = (cutoff : (@graph.PatchBuilder[Ctl]) -> @graph.Signal[Ctl]) => {
+    @graph.Patch::build((p : @graph.PatchBuilder[Ctl]) => {
+      p.feedback(past => {
+        p.input() +
+        past
+        .ago(0.1, longest_s=0.1)
+        .lowpass(cutoff_hz=cutoff(p), q=0.5)
+        .gain(0.5)
+      })
+    })
+  }
+  let stands = 14.0 * (0.1 + ring_of(0.5, 800.0))
+  assert_near(echo(p => p.constant(800.0)).tail(_ => None), stands)
+  assert_eq(echo(p => p.sine(1.0).gain(500.0)).tail(_ => None), None)
+  let tone = Ctl::Param("tone", Value)
+  let set = echo(p => p.param(tone, default=800.0))
+  assert_near(set.tail(_ => None), stands)
+  assert_eq(set.tail(_ => Some((400.0, 900.0))), None)
+}
+
+///|
+test "a filter rings by its resonance and its lowest cutoff" {
+  let q = Ctl::Param("q", Q)
+  let heard = (p : @graph.PatchBuilder[Ctl]) => {
+    p.input().lowpass(cutoff_hz=800.0, q=p.bind(q, default=2.0))
+  }
+  assert_near(tail_of(heard), ring_of(2.0, 800.0))
+  assert_near(tail_of(heard, set=(q, 0.1, 1.0)), ring_of(0.1, 800.0))
+  assert_near(tail_of(heard, set=(q, 1.0, 20.0)), ring_of(20.0, 800.0))
+  // One that moves goes down to 10 Hz at most.
+  assert_near(
+    tail_of(p => p.input().lowpass(cutoff_hz=p.sine(1.0).gain(500.0), q=2.0)),
+    ring_of(2.0, 10.0),
+  )
+}
+
+///|
+test "the past of a loop, heard outside of it, ends after the loop" {
+  // 14 turns of 0.1 s, and 0.1 s to come from the loop.
+  assert_near(
+    tail_of(p => {
+      let mut late = None
+      let echo = p.feedback(past => {
+        let ago = past.ago(0.1, longest_s=0.1)
+        late = Some(ago)
+        p.input() + ago.gain(0.5)
+      })
+      echo.gain(0.0) + late.unwrap()
+    }),
+    1.5,
+  )
+}
+
+///|
+/// The seconds after its first sample to the last that is within 75 dB of an impulse of 1.
+fn heard_for(patch : @graph.Patch[Ctl], seconds : Double) -> Double raise {
+  let heard = render_ago(patch, (seconds * 1000.0).to_int(), before=(turn, dsp) => {
+    if turn == 0 {
+      assert_true(dsp.set_gate(Gate("gate"), true) is Applied)
+    }
+  })
+  let mut last = 0
+  for i, sample in heard {
+    if sample.abs() > 0.000178 {
+      last = i
+    }
+  }
+  last.to_double() / 1000.0
+}
+
+///|
+test "prop: nothing is heard of a click in a loop after the tail" {
+  let shares = [0.0, 0.3, 0.6, 0.85]
+  let mut tightest = 0.0
+  for first in shares {
+    for second in [0.0, -0.1, 0.12] {
+      for cutoff in [30.0, 300.0] {
+        for q in [0.3, 0.707, 1.05] {
+          for sway in [0.0, 0.004] {
+            let build = (p : @graph.PatchBuilder[Ctl]) => {
+              p.feedback(past => {
+                let time = p.constant(0.03) + p.sine(3.0).gain(sway)
+                click_of(p) * p.decay(gate=p.gate(Gate("gate")), time=0.01) +
+                past
+                .ago(time, longest_s=0.034)
+                .lowpass(cutoff_hz=cutoff, q~)
+                .gain(first) +
+                past.ago(0.05, longest_s=0.05).gain(second)
+              })
+            }
+            let patch = @graph.Patch::build(build)
+            guard patch.tail(_ => None) is Some(tail) else { continue }
+            let heard = heard_for(patch, tail + 1.0)
+            tightest = tightest.max(heard / tail)
+            assert_true(
+              heard <= tail,
+              msg="\{first} \{second} \{cutoff} \{q} \{sway}: \{heard} after \{tail}",
+            )
+          }
+        }
+      }
+    }
+  }
+  // It is not far above what is heard.
+  assert_true(tightest > 0.7)
+}

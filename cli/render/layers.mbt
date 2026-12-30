@@ -298,7 +298,7 @@ fn LayerMeter::share(self : LayerMeter, sent : Double) -> Double? {
 ///|
 fn Meter::finish(self : Meter) -> Array[Layer] {
   let spec = self.spec
-  spec.layers.mapi((i, source) => {
+  let layers = spec.layers.mapi((i, source) => {
     let layer = self.layers[i]
     let whole = (0, spec.window.onsets_until)
     let runs = spec.parts.filter(run => source.used_in(section=run.part.section))
@@ -329,15 +329,23 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
         Some(self.level(layer, [(run.start, run.end)]))
       })[:],
       // A layer whose turn may still come is not judged.
-      silent: match spec.extent {
-        LongPass(..) => []
-        NoRepeat if layer.onsets.total() == 0 => []
+      silent: match spec {
         _ if is_song =>
           [
-            for run in runs if !layer.heard[run.part_index] => Some(run)
+            for run in runs if run.is_whole() && !layer.heard[run.part_index] => {
+              Some(run)
+            }
           ]
+        { range: Some(_), .. } | { extent: LongPass(..), .. } => []
+        { extent: NoRepeat, .. } if layer.onsets.total() == 0 => []
         _ => if layer.heard[0] { [] } else { [None] }
       },
     }
   })
+  // Those of other parts have nothing to do with a range.
+  if spec.range is Some(_) {
+    layers.filter(layer => layer.level is Some(_))
+  } else {
+    layers
+  }
 }

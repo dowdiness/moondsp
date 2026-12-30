@@ -22,6 +22,7 @@ fn release_decay_coefficient(
 /// boundary, then `fill()` writes a smooth exponential release curve into
 /// a preallocated `AudioBuffer`.
 struct DuckEnvelope {
+  release_seconds : Double
   release_decay : Float
   mut level : Float
 }
@@ -30,6 +31,7 @@ struct DuckEnvelope {
 /// Create a ducking envelope with the default 160 ms release time.
 pub fn DuckEnvelope::default(sample_rate : SampleRate) -> DuckEnvelope {
   {
+    release_seconds: DEFAULT_DUCK_RELEASE_SECONDS,
     release_decay: release_decay_coefficient(
       sample_rate,
       DEFAULT_DUCK_RELEASE_SECONDS,
@@ -48,6 +50,7 @@ pub fn DuckEnvelope::DuckEnvelope(
     raise InvalidDynamicsTime(release_seconds)
   }
   {
+    release_seconds,
     release_decay: release_decay_coefficient(sample_rate, release_seconds),
     level: (0.0 : Float),
   }
@@ -57,6 +60,12 @@ pub fn DuckEnvelope::DuckEnvelope(
 /// Snap the ducking envelope to full depth (`1.0`) at a trigger onset.
 pub fn DuckEnvelope::trigger(self : DuckEnvelope) -> Unit {
   self.level = (1.0 : Float)
+}
+
+///|
+/// The seconds until a trigger has fallen by 75 dB.
+pub fn DuckEnvelope::tail(self : DuckEnvelope) -> Double {
+  self.release_seconds * FALL
 }
 
 ///|

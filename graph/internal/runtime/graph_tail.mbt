@@ -1,0 +1,253 @@
+///|
+/// What is known of the signal of one node.
+priv struct Heard {
+  /// The seconds from the end of the note to its own end, while no loop gives anything
+  /// back. Below 0: it has only what a loop gives back.
+  end : Double
+  /// Of each open loop, by the `Ago` that reads what is not there yet: how much of that
+  /// this signal has at most, and how many seconds later.
+  loops : Map[Int32, (Double, Double)]
+}
+
+///|
+/// What does not depend on a loop.
+fn Heard::until(end : Double) -> Heard {
+  { end, loops: Map([]), }
+}
+
+///|
+/// `self` after something that changes its level by `gain` at most and adds `seconds`.
+fn Heard::then(self : Heard, gain : Double, seconds : Double) -> Heard {
+  {
+    end: self.end + seconds,
+    loops: self.loops.map((_, loop_) => {
+      (times(loop_.0, gain), loop_.1 + seconds)
+    }),
+  }
+}
+
+///|
+/// `self`, which is `most` at most, multiplied with `factor`, which is `factor_most`.
+fn Heard::times(
+  self : Heard,
+  most : Double,
+  factor : Heard,
+  factor_most : Double,
+) -> Heard {
+  let loops = self.then(factor_most, 0.0).loops
+  for ago, loop_ in factor.then(most, 0.0).loops {
+    // What is in both is multiplied with itself, and nothing says how much that is.
+    loops[ago] = if loops.contains(ago) { (never, never) } else { loop_ }
+  }
+  { end: self.end.min(factor.end), loops, }
+}
+
+///|
+fn Heard::plus(self : Heard, other : Heard) -> Heard {
+  let loops = self.loops.copy()
+  for ago, loop_ in other.loops {
+    let (gain, seconds) = loops.get(ago).unwrap_or((0.0, 0.0))
+    loops[ago] = (gain + loop_.0, seconds.max(loop_.1))
+  }
+  { end: self.end.max(other.end), loops, }
+}
+
+///|
+/// `self` when `source` is what the `Ago` at `ago` reads.
+fn Heard::hearing(self : Heard, ago : Int32, source : Heard) -> Heard {
+  guard self.loops.get(ago) is Some((gain, seconds)) else { return self }
+  let loops = self.loops.copy()
+  loops.remove(ago)
+  let rest = { ..self, loops, }
+  if gain == 0.0 {
+    rest
+  } else {
+    rest.plus(source.then(gain, seconds))
+  }
+}
+
+///|
+/// `self` when it is what each `Ago` of `closing` reads. `growing` says which of them could
+/// get louder at every turn.
+fn Heard::closing(
+  self : Heard,
+  closing : Array[Int32],
+  growing : FixedArray[Bool],
+) -> Heard {
+  // They give something back together, the last of them after its time.
+  let mut share = 0.0
+  let mut time = 0.0
+  let others = self.loops.copy()
+  for ago in closing {
+    if self.loops.get(ago) is Some((gain, seconds)) {
+      share += if growing[ago] { never } else { gain }
+      time = time.max(seconds)
+      others.remove(ago)
+    }
+  }
+  let sum = sum_of_turns(share)
+  let ring = times(@dsp.turns(share), time)
+  { ..self, loops: others, }.then(sum, ring)
+}
+
+///|
+/// How much all turns are together, of something that keeps `share` of its level in each.
+fn sum_of_turns(share : Double) -> Double {
+  if share < 1.0 {
+    1.0 / (1.0 - share)
+  } else {
+    never
+  }
+}
+
+///|
+/// An upper bound of the seconds from the end of a note, however short, to the end of what
+/// `nodes` make of it, or `None` if nothing says that it ends. What goes into an
+/// `ExternalInput` ends with the note. `values` is all that a parameter of a node can be
+/// that has this value by itself.
+///
+/// It is read from the parts: a product is over when one factor is, a sum when both terms
+/// are, and a loop when so little is left of a turn that 75 dB are gone.
+pub fn tail(
+  nodes : Array[DspNode[Int32]],
+  values : (Int32, NodeParam, Double) -> Array[Double],
+) -> Double? {
+  guard find_single_output_index(nodes) is Some(output) else { return None }
+  let loops = AgoLoops(nodes)
+  let { order, feedback_edges, .. } = GraphOrder(nodes, loops, output)
+  // Nobody knows what a loop without an `Ago` gives back.
+  guard feedback_edges.is_empty() else { return None }
+  let growth = LoopGrowth(loops, nodes, order, feedback_edges, values)
+  let growing = growth.growing()
+  let { most, .. } = growth
+  let all_values = values
+  let heard = FixedArray::make(nodes.length(), Heard::until(0.0))
+  // Each `Ago` of a loop that is closed, in that order.
+  let closed : Array[Int32] = []
+  for i in order {
+    let node = nodes[i]
+    let values = (param, own) => values(i, param, own)
+    let signal = match node {
+      Constant(value=0.0) | ExternalInput(_) => Heard::until(0.0)
+      Constant(_)
+      | Param(_)
+      | Oscillator(_)
+      | Noise(_)
+      | Vibrato(_)
+      | SamplePlayer(_) => Heard::until(never)
+      Adsr(release~, ..) => Heard::until(greatest(values(Release, release)))
+      Decay(time~) => Heard::until(greatest(values(Decay, time)))
+      Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) => {
+        let decay = values(Decay, decay)
+        let release = values(Release, release)
+        let falls_to_0 = !never_ends(decay) &&
+          values(Sustain, sustain).all(level => level == 0.0)
+        if ends_with_note || !never_ends(release) || falls_to_0 {
+          // Each part is at most once on its way out.
+          Heard::until(
+            longest(values(Attack, attack)) +
+            longest(values(Hold, hold)) +
+            longest(decay) +
+            longest(release) +
+            @dsp.EDGE_SECONDS,
+          )
+        } else {
+          Heard::until(never)
+        }
+      }
+      Filter(input~, cutoff~, q~, mode~) => {
+        let resonances = values(Q, q)
+        let cutoffs = match nodes[cutoff] {
+          Constant(value~) => [value]
+          Param(default~) => all_values(cutoff, Value, default)
+          _ => [0.0]
+        }
+        heard[input].then(
+          loudest_pitch(mode, resonances),
+          greatest(resonances.map(slowness)) * @dsp.FALL / lowest_turn(cutoffs),
+        )
+      }
+      Delay(input~, delay_time~, feedback~, ..) => {
+        let share = greatest(values(Feedback, feedback).map(x => x.abs()))
+        let time = greatest(values(DelayTime, delay_time))
+        heard[input].then(
+          sum_of_turns(share),
+          times(time, 1.0 + @dsp.turns(share)),
+        )
+      }
+      Ago(input~, longest~, ..) =>
+        if !loops.closes[i] {
+          heard[input].then(1.0, longest)
+        } else {
+          { end: -never, loops: Map([(i, (1.0, longest))]), }
+        }
+      Gain(input~, envelope~, amount~) => {
+        let amount = growth.greatest(i, Gain, amount)
+        let signal = heard[input].then(amount, 0.0)
+        match envelope {
+          Some(envelope) =>
+            signal.times(
+              times(most[input], amount),
+              heard[envelope],
+              most[envelope],
+            )
+          None => signal
+        }
+      }
+      Mul(left~, right~) =>
+        heard[left].times(most[left], heard[right], most[right])
+      Mix(left~, right~) => heard[left].plus(heard[right])
+      Clip(input~, ..)
+      | Output(input~)
+      | Pan(input~, ..)
+      | StereoMixDown(input~) => heard[input]
+    }
+    let mut signal = signal
+    // This is outside of a loop that is closed, and hears it.
+    for ago in closed {
+      if nodes[ago] is Ago(input~, ..) {
+        signal = signal.hearing(ago, heard[input])
+      }
+    }
+    let closing = loops.closing.filter(ago => {
+      nodes[ago] is Ago(input~, ..) && input == i
+    })
+    heard[i] = signal.closing(closing, growing)
+    closed.append(closing[:])
+  }
+  let end = heard[output].end
+  if end < never {
+    Some(end.max(0.0))
+  } else {
+    None
+  }
+}
+
+///|
+let never : Double = @double.infinity
+
+///|
+/// Of those that end.
+fn longest(times : Array[Double]) -> Double {
+  greatest(times.filter(time => time < @dsp.FOREVER))
+}
+
+///|
+/// Whether one of them can be a part that the shape does not have.
+fn never_ends(times : Array[Double]) -> Bool {
+  times.any(time => time >= @dsp.FOREVER)
+}
+
+///|
+/// In how many turns of the cutoff, over 2 pi, the slowest part of a filter falls by one
+/// neper, at most.
+fn slowness(q : Double) -> Double {
+  (2.0 * q).max(1.0 / q)
+}
+
+///|
+/// 2 pi times the lowest cutoff that a filter has with any of these.
+fn lowest_turn(cutoffs : Array[Double]) -> Double {
+  let lowest = cutoffs.iter().fold(init=never, (x, y) => x.min(y))
+  2.0 * @math.PI * lowest.max(@dsp.MIN_SIGNAL_CUTOFF_HZ.to_double())
+}

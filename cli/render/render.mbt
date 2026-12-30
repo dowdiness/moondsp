@@ -23,7 +23,8 @@ pub(all) struct Section {
 ///|
 pub struct Rendering {
   tail_frames : Int32
-  extent : @plan.Extent
+  spec : @plan.RenderSpec
+  priv lead : @player.Lead
   /// Whether a sound, or a voice that may sound again, was left at the longest
   /// ring allowed.
   cut_ringing : Bool
@@ -41,7 +42,7 @@ pub struct Rendering {
 ///|
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
-  PastTransport(@time.Rational)
+  OutOfBounds(@plan.BoundsError)
   MissingSample(@palette.Sample)
   UndecodableSample(@palette.Sample, @flac.FlacError)
   UnusableSample(@palette.Sample, @presets.SampleRefused)
@@ -49,7 +50,6 @@ pub(all) suberror RenderFailure {
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
   RejectedNotes(Int32)
-  TooLong
   TooManyOnsets(Int32)
   InvalidOnset(Int32)
   NothingRepeats
@@ -63,7 +63,11 @@ pub(all) suberror RenderFailure {
 ///|
 pub impl Show for RenderFailure with fn to_string(self) {
   match self {
-    PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
+    OutOfBounds(PastTransport(cycle)) =>
+      "cycle \{cycle} is past the end of the transport"
+    OutOfBounds(PastSong(duration)) =>
+      "the song has only \{cycles_text(duration)}"
+    OutOfBounds(EmptyRange) => "no sample falls into the range"
     MissingSample(sample) => "missing sample '\{sample.sound.name()}'"
     UndecodableSample(sample, error) =>
       "cannot decode sample '\{sample.sound.name()}': \{@debug.to_string(error)}"
@@ -74,7 +78,8 @@ pub impl Show for RenderFailure with fn to_string(self) {
     Start(error) => "\{error}"
     Unplayable(error) => "\{error}"
     RejectedNotes(n) => "\{@offline.RenderError::RejectedNotes(n)}"
-    TooLong => "the render is longer than one array of samples holds"
+    OutOfBounds(TooLong) =>
+      "the render is longer than one array of samples holds"
     TooManyOnsets(limit) => "more than \{limit} notes start in one block"
     InvalidOnset(seq) =>
       "invalid sample order or non-finite pitch at onset \{seq}"
@@ -104,14 +109,17 @@ struct Job {
 }
 
 ///|
-pub fn Job::Job(accepted : @check.AcceptedScore) -> Job raise RenderFailure {
+/// With a `range`, only that is measured, as it sounds in the whole score.
+pub fn Job::Job(
+  accepted : @check.AcceptedScore,
+  range? : @time.Span,
+) -> Job raise RenderFailure {
   let score = accepted.cue.score()
   let rate = @meter.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
-  let spec = @plan.RenderSpec(accepted.info, score.tempo, rate) catch {
-    @plan.PastTransport(cycle) => raise PastTransport(cycle)
-    @plan.TooLong => raise TooLong
+  let spec = @plan.RenderSpec(accepted.info, score.tempo, rate, range?) catch {
+    error => raise OutOfBounds(error)
   }
   { accepted, spec, }
 }
@@ -135,7 +143,7 @@ pub async fn Job::load(
 
 ///|
 /// Play a song once or a loop for one pass, let the sound ring until it is
-/// silent, and measure it. With `log`, also write down each note.
+/// silent, and measure it, or only measure its range. With `log`, also write down each note.
 pub fn Job::play(
   self : Job,
   log~ : Bool = false,
@@ -157,6 +165,7 @@ priv struct Performance {
   log : OnsetLog?
   meter : Meter
   ring : Ring
+  lead : @player.Lead
   mut has_effects : Bool
 }
 
@@ -172,14 +181,16 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
     None
   }
   let meter = Meter(spec)
-  self.start_cue()
+  let lead = self.start_cue(spec.from)
+  let frame_of = (at : Int64) => (at - spec.from).to_int()
   player.observe_onsets(
     Some((at, onset) => {
+      let at = frame_of(at)
       if log is Some(log) {
-        log.record(at.to_int(), onset)
+        log.record(at, onset)
       }
-      onsets.add(at.to_int())
-      meter.onset(at.to_int(), onset)
+      onsets.add(at)
+      meter.onset(at, onset)
     }),
   )
   let ring = Ring(spec.window.onsets_until)
@@ -196,17 +207,22 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
     log,
     meter,
     ring,
+    lead,
     has_effects: false,
   }
 }
 
 ///|
-fn Job::start_cue(self : Job) -> Unit raise RenderFailure {
-  let { player, cue, .. } = self.accepted
+/// Play what comes before the frame `at`, as far as it is still heard there.
+fn Job::start_cue(self : Job, at : Int64) -> @player.Lead raise RenderFailure {
+  let { player, cue, song, .. } = self.accepted
   guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }
-  cue.start() catch {
+  let lead = cue.start_at(song, at) catch {
     error => raise RenderFailure::Start(error)
   }
+  let dropped = player.rejected_notes()
+  guard dropped == 0 else { raise RejectedNotes(dropped) }
+  lead
 }
 
 ///|
@@ -251,7 +267,7 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
       part: part.name,
       part_id: part.id,
       name: part.section,
-      cycles: part.span,
+      cycles: run.cycles,
       stats: Stats::analyze(
         samples[start * 2:end * 2],
         onsets=self.onsets.between(start, end),
@@ -260,7 +276,8 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
   })
   {
     tail_frames: frames - ring.body,
-    extent: spec.extent,
+    spec,
+    lead: self.lead,
     cut_ringing,
     stats: Stats::analyze(samples[:ring.body * 2], onsets=self.onsets.total()),
     whole: Sound(samples, self.log),

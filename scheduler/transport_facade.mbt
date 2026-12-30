@@ -315,3 +315,85 @@ pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
   self.clock.reset()
   self.rejected_notes = 0
 }
+
+///|
+/// Go on to the sample `at` of a score that was just begun, as if nothing had started
+/// before.
+fn PatternScheduler::skip_to(self : PatternScheduler, at : Int64) -> Unit {
+  while self.clock.sample() < at {
+    let count = (at - self.clock.sample()).min(2147483647L)
+    guard self.clock.advance(count.to_int().reinterpret_as_uint()) is Completed else {
+      abort("a score starts past the end of the transport")
+    }
+  }
+}
+
+///|
+/// Where a score has to start to be heard from the sample `at` on, a multiple of the
+/// block, as from its beginning: at the first block in which a note starts that is written
+/// to last until `at` or beyond, or in which one of `sections` plays, whose number is then
+/// given too. That is `at` itself without any. Ends what plays.
+///
+/// It looks at all blocks from the beginning on: the score finds what plays at a moment,
+/// but a note can last longer than the part or the cycle that it was written in.
+pub fn ExecutableScore::start_for(
+  self : ExecutableScore,
+  at : Int64,
+  sections~ : ArrayView[Int32],
+) -> (Int64, Int32?) {
+  let owner = @session.owner(self.source)
+  let { compiled: { run, .. }, block_frames, .. } = owner
+  owner.reset_transport()
+  self.begin(owner)
+  defer owner.reset_transport()
+  let size = block_frames.count().to_int64()
+  let width = owner.clock.grid().block_ticks(block_frames, self.tempo)
+  let until = at / size * width
+  let span = @read.span()
+  for block = 0L; block * size < at; block = block + 1L {
+    let found = (block * size, None)
+    // What cannot be read here cannot be played from here on either, as in the whole.
+    guard @read.begin_block(run, block * width, self.tempo) is Completed else {
+      return found
+    }
+    let mut section = None
+    while @read.next_member(run) {
+      let notes = @read.notes(run)
+      for i in 0..<@read.note_count(notes) {
+        guard @read.is_onset(notes, i) else { continue }
+        if @read.project_span(notes, i, span) is Exhausted ||
+          @read.finish_tick(span) >= until {
+          return found
+        }
+      }
+      if !sections.is_empty() {
+        // A pattern is one section.
+        let part = @read.part_index(notes).max(0)
+        let its_section = self.effects.sections[part]
+        if sections.contains(its_section) {
+          section = Some(its_section)
+        }
+      }
+    }
+    if section is Some(_) {
+      return (block * size, section)
+    }
+  }
+  (at, None)
+}
+
+///|
+pub fn ExecutableScore::sounds(self : ExecutableScore) -> ArrayView[PoolSpec] {
+  self.sounds
+}
+
+///|
+pub fn ExecutableScore::effects(self : ExecutableScore) -> PlayableEffects {
+  self.effects
+}
+
+///|
+/// The seconds until what turns others down by `.duck` is over.
+pub fn PatternScheduler::duck_tail(self : PatternScheduler) -> Double {
+  self.mix.duck_envelope.tail()
+}

@@ -99,15 +99,18 @@ pub fn EndPosition::sample(Self) -> Int64
 
 type Exchange
 pub fn Exchange::replacement(Self, @port.Comparison) -> Replacement raise ReplaceError
-pub fn Exchange::start(Self) -> Unit
+pub fn Exchange::start(Self, from? : Int64) -> Unit
 pub fn Exchange::take(Self) -> Unit
 
 pub struct ExecutableScore {
   // private fields
 }
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
+pub fn ExecutableScore::effects(Self) -> PlayableEffects
 pub fn ExecutableScore::prepare(Self, between? : () -> Unit) -> Exchange
 pub fn ExecutableScore::restart(Self) -> Unit
+pub fn ExecutableScore::sounds(Self) -> ArrayView[PoolSpec]
+pub fn ExecutableScore::start_for(Self, Int64, sections~ : ArrayView[Int32]) -> (Int64, Int32?)
 pub fn ExecutableScore::tempo(Self) -> @meter.Tempo
 pub fn ExecutableScore::with_tempo(Self, @meter.Tempo) -> Self raise FitError
 
@@ -140,6 +143,7 @@ pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @meter.Tempo, ctx~
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::cycle_position(Self) -> Double
+pub fn PatternScheduler::duck_tail(Self) -> Double
 pub fn PatternScheduler::effects_sound(Self) -> Bool
 pub fn PatternScheduler::last_sanitized_count(Self) -> Int32
 pub fn PatternScheduler::max_query_window(Self) -> @pattern.QueryWindow
@@ -179,6 +183,7 @@ pub(all) struct PoolSpec {
 }
 pub fn PoolSpec::check(Self, @dsp.DspContext) -> Unit raise @voice.VoicePoolError
 pub fn PoolSpec::keys(Self) -> ReadOnlyArray[@control.Control]
+pub fn PoolSpec::tail(Self, (@control.Control) -> (Double, Double)?) -> Double?
 
 type Replacement
 pub fn Replacement::commit(Self) -> Bool

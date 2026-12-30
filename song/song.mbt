@@ -13,6 +13,7 @@ struct Song {
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
   effects : @compiled.WrittenEffects
   origins : OriginTable
+  said : Said
 }
 
 ///|
@@ -27,7 +28,7 @@ pub fn Song::catalog(self : Song) -> @palette.Catalog {
 
 ///|
 fn ScoreWriter::scratch() -> ScoreWriter {
-  { words: FixedArray::make(SCORE_WORDS, 0), used: 0, }
+  ScoreWriter(FixedArray::make(SCORE_WORDS, 0))
 }
 
 ///|
@@ -70,6 +71,7 @@ fn ScoreWriter::finish_song(
     member_origins: projected.member_origins,
     effects: projected.effects,
     origins,
+    said: self.said,
   }
 }
 

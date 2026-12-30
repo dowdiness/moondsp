@@ -109,7 +109,7 @@ test "the ring is judged by the score's own peak, so a quiet score keeps it" {
 test "an excerpt does not blame a layer whose turn may still come" {
   let warned = (first, second) => {
     let r = rendered("bpm(480); let a = \{first}; let b = \{second}; a + b")
-    (r.extent, silent_warnings(r).length())
+    (r.spec.extent, silent_warnings(r).length())
   }
   // Too long to play in full: the gain opens in cycle 500, after the excerpt.
   let slow = "s(\"bd\").gain(square.range(0, 1).slow(1000))"
@@ -162,7 +162,7 @@ fn seam(text : String) -> (Rendering, Loop, Double) raise {
 /// The samples of a performance from one frame to another.
 fn Job::stretch(self : Job, from : Int32, to : Int32) -> Array[Float] raise {
   let player = self.accepted.player
-  self.start_cue()
+  ignore(self.start_cue(0L))
   let samples = []
   for at = 0; at < to; {
     let size = (to - at).min(BLOCK)

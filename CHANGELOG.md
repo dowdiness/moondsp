@@ -108,7 +108,12 @@ Sound and timing are as before
   longer written: lower the gains, or add `--normalize`.
 - `--loop` writes one pass of a score that repeats, with what rings into it, so
   that it can be played over and over.
-- **Breaking:** removed `--cycles`, `--layers`, `--sample-bank`, `--samples`,
+- `--cycles 16..32` measures and writes only these cycles, as they sound in the whole
+  score (#745, [ADR-0060](docs/decisions/0060-a-range-is-measured-in-the-whole-score.md)).
+  For it, `Patch::tail` says how long a patch sounds after its note, and
+  `Cue::start_at` plays a cue from a later sample on, as if from the beginning.
+- A section with an echo that plays again is no longer turned down at its beginning.
+- **Breaking:** removed the old `--cycles`, which took a length, and `--layers`, `--sample-bank`, `--samples`,
   `MOONDSP_SAMPLES`, `--sample-rate` and `--block-size`. Samples of your own come
   from the `samples.json` beside the score, or in the current directory when the
   score is standard input. Only the recordings that the score plays are opened.

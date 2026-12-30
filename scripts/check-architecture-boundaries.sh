@@ -252,7 +252,8 @@ check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|instrument|mini|pattern|player|presets|score|sound_bank))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
-check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|internal/(recordings|sample_assets)|palette))$'
+# It reads the range of `--cycles` as a `Span` (ADR-0060).
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|internal/(recordings|sample_assets)|palette|time))$'
 check_manifest "internal/recordings/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \

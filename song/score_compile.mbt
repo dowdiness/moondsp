@@ -531,7 +531,7 @@ fn ScoreAudit::seal(
   for i in 0..<self.used {
     image[i] = tables.0[i]
   }
-  let writer : ScoreWriter = { words: image, used: self.used, }
+  let writer = ScoreWriter(image, used=self.used)
   // The `MEASURED_WORDS`, and then those of the pools.
   writer.write_int64(ticks, at)
   writer.write_rational(window.span, at)
