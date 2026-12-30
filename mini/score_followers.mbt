@@ -13,7 +13,7 @@ fn most_follower_reads(
   analyzer : CostAnalyzer,
   at : Int32,
   pools : ReadOnlyArray[@compiled.PoolProfile],
-  places~ : @compiled.Places,
+  effects~ : @compiled.WrittenEffects,
   catalog~ : @palette.Catalog,
 ) -> FixedArray[Int32] raise SourceProblem {
   let tables = @build.ScoreTables(analyzer.words())
@@ -29,7 +29,7 @@ fn most_follower_reads(
   ) catch {
     Exhausted => raise OverLimit(Exhausted(Construction, at))
     EffectConflict(n, pool) => {
-      let { effect, at, .. } = places.written[n]
+      let { effect, at, .. } = effects.written[n]
       raise Mistake(
         at,
         "'\{catalog.effects()[effect].name}' cannot follow '\{pool_label(catalog, pool)}', whose notes all ring in one body",

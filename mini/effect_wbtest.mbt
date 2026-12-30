@@ -16,7 +16,7 @@ let with_effects : @palette.Catalog = {
 }
 
 ///|
-fn compile_places(text : String) -> CompiledScore raise {
+fn compile_with_effects(text : String) -> CompiledScore raise {
   finish_score(PlaybackInput::text(text, catalog=with_effects))
 }
 
@@ -24,27 +24,30 @@ fn compile_places(text : String) -> CompiledScore raise {
 /// The effects of `text`, each with what it plays into, how many marks it has if more than
 /// one and, for songs, its section, and then the effect of each note of the first two
 /// cycles, by pitch.
-fn places(text : String) -> String raise {
-  let score = compile_places(text)
+fn effects(text : String) -> String raise {
+  let score = compile_with_effects(text)
   let names = with_effects.effects()
-  let { written, sections, } = score.places
-  let name = i => {
-    if i < 0 {
-      "-"
-    } else {
-      "\{names[written[i].effect].name}\{i}"
+  let { written, sections, } = score.effects
+  let name = (number : Int32?) => {
+    match number {
+      None => "-"
+      Some(i) => "\{names[written[i].effect].name}\{i}"
     }
   }
   let effects = written
     .iter()
-    .mapi((i, place) => {
-      let section = if sections.length() > 1 { "@\{place.section}" } else { "" }
-      let ways = if place.ways.length() > 1 {
-        " by \{place.ways.length()} ways"
+    .mapi((i, effect) => {
+      let section = if sections.length() > 1 {
+        "@\{effect.section}"
       } else {
         ""
       }
-      "\{name(i)}\{section}>\{name(place.into)}\{ways}"
+      let ways = if effect.marks.length() > 1 {
+        " by \{effect.marks.length()} ways"
+      } else {
+        ""
+      }
+      "\{name(Some(i))}\{section}>\{name(effect.plays_into)}\{ways}"
     })
     .collect()
     .join(" ")
@@ -58,8 +61,8 @@ fn places(text : String) -> String raise {
       query_window(query, score, part, index, zero, two)
       for i in 0..<@build.note_count(query) {
         let row = @build.note(query, i)
-        let place = @build.effect_on_route(score.words, @build.note_route(row))
-        let note = (row_note(row, score.words).pitch, place)
+        let effect = @build.effect_on_route(score.words, @build.note_route(row))
+        let note = (row_note(row, score.words).pitch, effect)
         if !notes.contains(note) {
           notes.push(note)
         }
@@ -67,11 +70,11 @@ fn places(text : String) -> String raise {
     }
   }
   notes.sort()
-  "\{effects} | \{notes.map(note => "\{note.0}:\{name(note.1.unwrap_or(-1))}").join(" ")}"
+  "\{effects} | \{notes.map(note => "\{note.0}:\{name(note.1)}").join(" ")}"
 }
 
 ///|
-test "one written effect is one place, which all notes before it go into" {
+test "all notes before a written effect go into the same one" {
   let x = "note(\"60 [62,64]\")"
   inspect(
     [
@@ -86,7 +89,7 @@ test "one written effect is one place, which all notes before it go into" {
       "stack(\{x}.crunch(2), note(\"50\")).echo(0.3)",
       "$: \{x}.echo(0.3)\n$: note(\"50\").dull()",
     ]
-    .map(places)
+    .map(effects)
     .join("\n"),
     content=(
       #|echo0>- | 60:echo0 62:echo0 64:echo0
@@ -104,7 +107,7 @@ test "one written effect is one place, which all notes before it go into" {
 }
 
 ///|
-test "what changes notes and time keeps the place, a copy with a sound of its own has another" {
+test "what changes notes and time keeps the effect, a copy with a sound of its own has another" {
   let x = "note(\"60\")"
   inspect(
     [
@@ -157,9 +160,9 @@ test "what changes notes and time keeps the place, a copy with a sound of its ow
 }
 
 ///|
-test "each section of a song has places of its own, and keeps them when it comes again" {
+test "each section of a song has effects of its own, and keeps them when it comes again" {
   inspect(
-    places(
+    effects(
       "let p = note(\"60\").echo(0.3); song(section(\"a\", 1, p), section(\"b\", 1, stack(p, note(\"50\"))), part(\"1\", \"a\"), part(\"2\", \"b\"), part(\"3\", \"a\"))",
     ),
     content=(
@@ -171,7 +174,7 @@ test "each section of a song has places of its own, and keeps them when it comes
 ///|
 test "a note keeps its controls and its order among effects" {
   // The first is read for the notes, whatever stands between.
-  let score = compile_places(
+  let score = compile_with_effects(
     "note(\"60\").echo(0.3).decay(0.2).dull().hold(0.1)",
   )
   let q = @build.query_buffer()
@@ -185,7 +188,7 @@ test "what is about sound is read by the notes up to the first effect only" {
   let q = @build.query_buffer()
   let b = @build.control_reader()
   let read = (text : String, key) => {
-    let score = compile_places(text)
+    let score = compile_with_effects(text)
     let route = @build.ScoreTables(score.words).part(0).route
     let value = query_control_at(q, b, score, key, 0L, 1L, 0L).get()
     (value, @build.follower_read_cost(score.words, route, [key]) > 0)
@@ -203,7 +206,7 @@ test "what is about sound is read by the notes up to the first effect only" {
 ///|
 test "all values of effects are reads, and what reads most is named" {
   let of = (text : String) => {
-    let score = compile_places(text)
+    let score = compile_with_effects(text)
     score.cost.reads
   }
   let x = "note(\"60\")"
@@ -213,7 +216,7 @@ test "all values of effects are reads, and what reads most is named" {
   assert_eq(of("\{x}.echo(\"0.3 0.1\")") - bare, 4)
   // Of two, the inner one reads up to the mark of the other.
   assert_eq(of("\{x}.echo(0.3).echo(0.1)") - bare, 2)
-  let score = compile_places(
+  let score = compile_with_effects(
     "\{x}.echo(0.3).gain(sine).lpf(sine.range(200, 900))",
   )
   let reads = score.spendings
@@ -230,7 +233,7 @@ test "all values of effects are reads, and what reads most is named" {
 
 ///|
 fn problem(text : String) -> String {
-  try places(text) catch {
+  try effects(text) catch {
     Mistake(at, why) | Answered(at, why, _) => "\{at} \{why}"
     error => "\{error}"
   } noraise {
@@ -297,7 +300,7 @@ test "64 effects are the most, counted with names written out" {
     )
     "let p0 = note(\"60\").echo(0.3); \{names}p\{times}"
   }
-  assert_eq(compile_places(doubled(6)).places.written.length(), 64)
+  assert_eq(compile_with_effects(doubled(6)).effects.written.length(), 64)
   inspect(
     problem(doubled(7)),
     content=(
@@ -361,7 +364,7 @@ test "a score whose effects read too much is refused by their name" {
   let moves = ".late(1)".repeat(12)
   let phrase = "note(\"60\").echo(0.3)\{gains}\{moves}"
   let text = "let p = \{phrase}; stack(\{Array::make(60, "p").join(", ")})"
-  let over = try compile_places(text) catch {
+  let over = try compile_with_effects(text) catch {
     SourceProblem::OverLimit(Budget(over)) => over
     error => raise error
   } noraise {

@@ -107,7 +107,7 @@ test "a shared route costs one table per fork, not one binding per leaf" {
       used: 1,
     }
     let result = Ok(
-      writer.write_routes(root, 0, 42, places=PlaceTable(), section=0),
+      writer.write_routes(root, 0, 42, effects=EffectTable(), section=0),
     ) catch {
       e => Err(e)
     }

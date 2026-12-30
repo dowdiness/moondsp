@@ -4,9 +4,9 @@
 struct Exchange {
   score : ExecutableScore
   /// What it goes on with.
-  base : PlacedScore
+  base : ScoreEffects
   sounds : PoolChange
-  places : PlaceChange
+  effects : EffectChange
 }
 
 ///|
@@ -19,12 +19,12 @@ pub fn ExecutableScore::prepare(
 ) -> Exchange {
   let owner = @session.owner(self.source)
   let sounds = owner.prepare_pools(self.sounds, between~)
-  let places = owner.prepare_places(
+  let effects = owner.prepare_effects(
     @session.program(self.source),
-    self.places,
+    self.effects,
     between~,
   )
-  { score: self, base: owner.mix.places.playing, sounds, places, }
+  { score: self, base: owner.mix.effects.playing, sounds, effects, }
 }
 
 ///|
@@ -49,12 +49,12 @@ pub fn Exchange::take(self : Exchange) -> Unit {
 ///|
 fn Exchange::install(self : Exchange) -> Unit {
   let owner = @session.owner(self.score.source)
-  guard physical_equal(owner.mix.places.playing, self.base) else {
+  guard physical_equal(owner.mix.effects.playing, self.base) else {
     abort("another score was taken since this was prepared")
   }
   // The sounds first, so that no effect is kept for notes that give way.
   self.sounds.commit()
-  self.places.commit()
+  self.effects.commit()
 }
 
 ///|
@@ -79,14 +79,14 @@ pub fn Exchange::replacement(
   self : Exchange,
   change : @port.Comparison,
 ) -> Replacement raise ReplaceError {
-  let { score, sounds, places, .. } = self
+  let { score, sounds, effects, .. } = self
   guard @read.is_compatible(change.0) else { raise ArrangementChanged }
   let owner = @session.owner(score.source)
   let reads = owner.compiled.required_block_reads(
     @session.program(score.source),
     sounds.pools,
   )
-  guard reads + places.ringing_reads() <= @read.READ_LIMIT.to_int64() else {
+  guard reads + effects.ringing_reads() <= @read.READ_LIMIT.to_int64() else {
     raise EvaluationLimit
   }
   { exchange: self, change, }
@@ -103,7 +103,7 @@ pub fn Replacement::commit(self : Replacement) -> Bool {
     return false
   }
   exchange.install()
-  owner.tell_new_places()
+  owner.tell_new_effects()
   score.install(owner)
   owner.retime(score.tempo)
   true

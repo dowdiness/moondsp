@@ -9,7 +9,7 @@ priv struct CompiledPlayback {
   session : @session.Session
   bus : @read.ControlReader
   follow_feed : FollowFeed
-  place_reader : @read.EffectReader
+  effect_reader : @read.EffectReader
   rows : FixedArray[NoteRow]
   run : @read.Performance
   mut stop : Int64
@@ -36,7 +36,7 @@ fn CompiledPlayback::CompiledPlayback(
       sample: 0L,
       report: None,
     },
-    place_reader: @read.effect_reader(bus),
+    effect_reader: @read.effect_reader(bus),
     rows,
     run: @session.run(session),
     stop: @read.OPEN_END,
@@ -448,8 +448,8 @@ priv struct NoteRow {
   /// Cached signal serial per schema slot, populated at onset when observing.
   mut serials : FixedArray[Int64]
   mut pool : Int32
-  /// The place that it plays into, if that is not the mix.
-  mut into : @moondsp.PlaceInput?
+  /// The effect that it plays into, if that is not the mix.
+  mut plays_into : @moondsp.EffectFeed?
   mut handle : @moondsp.VoiceHandle
   mut deadline : Int64
   /// The note does not end before this, as its hold goes on until then.
@@ -469,7 +469,7 @@ fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
     controls: @read.Controls(slots=max_slots),
     serials: FixedArray::make(max_slots, 0L),
     pool: 0,
-    into: None,
+    plays_into: None,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
     deadline: 0L,
     earliest: 0L,

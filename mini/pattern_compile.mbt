@@ -125,7 +125,7 @@ priv struct LoweredGraph {
   /// How each stack of patterns is written.
   stacks : Map[@score.PatternExpr, WrittenStack]
   /// The effects that stand after patterns.
-  places : Map[@score.PatternExpr, PlaceCall[GivenValue]]
+  effects : Map[@score.PatternExpr, EffectCall[GivenValue]]
 }
 
 ///|
@@ -170,7 +170,7 @@ fn build_pattern_expr_graph(
   let ref_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)] = Map([])
   let stacks : Map[@score.PatternExpr, WrittenStack] = Map([])
-  let places : Map[@score.PatternExpr, PlaceCall[GivenValue]] = Map([])
+  let effects : Map[@score.PatternExpr, EffectCall[GivenValue]] = Map([])
 
   fn record_leaf(
     expr : @score.PatternExpr,
@@ -336,13 +336,13 @@ fn build_pattern_expr_graph(
             }
             node
           }
-          Place(call) => {
+          Effect(call) => {
             // To the notes it is no more than a name for what stands before it.
             let site = binding_node_id(binding_counters, "after:\{call.name}")
             let node = @score.PatternExpr(
               Reference(site, lower(child, delta), label=None),
             )
-            places[node] = call
+            effects[node] = call
             node
           }
         }
@@ -368,7 +368,7 @@ fn build_pattern_expr_graph(
     ref_spans,
     signal_spans,
     stacks,
-    places,
+    effects,
   }
 }
 
@@ -747,11 +747,11 @@ fn ScoreWriter::write_control_values(
 
 ///|
 /// `child` with the effect of `call` after it. The notes stay the same.
-fn ScoreWriter::write_place(
+fn ScoreWriter::write_effect(
   self : ScoreWriter,
   child : WrittenNode,
   atom : @identity.SourceAtomId,
-  call : PlaceCall[GivenValue],
+  call : EffectCall[GivenValue],
   memo : Map[@score.PatternExpr, WrittenNode],
 ) -> WrittenNode raise SourceProblem {
   if child.summary.shape is Empty {
@@ -782,7 +782,11 @@ fn ScoreWriter::write_place(
     )
   }
   let readers = ReadOnlyArray::from_array(readers)
-  { ..node, buses: Placed(atom, call, readers, node), has_place: true, }
+  {
+    ..node,
+    routes: ThroughEffect(atom, call, readers, node),
+    has_effect: true,
+  }
 }
 
 ///|
@@ -820,9 +824,9 @@ fn ScoreWriter::write_pattern_expr(
       self.write_pattern_structure(structure.map(write_child), memo, at)
     Reference(id, target, ..) =>
       match text {
-        Some(ctx) if ctx.graph.places.get(expr) is Some(call) => {
+        Some(ctx) if ctx.graph.effects.get(expr) is Some(call) => {
           let atom = ctx.origins.atoms[call.span.start]
-          self.write_place(write_child(target), atom, call, memo)
+          self.write_effect(write_child(target), atom, call, memo)
         }
         Some(ctx) => {
           let edge = match ctx.graph.ref_spans.get(expr) {

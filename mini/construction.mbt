@@ -76,7 +76,7 @@ fn Parser::expanded_visits(self : Parser, node : ResolvedMiniExprNode) -> Int32 
         Every(_, branch) | Jux(branch) => visits(branch)
         Slice(_, syntax) => syntax.visits(_ => 1)
         Control(_, value) => value.visits()
-        Place({ values, .. }) =>
+        Effect({ values, .. }) =>
           values.fold(init=0, (sum, given) => {
             add_visits(sum, given.value.visits())
           })

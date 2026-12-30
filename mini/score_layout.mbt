@@ -121,7 +121,7 @@ fn ScoreWriter::write_arrangement(
   self : ScoreWriter,
   arrangement : WrittenArrangement,
   at : Int32,
-  places~ : PlaceTable,
+  effects~ : EffectTable,
 ) -> (Int32, ReadOnlyArray[ReadOnlyArray[MemberOrigin]]) raise SourceProblem {
   let section_entries : Array[(Int32, ReadOnlyArray[MemberOrigin])?] = Array::make(
     arrangement.sections.length(),
@@ -138,7 +138,7 @@ fn ScoreWriter::write_arrangement(
           section.root,
           Section,
           at,
-          places~,
+          effects~,
           section=part.section_index,
         )
         let start = self.reserve(1, at)
@@ -239,7 +239,7 @@ pub fn ScoreInfo::of_output(
 priv struct ProjectedScore {
   music : MusicGraph?
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
-  places : @compiled.Places
+  effects : @compiled.WrittenEffects
 }
 
 ///|
@@ -251,16 +251,20 @@ fn ScoreWriter::project_loop(
 ) -> ProjectedScore raise SourceProblem {
   let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
   self.words[@build.HEADER_KIND] = @build.KIND_PATTERN
-  let places = PlaceTable()
+  let effects = EffectTable()
   let (material, origins) = self.write_material(
     root,
     Loop(music),
     at,
     live~,
-    places~,
+    effects~,
   )
   self.words[@build.HEADER_BODY] = material
-  { music: Some(music), member_origins: [origins], places: places.finish([0]), }
+  {
+    music: Some(music),
+    member_origins: [origins],
+    effects: effects.finish([0]),
+  }
 }
 
 ///|
@@ -310,11 +314,11 @@ fn ScoreWriter::project(
   match written.body {
     Loop(root, _) => self.project_loop(root, written.at, live~)
     Arrangement(arrangement) => {
-      let places = PlaceTable()
+      let effects = EffectTable()
       let (table, member_origins) = self.write_arrangement(
         arrangement,
         written.at,
-        places~,
+        effects~,
       )
       self.words[@build.HEADER_KIND] = if arrangement.repeat {
         @build.KIND_REPEATING_SONG
@@ -325,7 +329,7 @@ fn ScoreWriter::project(
       {
         music: None,
         member_origins,
-        places: places.finish(
+        effects: effects.finish(
           arrangement.occurrences.map(part => part.section_index),
         ),
       }

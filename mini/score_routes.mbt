@@ -1,58 +1,60 @@
 ///|
-/// Only expression transforms introduce buses. Notation inside a literal
-/// or a provider never introduces another binding.
-priv enum BusPlan {
-  NoBuses
-  Bind(Int32, @score.ScoreControl, BusPlan)
-  Mapped(Int32, BusPlan)
+/// How the routes of a pattern are written: all that controls its notes. Only expression
+/// transforms add to it. Notation inside a literal or a provider never does.
+priv enum RoutePlan {
+  /// Nothing controls them.
+  Plain
+  Controlled(Int32, @score.ScoreControl, RoutePlan)
+  Retimed(Int32, RoutePlan)
   /// With the stack that it is, if each side has effects of its own.
   Layers(Int32, Array[WrittenNode], ExprId?)
-  Gated(Int32, BusPlan, BusPlan)
-  Stereo(Int32, BusPlan, BusPlan)
-  Sliced(Int32, BusPlan)
+  Alternating(Int32, RoutePlan, RoutePlan)
+  Stereo(Int32, RoutePlan, RoutePlan)
+  Sliced(Int32, RoutePlan)
   /// All that is in it goes through an effect. The array has what reads each value in its
   /// brackets.
-  Placed(
+  ThroughEffect(
     @identity.SourceAtomId,
-    PlaceCall[GivenValue],
+    EffectCall[GivenValue],
     ReadOnlyArray[Int32],
     WrittenNode,
   )
 }
 
 ///|
-fn BusPlan::has_place(self : BusPlan) -> Bool {
+fn RoutePlan::has_effect(self : RoutePlan) -> Bool {
   match self {
-    NoBuses => false
-    Placed(_) => true
-    Layers(_, children, _) => children.any(child => child.has_place)
-    Bind(_, _, child) | Mapped(_, child) | Sliced(_, child) => child.has_place()
-    Gated(_, a, b) | Stereo(_, a, b) => a.has_place() || b.has_place()
+    Plain => false
+    ThroughEffect(_) => true
+    Layers(_, children, _) => children.any(child => child.has_effect)
+    Controlled(_, _, child) | Retimed(_, child) | Sliced(_, child) =>
+      child.has_effect()
+    Alternating(_, a, b) | Stereo(_, a, b) => a.has_effect() || b.has_effect()
   }
 }
 
 ///|
-fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
+fn Instruction::route_plan(self : Instruction, offset : Int32) -> RoutePlan {
   match self {
-    Control(c, key, _) => Bind(offset, key, c.buses)
+    Control(c, key, _) => Controlled(offset, key, c.routes)
     Stack(children, stack) =>
-      if children.any(c => !(c.buses is NoBuses)) {
+      if children.any(c => !(c.routes is Plain)) {
         let apart = match stack {
           Some({ id, sides: Apart, }) => Some(id)
           _ => None
         }
         Layers(offset, children, apart)
       } else {
-        NoBuses
+        Plain
       }
     Every(a, b, _) | Jux(a, b) => {
-      if a.buses is NoBuses && b.buses is NoBuses {
-        return NoBuses
+      if a.routes is Plain && b.routes is Plain {
+        return Plain
       }
       if self is Every(_, _, _) {
-        Gated(offset, a.buses, b.buses)
+        Alternating(offset, a.routes, b.routes)
       } else {
-        Stereo(offset, a.buses, b.buses)
+        Stereo(offset, a.routes, b.routes)
       }
     }
     Fast(c, _)
@@ -62,22 +64,22 @@ fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
     | Iter(c, _)
     | LoopCycle(c, _)
     | Scramble(c, _) =>
-      if c.buses is NoBuses {
-        NoBuses
+      if c.routes is Plain {
+        Plain
       } else {
-        Mapped(offset, c.buses)
+        Retimed(offset, c.routes)
       }
     Slice(c, _, _) =>
-      if c.buses is NoBuses {
-        NoBuses
+      if c.routes is Plain {
+        Plain
       } else {
-        Sliced(offset, c.buses)
+        Sliced(offset, c.routes)
       }
     Ply(c, _)
     | Degrade(c, _, _)
     | Reference(c, _, _)
     | Instruments(c, _)
-    | Given(c, _) => c.buses
+    | Given(c, _) => c.routes
     Frame(_, _)
     | Sequence(_)
     | Weighted(_)
@@ -88,7 +90,7 @@ fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
     | Voice(_, _)
     | Number(_, _)
     | SliceIndex(_, _, _)
-    | Signal(_, _, _) => NoBuses
+    | Signal(_, _, _) => Plain
   }
 }
 
@@ -96,11 +98,11 @@ fn Instruction::bus_plan(self : Instruction, offset : Int32) -> BusPlan {
 /// The word of a control that pans to side `side` of a `.jux`.
 fn ScoreWriter::write_pan(
   self : ScoreWriter,
-  places : PlaceTable,
+  effects : EffectTable,
   side : Int32,
   at : Int32,
 ) -> Int32 raise SourceProblem {
-  if places.pans[side] == 0 {
+  if effects.pans[side] == 0 {
     let op = self.reserve(5, at)
     self.words[op] = @build.TAG_CONTROL
     // One edge, which only a query follows.
@@ -110,24 +112,25 @@ fn ScoreWriter::write_pan(
     self.pair(pan.reinterpret_as_int64(), at)
     let key = self.reserve(1, at)
     self.words[key] = @control.Control::Pan.encode()
-    places.pans[side] = op
+    effects.pans[side] = op
   }
-  places.pans[side]
+  effects.pans[side]
 }
 
 ///|
 priv struct RouteVisit {
-  node : BusPlan
+  plan : RoutePlan
   destination : Int32
   clock : Int32
   depth : Int32
-  bindings : Int32
+  /// The step around it, or 0.
+  outer_step : Int32
   fixed_pan : Bool
   fixed_slice : Bool
-  /// What the effects in it stand in, as `PlaceTable` numbers it, or 0 without any.
+  /// What the effects in it stand in, as `EffectTable` numbers it, or 0 without any.
   context : Int32
-  /// The effect that it goes into, or -1.
-  into : Int32
+  /// The effect that it plays into, or `None` for the mix.
+  plays_into : Int32?
 }
 
 ///|
@@ -140,50 +143,50 @@ fn ScoreWriter::write_routes(
   root : WrittenNode,
   destination : Int32,
   at : Int32,
-  places~ : PlaceTable,
+  effects~ : EffectTable,
   section~ : Int32,
 ) -> Unit raise SourceProblem {
   let pending : Array[RouteVisit] = [
     {
-      node: root.buses,
+      plan: root.routes,
       destination,
       clock: 0,
       depth: 0,
-      bindings: 0,
+      outer_step: 0,
       fixed_pan: false,
       fixed_slice: false,
-      context: if root.has_place {
-        places.enter(section)
+      context: if root.has_effect {
+        effects.enter(section)
       } else {
         0
       },
-      into: -1,
+      plays_into: None,
     },
   ]
   let seen : Map[(Int32, Int32, Int32, Bool, Bool, Int32), Int32] = Map([])
   while pending.pop() is Some(visit) {
     let {
-      node,
+      plan,
       destination,
       clock,
-      bindings,
+      outer_step,
       fixed_pan,
       fixed_slice,
       depth,
       context,
-      into,
+      plays_into,
     } = visit
     // Depth-first order finishes a destination before a sibling can reuse it:
     // every child instruction precedes its parent, so no ancestor can match.
-    if node
-      is (Bind(op, _, _)
-      | Mapped(op, _)
+    if plan
+      is (Controlled(op, _, _)
+      | Retimed(op, _)
       | Layers(op, _, _)
       | Sliced(op, _)
-      | Gated(op, _, _)
+      | Alternating(op, _, _)
       | Stereo(op, _, _)) {
-      // What it goes into is in the bindings.
-      let state = (op, clock, bindings, fixed_pan, fixed_slice, context)
+      // What it plays into is in the steps around it.
+      let state = (op, clock, outer_step, fixed_pan, fixed_slice, context)
       if seen.get(state) is Some(previous) {
         self.words[destination] = self.words[previous]
         continue
@@ -192,55 +195,55 @@ fn ScoreWriter::write_routes(
     }
     // Map instructions are shared with event dispatch. A negative every
     // offset selects the plain branch; a positive one selects the changed one.
-    fn mapped(op : Int32) -> Int32 raise SourceProblem {
+    fn retimed(op : Int32) -> Int32 raise SourceProblem {
       guard depth < PLAYBACK_DEPTH_LIMIT else {
         raise OverLimit(Nesting(PLAYBACK_DEPTH_LIMIT))
       }
-      let link = self.reserve(2, at)
-      self.words[link] = clock
-      self.words[link + 1] = op
-      link
+      let step = self.reserve(2, at)
+      self.words[step] = clock
+      self.words[step + 1] = op
+      step
     }
-    match node {
-      NoBuses => self.words[destination] = -bindings
+    match plan {
+      Plain => self.words[destination] = -outer_step
       Sliced(_, child) =>
-        pending.push({ ..visit, node: child, fixed_slice: true, })
-      Mapped(op, child) =>
+        pending.push({ ..visit, plan: child, fixed_slice: true, })
+      Retimed(op, child) =>
         pending.push({
           ..visit,
-          node: child,
-          clock: mapped(op),
+          plan: child,
+          clock: retimed(op),
           depth: depth + 1,
         })
-      Bind(op, key, child) => {
+      Controlled(op, key, child) => {
         if (fixed_pan && key is Common(Pan)) ||
           (fixed_slice && key is Common(Begin | End)) {
-          pending.push({ ..visit, node: child, })
+          pending.push({ ..visit, plan: child, })
           continue
         }
-        let link = self.reserve(3, at)
-        self.words[link] = bindings
-        self.words[link + 1] = op
-        self.words[link + 2] = clock
-        pending.push({ ..visit, node: child, bindings: link, })
+        let step = self.reserve(3, at)
+        self.words[step] = outer_step
+        self.words[step + 1] = op
+        self.words[step + 2] = clock
+        pending.push({ ..visit, plan: child, outer_step: step, })
       }
-      Placed(atom, call, readers, child) => {
-        let number = places.number(atom, call, readers, context, into)
-        let link = self.reserve(3, at)
-        self.words[link] = bindings
-        self.words[link + 1] = @build.effect_word(number)
-        self.words[link + 2] = clock
-        places.add_way(self.words, number, link)
+      ThroughEffect(atom, call, readers, child) => {
+        let number = effects.number(atom, call, readers, context, plays_into)
+        let step = self.reserve(3, at)
+        self.words[step] = outer_step
+        self.words[step + 1] = @build.effect_word(number)
+        self.words[step + 2] = clock
+        effects.add_mark(self.words, number, step)
         pending.push({
           ..visit,
-          node: child.buses,
-          bindings: link,
-          context: if child.has_place {
+          plan: child.routes,
+          outer_step: step,
+          context: if child.has_effect {
             context
           } else {
             0
           },
-          into: number,
+          plays_into: Some(number),
           // What a `.jux` around the effect pans is the effect.
           fixed_pan: false,
         })
@@ -250,53 +253,53 @@ fn ScoreWriter::write_routes(
         self.words[destination] = table
         for i, child in children {
           let context = match stack {
-            _ if !child.has_place => 0
-            Some(stack) => places.side(context, Branch(stack, i))
+            _ if !child.has_effect => 0
+            Some(stack) => effects.side(context, Branch(stack, i))
             None => context
           }
           pending.push({
             ..visit,
-            node: child.buses,
+            plan: child.routes,
             destination: table + i,
             context,
           })
         }
       }
-      Gated(_, plain, changed) | Stereo(_, plain, changed) => {
+      Alternating(_, plain, changed) | Stereo(_, plain, changed) => {
         let table = self.reserve(2, at)
         self.words[destination] = table
-        let has_place = plain.has_place() || changed.has_place()
+        let has_effect = plain.has_effect() || changed.has_effect()
         for i, child in [plain, changed] {
-          let mut bindings = bindings
+          let mut outer_step = outer_step
           let mut context = context
-          if node is Stereo(op, _, _) && has_place {
-            let link = self.reserve(3, at)
-            self.words[link] = bindings
-            self.words[link + 1] = self.write_pan(places, i, at)
-            self.words[link + 2] = clock
-            bindings = link
-            if child.has_place() {
-              context = places.side(context, Ear(op, i))
+          if plan is Stereo(op, _, _) && has_effect {
+            let step = self.reserve(3, at)
+            self.words[step] = outer_step
+            self.words[step + 1] = self.write_pan(effects, i, at)
+            self.words[step + 2] = clock
+            outer_step = step
+            if child.has_effect() {
+              context = effects.side(context, Ear(op, i))
             }
           }
-          let path = if node is Gated(op, _, _) && !(child is NoBuses) {
-            mapped(if i == 0 { -op } else { op })
+          let path = if plan is Alternating(op, _, _) && !(child is Plain) {
+            retimed(if i == 0 { -op } else { op })
           } else {
             clock
           }
           pending.push({
             ..visit,
-            node: child,
+            plan: child,
             destination: table + i,
             clock: path,
-            bindings,
+            outer_step,
             context,
             depth: if path == clock {
               depth
             } else {
               depth + 1
             },
-            fixed_pan: fixed_pan || node is Stereo(_, _, _),
+            fixed_pan: fixed_pan || plan is Stereo(_, _, _),
           })
         }
       }

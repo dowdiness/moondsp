@@ -10,7 +10,7 @@ priv struct CompiledScore {
   comparison : Int32
   /// Of the budgets that compiling decides.
   spendings : Array[Spending]
-  places : @compiled.Places
+  effects : @compiled.WrittenEffects
 }
 
 ///|
@@ -30,7 +30,7 @@ priv struct ScoreAudit {
   mut comparison : Int32
   info : ScoreInfo
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
-  places : @compiled.Places
+  effects : @compiled.WrittenEffects
 }
 
 ///|
@@ -337,14 +337,14 @@ fn saturating_add_i64(a : Int64, b : Int64) -> Int64 {
 
 ///|
 /// How many reads each effect costs in a block. Its values are read once in it.
-fn ScoreAudit::place_reads(self : ScoreAudit) -> Array[Cost] {
+fn ScoreAudit::effect_reads(self : ScoreAudit) -> Array[Cost] {
   [
-    for place in self.places.written => {
-      let readers = place.readers.iter().filter(reader => reader != 0)
+    for effect in self.effects.written => {
+      let readers = effect.readers.iter().filter(reader => reader != 0)
       @build.Cost(
         @build.effect_read_cost(
           self.analyzer.words(),
-          place.ways,
+          effect.marks,
           ReadOnlyArray::from_iter(readers),
         ),
       )
@@ -406,8 +406,8 @@ fn ScoreAudit::attribute_budget(
     }
   }
   if budget is BlockReads {
-    for place, reads in self.place_reads() {
-      let { effect, .. } = self.places.written[place]
+    for number, reads in self.effect_reads() {
+      let { effect, .. } = self.effects.written[number]
       let source = SoundAfter(name=self.catalog.effects()[effect].name)
       shares.push(BudgetShare(source~, usage=cost_usage(reads)))
     }
@@ -446,16 +446,16 @@ fn ScoreAudit::audit_peak(
 ) -> AuditedPeak raise SourceProblem {
   let { peaks: notes, eff_width, } = self.peak(window.span, target)
   // The effects are read in each block, whatever starts in it.
-  let places = self
-    .place_reads()
+  let effect_reads = self
+    .effect_reads()
     .fold(init=@build.Cost(0), (sum, reads) => sum + reads)
-  let reads = { ..notes.reads, value: notes.reads.value + places, }
+  let reads = { ..notes.reads, value: notes.reads.value + effect_reads, }
   let peak = { ..notes, reads, }
   let maxima = most_follower_reads(
     self.analyzer,
     self.at,
     pools,
-    places=self.places,
+    effects=self.effects,
     catalog=self.catalog,
   )
   let followers = for i, maximum in maxima; sum = 0L {
@@ -608,7 +608,7 @@ fn ScoreAudit::seal(
       ),
       Spending::counted(Construction, self.comparison, SCORE_COMPARE_WORDS),
     ],
-    places: self.places,
+    effects: self.effects,
   }
 }
 
@@ -643,7 +643,7 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
         comparison: 0,
         info,
         member_origins: projected.member_origins,
-        places: projected.places,
+        effects: projected.effects,
       }
       if audit.tables().part_count() == 0 {
         Seal(audit)

@@ -17,11 +17,11 @@ test "binding fixes the scheduler, even between equal formats" {
         sounds=sounds_pool_specs(b.sounds),
       ).0
     let before = b.scheduler.bpm()
-    let playback = x.at(@meter.Tempo(1000.0), places=@scheduler.no_places)
+    let playback = x.at(@meter.Tempo(1000.0), effects=@scheduler.no_effects)
     playback.prepare().start()
     assert_eq(a.scheduler.bpm(), 1000.0)
     assert_eq(b.scheduler.bpm(), before)
-    y.at(@meter.Tempo(900.0), places=@scheduler.no_places).prepare().start()
+    y.at(@meter.Tempo(900.0), effects=@scheduler.no_effects).prepare().start()
     assert_eq(b.scheduler.bpm(), 900.0)
     assert_eq(a.scheduler.bpm(), 1000.0)
   }

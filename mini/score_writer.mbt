@@ -31,11 +31,11 @@ priv struct WrittenNode {
   address : Address
   op : Instruction
   summary : MemberSummary
-  buses : BusPlan
+  routes : RoutePlan
   heard : Heard
   has_ramp : Bool
   /// Whether an effect stands in it.
-  has_place : Bool
+  has_effect : Bool
 }
 
 ///|
@@ -371,7 +371,7 @@ fn ScoreWriter::emit(
     Jux(base, changed) => {
       let seed = branch("jux", [base, changed], "")
       // The routes of effects say which side they are on.
-      if base.has_place || changed.has_place {
+      if base.has_effect || changed.has_effect {
         word(@build.JUX_ON_ROUTES)
       }
       (@build.TAG_JUX, seed)
@@ -438,7 +438,11 @@ fn ScoreWriter::emit(
   }
   self.words[offset + 3] = self.used - start
   let summary = op.summary()
-  let buses = if summary.shape is Empty { NoBuses } else { op.bus_plan(offset) }
+  let routes = if summary.shape is Empty {
+    Plain
+  } else {
+    op.route_plan(offset)
+  }
   let has_ramp = match op {
     Signal(_, signal, _) => signal.shape is Ramp
     Fast(c, _) | Slow(c, _) | Rev(c) | Euclid(c, _) => c.has_ramp
@@ -446,17 +450,17 @@ fn ScoreWriter::emit(
     Weighted(slots) => slots.members().iter().any(c => c.has_ramp)
     _ => false
   }
-  let has_place = buses.has_place()
+  let has_effect = routes.has_effect()
   {
     offset,
     content,
     address,
     op,
     summary,
-    buses,
+    routes,
     heard: op.heard(),
     has_ramp,
-    has_place,
+    has_effect,
   }
 }
 

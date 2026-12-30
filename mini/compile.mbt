@@ -147,7 +147,7 @@ fn run_score_job(
     continue job.advance()
   }
   (
-    @compiled.pack(compiled.program, catalog, compiled.places),
+    @compiled.pack(compiled.program, catalog, compiled.effects),
     info,
     compiled.spendings,
   )

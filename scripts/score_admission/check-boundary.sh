@@ -33,7 +33,7 @@ probe() {
 pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.ExecutableScore, fast : @meter.Tempo, owner : @scheduler.PatternScheduler, input : @mini.PreparedScore, session : @session.Session) -> Unit raise {
   ignore(player); ignore(cue); ignore(play); ignore(fast); ignore(session)
   let (score, _, _) = @compiler.compile(owner, input, sounds=[])
-  ignore(score.at(fast, places=@scheduler.no_places))
+  ignore(score.at(fast, effects=@scheduler.no_effects))
   $1
 }
 MBT

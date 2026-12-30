@@ -140,7 +140,7 @@ fn outermost_stack(
           | Degrade(_)
           | Control(_, _)
           | Slice(_, _)
-          | Place(_),
+          | Effect(_),
         ) => find(child)
         Stack(_) | Sounds(_) | Notes(_) | Chords(_) | Silence | Reference(_) =>
           None

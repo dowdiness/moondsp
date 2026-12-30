@@ -137,8 +137,8 @@ fn PatternScheduler::dispatch(
     self.rejected_notes += 1
     return
   }
-  if row.into is Some(into) {
-    pool.send_to(handle, into)
+  if row.plays_into is Some(feed) {
+    pool.send_to(handle, feed)
   }
   let previous = notes[handle.slot()]
   @read.retire(previous.binding)
@@ -346,15 +346,15 @@ fn PatternScheduler::render_window(
     for pool in c.pools {
       self.push_pool_follows(pool)
     }
-    // The places go to what is read in a line until the next update. A step that falls
+    // The effects go to what is read in a line until the next update. A step that falls
     // due before the one after that has to be over by then.
     let ahead = self.clock.block_ticks(self.block_frames) * 2L
-    self.mix.places.follow(c.place_reader, c.run, self.clock.tick() + ahead)
+    self.mix.effects.follow(c.effect_reader, c.run, self.clock.tick() + ahead)
   }
   self.start_carried()
   let mut count = 0
   while @read.next_member(c.run) {
-    self.mix.places.play(@read.part_index(@read.notes(c.run)))
+    self.mix.effects.play(@read.part_index(@read.notes(c.run)))
     for i in 0..<@read.note_count(@read.notes(c.run)) {
       if !@read.is_onset(@read.notes(c.run), i) {
         continue
@@ -364,8 +364,8 @@ fn PatternScheduler::render_window(
         return Exhausted
       }
       c.collect(i, row)
-      row.into = match @read.effect_of(@read.notes(c.run), i) {
-        Some(effect) => Some(self.mix.places.input(effect))
+      row.plays_into = match @read.effect_of(@read.notes(c.run), i) {
+        Some(effect) => Some(self.mix.effects.input(effect))
         None => None
       }
       let mut j = count

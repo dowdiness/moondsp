@@ -106,7 +106,7 @@ priv enum MiniTransform {
   Off(@time.Rational, Array[MiniTransform])
   Superimpose(Array[MiniTransform])
   /// A sound of the text that works on all that stands before it.
-  Place(PlaceCall[WrittenValue])
+  Effect(EffectCall[WrittenValue])
 }
 
 ///|
@@ -418,7 +418,7 @@ fn Parser::read_input(
   depth : Int32,
 ) -> InputCall? raise SourceProblem {
   if self.read_effect(name, method_start) is Some(call) {
-    return Some(Input(Place(call)))
+    return Some(Input(Effect(call)))
   }
   let called : Method? = parse_vocab(name)
   guard self.catalog
