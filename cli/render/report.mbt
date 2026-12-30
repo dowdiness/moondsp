@@ -166,8 +166,8 @@ fn Rendering::range_text(self : Rendering, range : @time.Span) -> String {
   }
   let why = match endless {
     [] => "what still sounds in them"
-    [name] => "\{name}, which never comes to rest"
-    names => "\{names.join(", ")}, which never come to rest"
+    [name] => "\{name}, which may never come to rest"
+    names => "\{names.join(", ")}, which may never come to rest"
   }
   "\{text} \{played} played too, for \{why}."
 }

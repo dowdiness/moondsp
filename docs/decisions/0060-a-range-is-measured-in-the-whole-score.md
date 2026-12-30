@@ -39,10 +39,11 @@ from cycle 0 and starting only the notes that reach in had a stolen voice 4.2 dB
    (`Patch::tail`). It is read from the parts of its patch: a product is over with its
    first factor, a sum with its last term, a filter rings by its resonance and lowest
    cutoff, and a loop is over when all its turns to come are 75 dB down. It is not known
-   of a loop that does not get weaker, or that has a filter that moves. The same rules
+   of a loop that does not get weaker, or that has a filter while something
+   in it moves, such as its time. The same rules
    say which loops the engine has to hold down.
-5. **An effect that never comes to rest is played from the start of its section,** since it
-   began there. That is one with a loop that does not get weaker, or in which something
+5. **An effect that may never come to rest is played from the start of its section,** since it
+   began there. That is one with such a loop, or in which something
    moves by itself, as `sine(0.3)`: where that is depends on all that it played.
 6. **The report says how much was played before the range, and why.**
 7. **`-o` writes the range,** with what sounds in it from before, and without a ring.
