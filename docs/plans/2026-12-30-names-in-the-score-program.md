@@ -98,8 +98,9 @@
 |---|---|---|
 | `compiled_score.Place`, `Places` | `WrittenEffect`, `WrittenEffects` | The word of the glossary |
 | `mini.WrittenPlace`, `PlaceTable`, `PlaceCall` | `EffectUse`, `EffectTable`, `EffectCall` | |
-| `scheduler.PlaceSpec`, `PlaceSpecs`, `PlaceValue` | `EffectSpec`, `EffectSpecs`, `EffectInputSpec` | |
-| `scheduler.Place` | `RunningEffect` | It has the past of the sound |
+| `scheduler.PlaceSpec`, `PlaceSpecs` | `PlayableEffect`, `PlayableEffects` | A written effect with its patch, ready to be played. The score beside it is an `ExecutableScore` |
+| `scheduler.PlaceValue` | `ChangingInput` | An input whose value is not one number |
+| `scheduler.Place` | `Effect` | It sounds and has the past. `palette.Effect` is not used in this package |
 | `voice.PlaceInput` | `EffectFeed` | `palette.EffectInput` is something else |
 | `PlaceReader`, `place_value`, `place_work` | `EffectReader`, `setting`, `read_cost` | |
 | `way`, `ways`, `find_way`, `way_sets` | `mark`, `marks`, `sounding_mark`, `sets_any` | Its comments say "mark" already |
@@ -148,14 +149,37 @@
 - `ScoreCost`, `Amount`, `share`, `Cue`, `Selection`: they say what they are.
 - Names on the wire, in JSON, in Mini and in the language of sounds.
 
-## To measure before it is built
+## How MoonBit is used for it
 
-The bench and the allocation check for native code run before and after.
+Tried with the 27 operations of a score, on wasm-gc, native and js. Times are those of a walk that does
+almost nothing else, so they are the worst case, from one run each.
 
-- `Node` and `Operation` cost up to 6 % in a small trial, within its spread.
-- Two prepared positions for each depth in place of six numbers cost 1.7 times as much there
-  on wasm-gc, where nothing else was done. If they are slower in `find_notes` too, the six numbers stay,
-  named `from_cycle … until_den`.
+| Feature | Result | Use |
+|---|---|---|
+| Enum without payload, looked up in a table by its number | No allocation. +9 % on wasm-gc, −28 % on native, +4 % on js | **Yes**, `Operation`. A forgotten operation is an error of the compiler |
+| The same, by a `match` from number to enum | +33 % on wasm-gc | No, the table |
+| Enum with payload, `Fast(child~, rate~)`, read and matched at once | Allocates at each read. `#inline` does not help at this size | Not where a score is played |
+| `struct Node(Int32)` with methods | No allocation | **Yes**. The layout is then written in `layout.mbt` only |
+| `Int32?` and `Node?` as a result | No allocation | **Yes**, in place of −1 |
+| Array pattern, `[_, _, _, _, child, seed, ..]` | No allocation, as fast as indexing or faster | Only for what one function reads. In several readers it would repeat the layout |
+| A function that takes a closure, `each_child` | Allocates, 3 to 9 times as slow | Only when compiling |
+| A trait resolved by the compiler in place of `WalkMode` | Not faster, slower on native | No |
+| `#valtype` with several fields, for a time or a window | Allocates on wasm-gc | No |
+| Methods | They come with their type, so `build.mbt` and `read.mbt` need not list 85 functions | **Yes** |
+| Cascade, `time..copy_from(moment)..subtract(start)` | Only syntax | **Yes**, where one position changes in steps |
+| `moon ide rename --apply` | Changes a name by its meaning in all packages, but not in comments | **Yes**, one commit for each group of names |
+
+`"%identity"` turns a number into an enum without a table. It is meant for the core library and does not check the
+number, so it is not used.
+
+## To measure while it is built
+
+The bench and the allocation checks run before and after.
+
+- `Operation` and `Node` in `find_notes`.
+- Two prepared positions for each depth in place of six numbers. In a small trial they cost 1.7 times as much
+  on wasm-gc. If they are slower in `find_notes` too, the six numbers stay, named `from_cycle … until_den`.
+- `ControlSet` in place of two words.
 
 ## Breaking
 
