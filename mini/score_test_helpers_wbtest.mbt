@@ -83,7 +83,7 @@ fn ScoreWriter::write_expressions(
   })
   let out : Map[Int32, WrittenTestNode] = Map([])
   for idx, key in keys {
-    out[key] = { node: pairs[idx].0, content: pairs[idx].1, }
+    out[key] = { node: @layout.Node(pairs[idx].0), content: pairs[idx].1, }
   }
   out
 }

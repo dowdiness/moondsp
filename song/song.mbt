@@ -293,21 +293,21 @@ pub(all) struct CompileStats {
 }
 
 ///|
-/// Write Mini-parsed expressions into `self` starting at `self.used`,
-/// returning `(node, content)` per expression in `all_exprs` order (for whitebox writer tests).
+/// Write Mini-parsed expressions into `self` from `self.used` on, and give the place of the
+/// node and the content of each one, in the order of `all_exprs`, for whitebox tests.
 #internal(score_compilation)
 pub fn ScoreWriter::write_source_expressions(
   self : ScoreWriter,
   all_exprs : ReadOnlyArray[@score.PatternExpr],
   source : SourceMap,
-) -> Array[(@layout.Node, @identity.ContentSeed)] raise SongProblem {
+) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem {
   // No node stands at 0.
   ignore(self.reserve(2, 0))
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
-  let out : Array[(@layout.Node, @identity.ContentSeed)] = []
+  let out : Array[(Int32, @identity.ContentSeed)] = []
   for expr in all_exprs {
     let written = self.write_pattern_expr(expr, memo, source~)
-    out.push((written.node, written.content))
+    out.push((written.node.0, written.content))
   }
   out
 }

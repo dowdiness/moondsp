@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/compiled_score",
-  "dowdiness/moondsp/internal/score_program/layout",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
@@ -257,7 +256,7 @@ pub struct ScoreWriter {
   // private fields
 }
 pub fn ScoreWriter::ScoreWriter(FixedArray[Int32], used? : Int32) -> Self
-pub fn ScoreWriter::write_source_expressions(Self, ReadOnlyArray[@score.PatternExpr], SourceMap) -> Array[(@layout.Node, @identity.ContentSeed)] raise SongProblem
+pub fn ScoreWriter::write_source_expressions(Self, ReadOnlyArray[@score.PatternExpr], SourceMap) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem
 pub fn ScoreWriter::write_source_pattern_layout(Self, LocatedExpr, ReadOnlyArray[@score.PatternExpr], SourceMap, info~ : SongInfo) -> Unit raise SongProblem
 pub fn ScoreWriter::write_source_timeline_layout(Self, @timeline.Timeline[LocatedExpr], ReadOnlyArray[@score.PatternExpr], SourceMap, info~ : SongInfo) -> Unit raise SongProblem
 
