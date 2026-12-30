@@ -79,7 +79,7 @@ class World {
     if (!this.engine.isDue()) return;
     this.rendered[this.slot(this.engine.frame)] = { ...this.rendering };
     this.rendering.at += BLOCK_FRAMES;
-    this.engine.write(() => 0, () => 0);
+    this.engine.write(new Float32Array(BLOCK_FRAMES), new Float32Array(BLOCK_FRAMES));
   }
   callback(frames = BLOCK_FRAMES): void {
     this.over = this.stopped;
@@ -247,7 +247,8 @@ test("starts that overtake each other do not use up the room of the old run", ()
 test("the edges where sound stops and goes on do not click, and a beginning keeps its edge", () => {
   const ring = createRing(RATE);
   const page = new RingControl(ring), engine = new RingWriter(ring, RATE), reader = new RingReader(ring);
-  const ones = () => { while (engine.isDue()) engine.write(() => 1, () => -1); };
+  const [left, right] = [1, -1].map(sample => new Float32Array(BLOCK_FRAMES).fill(sample));
+  const ones = () => { while (engine.isDue()) engine.write(left, right); };
   const block = () => {
     const left = new Float32Array(BLOCK_FRAMES), right = new Float32Array(BLOCK_FRAMES);
     reader.read(left, right, 0);

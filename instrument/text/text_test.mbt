@@ -38,55 +38,28 @@ fn change(
 }
 
 ///|
-/// Everything that has an identity in a text that plays.
-fn identities(draft : @mini.Draft) -> Json raise {
-  guard draft.prepare_playback() is Ok(input) &&
-    @json.parse(input.encode_wire())
-    is { "draft": { "sourceMap": sources, .. }, .. } else {
+/// The numbers of everything that has an identity in a text that plays.
+fn identities(draft : @mini.Draft) -> Array[Int64] raise {
+  guard draft.prepare_playback() is Ok(input) else {
     fail("it does not play: \{draft.state().text()}")
   }
-  sources
+  input.identities()
 }
 
 ///|
-/// The numbers of all parts in `sources`, without their places.
-fn ids_of(sources : Json) -> Array[Array[Json]] raise {
-  guard sources is Object(parts) else { fail("no sources") }
-  let ids = []
-  for kind in ["atoms", "literals", "definitions", "references"] {
-    guard parts.get(kind) is Some(Array(rows)) else { fail("no \{kind}") }
-    ids.push(
-      rows
-      .map(row => {
-        match row {
-          // A reference has a binding and what it is bound to.
-          [id, _, _, _, binding, target] if kind == "references" =>
-            [id, binding, target]
-          [id, ..] => [id]
-          _ => fail("no \{kind}")
-        }
-      })
-      .map(row => Json(row)),
-    )
-  }
-  ids
-}
-
-///|
-/// The words of the text at the places of the atoms in `sources`.
-fn words_of(draft : @mini.Draft, sources : Json) -> Array[String] raise {
-  guard sources is { "epoch": Number(epoch, ..), "atoms": Array(atoms), .. } else {
-    fail("no atoms")
-  }
+/// The words of the text now at the places of what `identities` number and is played.
+fn words_of(draft : @mini.Draft, identities : Array[Int64]) -> Array[String] {
   let lookup = draft.wire_lookup()
-  atoms.map(row => {
-    guard row is [Number(serial, ..), ..] else { fail("no atom") }
-    match lookup.locate_origin(epoch.to_int64(), serial.to_int64(), []) {
-      Located(place, _) =>
-        draft.state().text()[place.start:place.end].to_owned()
-      Unavailable(_) => "lost"
+  let text = draft.state().text()
+  identities[1:]
+  .iter()
+  .filter_map(serial => {
+    match lookup.locate_origin(identities[0], serial, []) {
+      Located(place, _) => Some(text[place.start:place.end].to_owned())
+      Unavailable(_) => None
     }
   })
+  .collect()
 }
 
 ///|
@@ -176,12 +149,12 @@ test "a sound that is written letter by letter leaves the notes where they are" 
         assert_eq(words_of(draft, before), words)
         assert_true(draft.above().contains(above))
       })
-      let (ids, old_ids) = (ids_of(identities(draft)), ids_of(before))
-      assert_eq(ids[0], old_ids[0])
+      let ids = identities(draft)
+      assert_eq(words_of(draft, ids), words)
       // Above another sound, the first letters are a mistake in the sounds, so the
       // score is not read. Elsewhere they are one in the score, before its names.
       if at < above.length() {
-        assert_eq(ids, old_ids)
+        assert_eq(ids, before)
       }
     }
   }
@@ -207,7 +180,7 @@ test "while a sound has a mistake, the score is not read, and all in it moves wi
   ignore(change(draft, "e5", "b5"))
   ignore(change(draft, "saw(pich)", "saw(pitch)"))
   let words = words_of(draft, before)
-  assert_true(words.contains("lost") && words.contains("a5"))
+  assert_true(!words.contains("b5") && words.contains("a5"))
   assert_true(words_of(draft, identities(draft)).contains("b5"))
 }
 

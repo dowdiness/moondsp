@@ -50,7 +50,7 @@ surface:
 | **Text Parsing** | `parse`, `parse_song` | Parse text into a `@score.Pattern` or a `@timeline.Timeline[@score.Pattern]` |
 | **Documents** | `parse_doc` | Parse a document for structural editing |
 | **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
-| **Frozen Playback Input** | `PlaybackInput`, `Playable`, `ScoreInfo` | `PlaybackInput::text`, `compile_program`, `encode_wire`, `decode_wire`; a tracked pattern or song |
+| **Frozen Playback Input** | `PlaybackInput`, `Playable`, `ScoreInfo` | `PlaybackInput::text`, `compile_program`, `identities`, `identified`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
 | **Song & Utilities** | `@timeline.Timeline[C]` | `bpm`, `duration`, `occurrences`, `repeat` |
 
@@ -139,8 +139,8 @@ undefined names, opaque preceding scope, and deletion retire the binding; undo
 does not revive it.
 
 `prepare_playback()` returns a frozen `PlaybackInput` or a version-tagged
-`DraftDiagnostic`. The input owns the captured text, version and source
-witnesses. Later edits leave that input intact.
+`DraftDiagnostic`. The input owns the captured text and the
+identities of its parts. Later edits leave that input intact.
 
 `Draft::check_playback_within(window)` returns `Result[Playable, DraftDiagnostic]`.
 On success, `info` describes the tempo, loop or song layout, part outline,
@@ -158,16 +158,11 @@ bucket count, source failure or failed time query.
 
 `PlaybackInput::text(text)` is the input a Draft with no history would
 prepare, for a caller that keeps no Draft: its events carry origins local to
-that text, which no other Draft can locate (ADR-0040). A wire without a
-`draft` decodes to it.
+that text, which no other Draft can locate (ADR-0040).
 
-`encode_wire()` serializes a frozen input as schema-2 JSON:
-`{ "schema": 2, "text": ..., "draft": { "version": ..., "sourceMap": ... } }`.
-`decode_wire(wire)` returns a `Result`, validating bounded source/wire sizes,
-safe integer identities, and complete source witnesses without inferring
-identity continuity. The text decides whether the input is a pattern or a
-song; the source map must cover exactly what the text declares. It does not
-replace compilation for the target player.
+`identities()` gives the numbers of an input, and `PlaybackInput::identified(text, identities, catalog~)`
+makes the same input from them in another instance of the program. The two belong
+together: only a wrong count of numbers is noticed.
 
 `locate_origin(event)` returns `Located(atom_range, reference_ranges)` with
 outer-to-inner reference ranges, or `Unavailable(SourceReset | AtomRetired |
@@ -236,7 +231,7 @@ unchanged subtrees the same IDs.
 Use `Draft` rather than reparsing when editing needs exact source continuity.
 Parsing remains whole-source; this is not token-level
 incremental parsing. A Draft needs no disposal: dropping it releases it, and
-`PlaybackInput` values prepared from it own their own source witnesses.
+`PlaybackInput` values prepared from it own the identities of their text.
 
 ## Parser model
 

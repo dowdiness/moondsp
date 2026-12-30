@@ -233,14 +233,18 @@ test "rest probes share the projection event and expansion bounds" {
 }
 
 ///|
-fn first_literal_frame_serial(input : @mini.PlaybackInput) -> Json raise {
-  guard @json.parse(input.encode_wire()) is Object(wire) &&
-    wire.get("draft") is Some(Object(draft)) &&
-    draft.get("sourceMap") is Some(Object(source_map)) &&
-    source_map.get("literals") is Some(Array([Array([serial, ..]), ..])) else {
-    fail("expected literal frame in playback wire")
+/// The first literal in the text that `input` was made from, for a row.
+fn first_literal_frame_serial(
+  draft : @mini.Draft,
+  input : @mini.PlaybackInput,
+) -> Json raise {
+  let lookup = draft.wire_lookup()
+  let identities = input.identities()
+  let is_frame = serial => lookup.locate_frame(identities[0], serial) is Some(_)
+  guard identities[1:].iter().find_first(is_frame) is Some(serial) else {
+    fail("expected a literal")
   }
-  serial
+  Json(serial.to_double())
 }
 
 ///|
@@ -257,7 +261,7 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
   guard source_event.atom is Some(atom) else {
     fail("expected source atom provenance")
   }
-  let frame_serial = first_literal_frame_serial(input)
+  let frame_serial = first_literal_frame_serial(draft, input)
   let bindings : Array[@score.ReferenceBinding] = []
   for anchor in source_event.references {
     if anchor.binding is Some(binding) {
@@ -349,7 +353,7 @@ test "an onset is located by its pitch, negative or a root" {
         ),
       )[0]
     guard event.atom is Some(atom) else { fail("expected source atom") }
-    let frame_serial = first_literal_frame_serial(input)
+    let frame_serial = first_literal_frame_serial(draft, input)
     let wire_pitch = Json(event.value.note.pitch)
     assert_true(wire_pitch == pitch)
     let row : Json = [

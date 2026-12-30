@@ -1,6 +1,6 @@
 # Sounds after a phrase
 
-- **Status:** Design. Reviewed twice and changed. Steps 1 to 3 are built
+- **Status:** Design. Reviewed twice and changed. Steps 1 to 4 are built
 - **Date:** 2026-12-28
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sound notation](../sound-notation.md)
@@ -215,7 +215,7 @@ hosts can make one.
 **Order.** In each slice: voices, then places from the inside out, then the mix. The order is
 computed when a score is installed.
 
-**Room and delay before a place.** `.room(0.5).crunch(2)` bends the room, so the room must
+**Room and delay before a place.** (Built. An effect that goes on through a change of the text keeps its room and delay, and gets one that is new.) `.room(0.5).crunch(2)` bends the room, so the room must
 be in the input. A place whose phrase has `.room` or `.delay` before it gets a reverb or a delay of its own, with the settings of
 the shared one, which runs into its input. Those settings and the tempo belong to the player today, and the scheduler has to be told
 them. For an effect that only adds and scales nobody hears the order,
@@ -320,10 +320,10 @@ A line cannot grow on the audio thread, so its length is decided with the text.
 
 | Limit | Reason |
 |---|---|
-| 64 places in a text, counted after names are written out | every place can run all the time: 64 are about 0.5 ms of a block of 2.67 ms at the cost aimed for, and names can double each other |
+| 64 places in a text, counted after names are written out | every place can run all the time: 64 are about 0.5 ms of a block of 2.67 ms at the cost aimed for, or 1.7 ms if each hears a room and a delay before it, and names can double each other |
 | 348 seconds for all lines of a text, which are 64 MB | a browser tab. A time after a phrase counts twice, for two ears, and one in a note 12 times, for its voices: 0.3 s after a phrase takes 0.12 MB, 2 s in a note 4.6 MB |
 
-There is no other limit on a time after a phrase.
+There is no other limit on a time after a phrase. A delay before an effect counts 4 seconds and a room 0.6.
 
 ## Cost to aim for
 
@@ -421,7 +421,7 @@ Kept free, not built:
 - A phrase as a value in brackets, `pad.under(kick)`: an input of an effect can later be the output of
   another place or phrase. The input of a place is therefore a list of lanes, not two special fields.
 - A time in beats: a place reads its values with the clock of the score, so a value can later be written in beats.
-- `1 / pitch`, which a string needs. Dividing by what moves stays refused; a string will be a ready part.
+- `1 / pitch`, which a string needs. Since then this can be written, as `1 / max(pitch, 20)` ([ADR-0063](../decisions/0063-a-divisor-stays-away-from-0.md)).
 - The browser editor, which does not read sounds of a text yet, and an echo that rings on through a change.
 - A place that plays into another in some cycles only.
 - `--layers` measures notes before they enter a place, and says so.

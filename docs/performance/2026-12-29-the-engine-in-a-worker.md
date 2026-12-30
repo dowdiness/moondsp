@@ -77,3 +77,21 @@ every 0.5 s. One run each. "Echo" is `.echo(170)` that becomes `.echo(169)` and 
 
 Nothing is missing on a quiet machine in Chromium and Firefox, and these texts are as far as the limits go. The short text beside them took 74 ms. So the memory for the past stays in one piece: in
 pieces every sample of every text would cost more. With a worker on each core that never rests, the first changes miss, and then the lead has grown. No note is lost by that, the music waits.
+
+## The whole text in both workers (2026-12-31)
+
+The engine worker reads the whole text again for each edit, to have its sounds. Until now it kept
+the sounds that it had read last. `fa7c8e8a` against the branch of #805, step 5, in Node 26 on the
+development PC (WSL2), which other work shares. An edit of the score every 100 ms, 55 of them, with
+blocks rendered in between. Median of two runs each, in milliseconds:
+
+| Text | Compile before | after | Take before | after |
+|---|---|---|---|---|
+| `examples/instruments/beep.mini` | 2.3, 2.9 | 2.7, 1.8 | 1.0, 1.1 | 1.3, 0.9 |
+| `examples/instruments/five.mini` | 4.6, 3.4 | 8.0, 3.8 | 0.8, 0.6 | 2.1, 1.2 |
+| 24 sounds, 24 patterns | 20.0, 13.3 | 25.0, 14.6 | 1.3, 0.9 | 3.9, 2.3 |
+
+The first run of the new form was disturbed: one compile took 114 ms. In the second one, the longest
+take was 5.5 ms. The engine is 60 ms ahead of the audio callback, so an edit has to stay well below
+that. Reading again costs 1.4 ms with 24 sounds, which does not pay for a copy that has to be kept
+in step with the text.

@@ -39,17 +39,11 @@ fn sample_store_init_with(
 let bank : ArrayView[@palette.Sample] = @palette.Catalog::standard().samples()
 
 ///|
+/// The name is the text that was pushed.
 #export_name("sample_layout_stage")
 pub fn sample_layout_stage(index : Int32, root : Double) -> Bool {
-  defer sample_clear_name()
   playback_host.state.layout() is Some(layout) &&
-  layout.stage(
-    index~,
-    name_codes=playback_host.input.chars,
-    root_midi=root,
-    truncated=playback_host.input.invalid,
-  )
-  is Accepted
+  layout.stage(index~, name=pushed.text.to_string(), root_midi=root) is Accepted
 }
 
 ///|

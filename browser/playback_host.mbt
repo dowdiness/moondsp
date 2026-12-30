@@ -27,8 +27,6 @@ priv enum HostState {
     samples~ : @moondsp.SampleStore,
     rate~ : @moondsp.SampleRate,
     player~ : @player.Player,
-    /// The player's, with those that were written above the score.
-    mut sounds~ : @sound_bank.Sounds,
     /// The score that was taken last.
     mut cue~ : @player.Cue?,
     layout~ : @palette.CatalogBuffer,
@@ -60,50 +58,13 @@ fn HostState::layout(self : HostState) -> @palette.CatalogBuffer? {
 }
 
 ///|
-/// Staging buffer for UTF-16 code units pushed from JS via `sample_push_char`.
-/// Once an invalid code unit or capacity overflow occurs, `invalid` stays set and
-/// further appends are ignored until `clear()` is called.
-priv struct Utf16InputBuffer {
-  chars : Array[Int32]
-  mut invalid : Bool
-}
-
-///|
-fn Utf16InputBuffer::Utf16InputBuffer() -> Utf16InputBuffer {
-  { chars: Array(capacity=64), invalid: false, }
-}
-
-///|
-fn Utf16InputBuffer::clear(self : Utf16InputBuffer) -> Unit {
-  self.chars.clear()
-  self.invalid = false
-}
-
-///|
-fn Utf16InputBuffer::push(self : Utf16InputBuffer, code : Int32) -> Unit {
-  guard !self.invalid else { return }
-  if code < 0 ||
-    code > 0xffff ||
-    self.chars.length() >= MAX_SAMPLE_NAME_CODE_UNITS {
-    self.invalid = true
-  } else {
-    self.chars.push(code)
-  }
-}
-
-///|
 priv struct PlaybackHost {
   mut state : HostState
   mut last_error : String
-  input : Utf16InputBuffer
 }
 
 ///|
-let playback_host : PlaybackHost = {
-  state: NoStore,
-  last_error: "",
-  input: Utf16InputBuffer(),
-}
+let playback_host : PlaybackHost = { state: NoStore, last_error: "", }
 
 ///|
 /// Make the browser's player, whose drums, instruments and samples sound as
@@ -126,14 +87,7 @@ fn player_init_with_sounds(
   ) catch {
     _ => return false
   }
-  playback_host.state = Playing(
-    samples~,
-    rate~,
-    player~,
-    sounds~,
-    layout~,
-    cue=None,
-  )
+  playback_host.state = Playing(samples~, rate~, player~, layout~, cue=None)
   true
 }
 
@@ -142,7 +96,6 @@ fn player_reset() -> Unit {
   if playback_host.state is Playing(samples~, rate~, layout~, ..) {
     playback_host.state = Ready(samples~, rate~, layout~)
   }
-  sample_clear_name()
   playback_host.last_error = ""
   onset_wire.reset()
   signal_wire.reset()
@@ -195,21 +148,6 @@ fn fail_playback(message : String) -> Bool {
 }
 
 ///|
-const MAX_SAMPLE_NAME_CODE_UNITS : Int32 = 256
-
-///|
-#export_name("sample_clear_name")
-pub fn sample_clear_name() -> Unit {
-  playback_host.input.clear()
-}
-
-///|
-#export_name("sample_push_char")
-pub fn sample_push_char(code : Int32) -> Unit {
-  playback_host.input.push(code)
-}
-
-///|
 #export_name("player_error_length")
 pub fn player_error_length() -> Int32 {
   playback_host.last_error.length()
@@ -219,10 +157,4 @@ pub fn player_error_length() -> Int32 {
 #export_name("player_error_char")
 pub fn player_error_char(i : Int32) -> Int32 {
   playback_host.last_error.get(i).map_or(0, UInt16::to_int)
-}
-
-///|
-#export_name("player_set_gain")
-pub fn player_set_gain(gain : Double) -> Bool {
-  playback_host.state.player() is Some(player) && player.set_gain(gain)
 }

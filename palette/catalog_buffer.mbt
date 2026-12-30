@@ -6,7 +6,6 @@ priv enum Batch {
 }
 
 ///|
-/// Nullary cases keep even refused registrations allocation-free.
 pub enum LayoutStatus {
   Accepted
   UnexpectedIndex
@@ -24,7 +23,6 @@ pub enum LayoutStatus {
 /// share the slots, so retaining a snapshot never exposes a later addition.
 struct CatalogBuffer {
   prefixes : FixedArray[Catalog]
-  progress : FixedArray[Batch]
   mut published : Int32
   mut batch : Batch
 }
@@ -52,9 +50,7 @@ pub fn CatalogBuffer::CatalogBuffer(
     parts,
     effects,
   })
-  // Allocate payload-bearing states once, not per row on the audio thread.
-  let progress = FixedArray::makei(SAMPLE_ENTRIES - base, i => Staging(i + 1))
-  { prefixes, progress, published: 0, batch: Idle, }
+  { prefixes, published: 0, batch: Idle, }
 }
 
 ///|
@@ -71,13 +67,11 @@ pub extend CatalogBuffer with CatalogReader::{snapshot}
 pub fn CatalogBuffer::stage(
   self : CatalogBuffer,
   index~ : Int32,
-  name_codes~ : Array[Int32],
+  name~ : StringView,
   root_midi~ : Double,
-  truncated~ : Bool = false,
 ) -> LayoutStatus {
   let batch = self.batch
   self.batch = Rejected
-  guard !truncated else { return InvalidName }
   if index != 0 {
     guard batch is Staging(expected) && index == expected else {
       return UnexpectedIndex
@@ -85,28 +79,26 @@ pub fn CatalogBuffer::stage(
   }
   let prefix = self.prefixes[index]
   let slot = prefix.samples.length()
+  let codes = name_codes(name)
   if index < self.published {
     let sample = self.prefixes[self.published].samples[slot]
-    guard sample.sound.root.midi == root_midi &&
-      sample.sound.codes == name_codes else {
+    guard sample.sound.root.midi == root_midi && sample.sound.codes == codes else {
       return PrefixMismatch
     }
   } else {
     guard @pitch.RootPitch::is_valid(root_midi) else { return InvalidPitch }
-    guard is_identifier(name_codes) else { return InvalidName }
-    match prefix.check_append(name_codes) {
+    guard is_identifier(codes) else { return InvalidName }
+    match prefix.check_append(codes) {
       Duplicate => return DuplicateName
       Full => return BankFull
       Available => ()
     }
     let { sound, .. } = self.prefixes[index + 1].samples[slot]
     sound.codes.clear()
-    for i in 0..<name_codes.length() {
-      sound.codes.push(name_codes[i])
-    }
+    sound.codes.append(codes)
     sound.root = @pitch.RootPitch::assume_valid(root_midi)
   }
-  self.batch = self.progress[index]
+  self.batch = Staging(index + 1)
   Accepted
 }
 

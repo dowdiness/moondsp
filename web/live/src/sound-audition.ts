@@ -1,7 +1,9 @@
-import { decodeRecordedSample } from "../../sample-bank.js";
+import { loadRecording } from "../../sample-bank.js";
 import type { AuditionRenderRequest, AuditionRenderResponse } from "./audition-worker";
 import type { AuditionPlan } from "./sound-catalog";
-import type { PreparedRecording } from "./recording-worker";
+import { recordedBank } from "./generated/recorded-samples.js";
+import { sampleLayout, type ProjectSamples } from "./local-samples";
+import type { Preview, PreviewRequest } from "./preview";
 import { loadWasmModule } from "./wasm-module";
 
 type ActivePlayback = Readonly<{
@@ -21,17 +23,14 @@ type AuditionerPhase =
   | ReadyState
   | { kind: "disposed" };
 
-type StereoSamples = Readonly<{ left: Float32Array; right: Float32Array }>;
-
 type PendingRender = Readonly<{
-  resolve: (stereo: StereoSamples | null) => void;
+  resolve: (preview: Preview | null) => void;
   reject: (error: Error) => void;
 }>;
 
 /**
- * Executes pre-parsed `AuditionPlan`s on demand without disturbing the main
- * playback engine or the user's score. Synthesized previews render in a
- * dedicated worker using the shared compiled `WebAssembly.Module`.
+ * Lets a sound be heard without disturbing the playback or the user's score. A worker
+ * of its own renders each preview with the program that plays the scores.
  */
 export class SoundAuditioner {
   private phase: AuditionerPhase = { kind: "idle" };
@@ -45,7 +44,7 @@ export class SoundAuditioner {
 
   constructor(
     private readonly wasmUrl: string,
-    private readonly local: (name: string) => PreparedRecording,
+    private readonly samples: Pick<ProjectSamples, "recording" | "entries">,
     /** The text above the score. */
     private readonly sounds: () => string,
   ) {}
@@ -80,7 +79,7 @@ export class SoundAuditioner {
       const pending = this.pendingRenders.get(response.id);
       if (!pending) return;
       this.pendingRenders.delete(response.id);
-      if (response.ok) pending.resolve({ left: response.left, right: response.right });
+      if (response.ok) pending.resolve(response.preview);
       else pending.reject(new Error(response.message));
     });
     worker.addEventListener("error", event => {
@@ -92,11 +91,7 @@ export class SoundAuditioner {
     return worker;
   }
 
-  private async renderScore(
-    ctx: AudioContext,
-    score: string,
-    sounds: string,
-  ): Promise<AudioBuffer | null> {
+  private async render(ctx: AudioContext, preview: PreviewRequest, sampleRate = ctx.sampleRate): Promise<AudioBuffer | null> {
     this.module ??= loadWasmModule(this.wasmUrl).catch(error => {
       this.module = undefined;
       throw error;
@@ -106,43 +101,41 @@ export class SoundAuditioner {
     const worker = this.ensureWorker();
     const id = ++this.nextRenderId;
 
-    const stereo = await new Promise<StereoSamples | null>((resolve, reject) => {
+    const rendered = await new Promise<Preview | null>((resolve, reject) => {
       this.pendingRenders.set(id, { resolve, reject });
-      const request: AuditionRenderRequest = {
-        id,
-        wasmModule,
-        sampleRate: ctx.sampleRate,
-        text: { wire: JSON.stringify({ schema: 2, text: score }), sounds },
-      };
+      const request: AuditionRenderRequest = { id, wasmModule, sampleRate, preview };
       worker.postMessage(request);
     });
-    if (!stereo) return null;
+    if (!rendered) return null;
 
-    const buffer = ctx.createBuffer(2, stereo.left.length, ctx.sampleRate);
-    buffer.getChannelData(0).set(stereo.left);
-    buffer.getChannelData(1).set(stereo.right);
+    const buffer = ctx.createBuffer(2, rendered.left.length, sampleRate);
+    buffer.copyToChannel(rendered.left, 0);
+    buffer.copyToChannel(rendered.right, 1);
     return buffer;
   }
 
   private async loadBuffer(ctx: AudioContext, plan: AuditionPlan): Promise<AudioBuffer | null> {
+    const { score } = plan;
+    // There is no end to what an author writes or brings, so that is not kept.
+    if (plan.kind === "written") return this.render(ctx, { text: `${this.sounds()}\n${score}` });
     if (plan.kind === "local") {
-      const { pcm, channels, sampleRate } = this.local(plan.name);
-      const buffer = ctx.createBuffer(channels, pcm.length / channels, sampleRate);
-      for (let c = 0; c < channels; c++) {
-        const lane = buffer.getChannelData(c);
-        for (let i = 0; i < lane.length; i++) lane[i] = pcm[i * channels + c];
-      }
-      return buffer;
+      const { pcm, channels, sampleRate } = this.samples.recording(plan.name);
+      const { entries } = this.samples;
+      const { slot } = entries.get(plan.name)!;
+      return this.render(ctx, {
+        text: score,
+        entries: sampleLayout(entries),
+        load: { type: "sample-load", slot, id: 1, channels, data: pcm },
+      }, sampleRate);
     }
-    // There is no end to what an author writes, so that is not kept.
-    if (plan.kind === "written") return this.renderScore(ctx, plan.score, this.sounds());
-    const key = `${plan.kind === "recorded" ? plan.name : plan.score}@${ctx.sampleRate}`;
+    const key = `${score}@${ctx.sampleRate}`;
     const cached = this.cache.get(key);
     if (cached) return cached;
 
-    const buffer = plan.kind === "recorded"
-      ? await decodeRecordedSample(ctx, plan.name)
-      : await this.renderScore(ctx, plan.score, "");
+    const load = plan.kind === "recorded"
+      ? await loadRecording(ctx, recordedBank(ctx.sampleRate).find(({ name }) => name === plan.name)!)
+      : undefined;
+    const buffer = await this.render(ctx, { text: score, load });
     if (!buffer) return null;
 
     this.cache.set(key, buffer);
@@ -183,8 +176,8 @@ export class SoundAuditioner {
     this.stopActive(ready);
     const source = ready.ctx.createBufferSource();
     source.buffer = buffer;
+    // For the end, when it is stopped.
     const gain = ready.ctx.createGain();
-    gain.gain.value = 0.85;
     source.connect(gain);
     gain.connect(ready.ctx.destination);
     const active: ActivePlayback = { source, gain, onEnded };

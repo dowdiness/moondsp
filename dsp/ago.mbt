@@ -54,8 +54,14 @@ pub fn Ago::longest_move(context : DspContext) -> Double {
 const AGO_FADE_SECONDS : Double = 0.01
 
 ///|
-/// 100 dB below full scale.
-const AGO_AUDIBLE : Float = 0.00001
+/// The least that counts as sound, 100 dB below full scale.
+const AUDIBLE : Float = 0.00001
+
+///|
+/// Whether this sample counts as sound.
+pub fn is_audible(sample : Float) -> Bool {
+  sample.abs() > AUDIBLE
+}
 
 ///|
 /// Computing goes on with 0 below this. Far smaller numbers are slow on many
@@ -269,7 +275,7 @@ pub fn Ago::write(
     for i in from..<until {
       let sample = input.get(i)
       let level = sample.abs()
-      if level > AGO_AUDIBLE {
+      if is_audible(sample) {
         self.audible = self.line.max_delay_samples()
       } else if self.audible > 0 {
         self.audible -= 1
@@ -288,7 +294,7 @@ pub fn Ago::write(
       sample
     }
     let level = sample.abs()
-    if level > AGO_AUDIBLE {
+    if is_audible(sample) {
       self.audible = self.line.max_delay_samples()
     } else if self.audible > 0 {
       self.audible -= 1

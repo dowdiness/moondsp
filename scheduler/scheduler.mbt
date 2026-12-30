@@ -66,6 +66,7 @@ pub fn PatternScheduler::process(
   let frames = output.length().min(self.ctx.block_size)
   mix.clear(output, reverb_send, delay_send)
   guard frames > 0 else { return Completed }
+  mix.effects.set_tempo(@moondsp.Bpm::assume_valid(self.bpm()))
   if @read.current(self.compiled.run) is None &&
     self.compiled.carried == 0 &&
     self.active_note_count() == 0 &&

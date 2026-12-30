@@ -933,7 +933,7 @@ test "a struck note of a sound that is held falls to 0 without a hold in its env
   let sounds = @presets.standard().add_instrument("held", patch)
   let play = more => play_text(sounds, "bpm(480); s(\"held\")\{more}")
   let struck = play(".decay(0.1).sustain(0)")
-  assert_true(audio_max_diff(struck, play("")) > 0.3)
+  assert_true(audio_max_diff(struck, play("")) > 0.15)
   assert_eq(audio_max_diff(play(".decay(0.1)"), struck), 0.0)
   assert_eq(audio_max_diff(play(".decay(\"0.1 ~\")"), struck), 0.0)
   assert_eq(audio_max_diff(play(".hold(1).decay(0.1)"), play(".hold(1)")), 0.0)

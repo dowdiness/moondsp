@@ -21,7 +21,6 @@ export type EngineReport =
   /** Rows of browser/observation_wire.mbt, with a frame in place of the first field. */
   | Readonly<{ type: "observations"; run: number; onsets: number[][]; signals: number[][] }>;
 
-const GAIN = 0.6;
 const BLOCKS_PER_STATUS = 32;
 /** A screen shows less than one value of a signal in six blocks. */
 const FRAMES_PER_SIGNAL = 4 * BLOCK_FRAMES;
@@ -49,7 +48,6 @@ export class ScoreEngine {
   ) {
     this.program = new ScoreProgram(module, sampleRate, () => this.fill());
     this.samples = new SampleLoader(this.program.wasm, post);
-    this.program.wasm.player_set_gain(GAIN);
     this.program.wasm.player_onset_enable(observes ? 1 : 0);
     this.program.wasm.player_signal_enable(observes ? 1 : 0);
   }
@@ -90,11 +88,12 @@ export class ScoreEngine {
   }
 
   private render(): void {
-    const { program: { wasm }, writer } = this;
+    const { program, writer } = this;
+    const { wasm } = program;
     const { frame } = writer;
     const sample = wasm.player_sample_position();
-    this.program.process();
-    writer.write(wasm.player_left_sample, wasm.player_right_sample);
+    program.process();
+    writer.write(program.left, program.right);
     this.observe(frame, sample);
     this.blocks += 1;
     if (this.blocks >= BLOCKS_PER_STATUS || wasm.player_state() !== this.state) this.reportStatus();

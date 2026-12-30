@@ -93,7 +93,7 @@ type CatalogBuffer
 pub fn CatalogBuffer::CatalogBuffer(catalog? : Catalog) -> Self
 pub fn CatalogBuffer::commit(Self, count~ : Int32) -> LayoutStatus
 pub fn CatalogBuffer::snapshot(Self) -> Catalog
-pub fn CatalogBuffer::stage(Self, index~ : Int32, name_codes~ : Array[Int32], root_midi~ : Double, truncated? : Bool) -> LayoutStatus
+pub fn CatalogBuffer::stage(Self, index~ : Int32, name~ : StringView, root_midi~ : Double) -> LayoutStatus
 pub impl CatalogReader for CatalogBuffer
 
 #derive(Eq, @debug.Debug)

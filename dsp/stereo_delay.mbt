@@ -224,6 +224,19 @@ pub fn StereoDelay::tail(self : StereoDelay) -> Double {
 }
 
 ///|
+/// All that one of the usual size remembers of both ears, in seconds.
+pub fn StereoDelay::past() -> Double {
+  2.0 * STEREO_DELAY_DEFAULT_MAX_SECONDS
+}
+
+///|
+/// The samples of the longer of its two times. After so long a silence in and out nothing
+/// is left in it.
+pub fn StereoDelay::longest_way(self : StereoDelay) -> Int32 {
+  self.left_delay_samples.max(self.right_delay_samples).ceil().to_int()
+}
+
+///|
 /// Return the active tempo in BPM.
 pub fn StereoDelay::bpm(self : StereoDelay) -> Double {
   self.bpm.value
@@ -334,23 +347,21 @@ pub fn StereoDelay::reset(self : StereoDelay) -> Unit {
 }
 
 ///|
-/// Render wet stereo only. Inputs and outputs may be reused across calls; no
+/// Render wet stereo only, the first `frames` samples. Inputs and outputs may be reused across calls; no
 /// allocation occurs in this audio-rate path. A non-finite input sample comes
 /// out as computed and clears the delay state.
 pub fn StereoDelay::process(
   self : StereoDelay,
   input~ : StereoView,
   output~ : MutStereoView,
+  frames~ : Int32 = output.length(),
 ) -> Unit {
   let left_input = input.left
   let right_input = input.right
   let left_output = output.left
   let right_output = output.right
-  let count = if input.length() < output.length() {
-    input.length()
-  } else {
-    output.length()
-  }
+  let frames = frames.min(output.length())
+  let count = frames.min(input.length())
   let damping = self.damping
   let feedback = self.feedback
   let one_minus_damping = 1.0 - damping
@@ -386,10 +397,10 @@ pub fn StereoDelay::process(
     left_output[i] = delayed_l
     right_output[i] = delayed_r
   }
-  for i in count..<left_output.length() {
+  for i in count..<frames {
     left_output[i] = 0.0
   }
-  for i in count..<right_output.length() {
+  for i in count..<frames {
     right_output[i] = 0.0
   }
 }

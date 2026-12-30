@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A room and a delay before a sound
+
+- `.room` and `.delay` can stand before a sound that follows a phrase, which then hears them:
+  `.room(0.5).crunch()` bends the room too ([how it works](docs/sound-notation.md#after-a-phrase)). It was refused.
+- **Breaking:** `EffectFeed` has three buses, `dry`, `reverb` and `delay`, and what it did is done by each `FeedBus`.
+- **Breaking:** `scheduler.PlayableEffect` has `hears_room` and `delay`.
+- `dsp` has `is_audible`, and `StereoReverb` and `StereoDelay` have `past`, `longest_way` and a `frames` for `process`.
+
+### Divide, max and min in a sound
+
+- A sound can divide by a value that moves, and `max(a, b)` and `min(a, b)` are the larger and the smaller of two
+  ([how to use them](docs/sound-notation.md#divide-max-and-min)): for an even level, a rectifier, a pulse whose width moves
+  or a string at the pitch of the note. A divisor that can come to 0 is refused, with what to write instead (#858).
+- With them, `Signal` has `/`, `max` and `min`, and `dsp` has `Calculation`, `Range` and `LEAST_DIVISOR`.
+- **Breaking:** `NodeKind` has one more, `Calculate`.
+- A note whose sound comes to rest at a number that is then taken away, as `max(x, 0.1) - 0.1`, is known to end.
+
+### One level for a score
+
+- **Breaking:** a score is as loud in the live editor and in `@render` as in a file of the `moondsp` command,
+  sample by sample. Each had a level of its own: 0.6, 0.5 and 0.3. Now all have that of the command, which is
+  6 dB less than before in the editor, and 4.4 dB less in `@render`. So a score that the command calls free of
+  clipping does not clip in the editor any more, and `master` acts on it in the same way.
+  `Player::set_gain(0.5)` gives what `@render` gave before.
+- In the live editor, a preview of a sound is as loud as the sound in a score. Recordings were five times as loud.
+- `Player::gain` is the output gain.
+- **Breaking:** the browser program has no `player_set_gain`.
+
+### One text from the page to the player
+
+- **Breaking:** `PlaybackInput::encode_wire` and `PlaybackInput::decode_wire` are gone. The other instance of the
+  program gets the text as it is and `PlaybackInput::identities`, and makes the same input with
+  `PlaybackInput::identified`. What was sent beside that could be read from the text again, and was only compared with it.
+- **Breaking:** in the browser, `score_compile` and `score_take` read the whole text, with its sounds. The numbers
+  of a document go with it, through `score_identity_push`.
+- **Breaking:** `prepare_playback` of the authoring program calls one function with these numbers, or another with
+  what is wrong. It returned JSON.
+- A mistake in a sound is told at its place there too.
+- **Breaking:** in the browser, `text_clear` and `text_push` give a score and also the name of a sample. They were
+  `score_text_clear` and `score_text_push`, and `sample_clear_name` and `sample_push_char`.
+- **Breaking:** `CatalogBuffer::stage` takes the `name` of a sample in place of its `name_codes` and `truncated`.
+- **Breaking:** in `web/`, `RingWriter.write` takes the two channels as arrays, not as functions, and `loadRecording`
+  of `sample-bank.js` gives the data of a recording for the engine. It replaces `decodeRecordedSample`.
+
 ### Warm, fold, crush and rate
 
 - A sound can bend a wave: `.warm(amount)` rounds what is loud, and `.fold(amount)` turns it back, again and
@@ -80,6 +124,7 @@ Sound and timing are as before
 - The live editor plays a text with sounds and effects of its own, and changes them while it
   plays (#805). A mistake in a sound is marked at its place. The editor completes the names of the text,
   gives sounds colours, and lists and previews them beside the built-in ones.
+- Help says how a sound is written, and has three examples with sounds of their own.
 - `@mini.Draft` takes `heading?`, which reads what stands above the score. The draft is then
   the whole text. An edit in a sound that is there touches no identity in the score.
 - The package `instrument/text` has that function for sounds, `heading`, and `read`, which is
@@ -88,13 +133,11 @@ Sound and timing are as before
 - No sample can have the name of a sound of the text, also if that is an effect or a part of others.
   The command line marks such a sound at its place in the text. It reads the samples of the project
   first, so a mistake in their list is told before one in a sound.
-- `Player::sounds` has what the player was made with, and `Player::catalog_with` what a score can
-  name with more sounds.
+- `Player::sounds` has what the player was made with.
 - `@instrument.read` says so when a sound stands below something else than sounds.
 - **Breaking:** `@instrument.Document` has `above`, the text of the sounds. A pattern that names
   its fields needs `..`.
 - `@mini.vocabulary` has the inputs and effects of the text, and the source `Written` for its sounds.
-- The browser program has `score_sounds`, which reads the text above a score.
 
 ### Where to change a score that is over a limit
 

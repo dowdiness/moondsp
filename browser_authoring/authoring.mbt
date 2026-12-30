@@ -167,14 +167,24 @@ pub fn edit_draft(draft : @mini.Draft, transaction : String) -> String {
 }
 
 ///|
+/// Give the identities of the text, which go with it to the program that plays it, or why
+/// it cannot be played.
 #export_name("prepare_playback")
-pub fn prepare_playback(draft : @mini.Draft) -> String {
-  let result : Json = match draft.prepare_playback() {
-    Ok(input) => { "ok": true, "input": Json(input.encode_wire()) }
-    Err(diagnostic) =>
-      { "ok": false, "message": Json(diagnostic.problem.to_string()) }
+pub fn prepare_playback(
+  draft : @mini.Draft,
+  on_identities : (FixedArray[Double]) -> Unit,
+  on_refused : (String) -> Unit,
+) -> Unit {
+  match draft.prepare_playback() {
+    Ok(input) =>
+      // Only a FixedArray is an array of JavaScript.
+      on_identities(
+        FixedArray::from_iter(
+          input.identities().iter().map(number => number.to_double()),
+        ),
+      )
+    Err(diagnostic) => on_refused(diagnostic.problem.to_string())
   }
-  result.stringify()
 }
 
 ///|

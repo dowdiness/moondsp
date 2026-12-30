@@ -46,7 +46,6 @@ fn is_valid_identifier(text : StringView) -> Bool {
 }
 
 ///|
-/// Allocates nothing, for a name staged on the audio thread.
 fn is_identifier(codes : Array[Int32]) -> Bool {
   guard codes.length() > 0 && codes.length() <= NAME_LIMIT else { return false }
   for i, code in codes {

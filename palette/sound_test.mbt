@@ -3,14 +3,13 @@ test "staged sample layouts publish only complete immutable prefixes" {
   let buffer = @palette.CatalogBuffer()
   let initial = buffer.snapshot()
   fn stage(i : Int32, name : String, root : Double) -> @palette.LayoutStatus {
-    buffer.stage(
-      index=i,
-      name_codes=Array::makei(name.length(), j => name[j].to_int()),
-      root_midi=root,
-    )
+    buffer.stage(index=i, name~, root_midi=root)
   }
   assert_true(stage(0, "9bad", 60) is InvalidName)
   assert_true(stage(0, "", 60) is InvalidName)
+  assert_true(stage(0, "a".repeat(65), 60) is InvalidName)
+  assert_true(stage(0, "𝄞", 60) is InvalidName)
+  assert_true(stage(0, "a".repeat(64), 60) is Accepted)
   assert_true(stage(0, "air", 128) is InvalidPitch)
   assert_true(stage(-1, "air", 60) is UnexpectedIndex)
   assert_true(stage(0, "air", 60.5) is Accepted)
@@ -104,10 +103,7 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   assert_true(stone_rejected)
   let buf = @palette.CatalogBuffer(catalog=with_stone)
   assert_eq(buf.snapshot().find("stone"), Some(stone))
-  let stone_codes = Array::makei(5, i => "stone"[i].to_int())
-  assert_true(
-    buf.stage(index=0, name_codes=stone_codes, root_midi=60.0) is DuplicateName,
-  )
+  assert_true(buf.stage(index=0, name="stone", root_midi=60.0) is DuplicateName)
 }
 
 ///|
@@ -133,16 +129,10 @@ test "catalog slots never move; invalid entries consume no capacity" {
   let mut current = standard
   for i in names.length()..<@palette.SAMPLE_ENTRIES {
     let name = "voice_\{i}"
-    let codes = Array::makei(name.length(), j => name[j].to_int())
     assert_true(
-      buffer.stage(
-        index=i - names.length(),
-        name_codes=codes,
-        root_midi=root.midi,
-      )
+      buffer.stage(index=i - names.length(), name~, root_midi=root.midi)
       is Accepted,
     )
-    codes.clear()
     let next = current.add_sample(name[:], root~)
     assert_true(next.extends_layout(current))
     assert_false(current.extends_layout(next))
@@ -161,13 +151,10 @@ test "catalog slots never move; invalid entries consume no capacity" {
   assert_eq(buffer.snapshot().samples(), current.samples())
   for i in 0..<count {
     let name = "voice_\{i + names.length()}"
-    let codes = Array::makei(name.length(), j => name[j].to_int())
-    assert_true(
-      buffer.stage(index=i, name_codes=codes, root_midi=root.midi) is Accepted,
-    )
+    assert_true(buffer.stage(index=i, name~, root_midi=root.midi) is Accepted)
   }
   assert_true(
-    buffer.stage(index=count, name_codes=[97], root_midi=root.midi) is BankFull,
+    buffer.stage(index=count, name="a", root_midi=root.midi) is BankFull,
   )
   assert_true(buffer.commit(count~) is BatchRejected)
   let mut full_rejected = false
@@ -181,18 +168,9 @@ test "catalog slots never move; invalid entries consume no capacity" {
 ///|
 test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects invalid roots without mutating published catalog" {
   let buffer = @palette.CatalogBuffer()
-  let codes = (name : String) => {
-    Array::makei(name.length(), i => name[i].to_int())
-  }
-  assert_true(
-    buffer.stage(index=0, name_codes=codes("low"), root_midi=0.0) is Accepted,
-  )
-  assert_true(
-    buffer.stage(index=1, name_codes=codes("frac"), root_midi=60.25) is Accepted,
-  )
-  assert_true(
-    buffer.stage(index=2, name_codes=codes("high"), root_midi=127.0) is Accepted,
-  )
+  assert_true(buffer.stage(index=0, name="low", root_midi=0.0) is Accepted)
+  assert_true(buffer.stage(index=1, name="frac", root_midi=60.25) is Accepted)
+  assert_true(buffer.stage(index=2, name="high", root_midi=127.0) is Accepted)
   assert_true(buffer.commit(count=3) is Accepted)
 
   let snap = buffer.snapshot()
@@ -210,20 +188,11 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
       @double.infinity,
       -@double.infinity,
     ] {
+    assert_true(buffer.stage(index=0, name="low", root_midi=0.0) is Accepted)
+    assert_true(buffer.stage(index=1, name="frac", root_midi=60.25) is Accepted)
+    assert_true(buffer.stage(index=2, name="high", root_midi=127.0) is Accepted)
     assert_true(
-      buffer.stage(index=0, name_codes=codes("low"), root_midi=0.0) is Accepted,
-    )
-    assert_true(
-      buffer.stage(index=1, name_codes=codes("frac"), root_midi=60.25)
-      is Accepted,
-    )
-    assert_true(
-      buffer.stage(index=2, name_codes=codes("high"), root_midi=127.0)
-      is Accepted,
-    )
-    assert_true(
-      buffer.stage(index=3, name_codes=codes("bad"), root_midi=bad)
-      is InvalidPitch,
+      buffer.stage(index=3, name="bad", root_midi=bad) is InvalidPitch,
     )
     assert_true(buffer.commit(count=4) is BatchRejected)
     assert_true(buffer.commit(count=3) is CountMismatch)
@@ -323,13 +292,7 @@ fn stage_names(
   names : Array[String],
 ) -> Array[@palette.LayoutStatus] {
   [
-    for index, name in names => {
-      buffer.stage(
-        index~,
-        name_codes=Array::makei(name.length(), i => name[i].to_int()),
-        root_midi=60.0,
-      )
-    }
+    for index, name in names => buffer.stage(index~, name~, root_midi=60.0)
   ]
 }
 

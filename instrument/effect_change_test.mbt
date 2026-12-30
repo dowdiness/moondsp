@@ -106,15 +106,15 @@ test "each method about sound does to the whole what it does to a note" {
 ///|
 test "a fade after an effect is that of the notes, wherever its section starts" {
   // Notes take a fade in steps of 128 samples, up to 256 later than it says. In 2 cycles of
-  // 16,000 samples, 384 are 0.012 of the way. In one ear the note is as loud as the root of a half, and the master
-  // gain takes half of that.
+  // 16,000 samples, 384 are 0.012 of the way. In one ear the note is as loud as the root of a half, and the output
+  // gain makes 0.3 of that.
   let flat = "sound flat(pitch) { output sine(pitch); }"
   let x = "note(\"60\").s(\"flat\").slow(2)"
   let alike = (make : (String) -> String, seconds : Double) => {
     let a = heard(flat + make("\{x}.thru()"), seconds)
     let b = heard(flat + make(x), seconds)
     let most = farthest(a, b)
-    if most > 0.005 {
+    if most > 0.003 {
       fail("\{make("x")}: \{most}")
     }
     a
@@ -126,7 +126,7 @@ test "a fade after an effect is that of the notes, wherever its section starts" 
       4.0,
     )
     let level = (a : Array[Float], second : Double) => {
-      loudest_between(a, second, second + 0.05) / (0.5 * 0.5.sqrt())
+      loudest_between(a, second, second + 0.05) / (0.3 * 0.5.sqrt())
     }
     // Halfway after 2 s.
     assert_true((level(alone, 2.0) - 0.5).abs() < 0.02)
@@ -380,7 +380,7 @@ test "why a value cannot be given" {
     content=(
       #|echo("0.1 -0.2"): in 'echo': 'ago' has to be 0 seconds or more, not -0.2
       #|echo("0.1 ~"): 'time' of 'echo' has no value while this pattern rests; give it one in every step, or give 'time' a value of its own
-      #|echo("0.1 200"): with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears
+      #|echo("0.1 200"): with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room
       #|echo(sine): plays
       #|soften(500, "1 ~"): plays
       #|soften(500, "0 ~"): in 'soften': 'q' has to be from 0.0001 to 1000, not 0

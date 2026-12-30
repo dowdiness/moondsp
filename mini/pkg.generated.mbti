@@ -195,8 +195,8 @@ pub struct Playable {
 
 type PlaybackInput
 pub fn PlaybackInput::compile_program(Self) -> @score.ScoreProgram raise SourceProblem
-pub fn PlaybackInput::decode_wire(String, catalog? : @palette.Catalog) -> Result[Self, String]
-pub fn PlaybackInput::encode_wire(Self) -> String
+pub fn PlaybackInput::identified(String, ArrayView[Int64], catalog? : @palette.Catalog) -> Self raise SourceProblem
+pub fn PlaybackInput::identities(Self) -> Array[Int64]
 pub fn PlaybackInput::info(Self) -> ScoreInfo raise SourceProblem
 pub fn PlaybackInput::text(String, catalog? : @palette.Catalog) -> Self raise DraftEditError
 pub fn PlaybackInput::to_song(Self) -> @song.Song raise SourceProblem

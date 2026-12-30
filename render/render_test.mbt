@@ -5,19 +5,14 @@ const RATE : Int32 = 48000
 const BLOCK : Int32 = 128
 
 ///|
-fn player(
-  block_size~ : Int32 = BLOCK,
-  gain~ : Double = 0.5,
-) -> @player.Player raise {
-  let player = @player.Player(
+fn player(block_size~ : Int32 = BLOCK) -> @player.Player raise {
+  @player.Player(
     @moondsp.DspContext(
       sample_rate=@moondsp.SampleRate(RATE.to_double()),
       block_size~,
     ),
     @presets.standard(),
   )
-  assert_true(player.set_gain(gain))
-  player
 }
 
 ///|

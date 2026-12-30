@@ -1,8 +1,4 @@
 ///|
-/// Standard output level for both real-time playback and file rendering.
-pub const DEFAULT_GAIN : Float = 0.5
-
-///|
 /// The stereo mix and its two sends. Each performance owns one bus and
 /// reuses all of its buffers across blocks.
 pub struct Bus {
@@ -47,12 +43,18 @@ pub fn Bus::reset(self : Bus) -> Unit {
 }
 
 ///|
-/// The seconds until what is in it has fallen by 75 dB, if `room` and `delay` say what is
-/// sent to.
-pub fn Bus::tail(self : Bus, room~ : Bool, delay~ : Bool) -> Double {
+/// The seconds until what is in the room and the delay has fallen by 75 dB, if `room` and
+/// `delay` say what is sent to.
+pub fn Bus::sends_tail(self : Bus, room~ : Bool, delay~ : Bool) -> Double {
   let room = if room { self.reverb.tail() } else { 0.0 }
   let delay = if delay { self.delay.tail() } else { 0.0 }
-  room.max(delay) + self.dynamics.tail()
+  room.max(delay)
+}
+
+///|
+/// The same with what comes after them.
+pub fn Bus::tail(self : Bus, room~ : Bool, delay~ : Bool) -> Double {
+  self.sends_tail(room~, delay~) + self.dynamics.tail()
 }
 
 ///|

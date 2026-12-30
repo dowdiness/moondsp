@@ -12,7 +12,7 @@ import { recordedBank } from "./generated/recorded-samples.js";
 import { loadWasmModule } from "./wasm-module";
 import { sampleLayout, type EnginePort, type ProjectSamples } from "./local-samples";
 import type { EngineReport } from "./score-engine";
-import type { ScoreText } from "./score-program";
+import type { DocumentText } from "./score-program";
 import { Transport } from "./transport";
 
 function abortError(): DOMException {
@@ -112,7 +112,7 @@ type GraphRun = Readonly<{
 }>;
 type Text = Pick<Submission, "id" | "text" | "entries">;
 type SessionCommand =
-  | Readonly<{ type: "update" | "restart"; id: number; text: ScoreText }>
+  | Readonly<{ type: "update" | "restart"; id: number; text: DocumentText }>
   | Readonly<{ type: "play" | "pause"; id: number }>;
 type EngineState =
   | { kind: "idle" }
@@ -307,8 +307,8 @@ export class AudioEngine {
     const session: AudioSession = {
       format: { sampleRate: graph.ctx.sampleRate, blockSize: BLOCK_FRAMES },
       close: () => this.close(run),
-      update: (id, { wire, sounds }) => this.command(run, { type: "update", id, text: { wire, sounds } }),
-      restart: (id, { wire, sounds }) => this.command(run, { type: "restart", id, text: { wire, sounds } }),
+      update: (id, { text, identities }) => this.command(run, { type: "update", id, text: { text, identities } }),
+      restart: (id, { text, identities }) => this.command(run, { type: "restart", id, text: { text, identities } }),
       play: id => this.command(run, { type: "play", id }),
       pause: id => this.command(run, { type: "pause", id }),
     };

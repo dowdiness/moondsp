@@ -780,14 +780,14 @@ scheduler pattern/song playback (production `browser/`, moonbit_dsp.wasm):
   sample_bank_capacity, sample_bank_count, sample_bank_name_length, sample_bank_name_char,
   sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_append, sample_load_commit,
   player_left_sample, player_right_sample, player_sample_position, player_cycle_position,
-  sample_clear_name, sample_push_char,
-  score_text_clear, score_text_push, score_sounds, score_compile, score_word_count, score_word,
+  text_clear, text_push,
+  score_identity_push, score_compile, score_word_count, score_word,
   score_words_expect, score_word_push, score_take, score_restart,
   player_state, player_mode, player_rejected_count,
   player_onset_enable, player_onset_count, player_onset_field, player_onset_clear,
   player_signal_enable, player_signal_count, player_signal_field, player_signal_clear,
   player_error_length, player_error_char,
-  player_bpm, player_set_gain
+  player_bpm
 
 proof-graph harness (test-only `browser_test/`, moonbit_dsp_test.wasm):
   proof_reset, proof_init, proof_process, proof_action,
@@ -805,7 +805,7 @@ Group meanings:
 - The proof-graph harness lives in `browser_test/proof_host.mbt`
   (`moonbit_dsp_test.wasm`) and drives the six fixed mono/stereo compiled,
   hot-swap, and topology-edit proof graphs through a single 10-export ABI.
-- `score_sounds`, `score_compile`, `score_take` and `score_restart` return an answer. If it is not
+- `score_compile`, `score_take` and `score_restart` return an answer. If it is not
   0, read what is wrong with `player_error_length` and `player_error_char`.
 - Browser graph-error transport exposes the last graph init, queue, or
   runtime-control error routed through the browser error store.
@@ -818,11 +818,11 @@ one `{type: "sample-layout", entries}` before any dependent load. Each score bri
 the list too, because it comes from another thread than the loads.
 Entries are the complete ordered local list of `{name, root, missing}`. Root
 is a MIDI pitch. Missing requests a reconnect notice for a new declaration.
-The playback wire carries names in text, never paths, slots or audio.
+A score names them in its text. It never carries paths, slots or audio.
 
-Between blocks, clear the sample name with `sample_clear_name`, push one name's UTF-16 units with `sample_push_char` and
+Between blocks, push one name (`text_clear`, then `text_push` for each UTF-16 unit) and
 call `sample_layout_stage(index, root)` for each zero-based local index.
-Each call consumes the name. Index zero starts a batch.
+Index zero starts a batch.
 `sample_layout_commit(count)` publishes the whole staged list.
 Both calls return a boolean. A false result rejects the batch. Published
 names and roots must match in order; only appends or exact replays succeed.
@@ -902,16 +902,16 @@ to the other need no version and no check.
 
 | Step | Calls |
 |---|---|
-| Give the text above the score, `sounds` of `draft_state`, and read the sounds in it, if it is not the one that was read last | `score_text_clear`, `score_text_push` for each UTF-16 unit, `score_sounds` |
-| Give the score, as the wire of `prepare_playback` | `score_text_clear`, `score_text_push` |
+| Give the text, with the sounds above its score | `text_clear`, `text_push` for each UTF-16 unit |
+| If a document has it, give the numbers of `prepare_playback`, by which the document finds what plays | `score_identity_push(number)` for each |
 | Compile it | `score_compile` |
 | Read its numbers | `score_word_count`, `score_word(index)` |
-| In the instance that plays, read the same sounds | `score_text_clear`, `score_text_push`, `score_sounds` |
+| In the instance that plays, give the same text, for its sounds | `text_clear`, `text_push` |
 | Give it the numbers | `score_words_expect(count)`, `score_word_push(word)` for each |
 | Play them | `score_take(restart, between)` |
 | Play the last score from its beginning | `score_restart(between)` |
 
-The four that do something return an answer:
+The three that do something return an answer:
 
 | Answer | Meaning |
 |---|---|
@@ -920,9 +920,8 @@ The four that do something return an answer:
 | `2` | The new song has another layout, so that it can only be started from its beginning |
 | `3` | A mistake in the text. `player_error_char` has it as JSON: a `SourceProblem` |
 
-`score_sounds` changes nothing that plays. The scores that are compiled and taken after it can
-name the sounds, until it is called with another text. A player that was just made has read
-the empty text.
+Without numbers, the text gets some of its own. Too many or too few are a problem of the
+kind `internal`. Others are not noticed, so send the numbers in one message with their text.
 
 A score that is refused changes nothing: the old one goes on, with its clock, its voices
 and its tempo. `score_take` with 0 lets the new score go on where the old one is. It has
@@ -1390,8 +1389,8 @@ lead at the rate of the audio: the rest of the old run and the beginning of a ne
 - Edges in the middle of the music are faded over one block. The first block of a run
   is not, as that would take the edge off a drum.
 
-The engine plays at a level of 0.6. `player_set_gain` takes a value from 0 to 1 and refuses
-others, non-finite ones included, with false. `processor.js` has its own messages for
+A score is as loud as in a file that the command line writes, sample by sample. The page has no
+level of its own. `processor.js` has its own messages for
 the demos, such as `set-freq`, `set-gain`, `set-pan`, `set-delay-samples`, `set-cutoff`, and those
 that queue graphs.
 

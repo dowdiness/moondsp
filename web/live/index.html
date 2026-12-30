@@ -86,6 +86,32 @@
           <p>Left/Right moves between numbered steps or pitch keys; Space/Enter selects. On a numbered note step, Up/Down changes pitch by one semitone; Shift moves an octave. Escape returns to your code selection. The toolbar's Undo/Redo and their Ctrl/⌘+Z shortcuts act on both text and graphical edits.</p>
           <p><code>bpm(96);</code> sets the tempo. <code>.slow(2)</code> stretches a pattern to twice its length.</p>
         </details>
+        <details class="help-basics" id="write-a-sound">
+          <summary>Write a sound</summary>
+          <p>A score can have sounds of its own. Write them above it, and play them by name:</p>
+          <pre><code>sound beep(pitch, open = 2000) {
+  let wave = saw(pitch).lpf(open);
+  output 0.4 * wave * decay(0.4);
+}
+
+note("a4 ~ e5 a5")
+  .s("beep").open("500 4000")</code></pre>
+          <p>In the brackets are its inputs. <code>pitch</code> is that of the note. The others are methods in the score, such as <code>.open("500 4000")</code>, and an input that is not written there keeps its own value. <code>output</code> is what is heard, and <code>let</code> names a value. Times are in seconds and pitches in hertz.</p>
+          <p>A sound with an input <code>signal</code> stands after a phrase, and all notes of the phrase go through it together. <code>self</code> is what it gives itself:</p>
+          <pre><code>sound echo(signal, time) {
+  let past = self.ago(time);
+  output signal + 0.6 * past;
+}
+
+note("a4 ~ e5 a5")
+  .s("pluck").echo(0.3)</code></pre>
+          <p>Change a sound while it plays: the next note has the change, and what sounds already ends as it was. A mistake is marked where it is, and the music goes on.</p>
+          <p class="cheat-note">How a value moves within a note. Write them one after another, as <code>attack(0.01).release(0.3)</code>:</p>
+          <!-- LIVE_SHAPES -->
+          <p class="cheat-note">What a sound is made of:</p>
+          <!-- LIVE_PARTS -->
+          <p><a href="https://github.com/dowdiness/moondsp/blob/main/docs/sound-notation.md" target="_blank" rel="noopener">All about the sound notation</a></p>
+        </details>
         <details class="help-basics">
           <summary>What the controls can edit</summary>
           <p>The drawing follows the notation inside quotes, including subdivisions, repetitions, parallel layers, chords, and rests. Its source strip selects the written step or group; an edit changes every linked occurrence, never just one repeated copy. Outer transformations, arrangements, and effects remain code and are not folded into this local drawing. Complex or oversized notation stays editable in code when a safe graphical edit is unavailable.</p>
@@ -119,7 +145,7 @@
         </details>
         <details id="syntax-reference">
           <summary>Syntax reference</summary>
-          <!-- MINI_SYNTAX_REFERENCE -->
+          <!-- LIVE_SYNTAX_REFERENCE -->
         </details>
         <details class="status-inspector">
           <summary>Playback details</summary>

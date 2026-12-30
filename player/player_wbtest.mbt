@@ -29,11 +29,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
     assert_eq(player.state(), Empty)
   }
   fn stage(i : Int32, name : String) -> @palette.LayoutStatus {
-    buffer.stage(
-      index=i,
-      name_codes=Array::makei(name.length(), j => name[j].to_int()),
-      root_midi=69,
-    )
+    buffer.stage(index=i, name~, root_midi=69)
   }
   assert_true(stage(0, "air") is Accepted)
   assert_true(owner.catalog().find("air") is None)

@@ -676,6 +676,7 @@ Current graph node support:
 - `Gain`
 - `Mul`
 - `Mix`
+- `Calculate`: `a / b`, `a.max(b)` and `a.min(b)` of two signals, exact at each sample. A divisor nearer to 0 than 0.001 counts as 0.001 on its side (ADR-0063)
 - `Clip`
 - `Waveshape`: `warm`, `fold` and `crush` take their amount as a filter takes its cutoff, a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Waveshaper`, which gives the average of its curve since the last sample (ADR-0061)
 - `SampleHold`: `rate` takes its rate the same way. It runs as a `@dsp.SampleHold`, whose moments fall between samples. A rate outside 0.1 Hz to the sample rate counts as the nearest end
@@ -802,6 +803,7 @@ Current settable-parameter matrix:
 | `Gain` (with or without envelope) | `Gain` | Must remain finite when rounded to binary32 |
 | `Mul` | none | No runtime params |
 | `Mix` | none | No runtime params |
+| `Calculate` | none | No runtime params |
 | `Clip` | `Threshold` | Must be positive and finite after conversion to `Float` |
 | `Pan` | `Position` | Pan position in `[-1, 1]` only: `Patch(...)` refuses a pan outside it, naming the node |
 | `StereoMixDown` | none | Fixed equal-weight fold-down: `0.5 * (left + right)` |
@@ -1323,6 +1325,7 @@ Minimum set needed for a useful synthesizer:
 | `Gain` | amount | — | Volume control (`envelope_gain` adds an optional envelope input) |
 | `Pan` | position | — | Stereo panning |
 | `Clip` | threshold | — | Hard clipping / distortion |
+| `Calculate` | calculation | — | The first over the second signal, or the larger or the smaller of them |
 | `Waveshape` | curve, amount | last sample | `warm` rounds what is loud, `fold` turns it back, `crush` rounds to steps |
 | `SampleHold` | rate | phase, last sample, held value | Takes a value so many times a second and holds it |
 
@@ -1365,7 +1368,7 @@ intent; they do not sequence public preparation tokens or mutate route state.
 The resource owner still manages AudioContext creation and shutdown separately.
 
 The editor worker preserves the ordered Draft history. The compiler worker
-receives the immutable source and witnesses and sends the engine the numbers of a bounded program.
+receives the text and the identities of its parts, and sends the engine the text and the numbers of a bounded program.
 A source may contain bindings, comments, an optional `bpm(number);`
 declaration, and either a Pattern or `song(...)`. The source default is 120 BPM.
 BPM counts beats, and one pattern cycle is four beats, so 120 BPM plays

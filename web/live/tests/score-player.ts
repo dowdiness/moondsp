@@ -1,14 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { BLOCK_FRAMES, RingControl, RingReader, RingWriter, createRing } from "../../sound-ring.js";
 import { ScoreEngine, type EngineReport } from "../src/score-engine";
-import { ScoreProgram } from "../src/score-program";
+import { ScoreProgram, type CompiledScore, type ScoreText } from "../src/score-program";
 
 export const RATE = 48000;
 export const wasm = new WebAssembly.Module(await readFile(new URL("../../../_build/wasm-gc/release/build/browser/browser.wasm", import.meta.url)));
 const compiler = new ScoreProgram(wasm, RATE, () => {});
 
-export function compile(text: string): Int32Array {
-  const score = compiler.compile({ wire: JSON.stringify({ schema: 2, text }), sounds: "" });
+export function compile(text: string | ScoreText): CompiledScore {
+  const score = compiler.compile(typeof text === "string" ? { text } : text);
   if (!("words" in score)) throw Error(score.message);
   return score;
 }
@@ -35,7 +35,7 @@ export class ScorePlayer {
   }
 
   /** Give the engine a text, or null for the last one again, and return its answer. */
-  send(id: number, run: number, text: string | null): EngineReport {
+  send(id: number, run: number, text: string | ScoreText | null): EngineReport {
     this.engine.receive({ type: "score", id, run, score: text === null ? null : compile(text), entries: [] });
     return this.reports.at(-1)!;
   }

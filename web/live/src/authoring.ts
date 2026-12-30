@@ -214,12 +214,9 @@ export function playerWindow(format: AudioFormat): { kind: "runs"; window: Playe
 declare const prepared: unique symbol;
 export type PlaybackInput = Readonly<{
   [prepared]: void;
-  /** The score with the identities of its parts. */
-  wire: string;
-  /** The text of the sounds above it. */
-  sounds: string;
-  /** The whole text. */
-  source: string;
+  text: string;
+  /** The numbers that the document knows the parts of the text by. */
+  identities: readonly number[];
   draftVersion: DraftVersion;
 }>;
 
@@ -299,11 +296,10 @@ export class Draft {
     return decodeState(JSON.parse(checkDraftWithin(this.handle, window.handle)));
   }
   prepare(): PlaybackInput {
-    const result = JSON.parse(preparePlayback(this.handle));
-    if (!result.ok) throw new Error(result.message);
-    if (typeof result.input !== "string") throw new Error("Invalid prepared playback input");
-    const state = this.state();
-    return Object.freeze({ wire: result.input, sounds: state.sounds, source: state.text, draftVersion: state.version }) as PlaybackInput;
+    let identities!: readonly number[];
+    preparePlayback(this.handle, numbers => { identities = numbers; }, message => { throw new Error(message); });
+    const { text, version } = this.state();
+    return Object.freeze({ text, identities, draftVersion: version }) as PlaybackInput;
   }
   locateOnsets(rows: readonly (readonly number[])[]): readonly (LocatedOnset | null)[] {
     const result: unknown = JSON.parse(locateOnsets(this.handle, JSON.stringify(rows)));

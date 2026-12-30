@@ -342,3 +342,84 @@ test "a held value ends at the next moment, and steps with what they round" {
   // Nobody knows how slow a rate gets that moves: a tenth a second at least.
   assert_near(tail_of(p => struck(p).rate(p.sine(1.0))), 10.3)
 }
+
+///|
+test "a calculation is over when what it leaves is silence" {
+  let gate = (p : @graph.PatchBuilder[Ctl]) => p.gate(Gate("gate"))
+  let struck = (p : @graph.PatchBuilder[Ctl], time : Double) => {
+    p.sine(440.0) * p.decay(gate=gate(p), time~)
+  }
+  let limited = (p : @graph.PatchBuilder[Ctl], x : @graph.Signal[Ctl]) => {
+    x.min(p.constant(0.5)).max(p.constant(-0.5))
+  }
+  assert_near(tail_of(p => limited(p, struck(p, 0.3))), 0.3)
+  assert_near(tail_of(p => struck(p, 0.3).max(struck(p, 0.4))), 0.4)
+  assert_eq(tail_of(p => struck(p, 0.3).max(p.sine(1.0))), None)
+  // It stands at 0.1 and not at 0.
+  assert_eq(tail_of(p => struck(p, 0.3).max(p.constant(0.1))), None)
+  // 0.1 taken away again, times -1, and over 0.1 less 1.
+  assert_near(
+    tail_of(p => struck(p, 0.3).max(p.constant(0.1)) + p.constant(-0.1)),
+    0.3,
+  )
+  assert_near(
+    tail_of(p => p.constant(0.1) + -struck(p, 0.3).max(p.constant(0.1))),
+    0.3,
+  )
+  let loudness = (p : @graph.PatchBuilder[Ctl]) => {
+    struck(p, 2.0).max(p.constant(0.25))
+  }
+  assert_near(tail_of(p => struck(p, 0.3) / loudness(p)), 0.3)
+  assert_near(
+    tail_of(p => loudness(p) / p.constant(0.25) + p.constant(-1.0)),
+    2.0,
+  )
+  // Over what never stands still, but never comes to 0.
+  assert_near(
+    tail_of(p => struck(p, 0.3) / (p.sine(1.0) + p.constant(2.0))),
+    0.3,
+  )
+}
+
+///|
+test "a loop rings as long as its limits and divisors say" {
+  let loop_ = (
+    through : (@graph.PatchBuilder[Ctl], @graph.Signal[Ctl]) -> @graph.Signal[
+      Ctl,
+    ],
+  ) => {
+    tail_of(p => {
+      p.feedback(past => {
+        p.sine(440.0) * p.decay(gate=p.gate(Gate("gate")), time=0.3) +
+        through(p, past.ago(0.1, longest_s=0.1))
+      })
+    })
+  }
+  guard loop_((_, past) => past.gain(0.5)) is Some(plain) else {
+    fail("it ends")
+  }
+  // 0.25 over 0.5 and more.
+  assert_near(
+    loop_((p, past) => {
+      past.gain(0.25) / (p.sine(1.0).gain(0.5) + p.constant(1.0))
+    }),
+    plain,
+  )
+  assert_near(
+    loop_((p, past) => past.gain(0.5).min(p.constant(1.0)).max(p.constant(-1.0))),
+    plain,
+  )
+  assert_true(
+    loop_((p, past) => past.gain(0.001) / past.max(p.constant(0.5))) is None,
+  )
+}
+
+///|
+test "nothing is known of a number that a clip or a mixdown changes" {
+  // 1 - 2, for ever.
+  assert_eq(tail_of(p => p.constant(2.0).clip(1.0) + p.constant(-2.0)), None)
+  assert_eq(
+    tail_of(p => p.constant(2.0).pan(0.5).mixdown() + p.constant(-2.0)),
+    None,
+  )
+}

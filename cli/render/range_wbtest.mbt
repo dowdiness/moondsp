@@ -70,7 +70,7 @@ test "a range sounds as it does in the whole score" {
 ///|
 test "what one loud hit leaves in the room, the delay, the duck and the master is heard" {
   // The hit at cycle 20 is over at once, and little is played before the range.
-  let sounds = "sound tick(pitch, envelope = decay(0.02)) { output sine(pitch) * envelope; } sound bd(pitch, envelope = decay(0.02)) { output sine(100) * envelope; }"
+  let sounds = "sound tick(pitch, envelope = decay(0.02)) { output sine(pitch) * envelope; } sound bd(pitch, envelope = decay(0.02)) { output sine(100) * envelope; } sound thru(signal) { output signal; }"
   let song = (head, quiet, hit) => {
     "\{sounds} bpm(480); \{head} song(section(\"a\", 20, \{quiet}), section(\"b\", 4, stack(\{quiet}, \{hit}.slow(4))), part(\"p\", \"a\"), part(\"q\", \"b\"))"
   }
@@ -80,6 +80,8 @@ test "what one loud hit leaves in the room, the delay, the duck and the master i
     text in [
       song("", quiet, "\{hit}.room(1)"),
       song("delay(0.5, 0.75, 0.6);", quiet, "\{hit}.delay(1)"),
+      song("", quiet, "\{hit}.room(1).thru()"),
+      song("delay(0.5, 0.75, 0.6);", quiet, "\{hit}.delay(1).thru()"),
       song("", "\{quiet}.duck(1)", "s(\"[bd ~ ~ ~ ~ ~ ~ ~] ~ ~ ~\")"),
       song("master(0, 1);", "\{quiet}.gain(20)", "\{hit}.gain(20)"),
     ] {
@@ -88,6 +90,14 @@ test "what one loud hit leaves in the room, the delay, the duck and the master i
     }
     assert_true(part.lead.frames < part.spec.from)
   }
+}
+
+///|
+test "a delay before an effect and the one after it ring longer than one of them" {
+  // A turn is 1/16 s. After 52 turns a single one is at -99 dB, and both at -63 dB.
+  let text = "sound thru(signal) { output signal; } sound tick(pitch, envelope = decay(0.02)) { output sine(pitch) * envelope; } bpm(480); delay(0.5, 0.5, 0.8, 0); song(section(\"a\", 20, s(\"~\")), section(\"b\", 8, note(\"[c4 ~ ~ ~ ~ ~ ~ ~] ~ ~ ~ ~ ~ ~ ~\").s(\"tick\").slow(8).gain(4).delay(1).thru().delay(1)), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  let part = assert_sounds_as_in_whole(text, cycles((53, 2), (27, 1)))
+  assert_true(part.lead.frames < part.spec.from)
 }
 
 ///|

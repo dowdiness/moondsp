@@ -78,6 +78,7 @@ pub using @dsp {
 
   // Utility functions
   sanitize_buffer,
+  is_audible,
 
   // Tagless compositions
   map_bipolar,
@@ -156,6 +157,7 @@ pub using @voice {
   type VoiceSelection,
   type VoiceSlice,
   type EffectFeed,
+  type FeedBus,
   sample_duck_gain,
 }
 

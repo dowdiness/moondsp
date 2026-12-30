@@ -18,19 +18,14 @@ const short = pitch => `note("${pitch}*128").gain(0.1)`;
 const long = pitch => `stack(${[short(pitch), ...Array.from({ length: 40 }, (_, i) =>
   `note("${40 + i} ~ [${50 + i} ${52 + i}] ~").gain(0.02).lpf(sine.range(300, 3000)).pan(tri).release(0.3)`)].join(",")})`;
 // What a sound remembers is memory that has to be made when the sound is changed.
-const echo = (pitch, time) => ({
-  sounds: "sound echo(signal, time) { output signal + 0.6 * self.ago(time); }",
-  score: `stack(${short(pitch)}, note("c3 e3 g3 e3").gain(0.2).echo(${time}))`,
-});
-const pasts = (pitch, time) => ({
-  sounds: Array.from({ length: 12 }, (_, i) =>
-    `sound s${i}(pitch) { output 0.3 * sine(pitch) * decay(0.2) + 0.5 * self.ago(${time} - ${i} / 100); }`).join("\n"),
-  score: `stack(${short(pitch)}, ${Array.from({ length: 12 }, (_, i) => `note("${48 + i}").s("s${i}").gain(0.1)`).join(", ")})`,
-});
-const plain = score => ({ sounds: "", score });
+const echo = (pitch, time) => `sound echo(signal, time) { output signal + 0.6 * self.ago(time); }
+  stack(${short(pitch)}, note("c3 e3 g3 e3").gain(0.2).echo(${time}))`;
+const pasts = (pitch, time) => `${Array.from({ length: 12 }, (_, i) =>
+  `sound s${i}(pitch) { output 0.3 * sine(pitch) * decay(0.2) + 0.5 * self.ago(${time} - ${i} / 100); }`).join("\n")}
+  stack(${short(pitch)}, ${Array.from({ length: 12 }, (_, i) => `note("${48 + i}").s("s${i}").gain(0.1)`).join(", ")})`;
 const texts = {
-  short: [plain(short(60)), plain(short(72))],
-  long: [plain(long(60)), plain(long(72))],
+  short: [short(60), short(72)],
+  long: [long(60), long(72)],
   echo: [echo(60, 170), echo(72, 169)],
   pasts: [pasts(60, 2), pasts(72, 1.9)],
 };
@@ -47,10 +42,9 @@ async function measure({ texts, milliseconds, busy, pause }) {
   });
   if (opened.kind !== "opened") throw new Error(JSON.stringify(opened));
   const { session } = opened;
-  const input = ({ sounds, score }) => ({ wire: JSON.stringify({ schema: 2, text: score }), sounds });
   const workers = Array.from({ length: busy }, () => new Worker(loop));
   let id = 0;
-  session.restart(++id, input(texts[0]));
+  session.restart(++id, { text: texts[0] });
   while (!engine.readOnsets(performance.now()).length) await wait(performance.now() + 5);
   const heard = [];
   const end = performance.now() + milliseconds;
@@ -59,7 +53,7 @@ async function measure({ texts, milliseconds, busy, pause }) {
     const pitch = id % 2 ? 72 : 60;
     const asked = performance.now();
     engine.readOnsets(asked);
-    session.update(++id, input(texts[pitch === 72 ? 1 : 0]));
+    session.update(++id, { text: texts[pitch === 72 ? 1 : 0] });
     while (performance.now() < asked + 1000) {
       await wait(performance.now() + 2);
       // When the callback has taken the note. What the device adds is not moondsp's.
@@ -88,7 +82,7 @@ try {
     await page.waitForFunction(() => window.__moondspEngine);
     await page.mouse.click(5, 5);
     // An old past rings out beside the new one, and there is a limit to both.
-    const pause = texts[0].sounds ? 500 : 200;
+    const pause = texts[0].startsWith("sound") ? 500 : 200;
     const result = await page.evaluate(measure, { texts, busy, pause, milliseconds: 1000 * Number(seconds) });
     console.log(JSON.stringify({ browser: name, text, busy, ...result }, (_, value) =>
       typeof value === "number" ? Math.round(value) : value));

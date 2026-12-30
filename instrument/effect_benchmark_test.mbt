@@ -13,8 +13,14 @@ test "bench/sounds after a phrase" (b : @bench.T) {
         "notes, an echo whose time moves",
         "\{phrase}.echo(sine.range(0.29, 0.3))",
       ),
+      ("notes in a room, one echo", "\{phrase}.room(0.5).echo(0.3)"),
+      ("notes in a delay, one echo", "\{phrase}.delay(0.5).echo(0.3)"),
       ("eight times the notes", "stack(\{Array::make(8, phrase).join(", ")})"),
       ("eight times the notes, each with an echo", "stack(\{eight})"),
+      (
+        "eight times the notes, each in a room, with an echo",
+        "stack(\{Array::make(8, "\{phrase}.room(0.5).echo(0.3)").join(", ")})",
+      ),
       ("nothing", "s(\"~\")"),
       ("nothing, eight echoes asleep", "stack(\{silent})"),
     ] {

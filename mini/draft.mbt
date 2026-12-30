@@ -32,6 +32,15 @@ fn DraftVersion::DraftVersion(
 }
 
 ///|
+/// Canonical transport value for correlating a draft submission with its receipt.
+pub impl ToJson for DraftVersion with fn to_json(self) {
+  [Json(self.epoch.serial.to_double()), Json(self.revision.to_double())]
+}
+
+///|
+pub extend DraftVersion with ToJson::{to_json}
+
+///|
 /// Half-open UTF-16 source coordinates.
 #valtype
 #derive(Eq, Debug)
@@ -286,13 +295,6 @@ fn next_text_epoch() -> @identity.SourceEpoch raise DraftEditError {
 }
 
 ///|
-fn next_serial(counter : Ref[Int64]) -> Int64 raise DraftEditError {
-  guard counter.val < DRAFT_IDENTITY_MAX else { raise IdentityExhausted }
-  counter.val = counter.val + 1L
-  counter.val
-}
-
-///|
 /// What a fact of the text is found by after an edit.
 fn MiniSpan::key(self : MiniSpan, kind : String) -> String {
   "\{kind}:\{self.start}:\{self.end}"
@@ -371,11 +373,32 @@ fn SourceMap::moved(self : SourceMap, edits : Array[TextEdit]) -> SourceMap {
 
 ///|
 /// The facts of a text, each with the identity that it has in the map before, which
-/// is already moved.
+/// is already moved, or else a new one.
 fn SourceMap::recognized(
   self : SourceMap,
   facts : SourceRecognition,
 ) -> SourceMap raise DraftEditError {
+  let mut serial = self.serial
+  let sources = self.identified(facts, next=() => {
+    guard serial < DRAFT_IDENTITY_MAX else { return None }
+    serial += 1L
+    Some(serial)
+  })
+  { ..sources, serial, }
+}
+
+///|
+/// The same, where `next` numbers those that the map before does not have, in the
+/// order of `SourceMap::serials`.
+fn SourceMap::identified(
+  self : SourceMap,
+  facts : SourceRecognition,
+  next~ : () -> Int64?,
+) -> SourceMap raise DraftEditError {
+  let next_serial = () => {
+    guard next() is Some(serial) else { raise IdentityExhausted }
+    serial
+  }
   let old_atoms = Map::from_iter(
     self.atoms.iter().map(atom => (atom.span.key(atom.kind), atom)),
   )
@@ -394,7 +417,6 @@ fn SourceMap::recognized(
     .iter()
     .map(reference => (reference.span.key(reference.name), reference)),
   )
-  let counter = Ref(self.serial)
   let atoms : Array[LiveAtom] = []
   for fact in facts.atoms {
     let key = fact.span.key(fact.kind)
@@ -404,7 +426,7 @@ fn SourceMap::recognized(
         old.id
       }
       None =>
-        @identity.SourceAtomId::SourceAtomId(self.epoch, next_serial(counter)) catch {
+        @identity.SourceAtomId::SourceAtomId(self.epoch, next_serial()) catch {
           _ => raise IdentityExhausted
         }
     }
@@ -425,7 +447,7 @@ fn SourceMap::recognized(
     let id = match old_literals.get(fact.span.key(fact.kind)) {
       Some(old) => old.id
       None =>
-        @identity.SourceFrameId::SourceFrameId(self.epoch, next_serial(counter)) catch {
+        @identity.SourceFrameId::SourceFrameId(self.epoch, next_serial()) catch {
           _ => raise IdentityExhausted
         }
     }
@@ -436,7 +458,7 @@ fn SourceMap::recognized(
     let id = match old_definitions.get(fact.span.key(fact.name)) {
       Some(old) => old.id
       None =>
-        @identity.DefinitionId::DefinitionId(self.epoch, next_serial(counter)) catch {
+        @identity.DefinitionId::DefinitionId(self.epoch, next_serial()) catch {
           _ => raise IdentityExhausted
         }
     }
@@ -448,7 +470,7 @@ fn SourceMap::recognized(
     let id = match old {
       Some(old) => old.id
       None =>
-        @identity.ReferenceId::ReferenceId(self.epoch, next_serial(counter)) catch {
+        @identity.ReferenceId::ReferenceId(self.epoch, next_serial()) catch {
           _ => raise IdentityExhausted
         }
     }
@@ -474,7 +496,7 @@ fn SourceMap::recognized(
           None =>
             @identity.ReferenceBindingId::ReferenceBindingId(
               self.epoch,
-              next_serial(counter),
+              next_serial(),
             ) catch {
               _ => raise IdentityExhausted
             }
@@ -484,7 +506,24 @@ fn SourceMap::recognized(
     }
     references.push(LiveReference(id, fact, binding))
   }
-  SourceMap(self.epoch, counter.val, atoms, literals, definitions, references)
+  { ..self, atoms, literals, definitions, references, }
+}
+
+///|
+/// The numbers of what is read, from which `SourceMap::identified` makes the same map.
+fn SourceMap::serials(self : SourceMap) -> Array[Int64] {
+  let serials = [
+    ..self.read_atoms().map(atom => atom.id.serial),
+    ..self.literals.iter().map(literal => literal.id.serial),
+    ..self.definitions.iter().map(definition => definition.id.serial),
+  ]
+  for reference in self.references {
+    serials.push(reference.id.serial)
+    if reference.binding is Bound(binding, _) {
+      serials.push(binding.serial)
+    }
+  }
+  serials
 }
 
 ///|
@@ -498,24 +537,22 @@ fn SourceMap::frame_range(self : SourceMap, serial : Int64) -> SourceRange? {
 }
 
 ///|
-/// Frozen authoring input: the text of a score, its catalog, Draft version, and the source map its
+/// Frozen authoring input: the text of a score, its catalog, and the source map its
 /// events take their origins from. It contains no runtime closure or
 /// serialized AST.
 struct PlaybackInput {
   input : String
   catalog : @palette.Catalog
-  at : DraftVersion
   sources : SourceMap
 }
 
 ///|
 fn PlaybackInput::PlaybackInput(
   input : String,
-  at : DraftVersion,
   sources : SourceMap,
   catalog : @palette.Catalog,
 ) -> PlaybackInput {
-  { input, at, sources, catalog, }
+  { input, sources, catalog, }
 }
 
 ///|
@@ -530,7 +567,42 @@ pub fn PlaybackInput::text(
   let epoch = next_text_epoch()
   let facts = recognize_mini_source(input, catalog~)
   let sources = SourceMap::empty(epoch).recognized(facts)
-  PlaybackInput(input, DraftVersion(epoch, 0L), sources, catalog)
+  PlaybackInput(input, sources, catalog)
+}
+
+///|
+/// What `PlaybackInput::identified` needs beside the text to make this input in another
+/// instance of this program. A Draft here then finds the origins of what plays there.
+#internal(two_instances)
+pub fn PlaybackInput::identities(self : PlaybackInput) -> Array[Int64] {
+  [self.sources.epoch.serial, ..self.sources.serials()]
+}
+
+///|
+/// The input that has these `identities` elsewhere. `input` is its text, and `catalog`
+/// has at least the names of the one there. Too many or too few numbers are refused, and
+/// never made up for. Others are not noticed, so they have to come with their text.
+#internal(two_instances)
+pub fn PlaybackInput::identified(
+  input : String,
+  identities : ArrayView[Int64],
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
+) -> PlaybackInput raise SourceProblem {
+  let others = SourceProblem::Internal(
+    "the identities are not those of the text",
+  )
+  let numbers = identities.iter()
+  let sources = try {
+    guard numbers.next() is Some(epoch) else { raise others }
+    SourceMap::empty(@identity.SourceEpoch::SourceEpoch(epoch)).identified(
+      recognize_mini_source(input, catalog~),
+      next=() => numbers.next(),
+    )
+  } catch {
+    _ => raise others
+  }
+  guard numbers.next() is None else { raise others }
+  PlaybackInput(input, sources, catalog)
 }
 
 ///|
@@ -696,9 +768,9 @@ fn SourceRecognition::mode_after(
 }
 
 ///|
-fn DraftParse::of(input : PlaybackInput) -> DraftParse {
+fn DraftParse::of(input : PlaybackInput, at : DraftVersion) -> DraftParse {
   try input.parse() catch {
-    problem => Unparsable(DraftDiagnostic(input.at, problem))
+    problem => Unparsable(DraftDiagnostic(at, problem))
   } noraise {
     source => Parsed({ input, source, })
   }
@@ -794,7 +866,7 @@ fn Draft::read(
         _ => sources
       }
       let sources = known.recognized(facts)
-      let parse = DraftParse::of(PlaybackInput(score, at, sources, catalog))
+      let parse = DraftParse::of(PlaybackInput(score, sources, catalog), at)
       ({ ..heading, above, }, Some(next), sources, parse)
     }
   }

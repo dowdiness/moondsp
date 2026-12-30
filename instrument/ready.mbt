@@ -22,7 +22,7 @@ fn ready(name : String) -> Ready? {
           // Two noises of one sound differ.
           builder.noises += 1
           let seed = builder.noises
-          builder.push([], range=(-1.0, 1.0), (wires, _) => {
+          builder.push([], range=@dsp.Range(-1.0, 1.0), (wires, _) => {
             wires.patch.noise(seed~)
           })
         },
@@ -32,6 +32,8 @@ fn ready(name : String) -> Ready? {
         inputs: [need(SIGNAL), need("amount")],
         part: (builder, args) => builder.apply(Multiply, args[0].value, args[1]),
       })
+    "max" => Some(larger_or_smaller(Max, (x, y) => x.max(y)))
+    "min" => Some(larger_or_smaller(Min, (x, y) => x.min(y)))
     "ago" =>
       Some({
         inputs: [need(SIGNAL), need("time")],
@@ -64,18 +66,36 @@ fn oscillator(waveform : @moondsp.Waveform) -> Ready {
     inputs: [need("pitch"), usual("bend", 0.0)],
     part: (builder, args) => {
       let pitched = builder.has_pitch(args[0].value)
-      builder.push([args[0].value, args[1].value], range=(-1.0, 1.0), (
-        wires,
-        inputs,
-      ) => {
-        let pitch_mod = if pitched { Some(wires.vibrato()) } else { None }
-        wires.patch.oscillator(
-          inputs[0],
-          waveform~,
-          phase=inputs[1],
-          pitch_mod?,
-        )
-      })
+      builder.push(
+        [args[0].value, args[1].value],
+        range=@dsp.Range(-1.0, 1.0),
+        (wires, inputs) => {
+          let pitch_mod = if pitched { Some(wires.vibrato()) } else { None }
+          wires.patch.oscillator(
+            inputs[0],
+            waveform~,
+            phase=inputs[1],
+            pitch_mod?,
+          )
+        },
+      )
+    },
+  }
+}
+
+///|
+/// `of_numbers` is the same calculation of two numbers that are known before playing.
+fn larger_or_smaller(
+  calculation : @dsp.Calculation,
+  of_numbers : (Double, Double) -> Double,
+) -> Ready {
+  {
+    inputs: [need("a"), need("b")],
+    part: (builder, args) => {
+      match (args[0].value, args[1].value) {
+        (Fixed(x), Fixed(y)) => Fixed(of_numbers(x, y))
+        (a, b) => builder.calculate(calculation, a, b)
+      }
     },
   }
 }
@@ -114,19 +134,12 @@ fn waveshaper(curve : @dsp.Curve, amount : String) -> Ready {
         return signal
       }
       let left = builder.left_at_0(signal)
-      let range = builder
-        .range(signal)
-        .map(range => {
-          let most_amount = builder
-            .range(amount)
-            .map_or(@double.infinity, range => range.1)
-          let most = curve.most_level(
-            range.0.abs().max(range.1.abs()),
-            amount=most_amount,
-          )
-          (-most, most)
-        })
-      builder.push([signal, amount], left~, range?, (_, inputs) => {
+      let most = curve.most_level(
+        builder.range(signal).size(),
+        amount=builder.range(amount).most,
+      )
+      let range = @dsp.Range(-most, most)
+      builder.push([signal, amount], left~, range~, (_, inputs) => {
         match curve {
           Warm => inputs[0].warm(inputs[1])
           Fold => inputs[0].fold(inputs[1])
@@ -146,7 +159,7 @@ fn sample_hold() -> Ready {
       builder.push(
         [signal, args[1].value],
         left=builder.left_at_0(signal),
-        range?=builder.range(signal),
+        range=builder.range(signal),
         (_, inputs) => inputs[0].rate(inputs[1]),
       )
     },

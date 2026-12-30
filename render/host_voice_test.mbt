@@ -367,10 +367,8 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
 
   // A live CatalogBuffer of this bank enforces the shared namespace at stage()
   let buffer = @palette.CatalogBuffer(catalog=sounds.catalog())
-  let stone_codes = Array::makei(5, i => "stone"[i].to_int())
   assert_true(
-    buffer.stage(index=0, name_codes=stone_codes, root_midi=60.0)
-    is DuplicateName,
+    buffer.stage(index=0, name="stone", root_midi=60.0) is DuplicateName,
   )
   let player = @player.Player(ctx, sounds, catalog=buffer)
   assert_true(player.catalog().find("stone") is Some(_))

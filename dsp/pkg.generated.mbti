@@ -15,6 +15,8 @@ pub const FALL : Double = 8.634694098727671
 
 pub const FOREVER : Double = 86400.0
 
+pub const LEAST_DIVISOR : Double = 0.001
+
 pub const MIN_HOLD_RATE_HZ : Float = 0.1
 
 pub const MIN_SIGNAL_CUTOFF_HZ : Float = 10.0
@@ -26,6 +28,8 @@ pub fn envelope_gain_sample(Float, Float, Float) -> Float
 pub fn fast_exp2_f(Float) -> Float
 
 pub fn hz_to_midi(Double) -> Double
+
+pub fn is_audible(Float) -> Bool
 
 pub fn is_finite(Double) -> Bool
 
@@ -152,6 +156,16 @@ pub struct Bpm {
 pub fn Bpm::Bpm(Double) -> Self raise DspValueError
 pub fn Bpm::assume_valid(Double) -> Self
 pub fn Bpm::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Calculation {
+  Divide
+  Max
+  Min
+}
+pub fn Calculation::of(Self, Float, Float) -> Float
+pub fn Calculation::range(Self, Range, Range) -> Range
+pub fn Calculation::run(Self, AudioBuffer, AudioBuffer, AudioBuffer, Int32, Int32) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Curve {
@@ -395,6 +409,23 @@ pub fn RampTime::assume_valid_seconds(Double, SampleRate) -> Self
 pub fn RampTime::seconds(Double, SampleRate) -> Self raise DspValueError
 
 #derive(Eq, @debug.Debug)
+pub struct Range {
+  least : Double
+  most : Double
+}
+pub fn Range::Range(Double, Double) -> Self
+pub fn Range::anything() -> Self
+pub fn Range::max(Self, Self) -> Self
+pub fn Range::min(Self, Self) -> Self
+pub fn Range::nearest(Self) -> Double
+pub fn Range::of(Array[Double]) -> Self
+pub fn Range::only(Double) -> Self
+pub fn Range::or_silence(Self) -> Self
+pub fn Range::size(Self) -> Double
+pub impl Add for Range
+pub impl Mul for Range
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SampleAppendError {
   NoRegistration
   Full
@@ -528,7 +559,9 @@ pub fn StereoDelay::damping(Self) -> Double
 pub fn StereoDelay::feedback(Self) -> Double
 pub fn StereoDelay::left_beats(Self) -> Double
 pub fn StereoDelay::left_delay_samples(Self) -> Double
-pub fn StereoDelay::process(Self, input~ : StereoView, output~ : MutStereoView) -> Unit
+pub fn StereoDelay::longest_way(Self) -> Int32
+pub fn StereoDelay::past() -> Double
+pub fn StereoDelay::process(Self, input~ : StereoView, output~ : MutStereoView, frames? : Int32) -> Unit
 pub fn StereoDelay::reset(Self) -> Unit
 pub fn StereoDelay::right_beats(Self) -> Double
 pub fn StereoDelay::right_delay_samples(Self) -> Double
@@ -553,7 +586,9 @@ pub struct StereoGains {
 
 type StereoReverb
 pub fn StereoReverb::StereoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self raise DspValueError
-pub fn StereoReverb::process(Self, input~ : StereoView, output~ : MutStereoView) -> Unit
+pub fn StereoReverb::longest_way(Self) -> Int32
+pub fn StereoReverb::past() -> Double
+pub fn StereoReverb::process(Self, input~ : StereoView, output~ : MutStereoView, frames? : Int32) -> Unit
 pub fn StereoReverb::reset(Self) -> Unit
 pub fn StereoReverb::tail(Self) -> Double
 

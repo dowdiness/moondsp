@@ -250,6 +250,7 @@ priv enum BuilderNodeSpec {
   Vibrato(Double, Double)
   Mix(Int32, Int32)
   Mul(Int32, Int32)
+  Calculate(Int32, @dsp.Calculation, Int32)
   Gain(Int32, Double)
   EnvelopeGain(Int32, Int32, Double)
   Decay(Double)
@@ -521,6 +522,8 @@ fn materialize_indexed_node(
     Vibrato(rate, depth) => @model.DspNode::vibrato(rate~, depth~)
     Mix(a, b) => @model.DspNode::mix(dense[a], dense[b])
     Mul(a, b) => @model.DspNode::mul(dense[a], dense[b])
+    Calculate(a, calculation, b) =>
+      @model.DspNode::calculate(dense[a], calculation, dense[b])
     Gain(input, level) => @model.DspNode::gain(dense[input], level)
     EnvelopeGain(input, env, level) =>
       @model.DspNode::envelope_gain(
@@ -1051,6 +1054,39 @@ pub impl[K] Mul for Signal[K] with fn mul(self, other) {
     return self.builder.fail_signal(CrossBuilderSignal)
   }
   self.builder.add_node(Mul(a, b))
+}
+
+///|
+fn[K] Signal::calculate(
+  self : Signal[K],
+  calculation : @dsp.Calculation,
+  other : Signal[K],
+) -> Signal[K] {
+  guard physical_equal(self.builder, other.builder) &&
+    self.id is Some(a) &&
+    other.id is Some(b) else {
+    return self.builder.fail_signal(CrossBuilderSignal)
+  }
+  self.builder.add_node(Calculate(a, calculation, b))
+}
+
+///|
+/// Divide by a signal at each sample. A divisor nearer to 0 than `@dsp.LEAST_DIVISOR` counts
+/// as that far from it, so nothing gets more than 1000 times as loud.
+pub impl[K] Div for Signal[K] with fn div(self, other) {
+  self.calculate(Divide, other)
+}
+
+///|
+/// The larger of the two at each sample. `signal.max(-signal)` is how far it is from 0.
+pub fn[K] Signal::max(self : Signal[K], other : Signal[K]) -> Signal[K] {
+  self.calculate(Max, other)
+}
+
+///|
+/// The smaller of the two at each sample.
+pub fn[K] Signal::min(self : Signal[K], other : Signal[K]) -> Signal[K] {
+  self.calculate(Min, other)
 }
 
 ///|

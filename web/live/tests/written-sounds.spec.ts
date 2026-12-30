@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { insertText, openPitchControls, readCode, replaceCode } from "./editor-helpers";
 import { expectFrequency, tone } from "./local-sample-helpers";
+import { Draft } from "../src/authoring";
 
 const BEEP = "sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }";
 const TUNE = 'note("a4 ~ e5 a5").s("beep").open("500 4000")';
@@ -189,4 +190,15 @@ test("a preview plays a sound of the score as it is written now", async ({ page 
   await expect(page.locator("#sound-browser-error")).toBeHidden();
   await replaceCode(page, 's("bd")');
   await expect(preview).toHaveCount(0);
+});
+
+test("Help says how a sound is written, and what it shows can be played", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Help", exact: true }).click();
+  await page.getByText("Write a sound", { exact: true }).click();
+  const help = page.locator("#write-a-sound");
+  for (const part of ["sine(pitch, bend = 0)", "attack(seconds)"]) await expect(help.locator("dt").filter({ hasText: part })).toBeVisible();
+  const shown = await help.locator("pre").allTextContents();
+  expect(shown).toHaveLength(2);
+  for (const text of shown) expect(new Draft(text).state().problem, text).toBeNull();
 });

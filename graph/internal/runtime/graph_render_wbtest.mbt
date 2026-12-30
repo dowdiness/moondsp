@@ -178,7 +178,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
     }
     let mono = () => latest(monos)
     let any = () => latest(Array::makei(nodes.length(), i => i))
-    let (node, is_stereo) = match self.next(13) {
+    let (node, is_stereo) = match self.next(14) {
       0 => (DspNode::oscillator(mono(), self.waveform()), false)
       1 | 2 => {
         let input = any()
@@ -242,8 +242,16 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
         )
       8 => (DspNode::mul(mono(), mono()), false)
       9 => (DspNode::mix(mono(), mono()), false)
-      10 => (DspNode::pan(mono(), self.pan_position()), true)
-      11 if !stereos.is_empty() =>
+      10 => {
+        let calculation : @dsp.Calculation = match self.next(3) {
+          0 => Divide
+          1 => Max
+          _ => Min
+        }
+        (DspNode::calculate(mono(), calculation, mono()), false)
+      }
+      11 => (DspNode::pan(mono(), self.pan_position()), true)
+      12 if !stereos.is_empty() =>
         (DspNode::stereo_mixdown(stereos[self.next(stereos.length())]), false)
       _ => {
         let source = self.source()
@@ -439,14 +447,19 @@ fn same_fold(x : Float?, y : Float?) -> Bool {
 }
 
 ///|
-/// `fold_constant` folds a `Mul` or `Mix` whose inputs are both constant to
-/// the product or sum, and nothing else.
+/// `fold_constant` folds a `Mul`, `Mix` or `Calculate` whose inputs are both constant to
+/// what it gives, and nothing else.
 fn fold_constant_folds_constant_pairs(seed : Int32) -> Bool {
   let gen = RenderGen(seed)
   let (nodes, _) = gen.acyclic_graph()
   let count = nodes.length()
   nodes.push(DspNode::mul(gen.next(count), gen.next(count)))
   nodes.push(DspNode::mix(gen.next(count), gen.next(count)))
+  for calculation in [@dsp.Calculation::Divide, Max, Min] {
+    nodes.push(
+      DspNode::calculate(gen.next(count), calculation, gen.next(count)),
+    )
+  }
   let constants = Array::makei(nodes.length(), _ => {
     if gen.next(3) == 0 {
       None
@@ -469,6 +482,11 @@ fn fold_constant_folds_constant_pairs(seed : Int32) -> Bool {
             Some(Float::from_double(a.to_double() + b.to_double()))
           _ => None
         }
+      Calculate(left~, right~, calculation~) =>
+        match (constants[left], constants[right]) {
+          (Some(a), Some(b)) => Some(calculation.of(a, b))
+          _ => None
+        }
       _ => None
     }
     guard same_fold(@model.fold_constant(node, constant_of), want) else {
@@ -479,7 +497,7 @@ fn fold_constant_folds_constant_pairs(seed : Int32) -> Bool {
 }
 
 ///|
-test "prop: fold_constant folds exactly a Mul or Mix of two constants" {
+test "prop: fold_constant folds exactly a Mul, Mix or Calculate of two constants" {
   @qc.quick_check_fn(fold_constant_folds_constant_pairs, max_success=2000)
 }
 

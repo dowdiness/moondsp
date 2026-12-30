@@ -157,6 +157,8 @@ fn LayerMeter::encloses(self : LayerMeter, onset : @player.Onset) -> Bool {
 /// the score, and allocated before the first block.
 priv struct Meter {
   spec : @plan.RenderSpec
+  /// That of the mix.
+  gain : Double
   layers : FixedArray[LayerMeter]
   /// The frames where a section starts or ends, with both ends of the score.
   cuts : FixedArray[Int32]
@@ -165,10 +167,11 @@ priv struct Meter {
 }
 
 ///|
-fn Meter::Meter(spec : @plan.RenderSpec) -> Meter {
+fn Meter::Meter(spec : @plan.RenderSpec, gain : Double) -> Meter {
   let cuts = cuts(spec)
   {
     spec,
+    gain,
     layers: FixedArray::makei(spec.layers.length(), i => {
       source: spec.layers[i],
       onsets: OnsetCounts(cuts),
@@ -225,7 +228,7 @@ fn Meter::voice(
     energy += left * left + right * right
   }
   guard energy > 0.0 else { return }
-  let audible = peak * LOOP_GAIN > inaudible
+  let audible = peak * self.gain > inaudible
   for layer in self.layers {
     guard layer.encloses(onset) else { continue }
     if audible {
@@ -233,8 +236,8 @@ fn Meter::voice(
       layer.heard[onset.part_index().unwrap_or(0)] = true
     }
     for i in 0..<slice.frames {
-      layer.left[offset + i] += slice.left(i).to_double() * LOOP_GAIN
-      layer.right[offset + i] += slice.right(i).to_double() * LOOP_GAIN
+      layer.left[offset + i] += slice.left(i).to_double() * self.gain
+      layer.right[offset + i] += slice.right(i).to_double() * self.gain
     }
     layer.sounding = true
     guard !self.is_ringing() else { continue }

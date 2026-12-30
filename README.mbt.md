@@ -34,6 +34,17 @@ Open **[Playground](https://moondsp.koji-ishimoto.workers.dev/)** and press `Ctr
 | `Ctrl / ⌘ + Shift + Z` | Redo |
 | `Escape` | Return focus to code |
 
+A score can define its own sounds, and both change while they play:
+
+```text
+sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }
+sound echo(signal, time) { output signal + 0.6 * self.ago(time).lpf(1500); }
+
+note("a4 ~ e5 a5").s("beep").open("500 4000").echo(0.3)
+```
+
+**Write a sound** in Help and the [sound notation](docs/sound-notation.md) say how.
+
 ### In MoonBit
 
 Import `"dowdiness/moondsp/render"` in `moon.pkg` to turn a [Mini](docs/mini-notation.md)

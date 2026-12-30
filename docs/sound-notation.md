@@ -3,7 +3,7 @@
 A score can define its own sounds. They are written above it, in the same text,
 and in the way that Mini is written. Then the score plays them by name:
 
-```text
+```mini
 sound beep(pitch) {
   output 0.4 * sine(pitch) * decay(0.4);
 }
@@ -44,7 +44,7 @@ Most of the built-in sounds are written this way too. Copy one from
 An input has a name, and may have a value of its own. The score gives another one
 with a method of that name, as a number, a pattern or a signal:
 
-```text
+```mini
 sound pluck_bass(pitch, open = 900, fall = 0.3) {
   output 0.4 * saw(pitch).lpf(open) * decay(fall);
 }
@@ -81,13 +81,15 @@ its own. The others are parts for other sounds.
 A shape says how a value moves within a note. Its parts are written one after
 another, each at most once:
 
-| Part | |
-|---|---|
-| `attack(seconds)` | the time in which it rises to 1. Without it, it starts at 1 |
-| `hold(seconds)` | how long it stays at 1 |
-| `decay(seconds)` | the time of the fall, fast and then slower, as of a struck thing |
-| `sustain(level)` | where the fall ends, from 0 to 1. Without it, that is 0. Without a `decay`, where it rises to |
-| `release(seconds)` | the time in which it goes to 0 when the note is over |
+<!-- LIVE_SHAPES_START -->
+<dl>
+  <dt>attack(seconds)</dt><dd>the time in which it rises to 1. Without it, it starts at 1</dd>
+  <dt>hold(seconds)</dt><dd>how long it stays at 1</dd>
+  <dt>decay(seconds)</dt><dd>the time of the fall, fast and then slower, as of a struck thing</dd>
+  <dt>sustain(level)</dt><dd>where the fall ends, from 0 to 1. Without it, that is 0. Without a <code>decay</code>, where it rises to</dd>
+  <dt>release(seconds)</dt><dd>the time in which it goes to 0 when the note is over</dd>
+</dl>
+<!-- LIVE_SHAPES_END -->
 
 ```text
 attack(0.01).decay(0.2).sustain(0.5).release(0.6)   // keys
@@ -108,7 +110,7 @@ is let go within 5 ms, so that it does not click. That is also so for
 With an input `envelope`, a sound says what shape it has by itself, and the score can
 change each part of it, with the same words:
 
-```text
+```mini
 sound keys(pitch, envelope = attack(0.005).decay(0.3).sustain(0.4).release(0.2)) {
   output 0.3 * saw(pitch).lpf(300 + 3000 * envelope) * envelope;
 }
@@ -140,17 +142,20 @@ the other methods for samples do nothing.
 
 ## Ready parts
 
-| Part | Gives |
-|---|---|
-| `sine(pitch, bend = 0)`, also `saw`, `square` and `tri` | a wave from -1 to 1. `bend` shifts its place, in turns, so another wave can bend it |
-| `noise()` | noise from -1 to 1. Every note has the same, and two in one sound differ |
-| `.lpf(cutoff, q = 0.707)`, also `.hpf` and `.bpf` | what stands before the dot, through a filter |
-| `.gain(amount)` | what stands before the dot, times `amount` |
-| `.ago(time)` | what stands before the dot, as it was `time` seconds ago |
-| `.warm(amount)` | what stands before the dot, with what is loud in it rounded. More is rounder and louder |
-| `.fold(amount)` | what stands before the dot, with what is loud in it turned back, again and again |
-| `.crush(bits)` | what stands before the dot, rounded to steps of loudness. Fewer bits are rougher |
-| `.rate(hertz)` | what stands before the dot, taken so many times a second, each value held until the next |
+<!-- LIVE_PARTS_START -->
+<dl>
+  <dt>sine(pitch, bend = 0), also saw, square and tri</dt><dd>a wave from -1 to 1. <code>bend</code> shifts its place, in turns, so another wave can bend it</dd>
+  <dt>noise()</dt><dd>noise from -1 to 1. Every note has the same, and two in one sound differ</dd>
+  <dt>.lpf(cutoff, q = 0.707), also .hpf and .bpf</dt><dd>what stands before the dot, through a filter</dd>
+  <dt>.gain(amount)</dt><dd>what stands before the dot, times <code>amount</code></dd>
+  <dt>max(a, b), also min</dt><dd>the larger of two values at each moment, or the smaller</dd>
+  <dt>.ago(time)</dt><dd>what stands before the dot, as it was <code>time</code> seconds ago</dd>
+  <dt>.warm(amount)</dt><dd>what stands before the dot, with what is loud in it rounded. More is rounder and louder</dd>
+  <dt>.fold(amount)</dt><dd>what stands before the dot, with what is loud in it turned back, again and again</dd>
+  <dt>.crush(bits)</dt><dd>what stands before the dot, rounded to steps of loudness. Fewer bits are rougher</dd>
+  <dt>.rate(hertz)</dt><dd>what stands before the dot, taken so many times a second, each value held until the next</dd>
+</dl>
+<!-- LIVE_PARTS_END -->
 
 `sawtooth` and `triangle` are other names of `saw` and `tri`.
 
@@ -162,14 +167,45 @@ voice stays in use until it is quiet.
 
 Each time a part is written it is a separate one. Use `let` to use one twice.
 
-Numbers are written as in Mini, also `.5`. `+ - * /` and brackets calculate. Nothing can be divided by a value that moves.
+Numbers are written as in Mini, also `.5`. `+ - * /` and brackets calculate.
+
+## Divide, max and min
+
+`max(a, b)` is the larger of two values at each moment, and `min(a, b)` the smaller. Both values can move:
+
+- `max(x, 0.25)` never goes below 0.25, and `min(x, 1)` never above 1. `min(max(x, -1), 1)` keeps `x` between them.
+- `max(x, -x)` is how far `x` is from 0. Through a slow filter that is how loud it is.
+
+What is divided by its own loudness is always about as loud:
+
+```mini
+sound even(signal) {
+  let loudness = max(signal, -signal).lpf(5);
+  output 0.3 * signal / max(loudness, 0.25);
+}
+
+note("[a3,e4] c4 [g3,d4] b3").s("marimba").gain("1 0.3").even()
+```
+
+- **A divisor that can come to 0 is refused**, as nobody can say how loud that gets. `1 / decay(1)` ends at 0, and an input can
+  be anything. Say how low it goes: `1 / max(decay(1), 0.01)`. A value like `2 + sine(1)`, which goes from 1 to 3, needs
+  nothing. It has to stay 0.001 or more away from 0.
+- **That number is also how much louder it can get.** Over 0.25 nothing gets more than 4 times as loud. It counts most where a
+  note starts: `loudness` is still near 0 there. With 0.01 the start can be 100 times as loud.
+- `1 / pitch` is the time of one turn, for a string: `self.ago(1 / max(pitch, 20))`. The 20 says that it is never longer than
+  a twentieth of a second.
+- They are exact, as `+` is. So a hard edge at a high pitch has tones that belong to no pitch: for a loud sound with
+  round edges take `.warm`.
+- `max` and `min` stand alone, as `sine(pitch)` does: `max(x, 1)` and not `x.max(1)`.
+
+[`loudness.mini`](../examples/instruments/loudness.mini) has an even marimba, a string, a pulse and a hollow bell.
 
 ## Warm and fold
 
 Both bend a wave, which gives it overtones that it did not have. `warm` is a tube or a tape,
 and `fold` rings like metal:
 
-```text
+```mini
 sound bass(pitch, drive = 2) {
   output 0.4 * sine(pitch).warm(drive) * decay(0.6);
 }
@@ -257,7 +293,7 @@ sound drop(pitch) {
   to stay at one level, and fades out after the note, by 10 dB a second. One that surely gets
   weaker at each turn is never turned down. Its end takes at most 100 seconds. Nobody can
   be sure of a loop whose level a score sets, or of one with a filter in which a cutoff, a
-  `q` or a time moves or is set by a score.
+  `q` or a time moves or is set by a score, of one in which `max` or `min` has two pasts, or of one that divides by its own past.
 - The note rings until its past is silent. If its own sound does not end by itself, as
   `sine(pitch)` without a shape, it stops with the note, and its echoes with it.
 
@@ -269,7 +305,7 @@ after the phrase.
 A sound with an input `signal` can stand after a phrase, as a method. All notes of
 the phrase, chords too, go through it together:
 
-```text
+```mini
 sound echo(signal, time, level = 0.6) {
   output signal + level * self.ago(time).lpf(1500);
 }
@@ -300,6 +336,11 @@ be left out from the end, and has that value while a pattern rests.
   while the second step lasts, the echo of the first note too. `.fadeOut(4)` after an echo
   fades the echo as well. `.pan` and `.jux` after an effect turn down the far ear and leave the near
   one as it is. Before it they move each note from ear to ear, which is up to 3 dB louder at a side.
+- **An effect hears the room and the delay before it.** `.room(0.5).crunch()` bends the room too,
+  and `.crunch().room(0.5)` puts what is bent into a clean room. For this the effect has a room or a
+  delay of its own, which sounds like the one that the rest of the score shares. The `delay(...)` and
+  the `bpm(...)` of the score set it too. An effect that only adds and scales, as an echo does,
+  sounds the same either way.
 - **A method about time moves patterns and not the seconds.** `x.echo(0.3).fast(2)`
   plays twice as many notes, and the echo stays at 0.3 seconds. The steps of a pattern in the
   brackets move as those of a `.gain` do.
@@ -311,7 +352,8 @@ be left out from the end, and has that value while a pattern rests.
 - **What changes does not click.** Levels go to a new value in 3 ms, and a time that jumps
   fades to its new place in 10 ms. `.duck` after an effect turns the whole down, also a `bd` in it.
 - **An echo rings on after its section and after the score**, as after a note. A sound that never ends
-  by itself, as one with `noise()`, stops with its section.
+  by itself, as one with `noise()`, stops with its section, or later, when nothing plays into it
+  any more: a note, an echo, or a `.room` or `.delay` before it that still rings.
 
 A sound with the name of a method, such as `gain`, comes before the method. Only the
 methods about time, `.every`, `.jux`, `.off`, `.superimpose`, `.s` and `.param` keep their names: a
@@ -319,7 +361,6 @@ score that uses one of them cannot have a sound with a `signal` that is called s
 
 What is not possible yet is refused, with the reason:
 
-- `.room` and `.delay` before it. After it they work.
 - A shape or an input `pitch` in a sound that stands after a phrase.
 
 ## Parts of your own
@@ -358,7 +399,7 @@ name of a ready part and replaces it below that line. `soften` can also stand
   from such an input stays at 2. There is no such limit after a phrase.
 - All times ago of a text add up to at most 348 seconds, which take 64 MB. One in a sound
   that notes play counts 12 times, as each of 12 notes keeps its own past. One after a phrase
-  counts twice, for two ears.
+  counts twice, for two ears. A `.delay` before an effect counts 4 seconds, and a `.room` 0.6.
 - At most 64 sounds stand after phrases, counted after the names of the score are written out.
 - Values are nested less than 128 deep, counted in the same way.
 

@@ -15,6 +15,10 @@ Sounds of your own go above the score, in the
 
 In the live app, open **Help** and select an example; it plays at once:
 
+- [A beep and an echo](../examples/instruments/beep.mini),
+  [five sounds](../examples/instruments/five.mini) and
+  [sounds after a phrase](../examples/instruments/echoes.mini) define their own
+  sounds above the score, in the [sound notation](sound-notation.md).
 - [Rotating ratchets](../examples/iter-and-ply.mini) pairs `.iter(4)` cyclic
   rotation on the pluck with `.every(4, ply(2))` percussion ratchets, `@n`
   duration weights, and voiced extended chords.
