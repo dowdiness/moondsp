@@ -402,6 +402,26 @@ fn probe_ago() -> Double {
 }
 
 ///|
+/// Both curves, with amounts and samples of any size, and a new note.
+fn probe_waveshaper() -> Double {
+  let mut sum = 0.0
+  for curve in [@dsp.Curve::Warm, Fold] {
+    let shaper = @dsp.Waveshaper(curve)
+    for i in 0..<400 {
+      let sample = Float::from_int(i % 40 - 20) * 0.1
+      sum += shaper
+        .tick(sample, amount=Float::from_int(i - 20) * 0.03)
+        .to_double()
+      if i == 200 {
+        shaper.reset()
+      }
+    }
+    sum += shaper.tick((0.0 : Float) / 0.0, amount=1.0).to_double()
+  }
+  sum
+}
+
+///|
 fn main {
   let ints : Array[Int32?] = [
     for i in 0..<16 => if i % 3 == 0 { Some(i) } else { None }
@@ -444,6 +464,7 @@ fn main {
     probe_oscillator() +
     probe_fractional_delay() +
     probe_ago() +
+    probe_waveshaper() +
     (probe_hit_voice() catch { _ => abort("a probe setting was refused") }) +
     probe_voice_parts() +
     probe_euclid_random() +

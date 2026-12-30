@@ -1,4 +1,4 @@
-# ADR-0061: Two versions of a score are compared as they play
+# ADR-0062: Two versions of a score are compared as they play
 
 - **Status:** Accepted
 - **Date:** 2026-12-30

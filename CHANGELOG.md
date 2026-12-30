@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Warm and fold
+
+- A sound can bend a wave: `.warm(amount)` rounds what is loud, and `.fold(amount)` turns it back, again and
+  again ([how to use them](docs/sound-notation.md#warm-and-fold)). The amount can be an input, a shape or a wave.
+  With them, `Signal` has `warm` and `fold`, and `dsp` has `Waveshaper` and `Curve` (#841).
+- **Breaking:** `NodeKind` has one more, `Waveshape`.
+
 ### One layout of a score
 
 Sound and timing are as before ([the design](docs/plans/2026-12-30-one-layout-of-a-score.md)). A compiled score is a
@@ -143,7 +150,7 @@ Sound and timing are as before
 - `--loop` writes one pass of a score that repeats, with what rings into it, so
   that it can be played over and over.
 - `--compare old.mini` also says what a change did to the sound (#810,
-  [ADR-0061](docs/decisions/0061-two-versions-are-compared-as-they-play.md)): how much louder each edited
+  [ADR-0062](docs/decisions/0062-two-versions-are-compared-as-they-play.md)): how much louder each edited
   line is and where, its other notes, and what it does to the lines that were not edited. The old version may be
   `-`, as from `git show`.
 - `Cue::with_tempo` gives the same cue at another tempo. In `mini`, `ScoreLayer::code` and

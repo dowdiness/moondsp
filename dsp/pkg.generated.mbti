@@ -153,6 +153,14 @@ pub fn Bpm::Bpm(Double) -> Self raise DspValueError
 pub fn Bpm::assume_valid(Double) -> Self
 pub fn Bpm::default() -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) enum Curve {
+  Warm
+  Fold
+}
+pub fn Curve::most_gain(Self, Double) -> Double
+pub fn Curve::most_level(Self, Double, amount~ : Double) -> Double
+
 type CutoffFrequency
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::nearest_hz(Float, SampleRate) -> Self
@@ -602,6 +610,11 @@ pub(all) enum Waveform {
   Square
   Triangle
 }
+
+type Waveshaper
+pub fn Waveshaper::Waveshaper(Curve) -> Self
+pub fn Waveshaper::reset(Self) -> Unit
+pub fn Waveshaper::tick(Self, Float, amount~ : Float) -> Float
 
 // Type aliases
 

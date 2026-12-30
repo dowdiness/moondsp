@@ -258,6 +258,7 @@ priv enum BuilderNodeSpec {
   Delay(Int32, Double, Double?, Double?)
   Ago(Int32, Int32, Double)
   Clip(Int32, Double)
+  Waveshape(Int32, @dsp.Curve, Int32)
   Pan(Int32, Double)
   StereoMixdown(Int32)
 }
@@ -548,6 +549,8 @@ fn materialize_indexed_node(
     Ago(input, time, longest) =>
       @model.DspNode::ago(input=dense[input], time=dense[time], longest~)
     Clip(input, threshold) => @model.DspNode::clip(dense[input], threshold)
+    Waveshape(input, curve, amount) =>
+      @model.DspNode::waveshape(dense[input], curve, dense[amount])
     Pan(input, position) => @model.DspNode::pan(dense[input], position)
     StereoMixdown(input) => @model.DspNode::stereo_mixdown(dense[input])
   }
@@ -1233,6 +1236,37 @@ pub fn[K] Signal::clip(
   let out = self.builder.add_node(Clip(id, threshold_v))
   self.builder.attach_bind(out.id, Threshold, threshold_b)
   out
+}
+
+///|
+fn[K] Signal::waveshape(
+  self : Signal[K],
+  curve : @dsp.Curve,
+  amount : &SignalInput,
+) -> Signal[K] {
+  guard self.id is Some(id) else { return self }
+  guard self.builder.moving_input(amount, argument="amount") is Some(amount) else {
+    return { ..self, id: None, }
+  }
+  self.builder.add_node(Waveshape(id, curve, amount))
+}
+
+///|
+/// Round what is loud, which adds overtones. Full scale stays full scale, and what is quiet
+/// gets louder, by up to `sqrt(1 + amount²)`.
+///
+/// The amount goes from 0 to 100 and can move at every sample. As with `Signal::fold`,
+/// the wave comes out half a sample later, and an amount of 0 still takes 2 dB at 10 kHz.
+pub fn[K] Signal::warm(self : Signal[K], amount : &SignalInput) -> Signal[K] {
+  self.waveshape(Warm, amount)
+}
+
+///|
+/// Turn back what is loud, again and again: with the amount 1 full scale is at the top, with
+/// 2 it is back at 0, with 3 at -1, and so on. The amount goes from 0 to 100 and can
+/// move at every sample.
+pub fn[K] Signal::fold(self : Signal[K], amount : &SignalInput) -> Signal[K] {
+  self.waveshape(Fold, amount)
 }
 
 ///|
