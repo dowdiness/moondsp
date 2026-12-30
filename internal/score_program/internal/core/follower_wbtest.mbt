@@ -61,11 +61,20 @@ fn TestScore::fixed(
 ///|
 /// A route with these controls, the innermost first.
 fn TestScore::route(self : TestScore, controls : Array[Node]) -> Route {
+  self.route_through(controls.map(control => Control(control)))
+}
+
+///|
+/// A route through these, the innermost first.
+fn TestScore::route_through(
+  self : TestScore,
+  stands : Array[@layout.StepStands],
+) -> Route {
   let mut step = @layout.no_step
-  for control in controls.rev() {
+  for stands in stands.rev() {
     let record : @layout.StepRecord = {
       outward: step,
-      stands: Control(control),
+      stands,
       clock: @layout.no_clock,
     }
     step = @layout.RouteStep(self.add(record.to_words()))
