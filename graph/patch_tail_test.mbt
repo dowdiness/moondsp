@@ -302,3 +302,27 @@ test "prop: nothing is heard of a click in a loop after the tail" {
   // It is not far above what is heard.
   assert_true(tightest > 0.7)
 }
+
+///|
+test "a bend ends with what it bends, and makes a loop longer" {
+  let struck = (p : @graph.PatchBuilder[Ctl]) => {
+    p.sine(440.0) * p.decay(gate=p.gate(Gate("gate")), time=0.3)
+  }
+  assert_near(tail_of(p => struck(p).warm(p.sine(1.0))), 0.3)
+  assert_near(tail_of(p => struck(p).fold(3.0)), 0.3)
+  let loop_ = (gain : Double, amount : Double) => {
+    tail_of(p => {
+      p.feedback(past => {
+        struck(p) + past.ago(0.1, longest_s=0.1).warm(amount).gain(gain)
+      })
+    })
+  }
+  // 0.25 * sqrt(1 + 3) is 0.5.
+  let as_loud = tail_of(p => {
+    p.feedback(past => struck(p) + past.ago(0.1, longest_s=0.1).gain(0.5))
+  })
+  guard as_loud is Some(as_loud) else { fail("it ends") }
+  assert_near(loop_(0.25, 3.0.sqrt()), as_loud)
+  // 0.5 * 2
+  assert_true(loop_(0.5, 1.7320509) is None)
+}

@@ -49,6 +49,7 @@ pub(all) enum DspNode[I] {
   Mul(left~ : I, right~ : I)
   Mix(left~ : I, right~ : I)
   Clip(input~ : I, threshold~ : Double)
+  Waveshape(input~ : I, curve~ : @dsp.Curve, amount~ : I)
   Output(input~ : I)
   Pan(input~ : I, position~ : Double)
   StereoMixDown(input~ : I)
@@ -79,6 +80,7 @@ pub fn[I] DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Dou
 pub fn[I] DspNode::shape(attack~ : Double, hold~ : Double, decay~ : Double, sustain~ : Double, release~ : Double, ends_with_note~ : Bool) -> Self[I]
 pub fn[I] DspNode::stereo_mixdown(I) -> Self[I]
 pub fn[I] DspNode::vibrato(rate? : Double, depth? : Double) -> Self[I]
+pub fn[I] DspNode::waveshape(I, @dsp.Curve, I) -> Self[I]
 pub impl[I : Eq] Eq for DspNode[I]
 
 #derive(Eq, @debug.Debug)

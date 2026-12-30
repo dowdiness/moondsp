@@ -51,6 +51,7 @@ TYPES = (
     # The past of a sound, and what keeps its loops from growing.
     ("3dsp", "3Ago", ("3Ago3Ago", "3Ago11Ago_2einner", "3Ago18is__valid__longest")),
     ("3dsp", "12LoopLoudness", ("12LoopLoudness12LoopLoudness",)),
+    ("3dsp", "10Waveshaper", ("10Waveshaper10Waveshaper",)),
     # The envelope since #458 stage C1; its setters run during render when a
     # graph sets a parameter.
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
@@ -191,6 +192,7 @@ REQUIRED_BY_TYPE = (
         ),
     ),
     ("3dsp", "3Ago", ("set__times", "reach", "read", "write", "reset")),
+    ("3dsp", "10Waveshaper", ("tick",)),
     ("3dsp", "12LoopLoudness", ("limit",)),
     ("3dsp", "5Decay", ("tick", "set__time")),
     (
@@ -231,8 +233,9 @@ NON_ALLOCATING = {
     # Count bits, with __builtin_popcount where the C compiler has it.
     "moonbit_popcnt32",
     "moonbit_popcnt64",
-    # C's square root, which `math.pow` uses for a decay's pace.
+    # C's square roots: `math.pow` uses one for a decay's pace, a `Waveshaper` the other.
     "sqrt",
+    "sqrtf",
     "moonbit_panic",
     "moonbit_ctz32",
     "moonbit_ctz64",
