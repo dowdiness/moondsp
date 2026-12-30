@@ -237,7 +237,7 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
 ///|
 test "follow controls accept dense and sparse IDs up to 128 per instrument" {
   // Dense IDs >= 41 and sparse high IDs are valid ControlSpecs since Follower
-  // indexes its dedicated 2-word follow mask by dense follow slot rather than raw ID.
+  // has the controls it follows by their dense slots rather than by raw ID.
   let spec41 = @palette.ControlSpec(
     "level41",
     key=@control.LocalParam::follow(41).unwrap(),
