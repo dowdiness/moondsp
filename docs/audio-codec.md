@@ -95,7 +95,7 @@ to supply your own bank.
 
 ```moonbit
 let player = @render.player()
-let cue = player.compile("note(\"60 [64 67]\").s(\"piano_c4\")")
+let cue = player.compile(@mini.compile("note(\"60 [64 67]\").s(\"piano_c4\")"))
 cue.start()
 let recording = @render.capture(player, Seconds(1))
 let bytes = recording.wav()
