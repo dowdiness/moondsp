@@ -271,25 +271,23 @@ test "ScoreVM: a stack and a sequence count the frames of their parts" {
 
 ///|
 test "ScoreVM: a choice between two patterns adds one frame to the deeper" {
-  let every = frames => {
+  let note = vm_play("bd")
+  let wide = frames => {
     PatternExpr(
       Combine(
-        Every(
-          vm_play("bd"),
-          PatternExpr(
-            Combine(
-              Stack(
-                ReadOnlyArray::makei(frames, i => {
-                  vm_play("bd", pitch=i.to_double())
-                }),
-              ),
-            ),
-          ),
-          @time.CycleCount(2),
+        Stack(
+          ReadOnlyArray::makei(frames, i => vm_play("bd", pitch=i.to_double())),
         ),
       ),
     )
   }
-  inspect(vm_refused_frames(every(MAX_VM_FRAMES - 1)), content="0")
-  inspect(vm_refused_frames(every(MAX_VM_FRAMES)), content="2049")
+  let every = (base, alternate) => {
+    vm_refused_frames(
+      PatternExpr(Combine(Every(base, alternate, @time.CycleCount(2)))),
+    )
+  }
+  inspect(every(note, wide(MAX_VM_FRAMES - 1)), content="0")
+  inspect(every(note, wide(MAX_VM_FRAMES)), content="2049")
+  inspect(every(wide(MAX_VM_FRAMES - 1), note), content="0")
+  inspect(every(wide(MAX_VM_FRAMES), note), content="2049")
 }

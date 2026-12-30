@@ -837,11 +837,12 @@ fn NotationCursor::read_explicit_chord_text(self : NotationCursor) -> String {
 }
 
 ///|
-/// The text from the position on, and nothing when the position is not in
-/// the input.
+/// The text from the position on, and nothing when the position is past the
+/// input.
 fn NotationCursor::ahead(self : NotationCursor) -> StringView {
   let end = self.input.length()
-  guard self.pos >= 0 && self.pos <= end else { return "" }
+  guard self.pos >= 0 else { abort("the position is before the input") }
+  guard self.pos <= end else { return "" }
   self.input.unsafe_view(start=self.pos, end~)
 }
 

@@ -300,14 +300,18 @@ test "CostShares: one culprit in both branches of a choice spends the larger, in
     @identity.PatternNodeId::from_string("both"),
     label=None,
   )
-  let once = CostShares::single(culprit, NodeCost::pure())
-  guard once.max_of(once).entries is [(_, either)] else {
-    fail("a culprit has one entry")
+  let small = CostShares::single(culprit, NodeCost::pure())
+  let large = CostShares::single(culprit, NodeCost::pure() + NodeCost::pure())
+  let events = (shares : CostShares) => {
+    guard shares.entries is [(_, cost)] else { fail("a culprit has one entry") }
+    cost.events.anywhere
   }
-  inspect(either.events.anywhere, content="2")
-  guard CostShares::merge([..once.entries, ..once.entries]).entries
-    is [(_, both)] else {
-    fail("a culprit has one entry")
-  }
-  inspect(both.events.anywhere, content="4")
+  inspect(events(small), content="2")
+  inspect(events(large), content="4")
+  inspect(events(small.max_of(large)), content="4")
+  inspect(events(large.max_of(small)), content="4")
+  inspect(
+    events(CostShares::merge([..small.entries, ..large.entries])),
+    content="6",
+  )
 }
