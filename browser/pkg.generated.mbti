@@ -70,8 +70,6 @@ pub fn player_right_sample(Int32) -> Double
 
 pub fn player_sample_position() -> Double
 
-pub fn player_set_gain(Double) -> Bool
-
 pub fn player_signal_clear() -> Unit
 
 pub fn player_signal_count() -> Int32

@@ -14,14 +14,12 @@ fn browser_plays_offline_render(
     @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store),
     @presets.standard(),
   )
-  assert_true(player.set_gain(0.3))
   player.compile(@mini.compile(source)).start()
   let samples = @render.capture(
       player,
       @render.Frames((blocks * 128).to_int64()),
     ).samples
   assert_true(player_init(128))
-  assert_true(player_set_gain(0.3))
   assert_eq(submit_for_test(source), Accepted)
   let mut energy = 0.0
   for block in 0..<blocks {

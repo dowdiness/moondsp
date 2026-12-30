@@ -6,7 +6,6 @@ import type { PlayerSnapshot, Refusal } from "./playback-protocol";
 type ProgramExports = WebAssembly.Exports & {
   sample_store_init(sampleRate: number): number;
   player_init(blockSize: number): number;
-  player_set_gain(gain: number): number;
   player_process(): number;
   player_left_sample(index: number): number;
   player_right_sample(index: number): number;

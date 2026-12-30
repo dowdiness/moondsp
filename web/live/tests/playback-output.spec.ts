@@ -24,7 +24,6 @@ function reference(text: string, rate: number): number[] {
   const program = new ScoreProgram(wasm, rate, () => {});
   const score = program.compile(textOf(text));
   if (!("words" in score)) throw Error(score.message);
-  program.wasm.player_set_gain(0.6);
   program.take(score, "beginning");
   const samples: number[] = [];
   for (let block = 0; block < BLOCKS; block++) {

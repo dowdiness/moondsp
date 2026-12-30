@@ -220,9 +220,3 @@ pub fn player_error_length() -> Int32 {
 pub fn player_error_char(i : Int32) -> Int32 {
   playback_host.last_error.get(i).map_or(0, UInt16::to_int)
 }
-
-///|
-#export_name("player_set_gain")
-pub fn player_set_gain(gain : Double) -> Bool {
-  playback_host.state.player() is Some(player) && player.set_gain(gain)
-}

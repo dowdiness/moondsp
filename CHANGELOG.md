@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### One level for a score
+
+- **Breaking:** a score is as loud in the live editor and in `@render` as in a file of the `moondsp` command,
+  sample by sample. Each had a level of its own: 0.6, 0.5 and 0.3. Now all have that of the command, which is
+  6 dB less than before in the editor, and 4.4 dB less in `@render`. So a score that the command calls free of
+  clipping does not clip in the editor any more, and `master` acts on it in the same way.
+  `Player::set_gain(0.5)` gives what `@render` gave before.
+- `Player::gain` is the output gain.
+- **Breaking:** the browser program has no `player_set_gain`.
+
 ### Warm and fold
 
 - A sound can bend a wave: `.warm(amount)` rounds what is loud, and `.fold(amount)` turns it back, again and

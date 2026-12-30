@@ -8,9 +8,6 @@ const BLOCK : Int32 = @check.BLOCK
 pub using @plan {type Extent}
 
 ///|
-const LOOP_GAIN : Double = 0.3
-
-///|
 #derive(Eq, @debug.Debug)
 pub(all) struct Section {
   part : String
@@ -180,7 +177,7 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
   } else {
     None
   }
-  let meter = Meter(spec)
+  let meter = Meter(spec, player.gain())
   let lead = self.start_cue(spec.from)
   let frame_of = (at : Int64) => (at - spec.from).to_int()
   player.observe_onsets(
@@ -216,7 +213,6 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
 /// Play what comes before the frame `at`, as far as it is still heard there.
 fn Job::start_cue(self : Job, at : Int64) -> @player.Lead raise RenderFailure {
   let { player, cue, song, .. } = self.accepted
-  guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }
   let lead = cue.start_at(song, at) catch {
     error => raise RenderFailure::Start(error)
   }

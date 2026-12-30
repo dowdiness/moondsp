@@ -145,6 +145,7 @@ pub fn Player::control(Self, instrument~ : StringView, name~ : StringView) -> In
 pub fn Player::cue_from_words(Self, FixedArray[Int32], sounds? : @sound_bank.Sounds) -> Cue raise CompileError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::effects_sound(Self) -> Bool
+pub fn Player::gain(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
 pub fn Player::observe_onsets(Self, ((Int64, @scheduler.Onset) -> Unit)?) -> Unit
 pub fn Player::observe_signals(Self, ((Int64, Int64, Int64, Double, Double) -> Unit)?) -> Unit

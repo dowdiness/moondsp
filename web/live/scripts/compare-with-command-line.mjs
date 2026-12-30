@@ -12,8 +12,6 @@ import { ScoreProgram } from "../src/score-program.ts";
 import { BLOCK_FRAMES } from "../../sound-ring.js";
 
 const RATE = 48000;
-/** That of the command line. The editor is louder. */
-const GAIN = 0.3;
 /** One step of a 16-bit sample, and what the two targets round differently. */
 const NEAR = 1.01 / 32768;
 
@@ -34,7 +32,6 @@ function prepared(text) {
 class Editor {
   program = new ScoreProgram(wasm, RATE, () => {});
   constructor(text) {
-    this.program.wasm.player_set_gain(GAIN);
     this.take(text, "beginning");
   }
   take(text, from) {

@@ -1,8 +1,4 @@
 ///|
-/// Standard output level for both real-time playback and file rendering.
-pub const DEFAULT_GAIN : Float = 0.5
-
-///|
 /// The stereo mix and its two sends. Each performance owns one bus and
 /// reuses all of its buffers across blocks.
 pub struct Bus {

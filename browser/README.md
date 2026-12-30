@@ -45,7 +45,7 @@ In moondsp's layered design, `browser` is what a page, a worker or an AudioWorkl
 | **Graph Host (Input & Controls)** | `graph_host_clear_input`, `graph_host_push_char`, `graph_host_begin_update`, `graph_host_push_update`, `graph_host_update` | Push graph JSON or atomically apply a bounded numeric update batch |
 | **Graph Host (Render & Errors)** | `graph_host_process`, `graph_host_sample`, `graph_host_error_length`, `graph_host_error_char`, `graph_host_error_code`, `graph_host_error_node_index` | Render 128-sample block, retrieve output samples, read primitive error fields |
 | **Scores** | `score_text_clear`, `score_text_push`, `score_compile`, `score_word_count`, `score_word`, `score_words_expect`, `score_word_push`, `score_take`, `score_restart` | Compile a text to numbers, and play the score that they are, here or in another instance |
-| **Scheduler Playback** | `player_init`, `player_process`, `player_left_sample`, `player_right_sample`, `player_set_gain` | Stereo rendering |
+| **Scheduler Playback** | `player_init`, `player_process`, `player_left_sample`, `player_right_sample` | Stereo rendering |
 | **Scheduler Status** | `player_state`, `player_mode`, `player_bpm`, `player_sample_position`, `player_cycle_position`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, and dropped notes without exposing route internals |
 | **Playback Diagnostics** | `player_error_length`, `player_error_char` | Diagnostic messages for playback host inspection |
 
@@ -229,7 +229,7 @@ Author `bpm(90);` in source; omission means 120 BPM, with four beats per
 cycle. Patterns repeat, arrangements are finite unless suffixed with
 `.repeat()`. Repetition preserves release and effect tails. Restart clears
 them only after the new source has been accepted.
-Submit tempo changes with the score. `player_set_gain` controls output gain independently.
+Submit tempo changes with the score.
 
 ## Demo and proof harnesses
 

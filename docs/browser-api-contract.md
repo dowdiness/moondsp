@@ -787,7 +787,7 @@ scheduler pattern/song playback (production `browser/`, moonbit_dsp.wasm):
   player_onset_enable, player_onset_count, player_onset_field, player_onset_clear,
   player_signal_enable, player_signal_count, player_signal_field, player_signal_clear,
   player_error_length, player_error_char,
-  player_bpm, player_set_gain
+  player_bpm
 
 proof-graph harness (test-only `browser_test/`, moonbit_dsp_test.wasm):
   proof_reset, proof_init, proof_process, proof_action,
@@ -1390,8 +1390,8 @@ lead at the rate of the audio: the rest of the old run and the beginning of a ne
 - Edges in the middle of the music are faded over one block. The first block of a run
   is not, as that would take the edge off a drum.
 
-The engine plays at a level of 0.6. `player_set_gain` takes a value from 0 to 1 and refuses
-others, non-finite ones included, with false. `processor.js` has its own messages for
+A score is as loud as in a file that the command line writes, sample by sample. The page has no
+level of its own. `processor.js` has its own messages for
 the demos, such as `set-freq`, `set-gain`, `set-pan`, `set-delay-samples`, `set-cutoff`, and those
 that queue graphs.
 

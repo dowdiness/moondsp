@@ -6,7 +6,6 @@ import { compile, RATE, ScorePlayer, wasm } from "./score-player";
 /** A score that is started and played by itself, block by block. */
 function alone(text: string, blocks: number): number[] {
   const program = new ScoreProgram(wasm, RATE, () => {});
-  program.wasm.player_set_gain(0.6);
   expect(program.take(compile(text), "beginning")).toBeNull();
   const heard: number[] = [];
   for (let block = 0; block < blocks; block++) {
