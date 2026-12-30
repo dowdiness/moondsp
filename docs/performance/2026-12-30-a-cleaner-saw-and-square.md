@@ -19,7 +19,7 @@ Two kinds of movement gain less, in a model of the same arithmetic:
 
 - An offset that is new noise at every sample is no smooth movement. Below 8 kHz a square at 110 to
   1760 Hz is 0 to 3 dB further from the exact wave than with no rounding. An offset held for 48 samples
-  or more, then moved at once, is 4 to 15 dB nearer to it.
+  or more, then moved at once, is 3 to 15 dB nearer to it.
 - `Oscillator::tick_pulse` does not count the movement of the width. At up to 20 Hz that costs 2 dB at most. A width that
   another wave moves by 0.4 at the pitch leaves −21 to −33 dB, against −31 to −44 dB if it were counted.
 
@@ -36,4 +36,4 @@ fastest of 4 rounds on a shared and busy machine:
 | sine | 2.60 | 3.06 | 2.05 | 2.48 |
 
 A block lasts 2,667 µs, so a voice takes at most 0.04% more of it. A sine called directly
-(`Oscillator::tick_sine`) costs the same as before, 2.8 ns a sample on both sides.
+(`Oscillator::tick_sine`) costs the same as before, about 2.7 ns a sample on both sides.
