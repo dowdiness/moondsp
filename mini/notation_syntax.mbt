@@ -837,122 +837,52 @@ fn NotationCursor::read_explicit_chord_text(self : NotationCursor) -> String {
 }
 
 ///|
+/// The text from the position on, and nothing when the position is past the
+/// input.
+fn NotationCursor::ahead(self : NotationCursor) -> StringView {
+  let end = self.input.length()
+  guard self.pos >= 0 else { abort("the position is before the input") }
+  guard self.pos <= end else { return "" }
+  self.input.unsafe_view(start=self.pos, end~)
+}
+
+///|
+/// Pass `word`, which stands at the position, and give its text.
+fn NotationCursor::take(self : NotationCursor, word : StringView) -> String {
+  self.pos += word.length()
+  word.to_owned()
+}
+
+///|
 /// Read a note name text: letter (A-G) + optional accidental (#/b) + optional signed octave digits.
 /// Unlike read_ident(), this includes accidentals which are not alphanumeric.
 fn NotationCursor::read_note_name_text(self : NotationCursor) -> String {
-  let start = self.pos
-  // Read root note letter (must start with A-G)
-  if !self.at_end() {
-    let c = self.input[self.pos]
-    if (c >= 'a' && c <= 'g') || (c >= 'A' && c <= 'G') {
-      self.pos += 1
-    } else {
-      return self.input[start:self.pos].to_owned()
-    }
-  }
-  // Read optional accidental(s)
-  while !self.at_end() {
-    let c = self.input[self.pos]
-    if c == '#' || c == 'b' {
-      self.pos += 1
-    } else {
-      break
-    }
-  }
-  // Read optional signed octave digits
-  if !self.at_end() && self.input[self.pos] == '-' {
-    self.pos += 1
-  }
-  while !self.at_end() {
-    let c = self.input[self.pos]
-    if c >= '0' && c <= '9' {
-      self.pos += 1
-    } else {
-      break
-    }
-  }
-  self.input[start:self.pos].to_owned()
+  guard self.ahead() =~ (re"^[A-Ga-g][#b]*-?[0-9]*" as name) else { return "" }
+  self.take(name)
 }
 
 ///|
 /// Read a named chord (including alterations, additions, omissions, and slash
 /// bass) or a complete brace-delimited explicit voicing.
+///
+/// A slash followed by a letter begins a slash-chord bass (`/G`, `/C#`,
+/// `/Bb`); a slash followed by digits stays outside the atom as `/n` slow.
 fn NotationCursor::read_chord_name_text(self : NotationCursor) -> String {
-  if !self.at_end() && self.input[self.pos] == '{' {
+  if self.next_is('{') {
     return self.read_explicit_chord_text()
   }
-  let start = self.pos
-  // Read root note letter (must start with A-G)
-  if !self.at_end() {
-    let c = self.input[self.pos]
-    if (c >= 'a' && c <= 'g') || (c >= 'A' && c <= 'G') {
-      self.pos += 1
-    } else {
-      return self.input[start:self.pos].to_owned()
-    }
+  guard self.ahead() =~ (
+    re"^[A-Ga-g][#b]*[A-Za-z0-9+#ø]*(/[A-Za-z][A-Za-z0-9#]*)?" as name
+  ) else {
+    return ""
   }
-  // Read optional accidental(s)
-  while !self.at_end() {
-    let c = self.input[self.pos]
-    if c == '#' || c == 'b' {
-      self.pos += 1
-    } else {
-      break
-    }
-  }
-  // Read quality suffix and modifiers (including `#` alterations)
-  while !self.at_end() {
-    let c = self.input[self.pos]
-    if (c >= 'a' && c <= 'z') ||
-      (c >= 'A' && c <= 'Z') ||
-      (c >= '0' && c <= '9') ||
-      c == '+' ||
-      c == '#' ||
-      c == 'ø' {
-      self.pos += 1
-    } else {
-      break
-    }
-  }
-  // A slash followed by a letter begins a slash-chord bass (`/G`, `/C#`,
-  // `/Bb`); a slash followed by digits stays outside the atom as `/n` slow.
-  if !self.at_end() &&
-    self.input[self.pos] == '/' &&
-    self.pos + 1 < self.input.length() {
-    let next = self.input[self.pos + 1]
-    if (next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') {
-      self.pos += 1
-      while !self.at_end() {
-        let c = self.input[self.pos]
-        if (c >= 'a' && c <= 'z') ||
-          (c >= 'A' && c <= 'Z') ||
-          (c >= '0' && c <= '9') ||
-          c == '#' {
-          self.pos += 1
-        } else {
-          break
-        }
-      }
-    }
-  }
-  self.input[start:self.pos].to_owned()
+  self.take(name)
 }
 
 ///|
 fn NotationCursor::read_ident(self : NotationCursor) -> String {
-  let start = self.pos
-  while !self.at_end() {
-    let c = self.input[self.pos]
-    if (c >= 'a' && c <= 'z') ||
-      (c >= 'A' && c <= 'Z') ||
-      c == '_' ||
-      (c >= '0' && c <= '9' && self.pos > start) {
-      self.pos += 1
-    } else {
-      break
-    }
-  }
-  self.input[start:self.pos].to_owned()
+  guard self.ahead() =~ (re"^[A-Za-z_][A-Za-z0-9_]*" as name) else { return "" }
+  self.take(name)
 }
 
 ///|

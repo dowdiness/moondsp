@@ -51,46 +51,31 @@ fn CostShares::has_named_reference(self : CostShares) -> Bool {
 }
 
 ///|
-fn CostShares::merge(entries : Array[(CostCulprit, NodeCost)]) -> CostShares {
-  let merged : Map[CostCulprit, NodeCost] = Map([])
+/// One entry a culprit: `join` puts the costs of the same culprit together.
+fn CostShares::joined(
+  entries : Iter[(CostCulprit, NodeCost)],
+  join : (NodeCost, NodeCost) -> NodeCost,
+) -> CostShares {
+  let shares : Map[CostCulprit, NodeCost] = Map([])
   for (culprit, cost) in entries {
-    merged.update(culprit, prev => {
-      match prev {
-        Some(existing) => Some(existing + cost)
-        None => Some(cost)
-      }
-    })
+    shares[culprit] = match shares.get(culprit) {
+      Some(so_far) => join(so_far, cost)
+      None => cost
+    }
   }
-  {
-    entries: ReadOnlyArray::from_array(
-      [
-        for culprit, cost in merged => (culprit, cost)
-      ],
-    ),
-  }
+  { entries: ReadOnlyArray::from_iter(shares.iter()), }
+}
+
+///|
+fn CostShares::merge(entries : Array[(CostCulprit, NodeCost)]) -> CostShares {
+  CostShares::joined(entries.iter(), (a, b) => a + b)
 }
 
 ///|
 fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
-  let merged : Map[CostCulprit, NodeCost] = Map([])
-  for (culprit, cost) in self.entries {
-    merged[culprit] = cost
-  }
-  for (culprit, cost) in other.entries {
-    merged.update(culprit, prev => {
-      match prev {
-        Some(existing) => Some(existing | cost)
-        None => Some(cost)
-      }
-    })
-  }
-  {
-    entries: ReadOnlyArray::from_array(
-      [
-        for culprit, cost in merged => (culprit, cost)
-      ],
-    ),
-  }
+  CostShares::joined(self.entries.iter().concat(other.entries.iter()), (a, b) => {
+    a | b
+  })
 }
 
 ///|
