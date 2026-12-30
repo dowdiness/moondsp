@@ -1,86 +1,3 @@
-// The numbers by which a score has the operations. `ScoreWriter` of `song` writes them.
-
-///|
-pub const TAG_SILENCE : Int32 = 0
-
-///|
-pub const TAG_NOTE : Int32 = 3
-
-///|
-pub const TAG_CHORD : Int32 = 4
-
-///|
-pub const TAG_VOICE : Int32 = 5
-
-///|
-pub const TAG_NUMBER : Int32 = 7
-
-///|
-pub const TAG_SLICE_INDEX : Int32 = 8
-
-///|
-pub const TAG_SIGNAL : Int32 = 9
-
-///|
-pub const TAG_FRAME : Int32 = 10
-
-///|
-pub const TAG_REFERENCE : Int32 = 11
-
-///|
-pub const TAG_STACK : Int32 = 12
-
-///|
-pub const TAG_SEQUENCE : Int32 = 13
-
-///|
-pub const TAG_WEIGHTED : Int32 = 14
-
-///|
-pub const TAG_FAST : Int32 = 15
-
-///|
-pub const TAG_SLOW : Int32 = 16
-
-///|
-pub const TAG_REV : Int32 = 17
-
-///|
-pub const TAG_EUCLID : Int32 = 18
-
-///|
-pub const TAG_DEGRADE : Int32 = 19
-
-///|
-pub const TAG_EVERY : Int32 = 20
-
-///|
-pub const TAG_JUX : Int32 = 21
-
-///|
-pub const TAG_INSTRUMENTS : Int32 = 22
-
-///|
-pub const TAG_SLICE : Int32 = 23
-
-///|
-pub const TAG_CONTROL : Int32 = 25
-
-///|
-pub const TAG_ITER : Int32 = 26
-
-///|
-pub const TAG_PLY : Int32 = 27
-
-///|
-pub const TAG_LOOP_CYCLE : Int32 = 28
-
-///|
-pub const TAG_SCRAMBLE : Int32 = 29
-
-///|
-pub const TAG_SHIFT : Int32 = 30
-
 ///|
 /// What a node of a score does. No case has a payload, since wasm-gc would allocate it at
 /// each read. `Node` has a method for each value.
@@ -102,7 +19,6 @@ pub(all) enum Operation {
   Sequence
   Weighted
   Fast
-  Slow
   Rev
   Euclid
   Degrade
@@ -116,92 +32,49 @@ pub(all) enum Operation {
   LoopCycle
   Scramble
   Shift
-  /// A number that no score has.
-  Unknown
 }
 
 ///|
+/// The number by which a score has it.
 pub fn Operation::code(self : Operation) -> Int32 {
-  match self {
-    Silence => TAG_SILENCE
-    Note => TAG_NOTE
-    Chord => TAG_CHORD
-    Voice => TAG_VOICE
-    Number => TAG_NUMBER
-    SliceIndex => TAG_SLICE_INDEX
-    Signal => TAG_SIGNAL
-    Frame => TAG_FRAME
-    Reference => TAG_REFERENCE
-    Stack => TAG_STACK
-    Sequence => TAG_SEQUENCE
-    Weighted => TAG_WEIGHTED
-    Fast => TAG_FAST
-    Slow => TAG_SLOW
-    Rev => TAG_REV
-    Euclid => TAG_EUCLID
-    Degrade => TAG_DEGRADE
-    Every => TAG_EVERY
-    Jux => TAG_JUX
-    Instruments => TAG_INSTRUMENTS
-    Slice => TAG_SLICE
-    Control => TAG_CONTROL
-    Iter => TAG_ITER
-    Ply => TAG_PLY
-    LoopCycle => TAG_LOOP_CYCLE
-    Scramble => TAG_SCRAMBLE
-    Shift => TAG_SHIFT
-    Unknown => abort("no score has this")
-  }
+  operations.search(self).unwrap()
 }
 
 ///|
-/// By their numbers. Looking one up is faster on wasm-gc than a `match` on the number.
-let operations : FixedArray[Operation] = {
-  let by_code = FixedArray::make(31, Operation::Unknown)
-  for
-    operation in [
-      Operation::Silence,
-      Note,
-      Chord,
-      Voice,
-      Number,
-      SliceIndex,
-      Signal,
-      Frame,
-      Reference,
-      Stack,
-      Sequence,
-      Weighted,
-      Fast,
-      Slow,
-      Rev,
-      Euclid,
-      Degrade,
-      Every,
-      Jux,
-      Instruments,
-      Slice,
-      Control,
-      Iter,
-      Ply,
-      LoopCycle,
-      Scramble,
-      Shift,
-    ] {
-    by_code[operation.code()] = operation
-  }
-  by_code
-}
+/// Each at its number. Looking one up is faster on wasm-gc than a `match` on the number.
+let operations : FixedArray[Operation] = [
+  Silence,
+  Note,
+  Chord,
+  Voice,
+  Number,
+  SliceIndex,
+  Signal,
+  Frame,
+  Reference,
+  Stack,
+  Sequence,
+  Weighted,
+  Fast,
+  Rev,
+  Euclid,
+  Degrade,
+  Every,
+  Jux,
+  Instruments,
+  Slice,
+  Control,
+  Iter,
+  Ply,
+  LoopCycle,
+  Scramble,
+  Shift,
+]
 
 ///|
-pub fn Operation::of_code(code : Int32) -> Operation {
-  operations[code]
-}
-
-///|
-/// Where a score has an operation, as `NodeRecord` writes it. The values say what is played, and members of two scores are
-/// compared by them. The source words say where it was written, or what it was measured to
-/// cost, and nothing that is heard.
+/// Where a score has an operation, as `NodeRecord` writes it. The values say what is played,
+/// and members of two scores are compared by them. The source words say where it was
+/// written, or what it was measured to cost, and nothing that is heard.
 #derive(Eq, Hash)
 pub(all) struct Node(Int32)
 
@@ -398,17 +271,14 @@ pub fn Node::child_at_step(
 // Time.
 
 ///|
-/// How many cycles of the child go by in one, over `rate_den`. A `Slow` has the
-/// reciprocal of its written rate.
+/// How many cycles of the child go by in one, over `rate_den`.
 pub fn Node::rate_num(self : Node, image : ScoreImage) -> Int64 {
-  let rate = self.values(children=1)
-  image.long(if self.operation(image) is Slow { rate + 2 } else { rate })
+  image.long(self.values(children=1))
 }
 
 ///|
 pub fn Node::rate_den(self : Node, image : ScoreImage) -> Int64 {
-  let rate = self.values(children=1)
-  image.long(if self.operation(image) is Slow { rate } else { rate + 2 })
+  image.long(self.values(children=1) + 2)
 }
 
 ///|

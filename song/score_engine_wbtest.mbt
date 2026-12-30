@@ -228,7 +228,7 @@ test "sealing checks final image capacity including follower maxima" {
   let ticks = 240000L * 48000L
   let prefix = song.used
   for delta in [-1, 0, 1] {
-    let used = @build.PROGRAM_WORDS - 13 - test_pool_count + delta
+    let used = @build.PROGRAM_WORDS - 9 - test_pool_count + delta
     let words = FixedArray::make(@build.PROGRAM_WORDS, 0)
     for i in 0..<prefix {
       words[i] = song.words[i]

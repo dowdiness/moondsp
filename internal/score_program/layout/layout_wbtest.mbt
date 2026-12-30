@@ -1,17 +1,10 @@
 ///|
-test "each operation is looked up by the number that a score has for it" {
-  for code, operation in operations {
-    if !(operation is Unknown) {
-      assert_eq(operation.code(), code)
-    }
+test "each operation is looked up by its number" {
+  let image = ScoreImage(FixedArray::makei(operations.length(), i => i))
+  for i, operation in operations {
+    assert_eq(operation.code(), i)
+    assert_eq(Node(i).operation(image), operation)
   }
-  // Those that no score has.
-  @debug.assert_eq(
-    [
-      for code, operation in operations if operation is Unknown => code
-    ],
-    [1, 2, 6, 24],
-  )
 }
 
 ///|
@@ -174,21 +167,20 @@ test "a route goes outward through controls, effects and their clocks" {
 test "what a score needs is read back as it was measured" {
   let measured : MeasuredRecord = {
     ticks: 1L << 40,
-    window: (1L, 120L),
     node_visits: 1,
     note_visits: 2,
     notes_made: 3,
     notes: 4,
     onset_reads: 5,
     depth: 6,
-    comparisons: 7,
+    highest_milli_bpm: 10,
     follower_reads: [8, 9],
   }
   let test_image = TestImage()
   let row = MeasuredRow(test_image.append(measured.to_words()))
   let image = test_image.image()
   assert_eq(row.ticks(image), 1L << 40)
-  assert_eq((row.window_num(image), row.window_den(image)), (1L, 120L))
+  assert_eq(row.highest_milli_bpm(image), 10)
   assert_eq(row.onset_reads(image), 5)
   assert_eq([0, 1].map(pool => row.follower_reads(image, pool)), [8, 9])
 }

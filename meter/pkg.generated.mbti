@@ -9,6 +9,8 @@ import {
 // Values
 pub const DEFAULT_BPM : Double = 120.0
 
+pub const MAX_MILLI_BPM : Int32 = 1000000
+
 pub fn reachable(@time.Rational) -> Reachable?
 
 // Errors

@@ -390,8 +390,7 @@ fn TimeBounds::of_child(
       let weight = ends.end(image, i) - ends.start(image, i)
       self.scaled(num=total.to_int64(), den=weight.to_int64())
     }
-    Fast | Slow =>
-      self.scaled(num=node.rate_num(image), den=node.rate_den(image))
+    Fast => self.scaled(num=node.rate_num(image), den=node.rate_den(image))
     Iter => {
       let pieces = node.iter_pieces(image)
       self.scaled(num=pieces, den=pieces)
@@ -588,7 +587,7 @@ fn CostAnalyzer::cost_of_notes(
     Sequence | Weighted | Euclid =>
       self.cost_of_steps(node, asked).and_each_note()
     Every => self.cost_of_branches(node, asked)
-    Fast | Slow => self.cost_at_rate(node, asked).and_each_note()
+    Fast => self.cost_at_rate(node, asked).and_each_note()
     Shift =>
       self
       .cost_of_child(node, {
@@ -618,7 +617,7 @@ fn CostAnalyzer::cost_of_notes(
     Instruments => self.cost_of_replacing(node, asked).and_each_note()
     Slice => self.cost_of_slices(node, asked)
     Control => self.cost_of_setting(node, asked)
-    Number | Signal | Unknown => abort("not a pattern of notes")
+    Number | Signal => abort("not a pattern of notes")
   }
   let visit = { ..empty_cost, node_visits: Amount::fixed(Cost(1)), }
   { ..(visit + below), depth: asked.depth.max(below.depth), }

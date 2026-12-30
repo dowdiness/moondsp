@@ -109,10 +109,9 @@ test "layout capacity charges one shared section and exactly one row per occurre
       let text = prefix +
         "song(section(\"s\",1/3,silence()),\{parts.join(",")})"
       let tracked = PlaybackInput::text(text).resolve()
-      // Settings + epoch + silence + empty material + section +
-      // duration and count. Each p0..p127
-      // needs two ID words, index and span row.
-      let required = 16 + 2 + 4 + 4 + 9 + 5 + 13 * n
+      // Header, silence, pattern without members, section, length and count. Each p0..p127
+      // needs two words for its name, its place by name, and its row.
+      let required = 17 + 4 + 3 + 5 + 5 + 13 * n
       for delta in [-1, 0, 1] {
         let words = FixedArray::make(required + delta, -1)
         let writer : ScoreWriter = { words, used: 0, }
@@ -146,7 +145,7 @@ test "layout capacity charges one shared section and exactly one row per occurre
 ///|
 test "pattern overwrites a repeating song with no stale settings or arrangement pointer" {
   let song = PlaybackInput::text(
-    "bpm(72);master(1);song(section(\"v\",3,s(\"bd\")),part(\"x\",\"v\")).repeat()",
+    "bpm(72);master(1);song(section(\"v\",3,s(\"bd sd hh\")),part(\"x\",\"v\")).repeat()",
   ).resolve()
   let pattern = PlaybackInput::text("note(\"62\")").resolve()
   let words = FixedArray::make(128, -1)

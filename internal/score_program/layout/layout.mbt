@@ -42,20 +42,17 @@ pub(all) enum ScoreKind {
 const HEADER_TEMPO : Int32 = 0
 
 ///|
-pub const HEADER_HIGHEST_TEMPO : Int32 = 1
+const HEADER_SETTINGS : Int32 = 1
 
 ///|
-const HEADER_SETTINGS : Int32 = 2
-
-///|
-const HEADER_KIND : Int32 = 14
+const HEADER_KIND : Int32 = 13
 
 ///|
 /// Where `ScoreImage::body` stands.
-pub const BODY_SLOT : Int32 = 15
+pub const BODY_SLOT : Int32 = 14
 
 ///|
-const HEADER_SOURCE_EPOCH : Int32 = 16
+const HEADER_SOURCE_EPOCH : Int32 = 15
 
 ///|
 /// What a score begins with.
@@ -71,7 +68,7 @@ pub(all) struct HeaderRecord {
 
 ///|
 pub fn HeaderRecord::to_words(self : HeaderRecord) -> Array[Int32] {
-  let words = [self.milli_bpm, 1000000]
+  let words = [self.milli_bpm]
   for setting in self.settings {
     push_double(words, setting)
   }
@@ -103,13 +100,6 @@ pub fn ScoreImage::kind(self : ScoreImage) -> ScoreKind {
 ///|
 pub fn ScoreImage::milli_bpm(self : ScoreImage) -> Int32 {
   self[HEADER_TEMPO]
-}
-
-///|
-/// The fastest tempo, in the same unit, at which a song does not start again more than
-/// once in one block.
-pub fn ScoreImage::highest_milli_bpm(self : ScoreImage) -> Int32 {
-  self[HEADER_HIGHEST_TEMPO]
 }
 
 ///|
@@ -157,8 +147,7 @@ pub fn ScoreImage::part(self : ScoreImage, i : Int32) -> PartRow {
 }
 
 ///|
-/// What a song has besides its sections. The name of a part and its section are written
-/// before it.
+/// What a song has besides its sections. The names of its parts are written before it.
 pub(all) struct SongRecord {
   length : (Int64, Int64)
   parts : Array[PartRecord]
@@ -328,7 +317,7 @@ pub fn PatternTable::member_row(
 ///|
 /// Where the first of the numbers that `member_by_key` reads stands.
 pub fn PatternTable::order_slot(self : PatternTable, members : Int32) -> Int32 {
-  self.member_slot(members) + 1
+  self.member_slot(members)
 }
 
 ///|
@@ -653,15 +642,15 @@ pub(all) struct MeasuredRow(Int32)
 pub(all) struct MeasuredRecord {
   /// How many ticks a cycle has.
   ticks : Int64
-  /// The longest block for which the score was measured, in cycles.
-  window : (Int64, Int64)
   node_visits : Int32
   note_visits : Int32
   notes_made : Int32
   notes : Int32
   onset_reads : Int32
   depth : Int32
-  comparisons : Int32
+  /// The fastest tempo, in thousandths of a beat per minute, at which a song does not
+  /// start again more than once in one block.
+  highest_milli_bpm : Int32
   /// The most reads of a note that sounds, for each pool.
   follower_reads : FixedArray[Int32]
 }
@@ -670,7 +659,6 @@ pub(all) struct MeasuredRecord {
 pub fn MeasuredRecord::to_words(self : MeasuredRecord) -> Array[Int32] {
   let words = []
   push_long(words, self.ticks)
-  push_fraction(words, self.window)
   words.append([
     self.node_visits,
     self.note_visits,
@@ -678,7 +666,7 @@ pub fn MeasuredRecord::to_words(self : MeasuredRecord) -> Array[Int32] {
     self.notes,
     self.onset_reads,
     self.depth,
-    self.comparisons,
+    self.highest_milli_bpm,
   ])
   words.append(self.follower_reads)
   words
@@ -690,21 +678,19 @@ pub fn MeasuredRow::ticks(self : MeasuredRow, image : ScoreImage) -> Int64 {
 }
 
 ///|
-pub fn MeasuredRow::window_num(self : MeasuredRow, image : ScoreImage) -> Int64 {
-  image.long(self.0 + 2)
-}
-
-///|
-pub fn MeasuredRow::window_den(self : MeasuredRow, image : ScoreImage) -> Int64 {
-  image.long(self.0 + 4)
-}
-
-///|
 pub fn MeasuredRow::onset_reads(
   self : MeasuredRow,
   image : ScoreImage,
 ) -> Int32 {
-  image[self.0 + 10]
+  image[self.0 + 6]
+}
+
+///|
+pub fn MeasuredRow::highest_milli_bpm(
+  self : MeasuredRow,
+  image : ScoreImage,
+) -> Int32 {
+  image[self.0 + 8]
 }
 
 ///|
@@ -713,5 +699,5 @@ pub fn MeasuredRow::follower_reads(
   image : ScoreImage,
   pool : Int32,
 ) -> Int32 {
-  image[self.0 + 13 + pool]
+  image[self.0 + 9 + pool]
 }

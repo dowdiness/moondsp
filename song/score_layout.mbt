@@ -28,7 +28,6 @@ fn[C] same_section_body(
 
 ///|
 priv struct WrittenSection {
-  id : String
   rate : @pattern.TimeScale
   root : WrittenNode
   at : Int32
@@ -83,7 +82,7 @@ fn[C] collect_written_arrangement(
         let (root, at) = emit_section(section)
         let idx = sections.length()
         seen.push(section)
-        sections.push({ id: section.id().0, rate: section.rate(), root, at, })
+        sections.push({ rate: section.rate(), root, at, })
         idx
       }
     }
@@ -130,7 +129,6 @@ fn ScoreWriter::write_arrangement(
             at,
           ),
         )
-        ignore(self.append(@layout.name_words(section.id), at))
         section_entries[part.section_index] = Some((row, origins))
         (row, origins)
       }

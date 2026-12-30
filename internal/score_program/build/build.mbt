@@ -5,6 +5,7 @@ pub using @core {
   words,
   playable_words,
   encode_tempo,
+  highest_tempo_for,
   READ_LIMIT,
   type PartContent,
   type EffectReader,

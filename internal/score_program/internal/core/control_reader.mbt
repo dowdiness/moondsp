@@ -74,7 +74,7 @@ fn ControlReader::enter_clock(
   let { time, .. } = self
   let node = clock.node(image)
   match node.operation(image) {
-    Fast | Slow => self.enter_rate(image, node, is_one_shot~)
+    Fast => self.enter_rate(image, node, is_one_shot~)
     Rev => self.enter_mirror()
     Shift => {
       let num = node.shift_num(image)
@@ -253,7 +253,7 @@ fn ControlReader::value_of(
         )
         continue child
       }
-      Fast | Slow => {
+      Fast => {
         self.enter_rate(image, node, is_one_shot~)
         continue node.child(image, 0)
       }

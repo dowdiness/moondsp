@@ -60,6 +60,8 @@ pub fn finite_end(@core.Program) -> @time.Rational?
 
 pub fn follower_read_cost(@layout.ScoreImage, @layout.Route, ReadOnlyArray[@control.Control]) -> Int32
 
+pub fn highest_tempo_for(Int64, Int64, Int64, Int64) -> Int32
+
 pub fn inherit_ticks(@core.Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
 
 pub fn joint_ranks(@core.RankCursor, @core.RankCursor) -> Unit

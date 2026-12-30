@@ -279,7 +279,7 @@ fn Instruction::record(self : Instruction) -> @layout.NodeRecord {
         weights=slots.weights(),
       )
     Fast(child, rate) => Fast(child.node, rate=fraction(rate.factor))
-    Slow(child, rate) => Slow(child.node, rate=fraction(rate.factor))
+    Slow(child, rate) => Fast(child.node, rate=fraction(rate.inverse().factor))
     Shift(child, delta) => Shift(child.node, cycles=fraction(delta))
     Rev(child) => Rev(child.node)
     Iter(child, n) => Iter(child.node, pieces=n.count)

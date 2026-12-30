@@ -171,7 +171,6 @@ test "each expression has the document's musical seed and only backward edges" {
       Sequence,
       Weighted,
       Fast,
-      Slow,
       Rev,
       Euclid,
       Degrade,

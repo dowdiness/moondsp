@@ -25,6 +25,10 @@ pub fn ClockStatus::is_completed(self : ClockStatus) -> Bool {
 pub const DEFAULT_BPM : Double = 120.0
 
 ///|
+/// The fastest tempo, in thousandths of a beat per minute.
+pub const MAX_MILLI_BPM : Int32 = 1000000
+
+///|
 #derive(Eq, Debug)
 pub suberror TempoOutOfRange
 
@@ -50,7 +54,9 @@ pub fn Tempo::Tempo(bpm : Double) -> Tempo raise TempoOutOfRange {
 
 ///|
 fn Tempo::of_milli(milli : Int64) -> Tempo raise TempoOutOfRange {
-  guard milli >= 1L && milli <= 1000000L else { raise TempoOutOfRange }
+  guard milli >= 1L && milli <= MAX_MILLI_BPM.to_int64() else {
+    raise TempoOutOfRange
+  }
   { milli, }
 }
 
@@ -66,7 +72,9 @@ pub fn Tempo::milli_bpm(self : Tempo) -> Int32 {
 
 ///|
 pub fn Tempo::from_valid_milli(milli : Int32) -> Tempo {
-  guard milli >= 1 && milli <= 1000000 else { abort("invalid sealed tempo") }
+  guard milli >= 1 && milli <= MAX_MILLI_BPM else {
+    abort("invalid sealed tempo")
+  }
   { milli: milli.to_int64(), }
 }
 

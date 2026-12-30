@@ -23,7 +23,6 @@ pub(all) enum NodeRecord {
   Sequence(Array[Node])
   Weighted(Array[Node], weights~ : Array[Int32])
   Fast(Node, rate~ : (Int64, Int64))
-  Slow(Node, rate~ : (Int64, Int64))
   Shift(Node, cycles~ : (Int64, Int64))
   Rev(Node)
   Iter(Node, pieces~ : Int32)
@@ -156,10 +155,6 @@ pub fn NodeRecord::to_words(self : NodeRecord) -> Array[Int32] {
     Fast(child, rate~) => {
       push_fraction(values, rate)
       (Fast, [child])
-    }
-    Slow(child, rate~) => {
-      push_fraction(values, rate)
-      (Slow, [child])
     }
     Shift(child, cycles~) => {
       push_fraction(values, cycles)

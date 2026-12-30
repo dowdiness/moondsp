@@ -6,11 +6,9 @@ import {
 }
 
 // Values
-pub const BODY_SLOT : Int32 = 15
+pub const BODY_SLOT : Int32 = 14
 
 pub const COSINE : Int32 = 2
-
-pub const HEADER_HIGHEST_TEMPO : Int32 = 1
 
 pub const ISAW : Int32 = 4
 
@@ -21,60 +19,6 @@ pub const SAW : Int32 = 3
 pub const SINE : Int32 = 1
 
 pub const SQUARE : Int32 = 6
-
-pub const TAG_CHORD : Int32 = 4
-
-pub const TAG_CONTROL : Int32 = 25
-
-pub const TAG_DEGRADE : Int32 = 19
-
-pub const TAG_EUCLID : Int32 = 18
-
-pub const TAG_EVERY : Int32 = 20
-
-pub const TAG_FAST : Int32 = 15
-
-pub const TAG_FRAME : Int32 = 10
-
-pub const TAG_INSTRUMENTS : Int32 = 22
-
-pub const TAG_ITER : Int32 = 26
-
-pub const TAG_JUX : Int32 = 21
-
-pub const TAG_LOOP_CYCLE : Int32 = 28
-
-pub const TAG_NOTE : Int32 = 3
-
-pub const TAG_NUMBER : Int32 = 7
-
-pub const TAG_PLY : Int32 = 27
-
-pub const TAG_REFERENCE : Int32 = 11
-
-pub const TAG_REV : Int32 = 17
-
-pub const TAG_SCRAMBLE : Int32 = 29
-
-pub const TAG_SEQUENCE : Int32 = 13
-
-pub const TAG_SHIFT : Int32 = 30
-
-pub const TAG_SIGNAL : Int32 = 9
-
-pub const TAG_SILENCE : Int32 = 0
-
-pub const TAG_SLICE : Int32 = 23
-
-pub const TAG_SLICE_INDEX : Int32 = 8
-
-pub const TAG_SLOW : Int32 = 16
-
-pub const TAG_STACK : Int32 = 12
-
-pub const TAG_VOICE : Int32 = 5
-
-pub const TAG_WEIGHTED : Int32 = 14
 
 pub const TRI : Int32 = 5
 
@@ -151,24 +95,22 @@ pub fn LayerPath::layer(Self, ScoreImage) -> Int32
 
 pub(all) struct MeasuredRecord {
   ticks : Int64
-  window : (Int64, Int64)
   node_visits : Int32
   note_visits : Int32
   notes_made : Int32
   notes : Int32
   onset_reads : Int32
   depth : Int32
-  comparisons : Int32
+  highest_milli_bpm : Int32
   follower_reads : FixedArray[Int32]
 }
 pub fn MeasuredRecord::to_words(Self) -> Array[Int32]
 
 pub(all) struct MeasuredRow(Int32)
 pub fn MeasuredRow::follower_reads(Self, ScoreImage, Int32) -> Int32
+pub fn MeasuredRow::highest_milli_bpm(Self, ScoreImage) -> Int32
 pub fn MeasuredRow::onset_reads(Self, ScoreImage) -> Int32
 pub fn MeasuredRow::ticks(Self, ScoreImage) -> Int64
-pub fn MeasuredRow::window_den(Self, ScoreImage) -> Int64
-pub fn MeasuredRow::window_num(Self, ScoreImage) -> Int64
 
 pub(all) struct MemberKey(Int32)
 pub fn MemberKey::address(Self, ScoreImage) -> Address
@@ -246,7 +188,6 @@ pub(all) enum NodeRecord {
   Sequence(Array[Node])
   Weighted(Array[Node], weights~ : Array[Int32])
   Fast(Node, rate~ : (Int64, Int64))
-  Slow(Node, rate~ : (Int64, Int64))
   Shift(Node, cycles~ : (Int64, Int64))
   Rev(Node)
   Iter(Node, pieces~ : Int32)
@@ -278,7 +219,6 @@ pub(all) enum Operation {
   Sequence
   Weighted
   Fast
-  Slow
   Rev
   Euclid
   Degrade
@@ -292,10 +232,8 @@ pub(all) enum Operation {
   LoopCycle
   Scramble
   Shift
-  Unknown
 }
 pub fn Operation::code(Self) -> Int32
-pub fn Operation::of_code(Int32) -> Self
 
 pub(all) struct PartRecord {
   name : Int32
@@ -364,7 +302,6 @@ pub fn ScoreImage::body(Self) -> Int32
 pub fn ScoreImage::double(Self, Int32) -> Double
 #alias("_[_]")
 pub fn ScoreImage::get(Self, Int32) -> Int32
-pub fn ScoreImage::highest_milli_bpm(Self) -> Int32
 pub fn ScoreImage::kind(Self) -> ScoreKind
 pub fn ScoreImage::long(Self, Int32) -> Int64
 pub fn ScoreImage::milli_bpm(Self) -> Int32

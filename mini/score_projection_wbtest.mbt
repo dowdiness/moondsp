@@ -42,7 +42,6 @@ fn check_material_clocks(text : String) -> Unit raise {
           Frame
           | Reference
           | Fast
-          | Slow
           | Rev
           | Degrade
           | Instruments
@@ -167,7 +166,7 @@ test "member capacity counts shared sections per occurrence before writing the d
         result,
         Err(OverLimit(Exhausted(CompiledSize, prefix.length()))),
       )
-      let expr : ScoreWriter = { words: FixedArray::make(2048, -1), used: 16, }
+      let expr : ScoreWriter = { words: FixedArray::make(2048, -1), used: 15, }
       ignore(expr.write_expressions(tracked))
       assert_eq(writer.used, expr.used)
     } else {

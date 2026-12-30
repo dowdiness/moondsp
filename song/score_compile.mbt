@@ -534,14 +534,22 @@ fn ScoreAudit::seal(
   let at = self.at
   let measured : @layout.MeasuredRecord = {
     ticks,
-    window: fraction(window.span),
     node_visits: peak_cost.node_visits,
     note_visits: peak_cost.note_visits,
     notes_made: peak_cost.notes_made,
     notes: peak_cost.notes,
     onset_reads: peak_cost.reads,
     depth: peak_cost.depth,
-    comparisons: self.comparison,
+    highest_milli_bpm: if tables.is_repeating_song() {
+      @build.highest_tempo_for(
+        tables.0.song_length_num(),
+        tables.0.song_length_den(),
+        window.span.numerator,
+        window.span.denominator,
+      )
+    } else {
+      @meter.MAX_MILLI_BPM
+    },
     follower_reads: maxima,
   }
   let measured = measured.to_words()

@@ -89,6 +89,8 @@ pub fn follower_reads(Follower) -> Int32
 
 pub fn follows(Follower, @control.Control) -> Bool
 
+pub fn highest_tempo_for(Int64, Int64, Int64, Int64) -> Int32
+
 pub fn inherit_ticks(Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
 
 pub fn is_compatible(ScoreMatch) -> Bool

@@ -411,7 +411,6 @@ fn ScoreWriter::write_material(
     None,
     Anonymous,
   )
-  self.words[table.member_slot(count)] = self.used
   // Write each anchor's address once and sort loop members by key,
   // preserving appearance order within equal-key blocks for matching.
   for (first, anchor) in anchors {

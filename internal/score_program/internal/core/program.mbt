@@ -39,15 +39,6 @@ let no_program : Program = {
 /// compares.
 pub fn seal(words : FixedArray[Int32], playable_words : Int32) -> Program {
   let image = ScoreImage(words)
-  if image.kind() is RepeatingSong {
-    let measured = MeasuredRow(playable_words)
-    words[@layout.HEADER_HIGHEST_TEMPO] = highest_tempo_for(
-      image.song_length_num(),
-      image.song_length_den(),
-      measured.window_num(image),
-      measured.window_den(image),
-    )
-  }
   let is_pattern = image.kind() is Pattern
   {
     image,
@@ -63,19 +54,20 @@ pub fn seal(words : FixedArray[Int32], playable_words : Int32) -> Program {
 }
 
 ///|
-/// Compare period >= max_window * milli / 1_000_000. The reduced window
-/// factors are bounded by 65536 * 1_000_000 and 384000 * 240000.
-fn highest_tempo_for(
+/// The fastest tempo, in thousandths of a beat per minute, at which a song of `n / d` cycles
+/// is no shorter than a block, which has `width / grid` cycles at 1000 beats per minute.
+pub fn highest_tempo_for(
   n : Int64,
   d : Int64,
   width : Int64,
   grid : Int64,
 ) -> Int32 {
+  // The reduced factors of a block are at most 65536 * 1_000_000 and 384000 * 240000.
   let scale = grid * 1000000L
   let high = @clock_grid.wide_high(n, scale)
   let low = (n * scale).reinterpret_as_uint64()
   let mut lo = 0
-  let mut hi = 1000001
+  let mut hi = @meter.MAX_MILLI_BPM + 1
   while hi - lo > 1 {
     let mid = (lo + hi) / 2
     let span = width * mid.to_int64()
@@ -136,7 +128,8 @@ pub fn tempo(program : Program) -> @meter.Tempo {
 
 ///|
 pub fn fits_tempo(program : Program, tempo : @meter.Tempo) -> Bool {
-  tempo.milli_bpm() <= program.image.highest_milli_bpm()
+  let measured = MeasuredRow(program.playable_words)
+  tempo.milli_bpm() <= measured.highest_milli_bpm(program.image)
 }
 
 ///|
