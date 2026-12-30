@@ -45,6 +45,8 @@ pub(all) struct WrittenEffect {
   marks : ReadOnlyArray[Int32]
   has_lowpass : Bool
   has_highpass : Bool
+  hears_room : Bool
+  hears_delay : Bool
   at : Int32
   plays_into : Int32?
   section : Int32

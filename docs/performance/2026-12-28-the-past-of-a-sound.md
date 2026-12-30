@@ -50,3 +50,20 @@ brackets and methods about sound after the effect. `thru` only passes the sound 
 | `.thru().lpf(700).hpf(300).gain(sine).pan(tri).room(0.2).delay(0.2)` | 0.4 µs | 0.7 µs |
 
 A time that always moves costs most, as each sample is then read between two places.
+
+## A room or a delay before an effect
+
+2026-12-31. `.room(0.5).echo(0.3)` gives the echo a room of its own, and `.delay(0.5).echo(0.3)` a delay
+(`instrument/effect_benchmark_test.mbt`, one run on a shared machine, a whole player at 48 kHz, blocks of 128):
+
+| µs a block | wasm-gc | native |
+|---|---:|---:|
+| four notes, one echo | 31.8 | 33.9 |
+| the same in a delay | 32.9 | 36.7 to 39.4 |
+| the same in a room | 42.1 | 48.9 |
+| eight phrases, each with an echo | 88.5 | 90.6 |
+| the same, each in a room | 186.5 | 207.2 |
+
+So a room takes 10 to 15 µs and a delay 1 to 5 µs. 64 effects, the most that a score can have, take about 1.5 ms of a
+block of 2.67 ms if each has a room that sounds. A room or a delay that is silent sleeps and takes nothing. Scores without one take
+the time that they took before, and nothing more is allocated while they play.

@@ -17,7 +17,7 @@ priv struct ResolvedMiniExpr {
   visits : Int32
   /// The sounds written in it, for `.param`.
   sounds : ReadOnlyArray[@palette.Sound]
-  contents : Contents
+  has_effect : Bool
 }
 
 ///|
@@ -182,8 +182,8 @@ fn Parser::append_expression(
   let visits = self.expanded_visits(node)
   let id = ExprId(self.expressions.length())
   let sounds = self.written_sounds(node)
-  let contents = self.contents(node)
-  self.expressions.push({ span, dot, node, visits, sounds, contents, })
+  let has_effect = self.has_effect(node)
+  self.expressions.push({ span, dot, node, visits, sounds, has_effect, })
   id
 }
 

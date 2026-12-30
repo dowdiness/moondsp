@@ -333,10 +333,12 @@ test "why a sound cannot stand after a phrase" {
       "sound a(signal, time) { output signal.ago(0.1 + signal); } \{x}.a(1)",
       "\{x}.echo(200)",
       "\{x}.echo(174)",
+      "\{x}.delay(0.5).echo(173)",
+      "\{x}.echo(173.8)",
+      "\{x}.room(0.5).echo(173.8)",
       "sound a(pitch, echo = 1) { output echo * sine(pitch) * decay(1); } note(\"60\").s(\"a\").echo(0.3)",
       "sound a(signal, b, c = 2) { output c * signal * b; } \{x}.a(1).a(1, 2).a()",
       "\{x}.echo(1, 2, 3)",
-      "\{x}.room(0.5).echo(0.1)",
       "\{x}.s(\"echo\")",
       "\{x}.ecko(0.1)",
       "\{x}.drop()",
@@ -361,12 +363,14 @@ test "why a sound cannot stand after a phrase" {
       #|88: 'a' cannot follow a pattern: a shape, such as decay(0.2), cannot start with the notes before it yet | a()
       #|77: 'a' cannot follow a pattern: it has a 'pitch', and the notes before it can have several | a()
       #|42: in 'a': nothing says how long this time can get; keep it between two numbers, as in 0.01 + 0.005 * sine(0.5) | 0.1 + si
-      #|21: with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears | echo(200
+      #|21: with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room | echo(200
       #|plays
+      #|32: with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room | echo(173
+      #|plays
+      #|31: with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room | echo(173
       #|85: 'echo' is an input of 'a' and also a sound that can follow it; give one of them another name | echo(0.3
       #|87: 'a' needs a value for 'b' | a()
       #|32: 'echo' takes 2 values: time, level | 3)
-      #|31: 'echo' cannot follow .room or .delay yet; leave them out, or give them to a pattern of its own | echo(0.1
       #|24: a note cannot play 'echo': it works on what stands before it, as in note("c4").echo() | echo")
       #|21: unknown method 'ecko'; did you mean '.echo'? | ecko(0.1
       #|21: unknown method 'drop'; did you mean '.degradeBy'? | drop()

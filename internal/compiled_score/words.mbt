@@ -96,6 +96,8 @@ fn Writer::effect(self : Writer, effect : WrittenEffect) -> Unit {
     marks,
     has_lowpass,
     has_highpass,
+    hears_room,
+    hears_delay,
     at,
     plays_into,
     section,
@@ -115,6 +117,8 @@ fn Writer::effect(self : Writer, effect : WrittenEffect) -> Unit {
   self.list(marks, mark => self.int(mark))
   self.flag(has_lowpass)
   self.flag(has_highpass)
+  self.flag(hears_room)
+  self.flag(hears_delay)
   self.int(at)
   self.index(plays_into)
   self.int(section)
@@ -141,6 +145,8 @@ fn Reader::effect(self : Reader) -> WrittenEffect {
   let marks = self.list(() => self.int())
   let has_lowpass = self.flag()
   let has_highpass = self.flag()
+  let hears_room = self.flag()
+  let hears_delay = self.flag()
   let at = self.int()
   let plays_into = self.index()
   let section = self.int()
@@ -152,6 +158,8 @@ fn Reader::effect(self : Reader) -> WrittenEffect {
     marks,
     has_lowpass,
     has_highpass,
+    hears_room,
+    hears_delay,
     at,
     plays_into,
     section,

@@ -29,6 +29,8 @@ pub fn fast_exp2_f(Float) -> Float
 
 pub fn hz_to_midi(Double) -> Double
 
+pub fn is_audible(Float) -> Bool
+
 pub fn is_finite(Double) -> Bool
 
 pub fn is_finite_positive(Double) -> Bool
@@ -557,7 +559,9 @@ pub fn StereoDelay::damping(Self) -> Double
 pub fn StereoDelay::feedback(Self) -> Double
 pub fn StereoDelay::left_beats(Self) -> Double
 pub fn StereoDelay::left_delay_samples(Self) -> Double
-pub fn StereoDelay::process(Self, input~ : StereoView, output~ : MutStereoView) -> Unit
+pub fn StereoDelay::longest_way(Self) -> Int32
+pub fn StereoDelay::past() -> Double
+pub fn StereoDelay::process(Self, input~ : StereoView, output~ : MutStereoView, frames? : Int32) -> Unit
 pub fn StereoDelay::reset(Self) -> Unit
 pub fn StereoDelay::right_beats(Self) -> Double
 pub fn StereoDelay::right_delay_samples(Self) -> Double
@@ -582,7 +586,9 @@ pub struct StereoGains {
 
 type StereoReverb
 pub fn StereoReverb::StereoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self raise DspValueError
-pub fn StereoReverb::process(Self, input~ : StereoView, output~ : MutStereoView) -> Unit
+pub fn StereoReverb::longest_way(Self) -> Int32
+pub fn StereoReverb::past() -> Double
+pub fn StereoReverb::process(Self, input~ : StereoView, output~ : MutStereoView, frames? : Int32) -> Unit
 pub fn StereoReverb::reset(Self) -> Unit
 pub fn StereoReverb::tail(Self) -> Double
 

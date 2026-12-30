@@ -4,6 +4,7 @@ fn Player::effects(
   self : Player,
   proposal : @local.Score,
   sounds : @sound_bank.Sounds,
+  delay : @song.DelayConfig,
 ) -> @scheduler.PlayableEffects raise CompileError {
   let { written, sections, } = @local.effects(proposal)
   let names = @local.catalog(proposal).effects()
@@ -21,6 +22,8 @@ fn Player::effects(
       readers,
       has_lowpass,
       has_highpass,
+      hears_room,
+      hears_delay,
     } = each
     let name = names[effect].name
     let effect = @sound_bank.build_effect(sounds, effect, values, at) catch {
@@ -32,10 +35,6 @@ fn Player::effects(
     }
     patch.check(self.context) catch {
       error => raise cannot_play(name, at, "\{error}")
-    }
-    past = match @sound_bank.check_past(past, name, patch.past() * 2.0) {
-      Ok(past) => past
-      Err(why) => raise Source(Invalid(Some(at), why))
     }
     let usual_values = effect.usual()
     let inputs = readers
@@ -53,7 +52,7 @@ fn Player::effects(
         })
       })
       .filter_map(input => input)
-    playable.push(@scheduler.PlayableEffect::{
+    let effect = @scheduler.PlayableEffect::{
       id,
       patch,
       sounds_by_itself: effect.sounds_by_itself(),
@@ -61,7 +60,18 @@ fn Player::effects(
       section,
       marks,
       inputs: ReadOnlyArray::from_iter(inputs),
-    })
+      hears_room,
+      delay: if hears_delay {
+        Some(stereo_delay(delay))
+      } else {
+        None
+      },
+    }
+    past = match @sound_bank.check_past(past, name, effect.past()) {
+      Ok(past) => past
+      Err(why) => raise Source(Invalid(Some(at), why))
+    }
+    playable.push(effect)
   }
   { written: ReadOnlyArray::from_array(playable), sections, }
 }

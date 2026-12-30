@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A room and a delay before a sound
+
+- `.room` and `.delay` can stand before a sound that follows a phrase, which then hears them:
+  `.room(0.5).crunch()` bends the room too ([how it works](docs/sound-notation.md#after-a-phrase)). It was refused.
+- **Breaking:** `EffectFeed` has three buses, `dry`, `reverb` and `delay`, and what it did is done by each `FeedBus`.
+- **Breaking:** `scheduler.PlayableEffect` has `hears_room` and `delay`.
+- `dsp` has `is_audible`, and `StereoReverb` and `StereoDelay` have `past`, `longest_way` and a `frames` for `process`.
+
 ### Divide, max and min in a sound
 
 - A sound can divide by a value that moves, and `max(a, b)` and `min(a, b)` are the larger and the smaller of two

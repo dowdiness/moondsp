@@ -183,24 +183,11 @@ fn WrittenValue::read(
 }
 
 ///|
-/// What a whole line has in it that the methods after it have to know.
-priv struct Contents {
-  has_effect : Bool
-  /// `.room` or `.delay`.
-  has_send : Bool
-}
-
-///|
-fn Parser::contents(self : Parser, node : ResolvedMiniExprNode) -> Contents {
-  let mut has_effect = node is Apply(_, Effect(_))
-  let mut has_send = node
-    is Apply(_, Control(Common(ReverbSend | DelaySend), _))
-  node.each_child(child => {
-    let { contents, .. } = self.expressions[child.0]
-    has_effect = has_effect || contents.has_effect
-    has_send = has_send || contents.has_send
-  })
-  { has_effect, has_send, }
+/// Whether a whole line has an effect in it.
+fn Parser::has_effect(self : Parser, node : ResolvedMiniExprNode) -> Bool {
+  let mut found = node is Apply(_, Effect(_))
+  node.each_child(child => found = found || self.expressions[child.0].has_effect)
+  found
 }
 
 ///|
@@ -210,7 +197,7 @@ fn Parser::check_effect(
   call : EffectCall[WrittenValue],
 ) -> Unit raise SourceProblem {
   let { name, span: { start: at, .. }, .. } = call
-  let { sounds, contents, .. } = self.expressions[child.0]
+  let { sounds, .. } = self.expressions[child.0]
   for sound in sounds {
     if self.names_input(sound, name) {
       raise Mistake(
@@ -218,12 +205,6 @@ fn Parser::check_effect(
         "'\{name}' is an input of '\{sound.name()}' and also a sound that can follow it; give one of them another name",
       )
     }
-  }
-  guard !contents.has_send else {
-    raise Mistake(
-      at,
-      "'\{name}' cannot follow .room or .delay yet; leave them out, or give them to a pattern of its own",
-    )
   }
 }
 
@@ -255,7 +236,7 @@ fn Parser::beside(
   original : ExprId,
   copy : ExprId,
 ) -> ExprId {
-  let sides = if self.expressions[original.0].contents.has_effect &&
+  let sides = if self.expressions[original.0].has_effect &&
     !self.sounds_apart(original, copy) {
     Sides::Joined
   } else {

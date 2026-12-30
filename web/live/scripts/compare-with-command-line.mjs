@@ -74,14 +74,14 @@ try {
   // What is changed while it plays is, when the old notes and echoes are over, the last text.
   let text = example("beep");
   const editor = new Editor(text);
-  for (const [old, now] of [["saw(pitch)", "saw(pitch * 2)"], ["echo(0.3)", "echo(0.2)"], ["500 4000", "700 3000"]]) {
+  for (const [old, now] of [["saw(pitch)", "saw(pitch * 2)"], ["echo(0.3)", "echo(0.2)"], ["500 4000", "700 3000"], [".echo(0.2)", ".room(0.6).delay(0.3).echo(0.2)"]]) {
     editor.play(0.4);
     text = changed(text, old, now);
     editor.take(text, "here");
   }
   const { cyclePosition } = editor.program.snapshot();
   editor.play(16 - cyclePosition);
-  same("beep, changed three times", editor.play(2), written(text, 16, 18));
+  same("beep, changed four times", editor.play(2), written(text, 16, 18));
 } finally {
   rmSync(folder, { recursive: true });
 }

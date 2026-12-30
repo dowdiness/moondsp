@@ -452,23 +452,25 @@ fn Cue::start_from(
 }
 
 ///|
+fn stereo_delay(config : @song.DelayConfig) -> @moondsp.StereoDelayConfig {
+  let { left_beats, right_beats, feedback, damping, } = config
+  @moondsp.StereoDelayConfig(left_beats~, right_beats~, feedback~, damping~) catch {
+    _ =>
+      abort("song DelayConfig invariant guarantees a valid StereoDelayConfig")
+  }
+}
+
+///|
 /// Apply the authored mix at the effective tempo of this performance.
 fn apply_mix(
   bus : @master.Bus,
   score : @song.SongInfo,
   tempo : @meter.Tempo,
 ) -> Unit {
-  let config = score.delay
-  let delay_config = @moondsp.StereoDelayConfig(
-    left_beats=config.left_beats,
-    right_beats=config.right_beats,
-    feedback=config.feedback,
-    damping=config.damping,
-  ) catch {
-    _ =>
-      abort("song DelayConfig invariant guarantees a valid StereoDelayConfig")
-  }
-  bus.delay.configure(delay_config, bpm=@moondsp.Bpm::assume_valid(tempo.bpm()))
+  bus.delay.configure(
+    stereo_delay(score.delay),
+    bpm=@moondsp.Bpm::assume_valid(tempo.bpm()),
+  )
   let config = score.master
   let dynamics_config = @moondsp.MasterDynamicsConfig::glue(
     drive=config.drive,
