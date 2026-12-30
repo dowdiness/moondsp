@@ -125,7 +125,7 @@ test "sample loads report the limit they exceed" {
   fresh_store_for_test()
   // The store has room past the bank, but only bank samples load.
   assert_eq(sample_load_begin(sample_bank_count(), 4, 1), 1)
-  assert_eq(sample_load_begin(1, @sample_bank.MAX_FRAMES + 1, 1), 2)
+  assert_eq(sample_load_begin(1, @presets.MAX_FRAMES + 1, 1), 2)
   assert_eq(sample_bank_name(0), "ping")
   assert_eq(sample_bank_name(sample_bank_count()), "")
 }

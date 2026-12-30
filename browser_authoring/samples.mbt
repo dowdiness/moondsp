@@ -9,11 +9,11 @@ pub fn factory_catalog() -> @palette.Catalog {
 #export_name("sample_budget")
 pub fn sample_budget() -> String {
   let budget : Json = {
-    "store": @sample_bank.STORE_SCALARS,
-    "limit": @sample_bank.MAX_FRAMES,
+    "store": @presets.STORE_SCALARS,
+    "limit": @presets.MAX_FRAMES,
     "generated": {
-      "ping": @sample_bank.PING_SECONDS,
-      "burst": @sample_bank.BURST_SECONDS,
+      "ping": @presets.PING_SECONDS,
+      "burst": @presets.BURST_SECONDS,
     },
   }
   budget.stringify()
@@ -159,7 +159,7 @@ pub fn prepare_recording(
     bytes,
     rate,
     channels~,
-    max_frames=FrameCount(@sample_bank.MAX_FRAMES),
+    max_frames=FrameCount(@presets.MAX_FRAMES),
   ) catch {
     TooManyFrames(limit) =>
       return refused(

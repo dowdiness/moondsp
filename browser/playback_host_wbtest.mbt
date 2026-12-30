@@ -68,14 +68,14 @@ let test_sounds : @sound_bank.Sounds = try! @sound_bank.Sounds(
 
 ///|
 fn fresh_store_for_test(
-  capacity~ : Int32 = 2 * @sample_bank.MAX_FRAMES,
+  capacity~ : Int32 = 2 * @presets.MAX_FRAMES,
   hz~ : Double = 48000.0,
 ) -> Unit {
   playback_host.state = Ready(
     layout=@palette.CatalogBuffer(),
     samples=try! @moondsp.SampleStore(
       max_entries=SAMPLE_ENTRIES,
-      max_frames=FrameCount(@sample_bank.MAX_FRAMES),
+      max_frames=FrameCount(@presets.MAX_FRAMES),
       capacity=ScalarCount(capacity),
     ),
     rate=@moondsp.SampleRate(hz) catch { _ => panic() },

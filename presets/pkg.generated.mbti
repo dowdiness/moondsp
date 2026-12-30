@@ -9,7 +9,17 @@ import {
 }
 
 // Values
+pub const BURST_SECONDS : Double = 0.3
+
+pub const MAX_FRAMES : Int32 = 1_440_000
+
+pub const PING_SECONDS : Double = 1.5
+
+pub const STORE_SCALARS : Int32 = 8_388_608
+
 pub fn generate(@palette.Generator, @dsp.SampleRate) -> FixedArray[Float]
+
+pub fn generated_frames(Double, Double) -> Int32
 
 pub fn load_generated(@dsp.SampleStore, @dsp.SampleRate, samples? : ArrayView[@palette.Sample]) -> Unit raise SampleRefused
 

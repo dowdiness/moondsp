@@ -1,6 +1,30 @@
 ///|
+/// Default sample-store arena capacity in Float values, including pending and
+/// retired blocks.
+pub const STORE_SCALARS : Int32 = 8_388_608
+
+///|
+/// Default maximum frame count for a single stored sample waveform.
+pub const MAX_FRAMES : Int32 = 1_440_000
+
+///|
+/// Duration in seconds of the built-in `ping` generated waveform.
+pub const PING_SECONDS : Double = 1.5
+
+///|
+/// Duration in seconds of the built-in `burst` generated waveform.
+pub const BURST_SECONDS : Double = 0.3
+
+///|
+/// Frame count a generated waveform of `seconds` occupies at `hz`: at least
+/// one, as a sample is never empty.
+pub fn generated_frames(seconds : Double, hz : Double) -> Int32 {
+  (seconds * hz).round().max(1.0).to_int()
+}
+
+///|
 fn ping_length(rate : Double) -> Int32 {
-  @sample_bank.frames(@sample_bank.PING_SECONDS, rate)
+  generated_frames(PING_SECONDS, rate)
 }
 
 ///|
@@ -14,7 +38,7 @@ fn ping_at(i : Int32, rate : Double) -> Float {
 
 ///|
 fn burst_length(rate : Double) -> Int32 {
-  @sample_bank.frames(@sample_bank.BURST_SECONDS, rate)
+  generated_frames(BURST_SECONDS, rate)
 }
 
 ///|

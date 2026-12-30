@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/recordings",
   "dowdiness/moondsp/internal/sample_assets",
-  "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/internal/take",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/player",
