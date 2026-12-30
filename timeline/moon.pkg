@@ -1,0 +1,11 @@
+import {
+  "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/time",
+}
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/quickcheck" @cqc,
+} for "test"

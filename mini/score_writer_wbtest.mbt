@@ -117,17 +117,6 @@ test "shorter rewrite preserves only authored signals and one origin per chord" 
 }
 
 ///|
-test "a serial never leaves a half-written word pair" {
-  let writer : ScoreWriter = { words: FixedArray::make(3, 77), used: 0, }
-  writer.pair(9007199254740991L, 0)
-  assert_eq(read_serial(writer.words, 0), 9007199254740991L)
-  let result = Ok(writer.pair(1L, 42)) catch { e => Err(e) }
-  assert_true(result is Err(OverLimit(Exhausted(CompiledSize, 42))))
-  assert_eq(writer.used, 2)
-  assert_eq(writer.words[2], 77)
-}
-
-///|
 test "repeated song sections retain a linear doubling DAG even beyond the work budget" {
   let source = StringBuilder()
   source.write_string("let a0=note(\"60\");")
@@ -346,7 +335,7 @@ test "reversed ControlPattern variants match ScoreVM in compiled score (#797)" {
     let (label, ctl) = entry
     let p = @score.note(60.0).fast(4).gain(ctl)
     let vm_events = p.events(during~)
-    let (score, _) = compile_prepared_to_score(PreparedScore::from_pattern(p))
+    let (score, _) = compile_prepared_to_score(@song.from_pattern(p))
     query_window(
       q,
       score,
@@ -377,7 +366,7 @@ test "fixed control does not add construction visits in PreparedScore::from_patt
   let phrase = @score.sequence(Array::make(32, step))
   for n in [168, 169, 175] {
     let p = @score.sequence(Array::make(n, phrase)).slow(128)
-    let prep = PreparedScore::from_pattern(p)
+    let prep = @song.from_pattern(p)
     let (score, _) = compile_prepared_to_score(prep)
     let q = @build.query_buffer()
     query_window(
@@ -400,9 +389,7 @@ test "compile-time ramp bit keeps follower_work non-negative and avoids linear s
   // 1024-step pattern has no ramp and reads cleanly in O(log N)
   let vals = Array::makei(1024, i => if i % 2 == 0 { 0.25 } else { 0.75 })
   let stepped = @score.note(60.0).gain(@score.steps(vals))
-  let (score_step, _) = compile_prepared_to_score(
-    PreparedScore::from_pattern(stepped),
-  )
+  let (score_step, _) = compile_prepared_to_score(@song.from_pattern(stepped))
   query_window(
     q,
     score_step,
@@ -416,9 +403,7 @@ test "compile-time ramp bit keeps follower_work non-negative and avoids linear s
 
   // Reversed ramp sets the compile-time ramp bit without corrupting follower_work
   let ramped = @score.note(60.0).fast(2).gain(@score.ramp().reverse())
-  let (score_ramp, _) = compile_prepared_to_score(
-    PreparedScore::from_pattern(ramped),
-  )
+  let (score_ramp, _) = compile_prepared_to_score(@song.from_pattern(ramped))
   query_window(
     q,
     score_ramp,

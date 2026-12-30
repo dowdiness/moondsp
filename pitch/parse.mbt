@@ -111,3 +111,73 @@ fn parse_scientific_pitch(
     note => Some(note)
   }
 }
+
+///|
+/// Parse one unmodified note name (default octave 4, e.g. `"Bb"`, `"A4"`,
+/// `"C-1"`) or fractional MIDI number (e.g. `"60.5"`) as a sample's recorded
+/// root pitch in `[0.0, 127.0]`. Leading and trailing ASCII whitespace is
+/// ignored.
+pub fn RootPitch::parse(text : StringView) -> RootPitch? {
+  let trimmed = trim_ascii_whitespace(text)
+  guard !trimmed.is_empty() else { return None }
+  match trimmed {
+    ['0'..<='9' | '.', ..] => {
+      guard parse_unsigned_decimal(trimmed) is Some(midi) else { return None }
+      try RootPitch(midi) catch {
+        _ => None
+      } noraise {
+        root => Some(root)
+      }
+    }
+    ['a'..<='g' | 'A'..<='G', ..] =>
+      match parse_scientific_pitch(trimmed, default_octave=4) {
+        Some(note) => Some(RootPitch::assume_valid(note.number.to_double()))
+        None => None
+      }
+    _ => None
+  }
+}
+
+///|
+fn trim_ascii_whitespace(text : StringView) -> StringView {
+  let mut s = text
+  while s is [' ' | '\t' | '\r' | '\n', .. rest] {
+    s = rest
+  }
+  while s is [.. rest, ' ' | '\t' | '\r' | '\n'] {
+    s = rest
+  }
+  s
+}
+
+///|
+/// Parse an unsigned decimal number (digits with an optional single `.`,
+/// at least one digit total) for MIDI root pitches.
+fn parse_unsigned_decimal(text : StringView) -> Double? {
+  let mut int_part = 0.0
+  let mut frac_part = 0.0
+  let mut frac_scale = 0.1
+  let mut seen_dot = false
+  let mut digits = 0
+  for ch in text {
+    if ch is ('0'..<='9') {
+      digits += 1
+      let d = (ch.to_int() - '0'.to_int()).to_double()
+      if seen_dot {
+        frac_part += d * frac_scale
+        frac_scale *= 0.1
+      } else {
+        int_part = int_part * 10.0 + d
+        if int_part > 128.0 {
+          return None
+        }
+      }
+    } else if ch == '.' && !seen_dot {
+      seen_dot = true
+    } else {
+      return None
+    }
+  }
+  guard digits > 0 else { return None }
+  Some(int_part + frac_part)
+}

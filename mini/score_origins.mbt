@@ -1,18 +1,11 @@
 ///|
-priv struct ReferenceOrigin {
-  reference : @identity.ReferenceId
-  binding : @identity.ReferenceBindingId
-  definition : @identity.DefinitionId
-}
-
-///|
 /// Offsets join the syntax and witnesses of this one frozen input. Only the
 /// identities, never the offsets, carry across edits.
 priv struct ScoreOrigins {
   epoch : @identity.SourceEpoch
   atoms : Map[Int32, @identity.SourceAtomId]
   frames : Map[Int32, @identity.SourceFrameId]
-  references : Map[Int32, ReferenceOrigin]
+  references : Map[Int32, @song.ReferenceOrigin]
 }
 
 ///|

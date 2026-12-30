@@ -1,4 +1,37 @@
 ///|
+priv enum Coverage {
+  Silent
+  Partial
+  Continuous
+}
+
+///|
+fn Coverage::in_turn(self : Coverage, other : Coverage) -> Coverage {
+  match (self, other) {
+    (Continuous, Continuous) => Continuous
+    (Silent, Silent) => Silent
+    _ => Partial
+  }
+}
+
+///|
+fn Coverage::with_gaps(self : Coverage) -> Coverage {
+  match self {
+    Continuous | Partial => Partial
+    Silent => Silent
+  }
+}
+
+///|
+fn Coverage::together(self : Coverage, other : Coverage) -> Coverage {
+  match (self, other) {
+    (Continuous, _) | (_, Continuous) => Continuous
+    (Silent, Silent) => Silent
+    _ => Partial
+  }
+}
+
+///|
 /// Instruments of a catalog, a bit for each slot.
 priv struct InstrumentSet(UInt64)
 
@@ -34,6 +67,7 @@ fn InstrumentSet::contains(
 
 ///|
 /// The instruments that a pattern can play, and whether it leaves gaps.
+#valtype
 priv struct Heard {
   instruments : InstrumentSet
   coverage : Coverage
@@ -52,16 +86,32 @@ fn Heard::replaced_by(self : Heard, later : Heard) -> Heard {
 
 ///|
 fn Instruction::heard(self : Instruction) -> Heard {
-  fn all(
-    nodes : Array[WrittenNode],
-    combine : (Array[Coverage]) -> Coverage,
+  fn both(
+    a : WrittenNode,
+    b : WrittenNode,
+    combine : (Coverage, Coverage) -> Coverage,
   ) -> Heard {
     {
-      instruments: nodes.fold(init=no_instrument, (set, node) => {
-        set.union(node.heard.instruments)
-      }),
-      coverage: combine(nodes.map(node => node.heard.coverage)),
+      instruments: a.heard.instruments.union(b.heard.instruments),
+      coverage: combine(a.heard.coverage, b.heard.coverage),
     }
+  }
+  fn all(
+    nodes : Array[WrittenNode],
+    empty : Coverage,
+    combine : (Coverage, Coverage) -> Coverage,
+  ) -> Heard {
+    if nodes.is_empty() {
+      return { instruments: no_instrument, coverage: empty, }
+    }
+    let mut instruments = nodes[0].heard.instruments
+    let mut coverage = nodes[0].heard.coverage
+    for i in 1..<nodes.length() {
+      let heard = nodes[i].heard
+      instruments = instruments.union(heard.instruments)
+      coverage = combine(coverage, heard.coverage)
+    }
+    { instruments, coverage, }
   }
   match self {
     Silence(_) => { instruments: no_instrument, coverage: Silent, }
@@ -69,11 +119,11 @@ fn Instruction::heard(self : Instruction) -> Heard {
       { instruments: InstrumentSet::of(sound), coverage: Continuous, }
     Number(_, _) | SliceIndex(_, _, _) | Signal(_, _, _) =>
       { instruments: no_instrument, coverage: Continuous, }
-    Stack(nodes, _) => all(nodes, Coverage::together)
-    Jux(base, changed) => all([base, changed], Coverage::together)
-    Sequence(nodes) => all(nodes, Coverage::in_turn)
-    Weighted(slots) => all(slots.members(), Coverage::in_turn)
-    Every(base, changed, _) => all([base, changed], Coverage::in_turn)
+    Stack(nodes, _) => all(nodes, Silent, Coverage::together)
+    Jux(base, changed) => both(base, changed, Coverage::together)
+    Sequence(nodes) => all(nodes, Continuous, Coverage::in_turn)
+    Weighted(slots) => all(slots.members(), Continuous, Coverage::in_turn)
+    Every(base, changed, _) => both(base, changed, Coverage::in_turn)
     Euclid(child, rhythm) =>
       if rhythm.pulses() < rhythm.steps() {
         { ..child.heard, coverage: child.heard.coverage.with_gaps(), }

@@ -1014,9 +1014,10 @@ Current semantics:
   the end of the attack and the hold. Without a decay the shape itself ends the note
   after its hold. A note without a hold whose gate closes at the sample of its onset is
   skipped there.
-- `Player` (used for both live playback and `@render.audio`) accepts Mini
-  text, `PlaybackInput`, `@score.Pattern`, `@song.Song`, and `RepeatingSong`
-  via `@player.Source`, selecting a sealed score at a block boundary. One score owns all
+- `Player` (used for both live playback and `@render.audio`) accepts a
+  `@song.Song` (built from Mini text via `@mini.compile` / `PlaybackInput::to_song`,
+  or programmatically via `@song.from_pattern`, `@song.from_timeline`, and
+  `@song.from_repeating_timeline`), selecting a sealed score at a block boundary. One score owns all
   future starts. A continuing loop member inherits its entry tick; a new or
   changed member enters at the cut. Position still follows the run clock.
   A song member follows its authored occurrence, including when an edit

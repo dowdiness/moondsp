@@ -327,12 +327,7 @@ test "an instrument whose notes ring in one body goes nowhere else" {
   )
   let result = text => {
     let input = PlaybackInput::text(text, catalog=with_effects)
-    let job = compile_score(input, calibrated_window(), 48000, pools)
-    try {
-      while job.advance() is None {
-
-      }
-    } catch {
+    try ignore(compile_score(input, calibrated_window(), 48000, pools)) catch {
       problem => "\{problem}"
     } noraise {
       _ => "plays"

@@ -7,9 +7,9 @@ import {
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/meter",
-  "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/scheduler",
+  "dowdiness/moondsp/song",
   "dowdiness/moondsp/sound_bank",
   "moonbitlang/core/debug",
 }
@@ -17,7 +17,7 @@ import {
 // Values
 pub const MAX_FRAMES : Int64 = 1073741823
 
-pub fn[S : @player.Source] audio(S, length? : Length, ending? : Ending, sample_rate? : Int32, bpm? : Double, sounds? : @sound_bank.Sounds) -> Audio raise RenderError
+pub fn audio(@song.Song, length? : Length, ending? : Ending, sample_rate? : Int32, bpm? : Double, sounds? : @sound_bank.Sounds) -> Audio raise RenderError
 
 pub fn capture(@player.Player, Length) -> Audio raise CaptureError
 
@@ -49,7 +49,8 @@ pub(all) suberror RenderError {
   InvalidSampleRate(Int32)
   InvalidBlockSize(Int32)
   InvalidTempo(Double)
-  InvalidSource(@mini.SourceProblem)
+  InvalidSource(@song.SongProblem)
+  Refused(@player.AdmissionError)
   InvalidMusic(@scheduler.FitError)
   Setup(@player.SetupError)
   Store(@dsp.StoreConfigError)

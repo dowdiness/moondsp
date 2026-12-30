@@ -1,6 +1,6 @@
 # From a score to stereo audio
 
-Import `"dowdiness/moondsp/render"` in `moon.pkg`. A single call gives
+Import `"dowdiness/moondsp/render"` (plus `"dowdiness/moondsp/mini"` for Mini text, or `"dowdiness/moondsp/song"` and `"dowdiness/moondsp/score"` for MoonBit music) in `moon.pkg`. A single call gives
 you a recording you can play in a host, analyze, or save as a WAV file.
 The standard sound bank includes the recordings. You don't need a player,
 an audio device, or a directory of samples.
@@ -10,7 +10,7 @@ an audio device, or a directory of samples.
 ```mbt check
 ///|
 test "a piano phrase to a WAV file" {
-  let audio = @render.audio("note(\"C4 E4 G4\").s(\"piano_c4\")")
+  let audio = @render.audio(@mini.compile("note(\"C4 E4 G4\").s(\"piano_c4\")"))
   let wav = audio.wav()
   assert_eq(audio.sample_rate, 48000)
   assert_eq(audio.frames(), 96000)
@@ -28,7 +28,7 @@ right order. `wav()` returns bytes in 16-bit PCM by default. Use
 
 ## Write music in MoonBit
 
-Add `"dowdiness/moondsp/score"` to build a pattern. `note` takes a
+Add `"dowdiness/moondsp/score"` and `"dowdiness/moondsp/song"` to build and lower a pattern. `note` takes a
 MIDI pitch, `sound` plays a drum, an instrument or a recording by name, and
 `rest` holds a place in a sequence.
 `sequence` divides a cycle evenly. Use `+` for layers or `stack` for an
@@ -45,7 +45,7 @@ test "melody over a beat" {
   ])
   let beat = @score.sequence([@score.sound("bd"), @score.sound("sd")])
   assert_eq(melody.events().length(), 3)
-  let audio = @render.audio(melody + beat, bpm=100)
+  let audio = @render.audio(@song.from_pattern(melody + beat), bpm=100)
   assert_eq(audio.frames(), 115200)
   assert_true(audio.samples.any(sample => sample != 0.0))
 }
@@ -67,7 +67,7 @@ is how to play one of your own.
 test "record a piano phrase with room reverb" {
   let piano = @score.sound("piano_c4")
   let lead = piano.gain(0.5).fast(2).room(0.3)
-  let take = @render.audio(lead + @score.sound("bd"))
+  let take = @render.audio(@song.from_pattern(lead + @score.sound("bd")))
   assert_true(take.samples.any(sample => sample != 0.0))
 }
 ```
@@ -108,7 +108,10 @@ fn my_sounds() -> @sound_bank.Sounds raise {
 test "a score with two instruments of its own" {
   let sounds = my_sounds()
   let audio = @render.audio(
-    "s(\"bd tick*2\") + note(\"C3 E3\").s(\"reed\")",
+    @mini.compile(
+      "s(\"bd tick*2\") + note(\"C3 E3\").s(\"reed\")",
+      catalog=sounds.catalog(),
+    ),
     sounds~,
   )
   assert_true(audio.samples.any(sample => sample != 0.0))
@@ -128,21 +131,24 @@ pitch, as a drum does. For a named knob that a score turns with
 
 `@mini.parse` and the `@score` constructors give you the same type,
 `@score.Pattern`. Patterns keep their changing controls when you combine
-them. For this example add `"dowdiness/moondsp/mini"` and
-`"dowdiness/moondsp/song"` alongside `render` and `score`.
+them. For this example add `"dowdiness/moondsp/mini"`, `"dowdiness/moondsp/timeline"`,
+and `"dowdiness/moondsp/song"` alongside `render` and `score`.
 
 ```mbt check
 ///|
 test "arrange a phrase and its answer" {
   let phrase = @mini.parse("note(\"C4 E4 G4\").gain(saw)")
-  let verse = @song.section("verse", phrase, cycles=2)
-  let answer = @song.section("answer", phrase.reverse() + @score.sound("bd"))
-  let song = @song.arrange([verse, answer], bpm=90)
-  let audio = @render.audio(song, sample_rate=44100)
+  let verse = @timeline.section("verse", phrase, cycles=2)
+  let answer = @timeline.section(
+    "answer",
+    phrase.reverse() + @score.sound("bd"),
+  )
+  let song = @timeline.arrange([verse, answer], bpm=90)
+  let audio = @render.audio(@song.from_timeline(song), sample_rate=44100)
   assert_eq(audio.frames(), 8 * 44100)
   let part = song.occurrences()[1]
   let solo = song.solo(part.id).unwrap()
-  let answer_only = @render.audio(solo, sample_rate=44100)
+  let answer_only = @render.audio(@song.from_timeline(solo), sample_rate=44100)
   assert_eq(answer_only.frames(), audio.frames())
   assert_true(answer_only.samples[:2 * 5 * 44100].all(x => x == 0))
 }
@@ -158,9 +164,9 @@ From the repository root, run `moon run examples/compose --target native --relea
 Open `phrase.wav` to hear the four sections. An optional argument after
 `--` sets the output path.
 
-To read a finite arrangement from Mini, pass `@mini.parse_song(text)`
-directly to `audio`. The written tempo stays with the song. Set `bpm` when
-rendering to try another tempo. Use `@render.audio(text)` for a full score
+To read a finite arrangement from Mini, pass `@song.from_timeline(@mini.parse_song(text))`
+to `audio`. The written tempo stays with the song. Set `bpm` when
+rendering to try another tempo. Use `@render.audio(@mini.compile(text))` for a full score
 with a master mix or playback directives.
 
 ```mbt check
@@ -169,8 +175,8 @@ test "try a song at a different tempo" {
   let song = @mini.parse_song(
     "bpm(60); song(section(\"a\",1,note(\"C4 G4\")),part(\"1\",\"a\"))",
   )
-  assert_eq(@render.audio(song).frames(), 192000)
-  assert_eq(@render.audio(song, bpm=120).frames(), 96000)
+  assert_eq(@render.audio(@song.from_timeline(song)).frames(), 192000)
+  assert_eq(@render.audio(@song.from_timeline(song), bpm=120).frames(), 96000)
 }
 ```
 
@@ -191,8 +197,8 @@ A repeating song starts another pass if there is time left.
 ///|
 test "preview a slower phrase" {
   let phrase = @mini.parse("note(\"C4 G4\").slow(2)")
-  let full = @render.audio(phrase, length=Cycles(2))
-  let preview = @render.audio(phrase, length=Seconds(1.5))
+  let full = @render.audio(@song.from_pattern(phrase), length=Cycles(2))
+  let preview = @render.audio(@song.from_pattern(phrase), length=Seconds(1.5))
   assert_eq(full.frames(), 192000)
   assert_eq(preview.frames(), 72000)
   assert_eq(preview.samples, full.samples[:144000])
@@ -209,8 +215,8 @@ next downbeat. Use the same `ending` with Mini and MoonBit music.
 test "keep the last chord of a sample" {
   let text = "chord(\"Dm7 G7\").s(\"piano_c4\").room(0.3)"
   let ending = @render.LetRing(Seconds(2))
-  let sample = @render.audio(text, ending~)
-  let loop_audio = @render.audio(@mini.parse(text))
+  let sample = @render.audio(@mini.compile(text), ending~)
+  let loop_audio = @render.audio(@song.from_pattern(@mini.parse(text)))
   assert_eq(loop_audio.frames(), 96000)
   assert_eq(sample.frames(), 192000)
   assert_true(sample.samples[:192000] == loop_audio.samples)
@@ -276,7 +282,7 @@ A replacement that requires a restart makes no waveform requests.
 ///|
 test "capture continues from the next frame" {
   let player = @render.player()
-  let cue = player.compile("note(\"C4 E4 G4\").s(\"piano_c4\")")
+  let cue = player.compile(@mini.compile("note(\"C4 E4 G4\").s(\"piano_c4\")"))
   cue.start()
   let first = @render.capture(player, Frames(257))
   let next = @render.capture(player, Frames(257))

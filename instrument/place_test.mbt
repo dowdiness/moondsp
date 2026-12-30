@@ -21,7 +21,9 @@ fn player_of(text : String) -> (@player.Player, @player.Cue) raise {
   let player = @render.player(sample_rate=RATE, sounds~)
   (
     player,
-    player.compile(@mini.PlaybackInput::text(score, catalog=sounds.catalog())),
+    player.compile(
+      @mini.PlaybackInput::text(score, catalog=sounds.catalog()).to_song(),
+    ),
   )
 }
 
@@ -284,12 +286,12 @@ test "playing again starts with nothing of the past" {
   let first = play(player, 1.0)
   cue.start()
   assert_true(play(player, 1.0) == first)
-  let between = player.compile("note(\"60\")")
+  let between = player.compile(@mini.compile("note(\"60\")"))
   between.start()
   ignore(play(player, 0.1))
   cue.start()
   assert_true(play(player, 1.0) == first)
-  let other = player.compile("note(\"60\")")
+  let other = player.compile(@mini.compile("note(\"60\")"))
   other.start()
   let plain = play(player, 1.0)
   assert_false(player.effects_sound())

@@ -3,8 +3,6 @@
 const INSTRUMENT_BASE : Int32 = 1
 
 ///|
-let pool_count : Int32 = INSTRUMENT_BASE +
-  @palette.standard_instruments.length()
 
 ///|
 /// Map `@build.CostWitness::follower_maxima` bounds back to mini diagnostics.
@@ -14,7 +12,7 @@ fn follower_maxima(
   pools : ReadOnlyArray[@compiled.PoolProfile],
   places~ : @compiled.Places,
   catalog~ : @palette.Catalog,
-) -> FixedArray[Int32] raise SourceProblem {
+) -> FixedArray[Int32] raise SongProblem {
   let words = witness.words()
   let image = ScoreImage(words)
   let parts : Array[@build.PartRoute] = []
@@ -39,8 +37,8 @@ fn follower_maxima(
     Exhausted => raise OverLimit(Exhausted(Construction, at))
     PlaceConflict(n, pool) => {
       let { effect, at, .. } = places.written[n]
-      raise Mistake(
-        at,
+      raise Invalid(
+        Some(at),
         "'\{catalog.effects()[effect].name}' cannot follow '\{pool_label(catalog, pool)}', whose notes all ring in one body",
       )
     }

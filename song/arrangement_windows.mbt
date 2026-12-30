@@ -18,7 +18,7 @@ fn arrangement_windows(
   width : @time.Rational,
   last_start? : @time.Rational,
   visit : (@time.Rational, ArrayView[Int32]) -> Unit,
-) -> Unit raise SourceProblem {
+) -> Unit raise SongProblem {
   let zero = @time.Rational::from_int(0)
   let (copies, residual) = if repeating {
     guard duration.is_positive() else { raise magnitude_limit_error() }

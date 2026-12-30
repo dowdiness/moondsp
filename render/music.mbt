@@ -7,7 +7,8 @@ pub(all) suberror RenderError {
   InvalidSampleRate(Int32)
   InvalidBlockSize(Int32)
   InvalidTempo(Double)
-  InvalidSource(@mini.SourceProblem)
+  InvalidSource(@song.SongProblem)
+  Refused(@player.AdmissionError)
   InvalidMusic(@scheduler.FitError)
   Setup(@player.SetupError)
   Store(@moondsp.StoreConfigError)
@@ -31,6 +32,7 @@ pub impl Show for RenderError with fn output(self, logger) {
       logger.write_string("unsupported block size: \{size} frames")
     InvalidTempo(bpm) => logger.write_string("unsupported tempo: \{bpm} BPM")
     InvalidSource(problem) => Show::output(problem, logger)
+    Refused(error) => Show::output(error, logger)
     InvalidMusic(problem) => Show::output(problem, logger)
     Setup(problem) => Show::output(problem, logger)
     Store(_) =>
@@ -122,26 +124,21 @@ pub fn player(
 
 ///|
 /// Render any playable source (Mini text, a frozen draft, or a `@score.Pattern`
-/// / `@song.Song`) into owned stereo audio using the unified playback engine.
+/// / `@timeline.Timeline`) into owned stereo audio using the unified playback engine.
 /// By default plays one cycle of a pattern or one pass of a song, with `Cut`
 /// ending. Use `ending=LetRing(Seconds(2))` to keep decay tails without
 /// starting the next phrase.
 fn map_compile_error(error : @player.CompileError) -> RenderError {
   match error {
-    Input(InvalidEdit(message)) => InvalidSource(Mistake(0, message))
-    Input(WrongBase) => InvalidSource(Mistake(0, "wrong draft base"))
-    Input(IdentityExhausted) =>
-      InvalidSource(Internal("the draft has run out of identities"))
     Source(problem) => InvalidSource(problem)
     Refused(Unfit(error)) => InvalidMusic(error)
-    Refused(IncompatibleCatalog | UnplayableSound(_, _) as error) =>
-      InvalidSource(Mistake(0, "\{error}"))
+    Refused(error) => Refused(error)
   }
 }
 
 ///|
-pub fn[S : @player.Source] audio(
-  source : S,
+pub fn audio(
+  song : @song.Song,
   length? : Length,
   ending~ : Ending = Cut,
   sample_rate~ : Int32 = 48000,
@@ -153,21 +150,17 @@ pub fn[S : @player.Source] audio(
     Some(value) => Some(recording_tempo(value))
     None => None
   }
-  let catalog = sounds.catalog()
-  let prepared = S::prepare(source, catalog) catch {
-    error => raise map_compile_error(error)
-  }
-  let info = prepared.info()
+  let info = song.info()
   let tempo = match override_tempo {
     Some(value) => value
     None => {
-      let authored = info.bpm()
+      let authored = info.bpm
       @meter.Tempo(authored) catch {
         _ => raise InvalidMusic(InvalidTempo(authored))
       }
     }
   }
-  let layout = info.layout()
+  let layout = info.layout
   let duration = match layout {
     Loop => None
     Song(duration, ..) => Some(duration)
@@ -188,13 +181,12 @@ pub fn[S : @player.Source] audio(
     }
     _ => BLOCK
   }
-  let clock = @transport.Clock::at_start(tempo, request.rate)
   let until = @time.Rational(
     window.onsets_until.to_int64() * tempo.milli_bpm().to_int64(),
-    clock.ticks_per_cycle(),
+    @meter.TickGrid(request.rate).ticks_per_cycle(),
   )
   let player = player(sample_rate~, block_size~, sounds~)
-  let cue = player.compile_prepared_for_export(prepared, tempo, until) catch {
+  let cue = player.compile_for_export(song, tempo, until) catch {
     error => raise map_compile_error(error)
   }
   guard window.frames > 0 else {

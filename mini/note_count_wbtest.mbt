@@ -2,13 +2,19 @@
 /// The bound on notes at once, whether or not it is within the limit.
 fn counted_notes(text : String, window : @pattern.QueryWindow) -> Double raise {
   let source = parse_play_source(text).unwrap_or_error()
-  let uses = source.admit_queries(window.span) catch {
+  let uses = source.check_query_limits(window.span) catch {
     OverLimit(Budget(use_)) if use_.budget is EventsPerBlock =>
-      return use_.usage.ratio(1.0)
+      return match use_.usage {
+        Measured(v) => v
+        Overflow => 1.0 / 0.0
+      }
     e => raise e
   }
   let events = uses.iter().find_first(u => u.budget is EventsPerBlock)
-  events.unwrap().usage.ratio(1.0)
+  match events.unwrap().explain().usage {
+    Measured(v) => v
+    Overflow => 1.0 / 0.0
+  }
 }
 
 ///|

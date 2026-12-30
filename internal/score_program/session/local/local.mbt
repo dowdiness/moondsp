@@ -32,13 +32,13 @@ fn request(
 ///|
 fn bind_compiled(
   owner : @scheduler.PatternScheduler,
-  prepared : @mini.PreparedScore,
+  song : @song.Song,
   sounds : ReadOnlyArray[@scheduler.PoolSpec],
   window? : @pattern.QueryWindow,
   export_until? : @time.Rational,
-) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
+) -> (Score, @song.SongInfo, Array[@song.Spending]) raise @song.SongProblem {
   let target = @scheduler.destination(@port.key, owner).0
-  let (out, settings, spendings) = prepared.compile(
+  let (out, settings, spendings) = song.compile(
     request(owner, window, sounds),
     export_until?,
   )
@@ -54,21 +54,28 @@ fn bind_compiled(
 ///|
 pub fn compile(
   owner : @scheduler.PatternScheduler,
-  prepared : @mini.PreparedScore,
+  song : @song.Song,
   sounds~ : ReadOnlyArray[@scheduler.PoolSpec],
-) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
-  bind_compiled(owner, prepared, sounds)
+) -> (Score, @song.SongInfo, Array[@song.Spending]) raise @song.SongProblem {
+  bind_compiled(owner, song, sounds)
 }
 
 ///|
 pub fn compile_for_export(
   owner : @scheduler.PatternScheduler,
-  prepared : @mini.PreparedScore,
+  song : @song.Song,
   window : @pattern.QueryWindow,
   until : @time.Rational,
   sounds~ : ReadOnlyArray[@scheduler.PoolSpec],
-) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem {
-  bind_compiled(owner, prepared, sounds, window~, export_until=until)
+) -> (Score, @song.SongInfo) raise @song.SongProblem {
+  let (score, info, _) = bind_compiled(
+    owner,
+    song,
+    sounds,
+    window~,
+    export_until=until,
+  )
+  (score, info)
 }
 
 ///|
@@ -110,11 +117,11 @@ pub fn replacement(
 ///|
 /// The score as numbers, for `from_words` with an owner in another instance that has the
 /// same sounds.
-pub fn words(score : Score, info : @mini.ScoreInfo) -> FixedArray[Int32] {
+pub fn words(score : Score, info : @song.SongInfo) -> FixedArray[Int32] {
   let { bound: { program, catalog, }, places, .. } = score
   @compiled.pack(program, catalog, places).words(
     samples=ReadOnlyArray::from_iter(
-      info.samples().iter().map(sample => sample.sound.slot),
+      info.samples.iter().map(sample => sample.sound.slot),
     ),
   )
 }
@@ -126,14 +133,12 @@ pub fn from_words(
   words : FixedArray[Int32],
   catalog~ : @palette.Catalog,
   sounds~ : ReadOnlyArray[@scheduler.PoolSpec],
-) -> (Score, @mini.ScoreInfo) {
+) -> (Score, @song.SongInfo) {
   let (out, slots) = @compiled.Output::from_words(words, catalog)
   let (program, catalog, places) = @compiled.unpack(out)
-  let info = @mini.ScoreInfo::of_output(
+  let info = @song.SongInfo::from_output(
     out,
-    [
-      for slot in slots => catalog.samples()[slot]
-    ],
+    ReadOnlyArray::from_iter(slots.iter().map(slot => catalog.samples()[slot])),
   )
   let target = @scheduler.destination(@port.key, owner).0
   ({ bound: @model.bind(target, program, catalog), sounds, places, }, info)

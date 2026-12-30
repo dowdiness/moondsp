@@ -189,7 +189,7 @@ fn check_projection_node(
   placement_depth : Int32,
   at : Int32,
   remaining : Ref[Int32],
-) -> Unit raise SourceProblem {
+) -> Unit raise SongProblem {
   let summary = node.summary
   let count = summary.shape.count()
   guard count <= remaining.val else {
@@ -204,7 +204,7 @@ fn check_projection_node(
 ///|
 fn WrittenScore::check_projection_size(
   self : WrittenScore,
-) -> Unit raise SourceProblem {
+) -> Unit raise SongProblem {
   let remaining = Ref(@build.MEMBER_LIMIT)
   match self.body {
     Loop(root, at) => check_projection_node(root, 0, at, remaining)
@@ -228,7 +228,7 @@ priv enum MemberClock {
 priv enum MemberOrigin {
   Definition(Int64)
   /// Branch, from 1, of a stack, with the expression that is written as.
-  StackBranch(ExprId?, Int32)
+  StackBranch(Int32?, Int32)
   Anonymous
 }
 
@@ -241,10 +241,10 @@ fn ScoreWriter::write_material(
   root : WrittenNode,
   placement : MaterialPlacement,
   at : Int32,
-  live~ : Bool = true,
+  entry_period_exceeded~ : Ref[Bool],
   places~ : PlaceTable,
   section~ : Int32 = 0,
-) -> (Int32, ReadOnlyArray[MemberOrigin]) raise SourceProblem {
+) -> (Int32, ReadOnlyArray[MemberOrigin]) raise SongProblem {
   let count = root.summary.shape.count()
   let start = self.reserve(
     4 + count + (if placement is Section { 0 } else { count }),
@@ -275,7 +275,7 @@ fn ScoreWriter::write_material(
     index : Int32,
     binding : (WrittenNode, Int32)?,
     origin : MemberOrigin,
-  ) -> Unit raise SourceProblem {
+  ) -> Unit raise SongProblem {
     let (anchor, ordinal) = match binding {
       None => (node, index)
       Some((reference, first)) => (reference, cursor - first)
@@ -284,19 +284,19 @@ fn ScoreWriter::write_material(
     self.words[cursor] = self.used
     cursor += 1
     if placement is Loop(music) {
-      let period = if live {
-        guard value is Repeats(p) &&
-          p <= @time.Rational(@pattern.MAX_PERIOD, 1L) else {
-          raise OverLimit(EntryPeriod)
+      let period = match value {
+        Repeats(p) => {
+          if p > @time.Rational(@pattern.MAX_PERIOD, 1L) {
+            entry_period_exceeded.val = true
+          }
+          p
         }
-        p
-      } else {
-        match value {
-          Repeats(p) => p
-          Once => one_cycle
+        Once => {
+          entry_period_exceeded.val = true
+          one_cycle
         }
       }
-      self.rational(period, at)
+      self.write_rational(period, at)
       let key = self.reserve(3, at)
       if ordinal == 0 {
         anchors.push((keys.length(), anchor))
@@ -317,16 +317,13 @@ fn ScoreWriter::write_material(
     shared : MemberClock?,
     binding : (WrittenNode, Int32)?,
     origin : MemberOrigin,
-  ) -> Unit raise SourceProblem {
+  ) -> Unit raise SongProblem {
     let timing = match (shared, node.summary.shape) {
       (_, Empty) => return
       (None, Uniform(_)) => Some(clock(node.summary))
       _ => shared
     }
-    fn through(
-      child : WrittenNode,
-      map : ClockMap?,
-    ) -> Unit raise SourceProblem {
+    fn through(child : WrittenNode, map : ClockMap?) -> Unit raise SongProblem {
       path.push(node)
       if timing is None && map is Some(m) {
         maps.push(m)

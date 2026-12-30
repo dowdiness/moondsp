@@ -63,7 +63,7 @@ fn MusicGraph::overlay(self : MusicGraph, children : Array[Int32]) -> Int32 {
 fn MusicGraph::ordered_groups(
   self : MusicGraph,
   at : Int32,
-) -> (FixedArray[Int32], Array[Int32]) raise SourceProblem {
+) -> (FixedArray[Int32], Array[Int32]) raise SongProblem {
   let nodes = self.nodes
   let needed = FixedArray::make(nodes.length(), false)
   for (_, root) in self.members {
@@ -140,7 +140,7 @@ fn MusicGraph::write_index(
   self : MusicGraph,
   writer : ScoreWriter,
   at : Int32,
-) -> Unit raise SourceProblem {
+) -> Unit raise SongProblem {
   let nodes = self.nodes
   let (ranks, groups) = self.ordered_groups(at)
   for (slot, id) in self.members {

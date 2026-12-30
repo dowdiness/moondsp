@@ -3,24 +3,18 @@
 pub struct Score {
   /// The exact transport tempo carried by this score.
   tempo : @meter.Tempo
-  info : @mini.ScoreInfo
+  info : @song.SongInfo
 }
 
 ///|
 pub(all) suberror CompileError {
-  Input(@mini.DraftEditError)
-  Source(@mini.SourceProblem)
+  Source(@song.SongProblem)
   Refused(AdmissionError)
 }
 
 ///|
 pub impl Show for CompileError with fn output(self, logger) {
   match self {
-    Input(IdentityExhausted) =>
-      logger.write_string("no more source identities are available")
-    Input(InvalidEdit(message)) => logger.write_string(message)
-    Input(WrongBase) =>
-      logger.write_string("the edit belongs to another version of the source")
     Source(problem) => Show::output(problem, logger)
     Refused(error) => Show::output(error, logger)
   }
@@ -60,7 +54,7 @@ fn Player::specs_with(
 fn Player::bind_score_at(
   self : Player,
   proposal : @local.Score,
-  compiled : @mini.ScoreInfo,
+  compiled : @song.SongInfo,
   tempo : @meter.Tempo,
   sounds : @sound_bank.Sounds,
 ) -> Cue raise CompileError {
@@ -74,7 +68,7 @@ fn Player::bind_score_at(
   let score : Score = { tempo, info: compiled, }
   {
     player: self,
-    selection: { score, playback, samples: compiled.samples(), },
+    selection: { score, playback, samples: compiled.samples[:], },
     compiled: proposal,
   }
 }
@@ -83,7 +77,7 @@ fn Player::bind_score_at(
 fn Player::bind_score(
   self : Player,
   proposal : @local.Score,
-  compiled : @mini.ScoreInfo,
+  compiled : @song.SongInfo,
   sounds : @sound_bank.Sounds,
 ) -> Cue raise CompileError {
   self.bind_score_at(proposal, compiled, @local.tempo(proposal), sounds)
@@ -108,78 +102,29 @@ fn Player::export_window(
 }
 
 ///|
-/// Mini text, a frozen edit, or a programmatic `@score.Pattern` / `@song.Song`.
-pub trait Source {
-  fn prepare(Self, @palette.Catalog) -> @mini.PreparedScore raise CompileError
-}
-
-///|
-pub impl Source for String with fn prepare(self, catalog) {
-  let input = @mini.PlaybackInput::text(self, catalog~) catch {
-    e => raise Input(e)
-  }
-  @mini.PreparedScore::from_input(input) catch {
-    e => raise Source(e)
-  }
-}
-
-///|
-pub impl Source for @mini.PlaybackInput with fn prepare(self, _catalog) {
-  @mini.PreparedScore::from_input(self) catch {
-    e => raise Source(e)
-  }
-}
-
-///|
-pub impl Source for @score.Pattern with fn prepare(self, catalog) {
-  @mini.PreparedScore::from_pattern(self, catalog~) catch {
-    e => raise Source(e)
-  }
-}
-
-///|
-pub impl Source for @song.Song[@score.Pattern] with fn prepare(self, catalog) {
-  @mini.PreparedScore::from_song(self, catalog~) catch {
-    e => raise Source(e)
-  }
-}
-
-///|
-pub impl Source for @song.RepeatingSong[@score.Pattern] with fn prepare(
-  self,
-  catalog,
-) {
-  let RepeatingSong(song) = self
-  @mini.PreparedScore::from_song(song, repeat=true, catalog~) catch {
-    e => raise Source(e)
-  }
-}
-
-///|
-/// Compile Mini text, a frozen editor input, or a programmatic pattern/song
-/// against this player's sample catalog. Neither compilation nor a refusal
-/// changes the performance. `sounds` are those of the text, added to the ones that the
-/// player was made with; without them, the cue plays with those alone.
-pub fn[S : Source] Player::compile(
+/// Compile a `@song.Song` against this player's sound bank and sample catalog.
+/// Neither compilation nor a refusal changes the performance. `sounds` are
+/// added to the ones that the player was made with; without them, the cue plays
+/// with those alone.
+pub fn Player::compile(
   self : Player,
-  source : S,
+  song : @song.Song,
   sounds~ : @sound_bank.Sounds = self.sounds,
 ) -> Cue raise CompileError {
-  self.compile_measured(source, sounds~).0
+  self.compile_measured(song, sounds~).0
 }
 
 ///|
-/// The same, with what the score spends of the budgets that compiling decides.
-pub fn[S : Source] Player::compile_measured(
+/// The same, with what the song spends of the budgets that compiling decides.
+pub fn Player::compile_measured(
   self : Player,
-  source : S,
+  song : @song.Song,
   sounds~ : @sound_bank.Sounds = self.sounds,
-) -> (Cue, Array[@mini.Spending]) raise CompileError {
-  let prepared = S::prepare(source, self.catalog_with(sounds))
+) -> (Cue, Array[@song.Spending]) raise CompileError {
   let specs = self.specs_with(sounds)
   let (proposal, compiled, spendings) = @local.compile(
     self.scheduler,
-    prepared,
+    song,
     sounds=specs,
   ) catch {
     e => raise Source(e)
@@ -219,16 +164,16 @@ pub fn Player::cue_from_words(
 /// `until` cycles at a fixed `tempo`, relaxing live-only loop/occurrence
 /// limits while preserving runtime buffer safety.
 #internal(offline_rendering)
-pub fn Player::compile_prepared_for_export(
+pub fn Player::compile_for_export(
   self : Player,
-  prepared : @mini.PreparedScore,
+  song : @song.Song,
   tempo : @meter.Tempo,
   until : @time.Rational,
 ) -> Cue raise CompileError {
   let window = self.export_window(tempo)
-  let (proposal, compiled, _) = @local.compile_for_export(
+  let (proposal, compiled) = @local.compile_for_export(
     self.scheduler,
-    prepared,
+    song,
     window,
     until,
     sounds=sounds_pool_specs(self.sounds),
@@ -240,7 +185,7 @@ pub fn Player::compile_prepared_for_export(
 
 ///|
 pub fn Score::kind(self : Score) -> ScoreKind {
-  match self.info.layout() {
+  match self.info.layout {
     Loop => Pattern
     Song(_, ..) => Song
   }
@@ -252,13 +197,13 @@ pub fn Score::bpm(self : Score) -> Double {
 }
 
 ///|
-pub fn Score::delay(self : Score) -> @mini.DelayConfig {
-  self.info.delay()
+pub fn Score::delay(self : Score) -> @song.DelayConfig {
+  self.info.delay
 }
 
 ///|
-pub fn Score::master(self : Score) -> @mini.MasterConfig {
-  self.info.master()
+pub fn Score::master(self : Score) -> @song.MasterConfig {
+  self.info.master
 }
 
 ///|

@@ -9,7 +9,7 @@ fn block_window() -> @pattern.QueryWindow {
 fn over_limit(
   text : String,
   catalog~ : @palette.Catalog = with_effects,
-) -> BudgetUse raise {
+) -> @song.BudgetUse raise {
   match Draft(text, catalog~).check_playback_within(block_window()) {
     Err({ problem: OverLimit(Budget(over)), .. }) => over
     _ => fail("expected a refusal: \{text}")
@@ -18,7 +18,10 @@ fn over_limit(
 
 ///|
 /// Its spending of `budget`, explained, for a score that plays.
-fn explained(text : String, budget : PlaybackBudget) -> BudgetUse raise {
+fn explained(
+  text : String,
+  budget : @song.PlaybackBudget,
+) -> @song.BudgetUse raise {
   Draft(text).check_playback_within(block_window()).unwrap().spendings
   .iter()
   .find_first(spending => spending.budget == budget)
@@ -28,7 +31,7 @@ fn explained(text : String, budget : PlaybackBudget) -> BudgetUse raise {
 
 ///|
 /// The steps without what the lines are padded with.
-fn rows(use_ : BudgetUse) -> Array[String] {
+fn rows(use_ : @song.BudgetUse) -> Array[String] {
   use_.steps
   .iter()
   .map(step => {
@@ -37,7 +40,7 @@ fn rows(use_ : BudgetUse) -> Array[String] {
       None => "-"
     }
     let count = match step.usage {
-      Measured(used) => format_bound_number(used)
+      Measured(used) => @song.format_bound_number(used)
       Overflow => "overflow"
     }
     "\{place} \{step.code} \{count}"
@@ -84,7 +87,10 @@ test "calls are placed after parentheses and comments" {
 test "a call that sets several things is one step" {
   let draft = Draft("s(\"bd\").lpf(800, 1).hpf(100, 1)")
   let { info, .. } = draft.check_playback_within(block_window()).unwrap()
-  let steps = info.sources.cost_steps(QueryWork, 1.0, @score.QueryCosts())
+  let steps = info.sources
+    .step_root(None)
+    .unwrap()
+    .steps(QueryWork, 1.0, @score.QueryCosts())
   assert_eq(steps.map(step => step.code), [
     "s(\"bd\")", ".lpf(800, 1)", ".hpf(100, 1)",
   ])
@@ -180,7 +186,13 @@ test "prop: the way ends at the whole, and each step before it tells something" 
   let gen = call
     .array_with_size(5)
     .zip(@cqc.elements(["pattern", "stack", "song"]))
-    .zip(@cqc.elements([EventsPerBlock, QueryWork, TimePrecision]))
+    .zip(
+      @cqc.elements([
+        @song.PlaybackBudget::EventsPerBlock,
+        QueryWork,
+        TimePrecision,
+      ]),
+    )
   @qc.quick_check(
     @qc.forall(gen, t => {
       let ((calls, around), budget) = t
@@ -213,14 +225,14 @@ test "prop: the way ends at the whole, and each step before it tells something" 
       // The last can be there only to end at the whole.
       let tells = for i in 1..<(usages.length() - 1) {
         let factor = use_.steps[i].factor(use_.steps[i - 1])
-        if factor < STEP_FACTOR && factor > 1.0 / STEP_FACTOR {
+        if factor < @song.STEP_FACTOR && factor > 1.0 / @song.STEP_FACTOR {
           break false
         }
       } nobreak {
         true
       }
       tells &&
-      usages.length() <= MAX_COST_STEPS &&
+      usages.length() <= @song.MAX_COST_STEPS &&
       usages[usages.length() - 1].shown() == use_.usage.shown()
     }),
     max_success=150,
@@ -238,9 +250,11 @@ test "the compiled count of notes has the steps of the text" {
     let draft = Draft(text)
     ignore(draft.check_playback_within(block_window()).unwrap())
     let request = @compiled.Request(window=block_window(), hz=48000, pools=[])
-    let (_, _, compiled) = PreparedScore::from_input(
-      draft.prepare_playback().unwrap(),
-    ).compile(request)
+    let (_, _, compiled) = draft
+      .prepare_playback()
+      .unwrap()
+      .to_song()
+      .compile(request)
     let use_ = compiled
       .iter()
       .find_first(spending => spending.budget == EventsPerBlock)
@@ -295,19 +309,19 @@ test "a chord progression goes on through its voicing methods" {
 
 ///|
 test "a count too large to measure is a step, and ends the way" {
-  let usages : Array[BudgetUsage] = [
+  let usages : Array[@song.BudgetUsage] = [
     Measured(2.0),
     Measured(3.0e300),
     Overflow,
     Overflow,
   ]
-  let steps = usages.mapi((i, usage) => CostStep::{
+  let steps = usages.mapi((i, usage) => @song.CostStep::{
     position: None,
     code: "\{i}",
     usage,
   })
   // The last one adds nothing that can be told.
-  assert_eq(telling_steps(steps, Overflow).map(step => step.code), [
+  assert_eq(@song.telling_steps(steps, Overflow).map(step => step.code), [
     "0", "1", "2",
   ])
 }
@@ -339,13 +353,13 @@ test "of equal patterns the first is followed" {
 
 ///|
 test "a long way is shown by its larger changes" {
-  let steps = Array::makei(60, i => CostStep::{
+  let steps = Array::makei(60, i => @song.CostStep::{
     position: None,
     code: "\{i}",
     usage: Measured((1L << i).to_double()),
   })
-  let told = telling_steps(steps, steps[59].usage)
-  assert_true(told.length() > 4 && told.length() <= MAX_COST_STEPS)
+  let told = @song.telling_steps(steps, steps[59].usage)
+  assert_true(told.length() > 4 && told.length() <= @song.MAX_COST_STEPS)
   assert_eq(told[0].code, "0")
   assert_eq(told[told.length() - 1].code, "59")
 }

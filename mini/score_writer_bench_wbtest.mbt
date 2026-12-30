@@ -47,7 +47,7 @@ test "bench/score_writer/joint ranks" (b : @bench.T) {
   fn song(notes : String) -> @build.Program raise {
     let source = "song(section(\"s\",1,note(\"\{notes}\")),\{parts})"
     let window = @pattern.QueryWindow::from_span(@time.Rational(2L, 45L)).unwrap()
-    let job = compile_score(
+    compile_score(
       PlaybackInput::text(source),
       window,
       48000,
@@ -62,13 +62,7 @@ test "bench/score_writer/joint ranks" (b : @bench.T) {
           }
         ],
       ),
-    )
-    for step = job.advance() {
-      if step is Some(score) {
-        break score.program
-      }
-      continue job.advance()
-    }
+    ).program
   }
   let old = song("60,64")
   let candidate = song("62,64")
@@ -84,7 +78,7 @@ test "bench/score_writer/compiled query" (b : @bench.T) {
   )
   let window = @pattern.QueryWindow::from_span(@time.Rational(2L, 45L)).unwrap()
   fn build() -> CompiledScore {
-    let job = compile_score(
+    try! compile_score(
       input,
       window,
       48000,
@@ -100,12 +94,6 @@ test "bench/score_writer/compiled query" (b : @bench.T) {
         ],
       ),
     )
-    for result = (try! job.advance()) {
-      if result is Some(score) {
-        break score
-      }
-      continue try! job.advance()
-    }
   }
   b.bench(name="resolve, write and seal", fn() {
     let compiled = build()

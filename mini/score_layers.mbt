@@ -189,39 +189,37 @@ fn excerpt(code : StringView) -> String {
 
 ///|
 /// The `let` called `name`.
-fn ScoreSources::layer_source(
-  self : ScoreSources,
+fn MiniSources::layer_source(
+  self : MiniSources,
   name : String,
   section? : String,
-) -> BudgetSource {
-  let line = match self {
-    Mini({ text, names, .. }) =>
-      names.get(name).map(at => TextPosition(text, at).line)
-    Composed(_) => None
-  }
+) -> @song.BudgetSource {
+  let line = self.names.get(name).map(at => TextPosition(self.text, at).line)
   Layer(section~, name~, line~)
 }
 
 ///|
 /// Branch `index`, from 1, of the stack written as `stack`. A stack inside a
 /// branch, a sequence or a notation has no name of its own.
-fn ScoreSources::branch_source(
-  self : ScoreSources,
+fn MiniSources::branch_source(
+  self : MiniSources,
   stack : ExprId?,
   index : Int32,
   section? : String,
-) -> BudgetSource? {
-  match self {
-    Composed(_) => Some(StackBranch(section~, index~))
-    Mini(sources) => {
-      guard stack.bind(id => sources.branches.get(id)) is Some(branches) else {
-        return None
-      }
-      let branch = branches[index - 1]
-      let position = TextPosition(sources.text, branch.span.start)
-      Some(Branch(section~, position~, name=sources.branch_name(branch)))
-    }
+) -> @song.BudgetSource? {
+  guard stack.bind(id => self.branches.get(id)) is Some(branches) else {
+    return None
   }
+  let branch = branches[index - 1]
+  let position = TextPosition(self.text, branch.span.start)
+  Some(
+    Branch(
+      section~,
+      line=position.line,
+      column=position.column,
+      name=self.branch_name(branch),
+    ),
+  )
 }
 
 ///|
@@ -292,20 +290,16 @@ pub fn ScoreLayer::used_in(self : ScoreLayer, section? : String) -> Bool {
 ///|
 /// `(serial, name)` pairs for every `let` definition in this score, in source order.
 pub fn ScoreInfo::definitions(self : ScoreInfo) -> Array[(Int64, String)] {
-  match self.sources {
-    Mini(sources) =>
-      [
-        for def in sources.definitions() => (def.id.serial, def.name)
-      ]
-    Composed(_) => []
-  }
+  [
+    for def in self.sources.definitions() => (def.id.serial, def.name)
+  ]
 }
 
 ///|
 /// The used `let`s and the branches of a pattern in source order, then the notes
 /// of a song outside every `let`, if it has any. Together they hold every note.
 pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
-  guard self.sources is Mini(sources) else { return [] }
+  let sources = self.sources
   let uses : Map[String, Set[String?]] = Map([])
   let inline_uses : Set[String?] = Set([])
   let sites : Map[String, Int32] = Map([])
@@ -407,5 +401,10 @@ fn MiniSources::samples(self : MiniSources) -> ArrayView[@palette.Sample] {
       other => other
     }
   })
-  heard.map(sound => own_sample(self.catalog, sound))[:]
+  heard.map(sound => {
+    match self.catalog.sample(sound) {
+      Some(sample) => sample
+      None => abort("a validated score names only the samples of its catalog")
+    }
+  })[:]
 }

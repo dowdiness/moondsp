@@ -37,11 +37,15 @@ test "only instruments selected at note onsets need a waveform" {
     let requests = []
     let p = burst_player(requests)
     let source = "bpm(960); let keys = note(\"\{notes}\").s(\"piano_c4\"); keys.s(\"\{instruments}\")"
-    let cue = p.compile(source)
+    let cue = p.compile(@mini.compile(source))
     assert_eq(cue.samples().map(s => s.sound.name()), ["burst"], msg=source)
     cue.start()
     let take = @render.capture(p, Cycles(1))
-    assert_eq(take.samples, @render.audio(source).samples, msg=source)
+    assert_eq(
+      take.samples,
+      @render.audio(@mini.compile(source)).samples,
+      msg=source,
+    )
     assert_true(take.samples.any(v => v != 0))
     assert_eq(requests, ["burst"])
   }
@@ -51,7 +55,7 @@ test "only instruments selected at note onsets need a waveform" {
 test "a restart decision precedes any waveform request" {
   let requests = []
   let player = burst_player(requests)
-  let initial = player.compile("s(\"bd\")")
+  let initial = player.compile(@mini.compile("s(\"bd\")"))
   initial.start()
   ignore(@render.capture(player, Frames(256)))
   for paused in [false, true] {
@@ -60,7 +64,7 @@ test "a restart decision precedes any waveform request" {
     }
     for name in ["piano_c4", "burst"] {
       let song = player.compile(
-        "song(section(\"a\",1,s(\"\{name}\")),part(\"p\",\"a\"))",
+        @mini.compile("song(section(\"a\",1,s(\"\{name}\")),part(\"p\",\"a\"))"),
       )
       try song.replace() catch {
         RestartRequired => ()
@@ -77,7 +81,7 @@ test "a restart decision precedes any waveform request" {
   let tail = @render.capture(player, Frames(256))
   assert_eq(
     tail.samples,
-    @render.audio("s(\"bd\")", length=Frames(512)).samples[512:],
+    @render.audio(@mini.compile("s(\"bd\")"), length=Frames(512)).samples[512:],
   )
 }
 
@@ -123,13 +127,13 @@ test "instrument choices follow the notes through time and layered assignments" 
       ),
     ] {
     let source = "bpm(960); " + phrase
-    let cue = p.compile(source)
+    let cue = p.compile(@mini.compile(source))
     assert_eq(cue.samples().map(s => s.sound.name()), expected, msg=phrase)
     cue.start()
     let actual = @render.capture(p, Cycles(2))
     assert_eq(
       actual.samples,
-      @render.audio(source, length=Cycles(2)).samples,
+      @render.audio(@mini.compile(source), length=Cycles(2)).samples,
       msg=phrase,
     )
   }
@@ -149,14 +153,17 @@ test "each use of a shared phrase keeps its own instrument pattern" {
       (source.replace(old="right + left", new="left"), ["burst"]),
       (source.replace(old="right + left", new="right"), ["ping", "burst"]),
     ] {
-    assert_eq(p.compile(body).samples().map(s => s.sound.name()), samples)
+    assert_eq(
+      p.compile(@mini.compile(body)).samples().map(s => s.sound.name()),
+      samples,
+    )
   }
 }
 
 ///|
 test "a replacement cannot overwrite a performance started by the sample loader" {
   let source = "s(\"sd\")"
-  let expected = @render.audio(source, length=Frames(256))
+  let expected = @render.audio(@mini.compile(source), length=Frames(256))
   fn check(setup : (@player.Player) -> Unit raise) -> Unit raise {
     let requests = []
     let mut during_load : @player.Cue? = None
@@ -167,8 +174,8 @@ test "a replacement cannot overwrite a performance started by the sample loader"
       }
     })
     setup(p)
-    during_load = Some(p.compile(source))
-    let pending = p.compile("s(\"burst piano_c4\")")
+    during_load = Some(p.compile(@mini.compile(source)))
+    let pending = p.compile(@mini.compile("s(\"burst piano_c4\")"))
     try pending.replace() catch {
       PlaybackChanged => ()
       error => raise error
@@ -181,17 +188,21 @@ test "a replacement cannot overwrite a performance started by the sample loader"
   }
   check(p => assert_true(p.state() is Empty))
   check(p => {
-    p.compile("s(\"bd\")").replace()
+    p.compile(@mini.compile("s(\"bd\")")).replace()
     assert_true(p.state() is Ready)
   })
-  check(p => p.compile("s(\"bd\")").start())
+  check(p => p.compile(@mini.compile("s(\"bd\")")).start())
   check(p => {
-    p.compile("s(\"bd\")").start()
+    p.compile(@mini.compile("s(\"bd\")")).start()
     p.pause()
     assert_true(p.state() is Paused)
   })
   check(p => {
-    p.compile("song(section(\"a\",1/750,s(\"bd\")),part(\"p\",\"a\"))").start()
+    p
+    .compile(
+      @mini.compile("song(section(\"a\",1/750,s(\"bd\")),part(\"p\",\"a\"))"),
+    )
+    .start()
     ignore(@render.capture(p, Frames(256)))
     assert_true(p.state() is Ended)
   })
@@ -211,9 +222,9 @@ test "a load cannot replace voices admitted at a different clock position" {
         }
       }
     })
-    p.compile("bpm(120); s(\"bd\")").start()
+    p.compile(@mini.compile("bpm(120); s(\"bd\")")).start()
     active = Some(p)
-    let pending = p.compile("s(\"burst\")")
+    let pending = p.compile(@mini.compile("s(\"burst\")"))
     try pending.replace() catch {
       PlaybackChanged => ()
       error => raise error
@@ -235,10 +246,10 @@ test "starting a cue respects a pause during loading" {
     }
   })
   let source = "s(\"bd\")"
-  p.compile(source).start()
+  p.compile(@mini.compile(source)).start()
   ignore(@render.capture(p, Frames(128)))
   playing = Some(p)
-  let pending = p.compile("s(\"burst\")")
+  let pending = p.compile(@mini.compile("s(\"burst\")"))
   try pending.start() catch {
     PlaybackChanged => ()
     error => raise error
@@ -250,7 +261,7 @@ test "starting a cue respects a pause during loading" {
   p.play()
   assert_eq(
     @render.capture(p, Frames(128)).samples,
-    @render.audio(source, length=Frames(256)).samples[256:],
+    @render.audio(@mini.compile(source), length=Frames(256)).samples[256:],
   )
 }
 
@@ -271,12 +282,14 @@ test "each layer chooses its own instrument from the same pattern" {
       ("first", ["burst"], left),
       ("second", ["ping"], right),
     ] {
-    let cue = p.compile(source.replace(old="both.s", new=layer + ".s"))
+    let cue = p.compile(
+      @mini.compile(source.replace(old="both.s", new=layer + ".s")),
+    )
     assert_eq(cue.samples().map(s => s.sound.name()), expected)
     cue.start()
     assert_eq(
       @render.capture(p, Cycles(1)).samples,
-      @render.audio("bpm(960); " + score).samples,
+      @render.audio(@mini.compile("bpm(960); " + score)).samples,
     )
   }
 }

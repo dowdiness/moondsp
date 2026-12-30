@@ -77,7 +77,7 @@ pub fn Player::Player(
     mark_samples: () => scheduler.voices(0).mark_samples(),
     missing_samples,
     context: ctx,
-    bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM)),
+    bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@meter.DEFAULT_BPM)),
     gain: @master.DEFAULT_GAIN,
     session: Empty,
     end: @scheduler.EndPosition(),
@@ -427,10 +427,10 @@ pub fn Cue::start(
 /// Apply the authored mix at the effective tempo of this performance.
 fn apply_mix(
   bus : @master.Bus,
-  score : @mini.ScoreInfo,
+  score : @song.SongInfo,
   tempo : @meter.Tempo,
 ) -> Unit {
-  let config = score.delay()
+  let config = score.delay
   let delay_config = @moondsp.StereoDelayConfig(
     left_beats=config.left_beats,
     right_beats=config.right_beats,
@@ -438,17 +438,17 @@ fn apply_mix(
     damping=config.damping,
   ) catch {
     _ =>
-      abort("mini DelayConfig invariant guarantees a valid StereoDelayConfig")
+      abort("song DelayConfig invariant guarantees a valid StereoDelayConfig")
   }
   bus.delay.configure(delay_config, bpm=@moondsp.Bpm::assume_valid(tempo.bpm()))
-  let config = score.master()
+  let config = score.master
   let dynamics_config = @moondsp.MasterDynamicsConfig::glue(
     drive=config.drive,
     compression=config.compression,
   ) catch {
     _ =>
       abort(
-        "mini MasterConfig invariant guarantees a valid MasterDynamicsConfig",
+        "song MasterConfig invariant guarantees a valid MasterDynamicsConfig",
       )
   }
   bus.dynamics.configure(dynamics_config)

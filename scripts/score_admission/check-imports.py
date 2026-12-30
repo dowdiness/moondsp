@@ -25,7 +25,7 @@ def audit(graph):
     seen = set()
     while pending:
         package = pending.pop()
-        if package in {'mini', program + 'build', local}:
+        if package in {'mini', 'song', program + 'build', local}:
             raise ValueError(f'scheduler depends on {package}')
         seen.add(package)
         pending.extend(graph[package] - seen)

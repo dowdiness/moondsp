@@ -96,7 +96,7 @@ test "#650 check 1: per-voice onset hardness (ADR-0038 2 targets) via Mini .para
     @mini.PlaybackInput::text(
       "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.1)",
       catalog~,
-    ),
+    ).to_song(),
   )
   .start()
   hard_player
@@ -104,7 +104,7 @@ test "#650 check 1: per-voice onset hardness (ADR-0038 2 targets) via Mini .para
     @mini.PlaybackInput::text(
       "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.95)",
       catalog~,
-    ),
+    ).to_song(),
   )
   .start()
   seq_player
@@ -112,7 +112,7 @@ test "#650 check 1: per-voice onset hardness (ADR-0038 2 targets) via Mini .para
     @mini.PlaybackInput::text(
       "bpm(120);note(\"C4 C4\").s(\"plate\").param(\"hardness\", \"0.1 0.95\")",
       catalog~,
-    ),
+    ).to_song(),
   )
   .start()
 
@@ -137,8 +137,8 @@ test "#650 check 2: shared post-voice body live damping + Mini driving same decl
   let damping_live = p_damped.control(instrument="plate", name="damping")
 
   let score = "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.9)"
-  p_open.compile(@mini.PlaybackInput::text(score, catalog~)).start()
-  p_damped.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+  p_open.compile(@mini.PlaybackInput::text(score, catalog~).to_song()).start()
+  p_damped.compile(@mini.PlaybackInput::text(score, catalog~).to_song()).start()
 
   assert_eq(p_open.set_control(damping_open, 0.95), Applied)
   assert_eq(p_damped.set_control(damping_live, 0.95), Applied)
@@ -162,7 +162,7 @@ test "#650 check 2: shared post-voice body live damping + Mini driving same decl
     @mini.PlaybackInput::text(
       "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.9).param(\"damping\", 0.95)",
       catalog~,
-    ),
+    ).to_song(),
   )
   .start()
   p_mini_damped
@@ -170,7 +170,7 @@ test "#650 check 2: shared post-voice body live damping + Mini driving same decl
     @mini.PlaybackInput::text(
       "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.9).param(\"damping\", 0.05)",
       catalog~,
-    ),
+    ).to_song(),
   )
   .start()
   let a1 = @render.capture(p_mini_open, Frames(4096L))
@@ -198,10 +198,14 @@ test "#650 check 3: pickup stepped vs smoothed on shared body from same declarat
 
   let score = "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.8)"
   p_step
-  .compile(@mini.PlaybackInput::text(score, catalog=stepped_sounds.catalog()))
+  .compile(
+    @mini.PlaybackInput::text(score, catalog=stepped_sounds.catalog()).to_song(),
+  )
   .start()
   p_smooth
-  .compile(@mini.PlaybackInput::text(score, catalog=smooth_sounds.catalog()))
+  .compile(
+    @mini.PlaybackInput::text(score, catalog=smooth_sounds.catalog()).to_song(),
+  )
   .start()
 
   let audio_step = @render.replay(p_step, Frames(1024), events=[
@@ -228,7 +232,7 @@ test "#650 check 4: same-name controls on two instruments without collision" {
     #|  note("C4").s("plate").param("hardness", 0.9),
     #|  note("G4").s("chime").param("hardness", 0.2).param("shimmer", 0.8)
     #|)
-  p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+  p.compile(@mini.PlaybackInput::text(score, catalog~).to_song()).start()
 
   let plate_damping = p.control(instrument="plate", name="damping")
   let bell_damping = p.control(instrument="chime", name="damping")
@@ -323,8 +327,8 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
   // 5. Atomic batch: valid + invalid leaves the first control completely untouched.
   let p_ref = @render.player(sounds~)
   let score = "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.8)"
-  p1.compile(@mini.PlaybackInput::text(score, catalog~)).start()
-  p_ref.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+  p1.compile(@mini.PlaybackInput::text(score, catalog~).to_song()).start()
+  p_ref.compile(@mini.PlaybackInput::text(score, catalog~).to_song()).start()
 
   let batch = @player.InstrumentControlBatch(capacity=4)
   batch[h1_damp] = 0.95
@@ -365,7 +369,7 @@ test "#650 check 6: ORBIT 3 exact-frame replay (0, 49, 50, 127, 128) is block-si
       let handle = if ev.1 == "damping" { damping } else { pickup }
       { frame: ev.0, handle, value: ev.2, }
     })
-    p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+    p.compile(@mini.PlaybackInput::text(score, catalog~).to_song()).start()
     @render.replay(p, Frames(512), events=events[:])
   }
 
@@ -424,7 +428,7 @@ test "#650 check 7: stack().param() distributes across different local param ind
     #|  note("C4").s("plate"),
     #|  note("G4").s("chime")
     #|).param("hardness", "0.2 0.9")
-  p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+  p.compile(@mini.PlaybackInput::text(score, catalog~).to_song()).start()
   let out = @render.capture(p, Frames(2048))
   assert_true(audio_peak(out) > 0.05)
 
@@ -514,7 +518,7 @@ test "#650 check 8: follow_control continuous signal, own triangle, UnboundContr
     @mini.PlaybackInput::text(
       "bpm(120);note(\"C4\").s(\"bowed\").param(\"pressure\", 0.5)",
       catalog=bowed_catalog,
-    ),
+    ).to_song(),
   )
   .start()
   p_sweep
@@ -522,7 +526,7 @@ test "#650 check 8: follow_control continuous signal, own triangle, UnboundContr
     @mini.PlaybackInput::text(
       "bpm(120);note(\"C4\").s(\"bowed\").param(\"pressure\", sine.range(0.05, 1.0))",
       catalog=bowed_catalog,
-    ),
+    ).to_song(),
   )
   .start()
   let audio_const = @render.capture(p_const, Frames(24000L))
@@ -547,7 +551,7 @@ test "#650 check 8: follow_control continuous signal, own triangle, UnboundContr
     @mini.PlaybackInput::text(
       "bpm(120);note(\"C4\").s(\"triangle\").param(\"hardness\", 0.85)",
       catalog=replaced_sounds.catalog(),
-    ),
+    ).to_song(),
   )
   .start()
   let replaced_audio = @render.replay(replaced_player, Frames(2048), events=[
@@ -630,10 +634,14 @@ test "replay honors Length contract including zero frames and cursor commit" {
   let p_replay = @render.player(sample_rate=48000, block_size=128)
   let p_capture = @render.player(sample_rate=48000, block_size=128)
   p_replay
-  .compile(@mini.PlaybackInput::text(source, catalog=p_replay.catalog()))
+  .compile(
+    @mini.PlaybackInput::text(source, catalog=p_replay.catalog()).to_song(),
+  )
   .start()
   p_capture
-  .compile(@mini.PlaybackInput::text(source, catalog=p_capture.catalog()))
+  .compile(
+    @mini.PlaybackInput::text(source, catalog=p_capture.catalog()).to_song(),
+  )
   .start()
 
   let empty = @render.replay(p_replay, Frames(0), events=[])
@@ -688,7 +696,7 @@ fn play_text(
 ) -> @render.Audio raise {
   let player = @render.player(sounds~)
   player
-  .compile(@mini.PlaybackInput::text(score, catalog=sounds.catalog()))
+  .compile(@mini.PlaybackInput::text(score, catalog=sounds.catalog()).to_song())
   .start()
   @render.capture(player, Frames(frames))
 }
@@ -906,7 +914,7 @@ test "a score plays on a player whose sound takes less of an envelope" {
       "s(\"host\").attack(0.1).decay(0.1)",
       catalog=reader.catalog(),
     )
-    ignore(@render.player(sounds~).compile(score))
+    ignore(@render.player(sounds~).compile(score.to_song()))
   }
 }
 
@@ -965,7 +973,7 @@ test "#803 phase 1: 103 follow controls never alias and 104th fails before audio
   for idx in probe_indices {
     let p = @render.player(sounds~)
     let src = "bpm(120); note(\"A3\").s(\"bank103\").param(\"f_\{idx}\", 1.0)"
-    p.compile(@mini.PlaybackInput::text(src, catalog~)).start()
+    p.compile(@mini.PlaybackInput::text(src, catalog~).to_song()).start()
     let out = @render.capture(p, Frames(1024))
     let peak = audio_peak(out)
     assert_true(peak > prev_peak + 0.0005F)
@@ -983,7 +991,7 @@ test "#803 phase 1: 103 follow controls never alias and 104th fails before audio
       @mini.PlaybackInput::text(
         "bpm(240); note(\"A3\").s(\"bank103\").param(\"f_\{idx}\", 0.1)",
         catalog~,
-      ),
+      ).to_song(),
     )
     .start()
     p_sweep
@@ -991,7 +999,7 @@ test "#803 phase 1: 103 follow controls never alias and 104th fails before audio
       @mini.PlaybackInput::text(
         "bpm(240); note(\"A3\").s(\"bank103\").param(\"f_\{idx}\", saw.range(0.1, 1.0))",
         catalog~,
-      ),
+      ).to_song(),
     )
     .start()
     let out_static = @render.capture(p_static, Frames(16384))
@@ -1055,7 +1063,7 @@ test "#803 phase 3: 103 follow params plus onset param (>128 total schema slots)
     @mini.PlaybackInput::text(
       "bpm(240); note(\"A3\").s(\"mixed129\").param(\"amp\", 0.8).param(\"f_0\", 0.1)",
       catalog~,
-    ),
+    ).to_song(),
   )
   .start()
   p_sweep
@@ -1063,7 +1071,7 @@ test "#803 phase 3: 103 follow params plus onset param (>128 total schema slots)
     @mini.PlaybackInput::text(
       "bpm(240); note(\"A3\").s(\"mixed129\").param(\"amp\", 0.8).param(\"f_0\", saw.range(0.1, 1.0))",
       catalog~,
-    ),
+    ).to_song(),
   )
   .start()
   let out_static = @render.capture(p_static, Frames(16384))
@@ -1120,10 +1128,16 @@ test "#803 phase 1: held voice across LiveReplace with changed control order sta
   let p_reordered = @render.player(sounds~)
   let p_static = @render.player(sounds~)
   let p_silence = @render.player(sounds~)
-  p_ref.compile(@mini.PlaybackInput::text(initial, catalog~)).start()
-  p_reordered.compile(@mini.PlaybackInput::text(initial, catalog~)).start()
-  p_static.compile(@mini.PlaybackInput::text(initial_static, catalog~)).start()
-  p_silence.compile(@mini.PlaybackInput::text(initial, catalog~)).start()
+  p_ref.compile(@mini.PlaybackInput::text(initial, catalog~).to_song()).start()
+  p_reordered
+  .compile(@mini.PlaybackInput::text(initial, catalog~).to_song())
+  .start()
+  p_static
+  .compile(@mini.PlaybackInput::text(initial_static, catalog~).to_song())
+  .start()
+  p_silence
+  .compile(@mini.PlaybackInput::text(initial, catalog~).to_song())
+  .start()
 
   let pre_ref = @render.capture(p_ref, Frames(2048))
   let pre_reordered = @render.capture(p_reordered, Frames(2048))
@@ -1134,16 +1148,16 @@ test "#803 phase 1: held voice across LiveReplace with changed control order sta
 
   // LiveReplace while the A3 voice is held, changing the control order in cue2.
   p_ref
-  .compile(@mini.PlaybackInput::text(replaced_same_order, catalog~))
+  .compile(@mini.PlaybackInput::text(replaced_same_order, catalog~).to_song())
   .replace()
   p_reordered
-  .compile(@mini.PlaybackInput::text(replaced_reordered, catalog~))
+  .compile(@mini.PlaybackInput::text(replaced_reordered, catalog~).to_song())
   .replace()
   p_static
-  .compile(@mini.PlaybackInput::text(replaced_same_order, catalog~))
+  .compile(@mini.PlaybackInput::text(replaced_same_order, catalog~).to_song())
   .replace()
   p_silence
-  .compile(@mini.PlaybackInput::text("bpm(240); silence()", catalog~))
+  .compile(@mini.PlaybackInput::text("bpm(240); silence()", catalog~).to_song())
   .replace()
 
   let post_ref = @render.capture(p_ref, Frames(16384))

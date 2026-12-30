@@ -1,20 +1,4 @@
 ///|
-let no_places : @compiled.Places = { written: [], sections: [], }
-
-///|
-fn blank_score_info() -> ScoreInfo {
-  {
-    layout: Loop,
-    bpm: 120.0,
-    delay: DelayConfig::default(),
-    master: MasterConfig::default(),
-    outline: [],
-    sources: Composed([]),
-    warnings: [],
-  }
-}
-
-///|
 fn uniform_pools(
   keys~ : ReadOnlyArray[@control.Control] = ReadOnlyArray::from_array(
     score_controls[:],
@@ -47,13 +31,8 @@ fn finish_score(
       }
     ],
   )
-  let job = score_job(Resolve(input), input.catalog, window, hz, pools, target~)
-  for result = job.advance() {
-    if result is Some(score) {
-      break score
-    }
-    continue job.advance()
-  }
+  let song = input.to_song()
+  compile_song_for_test(song, window, hz, pools, target~)
 }
 
 ///|
@@ -446,95 +425,6 @@ test "depth is the maximum simultaneous evaluator path, including mapped calls" 
 }
 
 ///|
-test "sealing depends only on the input and window, even after a cancelled dirty write" {
-  let text = "song(section(\"a\",1,note(\"60 62\").rev()),part(\"x\",\"a\"),part(\"y\",\"a\")).repeat()"
-  let input = PlaybackInput::text(text)
-  let original = finish_score(input)
-  @qc.quick_check_fn_error(
-    fn(pair : (Byte, Byte)) raise {
-      let batch = 1 + pair.0.to_int() % 5
-      let stop = pair.1.to_int() % 7
-      let old = compile_score(
-        input,
-        calibrated_window(),
-        48000,
-        uniform_pools(),
-      )
-      for _ in 0..<stop {
-        guard old.advance() is None else { return false }
-      }
-      let job : ScoreJob = {
-        stage: Resolve(input),
-        catalog: old.catalog,
-        window: calibrated_window(),
-        ticks: old.ticks,
-        pools: old.pools,
-        buffer: old.buffer,
-        target: LivePlayback,
-      }
-      for round = 0; round < 8; round = round + 1 {
-        for _ in 0..<batch {
-          if job.advance() is Some(score) {
-            job.buffer.fill(-1)
-            return score.words == original.words &&
-              score.comparison == original.comparison &&
-              job.stage is Finished
-          }
-        }
-      }
-      false
-    },
-    max_success=40,
-  )
-}
-
-///|
-test "the final pool word must fit even when reusing a dirty writer" {
-  let score = finish_score(PlaybackInput::text("note(\"60\").gain(ramp)"))
-  let words = FixedArray::make(@build.PROGRAM_WORDS, -1)
-  let prefix = @read.executable_words(score.program)
-  for i in 0..<prefix {
-    words[i] = score.words[i]
-  }
-  for delta in [0, 1, -1] {
-    let used = @build.PROGRAM_WORDS - 13 - pool_count + delta
-    words[used - 1] = score.words[prefix - 1]
-    let audit : ScoreAudit = {
-      catalog: @palette.Catalog::standard(),
-      witness: new_witness(words),
-      at: 17,
-      used,
-      parts: [],
-      comparison: 0,
-      info: blank_score_info(),
-      member_origins: [],
-      places: no_places,
-    }
-    assert_true(audit.measure(score.window, score.ticks, LivePlayback))
-    let result = Ok(
-      audit.seal(
-        score.window,
-        score.ticks,
-        uniform_pools(keys=[Gain]),
-        LivePlayback,
-      ),
-    ) catch {
-      e => Err(e)
-    }
-    if delta > 0 {
-      assert_true(result is Err(OverLimit(Exhausted(CompiledSize, 17))))
-    } else {
-      let finished = result.unwrap()
-      assert_eq(
-        @read.image_words(finished.program),
-        @build.PROGRAM_WORDS + delta,
-      )
-      assert_eq(@read.follower_maximum(finished.program, pool_count - 1), 0)
-    }
-  }
-}
-
-///|
 test "separate image, comparison, window and event limits are inclusive" {
   let input = PlaybackInput::text("note(\"60\").fast(255)")
   let wide = @pattern.QueryWindow::from_span(one_cycle).unwrap()
@@ -547,19 +437,6 @@ test "separate image, comparison, window and event limits are inclusive" {
     }
     let result = Ok(writer.write_layout(input.resolve())) catch { e => Err(e) }
     assert_eq(result is Ok(_), delta >= 0)
-    let audit : ScoreAudit = {
-      catalog: @palette.Catalog::standard(),
-      witness: new_witness(score.words),
-      at: 12,
-      used: @read.executable_words(score.program),
-      parts: [],
-      comparison: SCORE_COMPARE_WORDS - 7,
-      info: blank_score_info(),
-      member_origins: [],
-      places: no_places,
-    }
-    let fit = Ok(audit.compare_words(7 + delta)) catch { e => Err(e) }
-    assert_eq(fit is Ok(_), delta <= 0)
     let candidate = PlaybackInput::text("note(\"60\").fast(\{255+delta})")
     let accepted = Ok(finish_score(candidate, window=wide)) catch {
       e => Err(e)
@@ -585,148 +462,6 @@ test "repeating windows charge the last and first occurrences together" {
   // notes sound together for at most six cycles, and each of the five clips
   // both of its notes at both ends.
   assert_eq(repeated.cost.events, 2 * 6 + 5 * 2 * 2)
-}
-
-///|
-test "query budgets saturate independently before multiplication can wrap" {
-  let score = finish_score(PlaybackInput::text("note(\"60\")"))
-  for delta in [-1, 0, 1] {
-    for
-      cost in [
-        {
-          ..empty_cost,
-          calls: @build.Amount::fixed(@build.Cost(3500 + delta)),
-        },
-        {
-          ..empty_cost,
-          passes: @build.Amount::fixed(@build.Cost(3500 + delta)),
-        },
-        {
-          ..empty_cost,
-          emitted: @build.Amount::fixed(@build.Cost(512 + delta)),
-        },
-        {
-          ..empty_cost,
-          reads: @build.Amount::fixed(@build.Cost(8192 + delta)),
-        },
-      ] {
-      let audit : ScoreAudit = {
-        catalog: @palette.Catalog::standard(),
-        witness: new_witness(score.words),
-        at: 0,
-        parts: [],
-        used: @read.executable_words(score.program),
-        comparison: 0,
-        info: blank_score_info(),
-        member_origins: [],
-        places: no_places,
-      }
-      assert_true(audit.measure(score.window, score.ticks, LivePlayback))
-      audit.parts[0] = cost
-      let accepted = Ok(
-        audit.seal(score.window, score.ticks, uniform_pools(), LivePlayback),
-      ) catch {
-        e => Err(e)
-      }
-      assert_eq(accepted is Ok(_), delta <= 0)
-      let cap = COST_LIMIT
-      let large = cost.map(amount => amount.times(@build.Cost(cap)))
-      let larger = large.map(amount => amount.times(@build.Cost(cap)))
-      let spent = cost.map(amount => {
-        if amount.count > @build.Cost(0) {
-          cap
-        } else {
-          0
-        }
-      })
-      for c in [large, larger, large + cost] {
-        assert_eq(c.calls.count.0, spent.calls)
-        assert_eq(c.passes.count.0, spent.passes)
-        assert_eq(c.emitted.count.0, spent.emitted)
-        assert_eq(c.reads.count.0, spent.reads)
-      }
-    }
-  }
-}
-
-///|
-test "an export over the counting cap keeps its verdict and its image" {
-  // Admission counts to 16385, below the export work limit of 65536. Exact
-  // diagnostic totals must not start refusing what an export accepts today.
-  let score = finish_score(PlaybackInput::text("note(\"60\")"))
-  for
-    cost in [
-      { ..empty_cost, calls: @build.Amount::fixed(@build.Cost(3500)), },
-      { ..empty_cost, passes: @build.Amount::fixed(@build.Cost(3500)), },
-    ] {
-    let audit : ScoreAudit = {
-      catalog: @palette.Catalog::standard(),
-      witness: new_witness(score.words),
-      at: 0,
-      parts: [cost.map(amount => amount.times(@build.Cost(20)))],
-      used: @read.executable_words(score.program),
-      comparison: 0,
-      info: blank_score_info(),
-      member_origins: [],
-      places: no_places,
-    }
-    let compiled = audit.seal(
-      score.window,
-      score.ticks,
-      uniform_pools(),
-      OfflineExport(until=one_cycle),
-    )
-    let cap = CONSTRUCTION_LIMIT + 1
-    assert_eq(
-      compiled.cost.calls,
-      if cost.calls.count > @build.Cost(0) {
-        cap
-      } else {
-        0
-      },
-    )
-    assert_eq(
-      compiled.cost.passes,
-      if cost.passes.count > @build.Cost(0) {
-        cap
-      } else {
-        0
-      },
-    )
-    let at = audit.used + 6
-    assert_eq(compiled.words[at], compiled.cost.calls)
-    assert_eq(compiled.words[at + 1], compiled.cost.passes)
-  }
-}
-
-///|
-test "a saturated cost is refused as an overflow, not as a measured total" {
-  let score = finish_score(PlaybackInput::text("note(\"60\")"))
-  let audit : ScoreAudit = {
-    catalog: @palette.Catalog::standard(),
-    witness: new_witness(score.words),
-    at: 0,
-    parts: [
-      { ..empty_cost, reads: @build.Amount::fixed(@build.Cost(8193)), }.map(amount => {
-        amount.times(@build.Cost(COST_LIMIT))
-      }),
-    ],
-    used: @read.executable_words(score.program),
-    comparison: 0,
-    info: blank_score_info(),
-    member_origins: [],
-    places: no_places,
-  }
-  let outcome = Ok(
-    audit.seal(score.window, score.ticks, uniform_pools(), LivePlayback),
-  ) catch {
-    e => Err(e)
-  }
-  guard outcome is Err(OverLimit(Budget(detail))) else {
-    fail("expected a playback budget refusal")
-  }
-  assert_eq(detail.usage, Overflow)
-  assert_true(detail.to_string().contains("(overflow, limit 8192)"))
 }
 
 ///|

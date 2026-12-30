@@ -3,7 +3,7 @@
 /// during query costing.
 priv enum PlayBody[A] {
   Pattern(A)
-  Arrangement(@song.Song[A], Bool)
+  Arrangement(@timeline.Timeline[A], Bool)
 }
 
 ///|
@@ -14,70 +14,6 @@ priv struct ResolvedScore {
   body_at : Int32
   construction : Construction
   info : ScoreInfo
-}
-
-///|
-/// Tempo of a source that declares no `bpm(...)`.
-pub const DEFAULT_BPM : Double = 120.0
-
-///|
-/// Default shared stereo delay settings when a score declares no `delay(...)`.
-pub const DEFAULT_DELAY_LEFT_BEATS : Double = 0.75
-
-///|
-pub const DEFAULT_DELAY_RIGHT_BEATS : Double = 1.0
-
-///|
-pub const DEFAULT_DELAY_FEEDBACK : Double = 0.42
-
-///|
-pub const DEFAULT_DELAY_DAMPING : Double = 0.35
-
-///|
-/// Shared tempo-synced stereo delay bus configuration for a score.
-#derive(Eq, Debug)
-pub struct DelayConfig {
-  left_beats : Double
-  right_beats : Double
-  feedback : Double
-  damping : Double
-}
-
-///|
-pub fn DelayConfig::default() -> DelayConfig {
-  {
-    left_beats: DEFAULT_DELAY_LEFT_BEATS,
-    right_beats: DEFAULT_DELAY_RIGHT_BEATS,
-    feedback: DEFAULT_DELAY_FEEDBACK,
-    damping: DEFAULT_DELAY_DAMPING,
-  }
-}
-
-///|
-/// Default master bus soft-clipper drive when a score declares no `master(...)`.
-pub const DEFAULT_MASTER_DRIVE : Double = 0.0
-
-///|
-/// Default master bus compressor amount when a score declares no `master(...)`.
-pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
-
-///|
-/// Master bus dynamics configuration for a score (`drive` and `compression` in `0..1`).
-/// The default (`0.0, 0.0`) is transparent and leaves dry + wet output untouched.
-#derive(Eq, Debug)
-pub struct MasterConfig {
-  drive : Double
-  compression : Double
-}
-
-///|
-pub fn MasterConfig::default() -> MasterConfig {
-  { drive: DEFAULT_MASTER_DRIVE, compression: DEFAULT_MASTER_COMPRESSION, }
-}
-
-///|
-pub fn MasterConfig::is_transparent(self : MasterConfig) -> Bool {
-  self.drive == 0.0 && self.compression == 0.0
 }
 
 ///|
@@ -100,12 +36,12 @@ fn ParsedSource::bpm(self : ParsedSource) -> Double {
 }
 
 ///|
-fn ParsedSource::delay(self : ParsedSource) -> DelayConfig {
+fn ParsedSource::delay(self : ParsedSource) -> @song.DelayConfig {
   self.info.delay
 }
 
 ///|
-fn ParsedSource::master(self : ParsedSource) -> MasterConfig {
+fn ParsedSource::master(self : ParsedSource) -> @song.MasterConfig {
   self.info.master
 }
 
@@ -128,14 +64,14 @@ fn Parser::parse_bpm_statement(
 fn Parser::parse_delay_args(
   self : Parser,
   start : Int32,
-) -> DelayConfig raise SourceProblem {
+) -> @song.DelayConfig raise SourceProblem {
   let open_at = self.pos - 1
   self.skip_whitespace()
   let left_beats = self.read_number()
   self.skip_whitespace()
   let mut right_beats = left_beats
-  let mut feedback = DEFAULT_DELAY_FEEDBACK
-  let mut damping = DEFAULT_DELAY_DAMPING
+  let mut feedback = @song.DEFAULT_DELAY_FEEDBACK
+  let mut damping = @song.DEFAULT_DELAY_DAMPING
   if !self.at_end() && self.input[self.pos] == ',' {
     self.pos += 1
     self.skip_whitespace()
@@ -155,31 +91,10 @@ fn Parser::parse_delay_args(
     }
   }
   self.expect_close_paren(open_at)
-  guard left_beats > 0.0 else {
-    raise Mistake(
-      start,
-      "delay() requires a finite positive left_beats, got \{left_beats}",
-    )
+  @song.DelayConfig(left_beats~, right_beats~, feedback~, damping~) catch {
+    Invalid(_, message) => raise Mistake(start, message)
+    err => raise SourceProblem::from_song(err)
   }
-  guard right_beats > 0.0 else {
-    raise Mistake(
-      start,
-      "delay() requires a finite positive right_beats, got \{right_beats}",
-    )
-  }
-  guard feedback >= 0.0 && feedback <= 0.95 else {
-    raise Mistake(
-      start,
-      "delay() requires feedback between 0 and 0.95, got \{feedback}",
-    )
-  }
-  guard damping >= 0.0 && damping <= 0.95 else {
-    raise Mistake(
-      start,
-      "delay() requires damping between 0 and 0.95, got \{damping}",
-    )
-  }
-  { left_beats, right_beats, feedback, damping, }
 }
 
 ///|
@@ -188,7 +103,7 @@ fn Parser::parse_delay_args(
 fn Parser::parse_delay_statement(
   self : Parser,
   start : Int32,
-) -> DelayConfig raise SourceProblem {
+) -> @song.DelayConfig raise SourceProblem {
   let config = self.parse_delay_args(start)
   self.skip_whitespace()
   self.expect_char(';')
@@ -201,12 +116,12 @@ fn Parser::parse_delay_statement(
 fn Parser::parse_master_args(
   self : Parser,
   start : Int32,
-) -> MasterConfig raise SourceProblem {
+) -> @song.MasterConfig raise SourceProblem {
   let open_at = self.pos - 1
   self.skip_whitespace()
   let drive = self.read_number()
   self.skip_whitespace()
-  let mut compression = DEFAULT_MASTER_COMPRESSION
+  let mut compression = @song.DEFAULT_MASTER_COMPRESSION
   if !self.at_end() && self.input[self.pos] == ',' {
     self.pos += 1
     self.skip_whitespace()
@@ -214,19 +129,10 @@ fn Parser::parse_master_args(
     self.skip_whitespace()
   }
   self.expect_close_paren(open_at)
-  guard drive >= 0.0 && drive <= 1.0 else {
-    raise Mistake(
-      start,
-      "master() requires drive between 0 and 1, got \{drive}",
-    )
+  @song.MasterConfig(drive~, compression~) catch {
+    Invalid(_, message) => raise Mistake(start, message)
+    err => raise SourceProblem::from_song(err)
   }
-  guard compression >= 0.0 && compression <= 1.0 else {
-    raise Mistake(
-      start,
-      "master() requires compression between 0 and 1, got \{compression}",
-    )
-  }
-  { drive, compression, }
 }
 
 ///|
@@ -235,7 +141,7 @@ fn Parser::parse_master_args(
 fn Parser::parse_master_statement(
   self : Parser,
   start : Int32,
-) -> MasterConfig raise SourceProblem {
+) -> @song.MasterConfig raise SourceProblem {
   let config = self.parse_master_args(start)
   self.skip_whitespace()
   self.expect_char(';')
@@ -249,7 +155,7 @@ fn Parser::parse_master_statement(
 /// is used.
 ///
 /// A tempo can be written once, either before the music or inside the song.
-/// What a player can afford is decided afterwards, by `ParsedSource::admit`.
+/// What a player can afford is decided afterwards, by `ParsedSource::check_limits`.
 fn parse_source(
   input : String,
   origins? : SourceMap,
@@ -276,16 +182,16 @@ fn parse_source(
 priv struct Header {
   song_at : Int32?
   bpm : Double?
-  delay : (Int32, DelayConfig)?
-  master : (Int32, MasterConfig)?
+  delay : (Int32, @song.DelayConfig)?
+  master : (Int32, @song.MasterConfig)?
 }
 
 ///|
 fn Parser::parse_header(self : Parser) -> Header raise SourceProblem {
   // Top-level `bpm(...)`, `delay(...)`, and `master(...)` declarations.
   let mut authored_bpm : Double? = None
-  let mut authored_delay : (Int32, DelayConfig)? = None
-  let mut authored_master : (Int32, MasterConfig)? = None
+  let mut authored_delay : (Int32, @song.DelayConfig)? = None
+  let mut authored_master : (Int32, @song.MasterConfig)? = None
   // Where `song(` opens the body, when it does.
   let song_at : Int32? = while true {
     self.parse_bindings()
@@ -346,11 +252,11 @@ fn resolve_score(
   let (body, bpm, outline) = if song_at is Some(song_at) {
     let parsed = parser.parse_song_body(song_at, authored_bpm)
     let repeating = parsed.repeat_at is Some(_)
-    let bpm = parsed.song.bpm().unwrap_or(DEFAULT_BPM)
+    let bpm = parsed.song.bpm().unwrap_or(@meter.DEFAULT_BPM)
     (PlayBody::Arrangement(parsed.song, repeating), bpm, parsed.outline)
   } else {
     guard !parser.at_end() else { raise Mistake(body_at, "empty input") }
-    let bpm = authored_bpm.unwrap_or(DEFAULT_BPM)
+    let bpm = authored_bpm.unwrap_or(@meter.DEFAULT_BPM)
     let root = parser.resolve_layers()
     (PlayBody::Pattern(root), bpm, [])
   }
@@ -365,17 +271,17 @@ fn resolve_score(
     info: {
       bpm,
       outline,
-      sources: Mini(MiniSources(catalog, origins, parser, graph, body, outline)),
+      sources: MiniSources(catalog, origins, parser, graph, body, outline),
       layout: match body {
         Pattern(_) => Loop
         Arrangement(song, repeat) => Song(song.duration(), repeat~)
       },
       delay: authored_delay
       .map(declared => declared.1)
-      .unwrap_or(DelayConfig::default()),
+      .unwrap_or(@song.DelayConfig::default()),
       master: authored_master
       .map(declared => declared.1)
-      .unwrap_or(MasterConfig::default()),
+      .unwrap_or(@song.MasterConfig::default()),
       warnings: parser.warnings,
     },
   }
