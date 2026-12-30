@@ -410,12 +410,13 @@ test "an effect that comes, goes or changes does not start a ramp again" {
   for
     text in [
       "PHRASE@", "PHRASE@.jux(rev())", "PHRASE.jux(rev()@)", "PHRASE.jux(rev())@",
-      "PHRASE@.jux(fast(2)).jux(rev())", "PHRASE@.every(2, rev())", "PHRASE.every(2, rev()@)",
-      "PHRASE@.superimpose(fast(2))", "PHRASE@.off(1/8, transpose(7))", "PHRASE@.fast(2)",
-      "PHRASE@.slow(3)", "PHRASE@.late(1/8)", "PHRASE@.rev()", "PHRASE@.iter(2)",
-      "PHRASE@.ply(2)", "PHRASE@.loopCycle(1)", "PHRASE@.scramble(4)", "PHRASE@.degradeBy(0.4)",
-      "PHRASE@.s(\"bass pad\")", "PHRASE@.slice(2, \"0 1\")", "PHRASE@.gain(sine)",
-      "stack(PHRASE@, note(\"67\"))", "let p = PHRASE@; stack(p, p.jux(fast(2)))",
+      "PHRASE@.jux(fast(2)).jux(rev())", "PHRASE.jux(jux(rev()@))", "PHRASE.every(2, jux(rev()@))",
+      "PHRASE@.jux(rev()).slice(2, \"0 1\")", "PHRASE@.jux(rev()).fast(2)", "PHRASE@.every(2, rev())",
+      "PHRASE.every(2, rev()@)", "PHRASE@.superimpose(fast(2))", "PHRASE@.off(1/8, transpose(7))",
+      "PHRASE@.fast(2)", "PHRASE@.slow(3)", "PHRASE@.late(1/8)", "PHRASE@.rev()",
+      "PHRASE@.iter(2)", "PHRASE@.ply(2)", "PHRASE@.loopCycle(1)", "PHRASE@.scramble(4)",
+      "PHRASE@.degradeBy(0.4)", "PHRASE@.s(\"bass pad\")", "PHRASE@.slice(2, \"0 1\")",
+      "PHRASE@.gain(sine)", "stack(PHRASE@, note(\"67\"))", "let p = PHRASE@; stack(p, p.jux(fast(2)))",
     ] {
     let text = text.replace_all(old="PHRASE", new=phrase)
     let with_effect = effect => text.replace(old="@", new=effect)
