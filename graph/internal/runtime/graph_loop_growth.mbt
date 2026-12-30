@@ -143,6 +143,8 @@ fn LoopGrowth::most_of(self : LoopGrowth, index : Int32) -> Double {
       )
     Clip(input~, threshold~) =>
       most[input].min(self.greatest(index, Threshold, threshold))
+    Waveshape(input~, curve~, amount~) =>
+      curve.most_level(most[input], amount=most[amount])
     _ => @double.infinity
   }
 }
@@ -199,6 +201,9 @@ fn LoopGrowth::level_of(
         self.greatest(index, Gain, amount),
       )
     Clip(input~, ..) => levels[input]
+    // An amount that the loop itself moves can do anything.
+    Waveshape(input~, curve~, amount~) if levels[amount] == 0.0 =>
+      times(levels[input], curve.most_gain(most[amount]))
     // What moves can shift a pitch, or let out what the filter has kept. A single
     // sample can then be far louder than those that went in.
     Filter(input~, cutoff~, mode~, q~) if stands && levels[cutoff] == 0.0 =>

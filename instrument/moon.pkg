@@ -4,6 +4,7 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/sound_bank",
+  "moonbitlang/core/double",
   "moonbitlang/core/string",
 }
 

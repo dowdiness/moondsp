@@ -147,6 +147,8 @@ the other methods for samples do nothing.
 | `.lpf(cutoff, q = 0.707)`, also `.hpf` and `.bpf` | what stands before the dot, through a filter |
 | `.gain(amount)` | what stands before the dot, times `amount` |
 | `.ago(time)` | what stands before the dot, as it was `time` seconds ago |
+| `.warm(amount)` | what stands before the dot, with what is loud in it rounded. More is rounder and louder |
+| `.fold(amount)` | what stands before the dot, with what is loud in it turned back, again and again |
 
 `sawtooth` and `triangle` are other names of `saw` and `tri`.
 
@@ -159,6 +161,42 @@ voice stays in use until it is quiet.
 Each time a part is written it is a separate one. Use `let` to use one twice.
 
 Numbers are written as in Mini, also `.5`. `+ - * /` and brackets calculate. Nothing can be divided by a value that moves.
+
+## Warm and fold
+
+Both bend a wave, which gives it overtones that it did not have. `warm` is a tube or a tape,
+and `fold` rings like metal:
+
+```text
+sound bass(pitch, drive = 2) {
+  output 0.4 * sine(pitch).warm(drive) * decay(0.6);
+}
+
+sound bell(pitch) {
+  output 0.3 * sine(pitch).fold(1 + 4 * decay(0.3)) * decay(1.5);
+}
+
+stack(note("c2 c2 eb2 g1").s("bass").drive("1 4"), note("g4 ~ c5 ~").s("bell"))
+```
+
+- **What is loud bends more.** Full scale is 1, as of `sine(pitch)`. `(0.1 * sine(pitch)).fold(2)` hardly
+  bends. So bend first, and make it quiet after.
+- **`warm` keeps full scale where it is and lifts what is quiet**, by up to `sqrt(1 + amount * amount)`:
+  2.2 times with 2, and 10 times with 10.
+- **`fold` has full scale at the top with 1, back at 0 with 2, and at -1 with 3**, and so on. What is quiet
+  gets louder by up to 1.57 times the amount, from an amount of 1 on.
+- An amount can move at every sample, from 0 to 100. What is outside counts as the nearest of them. A written 0 does nothing at all.
+- A sum bends as a whole: `(sine(pitch) + sine(pitch * 1.5)).warm(3)` has tones that
+  neither has alone. Bend each apart to keep a chord clean.
+- `sine` and `tri` get brighter. A `saw` is bright already, and gets fuller instead.
+- **In a loop it counts how much louder a bend makes what is quiet.** `0.8 * self.ago(0.25).warm(2)` comes back
+  1.8 times as loud, not 0.8 times, until it is held at one level. For an echo that dies away,
+  write `0.36 * self.ago(0.25).warm(2)`, or bend outside of the loop.
+- What is bent comes half a sample later, and loses 2 dB at 10 kHz, also where a moving amount comes to 0.
+  Only a string hears that: `self.ago(1 / 440).warm(1)` is 8 hundredths of a semitone flat,
+  and at 1760 Hz 31.
+- High notes with a large amount still have some tones that belong to no pitch. Take
+  less for them, or a filter before it.
 
 ## The past
 

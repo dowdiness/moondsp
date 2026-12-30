@@ -78,3 +78,57 @@ test "loops that cross are followed for several turns" {
   // 1.8 and 0.6, 2.16 and 0.96, 2.81 and 1.18.
   assert_true(can_grow(crossed(0.9, 0.9, 0.5, 0.1)))
 }
+
+///|
+/// `x + gain * warm(past)`, with an amount.
+fn bent_loop(
+  gain : Double,
+  amount~ : DspNode[Int32] = DspNode::constant(2.0),
+) -> Array[DspNode[Int32]] {
+  [
+    DspNode::constant(0.1),
+    DspNode::noise(1),
+    DspNode::ago(input=5, time=0, longest=0.1),
+    DspNode::waveshape(2, Warm, 6),
+    gain_of(3, gain),
+    DspNode::mix(1, 4),
+    amount,
+    DspNode::output(5),
+  ]
+}
+
+///|
+test "a bend makes a loop louder by its largest gain" {
+  // sqrt(1 + 2²) is 2.236, so 0.98 and 1.01.
+  assert_false(can_grow(bent_loop(0.44)))
+  assert_true(can_grow(bent_loop(0.45)))
+  // Any amount: sqrt(1 + 100²).
+  assert_true(can_grow(bent_loop(0.44), set=6))
+  assert_false(can_grow(bent_loop(0.0099), set=6))
+  // From 1 to 0: at most sqrt(1 + 1²), so 0.99 and 1.004.
+  assert_false(can_grow(bent_loop(0.7, amount=DspNode::decay(time=0.1))))
+  assert_true(can_grow(bent_loop(0.71, amount=DspNode::decay(time=0.1))))
+  // The loop moves its own amount.
+  assert_true(can_grow(bent_loop(0.0099, amount=gain_of(2, 1.0))))
+}
+
+///|
+test "a bent wave that multiplies a loop counts as loud as the bend makes it" {
+  // The past times `gain * warm(0.5 * noise)`, which is 1 at most and not 0.5.
+  let nodes = gain => {
+    [
+      DspNode::constant(0.1),
+      DspNode::noise(1),
+      DspNode::ago(input=7, time=0, longest=0.1),
+      gain_of(1, 0.5),
+      DspNode::waveshape(3, Warm, 8),
+      gain_of(4, gain),
+      DspNode::mul(2, 5),
+      DspNode::mix(1, 6),
+      DspNode::constant(2.0),
+      DspNode::output(7),
+    ]
+  }
+  assert_false(can_grow(nodes(0.9)))
+  assert_true(can_grow(nodes(1.1)))
+}

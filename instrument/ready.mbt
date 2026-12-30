@@ -40,6 +40,8 @@ fn ready(name : String) -> Ready? {
     "lpf" => Some(filter(LowPass))
     "hpf" => Some(filter(HighPass))
     "bpf" => Some(filter(BandPass))
+    "warm" => Some(waveshaper(Warm))
+    "fold" => Some(waveshaper(Fold))
     _ => None
   }
 }
@@ -96,6 +98,45 @@ fn filter(mode : @moondsp.FilterMode) -> Ready {
       }
       builder.push([signal, args[1].value], left~, settings=[q], (wires, inputs) => {
         inputs[0].filter(mode~, cutoff_hz=inputs[1], q=wires.set(q))
+      })
+    },
+  }
+}
+
+///|
+/// With a written amount of 0 or less there is no part at all: the sound stays what it was,
+/// to the last bit.
+fn waveshaper(curve : @dsp.Curve) -> Ready {
+  {
+    inputs: [need(SIGNAL), need("amount")],
+    part: (builder, args) => {
+      let signal = args[0].value
+      let amount = args[1].value
+      if amount is Fixed(number) && number <= 0.0 {
+        return signal
+      }
+      let left : Float? = if builder.left(signal) is Some(0.0) {
+        Some(0.0)
+      } else {
+        None
+      }
+      let range = builder
+        .range(signal)
+        .map(range => {
+          let most_amount = builder
+            .range(amount)
+            .map_or(@double.infinity, range => range.1)
+          let most = curve.most_level(
+            range.0.abs().max(range.1.abs()),
+            amount=most_amount,
+          )
+          (-most, most)
+        })
+      builder.push([signal, amount], left~, range?, (_, inputs) => {
+        match curve {
+          Warm => inputs[0].warm(inputs[1])
+          Fold => inputs[0].fold(inputs[1])
+        }
       })
     },
   }

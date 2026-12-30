@@ -197,6 +197,8 @@ pub fn tail(
       Mul(left~, right~) =>
         heard[left].times(most[left], heard[right], most[right])
       Mix(left~, right~) => heard[left].plus(heard[right])
+      Waveshape(input~, curve~, amount~) =>
+        heard[input].then(curve.most_gain(most[amount]), 0.0)
       Clip(input~, ..)
       | Output(input~)
       | Pan(input~, ..)

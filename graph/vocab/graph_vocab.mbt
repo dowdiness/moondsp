@@ -15,6 +15,7 @@ pub(all) enum NodeKind {
   Mul
   Mix
   Clip
+  Waveshape
   Output
   Pan
   StereoMixDown

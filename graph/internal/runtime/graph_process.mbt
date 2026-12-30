@@ -348,6 +348,15 @@ fn CompiledNode::run(
         clip_run(lanes[input + c], lanes[out + c], from, until, threshold)
       }
     }
+    Waveshape(input~, amount~, shaper~) =>
+      waveshape_run(
+        shaper,
+        lanes[input],
+        lanes[amount],
+        lanes[out],
+        from,
+        until,
+      )
     Output(input~, channels~) => {
       active[out] = active[input]
       copy_run(lanes[input], lanes[out], from, until)
@@ -694,6 +703,20 @@ fn mix_run(
 ) -> Unit {
   for i in from..<until {
     output.set(i, left.get(i) + right.get(i))
+  }
+}
+
+///|
+fn waveshape_run(
+  shaper : @dsp.Waveshaper,
+  input : AudioBuffer,
+  amounts : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    output.set(i, shaper.tick(input.get(i), amount=amounts.get(i)))
   }
 }
 

@@ -118,6 +118,7 @@ priv enum CompiledNode {
   Mul(left~ : Int32, right~ : Int32)
   Mix(left~ : Int32, right~ : Int32, channels~ : Channels)
   Clip(input~ : Int32, mut threshold~ : Float)
+  Waveshape(input~ : Int32, amount~ : Int32, shaper~ : @dsp.Waveshaper)
   Output(input~ : Int32, channels~ : Channels)
   Pan(input~ : Int32, mut gains~ : @dsp.StereoGains)
   StereoMixDown(input~ : Int32)
@@ -288,6 +289,8 @@ fn compile_node(
     Mix(_) => Mix(left=lanes[0], right=lanes[1], channels~)
     Clip(threshold~, ..) =>
       Clip(input=lanes[0], threshold=Float::from_double(threshold))
+    Waveshape(curve~, ..) =>
+      Waveshape(input=lanes[0], amount=lanes[1], shaper=@dsp.Waveshaper(curve))
     Output(_) => Output(input=lanes[0], channels~)
     Pan(position~, ..) =>
       Pan(
@@ -469,6 +472,7 @@ fn CompiledNode::reset(
     Shape(shape~) => shape.reset()
     GlidingParam(glide~) => glide.arrive()
     Ago(ago~, ..) => ago.reset()
+    Waveshape(shaper~, ..) => shaper.reset()
     Filter(filters~, ..) as node => {
       // The right filter takes the left one's state when it starts.
       node.history = Shared
