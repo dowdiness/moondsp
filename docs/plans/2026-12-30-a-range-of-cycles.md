@@ -13,7 +13,7 @@ After an edit to one chorus, `moondsp` plays the whole song again. The author wa
 levels of the chorus as they are in the song, in a time that depends on the chorus.
 
 To begin in the middle is easy. `Clock::advance` moves the clock, and the score answers
-for any time. In 24 scores the same number of notes started in the range as in a whole
+for any time. In all 23 scores that were tried, the same number of notes started in the range as in a whole
 render. What is hard is the past: a held note, a room or a delay can reach into the
 range, and nothing in the result shows that it is missing.
 
@@ -21,7 +21,8 @@ range, and nothing in the result shows that it is missing.
 
 Four throwaway candidates, compared with the same frames of a whole render. The scores
 in the first two columns were written before any result was seen, and not shown to the
-other authors.
+other authors. The range in the delay score is near the beginning, so the 0.00 dB there
+only says that both played from cycle 0; the delay with feedback 0.95 is the real test.
 
 | Candidate | Held note of 30 s | Delay, feedback 0.9 | What went wrong elsewhere | Lines |
 |---|---|---|---|---|
