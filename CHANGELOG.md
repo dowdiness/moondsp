@@ -31,6 +31,7 @@ Sound and timing are as before
   `PatternScheduler::places_sound` is `effects_sound`, and `at` takes `effects~` instead of `places~`. In
   `song`, `PlacedEffect` is `EffectCall`. An effect that plays into the mix has `plays_into` `None` instead
   of `into` -1, and its `ways` are `marks`.
+- **Breaking:** in `scheduler`, `ExecutableScore` is `PlayableScore`, and its `prepare` is `exchange`.
 - **Breaking:** what was called `hums`, of `EffectPatch` and `PlayableEffect`, is `sounds_by_itself`.
 - **Breaking:** the `calls`, `passes`, `emitted` and `events` of a `CompileStats` are `node_visits`, `note_visits`,
   `notes_made` and `notes`.

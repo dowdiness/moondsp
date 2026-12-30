@@ -178,7 +178,7 @@ fn first_block_reads(
 ///|
 /// Count readers by image identity. The accepted score itself belongs to
 /// the Player even while Ready or Ended. Query scratch owns no image between blocks.
-pub fn reader_count(input : ExecutableScore) -> Int32 {
+pub fn reader_count(input : PlayableScore) -> Int32 {
   let material = input.source
   let c = @session.owner(material).compiled
   let mut count = 0
