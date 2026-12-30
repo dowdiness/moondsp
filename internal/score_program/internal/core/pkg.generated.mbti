@@ -47,6 +47,8 @@ pub fn control_visits(ControlReader) -> Int32
 
 pub fn copy_bindings(ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
+pub fn copy_signals(Follower, FixedArray[Int64]) -> Unit
+
 pub fn current(Performance) -> Program?
 
 pub fn deepest_visit(ScoreQuery) -> Int32
@@ -206,8 +208,6 @@ pub fn retains(Follower, Program) -> Bool
 pub fn retire(Follower) -> Unit
 
 pub fn seal(FixedArray[Int32], Int32) -> Program
-
-pub fn signal_serial(Follower, @control.Control) -> Int64
 
 pub fn song_duration(Program) -> @time.Rational?
 

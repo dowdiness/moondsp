@@ -31,7 +31,7 @@ pub using @core {
   part_index,
   part_repetition,
   copy_bindings,
-  signal_serial,
+  copy_signals,
   DEPTH_LIMIT,
   type Span,
   span,

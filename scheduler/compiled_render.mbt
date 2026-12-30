@@ -148,7 +148,7 @@ fn PatternScheduler::dispatch(
   row.gated = true
   row.observing = self.signal_observer is Some(_)
   if row.observing && @read.follower_reads(row.binding) != 0 {
-    row.cache_serials(layout.keys)
+    row.cache_serials()
   }
   if row.onset.sound.triggers_duck() {
     self.mix.duck_envelope.trigger()

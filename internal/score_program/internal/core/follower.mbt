@@ -14,6 +14,7 @@ struct Follower {
   followed : ControlSet
   /// What could, while `choose_controls` runs.
   candidates : ControlSet
+  walk : RouteWalk
   mut read_cost : Int32
 }
 
@@ -29,6 +30,7 @@ pub fn follower() -> Follower {
     schema: builtin_schema,
     followed: ControlSet(),
     candidates: ControlSet(),
+    walk: RouteWalk(),
     read_cost: 0,
   }
 }
@@ -98,28 +100,6 @@ fn ClockStep::length(self : ClockStep, image : ScoreImage) -> Int32 {
 }
 
 ///|
-/// The slot of a control that `controls` has on this step, if a note reads it there. What
-/// is about sound outside of an effect is about the whole that comes from it.
-fn RouteStep::slot_in(
-  self : RouteStep,
-  image : ScoreImage,
-  schema : Schema,
-  controls : ControlSet,
-  has_passed_effect~ : Bool,
-) -> Int32? {
-  guard self.control(image).key_for(image, schema.instrument) is Some(key) else {
-    return None
-  }
-  guard !(has_passed_effect && @control.Control::is_encoded_about_sound(key)) else {
-    return None
-  }
-  guard schema.slot_of_encoded(key) is Some(slot) && controls.contains(slot) else {
-    return None
-  }
-  Some(slot)
-}
-
-///|
 /// Choose from `controls` those that change on `route`, and count what reading them costs.
 /// Only what is outside of the last fixed value that replaces a control can change it.
 fn Follower::choose_controls(
@@ -129,7 +109,7 @@ fn Follower::choose_controls(
   controls : ReadOnlyArray[@control.Control],
   schema : Schema,
 ) -> Unit {
-  let { followed, candidates, .. } = self
+  let { followed, candidates, walk, .. } = self
   followed.clear()
   candidates.clear()
   for control in controls {
@@ -144,17 +124,9 @@ fn Follower::choose_controls(
     self.follow_nothing()
     return
   }
-  let mut has_passed_effect = false
-  for step = route.innermost(); step.exists(); step = step.outward(image) {
-    if step.effect(image) is Some(_) {
-      guard candidates.reaches_past_effects() else { break }
-      has_passed_effect = true
-      continue
-    }
-    guard step.slot_in(image, schema, candidates, has_passed_effect~)
-      is Some(slot) else {
-      continue
-    }
+  walk.begin(route.innermost(), Follow)
+  while walk.next(image, schema, candidates) is Some(slot) {
+    let { step, .. } = walk
     let control = step.control(image)
     if control.has_provider(image) || step.clock(image).has_branch(image) {
       followed.add(slot)
@@ -166,31 +138,14 @@ fn Follower::choose_controls(
     self.follow_nothing()
   } else {
     self.schema = schema
-    self.read_cost = self.count_reads(image, route)
+    self.read_cost = walk.read_cost(
+      image,
+      route.innermost(),
+      Follow,
+      schema,
+      followed,
+    )
   }
-}
-
-///|
-/// The most visits of a `ControlReader` that reading `followed` on `route` costs.
-fn Follower::count_reads(
-  self : Follower,
-  image : ScoreImage,
-  route : Route,
-) -> Int32 {
-  let { schema, followed, .. } = self
-  let mut reads = 0
-  let mut has_passed_effect = false
-  for step = route.innermost(); step.exists(); step = step.outward(image) {
-    reads += 1
-    if step.effect(image) is Some(_) {
-      guard followed.reaches_past_effects() else { break }
-      has_passed_effect = true
-    } else if step.slot_in(image, schema, followed, has_passed_effect~)
-      is Some(_) {
-      reads += step.control_reads(image)
-    }
-  }
-  reads
 }
 
 ///|
@@ -225,6 +180,26 @@ pub fn follow_note(
   follower.lap = query.lap
   follower.entry_tick = query.entry_tick
   follower.ticks = query.ticks
+}
+
+///|
+/// Write into `serials`, by the slots of its schema, which signal moves each control that is
+/// followed: the outermost one that is written in the text.
+pub fn copy_signals(follower : Follower, serials : FixedArray[Int64]) -> Unit {
+  let { image, route, schema, followed, walk, .. } = follower
+  if followed.is_empty() {
+    return
+  }
+  walk.begin(route.innermost(), Follow)
+  while walk.next(image, schema, followed) is Some(slot) {
+    let control = walk.step.control(image)
+    if control.has_provider(image) {
+      let provider = control.provider(image)
+      if provider.operation(image) is Signal && provider.has_source(image) {
+        serials[slot] = provider.source_atom(image)
+      }
+    }
+  }
 }
 
 ///|

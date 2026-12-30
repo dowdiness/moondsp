@@ -505,21 +505,11 @@ fn NoteRow::value(
 }
 
 ///|
-fn NoteRow::cache_serials(
-  self : NoteRow,
-  keys : ReadOnlyArray[@control.Control],
-) -> Unit {
-  let schema = self.controls.schema()
-  for slot in 0..<schema.length() {
+fn NoteRow::cache_serials(self : NoteRow) -> Unit {
+  for slot in 0..<self.controls.schema().length() {
     self.serials[slot] = 0L
   }
-  for key in keys {
-    if @read.follows(self.binding, key) {
-      if schema.slot(key) is Some(slot) {
-        self.serials[slot] = @read.signal_serial(self.binding, key)
-      }
-    }
-  }
+  @read.copy_signals(self.binding, self.serials)
 }
 
 ///|

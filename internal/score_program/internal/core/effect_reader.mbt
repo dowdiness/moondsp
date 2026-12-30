@@ -124,6 +124,7 @@ pub fn effect_read_cost(
   marks : ReadOnlyArray[Int32],
   settings : ReadOnlyArray[Int32],
 ) -> Int32 {
+  let walk = RouteWalk()
   let mut reads = 0
   for mark in marks {
     let mark = RouteStep(mark)
@@ -132,15 +133,13 @@ pub fn effect_read_cost(
     for setting in settings {
       reads += clock + Node(setting).provider_reads(image)
     }
-    for step = mark.outward(image); step.exists(); step = step.outward(image) {
-      reads += 1
-      guard step.effect(image) is None else { break }
-      let control = step.control(image)
-      if control.key_for(image, -1) is Some(key) &&
-        @control.Control::is_encoded_about_sound(key) {
-        reads += step.control_reads(image)
-      }
-    }
+    reads += walk.read_cost(
+      image,
+      mark.outward(image),
+      Effect,
+      builtin_schema,
+      no_controls,
+    )
   }
   reads
 }
@@ -152,11 +151,10 @@ pub fn mark_sets(
   mark : RouteStep,
   controls : ArrayView[@control.Control],
 ) -> Bool {
-  for step = mark.outward(image)
-      step.exists() && step.effect(image) is None
-      step = step.outward(image) {
-    let control = step.control(image)
-    if controls.any(key => control.sets(image, key)) {
+  let walk = RouteWalk()
+  walk.begin(mark.outward(image), Effect)
+  while walk.next(image, builtin_schema, no_controls) is Some(_) {
+    if controls.any(control => control.encode() == walk.key) {
       return true
     }
   }
