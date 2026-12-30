@@ -244,16 +244,6 @@ pub fn[K] PatchRuntime::process(self : PatchRuntime[K]) -> Unit {
 }
 
 ///|
-/// Render `frames` samples into `left` and `right` (followed by zeros up to
-/// the compiled capacity), returning `true` when `0 < frames <= capacity`, or
-/// `false` (clearing output to silence) when `frames` is out of range.
-/// Allocates nothing.
-
-///|
-/// Feed an external audio block (`input`) and render `input.length()` frames.
-/// Allocates nothing.
-
-///|
 /// Feed `frames` samples from `left` and `right` buffers and render `frames`.
 /// Allocates nothing (avoids view construction on WasmGC hot paths).
 #internal(voice_body)
@@ -275,6 +265,8 @@ pub fn[K] PatchRuntime::feed_buffers(
 }
 
 ///|
+/// Feed an external audio block (`input`) and render `input.length()` frames.
+/// Allocates nothing.
 pub fn[K] PatchRuntime::feed(
   self : PatchRuntime[K],
   input : @dsp.StereoView,
@@ -289,6 +281,10 @@ pub fn[K] PatchRuntime::feed(
 }
 
 ///|
+/// Render `frames` samples into `left` and `right` (followed by zeros up to
+/// the compiled capacity), returning `true` when `0 < frames <= capacity`, or
+/// `false` (clearing output to silence) when `frames` is out of range.
+/// Allocates nothing.
 pub fn[K] PatchRuntime::process_frames(
   self : PatchRuntime[K],
   frames : Int32,

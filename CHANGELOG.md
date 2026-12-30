@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### One layout of a score
+
+Sound and timing are as before ([the design](docs/plans/2026-12-30-one-layout-of-a-score.md)).
+
+- **Breaking:** `scheduler.Onset::part_index` is an `Int32?`: `None` for a pattern, which has no parts, and no
+  longer -1.
+- `meter.MAX_MILLI_BPM` is the fastest tempo, in thousandths of a beat per minute.
+
 ### Names that say what things are
 
 Sound and timing are as before

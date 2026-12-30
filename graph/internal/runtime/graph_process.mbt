@@ -41,8 +41,6 @@ fn tick_phase_signal(
 }
 
 ///|
-
-///|
 /// Advance stateful channel history with `input`: stay `Shared` while only
 /// `Mono` enters, and latch to `Independent` on the first `Stereo` input
 /// until `reset_runtime_state()`.

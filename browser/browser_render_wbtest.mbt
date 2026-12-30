@@ -1,8 +1,4 @@
 ///|
-
-///|
-
-///|
 fn browser_plays_offline_render(
   source : String,
   blocks : Int32,

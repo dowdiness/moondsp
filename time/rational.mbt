@@ -54,8 +54,6 @@ pub impl @debug.Debug for Rational with fn to_repr(self) {
 }
 
 ///|
-
-///|
 /// Unsigned magnitude of an `Int64`, representing `Int64::MIN_VALUE` as `2^63`
 /// without signed overflow.
 fn Int64::unsigned_abs(self : Int64) -> UInt64 {
@@ -121,8 +119,6 @@ priv enum SignOp {
   Add
   Subtract
 }
-
-///|
 
 ///|
 /// Binary GCD (Stein's algorithm): computes `gcd(a, b)` using trailing-zero
