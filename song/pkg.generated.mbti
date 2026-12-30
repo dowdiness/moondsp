@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/song"
 
 import {
+  "dowdiness/moondsp/control",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/compiled_score",
   "dowdiness/moondsp/palette",
@@ -240,6 +241,8 @@ pub(all) struct ReferenceOrigin {
   definition : @identity.DefinitionId
 }
 
+type Said
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ScoreLayout {
   Loop
@@ -249,7 +252,9 @@ pub(all) enum ScoreLayout {
 pub(all) struct ScoreWriter {
   words : FixedArray[Int32]
   mut used : Int32
+  said : Said
 }
+pub fn ScoreWriter::ScoreWriter(FixedArray[Int32], used? : Int32) -> Self
 pub fn ScoreWriter::write_source_expressions(Self, ReadOnlyArray[@score.PatternExpr], SourceMap) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem
 pub fn ScoreWriter::write_source_pattern_layout(Self, LocatedExpr, ReadOnlyArray[@score.PatternExpr], SourceMap, info~ : SongInfo) -> Unit raise SongProblem
 pub fn ScoreWriter::write_source_timeline_layout(Self, @timeline.Timeline[LocatedExpr], repeat~ : Bool, ReadOnlyArray[@score.PatternExpr], SourceMap, info~ : SongInfo) -> Unit raise SongProblem
@@ -263,7 +268,9 @@ type Song
 pub fn Song::catalog(Self) -> @palette.Catalog
 pub fn Song::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, SongInfo, Array[Spending]) raise SongProblem
 pub fn Song::compile_measured(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, SongInfo, Array[Spending], CompileStats) raise SongProblem
+pub fn Song::has_sound(Self, @palette.Sound) -> Bool
 pub fn Song::info(Self) -> SongInfo
+pub fn Song::range_of(Self, @control.Control) -> (Double, Double)?
 
 pub struct SongInfo {
   layout : ScoreLayout

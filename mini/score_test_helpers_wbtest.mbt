@@ -38,7 +38,7 @@ fn[T] ScoreWriter::run(
   self : ScoreWriter,
   op : (@song.ScoreWriter) -> T raise @song.SongProblem,
 ) -> T raise SourceProblem {
-  let w : @song.ScoreWriter = { words: self.words, used: self.used, }
+  let w = @song.ScoreWriter(self.words, used=self.used)
   let res = op(w) catch {
     err => {
       self.used = w.used

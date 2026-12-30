@@ -16,6 +16,18 @@ pub fn[K] Patch::tail(
 }
 
 ///|
+/// Whether something in it moves by itself, with or without notes, so that what it gives
+/// depends on how long it has played.
+#internal(sound_bank)
+pub fn[K] Patch::moves(self : Patch[K]) -> Bool {
+  self.template
+  .graph()
+  .raw()
+  .optimized_nodes()
+  .any(node => node is (Oscillator(_) | Noise(_) | Vibrato(_)))
+}
+
+///|
 /// What `param` of the live node `at` can be: its `own` value, and the ends of what a
 /// score gives.
 fn[K] BindingMap::values(

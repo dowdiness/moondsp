@@ -46,7 +46,7 @@ test "packed identities compare like the compiler's keys at any word boundary" {
       let suffix = ["az", "za", "é", "🎵", ".", "a", "xyzw", "xyzz"]
       let a = @identity.encode_name(shared + suffix[pair.1.to_int() % 8])
       let b = @identity.encode_name(shared + suffix[pair.1.to_int() / 8 % 8])
-      let writer : ScoreWriter = { words: FixedArray::make(32, -1), used: 0, }
+      let writer = ScoreWriter(FixedArray::make(32, -1))
       let x = writer.identity(a, 0)
       let y = writer.identity(b, 0)
       let mut order = 0
@@ -83,7 +83,7 @@ test "logical overlay width is bounded before reading shared operands" {
     } else {
       layer
     }
-    let writer : ScoreWriter = { words: FixedArray::make(128, -1), used: 1, }
+    let writer = ScoreWriter(FixedArray::make(128, -1), used=1)
     graph.members.push((0, root))
     let result = Ok(graph.write_index(writer, 42)) catch { e => Err(e) }
     if extra > 0 {
@@ -107,18 +107,12 @@ test "a shared route costs one table per fork, not one binding per leaf" {
     pat = @score.stack([pat, pat])
   }
   let expr = pat.expr()
-  let expr_writer : ScoreWriter = {
-    words: FixedArray::make(1024, 0),
-    used: 16,
-  }
+  let expr_writer = ScoreWriter(FixedArray::make(1024, 0), used=16)
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let root = expr_writer.write_pattern_expr(expr, memo)
   // Root pointer, seven pairs of sibling routes, one provider record.
   for capacity in [17, 18, 19] {
-    let writer : ScoreWriter = {
-      words: FixedArray::make(capacity, -1),
-      used: 1,
-    }
+    let writer = ScoreWriter(FixedArray::make(capacity, -1), used=1)
     let result = Ok(
       writer.write_routes(root, 0, 42, places=PlaceTable(), section=0),
     ) catch {

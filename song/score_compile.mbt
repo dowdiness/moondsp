@@ -751,7 +751,7 @@ fn ScoreAudit::seal(
   for i in 0..<self.used {
     image[i] = w[i]
   }
-  let writer : ScoreWriter = { words: image, used: self.used, }
+  let writer = ScoreWriter(image, used=self.used)
   writer.write_int64(ticks, at)
   writer.write_rational(window.span, at)
   for

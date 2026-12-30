@@ -317,6 +317,16 @@ pub fn MasterDynamics::configure(
 }
 
 ///|
+/// The seconds until what it heard has fallen by 75 dB in its detector.
+pub fn MasterDynamics::tail(self : MasterDynamics) -> Double {
+  if self.ratio == 1.0 {
+    0.0
+  } else {
+    self.release.max(self.attack) * FALL
+  }
+}
+
+///|
 /// Clear the detector envelope state (e.g. when restarting playback).
 pub fn MasterDynamics::reset(self : MasterDynamics) -> Unit {
   self.envelope = (0.0 : Float)

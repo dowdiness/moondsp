@@ -47,6 +47,15 @@ pub fn Bus::reset(self : Bus) -> Unit {
 }
 
 ///|
+/// The seconds until what is in it has fallen by 75 dB, if `room` and `delay` say what is
+/// sent to.
+pub fn Bus::tail(self : Bus, room~ : Bool, delay~ : Bool) -> Double {
+  let room = if room { self.reverb.tail() } else { 0.0 }
+  let delay = if delay { self.delay.tail() } else { 0.0 }
+  room.max(delay) + self.dynamics.tail()
+}
+
+///|
 /// Mix the sends into this block and return the number of repaired samples.
 pub fn Bus::finish(
   self : Bus,

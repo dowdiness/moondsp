@@ -28,12 +28,18 @@ pub fn ExecutableScore::prepare(
 }
 
 ///|
-/// Play it from the beginning. Nothing rings out into it.
-pub fn Exchange::start(self : Exchange) -> Unit {
+/// Play it, from its frame `from` on, a multiple of the block, so that what changes in it
+/// does so at the same frames as from the beginning. Nothing rings out into it, and no
+/// note sounds that started before.
+pub fn Exchange::start(self : Exchange, from~ : Int64 = 0L) -> Unit {
   let owner = @session.owner(self.score.source)
+  guard from >= 0L && from % owner.ctx.block_size.to_int64() == 0L else {
+    abort("a score starts at a block")
+  }
   owner.reset_transport()
   self.install()
   self.score.begin(owner)
+  owner.skip_to(from)
 }
 
 ///|

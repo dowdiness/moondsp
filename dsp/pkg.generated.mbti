@@ -11,6 +11,8 @@ pub const DEFAULT_VIBRATO_RATE : Double = 5.5
 
 pub const EDGE_SECONDS : Double = 0.005
 
+pub const FALL : Double = 8.634694098727671
+
 pub const FOREVER : Double = 86400.0
 
 pub const MIN_SIGNAL_CUTOFF_HZ : Float = 10.0
@@ -42,6 +44,8 @@ pub fn sanitize_buffer(MutArrayView[Float]) -> Int32
 pub fn saturate_sample(Float) -> Float
 
 pub fn semitones_to_ratio_f(Float) -> Float
+
+pub fn turns(Double) -> Double
 
 // Errors
 #derive(@debug.Debug)
@@ -231,6 +235,7 @@ pub fn DuckEnvelope::fill(Self, MutArrayView[Float]) -> Unit
 pub fn DuckEnvelope::is_active(Self) -> Bool
 pub fn DuckEnvelope::level(Self) -> Float
 pub fn DuckEnvelope::reset(Self) -> Unit
+pub fn DuckEnvelope::tail(Self) -> Double
 pub fn DuckEnvelope::trigger(Self) -> Unit
 
 #derive(Eq)
@@ -290,6 +295,7 @@ pub fn MasterDynamics::config(Self) -> MasterDynamicsConfig
 pub fn MasterDynamics::configure(Self, MasterDynamicsConfig) -> Unit
 pub fn MasterDynamics::process_in_place(Self, MutStereoView) -> Unit
 pub fn MasterDynamics::reset(Self) -> Unit
+pub fn MasterDynamics::tail(Self) -> Double
 
 #derive(Eq, @debug.Debug)
 pub struct MasterDynamicsConfig {
@@ -536,6 +542,7 @@ pub fn StereoDelay::reset(Self) -> Unit
 pub fn StereoDelay::right_beats(Self) -> Double
 pub fn StereoDelay::right_delay_samples(Self) -> Double
 pub fn StereoDelay::set_bpm(Self, Bpm) -> Unit
+pub fn StereoDelay::tail(Self) -> Double
 
 #derive(Eq, @debug.Debug)
 pub struct StereoDelayConfig {
@@ -557,6 +564,7 @@ type StereoReverb
 pub fn StereoReverb::StereoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self raise DspValueError
 pub fn StereoReverb::process(Self, input~ : StereoView, output~ : MutStereoView) -> Unit
 pub fn StereoReverb::reset(Self) -> Unit
+pub fn StereoReverb::tail(Self) -> Double
 
 pub struct StereoView {
   left : ArrayView[Float]

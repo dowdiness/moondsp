@@ -1,8 +1,4 @@
 ///|
-/// How far a sound has to fall to be over, in nepers: 75 dB.
-const FALL : Double = 8.634694098727671
-
-///|
 /// What is known of the signal of one node.
 priv struct Heard {
   /// The seconds from the end of the note to its own end, while no loop gives anything
@@ -89,7 +85,7 @@ fn Heard::closing(self : Heard, closing : Array[Int32]) -> Heard {
     }
   }
   let sum = sum_of_turns(share)
-  let ring = times(turns(share), time)
+  let ring = times(@dsp.turns(share), time)
   { ..self, loops: others, }.then(sum, ring)
 }
 
@@ -98,19 +94,6 @@ fn Heard::closing(self : Heard, closing : Array[Int32]) -> Heard {
 fn sum_of_turns(share : Double) -> Double {
   if share < 1.0 {
     1.0 / (1.0 - share)
-  } else {
-    never
-  }
-}
-
-///|
-/// How many times something goes around that keeps `share` of its level each time, until
-/// all that is still to come adds up to 75 dB less than it.
-fn turns(share : Double) -> Double {
-  if share == 0.0 {
-    0.0
-  } else if share < 1.0 {
-    ((FALL - @math.ln(1.0 - share)) / -@math.ln(share)).ceil()
   } else {
     never
   }
@@ -196,13 +179,16 @@ pub fn tail(
           } else {
             greatest(resonances.map(resonance_peak))
           },
-          greatest(resonances.map(slowness)) * FALL / lowest_turn(cutoffs),
+          greatest(resonances.map(slowness)) * @dsp.FALL / lowest_turn(cutoffs),
         )
       }
       Delay(input~, delay_time~, feedback~, ..) => {
         let share = greatest(values(Feedback, feedback).map(x => x.abs()))
         let time = greatest(values(DelayTime, delay_time))
-        heard[input].then(sum_of_turns(share), times(time, 1.0 + turns(share)))
+        heard[input].then(
+          sum_of_turns(share),
+          times(time, 1.0 + @dsp.turns(share)),
+        )
       }
       Ago(input~, longest~, ..) =>
         if !loops.closes[i] {

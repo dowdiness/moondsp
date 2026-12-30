@@ -315,3 +315,67 @@ pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
   self.clock.reset()
   self.rejected_notes = 0
 }
+
+///|
+/// Go on to the sample `at` of a score that was just begun, as if nothing had started
+/// before.
+fn PatternScheduler::skip_to(self : PatternScheduler, at : Int64) -> Unit {
+  while self.clock.sample() < at {
+    let count = (at - self.clock.sample()).min(2147483647L)
+    guard self.clock.advance(count.to_int().reinterpret_as_uint()) is Completed else {
+      abort("a score starts past the end of the transport")
+    }
+  }
+}
+
+///|
+/// The sample at which the first of the notes starts that are written to last until `at`
+/// or beyond, or `at` without one. Ends what plays.
+///
+/// It looks at all notes from the beginning on: the score finds what plays at a moment,
+/// but a note can last longer than the part or the cycle that it was written in.
+pub fn ExecutableScore::first_held(self : ExecutableScore, at : Int64) -> Int64 {
+  let owner = @session.owner(self.source)
+  let { compiled: { run, .. }, block_frames, .. } = owner
+  owner.reset_transport()
+  self.begin(owner)
+  owner.skip_to(at)
+  let until = owner.clock.tick()
+  let start = @transport.Clock::at_start(self.tempo, owner.sample_rate)
+  let width = start.block_ticks(block_frames)
+  let span = @read.span()
+  let mut first = until
+  // Later blocks have only later notes.
+  for tick = 0L; tick < until && first == until; tick = tick + width {
+    // Where the transport ends, nothing can be played.
+    guard @read.begin_window(run, tick, self.tempo) is Completed else { break }
+    while @read.next_entry(run) {
+      let rows = @read.rows(run)
+      for i in 0..<@read.row_count(rows) {
+        if @read.is_onset(rows, i) &&
+          @read.project_span(rows, i, span) is Completed &&
+          @read.finish_tick(span) >= until {
+          first = first.min(@read.start_tick(span))
+        }
+      }
+    }
+  }
+  owner.reset_transport()
+  start.sample_at_tick(first)
+}
+
+///|
+pub fn ExecutableScore::sounds(self : ExecutableScore) -> ArrayView[PoolSpec] {
+  self.sounds
+}
+
+///|
+pub fn ExecutableScore::places(self : ExecutableScore) -> PlaceSpecs {
+  self.places
+}
+
+///|
+/// The seconds until what turns others down by `.duck` is over.
+pub fn PatternScheduler::duck_tail(self : PatternScheduler) -> Double {
+  self.mix.duck_envelope.tail()
+}

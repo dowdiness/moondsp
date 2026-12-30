@@ -125,6 +125,7 @@ fn ReverbAllpass::tick(self : ReverbAllpass, input : Double) -> Double {
 /// frequency T60, from 0.2 to 20 seconds; `damping` is a normalized
 /// high-frequency loss coefficient, from 0 to 0.95.
 struct StereoReverb {
+  decay_seconds : Double
   left_combs : Array[ReverbComb]
   right_combs : Array[ReverbComb]
   left_allpasses : Array[ReverbAllpass]
@@ -182,6 +183,7 @@ pub fn StereoReverb::StereoReverb(
   }
   let stereo_spread = stereo_spread_i64.to_int()
   {
+    decay_seconds,
     left_combs: comb_tunings.map(n => {
       ReverbComb(reverb_scaled_delay(n, rate), rate, decay_seconds, damping)
     }),
@@ -200,6 +202,13 @@ pub fn StereoReverb::StereoReverb(
       ReverbAllpass(reverb_scaled_delay(n, rate) + stereo_spread)
     }),
   }
+}
+
+///|
+/// The seconds until what is in it has fallen by 75 dB.
+pub fn StereoReverb::tail(self : StereoReverb) -> Double {
+  // It falls by 60 dB in its decay.
+  self.decay_seconds * 75.0 / 60.0
 }
 
 ///|

@@ -93,15 +93,18 @@ pub fn EndPosition::sample(Self) -> Int64
 
 type Exchange
 pub fn Exchange::replacement(Self, @port.Comparison) -> Replacement raise ReplaceError
-pub fn Exchange::start(Self) -> Unit
+pub fn Exchange::start(Self, from? : Int64) -> Unit
 pub fn Exchange::take(Self) -> Unit
 
 pub struct ExecutableScore {
   // private fields
 }
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
+pub fn ExecutableScore::first_held(Self, Int64) -> Int64
+pub fn ExecutableScore::places(Self) -> PlaceSpecs
 pub fn ExecutableScore::prepare(Self, between? : () -> Unit) -> Exchange
 pub fn ExecutableScore::restart(Self) -> Unit
+pub fn ExecutableScore::sounds(Self) -> ArrayView[PoolSpec]
 pub fn ExecutableScore::tempo(Self) -> @meter.Tempo
 pub fn ExecutableScore::with_tempo(Self, @meter.Tempo) -> Self raise FitError
 
@@ -134,6 +137,7 @@ pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @meter.Tempo, ctx~
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::cycle_position(Self) -> Double
+pub fn PatternScheduler::duck_tail(Self) -> Double
 pub fn PatternScheduler::last_sanitized_count(Self) -> Int32
 pub fn PatternScheduler::max_query_window(Self) -> @pattern.QueryWindow
 pub fn PatternScheduler::observe_dispatch(Self, ((Int64, Onset) -> Unit)?) -> Unit

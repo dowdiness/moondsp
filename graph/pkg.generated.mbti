@@ -127,6 +127,7 @@ pub fn[K : Eq] Patch::control(Self[K], K) -> ParamHandle[K]?
 pub fn[K] Patch::envelope_nodes(Self[K]) -> ReadOnlyArray[Int32]
 pub fn[K : Eq] Patch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] Patch::length(Self[K]) -> Int32
+pub fn[K] Patch::moves(Self[K]) -> Bool
 pub fn[K] Patch::past(Self[K]) -> Double
 pub fn[K, L : Eq] Patch::rename_keys(Self[K], (K) -> L) -> Self[L]
 pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool
