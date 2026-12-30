@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With them, `Signal` has `warm`, `fold`, `crush` and `rate`, and `dsp` has `Waveshaper`, `Curve` and `SampleHold` (#841).
 - **Breaking:** `NodeKind` has two more, `Waveshape` and `SampleHold`.
 
+### Fixed in the browser editor
+
+- Pitch controls stay open when the cursor leaves their phrase right after they are opened. They were closed when it came
+  back (#854).
+
 ### One layout of a score
 
 Sound and timing are as before ([the design](docs/plans/2026-12-30-one-layout-of-a-score.md)). A compiled score is a
