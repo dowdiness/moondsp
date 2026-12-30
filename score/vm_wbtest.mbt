@@ -232,3 +232,39 @@ test "ScoreVM: DAG memoization, extended budgets, and worst-case static cost" {
   )
   assert_eq(song_rate4.static_cost_per_cycle, 16)
 }
+
+///|
+/// The frames `expr` is refused for.
+fn vm_refused_frames(expr : PatternExpr) -> Int32 {
+  try ScoreProgram::compile_expr(expr) catch {
+    StackDepthExceeded(frames) => frames
+    _ => -1
+  } noraise {
+    _ => 0
+  }
+}
+
+///|
+test "ScoreVM: a stack and a sequence count the frames of their parts" {
+  let notes = n => {
+    ReadOnlyArray::makei(n, i => vm_play("bd", pitch=i.to_double()))
+  }
+  // Under a part of a stack wait its later siblings.
+  inspect(
+    vm_refused_frames(PatternExpr(Combine(Stack(notes(MAX_VM_FRAMES))))),
+    content="0",
+  )
+  inspect(
+    vm_refused_frames(PatternExpr(Combine(Stack(notes(MAX_VM_FRAMES + 1))))),
+    content="2049",
+  )
+  // A sequence keeps one frame more, to go on over more than one cycle.
+  inspect(
+    vm_refused_frames(PatternExpr(Combine(Sequence(notes(MAX_VM_FRAMES - 1))))),
+    content="0",
+  )
+  inspect(
+    vm_refused_frames(PatternExpr(Combine(Sequence(notes(MAX_VM_FRAMES))))),
+    content="2049",
+  )
+}

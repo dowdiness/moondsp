@@ -607,6 +607,24 @@ priv struct NodeBudget {
 }
 
 ///|
+/// A node with nothing below it.
+fn NodeBudget::leaf() -> NodeBudget {
+  { degrades: 0, voices: 0, controls: 0, references: 0, stack: 1, }
+}
+
+///|
+/// Room for either of two nodes: the larger need of each kind.
+fn NodeBudget::widest(self : NodeBudget, other : NodeBudget) -> NodeBudget {
+  {
+    degrades: self.degrades.max(other.degrades),
+    voices: self.voices.max(other.voices),
+    controls: self.controls.max(other.controls),
+    references: self.references.max(other.references),
+    stack: self.stack.max(other.stack),
+  }
+}
+
+///|
 /// Bottom-up O(V + E) memoized budget verification and worst-case per-cycle
 /// event cost analysis over the compiled DAG.
 fn ScoreCompiler::verify_and_cost(
@@ -631,28 +649,22 @@ fn ScoreCompiler::verify_and_cost(
       | Play(..)
       | ControlValue(..)
       | ControlSignal(..)
-      | SliceIndex(..) =>
-        { degrades: 0, voices: 0, controls: 0, references: 0, stack: 1, }
+      | SliceIndex(..) => NodeBudget::leaf()
       Stack(start~, count~)
       | Sequence(start~, count~)
       | Weighted(start~, count~, ..) as instruction => {
         // The siblings still to run wait on the stack below a child. A
         // sequence also keeps a frame to continue over more than one cycle.
         let waiting = if instruction is Stack(..) { count - 1 } else { count }
-        let mut degrades = 0
-        let mut voices = 0
-        let mut controls = 0
-        let mut references = 0
-        let mut peak_stack = 1
+        let mut budget = NodeBudget::leaf()
         for index in 0..<count {
-          let child_budget = verify(children[start + index])
-          degrades = degrades.max(child_budget.degrades)
-          voices = voices.max(child_budget.voices)
-          controls = controls.max(child_budget.controls)
-          references = references.max(child_budget.references)
-          peak_stack = peak_stack.max(waiting - index + child_budget.stack)
+          let child = verify(children[start + index])
+          budget = budget.widest({
+            ..child,
+            stack: waiting - index + child.stack,
+          })
         }
-        { degrades, voices, controls, references, stack: peak_stack, }
+        budget
       }
       Affine(child~, ..) | Ply(child~, ..) => verify(child)
       Reverse(child~) | Iter(child~, ..) | LoopCycle(child~, ..) => {
@@ -670,15 +682,8 @@ fn ScoreCompiler::verify_and_cost(
         { ..child_budget, stack: 1 + extra_siblings + child_budget.stack, }
       }
       Every(base~, alternate~, ..) => {
-        let base_budget = verify(base)
-        let alt_budget = verify(alternate)
-        {
-          degrades: base_budget.degrades.max(alt_budget.degrades),
-          voices: base_budget.voices.max(alt_budget.voices),
-          controls: base_budget.controls.max(alt_budget.controls),
-          references: base_budget.references.max(alt_budget.references),
-          stack: 1 + base_budget.stack.max(alt_budget.stack),
-        }
+        let either = verify(base).widest(verify(alternate))
+        { ..either, stack: 1 + either.stack, }
       }
       Degrade(child~, ..) => {
         let child_budget = verify(child)
