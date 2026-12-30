@@ -55,6 +55,14 @@ pub(all) suberror RenderFailure {
   AboveFullScale(Double)
   NoNormalizablePeak
   Unencodable(@wav.WavError)
+  /// The two versions have neither parts nor a repeat in common.
+  SongAndPattern
+  /// The older version cannot be played.
+  Old(RenderFailure)
+  /// Or not at the tempo of the new one.
+  OldTempo(@meter.Tempo, @player.FitError)
+  /// A range holds these parts of the new version and those of the old.
+  OtherParts(String, String)
 }
 
 ///|
@@ -87,6 +95,13 @@ pub impl Show for RenderFailure with fn to_string(self) {
       "the WAV would go \{fixed(over, 1)} dB above full scale, so nothing is written: lower the gains, or add --normalize -1"
     NoNormalizablePeak => "there is no sound to normalize"
     Unencodable(error) => "cannot encode WAV: \{@debug.to_string(error)}"
+    SongAndPattern =>
+      "a song cannot be compared with a pattern: one has parts and the other repeats"
+    Old(error) => "in the old version: \{error}"
+    OldTempo(tempo, error) =>
+      "the old version cannot be played at \{tempo.bpm()} bpm to compare it: \{error}"
+    OtherParts(new, old) =>
+      "these cycles hold \{new} now and \{old} in the old version: choose cycles that hold the same in both, or leave out --cycles"
   }
 }
 
@@ -111,11 +126,21 @@ pub fn Job::Job(
   accepted : @check.AcceptedScore,
   range? : @time.Span,
 ) -> Job raise RenderFailure {
+  Job::planned(accepted, range?)
+}
+
+///|
+/// With an `extent`, a pattern plays for as long as another.
+fn Job::planned(
+  accepted : @check.AcceptedScore,
+  range? : @time.Span,
+  extent? : Extent,
+) -> Job raise RenderFailure {
   let score = accepted.cue.score()
   let rate = @meter.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
-  let spec = @plan.RenderSpec(accepted.info, score.tempo, rate, range?) catch {
+  let spec = @plan.RenderSpec(accepted.info, score.tempo, rate, range?, extent?) catch {
     error => raise OutOfBounds(error)
   }
   { accepted, spec, }
@@ -145,7 +170,7 @@ pub fn Job::play(
   self : Job,
   log~ : Bool = false,
 ) -> Rendering raise RenderFailure {
-  let performance = self.start(log~)
+  let performance = self.start(log~, notes=false)
   defer self.stop()
   while performance.next_block() {
     ()
@@ -160,6 +185,8 @@ priv struct Performance {
   take : @take.Take
   onsets : OnsetCounts
   log : OnsetLog?
+  /// The notes of each layer, kept to compare them.
+  notes : LayerNotes?
   meter : Meter
   ring : Ring
   lead : @player.Lead
@@ -168,7 +195,11 @@ priv struct Performance {
 
 ///|
 /// Call `stop` when done, however it ends.
-fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
+fn Job::start(
+  self : Job,
+  log~ : Bool,
+  notes~ : Bool,
+) -> Performance raise RenderFailure {
   let { player, info, .. } = self.accepted
   let spec = self.spec
   let onsets = OnsetCounts(cuts(spec))
@@ -177,6 +208,7 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
   } else {
     None
   }
+  let notes = if notes { Some(LayerNotes(spec)) } else { None }
   let meter = Meter(spec, player.gain())
   let lead = self.start_cue(spec.from)
   let frame_of = (at : Int64) => (at - spec.from).to_int()
@@ -185,6 +217,9 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
       let at = frame_of(at)
       if log is Some(log) {
         log.record(at, onset)
+      }
+      if notes is Some(notes) {
+        notes.record(at, onset)
       }
       onsets.add(at)
       meter.onset(at, onset)
@@ -202,6 +237,7 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
     take: @take.Take(player, Export(spec.window)),
     onsets,
     log,
+    notes,
     meter,
     ring,
     lead,
@@ -231,12 +267,16 @@ fn Job::stop(self : Job) -> Unit {
 /// Render one block. False once the render is complete.
 fn Performance::next_block(self : Performance) -> Bool raise RenderFailure {
   let before = self.take.written()
+  self.meter.begin_block()
   let rendered = self.take.next_block() catch {
     error => raise RenderFailure::from_take(error)
   }
   let written = self.take.written()
   if self.log is Some(log) {
     log.end_block()
+  }
+  if self.notes is Some(notes) {
+    notes.end_block()
   }
   self.meter.end_block(written - before)
   if rendered {
@@ -270,16 +310,22 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
       ),
     }
   })
+  let layers = self.meter.finish()
   {
     tail_frames: frames - ring.body,
     spec,
     lead: self.lead,
     cut_ringing,
-    stats: Stats::analyze(samples[:ring.body * 2], onsets=self.onsets.total()),
+    stats: Stats::analyze(
+      samples[:ring.body * 2],
+      onsets=self.onsets.total(),
+      cuts=self.onsets.cuts,
+    ),
     whole: Sound(samples, self.log),
     accepted,
     sections: sections[:],
-    layers: self.meter.finish()[:],
+    // Those of other parts have nothing to do with a range.
+    layers: layers.filter(layer => spec.range is None || layer.level is Some(_))[:],
     has_effects: self.has_effects,
   }
 }

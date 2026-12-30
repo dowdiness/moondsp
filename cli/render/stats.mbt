@@ -114,7 +114,13 @@ fn Level::is_audible(self : Level) -> Bool {
 }
 
 ///|
-pub fn Stats::analyze(stereo : ArrayView[Float], onsets~ : Int32) -> Stats {
+/// `cuts` are frames where the spectrum starts anew, so that what follows one measures the
+/// same wherever it is.
+pub fn Stats::analyze(
+  stereo : ArrayView[Float],
+  onsets~ : Int32,
+  cuts~ : FixedArray[Int32] = [],
+) -> Stats {
   let mut tally = no_sound
   let mut clipped = 0
   for i, sample in stereo {
@@ -129,7 +135,7 @@ pub fn Stats::analyze(stereo : ArrayView[Float], onsets~ : Int32) -> Stats {
     level,
     clipped,
     brightness: if level.is_audible() {
-      centroid(stereo)
+      centroid(stereo, cuts)
     } else {
       None
     },
@@ -164,14 +170,36 @@ pub fn dbfs(level : Double) -> Double? {
 }
 
 ///|
-/// The spectral centroid of a mono signal, over windows of `WINDOW` frames
-/// from its start.
+/// The spectral centroid, added up. `+` joins stretches.
+#valtype
+priv struct Centroid {
+  weighted : Double
+  total : Double
+}
+
+///|
+let no_centroid : Centroid = { weighted: 0.0, total: 0.0, }
+
+///|
+impl Add for Centroid with fn add(self, other) {
+  { weighted: self.weighted + other.weighted, total: self.total + other.total, }
+}
+
+///|
+fn Centroid::hz(self : Centroid) -> Double? {
+  if self.total > 0.0 {
+    Some(self.weighted / self.total * RATE.to_double() / WINDOW.to_double())
+  } else {
+    None
+  }
+}
+
+///|
+/// The spectrum of a mono signal, over windows of `WINDOW` frames.
 priv struct Spectrum {
   re : FixedArray[Double]
   im : FixedArray[Double]
   mut sounding : Bool
-  mut weighted : Double
-  mut total : Double
 }
 
 ///|
@@ -180,8 +208,6 @@ fn Spectrum::Spectrum() -> Spectrum {
     re: FixedArray::make(WINDOW, 0.0),
     im: FixedArray::make(WINDOW, 0.0),
     sounding: false,
-    weighted: 0.0,
-    total: 0.0,
   }
 }
 
@@ -199,44 +225,42 @@ fn Spectrum::set(
 }
 
 ///|
-fn Spectrum::end_window(self : Spectrum) -> Unit {
-  guard self.sounding else { return }
+fn Spectrum::end_window(self : Spectrum) -> Centroid {
+  guard self.sounding else { return no_centroid }
   let { re, im, .. } = self
   fft(re, im, fft_cos, fft_sin)
-  for bin in 1..<=(WINDOW / 2) {
+  let centroid = for bin in 1..<=(WINDOW / 2); sum = no_centroid {
     let magnitude = (re[bin] * re[bin] + im[bin] * im[bin]).sqrt()
-    self.weighted += magnitude * bin.to_double()
-    self.total += magnitude
+    continue sum + { weighted: magnitude * bin.to_double(), total: magnitude, }
+  } nobreak {
+    sum
   }
   re.fill(0.0)
   im.fill(0.0)
   self.sounding = false
+  centroid
 }
 
 ///|
-fn Spectrum::centroid(self : Spectrum) -> Double? {
-  if self.total > 0.0 {
-    Some(self.weighted / self.total * RATE.to_double() / WINDOW.to_double())
-  } else {
-    None
-  }
-}
-
-///|
-fn centroid(stereo : ArrayView[Float]) -> Double? {
+fn centroid(stereo : ArrayView[Float], cuts : FixedArray[Int32]) -> Double? {
   let frames = stereo.length() / 2
   let spectrum = Spectrum()
-  for start = 0; start < frames; start = start + WINDOW {
-    for frame in start..<(start + WINDOW).min(frames) {
+  for start = 0, sum = no_centroid; start < frames; {
+    let end = cuts
+      .iter()
+      .filter(cut => cut > start)
+      .fold(init=(start + WINDOW).min(frames), @cmp.minimum)
+    for frame in start..<end {
       spectrum.set(
         frame - start,
         stereo[frame * 2].to_double(),
         stereo[frame * 2 + 1].to_double(),
       )
     }
-    spectrum.end_window()
+    continue end, sum + spectrum.end_window()
+  } nobreak {
+    sum.hz()
   }
-  spectrum.centroid()
 }
 
 ///|

@@ -357,6 +357,18 @@ pub fn Cue::score(self : Cue) -> Score {
 }
 
 ///|
+/// The same cue at another tempo, from its start on.
+pub fn Cue::with_tempo(self : Cue, tempo : @meter.Tempo) -> Cue raise FitError {
+  let { score, playback, .. } = self.selection
+  let selection = {
+    ..self.selection,
+    score: { ..score, tempo, },
+    playback: playback.with_tempo(tempo),
+  }
+  { ..self, selection, }
+}
+
+///|
 #derive(Debug)
 pub suberror StartError {
   StartFaulted(FaultReason)

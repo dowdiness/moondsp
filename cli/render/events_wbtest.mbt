@@ -5,13 +5,14 @@ fn push_test_onset(
   note : @palette.Note,
   playback~ : @player.OnsetPlayback = @player.OnsetPlayback::empty(),
 ) -> Unit {
-  let i = log.used
-  log.used += 1
-  if i < log.frames.length() {
-    log.frames[i] = frame
-    log.sounds[i] = note.sound
-    log.pitches[i] = note.pitch
-    log.playbacks[i] = playback
+  let { block, .. } = log
+  let i = block.used
+  block.used += 1
+  if i < block.frames.length() {
+    block.frames[i] = frame
+    block.sounds[i] = note.sound
+    block.pitches[i] = note.pitch
+    block.playbacks[i] = playback
   }
 }
 
@@ -250,7 +251,7 @@ test "event export rejects infinite pitches" {
 ///|
 test "a full block keeps ties, checks order across blocks and never writes a partial overflow" {
   let log = empty_log()
-  let n = log.frames.length()
+  let n = log.block.frames.length()
   for _ in 0..<n {
     push_test_onset(log, 10, @palette.Note(@palette.kick))
   }

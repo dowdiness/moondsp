@@ -39,6 +39,11 @@ fn root_command() -> @argparse.Command {
         about="Measure and write only these cycles, as 16..32, as they sound in the whole score. The report has the cycles of each part.",
       ),
       @argparse.OptionArg(
+        "old",
+        long="compare",
+        about="Also say what changed in the sound from this older version of the score, or from - for standard input. Both use the same samples.json.",
+      ),
+      @argparse.OptionArg(
         "dB",
         long="normalize",
         allow_hyphen_values=true,
@@ -150,6 +155,8 @@ priv struct Request {
   outputs : Array[(String, Format)]
   range : @time.Span?
   loop_ : Bool
+  /// The older version to compare with.
+  old : String?
   target_peak : @render.PeakTarget?
 }
 
@@ -195,7 +202,13 @@ fn Request::Request(matches : @argparse.Matches) -> Request raise UsageError {
       "--loop writes what the score repeats, and --cycles what you choose: leave one out",
     )
   }
-  { score, outputs, range, loop_, target_peak, }
+  let old = matches.values.get("old").bind(names => names.last())
+  if score == "-" && old == Some("-") {
+    raise UsageError(
+      "the score and --compare cannot both be standard input: give one a file",
+    )
+  }
+  { score, outputs, range, loop_, old, target_peak, }
 }
 
 ///|
@@ -221,35 +234,62 @@ fn parse_range(text : String) -> @time.Span? {
 }
 
 ///|
+/// The score at `path`, if it can be played. A refusal is said here.
+async fn accepted(path : String, project : Project) -> @check.AcceptedScore? {
+  let text = read_score(path)
+  let verdict = @check.check(text, samples=project.entries()) catch {
+    error => raise project.explain(error)
+  }
+  match verdict {
+    Accepted(score) => Some(score)
+    Refused(refusal) => {
+      say(refusal.to_lines(path~))
+      None
+    }
+  }
+}
+
+///|
 /// Only an accepted score can be played. What can fail without playing does so
 /// first.
 async fn run_score(request : Request) -> Int32 {
-  let text = read_score(request.score)
   let project = Project::beside(request.score)
   if project.manifest is Some({ path, .. }) {
     note(["samples: \{path}"])
   }
-  let outputs = outputs(request.outputs, project.inputs(request.score))
-  let verdict = @check.check(text, samples=project.entries()) catch {
-    error => raise project.explain(error)
-  }
-  let score = match verdict {
-    Accepted(score) => score
-    Refused(refusal) => {
-      say(refusal.to_lines(path=request.score))
-      return REFUSED
-    }
-  }
+  let outputs = outputs(
+    request.outputs,
+    project.inputs([request.score, ..request.old.map_or([], old => [old])]),
+  )
+  guard accepted(request.score, project) is Some(score) else { return REFUSED }
   let job = @render.Job(score, range?=request.range)
+  let comparison = match request.old {
+    Some(old) => {
+      guard accepted(old, project) is Some(old) else { return REFUSED }
+      Some(job.compare(old))
+    }
+    None => None
+  }
   say(job.to_lines())
   let looping = if request.loop_ { Some(job.looping()) } else { None }
   let samples = job.load(name => project.read_sample(name))
   let log = outputs.any(output => output.format is Onsets)
-  let rendering = job.play(log=log && looping is None)
+  let log_now = log && looping is None
+  let (rendering, compared) = match comparison {
+    Some(comparison) => {
+      ignore(comparison.old.load(name => project.read_sample(name)))
+      let (rendering, compared) = comparison.play(log=log_now)
+      (rendering, Some(compared))
+    }
+    None => (job.play(log=log_now), None)
+  }
   say(["", ..rendering.to_lines()])
   if !samples.is_empty() {
     let rows = samples.map(each => (each.0, Ok(each.1)))
     say(["", ..@render.sample_lines("The samples it plays.", rows)])
+  }
+  if compared is Some(compared) {
+    say(["", ..compared.to_lines()])
   }
   guard !outputs.is_empty() else { return 0 }
   let loop_ = looping.map(looping => looping.play(rendering, log~))

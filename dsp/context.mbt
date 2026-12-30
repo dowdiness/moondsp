@@ -60,10 +60,6 @@ pub suberror DspValueError {
   InvalidSaturationDrive(Double)
   /// Outside -0.5 to 0.5.
   InvalidAsymmetry(Double)
-  /// Not finite or outside [2^-32, 1.0].
-  InvalidDecimationRatio(Double)
-  /// Outside 1 to 24.
-  InvalidBitDepth(Int32)
 }
 
 ///|
@@ -133,10 +129,6 @@ pub impl Show for DspValueError with fn output(self, logger) {
       logger <+ "saturation drive \{drive} is not finite or not positive"
     InvalidAsymmetry(asymmetry) =>
       logger <+ "asymmetry \{asymmetry} is outside -0.5 to 0.5"
-    InvalidDecimationRatio(ratio) =>
-      logger <+
-        "decimation ratio \{ratio} is not finite or outside [2^-32, 1.0]"
-    InvalidBitDepth(bits) => logger <+ "bit depth \{bits} is outside 1 to 24"
   }
 }
 

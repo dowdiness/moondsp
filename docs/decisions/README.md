@@ -79,3 +79,4 @@ shipped plan or spec.
 - [ADR-0059 — The engine of the editor renders ahead in a worker](0059-the-engine-renders-ahead-in-a-worker.md) (Accepted)
 - [ADR-0060 — A range of cycles is measured as it sounds in the whole score](0060-a-range-is-measured-in-the-whole-score.md) (Accepted)
 - [ADR-0061 — A bent wave is averaged between samples](0061-a-bent-wave-is-averaged-between-samples.md) (Accepted)
+- [ADR-0062 — Two versions of a score are compared as they play](0062-two-versions-are-compared-as-they-play.md) (Accepted)
