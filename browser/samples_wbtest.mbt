@@ -268,21 +268,20 @@ test "begin, end and speed slice and pace a sample from the score" {
 test "ready and playing share one published layout across graph resets" {
   fresh_store_for_test()
   let slot = sample_bank_count()
-  sample_push_char('a'.to_int())
+  push_for_test("a")
   assert_true(sample_layout_stage(0, 69))
-  sample_push_char('b'.to_int())
-  sample_push_char(0x10000)
+  push_for_test("b.")
   assert_false(sample_layout_stage(1, 69))
   assert_false(sample_layout_commit(1))
   assert_eq(sample_load_begin(slot, 1, 1), 1)
-  sample_push_char('a'.to_int())
+  push_for_test("a")
   assert_true(sample_layout_stage(0, 69))
   assert_true(sample_layout_commit(1))
   assert_true(player_init_for_test())
   assert_eq(submit_for_test("s(\"a\")"), Accepted)
-  sample_push_char('a'.to_int())
+  push_for_test("a")
   assert_true(sample_layout_stage(0, 69))
-  sample_push_char('b'.to_int())
+  push_for_test("b")
   assert_true(sample_layout_stage(1, 60))
   assert_true(sample_layout_commit(2))
   assert_eq(submit_for_test("s(\"b\")"), Accepted)
@@ -298,10 +297,7 @@ test "local samples are scoped to the store, and release keeps its own PCM" {
   fresh_store_for_test(capacity=96000)
   assert_true(player_init_for_test())
   let stage = (index : Int32, name : String) => {
-    sample_clear_name()
-    for i in 0..<name.length() {
-      sample_push_char(name[i].to_int())
-    }
+    push_for_test(name)
     sample_layout_stage(index, 69.0)
   }
   let slot = sample_bank_count()
@@ -398,10 +394,7 @@ test "staging preserves fractional/endpoint roots and rejects invalid roots with
   fresh_store_for_test()
   let slot = sample_bank_count()
   let stage_row = (index : Int32, name : String, root : Double) => {
-    sample_clear_name()
-    for i in 0..<name.length() {
-      sample_push_char(name[i].to_int())
-    }
+    push_for_test(name)
     sample_layout_stage(index, root)
   }
   assert_true(stage_row(0, "low_end", 0.0))

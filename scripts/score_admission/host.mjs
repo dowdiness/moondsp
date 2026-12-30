@@ -1,4 +1,5 @@
 import { wasmFunction } from '../../web/moonbit-wasm.js';
+import { pushText } from '../../web/sample-loader.js';
 
 const nothing = wasmFunction(() => {});
 
@@ -14,8 +15,7 @@ export function host(h) {
   return {
     /** Compile `text`. The numbers stay in the program, and `take` plays them. */
     compile(text) {
-      h.score_text_clear();
-      for (let i = 0; i < text.length; i++) h.score_text_push(text.charCodeAt(i));
+      pushText(h, text);
       return answer(h.score_compile());
     },
     take: restart => answer(h.score_take(restart ? 1 : 0, nothing)),

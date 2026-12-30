@@ -93,8 +93,6 @@ pub fn sample_bank_name_char(Int32, Int32) -> Int32
 
 pub fn sample_bank_name_length(Int32) -> Int32
 
-pub fn sample_clear_name() -> Unit
-
 pub fn sample_layout_commit(Int32) -> Bool
 
 pub fn sample_layout_stage(Int32, Double) -> Bool
@@ -104,8 +102,6 @@ pub fn sample_load_append(Float) -> Int32
 pub fn sample_load_begin(Int32, Int32, Int32) -> Int32
 
 pub fn sample_load_commit() -> Bool
-
-pub fn sample_push_char(Int32) -> Unit
 
 pub fn sample_reserve(Int32, Int32, Int32) -> Int32
 
@@ -119,10 +115,6 @@ pub fn score_restart(FuncRef[() -> Unit]) -> ScoreAnswer
 
 pub fn score_take(Bool, FuncRef[() -> Unit]) -> ScoreAnswer
 
-pub fn score_text_clear() -> Unit
-
-pub fn score_text_push(Int32) -> Unit
-
 pub fn score_word(Int32) -> Int32
 
 pub fn score_word_count() -> Int32
@@ -130,6 +122,10 @@ pub fn score_word_count() -> Int32
 pub fn score_word_push(Int32) -> Unit
 
 pub fn score_words_expect(Int32) -> Unit
+
+pub fn text_clear() -> Unit
+
+pub fn text_push(Int32) -> Unit
 
 // Errors
 
@@ -195,22 +191,20 @@ sample_bank_capacity
 sample_bank_count
 sample_bank_name_char
 sample_bank_name_length
-sample_clear_name
 sample_layout_commit
 sample_layout_stage
 sample_load_append
 sample_load_begin
 sample_load_commit
-sample_push_char
 sample_reserve
 sample_store_init
 score_compile
 score_identity_push
 score_restart
 score_take
-score_text_clear
-score_text_push
 score_word
 score_word_count
 score_word_push
 score_words_expect
+text_clear
+text_push

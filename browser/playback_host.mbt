@@ -58,50 +58,13 @@ fn HostState::layout(self : HostState) -> @palette.CatalogBuffer? {
 }
 
 ///|
-/// Staging buffer for UTF-16 code units pushed from JS via `sample_push_char`.
-/// Once an invalid code unit or capacity overflow occurs, `invalid` stays set and
-/// further appends are ignored until `clear()` is called.
-priv struct Utf16InputBuffer {
-  chars : Array[Int32]
-  mut invalid : Bool
-}
-
-///|
-fn Utf16InputBuffer::Utf16InputBuffer() -> Utf16InputBuffer {
-  { chars: Array(capacity=64), invalid: false, }
-}
-
-///|
-fn Utf16InputBuffer::clear(self : Utf16InputBuffer) -> Unit {
-  self.chars.clear()
-  self.invalid = false
-}
-
-///|
-fn Utf16InputBuffer::push(self : Utf16InputBuffer, code : Int32) -> Unit {
-  guard !self.invalid else { return }
-  if code < 0 ||
-    code > 0xffff ||
-    self.chars.length() >= MAX_SAMPLE_NAME_CODE_UNITS {
-    self.invalid = true
-  } else {
-    self.chars.push(code)
-  }
-}
-
-///|
 priv struct PlaybackHost {
   mut state : HostState
   mut last_error : String
-  input : Utf16InputBuffer
 }
 
 ///|
-let playback_host : PlaybackHost = {
-  state: NoStore,
-  last_error: "",
-  input: Utf16InputBuffer(),
-}
+let playback_host : PlaybackHost = { state: NoStore, last_error: "", }
 
 ///|
 /// Make the browser's player, whose drums, instruments and samples sound as
@@ -133,7 +96,6 @@ fn player_reset() -> Unit {
   if playback_host.state is Playing(samples~, rate~, layout~, ..) {
     playback_host.state = Ready(samples~, rate~, layout~)
   }
-  sample_clear_name()
   playback_host.last_error = ""
   onset_wire.reset()
   signal_wire.reset()
@@ -183,21 +145,6 @@ fn clear_playback_error() -> Unit {
 fn fail_playback(message : String) -> Bool {
   playback_host.last_error = message
   false
-}
-
-///|
-const MAX_SAMPLE_NAME_CODE_UNITS : Int32 = 256
-
-///|
-#export_name("sample_clear_name")
-pub fn sample_clear_name() -> Unit {
-  playback_host.input.clear()
-}
-
-///|
-#export_name("sample_push_char")
-pub fn sample_push_char(code : Int32) -> Unit {
-  playback_host.input.push(code)
 }
 
 ///|

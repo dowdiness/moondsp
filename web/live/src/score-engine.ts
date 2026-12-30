@@ -88,11 +88,12 @@ export class ScoreEngine {
   }
 
   private render(): void {
-    const { program: { wasm }, writer } = this;
+    const { program, writer } = this;
+    const { wasm } = program;
     const { frame } = writer;
     const sample = wasm.player_sample_position();
-    this.program.process();
-    writer.write(wasm.player_left_sample, wasm.player_right_sample);
+    program.process();
+    writer.write(program.left, program.right);
     this.observe(frame, sample);
     this.blocks += 1;
     if (this.blocks >= BLOCKS_PER_STATUS || wasm.player_state() !== this.state) this.reportStatus();

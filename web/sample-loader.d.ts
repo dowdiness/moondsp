@@ -12,6 +12,7 @@ export type SampleReport =
   | Readonly<{ type: "sample-receipt"; id: number; name: string; refusal: string | null }>
   | Readonly<{ type: "error"; message: string }>;
 export const SAMPLE_CHUNK: number;
+export function pushText(wasm: WebAssembly.Exports, text: string): void;
 export function commitSampleLayout(wasm: WebAssembly.Exports, entries: readonly SampleEntry[]): boolean;
 export class SampleLoader {
   constructor(wasm: WebAssembly.Exports, post: (message: SampleReport) => void);

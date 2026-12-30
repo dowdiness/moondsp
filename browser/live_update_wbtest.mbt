@@ -87,17 +87,11 @@ test "exports map player states, modes and errors to their codes" {
 }
 
 ///|
-test "player_reset clears sample name errors and last error" {
+test "player_reset clears the last error" {
   assert_true(player_init_for_test())
   assert_eq(submit_for_test("note(\"60\""), Problem)
   assert_true(playback_host.last_error != "")
-  // Poison the input buffer via an out-of-range code unit.
-  sample_clear_name()
-  sample_push_char(-1)
-  assert_true(playback_host.input.invalid)
-  // Resetting the graph must clear both the input error and the last error.
   player_reset()
-  assert_false(playback_host.input.invalid)
   assert_eq(playback_host.last_error, "")
   assert_true(player_init_for_test())
   assert_eq(submit_for_test(HELD_NOTE), Accepted)

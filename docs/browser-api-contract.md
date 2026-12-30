@@ -780,8 +780,8 @@ scheduler pattern/song playback (production `browser/`, moonbit_dsp.wasm):
   sample_bank_capacity, sample_bank_count, sample_bank_name_length, sample_bank_name_char,
   sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_append, sample_load_commit,
   player_left_sample, player_right_sample, player_sample_position, player_cycle_position,
-  sample_clear_name, sample_push_char,
-  score_text_clear, score_text_push, score_identity_push, score_compile, score_word_count, score_word,
+  text_clear, text_push,
+  score_identity_push, score_compile, score_word_count, score_word,
   score_words_expect, score_word_push, score_take, score_restart,
   player_state, player_mode, player_rejected_count,
   player_onset_enable, player_onset_count, player_onset_field, player_onset_clear,
@@ -820,9 +820,9 @@ Entries are the complete ordered local list of `{name, root, missing}`. Root
 is a MIDI pitch. Missing requests a reconnect notice for a new declaration.
 A score names them in its text. It never carries paths, slots or audio.
 
-Between blocks, clear the sample name with `sample_clear_name`, push one name's UTF-16 units with `sample_push_char` and
+Between blocks, push one name (`text_clear`, then `text_push` for each UTF-16 unit) and
 call `sample_layout_stage(index, root)` for each zero-based local index.
-Each call consumes the name. Index zero starts a batch.
+Index zero starts a batch.
 `sample_layout_commit(count)` publishes the whole staged list.
 Both calls return a boolean. A false result rejects the batch. Published
 names and roots must match in order; only appends or exact replays succeed.
@@ -902,11 +902,11 @@ to the other need no version and no check.
 
 | Step | Calls |
 |---|---|
-| Give the text, with the sounds above its score | `score_text_clear`, `score_text_push` for each UTF-16 unit |
+| Give the text, with the sounds above its score | `text_clear`, `text_push` for each UTF-16 unit |
 | If a document has it, give the numbers of `prepare_playback`, by which the document finds what plays | `score_identity_push(number)` for each |
 | Compile it | `score_compile` |
 | Read its numbers | `score_word_count`, `score_word(index)` |
-| In the instance that plays, give the same text, for its sounds | `score_text_clear`, `score_text_push` |
+| In the instance that plays, give the same text, for its sounds | `text_clear`, `text_push` |
 | Give it the numbers | `score_words_expect(count)`, `score_word_push(word)` for each |
 | Play them | `score_take(restart, between)` |
 | Play the last score from its beginning | `score_restart(between)` |

@@ -35,9 +35,8 @@ class Editor {
     const length = 2 * Math.ceil(cycles * RATE * 240 / this.program.snapshot().tempo);
     while (samples.length < length) {
       this.program.process();
-      for (let i = 0; i < BLOCK_FRAMES; i++) {
-        samples.push(this.program.wasm.player_left_sample(i), this.program.wasm.player_right_sample(i));
-      }
+      const { left, right } = this.program;
+      for (let i = 0; i < BLOCK_FRAMES; i++) samples.push(left[i], right[i]);
     }
     return samples.slice(0, length);
   }

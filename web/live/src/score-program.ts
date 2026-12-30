@@ -1,4 +1,5 @@
 import { instantiateMoonBitWasm, wasmFunction } from "../../moonbit-wasm.js";
+import { pushText } from "../../sample-loader.js";
 import { BLOCK_FRAMES } from "../../sound-ring.js";
 import type { SourceProblem } from "./authoring";
 import type { PlayerSnapshot, Refusal } from "./playback-protocol";
@@ -25,8 +26,8 @@ type ProgramExports = WebAssembly.Exports & {
   player_signal_count(): number;
   player_signal_field(index: number, field: number): number;
   player_signal_clear(): void;
-  score_text_clear(): void;
-  score_text_push(unit: number): void;
+  text_clear(): void;
+  text_push(unit: number): void;
   score_identity_push(number: number): void;
   score_words_expect(count: number): void;
   score_word_push(word: number): void;
@@ -50,6 +51,9 @@ export type CompiledScore = Readonly<{ words: Int32Array<ArrayBuffer>; text: str
 /** The WebAssembly program that reads, compiles and plays scores, with a player in it. */
 export class ScoreProgram {
   readonly wasm: ProgramExports;
+  /** The block that was rendered last. */
+  readonly left = new Float32Array(BLOCK_FRAMES);
+  readonly right = new Float32Array(BLOCK_FRAMES);
   private readonly between: WebAssembly.ExportValue;
 
   /** `between` runs after each piece of work that `take` and `restart` do. It may render. */
@@ -60,14 +64,9 @@ export class ScoreProgram {
     if (!this.wasm.player_init(BLOCK_FRAMES)) throw new Error(`Nothing can be played at ${sampleRate} Hz`);
   }
 
-  private push(text: string): void {
-    this.wasm.score_text_clear();
-    for (let i = 0; i < text.length; i++) this.wasm.score_text_push(text.charCodeAt(i));
-  }
-
   compile({ text, identities }: ScoreText): CompiledScore | SourceProblem | Refusal {
     const { wasm } = this;
-    this.push(text);
+    pushText(wasm, text);
     for (const number of identities ?? []) wasm.score_identity_push(number);
     const answer = wasm.score_compile();
     if (answer === PROBLEM) return JSON.parse(this.message()) as SourceProblem;
@@ -81,7 +80,7 @@ export class ScoreProgram {
   /** Play a score from its beginning, or let it go on from where the old one is. */
   take({ words, text }: CompiledScore, from: "beginning" | "here"): Refusal | null {
     const { wasm } = this;
-    this.push(text);
+    pushText(wasm, text);
     wasm.score_words_expect(words.length);
     for (const word of words) wasm.score_word_push(word);
     return this.refusal(wasm.score_take(from === "beginning" ? 1 : 0, this.between));
@@ -94,7 +93,12 @@ export class ScoreProgram {
 
   /** Render the next block. */
   process(): void {
-    if (!this.wasm.player_process()) throw new Error(this.message());
+    const { wasm, left, right } = this;
+    if (!wasm.player_process()) throw new Error(this.message());
+    for (let i = 0; i < BLOCK_FRAMES; i++) {
+      left[i] = wasm.player_left_sample(i);
+      right[i] = wasm.player_right_sample(i);
+    }
   }
 
   snapshot(): PlayerSnapshot {

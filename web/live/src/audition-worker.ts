@@ -38,11 +38,8 @@ function renderPreview(request: AuditionRenderRequest): { left: Float32Array; ri
 
   for (let b = 0; b < blocks; b++) {
     program.process();
-    const base = b * BLOCK_FRAMES;
-    for (let i = 0; i < BLOCK_FRAMES; i++) {
-      left[base + i] = program.wasm.player_left_sample(i);
-      right[base + i] = program.wasm.player_right_sample(i);
-    }
+    left.set(program.left, b * BLOCK_FRAMES);
+    right.set(program.right, b * BLOCK_FRAMES);
   }
 
   const fadeFrames = Math.min(totalFrames, Math.floor(PREVIEW_FADE_OUT_SECONDS * request.sampleRate));

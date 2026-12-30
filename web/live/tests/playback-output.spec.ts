@@ -23,7 +23,7 @@ function reference(text: string, rate: number): number[] {
   const samples: number[] = [];
   for (let block = 0; block < BLOCKS; block++) {
     program.process();
-    for (let i = 0; i < BLOCK_FRAMES; i++) samples.push(program.wasm.player_left_sample(i), program.wasm.player_right_sample(i));
+    for (let i = 0; i < BLOCK_FRAMES; i++) samples.push(program.left[i], program.right[i]);
   }
   return samples;
 }

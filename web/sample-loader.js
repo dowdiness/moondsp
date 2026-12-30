@@ -26,6 +26,12 @@ function isValidChannels(channels) {
   return channels === 1 || channels === 2;
 }
 
+/** Gives a text to the program, for the call that reads it. */
+export function pushText(wasm, text) {
+  wasm.text_clear();
+  for (let i = 0; i < text.length; i++) wasm.text_push(text.charCodeAt(i));
+}
+
 /**
  * Gives the samples that the user added to the program, in their order. Those that
  * it has already stay. Returns whether it took them, all or none.
@@ -34,9 +40,8 @@ export function commitSampleLayout(wasm, entries) {
   if (!Array.isArray(entries)) return false;
   for (let index = 0; index < entries.length; index++) {
     const { name, root, missing } = entries[index] ?? {};
-    if (typeof name !== "string" || name.length > 64 || !Number.isFinite(root) || typeof missing !== "boolean") return false;
-    wasm.sample_clear_name();
-    for (let i = 0; i < name.length; i++) wasm.sample_push_char(name.charCodeAt(i));
+    if (typeof name !== "string" || !Number.isFinite(root) || typeof missing !== "boolean") return false;
+    pushText(wasm, name);
     if (!wasm.sample_layout_stage(index, root)) return false;
   }
   return wasm.sample_layout_commit(entries.length);

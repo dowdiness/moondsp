@@ -146,10 +146,11 @@ test "a sound with the name of a sample of the page is refused" {
   assert_true(player_init_for_test())
   let text = "sound a(pitch) { output sine(pitch) * decay(1); }\ns(\"a\")"
   assert_eq(compile_for_test(text), Accepted)
-  sample_push_char('a'.to_int())
+  push_for_test("a")
   assert_true(sample_layout_stage(0, 69))
   assert_true(sample_layout_commit(1))
   // The sample came between compiling and playing.
+  push_for_test(text)
   assert_eq(send_for_test(restart=true), Rejected)
   assert_true(playback_host.last_error.contains("duplicate sound name 'a'"))
   assert_eq(compile_for_test(text), Problem)
@@ -198,10 +199,7 @@ test "a song that has ended starts again without its text" {
 ///|
 test "a score names the samples that the page added" {
   let layout = () => {
-    sample_clear_name()
-    for unit in "mine" {
-      sample_push_char(unit.to_int())
-    }
+    push_for_test("mine")
     assert_true(sample_layout_stage(0, 60.0))
     assert_true(sample_layout_commit(1))
   }

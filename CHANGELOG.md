@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** in the browser, `score_compile` and `score_take` read the whole text, with its sounds. The numbers
   that `prepare_playback` gives go with it, through `score_identity_push`.
 - A mistake in a sound is told at its place there too.
+- **Breaking:** in the browser, `text_clear` and `text_push` give a score and also the name of a sample. They were
+  `score_text_clear` and `score_text_push`, and `sample_clear_name` and `sample_push_char`.
+- **Breaking:** `CatalogBuffer::stage` takes the `name` of a sample in place of its `name_codes` and `truncated`.
 
 ### Warm and fold
 

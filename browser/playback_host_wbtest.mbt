@@ -111,15 +111,20 @@ test "the player refuses at init a store rate its scheduler cannot run" {
 }
 
 ///|
+fn push_for_test(text : String) -> Unit {
+  text_clear()
+  for unit in text {
+    text_push(unit.to_int())
+  }
+}
+
+///|
 /// Compile `text` as the instance that never plays does.
 fn compile_for_test(
   text : String,
   identities~ : ArrayView[Int64] = [],
 ) -> ScoreAnswer {
-  score_text_clear()
-  for unit in text {
-    score_text_push(unit.to_int())
-  }
+  push_for_test(text)
   for number in identities {
     score_identity_push(number.to_double())
   }

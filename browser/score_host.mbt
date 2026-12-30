@@ -3,7 +3,7 @@
 
 ///|
 /// What JavaScript passes in, one unit and one number at a time.
-priv struct ScoreInput {
+priv struct Pushed {
   text : StringBuilder
   /// What `@mini.PlaybackInput::identities` gave for the text in the page. A text that
   /// nobody edits has none.
@@ -13,7 +13,7 @@ priv struct ScoreInput {
 }
 
 ///|
-let score_input : ScoreInput = {
+let pushed : Pushed = {
   text: StringBuilder(),
   identities: [],
   words: [],
@@ -21,49 +21,49 @@ let score_input : ScoreInput = {
 }
 
 ///|
-#export_name("score_text_clear")
-pub fn score_text_clear() -> Unit {
-  score_input.text.reset()
-  score_input.identities.clear()
+#export_name("text_clear")
+pub fn text_clear() -> Unit {
+  pushed.text.reset()
+  pushed.identities.clear()
 }
 
 ///|
-#export_name("score_text_push")
-pub fn score_text_push(unit : Int32) -> Unit {
-  score_input.text.write_char(unit.unsafe_to_char())
+#export_name("text_push")
+pub fn text_push(unit : Int32) -> Unit {
+  pushed.text.write_char(unit.unsafe_to_char())
 }
 
 ///|
 #export_name("score_identity_push")
 pub fn score_identity_push(number : Double) -> Unit {
-  score_input.identities.push(number.to_int64())
+  pushed.identities.push(number.to_int64())
 }
 
 ///|
 /// Make room for `count` numbers, which `score_word_push` fills.
 #export_name("score_words_expect")
 pub fn score_words_expect(count : Int32) -> Unit {
-  score_input.words = FixedArray::make(count, 0)
-  score_input.filled = 0
+  pushed.words = FixedArray::make(count, 0)
+  pushed.filled = 0
 }
 
 ///|
 #export_name("score_word_push")
 pub fn score_word_push(word : Int32) -> Unit {
-  score_input.words[score_input.filled] = word
-  score_input.filled += 1
+  pushed.words[pushed.filled] = word
+  pushed.filled += 1
 }
 
 ///|
 #export_name("score_word_count")
 pub fn score_word_count() -> Int32 {
-  score_input.words.length()
+  pushed.words.length()
 }
 
 ///|
 #export_name("score_word")
 pub fn score_word(index : Int32) -> Int32 {
-  score_input.words[index]
+  pushed.words[index]
 }
 
 ///|
@@ -94,7 +94,7 @@ fn refuse_text(problem : @mini.SourceProblem) -> ScoreAnswer {
 fn read_text(
   player : @player.Player,
 ) -> @instrument.Document raise @mini.SourceProblem {
-  @text.read(score_input.text.to_string(), player.sounds(), player.catalog())
+  @text.read(pushed.text.to_string(), player.sounds(), player.catalog())
 }
 
 ///|
@@ -104,7 +104,7 @@ fn read_song(
 ) -> (@song.Song, @sound_bank.Sounds) raise @mini.SourceProblem {
   let { sounds, score, .. } = read_text(player)
   let catalog = sounds.catalog()
-  let { identities, .. } = score_input
+  let { identities, .. } = pushed
   let input = if identities.is_empty() {
     @mini.PlaybackInput::text(score, catalog~) catch {
       error => raise Internal("\{Repr(error)}")
@@ -130,7 +130,7 @@ pub fn score_compile() -> ScoreAnswer {
       return refuse_text(@mini.SourceProblem::from_song(problem))
     Refused(error) => return refuse(Rejected, "\{error}")
   }
-  score_input.words = cue.words()
+  pushed.words = cue.words()
   clear_playback_error()
   Accepted
 }
@@ -145,7 +145,7 @@ fn take_score(restart~ : Bool, between : () -> Unit) -> ScoreAnswer {
   let { sounds, .. } = read_text(player) catch {
     problem => return refuse(Rejected, problem.message())
   }
-  let cue = player.cue_from_words(score_input.words, sounds~) catch {
+  let cue = player.cue_from_words(pushed.words, sounds~) catch {
     error => return refuse(Rejected, "\{error}")
   }
   if restart {

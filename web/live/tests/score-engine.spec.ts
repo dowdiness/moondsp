@@ -10,7 +10,7 @@ function alone(text: string, blocks: number): number[] {
   const heard: number[] = [];
   for (let block = 0; block < blocks; block++) {
     program.process();
-    for (let i = 0; i < BLOCK_FRAMES; i++) heard.push(program.wasm.player_left_sample(i));
+    heard.push(...program.left);
   }
   return heard;
 }
