@@ -280,8 +280,9 @@ sound echo(signal, time) {
 note("e5 ~ b5 g5 ~ ~ ~ ~").s("pluck").echo("0.3 0.15")
 ```
 
-[`five.mini`](../../examples/instruments/five.mini) and
-[`echoes.mini`](../../examples/instruments/echoes.mini) have more to copy from, and
+[`five.mini`](../../examples/instruments/five.mini),
+[`echoes.mini`](../../examples/instruments/echoes.mini) and
+[`loudness.mini`](../../examples/instruments/loudness.mini) have more to copy from, and
 [Sound notation](../sound-notation.md) has all of it.
 
 ## Build a song

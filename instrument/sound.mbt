@@ -763,9 +763,39 @@ fn Builder::apply(
     (Divide, Fixed(x), Fixed(y)) => fixed(x / y, at~)
     (Divide, _, Fixed(y)) =>
       self.apply(Multiply, a, { value: fixed(1.0 / y, at~), at, })
-    (Divide, _, _) =>
-      raise Mistake(at, "nothing can be divided by a value that moves")
+    (Divide, _, _) => {
+      guard self.range(b).nearest() >= @dsp.LEAST_DIVISOR else {
+        raise Mistake(
+          at, "this can come to 0, and nothing can be divided by that; keep it away from 0, as in max(x, 0.01)",
+        )
+      }
+      self.calculate(Divide, a, b)
+    }
   }
+}
+
+///|
+/// `calculation` of two values, of which at least one moves.
+fn Builder::calculate(
+  self : Builder,
+  calculation : @dsp.Calculation,
+  a : Value,
+  b : Value,
+) -> Value {
+  let left = match (self.left(a), self.left(b)) {
+    // Whatever the divisor does.
+    (Some(0.0), _) if calculation is Divide => Some((0.0 : Float))
+    (Some(x), Some(y)) => Some(calculation.of(x, y))
+    _ => None
+  }
+  let range = calculation.range(self.range(a), self.range(b))
+  self.push([a, b], left~, range~, (_, inputs) => {
+    match calculation {
+      Divide => inputs[0] / inputs[1]
+      Max => inputs[0].max(inputs[1])
+      Min => inputs[0].min(inputs[1])
+    }
+  })
 }
 
 ///|

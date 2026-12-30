@@ -32,6 +32,8 @@ fn ready(name : String) -> Ready? {
         inputs: [need(SIGNAL), need("amount")],
         part: (builder, args) => builder.apply(Multiply, args[0].value, args[1]),
       })
+    "max" => Some(larger_or_smaller(Max, (x, y) => x.max(y)))
+    "min" => Some(larger_or_smaller(Min, (x, y) => x.min(y)))
     "ago" =>
       Some({
         inputs: [need(SIGNAL), need("time")],
@@ -77,6 +79,23 @@ fn oscillator(waveform : @moondsp.Waveform) -> Ready {
           )
         },
       )
+    },
+  }
+}
+
+///|
+/// `of_numbers` is the same calculation of two numbers that are known before playing.
+fn larger_or_smaller(
+  calculation : @dsp.Calculation,
+  of_numbers : (Double, Double) -> Double,
+) -> Ready {
+  {
+    inputs: [need("a"), need("b")],
+    part: (builder, args) => {
+      match (args[0].value, args[1].value) {
+        (Fixed(x), Fixed(y)) => Fixed(of_numbers(x, y))
+        (a, b) => builder.calculate(calculation, a, b)
+      }
     },
   }
 }

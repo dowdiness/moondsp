@@ -1,0 +1,35 @@
+// Sounds that divide, and that take the larger or the smaller of two values.
+
+// Whatever is quiet gets louder, up to 4 times, and the end of a note is as loud as its start.
+sound even(signal) {
+  let loudness = max(signal, -signal).lpf(5);
+
+  output 0.3 * signal / max(loudness, 0.25);
+}
+
+// A string: a short noise that hears itself once in each turn of its pitch.
+sound string(pitch) {
+  let pluck = noise().lpf(4000) * decay(0.01);
+
+  output pluck + 0.98 * self.ago(1 / max(pitch, 20)).lpf(6000);
+}
+
+// A pulse that is high while a saw is above `width`, which moves.
+sound pulse(pitch, envelope = attack(0.01).release(0.2)) {
+  let width = 0.5 * sine(0.6);
+
+  output 0.2 * min(max(40 * (saw(pitch) - width), -1), 1) * envelope;
+}
+
+// Two waves that are the smaller one at each moment, for a hollow bell.
+sound hollow(pitch) {
+  output 0.4 * min(sine(pitch), sine(pitch * 1.5)) * decay(1.2);
+}
+
+bpm(92);
+stack(
+  note("a3 [e4 c4] g3 [d4 b3]").s("string").gain(0.8),
+  note("[a4,c5,e5] ~ [g4,b4,d5] ~").s("marimba").even().gain(0.6),
+  note("a2 a2 g2 g2").s("pulse").gain(0.5).lpf(1800),
+  note("~ e5 ~ b5").s("hollow").gain(0.4).room(0.3)
+)

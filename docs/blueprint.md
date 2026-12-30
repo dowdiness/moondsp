@@ -180,6 +180,8 @@ dsp/
 ├── gain.mbt         Scalar gain processor
 ├── mix.mbt          In-place mono buffer mixing
 ├── clip.mbt         Hard clipping / explicit range limiting
+├── calculation.mbt  Division, and the larger or smaller of two signals
+├── range.mbt        The numbers between which a signal stays
 ├── waveshaper.mbt   Curves that bend a wave (warm, fold, crush)
 ├── sample_hold.mbt  Values taken at a rate and held
 ├── pan.mbt          Equal-power mono-to-stereo pan

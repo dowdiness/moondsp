@@ -14,6 +14,7 @@ pub(all) enum NodeKind {
   Gain
   Mul
   Mix
+  Calculate
   Clip
   Waveshape
   SampleHold

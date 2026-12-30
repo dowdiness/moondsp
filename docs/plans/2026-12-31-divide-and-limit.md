@@ -1,6 +1,6 @@
 # Dividing by what moves, and limits
 
-- **Status:** Proposed
+- **Status:** Accepted, built
 - **Date:** 2026-12-31
 - **Issue:** #858
 - **Scope:** the notation of sounds. `dsp`, `graph` and `instrument` get the parts for it.
@@ -9,7 +9,7 @@
 
 A sound can add, multiply, filter, delay and bend. It cannot say "divided by how loud it is", "not below" or "the larger
 of the two". So a compressor, a gate, a rectifier, a pulse whose width moves and a string at the pitch of the note
-(`self.ago(1 / pitch.atLeast(20))`) cannot be written, and each would have to be built in as a part of its own.
+(`self.ago(1 / max(pitch, 20))`) cannot be written, and each would have to be built in as a part of its own.
 
 `docs/plans/2026-12-28-sounds-after-a-phrase.md` kept division refused, and left strings to a ready part. This
 design replaces that. What it has to answer is how loud `x / y` gets when `y` comes to 0.
@@ -19,17 +19,17 @@ design replaces that. What it has to answer is how loud `x / y` gets when `y` co
 | Written | Gives |
 |---|---|
 | `a / b` | the quotient, also where `b` moves, if the text says that `b` stays away from 0 |
-| `x.atLeast(b)` | the larger of the two at each moment |
-| `x.atMost(b)` | the smaller of the two at each moment |
+| `max(a, b)` | the larger of the two at each moment |
+| `min(a, b)` | the smaller of the two at each moment |
 
 ```text
 sound even(signal) {
-  let loudness = signal.atLeast(-signal).lpf(5);
-  output 0.3 * signal / loudness.atLeast(0.25);
+  let loudness = max(signal, -signal).lpf(5);
+  output 0.3 * signal / max(loudness, 0.25);
 }
 
 sound pulse(pitch, width = 0.2) {
-  output 0.2 * (1000 * (saw(pitch) - width)).atLeast(-1).atMost(1) * decay(0.5);
+  output 0.2 * min(max(1000 * (saw(pitch) - width), -1), 1) * decay(0.5);
 }
 ```
 
@@ -37,16 +37,17 @@ The limit of 0.25 says that nothing gets more than 4 times as loud. It also hold
 `loudness` is still near 0. Computed for a sine at full scale: the start peaks at 1.2, and it settles at 0.47. With
 0.05 the start would peak at 6.
 
-The names are not `max` and `min`: `x.max(1)` reads as "at most 1" and would do the opposite.
+`max` and `min` stand alone, as `sine(pitch)` does, and not after a dot. Their two values are equals, as those of a `+` are, and
+`x.max(1)` would read as "at most 1", which is the opposite. Who writes it is told `max(a, b)`.
 
 ## A divisor stays away from 0
 
 **`a / b` is refused unless `b` surely stays 0.001 or more away from 0, on one side.** The message says what to write:
 
-> this can come to 0, and nothing can be divided by that; keep it away from 0, as in x.atLeast(0.01)
+> this can come to 0, and nothing can be divided by that; keep it away from 0, as in max(x, 0.01)
 
 - `x / (2 + sine(1))` is fine, as that goes from 1 to 3. `x / decay(1)` is refused, as that ends at 0.
-- An input of a note can be anything, so it needs a limit: `x / amount.atLeast(0.1)`. After a phrase the brackets say
+- An input of a note can be anything, so it needs a limit: `x / max(amount, 0.1)`. After a phrase the brackets say
   what it can be.
 - The rule is the one that times already have: `.ago(time)` is refused after a phrase where nothing says how long the time gets.
 - So a division makes nothing more than 1000 times as loud. The engine holds a divisor at that same 0.001, on its side of 0. No text
@@ -60,7 +61,7 @@ a number that nobody chose. The refusal does not make a sound safe by itself: th
 ### The pitch of a note
 
 Nothing limits `pitch`: `note("-1")` plays, though `.transpose` refuses what leaves 0 to 127. So a string is
-`self.ago(1 / pitch.atLeast(20))`. That also says that it keeps at most 0.05 seconds of past, and not 2. Mini does not
+`self.ago(1 / max(pitch, 20))`. That also says that it keeps at most 0.05 seconds of past, and not 2. Mini does not
 change for this. Whether it should refuse `note("-1")` is a question of its own.
 
 ## Exact, and not averaged
@@ -76,29 +77,28 @@ A limit has such an average as well. Measured on a sine at 48 kHz, wrong tones a
 
 **The three words are exact at each sample, as `+` and `*` are.** The average gains 6 to 7 dB everywhere. But everything that goes
 through a limit would come half a sample late and lose 2 dB at 10 kHz, also while the limit is not reached. Most uses
-are controls and guards, where that is only harm. `x.atLeast(b)` could also be below a `b` that moves, and the rule for
+are controls and guards, where that is only harm. `max(x, b)` could also be below a `b` that moves, and the rule for
 divisors would no longer hold. A word that bends a wave for its sound is averaged, and a calculation is exact: that is the line
 between them. The guide says that a hard clip of high notes is better done with `.warm`.
 
 ## Parts
 
 **`dsp.Range`**, new: the numbers between which something stays, `least` and `most`, each of which can be infinite. It
-has the sum, the product, the quotient, both limits, and `away_from_0`. Today `instrument` has `(Double, Double)?` with the rules
+has the sum, the product, the quotient and both limits, and says how near it comes to 0. Today `instrument` has `(Double, Double)?` with the rules
 for sums and products written out, and `graph` has the largest size of each node with the same rules once more. Both use
-`Range`. What is not known is a `Range` without ends and not `None`: only so is `loudness.atLeast(0.05)` known to
+`Range`. What is not known is a `Range` without ends and not `None`: only so is `max(loudness, 0.05)` known to
 be 0.05 or more. 0 times an end that is infinite is 0. Where `instrument` asks today whether a range is known, as for the
 longest time of an `.ago`, it asks whether that end is finite.
 
-**`dsp.Calculation`**, new: `Divide`, `AtLeast`, `AtMost`. It has the sample loop and what `Range` it gives. A result that is not
-finite is 0.
+**`dsp.Calculation`**, new: `Divide`, `Max`, `Min`. It has the sample loop and what `Range` it gives.
 
 **One graph node**, `Calculate(left, right, calculation)`, without state. `Mix` and `Mul` stay as they are.
 
 | Question | Answer for the node |
 |---|---|
 | What is left when the note is over? | 0 divided by anything is 0. Else the same calculation of what both leave, in `Float` |
-| How much louder can it get in a loop? | A limit: the larger of what goes in on both sides, as no two sounds get farther apart. A quotient: 1 over how near the divisor comes to 0, or nobody knows if the divisor hears the loop |
-| How long does it ring? | A quotient as long as `left`, times that gain. A limit as long as the longer of both, as a sum |
+| How much louder can it get in a loop? | `max` and `min`: what goes in on both sides, `sqrt(a² + b²)` where both hear the loop, as they can be far apart at different moments. A quotient: 1 over how near the divisor comes to 0, or nobody knows if the divisor hears the loop |
+| How long does it ring? | A quotient as long as `left`, times that gain. `max` and `min` until both stand still, if what is left then is 0 |
 
 The loop rule reads the divisor's `Range` from the graph and not from the text, as a patch can also be built without a text. For this
 `LoopGrowth::most` becomes a `Range` for each node.
@@ -128,7 +128,7 @@ audits, the benchmark with a dated record, `docs/sound-notation.md` with the tab
 - For random inputs, a result is in the `Range` that was said. This test has to fail if an end is moved.
 - Every divisor that can come to 0 is refused at its place in the text, among them a past, as `y.ago(1)` begins at 0.
 - What a `.rate` holds is in the range of what it takes, from the first sample on.
-- `0.8 * self.ago(0.25).atMost(1).atLeast(-1)` is not turned down. One with 1.2 is, and so is one that divides by what hears itself.
+- `0.8 * max(min(self.ago(0.25), 1), -1)` is not turned down. One with 1.2 is, and so is one that divides by what hears itself.
 - A struck sound that is divided and limited ends by itself, on `native` and `wasm-gc`.
 - No allocation while rendering.
 - The sounds above and the string are rendered, for the ear.
@@ -136,6 +136,6 @@ audits, the benchmark with a dated record, `docs/sound-notation.md` with the tab
 ## Not part of this
 
 - **`round` and a power.** `round` would put pitches on overtones, and a power gives decibels and semitones. Each needs a use first.
-- **A string that surely gets weaker.** `self.ago(1 / pitch.atLeast(20)).lpf(3000)` plays, but a filter in a loop whose time a score
+- **A string that surely gets weaker.** `self.ago(1 / max(pitch, 20)).lpf(3000)` plays, but a filter in a loop whose time a score
   sets counts as one that could grow, so it fades by 10 dB a second after the note. That belongs to #842.
 - **`push` in a filter**, from another trial.

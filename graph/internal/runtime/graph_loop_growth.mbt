@@ -137,6 +137,8 @@ fn LoopGrowth::range_of(self : LoopGrowth, index : Int32) -> @dsp.Range {
     SampleHold(input~, ..) | Output(input~) => ranges[input]
     Mix(left~, right~) => ranges[left] + ranges[right]
     Mul(left~, right~) => ranges[left] * ranges[right]
+    Calculate(left~, right~, calculation~) =>
+      calculation.range(ranges[left], ranges[right])
     Constant(value=own) | Param(default=own) =>
       self.range_of_param(index, Value, own)
     Gain(input~, envelope~, amount~) => {
@@ -199,6 +201,16 @@ fn LoopGrowth::level_of(
     Output(input~) => levels[input]
     Mix(left~, right~) => levels[left] + levels[right]
     Mul(left~, right~) => product(left, right)
+    Calculate(left~, right~, calculation=Divide) =>
+      if levels[right] == 0.0 {
+        levels[left] / ranges[right].nearest().max(@dsp.LEAST_DIVISOR)
+      } else {
+        @double.infinity
+      }
+    // At each sample it moves no more than one of them. If they move at different times, a
+    // filter can add that up, but no more than it does with this.
+    Calculate(left~, right~, calculation=Max | Min) =>
+      (levels[left] * levels[left] + levels[right] * levels[right]).sqrt()
     // Whatever the time or the rate is, nothing comes out louder than it went in.
     Ago(input~, ..) | SampleHold(input~, ..) => levels[input]
     Gain(input~, envelope~, amount~) =>

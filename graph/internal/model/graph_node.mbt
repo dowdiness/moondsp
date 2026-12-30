@@ -57,6 +57,7 @@ pub(all) enum DspNode[I] {
   Gain(input~ : I, envelope~ : I?, amount~ : Double)
   Mul(left~ : I, right~ : I)
   Mix(left~ : I, right~ : I)
+  Calculate(left~ : I, right~ : I, calculation~ : @dsp.Calculation)
   Clip(input~ : I, threshold~ : Double)
   /// `@dsp.Waveshaper`, with the amount that node `amount` gives.
   Waveshape(input~ : I, curve~ : @dsp.Curve, amount~ : I)
@@ -192,6 +193,17 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
     ) => input == other_input && curve == other_curve && amount == other_amount
     (SampleHold(input~, rate~), SampleHold(input=other_input, rate=other_rate)) =>
       input == other_input && rate == other_rate
+    (
+      Calculate(left~, right~, calculation~),
+      Calculate(
+        left=other_left,
+        right=other_right,
+        calculation=other_calculation,
+      ),
+    ) =>
+      left == other_left &&
+      right == other_right &&
+      calculation == other_calculation
     (Output(input~), Output(input=other_input))
     | (StereoMixDown(input~), StereoMixDown(input=other_input)) =>
       input == other_input
@@ -247,6 +259,7 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     Gain(_) => Gain
     Mul(_) => Mul
     Mix(_) => Mix
+    Calculate(_) => Calculate
     Clip(_) => Clip
     Waveshape(_) => Waveshape
     SampleHold(_) => SampleHold
@@ -314,7 +327,7 @@ pub fn[I] DspNode::each_input(
       f(Input0, input)
       f(Input1, rate)
     }
-    Mul(left~, right~) | Mix(left~, right~) => {
+    Mul(left~, right~) | Mix(left~, right~) | Calculate(left~, right~, ..) => {
       f(Input0, left)
       f(Input1, right)
     }
@@ -385,6 +398,10 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     Mix(left~, right~) => {
       let left = f(left)
       Mix(left~, right=f(right))
+    }
+    Calculate(left~, right~, calculation~) => {
+      let left = f(left)
+      Calculate(left~, right=f(right), calculation~)
     }
     Clip(input~, threshold~) => Clip(input=f(input), threshold~)
     Waveshape(input~, curve~, amount~) => {
@@ -550,6 +567,16 @@ pub fn[I] DspNode::mix(left : I, right : I) -> DspNode[I] {
 /// Create a clip node from one upstream node.
 pub fn[I] DspNode::clip(input : I, threshold : Double) -> DspNode[I] {
   Clip(input~, threshold~)
+}
+
+///|
+/// Create a node that calculates of two upstream nodes sample by sample.
+pub fn[I] DspNode::calculate(
+  left : I,
+  calculation : @dsp.Calculation,
+  right : I,
+) -> DspNode[I] {
+  Calculate(left~, right~, calculation~)
 }
 
 ///|
@@ -992,7 +1019,8 @@ pub fn classify_rates(
       | StereoMixDown(input~)
       | Output(input~) => eval(input)
       Gain(input~, envelope=Some(env), ..) => eval(input).join(eval(env))
-      Mul(left~, right~) | Mix(left~, right~) => eval(left).join(eval(right))
+      Mul(left~, right~) | Mix(left~, right~) | Calculate(left~, right~, ..) =>
+        eval(left).join(eval(right))
     }
     rates[index] = rate
     marks[index] = 2

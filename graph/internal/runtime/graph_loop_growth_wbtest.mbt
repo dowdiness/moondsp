@@ -174,3 +174,84 @@ test "steps can keep a loop at one level, and a held value cannot" {
   assert_true(can_grow(filtered(DspNode::sample_hold(8, 6))))
   assert_false(can_grow(filtered(gain_of(8, 1.0))))
 }
+
+///|
+/// `x + gain * what node 5 gives`, with `x` at node 1 and the past at node 2. `calculated`
+/// are the nodes from 5 on.
+fn calculated_loop(
+  gain : Double,
+  calculated : Array[DspNode[Int32]],
+) -> Array[DspNode[Int32]] {
+  [
+    DspNode::constant(0.1),
+    DspNode::noise(1),
+    DspNode::ago(input=4, time=0, longest=0.1),
+    gain_of(5, gain),
+    DspNode::mix(1, 3),
+    ..calculated,
+    DspNode::output(4),
+  ]
+}
+
+///|
+test "a limit makes no loop louder" {
+  // 0.5 at most, and -0.5 at least.
+  let limited = [
+    DspNode::calculate(6, Max, 8),
+    DspNode::calculate(2, Min, 7),
+    DspNode::constant(0.5),
+    DspNode::constant(-0.5),
+  ]
+  assert_false(can_grow(calculated_loop(0.99, limited)))
+  assert_true(can_grow(calculated_loop(1.0, limited)))
+  // The larger of two pasts: sqrt(2) is 1.414, so 0.99 and 1.004.
+  let either = [
+    DspNode::calculate(2, Max, 6),
+    DspNode::ago(input=4, time=7, longest=0.5),
+    DspNode::constant(0.5),
+  ]
+  assert_false(can_grow(calculated_loop(0.7, either)))
+  assert_true(can_grow(calculated_loop(0.71, either)))
+}
+
+///|
+test "a divisor makes a loop louder by as much as it comes near to 0" {
+  // Over 0.5, -0.5, and 0.5 or more.
+  let halves = [
+    [DspNode::calculate(2, Divide, 6), DspNode::constant(0.5)],
+    [DspNode::calculate(2, Divide, 6), DspNode::constant(-0.5)],
+    [
+      DspNode::calculate(2, Divide, 6),
+      DspNode::calculate(1, Max, 7),
+      DspNode::constant(0.5),
+    ],
+  ]
+  for half in halves {
+    assert_false(can_grow(calculated_loop(0.49, half)))
+    assert_true(can_grow(calculated_loop(0.5, half)))
+  }
+  // Noise comes to 0, which counts as 0.001.
+  let noise = [DspNode::calculate(2, Divide, 1)]
+  assert_false(can_grow(calculated_loop(0.0009, noise)))
+  assert_true(can_grow(calculated_loop(0.0011, noise)))
+  // The loop moves the divisor.
+  let own = [
+    DspNode::calculate(1, Divide, 6),
+    DspNode::calculate(2, Max, 7),
+    DspNode::constant(0.5),
+  ]
+  assert_true(can_grow(calculated_loop(0.0001, own)))
+}
+
+///|
+test "what multiplies a loop counts as far as its limits let it go" {
+  // The past times a fall less 0.9, which goes from -0.9 to 0.1.
+  let nodes = [
+    DspNode::mul(2, 6),
+    DspNode::mix(7, 8),
+    DspNode::decay(time=0.1),
+    DspNode::constant(-0.9),
+  ]
+  assert_false(can_grow(calculated_loop(1.1, nodes)))
+  assert_true(can_grow(calculated_loop(1.12, nodes)))
+}

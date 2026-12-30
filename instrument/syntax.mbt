@@ -415,12 +415,15 @@ fn given(
   at~ : Int32,
 ) -> Array[Expr?] raise Mistake {
   let in_brackets = inputs.filter(input => input.name != SIGNAL)
+  let names = in_brackets.map(input => input.name).join(", ")
   let is_after_dot = in_brackets.length() < inputs.length()
   guard before is None || is_after_dot else {
-    raise Mistake(at, "'\{name}' does not work on a sound: it has no 'signal'")
+    raise Mistake(
+      at,
+      "'\{name}' does not work on a sound: it has no 'signal'; write \{name}(\{names})",
+    )
   }
   guard before is Some(_) || !is_after_dot else {
-    let names = in_brackets.map(input => input.name).join(", ")
     raise Mistake(
       at,
       "'\{name}' works on a sound, which is written before it: x.\{name}(\{names})",
