@@ -9,6 +9,8 @@ import {
 // Values
 pub const DEFAULT_VIBRATO_RATE : Double = 5.5
 
+pub const MAX_FOLLOW_PARAMS : Int32 = 128
+
 pub const MAX_PARAM_INDICES : Int32 = 1048576
 
 pub const MAX_RESONANCE : Double = 1000.0

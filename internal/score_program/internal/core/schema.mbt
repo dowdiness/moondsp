@@ -5,21 +5,12 @@
 const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
 
 ///|
-/// Total bits in the inline 2-word (`keys_lo`, `keys_hi`) `Follower` mask.
-const FOLLOWER_MASK_BITS : Int32 = 128
-
-///|
-/// Maximum continuously-followed instrument parameters representable in the
-/// 2-word (128-bit) inline `Follower` mask alongside the built-in controls.
-let max_follow_slots : Int32 = FOLLOWER_MASK_BITS - score_controls.length()
-
-///|
-/// Immutable per-instrument dense control layout mapping the 23 built-in
-/// controls (`0 ..< 23`) and one instrument's declared parameters into one flat
-/// slot space `[0 ..< 23 + P]`:
-/// - `0 ..< 23`: built-in controls (`slot == code`)
-/// - `23 ..< 23 + follow_count`: `FollowParam`s packed densely first
-/// - `23 + follow_count ..< slot_count`: `OnsetParam`s
+/// Immutable per-instrument dense control layout mapping built-in controls
+/// (`0 ..< B`) and one instrument's declared parameters into one flat slot
+/// space `[0 ..< B + P]`:
+/// - `0 ..< B`: built-in controls (`slot == code`)
+/// - `B ..< B + follow_count`: `FollowParam`s packed densely first
+/// - `B + follow_count ..< slot_count`: `OnsetParam`s
 struct Schema {
   instrument : Int32
   follow_count : Int32
@@ -59,9 +50,12 @@ pub impl Default for Schema with fn default() -> Schema {
 
 ///|
 /// Build a dense control layout for one instrument's declared parameters
-/// alongside the 23 built-in controls.
+/// alongside the built-in controls.
 pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
   let base = score_controls.length()
+  guard base <= MAX_BUILTIN_CONTROLS else {
+    abort("built-in control count exceeds 64-bit built-in mask")
+  }
   let mut instrument = -1
   let follows : Array[Int32] = []
   let follow_keys : Array[@control.Control] = []
@@ -91,8 +85,8 @@ pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
     }
   }
   let follow_count = follows.length()
-  guard follow_count <= max_follow_slots else {
-    abort("follow param count exceeds 128-bit follower mask")
+  guard follow_count <= @control.MAX_FOLLOW_PARAMS else {
+    abort("follow param count exceeds 128-bit follow mask")
   }
   let param_count = follow_count + onsets.length()
   if param_count == 0 {
@@ -214,7 +208,7 @@ pub fn Schema::slot(self : Schema, key : @control.Control) -> Int32 {
 }
 
 ///|
-fn Schema::follow_bit(self : Schema, key : @control.Control) -> Int32 {
+fn Schema::follow_slot(self : Schema, key : @control.Control) -> Int32 {
   if !key.follows() {
     return -1
   }

@@ -57,7 +57,7 @@ test "route_work and plan_follows agree across dynamic, static, duplicate, and n
 }
 
 ///|
-test "Schema and 2-word Follower mask support 103 follow params and sparse high IDs" {
+test "Schema and separated 3-word Follower mask support 128 follow params and sparse high IDs" {
   // Build a minimal score image with two dynamic FollowParams:
   //   - id=41 (previously aborted at id >= 41)
   //   - id=MAX_PARAM_INDICES - 1 (sparse high ID)
@@ -91,9 +91,9 @@ test "Schema and 2-word Follower mask support 103 follow params and sparse high 
   w[40] = 0
   let route = -34
 
-  // Build 103 follow params (0..101 + sparse high ID) + 10 onset params
+  // Build 128 follow params (0..126 + sparse high ID) + 10 onset params
   let all_params : Array[@control.Control] = []
-  for i in 0..<102 {
+  for i in 0..<127 {
     all_params.push(@control.Control::FollowParam(i, instrument=2))
   }
   all_params.push(key_sparse)
@@ -102,20 +102,18 @@ test "Schema and 2-word Follower mask support 103 follow params and sparse high 
   }
   let ro_params = ReadOnlyArray::from_array(all_params)
   let schema = Schema(ro_params)
-  assert_eq(schema.follow_count, 103)
-  assert_eq(schema.length() - score_controls.length(), 113)
-  assert_eq(schema.length(), score_controls.length() + 113)
+  assert_eq(schema.follow_count, 128)
+  assert_eq(schema.length() - score_controls.length(), 138)
+  assert_eq(schema.length(), score_controls.length() + 138)
   assert_true(schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
 
-  // FollowParams packed in 25 ..< 128; OnsetParams in 128 ..< 138
   let slot_41 = schema.slot(key_41)
   let slot_sparse = schema.slot(key_sparse)
   assert_eq(slot_41, score_controls.length() + 41)
-  assert_eq(slot_sparse, score_controls.length() + 102)
-  assert_eq(slot_sparse, 127)
+  assert_eq(slot_sparse, score_controls.length() + 127)
   assert_eq(
     schema.slot(@control.Control::OnsetParam(0, instrument=2)),
-    score_controls.length() + 103,
+    score_controls.length() + 128,
   )
 
   let f = follower()
@@ -124,8 +122,8 @@ test "Schema and 2-word Follower mask support 103 follow params and sparse high 
   assert_true(f.work > 0)
   assert_true(follows(f, key_41))
   assert_true(follows(f, key_sparse))
-  assert_true(has_mask_bit(f.keys_lo, f.keys_hi, slot_41))
-  assert_true(has_mask_bit(f.keys_lo, f.keys_hi, slot_sparse))
+  assert_true(f.followed.contains(slot_41))
+  assert_true(f.followed.contains(slot_sparse))
   assert_false(follows(f, @control.Control::FollowParam(0, instrument=2)))
   assert_false(follows(f, @control.Control::OnsetParam(0, instrument=2)))
   assert_false(follows(f, @control.Control::FollowParam(41, instrument=9)))
@@ -205,8 +203,9 @@ test "#803 phase 1: sparse raw IDs (40, 41, >DIRECT_PARAM_SLOT_CAP, MAX_PARAM_IN
   assert_eq(f_sparse.work, f_dense.work)
   assert_eq(route_work(w_sparse, -44, sparse_local_slots), f_sparse.work)
   assert_eq(route_work(w_dense, -44, dense_keys), f_dense.work)
-  assert_eq(f_sparse.keys_lo, f_dense.keys_lo)
-  assert_eq(f_sparse.keys_hi, f_dense.keys_hi)
+  assert_eq(f_sparse.followed.builtins, f_dense.followed.builtins)
+  assert_eq(f_sparse.followed.params_lo, f_dense.followed.params_lo)
+  assert_eq(f_sparse.followed.params_hi, f_dense.followed.params_hi)
   for i in 0..<4 {
     assert_true(follows(f_sparse, sparse_local_slots[i]))
     assert_true(follows(f_dense, dense_keys[i]))
@@ -367,8 +366,8 @@ test "#803 phase 3: Controls::read_follow O(K) ctz clear isolates reused buffer 
   f.image = w
   f.route = 0
   f.schema = schema
-  f.keys_lo = 1UL << s0
-  f.keys_hi = 0UL
+  f.followed.clear()
+  f.followed.add(s0)
   let bus = bus_reader()
   assert_true(frame.read_follow(f, bus, 0L))
   assert_true(frame[k0].is_absent())
@@ -396,4 +395,38 @@ test "Controls supports Double assignment, Schema indexing, iter2, Default, Show
   assert_eq(s[Gain], @control.Control::Gain.encode())
   let product = @control.ControlValue(0.5) * @control.ControlValue(0.4)
   assert_eq(product.get(), Some(0.2))
+}
+
+///|
+test "#829: static Override shadows only its own bit in params_lo and params_hi" {
+  let params = ReadOnlyArray::from_array(
+    Array::makei(128, i => @control.Control::FollowParam(i, instrument=7)),
+  )
+  let w = FixedArray::make(100, 0)
+  w[1] = 9
+  let idxs = [1, 63, 64, 127, 1, 64]
+  for i in 0..<6 {
+    let op = 4 + i * 10
+    let enc = params[idxs[i]].encode()
+    w[op] = 25
+    if i < 4 {
+      w[op + 1] = 2
+      w[op + 2] = 1
+      w[op + 5] = 1
+      w[op + 6] = enc
+      w[op + 7] = 1
+    } else {
+      w[op + 1] = 1
+      w[op + 2] = 3
+      w[op + CONTROL_FIXED_KEYS] = enc
+    }
+    let node = 70 + i * 4
+    w[node] = if i < 5 { node + 4 } else { 0 }
+    w[node + 1] = op
+  }
+  let f = follower()
+  plan_follows(f, w, -70, params, Schema(params))
+  assert_eq(f.followed.builtins, 0UL)
+  assert_eq(f.followed.params_lo, 1UL << 63)
+  assert_eq(f.followed.params_hi, 1UL << 63)
 }

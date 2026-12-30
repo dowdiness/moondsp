@@ -1,6 +1,6 @@
 ///|
-/// Immutable per-instrument dense control layout mapping the 23 built-in
-/// controls and one instrument's declared parameters into one flat slot space.
+/// Immutable per-instrument dense control layout mapping built-in controls
+/// and one instrument's declared parameters into one flat slot space.
 #valtype
 struct Schema {
   inner : @core.Schema
@@ -16,7 +16,7 @@ pub impl Default for Schema with fn default() -> Schema {
 
 ///|
 /// Build a dense control layout for one instrument's declared parameters
-/// alongside the 23 built-in controls.
+/// alongside the built-in controls.
 pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
   { inner: @core.Schema(params), }
 }

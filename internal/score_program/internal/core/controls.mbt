@@ -9,22 +9,22 @@ struct Controls {
   values : FixedArray[@control.ControlValue]
   located : Position
   mut schema : Schema
-  mut active_lo : UInt64
-  mut active_hi : UInt64
+  active : ControlSet
   mut is_masked : Bool
 }
 
 ///|
 /// Allocate a reusable control snapshot. Defaults to enough slots for all
 /// continuously followed controls; pass `slots` to size for a specific schema.
-pub fn Controls::Controls(slots~ : Int32 = FOLLOWER_MASK_BITS) -> Controls {
+pub fn Controls::Controls(
+  slots~ : Int32 = score_controls.length() + @control.MAX_FOLLOW_PARAMS,
+) -> Controls {
   let size = slots.max(score_controls.length())
   {
     values: FixedArray::make(size, @control.ControlValue::absent()),
     located: Position(),
     schema: builtin_schema,
-    active_lo: 0UL,
-    active_hi: 0UL,
+    active: ControlSet::empty(),
     is_masked: false,
   }
 }
@@ -56,7 +56,7 @@ pub fn Controls::get(
   if slot < 0 || slot >= self.values.length() {
     return @control.ControlValue::absent()
   }
-  if self.is_masked && !has_mask_bit(self.active_lo, self.active_hi, slot) {
+  if self.is_masked && !self.active.contains(slot) {
     return @control.ControlValue::absent()
   }
   self.values[slot]
@@ -75,12 +75,8 @@ pub fn Controls::set(
     return
   }
   self.values[slot] = @control.ControlValue(value)
-  if self.is_masked && slot < FOLLOWER_MASK_BITS {
-    if slot < 64 {
-      self.active_lo = self.active_lo | (1UL << slot)
-    } else {
-      self.active_hi = self.active_hi | (1UL << (slot - 64))
-    }
+  if self.is_masked {
+    self.active.add(slot)
   }
 }
 
@@ -97,7 +93,7 @@ pub fn Controls::iter2(self : Controls) -> Iter2[@control.Control, Double] {
       while slot < limit {
         let i = slot
         slot += 1
-        if self.is_masked && !has_mask_bit(self.active_lo, self.active_hi, i) {
+        if self.is_masked && !self.active.contains(i) {
           continue
         }
         let value = self.values[i]
@@ -135,27 +131,6 @@ fn Controls::clear_slots(self : Controls, count : Int32) -> Unit {
 }
 
 ///|
-fn Controls::clear_masked_slots(
-  self : Controls,
-  lo : UInt64,
-  hi : UInt64,
-) -> Unit {
-  let absent = @control.ControlValue::absent()
-  let mut remaining_lo = lo
-  while remaining_lo != 0UL {
-    let bit = remaining_lo.ctz()
-    self.values[bit] = absent
-    remaining_lo = remaining_lo & (remaining_lo - 1UL)
-  }
-  let mut remaining_hi = hi
-  while remaining_hi != 0UL {
-    let bit = remaining_hi.ctz()
-    self.values[64 + bit] = absent
-    remaining_hi = remaining_hi & (remaining_hi - 1UL)
-  }
-}
-
-///|
 /// Populate `self` with all controls active for the onset at `index`, applying
 /// row defaults for absent `Pan`, `Begin`, and `End`.
 pub fn Controls::read_onset(
@@ -170,8 +145,7 @@ pub fn Controls::read_onset(
   }
   self.schema = schema
   self.is_masked = false
-  self.active_lo = 0UL
-  self.active_hi = 0UL
+  self.active.clear()
   self.clear_slots(schema.slot_count)
   let { lo, route, .. } = query.rows[index]
   walk_route(
@@ -186,8 +160,7 @@ pub fn Controls::read_onset(
     query.ticks,
     schema.instrument,
     schema,
-    0UL,
-    0UL,
+    no_follows,
     self.values,
   )
   let pan_slot = @control.Control::Pan.encode()
@@ -214,12 +187,9 @@ pub fn Controls::read_follow(
   bus : BusReader,
   tick : Int64,
 ) -> Bool {
-  let lo = follower.keys_lo
-  let hi = follower.keys_hi
-  if (lo | hi) == 0UL {
+  if follower.followed.is_empty() {
     self.schema = builtin_schema
-    self.active_lo = 0UL
-    self.active_hi = 0UL
+    self.active.clear()
     self.is_masked = true
     return false
   }
@@ -227,10 +197,9 @@ pub fn Controls::read_follow(
     abort("controls buffer is smaller than follower schema")
   }
   self.schema = follower.schema
-  self.active_lo = lo
-  self.active_hi = hi
+  self.active.copy_from(follower.followed)
   self.is_masked = true
-  self.clear_masked_slots(lo, hi)
+  follower.followed.clear_values(self.values)
   let t = self.located
   follower.locate(t, tick)
   walk_route(
@@ -245,8 +214,7 @@ pub fn Controls::read_follow(
     follower.ticks,
     follower.schema.instrument,
     follower.schema,
-    lo,
-    hi,
+    follower.followed,
     self.values,
   )
   true
@@ -262,8 +230,7 @@ pub fn Controls::read_place(
 ) -> Unit {
   self.schema = builtin_schema
   self.is_masked = false
-  self.active_lo = 0UL
-  self.active_hi = 0UL
+  self.active.clear()
   self.clear_slots(score_controls.length())
   let { program, bus, time, .. } = reader
   walk_route(
@@ -278,8 +245,7 @@ pub fn Controls::read_place(
     reader.ticks,
     -1,
     builtin_schema,
-    0UL,
-    0UL,
+    no_follows,
     self.values,
   )
 }
