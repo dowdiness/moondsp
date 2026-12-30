@@ -21,7 +21,6 @@ pub using @dsp {
 
   // DSP primitives — stateful
   type Oscillator,
-  type BandLimitedOscillator,
   type PulseWidth,
   type Noise,
   type SamplePlayer,
@@ -67,7 +66,6 @@ pub using @dsp {
 
   // Enums
   type Waveform,
-  type BandLimitedWaveform,
   type FilterMode,
   type EnvStage,
 

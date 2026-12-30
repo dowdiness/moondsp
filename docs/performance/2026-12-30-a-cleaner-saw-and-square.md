@@ -1,7 +1,7 @@
 # A cleaner saw and square
 
-A graph read a saw and a square as they are, with a jump at each edge. Now it plays them with
-`BandLimitedOscillator`, which rounds each edge over two samples (#841).
+An oscillator read a saw and a square as they are, with a jump at each edge. Now it rounds each edge
+over the distance the read position moves in a sample, whether the pitch or a phase offset moves it (#841).
 
 `moondsp`, one held note, 48 kHz. Wrong tones are all that is at no multiple of the pitch, against what is:
 
@@ -10,22 +10,30 @@ A graph read a saw and a square as they are, with a jump at each edge. Now it pl
 | `saw`, 110 Hz | −27 dB | −49 dB |
 | `saw`, 1760 Hz | −15 dB | −37 dB |
 | `square`, 1760 Hz | −17 dB | −39 dB |
-| `saw` 1760 Hz, bent: `x - 0.3 * x * x * x` | −17 dB | −30 dB |
-| `saw(pitch, 0.3 * sine(pitch))`, 880 Hz | −14 dB | −19 dB |
+| `saw(pitch, 0.3 * sine(pitch))`, 880 Hz | −14 dB | −35 dB |
+| `saw` 1760 Hz, then `x - 0.3 * x * x * x` | −17 dB | −30 dB |
 
-The edges are rounded for the pitch and not for what `bend` adds, so a saw that is bent fast gains little.
-`tri` has −45 dB at 1760 Hz as it is, and stays.
+Edges rounded for the pitch alone give the bent saw −19 dB. `tri` has −45 dB at 1760 Hz as it is, and stays.
 
-Loudness (A-weighted) moves by 0.1 dB at most. Against before, `sawtooth`, `brass`, `strings`, `lead` and `acid` differ
-by −27 to −37 dB.
+Two kinds of movement gain less, in a model of the same arithmetic:
 
-`graph/graph_wave_benchmark.mbt`, one oscillator whose pitch moves, blocks of 128, old and new in turn on a shared machine, the
-fastest of 5 rounds on wasm-gc and of 4 on native. The unchanged sine shows how far to trust it:
+- An offset that is new noise at every sample is no smooth movement. Below 8 kHz a square at 110 to
+  1760 Hz is 0 to 3 dB further from the exact wave than with no rounding. An offset held for 48 samples
+  or more, then moved at once, is 4 to 15 dB nearer to it.
+- `Oscillator::tick_pulse` does not count the movement of the width. At up to 20 Hz that costs 2 dB at most. A width that
+  another wave moves by 0.4 at the pitch leaves −21 to −33 dB, against −31 to −44 dB if it were counted.
+
+Loudness (A-weighted) moves by 0.1 dB at most, and by 0.3 dB for the bent saw. Against before, `sawtooth`, `brass`, `strings`,
+`lead` and `acid` differ by −27 to −37 dB.
+
+`graph/graph_wave_benchmark.mbt`, one oscillator whose pitch moves, blocks of 128, old and new in turn, the
+fastest of 4 rounds on a shared and busy machine:
 
 | µs a block | wasm-gc before | after | native before | after |
 |---|---:|---:|---:|---:|
-| saw | 2.35 | 4.22 | 2.39 | 2.90 |
-| square | 2.20 | 3.98 | 2.78 | 3.56 |
-| sine | 2.53 | 2.91 | 2.70 | 3.02 |
+| saw | 2.18 | 2.86 | 1.98 | 2.35 |
+| square | 2.22 | 3.26 | 2.05 | 2.45 |
+| sine | 2.60 | 3.06 | 2.05 | 2.48 |
 
-A block lasts 2,667 µs, so a saw takes about 0.07% more of it in a browser.
+A block lasts 2,667 µs, so a voice takes at most 0.04% more of it. A sine called directly
+(`Oscillator::tick_sine`) costs the same as before, 2.8 ns a sample on both sides.

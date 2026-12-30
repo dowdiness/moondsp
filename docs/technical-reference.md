@@ -178,51 +178,46 @@ phase += freq / sample_rate
 if phase >= 1.0: phase -= 1.0
 ```
 
-`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep::from_hz(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::from_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Saw and Triangle round once to `Float`, within 2⁻²⁵, and Square is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN. `BandLimitedOscillator` has the same phase, step and offset reads.
+`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep::from_hz(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::from_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Triangle, and Saw away from its edge, round once to `Float`, within 2⁻²⁵, and Square between its edges is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN. `BandLimitedOscillator` has the same phase, step and offset reads.
 
 The waveform is a function of `phase ∈ [0, 1)`:
 
 | Waveform | Formula | Range |
 |----------|---------|-------|
 | Sine | `sin(phase * 2π)` | [-1, 1] |
-| Saw (naive) | `2 * phase - 1` | [-1, 1] |
-| Square (naive) | `if phase < 0.5 then 1 else -1` | {-1, 1} |
+| Saw | `2 * phase - 1` | [-1, 1] |
+| Square | `if phase < 0.5 then 1 else -1` | {-1, 1} |
 | Triangle | `4 * phase - 1 if phase < 0.5 else 3 - 4 * phase` | [-1, 1] |
 | Pulse | `if phase < pulse_width then 1 else -1` | {-1, 1} |
 
-**Naive saws and squares alias:** their edges make tones that belong to no pitch. **PolyBLEP** (polynomial band-limited step) adds a small correction around each edge. A graph plays `Saw` and `Square` with it, and `Sine` and `Triangle` as they are. `dsp`'s `Oscillator` plays all four naively, which costs less.
+A saw, a square and a pulse jump, and a jump read only at whole samples makes tones that belong to no pitch. So `Oscillator` rounds each of their edges with **PolyBLEP** (polynomial band-limited step), a small correction around the edge. `Oscillator::tick_pulse` plays the pulse at a `PulseWidth`, truncated to whole units of 2⁻³² turn and kept at least 0.01.
 
-PolyBLEP is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms. Its phase is Q0.32, as `Oscillator`'s is, and so is `PulseWidth` (truncated to whole units, and kept at least 0.01). The distance from the phase to each discontinuity is an exact integer modulo 2³², so the side of an edge is never misread; only the residual's ratio `t / dt` and polynomial run in `Float`.
+The correction is as wide as the read position moves in one sample: `moved = |step + the change of the offset|`. So it follows a pitch that glides, a phase that another wave bends, and both at once, and an edge at which the position stands still stays sharp. A new or reset oscillator starts from phase 0 with no offset. An offset that is noise, new at every sample, gains nothing from rounding, and a pulse width that moves about as fast as the phase leaves some wrong tones, because it moves the falling edge too.
 
 #### PolyBLEP Correction
 
 ```
-fn poly_blep(t : Double, dt : Double) -> Double {
-  // t = phase, dt = freq / sample_rate
-  if t < dt {
-    let t = t / dt
-    2.0 * t - t * t - 1.0
-  } else if t > 1.0 - dt {
-    let t = (t - 1.0) / dt
-    t * t + 2.0 * t + 1.0
+// The correction of an edge from -1 to 1, `after` turns past it.
+fn poly_blep(after : Double, moved : Double) -> Double {
+  if after < moved {
+    let u = after / moved
+    2.0 * u - u * u - 1.0
+  } else if 1.0 - after < moved {
+    let v = 1.0 - (1.0 - after) / moved
+    v * v
   } else {
     0.0
   }
 }
 
-// Saw with PolyBLEP:
-// output = (2 * phase - 1) - poly_blep(phase, phase_inc)
-
-// Helper because MoonBit has no float modulus operator:
-fn wrap01(x : Double) -> Double {
-  x - @math.floor(x)
-}
-
-// Square with PolyBLEP (a rising edge at 0, a falling one at 0.5):
-// output = (if phase < 0.5 then 1 else -1)
-//        + poly_blep(phase, phase_inc)
-//        - poly_blep(wrap01(phase - 0.5), phase_inc)
+// Saw:   (2 * phase - 1) - poly_blep(phase, moved)
+// Pulse, which rises at 0 and falls at `width` (a square at 0.5):
+//   (if phase < width then 1 else -1)
+//     + poly_blep(phase, moved)
+//     - poly_blep((phase - width) mod 1, moved)
 ```
+
+In `dsp` the distances to an edge are exact integers modulo 2³², so the side of an edge is never misread; only the ratio and the polynomial run in `Float`.
 
 ### 2.2 State-Variable Filter
 

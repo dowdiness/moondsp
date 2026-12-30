@@ -58,7 +58,8 @@ priv enum CompiledNode {
     mut step~ : @dsp.PhaseStep,
     mut base_turns~ : Float,
     mut sounding~ : Bool,
-    wave~ : Wave,
+    waveform~ : @dsp.Waveform,
+    osc~ : Oscillator,
   )
   /// An oscillator whose frequency is an audio-rate signal, converted to a
   /// step every sample in `Float`, with `period` the sample period.
@@ -67,7 +68,8 @@ priv enum CompiledNode {
     phase~ : Int32?,
     pitch_mod~ : PitchMod?,
     period~ : Float,
-    wave~ : Wave,
+    waveform~ : @dsp.Waveform,
+    osc~ : Oscillator,
   )
   Noise(noise~ : Noise, seed~ : UInt32)
   ExternalInput(channels~ : Channels, left~ : AudioBuffer, right~ : AudioBuffer)
@@ -178,7 +180,8 @@ fn compile_node(
           phase=phase.map(_ => lanes[1]),
           pitch_mod~,
           period=Float::from_double(1.0 / sample_rate.hz),
-          wave=Wave(waveform),
+          waveform~,
+          osc=Oscillator(),
         )
       } else {
         ControlFrequencyOscillator(
@@ -189,7 +192,8 @@ fn compile_node(
           step=@dsp.PhaseStep::from_float_turns(0.0),
           base_turns=0.0,
           sounding=false,
-          wave=Wave(waveform),
+          waveform~,
+          osc=Oscillator(),
         )
       }
     }
@@ -455,8 +459,8 @@ fn CompiledNode::reset(
     self.assign(initial.params[at], initial.values[at], sample_rate)
   }
   match self {
-    ControlFrequencyOscillator(wave~, ..)
-    | SignalFrequencyOscillator(wave~, ..) => wave.reset()
+    ControlFrequencyOscillator(osc~, ..)
+    | SignalFrequencyOscillator(osc~, ..) => osc.reset()
     Noise(noise~, seed~) => noise.reset(seed)
     SamplePlayer(player~, ..) => player.reset()
     Vibrato(vibrato~) => vibrato.reset()

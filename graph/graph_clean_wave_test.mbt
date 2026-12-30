@@ -85,3 +85,16 @@ test "a high saw and square have few wrong tones, however their pitch is set" {
     }
   }
 }
+
+///|
+test "a high saw and square that another wave bends have few wrong tones" {
+  for waveform in [@dsp.Waveform::Saw, Square] {
+    let share = power_off_pitch(
+      @graph.Patch::build(p => {
+        p.oscillator(1760.0, waveform~, phase=p.sine(1760.0).gain(0.3))
+      }),
+    )
+    // -23 dB. With edges as wide as the pitch alone asks for, the saw is at -13 dB.
+    assert_true(share < 0.005)
+  }
+}

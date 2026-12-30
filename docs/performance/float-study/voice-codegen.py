@@ -43,8 +43,8 @@ M33_FLAGS = [
     "-ffunction-sections",
 ]
 # `dsp`'s parts that follow ADR-0044: the envelope's tick, gates and
-# parameter changes; the oscillator's reads with and without an offset and
-# the Float step; the PolyBLEP oscillator's reads; the glide and the ramp.
+# parameter changes; the oscillator's reads with and without an offset, its
+# pulse and the Float step; the glide and the ramp.
 DSP = "P39dowdiness7moondsp3dsp"
 DSP_ROOTS = (
     "4Adsr4tick",
@@ -61,10 +61,7 @@ DSP_ROOTS = (
     "10Oscillator22tick__waveform__offset",
     # `PhaseStep::from_float_turns` is this and a match, inlined into callers.
     "16units__of__turns",
-    # A method with a default argument compiles to `<name>.inner`, so the
-    # length prefix counts `_2einner`.
-    "21BandLimitedOscillator22tick__waveform",
-    "21BandLimitedOscillator30tick__waveform__offset",
+    "10Oscillator11tick__pulse",
     # `StepSmoother::set_target` only stores, and is inlined into callers.
     "12StepSmoother4tick",
     "4Ramp4tick",

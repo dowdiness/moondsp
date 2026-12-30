@@ -14,7 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with them changes a little, `strings`, `brass`, `lead`, `acid`, `sawtooth` and the CLAP synth too. An edge
   now passes through the middle, so a saw and a square start at 0. A wave that stands still, as
   `saw(0, x)`, is the same function of `x`.
-- `dsp`'s `Oscillator` is as before. A graph plays the steps of a `Waveform` with `BandLimitedOscillator`.
+- A saw or a square whose phase another wave bends has far fewer wrong tones too:
+  21 dB fewer for `saw(pitch, 0.3 * sine(pitch))` at 880 Hz.
+- **Breaking:** `dsp` has one oscillator. `Oscillator` rounds the edges of `Saw` and `Square`, and
+  `BandLimitedOscillator` and `BandLimitedWaveform` are gone, from `moondsp` too. Play a pulse with
+  `Oscillator::tick_pulse(step~, width~)`, one sample at a time and with no phase offset.
 
 ### Names that say what things are
 

@@ -242,44 +242,35 @@ fn[T] play_shared(
 }
 
 ///|
-fn probe_bandlimited_osc() -> Double {
+fn probe_oscillator() -> Double {
   let sample_rate = @dsp.SampleRate(48000.0) catch { _ => abort("rate") }
   let ctx = @dsp.DspContext(sample_rate~, block_size=128) catch {
     _ => abort("ctx")
   }
   let output = ctx.make_buffer()
-  let osc = @dsp.BandLimitedOscillator()
-  let backup = @dsp.BandLimitedOscillator()
+  let osc = @dsp.Oscillator()
+  let backup = @dsp.Oscillator()
   let step_fwd = @dsp.PhaseStep::from_hz(440.0, sample_rate) catch {
     _ => abort("step_fwd")
   }
   let step_rev = @dsp.PhaseStep::from_hz(-220.0, sample_rate) catch {
     _ => abort("step_rev")
   }
-  let waveforms : Array[@dsp.BandLimitedWaveform] = [Saw, Square, Pulse]
+  let waveforms : Array[@dsp.Waveform] = [Sine, Saw, Square, Triangle]
   let mut sum = 0.0
   for block in 0..<120 {
     let step = if block % 3 == 0 { step_rev } else { step_fwd }
-    let pw = @dsp.PulseWidth::clamped(0.1 + (block % 8).to_double() * 0.1)
-    let offset : Float = if block % 4 == 0 { 0.0 } else { 0.125 }
-    let samples = osc.tick_waveform(
-        waveform=waveforms[(block + 1) % 3],
-        step~,
-        pulse_width=pw,
-      ) +
+    let width = @dsp.PulseWidth::clamped(0.1 + (block % 8).to_double() * 0.1)
+    let offset : Float = if block % 5 == 0 { 0.0 } else { 0.125 }
+    let samples = osc.tick_waveform(waveform=waveforms[(block + 1) % 4], step~) +
       osc.tick_waveform_offset(
-        waveform=waveforms[block % 3],
+        waveform=waveforms[block % 4],
         step~,
-        pulse_width=pw,
         phase_offset_turns=offset,
-      )
+      ) +
+      osc.tick_pulse(step~, width~)
     sum = sum + samples.to_double()
-    osc.fill_waveform(
-      output.mut_view(),
-      waveform=waveforms[block % 3],
-      step~,
-      pulse_width=pw,
-    )
+    osc.fill_waveform(output.mut_view(), waveform=waveforms[block % 4], step~)
     for i in 0..<output.length() {
       sum = sum + output.get(i).to_double()
     }
@@ -450,7 +441,7 @@ fn main {
     play_shared(sounds, sound_groove, weight) +
     play_shared(doubles, double_groove, d => d) +
     play_shared(accents, accent_groove, a => a.level) +
-    probe_bandlimited_osc() +
+    probe_oscillator() +
     probe_fractional_delay() +
     probe_ago() +
     (probe_hit_voice() catch { _ => abort("a probe setting was refused") }) +
