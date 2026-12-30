@@ -340,8 +340,9 @@ fn[W] project_notation_full(
     span_value <= 16.0 else {
     raise OverLimit(EntryPeriod)
   }
-  let cost = expr.query_cost(span_value, from_cycle_start=true)
-  refuse_over(query_spendings(cost, work_limit=PLAYBACK_WORK_LIMIT))
+  @song.check_expr_limits(expr, span_value, from_cycle_start=true) catch {
+    err => raise SourceProblem::from_song(err)
+  }
   let span = span_value.to_int()
   let events = query_projected_events(expr, anchors, span, rests_only=false)
   let rests = if project_rests && projection.has_rests {
@@ -360,8 +361,9 @@ fn[W] project_notation_full(
       word=word_expr,
       combine=(s, _) => @score.PatternExpr(Combine(s)),
     )
-    let rest_cost = rest_expr.query_cost(span_value, from_cycle_start=true)
-    refuse_over(query_spendings(rest_cost, work_limit=PLAYBACK_WORK_LIMIT))
+    @song.check_expr_limits(rest_expr, span_value, from_cycle_start=true) catch {
+      err => raise SourceProblem::from_song(err)
+    }
     let rest_result = query_projected_events(
       rest_expr,
       rest_anchors,

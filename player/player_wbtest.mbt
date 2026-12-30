@@ -20,7 +20,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   for other in [base, append(base, "wind", 69), append(base, "air", 69.5)] {
     let player = test_player(catalog=other)
     try {
-      ignore(player.compile(input))
+      ignore(player.compile(input.to_song()))
       fail("accepted a slot with missing or different metadata")
     } catch {
       CompileError::Refused(IncompatibleCatalog) => ()
@@ -37,16 +37,19 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   }
   assert_true(stage(0, "air") is Accepted)
   assert_true(owner.catalog().find("air") is None)
-  try owner.compile("s(\"air\")") catch {
-    CompileError::Source(_) => ()
+  try
+    ignore(owner.compile(@mini.compile("s(\"air\")", catalog=owner.catalog())))
+  catch {
+    @mini.SourceProblem::Mistake(_, _)
+    | @mini.SourceProblem::Answered(_, _, _) => ()
     error => raise error
   } noraise {
     _ => fail("unpublished samples must be unavailable")
   }
   assert_true(buffer.commit(count=1) is Accepted)
-  ignore(owner.compile("s(\"air\")"))
+  ignore(owner.compile(@mini.compile("s(\"air\")", catalog=owner.catalog())))
   let first = owner.catalog()
-  let cue = owner.compile(input)
+  let cue = owner.compile(input.to_song())
   assert_true(stage(0, "wind") is PrefixMismatch)
   assert_true(buffer.commit(count=1) is BatchRejected)
   assert_true(physical_equal(owner.catalog(), first))
@@ -74,7 +77,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   )
   cue.start()
   assert_eq(owner.state(), Playing)
-  ignore(owner.compile(input))
+  ignore(owner.compile(input.to_song()))
   owner.pause()
   store.clear(id=air.sound.slot)
   assert_true(raised(() => owner.play()) is Some(PlayError::MissingSample(_)))
@@ -170,7 +173,7 @@ fn tracked(player : Player, text : String) -> Cue raise {
   guard @mini.Draft(text).prepare_playback() is Ok(input) else {
     fail("expected \{text} to prepare")
   }
-  player.compile(input)
+  player.compile(input.to_song())
 }
 
 ///|
@@ -476,7 +479,7 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
 test "a frozen input can start without an editor or retained draft" {
   let player = test_player()
   let input = @mini.PlaybackInput::text("bpm(120);note(\"60 67\")")
-  let cue = player.compile(input)
+  let cue = player.compile(input.to_song())
   cue.start()
   assert_eq(player.score_kind(), Some(Pattern))
   render_blocks(player, 1)
@@ -488,8 +491,8 @@ test "two players compile independently" {
   let a = test_player(block_size=64)
   let b = test_player(block_size=128)
   let input = @mini.PlaybackInput::text("note(\"60\")")
-  let cue = a.compile(input)
-  b.compile(input).start()
+  let cue = a.compile(input.to_song())
+  b.compile(input.to_song()).start()
   assert_eq(a.state(), Empty)
   cue.start()
   assert_eq(a.state(), Playing)
@@ -671,7 +674,7 @@ test "a player names the instrument whose template makes no pool, apart from the
 ///|
 test "a score with a sound that makes no voices is refused before it can be played" {
   let p = test_player()
-  let playing = p.compile("note(\"60\")")
+  let playing = p.compile(@mini.compile("note(\"60\")"))
   playing.start()
   let ungated = @moondsp.Patch::build(b => {
     b
@@ -681,7 +684,14 @@ test "a score with a sound that makes no voices is refused before it can be play
   let sounds = p.sounds
     .add_instrument("good", test_voice(@palette.bass).to_patch())
     .add_instrument("open", @sound_bank.VoicePatch(ungated, voices=2))
-  let error = raised(() => ignore(p.compile("note(\"60\")", sounds~)))
+  let error = raised(() => {
+    ignore(
+      p.compile(
+        @mini.compile("note(\"60\")", catalog=sounds.catalog()),
+        sounds~,
+      ),
+    )
+  })
   guard error is Some(Refused(UnplayableSound(sound, UngatedEnvelope(_)))) else {
     fail("it is a cue")
   }
@@ -1040,9 +1050,7 @@ test "prop: a compiled score reads back its kind and the tempo its source declar
       } else {
         "note(\"60\")"
       }
-      let score = player.compile(
-        @mini.PlaybackInput::text("bpm(\{bpm});\n\{body}"),
-      )
+      let score = player.compile(@mini.compile("bpm(\{bpm});\n\{body}"))
       assert_eq(score.score().bpm(), bpm.to_double())
       assert_eq(score.score().kind(), if as_song { Song } else { Pattern })
       true
@@ -1158,7 +1166,7 @@ fn coprime_song_text(
 fn play_admitted_song_to_end(text : String) -> Bool raise {
   let player = test_player(sample_rate=48000.0, block_size=128)
   let input = @mini.PlaybackInput::text(text) catch { _ => return false }
-  let cue = try player.compile(input) catch {
+  let cue = try player.compile(input.to_song()) catch {
     CompileError::Source(OverLimit(_)) | CompileError::Refused(_) => return true
     _ => return false
   } noraise {
@@ -1202,7 +1210,7 @@ test "issue 433: 12 coprime sections (1/3..1/37 and 1/3..1/41) never fault after
   let text_41 = coprime_song_text(twelve_primes)
   let input_41 = @mini.PlaybackInput::text(text_41)
   let rejected_41 = try {
-    ignore(player.compile(input_41))
+    ignore(player.compile(input_41.to_song()))
     false
   } catch {
     CompileError::Source(OverLimit(Budget(_))) => true
@@ -1227,7 +1235,7 @@ test "issue 433: 12 coprime sections (1/3..1/37 and 1/3..1/41) never fault after
   let text_37 = coprime_song_text(twelve_to_37)
   let input_37 = @mini.PlaybackInput::text(text_37)
   let rejected_37 = try {
-    ignore(player.compile(input_37))
+    ignore(player.compile(input_37.to_song()))
     false
   } catch {
     CompileError::Source(OverLimit(Budget(_))) => true
@@ -1558,7 +1566,7 @@ fn play_with_own_bd(text : String) -> Array[Float] raise {
     assert_true(store.register(id~, wave, layout=Mono, root_pitch=root) is None)
   }
   let player = test_player(catalog~, samples=store)
-  player.compile(@mini.PlaybackInput::text(text, catalog~)).start()
+  player.compile(@mini.compile(text, catalog~)).start()
   let heard = []
   for _ in 0..<40 {
     assert_true(player.process() is None)
@@ -1604,7 +1612,7 @@ test "unsafe time growth cannot reach a playing session" {
   let input = @mini.PlaybackInput::text(
     "stack(note(\"60\"),note(\"62\").fast(0.9999997).fast(2))",
   )
-  let result = Ok(p.compile(input)) catch { e => Err(e) }
+  let result = Ok(p.compile(input.to_song())) catch { e => Err(e) }
   assert_true(result is Err(Source(OverLimit(_))))
   assert_eq(p.state(), Playing)
   assert_eq(p.process(), None)

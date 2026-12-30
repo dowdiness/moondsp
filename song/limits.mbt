@@ -1,29 +1,4 @@
 ///|
-/// The work one block query may do: one third of a 2.667 ms quantum, at
-/// 250 ns per counted unit measured in a Chromium AudioWorklet
-/// (docs/performance/2026-11-27-playback-admission-sequences.md).
-const PLAYBACK_WORK_LIMIT : Double = 3500.0
-
-///|
-/// Bound on events returned by one admitted Mini playback query within
-/// the player's query window. This excludes dispatches carried from a prior query.
-pub const MAX_EVENTS_PER_QUERY : Int32 = 256
-
-///|
-/// Query calls nested in one another.
-const PLAYBACK_DEPTH_LIMIT : Int32 = @build.DEPTH_LIMIT
-
-///|
-/// Maximum number of top contributors included in a budget diagnostic.
-const MAX_HEAVIEST_SHARES : Int32 = 5
-
-///|
-/// Use the compiled clock's growth bound for document checks and diagnostics.
-/// Growth alone cannot bound an absolute rational numerator as time advances.
-/// ClockPath also checks the phase grid for each compiled path.
-let playback_magnitude_limit : Double = FINEST_GRID.to_double()
-
-///|
 fn query_metric_for_budget(budget : PlaybackBudget) -> @score.QueryCostMetric? {
   match budget {
     EventsPerBlock => Some(Events)
@@ -35,66 +10,107 @@ fn query_metric_for_budget(budget : PlaybackBudget) -> @score.QueryCostMetric? {
 }
 
 ///|
-fn single_share(
+/// What to count for the steps of a budget. Nesting grows by one with each call,
+/// so its steps would say nothing.
+fn step_metric(budget : PlaybackBudget) -> @score.QueryCostMetric? {
+  match query_metric_for_budget(budget) {
+    Some(Depth) => None
+    metric => metric
+  }
+}
+
+///|
+/// The way through the heaviest branch of each stack, from a literal up to the
+/// root of this chain, in a query `width` cycles wide.
+#internal(mini_lowering)
+pub fn CostStepNode::steps(
+  self : CostStepNode,
+  budget : PlaybackBudget,
+  width : Double,
+  costs : @score.QueryCosts,
+) -> Array[CostStep] {
+  guard step_metric(budget) is Some(metric) else { return [] }
+  let steps : Array[CostStep] = []
+  for node = self {
+    if node.label is Some({ position, code, }) {
+      steps.push({
+        position: Some(position),
+        code,
+        usage: BudgetUsage::from_double(
+          costs.of(node.expr, width).metric(metric),
+        ),
+      })
+    }
+    match node.next {
+      End => break
+      Chain(child) => continue child
+      Branches(children) => {
+        guard children is [first, .. rest] else { break }
+        // The first of equals. The copy of `.off` leads back to what it copies.
+        let best = rest.fold(
+            init=(first, costs.of(first.expr, width).metric(metric)),
+            (best, child) => {
+              let spent = costs.of(child.expr, width).metric(metric)
+              if spent > best.1 {
+                (child, spent)
+              } else {
+                best
+              }
+            },
+          ).0
+        continue best
+      }
+    }
+  }
+  steps.rev_in_place()
+  steps
+}
+
+///|
+/// The steps to all that sounds in a window `width` cycles wide, where each part
+/// is `active` so many times and the whole spends `usage`.
+fn arrangement_cost_steps(
+  step_roots : Map[String?, CostStepNode],
+  section_names : ReadOnlyArray[String],
+  budget : PlaybackBudget,
   usage : BudgetUsage,
-  source : BudgetSource?,
-) -> ReadOnlyArray[BudgetShare] {
-  match source {
-    None => []
-    Some(source) => [BudgetShare(source~, usage~)]
+  width : Double,
+  active : ArrayView[Int32],
+  anchors? : @score.SourceAnchors,
+) -> Array[CostStep] {
+  guard step_metric(budget) is Some(metric) else { return [] }
+  let costs = @score.QueryCosts(anchors?)
+  if step_roots.get(None) is Some(root) {
+    return root.steps(budget, width, costs)
   }
+  let mut parts = 0.0
+  let mut heaviest : (CostStepNode, Double)? = None
+  for section, copies in section_copies(section_names, active) {
+    guard! step_roots.get(Some(section)) is Some(root)
+    let spent = repeated_cost(copies, costs.of(root.expr, width).metric(metric))
+    if !(heaviest is Some((_, most)) && spent <= most) {
+      heaviest = Some((root, spent))
+    }
+    parts += copies
+  }
+  guard heaviest is Some((root, _)) else { return [] }
+  let steps = root.steps(budget, width, costs)
+  if parts > 1.0 {
+    let code = "\{format_bound_number(parts)} parts played in one block"
+    steps.push({ position: None, code, usage, })
+  }
+  steps
 }
 
 ///|
-fn top_heaviest(
-  shares : Array[BudgetShare],
-  max_count~ : Int32 = MAX_HEAVIEST_SHARES,
-) -> ReadOnlyArray[BudgetShare] {
-  let merged : Map[BudgetSource, BudgetUsage] = Map([])
-  for share in shares {
-    merged.update(share.source, prev => {
-      Some(
-        match prev {
-          Some(existing) => existing + share.usage
-          None => share.usage
-        },
-      )
-    })
-  }
-  let ranked : Array[BudgetShare] = [
-    for source, usage in merged if !(usage is Measured(used) && used <= 0.0) => {
-      BudgetShare(source~, usage~)
-    }
-  ]
-  ranked.sort_by((a, b) => {
-    let cmp = Compare::compare(b.usage, a.usage)
-    if cmp != 0 {
-      cmp
-    } else {
-      Compare::compare(a.source, b.source)
-    }
-  })
-  let count = ranked.length().min(max_count)
-  ReadOnlyArray::from_array(ranked[:count])
-}
-
-///|
-/// What an author would call the culprit, if it has a name of its own.
-fn ScoreSources::culprit_source(
-  self : ScoreSources,
+fn default_culprit_source(
   culprit : @score.CostCulprit,
-  section? : String,
+  section : String?,
 ) -> BudgetSource? {
   match culprit {
-    Reference(_, label=Some(name)) => Some(self.layer_source(name, section?))
+    Reference(_, label=Some(name)) => Some(Layer(section~, name~, line=None))
     Reference(_, label=None) => None
-    StackBranch(stack, index) => {
-      let written_as = match self {
-        Mini(sources) => sources.stacks.get(stack).map(stack => stack.id)
-        Composed(_) => None
-      }
-      self.branch_source(written_as, index, section?)
-    }
+    StackBranch(_, index) => Some(StackBranch(section~, index=index + 1))
   }
 }
 
@@ -107,7 +123,7 @@ fn append_expr_shares(
   budget : PlaybackBudget,
   width : Double,
   whole : BudgetUsage,
-  sources~ : ScoreSources,
+  culprit_source~ : (@score.CostCulprit, String?) -> BudgetSource?,
   scale~ : Double = 1.0,
   section? : String,
   anchors? : @score.SourceAnchors,
@@ -117,7 +133,7 @@ fn append_expr_shares(
   if query_metric_for_budget(budget) is Some(metric) {
     for (culprit, value) in expr.cost_shares(metric, width, anchors?) {
       let usage = BudgetUsage::from_double(scale * value)
-      match sources.culprit_source(culprit, section?) {
+      match culprit_source(culprit, section) {
         Some(source) => {
           out.push(BudgetShare(source~, usage~))
           named = true
@@ -138,7 +154,8 @@ fn append_expr_shares(
 fn blame_expr(
   expr : @score.PatternExpr,
   width : Double,
-  sources : ScoreSources,
+  culprit_source : (@score.CostCulprit, String?) -> BudgetSource?,
+  step_root? : CostStepNode,
   section? : String,
   window? : @time.Span,
   anchors? : @score.SourceAnchors,
@@ -151,13 +168,15 @@ fn blame_expr(
       budget,
       width,
       usage,
-      sources~,
+      culprit_source~,
       section?,
       anchors?,
     )
-    let costs = @score.QueryCosts(anchors?)
-    let steps = sources.cost_steps(budget, width, costs, section?)
-    { heaviest: top_heaviest(shares), steps, window, }
+    let steps = match step_root {
+      Some(root) => root.steps(budget, width, @score.QueryCosts(anchors?))
+      None => []
+    }
+    Blame::{ heaviest: top_heaviest(shares), steps, window, }
   }
 }
 
@@ -187,112 +206,85 @@ fn query_spendings(
 }
 
 ///|
-/// Check whether `expr` can be lowered without exponential expansion or
-/// excessive recursion depth. Evaluated at zero query width so dense-in-time
-/// patterns remain parseable while DAGs that expand entries exponentially
-/// (such as `let b = a + a; ...`) or nest too deeply are rejected before
-/// lowering. Only a live query has to fit the audio callback's deadline.
-fn check_expr_compilable(
+/// Check whether `expr` stays within static work, depth, and time-precision
+/// budgets at `width`.
+#internal(mini_lowering)
+pub fn check_expr_limits(
   expr : @score.PatternExpr,
-  sources : ScoreSources,
+  width : Double,
+  work_limit~ : Double = PLAYBACK_WORK_LIMIT,
+  time_scale~ : Double = 1.0,
+  from_cycle_start~ : Bool = false,
   anchors? : @score.SourceAnchors,
-) -> Unit raise SourceProblem {
-  refuse_over(
-    query_spendings(
-      expr.query_cost(0.0, anchors?),
-      work_limit=CAPTURE_WORK_LIMIT,
-      blame=blame_expr(expr, 0.0, sources, anchors?),
-    ),
-  )
-}
-
-///|
-/// A live player scans the placement table, including fills. The draft
-/// checker and the compiler must reserve the same maximum work.
-const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
-
-///|
-fn ScoreInfo::admit_parts(self : ScoreInfo) -> Spending raise SourceProblem {
-  let parts = Spending::counted(
-    SongParts,
-    self.outline.length(),
-    PLAYBACK_OCCURRENCE_LIMIT,
-  )
-  refuse_over([parts])
-  parts
-}
-
-///|
-/// What this source spends in blocks `window` long, or why one query of such a
-/// block could cost more than playback affords. Each document is costed as
-/// `pattern` lowers it, before it is lowered.
-fn ParsedSource::admit(
-  self : ParsedSource,
-  window : @pattern.QueryWindow,
-) -> Array[Spending] raise SourceProblem {
-  let parts = self.info.admit_parts()
-  let queries = self.admit_queries(window.span)
-  self.construction.require_compilable()
-  if self.body is Pattern(expr) && !expr.can_loop() {
-    raise OverLimit(EntryPeriod)
+  culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?,
+  step_root? : CostStepNode,
+) -> Unit raise SongProblem {
+  let cost = expr.query_cost(width, anchors?, from_cycle_start~)
+  let blame = match culprit_source {
+    Some(resolve) => blame_expr(expr, width, resolve, step_root?, anchors?)
+    None => blame_nothing
   }
-  [
-    parts,
-    Spending::counted(
-      Construction,
-      self.construction.visits(),
-      CONSTRUCTION_LIMIT,
-    ),
-    ..queries,
-  ]
+  refuse_over(query_spendings(cost, work_limit~, time_scale~, blame~))
 }
 
 ///|
-/// Bound the work of one live playback query.
-fn ParsedSource::admit_queries(
-  self : ParsedSource,
+/// Bound the work of one live playback query for a looping pattern expression.
+#internal(mini_lowering)
+pub fn check_pattern_limits(
+  expr : @score.PatternExpr,
   span : @time.Rational,
-) -> Array[Spending] raise SourceProblem {
+  anchors? : @score.SourceAnchors,
+  culprit_source~ : (@score.CostCulprit, String?) -> BudgetSource? = default_culprit_source,
+  step_root? : CostStepNode,
+) -> Array[Spending] raise SongProblem {
   let width = span.to_double()
-  let anchors = self.anchors
-  match self.body {
-    Pattern(expr) => {
-      let cost = expr.query_cost(width, anchors?)
-      let blame = blame_expr(expr, width, self.info.sources, anchors?)
-      let spendings = [
-        Spending::of(
-          EventsPerBlock,
-          cost.events,
-          MAX_EVENTS_PER_QUERY.to_double(),
-          blame,
-        ),
-        ..query_spendings(cost, work_limit=PLAYBACK_WORK_LIMIT, blame~),
-      ]
-      refuse_over(spendings)
-      spendings
-    }
-    Arrangement(song, repeating) => {
-      let sections = measure_sections(
-        song,
-        self.info,
-        repeating,
-        width,
-        anchors?,
-      )
-      let { depth, precision, } = sections.peak
-      let alone = [
-        for spending in [depth, precision] if spending is Some(s) => s
-      ]
-      refuse_over(alone)
-      let together = sections.sum(song.duration(), repeating, span)
-      refuse_over(together)
-      [
-        ..sections.placement.iter().map(p => placement_spending(p.0, p.1)),
-        ..alone,
-        ..together,
-      ]
-    }
-  }
+  let cost = expr.query_cost(width, anchors?)
+  let blame = blame_expr(expr, width, culprit_source, step_root?, anchors?)
+  let spendings = [
+    Spending::of(
+      EventsPerBlock,
+      cost.events,
+      MAX_EVENTS_PER_QUERY.to_double(),
+      blame,
+    ),
+    ..query_spendings(cost, work_limit=PLAYBACK_WORK_LIMIT, blame~),
+  ]
+  refuse_over(spendings)
+  spendings
+}
+
+///|
+/// Bound the work of one live playback query for a timeline arrangement.
+#internal(mini_lowering)
+pub fn check_timeline_limits(
+  song : @timeline.Timeline[@score.PatternExpr],
+  section_names : ReadOnlyArray[String],
+  repeating~ : Bool,
+  span : @time.Rational,
+  anchors? : @score.SourceAnchors,
+  culprit_source~ : (@score.CostCulprit, String?) -> BudgetSource? = default_culprit_source,
+  step_roots? : Map[String?, CostStepNode],
+) -> Array[Spending] raise SongProblem {
+  let width = span.to_double()
+  let sections = measure_sections(
+    song,
+    section_names,
+    repeating,
+    width,
+    culprit_source,
+    step_roots?,
+    anchors?,
+  )
+  let { depth, precision, } = sections.peak
+  let alone = [ for spending in [depth, precision] if spending is Some(s) => s ]
+  refuse_over(alone)
+  let together = sections.sum(song.duration(), repeating, span)
+  refuse_over(together)
+  [
+    ..sections.placement.iter().map(PlacementGrid::to_spending),
+    ..alone,
+    ..together,
+  ]
 }
 
 ///|
@@ -305,6 +297,7 @@ priv struct LayerCost {
 ///|
 /// What one use of a section spends in a window it fills: what grows with the
 /// window's width, and what a window of any width spends.
+#valtype
 priv struct Spend {
   share : Double
   fixed : Double
@@ -345,14 +338,14 @@ priv struct ArrangementPeak {
 ///|
 /// Uses of each section in one window; infinite once a count saturates.
 fn section_copies(
-  parts : Array[PartOutline],
+  section_names : ReadOnlyArray[String],
   counts : ArrayView[Int32],
 ) -> Map[String, Double] {
   let copies : Map[String, Double] = Map([])
   for i, count in counts {
     if count > 0 {
       let uses = if count < COST_LIMIT { count.to_double() } else { 1.0 / 0.0 }
-      copies.update(parts[i].section, prev => Some(prev.unwrap_or(0.0) + uses))
+      copies.update(section_names[i], prev => Some(prev.unwrap_or(0.0) + uses))
     }
   }
   copies
@@ -387,19 +380,23 @@ fn window_spend(
 
 ///|
 /// Count placements on the same windows as the compiler. All uses of a
-/// Mini section share its rate and layers, including resized fills.
+/// section share its rate and layers, including resized fills.
 fn exact_arrangement_peak(
-  parts : Array[PartOutline],
+  spans : Array[@time.Span],
+  section_names : ReadOnlyArray[String],
   costs : Map[String, SectionCost],
   duration : @time.Rational,
   repeating : Bool,
   window_span : @time.Rational,
   last_start? : @time.Rational,
-) -> ArrangementPeak raise SourceProblem {
-  let spans = parts.map(p => p.span)
+) -> ArrangementPeak raise SongProblem {
   let together = sounding_together(spans)
-  let part_events = parts.map(p => costs[p.section].events)
-  let part_work = parts.map(p => costs[p.section].work)
+  let part_events = Array::makei(section_names.length(), i => {
+    costs[section_names[i]].events
+  })
+  let part_work = Array::makei(section_names.length(), i => {
+    costs[section_names[i]].work
+  })
   let mut events = PeakWindow::empty(0.0)
   let mut work = PeakWindow::empty(0.0)
   arrangement_windows(spans, duration, repeating, window_span, last_start?, (
@@ -415,38 +412,18 @@ fn exact_arrangement_peak(
 }
 
 ///|
-fn magnitude_limit_error(
-  used? : Double,
-  source? : BudgetSource,
-) -> SourceProblem {
-  let usage = match used {
-    Some(value) => BudgetUsage::from_double(value)
-    None => Overflow
-  }
-  OverLimit(
-    Budget(
-      BudgetUse(
-        budget=TimePrecision,
-        usage~,
-        limit=playback_magnitude_limit,
-        heaviest=single_share(usage, source),
-      ),
-    ),
-  )
-}
-
-///|
 /// Measure one section and fold any per-layer structural excess (`QueryDepth`
 /// and `TimePrecision`) into `peak`. Additive budgets
 /// (`EventsPerBlock` and `QueryWork`) are checked after sweeping the full
 /// arrangement so a single section cannot mask a heavier simultaneous overlap.
 fn measure_section(
-  section : @song.Section[@score.PatternExpr],
+  section : @timeline.Section[@score.PatternExpr],
   name : String,
   window : @time.Span,
   width : Double,
   peak : StructuralPeak,
-  info : ScoreInfo,
+  culprit_source : (@score.CostCulprit, String?) -> BudgetSource?,
+  step_root? : CostStepNode,
   anchors? : @score.SourceAnchors,
 ) -> (SectionCost, StructuralPeak) {
   let rate = section.rate().factor
@@ -462,7 +439,8 @@ fn measure_section(
     let blame = blame_expr(
       expr,
       local_width,
-      info.sources,
+      culprit_source,
+      step_root?,
       section=name,
       window~,
       anchors?,
@@ -496,14 +474,15 @@ fn measure_section(
 
 ///|
 fn arrangement_shares(
-  info : ScoreInfo,
+  section_names : ReadOnlyArray[String],
+  culprit_source : (@score.CostCulprit, String?) -> BudgetSource?,
   costs : Map[String, SectionCost],
   peak : PeakWindow[Double],
   budget : PlaybackBudget,
   anchors? : @score.SourceAnchors,
 ) -> ReadOnlyArray[BudgetShare] {
   let shares : Array[BudgetShare] = []
-  for name, count in section_copies(info.outline, peak.active[:]) {
+  for name, count in section_copies(section_names, peak.active[:]) {
     let section = costs[name]
     for layer in section.layers {
       let weight = match budget {
@@ -516,7 +495,7 @@ fn arrangement_shares(
         budget,
         section.width,
         BudgetUsage::from_double(repeated_cost(count, weight)),
-        sources=info.sources,
+        culprit_source~,
         scale=count,
         section=name,
         anchors?,
@@ -527,71 +506,95 @@ fn arrangement_shares(
 }
 
 ///|
-/// Each part has a local precision budget. Only simultaneous
-/// work and events are summed across the arrangement.
-priv struct SectionCosts {
-  by_name : Map[String, SectionCost]
-  peak : StructuralPeak
-  /// The finest grid that placing a part in the song needs, and the part.
-  placement : (Int64, PartOutline)?
-  info : ScoreInfo
-  anchors : @score.SourceAnchors?
+/// The finest grid that placing a part in the song needs.
+priv struct PlacementGrid {
+  grid : Int64
+  section : String
+  span : @time.Span
 }
 
 ///|
-fn placement_spending(grid : Int64, part : PartOutline) -> Spending {
-  Spending::of(TimePrecision, grid.to_double(), playback_magnitude_limit, (
+fn PlacementGrid::to_spending(self : PlacementGrid) -> Spending {
+  Spending::of(TimePrecision, self.grid.to_double(), playback_magnitude_limit, (
     _,
     usage,
   ) => {
-    heaviest: single_share(usage, Some(Section(name=part.section))),
+    heaviest: single_share(usage, Some(Section(name=self.section))),
     steps: [],
-    window: Some(part.span),
+    window: Some(self.span),
   })
 }
 
 ///|
+/// Each occurrence has a local precision budget. Only simultaneous
+/// work and events are summed across the arrangement.
+priv struct SectionCosts {
+  by_name : Map[String, SectionCost]
+  peak : StructuralPeak
+  placement : PlacementGrid?
+  spans : Array[@time.Span]
+  section_names : ReadOnlyArray[String]
+  culprit_source : (@score.CostCulprit, String?) -> BudgetSource?
+  step_roots : Map[String?, CostStepNode]?
+  anchors : @score.SourceAnchors?
+}
+
+///|
 fn measure_sections(
-  song : @song.Song[@score.PatternExpr],
-  info : ScoreInfo,
+  song : @timeline.Timeline[@score.PatternExpr],
+  section_names : ReadOnlyArray[String],
   repeating : Bool,
   width : Double,
+  culprit_source : (@score.CostCulprit, String?) -> BudgetSource?,
+  step_roots? : Map[String?, CostStepNode],
   anchors? : @score.SourceAnchors,
-) -> SectionCosts raise SourceProblem {
+) -> SectionCosts raise SongProblem {
   let parts = song.occurrences()
+  let spans = parts.map(part => part.span)
   let repeat_den = if repeating { song.duration().denominator } else { 1L }
   // Validate placement precision throughout the score, including later parts.
-  let mut placement : (Int64, PartOutline)? = None
-  for part in info.outline {
+  let mut placement : PlacementGrid? = None
+  for i, span in spans {
+    let section = section_names[i]
     let grid = placement_grid(
-      part.span.start.denominator,
-      part.span.end.denominator,
+      span.start.denominator,
+      span.end.denominator,
       repeat_den,
-      section=part.section,
+      section~,
     )
-    if !(placement is Some((finest, _)) && grid <= finest) {
-      placement = Some((grid, part))
+    if !(placement is Some(finest) && grid <= finest.grid) {
+      placement = Some({ grid, section, span, })
     }
   }
   let by_name : Map[String, SectionCost] = Map([])
   let mut peak : StructuralPeak = { depth: None, precision: None, }
-  for i, part in info.outline {
-    let name = part.section
+  for i, span in spans {
+    let name = section_names[i]
     if !by_name.contains(name) {
       let (cost, next) = measure_section(
         parts[i].section,
         name,
-        part.span,
+        span,
         width,
         peak,
-        info,
+        culprit_source,
+        step_root?=step_roots.bind(roots => roots.get(Some(name))),
         anchors?,
       )
       by_name[name] = cost
       peak = next
     }
   }
-  { by_name, peak, placement, info, anchors, }
+  {
+    by_name,
+    peak,
+    placement,
+    spans,
+    section_names,
+    culprit_source,
+    step_roots,
+    anchors,
+  }
 }
 
 ///|
@@ -600,10 +603,10 @@ fn SectionCosts::sum(
   duration : @time.Rational,
   repeating : Bool,
   span : @time.Rational,
-) -> Array[Spending] raise SourceProblem {
-  let outline = self.info.outline
+) -> Array[Spending] raise SongProblem {
   let { events, work, } = exact_arrangement_peak(
-    outline,
+    self.spans,
+    self.section_names,
     self.by_name,
     duration,
     repeating,
@@ -611,28 +614,28 @@ fn SectionCosts::sum(
   )
   fn blame(peak : PeakWindow[Double]) -> Blamer {
     (budget, usage) => {
-      steps: self.info.cost_steps(
-        budget,
-        usage,
-        span.to_double(),
-        peak.active[:],
-        anchors?=self.anchors,
-      ),
+      steps: match self.step_roots {
+        Some(roots) =>
+          arrangement_cost_steps(
+            roots,
+            self.section_names,
+            budget,
+            usage,
+            span.to_double(),
+            peak.active[:],
+            anchors?=self.anchors,
+          )
+        None => []
+      },
       heaviest: arrangement_shares(
-        self.info,
+        self.section_names,
+        self.culprit_source,
         self.by_name,
         peak,
         budget,
         anchors?=self.anchors,
       ),
-      window: Some(
-        peak_cycle_window(
-          outline.map(p => p.span),
-          peak.active[:],
-          peak.at,
-          span,
-        ),
-      ),
+      window: Some(peak_cycle_window(self.spans, peak.active[:], peak.at, span)),
     }
   }
   [

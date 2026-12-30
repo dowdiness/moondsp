@@ -147,15 +147,15 @@ test "song origins survive catalog extension but a different tuning cannot repla
 
 ///|
 test "sample root accepts exactly one MIDI pitch in range" {
-  assert_eq(@mini.sample_root("C-1").unwrap().midi, 0.0)
-  assert_eq(@mini.sample_root("G9").unwrap().midi, 127.0)
-  assert_eq(@mini.sample_root(" Bb ").unwrap().midi, 70.0)
-  assert_eq(@mini.sample_root("60.5").unwrap().midi, 60.5)
+  assert_eq(@pitch.RootPitch::parse("C-1").unwrap().midi, 0.0)
+  assert_eq(@pitch.RootPitch::parse("G9").unwrap().midi, 127.0)
+  assert_eq(@pitch.RootPitch::parse(" Bb ").unwrap().midi, 70.0)
+  assert_eq(@pitch.RootPitch::parse("60.5").unwrap().midi, 60.5)
   for
     text in [
       "", "~", "C10", "-1", "127.1", "C4 D4", "C4*2", "[60]", "60x", "NaN",
     ] {
-    assert_eq(@mini.sample_root(text), None, msg=text)
+    assert_eq(@pitch.RootPitch::parse(text), None, msg=text)
   }
 }
 
@@ -205,34 +205,30 @@ test "parsed Mini pattern rejects foreign catalog sample with same name and slot
   let foreign_sample = foreign_catalog.find("reviewclip").unwrap()
   let score_pat = @score.play(foreign_sample)
   let from_score = Ok(
-    @mini.PreparedScore::from_pattern(score_pat, catalog=playback_catalog).compile(
-      request,
-    ),
+    @song.from_pattern(score_pat, catalog=playback_catalog).compile(request),
   ) catch {
     error => Err(error)
   }
-  assert_true(from_score is Err(Mistake(_, _)))
+  assert_true(from_score is Err(@song.SongProblem::Invalid(_, _)))
   let mini_pat = @mini.parse("s(\"reviewclip\")", catalog=foreign_catalog)
   let from_mini = Ok(
-    @mini.PreparedScore::from_pattern(mini_pat, catalog=playback_catalog).compile(
-      request,
-    ),
+    @song.from_pattern(mini_pat, catalog=playback_catalog).compile(request),
   ) catch {
     error => Err(error)
   }
-  assert_true(from_mini is Err(Mistake(_, _)))
+  assert_true(from_mini is Err(@song.SongProblem::Invalid(_, _)))
   let mini_voice_pat = @mini.parse(
     "note(\"60\").s(\"reviewclip\")",
     catalog=foreign_catalog,
   )
   let from_mini_voice = Ok(
-    @mini.PreparedScore::from_pattern(mini_voice_pat, catalog=playback_catalog).compile(
+    @song.from_pattern(mini_voice_pat, catalog=playback_catalog).compile(
       request,
     ),
   ) catch {
     error => Err(error)
   }
-  assert_true(from_mini_voice is Err(Mistake(_, _)))
+  assert_true(from_mini_voice is Err(@song.SongProblem::Invalid(_, _)))
 }
 
 ///|
@@ -370,8 +366,8 @@ test "a score cannot name a sound of another catalog" {
     root=@pitch.RootPitch(53.0),
   )
   assert_eq(hail.find("hail").unwrap().code(), rain.code())
-  try @mini.PreparedScore::from_pattern(@score.play(rain), catalog=hail) catch {
-    Mistake(_, message) =>
+  try @song.from_pattern(@score.play(rain), catalog=hail) catch {
+    @song.SongProblem::Invalid(_, message) =>
       assert_eq(message, "sound 'rain_1' is from another catalog")
     error => raise error
   } noraise {
@@ -392,12 +388,10 @@ test "a score cannot name a sound of another catalog" {
       pools=[],
     )
     for score in [@score.play(reed), @score.play(reed, pitch=60)] {
-      let result = Ok(
-        @mini.PreparedScore::from_pattern(score, catalog~).compile(request),
-      ) catch {
+      let result = Ok(@song.from_pattern(score, catalog~).compile(request)) catch {
         error => Err(error)
       }
-      guard result is Err(Mistake(_, message)) else {
+      guard result is Err(@song.SongProblem::Invalid(_, message)) else {
         fail("a foreign instrument was accepted")
       }
       assert_eq(message, "sound 'reed' is from another catalog")
@@ -439,8 +433,8 @@ test "a control is never read as another one of the same number" {
     catalog=hard,
   )
   let accepts = catalog => {
-    try @mini.PreparedScore::from_pattern(score, catalog~) catch {
-      Mistake(_, message) => message
+    try @song.from_pattern(score, catalog~) catch {
+      @song.SongProblem::Invalid(_, message) => message
       error => raise error
     } noraise {
       _ => "accepted"
@@ -488,8 +482,8 @@ test "a sound means the same in every bank, whatever its patch declares" {
     ),
   )
   let refusal = catalog => {
-    try @mini.PreparedScore::from_pattern(score, catalog~) catch {
-      Mistake(_, message) => message
+    try @song.from_pattern(score, catalog~) catch {
+      @song.SongProblem::Invalid(_, message) => message
       error => raise error
     } noraise {
       _ => "accepted"
@@ -517,7 +511,7 @@ test "notes and chords take the controls of the default sound" {
     for event in score.events() {
       assert_eq(event.value.note.sound, @palette.triangle)
     }
-    ignore(@mini.PreparedScore::from_pattern(score, catalog~))
+    ignore(@song.from_pattern(score, catalog~))
   }
 }
 
@@ -678,8 +672,8 @@ test "a declared control belongs to one sound" {
         Control(@score.play(other).expr(), Declared(level), Leaf(Value(0.9))),
       ),
     )
-    try @mini.PreparedScore::from_pattern(score, catalog=other_bank) catch {
-      Mistake(_, message) => message
+    try @song.from_pattern(score, catalog=other_bank) catch {
+      @song.SongProblem::Invalid(_, message) => message
       error => raise error
     } noraise {
       _ => "accepted"
@@ -801,9 +795,7 @@ test "ScoreInfo::samples covers degrade+loopCycle, slow+loopCycle+ply, slice, ch
   for _ in 0..<24 {
     buf.write_string(".every(2, fast(1))")
   }
-  let chained_info = @mini.PreparedScore::from_input(
-    @mini.PlaybackInput::text(buf.to_string()),
-  ).info()
+  let chained_info = @mini.PlaybackInput::text(buf.to_string()).info()
   assert_eq(chained_info.samples().map(sample => sample.sound.name()), ["ping"])
 
   // A reference is heard through the .slice()/.s() at its use.
@@ -841,7 +833,7 @@ test "muted earlier occurrences do not reorder sample loads (#751)" {
 
 ///|
 test "the vocabulary has the sound of a project in place of a built-in one" {
-  let root = @mini.sample_root("A4").unwrap()
+  let root = @pitch.RootPitch::parse("A4").unwrap()
   let catalog = @palette.Catalog::standard()
     .add_sample("crash", root~)
     .add_sample("piano_c4", root~)
@@ -874,7 +866,7 @@ test "a draft plays the sounds of a project once it has them" {
   let draft = @mini.Draft("s(\"bd\") + note(\"60\") + chord(\"C\")")
   let own = @palette.Catalog::standard()
     .add_instrument("bd")
-    .add_sample("triangle", root=@mini.sample_root("A4").unwrap())
+    .add_sample("triangle", root=@pitch.RootPitch::parse("A4").unwrap())
   guard draft.extend_catalog(own) is Ok(_) else { fail("refused") }
   let events = draft_events(draft)
   assert_eq(events.length(), 5)

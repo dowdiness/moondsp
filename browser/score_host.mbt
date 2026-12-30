@@ -109,10 +109,16 @@ pub fn score_compile() -> ScoreAnswer {
     Ok(input) => input
     Err(message) => return internal_problem(message)
   }
-  let cue = player.compile(input, sounds~) catch {
-    Source(problem) => return refuse(Problem, problem.wire_json().stringify())
+  let song = input.to_song() catch {
+    problem => return refuse(Problem, problem.wire_json().stringify())
+  }
+  let cue = player.compile(song, sounds~) catch {
+    Source(problem) =>
+      return refuse(
+        Problem,
+        @mini.SourceProblem::from_song(problem).wire_json().stringify(),
+      )
     Refused(error) => return refuse(Rejected, "\{error}")
-    Input(_) as error => return internal_problem("\{error}")
   }
   score_input.words = cue.words()
   clear_playback_error()

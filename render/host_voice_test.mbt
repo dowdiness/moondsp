@@ -71,7 +71,7 @@ test "#648 check 1: own pluck with 2-partial struck voice preserves onsets and c
   p1.observe_onsets(
     Some((frame, o) => onsets1.push((frame, "\{o.sound().name()}:\{o.pitch()}"))),
   )
-  p1.compile(score).start()
+  p1.compile(@mini.compile(score)).start()
   let a1 = @render.capture(p1, Cycles(2))
 
   let p2 = @render.player(sounds=replaced)
@@ -79,7 +79,7 @@ test "#648 check 1: own pluck with 2-partial struck voice preserves onsets and c
   p2.observe_onsets(
     Some((frame, o) => onsets2.push((frame, "\{o.sound().name()}:\{o.pitch()}"))),
   )
-  p2.compile(score).start()
+  p2.compile(@mini.compile(score, catalog=replaced.catalog())).start()
   let a2 = @render.capture(p2, Cycles(2))
 
   assert_eq(onsets1, onsets2)
@@ -106,13 +106,17 @@ test "#648 check 2: host voice coexists with built-in pluck, pad, and samples vi
     #|custom + builtin + bed + ping
 
   // One-shot offline render with custom sounds
-  let rendered = @render.audio(score, length=Cycles(2), sounds~)
+  let rendered = @render.audio(
+    @mini.compile(score, catalog=sounds.catalog()),
+    length=Cycles(2),
+    sounds~,
+  )
   assert_true(audio_peak(rendered) > 0.01)
 
   // Typed score path: retrieve the host instrument handle directly from Sounds
   let stone = sounds.catalog().find("stone").unwrap()
   let direct = @render.audio(
-    @score.play(stone, pitch=69.0),
+    @song.from_pattern(@score.play(stone, pitch=69.0), catalog=sounds.catalog()),
     length=Cycles(1),
     sounds~,
   )
@@ -127,7 +131,7 @@ test "#648 check 2: host voice coexists with built-in pluck, pad, and samples vi
   player.observe_onsets(
     Some((_, o) => seen.push("\{o.sound().name()}:\{o.pitch()}")),
   )
-  player.compile(score).start()
+  player.compile(@mini.compile(score, catalog=sounds.catalog())).start()
   let captured = @render.capture(player, Cycles(2))
   assert_true(audio_peak(captured) > 0.01)
   assert_true(seen.any(s => s.has_prefix("stone:")))
@@ -138,9 +142,12 @@ test "#648 check 2: host voice coexists with built-in pluck, pad, and samples vi
   // Typo gives a source diagnostic and preserves the last playable version
   let mut saw_source_error = false
   try {
-    let _ = player.compile("note(\"A5\").s(\"stnoe\")")
+    let _ = player.compile(
+      @mini.compile("note(\"A5\").s(\"stnoe\")", catalog=sounds.catalog()),
+    )
   } catch {
-    @player.CompileError::Source(_) => saw_source_error = true
+    @mini.SourceProblem::Answered(_, _, _)
+    | @mini.SourceProblem::Mistake(_, _) => saw_source_error = true
     _ => ()
   }
   assert_true(saw_source_error)
@@ -151,7 +158,7 @@ test "#648 check 2: host voice coexists with built-in pluck, pad, and samples vi
   let edited =
     #|bpm(96);
     #|note("C5 E5 G5 B5").s("stone").lpf(2400).gain(0.25)
-  player.compile(edited).replace()
+  player.compile(@mini.compile(edited, catalog=sounds.catalog())).replace()
   let after_edit = @render.capture(player, Cycles(1))
   assert_true(audio_peak(after_edit) > 0.01)
 }
@@ -197,25 +204,25 @@ test "#648 check 2: 4-note simultaneous chord exercises release tail and determi
 
   let body_frames = 6000
   let a1 = @render.audio(
-    score_4,
+    @mini.compile(score_4, catalog=sounds_2.catalog()),
     length=Frames(body_frames.to_int64()),
     ending=LetRing(Seconds(0.3)),
     sounds=sounds_2,
   )
   let a2 = @render.audio(
-    score_4,
+    @mini.compile(score_4, catalog=sounds_2.catalog()),
     length=Frames(body_frames.to_int64()),
     ending=LetRing(Seconds(0.3)),
     sounds=sounds_2,
   )
   let a4 = @render.audio(
-    score_4,
+    @mini.compile(score_4, catalog=sounds_4.catalog()),
     length=Frames(body_frames.to_int64()),
     ending=LetRing(Seconds(0.3)),
     sounds=sounds_4,
   )
   let last2 = @render.audio(
-    score_last2,
+    @mini.compile(score_last2, catalog=sounds_2.catalog()),
     length=Frames(body_frames.to_int64()),
     ending=LetRing(Seconds(0.3)),
     sounds=sounds_2,
@@ -263,12 +270,16 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
   let mut rejected_bank_b = false
   try {
     let _ = @render.audio(
-      @score.play(stone, pitch=69.0),
+      @song.from_pattern(
+        @score.play(stone, pitch=69.0),
+        catalog=bank_b.catalog(),
+      ),
       length=Frames(4096),
       sounds=bank_b,
     )
   } catch {
-    @render.RenderError::InvalidSource(_) => rejected_bank_b = true
+    @song.SongProblem::Invalid(_) | @render.RenderError::InvalidSource(_) =>
+      rejected_bank_b = true
     _ => ()
   }
   assert_true(rejected_bank_b)
@@ -276,9 +287,13 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
   // Offline render with default standard sounds (no slot 5) rejects cleanly instead of OOB panic
   let mut rejected_standard = false
   try {
-    let _ = @render.audio(@score.play(stone, pitch=69.0), length=Frames(4096))
+    let _ = @render.audio(
+      @song.from_pattern(@score.play(stone, pitch=69.0)),
+      length=Frames(4096),
+    )
   } catch {
-    @render.RenderError::InvalidSource(_) => rejected_standard = true
+    @song.SongProblem::Invalid(_) | @render.RenderError::InvalidSource(_) =>
+      rejected_standard = true
     _ => ()
   }
   assert_true(rejected_standard)
@@ -316,7 +331,7 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
   try {
     let _ = sounds
       .catalog()
-      .add_sample("stone", root=@mini.sample_root("C4").unwrap())
+      .add_sample("stone", root=@pitch.RootPitch::parse("C4").unwrap())
   } catch {
     @palette.DuplicateName("stone") => conflicted = true
     _ => ()
@@ -382,7 +397,13 @@ test "a score plays an instrument of the host by its name alone" {
   let sounds = @presets.standard()
     .add_instrument("tick", tick_patch())
     .add_instrument("stone", struck_stone_patch())
-  let play = (score : String) => @render.audio(score, length=Cycles(1), sounds~)
+  let play = (score : String) => {
+    @render.audio(
+      @mini.compile(score, catalog=sounds.catalog()),
+      length=Cycles(1),
+      sounds~,
+    )
+  }
   let plain = play("s(\"tick*8\")")
   assert_true(audio_peak(plain) > 0.01)
   assert_eq(audio_max_diff(plain, play("note(\"c4*8\").s(\"tick\")")), 0.0)
@@ -413,7 +434,13 @@ test "param is for the sounds that declare the control, and one of them must" {
   let sounds = @presets.standard()
     .add_instrument("tick", tick_patch())
     .add_instrument("stone", struck_stone_patch())
-  let play = (score : String) => @render.audio(score, length=Cycles(1), sounds~)
+  let play = (score : String) => {
+    @render.audio(
+      @mini.compile(score, catalog=sounds.catalog()),
+      length=Cycles(1),
+      sounds~,
+    )
+  }
   let mixed = play("s(\"ping tick stone bd\").param(\"level\", 0.9)")
   let apart = play(
     "stack(s(\"ping ~ stone bd\"), s(\"~ tick ~ ~\").param(\"level\", 0.9))",
@@ -480,9 +507,21 @@ test "a score keeps the built-in sound it was read with" {
   let own = sounds.add_instrument("bass", struck_stone_patch())
   let play = (score, sounds) => @render.audio(score, length=Cycles(1), sounds~)
   let before = @mini.parse("note(\"c2\").s(\"bass\")")
-  assert_eq(audio_max_diff(play(before, sounds), play(before, own)), 0.0)
+  assert_eq(
+    audio_max_diff(
+      play(@song.from_pattern(before), sounds),
+      play(@song.from_pattern(before), own),
+    ),
+    0.0,
+  )
   let named = @mini.parse("note(\"c2\").s(\"bass\")", catalog=own.catalog())
-  assert_true(audio_max_diff(play(before, own), play(named, own)) > 0.01)
+  assert_true(
+    audio_max_diff(
+      play(@song.from_pattern(before), own),
+      play(@song.from_pattern(named, catalog=own.catalog()), own),
+    ) >
+    0.01,
+  )
 }
 
 ///|
@@ -490,10 +529,12 @@ test "an instrument called bd ducks others and not itself, also once it replaces
   let sounds = @presets.standard().add_instrument("bd", struck_stone_patch())
   let play = (first : @mini.PlaybackInput, text : String) => {
     let player = @render.player(sounds~)
-    player.compile(first).start()
+    player.compile(first.to_song()).start()
     ignore(@render.capture(player, Cycles(1)))
     player
-    .compile(@mini.PlaybackInput::text(text, catalog=sounds.catalog()))
+    .compile(
+      @mini.PlaybackInput::text(text, catalog=sounds.catalog()).to_song(),
+    )
     .replace()
     @render.capture(player, Cycles(1))
   }
@@ -516,17 +557,23 @@ test "a description can change without touching scores or patches" {
     description="a tick",
   )
   let tick = plain.catalog().find("tick").unwrap()
-  let play = sounds => {
-    @render.audio(@score.play(tick), length=Cycles(1), sounds~)
+  let play = (sounds : @sound_bank.Sounds) => {
+    @render.audio(
+      @song.from_pattern(@score.play(tick), catalog=sounds.catalog()),
+      length=Cycles(1),
+      sounds~,
+    )
   }
   assert_eq(audio_max_diff(play(plain), play(described)), 0.0)
   let read = @mini.PlaybackInput::text("s(\"tick\")", catalog=plain.catalog())
-  @render.player(sounds=described).compile(read).start()
+  @render.player(sounds=described).compile(read.to_song()).start()
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  @player.Player(ctx, described, catalog=plain.catalog()).compile(read).start()
+  @player.Player(ctx, described, catalog=plain.catalog())
+  .compile(read.to_song())
+  .start()
 }
 
 ///|
@@ -546,7 +593,7 @@ test "a catalog built by hand plays when it matches, and the refusal says what t
   let sounds = @presets.standard().add_instrument("tick", tick_patch())
   let play = (catalog : @palette.Catalog) => {
     let score = @mini.PlaybackInput::text("note(\"c4\").s(\"tick\")", catalog~)
-    let cue = @render.player(sounds~).compile(score) catch {
+    let cue = @render.player(sounds~).compile(score.to_song()) catch {
       error => return "\{error}"
     }
     cue.start()
@@ -572,9 +619,9 @@ test "a catalog built by hand plays when it matches, and the refusal says what t
 
 ///|
 /// The pitches the first four onsets report.
-fn[S : @player.Source] onset_pitches(
+fn onset_pitches(
   sounds : @sound_bank.Sounds,
-  score : S,
+  score : @song.Song,
 ) -> String raise {
   let seen : Array[Double] = []
   let player = @render.player(sounds~)
@@ -598,13 +645,13 @@ test "an onset reports the pitch the score wrote, also where the sound ignores i
     @mini.PlaybackInput::text(score, catalog=sounds.catalog())
   }
   inspect(
-    onset_pitches(sounds, text("s(\"bd tick bass reed\")")),
+    onset_pitches(sounds, text("s(\"bd tick bass reed\")").to_song()),
     content="60 60 36 48",
   )
   inspect(
     onset_pitches(
       sounds,
-      text("note(\"c4 c5 c3 c4\").s(\"bd tick bass reed\")"),
+      text("note(\"c4 c5 c3 c4\").s(\"bd tick bass reed\")").to_song(),
     ),
     content="60 72 48 60",
   )
@@ -615,8 +662,16 @@ test "sound plays what s plays, at the pitch it is given" {
   let sounds = @presets.standard().add_instrument("tick", tick_patch())
   let tick = sounds.catalog().find("tick").unwrap()
   let same = (written : @score.Pattern, text : String) => {
-    let written = @render.audio(written, length=Cycles(1), sounds~)
-    let read = @render.audio(text, length=Cycles(1), sounds~)
+    let written = @render.audio(
+      @song.from_pattern(written, catalog=sounds.catalog()),
+      length=Cycles(1),
+      sounds~,
+    )
+    let read = @render.audio(
+      @mini.compile(text, catalog=sounds.catalog()),
+      length=Cycles(1),
+      sounds~,
+    )
     assert_true(audio_peak(read) > 0.01)
     assert_eq(audio_max_diff(written, read), 0.0)
   }
@@ -652,7 +707,13 @@ test "one param on a stack costs no more than the instruments it sets" {
     sounds = sounds.add_instrument("a\{i}", tick_patch())
   }
   let layers = Array::makei(count, i => "s(\"a\{i}*2\")")
-  let play = (score : String) => @render.audio(score, length=Cycles(1), sounds~)
+  let play = (score : String) => {
+    @render.audio(
+      @mini.compile(score, catalog=sounds.catalog()),
+      length=Cycles(1),
+      sounds~,
+    )
+  }
   for value in ["0.9", "\"0.2 0.9\"", "sine.range(0.2, 0.9)"] {
     let param = ".param(\"level\", \{value})"
     let whole = play("stack(\{layers.join(",")})\{param}")

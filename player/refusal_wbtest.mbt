@@ -1,7 +1,7 @@
 ///|
 test "rejected proposal preserves running player and clock" {
   let p = test_player(block_size=128)
-  let playing = p.compile(@mini.PlaybackInput::text("bpm(120); note(\"60\")"))
+  let playing = p.compile(@mini.compile("bpm(120); note(\"60\")"))
   playing.start()
   assert_true(p.process() is None)
   let pos = p.sample_position()
@@ -10,7 +10,7 @@ test "rejected proposal preserves running player and clock" {
   )
   let proposal = @local.compile(
       p.scheduler,
-      @mini.PreparedScore::from_input(input),
+      input.to_song(),
       sounds=sounds_pool_specs(p.sounds),
     ).0
   let refused = try {
@@ -30,10 +30,14 @@ test "rejected proposal preserves running player and clock" {
 ///|
 test "a change of layout explains why replacement needs a restart" {
   let p = test_player(block_size=128)
-  p.compile("song(section(\"a\",1,note(\"60\")),part(\"1\",\"a\"))").start()
+  p
+  .compile(
+    @mini.compile("song(section(\"a\",1,note(\"60\")),part(\"1\",\"a\"))"),
+  )
+  .start()
   assert_eq(p.process(), None)
   let longer = p.compile(
-    "song(section(\"a\",2,note(\"60\")),part(\"1\",\"a\"))",
+    @mini.compile("song(section(\"a\",2,note(\"60\")),part(\"1\",\"a\"))"),
   )
   try longer.replace() catch {
     RestartRequired as error =>

@@ -35,28 +35,28 @@ fn gen_refusal() -> @cqc.Generator[Refusal] {
       )
     }),
     @cqc.int_range(1, 64, inclusive=false).flat_map(depth => {
-      let pat_detail = @mini.BudgetUse(
+      let pat_detail = @song.BudgetUse(
         budget=EventsPerBlock,
         usage=Measured(512.0),
         limit=256.0,
       )
-      let arr_detail = @mini.BudgetUse(
+      let arr_detail = @song.BudgetUse(
         budget=BlockReads,
         usage=Measured(8212.0),
         limit=8192.0,
         window=@time.Span::cycles(0, 16),
         heaviest=[
-          @mini.BudgetShare(
+          @song.BudgetShare(
             source=Layer(section=Some("aurora"), name="melody", line=None),
             usage=Measured(4550.0),
           ),
-          @mini.BudgetShare(
+          @song.BudgetShare(
             source=PoolFollowers(pool="pad"),
             usage=Measured(3662.0),
           ),
         ],
       )
-      let overflow_detail = @mini.BudgetUse(
+      let overflow_detail = @song.BudgetUse(
         budget=TimePrecision,
         usage=Overflow,
         limit=1.0e7,

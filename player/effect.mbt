@@ -25,7 +25,7 @@ fn Player::effects(
     let name = names[effect].name
     let effect = @sound_bank.build_effect(sounds, effect, values, at) catch {
       EffectMistake(at, why) =>
-        raise Source(Mistake(at, "in '\{name}': \{why}"))
+        raise Source(Invalid(Some(at), "in '\{name}': \{why}"))
     }
     let patch = effect.patch(has_lowpass~, has_highpass~) catch {
       error => raise cannot_play(name, at, "\{error}")
@@ -35,7 +35,7 @@ fn Player::effects(
     }
     past = match @sound_bank.check_past(past, name, patch.past() * 2.0) {
       Ok(past) => past
-      Err(why) => raise Source(Mistake(at, why))
+      Err(why) => raise Source(Invalid(Some(at), why))
     }
     let usual_values = effect.usual()
     let inputs = readers
@@ -65,5 +65,5 @@ fn Player::effects(
 
 ///|
 fn cannot_play(name : String, at : Int32, why : String) -> CompileError {
-  Source(Mistake(at, "'\{name}' cannot be played: \{why}"))
+  Source(Invalid(Some(at), "'\{name}' cannot be played: \{why}"))
 }

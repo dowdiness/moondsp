@@ -639,7 +639,7 @@ priv enum DraftVerdict {
   /// It parses, but the player cannot afford it.
   TooCostly(DraftScore, DraftDiagnostic)
   /// It parses and the player can afford what it spends.
-  Affordable(DraftScore, Array[Spending])
+  Affordable(DraftScore, Array[@song.Spending])
 }
 
 ///|
@@ -730,7 +730,7 @@ fn DraftParse::verdict(
   match self {
     Unparsable(diagnostic) => Unparsable(diagnostic)
     Parsed(score) =>
-      try score.source.admit(window) catch {
+      try score.source.check_limits(window) catch {
         problem => TooCostly(score, DraftDiagnostic(at, problem))
       } noraise {
         spendings => Affordable(score, spendings)
@@ -833,7 +833,7 @@ pub fn Draft::warnings(self : Draft) -> Array[SourceWarning] {
 pub struct Playable {
   info : ScoreInfo
   /// What the text spends of the budgets that decided it.
-  spendings : Array[Spending]
+  spendings : Array[@song.Spending]
 }
 
 ///|
@@ -852,7 +852,11 @@ pub fn Draft::check_playback_within(
       Ok({
         info: source.info,
         spendings: [
-          Spending::counted(TextLength, self.input.length(), MAX_SOURCE_LENGTH),
+          @song.Spending::counted(
+            TextLength,
+            self.input.length(),
+            MAX_SOURCE_LENGTH,
+          ),
           ..spendings,
         ],
       })

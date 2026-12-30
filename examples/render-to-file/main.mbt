@@ -17,7 +17,13 @@ async fn main {
   } else {
     None
   }
-  let audio = @render.audio(source, length?) catch {
+  let song = @mini.compile(source) catch {
+    error => {
+      println("\{error}")
+      return
+    }
+  }
+  let audio = @render.audio(song, length?) catch {
     error => {
       println("\{error}")
       return

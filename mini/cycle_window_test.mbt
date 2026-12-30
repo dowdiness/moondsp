@@ -16,7 +16,7 @@ test "a budget window reads as a moment, or without fractions and covering its e
       (at(-1L, 2L), at(1L, 1L), "in cycles -1..1"),
     ] {
     let (start, end, text) = case
-    let detail = @mini.BudgetUse(
+    let detail = @song.BudgetUse(
       budget=QueryWork,
       usage=Measured(2.0),
       limit=1.0,

@@ -26,9 +26,9 @@ fn follow_effects(
     ),
   )
   let window = @pattern.QueryWindow::from_span(@time.Rational(2L, 45L)).unwrap()
-  let (output, _, spendings) = @mini.PreparedScore::from_input(
-    @mini.PlaybackInput::text(text, catalog~),
-  ).compile(@compiled.Request(window~, hz=48000, pools~))
+  let (output, _, spendings) = @mini.PlaybackInput::text(text, catalog~)
+    .to_song()
+    .compile(@compiled.Request(window~, hz=48000, pools~))
   let (program, _, { written, sections, }) = @compiled.unpack(output)
   let clock = @transport.Clock::at_start(
     @meter.Tempo(120.0),

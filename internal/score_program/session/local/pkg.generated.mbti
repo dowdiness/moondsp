@@ -4,29 +4,29 @@ package "dowdiness/moondsp/internal/score_program/session/local"
 import {
   "dowdiness/moondsp/internal/compiled_score",
   "dowdiness/moondsp/meter",
-  "dowdiness/moondsp/mini",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
+  "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
 }
 
 // Values
 pub fn catalog(Score) -> @palette.Catalog
 
-pub fn compile(@scheduler.PatternScheduler, @mini.PreparedScore, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem
+pub fn compile(@scheduler.PatternScheduler, @song.Song, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @song.SongInfo, Array[@song.Spending]) raise @song.SongProblem
 
-pub fn compile_for_export(@scheduler.PatternScheduler, @mini.PreparedScore, @pattern.QueryWindow, @time.Rational, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @mini.ScoreInfo, Array[@mini.Spending]) raise @mini.SourceProblem
+pub fn compile_for_export(@scheduler.PatternScheduler, @song.Song, @pattern.QueryWindow, @time.Rational, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @song.SongInfo) raise @song.SongProblem
 
 pub fn effects(Score) -> @compiled_score.WrittenEffects
 
-pub fn from_words(@scheduler.PatternScheduler, FixedArray[Int32], catalog~ : @palette.Catalog, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @mini.ScoreInfo)
+pub fn from_words(@scheduler.PatternScheduler, FixedArray[Int32], catalog~ : @palette.Catalog, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @song.SongInfo)
 
 pub fn replacement(@scheduler.Exchange) -> @scheduler.Replacement raise @scheduler.ReplaceError
 
 pub fn tempo(Score) -> @meter.Tempo
 
-pub fn words(Score, @mini.ScoreInfo) -> FixedArray[Int32]
+pub fn words(Score, @song.SongInfo) -> FixedArray[Int32]
 
 // Errors
 

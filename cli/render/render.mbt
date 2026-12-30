@@ -109,7 +109,7 @@ pub fn Job::Job(accepted : @check.AcceptedScore) -> Job raise RenderFailure {
   let rate = @meter.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
-  let spec = @plan.RenderSpec(score.info, score.tempo, rate) catch {
+  let spec = @plan.RenderSpec(accepted.info, score.tempo, rate) catch {
     @plan.PastTransport(cycle) => raise PastTransport(cycle)
     @plan.TooLong => raise TooLong
   }
@@ -163,11 +163,11 @@ priv struct Performance {
 ///|
 /// Call `stop` when done, however it ends.
 fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
-  let { player, cue, .. } = self.accepted
+  let { player, info, .. } = self.accepted
   let spec = self.spec
   let onsets = OnsetCounts(cuts(spec))
   let log = if log {
-    Some(OnsetLog(cue.score().info, from=0, until=spec.window.onsets_until))
+    Some(OnsetLog(info, from=0, until=spec.window.onsets_until))
   } else {
     None
   }

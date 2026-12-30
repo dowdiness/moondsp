@@ -10,10 +10,10 @@ const SCORE_WORDS : Int32 = 16384
 const SCORE_COMPARE_WORDS : Int32 = 32768
 
 ///|
+#internal(mini_lowering)
 const COST_LIMIT : Int32 = @build.COST_LIMIT
 
 ///|
-const FINEST_GRID : Int64 = @build.FINEST_GRID
 
 ///|
 using @build {
@@ -39,17 +39,20 @@ fn cost_problem(
   err : @build.CostError,
   at~ : Int32 = 0,
   section? : String,
-) -> SourceProblem {
+) -> SongProblem {
   match err {
     BudgetExhausted => OverLimit(Exhausted(Construction, at))
     NestingLimit(limit) => OverLimit(Nesting(limit))
     MagnitudeLimit(used) =>
-      magnitude_limit_error(used?, source?=section.map(name => Section(name~)))
+      magnitude_limit_error(
+        used?,
+        source?=section.map(name => BudgetSource::Section(name~)),
+      )
   }
 }
 
 ///|
-fn common_grid(a : Int64, b : Int64) -> Int64 raise SourceProblem {
+fn common_grid(a : Int64, b : Int64) -> Int64 raise SongProblem {
   @build.common_grid(a, b) catch {
     error => raise cost_problem(error)
   }
@@ -61,7 +64,7 @@ fn placement_grid(
   end_den : Int64,
   lap_den : Int64,
   section~ : String,
-) -> Int64 raise SourceProblem {
+) -> Int64 raise SongProblem {
   @build.placement_grid(start_den, end_den, lap_den) catch {
     error => raise cost_problem(error, section~)
   }
@@ -84,7 +87,7 @@ fn cost_of_pattern(
   layers? : @build.LayerPath,
   width~ : @time.Rational,
   time~ : TimeBounds,
-) -> ScoreCost[Amount] raise SourceProblem {
+) -> ScoreCost[Amount] raise SongProblem {
   analyzer.cost_of_pattern(root~, layers?, width~, time~) catch {
     error => raise cost_problem(error, at~)
   }

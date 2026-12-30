@@ -68,7 +68,7 @@ fn Performance::cue(self : Performance) -> @player.Cue raise {
   guard self.draft.prepare_playback() is Ok(input) else {
     fail("not a score: \{self.draft.state().text()}")
   }
-  self.player.compile(input, sounds=self.sounds)
+  self.player.compile(input.to_song(), sounds=self.sounds)
 }
 
 ///|
@@ -287,9 +287,9 @@ test "a text without a history has other effects, even if it is the same" {
   )
   let player = player_for_changes()
   let input = () => @mini.PlaybackInput::text(x, catalog=sounds.catalog())
-  player.compile(input(), sounds~).start()
+  player.compile(input().to_song(), sounds~).start()
   let samples = play_both(player, 40.0 * 128.0 / RATE.to_double())
-  player.compile(input(), sounds~).replace()
+  player.compile(input().to_song(), sounds~).replace()
   samples.append(play_both(player, 208.0 * 128.0 / RATE.to_double()))
   let slow = notes => drops_of_two(notes) + ".echo(0.5, 0.9).bend()"
   let parts = [
@@ -556,7 +556,7 @@ fn Performance::sent(
   guard self.draft.prepare_playback() is Ok(input) else {
     fail("not a score: \{self.draft.state().text()}")
   }
-  let words = compiler.compile(input, sounds=self.sounds).words()
+  let words = compiler.compile(input.to_song(), sounds=self.sounds).words()
   self.player.cue_from_words(words, sounds=self.sounds)
 }
 

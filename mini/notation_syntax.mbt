@@ -652,19 +652,6 @@ fn NotationCursor::read_sound(
 }
 
 ///|
-/// Read one unmodified note atom as a sample's recorded MIDI pitch.
-pub fn sample_root(text : String) -> @pitch.RootPitch? {
-  let cursor = NotationCursor::{ input: text, offset: 0, pos: 0, }
-  cursor.skip_spaces()
-  let pitch = cursor.read_pitch() catch { _ => return None }
-  cursor.skip_spaces()
-  guard cursor.at_end() else { return None }
-  Some(@pitch.RootPitch(pitch.midi)) catch {
-    _ => None
-  }
-}
-
-///|
 /// A MIDI number, or a note name such as `C4`, `F#3` or `Bb5`.
 fn NotationCursor::read_pitch(
   self : NotationCursor,

@@ -36,12 +36,8 @@ pub fn Looping::play(
   ) catch {
     @plan.LoopTooLong => raise LoopTooLong
   }
-  let { player, cue, .. } = self.job.accepted
-  let log = if log {
-    Some(OnsetLog(cue.score().info, from=start, until=end))
-  } else {
-    None
-  }
+  let { player, info, .. } = self.job.accepted
+  let log = if log { Some(OnsetLog(info, from=start, until=end)) } else { None }
   self.job.start_cue()
   let rejected = player.rejected_notes()
   player.observe_onsets(

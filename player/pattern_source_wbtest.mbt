@@ -3,7 +3,7 @@ test "Player::compile accepts @score.Pattern and supports live replace" {
   let player = test_player()
   let phrase1 = @score.sequence([@score.note(60.0), @score.note(64.0)])
   let phrase2 = @score.sequence([@score.note(67.0), @score.note(72.0)])
-  let cue1 = player.compile(phrase1)
+  let cue1 = player.compile(@song.from_pattern(phrase1))
   assert_eq(cue1.score().kind(), Pattern)
   assert_eq(cue1.score().end(), None)
   cue1.start()
@@ -11,7 +11,7 @@ test "Player::compile accepts @score.Pattern and supports live replace" {
   assert_eq(player.process(), None)
   let pos = player.sample_position()
   assert_true(pos > 0.0)
-  let cue2 = player.compile(phrase2)
+  let cue2 = player.compile(@song.from_pattern(phrase2))
   cue2.replace()
   assert_eq(player.state(), Playing)
   assert_eq(player.sample_position(), pos)
@@ -19,28 +19,28 @@ test "Player::compile accepts @score.Pattern and supports live replace" {
 }
 
 ///|
-test "Player::compile accepts @song.Song, multi-layer sections, and @song.RepeatingSong" {
+test "Player::compile accepts @timeline.Timeline, multi-layer sections, and @timeline.RepeatingTimeline" {
   let player = test_player()
-  let layer_a = @song.SectionLayer(
+  let layer_a = @timeline.SectionLayer(
     id=@identity.SectionLayerId::from_string("melody"),
     content=@score.sequence([@score.note(60.0), @score.note(67.0)]),
   )
-  let layer_b = @song.SectionLayer(
+  let layer_b = @timeline.SectionLayer(
     id=@identity.SectionLayerId::from_string("drums"),
     content=@score.sequence([@score.sound("bd"), @score.sound("sd")]),
   )
-  let multi = @song.Section::Section(
+  let multi = @timeline.Section::Section(
     id=@identity.SectionId::from_name("groove"),
     duration=@time.Rational::from_int(1),
     layers=[layer_a, layer_b],
   )
-  let verse = @song.section(
+  let verse = @timeline.section(
     "verse",
     @score.sequence([@score.note(60.0), @score.note(67.0)]),
     cycles=2,
   )
-  let song1 = @song.arrange([multi, verse], bpm=132.0)
-  let cue1 = player.compile(song1)
+  let song1 = @timeline.arrange([multi, verse], bpm=132.0)
+  let cue1 = player.compile(@song.from_timeline(song1))
   assert_eq(cue1.score().kind(), Song)
   assert_eq(cue1.score().bpm(), 132.0)
   assert_eq(cue1.score().end(), Some(@time.Rational::from_int(3)))
@@ -49,13 +49,13 @@ test "Player::compile accepts @song.Song, multi-layer sections, and @song.Repeat
   assert_eq(player.process(), None)
 
   // Live replace with an updated arrangement at a new tempo
-  let verse2 = @song.section(
+  let verse2 = @timeline.section(
     "verse",
     @score.sequence([@score.note(62.0), @score.note(69.0)]),
     cycles=2,
   )
-  let song2 = @song.arrange([multi, verse2], bpm=140.0)
-  let cue2 = player.compile(song2)
+  let song2 = @timeline.arrange([multi, verse2], bpm=140.0)
+  let cue2 = player.compile(@song.from_timeline(song2))
   assert_eq(cue2.score().bpm(), 140.0)
   cue2.replace()
   assert_eq(player.state(), Playing)
@@ -63,25 +63,25 @@ test "Player::compile accepts @song.Song, multi-layer sections, and @song.Repeat
 
   // Repeating song has no finite end and can be started and replaced
   let rep_player = test_player()
-  let rep_cue = rep_player.compile(song1.repeat())
+  let rep_cue = rep_player.compile(@song.from_timeline(song1, repeat=true))
   assert_eq(rep_cue.score().kind(), Song)
   assert_eq(rep_cue.score().end(), None)
   assert_eq(rep_cue.score().bpm(), 132.0)
   rep_cue.start()
   assert_eq(rep_player.process(), None)
-  rep_player.compile(song2.repeat()).replace()
+  rep_player.compile(@song.from_timeline(song2, repeat=true)).replace()
   assert_eq(rep_player.state(), Playing)
 }
 
 ///|
 test "Player::compile supports cross-source live replace between Mini text and @score.Pattern" {
   let player = test_player()
-  player.compile("note(\"60\")").start()
+  player.compile(@mini.compile("note(\"60\")")).start()
   assert_eq(player.process(), None)
-  player.compile(@score.note(67.0)).replace()
+  player.compile(@song.from_pattern(@score.note(67.0))).replace()
   assert_eq(player.state(), Playing)
   assert_eq(player.process(), None)
-  player.compile("note(\"72\")").replace()
+  player.compile(@mini.compile("note(\"72\")")).replace()
   assert_eq(player.state(), Playing)
   assert_eq(player.process(), None)
 }
@@ -89,9 +89,11 @@ test "Player::compile supports cross-source live replace between Mini text and @
 ///|
 test "replacing Pattern with Song or vice versa is refused with RestartRequired" {
   let player = test_player()
-  player.compile(@score.note(60.0)).start()
-  let song = @song.arrange([@song.section("a", @score.note(60.0), cycles=1)])
-  try player.compile(song).replace() catch {
+  player.compile(@song.from_pattern(@score.note(60.0))).start()
+  let song = @timeline.arrange([
+    @timeline.section("a", @score.note(60.0), cycles=1),
+  ])
+  try player.compile(@song.from_timeline(song)).replace() catch {
     ReplaceError::RestartRequired => ()
     other => raise other
   } noraise {
@@ -109,7 +111,7 @@ test "Player::compile collects and loads samples that a pattern plays" {
   ])
   // Without a loader, start fails with Missing(sample)
   let no_loader = test_player(catalog=base)
-  let cue = no_loader.compile(phrase)
+  let cue = no_loader.compile(@song.from_pattern(phrase))
   assert_eq(cue.samples().length(), 1)
   assert_eq(cue.samples()[0], sample)
   try cue.start() catch {
@@ -131,8 +133,14 @@ test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-
   let player = test_player(catalog=base)
 
   // Foreign sample not in player's catalog
-  try player.compile(@score.play(foreign_sample)) catch {
-    CompileError::Source(Mistake(_, _)) => ()
+  try
+    ignore(
+      player.compile(
+        @song.from_pattern(@score.play(foreign_sample), catalog=base),
+      ),
+    )
+  catch {
+    @song.SongProblem::Invalid(_, _) => ()
     other => raise other
   } noraise {
     _ => fail("expected foreign sample to be rejected")
@@ -143,16 +151,18 @@ test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-
   for _ in 0..<20 {
     dag = @score.stack([dag, dag])
   }
-  try player.compile(dag) catch {
-    CompileError::Source(OverLimit(_)) => ()
+  try ignore(player.compile(@song.from_pattern(dag))) catch {
+    @song.SongProblem::OverLimit(_) => ()
     other => raise other
   } noraise {
     _ => fail("expected exponential DAG to be rejected with OverLimit")
   }
 
   // Excessive query expansion over-limit refusal
-  try player.compile(@score.note(60.0).fast(1000000)) catch {
-    CompileError::Source(OverLimit(_)) => ()
+  try
+    ignore(player.compile(@song.from_pattern(@score.note(60.0).fast(1000000))))
+  catch {
+    CompileError::Source(OverLimit(_)) | @song.SongProblem::OverLimit(_) => ()
     other => raise other
   } noraise {
     _ => fail("expected extreme fast() to be rejected with OverLimit")
@@ -163,15 +173,15 @@ test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-
 test "same-named distinct sections retain their own samples in Cue::samples()" {
   let base = @palette.Catalog::standard()
   let sample = base.samples()[0]
-  let song = @song.arrange(
+  let song = @timeline.arrange(
     [
-      @song.section("A", @score.rest()),
-      @song.section("A", @score.play(sample.sound)),
+      @timeline.section("A", @score.rest()),
+      @timeline.section("A", @score.play(sample.sound)),
     ],
     bpm=144.0,
   )
   let player = test_player(catalog=base)
-  let cue = player.compile(song)
+  let cue = player.compile(@song.from_timeline(song))
   assert_eq(cue.samples().length(), 1)
   assert_eq(cue.samples()[0], sample)
 }
@@ -183,12 +193,12 @@ test "untracked programmatic scores do not notify observe_onsets" {
   player.observe_onsets(Some((_, onset) => observed.push(onset.epoch())))
 
   // Programmatic pattern plays audio but emits zero onset notifications
-  player.compile(@score.note(60.0)).start()
+  player.compile(@song.from_pattern(@score.note(60.0))).start()
   assert_eq(player.process(), None)
   assert_eq(observed.length(), 0)
 
   // Mini text still notifies observe_onsets with a valid positive epoch
-  player.compile("note(\"60\")").start()
+  player.compile(@mini.compile("note(\"60\")")).start()
   assert_eq(player.process(), None)
   assert_true(observed.length() >= 1)
   assert_true(observed[0] > 0L)
@@ -234,9 +244,11 @@ test "parsed Mini patterns and songs request only actually heard samples" {
     }),
   )
 
-  let cue_text = player.compile(text)
-  let cue_pat = player.compile(@mini.parse(text))
-  let cue_song = player.compile(@mini.parse_song(song_text))
+  let cue_text = player.compile(@mini.compile(text))
+  let cue_pat = player.compile(@song.from_pattern(@mini.parse(text)))
+  let cue_song = player.compile(
+    @song.from_timeline(@mini.parse_song(song_text)),
+  )
   assert_eq(cue_text.samples().to_owned(), [burst])
   assert_eq(cue_pat.samples().to_owned(), [burst])
   assert_eq(cue_song.samples().to_owned(), [burst])
@@ -289,7 +301,7 @@ test "Cue::samples requests every sample that plays under degrade, loopCycle, pl
         )
       }),
     )
-    let cue = player.compile(text)
+    let cue = player.compile(@mini.compile(text))
     assert_eq(cue.samples().to_owned(), [ping], msg=text)
     cue.start()
     assert_eq(loaded, ["ping"], msg=text)
@@ -354,16 +366,16 @@ test "a player whose samples come later plays them from the note after they came
   let score = "s(\"ping ping\")"
   let (late, ready) = (player(), player())
   install(ready)
-  ready.compile(score).start()
+  ready.compile(@mini.compile(score)).start()
   assert_false(is_silent(play(ready, 375)))
   let expected = play(ready, 100)
   assert_false(is_silent(expected))
-  late.compile(score).start()
+  late.compile(@mini.compile(score)).start()
   assert_true(is_silent(play(late, 300)))
   // Pausing, playing on and a change do not ask for it either.
   late.pause()
   late.play()
-  late.compile(score).replace()
+  late.compile(@mini.compile(score)).replace()
   install(late)
   assert_true(is_silent(play(late, 75)))
   assert_true(play(late, 100) == expected)

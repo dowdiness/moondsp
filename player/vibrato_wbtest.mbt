@@ -6,7 +6,7 @@ fn render_vib_blocks(
   samples? : @moondsp.SampleStore,
 ) -> Array[Float] raise {
   let player = test_player(block_size~, samples?)
-  player.compile(score).start()
+  player.compile(@mini.compile(score)).start()
   let out : Array[Float] = []
   for _ in 0..<blocks {
     ignore(player.process())

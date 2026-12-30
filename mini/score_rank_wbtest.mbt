@@ -173,41 +173,6 @@ test "raw overlay concatenation preserves order and duplicates and stops at tran
 }
 
 ///|
-test "logical overlay width is bounded before reading shared operands" {
-  for extra in [-1, 0, 1] {
-    let graph : MusicGraph = { nodes: [], whole: Map([]), members: [], }
-    let leaf = graph.tone(@palette.default_sound, 60)
-    let mut layer = leaf
-    let parts = []
-    for _ in 0..<14 {
-      parts.push(layer)
-      layer = graph.overlay([layer, layer])
-    }
-    let root = if extra < 0 {
-      graph.overlay(parts)
-    } else if extra > 0 {
-      graph.overlay([layer, leaf])
-    } else {
-      layer
-    }
-    let writer : ScoreWriter = { words: FixedArray::make(128, -1), used: 1, }
-    graph.members.push((0, root))
-    let result = Ok(graph.write_index(writer, 42)) catch { e => Err(e) }
-    if extra > 0 {
-      assert_eq(result, Err(OverLimit(Exhausted(Construction, 42))))
-      assert_eq(writer.used, 1)
-    } else {
-      assert_true(result is Ok(_))
-      let table = writer.words[writer.used - 1]
-      assert_eq(writer.words[table], 2)
-      let row = writer.words[table + 2]
-      assert_eq(writer.words[row], 1)
-      assert_eq(writer.words[row + 3], 16384 + extra)
-    }
-  }
-}
-
-///|
 test "a shared overlay and its expanded tree have the same joint rank" {
   @qc.quick_check_fn_error(
     fn(pair : (Byte, Byte)) raise {

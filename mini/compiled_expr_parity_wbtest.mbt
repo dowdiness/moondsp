@@ -623,33 +623,26 @@ fn ParitySongCase::to_sources(self : ParitySongCase) -> (String, String) {
 
 ///|
 fn compile_prepared_to_score(
-  prepared : PreparedScore,
-) -> (CompiledScore, ScoreInfo) raise SourceProblem {
+  prepared : @song.Song,
+) -> (CompiledScore, @song.SongInfo) raise SourceProblem {
   let window = calibrated_window()
   let hz = 48000
-  let stage = Write(prepared.pending)
-  let job = score_job(stage, prepared.catalog, window, hz, uniform_pools())
-  let compiled = for result = job.advance() {
-    if result is Some(s) {
-      break s
-    }
-    continue job.advance()
-  }
+  let compiled = compile_song_for_test(prepared, window, hz, uniform_pools())
   (compiled, prepared.info())
 }
 
 ///|
 fn check_compiled_parity(
-  direct_prepared : PreparedScore,
-  parsed_prepared : PreparedScore,
+  direct_prepared : @song.Song,
+  parsed_prepared : @song.Song,
   source : String,
 ) -> Bool raise ParityMismatch {
-  let direct_res : Result[(CompiledScore, ScoreInfo), SourceProblem] = Ok(
+  let direct_res : Result[(CompiledScore, @song.SongInfo), SourceProblem] = Ok(
     compile_prepared_to_score(direct_prepared),
   ) catch {
     e => Err(e)
   }
-  let parsed_res : Result[(CompiledScore, ScoreInfo), SourceProblem] = Ok(
+  let parsed_res : Result[(CompiledScore, @song.SongInfo), SourceProblem] = Ok(
     compile_prepared_to_score(parsed_prepared),
   ) catch {
     e => Err(e)
@@ -669,14 +662,14 @@ fn check_compiled_parity(
     (Err(e), Ok(_)) =>
       raise AdmissionMismatch(source~, direct=e.to_string(), parsed="ok")
   }
-  let direct_samples = direct_info.samples().map(s => s.sound.slot)
-  let parsed_samples = parsed_info.samples().map(s => s.sound.slot)
+  let direct_samples = direct_info.samples[:].map(s => s.sound.slot)
+  let parsed_samples = parsed_info.samples[:].map(s => s.sound.slot)
   direct_samples.sort()
   parsed_samples.sort()
   guard direct_samples == parsed_samples else {
     raise SampleMismatch(source~, direct=direct_samples, parsed=parsed_samples)
   }
-  guard direct_info.bpm() == parsed_info.bpm() else {
+  guard direct_info.bpm == parsed_info.bpm else {
     raise MetadataMismatch(source~, field="bpm")
   }
   guard direct_info.end() == parsed_info.end() else {
@@ -833,14 +826,14 @@ test "feat: exhaustive euclidean rhythm boundaries match direct compilation" {
       if c.in_song {
         let source = "song(section(\"a\", 1, \{body}), part(\"p\", \"a\"))"
         check_compiled_parity(
-          PreparedScore::from_input(PlaybackInput::text(source, catalog~)),
-          PreparedScore::from_song(parse_song(source, catalog~), catalog~),
+          PlaybackInput::text(source, catalog~).to_song(),
+          @song.from_timeline(parse_song(source, catalog~), catalog~),
           source,
         )
       } else {
         check_compiled_parity(
-          PreparedScore::from_input(PlaybackInput::text(body, catalog~)),
-          PreparedScore::from_pattern(parse(body, catalog~), catalog~),
+          PlaybackInput::text(body, catalog~).to_song(),
+          @song.from_pattern(parse(body, catalog~), catalog~),
           body,
         )
       }
@@ -858,14 +851,14 @@ test "feat: exhaustive heard-only sample selection boundaries match direct compi
       if c.in_song {
         let source = "song(section(\"a\", 1, \{body}), part(\"p\", \"a\"))"
         check_compiled_parity(
-          PreparedScore::from_input(PlaybackInput::text(source, catalog~)),
-          PreparedScore::from_song(parse_song(source, catalog~), catalog~),
+          PlaybackInput::text(source, catalog~).to_song(),
+          @song.from_timeline(parse_song(source, catalog~), catalog~),
           source,
         )
       } else {
         check_compiled_parity(
-          PreparedScore::from_input(PlaybackInput::text(body, catalog~)),
-          PreparedScore::from_pattern(parse(body, catalog~), catalog~),
+          PlaybackInput::text(body, catalog~).to_song(),
+          @song.from_pattern(parse(body, catalog~), catalog~),
           body,
         )
       }
@@ -881,12 +874,10 @@ test "property: parsed Mini patterns match direct compilation across all 26 Comp
   @qc.quick_check_fn_error(
     fn(case : ParityPatternCase) raise {
       let source = case.to_source()
-      let direct = PreparedScore::from_input(
-        PlaybackInput::text(source, catalog~),
-      )
+      let direct = PlaybackInput::text(source, catalog~).to_song()
       let pattern = parse(source, catalog~)
       record_pattern_node_kinds(pattern.expr(), seen)
-      let parsed = PreparedScore::from_pattern(pattern, catalog~)
+      let parsed = @song.from_pattern(pattern, catalog~)
       check_compiled_parity(direct, parsed, source)
       |> @qc.counterexample(source)
       |> @qc.classify(case.leaf.has_clamped_euclid(), "clamped-euclid")
@@ -918,10 +909,8 @@ test "property: parsed Mini songs match direct compilation across CompiledExpr" 
   @qc.quick_check_fn_error(
     fn(case : ParitySongCase) raise {
       let (direct_source, parse_source) = case.to_sources()
-      let direct = PreparedScore::from_input(
-        PlaybackInput::text(direct_source, catalog~),
-      )
-      let parsed = PreparedScore::from_song(
+      let direct = PlaybackInput::text(direct_source, catalog~).to_song()
+      let parsed = @song.from_timeline(
         parse_song(parse_source, catalog~),
         repeat=case.repeat,
         catalog~,
@@ -953,8 +942,8 @@ test "composed parsed Mini patterns keep only heard required samples" {
   ]
   for entry in cases {
     let (label, pattern) = entry
-    let prepared = PreparedScore::from_pattern(pattern, catalog~)
-    let names = prepared.info().samples().map(sample => sample.sound.name())
+    let prepared = @song.from_pattern(pattern, catalog~)
+    let names = prepared.info().samples[:].map(sample => sample.sound.name())
     assert_eq(names, ["burst"], msg=label)
   }
 }

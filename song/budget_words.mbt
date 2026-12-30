@@ -9,8 +9,8 @@ pub impl Show for BudgetSource with fn output(self, logger) {
         logger <+ " (line \{line})"
       }
     }
-    Branch(section~, position~, name~) =>
-      logger <+ "\{name}\{within(section)} (line \{position.line})"
+    Branch(section~, line~, column=_, name~) =>
+      logger <+ "\{name}\{within(section)} (line \{line})"
     StackBranch(section~, index~) =>
       logger <+ "stack item \{index}\{within(section)}"
     PoolFollowers(pool~) => logger <+ "signals on held \{pool} notes"
@@ -71,7 +71,8 @@ pub impl Show for PlaybackBudget with fn output(self, logger) {
 }
 
 ///|
-fn format_bound_number(value : Double) -> String {
+#internal(mini_lowering)
+pub fn format_bound_number(value : Double) -> String {
   if value.is_nan() || value.is_inf() || value >= 1.0e15 || value <= -1.0e15 {
     value.to_string()
   } else {
@@ -112,7 +113,8 @@ pub fn BudgetUse::percent(self : BudgetUse) -> String {
 
 ///|
 /// A count, as `figures` shows it.
-fn BudgetUsage::shown(self : BudgetUsage) -> BudgetUsage {
+#internal(mini_lowering)
+pub fn BudgetUsage::shown(self : BudgetUsage) -> BudgetUsage {
   match self {
     Measured(used) => Measured(used.ceil())
     Overflow => Overflow
@@ -236,3 +238,24 @@ pub impl Show for BudgetUse with fn output(self, logger) {
 
 ///|
 pub extend BudgetUse with Show::{to_string}
+
+///|
+const EXCERPT : Int32 = 28
+
+///|
+fn excerpt(code : StringView) -> String {
+  let text = code
+    .split(" ")
+    .flat_map(word => word.split("\n"))
+    .flat_map(word => word.split("\t"))
+    .map(word => word.trim())
+    .filter(word => !word.is_empty())
+    .collect()
+    .join(" ")
+  let chars = text.to_array()
+  if chars.length() <= EXCERPT {
+    text
+  } else {
+    "\{String::from_array(chars[:EXCERPT - 1]).trim_end()}…"
+  }
+}

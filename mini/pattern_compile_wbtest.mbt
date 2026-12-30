@@ -20,10 +20,10 @@ test "distinct rest() nodes share one emitted silence instruction" {
     }),
   )
   let (distinct_compiled, _) = compile_prepared_to_score(
-    PreparedScore::from_pattern(distinct),
+    @song.from_pattern(distinct),
   )
   let (shared_compiled, _) = compile_prepared_to_score(
-    PreparedScore::from_pattern(shared),
+    @song.from_pattern(shared),
   )
   assert_eq(distinct_compiled.words, shared_compiled.words)
 }

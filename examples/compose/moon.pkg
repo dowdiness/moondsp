@@ -2,6 +2,7 @@ import {
   "dowdiness/moondsp/render",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/timeline",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
 }

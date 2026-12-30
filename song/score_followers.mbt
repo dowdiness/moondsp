@@ -3,8 +3,6 @@
 const INSTRUMENT_BASE : Int32 = 1
 
 ///|
-let pool_count : Int32 = INSTRUMENT_BASE +
-  @palette.standard_instruments.length()
 
 ///|
 /// What `@build.CostAnalyzer::most_follower_reads` counts for these pools, or a mistake
@@ -15,7 +13,7 @@ fn most_follower_reads(
   pools : ReadOnlyArray[@compiled.PoolProfile],
   effects~ : @compiled.WrittenEffects,
   catalog~ : @palette.Catalog,
-) -> FixedArray[Int32] raise SourceProblem {
+) -> FixedArray[Int32] raise SongProblem {
   let tables = @build.ScoreTables(analyzer.words())
   let parts = Array::makei(tables.part_count(), i => tables.part(i))
   let pool_specs = pools.map(p => @build.PoolSpec::{
@@ -30,8 +28,8 @@ fn most_follower_reads(
     Exhausted => raise OverLimit(Exhausted(Construction, at))
     EffectConflict(n, pool) => {
       let { effect, at, .. } = effects.written[n]
-      raise Mistake(
-        at,
+      raise Invalid(
+        Some(at),
         "'\{catalog.effects()[effect].name}' cannot follow '\{pool_label(catalog, pool)}', whose notes all ring in one body",
       )
     }

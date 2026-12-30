@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const DEFAULT_BPM : Double = 120.0
+
 pub fn reachable(@time.Rational) -> Reachable?
 
 // Errors

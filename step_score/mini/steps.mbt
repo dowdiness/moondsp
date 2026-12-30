@@ -30,7 +30,7 @@ pub fn lower_steps(
     UnsupportedSong => raise UnsupportedSong
     QueryFailed(error) => raise QueryFailed(error)
   }
-  guard pattern.delay == @notation.DelayConfig::default() else {
+  guard pattern.delay == @song.DelayConfig::default() else {
     raise UnsupportedDelay
   }
   let tempo = @meter.Tempo(pattern.bpm) catch {

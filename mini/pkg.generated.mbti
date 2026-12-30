@@ -5,49 +5,32 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/identity",
-  "dowdiness/moondsp/internal/compiled_score",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
-  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
+  "dowdiness/moondsp/timeline",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
-pub const DEFAULT_BPM : Double = 120.0
-
-pub const DEFAULT_DELAY_DAMPING : Double = 0.35
-
-pub const DEFAULT_DELAY_FEEDBACK : Double = 0.42
-
-pub const DEFAULT_DELAY_LEFT_BEATS : Double = 0.75
-
-pub const DEFAULT_DELAY_RIGHT_BEATS : Double = 1.0
-
-pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
-
-pub const DEFAULT_MASTER_DRIVE : Double = 0.0
-
 pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
 pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @palette.Catalog) -> PatternSlice raise CaptureError
 
-pub fn methods_after(String, catalog? : @palette.Catalog) -> Array[Call]
+pub fn compile(String, catalog? : @palette.Catalog) -> @song.Song raise SourceProblem
 
-pub fn nearest_limits(Array[Spending]) -> Array[Spending]
+pub fn methods_after(String, catalog? : @palette.Catalog) -> Array[Call]
 
 pub fn notation_marks() -> Array[Term]
 
 pub fn parse(String, catalog? : @palette.Catalog) -> @score.Pattern raise SourceProblem
 
-pub fn parse_song(String, catalog? : @palette.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
+pub fn parse_song(String, catalog? : @palette.Catalog) -> @timeline.Timeline[@score.Pattern] raise SourceProblem
 
 pub fn project_notation(String, String, catalog? : @palette.Catalog) -> @json.Json raise SourceProblem
-
-pub fn sample_root(String) -> @pitch.RootPitch?
 
 pub fn vocabulary(catalog? : @palette.Catalog) -> Vocabulary
 
@@ -81,6 +64,7 @@ pub(all) suberror SourceProblem {
   Internal(String)
 }
 pub fn SourceProblem::at(Self) -> Int32?
+pub fn SourceProblem::from_song(@song.SongProblem) -> Self
 pub fn SourceProblem::message(Self) -> String
 pub fn SourceProblem::to_string(Self) -> String
 pub fn SourceProblem::wire_json(Self) -> @json.Json
@@ -114,51 +98,6 @@ pub enum ArgumentKind {
 pub impl @json.ToJson for ArgumentKind
 
 #derive(Eq, @debug.Debug)
-pub struct BudgetShare {
-  source : BudgetSource
-  usage : BudgetUsage
-}
-pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) -> Self
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub(all) enum BudgetSource {
-  Section(name~ : String)
-  Layer(section~ : String?, name~ : String, line~ : Int32?)
-  Branch(section~ : String?, position~ : TextPosition, name~ : String)
-  StackBranch(section~ : String?, index~ : Int32)
-  PoolFollowers(pool~ : String)
-  SoundAfter(name~ : String)
-}
-pub impl Show for BudgetSource
-
-#derive(Eq, @debug.Debug)
-pub(all) enum BudgetUsage {
-  Measured(Double)
-  Overflow
-}
-pub impl Add for BudgetUsage
-pub impl Compare for BudgetUsage
-
-#derive(Eq, @debug.Debug)
-pub struct BudgetUse {
-  budget : PlaybackBudget
-  usage : BudgetUsage
-  limit : Double
-  window : @time.Span?
-  heaviest : ReadOnlyArray[BudgetShare]
-  steps : ReadOnlyArray[CostStep]
-}
-pub fn BudgetUse::BudgetUse(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : @time.Span, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
-pub fn BudgetUse::figures(Self) -> String
-pub fn BudgetUse::percent(Self) -> String
-pub fn BudgetUse::place(Self) -> String?
-pub fn BudgetUse::refusal_lines(Self) -> Array[String]
-pub fn BudgetUse::share_lines(Self) -> Array[String]
-pub fn BudgetUse::step_lines(Self) -> Array[String]
-pub fn BudgetUse::to_string(Self) -> String
-pub impl Show for BudgetUse
-
-#derive(Eq, @debug.Debug)
 pub struct Call {
   name : String
   position : Position
@@ -178,22 +117,6 @@ pub struct CapturedOnset {
   controls : @pattern.ControlMap
   bound_controls : ArrayView[@control.Control]
 }
-
-#derive(Eq, @debug.Debug)
-pub struct CostStep {
-  position : TextPosition?
-  code : String
-  usage : BudgetUsage
-}
-
-#derive(Eq, @debug.Debug)
-pub struct DelayConfig {
-  left_beats : Double
-  right_beats : Double
-  feedback : Double
-  damping : Double
-}
-pub fn DelayConfig::default() -> Self
 
 type Draft
 pub fn Draft::Draft(String, catalog? : @palette.Catalog, heading? : (String, @palette.Catalog) -> Heading raise SourceProblem) -> Self raise DraftEditError
@@ -237,14 +160,6 @@ pub(all) struct Heading {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct MasterConfig {
-  drive : Double
-  compression : Double
-}
-pub fn MasterConfig::default() -> Self
-pub fn MasterConfig::is_transparent(Self) -> Bool
-
-#derive(Eq, @debug.Debug)
 pub(all) enum OriginLocation {
   Located(SourceRange, Array[SourceRange])
   Unavailable(OriginUnavailable)
@@ -268,41 +183,23 @@ pub(all) struct PartOutline {
 
 pub struct PatternSlice {
   bpm : Double
-  delay : DelayConfig
-  master : MasterConfig
+  delay : @song.DelayConfig
+  master : @song.MasterConfig
   onsets : ArrayView[CapturedOnset]
 }
 
 pub struct Playable {
   info : ScoreInfo
-  spendings : Array[Spending]
+  spendings : Array[@song.Spending]
 }
-
-#non_exhaustive
-#derive(Eq, Hash, @debug.Debug)
-pub(all) enum PlaybackBudget {
-  EventsPerBlock
-  QueryWork
-  QueryCalls
-  EmittedRows
-  BlockReads
-  QueryPasses
-  QueryDepth
-  TimePrecision
-  TextLength
-  SongParts
-  Construction
-  CompiledSize
-}
-pub fn PlaybackBudget::advice(Self) -> String
-pub fn PlaybackBudget::label(Self) -> String
-pub impl Show for PlaybackBudget
 
 type PlaybackInput
 pub fn PlaybackInput::compile_program(Self) -> @score.ScoreProgram raise SourceProblem
 pub fn PlaybackInput::decode_wire(String, catalog? : @palette.Catalog) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
+pub fn PlaybackInput::info(Self) -> ScoreInfo raise SourceProblem
 pub fn PlaybackInput::text(String, catalog? : @palette.Catalog) -> Self raise DraftEditError
+pub fn PlaybackInput::to_song(Self) -> @song.Song raise SourceProblem
 
 #derive(Eq, @debug.Debug)
 pub enum Position {
@@ -317,22 +214,14 @@ pub enum Position {
 }
 pub impl @json.ToJson for Position
 
-type PreparedScore
-pub fn PreparedScore::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, ScoreInfo, Array[Spending]) raise SourceProblem
-pub fn PreparedScore::from_input(PlaybackInput) -> Self raise SourceProblem
-pub fn PreparedScore::from_pattern(@score.Pattern, catalog? : @palette.Catalog) -> Self raise SourceProblem
-pub fn PreparedScore::from_song(@song.Song[@score.Pattern], repeat? : Bool, catalog? : @palette.Catalog) -> Self raise SourceProblem
-pub fn PreparedScore::info(Self) -> ScoreInfo
-
 type ScoreInfo
 pub fn ScoreInfo::bpm(Self) -> Double
 pub fn ScoreInfo::definitions(Self) -> Array[(Int64, String)]
-pub fn ScoreInfo::delay(Self) -> DelayConfig
+pub fn ScoreInfo::delay(Self) -> @song.DelayConfig
 pub fn ScoreInfo::end(Self) -> @time.Rational?
 pub fn ScoreInfo::layers(Self) -> Array[ScoreLayer]
-pub fn ScoreInfo::layout(Self) -> ScoreLayout
-pub fn ScoreInfo::master(Self) -> MasterConfig
-pub fn ScoreInfo::of_output(@compiled_score.Output, Array[@palette.Sample]) -> Self
+pub fn ScoreInfo::layout(Self) -> @song.ScoreLayout
+pub fn ScoreInfo::master(Self) -> @song.MasterConfig
 pub fn ScoreInfo::outline(Self) -> ArrayView[PartOutline]
 pub fn ScoreInfo::repeat(Self) -> @pattern.Repeat?
 pub fn ScoreInfo::samples(Self) -> ArrayView[@palette.Sample]
@@ -343,11 +232,6 @@ pub fn ScoreLayer::at(Self) -> Int32?
 pub fn ScoreLayer::encloses(Self, outermost~ : Int64, depth~ : Int32, (Int32) -> Int64) -> Bool
 pub fn ScoreLayer::name(Self) -> String
 pub fn ScoreLayer::used_in(Self, section? : String) -> Bool
-
-pub enum ScoreLayout {
-  Loop
-  Song(@time.Rational, repeat~ : Bool)
-}
 
 type SignalCurve
 pub fn SignalCurve::first(Self) -> @value.ControlValue
@@ -379,8 +263,8 @@ pub impl @json.ToJson for SoundTerm
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourceLimit {
-  Budget(BudgetUse)
-  Exhausted(PlaybackBudget, Int32)
+  Budget(@song.BudgetUse)
+  Exhausted(@song.PlaybackBudget, Int32)
   Nesting(Int32)
   EntryPeriod
   EuclideanSteps
@@ -401,14 +285,6 @@ pub struct SourceWarning {
 }
 pub fn SourceWarning::to_string(Self) -> String
 pub impl Show for SourceWarning
-
-pub struct Spending {
-  budget : PlaybackBudget
-  // private fields
-}
-pub fn Spending::explain(Self) -> BudgetUse
-pub fn Spending::percent(Self) -> String
-pub fn Spending::ratio(Self) -> Double
 
 pub struct Term {
   name : String

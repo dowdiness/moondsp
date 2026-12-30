@@ -25,7 +25,9 @@ test "bench/sounds after a phrase" (b : @bench.T) {
     )
     let player = @render.player(sample_rate=48000, block_size=128, sounds~)
     player
-    .compile(@mini.PlaybackInput::text(score, catalog=sounds.catalog()))
+    .compile(
+      @mini.PlaybackInput::text(score, catalog=sounds.catalog()).to_song(),
+    )
     .start()
     for _ in 0..<750 {
       ignore(player.process())

@@ -14,19 +14,19 @@ test "a song cannot lose a note without reporting it, even on its last frame" {
     for text in [true, false] {
       try {
         if text {
-          @render.audio(source, length?)
+          @render.audio(@mini.compile(source), length?)
         } else {
-          @render.audio(song, length?)
+          @render.audio(@song.from_timeline(song), length?)
         }
       } catch {
-        RejectedNotes(1) => ()
+        @render.RenderError::RejectedNotes(1) => ()
         err => raise err
       } noraise {
         _ => fail("the kick hid a refused note")
       }
     }
   }
-  let audio = @render.audio("silence()")
+  let audio = @render.audio(@mini.compile("silence()"))
   assert_true(audio.samples.all(x => x == 0.0))
 }
 
@@ -39,12 +39,12 @@ test "a recording reports every refused note within the requested length" {
     for mini in [true, false] {
       try {
         if mini {
-          @render.audio(text, length~)
+          @render.audio(@mini.compile(text), length~)
         } else {
-          @render.audio(phrase, length~)
+          @render.audio(@song.from_pattern(phrase), length~)
         }
       } catch {
-        RejectedNotes(n) => assert_eq(n, count)
+        @render.RenderError::RejectedNotes(n) => assert_eq(n, count)
         err => raise err
       } noraise {
         _ => fail("missing rejection")
@@ -55,24 +55,24 @@ test "a recording reports every refused note within the requested length" {
 
 ///|
 test "playing only one occurrence retains the song's tempo" {
-  let verse = @song.section("verse", @score.note(60))
-  let song = @song.arrange([verse], bpm=60)
+  let verse = @timeline.section("verse", @score.note(60))
+  let song = @timeline.arrange([verse], bpm=60)
   let isolated = song.solo(song.occurrences()[0].id).unwrap()
   assert_eq(isolated.bpm(), song.bpm())
-  let audio = @render.audio(isolated)
+  let audio = @render.audio(@song.from_timeline(isolated))
   assert_eq(audio.frames(), 192000)
-  assert_true(audio.samples == @render.audio(song).samples)
+  assert_true(audio.samples == @render.audio(@song.from_timeline(song)).samples)
 }
 
 ///|
 test "successive cycles end at the same samples as one continuous take" {
   let text = "bpm(122); note(\"C4 E4 G4\").pan(tri).room(0.3)"
   let p = @render.player()
-  let cue = p.compile(text)
+  let cue = p.compile(@mini.compile(text))
   cue.start()
   let first = @render.capture(p, Cycles(1))
   let second = @render.capture(p, Cycles(1))
-  let whole = @render.audio(text, length=Cycles(2))
+  let whole = @render.audio(@mini.compile(text), length=Cycles(2))
   assert_eq(whole.frames(), 188853)
   assert_eq(first.frames() + second.frames(), whole.frames())
   let cut = first.frames() * 2
@@ -84,7 +84,7 @@ test "successive cycles end at the same samples as one continuous take" {
 ///|
 test "cycle cuts preserve an arbitrary starting phase near both sides of a downbeat" {
   let p = @render.player(block_size=73)
-  let cue = p.compile("bpm(91); note(\"C4 G4\").pan(tri)")
+  let cue = p.compile(@mini.compile("bpm(91); note(\"C4 G4\").pan(tri)"))
   for offset in [126593L, 126594L, 126595L] {
     cue.start()
     ignore(@render.capture(p, Frames(offset)))
@@ -106,7 +106,9 @@ test "capture counts only notes refused in that take and the player retains the 
   let huge = "1".pad_end(201, '0')
   let gain = "gain(\"\{huge} 1 \{huge}\")"
   let cue = p.compile(
-    "song(section(\"a\",1,note(\"60 62 64\").\{gain}.\{gain}),part(\"p\",\"a\"))",
+    @mini.compile(
+      "song(section(\"a\",1,note(\"60 62 64\").\{gain}.\{gain}),part(\"p\",\"a\"))",
+    ),
   )
   cue.start()
   for segment in 0..<3 {
@@ -132,7 +134,7 @@ test "capture counts only notes refused in that take and the player retains the 
 ///|
 test "only a completed musical take moves the fractional cut" {
   let p = @render.player()
-  let cue = p.compile("bpm(122); s(\"bd\")")
+  let cue = p.compile(@mini.compile("bpm(122); s(\"bd\")"))
   cue.start()
   assert_eq(@render.capture(p, Cycles(1)).frames(), 94427)
   assert_eq(@render.capture(p, Cycles(0)).frames(), 0)
@@ -166,7 +168,7 @@ test "two boundaries at the same sample still consume musical time" {
   let silent = @sound_bank.VoicePatch::build(voices=1, b => b.constant(0.0))
   let sounds = @sound_bank.Sounds(instrument=_ => silent, sampler=() => silent)
   let p = @player.Player(ctx, sounds)
-  let cue = p.compile("bpm(1000); silence()")
+  let cue = p.compile(@mini.compile("bpm(1000); silence()"))
   cue.start()
   let whole = @render.capture(p, Cycles(10))
   cue.start()
@@ -178,7 +180,7 @@ test "two boundaries at the same sample still consume musical time" {
 ///|
 test "a tempo edit applies to the ticks left to the next musical cut" {
   let p = @render.player()
-  p.compile("bpm(122); s(\"bd\")").start()
+  p.compile(@mini.compile("bpm(122); s(\"bd\")")).start()
   let clock = @transport.Clock::at_start(@meter.Tempo(122), p.sample_rate())
   for index, bpm in [122.0, 60, 151.625, 94, 300.25] {
     let tempo = @meter.Tempo(bpm)
@@ -197,7 +199,7 @@ test "a tempo edit applies to the ticks left to the next musical cut" {
 #cfg(target="native")
 async test "a host error after the last block preserves the completed cut" {
   let p = @render.player()
-  p.compile("bpm(122); s(\"bd\")").start()
+  p.compile(@mini.compile("bpm(122); s(\"bd\")")).start()
   try
     @render.capture_with_blocks(p, Cycles(1), () => {
       if p.sample_position() == 94427.0 {
@@ -217,7 +219,7 @@ async test "a host error after the last block preserves the completed cut" {
 #cfg(target="native")
 async test "block observation keeps the same cuts and reports the take's rejections" {
   let p = @render.player()
-  p.compile("bpm(122); note(\"60\").\{too_loud()}").start()
+  p.compile(@mini.compile("bpm(122); note(\"60\").\{too_loud()}")).start()
   let mut calls = 0
   try @render.capture_with_blocks(p, Cycles(1), () => calls += 1) catch {
     @render.CaptureError::RejectedNotes(1) => ()

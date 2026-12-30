@@ -167,11 +167,11 @@ test "mixed endpoints survive a mirror, a rate and a continuous read without fla
 ///|
 test "grid proof uses cancellation and rejects the first unsafe phase sum" {
   for delta in [-1L, 0L, 1L] {
-    let path = TimeBounds(@clock_grid.MAX_TIME / 3L + delta)
+    let path = @build.TimeBounds(@clock_grid.MAX_TIME / 3L + delta)
     let result = Ok(path.scaled(num=1L, den=2L)) catch { e => Err(e) }
     assert_eq(result is Ok(_), delta <= 0L)
   }
-  let path = TimeBounds(@clock_grid.MAX_TIME / 5L * 4L)
+  let path = @build.TimeBounds(@clock_grid.MAX_TIME / 5L * 4L)
   assert_eq(path.scaled(num=4L, den=1L).grid, path.grid / 4L)
 }
 

@@ -4,7 +4,7 @@ fn piano(pitch : Double) -> @score.Pattern raise {
 }
 
 ///|
-fn compose() -> @song.Song[@score.Pattern] raise {
+fn compose() -> @timeline.Timeline[@score.Pattern] raise {
   let rest = @score.rest()
   let phrase = @score.sequence([
       piano(62) + piano(69),
@@ -46,10 +46,10 @@ fn compose() -> @song.Song[@score.Pattern] raise {
       @score.sound("sd").gain(0.50),
     ]) +
     @score.sound("hh").fast(8).pan(0.20).gain(0.17)
-  let verse = @song.section("呼びかけ", phrase + pulse)
-  let reply = @song.section("応答", answer + pulse + echo)
-  let reprise = @song.section("重なり", phrase + pulse + echo.reverse())
-  let closing = @song.section(
+  let verse = @timeline.section("呼びかけ", phrase + pulse)
+  let reply = @timeline.section("応答", answer + pulse + echo)
+  let reprise = @timeline.section("重なり", phrase + pulse + echo.reverse())
+  let closing = @timeline.section(
     "余韻",
     @score.sequence([
       piano(60) + piano(67),
@@ -58,14 +58,14 @@ fn compose() -> @song.Song[@score.Pattern] raise {
       rest,
     ]).room(0.42),
   )
-  @song.arrange([verse, reply, reprise, closing], bpm=96)
+  @timeline.arrange([verse, reply, reprise, closing], bpm=96)
 }
 
 ///|
 async fn main {
   let output = @env.args().get(1).unwrap_or("phrase.wav")
   let song = compose()
-  let audio = @render.audio(song)
+  let audio = @render.audio(@song.from_timeline(song))
   @fs.write_binary(output, audio.wav())
   println(
     "Wrote \{audio.frames()} stereo frames at \{audio.sample_rate} Hz to \{output}",

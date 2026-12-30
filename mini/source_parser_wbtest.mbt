@@ -243,7 +243,7 @@ fn parse_play_source(
       catalog=@palette.Catalog::standard(),
     )
     if query_window is Some(window) {
-      ignore(source.admit(window))
+      ignore(source.check_limits(window))
     }
     source
   } catch {

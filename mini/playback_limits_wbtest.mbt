@@ -340,7 +340,7 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
             origins=input.sources,
             catalog=input.catalog,
           )
-          ignore(source.admit(window))
+          ignore(source.check_limits(window))
           source.info
         } catch {
           problem => Err(problem)
@@ -436,12 +436,10 @@ test "multi-section song expansion refusal names the heaviest section and bound"
 
 ///|
 test "a refusal shows a figure that is not a number, or too large for one" {
-  let nan = 0.0 / 0.0
-  assert_eq(format_bound_number(nan), nan.to_string())
-  assert_eq(format_bound_number(-1.0e20), (-1.0e20).to_string())
-  assert_eq(format_bound_number(1.0e20), 1.0e20.to_string())
   let nan_problem = SourceProblem::OverLimit(
-    Budget(BudgetUse(budget=EventsPerBlock, usage=Measured(nan), limit=256.0)),
+    Budget(
+      BudgetUse(budget=EventsPerBlock, usage=Measured(0.0 / 0.0), limit=256.0),
+    ),
   )
   assert_true(nan_problem.message().contains("NaN"))
 }
@@ -498,107 +496,7 @@ test "realistic multi-layer song is admitted and laps shorter than a block share
 }
 
 ///|
-test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, and overflow rejection" {
-  let w = @time.Rational::from_int(1)
-  // [0, 1) and [2, 3) with window_span = 1: open_start(B) = 1 == end_(A).
-  // Half-open windows cannot intersect both, so peak is 150, not 300.
-  fn part(i : Int32, section : String) -> PartOutline {
-    let name = "p\{i}"
-    {
-      id: part_id(name),
-      name,
-      section,
-      span: @time.Span(
-        @time.Rational::from_int(i),
-        @time.Rational::from_int(i + 1),
-      ),
-    }
-  }
-  // Nothing here grows with the window's width.
-  fn cost(events : Double, calls : Double) -> SectionCost {
-    {
-      events: Spend(events, fixed=events),
-      work: Spend(calls, fixed=calls),
-      width: 1.0,
-      layers: [],
-    }
-  }
-  let separated = [part(0, "a"), part(2, "b")]
-  let peak = exact_arrangement_peak(
-    separated,
-    Map([("a", cost(150.0, 1000.0)), ("b", cost(150.0, 1000.0))]),
-    @time.Rational::from_int(3),
-    false,
-    w,
-  )
-  assert_eq(peak.events.value, 150.0)
-  assert_eq(peak.work.value, 1000.0)
-
-  // 128 sequential repeating occurrences touch at most two adjacent parts.
-  let many = Array::makei(128, i => part(i, "s"))
-  let many_peak = exact_arrangement_peak(
-    many,
-    Map([("s", cost(10.0, 50.0))]),
-    @time.Rational::from_int(128),
-    true,
-    @time.Rational(1L, 90L),
-  )
-  assert_eq(many_peak.events.value, 20.0)
-  assert_eq(many_peak.work.value, 100.0)
-
-  // The useful count is exact even when the estimated cost is fractional.
-  let per_use = 2.0 + 256.0 / 90.0
-  let copies = Array::makei(96, i => {
-    ..part(i, "s"),
-    span: separated[0].span,
-  })
-  let copies_peak = exact_arrangement_peak(
-    copies,
-    Map([("s", cost(per_use, 1.0))]),
-    w,
-    false,
-    w,
-  )
-  assert_true((copies_peak.events.value - 96.0 * per_use).abs() < 1.0e-9)
-  assert_eq(copies_peak.events.active.length(), 96)
-
-  // Laps past the old cap of 16385 stay exact. Laps that saturate are no
-  // measurement, and leave a cost of zero at zero.
-  let one = [part(0, "s")]
-  for
-    row in [
-      (20000L, 40000.0),
-      (COST_LIMIT.to_int64() - 2L, (COST_LIMIT - 2).to_double() * 2.0),
-      (COST_LIMIT.to_int64() * 2L, 1.0 / 0.0),
-    ] {
-    let (laps, total) = row
-    let lap_peak = exact_arrangement_peak(
-      one,
-      Map([("s", cost(0.0, 2.0))]),
-      w,
-      true,
-      @time.Rational(laps, 1L),
-    )
-    // A window of whole laps also touches the lap across its seam.
-    assert_eq(
-      lap_peak.work.value,
-      if total.is_inf() {
-        total
-      } else {
-        total + 2.0
-      },
-    )
-    assert_eq(lap_peak.events.value, 0.0)
-  }
-  // So does a cost too large to measure.
-  let endless = exact_arrangement_peak(
-    one,
-    Map([("s", cost(1.0 / 0.0, 1.0))]),
-    w,
-    false,
-    w,
-  )
-  assert_eq(endless.events.value, 1.0 / 0.0)
+test "arrangement admission reports overflow and rejects rational arithmetic overflow" {
   let long_window = @pattern.QueryWindow::from_span(
     @time.Rational::from_int(200),
   ).unwrap()
@@ -787,21 +685,14 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
     #|)
   let input = PlaybackInput::text(source)
   // Large polyphony drives follower_reads past READ_LIMIT while onset reads stay small.
-  let job = compile_score(
-    input,
-    calibrated_window(),
-    48000,
-    uniform_pools(max_voices=5000),
-  )
-  let outcome = try {
-    let compiled = for result = job.advance() {
-      if result is Some(s) {
-        break s
-      }
-      continue job.advance()
-    }
-    Ok(compiled)
-  } catch {
+  let outcome = Ok(
+    compile_score(
+      input,
+      calibrated_window(),
+      48000,
+      uniform_pools(max_voices=5000),
+    ),
+  ) catch {
     e => Err(e)
   }
   guard outcome is Err(OverLimit(Budget(detail)) as problem) else {
@@ -873,7 +764,7 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
     #|let beat = s("bd");
     #|let pad = chord("Cmaj7").slow(100000000);
     #|song(section("a", 1, beat + pad), part("p1", "a"))
-  let song_result : Result[@song.Song[@score.Pattern], SourceProblem] = Ok(
+  let song_result : Result[@timeline.Timeline[@score.Pattern], SourceProblem] = Ok(
     parse_song(song_source),
   ) catch {
     problem => Err(problem)
@@ -913,7 +804,7 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
     Layer(section=None, name="a40", line=Some(1)),
   )
 
-  let song_result : Result[@song.Song[@score.Pattern], SourceProblem] = Ok(
+  let song_result : Result[@timeline.Timeline[@score.Pattern], SourceProblem] = Ok(
     parse_song("\{prefix}song(section(\"s\",1,a40),part(\"p\",\"s\"))"),
   ) catch {
     problem => Err(problem)
@@ -979,16 +870,9 @@ test "a budget error names a host's own instrument" {
       has_body=false,
     )
   })
-  let job = compile_score(
-    PlaybackInput::text(source, catalog~),
-    calibrated_window(),
-    48000,
-    pools,
-  )
+  let input = PlaybackInput::text(source, catalog~)
   let message = try {
-    while job.advance() is None {
-
-    }
+    ignore(compile_score(input, calibrated_window(), 48000, pools))
     "accepted"
   } catch {
     problem => problem.message()

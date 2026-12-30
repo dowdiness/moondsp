@@ -3,9 +3,6 @@
 /// A sealed local score owns its exact prefix, never the writer's reusable slot.
 priv struct CompiledScore {
   program : @build.Program
-  words : FixedArray[Int32]
-  ticks : Int64
-  window : @pattern.QueryWindow
   cost : ScoreCost[Int32]
   comparison : Int32
   /// Of the budgets that compiling decides.
@@ -28,40 +25,16 @@ priv struct ScoreAudit {
   used : Int32
   parts : Array[ScoreCost[Amount]]
   mut comparison : Int32
-  info : ScoreInfo
+  origins : OriginTable
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
   effects : @compiled.WrittenEffects
-}
-
-///|
-/// The compiler owns the partial image until the final step. Dropping a job
-/// at any yield point cancels it; no cancellation is a source diagnostic.
-priv enum ScoreStage {
-  Resolve(PlaybackInput)
-  Write(PendingScore)
-  Project(ScoreWriter, WrittenScore, ScoreInfo)
-  Rank(ScoreWriter, ProjectedScore, Int32, ScoreInfo)
-  Measure(ScoreAudit)
-  Seal(ScoreAudit)
-  Finished
-}
-
-///|
-priv struct ScoreJob {
-  mut stage : ScoreStage
-  catalog : @palette.Catalog
-  window : @pattern.QueryWindow
-  ticks : Int64
-  pools : ReadOnlyArray[@compiled.PoolProfile]
-  buffer : FixedArray[Int32]
-  target : CompileTarget
 }
 
 ///|
 fn ScoreAudit::compare_words(
   self : ScoreAudit,
   count : Int32,
-) -> Unit raise SourceProblem {
+) -> Unit raise SongProblem {
   guard count <= SCORE_COMPARE_WORDS - self.comparison else {
     raise OverLimit(Exhausted(Construction, self.at))
   }
@@ -71,18 +44,21 @@ fn ScoreAudit::compare_words(
 ///|
 fn MemberOrigin::to_budget_source(
   self : MemberOrigin,
-  definitions : Map[Int64, String],
-  info : ScoreInfo,
+  origins : OriginTable,
   section? : String,
 ) -> BudgetSource? {
-  match self {
-    Definition(serial) =>
+  match (self, origins) {
+    (Definition(serial), Text(definitions~, ..)) =>
       definitions
       .get(serial)
-      .map(name => info.sources.layer_source(name, section?))
-    StackBranch(stack, index) =>
-      info.sources.branch_source(stack, index, section?)
-    Anonymous => None
+      .map(def => Layer(section~, name=def.name, line=def.line))
+    (StackBranch(_, index), Programmatic(..)) =>
+      Some(StackBranch(section~, index~))
+    (StackBranch(stack, index), Text(branches~, ..)) =>
+      stack
+      .bind(stack_id => branches.get({ stack_id, branch_index: index, }))
+      .map(b => Branch(section~, line=b.line, column=b.column, name=b.name))
+    _ => None
   }
 }
 
@@ -110,7 +86,7 @@ fn ScoreAudit::part_query(
   window : @pattern.QueryWindow,
   ticks : Int64,
   target : CompileTarget,
-) -> PartQuery? raise SourceProblem {
+) -> PartQuery? raise SongProblem {
   let tables = self.tables()
   let mut grid = ticks
   let mut asked = window.span
@@ -163,7 +139,7 @@ fn ScoreAudit::measure(
   window : @pattern.QueryWindow,
   ticks : Int64,
   target : CompileTarget,
-) -> Bool raise SourceProblem {
+) -> Bool raise SongProblem {
   let tables = self.tables()
   let part_index = self.parts.length()
   if tables.is_song() && !(target is OfflineExport(until~) && until.is_zero()) {
@@ -216,7 +192,7 @@ fn ScoreAudit::peak(
   self : ScoreAudit,
   width : @time.Rational,
   target : CompileTarget,
-) -> PeakAudit raise SourceProblem {
+) -> PeakAudit raise SongProblem {
   let tables = self.tables()
   if !tables.is_song() {
     let peaks = self.parts[0].map(amount => PeakWindow::{
@@ -301,23 +277,8 @@ fn[N] score_cost_spent(self : ScoreCost[N], budget : PlaybackBudget) -> N? {
 }
 
 ///|
-fn ScoreAudit::definition_names(self : ScoreAudit) -> Map[Int64, String] {
-  let names : Map[Int64, String] = Map([])
-  if self.info.sources is Mini(sources) {
-    for def in sources.definitions() {
-      names[def.id.serial] = def.name
-    }
-  }
-  names
-}
-
-///|
 fn ScoreAudit::section_name(self : ScoreAudit, part_index : Int32) -> String? {
-  if part_index < self.info.outline.length() {
-    Some(self.info.outline[part_index].section)
-  } else {
-    None
-  }
+  self.origins.section_names().get(part_index)
 }
 
 ///|
@@ -363,8 +324,7 @@ fn ScoreAudit::attribute_budget(
   target : CompileTarget,
   pools : ReadOnlyArray[@compiled.PoolProfile],
   maxima : FixedArray[Int32],
-) -> ReadOnlyArray[BudgetShare] raise SourceProblem {
-  let definitions = self.definition_names()
+) -> ReadOnlyArray[BudgetShare] raise SongProblem {
   let shares : Array[BudgetShare] = []
   let analyzer = cost_analyzer(self.analyzer.words())
   for part_index, count in snapshot.active {
@@ -395,7 +355,7 @@ fn ScoreAudit::attribute_budget(
         .bind(row => row.get(member_index))
         .unwrap_or(Anonymous)
       let source = match
-        (origin.to_budget_source(definitions, self.info, section?), section) {
+        (origin.to_budget_source(self.origins, section?), section) {
         (None, Some(name)) => Some(BudgetSource::Section(name~))
         (named, _) => named
       }
@@ -443,7 +403,7 @@ fn ScoreAudit::audit_peak(
   ticks : Int64,
   pools : ReadOnlyArray[@compiled.PoolProfile],
   target : CompileTarget,
-) -> AuditedPeak raise SourceProblem {
+) -> AuditedPeak raise SongProblem {
   let { peaks: notes, eff_width, } = self.peak(window.span, target)
   // The effects are read in each block, whatever starts in it.
   let effect_reads = self
@@ -527,12 +487,18 @@ fn ScoreAudit::blame(
     // It repeats some of the queries that found the peak.
     error => abort("cannot measure a score again: \{error}")
   }
-  let steps = self.info.cost_steps(
-    budget,
-    usage,
-    width.to_double(),
-    peak.active[:],
-  )
+  let steps = match self.origins {
+    Text(step_roots~, section_names~, ..) =>
+      arrangement_cost_steps(
+        step_roots,
+        section_names,
+        budget,
+        usage,
+        width.to_double(),
+        peak.active[:],
+      )
+    Programmatic(..) => []
+  }
   { heaviest, steps, window: cycles, }
 }
 
@@ -543,7 +509,7 @@ fn ScoreAudit::seal(
   ticks : Int64,
   pools : ReadOnlyArray[@compiled.PoolProfile],
   target : CompileTarget,
-) -> CompiledScore raise SourceProblem {
+) -> CompiledScore raise SongProblem {
   let tables = self.tables()
   let audited = self.audit_peak(window, ticks, pools, target)
   refuse_over(audited.spendings)
@@ -567,8 +533,8 @@ fn ScoreAudit::seal(
   }
   let writer : ScoreWriter = { words: image, used: self.used, }
   // The `MEASURED_WORDS`, and then those of the pools.
-  writer.pair(ticks, at)
-  writer.rational(window.span, at)
+  writer.write_int64(ticks, at)
+  writer.write_rational(window.span, at)
   for
     field in [
       peak_cost.node_visits,
@@ -588,9 +554,6 @@ fn ScoreAudit::seal(
   }
   {
     program: @build.seal(image, self.used),
-    words: image,
-    ticks,
-    window,
     cost: peak_cost,
     comparison: self.comparison,
     spendings: [
@@ -609,92 +572,5 @@ fn ScoreAudit::seal(
       Spending::counted(Construction, self.comparison, SCORE_COMPARE_WORDS),
     ],
     effects: self.effects,
-  }
-}
-
-///|
-fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
-  let stage = self.stage
-  let live = self.target is LivePlayback
-  self.stage = Finished
-  self.stage = match stage {
-    Resolve(input) => Write(Text(input.resolve()))
-    Write(Text(tracked)) => {
-      let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Project(writer, writer.write_text(tracked, live~), tracked.score.info)
-    }
-    Write(Composed(composed)) => {
-      let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Project(writer, writer.write_composed(composed, live~), composed.info)
-    }
-    Project(writer, written, info) =>
-      Rank(writer, writer.project(written, live~), written.at, info)
-    Rank(writer, projected, at, info) => {
-      if projected.music is Some(graph) {
-        graph.write_index(writer, at)
-      }
-      let analyzer = cost_analyzer(self.buffer)
-      let audit : ScoreAudit = {
-        catalog: self.catalog,
-        analyzer,
-        at,
-        used: writer.used,
-        parts: [],
-        comparison: 0,
-        info,
-        member_origins: projected.member_origins,
-        effects: projected.effects,
-      }
-      if audit.tables().part_count() == 0 {
-        Seal(audit)
-      } else {
-        Measure(audit)
-      }
-    }
-    Measure(audit) => {
-      let finished = audit.measure(self.window, self.ticks, self.target)
-      if finished {
-        Seal(audit)
-      } else {
-        Measure(audit)
-      }
-    }
-    Seal(audit) =>
-      return Some(audit.seal(self.window, self.ticks, self.pools, self.target))
-    Finished => abort("score job already consumed")
-  }
-  None
-}
-
-///|
-fn compile_score(
-  input : PlaybackInput,
-  window : @pattern.QueryWindow,
-  hz : Int32,
-  pools : ReadOnlyArray[@compiled.PoolProfile],
-) -> ScoreJob {
-  score_job(Resolve(input), input.catalog, window, hz, pools)
-}
-
-///|
-fn score_job(
-  stage : ScoreStage,
-  catalog : @palette.Catalog,
-  window : @pattern.QueryWindow,
-  hz : Int32,
-  pools : ReadOnlyArray[@compiled.PoolProfile],
-  target~ : CompileTarget = LivePlayback,
-) -> ScoreJob {
-  guard hz > 0 && hz <= @compiled.MAX_SAMPLE_RATE else {
-    abort("invalid playback format")
-  }
-  {
-    stage,
-    catalog,
-    window,
-    pools,
-    ticks: 240000L * hz.to_int64(),
-    buffer: FixedArray::make(SCORE_WORDS, 0),
-    target,
   }
 }

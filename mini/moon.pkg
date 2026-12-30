@@ -1,15 +1,15 @@
 import {
-  "dowdiness/moondsp/internal/compiled_score" @compiled,
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
-  "dowdiness/moondsp/internal/score_program/build",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/score",
+  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/timeline",
   "dowdiness/moondsp/time",
   "moonbitlang/core/bench",
   "moonbitlang/core/json",
@@ -19,6 +19,7 @@ import {
 }
 
 import {
+  "dowdiness/moondsp/internal/compiled_score" @compiled,
   "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
   "moonbitlang/core/quickcheck" @cqc,
@@ -28,9 +29,10 @@ import {
 
 import {
   "dowdiness/moondsp/internal/clock_grid",
+  "dowdiness/moondsp/internal/compiled_score" @compiled,
+  "dowdiness/moondsp/internal/score_program/build",
   "dowdiness/moondsp/internal/score_program/read",
   "dowdiness/moondsp/internal/score_program/fixture",
-  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
   "moonbitlang/core/quickcheck" @cqc,
